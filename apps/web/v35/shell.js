@@ -6962,10 +6962,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }),
     ]);
 
-    if (on('advanced') && diagnosticsUi.available() && iAmOwner()) {
+    if (on('advanced') && iAmOwner()) {
       const labels = { hybrid: 'هجين مخفّض', 'manga-local': 'مانجا محلية', exclusive: 'محلي حصري' };
       const changeMode = async mode => {
-        if (collectorBusy || collectorMode === mode) return;
+        if (collectorBusy || collectorMode === mode || (mode === 'exclusive' && !diagnosticsUi.available())) return;
         if (mode !== 'hybrid' && !latestMigrationReady) { toast('لم تكتمل هجرة آخر التحديثات على هذا الجهاز؛ لا توقف المجمّعات الآن'); return; }
         collectorBusy = true;
         try {
@@ -7009,7 +7009,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         row('activity', 'حالة المجمّعات', 'حالة الخادم وآخر محاولة لكل مجمّع', { value: labels[collectorMode] ?? 'غير مؤكدة', run: showCollectorEvidence }),
         row('refresh', 'هجين مخفّض', 'المانجا القديمة + الأنمي 30د، المسلسلات 120د، الأفلام 360د', { run: () => confirmMode('hybrid') }),
         row('activity', 'مانجا محلية', 'إطفاء مجمّعات المانجا، والإبقاء على البيانات العالمية', { run: () => confirmMode('manga-local') }),
-        row('shield', 'محلي حصري', 'إيقاف جميع مجمّعات المحتوى القديمة؛ الخيطان والمزامنة يعملان', { run: () => confirmMode('exclusive') }),
+        ...(diagnosticsUi.available() ? [row('shield', 'محلي حصري', 'إيقاف جميع مجمّعات المحتوى القديمة؛ الخيطان والمزامنة يعملان', { run: () => confirmMode('exclusive') })] : []),
       ], { note: '94.1% انخفاض نظري في دورات المصادر العالمية فقط، وليس قياسًا لاستهلاك الحساب. الوضع الحصري قد يخفض تغطية الأنمي والسينما. لا يحذف التاريخ. يلزم تحديث الخادم.' });
     }
 
