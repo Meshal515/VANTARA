@@ -4,4 +4,3 @@ CREATE TABLE IF NOT EXISTS collector_policy (
   mode TEXT NOT NULL CHECK(mode IN ('hybrid','manga-local','exclusive')),
   updated_at INTEGER NOT NULL
 );
-INSERT OR IGNORE INTO collector_policy (id,mode,updated_at) VALUES (1,'hybrid',0);

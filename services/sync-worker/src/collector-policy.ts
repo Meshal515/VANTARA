@@ -8,11 +8,12 @@ export function isCollectorMode(value: unknown): value is CollectorMode {
 }
 export async function collectorPolicy(env: Env): Promise<{ mode: CollectorMode; updatedAt: number }> {
   const row = await env.DB.prepare('SELECT mode, updated_at FROM collector_policy WHERE id = 1').first<{ mode: unknown; updated_at: number }>();
-  if (!row || !isCollectorMode(row.mode)) throw new Error('collector_policy_unavailable');
+  if (!row) return { mode: 'hybrid', updatedAt: 0 }; // Empty new table is the migration default.
+  if (!isCollectorMode(row.mode)) throw new Error('collector_policy_unavailable');
   return { mode: row.mode, updatedAt: row.updated_at };
 }
 export async function setCollectorPolicy(env: Env, mode: CollectorMode, now: number) {
-  await env.DB.prepare('UPDATE collector_policy SET mode = ?, updated_at = ? WHERE id = 1').bind(mode, now).run();
+  await env.DB.prepare('INSERT INTO collector_policy (id, mode, updated_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET mode = excluded.mode, updated_at = excluded.updated_at').bind(mode, now).run();
   return collectorPolicy(env);
 }
 export function plannedCollectors(mode: CollectorMode, now: number, scheduled = true): CollectorJob[] {
