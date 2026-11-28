@@ -58,6 +58,7 @@ export async function migrateLatest({ store, send, pageLimit = 100, maxPages = 4
       if (res?.status !== 200 || !Array.isArray(res.body?.events)) throw Object.assign(new Error('تعذّر قراءة آخر التحديثات من الخادم؛ تكمل الهجرة لاحقًا من حيث وقفت'), { code: 'MIGRATION_PENDING' });
       const events = res.body.events;
       const put = await store.putEvents(events, { pinned: true, origin: 'migrated' });
+      if (put.rejected) throw Object.assign(new Error('تعذّر حفظ بعض أحداث السجل؛ لم تُقدّم نقطة الاستئناف'), { code: 'MIGRATION_REJECTED' });
       await raiseMarks(store, events, now());
       s.events += events.length; s.rejected += put.rejected ?? 0; s.pages++; pages++;
       s.cursor = res.body.next ?? null; s.done = !s.cursor;
