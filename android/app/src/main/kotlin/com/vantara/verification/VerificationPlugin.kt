@@ -79,17 +79,9 @@ class VerificationPlugin : Plugin() {
         val item = VerificationCoordinator.begin(host) ?: return@post call.reject("التحقق غير متاح أو توجد جلسة مفتوحة")
         active = item
         try {
-            val engineNetwork = com.vantara.anime.net.AnimeHostRouter.prefersDoh(item.host)
-            val verificationIntent = if (item.kind == "cloudflare" && !engineNetwork)
-                Intent(context, Stable215VerificationActivity::class.java)
-            else Intent(context, VerificationActivity::class.java)
-            startActivityForResult(call, verificationIntent
+            startActivityForResult(call, Intent(context, VerificationActivity::class.java)
                 .putExtra("host", item.host).putExtra("origin", item.origin).putExtra("url", item.url)
                 .putExtra("userAgent", item.userAgent).putExtra("sourceName", item.sourceName)
-                // An anime source or video host reaches its site through the engine's network (encrypted DNS first,
-                // split ClientHello). The check page took the system network instead and failed in seconds on a
-                // blocked site; it now goes through the same path (VerificationTunnel), as CloudStream checks do.
-                .putExtra("engineNetwork", engineNetwork)
                 .putExtra("token", item.token), "verified")
         } catch (_: Exception) {
             active = null
@@ -97,12 +89,6 @@ class VerificationPlugin : Plugin() {
             call.resolve(json(item, "failed", "launch_failed"))
         }
     } }
-
-    /** Passive Debug evidence only. Never send a second source request from this callback. */
-    private fun debugEngineEvidence(item: VerificationPending, hosts: List<String>, value: String?, jar: CookieManager) {
-        val app = context.applicationContext as android.app.Application
-        for (h in hosts) DebugVerificationLog.append(app, "== Engine jar $h == ${DebugVerificationLog.describe(runCatching { jar.getCookie("https://$h/") }.getOrNull(), value)} imported=${value != null}")
-    }
 
     @ActivityCallback private fun verified(call: PluginCall?, result: ActivityResult) { main.post {
         val item = active ?: VerificationCoordinator.pending().firstOrNull { it.state == "active" }
@@ -114,60 +100,24 @@ class VerificationPlugin : Plugin() {
         val data = result.data
         val matches = data?.getStringExtra("host") == item.host && data?.getStringExtra("token") == item.token
         val state = if (matches) data?.getStringExtra("state") else "cancelled"
-        val verified = matches && state == "verified" && result.resultCode == Activity.RESULT_OK
-        val value = if (verified) data?.getStringExtra("clearance")?.let { VerificationPolicy.clearance("cf_clearance=$it") } else null
-        val target = data?.getStringExtra("cookieOrigin")?.let(VerificationPolicy::endpoint)
-            ?.takeIf { endpoint -> VerificationPolicy.endpoint(item.origin)?.let { VerificationPolicy.sameSite(it, endpoint) } == true }
-        val pairs = if (verified) VerificationPolicy.cookiePairs(data?.getStringExtra("cookies")).filter { it.first != "cf_clearance" } else emptyList()
+        val value = if (matches && state == "verified" && result.resultCode == Activity.RESULT_OK)
+            data?.getStringExtra("clearance")?.let { VerificationPolicy.clearance("cf_clearance=$it") } else null
         fun finish(state: String, reason: String?) {
             VerificationCoordinator.finish(item.host, item.token, state, reason)
             call?.resolve(json(item, state, reason))
         }
-        if (!verified) {
-            finish(if (state == "cancelled" || !matches) "cancelled" else "failed", if (matches) data?.getStringExtra("reason") else "interrupted")
-            return@post
-        }
-        // كما في Stable 224 (المرجع العامل عند المالك): صفحة فتحت بلا كوكي تنقله = تم، والحكم لإعادة طلب المصدر بعدها
-        // (still_challenged في source-verification.js). بوابات no_clearance وcookie_scope_mismatch وفحص القبول المسبق
-        // كانت ترفض تحققًا ناجحًا، فلا يكتمل أبدًا
-        // A missing replacement is not permission to discard a previously stored session.
-        if (item.kind == "cloudflare" && value == null) return@post finish("failed", "unconfirmed")
-        if (value == null && pairs.isEmpty()) return@post finish("verified", null)
-        val jar = try { CookieManager.getInstance() } catch (_: RuntimeException) { return@post finish("failed", "cookie_store_unavailable") }
-        // مضيف الطلب المرفوض نفسه كما في 224، ومعه المضيف الذي انتهت إليه الصفحة إن كان من الموقع نفسه
-        val request = VerificationPolicy.endpoint(item.origin) ?: return@post finish("failed", "invalid_endpoint")
-        val landed = target?.host ?: request.host
-        // cf_clearance القديم يُحذف من مخزن المحرك بكل نطاقاته قبل كتابة الجديد (كما يحذفه Mihon قبل كل حل): نسخ Debug
-        // سابقة كتبته على جذر الموقع (Domain=.site) سبعة أيام، والمحلّل الصامت قد يتركه هناك، فكان يُرسل مع الجديد
-        // بالاسم نفسه والقديم أولًا، فيرفض الموقع تحققًا نجح للتو («الموقع لم يقبل التحقق بعد»)
-        val stale = if (value == null) emptyList() else listOf(request.host, landed).distinct().flatMap { host ->
-            listOfNotNull("cf_clearance=; Path=/; Max-Age=0", VerificationPolicy.registrableOf(host)?.let { "cf_clearance=; Domain=.$it; Path=/; Max-Age=0" })
-                .map { VerificationPolicy.CookieWrite("https://$host/", it, remove = true) }
-        }.distinctBy { it.header + it.url }
-        val writes = stale + VerificationPolicy.sessionImport(request.host, landed, value, pairs, null)
-        // A side cookie cannot stand in for a rejected clearance write.
-        var ok = false
-        var clearanceWritten = false
-        fun write(i: Int) {
-            if (i == writes.size) {
-                try { jar.flush() } catch (_: RuntimeException) {}
-                if (com.vantara.app.BuildConfig.DEBUG) debugEngineEvidence(item, listOf(request.host, landed).distinct(), value, jar)
-                val imported = if (value != null) clearanceWritten else ok
-                return if (imported) finish("verified", null) else finish("failed", "cookie_rejected")
-            }
-            val w = writes[i]
+        if (value == null) {
+            finish(if (state == "cancelled") "cancelled" else "failed", if (matches) data?.getStringExtra("reason") else "interrupted")
+        } else {
+            // Host-only, HTTPS, precisely one clearance cookie. Existing session cookies stay intact.
             try {
-                jar.setCookie(w.url, w.header) { accepted ->
-                    main.post {
-                        if (accepted == true && !w.remove) {
-                            ok = true
-                            if (w.url == "https://${request.host}/" && w.header.startsWith("cf_clearance=")) clearanceWritten = true
-                        }
-                        write(i + 1)
-                    }
+                CookieManager.getInstance().setCookie(item.origin + "/", "cf_clearance=$value; Path=/; Max-Age=1800; Secure; HttpOnly; SameSite=Lax") { accepted ->
+                    try {
+                        if (accepted) { CookieManager.getInstance().flush(); finish("verified", null) }
+                        else finish("failed", "cookie_rejected")
+                    } catch (_: RuntimeException) { finish("failed", "cookie_store_unavailable") }
                 }
             } catch (_: RuntimeException) { finish("failed", "cookie_store_unavailable") }
         }
-        write(0)
     } }
 }
