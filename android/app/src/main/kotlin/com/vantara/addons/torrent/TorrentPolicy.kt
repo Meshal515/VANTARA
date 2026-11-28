@@ -554,7 +554,7 @@ object TurboRead {
         val fill = (MAX_BYTES_PER_OPEN + pieceLength - 1) / pieceLength
         return fill.coerceIn(PIECES_PER_OPEN.toLong(), 64L).toInt()
     }
-    /** مفتاح التعطيل في «المزيد» بالمشغّل (Debug). في Stable مقفل بالكود. */
+    /** مفتاح التعطيل في «المزيد» بالمشغّل (Debug). في Stable مفعّل دائمًا مع الرجوع للموثق عند فشل التحقق. */
     const val PREF = "turboUnverified"
 
     /**
