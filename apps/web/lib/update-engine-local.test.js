@@ -46,6 +46,17 @@ describe('94% modes', () => {
     expect(await timeline('manga')).toBeNull();
     expect(send).not.toHaveBeenCalled();
   });
+  it('manga-local preserves historical reads during migration and local storage failure', async () => {
+    const send = vi.fn(async () => ({ status: 200, body: { events: [ev('preserved', 5)], next: null } }));
+    connectUpdates(send);
+    setLegacyUpdateMode('manga-local');
+    connectLocalTimeline({ ready: () => false });
+    expect((await timeline('manga')).events.map(e => e.id)).toEqual(['preserved']);
+    connectLocalTimeline({ ready: () => true, store: { timeline: async () => { throw new Error('disk'); } } });
+    expect((await timeline('manga')).events.map(e => e.id)).toEqual(['preserved']);
+    expect(send.mock.calls.every(([path, opts]) => path.startsWith('/v1/updates?') && (opts?.method ?? 'GET') === 'GET')).toBe(true);
+    expect(legacyUpdatesAllowed('manga')).toBe(false);
+  });
   it('manga-local leaves anime and cinema paths open', () => {
     setLegacyUpdateMode('manga-local');
     expect(legacyUpdatesAllowed('manga')).toBe(false);
