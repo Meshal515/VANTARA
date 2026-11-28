@@ -269,7 +269,9 @@ export async function timeline(section, { before = null, limit = 40 } = {}) {
       return { ...page, snapshotAt: Date.now(), local: true };
     } catch { /* المخزن المحلي غير متاح: الخادم كما كان */ }
   }
-  if (!legacyUpdatesAllowed(section) || !transport) return null;
+  // Historical reads remain available while a device migrates or its local store fails.
+  // This is read-only; it never reactivates any legacy collector or ingestion.
+  if (!transport || (collectorMode === 'exclusive' && !legacyUpdatesAllowed(section))) return null;
   const q = new URLSearchParams({ section, limit: String(limit), ...(before ? { before } : {}) });
   const res = await transport(`/v1/updates?${q}`).catch(() => null);
   return res?.status === 200 ? res.body : null;
