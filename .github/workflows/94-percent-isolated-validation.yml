@@ -1,0 +1,48 @@
+name: 94 percent isolated validation
+on:
+  push:
+    branches: ['codex/94-percent-stable-validation']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compute exact shell fingerprint
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, re
+          root = pathlib.Path('apps/web')
+          sw = root / 'sw.js'
+          source = sw.read_text()
+          digest = hashlib.sha256()
+          for asset in re.findall(r"^\s*'(/[^']+)',$", source, re.M):
+              digest.update(asset.encode())
+              digest.update((root / ('index.html' if asset == '/' else asset[1:])).read_bytes())
+          value = digest.hexdigest()
+          print('SHELL_DIGEST=' + value)
+          sw.write_text(re.sub(r"const SHELL_DIGEST = '[^']+';", "const SHELL_DIGEST = '" + value + "';", source))
+          PY
+      - name: Verify protected verification files are byte-identical to Debug 3534
+        run: git diff --exit-code 279aa9406dae683023f458dade1712f4e26dc95b -- android/app/src/main/kotlin/com/vantara/verification android/app/src/test/java/com/vantara/verification android/app/src/main/AndroidManifest.xml extensions/runtime-android/integration/src/main/kotlin/com/vantara/runtime/RuntimePlugin.kt apps/web/lib/verification-regression.test.js
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @vantara/domain build
+      - run: pnpm --filter @vantara/sync-worker typecheck
+      - name: Run relevant actual Vitest suites
+        run: pnpm exec vitest run services/sync-worker/src/collector-policy.test.ts services/sync-worker/src/collectors.integration.test.ts services/sync-worker/src/admin.integration.test.ts apps/web/lib/update-engine-local.test.js apps/web/lib/verification-regression.test.js
+      - name: Repository safety gates
+        run: node --test tools/repository-safety.test.mjs

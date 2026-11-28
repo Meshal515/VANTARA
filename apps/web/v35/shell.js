@@ -84,7 +84,7 @@ import { imageLoadingNode, imageFallbackNode } from './image-loading.js';
 import { copyableText, editableText } from './text-actions.js';
 import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
-import { connectLocalTimeline, connectUpdates, observeMangaChapters } from '../lib/update-engine.js';
+import { connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
 import { migrateLatest, mirrorServer } from '../lib/latest-migrate.js';
 import { startLatestRunner } from '../lib/latest-runner.js';
@@ -254,7 +254,24 @@ export function promptSourceWorkType(work, addon, { el, openSheet, closeSheet, s
 export function mountV35(deps, { page = 'home' } = {}) {
   void diagnosticsUi.initialize();
   const { sync } = deps;
-  setSharedLatest(createSourceLatest(sync));
+  const sharedLatest = createSourceLatest(sync);
+  let collectorMode = null, collectorBusy = false, collectorUpdatedAt = 0;
+  let latestMigrationReady = false, latestDebugStore = null;
+  // Only confirmed server state is displayed; no local-only switch masquerading as a stopped Worker.
+  function applyCollectorPolicy(data) {
+    if (!setLegacyUpdateMode(data?.mode)) return false;
+    collectorMode = data.mode;
+    collectorUpdatedAt = Number(data.updatedAt) || 0;
+    setSharedLatest(legacyUpdatesAllowed('manga') ? sharedLatest : null);
+    return true;
+  }
+  setSharedLatest(sharedLatest);
+  const loadCollectorPolicy = async () => {
+    const result = await sync.translation('/v1/latest/collector-policy').catch(() => null);
+    if (result?.status === 200) return applyCollectorPolicy(result.body);
+    return false;
+  };
+  void Promise.resolve(sync.ready).then(loadCollectorPolicy).catch(() => {});
   // Update Engine: كل فصل يراه أي مسار يُبلَّغ، والخادم يقرّر ما الجديد
   connectUpdates((path, opts) => sync.translation(path, opts));
   connectSourceReports((path, opts) => sync.translation(path, opts));
@@ -262,10 +279,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // جاهزية الحساب وبعد أول رسم؛ قراءة فقط من الخادم، ونقطة استئناف بعد كل صفحة، والمكتمل لا يُعاد.
   void Promise.resolve(sync.ready).catch(() => {}).then(() => setTimeout(() => {
     let store; try { store = openLatestStore({ account: sync.user?.userId ?? 'local' }); } catch { return; }
+    latestDebugStore = store;
     const send = (path) => sync.translation(path);
     let done = false;
     connectLocalTimeline({ store, ready: () => done, mirror: (section) => mirrorServer({ store, send, section }) });
-    void migrateLatest({ store, send }).then((st) => { done = st.done === true; }).catch(() => { /* تكمل في التشغيل التالي من حيث وقفت */ });
+    void migrateLatest({ store, send }).then((st) => { done = st.done === true; latestMigrationReady = done; }).catch(() => { /* تكمل في التشغيل التالي من حيث وقفت */ });
     // المحرك المحلي: والتطبيق مفتوح فقط، بعد اكتمال الهجرة، دورة ثم راحة 30 دقيقة (المرحلة 5)
     startLatestRunner({ store, ready: () => done, send: (path, opts) => sync.translation(path, opts) });
   }, 4000));
@@ -5539,7 +5557,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const addons = await getAddonRuntime(); await addons.ready; await addons.registry.setProfile(profile);
       if(run!==addonViewGeneration || currentPage()!=='utility')return;
       // معاينة كل مصدر: آخر أعماله من لقطة «آخر التحديثات» المشتركة (بلا طلب جديد على المصدر)
-      const shots = sync.latestSnapshots().then((d) => new Map((d?.sources ?? []).map((r) => [r.sourceId, r.value]))).catch(() => new Map());
+      const shots = legacyUpdatesAllowed('manga') ? sync.latestSnapshots().then((d) => new Map((d?.sources ?? []).map((r) => [r.sourceId, r.value]))).catch(() => new Map()) : Promise.resolve(new Map());
       const latestOf = async (addon) => {
         if (!addon.bundled || !addon.sourceId) return [];
         // معاينة مصدر مانجا: المختلط لا تُعرض أعماله أبدًا، ولا عمل للكبار من أي مصدر (قرار المالك، 22 نوفمبر)
@@ -6944,6 +6962,57 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }),
     ]);
 
+    if (on('advanced') && diagnosticsUi.available() && iAmOwner()) {
+      const labels = { hybrid: 'هجين مخفّض', 'manga-local': 'مانجا محلية', exclusive: 'محلي حصري' };
+      const changeMode = async mode => {
+        if (collectorBusy || collectorMode === mode) return;
+        if (mode !== 'hybrid' && !latestMigrationReady) { toast('لم تكتمل هجرة آخر التحديثات على هذا الجهاز؛ لا توقف المجمّعات الآن'); return; }
+        collectorBusy = true;
+        try {
+          const result = await sync.adminCall('collector-policy', { mode });
+          if (!result?.ok || !applyCollectorPolicy(result.data)) { toast('تعذّر تأكيد وضع الخادم؛ لم يُعرض كتغيير ناجح'); return; }
+          toast('تم تأكيد وضع الخادم: ' + labels[collectorMode]);
+        } catch { toast('تعذّر الاتصال بالخادم'); }
+        finally { collectorBusy = false; if (onSettings()) renderSettings(); }
+      };
+      const confirmMode = mode => openSheet(body => {
+        body.append(el('h3', null, '94% انخفاض — ' + labels[mode]), el('p', null, 'هذا يغيّر مجمّعات الخادم المشترك لجميع الحسابات. السجل التاريخي والخيطان والمزامنة يبقون. في الوضع الحصري قد تنقص تغطية الأنمي والسينما.'));
+        const actions = el('div', 'sheet-actions');
+        const no = el('button', 'btn btn-secondary', 'إلغاء'); no.type = 'button'; no.onclick = closeSheet;
+        const yes = el('button', 'btn btn-primary', 'تأكيد'); yes.type = 'button';
+        yes.onclick = async () => { yes.disabled = true; closeSheet(); await changeMode(mode); };
+        actions.append(no, yes); body.append(actions);
+      });
+      const showCollectorEvidence = () => openSheet(body => {
+        body.append(el('h3', null, 'تشخيص 94% انخفاض'));
+        const results = el('div'); results.append(el('p', 'work-meta', 'جارٍ قراءة الحالة…')); body.append(results);
+        void (async () => {
+          const confirmed = await loadCollectorPolicy();
+          const [health, local] = await Promise.all([
+            sync.translation('/health?collectors=1').catch(() => null),
+            latestDebugStore?.stats().catch(() => null) ?? Promise.resolve(null)
+          ]);
+          results.replaceChildren(el('p', 'work-meta', 'وضع الخادم: ' + (confirmed ? labels[collectorMode] : 'غير مؤكد')),
+            el('p', 'work-meta', 'آخر تغيير: ' + (collectorUpdatedAt ? new Date(collectorUpdatedAt).toLocaleString('ar-SA') : 'غير مسجل')),
+            el('p', 'work-meta', 'هجرة الجهاز: ' + (latestMigrationReady ? 'مكتملة' : 'لم تكتمل')),
+            el('p', 'work-meta', 'عدد أحداث المخزن المحلي (يشمل التاريخ المستعاد): ' + (local?.events ?? 'غير متاح')));
+          const rows = health?.status === 200 && Array.isArray(health.body?.collectors) ? health.body.collectors : null;
+          if (!rows) { results.append(el('p', 'work-meta', 'حالة تنفيذ المجمّعات غير متاحة')); return; }
+          for (const row of rows) {
+            const line = el('div', 'setting'); const t = el('div');
+            t.append(el('strong', null, String(row.source)), el('small', null, 'آخر محاولة: ' + (row.last_attempt_at ? new Date(row.last_attempt_at).toLocaleString('ar-SA') : 'لا توجد') + ' · آخر نجاح: ' + (row.last_success_at ? new Date(row.last_success_at).toLocaleString('ar-SA') : 'لا يوجد')));
+            line.append(t, el('span', 'value', row.failing ? 'آخر محاولة فشلت' : 'لا خطأ مسجل')); results.append(line);
+          }
+        })().catch(() => { results.replaceChildren(el('p', 'work-meta', 'تعذّر قراءة التشخيص')); });
+      });
+      group('94% انخفاض', [
+        row('activity', 'حالة المجمّعات', 'حالة الخادم وآخر محاولة لكل مجمّع', { value: labels[collectorMode] ?? 'غير مؤكدة', run: showCollectorEvidence }),
+        row('refresh', 'هجين مخفّض', 'المانجا القديمة + الأنمي 30د، المسلسلات 120د، الأفلام 360د', { run: () => confirmMode('hybrid') }),
+        row('activity', 'مانجا محلية', 'إطفاء مجمّعات المانجا، والإبقاء على البيانات العالمية', { run: () => confirmMode('manga-local') }),
+        row('shield', 'محلي حصري', 'إيقاف جميع مجمّعات المحتوى القديمة؛ الخيطان والمزامنة يعملان', { run: () => confirmMode('exclusive') }),
+      ], { note: '94.1% انخفاض نظري في دورات المصادر العالمية فقط، وليس قياسًا لاستهلاك الحساب. الوضع الحصري قد يخفض تغطية الأنمي والسينما. لا يحذف التاريخ. يلزم تحديث الخادم.' });
+    }
+
     // ويندوز: قناة Debug/Stable مستقلة؛ الفحص والتنزيل يدويان بالكامل (desktop/update-check.js)
     const desktopUpdates = globalThis.VantaraDesktopUpdates?.installed ? globalThis.VantaraDesktopUpdates : null;
     if (!pane) group('عن التطبيق', [
@@ -8125,11 +8194,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // كان لا يعمل إلا في سكون رئيسية المانجا ويتوقف بمجرد مغادرتها (حتى بفتح «آخر
   // التحديثات» نفسها) ومرة كل 20 دقيقة، فلا يكتمل. المسح الآن تفاضلي رخيص: يعمل
   // ما دام التطبيق ظاهرًا خارج القارئ، كل 10 دقائق، وعند فتح «آخر التحديثات».
-  const sweepable = () => !document.hidden && root.isConnected;
+  const sweepable = () => legacyUpdatesAllowed('manga') && !document.hidden && root.isConnected;
   let sweptAt = 0;
   let sweeping = null;
   function sweepLatest({ minGap = 10 * 60_000 } = {}) {
-    if (sweeping || !available() || Date.now() - sweptAt < minGap || !sweepable()) return sweeping;
+    if (!legacyUpdatesAllowed('manga') || sweeping || !available() || Date.now() - sweptAt < minGap || !sweepable()) return sweeping;
     sweptAt = Date.now();
     sweeping = scanLatestChapterUpdates({ shouldContinue: sweepable }).catch(() => {}).finally(() => {
       sweeping = null;
