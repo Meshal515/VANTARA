@@ -21,6 +21,7 @@ import { togetherRoute } from './together.ts';
 export { TogetherRoom } from './together.ts';
 import { bearerFrom, mintToken } from './session.ts';
 import { cancelDeletion, checkPin, createAccount, grantPin, grantValid, lifecycleOf, pinOf, purgeAccount, purgeExpired, requestDeletion, updatePin } from './accounts.ts';
+import { evaluateVersionGate } from './version-gate.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -55,7 +56,7 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
   if (!origin || !allowed.includes(origin)) return {};
   return {
     'access-control-allow-origin': origin,
-    'access-control-allow-headers': 'authorization, content-type',
+    'access-control-allow-headers': 'authorization, content-type, x-vantara-version, x-vantara-channel, x-vantara-platform',
     'access-control-allow-methods': 'GET, POST, OPTIONS',
     'access-control-max-age': '86400',
     vary: 'origin',
@@ -532,6 +533,10 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: cors });
     }
+
+    // بوابة قطع إصدارات Stable القديمة: تعمل قبل أي استعلام D1 أو تحقق هوية.
+    const gated = evaluateVersionGate(path, request, env, cors);
+    if (gated) return gated;
 
     try {
       if (path === '/v1/device/pair' && request.method === 'POST') {

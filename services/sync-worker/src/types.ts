@@ -60,6 +60,17 @@ export interface Env {
   RAFIQ_MONTHLY_BUDGET_USD?: string;
   /** مالك المجلس (أسماء أو معرّفات بفواصل): شارة المالك وحذف رسائل غيره واسم المجلس. غير مضبوط: معرّف حساب ngm الثابت. */
   VANTARA_OWNERS?: string;
+  /** مفتاح تفعيل/تراجع بوابة الإصدارات ("1" = مفعّل، فارغ أو "off" = معطّل للطوارئ). */
+  ENFORCE_VERSION_GATE?: string;
+  /** الحد الأدنى العام لإصدار Stable (احتياطي لـAndroid/Windows/Web Stable). */
+  MIN_STABLE_VERSION?: string;
+  MIN_STABLE_ANDROID_VERSION?: string;
+  MIN_STABLE_WINDOWS_VERSION?: string;
+  MIN_STABLE_WEB_VERSION?: string;
+  /** الحدود الدنيا المستقلة لقنوات Debug (لا تختلط أبدًا بأرقام Stable). */
+  MIN_DEBUG_ANDROID_VERSION?: string;
+  MIN_DEBUG_WINDOWS_VERSION?: string;
+  MIN_DEBUG_WEB_VERSION?: string;
 }
 
 export interface ExecutionContext {

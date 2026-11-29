@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from 'vitest';
+import worker from './secure-index.ts';
+import { sqliteEnv } from './test-d1.ts';
+import { activeMinStableVersion, activeMinVersionFor, compareVersion, parseVersion } from './version-gate.ts';
+
+const SECRETS = {
+  VANTARA_SESSION_SECRET: 's'.repeat(40),
+  VANTARA_IDENTITY_SECRET: 'i'.repeat(40),
+  VANTARA_DEVICE_PEPPER: 'p'.repeat(40),
+};
+
+const STRICT_ENV = {
+  ...SECRETS,
+  ENFORCE_VERSION_GATE: '1',
+  MIN_STABLE_ANDROID_VERSION: '0.0.232',
+  MIN_STABLE_WINDOWS_VERSION: '0.0.232',
+  MIN_DEBUG_ANDROID_VERSION: '0.0.3535',
+  MIN_DEBUG_WINDOWS_VERSION: '0.4.100',
+  MIN_DEBUG_WEB_VERSION: '0.0.3535',
+};
+
+describe('Per-channel + per-platform version gate (zero-D1)', () => {
+  it('parses and compares semver including preview releases', () => {
+    expect(compareVersion(parseVersion('0.0.231')!, parseVersion('0.0.232')!)).toBe(-1);
+    expect(compareVersion(parseVersion('0.0.232-preview.9')!, parseVersion('0.0.232')!)).toBe(-1);
+    expect(compareVersion(parseVersion('0.0.232')!, parseVersion('0.0.232')!)).toBe(0);
+    expect(compareVersion(parseVersion('0.0.3534')!, parseVersion('0.0.3535')!)).toBe(-1);
+    expect(compareVersion(parseVersion('0.4.99')!, parseVersion('0.4.100')!)).toBe(-1);
+    expect(parseVersion('')).toBeNull();
+  });
+
+  it('blocks old Stable AND old Debug builds per platform with 426 and ZERO D1 queries', async () => {
+    const { env } = sqliteEnv(STRICT_ENV as never);
+    const prepareSpy = vi.spyOn(env.DB, 'prepare');
+
+    const cases = [
+      { headers: {}, expected: { minVersion: '0.0.232', channel: 'stable', platform: 'android' } },
+      { headers: { 'x-vantara-channel': 'stable', 'x-vantara-platform': 'android', 'x-vantara-version': '0.0.231' }, expected: { minVersion: '0.0.232', channel: 'stable', platform: 'android' } },
+      { headers: { 'x-vantara-channel': 'stable', 'x-vantara-platform': 'windows', 'x-vantara-version': '0.0.231' }, expected: { minVersion: '0.0.232', channel: 'stable', platform: 'windows' } },
+      { headers: { 'x-vantara-channel': 'debug', 'x-vantara-platform': 'android', 'x-vantara-version': '0.0.3534' }, expected: { minVersion: '0.0.3535', channel: 'debug', platform: 'android' } },
+      { headers: { 'x-vantara-channel': 'debug', 'x-vantara-platform': 'windows', 'x-vantara-version': '0.4.99' }, expected: { minVersion: '0.4.100', channel: 'debug', platform: 'windows' } },
+      { headers: { 'x-vantara-channel': 'debug', 'x-vantara-platform': 'web', 'x-vantara-version': '0.0.3534' }, expected: { minVersion: '0.0.3535', channel: 'debug', platform: 'web' } },
+    ];
+
+    for (const { headers, expected } of cases) {
+      const res = await worker.fetch(
+        new Request('https://sync.test/v1/sync?since=1', { headers }),
+        env,
+        { waitUntil() {} },
+      );
+      expect(res.status).toBe(426);
+      expect(await res.json()).toMatchObject({ error: 'update_required', ...expected });
+    }
+    expect(prepareSpy).not.toHaveBeenCalled();
+  });
+
+  it('never mixes channel version numbers (Windows Debug 0.4.100 vs Android Debug 0.0.3535 vs Stable 0.0.232)', async () => {
+    const { env } = sqliteEnv(STRICT_ENV as never);
+    // Android Debug 0.0.3535 is allowed on android/debug even though 0.0.3535 < 0.4.100
+    expect(activeMinVersionFor(STRICT_ENV, 'debug', 'android')).toBe('0.0.3535');
+    expect(activeMinVersionFor(STRICT_ENV, 'debug', 'windows')).toBe('0.4.100');
+    expect(activeMinVersionFor(STRICT_ENV, 'stable', 'android')).toBe('0.0.232');
+
+    // Debug with no MIN_DEBUG_* configured never falls back to MIN_STABLE_VERSION
+    expect(activeMinVersionFor({ ENFORCE_VERSION_GATE: '1', MIN_STABLE_VERSION: '0.0.232' }, 'debug', 'android')).toBeNull();
+
+    for (const headers of [
+      { 'x-vantara-channel': 'stable', 'x-vantara-platform': 'android', 'x-vantara-version': '0.0.232' },
+      { 'x-vantara-channel': 'stable', 'x-vantara-platform': 'windows', 'x-vantara-version': '0.0.232' },
+      { 'x-vantara-channel': 'debug', 'x-vantara-platform': 'android', 'x-vantara-version': '0.0.3535' },
+      { 'x-vantara-channel': 'debug', 'x-vantara-platform': 'windows', 'x-vantara-version': '0.4.100' },
+      { 'x-vantara-channel': 'debug', 'x-vantara-platform': 'web', 'x-vantara-version': '0.0.3535' },
+    ]) {
+      const res = await worker.fetch(new Request('https://sync.test/v1/accounts', { headers }), env, { waitUntil() {} });
+      expect(res.status).toBe(200);
+    }
+  });
+
+  it('keeps /health and /v1/version open even for blocked clients and reports per-channel minimums', async () => {
+    const { env } = sqliteEnv(STRICT_ENV as never);
+    const prepareSpy = vi.spyOn(env.DB, 'prepare');
+
+    const verRes = await worker.fetch(
+      new Request('https://sync.test/v1/version', { headers: { 'x-vantara-version': '0.0.100' } }),
+      env,
+      { waitUntil() {} },
+    );
+    expect(verRes.status).toBe(200);
+    expect(await verRes.json()).toMatchObject({
+      enforced: true,
+      minStableVersion: '0.0.232',
+      minimums: {
+        stable: { android: '0.0.232', windows: '0.0.232' },
+        debug: { android: '0.0.3535', windows: '0.4.100', web: '0.0.3535' },
+      },
+    });
+    expect(prepareSpy).not.toHaveBeenCalled();
+
+    const healthRes = await worker.fetch(
+      new Request('https://sync.test/health', { headers: { 'x-vantara-version': '0.0.100' } }),
+      env,
+      { waitUntil() {} },
+    );
+    expect(healthRes.status).toBe(200);
+  });
+
+  it('retires obsolete legacy write/twins endpoints with 410 and ZERO D1 queries', async () => {
+    const { env } = sqliteEnv(STRICT_ENV as never);
+    const okHeaders = { 'x-vantara-channel': 'stable', 'x-vantara-platform': 'android', 'x-vantara-version': '0.0.232' };
+    const prepareSpy = vi.spyOn(env.DB, 'prepare');
+
+    for (const [method, path] of [
+      ['POST', '/v1/source-latest'],
+      ['POST', '/v1/source-latest/claim'],
+      ['GET', '/v1/updates/twins'],
+    ] as const) {
+      const res = await worker.fetch(
+        new Request(`https://sync.test${path}`, { method, headers: okHeaders }),
+        env,
+        { waitUntil() {} },
+      );
+      expect(res.status).toBe(410);
+      expect(await res.json()).toMatchObject({ error: 'endpoint_retired', minVersion: '0.0.232' });
+    }
+    expect(prepareSpy).not.toHaveBeenCalled();
+  });
+
+  it('supports instant emergency rollback when ENFORCE_VERSION_GATE is empty or off', async () => {
+    expect(activeMinStableVersion({ ENFORCE_VERSION_GATE: 'off', MIN_STABLE_ANDROID_VERSION: '0.0.232' })).toBeNull();
+    expect(activeMinStableVersion({ ENFORCE_VERSION_GATE: '', MIN_STABLE_VERSION: '' })).toBeNull();
+
+    const { env } = sqliteEnv({ ...STRICT_ENV, ENFORCE_VERSION_GATE: 'off' } as never);
+    const res = await worker.fetch(new Request('https://sync.test/v1/accounts'), env, { waitUntil() {} });
+    expect(res.status).toBe(200);
+
+    const verRes = await worker.fetch(new Request('https://sync.test/v1/version'), env, { waitUntil() {} });
+    expect(await verRes.json()).toMatchObject({ minStableVersion: null, enforced: false });
+  });
+});
