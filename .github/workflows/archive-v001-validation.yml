@@ -1,0 +1,181 @@
+name: VANTARA Archive 1 candidate validation
+on:
+  push:
+    branches: [archive/historical-editions]
+    paths:
+      - .github/workflows/archive-v001-validation.yml
+      - tools/archive-v001-backports.py
+      - tools/archive-v001-packaging.py
+permissions:
+  contents: read
+concurrency:
+  group: archive-v001-candidate
+  cancel-in-progress: true
+jobs:
+  build-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: bba5ef0afe3a22e7b7d09c7cb89570037156cfa5
+          path: historical
+          persist-credentials: false
+      - name: Apply exact matching historical patches and archive identity
+        run: |
+          set -euo pipefail
+          python3 control/tools/archive-v001-backports.py historical
+          python3 control/archive/prepare-offline-preflight.py --manifest control/archive/editions.json --number 1 --root historical
+          python3 control/tools/archive-v001-packaging.py historical
+          git -C historical diff --check
+          mkdir -p evidence
+          git -C historical diff > evidence/changes.patch
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+          run_install: false
+          package_json_file: historical/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Validate source switch, sealed endpoints and unchanged theme window
+        working-directory: historical
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { endpoints, setEndpoints, syncConfigured } from './apps/web/lib/config.js';
+          import engine from './apps/web/lib/extension-engine.js';
+          import { findUpdate } from './apps/web/lib/updater.js';
+          let calls=0;
+          globalThis.Capacitor={Plugins:{ExtensionEngine:{sources:async()=>{calls++;return {sources:[{id:'fixture'}]};}}, AppUpdate:{info:()=>{throw Error('must never call updater');}}}};
+          assert.deepEqual(endpoints(),{sync:'',api:'',updates:''});
+          assert.equal(syncConfigured(),false);
+          assert.deepEqual(setEndpoints({sync:'https://example.com',api:'https://example.com'}),endpoints());
+          assert.equal(engine.isAvailable(),false);
+          await assert.rejects(engine.sources());
+          assert.equal(calls,0);
+          engine.setArchiveSourcesEnabled(true);
+          assert.equal(engine.isAvailable(),true);
+          assert.equal((await engine.sources())[0].id,'fixture');
+          assert.equal(calls,1);
+          engine.setArchiveSourcesEnabled(false);
+          await assert.rejects(engine.sources());
+          assert.equal(calls,1);
+          assert.equal(await findUpdate(),null);
+          JS
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          root=E.parse('android/app/src/main/res/values/styles.xml')
+          for style in ['AppTheme.NoActionBar','AppTheme.NoActionBarLaunch']:
+              el=root.find(f"./style[@name='{style}']/item[@name='android:background']")
+              assert el is not None and el.text=='@android:color/transparent'
+          PY
+          if git grep -nE 'vantara-sync\.ngm-309\.workers\.dev|vantara(-bcf)?\.pages\.dev' -- apps/web android/app/src/main ':!*test*' ':!*README*'; then
+            echo 'Unexpected historical production endpoint reference: review before any release.'
+            exit 1
+          fi
+      - name: Build unsigned APK from the exact historical source
+        working-directory: historical
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm exec cap sync android
+          cd android
+          chmod +x gradlew
+          VANTARA_VERSION_CODE=3 VANTARA_VERSION_NAME=0.0.3 ./gradlew --no-daemon :app:assembleRelease
+      - name: Sign with existing persistent VANTARA signer without exposing it to the historical build
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          key="$RUNNER_TEMP/archive-v001.jks"
+          trap 'rm -f "$key"' EXIT
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$key"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          apk=$(find historical/android/app/build/outputs/apk/release -name '*.apk' -print -quit)
+          test -s "$apk"
+          "$tools/zipalign" -f -p 4 "$apk" "$RUNNER_TEMP/archive-aligned.apk"
+          mkdir -p candidate
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias vantara --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out candidate/VANTARA-1-0.0.3-candidate.apk "$RUNNER_TEMP/archive-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs candidate/VANTARA-1-0.0.3-candidate.apk | tee evidence/signature.txt
+          "$tools/aapt2" dump badging candidate/VANTARA-1-0.0.3-candidate.apk > evidence/badging.txt
+          grep -F "package: name='com.vantara.archive.v003'" evidence/badging.txt
+          grep -F "application-label:'VANTARA 1'" evidence/badging.txt
+          grep -F 'android.permission.INTERNET' evidence/badging.txt
+          if grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' evidence/badging.txt; then exit 1; fi
+          sha256sum candidate/*.apk > evidence/SHA256SUMS
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Install signed candidate and test real Android cold starts and entry UI
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            app=com.vantara.archive.v003
+            activity="$app/com.vantara.app.MainActivity"
+            adb install candidate/VANTARA-1-0.0.3-candidate.apk
+            adb logcat -c
+            for i in $(seq 1 30); do
+              adb shell am force-stop "$app"
+              adb shell am start -W -n "$activity" | tee -a evidence/launches.txt
+              sleep 1
+              adb shell pidof "$app" | grep -E '[0-9]+'
+            done
+            sleep 5
+            adb shell uiautomator dump /sdcard/archive-v001.xml
+            adb pull /sdcard/archive-v001.xml evidence/entry.xml
+            python3 - <<'PY'
+            import xml.etree.ElementTree as ET,re,subprocess
+            root=ET.parse('evidence/entry.xml')
+            nodes=list(root.iter('node'))
+            assert any('المزامنة متوقفة' in n.get('text','') or 'المزامنة متوقفة' in n.get('content-desc','') for n in nodes),'archive entry not visible'
+            n=next(n for n in nodes if 'فتح الأرشيف' in n.get('text','') or 'فتح الأرشيف' in n.get('content-desc',''))
+            x1,y1,x2,y2=map(int,re.findall(r'\d+',n.attrib['bounds']))
+            subprocess.run(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)],check=True)
+            PY
+            sleep 5
+            adb shell pidof "$app" | grep -E '[0-9]+'
+            adb shell uiautomator dump /sdcard/archive-v001-home.xml
+            adb pull /sdcard/archive-v001-home.xml evidence/home.xml
+            adb logcat -d > evidence/logcat.txt
+            python3 - <<'PY'
+            import xml.etree.ElementTree as ET,re,pathlib
+            root=ET.parse('evidence/home.xml')
+            text=' '.join(n.get('text','')+' '+n.get('content-desc','') for n in root.iter('node'))
+            assert 'المصادر متوقفة' in text, 'historical home was not verified'
+            log=pathlib.Path('evidence/logcat.txt').read_text(errors='replace')
+            assert not re.search(r'FATAL EXCEPTION[^\n]*\n[^\n]*Process: com\.vantara\.archive\.v003',log), 'archive process crashed'
+            PY
+      - name: Candidate APK (not a final release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VANTARA-1-candidate
+          path: candidate/*.apk
+          if-no-files-found: error
+      - name: Preserve validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-v001-validation-evidence
+          path: evidence/
+          if-no-files-found: warn
