@@ -26,9 +26,9 @@ assert 'topResumedActivity=ActivityRecord' in s and 'com.vantara.archive.v003/co
 PY
 # Pixel 6 emulator is 1080x2400. Toggle the session-only source option,
 # then open the historical archive. This does not contact the production sync service.
-adb shell input tap 378 962
+adb shell input tap 378 1270
 sleep 1
-adb shell input tap 540 1108
+adb shell input tap 540 1465
 sleep 10
 adb shell pidof "$app" | grep -E '[0-9]+'
 adb shell dumpsys activity activities > evidence/activities-home.txt
