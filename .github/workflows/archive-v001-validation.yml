@@ -129,43 +129,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: |
-            set -euo pipefail
-            app=com.vantara.archive.v003
-            activity="$app/com.vantara.app.MainActivity"
-            adb install candidate/VANTARA-1-0.0.3-candidate.apk
-            adb logcat -c
-            for i in $(seq 1 30); do
-              adb shell am force-stop "$app"
-              adb shell am start -W -n "$activity" | tee -a evidence/launches.txt
-              sleep 1
-              adb shell pidof "$app" | grep -E '[0-9]+'
-            done
-            sleep 5
-            adb shell uiautomator dump /sdcard/archive-v001.xml
-            adb pull /sdcard/archive-v001.xml evidence/entry.xml
-            python3 - <<'PY'
-            import xml.etree.ElementTree as ET,re,subprocess
-            root=ET.parse('evidence/entry.xml')
-            nodes=list(root.iter('node'))
-            assert any('المزامنة متوقفة' in n.get('text','') or 'المزامنة متوقفة' in n.get('content-desc','') for n in nodes),'archive entry not visible'
-            n=next(n for n in nodes if 'فتح الأرشيف' in n.get('text','') or 'فتح الأرشيف' in n.get('content-desc',''))
-            x1,y1,x2,y2=map(int,re.findall(r'\d+',n.attrib['bounds']))
-            subprocess.run(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)],check=True)
-            PY
-            sleep 5
-            adb shell pidof "$app" | grep -E '[0-9]+'
-            adb shell uiautomator dump /sdcard/archive-v001-home.xml
-            adb pull /sdcard/archive-v001-home.xml evidence/home.xml
-            adb logcat -d > evidence/logcat.txt
-            python3 - <<'PY'
-            import xml.etree.ElementTree as ET,re,pathlib
-            root=ET.parse('evidence/home.xml')
-            text=' '.join(n.get('text','')+' '+n.get('content-desc','') for n in root.iter('node'))
-            assert 'المصادر متوقفة' in text, 'historical home was not verified'
-            log=pathlib.Path('evidence/logcat.txt').read_text(errors='replace')
-            assert not re.search(r'FATAL EXCEPTION[^\n]*\n[^\n]*Process: com\.vantara\.archive\.v003',log), 'archive process crashed'
-            PY
+          script: bash control/tools/archive-v001-emulator-test.sh
       - name: Candidate APK (not a final release)
         uses: actions/upload-artifact@v4
         with:
