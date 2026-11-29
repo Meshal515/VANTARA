@@ -6,6 +6,7 @@ on:
       - .github/workflows/archive-v001-validation.yml
       - tools/archive-v001-backports.py
       - tools/archive-v001-packaging.py
+      - tools/archive-v001-emulator-test.sh
 permissions:
   contents: read
 concurrency:
