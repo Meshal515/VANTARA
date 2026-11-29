@@ -36,7 +36,12 @@ const check = (name, ok, detail = '') => {
 };
 
 async function call(path, options = {}, token = null) {
-  const headers = { ...(options.headers ?? {}) };
+  const headers = {
+    'x-vantara-channel': 'stable',
+    'x-vantara-platform': 'android',
+    'x-vantara-version': '99.0.0',
+    ...(options.headers ?? {}),
+  };
   if (token) headers.authorization = `Bearer ${token}`;
   if (options.body) headers['content-type'] = 'application/json';
   const response = await fetch(`${BASE}${path}`, {

@@ -104,7 +104,7 @@ export function activeMinVersionFor(
   }
   const fallback = validMin(env.MIN_STABLE_VERSION);
   if (platform === 'windows') return validMin(env.MIN_STABLE_WINDOWS_VERSION) ?? fallback;
-  if (platform === 'web') return validMin(env.MIN_STABLE_WEB_VERSION) ?? fallback;
+  if (platform === 'web') return validMin(env.MIN_STABLE_WEB_VERSION);
   return validMin(env.MIN_STABLE_ANDROID_VERSION) ?? fallback;
 }
 
