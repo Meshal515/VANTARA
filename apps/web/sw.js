@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = 'b667d698008fa2b7d163c0f7ef2df945eb670aafacaa8845dae343534157baf8';
+const SHELL_DIGEST = 'b063ec98812e0582bfa8f3468576c7a96fc590a2cd45b99c3df541ff82b7f007';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -67,6 +67,7 @@ const KEEP = [IMAGE_CACHE, PWA_CONFIG_CACHE];
 // `tools/repository-safety.test.mjs` يفشل إن استورد `app.js` وحدةً ناقصة من
 // هذه القائمة: وحدة منسيّة تعني أن الإقلاع ينتظر الشبكة من حيث لا ندري.
 const SHELL = [
+  '/lib/force-update.js',
   '/lib/source-verification.js',
   '/lib/source-report.js',
   '/lib/runtime-capacity.js',

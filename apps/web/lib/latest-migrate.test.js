@@ -62,6 +62,14 @@ describe('هجرة آخر التحديثات: لا تصفير، حرفيًا', (
     expect((await store.stats()).events).toBe(280);
   });
 
+  it('does not advance migration when an event cannot be stored; retry preserves history', async () => {
+    const store = fresh(); const { data, send } = server({ manga: 3, anime: 0 });
+    const failing = { ...store, putEvents: async () => ({ rejected: 1 }) };
+    await expect(migrateLatest({ store: failing, send })).rejects.toMatchObject({ code: 'MIGRATION_REJECTED' });
+    expect((await store.getMeta(MIGRATION_KEY))?.sections?.manga?.cursor ?? null).toBeNull();
+    expect((await migrateLatest({ store, send })).done).toBe(true);
+    expect(await all(store, 'manga')).toEqual(data.manga);
+  });
   it('حد الصفحات في الجلسة: ما بقي يكمل في التشغيل التالي', async () => {
     const store = fresh(); const { send } = server({ manga: 250 });
     const first = await migrateLatest({ store, send, maxPages: 2 });

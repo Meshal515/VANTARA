@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { _resetSourceTiers, noteSourceTiers } from './source-policy.js';
-import { connectUpdates, flush, observeMangaChapters } from './update-engine.js';
+import { connectUpdates, flush, observeMangaChapters, setLegacyUpdateMode } from './update-engine.js';
 import { groupEvents } from '../v35/updates-view.js';
 import { mangaContentVerdict } from './manga-meta.js';
 
@@ -16,6 +16,7 @@ describe('التبليغ عن الفصول', () => {
   let sent;
   beforeEach(() => {
     _resetSourceTiers();
+    setLegacyUpdateMode('hybrid');
     sent = [];
     connectUpdates(async (_path, { body }) => { sent.push(...body.works); return { status: 200, body: {} }; });
     noteSourceTiers([

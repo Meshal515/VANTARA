@@ -29,6 +29,19 @@ const MAX_QUEUE_UNITS = 50_000;
 const MAX_STORAGE_BYTES = 1_000_000;
 
 let transport = null;
+let collectorMode = 'manga-local';
+export function legacyUpdatesAllowed(section) {
+  return collectorMode === 'hybrid' || (collectorMode === 'manga-local' && section !== 'manga');
+}
+export function setLegacyUpdateMode(mode) {
+  if (!['hybrid', 'manga-local', 'exclusive'].includes(mode)) return false;
+  collectorMode = mode;
+  headCache.clear();
+  clearTimeout(timer); timer = null;
+  schedule();
+  return true;
+}
+const pendingLegacy = () => [...queue.values()].some(work => legacyUpdatesAllowed(work.section));
 const queue = new Map();
 /** حجم كل مدخل محفوظ ووحداته: الإجمالي بعدّاد، لا بتحويل الطابور كله مع كل تقرير. */
 const sizes = new Map();
@@ -108,21 +121,23 @@ export function updateReportStatus() {
 /** `send(path, {method, body})` → `{status, body}` (نفس `sync.translation`). */
 export function connectUpdates(send) {
   transport = send;
+  headCache.clear();
   if (queue.size) schedule();
 }
 
 function schedule() {
-  if (!timer && transport) timer = setTimeout(() => void flush(), FLUSH_MS);
+  if (!timer && transport && pendingLegacy()) timer = setTimeout(() => void flush(), FLUSH_MS);
 }
 
 export async function flush() {
   if (inFlight) return inFlight;
   clearTimeout(timer);
   timer = null;
-  if (!transport || !queue.size) return;
+  if (!transport || !pendingLegacy()) return;
   const works = [];
   let units = 0;
   for (const work of queue.values()) {
+    if (!legacyUpdatesAllowed(work.section)) continue;
     const chunk = { ...work, units: work.units.slice(0, MAX_UNITS) };
     const count = chunk.units.length || 1;
     if (works.length >= MAX_BATCH || (works.length && units + count > MAX_BATCH_UNITS)) break;
@@ -154,6 +169,7 @@ export async function flush() {
 
 /** يضيف تقريرًا (يدمج وحداته مع ما ينتظر للعمل نفسه من نفس المصدر). */
 export function report(r) {
+  if (!legacyUpdatesAllowed(r?.section)) return false;
   if (!r?.work || !r.title || (r.kind !== 'movie' && !r.units?.length)) return;
   const key = keyOf(r);
   const prev = queue.get(key);
@@ -230,6 +246,7 @@ export function observeMangaChapters(sourceId, manga, chapters) {
 
 /** أعلى فصل لكل عمل مانجا كما يعرفه الخادم: [مفتاح، فصل]، أو null. */
 export async function topChapters() {
+  if (!legacyUpdatesAllowed('manga')) return null;
   if (!transport) return null;
   const res = await transport('/v1/updates/twins').catch(() => null);
   return res?.status === 200 && Array.isArray(res.body?.works) ? res.body.works : null;
@@ -243,19 +260,35 @@ export async function topChapters() {
 let local = null;
 export function connectLocalTimeline(source) { local = source; }
 const mirrored = new Map();
-const MIRROR_MS = 60_000;
+const MIRROR_MS = { manga: 5 * 60_000, anime: 15 * 60_000, cinema: 30 * 60_000 };
+const headCache = new Map();
+const HEAD_CACHE_MS = 60_000;
 
 /** الخط الزمني من ذاكرة VANTARA: الأحدث أولًا، بمؤشر ثابت للصفحات التالية. */
-export async function timeline(section, { before = null, limit = 40 } = {}) {
+export async function timeline(section, { before = null, limit = 40, force = false } = {}) {
+  const now = Date.now();
   if (local?.ready?.()) {
     try {
-      if (!before && Date.now() - (mirrored.get(section) ?? 0) > MIRROR_MS) { mirrored.set(section, Date.now()); await local.mirror(section).catch(() => {}); }
+      const gap = MIRROR_MS[section] ?? 15 * 60_000;
+      if (legacyUpdatesAllowed(section) && !before && (force || now - (mirrored.get(section) ?? 0) > gap)) {
+        mirrored.set(section, now);
+        await local.mirror(section).catch(() => {});
+      }
       const page = await local.store.timeline(section, { before, limit });
-      return { ...page, snapshotAt: Date.now(), local: true };
+      return { ...page, snapshotAt: now, local: true };
     } catch { /* المخزن المحلي غير متاح: الخادم كما كان */ }
   }
-  if (!transport) return null;
+  // Historical reads remain available while a device migrates or its local store fails.
+  // This is read-only; it never reactivates any legacy collector or ingestion.
+  if (!transport || (collectorMode === 'exclusive' && !legacyUpdatesAllowed(section))) return null;
+  const cacheKey = `${section}|${limit}`;
+  if (!before && !force) {
+    const cached = headCache.get(cacheKey);
+    if (cached && now - cached.at < HEAD_CACHE_MS) return cached.body;
+  }
   const q = new URLSearchParams({ section, limit: String(limit), ...(before ? { before } : {}) });
   const res = await transport(`/v1/updates?${q}`).catch(() => null);
-  return res?.status === 200 ? res.body : null;
+  if (res?.status !== 200) return null;
+  if (!before) headCache.set(cacheKey, { at: now, body: res.body });
+  return res.body;
 }
