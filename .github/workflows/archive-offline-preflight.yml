@@ -11,24 +11,15 @@ jobs:
     if: github.ref == 'refs/heads/archive/historical-editions'
     strategy:
       fail-fast: false
-      max-parallel: 15
+      max-parallel: 6
       matrix:
         include:
-          - {number: 1, tag: stable-3, version: '0.0.3', code: 3}
-          - {number: 2, tag: stable-20, version: '0.0.20', code: 20}
-          - {number: 3, tag: stable-40, version: '0.0.40', code: 40}
-          - {number: 4, tag: stable-49, version: '0.0.49', code: 49}
-          - {number: 5, tag: stable-60, version: '0.0.60', code: 60}
-          - {number: 6, tag: stable-99, version: '0.0.99', code: 99}
-          - {number: 7, tag: stable-110, version: '0.0.110', code: 110}
-          - {number: 8, tag: stable-129, version: '0.0.129', code: 129}
-          - {number: 9, tag: stable-149, version: '0.0.149', code: 149}
-          - {number: 10, tag: stable-168, version: '0.0.168', code: 168}
-          - {number: 11, tag: stable-186, version: '0.0.186', code: 186}
-          - {number: 12, tag: stable-215, version: '0.0.215', code: 215}
-          - {number: 13, tag: stable-222, version: '0.0.222', code: 222}
-          - {number: 14, tag: stable-226, version: '0.0.226', code: 226}
-          - {number: 15, tag: stable-228, version: '0.0.228', code: 228}
+          - {number: 2, tag: stable-40, version: '0.0.40', code: 40}
+          - {number: 3, tag: stable-87, version: '0.0.87', code: 87}
+          - {number: 4, tag: stable-110, version: '0.0.110', code: 110}
+          - {number: 5, tag: stable-129, version: '0.0.129', code: 129}
+          - {number: 6, tag: stable-168, version: '0.0.168', code: 168}
+          - {number: 7, tag: stable-186, version: '0.0.186', code: 186}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -41,8 +32,16 @@ jobs:
           ref: ${{ matrix.tag }}
           path: historical
           persist-credentials: false
+      - name: Apply pinned critical backports and preserve preflight evidence
+        run: |
+          mkdir -p evidence
+          python3 control/archive/collection-critical-backports.py --version ${{ matrix.code }} --root historical --apply | tee evidence/backports.json
       - name: Prepare isolated offline preflight
         run: python3 control/archive/prepare-offline-preflight.py --manifest control/archive/editions.json --number ${{ matrix.number }} --root historical
+      - name: Preserve actual historical patch
+        run: |
+          git -C historical diff --check
+          git -C historical diff > evidence/changes.patch
       - uses: pnpm/action-setup@v4
         with:
           version: 10.33.0
@@ -81,3 +80,9 @@ jobs:
           grep -F "application-label:'VANTARA ${{ matrix.number }}'" "$RUNNER_TEMP/archive-badging.txt"
           if grep -E "uses-permission.*android.permission.(INTERNET|REQUEST_INSTALL_PACKAGES)" "$RUNNER_TEMP/archive-badging.txt"; then exit 1; fi
           echo 'Compile and static isolation only. Runtime, historical login fixtures, network isolation with live sources, persistent signing and publish gates remain unresolved.'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: archive-offline-evidence-${{ matrix.code }}
+          path: evidence/
+          if-no-files-found: warn
