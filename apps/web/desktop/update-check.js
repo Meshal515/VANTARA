@@ -54,9 +54,10 @@ function validatedRelease(manifest, channel = 'stable') {
   const entry = manifest.desktop;
   if (entry?.platform !== 'win32-x64' || entry.installer !== 'nsis' || !/^\d+\.\d+\.\d+$/.test(entry.version ?? '') || !validFile(entry)) return null;
   if (!Number.isSafeInteger(manifest.versionCode) || manifest.versionCode <= 0) return null;
+  const minCode = Number.isSafeInteger(manifest.minimumSupportedVersionCode) && manifest.minimumSupportedVersionCode > 0 ? manifest.minimumSupportedVersionCode : 0;
   const url = githubAsset(entry.url, `/Meshal515/VANTARA/releases/download/stable-${manifest.versionCode}/VANTARA-${entry.version}-Windows-x64-Setup.exe`);
   if (!url) return null;
-  return {channel:'stable',version:entry.version,build:manifest.versionCode,url,sha256:entry.sha256,size:entry.size,notes:notesOf(manifest.changelog),sourceSha:null,builtAt:null};
+  return {channel:'stable',version:entry.version,build:manifest.versionCode,minimumSupportedVersionCode:minCode,url,sha256:entry.sha256,size:entry.size,notes:notesOf(manifest.changelog),sourceSha:null,builtAt:null};
 }
 
 const installedOf = value => typeof value === 'string' || value == null
@@ -71,7 +72,9 @@ export function desktopUpdateFromManifest(manifest, installedValue) {
   if (!entry || !/^\d+\.\d+\.\d+(?:-preview\.\d+)?$/.test(installed.version ?? '') || installed.version === '0.0.0') return null;
   if (installed.build != null && entry.build <= installed.build) return null;
   const legacyPreview = installed.channel === 'stable' && /^\d+\.\d+\.\d+-preview\.\d+$/.test(installed.version);
-  return newerVersion(entry.version, installed.version) || legacyPreview ? entry : null;
+  if (!(newerVersion(entry.version, installed.version) || legacyPreview)) return null;
+  const required = installed.channel === 'stable' && installed.build != null && Number(entry.minimumSupportedVersionCode ?? 0) > installed.build;
+  return required ? { ...entry, required: true } : entry;
 }
 
 export async function checkDesktopUpdate(bridge, {url} = {}) {
@@ -165,6 +168,10 @@ export function startDesktopUpdateWatch({bridge=globalThis.VantaraDesktop,doc=gl
   };
   const offer=update=>{
     if(!update||disposed||settled===update.version)return;
+    if(update.required){
+      try{globalThis.dispatchEvent?.(new CustomEvent('vantara:update-required',{detail:{minVersion:update.version,desktop:update,updateUrl:update.url}}));}catch{}
+      return;
+    }
     render('تحديث متاح: '+label(update),meta(update),[
       ['تنزيل وتثبيت',()=>void download(update)],
       ['لاحقًا',()=>{settled=update.version;remove();}],

@@ -37,3 +37,5 @@ required = ["VANTARA_SESSION_SECRET", "VANTARA_IDENTITY_SECRET", "VANTARA_DEVICE
 
 [vars]
 ALLOWED_ORIGINS = "https://vantara-bcf.pages.dev,https://web-debug.vantara-bcf.pages.dev,https://web-engine.vantara-bcf.pages.dev"
+# مفتاح تفعيل/تراجع قطع إصدارات Stable القديمة (يُضبط على "0.0.232" بعد اعتماد اختبار Debug؛ فارغ = معطّل).
+MIN_STABLE_VERSION = ""

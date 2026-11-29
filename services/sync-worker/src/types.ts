@@ -60,6 +60,8 @@ export interface Env {
   RAFIQ_MONTHLY_BUDGET_USD?: string;
   /** مالك المجلس (أسماء أو معرّفات بفواصل): شارة المالك وحذف رسائل غيره واسم المجلس. غير مضبوط: معرّف حساب ngm الثابت. */
   VANTARA_OWNERS?: string;
+  /** الحد الأدنى لإصدار Stable (مثال: 0.0.232). فارغ أو off = مفتاح تراجع فوري يعطّل الحظر. */
+  MIN_STABLE_VERSION?: string;
 }
 
 export interface ExecutionContext {
