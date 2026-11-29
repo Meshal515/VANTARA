@@ -136,16 +136,20 @@ class RuntimeHost(
             checkOwner(o); return output.body()
         }
     }
-    suspend fun addRepository(url: String): JsonObject = withContext(Dispatchers.IO) {
-        val o = owner; val canonical = endpoint(url).toString()
+    /** Read a public manifest without registering it. Shared by preview and explicit add. */
+    private fun readRepository(o: Owner, canonical: String): JsonObject {
         val raw = RuntimeJson.parse(fetch(o,canonical).decodeToString()).jsonObject
         val lists = raw["pluginLists"]?.jsonArray ?: error("NOT_CLOUDSTREAM_REPOSITORY")
         require(lists.size in 1..16 && lists.all { it is JsonPrimitive && it.isString }) { "INVALID_REPOSITORY_INDEX" }
         lists.forEach { endpoint(it.jsonPrimitive.content) }
-        val row = buildJsonObject {
+        return buildJsonObject {
             put("url",canonical); put("name",raw.text("name").take(160).ifBlank { endpoint(canonical).host })
             put("pluginLists",lists); raw["iconUrl"]?.let { put("iconUrl",it) }
         }
+    }
+    suspend fun addRepository(url: String): JsonObject = withContext(Dispatchers.IO) {
+        val o = owner; val canonical = endpoint(url).toString()
+        val row = readRepository(o,canonical)
         val rows = repositories(o).filter { it.jsonObject.text("url") != canonical } + row
         saveRepositories(o,JsonArray(rows)); row
     }
@@ -164,18 +168,7 @@ class RuntimeHost(
             checkOwner(o)
             indexes[key]?.takeIf { !force && System.currentTimeMillis() - it.first < 15 * 60_000 }
                 ?.let { return@withLock it.second }
-            // Keep repository order for duplicates while reading independent lists concurrently.
-            val lists = coroutineScope {
-                repo.getValue("pluginLists").jsonArray.map { list ->
-                    async {
-                        val bytes = repositoryDownloads.withPermit { fetch(o, list.jsonPrimitive.content) }
-                        RuntimeJson.parse(bytes.decodeToString()).jsonArray.also { require(it.size <= 5000) { "REPOSITORY_INDEX_LIMIT" } }
-                    }
-                }.awaitAll()
-            }
-            require(lists.sumOf { it.size } <= 5000) { "REPOSITORY_INDEX_LIMIT" }
-            val result = JsonArray(lists.flatten().map { RuntimeRepositoryEntry.decode(it.jsonObject, url, repo.text("name")) }
-                .distinctBy { it.text("pkg") })
+            val result = readRepositoryIndex(o,url,repo)
             synchronized(lock) {
                 checkOwner(o)
                 check(repositories(o).any { it == repo }) { "REPOSITORY_NOT_SAVED" }
@@ -184,9 +177,28 @@ class RuntimeHost(
             result
         }
     }
-    suspend fun extensions(url: String): JsonArray {
+    private suspend fun readRepositoryIndex(o: Owner,url: String,repo: JsonObject): JsonArray {
+        // Keep repository order for duplicates while reading independent lists concurrently.
+        val lists = coroutineScope {
+            repo.getValue("pluginLists").jsonArray.map { list ->
+                async {
+                    val bytes = repositoryDownloads.withPermit { fetch(o, list.jsonPrimitive.content) }
+                    RuntimeJson.parse(bytes.decodeToString()).jsonArray.also { require(it.size <= 5000) { "REPOSITORY_INDEX_LIMIT" } }
+                }
+            }.awaitAll()
+        }
+        require(lists.sumOf { it.size } <= 5000) { "REPOSITORY_INDEX_LIMIT" }
+        return JsonArray(lists.flatten().map { RuntimeRepositoryEntry.decode(it.jsonObject, url, repo.text("name")) }
+            .distinctBy { it.text("pkg") })
+    }
+    suspend fun extensions(url: String, preview: Boolean = false): JsonArray {
         val o=owner;val installed=o.store.inventory().installed().associateBy { it.packageId() }
-        return JsonArray(index(o,url).map { raw ->
+        val rows = if (preview) withContext(Dispatchers.IO) {
+            val canonical = endpoint(url).toString()
+            // No repository write, index cache, package download or installation before user confirmation.
+            readRepositoryIndex(o,canonical,readRepository(o,canonical)).also { checkOwner(o) }
+        } else index(o,url)
+        return JsonArray(rows.map { raw ->
             val row=raw.jsonObject; val current=installed[row.text("pkg")]
             JsonObject(row + mapOf("installed" to JsonPrimitive(current!=null),"anime" to JsonPrimitive(true),"protocol" to JsonPrimitive("cloudstream"),
                 "update" to JsonPrimitive(current!=null && (row["version"]?.jsonPrimitive?.intOrNull ?: 0)>current.version())))

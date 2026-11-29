@@ -493,11 +493,16 @@ class AnimeEnginePlugin : Plugin() {
             try {
                 val base = com.vantara.plugins.RepoIndex.base(call.getString("url") ?: error("رابط المستودع مطلوب"))
                 val state = userStore.state
-                val repo = state.repos.firstOrNull { it.url == base } ?: error("أضف المستودع أولًا")
+                val repo = state.repos.firstOrNull { it.url == base }
+                // New repository preview reads metadata only; saved repositories still enforce the pinned signing key.
+                val entries = if (repo != null) repoClient.readTrusted(repo) else {
+                    require(call.getBoolean("preview") == true) { "أضف المستودع أولًا" }
+                    repoClient.read(base).second
+                }
                 val installed = state.extensions.associateBy { it.pkg }
                 val loaded = engine.sources().mapNotNull { it.extension }.associateBy { it.pkg }
                 val list = JSArray()
-                for (ext in repoClient.readTrusted(repo)) {
+                for (ext in entries) {
                     val mine = installed[ext.pkg]
                     list.put(
                         JSObject()
@@ -512,7 +517,7 @@ class AnimeEnginePlugin : Plugin() {
                                 ?: loaded[ext.pkg]?.let {
                                     NativeExtensionIcons.iconUrl(context, "anime-extensions", it.pkg, it.sha256)
                                 }
-                                ?: ext.iconUrl ?: repo.iconUrl),
+                                ?: ext.iconUrl ?: repo?.iconUrl),
                     )
                 }
                 call.resolve(JSObject().put("extensions", list))

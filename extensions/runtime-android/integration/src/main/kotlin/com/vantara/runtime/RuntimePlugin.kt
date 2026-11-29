@@ -56,7 +56,7 @@ class RuntimePlugin : Plugin() {
     @PluginMethod fun list(call: PluginCall)=run(call) { host.list() }
     @PluginMethod fun addRepository(call: PluginCall)=run(call) { host.addRepository(call.getString("url") ?: error("REPOSITORY_REQUIRED")) }
     @PluginMethod fun removeRepository(call: PluginCall)=run(call) { host.removeRepository(call.getString("url") ?: error("REPOSITORY_REQUIRED"));buildJsonObject { put("ok",true) } }
-    @PluginMethod fun extensions(call: PluginCall)=run(call) { buildJsonObject { put("extensions",host.extensions(call.getString("url") ?: error("REPOSITORY_REQUIRED"))) } }
+    @PluginMethod fun extensions(call: PluginCall)=run(call) { buildJsonObject { put("extensions",host.extensions(call.getString("url") ?: error("REPOSITORY_REQUIRED"),call.getBoolean("preview") == true)) } }
     @PluginMethod fun install(call: PluginCall)=run(call) { host.install(call.getString("url") ?: error("REPOSITORY_REQUIRED"),call.getString("pkg") ?: error("PACKAGE_REQUIRED"),call.getString("content") ?: "anime") }
     @PluginMethod fun uninstall(call: PluginCall)=run(call) { host.uninstall(call.getString("pkg") ?: error("PACKAGE_REQUIRED"));buildJsonObject { put("ok",true) } }
     @PluginMethod fun enable(call: PluginCall)=run(call) { host.enable(call.getString("pkg") ?: error("PACKAGE_REQUIRED"),call.getBoolean("enabled") ?: error("ENABLED_REQUIRED"));buildJsonObject { put("ok",true) } }

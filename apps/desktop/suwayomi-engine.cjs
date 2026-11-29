@@ -340,12 +340,12 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
     await save({ ...st, repos: st.repos.filter((r) => r.url !== root) });
     changed();
   });
-  async function repoIndex({ url } = {}) {
+  async function repoIndex({ url, preview = false } = {}) {
     const root = repoLib.base(url);
     const st = await load();
     const repo = st.repos.find((r) => r.url === root);
-    if (!repo) throw arabic('أضف المستودع أولًا');
-    const list = await client.readTrusted(repo);
+    if (!repo && preview !== true) throw arabic('أضف المستودع أولًا');
+    const list = repo ? await client.readTrusted(repo) : (await client.read(root)).list;
     return {
       extensions: list.map((ext) => {
         const mine = st.extensions.find((x) => x.pkg === ext.pkg);
@@ -353,7 +353,7 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
           pkg: ext.pkg, name: ext.name, version: ext.version, lang: ext.lang, nsfw: ext.nsfw, anime: ext.pkg.includes('.animeextension.'),
           arabic: ext.sources.some((s) => s.lang.toLowerCase() === 'ar'), builtin: false, installed: mine?.version ?? null,
           update: Boolean(mine && mine.version !== ext.version && !(mine.versionCode && ext.versionCode && ext.versionCode < mine.versionCode)),
-          sources: repoLib.visibleSources(ext).map((s) => s.name), ...(ext.iconUrl || repo.iconUrl ? { iconUrl: ext.iconUrl ?? repo.iconUrl } : {}),
+          sources: repoLib.visibleSources(ext).map((s) => s.name), ...(ext.iconUrl || repo?.iconUrl ? { iconUrl: ext.iconUrl ?? repo?.iconUrl } : {}),
         };
       }),
     };

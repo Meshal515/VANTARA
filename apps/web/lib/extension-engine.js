@@ -336,8 +336,9 @@ export function repositories() {
 			localChange({ type: 'repo', on: false, url });
 			return out;
 		},
-		extensions: async (url) => {
-			const extensions = (await plugin.repoIndex({ url })).extensions ?? [];
+		extensions: async (url, { preview = false } = {}) => {
+			const extensions = (await plugin.repoIndex({ url, ...(preview ? { preview: true } : {}) })).extensions ?? [];
+			if (preview) return extensions; // Read-only: no bookkeeping before confirmation.
 			const list = extensions.some(ext => ext?.builtin) ? (await plugin.sources()).sources ?? [] : [];
 			return extensions.map((ext) => {
 				if (!ext?.builtin) return ext;

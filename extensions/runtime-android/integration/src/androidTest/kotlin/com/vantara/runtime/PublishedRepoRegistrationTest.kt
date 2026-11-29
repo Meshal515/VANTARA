@@ -35,6 +35,13 @@ class PublishedRepoRegistrationTest {
         val host=RuntimeHost(context,engine,"VANTARA registration matrix")
         try {
             host.setProfile("registration-matrix-$shard-"+UUID.randomUUID())
+            assertTrue(host.list().getValue("repos").jsonArray.isEmpty())
+            assertEquals("REPOSITORY_NOT_SAVED",runCatching { host.extensions(repo) }.exceptionOrNull()?.message)
+            val preview=host.extensions(repo,preview=true)
+            assertTrue("New repository preview was empty",preview.isNotEmpty())
+            assertTrue("Preview saved a repository",host.list().getValue("repos").jsonArray.isEmpty())
+            assertTrue("Preview installed a plugin",host.list().getValue("installed").jsonArray.isEmpty())
+            assertEquals("REPOSITORY_NOT_SAVED",runCatching { host.extensions(repo) }.exceptionOrNull()?.message)
             host.addRepository(repo)
             val all=host.extensions(repo).map { it.jsonObject }
             assertTrue("Published repository was empty",all.isNotEmpty())

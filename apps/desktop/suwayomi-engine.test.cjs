@@ -94,6 +94,19 @@ test('source ids are the APK ones (pkg#id) and only engine media paths are reach
     assert.equal(mediaPath(bad), null, bad);
 });
 
+test('preview a new repository without saving or installing it; explicit add is still required', async () => {
+  const { engine, fake } = setup();
+  await assert.rejects(engine.call('repoIndex', { url: ROOT }), /أضف المستودع أولًا/);
+  const preview = await engine.call('repoIndex', { url: `${ROOT}/index.min.json`, preview: true });
+  assert.equal(preview.extensions[0].pkg, PKG);
+  assert.deepEqual((await engine.call('repos')).repos, []);
+  assert.deepEqual((await engine.call('repos')).installed, []);
+  assert.equal(fake.engine.uploads.length, 0);
+  await assert.rejects(engine.call('repoIndex', { url: ROOT }), /أضف المستودع أولًا/);
+  await engine.call('addRepo', { url: ROOT });
+  assert.equal((await engine.call('repoIndex', { url: ROOT })).extensions[0].pkg, PKG);
+});
+
 test('add repository, install a signed extension, then it is listed without starting the engine', async () => {
   const { engine, fake } = setup();
   const added = await engine.call('addRepo', { url: `${ROOT}/index.min.json` });

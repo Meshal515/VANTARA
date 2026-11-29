@@ -758,7 +758,7 @@ export function renderAddonsHub({
     const dup = S.repos[p].find((r) => r.url === url.href); if (dup) { say(`مضاف مسبقًا<button data-y="raOpen" data-id="${esc(p + '|' + dup.id)}">افتحه</button>`, 'err'); hide(); return; }
     say('يفحص…');
     try {
-      const items = await API[p].extensions(url.href);
+      const items = await API[p].extensions(url.href, { preview: true });
       if (tok !== el.raTok || sheetEl !== el) return;
       if (!Array.isArray(items) || !items.length) { say('المستودع فارغ أو ليس ملف مستودع لهذا المزوّد', 'err'); hide(); return; }
       const name = String(ghOwner(url.href) || hostOf(url.href) || 'مستودع').slice(0, 40);
