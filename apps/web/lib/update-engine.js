@@ -26,6 +26,19 @@ let timer = null;
 let inFlight = null;
 let dropped = 0;
 let storageFailed = false;
+// VANTARA ZERO: المانجا محلية افتراضيًا، ولا تُرسل تقارير مانجا للخادم إلا في وضع hybrid/legacy.
+let collectorMode = 'manga-local';
+const HEAD_CACHE_MS = 60_000;
+const headCache = new Map();
+
+export function legacyUpdatesAllowed(section = 'manga') {
+  return section !== 'manga' || collectorMode !== 'manga-local';
+}
+
+export function setLegacyUpdateMode(mode = 'manga-local') {
+  collectorMode = mode === 'hybrid' || mode === 'legacy' ? mode : 'manga-local';
+  headCache.clear();
+}
 
 const keyOf = (r) => `${r.work}|${r.kind}|${r.source?.s ?? ''}`;
 const unitKey = (u) => `${u.season ?? 0}:${u.number}`;
@@ -53,6 +66,7 @@ export function updateReportStatus() {
 /** `send(path, {method, body})` → `{status, body}` (نفس `sync.translation`). */
 export function connectUpdates(send) {
   transport = send;
+  headCache.clear();
   if (queue.size) schedule();
 }
 
@@ -101,6 +115,7 @@ export async function flush() {
 /** يضيف تقريرًا (يدمج وحداته مع ما ينتظر للعمل نفسه من نفس المصدر). */
 export function report(r) {
   if (!r?.work || !r.title || (r.kind !== 'movie' && !r.units?.length)) return;
+  if (!legacyUpdatesAllowed(r.section ?? 'manga')) return false;
   const key = keyOf(r);
   const prev = queue.get(key);
   const units = new Map((prev?.units ?? []).map((u) => [unitKey(u), u]));
@@ -147,6 +162,7 @@ function takeListed(sourceId, manga) {
 
 /** المانجا: كل ما يجلبه محرك الإضافات من فصول (أي مسار). */
 export function observeMangaChapters(sourceId, manga, chapters) {
+  if (!legacyUpdatesAllowed('manga')) return;
   const key = normalizeTitle(manga?.title);
   const listed = takeListed(sourceId, manga);
   if (!key || !chapters?.length) return;
@@ -177,9 +193,18 @@ export async function topChapters() {
 }
 
 /** الخط الزمني من ذاكرة VANTARA: الأحدث أولًا، بمؤشر ثابت للصفحات التالية. */
-export async function timeline(section, { before = null, limit = 40 } = {}) {
+export async function timeline(section, { before = null, limit = 40, force = false } = {}) {
   if (!transport) return null;
+  const cacheKey = !before ? `${section}:${limit}` : null;
+  if (cacheKey && !force) {
+    const cached = headCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < HEAD_CACHE_MS) return cached.body;
+  }
   const q = new URLSearchParams({ section, limit: String(limit), ...(before ? { before } : {}) });
   const res = await transport(`/v1/updates?${q}`).catch(() => null);
-  return res?.status === 200 ? res.body : null;
+  if (res?.status === 200) {
+    if (cacheKey) headCache.set(cacheKey, { at: Date.now(), body: res.body });
+    return res.body;
+  }
+  return null;
 }

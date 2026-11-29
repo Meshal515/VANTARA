@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { collectLatestChapters, latestBoundary } from './works.js';
-import { connectUpdates, flush, noteListed, observeMangaChapters } from '../lib/update-engine.js';
+import { connectUpdates, flush, noteListed, observeMangaChapters, setLegacyUpdateMode } from '../lib/update-engine.js';
 
 /** Latest scans audit stationary works, resume deeper pages, and retry failed
  * chapter payloads without depending on the work staying in the listing. */
@@ -121,8 +121,9 @@ describe('Latest sweep: every work that moved up survives', () => {
 });
 
 describe('Update Engine probe carries the list testimony', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => { setLegacyUpdateMode('manga-local'); vi.useRealTimers(); });
   it('a chapter fetch right after noteListed reports `listed`; any other fetch does not', async () => {
+    setLegacyUpdateMode('hybrid');
     const sent = [];
     connectUpdates(async (_path, { body }) => { sent.push(...body.works); return { status: 200 }; });
     const since = Date.now() - 10 * MIN;

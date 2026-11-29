@@ -138,3 +138,12 @@ test('Windows boot and resume never check, download or show an update', async ()
     assert.ok(document.querySelector('[data-vantara-desktop-update]'));
   } finally {watch.close();vi.useRealTimers();}
 });
+
+test('Windows Debug minimumSupportedBuild marks older builds as required and dispatches forced update', async () => {
+  const manifest = { ...debugRelease(100), minimumSupportedBuild: 100 };
+  const older = desktopUpdateFromManifest(manifest, { version: '0.4.99', channel: 'debug', build: 99 });
+  assert.equal(older?.required, true);
+  assert.equal(older?.version, '0.4.100');
+  const current = desktopUpdateFromManifest(manifest, { version: '0.4.100', channel: 'debug', build: 100 });
+  assert.equal(current, null);
+});

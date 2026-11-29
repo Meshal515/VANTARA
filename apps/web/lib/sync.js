@@ -30,6 +30,28 @@ import { createAccountStore } from './account-store.js';
 import { accountWithIdentity, withIdentity } from './identity.js';
 import { PROJECTIONS, projectQueue } from './optimistic.js';
 import { createSessionStore, SESSION_RECORD_KEY, storedSession } from './session-store.js';
+import { appVersion } from './config.js';
+
+function clientVersionHeaders() {
+  const desktop = globalThis.VantaraDesktop;
+  const version = desktop?.version || appVersion();
+  const channel = desktop?.channel === 'debug' ? 'debug' : 'stable';
+  const platform = desktop ? 'windows' : (globalThis.Capacitor?.getPlatform?.() || 'web');
+  const out = { 'x-vantara-channel': channel, 'x-vantara-platform': platform };
+  if (version) out['x-vantara-version'] = String(version);
+  return out;
+}
+
+function dispatchUpgradeRequired(body) {
+  try {
+    globalThis.dispatchEvent?.(new CustomEvent('vantara:update-required', {
+      detail: {
+        minVersion: typeof body?.minVersion === 'string' ? body.minVersion : null,
+        updateUrl: typeof body?.updateUrl === 'string' ? body.updateUrl : null,
+      },
+    }));
+  } catch { /* بيئة اختبار بلا CustomEvent */ }
+}
 
 const TOKEN_KEY = 'vantara.token';
 const USER_KEY = 'vantara.user';
@@ -39,7 +61,7 @@ const MIRROR_KEY = 'vantara.mirror';
 const CACHE_OWNER_KEY = 'vantara.cache.owner.v1';
 // A verified server snapshot, not a local delta cursor, establishes mirror completeness.
 const MIRROR_AUDIT_KEY = 'vantara.mirror.audit.v1';
-const MIRROR_AUDIT_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const MIRROR_AUDIT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 const MIRROR_AUDIT_RETRY_MS = 5 * 60 * 1000;
 const MAX_MIRROR_AUDIT_PAGES = 200;
 const QUARANTINE_KEY = 'vantara.quarantine';
@@ -493,7 +515,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     const response = await fetch(`${baseUrl}/v1/session`, {
       signal,
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
       body: JSON.stringify({
         userId,
         ...proof,
@@ -502,6 +524,11 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
       }),
     }).catch(error => { throw Object.assign(error, { stage: 'session_transport' }); });
     if (!response.ok) {
+      if (response.status === 426) {
+        const body = await response.clone().json().catch(() => null);
+        if (body?.error === 'update_required') dispatchUpgradeRequired(body);
+        throw Object.assign(new Error('update_required'), { status: 426, code: 'update_required' });
+      }
       // PIN: سبب الرفض ومعه طول الرمز ووقت انتهاء القفل
       if (response.status === 401 || response.status === 429) {
         const body = await response.clone().json().catch(() => null);
@@ -674,7 +701,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     const requestUserId = user?.userId ?? null;
     const requestToken = token;
     const requestGeneration = sessionGeneration;
-    const headers = { ...(options.headers ?? {}) };
+    const headers = { ...clientVersionHeaders(), ...(options.headers ?? {}) };
     if (requestToken) headers.authorization = `Bearer ${requestToken}`;
     if (options.body) headers['content-type'] = 'application/json';
     const response = await fetch(`${baseUrl}${path}`, {
@@ -682,6 +709,16 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
       headers,
       body: options.body ? JSON.stringify(options.body) : undefined,
     });
+
+    if (response.status === 426) {
+      const body = await response.clone().json().catch(() => null);
+      if (body?.error === 'update_required') dispatchUpgradeRequired(body);
+      const error = new Error('update_required');
+      error.status = 426;
+      error.code = 'update_required';
+      error.translationError = 'update_required';
+      throw error;
+    }
 
     if (response.status === 401) {
       if (requestGeneration !== sessionGeneration || user?.userId !== requestUserId || token !== requestToken) {
@@ -816,7 +853,12 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   /** قائمة الحسابات للشاشة الأولى. بلا توكن: تُطلب بعد pairing إن وُجد. */
   async function accounts() {
     await consumePairingFromUrl();
-    const response = await fetch(`${baseUrl}/v1/accounts`);
+    const response = await fetch(`${baseUrl}/v1/accounts`, { headers: clientVersionHeaders() });
+    if (response.status === 426) {
+      const body = await response.clone().json().catch(() => null);
+      if (body?.error === 'update_required') dispatchUpgradeRequired(body);
+      throw Object.assign(new Error('update_required'), { status: 426, code: 'update_required' });
+    }
     if (!response.ok) throw new Error(`http_${response.status}`);
     const body = await response.json();
     accountsLimit = Number(body.limit) || 10;
@@ -836,7 +878,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     if (!checkedUserId || !checkedToken) return 'unknown';
     const stillCurrent = () => user?.userId === checkedUserId && token === checkedToken && sessionGeneration === checkedGeneration;
     try {
-      const response = await fetch(`${baseUrl}/v1/accounts`, { cache: 'no-store' });
+      const response = await fetch(`${baseUrl}/v1/accounts`, { cache: 'no-store', headers: clientVersionHeaders() });
       if (!response.ok) return 'unknown';
       const body = await response.json();
       if (!Array.isArray(body?.content) || !stillCurrent()) return 'unknown';

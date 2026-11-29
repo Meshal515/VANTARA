@@ -374,10 +374,10 @@ jobs:
           import hashlib,json,os,pathlib
           p=pathlib.Path(f"VANTARA-Debug-{os.environ['VERSION']}-Windows-x64-Setup.exe")
           data={'format':3,'product':'VANTARA','channel':'windows-debug','platform':'win32-x64','installer':'nsis',
-                'version':os.environ['VERSION'],'build':int(os.environ['BUILD']),'size':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),
+                'version':os.environ['VERSION'],'build':int(os.environ['BUILD']),'minimumSupportedBuild':int(os.environ['BUILD']),'size':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),
                 'url':f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{os.environ['TAG']}/{p.name}",
                 'sourceSha':os.environ['GITHUB_SHA'],'builtAt':__import__('datetime').datetime.utcnow().replace(microsecond=0).isoformat()+'Z',
-                'notes':['قناة Debug مستقلة وتحديث يدوي من الإعدادات','محرك libtorrent للبث مع rqbit احتياطيًا','تصفح عمودي ومشغل بقوائم سطح المكتب']}
+                'notes':['قناة Debug مستقلة مع تحسينات VANTARA ZERO','محرك libtorrent للبث مع rqbit احتياطيًا','تصفح عمودي ومشغل بقوائم سطح المكتب']}
           pathlib.Path('desktop-debug.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
           PY
           # البيان لا يتراجع أبدًا: رقم البناء المنشور يجب أن يكون أكبر من الموجود

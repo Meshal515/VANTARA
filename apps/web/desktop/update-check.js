@@ -45,7 +45,8 @@ function validatedRelease(manifest, channel = 'stable') {
     if (!Number.isSafeInteger(m.build) || m.build <= 0 || !/^\d+\.\d+\.\d+$/.test(m.version ?? '') || !m.version.endsWith(`.${m.build}`) || !validFile(m)) return null;
     const url = githubAsset(m.url, `/Meshal515/VANTARA/releases/download/windows-debug-${m.build}/VANTARA-Debug-${m.version}-Windows-x64-Setup.exe`);
     if (!url) return null;
-    return {channel:'debug',version:m.version,build:m.build,url,sha256:m.sha256,size:m.size,notes:notesOf(m.notes),
+    const minBuild = Number.isSafeInteger(m.minimumSupportedBuild) && m.minimumSupportedBuild > 0 ? m.minimumSupportedBuild : null;
+    return {channel:'debug',version:m.version,build:m.build,minimumSupportedBuild:minBuild,url,sha256:m.sha256,size:m.size,notes:notesOf(m.notes),
       sourceSha:/^[0-9a-f]{7,40}$/.test(m.sourceSha ?? '') ? m.sourceSha : null,
       builtAt:typeof m.builtAt === 'string' && !Number.isNaN(Date.parse(m.builtAt)) ? m.builtAt : null};
   }
@@ -56,7 +57,8 @@ function validatedRelease(manifest, channel = 'stable') {
   if (!Number.isSafeInteger(manifest.versionCode) || manifest.versionCode <= 0) return null;
   const url = githubAsset(entry.url, `/Meshal515/VANTARA/releases/download/stable-${manifest.versionCode}/VANTARA-${entry.version}-Windows-x64-Setup.exe`);
   if (!url) return null;
-  return {channel:'stable',version:entry.version,build:manifest.versionCode,url,sha256:entry.sha256,size:entry.size,notes:notesOf(manifest.changelog),sourceSha:null,builtAt:null};
+  const minBuild = Number.isSafeInteger(manifest.minimumSupportedVersionCode) && manifest.minimumSupportedVersionCode > 0 ? manifest.minimumSupportedVersionCode : null;
+  return {channel:'stable',version:entry.version,build:manifest.versionCode,minimumSupportedBuild:minBuild,url,sha256:entry.sha256,size:entry.size,notes:notesOf(manifest.changelog),sourceSha:null,builtAt:null};
 }
 
 const installedOf = value => typeof value === 'string' || value == null
@@ -71,7 +73,9 @@ export function desktopUpdateFromManifest(manifest, installedValue) {
   if (!entry || !/^\d+\.\d+\.\d+(?:-preview\.\d+)?$/.test(installed.version ?? '') || installed.version === '0.0.0') return null;
   if (installed.build != null && entry.build <= installed.build) return null;
   const legacyPreview = installed.channel === 'stable' && /^\d+\.\d+\.\d+-preview\.\d+$/.test(installed.version);
-  return newerVersion(entry.version, installed.version) || legacyPreview ? entry : null;
+  if (!newerVersion(entry.version, installed.version) && !legacyPreview) return null;
+  const required = Boolean(installed.build != null && entry.minimumSupportedBuild != null && entry.minimumSupportedBuild > installed.build);
+  return required ? { ...entry, required: true } : entry;
 }
 
 export async function checkDesktopUpdate(bridge, {url} = {}) {
@@ -164,7 +168,16 @@ export function startDesktopUpdateWatch({bridge=globalThis.VantaraDesktop,doc=gl
     return downloading;
   };
   const offer=update=>{
-    if(!update||disposed||settled===update.version)return;
+    if(!update||disposed)return;
+    if(update.required){
+      try {
+        globalThis.dispatchEvent?.(new CustomEvent('vantara:update-required',{
+          detail:{minVersion:update.version,desktop:update},
+        }));
+      } catch {}
+      return;
+    }
+    if(settled===update.version)return;
     render('تحديث متاح: '+label(update),meta(update),[
       ['تنزيل وتثبيت',()=>void download(update)],
       ['لاحقًا',()=>{settled=update.version;remove();}],

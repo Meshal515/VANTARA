@@ -51,6 +51,7 @@ import {
   resetWeb,
   stageWeb,
 } from './lib/updater.js';
+import { showForceUpdate } from './lib/force-update.js';
 import { showToast } from './lib/toast.js';
 import { REPORT_KINDS, REPORT_KIND_LABELS, submitReport } from './lib/report.js';
 import { assertChoiceContext, decide, readLocalChoices, setChoiceOwner, setChoiceWriter, setEntitlement, writeLocalChoices } from './lib/source-entitlement.js';
@@ -2095,9 +2096,13 @@ async function checkUpdates({ force = false } = {}) {
  * (`minimumSupportedVersionCode`) يغطي الشاشة حتى يُثبَّت.
  */
 function showApkUpdate(apk) {
+  if (apk?.required) {
+    showForceUpdate({ apk, version: apk.version });
+    return;
+  }
   if (document.querySelector('.vupdate')) return;
-  const bar = el('div', apk.required ? 'vupdate vupdate--required' : 'vupdate');
-  bar.setAttribute('role', apk.required ? 'alertdialog' : 'status');
+  const bar = el('div', 'vupdate');
+  bar.setAttribute('role', 'status');
   const card = el('div', 'vupdate__card');
   const copy = el('div', 'vupdate__copy');
   copy.append(el('strong', null, apk.required ? 'تحديث مطلوب' : 'يوجد تحديث جديد'));
@@ -2162,6 +2167,16 @@ function showApkUpdate(apk) {
   document.body.append(bar);
 }
 globalThis.__vantaraCheckUpdate = (opts) => checkUpdates(opts);
+globalThis.__vantaraPreviewForceUpdate = (version = '0.4.100') => showForceUpdate({ version, preview: true });
+globalThis.addEventListener?.('vantara:update-required', (event) => {
+  const detail = event?.detail ?? {};
+  showForceUpdate({
+    version: detail.minVersion ?? detail.version ?? null,
+    desktop: detail.desktop ?? null,
+    apk: detail.apk ?? null,
+    updateUrl: detail.updateUrl ?? undefined,
+  });
+});
 
 // ───────────────────────────── الإقلاع ─────────────────────────────
 
