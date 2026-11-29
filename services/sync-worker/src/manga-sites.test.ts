@@ -55,6 +55,7 @@ describe('server manga sites', () => {
   });
   it('turns a new chapter on a known work into a timeline event within the rotation, and records each site health', async () => {
     const { env } = sqliteEnv({ VANTARA_SESSION_SECRET: 's'.repeat(40), VANTARA_IDENTITY_SECRET: 'i'.repeat(40), VANTARA_DEVICE_PEPPER: 'p'.repeat(40) } as never);
+    await env.DB.prepare("UPDATE collector_policy SET mode = 'hybrid' WHERE id = 1").run();
     let chapter = 22;
     const html = () => fixture('madara-latest.html').replace(/\/22\/" class="btn-link"> 22 </g, `/${chapter}/" class="btn-link"> ${chapter} </`);
     const fetcher = (async (input: RequestInfo | URL) => {

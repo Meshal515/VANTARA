@@ -6,11 +6,16 @@ import { handleUpdatesList, handleUpdatesObserve } from './updates.ts';
 const NOW = Date.UTC(2026, 9, 1, 22);
 const H = 3_600_000;
 const setup = () => sqliteEnv({ VANTARA_SESSION_SECRET: 's'.repeat(40), VANTARA_IDENTITY_SECRET: 'i'.repeat(40), VANTARA_DEVICE_PEPPER: 'p'.repeat(40) } as never);
+const setupHybrid = () => {
+  const ctx = setup();
+  ctx.db.prepare("UPDATE collector_policy SET mode = 'hybrid' WHERE id = 1").run();
+  return ctx;
+};
 const reply = (data: unknown) => Response.json(data);
 
 describe('server collectors', () => {
   it('preserves a matching source-less historical event that TeamX never contributed',async()=>{
-    const {env}=setup();
+    const {env}=setupHybrid();
     // حدث تاريخي بلا مصدر (من قبل سياسة المصادر: التبليغ بلا مصدر يُرفض الآن، 22 نوفمبر): الإصلاح لا يمسّه
     await env.DB.prepare('INSERT INTO update_events (id,work,section,kind,season,number,title,cover,at,published_at,first_seen_at,sources,updated_at,observed_advance) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind('ext:work|c:251','ext:work','manga','chapter',null,251,'Work',null,NOW-H,NOW-H,NOW,'[]',NOW,0).run();
@@ -23,7 +28,7 @@ describe('server collectors', () => {
     expect(teamxChapters(html,NOW).map(c=>c.number)).toEqual([218]);
   });
   it('repairs old blocked-only events but preserves the same chapter from another Arabic source and its dates', async () => {
-    const {env}=setup();const sid='eu.kanade.tachiyomi.extension.ar.teamx';const OTHER='eu.kanade.tachiyomi.extension.ar.other';
+    const {env}=setupHybrid();const sid='eu.kanade.tachiyomi.extension.ar.teamx';const OTHER='eu.kanade.tachiyomi.extension.ar.other';
     const report=(title:string,s:string,number:number)=>({work:`ext:${title.toLowerCase()}`,section:'manga',kind:'chapter',title,source:{s,u:'/series/LWW'},units:[{number,publishedAt:NOW-H}]});
     await handleUpdatesObserve(new Request('https://x/v1/updates/observe',{method:'POST',body:JSON.stringify({works:[report('The Long Way Of The Warrior',sid,251),report('The Long Way Of The Warrior',OTHER,251),report('Rise Of The Northern Shadow',sid,34),report('The Long Way Of The Warrior',OTHER,200)]})}),env,NOW);
     await handleUpdatesObserve(new Request('https://x/v1/updates/observe',{method:'POST',body:JSON.stringify({works:[{...report('The Long Way Of The Warrior',sid,251),units:[{number:251}]}]})}),env,NOW);
@@ -44,7 +49,7 @@ describe('server collectors', () => {
     expect(await env.DB.prepare('SELECT max_number FROM update_source_watermarks WHERE work=? AND source_id=?').bind('ext:the long way of the warrior',sid).first()).toMatchObject({max_number:218});
   });
   it('never withdraws a chapter merely because the provider request failed',async()=>{
-    const {env}=setup();const sid='eu.kanade.tachiyomi.extension.ar.teamx';
+    const {env}=setupHybrid();const sid='eu.kanade.tachiyomi.extension.ar.teamx';
     await handleUpdatesObserve(new Request('https://x/v1/updates/observe',{method:'POST',body:JSON.stringify({works:[{work:'ext:work',section:'manga',kind:'chapter',title:'Work',source:{s:sid},units:[{number:251,publishedAt:NOW-H}]}]})}),env,NOW);
     const log=vi.spyOn(console,'error').mockImplementation(()=>{});
     try{await collectTimelines(env,{now:NOW,scheduled:true,fetchImpl:(async()=>new Response('offline',{status:503}))as typeof fetch});}finally{log.mockRestore();}
@@ -52,7 +57,7 @@ describe('server collectors', () => {
     expect(body.events[0]?.number).toBe(251);
   });
   it('prepares manga, anime and cinema history without any app opening, preserving canonical firstSeenAt on rescan', async () => {
-    const { env } = setup();
+    const { env } = setupHybrid();
     const fetcher = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('olympustaff.com/series/')) return new Response(`<div class="chapter-card" data-date="${(NOW - 5 * H) / 1000}" data-number="627"><a href="/series/lookism/627">627</a></div><div class="chapter-card" data-date="${(NOW - H) / 1000}" data-number="628"><a href="/series/lookism/628">628</a></div>`);
@@ -77,7 +82,7 @@ describe('server collectors', () => {
     expect(card).toMatchObject({ title: "Don't Breathe & Run", cover: 'https://olympustaff.com/images/manga/a.jpg' });
   });
   it('identifies the server-side MangaDex collector with a User-Agent required by its API', async () => {
-    const { env } = setup();
+    const { env } = setupHybrid();
     const now = NOW - (Math.floor(NOW / 60_000) % 4) * 60_000;
     const requests: Headers[] = [];
     await collectTimelines(env, { now, scheduled: true, fetchImpl: (async (input, init) => {
@@ -127,8 +132,25 @@ describe('server collectors', () => {
     const response = await handleUpdatesList(new URL('https://x/v1/updates?section=cinema'), env);
     expect((await response.json() as { events: unknown[] }).events).toEqual([expect.objectContaining({ work: 'cinema:tt1', kind: 'movie', at: now - H })]);
   });
-  it('advances rotation despite a broken detail page, so later works are not starved', async () => {
+  it('skips all central manga collectors by default in manga-local mode while keeping anime/series/movies on 2/6/10 slots', async () => {
     const { env } = setup();
+    const fetched: string[] = [];
+    for (const slot of [2, 6, 10]) {
+      const now = NOW + ((slot - Math.floor(NOW / 60_000) % 360 + 360) % 360) * 60_000;
+      await collectTimelines(env, { now, scheduled: true, fetchImpl: (async input => {
+        const url = String(input);
+        fetched.push(url);
+        if (url.includes('anilist')) return reply({ data: { Page: { airingSchedules: [] } } });
+        return reply({ metas: [] });
+      }) as typeof fetch });
+    }
+    expect(fetched.some(u => u.includes('olympustaff') || u.includes('mangadex') || u.includes('mangalik'))).toBe(false);
+    expect(fetched.some(u => u.includes('anilist'))).toBe(true);
+    expect(fetched.some(u => u.includes('/catalog/series/'))).toBe(true);
+    expect(fetched.some(u => u.includes('/catalog/movie/'))).toBe(true);
+  });
+  it('advances rotation despite a broken detail page, so later works are not starved', async () => {
+    const { env } = setupHybrid();
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const now = NOW - (Math.floor(NOW / 60_000) % 4) * 60_000;
     await collectTimelines(env, { now, scheduled: true, fetchImpl: (async input => {
@@ -144,8 +166,8 @@ describe('server collectors', () => {
     errors.mockRestore();
   });
   it('keeps scheduled ingestion under the 50-query D1 Free limit during a full catch-up', async () => {
-    for (const slot of [0, 1, 2, 3, 6, 10]) {
-      const { env } = setup();
+    for (const slot of [0, 1, 2, 6, 10]) {
+      const { env } = setupHybrid();
       let queries = 0;
       const prepare = env.DB.prepare.bind(env.DB);
       env.DB.prepare = (sql: string) => {
@@ -175,7 +197,7 @@ describe('server collectors', () => {
     }
   });
   it('one source outage keeps other collectors running and persists a truthful failure status', async () => {
-    const { env } = setup();
+    const { env } = setupHybrid();
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     await collectTimelines(env, { now: NOW, fetchImpl: (async (input) => {
       if (String(input).includes('anilist')) return reply({ data: { Page: { airingSchedules: [] } } });

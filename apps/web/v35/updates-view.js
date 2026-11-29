@@ -359,9 +359,9 @@ export function mountTimeline(host, { section, el, open, empty, image, mountCove
       controls();
     } catch { /* The existing timeline stays visible during a transient outage. */ }
     finally { polling = false; }
-  }, 5000);
+  }, 60_000);
   const api = {
-    dispose() { state.token = {}; clearInterval(timer); clearTimeout(autoTimer); clearTimeout(noteTimer); io?.disconnect(); document.removeEventListener?.('visibilitychange', onWake); view?.removeEventListener?.('online', onWake); },
+    dispose() { state.token = {}; clearInterval(timer); clearTimeout(autoTimer); clearTimeout(noteTimer); io?.disconnect(); document.removeEventListener?.('visibilitychange', onWake); view?.addEventListener ? view.removeEventListener('online', onWake) : null; },
     loadMore: () => load({ asked: true }),
     async refresh() {
       if (!active() || state.loading || state.refreshing) return false;
@@ -370,7 +370,7 @@ export function mountTimeline(host, { section, el, open, empty, image, mountCove
       try {
         if (section === 'manga') await loadAliases();
         if (!active() || revision!==headRevision) return false;
-        const page = await timeline(section, { limit: 100 });
+        const page = await timeline(section, { limit: 100, force: true });
         if (!active() || revision!==headRevision) return false;
         if (!page || !Array.isArray(page.events)) { error(); return false; }
         if (!state.events.length) { state.next = page.next; state.done = !page.next; }

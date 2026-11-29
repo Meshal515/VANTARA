@@ -39,7 +39,7 @@ const MIRROR_KEY = 'vantara.mirror';
 const CACHE_OWNER_KEY = 'vantara.cache.owner.v1';
 // A verified server snapshot, not a local delta cursor, establishes mirror completeness.
 const MIRROR_AUDIT_KEY = 'vantara.mirror.audit.v1';
-const MIRROR_AUDIT_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const MIRROR_AUDIT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 const MIRROR_AUDIT_RETRY_MS = 5 * 60 * 1000;
 const MAX_MIRROR_AUDIT_PAGES = 200;
 const QUARANTINE_KEY = 'vantara.quarantine';

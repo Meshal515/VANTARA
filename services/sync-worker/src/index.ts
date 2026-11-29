@@ -402,9 +402,14 @@ export async function publishDue(env: Env, now: number): Promise<number> {
 }
 
 /** ينقل المنشور القديم إلى الإسقاط الاجتماعي مرة واحدة بعد ترقية Worker. */
+const backfilledDbs = new WeakSet<object>();
 async function ensurePublicViewBackfill(env: Env): Promise<void> {
+  if (backfilledDbs.has(env.DB)) return;
   const state = await env.DB.prepare('SELECT migrated FROM view_projection_meta WHERE id = 1').first<{ migrated: number }>();
-  if (state?.migrated) return;
+  if (state?.migrated) {
+    backfilledDbs.add(env.DB);
+    return;
+  }
   await env.DB.batch([
     env.DB.prepare(
       `INSERT OR IGNORE INTO public_work_views
@@ -418,6 +423,7 @@ async function ensurePublicViewBackfill(env: Env): Promise<void> {
     ),
     env.DB.prepare('INSERT OR REPLACE INTO view_projection_meta (id, migrated) VALUES (1, 1)'),
   ]);
+  backfilledDbs.add(env.DB);
 }
 
 /**
@@ -456,10 +462,26 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
     return json({ protocol: SYNC_PROTOCOL, features: SYNC_FEATURES, reset: true, cursor: 0, serverRev, changes: {} });
   }
 
+  // No table can have rows with rev > serverRev; short-circuit idle polls
+  // instead of executing 27+ delta queries that are guaranteed empty.
+  if (cursor > 0 && cursor === serverRev) {
+    const emptyChanges: Record<string, unknown[]> = {};
+    for (const [table] of DELTA_TABLES) emptyChanges[table] = [];
+    return json({
+      protocol: SYNC_PROTOCOL,
+      features: SYNC_FEATURES,
+      reset: false,
+      cursor: serverRev,
+      serverRev,
+      more: false,
+      changes: emptyChanges,
+    });
+  }
+
   // الفروقات نفسها حدّ أمان، لا مجرد transport. الصف الذي لا يحتاجه
   // هذا الحساب لا يصل إلى مرآته المحلية أصلًا؛ إخفاؤه في الواجهة بعد التنزيل
   // يعني أن البيانات كُشفت بالفعل.
-  const deltaScope = (table: string, revision: number): { sql: string; values: Array<string | number> } => {
+  const deltaScope = (table: string): { sql: string; values: Array<string | number> } => {
     switch (table) {
       // المكتبة والقوائم ليست هنا بقصد: ملف صديقك يعرض ما يقرؤه ويؤجله وأكمله
       // `chapter_reads` لصاحبه: لا واجهة تعرضه لغيره (أُلغي سجل القراءة)، وكان
@@ -487,7 +509,7 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       // المستلم يرى حالته فقط، والمرسل يحتاج حالات كل من أرسل إليهم.
       case 'recommendation_recipients':
         return {
-          sql: ' AND (user_id = ? OR recommendation_id IN (SELECT id FROM recommendations WHERE from_id = ?))',
+          sql: ' AND (user_id = ? OR EXISTS (SELECT 1 FROM recommendations WHERE id = recommendation_recipients.recommendation_id AND from_id = ?))',
           values: [userId, userId],
         };
 
@@ -526,14 +548,15 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
           values: [userId, userId],
         };
 
-      // التفاعل يراه من يرى هدفه، لا أكثر
+      // التفاعل يراه من يرى هدفه، لا أكثر — فحص بـPK EXISTS عبر CASE ليبدأ SQLite من فهرس rev>?
       case 'majlis_reactions':
         return {
           sql:
-            ` AND (target_kind, target_id) IN (` +
-            ` SELECT 'frame', id FROM frames WHERE id IN (${MAJLIS_VISIBLE_IDS.frame})` +
-            ` UNION ALL SELECT 'rec', id FROM recommendations WHERE id IN (${MAJLIS_VISIBLE_IDS.rec})` +
-            ` UNION ALL SELECT 'activity', id FROM activity WHERE id IN (${MAJLIS_VISIBLE_IDS.activity}))`,
+            " AND (CASE target_kind" +
+            " WHEN 'frame' THEN EXISTS (SELECT 1 FROM frames WHERE id = majlis_reactions.target_id AND (from_id = ? OR to_id = ? OR (audience = 'MAJLIS' AND instr(hidden_json, ?) = 0)))" +
+            " WHEN 'rec' THEN EXISTS (SELECT 1 FROM recommendations WHERE id = majlis_reactions.target_id AND (from_id = ? OR to_id = ? OR ((to_id IS NULL OR audience = 'MAJLIS') AND instr(hidden_json, ?) = 0)))" +
+            " WHEN 'activity' THEN EXISTS (SELECT 1 FROM activity WHERE id = majlis_reactions.target_id AND (actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND social_at IS NULL)))" +
+            " ELSE 0 END) = 1",
           values: [
             ...majlisViewerValues('frame', userId),
             ...majlisViewerValues('rec', userId),
@@ -546,21 +569,18 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
         return {
           sql:
             " AND (user_id = ?" +
-            " OR (target_kind = 'frame' AND target_id IN (SELECT id FROM frames WHERE from_id = ?))" +
-            " OR (target_kind = 'rec' AND target_id IN (SELECT id FROM recommendations WHERE from_id = ?)))",
+            " OR (target_kind = 'frame' AND EXISTS (SELECT 1 FROM frames WHERE id = majlis_receipts.target_id AND from_id = ?))" +
+            " OR (target_kind = 'rec' AND EXISTS (SELECT 1 FROM recommendations WHERE id = majlis_receipts.target_id AND from_id = ?)))",
           values: [userId, userId, userId],
         };
 
       // المشاهد يرى إيصالاته، والفاعل يرى إيصالات حدثه لعرض delivered/seen.
+      // Seek on activity_receipts_rev (rev > ?) and verify actor_id via PK lookup on activity(id),
+      // avoiding full historical scans of activity by actor_id on every poll.
       case 'activity_receipts':
         return {
-          // An OR across the recipient and sender makes SQLite walk the global
-          // rev index on every poll. Both arms seek within the relevant user.
-          sql: ` AND rowid IN (` +
-            `SELECT rowid FROM activity_receipts WHERE user_id = ? AND rev > ?` +
-            ` UNION SELECT r.rowid FROM activity_receipts r JOIN activity a ON a.id = r.event_id` +
-            ` WHERE a.actor_id = ? AND r.rev > ?)`,
-          values: [userId, revision, userId, revision],
+          sql: ' AND (user_id = ? OR EXISTS (SELECT 1 FROM activity a WHERE a.id = activity_receipts.event_id AND a.actor_id = ?))',
+          values: [userId, userId],
         };
 
       default:
@@ -569,7 +589,7 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
   };
 
   const statements = DELTA_TABLES.map(([table, columns]) => {
-    const scope = deltaScope(table, lowerRev);
+    const scope = deltaScope(table);
     return env.DB.prepare(
       `SELECT ${columns} FROM ${table} WHERE rev > ?${scope.sql} ORDER BY rev LIMIT ${PAGE_SIZE}`,
     // سحبٌ كامل يبدأ من تحت الصفر: الحسابات الثلاثة وملفاتها زرعتها الهجرة
@@ -606,7 +626,7 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
         boundaryStart -= 1;
       }
 
-      const scope = deltaScope(table, lastRev - 1);
+      const scope = deltaScope(table);
       const boundaryStatement = env.DB.prepare(
         `SELECT ${columns} FROM ${table} WHERE rev = ?${scope.sql} ORDER BY rev`,
       );

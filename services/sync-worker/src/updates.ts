@@ -266,7 +266,8 @@ export async function handleUpdatesObserve(
       createdIds.add(id);
       created++;
       known.set(id, { sources: JSON.stringify(add), cover: r.cover, published_at: u.publishedAt });
-      insertValues.push([id, r.work, r.section, r.kind, u.season, r.kind === 'movie' ? null : u.number, r.title, r.cover, u.publishedAt ?? now, u.publishedAt, now, JSON.stringify(add), now, u.publishedAt == null ? 1 : 0]);
+      const visible = r.kind === 'movie' && u.publishedAt == null ? 0 : 1;
+      insertValues.push([id, r.work, r.section, r.kind, u.season, r.kind === 'movie' ? null : u.number, r.title, r.cover, u.publishedAt ?? now, u.publishedAt, now, JSON.stringify(add), now, u.publishedAt == null ? 1 : 0, visible]);
       createdUnits.push({ work: r.work, section: r.section, kind: r.kind, season: u.season ?? null, number: r.kind === 'movie' ? null : u.number, title: r.title, cover: r.cover ?? null });
     }
   }
@@ -288,14 +289,16 @@ export async function handleUpdatesObserve(
       WHERE COALESCE(excluded.max_season,0) > COALESCE(update_watermarks.max_season,0)
          OR (COALESCE(excluded.max_season,0) = COALESCE(update_watermarks.max_season,0) AND excluded.max_number > update_watermarks.max_number)`).bind(...rows.flat()));
   }
-  for (let i = 0; i < insertValues.length; i += 7) {
-    const rows = insertValues.slice(i, i + 7);
-    writes.push(env.DB.prepare(`INSERT INTO update_events (id,work,section,kind,season,number,title,cover,at,published_at,first_seen_at,sources,updated_at,observed_advance)
-      VALUES ${rows.map(() => '(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').join(',')}
+  for (let i = 0; i < insertValues.length; i += 6) {
+    const rows = insertValues.slice(i, i + 6);
+    writes.push(env.DB.prepare(`INSERT INTO update_events (id,work,section,kind,season,number,title,cover,at,published_at,first_seen_at,sources,updated_at,observed_advance,timeline_visible)
+      VALUES ${rows.map(() => '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').join(',')}
       ON CONFLICT(id) DO UPDATE SET sources=${sourceMergeSql('update_events.sources', 'excluded.sources')},
       cover=COALESCE(update_events.cover,excluded.cover),
       at=CASE WHEN update_events.published_at IS NULL THEN COALESCE(excluded.published_at,update_events.at) ELSE update_events.at END,
-      published_at=COALESCE(update_events.published_at,excluded.published_at), updated_at=excluded.updated_at`).bind(...rows.flat()));
+      published_at=COALESCE(update_events.published_at,excluded.published_at),
+      timeline_visible=MAX(update_events.timeline_visible,excluded.timeline_visible),
+      updated_at=excluded.updated_at`).bind(...rows.flat()));
   }
   const updates = [...updateValues];
   for (let i = 0; i < updates.length; i += 8) {
@@ -335,15 +338,13 @@ export async function handleUpdatesList(url: URL, env: UpdatesEnv): Promise<Resp
   const beforeAt = Number(atRaw);
   const cursor = before && Number.isFinite(beforeAt) && idRaw ? { at: beforeAt, id: idRaw } : null;
   const work = url.searchParams.get('work');
-  // أحداث كُتبت قبل قاعدة اللحاق (مصدر أكمل لحق بعمل نعرفه) لا تُعرض: محتوى بتاريخ
-  // قديم رآه VANTARA أول مرة، أو دفعة بلا تواريخ أكبر من إصدار حقيقي في لحظة واحدة
+  // Visible timeline rows are precomputed in `timeline_visible = 1` (indexed by
+  // `update_events_visible_timeline`) so listing reads LIMIT+1 rows instead of
+  // scanning the entire update_events table with correlated subqueries.
   const where = [
     'section = ?',
-    `(kind <> 'movie' OR published_at IS NOT NULL)`,
-    `(published_at IS NOT NULL OR observed_advance = 1 OR (SELECT COUNT(*) FROM update_events b WHERE b.work = update_events.work AND b.first_seen_at = update_events.first_seen_at AND b.published_at IS NULL) <= ${BURST})`,
+    'timeline_visible = 1',
   ];
-  // المانجا: حدث بلا مصدر عربي آمن لا يُعرض، ومنه ما سُجّل قبل هذه القاعدة (يختفي بلا كتابة في القاعدة)
-  if (section === 'manga') where.push(`EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(sources) THEN sources ELSE '[]' END) j WHERE ${PUBLIC_SOURCE_SQL(`json_extract(j.value,'$.s')`)})`);
   const binds: unknown[] = [section];
   if (work) {
     where.push('work = ?');

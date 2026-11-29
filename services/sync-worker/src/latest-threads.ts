@@ -85,7 +85,7 @@ export async function handleBackupEventsPost(request: Request, env: ThreadsEnv, 
 
 async function upsertEvents(env: ThreadsEnv, userId: string, events: { id: string; at: number; serial: string }[], now: number): Promise<number> {
   if (!events.length) return 0;
-  const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM latest_backup_events WHERE user_id = ?').bind(userId).first<{ n: number }>();
+  const count = await env.DB.prepare('SELECT event_count AS n FROM latest_backup_counts WHERE user_id = ?').bind(userId).first<{ n: number }>();
   if ((count?.n ?? 0) + events.length > MAX_BACKUP_EVENTS) return -1;
   await env.DB.batch(events.map((e) => env.DB.prepare(`INSERT INTO latest_backup_events (user_id, event_id, payload, at, updated_at) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(user_id, event_id) DO UPDATE SET payload = excluded.payload, at = excluded.at, updated_at = excluded.updated_at`).bind(userId, e.id, e.serial, e.at, now)));

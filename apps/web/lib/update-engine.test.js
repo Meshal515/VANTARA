@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest';
+const loadHybrid = async () => { const m = await import('./update-engine.js'); m.setLegacyUpdateMode('hybrid'); return m; };
 
 it('splits a large chapter catch-up into bounded batches without losing remaining work', async () => {
   vi.useFakeTimers();
   vi.resetModules();
-  const { connectUpdates, report, flush } = await import('./update-engine.js');
+  const { connectUpdates, report, flush } = await loadHybrid();
   const batches = [];
   connectUpdates(async (_path, { body }) => { batches.push(body.works); return { status: 200 }; });
   for (let i = 0; i < 6; i++) report({ work: `ext:work${i}`, title: `Work${i}`, section: 'manga', kind: 'chapter', source: { s: 'qa' },
@@ -20,7 +21,7 @@ it('splits a large chapter catch-up into bounded batches without losing remainin
 it('retries a failed HTTP observation instead of permanently losing new chapters', async () => {
   vi.useFakeTimers();
   vi.resetModules();
-  const { connectUpdates, report, flush } = await import('./update-engine.js');
+  const { connectUpdates, report, flush } = await loadHybrid();
   const received = [];
   connectUpdates(async (_path, { body }) => {
     received.push(body.works);
@@ -37,7 +38,7 @@ it('retries a failed HTTP observation instead of permanently losing new chapters
 it('preserves chapters reported while a failed update request is still in flight', async () => {
   vi.useFakeTimers();
   vi.resetModules();
-  const { connectUpdates, report, flush } = await import('./update-engine.js');
+  const { connectUpdates, report, flush } = await loadHybrid();
   let finish;
   connectUpdates(async () => new Promise((resolve) => { finish = resolve; }));
   const event = (number) => ({ work: 'ext:series', title: 'Series', section: 'manga', kind: 'chapter', source: { s: 'qa' }, units: [{ number }] });
@@ -56,7 +57,7 @@ it('preserves chapters reported while a failed update request is still in flight
 
 it('sends every dated chapter beyond the old forty-unit cutoff', async () => {
   vi.useFakeTimers(); vi.resetModules();
-  const { connectUpdates, report, flush } = await import('./update-engine.js');
+  const { connectUpdates, report, flush } = await loadHybrid();
   const received = [];
   connectUpdates(async (_path, { body }) => { received.push(...body.works.flatMap(w => w.units)); return { status: 200 }; });
   report({ work: 'ext:history', title: 'History', section: 'manga', kind: 'chapter', source: { s: 'qa' }, units: Array.from({ length: 125 }, (_, number) => ({ number, publishedAt: 1_700_000_000_000 + number })) });
@@ -69,11 +70,11 @@ it('restores failed reports after reload, including a request interrupted in fli
   vi.useFakeTimers(); vi.resetModules();
   const data = new Map();
   vi.stubGlobal('localStorage', { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) });
-  let engine = await import('./update-engine.js');
+  let engine = await loadHybrid();
   engine.connectUpdates(async () => ({ status: 503 }));
   engine.report({ work: 'ext:offline', title: 'Offline', section: 'manga', kind: 'chapter', source: { s: 'qa' }, units: [{ number: 8 }] });
   await engine.flush();
-  vi.resetModules(); engine = await import('./update-engine.js');
+  vi.resetModules(); engine = await loadHybrid();
   let resent = [];
   engine.connectUpdates(async (_path, { body }) => { resent = body.works; return { status: 200 }; });
   await engine.flush();
@@ -85,12 +86,12 @@ it('keeps unacknowledged reports durable while the request is in flight', async 
   vi.useFakeTimers(); vi.resetModules();
   const data = new Map();
   vi.stubGlobal('localStorage', { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) });
-  const before = await import('./update-engine.js');
+  const before = await loadHybrid();
   before.connectUpdates(async () => new Promise(() => {}));
   before.report({ work: 'ext:interrupted', title: 'Interrupted', section: 'manga', kind: 'chapter', source: { s: 'qa' }, units: [{ number: 44 }] });
   void before.flush();
   vi.clearAllTimers(); vi.resetModules();
-  const after = await import('./update-engine.js');
+  const after = await loadHybrid();
   let received = [];
   after.connectUpdates(async (_path, { body }) => { received = body.works; return { status: 200 }; });
   await after.flush();
@@ -100,7 +101,7 @@ it('keeps unacknowledged reports durable while the request is in flight', async 
 
 it('diagnoses capacity rejection and preserves the existing pending work', async () => {
   vi.resetModules();
-  const { report, updateReportStatus } = await import('./update-engine.js');
+  const { report, updateReportStatus } = await loadHybrid();
   report({ work: 'ext:kept', title: 'Kept', section: 'manga', kind: 'chapter', units: [{ number: 1 }] });
   expect(report({ work: 'ext:too big', title: 'Too big', section: 'manga', kind: 'chapter', units: Array.from({ length: 50_001 }, (_, number) => ({ number })) })).toBe(false);
   expect(updateReportStatus()).toMatchObject({ pendingWorks: 1, pendingUnits: 1, dropped: 50_001 });
@@ -111,7 +112,7 @@ it('UQ1: with no transport, each report writes only its own work (linear, not th
   const data = new Map();
   let written = 0;
   vi.stubGlobal('localStorage', { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => { written += String(v).length; data.set(k, String(v)); }, removeItem: (k) => data.delete(k) });
-  const { report, updateReportStatus } = await import('./update-engine.js');
+  const { report, updateReportStatus } = await loadHybrid();
   const units = Array.from({ length: 40 }, (_, number) => ({ number }));
   for (let i = 0; i < 600; i++) report({ work: `ext:work ${i}`, title: `Work ${i}`, section: 'manga', kind: 'chapter', source: { s: 'qa' }, units });
   const stored = [...data.values()].reduce((n, v) => n + v.length, 0);
@@ -125,15 +126,15 @@ it('UQ1: reports saved by the old single-key queue survive the upgrade and are s
   vi.useFakeTimers(); vi.resetModules();
   const data = new Map([['vantara.update-reports.v1', JSON.stringify([{ work: 'ext:old', title: 'Old', section: 'manga', kind: 'chapter', source: { s: 'qa' }, units: [{ number: 7 }] }])]]);
   vi.stubGlobal('localStorage', { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) });
-  let engine = await import('./update-engine.js');
+  let engine = await loadHybrid();
   expect(data.get('vantara.update-reports.v1')).toBe('[]');
   // إعادة فتح ثانية: من المدخل الجديد، بلا تكرار
-  vi.resetModules(); engine = await import('./update-engine.js');
+  vi.resetModules(); engine = await loadHybrid();
   let sent = [];
   engine.connectUpdates(async (_p, { body }) => { sent = body.works; return { status: 200 }; });
   await engine.flush();
   expect(sent.map((w) => [w.work, w.units])).toEqual([['ext:old', [{ number: 7 }]]]);
-  vi.resetModules(); engine = await import('./update-engine.js');
+  vi.resetModules(); engine = await loadHybrid();
   expect(engine.updateReportStatus().pendingWorks).toBe(0);
   vi.unstubAllGlobals(); vi.useRealTimers();
 });
@@ -142,7 +143,7 @@ it('UQ2: the pending reports never hold more than 1MB of shared localStorage', a
   vi.resetModules();
   const data = new Map();
   vi.stubGlobal('localStorage', { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) });
-  const { report, updateReportStatus } = await import('./update-engine.js');
+  const { report, updateReportStatus } = await loadHybrid();
   const units = Array.from({ length: 40 }, (_, number) => ({ number, publishedAt: 1_700_000_000_000 + number, name: 'x'.repeat(40) }));
   for (let i = 0; i < 1000; i++) report({ work: `ext:big ${i}`, title: `Big ${i}`, section: 'manga', kind: 'chapter', source: { s: 'qa' }, units });
   expect([...data.values()].reduce((n, v) => n + v.length, 0)).toBeLessThan(1_100_000);

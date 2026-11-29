@@ -44,7 +44,7 @@ describe('owner admin panel', () => {
   it('restricts collector policy writes to the owner and leaves the thin threads available', async () => {
     const { call, bearer } = await setup();
     const owner = await bearer(OWNER), friend = await bearer(FRIEND);
-    expect(await (await call('/v1/latest/collector-policy', undefined, friend, 'GET')).json()).toMatchObject({ mode: 'hybrid', updatedAt: 0 });
+    expect(await (await call('/v1/latest/collector-policy', undefined, friend, 'GET')).json()).toMatchObject({ mode: 'manga-local' });
     expect((await call('/v1/admin/collector-policy', { mode: 'exclusive' }, friend)).status).toBe(403);
     expect((await call('/v1/admin/collector-policy', { mode: 'bogus' }, owner)).status).toBe(400);
     expect((await call('/v1/admin/collector-policy', { mode: 'exclusive' }, owner)).status).toBe(200);

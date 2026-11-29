@@ -1142,6 +1142,22 @@ test('D1 rollout migrations after the adversarial baseline are backward-compatib
         .replace(/CREATE TRIGGER translation_creator_totals_insert AFTER INSERT ON translation_pages\s*BEGIN\s*INSERT INTO translation_creator_totals \(created_by, page_count, first_at\)\s*VALUES \(NEW.created_by, 1, NEW.created_at\)\s*ON CONFLICT \(created_by\) DO UPDATE SET\s*page_count = page_count \+ 1,\s*first_at = MIN\(first_at, excluded.first_at\);\s*END;/i, '');
       if (withoutRollup !== body && isBackwardCompatibleD1Migration(withoutRollup)) continue;
     }
+    // 0056 backfills the *new* timeline_visible column, initializes the *new*
+    // latest_backup_counts rollup + triggers, and switches collector_policy
+    // from hybrid to manga-local. Every statement is backward-compatible with
+    // the old Worker during rollout (no dropped/altered existing columns).
+    if (name === '0056_d1_zero_read_optimization.sql') {
+      const body = stripComments(sql);
+      const withoutReviewed = body
+        .replace(/UPDATE update_events\s+SET timeline_visible = 1[\s\S]*?;\s*/gi, '')
+        .replace(/CREATE TRIGGER IF NOT EXISTS update_events_visible_after_insert[\s\S]*?END;\s*/i, '')
+        .replace(/CREATE TRIGGER IF NOT EXISTS update_events_visible_after_update[\s\S]*?END;\s*/i, '')
+        .replace(/INSERT OR REPLACE INTO latest_backup_counts[\s\S]*?GROUP BY user_id;\s*/i, '')
+        .replace(/CREATE TRIGGER IF NOT EXISTS latest_backup_counts_insert[\s\S]*?END;\s*/i, '')
+        .replace(/CREATE TRIGGER IF NOT EXISTS latest_backup_counts_delete[\s\S]*?END;\s*/i, '')
+        .replace(/INSERT INTO collector_policy \(id, mode, updated_at\)[\s\S]*?WHERE collector_policy\.mode = 'hybrid';\s*/i, '');
+      if (withoutReviewed !== body && isBackwardCompatibleD1Migration(withoutReviewed)) continue;
+    }
     if (!isBackwardCompatibleD1Migration(sql)) bad.push(name);
   }
   assert.deepEqual(

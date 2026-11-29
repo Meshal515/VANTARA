@@ -1,6 +1,6 @@
 /** Server-side release collectors. Publication dates come from providers, never the scan clock. */
 import { decodeEntities, normalizeTitle } from '../../../apps/web/lib/catalog.js';
-import { handleUpdatesObserve } from './updates.ts';
+import { eventId, handleUpdatesObserve } from './updates.ts';
 import { MANGA_SITES, readSite, siteReport } from './manga-sites.ts';
 import { adultGenre } from '../../../apps/web/lib/adult-filter.js';
 import { teamxChapterLink } from '../../../apps/web/lib/chapter-access.js';
@@ -84,16 +84,19 @@ async function repairTeamxEvents(env: Env, corrections: TeamxCorrection[]) {
   if(!corrections.length)return;
   // Delete only proven TeamX-only rows before stripping that provider from
   // mixed rows. A pre-existing source-less/unknown observation stays intact.
-  const writes=correctionGroups(corrections).map(group=>env.DB.prepare(`DELETE FROM update_events WHERE section='manga' AND kind='chapter'
-    AND (${group.map(c=>`(work=? AND number IN (${c.locked.map(()=>'?').join(',')}))`).join(' OR ')})
+  // Use deterministic Primary Key `id` lookups instead of scanning update_events.
+  const lockedIds = [...new Set(corrections.flatMap(c => c.locked.map(n => eventId(c.work, 'chapter', null, n))))];
+  const idChunks: string[][] = [];
+  for (let i = 0; i < lockedIds.length; i += 90) idChunks.push(lockedIds.slice(i, i + 90));
+  const writes = idChunks.map(ids => env.DB.prepare(`DELETE FROM update_events WHERE id IN (${ids.map(()=>'?').join(',')})
     AND EXISTS(SELECT 1 FROM json_each(sources) WHERE json_extract(value,'$.s')=?)
     AND NOT EXISTS(SELECT 1 FROM json_each(sources) WHERE COALESCE(json_extract(value,'$.s'),'')<>?)`)
-    .bind(...group.flatMap(c=>[c.work,...c.locked]),TEAMX_SOURCE,TEAMX_SOURCE));
-  for(const group of correctionGroups(corrections))writes.push(env.DB.prepare(`UPDATE update_events SET sources=(
+    .bind(...ids, TEAMX_SOURCE, TEAMX_SOURCE));
+  for (const ids of idChunks) writes.push(env.DB.prepare(`UPDATE update_events SET sources=(
     SELECT json_group_array(json(value)) FROM json_each(update_events.sources) WHERE COALESCE(json_extract(value,'$.s'),'')<>?
-    ) WHERE section='manga' AND kind='chapter' AND (${group.map(c=>`(work=? AND number IN (${c.locked.map(()=>'?').join(',')}))`).join(' OR ')})
+    ) WHERE id IN (${ids.map(()=>'?').join(',')})
     AND EXISTS(SELECT 1 FROM json_each(sources) WHERE json_extract(value,'$.s')=?)`)
-    .bind(TEAMX_SOURCE,...group.flatMap(c=>[c.work,...c.locked]),TEAMX_SOURCE));
+    .bind(TEAMX_SOURCE, ...ids, TEAMX_SOURCE));
   const baselines=correctionGroups(corrections.filter(c=>c.highestReadable!==null));
   const predicate=(group:TeamxCorrection[])=>group.map(c=>`(work=? AND max_number IN (${c.locked.map(()=>'?').join(',')}))`).join(' OR ');
   for(const group of baselines)writes.push(env.DB.prepare(`UPDATE update_source_watermarks

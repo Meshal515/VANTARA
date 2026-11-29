@@ -8,7 +8,7 @@ export function isCollectorMode(value: unknown): value is CollectorMode {
 }
 export async function collectorPolicy(env: Env): Promise<{ mode: CollectorMode; updatedAt: number }> {
   const row = await env.DB.prepare('SELECT mode, updated_at FROM collector_policy WHERE id = 1').first<{ mode: unknown; updated_at: number }>();
-  if (!row) return { mode: 'hybrid', updatedAt: 0 }; // Empty new table is the migration default.
+  if (!row) return { mode: 'manga-local', updatedAt: 0 };
   if (!isCollectorMode(row.mode)) throw new Error('collector_policy_unavailable');
   return { mode: row.mode, updatedAt: row.updated_at };
 }
@@ -24,7 +24,8 @@ export function plannedCollectors(mode: CollectorMode, now: number, scheduled = 
     if (!scheduled || minute % 4 === 0) jobs.push('teamx', 'mangadex-ar');
     if (!scheduled || minute % 2 === 1) jobs.push('manga-sites');
   }
-  // Offset independent jobs, so the expensive global collectors do not collide.
+  // Offset independent jobs to match wrangler.toml crons (2,32 / 6 / 10),
+  // so global collectors never collide with each other or hybrid slots.
   if (!scheduled || minute % 30 === 2) jobs.push('anilist');
   if (!scheduled || minute % 120 === 6) jobs.push('cinemeta-series');
   if (!scheduled || minute % 360 === 10) jobs.push('cinemeta-movies');
