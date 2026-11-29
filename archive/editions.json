@@ -1,0 +1,143 @@
+{
+  "schema": 1,
+  "channel": "historical-archive",
+  "productionPolicy": "no production traffic; no production credentials; no automatic APK or web updates",
+  "releasePolicy": "all 15 signed, isolated and smoke-tested before archive-only non-latest release; never alter Stable tags",
+  "editions": [
+    {
+      "number": 1,
+      "tag": "stable-3",
+      "historicalVersion": "0.0.3",
+      "applicationId": "com.vantara.archive.v003",
+      "label": "VANTARA 1",
+      "iconBackground": "#D32F2F",
+      "artifact": "VANTARA-01-stable-3.apk"
+    },
+    {
+      "number": 2,
+      "tag": "stable-20",
+      "historicalVersion": "0.0.20",
+      "applicationId": "com.vantara.archive.v020",
+      "label": "VANTARA 2",
+      "iconBackground": "#1565C0",
+      "artifact": "VANTARA-02-stable-20.apk"
+    },
+    {
+      "number": 3,
+      "tag": "stable-40",
+      "historicalVersion": "0.0.40",
+      "applicationId": "com.vantara.archive.v040",
+      "label": "VANTARA 3",
+      "iconBackground": "#2E7D32",
+      "artifact": "VANTARA-03-stable-40.apk"
+    },
+    {
+      "number": 4,
+      "tag": "stable-49",
+      "historicalVersion": "0.0.49",
+      "applicationId": "com.vantara.archive.v049",
+      "label": "VANTARA 4",
+      "iconBackground": "#7B1FA2",
+      "artifact": "VANTARA-04-stable-49.apk"
+    },
+    {
+      "number": 5,
+      "tag": "stable-60",
+      "historicalVersion": "0.0.60",
+      "applicationId": "com.vantara.archive.v060",
+      "label": "VANTARA 5",
+      "iconBackground": "#EF6C00",
+      "artifact": "VANTARA-05-stable-60.apk"
+    },
+    {
+      "number": 6,
+      "tag": "stable-99",
+      "historicalVersion": "0.0.99",
+      "applicationId": "com.vantara.archive.v099",
+      "label": "VANTARA 6",
+      "iconBackground": "#00838F",
+      "artifact": "VANTARA-06-stable-99.apk"
+    },
+    {
+      "number": 7,
+      "tag": "stable-110",
+      "historicalVersion": "0.0.110",
+      "applicationId": "com.vantara.archive.v110",
+      "label": "VANTARA 7",
+      "iconBackground": "#F9A825",
+      "artifact": "VANTARA-07-stable-110.apk"
+    },
+    {
+      "number": 8,
+      "tag": "stable-129",
+      "historicalVersion": "0.0.129",
+      "applicationId": "com.vantara.archive.v129",
+      "label": "VANTARA 8",
+      "iconBackground": "#AD1457",
+      "artifact": "VANTARA-08-stable-129.apk"
+    },
+    {
+      "number": 9,
+      "tag": "stable-149",
+      "historicalVersion": "0.0.149",
+      "applicationId": "com.vantara.archive.v149",
+      "label": "VANTARA 9",
+      "iconBackground": "#283593",
+      "artifact": "VANTARA-09-stable-149.apk"
+    },
+    {
+      "number": 10,
+      "tag": "stable-168",
+      "historicalVersion": "0.0.168",
+      "applicationId": "com.vantara.archive.v168",
+      "label": "VANTARA 10",
+      "iconBackground": "#795548",
+      "artifact": "VANTARA-10-stable-168.apk"
+    },
+    {
+      "number": 11,
+      "tag": "stable-186",
+      "historicalVersion": "0.0.186",
+      "applicationId": "com.vantara.archive.v186",
+      "label": "VANTARA 11",
+      "iconBackground": "#455A64",
+      "artifact": "VANTARA-11-stable-186.apk"
+    },
+    {
+      "number": 12,
+      "tag": "stable-215",
+      "historicalVersion": "0.0.215",
+      "applicationId": "com.vantara.archive.v215",
+      "label": "VANTARA 12",
+      "iconBackground": "#009688",
+      "artifact": "VANTARA-12-stable-215.apk"
+    },
+    {
+      "number": 13,
+      "tag": "stable-222",
+      "historicalVersion": "0.0.222",
+      "applicationId": "com.vantara.archive.v222",
+      "label": "VANTARA 13",
+      "iconBackground": "#C0CA33",
+      "artifact": "VANTARA-13-stable-222.apk"
+    },
+    {
+      "number": 14,
+      "tag": "stable-226",
+      "historicalVersion": "0.0.226",
+      "applicationId": "com.vantara.archive.v226",
+      "label": "VANTARA 14",
+      "iconBackground": "#000000",
+      "artifact": "VANTARA-14-stable-226.apk"
+    },
+    {
+      "number": 15,
+      "tag": "stable-228",
+      "historicalVersion": "0.0.228",
+      "applicationId": "com.vantara.archive.v228",
+      "label": "VANTARA 15",
+      "iconBackground": "#607DFF",
+      "artifact": "VANTARA-15-stable-228.apk"
+    }
+  ]
+}
