@@ -1,0 +1,182 @@
+name: VANTARA historical collection candidates
+on:
+  push:
+    branches: ['archive/historical-editions']
+    paths:
+      - 'tools/archive-collection-v001-backports.py'
+      - 'tools/archive-collection-packaging.py'
+      - 'tools/archive-collection-smoke.sh'
+      - '.github/workflows/archive-collection-candidates.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: archive-collection-candidates
+  cancel-in-progress: false
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/archive/historical-editions'
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - {number: 2, tag: stable-40, code: 40, version: '0.0.40', app: com.vantara.archive.v040}
+          - {number: 3, tag: stable-87, code: 87, version: '0.0.87', app: com.vantara.archive.v087}
+          - {number: 4, tag: stable-110, code: 110, version: '0.0.110', app: com.vantara.archive.v110}
+          - {number: 5, tag: stable-129, code: 129, version: '0.0.129', app: com.vantara.archive.v129}
+          - {number: 6, tag: stable-168, code: 168, version: '0.0.168', app: com.vantara.archive.v168}
+          - {number: 7, tag: stable-186, code: 186, version: '0.0.186', app: com.vantara.archive.v186}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.tag }}
+          path: historical
+          persist-credentials: false
+      - name: Inherit actual VANTARA 1 source fixes and packaging
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python3 control/tools/archive-collection-v001-backports.py historical ${{ matrix.code }}
+          python3 control/archive/prepare-offline-preflight.py --manifest control/archive/editions.json --number ${{ matrix.number }} --root historical
+          python3 control/tools/archive-collection-packaging.py historical ${{ matrix.number }} ${{ matrix.version }}
+          git -C historical diff --check
+          git -C historical diff > evidence/changes.patch
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+          run_install: false
+          package_json_file: historical/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check isolated endpoints and source gate
+        working-directory: historical
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { endpoints, setEndpoints, syncConfigured } from './apps/web/lib/config.js';
+          import engine from './apps/web/lib/extension-engine.js';
+          let calls=0;
+          globalThis.Capacitor={Plugins:{ExtensionEngine:{sources:async()=>{calls++;return {sources:[{id:'fixture'}]};}}}};
+          assert.deepEqual(endpoints(),{sync:'',api:'',updates:''});
+          assert.equal(syncConfigured(),false);
+          assert.deepEqual(setEndpoints({sync:'https://example.com'}),endpoints());
+          assert.equal(engine.isAvailable(),false);
+          await assert.rejects(engine.sources());
+          assert.equal(calls,0);
+          engine.setArchiveSourcesEnabled(true);
+          assert.equal(engine.isAvailable(),true);
+          assert.equal((await engine.sources())[0].id,'fixture');
+          assert.equal(calls,1);
+          engine.setArchiveSourcesEnabled(false);
+          await assert.rejects(engine.sources());
+          assert.equal(calls,1);
+          JS
+          node --check apps/web/app.js
+          node --check apps/web/lib/anime-engine.js
+          if git grep -nE 'vantara-sync\.ngm-309\.workers\.dev|vantara(-bcf)?\.pages\.dev' -- apps/web android/app/src/main ':!*test*' ':!*README*'; then
+            echo 'Unexpected production reference; stop before network-enabled distribution'
+            exit 1
+          fi
+      - name: Build historical candidate
+        working-directory: historical
+        env:
+          VANTARA_VERSION_CODE: ${{ matrix.code }}
+          VANTARA_VERSION_NAME: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm exec cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleRelease
+      - name: Sign and verify archive APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ARCHIVE_APP: ${{ matrix.app }}
+          NUMBER: ${{ matrix.number }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          key="$RUNNER_TEMP/archive.jks"
+          trap 'rm -f "$key"' EXIT
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$key"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          apk=$(find historical/android/app/build/outputs/apk/release -name '*.apk' -print -quit)
+          test -s "$apk"
+          "$tools/zipalign" -f -p 4 "$apk" "$RUNNER_TEMP/archive-aligned.apk"
+          mkdir -p candidate
+          out="candidate/VANTARA-$NUMBER-$VERSION.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias vantara --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out "$out" "$RUNNER_TEMP/archive-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$out" | tee evidence/signature.txt
+          "$tools/aapt2" dump badging "$out" > evidence/badging.txt
+          grep -F "package: name='$ARCHIVE_APP'" evidence/badging.txt
+          grep -F "application-label:'VANTARA $NUMBER'" evidence/badging.txt
+          grep -F 'android.permission.INTERNET' evidence/badging.txt
+          if grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' evidence/badging.txt; then exit 1; fi
+      - name: Enable emulator acceleration and Arabic OCR
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-ara
+      - name: Verify guest entry and home on Android
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash control/tools/archive-collection-smoke.sh ${{ matrix.app }} candidate/VANTARA-${{ matrix.number }}-${{ matrix.version }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-candidate-${{ matrix.code }}
+          path: candidate/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: archive-candidate-evidence-${{ matrix.code }}
+          path: evidence/
+          if-no-files-found: warn
+  bundle:
+    needs: candidate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: archive-candidate-[0-9]*
+          path: collection
+          merge-multiple: true
+      - name: Require exactly six independent APKs and create collection
+        run: |
+          set -euo pipefail
+          cd collection
+          test "$(find . -maxdepth 1 -name '*.apk' | wc -l)" -eq 6
+          for apk in VANTARA-2-0.0.40.apk VANTARA-3-0.0.87.apk VANTARA-4-0.0.110.apk VANTARA-5-0.0.129.apk VANTARA-6-0.0.168.apk VANTARA-7-0.0.186.apk; do test -s "$apk"; done
+          sha256sum *.apk > SHA256SUMS.txt
+          printf '%s\n' 'Six historical archive trial editions. VANTARA 1 and current Stable unchanged.' 'Inherited VANTARA 1 fixes, signed and Android entry/home smoke checked.' 'Local guest mode; profile and social sync not restored. Live sources, clipboard and all device-specific behavior not fully certified.' > README.txt
+          zip -9 ../VANTARA-Historical-Collection.zip *.apk README.txt SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VANTARA-Historical-Collection
+          path: VANTARA-Historical-Collection.zip
+          if-no-files-found: error
