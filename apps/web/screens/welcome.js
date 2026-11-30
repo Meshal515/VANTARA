@@ -37,31 +37,31 @@ const CHEVRON_RTL_SVG =
   '<path d="M15 6l-6 6 6 6"/>' +
   '</svg>';
 
-// كلمة VANTARA بخط سينمائي هندسي مصمّم خصيصًا (Vector Cinema Wordmark) يعمل 100% بلا إنترنت
+// كلمة VANTARA بخط إنجليزي ممتلئ فخم يجمع بين الحدة الهندسية والسلاسة (Bold Sculpted Cinema Wordmark)
 const VANTARA_WORDMARK_SVG = `
-<svg class="vwel__wordmark-svg" viewBox="0 0 360 44" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VANTARA">
+<svg class="vwel__wordmark-svg" viewBox="0 0 364 56" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VANTARA">
   <defs>
-    <linearGradient id="vwel-wm-grad" x1="180" y1="0" x2="180" y2="44" gradientUnits="userSpaceOnUse">
+    <linearGradient id="vwel-wm-grad" x1="182" y1="4" x2="182" y2="52" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="68%" stop-color="#ECECF2"/>
-      <stop offset="100%" stop-color="#A8A6B6"/>
+      <stop offset="62%" stop-color="#F1F1F6"/>
+      <stop offset="100%" stop-color="#BDBBC9"/>
     </linearGradient>
   </defs>
   <g fill="url(#vwel-wm-grad)">
     <!-- V -->
-    <path class="vwel__wm-l" style="--i:0" d="M12 6H18.4L29.5 31.8L40.6 6H47L32.4 39H26.6L12 6Z"/>
+    <path class="vwel__wm-l" style="--i:0" d="M6 8H17.6L28.8 36.8L40 8H51.4L34.2 48.5H23.2L6 8Z"/>
     <!-- A -->
-    <path class="vwel__wm-l" style="--i:1" d="M62.5 39L77.2 6H83L97.7 39H91.3L87.8 30.8H72.4L68.9 39H62.5ZM74.6 25.6H85.6L80.1 12.6L74.6 25.6Z"/>
+    <path class="vwel__wm-l" style="--i:1" d="M51.2 48.5L68.4 8H79.6L96.8 48.5H85.2L81.7 39.6H66.1L62.6 48.5H51.2ZM69.2 31.4H78.6L73.9 18.8L69.2 31.4Z"/>
     <!-- N -->
-    <path class="vwel__wm-l" style="--i:2" d="M116 39V6H121.8L142.2 29.8V6H148V39H142.4L121.8 15V39H116Z"/>
+    <path class="vwel__wm-l" style="--i:2" d="M104.5 48.5V8H115.4L135.2 32.8V8H146V48.5H135.6L115.3 23.2V48.5H104.5Z"/>
     <!-- T -->
-    <path class="vwel__wm-l" style="--i:3" d="M177.2 39V11.4H164.5V6H195.7V11.4H183V39H177.2Z"/>
+    <path class="vwel__wm-l" style="--i:3" d="M170.4 48.5V16.8H155V8H196.6V16.8H181.2V48.5H170.4Z"/>
     <!-- A -->
-    <path class="vwel__wm-l" style="--i:4" d="M206.5 39L221.2 6H227L241.7 39H235.3L231.8 30.8H216.4L212.9 39H206.5ZM218.6 25.6H229.6L224.1 12.6L218.6 25.6Z"/>
+    <path class="vwel__wm-l" style="--i:4" d="M196 48.5L213.2 8H224.4L241.6 48.5H230L226.5 39.6H210.9L207.4 48.5H196ZM214 31.4H223.4L218.7 18.8L214 31.4Z"/>
     <!-- R -->
-    <path class="vwel__wm-l" style="--i:5" d="M260 39V6H276.6C284.6 6 289.4 10.1 289.4 16.5C289.4 21.4 286.4 24.9 281.2 26.2L290.6 39H283.6L275 26.9H265.8V39H260ZM265.8 21.8H276.1C280.8 21.8 283.4 19.7 283.4 16.5C283.4 13.3 280.8 11.2 276.1 11.2H265.8V21.8Z"/>
+    <path class="vwel__wm-l" style="--i:5" d="M249.5 48.5V8H271.2C282.4 8 289.2 13.4 289.2 21.8C289.2 27.9 285.4 32.2 279.1 34.1L290.4 48.5H277.8L268.1 35.4H260.3V48.5H249.5ZM260.3 26.8H270.4C275.4 26.8 278.4 24.8 278.4 21.6C278.4 18.4 275.4 16.5 270.4 16.5H260.3V26.8Z"/>
     <!-- A -->
-    <path class="vwel__wm-l" style="--i:6" d="M306.5 39L321.2 6H327L341.7 39H335.3L331.8 30.8H316.4L312.9 39H306.5ZM318.6 25.6H329.6L324.1 12.6L318.6 25.6Z"/>
+    <path class="vwel__wm-l" style="--i:6" d="M294.5 48.5L311.7 8H322.9L340.1 48.5H328.5L325 39.6H309.4L305.9 48.5H294.5ZM312.5 31.4H321.9L317.2 18.8L312.5 31.4Z"/>
   </g>
 </svg>`;
 
@@ -77,17 +77,17 @@ function ensureStyles() {
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: space-between;
-      padding: calc(env(safe-area-inset-top, 0px) + 32px) 22px calc(env(safe-area-inset-bottom, 0px) + 28px);
+      justify-content: center;
+      gap: 44px;
+      padding: calc(env(safe-area-inset-top, 0px) + 28px) 22px calc(env(safe-area-inset-bottom, 0px) + 26px);
       background:
-        radial-gradient(120% 55% at 50% -12%, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.025) 38%, rgba(7, 7, 10, 0) 72%),
+        radial-gradient(125% 58% at 50% -10%, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.028) 38%, rgba(7, 7, 10, 0) 72%),
         linear-gradient(180deg, #0b0b10 0%, #060609 55%, #040406 100%);
       color: #f5f5f7;
       font-family: 'Vantara Sans', system-ui, sans-serif;
       overflow-y: auto;
     }
     .vwel__hero {
-      flex: 1 1 auto;
       width: 100%;
       max-width: 400px;
       display: flex;
@@ -95,15 +95,13 @@ function ensureStyles() {
       align-items: center;
       justify-content: center;
       text-align: center;
-      padding-top: 12px;
-      padding-bottom: 18px;
     }
     .vwel__mark {
       position: relative;
-      width: 108px;
-      height: 108px;
-      border-radius: 26px;
-      transform: translateY(56px) scale(1.18);
+      width: 112px;
+      height: 112px;
+      border-radius: 28px;
+      transform: translateY(48px) scale(1.16);
       transition:
         transform 760ms cubic-bezier(0.22, 1, 0.36, 1),
         box-shadow 700ms ease,
@@ -117,7 +115,7 @@ function ensureStyles() {
       width: 100%;
       height: 100%;
       object-fit: contain;
-      border-radius: 25px;
+      border-radius: 27px;
       user-select: none;
       -webkit-user-drag: none;
     }
@@ -140,7 +138,7 @@ function ensureStyles() {
       transition: opacity 580ms ease, transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .vwel--folded .vwel__mark {
-      border-color: rgba(255, 255, 255, 0.13);
+      border-color: rgba(255, 255, 255, 0.14);
       box-shadow:
         0 26px 64px rgba(0, 0, 0, 0.78),
         0 6px 20px rgba(0, 0, 0, 0.55),
@@ -156,12 +154,12 @@ function ensureStyles() {
     }
     /* المرحلة 3: التراجع والصعود للأعلى بسلاسة */
     .vwel--risen .vwel__mark {
-      transform: translateY(0) scale(0.76);
+      transform: translateY(0) scale(0.84);
     }
 
-    /* المرحلة 4: كتابة VANTARA بالخط السينمائي الفخم */
+    /* المرحلة 4: كتابة VANTARA بالخط السينمائي الممتلئ الفخم */
     .vwel__brand-copy {
-      margin-top: 6px;
+      margin-top: 10px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -169,9 +167,9 @@ function ensureStyles() {
     }
     .vwel__eyebrow {
       margin: 0;
-      font-size: 13.5px;
+      font-size: 14px;
       font-weight: 560;
-      color: rgba(245, 245, 247, 0.58);
+      color: rgba(245, 245, 247, 0.56);
       letter-spacing: 0.01em;
       opacity: 0;
       transform: translateY(8px);
@@ -182,7 +180,7 @@ function ensureStyles() {
       transform: none;
     }
     .vwel__wordmark-wrap {
-      width: min(76vw, 248px);
+      width: min(74vw, 256px);
       opacity: 0;
       transform: translateY(10px) scale(0.95);
       filter: blur(4px);
