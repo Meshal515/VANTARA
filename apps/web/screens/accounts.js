@@ -458,12 +458,11 @@ function openMembersPopover(server) {
   close.onclick = () => root.remove();
   head.append(headText, close);
 
-  const list = el('div', 'vacct__fields');
+  const list = el('div', 'vacct__member-list');
   for (const m of members) {
-    const row = el('div', 'vacct__sec-item');
-    row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 12px';
+    const row = el('div', 'vacct__member-row');
     const av = el('div', 'gate-members__mini');
-    av.style.cssText = 'width:36px;height:36px;margin:0;flex:none';
+    av.style.cssText = 'width:34px;height:34px;margin:0;flex:none';
     if (m.avatarKey) {
       const img = el('img');
       img.src = m.avatarKey;

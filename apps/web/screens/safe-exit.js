@@ -26,6 +26,12 @@ export function screenSafeExit({
   root.setAttribute('aria-label', 'انتهت العضوية في الخادم');
 
   const panel = el('section', 'vacct__panel');
+  const shield = el('div');
+  shield.style.cssText = 'width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#f5f5f7';
+  shield.innerHTML =
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">' +
+    '<path fill-rule="evenodd" clip-rule="evenodd" d="M12 2.4C11.6 2.4 11.2 2.5 10.8 2.65L4.6 5.1C3.65 5.48 3 6.4 3 7.42V11.8C3 16.55 6.3 20.65 11.2 21.85C11.73 21.98 12.27 21.98 12.8 21.85C17.7 20.65 21 16.55 21 11.8V7.42C21 6.4 20.35 5.48 19.4 5.1L13.2 2.65C12.8 2.5 12.4 2.4 12 2.4ZM15.53 9.47C15.92 9.86 15.92 10.49 15.53 10.88L11.78 14.63C11.39 15.02 10.76 15.02 10.37 14.63L8.47 12.73C8.08 12.34 8.08 11.71 8.47 11.32C8.86 10.93 9.49 10.93 9.88 11.32L11.08 12.51L14.12 9.47C14.51 9.08 15.14 9.08 15.53 9.47Z"/>' +
+    '</svg>';
   const headText = el('div', 'vacct__head-text');
   headText.append(
     el('h2', 'vacct__title', `انتهت عضويتك في «${serverName}»`),
@@ -54,7 +60,7 @@ export function screenSafeExit({
   exportBtn.type = 'button';
   exportBtn.style.cssText = 'width:100%;text-align:start;cursor:pointer;border:0;color:inherit';
   const expCopy = el('div', 'vacct__sec-copy');
-  expCopy.append(el('strong', null, 'تصدير نسختي الاحتياطية (JSON)'), el('small', null, 'احفظ ملف بياناتك الشامل على جهازك لاستعادته متى شئت'));
+  expCopy.append(el('strong', null, 'حفظ نسخة احتياطية على جهازي'), el('small', null, 'ملف بياناتك الشامل لاستعادته على أي جهاز أو خادم متى شئت'));
   exportBtn.append(expCopy);
   const statusEl = el('p', 'vacct__hint');
 
@@ -81,7 +87,7 @@ export function screenSafeExit({
   };
 
   actions.append(localBtn, serversBtn, exportBtn);
-  panel.append(headText, actions, statusEl);
+  panel.append(shield, headText, actions, statusEl);
   root.append(panel);
   mount(root);
   return () => {};

@@ -374,7 +374,12 @@ export function openCreateServerWizard({
       onClose?.();
     };
     head.append(headText, close);
-    panel.append(head);
+    const progressBar = el('div', 'vacct__progress');
+    progressBar.setAttribute('aria-hidden', 'true');
+    for (let s = 1; s <= 3; s += 1) {
+      progressBar.append(el('span', s <= step ? 'on' : ''));
+    }
+    panel.append(progressBar, head);
 
     // ── الخطوة 1: اسم الخادم وصورته ──
     if (step === 1) {
@@ -389,7 +394,15 @@ export function openCreateServerWizard({
         face.style.background = 'linear-gradient(150deg, #2b2248, #120e20)';
         face.append(initial);
       }
-      faceWrap.append(face);
+      const cam = el('button', 'vacct__cam');
+      cam.type = 'button';
+      cam.setAttribute('aria-label', 'اختيار صورة للخادم');
+      cam.innerHTML =
+        '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>' +
+        '<circle cx="12" cy="13" r="3.2"/></svg>';
+      faceWrap.append(face, cam);
 
       const file = el('input');
       file.type = 'file';
@@ -398,6 +411,7 @@ export function openCreateServerWizard({
       const uploadPill = el('button', 'vacct__upload-pill', 'اختر صورة للخادم · اختياري');
       uploadPill.type = 'button';
       face.onclick = () => file.click();
+      cam.onclick = () => file.click();
       uploadPill.onclick = () => file.click();
       file.onchange = () => {
         const f = file.files?.[0];

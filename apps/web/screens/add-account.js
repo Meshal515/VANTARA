@@ -288,7 +288,7 @@ export function openAddAccount({
   const pwInputWrap = el('div', 'vacct__pw-wrap');
   const pwInput = el('input', 'vacct__sec-input');
   pwInput.type = 'password';
-  pwInput.dir = 'ltr';
+  pwInput.dir = 'auto';
   pwInput.maxLength = 128;
   pwInput.autocomplete = 'new-password';
   pwInput.placeholder = '6 أحرف على الأقل';

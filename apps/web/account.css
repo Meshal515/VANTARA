@@ -291,13 +291,13 @@
 }
 .gate-card__current-tag {
   position: absolute;
-  top: -8px;
+  top: -15px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 2px 9px;
+  padding: 2px 10px;
   border-radius: 999px;
-  background: rgba(12, 11, 18, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 11, 18, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   color: #f5f5f7;
   font-size: 10.5px;
   font-weight: 700;
@@ -310,8 +310,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: 5px;
   min-height: 28px;
 }
 .gate-members__stack {
@@ -345,11 +345,12 @@
 .gate-members__more {
   padding: 0;
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.14);
+  background: #232130;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   transition: background 0.15s ease, transform 0.15s ease;
 }
 .gate-members__more:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: #302d42;
 }
 .gate-members__count {
   font-size: 12px;
@@ -362,14 +363,14 @@
   align-items: center;
   justify-content: center;
   gap: 14px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 .gate__subbtn {
   border: 0;
   background: none;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border-radius: 999px;
-  color: rgba(245, 245, 247, 0.62);
+  color: rgba(245, 245, 247, 0.44);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -428,19 +429,49 @@
 }
 .vacct__panel {
   width: min(100%, 420px);
-  max-height: min(90dvh, 760px);
+  max-height: min(92dvh, 780px);
   overflow-y: auto;
   display: grid;
-  gap: 16px;
-  padding: 20px 20px 22px;
+  gap: 12px;
+  padding: 18px 18px 18px;
   border-radius: 26px;
-  background: rgba(13, 12, 18, 0.9);
+  background: rgba(13, 12, 18, 0.94);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 36px 96px rgba(0, 0, 0, 0.65);
   transform: translateY(14px) scale(0.99);
   transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .vacct--in .vacct__panel {
   transform: none;
+}
+.vacct__progress {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.vacct__progress span {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.vacct__progress span.on {
+  background: #f5f5f7;
+}
+.vacct__member-list {
+  display: grid;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.075);
+  overflow: hidden;
+}
+.vacct__member-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+}
+.vacct__member-row:last-child {
+  border-bottom: 0;
 }
 .vacct__head {
   display: flex;
@@ -450,31 +481,31 @@
 }
 .vacct__head-text {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   text-align: start;
 }
 .vacct__title {
   margin: 0;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 740;
   letter-spacing: -0.012em;
   color: #f5f5f7;
 }
 .vacct__subtitle {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   color: #8f8c9d;
 }
 .vacct .vacct__close {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.07);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   color: #cbc8d6;
-  font-size: 14px;
+  font-size: 13px;
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -482,24 +513,24 @@
 .vacct__hero {
   display: grid;
   justify-items: center;
-  gap: 12px;
-  padding: 4px 0 2px;
+  gap: 10px;
+  padding: 0;
 }
 .vacct__face-wrap {
   position: relative;
-  width: 100px;
-  height: 100px;
+  width: 84px;
+  height: 84px;
 }
 .vacct .vacct__face {
-  width: 100px;
-  height: 100px;
+  width: 84px;
+  height: 84px;
   border-radius: 50%;
   border: 0;
   display: grid;
   place-items: center;
   cursor: pointer;
   color: rgba(245, 245, 247, 0.85);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 16px 38px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 14px 32px rgba(0, 0, 0, 0.48);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 .vacct .vacct__face:active {
@@ -654,7 +685,8 @@
   display: grid;
   gap: 10px;
 }
-.vacct__sec-item[hidden] {
+.vacct__sec-item[hidden],
+.vacct__field[hidden] {
   display: none !important;
 }
 .vacct__sec-row {
@@ -771,8 +803,9 @@
   cursor: pointer;
 }
 .vacct__pin-len--on {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
+  background: #f5f5f7;
+  color: #08070c;
+  font-weight: 740;
 }
 .vacct__sec-input--pin {
   text-align: center;

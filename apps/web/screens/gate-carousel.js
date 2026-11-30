@@ -258,8 +258,8 @@ export function mountGateCarousel({
       card.style.transform =
         `translate(-50%,-50%) translateX(${o * pitch}px) translateZ(${-0.42 * width * r}px) ` +
         `rotateY(${-tilt}deg) scale(${scale})`;
-      const edge = Math.min(1, Math.max(0, (count / 2 - d) / 0.5));
-      card.style.opacity = String(Math.max(0, 1 - 0.16 * d) * (count === 1 ? 1 : edge));
+      const edge = count <= 2 ? 1 : Math.min(1, Math.max(0, (count / 2 - d) / 0.5));
+      card.style.opacity = String(Math.max(0, 1 - 0.16 * d) * edge);
       card.style.zIndex = String(100 - Math.round(d * 10));
       card.classList.toggle('gate-card--center', d < 0.5);
       card.setAttribute('aria-selected', d < 0.5 ? 'true' : 'false');
