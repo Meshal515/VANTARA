@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import worker from './index.ts';
 import { mintToken } from './session.ts';
@@ -19,6 +20,7 @@ describe('bounded D1 reads', () => {
     db.prepare("INSERT INTO activity(id,actor_id,verb,created_at,rev) VALUES ('event',?,'READ',0,3)").run(A);
     db.prepare("INSERT INTO activity_receipts(event_id,user_id,rev) VALUES ('event',?,3)").run(B);
     db.prepare("INSERT INTO chapter_marks(user_id,chapter_key,series_ref,read,updated_at,rev) VALUES (?,'chapter','work',1,0,3)").run(B);
+    db.prepare('UPDATE sync_state SET rev = 3 WHERE id = 1').run();
     const observed: Array<{ sql: string; values: unknown[] }> = [];
     const prepare = env.DB.prepare.bind(env.DB);
     env.DB.prepare = (sql: string) => {
@@ -52,6 +54,23 @@ describe('bounded D1 reads', () => {
     expect(planFor('activity_receipts')).toContain('activity_receipts_user_rev');
     expect(planFor('activity_receipts')).not.toContain('SCAN activity_receipts USING INDEX activity_receipts_rev');
     expect(planFor('majlis_reactions')).not.toContain('SCAN majlis_reactions USING INDEX majlis_reactions_rev');
+  });
+
+  it('latest-updates cursor pages seek inside the (section, at, id) index for every section', () => {
+    const { db } = sqliteEnv();
+    for (const section of ['manga', 'anime', 'cinema']) {
+      const plan = db.prepare(
+        `EXPLAIN QUERY PLAN SELECT id FROM update_events
+         WHERE section = ? AND (at, id) < (?, ?) ORDER BY at DESC, id DESC LIMIT ?`,
+      ).all(section, 1000, 'cursor', 41).map((row) => String(row.detail)).join(' | ');
+      expect(plan).toContain('update_events_timeline');
+      expect(plan).toMatch(/section=\? AND at<\?|section=\?.*\(at,id\)<|section=\?.*at</);
+      expect(plan).not.toContain('SCAN update_events');
+    }
+    // The feed query must use the row-value seek, never the OR form that scans the whole section (Z-01).
+    const source = readFileSync(new URL('./updates.ts', import.meta.url), 'utf8');
+    expect(source).toContain("'(at, id) < (?, ?)'");
+    expect(source).not.toMatch(/at < \? OR \(at = \? AND id < \?\)/);
   });
 
   it('maintains the translation-owner ranking on inserts and ignores duplicate pages', async () => {
