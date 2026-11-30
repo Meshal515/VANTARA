@@ -84,6 +84,19 @@ describe('bounded D1 reads', () => {
     expect(timelinePlan).toContain('update_events_visible_timeline');
     expect(timelinePlan).not.toContain('SCAN update_events');
 
+    for (const section of ['manga', 'anime', 'cinema']) {
+      const cursorPlan = db.prepare(
+        `EXPLAIN QUERY PLAN SELECT id, work, section, kind, season, number, title,
+                COALESCE((SELECT cover_url FROM works WHERE works.series_ref = update_events.work), cover) AS cover,
+                at, published_at, first_seen_at, sources, observed_advance
+         FROM update_events WHERE section = ? AND timeline_visible = 1
+         AND (at, id) < (?, ?) ORDER BY at DESC, id DESC LIMIT ?`,
+      ).all(section, 1000, 'cursor', 41).map((row) => String(row.detail)).join(' | ');
+      expect(cursorPlan).toContain('update_events_visible_timeline');
+      expect(cursorPlan).toMatch(/section=\?.*at.*id.*<|section=\?.*at</);
+      expect(cursorPlan).not.toContain('SCAN update_events');
+    }
+
     const socialPlan = db.prepare(
       'EXPLAIN QUERY PLAN SELECT EXISTS (SELECT 1 FROM activity WHERE social_at > 0 AND social_at <= ?) AS due',
     ).all(Date.now()).map((row) => String(row.detail)).join(' | ');
