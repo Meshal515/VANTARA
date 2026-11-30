@@ -111,6 +111,32 @@ export function createSourcePulse({ storage = globalThis.localStorage, now = () 
     }
   }
 
+  function recordCoverOutcome(key, { ok = 0, failed = 0 } = {}) {
+    const old = all[key];
+    if (!old) return null;
+    const total = Math.max(0, Number(ok) || 0) + Math.max(0, Number(failed) || 0);
+    if (total === 0) return old;
+    const degraded = failed >= 3 && failed / total >= 0.5;
+    const nextState = degraded && old.state === 'ok' ? 'degraded' : old.state;
+    all = {
+      ...all,
+      [key]: {
+        ...old,
+        state: nextState,
+        coverOk: ok,
+        coverFailed: failed,
+        error: degraded ? 'جزئي — مشكلة أغلفة' : old.error,
+      },
+    };
+    save();
+    return all[key];
+  }
+
+  function effectiveState(key, { pendingVerification = false } = {}) {
+    if (pendingVerification) return 'verification';
+    return all[key]?.state ?? null;
+  }
+
   /** هل يستحق المصدر فحصًا الآن؟ */
   function due(key) {
     const p = all[key];
@@ -122,6 +148,8 @@ export function createSourcePulse({ storage = globalThis.localStorage, now = () 
   return {
     get,
     record,
+    recordCoverOutcome,
+    effectiveState,
     measure,
     due,
     onChange(fn) {

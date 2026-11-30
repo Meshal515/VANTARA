@@ -283,7 +283,11 @@ export async function parsePassport(raw, passphrase = '') {
       const salt = base64ToBytes(doc.kdf.salt);
       const iv = base64ToBytes(doc.cipher.iv);
       const cipherBytes = base64ToBytes(doc.cipher.payload);
-      const key = await deriveAesKey(passphrase, salt, Number(doc.kdf.iterations) || PASSPORT_PBKDF2_ITERATIONS);
+      const rawIter = Number(doc.kdf.iterations);
+      const iterations = Number.isFinite(rawIter)
+        ? Math.min(600_000, Math.max(10_000, Math.floor(rawIter)))
+        : PASSPORT_PBKDF2_ITERATIONS;
+      const key = await deriveAesKey(passphrase, salt, iterations);
       const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipherBytes);
       const decoded = JSON.parse(new TextDecoder().decode(plainBuf));
       inner = { ...doc, encrypted: false, sha256: decoded.sha256, data: decoded.data, extensions: decoded.extensions };

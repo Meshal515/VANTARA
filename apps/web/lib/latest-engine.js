@@ -38,9 +38,21 @@ export async function runPool(jobs, { concurrency = 12, perHost = 2 } = {}) {
 
 const withTimeout = (p, ms) => new Promise((resolve, reject) => { const t = setTimeout(() => reject(Object.assign(new Error('انتهت مهلة المصدر'), { code: 'SOURCE_TIMEOUT' })), ms); Promise.resolve(p).then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); }); });
 
+export const LATEST_SLA = Object.freeze({
+  MAX_DISCOVERY_LATENCY_HOT_MS: 35 * 60_000,
+  MAX_DISCOVERY_LATENCY_COLD_MS: 65 * 60_000,
+  PASSIVE_DISCOVERY_LATENCY_MS: 0,
+  FRIEND_SIGNAL_LATENCY_MS: 5 * 60_000,
+  DEFAULT_MOBILE_CONCURRENCY: 4,
+});
+
+function defaultConcurrency() {
+  return globalThis.Capacitor?.getPlatform?.() === 'android' ? LATEST_SLA.DEFAULT_MOBILE_CONCURRENCY : 6;
+}
+
 export function createLatestEngine({
   store, providers, identify, allow = () => true, now = () => Date.now(), skipWork = null, onEvents = null,
-  concurrency = 12, perHost = 2, topK = 3, unitBudget = 60, fanOut = 4, timeoutMs = 20_000,
+  concurrency = defaultConcurrency(), perHost = 2, topK = 3, unitBudget = 60, fanOut = 4, timeoutMs = 20_000,
 }) {
   let running = null;
 
@@ -59,27 +71,47 @@ export function createLatestEngine({
       if (w && (!mark || isAbove(m, mark))) await store.putMarks([{ work, section: p.section, ...m, baselineAt: mark?.baselineAt ?? t, updatedAt: t }]);
       if (source && (!srcMark || isAbove(m, srcMark))) await store.putSourceMarks([{ work, sourceId: p.key, ...m, updatedAt: t }]);
     };
-    // أول مرة يرى هذا المصدر هذا العمل: خط أساس بلا أحداث. الخط من decide المشترك فيرفض الرقم الشاذ (UP1)
-    if (!srcMark || !mark) {
+    // A2: إذا لم يكن للعمل أي خط أساس سابق مطلقًا (!mark)، يُنشأ خط أساس صامت بلا أحداث.
+    // أما إذا كان للعمل خط أساس معروف (مثل هجرة أو مصدر آخر عند 164) وظهر فصل أحدث (165)،
+    // فلا يُبتلع الفصل الجديد حتى لو كانت أول مرة لهذا المصدر (!srcMark).
+    if (!mark) {
       const first = decide({ kind, units: sorted.map((u) => ({ season: u.season ?? null, number: u.number, publishedAt: null })) }, null).mark;
-      await raise(first, { work: !mark }); stats.baselined++; return [];
+      await raise(first, { work: true, source: true }); stats.baselined++; return [];
     }
-    const base = isAbove(srcMark, mark) ? srcMark : mark;
+    const base = srcMark && isAbove(srcMark, mark) ? srcMark : mark;
     const fresh = sorted.filter((u) => isAbove(u, base) && (((u.season ?? 0) > (base.season ?? 0)) ? (u.season ?? 0) === (base.season ?? 0) + 1 && u.number <= limit : u.number - base.number <= limit));
     if (!fresh.length) {
       // لحاق مصدر متأخر حتى خط العمل يرفع خطه هو؛ رقم فوق الحد شاذ لا يرفع شيئًا
       if (!isAbove(top, mark)) await raise(top, { work: false });
+      else if (!srcMark) await raise(mark, { work: false });
       return [];
     }
     const events = fresh.map((u) => {
       const trusted = Number.isFinite(u.publishedAt) && u.publishedAt <= t && t - u.publishedAt <= RECENT_MS;
-      const at = trusted ? u.publishedAt : t;
-      return { id: eventId(work, kind, u.season ?? null, u.number), work, section: p.section, kind, season: u.season ?? null, number: u.number, title: item.title, cover: item.cover ?? null, at, publishedAt: trusted ? u.publishedAt : null, firstSeenAt: t, observedAdvance: true, sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }] };
+      const at = trusted ? Math.min(u.publishedAt, t) : t;
+      return { id: eventId(work, kind, u.season ?? null, u.number), work, section: p.section, kind, season: u.season ?? null, number: u.number, title: item.title, cover: item.cover ?? null, at, publishedAt: trusted ? Math.min(u.publishedAt, t) : null, firstSeenAt: t, observedAdvance: true, sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }] };
     });
     await store.putEvents(events, { origin: 'local' });
     await raise(fresh[fresh.length - 1]);
     stats.events += events.length; stats.created.push(...events);
     return events;
+  }
+
+  /** A3: الاكتشاف السلبي — تغذية SQLite المحلي فور فتح صفحة عمل بلا أي طلب شبكة إضافي. */
+  async function observeLocal({ work, section = 'manga', title, cover = null, source, units }) {
+    if (!work || !source?.s || !Array.isArray(units) || !units.length) return [];
+    const stats = { created: [], events: 0, baselined: 0 };
+    const created = await decideUnits(
+      { key: source.s, section },
+      { title, cover, url: source.u ?? '' },
+      work,
+      units,
+      stats,
+    );
+    if (created.length && onEvents) {
+      try { await onEvents(created); } catch { /* passive sync never blocks reader */ }
+    }
+    return created;
   }
 
   async function check(p, item, all, stats, seen) {
@@ -115,14 +147,20 @@ export function createLatestEngine({
 
   const identityKey = (title) => String(title ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
-  /** دورة واحدة كاملة. ترجع إحصاءها (عدد الطلبات بالضبط لإثبات الحد). */
+  /** دورة واحدة كاملة مع عدالة Round-Robin بين كل المصادر (حتى المصدر #52). */
   async function runCycle() {
     const seen = new Set();
     const stats = { created: [], friendSkip: 0, deduped: 0, providers: 0, latestCalls: 0, unitCalls: 0, fanOut: 0, events: 0, baselined: 0, firstSeen: 0, skipped: 0, unidentified: 0, errors: 0, carried: 0 };
-    const list = await providers();
-    stats.providers = list.length;
+    const rawList = await providers();
+    stats.providers = rawList.length;
+    // A5: تدوير Round-Robin محفوظ في SQLite لضمان وصول الدور لكل مصدر حتى #52 دون تجويع
+    const rrOffset = rawList.length > 1 ? Number((await store.getMeta('engine.rrCursor')) ?? 0) % rawList.length : 0;
+    const list = rrOffset > 0 ? [...rawList.slice(rrOffset), ...rawList.slice(0, rrOffset)] : rawList;
+    if (rawList.length > 1) {
+      await store.setMeta('engine.rrCursor', (rrOffset + Math.max(1, Math.min(8, Math.ceil(rawList.length / 4)))) % rawList.length);
+    }
     const candidates = [];
-    await runPool(list.map((p) => ({
+    await runPool(list.map((p, sourceOrder) => ({
       key: p.key, host: p.host,
       run: async () => {
         stats.latestCalls++;
@@ -137,15 +175,16 @@ export function createLatestEngine({
         const same = before.size === items.length && items.every((x, i) => before.get(x.url) === i);
         items.forEach((item, i) => {
           const was = before.get(item.url);
+          // أولوية 0: جديد، 1: صاعد، 2: أعلى K (يضمن فحص عمل ثابت في المركز #1 مثل الفصل 165)
           const priority = !same && was == null ? 0 : !same && was > i ? 1 : i < topK ? 2 : null;
-          if (priority != null) candidates.push({ p, item, priority, rank: i });
+          if (priority != null) candidates.push({ p, item, priority, rank: i, sourceOrder });
         });
       },
     })), { concurrency, perHost });
     // ما رُحّل من الدورة السابقة يتقدم على مثله
     const carried = (await store.getMeta('engine.carry')) ?? [];
-    for (const c of carried) { const p = list.find((x) => x.key === c.key); const item = p?.snapshot?.items.find((x) => x.url === c.url); if (p && item && !candidates.some((x) => x.p === p && x.item.url === item.url)) candidates.push({ p, item, priority: c.priority, rank: -1 }); }
-    candidates.sort((a, b) => a.priority - b.priority || a.rank - b.rank);
+    for (const c of carried) { const p = list.find((x) => x.key === c.key); const item = p?.snapshot?.items.find((x) => x.url === c.url); if (p && item && !candidates.some((x) => x.p === p && x.item.url === item.url)) candidates.push({ p, item, priority: c.priority, rank: -1, sourceOrder: -1 }); }
+    candidates.sort((a, b) => a.priority - b.priority || a.rank - b.rank || a.sourceOrder - b.sourceOrder);
     const now_ = candidates.slice(0, unitBudget), later = candidates.slice(unitBudget);
     await store.setMeta('engine.carry', later.map((c) => ({ key: c.p.key, url: c.item.url, priority: c.priority })));
     stats.carried = later.length;
@@ -158,6 +197,7 @@ export function createLatestEngine({
 
   return {
     runCycle: () => (running ??= runCycle().finally(() => { running = null; })),
+    observeLocal,
     get running() { return Boolean(running); },
   };
 }

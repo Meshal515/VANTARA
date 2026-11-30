@@ -2738,11 +2738,27 @@ function askNewPinAfterReset() {
   });
 }
 syncPhoneNotify();
-setInterval(() => { if (!sync.localMode) void sync.pull(); }, 60_000);
-// نبض كل 4 ثوانٍ والتطبيق أمامك: رقمٌ واحد، والسحب فقط حين يتقدّم. رسالة
-// صديقك وتفاعله و«شافه» تصل في ثوانٍ لا بعد دقيقة
-setInterval(() => { if (!sync.localMode && document.visibilityState === 'visible') void sync.pulse(); }, 4_000);
-setInterval(() => { if (!sync.localMode) void sync.push(); }, 15_000);
+setInterval(() => {
+  if (!sync.localMode && document.visibilityState === 'visible') void sync.pull();
+}, 60_000);
+// نبض تكيّفي (VANTARA ZERO): 4 ثوانٍ داخل المجلس/Together، و15 ثانية في بقية الشاشات،
+// وصفر طلبات في الخلفية لتقليل قراءات D1 بأكثر من 75% دون أي تأخير في المحادثة
+let lastPulseAt = 0;
+setInterval(() => {
+  if (sync.localMode || document.visibilityState !== 'visible') return;
+  const page = document.querySelector('#root [data-page]')?.getAttribute('data-page')
+    || document.querySelector('#root')?.dataset?.page
+    || '';
+  const hot = page === 'majlis' || page === 'together' || Boolean(document.querySelector('.v35-majlis, .v35-together, .tg-room'));
+  const interval = hot ? 4_000 : 15_000;
+  const now = Date.now();
+  if (now - lastPulseAt < interval - 250) return;
+  lastPulseAt = now;
+  void sync.pulse();
+}, 4_000);
+setInterval(() => {
+  if (!sync.localMode && document.visibilityState === 'visible') void sync.push();
+}, 15_000);
 
 /**
  * حُذف حسابك أو انتهت عضويتك من جهاز آخر (الحالة تصل بالمزامنة): في المهلة شاشة

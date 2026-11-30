@@ -376,7 +376,15 @@ const PAGE_SIZE = 500;
  * يُقرأ من الخادم لا من مؤقت في جهاز، فينشر مهما أُغلق التطبيق أو أُعيد
  * تشغيل الخادم. rev جديد = يصل كل جهاز فاتته لحظة الكتابة الأولى.
  */
-export async function publishDue(env: Env, now: number): Promise<number> {
+const publishDueCheckedAt = new WeakMap<object, number>();
+const PUBLISH_DUE_THROTTLE_MS = 30_000;
+
+export async function publishDue(env: Env, now: number, { force = false } = {}): Promise<number> {
+  if (!force) {
+    const last = publishDueCheckedAt.get(env.DB) ?? 0;
+    if (last > 0 && now - last < PUBLISH_DUE_THROTTLE_MS) return 0;
+  }
+  publishDueCheckedAt.set(env.DB, now);
   const due = await env.DB.prepare(
     `SELECT EXISTS (SELECT 1 FROM public_work_views WHERE social_at > 0 AND social_at <= ?)
          OR EXISTS (SELECT 1 FROM activity WHERE social_at > 0 AND social_at <= ?) AS due`,
@@ -431,11 +439,20 @@ async function ensurePublicViewBackfill(env: Env): Promise<void> {
  * ngm الثابت. لا يُستنتج المالك من أكثر من استعمل الترجمة. الشارة تُكتب في `accounts.badge` من هنا وحده، وكل
  * صلاحية (حذف رسالة غيرك، اسم المجلس) تُقرأ منها في SQL — العميل لا يقرّر.
  */
-export async function ensureOwnerBadge(env: Env, now: number): Promise<void> {
+const ownerBadgeCheckedAt = new WeakMap<object, { at: number; owners: string }>();
+const OWNER_BADGE_CACHE_MS = 5 * 60_000;
+
+export async function ensureOwnerBadge(env: Env, now: number, { force = false } = {}): Promise<void> {
+  const ownersKey = env.VANTARA_OWNERS || 'bedcf897-a6f0-4730-b757-402b14891ca5';
+  if (!force) {
+    const cached = ownerBadgeCheckedAt.get(env.DB);
+    if (cached && cached.owners === ownersKey && now - cached.at < OWNER_BADGE_CACHE_MS) return;
+  }
   const accounts = await env.DB.prepare("SELECT user_id, username, badge FROM accounts WHERE lifecycle != 'DELETED'").all<{ user_id: string; username: string; badge: string | null }>();
-  const list = (env.VANTARA_OWNERS || 'bedcf897-a6f0-4730-b757-402b14891ca5').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
+  const list = ownersKey.split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
   const owners = new Set(accounts.results.filter((a) => list.includes(a.user_id.toLowerCase()) || list.includes(a.username.toLowerCase())).map((a) => a.user_id));
   const wrong = accounts.results.filter((a) => (a.badge === 'owner') !== owners.has(a.user_id));
+  ownerBadgeCheckedAt.set(env.DB, { at: now, owners: ownersKey });
   if (!wrong.length) return;
   await commitAtNextRevision(env, now, [], (rev) =>
     wrong.map((a) =>
@@ -447,7 +464,6 @@ export async function ensureOwnerBadge(env: Env, now: number): Promise<void> {
 async function handleSync(url: URL, env: Env, userId: string, now = Date.now()): Promise<Response> {
   await ensurePublicViewBackfill(env);
   await publishDue(env, now);
-  await ensureOwnerBadge(env, now);
   const since = Number(url.searchParams.get('since') ?? '0');
   const cursor = Number.isFinite(since) && since > 0 ? Math.floor(since) : 0;
   // The initial full pull includes migrated rev=0 records. If that page is
@@ -463,7 +479,7 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
   }
 
   // No table can have rows with rev > serverRev; short-circuit idle polls
-  // instead of executing 27+ delta queries that are guaranteed empty.
+  // instead of executing 27+ delta queries or scanning accounts.
   if (cursor > 0 && cursor === serverRev) {
     const emptyChanges: Record<string, unknown[]> = {};
     for (const [table] of DELTA_TABLES) emptyChanges[table] = [];
@@ -477,6 +493,8 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       changes: emptyChanges,
     });
   }
+
+  await ensureOwnerBadge(env, now);
 
   // الفروقات نفسها حدّ أمان، لا مجرد transport. الصف الذي لا يحتاجه
   // هذا الحساب لا يصل إلى مرآته المحلية أصلًا؛ إخفاؤه في الواجهة بعد التنزيل
@@ -2996,6 +3014,8 @@ async function handlePresenceList(env: Env, now: number): Promise<Response> {
  */
 async function handleWeek(env: Env, viewerId: string, now: number): Promise<Response> {
   const window = weekEnding(now);
+  const dayFrom = new Date(window.from - 86_400_000).toISOString().slice(0, 10);
+  const dayTo = new Date(window.to + 86_400_000).toISOString().slice(0, 10);
 
   const [accounts, days, reads, ratings, settings] = await Promise.all([
     env.DB.prepare(
@@ -3003,7 +3023,11 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
          FROM accounts a LEFT JOIN profiles p USING (user_id)
         WHERE a.lifecycle = 'ACTIVE'`,
     ).all<Record<string, unknown>>(),
-    env.DB.prepare(`SELECT user_id, day, active_ms FROM usage_daily`).all<Record<string, unknown>>(),
+    env.DB.prepare(
+      `SELECT user_id, day, active_ms FROM usage_daily WHERE day >= ? AND day <= ?`,
+    )
+      .bind(dayFrom, dayTo)
+      .all<Record<string, unknown>>(),
     env.DB.prepare(
       `SELECT user_id, series_ref, chapter_key, read_count, last_read_at
          FROM chapter_reads WHERE last_read_at >= ? AND last_read_at < ?`,
@@ -3016,7 +3040,11 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
     )
       .bind(window.from, window.to)
       .all<Record<string, unknown>>(),
-    env.DB.prepare(`SELECT user_id, data FROM settings`).all<Record<string, unknown>>(),
+    env.DB.prepare(
+      `SELECT s.user_id, s.data
+         FROM accounts a JOIN settings s ON s.user_id = a.user_id
+        WHERE a.lifecycle = 'ACTIVE'`,
+    ).all<Record<string, unknown>>(),
   ]);
 
   const permitted = new Map(settings.results.map((row) => {

@@ -23,6 +23,7 @@ import { bearerFrom, mintToken } from './session.ts';
 import { cancelDeletion, checkPin, createAccount, grantPin, grantValid, lifecycleOf, pinOf, purgeAccount, purgeExpired, requestDeletion, updatePin } from './accounts.ts';
 import {
   addTrustedMember,
+  bindMemberDeviceUser,
   bootstrapServer,
   cancelMembershipRequest,
   consumeTrustRecoveryCode,
@@ -35,6 +36,7 @@ import {
   listTrust,
   membershipRequestStatus,
   removeTrustedMember,
+  resolveActiveMemberDevice,
   serverPrejoin,
   serverSnapshot,
   updatePassword,
@@ -698,11 +700,24 @@ export default {
 
       const claims = await requireIdentity(request, env, now);
       if (!claims) return json({ error: 'unauthorized' }, { status: 401 }, cors);
-      // توكن سارٍ لحساب محذوف نهائيًا لا يقرأ ولا يكتب: كتابة بعد المسح كانت ستُنشئ
-      // بيانات يتيمة. في المهلة يبقى كما هو (لا شيء مُسح بعد، والتراجع ممكن).
-      const lifecycle = (await lifecycleOf(env, claims.userId))?.lifecycle;
-      if (lifecycle === 'DELETED' || lifecycle === undefined) {
-        return json({ error: 'account_deleted', state: lifecycle ?? null }, { status: 410 }, cors);
+      // فحص واحد مفهرس بالمفتاح الأساسي: يرفض الحساب المحذوف أو الموقوف أو الجهاز الملغي فورًا
+      // دون انتظار انتهاء صلاحية التوكن (15 دقيقة) وبنفس كلفة استعلام واحد فقط.
+      const gate = await env.DB.prepare(
+        `SELECT a.lifecycle, a.suspended_at, t.revoked_at
+           FROM accounts a
+           LEFT JOIN trusted_devices t ON t.device_id = ? AND t.user_id = a.user_id
+          WHERE a.user_id = ?`,
+      )
+        .bind(claims.deviceId, claims.userId)
+        .first<{ lifecycle: string; suspended_at: number | null; revoked_at: number | null }>();
+      if (!gate || gate.lifecycle === 'DELETED') {
+        return json({ error: 'account_deleted', state: gate?.lifecycle ?? null }, { status: 410 }, cors);
+      }
+      if (gate.suspended_at != null) {
+        return json({ error: 'account_suspended' }, { status: 403 }, cors);
+      }
+      if (gate.revoked_at != null) {
+        return json({ error: 'device_revoked' }, { status: 401 }, cors);
       }
 
       if (path === '/v1/latest/collector-policy' && request.method === 'GET') {

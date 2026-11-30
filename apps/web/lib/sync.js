@@ -289,27 +289,57 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   let accountsLimit = 10;
   let deletingHere = false;
   let refreshInFlight = null;
+  const PIN_GRANT_TTL_MS = 12 * 60 * 60 * 1000;
+  const nativeVerification = () => globalThis.Capacitor?.getPlatform?.() === 'android'
+    ? globalThis.Capacitor?.Plugins?.Verification ?? null
+    : null;
+  const currentAccountScope = () => (localMode ? `local:${user?.userId || 'default'}` : `${serverId || 'default'}:${user?.userId || 'anon'}`);
+  const syncNativeAccountScope = () => {
+    try { void nativeVerification()?.setAccountScope?.({ scope: currentAccountScope() }); } catch {}
+  };
+  syncNativeAccountScope();
+
   let pinGrant = (() => {
-    if (currentSession) return token && user?.userId ? currentSession.pinGrant ?? null : null;
+    const nowTs = Date.now();
+    if (currentSession) {
+      if (!token || !user?.userId) return null;
+      if (currentSession.pinGrantExp && nowTs >= currentSession.pinGrantExp) return null;
+      return currentSession.pinGrant ?? null;
+    }
     try {
-      // Do not resurrect a grant after a logout, account switch or reset.
+      // Do not resurrect a grant after a logout, account switch, reset, or TTL expiry.
       const saved = JSON.parse(localStorage.getItem(PIN_GRANT_KEY) || 'null');
-      return token && user?.userId && saved?.userId === user.userId && typeof saved.grant === 'string'
-        ? saved.grant
-        : null;
+      if (!token || !user?.userId || saved?.userId !== user.userId || typeof saved.grant !== 'string') return null;
+      if (saved.expiresAt && nowTs >= saved.expiresAt) {
+        localStorage.removeItem(PIN_GRANT_KEY);
+        return null;
+      }
+      return saved.grant;
     } catch {
       return null;
     }
   })();
+  // Recover in-memory Kotlin PinGrantVault after WebView renderer crash (onRenderProcessGone -> recreate)
+  if (!pinGrant && token && user?.userId) {
+    try {
+      void nativeVerification()?.getPinGrant?.({ scope: currentAccountScope() })?.then((res) => {
+        if (!pinGrant && res?.grant && token && user?.userId) pinGrant = res.grant;
+      })?.catch(() => {});
+    } catch {}
+  }
   // A legacy browser-tab grant must not silently cross into persistent trust.
   try { sessionStorage.removeItem(LEGACY_PIN_GRANT_KEY); } catch {}
   const keepGrant = (grant) => {
     pinGrant = grant || null;
+    const scope = currentAccountScope();
+    const expiresAt = Date.now() + PIN_GRANT_TTL_MS;
     try {
       if (pinGrant && user?.userId && token) {
-        localStorage.setItem(PIN_GRANT_KEY, JSON.stringify({ userId: user.userId, grant: pinGrant }));
+        localStorage.setItem(PIN_GRANT_KEY, JSON.stringify({ userId: user.userId, grant: pinGrant, expiresAt }));
+        void nativeVerification()?.setPinGrant?.({ scope, grant: pinGrant, ttlMs: PIN_GRANT_TTL_MS });
       } else {
         localStorage.removeItem(PIN_GRANT_KEY);
+        void nativeVerification()?.revokePinGrant?.({ scope });
       }
       sessionStorage.removeItem(LEGACY_PIN_GRANT_KEY);
     } catch {

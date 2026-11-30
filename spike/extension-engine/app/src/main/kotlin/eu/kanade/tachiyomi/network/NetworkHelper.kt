@@ -36,11 +36,14 @@ class NetworkHelper(context: Context) {
      * available so the UA matches the WebView used for Cloudflare clearance.
      */
     private val defaultUserAgent: String by lazy {
-        try {
-            WebSettings.getDefaultUserAgent(context)
-                .replace("; wv", "")
-                .replace(Regex("""Version/[\d.]+ """), "")
+        val major = try {
+            dev.vantara.spike.ChromeUserAgent.parse(WebSettings.getDefaultUserAgent(context))?.major
         } catch (_: Throwable) {
+            null
+        }
+        if (!major.isNullOrBlank()) {
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Mobile Safari/537.36"
+        } else {
             FALLBACK_USER_AGENT
         }
     }

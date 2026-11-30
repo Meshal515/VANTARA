@@ -109,15 +109,42 @@ class VerificationPlugin : Plugin() {
         if (value == null) {
             finish(if (state == "cancelled") "cancelled" else "failed", if (matches) data?.getStringExtra("reason") else "interrupted")
         } else {
-            // Host-only, HTTPS, precisely one clearance cookie. Existing session cookies stay intact.
-            try {
-                CookieManager.getInstance().setCookie(item.origin + "/", "cf_clearance=$value; Path=/; Max-Age=1800; Secure; HttpOnly; SameSite=Lax") { accepted ->
-                    try {
-                        if (accepted) { CookieManager.getInstance().flush(); finish("verified", null) }
-                        else finish("failed", "cookie_rejected")
-                    } catch (_: RuntimeException) { finish("failed", "cookie_store_unavailable") }
-                }
-            } catch (_: RuntimeException) { finish("failed", "cookie_store_unavailable") }
+            // Single-process MULTI_PROFILE: VerificationActivity already persisted the authentic
+            // site cookies (with original Domain, Expires, SameSite, HttpOnly) into the shared
+            // account-scoped Chromium profile. Zero manual copying or Max-Age fabrication.
+            runCatching { VantaraProfiles.tachiyomiCookieManager().flush() }
+            finish("verified", null)
         }
     } }
+
+    @PluginMethod fun setAccountScope(call: PluginCall) {
+        val scope = call.getString("scope")
+        VantaraProfiles.setActiveAccountScope(scope)
+        runCatching { com.vantara.runtime.RuntimeHost.activeAccountScope = VantaraProfiles.activeAccountScope() }
+        call.resolve(JSObject().put("scope", VantaraProfiles.activeAccountScope()))
+    }
+
+    @PluginMethod fun setPinGrant(call: PluginCall) {
+        val scope = call.getString("scope") ?: VantaraProfiles.activeAccountScope()
+        val grant = call.getString("grant")
+        val ttlMs = call.getLong("ttlMs") ?: PinGrantVault.DEFAULT_TTL_MS
+        if (grant.isNullOrBlank()) {
+            PinGrantVault.revoke(scope)
+        } else {
+            PinGrantVault.put(scope, grant, ttlMs)
+        }
+        call.resolve(JSObject().put("ok", true))
+    }
+
+    @PluginMethod fun getPinGrant(call: PluginCall) {
+        val scope = call.getString("scope") ?: VantaraProfiles.activeAccountScope()
+        val grant = PinGrantVault.get(scope)
+        call.resolve(JSObject().put("grant", grant))
+    }
+
+    @PluginMethod fun revokePinGrant(call: PluginCall) {
+        val scope = call.getString("scope")
+        if (scope.isNullOrBlank()) PinGrantVault.revokeAll() else PinGrantVault.revoke(scope)
+        call.resolve(JSObject().put("ok", true))
+    }
 }
