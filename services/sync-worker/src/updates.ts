@@ -350,8 +350,9 @@ export async function handleUpdatesList(url: URL, env: UpdatesEnv): Promise<Resp
     binds.push(work.slice(0, 220));
   }
   if (cursor) {
-    where.push('(at < ? OR (at = ? AND id < ?))');
-    binds.push(cursor.at, cursor.at, cursor.id);
+    // Seek directly in the existing (section, at, id) partial index.
+    where.push('(at, id) < (?, ?)');
+    binds.push(cursor.at, cursor.id);
   }
   const { results } = await env.DB.prepare(
     // الغلاف غلاف العمل الموحّد (works) إن عُرف، لا غلاف أول مصدر بلّغ الفصل
