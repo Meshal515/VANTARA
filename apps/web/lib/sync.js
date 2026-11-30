@@ -1621,7 +1621,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
 
   /** طلب لا يرمي: `{ ok, status, data }` — رموز PIN والسقف تُقرأ من data. */
   async function accountCall(path, body, { withDevice = false } = {}) {
-    const headers = { 'content-type': 'application/json' };
+    const headers = { ...clientVersionHeaders(), 'content-type': 'application/json' };
     if (token && !withDevice) headers.authorization = `Bearer ${token}`;
     const payload = withDevice ? { ...body, ...(await deviceProof(deviceIdProvider)) } : body;
     let response = await fetch(`${baseUrl}${path}`, { method: 'POST', headers, body: JSON.stringify(payload ?? {}) });
@@ -1642,7 +1642,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   async function adminCall(path, body = null, method = body ? 'POST' : 'GET') {
     const send = () => fetch(`${baseUrl}/v1/admin/${path}`, {
       method,
-      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      headers: { ...clientVersionHeaders(), 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
     });
     let response = await send();
@@ -1738,7 +1738,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     if (!token) throw Object.assign(new Error('unauthorized'), { status: 401 });
     const response = await fetch(`${baseUrl}/v1/media`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': blob.type || 'application/octet-stream' },
+      headers: { ...clientVersionHeaders(), authorization: `Bearer ${token}`, 'content-type': blob.type || 'application/octet-stream' },
       body: blob,
     });
     if (response.status === 401 && attempt === 0 && user?.userId) {

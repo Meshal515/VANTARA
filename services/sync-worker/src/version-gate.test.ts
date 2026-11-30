@@ -159,4 +159,29 @@ describe('Per-channel + per-platform version gate (zero-D1)', () => {
     expect(syncRes.status).toBe(426);
     expect(prepareSpy).not.toHaveBeenCalled();
   });
+
+  it('never blocks headerless browser/native transports (<img> /v1/media/*, WebSocket /v1/together/*/ws, native /v1/notify/*)', async () => {
+    const { env } = sqliteEnv(STRICT_ENV as never);
+
+    // <img> loads profile avatars and banners with zero custom headers (must return 404 for unknown hash, NEVER 426)
+    const mediaRes = await worker.fetch(new Request(`https://sync.test/v1/media/${'a'.repeat(64)}`), env, { waitUntil() {} });
+    expect(mediaRes.status).not.toBe(426);
+    expect(mediaRes.status).toBe(404);
+
+    // Native Android NotifyWorker polls with Notify token only, no x-vantara-version header (must return 401 for unknown token, NEVER 426)
+    const notifyRes = await worker.fetch(
+      new Request('https://sync.test/v1/notify/pending', { headers: { authorization: `Notify vn_${'x'.repeat(43)}` } }),
+      env,
+      { waitUntil() {} },
+    );
+    expect(notifyRes.status).toBe(401);
+
+    // Browser WebSocket upgrade cannot send custom x-vantara-* headers (must reach togetherRoute, NEVER 426)
+    const wsRes = await worker.fetch(
+      new Request('https://sync.test/v1/together/rooms/ABCD/ws', { headers: { upgrade: 'websocket' } }),
+      env,
+      { waitUntil() {} },
+    );
+    expect(wsRes.status).not.toBe(426);
+  });
 });

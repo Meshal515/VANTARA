@@ -116,6 +116,21 @@ export function activeMinStableVersion(env: VersionGateEnv): string | null {
 const EXEMPT_GET_PATHS = new Set(['/health', '/v1/version']);
 
 /**
+ * مسارات لا يستطيع المتصفح أو نظام أندرويد إرفاق ترويسات `x-vantara-*` معها أبدًا:
+ * 1) صور الحسابات والبانرات (`<img src=".../v1/media/<hash>">` أو CSS `background-image`).
+ * 2) ترقية WebSocket لغرف المشاهدة الجماعية (`/v1/together/rooms/:code/ws` — المتصفح يمرر البروتوكول الفرعي فقط).
+ * 3) خدمة إشعارات أندرويد الخلفية الأصلية (`NotifyWorker.kt`: `/v1/notify/pending` و`/v1/notify/seen` و`DELETE /v1/notify/device`).
+ */
+function isHeaderlessNativeOrBrowserPath(path: string, method: string): boolean {
+  if (method === 'GET' && path.startsWith('/v1/media/')) return true;
+  if (method === 'GET' && path.startsWith('/v1/together/') && path.endsWith('/ws')) return true;
+  if (method === 'GET' && path === '/v1/notify/pending') return true;
+  if (method === 'POST' && path === '/v1/notify/seen') return true;
+  if (method === 'DELETE' && path === '/v1/notify/device') return true;
+  return false;
+}
+
+/**
  * مسارات الدخول الخفيفة المسموحة للنسخ القديمة كي لا تعلق على «تأكد من النت»
  * وتستطيع الدخول والوصول إلى «الإعدادات ← تحديث التطبيق» للتحديث من داخل التطبيق.
  * تكلفتها ضئيلة جدًا (مرة واحدة عند الدخول فقط) مقارنة باستعلامات الـPolling.
@@ -212,8 +227,9 @@ export function evaluateVersionGate(
   // مفتاح التراجع: عند التعطيل يمرّ كل شيء بلا تغيير.
   if (!enforced) return null;
 
-  // مسار الصحة يبقى متاحًا دائمًا.
+  // مسار الصحة والمسارات عديمة الترويسات المخصصة (<img> /v1/media/*، WebSocket، إشعارات أندرويد) متاحة دائمًا.
   if (request.method === 'GET' && EXEMPT_GET_PATHS.has(path)) return null;
+  if (isHeaderlessNativeOrBrowserPath(path, request.method)) return null;
 
   const channel = normalizeChannel(request.headers.get('x-vantara-channel'));
   const platform = normalizePlatform(request.headers.get('x-vantara-platform'));

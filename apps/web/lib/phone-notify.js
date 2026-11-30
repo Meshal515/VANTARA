@@ -7,6 +7,8 @@
  * مفتوح (المنبثق داخله).
  */
 
+import { clientVersionHeaders } from './sync.js';
+
 const KEY = 'vantara.phoneNotify.v1';
 
 function read(storage) {
@@ -52,7 +54,7 @@ export function createPhoneNotify({ plugin, endpoint, authHeader, fetchImpl = gl
   async function start(userId) {
     const auth = authHeader();
     if (!auth || !endpoint?.startsWith('https://')) return false;
-    const res = await fetchImpl(`${endpoint}/v1/notify/device`, { method: 'POST', headers: { authorization: auth } });
+    const res = await fetchImpl(`${endpoint}/v1/notify/device`, { method: 'POST', headers: { ...clientVersionHeaders(), authorization: auth } });
     if (!res.ok) return false;
     const { token } = await res.json();
     if (typeof token !== 'string') return false;
