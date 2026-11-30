@@ -6,7 +6,7 @@
  * في الوضع الحقيقي (غير المعاينة): لا إغلاق، لا رجوع، وكل ما خلفها معطّل (`inert`) مع حارس DOM.
  */
 
-import { APK_ERRORS, canInstall, findUpdate, installApk } from './updater.js';
+import { APK_ERRORS, activateStaged, canInstall, findUpdate, installApk, stageWeb } from './updater.js';
 
 export const LATEST_RELEASE_URL = 'https://github.com/Meshal515/VANTARA/releases/latest';
 
@@ -184,14 +184,32 @@ export function showForceUpdate({
         return;
       }
 
-      // 2) Android (Capacitor): نفس نظام updater.js الموجود
+      // 2) Android (Capacitor): نفس نظام updater.js الموجود (تحديث واجهة OTA أو APK داخل التطبيق)
       const nativeUpdater = globalThis.Capacitor?.Plugins?.AppUpdate;
       if (nativeUpdater) {
         setProgress(0);
         let target = apk;
+        let found = null;
         if (!target) {
-          const found = await findUpdate({ force: true }).catch(() => null);
+          found = await findUpdate({ force: true }).catch(() => null);
           target = found?.apk ?? null;
+        }
+        // إذا كان التحديث للواجهة فقط (نفس البصمة الأصلية): نزّل وفعّل داخل التطبيق فورًا بلا فتح المتصفح
+        if (!target && found?.web) {
+          if (found.web.version) { ver.textContent = found.web.version; ver.hidden = false; }
+          setProgress(0.35);
+          const staged = await stageWeb(found.web);
+          if (staged) {
+            setProgress(1);
+            progressPct.textContent = 'جارٍ التحديث…';
+            await activateStaged();
+            return;
+          }
+        } else if (!target && found?.device?.staged) {
+          setProgress(1);
+          progressPct.textContent = 'جارٍ التحديث…';
+          await activateStaged();
+          return;
         }
         if (target) {
           if (target.version) { ver.textContent = target.version; ver.hidden = false; }

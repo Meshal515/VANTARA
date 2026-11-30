@@ -1,17 +1,19 @@
 name: Update channel minimum version
 
-# يعمل فقط بعد نجاح نشر إصدار جديد فعليًا (Stable أو Debug)، ويحدّث الحد الأدنى
-# لتلك القناة والمنصة وحدها دون خلط أرقام الإصدارات بين القنوات.
-# لا يفعّل الحظر على الإنتاج ما لم يكن متغيّر المستودع ENFORCE_VERSION_GATE = "1".
+# يُشغَّل يدويًا فقط عند رغبة المالك في رفع الحد الأدنى لقناة/منصة محددة
+# دون إجبار المستخدمين على التحديث مع كل تعديل بسيط.
 on:
-  workflow_run:
-    workflows:
-      - 'Android stable APK'
-      - 'VANTARA unified Windows stable releases'
-      - 'Android debug APK'
-      - 'VANTARA Windows Debug'
-      - 'Web Debug'
-    types: [completed]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'القناة والمنصة المطلوب رفع حدها الأدنى'
+        required: true
+        type: choice
+        options:
+          - 'Android stable APK'
+          - 'VANTARA unified Windows stable releases'
+          - 'Android debug APK'
+          - 'VANTARA Windows Debug'
 
 permissions:
   contents: read
@@ -22,7 +24,6 @@ concurrency:
 
 jobs:
   bump:
-    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -31,7 +32,7 @@ jobs:
       - name: Resolve published version for this channel and platform
         id: resolve
         env:
-          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          WORKFLOW_NAME: ${{ inputs.target }}
         run: |
           set -euo pipefail
           var_name=""
