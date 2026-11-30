@@ -21,6 +21,25 @@ import { togetherRoute } from './together.ts';
 export { TogetherRoom } from './together.ts';
 import { bearerFrom, mintToken } from './session.ts';
 import { cancelDeletion, checkPin, createAccount, grantPin, grantValid, lifecycleOf, pinOf, purgeAccount, purgeExpired, requestDeletion, updatePin } from './accounts.ts';
+import {
+  addTrustedMember,
+  bootstrapServer,
+  cancelMembershipRequest,
+  consumeTrustRecoveryCode,
+  createMembershipRequest,
+  decideMembershipRequest,
+  endMemberMembership,
+  hasPassword,
+  issueTrustRecoveryCode,
+  listPendingMembershipRequests,
+  listTrust,
+  membershipRequestStatus,
+  removeTrustedMember,
+  serverPrejoin,
+  serverSnapshot,
+  updatePassword,
+  verifyPassword,
+} from './residency.ts';
 import { evaluateVersionGate } from './version-gate.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
@@ -56,7 +75,7 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
   if (!origin || !allowed.includes(origin)) return {};
   return {
     'access-control-allow-origin': origin,
-    'access-control-allow-headers': 'authorization, content-type, x-vantara-version, x-vantara-channel, x-vantara-platform',
+    'access-control-allow-headers': 'authorization, content-type, if-none-match, x-vantara-version, x-vantara-channel, x-vantara-platform, x-vantara-bootstrap-secret, x-vantara-server-member, x-vantara-request-secret',
     'access-control-allow-methods': 'GET, POST, OPTIONS',
     'access-control-max-age': '86400',
     vary: 'origin',
@@ -313,13 +332,40 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
   }
 
   const credentialHash = await hashDeviceSecret(deviceCredential, env.VANTARA_DEVICE_PEPPER);
-  const trusted = await env.DB.prepare(
+  let trusted = await env.DB.prepare(
     `SELECT 1 AS ok FROM trusted_devices
       WHERE device_id = ? AND user_id = ? AND credential_hash = ?
         AND revoked_at IS NULL`,
   )
     .bind(deviceId, userId, credentialHash)
     .first<{ ok: number }>();
+
+  if (!trusted) {
+    // Dual independent protection: if the account has a Password set, verifying
+    // the password on an untrusted device trusts this device for this account!
+    const passwordEnabled = await hasPassword(env, userId).catch(() => false);
+    if (passwordEnabled) {
+      if (body?.['password'] !== undefined) {
+        const pwCheck = await verifyPassword(env, userId, body['password'], now);
+        if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
+        await env.DB.prepare(
+          `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+           VALUES (?, ?, ?, ?, ?, NULL)
+           ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL`,
+        )
+          .bind(deviceId, userId, credentialHash, now, now)
+          .run();
+        trusted = { ok: 1 };
+      } else {
+        // Check if device is an active server member — if so, prompt for password!
+        const memberRow = await env.DB.prepare(`SELECT 1 AS ok FROM server_memberships WHERE device_id = ? AND status = 'ACTIVE'`)
+          .bind(deviceId)
+          .first<{ ok: number }>()
+          .catch(() => null);
+        if (memberRow) return json({ error: 'password_required' }, { status: 401 });
+      }
+    }
+  }
   if (!trusted) return json({ error: 'device_untrusted' }, { status: 401 });
 
   const account = await env.DB.prepare(
@@ -539,6 +585,40 @@ export default {
     if (gated) return gated;
 
     try {
+      if (path === '/v1/server/bootstrap' && request.method === 'POST') {
+        const response = await bootstrapServer(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/server/prejoin' && request.method === 'GET') {
+        const response = await serverPrejoin(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/server/snapshot' && request.method === 'GET') {
+        const maybeClaims = await requireIdentity(request, env, now).catch(() => null);
+        const response = await serverSnapshot(request, env, maybeClaims?.userId ?? null, now);
+        const extraHeaders: Record<string, string> = { ...cors };
+        const etag = response.headers.get('etag');
+        if (etag) extraHeaders.etag = etag;
+        if (response.status === 304) return new Response(null, { status: 304, headers: extraHeaders });
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...extraHeaders } });
+      }
+      if (path === '/v1/membership/request' && request.method === 'POST') {
+        const response = await createMembershipRequest(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/membership/cancel' && request.method === 'POST') {
+        const response = await cancelMembershipRequest(request, env);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/membership/status' && request.method === 'GET') {
+        const response = await membershipRequestStatus(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/trust/recover' && request.method === 'POST') {
+        const response = await consumeTrustRecoveryCode(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+
       if (path === '/v1/device/pair' && request.method === 'POST') {
         const response = await pairDevice(request, env, now);
         return new Response(response.body, {
@@ -644,6 +724,39 @@ export default {
       }
 
       // لوحة المالك: الشارة تُفحص في القاعدة لكل عملية (admin.ts)
+      if (path === '/v1/membership/pending' && request.method === 'GET') {
+        const response = await listPendingMembershipRequests(env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/membership/decide' && request.method === 'POST') {
+        const response = await decideMembershipRequest(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/admin/end-membership' && request.method === 'POST') {
+        const response = await endMemberMembership(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/account/password' && request.method === 'POST') {
+        const response = await updatePassword(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/trust' && request.method === 'GET') {
+        const response = await listTrust(env, claims.userId);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/trust/add' && request.method === 'POST') {
+        const response = await addTrustedMember(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/trust/remove' && request.method === 'POST') {
+        const response = await removeTrustedMember(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/trust/issue-code' && request.method === 'POST') {
+        const response = await issueTrustRecoveryCode(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+
       const admin = await adminRoute(path, request, env, now, claims.userId);
       if (admin) return new Response(admin.body, { status: admin.status, headers: { ...JSON_HEADERS, ...cors } });
 

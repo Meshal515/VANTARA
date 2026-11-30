@@ -220,36 +220,75 @@ async function nativeStableDeviceId() {
  * الموجود محليًا لا يتغيّر أثناء التحديث العادي. في تثبيت Android نظيف نأخذ
  * المعرّف الثابت، وفي المتصفح نرجع إلى UUID عشوائي محفوظ محليًا.
  */
-async function deviceProof(deviceIdProvider) {
+async function deviceProof(deviceIdProvider, sessionStore = null) {
   let deviceId = localStorage.getItem(DEVICE_ID_KEY);
   let deviceCredential = localStorage.getItem(DEVICE_CREDENTIAL_KEY);
+  if ((!deviceId || !deviceCredential) && sessionStore?.readDevice) {
+    const backedUp = await sessionStore.readDevice().catch(() => null);
+    if (backedUp) {
+      if (!deviceId) {
+        deviceId = backedUp.deviceId;
+        try { localStorage.setItem(DEVICE_ID_KEY, deviceId); } catch {}
+      }
+      if (!deviceCredential) {
+        deviceCredential = backedUp.deviceCredential;
+        try { localStorage.setItem(DEVICE_CREDENTIAL_KEY, deviceCredential); } catch {}
+      }
+    }
+  }
+  let created = false;
   if (!deviceId) {
     deviceId = await deviceIdProvider();
     if (!deviceId) deviceId = crypto.randomUUID();
-    localStorage.setItem(DEVICE_ID_KEY, deviceId);
+    try { localStorage.setItem(DEVICE_ID_KEY, deviceId); } catch {}
+    created = true;
   }
   if (!deviceCredential) {
     deviceCredential = randomSecret();
-    localStorage.setItem(DEVICE_CREDENTIAL_KEY, deviceCredential);
+    try { localStorage.setItem(DEVICE_CREDENTIAL_KEY, deviceCredential); } catch {}
+    created = true;
+  }
+  if (sessionStore?.writeDevice && (created || !sessionStore._deviceBackedUp)) {
+    sessionStore._deviceBackedUp = true;
+    void sessionStore.writeDevice({ deviceId, deviceCredential }).catch(() => false);
   }
   return { deviceId, deviceCredential };
 }
 
-export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId }) {
+const AUTH_REJECTION_CODES = new Set([
+  'unauthorized',
+  'device_untrusted',
+  'pin_required',
+  'account_suspended',
+  'account_deleted',
+  'unknown_account',
+  'membership_ended',
+]);
+
+export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, serverId = null, localMode = false }) {
   const listeners = new Set();
   const sessionStore = createSessionStore();
-  let currentSession = storedSession();
+  // Default server (ngm-main / null) uses raw userId in accountStore for 100%
+  // Rollback write-safety; additional servers & local mode use isolated prefixes.
+  const storeKeyFor = (ownerId) => {
+    if (!ownerId) return null;
+    if (localMode) return ownerId.startsWith('local:') ? ownerId : `local:${ownerId}`;
+    if (serverId && serverId !== 'ngm-main') return `srv:${serverId}:${ownerId}`;
+    return ownerId;
+  };
+  let currentSession = localMode ? null : storedSession();
   let sessionClock = currentSession?.savedAt ?? 0;
-  const legacyUser = readJson(USER_KEY, null);
+  const legacyUser = localMode ? null : readJson(USER_KEY, null);
   const taggedOwner = readJson(CACHE_OWNER_KEY, null);
   let localCacheOwner = typeof taggedOwner === 'string' ? taggedOwner : legacyUser?.userId ?? null;
   let localOwnerTagged = typeof taggedOwner === 'string';
   if (localCacheOwner && !localOwnerTagged) localOwnerTagged = writeJson(CACHE_OWNER_KEY, localCacheOwner);
-  let dataOwner = localCacheOwner;
-  let token = currentSession ? currentSession.token ?? null : localStorage.getItem(TOKEN_KEY) ?? null;
-  let user = accountWithIdentity(currentSession ? currentSession.user ?? null : legacyUser);
+  let dataOwner = localMode ? null : localCacheOwner;
+  let token = localMode ? null : (currentSession ? currentSession.token ?? null : localStorage.getItem(TOKEN_KEY) ?? null);
+  let user = localMode ? null : accountWithIdentity(currentSession ? currentSession.user ?? null : legacyUser);
   let accountsLimit = 10;
   let deletingHere = false;
+  let refreshInFlight = null;
   let pinGrant = (() => {
     if (currentSession) return token && user?.userId ? currentSession.pinGrant ?? null : null;
     try {
@@ -371,14 +410,15 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   const accountStore = createAccountStore();
   // The old local cache has one owner. Never relabel its queue by changing auth.
   // Other accounts use the existing account-scoped IDB/native recovery copies.
-  const writeLocalCache = (key, value) => dataOwner && dataOwner === localCacheOwner ? writeJson(key, value) : false;
+  const writeLocalCache = (key, value) => !localMode && (!serverId || serverId === 'ngm-main') && dataOwner && dataOwner === localCacheOwner ? writeJson(key, value) : false;
   const writeLegacyUser = () => {
-    if (localOwnerTagged || user?.userId === localCacheOwner) writeJson(USER_KEY, user);
+    if (!localMode && (!serverId || serverId === 'ngm-main') && (localOwnerTagged || user?.userId === localCacheOwner)) writeJson(USER_KEY, user);
   };
   let storageWrites = Promise.resolve();
   const storeCopy = (kind, value, ownerId = dataOwner) => {
+    const storageOwner = storeKeyFor(ownerId);
     const captured = JSON.parse(JSON.stringify(value));
-    const result = storageWrites.then(() => accountStore.write(kind, ownerId, captured));
+    const result = storageWrites.then(() => accountStore.write(kind, storageOwner, captured));
     storageWrites = result.catch(() => false);
     return result;
   };
@@ -386,15 +426,16 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   const checkpointOwner = () => {
     const ownerId = dataOwner;
     if (!ownerId) return Promise.resolve();
+    const storageOwner = storeKeyFor(ownerId);
     const snapshot = { mirror: JSON.parse(JSON.stringify(mirror)), cursor, auditedAt: lastAudit?.userId === ownerId ? lastAudit.at : null };
     const ops = JSON.parse(JSON.stringify(queue));
     const isolated = JSON.parse(JSON.stringify(quarantine));
     const result = storageWrites.then(async () => {
-      const [saved, pending] = await Promise.all([accountStore.read('snapshot', ownerId), accountStore.read('queue', ownerId)]);
+      const [saved, pending] = await Promise.all([accountStore.read('snapshot', storageOwner), accountStore.read('queue', storageOwner)]);
       const merged = new Map([...(pending?.ops ?? []), ...ops].map(op => [op.opId, op]));
       await Promise.all([
-        saved?.cursor > snapshot.cursor ? Promise.resolve(true) : accountStore.write('snapshot', ownerId, snapshot),
-        accountStore.write('queue', ownerId, { ops: [...merged.values()], quarantine: [...new Map([...(pending?.quarantine ?? []), ...isolated].map(entry => [entry.op?.opId, entry])).values()].slice(-MAX_QUARANTINE) }),
+        saved?.cursor > snapshot.cursor ? Promise.resolve(true) : accountStore.write('snapshot', storageOwner, snapshot),
+        accountStore.write('queue', storageOwner, { ops: [...merged.values()], quarantine: [...new Map([...(pending?.quarantine ?? []), ...isolated].map(entry => [entry.op?.opId, entry])).values()].slice(-MAX_QUARANTINE) }),
       ]);
     });
     storageWrites = result.catch(() => false);
@@ -402,7 +443,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   };
   const detachData = (ownerId) => {
     // Initialize absent metadata only; retain an older owner's existing cursor.
-    if (localStorage.getItem(CURSOR_KEY) === null) writeJson(CURSOR_KEY, 0);
+    if (!localMode && (!serverId || serverId === 'ngm-main') && localStorage.getItem(CURSOR_KEY) === null) writeJson(CURSOR_KEY, 0);
     dataOwner = ownerId;
     cursor = 0;
     mirror = {};
@@ -420,11 +461,12 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     if (disposed || sessionGeneration !== generation) throw Object.assign(new Error('stale_session'), { stale: true });
     // Read the destination before changing ownership. Logout during this await
     // must checkpoint the loaded source, never an empty placeholder for B.
-    const [saved, pending] = await Promise.all([accountStore.read('snapshot', ownerId), accountStore.read('queue', ownerId)]);
+    const storageOwner = storeKeyFor(ownerId);
+    const [saved, pending] = await Promise.all([accountStore.read('snapshot', storageOwner), accountStore.read('queue', storageOwner)]);
     await checkpointOwner();
     if (disposed || sessionGeneration !== generation) throw Object.assign(new Error('stale_session'), { stale: true });
     detachData(ownerId);
-    if (ownerId && !localCacheOwner && localCacheInitiallyEmpty && writeJson(CACHE_OWNER_KEY, ownerId)) {
+    if (!localMode && (!serverId || serverId === 'ngm-main') && ownerId && !localCacheOwner && localCacheInitiallyEmpty && writeJson(CACHE_OWNER_KEY, ownerId)) {
       localCacheOwner = ownerId;
       localOwnerTagged = true;
     }
@@ -436,7 +478,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   // Restore before the account gate or a new login. A late disk read must never
   // replace a newer login/logout, and a logout tombstone beats older credentials.
   const restoringGeneration = sessionGeneration;
-  const sessionReady = sessionStore.read().then(saved => {
+  const sessionReady = localMode ? Promise.resolve() : sessionStore.read().then(saved => {
     // Track disk's clock even when logout invalidates the pending auth restore.
     sessionClock = Math.max(sessionClock, saved?.savedAt ?? 0);
     if (disposed || sessionGeneration !== restoringGeneration || !saved || saved.savedAt <= (currentSession?.savedAt ?? -1)) return;
@@ -451,7 +493,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   // localStorage لتحرير المساحة. بلا IndexedDB (وضع خاص، متصفح يمنعه) تبقى في localStorage كما كانت. الإقلاع ينتظر
   // sync.ready (القراءة من IndexedDB) قبل رسم الواجهة، فلا وميض.
   const releaseLocalMirror = () => {
-    if (!dataOwner || dataOwner !== localCacheOwner) return;
+    if (localMode || (serverId && serverId !== 'ngm-main') || !dataOwner || dataOwner !== localCacheOwner) return;
     try { localStorage.removeItem(MIRROR_KEY); } catch { /* يبقى؛ النسخة المستقلة محفوظة */ }
   };
   const persistMirror = () => {
@@ -469,8 +511,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     const recoveryToken = token;
     const recoveryGeneration = sessionGeneration;
     await selectOwner(recoveryOwner ?? null, recoveryGeneration);
+    const storageOwner = storeKeyFor(recoveryOwner);
     const [saved, pending] = await Promise.all([
-      accountStore.read('snapshot', recoveryOwner), accountStore.read('queue', recoveryOwner),
+      accountStore.read('snapshot', storageOwner), accountStore.read('queue', storageOwner),
     ]);
     if (disposed || user?.userId !== recoveryOwner || token !== recoveryToken || sessionGeneration !== recoveryGeneration) return;
     if (saved?.mirror && Number.isSafeInteger(saved.cursor) && saved.cursor >= cursor) {
@@ -533,7 +576,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   async function sessionPayload(userId, extra = {}, signal) {
     if (!signal) return withSyncDeadline((deadline) => sessionPayload(userId, extra, deadline));
     let proof;
-    try { proof = await deviceProof(deviceIdProvider); }
+    try { proof = await deviceProof(deviceIdProvider, sessionStore); }
     catch (error) { throw Object.assign(error, { code: 'device_storage_unavailable' }); }
     const response = await fetch(`${baseUrl}/v1/session`, {
       signal,
@@ -583,7 +626,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     const response = await fetch(`${baseUrl}/v1/device/request`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(await deviceProof(deviceIdProvider)),
+      body: JSON.stringify(await deviceProof(deviceIdProvider, sessionStore)),
     });
     if (!response.ok) throw Object.assign(new Error(`request_${response.status}`), { status: response.status });
     return response.json();
@@ -594,7 +637,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     const response = await fetch(`${baseUrl}/v1/device/claim`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(await deviceProof(deviceIdProvider)),
+      body: JSON.stringify(await deviceProof(deviceIdProvider, sessionStore)),
     });
     if (!response.ok) throw Object.assign(new Error(`claim_${response.status}`), { status: response.status });
     return response.json();
@@ -625,13 +668,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     const response = await fetch(`${baseUrl}/v1/device/recover`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(await deviceProof(deviceIdProvider)),
+      body: JSON.stringify(await deviceProof(deviceIdProvider, sessionStore)),
     });
     if (!response.ok) return { recovered: false, accounts: 0 };
     return response.json();
   }
 
   async function saveSessionRecord(signedOut = false) {
+    if (localMode) return true;
     const generation = sessionGeneration;
     const contents = signedOut ? { signedOut: true } : { token, user, pinGrant };
     await sessionReady;
@@ -668,7 +712,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     sessionGeneration += 1;
     // Failure to cache an already-issued session is a local storage failure,
     // not a network failure. Keep both the current session and existing data.
-    if (localOwnerTagged || user?.userId === localCacheOwner) {
+    if (!localMode && (!serverId || serverId === 'ngm-main') && (localOwnerTagged || user?.userId === localCacheOwner)) {
       try { localStorage.setItem(TOKEN_KEY, token); } catch {}
       writeLegacyUser();
     }
@@ -676,6 +720,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   }
 
   async function refreshSession() {
+    if (localMode) return null;
     await recovered;
     if (!user?.userId) {
       const error = new Error('unauthorized');
@@ -684,37 +729,67 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     }
     const refreshUserId = user.userId;
     const refreshGeneration = sessionGeneration;
+    // Single-flight mutex: concurrent 401s after 15m token expiry share ONE
+    // /v1/session call instead of racing and wiping each other's token/pinGrant.
+    if (refreshInFlight && refreshInFlight.userId === refreshUserId && refreshInFlight.generation === refreshGeneration) {
+      return refreshInFlight.promise;
+    }
+    const promise = (async () => {
+      try {
+        let payload;
+        try {
+          payload = await sessionPayload(refreshUserId);
+        } catch (firstError) {
+          if (firstError?.code === 'device_untrusted' && sessionGeneration === refreshGeneration && user?.userId === refreshUserId) {
+            const recovery = await recoverDevice().catch(() => ({ recovered: false }));
+            if (recovery?.recovered && sessionGeneration === refreshGeneration && user?.userId === refreshUserId) {
+              payload = await sessionPayload(refreshUserId);
+            } else {
+              throw firstError;
+            }
+          } else {
+            throw firstError;
+          }
+        }
+        // Never let an old refresh replace the credentials of a switched account.
+        if (sessionGeneration !== refreshGeneration || user?.userId !== refreshUserId) {
+          throw Object.assign(new Error('stale_session'), { stale: true });
+        }
+        await persistSession(payload);
+        emit(['session']);
+        return payload;
+      } catch (error) {
+        if (error?.stale || sessionGeneration !== refreshGeneration || user?.userId !== refreshUserId) {
+          throw Object.assign(new Error('stale_session'), { stale: true });
+        }
+        // انقطاع أو عطل خادم أو 426 تحديث ليس إلغاء اعتماد. إبقاء التوكن وpinGrant
+        // يمنع تسجيل الخروج التلقائي وتكرار طلب PIN عند أي تعثر عابر.
+        if (classifyFailure(error?.status ?? 0) === 'retry' || !AUTH_REJECTION_CODES.has(error?.code)) {
+          throw error;
+        }
+        token = null;
+        try { localStorage.removeItem(TOKEN_KEY); } catch {}
+        // PIN أُضيف من جهاز آخر أو الإذن انتهى: الحساب يُقفل بدل أن يُطرد
+        if (error?.code === 'pin_required' && user) {
+          keepGrant(null);
+          user = { ...user, pinDigits: error.digits ?? user.pinDigits ?? 4 };
+          writeLegacyUser();
+        }
+        await saveSessionRecord();
+        emit(['session']);
+        throw error;
+      }
+    })();
+    refreshInFlight = { userId: refreshUserId, generation: refreshGeneration, promise };
     try {
-      const payload = await sessionPayload(refreshUserId);
-      // Never let an old refresh replace the credentials of a switched account.
-      if (sessionGeneration !== refreshGeneration || user?.userId !== refreshUserId) {
-        throw Object.assign(new Error('stale_session'), { stale: true });
-      }
-      await persistSession(payload);
-      emit(['session']);
-      return payload;
-    } catch (error) {
-      if (error?.stale || sessionGeneration !== refreshGeneration || user?.userId !== refreshUserId) {
-        throw Object.assign(new Error('stale_session'), { stale: true });
-      }
-      // انقطاع أو عطل خادم ليس إلغاء اعتماد. إبقاء التوكن يسمح للدورة التالية
-      // بتجديده وإرسال نفس الكتابات بدل توقف pull/push عند !token إلى الأبد.
-      if (classifyFailure(error?.status ?? 0) === 'retry') throw error;
-      token = null;
-      localStorage.removeItem(TOKEN_KEY);
-      // PIN أُضيف من جهاز آخر أو الإذن انتهى: الحساب يُقفل بدل أن يُطرد
-      if (error?.code === 'pin_required' && user) {
-        keepGrant(null);
-        user = { ...user, pinDigits: error.digits ?? user.pinDigits ?? 4 };
-        writeLegacyUser();
-      }
-      await saveSessionRecord();
-      emit(['session']);
-      throw error;
+      return await promise;
+    } finally {
+      if (refreshInFlight?.promise === promise) refreshInFlight = null;
     }
   }
 
   async function request(path, options = {}, allowRefresh = true) {
+    if (localMode) return null;
     if (!options.signal && (path === '/v1/ops' || path.startsWith('/v1/sync?'))) {
       return withSyncDeadline((signal) => request(path, { ...options, signal }, allowRefresh));
     }
@@ -745,6 +820,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
 
     if (response.status === 401) {
       if (requestGeneration !== sessionGeneration || user?.userId !== requestUserId || token !== requestToken) {
+        // Another concurrent request already refreshed the session cleanly: retry once with the fresh token.
+        if (allowRefresh && user?.userId === requestUserId && token && token !== requestToken) {
+          return request(path, options, false);
+        }
         throw Object.assign(new Error('stale_session'), { stale: true });
       }
       if (allowRefresh && user?.userId) {
@@ -753,12 +832,12 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
           return request(path, options, false);
         } catch (error) {
           // الفشل العابر في التجديد يستحق تراجع النقل، لا تحويله إلى رفض هوية.
-          if (classifyFailure(error?.status ?? 0) === 'retry') throw error;
+          if (classifyFailure(error?.status ?? 0) === 'retry' || !AUTH_REJECTION_CODES.has(error?.code)) throw error;
           // جهاز revoked أو credential مفقود: refreshSession طوى الجلسة.
         }
-      } else {
+      } else if (requestGeneration === sessionGeneration && user?.userId === requestUserId && token === requestToken) {
         token = null;
-        localStorage.removeItem(TOKEN_KEY);
+        try { localStorage.removeItem(TOKEN_KEY); } catch {}
         await saveSessionRecord();
         emit(['session']);
       }
@@ -933,7 +1012,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   }
 
   /** اختيار الحساب هو الدخول، وإثبات الجهاز جزء من إصدار الجلسة. */
-  async function signIn(userId, { pin, resetKey } = {}) {
+  async function signIn(userId, { pin, password, resetKey } = {}) {
     const attempt = ++loginAttempt;
     await recovered;
     const generation = sessionGeneration;
@@ -945,10 +1024,15 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
       keepGrant(null);
       if (previousId) await saveSessionRecord();
     }
+    const extra = {
+      ...(resetKey !== undefined ? { pinResetKey: resetKey } : {}),
+      ...(pin !== undefined ? { pin } : {}),
+      ...(password !== undefined ? { password } : {}),
+    };
     let payload;
     try {
       // «نسيت الرقم»: مفتاح المالك بدل الـPIN (يُستهلك في الخادم ويُزال الـPIN)
-      payload = await sessionPayload(userId, resetKey !== undefined ? { pinResetKey: resetKey } : pin === undefined ? {} : { pin });
+      payload = await sessionPayload(userId, extra);
     } catch (error) {
       if (!current()) throw stale();
       // التثبيت النظيف يمسح credential. إذا كان هذا Android نفسه سبق اعتماده
@@ -957,7 +1041,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
       if (error?.code !== 'device_untrusted') throw error;
       const recovery = await recoverDevice().catch(() => ({ recovered: false }));
       if (!recovery?.recovered) throw error;
-      payload = await sessionPayload(userId);
+      payload = await sessionPayload(userId, extra);
     }
     if (!current()) throw stale();
     await persistSession(payload);
@@ -1171,6 +1255,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
    * تعني دفعة مقطوعة عند السقف، فنُكمل فورًا بلا انتظار الدورة القادمة.
    */
   async function pull() {
+    if (localMode) return;
     await recovered;
     if (!token || disposed || dataOwner !== user?.userId) return;
     if (pulling) {
@@ -1211,7 +1296,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
         // شاهد قبر وصل: كل صف في المرآة يخص ذلك الـUUID يُمسح هنا أيضًا، فلا
         // يبقى على هذا الجهاز ما مُسح من الخادم (الخادم يمسح ولا يرسل «حُذف»)
         for (const account of payload.changes?.accounts ?? []) {
-          if (account?.lifecycle === 'DELETED' && account.user_id) touched.push(...dropAccountRows(account.user_id));
+          if (account?.lifecycle === 'DELETED' && account.user_id && account.user_id !== pullUserId) {
+            touched.push(...dropAccountRows(account.user_id));
+          }
         }
         for (const [table, rows] of Object.entries(payload.changes ?? {})) {
           const keyOf = KEYS[table];
@@ -1379,6 +1466,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
    * سببان يستحقان محاولة فورية، بينما الدورة الزمنية تحترم التراجع.
    */
   async function push({ force = false } = {}) {
+    if (localMode) return;
     await recovered;
     if (!token || queue.length === 0 || dataOwner !== user?.userId) return;
     if (pushing) {
@@ -1543,7 +1631,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   // ───────────────────────── الحضور ─────────────────────────
 
   async function beat(body) {
-    if (!token) return;
+    if (localMode || !token) return;
     try {
       await request('/v1/presence', { method: 'POST', body });
     } catch {
@@ -1700,6 +1788,63 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     return out;
   }
 
+  async function setPassword(password, currentPassword) {
+    return accountCall('/v1/account/password', { action: 'set', password, ...(currentPassword ? { currentPassword } : {}) });
+  }
+
+  async function removePassword(currentPassword) {
+    return accountCall('/v1/account/password', { action: 'remove', currentPassword });
+  }
+
+  async function listTrust() {
+    if (localMode || !token) return { trustedByMe: [], trustingMe: [] };
+    return request('/v1/trust');
+  }
+
+  async function addTrustedMember({ trustedUserId, password, pin }) {
+    return accountCall('/v1/trust/add', { trustedUserId, ...(password ? { password } : {}), ...(pin ? { pin } : {}) });
+  }
+
+  async function removeTrustedMember(trustedUserId) {
+    return accountCall('/v1/trust/remove', { trustedUserId });
+  }
+
+  async function issueTrustCode({ ownerUserId, password, pin }) {
+    return accountCall('/v1/trust/issue-code', { ownerUserId, ...(password ? { password } : {}), ...(pin ? { pin } : {}) });
+  }
+
+  async function recoverWithTrust({ username, code }) {
+    const proof = await deviceProof(deviceIdProvider, sessionStore);
+    const response = await fetch(`${baseUrl}/v1/trust/recover`, {
+      method: 'POST',
+      headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
+      body: JSON.stringify({ username, code, ...proof }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw Object.assign(new Error(data?.error || `http_${response.status}`), { status: response.status, code: data?.error });
+    await persistSession(data);
+    emit(['session']);
+    return data;
+  }
+
+  async function pendingMembershipRequests() {
+    if (localMode || !token) return [];
+    try {
+      const out = await request('/v1/membership/pending');
+      return Array.isArray(out?.requests) ? out.requests : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async function decideMembershipRequest(requestId, decision) {
+    return accountCall('/v1/membership/decide', { requestId, decision });
+  }
+
+  async function endMemberMembership(targetUserId) {
+    return accountCall('/v1/admin/end-membership', { userId: targetUserId });
+  }
+
   /**
    * الحذف: PENDING_DELETE على الخادم (لا شيء يُمسح)، ثم عشر ثوانٍ، ثم المسح
    * النهائي. هذا الجهاز يعرف أنه صاحب العدّ، فلا يعامل حالته كحذف من جهاز آخر.
@@ -1816,7 +1961,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
    * والتطبيق مفتوح، فتصل رسالة صديقك وإيصاله في ثوانٍ.
    */
   async function pulse() {
-    if (!token || pulling) return;
+    if (localMode || !token || pulling) return;
     try {
       const out = await request('/v1/pulse');
       if (Number(out?.rev) > cursor) await pull();
@@ -1826,12 +1971,52 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
   }
 
   /**
+   * الدخول في حساب محلي مستقل: صفر طلبات شبكة، مع عزل كامل في IndexedDB تحت `local:<id>`.
+   */
+  async function enterLocalAccount(localAccount) {
+    if (!localMode || !localAccount?.userId) throw new Error('local_mode_required');
+    await recovered;
+    const generation = sessionGeneration;
+    await selectOwner(localAccount.userId, generation);
+    if (disposed || generation !== sessionGeneration) throw Object.assign(new Error('stale_session'), { stale: true });
+    user = {
+      userId: localAccount.userId,
+      username: localAccount.username || localAccount.userId,
+      displayName: localAccount.displayName || 'محلي',
+      avatarKey: localAccount.avatarKey ?? null,
+      pinDigits: localAccount.pinDigits ?? null,
+      local: true,
+    };
+    token = 'local-session';
+    mirror.profiles = {
+      ...(mirror.profiles ?? {}),
+      [user.userId]: {
+        user_id: user.userId,
+        display_name: user.displayName,
+        avatar_key: user.avatarKey,
+      },
+    };
+    mirror.accounts = {
+      ...(mirror.accounts ?? {}),
+      [user.userId]: {
+        user_id: user.userId,
+        username: user.username,
+        lifecycle: 'ACTIVE',
+      },
+    };
+    refreshOverlay();
+    sessionGeneration += 1;
+    emit(['session', 'accounts', 'profiles']);
+    return user;
+  }
+
+  /**
    * عودة الاتصال محاولة فورية.
    *
    * الدورة الزمنية كل 15 ثانية مع تراجع أُسّي قد تُبقي كتابة تنتظر دقائق بعد
    * عودة الشبكة فعلًا. حدث `online` يعرف اللحظة بالضبط، فنتجاوز التراجع مرة.
    */
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && !localMode) {
     window.addEventListener('online', () => {
       nextPushAt = 0;
       void push({ force: true });
@@ -1846,6 +2031,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
 
   return {
     ready: recovered,
+    get localMode() {
+      return localMode;
+    },
+    get serverId() {
+      return serverId;
+    },
+    enterLocalAccount,
     /** يوقف مؤقّتات هذا العميل المؤجّلة؛ لا يمسّ الطابور المحفوظ. */
     dispose() {
       disposed = true;
@@ -1859,11 +2051,11 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
       return Boolean(token);
     },
     get authorizationHeader() {
-      return token ? `Bearer ${token}` : null;
+      return !localMode && token ? `Bearer ${token}` : null;
     },
     async playerPresence() {
-      if (!token || !user?.userId) return null;
-      return { authorization: `Bearer ${token}`, userId: user.userId, ...(await deviceProof(deviceIdProvider)) };
+      if (localMode || !token || !user?.userId) return null;
+      return { authorization: `Bearer ${token}`, userId: user.userId, ...(await deviceProof(deviceIdProvider, sessionStore)) };
     },
     get pendingWrites() {
       return queue.length;
@@ -1876,8 +2068,18 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     createAccount,
     unlock,
     setPin,
-    adminCall,
     removePin,
+    setPassword,
+    removePassword,
+    listTrust,
+    addTrustedMember,
+    removeTrustedMember,
+    issueTrustCode,
+    recoverWithTrust,
+    pendingMembershipRequests,
+    decideMembershipRequest,
+    endMemberMembership,
+    adminCall,
     deleteAccount,
     restoreAccount,
     commitDeletion,

@@ -1,0 +1,282 @@
+/**
+ * VANTARA — الانضمام المختصر إلى خادم (`openJoinServer`).
+ *
+ * تجربة مختصرة جدًا وواضحة:
+ * - لصق رابط الدعوة أو الخادم.
+ * - مسح رمز QR (كاميرا مباشرة أو صورة QR من الجهاز عبر BarcodeDetector).
+ * - معاينة فورية لاسم الخادم وصورته وحالة المقاعد دون كشف أي بيانات أعضاء غير مصرح بها.
+ * - الدخول المباشر (إن كانت الدعوة فورية) أو إرسال طلب انضمام وحفظ الخادم بحالة «بانتظار الموافقة»
+ *   دون إخراج المستخدم من جلسته الحالية.
+ */
+
+import { MAX_SAVED_SERVERS, listSavedServers, saveServer } from '../lib/residency.js';
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+
+export function parseServerInviteInput(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return null;
+  try {
+    const u = new URL(text.startsWith('http') ? text : `https://${text}`);
+    if (u.protocol !== 'https:' && u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') return null;
+    const inviteToken = u.searchParams.get('invite') || u.searchParams.get('pair') || '';
+    const baseUrl = `${u.protocol}//${u.host}`;
+    return { baseUrl, inviteToken };
+  } catch {
+    return null;
+  }
+}
+
+export function openJoinServer({
+  mount = document.body,
+  getDeviceId = () => localStorage.getItem('vantara.device.id') || crypto.randomUUID(),
+  defaultDisplayName = '',
+  fetchImpl = globalThis.fetch,
+  onJoinedActive,
+  onSavedPending,
+  onClose,
+} = {}) {
+  if (listSavedServers().length >= MAX_SAVED_SERVERS) {
+    const full = el('div', 'vacct vacct--in');
+    const p = el('div', 'vacct__panel');
+    p.append(
+      el('h2', 'vacct__title', 'اكتملت الخوادم المحفوظة'),
+      el('p', 'vacct__hint', `لديك ${MAX_SAVED_SERVERS} خوادم محفوظة بالفعل. أزل خادمًا قديمًا من واجهة الخوادم لإضافة خادم جديد.`),
+    );
+    const ok = el('button', 'vacct__create', 'حسنًا');
+    ok.type = 'button';
+    ok.onclick = () => full.remove();
+    p.append(ok);
+    full.append(p);
+    mount.append(full);
+    return { close: () => full.remove() };
+  }
+
+  let preview = null;
+  let parsed = null;
+  let busy = false;
+
+  const root = el('div', 'vacct');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-label', 'الانضمام إلى خادم');
+  const panel = el('div', 'vacct__panel');
+
+  const head = el('div', 'vacct__head');
+  const headText = el('div', 'vacct__head-text');
+  headText.append(
+    el('h2', 'vacct__title', 'الانضمام إلى خادم'),
+    el('p', 'vacct__subtitle', 'الصق رابط الدعوة أو امسح رمز QR لمعاينة الخادم'),
+  );
+  const close = el('button', 'vacct__close', '✕');
+  close.type = 'button';
+  head.append(headText, close);
+
+  const linkField = el('label', 'vacct__field');
+  const linkHead = el('div', 'vacct__field-head');
+  const qrInput = el('input');
+  qrInput.type = 'file';
+  qrInput.accept = 'image/*';
+  qrInput.capture = 'environment';
+  qrInput.hidden = true;
+  const qrBtn = el('button', 'vacct__upload-pill', 'مسح QR');
+  qrBtn.type = 'button';
+  linkHead.append(el('span', 'vacct__label', 'رابط الدعوة أو الخادم'), qrBtn);
+
+  const urlInput = el('input', 'vacct__input');
+  urlInput.dir = 'ltr';
+  urlInput.placeholder = 'https://vantara-sync-xxxx.workers.dev?invite=...';
+  linkField.append(linkHead, qrInput, urlInput);
+
+  const previewBox = el('div', 'vacct__sec-item');
+  previewBox.hidden = true;
+
+  const reqNameField = el('label', 'vacct__field');
+  reqNameField.hidden = true;
+  reqNameField.append(el('span', 'vacct__label', 'اسمك الظاهر في طلب الانضمام'));
+  const reqNameInput = el('input', 'vacct__input');
+  reqNameInput.maxLength = 32;
+  reqNameInput.value = defaultDisplayName;
+  reqNameInput.placeholder = 'اسمك ليظهر لمالك الخادم';
+  reqNameField.append(reqNameInput);
+
+  const errorEl = el('p', 'vacct__error');
+  const actionBtn = el('button', 'vacct__create', 'فحص الرابط');
+  actionBtn.type = 'button';
+  actionBtn.disabled = true;
+
+  panel.append(head, linkField, previewBox, reqNameField, errorEl, actionBtn);
+  root.append(panel);
+  mount.append(root);
+  requestAnimationFrame(() => root.classList.add('vacct--in'));
+  setTimeout(() => urlInput.focus?.(), 160);
+
+  function dismiss() {
+    root.classList.remove('vacct--in');
+    setTimeout(() => root.remove(), 200);
+  }
+  close.onclick = () => {
+    dismiss();
+    onClose?.();
+  };
+
+  qrBtn.onclick = () => qrInput.click();
+  qrInput.onchange = async () => {
+    const file = qrInput.files?.[0];
+    if (!file) return;
+    if (typeof globalThis.BarcodeDetector === 'function') {
+      try {
+        const detector = new globalThis.BarcodeDetector({ formats: ['qr_code'] });
+        const bmp = await createImageBitmap(file);
+        const codes = await detector.detect(bmp);
+        bmp.close?.();
+        if (codes?.[0]?.rawValue) {
+          urlInput.value = codes[0].rawValue;
+          await inspectUrl();
+          return;
+        }
+      } catch {}
+    }
+    errorEl.textContent = 'تعذّرت قراءة رمز QR من الصورة؛ الصق الرابط نصيًا.';
+  };
+
+  async function inspectUrl() {
+    parsed = parseServerInviteInput(urlInput.value);
+    preview = null;
+    previewBox.hidden = true;
+    reqNameField.hidden = true;
+    errorEl.textContent = '';
+    if (!parsed) {
+      actionBtn.textContent = 'فحص الرابط';
+      actionBtn.disabled = true;
+      return;
+    }
+    busy = true;
+    actionBtn.disabled = true;
+    actionBtn.textContent = 'نفحص الخادم…';
+    try {
+      const q = parsed.inviteToken ? `?invite=${encodeURIComponent(parsed.inviteToken)}` : '';
+      const res = await fetchImpl(`${parsed.baseUrl}/v1/server/prejoin${q}`);
+      if (!res.ok) throw new Error(`http_${res.status}`);
+      preview = await res.json();
+      previewBox.replaceChildren();
+      previewBox.hidden = false;
+      const row = el('div', 'vacct__sec-row');
+      const av = el('div', 'gate-members__mini');
+      av.style.cssText = 'width:44px;height:44px;margin:0;flex:none;font-size:16px';
+      if (preview.avatarKey) {
+        const img = el('img');
+        img.src = preview.avatarKey;
+        img.alt = '';
+        av.append(img);
+      } else {
+        av.textContent = [...String(preview.name || 'خ')][0] || 'خ';
+      }
+      const copy = el('div', 'vacct__sec-copy');
+      copy.style.flex = '1';
+      const immediateJoin = preview.joinPolicy === 'invite_auto' && preview.inviteValid;
+      copy.append(
+        el('strong', null, preview.name || 'خادم VANTARA'),
+        el('small', null, preview.spotsLeft <= 0
+          ? 'الخادم ممتلئ (10/10 أعضاء)'
+          : immediateJoin
+            ? 'دعوة فورية صالحة — يمكنك الدخول مباشرة'
+            : 'يتطلب موافقة للدخول — سيُحفظ طلبك حتى يُقبل'),
+      );
+      row.append(av, copy);
+      previewBox.append(row);
+
+      if (preview.spotsLeft <= 0) {
+        actionBtn.textContent = 'الخادم ممتلئ';
+        actionBtn.disabled = true;
+      } else if (immediateJoin) {
+        reqNameField.hidden = false;
+        actionBtn.textContent = 'انضمام ودخول الخادم';
+        actionBtn.disabled = false;
+      } else {
+        reqNameField.hidden = false;
+        actionBtn.textContent = 'إرسال طلب الانضمام';
+        actionBtn.disabled = false;
+      }
+    } catch {
+      errorEl.textContent = 'تعذّر الوصول إلى هذا الخادم. تأكد من صحة الرابط واتصالك بالإنترنت.';
+      actionBtn.textContent = 'إعادة الفحص';
+      actionBtn.disabled = false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  let debounceTimer = 0;
+  urlInput.oninput = () => {
+    clearTimeout(debounceTimer);
+    parsed = parseServerInviteInput(urlInput.value);
+    preview = null;
+    previewBox.hidden = true;
+    reqNameField.hidden = true;
+    errorEl.textContent = '';
+    actionBtn.textContent = 'معاينة الخادم';
+    actionBtn.disabled = !parsed;
+    if (parsed) debounceTimer = setTimeout(() => void inspectUrl(), 420);
+  };
+
+  actionBtn.onclick = async () => {
+    if (busy) return;
+    if (!preview) {
+      await inspectUrl();
+      return;
+    }
+    const displayName = reqNameInput.value.trim() || 'عضو جديد';
+    busy = true;
+    actionBtn.disabled = true;
+    actionBtn.textContent = 'نرسل الطلب…';
+    errorEl.textContent = '';
+    try {
+      const deviceId = getDeviceId();
+      try { localStorage.setItem('vantara.device.id', deviceId); } catch {}
+      const res = await fetchImpl(`${parsed.baseUrl}/v1/membership/request`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          deviceId,
+          displayName,
+          inviteToken: parsed.inviteToken || undefined,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body?.error === 'limit_reached' ? 'الخادم ممتلئ (10 حسابات).' : 'تعذّر إرسال الطلب.');
+      }
+
+      const saved = saveServer({
+        id: preview.serverId || undefined,
+        url: parsed.baseUrl,
+        name: preview.name || 'خادم VANTARA',
+        avatarKey: preview.avatarKey ?? null,
+        membershipStatus: body.status === 'APPROVED' ? 'ACTIVE' : 'PENDING',
+        memberToken: body.memberToken ?? null,
+        requestId: body.requestId ?? null,
+      });
+      if (!saved.ok) throw new Error('وصلت للحد الأقصى (5 خوادم محفوظة).');
+
+      dismiss();
+      if (body.status === 'APPROVED') {
+        await onJoinedActive?.(saved.server);
+      } else {
+        await onSavedPending?.(saved.server);
+      }
+    } catch (err) {
+      busy = false;
+      actionBtn.disabled = false;
+      actionBtn.textContent = 'إعادة المحاولة';
+      errorEl.textContent = err?.message || 'حدث خطأ أثناء الانضمام.';
+    }
+  };
+
+  return { close: dismiss };
+}

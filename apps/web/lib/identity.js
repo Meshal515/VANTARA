@@ -39,10 +39,13 @@ const IDENTITIES = [
  * Names and editable profile fields never grant this permission.
  */
 export function canManageDangerZone(sync) {
-  const ownerId = IDENTITIES[0].userId;
-  if (sync?.user?.userId !== ownerId || sync.locked || typeof sync.rows !== 'function') return false;
+  if (!sync?.user?.userId || sync.locked || typeof sync.rows !== 'function') return false;
+  const activeId = sync.user.userId;
+  const isPersonalServer = Boolean(sync.serverId && sync.serverId !== 'ngm-main');
+  if (!isPersonalServer && activeId !== IDENTITIES[0].userId) return false;
+  if (isPersonalServer && IDENTITIES.slice(1).some((i) => i.userId === activeId)) return false;
   return sync.rows('accounts', (row) =>
-    row.user_id === ownerId && row.badge === 'owner' &&
+    row.user_id === activeId && row.badge === 'owner' &&
     row.lifecycle !== 'DELETED' && row.lifecycle !== 'PENDING_DELETE').length === 1;
 }
 

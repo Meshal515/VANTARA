@@ -1,34 +1,32 @@
 /**
- * «من يتابع؟» — شاشة اختيار الحساب، بتصميم v35.
- *
- * اختيار الحساب **هو** تسجيل الدخول. لا كلمة مرور ولا معرّف يُكتب. الـPIN
- * اختياري لكل حساب (الإعدادات ← الخصوصية): من وضعه يُسأل عنه هنا، والبقية
- * يدخلون بلمسة كما كانوا.
- *
- *   فتح التطبيق → صور الحسابات → سحب → «متابعة» → (PIN إن وُجد) → داخل.
- *
- * «+» الزجاجي يضيف حسابًا (صورة، اسم، اسم مستخدم). يختفي عند عشرة حسابات،
- * والخادم هو من يفرض العشرة فعلًا.
- *
- * الخلفية حريرٌ يأخذ لونه من صورة الحساب الذي في المنتصف، والشعار يتلوّن
- * معه. والحساب المستخدم الآن على جهاز آخر مقفل (انظر `gate-policy.js`) —
- * إلا حساب هذا الجهاز نفسه، فالخروج ثم العودة لا يقفل صاحبه خارج حسابه.
+ * VANTARA — واجهات «من يتابع؟» الأربع المبنية على المحرك المشترك الواحد (`gate-carousel.js`):
+ * 1) `screenAccounts` — حسابات الخادم الحالي
+ * 2) `screenServersGate` — اختيار الخوادم (مع Snapshot المحلي و +N للأعضاء)
+ * 3) `screenLocalAccountsGate` — الحسابات المحلية المستقلة
+ * 4) `screenSavedAccountsGate` — «تبديل بين حساباتي» (السحابية عبر الخوادم + المحلية برمز الجهاز)
  */
 
 import { gateEntry, rememberGateAccount, rememberedGateAccount } from '../lib/gate-policy.js';
-import { cachedSilkPalette, createSilk, followImage, silkPaletteForSrc } from '../lib/silk.js';
-import { logoColorFromPalette, rgb01ToHex, silkPaletteFor } from '../lib/silk-palette.js';
-import { openAddAccount } from './add-account.js';
+import {
+  MAX_LOCAL_ACCOUNTS,
+  MAX_QUICK_SWITCH_ACCOUNTS,
+  MAX_SAVED_SERVERS,
+  addQuickAccount,
+  listLocalAccounts,
+  listQuickAccounts,
+  listSavedServers,
+  removeQuickAccount,
+  removeServerFromDevice,
+} from '../lib/residency.js';
+import { hashLocalPin, openAddAccount } from './add-account.js';
+import {
+  DEVICE_BADGE_SVG,
+  LOCK_SVG,
+  el,
+  mountGateCarousel,
+} from './gate-carousel.js';
 import { pinPad } from './pin-pad.js';
 
-const el = (tag, className, text) => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-};
-
-/** «قبل 32 دقيقة» بلا مكتبة تواريخ. */
 function agoLabel(timestamp) {
   if (!timestamp) return 'لم يدخل بعد';
   const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60_000));
@@ -46,29 +44,6 @@ function statusLine(account) {
   return agoLabel(account.lastSeenAt);
 }
 
-const PLUS_SVG =
-  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" ' +
-  'stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>';
-
-const LOCK_SVG =
-  '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" ' +
-  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect>' +
-  '<path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>';
-
-function readableSrc(src) {
-  try {
-    const u = new URL(src, location.href);
-    return u.origin === location.origin || u.pathname.startsWith('/v1/media/');
-  } catch {
-    return false;
-  }
-}
-
-/** اللوحة الفورية: المحفوظة من تحليل سابق للصورة، وإلا لون الحساب أو اسمه. */
-function immediatePalette(account) {
-  return cachedSilkPalette(account.avatarKey) ?? silkPaletteFor(account);
-}
-
 function storageFailure(error) {
   return error?.code === 'device_storage_unavailable' || error?.code === 'session_storage_full' || error?.name === 'QuotaExceededError' || error?.name === 'SecurityError';
 }
@@ -77,288 +52,204 @@ function networkFailure(error) {
   return error?.stage === 'session_transport' || error?.name === 'AbortError' || error?.name === 'TimeoutError';
 }
 
-/** فشل الوصول نفسه (لا نت، أو الخادم لا يرد): ليس ردًّا من الخادم برفض. */
 export function unreachable(error, online = typeof navigator === 'undefined' ? true : navigator.onLine !== false) {
   if (!online) return true;
   return !/^http_\d+$/.test(String(error?.message ?? ''));
 }
 
-export async function screenAccounts({ sync, mount, onSignedIn, onLocal = null }) {
-  const gate = el('main', 'gate');
-  const backdrop = el('div', 'gate__backdrop');
-  const canvas = el('canvas', 'gate__canvas');
-  backdrop.append(canvas);
-  backdrop.setAttribute('aria-hidden', 'true');
-  const shade = el('div', 'gate__shade');
-  shade.setAttribute('aria-hidden', 'true');
+/** نافذة أنيقة لكلمة المرور أو مفتاح استرداد VANTARA Trust عند اختيار حساب محمي بكلمة مرور. */
+function openPasswordDialog({ account, sync, onSuccess, onCancel }) {
+  const root = el('div', 'vacct vacct--in');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  const panel = el('form', 'vacct__panel');
+  panel.noValidate = true;
 
-  const inner = el('section', 'gate__inner');
-  const brand = el('header', 'gate__brand');
-  brand.setAttribute('aria-label', 'VANTARA');
-  const logo = el('div', 'gate__logo-mark');
-  logo.setAttribute('aria-hidden', 'true');
-  brand.append(logo, el('h1', 'gate__question', 'من يتابع؟'));
+  const head = el('div', 'vacct__head');
+  const headText = el('div', 'vacct__head-text');
+  headText.append(
+    el('h2', 'vacct__title', account.displayName),
+    el('p', 'vacct__subtitle', 'أدخل كلمة مرور الحساب للمتابعة على هذا الجهاز'),
+  );
+  const close = el('button', 'vacct__close', '✕');
+  close.type = 'button';
+  head.append(headText, close);
 
-  const flow = el('div', 'gate-flow');
-  flow.tabIndex = 0;
-  flow.setAttribute('role', 'listbox');
-  flow.setAttribute('aria-label', 'اختر حسابك');
-  const stage = el('div', 'gate-flow__stage');
-  flow.append(stage);
+  const field = el('label', 'vacct__field');
+  field.append(el('span', 'vacct__label', 'كلمة المرور'));
+  const input = el('input', 'vacct__input');
+  input.type = 'password';
+  input.dir = 'ltr';
+  input.placeholder = '••••••••';
+  field.append(input);
 
-  const caption = el('div', 'gate__caption');
-  const nameEl = el('h2', 'gate__name', '');
-  const statusEl = el('p', 'gate__status', '');
-  caption.append(nameEl, statusEl);
+  let trustMode = false;
+  const trustToggle = el('button', 'gate__subbtn', 'نسيت كلمة المرور؟ استرداد عبر عضو موثوق');
+  trustToggle.type = 'button';
 
-  const enter = el('button', 'gate__enter');
-  enter.type = 'button';
-  const message = el('p', 'gate__message');
-  const hint = el('div', 'gate__hint', 'اسحب يمينًا أو يسارًا للتبديل');
+  const errorEl = el('p', 'vacct__error');
+  const submit = el('button', 'vacct__create', 'متابعة');
+  submit.type = 'submit';
 
-  inner.append(brand, flow, caption, enter, message, hint);
-  gate.append(backdrop, shade, inner);
-  mount(gate);
+  const dismiss = () => root.remove();
+  close.onclick = () => {
+    dismiss();
+    onCancel?.();
+  };
+  trustToggle.onclick = () => {
+    trustMode = !trustMode;
+    errorEl.textContent = '';
+    input.value = '';
+    if (trustMode) {
+      input.type = 'text';
+      input.placeholder = 'XXXXX-XXXXX';
+      field.firstChild.textContent = 'رمز الاسترداد من عضو تثق به';
+      trustToggle.textContent = 'العودة لإدخال كلمة المرور';
+    } else {
+      input.type = 'password';
+      input.placeholder = '••••••••';
+      field.firstChild.textContent = 'كلمة المرور';
+      trustToggle.textContent = 'نسيت كلمة المرور؟ استرداد عبر عضو موثوق';
+    }
+    input.focus?.();
+  };
 
-  // ───────────────────────── الحسابات ─────────────────────────
+  panel.onsubmit = async (e) => {
+    e.preventDefault();
+    const val = input.value.trim();
+    if (!val) return;
+    submit.disabled = true;
+    errorEl.textContent = '';
+    try {
+      if (trustMode) {
+        const res = await sync.recoverWithTrust({ username: account.username, code: val });
+        dismiss();
+        await onSuccess(res.user);
+      } else {
+        const user = await sync.signIn(account.userId, { password: val });
+        dismiss();
+        await onSuccess(user);
+      }
+    } catch (err) {
+      submit.disabled = false;
+      errorEl.textContent = err?.code === 'password_wrong'
+        ? 'كلمة المرور غير صحيحة.'
+        : err?.code === 'password_locked'
+          ? 'تم قفل المحاولات مؤقتًا. انتظر قليلًا.'
+          : err?.code === 'recovery_invalid'
+            ? 'رمز الاسترداد غير صحيح أو منتهي الصلاحية.'
+            : 'تعذّر التحقق. تأكد من الاتصال وحاول مجددًا.';
+    }
+  };
 
+  panel.append(head, field, trustToggle, errorEl, submit);
+  root.append(panel);
+  document.body.append(root);
+  setTimeout(() => input.focus?.(), 60);
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 1. شاشة حسابات الخادم الحالي («من يتابع؟»)
+// ═════════════════════════════════════════════════════════════════════════════
+
+export async function screenAccounts({
+  sync,
+  mount,
+  onSignedIn,
+  onLocal = null,
+  onBack = null,
+  onExitServer = null,
+}) {
+  // جلب القائمة أولًا؛ عند عدم الاتصال نعرض رسالة هادئة مع خيار محلي أو رجوع
   let accounts = [];
   try {
     accounts = await sync.accounts();
   } catch (error) {
-    // بلا إنترنت: الحسابات في الخادم، لكن ما على الجهاز (التحميلات) لا يحتاجه. ندخل إليه مباشرة
-    // بدل طريق مسدود؛ والعودة لاختيار الحساب حين يرجع الاتصال.
     if (onLocal && unreachable(error)) {
       void onLocal();
       return () => {};
     }
-    hint.hidden = true;
-    message.classList.add('gate__message--error');
-    message.textContent = 'تعذّر الوصول إلى الخادم. تحقّق من الاتصال.';
+    const fallback = mountGateCarousel({
+      mount,
+      question: 'من يتابع؟',
+      items: [],
+      emptyTitle: 'تعذّر الوصول إلى الخادم',
+      emptySubtitle: 'تحقّق من الاتصال بالإنترنت أو انتقل لوضعك المحلي.',
+      onBack,
+    });
+    fallback.message.textContent = 'تعذّر الوصول إلى الخادم.';
     if (onLocal) {
-      enter.innerHTML = '<span>على جهازي</span>';
-      enter.setAttribute('aria-label', 'افتح ما على جهازك من تحميلات');
-      enter.addEventListener('click', () => void onLocal(), { once: true });
-    } else enter.hidden = true;
-    return () => {};
-  }
-  if (accounts.length === 0) {
-    message.textContent = 'لا توجد حسابات.';
-    return () => {};
-  }
-
-  // «+» زجاجي: حساب جديد بثلاث خانات، ثم دخول مباشر إليه
-  if (accounts.length < sync.accountsLimit) {
-    const add = el('button', 'gate__add');
-    add.type = 'button';
-    add.setAttribute('aria-label', 'إضافة حساب');
-    add.innerHTML = PLUS_SVG;
-    add.onclick = () => {
-      if (busy) return;
-      openAddAccount({
-        sync,
-        onCreated: async (user) => {
-          rememberGateAccount(user.userId);
-          await onSignedIn(user);
-        },
-      });
-    };
-    gate.append(add);
+      fallback.enter.hidden = false;
+      fallback.enter.innerHTML = '<span>المتابعة محليًا</span>';
+      fallback.enter.onclick = () => void onLocal();
+    }
+    return fallback.teardown;
   }
 
   const remembered = rememberedGateAccount();
-  // يبدأ من حساب هذا الجهاز: الفتح التالي لمسة واحدة لا سحبًا
   const startAt = Math.max(0, accounts.findIndex((a) => a.userId === remembered));
-
-  const silk = createSilk(canvas, immediatePalette(accounts[startAt]));
-  const tint = (palette) => {
-    silk.setPalette(palette);
-    gate.style.setProperty('--gate-logo', logoColorFromPalette(palette));
-  };
-
-  // ───────────────────────── البطاقات ─────────────────────────
-
-  const followers = [];
-  const faces = accounts.map((account, index) => {
-    const card = el('div', 'gate-card');
-    card.dataset.index = String(index);
-    card.setAttribute('role', 'option');
-    const face = el('div', 'gate-card__face');
-    const fallbackFace = () => {
-      const p = immediatePalette(account);
-      const initial = el('div', 'gate-card__avatar', [...String(account.displayName || '؟')][0] || '؟');
-      initial.style.background =
-        `linear-gradient(150deg,${rgb01ToHex(p[3])},${rgb01ToHex(p[2])} 56%,${rgb01ToHex(p[1])})`;
-      face.replaceChildren(initial);
-    };
-    if (account.avatarKey) {
-      const img = el('img', 'gate-card__avatar');
-      img.alt = '';
-      img.decoding = 'async';
-      img.draggable = false;
-      img.addEventListener('error', fallbackFace, { once: true });
-      // صورة تُقرأ بكسلاتها (أصلنا أو خادم الوسائط): الحرير يتبعها إن تحركت
-      if (readableSrc(account.avatarKey)) img.crossOrigin = 'anonymous';
-      img.src = account.avatarKey;
-      // متحركة: تتحرك في بطاقتها دائمًا، والحرير يتبعها وهي المختارة فقط
-      if (img.crossOrigin) {
-        followers.push(followImage(img, (palette) => {
-          if (accounts[currentIndex] === account) tint(palette);
-        }));
-      }
-      void silkPaletteForSrc(account.avatarKey).then((palette) => {
-        if (palette && accounts[currentIndex] === account) tint(palette);
-      });
-      face.append(img);
-    } else {
-      fallbackFace();
-    }
-    card.append(face);
-    if (account.active) card.append(el('span', 'gate-card__live'));
-    if (account.pinDigits) {
-      const pin = el('span', 'gate-card__pin');
-      pin.innerHTML = LOCK_SVG;
-      pin.setAttribute('aria-label', 'محمي برمز');
-      card.append(pin);
-    }
-    stage.append(card);
-    return card;
-  });
-
-  // ───────────────────────── الحركة (v35) ─────────────────────────
-
   let busy = false;
-  let pos = startAt;
-  let target = startAt;
-  let currentIndex = -1;
-  let raf = null;
-  let drag = null;
-  let width = 150;
-
-  const count = accounts.length;
-  const wrappedOffset = (i, v) => {
-    let o = (((i - v) % count) + count) % count;
-    if (o > count / 2) o -= count;
-    return o;
-  };
-  const indexAt = (v) => ((Math.round(v) % count) + count) % count;
-
-  function paint() {
-    const pitch = width * 1.04;
-    faces.forEach((card, i) => {
-      const o = wrappedOffset(i, pos);
-      const d = Math.abs(o);
-      const r = Math.pow(d, 0.58);
-      const tilt = Math.min(38 * r, 68) * Math.sign(o);
-      const scale = Math.max(0.68, 1 - 0.12 * d);
-      card.style.transform =
-        `translate(-50%,-50%) translateX(${o * pitch}px) translateZ(${-0.42 * width * r}px) ` +
-        `rotateY(${-tilt}deg) scale(${scale})`;
-      const edge = Math.min(1, Math.max(0, (count / 2 - d) / 0.5));
-      card.style.opacity = String(Math.max(0, 1 - 0.16 * d) * (count === 1 ? 1 : edge));
-      card.style.zIndex = String(100 - Math.round(d * 10));
-      card.classList.toggle('gate-card--center', d < 0.5);
-      card.setAttribute('aria-selected', d < 0.5 ? 'true' : 'false');
-    });
-  }
-
-  function updateSelected(force = false) {
-    const i = indexAt(pos);
-    if (!force && i === currentIndex) return;
-    currentIndex = i;
-    const account = accounts[i];
-    const { locked } = gateEntry(account, remembered);
-    nameEl.textContent = account.displayName;
-    statusEl.textContent = statusLine(account);
-    statusEl.classList.toggle('gate__status--live', Boolean(account.active));
-    enter.disabled = locked || busy;
-    enter.classList.toggle('gate__enter--locked', locked);
-    enter.innerHTML = locked
-      ? `<span class="gate__enter-lock">${LOCK_SVG}</span><span>متابعة</span>`
-      : '<span>متابعة</span>';
-    enter.setAttribute('aria-label', locked ? `حساب ${account.displayName} مستخدم الآن` : `متابعة بحساب ${account.displayName}`);
-    message.classList.remove('gate__message--error');
-    message.textContent = locked ? 'مستخدم الآن على جهاز آخر.' : '';
-    tint(immediatePalette(account));
-  }
-
-  function settle(to) {
-    if (raf !== null) cancelAnimationFrame(raf);
-    target = to;
-    const step = () => {
-      const rem = target - pos;
-      if (Math.abs(rem) < 0.0004) {
-        pos = target;
-        paint();
-        updateSelected(true);
-        raf = null;
-        return;
-      }
-      pos += rem * 0.16;
-      paint();
-      updateSelected();
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-  }
-
-  const nudge = (by) => settle(Math.round(target) + by);
-
-  function measure() {
-    const first = faces[0];
-    if (!first) return;
-    // عرض التخطيط لا المرسوم: getBoundingClientRect يشمل تصغير البطاقة ودورانها، فكانت المسافة
-    // تتبع أي حساب يقع أولًا (قريبة مرة وبعيدة مرة)
-    width = first.offsetWidth || 150;
-    paint();
-  }
-
-  flow.addEventListener('pointerdown', (e) => {
-    if (raf !== null) {
-      cancelAnimationFrame(raf);
-      raf = null;
-    }
-    flow.setPointerCapture?.(e.pointerId);
-    target = pos;
-    drag = { id: e.pointerId, x: e.clientX, pos, v: 0, t: performance.now(), moved: 0 };
-  });
-  flow.addEventListener('pointermove', (e) => {
-    if (!drag || drag.id !== e.pointerId) return;
-    const pitch = width * 1.04;
-    const now = performance.now();
-    const before = pos;
-    const dx = e.clientX - drag.x;
-    drag.moved = Math.max(drag.moved, Math.abs(dx));
-    // الاتجاه كما في v35: السحب لليسار يُحضر التالي في واجهة RTL
-    pos = drag.pos - dx / pitch;
-    drag.v = ((pos - before) / Math.max(now - drag.t, 1)) * 1000;
-    drag.t = now;
-    paint();
-    updateSelected();
-  });
-  const endDrag = (e) => {
-    if (!drag || drag.id !== e.pointerId) return;
-    const wasDrag = drag.moved > 6;
-    const carried = Math.max(-2, Math.min(2, drag.v * 0.18));
-    drag = null;
-    settle(Math.round(pos + carried));
-    if (!wasDrag && e.target.closest?.('.gate-card--center')) void chooseCurrent();
-  };
-  flow.addEventListener('pointerup', endDrag);
-  flow.addEventListener('pointercancel', endDrag);
-  flow.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') nudge(1);
-    else if (e.key === 'ArrowRight') nudge(-1);
-    else if (e.key === 'Enter' || e.key === ' ') void chooseCurrent();
-    else return;
-    e.preventDefault();
-  });
-
-  const resizeObserver = new ResizeObserver(measure);
-  resizeObserver.observe(stage);
-
-  // ───────────────────────── الدخول ─────────────────────────
+  let approvalTimer = 0;
+  let approval = null;
   let authenticated = null;
+
+  const openCreator = () => {
+    if (busy) return;
+    openAddAccount({
+      sync,
+      mode: 'server',
+      existingAccounts: accounts,
+      onCreated: async (user) => {
+        rememberGateAccount(user.userId);
+        await onSignedIn(user);
+      },
+    });
+  };
+
+  const subActions = [];
+  if (onExitServer) {
+    subActions.push({ label: 'الخروج من الخادم', run: () => onExitServer() });
+  }
+
+  const carousel = mountGateCarousel({
+    mount,
+    question: 'من يتابع؟',
+    ariaLabel: 'اختر حسابك',
+    items: accounts,
+    startAt,
+    emptyTitle: 'لا توجد حسابات بعد',
+    emptySubtitle: 'اضغط على + لإنشاء أول حساب في هذا الخادم',
+    onEmptyPlus: openCreator,
+    onAdd: accounts.length < sync.accountsLimit ? openCreator : null,
+    addLabel: 'إضافة حساب',
+    onBack,
+    backLabel: 'الخوادم',
+    subActions,
+    decorateCard(card, account) {
+      if (account.active) card.append(el('span', 'gate-card__live'));
+      if (account.pinDigits) {
+        const pin = el('span', 'gate-card__pin');
+        pin.innerHTML = LOCK_SVG;
+        pin.setAttribute('aria-label', 'محمي برمز');
+        card.append(pin);
+      }
+    },
+    renderSelected(account, ui) {
+      const { locked } = gateEntry(account, remembered);
+      ui.nameEl.textContent = account.displayName;
+      ui.statusEl.textContent = statusLine(account);
+      ui.statusEl.classList.toggle('gate__status--live', Boolean(account.active));
+      ui.enter.disabled = locked || busy;
+      ui.enter.classList.toggle('gate__enter--locked', locked);
+      ui.enter.innerHTML = locked
+        ? `<span class="gate__enter-lock">${LOCK_SVG}</span><span>متابعة</span>`
+        : '<span>متابعة</span>';
+      ui.enter.setAttribute('aria-label', locked ? `حساب ${account.displayName} مستخدم الآن` : `متابعة بحساب ${account.displayName}`);
+      ui.message.classList.remove('gate__message--error');
+      ui.message.textContent = locked ? 'مستخدم الآن على جهاز آخر.' : '';
+    },
+    onChoose: (account) => chooseAccount(account),
+  });
 
   async function openSignedIn(account, user) {
     authenticated = { accountId: account.userId, user };
@@ -367,21 +258,22 @@ export async function screenAccounts({ sync, mount, onSignedIn, onLocal = null }
       await onSignedIn(user);
     } catch {
       busy = false;
-      enter.disabled = false;
-      message.classList.add('gate__message--error');
-      message.textContent = 'تم تسجيل الدخول، لكن تعذّر فتح الرئيسية. اضغط متابعة لإعادة المحاولة.';
-      if (!gate.isConnected) mount(gate);
+      carousel.enter.disabled = false;
+      carousel.message.classList.add('gate__message--error');
+      carousel.message.textContent = 'تم تسجيل الدخول، لكن تعذّر فتح الرئيسية. اضغط متابعة لإعادة المحاولة.';
+      if (!carousel.gate.isConnected) mount(carousel.gate);
     }
   }
 
-  async function chooseCurrent() {
-    const account = accounts[currentIndex];
+  async function chooseAccount(account) {
     if (!account || busy || gateEntry(account, remembered).locked) return;
     busy = true;
-    enter.disabled = true;
-    message.classList.remove('gate__message--error');
-    message.textContent = '';
-    if (authenticated?.accountId === account.userId && sync.signedIn && sync.user?.userId === account.userId && !sync.locked) return openSignedIn(account, authenticated.user);
+    carousel.enter.disabled = true;
+    carousel.message.classList.remove('gate__message--error');
+    carousel.message.textContent = '';
+    if (authenticated?.accountId === account.userId && sync.signedIn && sync.user?.userId === account.userId && !sync.locked) {
+      return openSignedIn(account, authenticated.user);
+    }
     authenticated = null;
     if (account.pinDigits) return askPin(account);
     try {
@@ -394,26 +286,37 @@ export async function screenAccounts({ sync, mount, onSignedIn, onLocal = null }
 
   function failed(account, error) {
     busy = false;
-    enter.disabled = false;
+    carousel.enter.disabled = false;
+    if (error?.code === 'password_required') {
+      busy = true;
+      carousel.enter.disabled = true;
+      return openPasswordDialog({
+        account,
+        sync,
+        onSuccess: (user) => openSignedIn(account, user),
+        onCancel: () => {
+          busy = false;
+          carousel.enter.disabled = false;
+        },
+      });
+    }
     if (error?.code === 'device_untrusted' && sync.requestDevice) return void showApproval(account);
     if (error?.code === 'pin_required') {
-      // PIN أُضيف للتو من جهاز آخر: القائمة قديمة، نسأل عنه الآن
       account.pinDigits = error.digits ?? 4;
       return askPin(account);
     }
-    message.classList.add('gate__message--error');
+    carousel.message.classList.add('gate__message--error');
     if (error?.code === 'account_suspended') {
-      message.textContent = 'هذا الحساب موقوف من المالك. كلّمه يرجّعه.';
+      carousel.message.textContent = 'هذا الحساب موقوف من المالك. كلّمه يرجّعه.';
       return;
     }
-    message.textContent = storageFailure(error)
+    carousel.message.textContent = storageFailure(error)
       ? 'تعذّر حفظ الدخول في التخزين المحلي. بياناتك محفوظة؛ لا تمسح بيانات التطبيق.'
       : networkFailure(error)
         ? 'ما فيه اتصال بالخادم. تأكد من النت وحاول مرة ثانية.'
         : 'تعذّر الدخول. حاول مرة أخرى.';
   }
 
-  /** حساب محمي: لوحة PIN فوق الحرير نفسه، والدخول بعد الرمز الصحيح. */
   function askPin(account) {
     let signed = null;
     let deferred = null;
@@ -432,18 +335,21 @@ export async function screenAccounts({ sync, mount, onSignedIn, onLocal = null }
           if (error?.code === 'pin_wrong' || error?.code === 'pin_locked') return { error: error.code, retryAt: error.retryAt };
           if (storageFailure(error)) return { error: 'other', message: 'تعذّر حفظ الدخول في التخزين المحلي. بياناتك محفوظة.' };
           if (networkFailure(error)) return { error: 'network' };
-          // جهاز غير معتمد أو حساب حُذف: اللوحة تُغلق والبوابة تشرح
           deferred = error;
           return { ok: true };
         }
       },
-      // نسيت الرقم: مفتاح استعادة من المالك يدخل مرة ويُزيل الـPIN، فيضع صاحبه رقمًا جديدًا
       forgot: async (key) => {
         try {
+          if (typeof sync.recoverWithTrust === 'function' && key.includes('-') && key.replace(/-/g, '').length === 10) {
+            const out = await sync.recoverWithTrust({ username: account.username, code: key });
+            signed = out.user;
+            return { ok: true };
+          }
           signed = await sync.signIn(account.userId, { resetKey: key });
           return { ok: true };
         } catch (error) {
-          if (error?.code === 'reset_key_wrong') return { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
+          if (error?.code === 'reset_key_wrong' || error?.code === 'recovery_invalid') return { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
           if (error?.code === 'account_suspended') return { message: 'هذا الحساب موقوف. كلّم المالك' };
           if (networkFailure(error)) return { message: 'ما فيه اتصال. حاول مرة ثانية' };
           deferred = error;
@@ -456,35 +362,27 @@ export async function screenAccounts({ sync, mount, onSignedIn, onLocal = null }
       },
       onCancel: () => {
         busy = false;
-        enter.disabled = false;
+        carousel.enter.disabled = false;
       },
     });
   }
 
-  // ─────────────── جوال جديد: رمز يُعتمد مرة، ثم الدخول وحده ───────────────
-  //
-  // السيرفر لا يقبل إلا جوالًا اعتُمد. الجوال الجديد يطلب رمزًا قصيرًا، صاحبه
-  // يرسله لمشعل، ومشعل يعتمده (سير «اعتماد جوال» في GitHub). التطبيق يسأل كل
-  // بضع ثوانٍ، وأول ما يُعتمد يدخل بلا أي لمسة. الرمز وحده لا يفتح شيئًا: مربوط
-  // بهذا الجوال.
-  let approvalTimer = 0;
-  let approval = null;
   async function showApproval(account) {
     clearTimeout(approvalTimer);
     approval?.remove();
     approval = el('div', 'gate-approval');
     approval.setAttribute('role', 'status');
-    approval.append(el('strong', 'gate-approval__title', 'هالجوال جديد'));
-    approval.append(el('p', 'gate-approval__text', 'من أي جوال داخل VANTARA: الإعدادات ← اعتماد جوال جديد، واكتب هالرمز. أول ما يُعتمد تدخل على طول.'));
+    approval.append(el('strong', 'gate-approval__title', 'اعتماد جهاز جديد'));
+    approval.append(el('p', 'gate-approval__text', 'من أي جهاز معتمد داخل الخادم: الإعدادات ← الحسابات والخوادم ← اعتماد جوال جديد، وأدخل هذا الرمز.'));
     const codeEl = el('button', 'gate-approval__code', '····-····');
     codeEl.type = 'button';
     codeEl.setAttribute('aria-label', 'انسخ الرمز');
     const status = el('p', 'gate-approval__status', 'نجهّز الرمز…');
     approval.append(codeEl, status);
-    message.textContent = '';
-    message.classList.remove('gate__message--error');
-    message.after(approval);
-    enter.hidden = true;
+    carousel.message.textContent = '';
+    carousel.message.classList.remove('gate__message--error');
+    carousel.message.after(approval);
+    carousel.enter.hidden = true;
 
     let code = '';
     let expiresAt = 0;
@@ -492,19 +390,19 @@ export async function screenAccounts({ sync, mount, onSignedIn, onLocal = null }
       ({ code, expiresAt } = await sync.requestDevice());
     } catch {
       status.textContent = 'ما قدرنا نطلب رمز. تأكد من النت.';
-      enter.hidden = false;
+      carousel.enter.hidden = false;
       return;
     }
     codeEl.textContent = code;
     codeEl.onclick = async () => {
       try {
         await navigator.clipboard.writeText(code);
-        status.textContent = 'انسخ ✓ — الصقه لمشعل';
+        status.textContent = 'نُسخ ✓ — أدخله من جهاز معتمد';
       } catch {
         status.textContent = 'اضغط مطوّلًا على الرمز وانسخه';
       }
     };
-    status.textContent = 'ننتظر الاعتماد…';
+    status.textContent = 'بانتظار الاعتماد…';
     const poll = async () => {
       if (!approval?.isConnected) return;
       if (Date.now() > expiresAt) {
@@ -521,26 +419,424 @@ export async function screenAccounts({ sync, mount, onSignedIn, onLocal = null }
           status.textContent = 'اعتُمد ✓ — ندخلك…';
           approval.remove();
           approval = null;
-          enter.hidden = false;
-          return void chooseCurrent();
+          carousel.enter.hidden = false;
+          busy = false;
+          return void chooseAccount(account);
         }
       } catch {
-        // انقطاع لحظي: السؤال التالي يكفي
+        // انقطاع لحظي
       }
       approvalTimer = setTimeout(poll, 4000);
     };
     approvalTimer = setTimeout(poll, 4000);
   }
-  enter.addEventListener('click', () => void chooseCurrent());
-
-  measure();
-  updateSelected(true);
 
   return () => {
-    if (raf !== null) cancelAnimationFrame(raf);
-    resizeObserver.disconnect();
-    for (const stop of followers) stop();
     clearTimeout(approvalTimer);
-    silk.destroy();
+    carousel.teardown();
   };
 }
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 2. واجهة اختيار الخوادم (`screenServersGate` — نفس محرك «من يتابع؟»)
+// ═════════════════════════════════════════════════════════════════════════════
+
+function openMembersPopover(server) {
+  const members = Array.isArray(server?.membersPreview) ? server.membersPreview : [];
+  const root = el('div', 'vacct vacct--in');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  const panel = el('div', 'vacct__panel');
+  const head = el('div', 'vacct__head');
+  const headText = el('div', 'vacct__head-text');
+  headText.append(
+    el('h2', 'vacct__title', `أعضاء ${server.name}`),
+    el('p', 'vacct__subtitle', `${server.memberCount || members.length} أعضاء مصرح بعرضهم`),
+  );
+  const close = el('button', 'vacct__close', '✕');
+  close.type = 'button';
+  close.onclick = () => root.remove();
+  head.append(headText, close);
+
+  const list = el('div', 'vacct__fields');
+  for (const m of members) {
+    const row = el('div', 'vacct__sec-item');
+    row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 12px';
+    const av = el('div', 'gate-members__mini');
+    av.style.cssText = 'width:36px;height:36px;margin:0;flex:none';
+    if (m.avatarKey) {
+      const img = el('img');
+      img.src = m.avatarKey;
+      img.alt = '';
+      img.onerror = () => {
+        img.remove();
+        av.textContent = [...String(m.displayName || '؟')][0] || '؟';
+      };
+      av.append(img);
+    } else {
+      av.textContent = [...String(m.displayName || '؟')][0] || '؟';
+    }
+    row.append(av, el('strong', null, m.displayName));
+    list.append(row);
+  }
+  panel.append(head, list);
+  root.append(panel);
+  root.addEventListener('click', (e) => {
+    if (e.target === root) root.remove();
+  });
+  document.body.append(root);
+}
+
+function openServerAddChoice({ onJoinServer, onCreateServer }) {
+  const root = el('div', 'vacct vacct--in');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  const panel = el('div', 'vacct__panel');
+  const head = el('div', 'vacct__head');
+  const headText = el('div', 'vacct__head-text');
+  headText.append(
+    el('h2', 'vacct__title', 'إضافة خادم'),
+    el('p', 'vacct__subtitle', 'انضم إلى خادم صديقك أو أنشئ خادمك المجاني الخاص'),
+  );
+  const close = el('button', 'vacct__close', '✕');
+  close.type = 'button';
+  close.onclick = () => root.remove();
+  head.append(headText, close);
+
+  const joinBtn = el('button', 'vacct__sec-item');
+  joinBtn.type = 'button';
+  joinBtn.style.cssText = 'width:100%;text-align:start;cursor:pointer;border:0;color:inherit';
+  const joinCopy = el('div', 'vacct__sec-copy');
+  joinCopy.append(el('strong', null, 'الانضمام إلى خادم'), el('small', null, 'عبر لصق رابط الدعوة أو مسح رمز QR'));
+  joinBtn.append(joinCopy);
+  joinBtn.onclick = () => {
+    root.remove();
+    onJoinServer?.();
+  };
+
+  const createBtn = el('button', 'vacct__sec-item');
+  createBtn.type = 'button';
+  createBtn.style.cssText = 'width:100%;text-align:start;cursor:pointer;border:0;color:inherit';
+  const createCopy = el('div', 'vacct__sec-copy');
+  createCopy.append(el('strong', null, 'إنشاء خادم جديد'), el('small', null, 'خادمك الشخصي المجاني على Cloudflare خطوة بخطوة'));
+  createBtn.append(createCopy);
+  createBtn.onclick = () => {
+    root.remove();
+    onCreateServer?.();
+  };
+
+  panel.append(head, joinBtn, createBtn);
+  root.append(panel);
+  root.addEventListener('click', (e) => {
+    if (e.target === root) root.remove();
+  });
+  document.body.append(root);
+}
+
+export function screenServersGate({
+  mount,
+  activeServerId = null,
+  onEnterServer,
+  onJoinServer,
+  onCreateServer,
+  onBack = null,
+  onRefreshGate = null,
+}) {
+  const servers = listSavedServers();
+  const startAt = Math.max(0, servers.findIndex((s) => s.id === activeServerId));
+  const canAddMore = servers.length < MAX_SAVED_SERVERS;
+  const triggerAdd = () => openServerAddChoice({ onJoinServer, onCreateServer });
+
+  const subActions = servers.length > 0
+    ? [
+        {
+          label: 'إزالة الخادم من الجهاز',
+          danger: true,
+          run: (srv) => {
+            if (!srv) return;
+            removeServerFromDevice(srv.id);
+            onRefreshGate?.();
+          },
+        },
+      ]
+    : [];
+
+  const carousel = mountGateCarousel({
+    mount,
+    question: 'الخوادم',
+    ariaLabel: 'اختر الخادم',
+    items: servers,
+    startAt,
+    emptyTitle: 'لا توجد خوادم محفوظة',
+    emptySubtitle: 'اضغط على + للانضمام إلى خادم أو إنشاء خادمك الشخصي',
+    onEmptyPlus: triggerAdd,
+    onAdd: canAddMore ? triggerAdd : null,
+    addLabel: 'إضافة خادم',
+    onBack,
+    backLabel: 'رجوع',
+    subActions,
+    decorateCard(card, srv) {
+      if (srv.membershipStatus === 'ACTIVE' && srv.online !== false) {
+        card.append(el('span', 'gate-card__live'));
+      }
+      if (srv.id === activeServerId) {
+        card.append(el('span', 'gate-card__current-tag', 'النشط'));
+      }
+    },
+    renderSelected(srv, ui) {
+      ui.nameEl.textContent = srv.name;
+      const statusText =
+        srv.membershipStatus === 'PENDING'
+          ? 'بانتظار موافقة الخادم'
+          : srv.membershipStatus === 'ENDED'
+            ? 'انتهت العضوية في هذا الخادم'
+            : srv.stale || srv.online === false
+              ? 'محفوظ محليًا · بلا اتصال حاليًا'
+              : 'متصل';
+      ui.statusEl.textContent = statusText;
+      ui.statusEl.classList.toggle('gate__status--live', srv.membershipStatus === 'ACTIVE' && srv.online !== false);
+
+      // شريط مصغرات الأعضاء (صورتان مصغرتان + دائرة +N لبقية الأعضاء المصرح بعرضهم)
+      ui.extraCaptionEl.replaceChildren();
+      const preview = Array.isArray(srv.membersPreview) ? srv.membersPreview : [];
+      const total = Number(srv.memberCount || preview.length) || 0;
+      if (srv.membershipStatus === 'ACTIVE' && (preview.length > 0 || total > 0)) {
+        const strip = el('div', 'gate-members');
+        const stack = el('div', 'gate-members__stack');
+        for (const m of preview.slice(0, 2)) {
+          const mini = el('span', 'gate-members__mini');
+          if (m.avatarKey) {
+            const img = el('img');
+            img.src = m.avatarKey;
+            img.alt = '';
+            img.onerror = () => {
+              img.remove();
+              mini.textContent = [...String(m.displayName || '؟')][0] || '؟';
+            };
+            mini.append(img);
+          } else {
+            mini.textContent = [...String(m.displayName || '؟')][0] || '؟';
+          }
+          stack.append(mini);
+        }
+        const remaining = Math.max(0, total - Math.min(2, preview.length));
+        if (remaining > 0) {
+          const moreBtn = el('button', 'gate-members__more', `+${remaining}`);
+          moreBtn.type = 'button';
+          moreBtn.setAttribute('aria-label', `عرض كل الأعضاء (${total})`);
+          moreBtn.onclick = () => openMembersPopover(srv);
+          stack.append(moreBtn);
+        }
+        strip.append(stack, el('span', 'gate-members__count', `${total} أعضاء`));
+        ui.extraCaptionEl.append(strip);
+      }
+
+      const canEnter = srv.membershipStatus === 'ACTIVE';
+      ui.enter.disabled = !canEnter;
+      ui.enter.classList.toggle('gate__enter--locked', !canEnter);
+      ui.enter.innerHTML = canEnter ? '<span>دخول الخادم</span>' : `<span>${srv.membershipStatus === 'PENDING' ? 'بانتظار الموافقة' : 'انتهت العضوية'}</span>`;
+    },
+    onChoose: (srv) => {
+      if (srv?.membershipStatus === 'ACTIVE') onEnterServer?.(srv);
+    },
+  });
+
+  return carousel.teardown;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 3. شاشة الحسابات المحلية المستقلة (`screenLocalAccountsGate`)
+// ═════════════════════════════════════════════════════════════════════════════
+
+export function screenLocalAccountsGate({
+  mount,
+  activeLocalUserId = null,
+  onSelectLocalAccount,
+  onBack = null,
+  onRefreshGate = null,
+}) {
+  const locals = listLocalAccounts();
+  const startAt = Math.max(0, locals.findIndex((a) => a.userId === activeLocalUserId));
+  const canAdd = locals.length < MAX_LOCAL_ACCOUNTS;
+
+  const openLocalCreator = () => {
+    openAddAccount({
+      mode: 'local',
+      onCreated: async (account) => {
+        await onSelectLocalAccount?.(account);
+      },
+    });
+  };
+
+  const carousel = mountGateCarousel({
+    mount,
+    question: 'من يتابع؟',
+    ariaLabel: 'اختر حسابك المحلي',
+    items: locals,
+    startAt,
+    emptyTitle: 'لا توجد حسابات محلية بعد',
+    emptySubtitle: 'اضغط على + لإنشاء حساب محلي مستقل على جهازك',
+    onEmptyPlus: openLocalCreator,
+    onAdd: canAdd ? openLocalCreator : null,
+    addLabel: 'إضافة حساب محلي',
+    onBack,
+    backLabel: 'رجوع',
+    decorateCard(card, acc) {
+      if (acc.userId === activeLocalUserId) {
+        card.append(el('span', 'gate-card__current-tag', 'الحالي'));
+      }
+      if (acc.pinDigits) {
+        const pin = el('span', 'gate-card__pin');
+        pin.innerHTML = LOCK_SVG;
+        card.append(pin);
+      }
+    },
+    renderSelected(acc, ui) {
+      ui.nameEl.textContent = acc.displayName;
+      ui.statusEl.textContent = 'محليًا · على هذا الجهاز';
+      ui.enter.disabled = false;
+      ui.enter.innerHTML = '<span>متابعة</span>';
+    },
+    onChoose: async (acc) => {
+      if (!acc) return;
+      if (acc.pinDigits && acc.pinHash) {
+        pinPad({
+          mode: 'enter',
+          digits: acc.pinDigits,
+          title: acc.displayName,
+          subtitle: 'اكتب رمز الحساب المحلي',
+          avatar: acc.avatarKey || null,
+          initial: [...String(acc.displayName || '؟')][0],
+          submit: async (pin) => {
+            const hashed = await hashLocalPin(pin);
+            if (hashed !== acc.pinHash) return { error: 'pin_wrong' };
+            return { ok: true };
+          },
+          onDone: () => void onSelectLocalAccount?.(acc),
+        });
+        return;
+      }
+      await onSelectLocalAccount?.(acc);
+    },
+  });
+
+  void onRefreshGate;
+  return carousel.teardown;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 4. «تبديل بين حساباتي» (`screenSavedAccountsGate` — السحابية + المحلية في «من يتابع؟»)
+// ═════════════════════════════════════════════════════════════════════════════
+
+export function screenSavedAccountsGate({
+  mount,
+  activeServerId = null,
+  activeUserId = null,
+  onSelectCloudAccount,
+  onSelectLocalAccount,
+  onAddAccountToQuickSwitch = null,
+  onBack = null,
+  onRefreshGate = null,
+}) {
+  const cloudItems = listQuickAccounts().map((acc) => ({
+    ...acc,
+    kind: 'cloud',
+    isCurrent: acc.serverId === activeServerId && acc.userId === activeUserId,
+  }));
+  const localItems = listLocalAccounts().map((acc) => ({
+    ...acc,
+    kind: 'local',
+    serverName: 'محليًا',
+    isCurrent: !activeServerId && acc.userId === activeUserId,
+  }));
+  const allItems = [...cloudItems, ...localItems];
+  const startAt = Math.max(0, allItems.findIndex((x) => x.isCurrent));
+  const canAddMore = cloudItems.length < MAX_QUICK_SWITCH_ACCOUNTS || localItems.length < MAX_LOCAL_ACCOUNTS;
+
+  const subActions = [
+    {
+      label: 'إزالة من القائمة',
+      run: (item) => {
+        if (!item || item.kind !== 'cloud') return;
+        removeQuickAccount(item.serverId, item.userId);
+        onRefreshGate?.();
+      },
+    },
+  ];
+
+  const carousel = mountGateCarousel({
+    mount,
+    question: 'حساباتي',
+    ariaLabel: 'تبديل بين حساباتي',
+    items: allItems,
+    startAt,
+    emptyTitle: 'لا توجد حسابات محفوظة للتبديل السريع',
+    emptySubtitle: 'اضغط على + لإضافة حساب من خوادمك أو إنشاء حساب محلي',
+    onEmptyPlus: onAddAccountToQuickSwitch,
+    onAdd: canAddMore ? onAddAccountToQuickSwitch : null,
+    addLabel: 'إضافة حساب للتبديل السريع',
+    onBack,
+    backLabel: 'رجوع',
+    subActions,
+    decorateCard(card, item) {
+      if (item.isCurrent) {
+        card.append(el('span', 'gate-card__current-tag', 'الحالي'));
+      }
+      // شارة صغيرة متناسقة: أفاتار الخادم للحساب السحابي، أو رمز الجهاز للحساب المحلي!
+      const subBadge = el('span', 'gate-card__sub-badge');
+      if (item.kind === 'local') {
+        subBadge.innerHTML = DEVICE_BADGE_SVG;
+        subBadge.title = 'حساب محلي';
+      } else if (item.serverAvatarKey) {
+        const img = el('img');
+        img.src = item.serverAvatarKey;
+        img.alt = item.serverName || '';
+        img.onerror = () => {
+          img.remove();
+          subBadge.textContent = [...String(item.serverName || 'خ')][0] || 'خ';
+        };
+        subBadge.append(img);
+      } else {
+        subBadge.textContent = [...String(item.serverName || 'خ')][0] || 'خ';
+      }
+      card.append(subBadge);
+    },
+    renderSelected(item, ui) {
+      ui.nameEl.textContent = item.displayName;
+      ui.statusEl.textContent = item.kind === 'local'
+        ? 'محليًا'
+        : item.membershipStatus === 'ENDED'
+          ? `${item.serverName} · انتهت العضوية`
+          : item.serverName;
+      ui.enter.disabled = item.kind === 'cloud' && item.membershipStatus === 'ENDED';
+      ui.enter.innerHTML = item.isCurrent ? '<span>متابعة</span>' : '<span>التبديل لهذا الحساب</span>';
+      // زر «إزالة من القائمة» يظهر فقط للحسابات السحابية المضافة للاختصار (لا يحذف الحساب الحقيقي!)
+      ui.subBar.hidden = item.kind !== 'cloud';
+    },
+    onChoose: async (item) => {
+      if (!item) return;
+      if (item.kind === 'local') {
+        if (item.pinDigits && item.pinHash) {
+          pinPad({
+            mode: 'enter',
+            digits: item.pinDigits,
+            title: item.displayName,
+            subtitle: 'اكتب رمز الحساب المحلي',
+            avatar: item.avatarKey || null,
+            initial: [...String(item.displayName || '؟')][0],
+            submit: async (pin) => ((await hashLocalPin(pin)) === item.pinHash ? { ok: true } : { error: 'pin_wrong' }),
+            onDone: () => void onSelectLocalAccount?.(item),
+          });
+          return;
+        }
+        await onSelectLocalAccount?.(item);
+      } else {
+        await onSelectCloudAccount?.(item);
+      }
+    },
+  });
+
+  return carousel.teardown;
+}
+
+export { addQuickAccount };
