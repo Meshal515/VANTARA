@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = 'b063ec98812e0582bfa8f3468576c7a96fc590a2cd45b99c3df541ff82b7f007';
+const SHELL_DIGEST = 'a1ff901a2e9bc425fe9e50ef4d9daeaf3bd43d379feb90ca025432d3242ba538';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -91,6 +91,7 @@ const SHELL = [
   '/icons/pwa-maskable-512.png',
   '/icons/pwa-apple-touch-icon.png',
   '/icons/pwa-favicon-32.png',
+  '/icons/logo-folded.png',
   '/',
   '/app.js',
   '/reader.js',
@@ -126,9 +127,17 @@ const SHELL = [
   '/lib/toast.js',
   '/lib/report.js',
   '/screens/accounts.js',
+  '/screens/gate-carousel.js',
+  '/screens/welcome.js',
+  '/screens/cloudflare-wizard.js',
+  '/screens/join-server.js',
+  '/screens/safe-exit.js',
   '/screens/pin-pad.js',
   '/screens/add-account.js',
   '/screens/sources.js',
+  '/lib/residency.js',
+  '/lib/server-snapshot.js',
+  '/v35/quick-switcher.js',
   '/lib/extension-engine.js',
   '/lib/source-entitlement.js',
   '/lib/catalog.js',

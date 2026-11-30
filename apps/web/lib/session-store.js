@@ -28,18 +28,27 @@ export function createSessionStore() {
       request.onerror = request.onblocked = () => resolve(null);
     } catch { resolve(null); }
   });
-  async function access(value) {
+  async function accessKey(key, value) {
     const db = await database();
     if (!db) return value === undefined ? null : false;
     return new Promise(resolve => {
       try {
         const transaction = db.transaction('session', value === undefined ? 'readonly' : 'readwrite');
         const store = transaction.objectStore('session');
-        const request = value === undefined ? store.get('current') : store.put(value, 'current');
-        transaction.oncomplete = () => resolve(value === undefined ? sessionRecord(request.result) : true);
+        const request = value === undefined ? store.get(key) : store.put(value, key);
+        transaction.oncomplete = () => resolve(value === undefined ? (request.result ?? null) : true);
         transaction.onerror = transaction.onabort = () => resolve(value === undefined ? null : false);
       } catch { resolve(value === undefined ? null : false); }
     });
+  }
+  async function access(value) {
+    const result = await accessKey('current', value);
+    return value === undefined ? sessionRecord(result) : result;
+  }
+  function deviceRecord(value) {
+    if (!value || typeof value.deviceId !== 'string' || value.deviceId.length < 8) return null;
+    if (typeof value.deviceCredential !== 'string' || value.deviceCredential.length < 16) return null;
+    return { deviceId: value.deviceId, deviceCredential: value.deviceCredential };
   }
   return {
     read: () => writes.then(() => access()),
@@ -50,5 +59,14 @@ export function createSessionStore() {
       writes = saved.catch(() => false);
       return saved;
     },
+    readDevice: () => writes.then(() => accessKey('device')).then(deviceRecord),
+    writeDevice(value) {
+      const captured = deviceRecord(value);
+      if (!captured) return Promise.resolve(false);
+      const saved = writes.then(() => accessKey('device', captured));
+      writes = saved.catch(() => false);
+      return saved;
+    },
   };
 }
+

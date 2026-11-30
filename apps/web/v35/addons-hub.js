@@ -758,7 +758,7 @@ export function renderAddonsHub({
     const dup = S.repos[p].find((r) => r.url === url.href); if (dup) { say(`مضاف مسبقًا<button data-y="raOpen" data-id="${esc(p + '|' + dup.id)}">افتحه</button>`, 'err'); hide(); return; }
     say('يفحص…');
     try {
-      const items = await API[p].extensions(url.href);
+      const items = await API[p].extensions(url.href, { preview: true });
       if (tok !== el.raTok || sheetEl !== el) return;
       if (!Array.isArray(items) || !items.length) { say('المستودع فارغ أو ليس ملف مستودع لهذا المزوّد', 'err'); hide(); return; }
       const name = String(ghOwner(url.href) || hostOf(url.href) || 'مستودع').slice(0, 40);
@@ -1064,7 +1064,45 @@ export function renderAddonsHub({
     },
     verify(host, btn) { void verifyHost(host, btn); },
     hubMenu() {
-      sheet(`<div class="y-ttl">نقل الإضافات</div><div class="y-menu"><button data-y="exportAll">${g('share')}صدّر إضافاتي إلى ملف</button><label class="y-menu-file"><input class="y-file" type="file" accept=".json,application/json" data-y="importFile" hidden>${g('file')}استورد ملف «إضافاتي»</label></div>`, { label: 'نقل الإضافات' });
+      sheet(
+        `<div class="y-ttl">نقل الإضافات</div><div class="y-menu">` +
+          `<button data-y="exportAll">${g('share')}صدّر إضافاتي إلى ملف</button>` +
+          `<label class="y-menu-file"><input class="y-file" type="file" accept=".json,application/json" data-y="importFile" hidden>${g('file')}استورد ملف «إضافاتي»</label>` +
+          `<button data-y="transferLocal">${g('update')}انقل إضافاتي المحلية</button>` +
+          `</div>`,
+        { label: 'نقل الإضافات' },
+      );
+    },
+    transferLocal() {
+      const stagedRaw = (() => {
+        try { return localStorage.getItem('vantara.localAddonsTransfer.v1'); } catch { return null; }
+      })();
+      sheet(
+        `<div class="y-ttl">انقل إضافاتي المحلية</div>` +
+          `<p class="y-source-note">انقل إضافاتك ومستودعاتك مباشرة بين حسابك المحلي وحسابات الخوادم على نفس الجهاز دون الحاجة لملف خارجي.</p>` +
+          `<div class="y-menu">` +
+          `<button data-y="stageLocalTransfer">${g('share')}احفظ إضافات هذا الحساب للنقل</button>` +
+          (stagedRaw ? `<button data-y="applyLocalTransfer">${g('check')}طبّق الإضافات المحفوظة هنا</button>` : '') +
+          `</div>`,
+        { label: 'انقل إضافاتي المحلية' },
+      );
+    },
+    async stageLocalTransfer() {
+      try {
+        const d = await collectExtensions({ ...transferContext(), platform: registry.runtimeName || 'pwa' });
+        const total = Object.values(d.native).reduce((t, x) => t + x.extensions.length, 0) + d.addons.length + d.sites.length;
+        if (!total) { toast('لا توجد إضافات مثبتة لحفظها بعد'); return; }
+        localStorage.setItem('vantara.localAddonsTransfer.v1', serialize(d));
+        dismiss();
+        toast(`حُفظت ${total} إضافة للنقل المحلي ✓ بدّل لحسابك الآخر واختر «طبّق الإضافات المحفوظة هنا».`);
+      } catch (e) { toast(fmtErr(e)); }
+    },
+    applyLocalTransfer() {
+      try {
+        const raw = localStorage.getItem('vantara.localAddonsTransfer.v1');
+        if (!raw) { toast('لا توجد إضافات محفوظة للنقل بعد'); return; }
+        showImport(extensionsFromFile(raw));
+      } catch (e) { toast(fmtErr(e)); }
     },
     exportAll() { void showExport(); },
     async saveExport() {

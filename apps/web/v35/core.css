@@ -2301,10 +2301,10 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .sheet-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 150;
+  z-index: 260;
   display: grid;
   place-items: end center;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.72);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--dur) var(--ease);

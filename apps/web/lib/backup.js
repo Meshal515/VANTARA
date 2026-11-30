@@ -158,12 +158,205 @@ export async function restoreBackup(doc, sync, { onProgress = () => {}, batch = 
   onProgress({ done, total: runnable.length });
   for (let i = 0; i < runnable.length; i += batch) {
     for (const [kind, payload] of runnable.slice(i, i + batch)) sync.enqueue(kind, payload, { requireDurable: true });
-    await sync.push({ force: true });
-    if (sync.pendingWrites >= batch) {
-      throw Object.assign(new Error(`توقفت الاستعادة عند ${done} من ${runnable.length}: لا اتصال بالخادم. أعد المحاولة لاحقًا؛ ما استُعيد يبقى ولا يتكرر.`), { code: 'RESTORE_OFFLINE', done, total: runnable.length });
+    if (!sync.localMode) {
+      await sync.push({ force: true });
+      if (sync.pendingWrites >= batch) {
+        throw Object.assign(new Error(`توقفت الاستعادة عند ${done} من ${runnable.length}: لا اتصال بالخادم. أعد المحاولة لاحقًا؛ ما استُعيد يبقى ولا يتكرر.`), { code: 'RESTORE_OFFLINE', done, total: runnable.length });
+      }
     }
     done = Math.min(runnable.length, i + batch);
     onProgress({ done, total: runnable.length });
   }
   return { restored: done, total: runnable.length, skipped: ops.length - runnable.length };
 }
+
+// ───────────────────────── VANTARA Passport v2 (Plain + AES-256-GCM Encrypted + SHA-256 Integrity) ─────────────────────────
+
+export const PASSPORT_FORMAT = 'vantara.passport';
+export const PASSPORT_VERSION = 2;
+const PASSPORT_PBKDF2_ITERATIONS = 120_000;
+const AUTOSAVE_KEY_PREFIX = 'vantara.passport.autosave.v2:';
+
+function bytesToBase64(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function base64ToBytes(b64) {
+  const binary = atob(b64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function deriveAesKey(passphrase, saltBytes, iterations = PASSPORT_PBKDF2_ITERATIONS) {
+  const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+/** يجمع جواز بيانات VANTARA الشامل (يشمل سجل المشاهدات، آخر التحديثات، المكتبة، التقدم، الإعدادات، والإضافات). */
+export async function collectPassport({ sync, extensions = null, latestEntries = null, platform = 'unknown', now = Date.now } = {}) {
+  const base = await collectBackup({ sync, extensions, platform, now });
+  const userId = sync.user.userId;
+  const views = sync
+    .rows('work_views', (r) => r.user_id === userId && !Number(r.removed))
+    .map((r) => ({
+      seriesRef: str(r.series_ref, 200),
+      viewedAt: num(r.viewed_at ?? r.updated_at),
+    }))
+    .filter((x) => x.seriesRef);
+  const payload = {
+    ...base.data,
+    views,
+    latest: Array.isArray(latestEntries) ? latestEntries.slice(0, 2000) : [],
+  };
+  const canonical = JSON.stringify(payload);
+  const sha256 = await sha256Hex(canonical);
+  return {
+    format: PASSPORT_FORMAT,
+    version: PASSPORT_VERSION,
+    exportedAt: base.exportedAt,
+    platform: base.platform,
+    encrypted: false,
+    sha256,
+    data: payload,
+    extensions: base.extensions,
+  };
+}
+
+/** يشفّر جواز VANTARA بـ AES-256-GCM + PBKDF2-SHA256. */
+export async function encryptPassport(passportDoc, passphrase) {
+  const secret = String(passphrase ?? '');
+  if (secret.length < 4) throw new Error('اختر كلمة مرور من 4 أحرف على الأقل لتشفير النسخة');
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveAesKey(secret, salt, PASSPORT_PBKDF2_ITERATIONS);
+  const plaintext = new TextEncoder().encode(JSON.stringify({
+    sha256: passportDoc.sha256,
+    data: passportDoc.data,
+    extensions: passportDoc.extensions ?? null,
+  }));
+  const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+  return {
+    format: PASSPORT_FORMAT,
+    version: PASSPORT_VERSION,
+    exportedAt: passportDoc.exportedAt ?? Date.now(),
+    platform: passportDoc.platform ?? 'unknown',
+    encrypted: true,
+    kdf: { name: 'PBKDF2-SHA256', iterations: PASSPORT_PBKDF2_ITERATIONS, salt: bytesToBase64(salt) },
+    cipher: { name: 'AES-GCM', iv: bytesToBase64(iv), payload: bytesToBase64(new Uint8Array(cipherBuf)) },
+  };
+}
+
+/** يفكّ قراءة وتحقق جواز VANTARA (العادي أو المشفّر أو نسخة v1 القديمة). */
+export async function parsePassport(raw, passphrase = '') {
+  const text = String(raw ?? '');
+  if (text.length > MAX_BYTES) throw new Error('الملف أكبر من 32MB؛ ليس نسخة فانتارا');
+  let doc;
+  try { doc = JSON.parse(text); } catch { throw new Error('الملف ليس JSON صالحًا'); }
+
+  if (doc?.format === FORMAT) {
+    const v1 = parseBackup(text);
+    return { ...v1, format: PASSPORT_FORMAT, version: 1, encrypted: false, data: { ...v1.data, views: [], latest: [] } };
+  }
+  if (doc?.format !== PASSPORT_FORMAT) throw new Error('هذا ليس ملف نسخة VANTARA صالحًا');
+  if (!Number.isInteger(doc.version) || doc.version > PASSPORT_VERSION) {
+    throw new Error('الملف من إصدار أحدث من فانتارا؛ حدّث التطبيق ثم أعد المحاولة');
+  }
+
+  let inner = doc;
+  if (doc.encrypted === true) {
+    if (!passphrase) throw Object.assign(new Error('هذا الملف مشفّر؛ أدخل كلمة مرور فك التشفير'), { code: 'PASSPORT_ENCRYPTED' });
+    try {
+      const salt = base64ToBytes(doc.kdf.salt);
+      const iv = base64ToBytes(doc.cipher.iv);
+      const cipherBytes = base64ToBytes(doc.cipher.payload);
+      const key = await deriveAesKey(passphrase, salt, Number(doc.kdf.iterations) || PASSPORT_PBKDF2_ITERATIONS);
+      const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipherBytes);
+      const decoded = JSON.parse(new TextDecoder().decode(plainBuf));
+      inner = { ...doc, encrypted: false, sha256: decoded.sha256, data: decoded.data, extensions: decoded.extensions };
+    } catch {
+      throw Object.assign(new Error('كلمة مرور فك التشفير غير صحيحة أو الملف تالف'), { code: 'PASSPORT_BAD_PASSWORD' });
+    }
+  }
+
+  if (typeof inner.sha256 === 'string') {
+    const actualHash = await sha256Hex(JSON.stringify(inner.data));
+    if (actualHash !== inner.sha256) {
+      throw Object.assign(new Error('فشل التحقق من سلامة الملف (SHA-256 غير مطابق)'), { code: 'PASSPORT_CORRUPT' });
+    }
+  }
+
+  // Normalize through parseBackup validator for core tables + retain views & latest
+  const normalizedBase = parseBackup(JSON.stringify({
+    format: FORMAT,
+    version: 1,
+    exportedAt: inner.exportedAt,
+    platform: inner.platform,
+    data: inner.data,
+    extensions: inner.extensions,
+  }));
+  const views = list(inner.data?.views)
+    .filter((v) => str(v?.seriesRef, 200))
+    .map((v) => ({ seriesRef: str(v.seriesRef, 200), viewedAt: num(v.viewedAt) }));
+  const latest = list(inner.data?.latest).slice(0, 2000);
+
+  return {
+    format: PASSPORT_FORMAT,
+    version: doc.version,
+    exportedAt: normalizedBase.exportedAt,
+    platform: normalizedBase.platform,
+    encrypted: false,
+    data: { ...normalizedBase.data, views, latest },
+    extensions: normalizedBase.extensions,
+  };
+}
+
+/** حفظ تلقائي محلي قبل الاستعادة أو تبديل الخوادم أو التراجع لضمان صفر فقدان بيانات. */
+export async function saveSafetyPassportSnapshot(spaceKey, sync) {
+  if (!spaceKey || !sync?.user?.userId) return false;
+  try {
+    const doc = await collectPassport({ sync });
+    localStorage.setItem(`${AUTOSAVE_KEY_PREFIX}${spaceKey}`, JSON.stringify(doc));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function readSafetyPassportSnapshot(spaceKey) {
+  if (!spaceKey) return null;
+  try {
+    return localStorage.getItem(`${AUTOSAVE_KEY_PREFIX}${spaceKey}`);
+  } catch {
+    return null;
+  }
+}
+
+/** استعادة جواز VANTARA مع لقطة حماية ذرية واستعادة سجل المشاهدات. */
+export async function restorePassport(passportDoc, sync, { spaceKey = null, onProgress = () => {}, batch = BATCH } = {}) {
+  if (spaceKey) await saveSafetyPassportSnapshot(spaceKey, sync);
+  const res = await restoreBackup(passportDoc, sync, { onProgress, batch });
+  let viewsRestored = 0;
+  for (const v of passportDoc.data?.views ?? []) {
+    const existing = sync.row('work_views', `${sync.user.userId}/${v.seriesRef}`);
+    if (existing && !Number(existing.removed)) continue;
+    sync.enqueue('view.add', { seriesRef: v.seriesRef, viewedAt: v.viewedAt ?? Date.now() }, { requireDurable: true });
+    viewsRestored += 1;
+  }
+  if (!sync.localMode && viewsRestored > 0) await sync.push({ force: true });
+  return { ...res, viewsRestored };
+}
+
