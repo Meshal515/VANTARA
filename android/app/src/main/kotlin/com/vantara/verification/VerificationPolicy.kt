@@ -29,6 +29,19 @@ object VerificationPolicy {
         val left = registrable(a.host) ?: return false
         return left == registrable(b.host)
     }
+
+    /** Trusted Cloudflare challenge/Turnstile hosts allowed during interactive verification. */
+    fun isTrustedChallengeHost(host: String): Boolean {
+        val h = host.lowercase()
+        return h == "challenges.cloudflare.com" || h.endsWith(".challenges.cloudflare.com") ||
+            h == "turnstile.cloudflare.com" || h.endsWith(".turnstile.cloudflare.com")
+    }
+
+    /** Allows Same-Site (eTLD+1) redirects (apex <-> www <-> subdomain) and Cloudflare challenge hosts only. */
+    fun isAllowedVerificationNavigation(current: Endpoint, target: Endpoint?): Boolean {
+        if (target == null) return false
+        return sameSite(current, target) || isTrustedChallengeHost(target.host)
+    }
     /** The public-suffix list when OkHttp has it (on the device), else [registrableFallback]. */
     private fun registrable(host: String): String? =
         runCatching { "https://$host/".toHttpUrl().topPrivateDomain() }.getOrNull() ?: registrableFallback(host)

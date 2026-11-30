@@ -37,9 +37,10 @@ export function tierFromId(sourceId) {
   const id = String(sourceId ?? '');
   if (!id) return MIXED;
   if (adultSource({ id })) return BLOCKED;
-  if (/[#@]/.test(id)) return MIXED;
-  if (!id.includes('.')) return ARABIC;
-  return /\.extension\.ar\./i.test(id) ? ARABIC : MIXED;
+  if (id.includes('@')) return MIXED;
+  const base = id.split('#')[0];
+  if (!base.includes('.')) return ARABIC;
+  return /\.extension\.ar\./i.test(base) ? ARABIC : MIXED;
 }
 
 const tiers = new Map();

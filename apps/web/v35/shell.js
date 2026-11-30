@@ -84,7 +84,7 @@ import { imageLoadingNode, imageFallbackNode } from './image-loading.js';
 import { copyableText, editableText } from './text-actions.js';
 import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
-import { connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
+import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
 import { migrateLatest, mirrorServer } from '../lib/latest-migrate.js';
 import { startLatestRunner } from '../lib/latest-runner.js';
@@ -276,18 +276,22 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // Update Engine: كل فصل يراه أي مسار يُبلَّغ، والخادم يقرّر ما الجديد
   connectUpdates((path, opts) => sync.translation(path, opts));
   connectSourceReports((path, opts) => sync.translation(path, opts));
-  // آخر التحديثات المحلي (المرحلة 3): نسخ ما يراه الحساب اليوم حرفيًا إلى مخزنه الدائم ومثبّتًا (لا تصفير). في الخلفية بعد
-  // جاهزية الحساب وبعد أول رسم؛ قراءة فقط من الخادم، ونقطة استئناف بعد كل صفحة، والمكتمل لا يُعاد.
-  void Promise.resolve(sync.ready).catch(() => {}).then(() => setTimeout(() => {
-    let store; try { store = openLatestStore({ account: sync.user?.userId ?? 'local' }); } catch { return; }
+  // A4 + A3: فتح SQLite المحلي فور الإقلاع (0ms تأخير) وفصل جاهزية العرض المحلي بالكامل عن الشبكة والهجرة،
+  // حتى يظهر السجل المحفوظ في < 100ms ولو في وضع الطيران، مع توجيه الاكتشاف السلبي مباشرة إلى SQLite.
+  (() => {
+    const accountKey = () => (sync.localMode ? `local:${sync.user?.userId ?? 'default'}` : `${sync.serverId || 'default'}:${sync.user?.userId ?? 'local'}`);
+    let store;
+    try { store = openLatestStore({ account: accountKey() }); } catch { return; }
     latestDebugStore = store;
-    const send = (path) => sync.translation(path);
-    let done = false;
-    connectLocalTimeline({ store, ready: () => done, mirror: (section) => mirrorServer({ store, send, section }) });
-    void migrateLatest({ store, send }).then((st) => { done = st.done === true; latestMigrationReady = done; }).catch(() => { /* تكمل في التشغيل التالي من حيث وقفت */ });
-    // المحرك المحلي: والتطبيق مفتوح فقط، بعد اكتمال الهجرة، دورة ثم راحة 30 دقيقة (المرحلة 5)
-    startLatestRunner({ store, ready: () => done, send: (path, opts) => sync.translation(path, opts) });
-  }, 4000));
+    const send = (path, opts) => (sync.localMode ? Promise.resolve(null) : sync.translation(path, opts));
+    connectLocalTimeline({ store, ready: () => true, mirror: (section) => mirrorServer({ store, send, section }) });
+    const runner = startLatestRunner({ store, ready: () => true, send: sync.localMode ? null : send });
+    connectLocalMangaObserver((payload) => runner.observe(payload));
+    void Promise.resolve(sync.ready).catch(() => {}).then(() => {
+      if (sync.localMode) { latestMigrationReady = true; return; }
+      void migrateLatest({ store, send }).then((st) => { latestMigrationReady = st.done === true; }).catch(() => { /* تكمل في التشغيل التالي من حيث وقفت */ });
+    });
+  })();
   onChapters(observeMangaChapters);
   // أجهزة امتلأ تخزينها بكاش الصور (قبل سقفه) تتحرر من أول إقلاع، فتُحفظ الإعدادات من جديد
   try { trimArtCache(); } catch { /* اختياري */ }

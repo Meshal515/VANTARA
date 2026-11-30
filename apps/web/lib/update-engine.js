@@ -217,6 +217,12 @@ function takeListed(sourceId, manga) {
   return hint && Date.now() - hint.at <= LISTED_TTL_MS ? hint.since : null;
 }
 
+let localMangaObserver = null;
+/** يربط الاكتشاف السلبي للمانجا بمحرك SQLite المحلي مباشرة دون طلب شبكة إضافي (A3). */
+export function connectLocalMangaObserver(fn) {
+  localMangaObserver = typeof fn === 'function' ? fn : null;
+}
+
 /** المانجا: كل ما يجلبه محرك الإضافات من فصول (أي مسار). */
 export function observeMangaChapters(sourceId, manga, chapters) {
   const key = normalizeTitle(manga?.title);
@@ -232,7 +238,7 @@ export function observeMangaChapters(sourceId, manga, chapters) {
       .sort(order),
   );
   if (!units.length) return;
-  report({
+  const payload = {
     work: `ext:${key}`,
     section: 'manga',
     kind: 'chapter',
@@ -241,7 +247,11 @@ export function observeMangaChapters(sourceId, manga, chapters) {
     source: { s: sourceId, ...(manga.url ? { u: manga.url } : {}), ...(manga.title ? { t: manga.title } : {}), ...(typeof manga.memo === 'string' && manga.memo ? { m: manga.memo } : {}) },
     units,
     ...(listed ? { listed } : {}),
-  });
+  };
+  if (localMangaObserver) {
+    try { void localMangaObserver(payload); } catch { /* passive local observe never breaks UI */ }
+  }
+  report(payload);
 }
 
 /** أعلى فصل لكل عمل مانجا كما يعرفه الخادم: [مفتاح، فصل]، أو null. */

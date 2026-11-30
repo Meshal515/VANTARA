@@ -713,7 +713,7 @@ class RuntimeHost(
         val value=runCatching { solve(target.toString(),userAgent) }.getOrNull()
             ?.takeIf { VerificationPolicy.clearance("cf_clearance=$it")==it } ?: return false
         val brokerScope=HttpBroker.Scope(scope.family(),scope.packageId(),scope.sourceId(),scope.sessionId(),scope.allowedOrigins())
-        val cookie=Cookie.Builder().name("cf_clearance").value(value).hostOnlyDomain(target.host).path("/").secure().httpOnly().expiresAt(now+1800000).build()
+        val cookie=Cookie.Builder().name("cf_clearance").value(value).hostOnlyDomain(target.host).path("/").secure().httpOnly().expiresAt(now+CLEARANCE_TTL_MS).build()
         vaults.forScope(brokerScope).save(target,listOf(cookie))
         broker.verificationSucceeded(brokerScope,origin)
         android.util.Log.i("VantaraRuntime","SILENT_CLEARANCE:"+target.host)
@@ -730,10 +730,11 @@ class RuntimeHost(
             .copy(userAgent=retry.userAgent,url=retry.url)
         activeVerifications[item.token]=retry;item
     }
-    fun verificationProfile(item: VerificationPending): String = synchronized(lock) {
+    fun verificationProfile(item: VerificationPending, accountScope: String = activeAccountScope): String = synchronized(lock) {
         val retry=activeVerifications[item.token] ?: error("VERIFICATION_EXPIRED")
         checkPackage(retry.owner,retry.installed.packageId(),retry.generation)
-        "runtime_"+digest(retry.scope.sourceId()) // sourceId already includes stable account and package identity.
+        // Explicitly bind accountScope + sessionId + sourceId so two accounts can NEVER share a CloudStream WebView profile.
+        "runtime_"+digest("${accountScope.trim()}::${retry.scope.sessionId()}::${retry.scope.sourceId()}")
     }
     fun cancelVerification(item: VerificationPending) { activeVerifications.remove(item.token) }
     suspend fun completeVerification(item: VerificationPending,clearance: String, cookieOrigin: String): JsonObject {
@@ -753,7 +754,7 @@ class RuntimeHost(
             // المزوّد للثاني بلا كوكي ويُتحدّى من جديد
             for (target in listOf(url, requested).distinctBy { it.host }) {
                 val cookie = Cookie.Builder().name("cf_clearance").value(clearance).hostOnlyDomain(target.host).path("/")
-                    .secure().httpOnly().expiresAt(System.currentTimeMillis()+1800000).build()
+                    .secure().httpOnly().expiresAt(System.currentTimeMillis()+CLEARANCE_TTL_MS).build()
                 vaults.forScope(scope).save(target,listOf(cookie))
             }
             broker.verificationSucceeded(scope,item.origin)
@@ -791,6 +792,8 @@ class RuntimeHost(
         private const val WARM_MAX=3
         private const val WARM_IDLE_MS=90_000L
         /** One provider load (AndroidRuntimeClient.loadProfile: 30 s) plus one operation. */
+        private const val CLEARANCE_TTL_MS=7L*24*3600*1000L
+        @Volatile var activeAccountScope: String = "local:default"
         private const val REPLAY_BUDGET_MS=30_000L+OPERATION_BUDGET_MS
         fun digest(value: String)=digest(value.toByteArray())
         fun digest(bytes: ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

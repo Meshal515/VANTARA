@@ -9,7 +9,7 @@
  */
 import { normalizeTitle } from './catalog.js';
 import { adultManga, ecchiManga, isBlockedKey } from './adult-filter.js';
-import { buildsLibrary } from './source-policy.js';
+import { buildsLibrary, noteSourceTiers } from './source-policy.js';
 import * as manga from './extension-engine.js';
 import { animeProviders, mangaProviders } from '../addons/latest-providers.js';
 import { createLatestEngine } from './latest-engine.js';
@@ -32,12 +32,16 @@ export function latestAllowed(p, item) {
 
 export async function installedProviders({ plugins = globalThis.Capacitor?.Plugins } = {}) {
   const out = [];
-  try { out.push(...mangaProviders({ engine: manga, sources: await manga.sources() })); } catch { /* لا محرك مانجا هنا (الويب) */ }
+  try {
+    const sources = await manga.sources();
+    noteSourceTiers(sources);
+    out.push(...mangaProviders({ engine: manga, sources }));
+  } catch { /* لا محرك مانجا هنا (الويب) */ }
   try { out.push(...await animeProviders({ plugin: plugins?.AnimeEngine })); } catch { /* لا محرك أنمي هنا */ }
   return out;
 }
 
-/** يبدأ الحلقة ويرجع دالة إيقاف. `ready()` = اكتملت الهجرة. */
+/** يبدأ الحلقة ويرجع دالة إيقاف. `ready()` = جاهز للعرض/الفحص المحلي. */
 export function startLatestRunner({ store, ready, send = null, doc = globalThis.document, restMs = REST_MS, firstDelayMs = 60_000, providers = installedProviders, setTimer = setTimeout, clearTimer = clearTimeout, signalsMs = SIGNALS_MS }) {
   let current = [];
   let stopped = false;
@@ -89,5 +93,10 @@ export function startLatestRunner({ store, ready, send = null, doc = globalThis.
   // ما بقي في الطابور من جلسة سابقة يُرفع مع الإقلاع لا بعد أول دورة
   kick(5_000);
   schedule(firstDelayMs);
-  return { stop() { stopped = true; clearTimer(timer); clearTimer(pushTimer); clearTimer(signalsTimer); doc?.removeEventListener?.('visibilitychange', onVisible); }, runNow: () => engine.runCycle(), flush: () => kick(0) };
+  return {
+    stop() { stopped = true; clearTimer(timer); clearTimer(pushTimer); clearTimer(signalsTimer); doc?.removeEventListener?.('visibilitychange', onVisible); },
+    runNow: async () => { current = await providers(); return engine.runCycle(); },
+    observe: (payload) => engine.observeLocal(payload),
+    flush: () => kick(0),
+  };
 }

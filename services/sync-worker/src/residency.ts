@@ -217,10 +217,31 @@ export async function serverPrejoin(request: Request, env: Env, now: number): Pr
   });
 }
 
+export async function resolveActiveMemberDevice(request: Request, env: Env): Promise<string | null> {
+  const memberHeader = request.headers.get('x-vantara-server-member') ?? '';
+  const sep = memberHeader.indexOf(':');
+  if (sep <= 0) return null;
+  const deviceId = memberHeader.slice(0, sep);
+  const memberToken = memberHeader.slice(sep + 1);
+  if (deviceId.length < 8 || !validSecret(memberToken)) return null;
+  const hash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
+  const row = await env.DB.prepare('SELECT status FROM server_memberships WHERE device_id = ? AND member_token_hash = ?')
+    .bind(deviceId, hash)
+    .first<{ status: string }>();
+  return row?.status === 'ACTIVE' ? deviceId : null;
+}
+
+export async function bindMemberDeviceUser(env: Env, deviceId: string, userId: string): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE server_memberships SET user_id = ? WHERE device_id = ? AND status = 'ACTIVE'`).bind(userId, deviceId),
+    env.DB.prepare(`UPDATE server_bootstrap SET info_rev = info_rev + 1 WHERE id = 1`),
+  ]).catch(() => {});
+}
+
 async function resolveMembershipStatus(request: Request, env: Env, claimsUserId: string | null): Promise<'ACTIVE' | 'PENDING' | 'ENDED' | 'NONE'> {
   if (claimsUserId) {
-    const acc = await env.DB.prepare(`SELECT lifecycle FROM accounts WHERE user_id = ?`).bind(claimsUserId).first<{ lifecycle: string }>();
-    return acc?.lifecycle === 'ACTIVE' ? 'ACTIVE' : 'ENDED';
+    const acc = await env.DB.prepare(`SELECT lifecycle, suspended_at FROM accounts WHERE user_id = ?`).bind(claimsUserId).first<{ lifecycle: string; suspended_at: number | null }>();
+    return acc?.lifecycle === 'ACTIVE' && acc.suspended_at == null ? 'ACTIVE' : 'ENDED';
   }
   const memberHeader = request.headers.get('x-vantara-server-member') ?? '';
   const sep = memberHeader.indexOf(':');
@@ -240,20 +261,25 @@ async function resolveMembershipStatus(request: Request, env: Env, claimsUserId:
 }
 
 export async function serverSnapshot(request: Request, env: Env, claimsUserId: string | null, now: number): Promise<Response> {
-  const membershipStatus = await resolveMembershipStatus(request, env, claimsUserId);
-  const [meta, boot, countRow] = await Promise.all([
-    env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`).first<{ name: string | null; avatar_key: string | null }>().catch(() => null),
+  // Fast-path: check membershipStatus + server_bootstrap.info_rev (2 PK lookups)
+  // before scanning accounts or loading majlis_meta, so 304 costs at most 2 rows read.
+  const [membershipStatus, boot] = await Promise.all([
+    resolveMembershipStatus(request, env, claimsUserId),
     env.DB.prepare('SELECT server_id, info_rev FROM server_bootstrap WHERE id = 1').first<{ server_id: string; info_rev: number }>().catch(() => null),
-    env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE lifecycle != 'DELETED'`).first<{ cnt: number }>(),
   ]);
 
   const infoRev = Number(boot?.info_rev ?? 1);
-  const memberCount = Number(countRow?.cnt ?? 0);
-  const etag = `W/"${infoRev}:${membershipStatus}:${memberCount}"`;
+  const etag = `W/"${infoRev}:${membershipStatus}"`;
   const inm = request.headers.get('if-none-match');
   if (inm && inm === etag) {
     return new Response(null, { status: 304, headers: { etag } });
   }
+
+  const [meta, countRow] = await Promise.all([
+    env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`).first<{ name: string | null; avatar_key: string | null }>().catch(() => null),
+    env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE lifecycle != 'DELETED'`).first<{ cnt: number }>(),
+  ]);
+  const memberCount = Number(countRow?.cnt ?? 0);
 
   // Only ACTIVE members see authorized member display names & avatars!
   let members: Array<{ userId: string; displayName: string; avatarKey: string | null }> = [];
@@ -507,7 +533,8 @@ export async function endMemberMembership(request: Request, env: Env, ownerUserI
     ).bind(now, targetUserId, targetUserId, targetUserId),
     env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND revoked_at IS NULL`).bind(now, targetUserId),
     env.DB.prepare(`DELETE FROM notify_devices WHERE user_id = ?`).bind(targetUserId),
-    env.DB.prepare(`UPDATE trust_recovery_codes SET revoked_at = ? WHERE (owner_user_id = ? OR issued_by_user_id = ?) AND revoked_at IS NULL`).bind(now, targetUserId, targetUserId),
+    env.DB.prepare(`UPDATE trust_recovery_codes SET revoked_at = ? WHERE owner_user_id = ? AND revoked_at IS NULL`).bind(now, targetUserId),
+    env.DB.prepare(`UPDATE trust_recovery_codes SET revoked_at = ? WHERE issued_by_user_id = ? AND revoked_at IS NULL`).bind(now, targetUserId),
     env.DB.prepare(`UPDATE server_bootstrap SET info_rev = info_rev + 1 WHERE id = 1`),
   ]);
 
@@ -700,7 +727,7 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
   const account = await env.DB.prepare(
     `SELECT a.user_id, a.username, COALESCE(p.display_name, a.username) AS display_name
        FROM accounts a LEFT JOIN profiles p USING (user_id)
-      WHERE a.username = ? AND a.lifecycle = 'ACTIVE'`,
+      WHERE a.username = ? AND a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL`,
   )
     .bind(username)
     .first<{ user_id: string; username: string; display_name: string }>();
