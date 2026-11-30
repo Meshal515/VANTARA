@@ -169,9 +169,9 @@ jobs:
           curl -fsS -H 'x-vantara-channel: stable' -H 'x-vantara-platform: android' -H 'x-vantara-version: 99.0.0' "$url/v1/accounts" \
             | jq -e '(.content | length) >= 1 and (.content | length) <= 10 and .limit == 10' > /dev/null
           echo 'Accounts present (1..10), limit 10.'
-          gate_status=$(curl -sS -o /dev/null -w '%{http_code}' "$url/v1/accounts")
-          test "$gate_status" = "426" || { echo "Expected 426 for unversioned client, got $gate_status"; exit 1; }
-          echo 'Version gate verified: unversioned client rejected with 426.'
+          gate_status=$(curl -sS -o /dev/null -w '%{http_code}' "$url/v1/sync?since=0")
+          test "$gate_status" = "426" || { echo "Expected 426 for unversioned client on /v1/sync, got $gate_status"; exit 1; }
+          echo 'Version gate verified: unversioned client rejected with 426 on /v1/sync.'
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "VANTARA_SYNC_URL=$url" >> "$GITHUB_STEP_SUMMARY"
 

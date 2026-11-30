@@ -115,6 +115,45 @@ export function activeMinStableVersion(env: VersionGateEnv): string | null {
 
 const EXEMPT_GET_PATHS = new Set(['/health', '/v1/version']);
 
+/**
+ * مسارات الدخول الخفيفة المسموحة للنسخ القديمة كي لا تعلق على «تأكد من النت»
+ * وتستطيع الدخول والوصول إلى «الإعدادات ← تحديث التطبيق» للتحديث من داخل التطبيق.
+ * تكلفتها ضئيلة جدًا (مرة واحدة عند الدخول فقط) مقارنة باستعلامات الـPolling.
+ */
+function isEntryPathForLegacyUpdate(path: string, method: string): boolean {
+  if (method === 'GET' && path === '/v1/accounts') return true;
+  if (method === 'POST' && path === '/v1/session') return true;
+  if (path.startsWith('/v1/device/')) return true;
+  return false;
+}
+
+/**
+ * مسارات الـPolling الصاخبة في النسخ القديمة (مثل `/v1/updates` كل 5 ثوانٍ):
+ * نرد عليها برد فارغ خفيف بـ0 قراءات D1 حتى لا تغرق القاعدة ولا تزعج المستخدم بأخطاء
+ * أثناء ذهابه إلى «الإعدادات ← تحديث التطبيق».
+ */
+function legacyZeroD1Stub(path: string, method: string, cors: Record<string, string>): Response | null {
+  if (method === 'GET' && path === '/v1/updates') {
+    return jsonResponse({ events: [], nextBefore: null, updateRequired: true }, 200, cors);
+  }
+  if (method === 'POST' && path === '/v1/updates/observe') {
+    return jsonResponse({ ok: true, created: 0, updateRequired: true }, 200, cors);
+  }
+  if (method === 'GET' && path === '/v1/updates/twins') {
+    return jsonResponse({ works: [], updateRequired: true }, 200, cors);
+  }
+  if (method === 'POST' && (path === '/v1/source-latest' || path === '/v1/source-latest/claim')) {
+    return jsonResponse({ ok: true, updateRequired: true }, 200, cors);
+  }
+  if (path === '/v1/presence') {
+    return jsonResponse({ ok: true, content: [], updateRequired: true }, 200, cors);
+  }
+  if (method === 'GET' && path === '/v1/pulse') {
+    return jsonResponse({ ok: true, rev: 0, updateRequired: true }, 200, cors);
+  }
+  return null;
+}
+
 /** مسارات قديمة لم يعد Stable 0.0.232+ أو Debug المحدّث يعتمد عليها. */
 function isRetiredLegacyEndpoint(path: string, method: string): boolean {
   if (method === 'POST' && (path === '/v1/source-latest' || path === '/v1/source-latest/claim')) return true;
@@ -135,7 +174,7 @@ function jsonResponse(body: unknown, status: number, cors: Record<string, string
 
 /**
  * يفحص الطلب قبل أي قراءة من D1 أو مصادقة.
- * يرجع Response فوريًا عند الرد على `/v1/version` أو الحظر (426/410)، أو null للمتابعة.
+ * يرجع Response فوريًا عند الرد على `/v1/version` أو الحظر (426/410) أو الرد الخفيف (0 D1)، أو null للمتابعة.
  */
 export function evaluateVersionGate(
   path: string,
@@ -184,6 +223,13 @@ export function evaluateVersionGate(
     const client = parseVersion(request.headers.get('x-vantara-version'));
     const required = parseVersion(min)!;
     if (!client || compareVersion(client, required) < 0) {
+      // السماح بالدخول الخفيف فقط حتى يتمكن المستخدم من فتح «الإعدادات ← تحديث التطبيق».
+      if (isEntryPathForLegacyUpdate(path, request.method)) return null;
+      // إيقاف الـPolling الصاخب بـ0 قراءات D1 دون إزعاج المستخدم بأخطاء شبكة.
+      const stub = legacyZeroD1Stub(path, request.method, cors);
+      if (stub) return stub;
+      // بقية المسارات (/v1/sync، /v1/ops، إلخ) تُرفض بـ426 وبـ0 قراءات D1
+      // (وتفتح شاشة التحديث الإجباري الأوبسيديان تلقائيًا في النسخ الحديثة).
       return jsonResponse(
         {
           error: 'update_required',

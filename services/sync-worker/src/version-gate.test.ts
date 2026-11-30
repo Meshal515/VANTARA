@@ -136,4 +136,27 @@ describe('Per-channel + per-platform version gate (zero-D1)', () => {
     const verRes = await worker.fetch(new Request('https://sync.test/v1/version'), env, { waitUntil() {} });
     expect(await verRes.json()).toMatchObject({ minStableVersion: null, enforced: false });
   });
+
+  it('allows outdated builds to enter (/v1/accounts) to update in-app while short-circuiting /v1/updates with ZERO D1 reads', async () => {
+    const { env } = sqliteEnv(STRICT_ENV as never);
+    const oldDebug = { 'x-vantara-channel': 'debug', 'x-vantara-platform': 'android', 'x-vantara-version': '0.0.3534' };
+
+    // Entry works so user can open Settings -> Update App
+    const accountsRes = await worker.fetch(new Request('https://sync.test/v1/accounts', { headers: oldDebug }), env, { waitUntil() {} });
+    expect(accountsRes.status).toBe(200);
+
+    // Noisy 5s polling gets 200 empty response with ZERO D1 reads
+    const prepareSpy = vi.spyOn(env.DB, 'prepare');
+    const updatesRes = await worker.fetch(new Request('https://sync.test/v1/updates?section=manga', { headers: oldDebug }), env, { waitUntil() {} });
+    expect(updatesRes.status).toBe(200);
+    expect(await updatesRes.json()).toMatchObject({ events: [], nextBefore: null, updateRequired: true });
+
+    const pulseRes = await worker.fetch(new Request('https://sync.test/v1/pulse', { headers: oldDebug }), env, { waitUntil() {} });
+    expect(pulseRes.status).toBe(200);
+
+    // Sync still returns 426 with ZERO D1 reads
+    const syncRes = await worker.fetch(new Request('https://sync.test/v1/sync?since=0', { headers: oldDebug }), env, { waitUntil() {} });
+    expect(syncRes.status).toBe(426);
+    expect(prepareSpy).not.toHaveBeenCalled();
+  });
 });
