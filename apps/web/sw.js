@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = 'b5ec1fba606423b7a7a105185098acff2712e8175c8b77fbbfb8718c8f40df1f';
+const SHELL_DIGEST = 'a89573c2a1596b6feb985dc1f2263ba8703e437dc32720ebb0ac663258b7815e';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -91,6 +91,7 @@ const SHELL = [
   '/icons/pwa-maskable-512.png',
   '/icons/pwa-apple-touch-icon.png',
   '/icons/pwa-favicon-32.png',
+  '/icons/logo-folded.png',
   '/',
   '/app.js',
   '/reader.js',

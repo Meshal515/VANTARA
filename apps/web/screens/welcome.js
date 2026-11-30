@@ -100,14 +100,8 @@ function ensureStyles() {
       position: relative;
       width: 112px;
       height: 112px;
-      border-radius: 28px;
-      transform: translateY(48px) scale(1.16);
-      transition:
-        transform 760ms cubic-bezier(0.22, 1, 0.36, 1),
-        box-shadow 700ms ease,
-        border-color 700ms ease;
-      box-shadow: 0 0 0 0 rgba(0, 0, 0, 0);
-      border: 1px solid rgba(255, 255, 255, 0);
+      transform: translateY(48px) scale(1.18);
+      transition: transform 760ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     .vwel__mark img {
       position: absolute;
@@ -115,13 +109,12 @@ function ensureStyles() {
       width: 100%;
       height: 100%;
       object-fit: contain;
-      border-radius: 27px;
       user-select: none;
       -webkit-user-drag: none;
     }
-    /* المرحلة 1: الشعار المسطح الأبيض النقي */
+    /* المرحلة 1: الشعار المسطح الأبيض النقي (PNG حر بلا مربع) */
     .vwel__mark-flat {
-      padding: 16px;
+      padding: 8px;
       opacity: 0;
       transform: scale(0.92);
       filter: brightness(0) invert(1);
@@ -131,18 +124,12 @@ function ensureStyles() {
       opacity: 1;
       transform: scale(1);
     }
-    /* المرحلة 2: الشعار الموجود ذو التدرج والطيّة والظل الفخم */
+    /* المرحلة 2: الشعار الموجود ذو التدرج والطيّة والظل الفخم (PNG شفاف بالكامل بلا مربع) */
     .vwel__mark-folded {
       opacity: 0;
       transform: scale(0.97);
+      filter: drop-shadow(0 18px 32px rgba(0, 0, 0, 0.75));
       transition: opacity 580ms ease, transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .vwel--folded .vwel__mark {
-      border-color: rgba(255, 255, 255, 0.14);
-      box-shadow:
-        0 26px 64px rgba(0, 0, 0, 0.78),
-        0 6px 20px rgba(0, 0, 0, 0.55),
-        inset 0 1px 0 rgba(255, 255, 255, 0.16);
     }
     .vwel--folded .vwel__mark-flat {
       opacity: 0;
@@ -154,7 +141,7 @@ function ensureStyles() {
     }
     /* المرحلة 3: التراجع والصعود للأعلى بسلاسة */
     .vwel--risen .vwel__mark {
-      transform: translateY(0) scale(0.84);
+      transform: translateY(0) scale(0.86);
     }
 
     /* المرحلة 4: كتابة VANTARA بالخط السينمائي الممتلئ الفخم */
@@ -406,7 +393,7 @@ export function screenWelcome({ onServer, onLocal, onRestore } = {}) {
 
   const foldedImg = document.createElement('img');
   foldedImg.className = 'vwel__mark-folded';
-  foldedImg.src = '/icons/icon-512.png';
+  foldedImg.src = '/icons/logo-folded.png';
   foldedImg.alt = 'VANTARA';
   mark.append(flatImg, foldedImg);
 
