@@ -13,6 +13,7 @@
  * لا يطلب شيئًا بنفسه عند الإنشاء: الطلب الوحيد الدوري هو `latest(1)`، و`units` للانتشار بعد الكشف فقط.
  */
 import { chapterNumberOf } from '../lib/catalog.js';
+import { isBlockedSource, isLatestSafeSource } from '../lib/source-policy.js';
 
 const LATEST_NAME = /(?:\blatest\b|\brecent|\bnew\b|\bupdated?\b|آخر|اخر|أحدث|احدث|جديد|الحلقات الجديدة|المضاف حديث)/i;
 const hostOf = (v) => { try { return new URL(/^https?:/i.test(String(v)) ? String(v) : `https://${v}`).hostname.toLowerCase(); } catch { return null; } };
@@ -27,9 +28,14 @@ export function pickLatestSection(sections = []) {
     ?? null;
 }
 
-/** محوّلات المانجا: كل مصدر مثبت ومرئي يعلن «الأحدث». */
+/** محوّلات المانجا: كل مصدر SAFE (عربي أو إنجليزي) مثبت ومرئي يعلن «الأحدث»؛ MIXED وBLOCKED مستبعدان تمامًا. */
 export function mangaProviders({ engine, sources }) {
-  return (sources ?? []).filter((s) => s?.id && s.supportsLatest !== false && !s.filler).map((s) => ({
+  return (sources ?? []).filter((s) => {
+    if (!s?.id || s.supportsLatest === false || s.filler) return false;
+    if (isBlockedSource(s)) return false;
+    if (s.warning != null || s.nsfw != null || s.user) return isLatestSafeSource(s);
+    return true;
+  }).map((s) => ({
     key: s.id, family: 'manga', section: 'manga', lang: s.lang ?? null, name: s.name ?? s.id, host: hostOf(s.domain ?? s.baseUrl),
     async latest(page = 1) {
       if (typeof engine.prepare === 'function') await engine.prepare(s.id);

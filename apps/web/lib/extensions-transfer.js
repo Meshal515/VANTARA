@@ -9,6 +9,8 @@
  * لا أسرار في الملف: لا كوكيز ولا جلسات ولا رموز دخول للحساب.
  */
 
+import { isBlockedSource } from './source-policy.js';
+
 export const FORMAT = 'vantara.extensions';
 export const VERSION = 1;
 const MAX_BYTES = 1024 * 1024;
@@ -39,7 +41,7 @@ export async function collectExtensions({ stores = [], registry = null, sites = 
     try { state = await store.api.list(); } catch { continue; }
     doc.native[store.id] = {
       repos: (state?.repos ?? []).map((r) => ({ url: https(r.url), name: text(r.name) })).filter((r) => r.url),
-      extensions: (state?.installed ?? []).filter((x) => x?.pkg && PKG.test(x.pkg)).map((x) => ({
+      extensions: (state?.installed ?? []).filter((x) => x?.pkg && PKG.test(x.pkg) && !isBlockedSource({ ...x, id: x.pkg })).map((x) => ({
         pkg: x.pkg, name: text(x.name), version: text(x.version ?? x.versionName, 40), repo: https(x.repo ?? x.repoUrl),
         ...(x.content ? { content: text(x.content, 20) } : {}), ...(x.enabled === false ? { enabled: false } : {}),
       })),

@@ -10,10 +10,10 @@ import { timeline } from '../lib/update-engine.js';
 import { decodeEntities, normalizeTitle } from '../lib/catalog.js';
 import { loadAliases } from '../lib/manga-alias-store.js';
 import { adultSource, adultTitle, isBlockedKey } from '../lib/adult-filter.js';
-import { ARABIC, tierFromId, tierOf } from '../lib/source-policy.js';
+import { isLatestSafeSource } from '../lib/source-policy.js';
 
-/** مصدر يبني «آخر التحديثات» العامة: عربي آمن بحكم بيان الجهاز (أو المعرّف إن لم يُعرف). */
-const publicMangaSource = (id) => tierOf(id) === ARABIC && !adultSource({ id });
+/** مصدر يبني «آخر التحديثات» العامة: عربي SAFE أولًا أو إنجليزي SAFE فقط (MIXED وBLOCKED ممنوعان). */
+const publicMangaSource = (id) => isLatestSafeSource(id) && !adultSource({ id });
 import { tagWork } from '../lib/removed-works.js';
 
 const MIN = 60_000;

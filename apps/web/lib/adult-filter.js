@@ -35,9 +35,16 @@ export const adultTitle = (title) => ADULT_TITLE.test(String(title ?? ''));
  * مصدر متخصص في الإباحية (قرار المالك، 16 نوفمبر): يختفي كليًا، لا رسالة حجب. المصدر العام الذي فيه بعض هذه
  * الأعمال (موسوم NSFW في مستودعه مثل MangaDex) يبقى، وأعماله تُفلتر بـ[adultManga]. الحكم من اسم المصدر وحزمته فقط.
  */
-const ADULT_SOURCE = /(?:hentai|nhentai|porn|xxx|nsfw|smut|erotic|doujin|r[\s._-]?18|18\s?\+|\+\s?18|manhwa[\s._-]?18|hitomi|pururin|luscious|tsumino|8muses|myreadingmanga|manytoon|multporn|hiperdex|toonily|mangahentai|imhentai|koharu|anchira|هنتاي|للكبار)/iu;
-export const adultSource = (source) => Boolean(source) && [source.name, source.label, source.pkg, source.packageName, source.id]
-  .some((v) => typeof v === 'string' && ADULT_SOURCE.test(v));
+const ADULT_SOURCE = /(?:^|[^a-z0-9])(?:hentai|nhentai|porn|pornhwa|xxx|nsfw|smut|erotic|erotica|doujin|doujinshi|goon|gooner|yaoi|yuri|boys[\s._-]?love|girls[\s._-]?love|bl[\s._-]?(?:manhwa|manga|scans?)|gl[\s._-]?(?:manhwa|manga|scans?)|r[\s._-]?18|18\s?\+|\+\s?18|manhwa[\s._-]?18|manga[\s._-]?18|bato[\s._-]?18|hitomi|pururin|luscious|tsumino|8muses|myreadingmanga|manytoon|multporn|hiperdex|toonily|mangahentai|imhentai|koharu|anchira|هنتاي|للكبار|إباحي|اباحي)(?:$|[^a-z0-9])|(?:hentai|nhentai|pornhwa|multporn|hiperdex|toonily|manytoon|imhentai|manhwa18|manga18)/iu;
+export const adultSource = (source) => {
+  if (!source) return false;
+  const warn = String(source.warning ?? '').toUpperCase();
+  if (warn === 'NSFW' || warn === 'ADULT' || warn === 'BLOCKED') return true;
+  const rating = String(source.rating ?? source.contentRating ?? '').toLowerCase();
+  if (rating === 'nsfw' || rating === 'adult' || rating === 'pornographic' || rating === 'erotica' || rating === '18+') return true;
+  return [source.name, source.label, source.pkg, source.packageName, source.id]
+    .some((v) => typeof v === 'string' && ADULT_SOURCE.test(v));
+};
 
 /**
  * الإيتشي (قرار المالك، 22 نوفمبر): لا يظهر في الرئيسية ولا «آخر التحديثات» ولا الأقسام أبدًا، ويُسمح به في البحث المقصود

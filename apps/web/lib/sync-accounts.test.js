@@ -63,9 +63,7 @@ describe('PIN', () => {
     await sync.signIn('u1', { pin: '2580' });
     expect(bodies[0].pin).toBe('2580');
     expect(sync.locked).toBe(false);
-    const storedGrant = JSON.parse(local.getItem('vantara.pin.grant.v2'));
-    expect(storedGrant).toMatchObject({ userId: 'u1', grant: 'grant-0123456789abcdef' });
-    expect(storedGrant.expiresAt).toBeGreaterThan(Date.now());
+    expect(JSON.parse(local.getItem('vantara.pin.grant.v2'))).toEqual({ userId: 'u1', grant: 'grant-0123456789abcdef' });
     expect(session.getItem('vantara.pin.grant')).toBeNull();
 
     await sync.refreshSession();
