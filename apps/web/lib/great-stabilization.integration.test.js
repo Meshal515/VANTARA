@@ -2,15 +2,17 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createIndexedDbBackend, openLatestStore } from './latest-store.js';
+import { createIndexedDbBackend, openLatestStore, pickBackend } from './latest-store.js';
 import { MAX_CARRY, createLatestEngine } from './latest-engine.js';
 import { latestAllowed, latestIdentity, startLatestRunner } from './latest-runner.js';
 import { pullSignals, recordLocalEvents, restoreBackup } from './latest-threads.js';
 import { migrateLatest } from './latest-migrate.js';
 import { fieldFor, planSync } from './extension-sync.js';
 import { adultSource } from './adult-filter.js';
-import { _resetSourceTiers, isLatestSafeSource, noteSourceTiers } from './source-policy.js';
-import { groupEvents } from '../v35/updates-view.js';
+import { MIXED, _resetSourceTiers, isEnrichOnlySource, isLatestSafeSource, noteSourceTiers, searchable, sourceTier, tierOf } from './source-policy.js';
+import { connectLocalTimeline } from './update-engine.js';
+import { groupEvents, latestGroups, mountTimeline } from '../v35/updates-view.js';
+import { orderUserSources } from '../v35/latest-hub.js';
 import { isNonLatestSource, mangaProviders } from '../addons/latest-providers.js';
 import { createNativeCatalog } from '../addons/native-catalog.js';
 import { normalizeTitle } from './catalog.js';
@@ -406,5 +408,280 @@ describe('THE GREAT STABILIZATION — Behavioral & Integration Verification', ()
     expect(ext).toContain('toJsOrNull');
     expect(ext).toContain('coerceInputValues = true');
     expect(ext).toContain('!source.supportsLatest');
+    expect(ext).toContain('it.isMixedContent()');
+
+    const latestPlugin = readRepo('android/app/src/main/kotlin/com/vantara/plugins/LatestStorePlugin.kt');
+    expect(latestPlugin).toContain('LatestRules.optStr(a, "before")');
+    expect(latestPlugin).toContain('LatestRules.optStr(a, "work")');
+  });
+
+  it('Android Capacitor LatestStore bridge: reproduces JSONObject.NULL ("null") zero-events bug vs fixed LatestRules.optStr across New Local, Old Local, and Synced accounts with 0 D1 reads', async () => {
+    // محاكاة دقيقة لجسر Capacitor + Android org.json.JSONObject حيث تتحول null في JS إلى JSONObject.NULL
+    // التي ترجع optString(key) لها النص الحرفي "null" ما لم تمر عبر LatestRules.optStr!
+    const JSON_NULL = { toString: () => 'null' };
+    const toAndroidJsonObj = (raw) => {
+      const map = new Map();
+      for (const [k, v] of Object.entries(raw ?? {})) {
+        map.set(k, v === null ? JSON_NULL : v);
+      }
+      return {
+        has: (k) => map.has(k),
+        isNull: (k) => !map.has(k) || map.get(k) === JSON_NULL || map.get(k) === undefined,
+        opt: (k) => (map.has(k) ? map.get(k) : null),
+        optString: (k, fb = '') => {
+          if (!map.has(k) || map.get(k) === undefined) return fb;
+          return String(map.get(k)); // Android AOSP JSON.toString(JSONObject.NULL) === "null"!
+        },
+        getString: (k) => String(map.get(k)),
+        optInt: (k, fb = 0) => (typeof map.get(k) === 'number' ? map.get(k) : fb),
+      };
+    };
+    const latestRulesOptStr = (o, key, fallback = null) => {
+      if (!o.has(key) || o.isNull(key)) return fallback;
+      const raw = o.opt(key);
+      if (raw == null || raw === JSON_NULL) return fallback;
+      const s = raw.toString();
+      return !s || s === 'null' ? fallback : s;
+    };
+
+    const makeAndroidCapacitorStore = (account, { buggyOptString = false } = {}) => {
+      const idb = createIndexedDbBackend(indexedDB);
+      const plugins = {
+        LatestStore: {
+          call: async ({ method, args }) => {
+            const a = toAndroidJsonObj(args);
+            if (method === 'timeline') {
+              const before = buggyOptString
+                ? (a.optString('before').length ? a.optString('before') : null)
+                : latestRulesOptStr(a, 'before');
+              const work = buggyOptString
+                ? (a.optString('work').length ? a.optString('work') : null)
+                : latestRulesOptStr(a, 'work');
+              const value = await idb.timeline({
+                account: latestRulesOptStr(a, 'account'),
+                section: a.getString('section'),
+                before,
+                limit: a.optInt('limit', 40),
+                work,
+              });
+              return { value };
+            }
+            const value = await idb[method](args);
+            return { value: value ?? null };
+          },
+        },
+      };
+      return openLatestStore({ account, backend: pickBackend({ desktop: null, plugins }) });
+    };
+
+    const nativeEngine = {
+      sources: async () => [
+        { id: 'eu.kanade.tachiyomi.extension.ar.teamx#1', pkg: 'eu.kanade.tachiyomi.extension.ar.teamx', label: 'Team X', lang: 'ar', warning: 'SAFE', user: true, baseUrl: 'https://teamx.example' },
+        { id: 'eu.kanade.tachiyomi.extension.ar.manga3asq#2', pkg: 'eu.kanade.tachiyomi.extension.ar.manga3asq', label: '3asq', lang: 'ar', warning: 'SAFE', user: true, baseUrl: 'https://3asq.example' },
+      ],
+      latest: async (sid) => ({
+        mangas: sid.includes('teamx')
+          ? [
+              { url: '/tx/1', title: 'عودة البطل كساحر', thumbnailUrl: 'https://img.example/1.jpg' },
+              { url: '/tx/2', title: 'السجان زيرو', thumbnailUrl: 'https://img.example/2.jpg' },
+              { url: '/tx/3', title: 'البروفيسور العبقري يريد أن يرتاح', thumbnailUrl: 'https://img.example/3.jpg' },
+            ]
+          : [
+              { url: '/sq/1', title: 'الدقيقة الثالثة عشرة', thumbnailUrl: 'https://img.example/4.jpg' },
+              { url: '/sq/2', title: 'Kingdom', thumbnailUrl: 'https://img.example/5.jpg' },
+            ],
+        hasNextPage: false,
+      }),
+      chaptersSilent: async (_sid, manga) => [
+        { url: `${manga.url}/ch-45`, name: 'الفصل 45', chapterNumber: 45, dateUpload: 1_732_900_000 }, // Unix seconds -> normalized to ms!
+        { url: `${manga.url}/ch-44`, name: 'الفصل 44', chapterNumber: 44, dateUpload: 1_732_800_000 },
+      ],
+      chapters: vi.fn(),
+    };
+    const sourcesList = await nativeEngine.sources();
+    noteSourceTiers(sourcesList);
+    const providers = () => Promise.resolve(mangaProviders({ engine: nativeEngine, sources: sourcesList }));
+
+    // 0) Proof of exact pre-fix failure: buggy optString("work") -> "null" drops timeline to 0 (`firstZeroStage: 'timeline'`)
+    const buggyStore = makeAndroidCapacitorStore(`buggy-android-${++seq}`, { buggyOptString: true });
+    const buggyRunner = startLatestRunner({ store: buggyStore, providers, send: null, firstDelayMs: 60_000 });
+    await buggyRunner.runNow({ mode: 'boot' });
+    const buggyTrace = buggyRunner.lastTrace();
+    expect(buggyTrace.putEventsInserted).toBe(5);
+    expect(buggyTrace.timelineHeadCount).toBe(0);
+    expect(buggyTrace.firstZeroStage).toBe('timeline');
+    buggyRunner.stop();
+
+    // 1) Account Type 1: Brand-New Standalone Local Account (`send: null`, 0 D1 reads)
+    const newLocalStore = makeAndroidCapacitorStore(`local:new-${++seq}`);
+    connectLocalTimeline({ store: newLocalStore, ready: () => true, mirror: async () => { throw new Error('NO_SERVER'); } });
+    const newLocalRunner = startLatestRunner({ store: newLocalStore, providers, send: null, firstDelayMs: 60_000 });
+    await newLocalRunner.runNow({ mode: 'boot' });
+    expect(newLocalRunner.running).toBe(false);
+    expect(nativeEngine.chapters).not.toHaveBeenCalled(); // chaptersSilent used (no duplicate passive sense race!)
+    const trace1 = newLocalRunner.lastTrace();
+    expect(trace1).toMatchObject({
+      providers: 2,
+      latestCalls: 2,
+      latestItems: 5,
+      unitCalls: 5,
+      decideSeeded: 5,
+      putEventsInserted: 5,
+      timelineHeadCount: 5,
+      firstZeroStage: null,
+    });
+    const homeGroups1 = await latestGroups('manga', 14);
+    expect(homeGroups1).toHaveLength(5);
+    expect(homeGroups1[0].at).toBe(1_732_900_000_000); // Normalized from seconds to ms!
+    newLocalRunner.stop();
+
+    // 2) Account Type 2: Old Local Account (existing snapshots + marks in SQLite, 0 events, + slow source, 0 D1 reads)
+    const oldLocalStore = makeAndroidCapacitorStore(`local:legacy-${++seq}`);
+    await oldLocalStore.putSnapshots([
+      {
+        sourceId: 'latest:eu.kanade.tachiyomi.extension.ar.teamx#1',
+        fetchedAt: Date.now() - 120_000,
+        payload: {
+          items: [
+            { ref: { url: '/tx/1', title: 'عودة البطل كساحر' }, url: '/tx/1', title: 'عودة البطل كساحر', cover: 'https://img.example/1.jpg' },
+            { ref: { url: '/tx/2', title: 'السجان زيرو' }, url: '/tx/2', title: 'السجان زيرو', cover: 'https://img.example/2.jpg' },
+            { ref: { url: '/tx/3', title: 'البروفيسور العبقري يريد أن يرتاح' }, url: '/tx/3', title: 'البروفيسور العبقري يريد أن يرتاح', cover: 'https://img.example/3.jpg' },
+          ],
+        },
+      },
+    ]);
+    await oldLocalStore.putMarks([
+      { work: `ext:${normalizeTitle('عودة البطل كساحر')}`, section: 'manga', season: null, number: 45, baselineAt: 1000, updatedAt: 1000 },
+    ]);
+    let releaseSlow;
+    const slowGate = new Promise((r) => { releaseSlow = r; });
+    let streamedBeforeSlow = 0;
+    const oldProviders = async () => {
+      const base = await providers();
+      return [
+        ...base,
+        {
+          key: 'eu.kanade.tachiyomi.extension.ar.slow#9',
+          section: 'manga',
+          host: 'slow.example',
+          latest: async () => {
+            await slowGate;
+            return { items: [] };
+          },
+          units: async () => [],
+        },
+      ];
+    };
+    connectLocalTimeline({ store: oldLocalStore, ready: () => true, mirror: async () => {} });
+    const oldLocalRunner = startLatestRunner({ store: oldLocalStore, providers: oldProviders, send: null, firstDelayMs: 60_000 });
+    oldLocalRunner.onEvents((evs) => { streamedBeforeSlow += evs.length; });
+    const cyclePromise = oldLocalRunner.runNow({ mode: 'boot' });
+    await new Promise((r) => setTimeout(r, 40));
+    // Even with existing unchanged snapshots + existing marks, Streaming Enrichment fires BEFORE slow source finishes!
+    expect(streamedBeforeSlow).toBeGreaterThanOrEqual(3);
+    releaseSlow();
+    await cyclePromise;
+    expect(oldLocalRunner.running).toBe(false);
+    expect(oldLocalRunner.lastTrace().firstZeroStage).toBeNull();
+    expect((await latestGroups('manga', 14)).length).toBe(5);
+    oldLocalRunner.stop();
+
+    // 3) Account Type 3: Synced Account with offline/unreachable server (0 D1 reads) + Single-Flight manualRefresh + live mountTimeline streaming
+    let d1Reads = 0;
+    const offlineSend = vi.fn(async (path) => {
+      if (String(path).startsWith('/v1/updates')) d1Reads++;
+      throw new Error('SERVER_OFFLINE');
+    });
+    const syncedStore = makeAndroidCapacitorStore(`srv1:usr_synced_${++seq}`);
+    connectLocalTimeline({ store: syncedStore, ready: () => true, mirror: async () => { throw new Error('SERVER_OFFLINE'); } });
+    const syncedRunner = startLatestRunner({ store: syncedStore, providers, send: offlineSend, firstDelayMs: 60_000 });
+
+    // Mount real timeline UI while store is initially empty -> streams multiple bootstrap batches into DOM live
+    const doc = globalThis.document;
+    let mountedCards = -1;
+    let view = null;
+    if (doc?.createElement) {
+      const host = doc.createElement('div');
+      doc.body.appendChild(host);
+      const el = (tag, cls, txt) => {
+        const n = doc.createElement(tag);
+        if (cls) n.className = cls;
+        if (txt != null) n.textContent = txt;
+        return n;
+      };
+      view = mountTimeline(host, {
+        section: 'manga',
+        el,
+        open: () => {},
+        empty: () => el('div', 'empty-state', syncedRunner.running ? 'جارٍ جلب آخر التحديثات…' : 'لا توجد تحديثات بعد'),
+        image: (src) => { const i = doc.createElement('img'); i.src = src; return i; },
+        visible: () => true,
+        subscribe: (fn) => {
+          const a = syncedRunner.onEvents(fn);
+          const b = syncedRunner.onProgress((p) => { if (p?.done) fn(); });
+          return () => { a(); b(); };
+        },
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      // Trigger concurrent boot + repeated manualRefresh(top10): Single-Flight must NOT chain infinite cycles!
+      const topIds = ['eu.kanade.tachiyomi.extension.ar.teamx#1', 'eu.kanade.tachiyomi.extension.ar.manga3asq#2'];
+      await Promise.all([
+        syncedRunner.runNow({ mode: 'boot' }),
+        syncedRunner.manualRefresh(topIds),
+        syncedRunner.manualRefresh(topIds),
+      ]);
+      await new Promise((r) => setTimeout(r, 40));
+      mountedCards = host.querySelectorAll('.up-card').length;
+      view.dispose();
+      host.remove();
+    } else {
+      await syncedRunner.runNow({ mode: 'boot' });
+    }
+
+    expect(d1Reads).toBe(0);
+    expect(syncedRunner.running).toBe(false);
+    expect(syncedRunner.lastTrace().latestCalls).toBe(2); // Single-Flight: only 2 latestCalls total, NOT 6!
+    expect(syncedRunner.lastTrace().firstZeroStage).toBeNull();
+    if (mountedCards !== -1) expect(mountedCards).toBe(5); // All 5 streamed bootstrap works rendered live!
+    syncedRunner.stop();
+  });
+
+  it('Mangakakalot & unmoderated aggregators are strictly MIXED (enrich-only) even if previously cached as foreign', () => {
+    const kakaId = 'eu.kanade.tachiyomi.extension.en.mangakakalot#2528986671771677900';
+    const natoId = 'eu.kanade.tachiyomi.extension.en.manganato#11';
+    const cleanEnId = 'eu.kanade.tachiyomi.extension.en.asurascans#6247824327199706550';
+
+    // Even if user extension stored warning='SAFE' before the fix, source-policy classifies Mangakakalot & Manganato as MIXED
+    const sources = [
+      { id: kakaId, pkg: 'eu.kanade.tachiyomi.extension.en.mangakakalot', name: 'Mangakakalot', lang: 'en', warning: 'SAFE', user: true, filler: true },
+      { id: natoId, pkg: 'eu.kanade.tachiyomi.extension.en.manganato', name: 'Manganato', lang: 'en', warning: 'SAFE', user: true, filler: true },
+      { id: cleanEnId, pkg: 'eu.kanade.tachiyomi.extension.en.asurascans', name: 'Asura Scans', lang: 'en', warning: 'SAFE', user: true, filler: true },
+    ];
+    noteSourceTiers(sources);
+
+    expect(sourceTier(sources[0])).toBe(MIXED);
+    expect(tierOf(kakaId)).toBe(MIXED);
+    expect(isEnrichOnlySource(sources[0])).toBe(true);
+    expect(isLatestSafeSource(kakaId)).toBe(false);
+    expect(searchable(kakaId)).toBe(false);
+
+    expect(tierOf(natoId)).toBe(MIXED);
+    expect(isLatestSafeSource(natoId)).toBe(false);
+
+    // Clean scanlator Asura Scans remains SAFE Foreign
+    expect(isLatestSafeSource(cleanEnId)).toBe(true);
+    expect(searchable(cleanEnId)).toBe(true);
+
+    // Excluded from Manga Home source strips (`orderUserSources`) and `mangaProviders`
+    const homeOrdered = orderUserSources(sources, { filterSafe: true });
+    expect(homeOrdered.map((s) => s.id)).toEqual([cleanEnId]);
+
+    const latestProvs = mangaProviders({ engine: { latest: async () => ({ mangas: [] }), chapters: async () => [] }, sources });
+    expect(latestProvs.map((p) => p.key)).toEqual([cleanEnId]);
+
+    // Excluded from `groupEvents` timeline if it is the sole source
+    expect(groupEvents([
+      { id: 'dirty-1', work: 'ext:random adult', section: 'manga', kind: 'chapter', number: 1, title: 'Random Work', at: 1000, sources: [{ s: kakaId }] },
+    ])).toEqual([]);
   });
 });

@@ -88,9 +88,10 @@ function parseIndex(text, root) {
     const sources = (Array.isArray(o.sources) ? o.sources : []).filter((s) => s && s.id != null).map((s) => ({
       id: String(s.id), name: typeof s.name === 'string' ? s.name : pkg, lang: typeof s.lang === 'string' ? s.lang : '', baseUrl: typeof s.baseUrl === 'string' ? s.baseUrl : '',
     }));
+    const isNsfw = Number(o.nsfw) === 1;
     out.push({
       name: String(o.name ?? pkg).replace(/^Tachiyomi: /, '').replace(/^Aniyomi: /, ''), pkg, apkUrl: `${root}/apk/${apk}`,
-      lang: typeof o.lang === 'string' ? o.lang : '', version, lib, nsfw: Number(o.nsfw) === 1, sources,
+      lang: typeof o.lang === 'string' ? o.lang : '', version, lib, nsfw: isNsfw, mixed: isNsfw, adultOnly: false, sources,
       iconUrl: declaredIcon(o, root) ?? legacyIconUrl(root, pkg), versionCode: Number.isSafeInteger(o.code) && o.code > 0 ? o.code : 0,
     });
   }
@@ -164,9 +165,11 @@ function entries(list, root) {
     const sources = parsed.length === declared.length && new Set(parsed.map((s) => s.id)).size === parsed.length ? parsed : [];
     const langs = [...new Set(sources.map((s) => s.lang))];
     const code = e.varint(5);
+    const warningCode = e.varint(7) ?? 0n;
     out.push({
       name: e.text(1) ?? pkg, pkg, apkUrl, lang: langs.length === 1 ? langs[0] : 'all', version, lib,
-      nsfw: e.varint(7) === 3n, sources, iconUrl: iconUrl(assets.text(2), root),
+      nsfw: warningCode === 3n, mixed: warningCode >= 2n, adultOnly: warningCode === 3n,
+      sources, iconUrl: iconUrl(assets.text(2), root),
       versionCode: code && code > 0n && code <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(code) : 0,
     });
   }

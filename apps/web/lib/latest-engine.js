@@ -206,7 +206,7 @@ export function createLatestEngine({
   topK = 3,
   unitBudget = 60,
   fanOut = 4,
-  timeoutMs = 20_000,
+  timeoutMs = 15_000,
   seedOnEmpty = false,
   softTargetWorks = PLAN_600_DEFAULTS.SOFT_TARGET_WORKS,
   maxExpandPages = PLAN_600_DEFAULTS.MAX_EXPAND_PAGES,
@@ -214,9 +214,52 @@ export function createLatestEngine({
 }) {
   let running = null;
   let aborted = false;
+  let lastTraceSnapshot = null;
   const sourceListeners = new Set();
   const eventListeners = new Set();
   const progressListeners = new Set();
+
+  const makeTrace = (mode = 'auto') => ({
+    mode,
+    startedAt: now(),
+    durationMs: 0,
+    providers: 0,
+    latestCalls: 0,
+    latestItems: 0,
+    streamEnqueued: 0,
+    unitCalls: 0,
+    unitsReturned: 0,
+    decideSeeded: 0,
+    decideAdvanced: 0,
+    putEventsInserted: 0,
+    putEventsRejected: 0,
+    timelineHeadCount: 0,
+    firstZeroStage: null,
+    dropReasons: {
+      disallowed: 0,
+      unidentified: 0,
+      deduped: 0,
+      friendSkip: 0,
+      emptyUnits: 0,
+      lockedOnly: 0,
+      unitErrors: 0,
+      latestErrors: 0,
+    },
+  });
+
+  const finalizeTrace = (trace) => {
+    trace.durationMs = Math.max(0, now() - trace.startedAt);
+    const totalDecided = trace.decideSeeded + trace.decideAdvanced;
+    if (trace.providers === 0) trace.firstZeroStage = 'providers';
+    else if (trace.latestCalls > 0 && trace.latestItems === 0) trace.firstZeroStage = 'latest';
+    else if (trace.unitCalls > 0 && trace.unitsReturned === 0) trace.firstZeroStage = 'units';
+    else if (trace.unitsReturned > 0 && totalDecided === 0) trace.firstZeroStage = 'decideUnits';
+    else if (totalDecided > 0 && trace.putEventsInserted === 0) trace.firstZeroStage = 'putEvents';
+    else if (trace.putEventsInserted > 0 && trace.timelineHeadCount === 0) trace.firstZeroStage = 'timeline';
+    else trace.firstZeroStage = null;
+    lastTraceSnapshot = trace;
+    return trace;
+  };
 
   if (typeof onSourceUpdate === 'function') sourceListeners.add(onSourceUpdate);
   if (typeof onEvents === 'function') eventListeners.add(onEvents);
@@ -371,8 +414,15 @@ export function createLatestEngine({
    */
   async function decideUnits(p, item, work, rawUnits, stats, { bootstrap = false } = {}) {
     if (aborted) return [];
-    const units = (rawUnits ?? []).filter((u) => !isLockedUnit(u));
-    if (!units.length) return [];
+    const rawList = rawUnits ?? [];
+    const units = rawList.filter((u) => !isLockedUnit(u));
+    if (!units.length) {
+      if (stats.trace) {
+        if (rawList.length > 0) stats.trace.dropReasons.lockedOnly++;
+        else stats.trace.dropReasons.emptyUnits++;
+      }
+      return [];
+    }
     const kind = p.section === 'manga' ? 'chapter' : 'episode';
     const limit = JUMP[kind];
     const sorted = [...units].sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || a.number - b.number);
@@ -385,6 +435,11 @@ export function createLatestEngine({
       const m = { season: unit.season ?? null, number: unit.number };
       if (w && (!mark || isAbove(m, mark))) await store.putMarks([{ work, section: p.section, ...m, baselineAt: mark?.baselineAt ?? t, updatedAt: t }]);
       if (source && (!srcMark || isAbove(m, srcMark))) await store.putSourceMarks([{ work, sourceId: p.key, ...m, updatedAt: t }]);
+    };
+    const recordPut = (res) => {
+      if (!stats.trace || !res) return;
+      stats.trace.putEventsInserted += Number(res.inserted ?? 0) + Number(res.updated ?? 0);
+      stats.trace.putEventsRejected += Number(res.rejected ?? 0);
     };
 
     if (!mark) {
@@ -409,7 +464,9 @@ export function createLatestEngine({
         observedAdvance: false,
         sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }],
       };
-      await store.putEvents([seededEvent], { origin: 'local' });
+      const putRes = await store.putEvents([seededEvent], { origin: 'local' });
+      recordPut(putRes);
+      if (stats.trace) stats.trace.decideSeeded += 1;
       stats.events += 1;
       stats.created.push(seededEvent);
       return [seededEvent];
@@ -443,7 +500,9 @@ export function createLatestEngine({
             observedAdvance: false,
             sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }],
           };
-          await store.putEvents([seededEvent], { origin: 'local' });
+          const putRes = await store.putEvents([seededEvent], { origin: 'local' });
+          recordPut(putRes);
+          if (stats.trace) stats.trace.decideSeeded += 1;
           stats.events += 1;
           stats.created.push(seededEvent);
           return [seededEvent];
@@ -468,7 +527,8 @@ export function createLatestEngine({
           observedAdvance: false,
           sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }],
         };
-        await store.putEvents([attachEvent], { origin: 'local' });
+        const putRes = await store.putEvents([attachEvent], { origin: 'local' });
+        recordPut(putRes);
       } else if (!isAbove(top, mark)) {
         await raise(top, { work: false });
       } else if (!srcMark) {
@@ -497,7 +557,9 @@ export function createLatestEngine({
       };
     });
     if (aborted) return [];
-    await store.putEvents(events, { origin: 'local' });
+    const putRes = await store.putEvents(events, { origin: 'local' });
+    recordPut(putRes);
+    if (stats.trace) stats.trace.decideAdvanced += events.length;
     await raise(fresh[fresh.length - 1]);
     stats.events += events.length;
     stats.created.push(...events);
@@ -521,21 +583,40 @@ export function createLatestEngine({
 
   async function check(p, item, all, stats, seen, affinity, { bootstrap = false, inFlightWorks = null, failedWorkSources = null } = {}) {
     if (aborted) return;
-    if (!allow(p, item)) { stats.skipped++; return; }
+    if (!allow(p, item)) {
+      stats.skipped++;
+      if (stats.trace) stats.trace.dropReasons.disallowed++;
+      return;
+    }
     const work = await identify(p, item);
-    if (!work) { stats.unidentified++; return; }
-    if (seen.has(work) || inFlightWorks?.has(work)) { stats.deduped++; return; }
-    if (skipWork && await skipWork(p, work)) { stats.friendSkip++; return; }
+    if (!work) {
+      stats.unidentified++;
+      if (stats.trace) stats.trace.dropReasons.unidentified++;
+      return;
+    }
+    if (seen.has(work) || inFlightWorks?.has(work)) {
+      stats.deduped++;
+      if (stats.trace) stats.trace.dropReasons.deduped++;
+      return;
+    }
+    if (skipWork && await skipWork(p, work)) {
+      stats.friendSkip++;
+      if (stats.trace) stats.trace.dropReasons.friendSkip++;
+      return;
+    }
     // إصلاح #27: لا نسجّل `seen.add(work)` قبل نجاح جلب الفصول؛ نستخدم inFlightWorks للتزامن فقط
     // حتى إذا فشل هذا المصدر (مهلة/Cloudflare/خطأ) يُسمح للمصدر البديل بتجربة نفس العمل في نفس الدورة.
     inFlightWorks?.add(work);
     let units;
     try {
       stats.unitCalls++;
+      if (stats.trace) stats.trace.unitCalls++;
       units = await withTimeout(p.units(item.ref), timeoutMs);
+      if (stats.trace) stats.trace.unitsReturned += (units?.length ?? 0);
       seen.add(work);
     } catch (err) {
       failedWorkSources?.add(`${p.key}|${work}`);
+      if (stats.trace) stats.trace.dropReasons.unitErrors++;
       throw err;
     } finally {
       inFlightWorks?.delete(work);
@@ -545,20 +626,25 @@ export function createLatestEngine({
     if (!created.length || aborted) return;
     await emitEvents(created);
 
-    // الكشف مرة ثم إثبات التوفر في المصادر المتشابهة (لا يُنسب فصل لمصدر دون إثبات فعلي عبر q.units)
+    // في التأسيس الأولي (`bootstrap`) نمتنع عن مضاعفة طلبات الفصول الشبكية عبر المصادر النظيرة (60×4 طلبات)؛
+    // أما التحديث الحي فيثبت التوفر بالتوازي بدل الانتظار التسلسلي.
+    if (bootstrap) return;
+
     const peers = all
       .filter((q) => q !== p && q.section === p.section && !failedWorkSources?.has(`${q.key}|${work}`) && q.snapshot?.items?.some((x) => x.title && x.ref && identityKey(x.title) === identityKey(item.title)))
       .sort((a, b) => affinityScore(affinity, p.key, b.key) - affinityScore(affinity, p.key, a.key))
       .slice(0, fanOut);
 
-    for (const q of peers) {
-      if (aborted) break;
+    await Promise.allSettled(peers.map(async (q) => {
+      if (aborted) return;
       const hit = q.snapshot.items.find((x) => identityKey(x.title) === identityKey(item.title));
-      if (!allow(q, hit)) continue;
+      if (!allow(q, hit)) return;
       try {
         stats.unitCalls++;
         stats.fanOut++;
+        if (stats.trace) stats.trace.unitCalls++;
         const peerUnits = (await withTimeout(q.units(hit.ref), timeoutMs)).filter((u) => !isLockedUnit(u));
+        if (stats.trace) stats.trace.unitsReturned += peerUnits.length;
         const have = new Set(peerUnits.map(unitKey));
         const matched = created.filter((e) => have.has(`${e.season ?? 0}:${e.number}`));
         if (matched.length && !aborted) {
@@ -573,8 +659,11 @@ export function createLatestEngine({
           await store.putEvents(add, { origin: 'local' });
           await emitEvents(add);
         }
-      } catch { stats.errors++; }
-    }
+      } catch {
+        stats.errors++;
+        if (stats.trace) stats.trace.dropReasons.unitErrors++;
+      }
+    }));
   }
 
   /** فحص مصدر واحد فورًا (عند تثبيت مصدر جديد أو بعد نجاح تحقق Cloudflare). */
@@ -595,13 +684,17 @@ export function createLatestEngine({
       status: prev?.items?.length ? 'revalidating' : 'loading',
       ...(prev?.items?.length ? { items: prev.items.slice(0, 5), allItems: prev.items, totalItems: prev.items.length } : {}),
     });
-    const stats = { created: [], friendSkip: 0, deduped: 0, providers: 1, latestCalls: 0, unitCalls: 0, fanOut: 0, events: 0, baselined: 0, firstSeen: 0, skipped: 0, unidentified: 0, errors: 0, carried: 0, expandedPages: 0, unifiedWorks: 0 };
+    const trace = makeTrace('source');
+    trace.providers = 1;
+    const stats = { created: [], friendSkip: 0, deduped: 0, providers: 1, latestCalls: 0, unitCalls: 0, fanOut: 0, events: 0, baselined: 0, firstSeen: 0, skipped: 0, unidentified: 0, errors: 0, carried: 0, expandedPages: 0, unifiedWorks: 0, trace };
     const started = now();
     stats.latestCalls++;
+    trace.latestCalls++;
     try {
       const page = await withTimeout(p.latest(1), timeoutMs);
       if (aborted) return stats;
       const items = (page?.items ?? []).filter((x) => x?.url && x?.title);
+      trace.latestItems += items.length;
       p.snapshot = { items: items.map(({ ref, title, url, cover }) => ({ ref, title, url, cover })) };
       const fetchedAt = now();
       await store.putSnapshots([{ sourceId: `latest:${p.key}`, payload: p.snapshot, fetchedAt }]);
@@ -617,6 +710,7 @@ export function createLatestEngine({
       });
       const seen = new Set();
       const inFlightWorks = new Set();
+      const failedWorkSources = new Set();
       const targets = prev
         ? items.filter((item, i) => {
             const before = new Map((prev.items ?? []).map((x, idx) => [x.url, idx]));
@@ -626,7 +720,7 @@ export function createLatestEngine({
         : (needsInitialSeed ? items.slice(0, Math.max(topK, 3)) : []);
       for (const item of targets) {
         if (aborted) break;
-        await check(p, item, list, stats, seen, affinity, { bootstrap: !prev && needsInitialSeed, inFlightWorks }).catch(() => { stats.errors++; });
+        await check(p, item, list, stats, seen, affinity, { bootstrap: needsInitialSeed, inFlightWorks, failedWorkSources }).catch(() => { stats.errors++; });
       }
       updateSourceProfile(profiles, p.key, {
         ok: true,
@@ -638,6 +732,7 @@ export function createLatestEngine({
       });
     } catch (err) {
       stats.errors++;
+      trace.dropReasons.latestErrors++;
       const unsupported = isUnsupportedLatestError(err);
       const needsVerification = !unsupported && isVerificationError(err);
       const verificationHost = needsVerification ? extractVerificationHost(err, p.host) : null;
@@ -660,9 +755,19 @@ export function createLatestEngine({
     if (!aborted) {
       await writeProfiles(profiles);
       await store.setMeta('engine.affinity', affinity);
+      if (typeof store.timeline === 'function') {
+        const headAfter = await store.timeline(p.section || 'manga', { limit: 20 }).catch(() => null);
+        trace.timelineHeadCount = Array.isArray(headAfter?.events) ? headAfter.events.length : 0;
+      } else {
+        trace.timelineHeadCount = trace.putEventsInserted;
+      }
+      finalizeTrace(trace);
     }
     return stats;
   }
+
+  let activeHeadSet = new Set();
+  let streamDrainResolve = null;
 
   /**
    * دورة خطة VANTARA 600 الذكية المتدفقة (Streaming Enrichment):
@@ -678,21 +783,23 @@ export function createLatestEngine({
     const failedWorkSources = new Set();
     const unifiedWorkKeys = new Set();
     const sourceWorkSets = new Map();
+    const trace = makeTrace(mode);
     const stats = {
       created: [], friendSkip: 0, deduped: 0, providers: 0, latestCalls: 0, unitCalls: 0,
       fanOut: 0, events: 0, baselined: 0, firstSeen: 0, skipped: 0, unidentified: 0,
-      errors: 0, carried: 0, skippedNotDue: 0, expandedPages: 0, unifiedWorks: 0, mode,
+      errors: 0, carried: 0, skippedNotDue: 0, expandedPages: 0, unifiedWorks: 0, mode, trace,
     };
     if (aborted) return stats;
     const rawList = await providers();
     if (aborted) return stats;
     stats.providers = rawList.length;
+    trace.providers = rawList.length;
     const profiles = await readProfiles();
     const affinity = await readAffinity();
 
-    const existingMangaEvents = seedOnEmpty
+    const existingMangaEvents = seedOnEmpty && typeof store.timeline === 'function'
       ? ((await store.timeline('manga', { limit: 6 }).catch(() => null))?.events?.length ?? 0)
-      : 6;
+      : (seedOnEmpty ? 0 : 6);
     const needsInitialSeed = seedOnEmpty && existingMangaEvents < 5;
 
     const prioritySet = new Set(prioritySourceIds);
@@ -701,9 +808,11 @@ export function createLatestEngine({
     if (mode === 'manual' || mode === 'boot' || prioritySet.size > 0) {
       const head = rawList.filter((p, idx) => prioritySet.has(p.key) || (prioritySet.size === 0 && idx < 10));
       const headKeys = new Set(head.map((p) => p.key));
+      activeHeadSet = headKeys;
       const tail = rawList.filter((p) => !headKeys.has(p.key));
       ordered = [...head, ...tail];
     } else {
+      activeHeadSet = new Set(rawList.slice(0, 10).map((p) => p.key));
       ordered = rrOffset > 0 ? [...rawList.slice(rrOffset), ...rawList.slice(0, rrOffset)] : rawList;
       if (rawList.length > 1) {
         await store.setMeta('engine.rrCursor', (rrOffset + Math.max(1, Math.min(8, Math.ceil(rawList.length / 4)))) % rawList.length);
@@ -717,7 +826,7 @@ export function createLatestEngine({
     let activeStream = 0;
     let streamedCount = 0;
     const streamBudget = Math.max(1, Math.floor(unitBudget * 0.6));
-    let streamDrainResolve = null;
+    streamDrainResolve = null;
     const streamPromises = [];
 
     const pumpStream = () => {
@@ -746,6 +855,7 @@ export function createLatestEngine({
       if (dispatchedKeys.has(ck)) return false;
       dispatchedKeys.add(ck);
       streamedCount++;
+      trace.streamEnqueued++;
       streamingQueue.push(c);
       pumpStream();
       return true;
@@ -805,12 +915,14 @@ export function createLatestEngine({
           const prev = await snapshotOf(p.key);
           if (aborted) return;
           stats.latestCalls++;
+          trace.latestCalls++;
           const started = now();
           let page;
           try {
             page = await withTimeout(p.latest(1), timeoutMs);
           } catch (err) {
             stats.errors++;
+            trace.dropReasons.latestErrors++;
             const unsupported = isUnsupportedLatestError(err);
             const needsVerification = !unsupported && isVerificationError(err);
             const verificationHost = needsVerification ? extractVerificationHost(err, p.host) : null;
@@ -838,6 +950,7 @@ export function createLatestEngine({
           const elapsed = now() - started;
           // استقبال كامل الأعمال (مثلًا 20-30 عملًا) وحفظها؛ العرض البصري 4-5 فقط
           const items = (page?.items ?? []).filter((x) => x?.url && x?.title);
+          trace.latestItems += items.length;
           p.snapshot = { items: items.map(({ ref, title, url, cover }) => ({ ref, title, url, cover })) };
           const fetchedAt = now();
           await store.putSnapshots([{ sourceId: `latest:${p.key}`, payload: p.snapshot, fetchedAt }]);
@@ -897,8 +1010,9 @@ export function createLatestEngine({
             const priority = !same && was == null ? 0 : !same && was > i ? 1 : i < topK ? 2 : null;
             if (priority != null) {
               const cand = { p, item, priority, rank: i, sourceOrder, bootstrap: needsInitialSeed };
-              // Streaming Enrichment: المرشحات الفورية (priority 0-1) تُثرى مباشرة دون انتظار المصادر البطيئة
-              if (priority <= 1 && streamedForSource < Math.max(1, topK) && enqueueStream(cand)) {
+              // Streaming Enrichment: حتى لو وُجدت لقطات سابقة (`prev !== null`)، إن كان المخزن ما زال يحتاج التأسيس
+              // (`needsInitialSeed`) نبدأ إثراء أول topK فورًا دون انتظار المصادر البطيئة أو التوسّع.
+              if ((priority <= 1 || (needsInitialSeed && i < topK)) && streamedForSource < Math.max(1, topK) && enqueueStream(cand)) {
                 streamedForSource++;
               } else {
                 candidates.push(cand);
@@ -910,8 +1024,8 @@ export function createLatestEngine({
     }), { concurrency, perHost, slowLimit: Math.max(1, Math.floor(concurrency / 3)) });
 
     // خطة VANTARA 600: توسّع ذكي مرن في صفحات Latest عند الحاجة من أسرع وأكثر المصادر تنوعًا
-    // دون أي تأخير لبثّ الصفحة الأولى أو إثراء الفصول المتدفق، مع توقف فوري عند ضعف العائد (< 30% أعمال جديدة)
-    if (!aborted && unifiedWorkKeys.size < softTargetWorks && maxExpandPages > 1 && (mode === 'manual' || mode === 'boot')) {
+    // (يتجاوز دورة البذر الفارغ الأولى لإنهاء التحميل الأولي فورًا دون تأخير، ثم يعمل طبيعيًا في الدورات التالية).
+    if (!aborted && !needsInitialSeed && unifiedWorkKeys.size < softTargetWorks && maxExpandPages > 1 && (mode === 'manual' || mode === 'boot')) {
       const leaders = ordered
         .filter((p) => (sourceWorkSets.get(p.key)?.size ?? 0) >= 10 && !profiles[p.key]?.needsVerification && !profiles[p.key]?.unsupportedLatest)
         .sort((a, b) => {
@@ -926,12 +1040,14 @@ export function createLatestEngine({
         for (let pg = 2; pg <= maxExpandPages; pg++) {
           if (aborted || unifiedWorkKeys.size >= softTargetWorks) break;
           stats.latestCalls++;
+          trace.latestCalls++;
           stats.expandedPages++;
           let extra;
           try { extra = await withTimeout(leader.latest(pg), timeoutMs); } catch { break; }
           if (aborted) break;
           const extraItems = (extra?.items ?? []).filter((x) => x?.url && x?.title);
           if (!extraItems.length) break;
+          trace.latestItems += extraItems.length;
           let newlyAdded = 0;
           const prevUrls = new Set((leader.snapshot?.items ?? []).map((x) => x.url));
           for (const item of extraItems) {
@@ -955,8 +1071,11 @@ export function createLatestEngine({
 
     stats.unifiedWorks = unifiedWorkKeys.size;
 
-    // انتظار اكتمال الإثراء المتدفق الجاري قبل حساب المتبقي من الميزانية
-    if (activeStream > 0 || streamingQueue.length > 0) {
+    // انتظار اكتمال الإثراء المتدفق الجاري بالكامل قبل حساب المتبقي من الميزانية
+    while (!aborted && (activeStream > 0 || streamingQueue.length > 0)) {
+      await new Promise((res) => { streamDrainResolve = res; });
+    }
+    if (streamPromises.length > 0) {
       await Promise.allSettled(streamPromises);
     }
     if (aborted) return stats;
@@ -998,24 +1117,33 @@ export function createLatestEngine({
     if (aborted) return stats;
     await writeProfiles(profiles);
     await store.setMeta('engine.affinity', affinity);
+    if (typeof store.timeline === 'function') {
+      const headAfter = await store.timeline('manga', { limit: 20 }).catch(() => null);
+      trace.timelineHeadCount = Array.isArray(headAfter?.events) ? headAfter.events.length : 0;
+    } else {
+      trace.timelineHeadCount = trace.putEventsInserted;
+    }
+    finalizeTrace(trace);
     const { created, ...summary } = stats;
     await store.setMeta('engine.lastCycle', { at: now(), ...summary });
     emitProgress({ mode, completed: totalSources, total: totalSources, done: true, events: stats.events, unifiedWorks: stats.unifiedWorks });
     return stats;
   }
 
-  // Single-Flight مع ترقية أولوية التحديث اليدوي دون تجاهل المصادر الظاهرة أو تكرار الطلبات المتطابقة
+  // Single-Flight حقيقي: يمنع تسلسل دورات يدوية لا نهائية عندما تكون الدورة الجارية تغطي بالفعل المصادر المطلوبة بلا `dueOnly`
   let runningMode = null;
+  let runningDueOnly = false;
   let pendingManualPriority = null;
   let pendingManualFollowUp = null;
   function launchCycle(opts = {}) {
     if (aborted) return Promise.resolve(null);
     if (running) {
       const wantsManual = opts?.mode === 'manual';
-      const hasPriority = Array.isArray(opts?.prioritySourceIds) && opts.prioritySourceIds.length > 0;
-      if (wantsManual && (runningMode !== 'manual' || hasPriority)) {
+      const incomingIds = (opts?.prioritySourceIds ?? []).filter(Boolean);
+      const hasUncoveredPriority = incomingIds.some((id) => !activeHeadSet.has(id));
+      if (wantsManual && (runningDueOnly || hasUncoveredPriority)) {
         if (!pendingManualPriority) pendingManualPriority = new Set();
-        for (const id of opts.prioritySourceIds ?? []) pendingManualPriority.add(id);
+        for (const id of incomingIds) pendingManualPriority.add(id);
         if (!pendingManualFollowUp) {
           pendingManualFollowUp = running.catch(() => null).then(() => {
             if (aborted) return null;
@@ -1030,9 +1158,13 @@ export function createLatestEngine({
       return running;
     }
     runningMode = opts?.mode ?? 'auto';
+    runningDueOnly = Boolean(opts?.dueOnly);
+    activeHeadSet = new Set((opts?.prioritySourceIds ?? []).filter(Boolean));
     const flight = runCycle(opts).finally(() => {
       running = null;
       runningMode = null;
+      runningDueOnly = false;
+      activeHeadSet = new Set();
     });
     running = flight;
     return flight;
@@ -1042,8 +1174,14 @@ export function createLatestEngine({
     runCycle: (opts) => launchCycle(opts),
     refreshSource,
     observeLocal,
+    lastTrace: () => lastTraceSnapshot,
     abort() {
       aborted = true;
+      if (streamDrainResolve) {
+        const fn = streamDrainResolve;
+        streamDrainResolve = null;
+        fn();
+      }
       pendingManualPriority = null;
       pendingManualFollowUp = null;
       sourceListeners.clear();

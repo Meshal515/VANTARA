@@ -36,4 +36,13 @@ class LatestRulesTest {
         for (m in LatestRules.METHODS) assertFalse(m, Regex("delete|prune|clear|drop|remove", RegexOption.IGNORE_CASE).containsMatchIn(m))
         assertFalse(Regex("DELETE|DROP", RegexOption.IGNORE_CASE).containsMatchIn(LatestRules.SCHEMA))
     }
+
+    @Test fun jsonNullArgsNeverBecomeLiteralNullString() {
+        val jsPayload = JSONObject("""{"account":"local:default","section":"manga","before":null,"limit":100,"work":null}""")
+        assertNull(LatestRules.optStr(jsPayload, "before"))
+        assertNull(LatestRules.optStr(jsPayload, "work"))
+        assertNull(LatestRules.optStr(JSONObject().put("work", JSONObject.NULL), "work"))
+        assertNull(LatestRules.optStr(JSONObject().put("work", ""), "work"))
+        assertEquals("ext:solo leveling", LatestRules.optStr(JSONObject().put("work", "ext:solo leveling"), "work"))
+    }
 }
