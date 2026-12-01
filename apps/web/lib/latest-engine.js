@@ -626,10 +626,7 @@ export function createLatestEngine({
     if (!created.length || aborted) return;
     await emitEvents(created);
 
-    // في التأسيس الأولي (`bootstrap`) نمتنع عن مضاعفة طلبات الفصول الشبكية عبر المصادر النظيرة (60×4 طلبات)؛
-    // أما التحديث الحي فيثبت التوفر بالتوازي بدل الانتظار التسلسلي.
-    if (bootstrap) return;
-
+    // إثبات التوفر في المصادر النظيرة بالتوازي (لا يُنسب فصل لمصدر دون إثبات فعلي عبر q.units)
     const peers = all
       .filter((q) => q !== p && q.section === p.section && !failedWorkSources?.has(`${q.key}|${work}`) && q.snapshot?.items?.some((x) => x.title && x.ref && identityKey(x.title) === identityKey(item.title)))
       .sort((a, b) => affinityScore(affinity, p.key, b.key) - affinityScore(affinity, p.key, a.key))
