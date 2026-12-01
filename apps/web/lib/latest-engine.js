@@ -1,69 +1,284 @@
 /**
- * محرك «آخر التحديثات» المحلي (خطة 27 نوفمبر، المرحلة 5): الجدولة والكاشف. قرار المالك: **لا جلب أعمى**.
+ * VANTARA Latest-First Adaptive Engine — خطة VANTARA 600 (0 قراءات D1 للاكتشاف المحلي).
  *
- * الدورة:
- * 1. لكل مصدر مثبت ومفعّل: **طلب واحد** لصفحة «الأحدث» الأولى. 12 بالتوازي، ومضيفان كحد لكل موقع.
- * 2. مقارنة بلقطته السابقة: يستحق الفحص فقط ما ظهر جديدًا، أو صعد في الترتيب، أو كان من أعلى K (عمل يبقى أولًا
- *    وينزل له فصل). صفحة مطابقة حرفيًا لسابقتها: أعلى K فقط.
- * 3. أول دورة لمصدر (لا لقطة سابقة): خط أساس فقط، بلا أي طلب فصول وبلا أي حدث.
- * 4. الفحص بميزانية ثابتة للدورة بالأولوية (جديد ← صاعد ← أعلى القائمة). ما لا تسعه الميزانية يُرحَّل للدورة التالية ولا يضيع.
- * 5. **الكشف مرة ثم الانتشار:** وحدة جديدة فعلًا تُنشئ الحدث، ثم تُجلب فصول **هذا العمل وحده** من المصادر الأخرى
- *    المثبتة التي يظهر فيها، مرة واحدة، لتُضاف خيارات قراءة. لا شيء آخر يُطلب.
- *
- * القرار: وحدة فوق خط أساس العمل وفوق خط أساس المصدر نفسه وضمن حد القفزة (`JUMP`). مصدر يرى العمل أول مرة خط أساس
- * له بلا أحداث (لحاق مصدر أكمل ليس فصولًا جديدة). هوية الحدث `eventId` المشتركة، فتندمج بالمهاجَر بلا تكرار.
- * ما لا تُعرف هويته لا ينشئ حدثًا (التكرار أسوأ من التأخير).
+ * الفلسفة: «فانتارا هو الأب، والمصادر أدوات اكتشاف»
+ * 1. الخمسة أعمال حد بصري فقط: كل مصدر يعيد ~20-30 عملًا عبر `latest(1)` تُحفظ وتُوحّد كلها
+ *    في SQLite، ويبثّ المصدر نتائجه فورًا للواجهة عبر `onSourceUpdate` دون انتظار أي مصدر آخر.
+ * 2. خطة VANTARA 600: ميزانية اكتشاف ذكية ومرنة (ليست 600 طلب شبكة وليست رقمًا إلزاميًا).
+ *    - كل مصدر يُفحص مستقلًا على الصفحة 1 كي لا يضيع أي تحديث حصري.
+ *    - إذا ظلّ عدد الأعمال الموحدة دون الهدف المرن (`softTargetWorks = 600`) وتبيّن تشابه بين
+ *      مصادر، يتوسّع المحرك في صفحات `latest(2..3)` من أسرع وأكثر المصادر تنوعًا، ويتوقف فور
+ *      انخفاض العائد (`< 30%` أعمال جديدة) دون تأخير تدفق النتائج أبدًا.
+ * 3. المسار السريع والبطيء (معيار موحّد `SLOW_HOST_MS = 1500ms` + منع تجويع البطيء):
+ *    المصادر البطيئة لا تخنق السريعة، لكن بعد كل 3 إرسالات سريعة يُضمن مقعد لمصدر بطيء منتظر.
+ * 4. التوقيت الصادق بلا حد 7 أيام اعتباطي وبلا رفع عند إعادة النشر:
+ *    تاريخ النشر الحقيقي إن توفر (`<= now`) وإلا وقت الاكتشاف. وإذا أعاد مصدر ثانٍ نشر الفصل
+ *    نفسه يُضاف كمصدر مُثبت لنفس `eventId` مع بقاء أقدم توقيت (`Math.min`) بلا رفع للصدارة.
+ * 5. وعي الفصول المقفلة/المدفوعة (`isLockedUnit`): لا ترفع خط الأساس المجاني.
+ * 6. الجدولة التكيفية لكل مصدر (`nextDueAt`): ساخن 5-10د، عادي 15-20د، هادئ 45-60د.
  */
 import { JUMP, decide, eventId, isAbove } from './update-decision.js';
 
-const RECENT_MS = 7 * 86_400_000;
-const unitKey = (u) => `${u.season ?? 0}:${u.number}`;
+export const SLOW_HOST_MS = 1_500;
+export const PLAN_600_DEFAULTS = Object.freeze({
+  SOFT_TARGET_WORKS: 600,
+  MAX_EXPAND_PAGES: 3,
+  MIN_NEW_YIELD_RATIO: 0.30,
+  MAX_EXPAND_LEADERS: 4,
+});
 
-/** تجمّع بحد عام وحد لكل مضيف: كلما انتهى عمل دخل التالي الذي يسمح به مضيفه. */
-export async function runPool(jobs, { concurrency = 12, perHost = 2 } = {}) {
-  const queue = [...jobs], hosts = new Map(); let active = 0;
+export const ADAPTIVE_INTERVALS = Object.freeze({
+  HOT_MS: 8 * 60_000,      // مصادر سريعة النشر (<= ساعتين بين التحديثات)
+  NORMAL_MS: 18 * 60_000,  // مصادر متوسطة (2 - 12 ساعة)
+  QUIET_MS: 50 * 60_000,   // مصادر هادئة (> 12 ساعة)
+  TICK_MS: 5 * 60_000,     // نبضة تفقد خفيفة كل 5 دقائق تفحص المستحق فقط
+});
+
+export const LATEST_SLA = Object.freeze({
+  CACHED_PAINT_TARGET_MS: 50,
+  FIRST_LIVE_SOURCE_TARGET_MS: 1_500,
+  MANUAL_TOP10_TARGET_MS: 4_000,
+  PASSIVE_DISCOVERY_LATENCY_MS: 0,
+  FRIEND_SIGNAL_LATENCY_MS: 5 * 60_000,
+  SLOW_HOST_MS,
+  DEFAULT_MOBILE_CONCURRENCY: 4,
+  DEFAULT_DESKTOP_CONCURRENCY: 6,
+});
+
+const LOCKED_CHAPTER_RE = /\b(?:vip|locked|paid|coin|coins|premium|early\s*access)\b|(?:مقفل|مدفوع|حصري)/i;
+const unitKey = (u) => `${u.season ?? 0}:${u.number}`;
+const identityKey = (title) => String(title ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+export function isLockedUnit(unit) {
+  if (!unit || typeof unit !== 'object') return false;
+  if (unit.locked === true || unit.isLocked === true || unit.paid === true) return true;
+  const label = `${unit.name ?? ''} ${unit.title ?? ''} ${unit.scanlator ?? ''}`;
+  return label.trim().length > 0 && LOCKED_CHAPTER_RE.test(label);
+}
+
+export function adaptiveIntervalFor(cadenceMs) {
+  if (!Number.isFinite(cadenceMs) || cadenceMs <= 0) return ADAPTIVE_INTERVALS.NORMAL_MS;
+  if (cadenceMs <= 2 * 3600_000) return ADAPTIVE_INTERVALS.HOT_MS;
+  if (cadenceMs <= 12 * 3600_000) return ADAPTIVE_INTERVALS.NORMAL_MS;
+  return ADAPTIVE_INTERVALS.QUIET_MS;
+}
+
+function defaultConcurrency() {
+  return globalThis.Capacitor?.getPlatform?.() === 'android'
+    ? LATEST_SLA.DEFAULT_MOBILE_CONCURRENCY
+    : LATEST_SLA.DEFAULT_DESKTOP_CONCURRENCY;
+}
+
+/**
+ * تجمّع ثنائي المسار (Fast-Lane / Slow-Lane) مع ضمان منع تجويع المصادر البطيئة (Anti-Starvation):
+ * - المصادر البطيئة لا تحتل أكثر من `slowLimit` خانة بالتوازي حتى تتدفق السريعة فورًا.
+ * - بعد كل `slowAgingThreshold` (3) إرسالات سريعة، يُمنح أول مصدر بطيء منتظر الأولوية تلقائيًا.
+ */
+export async function runPool(jobs, { concurrency = 6, perHost = 2, slowLimit = 1, slowAgingThreshold = 3 } = {}) {
+  const queue = [...jobs];
+  const hosts = new Map();
+  let active = 0;
+  let activeSlow = 0;
+  let fastSinceSlow = 0;
+
   return new Promise((resolve) => {
+    const pickNextIndex = () => {
+      const hasWaitingSlow = queue.some((j) => j.slow && (hosts.get(j.host ?? '') ?? 0) < perHost);
+      const hasWaitingFast = queue.some((j) => !j.slow && (hosts.get(j.host ?? '') ?? 0) < perHost);
+
+      // Anti-starvation: after N fast dispatches, guarantee a slot for a waiting slow job
+      if (hasWaitingSlow && activeSlow < slowLimit && fastSinceSlow >= slowAgingThreshold) {
+        const idx = queue.findIndex((j) => j.slow && (hosts.get(j.host ?? '') ?? 0) < perHost);
+        if (idx !== -1) return idx;
+      }
+
+      for (let i = 0; i < queue.length; i++) {
+        const job = queue[i];
+        const h = job.host ?? `\u0000${i}${job.key ?? ''}`;
+        if ((hosts.get(h) ?? 0) >= perHost) continue;
+        if (job.slow && activeSlow >= slowLimit && hasWaitingFast) continue;
+        return i;
+      }
+      return -1;
+    };
+
     const pump = () => {
       if (!queue.length && !active) { resolve(); return; }
-      for (let i = 0; i < queue.length && active < concurrency; ) {
-        const job = queue[i], h = job.host ?? `\u0000${i}${job.key ?? ''}`;
-        if ((hosts.get(h) ?? 0) >= perHost) { i++; continue; }
-        queue.splice(i, 1); active++; hosts.set(h, (hosts.get(h) ?? 0) + 1);
-        Promise.resolve().then(job.run).catch(() => {}).finally(() => { active--; hosts.set(h, hosts.get(h) - 1); pump(); });
+      while (active < concurrency && queue.length) {
+        const idx = pickNextIndex();
+        if (idx === -1) break;
+        const job = queue.splice(idx, 1)[0];
+        const h = job.host ?? `\u0000${job.key ?? ''}`;
+        active++;
+        if (job.slow) {
+          activeSlow++;
+          fastSinceSlow = 0;
+        } else {
+          fastSinceSlow++;
+        }
+        hosts.set(h, (hosts.get(h) ?? 0) + 1);
+        Promise.resolve().then(job.run).catch(() => {}).finally(() => {
+          active--;
+          if (job.slow) activeSlow--;
+          hosts.set(h, (hosts.get(h) ?? 1) - 1);
+          pump();
+        });
       }
     };
     pump();
   });
 }
 
-const withTimeout = (p, ms) => new Promise((resolve, reject) => { const t = setTimeout(() => reject(Object.assign(new Error('انتهت مهلة المصدر'), { code: 'SOURCE_TIMEOUT' })), ms); Promise.resolve(p).then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); }); });
-
-export const LATEST_SLA = Object.freeze({
-  MAX_DISCOVERY_LATENCY_HOT_MS: 35 * 60_000,
-  MAX_DISCOVERY_LATENCY_COLD_MS: 65 * 60_000,
-  PASSIVE_DISCOVERY_LATENCY_MS: 0,
-  FRIEND_SIGNAL_LATENCY_MS: 5 * 60_000,
-  DEFAULT_MOBILE_CONCURRENCY: 4,
+const withTimeout = (p, ms) => new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(Object.assign(new Error('انتهت مهلة المصدر'), { code: 'SOURCE_TIMEOUT' })), ms);
+  Promise.resolve(p).then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
 });
 
-function defaultConcurrency() {
-  return globalThis.Capacitor?.getPlatform?.() === 'android' ? LATEST_SLA.DEFAULT_MOBILE_CONCURRENCY : 6;
+function isVerificationError(err) {
+  const code = String(err?.code ?? err?.name ?? '');
+  return err?.needsHuman === true
+    || err?.data?.needsHuman === true
+    || code === 'VERIFICATION_REQUIRED'
+    || code === 'SITE_VERIFICATION'
+    || /(?:^|\.)CloudflareBypassException$/.test(code);
 }
 
 export function createLatestEngine({
-  store, providers, identify, allow = () => true, now = () => Date.now(), skipWork = null, onEvents = null,
-  concurrency = defaultConcurrency(), perHost = 2, topK = 3, unitBudget = 60, fanOut = 4, timeoutMs = 20_000,
+  store,
+  providers,
+  identify,
+  allow = () => true,
+  now = () => Date.now(),
+  skipWork = null,
+  onEvents = null,
+  onSourceUpdate = null,
+  onProgress = null,
+  concurrency = defaultConcurrency(),
+  perHost = 2,
+  topK = 3,
+  unitBudget = 60,
+  fanOut = 4,
+  timeoutMs = 20_000,
+  softTargetWorks = PLAN_600_DEFAULTS.SOFT_TARGET_WORKS,
+  maxExpandPages = PLAN_600_DEFAULTS.MAX_EXPAND_PAGES,
+  minNewYieldRatio = PLAN_600_DEFAULTS.MIN_NEW_YIELD_RATIO,
 }) {
   let running = null;
+  const sourceListeners = new Set();
+  const eventListeners = new Set();
+  const progressListeners = new Set();
 
-  async function snapshotOf(key) { return (await store.getSnapshot(`latest:${key}`))?.payload ?? null; }
+  if (typeof onSourceUpdate === 'function') sourceListeners.add(onSourceUpdate);
+  if (typeof onEvents === 'function') eventListeners.add(onEvents);
+  if (typeof onProgress === 'function') progressListeners.add(onProgress);
 
-  /** يقرر وحدات عمل من مصدر واحد ويكتب الحدث وخطوط الأساس. يرجع الأحداث الجديدة. */
-  async function decideUnits(p, item, work, units, stats) {
+  const emitSource = (payload) => {
+    for (const fn of sourceListeners) { try { fn(payload); } catch {} }
+  };
+  const emitEvents = async (events) => {
+    if (!events?.length) return;
+    for (const fn of eventListeners) { try { await fn(events); } catch {} }
+  };
+  const emitProgress = (progress) => {
+    for (const fn of progressListeners) { try { fn(progress); } catch {} }
+  };
+
+  async function snapshotOf(key) {
+    return (await store.getSnapshot(`latest:${key}`))?.payload ?? null;
+  }
+
+  async function readProfiles() {
+    return (await store.getMeta('engine.profiles')) ?? {};
+  }
+
+  async function writeProfiles(profiles) {
+    await store.setMeta('engine.profiles', profiles);
+  }
+
+  async function readAffinity() {
+    return (await store.getMeta('engine.affinity')) ?? {};
+  }
+
+  function noteAffinity(affinity, srcA, srcB) {
+    if (!srcA || !srcB || srcA === srcB) return;
+    const pair = srcA < srcB ? `${srcA}|${srcB}` : `${srcB}|${srcA}`;
+    affinity[pair] = Math.min(100, (Number(affinity[pair]) || 0) + 1);
+  }
+
+  function affinityScore(affinity, srcA, srcB) {
+    if (!srcA || !srcB || srcA === srcB) return 0;
+    const pair = srcA < srcB ? `${srcA}|${srcB}` : `${srcB}|${srcA}`;
+    return Number(affinity[pair]) || 0;
+  }
+
+  function updateSourceProfile(profiles, key, { ok, ms, verification = false, newEvents = 0, uniqueWorks = 0, ts }) {
+    const prev = profiles[key] ?? {
+      ewmaMs: 700,
+      failures: 0,
+      hits: 0,
+      lastHitAt: 0,
+      cadenceMs: 6 * 3600_000,
+      needsVerification: false,
+      backoffUntil: 0,
+      nextDueAt: 0,
+      avgUniqueWorks: 0,
+    };
+    const ewmaMs = Number.isFinite(ms) ? Math.round(prev.ewmaMs * 0.65 + ms * 0.35) : prev.ewmaMs;
+    if (verification) {
+      profiles[key] = { ...prev, ewmaMs, needsVerification: true, lastAttemptAt: ts };
+      return profiles[key];
+    }
+    if (!ok) {
+      const failures = (prev.failures ?? 0) + 1;
+      const backoffMs = Math.min(60 * 60_000, 60_000 * 2 ** Math.min(6, failures - 1));
+      profiles[key] = { ...prev, ewmaMs, failures, backoffUntil: ts + backoffMs, nextDueAt: ts + backoffMs, lastAttemptAt: ts };
+      return profiles[key];
+    }
+    let cadenceMs = prev.cadenceMs ?? 6 * 3600_000;
+    let lastHitAt = prev.lastHitAt ?? 0;
+    if (newEvents > 0) {
+      if (lastHitAt > 0 && ts > lastHitAt) {
+        const delta = Math.max(10 * 60_000, Math.min(7 * 86_400_000, ts - lastHitAt));
+        cadenceMs = Math.round(cadenceMs * 0.7 + delta * 0.3);
+      }
+      lastHitAt = ts;
+    }
+    const nextInterval = adaptiveIntervalFor(cadenceMs);
+    const avgUniqueWorks = uniqueWorks > 0
+      ? Math.round((prev.avgUniqueWorks ?? uniqueWorks) * 0.6 + uniqueWorks * 0.4)
+      : (prev.avgUniqueWorks ?? 0);
+    profiles[key] = {
+      ...prev,
+      ewmaMs,
+      failures: 0,
+      needsVerification: false,
+      backoffUntil: 0,
+      hits: (prev.hits ?? 0) + newEvents,
+      lastHitAt,
+      cadenceMs,
+      avgUniqueWorks,
+      nextDueAt: ts + nextInterval,
+      lastSuccessAt: ts,
+      lastAttemptAt: ts,
+    };
+    return profiles[key];
+  }
+
+  /**
+   * يقرر وحدات عمل من مصدر واحد:
+   * - يستبعد الفصول المقفلة/VIP من رفع خط الأساس المجاني.
+   * - لا قاعدة 7 أيام اعتباطية: تاريخ النشر الحقيقي (`<= t`) إن توفر، وإلا وقت الاكتشاف `t`.
+   * - إذا كان الفصل مسجلًا أصلًا عند `mark` وأعاد مصدر ثانٍ نشره لاحقًا، يُضاف المصدر المُثبت إلى
+   *   الحدث نفسه (`eventId`) دون رفع توقيت الحدث للصدارة (`mergeEvent` يحفظ أقدم `at`).
+   */
+  async function decideUnits(p, item, work, rawUnits, stats) {
+    const units = (rawUnits ?? []).filter((u) => !isLockedUnit(u));
     if (!units.length) return [];
-    const kind = p.section === 'manga' ? 'chapter' : 'episode', limit = JUMP[kind];
+    const kind = p.section === 'manga' ? 'chapter' : 'episode';
+    const limit = JUMP[kind];
     const sorted = [...units].sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || a.number - b.number);
-    const top = sorted[sorted.length - 1], t = now();
+    const top = sorted[sorted.length - 1];
+    const t = now();
     const [mark] = await store.getMarks([work]);
     const srcMark = (await store.getSourceMarks(work)).find((m) => m.sourceId === p.key);
     const raise = async (unit, { work: w = true, source = true } = {}) => {
@@ -71,33 +286,73 @@ export function createLatestEngine({
       if (w && (!mark || isAbove(m, mark))) await store.putMarks([{ work, section: p.section, ...m, baselineAt: mark?.baselineAt ?? t, updatedAt: t }]);
       if (source && (!srcMark || isAbove(m, srcMark))) await store.putSourceMarks([{ work, sourceId: p.key, ...m, updatedAt: t }]);
     };
-    // A2: إذا لم يكن للعمل أي خط أساس سابق مطلقًا (!mark)، يُنشأ خط أساس صامت بلا أحداث.
-    // أما إذا كان للعمل خط أساس معروف (مثل هجرة أو مصدر آخر عند 164) وظهر فصل أحدث (165)،
-    // فلا يُبتلع الفصل الجديد حتى لو كانت أول مرة لهذا المصدر (!srcMark).
+
     if (!mark) {
       const first = decide({ kind, units: sorted.map((u) => ({ season: u.season ?? null, number: u.number, publishedAt: null })) }, null).mark;
-      await raise(first, { work: true, source: true }); stats.baselined++; return [];
+      await raise(first, { work: true, source: true });
+      stats.baselined++;
+      return [];
     }
+
     const base = srcMark && isAbove(srcMark, mark) ? srcMark : mark;
     const fresh = sorted.filter((u) => isAbove(u, base) && (((u.season ?? 0) > (base.season ?? 0)) ? (u.season ?? 0) === (base.season ?? 0) + 1 && u.number <= limit : u.number - base.number <= limit));
     if (!fresh.length) {
-      // لحاق مصدر متأخر حتى خط العمل يرفع خطه هو؛ رقم فوق الحد شاذ لا يرفع شيئًا
-      if (!isAbove(top, mark)) await raise(top, { work: false });
-      else if (!srcMark) await raise(mark, { work: false });
+      // لحاق مصدر آخر بنفس الفصل الموجود عند mark: يثبت توفر المصدر في الحدث دون رفع التوقيت للصدارة
+      const matchMark = sorted.find((u) => (u.season ?? null) === (mark.season ?? null) && u.number === mark.number);
+      if (matchMark && (!srcMark || isAbove(matchMark, srcMark))) {
+        await raise(matchMark, { work: false, source: true });
+        const hasValidDate = Number.isFinite(matchMark.publishedAt) && matchMark.publishedAt > 0 && matchMark.publishedAt <= t;
+        const attachEvent = {
+          id: eventId(work, kind, matchMark.season ?? null, matchMark.number),
+          work,
+          section: p.section,
+          kind,
+          season: matchMark.season ?? null,
+          number: matchMark.number,
+          title: item.title,
+          cover: item.cover ?? null,
+          at: hasValidDate ? Math.min(matchMark.publishedAt, t) : t,
+          publishedAt: hasValidDate ? Math.min(matchMark.publishedAt, t) : null,
+          firstSeenAt: t,
+          observedAdvance: false,
+          sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }],
+        };
+        await store.putEvents([attachEvent], { origin: 'local' });
+      } else if (!isAbove(top, mark)) {
+        await raise(top, { work: false });
+      } else if (!srcMark) {
+        await raise(mark, { work: false });
+      }
       return [];
     }
+
     const events = fresh.map((u) => {
-      const trusted = Number.isFinite(u.publishedAt) && u.publishedAt <= t && t - u.publishedAt <= RECENT_MS;
-      const at = trusted ? Math.min(u.publishedAt, t) : t;
-      return { id: eventId(work, kind, u.season ?? null, u.number), work, section: p.section, kind, season: u.season ?? null, number: u.number, title: item.title, cover: item.cover ?? null, at, publishedAt: trusted ? Math.min(u.publishedAt, t) : null, firstSeenAt: t, observedAdvance: true, sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }] };
+      const hasValidDate = Number.isFinite(u.publishedAt) && u.publishedAt > 0 && u.publishedAt <= t;
+      const at = hasValidDate ? Math.min(u.publishedAt, t) : t;
+      return {
+        id: eventId(work, kind, u.season ?? null, u.number),
+        work,
+        section: p.section,
+        kind,
+        season: u.season ?? null,
+        number: u.number,
+        title: item.title,
+        cover: item.cover ?? null,
+        at,
+        publishedAt: hasValidDate ? Math.min(u.publishedAt, t) : null,
+        firstSeenAt: t,
+        observedAdvance: true,
+        sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }],
+      };
     });
     await store.putEvents(events, { origin: 'local' });
     await raise(fresh[fresh.length - 1]);
-    stats.events += events.length; stats.created.push(...events);
+    stats.events += events.length;
+    stats.created.push(...events);
     return events;
   }
 
-  /** A3: الاكتشاف السلبي — تغذية SQLite المحلي فور فتح صفحة عمل بلا أي طلب شبكة إضافي. */
+  /** الاكتشاف السلبي: يغذّي SQLite و«الكل» فور البحث أو تصفح العمل أو فتح فصوله (0 HTTP). */
   async function observeLocal({ work, section = 'manga', title, cover = null, source, units }) {
     if (!work || !source?.s || !Array.isArray(units) || !units.length) return [];
     const stats = { created: [], events: 0, baselined: 0 };
@@ -108,96 +363,295 @@ export function createLatestEngine({
       units,
       stats,
     );
-    if (created.length && onEvents) {
-      try { await onEvents(created); } catch { /* passive sync never blocks reader */ }
-    }
+    if (created.length) await emitEvents(created);
     return created;
   }
 
-  async function check(p, item, all, stats, seen) {
+  async function check(p, item, all, stats, seen, affinity) {
     if (!allow(p, item)) { stats.skipped++; return; }
     const work = await identify(p, item);
     if (!work) { stats.unidentified++; return; }
-    // العمل الواحد يُفحص مرة في الدورة: مصادره الأخرى يغطيها الانتشار (فحصان متوازيان كانا يطرقان الموقعين ويكرران القرار)
     if (seen.has(work)) { stats.deduped++; return; }
     seen.add(work);
-    // إشارة صديق حديثة لهذا العمل من هذا المصدر: الفصل معروف، لا يُطلب مرة ثانية (الخيط الثاني)
     if (skipWork && await skipWork(p, work)) { stats.friendSkip++; return; }
     stats.unitCalls++;
     const units = await withTimeout(p.units(item.ref), timeoutMs);
     const created = await decideUnits(p, item, work, units, stats);
     if (!created.length) return;
-    // الكشف مرة ثم الانتشار: فصول هذا العمل وحده من مصادره الأخرى المثبتة، مرة واحدة
-    const peers = all.filter((q) => q !== p && q.section === p.section && q.snapshot?.items?.some((x) => x.title && x.ref && identityKey(x.title) === identityKey(item.title))).slice(0, fanOut);
+    await emitEvents(created);
+
+    // الكشف مرة ثم إثبات التوفر في المصادر المتشابهة (لا يُنسب فصل لمصدر دون إثبات فعلي عبر q.units)
+    const peers = all
+      .filter((q) => q !== p && q.section === p.section && q.snapshot?.items?.some((x) => x.title && x.ref && identityKey(x.title) === identityKey(item.title)))
+      .sort((a, b) => affinityScore(affinity, p.key, b.key) - affinityScore(affinity, p.key, a.key))
+      .slice(0, fanOut);
+
     for (const q of peers) {
       const hit = q.snapshot.items.find((x) => identityKey(x.title) === identityKey(item.title));
       if (!allow(q, hit)) continue;
       try {
-        stats.unitCalls++; stats.fanOut++;
-        const units = await withTimeout(q.units(hit.ref), timeoutMs);
-        const have = new Set(units.map(unitKey));
-        // خط أساس هذا المصدر يرتفع لما رآه، فلا يعيد فحصه نفس الوحدات كأنها جديدة
-        const peerTop = created.filter((e) => have.has(`${e.season ?? 0}:${e.number}`)).at(-1);
-        if (peerTop) { const old = (await store.getSourceMarks(peerTop.work)).find((m) => m.sourceId === q.key); const m = { season: peerTop.season, number: peerTop.number }; if (!old || isAbove(m, old)) await store.putSourceMarks([{ work: peerTop.work, sourceId: q.key, ...m, updatedAt: now() }]); }
-        const add = created.filter((e) => have.has(`${e.season ?? 0}:${e.number}`)).map((e) => ({ ...e, sources: [{ s: q.key, ...(hit.url ? { u: hit.url } : {}), t: hit.title }] }));
-        if (add.length) await store.putEvents(add, { origin: 'local' });
+        stats.unitCalls++;
+        stats.fanOut++;
+        const peerUnits = (await withTimeout(q.units(hit.ref), timeoutMs)).filter((u) => !isLockedUnit(u));
+        const have = new Set(peerUnits.map(unitKey));
+        const matched = created.filter((e) => have.has(`${e.season ?? 0}:${e.number}`));
+        if (matched.length) {
+          noteAffinity(affinity, p.key, q.key);
+          const peerTop = matched.at(-1);
+          const old = (await store.getSourceMarks(peerTop.work)).find((m) => m.sourceId === q.key);
+          const m = { season: peerTop.season, number: peerTop.number };
+          if (!old || isAbove(m, old)) {
+            await store.putSourceMarks([{ work: peerTop.work, sourceId: q.key, ...m, updatedAt: now() }]);
+          }
+          const add = matched.map((e) => ({ ...e, sources: [{ s: q.key, ...(hit.url ? { u: hit.url } : {}), t: hit.title }] }));
+          await store.putEvents(add, { origin: 'local' });
+          await emitEvents(add);
+        }
       } catch { stats.errors++; }
     }
   }
 
-  const identityKey = (title) => String(title ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  /** فحص مصدر واحد فورًا (عند تثبيت مصدر جديد أو بعد نجاح تحقق Cloudflare). */
+  async function refreshSource(sourceKey) {
+    const list = await providers();
+    const p = list.find((x) => x.key === sourceKey);
+    if (!p) return null;
+    const profiles = await readProfiles();
+    const affinity = await readAffinity();
+    const stats = { created: [], friendSkip: 0, deduped: 0, providers: 1, latestCalls: 0, unitCalls: 0, fanOut: 0, events: 0, baselined: 0, firstSeen: 0, skipped: 0, unidentified: 0, errors: 0, carried: 0, expandedPages: 0, unifiedWorks: 0 };
+    const started = now();
+    stats.latestCalls++;
+    try {
+      const page = await withTimeout(p.latest(1), timeoutMs);
+      const items = (page?.items ?? []).filter((x) => x?.url && x?.title);
+      const prev = await snapshotOf(p.key);
+      p.snapshot = { items: items.map(({ ref, title, url, cover }) => ({ ref, title, url, cover })) };
+      const fetchedAt = now();
+      await store.putSnapshots([{ sourceId: `latest:${p.key}`, payload: p.snapshot, fetchedAt }]);
+      stats.unifiedWorks = new Set(items.map((x) => identityKey(x.title)).filter(Boolean)).size;
+      emitSource({ sourceId: p.key, items: p.snapshot.items.slice(0, 5), allItems: p.snapshot.items, totalItems: p.snapshot.items.length, fetchedAt, status: 'ok' });
+      const seen = new Set();
+      const targets = prev
+        ? items.filter((item, i) => {
+            const before = new Map((prev.items ?? []).map((x, idx) => [x.url, idx]));
+            const was = before.get(item.url);
+            return was == null || was > i || i < topK;
+          }).slice(0, 8)
+        : [];
+      for (const item of targets) {
+        await check(p, item, list, stats, seen, affinity).catch(() => { stats.errors++; });
+      }
+      updateSourceProfile(profiles, p.key, { ok: true, ms: now() - started, newEvents: stats.events, uniqueWorks: stats.unifiedWorks, ts: now() });
+    } catch (err) {
+      stats.errors++;
+      const needsVerification = isVerificationError(err);
+      updateSourceProfile(profiles, p.key, { ok: false, ms: now() - started, verification: needsVerification, ts: now() });
+      emitSource({ sourceId: p.key, status: needsVerification ? 'verification' : 'error', error: err?.message ?? null });
+    }
+    await writeProfiles(profiles);
+    await store.setMeta('engine.affinity', affinity);
+    return stats;
+  }
 
-  /** دورة واحدة كاملة مع عدالة Round-Robin بين كل المصادر (حتى المصدر #52). */
-  async function runCycle() {
+  /**
+   * دورة خطة VANTARA 600 الذكية المتدفقة:
+   * 1. كل مصدر يُفحص مستقلًا على الصفحة 1 (استقبال كامل الـ 20-30 عملًا وبثها فورًا، و5 حد بصري فقط).
+   * 2. في `mode: 'auto'` تُفحص المصادر المستحقة فقط (`nextDueAt <= now`) لتقليل الاستهلاك.
+   * 3. بعد تدفق الصفحة 1، إذا كان إجمالي الأعمال الموحدة أقل من `softTargetWorks` (600)، يتوسع
+   *    فقط في أسرع وأكثر المصادر تنوعًا (`page 2..maxExpandPages`) ويتوقف فور ضعف العائد (`< 30%`).
+   */
+  async function runCycle({ mode = 'auto', prioritySourceIds = [], dueOnly = false } = {}) {
     const seen = new Set();
-    const stats = { created: [], friendSkip: 0, deduped: 0, providers: 0, latestCalls: 0, unitCalls: 0, fanOut: 0, events: 0, baselined: 0, firstSeen: 0, skipped: 0, unidentified: 0, errors: 0, carried: 0 };
+    const unifiedWorkKeys = new Set();
+    const sourceWorkSets = new Map();
+    const stats = {
+      created: [], friendSkip: 0, deduped: 0, providers: 0, latestCalls: 0, unitCalls: 0,
+      fanOut: 0, events: 0, baselined: 0, firstSeen: 0, skipped: 0, unidentified: 0,
+      errors: 0, carried: 0, skippedNotDue: 0, expandedPages: 0, unifiedWorks: 0, mode,
+    };
     const rawList = await providers();
     stats.providers = rawList.length;
-    // A5: تدوير Round-Robin محفوظ في SQLite لضمان وصول الدور لكل مصدر حتى #52 دون تجويع
+    const profiles = await readProfiles();
+    const affinity = await readAffinity();
+
+    const prioritySet = new Set(prioritySourceIds);
     const rrOffset = rawList.length > 1 ? Number((await store.getMeta('engine.rrCursor')) ?? 0) % rawList.length : 0;
-    const list = rrOffset > 0 ? [...rawList.slice(rrOffset), ...rawList.slice(0, rrOffset)] : rawList;
-    if (rawList.length > 1) {
-      await store.setMeta('engine.rrCursor', (rrOffset + Math.max(1, Math.min(8, Math.ceil(rawList.length / 4)))) % rawList.length);
+    let ordered;
+    if (mode === 'manual' || mode === 'boot' || prioritySet.size > 0) {
+      const head = rawList.filter((p, idx) => prioritySet.has(p.key) || (prioritySet.size === 0 && idx < 10));
+      const headKeys = new Set(head.map((p) => p.key));
+      const tail = rawList.filter((p) => !headKeys.has(p.key));
+      ordered = [...head, ...tail];
+    } else {
+      ordered = rrOffset > 0 ? [...rawList.slice(rrOffset), ...rawList.slice(0, rrOffset)] : rawList;
+      if (rawList.length > 1) {
+        await store.setMeta('engine.rrCursor', (rrOffset + Math.max(1, Math.min(8, Math.ceil(rawList.length / 4)))) % rawList.length);
+      }
     }
+
     const candidates = [];
-    await runPool(list.map((p, sourceOrder) => ({
-      key: p.key, host: p.host,
-      run: async () => {
-        stats.latestCalls++;
-        let page;
-        try { page = await withTimeout(p.latest(1), timeoutMs); } catch { stats.errors++; return; }
-        const items = (page?.items ?? []).filter((x) => x?.url && x?.title);
-        const prev = await snapshotOf(p.key);
-        p.snapshot = { items: items.map(({ ref, title, url, cover }) => ({ ref, title, url, cover })) };
-        await store.putSnapshots([{ sourceId: `latest:${p.key}`, payload: p.snapshot, fetchedAt: now() }]);
-        if (!prev) { stats.firstSeen++; return; } // أول دورة للمصدر: خط أساس فقط
-        const before = new Map((prev.items ?? []).map((x, i) => [x.url, i]));
-        const same = before.size === items.length && items.every((x, i) => before.get(x.url) === i);
-        items.forEach((item, i) => {
-          const was = before.get(item.url);
-          // أولوية 0: جديد، 1: صاعد، 2: أعلى K (يضمن فحص عمل ثابت في المركز #1 مثل الفصل 165)
-          const priority = !same && was == null ? 0 : !same && was > i ? 1 : i < topK ? 2 : null;
-          if (priority != null) candidates.push({ p, item, priority, rank: i, sourceOrder });
-        });
-      },
-    })), { concurrency, perHost });
-    // ما رُحّل من الدورة السابقة يتقدم على مثله
+    let completedSources = 0;
+    const totalSources = ordered.length;
+    emitProgress({ mode, completed: 0, total: totalSources, done: false });
+
+    await runPool(ordered.map((p, sourceOrder) => {
+      const prof = profiles[p.key];
+      const slow = (prof?.ewmaMs ?? 0) >= SLOW_HOST_MS;
+      return {
+        key: p.key,
+        host: p.host,
+        slow,
+        run: async () => {
+          const ts = now();
+          if (mode === 'auto' && prof?.needsVerification) {
+            completedSources++;
+            emitSource({ sourceId: p.key, status: 'verification' });
+            emitProgress({ mode, completed: completedSources, total: totalSources, done: false });
+            return;
+          }
+          if (mode === 'auto' && prof?.backoffUntil && ts < prof.backoffUntil) {
+            completedSources++;
+            emitProgress({ mode, completed: completedSources, total: totalSources, done: false });
+            return;
+          }
+          if (dueOnly && mode === 'auto' && prof?.nextDueAt && ts < prof.nextDueAt) {
+            stats.skippedNotDue++;
+            completedSources++;
+            emitProgress({ mode, completed: completedSources, total: totalSources, done: false });
+            return;
+          }
+          stats.latestCalls++;
+          const started = now();
+          let page;
+          try {
+            page = await withTimeout(p.latest(1), timeoutMs);
+          } catch (err) {
+            stats.errors++;
+            const needsVerification = isVerificationError(err);
+            updateSourceProfile(profiles, p.key, { ok: false, ms: now() - started, verification: needsVerification, ts: now() });
+            completedSources++;
+            emitSource({ sourceId: p.key, status: needsVerification ? 'verification' : 'error', error: err?.message ?? null });
+            emitProgress({ mode, completed: completedSources, total: totalSources, done: false });
+            return;
+          }
+          const elapsed = now() - started;
+          // استقبال كامل الأعمال (مثلًا 20-30 عملًا) وحفظها؛ الـ 5 حد بصري للبطاقة فقط
+          const items = (page?.items ?? []).filter((x) => x?.url && x?.title);
+          const prev = await snapshotOf(p.key);
+          p.snapshot = { items: items.map(({ ref, title, url, cover }) => ({ ref, title, url, cover })) };
+          const fetchedAt = now();
+          await store.putSnapshots([{ sourceId: `latest:${p.key}`, payload: p.snapshot, fetchedAt }]);
+
+          const workKeys = new Set(items.map((x) => identityKey(x.title)).filter(Boolean));
+          sourceWorkSets.set(p.key, workKeys);
+          for (const k of workKeys) unifiedWorkKeys.add(k);
+
+          updateSourceProfile(profiles, p.key, { ok: true, ms: elapsed, uniqueWorks: workKeys.size, ts: fetchedAt });
+          completedSources++;
+          emitSource({
+            sourceId: p.key,
+            items: p.snapshot.items.slice(0, 5),
+            allItems: p.snapshot.items,
+            totalItems: p.snapshot.items.length,
+            fetchedAt,
+            ms: elapsed,
+            status: 'ok',
+          });
+          emitProgress({ mode, completed: completedSources, total: totalSources, done: false });
+
+          if (!prev) { stats.firstSeen++; return; }
+          const before = new Map((prev.items ?? []).map((x, i) => [x.url, i]));
+          const same = before.size === items.length && items.every((x, i) => before.get(x.url) === i);
+          items.forEach((item, i) => {
+            const was = before.get(item.url);
+            const priority = !same && was == null ? 0 : !same && was > i ? 1 : i < topK ? 2 : null;
+            if (priority != null) candidates.push({ p, item, priority, rank: i, sourceOrder });
+          });
+        },
+      };
+    }), { concurrency, perHost, slowLimit: Math.max(1, Math.floor(concurrency / 3)) });
+
+    // خطة VANTARA 600: توسّع ذكي مرن في صفحات Latest عند الحاجة من أسرع وأكثر المصادر تنوعًا
+    // دون أي تأخير لبثّ الصفحة الأولى، مع توقف فوري عند ضعف العائد (< 30% أعمال جديدة)
+    if (unifiedWorkKeys.size < softTargetWorks && maxExpandPages > 1 && (mode === 'manual' || mode === 'boot')) {
+      const leaders = ordered
+        .filter((p) => (sourceWorkSets.get(p.key)?.size ?? 0) >= 10 && !profiles[p.key]?.needsVerification)
+        .sort((a, b) => {
+          const scoreA = (sourceWorkSets.get(a.key)?.size ?? 0) / Math.max(100, profiles[a.key]?.ewmaMs ?? 700);
+          const scoreB = (sourceWorkSets.get(b.key)?.size ?? 0) / Math.max(100, profiles[b.key]?.ewmaMs ?? 700);
+          return scoreB - scoreA;
+        })
+        .slice(0, PLAN_600_DEFAULTS.MAX_EXPAND_LEADERS);
+
+      for (const leader of leaders) {
+        if (unifiedWorkKeys.size >= softTargetWorks) break;
+        for (let pg = 2; pg <= maxExpandPages; pg++) {
+          if (unifiedWorkKeys.size >= softTargetWorks) break;
+          stats.latestCalls++;
+          stats.expandedPages++;
+          let extra;
+          try { extra = await withTimeout(leader.latest(pg), timeoutMs); } catch { break; }
+          const extraItems = (extra?.items ?? []).filter((x) => x?.url && x?.title);
+          if (!extraItems.length) break;
+          let newlyAdded = 0;
+          const prevUrls = new Set((leader.snapshot?.items ?? []).map((x) => x.url));
+          for (const item of extraItems) {
+            const ik = identityKey(item.title);
+            if (ik && !unifiedWorkKeys.has(ik)) {
+              unifiedWorkKeys.add(ik);
+              newlyAdded++;
+            }
+            if (!prevUrls.has(item.url)) {
+              prevUrls.add(item.url);
+              leader.snapshot.items.push({ ref: item.ref, title: item.title, url: item.url, cover: item.cover });
+              candidates.push({ p: leader, item, priority: 2, rank: leader.snapshot.items.length, sourceOrder: 0 });
+            }
+          }
+          await store.putSnapshots([{ sourceId: `latest:${leader.key}`, payload: leader.snapshot, fetchedAt: now() }]);
+          // إيقاف التوسع فورًا عندما تصبح العوائد ضعيفة
+          if (newlyAdded / extraItems.length < minNewYieldRatio) break;
+        }
+      }
+    }
+
+    stats.unifiedWorks = unifiedWorkKeys.size;
+
     const carried = (await store.getMeta('engine.carry')) ?? [];
-    for (const c of carried) { const p = list.find((x) => x.key === c.key); const item = p?.snapshot?.items.find((x) => x.url === c.url); if (p && item && !candidates.some((x) => x.p === p && x.item.url === item.url)) candidates.push({ p, item, priority: c.priority, rank: -1, sourceOrder: -1 }); }
+    for (const c of carried) {
+      const p = ordered.find((x) => x.key === c.key);
+      const item = p?.snapshot?.items.find((x) => x.url === c.url);
+      if (p && item && !candidates.some((x) => x.p === p && x.item.url === item.url)) {
+        candidates.push({ p, item, priority: c.priority, rank: -1, sourceOrder: -1 });
+      }
+    }
     candidates.sort((a, b) => a.priority - b.priority || a.rank - b.rank || a.sourceOrder - b.sourceOrder);
-    const now_ = candidates.slice(0, unitBudget), later = candidates.slice(unitBudget);
+    const now_ = candidates.slice(0, unitBudget);
+    const later = candidates.slice(unitBudget);
     await store.setMeta('engine.carry', later.map((c) => ({ key: c.p.key, url: c.item.url, priority: c.priority })));
     stats.carried = later.length;
-    await runPool(now_.map((c) => ({ key: `${c.p.key}|${c.item.url}`, host: c.p.host, run: () => check(c.p, c.item, list, stats, seen).catch(() => { stats.errors++; }) })), { concurrency, perHost });
+
+    await runPool(now_.map((c) => ({
+      key: `${c.p.key}|${c.item.url}`,
+      host: c.p.host,
+      slow: (profiles[c.p.key]?.ewmaMs ?? 0) >= SLOW_HOST_MS,
+      run: () => check(c.p, c.item, ordered, stats, seen, affinity).catch(() => { stats.errors++; }),
+    })), { concurrency, perHost, slowLimit: Math.max(1, Math.floor(concurrency / 3)) });
+
+    await writeProfiles(profiles);
+    await store.setMeta('engine.affinity', affinity);
     const { created, ...summary } = stats;
     await store.setMeta('engine.lastCycle', { at: now(), ...summary });
-    if (created.length && onEvents) { try { await onEvents(created); } catch { /* الخيطان لا يوقفان الكشف */ } }
+    emitProgress({ mode, completed: totalSources, total: totalSources, done: true, events: stats.events, unifiedWorks: stats.unifiedWorks });
     return stats;
   }
 
   return {
-    runCycle: () => (running ??= runCycle().finally(() => { running = null; })),
+    runCycle: (opts) => (running ??= runCycle(opts).finally(() => { running = null; })),
+    refreshSource,
     observeLocal,
+    onSourceUpdate(fn) { sourceListeners.add(fn); return () => sourceListeners.delete(fn); },
+    onEvents(fn) { eventListeners.add(fn); return () => eventListeners.delete(fn); },
+    onProgress(fn) { progressListeners.add(fn); return () => progressListeners.delete(fn); },
     get running() { return Boolean(running); },
   };
 }

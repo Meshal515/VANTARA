@@ -12,8 +12,8 @@ import { loadAliases } from '../lib/manga-alias-store.js';
 import { adultSource, adultTitle, isBlockedKey } from '../lib/adult-filter.js';
 import { ARABIC, tierFromId, tierOf } from '../lib/source-policy.js';
 
-/** مصدر يبني «آخر التحديثات» العامة: عربي آمن بحكم الخادم (المعرّف) وبحكم هذا الجهاز إن عرفه. */
-const publicMangaSource = (id) => tierFromId(id) === ARABIC && tierOf(id) === ARABIC && !adultSource({ id });
+/** مصدر يبني «آخر التحديثات» العامة: عربي آمن بحكم بيان الجهاز (أو المعرّف إن لم يُعرف). */
+const publicMangaSource = (id) => tierOf(id) === ARABIC && !adultSource({ id });
 import { tagWork } from '../lib/removed-works.js';
 
 const MIN = 60_000;

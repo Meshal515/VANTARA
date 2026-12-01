@@ -91,6 +91,7 @@ import { startLatestRunner } from '../lib/latest-runner.js';
 import { ambiguousNames, canonicalRefOf, learnAliases, noteAmbiguousNames, noteOfficialIds, noteRefAliases, officialIdMap, refsOf, splitRefs } from '../lib/manga-alias-store.js';
 import { connectSourceReports, playbackHealth } from '../lib/source-report.js';
 import { agoAr, latestGroups, mountTimeline } from './updates-view.js';
+import { mountLatestHub } from './latest-hub.js';
 import { onChapters } from '../lib/extension-engine.js';
 import { createInsights, duration as insightDuration } from './insights.js';
 import { currentPlatform, supports } from '../lib/capabilities.js';
@@ -276,6 +277,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // Update Engine: كل فصل يراه أي مسار يُبلَّغ، والخادم يقرّر ما الجديد
   connectUpdates((path, opts) => sync.translation(path, opts));
   connectSourceReports((path, opts) => sync.translation(path, opts));
+  let latestRunnerRef = null;
   // A4 + A3: فتح SQLite المحلي فور الإقلاع (0ms تأخير) وفصل جاهزية العرض المحلي بالكامل عن الشبكة والهجرة،
   // حتى يظهر السجل المحفوظ في < 100ms ولو في وضع الطيران، مع توجيه الاكتشاف السلبي مباشرة إلى SQLite.
   (() => {
@@ -286,6 +288,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const send = (path, opts) => (sync.localMode ? Promise.resolve(null) : sync.translation(path, opts));
     connectLocalTimeline({ store, ready: () => true, mirror: (section) => mirrorServer({ store, send, section }) });
     const runner = startLatestRunner({ store, ready: () => true, send: sync.localMode ? null : send });
+    latestRunnerRef = runner;
     connectLocalMangaObserver((payload) => runner.observe(payload));
     void Promise.resolve(sync.ready).catch(() => {}).then(() => {
       if (sync.localMode) { latestMigrationReady = true; return; }
@@ -4829,8 +4832,34 @@ export function mountV35(deps, { page = 'home' } = {}) {
     q('collectionTitle').textContent = UPDATE_TITLES[section] ?? 'آخر التحديثات';
     q('collectionMore').hidden = true;
     showPage('collection');
-    if (section === 'manga') void sweepLatest({ minGap: 3 * 60_000 });
-    mountTimeline(q('collectionGrid'), timelineOptions(section, () => currentPage() === 'collection' && state.collection?.kind === 'updates' && root.dataset.section === section));
+    const isVisible = () => currentPage() === 'collection' && state.collection?.kind === 'updates' && root.dataset.section === section;
+    if (section === 'manga') {
+      mountLatestHub(q('collectionGrid'), {
+        section: 'manga',
+        el,
+        runner: latestRunnerRef,
+        canonical: canonicalEventWorks,
+        sourceVerification,
+        getSources: async () => {
+          const list = await engine.sources().catch(() => []);
+          return [...(list ?? [])]
+            .filter((s) => s?.id && !s.disabled)
+            .sort((a, b) => sourceRank(a.id) - sourceRank(b.id))
+            .map((s) => ({
+              id: s.id,
+              name: displayName(s.id, s.name),
+              icon: s.iconUrl ?? s.icon ?? null,
+              host: (() => { try { return s.baseUrl ? new URL(s.baseUrl).host : null; } catch { return null; } })(),
+            }));
+        },
+        mountCover: (art, g) => void mountImage(art, workOfEvent(g)),
+        open: (g) => openWork(workOfEvent(g)),
+        timelineOptions: () => timelineOptions('manga', isVisible),
+        visible: isVisible,
+      });
+      return;
+    }
+    mountTimeline(q('collectionGrid'), timelineOptions(section, isVisible));
   }
   /**
    * إعدادات الخط الزمني لقسم: صفحة التحديثات في كل قسم، وألسنة الأقسام في «آخر التحديثات» الموحد (#323 O-2:
