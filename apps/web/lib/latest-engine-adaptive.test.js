@@ -8,6 +8,7 @@ import {
   runPool,
 } from './latest-engine.js';
 import { mergeEvent, normalizeEvent } from './latest-store.js';
+import { orderUserSources } from '../v35/latest-hub.js';
 
 function createMemoryStore() {
   const snapshots = new Map();
@@ -306,5 +307,40 @@ describe('VANTARA Latest-First Engine — Plan VANTARA 600 & All 9 Rules', () =>
 
     console.log('\n=== VANTARA 600 REAL BENCHMARK (20 / 52 / 100 SOURCES) ===');
     console.table(results);
+  });
+
+  it('User Addons Manager Ordering: pinned first (in user order) -> installed next (in user order) -> uninstalled/disabled last', () => {
+    const store = new Map();
+    const storage = {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, String(v)),
+    };
+    const sources = [
+      { id: 'ar.s1#1', pkg: 'ar.s1', installed: true },
+      { id: 'ar.s2#2', pkg: 'ar.s2', installed: true },
+      { id: 'ar.s3#3', pkg: 'ar.s3', installed: true },
+      { id: 'ar.s4#4', pkg: 'ar.s4', installed: false },
+      { id: 'ar.s5#5', pkg: 'ar.s5', installed: true },
+    ];
+
+    // 1) No pins: installed keep exact order, uninstalled goes last
+    expect(orderUserSources(sources, { profile: 'u1', storage }).map((s) => s.pkg))
+      .toEqual(['ar.s1', 'ar.s2', 'ar.s3', 'ar.s5', 'ar.s4']);
+
+    // 2) Pin ar.s5 -> becomes #1
+    storage.setItem('vantara.addons.hub.v1:u1', JSON.stringify({
+      pins: { mihon: ['ar.s5'] },
+      order: { mihon: [] },
+    }));
+    expect(orderUserSources(sources, { profile: 'u1', storage }).map((s) => s.pkg))
+      .toEqual(['ar.s5', 'ar.s1', 'ar.s2', 'ar.s3', 'ar.s4']);
+
+    // 3) Pin 2 sources (ar.s3, ar.s5) and user custom reorders them (ar.s3 before ar.s5, ar.s2 before ar.s1)
+    storage.setItem('vantara.addons.hub.v1:u1', JSON.stringify({
+      pins: { mihon: ['ar.s5', 'ar.s3'] },
+      order: { mihon: ['ar.s3', 'ar.s5', 'ar.s2', 'ar.s1'] },
+    }));
+    expect(orderUserSources(sources, { profile: 'u1', storage }).map((s) => s.pkg))
+      .toEqual(['ar.s3', 'ar.s5', 'ar.s2', 'ar.s1', 'ar.s4']);
   });
 });

@@ -112,15 +112,15 @@
 .up-hub { display: flex; flex-direction: column; gap: 20px; }
 .up-hub__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .up-hub__actions { display: flex; align-items: center; gap: 8px; }
-.up-hub__btn { appearance: none; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: inherit; font: inherit; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.up-hub__btn { appearance: none; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: inherit; font: inherit; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .up-hub__btn--primary { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.22); }
 .up-hub__btn--warn { background: rgba(245,158,11,.16); border-color: rgba(245,158,11,.36); color: #fcd34d; }
 .up-hub__section { display: flex; flex-direction: column; gap: 12px; }
 .up-hub__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .up-hub__title { margin: 0; font-size: 15px; font-weight: 700; }
 .up-hub__more { appearance: none; border: 0; background: none; color: inherit; opacity: .72; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px 6px; }
-.up-hub__top4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
-@media (min-width: 680px) { .up-hub__top4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.v35 .up-list.up-hub__top4, .up-hub__top4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
+@media (min-width: 680px) { .v35 .up-list.up-hub__top4, .up-hub__top4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .up-hub__sources { display: flex; flex-direction: column; gap: 20px; }
 .up-hub__empty { margin: 0; font-size: 12px; opacity: .6; padding: 8px 2px; }
 .up-src { display: flex; flex-direction: column; gap: 10px; }
@@ -134,4 +134,8 @@
 .up-src__rail--horizontal > .up-card--src { flex: 0 0 112px; width: 112px; scroll-snap-align: start; }
 .up-src__rail--vertical { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
 @media (min-width: 720px) { .up-src__rail--vertical { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.up-src__pin { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,.1); opacity: .85; flex-shrink: 0; }
+.up-src__verify { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; padding: 16px 14px; border-radius: 12px; border: 1px solid rgba(245,158,11,.28); background: rgba(245,158,11,.08); }
+.up-src__verify-text { margin: 0; font-size: 12.5px; line-height: 1.5; color: #fde68a; }
+.up-src__verify-btn { padding: 8px 20px; font-size: 13px; }
 

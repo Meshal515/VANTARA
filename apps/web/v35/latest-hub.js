@@ -20,6 +20,40 @@ function saveLayout(mode) {
   try { localStorage.setItem(LAYOUT_KEY, mode); } catch {}
 }
 
+/**
+ * ترتيب المصادر مطابق 100% لترتيب المستخدم في مدير الإضافات (`vantara.addons.hub.v1:<profile>`):
+ * 1. المثبّتة بدبوس (`pinned`) أولًا بترتيب المستخدم الدقيق.
+ * 2. المثبّتة والمفعّلة (`installed`) ثانيًا بترتيب المستخدم الدقيق (بلا إعادة ترتيب عشوائية من النظام).
+ * 3. غير المثبّتة أو المعطّلة أخيرًا.
+ */
+export function orderUserSources(sources, { profile = 'local', provider = 'mihon', storage = globalThis.localStorage } = {}) {
+  const list = Array.isArray(sources) ? sources : [];
+  let pref = {};
+  try {
+    pref = JSON.parse(storage?.getItem(`vantara.addons.hub.v1:${profile}`) || 'null') || {};
+  } catch { pref = {}; }
+  const pins = new Set(pref?.pins?.[provider] ?? []);
+  const savedOrder = pref?.order?.[provider] ?? [];
+  const orderMap = new Map(savedOrder.map((id, i) => [String(id), i]));
+  const pkgOf = (s) => String(s?.pkg || String(s?.id || '').split('#')[0]);
+  const isPinned = (s) => Boolean(s?.pinned || pins.has(s?.id) || pins.has(pkgOf(s)));
+  const isInstalled = (s) => s?.installed !== false && !s?.disabled;
+  const userIdx = (s) => {
+    if (orderMap.has(String(s?.id))) return orderMap.get(String(s?.id));
+    if (orderMap.has(pkgOf(s))) return orderMap.get(pkgOf(s));
+    return 1e9;
+  };
+  return list
+    .map((s, originalIdx) => ({ s, originalIdx, pin: isPinned(s), inst: isInstalled(s), rank: userIdx(s) }))
+    .sort((a, b) =>
+      Number(b.pin) - Number(a.pin)
+      || Number(b.inst) - Number(a.inst)
+      || a.rank - b.rank
+      || a.originalIdx - b.originalIdx,
+    )
+    .map((x) => ({ ...x.s, pinned: x.pin, installed: x.inst }));
+}
+
 export function mountLatestHub(host, {
   section = 'manga',
   el,
@@ -30,6 +64,7 @@ export function mountLatestHub(host, {
   canonical = null,
   runner = null,
   getSources = async () => [],
+  profile = 'local',
   sourceVerification = null,
   timelineOptions = null,
   visible = () => host.isConnected,
@@ -146,21 +181,10 @@ export function mountLatestHub(host, {
       idBox.append(ico);
     }
     idBox.append(el('span', 'up-src__name', src.name || src.id));
+    if (src.pinned) idBox.append(el('span', 'up-src__pin', 'مثبّت'));
     head.append(idBox);
 
     const headBtns = el('div', 'up-src__btns');
-    if (needsVerify) {
-      const verifyBtn = el('button', 'up-hub__btn up-hub__btn--warn', 'تحقق الآن');
-      verifyBtn.type = 'button';
-      verifyBtn.onclick = async () => {
-        if (!src.host || !sourceVerification?.begin) return;
-        const res = await sourceVerification.begin(src.host).catch(() => null);
-        if (res?.state === 'verified') {
-          await runner?.refreshSource?.(src.id);
-        }
-      };
-      headBtns.append(verifyBtn);
-    }
     if (openSource) {
       const allBtn = el('button', 'up-hub__more', 'عرض الكل');
       allBtn.type = 'button';
@@ -168,36 +192,61 @@ export function mountLatestHub(host, {
       headBtns.append(allBtn);
     }
     head.append(headBtns);
+    wrap.append(head);
 
-    const rail = el('div', `up-src__rail up-src__rail--${layout}`);
-    if (!items.length) {
-      rail.append(el('p', 'up-hub__empty', needsVerify ? 'يحتاج تحقق Cloudflare لعرض أحدث الأعمال.' : 'جاري جلب آخر الأعمال…'));
-    } else {
-      for (const item of items) {
-        const card = el('button', 'up-card up-card--src');
-        card.type = 'button';
-        const art = el('div', 'up-art');
-        if (mountCover) mountCover(art, { title: item.title, cover: item.cover, coverSource: src.id, sources: [{ s: src.id, u: item.url, t: item.title }] });
-        else if (item.cover && image) {
-          const img = el('img');
-          img.loading = 'lazy';
-          img.decoding = 'async';
-          img.src = image(item.cover, src.id);
-          art.append(img);
+    // حالة تحقق Cloudflare داخل قسم هذه الإضافة وحدها (مع زر «تحقق الآن» واضح في المنتصف وبقاء الإضافة في مكانها الطبيعي)
+    if (needsVerify) {
+      const verifyBox = el('div', 'up-src__verify');
+      verifyBox.append(el('p', 'up-src__verify-text', `تحتاج إضافة «${src.name || src.id}» إلى تحقق Cloudflare لتحديث أعمالها.`));
+      const verifyBtn = el('button', 'up-hub__btn up-hub__btn--warn up-src__verify-btn', 'تحقق الآن');
+      verifyBtn.type = 'button';
+      verifyBtn.onclick = async () => {
+        if (!src.host || !sourceVerification?.begin) return;
+        verifyBtn.disabled = true;
+        verifyBtn.textContent = 'جاري التحقق…';
+        const res = await sourceVerification.begin(src.host).catch(() => null);
+        if (res?.state === 'verified') {
+          await runner?.refreshSource?.(src.id);
+        } else {
+          verifyBtn.disabled = false;
+          verifyBtn.textContent = 'تحقق الآن';
         }
-        card.append(art, el('div', 'up-title', item.title));
-        card.onclick = () => open?.({
-          work: item.work ?? null,
-          section,
-          title: item.title,
-          cover: item.cover ?? null,
-          coverSource: src.id,
-          sources: [{ s: src.id, u: item.url, t: item.title }],
-        });
-        rail.append(card);
-      }
+      };
+      verifyBox.append(verifyBtn);
+      wrap.append(verifyBox);
     }
-    wrap.append(head, rail);
+
+    if (items.length || !needsVerify) {
+      const rail = el('div', `up-src__rail up-src__rail--${layout}`);
+      if (!items.length) {
+        rail.append(el('p', 'up-hub__empty', 'جاري جلب آخر الأعمال…'));
+      } else {
+        for (const item of items) {
+          const card = el('button', 'up-card up-card--src');
+          card.type = 'button';
+          const art = el('div', 'up-art');
+          if (mountCover) mountCover(art, { title: item.title, cover: item.cover, coverSource: src.id, sources: [{ s: src.id, u: item.url, t: item.title }] });
+          else if (item.cover && image) {
+            const img = el('img');
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.src = image(item.cover, src.id);
+            art.append(img);
+          }
+          card.append(art, el('div', 'up-title', item.title));
+          card.onclick = () => open?.({
+            work: item.work ?? null,
+            section,
+            title: item.title,
+            cover: item.cover ?? null,
+            coverSource: src.id,
+            sources: [{ s: src.id, u: item.url, t: item.title }],
+          });
+          rail.append(card);
+        }
+      }
+      wrap.append(rail);
+    }
     return wrap;
   }
 
