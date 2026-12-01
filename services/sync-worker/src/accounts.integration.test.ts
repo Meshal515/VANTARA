@@ -200,7 +200,7 @@ type Db = Awaited<ReturnType<typeof setup>>['db'];
  */
 function seedEverywhere(db: Db, id: string, other: string) {
   db.exec('PRAGMA foreign_keys = OFF');
-  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT IN ('accounts', 'account_pins')").all() as { name: string }[]).map((t) => t.name);
+  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT IN ('accounts', 'account_pins', 'account_passwords')").all() as { name: string }[]).map((t) => t.name);
   const seeded: string[] = [];
   let n = 0;
   for (const table of tables) {

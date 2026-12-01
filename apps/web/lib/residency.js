@@ -10,6 +10,8 @@
  * - لا يُخرج المستخدم من خادمه النشط بسبب إغلاق التطبيق أو تحديثه أو انقطاع الشبكة أو انتهاء التوكن.
  */
 
+import { getCachedLocalMediaUrl, isLocalMediaRef, preloadLocalMedia } from './local-media.js';
+
 export const MAX_SAVED_SERVERS = 5;
 export const MAX_QUICK_SWITCH_ACCOUNTS = 5;
 export const MAX_LOCAL_ACCOUNTS = 10;
@@ -154,16 +156,24 @@ export function saveServer(entry) {
   return { ok: true, server: merged };
 }
 
-/** يحلّ مسار وسائط نسبي (`/v1/media/...`) إلى رابط كامل مقابل أصل الخادم المعني. */
+/** يحلّ مسار وسائط نسبي (`/v1/media/...`) أو مرجع IndexedDB محلي (`idb-media://...`) إلى رابط عرض فوري. */
 export function resolveServerMediaUrl(src, serverUrl = null) {
   if (!src || typeof src !== 'string') return null;
   const trimmed = src.trim();
   if (!trimmed) return null;
+  if (isLocalMediaRef(trimmed)) return getCachedLocalMediaUrl(trimmed) ?? trimmed;
   if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed;
   if (trimmed.startsWith('/v1/media/') && serverUrl) {
     return `${String(serverUrl).replace(/\/+$/, '')}${trimmed}`;
   }
   return trimmed;
+}
+
+/** يحمّل جميع صور وGIF الحسابات المحلية من IndexedDB للذاكرة قبل أول رسم. */
+export async function hydrateLocalMediaAssets() {
+  const locals = readJson(LOCAL_ACCOUNTS_KEY, []);
+  const refs = Array.isArray(locals) ? locals.map((a) => a?.avatarKey).filter(Boolean) : [];
+  await preloadLocalMedia(refs);
 }
 
 export function updateServerSnapshot(serverId, patch) {
@@ -249,7 +259,14 @@ export function removeQuickAccount(serverId, userId) {
 
 export function listLocalAccounts() {
   const raw = readJson(LOCAL_ACCOUNTS_KEY, []);
-  return Array.isArray(raw) ? raw.filter((a) => a && typeof a.userId === 'string') : [];
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((a) => a && typeof a.userId === 'string')
+    .map((a) => ({
+      ...a,
+      avatarRef: a.avatarKey ?? null,
+      avatarKey: resolveServerMediaUrl(a.avatarKey),
+    }));
 }
 
 export function getLocalAccount(userId) {

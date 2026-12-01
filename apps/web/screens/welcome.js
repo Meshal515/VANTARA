@@ -342,6 +342,12 @@ function ensureStyles() {
       background: rgba(255, 255, 255, 0.06);
     }
 
+    @media (max-width: 350px) {
+      .vwel__card { padding: 14px 13px; gap: 10px; }
+      .vwel__card-head { gap: 6px; }
+      .vwel__card-head strong { font-size: 14.5px; white-space: nowrap; }
+      .vwel__badge { font-size: 10px; padding: 2px 7px; }
+    }
     @media (min-width: 720px) {
       .vwel {
         justify-content: center;
@@ -510,11 +516,12 @@ export function screenWelcome({ onServer, onLocal, onRestore, activeSession = nu
 
   root.append(hero, bottom);
 
-  // التسلسل الحركي الخماسي: مسطح أبيض -> الظل والطيّة -> صعود بسلاسة -> خط VANTARA السينمائي -> البطاقات
+  // التسلسل الحركي الخماسي: يعمل مرة واحدة عند الإقلاع البارد فقط، وأي رجوع لاحق يظهر فورًا بلا انتظار
   const timers = [];
-  const reduced = Boolean(activeSession) || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  if (reduced) {
-    root.classList.add('vwel--flat', 'vwel--folded', 'vwel--risen', 'vwel--wordmark', 'vwel--ready');
+  const skipIntro = welcomeIntroPlayed || Boolean(activeSession) || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  welcomeIntroPlayed = true;
+  if (skipIntro) {
+    root.classList.add('vwel--instant', 'vwel--flat', 'vwel--folded', 'vwel--risen', 'vwel--wordmark', 'vwel--ready');
   } else {
     timers.push(setTimeout(() => root.classList.add('vwel--flat'), 40));
     timers.push(setTimeout(() => root.classList.add('vwel--folded'), 560));
@@ -530,3 +537,6 @@ export function screenWelcome({ onServer, onLocal, onRestore, activeSession = nu
 
   return root;
 }
+
+let welcomeIntroPlayed = false;
+

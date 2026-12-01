@@ -222,6 +222,7 @@ interface AccountRow {
   beat_at: number;
   settings_data: string | null;
   pin_digits: number | null;
+  has_password?: number | null;
 }
 
 /**
@@ -234,12 +235,14 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
   const { results } = await env.DB.prepare(
     `SELECT a.user_id, a.username,
             p.display_name, p.avatar_key, p.banner_key, p.accent,
-            pr.status, pr.beat_at, s.data AS settings_data, pin.digits AS pin_digits
+            pr.status, pr.beat_at, s.data AS settings_data, pin.digits AS pin_digits,
+            CASE WHEN pw.user_id IS NOT NULL THEN 1 ELSE 0 END AS has_password
        FROM accounts a
        LEFT JOIN profiles p USING (user_id)
        LEFT JOIN presence pr USING (user_id)
        LEFT JOIN settings s USING (user_id)
        LEFT JOIN account_pins pin USING (user_id)
+       LEFT JOIN account_passwords pw USING (user_id)
       WHERE a.lifecycle = 'ACTIVE'
       ORDER BY a.created_at, a.username`,
   ).all<AccountRow>();
@@ -271,6 +274,7 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
         lastSeenAt: row.beat_at || null,
         // الـPIN نفسه لا يخرج أبدًا: فقط «عليه PIN» وطوله، لرسم لوحة الأرقام
         pinDigits: row.pin_digits ?? null,
+        hasPassword: Boolean(row.has_password),
       };
     }),
     // سقف المجموعة: الشاشة تخفي «+» عند الامتلاء، والخادم يرفض الحادي عشر وحده
@@ -2174,6 +2178,12 @@ export function statementsFor(
                updated_by = excluded.updated_by, updated_at = excluded.updated_at, rev = excluded.rev`,
           )
           .bind(name, avatarKey, userId, now, rev, userId),
+        db
+          .prepare(
+            `UPDATE server_bootstrap SET info_rev = info_rev + 1
+              WHERE id = 1 AND EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND badge = 'owner')`,
+          )
+          .bind(userId),
       ];
     }
 

@@ -575,12 +575,13 @@ export function openCreateServerWizard({
       const nameField = el('label', 'vacct__field');
       nameField.append(el('span', 'vacct__label', 'اسم الخادم'));
       const nameInput = el('input', 'vacct__input');
+      nameInput.dir = 'auto';
       nameInput.maxLength = 48;
       nameInput.placeholder = 'مثال: مجلس الأصدقاء';
       nameInput.value = serverName;
       nameField.append(nameInput);
 
-      const note = el('p', 'vacct__hint', 'خادمك مجاني 100% ومستقل بالكامل تحت حسابك على Cloudflare، ويتسع حتى 10 أعضاء. يمكنك تعديل اسمه وصورته أو ترحيله لخادم جديد بأمان 100% في أي وقت لاحقًا.');
+      const note = el('p', 'vacct__hint', 'خادمك الشخصي يعمل مجانًا تحت حسابك على Cloudflare ويتسع حتى 10 أعضاء. يمكنك تعديل اسمه وصورته أو ترحيله لخادم جديد لاحقًا.');
 
       const nextBtn = el('button', 'vacct__create', 'المتابعة لإعداد حساب المالك');
       nextBtn.type = 'button';
@@ -591,7 +592,6 @@ export function openCreateServerWizard({
         nextBtn.disabled = !serverName.trim();
       };
       nextBtn.onclick = () => {
-        // نفتح واجهة إنشاء الحساب الراقية نفسها لتهيئة بيانات المالك الأول قبل الربط
         openAddAccount({
           mode: 'bootstrap-owner',
           title: 'بيانات حسابك كمالك للخادم',
@@ -608,16 +608,16 @@ export function openCreateServerWizard({
       return;
     }
 
-    // ── الخطوة 2: إرشاد Cloudflare المفصّل خطوة بخطوة بأسماء الأزرار الحرفية ──
+    // ── الخطوة 2: إرشاد Cloudflare الواضح خطوة بخطوة بأسماء الأزرار الحرفية ──
     if (step === 2) {
       if (existingDraft) {
         const resumeBox = el('div', 'vacct__sec-item');
         const copy = el('div', 'vacct__sec-copy');
         copy.append(
-          el('strong', null, `لديك إعداد غير مكتمل لخادم «${existingDraft.serverName}»`),
-          el('small', null, 'بما أن VANTARA لا يحفظ رمز Cloudflare على القرص لحمايتك، الصق الرمز المؤقت أدناه لاستكمال نفس الخادم دون تكرار أي قاعدة بيانات.'),
+          el('strong', null, `استكمال إعداد خادم «${existingDraft.serverName}»`),
+          el('small', null, 'لا يُحفظ رمز Cloudflare على القرص؛ الصق الرمز المؤقت أدناه لاستكمال نفس الخادم دون تكرار قاعدة البيانات.'),
         );
-        const discardBtn = el('button', 'gate__subbtn gate__subbtn--danger', 'البدء من الصفر');
+        const discardBtn = el('button', 'gate__subbtn gate__subbtn--danger', 'إلغاء المسودة والبدء من جديد');
         discardBtn.type = 'button';
         discardBtn.onclick = () => {
           clearWizardDraft();
@@ -630,39 +630,34 @@ export function openCreateServerWizard({
 
       const guideList = el('div', 'vacct__fields');
 
-      // الخطوة 1: إنشاء حساب Cloudflare (لمن لا يملك حسابًا)
       const s1 = el('div', 'vacct__sec-item');
       const s1Copy = el('div', 'vacct__sec-copy');
       s1Copy.append(
-        el('strong', null, '1. حساب Cloudflare المجاني (إذا لم يكن لديك حساب)'),
-        el('small', null, 'سجّل مجانًا بالبريد فقط — لا تحتاج بطاقة بنكية. بعد التسجيل افتح «Workers & Pages» مرة واحدة واضغط «Get Started» لتفعيل نطاقك المجاني.'),
+        el('strong', null, '1. حساب Cloudflare المجاني'),
+        el('small', null, 'إن لم يكن لديك حساب، سجّل مجانًا بالبريد فقط ثم افتح «Workers & Pages» واضغط «Get Started» لتفعيل نطاقك.'),
       );
-      const s1Btn = el('button', 'vacct__upload-pill', 'فتح التسجيل المجاني ↗');
+      const s1Btn = el('button', 'vacct__upload-pill', 'فتح التسجيل في Cloudflare');
       s1Btn.type = 'button';
-      s1Btn.style.justifySelf = 'start';
       s1Btn.onclick = () => openExternal(CF_SIGNUP_URL);
       s1.append(s1Copy, s1Btn);
 
-      // الخطوة 2: إنشاء Custom Token بالضبط
       const s2 = el('div', 'vacct__sec-item');
       const s2Copy = el('div', 'vacct__sec-copy');
       s2Copy.append(
-        el('strong', null, '2. إنشاء رمز مؤقت (Custom API Token)'),
-        el('small', null, 'افتح صفحة الرموز أدناه ثم اضغط «Create Token» ← ومن الأسفل اضغط «Create Custom Token» (لا تستخدم Global API Key).'),
+        el('strong', null, '2. إنشاء Custom API Token مؤقت'),
+        el('small', null, 'افتح صفحة الرموز ← «Create Token» ← من الأسفل «Create Custom Token» (لا تستخدم Global API Key).'),
       );
-      const permBox = el('div');
-      permBox.style.cssText = 'margin:8px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:12.5px;line-height:1.7';
-      permBox.innerHTML =
-        '<div style="font-weight:700;margin-bottom:4px">أضف هذه الصلاحيات الـ3 فقط تحت Permissions:</div>' +
-        '<div dir="ltr" style="font-family:ui-monospace,Menlo,monospace;opacity:.92">' +
+      const permBox = el('div', 'vacct__perm-box');
+      const permTitle = el('strong', null, 'الصلاحيات الثلاث المطلوبة تحت Permissions:');
+      const permCode = el('div', 'vacct__perm-code');
+      permCode.innerHTML =
         '1) Account → <b>Account Settings</b> → <b>Read</b><br>' +
         '2) Account → <b>D1</b> → <b>Edit</b><br>' +
-        '3) Account → <b>Workers Scripts</b> → <b>Edit</b>' +
-        '</div>' +
-        '<div style="margin-top:6px;opacity:.78">ثم اضغط <b>Continue to summary</b> ← <b>Create Token</b> ← <b>Copy</b> والصقه هنا.</div>';
-      const s2Btn = el('button', 'vacct__upload-pill', 'فتح صفحة إنشاء الرمز في Cloudflare ↗');
+        '3) Account → <b>Workers Scripts</b> → <b>Edit</b>';
+      const permNote = el('div', 'vacct__perm-note', 'ثم اضغط Continue to summary ← Create Token ← Copy.');
+      permBox.append(permTitle, permCode, permNote);
+      const s2Btn = el('button', 'vacct__upload-pill', 'فتح صفحة إنشاء الرمز');
       s2Btn.type = 'button';
-      s2Btn.style.justifySelf = 'start';
       s2Btn.onclick = () => openExternal(CF_TOKEN_URL);
       s2.append(s2Copy, permBox, s2Btn);
 
@@ -670,14 +665,29 @@ export function openCreateServerWizard({
 
       const tokField = el('label', 'vacct__field');
       tokField.append(
-        el('span', 'vacct__label', '3. الصق رمز Cloudflare API Token هنا (يُمسح فورًا بعد البناء)'),
+        el('span', 'vacct__label', '3. رمز Cloudflare API Token (يُمسح من الذاكرة فورًا بعد البناء)'),
       );
+      const tokWrap = el('div', 'vacct__pw-field');
       const tokInput = el('input', 'vacct__input');
       tokInput.type = 'password';
       tokInput.dir = 'ltr';
-      tokInput.placeholder = 'الصق الرمز المنسوخ من Cloudflare';
+      tokInput.autocomplete = 'off';
+      tokInput.spellcheck = false;
+      tokInput.placeholder = 'الصق الرمز المنسوخ…';
       tokInput.value = apiToken;
-      tokField.append(tokInput);
+      const eyeSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 12S6.2 5.8 12 5.8s9.2 6.2 9.2 6.2-3.4 6.2-9.2 6.2S2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.7"/></svg>';
+      const eyeOffSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5l17 17"/><path d="M10.4 6.1A9.8 9.8 0 0 1 12 5.8c5.8 0 9.2 6.2 9.2 6.2a16.4 16.4 0 0 1-3.3 4.1"/><path d="M6.4 8A16.5 16.5 0 0 0 2.8 12s3.4 6.2 9.2 6.2c1.4 0 2.7-.3 3.9-.9"/></svg>';
+      const tokEye = el('button', 'vacct__pw-toggle');
+      tokEye.type = 'button';
+      tokEye.setAttribute('aria-label', 'إظهار أو إخفاء الرمز');
+      tokEye.innerHTML = eyeSvg;
+      tokEye.onclick = () => {
+        const show = tokInput.type === 'password';
+        tokInput.type = show ? 'text' : 'password';
+        tokEye.innerHTML = show ? eyeOffSvg : eyeSvg;
+      };
+      tokWrap.append(tokInput, tokEye);
+      tokField.append(tokWrap);
 
       const errEl = el('p', 'vacct__error', lastError);
       const actions = el('div', 'vacct__fields');
@@ -700,7 +710,7 @@ export function openCreateServerWizard({
           const result = await runCloudflareWizard({
             apiToken,
             serverName,
-            serverAvatar: null, // تُرفع بعد الدخول عبر /v1/media لتجاوز حد 512 حرفًا
+            serverAvatar: null,
             username: ownerSpec?.username || existingDraft?.username,
             displayName: ownerSpec?.displayName || existingDraft?.displayName,
             deviceProof: proof,
@@ -711,7 +721,7 @@ export function openCreateServerWizard({
               render();
             },
           });
-          apiToken = ''; // مسح فوري من الذاكرة
+          apiToken = '';
           running = false;
           dismiss();
           await onCompleted?.({ ...result, ownerSpec, serverAvatarFile: root._serverAvatarFile ?? null });
@@ -723,7 +733,7 @@ export function openCreateServerWizard({
         }
       };
 
-      const backBtn = el('button', 'gate__subbtn', 'رجوع للخطوة السابقة');
+      const backBtn = el('button', 'vacct__btn-ghost', 'رجوع للخطوة السابقة');
       backBtn.type = 'button';
       backBtn.onclick = () => {
         step = 1;
@@ -748,13 +758,13 @@ export function openCreateServerWizard({
     labels.forEach((lbl, idx) => {
       const n = idx + 1;
       const item = el('div', 'vacct__sec-item');
-      const stateIcon = n < currentStep ? '✓' : n === currentStep ? '⋯' : '○';
-      const row = el('div', 'vacct__sec-row');
+      const stateIcon = n < currentStep ? 'تم' : n === currentStep ? 'جارٍ…' : 'انتظار';
+      const row = el('div', 'vacct__step-row');
       row.append(el('strong', null, lbl), el('span', n <= currentStep ? 'vacct__status vacct__status--ok' : 'vacct__status', stateIcon));
       item.append(row);
       progWrap.append(item);
     });
-    panel.append(progWrap, el('p', 'vacct__hint', 'لا تغلق التطبيق حتى تكتمل الخطوات الخمس (لو انقطع الاتصال ستتمكن من الاستئناف فورًا).'));
+    panel.append(progWrap, el('p', 'vacct__hint', 'أبقِ التطبيق مفتوحًا حتى تكتمل الخطوات الخمس؛ إن انقطع الاتصال يمكنك الاستئناف من نفس النقطة.'));
   }
 
   render();

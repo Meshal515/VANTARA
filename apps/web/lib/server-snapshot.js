@@ -121,7 +121,7 @@ export function createServerSnapshotManager({
         infoRev: Number(data.infoRev ?? server.infoRev ?? 1),
         memberCount: data.memberCount ?? server.memberCount ?? 0,
         membersPreview,
-        membershipStatus: data.membershipStatus === 'NONE' ? server.membershipStatus : data.membershipStatus,
+        membershipStatus: (data.membershipStatus && data.membershipStatus !== 'NONE') ? data.membershipStatus : server.membershipStatus,
         etag,
         lastSnapshotAt: ts,
       });

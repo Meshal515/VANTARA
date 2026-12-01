@@ -608,6 +608,9 @@ export async function updatePassword(request: Request, env: Env, userId: string,
   if (existing) {
     const check = await verifyPassword(env, userId, body?.['currentPassword'], now);
     if (!check.ok) return json(check, { status: check.error === 'password_locked' ? 429 : 401 });
+  } else if (await pinOf(env, userId)) {
+    const pinCheck = await checkPin(env, userId, body?.['pin'], now);
+    if (!pinCheck.ok) return json(pinCheck, { status: pinCheck.error === 'pin_locked' ? 429 : 401 });
   }
   if (action === 'remove') {
     await env.DB.prepare('DELETE FROM account_passwords WHERE user_id = ?').bind(userId).run();
@@ -632,6 +635,9 @@ export async function updatePassword(request: Request, env: Env, userId: string,
 }
 
 // ───────────────────────── 6. VANTARA Trust (Decoupled from Server Owner!) ─────────────────────────
+
+/** Progressive rate-limit guard for unauthenticated trust recovery attempts. */
+const trustRecoveryAttempts = new Map<string, { failed: number; lockedUntil: number }>();
 
 export async function listTrust(env: Env, userId: string): Promise<Response> {
   const [iTrust, trustMe] = await Promise.all([
@@ -748,6 +754,20 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     return json({ error: 'bad_request' }, { status: 400 });
   }
 
+  const throttleKey = `${username}:${deviceId}`;
+  const state = trustRecoveryAttempts.get(throttleKey);
+  if (state && state.lockedUntil > now) {
+    return json({ error: 'recovery_locked', retryAt: state.lockedUntil }, { status: 429 });
+  }
+  const noteFail = () => {
+    const prev = trustRecoveryAttempts.get(throttleKey) ?? { failed: 0, lockedUntil: 0 };
+    const nextFailed = prev.failed + 1;
+    const lockMs = nextFailed % 5 === 0 ? Math.min(60 * 60_000, 60_000 * 2 ** (Math.floor(nextFailed / 5) - 1)) : 0;
+    const lockedUntil = lockMs > 0 ? now + lockMs : prev.lockedUntil;
+    trustRecoveryAttempts.set(throttleKey, { failed: nextFailed, lockedUntil });
+    return lockMs > 0 ? json({ error: 'recovery_locked', retryAt: lockedUntil }, { status: 429 }) : json({ error: 'recovery_invalid' }, { status: 401 });
+  };
+
   const account = await env.DB.prepare(
     `SELECT a.user_id, a.username, COALESCE(p.display_name, a.username) AS display_name
        FROM accounts a LEFT JOIN profiles p USING (user_id)
@@ -755,7 +775,7 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
   )
     .bind(username)
     .first<{ user_id: string; username: string; display_name: string }>();
-  if (!account) return json({ error: 'recovery_invalid' }, { status: 401 });
+  if (!account) return noteFail();
 
   const codeHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `trust:${account.user_id}:${code}`);
   const consumed = await env.DB.prepare(
@@ -765,14 +785,19 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     .bind(now, account.user_id, codeHash, now)
     .run();
   if ((consumed.meta.changes ?? 0) !== 1) {
-    return json({ error: 'recovery_invalid' }, { status: 401 });
+    return noteFail();
   }
+  trustRecoveryAttempts.delete(throttleKey);
 
-  // Trust the new device & bind server membership, clearing forgotten password/PIN so owner can set new ones
+  // Trust the recovering device, revoke all other old devices, and clear forgotten password/PIN so owner can set new ones
   const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
   const memberToken = randomHex(24);
   const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
   await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE trusted_devices SET revoked_at = ?
+        WHERE user_id = ? AND device_id != ? AND revoked_at IS NULL`,
+    ).bind(now, account.user_id, deviceId),
     env.DB.prepare(
       `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
        VALUES (?, ?, ?, ?, ?, NULL)
@@ -796,7 +821,7 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     recovered: true,
     token,
     memberToken,
-    user: { userId: account.user_id, username: account.username, displayName: account.display_name },
+    user: { userId: account.user_id, username: account.username, displayName: account.display_name, pinDigits: null, hasPassword: false },
   });
 }
 

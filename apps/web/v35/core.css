@@ -376,6 +376,10 @@ html,
   background: var(--danger-soft);
   color: var(--danger);
 }
+.v35 .btn-danger--final {
+  background: var(--danger);
+  color: #fff;
+}
 
 /* ───────────────────────── الترويسة ───────────────────────── */
 
@@ -2439,7 +2443,7 @@ html[data-motion='off'] .v35 .dock-scrim {
 
 .v35 .toast {
   position: fixed;
-  z-index: 200;
+  z-index: 1100;
   left: 50%;
   bottom: calc(var(--dock-space) + 12px);
   max-width: calc(100% - 32px);
@@ -2449,7 +2453,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   padding: 11px 16px;
   border-radius: var(--r-md);
   background: var(--surface-3);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 0 0 1px var(--line);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 0 0 1px var(--line-strong);
   color: var(--text-1);
   font-size: var(--fs-meta);
   font-weight: 550;
@@ -3900,3 +3904,408 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 /* «جسرك الخاص» (الإعدادات، الويب): خطوات النشر مرقّمة وواضحة */
 .v35 .bridge-steps { margin: 10px 0 14px; padding-inline-start: 22px; display: grid; gap: 8px; font-size: 14px; line-height: 1.7; color: var(--text-2, #c9c2d8); }
 .v35 .bridge-steps li::marker { color: var(--accent, #c2b0ff); font-weight: 800; }
+
+/* ── صورة الحساب المحلي في الشريط السفلي: بمقاس دائرة التحديد (40px) بلا نص إضافي ── */
+.v35 .dock .nav .dock-local-avatar {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 750;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease;
+}
+.v35 .dock .nav .dock-local-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.v35 .dock .nav:active .dock-local-avatar {
+  transform: scale(0.9);
+  transition-duration: 0.12s;
+}
+.v35 .dock .nav.active .dock-local-avatar {
+  box-shadow: 0 0 0 1.5px var(--accent), 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+
+/* ── أوراق إدارة الخادم والأمان والثقة: نفس لغة VANTARA (خطوط شعرية، لا صناديق مكررة) ── */
+.v35 .vs-sheet {
+  display: grid;
+  gap: 14px;
+}
+.v35 .vs-head {
+  display: grid;
+  gap: 4px;
+}
+.v35 .vs-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  color: var(--text-3);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  direction: ltr;
+}
+.v35 .vs-eyebrow::after {
+  content: '';
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.v35 .vs-section {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.v35 .vs-section:first-of-type {
+  padding-top: 4px;
+  border-top: 0;
+}
+.v35 .vs-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.v35 .vs-section-title {
+  margin: 0;
+  font-size: var(--fs-meta);
+  font-weight: 750;
+  color: var(--text-2);
+}
+.v35 .vs-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+.v35 .vs-badge--ok {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 38%, transparent);
+  color: var(--success);
+}
+.v35 .vs-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.v35 .vs-avatar-pick {
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 8px 20px rgba(0, 0, 0, 0.35);
+  color: var(--text-1);
+  font-size: 20px;
+  font-weight: 760;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.v35 .vs-avatar-ch {
+  transform: translateY(-7px);
+}
+.v35 .vs-avatar-pick:active {
+  transform: scale(0.95);
+}
+.v35 .vs-avatar-pick img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.v35 .vs-avatar-cam {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 7, 12, 0.72);
+  color: var(--text-1);
+}
+.v35 .vs-avatar-cam .icon {
+  width: 13px;
+  height: 13px;
+}
+.v35 .vs-avatar-fields {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.v35 .vs-field-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-body);
+  outline: none;
+  transition: box-shadow var(--dur-fast) var(--ease);
+}
+.v35 .vs-field-input:focus {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.v35 .vs-pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.v35 .vs-pw-wrap .vs-field-input,
+.v35 .vs-pw-wrap .field-input {
+  padding-left: 48px;
+  padding-right: 14px;
+  text-align: right;
+}
+.v35 .vs-pw-eye {
+  position: absolute;
+  left: 4px;
+  right: auto;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.v35 .vs-pw-eye:active {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+.v35 .vs-pw-eye .icon {
+  width: 19px;
+  height: 19px;
+}
+.v35 .vs-pw-meter {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 2px;
+}
+.v35 .vs-pw-meter i {
+  display: block;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  transition: background var(--dur) var(--ease);
+}
+.v35 .vs-pw-meter[data-level='1'] i:nth-child(1) { background: var(--danger); }
+.v35 .vs-pw-meter[data-level='2'] i:nth-child(-n+2) { background: var(--warning); }
+.v35 .vs-pw-meter[data-level='3'] i { background: var(--success); }
+.v35 .vs-pw-hint {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+.v35 .vs-seg {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.v35 .vs-seg button {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-meta);
+  font-weight: 650;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.v35 .vs-seg button[aria-pressed='true'] {
+  background: var(--surface-3);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.v35 .vs-list {
+  display: grid;
+}
+.v35 .vs-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 2px;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  text-align: start;
+  width: 100%;
+}
+.v35 .vs-row + .vs-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  height: 1px;
+  background: var(--line);
+}
+.v35 button.vs-row {
+  cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.v35 button.vs-row:active {
+  opacity: 0.72;
+}
+.v35 .vs-row--danger,
+.v35 .vs-row--danger strong,
+.v35 .vs-row--danger > .icon {
+  color: var(--danger);
+}
+.v35 .vs-row > .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--text-3);
+  flex: none;
+}
+.v35 .vs-row-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.v35 .vs-row-copy strong {
+  font-size: var(--fs-body);
+  font-weight: 650;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v35 .vs-row-copy small {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  line-height: 1.45;
+}
+.v35 .vs-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.v35 .vs-pill-btn {
+  min-height: 34px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.v35 .vs-pill-btn:active {
+  transform: scale(0.96);
+  background: var(--surface-3);
+}
+.v35 .vs-pill-btn--primary {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent, #fff);
+}
+.v35 .vs-pill-btn--danger {
+  background: var(--danger-soft);
+  box-shadow: none;
+  color: var(--danger);
+}
+.v35 .vs-code-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.v35 .vs-code-card code {
+  display: block;
+  direction: ltr;
+  text-align: center;
+  font: 700 14px/1.5 ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  color: var(--text-1);
+  word-break: break-all;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.v35 .vs-code-card--lg code {
+  font-size: 19px;
+  letter-spacing: 0.08em;
+}
+.v35 .vs-empty {
+  padding: 14px 4px;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  text-align: center;
+}
+.v35 .vs-admin-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.v35 .vs-admin-face {
+  width: var(--sz, 44px);
+  height: var(--sz, 44px);
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-1);
+  font-weight: 750;
+  font-size: 15px;
+}
+.v35 .vs-admin-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+

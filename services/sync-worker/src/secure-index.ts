@@ -321,7 +321,8 @@ async function recoverDevice(request: Request, env: Env, now: number): Promise<R
   const rotated = await env.DB.prepare(
     `UPDATE trusted_devices
         SET credential_hash = ?, last_used_at = ?
-      WHERE device_id = ? AND revoked_at IS NULL`,
+      WHERE device_id = ? AND revoked_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM account_passwords pw WHERE pw.user_id = trusted_devices.user_id)`,
   )
     .bind(credentialHash, now, deviceId)
     .run();
@@ -444,6 +445,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     env.VANTARA_IDENTITY_SECRET,
     now,
   );
+  const pwSet = await hasPassword(env, account.user_id).catch(() => false);
   return json({
     token,
     user: {
@@ -451,6 +453,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
       username: account.username,
       displayName: account.display_name ?? account.username,
       pinDigits: pin?.digits ?? null,
+      hasPassword: pwSet,
     },
     ...(pinGrant ? { pinGrant } : {}),
     ...(pinCleared ? { pinCleared: true } : {}),
@@ -504,6 +507,10 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
     return json(out);
   }
   if (path === '/v1/accounts/delete') {
+    if (await hasPassword(env, claims.userId).catch(() => false)) {
+      const pwCheck = await verifyPassword(env, claims.userId, body?.['password'], now);
+      if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
+    }
     const out = await requestDeletion(env, now, claims.userId, body?.['pin']);
     if (!out.ok) {
       const { status, ...rest } = out;

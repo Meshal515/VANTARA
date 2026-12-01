@@ -664,7 +664,7 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
 /* أعلى الشاشة وفي الجانب: غير حاجب، ولا يغطي القارئ ولا شريط التنقل.
    `pointer-events: none` على الحاوية كي لا تسرق نقرة من الشاشة تحتها. */
 .toasts:not(.v35 *) {
-  position: fixed; z-index: 220;
+  position: fixed; z-index: 1100;
   top: calc(env(safe-area-inset-top, 0) + 8px);
   left: 50%; transform: translateX(-50%);
   width: min(420px, calc(100% - 24px));

@@ -99,7 +99,7 @@ import { createInsights, duration as insightDuration } from './insights.js';
 import { currentPlatform, supports } from '../lib/capabilities.js';
 import { bridgeConfig, clearBridge, setBridge, testBridge } from '../pwa/platform.js';
 import { collectBackup, collectPassport, encryptPassport, fileName as backupFileName, parseBackup, parsePassport, restoreBackup, restorePassport, serialize as serializeBackup, summary as backupSummary } from '../lib/backup.js';
-import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
+import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer, updateLocalAccount } from '../lib/residency.js';
 import { collectExtensions } from '../lib/extensions-transfer.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
 import { paintWorkInsights } from './work-insights.js';
@@ -4376,9 +4376,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
   /** حالة العمل في الجداول المشتركة: لقوائم ⋮ في الأنمي والسينما. */
   const mediaState = (ref) => ({ top: inCollection('top', ref), completed: inCollection('completed', ref), rating: ratingOf(ref) });
   function avatarNode(person, size = 44) {
-    if (person.avatarKey) {
+    const resolved = person.avatarKey ? resolveServerMediaUrl(person.avatarKey, sync.baseUrl) : null;
+    if (resolved && !resolved.startsWith('idb-media://')) {
       const img = el('img');
-      img.src = person.avatarKey;
+      img.src = resolved;
       img.alt = '';
       img.style.cssText = `width:${size}px;height:${size}px;border-radius:99px;object-fit:cover;flex:none`;
       return img;
@@ -5983,27 +5984,47 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
 
   function confirmDeleteAccount() {
-    openSheet((body) => {
-      body.append(el('h3', null, 'حذف الحساب؟'));
-      body.append(el('p', null, 'يُحذف حسابك من السيرفر بكل ما فيه: مكتبتك، تقدّمك، تقييماتك، رسائلك وصورك. بعد الحذف ما يرجع.'));
-      const actions = el('div', 'sheet-actions');
-      const cancel = el('button', 'btn btn-secondary', 'إلغاء');
-      cancel.type = 'button';
-      cancel.onclick = () => closeSheet();
-      const ok = el('button', 'btn btn-danger', 'نعم أوافق');
-      ok.type = 'button';
-      let graceMs = 10_000;
-      ok.onclick = async () => {
-        closeSheet();
+    doubleConfirm({
+      title: 'حذف الحساب نهائيًا؟',
+      text: 'يُحذف حسابك من هذا الخادم بكل ما فيه: مكتبتك، تقدّمك، تقييماتك، رسائلك، وصورك.',
+      step1Label: 'متابعة الحذف',
+      finalTitle: 'تأكيد نهائي — لا يمكن التراجع بعد المهلة',
+      finalText: 'سيبدأ عدّ تنازلي لمدة 10 ثوانٍ للتراجع، وبعده يُمسح حسابك بالكامل من الخادم.',
+      finalLabel: 'تأكيد حذف الحساب',
+      run: async () => {
+        const executeDelete = async (creds = {}) => {
+          const out = await sync.deleteAccount(creds).catch(() => ({ ok: false }));
+          if (out.ok) {
+            showDeleting(Number(out.data?.graceMs) || 10_000);
+            return out;
+          }
+          if (out.data?.error === 'password_wrong' || out.data?.error === 'password_required') {
+            toast('كلمة المرور غير صحيحة');
+          } else if (out.data?.error === 'pin_wrong' || out.data?.error === 'pin_required') {
+            toast('رمز الـPIN غير صحيح');
+          } else {
+            toast('تعذّر الحذف. تحقّق من الاتصال وحاول مجددًا');
+          }
+          return out;
+        };
+
+        let verifiedPassword;
+        if (sync.user?.hasPassword) {
+          const proof = await promptAuthProof('تأكيد كلمة المرور', 'أدخل كلمة مرور حسابك لتأكيد الحذف النهائي', { passwordOnly: true });
+          if (!proof?.password) return;
+          verifiedPassword = proof.password;
+        }
+
         if (sync.user?.pinDigits) {
+          let graceMs = 10_000;
           pinPad({
             mode: 'enter',
             digits: sync.user.pinDigits,
             title: 'تأكيد الحذف',
-            subtitle: 'اكتب رمزك لحذف الحساب',
+            subtitle: 'أدخل رمز الـPIN لتأكيد حذف الحساب',
             ...pinFace(),
             submit: async (pin) => {
-              const out = await sync.deleteAccount(pin);
+              const out = await sync.deleteAccount({ pin, ...(verifiedPassword ? { password: verifiedPassword } : {}) });
               if (out.ok) graceMs = Number(out.data?.graceMs) || 10_000;
               return padResult(out);
             },
@@ -6011,12 +6032,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
           });
           return;
         }
-        const out = await sync.deleteAccount().catch(() => ({ ok: false }));
-        if (out.ok) showDeleting(Number(out.data?.graceMs) || 10_000);
-        else toast('تعذّر الحذف. تأكد من النت وحاول مرة ثانية');
-      };
-      actions.append(cancel, ok);
-      body.append(actions);
+
+        await executeDelete(verifiedPassword ? { password: verifiedPassword } : {});
+      },
     });
   }
 
@@ -6338,26 +6356,26 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!btn) return;
     const prof = profile ?? sync.rows('profiles', (p) => p.user_id === me())[0];
     const displayName = name || prof?.display_name || sync.user?.displayName || 'حسابي';
-    const avatarSrc = prof?.avatar_key || sync.user?.avatarKey || null;
-    btn.setAttribute('aria-label', `حسابي: ${displayName}`);
+    const rawAvatar = prof?.avatar_key || sync.user?.avatarKey || null;
+    const avatarSrc = resolveServerMediaUrl(rawAvatar);
+    btn.setAttribute('aria-label', displayName);
     btn.title = displayName;
-    const labelSpan = btn.querySelector('span:last-child');
-    if (labelSpan) labelSpan.textContent = 'حسابي';
-    let pic = btn.querySelector('.dock-local-avatar');
+    const pill = btn.querySelector('.nav-pill') ?? btn;
+    const navLabel = btn.querySelector('.nav-label');
+    if (navLabel) navLabel.textContent = displayName;
+    let pic = pill.querySelector('.dock-local-avatar');
     if (!pic) {
-      const svg = btn.querySelector('svg');
+      const svg = pill.querySelector('svg');
       pic = el('span', 'dock-local-avatar');
-      pic.style.cssText = 'width:22px;height:22px;border-radius:50%;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.12);font:700 11px/1 var(--font,system-ui);flex:none;border:1px solid rgba(255,255,255,.22)';
       if (svg) svg.replaceWith(pic);
-      else btn.prepend(pic);
+      else pill.prepend(pic);
     }
-    if (avatarSrc) {
+    if (avatarSrc && !avatarSrc.startsWith('idb-media://')) {
       const existingImg = pic.querySelector('img');
-      if (!existingImg || existingImg.src !== avatarSrc) {
+      if (!existingImg || existingImg.getAttribute('src') !== avatarSrc) {
         const img = el('img');
         img.src = avatarSrc;
         img.alt = '';
-        img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
         img.onerror = () => { pic.textContent = [...String(displayName)][0] || 'ح'; };
         pic.replaceChildren(img);
       }
@@ -6450,6 +6468,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (currentPage() === 'utility') {
       if (addonHubView?.back?.()) return true;
       if (sourceView || addonSourcePending) { void openAddons(); return true; }
+    }
+    if (currentPage() === 'settingsPane' && state.settingsPaneStack?.length) {
+      state.settingsPane = state.settingsPaneStack.pop();
+      renderSettings();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return true;
     }
     const prev = state.stack.pop();
     if (prev) {
@@ -6766,19 +6790,79 @@ export function mountV35(deps, { page = 'home' } = {}) {
       paint();
     }, { tone: 'manga' });
   }
+  /** تأكيد مزدوج (خطوتان مستقلتان + حماية 450ms من الضغط المزدوج العابر) لأي إجراء حساس أو غير قابل للتراجع. */
+  function doubleConfirm({
+    title,
+    text,
+    step1Label = 'متابعة',
+    finalTitle = 'تأكيد نهائي',
+    finalText,
+    finalLabel = 'تأكيد نهائي',
+    run,
+    onDone = null,
+  }) {
+    let guardTimer = 0;
+    const renderStep = (body, step) => {
+      clearTimeout(guardTimer);
+      body.replaceChildren();
+      const wrap = el('div', 'vs-sheet');
+      const head = el('div', 'vs-head');
+      head.append(
+        el('span', 'vs-badge', step === 1 ? 'تأكيد 1 من 2' : 'تأكيد 2 من 2 · نهائي'),
+        el('h3', null, step === 1 ? title : finalTitle),
+        el('p', null, step === 1 ? text : (finalText || text)),
+      );
+      const actions = el('div', 'sheet-actions');
+      const cancel = el('button', 'btn btn-secondary', step === 1 ? 'إلغاء' : 'تراجع');
+      cancel.type = 'button';
+      cancel.onclick = () => {
+        if (step === 2) renderStep(body, 1);
+        else closeSheet();
+      };
+      const go = el('button', step === 1 ? 'btn btn-danger' : 'btn btn-danger btn-danger--final', step === 1 ? step1Label : finalLabel);
+      go.type = 'button';
+      if (step === 1) {
+        go.onclick = () => renderStep(body, 2);
+        actions.append(cancel, go);
+      } else {
+        go.disabled = true;
+        guardTimer = setTimeout(() => { go.disabled = false; }, 450);
+        go.onclick = async () => {
+          go.disabled = true;
+          cancel.disabled = true;
+          go.textContent = 'جارٍ التنفيذ…';
+          try {
+            await run?.();
+          } finally {
+            closeSheet();
+            onDone?.();
+          }
+        };
+        actions.append(cancel, go);
+      }
+      wrap.append(head, actions);
+      body.append(wrap);
+    };
+    openSheet((body) => {
+      renderStep(body, 1);
+      return () => clearTimeout(guardTimer);
+    });
+  }
+
   // ───────────────────────── لوحة المالك ─────────────────────────
-  // الحسابات وأجهزتها ومفاتيح استعادة الـPIN والإيقاف والحذف. الشارة يفحصها الخادم لكل عملية
-  // (services/sync-worker/src/admin.ts)؛ الواجهة تخفي اللوحة عن غيره فقط.
+  // الحسابات وأجهزتها ومفاتيح استعادة الـPIN والإيقاف وإنهاء العضوية والحذف.
   const ago = (ms) => (ms ? timeAgo(ms) : 'ما دخل بعد');
   function adminFace(a, size = 44) {
-    const face = el('span', 'admin-face');
-    face.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;overflow:hidden;flex:none;display:grid;place-items:center;background:var(--surface-3);font-weight:800`;
+    const face = el('span', 'vs-admin-face');
+    if (size !== 44) face.style.setProperty('--sz', `${size}px`);
     if (a.avatarKey) {
       const img = el('img');
-      img.src = a.avatarKey;
+      img.src = resolveServerMediaUrl(a.avatarKey, sync.baseUrl) || a.avatarKey;
       img.alt = '';
-      img.style.cssText = 'width:100%;height:100%;object-fit:cover';
-      img.onerror = () => img.replaceWith(document.createTextNode([...String(a.displayName || '؟')][0]));
+      img.onerror = () => {
+        img.remove();
+        face.textContent = [...String(a.displayName || '؟')][0];
+      };
       face.append(img);
     } else face.textContent = [...String(a.displayName || '؟')][0];
     return face;
@@ -6787,38 +6871,44 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (a.owner) return 'المالك';
     if (a.lifecycle === 'PENDING_DELETE') return 'يُحذف الآن';
     const parts = [a.suspended ? 'موقوف' : `آخر ظهور ${ago(a.lastSeen)}`, `${a.devices} ${a.devices === 1 ? 'جهاز' : 'أجهزة'}`];
-    if (a.pin) parts.push('عليه رقم سري');
-    if (a.keyExpires) parts.push('عنده مفتاح استعادة');
+    if (a.pin) parts.push('عليه PIN');
+    if (a.keyExpires) parts.push('لديه مفتاح استعادة');
     return parts.join(' · ');
   }
   async function openAdminPanel() {
     if (!iAmOwner()) return;
     openSheet((body) => {
       const paint = async () => {
-        body.replaceChildren(el('h3', null, 'لوحة المالك'), el('p', 'settings-note', 'جارٍ التحميل…'));
+        const wrap = el('div', 'vs-sheet');
+        const head = el('div', 'vs-head');
+        head.append(el('h3', null, 'لوحة المالك'), el('p', null, 'جارٍ جلب حسابات الخادم…'));
+        wrap.append(head);
+        body.replaceChildren(wrap);
         const out = await sync.adminCall('accounts').catch(() => null);
         if (!out?.ok) {
-          body.replaceChildren(el('h3', null, 'لوحة المالك'), el('p', 'settings-note', out?.status === 403 ? 'هذه اللوحة للمالك وحده.' : 'تعذّر الوصول للخادم. حاول مرة ثانية.'));
+          head.lastChild.textContent = out?.status === 403 ? 'هذه اللوحة متاحة للمالك فقط.' : 'تعذّر الوصول للخادم. حاول مجددًا.';
           return;
         }
-        const list = el('div', 'settings-list');
+        head.lastChild.textContent = 'اختر حسابًا لإدارة أجهزته أو عضويته أو استعادة رمزه.';
+        const list = el('div', 'vs-list');
         for (const a of out.data.accounts) {
-          const line = el('button', 'setting');
+          const line = el('button', 'vs-row');
           line.type = 'button';
-          line.style.cssText = 'width:100%;text-align:start;gap:12px';
-          const t = el('div');
-          t.style.cssText = 'flex:1;min-width:0';
+          const copy = el('div', 'vs-row-copy');
           const name = el('strong', null, a.displayName);
           name.dir = 'auto';
-          const handle = el('small', 'settings-note', `@${a.username} · ${adminStatus(a)}`);
-          handle.style.display = 'block';
-          t.append(name, handle);
-          line.append(adminFace(a), t);
-          if (a.owner) line.disabled = true;
-          else line.onclick = () => openAdminAccount(a, paint);
+          copy.append(name, el('small', null, `@${a.username} · ${adminStatus(a)}`));
+          line.append(adminFace(a), copy);
+          if (a.owner) {
+            line.append(el('span', 'vs-badge', 'المالك'));
+            line.disabled = true;
+          } else {
+            line.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
+            line.onclick = () => openAdminAccount(a, paint);
+          }
           list.append(line);
         }
-        body.replaceChildren(el('h3', null, 'لوحة المالك'), el('p', 'settings-note', 'الحسابات وأجهزتها. اضغط حسابًا لإدارته.'), list);
+        wrap.append(list);
       };
       void paint();
     }, { tone: 'manga' });
@@ -6827,90 +6917,108 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const act = async (path, payload, done) => {
       const out = await sync.adminCall(path, { userId: a.userId, ...payload }).catch(() => null);
       if (!out?.ok) {
-        toast(out?.status === 403 ? 'للمالك وحده' : 'تعذّر. حاول مرة ثانية');
+        toast(out?.status === 403 ? 'للمالك فقط' : 'تعذّر تنفيذ الإجراء. حاول مجددًا');
         return null;
       }
       if (done) toast(done);
       return out.data;
     };
-    const confirmThen = (title, text, label, run) => openSheet((body) => {
-      body.append(el('h3', null, title), el('p', null, text));
-      const actions = el('div', 'sheet-actions');
-      const no = el('button', 'btn btn-secondary', 'لا، خلّه');
-      no.type = 'button';
-      no.onclick = () => closeSheet();
-      const yes = el('button', 'btn btn-danger', label);
-      yes.type = 'button';
-      yes.onclick = async () => {
-        yes.disabled = true;
-        await run();
-        closeSheet();
-        void openAdminPanel();
-      };
-      actions.append(no, yes);
-      body.append(actions);
-    });
     openSheet((body) => {
-      const head = el('div');
-      head.style.cssText = 'display:flex;align-items:center;gap:12px;margin-bottom:12px';
-      const who = el('div');
-      const name = el('h3', null, a.displayName);
+      const wrap = el('div', 'vs-sheet');
+      const head = el('div', 'vs-admin-head');
+      const who = el('div', 'vs-row-copy');
+      const name = el('strong', null, a.displayName);
       name.dir = 'auto';
-      name.style.margin = '0';
-      who.append(name, el('small', 'settings-note', `@${a.username} · ${adminStatus(a)}`));
-      head.append(adminFace(a, 52), who);
+      who.append(name, el('small', null, `@${a.username} · ${adminStatus(a)}`));
+      head.append(adminFace(a, 50), who);
+
       const keyBox = el('div');
-      const list = el('div', 'settings-list');
+      const list = el('div', 'vs-list');
       const item = (icon, title, sub, run, danger = false) => {
-        const b = el('button', 'setting');
+        const b = el('button', `vs-row${danger ? ' vs-row--danger' : ''}`);
         b.type = 'button';
-        b.style.cssText = `width:100%;text-align:start${danger ? ';color:var(--danger, #ff6b7d)' : ''}`;
         b.innerHTML = glyph(icon);
-        const t = el('div');
-        t.append(el('strong', null, title), el('small', 'settings-note', sub));
+        const t = el('div', 'vs-row-copy');
+        t.append(el('strong', null, title), el('small', null, sub));
         b.append(t);
+        b.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
         b.onclick = run;
         return b;
       };
       list.append(
-        item('lock', 'مفتاح استعادة الرقم', 'إذا نسي رقمه: مفتاح لمرة وحدة يدخل فيه ويحط رقمًا جديدًا', async () => {
+        item('lock', 'مفتاح استعادة الـPIN', 'مفتاح لمرة واحدة صالح 24 ساعة لإعادة تعيين الرمز', async () => {
           const data = await act('pin-key', {});
           if (!data?.key) return;
+          const card = el('div', 'vs-code-card vs-code-card--lg');
           const code = el('code', null, data.key);
-          code.dir = 'ltr';
-          code.style.cssText = 'display:block;margin:12px 0 8px;padding:14px;border-radius:14px;background:var(--surface-3);font:700 17px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.06em;text-align:center;user-select:all';
-          const copy = el('button', 'btn btn-primary', 'نسخ المفتاح');
+          const copy = el('button', 'btn btn-primary btn-block', 'نسخ المفتاح');
           copy.type = 'button';
-          copy.style.width = '100%';
           copy.onclick = async () => {
-            try {
-              await navigator.clipboard.writeText(data.key);
-              toast('نُسخ. أرسله له');
-            } catch {
-              toast('انسخه يدويًا');
-            }
+            try { await navigator.clipboard.writeText(data.key); toast('نُسخ المفتاح'); }
+            catch { toast('انسخ المفتاح يدويًا'); }
           };
-          keyBox.replaceChildren(code, copy, el('p', 'settings-note', 'صالح 24 ساعة ولمرة وحدة. ما يكشف رقمه ولا أحد يقدر يشوفه بعد ما تقفل هذه الصفحة.'));
+          card.append(code, copy);
+          keyBox.replaceChildren(card, el('p', 'settings-note', 'صالح 24 ساعة ولمرة واحدة فقط. لا يظهر مجددًا بعد إغلاق الورقة.'));
         }),
-        item(a.suspended ? 'check' : 'pause', a.suspended ? 'إرجاع الحساب' : 'إيقاف الحساب', a.suspended ? 'يقدر يدخل من جديد' : 'ما يقدر يدخل ولا توصله إشعارات، وبياناته باقية', async () => {
-          await act('suspend', { on: !a.suspended }, a.suspended ? 'رجع الحساب' : 'أُوقف الحساب');
+        item(a.suspended ? 'check' : 'pause', a.suspended ? 'إرجاع الحساب' : 'إيقاف الحساب مؤقتًا', a.suspended ? 'يستعيد العضو قدرته على الدخول' : 'يمنع الدخول مع إبقاء البيانات محفوظة', async () => {
+          await act('suspend', { on: !a.suspended }, a.suspended ? 'أُعيد تفعيل الحساب' : 'أُوقف الحساب مؤقتًا');
           closeSheet();
           void openAdminPanel();
         }),
-        item('logout', 'إخراج من كل الأجهزة', 'كل أجهزته تحتاج اعتمادًا جديدًا منك', () => confirmThen(
-          `تخرج ${a.displayName} من كل أجهزته؟`, 'ما يقدر يرجع إلا إذا اعتمدت جواله من جديد.', 'أخرجه', () => act('signout', {}, 'أُخرج من كل أجهزته'),
-        )),
-        item('trash', 'حذف الحساب', 'يمسح الحساب وكل بياناته نهائيًا', () => confirmThen(
-          `تحذف حساب ${a.displayName}؟`, 'يُمسح الحساب وكل بياناته (المكتبة والتقدم والرسائل) نهائيًا بعد ثوانٍ. ما فيه رجوع.', 'احذفه نهائيًا', () => act('delete', {}, 'حُذف الحساب'),
-        ), true),
+        item('logout', 'إخراج من كل الأجهزة', 'يُلغي جلسات أجهزته ويطلب اعتمادًا جديدًا', () => doubleConfirm({
+          title: `إخراج ${a.displayName} من كل أجهزته؟`,
+          text: 'ستُفصل جميع أجهزته الحالية ويحتاج إلى اعتماد جديد للدخول.',
+          step1Label: 'متابعة الإخراج',
+          finalTitle: 'تأكيد الإخراج من كل الأجهزة',
+          finalText: `سيُفصل ${a.displayName} فورًا من كافة الأجهزة الموثوقة.`,
+          finalLabel: 'إخراج الآن',
+          run: () => act('signout', {}, 'أُخرج من كل أجهزته'),
+          onDone: () => void openAdminPanel(),
+        })),
+        sync.endMemberMembership
+          ? item('shield', 'إنهاء العضوية (خروج آمن)', 'يفصل العضو من الخادم مع احتفاظه ببياناته للوضع المحلي أو خادم آخر', () => doubleConfirm({
+              title: `إنهاء عضوية ${a.displayName}؟`,
+              text: 'سيُفصل من هذا الخادم، وتظهر له شاشة الخروج الآمن للمتابعة محليًا أو الانتقال لخادم آخر.',
+              step1Label: 'متابعة إنهاء العضوية',
+              finalTitle: 'تأكيد نهائي لإنهاء العضوية',
+              finalText: `لن يتمكن ${a.displayName} من الوصول إلى هذا الخادم مجددًا إلا بدعوة جديدة.`,
+              finalLabel: 'إنهاء العضوية',
+              run: async () => {
+                const res = await sync.endMemberMembership(a.userId);
+                toast(res.ok ? `أُنهيت عضوية ${a.displayName}` : 'تعذّر إنهاء العضوية');
+                if (res.ok) void sync.pull();
+              },
+              onDone: () => void openAdminPanel(),
+            }), true)
+          : null,
+        item('trash', 'حذف الحساب نهائيًا', 'يمسح الحساب وكل بياناته على الخادم بلا رجوع', () => doubleConfirm({
+          title: `حذف حساب ${a.displayName}؟`,
+          text: 'سيُمسح الحساب ومكتبته وتقدمه ورسائله من الخادم نهائيًا.',
+          step1Label: 'متابعة الحذف',
+          finalTitle: 'تأكيد نهائي — لا يمكن التراجع',
+          finalText: `سيُحذف حساب @${a.username} بالكامل ولن يمكن استرداده من الخادم.`,
+          finalLabel: 'احذف نهائيًا',
+          run: () => act('delete', {}, 'حُذف الحساب'),
+          onDone: () => void openAdminPanel(),
+        }), true),
       );
-      body.append(head, list, keyBox);
+      wrap.append(head, list, keyBox);
+      body.append(wrap);
       return () => refresh?.();
     }, { tone: 'manga' });
   }
   /** فئة الإعدادات المفتوحة: صفحتها بنظام الصفحات نفسه (تلاشٍ ورجوع)، والرئيسية قائمة الفئات. */
   function openSettingsPane(id) {
     if (id === 'addons') return void openAddons();
+    if (currentPage() === 'settingsPane' && state.settingsPane && state.settingsPane !== id) {
+      state.settingsPaneStack = state.settingsPaneStack || [];
+      state.settingsPaneStack.push(state.settingsPane);
+      state.settingsPane = id;
+      renderSettings();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
+    state.settingsPaneStack = [];
     state.settingsPane = id;
     showPage('settingsPane');
   }
@@ -6924,8 +7032,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const on = (id) => pane === id;
     const api = deps.settings;
     // عنوان المجموعة: كلمة لاتينية صغيرة فوق العنوان العربي، كأقسام الرئيسية
-    const EYEBROWS = { 'المظهر': 'APPEARANCE', 'الحساب': 'ACCOUNT', 'الخصوصية': 'PRIVACY', 'التنبيهات': 'ALERTS', 'الترجمة': 'TRANSLATION', 'ملفات الترجمة على الجوال': 'MODELS', 'المساعدة': 'HELP', 'عن التطبيق': 'ABOUT', 'منطقة الخطر': 'DANGER' };
+    const EYEBROWS = { 'المظهر': 'APPEARANCE', 'الحساب': 'ACCOUNT', 'الخصوصية': 'PRIVACY', 'التنبيهات': 'ALERTS', 'الترجمة': 'TRANSLATION', 'ملفات الترجمة على الجوال': 'MODELS', 'المساعدة': 'HELP', 'عن التطبيق': 'ABOUT', 'منطقة الخطر': 'DANGER', 'هوية الخادم': 'SERVER', 'الاسترداد والثقة': 'TRUST' };
     const group = (label, rows, { note, cls } = {}) => {
+      const cleanRows = rows.filter(Boolean);
+      if (!cleanRows.length) return null;
       if (label) {
         const head = el('div', `settings-group-label${cls ? ` ${cls}-label` : ''}${EYEBROWS[label] ? '' : ' settings-sublabel'}`);
         if (EYEBROWS[label]) {
@@ -6937,7 +7047,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         body.append(head);
       }
       const list = el('div', `settings-list${cls ? ` ${cls}` : ''}`);
-      list.append(...rows.filter(Boolean));
+      list.append(...cleanRows);
       body.append(list);
       if (note) body.append(el('p', 'settings-note', note));
       return list;
@@ -6989,30 +7099,39 @@ export function mountV35(deps, { page = 'home' } = {}) {
 
     // رأس الصفحة: أنت. الصورة والاسم يفتحان ملفّك (كان صفًّا بين الصفوف)
     if (!pane) {
-    const profile = sync.rows('profiles', (p) => p.user_id === me())[0];
-    const name = profile?.display_name || sync.user?.displayName || sync.user?.username || 'حسابي';
-    const meCard = el('button', 'settings-me');
-    meCard.type = 'button';
-    const who = el('span', 'settings-me-text');
-    who.append(el('strong', null, name));
-    if (sync.user?.username) {
-      const handle = el('small', null, `@${sync.user.username}`);
-      handle.dir = 'ltr';
-      who.append(handle);
-    }
-    meCard.append(avatarNode({ avatarKey: profile?.avatar_key, displayName: name }, 56), who, el('span', 'settings-me-cta', 'ملفّك'));
-    meCard.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
-    meCard.onclick = () => openProfile(me());
-    body.append(meCard);
+      const profile = sync.rows('profiles', (p) => p.user_id === me())[0];
+      const name = profile?.display_name || sync.user?.displayName || sync.user?.username || 'حسابي';
+      const meCard = el('button', 'settings-me');
+      meCard.type = 'button';
+      const who = el('span', 'settings-me-text');
+      who.append(el('strong', null, name));
+      if (sync.localMode) {
+        who.append(el('small', null, 'حساب محلي على هذا الجهاز'));
+      } else if (sync.user?.username) {
+        const handle = el('small', null, `@${sync.user.username}`);
+        handle.dir = 'ltr';
+        who.append(handle);
+      }
+      meCard.append(avatarNode({ avatarKey: profile?.avatar_key ?? sync.user?.avatarKey, displayName: name }, 56), who, el('span', 'settings-me-cta', 'ملفّك'));
+      meCard.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
+      meCard.onclick = () => openProfile(me());
+      body.append(meCard);
 
-    // الفئات: كل واحدة تفتح صفحة خياراتها وحدها
-    const health = api?.health?.();
-    body.append(appearanceFeature({ el, glyph }, () => openSettingsPane('appearance')));
-    group('', CATEGORIES.filter((c) => c.id !== 'appearance').map((c) => row(c.icon, c.title, c.sub, {
-      value: c.id === 'sync' && health ? health.message : null,
-      tone: c.id === 'sync' && health ? (health.state !== 'ok' && health.state !== 'syncing' ? 'warn' : undefined) : undefined,
-      run: () => openSettingsPane(c.id),
-    })), { cls: 'settings-cats' });
+      // الفئات: كل واحدة تفتح صفحة خياراتها وحدها (في الوضع المحلي تُخفى المزامنة السحابية)
+      const health = api?.health?.();
+      body.append(appearanceFeature({ el, glyph }, () => openSettingsPane('appearance')));
+      const visibleCats = CATEGORIES.filter((c) => c.id !== 'appearance' && (!sync.localMode || c.id !== 'sync'));
+      group('', visibleCats.map((c) => {
+        let sub = c.sub;
+        if (sync.localMode && c.id === 'accounts') sub = 'الحسابات المحلية، الخوادم، ونسختي';
+        if (sync.localMode && c.id === 'privacy') sub = 'رمز الـPIN والتنبيهات على هذا الجهاز';
+        if (sync.localMode && c.id === 'advanced') sub = 'أدوات Debug والواجهة الأصلية';
+        return row(c.icon, c.title, sub, {
+          value: !sync.localMode && c.id === 'sync' && health ? health.message : null,
+          tone: !sync.localMode && c.id === 'sync' && health ? (health.state !== 'ok' && health.state !== 'syncing' ? 'warn' : undefined) : undefined,
+          run: () => openSettingsPane(c.id),
+        });
+      }), { cls: 'settings-cats' });
     }
 
     // المظهر والتخصيص: البطاقات والألوان والخلفية وبنية العرض (settings-center.js)
@@ -7032,9 +7151,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const quickList = listQuickAccounts();
       const isPinnedQuick = !sync.localMode && Boolean(sync.user?.userId) && quickList.some((a) => a.serverId === activeServerId && a.userId === sync.user.userId);
       group('التنقل والحسابات', [
-        row('switchUser', 'تبديل الحساب', 'حسابات الخادم أو تبديل بين حساباتي', { run: confirmSwitchAccount }),
+        row('switchUser', 'تبديل الحساب', sync.localMode ? 'الحسابات المحلية على هذا الجهاز' : 'حسابات الخادم أو «تبديل بين حساباتي»', { run: confirmSwitchAccount }),
         deps.openServersGate
-          ? row('globe', 'واجهة الخوادم', sync.localMode ? 'استعرض الخوادم أو أنشئ خادمك' : 'بدّل الخادم أو أضف خادمًا جديدًا', {
+          ? row('globe', 'واجهة الخوادم', sync.localMode ? 'انضم إلى خادم أو أنشئ خادمك' : 'بدّل الخادم أو أضف خادمًا جديدًا', {
               run: () => deps.openServersGate(),
             })
           : null,
@@ -7042,12 +7161,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
           ? row(
               'heart',
               isPinnedQuick ? 'إزالة من «تبديل بين حساباتي»' : 'إضافة إلى «تبديل بين حساباتي»',
-              isPinnedQuick ? 'يزيل الاختصار فقط دون حذف الحساب الحقيقي' : `وصول سريع (${quickList.length}/${MAX_QUICK_SWITCH_ACCOUNTS})`,
+              isPinnedQuick ? 'يزيل الاختصار فقط دون المساس بالحساب' : `وصول سريع (${quickList.length}/${MAX_QUICK_SWITCH_ACCOUNTS})`,
               {
                 run: () => {
                   if (isPinnedQuick) {
                     removeQuickAccount(activeServerId, sync.user.userId);
-                    toast('أُزيل من قائمة التبديل السريع (الحساب الحقيقي محفوظ)');
+                    toast('أُزيل من التبديل السريع');
                   } else {
                     const prof = sync.rows('profiles', (p) => p.user_id === me())[0];
                     const savedSrv = getSavedServer(activeServerId);
@@ -7064,7 +7183,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
                       serverName: srvName,
                       serverAvatarKey: srvAvatar,
                     });
-                    if (!res.ok) toast(`الحد الأقصى ${MAX_QUICK_SWITCH_ACCOUNTS} حسابات سحابية في التبديل السريع`);
+                    if (!res.ok) toast(`الحد الأقصى ${MAX_QUICK_SWITCH_ACCOUNTS} حسابات سحابية`);
                     else toast('أُضيف إلى «تبديل بين حساباتي» ✓');
                   }
                   renderSettings();
@@ -7085,12 +7204,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
               })
             : null,
           isOwnerNow && sync.updateServerMeta
-            ? row('settings', 'إدارة الخادم والترحيل الآمن', 'تعديل الاسم والصورة، روابط الدعوة، الأعضاء، أو الترحيل لخادم جديد بأمان 100%', {
-                run: openServerManagementSheet,
+            ? row('server', 'إدارة الخادم', 'الاسم والصورة، الدعوات، الأعضاء، والترحيل', {
+                run: () => openSettingsPane('serverManage'),
               })
             : null,
           isOwnerNow && sync.pendingMembershipRequests
-            ? row('users', 'طلبات الانضمام للخادم', 'مراجعة وقبول أو رفض الأعضاء الجدد', {
+            ? row('users', 'طلبات الانضمام', 'مراجعة وقبول أو رفض الأعضاء الجدد', {
                 run: openMembershipRequestsSheet,
               })
             : null,
@@ -7098,52 +7217,382 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }
 
       group('نسختي (VANTARA Passport)', [
-        row('download', 'تصدير نسختي (عادية أو مشفّرة)', 'مكتبتك وتقدمك ومشاهداتك وإضافاتك في ملف محمول', { run: openExportPassportSheet }),
-        row('upload', 'استعادة من ملف', 'يدعم النسخ العادية والمشفّرة بكلمة مرور', { run: openRestoreSheet }),
+        row('download', 'تصدير نسختي', 'ملف محمول عادي أو مشفّر بكلمة مرور', { run: openExportPassportSheet }),
+        row('upload', 'استعادة من ملف', 'يدعم النسخ العادية والمشفّرة', { run: openRestoreSheet }),
       ]);
 
       group('الخروج والحذف', [
         deps.signOutAccount
-          ? row('logout', 'الخروج من الحساب', sync.localMode ? 'الرجوع لشاشة الحسابات المحلية' : 'الرجوع لشاشة «من يتابع؟» داخل نفس الخادم', {
+          ? row('logout', 'الخروج من الحساب', sync.localMode ? 'العودة إلى الحسابات المحلية' : 'العودة إلى حسابات هذا الخادم', {
               run: () => deps.signOutAccount(),
             })
           : null,
         !sync.localMode && deps.exitServer
-          ? row('logout', 'الخروج من الخادم', 'العودة لشاشة الترحيب مع بقاء الخادم واعتماده محفوظَين', {
-              run: () => confirmThen('الخروج من الخادم؟', 'ستعود لشاشة الترحيب الرئيسية، وسيبقى الخادم وحسابك واعتماد جهازك محفوظة متى أردت العودة.', 'اخرج للترحيب', () => deps.exitServer()),
+          ? row('logout', 'الخروج من الخادم', 'العودة للترحيب مع بقاء الخادم محفوظًا', {
+              run: () => doubleConfirm({
+                title: 'الخروج من الخادم؟',
+                text: 'ستعود إلى شاشة الترحيب، وسيبقى الخادم واعتماد جهازك محفوظَين.',
+                step1Label: 'متابعة الخروج',
+                finalTitle: 'تأكيد الخروج من الخادم',
+                finalText: 'سيُغلق مسارك الحالي وتعود لشاشة الترحيب دون حذف بياناتك.',
+                finalLabel: 'اخرج الآن',
+                run: () => deps.exitServer(),
+              }),
             })
           : null,
         !sync.localMode && sync.deleteAccount
           ? row('trash', 'حذف الحساب نهائيًا', 'يمسح الحساب من الخادم بعد مهلة 10 ثوانٍ للتراجع', { danger: true, run: confirmDeleteAccount })
           : null,
       ]);
+      return;
+    }
+
+    // صفحة «إدارة الخادم» المستقلة (خارج الأوراق المزدحمة)
+    if (on('serverManage')) {
+      if (sync.localMode || !canManageDangerZone(sync)) {
+        body.append(el('p', 'settings-empty', 'إدارة الخادم متاحة لمالك الخادم النشط فقط.'));
+        return;
+      }
+      const activeServerId = sync.serverId || 'ngm-main';
+      const savedSrv = getSavedServer(activeServerId);
+      const srvUrl = (savedSrv?.url || sync.baseUrl || '').replace(/\/+$/, '');
+      const meta = sync.rows('majlis_meta', (m) => m.id === 'main')[0];
+      const currentName = meta?.name || savedSrv?.name || 'خادم VANTARA';
+      const currentAvatar = resolveServerMediaUrl(meta?.avatar_key ?? savedSrv?.avatarKey ?? null, srvUrl);
+      let currentPolicy = savedSrv?.joinPolicy === 'invite_auto' ? 'invite_auto' : 'owner_only';
+      let chosenAvatarFile = null;
+      let previewObjUrl = null;
+
+      const idHead = el('div', 'settings-group-label');
+      const idEb = el('span', 'settings-eyebrow', 'SERVER');
+      idEb.dir = 'ltr';
+      idHead.append(idEb, el('span', 'settings-title', 'هوية الخادم وسياسة الانضمام'));
+      body.append(idHead);
+
+      const idBox = el('div', 'vs-sheet');
+      const avatarRow = el('div', 'vs-avatar-row');
+      const avPick = el('button', 'vs-avatar-pick');
+      avPick.type = 'button';
+      avPick.setAttribute('aria-label', 'تغيير صورة الخادم');
+      const renderSrvPic = (src, label) => {
+        avPick.replaceChildren();
+        if (src) {
+          const im = el('img');
+          im.src = src;
+          im.alt = '';
+          im.onerror = () => { avPick.textContent = [...String(label)][0] || 'V'; };
+          avPick.append(im);
+        } else {
+          avPick.append(el('span', 'vs-avatar-ch', [...String(label)][0] || 'V'));
+        }
+        const cam = el('span', 'vs-avatar-cam');
+        cam.innerHTML = glyph('camera');
+        avPick.append(cam);
+      };
+      renderSrvPic(currentAvatar, currentName);
+
+      const avInput = el('input');
+      avInput.type = 'file';
+      avInput.accept = 'image/*';
+      avInput.hidden = true;
+      avPick.onclick = () => avInput.click();
+      avInput.onchange = () => {
+        const f = avInput.files?.[0];
+        if (!f) return;
+        chosenAvatarFile = f;
+        if (previewObjUrl) URL.revokeObjectURL(previewObjUrl);
+        previewObjUrl = URL.createObjectURL(f);
+        renderSrvPic(previewObjUrl, nameInput.value || currentName);
+      };
+
+      const nameWrap = el('label', 'vs-avatar-fields');
+      nameWrap.append(el('span', 'field-label', 'اسم الخادم'));
+      const nameInput = el('input', 'vs-field-input');
+      nameInput.maxLength = 40;
+      nameInput.dir = 'auto';
+      nameInput.value = currentName;
+      nameInput.placeholder = 'اكتب اسم الخادم';
+      nameWrap.append(nameInput);
+      avatarRow.append(avPick, avInput, nameWrap);
+
+      const policyWrap = el('div', 'vs-avatar-fields');
+      policyWrap.append(el('span', 'field-label', 'سياسة انضمام الأعضاء'));
+      const seg = el('div', 'vs-seg');
+      seg.setAttribute('role', 'radiogroup');
+      const optOwner = el('button', null, 'بموافقة المالك');
+      const optAuto = el('button', null, 'بدعوة مباشرة');
+      optOwner.type = 'button';
+      optAuto.type = 'button';
+      const syncSeg = () => {
+        optOwner.setAttribute('aria-pressed', String(currentPolicy === 'owner_only'));
+        optAuto.setAttribute('aria-pressed', String(currentPolicy === 'invite_auto'));
+      };
+      optOwner.onclick = () => { currentPolicy = 'owner_only'; syncSeg(); };
+      optAuto.onclick = () => { currentPolicy = 'invite_auto'; syncSeg(); };
+      syncSeg();
+      seg.append(optOwner, optAuto);
+      policyWrap.append(seg);
+
+      const saveBtn = el('button', 'btn btn-primary btn-block', 'حفظ التعديلات');
+      saveBtn.type = 'button';
+      saveBtn.onclick = async () => {
+        const cleanName = nameInput.value.trim();
+        if (!cleanName) { toast('اكتب اسمًا للخادم'); return; }
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'جارٍ الحفظ…';
+        try {
+          let uploadedAvatar;
+          if (chosenAvatarFile) {
+            const prepared = await prepareRoomAvatar(chosenAvatarFile);
+            const up = await sync.uploadMedia(prepared.blob);
+            if (!up?.url) {
+              const st = up?.status;
+              if (st === 413) throw new Error('حجم الصورة أكبر من الحد المسموح');
+              if (st === 415) throw new Error('صيغة الصورة غير مدعومة');
+              throw new Error('تعذّر رفع صورة الخادم');
+            }
+            uploadedAvatar = up.url;
+          }
+          const out = await sync.updateServerMeta({
+            name: cleanName,
+            joinPolicy: currentPolicy,
+            ...(uploadedAvatar !== undefined ? { avatarKey: uploadedAvatar } : {}),
+          });
+          let finalAvatarKey = out.data?.avatarKey ?? uploadedAvatar ?? savedSrv?.avatarKey ?? null;
+          if (!out.ok) {
+            if (out.status === 404) {
+              // خادم قديم قبل نشر /v1/server/meta: نحدّث هوية المجلس عبر المزامنة ثم نحفظ محليًا
+              sync.enqueue('majlis.meta', {
+                id: 'main',
+                name: cleanName,
+                ...(uploadedAvatar !== undefined ? { avatar_key: uploadedAvatar } : {}),
+              });
+              await sync.flush().catch(() => {});
+            } else if (out.status === 403) {
+              throw new Error('متاح لمالك الخادم فقط');
+            } else if (out.status === 401) {
+              throw new Error('انتهت الجلسة — أعد تسجيل الدخول');
+            } else {
+              throw new Error(out.data?.error ? `رفض الخادم التحديث (${out.data.error})` : 'تعذّر الوصول للخادم — تحقّق من الاتصال');
+            }
+          }
+          const resolvedAv = resolveServerMediaUrl(finalAvatarKey, srvUrl);
+          saveServer({
+            id: activeServerId,
+            url: srvUrl,
+            name: cleanName,
+            avatarKey: resolvedAv,
+            joinPolicy: currentPolicy,
+            membershipStatus: 'ACTIVE',
+          });
+          chosenAvatarFile = null;
+          if (previewObjUrl) { URL.revokeObjectURL(previewObjUrl); previewObjUrl = null; }
+          toast('حُفظت تعديلات الخادم ✓');
+          void sync.pull();
+        } catch (err) {
+          toast(err?.message || 'تعذّر حفظ التعديلات. تحقّق من الاتصال.');
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'حفظ التعديلات';
+        }
+      };
+
+      idBox.append(avatarRow, policyWrap, saveBtn);
+      body.append(idBox);
+
+      const membersCount = sync.rows('accounts', (a) => a.user_id !== me() && a.lifecycle === 'ACTIVE').length;
+      group('الدعوات والانضمام', [
+        row('share', 'روابط الدعوة والمشاركة', 'إنشاء ونسخ وإلغاء روابط الدعوة', { run: openServerInvitesSheet }),
+        sync.pendingMembershipRequests
+          ? row('users', 'طلبات الانضمام', 'قبول أو رفض الأعضاء المنتظرين', { run: openMembershipRequestsSheet })
+          : null,
+      ]);
+
+      group('الأعضاء والملكية', [
+        row('users', 'أعضاء الخادم', 'استعراض الأعضاء وإنهاء العضوية', { value: String(membersCount), run: openServerMembersSheet }),
+        row('shield', 'لوحة المالك', 'الأجهزة الموثوقة ومفاتيح الاستعادة', { run: () => void openAdminPanel() }),
+      ]);
+
+      if (deps.migrateServer) {
+        group('ترحيل الخادم', [
+          row('server', 'ترحيل الخادم إلى خادم جديد', 'ينشئ خادمًا جديدًا وينسخ بياناتك مع إشعار الأعضاء بالعنوان الجديد', {
+            run: () => doubleConfirm({
+              title: 'ترحيل الخادم إلى خادم جديد؟',
+              text: 'سيُحفظ لك ملف «نسختي» أولًا ثم يُفتح معالج إنشاء خادم جديد ويُبلّغ أعضاؤك بالعنوان الجديد دون حذف الخادم القديم.',
+              step1Label: 'متابعة الترحيل',
+              finalTitle: 'بدء الترحيل الآن',
+              finalText: 'تأكّد من جاهزية حساب Cloudflare قبل البدء بنقل الخادم.',
+              finalLabel: 'ابدأ الترحيل',
+              run: () => deps.migrateServer(),
+            }),
+          }),
+        ], { note: 'يبقى الخادم القديم يعمل حتى ينتقل أعضاؤك ونسختك بالكامل.' });
+      }
+      return;
+    }
+
+    // صفحة «الاسترداد والثقة (VANTARA Trust)» المستقلة
+    if (on('trust')) {
+      if (sync.localMode || !sync.listTrust) {
+        body.append(el('p', 'settings-empty', 'نظام الثقة متاح داخل الخوادم السحابية فقط.'));
+        return;
+      }
+      body.append(el('p', 'settings-note', 'اختر أعضاء تثق بهم لإصدار رمز استرداد لمرة واحدة إذا فقدت كلمة المرور أو الـPIN. مالك الخادم لا يملك استردادًا تلقائيًا إلا إن منحته الثقة بنفسك.'));
+      const host = el('div');
+      host.append(el('p', 'vs-empty', 'نجلب علاقات الثقة…'));
+      body.append(host);
+
+      const renderTrust = async () => {
+        const data = await sync.listTrust().catch(() => ({ trustedByMe: [], trustingMe: [] }));
+        host.replaceChildren();
+        const trustedIds = new Set((data?.trustedByMe ?? []).map((x) => x.userId));
+        const allPeers = sync.rows('accounts', (a) => a.user_id !== me() && a.lifecycle === 'ACTIVE');
+
+        // 1) الأعضاء الذين أثق بهم
+        const h1 = el('div', 'settings-group-label settings-sublabel');
+        h1.append(el('span', 'settings-title', 'الأعضاء الذين أثق بهم'));
+        host.append(h1);
+        const list1 = el('div', 'vs-list');
+        if (!allPeers.length) {
+          list1.append(el('p', 'vs-empty', 'لا يوجد أعضاء آخرون في هذا الخادم بعد.'));
+        } else {
+          for (const peer of allPeers) {
+            const prof = sync.rows('profiles', (p) => p.user_id === peer.user_id)[0];
+            const peerName = prof?.display_name || peer.username;
+            const isTrusted = trustedIds.has(peer.user_id);
+            const item = el('div', 'vs-row');
+            const copy = el('div', 'vs-row-copy');
+            copy.append(
+              el('strong', null, peerName),
+              el('small', null, isTrusted ? `@${peer.username} · موثوق للاسترداد` : `@${peer.username}`),
+            );
+            const actBtn = el('button', `vs-pill-btn${isTrusted ? ' vs-pill-btn--danger' : ' vs-pill-btn--primary'}`, isTrusted ? 'إلغاء الثقة' : 'منح الثقة');
+            actBtn.type = 'button';
+            actBtn.onclick = async () => {
+              if (isTrusted) {
+                doubleConfirm({
+                  title: `إلغاء الثقة عن ${peerName}؟`,
+                  text: 'لن يتمكن من إصدار رموز استرداد لحسابك، وسيُبطل أي رمز معلق فورًا.',
+                  step1Label: 'متابعة',
+                  finalTitle: 'تأكيد إلغاء الثقة',
+                  finalText: `سيُزال ${peerName} من قائمة الموثوقين لديك.`,
+                  finalLabel: 'إلغاء الثقة',
+                  run: async () => {
+                    await sync.removeTrustedMember(peer.user_id);
+                    toast(`أُلغيت الثقة عن ${peerName}`);
+                  },
+                  onDone: () => void renderTrust(),
+                });
+                return;
+              }
+              actBtn.disabled = true;
+              let out = await sync.addTrustedMember({ trustedUserId: peer.user_id });
+              if (!out.ok && (out.status === 401 || out.status === 403)) {
+                const proof = await promptAuthProof('تأكيد الهوية', `أكّد هويتك لمنح ${peerName} صلاحية الاسترداد`);
+                if (!proof) { actBtn.disabled = false; return; }
+                out = await sync.addTrustedMember({ trustedUserId: peer.user_id, ...proof });
+              }
+              if (!out.ok) {
+                actBtn.disabled = false;
+                toast('كلمة المرور أو رمز الـPIN غير صحيح');
+                return;
+              }
+              toast(`أُضيف ${peerName} كعضو موثوق ✓`);
+              await renderTrust();
+            };
+            item.append(avatarNode({ avatarKey: prof?.avatar_key, displayName: peerName }, 40), copy, actBtn);
+            list1.append(item);
+          }
+        }
+        host.append(list1);
+
+        // 2) الأعضاء الذين يثقون بي
+        const h2 = el('div', 'settings-group-label settings-sublabel');
+        h2.append(el('span', 'settings-title', 'الأعضاء الذين يثقون بي'));
+        host.append(h2);
+        const list2 = el('div', 'vs-list');
+        const trustingMe = data?.trustingMe ?? [];
+        if (!trustingMe.length) {
+          list2.append(el('p', 'vs-empty', 'لم يمنحك أي عضو صلاحية الاسترداد بعد.'));
+        } else {
+          for (const friend of trustingMe) {
+            const prof = sync.rows('profiles', (p) => p.user_id === friend.userId)[0];
+            const item = el('div', 'vs-row');
+            const copy = el('div', 'vs-row-copy');
+            copy.append(
+              el('strong', null, friend.displayName),
+              el('small', null, 'إصدار رمز استرداد لمرة واحدة (15 دقيقة)'),
+            );
+            const issueBtn = el('button', 'vs-pill-btn vs-pill-btn--primary', 'إصدار رمز');
+            issueBtn.type = 'button';
+            issueBtn.onclick = async () => {
+              issueBtn.disabled = true;
+              let out = await sync.issueTrustCode({ ownerUserId: friend.userId });
+              if (!out.ok && (out.status === 401 || out.status === 403)) {
+                const proof = await promptAuthProof('تأكيد الهوية', `أكّد هويتك لإصدار رمز استرداد لـ ${friend.displayName}`);
+                if (!proof) { issueBtn.disabled = false; return; }
+                out = await sync.issueTrustCode({ ownerUserId: friend.userId, ...proof });
+              }
+              issueBtn.disabled = false;
+              if (!out.ok || !out.data?.code) { toast('تعذّر إصدار الرمز — تحقّق من هويتك'); return; }
+              openSheet((sbody) => {
+                const sw = el('div', 'vs-sheet');
+                const sh = el('div', 'vs-head');
+                sh.append(
+                  el('span', 'vs-badge vs-badge--ok', 'صالح لمدة 15 دقيقة · لمرة واحدة'),
+                  el('h3', null, `رمز استرداد ${friend.displayName}`),
+                  el('p', null, 'أرسل هذا الرمز لصديقك عبر قناة موثوقة ليستعيد حسابه.'),
+                );
+                const card = el('div', 'vs-code-card vs-code-card--lg');
+                card.append(el('code', null, out.data.code));
+                const copyBtn = el('button', 'btn btn-primary btn-block', 'نسخ الرمز');
+                copyBtn.type = 'button';
+                copyBtn.onclick = async () => {
+                  try { await navigator.clipboard.writeText(out.data.code); toast('نُسخ الرمز ✓'); }
+                  catch { toast(out.data.code); }
+                };
+                sw.append(sh, card, copyBtn);
+                sbody.append(sw);
+              });
+            };
+            item.append(avatarNode({ avatarKey: prof?.avatar_key, displayName: friend.displayName }, 40), copy, issueBtn);
+            list2.append(item);
+          }
+        }
+        host.append(list2);
+      };
+      void renderTrust();
+      return;
     }
 
     // الخصوصية والأمان: قفل الحساب + كلمة المرور المستقلة + VANTARA Trust
     if (on('privacy')) {
       const digits = sync.user?.pinDigits;
+      const hasPw = Boolean(sync.user?.hasPassword);
       group('حماية الحساب والاسترداد', [
         sync.setPin
-          ? row('lock', 'رمز PIN اليومي', digits ? `${digits} أرقام — يُطلب عند فتح الحساب` : 'قفل رقمي سريع عند فتح الحساب (اختياري)', {
+          ? row('lock', 'رمز PIN اليومي', digits ? `${digits} أرقام — يُطلب عند فتح الحساب` : 'قفل رقمي سريع عند فتح الحساب', {
               value: digits ? 'مفعّل' : 'غير مفعّل',
               tone: digits ? 'ok' : undefined,
               run: digits ? managePin : createPin,
             })
           : null,
         !sync.localMode && sync.setPassword
-          ? row('shield', 'كلمة المرور', 'تحمي ملكية الحساب والأجهزة الجديدة والإجراءات الحساسة (مستقلة عن الـPIN)', {
+          ? row('shield', 'كلمة المرور', 'تحمي ملكية الحساب والأجهزة الجديدة والإجراءات الحساسة', {
+              value: hasPw ? 'مفعّلة' : 'غير مفعّلة',
+              tone: hasPw ? 'ok' : undefined,
               run: openPasswordSheet,
             })
           : null,
         !sync.localMode && sync.listTrust
-          ? row('users', 'استرداد الحساب والثقة (VANTARA Trust)', 'الأعضاء الذين تثق بهم لاسترداد حسابك دون تدخل المالك', {
-              run: openVantaraTrustSheet,
+          ? row('users', 'الاسترداد والثقة (VANTARA Trust)', 'أعضاء تثق بهم لاسترداد حسابك دون تدخل المالك', {
+              run: () => openSettingsPane('trust'),
             })
           : null,
       ]);
     }
     const privacy = mySettings();
-    if (on('privacy')) group(
+    if (on('privacy') && !sync.localMode) group(
       'ما يراه أصدقاؤك',
       [
         toggle('activity', 'إحصائيات المتابعة', 'مدتك وتقدّمك في صفحة العمل', privacy.shareInsights === true, (on) => {
@@ -7203,7 +7652,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         ? 'آخر المشاهدات مخفية عن الأصدقاء؛ العمل الحالي ونشاط الإنهاء لهما خياران مستقلان.'
         : 'لو أخفيت العمل، عندك ساعة تحذفه من «آخر المشاهدات» قبل ما يوصلهم.' },
     );
-    if (on('privacy')) group('ما تراه أنت', [
+    if (on('privacy') && !sync.localMode) group('ما تراه أنت', [
       row('activity', 'نشاط أصدقائك في القراءة', 'في «آخر ما صار». يخصّك وحدك', {
         value: privacy.feedReading === 'hide' ? 'إخفاء لدي' : 'إظهار لدي',
         run: () => {
@@ -7213,7 +7662,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }),
     ]);
 
-    if (sync.pendingDevices && !pendingAsked) {
+    if (!sync.localMode && sync.pendingDevices && !pendingAsked) {
       pendingAsked = true;
       sync.pendingDevices().then((n) => {
         if (n !== pendingPhones) {
@@ -7236,14 +7685,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (on('privacy')) group(
         'الإشعارات',
         [
-          phone?.native
+          phone?.native && !sync.localMode
             ? toggle('bell', 'إشعارات الجوال', 'تجيك والتطبيق مقفل، خلال ربع ساعة تقريبًا', popups.phone, (next) => {
               api.setPopups({ ...api.popups(), phone: next });
               if (next) void phone.requestPermission();
               renderSettings();
             })
             : null,
-          phone?.native && popups.phone
+          phone?.native && !sync.localMode && popups.phone
             ? toggle('lock', 'المحتوى على شاشة القفل', 'مطفأ: يظهر «رسالة جديدة» بلا اسم ولا نص', popups.lockPreview, (next) => {
               api.setPopups({ ...api.popups(), lockPreview: next });
               renderSettings();
@@ -7253,19 +7702,23 @@ export function mountV35(deps, { page = 'home' } = {}) {
             api.setPopups({ ...api.popups(), enabled });
             renderSettings();
           }),
-          toggle('send', 'رسائل المجلس', 'لما أحد يكتب في المجلس', popups.kinds.MESSAGE !== false, (v) => setKind('MESSAGE', v)),
+          !sync.localMode
+            ? toggle('send', 'رسائل المجلس', 'لما أحد يكتب في المجلس', popups.kinds.MESSAGE !== false, (v) => setKind('MESSAGE', v))
+            : null,
           toggle('book', 'جديد المفضلة', 'فصل أو حلقة جديدة لعمل في مفضلتك', popups.kinds.NEW_UNIT !== false, (v) => setKind('NEW_UNIT', v)),
-          row('sliders', 'باقي الأنواع', 'الترشيحات والدعوات والتفاعلات', { value: othersOn === others.length ? 'الكل' : `${othersOn} من ${others.length}`, run: openPopupKinds }),
-          phone?.native ? row('settings', 'إعدادات الجوال للإشعارات', 'الصوت والاهتزاز لكل نوع', { run: () => phone.openSettings() }) : null,
+          !sync.localMode
+            ? row('sliders', 'باقي الأنواع', 'الترشيحات والدعوات والتفاعلات', { value: othersOn === others.length ? 'الكل' : `${othersOn} من ${others.length}`, run: openPopupKinds })
+            : null,
+          phone?.native && !sync.localMode ? row('settings', 'إعدادات الجوال للإشعارات', 'الصوت والاهتزاز لكل نوع', { run: () => phone.openSettings() }) : null,
         ],
-        { note: 'اللي تطفيه ما يوصلك منبثقًا ولا على الجوال، ويبقى في صفحة الإشعارات.' },
+        { note: sync.localMode ? 'تنبيهات محلية داخل التطبيق فقط على هذا الجهاز.' : 'اللي تطفيه ما يوصلك منبثقًا ولا على الجوال، ويبقى في صفحة الإشعارات.' },
       );
       // الـPWA بلا ترجمة مانجا (قرار المالك): لا إعداد يفعّلها، فلا زرّ في أي مكان
       if (on('playback') && supports('translation')) renderTranslationSettings(group, row, toggle);
       // الأرشيف للمالك وحده (ومن بقي عنده إخفاء محلي قديم): غيره لا يعرف أن أعمالًا حُذفت
       const archived = (iAmOwner() ? sync.rows('removed_works', (r) => Number(r.active) === 1).length : 0) + hiddenWorks().length;
-      if (on('privacy') && (iAmOwner() || hiddenWorks().length)) group('المحتوى', [row('trash', 'أرشيف الأعمال المحذوفة', 'المحذوف من التطبيق — أعده متى شئت', { value: archived ? String(archived) : null, run: openHiddenArchive })]);
-      if (on('privacy') && iAmOwner()) group('إدارة VANTARA', [row('shield', 'لوحة المالك', 'الحسابات والأجهزة ومفاتيح استعادة الرقم', { run: () => void openAdminPanel() })]);
+      if (on('privacy') && ((!sync.localMode && iAmOwner()) || hiddenWorks().length)) group('المحتوى', [row('trash', 'أرشيف الأعمال المحذوفة', 'المحذوف من التطبيق — أعده متى شئت', { value: archived ? String(archived) : null, run: openHiddenArchive })]);
+      if (on('privacy') && !sync.localMode && iAmOwner()) group('إدارة VANTARA', [row('shield', 'لوحة المالك', 'الحسابات والأجهزة ومفاتيح استعادة الرقم', { run: () => void openAdminPanel() })]);
       if (!pane) group('المساعدة', [row('flag', 'بلّغ عن مشكلة', 'قل لنا وش صار', { run: () => openProblemSheet() })]);
     }
 
@@ -7373,7 +7826,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // the previous screen only said "recovery incomplete" for every cause.
     const recoveryCode = health.lastError?.code
       || (health.lastError?.status ? `HTTP ${health.lastError.status}` : 'غير محدد');
-    if (on('sync')) group('', [
+    if (on('sync') && !sync.localMode) group('', [
       row('refresh', 'حالة المزامنة', health.lastSyncAt ? `آخر مرة ${api.ago(health.lastSyncAt)}` : null, { value: health.message, tone: bad ? 'warn' : 'ok' }),
       ...(bad && diagnosticsUi.visible() ? [row('refresh', 'رمز تشخيص المزامنة', 'لا يحتوي معلومات حسابك السرية', { value: recoveryCode, tone: 'warn' })] : []),
       row('send', 'زامن الآن', 'آمن: يرسل ويجيب آخر التغييرات', {
@@ -7389,11 +7842,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     ]);
 
     // «نسختي» (المرحلة 1 من خطة Cloudflare الاختيارية): كل ما يخصك في ملف على جهازك، يُستعاد على أي جهاز أو خادم
-    if (on('sync') && sync.signedIn) group('نسختي', [
-      row('download', 'صدّر نسختي', 'مكتبتك وتقدمك وقوائمك وإعداداتك وإضافاتك في ملف', { run: () => void exportBackup() }),
+    if (on('sync') && (sync.signedIn || sync.localMode)) group('نسختي', [
+      row('download', 'صدّر نسختي', 'مكتبتك وتقدمك وقوائمك وإعداداتك وإضافاتك في ملف', { run: openExportPassportSheet }),
       row('upload', 'استعد من ملف', 'يضيف ما ينقص حسابك ولا يغيّر الأحدث', { run: openRestoreSheet }),
     ], { note: 'الملف لا يحوي كلمة مرورك ولا جلساتك. احتفظ به: يُستعاد ولو تغيّر الخادم أو توقف.' });
-    if (on('sync')) body.append(el('p', 'settings-note', 'مكتبتك وتقدّمك يُحفظان في حسابك ويصلان أجهزتك بالمزامنة.'));
+    if (on('sync') && !sync.localMode) body.append(el('p', 'settings-note', 'مكتبتك وتقدّمك يُحفظان في حسابك ويصلان أجهزتك بالمزامنة.'));
     if (!on('advanced')) return;
     if (api.resetWeb && available()) {
       // التحديثات تتراجع وحدها عن واجهة معطوبة؛ هذا للحالة التي لا يراها الكود
@@ -7522,42 +7975,56 @@ export function mountV35(deps, { page = 'home' } = {}) {
     });
   }
 
-  /** كل ما في منطقة الخطر يمرّ بسؤال واحد واضح قبل أن يفعل شيئًا. */
+  /** كل ما في منطقة الخطر يمرّ بتأكيد مزدوج واضح قبل أن يفعل شيئًا. */
   function confirmDanger(what) {
     // Recheck even for stale buttons/sheets after switching accounts.
     if (!canManageDangerZone(sync)) return;
     const api = deps.settings;
     const copy = {
-      serverUrl: ['تغيّر عنوان الخادم؟', 'لو كتبت عنوانًا غلط ينفصل التطبيق عن حساباتكم ومزامنتكم. غيّره بس إذا طُلب منك.', 'أبغى أغيّره', () => openServerSheet()],
-      rebuild: ['تعيد بناء البيانات؟', 'يمسح النسخة اللي على جهازك ويجيب كل شي من الخادم من جديد. تحتاج اتصال، وتاخذ دقيقة.', 'أعد البناء', async () => {
-        toast('جارٍ إعادة البناء…');
-        await api.resync().catch(() => {});
-        toast('خلصت');
-        renderSettings();
-      }],
-      retry: ['تعيد محاولة المرفوض؟', 'يرجع العمليات اللي رفضها الخادم للطابور ويحاول يرسلها مرة ثانية.', 'أعد المحاولة', () => {
-        const n = api.retryQuarantined();
-        toast(`أُعيدت ${countLabel(n, 'op')} للطابور`);
-        renderSettings();
-      }],
+      serverUrl: {
+        title: 'تغيير عنوان الخادم؟',
+        text: 'أي عنوان غير صحيح يفصل التطبيق عن حساباتكم ومزامنتكم. لا تغيّره إلا عند الضرورة.',
+        step1Label: 'متابعة التغيير',
+        finalTitle: 'تأكيد فتح إعداد العنوان',
+        finalText: 'تأكّد من وجود عنوان خادم VANTARA صحيح قبل التعديل.',
+        finalLabel: 'افتح الإعداد',
+        run: () => openServerSheet(),
+      },
+      rebuild: {
+        title: 'إعادة بناء البيانات المحلية؟',
+        text: 'يمسح النسخة المحلية على هذا الجهاز ويعيد جلب كل البيانات من الخادم (يحتاج اتصالًا).',
+        step1Label: 'متابعة إعادة البناء',
+        finalTitle: 'تأكيد نهائي — مسح النسخة المحلية',
+        finalText: 'ستُمسح البيانات المخزنة على هذا الجهاز ثم تُسحب مجددًا من الخادم.',
+        finalLabel: 'أعد البناء الآن',
+        run: async () => {
+          toast('جارٍ إعادة البناء…');
+          await api.resync().catch(() => {});
+          toast('اكتملت إعادة البناء ✓');
+          renderSettings();
+        },
+      },
+      retry: {
+        title: 'إعادة محاولة العمليات المرفوضة؟',
+        text: 'يُعيد العمليات التي رفضها الخادم إلى الطابور لمحاولة إرسالها مجددًا.',
+        step1Label: 'متابعة',
+        finalTitle: 'تأكيد إعادة المحاولة',
+        finalText: 'سيُعاد إرسال العمليات المرفوضة إلى الخادم الآن.',
+        finalLabel: 'أعد المحاولة',
+        run: () => {
+          const n = api.retryQuarantined();
+          toast(`أُعيدت ${countLabel(n, 'op')} للطابور`);
+          renderSettings();
+        },
+      },
     }[what];
     if (!copy) return;
-    const [title, text, label, run] = copy;
-    openSheet((body) => {
-      body.append(el('h3', null, title), el('p', null, text));
-      const actions = el('div', 'sheet-actions');
-      const cancel = el('button', 'btn btn-secondary', 'لا، خلّه');
-      cancel.type = 'button';
-      cancel.onclick = () => closeSheet();
-      const go = el('button', 'btn btn-danger', label);
-      go.type = 'button';
-      go.onclick = () => {
-        closeSheet();
+    doubleConfirm({
+      ...copy,
+      run: async () => {
         if (!canManageDangerZone(sync)) return;
-        void run();
-      };
-      actions.append(cancel, go);
-      body.append(actions);
+        await copy.run();
+      },
     });
   }
 
@@ -7609,40 +8076,45 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   function openExportPassportSheet() {
     openSheet((body) => {
-      body.append(el('h3', null, 'تصدير نسختي (VANTARA Passport)'));
-      body.append(el('p', null, 'تشمل مكتبتك، تقدّم الفصول، المشاهدات، التقييمات، الإعدادات، وإضافاتك. يمكنك حفظها عادية أو مشفّرة بكلمة مرور.'));
-      const pwField = el('label', 'field');
-      pwField.append(el('span', 'field-label', 'كلمة مرور التشفير (اختياري)'));
-      const pwInput = el('input', 'field-input');
-      pwInput.type = 'password';
-      pwInput.dir = 'ltr';
-      pwInput.placeholder = 'اتركها فارغة للتصدير بدون تشفير';
-      pwField.append(pwInput);
+      const form = el('form', 'vs-sheet');
+      form.noValidate = true;
+      const head = el('div', 'vs-head');
+      head.append(
+        el('h3', null, 'تصدير نسختي (VANTARA Passport)'),
+        el('p', null, 'تشمل مكتبتك وتقدّم الفصول والمشاهدات والتقييمات والإعدادات والإضافات. يمكنك حفظها عادية أو مشفّرة.'),
+      );
+      const pw = makePasswordField('كلمة مرور التشفير (اختياري)', {
+        placeholder: 'اتركها فارغة للتصدير بدون تشفير',
+        autocomplete: 'new-password',
+      });
       const go = el('button', 'btn btn-primary btn-block', 'تصدير الملف');
-      go.type = 'button';
-      go.onclick = async () => {
-        const pass = pwInput.value.trim();
+      go.type = 'submit';
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const pass = pw.input.value;
         if (pass && pass.length < 4) { toast('اختر كلمة مرور من 4 أحرف على الأقل أو اتركها فارغة'); return; }
         closeSheet();
         await exportBackup(pass);
       };
-      body.append(pwField, go);
+      form.append(head, pw.field, go);
+      body.append(form);
     });
   }
   function openRestoreSheet() {
     openSheet((body) => {
-      body.append(el('h3', null, 'استعد نسختك'));
-      body.append(el('p', null, 'اختر ملف «نسختي» (عاديًا أو مشفّرًا). نضيف لحسابك ما ينقصه فقط دون الرجوع بالتقدم.'));
+      const wrap = el('div', 'vs-sheet');
+      const head = el('div', 'vs-head');
+      head.append(
+        el('h3', null, 'استعادة من ملف'),
+        el('p', null, 'اختر ملف «نسختي» (عاديًا أو مشفّرًا). نضيف لحسابك ما ينقصه فقط دون الرجوع بالتقدم.'),
+      );
       const status = el('p', 'settings-note');
       status.setAttribute('role', 'status');
-      const pwBox = el('label', 'field');
-      pwBox.hidden = true;
-      pwBox.append(el('span', 'field-label', 'كلمة مرور فك التشفير'));
-      const pwInput = el('input', 'field-input');
-      pwInput.type = 'password';
-      pwInput.dir = 'ltr';
-      pwInput.placeholder = 'أدخل كلمة مرور النسخة المشفّرة';
-      pwBox.append(pwInput);
+      const pw = makePasswordField('كلمة مرور فك التشفير', {
+        placeholder: 'أدخل كلمة مرور النسخة المشفّرة',
+        autocomplete: 'current-password',
+      });
+      pw.field.hidden = true;
       const unlockBtn = el('button', 'btn btn-primary btn-block', 'فك التشفير والمعاينة');
       unlockBtn.type = 'button';
       unlockBtn.hidden = true;
@@ -7655,7 +8127,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
 
       let rawFileText = '';
       const presentParsed = (doc) => {
-        pwBox.hidden = true;
+        pw.field.hidden = true;
         unlockBtn.hidden = true;
         const n = backupSummary(doc);
         const when = doc.exportedAt ? new Date(doc.exportedAt).toLocaleDateString('ar', { day: 'numeric', month: 'long', year: 'numeric', numberingSystem: 'latn' }) : null;
@@ -7676,12 +8148,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
             go.disabled = false;
           }
         };
-        body.append(go);
+        wrap.append(go);
       };
 
       unlockBtn.onclick = async () => {
         try {
-          const doc = await parsePassport(rawFileText, pwInput.value);
+          const doc = await parsePassport(rawFileText, pw.input.value);
           presentParsed(doc);
         } catch (error) {
           status.textContent = error.message;
@@ -7698,7 +8170,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         } catch (error) {
           if (error?.code === 'PASSPORT_ENCRYPTED') {
             pick.hidden = true;
-            pwBox.hidden = false;
+            pw.field.hidden = false;
             unlockBtn.hidden = false;
             status.textContent = 'هذا الملف مشفّر؛ أدخل كلمة المرور لفك قفله.';
             return;
@@ -7706,48 +8178,182 @@ export function mountV35(deps, { page = 'home' } = {}) {
           status.textContent = error.message;
         }
       };
-      body.append(status, pwBox, unlockBtn, pick, input);
+      wrap.append(head, status, pw.field, unlockBtn, pick, input);
+      body.append(wrap);
     });
+  }
+
+  function makePasswordField(labelText, { placeholder = '••••••••', autocomplete = 'current-password', inputmode } = {}) {
+    const field = el('label', 'field');
+    field.append(el('span', 'field-label', labelText));
+    const wrap = el('div', 'vs-pw-wrap');
+    const input = el('input', 'vs-field-input');
+    input.type = 'password';
+    input.dir = 'ltr';
+    input.autocomplete = autocomplete;
+    input.placeholder = placeholder;
+    if (inputmode) input.inputMode = inputmode;
+    const eye = el('button', 'vs-pw-eye');
+    eye.type = 'button';
+    eye.setAttribute('aria-label', 'إظهار كلمة المرور');
+    eye.innerHTML = glyph('eye');
+    eye.onclick = () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      eye.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+      eye.innerHTML = glyph(show ? 'eyeOff' : 'eye');
+    };
+    wrap.append(input, eye);
+    field.append(wrap);
+    return { field, input };
+  }
+
+  function passwordStrength(val) {
+    if (!val) return { level: 0, text: '' };
+    if (val.length < 6) return { level: 1, text: 'قصيرة جدًا — 6 أحرف على الأقل' };
+    let score = 1;
+    if (val.length >= 10) score++;
+    if (/[A-Z]/.test(val) && /[a-z]/.test(val) && /\d/.test(val)) score++;
+    else if (/[^A-Za-z0-9\s]/.test(val) && val.length >= 8) score++;
+    if (score >= 3) return { level: 3, text: 'قوية' };
+    if (score === 2) return { level: 2, text: 'متوسطة — يفضّل إضافة أرقام أو رموز' };
+    return { level: 1, text: 'مقبولة — زِد الطول لأمان أعلى' };
   }
 
   function openPasswordSheet() {
     openSheet((body) => {
-      body.append(el('h3', null, 'كلمة المرور (حماية الملكية)'));
-      body.append(el('p', null, 'مستقلة تمامًا عن رمز الـPIN: تُطلب عند فتح حسابك من جهاز جديد وعند الإجراءات الحساسة.'));
-      const curField = el('label', 'field');
-      curField.append(el('span', 'field-label', 'كلمة المرور الحالية (إن وُجدت)'));
-      const curInput = el('input', 'field-input');
-      curInput.type = 'password'; curInput.dir = 'ltr'; curInput.placeholder = 'اتركها فارغة إن كانت أول مرة';
-      curField.append(curInput);
+      const hasPw = Boolean(sync.user?.hasPassword);
+      const hasPin = Boolean(sync.user?.pinDigits);
+      let mode = 'change'; // 'change' | 'remove'
 
-      const nextField = el('label', 'field');
-      nextField.append(el('span', 'field-label', 'كلمة المرور الجديدة (6 أحرف فأكثر)'));
-      const nextInput = el('input', 'field-input');
-      nextInput.type = 'password'; nextInput.dir = 'ltr'; nextInput.placeholder = '••••••••';
-      nextField.append(nextInput);
+      const form = el('form', 'vs-sheet');
+      form.noValidate = true;
+      const head = el('div', 'vs-head');
+      head.append(
+        el('span', `vs-badge${hasPw ? ' vs-badge--ok' : ''}`, hasPw ? 'مفعّلة' : 'غير مفعّلة'),
+        el('h3', null, hasPw ? 'إدارة كلمة المرور' : 'تعيين كلمة مرور للحساب'),
+        el('p', null, 'تحمي ملكية حسابك والأجهزة الجديدة والإجراءات الحساسة، ومستقلة تمامًا عن رمز الـPIN.'),
+      );
+      form.append(head);
 
-      const actions = el('div', 'sheet-actions');
-      const removeBtn = el('button', 'btn btn-danger', 'إزالة كلمة المرور');
-      removeBtn.type = 'button';
-      removeBtn.onclick = async () => {
-        const out = await sync.removePassword(curInput.value).catch(() => ({ ok: false }));
-        if (out.ok) { closeSheet(); toast('أُزيلت كلمة المرور'); renderSettings(); }
-        else toast('تحقق من كلمة المرور الحالية');
+      const modeHost = el('div');
+      const fieldsHost = el('div', 'vs-sheet');
+      const cur = makePasswordField('كلمة المرور الحالية', { placeholder: 'أدخل كلمة المرور الحالية', autocomplete: 'current-password' });
+      const pinCheck = makePasswordField(`رمز الـPIN الحالي (${sync.user?.pinDigits || 4} أرقام)`, {
+        placeholder: '••••',
+        autocomplete: 'one-time-code',
+        inputmode: 'numeric',
+      });
+      const next = makePasswordField('كلمة المرور الجديدة (6 أحرف فأكثر)', { placeholder: '••••••••', autocomplete: 'new-password' });
+      const confirm = makePasswordField('تأكيد كلمة المرور الجديدة', { placeholder: 'أعد كتابة كلمة المرور', autocomplete: 'new-password' });
+
+      const meter = el('div', 'vs-pw-meter');
+      meter.append(el('i'), el('i'), el('i'));
+      const meterHint = el('span', 'vs-pw-hint');
+      const syncMeter = () => {
+        const s = passwordStrength(next.input.value);
+        meter.dataset.level = String(s.level);
+        meterHint.textContent = s.text;
       };
-      const saveBtn = el('button', 'btn btn-primary', 'حفظ');
-      saveBtn.type = 'button';
-      saveBtn.onclick = async () => {
-        if (nextInput.value.length < 6) { toast('كلمة المرور 6 أحرف على الأقل'); return; }
-        const out = await sync.setPassword(nextInput.value, curInput.value || undefined).catch(() => ({ ok: false }));
-        if (out.ok) { closeSheet(); toast('حُفظت كلمة المرور ✓'); renderSettings(); }
-        else toast(out.data?.error === 'password_wrong' ? 'كلمة المرور الحالية غير صحيحة' : 'تعذّر الحفظ');
+      next.input.oninput = syncMeter;
+
+      const submitBtn = el('button', 'btn btn-primary btn-block', hasPw ? 'تحديث كلمة المرور' : 'حفظ كلمة المرور');
+      submitBtn.type = 'submit';
+
+      const renderFields = () => {
+        fieldsHost.replaceChildren();
+        if (hasPw && mode === 'remove') {
+          fieldsHost.append(cur.field);
+          submitBtn.className = 'btn btn-danger btn-block';
+          submitBtn.textContent = 'إزالة كلمة المرور';
+        } else {
+          if (hasPw) fieldsHost.append(cur.field);
+          else if (hasPin) fieldsHost.append(pinCheck.field);
+          fieldsHost.append(next.field, meter, meterHint, confirm.field);
+          submitBtn.className = 'btn btn-primary btn-block';
+          submitBtn.textContent = hasPw ? 'تحديث كلمة المرور' : 'حفظ كلمة المرور';
+        }
       };
-      actions.append(removeBtn, saveBtn);
-      body.append(curField, nextField, actions);
+
+      if (hasPw) {
+        const seg = el('div', 'vs-seg');
+        const bChange = el('button', null, 'تغيير');
+        const bRemove = el('button', null, 'إزالة');
+        bChange.type = 'button';
+        bRemove.type = 'button';
+        const syncMode = () => {
+          bChange.setAttribute('aria-pressed', String(mode === 'change'));
+          bRemove.setAttribute('aria-pressed', String(mode === 'remove'));
+          renderFields();
+        };
+        bChange.onclick = () => { mode = 'change'; syncMode(); };
+        bRemove.onclick = () => { mode = 'remove'; syncMode(); };
+        seg.append(bChange, bRemove);
+        modeHost.append(seg);
+        syncMode();
+      } else {
+        renderFields();
+      }
+
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        if (hasPw && mode === 'remove') {
+          const curVal = cur.input.value;
+          if (!curVal) { toast('أدخل كلمة المرور الحالية أولًا'); return; }
+          doubleConfirm({
+            title: 'إزالة كلمة المرور؟',
+            text: 'لن تُطلب كلمة مرور عند الدخول من جهاز جديد أو الإجراءات الحساسة.',
+            step1Label: 'متابعة الإزالة',
+            finalTitle: 'تأكيد إزالة كلمة المرور',
+            finalText: 'يمكنك تعيين كلمة مرور جديدة في أي وقت لاحقًا.',
+            finalLabel: 'أزل كلمة المرور',
+            run: async () => {
+              const out = await sync.removePassword(curVal).catch(() => ({ ok: false }));
+              if (out.ok) { toast('أُزيلت كلمة المرور'); renderSettings(); }
+              else toast(out.data?.error === 'password_wrong' ? 'كلمة المرور الحالية غير صحيحة' : 'تعذّرت الإزالة');
+            },
+          });
+          return;
+        }
+        const nextVal = next.input.value;
+        if (nextVal.length < 6) { toast('كلمة المرور 6 أحرف على الأقل'); return; }
+        if (nextVal !== confirm.input.value) { toast('كلمتا المرور غير متطابقتين'); return; }
+        if (hasPw && !cur.input.value) { toast('أدخل كلمة المرور الحالية'); return; }
+        if (!hasPw && hasPin && !pinCheck.input.value.trim()) { toast('أدخل رمز الـPIN الحالي للتحقق'); return; }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'جارٍ الحفظ…';
+        try {
+          const out = await sync.setPassword(
+            nextVal,
+            hasPw ? cur.input.value : undefined,
+            !hasPw && hasPin ? pinCheck.input.value.trim() : undefined,
+          );
+          if (out.ok) {
+            closeSheet();
+            toast('حُفظت كلمة المرور ✓');
+            renderSettings();
+          } else if (out.data?.error === 'password_wrong') {
+            toast('كلمة المرور الحالية غير صحيحة');
+          } else if (out.data?.error === 'pin_wrong' || out.data?.error === 'pin_required') {
+            toast('رمز الـPIN الحالي غير صحيح');
+          } else {
+            toast('تعذّر الحفظ — تحقّق من الاتصال');
+          }
+        } catch {
+          toast('تعذّر الحفظ — تحقّق من الاتصال');
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = hasPw ? 'تحديث كلمة المرور' : 'حفظ كلمة المرور';
+        }
+      };
+
+      form.append(modeHost, fieldsHost, submitBtn);
+      body.append(form);
     });
   }
 
-  function promptAuthProof(title, subtitle) {
+  function promptAuthProof(title, subtitle, { passwordOnly = false } = {}) {
     return new Promise((resolve) => {
       const overlay = el('div', 'vacct vacct--in');
       overlay.setAttribute('role', 'dialog');
@@ -7759,16 +8365,29 @@ export function mountV35(deps, { page = 'home' } = {}) {
       ht.append(el('h2', 'vacct__title', title), el('p', 'vacct__subtitle', subtitle));
       const x = el('button', 'vacct__close', '✕');
       x.type = 'button';
+      x.setAttribute('aria-label', 'إغلاق');
       head.append(ht, x);
 
-      const usePinOnly = Boolean(sync.user?.pinDigits);
+      const usePinOrPw = !passwordOnly && Boolean(sync.user?.pinDigits);
       const pwField = el('label', 'vacct__field');
-      pwField.append(el('span', 'vacct__label', usePinOnly ? 'كلمة المرور أو رمز الـPIN' : 'كلمة المرور'));
+      pwField.append(el('span', 'vacct__label', usePinOrPw ? 'كلمة المرور أو رمز الـPIN' : 'كلمة المرور'));
+      const pwWrap = el('div', 'vacct__pw-field');
       const inp = el('input', 'vacct__input');
       inp.type = 'password';
       inp.dir = 'ltr';
-      inp.placeholder = usePinOnly ? 'أدخل كلمة المرور أو الـPIN' : 'أدخل كلمة المرور';
-      pwField.append(inp);
+      inp.placeholder = usePinOrPw ? 'أدخل كلمة المرور أو الـPIN' : 'أدخل كلمة المرور';
+      const eye = el('button', 'vacct__pw-eye');
+      eye.type = 'button';
+      eye.setAttribute('aria-label', 'إظهار');
+      eye.innerHTML = glyph('eye');
+      eye.onclick = () => {
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        eye.setAttribute('aria-label', show ? 'إخفاء' : 'إظهار');
+        eye.innerHTML = glyph(show ? 'eyeOff' : 'eye');
+      };
+      pwWrap.append(inp, eye);
+      pwField.append(pwWrap);
 
       const submit = el('button', 'vacct__create', 'تأكيد والمتابعة');
       submit.type = 'submit';
@@ -7777,10 +8396,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       overlay.onclick = (e) => { if (e.target === overlay) done(null); };
       form.onsubmit = (e) => {
         e.preventDefault();
-        const v = inp.value.trim();
-        if (!v) return;
-        const looksLikePin = /^\d{4,6}$/.test(v);
-        done(looksLikePin ? { pin: v, password: v } : { password: v });
+        const raw = inp.value;
+        if (!raw) return;
+        if (passwordOnly) { done({ password: raw }); return; }
+        const trimmed = raw.trim();
+        const looksLikePin = /^\d{4,6}$/.test(trimmed);
+        done(looksLikePin ? { pin: trimmed, password: raw } : { password: raw });
       };
       form.append(head, pwField, submit);
       overlay.append(form);
@@ -7789,335 +8410,186 @@ export function mountV35(deps, { page = 'home' } = {}) {
     });
   }
 
-  function openVantaraTrustSheet() {
-    openSheet((body) => {
-      body.append(el('h3', null, 'استرداد الحساب والثقة (VANTARA Trust)'));
-      body.append(el('p', null, 'اختر أعضاء تثق بهم لإصدار رمز استرداد لمرة واحدة إذا نسيت كلمة المرور أو الـPIN. مالك الخادم لا يملك استردادًا تلقائيًا إلا إن منحته الثقة بنفسك.'));
-      const content = el('div');
-      content.style.marginTop = '12px';
-      content.append(el('p', 'settings-note', 'نجلب علاقات الثقة…'));
-      body.append(content);
-
-      const load = async () => {
-        const data = await sync.listTrust().catch(() => ({ trustedByMe: [], trustingMe: [] }));
-        content.replaceChildren();
-        const trustedIds = new Set((data?.trustedByMe ?? []).map((x) => x.userId));
-        const allPeers = sync.rows('accounts', (a) => a.user_id !== me() && a.lifecycle === 'ACTIVE');
-
-        // 1. الأعضاء الذين أثق بهم
-        content.append(el('div', 'settings-group-label settings-sublabel', 'الأعضاء الذين أثق بهم'));
-        const iTrustList = el('div', 'settings-list');
-        if (!allPeers.length) {
-          iTrustList.append(el('p', 'settings-note', 'لا يوجد أعضاء آخرون في الخادم بعد.'));
-        } else {
-          for (const peer of allPeers) {
-            const prof = sync.rows('profiles', (p) => p.user_id === peer.user_id)[0];
-            const peerName = prof?.display_name || peer.username;
-            const isTrusted = trustedIds.has(peer.user_id);
-            const r = el('button', 'setting');
-            r.type = 'button';
-            r.style.cssText = 'width:100%;text-align:start';
-            r.innerHTML = glyph(isTrusted ? 'check' : 'users');
-            const c = el('div');
-            c.append(el('strong', null, peerName), el('small', 'settings-note', isTrusted ? 'موثوق — اضغط لإلغاء الثقة وإبطال أي رمز معلق' : 'اضغط لمنحه صلاحية إصدار رمز استرداد عند الحاجة'));
-            r.append(c);
-            r.onclick = async () => {
-              if (isTrusted) {
-                await sync.removeTrustedMember(peer.user_id);
-                toast(`أُلغيت الثقة عن ${peerName}`);
-              } else {
-                let out = await sync.addTrustedMember({ trustedUserId: peer.user_id });
-                if (!out.ok && (out.status === 401 || out.status === 403)) {
-                  const proof = await promptAuthProof('تأكيد الهوية', `أكّد هويتك لمنح ${peerName} صلاحية الاسترداد`);
-                  if (!proof) return;
-                  out = await sync.addTrustedMember({ trustedUserId: peer.user_id, ...proof });
-                }
-                if (!out.ok) { toast('كلمة المرور أو رمز الـPIN غير صحيح'); return; }
-                toast(`أُضيف ${peerName} كعضو موثوق ✓`);
-              }
-              await load();
-            };
-            iTrustList.append(r);
-          }
-        }
-        content.append(iTrustList);
-
-        // 2. الأعضاء الذين يثقون بي
-        content.append(el('div', 'settings-group-label settings-sublabel', 'الأعضاء الذين يثقون بي (مساعدة صديق)'));
-        const trustMeList = el('div', 'settings-list');
-        const trustingMe = data?.trustingMe ?? [];
-        const issuedBox = el('div');
-        if (!trustingMe.length) {
-          trustMeList.append(el('p', 'settings-note', 'لم يمنحك أي عضو صلاحية الاسترداد بعد.'));
-        } else {
-          for (const friend of trustingMe) {
-            const r = el('button', 'setting');
-            r.type = 'button';
-            r.style.cssText = 'width:100%;text-align:start';
-            r.innerHTML = glyph('shield');
-            const c = el('div');
-            c.append(el('strong', null, friend.displayName), el('small', 'settings-note', 'اضغط لإصدار رمز استرداد لمرة واحدة (صالح 15 دقيقة)'));
-            r.append(c);
-            r.onclick = async () => {
-              let out = await sync.issueTrustCode({ ownerUserId: friend.userId });
-              if (!out.ok && (out.status === 401 || out.status === 403)) {
-                const proof = await promptAuthProof('تأكيد الهوية', `أكّد هويتك لإصدار رمز استرداد لصديقك ${friend.displayName}`);
-                if (!proof) return;
-                out = await sync.issueTrustCode({ ownerUserId: friend.userId, ...proof });
-              }
-              if (!out.ok || !out.data?.code) { toast('تعذّر إصدار الرمز؛ تأكد من كلمة المرور أو الـPIN'); return; }
-              const codeNode = el('code', null, out.data.code);
-              codeNode.dir = 'ltr';
-              codeNode.style.cssText = 'display:block;margin:12px 0;padding:14px;border-radius:14px;background:var(--surface-3);font:700 18px/1.4 ui-monospace,Menlo,monospace;text-align:center;user-select:all';
-              issuedBox.replaceChildren(codeNode, el('p', 'settings-note', `أرسل هذا الرمز إلى ${friend.displayName} (صالح لمرة واحدة لمدة 15 دقيقة).`));
-            };
-            trustMeList.append(r);
-          }
-        }
-        content.append(trustMeList, issuedBox);
-      };
-      void load();
-    });
-  }
-
-  function openServerManagementSheet() {
+  function openServerInvitesSheet() {
     if (!canManageDangerZone(sync)) return;
     const activeServerId = sync.serverId || 'ngm-main';
     const savedSrv = getSavedServer(activeServerId);
     const srvUrl = (savedSrv?.url || sync.baseUrl || '').replace(/\/+$/, '');
-    const meta = sync.rows('majlis_meta', (m) => m.id === 'main')[0];
 
     openSheet((body) => {
-      body.append(el('h3', null, 'إدارة الخادم والترحيل الآمن'));
-      body.append(el('p', 'settings-note', 'عدّل اسم الخادم وصورته، أنشئ روابط دعوة، أدر الأعضاء، أو رحّل خادمك إلى خادم جديد بأمان 100%.'));
+      const wrap = el('div', 'vs-sheet');
+      const head = el('div', 'vs-head');
+      head.append(
+        el('h3', null, 'روابط الدعوة والمشاركة'),
+        el('p', null, 'شارك عنوان الخادم أو أنشئ رابط دعوة مؤقتًا للأعضاء الجدد.'),
+      );
 
-      // 1) تعديل اسم وصورة وسياسة الانضمام
-      body.append(el('div', 'settings-group-label settings-sublabel', 'هوية الخادم وسياسة الانضمام'));
-      const nameField = el('label', 'field');
-      nameField.append(el('span', 'field-label', 'اسم الخادم'));
-      const nameInput = el('input', 'field-input');
-      nameInput.maxLength = 40;
-      nameInput.value = meta?.name || savedSrv?.name || 'خادم VANTARA';
-      nameField.append(nameInput);
-
-      const policyField = el('label', 'field');
-      policyField.append(el('span', 'field-label', 'طريقة انضمام الأعضاء الجدد'));
-      const policySelect = el('select', 'field-input');
-      policySelect.innerHTML =
-        '<option value="owner_only">بموافقة المالك (يظهر طلب في «طلبات الانضمام»)</option>' +
-        '<option value="invite_auto">دخول مباشر لمن يملك رابط دعوة صالحًا</option>';
-      policySelect.value = savedSrv?.joinPolicy === 'invite_auto' ? 'invite_auto' : 'owner_only';
-      policyField.append(policySelect);
-
-      let chosenAvatarFile = null;
-      const avFile = el('input');
-      avFile.type = 'file';
-      avFile.accept = 'image/*';
-      avFile.hidden = true;
-      const avBtn = el('button', 'btn btn-secondary', 'تغيير صورة الخادم (يدعم GIF)');
-      avBtn.type = 'button';
-      avBtn.onclick = () => avFile.click();
-      avFile.onchange = () => {
-        const f = avFile.files?.[0];
-        if (!f) return;
-        chosenAvatarFile = f;
-        avBtn.textContent = `تم اختيار: ${f.name.slice(0, 22)} ✓`;
-      };
-
-      const saveMetaBtn = el('button', 'btn btn-primary', 'حفظ تعديلات الخادم');
-      saveMetaBtn.type = 'button';
-      saveMetaBtn.onclick = async () => {
-        const cleanName = nameInput.value.trim();
-        if (!cleanName) { toast('اكتب اسمًا للخادم'); return; }
-        saveMetaBtn.disabled = true;
-        saveMetaBtn.textContent = 'جارٍ الحفظ…';
-        try {
-          let uploadedAvatar = undefined;
-          if (chosenAvatarFile) {
-            const up = await sync.uploadMedia(chosenAvatarFile);
-            if (up?.url) uploadedAvatar = up.url;
-          }
-          const out = await sync.updateServerMeta({
-            name: cleanName,
-            joinPolicy: policySelect.value,
-            ...(uploadedAvatar !== undefined ? { avatarKey: uploadedAvatar } : {}),
-          });
-          if (!out.ok) throw new Error('save_failed');
-          const resolvedAv = resolveServerMediaUrl(out.data?.avatarKey ?? savedSrv?.avatarKey ?? null, srvUrl);
-          saveServer({
-            id: activeServerId,
-            url: srvUrl,
-            name: cleanName,
-            avatarKey: resolvedAv,
-            joinPolicy: policySelect.value,
-            membershipStatus: 'ACTIVE',
-          });
-          toast('تم تحديث بيانات الخادم ✓');
-          void sync.pull();
-        } catch {
-          toast('تعذّر حفظ التعديلات. تحقق من الاتصال.');
-        } finally {
-          saveMetaBtn.disabled = false;
-          saveMetaBtn.textContent = 'حفظ تعديلات الخادم';
-        }
-      };
-      const metaActions = el('div', 'sheet-actions');
-      metaActions.append(avFile, avBtn, saveMetaBtn);
-      body.append(nameField, policyField, metaActions);
-
-      // 2) روابط الدعوة ومشاركة الخادم
-      body.append(el('div', 'settings-group-label settings-sublabel', 'روابط الدعوة ومشاركة الخادم'));
-      const inviteBox = el('div');
+      const actions = el('div', 'sheet-actions');
       const copyBaseBtn = el('button', 'btn btn-secondary', 'نسخ رابط الخادم');
       copyBaseBtn.type = 'button';
       copyBaseBtn.onclick = async () => {
         try { await navigator.clipboard.writeText(srvUrl); toast('نُسخ رابط الخادم ✓'); }
         catch { toast(srvUrl); }
       };
-      const newInviteBtn = el('button', 'btn btn-primary', 'إنشاء رابط دعوة جديد');
+      const newInviteBtn = el('button', 'btn btn-primary', 'إنشاء رابط دعوة');
       newInviteBtn.type = 'button';
-      const inviteOut = el('div');
-      const invitesList = el('div', 'settings-list');
+      actions.append(copyBaseBtn, newInviteBtn);
+
+      const outBox = el('div');
+      const list = el('div', 'vs-list');
+      list.append(el('p', 'vs-empty', 'نجلب الروابط النشطة…'));
 
       const loadInvites = async () => {
-        const list = await sync.listServerInvites().catch(() => []);
-        invitesList.replaceChildren();
-        if (!list.length) {
-          invitesList.append(el('p', 'settings-note', 'لا توجد روابط دعوة نشطة حاليًا.'));
+        const items = await sync.listServerInvites().catch(() => []);
+        list.replaceChildren();
+        if (!items.length) {
+          list.append(el('p', 'vs-empty', 'لا توجد روابط دعوة نشطة حاليًا.'));
           return;
         }
-        for (const inv of list) {
-          const item = el('div', 'setting');
-          item.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
-          const info = el('div');
-          info.append(
+        for (const inv of items) {
+          const item = el('div', 'vs-row');
+          const copy = el('div', 'vs-row-copy');
+          const hrs = Math.max(1, Math.round((inv.expires_at - Date.now()) / 3_600_000));
+          copy.append(
             el('strong', null, `دعوة (${inv.uses}/${inv.max_uses} استخدام)`),
-            el('small', 'settings-note', `تنتهي خلال ${Math.max(1, Math.round((inv.expires_at - Date.now()) / 3_600_000))} ساعة`),
+            el('small', null, `تنتهي خلال ${hrs} ساعة`),
           );
-          const revBtn = el('button', 'btn btn-danger', 'إلغاء');
+          const revBtn = el('button', 'vs-pill-btn vs-pill-btn--danger', 'إلغاء');
           revBtn.type = 'button';
-          revBtn.style.minHeight = '34px';
-          revBtn.onclick = async () => {
-            await sync.revokeServerInvite(inv.invite_id);
-            toast('أُلغيت الدعوة');
-            await loadInvites();
-          };
-          item.append(info, revBtn);
-          invitesList.append(item);
+          revBtn.onclick = () => doubleConfirm({
+            title: 'إلغاء رابط الدعوة؟',
+            text: 'سيتوقف هذا الرابط فورًا ولن يتمكن أحد من الانضمام عبره.',
+            step1Label: 'متابعة',
+            finalTitle: 'تأكيد إلغاء الدعوة',
+            finalText: 'لا يؤثر الإلغاء على الأعضاء الذين انضموا مسبقًا.',
+            finalLabel: 'ألغِ الرابط',
+            run: async () => {
+              await sync.revokeServerInvite(inv.invite_id);
+              toast('أُلغيت الدعوة');
+            },
+            onDone: () => openServerInvitesSheet(),
+          });
+          item.append(copy, revBtn);
+          list.append(item);
         }
       };
-      newInviteBtn.onclick = async () => {
-        const out = await sync.createServerInvite({ maxUses: 5, expiresInHours: 168 });
-        if (!out.ok || !out.data?.token) { toast('تعذّر إنشاء الدعوة'); return; }
-        const fullLink = `${srvUrl}/?invite=${out.data.token}`;
-        const codeNode = el('code', null, fullLink);
-        codeNode.dir = 'ltr';
-        codeNode.style.cssText = 'display:block;margin:10px 0;padding:12px;border-radius:12px;background:var(--surface-3);font:600 12.5px/1.4 ui-monospace,Menlo,monospace;word-break:break-all;user-select:all';
-        inviteOut.replaceChildren(codeNode);
-        try { await navigator.clipboard.writeText(fullLink); toast('أُنشئ رابط الدعوة ونُسخ ✓'); }
-        catch { toast('أُنشئ رابط الدعوة ✓'); }
-        await loadInvites();
-      };
-      const invActions = el('div', 'sheet-actions');
-      invActions.append(copyBaseBtn, newInviteBtn);
-      inviteBox.append(invActions, inviteOut, invitesList);
-      body.append(inviteBox);
-      void loadInvites();
 
-      // 3) إدارة الأعضاء (إنهاء العضوية -> Safe Exit عند العضو)
-      body.append(el('div', 'settings-group-label settings-sublabel', 'أعضاء الخادم'));
-      const membersList = el('div', 'settings-list');
+      newInviteBtn.onclick = async () => {
+        newInviteBtn.disabled = true;
+        newInviteBtn.textContent = 'جارٍ الإنشاء…';
+        try {
+          const out = await sync.createServerInvite({ maxUses: 5, expiresInHours: 168 });
+          if (!out.ok || !out.data?.token) { toast('تعذّر إنشاء الدعوة'); return; }
+          const fullLink = `${srvUrl}/?invite=${out.data.token}`;
+          const card = el('div', 'vs-code-card');
+          card.append(el('code', null, fullLink));
+          outBox.replaceChildren(card);
+          try { await navigator.clipboard.writeText(fullLink); toast('أُنشئ رابط الدعوة ونُسخ ✓'); }
+          catch { toast('أُنشئ رابط الدعوة ✓'); }
+          await loadInvites();
+        } finally {
+          newInviteBtn.disabled = false;
+          newInviteBtn.textContent = 'إنشاء رابط دعوة';
+        }
+      };
+
+      wrap.append(head, actions, outBox, list);
+      body.append(wrap);
+      void loadInvites();
+    });
+  }
+
+  function openServerMembersSheet() {
+    if (!canManageDangerZone(sync)) return;
+    openSheet((body) => {
+      const wrap = el('div', 'vs-sheet');
+      const head = el('div', 'vs-head');
+      head.append(
+        el('h3', null, 'أعضاء الخادم'),
+        el('p', null, 'إنهاء العضوية يفصل العضو من هذا الخادم مع إتاحة «الخروج الآمن» لحفظ بياناته.'),
+      );
+      const list = el('div', 'vs-list');
       const members = sync.rows('accounts', (a) => a.user_id !== me() && a.lifecycle === 'ACTIVE');
       if (!members.length) {
-        membersList.append(el('p', 'settings-note', 'لا يوجد أعضاء آخرون في الخادم بعد.'));
+        list.append(el('p', 'vs-empty', 'لا يوجد أعضاء آخرون في هذا الخادم بعد.'));
       } else {
         for (const m of members) {
           const prof = sync.rows('profiles', (p) => p.user_id === m.user_id)[0];
           const mName = prof?.display_name || m.username;
-          const rowEl = el('div', 'setting');
-          rowEl.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
-          const who = el('div');
-          who.append(el('strong', null, mName), el('small', 'settings-note', `@${m.username}`));
-          const kickBtn = el('button', 'btn btn-danger', 'إنهاء العضوية');
+          const item = el('div', 'vs-row');
+          const copy = el('div', 'vs-row-copy');
+          copy.append(el('strong', null, mName), el('small', null, `@${m.username}`));
+          const kickBtn = el('button', 'vs-pill-btn vs-pill-btn--danger', 'إنهاء العضوية');
           kickBtn.type = 'button';
-          kickBtn.style.minHeight = '34px';
-          kickBtn.onclick = () => {
-            confirmThen(
-              `إنهاء عضوية ${mName}؟`,
-              'سيُفصل جهازه من هذا الخادم مع احتفاظه بنسخة أمان كاملة لبياناته للانتقال للوضع المحلي أو خادم آخر.',
-              'إنهاء العضوية',
-              async () => {
-                const out = await sync.endMemberMembership(m.user_id);
-                toast(out.ok ? `تم إنهاء عضوية ${mName}` : 'تعذّر إنهاء العضوية');
-                if (out.ok) { closeSheet(); void sync.pull(); }
-              },
-            );
-          };
-          rowEl.append(who, kickBtn);
-          membersList.append(rowEl);
+          kickBtn.onclick = () => doubleConfirm({
+            title: `إنهاء عضوية ${mName}؟`,
+            text: 'سيُفصل جهازه من هذا الخادم مع إتاحة خيار «الخروج الآمن» لنقل بياناته محليًا أو لخادم آخر.',
+            step1Label: 'متابعة الإنهاء',
+            finalTitle: 'تأكيد نهائي — إنهاء العضوية',
+            finalText: `سيُفصل @${m.username} من الخادم فورًا وتُنهى جلساته النشطة.`,
+            finalLabel: 'إنهاء العضوية',
+            run: async () => {
+              const out = await sync.endMemberMembership(m.user_id);
+              toast(out.ok ? `تم إنهاء عضوية ${mName}` : 'تعذّر إنهاء العضوية');
+              if (out.ok) { void sync.pull(); renderSettings(); }
+            },
+          });
+          item.append(avatarNode({ avatarKey: prof?.avatar_key, displayName: mName }, 40), copy, kickBtn);
+          list.append(item);
         }
       }
-      body.append(membersList);
-
-      // 4) ترحيل الخادم بأمان 100%
-      if (deps.migrateServer) {
-        body.append(el('div', 'settings-group-label settings-sublabel', 'ترحيل الخادم بأمان 100%'));
-        body.append(el('p', 'settings-note', 'ينشئ خادمًا جديدًا وينقل مكتبتك وتقدمك وإضافاتك تلقائيًا مع حفظ نسخة أمان قبل البدء، ويُعلن العنوان الجديد لأعضائك دون حذف الخادم القديم.'));
-        const migBtn = el('button', 'btn btn-secondary btn-block', 'ترحيل خادمي إلى خادم جديد بأمان 100%');
-        migBtn.type = 'button';
-        migBtn.onclick = () => {
-          closeSheet();
-          deps.migrateServer();
-        };
-        body.append(migBtn);
-      }
+      wrap.append(head, list);
+      body.append(wrap);
     });
   }
 
   function openMembershipRequestsSheet() {
     openSheet((body) => {
-      body.append(el('h3', null, 'طلبات الانضمام للخادم'));
-      const box = el('div');
-      box.style.marginTop = '12px';
-      box.append(el('p', 'settings-note', 'نفحص الطلبات المعلقة…'));
-      body.append(box);
+      const wrap = el('div', 'vs-sheet');
+      const head = el('div', 'vs-head');
+      head.append(
+        el('h3', null, 'طلبات الانضمام'),
+        el('p', null, 'راجع طلبات الأعضاء الجدد واقبلها أو ارفضها.'),
+      );
+      const host = el('div');
+      host.append(el('p', 'vs-empty', 'نفحص الطلبات المعلّقة…'));
+      wrap.append(head, host);
+      body.append(wrap);
 
       const load = async () => {
-        const reqs = await sync.pendingMembershipRequests();
-        box.replaceChildren();
+        const reqs = await sync.pendingMembershipRequests().catch(() => []);
+        host.replaceChildren();
         if (!reqs.length) {
-          box.append(el('p', 'settings-note', 'لا توجد طلبات انضمام معلقة حاليًا.'));
+          host.append(el('p', 'vs-empty', 'لا توجد طلبات انضمام معلّقة حاليًا.'));
           return;
         }
-        const list = el('div', 'settings-list');
+        const list = el('div', 'vs-list');
         for (const r of reqs) {
-          const item = el('div', 'setting');
-          item.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px';
-          const who = el('div');
-          who.append(el('strong', null, r.display_name), el('small', 'settings-note', 'بانتظار الموافقة'));
-          const btns = el('div');
-          btns.style.cssText = 'display:flex;gap:6px';
-          const okBtn = el('button', 'btn btn-primary', 'قبول');
+          const item = el('div', 'vs-row');
+          const copy = el('div', 'vs-row-copy');
+          copy.append(el('strong', null, r.display_name), el('small', null, 'بانتظار موافقة المالك'));
+          const btns = el('div', 'vs-row-actions');
+          const okBtn = el('button', 'vs-pill-btn vs-pill-btn--primary', 'قبول');
           okBtn.type = 'button';
-          okBtn.style.minHeight = '36px';
           okBtn.onclick = async () => {
+            okBtn.disabled = true;
             const out = await sync.decideMembershipRequest(r.request_id, 'approve');
             toast(out.ok ? `قُبل انضمام ${r.display_name} ✓` : 'تعذّر القبول (قد يكون الخادم ممتلئًا)');
             await load();
           };
-          const noBtn = el('button', 'btn btn-secondary', 'رفض');
+          const noBtn = el('button', 'vs-pill-btn', 'رفض');
           noBtn.type = 'button';
-          noBtn.style.minHeight = '36px';
           noBtn.onclick = async () => {
+            noBtn.disabled = true;
             await sync.decideMembershipRequest(r.request_id, 'reject');
             toast('رُفض الطلب');
             await load();
           };
           btns.append(okBtn, noBtn);
-          item.append(who, btns);
+          item.append(avatarNode({ displayName: r.display_name }, 38), copy, btns);
           list.append(item);
         }
-        box.append(list);
+        host.append(list);
       };
       void load();
     });
@@ -8828,6 +9300,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     majlis.onChange(tables, { visible: currentPage() === 'majlis' && state.socialTab === 'recs' });
     room.onChange(tables);
     profile.onChange(tables);
+    if (tables.includes('profiles')) syncLocalBottomNav();
     if (tables.includes('notifications')) {
       paintNotifyDots();
       if (notificationsVisible()) renderNotifications();
@@ -9046,7 +9519,29 @@ export function mountV35(deps, { page = 'home' } = {}) {
       openSheet,
       closeSheet,
       toast,
-      onSaved: (fields) => profile.applyLocal(fields),
+      onSaved: (fields) => {
+        const displayFields = { ...fields };
+        if (fields.avatarKey !== undefined) {
+          displayFields.avatarKey = fields.avatarKey ? resolveServerMediaUrl(fields.avatarKey, sync.baseUrl) : null;
+        }
+        if (fields.bannerKey !== undefined) {
+          displayFields.bannerKey = fields.bannerKey ? resolveServerMediaUrl(fields.bannerKey, sync.baseUrl) : null;
+        }
+        profile.applyLocal(displayFields);
+        if (sync.localMode && me()) {
+          const patch = {};
+          if (fields.displayName) patch.displayName = fields.displayName;
+          if (fields.avatarKey !== undefined) patch.avatarKey = fields.avatarKey;
+          if (Object.keys(patch).length) {
+            updateLocalAccount(me(), patch);
+            if (sync.user) {
+              if (fields.displayName) sync.user.displayName = fields.displayName;
+              if (fields.avatarKey !== undefined) sync.user.avatarKey = fields.avatarKey;
+            }
+            syncLocalBottomNav();
+          }
+        }
+      },
       onClose: () => {
         editor = null;
       },

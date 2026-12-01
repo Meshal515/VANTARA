@@ -146,4 +146,38 @@ describe('Personal Servers 10/10 — Isolation, Pending->Active, Invites, Media 
     expect(stmts[1]).toBe('ALTER TABLE a ADD COLUMN x TEXT');
     expect(stmts[2]).toContain("'a''b;c'");
   });
+
+  it('stores raw animated GIF Blobs in IndexedDB vault and resolves idb-media:// across cold hydrate', async () => {
+    await import('fake-indexeddb/auto');
+    const {
+      putLocalMedia,
+      getCachedLocalMediaUrl,
+      preloadLocalMedia,
+      isLocalMediaRef,
+    } = await import('./local-media.js');
+
+    const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0, 0x3b]);
+    const blob = new Blob([gifBytes], { type: 'image/gif' });
+    const { ref, url } = await putLocalMedia(blob);
+    expect(isLocalMediaRef(ref)).toBe(true);
+    expect(url).toBeTruthy();
+    expect(getCachedLocalMediaUrl(ref)).toBeTruthy();
+
+    // Hydrate via resolveServerMediaUrl returns the live object URL (or data URL)
+    await preloadLocalMedia([ref]);
+    const resolved = resolveServerMediaUrl(ref);
+    expect(resolved).toBeTruthy();
+    expect(resolved.startsWith('idb-media://')).toBe(false);
+  });
+
+  it('hashes local PINs with salted PBKDF2 and verifies accurately without plaintext fallback', async () => {
+    const { hashLocalPin, verifyLocalPin } = await import('../screens/add-account.js');
+    const h1 = await hashLocalPin('2580');
+    const h2 = await hashLocalPin('2580');
+    expect(h1.startsWith('pbkdf2$')).toBe(true);
+    expect(h1).not.toBe(h2); // unique random salt per hash
+    expect(await verifyLocalPin('2580', h1)).toBe(true);
+    expect(await verifyLocalPin('9999', h1)).toBe(false);
+    expect(await verifyLocalPin('2580', '2580')).toBe(false); // rejects raw plaintext
+  });
 });
