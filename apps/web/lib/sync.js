@@ -291,7 +291,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   let refreshInFlight = null;
   const nativeVerification = () => globalThis.Capacitor?.getPlatform?.() === 'android'
     ? globalThis.Capacitor?.Plugins?.Verification ?? null
-    : (globalThis.__VANTARA_DESKTOP_PLUGINS__?.Verification ?? null);
+    : (globalThis.VantaraDesktopBridges?.Verification ?? null);
   const currentAccountScope = () => (localMode ? `local:${user?.userId || 'default'}` : `${serverId || 'default'}:${user?.userId || 'anon'}`);
   let lastSyncedScope = null;
   const syncNativeAccountScope = ({ force = false } = {}) => {

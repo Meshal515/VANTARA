@@ -92,6 +92,7 @@ import { ambiguousNames, canonicalRefOf, learnAliases, noteAmbiguousNames, noteO
 import { connectSourceReports, playbackHealth } from '../lib/source-report.js';
 import { agoAr, latestGroups, mountTimeline } from './updates-view.js';
 import { mountMangaSourceSections, orderUserSources } from './latest-hub.js';
+import { isNonLatestSource } from '../addons/latest-providers.js';
 import { isEnrichOnlySource, noteSourceTiers } from '../lib/source-policy.js';
 import { onChapters } from '../lib/extension-engine.js';
 import { createInsights, duration as insightDuration } from './insights.js';
@@ -1432,12 +1433,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     return latestJob;
   }
 
-  /** قراءة المصادر الآمنة للمانجا بترتيب مدير الإضافات الفعلي (عربي SAFE + إنجليزي SAFE فقط). */
+  /** قراءة المصادر الآمنة للمانجا بترتيب مدير الإضافات الفعلي (عربي SAFE + إنجليزي SAFE فقط، ومصادر Latest فقط). */
   async function orderedSafeMangaSources() {
     const list = await engine.sources().catch(() => []);
     noteSourceTiers(list);
     const mapped = [...(list ?? [])]
-      .filter((s) => s?.id && !s.disabled && !(s.filler && !s.user))
+      .filter((s) => s?.id && !s.disabled && !(s.filler && !s.user) && !isNonLatestSource(s))
       .map((s) => {
         const domain = s.domain ?? s.baseUrl ?? null;
         return {
@@ -1450,6 +1451,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
           nsfw: Boolean(s.nsfw),
           user: Boolean(s.user),
           filler: Boolean(s.filler),
+          supportsLatest: s.supportsLatest !== false,
           installed: s.installed !== false,
           disabled: Boolean(s.disabled),
           domain,
@@ -1480,10 +1482,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
         openSource: (src) => {
           const record = {
             id: src.id,
+            sourceId: src.id,
             pkg: src.pkg,
+            kind: 'manga',
             name: src.name,
             iconUrl: src.icon,
-            homepage: src.domain,
+            homepage: src.baseUrl ?? src.domain,
+            baseUrl: src.baseUrl ?? src.domain,
+            supportsLatest: src.supportsLatest !== false,
             lang: src.lang,
             warning: src.warning,
             nsfw: src.nsfw,

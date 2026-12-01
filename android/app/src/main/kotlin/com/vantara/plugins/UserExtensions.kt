@@ -277,11 +277,38 @@ object RepoIndex {
         }
 }
 
+/**
+ * بوابة الحجب الإلزامية الأصلية على مستوى المحرك (Android):
+ * تمنع تثبيت أو تحميل أي إضافة متخصصة في الإباحية أو NSFW أو BL/GL حتى لو تجاوز الاستدعاء طبقة الواجهة.
+ * المصادر العامة الموسومة MIXED (مثل MangaDex) تبقى قابلة للتثبيت كـMIXED للإثراء فقط وتُفلتر أعمالها.
+ */
+object NativeSourcePolicy {
+    private val BLOCKED_PATTERN = Regex(
+        """(?:^|[^a-z0-9])(?:hentai|nhentai|porn|pornhwa|xxx|nsfw|smut|erotic|erotica|doujin|doujinshi|goon|gooner|yaoi|yuri|boys[\s._-]?love|girls[\s._-]?love|bl[\s._-]?(?:manhwa|manga|scans?)|gl[\s._-]?(?:manhwa|manga|scans?)|r[\s._-]?18|18\s?\+|\+\s?18|manhwa[\s._-]?18|manga[\s._-]?18|bato[\s._-]?18|hitomi|pururin|luscious|tsumino|8muses|myreadingmanga|manytoon|multporn|hiperdex|toonily|mangahentai|imhentai|koharu|anchira|هنتاي|للكبار|إباحي|اباحي)(?:$|[^a-z0-9])|(?:hentai|nhentai|pornhwa|multporn|hiperdex|toonily|manytoon|imhentai|manhwa18|manga18)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun isBlockedText(value: String?): Boolean = !value.isNullOrBlank() && BLOCKED_PATTERN.containsMatchIn(value)
+
+    fun isBlockedExtension(pkg: String?, name: String?, sources: List<RepoIndex.Source> = emptyList(), baseUrls: List<String?> = emptyList()): Boolean {
+        if (isBlockedText(pkg) || isBlockedText(name)) return true
+        if (sources.any { isBlockedText(it.name) || isBlockedText(it.baseUrl) }) return true
+        if (baseUrls.any { isBlockedText(it) }) return true
+        return false
+    }
+}
+
 @Serializable
 data class UserRepo(val url: String, val name: String, val fingerprint: String, val iconUrl: String? = null)
 
 @Serializable
-data class UserSource(val id: String, val name: String, val lang: String)
+data class UserSource(
+    val id: String,
+    val name: String,
+    val lang: String,
+    val baseUrl: String = "",
+    val supportsLatest: Boolean = true,
+)
 
 /** إصدار سابق محفوظ في مخزن الجهاز (Last Known Good): يُرجع إليه إن تعطّل الحالي. */
 @Serializable

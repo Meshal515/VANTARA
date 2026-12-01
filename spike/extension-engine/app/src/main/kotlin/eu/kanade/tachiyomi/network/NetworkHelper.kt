@@ -110,13 +110,76 @@ class NetworkHelper(context: Context) {
         .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
         .addInterceptor(BrowserVerificationInterceptor(context, ::defaultUserAgentProvider))
         .addInterceptor(CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider))
+        .addInterceptor(::sanitizeNullSlugJsonArrays)
         .build()
+
+    /**
+     * إصلاح Despair Manga وأي واجهة JSON مشابهة ترجع مصفوفة أعمال فيها سجل أو أكثر بـ`slug: null` وسط سجلات
+     * صالحة: يحذف السجلات الفاسدة وحدها من المصفوفة (فقط إذا احتوت المصفوفة نفسها على سجلات بـslug نصي صالح)
+     * حتى لا ينهار kotlinx.serialization على الصفحة كلها. لا يمس الردود غير JSON ولا الكائنات السليمة.
+     */
+    private fun sanitizeNullSlugJsonArrays(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
+        val res = chain.proceed(chain.request())
+        if (!res.isSuccessful) return res
+        val contentType = res.header("Content-Type").orEmpty()
+        if (!contentType.contains("json", ignoreCase = true)) return res
+        val contentLength = res.body?.contentLength() ?: -1L
+        if (contentLength > MAX_JSON_SANITIZE_BYTES) return res
+        val peek = runCatching { res.peekBody(MAX_JSON_SANITIZE_BYTES).string() }.getOrNull() ?: return res
+        if (!NULL_SLUG_HINT.containsMatchIn(peek)) return res
+        val sanitized = runCatching {
+            val parsed = kotlinx.serialization.json.Json.parseToJsonElement(peek)
+            val cleaned = stripNullSlugEntries(parsed)
+            if (cleaned === parsed) null else cleaned.toString()
+        }.getOrNull() ?: return res
+        val mediaType = res.body?.contentType()
+        res.close()
+        return res.newBuilder()
+            .body(okhttp3.ResponseBody.create(mediaType, sanitized))
+            .removeHeader("Content-Length")
+            .build()
+    }
+
+    private fun stripNullSlugEntries(el: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement = when (el) {
+        is kotlinx.serialization.json.JsonArray -> {
+            val hasValidSlug = el.any { item ->
+                val obj = item as? kotlinx.serialization.json.JsonObject ?: return@any false
+                val slug = obj["slug"] as? kotlinx.serialization.json.JsonPrimitive ?: return@any false
+                slug.isString && slug.content.isNotBlank()
+            }
+            val hasNullSlug = hasValidSlug && el.any { item ->
+                val obj = item as? kotlinx.serialization.json.JsonObject ?: return@any false
+                obj["slug"] is kotlinx.serialization.json.JsonNull
+            }
+            val filtered = if (hasNullSlug) {
+                el.filterNot { item -> (item as? kotlinx.serialization.json.JsonObject)?.get("slug") is kotlinx.serialization.json.JsonNull }
+            } else {
+                el
+            }
+            val mapped = filtered.map(::stripNullSlugEntries)
+            if (!hasNullSlug && mapped.indices.all { mapped[it] === filtered[it] }) el
+            else kotlinx.serialization.json.JsonArray(mapped)
+        }
+        is kotlinx.serialization.json.JsonObject -> {
+            var changed = false
+            val out = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>(el.size)
+            for ((k, v) in el) {
+                val next = stripNullSlugEntries(v)
+                if (next !== v) changed = true
+                out[k] = next
+            }
+            if (changed) kotlinx.serialization.json.JsonObject(out) else el
+        }
+        else -> el
+    }
 
     /** Alias of [client]; the Cloudflare solver is already attached above. */
     val cloudflareClient: OkHttpClient
         get() = client
 
     companion object {
+        private const val MAX_JSON_SANITIZE_BYTES = 2L * 1024L * 1024L
+        private val NULL_SLUG_HINT = Regex(""""slug"\s*:\s*null""")
         private const val FALLBACK_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/120.0.0.0 Mobile Safari/537.36"
