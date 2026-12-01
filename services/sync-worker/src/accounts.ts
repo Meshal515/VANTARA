@@ -284,7 +284,7 @@ const PERSONAL: ReadonlyArray<readonly [string, string]> = [
   ['rafiq_external', 'user_id'], ['majlis_message_receipts', 'user_id'], ['majlis_messages', 'sender_id'],
   ['majlis_hidden', 'user_id'], ['majlis_reads', 'user_id'], ['usage_sections', 'user_id'], ['work_insights', 'user_id'], ['insight_hidden', 'user_id'],
   ['view_privacy', 'user_id'], ['together_invites', 'host_id'], ['account_pins', 'user_id'], ['account_passwords', 'user_id'], ['trusted_devices', 'user_id'], ['server_memberships', 'user_id'], ['server_invites', 'created_by'], ['trust_relationships', 'owner_user_id'], ['trust_relationships', 'trusted_user_id'], ['trust_recovery_codes', 'owner_user_id'], ['trust_recovery_codes', 'issued_by_user_id'], ['applied_ops', 'user_id'],
-  ['latest_backups', 'user_id'], ['latest_backup_events', 'user_id'], ['latest_backup_counts', 'user_id'], ['latest_signals', 'sender_id'],
+  ['latest_backups', 'user_id'], ['latest_backup_events', 'user_id'], ['latest_signals', 'sender_id'],
 ];
 
 /**

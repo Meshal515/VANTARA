@@ -29,6 +29,7 @@ import {
 import { createAccountStore } from './account-store.js';
 import { accountWithIdentity, withIdentity } from './identity.js';
 import { appVersion, buildChannel } from './config.js';
+import { getCachedLocalMediaUrl, isLocalMediaRef, putLocalMedia, resolveLocalMedia } from './local-media.js';
 
 export function clientVersionHeaders() {
   const desktop = globalThis.VantaraDesktop ?? null;
@@ -1846,12 +1847,31 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return out;
   }
 
-  async function setPassword(password, currentPassword) {
-    return accountCall('/v1/account/password', { action: 'set', password, ...(currentPassword ? { currentPassword } : {}) });
+  async function setPassword(password, currentPassword, pin) {
+    const out = await accountCall('/v1/account/password', {
+      action: 'set',
+      password,
+      ...(currentPassword ? { currentPassword } : {}),
+      ...(pin ? { pin } : {}),
+    });
+    if (out.ok && user) {
+      user = { ...user, hasPassword: true };
+      writeLegacyUser();
+      await saveSessionRecord();
+      emit(['session']);
+    }
+    return out;
   }
 
   async function removePassword(currentPassword) {
-    return accountCall('/v1/account/password', { action: 'remove', currentPassword });
+    const out = await accountCall('/v1/account/password', { action: 'remove', currentPassword });
+    if (out.ok && user) {
+      user = { ...user, hasPassword: false };
+      writeLegacyUser();
+      await saveSessionRecord();
+      emit(['session']);
+    }
+    return out;
   }
 
   async function listTrust() {
@@ -1879,7 +1899,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       body: JSON.stringify({ username, code, ...proof }),
     });
     const data = await response.json().catch(() => null);
-    if (!response.ok) throw Object.assign(new Error(data?.error || `http_${response.status}`), { status: response.status, code: data?.error });
+    if (!response.ok) throw Object.assign(new Error(data?.error || `http_${response.status}`), { status: response.status, code: data?.error, retryAt: data?.retryAt });
     await persistSession(data);
     emit(['session']);
     return data;
@@ -1929,8 +1949,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
    * الحذف: PENDING_DELETE على الخادم (لا شيء يُمسح)، ثم عشر ثوانٍ، ثم المسح
    * النهائي. هذا الجهاز يعرف أنه صاحب العدّ، فلا يعامل حالته كحذف من جهاز آخر.
    */
-  async function deleteAccount(pin) {
-    const out = await accountCall('/v1/accounts/delete', pin ? { pin } : {});
+  async function deleteAccount(pinOrProof) {
+    const payload = typeof pinOrProof === 'string'
+      ? { pin: pinOrProof }
+      : pinOrProof && typeof pinOrProof === 'object'
+        ? { ...(pinOrProof.pin ? { pin: pinOrProof.pin } : {}), ...(pinOrProof.password ? { password: pinOrProof.password } : {}) }
+        : {};
+    const out = await accountCall('/v1/accounts/delete', payload);
     if (out.ok) deletingHere = true;
     return out;
   }
@@ -1955,11 +1980,16 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
 
   /**
    * رفع صورة ملف شخصي (الصورة أو البانر). يرجع `{ url, hash }`.
+   * في الوضع المحلي تُحفظ الصورة (بما فيها GIF المتحركة) محليًا كـ data URL داخل IndexedDB بلا شبكة.
    *
    * جسمٌ ثنائي لا JSON، فلا يمرّ من `request`. والفشل يُرمى بحالته: الواجهة
    * تفرّق بين «كبيرة» (413) و«ليست صورة» (415) و«لا اتصال».
    */
   async function uploadMedia(blob, attempt = 0) {
+    if (localMode) {
+      const stored = await putLocalMedia(blob);
+      return { url: stored.ref, hash: stored.hash };
+    }
     if (!token) throw Object.assign(new Error('unauthorized'), { status: 401 });
     const response = await fetch(`${baseUrl}/v1/media`, {
       method: 'POST',
@@ -2011,9 +2041,29 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
 
   /** صفوف جدول من المرآة، مُرشَّحة اختياريًا. */
   /** الشاشات ترى الملفات بهويتها الأساسية مكان الفارغ؛ المرآة نفسها لا تتغير. */
+  const resolveProfileMedia = (ref) => {
+    if (!isLocalMediaRef(ref)) return ref;
+    const cached = getCachedLocalMediaUrl(ref);
+    if (cached) return cached;
+    void resolveLocalMedia(ref).then((resolved) => {
+      if (resolved) {
+        valuesCache.delete('profiles');
+        emit(['profiles']);
+      }
+    });
+    return null;
+  };
   const view = (table, value) => {
     if (table !== 'profiles' || !value) return value;
-    return withIdentity(value, mirror.accounts?.[value.user_id]?.username);
+    const withId = withIdentity(value, mirror.accounts?.[value.user_id]?.username);
+    if (isLocalMediaRef(withId.avatar_key) || isLocalMediaRef(withId.banner_key)) {
+      return {
+        ...withId,
+        avatar_key: resolveProfileMedia(withId.avatar_key),
+        banner_key: resolveProfileMedia(withId.banner_key),
+      };
+    }
+    return withId;
   };
 
   function rows(table, predicate) {

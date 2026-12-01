@@ -91,7 +91,7 @@ export function openJoinServer({
 
   const urlInput = el('input', 'vacct__input');
   urlInput.dir = 'ltr';
-  urlInput.placeholder = 'https://vantara-sync-xxxx.workers.dev?invite=...';
+  urlInput.placeholder = 'https://my-server.workers.dev';
   if (initialUrl) urlInput.value = initialUrl;
   linkField.append(linkHead, qrInput, urlInput);
 
@@ -169,18 +169,21 @@ export function openJoinServer({
       previewBox.replaceChildren();
       previewBox.hidden = false;
       const row = el('div', 'vacct__sec-row');
-      const av = el('div', 'gate-members__mini');
-      av.style.cssText = 'width:44px;height:44px;margin:0;flex:none;font-size:16px';
-      if (preview.avatarKey) {
+      const av = el('div', 'vacct__preview-av');
+      const previewAvatarUrl = resolveServerMediaUrl(preview.avatarKey, parsed.baseUrl);
+      if (previewAvatarUrl) {
         const img = el('img');
-        img.src = preview.avatarKey;
+        img.src = previewAvatarUrl;
         img.alt = '';
+        img.onerror = () => {
+          img.remove();
+          av.textContent = [...String(preview.name || 'خ')][0] || 'خ';
+        };
         av.append(img);
       } else {
         av.textContent = [...String(preview.name || 'خ')][0] || 'خ';
       }
-      const copy = el('div', 'vacct__sec-copy');
-      copy.style.flex = '1';
+      const copy = el('div', 'vacct__choice-body');
       const immediateJoin = preview.joinPolicy === 'invite_auto' && preview.inviteValid;
       copy.append(
         el('strong', null, preview.name || 'خادم VANTARA'),

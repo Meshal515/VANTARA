@@ -18,7 +18,7 @@ import {
   removeQuickAccount,
   removeServerFromDevice,
 } from '../lib/residency.js';
-import { hashLocalPin, openAddAccount } from './add-account.js';
+import { openAddAccount, verifyLocalPin } from './add-account.js';
 import {
   DEVICE_BADGE_SVG,
   LOCK_SVG,
@@ -26,6 +26,111 @@ import {
   mountGateCarousel,
 } from './gate-carousel.js';
 import { pinPad } from './pin-pad.js';
+
+const localPinAttempts = new Map();
+
+async function verifyLocalPinWithLockout(userId, pin, storedHash) {
+  const now = Date.now();
+  const state = localPinAttempts.get(userId) ?? { failed: 0, lockedUntil: 0 };
+  if (state.lockedUntil > now) {
+    return { error: 'pin_locked', retryAt: state.lockedUntil };
+  }
+  const ok = await verifyLocalPin(pin, storedHash);
+  if (ok) {
+    localPinAttempts.delete(userId);
+    return { ok: true };
+  }
+  const nextFailed = state.failed + 1;
+  const lockMs = nextFailed % 5 === 0 ? Math.min(15 * 60_000, 30_000 * 2 ** (Math.floor(nextFailed / 5) - 1)) : 0;
+  const lockedUntil = lockMs > 0 ? now + lockMs : state.lockedUntil;
+  localPinAttempts.set(userId, { failed: nextFailed, lockedUntil });
+  return lockMs > 0 ? { error: 'pin_locked', retryAt: lockedUntil } : { error: 'pin_wrong' };
+}
+
+/** نافذة تأكيد مزدوج (خطوتان مستقلتان) للإجراءات الحساسة في بوابات Obsidian. */
+function openDoubleConfirmModal({
+  title,
+  summary,
+  step1Label = 'متابعة',
+  finalTitle = 'تأكيد نهائي',
+  finalSummary,
+  finalLabel = 'تأكيد نهائي',
+  onConfirm,
+}) {
+  const root = el('div', 'vacct vacct--in');
+  root.setAttribute('role', 'alertdialog');
+  root.setAttribute('aria-modal', 'true');
+  const panel = el('div', 'vacct__panel');
+  let step = 1;
+  let guardTimer = 0;
+
+  const closeModal = () => {
+    clearTimeout(guardTimer);
+    root.remove();
+  };
+
+  const render = () => {
+    panel.replaceChildren();
+    const stepPill = el('span', 'vacct__step-pill', step === 1 ? 'تأكيد 1 من 2' : 'تأكيد 2 من 2 · نهائي');
+    const head = el('div', 'vacct__head');
+    const ht = el('div', 'vacct__head-text');
+    ht.append(
+      el('h2', 'vacct__title', step === 1 ? title : finalTitle),
+      el('p', 'vacct__subtitle', step === 1 ? summary : (finalSummary || summary)),
+    );
+    const x = el('button', 'vacct__close', '✕');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'إغلاق');
+    x.onclick = closeModal;
+    head.append(ht, x);
+
+    const actions = el('div', 'vacct__actions-row');
+    const cancelBtn = el('button', 'vacct__btn-ghost', step === 1 ? 'إلغاء' : 'تراجع');
+    cancelBtn.type = 'button';
+    cancelBtn.onclick = () => {
+      if (step === 2) {
+        step = 1;
+        render();
+      } else {
+        closeModal();
+      }
+    };
+
+    const goBtn = el('button', step === 1 ? 'vacct__btn-danger' : 'vacct__btn-danger vacct__btn-danger--final', step === 1 ? step1Label : finalLabel);
+    goBtn.type = 'button';
+    if (step === 1) {
+      goBtn.onclick = () => {
+        step = 2;
+        render();
+      };
+      actions.append(cancelBtn, goBtn);
+    } else {
+      // حماية من الضغط المزدوج العابر على نفس الموضع
+      goBtn.disabled = true;
+      guardTimer = setTimeout(() => { goBtn.disabled = false; }, 450);
+      goBtn.onclick = async () => {
+        goBtn.disabled = true;
+        cancelBtn.disabled = true;
+        goBtn.textContent = 'جارٍ التنفيذ…';
+        try {
+          await onConfirm?.();
+        } finally {
+          closeModal();
+        }
+      };
+      actions.append(cancelBtn, goBtn);
+    }
+
+    panel.append(stepPill, head, actions);
+  };
+
+  root.addEventListener('click', (e) => {
+    if (e.target === root) closeModal();
+  });
+  root.append(panel);
+  document.body.append(root);
+  render();
+}
 
 function agoLabel(timestamp) {
   if (!timestamp) return 'لم يدخل بعد';
@@ -57,8 +162,15 @@ export function unreachable(error, online = typeof navigator === 'undefined' ? t
   return !/^http_\d+$/.test(String(error?.message ?? ''));
 }
 
-/** نافذة أنيقة لكلمة المرور أو مفتاح استرداد VANTARA Trust عند اختيار حساب محمي بكلمة مرور. */
-function openPasswordDialog({ account, sync, onSuccess, onCancel }) {
+const EYE_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 12S6.2 5.8 12 5.8s9.2 6.2 9.2 6.2-3.4 6.2-9.2 6.2S2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.7"/></svg>';
+const EYE_OFF_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5l17 17"/><path d="M10.4 6.1A9.8 9.8 0 0 1 12 5.8c5.8 0 9.2 6.2 9.2 6.2a16.4 16.4 0 0 1-3.3 4.1"/><path d="M6.4 8A16.5 16.5 0 0 0 2.8 12s3.4 6.2 9.2 6.2c1.4 0 2.7-.3 3.9-.9"/></svg>';
+const CHEVRON_RTL_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
+
+/** نافذة كلمة المرور أو مفتاح استرداد VANTARA Trust مع صورة الحساب، عين الإظهار، وعداد القفل المؤقت. */
+function openPasswordDialog({ account, sync, carriedPin = null, onSuccess, onNeedPin, onCancel }) {
   const root = el('div', 'vacct vacct--in');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
@@ -66,24 +178,53 @@ function openPasswordDialog({ account, sync, onSuccess, onCancel }) {
   panel.noValidate = true;
 
   const head = el('div', 'vacct__head');
+  const userHead = el('div', 'vacct__user-head');
+  const av = el('div', 'vacct__user-av');
+  if (account.avatarKey) {
+    const img = el('img');
+    img.src = account.avatarKey;
+    img.alt = '';
+    img.onerror = () => {
+      img.remove();
+      av.textContent = [...String(account.displayName || '؟')][0] || '؟';
+    };
+    av.append(img);
+  } else {
+    av.textContent = [...String(account.displayName || '؟')][0] || '؟';
+  }
   const headText = el('div', 'vacct__head-text');
   headText.append(
     el('h2', 'vacct__title', account.displayName),
-    el('p', 'vacct__subtitle', 'أدخل كلمة مرور الحساب للمتابعة على هذا الجهاز'),
+    el('p', 'vacct__subtitle', 'أدخل كلمة مرور الحساب لتوثيق هذا الجهاز'),
   );
+  userHead.append(av, headText);
   const close = el('button', 'vacct__close', '✕');
   close.type = 'button';
-  head.append(headText, close);
+  close.setAttribute('aria-label', 'إغلاق');
+  head.append(userHead, close);
 
   const field = el('label', 'vacct__field');
-  field.append(el('span', 'vacct__label', 'كلمة المرور'));
+  const fieldLabel = el('span', 'vacct__label', 'كلمة المرور');
+  const pwWrap = el('div', 'vacct__pw-field');
   const input = el('input', 'vacct__input');
   input.type = 'password';
   input.dir = 'ltr';
+  input.autocomplete = 'current-password';
   input.placeholder = '••••••••';
-  field.append(input);
+  const eyeBtn = el('button', 'vacct__pw-toggle');
+  eyeBtn.type = 'button';
+  eyeBtn.setAttribute('aria-label', 'إظهار أو إخفاء كلمة المرور');
+  eyeBtn.innerHTML = EYE_SVG;
+  eyeBtn.onclick = () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    eyeBtn.innerHTML = show ? EYE_OFF_SVG : EYE_SVG;
+  };
+  pwWrap.append(input, eyeBtn);
+  field.append(fieldLabel, pwWrap);
 
   let trustMode = false;
+  let lockTimer = 0;
   const trustToggle = el('button', 'gate__subbtn', 'نسيت كلمة المرور؟ استرداد عبر عضو موثوق');
   trustToggle.type = 'button';
 
@@ -91,24 +232,51 @@ function openPasswordDialog({ account, sync, onSuccess, onCancel }) {
   const submit = el('button', 'vacct__create', 'متابعة');
   submit.type = 'submit';
 
-  const dismiss = () => root.remove();
+  const dismiss = () => {
+    clearInterval(lockTimer);
+    root.remove();
+  };
+  const startLockCountdown = (retryAt) => {
+    clearInterval(lockTimer);
+    const update = () => {
+      const secs = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+      if (secs <= 0) {
+        clearInterval(lockTimer);
+        submit.disabled = false;
+        errorEl.textContent = '';
+        return;
+      }
+      submit.disabled = true;
+      errorEl.textContent = `تم قفل المحاولات مؤقتًا. أعد المحاولة بعد ${secs} ثانية.`;
+    };
+    update();
+    lockTimer = setInterval(update, 1000);
+  };
+
   close.onclick = () => {
     dismiss();
     onCancel?.();
   };
   trustToggle.onclick = () => {
     trustMode = !trustMode;
+    clearInterval(lockTimer);
+    submit.disabled = false;
     errorEl.textContent = '';
     input.value = '';
     if (trustMode) {
       input.type = 'text';
+      input.autocomplete = 'one-time-code';
       input.placeholder = 'XXXXX-XXXXX';
-      field.firstChild.textContent = 'رمز الاسترداد من عضو تثق به';
+      eyeBtn.hidden = true;
+      fieldLabel.textContent = 'رمز الاسترداد من عضو تثق به';
       trustToggle.textContent = 'العودة لإدخال كلمة المرور';
     } else {
       input.type = 'password';
+      input.autocomplete = 'current-password';
       input.placeholder = '••••••••';
-      field.firstChild.textContent = 'كلمة المرور';
+      eyeBtn.hidden = false;
+      eyeBtn.innerHTML = EYE_SVG;
+      fieldLabel.textContent = 'كلمة المرور';
       trustToggle.textContent = 'نسيت كلمة المرور؟ استرداد عبر عضو موثوق';
     }
     input.focus?.();
@@ -116,9 +284,14 @@ function openPasswordDialog({ account, sync, onSuccess, onCancel }) {
 
   panel.onsubmit = async (e) => {
     e.preventDefault();
-    const val = input.value.trim();
-    if (!val) return;
+    const val = trustMode ? input.value.trim() : input.value;
+    if (!val) {
+      errorEl.textContent = trustMode ? 'أدخل رمز الاسترداد.' : 'أدخل كلمة المرور.';
+      input.focus?.();
+      return;
+    }
     submit.disabled = true;
+    submit.textContent = 'جارٍ التحقق…';
     errorEl.textContent = '';
     try {
       if (trustMode) {
@@ -126,15 +299,26 @@ function openPasswordDialog({ account, sync, onSuccess, onCancel }) {
         dismiss();
         await onSuccess(res.user);
       } else {
-        const user = await sync.signIn(account.userId, { password: val });
+        const creds = carriedPin ? { password: val, pin: carriedPin } : { password: val };
+        const user = await sync.signIn(account.userId, creds);
         dismiss();
         await onSuccess(user);
       }
     } catch (err) {
+      submit.textContent = 'متابعة';
+      if (err?.code === 'pin_required') {
+        dismiss();
+        onNeedPin?.(err.digits ?? account.pinDigits ?? 4);
+        return;
+      }
+      if ((err?.code === 'password_locked' || err?.code === 'recovery_locked') && err?.retryAt) {
+        startLockCountdown(Number(err.retryAt));
+        return;
+      }
       submit.disabled = false;
       errorEl.textContent = err?.code === 'password_wrong'
         ? 'كلمة المرور غير صحيحة.'
-        : err?.code === 'password_locked'
+        : err?.code === 'password_locked' || err?.code === 'recovery_locked'
           ? 'تم قفل المحاولات مؤقتًا. انتظر قليلًا.'
           : err?.code === 'recovery_invalid'
             ? 'رمز الاسترداد غير صحيح أو منتهي الصلاحية.'
@@ -212,7 +396,18 @@ export async function screenAccounts({
 
   const subActions = [];
   if (onExitServer) {
-    subActions.push({ label: 'الخروج من الخادم', run: () => onExitServer() });
+    subActions.push({
+      label: 'الخروج من الخادم',
+      run: () => openDoubleConfirmModal({
+        title: 'الخروج من الخادم؟',
+        summary: 'ستعود إلى شاشة الترحيب مع بقاء الخادم وحسابك واعتماد جهازك محفوظة على هذا الجهاز.',
+        step1Label: 'متابعة الخروج',
+        finalTitle: 'تأكيد الخروج من الخادم',
+        finalSummary: 'لن يدخل التطبيق هذا الخادم تلقائيًا في الفتح القادم حتى تختاره مجددًا.',
+        finalLabel: 'تأكيد الخروج',
+        onConfirm: () => onExitServer(),
+      }),
+    });
   }
 
   const carousel = mountGateCarousel({
@@ -281,7 +476,7 @@ export async function screenAccounts({
       return openSignedIn(account, authenticated.user);
     }
     authenticated = null;
-    if (account.pinDigits) return askPin(account);
+    if (account.pinDigits && !account.hasPassword) return askPin(account);
     try {
       const user = await sync.signIn(account.userId);
       await openSignedIn(account, user);
@@ -290,7 +485,7 @@ export async function screenAccounts({
     }
   }
 
-  function failed(account, error) {
+  function failed(account, error, carriedPin = null) {
     busy = false;
     carousel.enter.disabled = false;
     if (error?.code === 'password_required') {
@@ -299,7 +494,12 @@ export async function screenAccounts({
       return openPasswordDialog({
         account,
         sync,
+        carriedPin,
         onSuccess: (user) => openSignedIn(account, user),
+        onNeedPin: (digits) => {
+          account.pinDigits = digits;
+          askPin(account);
+        },
         onCancel: () => {
           busy = false;
           carousel.enter.disabled = false;
@@ -326,6 +526,7 @@ export async function screenAccounts({
   function askPin(account) {
     let signed = null;
     let deferred = null;
+    let lastPin = null;
     pinPad({
       mode: 'enter',
       digits: account.pinDigits,
@@ -334,6 +535,7 @@ export async function screenAccounts({
       avatar: account.avatarKey || null,
       initial: [...String(account.displayName || '؟')][0],
       submit: async (pin) => {
+        lastPin = pin;
         try {
           signed = await sync.signIn(account.userId, { pin });
           return { ok: true };
@@ -363,7 +565,7 @@ export async function screenAccounts({
         }
       },
       onDone: async () => {
-        if (deferred) return failed(account, deferred);
+        if (deferred) return failed(account, deferred, lastPin);
         await openSignedIn(account, signed);
       },
       onCancel: () => {
@@ -505,32 +707,48 @@ function openServerAddChoice({ onJoinServer, onCreateServer }) {
   );
   const close = el('button', 'vacct__close', '✕');
   close.type = 'button';
+  close.setAttribute('aria-label', 'إغلاق');
   close.onclick = () => root.remove();
   head.append(headText, close);
 
-  const joinBtn = el('button', 'vacct__sec-item');
-  joinBtn.type = 'button';
-  joinBtn.style.cssText = 'width:100%;text-align:start;cursor:pointer;border:0;color:inherit';
-  const joinCopy = el('div', 'vacct__sec-copy');
-  joinCopy.append(el('strong', null, 'الانضمام إلى خادم'), el('small', null, 'عبر لصق رابط الدعوة أو مسح رمز QR'));
-  joinBtn.append(joinCopy);
-  joinBtn.onclick = () => {
-    root.remove();
-    onJoinServer?.();
+  const makeChoice = (iconSvg, title, sub, onClick, accent = false) => {
+    const b = el('button', 'vacct__choice');
+    b.type = 'button';
+    const ic = el('span', `vacct__choice-ic${accent ? ' vacct__choice-ic--accent' : ''}`);
+    ic.innerHTML = iconSvg;
+    const body = el('span', 'vacct__choice-body');
+    body.append(el('strong', null, title), el('small', null, sub));
+    const chev = el('span', 'vacct__choice-chev');
+    chev.innerHTML = CHEVRON_RTL_SVG;
+    b.append(ic, body, chev);
+    b.onclick = () => {
+      root.remove();
+      onClick?.();
+    };
+    return b;
   };
 
-  const createBtn = el('button', 'vacct__sec-item');
-  createBtn.type = 'button';
-  createBtn.style.cssText = 'width:100%;text-align:start;cursor:pointer;border:0;color:inherit';
-  const createCopy = el('div', 'vacct__sec-copy');
-  createCopy.append(el('strong', null, 'إنشاء خادم جديد'), el('small', null, 'خادمك الشخصي المجاني على Cloudflare خطوة بخطوة'));
-  createBtn.append(createCopy);
-  createBtn.onclick = () => {
-    root.remove();
-    onCreateServer?.();
-  };
+  const JOIN_IC =
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7.1-7.1l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7.1 7.1l1.2-1.2"/></svg>';
+  const CREATE_IC =
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4.5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/></svg>';
 
-  panel.append(head, joinBtn, createBtn);
+  const joinBtn = makeChoice(
+    JOIN_IC,
+    'الانضمام إلى خادم',
+    'لصق رابط الدعوة أو مسح رمز QR',
+    onJoinServer,
+  );
+
+  const createBtn = makeChoice(
+    CREATE_IC,
+    'إنشاء خادم جديد',
+    'خادم شخصي مجاني على Cloudflare خطوة بخطوة',
+    onCreateServer,
+    true,
+  );
+
+  panel.append(head, createBtn, joinBtn);
   root.append(panel);
   root.addEventListener('click', (e) => {
     if (e.target === root) root.remove();
@@ -562,10 +780,20 @@ export function screenServersGate({
           ? [
               {
                 label: 'إلغاء طلب الانضمام',
-                run: async (srv) => {
+                run: (srv) => {
                   if (!srv || srv.membershipStatus !== 'PENDING') return;
-                  await onCancelPending(srv);
-                  onRefreshGate?.();
+                  openDoubleConfirmModal({
+                    title: `إلغاء طلب الانضمام إلى «${srv.name}»؟`,
+                    summary: 'سيُلغى طلب انضمامك المعلّق ويُزال هذا الخادم من قائمة الجهاز.',
+                    step1Label: 'متابعة الإلغاء',
+                    finalTitle: 'تأكيد إلغاء الطلب',
+                    finalSummary: 'ستحتاج إلى رابط دعوة جديد إذا أردت التقديم مجددًا.',
+                    finalLabel: 'إلغاء الطلب نهائيًا',
+                    onConfirm: async () => {
+                      await onCancelPending(srv);
+                      onRefreshGate?.();
+                    },
+                  });
                 },
               },
             ]
@@ -575,8 +803,18 @@ export function screenServersGate({
           danger: true,
           run: (srv) => {
             if (!srv) return;
-            removeServerFromDevice(srv.id);
-            onRefreshGate?.();
+            openDoubleConfirmModal({
+              title: `إزالة «${srv.name}» من هذا الجهاز؟`,
+              summary: 'يزيل اختصار الخادم وجلسته من هذا الجهاز فقط دون حذف الخادم نفسه أو حسابات الأعضاء على Cloudflare.',
+              step1Label: 'متابعة الإزالة',
+              finalTitle: 'تأكيد إزالة الخادم من الجهاز',
+              finalSummary: `لن يظهر «${srv.name}» في قائمة الخوادم حتى تعيد إضافته برابطه أو بدعوة.`,
+              finalLabel: 'إزالة من الجهاز',
+              onConfirm: () => {
+                removeServerFromDevice(srv.id);
+                onRefreshGate?.();
+              },
+            });
           },
         },
       ]
@@ -751,11 +989,7 @@ export function screenLocalAccountsGate({
           subtitle: 'اكتب رمز الحساب المحلي',
           avatar: acc.avatarKey || null,
           initial: [...String(acc.displayName || '؟')][0],
-          submit: async (pin) => {
-            const hashed = await hashLocalPin(pin);
-            if (hashed !== acc.pinHash) return { error: 'pin_wrong' };
-            return { ok: true };
-          },
+          submit: (pin) => verifyLocalPinWithLockout(acc.userId, pin, acc.pinHash),
           onDone: () => void onSelectLocalAccount?.(acc),
         });
         return;
@@ -804,8 +1038,18 @@ export function screenSavedAccountsGate({
       label: 'إزالة من القائمة',
       run: (item) => {
         if (!item || item.kind !== 'cloud') return;
-        removeQuickAccount(item.serverId, item.userId);
-        onRefreshGate?.();
+        openDoubleConfirmModal({
+          title: `إزالة «${item.displayName}» من التبديل السريع؟`,
+          summary: 'يزيل هذا الاختصار من قائمة «حساباتي» فقط ولا يحذف الحساب الحقيقي على الخادم.',
+          step1Label: 'متابعة الإزالة',
+          finalTitle: 'تأكيد إزالة الاختصار',
+          finalSummary: 'يمكنك إعادة إضافته متى شئت من الإعدادات ← الحسابات والخوادم.',
+          finalLabel: 'إزالة الاختصار',
+          onConfirm: () => {
+            removeQuickAccount(item.serverId, item.userId);
+            onRefreshGate?.();
+          },
+        });
       },
     },
   ];
@@ -876,7 +1120,7 @@ export function screenSavedAccountsGate({
             subtitle: 'اكتب رمز الحساب المحلي',
             avatar: item.avatarKey || null,
             initial: [...String(item.displayName || '؟')][0],
-            submit: async (pin) => ((await hashLocalPin(pin)) === item.pinHash ? { ok: true } : { error: 'pin_wrong' }),
+            submit: (pin) => verifyLocalPinWithLockout(item.userId, pin, item.pinHash),
             onDone: () => void onSelectLocalAccount?.(item),
           });
           return;

@@ -43,6 +43,7 @@ import {
   getResidency,
   getSavedServer,
   handlePersonalAccountDeleted,
+  hydrateLocalMediaAssets,
   listLocalAccounts,
   listSavedServers,
   migrateLegacyResidency,
@@ -1975,7 +1976,7 @@ async function completeServerCreation({ server, ownerSpec, serverAvatarFile = nu
       if (oldSync && typeof oldSync.updateServerMeta === 'function') {
         await oldSync.updateServerMeta({ migratedToUrl: server.url }).catch(() => {});
       }
-      showToast({ title: 'تم ترحيل خادمك وبياناتك بأمان 100% ✓', body: 'الخادم القديم لا يزال محفوظًا كنسخة احتياطية ومعلَنًا عليه عنوان الخادم الجديد' });
+      showToast({ title: 'اكتمل ترحيل الخادم وبياناتك ✓', body: 'يبقى الخادم القديم متاحًا كنسخة احتياطية ويُظهر عنوان الخادم الجديد لأعضائك' });
     }
     await enterServerAccountAndGoHome(finalServer, signed);
   } else {
@@ -2911,7 +2912,7 @@ let extensionSync = syncConfigured() ? startExtensionSync({ sync, target: () => 
 if (extensionSync) {
   engine.onLocalExtensionChange?.((change) => void extensionSync.onLocal(change));
   // بعد أن تظهر الواجهة: لا يبطئ الإقلاع
-  setTimeout(() => void extensionSync.reconcile(), 8000);
+  setTimeout(() => void extensionSync?.reconcile(), 8000);
 }
 
 // الفروقات في الخلفية. لا تلمس الشاشة إلا عبر الترقيع الجزئي.
@@ -3105,6 +3106,7 @@ async function boot() {
   // Pair a clean APK before the account gate can issue /v1/session.
   // رابط قديم أو bridge native معطوب لا يجوز أن يمنع واجهة التطبيق من الإقلاع.
   await nativeLinksReady.catch(() => {});
+  await hydrateLocalMediaAssets().catch(() => {});
   await sync.ready;
 
   // الترحيل الصامت للمستخدمين الحاليين (خادم Ngm): لا تظهر شاشة الترحيب أبدًا لمن لديه جلسة قائمة

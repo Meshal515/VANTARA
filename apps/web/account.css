@@ -357,33 +357,127 @@
   color: #b2afba;
 }
 
-/* إجراءات ثانوية هادئة أسفل زر الدخول في البوابة */
+/* شريط الإجراءات الثانوية المثبّت أسفل زر الدخول: مؤطّر وواضح بلا أزرار طائرة */
 .gate__subactions {
-  display: flex;
+  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 14px;
 }
-.gate__subbtn {
+.gate__subactions:empty,
+.gate__subactions[hidden] {
+  display: none;
+}
+.gate .gate__subbtn,
+.vacct .gate__subbtn {
+  min-height: 36px;
+  padding: 0 14px;
   border: 0;
-  background: none;
-  padding: 6px 12px;
   border-radius: 999px;
-  color: rgba(245, 245, 247, 0.44);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  color: rgba(245, 245, 247, 0.8);
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: color 0.16s ease, background 0.16s ease;
+  touch-action: manipulation;
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.16s ease, color 0.16s ease;
 }
-.gate__subbtn:hover {
-  color: #f5f5f7;
-  background: rgba(255, 255, 255, 0.06);
+.gate .gate__subbtn:active,
+.vacct .gate__subbtn:active {
+  transform: scale(0.97);
+  background: rgba(255, 255, 255, 0.12);
 }
-.gate__subbtn--danger:hover {
+.gate .gate__subbtn--danger,
+.vacct .gate__subbtn--danger {
+  background: rgba(255, 107, 125, 0.11);
+  box-shadow: inset 0 0 0 1px rgba(255, 107, 125, 0.28);
   color: #ff8f9d;
-  background: rgba(255, 107, 125, 0.1);
+}
+.gate .gate__subbtn--danger:active,
+.vacct .gate__subbtn--danger:active {
+  background: rgba(255, 107, 125, 0.2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .gate .gate__subbtn:hover,
+  .vacct .gate__subbtn:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.11);
+  }
+  .gate .gate__subbtn--danger:hover,
+  .vacct .gate__subbtn--danger:hover {
+    color: #ffb0ba;
+    background: rgba(255, 107, 125, 0.18);
+  }
+}
+
+/* أزرار التأكيد المزدوج في نوافذ Obsidian */
+.vacct__actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 4px;
+}
+.vacct .vacct__btn-ghost,
+.vacct .vacct__btn-danger {
+  min-height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.16s ease, opacity 0.16s ease;
+}
+.vacct .vacct__btn-ghost {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: #f5f5f7;
+}
+.vacct .vacct__btn-ghost:active {
+  transform: scale(0.97);
+  background: rgba(255, 255, 255, 0.15);
+}
+.vacct .vacct__btn-danger {
+  background: rgba(255, 107, 125, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 107, 125, 0.36);
+  color: #ff8f9d;
+}
+.vacct .vacct__btn-danger--final {
+  background: #e5485b;
+  box-shadow: none;
+  color: #fff;
+}
+.vacct .vacct__btn-danger:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.vacct .vacct__btn-danger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.vacct__step-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 107, 125, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 107, 125, 0.28);
+  color: #ff8f9d;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.vacct__panel {
+  overscroll-behavior: contain;
+}
+.vacct__input {
+  font-size: 16px;
 }
 
 .gate-card__pin {
@@ -1042,3 +1136,194 @@
   object-fit: cover;
   display: block;
 }
+
+/* ── مكونات النوافذ الداكنة الموحّدة (Obsidian): بلا inline styles متناثرة ── */
+.vacct .vacct__choice {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 15px;
+  border: 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  color: #f5f5f7;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.16s ease, box-shadow 0.16s ease;
+}
+.vacct .vacct__choice:active {
+  transform: scale(0.98);
+  background: rgba(255, 255, 255, 0.09);
+}
+@media (hover: hover) and (pointer: fine) {
+  .vacct .vacct__choice:hover {
+    background: rgba(255, 255, 255, 0.075);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  }
+}
+.vacct__choice-ic {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  color: #f5f5f7;
+}
+.vacct__choice-ic--accent {
+  background: rgba(143, 92, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(143, 92, 255, 0.36);
+  color: #c8b2ff;
+}
+.vacct__choice-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.vacct__choice-body strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #f5f5f7;
+}
+.vacct__choice-body small {
+  font-size: 12px;
+  color: #8f8c9d;
+  line-height: 1.45;
+}
+.vacct__choice-chev {
+  flex: none;
+  color: #6f6c7e;
+  display: grid;
+  place-items: center;
+}
+.vacct__user-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.vacct__user-av {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(150deg, #2c2444, #14111f);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: #f5f5f7;
+  font-size: 18px;
+  font-weight: 750;
+}
+.vacct__user-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.vacct__perm-box {
+  margin: 4px 0;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: rgba(0, 0, 0, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  line-height: 1.75;
+  color: #d6d3e2;
+  display: grid;
+  gap: 5px;
+}
+.vacct__perm-code {
+  direction: ltr;
+  text-align: left;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 11.5px;
+  color: #f3f4f8;
+}
+.vacct__perm-note {
+  font-size: 11.5px;
+  color: #9b97ab;
+}
+.vacct__step-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.vacct__step-row strong {
+  font-size: 13px;
+  font-weight: 640;
+  color: #f3f4f8;
+}
+.vacct__preview-av {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #1d1b27;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: #f5f5f7;
+  font-size: 16px;
+  font-weight: 750;
+}
+.vacct__preview-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.vacct__shield-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: #f5f5f7;
+}
+.vacct--solid {
+  background: #060608;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.vacct__pw-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.vacct__pw-field .vacct__input {
+  padding-left: 48px;
+  padding-right: 14px;
+  text-align: right;
+}
+.vacct .vacct__pw-toggle {
+  position: absolute;
+  left: 6px;
+  right: auto;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #9e9aad;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+.vacct .vacct__pw-toggle:active {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f5f7;
+}
+

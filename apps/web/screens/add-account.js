@@ -10,8 +10,9 @@
  * - تتكيف بسلاسة مع: (1) حساب خادم، (2) حساب محلي مستقل، (3) حساب المالك الأول عند إنشاء خادم.
  */
 
-import { encodeStatic, TARGETS } from '../v35/media-encode.js';
+import { encodeStatic, prepareRoomAvatar, TARGETS } from '../v35/media-encode.js';
 import { createLocalAccount } from '../lib/residency.js';
+import { putLocalMedia } from '../lib/local-media.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -69,25 +70,27 @@ async function presetBlob(colors, name) {
   return encodeStatic(canvas, budget);
 }
 
-/** صورة من الجهاز: تحافظ على حركة الـGIF كما هي، وتقصّ الصور الثابتة إلى مربّع 512 webp. */
+/** صورة من الجهاز: تكشف GIF/WebP المتحركة بالبايتات السحرية وتحافظ على حركتها وتضغطها بأمان. */
 async function photoBlob(file) {
-  if (file && (file.type === 'image/gif' || /\.gif$/i.test(file.name || '')) && file.size <= 3 * 1024 * 1024) {
-    return file;
+  if (!file) return null;
+  try {
+    return await prepareRoomAvatar(file);
+  } catch {
+    const { w, budget } = TARGETS.avatar;
+    const bitmap = await createImageBitmap(file);
+    const side = Math.min(bitmap.width, bitmap.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = w;
+    canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, w, w);
+    bitmap.close?.();
+    return encodeStatic(canvas, budget);
   }
-  const { w, budget } = TARGETS.avatar;
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = w;
-  canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, w, w);
-  bitmap.close?.();
-  return encodeStatic(canvas, budget);
 }
 
 function blobToDataUrl(blob) {
   return new Promise((resolve) => {
-    if (typeof FileReader === 'undefined') return resolve(null);
+    if (!blob || typeof FileReader === 'undefined') return resolve(null);
     const reader = new FileReader();
     reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
     reader.onerror = () => resolve(null);
@@ -95,10 +98,48 @@ function blobToDataUrl(blob) {
   });
 }
 
+const LOCAL_PIN_ITERATIONS = 100_000;
+
+async function pbkdf2PinHex(pin, saltBytes) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: LOCAL_PIN_ITERATIONS },
+    key,
+    256,
+  );
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function hashLocalPin(pin) {
-  if (!pin || !globalThis.crypto?.subtle) return pin;
+  if (!pin) return null;
+  if (!globalThis.crypto?.subtle) {
+    throw Object.assign(new Error('crypto_unavailable'), { code: 'crypto_unavailable' });
+  }
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const saltHex = [...salt].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const derived = await pbkdf2PinHex(String(pin), salt);
+  return `pbkdf2$${saltHex}$${derived}`;
+}
+
+export async function verifyLocalPin(pin, storedHash) {
+  if (!pin || !storedHash || !globalThis.crypto?.subtle) return false;
+  if (storedHash.startsWith('pbkdf2$')) {
+    const parts = storedHash.split('$');
+    if (parts.length !== 3) return false;
+    const saltHex = parts[1];
+    const expected = parts[2];
+    const saltBytes = new Uint8Array((saltHex.match(/.{1,2}/g) ?? []).map((h) => parseInt(h, 16)));
+    const actual = await pbkdf2PinHex(String(pin), saltBytes);
+    if (actual.length !== expected.length) return false;
+    let diff = 0;
+    for (let i = 0; i < actual.length; i += 1) diff |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
+    return diff === 0;
+  }
+  // توافق رجعي مع الحسابات المحلية المنشأة قبل PBKDF2
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`vantara-local-pin:${pin}`));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const legacyHex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return legacyHex === storedHash;
 }
 
 /**
@@ -558,6 +599,11 @@ export function openAddAccount({
     if (avatarKind === 'portrait') return PORTRAITS[portraitIdx];
     try {
       const blob = avatarKind === 'photo' && photo ? await photoBlob(photo) : await presetBlob(PRESETS[preset], name.value);
+      if (!blob) return null;
+      if (mode === 'local') {
+        const stored = await putLocalMedia(blob);
+        return stored.ref;
+      }
       return await blobToDataUrl(blob);
     } catch {
       return null;
