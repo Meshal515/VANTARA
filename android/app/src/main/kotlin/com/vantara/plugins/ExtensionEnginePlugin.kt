@@ -131,21 +131,26 @@ class ExtensionEnginePlugin : Plugin() {
         // فمن يفتح المانجا مباشرة يبقى على DNS مزوّده، ومواقع يحجبها بالـDNS تفشل («تعذّر الوصول لاسم الموقع»).
         // النظام أولًا كما هو، وDoH فقط حين يفشل أو يعيد عنوان حجب؛ محرك الأنمي يستبدله بنسخته لاحقًا.
         if (eu.kanade.tachiyomi.network.HostRouting.dns == null) eu.kanade.tachiyomi.network.HostRouting.dns = com.vantara.anime.net.AnimeDns(eu.kanade.tachiyomi.network.HostRouting::isSourceHost)
-        // المصادر تُحمَّل من أول لحظة لا عند أول طلب: الصفحة الرئيسية والأغلفة
-        // والقارئ يجدونها جاهزة، ولا يسبق مصدرٌ غيره لأنه حُمِّل أولًا
+        // المصادر تُحمَّل في الخلفية بانضباط (قناتان بالتوازي بعد مهلة إقلاع 2.5ث) حتى لا يخنق
+        // DexClassLoader + SHA-256 المعالجَ في أول دقيقة على الأجهزة الضعيفة قبل دخول الخادم.
+        // أي طلب مباشر من الواجهة (obtain) لا ينتظر هذا القفل ويعمل فورًا (خطة 600 بلا أي مساس).
         scope.launch {
-            // المصادر المدمجة سابقًا: ما أضافه الحساب الحالي فقط (تبلّغه الواجهة بـsetVisibleBuiltins). قبل أول تبليغ
-            // لا شيء (EE1): حساب جديد = صفر مصادر، والحساب الموجود تُجهَّز مصادره عند تبليغ اختياره (stageVisible).
-            // يُقرأ الاختيار الحالي في كل نداء: التحديث اليومي بعد دقيقة يرى ما بلّغته الواجهة في الأثناء.
+            kotlinx.coroutines.delay(2_500L)
+            val bootGate = kotlinx.coroutines.sync.Semaphore(2)
             fun eager(pkg: String) = !builtinClosed(pkg) && (builtinVisibility.read()?.contains(pkg) ?: false)
             for (spec in SPIKE_SOURCES) {
                 if (spec.blockedReason != null || !eager(spec.pkg)) continue
-                launch { runCatching { obtain(spec.pkg) } }
+                launch { bootGate.withPermit { runCatching { obtain(spec.pkg) } } }
             }
-            // التكملة الإنجليزية بعد العربي: لا تسبقه على خانات التحميل الأربع
-            for (filler in FILLER_SOURCES) if (eager(filler.pkg)) launch { runCatching { obtain("${filler.pkg}@${filler.lang}") } }
+            // التكملة الإنجليزية بعد العربي: لا تسبقه على خانات التحميل
+            for (filler in FILLER_SOURCES) if (eager(filler.pkg)) launch { bootGate.withPermit { runCatching { obtain("${filler.pkg}@${filler.lang}") } } }
             // ES1: حالة تالفة لا تُسقط الإقلاع من هذا المسار (الخطأ يظهر في نداءات الواجهة حيث يُلتقط)
-            for (ext in runCatching { userStore.state.extensions }.getOrDefault(emptyList()).filter { it.enabled }) for (src in ext.sources) launch { runCatching { obtain("${ext.pkg}#${src.id}") } }
+            val enabledUsers = runCatching { userStore.state.extensions }.getOrDefault(emptyList()).filter { it.enabled }
+            for (ext in enabledUsers) {
+                for (src in ext.sources) {
+                    launch { bootGate.withPermit { runCatching { obtain("${ext.pkg}#${src.id}") } } }
+                }
+            }
             launch { runCatching { refreshBuiltinsDaily(::eager) } }
             // SE3: إضافات المستخدم تتحدث وحدها، بشرط أن يعمل الإصدار الجديد فعلًا (MangaSelfUpdate)
             launch { runCatching { autoUpdateUserExtensionsDaily() } }

@@ -9,7 +9,7 @@
  *   دون إخراج المستخدم من جلسته الحالية.
  */
 
-import { MAX_SAVED_SERVERS, listSavedServers, saveServer } from '../lib/residency.js';
+import { MAX_SAVED_SERVERS, listSavedServers, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -36,6 +36,7 @@ export function openJoinServer({
   mount = document.body,
   getDeviceId = () => localStorage.getItem('vantara.device.id') || crypto.randomUUID(),
   defaultDisplayName = '',
+  initialUrl = '',
   fetchImpl = globalThis.fetch,
   onJoinedActive,
   onSavedPending,
@@ -91,6 +92,7 @@ export function openJoinServer({
   const urlInput = el('input', 'vacct__input');
   urlInput.dir = 'ltr';
   urlInput.placeholder = 'https://vantara-sync-xxxx.workers.dev?invite=...';
+  if (initialUrl) urlInput.value = initialUrl;
   linkField.append(linkHead, qrInput, urlInput);
 
   const previewBox = el('div', 'vacct__sec-item');
@@ -257,10 +259,11 @@ export function openJoinServer({
         id: preview.serverId || undefined,
         url: parsed.baseUrl,
         name: preview.name || 'خادم VANTARA',
-        avatarKey: preview.avatarKey ?? null,
+        avatarKey: resolveServerMediaUrl(preview.avatarKey ?? null, parsed.baseUrl),
         membershipStatus: body.status === 'APPROVED' ? 'ACTIVE' : 'PENDING',
         memberToken: body.memberToken ?? null,
         requestId: body.requestId ?? null,
+        requestSecret: body.requestSecret ?? null,
       });
       if (!saved.ok) throw new Error('وصلت للحد الأقصى (5 خوادم محفوظة).');
 

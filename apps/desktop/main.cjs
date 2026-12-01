@@ -245,10 +245,20 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     setTimeout(() => app.quit(), 50);
     return true;
   });
-  // خادم المزامنة: الأصلي، أو البديل الذي ضبطه المستخدم في الإعدادات (يُعلنه الواجهة عند الإقلاع)
-  let configuredServer = null;
-  register('first-party-origin', ({ origin } = {}) => { const o = serverOrigin(origin); configuredServer = o && o !== FIRST_PARTY_ORIGIN ? o : null; return Boolean(o); });
-  register('request-first-party', args => firstPartyRequest(args,(url,options)=>net.fetch(url,options),[FIRST_PARTY_ORIGIN, configuredServer].filter(Boolean)));
+  // خوادم المزامنة: الأصلي + أي خادم شخصي يختاره أو ينضم إليه المستخدم (محصورة بـHTTPS أو محلي)
+  const allowedServerOrigins = new Set([FIRST_PARTY_ORIGIN]);
+  register('first-party-origin', ({ origin } = {}) => {
+    const o = serverOrigin(origin);
+    if (!o) return false;
+    if (allowedServerOrigins.size > 20) {
+      const oldest = [...allowedServerOrigins].find((x) => x !== FIRST_PARTY_ORIGIN);
+      if (oldest) allowedServerOrigins.delete(oldest);
+    }
+    allowedServerOrigins.add(o);
+    return true;
+  });
+  register('request-first-party', args => firstPartyRequest(args,(url,options)=>net.fetch(url,options),[...allowedServerOrigins]));
+  register('request-cloudflare-api', args => cloudflareApiRequest(args,(url,options)=>net.fetch(url,options)));
   register('show-app',()=>{videoHost?.hide();window.show();window.focus();return true;});
   register('show-player',()=>{videoHost?.show();window.show();window.focus();return true;});
   register('player-viewport',args=>{overlay?.viewport(args);return videoHost?.viewport(args)??false;});

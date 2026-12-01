@@ -67,63 +67,210 @@ export function clearWizardDraft() {
   } catch {}
 }
 
-/** عميل Cloudflare REST API الفعلي لإنشاء الخادم الشخصي على الخطة المجانية. */
-export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}) {
-  const cfFetch = async (token, path, init = {}) => {
-    const res = await fetchImpl(`https://api.cloudflare.com/client/v4${path}`, {
-      ...init,
-      headers: {
-        authorization: `Bearer ${token}`,
-        ...(init.body && typeof init.body === 'string' ? { 'content-type': 'application/json' } : {}),
-        ...(init.headers ?? {}),
-      },
-    });
-    const body = await res.json().catch(() => null);
-    if (!res.ok || body?.success === false) {
-      const msg = body?.errors?.[0]?.message || `cf_http_${res.status}`;
-      throw Object.assign(new Error(msg), { status: res.status, code: 'cloudflare_api_error' });
+/** تقسيم ملف SQL إلى جمل مستقلة آمنة مع احترام التعليقات والنصوص لتنفيذ Idempotent على D1. */
+export function splitSqlStatements(sql) {
+  const stmts = [];
+  let cur = '';
+  let inSingle = false;
+  let inDouble = false;
+  let inLineComment = false;
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+    if (inLineComment) {
+      if (ch === '\n') inLineComment = false;
+      continue;
     }
-    return body?.result;
+    if (!inSingle && !inDouble && ch === '-' && next === '-') {
+      inLineComment = true;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" && !inDouble) {
+      if (inSingle && next === "'") { cur += "''"; i += 1; continue; }
+      inSingle = !inSingle;
+      cur += ch;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+      cur += ch;
+      continue;
+    }
+    if (ch === ';' && !inSingle && !inDouble) {
+      const trimmed = cur.trim();
+      if (trimmed) stmts.push(trimmed);
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  const tail = cur.trim();
+  if (tail) stmts.push(tail);
+  return stmts;
+}
+
+function friendlyCloudflareError(status, rawMsg, context = '') {
+  const lower = String(rawMsg || '').toLowerCase();
+  if (status === 401 || lower.includes('invalid access token') || lower.includes('authentication error')) {
+    return 'الرمز غير صالح أو منتهي الصلاحية. تأكد أنك نسخت API Token (وليس Global API Key).';
+  }
+  if (status === 403 || lower.includes('unauthorized') || lower.includes('permission')) {
+    if (context === 'accounts') return 'الرمز ينقصه صلاحية «Account → Account Settings → Read». عدّل الرمز في Cloudflare وأضفها.';
+    if (context === 'd1') return 'الرمز ينقصه صلاحية «Account → D1 → Edit». عدّل الرمز في Cloudflare وأضفها.';
+    if (context === 'workers') return 'الرمز ينقصه صلاحية «Account → Workers Scripts → Edit». عدّل الرمز في Cloudflare وأضفها.';
+    return 'الرمز ينقصه إحدى الصلاحيات الثلاث المطلوبة (Account Settings: Read، D1: Edit، Workers Scripts: Edit).';
+  }
+  if (context === 'subdomain') {
+    return 'حسابك جديد على Cloudflare ويحتاج تفعيل نطاق workers.dev مرة واحدة: افتح Workers & Pages في Cloudflare ثم اضغط Get Started واختر اسمًا، ثم أعد المحاولة هنا.';
+  }
+  return rawMsg || `cf_http_${status}`;
+}
+
+/** عميل Cloudflare REST API الفعلي لإنشاء الخادم الشخصي على الخطة المجانية (عبر جسر نيتف على أندرويد وويندوز لتجاوز CORS). */
+export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}) {
+  const useNativeBridge = fetchImpl === globalThis.fetch;
+
+  const cfFetch = async (token, path, { method = 'GET', body = null, multipart = null, context = '' } = {}) => {
+    const androidPlugin = useNativeBridge ? globalThis.Capacitor?.Plugins?.CloudflareApi : null;
+    const desktopBridge = useNativeBridge ? globalThis.VantaraDesktop?.requestCloudflareApi : null;
+
+    let status = 0;
+    let ok = false;
+    let text = '';
+
+    if (androidPlugin && typeof androidPlugin.request === 'function') {
+      const out = await androidPlugin.request({
+        path,
+        method,
+        token,
+        ...(body != null ? { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' } : {}),
+        ...(multipart ? { multipart } : {}),
+      });
+      status = Number(out?.status ?? 0);
+      ok = Boolean(out?.ok ?? (status >= 200 && status < 300));
+      text = String(out?.text ?? '');
+    } else if (typeof desktopBridge === 'function') {
+      const out = await desktopBridge({
+        path,
+        method,
+        token,
+        ...(body != null ? { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' } : {}),
+        ...(multipart ? { multipart } : {}),
+      });
+      status = Number(out?.status ?? 0);
+      ok = Boolean(out?.ok ?? (status >= 200 && status < 300));
+      text = String(out?.text ?? '');
+    } else {
+      let reqBody = body;
+      const headers = { authorization: `Bearer ${token}` };
+      if (multipart && Array.isArray(multipart)) {
+        const fd = new FormData();
+        for (const p of multipart) {
+          const blob = new Blob([p.value], { type: p.contentType || 'application/octet-stream' });
+          if (p.filename) fd.append(p.name, blob, p.filename);
+          else fd.append(p.name, blob);
+        }
+        reqBody = fd;
+      } else if (body != null && typeof body === 'string') {
+        headers['content-type'] = 'application/json';
+      }
+      const res = await fetchImpl(`https://api.cloudflare.com/client/v4${path}`, {
+        method,
+        headers,
+        ...(reqBody != null ? { body: reqBody } : {}),
+      });
+      status = res.status;
+      ok = res.ok;
+      text = await res.text().catch(() => '');
+    }
+
+    let parsed = null;
+    try { parsed = text ? JSON.parse(text) : null; } catch {}
+    if (!ok || parsed?.success === false) {
+      const rawMsg = parsed?.errors?.[0]?.message || `cf_http_${status}`;
+      throw Object.assign(new Error(friendlyCloudflareError(status, rawMsg, context)), {
+        status,
+        rawMessage: rawMsg,
+        code: 'cloudflare_api_error',
+      });
+    }
+    return parsed?.result;
   };
 
   return {
     async resolveAccount(token) {
-      const accounts = await cfFetch(token, '/accounts?per_page=5');
+      const accounts = await cfFetch(token, '/accounts?per_page=5', { context: 'accounts' });
       const accountId = accounts?.[0]?.id;
-      if (!accountId) throw Object.assign(new Error('لم يُعثر على حساب Cloudflare مرتبط بهذا الرمز'), { code: 'no_cf_account' });
+      if (!accountId) {
+        throw Object.assign(new Error('لم يُعثر على حساب Cloudflare مرتبط بهذا الرمز. تأكد من صلاحية «Account Settings → Read».'), { code: 'no_cf_account' });
+      }
       let subdomain = null;
       try {
-        const sub = await cfFetch(token, `/accounts/${accountId}/workers/subdomain`);
+        const sub = await cfFetch(token, `/accounts/${accountId}/workers/subdomain`, { context: 'workers' });
         subdomain = sub?.subdomain ?? null;
       } catch {
-        const created = await cfFetch(token, `/accounts/${accountId}/workers/subdomain`, {
-          method: 'PUT',
-          body: JSON.stringify({ subdomain: `vantara-${accountId.slice(0, 8).toLowerCase()}` }),
-        });
-        subdomain = created?.subdomain;
+        try {
+          const created = await cfFetch(token, `/accounts/${accountId}/workers/subdomain`, {
+            method: 'PUT',
+            body: JSON.stringify({ subdomain: `vantara-${accountId.slice(0, 8).toLowerCase()}` }),
+            context: 'subdomain',
+          });
+          subdomain = created?.subdomain ?? null;
+        } catch (err) {
+          throw Object.assign(new Error(friendlyCloudflareError(err?.status ?? 400, err?.rawMessage, 'subdomain')), { code: 'no_subdomain' });
+        }
+      }
+      if (!subdomain) {
+        throw Object.assign(new Error(friendlyCloudflareError(404, '', 'subdomain')), { code: 'no_subdomain' });
       }
       return { accountId, subdomain };
     },
     async ensureD1(token, accountId, d1Name) {
-      const list = await cfFetch(token, `/accounts/${accountId}/d1/database?name=${encodeURIComponent(d1Name)}`);
+      const list = await cfFetch(token, `/accounts/${accountId}/d1/database?name=${encodeURIComponent(d1Name)}`, { context: 'd1' });
       const found = Array.isArray(list) ? list.find((d) => d.name === d1Name) : null;
       if (found?.uuid) return { id: found.uuid };
       const created = await cfFetch(token, `/accounts/${accountId}/d1/database`, {
         method: 'POST',
         body: JSON.stringify({ name: d1Name }),
+        context: 'd1',
       });
       return { id: created.uuid };
     },
     async applyMigrations(token, accountId, d1Id) {
-      // يجلب حزمة الهجرات المجمعة من التطبيق إن وُجدت ويطبقها حتميًا
       const res = await fetchImpl('/server-bundle/migrations.sql').catch(() => null);
       if (!res || !res.ok) return;
       const sql = await res.text();
       if (!sql.trim()) return;
-      await cfFetch(token, `/accounts/${accountId}/d1/database/${d1Id}/query`, {
-        method: 'POST',
-        body: JSON.stringify({ sql }),
-      });
+      const statements = splitSqlStatements(sql);
+      // ننفّذ كل جملة بأمان مع تجاهل أخطاء التكرار الحميدة (duplicate column / already exists) ليكون الاستئناف حتميًا 100%
+      const BATCH_SIZE = 12;
+      for (let i = 0; i < statements.length; i += BATCH_SIZE) {
+        const chunk = statements.slice(i, i + BATCH_SIZE);
+        const batchSql = chunk.join(';\n') + ';';
+        try {
+          await cfFetch(token, `/accounts/${accountId}/d1/database/${d1Id}/query`, {
+            method: 'POST',
+            body: JSON.stringify({ sql: batchSql }),
+            context: 'd1',
+          });
+        } catch {
+          // عند فشل دفعة (غالبًا بسبب ALTER TABLE موجود مسبقًا عند الاستئناف) ننفّذها جملة بجملة
+          for (const stmt of chunk) {
+            try {
+              await cfFetch(token, `/accounts/${accountId}/d1/database/${d1Id}/query`, {
+                method: 'POST',
+                body: JSON.stringify({ sql: `${stmt};` }),
+                context: 'd1',
+              });
+            } catch (stmtErr) {
+              const msg = String(stmtErr?.rawMessage || stmtErr?.message || '').toLowerCase();
+              const benign = msg.includes('duplicate column') || msg.includes('already exists') || msg.includes('unique constraint');
+              if (!benign) throw stmtErr;
+            }
+          }
+        }
+      }
     },
     async deployWorker(token, { accountId, workerSlug, d1Id, secrets }) {
       const bundleRes = await fetchImpl('/server-bundle/worker.mjs').catch(() => null);
@@ -131,32 +278,27 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
         throw Object.assign(new Error('حزمة الخادم غير متوفرة في هذا البناء المحلي'), { code: 'bundle_missing' });
       }
       const scriptText = await bundleRes.text();
-      const form = new FormData();
       const bindings = [
         { type: 'd1', name: 'DB', id: d1Id },
         ...Object.entries(secrets).map(([name, text]) => ({ type: 'secret_text', name, text })),
       ];
-      form.append(
-        'metadata',
-        new Blob(
-          [
-            JSON.stringify({
-              main_module: 'worker.mjs',
-              compatibility_date: '2025-01-01',
-              bindings,
-            }),
-          ],
-          { type: 'application/json' },
-        ),
-      );
-      form.append('worker.mjs', new Blob([scriptText], { type: 'application/javascript+module' }), 'worker.mjs');
+      const metadata = JSON.stringify({
+        main_module: 'worker.mjs',
+        compatibility_date: '2025-01-01',
+        bindings,
+      });
       await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}`, {
         method: 'PUT',
-        body: form,
+        multipart: [
+          { name: 'metadata', contentType: 'application/json', value: metadata },
+          { name: 'worker.mjs', filename: 'worker.mjs', contentType: 'application/javascript+module', value: scriptText },
+        ],
+        context: 'workers',
       });
       await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/subdomain`, {
         method: 'POST',
         body: JSON.stringify({ enabled: true }),
+        context: 'workers',
       }).catch(() => {});
       return { url: null };
     },
@@ -164,11 +306,13 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
       await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/secrets`, {
         method: 'PUT',
         body: JSON.stringify({ name, text: value, type: 'secret_text' }),
+        context: 'workers',
       });
     },
     async deleteWorkerSecret(token, { accountId, workerSlug, name }) {
       await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/secrets/${encodeURIComponent(name)}`, {
         method: 'DELETE',
+        context: 'workers',
       });
     },
   };
@@ -413,15 +557,18 @@ export function openCreateServerWizard({
       face.onclick = () => file.click();
       cam.onclick = () => file.click();
       uploadPill.onclick = () => file.click();
+      let serverAvatarFile = null;
+      let serverAvatarPreviewUrl = null;
       file.onchange = () => {
         const f = file.files?.[0];
         if (!f) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          serverAvatar = typeof reader.result === 'string' ? reader.result : null;
-          render();
-        };
-        reader.readAsDataURL(f);
+        serverAvatarFile = f;
+        if (serverAvatarPreviewUrl) URL.revokeObjectURL(serverAvatarPreviewUrl);
+        serverAvatarPreviewUrl = URL.createObjectURL(f);
+        serverAvatar = serverAvatarPreviewUrl;
+        // نحتفظ بالملف في الذاكرة للرفع عبر /v1/media بعد إنشاء الخادم بدل تضخيم localStorage
+        root._serverAvatarFile = f;
+        render();
       };
       hero.append(faceWrap, file, uploadPill);
 
@@ -433,7 +580,7 @@ export function openCreateServerWizard({
       nameInput.value = serverName;
       nameField.append(nameInput);
 
-      const note = el('p', 'vacct__hint', 'خادمك مجاني 100% ومستقل بالكامل تحت حسابك على Cloudflare، ويتسع حتى 10 أعضاء.');
+      const note = el('p', 'vacct__hint', 'خادمك مجاني 100% ومستقل بالكامل تحت حسابك على Cloudflare، ويتسع حتى 10 أعضاء. يمكنك تعديل اسمه وصورته أو ترحيله لخادم جديد بأمان 100% في أي وقت لاحقًا.');
 
       const nextBtn = el('button', 'vacct__create', 'المتابعة لإعداد حساب المالك');
       nextBtn.type = 'button';
@@ -461,7 +608,7 @@ export function openCreateServerWizard({
       return;
     }
 
-    // ── الخطوة 2: إرشاد Cloudflare خطوة بخطوة + استئناف إن وجد ──
+    // ── الخطوة 2: إرشاد Cloudflare المفصّل خطوة بخطوة بأسماء الأزرار الحرفية ──
     if (step === 2) {
       if (existingDraft) {
         const resumeBox = el('div', 'vacct__sec-item');
@@ -482,30 +629,53 @@ export function openCreateServerWizard({
       }
 
       const guideList = el('div', 'vacct__fields');
-      const stepsGuide = [
-        ['1. حساب Cloudflare المجاني', 'إذا لم يكن لديك حساب، افتح صفحة التسجيل المجانية (لا تحتاج بطاقة بنكية). بريدك هناك يخص Cloudflare وحده.', 'فتح التسجيل المجاني', () => openExternal(CF_SIGNUP_URL)],
-        ['2. إصدار تصريح الإعداد المؤقت', 'اضغط «Create Token» واختر قالب «Edit Cloudflare Workers» وصلاحية «D1 Edit»، ثم انسخ الرمز وارجع إلى VANTARA.', 'فتح صفحة الرمز المؤقت', () => openExternal(CF_TOKEN_URL)],
-      ];
-      for (const [stTitle, stDesc, btnLabel, btnRun] of stepsGuide) {
-        const item = el('div', 'vacct__sec-item');
-        const copy = el('div', 'vacct__sec-copy');
-        copy.append(el('strong', null, stTitle), el('small', null, stDesc));
-        const linkBtn = el('button', 'vacct__upload-pill', btnLabel);
-        linkBtn.type = 'button';
-        linkBtn.style.justifySelf = 'start';
-        linkBtn.onclick = btnRun;
-        item.append(copy, linkBtn);
-        guideList.append(item);
-      }
+
+      // الخطوة 1: إنشاء حساب Cloudflare (لمن لا يملك حسابًا)
+      const s1 = el('div', 'vacct__sec-item');
+      const s1Copy = el('div', 'vacct__sec-copy');
+      s1Copy.append(
+        el('strong', null, '1. حساب Cloudflare المجاني (إذا لم يكن لديك حساب)'),
+        el('small', null, 'سجّل مجانًا بالبريد فقط — لا تحتاج بطاقة بنكية. بعد التسجيل افتح «Workers & Pages» مرة واحدة واضغط «Get Started» لتفعيل نطاقك المجاني.'),
+      );
+      const s1Btn = el('button', 'vacct__upload-pill', 'فتح التسجيل المجاني ↗');
+      s1Btn.type = 'button';
+      s1Btn.style.justifySelf = 'start';
+      s1Btn.onclick = () => openExternal(CF_SIGNUP_URL);
+      s1.append(s1Copy, s1Btn);
+
+      // الخطوة 2: إنشاء Custom Token بالضبط
+      const s2 = el('div', 'vacct__sec-item');
+      const s2Copy = el('div', 'vacct__sec-copy');
+      s2Copy.append(
+        el('strong', null, '2. إنشاء رمز مؤقت (Custom API Token)'),
+        el('small', null, 'افتح صفحة الرموز أدناه ثم اضغط «Create Token» ← ومن الأسفل اضغط «Create Custom Token» (لا تستخدم Global API Key).'),
+      );
+      const permBox = el('div');
+      permBox.style.cssText = 'margin:8px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:12.5px;line-height:1.7';
+      permBox.innerHTML =
+        '<div style="font-weight:700;margin-bottom:4px">أضف هذه الصلاحيات الـ3 فقط تحت Permissions:</div>' +
+        '<div dir="ltr" style="font-family:ui-monospace,Menlo,monospace;opacity:.92">' +
+        '1) Account → <b>Account Settings</b> → <b>Read</b><br>' +
+        '2) Account → <b>D1</b> → <b>Edit</b><br>' +
+        '3) Account → <b>Workers Scripts</b> → <b>Edit</b>' +
+        '</div>' +
+        '<div style="margin-top:6px;opacity:.78">ثم اضغط <b>Continue to summary</b> ← <b>Create Token</b> ← <b>Copy</b> والصقه هنا.</div>';
+      const s2Btn = el('button', 'vacct__upload-pill', 'فتح صفحة إنشاء الرمز في Cloudflare ↗');
+      s2Btn.type = 'button';
+      s2Btn.style.justifySelf = 'start';
+      s2Btn.onclick = () => openExternal(CF_TOKEN_URL);
+      s2.append(s2Copy, permBox, s2Btn);
+
+      guideList.append(s1, s2);
 
       const tokField = el('label', 'vacct__field');
       tokField.append(
-        el('span', 'vacct__label', 'الصق رمز Cloudflare المؤقت (يبقى في الذاكرة فقط ويُمسح فور الانتهاء)'),
+        el('span', 'vacct__label', '3. الصق رمز Cloudflare API Token هنا (يُمسح فورًا بعد البناء)'),
       );
       const tokInput = el('input', 'vacct__input');
       tokInput.type = 'password';
       tokInput.dir = 'ltr';
-      tokInput.placeholder = 'Cloudflare API Token';
+      tokInput.placeholder = 'الصق الرمز المنسوخ من Cloudflare';
       tokInput.value = apiToken;
       tokField.append(tokInput);
 
@@ -530,7 +700,7 @@ export function openCreateServerWizard({
           const result = await runCloudflareWizard({
             apiToken,
             serverName,
-            serverAvatar,
+            serverAvatar: null, // تُرفع بعد الدخول عبر /v1/media لتجاوز حد 512 حرفًا
             username: ownerSpec?.username || existingDraft?.username,
             displayName: ownerSpec?.displayName || existingDraft?.displayName,
             deviceProof: proof,
@@ -544,7 +714,7 @@ export function openCreateServerWizard({
           apiToken = ''; // مسح فوري من الذاكرة
           running = false;
           dismiss();
-          await onCompleted?.({ ...result, ownerSpec });
+          await onCompleted?.({ ...result, ownerSpec, serverAvatarFile: root._serverAvatarFile ?? null });
         } catch (err) {
           running = false;
           step = 2;

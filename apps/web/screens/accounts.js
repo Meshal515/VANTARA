@@ -538,6 +538,8 @@ export function screenServersGate({
   onEnterServer,
   onJoinServer,
   onCreateServer,
+  onCancelPending = null,
+  onFollowMigration = null,
   onBack = null,
   onRefreshGate = null,
 }) {
@@ -548,6 +550,18 @@ export function screenServersGate({
 
   const subActions = servers.length > 0
     ? [
+        ...(onCancelPending
+          ? [
+              {
+                label: 'إلغاء طلب الانضمام',
+                run: async (srv) => {
+                  if (!srv || srv.membershipStatus !== 'PENDING') return;
+                  await onCancelPending(srv);
+                  onRefreshGate?.();
+                },
+              },
+            ]
+          : []),
         {
           label: 'إزالة الخادم من الجهاز',
           danger: true,
@@ -589,14 +603,23 @@ export function screenServersGate({
           ? 'بانتظار موافقة الخادم'
           : srv.membershipStatus === 'ENDED'
             ? 'انتهت العضوية في هذا الخادم'
-            : srv.stale || srv.online === false
-              ? 'محفوظ محليًا · بلا اتصال حاليًا'
-              : 'متصل';
+            : srv.migratedToUrl
+              ? 'انتقل هذا الخادم إلى عنوان جديد'
+              : srv.stale || srv.online === false
+                ? 'محفوظ محليًا · بلا اتصال حاليًا'
+                : 'متصل';
       ui.statusEl.textContent = statusText;
-      ui.statusEl.classList.toggle('gate__status--live', srv.membershipStatus === 'ACTIVE' && srv.online !== false);
+      ui.statusEl.classList.toggle('gate__status--live', srv.membershipStatus === 'ACTIVE' && srv.online !== false && !srv.migratedToUrl);
 
-      // شريط مصغرات الأعضاء (صورتان مصغرتان + دائرة +N لبقية الأعضاء المصرح بعرضهم)
+      // شريط مصغرات الأعضاء + إشعار ترحيل الخادم إن وُجد
       ui.extraCaptionEl.replaceChildren();
+      if (srv.migratedToUrl && onFollowMigration) {
+        const migBtn = el('button', 'gate__subbtn', 'الانتقال للخادم الجديد ←');
+        migBtn.type = 'button';
+        migBtn.style.marginBottom = '8px';
+        migBtn.onclick = () => void onFollowMigration(srv);
+        ui.extraCaptionEl.append(migBtn);
+      }
       const preview = Array.isArray(srv.membersPreview) ? srv.membersPreview : [];
       const total = Number(srv.memberCount || preview.length) || 0;
       if (srv.membershipStatus === 'ACTIVE' && (preview.length > 0 || total > 0)) {
@@ -629,6 +652,10 @@ export function screenServersGate({
         strip.append(stack, el('span', 'gate-members__count', `${total} أعضاء`));
         ui.extraCaptionEl.append(strip);
       }
+
+      // إظهار زر «إلغاء طلب الانضمام» فقط للخوادم المعلّقة
+      const cancelBtn = ui.subBar.querySelector('button:not(.gate__subbtn--danger)');
+      if (cancelBtn) cancelBtn.hidden = srv.membershipStatus !== 'PENDING';
 
       const canEnter = srv.membershipStatus === 'ACTIVE';
       ui.enter.disabled = !canEnter;

@@ -1813,3 +1813,7 @@ CREATE INDEX IF NOT EXISTS majlis_messages_media_key_idx
 
 CREATE INDEX IF NOT EXISTS notifications_kind_created_idx
   ON notifications (kind, created_at);
+
+-- === 0059_server_migration_url.sql ===
+-- VANTARA Safe Server Migration pointer (expansion-only, safe for zero-downtime rollback)
+ALTER TABLE server_bootstrap ADD COLUMN migrated_to_url TEXT;

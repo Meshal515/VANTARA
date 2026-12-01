@@ -28,18 +28,22 @@ import {
   cancelMembershipRequest,
   consumeTrustRecoveryCode,
   createMembershipRequest,
+  createServerInvite,
   decideMembershipRequest,
   endMemberMembership,
   hasPassword,
   issueTrustRecoveryCode,
   listPendingMembershipRequests,
+  listServerInvites,
   listTrust,
   membershipRequestStatus,
   removeTrustedMember,
   resolveActiveMemberDevice,
+  revokeServerInvite,
   serverPrejoin,
   serverSnapshot,
   updatePassword,
+  updateServerMeta,
   verifyPassword,
 } from './residency.ts';
 import { evaluateVersionGate } from './version-gate.ts';
@@ -51,6 +55,8 @@ const DEFAULT_ORIGINS = [
   'capacitor://localhost',
   // ويندوز (Electron): أصل الواجهة. بدونه لا يعمل ويندوز على خادم بديل يشغّله المستخدم (خطة Cloudflare الاختيارية)
   'vantara://app',
+  // تطبيق الويب الرسمي (PWA): لتمكين الانضمام للخوادم الشخصية من المتصفح أيضًا
+  'https://vantara-bcf.pages.dev',
   'http://localhost:4173',
   'http://localhost:5173',
 ];
@@ -78,7 +84,7 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
   return {
     'access-control-allow-origin': origin,
     'access-control-allow-headers': 'authorization, content-type, if-none-match, x-vantara-version, x-vantara-channel, x-vantara-platform, x-vantara-bootstrap-secret, x-vantara-server-member, x-vantara-request-secret',
-    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
     'access-control-max-age': '86400',
     vary: 'origin',
   };
@@ -749,6 +755,22 @@ export default {
       }
       if (path === '/v1/admin/end-membership' && request.method === 'POST') {
         const response = await endMemberMembership(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/server/meta' && (request.method === 'POST' || request.method === 'PATCH')) {
+        const response = await updateServerMeta(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/server/invites' && request.method === 'GET') {
+        const response = await listServerInvites(env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/server/invites' && request.method === 'POST') {
+        const response = await createServerInvite(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/server/invites/revoke' && request.method === 'POST') {
+        const response = await revokeServerInvite(request, env, claims.userId, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/account/password' && request.method === 'POST') {

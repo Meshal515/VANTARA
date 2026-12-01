@@ -36,6 +36,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(com.vantara.notify.NotifyPlugin.class);
         // مخزن «آخر التحديثات» الدائم (SQLite في filesDir)
         registerPlugin(com.vantara.plugins.LatestStorePlugin.class);
+        // جسر Cloudflare API الآمن لإنشاء وتحديث الخوادم الشخصية
+        registerPlugin(com.vantara.plugins.CloudflareApiPlugin.class);
         super.onCreate(savedInstanceState);
         keepRendererAlive();
     }

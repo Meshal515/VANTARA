@@ -241,11 +241,13 @@ export function mountGateCarousel({
   let width = 150;
 
   const wrappedOffset = (i, v) => {
+    if (count <= 2) return i - v;
     let o = (((i - v) % count) + count) % count;
     if (o > count / 2) o -= count;
     return o;
   };
-  const indexAt = (v) => ((Math.round(v) % count) + count) % count;
+  const clampLinear = (v) => Math.max(0, Math.min(count - 1, v));
+  const indexAt = (v) => (count <= 2 ? clampLinear(Math.round(v)) : ((Math.round(v) % count) + count) % count);
 
   function paint() {
     const pitch = width * 1.04;
@@ -285,7 +287,7 @@ export function mountGateCarousel({
 
   function settle(to) {
     if (raf !== null) cancelAnimationFrame(raf);
-    target = to;
+    target = count <= 2 ? clampLinear(Math.round(to)) : to;
     const step = () => {
       const rem = target - pos;
       if (Math.abs(rem) < 0.0004) {
@@ -303,7 +305,7 @@ export function mountGateCarousel({
     raf = requestAnimationFrame(step);
   }
 
-  const nudge = (by) => settle(Math.round(target) + by);
+  const nudge = (by) => settle(count <= 2 ? clampLinear(Math.round(target) + by) : Math.round(target) + by);
 
   function measure() {
     const first = faces[0];
@@ -328,7 +330,15 @@ export function mountGateCarousel({
     const before = pos;
     const dx = e.clientX - drag.x;
     drag.moved = Math.max(drag.moved, Math.abs(dx));
-    pos = drag.pos - dx / pitch;
+    let nextPos = drag.pos - dx / pitch;
+    if (count === 1) {
+      nextPos = Math.max(-0.14, Math.min(0.14, nextPos * 0.25));
+    } else if (count === 2) {
+      // حدود مطاطية ناعمة عند الحافتين بدون قفز دائري
+      if (nextPos < 0) nextPos *= 0.28;
+      else if (nextPos > 1) nextPos = 1 + (nextPos - 1) * 0.28;
+    }
+    pos = nextPos;
     drag.v = ((pos - before) / Math.max(now - drag.t, 1)) * 1000;
     drag.t = now;
     paint();
@@ -337,10 +347,26 @@ export function mountGateCarousel({
   const endDrag = (e) => {
     if (!drag || drag.id !== e.pointerId) return;
     const wasDrag = drag.moved > 6;
-    const carried = Math.max(-2, Math.min(2, drag.v * 0.18));
+    const carried = count <= 2
+      ? Math.max(-0.6, Math.min(0.6, drag.v * 0.14))
+      : Math.max(-2, Math.min(2, drag.v * 0.18));
     drag = null;
+    if (!wasDrag) {
+      const clickedCard = e.target.closest?.('.gate-card');
+      if (clickedCard?.classList.contains('gate-card--center')) {
+        settle(Math.round(pos));
+        void onChoose?.(items[currentIndex]);
+        return;
+      }
+      if (clickedCard && clickedCard.dataset.index != null) {
+        const idx = Number(clickedCard.dataset.index);
+        if (Number.isInteger(idx) && idx >= 0 && idx < count) {
+          settle(count <= 2 ? idx : Math.round(pos) + wrappedOffset(idx, Math.round(pos)));
+          return;
+        }
+      }
+    }
     settle(Math.round(pos + carried));
-    if (!wasDrag && e.target.closest?.('.gate-card--center')) void onChoose?.(items[currentIndex]);
   };
   flow.addEventListener('pointerup', endDrag);
   flow.addEventListener('pointercancel', endDrag);

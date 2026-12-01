@@ -4,6 +4,11 @@
  */
 export const SESSION_RECORD_KEY = 'vantara.session.v1';
 
+export function sessionRecordKeyFor(serverId = null) {
+  if (!serverId || serverId === 'ngm-main') return SESSION_RECORD_KEY;
+  return `${SESSION_RECORD_KEY}:${serverId}`;
+}
+
 export function sessionRecord(value) {
   if (!value || !Number.isSafeInteger(value.savedAt) || value.savedAt < 0) return null;
   if (value.signedOut === true) return { signedOut: true, savedAt: value.savedAt };
@@ -11,12 +16,13 @@ export function sessionRecord(value) {
   return { token: value.token, user: value.user, pinGrant: value.token && typeof value.pinGrant === 'string' ? value.pinGrant : null, savedAt: value.savedAt };
 }
 
-export function storedSession() {
-  try { return sessionRecord(JSON.parse(localStorage.getItem(SESSION_RECORD_KEY) || 'null')); }
+export function storedSession(serverId = null) {
+  try { return sessionRecord(JSON.parse(localStorage.getItem(sessionRecordKeyFor(serverId)) || 'null')); }
   catch { return null; }
 }
 
-export function createSessionStore() {
+export function createSessionStore(serverId = null) {
+  const idbKey = !serverId || serverId === 'ngm-main' ? 'current' : `current:${serverId}`;
   let opening;
   let writes = Promise.resolve();
   const database = () => opening ??= new Promise(resolve => {
@@ -42,7 +48,7 @@ export function createSessionStore() {
     });
   }
   async function access(value) {
-    const result = await accessKey('current', value);
+    const result = await accessKey(idbKey, value);
     return value === undefined ? sessionRecord(result) : result;
   }
   function deviceRecord(value) {
@@ -51,6 +57,7 @@ export function createSessionStore() {
     return { deviceId: value.deviceId, deviceCredential: value.deviceCredential };
   }
   return {
+    storageKey: sessionRecordKeyFor(serverId),
     read: () => writes.then(() => access()),
     write(value) {
       const captured = sessionRecord(value);
