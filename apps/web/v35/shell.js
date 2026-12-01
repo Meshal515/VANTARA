@@ -306,6 +306,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const runner = startLatestRunner({ store, ready: () => true, send: sync.localMode ? null : send });
     latestRunnerRef = runner;
     runner.onEvents(() => { void refreshHomeUpdates({ force: true }); });
+    runner.onProgress((p) => { if (p?.done) void refreshHomeUpdates({ force: true }); });
     connectLocalMangaObserver((payload) => {
       if (latestRunnerRef === runner) return runner.observe(payload);
       return Promise.resolve([]);
@@ -4961,7 +4962,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
           }
         : null,
       subscribe: section === 'manga' && latestRunnerRef
-        ? (fn) => latestRunnerRef.onEvents(fn)
+        ? (fn) => {
+            const offEvents = latestRunnerRef.onEvents?.(fn);
+            const offProgress = latestRunnerRef.onProgress?.((p) => { if (p?.done) fn(); });
+            return () => {
+              try { offEvents?.(); } catch {}
+              try { offProgress?.(); } catch {}
+            };
+          }
         : null,
       image: (src) => {
         const img = new Image();
@@ -4988,6 +4996,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
                 label: 'تحديث الآن',
                 icon: 'refresh',
                 run: () => {
+                  const feedRefreshBtn = box.closest('.up-feed')?.querySelector('.up-more button:not(.up-load-more)');
+                  if (feedRefreshBtn && !feedRefreshBtn.disabled) {
+                    feedRefreshBtn.click();
+                    return;
+                  }
                   void orderedSafeMangaSources()
                     .then((list) => latestRunnerRef?.manualRefresh?.(list.slice(0, 10).map((s) => s.id)))
                     .catch(() => {});

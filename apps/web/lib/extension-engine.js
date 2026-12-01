@@ -260,6 +260,12 @@ export async function chapters(sourceId, manga, { fresh = false } = {}) {
 	return list ?? [];
 }
 
+/** فصول عمل لمحرك آخر التحديثات النشط دون إطلاق مجسّ الاكتشاف السلبي المكرّر لنفس الطلب. */
+export async function chaptersSilent(sourceId, manga, { fresh = false } = {}) {
+	const { chapters: list } = await forSource(sourceId).chapters({ sourceId, manga, ...(fresh ? { fresh: true } : {}) });
+	return list ?? [];
+}
+
 /** صفحات فصل. مرّر كائن الفصل كما جاءك من `chapters()`. */
 export async function pages(sourceId, chapter) {
 	const { pages: list } = await forSource(sourceId).pages({ sourceId, chapter });

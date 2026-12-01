@@ -21,13 +21,24 @@ const langOfId = (id) => /@([a-z]{2,3}(?:-[a-z0-9]{2,4})?)$/i.exec(id)?.[1]?.toL
 
 const normLang = (lang, id) => String(lang ?? langOfId(id) ?? '').trim().toLowerCase();
 
+/** مجمّعات غير مفلترة تُصنَّف MIXED دائمًا (للإثراء فقط كما في Stable: لا رئيسية ولا آخر تحديثات ولا تصفح مباشر). */
+const UNMODERATED_AGGREGATOR_RE = /(?:^|[^a-z0-9])(?:mangakakalot|manganato|natomanga|nelomanga|manganelo|mangabat|mangairo|bato|batoto|xbato|zbato|mangatoto|mangapark|mangabuddy|mangareader|mangahub|mangago|harimanga|zinmanga|manhwatop|kunmanga|manhuafast|manhuaplus|1stkiss|1stkissmanga|kissmanga|coffeemanga|kaliscan|mangaclash|mangaowl|mangakomi)(?:$|[^a-z0-9])/iu;
+
+export function isUnmoderatedAggregator(source) {
+  if (!source) return false;
+  const fields = typeof source === 'string'
+    ? [source]
+    : [source.id, source.pkg, source.name, source.label, source.domain, source.baseUrl, source.homepage];
+  return fields.some((v) => typeof v === 'string' && UNMODERATED_AGGREGATOR_RE.test(v));
+}
+
 /** تصنيف مصدر من بياناته الأصلية (`{ id, warning, lang, filler, user, nsfw }`). */
 export function sourceTier(source) {
   if (!source || !source.id) return MIXED;
   if (adultSource(source)) return BLOCKED;
   const id = String(source.id);
   const warning = String(source.warning ?? '').toUpperCase();
-  if (warning === 'MIXED' || source.nsfw === true || source.nsfw === 1) return MIXED;
+  if (warning === 'MIXED' || source.nsfw === true || source.nsfw === 1 || source.mixed === true || isUnmoderatedAggregator(source)) return MIXED;
   // مثبّت من مستودع بلا تصنيف SAFE معلن: مجهول، يُعامل كمختلط للإثراء فقط حتى يُعرف
   if (warning !== 'SAFE' && (source.user || /[#@]/.test(id))) return MIXED;
   const lang = normLang(source.lang, id) || 'ar';
@@ -39,7 +50,7 @@ export function tierFromId(sourceId) {
   const id = String(sourceId ?? '');
   if (!id) return MIXED;
   if (adultSource({ id })) return BLOCKED;
-  if (id.includes('@')) return MIXED;
+  if (isUnmoderatedAggregator(id) || id.includes('@')) return MIXED;
   const base = id.split('#')[0];
   if (!base.includes('.')) return ARABIC;
   return /\.extension\.ar\./i.test(base) ? ARABIC : MIXED;
@@ -57,7 +68,9 @@ function hydrateCachedTiers() {
     if (!parsed || typeof parsed !== 'object') return;
     for (const [id, entry] of Object.entries(parsed)) {
       if (!id || !entry || typeof entry !== 'object') continue;
-      if ([ARABIC, FOREIGN, MIXED, BLOCKED].includes(entry.t)) tiers.set(id, entry.t);
+      if (adultSource({ id })) { tiers.set(id, BLOCKED); continue; }
+      if (isUnmoderatedAggregator(id)) { tiers.set(id, MIXED); }
+      else if ([ARABIC, FOREIGN, MIXED, BLOCKED].includes(entry.t)) tiers.set(id, entry.t);
       if (typeof entry.l === 'string' && entry.l) langs.set(id, entry.l);
     }
   } catch { /* تخزين غير متاح */ }

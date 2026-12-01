@@ -53,7 +53,12 @@ export async function installedProviders({ plugins = globalThis.Capacitor?.Plugi
   try {
     const sources = await manga.sources();
     noteSourceTiers(sources);
-    out.push(...mangaProviders({ engine: manga, sources }));
+    const prioritized = [...(sources ?? [])].sort((a, b) => {
+      const arA = /^ar\b/i.test(String(a?.lang ?? '')) && !a?.filler ? 1 : 0;
+      const arB = /^ar\b/i.test(String(b?.lang ?? '')) && !b?.filler ? 1 : 0;
+      return arB - arA;
+    });
+    out.push(...mangaProviders({ engine: manga, sources: prioritized }));
   } catch { /* لا محرك مانجا هنا (الويب) */ }
   try { out.push(...await animeProviders({ plugin: plugins?.AnimeEngine })); } catch { /* لا محرك أنمي هنا */ }
   return out;
@@ -254,6 +259,7 @@ export function startLatestRunner({
     onSourceUpdate: engine.onSourceUpdate,
     onEvents: engine.onEvents,
     onProgress: engine.onProgress,
+    lastTrace: () => engine.lastTrace?.() ?? null,
     get running() { return engine.running; },
     flush: () => kick(0),
   };

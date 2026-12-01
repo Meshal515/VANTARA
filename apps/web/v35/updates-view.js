@@ -292,6 +292,7 @@ export function mountTimeline(host, {
       void load();
     }, 0);
   }
+  let pendingEnginePull = false;
   const load = async ({ asked = false } = {}) => {
     if (asked && state.done && !state.bridgeNext && !state.loading) { note('وصلت لآخر التحديثات'); return false; }
     if (!active() || state.loading || state.refreshing || (state.done && !state.bridgeNext)) return false;
@@ -318,7 +319,18 @@ export function mountTimeline(host, {
       success = true;
       return true;
     } catch { if (active()) error(); return false; }
-    finally { if (active()) { state.loading = false; controls(); if (success) continueVisible(); } }
+    finally {
+      if (active()) {
+        state.loading = false;
+        controls();
+        if (pendingEnginePull && visible()) {
+          pendingEnginePull = false;
+          void pullHead({ fromEngine: true });
+        } else if (success) {
+          continueVisible();
+        }
+      }
+    }
   };
   const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
     inView = entries.some(e => e.isIntersecting);
@@ -339,8 +351,11 @@ export function mountTimeline(host, {
   const onWake = () => { if (!document.hidden) retryFirst(true); };
   document.addEventListener?.('visibilitychange', onWake);
   view?.addEventListener?.('online', onWake);
-  const pullHead = async () => {
-    if (!active() || polling || state.loading || state.refreshing || !visible() || document.hidden) return;
+  const pullHead = async ({ fromEngine = false } = {}) => {
+    if (!active() || polling || state.loading || state.refreshing || !visible() || document.hidden) {
+      if (fromEngine && active()) pendingEnginePull = true;
+      return;
+    }
     polling = true;
     const revision = ++headRevision;
     try {
@@ -350,19 +365,29 @@ export function mountTimeline(host, {
       if (!active() || revision !== headRevision || !page || !Array.isArray(page.events)) return;
       if (requestedCursor && page.next === requestedCursor) return;
       const previous = new Set(state.events.map(e => e.id));
-      if (requestedCursor) {
+      if (!previous.size && !requestedCursor) {
+        state.next = page.next;
+        state.done = !page.next;
+      } else if (requestedCursor) {
         if (!page.next || page.events.some(e => state.bridgeKnown?.has(e.id))) { state.bridgeNext = null; state.bridgeKnown = null; }
         else state.bridgeNext = page.next;
       } else if (previous.size && page.next && !page.events.some(e => previous.has(e.id))) {
         state.bridgeKnown = previous; state.bridgeNext = page.next;
       }
-      state.events = mergeTimelineEvents(requestedCursor ? state.events : retainOutsideHead(state.events, page.events), page.events, { enteredAt: state.enteredAt, now: page.snapshotAt ?? Date.now(), refresh: !previous.size });
+      const refreshAll = !previous.size || (fromEngine && Boolean(page.local));
+      state.events = mergeTimelineEvents(requestedCursor ? state.events : retainOutsideHead(state.events, page.events), page.events, { enteredAt: state.enteredAt, now: page.snapshotAt ?? Date.now(), refresh: refreshAll });
       paintWithScrollAnchor(list, paint);
       controls();
     } catch { /* The existing timeline stays visible during a transient outage. */ }
-    finally { polling = false; }
+    finally {
+      polling = false;
+      if (pendingEnginePull && active() && visible() && !state.loading && !state.refreshing) {
+        pendingEnginePull = false;
+        void pullHead({ fromEngine: true });
+      }
+    }
   };
-  const unsub = typeof subscribe === 'function' ? subscribe(() => { if (active() && visible()) void pullHead(); }) : null;
+  const unsub = typeof subscribe === 'function' ? subscribe(() => { if (active() && visible()) void pullHead({ fromEngine: true }); }) : null;
   const timer = setInterval(async () => {
     if (!host.isConnected || !host.classList.contains('up-feed')) { api.dispose(); return; }
     if (!state.polled) { retryFirst(); return; }

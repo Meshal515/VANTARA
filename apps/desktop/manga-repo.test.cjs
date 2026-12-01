@@ -73,3 +73,22 @@ test('client: fingerprint in repo.json must match the index and must not change 
   files.set(`${ROOT}/index.pb`, index([], 'a'.repeat(64)));
   await assert.rejects(client.read(ROOT), /لا يطابق الفهرس/);
 });
+
+test('index.pb (v2) preserves contentWarning=2 as mixed (Mangakakalot/MangaDex) and contentWarning=3 as adultOnly', () => {
+  const { list } = repo.parseIndexV2(index([
+    extension({ name: 'Team X', pkg: 'eu.kanade.tachiyomi.extension.ar.teamx', apk: 'https://x.example/tx.apk', version: '1.6.1', warning: 1, sources: [source('1', 'Team X', 'ar')] }),
+    extension({ name: 'Mangakakalot', pkg: 'eu.kanade.tachiyomi.extension.en.mangakakalot', apk: 'https://x.example/kk.apk', version: '1.6.24', warning: 2, sources: [source('2', 'Mangakakalot', 'en')] }),
+    extension({ name: 'Adult18', pkg: 'eu.kanade.tachiyomi.extension.en.adult18', apk: 'https://x.example/ad.apk', version: '1.6.1', warning: 3, sources: [source('3', 'Adult18', 'en')] }),
+  ]), ROOT);
+  assert.equal(list[0].mixed, false);
+  assert.equal(list[0].nsfw, false);
+  assert.equal(list[0].adultOnly, false);
+
+  assert.equal(list[1].mixed, true);
+  assert.equal(list[1].nsfw, false);
+  assert.equal(list[1].adultOnly, false);
+
+  assert.equal(list[2].mixed, true);
+  assert.equal(list[2].nsfw, true);
+  assert.equal(list[2].adultOnly, true);
+});

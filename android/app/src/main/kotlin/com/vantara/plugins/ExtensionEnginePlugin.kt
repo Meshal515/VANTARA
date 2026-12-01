@@ -247,6 +247,7 @@ class ExtensionEnginePlugin : Plugin() {
                             ?.takeIf { it.isNotBlank() }
                             ?: src.baseUrl.takeIf { it.isNotBlank() }
                         val supportsLatest = loadedSrc?.supportsLatest ?: src.supportsLatest
+                        val isMixed = ext.isMixedContent(listOf(resolvedBase))
                         list.put(
                             JSObject()
                                 .put("id", id)
@@ -254,7 +255,7 @@ class ExtensionEnginePlugin : Plugin() {
                                 .put("label", src.name)
                                 .put("lib", ext.lib)
                                 .put("version", ext.versionName)
-                                .put("warning", if (ext.nsfw) "MIXED" else "SAFE")
+                                .put("warning", if (isMixed) "MIXED" else "SAFE")
                                 .put("names", JSArray(listOf(src.name)))
                                 .put("lang", src.lang)
                                 .put("filler", !src.lang.equals("ar", ignoreCase = true))
@@ -393,8 +394,11 @@ class ExtensionEnginePlugin : Plugin() {
                         .put("repos", JSArray(st.repos.map { repoJson(it) }))
                         .put("installed", JSArray(st.extensions.map {
                             val entries = it.sources.map { row -> LegacySourceIds.Entry(row.id, row.lang) }
+                            val isMixed = it.isMixedContent()
                             JSObject().put("pkg", it.pkg).put("name", it.name).put("version", it.versionName).put("repo", it.repoUrl).put("enabled", it.enabled)
                                 .put("lang", it.lang)
+                                .put("warning", if (isMixed) "MIXED" else "SAFE")
+                                .put("nsfw", isMixed)
                                 .put("sourceIds", JSArray(entries.map { source -> LegacySourceIds.visibleId(it.pkg, source, entries) }))
                                 .withIcon(NativeExtensionIcons.iconUrl(context, "extensions", it.pkg, it.sha256)
                                     ?: RepoIndex.iconUrl(it.iconUrl, it.repoUrl)
@@ -456,23 +460,21 @@ class ExtensionEnginePlugin : Plugin() {
             try {
                 val base = RepoIndex.base(call.getString("url") ?: error("رابط المستودع مطلوب"))
                 val state = userStore.state
-                val repo = state.repos.firstOrNull { it.url == base }
-                // New repository preview reads metadata only; saved repositories still enforce the pinned signing key.
-                val entries = if (repo != null) repoClient.readTrusted(repo) else {
-                    require(call.getBoolean("preview") == true) { "أضف المستودع أولًا" }
-                    repoClient.read(base).second
-                }
+                val repo = state.repos.firstOrNull { it.url == base } ?: error("أضف المستودع أولًا")
                 val installed = state.extensions.associateBy { it.pkg }
                 val list = JSArray()
-                for (ext in entries) {
+                for (ext in repoClient.readTrusted(repo)) {
+                    if (NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, ext.sources, adultOnly = ext.adultOnly)) continue
                     val mine = installed[ext.pkg]
+                    val isMixed = ext.nsfw || ext.mixed || NativeSourcePolicy.isMixedExtension(ext.pkg, ext.name, ext.sources)
                     list.put(
                         JSObject()
                             .put("pkg", ext.pkg)
                             .put("name", ext.name)
                             .put("version", ext.version)
                             .put("lang", ext.lang)
-                            .put("nsfw", ext.nsfw)
+                            .put("nsfw", isMixed)
+                            .put("warning", if (isMixed) "MIXED" else "SAFE")
                             .put("anime", ext.anime)
                             .put("arabic", ext.sources.any { it.lang.equals("ar", ignoreCase = true) })
                             .put("builtin", packageSpec(ext.pkg) != null && mine == null && !builtinClosed(ext.pkg))
@@ -512,7 +514,7 @@ class ExtensionEnginePlugin : Plugin() {
         val ext = repoClient.readTrusted(repo).firstOrNull { it.pkg == pkg } ?: error("الإضافة لم تعد في المستودع")
         require(!ext.anime) { "إضافات الأنمي (Aniyomi) غير مدعومة بعد" }
         // بوابة الحجب الإلزامية الأصلية (SAFE Gate): رفض تثبيت الإضافات المتخصصة في NSFW/BL/GL/Adult على مستوى المحرك
-        require(!NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, ext.sources)) {
+        require(!NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, ext.sources, adultOnly = ext.adultOnly)) {
             "هذا المصدر محجوب بسياسة الأمان في فانتارا ولا يمكن تثبيته (SOURCE_BLOCKED_BY_POLICY)"
         }
         // لا رجوع لإصدار أقدم من المستودع: فهرس قديم أو متلاعب به لا يعيد ثغرة أُصلحت (أسلوب TUF)
@@ -522,11 +524,12 @@ class ExtensionEnginePlugin : Plugin() {
         val apkUrl = ext.apkUrl
         val bytes = repoClient.downloadSigned(apkUrl, repo.fingerprint)
         val visible = RepoIndex.visibleSources(ext)
+        val isMixedInitial = ext.nsfw || ext.mixed || NativeSourcePolicy.isMixedExtension(ext.pkg, ext.name, ext.sources)
         val probeUser = UserExtension(
             repoUrl = base, name = ext.name, pkg = pkg, apkUrl = apkUrl, sha256 = sha256Hex(bytes),
             versionName = ext.version, lib = ext.lib, lang = ext.lang, nsfw = ext.nsfw,
             sources = visible.map { UserSource(it.id, it.name, it.lang, baseUrl = it.baseUrl) },
-            versionCode = ext.versionCode, iconUrl = ext.iconUrl,
+            versionCode = ext.versionCode, iconUrl = ext.iconUrl, mixed = isMixedInitial,
         )
         val all = when (val result = loader.load(probeUser.spec(), bytes)) {
             is FileExtensionLoader.Result.Fail -> error("${ext.name}: ${result.stage} — ${result.reason}")
@@ -534,7 +537,7 @@ class ExtensionEnginePlugin : Plugin() {
         }
         val runtimeById = all.associateBy { it.id.toString() }
         val runtimeUrls = all.mapNotNull { runCatching { (it as? HttpSource)?.baseUrl }.getOrNull() }
-        require(!NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, ext.sources, runtimeUrls)) {
+        require(!NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, ext.sources, runtimeUrls, adultOnly = ext.adultOnly)) {
             "هذا المصدر محجوب بسياسة الأمان في فانتارا ولا يمكن تثبيته (SOURCE_BLOCKED_BY_POLICY)"
         }
         val enrichedSources = visible.map { s ->
@@ -548,7 +551,8 @@ class ExtensionEnginePlugin : Plugin() {
                 supportsLatest = rt?.supportsLatest ?: true,
             )
         }
-        val fresh = probeUser.copy(sources = enrichedSources)
+        val isMixedFinal = isMixedInitial || NativeSourcePolicy.isMixedExtension(ext.pkg, ext.name, ext.sources, runtimeUrls)
+        val fresh = probeUser.copy(sources = enrichedSources, mixed = isMixedFinal)
         val user = token.previous?.upgradedTo(fresh) ?: fresh
         val sourceIds = all.map { it.id.toString() }
         require(visible.any { it.id in sourceIds }) { "${ext.name}: الحزمة لا تحوي المصادر التي أعلنها المستودع" }
