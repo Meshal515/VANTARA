@@ -107,3 +107,31 @@
 .v35.v35 { --us-g: var(--gutter, 16px); }
 .v35.v35 .ud .us-rank-row { padding: 16px 0; gap: 16px; }
 .v35.v35 .ud .us-rank li + li .us-rank-row { border-top-color: rgba(255, 255, 255, 0.045); }
+
+/* ── VANTARA Latest Hub (نفس تصميم البطاقات الحالي تمامًا: 4 أعمال بالأعلى ثم أقسام المصادر) ── */
+.up-hub { display: flex; flex-direction: column; gap: 20px; }
+.up-hub__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.up-hub__actions { display: flex; align-items: center; gap: 8px; }
+.up-hub__btn { appearance: none; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: inherit; font: inherit; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.up-hub__btn--primary { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.22); }
+.up-hub__btn--warn { background: rgba(245,158,11,.16); border-color: rgba(245,158,11,.36); color: #fcd34d; }
+.up-hub__section { display: flex; flex-direction: column; gap: 12px; }
+.up-hub__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.up-hub__title { margin: 0; font-size: 15px; font-weight: 700; }
+.up-hub__more { appearance: none; border: 0; background: none; color: inherit; opacity: .72; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px 6px; }
+.up-hub__top4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
+@media (min-width: 680px) { .up-hub__top4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.up-hub__sources { display: flex; flex-direction: column; gap: 20px; }
+.up-hub__empty { margin: 0; font-size: 12px; opacity: .6; padding: 8px 2px; }
+.up-src { display: flex; flex-direction: column; gap: 10px; }
+.up-src__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.up-src__id { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.up-src__rank { font-size: 12px; font-weight: 700; opacity: .65; font-variant-numeric: tabular-nums; }
+.up-src__icon { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+.up-src__name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-src__btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.up-src__rail--horizontal { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+.up-src__rail--horizontal > .up-card--src { flex: 0 0 112px; width: 112px; scroll-snap-align: start; }
+.up-src__rail--vertical { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
+@media (min-width: 720px) { .up-src__rail--vertical { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
