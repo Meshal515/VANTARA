@@ -91,7 +91,7 @@ import { startLatestRunner } from '../lib/latest-runner.js';
 import { ambiguousNames, canonicalRefOf, learnAliases, noteAmbiguousNames, noteOfficialIds, noteRefAliases, officialIdMap, refsOf, splitRefs } from '../lib/manga-alias-store.js';
 import { connectSourceReports, playbackHealth } from '../lib/source-report.js';
 import { agoAr, latestGroups, mountTimeline } from './updates-view.js';
-import { mountLatestHub } from './latest-hub.js';
+import { mountLatestHub, orderUserSources } from './latest-hub.js';
 import { onChapters } from '../lib/extension-engine.js';
 import { createInsights, duration as insightDuration } from './insights.js';
 import { currentPlatform, supports } from '../lib/capabilities.js';
@@ -4840,17 +4840,21 @@ export function mountV35(deps, { page = 'home' } = {}) {
         runner: latestRunnerRef,
         canonical: canonicalEventWorks,
         sourceVerification,
+        profile: sync.user?.userId || 'local',
         getSources: async () => {
           const list = await engine.sources().catch(() => []);
-          return [...(list ?? [])]
+          const mapped = [...(list ?? [])]
             .filter((s) => s?.id && !s.disabled)
-            .sort((a, b) => sourceRank(a.id) - sourceRank(b.id))
             .map((s) => ({
               id: s.id,
+              pkg: s.pkg ?? String(s.id).split('#')[0],
               name: displayName(s.id, s.name),
               icon: s.iconUrl ?? s.icon ?? null,
+              installed: s.installed !== false,
+              disabled: Boolean(s.disabled),
               host: (() => { try { return s.baseUrl ? new URL(s.baseUrl).host : null; } catch { return null; } })(),
             }));
+          return orderUserSources(mapped, { profile: sync.user?.userId || 'local', provider: 'mihon' });
         },
         mountCover: (art, g) => void mountImage(art, workOfEvent(g)),
         open: (g) => openWork(workOfEvent(g)),
