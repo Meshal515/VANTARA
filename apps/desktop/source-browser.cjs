@@ -142,7 +142,7 @@ function createSourceBrowser({ BrowserWindow, session, net, userAgent, isChallen
         confirming = false;
         if (done || win.isDestroyed()) return;
         if (verdict === 'accepted') {
-          await ses.cookies.flushStore?.().catch(() => {});
+          await ses?.cookies?.flushStore?.().catch(() => {});
           finish({ state: 'verified' });
         }
         else if (verdict === 'unreachable') finish({ state: 'failed', reason: 'unconfirmed' });
