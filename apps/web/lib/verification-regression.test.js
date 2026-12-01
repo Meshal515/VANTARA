@@ -7,47 +7,48 @@ const kotlin = (p) => readFileSync(path('kotlin/' + p), 'utf8');
 const activity = () => kotlin('com/vantara/verification/VerificationActivity.kt');
 const plugin = () => kotlin('com/vantara/verification/VerificationPlugin.kt');
 
-it('one visible verification activity, independent of source routing', () => {
+it('one visible single-process verification activity, independent of source routing', () => {
   expect(plugin()).toMatch(/Intent\(context, VerificationActivity::class.java\)/);
   expect(plugin()).not.toMatch(/Stable215VerificationActivity|engineNetwork|prefersDoh/);
   expect(existsSync(path('kotlin/com/vantara/verification/Stable215VerificationActivity.kt'))).toBe(false);
   const manifest = readFileSync(path('AndroidManifest.xml'), 'utf8');
   expect(manifest).not.toContain('Stable215VerificationActivity');
-  expect(manifest).toMatch(/VerificationActivity"[\s\S]*?android:process=":verification"[\s\S]*?android:exported="false"/);
+  expect(manifest).not.toMatch(/android:process=":verification"/);
+  expect(manifest).toMatch(/VerificationActivity"[\s\S]*?android:exported="false"/);
 });
 
-it('restores the 215 window without the newer proxy, probe or manual completion path', () => {
+it('uses single-process MULTI_PROFILE with UA/Sec-CH-UA alignment and stale clearance cleanup', () => {
   expect(activity()).toMatch(/clearance != null && clearance != initialClearance/);
-  expect(activity()).not.toMatch(/pageReady|CHALLENGE_PROBE|VerificationTunnel|ProxyController|continueButton|alignUserAgentMetadata/);
-  expect(activity()).toMatch(/WebView\.setDataDirectorySuffix\("verification"\)/);
-  expect(activity()).toMatch(/initialClearance = VerificationPolicy\.clearance\(selectedCookies\?\.getCookie\(current\.origin \+ "\/"\)\)/);
-  expect(activity()).not.toMatch(/initialClearance\s*=\s*null|cf_clearance=;/);
+  expect(activity()).not.toMatch(/pageReady|CHALLENGE_PROBE|VerificationTunnel|ProxyController|continueButton/);
+  expect(activity()).toMatch(/VantaraProfiles\.alignUserAgentMetadata\(this, resolvedUa\)/);
+  expect(activity()).toMatch(/cf_clearance=; Path=\/; Max-Age=0/);
+  expect(activity()).toMatch(/VantaraProfiles\.tachiyomiProfileName\(\)/);
 });
 
-it('retains isolated runtime profile validation and the existing runtime result contract', () => {
+it('retains isolated account-scoped MULTI_PROFILE validation and runtime result contract', () => {
+  const profiles = kotlin('com/vantara/verification/VantaraProfiles.kt');
   expect(activity()).toMatch(/runtimeProfile\?\.matches/);
-  expect(activity()).toMatch(/WebViewFeature\.MULTI_PROFILE/);
-  expect(activity()).toMatch(/WebViewCompat\.setProfile\(view, profile\)/);
+  expect(profiles).toMatch(/WebViewFeature\.MULTI_PROFILE/);
+  expect(activity()).toMatch(/WebViewCompat\.setProfile\(view, targetProfile\)/);
   expect(activity()).toMatch(/WebViewCompat\.getProfile\(view\)\.cookieManager/);
   expect(activity()).toMatch(/if \(runtimeProfile != null\) result\.putExtra\("cookieOrigin", endpoint\?\.origin\)/);
 });
 
-it('preserves the original user-initiated flow, endpoint and TLS restrictions', () => {
+it('preserves user-initiated flow, Same-Site/Cloudflare host allowlist, Turnstile 3P cookies, and TLS restrictions', () => {
   expect(plugin()).toMatch(/if \(!foreground/);
-  expect(activity()).toMatch(/target\?\.origin != current\.origin/);
+  expect(activity()).toMatch(/VerificationPolicy\.isAllowedVerificationNavigation\(current, target\)/);
   expect(activity()).toMatch(/!VerificationPolicy\.publicDns\(target\.host\)/);
   expect(activity()).toMatch(/handler\.cancel\(\); complete\("failed", "tls_error"\)/);
   expect(activity()).toMatch(/allowFileAccess = false/);
   expect(activity()).toMatch(/allowContentAccess = false/);
-  expect(activity()).toMatch(/setAcceptThirdPartyCookies\(view, false\)/);
+  expect(activity()).toMatch(/setAcceptThirdPartyCookies\(view, true\)/);
 });
 
-it('imports only the validated host cookie and does not clear existing sessions', () => {
+it('flushes authentic account-scoped profile cookies without fabricating Max-Age or clearing sessions', () => {
   expect(plugin()).toMatch(/data\?\.getStringExtra\("host"\) == item\.host && data\?\.getStringExtra\("token"\) == item\.token/);
-  expect(plugin()).toMatch(/if \(value == null\)/);
-  expect(plugin()).toMatch(/setCookie\(item\.origin \+ "\/"/);
-  expect(plugin()).toMatch(/if \(accepted\) \{ CookieManager\.getInstance\(\)\.flush\(\); finish\("verified", null\) \}/);
-  expect(plugin()).not.toMatch(/Max-Age=0|removeAllCookies|sessionImport|VerificationAcceptance\.(?:probe|matrix)\s*\(/);
+  expect(plugin()).toMatch(/VantaraProfiles\.tachiyomiCookieManager\(\)\.flush\(\)/);
+  expect(plugin()).toMatch(/PinGrantVault/);
+  expect(plugin()).not.toMatch(/Max-Age=1800|Max-Age=0|removeAllCookies|sessionImport|VerificationAcceptance\.(?:probe|matrix)\s*\(/);
 });
 
 it('keeps debug redaction coverage and the silent interceptor unchanged', () => {
