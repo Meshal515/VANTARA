@@ -372,7 +372,7 @@ function ensureStyles() {
 /**
  * ينشئ ويعيد عنصر شاشة الترحيب الرئيسية مع دالة تنظيف (`teardown`).
  */
-export function screenWelcome({ onServer, onLocal, onRestore } = {}) {
+export function screenWelcome({ onServer, onLocal, onRestore, activeSession = null, onResumeActive = null } = {}) {
   ensureStyles();
 
   const root = document.createElement('main');
@@ -474,6 +474,31 @@ export function screenWelcome({ onServer, onLocal, onRestore } = {}) {
   options.append(serverCard, localCard);
   bottom.append(options);
 
+  if (activeSession && typeof onResumeActive === 'function') {
+    const resumeBtn = document.createElement('button');
+    resumeBtn.type = 'button';
+    resumeBtn.className = 'gate__resume';
+    const av = document.createElement('span');
+    av.className = 'gate__resume-av';
+    if (activeSession.avatarKey) {
+      const img = document.createElement('img');
+      img.src = activeSession.avatarKey;
+      img.alt = '';
+      img.onerror = () => {
+        img.remove();
+        av.textContent = [...String(activeSession.displayName || 'ح')][0] || 'ح';
+      };
+      av.append(img);
+    } else {
+      av.textContent = [...String(activeSession.displayName || 'ح')][0] || 'ح';
+    }
+    const label = document.createElement('span');
+    label.textContent = `متابعة الحساب النشط · ${activeSession.displayName || 'حسابي'}`;
+    resumeBtn.append(av, label);
+    resumeBtn.addEventListener('click', () => void onResumeActive());
+    bottom.append(resumeBtn);
+  }
+
   if (typeof onRestore === 'function') {
     const restoreBtn = document.createElement('button');
     restoreBtn.type = 'button';
@@ -487,7 +512,7 @@ export function screenWelcome({ onServer, onLocal, onRestore } = {}) {
 
   // التسلسل الحركي الخماسي: مسطح أبيض -> الظل والطيّة -> صعود بسلاسة -> خط VANTARA السينمائي -> البطاقات
   const timers = [];
-  const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const reduced = Boolean(activeSession) || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   if (reduced) {
     root.classList.add('vwel--flat', 'vwel--folded', 'vwel--risen', 'vwel--wordmark', 'vwel--ready');
   } else {

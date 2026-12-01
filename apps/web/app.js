@@ -1566,6 +1566,7 @@ async function getCurrentDeviceProof() {
 
 async function switchToAccountGate() {
   try {
+    clearSwitchFlow();
     if (sync.localMode) {
       setResidency({ mode: RESIDENCY_MODES.LOCAL_GATE, serverId: null, accountId: null });
       dropV35();
@@ -1585,6 +1586,7 @@ async function switchToAccountGate() {
 
 async function handleExplicitServerExit() {
   try {
+    clearSwitchFlow();
     if (!sync.localMode) await sync.signOut().catch(() => {});
     exitServer();
     if (localMode) leaveLocalMode();
@@ -1686,9 +1688,18 @@ function screenV35(page) {
           },
         },
         switchAccount: () => void switchToAccountGate(),
-        openServerAccountsGate: () => void go({ name: sync.localMode ? 'localGate' : 'gate', returnToSession: true }),
-        openSavedAccountsGate: () => void go({ name: 'savedAccounts', returnToSession: true }),
-        openServersGate: () => void go({ name: 'servers', returnToSession: true }),
+        openServerAccountsGate: () => {
+          startSwitchFlow({ keepActiveSession: true });
+          void go({ name: sync.localMode ? 'localGate' : 'gate', returnToSession: true });
+        },
+        openSavedAccountsGate: () => {
+          startSwitchFlow({ keepActiveSession: true });
+          void go({ name: 'savedAccounts', returnToSession: true });
+        },
+        openServersGate: () => {
+          startSwitchFlow({ keepActiveSession: true });
+          void go({ name: 'servers', returnToSession: true });
+        },
         signOutAccount: () => void switchToAccountGate(),
         exitServer: () => void handleExplicitServerExit(),
         migrateServer: () => void startSafeServerMigration(),
@@ -1730,15 +1741,82 @@ function screenSmartReader(target) {
 }
 
 const GATE_ROUTE_NAMES = new Set(['welcome', 'servers', 'localGate', 'savedAccounts', 'gate', 'safeExit']);
-const gateHistory = [];
 
-function clearGateHistory() {
-  gateHistory.length = 0;
+/**
+ * سجل تنقل مستقل وغير تراكمي لكل عملية تبديل حساب أو خادم:
+ * - كل تبديل يبدأ بسجل نظيف مستقل تمامًا (حتى لو تكرّر التبديل 100 مرة لا تتراكم شاشات قديمة).
+ * - يحفظ سياق الحساب النشط (`activeSession`) ليتمكن زر «متابعة الحساب النشط» من إعادتك مباشرةً لجلستك.
+ * - زر الرجوع لا يدخلك الرئيسية أبدًا؛ يعيدك خطوة واحدة للخلف داخل المسار الهرمي الحالي فقط:
+ *   حسابات الخادم ← الخوادم ← الترحيب | الحسابات المحلية ← الترحيب | حساباتي ← الترحيب.
+ */
+let switchFlow = null;
+
+function captureActiveSessionContext() {
+  if (!sync?.signedIn || !sync.user?.userId) return null;
+  const uid = sync.user.userId;
+  const prof = sync.rows('profiles', (p) => p.user_id === uid)[0];
+  const srvId = sync.localMode ? null : (sync.serverId || getResidency().serverId || DEFAULT_SERVER_ID);
+  const savedSrv = srvId ? getSavedServer(srvId) : null;
+  const srvUrl = sync.localMode ? '' : (savedSrv?.url || sync.baseUrl || endpoints().sync || '');
+  return {
+    localMode: Boolean(sync.localMode),
+    serverId: srvId,
+    serverUrl: srvUrl,
+    userId: uid,
+    displayName: prof?.display_name || sync.user.displayName || sync.user.username || 'حسابي',
+    avatarKey: sync.localMode
+      ? (prof?.avatar_key ?? sync.user.avatarKey ?? null)
+      : resolveServerMediaUrl(prof?.avatar_key ?? sync.user.avatarKey ?? null, srvUrl),
+  };
+}
+
+function startSwitchFlow({ keepActiveSession = true, fromSavedAccounts = false } = {}) {
+  switchFlow = {
+    activeSession: keepActiveSession ? captureActiveSessionContext() : null,
+    fromSavedAccounts: Boolean(fromSavedAccounts),
+  };
+}
+
+function clearSwitchFlow() {
+  switchFlow = null;
+}
+
+function activeSwitchSession() {
+  return switchFlow?.activeSession ?? null;
+}
+
+async function resumeActiveSession() {
+  const ctx = switchFlow?.activeSession;
+  clearSwitchFlow();
+  if (!ctx) {
+    await go({ name: 'v35' });
+    return;
+  }
+  const sameLocal = ctx.localMode && sync.localMode && sync.user?.userId === ctx.userId;
+  const sameCloud = !ctx.localMode && !sync.localMode && (sync.serverId || DEFAULT_SERVER_ID) === ctx.serverId && sync.user?.userId === ctx.userId && sync.signedIn;
+  if (sameLocal || sameCloud) {
+    await go({ name: 'v35' });
+    return;
+  }
+  if (ctx.localMode) {
+    const localAcc = getLocalAccount(ctx.userId);
+    if (localAcc) {
+      await enterLocalAccountAndGoHome(localAcc);
+      return;
+    }
+  } else if (ctx.serverUrl) {
+    await rebindSync({ baseUrl: ctx.serverUrl, serverId: ctx.serverId, localMode: false });
+    if (sync.signedIn && sync.user?.userId === ctx.userId) {
+      setResidency({ mode: RESIDENCY_MODES.SERVER_ACCOUNT, serverId: ctx.serverId, accountId: ctx.userId });
+      await go({ name: 'v35' });
+      return;
+    }
+  }
+  await go({ name: 'welcome' });
 }
 
 /**
- * يُغلق أي نافذة منبثقة مفتوحة فوق شاشات التبديل أولًا (مثل إنشاء حساب/انضمام/معالج Cloudflare/كلمة مرور)،
- * وإلا يرجع شاشة واحدة للوراء في مكدّس التبديل، أو يرجع للوجهة الافتراضية.
+ * يُغلق أي نافذة منبثقة مفتوحة فوق شاشات التبديل أولًا (إنشاء حساب/انضمام/معالج Cloudflare/كلمة مرور/PIN).
  */
 function dismissOpenGateModal() {
   const dialogs = [...document.querySelectorAll('.vacct, .pin')];
@@ -1750,17 +1828,26 @@ function dismissOpenGateModal() {
   return true;
 }
 
-function goGateBack(fallbackRoute = null) {
+/**
+ * الخطوة الواحدة للخلف داخل المسار الحالي فقط (لا تدخل الرئيسية أبدًا، ولا تعتمد على تاريخ تراكمي).
+ */
+function stepBackInSwitchPath(routeName) {
   if (dismissOpenGateModal()) return true;
-  while (gateHistory.length > 0) {
-    const prev = gateHistory.pop();
-    if (prev && prev.name !== state.route?.name) {
-      void go(prev, { fromBack: true });
-      return true;
-    }
+  if (routeName === 'gate') {
+    void go({ name: 'servers' });
+    return true;
   }
-  if (fallbackRoute) {
-    void go(fallbackRoute, { fromBack: true });
+  if (routeName === 'servers') {
+    if (switchFlow?.fromSavedAccounts) {
+      switchFlow = { ...switchFlow, fromSavedAccounts: false };
+      void go({ name: 'savedAccounts' });
+    } else {
+      void go({ name: 'welcome' });
+    }
+    return true;
+  }
+  if (routeName === 'localGate' || routeName === 'savedAccounts' || routeName === 'safeExit') {
+    void go({ name: 'welcome' });
     return true;
   }
   return false;
@@ -1778,7 +1865,7 @@ function attachBackButton() {
       return;
     }
     if (GATE_ROUTE_NAMES.has(name)) {
-      if (goGateBack({ name: 'welcome' })) return;
+      if (stepBackInSwitchPath(name)) return;
       void app.exitApp?.();
       return;
     }
@@ -1787,7 +1874,7 @@ function attachBackButton() {
 }
 
 async function enterLocalAccountAndGoHome(acc) {
-  clearGateHistory();
+  clearSwitchFlow();
   await rebindSync({ baseUrl: '', serverId: null, localMode: true });
   await sync.enterLocalAccount(acc);
   setResidency({ mode: RESIDENCY_MODES.LOCAL_ACCOUNT, serverId: null, accountId: acc.userId });
@@ -1795,7 +1882,7 @@ async function enterLocalAccountAndGoHome(acc) {
 }
 
 async function enterServerAccountAndGoHome(server, user) {
-  clearGateHistory();
+  clearSwitchFlow();
   const srvId = server?.id || sync.serverId || DEFAULT_SERVER_ID;
   const srvUrl = server?.url || endpoints().sync;
   const srvName = server?.name || sync.row('majlis_meta', 'main')?.name || 'خادم VANTARA';
@@ -1897,30 +1984,21 @@ async function completeServerCreation({ server, ownerSpec, serverAvatarFile = nu
   }
 }
 
-async function go(route, { fromBack = false } = {}) {
-  const prevRoute = state.route;
-  if (!fromBack) {
-    if (GATE_ROUTE_NAMES.has(route.name)) {
-      if (route.name === 'welcome' && !route.returnToSession) {
-        clearGateHistory();
-      } else if (prevRoute && GATE_ROUTE_NAMES.has(prevRoute.name) && prevRoute.name !== route.name) {
-        gateHistory.push(prevRoute);
-      } else if (prevRoute && !GATE_ROUTE_NAMES.has(prevRoute.name) && route.returnToSession) {
-        // الدخول لشاشة تبديل من داخل جلسة نشطة: الرجوع يعيدك لنفس الصفحة في v35 (مثل الإعدادات) لا للرئيسية
-        clearGateHistory();
-        gateHistory.push({ name: 'v35' });
-      }
-    } else {
-      // بعد الدخول الفعلي للتطبيق نمسح مكدّس شاشات التبديل حتى لا يعيدك زر الرجوع لشاشات الدخول أبدًا
-      clearGateHistory();
-    }
+async function go(route) {
+  if (!GATE_ROUTE_NAMES.has(route.name)) {
+    clearSwitchFlow();
   }
   state.route = route;
   state.back = null;
+  const activeSession = activeSwitchSession();
+  const onResumeActive = activeSession ? () => resumeActiveSession() : null;
   switch (route.name) {
     case 'welcome': {
       state.screen = 'GATE';
+      if (switchFlow) switchFlow = { ...switchFlow, fromSavedAccounts: false };
       const node = screenWelcome({
+        activeSession,
+        onResumeActive,
         onServer: () => void go({ name: 'servers' }),
         onLocal: () => void go({ name: 'localGate' }),
         onRestore: () => {
@@ -1952,16 +2030,15 @@ async function go(route, { fromBack = false } = {}) {
     }
     case 'servers': {
       state.screen = 'GATE';
-      const fallback = route.returnToSession && sync.signedIn ? { name: 'v35' } : { name: 'welcome' };
-      const backTarget = () => { goGateBack(fallback); };
+      const backTarget = () => { stepBackInSwitchPath('servers'); };
       const openJoin = (initialUrl = '') => {
         openJoinServer({
-          defaultDisplayName: sync.user?.displayName || '',
+          defaultDisplayName: activeSession?.displayName || sync.user?.displayName || '',
           initialUrl,
           onJoinedActive: async (srv) => {
-            if (sync.signedIn && route.returnToSession) {
+            if (activeSession) {
               showToast({ title: `انضممت إلى «${srv.name}» ✓`, body: 'اختر «دخول الخادم» متى أردت الانتقال إليه' });
-              await go(route, { fromBack: true });
+              await go({ name: 'servers' });
               return;
             }
             await rebindSync({ baseUrl: srv.url, serverId: srv.id, localMode: false });
@@ -1970,19 +2047,21 @@ async function go(route, { fromBack = false } = {}) {
           },
           onSavedPending: async (srv) => {
             showToast({ title: `أُرسل طلب انضمامك إلى «${srv.name}»`, body: 'ستتغير الحالة فور موافقة الخادم' });
-            await go(route, { fromBack: true });
+            await go({ name: 'servers' });
           },
         });
       };
       const teardown = screenServersGate({
         mount,
-        activeServerId: sync.localMode ? null : (sync.serverId || getResidency().serverId),
+        activeServerId: activeSession?.localMode ? null : (activeSession?.serverId || (sync.localMode ? null : (sync.serverId || getResidency().serverId))),
+        activeSession,
+        onResumeActive,
         onBack: backTarget,
-        onRefreshGate: () => void go(route, { fromBack: true }),
+        onRefreshGate: () => void go({ name: 'servers' }),
         onEnterServer: async (srv) => {
           await rebindSync({ baseUrl: srv.url, serverId: srv.id, localMode: false });
           setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: srv.id, accountId: null });
-          await go({ name: 'gate', server: srv, returnToSession: route.returnToSession });
+          await go({ name: 'gate', server: srv });
         },
         onJoinServer: () => openJoin(''),
         onCancelPending: async (srv) => {
@@ -2000,39 +2079,44 @@ async function go(route, { fromBack = false } = {}) {
       // فحص فوري للطلبات المعلّقة (PENDING -> ACTIVE) وتحديث اللقطات في الخلفية
       void snapshotManager.refreshInactive({ force: false }).then((results) => {
         if (state.route?.name === 'servers' && results.some((r) => r?.status === 'updated' || r?.status === 'ended')) {
-          void go(route, { fromBack: true });
+          void go({ name: 'servers' });
         }
       });
       state.teardown = teardown;
-      state.back = () => goGateBack(fallback);
+      state.back = () => stepBackInSwitchPath('servers');
       return;
     }
     case 'localGate': {
       state.screen = 'GATE';
-      const fallback = route.returnToSession && sync.signedIn ? { name: 'v35' } : { name: 'welcome' };
-      const backTarget = () => { goGateBack(fallback); };
+      const backTarget = () => { stepBackInSwitchPath('localGate'); };
       const teardown = screenLocalAccountsGate({
         mount,
-        activeLocalUserId: sync.localMode ? sync.user?.userId : null,
+        activeLocalUserId: activeSession?.localMode ? activeSession.userId : (sync.localMode ? sync.user?.userId : null),
+        activeSession,
+        onResumeActive,
         onBack: backTarget,
-        onRefreshGate: () => void go(route, { fromBack: true }),
+        onRefreshGate: () => void go({ name: 'localGate' }),
         onSelectLocalAccount: (acc) => enterLocalAccountAndGoHome(acc),
       });
       state.teardown = teardown;
-      state.back = () => goGateBack(fallback);
+      state.back = () => stepBackInSwitchPath('localGate');
       return;
     }
     case 'savedAccounts': {
       state.screen = 'GATE';
-      const fallback = sync.signedIn ? { name: 'v35' } : { name: 'welcome' };
-      const backTarget = () => { goGateBack(fallback); };
+      const backTarget = () => { stepBackInSwitchPath('savedAccounts'); };
       const teardown = screenSavedAccountsGate({
         mount,
-        activeServerId: sync.localMode ? null : (sync.serverId || DEFAULT_SERVER_ID),
-        activeUserId: sync.user?.userId ?? null,
+        activeServerId: activeSession ? (activeSession.localMode ? null : activeSession.serverId) : (sync.localMode ? null : (sync.serverId || DEFAULT_SERVER_ID)),
+        activeUserId: activeSession?.userId ?? sync.user?.userId ?? null,
+        activeSession,
+        onResumeActive,
         onBack: backTarget,
-        onRefreshGate: () => void go(route, { fromBack: true }),
-        onAddAccountToQuickSwitch: () => void go({ name: 'servers', returnToSession: route.returnToSession }),
+        onRefreshGate: () => void go({ name: 'savedAccounts' }),
+        onAddAccountToQuickSwitch: () => {
+          switchFlow = { ...(switchFlow ?? { activeSession }), fromSavedAccounts: true };
+          void go({ name: 'servers' });
+        },
         onSelectLocalAccount: (acc) => enterLocalAccountAndGoHome(acc),
         onSelectCloudAccount: async (item) => {
           const srv = getSavedServer(item.serverId);
@@ -2046,12 +2130,12 @@ async function go(route, { fromBack = false } = {}) {
           } catch {
             // إذا كان الحساب محميًا بـPIN أو كلمة مرور نفتح بوابة ذلك الخادم على نفس الحساب
             setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: srv.id, accountId: null });
-            await go({ name: 'gate', server: srv, returnToSession: route.returnToSession });
+            await go({ name: 'gate', server: srv });
           }
         },
       });
       state.teardown = teardown;
-      state.back = () => goGateBack(fallback);
+      state.back = () => stepBackInSwitchPath('savedAccounts');
       return;
     }
     case 'safeExit': {
@@ -2076,23 +2160,24 @@ async function go(route, { fromBack = false } = {}) {
         onOpenServers: () => void go({ name: 'servers' }),
       });
       state.teardown = teardown;
-      state.back = () => goGateBack({ name: 'welcome' });
+      state.back = () => stepBackInSwitchPath('safeExit');
       return;
     }
     case 'gate': {
       state.screen = 'GATE';
       const activeSrv = route.server || getSavedServer(sync.serverId || getResidency().serverId);
-      const fallback = route.returnToSession && sync.signedIn ? { name: 'v35' } : { name: 'servers' };
       const teardown = await screenAccounts({
         sync,
         mount,
-        onBack: () => { goGateBack(fallback); },
+        activeSession,
+        onResumeActive,
+        onBack: () => { stepBackInSwitchPath('gate'); },
         onExitServer: () => void handleExplicitServerExit(),
         onSignedIn: (user) => enterServerAccountAndGoHome(activeSrv, user),
         onLocal: () => go({ name: 'localGate' }),
       });
       state.teardown = teardown;
-      state.back = () => goGateBack(fallback);
+      state.back = () => stepBackInSwitchPath('gate');
       return;
     }
     case 'local':

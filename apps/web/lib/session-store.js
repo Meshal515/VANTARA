@@ -74,6 +74,22 @@ export function createSessionStore(serverId = null) {
       writes = saved.catch(() => false);
       return saved;
     },
+    clearDevice() {
+      const cleared = writes.then(async () => {
+        const db = await database();
+        if (!db) return true;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction('session', 'readwrite');
+            tx.objectStore('session').delete('device');
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = tx.onabort = () => resolve(false);
+          } catch { resolve(false); }
+        });
+      });
+      writes = cleared.catch(() => false);
+      return cleared;
+    },
   };
 }
 

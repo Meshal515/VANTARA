@@ -159,6 +159,8 @@ export async function screenAccounts({
   onLocal = null,
   onBack = null,
   onExitServer = null,
+  activeSession = null,
+  onResumeActive = null,
 }) {
   // جلب القائمة أولًا؛ عند عدم الاتصال نعرض رسالة هادئة مع خيار محلي أو رجوع
   let accounts = [];
@@ -176,6 +178,8 @@ export async function screenAccounts({
       emptyTitle: 'تعذّر الوصول إلى الخادم',
       emptySubtitle: 'تحقّق من الاتصال بالإنترنت أو انتقل لوضعك المحلي.',
       onBack,
+      activeSession,
+      onResumeActive,
     });
     fallback.message.textContent = 'تعذّر الوصول إلى الخادم.';
     if (onLocal) {
@@ -225,6 +229,8 @@ export async function screenAccounts({
     onBack,
     backLabel: 'الخوادم',
     subActions,
+    activeSession,
+    onResumeActive,
     decorateCard(card, account) {
       if (account.active) card.append(el('span', 'gate-card__live'));
       if (account.pinDigits) {
@@ -542,6 +548,8 @@ export function screenServersGate({
   onFollowMigration = null,
   onBack = null,
   onRefreshGate = null,
+  activeSession = null,
+  onResumeActive = null,
 }) {
   const servers = listSavedServers();
   const startAt = Math.max(0, servers.findIndex((s) => s.id === activeServerId));
@@ -588,6 +596,8 @@ export function screenServersGate({
     onBack,
     backLabel: 'رجوع',
     subActions,
+    activeSession,
+    onResumeActive,
     decorateCard(card, srv) {
       if (srv.membershipStatus === 'ACTIVE' && srv.online !== false) {
         card.append(el('span', 'gate-card__live'));
@@ -680,6 +690,8 @@ export function screenLocalAccountsGate({
   onSelectLocalAccount,
   onBack = null,
   onRefreshGate = null,
+  activeSession = null,
+  onResumeActive = null,
 }) {
   const locals = listLocalAccounts();
   const startAt = Math.max(0, locals.findIndex((a) => a.userId === activeLocalUserId));
@@ -707,6 +719,8 @@ export function screenLocalAccountsGate({
     addLabel: 'إضافة حساب محلي',
     onBack,
     backLabel: 'رجوع',
+    activeSession,
+    onResumeActive,
     decorateCard(card, acc) {
       if (acc.userId === activeLocalUserId) {
         card.append(el('span', 'gate-card__current-tag', 'الحالي'));
@@ -721,10 +735,14 @@ export function screenLocalAccountsGate({
       ui.nameEl.textContent = acc.displayName;
       ui.statusEl.textContent = 'محليًا · على هذا الجهاز';
       ui.enter.disabled = false;
-      ui.enter.innerHTML = '<span>متابعة</span>';
+      ui.enter.innerHTML = acc.userId === activeLocalUserId ? '<span>متابعة الحساب النشط</span>' : '<span>متابعة</span>';
     },
     onChoose: async (acc) => {
       if (!acc) return;
+      if (acc.userId === activeLocalUserId && typeof onResumeActive === 'function') {
+        await onResumeActive();
+        return;
+      }
       if (acc.pinDigits && acc.pinHash) {
         pinPad({
           mode: 'enter',
@@ -763,6 +781,8 @@ export function screenSavedAccountsGate({
   onAddAccountToQuickSwitch = null,
   onBack = null,
   onRefreshGate = null,
+  activeSession = null,
+  onResumeActive = null,
 }) {
   const cloudItems = listQuickAccounts().map((acc) => ({
     ...acc,
@@ -804,6 +824,8 @@ export function screenSavedAccountsGate({
     onBack,
     backLabel: 'رجوع',
     subActions,
+    activeSession,
+    onResumeActive,
     decorateCard(card, item) {
       if (item.isCurrent) {
         card.append(el('span', 'gate-card__current-tag', 'الحالي'));
@@ -835,12 +857,16 @@ export function screenSavedAccountsGate({
           ? `${item.serverName} · انتهت العضوية`
           : item.serverName;
       ui.enter.disabled = item.kind === 'cloud' && item.membershipStatus === 'ENDED';
-      ui.enter.innerHTML = item.isCurrent ? '<span>متابعة</span>' : '<span>التبديل لهذا الحساب</span>';
+      ui.enter.innerHTML = item.isCurrent ? '<span>متابعة الحساب النشط</span>' : '<span>التبديل لهذا الحساب</span>';
       // زر «إزالة من القائمة» يظهر فقط للحسابات السحابية المضافة للاختصار (لا يحذف الحساب الحقيقي!)
       ui.subBar.hidden = item.kind !== 'cloud';
     },
     onChoose: async (item) => {
       if (!item) return;
+      if (item.isCurrent && typeof onResumeActive === 'function') {
+        await onResumeActive();
+        return;
+      }
       if (item.kind === 'local') {
         if (item.pinDigits && item.pinHash) {
           pinPad({

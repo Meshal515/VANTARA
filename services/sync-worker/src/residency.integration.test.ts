@@ -314,4 +314,115 @@ describe('حماية Bootstrap، وSnapshot، والانضمام، وطرد ال
     });
     expect(status2.json.memberToken).toBeUndefined();
   });
+
+  it('الأمان الجذري: منع تصعيد الصلاحيات تحت invite_auto ومنع تجاوز العضوية بكلمة المرور وتطهير رابط الصورة', async () => {
+    const { env, db } = makeEnv();
+    const boot = await req(env, '/v1/server/bootstrap', {
+      headers: { 'x-vantara-bootstrap-secret': BOOTSTRAP_SECRET },
+      body: {
+        serverId: 'srv-sec-1',
+        serverName: 'خادم محصّن',
+        serverAvatar: 'javascript:alert(1)',
+        username: 'secowner',
+        displayName: 'المالك',
+        deviceId: 'owner-sec-dev-0001',
+        deviceCredential: 'owner-sec-cred-00000000001',
+      },
+    });
+    expect(boot.res.status).toBe(200);
+    const ownerToken = boot.json.token as string;
+    const ownerUserId = boot.json.user.userId as string;
+
+    // 1) XSS avatarKey rejected cleanly (stored as null)
+    const pre = await req(env, '/v1/server/prejoin', { method: 'GET' });
+    expect(pre.json.avatarKey).toBeNull();
+
+    // 2) Owner sets password, updates joinPolicy to invite_auto, creates invite, and sets migration pointer
+    expect((await req(env, '/v1/account/password', {
+      headers: { authorization: `Bearer ${ownerToken}` },
+      body: { action: 'set', password: 'super-secret-password' },
+    })).res.status).toBe(200);
+
+    const metaUp = await req(env, '/v1/server/meta', {
+      headers: { authorization: `Bearer ${ownerToken}` },
+      body: {
+        name: 'خادم محدّث',
+        avatarKey: '/v1/media/clean-logo.webp',
+        joinPolicy: 'invite_auto',
+        migratedToUrl: 'https://new-server.workers.dev',
+      },
+    });
+    expect(metaUp.res.status).toBe(200);
+    expect(metaUp.json.avatarKey).toBe('/v1/media/clean-logo.webp');
+    expect(metaUp.json.migratedToUrl).toBe('https://new-server.workers.dev');
+
+    // 3) Outsider non-member device CANNOT bypass membership via POST /v1/session even with correct password!
+    const bypassAttempt = await req(env, '/v1/session', {
+      body: {
+        userId: ownerUserId,
+        deviceId: 'outsider-dev-9999',
+        deviceCredential: 'outsider-cred-000000000099',
+        password: 'super-secret-password',
+      },
+    });
+    expect(bypassAttempt.res.status).toBe(401);
+    expect(bypassAttempt.json.error).toBe('device_untrusted');
+
+    // 4) Create invite, join member device, create non-owner member account
+    const inv = await req(env, '/v1/server/invites', {
+      headers: { authorization: `Bearer ${ownerToken}` },
+      body: { maxUses: 2, expiresInHours: 24 },
+    });
+    expect(inv.res.status).toBe(200);
+    const joined = await req(env, '/v1/membership/request', {
+      body: { deviceId: 'member-sec-dev-0001', displayName: 'عضو عادي', inviteToken: inv.json.token },
+    });
+    expect(joined.json.status).toBe('APPROVED');
+
+    // Create a second member account and sign them in
+    const createAcc = await req(env, '/v1/accounts/create', {
+      headers: { authorization: `Bearer ${ownerToken}` },
+      body: { username: 'regularguy', displayName: 'عضو عادي' },
+    });
+    expect(createAcc.res.status).toBe(200);
+    const memberId = createAcc.json.account.userId as string;
+
+    // Trust member device via DB and sign in
+    const pendingJoin = await req(env, '/v1/membership/request', {
+      body: { deviceId: 'guest-pending-0002', displayName: 'ضيف منتظر' },
+    });
+    expect(pendingJoin.json.status).toBe('PENDING');
+
+    // Mint member token by setting password as owner? No, use pair/trust:
+    const reqDev = await req(env, '/v1/device/request', {
+      body: { deviceId: 'member-sec-dev-0001', deviceCredential: 'member-sec-cred-0000000001' },
+    });
+    expect(reqDev.res.status).toBe(200);
+    await req(env, '/v1/device/approve', {
+      headers: { authorization: `Bearer ${ownerToken}` },
+      body: { code: reqDev.json.code },
+    });
+    await req(env, '/v1/device/claim', {
+      body: { deviceId: 'member-sec-dev-0001', deviceCredential: 'member-sec-cred-0000000001' },
+    });
+    const memberSess = await req(env, '/v1/session', {
+      body: { userId: memberId, deviceId: 'member-sec-dev-0001', deviceCredential: 'member-sec-cred-0000000001' },
+    });
+    expect(memberSess.res.status).toBe(200);
+    const memberTokenJwt = memberSess.json.token as string;
+
+    // 5) Non-owner member MUST get 403 on listPending & decideMembershipRequest even when joinPolicy === 'invite_auto'!
+    const listAsMember = await req(env, '/v1/membership/pending', {
+      method: 'GET',
+      headers: { authorization: `Bearer ${memberTokenJwt}` },
+    });
+    expect(listAsMember.res.status).toBe(403);
+
+    const decideAsMember = await req(env, '/v1/membership/decide', {
+      headers: { authorization: `Bearer ${memberTokenJwt}` },
+      body: { requestId: pendingJoin.json.requestId, decision: 'approve' },
+    });
+    expect(decideAsMember.res.status).toBe(403);
+  });
 });
+
