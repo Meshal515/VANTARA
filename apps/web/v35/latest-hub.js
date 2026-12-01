@@ -227,6 +227,24 @@ export function mountMangaSourceSections(host, {
               retry: () => runner?.refreshSource?.(src.id),
               isActive: () => visible(),
             });
+            // بعد إعادة تشغيل التطبيق تبقى needsVerification في SQLite بينما يبدأ سجل pending الأصلي فارغًا:
+            // نجري فحصًا حيًا واحدًا للمصدر؛ إن نجح بالكوكيز المحفوظة اختفت الحالة تلقائيًا، وإلا سجّل تحديًا جديدًا ثم نفتح التحقق.
+            if (res?.missing && runner?.refreshSource) {
+              await runner.refreshSource(src.id).catch(() => null);
+              const afterProbe = sourceFeeds.get(src.id);
+              if (afterProbe && afterProbe.status !== SOURCE_STATES.VERIFICATION_REQUIRED && afterProbe.items?.length) {
+                res = { ok: true, state: 'verified' };
+              } else if (visible()) {
+                res = await sourceVerification.beginSource({
+                  host: afterProbe?.verificationHost || targetHost,
+                  domains: [src.domain, src.baseUrl, afterProbe?.verificationHost, targetHost].filter(Boolean),
+                  sourceId: src.id,
+                  sourceName: src.name || src.id,
+                  retry: () => runner?.refreshSource?.(src.id),
+                  isActive: () => visible(),
+                });
+              }
+            }
           } else if (targetHost && typeof sourceVerification?.begin === 'function') {
             res = await sourceVerification.begin(targetHost, { retry: () => runner?.refreshSource?.(src.id) });
           }

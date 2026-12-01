@@ -1,6 +1,8 @@
 package com.vantara.verification
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.WebSettings
@@ -10,6 +12,10 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * VANTARA Single-Process Multi-Profile Isolation + In-Memory PinGrant Vault.
@@ -31,6 +37,7 @@ object VantaraProfiles {
 
     private const val PREFS_NAME = "vantara_profiles_prefs"
     private const val KEY_ACTIVE_SCOPE = "active_scope"
+    private const val PROFILE_RESOLVE_TIMEOUT_MS = 5_000L
 
     @Volatile
     private var appContext: Context? = null
@@ -38,17 +45,67 @@ object VantaraProfiles {
     @Volatile
     private var activeScope: String = DEFAULT_ACCOUNT_SCOPE
 
+    @Volatile
+    private var hydrated = false
+
+    /**
+     * ProfileStore.getInstance()/getOrCreateProfile() are @UiThread in androidx.webkit,
+     * while OkHttp's AndroidCookieJar runs on background dispatcher threads.
+     * Caching each profile's CookieManager (and dispatching cache misses to the Main Looper)
+     * guarantees OkHttp ALWAYS reads/writes the account-scoped Chromium profile instead of
+     * silently falling back to the "Default" CookieManager when called off the UI thread.
+     */
+    private val profileCookieManagers = ConcurrentHashMap<String, CookieManager>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val scopeListeners = CopyOnWriteArraySet<(String, String) -> Unit>()
+
+    fun onScopeChanged(listener: (previous: String, current: String) -> Unit) {
+        scopeListeners.add(listener)
+    }
+
+    fun removeScopeListener(listener: (previous: String, current: String) -> Unit) {
+        scopeListeners.remove(listener)
+    }
+
+    private fun syncRuntimeHostScope(scope: String) {
+        runCatching {
+            val hostClass = Class.forName("com.vantara.runtime.RuntimeHost")
+            val companion = hostClass.getField("Companion").get(null)
+            companion.javaClass.getMethod("setActiveAccountScope", String::class.java)
+                .invoke(companion, scope)
+        }
+    }
+
+    private fun prewarmProfile(profileName: String) {
+        if (!multiProfileSupported()) return
+        if (profileCookieManagers.containsKey(profileName)) return
+        val resolve = Runnable {
+            runCatching {
+                val cm = ProfileStore.getInstance().getOrCreateProfile(profileName).cookieManager
+                profileCookieManagers[profileName] = cm
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            resolve.run()
+        } else {
+            mainHandler.post(resolve)
+        }
+    }
+
     fun hydrate(context: Context) {
         val app = context.applicationContext ?: context
         appContext = app
-        if (activeScope == DEFAULT_ACCOUNT_SCOPE) {
+        if (!hydrated || activeScope == DEFAULT_ACCOUNT_SCOPE) {
             val saved = runCatching {
                 app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_ACTIVE_SCOPE, null)
             }.getOrNull()
             if (!saved.isNullOrBlank()) {
                 activeScope = normalizeScope(saved)
             }
+            hydrated = true
         }
+        syncRuntimeHostScope(activeScope)
+        prewarmProfile(tachiyomiProfileName(activeScope))
     }
 
     fun activeAccountScope(): String = activeScope
@@ -58,14 +115,20 @@ object VantaraProfiles {
         val normalized = normalizeScope(scope)
         val previous = activeScope
         activeScope = normalized
+        hydrated = true
         runCatching {
-            appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val editor = appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 ?.edit()
                 ?.putString(KEY_ACTIVE_SCOPE, normalized)
-                ?.apply()
+            if (previous != normalized) editor?.commit() else editor?.apply()
         }
+        syncRuntimeHostScope(normalized)
+        prewarmProfile(tachiyomiProfileName(normalized))
         if (previous != normalized) {
             PinGrantVault.revokeAll()
+            for (listener in scopeListeners) {
+                runCatching { listener(previous, normalized) }
+            }
         }
     }
 
@@ -86,8 +149,28 @@ object VantaraProfiles {
 
     fun cookieManagerForProfile(profileName: String): CookieManager {
         if (multiProfileSupported()) {
-            val profile = runCatching { ProfileStore.getInstance().getOrCreateProfile(profileName) }.getOrNull()
-            if (profile != null) return profile.cookieManager
+            profileCookieManagers[profileName]?.let { return it }
+            val resolved: CookieManager? = if (Looper.myLooper() == Looper.getMainLooper()) {
+                runCatching { ProfileStore.getInstance().getOrCreateProfile(profileName).cookieManager }.getOrNull()
+            } else {
+                val ref = AtomicReference<CookieManager?>(null)
+                val latch = CountDownLatch(1)
+                val posted = mainHandler.post {
+                    try {
+                        ref.set(runCatching { ProfileStore.getInstance().getOrCreateProfile(profileName).cookieManager }.getOrNull())
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+                if (posted) {
+                    runCatching { latch.await(PROFILE_RESOLVE_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
+                }
+                ref.get()
+            }
+            if (resolved != null) {
+                profileCookieManagers[profileName] = resolved
+                return resolved
+            }
         }
         return CookieManager.getInstance()
     }
@@ -96,8 +179,22 @@ object VantaraProfiles {
         cookieManagerForProfile(tachiyomiProfileName(scope))
 
     fun deleteProfile(profileName: String): Boolean {
+        profileCookieManagers.remove(profileName)
         if (!multiProfileSupported()) return false
-        return runCatching { ProfileStore.getInstance().deleteProfile(profileName) }.getOrDefault(false)
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return runCatching { ProfileStore.getInstance().deleteProfile(profileName) }.getOrDefault(false)
+        }
+        val ref = AtomicReference(false)
+        val latch = CountDownLatch(1)
+        val posted = mainHandler.post {
+            try {
+                ref.set(runCatching { ProfileStore.getInstance().deleteProfile(profileName) }.getOrDefault(false))
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (posted) runCatching { latch.await(PROFILE_RESOLVE_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
+        return ref.get()
     }
 
     /**
