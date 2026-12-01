@@ -45,18 +45,45 @@ export function tierFromId(sourceId) {
   return /\.extension\.ar\./i.test(base) ? ARABIC : MIXED;
 }
 
+const TIER_CACHE_KEY = 'vantara.sourceTiers.v1';
 const tiers = new Map();
 const langs = new Map();
 
+function hydrateCachedTiers() {
+  try {
+    const raw = globalThis.localStorage?.getItem(TIER_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return;
+    for (const [id, entry] of Object.entries(parsed)) {
+      if (!id || !entry || typeof entry !== 'object') continue;
+      if ([ARABIC, FOREIGN, MIXED, BLOCKED].includes(entry.t)) tiers.set(id, entry.t);
+      if (typeof entry.l === 'string' && entry.l) langs.set(id, entry.l);
+    }
+  } catch { /* تخزين غير متاح */ }
+}
+hydrateCachedTiers();
+
+function persistCachedTiers() {
+  try {
+    const obj = {};
+    for (const [id, t] of tiers) obj[id] = { t, ...(langs.has(id) ? { l: langs.get(id) } : {}) };
+    globalThis.localStorage?.setItem(TIER_CACHE_KEY, JSON.stringify(obj));
+  } catch { /* تخزين ممتلئ */ }
+}
+
 /** يحفظ تصنيف ولغة مصادر هذا الجهاز من بيان المحرك الأصلي. */
 export function noteSourceTiers(list) {
+  let changed = false;
   for (const source of list ?? []) {
     if (!source?.id) continue;
     const id = String(source.id);
-    tiers.set(id, sourceTier(source));
+    const t = sourceTier(source);
+    if (tiers.get(id) !== t) { tiers.set(id, t); changed = true; }
     const l = normLang(source.lang, id);
-    if (l) langs.set(id, l);
+    if (l && langs.get(id) !== l) { langs.set(id, l); changed = true; }
   }
+  if (changed) persistCachedTiers();
 }
 
 /** تصنيف مصدر: من بيانه الفعلي إن عرفه الجهاز، وإلا من معرّفه بتشدد. */
@@ -115,4 +142,8 @@ export const searchable = (sourceId) => { const t = tierOf(sourceId); return t =
 export const enrichOnly = (sourceId) => tierOf(sourceId) === MIXED;
 
 /** للاختبارات. */
-export function _resetSourceTiers() { tiers.clear(); langs.clear(); }
+export function _resetSourceTiers() {
+  tiers.clear();
+  langs.clear();
+  try { globalThis.localStorage?.removeItem(TIER_CACHE_KEY); } catch {}
+}

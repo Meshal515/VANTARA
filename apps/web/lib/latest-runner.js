@@ -7,6 +7,7 @@
  * - الخيطان (1 و2) يبقيان للـ«الكل» والجماعات فقط، وتعطل الخادم لا يؤثر إطلاقًا على العمل المحلي.
  */
 import { normalizeTitle } from './catalog.js';
+import { adultSource, adultTitle, isBlockedKey } from './adult-filter.js';
 import { isSafeItemForLatest, noteSourceTiers } from './source-policy.js';
 import * as manga from './extension-engine.js';
 import { animeProviders, mangaProviders } from '../addons/latest-providers.js';
@@ -19,13 +20,30 @@ export const SIGNALS_MS = 5 * 60_000;
 const PUSH_DEBOUNCE_MS = 2_000;
 
 export function latestIdentity(p, item) {
-  if (p.section !== 'manga') return null;
-  const key = normalizeTitle(item?.title);
-  return key ? `ext:${key}` : null;
+  if (p?.section === 'manga') {
+    const key = normalizeTitle(item?.title);
+    return key ? `ext:${key}` : null;
+  }
+  // الأنمي والسينما لهما هوية رسمية موحدة (AniList `al:<id>` وCinemeta `tt<id>`):
+  // نعيد الهوية الرسمية فقط إن وُجدت صراحة على العنصر دون اختلاق مفتاح عنواني يفسد أنظمتهما الحالية.
+  const ref = item?.ref ?? item;
+  const directWork = typeof item?.work === 'string' ? item.work.trim() : '';
+  if (/^(?:al:\d+|tt\d+)$/i.test(directWork)) return directWork.toLowerCase();
+  const alId = item?.anilistId ?? ref?.anilistId ?? ref?.alId;
+  if (Number.isInteger(Number(alId)) && Number(alId) > 0 && p?.section === 'anime') {
+    return `al:${Number(alId)}`;
+  }
+  const imdb = String(item?.imdbId ?? ref?.imdbId ?? '').trim().toLowerCase();
+  if (/^tt\d+$/.test(imdb)) return imdb;
+  return null;
 }
 
 export function latestAllowed(p, item) {
-  if (p.section !== 'manga') return true;
+  if (adultSource({ id: p?.key }) || adultTitle(item?.title)) return false;
+  if (p?.section !== 'manga') {
+    const work = latestIdentity(p, item);
+    return !(work && isBlockedKey(work));
+  }
   const key = normalizeTitle(item?.title);
   return isSafeItemForLatest(p.key, item, key ? `ext:${key}` : null);
 }
@@ -164,7 +182,16 @@ export function startLatestRunner({
       const fetchedAt = Number(snap?.fetchedAt ?? prof?.lastSuccessAt ?? 0);
       const isStale = Boolean(items.length && prof?.nextDueAt && nowTs > prof.nextDueAt);
 
-      if (prof?.needsVerification) {
+      if (prof?.unsupportedLatest || prof?.lastStatus === 'unsupported') {
+        out.set(id, {
+          items: [],
+          allItems: [],
+          totalItems: 0,
+          fetchedAt,
+          status: 'unsupported',
+          verificationHost: null,
+        });
+      } else if (prof?.needsVerification) {
         out.set(id, {
           items: items.slice(0, 4),
           allItems: items,
@@ -213,15 +240,16 @@ export function startLatestRunner({
   return {
     stop() {
       stopped = true;
+      engine.abort?.();
       clearTimer(timer);
       clearTimer(pushTimer);
       clearTimer(signalsTimer);
       doc?.removeEventListener?.('visibilitychange', onVisible);
     },
-    runNow: async (opts) => { current = await providers(); return engine.runCycle(opts); },
+    runNow: async (opts) => { if (stopped) return null; current = await providers(); return engine.runCycle(opts); },
     manualRefresh,
     refreshSource,
-    observe: (payload) => engine.observeLocal(payload),
+    observe: (payload) => (stopped ? Promise.resolve([]) : engine.observeLocal(payload)),
     getCachedSourceFeeds,
     onSourceUpdate: engine.onSourceUpdate,
     onEvents: engine.onEvents,

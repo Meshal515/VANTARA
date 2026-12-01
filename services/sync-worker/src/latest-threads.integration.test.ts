@@ -66,4 +66,16 @@ describe('إشارات الأصحاب', () => {
     const res = await worker.fetch(new Request('https://sync.test/v1/latest/signals'), env, ctx);
     expect(res.status).toBe(401);
   });
+  it('#22 يتجاوز صف JSON تالف دون 500 ولا يحسب تحديث أحداث موجودة كحصة جديدة', async () => {
+    const { env, db } = testEnv();
+    await call(env, A, '/v1/latest/backup/events', 'POST', { events: [{ id: 'ok-1', at: 1000, title: 'Valid' }] });
+    db.prepare('INSERT INTO latest_backup_events (user_id, event_id, payload, at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run(A, 'corrupt-row', '{not-valid-json', 1001, 1001);
+    const get = await call(env, A, '/v1/latest/backup');
+    expect(get.status).toBe(200);
+    expect(get.body.payload.events.map((e: { id: string }) => e.id)).toEqual(['ok-1']);
+    const upd = await call(env, A, '/v1/latest/backup/events', 'POST', { events: [{ id: 'ok-1', at: 1005, title: 'Updated' }] });
+    expect(upd.status).toBe(200);
+    expect(upd.body.events).toBe(1);
+  });
 });

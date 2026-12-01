@@ -8,6 +8,8 @@
  *    المصدر مثبتًا هنا يتخطى الكاشف فحص هذا العمل منه لفترة، فلا يُطرق الموقع مرتين.
  */
 import { raiseMarks } from './latest-migrate.js';
+import { adultSource, adultTitle, isBlockedKey } from './adult-filter.js';
+import { BLOCKED, MIXED, isLatestSafeSource, tierOf } from './source-policy.js';
 
 const BACKUP_KEY = 'backup.events';
 /** معرّفات ما كشفه هذا الجهاز ولم يُرفع بعد (رفع تفاضلي: الجديد فقط، لا النسخة كلها بعد كل دورة). */
@@ -19,21 +21,48 @@ export const FRIEND_FRESH_MS = 2 * 3_600_000;
 const compact = (e) => ({ id: e.id, work: e.work, section: e.section, kind: e.kind, season: e.season ?? null, number: e.number ?? null, title: e.title, at: e.at, publishedAt: e.publishedAt ?? null, firstSeenAt: e.firstSeenAt ?? e.at, sources: (e.sources ?? []).map((s) => ({ s: s.s })) });
 const signalKey = (s) => `${s.eventId}\u0000${s.sourceId}`;
 
+/** فحص أمان حدث قبل الحفظ أو الاستعادة أو البث: يحجب الكبار/الإباحية والمصادر المحجوبة أو MIXED المصرح بها. */
+export function sanitizeSafeEvent(e, { strictSource = false } = {}) {
+  if (!e || typeof e !== 'object') return null;
+  if (adultTitle(e.title) || isBlockedKey(e.work)) return null;
+  if (!Array.isArray(e.sources)) return e;
+  const safeSources = e.sources.filter((src) => {
+    const id = src?.s;
+    if (!id) return false;
+    if (adultSource({ id })) return false;
+    if (e.section === 'manga') {
+      const t = tierOf(id);
+      if (t === BLOCKED) return false;
+      if (strictSource && !isLatestSafeSource(id)) return false;
+      if (!strictSource && t === MIXED && /@|mangadex/i.test(String(id))) return false;
+    }
+    return true;
+  });
+  if (e.sources.length > 0 && safeSources.length === 0) return null;
+  return safeSources.length === e.sources.length ? e : { ...e, sources: safeSources };
+}
+
 /**
  * يُنادى بالأحداث التي أنشأها الكاشف المحلي: تُحفظ للنسخة وتُعلَّم للرفع وتُنشر إشارةً. لا تقليم صامت: كان سقف 1500
  * حدث يمحو الأقدم، و`slice(-500)` يسقط إشارات تراكمت والجهاز بلا شبكة.
+ * أحداث التأسيس الأولي (`observedAdvance === false`) لا تُبث إشارات للأصحاب كأنها تحديثات حية جديدة.
  */
 export async function recordLocalEvents(store, events) {
   if (!events?.length) return;
+  const safe = events.map((e) => sanitizeSafeEvent(e)).filter(Boolean);
+  if (!safe.length) return;
   const have = (await store.getMeta(BACKUP_KEY)) ?? [];
   const byId = new Map(have.map((e) => [e.id, e]));
-  for (const e of events) byId.set(e.id, compact(e));
+  for (const e of safe) byId.set(e.id, compact(e));
   await store.setMeta(BACKUP_KEY, [...byId.values()].sort((a, b) => b.at - a.at));
   const pending = new Set((await store.getMeta(PENDING_KEY)) ?? []);
-  for (const e of events) pending.add(e.id);
+  for (const e of safe) pending.add(e.id);
   await store.setMeta(PENDING_KEY, [...pending]);
+  // بث إشارات الأصحاب للأحداث المرصودة الحقيقية فقط — ممنوع بث أحداث التأسيس/الاستلحاق كأنها فصول نزلت الآن
+  const liveAdvance = safe.filter((e) => e.observedAdvance !== false);
+  if (!liveAdvance.length) return;
   const queue = (await store.getMeta('signals.outbox')) ?? [];
-  const fresh = events.map((e) => ({ eventId: e.id, work: e.work, section: e.section, kind: e.kind, season: e.season ?? null, number: e.number, title: e.title, sourceId: e.sources?.[0]?.s, at: e.at })).filter((s) => s.sourceId);
+  const fresh = liveAdvance.map((e) => ({ eventId: e.id, work: e.work, section: e.section, kind: e.kind, season: e.season ?? null, number: e.number, title: e.title, sourceId: e.sources?.[0]?.s, at: e.at })).filter((s) => s.sourceId);
   const outbox = new Map([...queue, ...fresh].map((s) => [signalKey(s), s]));
   await store.setMeta('signals.outbox', [...outbox.values()]);
 }
@@ -78,16 +107,22 @@ export async function pushThreads(store, send) {
 
 /**
  * يستعيد نسخة الحساب مرة لكل تثبيت (بعد الهجرة)، صفحة صفحة حتى آخرها: ما رفعته كل أجهزة الحساب مدموجًا بالمعرّف،
- * والصف القديم معه. مثبّتة ولا تغيّر وقت حدث موجود.
+ * والصف القديم معه. مثبّتة ولا تغيّر وقت حدث موجود، وتمر ببوابة SAFE الإلزامية قبل الحفظ.
  */
-export async function restoreBackup(store, send) {
+export async function restoreBackup(store, send, { allow = null } = {}) {
   if (await store.getMeta('backup.restored')) return { restored: 0, skipped: true };
   const all = new Map();
   let after = '';
   for (let page = 0; page < 200; page++) {
     const res = await send(`/v1/latest/backup${after ? `?after=${encodeURIComponent(after)}` : ''}`);
     if (res?.status !== 200) return { restored: 0, ok: false };
-    for (const e of Array.isArray(res.body?.payload?.events) ? res.body.payload.events : []) if (e?.id) all.set(e.id, e);
+    for (const raw of Array.isArray(res.body?.payload?.events) ? res.body.payload.events : []) {
+      if (!raw?.id) continue;
+      const e = sanitizeSafeEvent(raw);
+      if (!e) continue;
+      if (typeof allow === 'function' && !allow(e)) continue;
+      all.set(e.id, e);
+    }
     if (!res.body?.next) break;
     after = res.body.next;
   }
@@ -105,7 +140,7 @@ export async function restoreBackup(store, send) {
 }
 
 /**
- * يسحب إشارات الأصحاب الجديدة. تُقبل كلها ما دامت تمر على `allow(section, sourceId, title)` (سياسة هذا الجهاز)، مثبتًا
+ * يسحب إشارات الأصحاب الجديدة. تُقبل كلها ما دامت تمر على `allow(section, sourceId, title)` وبوابة SAFE، مثبتًا
  * كان مصدرها أو لا. ما يُقبل يصير حدثًا ويُعلَّم «طازجًا» فيتخطاه الكاشف إن كان المصدر مثبتًا هنا.
  */
 export async function pullSignals(store, send, { allow = () => true, now = Date.now() } = {}) {
@@ -114,7 +149,12 @@ export async function pullSignals(store, send, { allow = () => true, now = Date.
     const res = await send(`/v1/latest/signals?after=${after}`);
     if (res?.status !== 200 || !Array.isArray(res.body?.signals)) break;
     const list = res.body.signals;
-    const ok = list.filter((s) => allow(s.section, s.sourceId, s.title));
+    const ok = list.filter((s) =>
+      !adultTitle(s?.title)
+      && !isBlockedKey(s?.work)
+      && !adultSource({ id: s?.sourceId })
+      && allow(s.section, s.sourceId, s.title),
+    );
     rejected += list.length - ok.length;
     if (ok.length) {
       const events = ok.map((s) => ({ id: s.eventId, work: s.work, section: s.section, kind: s.kind, season: s.season, number: s.number, title: s.title, at: Math.min(s.at, now), firstSeenAt: Math.min(s.at, now), sources: [{ s: s.sourceId }] }));

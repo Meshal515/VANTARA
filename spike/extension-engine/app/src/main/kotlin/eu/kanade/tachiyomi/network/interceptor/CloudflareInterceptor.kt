@@ -334,12 +334,9 @@ class CloudflareInterceptor(
         val cookieUrl = request.url
         val userAgent = request.header("User-Agent") ?: defaultUserAgentProvider()
         // حلقة فشل التحقق: cf_clearance منتهٍ ما زال في المخزن كان يجعل isBypassed() صحيحًا فورًا فيُعلن «نجح»
-        // ثم يُرفض الطلب من جديد بلا نهاية. الطلب الذي وصل هنا حمل هذا الكوكي ورُفض، فهو منتهٍ يقينًا: نحذف
-        // cf_clearance وحده (كما يفعل Mihon) ونعدّ النجاح ظهور قيمة جديدة فقط. كوكيز الدخول والجلسة لا تُمس.
-        val staleClearance = clearanceValue(cookieUrl)
-        if (dropStale && staleClearance != null) {
-            runCatching { cookieManager.remove(cookieUrl, COOKIE_NAMES, 0) }
-        }
+        // ثم يُرفض الطلب من جديد بلا نهاية. لا نحذف كوكيز المضيف في الاعتراض الصامت، ونعدّ النجاح ظهور قيمة
+        // cf_clearance جديدة تخالف القيمة المرفوضة (`staleClearance`) بعد أن يستبدلها Cloudflare بـSet-Cookie.
+        val staleClearance = if (dropStale) clearanceValue(cookieUrl) else null
         Log.i(TAG, "Solving Cloudflare clearance via $rootUrl")
 
         fun isBypassed(): Boolean = clearanceValue(cookieUrl).let { it != null && it != staleClearance }

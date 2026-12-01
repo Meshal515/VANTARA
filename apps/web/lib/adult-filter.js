@@ -22,7 +22,7 @@ const ADULT_GENRES = new Set([
 ]);
 
 /** كلمات في العنوان لا تحتمل إلا محتوى الكبار. */
-const ADULT_TITLE = /(?:^|[^\p{L}\p{N}])(?:hentai|nsfw|r[\s-]?18|18\s?\+|\+\s?18|uncensored|smut|yaoi|هنتاي|للكبار)(?=$|[^\p{L}\p{N}])/iu;
+const ADULT_TITLE = /(?:^|[^\p{L}\p{N}])(?:hentai|nsfw|r[\s-]?18|18\s?\+|\+\s?18|uncensored|smut|yaoi|pornhwa|manhwa[\s._-]?18|boys[\s._-]?love|girls[\s._-]?love|هنتاي|ياوي|للكبار)(?=$|[^\p{L}\p{N}])/iu;
 
 const tags = (genre) =>
   (Array.isArray(genre) ? genre : String(genre ?? '').split(/[,،;|/·•]/))
@@ -33,17 +33,32 @@ export const adultGenre = (genre) => tags(genre).some((t) => ADULT_GENRES.has(t)
 export const adultTitle = (title) => ADULT_TITLE.test(String(title ?? ''));
 /**
  * مصدر متخصص في الإباحية (قرار المالك، 16 نوفمبر): يختفي كليًا، لا رسالة حجب. المصدر العام الذي فيه بعض هذه
- * الأعمال (موسوم NSFW في مستودعه مثل MangaDex) يبقى، وأعماله تُفلتر بـ[adultManga]. الحكم من اسم المصدر وحزمته فقط.
+ * الأعمال (موسوم NSFW في مستودعه مثل MangaDex) يبقى، وأعماله تُفلتر بـ[adultManga]. الحكم من اسم المصدر وحزمته ونطاقه.
  */
-const ADULT_SOURCE = /(?:^|[^a-z0-9])(?:hentai|nhentai|porn|pornhwa|xxx|nsfw|smut|erotic|erotica|doujin|doujinshi|goon|gooner|yaoi|yuri|boys[\s._-]?love|girls[\s._-]?love|bl[\s._-]?(?:manhwa|manga|scans?)|gl[\s._-]?(?:manhwa|manga|scans?)|r[\s._-]?18|18\s?\+|\+\s?18|manhwa[\s._-]?18|manga[\s._-]?18|bato[\s._-]?18|hitomi|pururin|luscious|tsumino|8muses|myreadingmanga|manytoon|multporn|hiperdex|toonily|mangahentai|imhentai|koharu|anchira|هنتاي|للكبار|إباحي|اباحي)(?:$|[^a-z0-9])|(?:hentai|nhentai|pornhwa|multporn|hiperdex|toonily|manytoon|imhentai|manhwa18|manga18)/iu;
+const ADULT_SOURCE = /(?:^|[^a-z0-9])(?:hentai|nhentai|porn|pornhwa|xxx|nsfw|smut|erotic|erotica|doujin|doujinshi|goon|gooner|yaoi|yuri|boys[\s._-]?love|girls[\s._-]?love|bl[\s._-]?(?:manhwa|manga|scans?)|gl[\s._-]?(?:manhwa|manga|scans?)|r[\s._-]?18|18\s?\+|\+\s?18|manhwa[\s._-]?18|manga[\s._-]?18|bato[\s._-]?18|hitomi|pururin|luscious|tsumino|8muses|myreadingmanga|manytoon|multporn|hiperdex|toonily|mangahentai|imhentai|koharu|anchira|manhwaclan|mangadistrict|omega[\s._-]?scans?|vyvymanga|هنتاي|للكبار|إباحي|اباحي)(?:$|[^a-z0-9])|(?:hentai|nhentai|pornhwa|multporn|hiperdex|toonily|manytoon|imhentai|manhwa18|manga18|myreadingmanga|luscious|tsumino|pururin)/iu;
+const hostOfUrl = (v) => {
+  if (typeof v !== 'string' || !v.trim()) return null;
+  try { return new URL(/^https?:/i.test(v) ? v : `https://${v}`).hostname.toLowerCase(); } catch { return v; }
+};
 export const adultSource = (source) => {
   if (!source) return false;
   const warn = String(source.warning ?? '').toUpperCase();
   if (warn === 'NSFW' || warn === 'ADULT' || warn === 'BLOCKED') return true;
   const rating = String(source.rating ?? source.contentRating ?? '').toLowerCase();
   if (rating === 'nsfw' || rating === 'adult' || rating === 'pornographic' || rating === 'erotica' || rating === '18+') return true;
-  return [source.name, source.label, source.pkg, source.packageName, source.id]
-    .some((v) => typeof v === 'string' && ADULT_SOURCE.test(v));
+  const fields = [
+    source.name,
+    source.label,
+    source.pkg,
+    source.packageName,
+    source.id,
+    source.domain,
+    source.baseUrl,
+    source.homepage,
+    source.url,
+    hostOfUrl(source.domain ?? source.baseUrl ?? source.homepage ?? source.url),
+  ];
+  return fields.some((v) => typeof v === 'string' && ADULT_SOURCE.test(v));
 };
 
 /**

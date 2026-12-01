@@ -19,8 +19,10 @@
  */
 import { JUMP, decide, eventId, isAbove } from './update-decision.js';
 import { isSourceChallenge } from './source-verification.js';
+import { normalizeTitle } from './catalog.js';
 
 export const SLOW_HOST_MS = 1_500;
+export const MAX_CARRY = 1_500;
 export const PLAN_600_DEFAULTS = Object.freeze({
   SOFT_TARGET_WORKS: 600,
   MAX_EXPAND_PAGES: 3,
@@ -48,7 +50,7 @@ export const LATEST_SLA = Object.freeze({
 
 const LOCKED_CHAPTER_RE = /\b(?:vip|locked|paid|coin|coins|premium|early\s*access)\b|(?:مقفل|مدفوع|حصري)/i;
 const unitKey = (u) => `${u.season ?? 0}:${u.number}`;
-const identityKey = (title) => String(title ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const identityKey = (title) => normalizeTitle(title) || String(title ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 export function isLockedUnit(unit) {
   if (!unit || typeof unit !== 'object') return false;
@@ -139,6 +141,48 @@ function isVerificationError(err) {
   return isSourceChallenge(err);
 }
 
+function isUnsupportedLatestError(err) {
+  const code = String(err?.code ?? '').toUpperCase();
+  if (code === 'CAPABILITY_UNSUPPORTED' || code === 'UNSUPPORTED_CAPABILITY') return true;
+  const msg = String(err?.message ?? '');
+  return /not implemented|does not support latest|unsupported operation|لا يدعم آخر التحديثات|لا يدعم هذه الوظيفة/i.test(msg);
+}
+
+/** خلط عادل بين المصادر داخل كل مستوى أولوية حتى لا تبتلع المصادر الأولى ميزانية الفصول عند وجود عشرات المصادر. */
+function interleaveCandidates(list) {
+  if (list.length <= 1) return list;
+  const byPriority = new Map();
+  for (const c of list) {
+    const p = Number.isFinite(c.priority) ? c.priority : 9;
+    if (!byPriority.has(p)) byPriority.set(p, []);
+    byPriority.get(p).push(c);
+  }
+  const out = [];
+  for (const p of [...byPriority.keys()].sort((a, b) => a - b)) {
+    const group = byPriority.get(p);
+    const queues = new Map();
+    for (const c of group) {
+      const k = c.p?.key ?? c.key ?? '';
+      if (!queues.has(k)) queues.set(k, []);
+      queues.get(k).push(c);
+    }
+    for (const q of queues.values()) q.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+    const keys = [...queues.keys()];
+    let progress = true;
+    while (progress) {
+      progress = false;
+      for (const k of keys) {
+        const q = queues.get(k);
+        if (q.length) {
+          out.push(q.shift());
+          progress = true;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function extractVerificationHost(err, fallbackHost = null) {
   const raw = err?.data?.verificationHost
     ?? err?.verificationHost
@@ -169,6 +213,7 @@ export function createLatestEngine({
   minNewYieldRatio = PLAN_600_DEFAULTS.MIN_NEW_YIELD_RATIO,
 }) {
   let running = null;
+  let aborted = false;
   const sourceListeners = new Set();
   const eventListeners = new Set();
   const progressListeners = new Set();
@@ -178,13 +223,15 @@ export function createLatestEngine({
   if (typeof onProgress === 'function') progressListeners.add(onProgress);
 
   const emitSource = (payload) => {
+    if (aborted) return;
     for (const fn of sourceListeners) { try { fn(payload); } catch {} }
   };
   const emitEvents = async (events) => {
-    if (!events?.length) return;
+    if (aborted || !events?.length) return;
     for (const fn of eventListeners) { try { await fn(events); } catch {} }
   };
   const emitProgress = (progress) => {
+    if (aborted) return;
     for (const fn of progressListeners) { try { fn(progress); } catch {} }
   };
 
@@ -197,6 +244,7 @@ export function createLatestEngine({
   }
 
   async function writeProfiles(profiles) {
+    if (aborted) return;
     await store.setMeta('engine.profiles', profiles);
   }
 
@@ -217,7 +265,7 @@ export function createLatestEngine({
   }
 
   function updateSourceProfile(profiles, key, {
-    ok, ms, verification = false, verificationHost = null, empty = false, error = null, newEvents = 0, uniqueWorks = 0, ts,
+    ok, ms, verification = false, verificationHost = null, unsupported = false, empty = false, error = null, newEvents = 0, uniqueWorks = 0, ts,
   }) {
     const prev = profiles[key] ?? {
       ewmaMs: 700,
@@ -227,6 +275,7 @@ export function createLatestEngine({
       cadenceMs: 6 * 3600_000,
       needsVerification: false,
       verificationHost: null,
+      unsupportedLatest: false,
       lastStatus: null,
       lastError: null,
       backoffUntil: 0,
@@ -234,12 +283,28 @@ export function createLatestEngine({
       avgUniqueWorks: 0,
     };
     const ewmaMs = Number.isFinite(ms) ? Math.round(prev.ewmaMs * 0.65 + ms * 0.35) : prev.ewmaMs;
+    if (unsupported) {
+      profiles[key] = {
+        ...prev,
+        ewmaMs,
+        needsVerification: false,
+        verificationHost: null,
+        unsupportedLatest: true,
+        lastStatus: 'unsupported',
+        lastError: error ?? 'CAPABILITY_UNSUPPORTED',
+        backoffUntil: Number.MAX_SAFE_INTEGER,
+        nextDueAt: Number.MAX_SAFE_INTEGER,
+        lastAttemptAt: ts,
+      };
+      return profiles[key];
+    }
     if (verification) {
       profiles[key] = {
         ...prev,
         ewmaMs,
         needsVerification: true,
         verificationHost: verificationHost ?? prev.verificationHost ?? null,
+        unsupportedLatest: false,
         lastStatus: 'verification_required',
         lastError: error,
         lastAttemptAt: ts,
@@ -280,6 +345,7 @@ export function createLatestEngine({
       failures: 0,
       needsVerification: false,
       verificationHost: null,
+      unsupportedLatest: false,
       lastStatus: empty ? 'empty' : 'success',
       lastError: null,
       backoffUntil: 0,
@@ -300,10 +366,11 @@ export function createLatestEngine({
    * - لا قاعدة 7 أيام اعتباطية: تاريخ النشر الحقيقي (`<= t`) إن توفر، وإلا وقت الرصد الصادق (`publishedAt: null`).
    * - إذا كان الفصل مسجلًا أصلًا عند `mark` وأعاد مصدر ثانٍ نشره لاحقًا، يُضاف المصدر المُثبت إلى
    *   الحدث نفسه (`eventId`) دون رفع توقيت الحدث للصدارة (`mergeEvent` يحفظ أقدم `at`).
-   * - عند التأسيس الأولي (`bootstrap = true` في حساب/تثبيت جديد فارغ): يسجّل أحدث فصل مجاني حقيقي
-   *   بتاريخه الصادق دون اختلاق اسم مصدر مكان الفصل أو مساواة وقت الجلب بوقت النشر.
+   * - عند التأسيس الأولي (`bootstrap = true` في حساب/تثبيت جديد فارغ أو حساب قديم له marks بلا events):
+   *   يسجّل أحدث فصل مجاني حقيقي بتاريخه الصادق (`observedAdvance: false`) دون بثه كإشارة جديدة.
    */
   async function decideUnits(p, item, work, rawUnits, stats, { bootstrap = false } = {}) {
+    if (aborted) return [];
     const units = (rawUnits ?? []).filter((u) => !isLockedUnit(u));
     if (!units.length) return [];
     const kind = p.section === 'manga' ? 'chapter' : 'episode';
@@ -314,6 +381,7 @@ export function createLatestEngine({
     const [mark] = await store.getMarks([work]);
     const srcMark = (await store.getSourceMarks(work)).find((m) => m.sourceId === p.key);
     const raise = async (unit, { work: w = true, source = true } = {}) => {
+      if (aborted) return;
       const m = { season: unit.season ?? null, number: unit.number };
       if (w && (!mark || isAbove(m, mark))) await store.putMarks([{ work, section: p.section, ...m, baselineAt: mark?.baselineAt ?? t, updatedAt: t }]);
       if (source && (!srcMark || isAbove(m, srcMark))) await store.putSourceMarks([{ work, sourceId: p.key, ...m, updatedAt: t }]);
@@ -323,7 +391,7 @@ export function createLatestEngine({
       const first = decide({ kind, units: sorted.map((u) => ({ season: u.season ?? null, number: u.number, publishedAt: null })) }, null).mark;
       await raise(first, { work: true, source: true });
       stats.baselined++;
-      if (!bootstrap) return [];
+      if (!bootstrap || aborted) return [];
       const matchedUnit = sorted.find((u) => (u.season ?? null) === (first.season ?? null) && u.number === first.number) ?? top;
       const hasValidDate = Number.isFinite(matchedUnit?.publishedAt) && matchedUnit.publishedAt > 0 && matchedUnit.publishedAt <= t;
       const seededEvent = {
@@ -350,8 +418,38 @@ export function createLatestEngine({
     const base = srcMark && isAbove(srcMark, mark) ? srcMark : mark;
     const fresh = sorted.filter((u) => isAbove(u, base) && (((u.season ?? 0) > (base.season ?? 0)) ? (u.season ?? 0) === (base.season ?? 0) + 1 && u.number <= limit : u.number - base.number <= limit));
     if (!fresh.length) {
-      // لحاق مصدر آخر بنفس الفصل الموجود عند mark: يثبت توفر المصدر في الحدث دون رفع التوقيت للصدارة
       const matchMark = sorted.find((u) => (u.season ?? null) === (mark.season ?? null) && u.number === mark.number);
+      // إصلاح #16: الحسابات القديمة التي تملك marks دون events في SQLite كانت تعود فارغة للأبد.
+      // في حالة التأسيس الأولي (`bootstrap`) نتحقق إن كان الحدث غائبًا فعلًا من المخزن وننشئ حدث تأسيس صادق.
+      if (bootstrap && !aborted) {
+        const seedUnit = matchMark ?? top;
+        const seedId = eventId(work, kind, seedUnit.season ?? null, seedUnit.number);
+        const alreadyInStore = typeof store.getEvent === 'function' ? await store.getEvent(seedId).catch(() => null) : null;
+        if (!alreadyInStore) {
+          await raise(seedUnit, { work: false, source: true });
+          const hasValidDate = Number.isFinite(seedUnit.publishedAt) && seedUnit.publishedAt > 0 && seedUnit.publishedAt <= t;
+          const seededEvent = {
+            id: seedId,
+            work,
+            section: p.section,
+            kind,
+            season: seedUnit.season ?? null,
+            number: seedUnit.number,
+            title: item.title,
+            cover: item.cover ?? null,
+            at: hasValidDate ? Math.min(seedUnit.publishedAt, t) : t,
+            publishedAt: hasValidDate ? Math.min(seedUnit.publishedAt, t) : null,
+            firstSeenAt: t,
+            observedAdvance: false,
+            sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }],
+          };
+          await store.putEvents([seededEvent], { origin: 'local' });
+          stats.events += 1;
+          stats.created.push(seededEvent);
+          return [seededEvent];
+        }
+      }
+      // لحاق مصدر آخر بنفس الفصل الموجود عند mark: يثبت توفر المصدر في الحدث دون رفع التوقيت للصدارة
       if (matchMark && (!srcMark || isAbove(matchMark, srcMark))) {
         await raise(matchMark, { work: false, source: true });
         const hasValidDate = Number.isFinite(matchMark.publishedAt) && matchMark.publishedAt > 0 && matchMark.publishedAt <= t;
@@ -398,6 +496,7 @@ export function createLatestEngine({
         sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }],
       };
     });
+    if (aborted) return [];
     await store.putEvents(events, { origin: 'local' });
     await raise(fresh[fresh.length - 1]);
     stats.events += events.length;
@@ -407,7 +506,7 @@ export function createLatestEngine({
 
   /** الاكتشاف السلبي: يغذّي SQLite و«الكل» فور البحث أو تصفح العمل أو فتح فصوله (0 HTTP). */
   async function observeLocal({ work, section = 'manga', title, cover = null, source, units }) {
-    if (!work || !source?.s || !Array.isArray(units) || !units.length) return [];
+    if (aborted || !work || !source?.s || !Array.isArray(units) || !units.length) return [];
     const stats = { created: [], events: 0, baselined: 0 };
     const created = await decideUnits(
       { key: source.s, section },
@@ -420,26 +519,40 @@ export function createLatestEngine({
     return created;
   }
 
-  async function check(p, item, all, stats, seen, affinity, { bootstrap = false } = {}) {
+  async function check(p, item, all, stats, seen, affinity, { bootstrap = false, inFlightWorks = null, failedWorkSources = null } = {}) {
+    if (aborted) return;
     if (!allow(p, item)) { stats.skipped++; return; }
     const work = await identify(p, item);
     if (!work) { stats.unidentified++; return; }
-    if (seen.has(work)) { stats.deduped++; return; }
-    seen.add(work);
+    if (seen.has(work) || inFlightWorks?.has(work)) { stats.deduped++; return; }
     if (skipWork && await skipWork(p, work)) { stats.friendSkip++; return; }
-    stats.unitCalls++;
-    const units = await withTimeout(p.units(item.ref), timeoutMs);
+    // إصلاح #27: لا نسجّل `seen.add(work)` قبل نجاح جلب الفصول؛ نستخدم inFlightWorks للتزامن فقط
+    // حتى إذا فشل هذا المصدر (مهلة/Cloudflare/خطأ) يُسمح للمصدر البديل بتجربة نفس العمل في نفس الدورة.
+    inFlightWorks?.add(work);
+    let units;
+    try {
+      stats.unitCalls++;
+      units = await withTimeout(p.units(item.ref), timeoutMs);
+      seen.add(work);
+    } catch (err) {
+      failedWorkSources?.add(`${p.key}|${work}`);
+      throw err;
+    } finally {
+      inFlightWorks?.delete(work);
+    }
+    if (aborted) return;
     const created = await decideUnits(p, item, work, units, stats, { bootstrap });
-    if (!created.length) return;
+    if (!created.length || aborted) return;
     await emitEvents(created);
 
     // الكشف مرة ثم إثبات التوفر في المصادر المتشابهة (لا يُنسب فصل لمصدر دون إثبات فعلي عبر q.units)
     const peers = all
-      .filter((q) => q !== p && q.section === p.section && q.snapshot?.items?.some((x) => x.title && x.ref && identityKey(x.title) === identityKey(item.title)))
+      .filter((q) => q !== p && q.section === p.section && !failedWorkSources?.has(`${q.key}|${work}`) && q.snapshot?.items?.some((x) => x.title && x.ref && identityKey(x.title) === identityKey(item.title)))
       .sort((a, b) => affinityScore(affinity, p.key, b.key) - affinityScore(affinity, p.key, a.key))
       .slice(0, fanOut);
 
     for (const q of peers) {
+      if (aborted) break;
       const hit = q.snapshot.items.find((x) => identityKey(x.title) === identityKey(item.title));
       if (!allow(q, hit)) continue;
       try {
@@ -448,7 +561,7 @@ export function createLatestEngine({
         const peerUnits = (await withTimeout(q.units(hit.ref), timeoutMs)).filter((u) => !isLockedUnit(u));
         const have = new Set(peerUnits.map(unitKey));
         const matched = created.filter((e) => have.has(`${e.season ?? 0}:${e.number}`));
-        if (matched.length) {
+        if (matched.length && !aborted) {
           noteAffinity(affinity, p.key, q.key);
           const peerTop = matched.at(-1);
           const old = (await store.getSourceMarks(peerTop.work)).find((m) => m.sourceId === q.key);
@@ -466,9 +579,10 @@ export function createLatestEngine({
 
   /** فحص مصدر واحد فورًا (عند تثبيت مصدر جديد أو بعد نجاح تحقق Cloudflare). */
   async function refreshSource(sourceKey) {
+    if (aborted) return null;
     const list = await providers();
     const p = list.find((x) => x.key === sourceKey);
-    if (!p) return null;
+    if (!p || aborted) return null;
     const profiles = await readProfiles();
     const affinity = await readAffinity();
     const prev = await snapshotOf(p.key);
@@ -486,6 +600,7 @@ export function createLatestEngine({
     stats.latestCalls++;
     try {
       const page = await withTimeout(p.latest(1), timeoutMs);
+      if (aborted) return stats;
       const items = (page?.items ?? []).filter((x) => x?.url && x?.title);
       p.snapshot = { items: items.map(({ ref, title, url, cover }) => ({ ref, title, url, cover })) };
       const fetchedAt = now();
@@ -501,6 +616,7 @@ export function createLatestEngine({
         status,
       });
       const seen = new Set();
+      const inFlightWorks = new Set();
       const targets = prev
         ? items.filter((item, i) => {
             const before = new Map((prev.items ?? []).map((x, idx) => [x.url, idx]));
@@ -509,7 +625,8 @@ export function createLatestEngine({
           }).slice(0, 8)
         : (needsInitialSeed ? items.slice(0, Math.max(topK, 3)) : []);
       for (const item of targets) {
-        await check(p, item, list, stats, seen, affinity, { bootstrap: !prev && needsInitialSeed }).catch(() => { stats.errors++; });
+        if (aborted) break;
+        await check(p, item, list, stats, seen, affinity, { bootstrap: !prev && needsInitialSeed, inFlightWorks }).catch(() => { stats.errors++; });
       }
       updateSourceProfile(profiles, p.key, {
         ok: true,
@@ -521,11 +638,13 @@ export function createLatestEngine({
       });
     } catch (err) {
       stats.errors++;
-      const needsVerification = isVerificationError(err);
+      const unsupported = isUnsupportedLatestError(err);
+      const needsVerification = !unsupported && isVerificationError(err);
       const verificationHost = needsVerification ? extractVerificationHost(err, p.host) : null;
       updateSourceProfile(profiles, p.key, {
         ok: false,
         ms: now() - started,
+        unsupported,
         verification: needsVerification,
         verificationHost,
         error: err?.message ?? null,
@@ -533,27 +652,30 @@ export function createLatestEngine({
       });
       emitSource({
         sourceId: p.key,
-        status: needsVerification ? 'verification_required' : 'error',
+        status: unsupported ? 'unsupported' : (needsVerification ? 'verification_required' : 'error'),
         verificationHost,
         error: err?.message ?? null,
       });
     }
-    await writeProfiles(profiles);
-    await store.setMeta('engine.affinity', affinity);
+    if (!aborted) {
+      await writeProfiles(profiles);
+      await store.setMeta('engine.affinity', affinity);
+    }
     return stats;
   }
 
   /**
-   * دورة خطة VANTARA 600 الذكية المتدفقة:
+   * دورة خطة VANTARA 600 الذكية المتدفقة (Streaming Enrichment):
    * 1. كل مصدر يُفحص مستقلًا على الصفحة 1 (استقبال كامل الـ 20-30 عملًا وبثها فورًا، و4-5 حد بصري فقط).
-   * 2. في `mode: 'auto'` تُفحص المصادر المستحقة فقط (`nextDueAt <= now`) لتقليل الاستهلاك.
-   * 3. في التأسيس الأولي (`seedOnEmpty`): `topK=3` أولوية للدفعة الأولى لملء «آخر التحديثات» فورًا،
-   *    وبقية الأعمال تدخل الإثراء التدريجي عبر `unitBudget` و`engine.carry` دون إغراق المصادر.
-   * 4. بعد تدفق الصفحة 1، إذا كان إجمالي الأعمال الموحدة أقل من `softTargetWorks` (600)، يتوسع
-   *    فقط في أسرع وأكثر المصادر تنوعًا (`page 2..maxExpandPages`) ويتوقف فور ضعف العائد (`< 30%`).
+   * 2. Streaming Enrichment: فور انتهاء أي مصدر سريع من `latest(1)` يبدأ إثراء فصول أولى مرشحيه بالتوازي
+   *    دون انتظار المصادر البطيئة أو توسّع الصفحات 2..3.
+   * 3. في `mode: 'auto'` تُفحص المصادر المستحقة فقط (`nextDueAt <= now`) وتُستبعد المصادر غير الداعمة لـLatest نهائيًا.
+   * 4. عدالة الجدولة وحفظ التقدم التدريجي (`profiles` + `engine.carry` حتى 1500 مرشح بخلط عادل بين المصادر).
    */
   async function runCycle({ mode = 'auto', prioritySourceIds = [], dueOnly = false } = {}) {
     const seen = new Set();
+    const inFlightWorks = new Set();
+    const failedWorkSources = new Set();
     const unifiedWorkKeys = new Set();
     const sourceWorkSets = new Map();
     const stats = {
@@ -561,7 +683,9 @@ export function createLatestEngine({
       fanOut: 0, events: 0, baselined: 0, firstSeen: 0, skipped: 0, unidentified: 0,
       errors: 0, carried: 0, skippedNotDue: 0, expandedPages: 0, unifiedWorks: 0, mode,
     };
+    if (aborted) return stats;
     const rawList = await providers();
+    if (aborted) return stats;
     stats.providers = rawList.length;
     const profiles = await readProfiles();
     const affinity = await readAffinity();
@@ -587,7 +711,55 @@ export function createLatestEngine({
     }
 
     const candidates = [];
+    const dispatchedKeys = new Set();
+    const streamingQueue = [];
+    const streamLimit = Math.max(1, Math.min(3, Math.floor(concurrency / 2) || 1));
+    let activeStream = 0;
+    let streamedCount = 0;
+    const streamBudget = Math.max(1, Math.floor(unitBudget * 0.6));
+    let streamDrainResolve = null;
+    const streamPromises = [];
+
+    const pumpStream = () => {
+      while (!aborted && activeStream < streamLimit && streamingQueue.length > 0) {
+        const c = streamingQueue.shift();
+        activeStream++;
+        const job = Promise.resolve()
+          .then(() => check(c.p, c.item, ordered, stats, seen, affinity, { bootstrap: Boolean(c.bootstrap), inFlightWorks, failedWorkSources }))
+          .catch(() => { stats.errors++; })
+          .finally(() => {
+            activeStream--;
+            pumpStream();
+            if (activeStream === 0 && streamingQueue.length === 0 && streamDrainResolve) {
+              const fn = streamDrainResolve;
+              streamDrainResolve = null;
+              fn();
+            }
+          });
+        streamPromises.push(job);
+      }
+    };
+
+    const enqueueStream = (c) => {
+      if (aborted || streamedCount >= streamBudget) return false;
+      const ck = `${c.p.key}|${c.item.url}`;
+      if (dispatchedKeys.has(ck)) return false;
+      dispatchedKeys.add(ck);
+      streamedCount++;
+      streamingQueue.push(c);
+      pumpStream();
+      return true;
+    };
+
     let completedSources = 0;
+    let dirtyProfiles = 0;
+    const maybeFlushProfiles = async () => {
+      dirtyProfiles++;
+      if (!aborted && dirtyProfiles >= 5) {
+        dirtyProfiles = 0;
+        await writeProfiles(profiles).catch(() => {});
+      }
+    };
     const totalSources = ordered.length;
     emitProgress({ mode, completed: 0, total: totalSources, done: false });
 
@@ -599,7 +771,15 @@ export function createLatestEngine({
         host: p.host,
         slow,
         run: async () => {
+          if (aborted) return;
           const ts = now();
+          // إصلاح #15: المصادر التي أعلنت أو ثبت أنها لا تدعم Latest لا يُعاد طرقها في الدورات التلقائية أو الإقلاع
+          if (prof?.unsupportedLatest && mode !== 'manual') {
+            completedSources++;
+            emitSource({ sourceId: p.key, status: 'unsupported' });
+            emitProgress({ mode, completed: completedSources, total: totalSources, done: false });
+            return;
+          }
           if (mode === 'auto' && prof?.needsVerification) {
             completedSources++;
             emitSource({
@@ -623,6 +803,7 @@ export function createLatestEngine({
           }
 
           const prev = await snapshotOf(p.key);
+          if (aborted) return;
           stats.latestCalls++;
           const started = now();
           let page;
@@ -630,11 +811,13 @@ export function createLatestEngine({
             page = await withTimeout(p.latest(1), timeoutMs);
           } catch (err) {
             stats.errors++;
-            const needsVerification = isVerificationError(err);
+            const unsupported = isUnsupportedLatestError(err);
+            const needsVerification = !unsupported && isVerificationError(err);
             const verificationHost = needsVerification ? extractVerificationHost(err, p.host) : null;
             updateSourceProfile(profiles, p.key, {
               ok: false,
               ms: now() - started,
+              unsupported,
               verification: needsVerification,
               verificationHost,
               error: err?.message ?? null,
@@ -643,13 +826,15 @@ export function createLatestEngine({
             completedSources++;
             emitSource({
               sourceId: p.key,
-              status: needsVerification ? 'verification_required' : 'error',
+              status: unsupported ? 'unsupported' : (needsVerification ? 'verification_required' : 'error'),
               verificationHost,
               error: err?.message ?? null,
             });
             emitProgress({ mode, completed: completedSources, total: totalSources, done: false });
+            await maybeFlushProfiles();
             return;
           }
+          if (aborted) return;
           const elapsed = now() - started;
           // استقبال كامل الأعمال (مثلًا 20-30 عملًا) وحفظها؛ العرض البصري 4-5 فقط
           const items = (page?.items ?? []).filter((x) => x?.url && x?.title);
@@ -679,41 +864,56 @@ export function createLatestEngine({
             status: items.length ? 'success' : 'empty',
           });
           emitProgress({ mode, completed: completedSources, total: totalSources, done: false });
+          await maybeFlushProfiles();
 
           if (!prev) {
             stats.firstSeen++;
             if (needsInitialSeed && items.length) {
-              // أولوية للدفعة الأولى (topK) لملء «آخر التحديثات» فورًا، وبقية الأعمال تدخل الإثراء التدريجي
-              // ضمن unitBudget وengine.carry (ليست حدًا دائمًا للاكتشاف)
+              // Streaming Enrichment: نبدأ إثراء الدفعة الأولى (topK) فورًا بالتوازي مع بقية المصادر
+              let streamedForSource = 0;
               items.forEach((item, i) => {
-                candidates.push({
+                const cand = {
                   p,
                   item,
                   priority: i < topK ? 1 : 3,
                   rank: i,
                   sourceOrder,
                   bootstrap: true,
-                });
+                };
+                if (i < topK && streamedForSource < Math.max(1, topK) && enqueueStream(cand)) {
+                  streamedForSource++;
+                } else {
+                  candidates.push(cand);
+                }
               });
             }
             return;
           }
           const before = new Map((prev.items ?? []).map((x, i) => [x.url, i]));
           const same = before.size === items.length && items.every((x, i) => before.get(x.url) === i);
+          let streamedForSource = 0;
           items.forEach((item, i) => {
             const was = before.get(item.url);
             const priority = !same && was == null ? 0 : !same && was > i ? 1 : i < topK ? 2 : null;
-            if (priority != null) candidates.push({ p, item, priority, rank: i, sourceOrder, bootstrap: needsInitialSeed });
+            if (priority != null) {
+              const cand = { p, item, priority, rank: i, sourceOrder, bootstrap: needsInitialSeed };
+              // Streaming Enrichment: المرشحات الفورية (priority 0-1) تُثرى مباشرة دون انتظار المصادر البطيئة
+              if (priority <= 1 && streamedForSource < Math.max(1, topK) && enqueueStream(cand)) {
+                streamedForSource++;
+              } else {
+                candidates.push(cand);
+              }
+            }
           });
         },
       };
     }), { concurrency, perHost, slowLimit: Math.max(1, Math.floor(concurrency / 3)) });
 
     // خطة VANTARA 600: توسّع ذكي مرن في صفحات Latest عند الحاجة من أسرع وأكثر المصادر تنوعًا
-    // دون أي تأخير لبثّ الصفحة الأولى، مع توقف فوري عند ضعف العائد (< 30% أعمال جديدة)
-    if (unifiedWorkKeys.size < softTargetWorks && maxExpandPages > 1 && (mode === 'manual' || mode === 'boot')) {
+    // دون أي تأخير لبثّ الصفحة الأولى أو إثراء الفصول المتدفق، مع توقف فوري عند ضعف العائد (< 30% أعمال جديدة)
+    if (!aborted && unifiedWorkKeys.size < softTargetWorks && maxExpandPages > 1 && (mode === 'manual' || mode === 'boot')) {
       const leaders = ordered
-        .filter((p) => (sourceWorkSets.get(p.key)?.size ?? 0) >= 10 && !profiles[p.key]?.needsVerification)
+        .filter((p) => (sourceWorkSets.get(p.key)?.size ?? 0) >= 10 && !profiles[p.key]?.needsVerification && !profiles[p.key]?.unsupportedLatest)
         .sort((a, b) => {
           const scoreA = (sourceWorkSets.get(a.key)?.size ?? 0) / Math.max(100, profiles[a.key]?.ewmaMs ?? 700);
           const scoreB = (sourceWorkSets.get(b.key)?.size ?? 0) / Math.max(100, profiles[b.key]?.ewmaMs ?? 700);
@@ -722,13 +922,14 @@ export function createLatestEngine({
         .slice(0, PLAN_600_DEFAULTS.MAX_EXPAND_LEADERS);
 
       for (const leader of leaders) {
-        if (unifiedWorkKeys.size >= softTargetWorks) break;
+        if (aborted || unifiedWorkKeys.size >= softTargetWorks) break;
         for (let pg = 2; pg <= maxExpandPages; pg++) {
-          if (unifiedWorkKeys.size >= softTargetWorks) break;
+          if (aborted || unifiedWorkKeys.size >= softTargetWorks) break;
           stats.latestCalls++;
           stats.expandedPages++;
           let extra;
           try { extra = await withTimeout(leader.latest(pg), timeoutMs); } catch { break; }
+          if (aborted) break;
           const extraItems = (extra?.items ?? []).filter((x) => x?.url && x?.title);
           if (!extraItems.length) break;
           let newlyAdded = 0;
@@ -754,27 +955,47 @@ export function createLatestEngine({
 
     stats.unifiedWorks = unifiedWorkKeys.size;
 
+    // انتظار اكتمال الإثراء المتدفق الجاري قبل حساب المتبقي من الميزانية
+    if (activeStream > 0 || streamingQueue.length > 0) {
+      await Promise.allSettled(streamPromises);
+    }
+    if (aborted) return stats;
+
     const carried = (await store.getMeta('engine.carry')) ?? [];
     for (const c of carried) {
+      const ck = `${c.key}|${c.url}`;
+      if (dispatchedKeys.has(ck)) continue;
       const p = ordered.find((x) => x.key === c.key);
       const item = p?.snapshot?.items.find((x) => x.url === c.url);
       if (p && item && !candidates.some((x) => x.p === p && x.item.url === item.url)) {
-        candidates.push({ p, item, priority: c.priority, rank: -1, sourceOrder: -1, bootstrap: Boolean(c.bootstrap) });
+        candidates.push({ p, item, priority: c.priority ?? 2, rank: c.rank ?? -1, sourceOrder: c.sourceOrder ?? -1, bootstrap: Boolean(c.bootstrap) });
       }
     }
-    candidates.sort((a, b) => a.priority - b.priority || a.rank - b.rank || a.sourceOrder - b.sourceOrder);
-    const now_ = candidates.slice(0, unitBudget);
-    const later = candidates.slice(unitBudget);
-    await store.setMeta('engine.carry', later.slice(0, 200).map((c) => ({ key: c.p.key, url: c.item.url, priority: c.priority, bootstrap: Boolean(c.bootstrap) })));
+
+    // إصلاح #26 و#28: خلط عادل بين المصادر داخل كل أولوية وحفظ حتى 1500 مرشح مؤجّل دون فقد
+    const fairCandidates = interleaveCandidates(candidates);
+    const remainingBudget = Math.max(0, unitBudget - streamedCount);
+    const now_ = fairCandidates.slice(0, remainingBudget);
+    const later = fairCandidates.slice(remainingBudget);
+    const carryPayload = later.slice(0, MAX_CARRY).map((c) => ({
+      key: c.p.key,
+      url: c.item.url,
+      priority: c.priority,
+      rank: c.rank ?? 0,
+      sourceOrder: c.sourceOrder ?? 0,
+      bootstrap: Boolean(c.bootstrap),
+    }));
+    await store.setMeta('engine.carry', carryPayload);
     stats.carried = later.length;
 
     await runPool(now_.map((c) => ({
       key: `${c.p.key}|${c.item.url}`,
       host: c.p.host,
       slow: (profiles[c.p.key]?.ewmaMs ?? 0) >= SLOW_HOST_MS,
-      run: () => check(c.p, c.item, ordered, stats, seen, affinity, { bootstrap: Boolean(c.bootstrap) }).catch(() => { stats.errors++; }),
+      run: () => check(c.p, c.item, ordered, stats, seen, affinity, { bootstrap: Boolean(c.bootstrap), inFlightWorks, failedWorkSources }).catch(() => { stats.errors++; }),
     })), { concurrency, perHost, slowLimit: Math.max(1, Math.floor(concurrency / 3)) });
 
+    if (aborted) return stats;
     await writeProfiles(profiles);
     await store.setMeta('engine.affinity', affinity);
     const { created, ...summary } = stats;
@@ -788,6 +1009,7 @@ export function createLatestEngine({
   let pendingManualPriority = null;
   let pendingManualFollowUp = null;
   function launchCycle(opts = {}) {
+    if (aborted) return Promise.resolve(null);
     if (running) {
       const wantsManual = opts?.mode === 'manual';
       const hasPriority = Array.isArray(opts?.prioritySourceIds) && opts.prioritySourceIds.length > 0;
@@ -796,6 +1018,7 @@ export function createLatestEngine({
         for (const id of opts.prioritySourceIds ?? []) pendingManualPriority.add(id);
         if (!pendingManualFollowUp) {
           pendingManualFollowUp = running.catch(() => null).then(() => {
+            if (aborted) return null;
             const promoted = [...(pendingManualPriority ?? [])];
             pendingManualPriority = null;
             pendingManualFollowUp = null;
@@ -819,6 +1042,14 @@ export function createLatestEngine({
     runCycle: (opts) => launchCycle(opts),
     refreshSource,
     observeLocal,
+    abort() {
+      aborted = true;
+      pendingManualPriority = null;
+      pendingManualFollowUp = null;
+      sourceListeners.clear();
+      eventListeners.clear();
+      progressListeners.clear();
+    },
     onSourceUpdate(fn) { sourceListeners.add(fn); return () => sourceListeners.delete(fn); },
     onEvents(fn) { eventListeners.add(fn); return () => eventListeners.delete(fn); },
     onProgress(fn) { progressListeners.add(fn); return () => progressListeners.delete(fn); },
