@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 class BrowserVerificationException(message: String) : IOException(message)
 
-internal fun looksLikeBrowserVerification(contentType: String?, html: String): Boolean {
+fun looksLikeBrowserVerification(contentType: String?, html: String): Boolean {
     if (contentType?.contains("text/html", ignoreCase = true) != true) return false
     val text = html.lowercase()
     return (
@@ -65,9 +65,7 @@ class BrowserVerificationInterceptor(
 
             if (!recentlySolved) {
                 if (!solveInWebView(request)) {
-                    throw BrowserVerificationException(
-                        "browser verification did not clear for ${request.url.host}",
-                    )
+                    throw verificationRequired(request, "browser verification did not clear for ${request.url.host}")
                 }
                 lastSolvedHost = request.url.host
                 lastSolvedAt = System.currentTimeMillis()
@@ -88,10 +86,19 @@ class BrowserVerificationInterceptor(
                 finalRetry.close()
             }
 
-            throw BrowserVerificationException(
-                "browser verification page persisted for ${request.url.host}",
-            )
+            throw verificationRequired(request, "browser verification page persisted for ${request.url.host}")
         }
+    }
+
+    /**
+     * الصفحة لم تُحل صامتًا: نسجّل طلب تحقق ظاهر للمضيف (نفس مسار Cloudflare التفاعلي) حتى يظهر زر «تحقق»
+     * في واجهة المصدر، ثم نرمي استثناءً يصنّفه ExtensionFailure رمز VERIFICATION_REQUIRED لا خطأ شبكة.
+     */
+    private fun verificationRequired(request: Request, message: String): BrowserVerificationException {
+        runCatching {
+            SourceVerificationRequests.require(request.url, request.header("User-Agent") ?: defaultUserAgentProvider())
+        }
+        return BrowserVerificationException(message)
     }
 
     private fun Response.isVerificationShell(request: Request): Boolean {

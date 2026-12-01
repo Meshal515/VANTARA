@@ -291,12 +291,17 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   let refreshInFlight = null;
   const nativeVerification = () => globalThis.Capacitor?.getPlatform?.() === 'android'
     ? globalThis.Capacitor?.Plugins?.Verification ?? null
-    : null;
+    : (globalThis.__VANTARA_DESKTOP_PLUGINS__?.Verification ?? null);
   const currentAccountScope = () => (localMode ? `local:${user?.userId || 'default'}` : `${serverId || 'default'}:${user?.userId || 'anon'}`);
-  const syncNativeAccountScope = () => {
-    try { void nativeVerification()?.setAccountScope?.({ scope: currentAccountScope() }); } catch {}
+  let lastSyncedScope = null;
+  const syncNativeAccountScope = ({ force = false } = {}) => {
+    const scope = currentAccountScope();
+    if (!force && scope === lastSyncedScope) return;
+    lastSyncedScope = scope;
+    try { void nativeVerification()?.setAccountScope?.({ scope }); } catch {}
   };
-  syncNativeAccountScope();
+  // لا نكتب default:anon فوق نطاق الحساب المحفوظ على القرص قبل انتهاء sessionReady، حتى لا تضيع كوكيز Cloudflare عند الإقلاع.
+  if (localMode || user?.userId) syncNativeAccountScope();
 
   let pinGrant = (() => {
     if (currentSession) {
@@ -511,7 +516,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     token = saved.token ?? null;
     user = accountWithIdentity(saved.user ?? null);
     pinGrant = token && user?.userId ? (saved.pinGrant ?? pinGrant ?? null) : null;
+    syncNativeAccountScope();
     refreshOverlay();
+  }).finally(() => {
+    if (!disposed) syncNativeAccountScope();
   });
   // SY2: المرآة (آلاف الصفوف، حتى 4MB) كانت تُكتب في localStorage المشترك، فامتلاؤه يُسقط بصمت ما هو أصغر وأهم: مواضع
   // القراءة وقرارات الأغلفة وسجل الدمج (refAliases). مكانها IndexedDB (ونسخة أندرويد): حين تُحفظ هناك تُحذف نسخة
@@ -720,6 +728,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (generation !== sessionGeneration || attempt !== loginAttempt || dataOwner !== payload.user?.userId || disposed) throw Object.assign(new Error('stale_session'), { stale: true });
     token = payload.token;
     user = accountWithIdentity(payload.user);
+    syncNativeAccountScope();
     if (payload.pinGrant) keepGrant(payload.pinGrant);
     // A successful, server-issued session proves this account is ACTIVE.
     // Old revisions could cache an incorrect DELETED tombstone for another
@@ -1122,6 +1131,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     sessionGeneration += 1;
     token = null;
     user = null;
+    syncNativeAccountScope({ force: true });
     // Explicit logout invalidates credentials only. Removing the larger old
     // record also reserves room for its small tombstone under string quota.
     localStorage.removeItem(SESSION_RECORD_KEY);
@@ -2022,6 +2032,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       local: true,
     };
     token = 'local-session';
+    syncNativeAccountScope();
     mirror.profiles = {
       ...(mirror.profiles ?? {}),
       [user.userId]: {

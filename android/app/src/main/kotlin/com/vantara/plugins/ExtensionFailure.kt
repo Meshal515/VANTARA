@@ -2,6 +2,7 @@ package com.vantara.plugins
 
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.interceptor.HostCoolingException
+import eu.kanade.tachiyomi.network.interceptor.BrowserVerificationException
 import eu.kanade.tachiyomi.network.interceptor.CloudflareBypassException
 import java.io.IOException
 import java.net.ConnectException
@@ -37,6 +38,11 @@ object ExtensionFailure {
         chain.filterIsInstance<CloudflareBypassException>().firstOrNull()?.let {
             return if (it.interactive) Verdict(Owner.SITE, "SITE_VERIFICATION", "الموقع يطلب تحققًا (حماية Cloudflare)")
             else Verdict(Owner.SITE, "SITE_NETWORK", "تعذّر الاتصال بالموقع")
+        }
+        // صفحة تحقق متصفح (DDoS-Guard/Sucuri/Cloudflare بلا ترويسة cf-mitigated) لم تُحل صامتًا: هي طلب تحقق
+        // يفتحه المستخدم من «تحتاج تحقق»، لا «انقطع الاتصال» الذي يخفي السبب ويعيد المحاولة بلا فائدة.
+        if (chain.any { it is BrowserVerificationException }) {
+            return Verdict(Owner.SITE, "VERIFICATION_REQUIRED", CODES.getValue("VERIFICATION_REQUIRED").second)
         }
         chain.firstNotNullOfOrNull { it as? HttpException }?.let { return http(it.code) }
         chain.firstNotNullOfOrNull { it.message?.let(HTTP_TEXT::find)?.groupValues?.get(1)?.toIntOrNull() }?.let { return http(it) }

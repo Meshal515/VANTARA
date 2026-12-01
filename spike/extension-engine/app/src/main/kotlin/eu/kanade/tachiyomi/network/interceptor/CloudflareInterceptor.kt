@@ -67,7 +67,19 @@ class CloudflareInterceptor(
 
     private val handler = Handler(Looper.getMainLooper())
 
-    init { current = this }
+    init {
+        current = this
+        VantaraProfiles.onScopeChanged { _, _ -> resetAccountState() }
+    }
+
+    /** مسح حالات التبريد والفشل الصامت عند تبديل الحساب لمنع تسرب حالات التحقق بين الحسابات. */
+    fun resetAccountState() {
+        silentFailedAt.clear()
+        passiveChallengeUntil.clear()
+        byteFetchHosts.clear()
+        lastSolvedHost = null
+        lastSolvedAt = 0L
+    }
 
     /**
      * حلّ صامت لتحدٍّ غير تفاعلي يطلبه محرك آخر (محرك CloudStream المعزول): نفس الـWebView المخفي ونفس
@@ -78,8 +90,8 @@ class CloudflareInterceptor(
         val target = url.toHttpUrlOrNull() ?: return null
         val request = Request.Builder().url(target).header("User-Agent", userAgent).build()
         val outcome = solveLock.withLock { solveClearance(request) }
-        if (outcome != SolveOutcome.SOLVED) return null
-        return cookieManager.get(target).firstOrNull { it.name == "cf_clearance" }?.value
+        if (outcome != SolveOutcome.SOLVED && outcome != SolveOutcome.NOT_A_CHALLENGE) return null
+        return clearanceValue(target)
     }
 
     // The spike is an automated source batch probe: it must never replace the
@@ -143,7 +155,7 @@ class CloudflareInterceptor(
             if (!recentlyTried) {
                 lastSolvedHost = host
                 lastSolvedAt = now
-                when (solveClearance(request)) {
+                when (solveClearance(request, dropStale = true)) {
                     SolveOutcome.SOLVED -> {
                         val retry = chain.proceed(request)
                         if (!retry.isChallenge()) return retry
@@ -203,15 +215,28 @@ class CloudflareInterceptor(
         if (!silentSolveAllowed(request.isImageRequest(), silentFailedAt[host], System.currentTimeMillis())) {
             throw interactiveError(request)
         }
-        // لا طابور خلف حل جارٍ: طلب ينتظر إنسانًا لا يحجز بقية الشبكة
-        if (!solveLock.tryLock()) throw interactiveError(request)
+        // حل جارٍ لمضيف آخر أو لنفس المضيف ليس دليلًا على أن هذا الطلب يحتاج إنسانًا. كان tryLock() الفوري يرمي
+        // «تحتاج تحقق» لكل طلب متوازٍ فتظهر تحديات خاطئة. ننتظر الحل الجاري مدة محدودة، ثم نعيد الفحص بكوكي ربما
+        // حصل عليه الحل السابق. إن لم يتحرر القفل فهو فشل عابر غير تفاعلي (يُعاد لاحقًا) لا طلب تحقق.
+        val clearanceBeforeWait = clearanceValue(request.url)
+        val acquired = try {
+            solveLock.tryLock(LOCK_WAIT_SEC, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (!acquired) throw cloudflareError(request)
         try {
-            if (hasClearance(request.url)) {
+            val clearanceNow = clearanceValue(request.url)
+            if (clearanceNow != null && clearanceNow != clearanceBeforeWait) {
                 val retry = chain.proceed(request)
-                if (!retry.isChallenge()) return retry
+                if (!retry.isChallenge()) {
+                    silentFailedAt.remove(host)
+                    return retry
+                }
                 retry.close()
             }
-            val outcome = solveClearance(request)
+            val outcome = solveClearance(request, dropStale = true)
             if (outcome == SolveOutcome.SOLVED) {
                 val retry = chain.proceed(request)
                 if (!retry.isChallenge()) {
@@ -257,6 +282,9 @@ class CloudflareInterceptor(
     private fun hasClearance(url: HttpUrl): Boolean =
         cookieManager.get(url).any { it.name == "cf_clearance" }
 
+    private fun clearanceValue(url: HttpUrl): String? =
+        runCatching { cookieManager.get(url).firstOrNull { it.name == "cf_clearance" }?.value }.getOrNull()
+
     /**
      * What counts as "Cloudflare is challenging us", not merely "Cloudflare said no".
      *
@@ -290,7 +318,7 @@ class CloudflareInterceptor(
     private enum class SolveOutcome { SOLVED, NOT_A_CHALLENGE, INTERACTIVE, RENDERER_GONE, TIMEOUT }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun solveClearance(request: Request): SolveOutcome {
+    private fun solveClearance(request: Request, dropStale: Boolean = false): SolveOutcome {
         val latch = CountDownLatch(1)
         val webView = AtomicReference<WebView?>(null)
         val outcome = AtomicReference(SolveOutcome.TIMEOUT)
@@ -305,10 +333,16 @@ class CloudflareInterceptor(
             .toString()
         val cookieUrl = request.url
         val userAgent = request.header("User-Agent") ?: defaultUserAgentProvider()
-        // Existing host cookies belong to the user; verification never deletes them.
+        // حلقة فشل التحقق: cf_clearance منتهٍ ما زال في المخزن كان يجعل isBypassed() صحيحًا فورًا فيُعلن «نجح»
+        // ثم يُرفض الطلب من جديد بلا نهاية. الطلب الذي وصل هنا حمل هذا الكوكي ورُفض، فهو منتهٍ يقينًا: نحذف
+        // cf_clearance وحده (كما يفعل Mihon) ونعدّ النجاح ظهور قيمة جديدة فقط. كوكيز الدخول والجلسة لا تُمس.
+        val staleClearance = clearanceValue(cookieUrl)
+        if (dropStale && staleClearance != null) {
+            runCatching { cookieManager.remove(cookieUrl, COOKIE_NAMES, 0) }
+        }
         Log.i(TAG, "Solving Cloudflare clearance via $rootUrl")
 
-        fun isBypassed(): Boolean = cookieManager.get(cookieUrl).any { it.name == "cf_clearance" }
+        fun isBypassed(): Boolean = clearanceValue(cookieUrl).let { it != null && it != staleClearance }
         fun finish(result: SolveOutcome) {
             outcome.set(result)
             latch.countDown()
@@ -598,6 +632,8 @@ class CloudflareInterceptor(
 
         private const val TIMEOUT_SEC = 20L
         private const val INTERACTIVE_TIMEOUT_SEC = 120L
+        /** أقصى انتظار لحل جارٍ قبل اعتبار الطلب فشلًا عابرًا (لا طلب تحقق). أطول بقليل من مهلة الحل الصامت. */
+        private const val LOCK_WAIT_SEC = TIMEOUT_SEC + 5L
         private const val POLL_MS = 400L
         private const val RECENT_SOLVE_MS = 15_000L
         private const val PASSIVE_CHALLENGE_COOLDOWN_MS = 2 * 60_000L

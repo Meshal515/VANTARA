@@ -186,6 +186,12 @@ class VerificationLedger(private val capacity: Int = 8, private val ttlMs: Long 
      * started it ([begin]), so it is re-armed only if stuck (the page died without answering), never mid-check: counting
      * from the original request rejected a challenge the user had just passed.
      */
+    fun clearAll(): List<VerificationPending> {
+        val removed = entries.values.toList()
+        entries.clear()
+        return removed
+    }
+
     fun expire(now: Long): List<VerificationPending> = entries.values
         .filter { now - it.createdAt >= ttlMs }
         .mapNotNull { retry(it.host, it.token, now) }

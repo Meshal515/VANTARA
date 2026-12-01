@@ -25,8 +25,17 @@ class VerificationPlugin : Plugin() {
         VerificationCoordinator.require(url, userAgent)
         Unit
     }
+    private val onScopeChanged: (String, String) -> Unit = { _, _ ->
+        main.post {
+            active = null
+            retained.clear()
+            VerificationCoordinator.resetForAccountSwitch()
+        }
+    }
+
     override fun load() {
         VantaraProfiles.hydrate(context)
+        VantaraProfiles.onScopeChanged(onScopeChanged)
         eu.kanade.tachiyomi.network.interceptor.SourceVerificationRequests.reporter = reportChallenge
         VerificationCoordinator.attach(this) { item, state, reason -> main.post { emit(item, state, reason) } }
         VerificationCoordinator.pending().forEach { emit(it, it.state, null) }
@@ -34,6 +43,7 @@ class VerificationPlugin : Plugin() {
     override fun handleOnResume() { foreground = true }
     override fun handleOnPause() { foreground = false }
     override fun handleOnDestroy() {
+        VantaraProfiles.removeScopeListener(onScopeChanged)
         if (eu.kanade.tachiyomi.network.interceptor.SourceVerificationRequests.reporter === reportChallenge)
             eu.kanade.tachiyomi.network.interceptor.SourceVerificationRequests.reporter = null
         VerificationCoordinator.detach(this)
@@ -83,6 +93,7 @@ class VerificationPlugin : Plugin() {
             startActivityForResult(call, Intent(context, VerificationActivity::class.java)
                 .putExtra("host", item.host).putExtra("origin", item.origin).putExtra("url", item.url)
                 .putExtra("userAgent", item.userAgent).putExtra("sourceName", item.sourceName)
+                .putExtra("kind", item.kind)
                 .putExtra("token", item.token), "verified")
         } catch (_: Exception) {
             active = null
@@ -101,15 +112,19 @@ class VerificationPlugin : Plugin() {
         val data = result.data
         val matches = data?.getStringExtra("host") == item.host && data?.getStringExtra("token") == item.token
         val state = if (matches) data?.getStringExtra("state") else "cancelled"
-        val value = if (matches && state == "verified" && result.resultCode == Activity.RESULT_OK)
+        val clearance = if (matches && state == "verified" && result.resultCode == Activity.RESULT_OK)
             data?.getStringExtra("clearance")?.let { VerificationPolicy.clearance("cf_clearance=$it") } else null
+        val engineVerified = matches && state == "verified" && result.resultCode == Activity.RESULT_OK &&
+            data?.getBooleanExtra("engineVerified", false) == true
+        val verifiedOk = clearance != null || engineVerified
         fun finish(state: String, reason: String?) {
             VerificationCoordinator.finish(item.host, item.token, state, reason)
             call?.resolve(json(item, state, reason))
         }
-        if (value == null) {
+        if (!verifiedOk) {
             finish(if (state == "cancelled") "cancelled" else "failed", if (matches) data?.getStringExtra("reason") else "interrupted")
         } else {
+            // النجاح يُقبل إما بصدور cf_clearance جديد أو بثبوت نجاح الطلب الأصلي عبر محرك HTTP بنفس ملف الحساب والكوكيز.
             // Single-process MULTI_PROFILE: VerificationActivity already persisted the authentic
             // site cookies (with original Domain, Expires, SameSite, HttpOnly) into the shared
             // account-scoped Chromium profile. Zero manual copying or Max-Age fabrication.
@@ -122,12 +137,6 @@ class VerificationPlugin : Plugin() {
         val scope = call.getString("scope")
         VantaraProfiles.setActiveAccountScope(scope, context)
         val resolvedScope = VantaraProfiles.activeAccountScope()
-        runCatching {
-            val hostClass = Class.forName("com.vantara.runtime.RuntimeHost")
-            val companion = hostClass.getField("Companion").get(null)
-            companion.javaClass.getMethod("setActiveAccountScope", String::class.java)
-                .invoke(companion, resolvedScope)
-        }
         call.resolve(JSObject().put("scope", resolvedScope))
     }
 
