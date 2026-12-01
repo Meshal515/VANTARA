@@ -289,7 +289,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   let accountsLimit = 10;
   let deletingHere = false;
   let refreshInFlight = null;
-  const PIN_GRANT_TTL_MS = 12 * 60 * 60 * 1000;
   const nativeVerification = () => globalThis.Capacitor?.getPlatform?.() === 'android'
     ? globalThis.Capacitor?.Plugins?.Verification ?? null
     : null;
@@ -300,43 +299,39 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   syncNativeAccountScope();
 
   let pinGrant = (() => {
-    const nowTs = Date.now();
     if (currentSession) {
       if (!token || !user?.userId) return null;
-      if (currentSession.pinGrantExp && nowTs >= currentSession.pinGrantExp) return null;
       return currentSession.pinGrant ?? null;
     }
     try {
-      // Do not resurrect a grant after a logout, account switch, reset, or TTL expiry.
+      // Server-issued, device-bound grant persists for the signed-in account across app runs.
+      // Only explicit sign-out, explicit lock, account switch, or server revocation destroys it.
       const saved = JSON.parse(localStorage.getItem(PIN_GRANT_KEY) || 'null');
       if (!token || !user?.userId || saved?.userId !== user.userId || typeof saved.grant !== 'string') return null;
-      if (saved.expiresAt && nowTs >= saved.expiresAt) {
-        localStorage.removeItem(PIN_GRANT_KEY);
-        return null;
-      }
       return saved.grant;
     } catch {
       return null;
     }
   })();
   // Recover in-memory Kotlin PinGrantVault after WebView renderer crash (onRenderProcessGone -> recreate)
-  if (!pinGrant && token && user?.userId) {
-    try {
-      void nativeVerification()?.getPinGrant?.({ scope: currentAccountScope() })?.then((res) => {
-        if (!pinGrant && res?.grant && token && user?.userId) pinGrant = res.grant;
-      })?.catch(() => {});
-    } catch {}
-  }
+  // Awaitable before refreshSession() so a 15-minute token renewal never fires with pinGrant=null!
+  const pinGrantVaultReady = (!pinGrant && token && user?.userId)
+    ? Promise.resolve(nativeVerification()?.getPinGrant?.({ scope: currentAccountScope() }))
+        .then((res) => {
+          if (!pinGrant && res?.grant && token && user?.userId) pinGrant = res.grant;
+        })
+        .catch(() => {})
+    : Promise.resolve();
   // A legacy browser-tab grant must not silently cross into persistent trust.
   try { sessionStorage.removeItem(LEGACY_PIN_GRANT_KEY); } catch {}
   const keepGrant = (grant) => {
     pinGrant = grant || null;
     const scope = currentAccountScope();
-    const expiresAt = Date.now() + PIN_GRANT_TTL_MS;
     try {
       if (pinGrant && user?.userId && token) {
-        localStorage.setItem(PIN_GRANT_KEY, JSON.stringify({ userId: user.userId, grant: pinGrant, expiresAt }));
-        void nativeVerification()?.setPinGrant?.({ scope, grant: pinGrant, ttlMs: PIN_GRANT_TTL_MS });
+        localStorage.setItem(PIN_GRANT_KEY, JSON.stringify({ userId: user.userId, grant: pinGrant }));
+        // Keep in-memory native PinGrantVault alive for the active process lifetime (7d cap, revoked on logout/switch)
+        void nativeVerification()?.setPinGrant?.({ scope, grant: pinGrant, ttlMs: 7 * 24 * 60 * 60 * 1000 });
       } else {
         localStorage.removeItem(PIN_GRANT_KEY);
         void nativeVerification()?.revokePinGrant?.({ scope });
@@ -515,7 +510,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     currentSession = saved;
     token = saved.token ?? null;
     user = accountWithIdentity(saved.user ?? null);
-    pinGrant = token && user?.userId ? saved.pinGrant ?? null : null;
+    pinGrant = token && user?.userId ? (saved.pinGrant ?? pinGrant ?? null) : null;
     refreshOverlay();
   });
   // SY2: المرآة (آلاف الصفوف، حتى 4MB) كانت تُكتب في localStorage المشترك، فامتلاؤه يُسقط بصمت ما هو أصغر وأهم: مواضع
@@ -766,11 +761,20 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     }
     const promise = (async () => {
       try {
+        await pinGrantVaultReady;
         let payload;
         try {
           payload = await sessionPayload(refreshUserId);
         } catch (firstError) {
-          if (firstError?.code === 'device_untrusted' && sessionGeneration === refreshGeneration && user?.userId === refreshUserId) {
+          if (firstError?.code === 'pin_required' && sessionGeneration === refreshGeneration && user?.userId === refreshUserId) {
+            const recoveredGrant = await Promise.resolve(nativeVerification()?.getPinGrant?.({ scope: currentAccountScope() })).catch(() => null);
+            if (recoveredGrant?.grant && recoveredGrant.grant !== pinGrant && sessionGeneration === refreshGeneration && user?.userId === refreshUserId) {
+              pinGrant = recoveredGrant.grant;
+              payload = await sessionPayload(refreshUserId);
+            } else {
+              throw firstError;
+            }
+          } else if (firstError?.code === 'device_untrusted' && sessionGeneration === refreshGeneration && user?.userId === refreshUserId) {
             const recovery = await recoverDevice().catch(() => ({ recovered: false }));
             if (recovery?.recovered && sessionGeneration === refreshGeneration && user?.userId === refreshUserId) {
               payload = await sessionPayload(refreshUserId);

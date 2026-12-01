@@ -12,15 +12,17 @@
  *      وبعد نجاح التحقق يتحدث وحده (`refreshSource`) دون إعادة بناء الصفحة أو تحريك بقية المصادر.
  */
 import { agoAr, latestGroups, mountTimeline, unitLabel } from './updates-view.js';
+import { ARABIC, isLatestSafeSource, sourceTier } from '../lib/source-policy.js';
 
 /**
- * ترتيب المصادر مطابق 100% لترتيب المستخدم في مدير الإضافات (`vantara.addons.hub.v1:<profile>`):
- * 1. المثبّتة بدبوس (`pinned`) أولًا بترتيب المستخدم الدقيق.
- * 2. المثبّتة والمفعّلة (`installed`) ثانيًا بترتيب المستخدم الدقيق.
- * 3. غير المثبّتة أو المعطّلة أخيرًا.
+ * ترتيب المصادر مطابق 100% لمدير الإضافات الفعلي (`vantara.addons.hub.v1:<profile>`) مع سياسة SAFE فقط:
+ * - يستبعد MIXED وBLOCKED/NSFW نهائيًا (للإثراء فقط / محجوب).
+ * - المثبّتة بدبوس (`pinned`) أولًا بترتيب المستخدم الدقيق.
+ * - العربي SAFE أولًا، ثم الإنجليزي SAFE ثانيًا (وبداخل كل فئة: ترتيب مدير الإضافات المحفوظ، ثم الترتيب الأبجدي نفسه في مدير الإضافات).
  */
-export function orderUserSources(sources, { profile = 'local', provider = 'mihon', storage = globalThis.localStorage } = {}) {
-  const list = Array.isArray(sources) ? sources : [];
+export function orderUserSources(sources, { profile = 'local', provider = 'mihon', storage = globalThis.localStorage, filterSafe = true } = {}) {
+  const raw = Array.isArray(sources) ? sources : [];
+  const list = filterSafe ? raw.filter((s) => isLatestSafeSource(s)) : raw;
   let pref = {};
   try {
     pref = JSON.parse(storage?.getItem(`vantara.addons.hub.v1:${profile}`) || 'null') || {};
@@ -31,17 +33,28 @@ export function orderUserSources(sources, { profile = 'local', provider = 'mihon
   const pkgOf = (s) => String(s?.pkg || String(s?.id || '').split('#')[0]);
   const isPinned = (s) => Boolean(s?.pinned || pins.has(s?.id) || pins.has(pkgOf(s)));
   const isInstalled = (s) => s?.installed !== false && !s?.disabled;
+  const isArabic = (s) => sourceTier(s) === ARABIC;
   const userIdx = (s) => {
     if (orderMap.has(String(s?.id))) return orderMap.get(String(s?.id));
     if (orderMap.has(pkgOf(s))) return orderMap.get(pkgOf(s));
     return 1e9;
   };
   return list
-    .map((s, originalIdx) => ({ s, originalIdx, pin: isPinned(s), inst: isInstalled(s), rank: userIdx(s) }))
+    .map((s, originalIdx) => ({
+      s,
+      originalIdx,
+      pin: isPinned(s),
+      inst: isInstalled(s),
+      ar: isArabic(s),
+      rank: userIdx(s),
+      name: String(s?.name || s?.id || ''),
+    }))
     .sort((a, b) =>
       Number(b.pin) - Number(a.pin)
       || Number(b.inst) - Number(a.inst)
+      || Number(b.ar) - Number(a.ar)
       || a.rank - b.rank
+      || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
       || a.originalIdx - b.originalIdx,
     )
     .map((x) => ({ ...x.s, pinned: x.pin, installed: x.inst }));

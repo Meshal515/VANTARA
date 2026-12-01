@@ -92,6 +92,7 @@ import { ambiguousNames, canonicalRefOf, learnAliases, noteAmbiguousNames, noteO
 import { connectSourceReports, playbackHealth } from '../lib/source-report.js';
 import { agoAr, latestGroups, mountTimeline } from './updates-view.js';
 import { mountLatestHub, orderUserSources } from './latest-hub.js';
+import { isEnrichOnlySource, noteSourceTiers } from '../lib/source-policy.js';
 import { onChapters } from '../lib/extension-engine.js';
 import { createInsights, duration as insightDuration } from './insights.js';
 import { currentPlatform, supports } from '../lib/capabilities.js';
@@ -4843,18 +4844,24 @@ export function mountV35(deps, { page = 'home' } = {}) {
         profile: sync.user?.userId || 'local',
         getSources: async () => {
           const list = await engine.sources().catch(() => []);
+          noteSourceTiers(list);
           const mapped = [...(list ?? [])]
-            .filter((s) => s?.id && !s.disabled)
+            .filter((s) => s?.id && !s.disabled && !s.filler)
             .map((s) => ({
               id: s.id,
               pkg: s.pkg ?? String(s.id).split('#')[0],
               name: displayName(s.id, s.name),
               icon: s.iconUrl ?? s.icon ?? null,
+              lang: s.lang ?? null,
+              warning: s.warning ?? null,
+              nsfw: Boolean(s.nsfw),
+              user: Boolean(s.user),
+              filler: Boolean(s.filler),
               installed: s.installed !== false,
               disabled: Boolean(s.disabled),
               host: (() => { try { return s.baseUrl ? new URL(s.baseUrl).host : null; } catch { return null; } })(),
             }));
-          return orderUserSources(mapped, { profile: sync.user?.userId || 'local', provider: 'mihon' });
+          return orderUserSources(mapped, { profile: sync.user?.userId || 'local', provider: 'mihon', filterSafe: true });
         },
         mountCover: (art, g) => void mountImage(art, workOfEvent(g)),
         open: (g) => openWork(workOfEvent(g)),
@@ -5630,6 +5637,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   async function openNativeAddonSource(record, sourceId) {
     closeAddonSource();
+    if (isEnrichOnlySource({ ...record, id: sourceId ?? record?.id ?? record?.pkg })) {
+      showPage('utility');
+      q('utilityTitle').textContent = record?.name ?? 'للإثراء فقط';
+      const box = el('div', 'addons-load-failed');
+      box.append(
+        el('p', 'work-title', 'للإثراء فقط'),
+        el('p', 'work-meta', 'هذا المصدر مصنّف MIXED — يُستخدم تلقائيًا لإثراء وإكمال فصول الأعمال الموجودة من مصادر آمنة فقط، ولا يُتصفّح مباشرة.'),
+      );
+      q('utilityBody').replaceChildren(box);
+      return;
+    }
     const generation=++addonViewGeneration, lookup=addonNavigation.begin();
     const profile=sync.user?.userId??'local';
     const active=()=>generation===addonViewGeneration && currentPage()==='utility' && (sync.user?.userId??'local')===profile;

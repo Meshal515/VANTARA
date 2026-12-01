@@ -7,8 +7,7 @@
  * - الخيطان (1 و2) يبقيان للـ«الكل» والجماعات فقط، وتعطل الخادم لا يؤثر إطلاقًا على العمل المحلي.
  */
 import { normalizeTitle } from './catalog.js';
-import { adultManga, ecchiManga, isBlockedKey } from './adult-filter.js';
-import { buildsLibrary, noteSourceTiers } from './source-policy.js';
+import { isSafeItemForLatest, noteSourceTiers } from './source-policy.js';
 import * as manga from './extension-engine.js';
 import { animeProviders, mangaProviders } from '../addons/latest-providers.js';
 import { ADAPTIVE_INTERVALS, createLatestEngine } from './latest-engine.js';
@@ -28,7 +27,7 @@ export function latestIdentity(p, item) {
 export function latestAllowed(p, item) {
   if (p.section !== 'manga') return true;
   const key = normalizeTitle(item?.title);
-  return buildsLibrary(p.key) && !adultManga(item?.ref ?? item) && !ecchiManga(item?.ref ?? item) && !isBlockedKey(`ext:${key}`);
+  return isSafeItemForLatest(p.key, item, key ? `ext:${key}` : null);
 }
 
 export async function installedProviders({ plugins = globalThis.Capacitor?.Plugins } = {}) {

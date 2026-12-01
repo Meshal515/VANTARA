@@ -316,31 +316,33 @@ describe('VANTARA Latest-First Engine — Plan VANTARA 600 & All 9 Rules', () =>
       setItem: (k, v) => store.set(k, String(v)),
     };
     const sources = [
-      { id: 'ar.s1#1', pkg: 'ar.s1', installed: true },
-      { id: 'ar.s2#2', pkg: 'ar.s2', installed: true },
-      { id: 'ar.s3#3', pkg: 'ar.s3', installed: true },
-      { id: 'ar.s4#4', pkg: 'ar.s4', installed: false },
-      { id: 'ar.s5#5', pkg: 'ar.s5', installed: true },
+      { id: 'ar.s1#1', pkg: 'ar.s1', name: '3asq', lang: 'ar', warning: 'SAFE', installed: true },
+      { id: 'ar.s2#2', pkg: 'ar.s2', name: 'Alkharigun', lang: 'ar', warning: 'SAFE', installed: true },
+      { id: 'ar.s3#3', pkg: 'ar.s3', name: 'AriaToon', lang: 'ar', warning: 'SAFE', installed: true },
+      { id: 'en.s4#4', pkg: 'en.s4', name: 'Weebcentral', lang: 'en', warning: 'SAFE', installed: true },
+      { id: 'ar.s5#5', pkg: 'ar.s5', name: 'Team X', lang: 'ar', warning: 'SAFE', installed: true },
+      { id: 'all.mixed#6', pkg: 'all.mixed', name: 'MangaDex', lang: 'all', warning: 'MIXED', nsfw: 1, installed: true },
+      { id: 'en.nsfw#7', pkg: 'en.nsfw', name: 'GoonHentai', lang: 'en', warning: 'NSFW', nsfw: 1, installed: true },
     ];
 
-    // 1) No pins: installed keep exact order, uninstalled goes last
+    // 1) No pins: MIXED & NSFW excluded; Arabic SAFE first (alphabetical like Addons Manager), then English SAFE
     expect(orderUserSources(sources, { profile: 'u1', storage }).map((s) => s.pkg))
-      .toEqual(['ar.s1', 'ar.s2', 'ar.s3', 'ar.s5', 'ar.s4']);
+      .toEqual(['ar.s1', 'ar.s2', 'ar.s3', 'ar.s5', 'en.s4']);
 
-    // 2) Pin ar.s5 -> becomes #1
+    // 2) Pin Team X (ar.s5) -> becomes #1, then 3asq, Alkharigun, AriaToon, then English SAFE Weebcentral
     storage.setItem('vantara.addons.hub.v1:u1', JSON.stringify({
       pins: { mihon: ['ar.s5'] },
       order: { mihon: [] },
     }));
     expect(orderUserSources(sources, { profile: 'u1', storage }).map((s) => s.pkg))
-      .toEqual(['ar.s5', 'ar.s1', 'ar.s2', 'ar.s3', 'ar.s4']);
+      .toEqual(['ar.s5', 'ar.s1', 'ar.s2', 'ar.s3', 'en.s4']);
 
     // 3) Pin 2 sources (ar.s3, ar.s5) and user custom reorders them (ar.s3 before ar.s5, ar.s2 before ar.s1)
     storage.setItem('vantara.addons.hub.v1:u1', JSON.stringify({
       pins: { mihon: ['ar.s5', 'ar.s3'] },
-      order: { mihon: ['ar.s3', 'ar.s5', 'ar.s2', 'ar.s1'] },
+      order: { mihon: ['ar.s3', 'ar.s5', 'ar.s2', 'ar.s1', 'en.s4'] },
     }));
     expect(orderUserSources(sources, { profile: 'u1', storage }).map((s) => s.pkg))
-      .toEqual(['ar.s3', 'ar.s5', 'ar.s2', 'ar.s1', 'ar.s4']);
+      .toEqual(['ar.s3', 'ar.s5', 'ar.s2', 'ar.s1', 'en.s4']);
   });
 });
