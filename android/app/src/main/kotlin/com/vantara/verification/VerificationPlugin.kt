@@ -120,8 +120,14 @@ class VerificationPlugin : Plugin() {
     @PluginMethod fun setAccountScope(call: PluginCall) {
         val scope = call.getString("scope")
         VantaraProfiles.setActiveAccountScope(scope)
-        runCatching { com.vantara.runtime.RuntimeHost.activeAccountScope = VantaraProfiles.activeAccountScope() }
-        call.resolve(JSObject().put("scope", VantaraProfiles.activeAccountScope()))
+        val resolvedScope = VantaraProfiles.activeAccountScope()
+        runCatching {
+            val hostClass = Class.forName("com.vantara.runtime.RuntimeHost")
+            val companion = hostClass.getField("Companion").get(null)
+            companion.javaClass.getMethod("setActiveAccountScope", String::class.java)
+                .invoke(companion, resolvedScope)
+        }
+        call.resolve(JSObject().put("scope", resolvedScope))
     }
 
     @PluginMethod fun setPinGrant(call: PluginCall) {
