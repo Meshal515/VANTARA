@@ -1,29 +1,22 @@
 /**
- * «آخر التحديثات» الموحّد (صفحة واحدة بلا تبويبات، بنفس التصميم البصري الحالي تمامًا):
+ * «آخر التحديثات» الموحّد — مطابق 100% لتصميم VANTARA الأصلي (رئيسية المانجا + أرقام الأنمي المفرّغة + أشرطة المصادر النظيفة).
  *
- * 1. الأعلى — قسم «الكل»: أحدث 4 أعمال محدّثة فعليًا (العمل مرة واحدة فقط بأحدث فصل متاح،
- *    مع دمج المصادر في حدث واحد) + زر «عرض الكل» للسجل الزمني الكامل.
- * 2. أسفله مباشرة — «آخر تحديثات المصادر»: أول 10 مصادر بترتيب مدير الإضافات، لكل مصدر
- *    رقمه + شعاره + اسمه + آخر 5 أعمال (حد بصري فقط؛ كل الـ 30 عملًا محفوظة وموحّدة في SQLite)،
- *    بالعرض الأفقي افتراضيًا (`------`) مع زر التبديل للعمودي، وزر «عرض جميع المصادر (N)».
- * 3. المصدر الذي يحتاج تحقق Cloudflare يبقى في مكانه بمحتواه المحفوظ وزر «تحقق الآن»، وفور
- *    نجاح التحقق يُحدّث نفسه وحده (`refreshSource`) دون إعادة بناء الصفحة.
+ * 1. قسم «الكل»: مطابق حرفيًا لـ «آخر التحديثات» في رئيسية المانجا (`manga.css: .card-strip--grid .work-card`):
+ *    4 أعمال فقط (العمل مرة واحدة فقط بأحدث فصل مجاني متاح، مرتبة زمنيًا) + زر «الكل ‹» لفتح القائمة الكاملة.
+ * 2. أقسام المصادر (بلا حاوية خارجية ولا خلفية ولا حدود ولا شارات ولا تبديل أفقي/عمودي):
+ *    - ترتيب المستخدم الفعلي 100% (`pinned` أولًا ← `installed` ثانيًا ← غير المثبّتة/المعطّلة أخيرًا).
+ *    - رقم المصدر مفرّغًا بنفس أسلوب «الأفضل هذا الموسم» (`-webkit-text-stroke`) + شعار المصدر + اسمه + زر «الكل ‹».
+ *    - صف أفقي ثابت بـ **4 أغلفة** نقية لكل مصدر (الـ 4 حد بصري فقط؛ كامل نتائج Latest محفوظة وموحّدة في SQLite).
+ *    - أول 10 مصادر ثم زر «عرض جميع المصادر (N)».
+ *    - المصدر الذي يحتاج تحقق Cloudflare يعرض «يتطلب التحقق» وزر «تحقق الآن» في منتصف قسمه فقط،
+ *      وبعد نجاح التحقق يتحدث وحده (`refreshSource`) دون إعادة بناء الصفحة أو تحريك بقية المصادر.
  */
-import { agoAr, groupEvents, latestGroups, mountTimeline, unitLabel } from './updates-view.js';
-
-const LAYOUT_KEY = 'vantara.latest.layout.v1';
-
-function readLayout() {
-  try { return localStorage.getItem(LAYOUT_KEY) === 'vertical' ? 'vertical' : 'horizontal'; } catch { return 'horizontal'; }
-}
-function saveLayout(mode) {
-  try { localStorage.setItem(LAYOUT_KEY, mode); } catch {}
-}
+import { agoAr, latestGroups, mountTimeline, unitLabel } from './updates-view.js';
 
 /**
  * ترتيب المصادر مطابق 100% لترتيب المستخدم في مدير الإضافات (`vantara.addons.hub.v1:<profile>`):
  * 1. المثبّتة بدبوس (`pinned`) أولًا بترتيب المستخدم الدقيق.
- * 2. المثبّتة والمفعّلة (`installed`) ثانيًا بترتيب المستخدم الدقيق (بلا إعادة ترتيب عشوائية من النظام).
+ * 2. المثبّتة والمفعّلة (`installed`) ثانيًا بترتيب المستخدم الدقيق.
  * 3. غير المثبّتة أو المعطّلة أخيرًا.
  */
 export function orderUserSources(sources, { profile = 'local', provider = 'mihon', storage = globalThis.localStorage } = {}) {
@@ -54,6 +47,14 @@ export function orderUserSources(sources, { profile = 'local', provider = 'mihon
     .map((x) => ({ ...x.s, pinned: x.pin, installed: x.inst }));
 }
 
+function chevronSvg() {
+  return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+}
+
+function refreshSvg() {
+  return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+}
+
 export function mountLatestHub(host, {
   section = 'manga',
   el,
@@ -70,8 +71,7 @@ export function mountLatestHub(host, {
   visible = () => host.isConnected,
 } = {}) {
   host.innerHTML = '';
-  const root = el('div', 'up-hub');
-  let layout = readLayout();
+  const root = el('div', 'lh-root');
   let showAllSources = false;
   let showingFullTimeline = false;
   let orderedSources = [];
@@ -79,74 +79,83 @@ export function mountLatestHub(host, {
   const sourceFeeds = new Map();
   const unsubs = [];
 
-  // ── شريط الأدوات (تحديث يدوي + أفقي/عمودي) ──
-  const bar = el('div', 'up-hub__bar');
-  const statusEl = el('span', 'up-status');
-  const actions = el('div', 'up-hub__actions');
-  const layoutBtn = el('button', 'up-hub__btn', layout === 'horizontal' ? 'عرض عمودي' : 'عرض أفقي');
-  layoutBtn.type = 'button';
-  const refreshBtn = el('button', 'up-hub__btn up-hub__btn--primary', 'تحديث');
+  // ── 1. قسم «الكل» (مطابق 100% لـ «آخر التحديثات» في رئيسية المانجا: 4 أعمال فقط + زر «الكل ‹») ──
+  const allSec = el('section', 'lh-sec');
+  const allHead = el('div', 'lh-head');
+  const allTitleWrap = el('div', 'lh-head__right');
+  allTitleWrap.append(el('h2', 'lh-sec-title', 'آخر التحديثات'));
+  const statusEl = el('span', 'lh-status');
+  allTitleWrap.append(statusEl);
+
+  const allLeft = el('div', 'lh-head__left');
+  const refreshBtn = el('button', 'lh-icon-btn');
   refreshBtn.type = 'button';
-  actions.append(layoutBtn, refreshBtn);
-  bar.append(statusEl, actions);
-
-  // ── 1. قسم «الكل» (أحدث 4 أعمال + زر عرض الكل) ──
-  const allSec = el('section', 'up-hub__section');
-  const allHead = el('div', 'up-hub__head');
-  allHead.append(el('h3', 'up-hub__title', 'الكل'));
-  const viewAllBtn = el('button', 'up-hub__more', 'عرض الكل');
+  refreshBtn.setAttribute('aria-label', 'تحديث');
+  refreshBtn.innerHTML = refreshSvg();
+  const viewAllBtn = el('button', 'lh-more-link');
   viewAllBtn.type = 'button';
-  allHead.append(viewAllBtn);
-  const allGrid = el('div', 'up-list up-hub__top4');
-  allSec.append(allHead, allGrid);
+  viewAllBtn.innerHTML = `<span>الكل</span>${chevronSvg()}`;
+  allLeft.append(refreshBtn, viewAllBtn);
+  allHead.append(allTitleWrap, allLeft);
 
-  // ── 2. قسم «آخر تحديثات المصادر» ──
-  const sourcesSec = el('section', 'up-hub__section');
-  const sourcesHead = el('div', 'up-hub__head');
-  sourcesHead.append(el('h3', 'up-hub__title', 'آخر تحديثات المصادر'));
-  const sourcesList = el('div', 'up-hub__sources');
-  const showMoreBtn = el('button', 'up-more', '');
+  const allList = el('div', 'lh-updates-list');
+  allSec.append(allHead, allList);
+
+  // ── 2. أقسام المصادر (نظيفة تمامًا بلا حاوية ولا خلفية ولا حدود، 4 أغلفة أفقية ثابتة) ──
+  const sourcesSec = el('section', 'lh-sources');
+  const sourcesList = el('div', 'lh-sources__list');
+  const showMoreBtn = el('button', 'lh-show-all', '');
   showMoreBtn.type = 'button';
   showMoreBtn.hidden = true;
-  sourcesSec.append(sourcesHead, sourcesList, showMoreBtn);
+  sourcesSec.append(sourcesList, showMoreBtn);
 
-  // ── عرض السجل الزمني الكامل عند ضغط «عرض الكل» ──
-  const fullHost = el('div', 'up-hub__full');
+  // ── عرض القائمة الكاملة عند ضغط «الكل ‹» ──
+  const fullHost = el('div', 'lh-full');
   fullHost.hidden = true;
 
-  root.append(bar, allSec, sourcesSec, fullHost);
+  root.append(allSec, sourcesSec, fullHost);
   host.append(root);
 
   function renderTop4(groups) {
-    allGrid.innerHTML = '';
+    allList.innerHTML = '';
     const top4 = (groups ?? []).slice(0, 4);
     if (!top4.length) {
-      allGrid.append(el('p', 'up-hub__empty', 'لا توجد تحديثات محفوظة بعد — ستظهر فور وصول نتائج المصادر.'));
+      allList.append(el('p', 'lh-empty', 'ستظهر أحدث الفصول هنا فور وصول نتائج المصادر.'));
       return;
     }
     const nowTs = Date.now();
     for (const g of top4) {
-      const card = el('button', 'up-card');
-      card.type = 'button';
-      const art = el('div', 'up-art');
-      if (mountCover) mountCover(art, g);
-      else if (g.cover && image) {
+      const row = el('div', 'work-card lh-row');
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+
+      const frame = el('div', 'work-card-frame');
+      const poster = el('div', 'poster');
+      if (mountCover) {
+        mountCover(poster, g);
+      } else if (g.cover && image) {
         const img = el('img');
         img.loading = 'lazy';
         img.decoding = 'async';
+        img.alt = '';
         img.src = image(g.cover, g.coverSource);
-        art.append(img);
+        poster.append(img);
       }
-      const line = el('div', 'up-line');
-      const unit = el('span', 'up-unit', unitLabel(g));
-      const when = el('span', 'up-when', agoAr(g.at, nowTs));
-      line.append(unit, when);
-      if ((g.sources?.length ?? 0) > 1) {
-        line.append(el('span', 'up-plus', `${g.sources.length} مصادر`));
-      }
-      card.append(art, el('div', 'up-title', g.title), line);
-      card.onclick = () => open?.(g);
-      allGrid.append(card);
+      frame.append(poster);
+
+      const title = el('div', 'work-title', g.title);
+      const meta = el('div', 'work-meta');
+      const mainLabel = unitLabel(g);
+      const whenLabel = g.publishedAt > 0 ? agoAr(g.at, nowTs) : `رُصد ${agoAr(g.at, nowTs)}`;
+      meta.append(
+        el('span', 'work-meta-main', mainLabel),
+        el('span', 'work-meta-when', whenLabel),
+      );
+
+      row.append(frame, title, meta);
+      row.onclick = () => open?.(g);
+      row.onkeydown = (e) => { if (e.key === 'Enter') open?.(g); };
+      allList.append(row);
     }
   }
 
@@ -161,92 +170,99 @@ export function mountLatestHub(host, {
   function paintSourceCard(src, rank) {
     let wrap = sourceNodes.get(src.id);
     if (!wrap) {
-      wrap = el('div', 'up-src');
+      wrap = el('section', 'lh-src');
       wrap.dataset.sourceId = src.id;
       sourceNodes.set(src.id, wrap);
     }
     const feed = sourceFeeds.get(src.id);
-    const items = (feed?.items ?? []).slice(0, 5);
+    const items = (feed?.items ?? []).slice(0, 4);
     const needsVerify = feed?.status === 'verification' || Boolean(sourceVerification?.hasPending?.(src.host));
 
     wrap.innerHTML = '';
-    const head = el('div', 'up-src__head');
-    const idBox = el('div', 'up-src__id');
-    idBox.append(el('span', 'up-src__rank', `#${rank}`));
+
+    // رأس المصدر النظيف (بلا حاوية ولا خلفية ولا شارة «مثبّت» ولا تفاصيل/يعمل):
+    // رقم مفرّغ بأسلوب «الأفضل هذا الموسم» + شعار المصدر + اسمه + زر «الكل ‹»
+    const head = el('div', 'lh-src__head');
+    const idBox = el('div', 'lh-src__id');
+    idBox.append(el('span', 'lh-src__num', String(rank)));
     if (src.icon) {
-      const ico = el('img', 'up-src__icon');
+      const ico = el('img', 'lh-src__icon');
       ico.loading = 'lazy';
       ico.alt = '';
       ico.src = src.icon;
       idBox.append(ico);
+    } else {
+      const fallback = el('span', 'lh-src__icon lh-src__icon--txt', (src.name || src.id).slice(0, 2).toUpperCase());
+      idBox.append(fallback);
     }
-    idBox.append(el('span', 'up-src__name', src.name || src.id));
-    if (src.pinned) idBox.append(el('span', 'up-src__pin', 'مثبّت'));
+    idBox.append(el('span', 'lh-src__name', src.name || src.id));
     head.append(idBox);
 
-    const headBtns = el('div', 'up-src__btns');
     if (openSource) {
-      const allBtn = el('button', 'up-hub__more', 'عرض الكل');
+      const allBtn = el('button', 'lh-more-link');
       allBtn.type = 'button';
+      allBtn.innerHTML = `<span>الكل</span>${chevronSvg()}`;
       allBtn.onclick = () => openSource(src);
-      headBtns.append(allBtn);
+      head.append(allBtn);
     }
-    head.append(headBtns);
     wrap.append(head);
 
-    // حالة تحقق Cloudflare داخل قسم هذه الإضافة وحدها (مع زر «تحقق الآن» واضح في المنتصف وبقاء الإضافة في مكانها الطبيعي)
+    // حالة تحقق Cloudflare داخل قسم هذا المصدر وحده (في المنتصف، نظيفة تمامًا)
     if (needsVerify) {
-      const verifyBox = el('div', 'up-src__verify');
-      verifyBox.append(el('p', 'up-src__verify-text', `تحتاج إضافة «${src.name || src.id}» إلى تحقق Cloudflare لتحديث أعمالها.`));
-      const verifyBtn = el('button', 'up-hub__btn up-hub__btn--warn up-src__verify-btn', 'تحقق الآن');
-      verifyBtn.type = 'button';
-      verifyBtn.onclick = async () => {
+      const verify = el('div', 'lh-src__verify');
+      verify.append(el('span', 'lh-src__verify-label', 'يتطلب التحقق'));
+      const btn = el('button', 'lh-src__verify-btn', 'تحقق الآن');
+      btn.type = 'button';
+      btn.onclick = async () => {
         if (!src.host || !sourceVerification?.begin) return;
-        verifyBtn.disabled = true;
-        verifyBtn.textContent = 'جاري التحقق…';
+        btn.disabled = true;
+        btn.textContent = 'جاري التحقق…';
         const res = await sourceVerification.begin(src.host).catch(() => null);
         if (res?.state === 'verified') {
           await runner?.refreshSource?.(src.id);
         } else {
-          verifyBtn.disabled = false;
-          verifyBtn.textContent = 'تحقق الآن';
+          btn.disabled = false;
+          btn.textContent = 'تحقق الآن';
         }
       };
-      verifyBox.append(verifyBtn);
-      wrap.append(verifyBox);
+      verify.append(btn);
+      wrap.append(verify);
+      return wrap;
     }
 
-    if (items.length || !needsVerify) {
-      const rail = el('div', `up-src__rail up-src__rail--${layout}`);
-      if (!items.length) {
-        rail.append(el('p', 'up-hub__empty', 'جاري جلب آخر الأعمال…'));
-      } else {
-        for (const item of items) {
-          const card = el('button', 'up-card up-card--src');
-          card.type = 'button';
-          const art = el('div', 'up-art');
-          if (mountCover) mountCover(art, { title: item.title, cover: item.cover, coverSource: src.id, sources: [{ s: src.id, u: item.url, t: item.title }] });
-          else if (item.cover && image) {
-            const img = el('img');
-            img.loading = 'lazy';
-            img.decoding = 'async';
-            img.src = image(item.cover, src.id);
-            art.append(img);
-          }
-          card.append(art, el('div', 'up-title', item.title));
-          card.onclick = () => open?.({
-            work: item.work ?? null,
-            section,
-            title: item.title,
-            cover: item.cover ?? null,
-            coverSource: src.id,
-            sources: [{ s: src.id, u: item.url, t: item.title }],
-          });
-          rail.append(card);
-        }
+    // شريط أفقي ثابت بـ 4 أغلفة نقية (بلا عناوين مزدحمة ولا حاوية ولا حدود)
+    const row = el('div', 'lh-src__covers');
+    if (!items.length) {
+      for (let i = 0; i < 4; i++) {
+        row.append(el('div', 'lh-src__cover lh-src__cover--skel'));
       }
-      wrap.append(rail);
+    } else {
+      for (const item of items) {
+        const btn = el('button', 'lh-src__cover');
+        btn.type = 'button';
+        btn.setAttribute('aria-label', item.title || '');
+        if (mountCover) {
+          mountCover(btn, { title: item.title, cover: item.cover, coverSource: src.id, sources: [{ s: src.id, u: item.url, t: item.title }] });
+        } else if (item.cover && image) {
+          const img = el('img');
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.alt = item.title || '';
+          img.src = image(item.cover, src.id);
+          btn.append(img);
+        }
+        btn.onclick = () => open?.({
+          work: item.work ?? null,
+          section,
+          title: item.title,
+          cover: item.cover ?? null,
+          coverSource: src.id,
+          sources: [{ s: src.id, u: item.url, t: item.title }],
+        });
+        row.append(btn);
+      }
     }
+    wrap.append(row);
     return wrap;
   }
 
@@ -265,15 +281,6 @@ export function mountLatestHub(host, {
   }
 
   // ── أزرار التفاعل ──
-  layoutBtn.onclick = () => {
-    layout = layout === 'horizontal' ? 'vertical' : 'horizontal';
-    saveLayout(layout);
-    layoutBtn.textContent = layout === 'horizontal' ? 'عرض عمودي' : 'عرض أفقي';
-    for (const rail of sourcesList.querySelectorAll('.up-src__rail')) {
-      rail.className = `up-src__rail up-src__rail--${layout}`;
-    }
-  };
-
   refreshBtn.onclick = () => {
     const top10Ids = orderedSources.slice(0, 10).map((s) => s.id);
     void runner?.manualRefresh?.(top10Ids);
@@ -291,16 +298,16 @@ export function mountLatestHub(host, {
     fullHost.hidden = !showingFullTimeline;
     if (showingFullTimeline) {
       fullHost.innerHTML = '';
-      const back = el('button', 'up-hub__btn', '← رجوع لآخر التحديثات');
+      const back = el('button', 'lh-more-link lh-back', '← رجوع لآخر التحديثات');
       back.type = 'button';
-      back.onclick = () => { viewAllBtn.click(); };
+      back.onclick = () => viewAllBtn.click();
       const tl = el('div');
       fullHost.append(back, tl);
       if (timelineOptions) mountTimeline(tl, timelineOptions());
     }
   };
 
-  // ── الاشتراكات الحية (تدفّق تدريجي بلا انتظار وبلا إعادة بناء الصفحة) ──
+  // ── الاشتراكات الحية (تحديث كل مصدر وحده دون إعادة بناء الصفحة أو تحريك البقية) ──
   if (runner?.onSourceUpdate) {
     unsubs.push(runner.onSourceUpdate((update) => {
       if (!visible() || !update?.sourceId) return;
@@ -327,9 +334,8 @@ export function mountLatestHub(host, {
     unsubs.push(runner.onProgress((p) => {
       if (!visible()) return;
       refreshBtn.disabled = !p.done;
-      statusEl.textContent = p.done
-        ? (p.unifiedWorks ? `محدّث · ${p.unifiedWorks} عمل` : '')
-        : `جاري التحديث ${p.completed} / ${p.total}…`;
+      refreshBtn.classList.toggle('is-spinning', !p.done);
+      statusEl.textContent = p.done ? '' : `جاري التحديث ${p.completed}/${p.total}`;
     }));
   }
 
@@ -343,7 +349,6 @@ export function mountLatestHub(host, {
     }
     renderSourcesList();
     await refreshTop4();
-    // إذا كانت التدفئة المبكرة جارية أصلًا، لا يطلق طلبًا مكررًا (Single-Flight)
     if (runner && !runner.running && sourceFeeds.size === 0 && orderedSources.length > 0) {
       void runner.manualRefresh?.(orderedSources.slice(0, 10).map((s) => s.id));
     }
