@@ -473,7 +473,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const thumbnailUrl = row?.cover_url ?? saved?.thumbnailUrl ?? cover ?? null;
     // نسخ الجهاز أولًا (تحمل تفاصيل آخر فتح)، ثم ما عرفه غيره عبر الخادم
     const editions = mergeEditions(saved?.editions, serverEditions(row));
-    const base = { key: saved?.key ?? ref.replace(/^ext:/, ''), title, thumbnailUrl, editions };
+    const base = { key: saved?.key ?? String(ref ?? '').replace(/^ext:/, ''), title, thumbnailUrl, editions };
     return {
       id: ref,
       title: { english: title },

@@ -32,13 +32,15 @@ export function mangaProviders({ engine, sources }) {
   return (sources ?? []).filter((s) => s?.id && s.supportsLatest !== false && !s.filler).map((s) => ({
     key: s.id, family: 'manga', section: 'manga', lang: s.lang ?? null, name: s.name ?? s.id, host: hostOf(s.domain ?? s.baseUrl),
     async latest(page = 1) {
+      if (typeof engine.prepare === 'function') await engine.prepare(s.id);
       const out = await engine.latest(s.id, page);
       return {
-        items: (out?.mangas ?? []).filter((m) => m?.url && m?.title).map((m) => ({ ref: m, title: m.title, cover: m.thumbnailUrl ?? m.thumbnail_url ?? null, url: m.url })),
+        items: (out?.mangas ?? []).filter((m) => m?.url && m?.title).map((m) => ({ ref: m, title: m.title, cover: m.thumbnailUrl ?? m.thumbnail_url ?? m.cover ?? null, url: m.url })),
         hasNext: Boolean(out?.hasNextPage),
       };
     },
     async units(ref) {
+      if (typeof engine.prepare === 'function') await engine.prepare(s.id);
       // fresh: ويندوز والويب يخزّنان قائمة الفصول 30 دقيقة؛ الكاشف يحتاج الحالية (الطلب لمرشح فعلي فقط)
       const chapters = await engine.chapters(s.id, ref, { fresh: true });
       return (chapters ?? []).map((c) => ({ number: chapterNumberOf(c), season: null, ...(Number(c?.dateUpload) > 0 ? { publishedAt: Number(c.dateUpload) } : {}) })).filter((u) => Number.isFinite(u.number) && u.number >= 0); // غير المرقّم (-1) لا ينشئ حدثًا

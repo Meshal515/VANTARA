@@ -71,10 +71,12 @@ export function mountLatestHub(host, {
   visible = () => host.isConnected,
 } = {}) {
   host.innerHTML = '';
+  host.classList.add('up-feed');
   const root = el('div', 'lh-root');
   let showAllSources = false;
   let showingFullTimeline = false;
   let orderedSources = [];
+  let lastEventGroups = [];
   const sourceNodes = new Map();
   const sourceFeeds = new Map();
   const unsubs = [];
@@ -116,9 +118,47 @@ export function mountLatestHub(host, {
   root.append(allSec, sourcesSec, fullHost);
   host.append(root);
 
-  function renderTop4(groups) {
+  const normKey = (t) => String(t ?? '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '').trim();
+
+  function buildTop4(groups) {
+    const out = [];
+    const seen = new Set();
+    for (const g of groups ?? []) {
+      const k = normKey(g?.title) || String(g?.work || '');
+      if (k && seen.has(k)) continue;
+      if (k) seen.add(k);
+      out.push(g);
+      if (out.length >= 4) return out;
+    }
+    // أول تثبيت أو قبل اكتشاف فصول جديدة: املأ الباقي حتى 4 أعمال فورًا من نتائج Latest الحية للمصادر
+    // (عمل واحد فقط مهما تعددت المصادر، بترتيب المصادر الفعلي)
+    for (const src of orderedSources) {
+      const feed = sourceFeeds.get(src.id);
+      for (const item of feed?.items ?? []) {
+        const k = normKey(item?.title);
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        out.push({
+          work: item.work || `ext:${k}`,
+          section,
+          title: item.title,
+          cover: item.cover ?? null,
+          coverSource: src.id,
+          sourceName: src.name || src.id,
+          at: feed.fetchedAt || Date.now(),
+          publishedAt: 0,
+          _fromLatestFeed: true,
+          sources: [{ s: src.id, u: item.url, t: item.title }],
+        });
+        if (out.length >= 4) return out;
+      }
+    }
+    return out;
+  }
+
+  function renderTop4(groups = lastEventGroups) {
     allList.innerHTML = '';
-    const top4 = (groups ?? []).slice(0, 4);
+    const top4 = buildTop4(groups);
     if (!top4.length) {
       allList.append(el('p', 'lh-empty', 'ستظهر أحدث الفصول هنا فور وصول نتائج المصادر.'));
       return;
@@ -145,8 +185,10 @@ export function mountLatestHub(host, {
 
       const title = el('div', 'work-title', g.title);
       const meta = el('div', 'work-meta');
-      const mainLabel = unitLabel(g);
-      const whenLabel = g.publishedAt > 0 ? agoAr(g.at, nowTs) : `رُصد ${agoAr(g.at, nowTs)}`;
+      const mainLabel = g._fromLatestFeed ? (g.sourceName || 'تحديث جديد') : unitLabel(g);
+      const whenLabel = g._fromLatestFeed
+        ? agoAr(g.at, nowTs)
+        : (g.publishedAt > 0 ? agoAr(g.at, nowTs) : `رُصد ${agoAr(g.at, nowTs)}`);
       meta.append(
         el('span', 'work-meta-main', mainLabel),
         el('span', 'work-meta-when', whenLabel),
@@ -163,8 +205,11 @@ export function mountLatestHub(host, {
     try {
       const groups = await latestGroups(section, 16, canonical);
       if (!visible()) return;
-      renderTop4(groups);
-    } catch { /* يحافظ على آخر عرض ناجح */ }
+      lastEventGroups = Array.isArray(groups) ? groups : [];
+      renderTop4(lastEventGroups);
+    } catch {
+      if (visible()) renderTop4(lastEventGroups);
+    }
   }
 
   function paintSourceCard(src, rank) {
@@ -230,6 +275,22 @@ export function mountLatestHub(host, {
       return wrap;
     }
 
+    // حالة تعذّر الجلب بدون عناصر محفوظة: زر إعادة محاولة نظيف في المنتصف بدل بقاء هياكل تحميل إلى الأبد
+    if (!items.length && feed?.status === 'error') {
+      const retryBox = el('div', 'lh-src__verify');
+      retryBox.append(el('span', 'lh-src__verify-label', 'تعذّر جلب تحديثات هذا المصدر'));
+      const btn = el('button', 'lh-src__verify-btn', 'إعادة المحاولة');
+      btn.type = 'button';
+      btn.onclick = async () => {
+        btn.disabled = true;
+        btn.textContent = 'جاري المحاولة…';
+        await runner?.refreshSource?.(src.id);
+      };
+      retryBox.append(btn);
+      wrap.append(retryBox);
+      return wrap;
+    }
+
     // شريط أفقي ثابت بـ 4 أغلفة نقية (بلا عناوين مزدحمة ولا حاوية ولا حدود)
     const row = el('div', 'lh-src__covers');
     if (!items.length) {
@@ -241,8 +302,17 @@ export function mountLatestHub(host, {
         const btn = el('button', 'lh-src__cover');
         btn.type = 'button';
         btn.setAttribute('aria-label', item.title || '');
+        const workRef = item.work || `ext:${normKey(item.title) || item.url}`;
+        const eventItem = {
+          work: workRef,
+          section,
+          title: item.title,
+          cover: item.cover ?? null,
+          coverSource: src.id,
+          sources: [{ s: src.id, u: item.url, t: item.title }],
+        };
         if (mountCover) {
-          mountCover(btn, { title: item.title, cover: item.cover, coverSource: src.id, sources: [{ s: src.id, u: item.url, t: item.title }] });
+          mountCover(btn, eventItem);
         } else if (item.cover && image) {
           const img = el('img');
           img.loading = 'lazy';
@@ -251,14 +321,7 @@ export function mountLatestHub(host, {
           img.src = image(item.cover, src.id);
           btn.append(img);
         }
-        btn.onclick = () => open?.({
-          work: item.work ?? null,
-          section,
-          title: item.title,
-          cover: item.cover ?? null,
-          coverSource: src.id,
-          sources: [{ s: src.id, u: item.url, t: item.title }],
-        });
+        btn.onclick = () => open?.(eventItem);
         row.append(btn);
       }
     }
@@ -277,6 +340,22 @@ export function mountLatestHub(host, {
       showMoreBtn.textContent = `عرض جميع المصادر (${orderedSources.length})`;
     } else {
       showMoreBtn.hidden = true;
+    }
+  }
+
+  async function hydrateFromCache() {
+    if (!runner?.getCachedSourceFeeds || !orderedSources.length) return;
+    const cached = await runner.getCachedSourceFeeds(orderedSources.map((s) => s.id)).catch(() => new Map());
+    let changed = false;
+    for (const [id, feed] of cached) {
+      if (feed?.items?.length && !sourceFeeds.get(id)?.items?.length) {
+        sourceFeeds.set(id, feed);
+        changed = true;
+      }
+    }
+    if (changed && visible()) {
+      renderSourcesList();
+      if (!showingFullTimeline) renderTop4(lastEventGroups);
     }
   }
 
@@ -321,6 +400,9 @@ export function mountLatestHub(host, {
       if (idx !== -1 && (showAllSources || idx < 10)) {
         paintSourceCard(orderedSources[idx], idx + 1);
       }
+      if (!showingFullTimeline && lastEventGroups.length < 4) {
+        renderTop4(lastEventGroups);
+      }
     }));
   }
 
@@ -336,6 +418,10 @@ export function mountLatestHub(host, {
       refreshBtn.disabled = !p.done;
       refreshBtn.classList.toggle('is-spinning', !p.done);
       statusEl.textContent = p.done ? '' : `جاري التحديث ${p.completed}/${p.total}`;
+      if (p.done) {
+        void hydrateFromCache();
+        if (!showingFullTimeline) void refreshTop4();
+      }
     }));
   }
 
@@ -343,14 +429,16 @@ export function mountLatestHub(host, {
   void (async () => {
     orderedSources = await Promise.resolve(getSources()).catch(() => []);
     if (!visible()) return;
-    if (runner?.getCachedSourceFeeds) {
-      const cached = await runner.getCachedSourceFeeds(orderedSources.map((s) => s.id));
-      for (const [id, feed] of cached) sourceFeeds.set(id, feed);
-    }
+    await hydrateFromCache();
     renderSourcesList();
-    await refreshTop4();
-    if (runner && !runner.running && sourceFeeds.size === 0 && orderedSources.length > 0) {
-      void runner.manualRefresh?.(orderedSources.slice(0, 10).map((s) => s.id));
+    renderTop4(lastEventGroups);
+    void refreshTop4();
+    const missingTop10 = orderedSources
+      .slice(0, 10)
+      .filter((s) => !sourceFeeds.get(s.id)?.items?.length)
+      .map((s) => s.id);
+    if (runner && !runner.running && missingTop10.length > 0) {
+      void runner.manualRefresh?.(missingTop10);
     }
   })();
 
