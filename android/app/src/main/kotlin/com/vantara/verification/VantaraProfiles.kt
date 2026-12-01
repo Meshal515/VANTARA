@@ -29,15 +29,41 @@ object VantaraProfiles {
     private const val FALLBACK_UA =
         "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$FALLBACK_CHROME_MAJOR.0.0.0 Mobile Safari/537.36"
 
+    private const val PREFS_NAME = "vantara_profiles_prefs"
+    private const val KEY_ACTIVE_SCOPE = "active_scope"
+
+    @Volatile
+    private var appContext: Context? = null
+
     @Volatile
     private var activeScope: String = DEFAULT_ACCOUNT_SCOPE
 
+    fun hydrate(context: Context) {
+        val app = context.applicationContext ?: context
+        appContext = app
+        if (activeScope == DEFAULT_ACCOUNT_SCOPE) {
+            val saved = runCatching {
+                app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_ACTIVE_SCOPE, null)
+            }.getOrNull()
+            if (!saved.isNullOrBlank()) {
+                activeScope = normalizeScope(saved)
+            }
+        }
+    }
+
     fun activeAccountScope(): String = activeScope
 
-    fun setActiveAccountScope(scope: String?) {
+    fun setActiveAccountScope(scope: String?, context: Context? = null) {
+        if (context != null) appContext = context.applicationContext ?: context
         val normalized = normalizeScope(scope)
         val previous = activeScope
         activeScope = normalized
+        runCatching {
+            appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                ?.edit()
+                ?.putString(KEY_ACTIVE_SCOPE, normalized)
+                ?.apply()
+        }
         if (previous != normalized) {
             PinGrantVault.revokeAll()
         }

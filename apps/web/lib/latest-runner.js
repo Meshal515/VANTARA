@@ -79,6 +79,7 @@ export function startLatestRunner({
     identify: async (p, i) => latestIdentity(p, i),
     allow: latestAllowed,
     skipWork: (p, work) => friendFresh(store, p.key, work),
+    seedOnEmpty: true,
     onEvents: async (events) => {
       await recordLocalEvents(store, events).catch(() => {});
       kick();
@@ -154,14 +155,51 @@ export function startLatestRunner({
 
   async function getCachedSourceFeeds(sourceIds) {
     const out = new Map();
+    const profiles = (await store.getMeta('engine.profiles').catch(() => null)) ?? {};
+    const nowTs = Date.now();
     for (const id of sourceIds ?? []) {
       const snap = await store.getSnapshot(`latest:${id}`).catch(() => null);
-      if (snap?.payload?.items) {
+      const prof = profiles[id] ?? null;
+      const items = Array.isArray(snap?.payload?.items) ? snap.payload.items : [];
+      const fetchedAt = Number(snap?.fetchedAt ?? prof?.lastSuccessAt ?? 0);
+      const isStale = Boolean(items.length && prof?.nextDueAt && nowTs > prof.nextDueAt);
+
+      if (prof?.needsVerification) {
         out.set(id, {
-          items: snap.payload.items.slice(0, 5),
-          allItems: snap.payload.items,
-          totalItems: snap.payload.items.length,
-          fetchedAt: snap.fetchedAt ?? 0,
+          items: items.slice(0, 4),
+          allItems: items,
+          totalItems: items.length,
+          fetchedAt,
+          status: 'verification_required',
+          verificationHost: prof.verificationHost ?? null,
+        });
+      } else if (items.length) {
+        out.set(id, {
+          items: items.slice(0, 4),
+          allItems: items,
+          totalItems: items.length,
+          fetchedAt,
+          status: isStale ? 'cached_stale' : 'success',
+          verificationHost: null,
+        });
+      } else if (prof?.lastStatus === 'empty') {
+        out.set(id, {
+          items: [],
+          allItems: [],
+          totalItems: 0,
+          fetchedAt,
+          status: 'empty',
+          verificationHost: null,
+        });
+      } else if (prof?.lastStatus === 'error') {
+        out.set(id, {
+          items: [],
+          allItems: [],
+          totalItems: 0,
+          fetchedAt,
+          status: 'error',
+          error: prof.lastError ?? null,
+          verificationHost: null,
         });
       }
     }

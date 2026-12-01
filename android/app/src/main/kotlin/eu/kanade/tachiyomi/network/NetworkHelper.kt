@@ -26,6 +26,10 @@ import java.util.concurrent.TimeUnit
 
 class NetworkHelper(context: Context) {
 
+    init {
+        com.vantara.verification.VantaraProfiles.hydrate(context)
+    }
+
     private val cacheDir = File(context.cacheDir, "network_cache")
     private val cacheSize = 5L * 1024 * 1024 // 5 MiB
 

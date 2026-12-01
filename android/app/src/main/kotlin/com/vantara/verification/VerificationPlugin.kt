@@ -26,6 +26,7 @@ class VerificationPlugin : Plugin() {
         Unit
     }
     override fun load() {
+        VantaraProfiles.hydrate(context)
         eu.kanade.tachiyomi.network.interceptor.SourceVerificationRequests.reporter = reportChallenge
         VerificationCoordinator.attach(this) { item, state, reason -> main.post { emit(item, state, reason) } }
         VerificationCoordinator.pending().forEach { emit(it, it.state, null) }
@@ -119,7 +120,7 @@ class VerificationPlugin : Plugin() {
 
     @PluginMethod fun setAccountScope(call: PluginCall) {
         val scope = call.getString("scope")
-        VantaraProfiles.setActiveAccountScope(scope)
+        VantaraProfiles.setActiveAccountScope(scope, context)
         val resolvedScope = VantaraProfiles.activeAccountScope()
         runCatching {
             val hostClass = Class.forName("com.vantara.runtime.RuntimeHost")
