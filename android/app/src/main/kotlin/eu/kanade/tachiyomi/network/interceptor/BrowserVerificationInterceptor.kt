@@ -9,6 +9,8 @@ import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
+import com.vantara.verification.VantaraProfiles
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -118,6 +120,9 @@ class BrowserVerificationInterceptor(
             val view = try { WebView(activity) } catch (_: RuntimeException) {
                 latch.countDown(); return@post
             }
+            if (VantaraProfiles.multiProfileSupported()) {
+                runCatching { WebViewCompat.setProfile(view, VantaraProfiles.tachiyomiProfileName()) }
+            }
             webView.set(view)
             view.settings.apply {
                 javaScriptEnabled = true
@@ -125,7 +130,7 @@ class BrowserVerificationInterceptor(
                 databaseEnabled = true
                 userAgentString = userAgent
             }
-            CookieManager.getInstance().apply {
+            VantaraProfiles.tachiyomiCookieManager().apply {
                 setAcceptCookie(true)
                 setAcceptThirdPartyCookies(view, true)
             }
@@ -143,7 +148,7 @@ class BrowserVerificationInterceptor(
                         // JSON-encoded JS string. "ok" means the verification
                         // shell is gone and a real destination document loaded.
                         if (raw == "\"ok\"") {
-                            CookieManager.getInstance().flush()
+                            runCatching { VantaraProfiles.tachiyomiCookieManager().flush() }
                             solved.set(true)
                             latch.countDown()
                         }

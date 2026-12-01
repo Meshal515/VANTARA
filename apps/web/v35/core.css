@@ -581,9 +581,11 @@ html,
 .v35 .work-card-frame { position: relative; }
 .v35 .poster {
   position: relative;
+  width: 100%;
   aspect-ratio: 0.7;
   border-radius: var(--r-md);
   overflow: hidden;
+  contain: layout style;
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line);
   transition: transform var(--dur-fast) var(--ease);
@@ -617,6 +619,8 @@ html,
   transform: scale(0.97);
 }
 .v35 .poster > img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -744,19 +748,37 @@ html,
     opacity: 0.6;
   }
 }
-/* صورةٌ تعذّرت: الحرف الأول من العنوان على لون هادئ، لا شعار التطبيق */
+/* صورةٌ تعذّرت: بديل هادئ ومتزن بمقاس الغلاف نفسه، لا شعار التطبيق ولا كتلة مكسورة */
 .v35 .image-fallback {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 8px;
+  text-align: center;
   background: linear-gradient(160deg, var(--surface-3), var(--surface-1));
-  color: var(--text-4);
+  color: var(--text-3);
+  overflow: hidden;
 }
 .v35 .image-fallback span {
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 750;
+  line-height: 1;
+  color: var(--text-2);
+}
+.v35 .image-fallback-title {
+  font-size: 10.5px;
+  line-height: 1.3;
+  font-weight: 600;
   color: var(--text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
 }
 
 /* ───────────────────────── الشريط المقسوم ─────────────────────────
@@ -3474,22 +3496,30 @@ html[data-motion='off'] .v35 .dock-scrim {
   cursor: pointer;
 }
 .v35 .up-art {
+  position: relative;
   display: block;
+  width: 100%;
   aspect-ratio: 2 / 3;
   margin-bottom: 4px;
   border-radius: 8px;
   overflow: hidden;
+  contain: layout style;
   background: var(--surface-2);
   transition: transform 0.15s ease;
 }
 .v35 .up-card:active .up-art {
   transform: scale(0.97);
 }
+.v35 .up-art > img,
 .v35 .up-img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.v35 .up-img {
   opacity: 0;
   transition: opacity var(--reveal-ms) var(--reveal-ease);
 }

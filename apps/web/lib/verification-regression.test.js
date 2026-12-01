@@ -57,3 +57,28 @@ it('keeps debug redaction coverage and the silent interceptor unchanged', () => 
   expect(trace).not.toMatch(/append\([^)]*clearances\.first\(\)\)/);
   expect(kotlin('eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt')).toMatch(/setMatchingUserAgentMetadata\(view, userAgent\)/);
 });
+
+it('persists Cloudflare/browser clearance in the exact account-scoped MULTI_PROFILE across restarts and WebView fallbacks', () => {
+  const cf = kotlin('eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt');
+  const bv = kotlin('eu/kanade/tachiyomi/network/interceptor/BrowserVerificationInterceptor.kt');
+  const profiles = kotlin('com/vantara/verification/VantaraProfiles.kt');
+
+  // 1) CloudflareInterceptor hidden WebView & byteFetch MUST bind to VantaraProfiles.tachiyomiProfileName()
+  // and flush VantaraProfiles.tachiyomiCookieManager(), NEVER CookieManager.getInstance() ("Default" profile).
+  expect(cf).toMatch(/VantaraProfiles\.tachiyomiProfileName\(\)/);
+  expect(cf).toMatch(/WebViewCompat\.setProfile\(/);
+  expect(cf).toMatch(/VantaraProfiles\.tachiyomiCookieManager\(\)/);
+  expect(cf).not.toMatch(/CookieManager\.getInstance\(\)/);
+
+  // 2) BrowserVerificationInterceptor MUST also use the exact same account-scoped profile & CookieManager.
+  expect(bv).toMatch(/VantaraProfiles\.tachiyomiProfileName\(\)/);
+  expect(bv).toMatch(/WebViewCompat\.setProfile\(/);
+  expect(bv).toMatch(/VantaraProfiles\.tachiyomiCookieManager\(\)/);
+  expect(bv).not.toMatch(/CookieManager\.getInstance\(\)/);
+
+  // 3) VantaraProfiles MUST persist activeScope to SharedPreferences and restore it on cold start
+  // so cookies saved under the user's account profile are never lost to "local:default" on relaunch.
+  expect(profiles).toMatch(/SharedPreferences|getSharedPreferences/);
+  expect(profiles).toMatch(/fun hydrate\(/);
+  expect(plugin()).toMatch(/VantaraProfiles\.hydrate\(/);
+});

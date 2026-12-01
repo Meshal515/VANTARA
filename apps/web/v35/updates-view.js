@@ -189,7 +189,11 @@ export function unitLabel(g) {
  * يرسم الخط الزمني في `host` ويحمّل المزيد بالتمرير. `open(group)` يفتح العمل.
  * `empty()` ما يُعرض قبل أن يسجّل VANTARA أي تحديث لهذا القسم.
  */
-export function mountTimeline(host, { section, el, open, empty, image, mountCover, canonical = null, visible = () => host.isConnected, include = () => true }) {
+export function mountTimeline(host, {
+  section, el, open, empty, image, mountCover, canonical = null,
+  visible = () => host.isConnected, include = () => true,
+  onRefresh = null, subscribe = null,
+}) {
   mounted.get(host)?.dispose();
   const state = { events: [], next: null, bridgeNext: null, bridgeKnown: null, loading: false, refreshing: false, done: false, token: {}, enteredAt: Date.now(), polled: false };
   const token = state.token, active = () => token === state.token;
@@ -335,17 +339,15 @@ export function mountTimeline(host, { section, el, open, empty, image, mountCove
   const onWake = () => { if (!document.hidden) retryFirst(true); };
   document.addEventListener?.('visibilitychange', onWake);
   view?.addEventListener?.('online', onWake);
-  const timer = setInterval(async () => {
-    if (!host.isConnected || !host.classList.contains('up-feed')) { api.dispose(); return; }
-    if (!state.polled) { retryFirst(); return; }
-    if (polling || state.loading || state.refreshing || !visible() || document.hidden) return;
+  const pullHead = async () => {
+    if (!active() || polling || state.loading || state.refreshing || !visible() || document.hidden) return;
     polling = true;
-    const revision=++headRevision;
+    const revision = ++headRevision;
     try {
       if (section === 'manga') await loadAliases();
       const requestedCursor = state.bridgeNext;
       const page = await timeline(section, { limit: 100, ...(requestedCursor ? { before: requestedCursor } : {}) });
-      if (!active() || revision!==headRevision || !page || !Array.isArray(page.events)) return;
+      if (!active() || revision !== headRevision || !page || !Array.isArray(page.events)) return;
       if (requestedCursor && page.next === requestedCursor) return;
       const previous = new Set(state.events.map(e => e.id));
       if (requestedCursor) {
@@ -354,20 +356,27 @@ export function mountTimeline(host, { section, el, open, empty, image, mountCove
       } else if (previous.size && page.next && !page.events.some(e => previous.has(e.id))) {
         state.bridgeKnown = previous; state.bridgeNext = page.next;
       }
-      state.events = mergeTimelineEvents(requestedCursor?state.events:retainOutsideHead(state.events,page.events), page.events, { enteredAt: state.enteredAt, now: page.snapshotAt ?? Date.now() });
+      state.events = mergeTimelineEvents(requestedCursor ? state.events : retainOutsideHead(state.events, page.events), page.events, { enteredAt: state.enteredAt, now: page.snapshotAt ?? Date.now(), refresh: !previous.size });
       paintWithScrollAnchor(list, paint);
       controls();
     } catch { /* The existing timeline stays visible during a transient outage. */ }
     finally { polling = false; }
+  };
+  const unsub = typeof subscribe === 'function' ? subscribe(() => { if (active() && visible()) void pullHead(); }) : null;
+  const timer = setInterval(async () => {
+    if (!host.isConnected || !host.classList.contains('up-feed')) { api.dispose(); return; }
+    if (!state.polled) { retryFirst(); return; }
+    await pullHead();
   }, 60_000);
   const api = {
-    dispose() { state.token = {}; clearInterval(timer); clearTimeout(autoTimer); clearTimeout(noteTimer); io?.disconnect(); document.removeEventListener?.('visibilitychange', onWake); view?.addEventListener ? view.removeEventListener('online', onWake) : null; },
+    dispose() { state.token = {}; clearInterval(timer); clearTimeout(autoTimer); clearTimeout(noteTimer); io?.disconnect(); try { unsub?.(); } catch {} document.removeEventListener?.('visibilitychange', onWake); view?.addEventListener ? view.removeEventListener('online', onWake) : null; },
     loadMore: () => load({ asked: true }),
     async refresh() {
       if (!active() || state.loading || state.refreshing) return false;
       state.refreshing = true; controls(); status.textContent = '';
       const revision=++headRevision;
       try {
+        if (typeof onRefresh === 'function') await Promise.resolve(onRefresh()).catch(() => {});
         if (section === 'manga') await loadAliases();
         if (!active() || revision!==headRevision) return false;
         const page = await timeline(section, { limit: 100, force: true });

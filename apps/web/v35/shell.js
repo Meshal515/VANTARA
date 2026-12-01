@@ -91,7 +91,7 @@ import { startLatestRunner } from '../lib/latest-runner.js';
 import { ambiguousNames, canonicalRefOf, learnAliases, noteAmbiguousNames, noteOfficialIds, noteRefAliases, officialIdMap, refsOf, splitRefs } from '../lib/manga-alias-store.js';
 import { connectSourceReports, playbackHealth } from '../lib/source-report.js';
 import { agoAr, latestGroups, mountTimeline } from './updates-view.js';
-import { mountLatestHub, orderUserSources } from './latest-hub.js';
+import { mountMangaSourceSections, orderUserSources } from './latest-hub.js';
 import { isEnrichOnlySource, noteSourceTiers } from '../lib/source-policy.js';
 import { onChapters } from '../lib/extension-engine.js';
 import { createInsights, duration as insightDuration } from './insights.js';
@@ -290,6 +290,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     connectLocalTimeline({ store, ready: () => true, mirror: (section) => mirrorServer({ store, send, section }) });
     const runner = startLatestRunner({ store, ready: () => true, send: sync.localMode ? null : send });
     latestRunnerRef = runner;
+    runner.onEvents(() => { void refreshHomeUpdates({ force: true }); });
     connectLocalMangaObserver((payload) => runner.observe(payload));
     void Promise.resolve(sync.ready).catch(() => {}).then(() => {
       if (sync.localMode) { latestMigrationReady = true; return; }
@@ -613,8 +614,23 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const historyWorks = () => { const seen = new Set(); return viewRows().filter((v) => { const k = canonicalRefOf(v.series_ref); return !seen.has(k) && seen.add(k); }).map((v) => ({ ...workFromRef(v.series_ref, v.series_title, v.cover_url), _viewLabel: chapterLabelAr(v.chapter_label), _viewAt: v.viewed_at ?? null })); };
   // ───────────────────────── الصور والبطاقات ─────────────────────────
 
+  const isFramedCoverHost = (node) => Boolean(
+    node?.classList && (
+      node.classList.contains('poster')
+      || node.classList.contains('up-art')
+      || node.classList.contains('mg-src__cover')
+      || node.classList.contains('uv-art')
+      || node.classList.contains('uv-rv-art')
+      || node.classList.contains('uv-door-cv')
+      || node.classList.contains('ul-art')
+      || node.classList.contains('ul-recent-art')
+      || node.classList.contains('us-art')
+      || node.classList.contains('mw-cover')
+    ),
+  );
   function fallbackArt(container, label) {
-    container.replaceChildren(imageFallbackNode(initialOf(label)));
+    const fill = isFramedCoverHost(container);
+    container.replaceChildren(imageFallbackNode(initialOf(label), document, { fill, title: fill ? label : '' }));
   }
   /**
    * الصورة بعد تحميلها فقط، ومكانها هيكلٌ لامع حتى ذلك. التسابق محروس
@@ -735,8 +751,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   /** يرسم الغلاف المحسوم في حاويته بنسبته الحقيقية. `fade` لظهوره الأول فوق هيكله (لا تبديل لما ظهر). */
   function paintDecided(container, work, d, { position = null, fade = false, onFail = null } = {}) {
-    const ratio = artRatio(d);
-    if (ratio) container.style.setProperty('--art-ratio', ratio);
+    // نسبة الغلاف المتغيرة لصفحة العمل وحدها (.mw-cover)؛ بطاقات القوائم والشبكات تبقى مقفولة 2:3 بلا قفز أثناء السكرول
+    if (container?.classList?.contains('mw-cover')) {
+      const ratio = artRatio(d);
+      if (ratio) container.style.setProperty('--art-ratio', ratio);
+    }
     const src = cachedCover(d.cover) ?? d.cover;
     const current = container.querySelector(':scope > img');
     if (current?.getAttribute('src') === src) return d.cover;
@@ -772,6 +791,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   async function mountImage(container, work, opts = {}) {
     const token = String(Math.random());
     container.dataset.imageToken = token;
+    const fill = isFramedCoverHost(container);
     const canonical = work?.id ? sync.rows('works', (x) => x.series_ref === String(work.id))[0]?.cover_url ?? null : null;
     // القرار المحسوم للعمل (من أي شاشة حسمته): يظهر فورًا بنسبته، بلا هيكل ولا انتظار
     const fallBack = () => { if (container.dataset.imageToken === token) void mountLegacy(container, work, opts, token, canonical); };
@@ -779,7 +799,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (decided) return paintDecided(container, work, decided, { position: opts.position, onFail: fallBack });
     // لم يُحسم بعد: هيكل بمقاسه حتى يُحسم، ثم يظهر الغلاف النهائي مرة (لا غلاف مؤقت يُستبدل)
     if (idOf(work) && !idOf(work).startsWith('anime:') && !idOf(work).startsWith('cinema:')) {
-      container.replaceChildren(imageLoadingNode());
+      container.replaceChildren(imageLoadingNode(document, { fill }));
       await nearViewport(container);
       if (container.dataset.imageToken !== token) return null;
       const d = await decideArt(work);
@@ -793,6 +813,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
    * المصدر، ثم الرابط، ثم الحرف الأول وطلب التفاصيل في الخلفية. لا يحسم قرارًا ولا يتقدم على قرار.
    */
   async function mountLegacy(container, work, opts, token, canonical) {
+    const fill = isFramedCoverHost(container);
     // `late`: غلافٌ ثقيل (ميغابايتان على شبكة جوال) تجاوز المهلة لا يُرمى: يكمل
     // تحميله ويحلّ محل الحرف أو المعاينة حين يصل
     const tryUrl = (url, timeoutMs, late = null) =>
@@ -855,7 +876,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }
       forgetCover(url);
     }
-    container.replaceChildren(imageLoadingNode());
+    container.replaceChildren(imageLoadingNode(document, { fill }));
     // ما لم يُحفظ بعد يُجلب حين يقترب من الشاشة: الظاهر أولًا، والشبكة لا
     // تنشغل بستين غلافًا في آخر الصفحة قبل الذي أمامك
     await nearViewport(container);
@@ -865,7 +886,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const preview = candidates.map((c) => coverPreview(c.url)).find(Boolean);
     // صفحة العمل (`final`): لا معاينة صغيرة يحلّ محلها الكبير أمام العين؛ الهيكل حتى يصل النهائي
     if (preview && !opts.final) {
-      const small = await tryUrl(preview, 4000);
+      const small = await tryUrl(preview, 3000);
       if (container.dataset.imageToken !== token) return null;
       if (small) {
         if (opts.position) small.style.objectPosition = opts.position;
@@ -881,7 +902,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         rememberCover(id, url);
         show(img, img.src, url, sourceId);
       };
-      const img = (saved && (await tryUrl(saved, 6000))) || (await tryUrl(url, 9000, late));
+      const img = (saved && (await tryUrl(saved, 4000))) || (await tryUrl(url, 4500, late));
       if (container.dataset.imageToken !== token) return null;
       if (img) {
         // من الشبكة: يظهر بتلاشٍ واحد فوق الهيكل (المحفوظ والمعروف يظهران فورًا بلا حركة)
@@ -897,7 +918,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!id.startsWith('anime:') && !id.startsWith('cinema:')) {
       const official = await officialCover(work);
       if (container.dataset.imageToken !== token) return null;
-      const img = official && !seen.has(official) ? await tryUrl(official, 9000) : null;
+      const img = official && !seen.has(official) ? await tryUrl(official, 5000) : null;
       if (container.dataset.imageToken !== token) return null;
       if (img) {
         if (opts.final) img.classList.add('img-fade');
@@ -1297,8 +1318,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     libraryReading: { kicker: '', layout: 'covers', limit: 14 },
     friends: { kicker: '', layout: 'covers', limit: 14 },
     trending: { kicker: '', layout: 'chart', limit: 12 },
-    recent: { kicker: '', layout: 'grid', limit: 9 },
-    sourcesNow: { kicker: '', layout: 'grid', limit: 9 },
+    recent: { kicker: '', layout: 'grid', limit: 5 },
+    sourcesNow: { kicker: '', layout: 'grid', limit: 5 },
   };
   function sectionBlock(title, kind, items, layoutKind = kind) {
     const spec = HOME_LAYOUT[layoutKind] ?? { kicker: '', layout: 'covers', limit: 14 };
@@ -1318,8 +1339,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       h.append(b);
     }
     const strip = el('div', `card-strip card-strip--${spec.layout}`);
-    // الشبكة على الشاشة العريضة 12 (صفوف كاملة من 4 أو 6 أعمدة)، وعلى الجوال 3×3
-    strip.dataset.limit = String(spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit);
+    // قسم «آخر التحديثات» في رئيسية المانجا يعرض 5 أعمال فقط دائمًا بنفس تصميمه الأصلي
+    strip.dataset.limit = String(layoutKind === 'recent' ? 5 : (spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit));
     renderStrip(strip, items);
     s.append(h, strip);
     return s;
@@ -1349,8 +1370,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
    *   - أعمال تتابعها: مكتبتك.
    *   - يقرأها أصدقاؤك: سجلّات أصدقائك.
    *   - الأكثر رواجًا: «الرائج» عند كل المصادر، مرتّبًا بحضوره فيها وموضعه.
-   *   - آخر التحديثات: أعمال صفحات Latest من المصادر، بترتيب المصدر. رقم الفصل
-   *     لا يصل في SManga، لذلك لا ندّعيه حتى يقدمه المصدر بصراحة.
+   *   - آخر التحديثات: 5 أعمال من مصدر الحقيقة الموحّد (محرك VANTARA 600 + SQLite المحلي)،
+   *     وأسفلها مباشرة أقسام المصادر الآمنة بترتيب مدير الإضافات.
    * لا «مقترحة» ولا «مميزة» بلا معنى: ما لا نعرفه لا نخترعه.
    */
   const homeSnapshots = new Map();
@@ -1404,23 +1425,87 @@ export function mountV35(deps, { page = 'home' } = {}) {
         if (!state.collection.items.length) state.collection.items = recentFromLatest(items, []);
         renderGrid(q('collectionGrid'), state.collection.items);
       }
-      if (currentPage() === 'home') renderHome();
-      void writeKv('home.v4', { trending: state.home.trending.slice(0, 40), recent: state.home.recent.slice(0, 40) });
     }, { concurrency: 3 }).then((result) => {
       latestResult = { ...result, at: Date.now() };
       return latestResult;
     }).finally(() => { latestJob = null; });
     return latestJob;
   }
+
+  /** قراءة المصادر الآمنة للمانجا بترتيب مدير الإضافات الفعلي (عربي SAFE + إنجليزي SAFE فقط). */
+  async function orderedSafeMangaSources() {
+    const list = await engine.sources().catch(() => []);
+    noteSourceTiers(list);
+    const mapped = [...(list ?? [])]
+      .filter((s) => s?.id && !s.disabled && !(s.filler && !s.user))
+      .map((s) => {
+        const domain = s.domain ?? s.baseUrl ?? null;
+        return {
+          id: s.id,
+          pkg: s.pkg ?? String(s.id).split('#')[0],
+          name: displayName(s.id, s.label ?? s.name),
+          icon: s.iconUrl ?? s.icon ?? null,
+          lang: s.lang ?? null,
+          warning: s.warning ?? null,
+          nsfw: Boolean(s.nsfw),
+          user: Boolean(s.user),
+          filler: Boolean(s.filler),
+          installed: s.installed !== false,
+          disabled: Boolean(s.disabled),
+          domain,
+          baseUrl: domain,
+          host: (() => { try { return domain ? new URL(/^https?:/i.test(domain) ? domain : `https://${domain}`).hostname.toLowerCase() : null; } catch { return null; } })(),
+        };
+      });
+    return orderUserSources(mapped, { profile: sync.user?.userId || 'local', provider: 'mihon', filterSafe: true });
+  }
+
+  let mangaSourcesSection = null;
+  let mangaSourcesCtrl = null;
+  function ensureMangaSourcesSection() {
+    if (!available()) return null;
+    if (!mangaSourcesSection) {
+      mangaSourcesSection = el('section', 'section section--sources');
+      mangaSourcesSection.dataset.kind = 'mangaSources';
+      const inner = el('div');
+      mangaSourcesSection.append(inner);
+      mangaSourcesCtrl = mountMangaSourceSections(inner, {
+        section: 'manga',
+        el,
+        runner: latestRunnerRef,
+        sourceVerification,
+        getSources: orderedSafeMangaSources,
+        mountCover: (art, g) => void mountImage(art, workOfEvent(g)),
+        open: (g) => openWork(workOfEvent(g)),
+        openSource: (src) => {
+          const record = {
+            id: src.id,
+            pkg: src.pkg,
+            name: src.name,
+            iconUrl: src.icon,
+            homepage: src.domain,
+            lang: src.lang,
+            warning: src.warning,
+            nsfw: src.nsfw,
+          };
+          // يفتح صفحة المصدر الحالية العاملة أصلًا على تبويب «آخر التحديثات» لهذا المصدر فقط
+          void openNativeAddonSource(record, src.id, { tab: 'home' });
+        },
+        visible: () => currentPage() === 'home' && root.dataset.section === 'manga' && Boolean(mangaSourcesSection?.isConnected),
+      });
+    }
+    return mangaSourcesSection;
+  }
+
   /** الفهرس يُظهر ما خلفه: ثلاثة أغلفة من كل باب، وسطر يقول ما فيه الآن. */
   function paintIndex() {
     const pick = (list, from = 0) => uniqueById(list ?? []).filter((w) => w.coverImage?.large).slice(from, from + 3);
-    const updates = state.home.updates?.length ? state.home.updates : state.home.recent;
+    const updates = state.home.updates?.length ? state.home.updates : state.home.trending;
     const doors = {
       recent: { works: pick(updates), sub: state.home.updates?.length ? countLabel(state.home.updates.length, 'work') + ' تحدّثت' : 'فصول جديدة الآن' },
       trending: { works: pick(state.home.trending), sub: 'الأكثر قراءة الآن' },
       openCategories: { works: pick(state.home.trending, 3), sub: GENRES.slice(0, 3).map((g) => g.ar).join('، ') },
-      catalogue: { works: pick(state.home.recent, 3), sub: 'كل ما في المصادر' },
+      catalogue: { works: pick(state.home.updates?.length ? state.home.updates : state.home.trending, 3), sub: 'كل ما في المصادر' },
     };
     for (const b of root.querySelectorAll('#mangaHome .shortcut')) {
       const door = doors[b.dataset.index];
@@ -1455,9 +1540,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const finished = later.find((w) => w.wideBanner) ?? later[0];
     if (finished) specs.push(['مكتمل، اقرأه دفعة واحدة', 'pick', finished]);
     if (state.home.trending.length) specs.push(['الأكثر قراءة', 'trending', state.home.trending]);
+    // قسم «آخر التحديثات» الأصلي من محرك VANTARA 600 + SQLite فقط (5 أعمال، دون السقوط إلى «في المصادر الآن»)
     if (state.home.updates?.length) specs.push(['آخر التحديثات', 'recent', state.home.updates]);
-    else if (state.home.recent.length) specs.push(['في المصادر الآن', 'sourcesNow', state.home.recent]);
-    if (!specs.length) return;
+    const sourcesSec = ensureMangaSourcesSection();
+    if (!specs.length && !sourcesSec) return;
     const host = q('homeSections');
     const old = new Map([...host.children].filter((s) => s.dataset.kind).map((s) => [s.dataset.kind, s]));
     const blocks = specs.map(([title, kind, items]) => {
@@ -1478,7 +1564,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (refresh) { refresh.hidden = !pending; refresh.textContent = `${pending} أعمال جديدة`; }
       return section;
     });
-    // ترتيب الأقسام ثابت كما صُمّم (آخر التحديثات في الأخير)، لا بترتيب وصول بياناتها
+    // أسفل قسم «آخر التحديثات» مباشرة داخل رئيسية المانجا: أقسام المصادر الآمنة
+    if (sourcesSec) blocks.push(sourcesSec);
+    // ترتيب الأقسام ثابت كما صُمّم (آخر التحديثات ثم أقسام المصادر)، لا بترتيب وصول بياناتها
     blocks.forEach((block, i) => {
       if (host.children[i] !== block) host.insertBefore(block, host.children[i] ?? null);
     });
@@ -1545,7 +1633,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   function renderHomeSkeleton() {
     q('homeSections').replaceChildren(
-      ...['الأكثر شهرة عالميًا', 'آخر التحديثات في المصادر'].map((title) => {
+      ...['الأكثر قراءة', 'آخر التحديثات'].map((title) => {
         const s = el('section', 'section');
         s.setAttribute('aria-busy', 'true');
         const h = el('div', 'section-head');
@@ -1560,8 +1648,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   async function loadHome() {
     if (homeBusy) return;
     homeBusy = true;
-    // خارج `try`: الـ`finally` يحتاجه، ولو عُرّف داخله لرمى ReferenceError فبقي `homeBusy` عالقًا
-    let onLatest = null;
     try {
     if (!available()) {
       if (!state.heroItems.length) renderHeroFallback();
@@ -1571,47 +1657,24 @@ export function mountV35(deps, { page = 'home' } = {}) {
       q('homeSections').append(box.firstElementChild);
       return;
     }
-    // آخر رئيسية رأيتها تظهر فورًا، والمصادر تحدّثها وهي تردّ واحدًا واحدًا —
-    // لا شاشة تنتظر أبطأ مصدر من ستة عشر. قائمتان حقيقيتان: الرائج والأحدث.
     const cached = (await readKv('home.v4'))?.value;
-    const hasCache = Boolean(cached?.trending?.length || cached?.recent?.length || state.home.trending.length || state.home.recent.length);
+    const hasCache = Boolean(cached?.trending?.length || state.home.trending.length || state.home.updates?.length);
     if (hasCache) {
       if (cached?.trending?.length) state.home.trending = cached.trending;
-      if (cached?.recent?.length) state.home.recent = recentFromLatest(state.home.recent, cached.recent.map(({ _latestChapter, ...w }) => w));
       renderHome();
     } else {
       if (!q('homeSections').childElementCount) renderHomeSkeleton();
       if (!state.heroItems.length) renderHeroFallback();
     }
     let paintTimer = null;
-    let saveTimer = null;
     const paint = () => {
       clearTimeout(paintTimer);
       paintTimer = setTimeout(() => {
         if (currentPage() === 'home') renderHome();
-        // يُحفظ ما وصل فورًا: الفتحة القادمة تبدأ منه ولو علق مصدر للنهاية
-        if (!hasCache && !saveTimer) {
-          saveTimer = setTimeout(() => {
-            saveTimer = null;
-            void writeKv('home.v4', { trending: state.home.trending.slice(0, 40), recent: state.home.recent.slice(0, 40) });
-          }, 1500);
-        }
       }, 120);
     };
-    const live = (key) => ({ items }) => {
-      // أول مصدر يدخل فوق اللقطة المحفوظة فورًا؛ لا ينتظر اثني عشر عملًا.
-      if (key === 'recent') state.home.recent = recentFromLatest(items, state.home.recent);
-      else {
-        if (state.home[key]?.length && items.length < Math.min(state.home[key].length, 12)) return;
-        state.home[key] = items;
-      }
-      paint();
-    };
-    onLatest = ({ items }) => live('recent')({ items });
-    latestListeners.add(onLatest);
     try {
-      // الرائج (AniList) يُرسم فور وصوله: كان ينتظر أبطأ مصدر في Promise.all، فبقيت الرئيسية هياكل
-      // فارغة حتى تنتهي مهلة آخر مصدر (قيس: 78 ث مقابل أقل من ثانية للرائج نفسه).
+      // الرائج (AniList) + آخر التحديثات من مصدر الحقيقة الموحّد (SQLite / محرك VANTARA 600) بلا latestFirstPage القديم
       const trending = globalPopular(1).then((result) => {
         if (result.items.length) {
           state.home.trending = result.items;
@@ -1619,17 +1682,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
         }
         return result;
       });
-      const [tr, re] = await Promise.all([trending, latestFirstPage()]);
-      // ردّ فارغ من مصادر متعثّرة لا يمحو بطاقات سبق تأكيدها.
+      const [tr] = await Promise.all([trending, refreshHomeUpdates({ force: true })]);
       if (tr.items.length) state.home.trending = tr.items;
-      if (re.items.length) state.home.recent = recentFromLatest(re.items, state.home.recent);
-      clearTimeout(saveTimer);
       renderHome();
-      if (!tr.items.length && !re.items.length && !hasCache) throw new Error('empty');
-      void writeKv('home.v4', { trending: state.home.trending.slice(0, 40), recent: state.home.recent.slice(0, 40) });
+      if (!tr.items.length && !state.home.updates?.length && !hasCache) throw new Error('empty');
+      void writeKv('home.v4', { trending: state.home.trending.slice(0, 40) });
     } catch {
-      // عندنا نسخة محفوظة: تبقى كما هي، بلا شاشة خطأ فوقها
-      if (hasCache) return;
+      if (hasCache || state.home.updates?.length) return;
       if (!state.heroItems.length) renderHeroFallback();
       const box = el('div');
       if (await showAddMangaSource(box)) { q('homeSections').replaceChildren(box.firstElementChild); return; }
@@ -1643,7 +1702,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       q('homeSections').replaceChildren(box.firstElementChild);
     }
     } finally {
-      if (onLatest) latestListeners.delete(onLatest);
       homeCheckedAt = Date.now();
       homeBusy = false;
     }
@@ -4834,43 +4892,16 @@ export function mountV35(deps, { page = 'home' } = {}) {
     q('collectionMore').hidden = true;
     showPage('collection');
     const isVisible = () => currentPage() === 'collection' && state.collection?.kind === 'updates' && root.dataset.section === section;
-    if (section === 'manga') {
-      mountLatestHub(q('collectionGrid'), {
-        section: 'manga',
-        el,
-        runner: latestRunnerRef,
-        canonical: canonicalEventWorks,
-        sourceVerification,
-        profile: sync.user?.userId || 'local',
-        getSources: async () => {
-          const list = await engine.sources().catch(() => []);
-          noteSourceTiers(list);
-          const mapped = [...(list ?? [])]
-            .filter((s) => s?.id && !s.disabled && !s.filler)
-            .map((s) => ({
-              id: s.id,
-              pkg: s.pkg ?? String(s.id).split('#')[0],
-              name: displayName(s.id, s.name),
-              icon: s.iconUrl ?? s.icon ?? null,
-              lang: s.lang ?? null,
-              warning: s.warning ?? null,
-              nsfw: Boolean(s.nsfw),
-              user: Boolean(s.user),
-              filler: Boolean(s.filler),
-              installed: s.installed !== false,
-              disabled: Boolean(s.disabled),
-              host: (() => { try { return s.baseUrl ? new URL(s.baseUrl).host : null; } catch { return null; } })(),
-            }));
-          return orderUserSources(mapped, { profile: sync.user?.userId || 'local', provider: 'mihon', filterSafe: true });
-        },
-        mountCover: (art, g) => void mountImage(art, workOfEvent(g)),
-        open: (g) => openWork(workOfEvent(g)),
-        timelineOptions: () => timelineOptions('manga', isVisible),
-        visible: isVisible,
-      });
-      return;
-    }
+    // صفحة «آخر التحديثات» الأصلية من Stable (mountTimeline) مُغذّاة مباشرة من محرك VANTARA 600 + SQLite المحلي
     mountTimeline(q('collectionGrid'), timelineOptions(section, isVisible));
+    if (section === 'manga' && latestRunnerRef && !latestRunnerRef.running) {
+      void orderedSafeMangaSources()
+        .then((list) => {
+          const top10 = list.slice(0, 10).map((s) => s.id);
+          if (top10.length && !state.home.updates?.length) void latestRunnerRef.manualRefresh?.(top10);
+        })
+        .catch(() => {});
+    }
   }
   /**
    * إعدادات الخط الزمني لقسم: صفحة التحديثات في كل قسم، وألسنة الأقسام في «آخر التحديثات» الموحد (#323 O-2:
@@ -4884,6 +4915,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
       canonical: section === 'manga' ? canonicalEventWorks : null,
       mountCover: (art, g) => void mountImage(art, g.section === 'manga' ? workOfEvent(g) : workFromRef(g.work, g.title, g.cover)),
       visible,
+      onRefresh: section === 'manga' && latestRunnerRef
+        ? async () => {
+            const list = await orderedSafeMangaSources().catch(() => []);
+            await latestRunnerRef.manualRefresh?.(list.slice(0, 10).map((s) => s.id));
+          }
+        : null,
+      subscribe: section === 'manga' && latestRunnerRef
+        ? (fn) => latestRunnerRef.onEvents(fn)
+        : null,
       image: (src) => {
         const img = new Image();
         img.alt = '';
@@ -4897,11 +4937,24 @@ export function mountV35(deps, { page = 'home' } = {}) {
       open: (g) => openUpdate(g),
       empty: () => {
         const box = el('div');
+        const busy = section === 'manga' && Boolean(latestRunnerRef?.running);
         emptyState(box, {
           icon: 'clock',
-          title: 'VANTARA يراقب المصادر',
-          text: 'أول ما يظهر جديد في أي مصدر — من قائمته أو صفحة العمل أو البحث — يُسجَّل هنا بوقته الحقيقي ويبقى.',
-          action: section === 'manga' ? { label: 'في المصادر الآن', icon: 'flame', run: () => void openCollection('sourcesNow') } : null,
+          title: busy ? 'جارٍ جلب آخر التحديثات…' : 'لا توجد تحديثات بعد',
+          text: busy
+            ? 'يقرأ المحرّك مصادرك المفعّلة الآن وستظهر الأعمال تلقائيًا فور وصولها.'
+            : 'اضغط تحديث لفحص مصادرك المفعّلة، أو أضف مصادر من مدير الإضافات.',
+          action: section === 'manga'
+            ? {
+                label: 'تحديث الآن',
+                icon: 'refresh',
+                run: () => {
+                  void orderedSafeMangaSources()
+                    .then((list) => latestRunnerRef?.manualRefresh?.(list.slice(0, 10).map((s) => s.id)))
+                    .catch(() => {});
+                },
+              }
+            : null,
         });
         return box;
       },
@@ -4921,11 +4974,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // its current provider has responded. The target only forces fresh discovery.
     void openWork(workOfEvent(g),{expectedChapter:Number.isFinite(g.high)?g.high:null,readLanguage:'ar'});
   }
-  /** شريط الرئيسية: آخر التحديثات من الذاكرة (يُسأل كل دقيقتين ما دامت الرئيسية ظاهرة). */
+  /** شريط الرئيسية: آخر التحديثات من مصدر الحقيقة الموحّد (SQLite / محرك VANTARA 600). */
   let updatesAskedAt = 0;
-  async function refreshHomeUpdates() {
-    if (Date.now() - updatesAskedAt < 120_000) return;
+  async function refreshHomeUpdates({ force = false } = {}) {
+    if (!force && Date.now() - updatesAskedAt < 120_000) return;
     updatesAskedAt = Date.now();
+    if (mangaSourcesCtrl && root.dataset.section === 'manga') void mangaSourcesCtrl.syncSources();
     const groups = await latestGroups('manga', 14, canonicalEventWorks).catch(() => null);
     if (!groups?.length) return;
     state.home.updates = groups.map(workOfEvent);
@@ -5622,7 +5676,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       // UX06: كل انتظار قبل الرسم يعقبه فحص الجيل والصفحة والحساب، فلا تحل واجهة متأخرة مكان وجهة أحدث
       const cloudstreamRepos = await addons.cloudstreamRepositories?.();
       if(run!==addonViewGeneration || currentPage()!=='utility' || (sync.user?.userId??'local')!==profile)return;
-      addonHubView = renderAddonsHub({ profile, initialState: addonHubState?.context===addonHubContext ? addonHubState.value : {}, registry: addons.registry, verification: sourceVerification, repositories: engine.repositories?.() ?? null, /* صفر مصادر مدمجة (قرار المالك 27 نوفمبر): لا «مصادر جاهزة» في أي منصة؛ التثبيت من المستودع في أندرويد وويندوز، والمتصفح للتتبع فقط */ readySources: null, animeRepositories: animeRepositories(), cloudstreamRepositories: cloudstreamRepos, sites: engine.sites?.() ?? null, onSourcesChanged: async ({preserveAddonsView=false}={}) => { if((sync.user?.userId??'local')!==profile)return; /* SRC2: المصدر المثبت يدخل البحث وصفحة العمل ولو غادرت صفحة الإضافات قبل الإشعار؛ إعادة فتحها فقط إن بقيت فيها */ resetSources(); await withPhaseDeadline(Promise.resolve().then(()=>addons.reloadSources?.()),15_000,'ADDON_RELOAD_TIMEOUT').catch(()=>{}); if(run!==addonViewGeneration || currentPage()!=='utility')return; if(run===addonViewGeneration && currentPage()==='utility' && (sync.user?.userId??'local')===profile && !preserveAddonsView)void openAddons(); }, filter: ['manga', 'anime', 'cinema'].includes(root.dataset.section) ? root.dataset.section : 'all', pulse: addons.pulse, latestOf, mountCover: (box, work) => mountImage(box, work), onProbe: (addon, options) => addons.diagnose(addon.key, options), onOpenSource: openAddonSource, onOpenNativeSource: openNativeAddonSource, onBack: goBack, onCheck: (addon, options) => diagnoseManagedAddon(addon, {runtime:addons,...options}), playbackHealth: (section) => sync.translation('/v1/diag/sources?days=7').then((r) => (r.status === 200 ? playbackHealth(r.body?.rows ?? [], { section }) : null)) });
+      addonHubView = renderAddonsHub({ profile, initialState: addonHubState?.context===addonHubContext ? addonHubState.value : {}, registry: addons.registry, verification: sourceVerification, repositories: engine.repositories?.() ?? null, /* صفر مصادر مدمجة (قرار المالك 27 نوفمبر): لا «مصادر جاهزة» في أي منصة؛ التثبيت من المستودع في أندرويد وويندوز، والمتصفح للتتبع فقط */ readySources: null, animeRepositories: animeRepositories(), cloudstreamRepositories: cloudstreamRepos, sites: engine.sites?.() ?? null, onSourcesChanged: async ({preserveAddonsView=false}={}) => { if((sync.user?.userId??'local')!==profile)return; /* SRC2: المصدر المثبت يدخل البحث وصفحة العمل ولو غادرت صفحة الإضافات قبل الإشعار؛ إعادة فتحها فقط إن بقيت فيها */ resetSources(); await withPhaseDeadline(Promise.resolve().then(()=>addons.reloadSources?.()),15_000,'ADDON_RELOAD_TIMEOUT').catch(()=>{}); void mangaSourcesCtrl?.syncSources?.(); if(run!==addonViewGeneration || currentPage()!=='utility')return; if(run===addonViewGeneration && currentPage()==='utility' && (sync.user?.userId??'local')===profile && !preserveAddonsView)void openAddons(); }, filter: ['manga', 'anime', 'cinema'].includes(root.dataset.section) ? root.dataset.section : 'all', pulse: addons.pulse, latestOf, mountCover: (box, work) => mountImage(box, work), onProbe: (addon, options) => addons.diagnose(addon.key, options), onOpenSource: openAddonSource, onOpenNativeSource: openNativeAddonSource, onBack: goBack, onCheck: (addon, options) => diagnoseManagedAddon(addon, {runtime:addons,...options}), playbackHealth: (section) => sync.translation('/v1/diag/sources?days=7').then((r) => (r.status === 200 ? playbackHealth(r.body?.rows ?? [], { section }) : null)) });
       q('utilityBody').replaceChildren(addonHubView);
     } catch {
       if(run!==addonViewGeneration || currentPage()!=='utility')return;
@@ -5635,7 +5689,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       q('utilityBody').replaceChildren(box);
     }
   }
-  async function openNativeAddonSource(record, sourceId) {
+  async function openNativeAddonSource(record, sourceId, initialState = {}) {
     closeAddonSource();
     if (isEnrichOnlySource({ ...record, id: sourceId ?? record?.id ?? record?.pkg })) {
       showPage('utility');
@@ -5659,7 +5713,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if(!active())return;
       if(result.status==='select-source'){
         const list=el('div','addon-source-choices');
-        for(const source of result.sources){const b=el('button','addon-button',source.name);b.disabled=source.enabled===false;b.onclick=()=>{void openNativeAddonSource(record,source.sourceId);};list.append(b);}
+        for(const source of result.sources){const b=el('button','addon-button',source.name);b.disabled=source.enabled===false;b.onclick=()=>{void openNativeAddonSource(record,source.sourceId,initialState);};list.append(b);}
         q('utilityBody').replaceChildren(list);return;
       }
       if(result.status!=='ready')throw new Error(result.reason??'محرك المصدر غير متاح على هذه المنصة');
@@ -5671,8 +5725,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if(!active())return;
       const canonical=addons.registry.list().find(addon=>addon.sourceId===result.sourceId);
       if(!canonical)throw new Error('المصدر مثبت، لكن المحرك لم يربطه بكتالوج صالح بعد. أعد فتح الإضافات.');
-      await openAddonSource({...canonical,name:result.addon.name,homepage:result.addon.homepage??canonical.homepage,iconUrl:result.addon.iconUrl??canonical.iconUrl},undefined,{adapter:result.adapter,lookup,generation});
-    }catch(error){if(active() && error?.name!=='AbortError')addonSourceError(error,()=>openNativeAddonSource(record,sourceId));}
+      await openAddonSource({...canonical,name:result.addon.name,homepage:result.addon.homepage??canonical.homepage,iconUrl:result.addon.iconUrl??canonical.iconUrl},initialState,{adapter:result.adapter,lookup,generation});
+    }catch(error){if(active() && error?.name!=='AbortError')addonSourceError(error,()=>openNativeAddonSource(record,sourceId,initialState));}
     finally{lookup.finish();}
   }
   async function openAddonSource(addon, sourceState = {}, {adapter: nativeAdapter,lookup: continuedLookup,generation} = {}) {
@@ -8891,8 +8945,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   if (!state.heroItems.length) renderHeroFallback();
   renderHome();
   void refreshHomeUpdates();
-  // ابدأ Latest عند دخول التطبيق مباشرة؛ loadHome وصفحته يتشاركان نفس الطلب.
-  if (available()) void latestFirstPage();
   void loadHome();
   // PF1: كانت الرئيسية الظاهرة تعيد طلب «آخر التحديثات» من كل المصادر كل 60 ث (60 جولة في الساعة). الآن كل 10 دقائق،
   // ونبضة واحدة تجمعها مع مسح الفصول (PF3) فلا يعمل مؤقتان مستقلان على المصادر نفسها؛ و«آخر التحديثات» يبقى طازجًا

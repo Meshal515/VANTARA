@@ -31,12 +31,21 @@ export function pickLatestSection(sections = []) {
 /** محوّلات المانجا: كل مصدر SAFE (عربي أو إنجليزي) مثبت ومرئي يعلن «الأحدث»؛ MIXED وBLOCKED مستبعدان تمامًا. */
 export function mangaProviders({ engine, sources }) {
   return (sources ?? []).filter((s) => {
-    if (!s?.id || s.supportsLatest === false || s.filler) return false;
+    if (!s?.id || s.supportsLatest === false) return false;
+    // علم filler على الإضافات المدمجة القديمة فقط؛ مصادر المستخدم الإنجليزية SAFE تُقبل بالسياسة
+    if (s.filler && !s.user) return false;
     if (isBlockedSource(s)) return false;
     if (s.warning != null || s.nsfw != null || s.user) return isLatestSafeSource(s);
     return true;
   }).map((s) => ({
-    key: s.id, family: 'manga', section: 'manga', lang: s.lang ?? null, name: s.name ?? s.id, host: hostOf(s.domain ?? s.baseUrl),
+    key: s.id,
+    pkg: s.pkg ?? String(s.id).split('#')[0],
+    family: 'manga',
+    section: 'manga',
+    lang: s.lang ?? null,
+    name: s.label ?? s.name ?? s.id,
+    iconUrl: s.iconUrl ?? s.icon ?? null,
+    host: hostOf(s.domain ?? s.baseUrl),
     async latest(page = 1) {
       if (typeof engine.prepare === 'function') await engine.prepare(s.id);
       const out = await engine.latest(s.id, page);

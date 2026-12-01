@@ -39,6 +39,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
+import com.vantara.verification.VantaraProfiles
 import eu.kanade.tachiyomi.network.AndroidCookieJar
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
@@ -416,7 +418,7 @@ class CloudflareInterceptor(
         destroyOnMain(webView.getAndSet(null)) { handler.removeCallbacks(poller) }
         val result = outcome.get()
         if (result == SolveOutcome.SOLVED) {
-            CookieManager.getInstance().flush()
+            runCatching { VantaraProfiles.tachiyomiCookieManager().flush() }
             Log.i(TAG, "Cloudflare clearance obtained for ${request.url.host}")
         } else {
             Log.i(TAG, "Cloudflare solve for ${request.url.host} ended: $result")
@@ -546,6 +548,9 @@ class CloudflareInterceptor(
         // challenge JS actually runs; fall back to app context when backgrounded.
         val activity = WebViewActivityHolder.get()
         val view = WebView(activity ?: throw IllegalStateException("No foreground WebView owner"))
+        if (VantaraProfiles.multiProfileSupported()) {
+            runCatching { WebViewCompat.setProfile(view, VantaraProfiles.tachiyomiProfileName()) }
+        }
         @Suppress("DEPRECATION")
         view.settings.apply {
             javaScriptEnabled = true
@@ -554,7 +559,7 @@ class CloudflareInterceptor(
             userAgentString = userAgent
         }
         setMatchingUserAgentMetadata(view, userAgent)
-        CookieManager.getInstance().apply {
+        VantaraProfiles.tachiyomiCookieManager().apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(view, true)
         }
