@@ -280,24 +280,59 @@ export function mountV35(deps, { page = 'home' } = {}) {
   connectUpdates((path, opts) => sync.translation(path, opts));
   connectSourceReports((path, opts) => sync.translation(path, opts));
   let latestRunnerRef = null;
-  // A4 + A3: فتح SQLite المحلي فور الإقلاع (0ms تأخير) وفصل جاهزية العرض المحلي بالكامل عن الشبكة والهجرة،
-  // حتى يظهر السجل المحفوظ في < 100ms ولو في وضع الطيران، مع توجيه الاكتشاف السلبي مباشرة إلى SQLite.
-  (() => {
-    const accountKey = () => (sync.localMode ? `local:${sync.user?.userId ?? 'default'}` : `${sync.serverId || 'default'}:${sync.user?.userId ?? 'local'}`);
+  let activeLatestAccount = null;
+  let unsubLatestAccount = null;
+  let mangaSourcesSection = null;
+  let mangaSourcesCtrl = null;
+  // A4 + A3 + #19: فتح SQLite المحلي فور الإقلاع (0ms تأخير) مع عزل كامل لدورة Latest Runner لكل حساب؛
+  // تبديل الحساب أو الخروج يوقف الدورة الجارية فورًا ويعيد ربط مخزن الحساب الجديد دون أي تسرب بين الحسابات.
+  const latestAccountKey = () => (sync.localMode ? `local:${sync.user?.userId ?? 'default'}` : `${sync.serverId || 'default'}:${sync.user?.userId ?? 'local'}`);
+  function stopLatestSubsystem() {
+    const prev = latestRunnerRef;
+    latestRunnerRef = null;
+    try { prev?.stop?.(); } catch {}
+    connectLocalMangaObserver(null);
+  }
+  function bindLatestSubsystem({ force = false } = {}) {
+    const nextKey = latestAccountKey();
+    if (!force && nextKey === activeLatestAccount && latestRunnerRef) return;
+    stopLatestSubsystem();
+    activeLatestAccount = nextKey;
     let store;
-    try { store = openLatestStore({ account: accountKey() }); } catch { return; }
+    try { store = openLatestStore({ account: nextKey }); } catch { return; }
     latestDebugStore = store;
     const send = (path, opts) => (sync.localMode ? Promise.resolve(null) : sync.translation(path, opts));
     connectLocalTimeline({ store, ready: () => true, mirror: (section) => mirrorServer({ store, send, section }) });
     const runner = startLatestRunner({ store, ready: () => true, send: sync.localMode ? null : send });
     latestRunnerRef = runner;
     runner.onEvents(() => { void refreshHomeUpdates({ force: true }); });
-    connectLocalMangaObserver((payload) => runner.observe(payload));
-    void Promise.resolve(sync.ready).catch(() => {}).then(() => {
-      if (sync.localMode) { latestMigrationReady = true; return; }
-      void migrateLatest({ store, send }).then((st) => { latestMigrationReady = st.done === true; }).catch(() => { /* تكمل في التشغيل التالي من حيث وقفت */ });
+    connectLocalMangaObserver((payload) => {
+      if (latestRunnerRef === runner) return runner.observe(payload);
+      return Promise.resolve([]);
     });
-  })();
+    if (mangaSourcesCtrl) {
+      try { mangaSourcesCtrl.destroy?.(); } catch {}
+      mangaSourcesCtrl = null;
+      mangaSourcesSection = null;
+    }
+    void Promise.resolve(sync.ready).catch(() => {}).then(() => {
+      if (activeLatestAccount !== nextKey || latestRunnerRef !== runner) return;
+      if (sync.localMode) { latestMigrationReady = true; return; }
+      void migrateLatest({ store, send }).then((st) => {
+        if (activeLatestAccount === nextKey) latestMigrationReady = st.done === true;
+      }).catch(() => { /* تكمل في التشغيل التالي من حيث وقفت */ });
+    });
+  }
+  bindLatestSubsystem({ force: true });
+  unsubLatestAccount = sync.onChange?.((tables) => {
+    if (Array.isArray(tables) && tables.includes('session')) {
+      const nextKey = latestAccountKey();
+      if (nextKey !== activeLatestAccount) {
+        bindLatestSubsystem({ force: true });
+        void refreshHomeUpdates({ force: true });
+      }
+    }
+  }) ?? null;
   onChapters(observeMangaChapters);
   // أجهزة امتلأ تخزينها بكاش الصور (قبل سقفه) تتحرر من أول إقلاع، فتُحفظ الإعدادات من جديد
   try { trimArtCache(); } catch { /* اختياري */ }
@@ -1462,8 +1497,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
     return orderUserSources(mapped, { profile: sync.user?.userId || 'local', provider: 'mihon', filterSafe: true });
   }
 
-  let mangaSourcesSection = null;
-  let mangaSourcesCtrl = null;
   function ensureMangaSourcesSection() {
     if (!available()) return null;
     if (!mangaSourcesSection) {
@@ -9011,6 +9044,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
       unbindMangaDepth();
       ++pageMotionRequest;
       finishPageMotion();
+      try { unsubLatestAccount?.(); } catch {}
+      stopLatestSubsystem();
+      try { mangaSourcesCtrl?.destroy?.(); } catch {}
+      mangaSourcesCtrl = null;
       sourceVerification.close();
       globalThis.removeEventListener?.('vantara:storage-full', onStorageFull);
       globalThis.removeEventListener?.('vantara:extensions-recovered', onExtensionsRecovered);

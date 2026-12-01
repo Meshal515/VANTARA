@@ -22,6 +22,11 @@ const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body)
 const str = (v: unknown, n: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
+const safeJsonParse = <T>(raw: string | null | undefined, fallback: T): T => {
+  if (typeof raw !== 'string' || !raw) return fallback;
+  try { return JSON.parse(raw) as T; } catch { return fallback; }
+};
+
 /**
  * النسخة كلها صفحة صفحة: الصف القديم (رفع الإصدارات السابقة) في الصفحة الأولى، ثم الأحداث بترتيب (at, id). الجهاز يدمج
  * بالمعرّف، فالتكرار بين الاثنين لا يضر.
@@ -33,8 +38,10 @@ export async function handleBackupGet(env: ThreadsEnv, userId: string, url?: URL
   const { results } = await env.DB.prepare(`SELECT event_id, payload, at FROM latest_backup_events WHERE user_id = ? AND (at > ? OR (at = ? AND event_id > ?))
     ORDER BY at ASC, event_id ASC LIMIT ?`).bind(userId, afterAt, afterAt, afterId, PAGE).all<{ event_id: string; payload: string; at: number }>();
   const rows = results ?? [];
-  const legacyEvents = legacy ? ((JSON.parse(legacy.payload) as { events?: unknown[] }).events ?? []) : [];
-  const events = [...legacyEvents, ...rows.map((r) => JSON.parse(r.payload))];
+  const legacyParsed = legacy ? safeJsonParse<{ events?: unknown[] } | null>(legacy.payload, null) : null;
+  const legacyEvents = Array.isArray(legacyParsed?.events) ? legacyParsed.events : [];
+  const rowEvents = rows.map((r) => safeJsonParse<unknown>(r.payload, null)).filter((e) => e !== null);
+  const events = [...legacyEvents, ...rowEvents];
   const last = rows[rows.length - 1];
   return reply({
     payload: legacy || rows.length ? { v: 2, events } : null,
@@ -85,11 +92,26 @@ export async function handleBackupEventsPost(request: Request, env: ThreadsEnv, 
 
 async function upsertEvents(env: ThreadsEnv, userId: string, events: { id: string; at: number; serial: string }[], now: number): Promise<number> {
   if (!events.length) return 0;
+  // إزالة التكرار داخل الدفعة واحتساب الصفوف الجديدة فعليًا فقط ضمن الحصة (تحديث حدث موجود لا يستهلك حصة إضافية)
+  const deduped = [...new Map(events.map((e) => [e.id, e])).values()];
   const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM latest_backup_events WHERE user_id = ?').bind(userId).first<{ n: number }>();
-  if ((count?.n ?? 0) + events.length > MAX_BACKUP_EVENTS) return -1;
-  await env.DB.batch(events.map((e) => env.DB.prepare(`INSERT INTO latest_backup_events (user_id, event_id, payload, at, updated_at) VALUES (?, ?, ?, ?, ?)
+  const currentTotal = Number(count?.n ?? 0);
+  if (currentTotal + deduped.length > MAX_BACKUP_EVENTS) {
+    let existingCount = 0;
+    for (let i = 0; i < deduped.length; i += 80) {
+      const slice = deduped.slice(i, i + 80);
+      const placeholders = slice.map(() => '?').join(',');
+      const row = await env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM latest_backup_events WHERE user_id = ? AND event_id IN (${placeholders})`,
+      ).bind(userId, ...slice.map((e) => e.id)).first<{ n: number }>();
+      existingCount += Number(row?.n ?? 0);
+    }
+    const netNew = deduped.length - existingCount;
+    if (currentTotal + netNew > MAX_BACKUP_EVENTS) return -1;
+  }
+  await env.DB.batch(deduped.map((e) => env.DB.prepare(`INSERT INTO latest_backup_events (user_id, event_id, payload, at, updated_at) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(user_id, event_id) DO UPDATE SET payload = excluded.payload, at = excluded.at, updated_at = excluded.updated_at`).bind(userId, e.id, e.serial, e.at, now)));
-  return events.length;
+  return deduped.length;
 }
 
 export async function handleSignalsPost(request: Request, env: ThreadsEnv, userId: string, now: number): Promise<Response> {
