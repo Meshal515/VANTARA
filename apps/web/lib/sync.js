@@ -237,18 +237,25 @@ async function deviceProof(deviceIdProvider, sessionStore = null) {
     }
   }
   let created = false;
+  let storageError = null;
   if (!deviceId) {
     deviceId = await deviceIdProvider();
     if (!deviceId) deviceId = crypto.randomUUID();
-    try { localStorage.setItem(DEVICE_ID_KEY, deviceId); } catch {}
+    try { localStorage.setItem(DEVICE_ID_KEY, deviceId); } catch (err) { storageError = err; }
     created = true;
   }
   if (!deviceCredential) {
     deviceCredential = randomSecret();
-    try { localStorage.setItem(DEVICE_CREDENTIAL_KEY, deviceCredential); } catch {}
+    try { localStorage.setItem(DEVICE_CREDENTIAL_KEY, deviceCredential); } catch (err) { storageError = err; }
     created = true;
   }
-  if (sessionStore?.writeDevice && (created || !sessionStore._deviceBackedUp)) {
+  if (storageError) {
+    const backedUpOk = sessionStore?.writeDevice
+      ? await sessionStore.writeDevice({ deviceId, deviceCredential }).catch(() => false)
+      : false;
+    if (!backedUpOk) throw storageError;
+    sessionStore._deviceBackedUp = true;
+  } else if (sessionStore?.writeDevice && (created || !sessionStore._deviceBackedUp)) {
     sessionStore._deviceBackedUp = true;
     void sessionStore.writeDevice({ deviceId, deviceCredential }).catch(() => false);
   }
@@ -1152,12 +1159,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     // ندّعي نجاح logout؛ يستطيع المستخدم إعادة المحاولة أو اختيار signOut محليًا.
     if (token) await request('/v1/device/logout', { method: 'POST' }, false);
     localStorage.removeItem(DEVICE_CREDENTIAL_KEY);
+    await sessionStore.clearDevice?.().catch(() => {});
     await signOut();
   }
 
   async function logoutAll() {
     if (token) await request('/v1/device/logout-all', { method: 'POST' }, false);
     localStorage.removeItem(DEVICE_CREDENTIAL_KEY);
+    await sessionStore.clearDevice?.().catch(() => {});
     await signOut();
   }
 

@@ -73,11 +73,23 @@ function validSecret(value: unknown, min = 16, max = 512): value is string {
 
 async function isOwner(env: Env, userId: string): Promise<boolean> {
   const row = await env.DB.prepare(
-    `SELECT 1 AS ok FROM accounts WHERE user_id = ? AND badge = 'owner' AND lifecycle = 'ACTIVE'`,
+    `SELECT 1 AS ok FROM accounts WHERE user_id = ? AND badge = 'owner' AND lifecycle = 'ACTIVE' AND suspended_at IS NULL`,
   )
     .bind(userId)
     .first<{ ok: number }>();
   return Boolean(row);
+}
+
+function sanitizeAvatarUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512 || /[\x00-\x1f\x7f]/.test(trimmed)) return null;
+  if (trimmed.startsWith('/v1/media/') || trimmed.startsWith('/avatars/')) return trimmed;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol === 'https:' && !u.username && !u.password) return u.href;
+  } catch {}
+  return null;
 }
 
 async function bumpInfoRev(env: Env): Promise<void> {
@@ -106,9 +118,7 @@ export async function bootstrapServer(request: Request, env: Env, now: number): 
   const serverName = typeof body?.['serverName'] === 'string' && body['serverName'].trim()
     ? body['serverName'].trim().slice(0, 48)
     : 'خادمي';
-  const serverAvatar = typeof body?.['serverAvatar'] === 'string' && body['serverAvatar'].length <= 512
-    ? body['serverAvatar']
-    : null;
+  const serverAvatar = sanitizeAvatarUrl(body?.['serverAvatar']);
   const username = normalizeUsername(body?.['username']);
   if (!username) return json({ error: 'bad_username' }, { status: 400 });
   const displayName = typeof body?.['displayName'] === 'string' ? body['displayName'].trim().replace(/\s+/g, ' ') : '';
@@ -357,7 +367,7 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
       await env.DB.prepare(
         `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
          VALUES (?, NULL, ?, 'ACTIVE', 'invite_auto', ?, NULL)
-         ON CONFLICT(device_id) DO UPDATE SET member_token_hash = excluded.member_token_hash, status = 'ACTIVE', ended_at = NULL`,
+         ON CONFLICT(device_id) DO UPDATE SET user_id = NULL, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
       )
         .bind(deviceId, memberTokenHash, now)
         .run();
@@ -439,9 +449,8 @@ export async function membershipRequestStatus(request: Request, env: Env, now: n
 }
 
 export async function listPendingMembershipRequests(env: Env, userId: string, now: number): Promise<Response> {
-  const boot = await env.DB.prepare('SELECT join_policy FROM server_bootstrap WHERE id = 1').first<{ join_policy: string }>().catch(() => null);
-  const policy = boot?.join_policy ?? 'owner_only';
-  if (policy === 'owner_only' && !(await isOwner(env, userId))) {
+  // ONLY the server owner may view pending join requests, regardless of joinPolicy!
+  if (!(await isOwner(env, userId))) {
     return json({ error: 'forbidden' }, { status: 403 });
   }
   await env.DB.prepare(`UPDATE membership_requests SET status = 'EXPIRED' WHERE status = 'PENDING' AND expires_at <= ?`).bind(now).run();
@@ -453,9 +462,8 @@ export async function listPendingMembershipRequests(env: Env, userId: string, no
 }
 
 export async function decideMembershipRequest(request: Request, env: Env, deciderUserId: string, now: number): Promise<Response> {
-  const boot = await env.DB.prepare('SELECT join_policy FROM server_bootstrap WHERE id = 1').first<{ join_policy: string }>().catch(() => null);
-  const policy = boot?.join_policy ?? 'owner_only';
-  if (policy === 'owner_only' && !(await isOwner(env, deciderUserId))) {
+  // ONLY the server owner may approve or reject pending join requests, regardless of joinPolicy!
+  if (!(await isOwner(env, deciderUserId))) {
     return json({ error: 'forbidden' }, { status: 403 });
   }
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -502,7 +510,7 @@ export async function decideMembershipRequest(request: Request, env: Env, decide
   await env.DB.prepare(
     `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
      VALUES (?, NULL, ?, 'ACTIVE', ?, ?, NULL)
-     ON CONFLICT(device_id) DO UPDATE SET member_token_hash = excluded.member_token_hash, status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
+     ON CONFLICT(device_id) DO UPDATE SET user_id = NULL, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
   )
     .bind(reqRow.device_id, memberTokenHash, deciderUserId, now)
     .run();
@@ -521,14 +529,18 @@ export async function endMemberMembership(request: Request, env: Env, ownerUserI
   const target = await env.DB.prepare('SELECT user_id FROM accounts WHERE user_id = ?').bind(targetUserId).first<{ user_id: string }>();
   if (!target) return json({ error: 'unknown_account' }, { status: 404 });
 
+  const revRow = await env.DB.prepare('UPDATE sync_state SET rev = rev + 1 WHERE id = 1 RETURNING rev').first<{ rev: number }>();
+  const rev = Number(revRow?.rev ?? 1);
+
   // Atomic multi-device revocation:
-  // 1) Mark account DELETED (triggers Safe Exit on client without wiping their personal rows)
-  // 2) Revoke ALL trusted_devices rows for this member across all phones/desktops
-  // 3) End ALL server_memberships bound to this userId or exclusively to their devices
-  // 4) Delete ALL notify_devices rows for this member
-  // 5) Revoke ALL trust_recovery_codes involving this member
+  // 1) Mark account DELETED + bump rev so all syncing peers remove them immediately
+  // 2) End ALL server_memberships bound to this userId or exclusively to their devices
+  // 3) Reject any pending membership_requests from their devices
+  // 4) Revoke ALL trusted_devices rows for this member across all phones/desktops
+  // 5) Delete ALL notify_devices rows for this member
+  // 6) Revoke ALL trust_relationships & trust_recovery_codes involving this member
   await env.DB.batch([
-    env.DB.prepare(`UPDATE accounts SET lifecycle = 'DELETED', deleted_at = ? WHERE user_id = ?`).bind(now, targetUserId),
+    env.DB.prepare(`UPDATE accounts SET lifecycle = 'DELETED', deleted_at = ?, rev = ? WHERE user_id = ?`).bind(now, rev, targetUserId),
     env.DB.prepare(
       `UPDATE server_memberships SET status = 'ENDED', ended_at = ?
         WHERE user_id = ?
@@ -538,8 +550,13 @@ export async function endMemberMembership(request: Request, env: Env, ownerUserI
              SELECT device_id FROM trusted_devices WHERE user_id != ? AND revoked_at IS NULL
            )`,
     ).bind(now, targetUserId, targetUserId, targetUserId),
+    env.DB.prepare(
+      `UPDATE membership_requests SET status = 'REJECTED', decided_by = ?, decided_at = ?
+        WHERE status = 'PENDING' AND device_id IN (SELECT device_id FROM trusted_devices WHERE user_id = ?)`,
+    ).bind(ownerUserId, now, targetUserId),
     env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND revoked_at IS NULL`).bind(now, targetUserId),
     env.DB.prepare(`DELETE FROM notify_devices WHERE user_id = ?`).bind(targetUserId),
+    env.DB.prepare(`UPDATE trust_relationships SET revoked_at = ? WHERE (owner_user_id = ? OR trusted_user_id = ?) AND revoked_at IS NULL`).bind(now, targetUserId, targetUserId),
     env.DB.prepare(`UPDATE trust_recovery_codes SET revoked_at = ? WHERE owner_user_id = ? AND revoked_at IS NULL`).bind(now, targetUserId),
     env.DB.prepare(`UPDATE trust_recovery_codes SET revoked_at = ? WHERE issued_by_user_id = ? AND revoked_at IS NULL`).bind(now, targetUserId),
     env.DB.prepare(`UPDATE server_bootstrap SET info_rev = info_rev + 1 WHERE id = 1`),
@@ -768,6 +785,10 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     ).bind(deviceId, account.user_id, memberTokenHash, now),
     env.DB.prepare('DELETE FROM account_passwords WHERE user_id = ?').bind(account.user_id),
     env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(account.user_id),
+    env.DB.prepare(
+      `UPDATE trust_recovery_codes SET revoked_at = ?
+        WHERE owner_user_id = ? AND consumed_at IS NULL AND revoked_at IS NULL`,
+    ).bind(now, account.user_id),
   ]);
 
   const token = await mintIdentityToken({ userId: account.user_id, deviceId }, env.VANTARA_IDENTITY_SECRET, now);
@@ -811,7 +832,7 @@ export async function updateServerMeta(request: Request, env: Env, userId: strin
     : (currentMeta?.name ?? 'خادم VANTARA');
   const hasAvatarField = Object.prototype.hasOwnProperty.call(body, 'avatarKey');
   const nextAvatar = hasAvatarField
-    ? (typeof body['avatarKey'] === 'string' && body['avatarKey'].trim().length <= 512 ? body['avatarKey'].trim() || null : null)
+    ? sanitizeAvatarUrl(body['avatarKey'])
     : (currentMeta?.avatar_key ?? null);
   const nextJoinPolicy = body['joinPolicy'] === 'invite_auto' || body['joinPolicy'] === 'owner_only'
     ? body['joinPolicy']

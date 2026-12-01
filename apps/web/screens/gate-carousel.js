@@ -76,6 +76,8 @@ export function mountGateCarousel({
   renderSelected,
   onChoose,
   subActions = [],
+  activeSession = null,
+  onResumeActive = null,
 }) {
   const gate = el('main', 'gate');
   const backdrop = el('div', 'gate__backdrop');
@@ -121,7 +123,30 @@ export function mountGateCarousel({
     subBar.append(b);
   }
 
+  let resumeBtn = null;
+  if (activeSession && typeof onResumeActive === 'function') {
+    resumeBtn = el('button', 'gate__resume');
+    resumeBtn.type = 'button';
+    const av = el('span', 'gate__resume-av');
+    if (activeSession.avatarKey) {
+      const img = el('img');
+      img.src = activeSession.avatarKey;
+      img.alt = '';
+      img.onerror = () => {
+        img.remove();
+        av.textContent = [...String(activeSession.displayName || 'ح')][0] || 'ح';
+      };
+      av.append(img);
+    } else {
+      av.textContent = [...String(activeSession.displayName || 'ح')][0] || 'ح';
+    }
+    const label = el('span', 'gate__resume-label', `متابعة الحساب النشط · ${activeSession.displayName || 'حسابي'}`);
+    resumeBtn.append(av, label);
+    resumeBtn.onclick = () => void onResumeActive();
+  }
+
   inner.append(brand, flow, caption, enter, message, hint, subBar);
+  if (resumeBtn) inner.append(resumeBtn);
   gate.append(backdrop, shade, inner);
 
   if (onBack) {

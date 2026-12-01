@@ -349,28 +349,43 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     .first<{ ok: number }>();
 
   if (!trusted) {
-    // Dual independent protection: if the account has a Password set, verifying
-    // the password on an untrusted device trusts this device for this account!
-    const passwordEnabled = await hasPassword(env, userId).catch(() => false);
-    if (passwordEnabled) {
-      if (body?.['password'] !== undefined) {
-        const pwCheck = await verifyPassword(env, userId, body['password'], now);
-        if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
-        await env.DB.prepare(
-          `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-           VALUES (?, ?, ?, ?, ?, NULL)
-           ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL`,
-        )
-          .bind(deviceId, userId, credentialHash, now, now)
-          .run();
-        trusted = { ok: 1 };
-      } else {
-        // Check if device is an active server member — if so, prompt for password!
-        const memberRow = await env.DB.prepare(`SELECT 1 AS ok FROM server_memberships WHERE device_id = ? AND status = 'ACTIVE'`)
-          .bind(deviceId)
-          .first<{ ok: number }>()
-          .catch(() => null);
-        if (memberRow) return json({ error: 'password_required' }, { status: 401 });
+    // Check server membership + active account BEFORE allowing password-based trust on a new device!
+    // Never reveal account existence (404) or membership details to untrusted/revoked devices.
+    const membershipRow = await env.DB.prepare(`SELECT status FROM server_memberships WHERE device_id = ?`)
+      .bind(deviceId)
+      .first<{ status: string }>()
+      .catch(() => null);
+    const bootstrapped = await env.DB.prepare('SELECT 1 AS ok FROM server_bootstrap WHERE id = 1')
+      .first<{ ok: number }>()
+      .catch(() => null);
+    const isActiveMember = membershipRow?.status === 'ACTIVE' || (!bootstrapped && membershipRow?.status !== 'ENDED');
+
+    if (isActiveMember) {
+      const activeAcc = await env.DB.prepare(
+        `SELECT 1 AS ok FROM accounts WHERE user_id = ? AND lifecycle = 'ACTIVE' AND suspended_at IS NULL`,
+      )
+        .bind(userId)
+        .first<{ ok: number }>()
+        .catch(() => null);
+      const passwordEnabled = activeAcc ? await hasPassword(env, userId).catch(() => false) : false;
+      if (passwordEnabled) {
+        if (body?.['password'] !== undefined) {
+          const pwCheck = await verifyPassword(env, userId, body['password'], now);
+          if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
+          await env.DB.prepare(
+            `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+             VALUES (?, ?, ?, ?, ?, NULL)
+             ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL`,
+          )
+            .bind(deviceId, userId, credentialHash, now, now)
+            .run();
+          if (membershipRow?.status === 'ACTIVE') {
+            await bindMemberDeviceUser(env, deviceId, userId);
+          }
+          trusted = { ok: 1 };
+        } else if (membershipRow?.status === 'ACTIVE') {
+          return json({ error: 'password_required' }, { status: 401 });
+        }
       }
     }
   }
