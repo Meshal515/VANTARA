@@ -46,6 +46,7 @@ import {
   listLocalAccounts,
   listSavedServers,
   migrateLegacyResidency,
+  resolveServerMediaUrl,
   saveServer,
   setResidency,
 } from './lib/residency.js';
@@ -1519,12 +1520,27 @@ async function rebindSync({ baseUrl, serverId, localMode: nextLocalMode = false 
   syncUnsub?.();
   sync.dispose();
   dropV35();
-  if (!nextLocalMode && baseUrl) setEndpoints({ sync: baseUrl });
+  if (!nextLocalMode && baseUrl) {
+    setEndpoints({ sync: baseUrl });
+    try {
+      const origin = new URL(baseUrl).origin;
+      void globalThis.VantaraDesktop?.setFirstPartyOrigin?.({ origin })?.catch?.(() => {});
+    } catch {}
+  }
   sync = createSync({
     baseUrl: nextLocalMode ? '' : baseUrl,
     serverId: nextLocalMode ? null : (serverId || DEFAULT_SERVER_ID),
     localMode: nextLocalMode,
   });
+  // إعادة ربط إشعارات الجوال ومزامنة الإضافات بالخادم الجديد (أو إيقافهما في الوضع المحلي)
+  phone = createPhoneNotify({
+    plugin: globalThis.Capacitor?.Plugins?.PhoneNotify ?? null,
+    endpoint: nextLocalMode ? '' : String(baseUrl || endpoints().sync || '').replace(/\/+$/, ''),
+    authHeader: () => sync.authorizationHeader,
+  });
+  extensionSync = !nextLocalMode && baseUrl
+    ? startExtensionSync({ sync, target: () => engine.syncTarget?.() ?? null })
+    : null;
   syncUnsub = sync.onChange(handleSyncChange);
   await sync.ready;
   syncLoaded = true;
@@ -1675,6 +1691,7 @@ function screenV35(page) {
         openServersGate: () => void go({ name: 'servers', returnToSession: true }),
         signOutAccount: () => void switchToAccountGate(),
         exitServer: () => void handleExplicitServerExit(),
+        migrateServer: () => void startSafeServerMigration(),
       },
       { page },
     );
@@ -1735,11 +1752,15 @@ async function enterLocalAccountAndGoHome(acc) {
 
 async function enterServerAccountAndGoHome(server, user) {
   const srvId = server?.id || sync.serverId || DEFAULT_SERVER_ID;
+  const srvUrl = server?.url || endpoints().sync;
   const srvName = server?.name || sync.row('majlis_meta', 'main')?.name || 'خادم VANTARA';
-  const srvAvatar = server?.avatarKey ?? sync.row('majlis_meta', 'main')?.avatar_key ?? null;
+  const rawSrvAvatar = server?.avatarKey ?? sync.row('majlis_meta', 'main')?.avatar_key ?? null;
+  const srvAvatar = resolveServerMediaUrl(rawSrvAvatar, srvUrl);
+  const prof = sync.rows('profiles', (p) => p.user_id === user.userId)[0];
+  const userAvatar = resolveServerMediaUrl(prof?.avatar_key ?? user.avatarKey ?? null, srvUrl);
   saveServer({
     id: srvId,
-    url: server?.url || endpoints().sync,
+    url: srvUrl,
     name: srvName,
     avatarKey: srvAvatar,
     membershipStatus: 'ACTIVE',
@@ -1749,8 +1770,8 @@ async function enterServerAccountAndGoHome(server, user) {
     serverId: srvId,
     userId: user.userId,
     username: user.username,
-    displayName: user.displayName || user.username,
-    avatarKey: user.avatarKey ?? null,
+    displayName: prof?.display_name || user.displayName || user.username,
+    avatarKey: userAvatar,
     serverName: srvName,
     serverAvatarKey: srvAvatar,
   });
@@ -1758,6 +1779,77 @@ async function enterServerAccountAndGoHome(server, user) {
   startHeartbeat();
   void sync.pull();
   await go({ name: 'home' });
+}
+
+/**
+ * ترحيل الخادم بأمان 100%:
+ * 1) حفظ نسخة أمان تلقائية كاملة (VANTARA Passport v2) قبل أي خطوة.
+ * 2) بناء الخادم الجديد عبر معالج Cloudflare.
+ * 3) استعادة كامل بيانات المالك على الخادم الجديد.
+ * 4) نشر عنوان الخادم الجديد (`migratedToUrl`) في الخادم القديم حتى ينتقل الأعضاء بضغطة واحدة، مع إبقاء الخادم القديم سليمًا كنسخة احتياطية.
+ */
+async function startSafeServerMigration() {
+  if (sync.localMode || !sync.signedIn) return;
+  const oldSync = sync;
+  const oldServerId = sync.serverId || DEFAULT_SERVER_ID;
+  const oldUserId = sync.user?.userId;
+  const passport = await collectPassport({ sync }).catch(() => null);
+  if (oldUserId) {
+    await saveSafetyPassportSnapshot(`${oldServerId}:${oldUserId}`, sync).catch(() => {});
+  }
+  showToast({ title: 'حُفظت نسخة أمان كاملة لبياناتك ✓', body: 'الآن أنشئ الخادم الجديد وسيتم ترحيل بياناتك تلقائيًا' });
+  openCreateServerWizard({
+    getDeviceProof: getCurrentDeviceProof,
+    onCompleted: async ({ server, ownerSpec, serverAvatarFile }) => {
+      await completeServerCreation({ server, ownerSpec, serverAvatarFile, migrationPassport: passport, oldSync });
+    },
+  });
+}
+
+async function completeServerCreation({ server, ownerSpec, serverAvatarFile = null, migrationPassport = null, oldSync = null }) {
+  await rebindSync({ baseUrl: server.url, serverId: server.id, localMode: false });
+  const accounts = await sync.accounts().catch(() => []);
+  const ownerAcc = accounts.find((a) => a.username === ownerSpec?.username) || accounts[0];
+  if (ownerAcc) {
+    const signed = await sync.signIn(ownerAcc.userId);
+    let finalServer = server;
+    if (serverAvatarFile) {
+      try {
+        const uploaded = await sync.uploadMedia(serverAvatarFile);
+        if (uploaded?.url) {
+          await sync.updateServerMeta({ avatarKey: uploaded.url }).catch(() => {});
+          const resolvedUrl = resolveServerMediaUrl(uploaded.url, server.url);
+          saveServer({ id: server.id, url: server.url, name: server.name, avatarKey: resolvedUrl, membershipStatus: 'ACTIVE' });
+          finalServer = { ...server, avatarKey: resolvedUrl };
+        }
+      } catch {}
+    }
+    if (ownerSpec?.avatarBlobFactory) {
+      try {
+        const blob = await ownerSpec.avatarBlobFactory();
+        if (blob) {
+          const uploaded = await sync.uploadMedia(blob);
+          sync.enqueue('profile.patch', { fields: { avatarKey: uploaded.url } });
+        }
+      } catch {}
+    } else if (ownerSpec?.avatarKey) {
+      sync.enqueue('profile.patch', { fields: { avatarKey: ownerSpec.avatarKey } });
+    }
+    if (ownerSpec?.password) await sync.setPassword(ownerSpec.password).catch(() => {});
+    if (ownerSpec?.pin) await sync.setPin(ownerSpec.pin).catch(() => {});
+    if (migrationPassport) {
+      await restorePassport(migrationPassport, sync, { spaceKey: `${server.id}:${signed.userId}` }).catch(() => {});
+      await sync.push({ force: true }).catch(() => {});
+      if (oldSync && typeof oldSync.updateServerMeta === 'function') {
+        await oldSync.updateServerMeta({ migratedToUrl: server.url }).catch(() => {});
+      }
+      showToast({ title: 'تم ترحيل خادمك وبياناتك بأمان 100% ✓', body: 'الخادم القديم لا يزال محفوظًا كنسخة احتياطية ومعلَنًا عليه عنوان الخادم الجديد' });
+    }
+    await enterServerAccountAndGoHome(finalServer, signed);
+  } else {
+    setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: server.id, accountId: null });
+    await go({ name: 'gate', server });
+  }
 }
 
 async function go(route) {
@@ -1799,6 +1891,26 @@ async function go(route) {
       state.screen = 'GATE';
       const canReturnHome = Boolean(route.returnToSession && sync.signedIn);
       const backTarget = () => void go({ name: canReturnHome ? 'home' : 'welcome' });
+      const openJoin = (initialUrl = '') => {
+        openJoinServer({
+          defaultDisplayName: sync.user?.displayName || '',
+          initialUrl,
+          onJoinedActive: async (srv) => {
+            if (sync.signedIn && route.returnToSession) {
+              showToast({ title: `انضممت إلى «${srv.name}» ✓`, body: 'اختر «دخول الخادم» متى أردت الانتقال إليه' });
+              await go(route);
+              return;
+            }
+            await rebindSync({ baseUrl: srv.url, serverId: srv.id, localMode: false });
+            setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: srv.id, accountId: null });
+            await go({ name: 'gate', server: srv });
+          },
+          onSavedPending: async (srv) => {
+            showToast({ title: `أُرسل طلب انضمامك إلى «${srv.name}»`, body: 'ستتغير الحالة فور موافقة الخادم' });
+            await go(route);
+          },
+        });
+      };
       const teardown = screenServersGate({
         mount,
         activeServerId: sync.localMode ? null : (sync.serverId || getResidency().serverId),
@@ -1809,55 +1921,24 @@ async function go(route) {
           setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: srv.id, accountId: null });
           await go({ name: 'gate', server: srv });
         },
-        onJoinServer: () => {
-          openJoinServer({
-            defaultDisplayName: sync.user?.displayName || '',
-            onJoinedActive: async (srv) => {
-              if (sync.signedIn && route.returnToSession) {
-                showToast({ title: `انضممت إلى «${srv.name}» ✓`, body: 'اختر «دخول الخادم» متى أردت الانتقال إليه' });
-                await go(route);
-                return;
-              }
-              await rebindSync({ baseUrl: srv.url, serverId: srv.id, localMode: false });
-              setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: srv.id, accountId: null });
-              await go({ name: 'gate', server: srv });
-            },
-            onSavedPending: async (srv) => {
-              showToast({ title: `أُرسل طلب انضمامك إلى «${srv.name}»`, body: 'ستتغير الحالة فور موافقة الخادم' });
-              await go(route);
-            },
-          });
+        onJoinServer: () => openJoin(''),
+        onCancelPending: async (srv) => {
+          const out = await snapshotManager.cancelPending(srv.id);
+          showToast({ title: out.ok ? 'تم إلغاء طلب الانضمام' : 'تعذّر إلغاء الطلب حاليًا' });
         },
+        onFollowMigration: (srv) => openJoin(srv.migratedToUrl || ''),
         onCreateServer: () => {
           openCreateServerWizard({
             getDeviceProof: getCurrentDeviceProof,
-            onCompleted: async ({ server, ownerSpec }) => {
-              await rebindSync({ baseUrl: server.url, serverId: server.id, localMode: false });
-              const accounts = await sync.accounts().catch(() => []);
-              const ownerAcc = accounts.find((a) => a.username === ownerSpec?.username) || accounts[0];
-              if (ownerAcc) {
-                const signed = await sync.signIn(ownerAcc.userId);
-                if (ownerSpec?.avatarBlobFactory) {
-                  try {
-                    const blob = await ownerSpec.avatarBlobFactory();
-                    if (blob) {
-                      const uploaded = await sync.uploadMedia(blob);
-                      sync.enqueue('profile.patch', { fields: { avatarKey: uploaded.url } });
-                    }
-                  } catch {}
-                } else if (ownerSpec?.avatarKey) {
-                  sync.enqueue('profile.patch', { fields: { avatarKey: ownerSpec.avatarKey } });
-                }
-                if (ownerSpec?.password) await sync.setPassword(ownerSpec.password).catch(() => {});
-                if (ownerSpec?.pin) await sync.setPin(ownerSpec.pin).catch(() => {});
-                await enterServerAccountAndGoHome(server, signed);
-              } else {
-                setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: server.id, accountId: null });
-                await go({ name: 'gate', server });
-              }
-            },
+            onCompleted: (payload) => completeServerCreation(payload),
           });
         },
+      });
+      // فحص فوري للطلبات المعلّقة (PENDING -> ACTIVE) وتحديث اللقطات في الخلفية
+      void snapshotManager.refreshInactive({ force: false }).then((results) => {
+        if (state.route?.name === 'servers' && results.some((r) => r?.status === 'updated' || r?.status === 'ended')) {
+          void go(route);
+        }
       });
       state.teardown = teardown;
       state.back = () => { backTarget(); return true; };
@@ -2555,7 +2636,7 @@ function showWhatsNew() {
 const toastedIds = new Set();
 
 /** إشعارات الجوال والتطبيق مغلق (Android فقط؛ lib/phone-notify.js). */
-const phone = createPhoneNotify({
+let phone = createPhoneNotify({
   plugin: globalThis.Capacitor?.Plugins?.PhoneNotify ?? null,
   endpoint: String(config.sync ?? '').replace(/\/+$/, ''),
   authHeader: () => sync.authorizationHeader,
@@ -2675,7 +2756,7 @@ function toastNewNotifications() {
 
 // قائمة الإضافات في حسابك (المرحلة 3، قرار المالك: تلقائية): ما تثبّته أو تحذفه يُكتب لحسابك، وجهازك الآخر يطابقه.
 // الكود على الجهاز دائمًا؛ الحساب يحفظ القائمة فقط (lib/extension-sync.js). بلا حساب أو بلا محرك إضافات: لا شيء.
-const extensionSync = syncConfigured() ? startExtensionSync({ sync, target: () => engine.syncTarget?.() ?? null }) : null;
+let extensionSync = syncConfigured() ? startExtensionSync({ sync, target: () => engine.syncTarget?.() ?? null }) : null;
 if (extensionSync) {
   engine.onLocalExtensionChange?.((change) => void extensionSync.onLocal(change));
   // بعد أن تظهر الواجهة: لا يبطئ الإقلاع

@@ -141,6 +141,9 @@ export function saveServer(entry) {
     etag: entry.etag !== undefined ? entry.etag : (prev?.etag ?? null),
     memberToken: entry.memberToken !== undefined ? entry.memberToken : (prev?.memberToken ?? null),
     requestId: entry.requestId !== undefined ? entry.requestId : (prev?.requestId ?? null),
+    requestSecret: entry.requestSecret !== undefined ? entry.requestSecret : (prev?.requestSecret ?? null),
+    joinPolicy: entry.joinPolicy !== undefined ? entry.joinPolicy : (prev?.joinPolicy ?? null),
+    migratedToUrl: entry.migratedToUrl !== undefined ? entry.migratedToUrl : (prev?.migratedToUrl ?? null),
     addedAt: prev?.addedAt ?? Date.now(),
   };
 
@@ -149,6 +152,18 @@ export function saveServer(entry) {
     : [...servers, merged];
   writeJson(SERVERS_KEY, next);
   return { ok: true, server: merged };
+}
+
+/** يحلّ مسار وسائط نسبي (`/v1/media/...`) إلى رابط كامل مقابل أصل الخادم المعني. */
+export function resolveServerMediaUrl(src, serverUrl = null) {
+  if (!src || typeof src !== 'string') return null;
+  const trimmed = src.trim();
+  if (!trimmed) return null;
+  if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/v1/media/') && serverUrl) {
+    return `${String(serverUrl).replace(/\/+$/, '')}${trimmed}`;
+  }
+  return trimmed;
 }
 
 export function updateServerSnapshot(serverId, patch) {
@@ -175,11 +190,13 @@ export function listQuickAccounts() {
     .filter((entry) => entry && typeof entry.serverId === 'string' && typeof entry.userId === 'string')
     .map((entry) => {
       const server = servers.get(entry.serverId) ?? null;
+      const srvUrl = server?.url ?? entry.serverUrl ?? null;
       return {
         ...entry,
+        avatarKey: resolveServerMediaUrl(entry.avatarKey, srvUrl),
         serverName: server?.name ?? entry.serverName ?? 'خادم VANTARA',
-        serverAvatarKey: server?.avatarKey ?? entry.serverAvatarKey ?? null,
-        serverUrl: server?.url ?? entry.serverUrl ?? null,
+        serverAvatarKey: resolveServerMediaUrl(server?.avatarKey ?? entry.serverAvatarKey ?? null, srvUrl),
+        serverUrl: srvUrl,
         membershipStatus: server?.membershipStatus ?? 'ACTIVE',
       };
     });

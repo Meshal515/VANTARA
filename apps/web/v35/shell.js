@@ -99,7 +99,7 @@ import { createInsights, duration as insightDuration } from './insights.js';
 import { currentPlatform, supports } from '../lib/capabilities.js';
 import { bridgeConfig, clearBridge, setBridge, testBridge } from '../pwa/platform.js';
 import { collectBackup, collectPassport, encryptPassport, fileName as backupFileName, parseBackup, parsePassport, restoreBackup, restorePassport, serialize as serializeBackup, summary as backupSummary } from '../lib/backup.js';
-import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, listQuickAccounts, removeQuickAccount } from '../lib/residency.js';
+import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
 import { collectExtensions } from '../lib/extensions-transfer.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
 import { paintWorkInsights } from './work-insights.js';
@@ -1387,6 +1387,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
    * الأكثر أصدقاءً أولًا ثم الأحدث. من سجلّهم نفسه، لا تقدير.
    */
   function friendsReading() {
+    if (sync.localMode) return [];
     const friendIds = (deps.friends?.() ?? sync.rows('accounts').map((r) => ({ userId: r.user_id }))).map((p) => p.userId);
     return rankFriendsReading(sync.rows('work_views'), { me: me(), friendIds, canonical: canonicalRefOf })
       .map((e) => workFromRef(e.ref, e.title, e.cover));
@@ -5548,8 +5549,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
 
     const unread = unreadNotifications();
     const here = currentPage();
-    // «رفيق» أُخفي من القائمة نهائيًا بقرار المالك (15 نوفمبر)، ومكانه «التحميلات»
-    const groups = drawerGroups;
+    // في الوضع المحلي المستقل نُخفي قسم «الاجتماع» بالكامل ونضع زر «حسابي» بصورتك الحية (يدعم GIF)
+    const groups = sync.localMode
+      ? drawerGroups.filter(([label]) => label !== 'الاجتماع')
+      : drawerGroups;
+    syncLocalBottomNav(profile, name);
     // الأقسام الثلاثة في رأس القائمة: التبديل من حيث تتنقّل، لا من الشعار وحده
     const sections = el('div', 'drawer-sections');
     sections.setAttribute('role', 'radiogroup');
@@ -6328,7 +6332,43 @@ export function mountV35(deps, { page = 'home' } = {}) {
       });
     }
   }
+  function syncLocalBottomNav(profile = null, name = '') {
+    if (!sync.localMode) return;
+    const btn = q('bottomNav')?.querySelector?.('[data-arg="majlis"]');
+    if (!btn) return;
+    const prof = profile ?? sync.rows('profiles', (p) => p.user_id === me())[0];
+    const displayName = name || prof?.display_name || sync.user?.displayName || 'حسابي';
+    const avatarSrc = prof?.avatar_key || sync.user?.avatarKey || null;
+    btn.setAttribute('aria-label', `حسابي: ${displayName}`);
+    btn.title = displayName;
+    const labelSpan = btn.querySelector('span:last-child');
+    if (labelSpan) labelSpan.textContent = 'حسابي';
+    let pic = btn.querySelector('.dock-local-avatar');
+    if (!pic) {
+      const svg = btn.querySelector('svg');
+      pic = el('span', 'dock-local-avatar');
+      pic.style.cssText = 'width:22px;height:22px;border-radius:50%;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.12);font:700 11px/1 var(--font,system-ui);flex:none;border:1px solid rgba(255,255,255,.22)';
+      if (svg) svg.replaceWith(pic);
+      else btn.prepend(pic);
+    }
+    if (avatarSrc) {
+      const existingImg = pic.querySelector('img');
+      if (!existingImg || existingImg.src !== avatarSrc) {
+        const img = el('img');
+        img.src = avatarSrc;
+        img.alt = '';
+        img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
+        img.onerror = () => { pic.textContent = [...String(displayName)][0] || 'ح'; };
+        pic.replaceChildren(img);
+      }
+    } else {
+      pic.textContent = [...String(displayName)][0] || 'ح';
+    }
+  }
   function navTo(id) {
+    if (sync.localMode && (id === 'majlis' || id === 'friends' || id === 'notifications')) {
+      return openProfile(me());
+    }
     if (id === 'notifications') return openSocial('notifications');
     if (id === 'friends') return openSocial('friends');
     showPage(id);
@@ -7010,12 +7050,19 @@ export function mountV35(deps, { page = 'home' } = {}) {
                     toast('أُزيل من قائمة التبديل السريع (الحساب الحقيقي محفوظ)');
                   } else {
                     const prof = sync.rows('profiles', (p) => p.user_id === me())[0];
+                    const savedSrv = getSavedServer(activeServerId);
+                    const srvUrl = savedSrv?.url || sync.baseUrl || null;
+                    const srvMeta = sync.rows('majlis_meta', (m) => m.id === 'main')[0];
+                    const srvName = savedSrv?.name || srvMeta?.name || 'خادم VANTARA';
+                    const srvAvatar = resolveServerMediaUrl(savedSrv?.avatarKey ?? srvMeta?.avatar_key ?? null, srvUrl);
                     const res = addQuickAccount({
                       serverId: activeServerId,
                       userId: sync.user.userId,
                       username: sync.user.username,
                       displayName: prof?.display_name || sync.user.displayName || sync.user.username,
-                      avatarKey: prof?.avatar_key ?? null,
+                      avatarKey: resolveServerMediaUrl(prof?.avatar_key ?? sync.user.avatarKey ?? null, srvUrl),
+                      serverName: srvName,
+                      serverAvatarKey: srvAvatar,
                     });
                     if (!res.ok) toast(`الحد الأقصى ${MAX_QUICK_SWITCH_ACCOUNTS} حسابات سحابية في التبديل السريع`);
                     else toast('أُضيف إلى «تبديل بين حساباتي» ✓');
@@ -7028,6 +7075,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       ]);
 
       if (!sync.localMode) {
+        const isOwnerNow = canManageDangerZone(sync);
         group('إدارة الخادم والأجهزة', [
           sync.approveDevice
             ? row('shield', 'اعتماد جوال جديد', 'برمز الجوال الجديد لنفس الحساب', {
@@ -7036,7 +7084,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
                 run: openApprovePhone,
               })
             : null,
-          sync.pendingMembershipRequests
+          isOwnerNow && sync.updateServerMeta
+            ? row('settings', 'إدارة الخادم والترحيل الآمن', 'تعديل الاسم والصورة، روابط الدعوة، الأعضاء، أو الترحيل لخادم جديد بأمان 100%', {
+                run: openServerManagementSheet,
+              })
+            : null,
+          isOwnerNow && sync.pendingMembershipRequests
             ? row('users', 'طلبات الانضمام للخادم', 'مراجعة وقبول أو رفض الأعضاء الجدد', {
                 run: openMembershipRequestsSheet,
               })
@@ -7694,6 +7747,48 @@ export function mountV35(deps, { page = 'home' } = {}) {
     });
   }
 
+  function promptAuthProof(title, subtitle) {
+    return new Promise((resolve) => {
+      const overlay = el('div', 'vacct vacct--in');
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      const form = el('form', 'vacct__panel');
+      form.noValidate = true;
+      const head = el('div', 'vacct__head');
+      const ht = el('div', 'vacct__head-text');
+      ht.append(el('h2', 'vacct__title', title), el('p', 'vacct__subtitle', subtitle));
+      const x = el('button', 'vacct__close', '✕');
+      x.type = 'button';
+      head.append(ht, x);
+
+      const usePinOnly = Boolean(sync.user?.pinDigits);
+      const pwField = el('label', 'vacct__field');
+      pwField.append(el('span', 'vacct__label', usePinOnly ? 'كلمة المرور أو رمز الـPIN' : 'كلمة المرور'));
+      const inp = el('input', 'vacct__input');
+      inp.type = 'password';
+      inp.dir = 'ltr';
+      inp.placeholder = usePinOnly ? 'أدخل كلمة المرور أو الـPIN' : 'أدخل كلمة المرور';
+      pwField.append(inp);
+
+      const submit = el('button', 'vacct__create', 'تأكيد والمتابعة');
+      submit.type = 'submit';
+      const done = (val) => { overlay.remove(); resolve(val); };
+      x.onclick = () => done(null);
+      overlay.onclick = (e) => { if (e.target === overlay) done(null); };
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const v = inp.value.trim();
+        if (!v) return;
+        const looksLikePin = /^\d{4,6}$/.test(v);
+        done(looksLikePin ? { pin: v, password: v } : { password: v });
+      };
+      form.append(head, pwField, submit);
+      overlay.append(form);
+      document.body.append(overlay);
+      setTimeout(() => inp.focus?.(), 60);
+    });
+  }
+
   function openVantaraTrustSheet() {
     openSheet((body) => {
       body.append(el('h3', null, 'استرداد الحساب والثقة (VANTARA Trust)'));
@@ -7731,8 +7826,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
                 await sync.removeTrustedMember(peer.user_id);
                 toast(`أُلغيت الثقة عن ${peerName}`);
               } else {
-                const out = await sync.addTrustedMember({ trustedUserId: peer.user_id });
-                if (!out.ok) { toast('يتطلب هذا الإجراء تأكيد كلمة المرور أو الـPIN'); return; }
+                let out = await sync.addTrustedMember({ trustedUserId: peer.user_id });
+                if (!out.ok && (out.status === 401 || out.status === 403)) {
+                  const proof = await promptAuthProof('تأكيد الهوية', `أكّد هويتك لمنح ${peerName} صلاحية الاسترداد`);
+                  if (!proof) return;
+                  out = await sync.addTrustedMember({ trustedUserId: peer.user_id, ...proof });
+                }
+                if (!out.ok) { toast('كلمة المرور أو رمز الـPIN غير صحيح'); return; }
                 toast(`أُضيف ${peerName} كعضو موثوق ✓`);
               }
               await load();
@@ -7759,8 +7859,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
             c.append(el('strong', null, friend.displayName), el('small', 'settings-note', 'اضغط لإصدار رمز استرداد لمرة واحدة (صالح 15 دقيقة)'));
             r.append(c);
             r.onclick = async () => {
-              const out = await sync.issueTrustCode({ ownerUserId: friend.userId });
-              if (!out.ok || !out.data?.code) { toast('تعذّر إصدار الرمز؛ تأكد من صلاحيتك'); return; }
+              let out = await sync.issueTrustCode({ ownerUserId: friend.userId });
+              if (!out.ok && (out.status === 401 || out.status === 403)) {
+                const proof = await promptAuthProof('تأكيد الهوية', `أكّد هويتك لإصدار رمز استرداد لصديقك ${friend.displayName}`);
+                if (!proof) return;
+                out = await sync.issueTrustCode({ ownerUserId: friend.userId, ...proof });
+              }
+              if (!out.ok || !out.data?.code) { toast('تعذّر إصدار الرمز؛ تأكد من كلمة المرور أو الـPIN'); return; }
               const codeNode = el('code', null, out.data.code);
               codeNode.dir = 'ltr';
               codeNode.style.cssText = 'display:block;margin:12px 0;padding:14px;border-radius:14px;background:var(--surface-3);font:700 18px/1.4 ui-monospace,Menlo,monospace;text-align:center;user-select:all';
@@ -7772,6 +7877,200 @@ export function mountV35(deps, { page = 'home' } = {}) {
         content.append(trustMeList, issuedBox);
       };
       void load();
+    });
+  }
+
+  function openServerManagementSheet() {
+    if (!canManageDangerZone(sync)) return;
+    const activeServerId = sync.serverId || 'ngm-main';
+    const savedSrv = getSavedServer(activeServerId);
+    const srvUrl = (savedSrv?.url || sync.baseUrl || '').replace(/\/+$/, '');
+    const meta = sync.rows('majlis_meta', (m) => m.id === 'main')[0];
+
+    openSheet((body) => {
+      body.append(el('h3', null, 'إدارة الخادم والترحيل الآمن'));
+      body.append(el('p', 'settings-note', 'عدّل اسم الخادم وصورته، أنشئ روابط دعوة، أدر الأعضاء، أو رحّل خادمك إلى خادم جديد بأمان 100%.'));
+
+      // 1) تعديل اسم وصورة وسياسة الانضمام
+      body.append(el('div', 'settings-group-label settings-sublabel', 'هوية الخادم وسياسة الانضمام'));
+      const nameField = el('label', 'field');
+      nameField.append(el('span', 'field-label', 'اسم الخادم'));
+      const nameInput = el('input', 'field-input');
+      nameInput.maxLength = 40;
+      nameInput.value = meta?.name || savedSrv?.name || 'خادم VANTARA';
+      nameField.append(nameInput);
+
+      const policyField = el('label', 'field');
+      policyField.append(el('span', 'field-label', 'طريقة انضمام الأعضاء الجدد'));
+      const policySelect = el('select', 'field-input');
+      policySelect.innerHTML =
+        '<option value="owner_only">بموافقة المالك (يظهر طلب في «طلبات الانضمام»)</option>' +
+        '<option value="invite_auto">دخول مباشر لمن يملك رابط دعوة صالحًا</option>';
+      policySelect.value = savedSrv?.joinPolicy === 'invite_auto' ? 'invite_auto' : 'owner_only';
+      policyField.append(policySelect);
+
+      let chosenAvatarFile = null;
+      const avFile = el('input');
+      avFile.type = 'file';
+      avFile.accept = 'image/*';
+      avFile.hidden = true;
+      const avBtn = el('button', 'btn btn-secondary', 'تغيير صورة الخادم (يدعم GIF)');
+      avBtn.type = 'button';
+      avBtn.onclick = () => avFile.click();
+      avFile.onchange = () => {
+        const f = avFile.files?.[0];
+        if (!f) return;
+        chosenAvatarFile = f;
+        avBtn.textContent = `تم اختيار: ${f.name.slice(0, 22)} ✓`;
+      };
+
+      const saveMetaBtn = el('button', 'btn btn-primary', 'حفظ تعديلات الخادم');
+      saveMetaBtn.type = 'button';
+      saveMetaBtn.onclick = async () => {
+        const cleanName = nameInput.value.trim();
+        if (!cleanName) { toast('اكتب اسمًا للخادم'); return; }
+        saveMetaBtn.disabled = true;
+        saveMetaBtn.textContent = 'جارٍ الحفظ…';
+        try {
+          let uploadedAvatar = undefined;
+          if (chosenAvatarFile) {
+            const up = await sync.uploadMedia(chosenAvatarFile);
+            if (up?.url) uploadedAvatar = up.url;
+          }
+          const out = await sync.updateServerMeta({
+            name: cleanName,
+            joinPolicy: policySelect.value,
+            ...(uploadedAvatar !== undefined ? { avatarKey: uploadedAvatar } : {}),
+          });
+          if (!out.ok) throw new Error('save_failed');
+          const resolvedAv = resolveServerMediaUrl(out.data?.avatarKey ?? savedSrv?.avatarKey ?? null, srvUrl);
+          saveServer({
+            id: activeServerId,
+            url: srvUrl,
+            name: cleanName,
+            avatarKey: resolvedAv,
+            joinPolicy: policySelect.value,
+            membershipStatus: 'ACTIVE',
+          });
+          toast('تم تحديث بيانات الخادم ✓');
+          void sync.pull();
+        } catch {
+          toast('تعذّر حفظ التعديلات. تحقق من الاتصال.');
+        } finally {
+          saveMetaBtn.disabled = false;
+          saveMetaBtn.textContent = 'حفظ تعديلات الخادم';
+        }
+      };
+      const metaActions = el('div', 'sheet-actions');
+      metaActions.append(avFile, avBtn, saveMetaBtn);
+      body.append(nameField, policyField, metaActions);
+
+      // 2) روابط الدعوة ومشاركة الخادم
+      body.append(el('div', 'settings-group-label settings-sublabel', 'روابط الدعوة ومشاركة الخادم'));
+      const inviteBox = el('div');
+      const copyBaseBtn = el('button', 'btn btn-secondary', 'نسخ رابط الخادم');
+      copyBaseBtn.type = 'button';
+      copyBaseBtn.onclick = async () => {
+        try { await navigator.clipboard.writeText(srvUrl); toast('نُسخ رابط الخادم ✓'); }
+        catch { toast(srvUrl); }
+      };
+      const newInviteBtn = el('button', 'btn btn-primary', 'إنشاء رابط دعوة جديد');
+      newInviteBtn.type = 'button';
+      const inviteOut = el('div');
+      const invitesList = el('div', 'settings-list');
+
+      const loadInvites = async () => {
+        const list = await sync.listServerInvites().catch(() => []);
+        invitesList.replaceChildren();
+        if (!list.length) {
+          invitesList.append(el('p', 'settings-note', 'لا توجد روابط دعوة نشطة حاليًا.'));
+          return;
+        }
+        for (const inv of list) {
+          const item = el('div', 'setting');
+          item.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
+          const info = el('div');
+          info.append(
+            el('strong', null, `دعوة (${inv.uses}/${inv.max_uses} استخدام)`),
+            el('small', 'settings-note', `تنتهي خلال ${Math.max(1, Math.round((inv.expires_at - Date.now()) / 3_600_000))} ساعة`),
+          );
+          const revBtn = el('button', 'btn btn-danger', 'إلغاء');
+          revBtn.type = 'button';
+          revBtn.style.minHeight = '34px';
+          revBtn.onclick = async () => {
+            await sync.revokeServerInvite(inv.invite_id);
+            toast('أُلغيت الدعوة');
+            await loadInvites();
+          };
+          item.append(info, revBtn);
+          invitesList.append(item);
+        }
+      };
+      newInviteBtn.onclick = async () => {
+        const out = await sync.createServerInvite({ maxUses: 5, expiresInHours: 168 });
+        if (!out.ok || !out.data?.token) { toast('تعذّر إنشاء الدعوة'); return; }
+        const fullLink = `${srvUrl}/?invite=${out.data.token}`;
+        const codeNode = el('code', null, fullLink);
+        codeNode.dir = 'ltr';
+        codeNode.style.cssText = 'display:block;margin:10px 0;padding:12px;border-radius:12px;background:var(--surface-3);font:600 12.5px/1.4 ui-monospace,Menlo,monospace;word-break:break-all;user-select:all';
+        inviteOut.replaceChildren(codeNode);
+        try { await navigator.clipboard.writeText(fullLink); toast('أُنشئ رابط الدعوة ونُسخ ✓'); }
+        catch { toast('أُنشئ رابط الدعوة ✓'); }
+        await loadInvites();
+      };
+      const invActions = el('div', 'sheet-actions');
+      invActions.append(copyBaseBtn, newInviteBtn);
+      inviteBox.append(invActions, inviteOut, invitesList);
+      body.append(inviteBox);
+      void loadInvites();
+
+      // 3) إدارة الأعضاء (إنهاء العضوية -> Safe Exit عند العضو)
+      body.append(el('div', 'settings-group-label settings-sublabel', 'أعضاء الخادم'));
+      const membersList = el('div', 'settings-list');
+      const members = sync.rows('accounts', (a) => a.user_id !== me() && a.lifecycle === 'ACTIVE');
+      if (!members.length) {
+        membersList.append(el('p', 'settings-note', 'لا يوجد أعضاء آخرون في الخادم بعد.'));
+      } else {
+        for (const m of members) {
+          const prof = sync.rows('profiles', (p) => p.user_id === m.user_id)[0];
+          const mName = prof?.display_name || m.username;
+          const rowEl = el('div', 'setting');
+          rowEl.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
+          const who = el('div');
+          who.append(el('strong', null, mName), el('small', 'settings-note', `@${m.username}`));
+          const kickBtn = el('button', 'btn btn-danger', 'إنهاء العضوية');
+          kickBtn.type = 'button';
+          kickBtn.style.minHeight = '34px';
+          kickBtn.onclick = () => {
+            confirmThen(
+              `إنهاء عضوية ${mName}؟`,
+              'سيُفصل جهازه من هذا الخادم مع احتفاظه بنسخة أمان كاملة لبياناته للانتقال للوضع المحلي أو خادم آخر.',
+              'إنهاء العضوية',
+              async () => {
+                const out = await sync.endMemberMembership(m.user_id);
+                toast(out.ok ? `تم إنهاء عضوية ${mName}` : 'تعذّر إنهاء العضوية');
+                if (out.ok) { closeSheet(); void sync.pull(); }
+              },
+            );
+          };
+          rowEl.append(who, kickBtn);
+          membersList.append(rowEl);
+        }
+      }
+      body.append(membersList);
+
+      // 4) ترحيل الخادم بأمان 100%
+      if (deps.migrateServer) {
+        body.append(el('div', 'settings-group-label settings-sublabel', 'ترحيل الخادم بأمان 100%'));
+        body.append(el('p', 'settings-note', 'ينشئ خادمًا جديدًا وينقل مكتبتك وتقدمك وإضافاتك تلقائيًا مع حفظ نسخة أمان قبل البدء، ويُعلن العنوان الجديد لأعضائك دون حذف الخادم القديم.'));
+        const migBtn = el('button', 'btn btn-secondary btn-block', 'ترحيل خادمي إلى خادم جديد بأمان 100%');
+        migBtn.type = 'button';
+        migBtn.onclick = () => {
+          closeSheet();
+          deps.migrateServer();
+        };
+        body.append(migBtn);
+      }
     });
   }
 
@@ -8968,6 +9267,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const startSection = readSection();
   applySection(startSection);
   applyExperience();
+  syncLocalBottomNav();
   showHome(startSection);
   dock().activate(currentPage());
   warmed.add(startSection);

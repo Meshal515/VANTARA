@@ -205,11 +205,15 @@ export async function serverPrejoin(request: Request, env: Env, now: number): Pr
   }
 
   const accountsCount = Number(countRow?.cnt ?? 0);
+  const migRow = await env.DB.prepare('SELECT migrated_to_url FROM server_bootstrap WHERE id = 1')
+    .first<{ migrated_to_url: string | null }>()
+    .catch(() => null);
   return json({
     serverId: boot?.server_id ?? 'ngm-main',
     name: meta?.name ?? 'خادم VANTARA',
     avatarKey: meta?.avatar_key ?? null,
     joinPolicy: boot?.join_policy ?? 'owner_only',
+    migratedToUrl: migRow?.migrated_to_url ?? null,
     accountsCount,
     limit: MAX_ACCOUNTS,
     spotsLeft: Math.max(0, MAX_ACCOUNTS - accountsCount),
@@ -265,7 +269,7 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
   // before scanning accounts or loading majlis_meta, so 304 costs at most 2 rows read.
   const [membershipStatus, boot] = await Promise.all([
     resolveMembershipStatus(request, env, claimsUserId),
-    env.DB.prepare('SELECT server_id, info_rev FROM server_bootstrap WHERE id = 1').first<{ server_id: string; info_rev: number }>().catch(() => null),
+    env.DB.prepare('SELECT server_id, info_rev, join_policy FROM server_bootstrap WHERE id = 1').first<{ server_id: string; info_rev: number; join_policy: string }>().catch(() => null),
   ]);
 
   const infoRev = Number(boot?.info_rev ?? 1);
@@ -275,9 +279,10 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
     return new Response(null, { status: 304, headers: { etag } });
   }
 
-  const [meta, countRow] = await Promise.all([
+  const [meta, countRow, migRow] = await Promise.all([
     env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`).first<{ name: string | null; avatar_key: string | null }>().catch(() => null),
     env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE lifecycle != 'DELETED'`).first<{ cnt: number }>(),
+    env.DB.prepare('SELECT migrated_to_url FROM server_bootstrap WHERE id = 1').first<{ migrated_to_url: string | null }>().catch(() => null),
   ]);
   const memberCount = Number(countRow?.cnt ?? 0);
 
@@ -303,6 +308,8 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
       serverId: boot?.server_id ?? 'ngm-main',
       name: meta?.name ?? 'خادم VANTARA',
       avatarKey: meta?.avatar_key ?? null,
+      joinPolicy: boot?.join_policy ?? 'owner_only',
+      migratedToUrl: migRow?.migrated_to_url ?? null,
       online: true,
       memberCount: membershipStatus === 'ACTIVE' ? memberCount : null,
       members,
@@ -771,3 +778,116 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     user: { userId: account.user_id, username: account.username, displayName: account.display_name },
   });
 }
+
+// ───────────────────── إدارة الخادم للمالك (التعديل، الدعوات، الترحيل الآمن) ─────────────────────
+
+function normalizeMigrationUrl(raw: unknown): string | null {
+  if (raw === null || raw === '') return null;
+  if (typeof raw !== 'string') return null;
+  try {
+    const u = new URL(raw.trim());
+    const local = u.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(u.hostname);
+    if ((u.protocol !== 'https:' && !local) || u.username || u.password) return null;
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateServerMeta(request: Request, env: Env, userId: string, now: number): Promise<Response> {
+  if (!(await isOwner(env, userId))) return json({ error: 'forbidden' }, { status: 403 });
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body) return json({ error: 'bad_request' }, { status: 400 });
+
+  const currentMeta = await env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`)
+    .first<{ name: string | null; avatar_key: string | null }>()
+    .catch(() => null);
+  const currentBoot = await env.DB.prepare(`SELECT join_policy FROM server_bootstrap WHERE id = 1`)
+    .first<{ join_policy: string }>()
+    .catch(() => null);
+
+  const nextName = typeof body['name'] === 'string' && body['name'].trim().length >= 1
+    ? body['name'].trim().slice(0, 40)
+    : (currentMeta?.name ?? 'خادم VANTARA');
+  const hasAvatarField = Object.prototype.hasOwnProperty.call(body, 'avatarKey');
+  const nextAvatar = hasAvatarField
+    ? (typeof body['avatarKey'] === 'string' && body['avatarKey'].trim().length <= 512 ? body['avatarKey'].trim() || null : null)
+    : (currentMeta?.avatar_key ?? null);
+  const nextJoinPolicy = body['joinPolicy'] === 'invite_auto' || body['joinPolicy'] === 'owner_only'
+    ? body['joinPolicy']
+    : (currentBoot?.join_policy ?? 'owner_only');
+  const hasMigratedField = Object.prototype.hasOwnProperty.call(body, 'migratedToUrl');
+  const nextMigratedUrl = hasMigratedField ? normalizeMigrationUrl(body['migratedToUrl']) : undefined;
+
+  const revRow = await env.DB.prepare('UPDATE sync_state SET rev = rev + 1 WHERE id = 1 RETURNING rev').first<{ rev: number }>();
+  const rev = Number(revRow?.rev ?? 1);
+
+  const stmts = [
+    env.DB.prepare(
+      `INSERT INTO majlis_meta (id, name, avatar_key, updated_by, updated_at, rev)
+       VALUES ('main', ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, avatar_key = excluded.avatar_key, updated_by = excluded.updated_by, updated_at = excluded.updated_at, rev = excluded.rev`,
+    ).bind(nextName, nextAvatar, userId, now, rev),
+    env.DB.prepare(`UPDATE server_bootstrap SET join_policy = ?, info_rev = info_rev + 1 WHERE id = 1`).bind(nextJoinPolicy),
+  ];
+  await env.DB.batch(stmts);
+
+  if (nextMigratedUrl !== undefined) {
+    await env.DB.prepare(`UPDATE server_bootstrap SET migrated_to_url = ?, info_rev = info_rev + 1 WHERE id = 1`)
+      .bind(nextMigratedUrl)
+      .run()
+      .catch(() => {});
+  }
+
+  return json({
+    ok: true,
+    name: nextName,
+    avatarKey: nextAvatar,
+    joinPolicy: nextJoinPolicy,
+    ...(nextMigratedUrl !== undefined ? { migratedToUrl: nextMigratedUrl } : {}),
+  });
+}
+
+export async function listServerInvites(env: Env, userId: string, now: number): Promise<Response> {
+  if (!(await isOwner(env, userId))) return json({ error: 'forbidden' }, { status: 403 });
+  const rows = await env.DB.prepare(
+    `SELECT invite_id, max_uses, uses, expires_at, created_at
+       FROM server_invites
+      WHERE revoked_at IS NULL AND expires_at > ? AND uses < max_uses
+      ORDER BY created_at DESC
+      LIMIT 25`,
+  )
+    .bind(now)
+    .all<{ invite_id: string; max_uses: number; uses: number; expires_at: number; created_at: number }>();
+  return json({ invites: rows.results ?? [] });
+}
+
+export async function createServerInvite(request: Request, env: Env, userId: string, now: number): Promise<Response> {
+  if (!(await isOwner(env, userId))) return json({ error: 'forbidden' }, { status: 403 });
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const maxUses = Math.max(1, Math.min(20, Number(body?.['maxUses']) || 5));
+  const ttlHours = Math.max(1, Math.min(24 * 30, Number(body?.['expiresInHours']) || 24 * 7));
+  const expiresAt = now + ttlHours * 60 * 60 * 1000;
+  const inviteId = crypto.randomUUID();
+  const token = randomHex(18);
+  const tokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `invite:${token}`);
+
+  await env.DB.prepare(
+    `INSERT INTO server_invites (invite_id, token_hash, created_by, max_uses, uses, expires_at, revoked_at, created_at)
+     VALUES (?, ?, ?, ?, 0, ?, NULL, ?)`,
+  )
+    .bind(inviteId, tokenHash, userId, maxUses, expiresAt, now)
+    .run();
+
+  return json({ ok: true, inviteId, token, maxUses, expiresAt });
+}
+
+export async function revokeServerInvite(request: Request, env: Env, userId: string, now: number): Promise<Response> {
+  if (!(await isOwner(env, userId))) return json({ error: 'forbidden' }, { status: 403 });
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const inviteId = typeof body?.['inviteId'] === 'string' ? body['inviteId'].trim() : '';
+  if (!inviteId) return json({ error: 'bad_request' }, { status: 400 });
+  await env.DB.prepare(`UPDATE server_invites SET revoked_at = ? WHERE invite_id = ?`).bind(now, inviteId).run();
+  return json({ ok: true, revoked: true });
+}
+

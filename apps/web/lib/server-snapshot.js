@@ -10,7 +10,7 @@
  * - عند عدم الاتصال بالإنترنت يعرض آخر لقطة محفوظة مع وسم واضح أنها قديمة (`offline`).
  */
 
-import { listSavedServers, updateServerSnapshot } from './residency.js';
+import { getSavedServer, listSavedServers, resolveServerMediaUrl, updateServerSnapshot } from './residency.js';
 
 export const SNAPSHOT_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -22,8 +22,53 @@ export function createServerSnapshotManager({
 } = {}) {
   let inFlight = false;
 
+  async function pollPendingRequest(server) {
+    if (!server?.url || !server?.requestId || !server?.requestSecret) {
+      return { status: 'pending_no_secret', server };
+    }
+    try {
+      const response = await fetchImpl(
+        `${server.url}/v1/membership/status?requestId=${encodeURIComponent(server.requestId)}`,
+        {
+          method: 'GET',
+          headers: { 'x-vantara-request-secret': server.requestSecret },
+        },
+      );
+      if (!response.ok) return { status: 'pending_error', httpStatus: response.status, server };
+      const data = await response.json().catch(() => null);
+      if (!data) return { status: 'pending_error', server };
+      if (data.status === 'APPROVED' && data.memberToken) {
+        const promoted = updateServerSnapshot(server.id, {
+          membershipStatus: 'ACTIVE',
+          memberToken: data.memberToken,
+          requestSecret: null,
+          online: true,
+          stale: false,
+          lastSnapshotAt: 0,
+        });
+        return refreshOne(promoted, { force: true });
+      }
+      if (data.status === 'REJECTED' || data.status === 'EXPIRED' || data.status === 'CANCELLED') {
+        const ended = updateServerSnapshot(server.id, {
+          membershipStatus: 'ENDED',
+          requestSecret: null,
+          online: true,
+          stale: false,
+          lastSnapshotAt: now(),
+        });
+        return { status: 'ended', server: ended };
+      }
+      return { status: 'still_pending', server };
+    } catch {
+      return { status: 'offline', server };
+    }
+  }
+
   async function refreshOne(server, { force = false } = {}) {
     if (!server?.url) return { status: 'skipped' };
+    if (server.membershipStatus === 'PENDING' && server.requestId && server.requestSecret) {
+      return pollPendingRequest(server);
+    }
     const ts = now();
     if (!force && server.lastSnapshotAt && ts - server.lastSnapshotAt < SNAPSHOT_INTERVAL_MS) {
       return { status: 'fresh', server };
@@ -60,14 +105,22 @@ export function createServerSnapshotManager({
       if (!data) return { status: 'error', server };
 
       const etag = response.headers.get('etag') ?? server.etag ?? null;
+      const membersPreview = Array.isArray(data.members)
+        ? data.members.map((m) => ({
+            ...m,
+            avatarKey: resolveServerMediaUrl(m.avatarKey, server.url),
+          }))
+        : (server.membersPreview ?? []);
       const updated = updateServerSnapshot(server.id, {
         name: data.name || server.name,
-        avatarKey: data.avatarKey !== undefined ? data.avatarKey : server.avatarKey,
+        avatarKey: data.avatarKey !== undefined ? resolveServerMediaUrl(data.avatarKey, server.url) : server.avatarKey,
+        joinPolicy: data.joinPolicy !== undefined ? data.joinPolicy : (server.joinPolicy ?? null),
+        migratedToUrl: data.migratedToUrl !== undefined ? data.migratedToUrl : (server.migratedToUrl ?? null),
         online: true,
         stale: false,
         infoRev: Number(data.infoRev ?? server.infoRev ?? 1),
         memberCount: data.memberCount ?? server.memberCount ?? 0,
-        membersPreview: Array.isArray(data.members) ? data.members : server.membersPreview ?? [],
+        membersPreview,
         membershipStatus: data.membershipStatus === 'NONE' ? server.membershipStatus : data.membershipStatus,
         etag,
         lastSnapshotAt: ts,
@@ -98,5 +151,24 @@ export function createServerSnapshotManager({
     }
   }
 
-  return { refreshOne, refreshInactive };
+  async function cancelPending(serverId) {
+    const server = getSavedServer(serverId);
+    if (!server?.url || !server?.requestId || !server?.requestSecret) return { ok: false };
+    try {
+      const response = await fetchImpl(`${server.url}/v1/membership/cancel`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ requestId: server.requestId, requestSecret: server.requestSecret }),
+      });
+      if (response.ok) {
+        updateServerSnapshot(server.id, { membershipStatus: 'ENDED', requestSecret: null });
+        return { ok: true };
+      }
+      return { ok: false, status: response.status };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  return { refreshOne, refreshInactive, cancelPending };
 }

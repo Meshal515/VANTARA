@@ -69,8 +69,11 @@ async function presetBlob(colors, name) {
   return encodeStatic(canvas, budget);
 }
 
-/** صورة من الجهاز: قصّ مربّع من المنتصف إلى 512. */
+/** صورة من الجهاز: تحافظ على حركة الـGIF كما هي، وتقصّ الصور الثابتة إلى مربّع 512 webp. */
 async function photoBlob(file) {
+  if (file && (file.type === 'image/gif' || /\.gif$/i.test(file.name || '')) && file.size <= 3 * 1024 * 1024) {
+    return file;
+  }
   const { w, budget } = TARGETS.avatar;
   const bitmap = await createImageBitmap(file);
   const side = Math.min(bitmap.width, bitmap.height);

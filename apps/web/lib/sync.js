@@ -51,7 +51,7 @@ function dispatchUpgradeRequired(body) {
   } catch { /* بيئة اختبار بلا CustomEvent */ }
 }
 import { PROJECTIONS, projectQueue } from './optimistic.js';
-import { createSessionStore, SESSION_RECORD_KEY, storedSession } from './session-store.js';
+import { createSessionStore, sessionRecordKeyFor, storedSession } from './session-store.js';
 
 const TOKEN_KEY = 'vantara.token';
 const USER_KEY = 'vantara.user';
@@ -267,7 +267,9 @@ const AUTH_REJECTION_CODES = new Set([
 
 export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, serverId = null, localMode = false }) {
   const listeners = new Set();
-  const sessionStore = createSessionStore();
+  const isDefaultServer = !localMode && (!serverId || serverId === 'ngm-main');
+  const sessionKey = sessionRecordKeyFor(serverId);
+  const sessionStore = createSessionStore(serverId);
   // Default server (ngm-main / null) uses raw userId in accountStore for 100%
   // Rollback write-safety; additional servers & local mode use isolated prefixes.
   const storeKeyFor = (ownerId) => {
@@ -276,15 +278,15 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (serverId && serverId !== 'ngm-main') return `srv:${serverId}:${ownerId}`;
     return ownerId;
   };
-  let currentSession = localMode ? null : storedSession();
+  let currentSession = localMode ? null : storedSession(serverId);
   let sessionClock = currentSession?.savedAt ?? 0;
-  const legacyUser = localMode ? null : readJson(USER_KEY, null);
-  const taggedOwner = readJson(CACHE_OWNER_KEY, null);
+  const legacyUser = isDefaultServer ? readJson(USER_KEY, null) : null;
+  const taggedOwner = isDefaultServer ? readJson(CACHE_OWNER_KEY, null) : null;
   let localCacheOwner = typeof taggedOwner === 'string' ? taggedOwner : legacyUser?.userId ?? null;
   let localOwnerTagged = typeof taggedOwner === 'string';
-  if (localCacheOwner && !localOwnerTagged) localOwnerTagged = writeJson(CACHE_OWNER_KEY, localCacheOwner);
-  let dataOwner = localMode ? null : localCacheOwner;
-  let token = localMode ? null : (currentSession ? currentSession.token ?? null : localStorage.getItem(TOKEN_KEY) ?? null);
+  if (isDefaultServer && localCacheOwner && !localOwnerTagged) localOwnerTagged = writeJson(CACHE_OWNER_KEY, localCacheOwner);
+  let dataOwner = isDefaultServer ? localCacheOwner : null;
+  let token = localMode ? null : (currentSession ? currentSession.token ?? null : (isDefaultServer ? localStorage.getItem(TOKEN_KEY) ?? null : null));
   let user = localMode ? null : accountWithIdentity(currentSession ? currentSession.user ?? null : legacyUser);
   let accountsLimit = 10;
   let deletingHere = false;
@@ -308,6 +310,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       if (!token || !user?.userId) return null;
       return currentSession.pinGrant ?? null;
     }
+    if (!isDefaultServer) return null;
     try {
       // Server-issued, device-bound grant persists for the signed-in account across app runs.
       // Only explicit sign-out, explicit lock, account switch, or server revocation destroys it.
@@ -334,11 +337,11 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const scope = currentAccountScope();
     try {
       if (pinGrant && user?.userId && token) {
-        localStorage.setItem(PIN_GRANT_KEY, JSON.stringify({ userId: user.userId, grant: pinGrant }));
+        if (isDefaultServer) localStorage.setItem(PIN_GRANT_KEY, JSON.stringify({ userId: user.userId, grant: pinGrant }));
         // Keep in-memory native PinGrantVault alive for the active process lifetime (7d cap, revoked on logout/switch)
         void nativeVerification()?.setPinGrant?.({ scope, grant: pinGrant, ttlMs: 7 * 24 * 60 * 60 * 1000 });
       } else {
-        localStorage.removeItem(PIN_GRANT_KEY);
+        if (isDefaultServer) localStorage.removeItem(PIN_GRANT_KEY);
         void nativeVerification()?.revokePinGrant?.({ scope });
       }
       sessionStorage.removeItem(LEGACY_PIN_GRANT_KEY);
@@ -346,13 +349,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       // Blocked storage: keep permission in memory for this run only.
     }
   };
-  let cursor = Number(localStorage.getItem(CURSOR_KEY) ?? '0') || 0;
-  let queue = readJson(QUEUE_KEY, []);
-  let mirror = readJson(MIRROR_KEY, {});
+  let cursor = isDefaultServer ? (Number(localStorage.getItem(CURSOR_KEY) ?? '0') || 0) : 0;
+  let queue = isDefaultServer ? readJson(QUEUE_KEY, []) : [];
+  let mirror = isDefaultServer ? readJson(MIRROR_KEY, {}) : {};
   const localCacheInitiallyEmpty = cursor === 0 && queue.length === 0 && Object.keys(mirror).length === 0;
   // ترقية المرآة القديمة: الصفوف الاجتماعية السابقة كانت مختلطة بسجل المالك.
   // لا نعرضها قبل أن يعيد الخادم إرسال projection الحالي وصلاحية كل حساب.
-  if (localStorage.getItem('vantara.public-views.v1') !== '1') {
+  if (isDefaultServer && localStorage.getItem('vantara.public-views.v1') !== '1') {
     for (const [key, row] of Object.entries(mirror.work_views ?? {})) {
       if (row?.user_id !== user?.userId) delete mirror.work_views[key];
     }
@@ -363,14 +366,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   }
   // الإحصاء اليومي كان يصل إلى مرآة كل حساب. بعد حصره بالمالك على الخادم،
   // امسح نسخه القديمة من الأجهزة دون تصفير المؤشر أو سجل المالك.
-  if (localStorage.getItem('vantara.private-usage.v1') !== '1') {
+  if (isDefaultServer && localStorage.getItem('vantara.private-usage.v1') !== '1') {
     for (const [key, row] of Object.entries(mirror.usage_daily ?? {})) {
       if (row?.user_id !== user?.userId) delete mirror.usage_daily[key];
     }
     writeJson(MIRROR_KEY, mirror);
     localStorage.setItem('vantara.private-usage.v1', '1');
   }
-  let quarantine = readJson(QUARANTINE_KEY, []);
+  let quarantine = isDefaultServer ? readJson(QUARANTINE_KEY, []) : [];
   /** أثر الكتابات التي لم يُقرّها الخادم بعد (`lib/optimistic.js`). يُحسب ولا يُحفظ. */
   let overlay = {};
   /**
@@ -715,7 +718,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (generation !== sessionGeneration) return false;
     sessionClock = Math.max(Date.now(), sessionClock + 1, (currentSession?.savedAt ?? 0) + 1);
     currentSession = { savedAt: sessionClock, ...contents };
-    const primary = writeJson(SESSION_RECORD_KEY, currentSession);
+    const primary = writeJson(sessionKey, currentSession);
     const backup = await sessionStore.write(currentSession);
     sessionStorageFailed = !primary && !backup;
     return !sessionStorageFailed;
@@ -1134,9 +1137,11 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     syncNativeAccountScope({ force: true });
     // Explicit logout invalidates credentials only. Removing the larger old
     // record also reserves room for its small tombstone under string quota.
-    localStorage.removeItem(SESSION_RECORD_KEY);
-    localStorage.removeItem(TOKEN_KEY);
-    if (localOwnerTagged) localStorage.removeItem(USER_KEY);
+    localStorage.removeItem(sessionKey);
+    if (isDefaultServer) {
+      localStorage.removeItem(TOKEN_KEY);
+      if (localOwnerTagged) localStorage.removeItem(USER_KEY);
+    }
     detachData(null);
     emit(['session']);
     return Promise.all([checkpoint, saveSessionRecord(true)]).then(([, saved]) => saved);
@@ -1889,6 +1894,28 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return accountCall('/v1/admin/end-membership', { userId: targetUserId });
   }
 
+  async function updateServerMeta(patch) {
+    return accountCall('/v1/server/meta', patch);
+  }
+
+  async function listServerInvites() {
+    if (localMode || !token) return [];
+    try {
+      const out = await request('/v1/server/invites');
+      return Array.isArray(out?.invites) ? out.invites : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async function createServerInvite({ maxUses = 5, expiresInHours = 168 } = {}) {
+    return accountCall('/v1/server/invites', { maxUses, expiresInHours });
+  }
+
+  async function revokeServerInvite(inviteId) {
+    return accountCall('/v1/server/invites/revoke', { inviteId });
+  }
+
   /**
    * الحذف: PENDING_DELETE على الخادم (لا شيء يُمسح)، ثم عشر ثوانٍ، ثم المسح
    * النهائي. هذا الجهاز يعرف أنه صاحب العدّ، فلا يعامل حالته كحذف من جهاز آخر.
@@ -2061,17 +2088,23 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
    * الدورة الزمنية كل 15 ثانية مع تراجع أُسّي قد تُبقي كتابة تنتظر دقائق بعد
    * عودة الشبكة فعلًا. حدث `online` يعرف اللحظة بالضبط، فنتجاوز التراجع مرة.
    */
+  const onWindowOnline = () => {
+    if (disposed) return;
+    nextPushAt = 0;
+    void push({ force: true });
+    void pull();
+  };
+  const onWindowOffline = () => {
+    if (!disposed) emit(['sync']);
+  };
+  const onVisibilityChange = () => {
+    if (!disposed && document.visibilityState === 'hidden') void push({ force: true });
+  };
   if (typeof window !== 'undefined' && !localMode) {
-    window.addEventListener('online', () => {
-      nextPushAt = 0;
-      void push({ force: true });
-      void pull();
-    });
-    window.addEventListener('offline', () => emit(['sync']));
+    window.addEventListener('online', onWindowOnline);
+    window.addEventListener('offline', onWindowOffline);
     // الخروج من التطبيق: آخر فرصة لإرسال ما تراكم قبل أن يُجمَّد التبويب
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') void push({ force: true });
-    });
+    document.addEventListener('visibilitychange', onVisibilityChange);
   }
 
   return {
@@ -2082,12 +2115,20 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     get serverId() {
       return serverId;
     },
+    get baseUrl() {
+      return baseUrl;
+    },
     enterLocalAccount,
-    /** يوقف مؤقّتات هذا العميل المؤجّلة؛ لا يمسّ الطابور المحفوظ. */
+    /** يوقف مؤقّتات هذا العميل ومستمعاته المؤجّلة؛ لا يمسّ الطابور المحفوظ. */
     dispose() {
       disposed = true;
       if (pushTimer !== null) clearTimeout(pushTimer);
       pushTimer = null;
+      if (typeof window !== 'undefined' && !localMode) {
+        window.removeEventListener('online', onWindowOnline);
+        window.removeEventListener('offline', onWindowOffline);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
     },
     get user() {
       return user;
@@ -2124,6 +2165,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     pendingMembershipRequests,
     decideMembershipRequest,
     endMemberMembership,
+    updateServerMeta,
+    listServerInvites,
+    createServerInvite,
+    revokeServerInvite,
     adminCall,
     deleteAccount,
     restoreAccount,
