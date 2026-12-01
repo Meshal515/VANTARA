@@ -50,19 +50,22 @@ export async function diagnoseManagedAddon(record, {runtime, signal, plugins} = 
   return {checks};
 }
 
+import { desktopPlugin, isDesktop } from '../pwa/platform.js';
+
 /**
  * Result: ready {addon,adapter,source,sourceId}, select-source {sources}, or incompatible {code,reason}.
- * plugins are the real Capacitor bridges, not a cross-source search facade.
+ * plugins are the real Capacitor or Windows Desktop bridges, not a cross-source search facade.
  * sourceId selects only among the installed package's bridge-declared sources.
  */
 export async function createNativeCatalog(record, {
-  plugins = globalThis.Capacitor?.Plugins ?? {}, sourceId, signal,
+  plugins, sourceId, signal,
 } = {}) {
+  const resolvedPlugins = plugins ?? globalThis.Capacitor?.Plugins ?? (isDesktop() ? globalThis.VantaraDesktopBridges : null) ?? {};
   const family = record?._store?.kind ?? record?.kind;
   const cloudstream = /cloudstream/i.test(String(record?.protocol ?? record?.engine ?? family));
   if (cloudstream) {
     let measured;
-    try { measured = await nativeCall(() => plugins.VantaraRuntime?.capabilities?.(),signal); }
+    try { measured = await nativeCall(() => resolvedPlugins.VantaraRuntime?.capabilities?.(),signal); }
     catch (error) { if(error.name==='AbortError')throw error; }
     if(measured?.cloudstream!==true || measured?.platform!=='android')
       return incompatible('UNSUPPORTED_NATIVE_ENGINE','محرك هذه الحزمة غير متاح على هذه المنصة.');
@@ -72,7 +75,8 @@ export async function createNativeCatalog(record, {
   const manga = family === 'manga';
   if ((manga && record.anime === true) || (!manga && record.anime === false))
     return incompatible('WRONG_NATIVE_ENGINE', 'نوع الإضافة لا يطابق محرك المستودع.');
-  const engine = plugins[manga ? 'ExtensionEngine' : 'AnimeEngine'];
+  const engineKey = manga ? 'ExtensionEngine' : 'AnimeEngine';
+  const engine = resolvedPlugins[engineKey] ?? (!plugins ? desktopPlugin(engineKey) : null);
   const required = manga ? ['sources', 'catalogue', 'search', 'series', 'chapters', 'pages'] : ['sources', 'page', 'details', 'episodes'];
   if (!engine || required.some(method => typeof engine[method] !== 'function'))
     return incompatible('NATIVE_RUNTIME_UNAVAILABLE', 'واجهة تشغيل هذا المصدر غير متاحة على هذا الجهاز.');
@@ -141,8 +145,9 @@ export async function createNativeCatalog(record, {
       : await invoke('page', { sourceId: id, listing: name, page: number, query }, options);
     return page(result);
   };
+  const supportsLatest = selected.supportsLatest !== false;
   const adapter = {
-    ...(!manga || typeof engine.latest === 'function' ? {
+    ...(supportsLatest && (!manga || typeof engine.latest === 'function') ? {
       home: (number, options) => listing('latest', number, '', options),
       latest: (number, options) => listing('latest', number, '', options),
     } : {}),
@@ -188,8 +193,8 @@ export async function createNativeCatalog(record, {
       return result.pages;
     };
   } else {
-    if(cloudstream && typeof plugins.VantaraRuntime?.seasons==='function')adapter.seasons=async(work,options={})=>{
-      const result=await nativeCall(()=>plugins.VantaraRuntime.seasons({anime:item(work)}),options.signal);
+    if(cloudstream && typeof resolvedPlugins.VantaraRuntime?.seasons==='function')adapter.seasons=async(work,options={})=>{
+      const result=await nativeCall(()=>resolvedPlugins.VantaraRuntime.seasons({anime:item(work)}),options.signal);
       if(!Array.isArray(result?.seasons))throw failure('INVALID_NATIVE_RESPONSE','لم يُرجع المصدر قائمة مواسم صالحة.');
       return result.seasons.map(season=>{
         const value=item(season),number=value.requestedSeason;
@@ -208,13 +213,14 @@ export async function createNativeCatalog(record, {
     };
   }
   const capabilities = [...(adapter.home ? ['home'] : []), 'search', 'details', ...(manga ? ['pages'] : ['episodes'])];
+  const baseUrl = selected.baseUrl ?? selected.domain ?? record.baseUrl ?? record.homepage ?? null;
   const addon = {
     // The caller must resolve this sourceId in the refreshed runtime registry before opening works.
     key: `core|${id}`,
     sourceId: id, pkg, name: selected.label ?? selected.name ?? record.name ?? id,
     version: record.version ?? selected.version ?? '', iconUrl: record.iconUrl ?? selected.iconUrl ?? null,
-    homepage: selected.domain ?? record.homepage, protocol: 'native', enabled: true, bundled: false, user: true, contentTypes: types, capabilities,
-    compatibility: { apk: true, apkCapabilities: capabilities, pwa: false, desktop: false },
+    homepage: baseUrl, baseUrl, supportsLatest, protocol: 'native', enabled: true, bundled: false, user: true, contentTypes: types, capabilities,
+    compatibility: { apk: true, apkCapabilities: capabilities, pwa: false, desktop: isDesktop() || Boolean(desktopPlugin(engineKey)) },
   };
   return { status: 'ready', addon, adapter, source: adapter, sourceId: id, alternatives };
 }

@@ -28,10 +28,33 @@ export function pickLatestSection(sections = []) {
     ?? null;
 }
 
+/**
+ * مصادر لا تدعم قسم «الأحدث» أصلًا (فحص Neon لـ64 مصدرًا عربيًا SAFE): تُستبعد من نظام التحديثات وحده،
+ * وتبقى متاحة بالكامل للتصفح والبحث وصفحة العمل.
+ */
+const NON_LATEST_SOURCE_SLUGS = new Set([
+  'alkhariqun',
+  'duskoryvile',
+  'eshadow',
+  'eshadows',
+]);
+
+export function isNonLatestSource(source) {
+  if (!source) return true;
+  if (source.supportsLatest === false) return true;
+  const hay = [source.id, source.pkg, source.label, source.name]
+    .filter((v) => typeof v === 'string')
+    .map((v) => v.toLowerCase().replace(/[^a-z0-9]+/g, ''));
+  for (const slug of NON_LATEST_SOURCE_SLUGS) {
+    if (hay.some((h) => h.includes(slug))) return true;
+  }
+  return false;
+}
+
 /** محوّلات المانجا: كل مصدر SAFE (عربي أو إنجليزي) مثبت ومرئي يعلن «الأحدث»؛ MIXED وBLOCKED مستبعدان تمامًا. */
 export function mangaProviders({ engine, sources }) {
   return (sources ?? []).filter((s) => {
-    if (!s?.id || s.supportsLatest === false) return false;
+    if (!s?.id || isNonLatestSource(s)) return false;
     // علم filler على الإضافات المدمجة القديمة فقط؛ مصادر المستخدم الإنجليزية SAFE تُقبل بالسياسة
     if (s.filler && !s.user) return false;
     if (isBlockedSource(s)) return false;
@@ -45,6 +68,8 @@ export function mangaProviders({ engine, sources }) {
     lang: s.lang ?? null,
     name: s.label ?? s.name ?? s.id,
     iconUrl: s.iconUrl ?? s.icon ?? null,
+    baseUrl: s.baseUrl ?? s.domain ?? null,
+    supportsLatest: s.supportsLatest !== false,
     host: hostOf(s.domain ?? s.baseUrl),
     async latest(page = 1) {
       if (typeof engine.prepare === 'function') await engine.prepare(s.id);

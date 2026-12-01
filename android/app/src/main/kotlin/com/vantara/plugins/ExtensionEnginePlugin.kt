@@ -188,6 +188,8 @@ class ExtensionEnginePlugin : Plugin() {
                 for (spec in SPIKE_SOURCES) {
                     if (spec.blockedReason != null || spec.pkg in takenByInstalled || spec.pkg in st.formerBuiltins) continue
                     val installed = artifact(spec)
+                    val loadedSrc = loaded[spec.pkg]
+                    val resolvedBase = runCatching { (loadedSrc as? HttpSource)?.baseUrl }.getOrNull()
                     list.put(
                         JSObject()
                             .put("id", spec.pkg)
@@ -198,8 +200,10 @@ class ExtensionEnginePlugin : Plugin() {
                             .put("warning", spec.warning.name)
                             .put("names", JSArray(spec.arabicSourceNames))
                             .put("lang", "ar")
-                            .put("domain", runCatching { (loaded[spec.pkg] as? HttpSource)?.baseUrl }.getOrNull())
-                            .put("ready", loaded.containsKey(spec.pkg))
+                            .put("domain", resolvedBase)
+                            .put("baseUrl", resolvedBase)
+                            .put("supportsLatest", loadedSrc?.supportsLatest ?: true)
+                            .put("ready", loadedSrc != null)
                             .put("artifactPresent", installed != null)
                             .put("installedVersion", installed?.versionName ?: org.json.JSONObject.NULL)
                             .withIcon(NativeExtensionIcons.iconUrl(context, "extensions", spec.pkg, spec.sha256)),
@@ -211,6 +215,8 @@ class ExtensionEnginePlugin : Plugin() {
                     val id = "${filler.pkg}@${filler.lang}"
                     if (id in takenByInstalled || filler.pkg in st.formerBuiltins) continue
                     val installed = artifact(spec)
+                    val loadedSrc = loaded[id]
+                    val resolvedBase = runCatching { (loadedSrc as? HttpSource)?.baseUrl }.getOrNull()
                     list.put(
                         JSObject()
                             .put("id", id)
@@ -222,8 +228,10 @@ class ExtensionEnginePlugin : Plugin() {
                             .put("names", JSArray(listOf(filler.label)))
                             .put("lang", filler.lang)
                             .put("filler", true)
-                            .put("domain", runCatching { (loaded[id] as? HttpSource)?.baseUrl }.getOrNull())
-                            .put("ready", loaded.containsKey(id))
+                            .put("domain", resolvedBase)
+                            .put("baseUrl", resolvedBase)
+                            .put("supportsLatest", loadedSrc?.supportsLatest ?: true)
+                            .put("ready", loadedSrc != null)
                             .put("artifactPresent", installed != null)
                             .put("installedVersion", installed?.versionName ?: org.json.JSONObject.NULL)
                             .withIcon(NativeExtensionIcons.iconUrl(context, "extensions", spec.pkg, spec.sha256)),
@@ -234,6 +242,11 @@ class ExtensionEnginePlugin : Plugin() {
                     val icon = NativeExtensionIcons.iconUrl(context, "extensions", ext.pkg, ext.sha256)
                         ?: RepoIndex.iconUrl(ext.iconUrl, ext.repoUrl) ?: RepoIndex.legacyIconUrl(ext.repoUrl, ext.pkg)
                     for ((src, id) in visibleIds(ext)) {
+                        val loadedSrc = loaded[id]
+                        val resolvedBase = runCatching { (loadedSrc as? HttpSource)?.baseUrl }.getOrNull()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: src.baseUrl.takeIf { it.isNotBlank() }
+                        val supportsLatest = loadedSrc?.supportsLatest ?: src.supportsLatest
                         list.put(
                             JSObject()
                                 .put("id", id)
@@ -249,8 +262,10 @@ class ExtensionEnginePlugin : Plugin() {
                                 .put("enabled", ext.enabled)
                                 .put("repo", st.repos.firstOrNull { it.url == ext.repoUrl }?.name)
                                 .put("repoUrl", ext.repoUrl)
-                                .put("domain", runCatching { (loaded[id] as? HttpSource)?.baseUrl }.getOrNull())
-                                .put("ready", loaded.containsKey(id))
+                                .put("domain", resolvedBase)
+                                .put("baseUrl", resolvedBase)
+                                .put("supportsLatest", supportsLatest)
+                                .put("ready", loadedSrc != null)
                                 .withIcon(icon),
                         )
                     }
@@ -491,6 +506,10 @@ class ExtensionEnginePlugin : Plugin() {
         val repo = token.repository
         val ext = repoClient.readTrusted(repo).firstOrNull { it.pkg == pkg } ?: error("الإضافة لم تعد في المستودع")
         require(!ext.anime) { "إضافات الأنمي (Aniyomi) غير مدعومة بعد" }
+        // بوابة الحجب الإلزامية الأصلية (SAFE Gate): رفض تثبيت الإضافات المتخصصة في NSFW/BL/GL/Adult على مستوى المحرك
+        require(!NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, ext.sources)) {
+            "هذا المصدر محجوب بسياسة الأمان في فانتارا ولا يمكن تثبيته (SOURCE_BLOCKED_BY_POLICY)"
+        }
         // لا رجوع لإصدار أقدم من المستودع: فهرس قديم أو متلاعب به لا يعيد ثغرة أُصلحت (أسلوب TUF)
         token.previous?.let { mine ->
             require(ext.versionCode <= 0 || ext.versionCode >= mine.versionCode) { "${ext.name}: الإصدار في المستودع (${ext.version}) أقدم من المثبت عندك (${mine.versionName})؛ لا نرجع لإصدار أقدم" }
@@ -498,16 +517,34 @@ class ExtensionEnginePlugin : Plugin() {
         val apkUrl = ext.apkUrl
         val bytes = repoClient.downloadSigned(apkUrl, repo.fingerprint)
         val visible = RepoIndex.visibleSources(ext)
-        val fresh = UserExtension(
+        val probeUser = UserExtension(
             repoUrl = base, name = ext.name, pkg = pkg, apkUrl = apkUrl, sha256 = sha256Hex(bytes),
             versionName = ext.version, lib = ext.lib, lang = ext.lang, nsfw = ext.nsfw,
-            sources = visible.map { UserSource(it.id, it.name, it.lang) }, versionCode = ext.versionCode, iconUrl = ext.iconUrl,
+            sources = visible.map { UserSource(it.id, it.name, it.lang, baseUrl = it.baseUrl) },
+            versionCode = ext.versionCode, iconUrl = ext.iconUrl,
         )
-        val user = token.previous?.upgradedTo(fresh) ?: fresh
-        val all = when (val result = loader.load(user.spec(), bytes)) {
+        val all = when (val result = loader.load(probeUser.spec(), bytes)) {
             is FileExtensionLoader.Result.Fail -> error("${ext.name}: ${result.stage} — ${result.reason}")
             is FileExtensionLoader.Result.Ok -> result.loaded.sources.filterIsInstance<CatalogueSource>()
         }
+        val runtimeById = all.associateBy { it.id.toString() }
+        val runtimeUrls = all.mapNotNull { runCatching { (it as? HttpSource)?.baseUrl }.getOrNull() }
+        require(!NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, ext.sources, runtimeUrls)) {
+            "هذا المصدر محجوب بسياسة الأمان في فانتارا ولا يمكن تثبيته (SOURCE_BLOCKED_BY_POLICY)"
+        }
+        val enrichedSources = visible.map { s ->
+            val rt = runtimeById[s.id]
+            val resolvedBase = runCatching { (rt as? HttpSource)?.baseUrl }.getOrNull()?.takeIf { it.isNotBlank() } ?: s.baseUrl
+            UserSource(
+                id = s.id,
+                name = s.name,
+                lang = s.lang,
+                baseUrl = resolvedBase,
+                supportsLatest = rt?.supportsLatest ?: true,
+            )
+        }
+        val fresh = probeUser.copy(sources = enrichedSources)
+        val user = token.previous?.upgradedTo(fresh) ?: fresh
         val sourceIds = all.map { it.id.toString() }
         require(visible.any { it.id in sourceIds }) { "${ext.name}: الحزمة لا تحوي المصادر التي أعلنها المستودع" }
         return StagedInstall(token, user, all, sourceIds, visible.map { "$pkg#${it.id}" }, ext)
@@ -810,6 +847,7 @@ class ExtensionEnginePlugin : Plugin() {
     /** آخر التحديثات — وهذا مصدر «الجلب التلقائي» للفصول الجديدة. */
     @PluginMethod
     fun latest(call: PluginCall) = paged(call) { source, page ->
+        if (!source.supportsLatest) throw UnsupportedOperationException("CAPABILITY_UNSUPPORTED")
         source.getLatestUpdates(page)
     }
 
@@ -874,12 +912,18 @@ class ExtensionEnginePlugin : Plugin() {
                 out.url = input.url
                 if (!out.isTitleSet()) out.title = input.title
                 val chapters = JSArray()
-                update.chapters.forEach { chapters.put(it.toJs()) }
+                var validCount = 0
+                update.chapters.forEach { ch ->
+                    ch.toJsOrNull()?.let {
+                        chapters.put(it)
+                        validCount++
+                    }
+                }
                 call.resolve(
                     JSObject()
-                        .put("manga", out.toJs())
+                        .put("manga", out.toJsOrNull() ?: input.toJs())
                         .put("chapters", chapters)
-                        .put("count", update.chapters.size),
+                        .put("count", validCount),
                 )
             } catch (t: Throwable) {
                 fail(call, t)
@@ -902,8 +946,14 @@ class ExtensionEnginePlugin : Plugin() {
                 val manga = mangaFrom(call.getObject("manga"))
                 val list = SourceCompatRepairs.loadChapters(source, manga)
                 val out = JSArray()
-                list.forEach { out.put(it.toJs()) }
-                call.resolve(JSObject().put("chapters", out).put("count", list.size))
+                var validCount = 0
+                list.forEach { ch ->
+                    ch.toJsOrNull()?.let {
+                        out.put(it)
+                        validCount++
+                    }
+                }
+                call.resolve(JSObject().put("chapters", out).put("count", validCount))
             } catch (t: Throwable) {
                 fail(call, t)
             }
@@ -919,8 +969,14 @@ class ExtensionEnginePlugin : Plugin() {
                 // Dilar وMangaDar يحتاجان إصلاح صفحاتٍ أثبته الـspike على الجهاز
                 val list = SourceCompatRepairs.loadPages(source, chapter)
                 val out = JSArray()
-                list.forEach { out.put(it.toJs()) }
-                call.resolve(JSObject().put("pages", out).put("count", list.size))
+                var validCount = 0
+                list.forEach { p ->
+                    p.toJsOrNull()?.let {
+                        out.put(it)
+                        validCount++
+                    }
+                }
+                call.resolve(JSObject().put("pages", out).put("count", validCount))
             } catch (t: Throwable) {
                 fail(call, t)
             }
@@ -1214,7 +1270,7 @@ class ExtensionEnginePlugin : Plugin() {
                 val page = call.getInt("page") ?: 1
                 val result = block(source, page)
                 val out = JSArray()
-                result.mangas.forEach { out.put(it.toJs()) }
+                result.mangas.forEach { m -> m.toJsOrNull()?.let { out.put(it) } }
                 call.resolve(
                     JSObject()
                         .put("mangas", out)
@@ -1427,17 +1483,34 @@ class ExtensionEnginePlugin : Plugin() {
 
     // ── DTO: كل حقل يعبر الجسر ذهابًا وإيابًا، و`memo` منها ──
 
-    private fun SManga.toJs(): JSObject = JSObject()
-        .put("url", url)
-        .put("title", title)
-        .put("thumbnailUrl", thumbnail_url)
-        .put("author", author)
-        .put("artist", artist)
-        .put("description", description)
-        .put("genre", genre)
-        .put("status", status)
-        .put("initialized", initialized)
-        .put("memo", json.encodeToString(JsonObject.serializer(), memo))
+    private fun SManga.toJsOrNull(): JSObject? {
+        val safeUrl = runCatching { url }.getOrNull()?.trim().orEmpty()
+        val safeTitle = runCatching { title }.getOrNull()?.trim().orEmpty()
+        if (safeUrl.isEmpty() || safeTitle.isEmpty()) return null
+        return JSObject()
+            .put("url", safeUrl)
+            .put("title", safeTitle)
+            .put("thumbnailUrl", runCatching { thumbnail_url }.getOrNull())
+            .put("author", runCatching { author }.getOrNull())
+            .put("artist", runCatching { artist }.getOrNull())
+            .put("description", runCatching { description }.getOrNull())
+            .put("genre", runCatching { genre }.getOrNull())
+            .put("status", runCatching { status }.getOrDefault(0))
+            .put("initialized", runCatching { initialized }.getOrDefault(false))
+            .put("memo", runCatching { json.encodeToString(JsonObject.serializer(), memo) }.getOrDefault("{}"))
+    }
+
+    private fun SManga.toJs(): JSObject = toJsOrNull() ?: JSObject()
+        .put("url", runCatching { url }.getOrDefault(""))
+        .put("title", runCatching { title }.getOrDefault(""))
+        .put("thumbnailUrl", runCatching { thumbnail_url }.getOrNull())
+        .put("author", runCatching { author }.getOrNull())
+        .put("artist", runCatching { artist }.getOrNull())
+        .put("description", runCatching { description }.getOrNull())
+        .put("genre", runCatching { genre }.getOrNull())
+        .put("status", runCatching { status }.getOrDefault(0))
+        .put("initialized", runCatching { initialized }.getOrDefault(false))
+        .put("memo", runCatching { json.encodeToString(JsonObject.serializer(), memo) }.getOrDefault("{}"))
 
     private fun mangaFrom(js: JSObject?): SManga {
         val o = js ?: error("manga is required")
@@ -1454,13 +1527,25 @@ class ExtensionEnginePlugin : Plugin() {
         }
     }
 
-    private fun SChapter.toJs(): JSObject = JSObject()
-        .put("url", url)
-        .put("name", name)
-        .put("dateUpload", date_upload)
-        .put("chapterNumber", ChapterNumbers.forJs(chapter_number))
-        .put("scanlator", scanlator)
-        .put("memo", json.encodeToString(JsonObject.serializer(), memo))
+    private fun SChapter.toJsOrNull(): JSObject? {
+        val safeUrl = runCatching { url }.getOrNull()?.trim().orEmpty()
+        if (safeUrl.isEmpty()) return null
+        return JSObject()
+            .put("url", safeUrl)
+            .put("name", runCatching { name }.getOrNull().orEmpty())
+            .put("dateUpload", runCatching { date_upload }.getOrDefault(0L))
+            .put("chapterNumber", ChapterNumbers.forJs(runCatching { chapter_number }.getOrDefault(-1f)))
+            .put("scanlator", runCatching { scanlator }.getOrNull())
+            .put("memo", runCatching { json.encodeToString(JsonObject.serializer(), memo) }.getOrDefault("{}"))
+    }
+
+    private fun SChapter.toJs(): JSObject = toJsOrNull() ?: JSObject()
+        .put("url", runCatching { url }.getOrDefault(""))
+        .put("name", runCatching { name }.getOrDefault(""))
+        .put("dateUpload", runCatching { date_upload }.getOrDefault(0L))
+        .put("chapterNumber", ChapterNumbers.forJs(runCatching { chapter_number }.getOrDefault(-1f)))
+        .put("scanlator", runCatching { scanlator }.getOrNull())
+        .put("memo", runCatching { json.encodeToString(JsonObject.serializer(), memo) }.getOrDefault("{}"))
 
     private fun chapterFrom(js: JSObject?): SChapter {
         val o = js ?: error("chapter is required")
@@ -1477,10 +1562,20 @@ class ExtensionEnginePlugin : Plugin() {
         }
     }
 
-    private fun Page.toJs(): JSObject = JSObject()
+    private fun Page.toJsOrNull(): JSObject? = runCatching {
+        val safeUrl = url.orEmpty()
+        val safeImage = imageUrl
+        if (safeUrl.isBlank() && safeImage.isNullOrBlank()) return null
+        JSObject()
+            .put("index", index)
+            .put("url", safeUrl)
+            .put("imageUrl", safeImage)
+    }.getOrNull()
+
+    private fun Page.toJs(): JSObject = toJsOrNull() ?: JSObject()
         .put("index", index)
-        .put("url", url)
-        .put("imageUrl", imageUrl)
+        .put("url", runCatching { url }.getOrDefault(""))
+        .put("imageUrl", runCatching { imageUrl }.getOrNull())
 
     private fun pageFrom(js: JSObject?): Page {
         val o = js ?: error("page is required")
@@ -1673,6 +1768,8 @@ internal fun InjektRegistrar.registerExtensionFormats() {
         Json {
             ignoreUnknownKeys = true
             explicitNulls = false
+            coerceInputValues = true
+            isLenient = true
         }
     }
     addSingletonFactory<kotlinx.serialization.protobuf.ProtoBuf> { kotlinx.serialization.protobuf.ProtoBuf }
