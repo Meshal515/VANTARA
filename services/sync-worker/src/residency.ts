@@ -264,10 +264,11 @@ async function resolveMembershipStatus(request: Request, env: Env, claimsUserId:
     const memberToken = memberHeader.slice(sep + 1);
     if (deviceId.length >= 8 && validSecret(memberToken)) {
       const hash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
-      const row = await env.DB.prepare('SELECT status FROM server_memberships WHERE device_id = ? AND member_token_hash = ?')
+      const row = await env.DB.prepare(`SELECT m.status, m.user_id, a.lifecycle, a.suspended_at FROM server_memberships m
+        LEFT JOIN accounts a ON a.user_id = m.user_id WHERE m.device_id = ? AND m.member_token_hash = ?`)
         .bind(deviceId, hash)
-        .first<{ status: string }>();
-      if (row?.status === 'ACTIVE') return 'ACTIVE';
+        .first<{ status: string; user_id: string | null; lifecycle: string | null; suspended_at: number | null }>();
+      if (row?.status === 'ACTIVE') return row.user_id === null || (row.lifecycle === 'ACTIVE' && row.suspended_at == null) ? 'ACTIVE' : 'ENDED';
       if (row?.status === 'ENDED') return 'ENDED';
     }
   }
@@ -617,34 +618,35 @@ export async function verifyPassword(
 
   const computed = await pbkdf2Hex(password, row.salt, env.VANTARA_DEVICE_PEPPER, row.iterations);
   if (sameConstantTime(computed, row.password_hash)) {
-    if (row.failed > 0) {
-      await env.DB.prepare('UPDATE account_passwords SET failed = 0, locked_until = 0 WHERE user_id = ?').bind(userId).run();
-    }
-    return { ok: true };
+    // A concurrent lockout or password change must not be erased by a stale verification.
+    const accepted = await env.DB.prepare(
+      'UPDATE account_passwords SET failed = 0, locked_until = 0 WHERE user_id = ? AND password_hash = ? AND locked_until <= ? RETURNING user_id',
+    ).bind(userId, row.password_hash, now).first<{ user_id: string }>();
+    if (accepted) return { ok: true };
+    const latest = await env.DB.prepare('SELECT locked_until FROM account_passwords WHERE user_id = ?').bind(userId).first<{ locked_until: number }>();
+    return latest && latest.locked_until > now
+      ? { ok: false, error: 'password_locked', retryAt: latest.locked_until }
+      : { ok: false, error: 'password_wrong' };
   }
-  // Atomic SQL increment prevents concurrent brute-force requests from racing past the 5-attempt lockout!
+  // Increment and establish lockout in the same serialized database statement.
   const updated = await env.DB.prepare(
     `UPDATE account_passwords
-        SET failed = failed + 1
-      WHERE user_id = ? AND locked_until <= ?
-      RETURNING failed`,
-  )
-    .bind(userId, now)
-    .first<{ failed: number }>();
+        SET failed = failed + 1,
+            locked_until = CASE WHEN (failed + 1) % 5 = 0
+              THEN ? + MIN(3600000, 60000 * (1 << MIN(6, ((failed + 1) / 5) - 1)))
+              ELSE locked_until END
+      WHERE user_id = ? AND password_hash = ? AND locked_until <= ?
+      RETURNING failed, locked_until`,
+  ).bind(now, userId, row.password_hash, now).first<{ failed: number; locked_until: number }>();
   if (!updated) {
     const latest = await env.DB.prepare('SELECT locked_until FROM account_passwords WHERE user_id = ?').bind(userId).first<{ locked_until: number }>();
-    return { ok: false, error: 'password_locked', retryAt: latest?.locked_until ?? (now + 60_000) };
+    return latest && latest.locked_until > now
+      ? { ok: false, error: 'password_locked', retryAt: latest.locked_until }
+      : { ok: false, error: 'password_wrong' };
   }
-  const nextFailed = Number(updated.failed);
-  const lockMs = nextFailed % 5 === 0 ? Math.min(60 * 60_000, 60_000 * 2 ** (Math.floor(nextFailed / 5) - 1)) : 0;
-  if (lockMs > 0) {
-    const lockedUntil = now + lockMs;
-    await env.DB.prepare('UPDATE account_passwords SET locked_until = ? WHERE user_id = ? AND locked_until < ?')
-      .bind(lockedUntil, userId, lockedUntil)
-      .run();
-    return { ok: false, error: 'password_locked', retryAt: lockedUntil };
-  }
-  return { ok: false, error: 'password_wrong' };
+  return updated.locked_until > now
+    ? { ok: false, error: 'password_locked', retryAt: updated.locked_until }
+    : { ok: false, error: 'password_wrong' };
 }
 
 export async function updatePassword(request: Request, env: Env, userId: string, now: number): Promise<Response> {
@@ -682,23 +684,24 @@ export async function updatePassword(request: Request, env: Env, userId: string,
 
 // ───────────────────────── 6. VANTARA Trust (Decoupled from Server Owner!) ─────────────────────────
 
-/** Progressive rate-limit guard for unauthenticated trust recovery attempts (keyed by username, bounded size). */
-const trustRecoveryAttempts = new Map<string, { failed: number; lockedUntil: number; updatedAt: number }>();
-const MAX_RECOVERY_THROTTLE_ENTRIES = 500;
+/** Recovery attempts are persisted per actual account, never per caller-provided device ID.
+ * A fixed window reserves an attempt BEFORE checking the code so parallel isolates
+ * cannot race past the limit. Unknown usernames never allocate database rows.
+ */
+const RECOVERY_ATTEMPT_LIMIT = 5;
+const RECOVERY_WINDOW_MS = 60_000;
 
-function pruneTrustRecoveryAttempts(now: number): void {
-  if (trustRecoveryAttempts.size <= MAX_RECOVERY_THROTTLE_ENTRIES) return;
-  for (const [k, v] of trustRecoveryAttempts) {
-    if (v.lockedUntil <= now && now - v.updatedAt > 60 * 60_000) {
-      trustRecoveryAttempts.delete(k);
-    }
-    if (trustRecoveryAttempts.size <= MAX_RECOVERY_THROTTLE_ENTRIES) return;
-  }
-  while (trustRecoveryAttempts.size > MAX_RECOVERY_THROTTLE_ENTRIES) {
-    const oldest = trustRecoveryAttempts.keys().next().value;
-    if (oldest === undefined) break;
-    trustRecoveryAttempts.delete(oldest);
-  }
+async function reserveRecoveryAttempt(env: Env, userId: string, now: number): Promise<{ attempts: number; window_until: number } | null> {
+  return env.DB.prepare(
+    `INSERT INTO trust_recovery_attempts (user_id, attempts, window_until)
+       VALUES (?, 1, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         attempts = CASE WHEN window_until <= ? THEN 1 ELSE attempts + 1 END,
+         window_until = CASE WHEN window_until <= ? THEN excluded.window_until ELSE window_until END
+       WHERE window_until <= ? OR attempts < ?
+       RETURNING attempts, window_until`,
+  ).bind(userId, now + RECOVERY_WINDOW_MS, now, now, now, RECOVERY_ATTEMPT_LIMIT)
+    .first<{ attempts: number; window_until: number }>();
 }
 
 export async function listTrust(env: Env, userId: string): Promise<Response> {
@@ -816,21 +819,6 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     return json({ error: 'bad_request' }, { status: 400 });
   }
 
-  const throttleKey = username;
-  const state = trustRecoveryAttempts.get(throttleKey);
-  if (state && state.lockedUntil > now) {
-    return json({ error: 'recovery_locked', retryAt: state.lockedUntil }, { status: 429 });
-  }
-  const noteFail = () => {
-    const prev = trustRecoveryAttempts.get(throttleKey) ?? { failed: 0, lockedUntil: 0, updatedAt: now };
-    const nextFailed = prev.failed + 1;
-    const lockMs = nextFailed % 5 === 0 ? Math.min(60 * 60_000, 60_000 * 2 ** (Math.floor(nextFailed / 5) - 1)) : 0;
-    const lockedUntil = lockMs > 0 ? now + lockMs : prev.lockedUntil;
-    trustRecoveryAttempts.set(throttleKey, { failed: nextFailed, lockedUntil, updatedAt: now });
-    pruneTrustRecoveryAttempts(now);
-    return lockMs > 0 ? json({ error: 'recovery_locked', retryAt: lockedUntil }, { status: 429 }) : json({ error: 'recovery_invalid' }, { status: 401 });
-  };
-
   const account = await env.DB.prepare(
     `SELECT a.user_id, a.username, COALESCE(p.display_name, a.username) AS display_name
        FROM accounts a LEFT JOIN profiles p USING (user_id)
@@ -838,7 +826,12 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
   )
     .bind(username)
     .first<{ user_id: string; username: string; display_name: string }>();
-  if (!account) return noteFail();
+  if (!account) return json({ error: 'recovery_invalid' }, { status: 401 });
+  const attempt = await reserveRecoveryAttempt(env, account.user_id, now);
+  if (!attempt) {
+    const locked = await env.DB.prepare('SELECT window_until FROM trust_recovery_attempts WHERE user_id = ?').bind(account.user_id).first<{ window_until: number }>();
+    return json({ error: 'recovery_locked', retryAt: locked?.window_until ?? (now + RECOVERY_WINDOW_MS) }, { status: 429 });
+  }
 
   const codeHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `trust:${account.user_id}:${code}`);
   const consumed = await env.DB.prepare(
@@ -848,9 +841,12 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     .bind(now, account.user_id, codeHash, now)
     .run();
   if ((consumed.meta.changes ?? 0) !== 1) {
-    return noteFail();
+    if (attempt.attempts >= RECOVERY_ATTEMPT_LIMIT) {
+      return json({ error: 'recovery_locked', retryAt: attempt.window_until }, { status: 429 });
+    }
+    return json({ error: 'recovery_invalid' }, { status: 401 });
   }
-  trustRecoveryAttempts.delete(throttleKey);
+  await env.DB.prepare('DELETE FROM trust_recovery_attempts WHERE user_id = ? AND window_until = ?').bind(account.user_id, attempt.window_until).run();
 
   // Trust the recovering device, revoke all other old devices, and clear forgotten password/PIN so owner can set new ones
   const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);

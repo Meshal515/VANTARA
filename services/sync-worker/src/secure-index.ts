@@ -660,6 +660,10 @@ export default {
       }
       if (path === '/v1/server/snapshot' && request.method === 'GET') {
         const maybeClaims = await requireIdentity(request, env, now).catch(() => null);
+        if (maybeClaims) {
+          const gate = await sessionGate(env, maybeClaims);
+          if (!gate.ok) return new Response(gate.response.body, { status: gate.response.status, headers: { ...JSON_HEADERS, ...cors } });
+        }
         const response = await serverSnapshot(request, env, maybeClaims?.userId ?? null, now);
         const extraHeaders: Record<string, string> = { ...cors };
         const etag = response.headers.get('etag');
