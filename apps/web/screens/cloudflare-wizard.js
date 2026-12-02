@@ -379,11 +379,13 @@ export async function runCloudflareWizard({
   cfClient,
   fetchImpl = globalThis.fetch,
   onProgress = () => {},
+  retryDelay,
 }) {
   if (typeof apiToken !== 'string' || apiToken.trim().length < 16) {
     throw Object.assign(new Error('invalid_api_token'), { code: 'invalid_api_token' });
   }
   const existingDraft = loadWizardDraft();
+  const resumingDeployment = Boolean(existingDraft?.workerDeployed && !existingDraft?.bootstrapped);
   const normalizedUser = normalizeUsername(username ?? existingDraft?.username);
   if (!normalizedUser || !isValidUsername(normalizedUser)) {
     throw Object.assign(new Error('bad_username'), { code: 'bad_username' });
@@ -458,7 +460,7 @@ export async function runCloudflareWizard({
         await globalThis.VantaraDesktop.setFirstPartyOrigin({ origin: new URL(draft.workerUrl).origin });
       } catch {}
     }
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const sleep = retryDelay ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     if (isLiveFetch) {
       // انتظار جاهزية نطاق workers.dev الجديد على شبكة Cloudflare (قد يستغرق 2-15 ثانية لأول نشر)
       for (let probe = 0; probe < 8; probe += 1) {
@@ -470,7 +472,9 @@ export async function runCloudflareWizard({
       }
     }
 
-    const maxAttempts = isLiveFetch ? 4 : 1;
+    // /health can be ready before a rotated secret has propagated to the Worker.
+    // On resume, retry the exact same secret, without changing authorization rules.
+    const maxAttempts = isLiveFetch || retryDelay ? (resumingDeployment ? 7 : 4) : 1;
     let res = null;
     let lastBootErr = null;
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -491,13 +495,19 @@ export async function runCloudflareWizard({
             deviceCredential: deviceProof.deviceCredential,
           }),
         });
-        if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 404)) break;
+        if (res.ok) break;
+        const secretPropagating = resumingDeployment && res.status === 403
+          && typeof res.clone === 'function'
+          && (await res.clone().json().catch(() => null))?.error === 'bootstrap_forbidden';
+        if (res.status >= 400 && res.status < 500 && res.status !== 404 && !secretPropagating) break;
         lastBootErr = new Error(`bootstrap_${res.status}`);
       } catch (err) {
         lastBootErr = err;
         res = null;
       }
-      if (attempt < maxAttempts - 1) await sleep(2000 * (attempt + 1));
+      if (attempt < maxAttempts - 1) {
+        await sleep(resumingDeployment ? Math.min(1000 * 2 ** attempt, 8000) : 2000 * (attempt + 1));
+      }
     }
     if (!res) {
       throw lastBootErr || Object.assign(new Error('تعذّر الوصول إلى الخادم الجديد بعد رفعه؛ أعد المحاولة خلال ثوانٍ لاستكمال الخطوة الأخيرة.'), { code: 'bootstrap_unreachable' });
@@ -509,7 +519,7 @@ export async function runCloudflareWizard({
         draft = saveWizardDraft({ ...draft, bootstrapped: true });
       } else {
         const msg = code === 'bootstrap_forbidden'
-          ? 'تضارب في مفتاح التأسيس المؤقت — اضغط «استئناف الإعداد الآن» لإعادة التزامن.'
+          ? 'لم يتزامن مفتاح التأسيس المؤقت بعد المحاولات المتاحة. بقي إعداد الخادم محفوظًا؛ حاول استئناف الإعداد لاحقًا.'
           : errBody?.error || `bootstrap_${res.status}`;
         throw Object.assign(new Error(msg), { status: res.status, code });
       }

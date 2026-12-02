@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe('استئناف معالج Cloudflare بعد فقدان الأسرار المؤقتة أو إغلاق التطبيق', () => {
-  it('يستأنف نفس D1 ونفس Worker دون تكرار موارد ويعيد دفع VANTARA_BOOTSTRAP_SECRET بعد إغلاق التطبيق قبل Bootstrap', async () => {
+  it.each([0, 2, 7])('يستأنف نفس D1 ونفس Worker مع %i رفض مؤقت لمفتاح التأسيس', async (rejections) => {
     const cfCalls = { resolve: 0, ensureD1: 0, migrations: 0, deploy: 0, putSecret: 0, deleteSecret: 0 };
     let workerBootstrapSecret = null;
 
@@ -86,8 +86,14 @@ describe('استئناف معالج Cloudflare بعد فقدان الأسرار 
     const originalSlug = savedDraft.workerSlug;
 
     // Run #2: App reopens (all RAM secrets lost!). User re-pastes API token to resume.
+    const attemptedSecrets = [];
+    const retryDelay = vi.fn(async () => {});
     const bootstrapFetch = vi.fn(async (_url, opts) => {
       const sentSecret = opts.headers['x-vantara-bootstrap-secret'];
+      attemptedSecrets.push(sentSecret);
+      if (attemptedSecrets.length <= rejections) {
+        return Response.json({ error: 'bootstrap_forbidden' }, { status: 403 });
+      }
       // Must match the newly rotated secret pushed to Worker!
       if (!sentSecret || sentSecret !== workerBootstrapSecret) {
         return Response.json({ error: 'bootstrap_forbidden' }, { status: 403 });
@@ -102,7 +108,7 @@ describe('استئناف معالج Cloudflare بعد فقدان الأسرار 
       });
     });
 
-    const result = await runCloudflareWizard({
+    const resumed = runCloudflareWizard({
       apiToken: 'cf-temp-api-token-ram-only-1234567890',
       serverName: 'خادم العيال',
       username: 'Meshal_515',
@@ -110,7 +116,27 @@ describe('استئناف معالج Cloudflare بعد فقدان الأسرار 
       deviceProof,
       cfClient,
       fetchImpl: bootstrapFetch,
+      retryDelay,
     });
+
+    if (rejections === 7) {
+      await expect(resumed).rejects.toMatchObject({ code: 'bootstrap_forbidden', status: 403 });
+      expect(bootstrapFetch).toHaveBeenCalledTimes(7);
+      expect(retryDelay).toHaveBeenCalledTimes(6);
+      expect(new Set(attemptedSecrets).size).toBe(1);
+      expect(cfCalls.putSecret).toBe(1);
+      expect(cfCalls.deleteSecret).toBe(0);
+      expect(cfCalls.ensureD1).toBe(1);
+      expect(cfCalls.deploy).toBe(1);
+      expect(loadWizardDraft()).toMatchObject({ d1Id: originalD1Id, workerSlug: originalSlug, bootstrapped: false });
+      expect(listSavedServers()).toHaveLength(0);
+      expect(storage.map.get(WIZARD_DRAFT_KEY)).not.toContain(workerBootstrapSecret);
+      return;
+    }
+    const result = await resumed;
+    expect(bootstrapFetch).toHaveBeenCalledTimes(rejections + 1);
+    expect(retryDelay).toHaveBeenCalledTimes(rejections);
+    expect(new Set(attemptedSecrets).size).toBe(1);
 
     // ZERO duplicate D1 or Worker creations!
     expect(cfCalls.resolve).toBe(1);
