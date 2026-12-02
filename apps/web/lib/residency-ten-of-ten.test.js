@@ -180,4 +180,21 @@ describe('Personal Servers 10/10 — Isolation, Pending->Active, Invites, Media 
     expect(await verifyLocalPin('9999', h1)).toBe(false);
     expect(await verifyLocalPin('2580', '2580')).toBe(false); // rejects raw plaintext
   });
+
+  it('splitSqlStatements preserves CREATE TRIGGER BEGIN...END blocks so real migrations.sql executes cleanly', async () => {
+    const triggerSql = `
+      CREATE TABLE t (id TEXT PRIMARY KEY, n INTEGER);
+      CREATE TRIGGER t_inc AFTER INSERT ON t
+      BEGIN
+        INSERT INTO t (id, n) VALUES (NEW.id, 1)
+        ON CONFLICT(id) DO UPDATE SET n = n + 1;
+      END;
+      CREATE INDEX t_idx ON t (n);
+    `;
+    const parts = splitSqlStatements(triggerSql);
+    expect(parts).toHaveLength(3);
+    expect(parts[1]).toContain('CREATE TRIGGER t_inc');
+    expect(parts[1]).toContain('END');
+    expect(parts[2]).toBe('CREATE INDEX t_idx ON t (n)');
+  });
 });

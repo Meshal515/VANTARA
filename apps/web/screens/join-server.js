@@ -162,10 +162,33 @@ export function openJoinServer({
     actionBtn.disabled = true;
     actionBtn.textContent = 'نفحص الخادم…';
     try {
+      if (typeof globalThis.VantaraDesktop?.setFirstPartyOrigin === 'function') {
+        try { await globalThis.VantaraDesktop.setFirstPartyOrigin({ origin: new URL(parsed.baseUrl).origin }); } catch {}
+      }
       const q = parsed.inviteToken ? `?invite=${encodeURIComponent(parsed.inviteToken)}` : '';
       const res = await fetchImpl(`${parsed.baseUrl}/v1/server/prejoin${q}`);
-      if (!res.ok) throw new Error(`http_${res.status}`);
-      preview = await res.json();
+      if (res.status === 404) {
+        // خادم VANTARA بنسخة سابقة (قبل /v1/server/prejoin): نفحص /v1/accounts
+        const accRes = await fetchImpl(`${parsed.baseUrl}/v1/accounts`);
+        if (!accRes.ok) throw new Error(`http_${accRes.status}`);
+        const accData = await accRes.json().catch(() => null);
+        if (!accData || !Array.isArray(accData.content)) throw new Error('not_vantara_server');
+        const limit = Number(accData.limit ?? 10);
+        preview = {
+          legacy: true,
+          serverId: `srv-${parsed.baseUrl.replace(/^https?:\/\//, '').replace(/[^a-z0-9]/gi, '').slice(0, 16) || 'legacy'}`,
+          name: new URL(parsed.baseUrl).hostname.replace(/\.workers\.dev$/i, ''),
+          avatarKey: null,
+          joinPolicy: 'legacy_direct',
+          accountsCount: accData.content.length,
+          limit,
+          spotsLeft: Math.max(0, limit - accData.content.length),
+          inviteValid: true,
+        };
+      } else {
+        if (!res.ok) throw new Error(`http_${res.status}`);
+        preview = await res.json();
+      }
       previewBox.replaceChildren();
       previewBox.hidden = false;
       const row = el('div', 'vacct__sec-row');
@@ -184,21 +207,27 @@ export function openJoinServer({
         av.textContent = [...String(preview.name || 'خ')][0] || 'خ';
       }
       const copy = el('div', 'vacct__choice-body');
-      const immediateJoin = preview.joinPolicy === 'invite_auto' && preview.inviteValid;
+      const immediateJoin = preview.legacy || (preview.joinPolicy === 'invite_auto' && preview.inviteValid);
       copy.append(
         el('strong', null, preview.name || 'خادم VANTARA'),
-        el('small', null, preview.spotsLeft <= 0
-          ? 'الخادم ممتلئ (10/10 أعضاء)'
-          : immediateJoin
-            ? 'دعوة فورية صالحة — يمكنك الدخول مباشرة'
-            : 'يتطلب موافقة للدخول — سيُحفظ طلبك حتى يُقبل'),
+        el('small', null, preview.legacy
+          ? 'خادم VANTARA جاهز للدخول المباشر'
+          : preview.spotsLeft <= 0
+            ? 'الخادم ممتلئ (10/10 أعضاء)'
+            : immediateJoin
+              ? 'دعوة فورية صالحة — يمكنك الدخول مباشرة'
+              : 'يتطلب موافقة للدخول — سيُحفظ طلبك حتى يُقبل'),
       );
       row.append(av, copy);
       previewBox.append(row);
 
-      if (preview.spotsLeft <= 0) {
+      if (!preview.legacy && preview.spotsLeft <= 0) {
         actionBtn.textContent = 'الخادم ممتلئ';
         actionBtn.disabled = true;
+      } else if (preview.legacy) {
+        reqNameField.hidden = true;
+        actionBtn.textContent = 'حفظ ودخول الخادم';
+        actionBtn.disabled = false;
       } else if (immediateJoin) {
         reqNameField.hidden = false;
         actionBtn.textContent = 'انضمام ودخول الخادم';
@@ -234,6 +263,22 @@ export function openJoinServer({
     if (busy) return;
     if (!preview) {
       await inspectUrl();
+      return;
+    }
+    if (preview.legacy) {
+      const saved = saveServer({
+        id: preview.serverId || undefined,
+        url: parsed.baseUrl,
+        name: preview.name || 'خادم VANTARA',
+        avatarKey: null,
+        membershipStatus: 'ACTIVE',
+      });
+      if (!saved.ok) {
+        errorEl.textContent = 'وصلت للحد الأقصى (5 خوادم محفوظة).';
+        return;
+      }
+      dismiss();
+      await onJoinedActive?.(saved.server);
       return;
     }
     const displayName = reqNameInput.value.trim() || 'عضو جديد';
@@ -280,7 +325,7 @@ export function openJoinServer({
       busy = false;
       actionBtn.disabled = false;
       actionBtn.textContent = 'إعادة المحاولة';
-      errorEl.textContent = err?.message || 'حدث خطأ أثناء الانضمام.';
+      errorEl.textContent = err?.message || 'تعذّر إكمال الانضمام للخادم.';
     }
   };
 

@@ -6984,8 +6984,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
               finalText: `لن يتمكن ${a.displayName} من الوصول إلى هذا الخادم مجددًا إلا بدعوة جديدة.`,
               finalLabel: 'إنهاء العضوية',
               run: async () => {
-                const res = await sync.endMemberMembership(a.userId);
-                toast(res.ok ? `أُنهيت عضوية ${a.displayName}` : 'تعذّر إنهاء العضوية');
+                let res = await sync.endMemberMembership(a.userId);
+                if (!res.ok && res.status === 404 && sync.adminCall) {
+                  await sync.adminCall('signout', { userId: a.userId }).catch(() => {});
+                  res = await sync.adminCall('suspend', { userId: a.userId, on: true }).catch(() => ({ ok: false }));
+                }
+                toast(res.ok ? `أُنهيت عضوية ${a.displayName}` : (res.status === 403 ? 'متاح لمالك الخادم فقط' : 'تعذّر إنهاء العضوية'));
                 if (res.ok) void sync.pull();
               },
               onDone: () => void openAdminPanel(),
@@ -7342,6 +7346,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         saveBtn.textContent = 'جارٍ الحفظ…';
         try {
           let uploadedAvatar;
+          let uploadedHash;
           if (chosenAvatarFile) {
             const prepared = await prepareRoomAvatar(chosenAvatarFile);
             const up = await sync.uploadMedia(prepared.blob);
@@ -7352,6 +7357,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
               throw new Error('تعذّر رفع صورة الخادم');
             }
             uploadedAvatar = up.url;
+            uploadedHash = up.hash;
           }
           const out = await sync.updateServerMeta({
             name: cleanName,
@@ -7359,15 +7365,16 @@ export function mountV35(deps, { page = 'home' } = {}) {
             ...(uploadedAvatar !== undefined ? { avatarKey: uploadedAvatar } : {}),
           });
           let finalAvatarKey = out.data?.avatarKey ?? uploadedAvatar ?? savedSrv?.avatarKey ?? null;
+          let legacyFallback = false;
           if (!out.ok) {
             if (out.status === 404) {
-              // خادم قديم قبل نشر /v1/server/meta: نحدّث هوية المجلس عبر المزامنة ثم نحفظ محليًا
+              // خادم قديم قبل نشر /v1/server/meta: نحدّث هوية المجلس عبر المزامنة ثم ندفع فورًا بـsync.push
+              legacyFallback = true;
               sync.enqueue('majlis.meta', {
-                id: 'main',
                 name: cleanName,
-                ...(uploadedAvatar !== undefined ? { avatar_key: uploadedAvatar } : {}),
+                ...(uploadedHash ? { avatarKey: uploadedHash } : {}),
               });
-              await sync.flush().catch(() => {});
+              await sync.push({ force: true }).catch(() => {});
             } else if (out.status === 403) {
               throw new Error('متاح لمالك الخادم فقط');
             } else if (out.status === 401) {
@@ -7382,12 +7389,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
             url: srvUrl,
             name: cleanName,
             avatarKey: resolvedAv,
-            joinPolicy: currentPolicy,
+            joinPolicy: legacyFallback ? (savedSrv?.joinPolicy || 'owner_only') : currentPolicy,
             membershipStatus: 'ACTIVE',
           });
           chosenAvatarFile = null;
           if (previewObjUrl) { URL.revokeObjectURL(previewObjUrl); previewObjUrl = null; }
-          toast('حُفظت تعديلات الخادم ✓');
+          const policyChangedOnLegacy = legacyFallback && currentPolicy !== (savedSrv?.joinPolicy || 'owner_only');
+          toast(policyChangedOnLegacy ? 'حُفظ اسم وصورة الخادم ✓ (تغيير سياسة الانضمام يتطلب خادمًا محدّثًا)' : 'حُفظت تعديلات الخادم ✓');
           void sync.pull();
         } catch (err) {
           toast(err?.message || 'تعذّر حفظ التعديلات. تحقّق من الاتصال.');
@@ -7443,7 +7451,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
       body.append(host);
 
       const renderTrust = async () => {
-        const data = await sync.listTrust().catch(() => ({ trustedByMe: [], trustingMe: [] }));
+        let data = null;
+        try {
+          data = await sync.listTrust();
+        } catch (err) {
+          host.replaceChildren();
+          const msg = err?.status === 404
+            ? 'هذا الخادم يعمل على نسخة قديمة لا تدعم نظام الاسترداد والثقة (VANTARA Trust) بعد. سيعمل تلقائيًا بعد تحديث الخادم أو على أي خادم شخصي جديد.'
+            : 'تعذّر جلب علاقات الثقة — تحقّق من الاتصال بالخادم.';
+          host.append(el('p', 'vs-empty', msg));
+          return;
+        }
         host.replaceChildren();
         const trustedIds = new Set((data?.trustedByMe ?? []).map((x) => x.userId));
         const allPeers = sync.rows('accounts', (a) => a.user_id !== me() && a.lifecycle === 'ACTIVE');
@@ -7478,8 +7496,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
                   finalText: `سيُزال ${peerName} من قائمة الموثوقين لديك.`,
                   finalLabel: 'إلغاء الثقة',
                   run: async () => {
-                    await sync.removeTrustedMember(peer.user_id);
-                    toast(`أُلغيت الثقة عن ${peerName}`);
+                    const r = await sync.removeTrustedMember(peer.user_id);
+                    toast(r?.ok ? `أُلغيت الثقة عن ${peerName}` : 'تعذّر إلغاء الثقة حاليًا');
                   },
                   onDone: () => void renderTrust(),
                 });
@@ -7494,7 +7512,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
               }
               if (!out.ok) {
                 actBtn.disabled = false;
-                toast('كلمة المرور أو رمز الـPIN غير صحيح');
+                if (out.status === 404) toast('هذا الخادم لا يدعم نظام الثقة بعد');
+                else if (out.status === 429) toast('تم قفل المحاولات مؤقتًا — حاول لاحقًا');
+                else if (out.status === 401 || out.status === 403) toast('كلمة المرور أو رمز الـPIN غير صحيح');
+                else toast('تعذّر حفظ الثقة — تحقّق من الاتصال');
                 return;
               }
               toast(`أُضيف ${peerName} كعضو موثوق ✓`);
@@ -7534,7 +7555,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
                 out = await sync.issueTrustCode({ ownerUserId: friend.userId, ...proof });
               }
               issueBtn.disabled = false;
-              if (!out.ok || !out.data?.code) { toast('تعذّر إصدار الرمز — تحقّق من هويتك'); return; }
+              if (!out.ok || !out.data?.code) {
+                if (out.status === 404) toast('هذا الخادم لا يدعم نظام الثقة بعد');
+                else if (out.status === 429) toast('تم قفل المحاولات مؤقتًا — حاول لاحقًا');
+                else toast('تعذّر إصدار الرمز — تحقّق من هويتك');
+                return;
+              }
               openSheet((sbody) => {
                 const sw = el('div', 'vs-sheet');
                 const sh = el('div', 'vs-head');
@@ -8333,6 +8359,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
             closeSheet();
             toast('حُفظت كلمة المرور ✓');
             renderSettings();
+          } else if (out.status === 404) {
+            toast('هذا الخادم لا يدعم كلمة المرور بعد — استخدم رمز PIN أو خادمًا شخصيًا محدّثًا');
+          } else if (out.status === 429) {
+            toast('تم قفل المحاولات مؤقتًا — حاول لاحقًا');
           } else if (out.data?.error === 'password_wrong') {
             toast('كلمة المرور الحالية غير صحيحة');
           } else if (out.data?.error === 'pin_wrong' || out.data?.error === 'pin_required') {
@@ -8479,7 +8509,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
         newInviteBtn.textContent = 'جارٍ الإنشاء…';
         try {
           const out = await sync.createServerInvite({ maxUses: 5, expiresInHours: 168 });
-          if (!out.ok || !out.data?.token) { toast('تعذّر إنشاء الدعوة'); return; }
+          if (!out.ok || !out.data?.token) {
+            if (out.status === 404) toast('روابط الدعوة المؤقتة تتطلب خادمًا محدّثًا — يمكنك نسخ رابط الخادم مباشرة');
+            else if (out.status === 403) toast('إنشاء الدعوات متاح لمالك الخادم فقط');
+            else toast('تعذّر إنشاء الدعوة — تحقّق من الاتصال');
+            return;
+          }
           const fullLink = `${srvUrl}/?invite=${out.data.token}`;
           const card = el('div', 'vs-code-card');
           card.append(el('code', null, fullLink));
@@ -8529,8 +8564,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
             finalText: `سيُفصل @${m.username} من الخادم فورًا وتُنهى جلساته النشطة.`,
             finalLabel: 'إنهاء العضوية',
             run: async () => {
-              const out = await sync.endMemberMembership(m.user_id);
-              toast(out.ok ? `تم إنهاء عضوية ${mName}` : 'تعذّر إنهاء العضوية');
+              let out = await sync.endMemberMembership(m.user_id);
+              if (!out.ok && out.status === 404 && sync.adminCall) {
+                await sync.adminCall('signout', { userId: m.user_id }).catch(() => {});
+                out = await sync.adminCall('suspend', { userId: m.user_id, on: true }).catch(() => ({ ok: false }));
+              }
+              toast(out.ok ? `تم إنهاء عضوية ${mName}` : (out.status === 403 ? 'متاح لمالك الخادم فقط' : 'تعذّر إنهاء العضوية'));
               if (out.ok) { void sync.pull(); renderSettings(); }
             },
           });

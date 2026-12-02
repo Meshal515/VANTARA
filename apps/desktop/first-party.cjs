@@ -13,7 +13,7 @@ exports.ORIGIN=ORIGIN;
 exports.serverOrigin=serverOrigin;
 exports.firstPartyRequest=async function({url,method='GET',headers={},body=null,bodyBase64=null}={},fetchImpl,origins=[ORIGIN]){
   const target=new URL(url);
-  if(!origins.includes(target.origin)||target.username||target.password||!target.pathname.startsWith('/v1/')||!['GET','POST','PATCH','PUT','DELETE'].includes(method))throw new Error('طلب الحساب ليس إلى خادم فانتارا');
+  if(!origins.includes(target.origin)||target.username||target.password||(!target.pathname.startsWith('/v1/')&&target.pathname!=='/health')||!['GET','POST','PATCH','PUT','DELETE'].includes(method))throw new Error('طلب الحساب ليس إلى خادم فانتارا');
   if(body!=null&&(typeof body!=='string'||Buffer.byteLength(body)>4*1024*1024)||method==='GET'&&body!=null)throw new Error('بيانات حساب غير صالحة');
   if(bodyBase64!=null){
     if(body!=null||method==='GET'||typeof bodyBase64!=='string'||bodyBase64.length>6*1024*1024||!/^[A-Za-z0-9+/]*={0,2}$/.test(bodyBase64))throw new Error('بيانات صورة الحساب غير صالحة');
@@ -46,14 +46,21 @@ exports.cloudflareApiRequest=async function({path:rawPath='',method='GET',token=
   let payloadBody;
   if(m!=='GET'&&m!=='HEAD'){
     if(Array.isArray(multipart)&&multipart.length>0){
-      const fd=new FormData();
+      const boundary=`----VantaraCF${Date.now().toString(16)}${Math.random().toString(16).slice(2,10)}`;
+      const bufs=[];
       for(const part of multipart){
         if(!part||typeof part.name!=='string'||!part.name)continue;
-        const blob=new Blob([String(part.value??'')],{type:String(part.contentType||'application/octet-stream')});
-        if(part.filename)fd.append(part.name,blob,String(part.filename));
-        else fd.append(part.name,blob);
+        const safeName=part.name.replace(/[\r\n"]/g,'');
+        const safeFile=part.filename?String(part.filename).replace(/[\r\n"]/g,''):'';
+        const partType=String(part.contentType||'application/octet-stream').replace(/[\r\n]/g,'');
+        const disp=safeFile?`form-data; name="${safeName}"; filename="${safeFile}"`:`form-data; name="${safeName}"`;
+        bufs.push(Buffer.from(`--${boundary}\r\nContent-Disposition: ${disp}\r\nContent-Type: ${partType}\r\n\r\n`,'utf8'));
+        bufs.push(Buffer.from(String(part.value??''),'utf8'));
+        bufs.push(Buffer.from('\r\n','utf8'));
       }
-      payloadBody=fd;
+      bufs.push(Buffer.from(`--${boundary}--\r\n`,'utf8'));
+      headers['content-type']=`multipart/form-data; boundary=${boundary}`;
+      payloadBody=Buffer.concat(bufs);
     }else if(body!=null){
       headers['content-type']=String(contentType||'application/json');
       payloadBody=typeof body==='string'?body:JSON.stringify(body);
