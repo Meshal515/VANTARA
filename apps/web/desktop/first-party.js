@@ -21,8 +21,19 @@ export function installFirstPartyTransport(g=globalThis, { server=()=>endpoints(
   let initialTarget=PRODUCTION;
   try{initialTarget=originOf(server())??PRODUCTION;}catch{/* إعداد غير مقروء: الأصلي */}
   void ensureOrigin(initialTarget);
+  const ONBOARDING_PATHS = new Set([
+    '/v1/server/bootstrap',
+    '/v1/server/prejoin',
+    '/v1/membership/request',
+    '/v1/membership/cancel',
+    '/v1/membership/status',
+    '/v1/trust/recover',
+  ]);
   const isVantaraServerUrl=(url)=>{
-    if(!url.pathname.startsWith('/v1/'))return false;
+    const isApi = url.pathname.startsWith('/v1/');
+    const isHealth = url.pathname === '/health';
+    if(!isApi && !isHealth)return false;
+    if(ONBOARDING_PATHS.has(url.pathname) && (url.protocol==='https:' || (url.protocol==='http:' && ['127.0.0.1','localhost'].includes(url.hostname))))return true;
     let active=PRODUCTION;
     try{active=originOf(server())??PRODUCTION;}catch{}
     if(url.origin===active)return true;

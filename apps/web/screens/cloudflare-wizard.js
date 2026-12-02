@@ -67,13 +67,24 @@ export function clearWizardDraft() {
   } catch {}
 }
 
-/** تقسيم ملف SQL إلى جمل مستقلة آمنة مع احترام التعليقات والنصوص لتنفيذ Idempotent على D1. */
+/** تقسيم ملف SQL إلى جمل مستقلة آمنة مع احترام التعليقات والنصوص وكتل CREATE TRIGGER ... BEGIN ... END لتنفيذ Idempotent على D1. */
 export function splitSqlStatements(sql) {
   const stmts = [];
   let cur = '';
   let inSingle = false;
   let inDouble = false;
   let inLineComment = false;
+  let inBlockComment = false;
+  let triggerDepth = 0;
+
+  const isWordChar = (c) => Boolean(c) && /[A-Za-z0-9_]/.test(c);
+  const keywordAt = (idx, kw) => {
+    const end = idx + kw.length;
+    if (sql.slice(idx, end).toUpperCase() !== kw) return false;
+    if (isWordChar(sql[idx - 1]) || isWordChar(sql[end])) return false;
+    return true;
+  };
+
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i];
     const next = sql[i + 1];
@@ -81,8 +92,17 @@ export function splitSqlStatements(sql) {
       if (ch === '\n') inLineComment = false;
       continue;
     }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') { inBlockComment = false; i += 1; }
+      continue;
+    }
     if (!inSingle && !inDouble && ch === '-' && next === '-') {
       inLineComment = true;
+      i += 1;
+      continue;
+    }
+    if (!inSingle && !inDouble && ch === '/' && next === '*') {
+      inBlockComment = true;
       i += 1;
       continue;
     }
@@ -97,11 +117,18 @@ export function splitSqlStatements(sql) {
       cur += ch;
       continue;
     }
-    if (ch === ';' && !inSingle && !inDouble) {
-      const trimmed = cur.trim();
-      if (trimmed) stmts.push(trimmed);
-      cur = '';
-      continue;
+    if (!inSingle && !inDouble) {
+      if (keywordAt(i, 'BEGIN') && /\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b/i.test(cur)) {
+        triggerDepth += 1;
+      } else if (triggerDepth > 0 && keywordAt(i, 'END')) {
+        triggerDepth -= 1;
+      }
+      if (ch === ';' && triggerDepth === 0) {
+        const trimmed = cur.trim();
+        if (trimmed) stmts.push(trimmed);
+        cur = '';
+        continue;
+      }
     }
     cur += ch;
   }
@@ -139,50 +166,59 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
     let ok = false;
     let text = '';
 
-    if (androidPlugin && typeof androidPlugin.request === 'function') {
-      const out = await androidPlugin.request({
-        path,
-        method,
-        token,
-        ...(body != null ? { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' } : {}),
-        ...(multipart ? { multipart } : {}),
-      });
-      status = Number(out?.status ?? 0);
-      ok = Boolean(out?.ok ?? (status >= 200 && status < 300));
-      text = String(out?.text ?? '');
-    } else if (typeof desktopBridge === 'function') {
-      const out = await desktopBridge({
-        path,
-        method,
-        token,
-        ...(body != null ? { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' } : {}),
-        ...(multipart ? { multipart } : {}),
-      });
-      status = Number(out?.status ?? 0);
-      ok = Boolean(out?.ok ?? (status >= 200 && status < 300));
-      text = String(out?.text ?? '');
-    } else {
-      let reqBody = body;
-      const headers = { authorization: `Bearer ${token}` };
-      if (multipart && Array.isArray(multipart)) {
-        const fd = new FormData();
-        for (const p of multipart) {
-          const blob = new Blob([p.value], { type: p.contentType || 'application/octet-stream' });
-          if (p.filename) fd.append(p.name, blob, p.filename);
-          else fd.append(p.name, blob);
+    try {
+      if (androidPlugin && typeof androidPlugin.request === 'function') {
+        const out = await androidPlugin.request({
+          path,
+          method,
+          token,
+          ...(body != null ? { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' } : {}),
+          ...(multipart ? { multipart } : {}),
+        });
+        status = Number(out?.status ?? 0);
+        ok = Boolean(out?.ok ?? (status >= 200 && status < 300));
+        text = String(out?.text ?? '');
+      } else if (typeof desktopBridge === 'function') {
+        const out = await desktopBridge({
+          path,
+          method,
+          token,
+          ...(body != null ? { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' } : {}),
+          ...(multipart ? { multipart } : {}),
+        });
+        status = Number(out?.status ?? 0);
+        ok = Boolean(out?.ok ?? (status >= 200 && status < 300));
+        text = String(out?.text ?? '');
+      } else {
+        let reqBody = body;
+        const headers = { authorization: `Bearer ${token}` };
+        if (multipart && Array.isArray(multipart)) {
+          const fd = new FormData();
+          for (const p of multipart) {
+            const blob = new Blob([p.value], { type: p.contentType || 'application/octet-stream' });
+            if (p.filename) fd.append(p.name, blob, p.filename);
+            else fd.append(p.name, blob);
+          }
+          reqBody = fd;
+        } else if (body != null && typeof body === 'string') {
+          headers['content-type'] = 'application/json';
         }
-        reqBody = fd;
-      } else if (body != null && typeof body === 'string') {
-        headers['content-type'] = 'application/json';
+        const res = await fetchImpl(`https://api.cloudflare.com/client/v4${path}`, {
+          method,
+          headers,
+          ...(reqBody != null ? { body: reqBody } : {}),
+        });
+        status = res.status;
+        ok = res.ok;
+        text = await res.text().catch(() => '');
       }
-      const res = await fetchImpl(`https://api.cloudflare.com/client/v4${path}`, {
-        method,
-        headers,
-        ...(reqBody != null ? { body: reqBody } : {}),
+    } catch (bridgeErr) {
+      const detail = String(bridgeErr?.message || bridgeErr || '').replace(/^Error invoking remote method [^:]+:\s*/i, '');
+      throw Object.assign(new Error(`تعذّر الاتصال بـ Cloudflare: ${detail || 'تحقّق من الاتصال بالإنترنت'}`), {
+        status: 0,
+        rawMessage: detail,
+        code: 'cloudflare_network_error',
       });
-      status = res.status;
-      ok = res.ok;
-      text = await res.text().catch(() => '');
     }
 
     let parsed = null;
@@ -239,9 +275,13 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
     },
     async applyMigrations(token, accountId, d1Id) {
       const res = await fetchImpl('/server-bundle/migrations.sql').catch(() => null);
-      if (!res || !res.ok) return;
+      if (!res || !res.ok) {
+        throw Object.assign(new Error('حزمة تهيئة قاعدة البيانات (migrations.sql) غير متوفرة في هذا البناء.'), { code: 'migrations_missing' });
+      }
       const sql = await res.text();
-      if (!sql.trim()) return;
+      if (!sql.trim() || /^\s*<!doctype\s+html|^\s*<html/i.test(sql)) {
+        throw Object.assign(new Error('ملف تهيئة قاعدة البيانات غير صالح في هذا البناء.'), { code: 'migrations_invalid' });
+      }
       const statements = splitSqlStatements(sql);
       // ننفّذ كل جملة بأمان مع تجاهل أخطاء التكرار الحميدة (duplicate column / already exists) ليكون الاستئناف حتميًا 100%
       const BATCH_SIZE = 12;
@@ -265,8 +305,16 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
               });
             } catch (stmtErr) {
               const msg = String(stmtErr?.rawMessage || stmtErr?.message || '').toLowerCase();
-              const benign = msg.includes('duplicate column') || msg.includes('already exists') || msg.includes('unique constraint');
-              if (!benign) throw stmtErr;
+              const benign = msg.includes('duplicate column')
+                || msg.includes('already exists')
+                || msg.includes('unique constraint')
+                || (msg.includes('no such column') && /\bdrop\s+column\b/i.test(stmt));
+              if (!benign) {
+                throw Object.assign(new Error(`تعذّرت تهيئة جدول قاعدة البيانات: ${stmtErr?.message || 'sql_error'}`), {
+                  status: stmtErr?.status,
+                  code: 'migration_failed',
+                });
+              }
             }
           }
         }
@@ -278,6 +326,9 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
         throw Object.assign(new Error('حزمة الخادم غير متوفرة في هذا البناء المحلي'), { code: 'bundle_missing' });
       }
       const scriptText = await bundleRes.text();
+      if (!scriptText.trim() || /^\s*<!doctype\s+html|^\s*<html/i.test(scriptText)) {
+        throw Object.assign(new Error('ملف حزمة الخادم غير صالح في هذا البناء.'), { code: 'bundle_invalid' });
+      }
       const bindings = [
         { type: 'd1', name: 'DB', id: d1Id },
         ...Object.entries(secrets).map(([name, text]) => ({ type: 'secret_text', name, text })),
@@ -401,31 +452,71 @@ export async function runCloudflareWizard({
   onProgress({ step: 5, total: 5, label: 'تسجيل ملكية الخادم وإنشاء حسابك الأول' });
   let bootstrapPayload = null;
   if (!draft.bootstrapped) {
-    const res = await fetchImpl(`${draft.workerUrl}/v1/server/bootstrap`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-vantara-bootstrap-secret': bootstrapSecret,
-      },
-      body: JSON.stringify({
-        serverId: draft.serverId,
-        serverName: draft.serverName,
-        serverAvatar: draft.serverAvatar,
-        username: draft.username,
-        displayName: draft.displayName,
-        deviceId: deviceProof.deviceId,
-        deviceCredential: deviceProof.deviceCredential,
-      }),
-    });
+    const isLiveFetch = fetchImpl === globalThis.fetch;
+    if (isLiveFetch && typeof globalThis.VantaraDesktop?.setFirstPartyOrigin === 'function') {
+      try {
+        await globalThis.VantaraDesktop.setFirstPartyOrigin({ origin: new URL(draft.workerUrl).origin });
+      } catch {}
+    }
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    if (isLiveFetch) {
+      // انتظار جاهزية نطاق workers.dev الجديد على شبكة Cloudflare (قد يستغرق 2-15 ثانية لأول نشر)
+      for (let probe = 0; probe < 8; probe += 1) {
+        try {
+          const h = await fetchImpl(`${draft.workerUrl}/health`, { method: 'GET' });
+          if (h?.ok) break;
+        } catch {}
+        await sleep(1500 + probe * 350);
+      }
+    }
+
+    const maxAttempts = isLiveFetch ? 4 : 1;
+    let res = null;
+    let lastBootErr = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        res = await fetchImpl(`${draft.workerUrl}/v1/server/bootstrap`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-vantara-bootstrap-secret': bootstrapSecret,
+          },
+          body: JSON.stringify({
+            serverId: draft.serverId,
+            serverName: draft.serverName,
+            serverAvatar: draft.serverAvatar,
+            username: draft.username,
+            displayName: draft.displayName,
+            deviceId: deviceProof.deviceId,
+            deviceCredential: deviceProof.deviceCredential,
+          }),
+        });
+        if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 404)) break;
+        lastBootErr = new Error(`bootstrap_${res.status}`);
+      } catch (err) {
+        lastBootErr = err;
+        res = null;
+      }
+      if (attempt < maxAttempts - 1) await sleep(2000 * (attempt + 1));
+    }
+    if (!res) {
+      throw lastBootErr || Object.assign(new Error('تعذّر الوصول إلى الخادم الجديد بعد رفعه؛ أعد المحاولة خلال ثوانٍ لاستكمال الخطوة الأخيرة.'), { code: 'bootstrap_unreachable' });
+    }
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      throw Object.assign(new Error(errBody?.error || `bootstrap_${res.status}`), {
-        status: res.status,
-        code: errBody?.error || 'bootstrap_failed',
-      });
+      const code = errBody?.error || 'bootstrap_failed';
+      if (res.status === 409 && code === 'already_bootstrapped') {
+        draft = saveWizardDraft({ ...draft, bootstrapped: true });
+      } else {
+        const msg = code === 'bootstrap_forbidden'
+          ? 'تضارب في مفتاح التأسيس المؤقت — اضغط «استئناف الإعداد الآن» لإعادة التزامن.'
+          : errBody?.error || `bootstrap_${res.status}`;
+        throw Object.assign(new Error(msg), { status: res.status, code });
+      }
+    } else {
+      bootstrapPayload = await res.json();
+      draft = saveWizardDraft({ ...draft, bootstrapped: true });
     }
-    bootstrapPayload = await res.json();
-    draft = saveWizardDraft({ ...draft, bootstrapped: true });
     await cfClient.deleteWorkerSecret?.(apiToken, {
       accountId: draft.accountId,
       workerSlug: draft.workerSlug,
@@ -724,7 +815,11 @@ export function openCreateServerWizard({
           apiToken = '';
           running = false;
           dismiss();
-          await onCompleted?.({ ...result, ownerSpec, serverAvatarFile: root._serverAvatarFile ?? null });
+          try {
+            await onCompleted?.({ ...result, ownerSpec, serverAvatarFile: root._serverAvatarFile ?? null });
+          } catch (postErr) {
+            console.error('completeServerCreation failed', postErr);
+          }
         } catch (err) {
           running = false;
           step = 2;

@@ -1525,7 +1525,7 @@ async function rebindSync({ baseUrl, serverId, localMode: nextLocalMode = false 
     setEndpoints({ sync: baseUrl });
     try {
       const origin = new URL(baseUrl).origin;
-      void globalThis.VantaraDesktop?.setFirstPartyOrigin?.({ origin })?.catch?.(() => {});
+      await globalThis.VantaraDesktop?.setFirstPartyOrigin?.({ origin })?.catch?.(() => {});
     } catch {}
   }
   sync = createSync({
@@ -1553,7 +1553,13 @@ async function getCurrentDeviceProof() {
   let deviceId = localStorage.getItem('vantara.device.id');
   let deviceCredential = localStorage.getItem('vantara.device.credential');
   if (!deviceId) {
-    deviceId = crypto.randomUUID();
+    try {
+      const nativeId = await globalThis.Capacitor?.Plugins?.DeviceId?.deviceId?.();
+      if (nativeId && typeof nativeId.id === 'string' && nativeId.id.length >= 8) {
+        deviceId = nativeId.id;
+      }
+    } catch {}
+    if (!deviceId) deviceId = crypto.randomUUID();
     try { localStorage.setItem('vantara.device.id', deviceId); } catch {}
   }
   if (!deviceCredential) {
@@ -1941,14 +1947,32 @@ async function startSafeServerMigration() {
 
 async function completeServerCreation({ server, ownerSpec, serverAvatarFile = null, migrationPassport = null, oldSync = null }) {
   await rebindSync({ baseUrl: server.url, serverId: server.id, localMode: false });
-  const accounts = await sync.accounts().catch(() => []);
+  let accounts = [];
+  for (let i = 0; i < 3; i += 1) {
+    accounts = await sync.accounts().catch(() => []);
+    if (accounts.length > 0) break;
+    await new Promise((r) => setTimeout(r, 1200));
+  }
   const ownerAcc = accounts.find((a) => a.username === ownerSpec?.username) || accounts[0];
   if (ownerAcc) {
-    const signed = await sync.signIn(ownerAcc.userId);
+    let signed = null;
+    try {
+      signed = await sync.signIn(ownerAcc.userId);
+    } catch {
+      signed = null;
+    }
+    if (!signed) {
+      showToast({ title: `أُنشئ خادم «${server.name}» ✓`, body: 'اختر حسابك للدخول الآن' });
+      setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: server.id, accountId: null });
+      await go({ name: 'gate', server });
+      return;
+    }
     let finalServer = server;
     if (serverAvatarFile) {
       try {
-        const uploaded = await sync.uploadMedia(serverAvatarFile);
+        const { prepareRoomAvatar } = await import('./v35/media-encode.js');
+        const prepared = await prepareRoomAvatar(serverAvatarFile).catch(() => ({ blob: serverAvatarFile }));
+        const uploaded = await sync.uploadMedia(prepared.blob);
         if (uploaded?.url) {
           await sync.updateServerMeta({ avatarKey: uploaded.url }).catch(() => {});
           const resolvedUrl = resolveServerMediaUrl(uploaded.url, server.url);
