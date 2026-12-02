@@ -1971,8 +1971,8 @@ async function completeServerCreation({ server, ownerSpec, serverAvatarFile = nu
     if (serverAvatarFile) {
       try {
         const { prepareRoomAvatar } = await import('./v35/media-encode.js');
-        const prepared = await prepareRoomAvatar(serverAvatarFile).catch(() => ({ blob: serverAvatarFile }));
-        const uploaded = await sync.uploadMedia(prepared.blob);
+        const prepared = await prepareRoomAvatar(serverAvatarFile).catch(() => serverAvatarFile);
+        const uploaded = await sync.uploadMedia(prepared);
         if (uploaded?.url) {
           await sync.updateServerMeta({ avatarKey: uploaded.url }).catch(() => {});
           const resolvedUrl = resolveServerMediaUrl(uploaded.url, server.url);

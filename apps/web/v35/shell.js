@@ -7349,7 +7349,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
           let uploadedHash;
           if (chosenAvatarFile) {
             const prepared = await prepareRoomAvatar(chosenAvatarFile);
-            const up = await sync.uploadMedia(prepared.blob);
+            const up = await sync.uploadMedia(prepared);
             if (!up?.url) {
               const st = up?.status;
               if (st === 413) throw new Error('حجم الصورة أكبر من الحد المسموح');
