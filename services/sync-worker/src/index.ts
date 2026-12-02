@@ -441,7 +441,13 @@ const ownerBadgeCheckedAt = new WeakMap<object, { at: number; owners: string }>(
 const OWNER_BADGE_CACHE_MS = 5 * 60_000;
 
 export async function ensureOwnerBadge(env: Env, now: number, { force = false } = {}): Promise<void> {
-  const ownersKey = env.VANTARA_OWNERS || 'bedcf897-a6f0-4730-b757-402b14891ca5';
+  let ownersKey = env.VANTARA_OWNERS?.trim() || '';
+  if (!ownersKey) {
+    const boot = await env.DB.prepare('SELECT owner_user_id FROM server_bootstrap WHERE id = 1')
+      .first<{ owner_user_id: string | null }>()
+      .catch(() => null);
+    ownersKey = boot?.owner_user_id?.trim() || 'bedcf897-a6f0-4730-b757-402b14891ca5';
+  }
   if (!force) {
     const cached = ownerBadgeCheckedAt.get(env.DB);
     if (cached && cached.owners === ownersKey && now - cached.at < OWNER_BADGE_CACHE_MS) return;
@@ -2680,13 +2686,36 @@ const PROFILE_COLUMNS: Record<string, string> = {
   cardColor: 'card_color',
 };
 
+function safeProfileMedia(value: unknown): boolean {
+  if (value === null || value === '') return true;
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (trimmed.length > 512 || /[\x00-\x1f\x7f"'\\()<>`;]/.test(trimmed)) return false;
+  if (trimmed.startsWith('/v1/media/') || trimmed.startsWith('/avatars/')) return true;
+  try {
+    const u = new URL(trimmed);
+    return u.protocol === 'https:' && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
 /** Theme values are data, never arbitrary CSS. Invalid fields leave the saved value intact. */
 function validProfileField(key: string, value: unknown): boolean {
-  if (['backgroundColor', 'backgroundGradient', 'cardColor'].includes(key)) {
+  if (['accent', 'backgroundColor', 'backgroundGradient', 'cardColor'].includes(key)) {
     return value === null || (typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value));
   }
   if (key === 'backgroundAngle') {
     return value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 360);
+  }
+  if (key === 'avatarKey' || key === 'bannerKey') {
+    return safeProfileMedia(value);
+  }
+  if (key === 'displayName') {
+    return typeof value === 'string' && value.trim().length > 0 && [...value.trim()].length <= 40;
+  }
+  if (key === 'bio') {
+    return value === null || (typeof value === 'string' && value.length <= 500);
   }
   return true;
 }

@@ -334,11 +334,19 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
 
 // ───────────────────────── 3. Membership Requests (Pending -> Approved/Rejected/Cancelled/Expired) ─────────────────────────
 
+function sanitizeAvatarData(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048 || /[\x00-\x1f\x7f"'\\()<>`;]/.test(trimmed)) return null;
+  if (/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) return trimmed;
+  return sanitizeAvatarUrl(trimmed);
+}
+
 export async function createMembershipRequest(request: Request, env: Env, now: number): Promise<Response> {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'].trim() : '';
   const displayName = typeof body?.['displayName'] === 'string' ? body['displayName'].trim().replace(/\s+/g, ' ') : '';
-  const avatarData = typeof body?.['avatarData'] === 'string' && body['avatarData'].length <= 2048 ? body['avatarData'] : null;
+  const avatarData = sanitizeAvatarData(body?.['avatarData']);
   const inviteToken = typeof body?.['inviteToken'] === 'string' ? body['inviteToken'] : '';
   if (deviceId.length < 8 || deviceId.length > 128 || !displayName || [...displayName].length > 32) {
     return json({ error: 'bad_request' }, { status: 400 });
@@ -350,6 +358,15 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
   ]);
   if (Number(countRow?.cnt ?? 0) >= MAX_ACCOUNTS) {
     return json({ error: 'limit_reached' }, { status: 409 });
+  }
+
+  // Never allow unauthenticated request to overwrite an already-ACTIVE server_memberships row
+  const activeMem = await env.DB.prepare(`SELECT status FROM server_memberships WHERE device_id = ?`)
+    .bind(deviceId)
+    .first<{ status: string }>()
+    .catch(() => null);
+  if (activeMem?.status === 'ACTIVE') {
+    return json({ error: 'already_member' }, { status: 409 });
   }
 
   // invite_auto ONLY succeeds with a valid signed/hashed inviteToken — never by URL alone!
@@ -367,7 +384,8 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
       await env.DB.prepare(
         `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
          VALUES (?, NULL, ?, 'ACTIVE', 'invite_auto', ?, NULL)
-         ON CONFLICT(device_id) DO UPDATE SET user_id = NULL, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
+         ON CONFLICT(device_id) DO UPDATE SET user_id = NULL, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL
+         WHERE server_memberships.status != 'ACTIVE'`,
       )
         .bind(deviceId, memberTokenHash, now)
         .run();
@@ -379,9 +397,20 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
   // Expire stale requests & enforce cap
   await env.DB.prepare(`UPDATE membership_requests SET status = 'EXPIRED' WHERE status = 'PENDING' AND expires_at <= ?`).bind(now).run();
   const pendingCount = await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM membership_requests WHERE status = 'PENDING'`).first<{ cnt: number }>();
-  const existing = await env.DB.prepare(`SELECT request_id FROM membership_requests WHERE device_id = ? AND status = 'PENDING'`)
+  const existing = await env.DB.prepare(`SELECT request_id, request_secret_hash FROM membership_requests WHERE device_id = ? AND status = 'PENDING'`)
     .bind(deviceId)
-    .first<{ request_id: string }>();
+    .first<{ request_id: string; request_secret_hash: string }>();
+  if (existing) {
+    // Reject hijacking another caller's pending request unless they prove possession of its secret
+    const providedPrev = request.headers.get('x-vantara-request-secret') || (typeof body?.['requestSecret'] === 'string' ? body['requestSecret'] : '');
+    if (!validSecret(providedPrev)) {
+      return json({ error: 'already_pending' }, { status: 409 });
+    }
+    const prevHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `req:${providedPrev}`);
+    if (!sameConstantTime(prevHash, existing.request_secret_hash)) {
+      return json({ error: 'already_pending' }, { status: 409 });
+    }
+  }
   if (!existing && Number(pendingCount?.cnt ?? 0) >= MAX_PENDING_REQUESTS) {
     return json({ error: 'too_many_pending_requests' }, { status: 429 });
   }
@@ -510,7 +539,8 @@ export async function decideMembershipRequest(request: Request, env: Env, decide
   await env.DB.prepare(
     `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
      VALUES (?, NULL, ?, 'ACTIVE', ?, ?, NULL)
-     ON CONFLICT(device_id) DO UPDATE SET user_id = NULL, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
+     ON CONFLICT(device_id) DO UPDATE SET user_id = NULL, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL
+     WHERE server_memberships.status != 'ACTIVE'`,
   )
     .bind(reqRow.device_id, memberTokenHash, deciderUserId, now)
     .run();
@@ -592,13 +622,29 @@ export async function verifyPassword(
     }
     return { ok: true };
   }
-  const nextFailed = row.failed + 1;
+  // Atomic SQL increment prevents concurrent brute-force requests from racing past the 5-attempt lockout!
+  const updated = await env.DB.prepare(
+    `UPDATE account_passwords
+        SET failed = failed + 1
+      WHERE user_id = ? AND locked_until <= ?
+      RETURNING failed`,
+  )
+    .bind(userId, now)
+    .first<{ failed: number }>();
+  if (!updated) {
+    const latest = await env.DB.prepare('SELECT locked_until FROM account_passwords WHERE user_id = ?').bind(userId).first<{ locked_until: number }>();
+    return { ok: false, error: 'password_locked', retryAt: latest?.locked_until ?? (now + 60_000) };
+  }
+  const nextFailed = Number(updated.failed);
   const lockMs = nextFailed % 5 === 0 ? Math.min(60 * 60_000, 60_000 * 2 ** (Math.floor(nextFailed / 5) - 1)) : 0;
-  const lockedUntil = lockMs > 0 ? now + lockMs : row.locked_until;
-  await env.DB.prepare('UPDATE account_passwords SET failed = ?, locked_until = ? WHERE user_id = ?')
-    .bind(nextFailed, lockedUntil, userId)
-    .run();
-  return lockMs > 0 ? { ok: false, error: 'password_locked', retryAt: lockedUntil } : { ok: false, error: 'password_wrong' };
+  if (lockMs > 0) {
+    const lockedUntil = now + lockMs;
+    await env.DB.prepare('UPDATE account_passwords SET locked_until = ? WHERE user_id = ? AND locked_until < ?')
+      .bind(lockedUntil, userId, lockedUntil)
+      .run();
+    return { ok: false, error: 'password_locked', retryAt: lockedUntil };
+  }
+  return { ok: false, error: 'password_wrong' };
 }
 
 export async function updatePassword(request: Request, env: Env, userId: string, now: number): Promise<Response> {
@@ -636,8 +682,24 @@ export async function updatePassword(request: Request, env: Env, userId: string,
 
 // ───────────────────────── 6. VANTARA Trust (Decoupled from Server Owner!) ─────────────────────────
 
-/** Progressive rate-limit guard for unauthenticated trust recovery attempts. */
-const trustRecoveryAttempts = new Map<string, { failed: number; lockedUntil: number }>();
+/** Progressive rate-limit guard for unauthenticated trust recovery attempts (keyed by username, bounded size). */
+const trustRecoveryAttempts = new Map<string, { failed: number; lockedUntil: number; updatedAt: number }>();
+const MAX_RECOVERY_THROTTLE_ENTRIES = 500;
+
+function pruneTrustRecoveryAttempts(now: number): void {
+  if (trustRecoveryAttempts.size <= MAX_RECOVERY_THROTTLE_ENTRIES) return;
+  for (const [k, v] of trustRecoveryAttempts) {
+    if (v.lockedUntil <= now && now - v.updatedAt > 60 * 60_000) {
+      trustRecoveryAttempts.delete(k);
+    }
+    if (trustRecoveryAttempts.size <= MAX_RECOVERY_THROTTLE_ENTRIES) return;
+  }
+  while (trustRecoveryAttempts.size > MAX_RECOVERY_THROTTLE_ENTRIES) {
+    const oldest = trustRecoveryAttempts.keys().next().value;
+    if (oldest === undefined) break;
+    trustRecoveryAttempts.delete(oldest);
+  }
+}
 
 export async function listTrust(env: Env, userId: string): Promise<Response> {
   const [iTrust, trustMe] = await Promise.all([
@@ -754,17 +816,18 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     return json({ error: 'bad_request' }, { status: 400 });
   }
 
-  const throttleKey = `${username}:${deviceId}`;
+  const throttleKey = username;
   const state = trustRecoveryAttempts.get(throttleKey);
   if (state && state.lockedUntil > now) {
     return json({ error: 'recovery_locked', retryAt: state.lockedUntil }, { status: 429 });
   }
   const noteFail = () => {
-    const prev = trustRecoveryAttempts.get(throttleKey) ?? { failed: 0, lockedUntil: 0 };
+    const prev = trustRecoveryAttempts.get(throttleKey) ?? { failed: 0, lockedUntil: 0, updatedAt: now };
     const nextFailed = prev.failed + 1;
     const lockMs = nextFailed % 5 === 0 ? Math.min(60 * 60_000, 60_000 * 2 ** (Math.floor(nextFailed / 5) - 1)) : 0;
     const lockedUntil = lockMs > 0 ? now + lockMs : prev.lockedUntil;
-    trustRecoveryAttempts.set(throttleKey, { failed: nextFailed, lockedUntil });
+    trustRecoveryAttempts.set(throttleKey, { failed: nextFailed, lockedUntil, updatedAt: now });
+    pruneTrustRecoveryAttempts(now);
     return lockMs > 0 ? json({ error: 'recovery_locked', retryAt: lockedUntil }, { status: 429 }) : json({ error: 'recovery_invalid' }, { status: 401 });
   };
 

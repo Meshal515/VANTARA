@@ -152,12 +152,16 @@ class AppUpdatePlugin : Plugin() {
         val url = httpsUrl(call) ?: return
         val sha = call.getString("sha256")?.lowercase() ?: return call.reject("sha256 required")
         val version = call.getString("version")?.filter { it.isLetterOrDigit() || it == '.' || it == '-' }
+            ?.takeIf { it.isNotEmpty() && it != "." && it != ".." && !it.contains("..") && it.length <= 64 }
             ?: return call.reject("version required")
         if (BuildConfig.VANTARA_NATIVE == DEV) return call.reject("dev build")
         if (version in state.bad()) return call.reject("bad version")
         scope.launch {
             val staging = File(webRoot, "$version.partial")
             try {
+                val rootCanon = webRoot.canonicalFile
+                val target = File(webRoot, version)
+                require(target.canonicalFile.parentFile == rootCanon) { "invalid bundle target" }
                 val zip = File(context.cacheDir, "updates/web-$version.zip").apply { parentFile?.mkdirs() }
                 download(url, zip, sha)
                 staging.deleteRecursively()
@@ -168,7 +172,6 @@ class AppUpdatePlugin : Plugin() {
                 val meta = JSONObject(File(staging, BUNDLE_META).readText())
                 require(meta.optString("version") == version) { "bundle version mismatch" }
                 require(meta.optString("native") == BuildConfig.VANTARA_NATIVE) { "bundle built for other native code" }
-                val target = File(webRoot, version)
                 target.deleteRecursively()
                 require(staging.renameTo(target)) { "could not place bundle" }
                 require(state.stage(target.absolutePath, version, meta.optString("native"), call.getBoolean("userInitiated", false) == true)) { "not staged" }
@@ -288,9 +291,21 @@ class AppUpdatePlugin : Plugin() {
     }
 
     private fun httpsUrl(call: PluginCall): String? {
-        val url = call.getString("url")?.takeIf { it.startsWith("https://") }
-        if (url == null) call.reject("https url required")
-        return url
+        val raw = call.getString("url")?.trim()
+        val parsed = raw?.let { runCatching { java.net.URI(it) }.getOrNull() }
+        val host = parsed?.host?.lowercase()
+        val allowed = host != null && (
+            host == "github.com" ||
+            host == "api.github.com" ||
+            host == "raw.githubusercontent.com" ||
+            host == "objects.githubusercontent.com" ||
+            host == "release-assets.githubusercontent.com"
+        )
+        if (parsed == null || parsed.scheme != "https" || parsed.userInfo != null || !allowed) {
+            call.reject("official https update url required")
+            return null
+        }
+        return raw
     }
 
     /** ما لا يلزم: غير الحالية والسابقة والجاهزة. */

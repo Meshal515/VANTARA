@@ -423,6 +423,59 @@ describe('حماية Bootstrap، وSnapshot، والانضمام، وطرد ال
       body: { requestId: pendingJoin.json.requestId, decision: 'approve' },
     });
     expect(decideAsMember.res.status).toBe(403);
+
+    // 6) CRIT-01: Non-owner member MUST get 403 on /v1/device/approve on a bootstrapped server!
+    const rogueReq = await req(env, '/v1/device/request', {
+      body: { deviceId: 'rogue-dev-0001', deviceCredential: 'rogue-cred-at-least-32-characters-01' },
+    });
+    expect(rogueReq.res.status).toBe(200);
+    const approveAsMember = await req(env, '/v1/device/approve', {
+      headers: { authorization: `Bearer ${memberTokenJwt}` },
+      body: { code: rogueReq.json.code },
+    });
+    expect(approveAsMember.res.status).toBe(403);
+
+    // 7) CRIT-04: First /v1/sync MUST preserve bootstrapped owner badge when VANTARA_OWNERS is unset!
+    const firstSync = await req(env, '/v1/sync?since=0', {
+      method: 'GET',
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(firstSync.res.status).toBe(200);
+    const ownerRow = db.prepare('SELECT badge FROM accounts WHERE user_id = ?').get(boot.json.user.userId) as { badge: string | null };
+    expect(ownerRow.badge).toBe('owner');
+
+    // 8) HIGH-01: Untrusted device WITHOUT x-vantara-server-member token is rejected on /v1/session even if guessing member deviceId
+    const untrustedTry = await req(env, '/v1/session', {
+      body: { userId: memberId, deviceId: 'member-sec-dev-0001', deviceCredential: 'wrong-cred-at-least-32-characters-99' },
+    });
+    expect(untrustedTry.res.status).toBe(401);
+    expect(untrustedTry.json.error).toBe('device_untrusted');
+
+    // 9) HIGH-03: Trust recovery lockout is keyed by username so rotating deviceId still locks after 5 wrong tries!
+    for (let i = 0; i < 5; i += 1) {
+      const attempt = await req(env, '/v1/trust/recover', {
+        body: {
+          username: 'regularguy',
+          code: 'WRONG-CODE1',
+          deviceId: `brute-dev-${i}-0000`,
+          deviceCredential: `brute-cred-${i}-at-least-32-characters`,
+        },
+      });
+      expect(attempt.res.status).toBe(i === 4 ? 429 : 401);
+    }
+
+    // 10) HIGH-02: Admin /v1/admin/delete revokes devices immediately so deleted member cannot self-restore!
+    const admDel = await req(env, '/v1/admin/delete', {
+      headers: { authorization: `Bearer ${ownerToken}` },
+      body: { userId: memberId },
+    });
+    expect(admDel.res.status).toBe(200);
+    const selfRestore = await req(env, '/v1/accounts/restore', {
+      headers: { authorization: `Bearer ${memberTokenJwt}` },
+      body: {},
+    });
+    expect(selfRestore.res.status).toBe(401);
+    expect(selfRestore.json.error).toBe('device_revoked');
   });
 });
 

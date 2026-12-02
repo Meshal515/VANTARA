@@ -297,13 +297,22 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
     return { pages: list, count: list.length };
   }
 
+  const SAFE_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+
   /** طلب الوسائط من بروتوكول `vantara-engine:` (صور الصفحات والأغلفة) بمصادقة المحرك. */
   async function media(url) {
     const pathname = mediaPath(url);
     if (!pathname) return new Response('غير مسموح', { status: 403 });
     try {
       const r = await runtime.request(pathname, { timeout: 120_000 });
-      const headers = { 'content-type': r.headers.get('content-type') || 'image/jpeg', 'cache-control': 'private, max-age=86400', 'access-control-allow-origin': '*' };
+      const rawType = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const contentType = SAFE_IMAGE_MIME.has(rawType) ? rawType : 'application/octet-stream';
+      const headers = {
+        'content-type': contentType,
+        'cache-control': 'private, max-age=86400',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; sandbox",
+      };
       return new Response(r.body, { status: r.status, headers });
     } catch {
       return new Response('', { status: 502 });

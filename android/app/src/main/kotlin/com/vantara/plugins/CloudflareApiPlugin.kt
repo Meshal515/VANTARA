@@ -102,7 +102,21 @@ class CloudflareApiPlugin : Plugin() {
 
                 reqBuilder.method(method, requestBody)
                 client.newCall(reqBuilder.build()).execute().use { resp ->
-                    val respText = resp.body?.string() ?: ""
+                    val bodyStream = resp.body?.byteStream()
+                    val respText = if (bodyStream != null) {
+                        val buf = ByteArray(8192)
+                        val outBytes = java.io.ByteArrayOutputStream()
+                        var total = 0
+                        val limit = 8 * 1024 * 1024
+                        while (true) {
+                            val n = bodyStream.read(buf)
+                            if (n <= 0) break
+                            total += n
+                            if (total > limit) throw IllegalStateException("response_too_large")
+                            outBytes.write(buf, 0, n)
+                        }
+                        outBytes.toString(Charsets.UTF_8.name())
+                    } else ""
                     val out = JSObject()
                         .put("status", resp.code)
                         .put("ok", resp.isSuccessful)
@@ -110,7 +124,7 @@ class CloudflareApiPlugin : Plugin() {
                     call.resolve(out)
                 }
             } catch (e: Exception) {
-                call.reject("cloudflare_network_error: ${e.message ?: "unknown"}", e)
+                call.reject("cloudflare_network_error")
             }
         }
     }

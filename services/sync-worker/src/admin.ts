@@ -156,8 +156,10 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
         `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, purge_after = ?, rev = ?
           WHERE user_id = ? AND lifecycle = 'ACTIVE'`,
       ).bind(now, purgeAfter, rev, t.userId),
+      env.DB.prepare('UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND revoked_at IS NULL').bind(now, t.userId),
       env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(t.userId),
     ]);
+    await env.DB.prepare(`UPDATE server_memberships SET status = 'ENDED', ended_at = ? WHERE user_id = ? AND status = 'ACTIVE'`).bind(now, t.userId).run().catch(() => {});
     return reply({ ok: true, state: 'PENDING_DELETE', purgeAfter });
   }
   return reply({ error: 'not_found' }, 404);

@@ -350,16 +350,18 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     .first<{ ok: number }>();
 
   if (!trusted) {
-    // Check server membership + active account BEFORE allowing password-based trust on a new device!
+    // Check verified server membership + active account BEFORE allowing password-based trust on a new device!
     // Never reveal account existence (404) or membership details to untrusted/revoked devices.
-    const membershipRow = await env.DB.prepare(`SELECT status FROM server_memberships WHERE device_id = ?`)
-      .bind(deviceId)
-      .first<{ status: string }>()
-      .catch(() => null);
-    const bootstrapped = await env.DB.prepare('SELECT 1 AS ok FROM server_bootstrap WHERE id = 1')
-      .first<{ ok: number }>()
-      .catch(() => null);
-    const isActiveMember = membershipRow?.status === 'ACTIVE' || (!bootstrapped && membershipRow?.status !== 'ENDED');
+    const verifiedMemberDevice = await resolveActiveMemberDevice(request, env).catch(() => null);
+    const membershipRow = verifiedMemberDevice === deviceId
+      ? await env.DB.prepare(`SELECT status, user_id FROM server_memberships WHERE device_id = ?`)
+          .bind(deviceId)
+          .first<{ status: string; user_id: string | null }>()
+          .catch(() => null)
+      : null;
+    const isActiveMember =
+      membershipRow?.status === 'ACTIVE' &&
+      (membershipRow.user_id === null || membershipRow.user_id === userId);
 
     if (isActiveMember) {
       const activeAcc = await env.DB.prepare(
@@ -380,11 +382,9 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
           )
             .bind(deviceId, userId, credentialHash, now, now)
             .run();
-          if (membershipRow?.status === 'ACTIVE') {
-            await bindMemberDeviceUser(env, deviceId, userId);
-          }
+          await bindMemberDeviceUser(env, deviceId, userId);
           trusted = { ok: 1 };
-        } else if (membershipRow?.status === 'ACTIVE') {
+        } else {
           return json({ error: 'password_required' }, { status: 401 });
         }
       }
@@ -475,6 +475,31 @@ async function trustedDevice(env: Env, body: Record<string, unknown> | null): Pr
   return Boolean(row);
 }
 
+async function sessionGate(
+  env: Env,
+  claims: { userId: string; deviceId: string },
+  { allowPendingDelete = false } = {},
+): Promise<{ ok: true; badge: string | null } | { ok: false; response: Response }> {
+  const gate = await env.DB.prepare(
+    `SELECT a.lifecycle, a.suspended_at, a.badge, t.revoked_at
+       FROM accounts a
+       LEFT JOIN trusted_devices t ON t.device_id = ? AND t.user_id = a.user_id
+      WHERE a.user_id = ?`,
+  )
+    .bind(claims.deviceId, claims.userId)
+    .first<{ lifecycle: string; suspended_at: number | null; badge: string | null; revoked_at: number | null }>();
+  if (!gate || (!allowPendingDelete && gate.lifecycle !== 'ACTIVE')) {
+    return { ok: false, response: json({ error: 'account_deleted', state: gate?.lifecycle ?? null }, { status: 410 }) };
+  }
+  if (gate.suspended_at != null) {
+    return { ok: false, response: json({ error: 'account_suspended' }, { status: 403 }) };
+  }
+  if (gate.revoked_at != null) {
+    return { ok: false, response: json({ error: 'device_revoked' }, { status: 401 }) };
+  }
+  return { ok: true, badge: gate.badge ?? null };
+}
+
 /** نقاط الحساب: كلها بهوية جلسة سارية، وكلها على الحساب نفسه وحده. */
 async function accountRoute(path: string, request: Request, env: Env, now: number): Promise<Response | null> {
   const routes = ['/v1/accounts/create', '/v1/pin', '/v1/accounts/delete', '/v1/accounts/restore', '/v1/accounts/delete/commit'];
@@ -487,12 +512,12 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
     return out.ok ? json({ account: out.account }) : json({ error: out.error }, { status: out.status });
   }
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
-  // حساب في مهلة الحذف أو محذوف، بجلسة ما زالت سارية: لا ينشئ ولا يغيّر شيئًا،
-  // إلا التراجع عن حذفه أو إتمامه
+  // حساب في مهلة الحذف أو محذوف أو موقوف أو جهاز ملغي: نتحقق فورًا قبل أي عملية
+  const finishing = path === '/v1/accounts/restore' || path === '/v1/accounts/delete/commit';
+  const gate = await sessionGate(env, claims, { allowPendingDelete: finishing });
+  if (!gate.ok) return gate.response;
   const state = await lifecycleOf(env, claims.userId);
   if (!state) return json({ error: 'unknown_account' }, { status: 404 });
-  const finishing = path === '/v1/accounts/restore' || path === '/v1/accounts/delete/commit';
-  if (state.lifecycle !== 'ACTIVE' && !finishing) return json({ error: 'account_deleted', state: state.lifecycle }, { status: 410 });
 
   if (path === '/v1/accounts/create') {
     const out = await createAccount(env, now, body);
@@ -539,13 +564,21 @@ async function requireIdentity(request: Request, env: Env, now: number) {
 }
 
 /**
- * جوال معتمد يعتمد جوالًا جديدًا برمزه، من داخل التطبيق. نفس أثر سير «اعتماد
- * جوال»: الرمز مربوط بالجهاز الذي طلبه ويُستهلك مرة. يكفي أي حساب داخل
- * بجهاز موثوق؛ والخطأ في الرمز لا يكشف شيئًا.
+ * اعتماد جوال جديد برمزه من داخل التطبيق:
+ * على الخوادم المؤسَّسة (server_bootstrap) يُسمح للمالك فقط باعتماد الأجهزة الجديدة
+ * لمنع أي عضو من منح جهاز جديد صلاحية الدخول لحساب المالك أو بقية الأعضاء.
  */
 async function approveDeviceCode(request: Request, env: Env, now: number): Promise<Response> {
   const claims = await requireIdentity(request, env, now);
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
+  const gate = await sessionGate(env, claims);
+  if (!gate.ok) return gate.response;
+  const bootstrapped = await env.DB.prepare('SELECT 1 AS ok FROM server_bootstrap WHERE id = 1')
+    .first<{ ok: number }>()
+    .catch(() => null);
+  if (bootstrapped && gate.badge !== 'owner') {
+    return json({ error: 'forbidden' }, { status: 403 });
+  }
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const code = normalizeDeviceCode(body?.['code']);
   if (!code) return json({ approved: false, error: 'code_invalid' }, { status: 400 });
@@ -563,6 +596,8 @@ async function approveDeviceCode(request: Request, env: Env, now: number): Promi
 async function pendingDevices(request: Request, env: Env, now: number): Promise<Response> {
   const claims = await requireIdentity(request, env, now);
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
+  const gate = await sessionGate(env, claims);
+  if (!gate.ok) return gate.response;
   const row = await env.DB.prepare(
     'SELECT COUNT(*) AS n FROM device_requests WHERE approved_at IS NULL AND consumed_at IS NULL AND expires_at > ?',
   )
@@ -699,6 +734,15 @@ export default {
       }
 
       // Together قبل البوابة العامة: WebSocket المتصفح يحمل التوكن بروتوكولًا فرعيًا لا ترويسة
+      if (path.startsWith('/v1/together/')) {
+        const tClaims = await requireIdentity(request, env, now);
+        if (tClaims) {
+          const tGate = await sessionGate(env, tClaims);
+          if (!tGate.ok) {
+            return new Response(tGate.response.body, { status: tGate.response.status, headers: { ...JSON_HEADERS, ...cors } });
+          }
+        }
+      }
       const together = await togetherRoute(path, request, env, now);
       if (together) {
         if (together.status === 101) return together;
