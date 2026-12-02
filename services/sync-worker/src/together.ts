@@ -267,8 +267,9 @@ export async function togetherRoute(path: string, request: Request, env: Env, no
   const profile = await env.DB.prepare(
     `SELECT a.username, p.display_name, p.avatar_key
        FROM accounts a LEFT JOIN profiles p USING (user_id)
-      WHERE a.user_id = ? AND a.lifecycle = 'ACTIVE'`,
-  ).bind(claims.userId).first<Profile>();
+       JOIN trusted_devices t ON t.user_id = a.user_id AND t.device_id = ?
+      WHERE a.user_id = ? AND a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL AND t.revoked_at IS NULL`,
+  ).bind(claims.deviceId, claims.userId).first<Profile>();
   if (!profile) return json({ error: 'account_deleted' }, 410);
 
   if (path === '/v1/together/rooms' && request.method === 'POST') {

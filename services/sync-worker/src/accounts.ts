@@ -147,7 +147,7 @@ export type CreateResult =
   | { ok: true; account: { userId: string; username: string; displayName: string; avatarKey: string | null } }
   | { ok: false; status: number; error: 'bad_username' | 'bad_name' | 'username_taken' | 'limit_reached' };
 
-export async function createAccount(env: Env, now: number, input: Record<string, unknown> | null): Promise<CreateResult> {
+export async function createAccount(env: Env, now: number, input: Record<string, unknown> | null, creator?: { userId: string; deviceId: string }): Promise<CreateResult> {
   const username = normalizeUsername(input?.['username']);
   if (!username) return { ok: false, status: 400, error: 'bad_username' };
   const displayName = typeof input?.['displayName'] === 'string' ? input['displayName'].trim().replace(/\s+/g, ' ') : '';
@@ -172,15 +172,15 @@ export async function createAccount(env: Env, now: number, input: Record<string,
     ).bind(userId, displayName, avatarKey, rev, userId),
     env.DB.prepare(`INSERT INTO presence (user_id, status, beat_at) SELECT ?, 'OFFLINE', 0 WHERE ${exists}`).bind(userId, userId),
     env.DB.prepare(`INSERT INTO settings (user_id, data, field_revs, rev) SELECT ?, '{}', '{}', ? WHERE ${exists}`).bind(userId, rev, userId),
-    // نفس نموذج الاعتماد الحالي: الجهاز المعتمد يثق بكل حسابات المجموعة، فالحساب
-    // الجديد يُفتح من كل جهاز معتمد الآن بلا اعتماد جديد
-    env.DB.prepare(
+    // Only the actual creating device inherits trust for the new account.
+    ...(creator ? [env.DB.prepare(
       `INSERT OR IGNORE INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-       SELECT device_id, ?, MAX(credential_hash), ?, ?, NULL
-         FROM trusted_devices
-        WHERE revoked_at IS NULL AND ${exists}
-        GROUP BY device_id`,
-    ).bind(userId, now, now, userId),
+       SELECT t.device_id, ?, t.credential_hash, ?, ?, NULL
+         FROM trusted_devices t JOIN accounts a ON a.user_id = t.user_id
+        WHERE t.device_id = ? AND t.user_id = ? AND t.revoked_at IS NULL
+          AND a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL
+          AND EXISTS (SELECT 1 FROM accounts WHERE user_id = ?)`,
+    ).bind(userId, now, now, creator.deviceId, creator.userId, userId)] : []),
   ]);
 
   const created = await env.DB.prepare('SELECT 1 AS ok FROM accounts WHERE user_id = ?').bind(userId).first<{ ok: number }>();

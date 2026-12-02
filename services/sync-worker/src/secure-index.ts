@@ -258,12 +258,12 @@ async function claimDevice(request: Request, env: Env, now: number): Promise<Res
   }
   const credentialHash = await hashDeviceSecret(deviceCredential, env.VANTARA_DEVICE_PEPPER);
   const approved = await env.DB.prepare(
-    `SELECT code_hash FROM device_requests
+    `SELECT code_hash, approved_user_id FROM device_requests
       WHERE device_id = ? AND credential_hash = ? AND approved_at IS NOT NULL
         AND consumed_at IS NULL AND expires_at > ?`,
   )
     .bind(deviceId, credentialHash, now)
-    .first<{ code_hash: string }>();
+    .first<{ code_hash: string; approved_user_id: string | null }>();
   if (!approved) {
     const pending = await env.DB.prepare(
       `SELECT 1 AS ok FROM device_requests
@@ -280,9 +280,13 @@ async function claimDevice(request: Request, env: Env, now: number): Promise<Res
     .run();
   if ((consumed.meta.changes ?? 0) !== 1) return json({ paired: false, pending: false });
 
-  const accounts = (
-    await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'ACTIVE' ORDER BY created_at").all<{ user_id: string }>()
-  ).results;
+  // In-app approval is always account-scoped. NULL is reserved for explicit
+  // legacy operator approvals from the out-of-band administration tool.
+  const accounts = approved.approved_user_id
+    ? (await env.DB.prepare("SELECT user_id FROM accounts WHERE user_id = ? AND lifecycle = 'ACTIVE' AND suspended_at IS NULL")
+        .bind(approved.approved_user_id).all<{ user_id: string }>()).results
+    : (await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'ACTIVE' AND suspended_at IS NULL ORDER BY created_at")
+        .all<{ user_id: string }>()).results;
   if (accounts.length === 0) return json({ error: 'no_accounts' }, { status: 409 });
   await env.DB.batch(
     accounts.map((account) =>
@@ -309,7 +313,7 @@ async function claimDevice(request: Request, env: Env, now: number): Promise<Res
  * ANDROID_ID هنا معرّف استرجاع لا سرّ مصادقة عام: لا نقبل UUID المتصفح أو أي
  * قيمة حرة، ولا نحيي صفوفًا ألغاها المستخدم صراحةً.
  */
-async function recoverDevice(request: Request, env: Env, now: number): Promise<Response> {
+async function recoverDevice(request: Request, _env: Env, _now: number): Promise<Response> {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'].toLowerCase() : '';
   const deviceCredential = body?.['deviceCredential'];
@@ -317,18 +321,10 @@ async function recoverDevice(request: Request, env: Env, now: number): Promise<R
     return json({ error: 'bad_request' }, { status: 400 });
   }
 
-  const credentialHash = await hashDeviceSecret(deviceCredential, env.VANTARA_DEVICE_PEPPER);
-  const rotated = await env.DB.prepare(
-    `UPDATE trusted_devices
-        SET credential_hash = ?, last_used_at = ?
-      WHERE device_id = ? AND revoked_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM account_passwords pw WHERE pw.user_id = trusted_devices.user_id)`,
-  )
-    .bind(credentialHash, now, deviceId)
-    .run();
-
-  const accounts = Number(rotated.meta.changes ?? 0);
-  return json({ recovered: accounts > 0, accounts });
+  // ANDROID_ID identifies a device but cannot authenticate possession.
+  // Existing credentials remain untouched; use explicit account/device approval
+  // or the authenticated trust-recovery flow instead.
+  return json({ recovered: false, accounts: 0, error: 'recovery_proof_required' }, { status: 403 });
 }
 
 async function issueSession(request: Request, env: Env, now: number): Promise<Response> {
@@ -461,18 +457,19 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
 }
 
 /** جهاز معتمد الآن لحساب واحد على الأقل من المجموعة (credential صحيح وغير ملغى). */
-async function trustedDevice(env: Env, body: Record<string, unknown> | null): Promise<boolean> {
+async function trustedDevice(env: Env, body: Record<string, unknown> | null): Promise<{ userId: string; deviceId: string } | null> {
   const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'] : '';
   const credential = body?.['deviceCredential'];
-  if (deviceId.length < 8 || !validSecretPart(credential)) return false;
+  if (deviceId.length < 8 || !validSecretPart(credential)) return null;
   const hash = await hashDeviceSecret(credential, env.VANTARA_DEVICE_PEPPER);
   const row = await env.DB.prepare(
-    `SELECT 1 AS ok FROM trusted_devices t JOIN accounts a USING (user_id)
-      WHERE t.device_id = ? AND t.credential_hash = ? AND t.revoked_at IS NULL AND a.lifecycle = 'ACTIVE' LIMIT 1`,
+    `SELECT t.user_id FROM trusted_devices t JOIN accounts a USING (user_id)
+      WHERE t.device_id = ? AND t.credential_hash = ? AND t.revoked_at IS NULL AND a.lifecycle = 'ACTIVE'
+        AND a.suspended_at IS NULL LIMIT 1`,
   )
     .bind(deviceId, hash)
-    .first<{ ok: number }>();
-  return Boolean(row);
+    .first<{ user_id: string }>();
+  return row ? { userId: row.user_id, deviceId } : null;
 }
 
 async function sessionGate(
@@ -481,20 +478,20 @@ async function sessionGate(
   { allowPendingDelete = false } = {},
 ): Promise<{ ok: true; badge: string | null } | { ok: false; response: Response }> {
   const gate = await env.DB.prepare(
-    `SELECT a.lifecycle, a.suspended_at, a.badge, t.revoked_at
+    `SELECT a.lifecycle, a.suspended_at, a.badge, t.revoked_at, t.device_id AS trusted_device_id
        FROM accounts a
        LEFT JOIN trusted_devices t ON t.device_id = ? AND t.user_id = a.user_id
       WHERE a.user_id = ?`,
   )
     .bind(claims.deviceId, claims.userId)
-    .first<{ lifecycle: string; suspended_at: number | null; badge: string | null; revoked_at: number | null }>();
-  if (!gate || (!allowPendingDelete && gate.lifecycle !== 'ACTIVE')) {
+    .first<{ lifecycle: string; suspended_at: number | null; badge: string | null; revoked_at: number | null; trusted_device_id: string | null }>();
+  if (!gate || (gate.lifecycle !== 'ACTIVE' && !(allowPendingDelete && gate.lifecycle === 'PENDING_DELETE'))) {
     return { ok: false, response: json({ error: 'account_deleted', state: gate?.lifecycle ?? null }, { status: 410 }) };
   }
   if (gate.suspended_at != null) {
     return { ok: false, response: json({ error: 'account_suspended' }, { status: 403 }) };
   }
-  if (gate.revoked_at != null) {
+  if (!gate.trusted_device_id || gate.revoked_at != null) {
     return { ok: false, response: json({ error: 'device_revoked' }, { status: 401 }) };
   }
   return { ok: true, badge: gate.badge ?? null };
@@ -507,9 +504,12 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const claims = await requireIdentity(request, env, now);
   // «+» في شاشة «من يتابع؟» قبل أي دخول: يكفي إثبات جهاز معتمد لحساب قائم
-  if (!claims && path === '/v1/accounts/create' && (await trustedDevice(env, body))) {
-    const out = await createAccount(env, now, body);
-    return out.ok ? json({ account: out.account }) : json({ error: out.error }, { status: out.status });
+  if (!claims && path === '/v1/accounts/create') {
+    const creator = await trustedDevice(env, body);
+    if (creator) {
+      const out = await createAccount(env, now, body, creator);
+      return out.ok ? json({ account: out.account }) : json({ error: out.error }, { status: out.status });
+    }
   }
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
   // حساب في مهلة الحذف أو محذوف أو موقوف أو جهاز ملغي: نتحقق فورًا قبل أي عملية
@@ -520,7 +520,7 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
   if (!state) return json({ error: 'unknown_account' }, { status: 404 });
 
   if (path === '/v1/accounts/create') {
-    const out = await createAccount(env, now, body);
+    const out = await createAccount(env, now, body, claims);
     return out.ok ? json({ account: out.account }) : json({ error: out.error }, { status: out.status });
   }
   if (path === '/v1/pin') {
@@ -584,10 +584,10 @@ async function approveDeviceCode(request: Request, env: Env, now: number): Promi
   if (!code) return json({ approved: false, error: 'code_invalid' }, { status: 400 });
   const codeHash = await hashDeviceSecret(`device-code:${code}`, env.VANTARA_DEVICE_PEPPER);
   const result = await env.DB.prepare(
-    `UPDATE device_requests SET approved_at = ?
+    `UPDATE device_requests SET approved_at = ?, approved_user_id = ?
       WHERE code_hash = ? AND approved_at IS NULL AND consumed_at IS NULL AND expires_at > ?`,
   )
-    .bind(now, codeHash, now)
+    .bind(now, claims.userId, codeHash, now)
     .run();
   return json({ approved: (result.meta.changes ?? 0) === 1 });
 }
@@ -774,23 +774,8 @@ export default {
       if (!claims) return json({ error: 'unauthorized' }, { status: 401 }, cors);
       // فحص واحد مفهرس بالمفتاح الأساسي: يرفض الحساب المحذوف أو الموقوف أو الجهاز الملغي فورًا
       // دون انتظار انتهاء صلاحية التوكن (15 دقيقة) وبنفس كلفة استعلام واحد فقط.
-      const gate = await env.DB.prepare(
-        `SELECT a.lifecycle, a.suspended_at, t.revoked_at
-           FROM accounts a
-           LEFT JOIN trusted_devices t ON t.device_id = ? AND t.user_id = a.user_id
-          WHERE a.user_id = ?`,
-      )
-        .bind(claims.deviceId, claims.userId)
-        .first<{ lifecycle: string; suspended_at: number | null; revoked_at: number | null }>();
-      if (!gate || gate.lifecycle === 'DELETED') {
-        return json({ error: 'account_deleted', state: gate?.lifecycle ?? null }, { status: 410 }, cors);
-      }
-      if (gate.suspended_at != null) {
-        return json({ error: 'account_suspended' }, { status: 403 }, cors);
-      }
-      if (gate.revoked_at != null) {
-        return json({ error: 'device_revoked' }, { status: 401 }, cors);
-      }
+      const gate = await sessionGate(env, claims);
+      if (!gate.ok) return new Response(gate.response.body, { status: gate.response.status, headers: { ...JSON_HEADERS, ...cors } });
 
       if (path === '/v1/latest/collector-policy' && request.method === 'GET') {
         return json(await collectorPolicy(env), {}, cors);

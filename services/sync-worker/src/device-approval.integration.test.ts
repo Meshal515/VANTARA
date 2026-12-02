@@ -73,7 +73,7 @@ describe('approving a new phone by the code on its screen', () => {
     expect(((await (await post(env, '/v1/device/claim', phone)).json()) as { paired: boolean }).paired).toBe(true);
   });
 
-  it('rotates the credential after reinstall only for an already-trusted stable Android id', async () => {
+  it('never rotates credentials from Android ID alone after reinstall', async () => {
     const { env, db } = testEnv();
     const installed = { deviceId: 'android:0123456789abcdef', deviceCredential: 'credential-before-reinstall-000001' };
 
@@ -85,10 +85,10 @@ describe('approving a new phone by the code on its screen', () => {
     expect((await post(env, '/v1/session', { userId: ME, ...reinstalled })).status).toBe(401);
 
     const recovered = await post(env, '/v1/device/recover', reinstalled);
-    expect(recovered.status).toBe(200);
-    expect(await recovered.json()).toEqual({ recovered: true, accounts: 3 });
-    expect((await post(env, '/v1/session', { userId: ME, ...reinstalled })).status).toBe(200);
-    expect((await post(env, '/v1/session', { userId: ME, ...installed })).status).toBe(401);
+    expect(recovered.status).toBe(403);
+    expect(await recovered.json()).toMatchObject({ recovered: false, accounts: 0, error: 'recovery_proof_required' });
+    expect((await post(env, '/v1/session', { userId: ME, ...reinstalled })).status).toBe(401);
+    expect((await post(env, '/v1/session', { userId: ME, ...installed })).status).toBe(200);
   });
 
   it('never treats a browser/random device id as reinstall recovery proof', async () => {
@@ -164,7 +164,12 @@ describe('approving a new phone from inside the app', () => {
     expect(await (await authed('/v1/device/approve', { method: 'POST', body: JSON.stringify({ code }) })).json()).toEqual({ approved: false });
     expect(await (await authed('/v1/device/pending')).json()).toEqual({ pending: 0 });
 
-    expect(((await (await post(env, '/v1/device/claim', phone)).json()) as { paired: boolean }).paired).toBe(true);
+    expect(await (await post(env, '/v1/device/claim', phone)).json()).toEqual({ paired: true, accounts: 1 });
     expect((await post(env, '/v1/session', { userId: ME, ...phone })).status).toBe(200);
+    const otherAccounts = db.prepare('SELECT user_id FROM accounts WHERE user_id != ?').all(ME) as { user_id: string }[];
+    expect(otherAccounts.length).toBeGreaterThan(0);
+    for (const other of otherAccounts) {
+      expect((await post(env, '/v1/session', { userId: other.user_id, ...phone })).status).toBe(401);
+    }
   });
 });

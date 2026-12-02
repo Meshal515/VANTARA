@@ -47,7 +47,7 @@ async function setup() {
 }
 
 describe('add account', () => {
-  it('creates a new hidden immutable id, trusts it on every approved device, and lists it', async () => {
+  it('creates an immutable id, trusts only the creating device, and lists it', async () => {
     const { call, tokenFor, list, session, db } = await setup();
     const token = await tokenFor(DAHMI);
     const res = await call('/v1/accounts/create', { username: '@Sara_1', displayName: '  سارة  ', avatarKey: '/icons/avatars/7.webp' }, token);
@@ -61,7 +61,7 @@ describe('add account', () => {
     expect((await list()).limit).toBe(MAX_ACCOUNTS);
     // يُفتح من الجوال والتابلت بلا اعتماد جديد
     expect((await session(account.userId, phone)).res.status).toBe(200);
-    expect((await session(account.userId, tablet)).res.status).toBe(200);
+    expect((await session(account.userId, tablet)).res.status).toBe(401);
     // يصل كل جهاز عبر الفروقات
     const synced = db.prepare('SELECT rev FROM accounts WHERE user_id = ?').get(account.userId) as { rev: number };
     expect(synced.rev).toBeGreaterThan(0);
