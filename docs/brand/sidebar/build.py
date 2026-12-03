@@ -36,6 +36,14 @@ def seg(compact=False, on=0, cls=''):
         for i, (k, t, c) in enumerate(SECTIONS)) + '</div>'
 
 
+def grow(compact=False, on=0):
+    """التحديد ج: القسم المختار يتمدد ويظهر اسمه، والباقي أيقونة ملونة بلا اسم. لا مؤشر ولا خلفية."""
+    return f'<div class="gs{" v" if compact else ""}" role="radiogroup" aria-label="الأقسام">' + ''.join(
+        f'<button class="{"on" if i == on else ""}" role="radio" aria-checked="{str(i == on).lower()}" aria-label="{t}" data-tip="{t}" style="--c:{c}">'
+        f'{ic(k, 20)}<b class="lw"><span>{t}</span></b></button>'
+        for i, (k, t, c) in enumerate(SECTIONS)) + '</div>'
+
+
 def item(k, t, badge, active=False, compact=False):
     icon = '<span class="room">م</span>' if k == 'majlis' else ic(k)
     b = f'<em>{badge}</em>' if badge else ''
@@ -59,7 +67,7 @@ def sidebar(compact=False, phone=False):
             + ('<a class="me"><span class="av">ح</span></a>' if compact else
                f'<a class="me"><span class="av">ح</span><span class="tx"><b>حسابي</b><small>ملفك الشخصي</small></span><button class="ghost" title="تبديل الحساب">{ic("user", 18)}</button></a>')
             + '</div>')
-    return f'<aside class="sb{" compact" if compact else ""}{" phone" if phone else ""}">{head}{seg(compact)}<nav class="scroll">{groups}</nav>{foot}</aside>'
+    return f'<aside class="sb{" compact" if compact else ""}{" phone" if phone else ""}">{head}{grow(compact)}<nav class="scroll">{groups}</nav>{foot}</aside>'
 
 
 def content(cols=6, n=12):
@@ -126,6 +134,24 @@ h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 4p
 /* الجوال: كل البنود ظاهرة حتى إحصائيات المتابعة */
 .sb.phone { gap: 10px; } .sb.phone .it { height: 36px; } .sb.phone .scroll { gap: 8px; } .sb.phone .me { margin-top: 2px; }
 
+/* ═══ (ج) التمدد ═══ */
+.gs { display: flex; gap: 2px; justify-content: flex-start; margin-inline: -2px; }
+.gs button { all: unset; position: relative; flex: none; min-width: 44px; padding-inline: 12px; height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start;
+  border-radius: 12px; cursor: pointer; color: #fff; font-size: 14.5px; font-weight: 700;
+  transition: background-color .2s; }
+.gs button svg { flex: none; color: var(--c); }
+.gs .lw { display: grid; grid-template-columns: 0fr; transition: grid-template-columns .38s cubic-bezier(.22,1,.36,1); }
+.gs .lw span { overflow: hidden; white-space: nowrap; min-width: 0; padding-inline-start: 0; opacity: 0; transition: opacity .16s, padding .38s cubic-bezier(.22,1,.36,1); }
+.gs .on .lw { grid-template-columns: 1fr; }
+.gs .on .lw span { opacity: 1; padding-inline-start: 9px; transition: opacity .22s .12s, padding .38s cubic-bezier(.22,1,.36,1); }
+.gs button:not(.on):hover { background: #141414; }
+.gs button:focus-visible { outline: 2px solid var(--c); outline-offset: 1px; }
+.gs button:not(.on)[data-tip]:hover::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: #1c1c1c; color: #eee; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 7px; white-space: nowrap; pointer-events: none; z-index: 5; }
+.film .gs button, .film .gs .lw, .film .gs span { transition: none !important; }
+.film .gs span { padding-inline-start: 9px; }
+.gs.v { flex-direction: column; } .gs.v .lw { display: none; } .gs.v button { flex: none; width: 48px; height: 44px; }
+.gs.v button:not(.on)[data-tip]:hover::after { top: 50%; left: auto; right: calc(100% + 8px); transform: translateY(-50%); }
+@media (prefers-reduced-motion: reduce) { .gs button, .gs .lw, .gs .lw span { transition: none !important; } }
 /* مطوي */
 .sb.compact { width: 76px; padding: 18px 10px 14px; align-items: center; }
 .sb.compact .brand { padding: 2px 0 4px; }
@@ -158,9 +184,11 @@ html = f'''<!DOCTYPE html>
 <h2>الكمبيوتر</h2>
 <div class="screen desk">{sidebar()}{content()}</div>
 
-<h2>مفتاح الأقسام (أ، المعتمد في النموذج): خط تحت القسم بلونه</h2>
-<div class="row" style="gap:16px">{''.join(f'<div class="sb" style="height:auto;width:300px;border:1px solid #1c1c1c;border-radius:16px">{seg(on=i)}</div>' for i in range(3))}</div>
-<h2>بديل (ب): قطعة محايدة مسطحة تنزلق</h2>
+<h2>(ج) القسم المختار يتمدد ويظهر اسمه، والباقي أيقونة بلونها</h2>
+<div class="row" style="gap:16px">{''.join(f'<div class="sb" style="height:auto;width:300px;border:1px solid #1c1c1c;border-radius:16px">{grow(on=i)}</div>' for i in range(3))}</div>
+<h2>الحركة إطارًا بإطار: من أنمي إلى سينما</h2>
+<div class="row film" style="gap:16px">{''.join(f'<div class="sb" style="height:auto;width:300px;border:1px solid #1c1c1c;border-radius:16px"><div class="gs" style="pointer-events:none">' + ''.join(f'<button style="--c:{c};" class="{"on" if g > .5 else ""}">{ic(k, 20)}<b class="lw" style="grid-template-columns:{g}fr"><span style="opacity:{max(0, g * 2 - 1):.2f}">{t}</span></b></button>' for (k, t, c), g in zip(SECTIONS, (1 - f, 0, f))) + '</div></div>' for f in (0, .35, .7, 1))}</div>
+<h2>(ب) الكبسولة: للمجموعات النصية بلا أيقونات</h2>
 <div class="row" style="gap:16px">{''.join(f'<div class="sb" style="height:auto;width:300px;border:1px solid #1c1c1c;border-radius:16px">{seg(on=i, cls="flat")}</div>' for i in range(3))}</div>
 
 <h2>مطوي (أيقونات فقط) والجوال</h2>
@@ -169,6 +197,9 @@ html = f'''<!DOCTYPE html>
   <div class="phoneframe">{content(cols=2, n=4)}<div class="dim"></div>{sidebar(phone=True)}</div>
 </div>
 </main><script>
+document.querySelectorAll('.gs:not([style])').forEach(g => g.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {{
+  g.querySelectorAll('button').forEach(x => {{ x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }});
+}})));
 document.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => {{
   g.querySelectorAll('button').forEach(x => {{ x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }});
   g.style.setProperty('--i', i); g.style.setProperty('--sc', b.style.getPropertyValue('--c'));
