@@ -19,7 +19,7 @@ Baseline inspected: main@f2fa924c7d8ba090b3c237a3965919a1ae49f40e. Paths are ent
 | Worker auth | services/sync-worker/src/secure-index.ts; accounts.ts; session.ts (same directory) | legacy index.ts, migrations, permission and identity tests |
 | Worker data | services/sync-worker/src/index.ts | domain ownership, D1 migrations and client contract |
 | Android native | android/app/src/main/kotlin/com/vantara/ | targeted Kotlin tests and Capacitor bridge; extensions |
-| Windows native | apps/desktop/main.cjs; apps/desktop/src/services.mjs | IPC security, media host and native engine; tools/build-windows.mjs |
+| Windows native | apps/desktop/main.cjs; apps/desktop/src/services.mjs; apps/desktop/src/torrent-policy.mjs for engine args/order/file selection | IPC security, media host and native engine; tools/build-windows.mjs |
 | PWA shell/cache | apps/web/sw.js; apps/web/pwa/platform.js | scope guard, cache manifest, web fetcher |
 | CI/release | .github/workflows/; tools/repository-safety.test.mjs | tools/repository-compat/scope-guard.mjs; VANTARA-POLICY.md CI section |
 
