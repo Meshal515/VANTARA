@@ -128,3 +128,31 @@ figure { margin: 0; } figcaption { color: #8a8a8a; font-size: 13px; margin-botto
 .stp { flex-wrap: wrap; gap: 10px 14px; } .stp button { font-size: 14px; } .rs { display: block; margin-top: 10px; color: #8a8a8a; font-size: 13.5px; font-weight: 700; }
 .spd { padding-top: 8px; } .rw > svg:first-child { flex: none; color: #f2f2f2; }
 .pv.pc .ac { font-size: 15.5px; padding: 0 12px; }
+/* 04: اللوحة من جهة زرها */
+.pn.sideR { inset-inline-end: auto; inset-inline-start: 10px; animation-name: pnInR; }
+.pn.sideL { inset-inline-start: auto; inset-inline-end: 10px; }
+@keyframes pnInR { from { transform: translateX(28px); opacity: 0; } }
+.pv.pc .pn.sideR { inset-inline-start: 16px; } .pv.pc .pn.sideL { inset-inline-end: 16px; }
+.pv:has(.pn.sideR) .subt { inset-inline-end: 0; inset-inline-start: 380px; } .pv.pc:has(.pn.sideR) .subt { inset-inline-start: 520px; }
+.pv:has(.pn.sideL) .subt { inset-inline-start: 0; }
+.next { inset-inline-end: 22px; }
+
+/* السرعة: عجلة عمودية بإحساس ثلاثي الأبعاد */
+.wheel { position: relative; height: 250px; margin: 6px 0 0; perspective: 520px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
+  -webkit-mask: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+.lens { position: absolute; inset-inline: 18px; top: 50%; height: 64px; margin-top: -32px; border-radius: 16px; background: #1a1a1a; }
+.wi { position: absolute; top: 50%; left: 0; right: 0; height: 64px; margin-top: -32px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  transform: translateY(calc(var(--d) * 50px)) rotateX(calc(var(--d) * -24deg)) scale(calc(1 - (var(--d) * var(--d)) * .07)); transform-style: preserve-3d;
+  color: #5a5a5a; opacity: calc(1 - (var(--d) * var(--d)) * .1); }
+.wi b { font: 800 26px 'Ref Latin', sans-serif; } .wi b i { font-style: normal; font-size: .65em; margin-inline-start: 2px; color: inherit; }
+.wi[style*="--d:0"] { color: #fff; } .wi[style*="--d:0"] b { font-size: 40px; } .wi small { font-size: 13px; color: #9a9a9a; font-weight: 700; }
+.whint { text-align: center; color: #6a6a6a; font-size: 12.5px; margin: 8px 0 0; }
+.pv.pc .wheel { height: 320px; } .pv.pc .wi b { font-size: 30px; } .pv.pc .wi[style*="--d:0"] b { font-size: 48px; }
+
+/* الكمبيوتر: شبكة عمودين وإطارات أكبر وفخامة */
+.gridpc { grid-template-columns: repeat(2, 1280px); }
+.pv.pc .top { top: 32px; inset-inline: 44px; } .pv.pc .ttl b { font-size: 26px; } .pv.pc .bot { inset-inline: 44px; bottom: 30px; }
+.pv.pc .pn { border-radius: 22px; }
+.pv.pc .next { width: 460px; bottom: 34px; inset-inline-end: 44px; } .pv.pc .ns { width: 190px; } .pv.pc .nt b { font-size: 16px; }
+main.doc { max-width: none; }
+.pn.fit { bottom: auto; max-height: calc(100% - 20px); } .pn.fit .pb { padding-bottom: 20px; }

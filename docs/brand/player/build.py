@@ -69,8 +69,9 @@ def frame(inner, kind='phone', dim=False, sub=None):
             f'{subtitle(sub) if sub is not None else ""}{inner}</div>')
 
 
-def panel(title, body, wide=False):
-    return f'<aside class="pn{" wide" if wide else ""}"><header><h2>{title}</h2></header><div class="pb">{body}</div></aside>'
+def panel(title, body, wide=False, side='R', fit=False):
+    """اللوحة تفتح من جهة زرها: أزرار اليمين (الجودة والترجمة والمسارات والسرعة) يمين، وأزرار اليسار (السيرفرات والحلقات) يسار."""
+    return f'<aside class="pn{" wide" if wide else ""}{" fit" if fit else ""} side{side}"><header><h2>{title}</h2></header><div class="pb">{body}</div></aside>'
 
 
 def row(title, sub=None, on=False, tag=None, lead=None):
@@ -100,16 +101,25 @@ def subtitles(tab=0):
 
 def audio():
     lst = row('اليابانية', 'الأصلي · ستيريو', True) + row('العربية', 'مدبلج · ستيريو') + row('الإنجليزية', 'مدبلج · أحادي')
-    return panel('المسارات', f'<div class="lst solo">{lst}</div>')
+    return panel('المسارات', f'<div class="lst solo">{lst}</div>', fit=True)
 
 
 def quality():
     lst = row('تلقائي', 'يختار حسب سرعة الشبكة', True) + row('1080p') + row('720p') + row('480p')
-    return panel('الجودة', f'<div class="lst solo">{lst}</div>')
+    return panel('الجودة', f'<div class="lst solo">{lst}</div>', fit=True)
 
 
-def speed():
-    return panel('السرعة', f'<div class="spd">{seg(["0.5", "0.75", "عادية", "1.25", "1.5", "2"], 2, "big")}</div>')
+SPEEDS = ['0.5', '0.75', '1', '1.25', '1.5', '1.75', '2']
+
+
+def speed(cur=2):
+    """عجلة عمودية: المختار في المنتصف كبير وبارز، وما فوقه وتحته يميل ويبهت كأسطوانة، وتدور بلا نهاية (بعد 2 يرجع 0.5)."""
+    n = len(SPEEDS)
+    items = []
+    for d in range(-3, 4):
+        v = SPEEDS[(cur + d) % n]
+        items.append(f'<span class="wi" style="--d:{d}"><b dir="ltr">{v}<i>×</i></b>{"<small>عادية</small>" if v == "1" and d == 0 else ""}</span>')
+    return panel('السرعة', f'<div class="wheel"><span class="lens"></span>{"".join(items)}</div><p class="whint">اسحب للأعلى أو للأسفل</p>', fit=True)
 
 
 def more():
@@ -117,7 +127,7 @@ def more():
     lst = (row('تخطي المقدمة والنهاية', 'تلقائي للمقدمة · يدوي للنهاية', lead=ic('nexttrack', 20)) + row('قفل الشاشة', 'يمنع اللمس العارض أثناء المشاهدة', lead=ic('lock', 20))
            + row('رشّح الحلقة لصديق', 'تصله في المجلس ويفتحها من عنده', lead=ic('friends', 20)) + row('الشبكة', 'Sakura · 18 Mbps', lead=ic('server', 20))
            + row('تسخين كامل على باقة الجوال', 'مطفأ: على Wi-Fi يعمل دائمًا', lead=ic('download', 20)))
-    return panel('المزيد', f'<div class="lst solo">{lst}</div>{nxt}')
+    return panel('المزيد', f'<div class="lst solo">{lst}</div>{nxt}', side='L')
 
 
 def episodes(wide=False):
@@ -131,7 +141,7 @@ def episodes(wide=False):
                      f'{f"<span class=pg><i style=width:{prog}%></i></span>" if prog else ""}</span>'
                      f'<span class="et"><b>{n}</b><bdi dir="ltr">{e["title"]}</bdi><small>{e["min"]} د</small>{tag}</span></button>')
     body = f'{seg(["الموسم 1", "الموسم 2", "الفيلم 0"], 0, "big")}<div class="eps">{"".join(cards)}</div>'
-    return panel('الحلقات', body, wide)
+    return panel('الحلقات', body, wide, side='L')
 
 
 def servers():
@@ -142,7 +152,7 @@ def servers():
     body = ('<button class="best">' + ic('playtri', 16) + '<span>شغّل الأفضل</span></button>'
             + '<h4 class="grp">جاهز</h4>' + s('Sakura', '1080p', 'مباشر', True, True) + s('Kitsune', '1080p', 'تورنت', True, fast=True) + s('Hikari', '720p', 'مباشر', True)
             + '<h4 class="grp">يتجهّز</h4>' + s('Raijin', '1080p', 'تورنت', False) + s('Mizu', '480p', 'مباشر', False))
-    return panel('السيرفرات', body)
+    return panel('السيرفرات', body, side='L')
 
 
 def next_card():
@@ -171,16 +181,22 @@ PH = [
 ]
 PC = [
     ('الكمبيوتر: عناصر التحكم', frame(controls, 'pc')),
-    ('الكمبيوتر: الترجمة', frame(subtitles(0), 'pc', dim=True)),
-    ('الكمبيوتر: الحلقات', frame(episodes(True), 'pc', dim=True)),
+    ('الكمبيوتر: الترجمة · اختيارها', frame(subtitles(0), 'pc', dim=True)),
     ('الكمبيوتر: الترجمة · الضبط', frame(subtitles(1), 'pc', dim=True, sub='big')),
+    ('الكمبيوتر: المسارات', frame(audio(), 'pc', dim=True)),
+    ('الكمبيوتر: السرعة', frame(speed(), 'pc', dim=True)),
+    ('الكمبيوتر: الجودة', frame(quality(), 'pc', dim=True)),
+    ('الكمبيوتر: الحلقات', frame(episodes(True), 'pc', dim=True)),
+    ('الكمبيوتر: السيرفرات', frame(servers(), 'pc', dim=True)),
+    ('الكمبيوتر: المزيد', frame(more(), 'pc', dim=True)),
+    ('الكمبيوتر: نهاية الحلقة', frame(next_card(), 'pc')),
 ]
 
 CSS = (HERE / 'player.css').read_text()
 html = f'''<!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VANTARA — المشغّل</title><style>{CSS}</style></head><body><main class="doc">
-<h1>المشغّل: نموذج 03</h1>
+<h1>المشغّل: نموذج 04</h1>
 <p>نظيف وهادئ: أبيض على الصورة، بلا دوائر ولا كبسولات. الأزرار بأسمائها، وزر التشغيل مثلث العائلة بفراغ على شكله. الأقسام لوحة جانبية صلبة تنزلق بهدوء، والصورة تبقى ظاهرة. الترتيب كالأصل: الترجمة (اختيارها وضبطها)، والمسارات (الصوت فقط)، والجودة، والسرعة، والقفل، والحلقات، والسيرفرات، والمزيد. مسارات الترجمة باللغة أولًا، والعربية أولها.</p>
 <h2>الجوال بالعرض</h2>
 <div class="grid">{"".join(f'<figure><figcaption>{t}</figcaption>{x}</figure>' for t, x in PH)}</div>

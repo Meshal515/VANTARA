@@ -227,12 +227,12 @@ def _seek():
     return unary_union([ring, head])
 
 
-def seekfwd():
-    # قرار المالك: كان السهمان معكوسين. التقديم سهم مع عقارب الساعة
+def seekback():
+    # الرجوع: عكس عقارب الساعة، رأس السهم أعلى اليسار. التقديم مرآته: مع عقارب الساعة، رأسه أعلى اليمين
     return _seek()
 
 
-def seekback():
+def seekfwd():
     return mirror(_seek())
 
 
