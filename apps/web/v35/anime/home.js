@@ -1,0 +1,106 @@
+// Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
+// Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
+import { glyph } from '../icons.js';
+import { meccaDay } from '../../lib/anime-meta.js';
+import { report as reportUpdate } from '../../lib/update-engine.js';
+import { episodeStill, loadAnimeArt } from '../../lib/anime-art.js';
+import { moreButton } from '../watch-menu.js';
+import { createAnimeToday } from '../anime-today.js';
+
+export function createAnimeHome($ctx) {
+  const { button, centerInStrip, clock12, currentUser, dayLabel, deps, el, emptyBox, episodeCard, genreAr, genreRail, heroMemory, image, isMovie, localWatch, minutesLeft, openAnime, openContinueMenu, openLibrary, posterCard, q, rail, seriesBackdrop, signedIn, unitLabel } = $ctx;
+  // live: openCollection
+
+  // ───────────── الرئيسية ─────────────
+
+  const watching = () => {
+    const entries = new Map(Object.values(localWatch()).filter((w) => w?.id && w.episode).map((w) => [String(w.id), w]));
+    // The owner's server history survives reinstall and is visible on every device.
+    // A local position is useful for resume, but never stands in for another user's data.
+    if (signedIn()) for (const row of deps.sync.rows('work_views', (r) => r.user_id === currentUser() && !r.removed && r.series_ref?.startsWith('anime:'))) {
+      const rawId = row.series_ref.slice(6);
+      const id = rawId.startsWith("addon-") ? rawId : Number(rawId);
+      const episode = Number(row.chapter_number ?? /\d+(?:\.\d+)?/.exec(row.chapter_label ?? '')?.[0]);
+      if ((!String(id).startsWith("addon-") && !Number.isFinite(id)) || !Number.isFinite(episode) || episode <= 0) continue;
+      const old = entries.get(String(id));
+      if (old && old.at >= row.viewed_at) continue;
+      entries.set(String(id), {
+        id, episode, at: row.viewed_at, title: row.series_title ?? old?.title ?? `#${id}`,
+        poster: row.cover_url ?? old?.poster ?? null, episodes: old?.episodes ?? {},
+        format: row.chapter_label === 'الفيلم' ? 'MOVIE' : old?.format ?? null,
+      });
+    }
+    return [...entries.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  };
+
+  const HOME_HISTORY = 10;
+
+  let todayKit = null;
+
+  const today = () => (todayKit ??= createAnimeToday({ el, image, glyph, unitLabel, isMovie, openAnime, loadAnimeArt, episodeStill, clock12, meccaDay, dayLabel, minutesLeft, moreButton, openContinueMenu, genreAr, centerInStrip, heroMemory, seriesBackdrop }));
+
+  function renderHome(data) {
+    const blocks = el('div', 'an-home');
+    // التصميم المعتمد: البنر من جدول اليوم، ثم تابع المشاهدة، ثم جدول الأسبوع (anime-today.js)
+    const hero = data.week?.length ? today().todayHero(data.week) : null;
+    if (hero) blocks.append(hero);
+    const air = data.week?.length ? today().schedule(data.week, Date.now(), { more: deps.openUpdates ? () => deps.openUpdates('anime') : null }) : null;
+    if (!air && data.trending?.length) blocks.append(rail('رائج الآن', { items: data.trending.slice(0, 12), card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'trending' }) }));
+    const cont = watching();
+    if (cont.length) blocks.append(rail('تابع المشاهدة', { cls: 'an-rail--history ah-cw-rail', items: cont.slice(0, HOME_HISTORY), card: (w) => today().continueCard(w), more: () => openLibrary('history') }));
+    if (air) blocks.append(air);
+    // «حلقات جديدة» صارت داخل جدول البث (أمس واليوم)؛ تبقى شريطًا فقط لمحفوظ قديم بلا جدول
+    if (!air && data.latest?.length) blocks.append(rail('حلقات جديدة', { sub: 'نزلت هذا الأسبوع', cls: 'an-rail--wide', items: data.latest.slice(0, 16), card: episodeCard, more: deps.openUpdates ? () => deps.openUpdates('anime') : undefined }));
+    if (data.season?.length) {
+      const top = data.season.slice(0, 10);
+      blocks.append(rail('الأفضل هذا الموسم', { sub: `موسم ${data.seasonName}`, cls: 'an-rail--top', items: top, card: (m) => posterCard(m, { rank: top.indexOf(m) + 1 }), more: () => $ctx.openCollection({ kind: 'season' }) }));
+    }
+    blocks.append(genreRail());
+    if (data.trending?.length) blocks.append(rail('رائج هذا الأسبوع', { items: data.trending, card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'trending', title: 'رائج هذا الأسبوع' }) }));
+    if (data.popular?.length) blocks.append(rail('الأشهر على الإطلاق', { items: data.popular, card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'popular' }) }));
+    if (data.top?.length) blocks.append(rail('الأعلى تقييمًا', { items: data.top, card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'top' }) }));
+    blocks.append(el('p', 'an-credit', 'بيانات الأعمال من AniList · التشغيل من المصادر العربية'));
+    q('animeHome').replaceChildren(blocks);
+    return blocks;
+  }
+
+  function renderSkeleton() {
+    const box = el('div', 'an-home');
+
+    for (const wide of [true, false]) {
+      const r = el('section', `an-rail${wide ? ' an-rail--wide' : ''}`);
+      const head = el('div', 'an-rail-head');
+      head.append(el('span', 'an-skel an-skel-line'));
+      const strip = el('div', 'an-strip');
+      for (let i = 0; i < 5; i++) strip.append(el('div', `an-skel ${wide ? 'an-skel-wide' : 'an-skel-poster'}`));
+      r.append(head, strip);
+      box.append(r);
+    }
+    q('animeHome').replaceChildren(box);
+  }
+
+  function renderError(retry) {
+    const box = emptyBox('offline', 'تعذّر جلب الأنمي', 'تحقّق من الاتصال ثم أعد المحاولة.');
+    box.append(button('an-btn an-btn--primary', 'أعد المحاولة', retry));
+    q('animeHome').replaceChildren(box);
+  }
+
+  // ‹2› stateful statements in between stay in anime.js
+  /** مجسّ Update Engine: حلقات AniList (بوقت بثها الحقيقي إن وُجد). */
+  function senseAnime(list) {
+    for (const m of list) {
+      if (!m?.id || !(m.episode > 0)) continue;
+      reportUpdate({
+        work: `anime:${m.id}`,
+        section: 'anime',
+        kind: 'episode',
+        title: m.title,
+        cover: m.poster ?? m.posterSmall ?? null,
+        source: { s: 'anilist' },
+        units: [{ number: m.episode, ...(m.airedAt ? { publishedAt: m.airedAt } : {}) }],
+      });
+    }
+  }
+
+  return { renderError, renderHome, renderSkeleton, senseAnime, today, watching };
+}

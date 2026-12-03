@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { featureSource } from '../test-support/feature-source.js';
 import { parseHTML } from 'linkedom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { episodeStill } from '../lib/anime-art.js';
 
 // بطل صفحة عمل الأنمي: يُحسم المصدر النهائي قبل العرض (لا أولي ثم ثانٍ ثم نهائي)، وتلاشٍ واحد على الأكثر.
 // نفس طريقة anime-hero-scheduler.test.js: تشغيل paintHero الحقيقي على حدود الصور والـDOM.
-const source = readFileSync(new URL('./anime.js', import.meta.url), 'utf8');
+const source = featureSource(new URL('./anime.js', import.meta.url));
 const a = source.indexOf('  function paintHero(');
 const b = source.indexOf('  async function seriesBackdrop(', a);
 const make = new Function('state', 'artOf', 'resumePoint', 'heroPlan', 'episodeStill', 'heroMemory', 'seriesBackdrop', 'paintLook', 'settleWork', `${source.slice(a, b)}; return paintHero;`);

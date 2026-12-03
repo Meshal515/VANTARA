@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { featureSource } from '../test-support/feature-source.js';
 import { readFileSync } from 'node:fs';
 
-const js = readFileSync(new URL('./reader.js', import.meta.url), 'utf8');
+const js = featureSource(new URL('./reader.js', import.meta.url));
 const css = readFileSync(new URL('./reader.css', import.meta.url), 'utf8');
 const scrub = js.slice(js.indexOf('function bindScrub()'), js.indexOf('const activeClock'));
 

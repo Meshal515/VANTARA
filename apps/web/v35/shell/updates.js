@@ -1,0 +1,362 @@
+// Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
+// Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { glyph } from '../icons.js';
+import { available, browse, browseLive, isAdult, canonicalEventWorks, mergeWorkPages, withUpdateSources } from '../works.js';
+import { coverCandidates } from '../covers.js';
+import { countLabel } from '../plural.js';
+import { createFeedSnapshot } from '../feed-snapshot.js';
+import { stripIn } from '../motion.js';
+import { canonicalRefOf } from '../../lib/manga-alias-store.js';
+import { latestGroups, mountTimeline } from '../updates-view.js';
+
+export function createUpdates(ctx) {
+  const { GENRES, el, emptyState, genreAr, globalPopular, latestFirstPage, mountImage, openAnimeRef, openCategories, openCinemaRef, openCollection, openWork, renderGrid, renderHome, root, showAddMangaSource, showPage, skeletonCards, sweepLatest, titleOf, toast, uniqueById, workFromRef, writeJson } = ctx;
+  // live: currentPage, q, searchTerm, searches, state, unifiedView, updatesAskedAt
+
+  // ───────────────────────── آخر التحديثات (Update Engine) ─────────────────────────
+  // خط زمني ثابت من ذاكرة VANTARA لكل قسم: نفس الشاشة ونفس السلوك، بلون القسم.
+
+  const UPDATE_TITLES = { manga: 'آخر التحديثات', anime: 'حلقات جديدة', cinema: 'آخر التحديثات' };
+
+  function openUpdates(section) {
+    ctx.state.collection = { kind: 'updates', page: 0, hasNext: false, items: [], genre: null };
+    ctx.q('collectionTitle').textContent = UPDATE_TITLES[section] ?? 'آخر التحديثات';
+    ctx.q('collectionMore').hidden = true;
+    showPage('collection');
+    if (section === 'manga') void sweepLatest({ minGap: 3 * 60_000 });
+    mountTimeline(ctx.q('collectionGrid'), timelineOptions(section, () => ctx.currentPage() === 'collection' && ctx.state.collection?.kind === 'updates' && root.dataset.section === section));
+  }
+
+  /**
+   * إعدادات الخط الزمني لقسم: صفحة التحديثات في كل قسم، وألسنة الأقسام في «آخر التحديثات» الموحد (#323 O-2:
+   * الأقدم بالتحميل من الخادم، لا أول دفعة فقط). خط واحد وسلوك واحد.
+   */
+  function timelineOptions(section, visible, include = undefined) {
+    return {
+      section,
+      el,
+      include,
+      canonical: section === 'manga' ? canonicalEventWorks : null,
+      mountCover: (art, g) => void mountImage(art, g.section === 'manga' ? workOfEvent(g) : workFromRef(g.work, g.title, g.cover)),
+      visible,
+      image: (src) => {
+        const img = new Image();
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.className = 'up-img';
+        img.onload = () => img.classList.add('loaded');
+        img.src = src;
+        return img;
+      },
+      open: (g) => openUpdate(g),
+      empty: () => {
+        const box = el('div');
+        emptyState(box, {
+          icon: 'clock',
+          title: 'VANTARA يراقب المصادر',
+          text: 'أول ما يظهر جديد في أي مصدر — من قائمته أو صفحة العمل أو البحث — يُسجَّل هنا بوقته الحقيقي ويبقى.',
+          action: section === 'manga' ? { label: 'في المصادر الآن', icon: 'flame', run: () => void openCollection('sourcesNow') } : null,
+        });
+        return box;
+      },
+    };
+  }
+
+  /** عمل مانجا من حدث: من الحساب إن عُرف، وإلا من مصادر الحدث نفسها. */
+  function workOfEvent(g) {
+    const base = withUpdateSources(workFromRef(g.work,g.title,g.cover),g);
+    // غلاف الحدث مرشّحٌ دائمًا بعد غلاف العمل: غلافٌ محفوظ قديم لا يُسقط البطاقة إلى حرف
+    if (g.cover && base.bannerImage !== g.cover && !coverCandidates(base).some((c) => c.url === g.cover)) base.bannerImage = g.cover;
+    return { ...base, _latestChapter: { chapterNumber: g.high }, _updateAt: g.at, _updatePublishedAt: g.publishedAt, _newCount: g.events?.length ?? 1 };
+  }
+
+  function openUpdate(g) {
+    if (g.section === 'anime') return openAnimeRef(g.work, { title: g.title, cover: g.cover });
+    if (g.section === 'cinema') return openCinemaRef(g.kind === 'movie' ? g.work : `${g.work}:${g.season ?? 1}`, { title: g.title, cover: g.cover });
+    // Keep the familiar work screen; a cached row must never auto-open before
+    // its current provider has responded. The target only forces fresh discovery.
+    void openWork(workOfEvent(g),{expectedChapter:Number.isFinite(g.high)?g.high:null,readLanguage:'ar'});
+  }
+
+  // ‹2› stateful statements in between stay in shell.js
+  async function refreshHomeUpdates() {
+    if (Date.now() - ctx.updatesAskedAt < 120_000) return;
+    ctx.updatesAskedAt = Date.now();
+    const groups = await latestGroups('manga', 14, canonicalEventWorks).catch(() => null);
+    if (!groups?.length) return;
+    ctx.state.home.updates = groups.map(workOfEvent);
+    if (ctx.currentPage() === 'home' && root.dataset.content === 'unified') ctx.unifiedView.refreshUpdates();
+    else if (ctx.currentPage() === 'home' && root.dataset.section === 'manga') renderHome();
+  }
+
+  async function loadMoreCollection() {
+    if (!ctx.state.collection.hasNext) return;
+    const requested = ctx.state.collection;
+    const btn = ctx.q('collectionMore');
+    btn.disabled = true;
+    btn.textContent = 'جارٍ التحميل…';
+    try {
+      const page = ctx.state.collection.page + 1;
+      const r = ctx.state.collection.genre
+        ? await browse({ genre: ctx.state.collection.genre.names, page })
+        : ctx.state.collection.kind === 'globalPopular' ? await globalPopular(page)
+        : ctx.state.collection.kind === 'latestListing' && page === 1
+          ? await latestFirstPage()
+          : await browse({ kind: ctx.state.collection.kind, page });
+      if (requested !== ctx.state.collection) return;
+      ctx.state.collection.page = r.page;
+      ctx.state.collection.hasNext = r.hasNextPage;
+      ctx.state.collection.items = root.dataset.section === 'manga' && requested.kind !== 'globalPopular'
+        ? mergeWorkPages([...requested.items, ...r.items])
+        : uniqueById([...requested.items, ...r.items]);
+      if (!ctx.state.collection.items.length) {
+        emptyState(ctx.q('collectionGrid'), {
+          icon: 'search',
+          title: 'ما فيه نتائج',
+          text: ctx.state.collection.genre ? `ما لقينا مصدرًا فيه تصنيف «${ctx.state.collection.genre.ar}».` : 'المصادر ما رجّعت أعمالًا هنا.',
+        });
+      } else {
+        renderGrid(ctx.q('collectionGrid'), ctx.state.collection.items);
+        if (page === 1) stripIn([...ctx.q('collectionGrid').children].slice(0, 9));
+      }
+      btn.hidden = !ctx.state.collection.hasNext;
+    } catch {
+      if (!ctx.state.collection.items.length) {
+        emptyState(ctx.q('collectionGrid'), {
+          icon: 'offline',
+          error: true,
+          title: 'تعذّر التحميل',
+          action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void loadMoreCollection() },
+        });
+      } else toast('تعذّر تحميل المزيد');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'تحميل المزيد';
+    }
+  }
+
+  /** أغلفة من أعمال التصنيف مما حمّلته الرئيسية: البلاطة تُري التصنيف لا تسمّيه فقط. */
+  function genreCovers(g, used) {
+    const pool = uniqueById([...(ctx.state.home.trending || []), ...(ctx.state.home.recent || [])]);
+    const match = pool.filter((w) => w.coverImage?.large && (w.genres || []).some((x) => x === g.en || x === g.ar));
+    // غلاف لم تأخذه بلاطة قبلها أولًا: لا تتشابه البلاطات
+    const picked = [...match.filter((w) => !used.has(w.id)), ...match.filter((w) => used.has(w.id))].slice(0, 2);
+    for (const w of picked) used.add(w.id);
+    return picked;
+  }
+
+  // ‹3› stateful statements in between stay in shell.js
+  async function openGenre(g) {
+    // فلتر التصنيف في كل مصدر، لا البحث بالكلمة: «مغامرة» في العنوان ليست مغامرة
+    ctx.state.collection = { kind: 'genre', page: 0, hasNext: true, items: [], genre: g };
+    ctx.q('collectionTitle').textContent = g.ar;
+    ctx.q('collectionGrid').replaceChildren(...skeletonCards(9));
+    ctx.q('collectionMore').hidden = true;
+    showPage('collection');
+    await loadMoreCollection();
+  }
+
+  async function loadMoreDiscover() {
+    const btn = ctx.q('discoverMore');
+    if (!available()) {
+      emptyState(ctx.q('discoverGrid'), { icon: 'layers', title: 'المصادر داخل تطبيق أندرويد', text: 'الاستكشاف يقرأ كتالوج مصادرنا كاملًا من محرّك التطبيق.' });
+      btn.hidden = true;
+      return;
+    }
+    if (!ctx.state.catalogHasNext) return;
+    btn.disabled = true;
+    btn.textContent = 'جارٍ التحميل…';
+    if (!ctx.state.catalog.length) {
+      btn.hidden = true;
+      ctx.q('discoverGrid').replaceChildren(...skeletonCards(12));
+    }
+    try {
+      const r = await browse({ kind: 'catalogue', page: ctx.state.catalogPage + 1 });
+      ctx.state.catalogPage = r.page;
+      ctx.state.catalogHasNext = r.hasNextPage;
+      ctx.state.catalog = mergeWorkPages([...ctx.state.catalog, ...r.items]);
+      if (!ctx.state.discoverQuery) renderGrid(ctx.q('discoverGrid'), ctx.state.catalog);
+      btn.hidden = !ctx.state.catalogHasNext || !!ctx.state.discoverQuery;
+    } catch {
+      if (!ctx.state.catalog.length && await showAddMangaSource(ctx.q('discoverGrid'))) return;
+      if (!ctx.state.catalog.length) {
+        emptyState(ctx.q('discoverGrid'), {
+          icon: 'offline',
+          error: true,
+          title: 'تعذّر تحميل الكتالوج',
+          action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void loadMoreDiscover() },
+        });
+      } else toast('تعذّر تحميل المزيد');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'أعمال أكثر';
+    }
+  }
+
+  /** البحث في الاستكشاف يسأل كل المصادر، لا ما حُمّل منها في الصفحة فقط. */
+  function discoverSearch(term) {
+    ctx.state.discoverQuery = term.trim();
+    root.querySelector('#discover .search-clear').hidden = !ctx.state.discoverQuery;
+    clearTimeout(ctx.state.searchTimer);
+    if (!ctx.state.discoverQuery) {
+      renderGrid(ctx.q('discoverGrid'), ctx.state.catalog);
+      ctx.q('discoverMore').hidden = !ctx.state.catalogHasNext;
+      return;
+    }
+    ctx.q('discoverMore').hidden = true;
+    const term0 = ctx.state.discoverQuery;
+    ctx.state.searchTimer = setTimeout(() => void runSearch(term0, ctx.q('discoverGrid'), () => ctx.state.discoverQuery), 380);
+  }
+
+  // ‹4› stateful statements in between stay in shell.js
+  async function runSearch(term, grid, stillWanted) {
+    grid.replaceChildren(...skeletonCards(6));
+    grid.parentNode?.querySelector('.search-refresh')?.remove();
+    const snapshot = createFeedSnapshot({ key: (item) => canonicalRefOf(String(item.id)) });
+    // حارس أخير في البحث: عمل للكبار لا يظهر مهما كان مساره. عمل بلا نسخة عربية يظهر بوسم لغته (قرار المالك، 16 نوفمبر)
+    const arabicOnly = (items) => items.filter((w) => !w._work || !isAdult(w._work));
+    const paintSnapshot = (items) => {
+      renderGrid(grid, snapshot.accept(arabicOnly(items)));
+      let refresh = grid.parentNode?.querySelector('.search-refresh');
+      if (snapshot.pending && !refresh) {
+        refresh = el('button', 'feed-refresh search-refresh');
+        refresh.type = 'button';
+        refresh.onclick = () => { if (stillWanted() !== term) return; renderGrid(grid, snapshot.refresh()); refresh.remove(); };
+        grid.after(refresh);
+      }
+      if (refresh) refresh.textContent = `${snapshot.pending} نتائج جديدة`;
+    };
+    try {
+      const { items } = await browseLive({ query: term }, ({ items: partial }) => {
+        if (stillWanted() === term && partial.length) paintSnapshot(partial);
+      });
+      if (stillWanted() !== term) return 0;
+      if (items.length) paintSnapshot(items);
+      else emptyState(grid, { icon: 'search', title: 'لا نتائج', text: 'جرّب اسمًا آخر، أو الاسم بالإنجليزي.' });
+      return items.length;
+    } catch {
+      if (stillWanted() !== term) return 0;
+      emptyState(grid, {
+        icon: 'offline',
+        error: true,
+        title: 'تعذّر البحث الآن',
+        action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void runSearch(term, grid, stillWanted) },
+      });
+    }
+  }
+
+  // البحث قبل أن تكتب ليس صفحة فارغة: آخر ما بحثت عنه، والتصنيفات، والرائج
+  // يُحفظ البحث النهائي وحده: «بحث» من لوحة المفاتيح، أو عملٌ فُتح من نتائجه — لا كل
+  // ما توقّفت عنده الكتابة («Kar»، «Karil»، «Kariel»)
+  const SEARCHES_KEY = 'vantara.v35.searches';
+
+  // ‹5› stateful statements in between stay in shell.js
+  const recentSearches = () => ctx.searches.list();
+
+  function rememberSearch(term) {
+    ctx.searches.remember(term);
+  }
+
+  function searchFor(term) {
+    ctx.q('searchInput').value = term;
+    debouncedSearch(term, { now: true });
+  }
+
+  function renderSearchIdle() {
+    const host = ctx.q('searchIdle');
+    host.replaceChildren();
+    const recent = recentSearches();
+    if (recent.length) {
+      const head = el('div', 'search-head');
+      head.append(el('h2', null, 'آخر ما بحثت عنه'));
+      const clear = el('button', 'text-btn', 'امسح');
+      clear.type = 'button';
+      clear.onclick = () => {
+        writeJson(SEARCHES_KEY, []);
+        renderSearchIdle();
+      };
+      head.append(clear);
+      const row = el('div', 'search-recent');
+      for (const t of recent) {
+        const b = el('button', 'search-chip');
+        b.type = 'button';
+        b.innerHTML = glyph('history', { size: 16 });
+        const label = el('bdi', null, t);
+        b.append(label);
+        b.onclick = () => searchFor(t);
+        row.append(b);
+      }
+      host.append(head, row);
+    }
+    const genresHead = el('div', 'search-head');
+    genresHead.append(el('h2', null, 'تصفّح بالتصنيف'));
+    const all = el('button', 'text-btn', 'الكل');
+    all.type = 'button';
+    all.onclick = () => openCategories();
+    genresHead.append(all);
+    const genres = el('div', 'search-genres');
+    for (const g of GENRES.slice(0, 10)) {
+      const b = el('button', 'search-genre', g.ar);
+      b.type = 'button';
+      b.style.setProperty('--hue', String(g.hue));
+      b.onclick = () => void openGenre(g);
+      genres.append(b);
+    }
+    host.append(genresHead, genres);
+    const trending = (ctx.state.home.trending || []).slice(0, 6);
+    if (trending.length) {
+      const head = el('div', 'search-head');
+      head.append(el('h2', null, 'الرائج الآن'));
+      const list = el('div', 'search-trend');
+      trending.forEach((w, i) => {
+        const b = el('button', 'search-trend-row');
+        b.type = 'button';
+        const cover = el('span', 'search-trend-cover');
+        void mountImage(cover, w);
+        const copy = el('span', 'search-trend-copy');
+        copy.append(el('bdi', 'search-trend-title', titleOf(w)));
+        const meta = (w.genres || []).slice(0, 2).map(genreAr).join(' · ');
+        if (meta) copy.append(el('span', 'search-trend-meta', meta));
+        b.append(el('span', 'search-trend-rank', String(i + 1)), cover, copy);
+        b.onclick = () => void openWork(w);
+        list.append(b);
+      });
+      host.append(head, list);
+    }
+  }
+
+  function showSearchIdle(idle) {
+    ctx.q('searchIdle').hidden = !idle;
+    ctx.q('searchGrid').hidden = idle;
+    if (idle) {
+      ctx.q('searchCount').hidden = true;
+      renderSearchIdle();
+    }
+  }
+
+  // ‹6› stateful statements in between stay in shell.js
+  function debouncedSearch(term, { now = false } = {}) {
+    ctx.searchTerm = term.trim();
+    root.querySelector('#search .search-clear').hidden = !ctx.searchTerm;
+    clearTimeout(ctx.state.searchTimer);
+    if (!ctx.searchTerm) return showSearchIdle(true);
+    ctx.state.searchTimer = setTimeout(
+      async () => {
+        const t = ctx.searchTerm;
+        showSearchIdle(false);
+        ctx.q('searchCount').hidden = true;
+        const found = await runSearch(t, ctx.q('searchGrid'), () => ctx.searchTerm);
+        if (ctx.searchTerm !== t) return;
+        if (found) {
+          // الكلمة معزولة بـbdi: بحثٌ إنجليزي لا يقلب ترتيب السطر العربي
+          ctx.q('searchCount').replaceChildren(document.createTextNode(`${countLabel(found, 'work')} لـ `), el('bdi', null, t));
+          ctx.q('searchCount').hidden = false;
+        }
+      },
+      now ? 0 : 330,
+    );
+  }
+
+  return { SEARCHES_KEY, debouncedSearch, discoverSearch, genreCovers, loadMoreCollection, loadMoreDiscover, openGenre, openUpdates, refreshHomeUpdates, rememberSearch, searchFor, showSearchIdle, timelineOptions };
+}

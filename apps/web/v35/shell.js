@@ -1,7 +1,6 @@
 import { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
 export { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
-import { describeNotification, notificationData } from '../lib/notifications.js';
 import { anilistFetch } from '../lib/anilist.js';
 import { collectFollowTime } from '../lib/follow-time.js';
 /**
@@ -17,96 +16,101 @@ import { collectFollowTime } from '../lib/follow-time.js';
  * والشاشات التي لم تُنقل بعد (الإشعارات، ملفي…) تُفتح عبر `deps.go`.
  */
 
-import { createNativeCatalog, diagnoseManagedAddon } from '../addons/native-catalog.js';
 import { createSourceVerification } from '../lib/source-verification.js';
 import { SHELL_HTML } from './markup.js';
 import { createSheetController } from './sheet-lifecycle.js';
 import { createDownloadsUI } from './downloads.js';
 import { capabilities as downloadCapabilities } from '../lib/downloads/index.js';
-import { defaultUnitKey, mangaUnitNumber } from '../lib/downloads/model.js';
-import { renderAddons } from './addons-view.js';
-import { renderSourceMode } from './source-mode.js';
-import { resolveSourceIdentity, withOfficialIdentity } from './source-identity.js';
 import { getAddonRuntime } from '../addons/runtime.js';
 import { supportedCapabilities } from '../addons/assessment.js';
 import { entitlement } from '../lib/source-entitlement.js';
-import { sourceWorkModel, restoreSourceWork } from '../addons/work-view.js';
-import { chapterGroups, detailMarkup, groupIndexOf, isNewChapter, isWideMangaArtwork, mangaLook, matchChapters, monthOf, releaseBeat, rowsForMark, rowsInGroup, TABBED_LOOKS } from './manga-work.js';
-import { mountDepth } from './depth.js';
-import { glyph, iconButton } from './icons.js';
-import { CHECK_STEPS, available, browse, browseLive, cachedSpan, chapterSpan, checkAllSources, describe, displayName, editionRows, sourceRank, loadWork, loadWorkOnce, prewarm, resetSources, isFiller, isAdult, scanLatestChapterUpdates, seriesRefOf, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow } from './works.js';
+import { restoreSourceWork } from '../addons/work-view.js';
+import { isWideMangaArtwork, matchChapters, monthOf, rowsInGroup } from './manga-work.js';
+import { glyph } from './icons.js';
+import { CHECK_STEPS, available, browse, browseLive, cachedSpan, chapterSpan, checkAllSources, displayName, editionRows, loadWork, loadWorkOnce, prewarm, isAdult, scanLatestChapterUpdates, seriesRefOf, setSharedLatest, mergeWorkPages, matchingWork, requestedChapterRow } from './works.js';
 import { readKv, writeKv } from '../lib/chapter-store.js';
 import { warmChapter } from './reader.js';
 import { readerEngine } from '../lib/reader-engine.js';
-import { endWorkSession, setTranslation, translationOn } from './reader-translate.js';
+import { endWorkSession, translationOn } from './reader-translate.js';
 import engine from '../lib/extension-engine.js';
-import { chapterKeyOf, clearChapterMarks, continueChapter, isChapterRead, mainChapters, markChapter, markChapters, sameChapterKey, startChapter } from './reading.js';
-import { countMainChapters, titlesMatch } from '../lib/catalog.js';
-import { announceCover, cachedCover, coverCandidates, coverPreview, forgetCover, knownCover, nativeCover, onCoverKnown, rememberCover } from './covers.js';
-import { readTranslateSettings, setTranslationLocked, translationLocked, writeTranslateSettings } from '../lib/translate-settings.js';
-import { benchmarkEngines, benchmarkPage, diagnoseCleaning, downloadModels, formatBytes, jobFinished, jobProgress, jobStop, modelsStatus, nativeTranslationAvailable, notificationPermission, removeModels } from '../lib/translation-native.js';
+import { chapterKeyOf, clearChapterMarks, isChapterRead, mainChapters, markChapters, startChapter } from './reading.js';
+import { countMainChapters } from '../lib/catalog.js';
+import { announceCover, onCoverKnown } from './covers.js';
+import { setTranslationLocked, translationLocked } from '../lib/translate-settings.js';
+import { benchmarkEngines, benchmarkPage, diagnoseCleaning, jobFinished, jobProgress, jobStop } from '../lib/translation-native.js';
 import { clearPerf, engineLines, formatReport, readPerf, summarize, totalOf } from '../lib/translate-perf.js';
-import { BLOCK_TEXT, createJob, createJobRunner, englishSources, estimateMinutes, finishedText, pickChapters, progressOf, readPace } from '../lib/translate-jobs.js';
+import { BLOCK_TEXT, createJobRunner } from '../lib/translate-jobs.js';
 import { cachedPage, readerQuiet, translatePage } from '../lib/translate.js';
 import { countLabel } from './plural.js';
-import { frameIdFromLink } from '../lib/frame.js';
 import { createMajlis } from './majlis.js';
 import { createFriends } from './friends.js';
-import { rankFriendsReading } from './friends-reading.js';
-import { createFeedSnapshot } from './feed-snapshot.js';
 import { createRoom } from './majlis-chat.js';
 import { prepareRoomAvatar } from './media-encode.js';
 import { endpoints } from '../lib/config.js';
-import { compactEditions, describesMore, displayTitle, mergeEditions, serverEditions } from './work-ref.js';
+import { displayTitle, mergeEditions, serverEditions } from './work-ref.js';
 import { createProfile } from './profile.js';
 import { openShareSheet } from './share.js';
 import { createTogether } from './together.js';
-import { openProfileEditor } from './profile-editor.js';
 import { SECTIONS, readSection, writeSection as storeSection } from './sections.js';
 import { addToAnimeList, createAnime, readWatch } from './anime.js';
 import { createCinema } from './cinema.js';
 import { createAnimeAccount, isAnimeRef, isMediaRef } from './anime-account.js';
 import { createRafiq } from './rafiq.js';
-import { momentRange, momentStart, repositories as animeRepositories, verify as verifyAnimeSource, withPhaseDeadline } from '../lib/anime-engine.js';
-import { fetchAnimeDetail, fetchAnimeHome } from '../lib/anime-meta.js';
-import { fetchMangaGenre, fetchMangaMatches, fetchMangaPopular } from '../lib/manga-meta.js';
-import { artRatio, createArtStore } from '../lib/art.js';
-import { kitsuArt } from '../lib/kitsu-art.js';
-import { blockKey, hideWork, hiddenWorks, restoreWork, setHiddenUser } from '../lib/adult-filter.js';
-import { installRemovedGate, isRemovedAny, removeWorkEverywhere, removedChanged, restoreRemovedWork, setRemovedSource, tagWork } from '../lib/removed-works.js';
-import { heroSlideIn, stripIn } from './motion.js';
-import { afterMotion, motionActive, bindTabMotion, fadeIn, finishPageMotion, handoffSurface, pageMotionState, pageIn as pageMotionIn, pageOut, dockIn, dockOut, readyGate, settleIn, veil } from './page-motion.js';
-import { createCrossfade, createDock, createLayers, haptic } from './dock.js';
-import { onLongPress, roomInitial } from './social-kit.js';
+import { momentRange, momentStart } from '../lib/anime-engine.js';
+import { fetchMangaGenre, fetchMangaPopular } from '../lib/manga-meta.js';
+import { createArtStore } from '../lib/art.js';
+import { hideWork, hiddenWorks, restoreWork, setHiddenUser } from '../lib/adult-filter.js';
+import { installRemovedGate, isRemovedAny, removedChanged, restoreRemovedWork, setRemovedSource } from '../lib/removed-works.js';
+import { heroSlideIn } from './motion.js';
+import { afterMotion, motionActive, bindTabMotion, finishPageMotion, handoffSurface, pageMotionState, pageIn as pageMotionIn, pageOut, dockIn, dockOut, readyGate, settleIn, veil } from './page-motion.js';
+import { haptic } from './dock.js';
 import { canManageDangerZone } from '../lib/identity.js';
 import { pinPad } from '../screens/pin-pad.js';
-import { reconcileCardNodes } from './card-reconcile.js';
-import { imageLoadingNode, imageFallbackNode } from './image-loading.js';
+import { imageLoadingNode } from './image-loading.js';
 import { copyableText, editableText } from './text-actions.js';
 import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
 import { connectUpdates, observeMangaChapters } from '../lib/update-engine.js';
-import { canonicalRefOf, noteRefAliases, refsOf } from '../lib/manga-alias-store.js';
-import { connectSourceReports, playbackHealth } from '../lib/source-report.js';
-import { agoAr, latestGroups, mountTimeline } from './updates-view.js';
+import { noteRefAliases } from '../lib/manga-alias-store.js';
+import { connectSourceReports } from '../lib/source-report.js';
+import { mountTimeline } from './updates-view.js';
 import { onChapters } from '../lib/extension-engine.js';
-import { createInsights, duration as insightDuration } from './insights.js';
+import { createInsights } from './insights.js';
 import { currentPlatform, supports } from '../lib/capabilities.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
-import { paintWorkInsights } from './work-insights.js';
-import { ACCENTS, accentOf, applyAppearance, migrateAppearance, patchAppearance, toneCss, unifiedLookOn, workStyleOf } from './appearance.js';
-import { sideDock } from './side-dock.js';
-import { experienceView, readStructure } from './experience.js';
+import { applyAppearance, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
 import { appearanceFeature, CATEGORIES, categoryOf, renderAppearancePane } from './settings-center.js';
 import { collectItems, loadIdentity, unifiedFeed } from './unified-home.js';
 import { createUnifiedView } from './unified-view.js';
-import { workMenuEntries, workOptionEntries } from './work-menu.js';
-import { EMPTY_COPY, LIBRARY_TABS, libraryShelves } from './library-model.js';
+import { workMenuEntries } from './work-menu.js';
+import { libraryShelves } from './library-model.js';
 import { createUnifiedLibrary } from './unified-library.js';
 import { createUnifiedSearch } from './unified-search.js';
 import { createCinemaPager, createUnifiedDiscover } from './unified-discover.js';
-import { GENRES_AR as CINEMA_GENRES_AR } from '../lib/cinema-meta.js';
 import { trimArtCache } from '../lib/together/art.js';
+import { createSheets } from './shell/sheets.js';
+import { createSavedWorksSection } from './shell/saved-works.js';
+import { createCards } from './shell/cards.js';
+import { createHome } from './shell/home.js';
+import { createMangaBanner } from './shell/manga-banner.js';
+import { createWorkPage } from './shell/work-page.js';
+import { createChapterTranslation } from './shell/chapter-translation.js';
+import { createMarkChapters } from './shell/mark-chapters.js';
+import { createPreviewSheet } from './shell/preview-sheet.js';
+import { createLibraryRating } from './shell/library-rating.js';
+import { createWorkBar } from './shell/work-bar.js';
+import { createWorkGallery } from './shell/work-gallery.js';
+import { createPersonalRating } from './shell/personal-rating.js';
+import { createLibrary } from './shell/library.js';
+import { createCollections } from './shell/collections.js';
+import { createUpdates } from './shell/updates.js';
+import { createNotifications } from './shell/notifications.js';
+import { createDrawerNav } from './shell/drawer-nav.js';
+import { createAccountSecurity } from './shell/account-security.js';
+import { createSocial } from './shell/social.js';
+import { createOwnerPanel } from './shell/owner-panel.js';
+import { createSectionSwitcher } from './shell/section-switcher.js';
+import { createExperience } from './shell/experience.js';
 
 const AR_GENRE = {
   Action: 'أكشن', Adventure: 'مغامرة', Fantasy: 'فانتازيا', Drama: 'دراما', Comedy: 'كوميديا', Romance: 'رومانسي',
@@ -297,26 +301,18 @@ export function mountV35(deps, { page = 'home' } = {}) {
     return b;
   }
 
-  function openTextActions(value) {
-    openSheet((body) => {
-      const preview = el('p', 'copy-preview', value.length > 180 ? `${value.slice(0, 180)}…` : value);
-      preview.dir = 'auto';
-      body.append(preview,
-        sheetItem('copy', 'نسخ', async () => {
-          try { await navigator.clipboard.writeText(value); toast('نُسخ النص'); }
-          catch { toast('تعذّر النسخ'); }
-          closeSheet();
-        }),
-        sheetItem('share', 'مشاركة', async () => {
-          closeSheet();
-          try {
-            if (navigator.share) await navigator.share({ text: value });
-            else { await navigator.clipboard.writeText(value); toast('نُسخ النص للمشاركة'); }
-          } catch (error) { if (error?.name !== 'AbortError') toast('تعذّرت المشاركة'); }
-        }),
-      );
-    });
+  // Moved to shell/sheets.js (1 declarations; 11 stateful statements stay here in order). Created lazily.
+  var sheetsSection$;
+  function sheetsSection() {
+    return (sheetsSection$ ??= createSheets({
+      get openSheet() { return openSheet; },
+      get el() { return el; },
+      get sheetItem() { return sheetItem; },
+      get toast() { return toast; },
+      get closeSheet() { return closeSheet; },
+    }));
   }
+  function openTextActions() { return sheetsSection().openTextActions.apply(this, arguments); }
   let textPress = null;
   const cancelTextPress = () => { if (textPress) clearTimeout(textPress.timer); textPress = null; };
   root.addEventListener('pointerdown', (event) => {
@@ -345,25 +341,31 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!q('sheet').classList.contains('show')) openTextActions(value);
   }, true);
 
-  // ───────────────────────── الأعمال المحفوظة ─────────────────────────
-  // المزامنة تحفظ عنوان العمل وغلافه؛ ونُسخه (أي مصدر يحمله) تُحفظ هنا ليُفتح
-  // العمل من المكتبة بلا بحث جديد.
-
-  const serverWork = (ref) => sync.rows('works', (x) => x.series_ref === ref)[0] ?? null;
-  /**
-   * يحفظ نسخ العمل في الجهاز، ويخبر الخادم بما لا يعرفه منها: عملٌ فتحتَه
-   * يُفتح بعدها على كل جهاز بنفس نسخه، بلا بحث.
-   */
-  function rememberWork(w) {
-    const all = readJson(WORKS_KEY, {});
-    // عمل فُتح من مصدر محدد: تُضاف نسخته إلى المحفوظ ولا تستبدل نسخ بقية المصادر
-    const editions = w._pinnedSource ? [...(all[w.id]?.editions ?? []).filter((e) => e.sourceId !== w._pinnedSource), ...(w._work.editions ?? [])] : w._work.editions ?? [];
-    all[w.id] = { key: w._work.key, title: titleOf(w), thumbnailUrl: w._work.thumbnailUrl, editions };
-    writeJson(WORKS_KEY, all);
-    const facts = { title: titleOf(w), coverUrl: w._work.thumbnailUrl ?? null, editions };
-    if (!editions.length || !describesMore(serverWork(String(w.id)), facts)) return;
-    sync.enqueue('work.describe', { seriesRef: String(w.id), ...facts, editions: compactEditions(editions) });
+  // Moved to shell/saved-works.js (13 declarations; 11 stateful statements stay here in order). Created lazily.
+  var savedWorksSectionSection$;
+  function savedWorksSectionSection() {
+    return (savedWorksSectionSection$ ??= createSavedWorksSection({
+      get sync() { return sync; },
+      get readJson() { return readJson; },
+      get WORKS_KEY() { return WORKS_KEY; },
+      get titleOf() { return titleOf; },
+      get writeJson() { return writeJson; },
+      get me() { return me; },
+      get workFromRef() { return workFromRef; },
+    }));
   }
+  function descriptorOf() { return savedWorksSectionSection().descriptorOf.apply(this, arguments); }
+  function historyWorks() { return savedWorksSectionSection().historyWorks.apply(this, arguments); }
+  function iAmOwner() { return savedWorksSectionSection().iAmOwner.apply(this, arguments); }
+  function inCollection() { return savedWorksSectionSection().inCollection.apply(this, arguments); }
+  function libraryEntry() { return savedWorksSectionSection().libraryEntry.apply(this, arguments); }
+  function libraryRows() { return savedWorksSectionSection().libraryRows.apply(this, arguments); }
+  function qualifiesOwnView() { return savedWorksSectionSection().qualifiesOwnView.apply(this, arguments); }
+  function recordChapterView() { return savedWorksSectionSection().recordChapterView.apply(this, arguments); }
+  function rememberWork() { return savedWorksSectionSection().rememberWork.apply(this, arguments); }
+  function removeView() { return savedWorksSectionSection().removeView.apply(this, arguments); }
+  function serverWork() { return savedWorksSectionSection().serverWork.apply(this, arguments); }
+  function viewRows() { return savedWorksSectionSection().viewRows.apply(this, arguments); }
   function workFromRef(ref, fallbackTitle, cover) {
     const saved = readJson(WORKS_KEY, {})[ref];
     const row = serverWork(ref);
@@ -391,8 +393,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   setRemovedSource(() => sync.rows('removed_work_tokens', () => true));
   // قاعدة الحذف الواحدة: أي بطاقة لعمل محذوف تُشال من أي شاشة (إلا الأرشيف)، الآن وفي كل رسم لاحق
   installRemovedGate(root);
-  /** مالك التطبيق (الشارة من الخادم): وحده يحذف الأعمال ويرى أرشيفها. */
-  const iAmOwner = () => Boolean(me()) && sync.rows('accounts', (a) => a.user_id === me())[0]?.badge === 'owner';
+  // ‹2› shell/saved-works.js: declarations that were here moved with the section above
 
   // ترجمة الفصول مقدمًا: الطابور المحفوظ (lib/translate-jobs.js)، يُنشأ مبكرًا فكل من يسأله يجده
   const translationJobs = createJobRunner({ sync, engine, translatePage, readerQuiet, concurrency:24, lookahead:40, prepareConcurrency:2, native: { jobProgress, jobFinished, jobStop } });
@@ -417,25 +418,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (sync.user) return void translationJobs.resumeAll();
     if (tries < 60) setTimeout(() => resumeJobsWhenSignedIn(tries + 1), 5000);
   })();
-
-  // الأنمي يشارك هذه الجداول بمرجع `anime:<id>`: شاشات المانجا لا تعرضه (له مكتبته)
-  const libraryRows = () => sync.rows('library', (r) => r.user_id === me() && !r.removed && !isMediaRef(r.series_ref));
-  // عمل صار جزءًا من عمل قانوني (نفس العمل باسم آخر): ما حُفظ باسمه القديم يُقرأ معه
-  const inCollection = (kind, ref) => {
-    const refs = refsOf(ref);
-    return kind === 'completed'
-      ? sync.rows('completions', (r) => r.user_id === me() && refs.includes(r.series_ref) && r.member).length > 0
-      : sync.rows('collections', (r) => r.user_id === me() && r.kind === kind && refs.includes(r.series_ref) && r.member).length > 0;
-  };
-  function libraryEntry(ref) {
-    const refs = refsOf(ref);
-    const row = libraryRows().find((r) => refs.includes(r.series_ref));
-    const later = inCollection('read_later', ref);
-    const favorite = inCollection('favorite', ref);
-    const completed = inCollection('completed', ref);
-    if (!row && !later && !favorite && !completed) return null;
-    return { row, later, favorite, completed, addedAt: row?.added_at ?? 0 };
-  }
+  // ‹3› shell/saved-works.js: declarations that were here moved with the section above
   function libraryWorks(filter = 'all') {
     const refs = new Set([
       ...libraryRows().map((r) => r.series_ref),
@@ -463,65 +446,47 @@ export function mountV35(deps, { page = 'home' } = {}) {
       .map(({ work }) => work);
     return mergeWorkPages(cards);
   }
-  const descriptorOf = (w) => ({
-    seriesRef: String(w.id),
-    seriesTitle: titleOf(w),
-    coverUrl: w.coverImage?.large ?? null,
-    sourceId: w._work?.editions?.[0]?.sourceId ?? null,
-  });
-
-  // «آخر المشاهدات»: لا يكفي فتح بطاقة العمل. للعمل مكان هنا فقط بعد
-  // قراءة 20% من فصل واحد أو تعليم فصل كمقروء. الفلتر ينظّف أيضًا السجلات
-  // القديمة التي كانت تُنشأ بمجرد فتح صفحة العمل.
-  function qualifiesOwnView(row) {
-    if (row.chapter_number == null) return Boolean(row.chapter_label);
-    const chapterKey = chapterKeyOf(String(row.series_ref), {
-      sourceId: '',
-      chapter: { chapterNumber: Number(row.chapter_number), name: row.chapter_label ?? '' },
-    });
-    // بحث بالمفتاح: السجل يُرسم كثيرًا، ومسح كل العلامات لكل صف كان يثقله
-    if (sync.row('chapter_marks', `${me()}/${chapterKey}`)?.read) return true;
-    return Number(sync.row('progress', `${me()}/${chapterKey}`)?.ratio) >= 0.2;
+  // ‹4› shell/saved-works.js: declarations that were here moved with the section above
+  // Moved to shell/cards.js (47 declarations; 7 stateful statements stay here in order). Created lazily.
+  var cardsSection$;
+  function cardsSection() {
+    return (cardsSection$ ??= createCards({
+      get initialOf() { return initialOf; },
+      get nearObserver() { return nearObserver; },
+      get sync() { return sync; },
+      get art() { return art; },
+      get titleOf() { return titleOf; },
+      get mountImage() { return mountImage; },
+      get rememberWork() { return rememberWork; },
+      get iAmOwner() { return iAmOwner; },
+      get toast() { return toast; },
+      get root() { return root; },
+      get openSheet() { return openSheet; },
+      get el() { return el; },
+      get sheetItem() { return sheetItem; },
+      get libraryEntry() { return libraryEntry; },
+      get closeSheet() { return closeSheet; },
+      get descriptorOf() { return descriptorOf; },
+      get inCollection() { return inCollection; },
+      get openWork() { return openWork; },
+      get genreAr() { return genreAr; },
+      get playableSources() { return playableSources; },
+      get addSource() { return addSource; },
+    }));
   }
-  const viewRows = (userId = me()) =>
-    sync
-      .rows('work_views', (r) => r.user_id === userId && !r.removed && !isMediaRef(r.series_ref))
-      .filter((r) => userId !== me() || qualifiesOwnView(r))
-      .sort((a, b) => (b.viewed_at ?? 0) - (a.viewed_at ?? 0));
-  function recordChapterView(w, row) {
-    if (!w || !row) return;
-    const number = Number.isFinite(row.number) && row.number >= 0 ? row.number : null;
-    sync.enqueue('view.add', {
-      seriesRef: String(w.id),
-      seriesTitle: titleOf(w),
-      coverUrl: w.coverImage?.large ?? null,
-      chapterLabel: row.chapter?.name?.trim() || (number !== null ? `الفصل ${number}` : null),
-      chapterNumber: number,
-      at: Date.now(),
-    });
-  }
-  function removeView(ref) {
-    sync.enqueue('view.remove', { seriesRef: ref });
-  }
-  // البطاقة تقول أين وقفت: «الفصل 47» من سجلّك نفسه
-  // «222» وحده لا يقول شيئًا: رقم الفصل يُقرأ «الفصل 222»، والاسم الحرفي يبقى كما هو
-  const chapterLabelAr = (label) => (label != null && /^\d+(\.\d+)?$/.test(String(label).trim()) ? `الفصل ${String(label).trim()}` : label ?? null);
-  // سجلّان لعمل واحد بمرجعين (قبل الدمج وبعده، أو من «الأكثر قراءة» ومن البحث): بطاقة واحدة بأحدثهما
-  const historyWorks = () => { const seen = new Set(); return viewRows().filter((v) => { const k = canonicalRefOf(v.series_ref); return !seen.has(k) && seen.add(k); }).map((v) => ({ ...workFromRef(v.series_ref, v.series_title, v.cover_url), _viewLabel: chapterLabelAr(v.chapter_label), _viewAt: v.viewed_at ?? null })); };
-  // ───────────────────────── الصور والبطاقات ─────────────────────────
-
-  function fallbackArt(container, label) {
-    container.replaceChildren(imageFallbackNode(initialOf(label)));
-  }
-  /**
-   * الصورة بعد تحميلها فقط، ومكانها هيكلٌ لامع حتى ذلك. التسابق محروس
-   * بعلامة: البطاقة المعاد استعمالها لا تعرض صورة طلبٍ قديم.
-   *
-   * الترتيب: الملف المحفوظ على الجهاز (فوري وبلا شبكة)، ثم المحرّك بترويسات
-   * المصدر (ويُحفظ)، ثم الرابط مباشرة، لكل غلاف من أغلفة نسخ العمل. والحرف
-   * الأول لا يظهر إلا إن فشل كل ذلك.
-   */
-  const nearWaiters = new Map();
+  function card() { return cardsSection().card.apply(this, arguments); }
+  function decideArt() { return cardsSection().decideArt.apply(this, arguments); }
+  function deleteWork() { return cardsSection().deleteWork.apply(this, arguments); }
+  function emptyState() { return cardsSection().emptyState.apply(this, arguments); }
+  function idOf() { return cardsSection().idOf.apply(this, arguments); }
+  function mountLegacy() { return cardsSection().mountLegacy.apply(this, arguments); }
+  function nearViewport() { return cardsSection().nearViewport.apply(this, arguments); }
+  function paintDecided() { return cardsSection().paintDecided.apply(this, arguments); }
+  function ratingFor() { return cardsSection().ratingFor.apply(this, arguments); }
+  function renderGrid() { return cardsSection().renderGrid.apply(this, arguments); }
+  function renderStrip() { return cardsSection().renderStrip.apply(this, arguments); }
+  function showAddMangaSource() { return cardsSection().showAddMangaSource.apply(this, arguments); }
+  function skeletonCards() { return cardsSection().skeletonCards.apply(this, arguments); }
   const nearObserver =
     typeof IntersectionObserver === 'undefined'
       ? null
@@ -530,39 +495,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
             for (const e of entries) {
               if (!e.isIntersecting) continue;
               nearObserver.unobserve(e.target);
-              nearWaiters.get(e.target)?.();
-              nearWaiters.delete(e.target);
+              cardsSection().nearWaiters.get(e.target)?.();
+              cardsSection().nearWaiters.delete(e.target);
             }
           },
           { rootMargin: '600px 600px' },
         );
-  /**
-   * عقد نُزعت من الصفحة قبل أن تقترب (قائمة أُعيد رسمها) لا تبقى منتظرة ولا مراقبة (#311 D-016): تُكنس حين
-   * تكبر الخريطة، فتبقى محدودة بما في الصفحة فعلًا.
-   */
-  // البطاقة تطلب غلافها قبل إلحاقها بالقائمة (updates-view وinsights): كنسها في اللحظة نفسها كان يحذف بطاقات الدفعة
-  // التي لم تُلحق بعد، فيبقى هيكلها فارغًا للأبد حتى تخرج وترجع (ST1، وصور المالك 16 نوفمبر). يُكنس فقط ما بقي
-  // منزوعًا بعد مهلة: المنزوعة فعلًا من قائمة أُعيد رسمها، لا المبنية الآن.
-  const registeredAt = new WeakMap();
-  const DETACHED_GRACE_MS = 10_000;
-  const sweepDetached = (map, release) => {
-    if (map.size < 120) return;
-    const now = Date.now();
-    for (const node of [...map.keys()]) {
-      if (node.isConnected || now - (registeredAt.get(node) ?? 0) < DETACHED_GRACE_MS) continue;
-      map.delete(node); release?.(node);
-    }
-  };
-  function nearViewport(node) {
-    if (!nearObserver) return Promise.resolve();
-    return new Promise((resolve) => {
-      nearWaiters.get(node)?.();
-      sweepDetached(nearWaiters, (n) => nearObserver.unobserve(n));
-      registeredAt.set(node, Date.now());
-      nearWaiters.set(node, resolve);
-      nearObserver.observe(node);
-    });
-  }
+  // ‹2› shell/cards.js: declarations that were here moved with the section above
   /**
    * قرار فن العمل الواحد (lib/art.js): كل شاشة تقرأ غلاف العمل من هنا، والبطاقة تحسمه أول ما تقترب من الشاشة
    * فتجده صفحة العمل محسومًا بأبعاده (يظهر بنسبته من أول إطار، والغلاف نفسه في الخارج والداخل). كانت ثلاث
@@ -572,87 +511,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // حُذف مصدر: أغلفته المحسومة تُنسى فتُحسم من غيره (قاعدة المالك: الغلاف ثابت إلا بحذف مصدره)
   // قائمة فارغة لا تُصدَّق (لم تكتمل بعد، أو المحرك غير متاح): لا يُنسى شيء
   void engine.sources().then((list) => { if (Array.isArray(list) && list.length) art.forgetSources(new Set(list.map((x) => x.id))); }).catch(() => {});
-  const failedCanonical = new Map();
-  let artActive = 0;
-  const artWaiting = [];
-  /** مرشحو غلاف عمل: غلاف الخادم الثابت، ثم غلاف البطاقة، ثم أغلفة نسخه من المصادر (لا البنر). */
-  function artSources(work) {
-    const id = String(work?.id ?? '');
-    const canonical = id ? sync.rows('works', (x) => x.series_ref === id)[0]?.cover_url ?? null : null;
-    const editions = work?._work?.editions ?? [];
-    const urls = [canonical, knownCover(id), work?.coverImage?.extraLarge, work?.coverImage?.large, work?._work?.thumbnailUrl, ...editions.map((e) => e.manga?.thumbnailUrl)];
-    const sourceOf = (url) => editions.find((e) => e.manga?.thumbnailUrl === url)?.sourceId ?? editions[0]?.sourceId ?? null;
-    return [...new Set(urls.filter((u) => typeof u === 'string' && u))].map((url) => ({ url, sourceId: sourceOf(url) }));
-  }
-  /**
-   * يحسم فن العمل مرة (ثلاثة أعمال في آنٍ على الأكثر). أغلفة المصادر بمحرّكها وترويساتها إن أمكن (ملف محفوظ
-   * على الجهاز)، والرسمي من AniList للمانجا بطلب التقييم نفسه (ثمانية عناوين في استعلام).
-   */
-  function decideArt(work) {
-    const id = String(work?.id ?? '');
-    if (!id) return Promise.resolve(null);
-    const known = art.get(id);
-    if (known?.w) return Promise.resolve(known);
-    return new Promise((resolve) => {
-      const run = async () => {
-        artActive += 1;
-        try {
-          // الرسمي (AniList) يُطلب أولًا فيسير بالتوازي مع أغلفة المصادر، لا خلفها (كان ينتظر حتى 2.5 ثانية لها)
-          const title = work?._work?.title || work?.title?.english || titleOf(work);
-          // AniList ومعه Kitsu بالهوية نفسها (رقم AniList): غلاف وبنر أعلى جودة وأخف غالبًا (lib/kitsu-art.js)
-          const official = id.startsWith('ext:') && title ? artFor(title).then(async (a) => {
-            if (!a?.id) return a;
-            const more = await Promise.race([kitsuArt(a.id), new Promise((r) => setTimeout(() => r(null), 1200))]);
-            return more ? { ...a, more: [{ cover: more.cover?.url ?? null, banner: more.banner?.url ?? null }] } : a;
-          }) : null;
-          // كل غلاف يدخل سباق «أول مقبول يفوز» لحظة وصوله (قاعدة المالك 16 نوفمبر)، لا ينتظر أبطأ الأربعة
-          const sources = artSources(work).slice(0, 4).map((c) => ({
-            url: Promise.race([nativeCover(c.url, c.sourceId), new Promise((r) => setTimeout(() => r(null), 2500))]).then((local) => local || c.url),
-            sid: c.sourceId,
-          }));
-          const wideHint = work?.wideBanner || (work?.bannerImage && work.bannerImage !== work.coverImage?.large ? work.bannerImage : null);
-          resolve(await art.decide(id, { official, sources, wideHint }));
-        } catch { resolve(null); } finally {
-          artActive -= 1;
-          artWaiting.shift()?.();
-        }
-      };
-      // ثمانية أعمال تُحسم في آنٍ: الشبكة تحمّل 30 غلافًا بالتوازي في ربع ثانية، وثلاثة فقط كانت تجعل قائمة من
-      // ثلاثين تنتظر عشر جولات متتالية
-      // 16 لا 8: كل حسم ينتظر الرسمي حتى 6 ث، وطلب AniList يجمع 20 عنوانًا، فثمانية كانت تجعل شاشة من ثلاثين غلافًا
-      // تنتظر أربع جولات متتالية (حتى 24 ثانية في «آخر التحديثات»، بلاغ المالك 16 نوفمبر)
-      if (artActive < 16) void run();
-      else artWaiting.push(run);
-    });
-  }
-  /** يرسم الغلاف المحسوم في حاويته بنسبته الحقيقية. `fade` لظهوره الأول فوق هيكله (لا تبديل لما ظهر). */
-  function paintDecided(container, work, d, { position = null, fade = false, onFail = null } = {}) {
-    const ratio = artRatio(d);
-    if (ratio) container.style.setProperty('--art-ratio', ratio);
-    const src = cachedCover(d.cover) ?? d.cover;
-    const current = container.querySelector(':scope > img');
-    if (current?.getAttribute('src') === src) return d.cover;
-    const img = new Image();
-    img.alt = '';
-    img.decoding = fade ? 'async' : 'sync';
-    if (fade) img.classList.add('img-fade');
-    if (position) img.style.objectPosition = position;
-    img.onerror = () => { art.forget(String(work?.id ?? '')); onFail?.(); };
-    img.src = src;
-    container.replaceChildren(img);
-    return d.cover;
-  }
-  const idOf = (work) => String(work?.id ?? '');
-  const animePosters = new Map();
-  /** ملصق أنمي بمعرّف AniList، مرة لكل أنمي في الجلسة. */
-  function animePoster(id) {
-    if (!animePosters.has(id)) {
-      // الفشل لا يُحفظ (#311 D-009): كان null يبقى طول الجلسة فلا يظهر ملصق ذلك الأنمي أبدًا
-      animePosters.set(id, fetchAnimeDetail(id).then((m) => m?.poster ?? m?.posterSmall ?? null).catch(() => null)
-        .then((url) => { if (!url) animePosters.delete(id); return url; }));
-    }
-    return animePosters.get(id);
-  }
+  // ‹3› shell/cards.js: declarations that were here moved with the section above
 
   async function mountImage(container, work, opts = {}) {
     const token = String(Math.random());
@@ -673,392 +532,19 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
     return mountLegacy(container, work, opts, token, canonical);
   }
-  /**
-   * المسار الاحتياطي حين لا يُحسم فن (كل الروابط فشلت، أو أنمي/سينما من السجل بلا ملصق): ملف محفوظ، ثم محرّك
-   * المصدر، ثم الرابط، ثم الحرف الأول وطلب التفاصيل في الخلفية. لا يحسم قرارًا ولا يتقدم على قرار.
-   */
-  async function mountLegacy(container, work, opts, token, canonical) {
-    // `late`: غلافٌ ثقيل (ميغابايتان على شبكة جوال) تجاوز المهلة لا يُرمى: يكمل
-    // تحميله ويحلّ محل الحرف أو المعاينة حين يصل
-    const tryUrl = (url, timeoutMs, late = null) =>
-      new Promise((resolve) => {
-        const img = new Image();
-        let finished = false;
-        const done = (ok) => {
-          if (finished) return;
-          finished = true;
-          clearTimeout(timer);
-          resolve(ok ? img : null);
-        };
-        const timer = setTimeout(() => done(false), timeoutMs);
-        img.alt = '';
-        img.decoding = 'async';
-        img.onload = () => {
-          if (!finished) return done(true);
-          if (late && container.dataset.imageToken === token) late(img);
-        };
-        img.onerror = () => done(false);
-        img.src = url;
-      });
-    const show = (img, url, remote = url, sourceId = null) => {
-      if (id.startsWith('ext:') && canonical && remote !== canonical && failedCanonical.get(id) === canonical) {
-        sync.enqueue('work.cover.repair', { seriesRef: id, expectedCover: canonical, coverUrl: remote, sourceId });
-      }
-      if (opts.position) img.style.objectPosition = opts.position;
-      container.replaceChildren(img);
-      // بطاقات أخرى للعمل نفسه بقيت بحرفه (فشلت قبل أن يُعرف): تأخذه الآن
-      for (const [other, waiting] of waitingCovers) {
-        if (other === container || String(waiting.id) !== id) continue;
-        waitingCovers.delete(other);
-        if (other.isConnected) void mountImage(other, waiting);
-      }
-      return url;
-    };
-    // الغلاف المعروف لهذا العمل أولًا (من أي شاشة عرفته)، ثم وصف الخادم، ثم القائمة
-    const id = String(work?.id ?? '');
-    const serverCover = id ? sync.rows('works', (x) => x.series_ref === id)[0]?.cover_url : null;
-    const seen = new Set();
-    const candidates = [
-      ...[serverCover, knownCover(id)].filter(Boolean).map((url) => ({ url, sourceId: work?._work?.editions?.find((e) => e.manga?.thumbnailUrl === url)?.sourceId ?? sync.rows('works', (x) => x.series_ref === id)[0]?.source_id ?? work?._work?.editions?.[0]?.sourceId ?? null })),
-      ...coverCandidates(work),
-    ].filter((c) => !seen.has(c.url) && seen.add(c.url));
-    // أنمي من المجلس أو الحضور بلا غلاف محفوظ: ملصقه من AniList
-    if (!candidates.length && id.startsWith('anime:')) {
-      const poster = await animePoster(id.slice('anime:'.length));
-      if (container.dataset.imageToken !== token) return null;
-      if (poster) candidates.push({ url: poster, sourceId: null });
-    }
-    // المحفوظ أولًا وبلا هيكل لامع: الغلاف الذي رأيته أمس يظهر كما هو
-    for (const { url, sourceId } of candidates) {
-      const local = cachedCover(url);
-      if (!local) continue;
-      const img = await tryUrl(local, 2500);
-      if (container.dataset.imageToken !== token) return null;
-      if (img) {
-        rememberCover(id, url);
-        return show(img, local, url, sourceId);
-      }
-      forgetCover(url);
-    }
-    container.replaceChildren(imageLoadingNode());
-    // ما لم يُحفظ بعد يُجلب حين يقترب من الشاشة: الظاهر أولًا، والشبكة لا
-    // تنشغل بستين غلافًا في آخر الصفحة قبل الذي أمامك
-    await nearViewport(container);
-    if (container.dataset.imageToken !== token) return null;
-    // مصدرٌ يعرض مصغّرًا خفيفًا لغلافه الكبير: يظهر فورًا والكبير يحلّ محله
-    let previewShown = false;
-    const preview = candidates.map((c) => coverPreview(c.url)).find(Boolean);
-    // صفحة العمل (`final`): لا معاينة صغيرة يحلّ محلها الكبير أمام العين؛ الهيكل حتى يصل النهائي
-    if (preview && !opts.final) {
-      const small = await tryUrl(preview, 4000);
-      if (container.dataset.imageToken !== token) return null;
-      if (small) {
-        if (opts.position) small.style.objectPosition = opts.position;
-        container.replaceChildren(small);
-        previewShown = true;
-      }
-    }
-    for (const { url, sourceId } of candidates) {
-      const saved = await nativeCover(url, sourceId);
-      if (container.dataset.imageToken !== token) return null;
-      const late = (img) => {
-        if (opts.final) img.classList.add('img-fade');
-        rememberCover(id, url);
-        show(img, img.src, url, sourceId);
-      };
-      const img = (saved && (await tryUrl(saved, 6000))) || (await tryUrl(url, 9000, late));
-      if (container.dataset.imageToken !== token) return null;
-      if (img) {
-        // من الشبكة: يظهر بتلاشٍ واحد فوق الهيكل (المحفوظ والمعروف يظهران فورًا بلا حركة)
-        if (opts.final) img.classList.add('img-fade');
-        rememberCover(id, url);
-        return show(img, img.src, url, sourceId);
-      }
-      if (url === canonical) failedCanonical.set(id, canonical);
-    }
-    if (container.dataset.imageToken !== token) return null;
-    // كل نسخ العمل فشلت: الغلاف الرسمي بالاسم (AniList ثم Kitsu برقمه) قبل الحرف (بلاغ المالك 16 نوفمبر: «المصدر
-    // عنده غلاف، وخلّ مصادر احتياطية كثيرة»). الحرف آخر شيء، والمحاولات الخلفية تكمل بعده.
-    if (!id.startsWith('anime:') && !id.startsWith('cinema:')) {
-      const official = await officialCover(work);
-      if (container.dataset.imageToken !== token) return null;
-      const img = official && !seen.has(official) ? await tryUrl(official, 9000) : null;
-      if (container.dataset.imageToken !== token) return null;
-      if (img) {
-        if (opts.final) img.classList.add('img-fade');
-        rememberCover(id, official);
-        return show(img, official, official, null);
-      }
-    }
-    if (!previewShown) fallbackArt(container, titleOf(work));
-    // لا فراغ دائم: الغلاف يُطلب من تفاصيل العمل في الخلفية، والبطاقة تُعاد حين يصل
-    waitCover(container, work);
-    resolveCoverLater(work);
-    retryCoverLater(container, work, token);
-    return null;
-  }
-  /**
-   * لم يصل أي غلاف (طلب المالك 16 نوفمبر): مهلة الغلاف الواحد (6 ث في المحرّك) لا تنهي البحث. المرشحون كلهم يُعاد
-   * تجريبهم في الخلفية بعد COVER_RETRY_MS، ما دامت البطاقة نفسها في الصفحة وما زالت بحرفها، والأول الذي يصل يثبت
-   * (قاعدة «أول غلاف يفوز»). محدود لكل عمل في الجلسة فلا يُستنزف موقع رافض.
-   */
-  const coverRetries = new Map();
-  /** مواعيد إعادة تجريب غلاف لم يصل: بعد 15 ثانية، ثم دقيقة، ثم 5 دقائق. */
-  const COVER_RETRY_MS = [15_000, 60_000, 300_000];
-  function retryCoverLater(container, work, token) {
-    const id = idOf(work);
-    if (!id) return;
-    const n = coverRetries.get(id) ?? 0;
-    if (n >= COVER_RETRY_MS.length) return;
-    coverRetries.set(id, n + 1);
-    setTimeout(() => {
-      if (!container.isConnected || container.dataset.imageToken !== token || container.querySelector(':scope > img')) return;
-      void mountImage(container, work);
-    }, COVER_RETRY_MS[n]);
-  }
-  /** الغلاف الرسمي بعنوان العمل: AniList، ثم Kitsu برقم AniList نفسه. null إن لم يُعرف خلال 6 ثوانٍ. */
-  async function officialCover(work) {
-    const title = work?._work?.title || work?.title?.english || titleOf(work);
-    if (!title) return null;
-    const timeout = (ms) => new Promise((r) => setTimeout(() => r(null), ms));
-    const a = await Promise.race([artFor(title), timeout(6000)]).catch(() => null);
-    if (a?.cover) return a.cover;
-    if (!a?.id) return null;
-    const k = await Promise.race([kitsuArt(a.id), timeout(3000)]).catch(() => null);
-    return k?.cover?.url ?? null;
-  }
-  /** بطاقات بلا غلاف تنتظر معرفته. محدودة: المنزوعة تُكنس حين تُضاف غيرها (#311 D-006). */
-  const waitingCovers = new Map();
-  const waitCover = (container, work) => { sweepDetached(waitingCovers); registeredAt.set(container, Date.now()); waitingCovers.set(container, work); };
+  // ‹4› shell/cards.js: declarations that were here moved with the section above
   onCoverKnown((workId, url) => {
-    for (const [container, work] of waitingCovers) {
+    for (const [container, work] of cardsSection().waitingCovers) {
       if (!container.isConnected) {
-        waitingCovers.delete(container);
+        cardsSection().waitingCovers.delete(container);
         continue;
       }
       if (String(work.id) !== workId) continue;
-      waitingCovers.delete(container);
+      cardsSection().waitingCovers.delete(container);
       void mountImage(container, { ...work, coverImage: { ...(work.coverImage ?? {}), extraLarge: url, large: url } });
     }
   });
-  const coverTried = new Map();
-  let coverActive = 0;
-  const coverWaiting = [];
-  /** تفاصيل العمل من أوثق نسخة تحمل غلافه غالبًا. مرتين في آنٍ، ومرة لكل عمل كل عشر دقائق. */
-  function resolveCoverLater(work) {
-    const id = String(work?.id ?? '');
-    if (!id || !id.startsWith('ext:') || !available()) return;
-    if (Date.now() - (coverTried.get(id) ?? 0) < 10 * 60_000) return;
-    coverTried.set(id, Date.now());
-    const run = async () => {
-      coverActive += 1;
-      try {
-        const full = await describe(work);
-        const url = full?._work?.thumbnailUrl || full?.coverImage?.large || null;
-        if (url) {
-          rememberWork({ ...full, _work: { ...full._work, thumbnailUrl: url } });
-          announceCover(id, url);
-          for (const [container, waiting] of waitingCovers) {
-            if (String(waiting.id) === id && container.isConnected) { waitingCovers.delete(container); void mountImage(container, { ...full, id }); }
-          }
-        }
-      } catch {
-        // المصدر ما ردّ: يُعاد بعد عشر دقائق عند أول ظهور للبطاقة
-      } finally {
-        coverActive -= 1;
-        coverWaiting.shift()?.();
-      }
-    };
-    if (coverActive < 2) void run();
-    else coverWaiting.push(run);
-  }
-
-  const ratingPromises = new Map();
-  const ratingQueue = [];
-  let ratingTimer = null;
-  // التقييم والفن الرسمي من طلب AniList نفسه (ثمانية عناوين في استعلام): artFor لا يكلّف طلبًا إضافيًا
-  const artPromises = new Map();
-  function matchFor(title) {
-    if (!ratingPromises.has(title)) {
-      let resolveArtOf;
-      artPromises.set(title, new Promise((r) => { resolveArtOf = r; }));
-      ratingPromises.set(title, new Promise((resolve) => {
-        ratingQueue.push({ title, resolve, resolveArt: resolveArtOf });
-        ratingTimer ??= setTimeout(flushRatings, 50);
-      }));
-    }
-  }
-  function ratingFor(title) {
-    matchFor(title);
-    return ratingPromises.get(title);
-  }
-  function artFor(title) {
-    matchFor(title);
-    return artPromises.get(title);
-  }
-  // مطابقة AniList (التقييم والغلاف والبنر الرسمي) لكل ما ظهر من أعمال في طلب واحد: 20 عنوانًا في الطلب وطلبان في
-  // آنٍ على الأكثر، بلا انتظار بين الدفعات. القياس الحي: 30 عنوانًا بطلب واحد 170ms، وبدفعات 8 ينتظر بينها 750ms
-  // كانت 2.7 ثانية، فتنتظر أغلفة القائمة كلها خلفها.
-  const MATCH_BATCH = 20;
-  let ratingInFlight = 0;
-  async function flushRatings() {
-    ratingTimer = null;
-    if (ratingInFlight >= 2) return;
-    const batch = ratingQueue.splice(0, MATCH_BATCH);
-    if (!batch.length) return;
-    ratingInFlight += 1;
-    if (ratingQueue.length) ratingTimer = setTimeout(flushRatings, 0);
-    try {
-      const matches = await fetchMangaMatches(batch.map((b) => b.title));
-      batch.forEach(({ title, resolve, resolveArt }) => { resolve(matches.get(title)?.rating ?? null); resolveArt(matches.get(title)?.art ?? null); });
-    } catch {
-      batch.forEach(({ title, resolve, resolveArt }) => { ratingPromises.delete(title); artPromises.delete(title); resolve(null); resolveArt(null); });
-    } finally {
-      ratingInFlight -= 1;
-    }
-    if (ratingQueue.length) ratingTimer ??= setTimeout(flushRatings, 0);
-  }
-  /**
-   * «حذف العمل» (المالك وحده): يُحذف من التطبيق كله عند الجميع — الرئيسيات والقوائم والبحث وآخر التحديثات —
-   * ولا يُفتح، ويبقى في أرشيف المالك لإعادته. غير المالك لا يرى الخيار ولا يعرف أن عملًا حُذف.
-   */
-  function deleteWork(work) {
-    if (!iAmOwner()) return;
-    const keys = [work._work?.key, ...(work._work?.keys ?? []), String(work.id)].filter(Boolean);
-    const cover = work.coverUrl ?? work.cover ?? work._work?.thumbnailUrl ?? null;
-    if (!removeWorkEverywhere(sync, { key: String(work.id), kind: 'manga', keys, title: titleOf(work), cover })) return toast('ما قدرنا نحذف العمل، جرّب بعد لحظة');
-    for (const node of root.querySelectorAll('.work-card')) if (node._work && (String(node._work.id) === String(work.id) || keys.includes(node._work._work?.key))) node.remove();
-    toast('حُذف العمل من التطبيق — تلقاه في الإعدادات › أرشيف الأعمال المحذوفة');
-  }
-  function openCardActions(work) {
-    const ref = String(work.id);
-    openSheet((body) => {
-      const title = el('h3', null, titleOf(work));
-      title.dir = 'auto';
-      body.append(title);
-      body.append(
-        sheetItem('library', libraryEntry(ref)?.row ? 'في المكتبة' : 'أضف إلى المكتبة', () => {
-          closeSheet();
-          if (!libraryEntry(ref)?.row) { sync.enqueue('library.add', descriptorOf(work)); toast('أضيف إلى مكتبتك'); }
-          else toast('العمل في مكتبتك');
-        }, { pressed: !!libraryEntry(ref)?.row }),
-        sheetItem('clock', inCollection('read_later', ref) ? 'في أقرأ لاحقًا' : 'اقرأ لاحقًا', () => {
-          closeSheet();
-          if (!inCollection('read_later', ref)) { sync.enqueue('readLater.set', { ...descriptorOf(work), member: true }); toast('في «أقرأ لاحقًا»'); }
-          else toast('العمل في «أقرأ لاحقًا»');
-        }, { pressed: inCollection('read_later', ref) }),
-        ...(iAmOwner() ? [sheetItem('trash', 'حذف العمل', () => {
-          closeSheet();
-          deleteWork(work);
-        }, { danger: true })] : []),
-      );
-    }, { tone: 'manga' });
-  }
-
-  function card(work, { meta } = {}) {
-    const a = el('article', 'work-card');
-    // محذوف من التطبيق: لا بطاقة في أي قائمة (المكتبة والسجل لا يمران من فلتر البحث)
-    if (isRemovedAny([String(work?.id ?? ''), work?._work?.key, ...(work?._work?.keys ?? [])].filter(Boolean))) { a.hidden = true; a.style.display = 'none'; return a; }
-    a.dataset.workId = String(work.id);
-    tagWork(a, String(work.id), work?._work?.key, work?._work?.keys ?? []);
-    a._work = work;
-    a.tabIndex = 0;
-    a.setAttribute('role', 'link');
-    a.setAttribute('aria-label', `${titleOf(work)}، اضغط مطولًا لخيارات المكتبة`);
-    // الغلاف غلافٌ فقط؛ التقييم تحت العنوان، والفصول في صفحة العمل.
-    const frame = el('div', 'work-card-frame');
-    const p = el('div', 'poster');
-    const score = el('span', 'work-score');
-    score.hidden = true;
-    frame.append(p);
-    const t = el('div', 'work-title', titleOf(work));
-    t.dir = 'auto';
-    const m = el('div', 'work-meta');
-    setMeta(m, meta ?? latestLabel(work));
-    const facts = el('div', 'work-facts');
-    facts.append(score);
-    // عمل بلا نسخة عربية: وسم لغته بصدق («إنجليزي»، «ياباني»…)؛ العربي بلا وسم (قرار المالك، 16 نوفمبر)
-    if (work.foreignLang) facts.append(el('span', 'work-lang', work.foreignLang));
-    void mountImage(p, work);
-    a.append(frame, t, m, facts);
-    if (work._viewAt) a.append(el('div', 'work-when', `آخر قراءة ${agoAr(work._viewAt)}`));
-    onLongPress(a, () => openCardActions(a._work));
-    void nearViewport(a).then(async () => {
-      if (!a.isConnected) return;
-      void ratingFor(work._work?.title || work.title?.english || titleOf(work)).then((rated) => {
-        if (!a.isConnected || !rated) return;
-        // AniList يعرف العمل للكبار (هنتاي، إيتشي…): يُحجب ويختفي من هنا ومن كل قائمة بعدها
-        if (rated.adult) { for (const k of [work._work?.key, ...(work._work?.keys ?? [])]) blockKey(k); a.remove(); return; }
-        score.innerHTML = `${glyph('star', { size: 11, filled: true })}<b>${rated.score.toFixed(1)}</b>`;
-        score.title = `تقييم AniList: ${rated.score.toFixed(1)} من 10`;
-        score.setAttribute('aria-label', score.title);
-        score.hidden = false;
-      });
-    });
-    a.onclick = () => void openWork(a._work);
-    a.onkeydown = (e) => {
-      if (e.key === 'Enter' && e.target === a) void openWork(a._work);
-      if ((e.key === ' ' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && e.target === a) {
-        e.preventDefault();
-        openCardActions(a._work);
-      }
-    };
-    return a;
-  }
-  /** «الفصل 401 · قبل ساعتين»: الوقت من ذاكرة VANTARA حين يكون الحدث منها. */
-  function latestLabel(work) {
-    const recent = work._latestChapter;
-    if (!recent) return work._viewLabel ?? (work.genres || []).slice(0, 2).map(genreAr).join('، ');
-    const n = Number(recent.chapterNumber);
-    const label = Number.isFinite(n) && n >= 0 ? `الفصل ${n}` : String(recent.name ?? '').slice(0, 44);
-    // عدة فصول نزلت للعمل: بطاقة واحدة ورقم خفيف بعددها
-    const more = work._newCount > 1 ? ` +${work._newCount - 1}` : '';
-    const when = work._updatePublishedAt > 0 ? agoAr(work._updateAt) : `رُصد ${agoAr(work._updateAt)}`;
-    return work._updateAt ? `${label}${more} · ${when}` : label + more;
-  }
-  /** «الفصل 121 · قبل ساعة»: جزآن، فيصفّهما كل قسم كما صُمّم (سطر واحد أو الفصل يمينًا والوقت يسارًا). */
-  function setMeta(node, label) {
-    const text = String(label ?? '');
-    if (node.dataset.label === text) return;
-    node.dataset.label = text;
-    const i = text.indexOf(' · ');
-    if (i < 0) { node.textContent = text; return; }
-    node.replaceChildren(el('span', 'work-meta-main', text.slice(0, i)), el('span', 'work-meta-when', text.slice(i + 3)));
-  }
-  function reconcileCards(target, items) {
-    reconcileCardNodes(target, items, card, (node, work) => {
-      node._work = work;
-      const meta = node.querySelector('.work-meta');
-      if (meta) setMeta(meta, latestLabel(work));
-    });
-  }
-  const renderStrip = (target, items) => reconcileCards(target, items.slice(0, Number(target.dataset.limit) || 14));
-  const renderGrid = (target, items) => reconcileCards(target, items);
-  const skeletonCards = (n) =>
-    Array.from({ length: n }, () => {
-      const x = el('div', 'work-card');
-      x.setAttribute('aria-hidden', 'true');
-      x.innerHTML = '<div class="poster"><div class="skeleton"></div></div><span class="skeleton-line"></span><span class="skeleton-line"></span>';
-      return x;
-    });
-
-  /** حالة فارغة: رمز الموقف لا شعار التطبيق، وجملة تقول ما العمل. */
-  function emptyState(target, { icon = 'library', title, text, action, error = false }) {
-    const box = el('div', `empty${error ? ' empty--error' : ''}`);
-    const inner = el('div');
-    inner.innerHTML = `<div class="empty-art">${glyph(icon)}</div>`;
-    inner.append(el('h3', null, title));
-    if (text) inner.append(el('p', null, text));
-    if (action) {
-      const b = el('button', 'btn btn-secondary', action.label);
-      b.type = 'button';
-      if (action.icon) b.insertAdjacentHTML('afterbegin', glyph(action.icon));
-      b.onclick = action.run;
-      inner.append(b);
-    }
-    box.append(inner);
-    target.replaceChildren(box);
-  }
+  // ‹5› shell/cards.js: declarations that were here moved with the section above
 
   /**
    * عدد المصادر التي تشغّل أو تقرأ في هذا القسم لحسابك، أو null إن لم يُعرف بعد (فلا نقول «أضف مصدرًا»
@@ -1084,458 +570,70 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function addSource() {
     void openAddons();
   }
-  /** «أضف مصدرًا لتقرأ»: مكان قائمة فارغة سببها أن الحساب بلا مصادر مانجا، لا عطل مصدر. */
-  async function showAddMangaSource(target) {
-    if ((await playableSources('manga')) !== 0) return false;
-    emptyState(target, {
-      icon: 'layers',
-      title: 'أضف مصدرًا لتقرأ',
-      text: 'الأعمال تظهر من الكتالوج، والقراءة من مصادر تضيفها أنت.',
-      action: { label: 'أضف مصدرًا', icon: 'plus', run: addSource },
-    });
-    return true;
+  // ‹6› shell/cards.js: declarations that were here moved with the section above
+  // Moved to shell/home.js (19 declarations; 2 stateful statements stay here in order). Created lazily.
+  var homeSection$;
+  function homeSection() {
+    return (homeSection$ ??= createHome({
+      get el() { return el; },
+      get openCollection() { return openCollection; },
+      get renderStrip() { return renderStrip; },
+      get deps() { return deps; },
+      get sync() { return sync; },
+      get me() { return me; },
+      get workFromRef() { return workFromRef; },
+      get state() { return state; },
+      get renderHero() { return renderHero; },
+      get latestPartial() { return latestPartial; }, set latestPartial(v) { latestPartial = v; },
+      get renderGrid() { return renderGrid; },
+      get q() { return q; },
+      get currentPage() { return currentPage; },
+      get uniqueById() { return uniqueById; },
+      get GENRES() { return GENRES; },
+      get root() { return root; },
+      get mountImage() { return mountImage; },
+      get historyWorks() { return historyWorks; },
+      get libraryWorks() { return libraryWorks; },
+      get titleOf() { return titleOf; },
+      get genreAr() { return genreAr; },
+      get openWork() { return openWork; },
+      get skeletonCards() { return skeletonCards; },
+      get renderHeroFallback() { return renderHeroFallback; },
+      get emptyState() { return emptyState; },
+      get showAddMangaSource() { return showAddMangaSource; },
+      get homeCheckedAt() { return homeCheckedAt; }, set homeCheckedAt(v) { homeCheckedAt = v; },
+    }));
   }
-
-  // ───────────────────────── الرئيسية ─────────────────────────
-
-  /**
-   * أقسام الرئيسية بإيقاع مجلة لا شريطًا مكررًا: لكل نوع تركيبه.
-   *   - آخر المشاهدات: بطاقات عريضة تقول أين وقفت.
-   *   - الرائج: قائمة مرتّبة بأرقام، ثلاثة صفوف تُسحب أفقيًا.
-   *   - آخر التحديثات: شبكة 3×3 ثابتة.
-   *   - الباقي: أغلفة طولية.
-   */
-  const HOME_LAYOUT = {
-    history: { kicker: '', layout: 'resume', limit: 12 },
-    libraryReading: { kicker: '', layout: 'covers', limit: 14 },
-    friends: { kicker: '', layout: 'covers', limit: 14 },
-    trending: { kicker: '', layout: 'chart', limit: 12 },
-    recent: { kicker: '', layout: 'grid', limit: 9 },
-    sourcesNow: { kicker: '', layout: 'grid', limit: 9 },
-  };
-  function sectionBlock(title, kind, items, layoutKind = kind) {
-    const spec = HOME_LAYOUT[layoutKind] ?? { kicker: '', layout: 'covers', limit: 14 };
-    const s = el('section', `section section--${spec.layout}`);
-    s.dataset.kind = layoutKind ?? 'friends';
-    const h = el('div', 'section-head');
-    const titles = el('div', 'section-titles');
-    if (spec.kicker) titles.append(el('span', 'section-eyebrow', spec.kicker));
-    titles.append(el('h2', null, title));
-    h.append(titles);
-    if (kind) {
-      const b = el('button', 'link');
-      b.type = 'button';
-      b.innerHTML = `<span>الكل</span>${glyph('chevron')}`;
-      b.setAttribute('aria-label', `عرض الكل: ${title}`);
-      b.onclick = () => void openCollection(kind);
-      h.append(b);
-    }
-    const strip = el('div', `card-strip card-strip--${spec.layout}`);
-    // الشبكة على الشاشة العريضة 12 (صفوف كاملة من 4 أو 6 أعمدة)، وعلى الجوال 3×3
-    strip.dataset.limit = String(spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit);
-    renderStrip(strip, items);
-    s.append(h, strip);
-    return s;
-  }
-  /**
-   * ما يقرؤه أصدقاؤك فعلًا: أعمال في «آخر المشاهدات» عندهم خلال أسبوعين،
-   * الأكثر أصدقاءً أولًا ثم الأحدث. من سجلّهم نفسه، لا تقدير.
-   */
-  function friendsReading() {
-    const friendIds = (deps.friends?.() ?? sync.rows('accounts').map((r) => ({ userId: r.user_id }))).map((p) => p.userId);
-    return rankFriendsReading(sync.rows('work_views'), { me: me(), friendIds, canonical: canonicalRefOf })
-      .map((e) => workFromRef(e.ref, e.title, e.cover));
-  }
-  function refreshFriendsHero() {
-    // أصدقاء لم يقرؤوا شيئًا خلال أسبوعين لا يتركون البانر فراغًا: الرائج مكانهم.
-    const withCover = (list) => list.filter((w) => w.coverImage?.large && !isAdult(w));
-    const friends = withCover(friendsReading());
-    const next = (friends.length ? friends : withCover(state.home.trending ?? [])).slice(0, 6);
-    if (next.length === state.heroItems.length && next.every((w, i) => w.id === state.heroItems[i]?.id)) return;
-    state.heroItems = next;
-    renderHero();
-  }
-
-  /**
-   * الرئيسية من بيانات حقيقية فقط، كل قسم بمصدره وترتيبه:
-   *   - آخر المشاهدات: سجلّك (20% من فصل أو تعليم).
-   *   - أعمال تتابعها: مكتبتك.
-   *   - يقرأها أصدقاؤك: سجلّات أصدقائك.
-   *   - الأكثر رواجًا: «الرائج» عند كل المصادر، مرتّبًا بحضوره فيها وموضعه.
-   *   - آخر التحديثات: أعمال صفحات Latest من المصادر، بترتيب المصدر. رقم الفصل
-   *     لا يصل في SManga، لذلك لا ندّعيه حتى يقدمه المصدر بصراحة.
-   * لا «مقترحة» ولا «مميزة» بلا معنى: ما لا نعرفه لا نخترعه.
-   */
-  const homeSnapshots = new Map();
-  function homeSnapshot(kind, incoming) {
-    // بمفتاح العمل لا بمعرّف البطاقة: بطاقة صار مفتاحها اسمًا آخر بعد دليل جديد تُستبدل في مكانها، لا تبقى بجانب الجديدة
-    if (!homeSnapshots.has(kind)) homeSnapshots.set(kind, createFeedSnapshot({ key: (item) => canonicalRefOf(String(item.id)) }));
-    return homeSnapshots.get(kind).accept(incoming);
-  }
-  async function globalPopular(page) {
-    const key = `manga.global-popular.${page}`;
-    const cached = (await readKv(key))?.value;
-    if (cached?.items?.length && Date.now() - cached.at < 6 * 60 * 60_000) return cached;
-    try {
-      const result = await fetchMangaPopular({ page });
-      const ranked = { ...result, at: Date.now() };
-      void writeKv(key, ranked);
-      return ranked;
-    } catch (error) {
-      if (cached?.items?.length) return cached;
-      throw error;
-    }
-  }
-  let homeBusy = false;
+  function globalPopular() { return homeSection().globalPopular.apply(this, arguments); }
+  function latestFirstPage() { return homeSection().latestFirstPage.apply(this, arguments); }
+  function loadHome() { return homeSection().loadHome.apply(this, arguments); }
+  function recentFromLatest() { return homeSection().recentFromLatest.apply(this, arguments); }
+  function refreshFriendsHero() { return homeSection().refreshFriendsHero.apply(this, arguments); }
+  function renderHome() { return homeSection().renderHome.apply(this, arguments); }
   let homeCheckedAt = 0;
-  const keepChapterFacts = (items, before) => {
-    const prior = new Map(before.map((w) => [String(w.id), w]));
-    return items.map((w) => {
-      const old = prior.get(String(w.id));
-      return old ? {
-        ...w,
-        chapters: w.chapters ?? old.chapters,
-        _work: { ...w._work, editions: mergeEditions(w._work?.editions, old._work?.editions) },
-      } : w;
-    });
-  };
-  const recentFromLatest = (fresh, previous) =>
-    mergeWorkPages([...keepChapterFacts(fresh, previous), ...previous]).slice(0, 40);
-  let latestJob = null;
-  let latestResult = null;
+  // ‹2› shell/home.js: declarations that were here moved with the section above
   let latestPartial = null;
-  const latestListeners = new Set();
-  function latestFirstPage() {
-    if (latestJob) return latestJob;
-    if (latestResult && Date.now() - latestResult.at < 60_000) return Promise.resolve(latestResult);
-    latestJob = browseLive({ kind: 'latestListing', page: 1 }, ({ items, hasNextPage }) => {
-      if (!items.length) return;
-      latestPartial = { items, hasNextPage, page: 1 };
-      state.home.recent = recentFromLatest(items, state.home.recent);
-      for (const listener of latestListeners) listener(latestPartial);
-      if (state.collection?.kind === 'latestListing' && state.collection.page === 0) {
-        if (!state.collection.items.length) state.collection.items = recentFromLatest(items, []);
-        renderGrid(q('collectionGrid'), state.collection.items);
-      }
-      if (currentPage() === 'home') renderHome();
-      void writeKv('home.v4', { trending: state.home.trending.slice(0, 40), recent: state.home.recent.slice(0, 40) });
-    }, { concurrency: 3 }).then((result) => {
-      latestResult = { ...result, at: Date.now() };
-      return latestResult;
-    }).finally(() => { latestJob = null; });
-    return latestJob;
+  // ‹3› shell/home.js: declarations that were here moved with the section above
+  // Moved to shell/manga-banner.js (13 declarations; 2 stateful statements stay here in order). Created lazily.
+  var mangaBannerSection$;
+  function mangaBannerSection() {
+    return (mangaBannerSection$ ??= createMangaBanner({
+      get el() { return el; },
+      get titleOf() { return titleOf; },
+      get mountImage() { return mountImage; },
+      get state() { return state; },
+      get openWork() { return openWork; },
+      get q() { return q; },
+      get genreAr() { return genreAr; },
+      get STATUS_AR() { return STATUS_AR; },
+      get currentPage() { return currentPage; },
+      get root() { return root; },
+    }));
   }
-  /** الفهرس يُظهر ما خلفه: ثلاثة أغلفة من كل باب، وسطر يقول ما فيه الآن. */
-  function paintIndex() {
-    const pick = (list, from = 0) => uniqueById(list ?? []).filter((w) => w.coverImage?.large).slice(from, from + 3);
-    const updates = state.home.updates?.length ? state.home.updates : state.home.recent;
-    const doors = {
-      recent: { works: pick(updates), sub: state.home.updates?.length ? countLabel(state.home.updates.length, 'work') + ' تحدّثت' : 'فصول جديدة الآن' },
-      trending: { works: pick(state.home.trending), sub: 'الأكثر قراءة الآن' },
-      openCategories: { works: pick(state.home.trending, 3), sub: GENRES.slice(0, 3).map((g) => g.ar).join('، ') },
-      catalogue: { works: pick(state.home.recent, 3), sub: 'كل ما في المصادر' },
-    };
-    for (const b of root.querySelectorAll('#mangaHome .shortcut')) {
-      const door = doors[b.dataset.index];
-      if (!door) continue;
-      const sub = b.querySelector('.shortcut-sub');
-      if (sub.textContent !== door.sub) sub.textContent = door.sub;
-      const art = b.querySelector('.shortcut-art');
-      const key = door.works.map((w) => w.id).join('|');
-      if (art.dataset.key === key) continue;
-      art.dataset.key = key;
-      art.replaceChildren(
-        ...door.works.map((w) => {
-          const c = el('span', 'shortcut-cover');
-          void mountImage(c, w);
-          return c;
-        }),
-      );
-    }
-  }
-  function renderHome() {
-    if (!state.heroItems.length) refreshFriendsHero();
-    paintIndex();
-    const specs = [];
-    const history = historyWorks();
-    if (history.length) specs.push(['تابع القراءة', 'history', history.slice(0, 20)]);
-    const reading = libraryWorks('reading');
-    if (reading.length) specs.push(['أعمال تتابعها', 'libraryReading', reading]);
-    const friends = friendsReading();
-    if (friends.length) specs.push(['يقرأها أصدقاؤك', 'friends', friends.slice(0, 20)]);
-    // عمل مكتمل من خارج أعلى الترتيب: لا يكرر أول ما في «الأكثر قراءة»
-    const later = state.home.trending.slice(3).filter((w) => w.status === 'FINISHED' && w.coverImage?.large);
-    const finished = later.find((w) => w.wideBanner) ?? later[0];
-    if (finished) specs.push(['مكتمل، اقرأه دفعة واحدة', 'pick', finished]);
-    if (state.home.trending.length) specs.push(['الأكثر قراءة', 'trending', state.home.trending]);
-    if (state.home.updates?.length) specs.push(['آخر التحديثات', 'recent', state.home.updates]);
-    else if (state.home.recent.length) specs.push(['في المصادر الآن', 'sourcesNow', state.home.recent]);
-    if (!specs.length) return;
-    const host = q('homeSections');
-    const old = new Map([...host.children].filter((s) => s.dataset.kind).map((s) => [s.dataset.kind, s]));
-    const blocks = specs.map(([title, kind, items]) => {
-      if (kind === 'pick') return pickBlock(old.get('pick'), title, items);
-      const snapshot = homeSnapshot(kind, items);
-      const section = old.get(kind) ?? sectionBlock(title, kind === 'friends' ? null : kind, snapshot, kind);
-      // قسم يظهر لأول مرة (وصلت بياناته) يدخل بتلاشٍ قصير لا فجأة؛ إعادة الرسم لا تحرّكه
-      if (!old.has(kind)) fadeIn(section);
-      if (old.has(kind)) renderStrip(section.querySelector('.card-strip'), snapshot);
-      const pending = homeSnapshots.get(kind).pending;
-      let refresh = section.querySelector('.feed-refresh');
-      if (pending && !refresh) {
-        refresh = el('button', 'feed-refresh');
-        refresh.type = 'button';
-        refresh.onclick = () => { homeSnapshots.get(kind).refresh(); renderHome(); };
-        section.querySelector('.section-head').append(refresh);
-      }
-      if (refresh) { refresh.hidden = !pending; refresh.textContent = `${pending} أعمال جديدة`; }
-      return section;
-    });
-    // ترتيب الأقسام ثابت كما صُمّم (آخر التحديثات في الأخير)، لا بترتيب وصول بياناتها
-    blocks.forEach((block, i) => {
-      if (host.children[i] !== block) host.insertBefore(block, host.children[i] ?? null);
-    });
-    for (const child of [...host.children]) if (!blocks.includes(child)) child.remove();
-  }
-  /** بطاقة «مكتمل»: عمل واحد يُقرأ دفعة واحدة، بضوء من غلافه نفسه وفعل واحد. */
-  function pickBlock(existing, title, w) {
-    if (existing?.dataset.workId === String(w.id)) return existing;
-    const s = el('section', `section mg-pick${w.wideBanner ? ' mg-pick--wide' : ''}`);
-    s.dataset.kind = 'pick';
-    s.dataset.workId = String(w.id);
-    const art = el('div', 'mg-pick-art');
-    art.setAttribute('aria-hidden', 'true');
-    if (w.wideBanner) {
-      const img = new Image();
-      img.alt = '';
-      img.decoding = 'async';
-      img.loading = 'lazy';
-      img.src = w.wideBanner;
-      art.append(img);
-    } else void mountImage(art, w);
-    const copy = el('div', 'mg-pick-copy');
-    const name = el('h3', null, titleOf(w));
-    name.dir = 'auto';
-    const facts = [w.chapters ? countLabel(w.chapters, 'chapter') : null, (w.genres || []).slice(0, 2).map(genreAr).join('، ')].filter(Boolean).join(' · ');
-    const b = el('button', 'btn btn-primary', 'ابدأ القراءة');
-    b.type = 'button';
-    b.onclick = (e) => { e.stopPropagation(); void openWork(w, { autoRead: true }); };
-    copy.append(el('small', null, title), name);
-    if (facts) copy.append(el('p', null, facts));
-    copy.append(b);
-    s.append(art);
-    if (!w.wideBanner) {
-      const cover = el('div', 'mg-pick-cover');
-      void mountImage(cover, w);
-      s.append(cover);
-    }
-    s.append(copy);
-    s.onclick = () => void openWork(w);
-    return s;
-  }
-  function renderHomeSkeleton() {
-    q('homeSections').replaceChildren(
-      ...['الأكثر شهرة عالميًا', 'آخر التحديثات في المصادر'].map((title) => {
-        const s = el('section', 'section');
-        s.setAttribute('aria-busy', 'true');
-        const h = el('div', 'section-head');
-        h.append(el('h2', null, title));
-        const strip = el('div', 'card-strip');
-        strip.append(...skeletonCards(5));
-        s.append(h, strip);
-        return s;
-      }),
-    );
-  }
-  async function loadHome() {
-    if (homeBusy) return;
-    homeBusy = true;
-    // خارج `try`: الـ`finally` يحتاجه، ولو عُرّف داخله لرمى ReferenceError فبقي `homeBusy` عالقًا
-    let onLatest = null;
-    try {
-    if (!available()) {
-      if (!state.heroItems.length) renderHeroFallback();
-      const box = el('div');
-      emptyState(box, { icon: 'layers', title: 'المصادر داخل تطبيق أندرويد', text: 'الكتالوج يُقرأ من مصادرنا العربية بمحرّك التطبيق — افتح VANTARA على الجوال.' });
-      renderHome();
-      q('homeSections').append(box.firstElementChild);
-      return;
-    }
-    // آخر رئيسية رأيتها تظهر فورًا، والمصادر تحدّثها وهي تردّ واحدًا واحدًا —
-    // لا شاشة تنتظر أبطأ مصدر من ستة عشر. قائمتان حقيقيتان: الرائج والأحدث.
-    const cached = (await readKv('home.v4'))?.value;
-    const hasCache = Boolean(cached?.trending?.length || cached?.recent?.length || state.home.trending.length || state.home.recent.length);
-    if (hasCache) {
-      if (cached?.trending?.length) state.home.trending = cached.trending;
-      if (cached?.recent?.length) state.home.recent = recentFromLatest(state.home.recent, cached.recent.map(({ _latestChapter, ...w }) => w));
-      renderHome();
-    } else {
-      if (!q('homeSections').childElementCount) renderHomeSkeleton();
-      if (!state.heroItems.length) renderHeroFallback();
-    }
-    let paintTimer = null;
-    let saveTimer = null;
-    const paint = () => {
-      clearTimeout(paintTimer);
-      paintTimer = setTimeout(() => {
-        if (currentPage() === 'home') renderHome();
-        // يُحفظ ما وصل فورًا: الفتحة القادمة تبدأ منه ولو علق مصدر للنهاية
-        if (!hasCache && !saveTimer) {
-          saveTimer = setTimeout(() => {
-            saveTimer = null;
-            void writeKv('home.v4', { trending: state.home.trending.slice(0, 40), recent: state.home.recent.slice(0, 40) });
-          }, 1500);
-        }
-      }, 120);
-    };
-    const live = (key) => ({ items }) => {
-      // أول مصدر يدخل فوق اللقطة المحفوظة فورًا؛ لا ينتظر اثني عشر عملًا.
-      if (key === 'recent') state.home.recent = recentFromLatest(items, state.home.recent);
-      else {
-        if (state.home[key]?.length && items.length < Math.min(state.home[key].length, 12)) return;
-        state.home[key] = items;
-      }
-      paint();
-    };
-    onLatest = ({ items }) => live('recent')({ items });
-    latestListeners.add(onLatest);
-    try {
-      // الرائج (AniList) يُرسم فور وصوله: كان ينتظر أبطأ مصدر في Promise.all، فبقيت الرئيسية هياكل
-      // فارغة حتى تنتهي مهلة آخر مصدر (قيس: 78 ث مقابل أقل من ثانية للرائج نفسه).
-      const trending = globalPopular(1).then((result) => {
-        if (result.items.length) {
-          state.home.trending = result.items;
-          paint();
-        }
-        return result;
-      });
-      const [tr, re] = await Promise.all([trending, latestFirstPage()]);
-      // ردّ فارغ من مصادر متعثّرة لا يمحو بطاقات سبق تأكيدها.
-      if (tr.items.length) state.home.trending = tr.items;
-      if (re.items.length) state.home.recent = recentFromLatest(re.items, state.home.recent);
-      clearTimeout(saveTimer);
-      renderHome();
-      if (!tr.items.length && !re.items.length && !hasCache) throw new Error('empty');
-      void writeKv('home.v4', { trending: state.home.trending.slice(0, 40), recent: state.home.recent.slice(0, 40) });
-    } catch {
-      // عندنا نسخة محفوظة: تبقى كما هي، بلا شاشة خطأ فوقها
-      if (hasCache) return;
-      if (!state.heroItems.length) renderHeroFallback();
-      const box = el('div');
-      if (await showAddMangaSource(box)) { q('homeSections').replaceChildren(box.firstElementChild); return; }
-      emptyState(box, {
-        icon: 'offline',
-        error: true,
-        title: 'تعذّر الوصول إلى المصادر',
-        text: 'تحقّق من الاتصال ثم أعد المحاولة.',
-        action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void loadHome() },
-      });
-      q('homeSections').replaceChildren(box.firstElementChild);
-    }
-    } finally {
-      if (onLatest) latestListeners.delete(onLatest);
-      homeCheckedAt = Date.now();
-      homeBusy = false;
-    }
-  }
-
-  // ── البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية ──
-
-  /**
-   * «غلاف العدد»: صفحتان متقابلتان. الغلاف كاملًا واضحًا في صفحة، والكلام في
-   * المقابلة برقم الصفحة كمجلة. لا ضباب ولا توهّج: أغلفة المصادر صغيرة، فتُعرض
-   * بحجمها الصادق لا مكبّرة مشوّشة.
-   */
-  // ─── بانر المانجا: معرض الأغلفة ───
-  // الغلاف المختار في الوسط بحجمه، والسابق يمينًا والتالي يسارًا (اتجاه القراءة)، وخلفها ضوء من
-  // ألوان الغلاف نفسه. الضبابية تُخفي صغر أغلفة المصادر بدل أن تفضحها. السحب يمينًا يجلب التالي.
-  // هندسة المعرض: لكل موضع (0 الوسط، 1 التالي…) إزاحة وحجم وشفافية، وما بينها يُحسب بالتدرج، فالسحب
-  // يحرك الأغلفة مع الإصبع إطارًا بإطار، والإفلات يكمل إلى أقرب موضع. لا غلاف يختفي فجأة.
-  const HERO_GEOMETRY = [
-    { min: 1100, x: [0, 215, 400, 540], s: [1, 0.58, 0.46, 0.38], o: [1, 0.55, 0.3, 0] },
-    { min: 700, x: [0, 180, 310, 420], s: [1, 0.58, 0.46, 0.38], o: [1, 0.55, 0.28, 0] },
-    { min: 0, x: [0, 128, 214, 290], s: [1, 0.57, 0.46, 0.38], o: [1, 0.55, 0.3, 0] },
-  ];
-  const heroGeometry = () => HERO_GEOMETRY.find((g) => (globalThis.innerWidth ?? 390) >= g.min);
-  const lerpAt = (arr, t) => {
-    const k = Math.min(Math.floor(t), arr.length - 2);
-    return arr[k] + (arr[k + 1] - arr[k]) * (Math.min(t, arr.length - 1) - k);
-  };
-  /** يضع الغلاف عند موضع متصل p؛ التالي (p>0) على اليسار كاتجاه القراءة. */
-  function placeCover(c, p, animate) {
-    const g = heroGeometry();
-    const a = Math.min(Math.abs(p), 3);
-    const x = -Math.sign(p) * lerpAt(g.x, a);
-    const prev = Number(c.dataset.p ?? p);
-    c.dataset.p = String(p);
-    // الذي يلفّ من طرف إلى طرف يمرّ وهو خارج الشاشة: بلا حركة، فلا يطير عرضها
-    const jump = Math.abs(prev - p) > 2.5;
-    c.style.transition = animate && !jump ? '' : 'none';
-    c.style.transform = `translate(-50%, -50%) translateX(${x.toFixed(1)}px) scale(${lerpAt(g.s, a).toFixed(4)})`;
-    c.style.opacity = lerpAt(g.o, a).toFixed(3);
-    c.style.zIndex = String(10 - Math.round(a * 2));
-    c.style.pointerEvents = a > 2.2 ? 'none' : '';
-    if (jump && animate) { void c.offsetWidth; c.style.transition = ''; }
-  }
-  function heroCoverNode(w, i) {
-    const c = el('button', 'mg-cover');
-    c.type = 'button';
-    c.dataset.i = String(i);
-    c.dataset.workId = String(w.id);
-    c.setAttribute('aria-label', titleOf(w));
-    void mountImage(c, w);
-    c.onclick = () => {
-      if (Math.abs(state.heroDeltaX) >= 8) return;
-      if (Number(c.dataset.pos) === 0) void openWork(w);
-      else heroGoLogical(i);
-    };
-    return c;
-  }
-  function paintHeroCopy(w, animate) {
-    const copy = q('heroCopy');
-    const kicker = [(w.genres || []).slice(0, 2).map(genreAr).join('، '), STATUS_AR[w.status]].filter(Boolean).join(' · ');
-    const name = el('h3', 'hero-name', titleOf(w));
-    name.dir = 'auto';
-    const acts = el('div', 'mg-acts');
-    // بقرار المالك: «اقرأ الآن» وحدها نصًا تفاعليًا بلا حاوية (التفاصيل بلمس الغلاف نفسه)
-    const read = el('button', 'mg-read');
-    read.type = 'button';
-    read.innerHTML = '<span>اقرأ الآن</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6.5v11c0 .9.98 1.45 1.74.98l8.7-5.5a1.15 1.15 0 0 0 0-1.96l-8.7-5.5A1.15 1.15 0 0 0 8 6.5z"/></svg>';
-    read.onclick = () => void openWork(w, { autoRead: true });
-    acts.append(read);
-    const lines = [kicker ? el('div', 'hero-kicker', kicker) : null, name, acts].filter(Boolean);
-    const swap = () => {
-      copy.replaceChildren(...lines);
-      copy.classList.remove('mg-swapping');
-    };
-    clearTimeout(state.heroCopyTimer);
-    if (!animate || !copy.childElementCount) return swap();
-    // الكلام يتلاشى ثم يظهر الجديد مكانه: لا قفزة نص ولا سطور تتطاير
-    copy.classList.add('mg-swapping');
-    state.heroCopyTimer = setTimeout(swap, 140);
-  }
-  function paintHeroAmbient(w) {
-    const amb = q('heroAmb');
-    const key = String(w.id);
-    if (amb.dataset.key === key) return;
-    amb.dataset.key = key;
-    const layer = el('div', 'mg-amb-layer');
-    amb.append(layer);
-    // لا تظهر الطبقة قبل صورتها: كانت مكانها الفاتح يظهر أولًا ثم يغمق حين تصل الصورة.
-    // الطبقات معتمة داخل حاوية بشفافية ثابتة، فالتبديل انتقال ألوان بالغمق نفسه لا إضاءة ثم إطفاء.
-    const show = () => {
-      if (!layer.isConnected || amb.dataset.key !== key) return;
-      requestAnimationFrame(() => layer.classList.add('in'));
-      const old = [...amb.children].filter((n) => n !== layer);
-      setTimeout(() => old.forEach((n) => n.remove()), 1000);
-    };
-    void mountImage(layer, w).then((url) => {
-      const img = layer.querySelector(':scope > img');
-      if (!url || !img) return layer.remove();
-      if (img.complete && img.naturalWidth) show();
-      else img.decode?.().then(show, () => layer.remove()) ?? img.addEventListener('load', show, { once: true });
-    }, () => layer.remove());
-  }
+  function bindHero() { return mangaBannerSection().bindHero.apply(this, arguments); }
+  function heroCoverNode() { return mangaBannerSection().heroCoverNode.apply(this, arguments); }
+  function heroPosition() { return mangaBannerSection().heroPosition.apply(this, arguments); }
+  function restartHero() { return mangaBannerSection().restartHero.apply(this, arguments); }
   function renderHero() {
     const items = state.heroItems;
     if (!items.length) return renderHeroFallback();
@@ -1557,110 +655,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     copy.replaceChildren(el('div', 'hero-kicker', 'مانجا · مانهوا · مانها'), el('h3', 'hero-name', 'VANTARA'));
     q('heroDots').replaceChildren();
   }
-  /** المواضع حول المختار مع إزاحة السحب الجارية (offset بوحدة «غلاف واحد»). */
-  function layoutHero(offset, animate) {
-    const n = state.heroItems.length;
-    if (!n) return;
-    for (const c of q('heroTrack').children) {
-      if (!c.dataset.i) continue;
-      let d = (Number(c.dataset.i) - state.heroIndex + n) % n;
-      if (d > n / 2) d -= n;
-      c.dataset.pos = String(d);
-      c.tabIndex = d === 0 ? 0 : -1;
-      c.setAttribute('aria-hidden', String(Math.abs(d) > 1));
-      placeCover(c, d - offset, animate);
-    }
-  }
-  function heroPosition(anim = true) {
-    const items = state.heroItems;
-    const n = items.length;
-    if (!n) return;
-    state.heroIndex = ((state.heroIndex % n) + n) % n;
-    layoutHero(0, anim);
-    paintHeroCopy(items[state.heroIndex], anim);
-    paintHeroAmbient(items[state.heroIndex]);
-  }
-  function heroNext() {
-    if (!state.heroItems.length) return;
-    state.heroIndex += 1;
-    heroPosition(true);
-  }
-  function heroGoLogical(i) {
-    state.heroIndex = i;
-    heroPosition(true);
-    restartHero();
-  }
-  function bindHero() {
-    const hero = q('hero');
-    if (hero.dataset.bound) return;
-    hero.dataset.bound = '1';
-    const stage = q('heroTrack');
-    let lastX = 0, lastT = 0, velocity = 0, frame = 0;
-    const step = () => heroGeometry().x[1];
-    const start = (x) => {
-      if (!state.heroItems.length) return;
-      state.heroDragging = true;
-      state.heroStartX = lastX = x;
-      lastT = performance.now();
-      velocity = 0;
-      state.heroDeltaX = 0;
-      hero.classList.add('dragging');
-      clearInterval(state.heroTimer);
-    };
-    const move = (x) => {
-      if (!state.heroDragging) return;
-      const now = performance.now();
-      velocity = (x - lastX) / Math.max(1, now - lastT);
-      lastX = x;
-      lastT = now;
-      state.heroDeltaX = x - state.heroStartX;
-      // الأغلفة تتبع الإصبع نفسه: سحب مسافة غلاف يجلب الغلاف التالي إلى الوسط
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => layoutHero(state.heroDeltaX / step(), false));
-    };
-    const end = () => {
-      if (!state.heroDragging) return;
-      state.heroDragging = false;
-      cancelAnimationFrame(frame);
-      hero.classList.remove('dragging');
-      // المسافة تحدد كم غلافًا، والنفضة القصيرة السريعة غلافًا واحدًا فقط: لا تخطٍّ لم يقصده الإصبع
-      let shift = Math.round(state.heroDeltaX / step());
-      if (!shift && (Math.abs(velocity) > 0.35 || Math.abs(state.heroDeltaX) > 24)) shift = Math.sign(state.heroDeltaX || velocity);
-      shift = Math.max(-3, Math.min(3, shift));
-      state.heroIndex += shift;
-      if (shift) heroPosition(true);
-      else layoutHero(0, true);
-      setTimeout(() => (state.heroDeltaX = 0), 0);
-      restartHero();
-    };
-    stage.addEventListener('touchstart', (e) => start(e.touches[0].clientX), { passive: true });
-    stage.addEventListener('touchmove', (e) => move(e.touches[0].clientX), { passive: true });
-    stage.addEventListener('touchend', end);
-    stage.addEventListener('touchcancel', end);
-    stage.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'touch') start(e.clientX);
-    });
-    stage.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'touch') move(e.clientX);
-    });
-    stage.addEventListener('pointerup', (e) => {
-      if (e.pointerType !== 'touch') end();
-    });
-    stage.addEventListener('pointerleave', (e) => {
-      if (e.pointerType !== 'touch') end();
-    });
-    stage.addEventListener('pointercancel', (e) => {
-      if (e.pointerType !== 'touch') end();
-    });
-    stage.addEventListener('dragstart', (e) => e.preventDefault());
-    // تغيّر عرض الشاشة يغيّر المسافات: تُعاد المواضع بلا حركة
-    globalThis.addEventListener?.('resize', () => layoutHero(0, false), { passive: true });
-  }
-  function restartHero() {
-    clearInterval(state.heroTimer);
-    // يلفّ والرئيسية أمامك فقط: لا حركة في صفحة مخفية ولا والتطبيق في الخلفية
-    if (state.heroItems.length > 1) state.heroTimer = setInterval(() => currentPage() === 'home' && root.dataset.section === 'manga' && !document.hidden && heroNext(), 5200);
-  }
+  // ‹2› shell/manga-banner.js: declarations that were here moved with the section above
 
   // ───────────────────────── صفحة العمل ─────────────────────────
 
@@ -1791,347 +786,97 @@ export function mountV35(deps, { page = 'home' } = {}) {
       setReadCta(null);
     }
   }
-  /** صفحة عمل المانجا من الجهاز: لا بحث ولا مصادر؛ الفصول المحمّلة بأرقامها الأصلية. */
-  function openLocalManga(work, local) {
-    if (state.current && String(state.current.id) !== String(work.id)) endWorkSession(String(state.current.id));
-    const full = { ...work, _chapters: local.rows, _editions: [], _sources: [], _failedSources: [] };
-    state.current = full;
-    state.nextRow = null;
-    state.chapterSource = null;
-    state.chapterNewestFirst = false;
-    state.chapterShown = CHAPTER_BATCH;
-    state.chapterRange = null;
-    showPage('detail');
-    mountDetail();
-    renderDetail(full);
-    const fill = () => {
-      if (state.current !== full || currentPage() !== 'detail') return;
-      renderSources(full);
-      renderChapters(full);
-    };
-    const page = q('detail');
-    if (motionActive(page)) afterMotion(page, fill);
-    else fill();
+  // Moved to shell/work-page.js (14 declarations; 4 stateful statements stay here in order). Created lazily.
+  var workPageSection$;
+  function workPageSection() {
+    return (workPageSection$ ??= createWorkPage({
+      get state() { return state; },
+      get CHAPTER_BATCH() { return CHAPTER_BATCH; },
+      get showPage() { return showPage; },
+      get currentPage() { return currentPage; },
+      get renderSources() { return renderSources; },
+      get renderChapters() { return renderChapters; },
+      get q() { return q; },
+      get unbindMangaDepth() { return unbindMangaDepth; }, set unbindMangaDepth(v) { unbindMangaDepth = v; },
+      get closeDetailMenu() { return closeDetailMenu; },
+      get desktopPointer() { return desktopPointer; },
+      get bindDetailTabs() { return bindDetailTabs; },
+      get paintDetailTools() { return paintDetailTools; },
+      get el() { return el; },
+      get titleOf() { return titleOf; },
+      get sync() { return sync; },
+      get renderInfo() { return renderInfo; },
+      get STATUS_AR() { return STATUS_AR; },
+      get ratingFor() { return ratingFor; },
+      get genreAr() { return genreAr; },
+      get clean() { return clean; },
+      get unique() { return unique; },
+      get workShown() { return workShown; },
+      get mountImage() { return mountImage; },
+      get workReady() { return workReady; },
+      get art() { return art; },
+      get decideArt() { return decideArt; },
+      get refreshLibraryDetail() { return refreshLibraryDetail; },
+      get paintSimilarTab() { return paintSimilarTab; },
+      get openProfile() { return openProfile; },
+      get paintDetailMenu() { return paintDetailMenu; },
+      get toast() { return toast; },
+    }));
   }
+  function lookIs() { return workPageSection().lookIs.apply(this, arguments); }
+  function mountDetail() { return workPageSection().mountDetail.apply(this, arguments); }
+  function openLocalManga() { return workPageSection().openLocalManga.apply(this, arguments); }
+  function paintStats() { return workPageSection().paintStats.apply(this, arguments); }
+  function refreshDetailMeta() { return workPageSection().refreshDetailMeta.apply(this, arguments); }
+  function renderDetail() { return workPageSection().renderDetail.apply(this, arguments); }
+  function renderTranslateToggle() { return workPageSection().renderTranslateToggle.apply(this, arguments); }
+  function statusOf() { return workPageSection().statusOf.apply(this, arguments); }
+  function toggleReadingTranslation() { return workPageSection().toggleReadingTranslation.apply(this, arguments); }
+  function translateAvailable() { return workPageSection().translateAvailable.apply(this, arguments); }
   /**
    * هيكل صفحة العمل بالنمط المختار في الإعدادات (manga-work.js). يُبنى عند كل فتح عمل؛ التحديثات بعده
    * (وصول الفصول، المكتبة، التقييم) تملأ العناصر نفسها بلا إعادة بناء.
    */
   let unbindMangaDepth = () => {};
   const desktopPointer = globalThis.matchMedia?.('(min-width: 1024px) and (hover: hover) and (pointer: fine)') ?? null;
-  let classicDock = null;
-  function mountDetail() {
-    unbindMangaDepth();
-    closeDetailMenu();
-    state.marking = null;
-    const page = q('detail');
-    // «النمط الموحد» (الإعدادات): هيكل «المعرض» بلبوس unified-look.css، بلا عمق تمرير
-    const unified = unifiedLookOn();
-    const look = unified ? 'gallery' : mangaLook(workStyleOf('manga'));
-    page.dataset.look = look;
-    if (unified) page.dataset.unified = '';
-    else delete page.dataset.unified;
-    // «ويبتوني» يبني على أساس «المعرض» (data-base) ويختلف بقواعده
-    if (TABBED_LOOKS.includes(look)) page.dataset.base = 'gallery';
-    else delete page.dataset.base;
-    classicDock?.destroy();
-    classicDock = null;
-    page.innerHTML = detailMarkup(look, { glyph, iconButton });
-    state.detailLook = look;
-    // «كلاسيكي» هو صفحة Stable كما هي، وعلى الكمبيوتر كانت عمودين: الغلاف وأفعاله عمود يلتصق بالشاشة بجانب
-    // الاسم والفصول (side-dock.js). سقط الاستدعاء مع الأنماط فصار الغلاف بنصف الشاشة وما حوله فارغ؛ يُعاد له
-    // وحده، على شاشة الفأرة وحدها (قانون الكمبيوتر). الجوال واللمس: العناصر في أماكنها حرفيًا.
-    if (look === 'page' && !unified) {
-      classicDock = sideDock(
-        () => [q('detailCover'), page.querySelector('.detail-cta'), page.querySelector('.detail-quick'), q('detailProgress')],
-        { query: desktopPointer, className: 'detail-side' },
-      );
-    }
-    state.chapterQuery = '';
-    // عمق التمرير من جدول depth.js كبقية الأقسام؛ لكل نمط مانجا صفه (قرار المالك). البطل: أول مسرح في النمط
-    const stage = page.querySelector('.mw-stage, .mw-ban, .mw-resume, .detail-head');
-    unbindMangaDepth = mountDepth('manga', unified ? 'unified' : look, { hero: stage ?? page, scope: unified ? '.v35 #detail[data-look][data-unified]' : `.v35 #detail[data-look='${look}']`, styleId: 'mw-motion', prefix: 'mw', hostOf: (h) => h?.closest('#detail'), spanOf: () => stage?.offsetHeight ?? 0, active: () => currentPage() === 'detail' });
-    if (TABBED_LOOKS.includes(look)) bindDetailTabs();
-    bindChapterSearch();
-    paintDetailTools();
-  }
-  const lookIs = (look) => state.detailLook === look;
-  function bindChapterSearch() {
-    const input = q('chapterSearch');
-    if (!input) return;
-    let timer = null;
-    input.oninput = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        state.chapterQuery = input.value;
-        if (state.current?._chapters) renderChapters(state.current);
-      }, 120);
-    };
-  }
-  /** «★ 8.4 · 201 فصلًا · 2018» (أو ثلاثة أرقام كبيرة في «الملف»). التقييم من AniList حين يُعرف. */
-  function paintStats(w) {
-    const host = q('detailStats');
-    if (!host) return;
-    const n = w._chapters ? countMainChapters(w._chapters) : Number(w.chapters) || 0;
-    // «كلاسيكي»: عدد الفصول الصحيحة كبيرًا كرقم صفحة (Stable)
-    const folio = q('detailFolio');
-    if (folio) folio.replaceChildren(el('b', null, n ? String(n) : '—'), ...(n ? [el('span', null, n === 1 ? 'فصل' : n === 2 ? 'فصلان' : n <= 10 ? 'فصول' : 'فصلًا')] : []));
-    const year = w.startDate?.year ?? null;
-    const ref = String(w.id);
-    // حقائق من عدة مصادر (lib/manga-facts.js): الحالة بالتصويت، والتقييم من AniList أو MAL؛ وما لا تقييم له
-    // يأخذ تقييم السيرفر من 5 (متوسط مستخدمي VANTARA، يبدأ 0) — لا شرطة أبدًا (قرار المالك، 9 نوفمبر)
-    const facts = state.detailFacts?.ref === ref ? state.detailFacts : null;
-    if (!facts) {
-      state.detailFacts = { ref, status: null, score: null, server: null };
-      const title = w._work?.title || w.title?.english || w.title?.romaji || titleOf(w);
-      void Promise.all([
-        import('../lib/manga-facts.js').then((m) => m.mangaFacts({ ref, title, alStatus: w.status, alScore: w.averageScore })).catch(() => null),
-        sync.ratingsAvg?.(refsOf(ref)) ?? null,
-      ]).then(([f, srv]) => {
-        if (state.detailFacts?.ref !== ref) return;
-        Object.assign(state.detailFacts, { status: f?.status ?? null, score: f?.score ?? null, server: srv ? Number(srv.score) || 0 : 0 });
-        if (state.current && String(state.current.id) === ref) { paintStats(state.current); renderInfo(state.current); }
-      });
-    }
-    const status = facts?.status ?? w.status;
-    const fromSources = Number(w.averageScore) > 0 ? Number(w.averageScore) / 10 : state.detailScore?.ref === ref ? state.detailScore.score : null;
-    const known = fromSources ?? facts?.score ?? null;
-    const server = known == null && facts?.server != null ? facts.server : null;
-    // التقييم يُسأل عنه مرة: «جارٍ» يحجز مكانه فلا يدفع ما بجانبه حين يصل
-    const pending = !(Number(w.averageScore) > 0) && !(state.detailScore?.ref === ref && state.detailScore.done);
-    const chaptersWord = n === 1 ? 'فصل' : n === 2 ? 'فصلان' : n <= 10 ? 'فصول' : 'فصلًا';
-    const reserve = (node) => {
-      node.classList.add('mw-hold');
-      return node;
-    };
-    if (lookIs('profile')) {
-      // ثلاث خانات ثابتة دائمًا: ما لم يُعرف بعد شرطة في مكانه
-      const cell = (value, label, star = false) => {
-        const d = el('div');
-        const b = el('b');
-        if (star && value !== '—') b.innerHTML = '<span class="mw-star">★</span> ';
-        b.append(String(value));
-        d.append(b, el('small', null, label));
-        return d;
-      };
-      host.replaceChildren(
-        cell(known ? known.toFixed(1) : (server ?? 0).toFixed(1), known ? 'التقييم' : 'تقييم VANTARA من 5', true),
-        cell(n || '—', n ? chaptersWord : 'فصلًا'),
-        cell(STATUS_AR[status] ?? '—', year ? String(year) : 'الحالة'),
-      );
-    } else {
-      const parts = [];
-      {
-        const s = el('span');
-        s.innerHTML = '<span class="mw-star">★</span> ';
-        s.append(el('b', null, known ? known.toFixed(1) : (server ?? 0).toFixed(1)));
-        if (!known && server != null) s.append(' من 5');
-        parts.push(known || server != null || !pending ? s : reserve(s));
-      }
-      const c = el('span');
-      c.append(el('b', null, n ? String(n) : '000'), ` ${n ? chaptersWord : 'فصلًا'}`);
-      parts.push(n ? c : reserve(c));
-      if (year) parts.push(el('span', null, String(year)));
-      host.replaceChildren(...parts);
-    }
-    if (!(Number(w.averageScore) > 0) && state.detailScore?.ref !== ref) {
-      state.detailScore = { ref, score: null, done: false };
-      void ratingFor(w._work?.title || w.title?.english || titleOf(w)).then((rated) => {
-        if (state.detailScore?.ref !== ref) return;
-        state.detailScore.done = true;
-        if (rated?.score && !rated.adult) state.detailScore.score = rated.score;
-        if (state.current && String(state.current.id) === ref) paintStats(state.current);
-      });
-    }
-  }
-  /** «مانهوا · مكتمل»: نوع العمل إن عُرف بلده، وحالته؛ وإلا تصنيفه الأول. */
-  /** الحالة بعد تصويت المصادر (manga-facts) متى وصلت، وإلا ما قاله AniList. */
-  const statusOf = (w) => (state.detailFacts?.ref === String(w?.id) && state.detailFacts.status) || w?.status;
-  function kickerOf(w) {
-    const kind = { KR: 'مانهوا', JP: 'مانجا', CN: 'مانها' }[w.countryOfOrigin] ?? null;
-    const parts = [kind, STATUS_AR[statusOf(w)]].filter(Boolean);
-    return parts.length ? parts.join(' · ') : (w.genres || []).slice(0, 1).map(genreAr).join('');
-  }
-  /** القصة: هيكل ثلاثة أسطر حتى تصل النبذة، ثم النص في المساحة نفسها (لا إزاحة). */
-  function paintStory(w) {
-    const text = clean(w.description);
-    const d = q('description');
-    const more = q('moreToggle');
-    if (w.description === undefined && !text) {
-      d.innerHTML = '<span class="mw-skel-lines" aria-hidden="true"><i></i><i></i><i></i></span>';
-      d.classList.add('clamped');
-      more.hidden = false;
-      more.classList.add('mw-hold');
-      return;
-    }
-    d.textContent = text || 'لا توجد نبذة من المصدر.';
-    d.classList.add('clamped');
-    more.textContent = 'المزيد';
-    more.hidden = false;
-    // «المزيد» يحجز سطره دائمًا: يختفي بالشفافية لا من التخطيط
-    more.classList.add('mw-hold');
-    requestAnimationFrame(() => more.classList.toggle('mw-hold', d.scrollHeight <= d.clientHeight + 2));
-  }
-  /** العدد والتصنيف والنبذة تتحدّث مكانها، بلا إعادة الغلاف ولا قفزة. */
-  function refreshDetailMeta(w) {
-    paintStats(w);
-    const kick = q('detailKicker');
-    if (kick) kick.textContent = kickerOf(w);
-    paintStory(w);
-    renderInfo(w);
-  }
-  function renderDetail(w) {
-    const title = titleOf(w);
-    q('detailTitle').textContent = title;
-    q('detailTopTitle').textContent = title;
-    const kick = q('detailKicker');
-    if (kick) kick.textContent = kickerOf(w);
-    const who = q('detailWho');
-    if (who) who.textContent = unique((w.staff?.edges || []).map((e) => e.node?.name?.full).filter(Boolean)).join(' · ');
-    paintStats(w);
-    q('detailGenres').replaceChildren(...(w.genres || []).slice(0, 4).map((x) => el('span', 'mw-chip', genreAr(x))));
-
-    const cover = q('detailCover');
-    if (cover.dataset.for !== String(w.id)) {
-      cover.dataset.for = String(w.id);
-      cover.style.removeProperty('--art-bg');
-      const glow = q('detailGlow');
-      glow?.classList.remove('ready');
-      glow?.removeAttribute('src');
-      // الغلاف والبنر يُحسمان في الخفاء ثم يظهران مرة واحدة (lib/manga-art.js): AniList أولًا، والمصدر فقط إن
-      // كان أعلى جودة فعلًا. ما حُسم يُحفظ للعمل فلا يتبدل في الفتحة التالية. الهيكل حتى ذلك.
-      const banner = q('detailBanner');
-      const bannerBox = banner?.closest('.mw-ban');
-      banner?.classList.remove('ready');
-      bannerBox?.classList.remove('mw-ban--art', 'mw-ban--cover');
-      const ref = String(w.id);
-      const live = () => cover.isConnected && cover.dataset.for === ref && String(state.current?.id) === ref;
-      const paintArt = (art) => {
-        if (!live()) return;
-        // النسبة الحقيقية للغلاف المحسوم: مكانه بمقاسه بلا فراغ فوقه أو تحته ولا قص. تُحسم قبل أن تُرى الصفحة فقط:
-        // بعدها يبقى مقاسه كما ظهر (كان يتغير 12px حين يصل الغلاف متأخرًا فيتحرك كل ما تحته)، ويُعرض الغلاف كاملًا داخله
-        const ratio = artRatio(art);
-        const shown = workShown() && currentPage() === 'detail';
-        const fit = Boolean(ratio) && shown && cover.style.getPropertyValue('--art-ratio') !== ratio;
-        if (ratio && !shown) cover.style.setProperty('--art-ratio', ratio);
-        const img = new Image();
-        img.alt = '';
-        img.decoding = 'async';
-        img.classList.add('img-fade');
-        if (fit) img.classList.add('mw-fit');
-        img.onerror = () => { if (live()) void mountImage(cover, w, { final: true }); workReady(); };
-        // الغلاف المحسوم جاهز للعرض = أساس الصفحة جاهز: يبدأ الانتقال
-        img.onload = () => { if (live()) workReady(); };
-        img.src = cachedCover(art.cover) ?? art.cover;
-        // خلفية مموّهة من الفن نفسه تملأ أي فراغ حول الغلاف (نسبة الفن غير نسبة مكانه): لا قص ولا سواد
-        cover.style.setProperty('--art-bg', `url("${String(img.src).replace(/["\\\n]/g, encodeURIComponent)}")`);
-        cover.replaceChildren(img);
-        // ألواح «ويبتوني» على الكمبيوتر تأخذ الغلاف المحسوم نفسه (لا مسار غلاف ثانٍ)
-        for (const panel of document.querySelectorAll('#detail [data-wt-panel]')) panel.src = img.src;
-        for (const g of document.querySelectorAll('#detail [id="detailGlow"]')) {
-          g.onload = () => g.classList.add('ready');
-          g.src = art.cover;
-        }
-        if (banner) {
-          bannerBox?.classList.toggle('mw-ban--art', art.wide);
-          bannerBox?.classList.toggle('mw-ban--cover', !art.wide);
-          banner.onload = () => { if (live()) banner.classList.add('ready'); };
-          banner.onerror = () => { if (live() && banner.getAttribute('src') !== art.cover) { bannerBox?.classList.replace('mw-ban--art', 'mw-ban--cover'); banner.src = art.cover; } };
-          banner.src = art.banner || art.cover;
-        }
-      };
-      // القرار نفسه الذي رسمته البطاقة (lib/art.js): محسوم غالبًا قبل الفتح، فيظهر فورًا بنسبته
-      const known = art.get(ref);
-      if (known) paintArt(known);
-      else {
-        cover.replaceChildren(imageLoadingNode());
-        void decideArt(w).then((d) => {
-          if (!live()) return;
-          if (!d?.cover) { workReady(); return void mountImage(cover, w, { final: true }); }
-          rememberCover(ref, d.cover);
-          paintArt(d);
-        });
-      }
-    }
-    paintStory(w);
-    refreshLibraryDetail();
-    paintSimilarTab(w);
-    renderInfo(w);
-    const insightHost = q('detailInsights');
-    if (insightHost.dataset.ref !== String(w.id)) {
-      insightHost.dataset.ref = String(w.id);
-      insightHost.replaceChildren();
-      void paintWorkInsights(insightHost, { sync, ref: String(w.id), openProfile });
-    }
-  }
+  // ‹2› shell/work-page.js: declarations that were here moved with the section above
   function toggleSummary() {
     const d = q('description');
     const clamped = d.classList.toggle('clamped');
     q('moreToggle').textContent = clamped ? 'المزيد' : 'أقل';
   }
-  /**
-   * «الترجمة العربية» في قائمة «المزيد»: تظهر فقط لعملٍ فيه فصول إنجليزية والترجمة مفعّلة في الإعدادات.
-   * مفعّلة = كل فصل إنجليزي تدخله يجهّز 30% منه بالعربي أولًا.
-   */
-  function translateAvailable(w) {
-    return Boolean(w?._chapters?.some((c) => c.lang === 'en')) && readTranslateSettings().enabled && supports('translation');
+  // ‹3› shell/work-page.js: declarations that were here moved with the section above
+  // Moved to shell/chapter-translation.js (15 declarations; 7 stateful statements stay here in order). Created lazily.
+  var chapterTranslationSection$;
+  function chapterTranslationSection() {
+    return (chapterTranslationSection$ ??= createChapterTranslation({
+      get el() { return el; },
+      get translationJobs() { return translationJobs; },
+      get openSheet() { return openSheet; },
+      get sync() { return sync; },
+      get toast() { return toast; },
+      get titleOf() { return titleOf; },
+      get renderTranslateToggle() { return renderTranslateToggle; },
+      get closeSheet() { return closeSheet; },
+      get q() { return q; },
+      get lookIs() { return lookIs; },
+      get state() { return state; },
+      get sheetItem() { return sheetItem; },
+      get renderChapters() { return renderChapters; },
+    }));
   }
-  function renderTranslateToggle(w) {
-    if (state.current === w && currentPage() === 'detail') paintDetailMenu();
-  }
-  function toggleReadingTranslation(w) {
-    const on = !translationOn(String(w.id));
-    setTranslation(String(w.id), on);
-    renderTranslateToggle(w);
-    toast(on ? 'الترجمة أثناء القراءة شغّالة لهذا العمل' : 'الترجمة أثناء القراءة مقفلة: الإنجليزي يُعرض كما هو');
-  }
-
-  // ───────────────── ترجمة الفصول مقدمًا ─────────────────
-  // زر الترجمة في صفحة العمل: الترجمة أثناء القراءة، أو تجهيز فصول كاملة في
-  // الخلفية (الطابور في lib/translate-jobs.js، والإشعار من خدمة أندرويد).
-
-  const chaptersWord = (n) => (n === 1 ? 'فصل واحد' : n === 2 ? 'فصلين' : `${n} فصول`);
-  const pagesWord = (n) => (n === 1 ? 'صفحة واحدة' : n === 2 ? 'صفحتين' : `${n} صفحة`);
-
-  /** بطاقة مهمة: التقدّم، والحالة، وإيقاف/استئناف/إلغاء. */
-  function jobCard(job) {
-    const card = el('div', 'tl-job');
-    const p = progressOf(job);
-    const head = el('div', 'tl-job__head');
-    head.append(el('strong', null, job.title));
-    const first = job.chapters[0]?.number;
-    const last = job.chapters[job.chapters.length - 1]?.number;
-    head.append(el('small', null, `${first === last ? `الفصل ${first}` : `الفصول ${first}–${last}`} · ${job.mode === 'fast' ? 'أسرع' : 'أعلى جودة'}`));
-    const bar = el('div', 'tl-job__bar');
-    const fill = el('span');
-    fill.style.width = `${Math.round((job.status === 'done' && !p.failed && !p.unreachable ? 1 : p.ratio) * 100)}%`;
-    bar.append(fill);
-    const state_ =
-      job.status === 'done'
-        ? p.failed || p.unreachable
-          ? finishedText(job)
-          : `اكتملت: ${chaptersWord(job.chapters.length)} جاهزة للقراءة`
-        : job.status === 'paused'
-          ? job.reason
-            ? BLOCK_TEXT[job.reason] ?? 'متوقفة'
-            : `متوقفة · ${p.done}/${p.total || '…'} صفحة`
-          : p.total
-            ? `${p.done}/${p.total} صفحة · ${chaptersWord(p.chaptersDone)} من ${job.chapters.length}${p.unknown ? ' (نحسب الباقي)' : ''}`
-            : 'نجهّز الفصول…';
-    const actions = el('div', 'tl-job__actions');
-    const act = (label, run, cls = 'btn btn-secondary') => {
-      const b = el('button', cls, label);
-      b.type = 'button';
-      b.onclick = run;
-      actions.append(b);
-    };
-    if (job.status === 'running') act('إيقاف مؤقت', () => translationJobs.pause(job.id));
-    if (job.status === 'paused') act('استئناف', () => translationJobs.resume(job.id), 'btn btn-primary');
-    if (job.status !== 'done') act('إلغاء', () => translationJobs.cancel(job.id));
-    else act('إزالة من القائمة', () => translationJobs.cancel(job.id));
-    card.append(head, bar, el('p', 'tl-job__state', state_), actions);
-    return card;
-  }
+  function chapterMessage() { return chapterTranslationSection().chapterMessage.apply(this, arguments); }
+  function chapterNumberText() { return chapterTranslationSection().chapterNumberText.apply(this, arguments); }
+  function continueRow() { return chapterTranslationSection().continueRow.apply(this, arguments); }
+  function jobCard() { return chapterTranslationSection().jobCard.apply(this, arguments); }
+  function openSourcesSheet() { return chapterTranslationSection().openSourcesSheet.apply(this, arguments); }
+  function openTranslateAhead() { return chapterTranslationSection().openTranslateAhead.apply(this, arguments); }
+  function paintProgress() { return chapterTranslationSection().paintProgress.apply(this, arguments); }
+  function paintRanges() { return chapterTranslationSection().paintRanges.apply(this, arguments); }
+  function plainChapterName() { return chapterTranslationSection().plainChapterName.apply(this, arguments); }
+  function renderChaptersLoading() { return chapterTranslationSection().renderChaptersLoading.apply(this, arguments); }
+  function setReadCta() { return chapterTranslationSection().setReadCta.apply(this, arguments); }
+  function visibleRows() { return chapterTranslationSection().visibleRows.apply(this, arguments); }
 
   function openTranslateMenu() {
     const w = state.current;
@@ -2343,222 +1088,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       };
     });
   }
-
-  /**
-   * «ترجم فصولًا مقدمًا»: المصدر (إنجليزي)، من فصل إلى فصل، عدد الصفحات
-   * والحصة والوقت المتوقع، والوضع (أعلى جودة / أسرع)، ثم ابدأ.
-   */
-  function openTranslateAhead(w, preset = null) {
-    const ref = String(w.id);
-    const sources = (w._sources ?? []).filter((x) => x.lang === 'en');
-    let alive = true;
-    openSheet((body) => {
-      body.append(el('h3', null, 'ترجم فصولًا مقدمًا'));
-      if (!sources.length) {
-        body.append(el('p', null, 'هالعمل ما له مصدر إنجليزي. الترجمة تكون من الإنجليزي فقط.'));
-        return () => (alive = false);
-      }
-      const intro = el('p', 'tl-ahead__note', 'اختر الفصول، وروح اقرأ شي ثاني. ترجع تلاقيها جاهزة بلا انتظار.');
-      body.append(intro);
-
-      let sourceId = sources[0].sourceId;
-      let mode = 'quality';
-      const rowsOf = (sid) => editionRows(w, sid);
-      const range = (sid) => englishSources(rowsOf(sid))[0] ?? { min: 0, max: 0, count: 0 };
-
-      // المصدر
-      body.append(el('div', 'field-label tl-ahead__label', 'المصدر'));
-      const srcSeg = el('div', 'segmented tl-ahead__sources');
-      body.append(srcSeg);
-
-      // من / إلى
-      const field = (label) => {
-        const f = el('label', 'field');
-        f.append(el('span', 'field-label', label));
-        const input = el('input', 'field-input');
-        input.type = 'number';
-        input.inputMode = 'decimal';
-        input.step = 'any';
-        f.append(input);
-        return { f, input };
-      };
-      const from = field('من الفصل');
-      const to = field('إلى الفصل');
-      const pair = el('div', 'tl-ahead__range');
-      pair.append(from.f, to.f);
-      body.append(pair);
-
-      // الوضع
-      body.append(el('div', 'field-label tl-ahead__label', 'الوضع'));
-      const modeSeg = el('div', 'segmented');
-      const modeNote = el('p', 'tl-ahead__note');
-      for (const [value, label] of [['quality', 'أعلى جودة'], ['fast', 'أسرع']]) {
-        const b = el('button', null, label);
-        b.type = 'button';
-        b.onclick = () => {
-          mode = value;
-          paintMode();
-          void recount();
-        };
-        modeSeg.append(b);
-      }
-      const paintMode = () => {
-        for (const b of modeSeg.children) b.setAttribute('aria-pressed', String(b.textContent === (mode === 'fast' ? 'أسرع' : 'أعلى جودة')));
-        modeNote.textContent =
-          mode === 'fast'
-            ? 'نفس لونا بدون تفكير: أسرع، وأحيانًا أخطاء أكثر. زين لفصول الأكشن قليلة الكلام.'
-            : 'لونا بكامل تركيزها: أدق ترجمة، وتاخذ وقت أطول شوي.';
-      };
-      body.append(modeSeg, modeNote);
-
-      // الملخص: الفصول، الصفحات، الحصة، الوقت
-      const summary = el('div', 'tl-ahead__summary');
-      body.append(summary);
-      const keep = el('p', 'tl-ahead__note', 'تقدر تطفي الشاشة وتستخدم تطبيقات ثانية. بس لا تسكّر VANTARA من قائمة التطبيقات. بيطلع لك إشعار بالتقدّم، ولو انقطع شي يكمل من نفس الصفحة بدون ما يعيد شي.');
-      body.append(keep);
-      const start = el('button', 'btn btn-block btn-primary', 'ابدأ الترجمة');
-      start.type = 'button';
-      body.append(start);
-
-      const counts = {};
-      let usage = null;
-      let counting = 0;
-      void sync
-        .translation('/v1/translate/usage')
-        .then((res) => {
-          if (res.status === 200) usage = res.body;
-          paintSummary();
-        })
-        .catch(() => {});
-
-      const chosen = () => pickChapters(rowsOf(sourceId), sourceId, from.input.value, to.input.value);
-      function paintSummary() {
-        if (!alive) return;
-        const rows = chosen();
-        summary.replaceChildren();
-        if (!rows.length) {
-          summary.append(el('p', null, 'ما فيه فصول بهالنطاق عند هالمصدر.'));
-          start.disabled = true;
-          return;
-        }
-        start.disabled = false;
-        const known = rows.filter((r) => Number.isFinite(counts[chapterKeyOf(ref, r)]));
-        const pages = known.reduce((n, r) => n + counts[chapterKeyOf(ref, r)], 0);
-        const allKnown = known.length === rows.length;
-        const approx = allKnown ? pages : known.length ? Math.round((pages / known.length) * rows.length) : null;
-        summary.append(el('strong', null, `${chaptersWord(rows.length)} · ${approx === null ? 'نحسب الصفحات…' : `${allKnown ? '' : 'تقريبًا '}${pagesWord(approx)}`}`));
-        if (usage?.limit) {
-          const chapterLimit = usage.chapterLimit ?? 100;
-          const chaptersUsed = usage.chapters ?? 0;
-          summary.append(
-            el('small', null, `حصتك هالأسبوع: ${usage.used} من ${usage.limit} صفحة · ${chaptersUsed} من ${chapterLimit} فصل. توقف بس لما تتجاوز الاثنين، والفصل اللي بديته يكمل. الصفحات المترجمة من قبل ما تنحسب.`),
-          );
-          const pagesOver = approx !== null && usage.used + approx > usage.limit;
-          const chaptersOver = chaptersUsed + rows.length > chapterLimit;
-          if (pagesOver && chaptersOver) summary.append(el('small', 'tl-ahead__warn', 'الحصة ما تكفي كل هالفصول: يترجم لين يوصل الحد ويوقف، ويكمل من نفس الصفحة بعد تجددها الخميس.'));
-          if (usage.budgetUsd && usage.spentUsd >= usage.budgetUsd * 0.8) {
-            summary.append(el('small', 'tl-ahead__warn', `الترجمة قريبة من سقف الشهر للتطبيق كله (${Math.round(usage.spentUsd * 3.75)} من ${Math.round(usage.budgetUsd * 3.75)} ريال).`));
-          }
-        }
-        const pace = readPace()[mode];
-        const minutes = approx === null ? null : estimateMinutes(approx, pace);
-        summary.append(el('small', null, minutes === null ? 'الوقت المتوقع يتضح بعد أول صفحات تترجمها.' : `الوقت المتوقع: حوالي ${minutes < 60 ? `${minutes} دقيقة` : `${Math.round(minutes / 6) / 10} ساعة`}.`));
-      }
-
-      /** عدد صفحات الفصول المختارة، أربعة فصول معًا، والملخص يتحدّث أولًا بأول. */
-      async function recount() {
-        const ticket = ++counting;
-        paintSummary();
-        const queue = chosen().filter((r) => !Number.isFinite(counts[chapterKeyOf(ref, r)])).slice(0, 200);
-        const worker = async () => {
-          while (alive && ticket === counting && queue.length) {
-            const r = queue.shift();
-            try {
-              const list = await engine.pages(r.sourceId, r.chapter);
-              counts[chapterKeyOf(ref, r)] = list?.length ?? 0;
-            } catch {
-              // يُحسب وقت الترجمة
-            }
-            paintSummary();
-          }
-        };
-        await Promise.all([worker(), worker(), worker(), worker()]);
-      }
-
-      function paintSources() {
-        srcSeg.replaceChildren();
-        for (const x of sources) {
-          const b = el('button', null, x.label.replace(' · إنجليزي', ''));
-          b.type = 'button';
-          b.setAttribute('aria-pressed', String(x.sourceId === sourceId));
-          b.onclick = () => {
-            sourceId = x.sourceId;
-            paintSources();
-            setRange();
-          };
-          srcSeg.append(b);
-        }
-      }
-      function setRange() {
-        const r = range(sourceId);
-        // من أول فصل ما قرأته عند هالمصدر، عشرة فصول
-        const unread = rowsOf(sourceId)
-          .filter((row) => Number.isFinite(row.number) && row.number >= 0 && !isChapterRead(sync, ref, chapterKeyOf(ref, row)))
-          .sort((a, b) => a.number - b.number)[0];
-        const lo = unread?.number ?? r.min;
-        const ordered = rowsOf(sourceId).map((row) => row.number).filter((n) => Number.isFinite(n) && n >= lo).sort((a, b) => a - b);
-        from.input.value = String(lo);
-        to.input.value = String(ordered[Math.min(ordered.length - 1, 9)] ?? r.max);
-        // رفيق حدّد النطاق (بعد آخر فصل عربي إلى آخر إنجليزي): يبدأ منه، وتقدر تعدّله
-        if (preset && preset.to >= r.min && preset.from <= r.max) {
-          from.input.value = String(Math.max(r.min, preset.from));
-          to.input.value = String(Math.min(r.max, preset.to));
-          preset = null;
-        }
-        from.input.min = to.input.min = String(r.min);
-        from.input.max = to.input.max = String(r.max);
-        void recount();
-      }
-      let debounce = 0;
-      for (const input of [from.input, to.input]) {
-        input.oninput = () => {
-          clearTimeout(debounce);
-          debounce = setTimeout(() => void recount(), 350);
-        };
-      }
-
-      start.onclick = async () => {
-        const rows = chosen();
-        if (!rows.length) return;
-        const models = await modelsStatus().catch(() => null);
-        if (!models?.installed) {
-          toast('حمّل ملفات الترجمة أول: الإعدادات ← الترجمة');
-          return;
-        }
-        await notificationPermission();
-        const label = sources.find((x) => x.sourceId === sourceId)?.label ?? sourceId;
-        const pageCounts = {};
-        for (const r of rows) {
-          const key = chapterKeyOf(ref, r);
-          if (Number.isFinite(counts[key])) pageCounts[key] = counts[key];
-        }
-        translationJobs.add(createJob({ ref, title: titleOf(w), sourceId, sourceLabel: label, mode, rows, keyOf: (r) => chapterKeyOf(ref, r), pageCounts }));
-        // الفصول المجهّزة تُعرض عربية في القارئ حتى في وضع «عند الطلب»
-        if (!translationOn(ref)) setTranslation(ref, true);
-        renderTranslateToggle(w);
-        closeSheet();
-        toast(`بدأت ترجمة ${chaptersWord(rows.length)} في الخلفية. بيطلع لك إشعار بالتقدّم`);
-      };
-
-      paintSources();
-      paintMode();
-      setRange();
-      return () => {
-        alive = false;
-        counting += 1;
-      };
-    });
-  }
+  // ‹2› shell/chapter-translation.js: declarations that were here moved with the section above
   function renderInfo(w) {
     renderTranslateToggle(w);
     const role = (needle) =>
@@ -2583,85 +1113,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (pairs.length % 2) grid.append(el('div', 'info-box'));
     grid.hidden = pairs.length === 0;
   }
-  function chapterMessage(text) {
-    q('chapterPanel').replaceChildren(el('div', 'no-data', text));
-  }
-  function renderChaptersLoading() {
-    const count = q('chapterCount');
-    if (count) count.textContent = ' ';
-    // كل ما سيظهر مع الفصول يحجز مكانه الآن بهيكل بشكله (لا شيء يدفع غيره حين تصل)
-    const src = q('sourcesBlock');
-    src.hidden = false;
-    q('sourceRow').replaceChildren(...[96, 84, 92].map((wpx) => {
-      const chip = el('span', 'source-chip skeleton');
-      chip.style.width = `${wpx}px`;
-      return chip;
-    }));
-    const progress = q('detailProgress');
-    if (progress) {
-      progress.hidden = false;
-      q('progressFill').style.width = '0%';
-      q('progressText').textContent = ' ';
-      q('progressNote').textContent = '';
-    }
-    const ranges = q('chapterRanges');
-    if (ranges) {
-      ranges.hidden = false;
-      ranges.replaceChildren(...[0, 1, 2, 3].map(() => el('span', 'mw-range-skel skeleton')));
-    }
-    // الهيكل بعدد ما سيأتي: نطاق كامل (50) في الشبكة إن عُرف أن الفصول أكثر، وإلا عددها
-    const grid = lookIs('resume');
-    const known = Number(state.current?.chapters) || 0;
-    const cells = known ? Math.min(50, known) : 30;
-    const list = el('div', grid ? 'mw-grid' : 'mw-chs');
-    list.setAttribute('aria-busy', 'true');
-    for (let i = 0; i < (grid ? cells : 8); i++) {
-      if (grid) list.append(el('span', 'mw-cell skeleton'));
-      else {
-        const row = el('div', 'mw-ch mw-ch--skel');
-        row.innerHTML = '<span class="mw-ch-open"><span class="n"></span><span class="t"><span class="skeleton-line" style="width:40%;margin:0"></span><span class="skeleton-line" style="width:24%"></span></span></span>';
-        list.append(row);
-      }
-    }
-    q('chapterPanel').replaceChildren(list);
-    setReadCta(undefined);
-  }
-
-  const chapterNumberText = (r) => (Number.isFinite(r?.number) && r.number >= 0 ? String(Math.round(r.number * 10) / 10) : '—');
-  /** اسمٌ لا يزيد على الرقم («الفصل 48»، «Chapter 48») لا يُكرَّر: يُكتب «الفصل 48» بالعربي. */
-  const plainChapterName = (name) => !name || /^\s*(?:الفصل|فصل|chapter|ch\.?|ep\.?)?\s*#?\s*[\d.]+\s*$/i.test(name);
-
-  /**
-   * زرّ القراءة: «ابدأ» لمن لم يقرأ، «تابع» لمن قرأ، ومعه الفصل الذي سيُفتح ومصدره («الفصل 143 · Team X»).
-   * `undefined` = الفصول تُجمع، `null` = لا فصول. «من حيث وقفت» يكتب رقم الفصل كبيرًا فوقه.
-   */
-  function setReadCta(next, { started = false } = {}) {
-    const btn = q('readCta');
-    const label = q('readCtaLabel');
-    const sub = q('readCtaSub');
-    if (!btn) return;
-    btn.disabled = !next;
-    // سطر الفصل يحجز مكانه دائمًا: الاسم لا يقفز للأعلى حين يصل
-    sub.textContent = '\u00a0';
-    const resume = lookIs('resume');
-    if (next === undefined) label.textContent = 'جارٍ جمع الفصول';
-    else if (next === null) {
-      label.textContent = 'لا فصول متاحة';
-      if (q('sourceRow')?.querySelector('.skeleton')) q('sourcesBlock').hidden = true;
-      if (q('chapterRanges')?.querySelector('.skeleton')) q('chapterRanges').hidden = true;
-    }
-    else {
-      label.textContent = resume ? (started ? 'تابع الآن' : 'ابدأ الآن') : started ? 'تابع القراءة' : 'ابدأ القراءة';
-      const name = next.chapter?.name || '';
-      const from = next.chapter?.scanlator || (state.current?._sources ?? []).find((x) => x.sourceId === next.sourceId)?.label || '';
-      sub.textContent = [plainChapterName(name) ? `الفصل ${chapterNumberText(next)}` : name, from].filter(Boolean).join(' · ') || '\u00a0';
-    }
-    if (resume) {
-      q('resumeNum').textContent = next ? chapterNumberText(next) : '—';
-      q('resumeKick').textContent = next && !started ? 'ابدأ من أول فصل' : 'تابع من حيث وقفت';
-      q('resumeLabel').textContent = next && !started ? 'الفصل الأول' : 'الفصل التالي';
-    }
-  }
+  // ‹3› shell/chapter-translation.js: declarations that were here moved with the section above
 
   /**
    * المصدر تحت زرّ القراءة: «القارئ الذكي» أولًا (يدمج أفضل نسخة لكل فصل ولا
@@ -2708,119 +1160,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
     q('sourceRow').replaceChildren(...chips);
   }
-  function openSourcesSheet(w, sources, failed, pick) {
-    openSheet((body) => {
-      body.append(el('h3', null, 'المصادر المتوفرة'));
-      const note = el('p', null, 'القارئ الذكي يجمع فصول كل المصادر ويختار لكل فصل أوثق نسخة. اختر مصدرًا لتقرأ فصوله كما هي عنده.');
-      note.style.marginBottom = '8px';
-      body.append(note);
-      const row = (icon, label, count, value) => {
-        const b = sheetItem(icon, label, () => {
-          closeSheet();
-          pick(value);
-        }, { pressed: state.chapterSource === value });
-        if (count !== null) {
-          const c = el('span', 'value', countLabel(count, 'chapter'));
-          c.style.cssText = 'margin-inline-start:auto;color:var(--text-3);font-size:var(--fs-meta)';
-          b.querySelector('.trail')?.before(c) ?? b.append(c);
-        }
-        return b;
-      };
-      body.append(row('spark', 'القارئ الذكي', w._chapters?.length ?? 0, null));
-      for (const x of sources) body.append(row('layers', x.label, x.count, x.sourceId));
-      for (const f of failed) {
-        const b = el('div', 'sheet-item');
-        b.innerHTML = glyph('alert');
-        b.querySelector('.icon').style.color = 'var(--warning)';
-        b.append(el('span', null, displayName(f.label, f.sourceId)));
-        const c = el('span', null, f.reason ?? 'لم يرد في الوقت');
-        c.style.cssText = 'margin-inline-start:auto;color:var(--text-3);font-size:var(--fs-meta)';
-        b.append(c);
-        b.style.opacity = '.7';
-        body.append(b);
-      }
-    });
-  }
-
-  function visibleRows(w) {
-    const rows = state.chapterSource ? editionRows(w, state.chapterSource) : w._chapters ?? [];
-    return state.chapterNewestFirst ? rows : [...rows].reverse();
-  }
-
-  /**
-   * الفصل الذي يُكمَل منه: صف التقدم الأحدث لهذا العمل. لم ينتهِ (< 98%) →
-   * هو نفسه؛ انتهى → الذي يليه بالترتيب. الفصول من المصدر المعروض نفسه، فلا
-   * يُبدَّل المصدر على المستخدم.
-   */
-  function continueRow(ref, base) {
-    const userId = sync.user?.userId;
-    const refs = refsOf(ref);
-    const rows = sync.rows('progress', (r) => r.user_id === userId && refs.includes(r.series_ref));
-    if (!rows.length || !base.length) return null;
-    // الترتيب من الأقدم للأحدث؛ مفتاح الفصل بمرجع صفّه نفسه (القديم إن كان منه)
-    const ordered = [...base].sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
-    return continueChapter(rows, ordered, (row, chapter) => sameChapterKey(row.chapter_key, chapterKeyOf(row.series_ref, chapter)));
-  }
-
-  /** آخر مرة قرأت فيها هذا العمل (آخر تقدم محفوظ). */
-  function lastReadAt(ref) {
-    const userId = sync.user?.userId;
-    const refs = refsOf(ref);
-    return sync.rows('progress', (r) => r.user_id === userId && refs.includes(r.series_ref)).reduce((t, r) => Math.max(t, Number(r.updated_at) || 0), 0);
-  }
-  /** شريط التقدّم وسطره بصياغة النمط: «قرأت 142 من 201» ومعه آخر قراءة، أو ما بقي. */
-  function paintProgress(w, readCount, total) {
-    const box = q('detailProgress');
-    if (!box) return;
-    box.hidden = false;
-    q('progressFill').style.width = `${Math.round((readCount / total) * 100)}%`;
-    const left = total - readCount;
-    const did = readCount ? `قرأت ${readCount} من ${total}` : 'لم تبدأ بعد';
-    let note = '';
-    let text = did;
-    if (TABBED_LOOKS.includes(state.detailLook)) text = readCount && left ? `${did} · باقي ${countLabel(left, 'chapter')}` : did;
-    else if (lookIs('resume')) note = left ? `باقي ${countLabel(left, 'chapter')}` : 'قرأته كله';
-    else {
-      const at = readCount ? lastReadAt(String(w.id)) : 0;
-      note = at ? `آخر قراءة ${agoAr(at)}` : '';
-    }
-    q('progressText').textContent = text;
-    q('progressNote').textContent = note;
-  }
-  /** نطاقات كل 50 («الملف» و«من حيث وقفت»): الأحدث أولًا مع ترتيب الفصول، ويُفتح على المختار أو الافتراضي. */
-  function paintRanges(w, rows, next) {
-    const host = q('chapterRanges');
-    if (!host) return { groups: [], at: 0 };
-    const groups = chapterGroups(rows.map((r) => Number(r.number)));
-    host.hidden = groups.length < 2;
-    if (groups.length < 2) {
-      host.replaceChildren();
-      return { groups: [], at: 0 };
-    }
-    // «من حيث وقفت» يفتح على نطاق فصلك؛ «الملف» على أول نطاق في الترتيب (الأحدث)
-    const fallback = lookIs('resume') && next ? groupIndexOf(groups, Number(next.number)) : state.chapterNewestFirst ? groups.length - 1 : 0;
-    const at = state.chapterRange !== null && state.chapterRange < groups.length ? state.chapterRange : fallback;
-    const order = groups.map((_g, i) => i);
-    if (state.chapterNewestFirst) order.reverse();
-    host.replaceChildren(
-      ...order.map((i) => {
-        const [a, b] = groups[i];
-        const btn = el('button', i === at ? 'on' : '');
-        btn.type = 'button';
-        btn.setAttribute('role', 'tab');
-        btn.setAttribute('aria-selected', String(i === at));
-        const label = el('bdi', null, `${a}–${b}`);
-        label.dir = 'ltr';
-        btn.append(label);
-        btn.onclick = () => {
-          state.chapterRange = i;
-          renderChapters(w);
-        };
-        return btn;
-      }),
-    );
-    return { groups, at };
-  }
+  // ‹4› shell/chapter-translation.js: declarations that were here moved with the section above
 
   function renderChapters(w) {
     const all = w._chapters ?? [];
@@ -2919,217 +1259,37 @@ export function mountV35(deps, { page = 'home' } = {}) {
     panel.replaceChildren(...parts);
     if (fromSkeleton && currentPage() === 'detail') settleIn(panel);
   }
-  // ── «علّم فصول»: وضع تحديد فوق القائمة أو الشبكة في الأنماط الأربعة ──
-  // لمسة الفصل تحدّده بدل أن تفتحه؛ والشريط السفلي: مقروء، غير مقروء، كل ما قبله، ما بينهما.
-  // الحفظ بالآلية نفسها (chapter.markMany في الطابور، والطبقة المتفائلة تعرضه فورًا).
-
-  function enterMarkMode() {
-    const w = state.current;
-    if (!w?._chapters?.length) return toast('انتظر لين تجهز الفصول');
-    state.marking = { picked: new Map() };
-    const page = q('detail');
-    page.classList.add('mw-marking');
-    // «المعرض»: الفصول في تبويبها
-    const tab = q('detailTabs')?.querySelector('[data-tab="chapters"]');
-    if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
-    let bar = q('markBar');
-    if (!bar) {
-      bar = el('div', 'mw-selbar');
-      bar.dataset.motionFixed = '';
-      bar.id = 'markBar';
-      bar.setAttribute('role', 'toolbar');
-      bar.setAttribute('aria-label', 'علّم فصول');
-      page.append(bar);
-    }
-    paintMarkBar();
-    renderChapters(w);
-    q('chapterPanel')?.scrollIntoView({ block: 'start', behavior: 'instant' });
-    window.scrollBy({ top: -76, behavior: 'instant' });
+  // Moved to shell/mark-chapters.js (11 declarations; 2 stateful statements stay here in order). Created lazily.
+  var markChaptersSection$;
+  function markChaptersSection() {
+    return (markChaptersSection$ ??= createMarkChapters({
+      get state() { return state; },
+      get toast() { return toast; },
+      get q() { return q; },
+      get el() { return el; },
+      get renderChapters() { return renderChapters; },
+      get currentPage() { return currentPage; },
+      get markRows() { return markRows; },
+      get latestChapter() { return latestChapter; },
+      get chapterNumberText() { return chapterNumberText; },
+      get sync() { return sync; },
+      get recordChapterView() { return recordChapterView; },
+      get refreshChaptersSoon() { return refreshChaptersSoon; },
+      get plainChapterName() { return plainChapterName; },
+      get deps() { return deps; },
+      get titleOf() { return titleOf; },
+      get together() { return together; },
+      get closeSheet() { return closeSheet; },
+      get openSheet() { return openSheet; },
+    }));
   }
-  function exitMarkMode() {
-    if (!state.marking) return;
-    state.marking = null;
-    q('detail')?.classList.remove('mw-marking');
-    q('markBar')?.remove();
-    if (state.current?._chapters && currentPage() === 'detail') renderChapters(state.current);
-  }
-  function toggleMarkPick(w, r) {
-    const key = chapterKeyOf(String(w.id), r);
-    const picked = state.marking.picked;
-    if (picked.has(key)) picked.delete(key);
-    else picked.set(key, r);
-    paintMarkBar();
-    renderChapters(w);
-  }
-  function paintMarkBar() {
-    const bar = q('markBar');
-    const m = state.marking;
-    if (!bar || !m) return;
-    const w = state.current;
-    const picked = [...m.picked.values()];
-    const n = picked.length;
-    const btn = (label, run, { primary = false, enabled = true } = {}) => {
-      const b = el('button', `mw-selbtn${primary ? ' is-primary' : ''}`, label);
-      b.type = 'button';
-      b.disabled = !enabled;
-      b.onclick = run;
-      return b;
-    };
-    const head = el('div', 'mw-selhead');
-    head.append(el('span', null, n ? `حدّدت ${countLabel(n, 'chapter')}` : 'المس الفصول لتحديدها'));
-    const close = el('button', 'mw-selclose');
-    close.type = 'button';
-    close.innerHTML = glyph('close', { size: 20 });
-    close.setAttribute('aria-label', 'أنهِ التحديد');
-    close.onclick = exitMarkMode;
-    head.append(close);
-    const all = w?._chapters ?? [];
-    const apply = (rows, read, done) => {
-      if (!rows.length) return;
-      const changed = markRows(w, rows, read, read ? latestChapter(rows) : null);
-      exitMarkMode();
-      toast(changed ? done(changed) : read ? 'كلها مقروءة من قبل' : 'ما فيها فصل معلّم');
-    };
-    const acts = el('div', 'mw-selacts');
-    acts.append(
-      btn('مقروء', () => apply(rowsForMark(all, picked), true, (c) => `علّمت ${countLabel(c, 'chapter')} مقروءة`), { primary: true, enabled: n > 0 }),
-      btn('غير مقروء', () => apply(rowsForMark(all, picked), false, (c) => `ألغيت تعليم ${countLabel(c, 'chapter')}`), { enabled: n > 0 }),
-      btn('كل ما قبله', () => apply(rowsForMark(all, picked, 'upTo'), true, (c) => `علّمت ${countLabel(c, 'chapter')} حتى الفصل ${chapterNumberText(picked[0])}`), { enabled: n === 1 }),
-      btn('ما بينهما', () => {
-        // يحدّد كل ما بين الفصلين، ثم تختار مقروء أو غير مقروء
-        for (const r of rowsForMark(all, picked, 'between')) m.picked.set(chapterKeyOf(String(w.id), r), r);
-        paintMarkBar();
-        renderChapters(w);
-      }, { enabled: n === 2 }),
-    );
-    bar.replaceChildren(head, acts);
-  }
-  /** علامة الفصل في نهاية صفّه: زرّ يعلّمه مقروءًا أو يلغيه، وشكله حالة الفصل. */
-  function markButton(w, r, { isNext, onPaint }) {
-    const ref = String(w.id);
-    const eye = el('button', 'st');
-    eye.type = 'button';
-    const paint = (on) => {
-      eye.classList.toggle('st--read', on);
-      eye.setAttribute('aria-pressed', String(on));
-      eye.innerHTML = on
-        ? glyph('check', { size: 18 })
-        : isNext
-          ? '<span class="mw-here">وصلت هنا</span>'
-          : isNewChapter(r, on)
-            ? '<span class="mw-new">جديد</span>'
-            : glyph('eye', { size: 18 });
-      const label = on ? 'مقروء — المس لإلغاء التعليم' : 'علّمه مقروءًا';
-      eye.setAttribute('aria-label', label);
-      eye.title = label;
-      onPaint(on);
-    };
-    eye.onclick = (e) => {
-      e.stopPropagation();
-      const on = !isChapterRead(sync, ref, chapterKeyOf(ref, r));
-      markChapter(sync, ref, r, on);
-      if (on) recordChapterView(w, r);
-      paint(on);
-      // العلامة والتقدّم وزرّ «تابع» والشبكة تتبعها في الحال، في كل نمط
-      refreshChaptersSoon(w);
-    };
-    return { eye, paint };
-  }
-  /** صف فصل كما في النموذج: الرقم كبيرًا، ثم «الفصل N» (أو عنوانه) وتاريخه، ثم حالته. */
-  /** «ويبتوني»: «يصدر أسبوعيًا · القادم 8 أبريل» من تواريخ الفصول الصحيحة، للعمل المستمر وحده. */
-  function paintReleaseBeat(w, rows) {
-    const host = q('releaseBeat');
-    if (!host) return;
-    const done = [state.detailFacts?.status, w.status].some((x) => /FINISHED|CANCELLED|COMPLETED|ENDED|HIATUS|مكتمل|منته|متوقف/i.test(String(x ?? '')));
-    const beat = done ? null : releaseBeat(mainChapters(rows).map((r) => Number(r.chapter?.dateUpload)));
-    // المكان محجوز في كل حال (manga.css): الإخفاء بالظهور لا بالإزالة، فلا يتحرك ما تحته
-    host.toggleAttribute('data-off', !beat);
-    host.setAttribute('aria-hidden', beat ? 'false' : 'true');
-    if (!beat) return host.replaceChildren();
-    const when = beat.next ? new Date(beat.next).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' }) : null;
-    const every = beat.weekly ? 'أسبوعيًا' : `كل ${countLabel(beat.days, 'day')} تقريبًا`;
-    host.replaceChildren(el('i'), el('span', null, `يصدر ${every}${when ? ` · القادم ${when}` : ''}`));
-  }
-  function chapterRow(w, r, isRead, isNext) {
-    const row = el('div', `mw-ch${isNext ? ' here' : ''}`);
-    const open = el('button', 'mw-ch-open');
-    open.type = 'button';
-    const num = el('span', 'n', chapterNumberText(r));
-    num.dir = 'ltr';
-    const name = r.chapter.name || '';
-    const when = dateLabel(r.chapter.dateUpload);
-    const t = el('span', 't');
-    const b = el('b', null, plainChapterName(name) ? `الفصل ${chapterNumberText(r)}` : name);
-    b.dir = 'auto';
-    t.append(b, el('span', null, [r.langLabel, when, r.chapter.scanlator].filter(Boolean).join(' · ')));
-    open.append(num, t);
-    const picked = Boolean(state.marking?.picked.has(chapterKeyOf(String(w.id), r)));
-    if (state.marking) {
-      row.classList.toggle('picked', picked);
-      open.setAttribute('aria-pressed', String(picked));
-    }
-    open.onclick = () => (state.marking ? toggleMarkPick(w, r) : openChapter(w, r));
-    const { eye, paint } = markButton(w, r, { isNext, onPaint: (on) => row.classList.toggle('read', on) });
-    paint(isRead);
-    row.append(open, eye);
-    return row;
-  }
-  /**
-   * بلوك فصل في «من حيث وقفت» (قرار المالك، 10 نوفمبر): الرقم أعلى، وتحته وقت النشر، ودائرة ○ تعلّمه مقروءًا.
-   * لمسة البلوك تفتح الفصل فقط؛ الدائرة وحدها تبدّل التعليم. أُزيلت الضغطة المطوّلة: كانت تعيد رسم الشبكة
-   * والإصبع ما زال على الشاشة، فيقع رفعه على عنصر جديد ويبدو التعليم وكأنه أُلغي فورًا.
-   */
-  function chapterCell(w, r, isRead, isNext) {
-    const ref = String(w.id);
-    const cell = el('div', 'mw-cell');
-    const picked = Boolean(state.marking?.picked.has(chapterKeyOf(ref, r)));
-    const open = el('button', 'mw-cell-open');
-    open.type = 'button';
-    const num = el('b', 'mw-cell-n', chapterNumberText(r));
-    num.dir = 'ltr';
-    // فصل من نسخة غير عربية: لغته بدل التاريخ («إنجليزي»)، والعربي كما هو
-    open.append(num, el('small', 'mw-cell-t', r.langLabel || dateLabel(r.chapter?.dateUpload) || ' '));
-    const mark = el('button', 'mw-cell-mark');
-    mark.type = 'button';
-    let on = isRead;
-    const paint = () => {
-      cell.className = `mw-cell${isNext && !on ? ' here' : on ? ' read' : isNewChapter(r, on) ? ' new' : ''}${picked ? ' picked' : ''}`;
-      mark.innerHTML = on ? glyph('check', { size: 14 }) : '<i></i>';
-      mark.setAttribute('aria-pressed', String(on));
-      mark.setAttribute('aria-label', on ? `ألغِ تعليم الفصل ${chapterNumberText(r)}` : `علّم الفصل ${chapterNumberText(r)} مقروءًا`);
-      open.setAttribute('aria-label', `افتح الفصل ${chapterNumberText(r)}${on ? '، مقروء' : isNext ? '، وصلت هنا' : ''}`);
-    };
-    paint();
-    open.onclick = () => (state.marking ? toggleMarkPick(w, r) : openChapter(w, r));
-    mark.onclick = (e) => {
-      e.stopPropagation();
-      on = !on;
-      markChapter(sync, ref, r, on);
-      if (on) recordChapterView(w, r);
-      paint();
-      refreshChaptersSoon(w);
-    };
-    cell.append(open, mark);
-    return cell;
-  }
-  function dateLabel(ms) {
-    if (!ms) return '';
-    const days = Math.floor((Date.now() - ms) / 86_400_000);
-    if (days < 1) {
-      // وقت النشر بالساعات في اليوم نفسه («قبل 10 ساعات»)
-      const h = Math.floor((Date.now() - ms) / 3_600_000);
-      if (h < 1) return 'قبل دقائق';
-      return h === 1 ? 'قبل ساعة' : h === 2 ? 'قبل ساعتين' : h <= 10 ? `قبل ${h} ساعات` : `قبل ${h} ساعة`;
-    }
-    if (days < 2) return 'أمس';
-    if (days < 7) return `قبل ${countLabel(days, 'day')}`;
-    return new Date(ms).toLocaleDateString('ar', {
-      day: 'numeric',
-      month: 'short',
-      year: days > 330 ? 'numeric' : undefined,
-      numberingSystem: 'latn',
-    });
-  }
+  function chapterCell() { return markChaptersSection().chapterCell.apply(this, arguments); }
+  function chapterRow() { return markChaptersSection().chapterRow.apply(this, arguments); }
+  function enterMarkMode() { return markChaptersSection().enterMarkMode.apply(this, arguments); }
+  function exitMarkMode() { return markChaptersSection().exitMarkMode.apply(this, arguments); }
+  function openChapter() { return markChaptersSection().openChapter.apply(this, arguments); }
+  function paintReleaseBeat() { return markChaptersSection().paintReleaseBeat.apply(this, arguments); }
+  function readTogetherCurrent() { return markChaptersSection().readTogetherCurrent.apply(this, arguments); }
   function flipChapterOrder() {
     if (!state.current?._chapters) return;
     state.chapterNewestFirst = !state.chapterNewestFirst;
@@ -3139,76 +1299,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function readNow() {
     if (state.current && state.nextRow) openChapter(state.current, state.nextRow);
   }
-  function openChapter(w, row, { inviteTogether = false } = {}) {
-    // المصدر المختار يقرأ فصوله هو؛ الذكي يمرّ على الأفضل لكل فصل
-    const rows = state.chapterSource ? editionRows(w, state.chapterSource) : w._chapters;
-    // آخر نسخة من العمل نفسه: المصادر تصل والقارئ مفتوح (#323 U-27)
-    const getWork = () => (state.current && String(state.current.id) === String(w.id) ? state.current : w);
-    const local = state.localManga && String(state.localManga.ref) === String(w.id) ? state.localManga : null;
-    deps.openReader({ seriesRef: String(w.id), title: titleOf(w), work: w, getWork, rows, row, sourceLocked: Boolean(state.chapterSource) || Boolean(local), inviteTogether, ...(local ? { engine: local.engine, offline: true } : {}) });
-  }
-
-  /**
-   * «اقرأ مع أصدقائك» من صفحة العمل: اختر الفصل (تابع / الأول / الأحدث / أي رقم)،
-   * فيفتح القارئ عليه وتظهر ورقة الدعوة مباشرة (من تدعو، متزامنة أو منفصلة).
-   * في المنفصلة كل واحد يقرأ بمصدره وفصله؛ في المتزامنة الكل على صفحة المضيف.
-   */
-  function readTogetherCurrent() {
-    const w = state.current;
-    if (!w) return;
-    const rows = (state.chapterSource ? editionRows(w, state.chapterSource) : w._chapters) ?? [];
-    if (!rows.length) return toast('الفصول ما وصلت بعد، لحظة');
-    if (together.session) return toast('أنت في غرفة الآن؛ اطلع منها أولًا');
-    const byNumber = [...rows].filter((r) => Number.isFinite(Number(r.number))).sort((a, b) => Number(a.number) - Number(b.number));
-    const go = (row) => { closeSheet(); openChapter(w, row, { inviteTogether: true }); };
-    openSheet((body) => {
-      body.classList.add('rt-sheet');
-      const head = el('div', 'rt-head');
-      head.append(el('h3', null, 'اقرأ مع أصدقائك'), el('p', null, 'اختر الفصل، ثم من تدعو وطريقة القراءة'));
-      body.append(head);
-      const quick = el('div', 'rt-quick');
-      const pick = (label, sub, row, primary = false) => {
-        if (!row) return;
-        const b = el('button', `rt-pick${primary ? ' is-primary' : ''}`);
-        b.type = 'button';
-        b.append(el('b', null, label), el('span', null, sub));
-        b.onclick = () => go(row);
-        quick.append(b);
-      };
-      const next = state.nextRow;
-      pick('تابع', next ? `الفصل ${next.number}` : '', next, true);
-      if (byNumber[0] && byNumber[0] !== next) pick('من البداية', `الفصل ${byNumber[0].number}`, byNumber[0]);
-      const latest = byNumber.at(-1);
-      if (latest && latest !== next) pick('الأحدث', `الفصل ${latest.number}`, latest);
-      body.append(quick);
-      // أي فصل: رقم مباشر، أو من الشبكة
-      const form = el('form', 'rt-number');
-      const input = el('input', 'search-input');
-      input.type = 'number';
-      input.inputMode = 'decimal';
-      input.placeholder = 'رقم الفصل';
-      input.setAttribute('aria-label', 'رقم الفصل');
-      const goBtn = el('button', 'btn btn-primary', 'افتح');
-      goBtn.type = 'submit';
-      form.append(input, goBtn);
-      form.onsubmit = (e) => {
-        e.preventDefault();
-        const n = Number(input.value);
-        const row = byNumber.find((r) => Number(r.number) === n);
-        if (!row) return toast(`ما لقينا الفصل ${input.value}`);
-        go(row);
-      };
-      body.append(form);
-      const grid = el('div', 'rt-grid');
-      for (const row of byNumber.slice().reverse()) {
-        const b = el('button', `rt-ch${row === next ? ' is-next' : ''}`, String(row.number));
-        b.type = 'button';
-        b.onclick = () => go(row);
-        grid.append(b);
-      }
-      body.append(grid);
-    });
-  }
+  // ‹2› shell/mark-chapters.js: declarations that were here moved with the section above
 
   // ── الأنمي من المجلس والملف ──
   // مرجع الأنمي `anime:<AniList id>`: يفتح صفحة الأنمي في قسمه، واللحظة
@@ -3248,128 +1339,24 @@ export function mountV35(deps, { page = 'home' } = {}) {
     void cinema.openWork({ id, type: known, title: title ?? '', poster: cover }, { playAt });
   }
 
-  // ── ورقة المعاينة ──
-  // من المجلس والملف: لمسة على عملٍ تعرض غلافه ونبذته أولًا، ثم «افتح».
-  // لمسةٌ بالغلط وأنت تمرّر لا تنقلك من مكانك.
-
-  /** ورقة «افتح العمل» للأنمي والسينما: نفس ورقة المانجا بلون قسمها، فلا يُفتح عمل بلمسة خاطئة. */
-  function previewVideo(work, section, { chapter = null } = {}) {
-    let alive = true;
-    const id = String(work.id);
-    const openIt = () => (section === 'anime'
-      ? openAnimeRef(id, { title: titleOf(work), cover: work.coverImage?.large ?? null, chapter })
-      : openCinemaRef(id, { title: titleOf(work), cover: work.coverImage?.large ?? null }));
-    openSheet((body) => {
-      const box = el('div', 'pv');
-      const cover = el('div', 'pv-cover');
-      void mountImage(cover, work);
-      const copy = el('div', 'pv-copy');
-      const title = el('h3', 'pv-title', titleOf(work));
-      title.dir = 'auto';
-      const meta = el('div', 'pv-meta');
-      const desc = el('p', 'pv-desc');
-      desc.innerHTML = '<span class="skeleton-line"></span><span class="skeleton-line"></span>';
-      copy.append(title, meta, desc);
-      box.append(cover, copy);
-      const actions = el('div', 'sheet-actions pv-actions');
-      const open = el('button', 'btn btn-primary btn-block');
-      open.type = 'button';
-      open.innerHTML = glyph('play', { filled: true });
-      open.append(el('span', null, section === 'anime' ? 'افتح الأنمي' : 'افتح العمل'));
-      open.onclick = () => { closeSheet(); openIt(); };
-      actions.append(open);
-      body.append(box, actions);
-      const done = (bits, text) => {
-        if (!alive) return;
-        meta.textContent = bits.filter(Boolean).join(' · ');
-        desc.textContent = text || 'لا توجد نبذة.';
-        desc.dir = 'auto';
-      };
-      const fail = () => { if (alive) desc.textContent = 'ما قدرنا نجيب النبذة الحين.'; };
-      if (section === 'anime') {
-        const aid = Number(id.split(':')[1]);
-        if (Number.isFinite(aid)) void fetchAnimeDetail(aid).then((d) => done(['أنمي', (d?.genres ?? []).slice(0, 3).map(genreAr).join(' · '), d?.episodes ? `${d.episodes} حلقة` : ''], d?.description)).catch(fail);
-        else fail();
-      } else {
-        const [, imdb] = id.split(':');
-        // النوعان معًا والاسم يحكم: «مسلسل أولًا» كان يعطي Fight Club «مسلسلًا 2002» (عمل آخر بالرقم نفسه)
-        void import('../lib/cinema-meta.js').then(async ({ resolveWork }) => {
-          const { work: d } = await resolveWork(imdb, { title: work?.title ?? null }).catch(() => ({ work: null }));
-          if (d) return done([d.type === 'series' ? 'مسلسل' : 'فيلم', d.year, (d.genres ?? []).slice(0, 3).map(genreAr).join(' · ')], d.description);
-          fail();
-        }).catch(fail);
-      }
-      return () => (alive = false);
-    }, { tone: section });
+  // Moved to shell/preview-sheet.js (2 declarations; 0 stateful statements stay here in order). Created lazily.
+  var previewSheetSection$;
+  function previewSheetSection() {
+    return (previewSheetSection$ ??= createPreviewSheet({
+      get openAnimeRef() { return openAnimeRef; },
+      get titleOf() { return titleOf; },
+      get openCinemaRef() { return openCinemaRef; },
+      get openSheet() { return openSheet; },
+      get el() { return el; },
+      get mountImage() { return mountImage; },
+      get closeSheet() { return closeSheet; },
+      get genreAr() { return genreAr; },
+      get openWork() { return openWork; },
+      get STATUS_AR() { return STATUS_AR; },
+      get clean() { return clean; },
+    }));
   }
-  function previewWork(work, { chapter = null } = {}) {
-    if (isAnimeRef(work?.id)) return previewVideo(work, 'anime', { chapter });
-    if (String(work?.id ?? '').startsWith('cinema:')) return previewVideo(work, 'cinema');
-    let alive = true;
-    openSheet((body) => {
-      const box = el('div', 'pv');
-      const cover = el('div', 'pv-cover');
-      void mountImage(cover, work);
-      const copy = el('div', 'pv-copy');
-      const title = el('h3', 'pv-title', titleOf(work));
-      title.dir = 'auto';
-      const meta = el('div', 'pv-meta');
-      const desc = el('p', 'pv-desc');
-      desc.innerHTML = '<span class="skeleton-line"></span><span class="skeleton-line"></span>';
-      copy.append(title, meta, desc);
-      box.append(cover, copy);
-      body.append(box);
-
-      const actions = el('div', 'sheet-actions pv-actions');
-      if (chapter && Number.isFinite(chapter.number)) {
-        const read = el('button', 'btn btn-primary');
-        read.type = 'button';
-        read.innerHTML = glyph('book');
-        read.append(el('span', null, `اقرأ ${chapter.label}`));
-        read.onclick = () => {
-          closeSheet();
-          void openWork(work, { readNumber: chapter.number });
-        };
-        const page = el('button', 'btn btn-secondary', 'صفحة العمل');
-        page.type = 'button';
-        page.onclick = () => {
-          closeSheet();
-          void openWork(work);
-        };
-        actions.append(read, page);
-      } else {
-        const open = el('button', 'btn btn-primary btn-block');
-        open.type = 'button';
-        open.innerHTML = glyph('book');
-        open.append(el('span', null, 'افتح العمل'));
-        open.onclick = () => {
-          closeSheet();
-          void openWork(work);
-        };
-        actions.append(open);
-      }
-      body.append(actions);
-
-      if (!available()) {
-        desc.textContent = '';
-        return () => (alive = false);
-      }
-      describe(work)
-        .then((full) => {
-          if (!alive) return;
-          const bits = [STATUS_AR[full.status], (full.genres || []).slice(0, 3).map(genreAr).join(' · '), full._chapterCount ? countLabel(full._chapterCount, 'chapter') : null].filter(Boolean);
-          meta.textContent = bits.join(' · ');
-          const text = clean(full.description);
-          desc.textContent = text || 'لا توجد نبذة من المصدر.';
-          desc.dir = 'auto';
-          if (full._work?.editions?.length && !work._work?.editions?.length) work = full;
-        })
-        .catch(() => {
-          if (alive) desc.textContent = 'ما قدرنا نجيب النبذة الحين.';
-        });
-      return () => (alive = false);
-    }, { tone: 'manga' });
-  }
+  function previewWork() { return previewSheetSection().previewWork.apply(this, arguments); }
 
   // ── المكتبة والتقييم (في حسابك) ──
 
@@ -3401,142 +1388,35 @@ export function mountV35(deps, { page = 'home' } = {}) {
     toast(member ? 'أضيف إلى المفضلة' : 'أزيل من المفضلة');
     afterLibraryChange();
   }
-  /** أفضل 5: قائمة قصيرة مرتبة. حين تمتلئ تختار ما يخرج بدل أن يُرفض الطلب. */
-  const TOP_MAX = 5;
-  function topRows() {
-    return sync
-      .rows('collections', (r) => r.user_id === me() && r.kind === 'top' && r.member)
-      .sort((a, b) => (a.position ?? 99) - (b.position ?? 99) || a.updated_at - b.updated_at);
+  // Moved to shell/library-rating.js (10 declarations; 4 stateful statements stay here in order). Created lazily.
+  var libraryRatingSection$;
+  function libraryRatingSection() {
+    return (libraryRatingSection$ ??= createLibraryRating({
+      get sync() { return sync; },
+      get me() { return me; },
+      get state() { return state; },
+      get descriptorOf() { return descriptorOf; },
+      get openSheet() { return openSheet; },
+      get el() { return el; },
+      get closeSheet() { return closeSheet; },
+      get toast() { return toast; },
+      get sheetItem() { return sheetItem; },
+      get workFromRef() { return workFromRef; },
+      get libraryWorks() { return libraryWorks; },
+      get historyWorks() { return historyWorks; },
+      get titleOf() { return titleOf; },
+      get mountImage() { return mountImage; },
+      get profile() { return profile; },
+      get refreshLibraryDetail() { return refreshLibraryDetail; },
+    }));
   }
-  /**
-   * «أفضل 5» خانات ثابتة من 1 إلى 5. خانة كل عمل موضعه المحفوظ؛ ما حُفظ قديمًا
-   * بلا موضع صالح (أو بموضع مكرّر) يأخذ أول خانة فارغة بترتيبه.
-   * @returns {Array<object|null>} خمس خانات
-   */
-  function topSlots() {
-    const slots = [null, null, null, null, null];
-    const loose = [];
-    for (const row of topRows()) {
-      const p = Number(row.position);
-      if (Number.isInteger(p) && p >= 1 && p <= TOP_MAX && !slots[p - 1]) slots[p - 1] = row;
-      else loose.push(row);
-    }
-    for (const row of loose) {
-      const free = slots.indexOf(null);
-      if (free < 0) break;
-      slots[free] = row;
-    }
-    return slots;
-  }
-  const topTitle = (row) => displayTitle(row.series_ref, sync.rows('works', (w) => w.series_ref === row.series_ref)[0]?.title);
-  /**
-   * يضع عملًا في خانة يختارها صاحبه. الخانة المشغولة: عملها يبادل مكانه إن
-   * كان هذا في خانة أخرى، أو يخرج إن كان جديدًا. لا عمل في خانتين أبدًا.
-   */
-  function placeInTop(d, slot) {
-    const slots = topSlots();
-    const from = slots.findIndex((r) => r?.series_ref === d.seriesRef);
-    const occupant = slots[slot - 1];
-    if (from === slot - 1) return;
-    if (occupant && occupant.series_ref !== d.seriesRef) {
-      if (from >= 0) sync.enqueue('top.set', { seriesRef: occupant.series_ref, member: true, position: from + 1 });
-      else sync.enqueue('top.set', { seriesRef: occupant.series_ref, member: false });
-    }
-    sync.enqueue('top.set', { ...d, member: true, position: slot });
-    // الخانات الأخرى تُثبَّت بمواضعها: قائمة قديمة بلا مواضع تصير صريحة مرة واحدة
-    slots.forEach((r, i) => {
-      if (!r || r.series_ref === d.seriesRef || r === occupant || Number(r.position) === i + 1) return;
-      sync.enqueue('top.set', { seriesRef: r.series_ref, member: true, position: i + 1 });
-    });
-  }
-  function removeFromTop(ref) {
-    sync.enqueue('top.set', { seriesRef: ref, member: false });
-  }
-  /** «أضف إلى أفضل 5»: ورقة بخمس خانات، والمستخدم يختار الرقم. */
-  function openTopPicker(w = state.current) {
-    if (!w) return;
-    const d = descriptorOf(w);
-    openSheet((body) => {
-      const slots = topSlots();
-      const here = slots.findIndex((r) => r?.series_ref === d.seriesRef);
-      body.append(el('h3', null, here >= 0 ? `في أفضل 5 — رقم ${here + 1}` : 'أضف إلى أفضل 5'));
-      const note = el('p', null, 'اختر رقمه. الخانة المشغولة يطلع عملها أو يبادل مكانه.');
-      note.style.marginBottom = '8px';
-      body.append(note);
-      const list = el('div', 'top-slots');
-      slots.forEach((row, i) => {
-        const b = el('button', `top-slot${i === here ? ' top-slot--here' : ''}${row ? '' : ' top-slot--empty'}`);
-        b.type = 'button';
-        b.append(el('span', `top-slot-no${i === 0 ? ' top-slot-no--gold' : ''}`, String(i + 1)));
-        const t = el('bdi', 'top-slot-title', row ? topTitle(row) : 'فارغة');
-        b.append(t);
-        if (row && i !== here) b.append(el('span', 'top-slot-hint', here >= 0 ? 'يبادل' : 'يطلع'));
-        b.onclick = () => {
-          closeSheet();
-          placeInTop(d, i + 1);
-          toast(`صار رقم ${i + 1} في أفضل 5`);
-          afterLibraryChange();
-        };
-        list.append(b);
-      });
-      body.append(list);
-      if (here >= 0) {
-        body.append(
-          sheetItem('trash', 'أزله من أفضل 5', () => {
-            closeSheet();
-            removeFromTop(d.seriesRef);
-            toast('أُزيل من أفضل 5');
-            afterLibraryChange();
-          }, { danger: true }),
-        );
-      }
-    });
-  }
-  /** Pick a work directly for a profile place, using locally known works. */
-  function chooseProfileTop(position) {
-    openSheet((body) => {
-      body.classList.add('pf-top-picker');
-      body.append(el('h3', null, `اختر عملًا للمركز ${position}`));
-      const input = el('input', 'pf-top-search');
-      input.type = 'search';
-      input.placeholder = 'ابحث في أعمالك';
-      input.setAttribute('aria-label', 'ابحث عن عمل لأفضل 5');
-      const list = el('div', 'pf-top-choices');
-      const byRef = new Map();
-      for (const row of sync.rows('works')) byRef.set(row.series_ref, workFromRef(row.series_ref, row.title, row.cover_url));
-      for (const w of [...libraryWorks('all'), ...historyWorks()]) byRef.set(String(w.id), w);
-      const paint = () => {
-        list.replaceChildren();
-        const term = input.value.trim().toLocaleLowerCase();
-        const works = [...byRef.values()].filter((w) => titleOf(w).toLocaleLowerCase().includes(term)).slice(0, 60);
-        for (const work of works) {
-          const button = el('button', 'pf-top-choice');
-          button.type = 'button';
-          const cover = el('span', 'pf-top-choice-cover');
-          void mountImage(cover, work);
-          button.append(cover, el('bdi', null, titleOf(work)));
-          button.onclick = () => {
-            closeSheet();
-            placeInTop(descriptorOf(work), position);
-            toast(`صار رقم ${position} في أفضل 5`);
-            void profile.show(me());
-          };
-          list.append(button);
-        }
-        if (!works.length) list.append(el('p', null, 'ما لقينا عملًا. افتح صفحة العمل وأضفه إلى أفضل 5.'));
-      };
-      input.oninput = paint;
-      body.append(input, list);
-      paint();
-      return () => { input.oninput = null; };
-    });
-  }
-  const toggleTopCurrent = () => openTopPicker(state.current);
-  function afterLibraryChange() {
-    refreshLibraryDetail();
-    // الطابور يكتب في المرآة مع الدفع؛ onChange يعيد الرسم حين يعود
-    setTimeout(refreshLibraryDetail, 700);
-  }
+  function afterLibraryChange() { return libraryRatingSection().afterLibraryChange.apply(this, arguments); }
+  function chooseProfileTop() { return libraryRatingSection().chooseProfileTop.apply(this, arguments); }
+  function openTopPicker() { return libraryRatingSection().openTopPicker.apply(this, arguments); }
+  function removeFromTop() { return libraryRatingSection().removeFromTop.apply(this, arguments); }
+  function toggleTopCurrent() { return libraryRatingSection().toggleTopCurrent.apply(this, arguments); }
+  function topSlots() { return libraryRatingSection().topSlots.apply(this, arguments); }
+  function topTitle() { return libraryRatingSection().topTitle.apply(this, arguments); }
   function refreshLibraryDetail() {
     if (!state.current) return;
     const e = libraryEntry(String(state.current.id));
@@ -3614,7 +1494,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       top: () => toggleTopCurrent(),
       translate: openTranslateMenu,
       options: openWorkMenu,
-      download: () => (state.localManga?.ref === String(w.id) ? downloadsDeps.manage(String(w.id)) : openMangaDownload(w)),
+      download: () => (state.localManga?.ref === String(w.id) ? experienceSection().downloadsDeps.manage(String(w.id)) : openMangaDownload(w)),
     };
     const spec = workMenuEntries('manga', {
       download: downloadCapabilities().manga ? { onDevice: downloadsUI.count(ref) } : null,
@@ -3628,92 +1508,21 @@ export function mountV35(deps, { page = 'home' } = {}) {
     rows.forEach((r, i) => r.style.setProperty('--i', String(i)));
     menu.replaceChildren(...rows);
   }
-  /**
-   * «تحميل» فصول المانجا: ورقة التنزيل المشتركة بفصول العمل كما تعرضها صفحته.
-   * الذكي: الفصل من النسخة التي يختارها العمل نفسه لكل رقم (الأوثق بالعربي أولًا)؛
-   * اليدوي: فصول النسخة المختارة وحدها، وما ليس فيها لا يُستبدل من غيرها.
-   */
-  function openMangaDownload(w) {
-    const ref = String(w.id);
-    const rows = (state.chapterSource ? editionRows(w, state.chapterSource) : w._chapters) ?? [];
-    if (!rows.length) return toast('الفصول ما وصلت بعد، لحظة');
-    const seen = new Set();
-    const units = [];
-    for (const r of rows) {
-      const key = chapterKeyOf(ref, r);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      // -1 = بلا رقم (إعلان/مقدمة): مجهول يُرتَّب آخرًا، لا «الفصل -1» ولا الفصل الأول
-      units.push({ key, number: mangaUnitNumber(r.number), title: r.chapter?.name ?? null, row: r });
-    }
-    units.sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
-    const next = state.nextRow ? chapterKeyOf(ref, state.nextRow) : null;
-    const cover = w.coverImage?.extraLarge ?? w.coverImage?.large ?? null;
-    const work = {
-      ref, title: titleOf(w), cover,
-      banner: w.wideBanner ?? (w.bannerImage && w.bannerImage !== w.coverImage?.large ? w.bannerImage : null), color: w.coverImage?.color ?? null,
-      // المصدر الذي جاء منه الغلاف: به يُحفظ على الجهاز (Referer/كوكي الموقع)
-      coverSource: (w._editions ?? []).find((e) => e.manga?.thumbnailUrl && e.manga.thumbnailUrl === cover)?.sourceId ?? w._editions?.[0]?.sourceId ?? null,
-    };
-    downloadsDeps.open({
-      section: 'manga',
-      kind: 'manga',
-      work,
-      snapshot: w,
-      units,
-      current: defaultUnitKey(units, next),
-      sources: async () => (w._editions ?? []).filter((e) => e.chapters?.length).map((e) => ({ id: e.sourceId, name: displayName(e.label, e.sourceId) + (isFiller(e.sourceId) ? ' · إنجليزي' : ''), note: `${e.chapters.length}` })),
-      build: async (list, choice) => {
-        const manual = choice.mode === 'manual' ? new Map(editionRows(w, choice.sourceId).map((r) => [chapterKeyOf(ref, r), r])) : null;
-        // الذكي: نفس الفصل (بالرقم) عند نسخ العمل الأخرى، بترتيب ثقة المصادر. فصل بلا صفحات أو مصدر رفضه
-        // يُكمل من غيره بدل أن يفشل «المصدر رفض الطلب» وعند غيره الفصل كاملًا (كما يفعل القارئ)
-        const alternatesOf = (row) => {
-          if (manual || !Number.isFinite(row?.number) || row.number < 0) return [];
-          return (w._editions ?? [])
-            .filter((e) => e.sourceId !== row.sourceId)
-            .map((e) => editionRows(w, e.sourceId).find((r) => r.number === row.number))
-            .filter((r) => r?.chapter)
-            .sort((a, b) => sourceRank(a.sourceId) - sourceRank(b.sourceId))
-            .slice(0, 4)
-            .map((r) => ({ sourceId: r.sourceId, chapter: r.chapter, sourceName: displayName(r.label, r.sourceId) }));
-        };
-        const specs = [];
-        for (const u of list) {
-          const row = manual ? manual.get(u.key) : u.row;
-          if (!row?.chapter) continue;
-          specs.push({
-            section: 'manga',
-            work,
-            unit: { key: u.key, number: u.number, title: u.title },
-            source: { mode: choice.mode, sourceId: row.sourceId, sourceName: choice.sourceName ?? displayName(null, row.sourceId) },
-            request: { sourceId: row.sourceId, chapter: row.chapter, alternates: alternatesOf(row) },
-          });
-        }
-        if (!specs.length) throw new Error(manual ? 'المصدر المختار لا يحمل هذه الفصول' : 'لا فصول قابلة للتنزيل');
-        return specs;
-      },
-    });
+  // Moved to shell/work-bar.js (2 declarations; 4 stateful statements stay here in order). Created lazily.
+  var workBarSection$;
+  function workBarSection() {
+    return (workBarSection$ ??= createWorkBar({
+      get state() { return state; },
+      get toast() { return toast; },
+      get titleOf() { return titleOf; },
+      get downloadsDeps() { return experienceSection().downloadsDeps; },
+      get q() { return q; },
+      get closeDetailMenu() { return closeDetailMenu; },
+      get detailMenuAway() { return detailMenuAway; }, set detailMenuAway(v) { detailMenuAway = v; },
+    }));
   }
-  function toggleDetailMenu(force) {
-    const menu = q('detailMenu');
-    if (!menu) return;
-    const open = force ?? !menu.classList.contains('open');
-    if (!open) return closeDetailMenu();
-    menu.classList.add('open');
-    q('detailScrim')?.classList.add('open');
-    q('detailTools')?.querySelector('[aria-haspopup]')?.setAttribute('aria-expanded', 'true');
-    // لمسة خارج القائمة أو Esc تغلقها
-    const away = (e) => {
-      if (e.type === 'keydown' && e.key !== 'Escape') return;
-      if (e.type === 'pointerdown' && (menu.contains(e.target) || q('detailTools')?.contains(e.target))) return;
-      // Esc يغلق القائمة وحدها، لا يرجع من الصفحة أيضًا
-      if (e.type === 'keydown') e.stopPropagation();
-      closeDetailMenu();
-    };
-    detailMenuAway = away;
-    document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', away, true);
-  }
+  function openMangaDownload() { return workBarSection().openMangaDownload.apply(this, arguments); }
+  function toggleDetailMenu() { return workBarSection().toggleDetailMenu.apply(this, arguments); }
   let detailMenuAway = null;
   function closeDetailMenu() {
     q('detailMenu')?.classList.remove('open');
@@ -3739,162 +1548,58 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (tab.dataset.tab === 'similar') paintSimilar();
     });
   }
-  /** أعمال تشاركه تصنيفًا مما في الرئيسية والاستكشاف (بلا طلب جديد)، الأكثر تقاطعًا أولًا. */
-  /**
-   * «أعمال مشابهة» للمانجا من توصيات AniList (تقييم القرّاء: قرابة حقيقية) كما «قد يعجبك» في الأنمي. كانت مطابقة
-   * أنواع داخل مخزون صغير محلي (الرائج والشائع): نتائج بلا قرابة، وأعمال لا يظهر لها التبويب أصلًا. المطابقة
-   * بالأنواع تبقى بديلًا حتى تصل التوصيات أو إن تعذّرت.
-   */
-  const similarCache = new Map();
-  function similarRecs(w) {
-    const key = String(w.id);
-    if (!similarCache.has(key)) {
-      const alId = /^al:(\d+)$/.exec(key)?.[1];
-      const title = typeof w.title === 'string' ? w.title : w.title?.english || w.title?.romaji || w.title?.native || '';
-      const job = (async () => {
-        if (!alId && !title) return [];
-        const res = await anilistFetch('https://graphql.anilist.co', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            query: `query ($id: Int, $q: String) { Media(${alId ? 'id: $id' : 'search: $q'}, type: MANGA) { recommendations(perPage: 14, sort: RATING_DESC) { nodes { rating mediaRecommendation { id type isAdult title { english romaji } coverImage { large color } bannerImage genres status averageScore chapters } } } } }`,
-            variables: alId ? { id: Number(alId) } : { q: title },
-          }),
-        });
-        const nodes = (await res.json())?.data?.Media?.recommendations?.nodes ?? [];
-        return nodes.map((n) => n.mediaRecommendation).filter((m) => m && m.type === 'MANGA' && !m.isAdult && m.coverImage?.large)
-          .map((m) => ({ id: `al:${m.id}`, title: m.title, coverImage: m.coverImage, bannerImage: m.bannerImage ?? null, genres: m.genres ?? [], status: m.status, averageScore: m.averageScore, chapters: m.chapters }));
-      })().catch(() => []);
-      similarCache.set(key, { list: null, job });
-      void job.then((list) => {
-        similarCache.get(key).list = list;
-        if (String(state.current?.id) !== key) return;
-        const grid = q('similarGrid');
-        if (grid && list.length) { grid.dataset.for = ''; paintSimilar(); }
-        paintSimilarTab(w);
-      });
-    }
-    return similarCache.get(key).list;
+  // Moved to shell/work-gallery.js (4 declarations; 2 stateful statements stay here in order). Created lazily.
+  var workGallerySection$;
+  function workGallerySection() {
+    return (workGallerySection$ ??= createWorkGallery({
+      get state() { return state; },
+      get q() { return q; },
+      get paintSimilarTab() { return paintSimilarTab; },
+      get uniqueById() { return uniqueById; },
+      get card() { return card; },
+    }));
   }
-  function similarWorks(w) {
-    const recs = similarRecs(w);
-    if (recs?.length) return recs.slice(0, 12);
-    const genres = new Set(w.genres || []);
-    if (!genres.size) return [];
-    const pool = uniqueById([...state.home.trending, ...state.home.popular, ...state.home.featured, ...state.home.recent, ...state.catalog].filter(Boolean));
-    return pool
-      .filter((x) => String(x.id) !== String(w.id) && !isAnimeRef(String(x.id)))
-      .map((x) => ({ x, n: (x.genres || []).filter((g) => genres.has(g)).length }))
-      .filter((s) => s.n > 0)
-      .sort((a, b) => b.n - a.n)
-      .slice(0, 12)
-      .map((s) => s.x);
-  }
-  function paintSimilar() {
-    const grid = q('similarGrid');
-    const w = state.current;
-    if (!grid || !w || grid.dataset.for === String(w.id)) return;
-    grid.dataset.for = String(w.id);
-    grid.replaceChildren(...similarWorks(w).map((x) => card(x)));
-  }
+  function paintSimilar() { return workGallerySection().paintSimilar.apply(this, arguments); }
+  function similarWorks() { return workGallerySection().similarWorks.apply(this, arguments); }
   function paintSimilarTab(w) {
     const tab = q('similarTab');
     if (tab) tab.hidden = !similarWorks(w).length;
   }
 
-  // ── التقييم الشخصي وأكملته: للأقسام الثلاثة (الجدولان واحدان، `series_ref` يميّز النوع) ──
-  function userRating(ref) {
-    const refs = refsOf(String(ref));
-    const row = sync.rows('ratings', (r) => r.user_id === me() && refs.includes(r.series_ref))
-      .sort((x, y) => (y.updated_at ?? 0) - (x.updated_at ?? 0))[0];
-    return row?.score ? Math.round(row.score / 2) : 0;
+  // Moved to shell/personal-rating.js (11 declarations; 9 stateful statements stay here in order). Created lazily.
+  var personalRatingSection$;
+  function personalRatingSection() {
+    return (personalRatingSection$ ??= createPersonalRating({
+      get sync() { return sync; },
+      get me() { return me; },
+      get pendingRating() { return pendingRating; }, set pendingRating(v) { pendingRating = v; },
+      get state() { return state; },
+      get descriptorOf() { return descriptorOf; },
+      get el() { return el; },
+      get toast() { return toast; },
+      get paintDetailMenu() { return paintDetailMenu; },
+      get titleOf() { return titleOf; },
+      get openSheet() { return openSheet; },
+      get workFromRef() { return workFromRef; },
+      get closeSheet() { return closeSheet; },
+      get inCollection() { return inCollection; },
+      get iAmOwner() { return iAmOwner; },
+      get deleteWork() { return deleteWork; },
+      get goBack() { return goBack; },
+      get deps() { return deps; },
+      get sheetItem() { return sheetItem; },
+      get markRows() { return markRows; },
+      get q() { return q; },
+    }));
   }
+  function everyoneFace() { return personalRatingSection().everyoneFace.apply(this, arguments); }
+  function openChapterRange() { return personalRatingSection().openChapterRange.apply(this, arguments); }
+  function openShare() { return personalRatingSection().openShare.apply(this, arguments); }
+  function openWorkOptions() { return personalRatingSection().openWorkOptions.apply(this, arguments); }
+  function ratingOf() { return personalRatingSection().ratingOf.apply(this, arguments); }
+  function renderRating() { return personalRatingSection().renderRating.apply(this, arguments); }
   let pendingRating = null;
-  const ratingOf = (ref) => (pendingRating?.ref === String(ref) ? pendingRating.stars : userRating(ref));
-  /** وصف عمل للكتابة: من صفحة المانجا الحالية، أو من مرجع أنمي/سينما بعنوانه وغلافه. */
-  const describeRef = ({ ref, title, cover }) => ({ seriesRef: ref, seriesTitle: title ?? null, coverUrl: cover ?? null, sourceId: null });
-  /** التقييم نجوم خمس: لمسة واحدة تحفظ (الخادم يحفظ من 10). `target` اختياري لغير المانجا. */
-  function renderRating(box, target = null) {
-    const d = target ? describeRef(target) : state.current ? descriptorOf(state.current) : null;
-    if (!d) return;
-    const current = ratingOf(d.seriesRef);
-    box.replaceChildren(
-      ...[1, 2, 3, 4, 5].map((i) => {
-        const b = el('button', i <= current ? 'on' : '');
-        b.type = 'button';
-        b.setAttribute('role', 'radio');
-        b.setAttribute('aria-checked', String(i === current));
-        b.setAttribute('aria-label', `تقييمك ${i} من 5`);
-        b.innerHTML = glyph('star', { filled: i <= current, size: 28 });
-        b.onclick = () => {
-          sync.enqueue('rating.set', { ...d, score: i * 2 });
-          pendingRating = { ref: d.seriesRef, stars: i };
-          toast(`قيّمته ${i} من 5`);
-          renderRating(box, target);
-          paintDetailMenu();
-        };
-        return b;
-      }),
-    );
-    box.dataset.ref = d.seriesRef;
-    if (target) box._target = target;
-  }
-  function openRatingSheet(target = null) {
-    const title = target ? target.title : state.current ? titleOf(state.current) : null;
-    if (!target && !state.current) return;
-    openSheet((body) => {
-      const h = el('h3', null, title ?? '');
-      h.dir = 'auto';
-      body.append(h, el('p', null, 'تقييمك لهذا العمل'));
-      const box = el('div', 'rate mw-rate');
-      box.setAttribute('role', 'radiogroup');
-      box.setAttribute('aria-label', 'تقييمك');
-      renderRating(box, target);
-      body.append(box);
-    });
-  }
-
-  /**
-   * «خيارات أخرى» واحدة للأقسام الثلاثة (work-menu.js): التقييم، أكملته، الإبلاغ، والحذف للمانجا.
-   * @param {{ ref: string, title: string, cover?: string|null }|null} target بلا هدف: عمل المانجا الحالي
-   */
-  function openWorkOptions(target = null) {
-    const w = target ? workFromRef(target.ref, target.title, target.cover) : state.current;
-    if (!w) return;
-    const ref = target ? target.ref : String(w.id);
-    const d = target ? describeRef(target) : descriptorOf(w);
-    openSheet((body) => {
-      const title = el('h3', null, target ? target.title : titleOf(w));
-      title.dir = 'auto';
-      title.style.marginBottom = '8px';
-      body.append(title);
-      const run = {
-        rate: () => { closeSheet(); setTimeout(() => openRatingSheet(target), 0); },
-        completed: () => {
-          closeSheet();
-          const member = !inCollection('completed', ref);
-          sync.enqueue('completed.set', { ...d, member });
-          toast(member ? 'في «المكتمل»' : 'أزيل من «المكتمل»');
-          target?.onChange?.();
-        },
-        report: () => { closeSheet(); openReport(w); },
-        // الأنمي والسينما (target): الحذف بمرجعها نفسه (`anime:<id>` / `cinema:<id>`)، والمانجا بمفاتيح العمل
-        delete: () => {
-          closeSheet();
-          if (target) {
-            const kind = String(target.ref).startsWith('cinema:') ? 'cinema' : String(target.ref).startsWith('anime:') ? 'anime' : 'manga';
-            const id = String(target.ref).split(':').slice(1).join(':');
-            if (!iAmOwner() || !removeWorkEverywhere(sync, { key: target.ref, kind, keys: [target.ref, id].filter(Boolean), title: target.title ?? null, cover: target.cover ?? null })) return;
-            toast('حُذف العمل من التطبيق — تلقاه في الإعدادات › أرشيف الأعمال المحذوفة');
-          } else deleteWork(w);
-          goBack();
-        },
-      };
-      for (const x of workOptionEntries({ rating: ratingOf(ref), completed: inCollection('completed', ref), canReport: Boolean(deps.report), canDelete: iAmOwner() })) {
-        body.append(sheetItem(x.icon, x.label, run[x.id], { pressed: x.pressed, danger: x.danger }));
-      }
-    });
-  }
+  // ‹2› shell/personal-rating.js: declarations that were here moved with the section above
   const openWorkMenu = () => openWorkOptions(null);
   // أفضل 5 للأنمي والسينما: نفس الخانات الخمس، بمرجع القسم
   function openMediaWorkMenu({ ref, title, cover }) {
@@ -3935,50 +1640,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     refreshChaptersSoon(w);
     return changed;
   }
-  /** «من ← إلى»: للتعليم أو للإلغاء، بنفس الورقة. */
-  function openChapterRange(w, read) {
-    openSheet((body) => {
-      body.append(el('h3', null, read ? 'علّم الفصول التي قرأتها' : 'ألغِ تعليم فصول'));
-      const numbers = (w._chapters ?? []).map((r) => r.number).filter((n) => Number.isFinite(n) && n >= 0);
-      const hint = el('p', null, numbers.length ? `فصول العمل من ${Math.min(...numbers)} إلى ${Math.max(...numbers)}` : '');
-      hint.style.marginBottom = '8px';
-      body.append(hint);
-      const field = (label) => {
-        const f = el('label', 'field');
-        f.append(el('span', 'field-label', label));
-        const input = el('input', 'field-input');
-        input.type = 'number';
-        input.inputMode = 'decimal';
-        input.step = 'any';
-        input.placeholder = 'رقم الفصل';
-        f.append(input);
-        return { f, input };
-      };
-      const from = field('من');
-      const to = field('إلى');
-      const save = el('button', `btn btn-block ${read ? 'btn-primary' : 'btn-secondary'}`, read ? 'علّمها مقروءة' : 'ألغِ تعليمها');
-      save.type = 'button';
-      save.onclick = () => {
-        const start = Number(from.input.value);
-        const end = Number(to.input.value);
-        if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
-          toast('اكتب نطاقًا صحيحًا من فصل إلى فصل');
-          return;
-        }
-        const rows = (w._chapters ?? []).filter((row) => Number.isFinite(row.number) && row.number >= start && row.number <= end);
-        if (!rows.length) {
-          toast('ما لقينا فصولًا داخل هذا النطاق');
-          return;
-        }
-        const historyRow = rows.reduce((best, row) => (!best || row.number > best.number ? row : best), null);
-        closeSheet();
-        const n = markRows(w, rows, read, historyRow);
-        toast(n ? `${read ? 'علّمت' : 'ألغيت تعليم'} ${countLabel(n, 'chapter')}` : read ? 'كلها مقروءة من قبل' : 'ما فيها فصل معلّم');
-      };
-      body.append(from.f, to.f, save);
-      requestAnimationFrame(() => from.input.focus());
-    });
-  }
+  // ‹3› shell/personal-rating.js: declarations that were here moved with the section above
   function markPreviousReading() {
     const w = state.current;
     const rows = w?._chapters ?? [];
@@ -4015,155 +1677,60 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }
     });
   }
-
-  /** مشاركة العمل (أو فصلٍ منه): الورقة المشتركة مع القارئ في `share.js`. */
-  function openShare(w, chapter = null) {
-    openShareSheet({
-      sync,
-      friends: deps.friends?.() ?? [],
-      openSheet,
-      closeSheet,
-      sheetBody: () => q('sheetBody'),
-      toast,
-      work: { ref: String(w.id), title: titleOf(w), cover: w.coverImage?.large ?? null },
-      chapter,
-    });
+  // ‹4› shell/personal-rating.js: declarations that were here moved with the section above
+  // Moved to shell/library.js (21 declarations; 10 stateful statements stay here in order). Created lazily.
+  var librarySection$;
+  function librarySection() {
+    return (librarySection$ ??= createLibrary({
+      get timeAgo() { return timeAgo; },
+      get me() { return me; },
+      get viewRows() { return viewRows; },
+      get emptyState() { return emptyState; },
+      get el() { return el; },
+      get workFromRef() { return workFromRef; },
+      get mountImage() { return mountImage; },
+      get titleOf() { return titleOf; },
+      get openWork() { return openWork; },
+      get removeView() { return removeView; },
+      get sync() { return sync; },
+      get unifiedLibrary() { return unifiedLibrary; },
+      get q() { return q; },
+      get AR_GENRE() { return AR_GENRE; },
+      get unifiedData() { return experienceSection().unifiedData; },
+      get uniqueById() { return uniqueById; },
+      get state() { return state; },
+      get unifiedDiscover() { return unifiedDiscover; },
+      get unifiedView() { return unifiedView; },
+      get unifiedSearch() { return unifiedSearch; },
+      get unifiedReturn() { return unifiedReturn; }, set unifiedReturn(v) { unifiedReturn = v; },
+      get root() { return root; },
+      get currentPage() { return currentPage; },
+      get openAnimeRef() { return openAnimeRef; },
+      get openCinemaRef() { return openCinemaRef; },
+      get writeSection() { return writeSection; },
+      get applySection() { return applySection; },
+      get GENRES() { return GENRES; },
+      get genreArtUsed() { return genreArtUsed; },
+      get genrePins() { return genrePins; },
+      get libraryWorks() { return libraryWorks; },
+      get libraryEntry() { return libraryEntry; },
+      get navTo() { return navTo; },
+      get renderGrid() { return renderGrid; },
+    }));
   }
-  function everyoneFace(size = 58) {
-    const s = el('span', 'avatar-letter share-everyone');
-    s.innerHTML = glyph('users', { size: Math.round(size * 0.42) });
-    s.style.cssText = `width:${size}px;height:${size}px;border-radius:99px;flex:none`;
-    return s;
-  }
-  const REPORT_CHOICES = [
-    ['DUPLICATE_WORK', 'العمل مكرر'],
-    ['WRONG_CHAPTER_NUMBER', 'أرقام الفصول خطأ'],
-    ['LOW_QUALITY', 'جودة الصور ضعيفة'],
-    ['OTHER', 'شيء ثاني'],
-  ];
-  function openReport(w) {
-    openSheet((body) => {
-      body.append(el('h3', null, 'وش المشكلة؟'));
-      for (const [kind, label] of REPORT_CHOICES) {
-        body.append(
-          sheetItem('flag', label, async () => {
-            closeSheet();
-            try {
-              await deps.report({ kind, seriesRef: String(w.id), sourceId: w._work?.editions?.[0]?.sourceId ?? null });
-              toast('وصل البلاغ، شكرًا');
-            } catch {
-              toast('ما قدرنا نرسل البلاغ الآن');
-            }
-          }),
-        );
-      }
-    });
-  }
-
-  // ───────────────────────── المكتبة ─────────────────────────
-
-  // ── «آخر المشاهدات»: قائمة لا شبكة — الغلاف، الاسم، آخر فصل ومتى، وحذف ──
-  let historyInsights = null;
-  let historyInsightsAt = 0;
-  let historyInsightsOwner = null;
-  function viewedLabel(at) {
-    const days = Math.floor((Date.now() - at) / 86_400_000);
-    if (days < 7) return timeAgo(at).replace(/^الآن$/, 'منذ أقل من دقيقة');
-    return new Date(at).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', numberingSystem: 'latn' }).replace('، ', ' - ');
-  }
-  /**
-   * @param {HTMLElement} target
-   * @param {{ userId?: string, own?: boolean, limit?: number, profile?: boolean }} [opts]
-   */
-  function renderHistoryList(target, { userId = me(), own = userId === me(), limit = Infinity, profile = false } = {}) {
-    if (historyInsightsOwner !== me()) { historyInsights = null; historyInsightsOwner = me(); }
-    const rows = viewRows(userId);
-    if (!rows.length) {
-      emptyState(target, {
-        icon: 'history',
-        title: own ? 'ما قريت شي بعد' : 'ما فيه مشاهدات',
-        text: own ? 'يظهر العمل هنا بعد قراءة 20% من فصل أو تعليم فصل كمقروء.' : 'لما يقرأ فصلًا يظهر هنا.',
-      });
-      return;
-    }
-    const startOfDay = new Date().setHours(0, 0, 0, 0);
-    const dayOf = (at) => (at >= startOfDay ? 'اليوم' : at >= startOfDay - 86_400_000 ? 'أمس' : viewedLabel(at));
-    const list = el('div', 'rv-list');
-    for (const v of rows.slice(0, limit)) {
-      const at = v.viewed_at ?? Date.now();
-      const d = dayOf(at);
-      const work = workFromRef(v.series_ref, v.series_title, v.cover_url);
-      const item = el('div', 'rv-row');
-      const open = el('button', 'rv-open');
-      open.type = 'button';
-      const cover = el('span', 'rv-cover');
-      void mountImage(cover, work);
-      const copy = el('span', 'rv-copy');
-      copy.append(el('bdi', 'rv-title', titleOf(work)));
-      const meta = el('span', 'rv-meta');
-      if (v.chapter_label || v.chapter_number != null) {
-        const ch = el('span', 'rv-chapter');
-        ch.innerHTML = glyph('book', { size: 17 });
-        ch.append(el('bdi', null, v.chapter_label || `الفصل ${v.chapter_number}`));
-        meta.append(ch);
-      }
-      if (own) {
-        const spent = el('span', 'rv-duration');
-        spent.dataset.ref = v.series_ref;
-        meta.append(spent);
-      }
-      const when = el('time', 'rv-time', d);
-      when.innerHTML = glyph('calendar', { size: 16 });
-      when.append(document.createTextNode(d));
-      meta.append(when);
-      if (profile) {
-        when.replaceChildren(document.createTextNode(d));
-        meta.removeChild(when);
-        copy.append(meta, when);
-      } else {
-        // سطران: الفصل بارزًا، ثم المدة وآخر مرة بهدوء
-        const ch = meta.querySelector('.rv-chapter');
-        if (ch) copy.append(ch);
-        copy.append(meta);
-      }
-      open.append(cover, copy);
-      open.onclick = () => void openWork(work);
-      item.append(open);
-      if (own) {
-        const del = el('button', 'rv-del');
-        del.type = 'button';
-        del.innerHTML = glyph('trash', { size: 22 });
-        del.setAttribute('aria-label', `احذف ${titleOf(work)} من آخر المشاهدات`);
-        del.onclick = () => {
-          item.classList.add('rv-row--gone');
-          setTimeout(() => removeView(v.series_ref), 180);
-        };
-        item.append(del);
-      }
-      list.append(item);
-    }
-    target.replaceChildren(list);
-    if (own) {
-      const paintTime = (data) => {
-        if (!list.isConnected || !data?.content) return;
-        const byRef = new Map(data.content.map((x) => [x.seriesRef, x.activeMs]));
-        for (const span of list.querySelectorAll('.rv-duration')) {
-          const ms = byRef.get(span.dataset.ref);
-          if (ms > 0) {
-            span.innerHTML = glyph('hourglass', { size: 16 });
-            span.append(document.createTextNode(insightDuration(ms)));
-          }
-        }
-      };
-      if (historyInsights && Date.now() - historyInsightsAt < 60000) paintTime(historyInsights);
-      else void sync.insights(userId).then((data) => {
-        if (me() !== userId) return;
-        historyInsights = data;
-        historyInsightsAt = Date.now();
-        paintTime(data);
-      });
-    }
-  }
+  function genreCover() { return librarySection().genreCover.apply(this, arguments); }
+  function genreHue() { return librarySection().genreHue.apply(this, arguments); }
+  function genreLabel() { return librarySection().genreLabel.apply(this, arguments); }
+  function mixedTrending() { return librarySection().mixedTrending.apply(this, arguments); }
+  function openUnifiedResult() { return librarySection().openUnifiedResult.apply(this, arguments); }
+  function pinGenre() { return librarySection().pinGenre.apply(this, arguments); }
+  function renderHistoryList() { return librarySection().renderHistoryList.apply(this, arguments); }
+  function renderLibrary() { return librarySection().renderLibrary.apply(this, arguments); }
+  function renderUnifiedLibrary() { return librarySection().renderUnifiedLibrary.apply(this, arguments); }
+  function resumeRejectedUnifiedOrigin() { return librarySection().resumeRejectedUnifiedOrigin.apply(this, arguments); }
+  function suspendUnifiedOrigin() { return librarySection().suspendUnifiedOrigin.apply(this, arguments); }
+  function unifiedCard() { return librarySection().unifiedCard.apply(this, arguments); }
+  function unifiedSurfaces() { return librarySection().unifiedSurfaces.apply(this, arguments); }
 
   // المكتبة الموحدة (التصميم الرابع): الجداول المشتركة نفسها، فلا ترحيل ولا نسخ
   const unifiedLibrary = createUnifiedLibrary({
@@ -4174,88 +1741,16 @@ export function mountV35(deps, { page = 'home' } = {}) {
     coverInto: (node, item) => { void mountImage(node, workFromRef(String(item.ref), item.title, item.cover)); return true; },
     itemMenu: (item) => openRecentMenu({ ...item, ref: item.view?.series_ref ?? item.ref }),
   });
-  function renderUnifiedLibrary() {
-    unifiedLibrary.render(q('unifiedLibrary'));
-  }
-  const unifiedCard = (it, group) => group === 'manga'
-      ? { title: titleOf(it), cover: it.coverImage?.large ?? null, sub: (it.genres ?? []).slice(0, 2).map((g) => AR_GENRE[g] ?? g).join('، ') }
-      : group === 'anime'
-        ? { title: it.title, cover: it.posterSmall ?? it.poster ?? null, sub: [it.year, it.score ? it.score.toFixed(1) : null].filter(Boolean).join(' · ') }
-        : { title: it.title, cover: it.poster ?? null, sub: [it.type === 'series' ? 'مسلسل' : 'فيلم', it.year].filter(Boolean).join(' · ') };
-  function mixedTrending(filter = 'all') {
-    const pools = [
-      ['anime', unifiedData.anime?.trending ?? []],
-      ['manga', uniqueById([...(state.home.trending ?? []), ...(state.home.popular ?? [])])],
-      ['cinema', unifiedData.cinema?.series ?? []],
-      ['cinema', unifiedData.cinema?.movie ?? []],
-    ].filter(([g]) => filter === 'all' || g === filter);
-    const out = [];
-    for (let i = 0; i < 12; i++) for (const [group, list] of pools) if (list[i]) out.push({ item: list[i], group });
-    return out;
-  }
+  // ‹2› shell/library.js: declarations that were here moved with the section above
   let unifiedReturn = null;
-  const unifiedSurfaces = () => ({ discover: unifiedDiscover, view: unifiedView, search: unifiedSearch });
-  function resumeRejectedUnifiedOrigin() {
-    if (!unifiedReturn) return;
-    unifiedSurfaces()[unifiedReturn.kind]?.resume?.();
-    unifiedReturn = null;
-  }
-  /** Keep subpage DOM + its scroll when entering a work, instead of revealing Home beneath it. */
-  function suspendUnifiedOrigin() {
-    if (root.dataset.content !== 'unified' || unifiedReturn) return false;
-    const page = currentPage();
-    for (const kind of ['discover', 'view', 'search']) {
-      if (!unifiedSurfaces()[kind]?.suspend?.()) continue;
-      unifiedReturn = { kind, page };
-      return true;
-    }
-    return false;
-  }
-  function openUnifiedResult(it, group) {
-    suspendUnifiedOrigin();
-    if (group === 'anime') return openAnimeRef(`anime:${it.id}`, { title: it.title, cover: it.posterSmall ?? it.poster });
-    if (group === 'cinema') return openCinemaRef(`cinema:${it.id}`, { title: it.title, cover: it.poster, type: it.type ?? null });
-    if (root.dataset.section !== 'manga') { writeSection('manga'); applySection('manga'); }
-    void openWork(it);
-  }
-  // «اكتشف» الموحد: تصنيفات كل نوع بفلتره الحقيقي، والرائج المنوّع (unified-discover.js)
-  const ANIME_GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Fantasy', 'Romance', 'Mystery', 'Horror', 'Psychological', 'Sci-Fi', 'Supernatural', 'Thriller', 'Sports', 'Slice of Life', 'Mecha', 'Music'];
-  const CINEMA_GENRES = ['Action', 'Drama', 'Thriller', 'Comedy', 'Crime', 'Sci-Fi', 'Horror', 'Romance', 'Adventure', 'Mystery', 'Fantasy', 'Animation', 'War', 'History', 'Documentary', 'Family'];
-  const genreLabel = (en) => AR_GENRE[en] ?? CINEMA_GENRES_AR[en] ?? GENRES.find((g) => g.en === en)?.ar ?? en;
-  const genreHue = (en) => GENRES.find((g) => g.en === en)?.hue ?? (([...en].reduce((n, c) => n + c.charCodeAt(0), 0) * 37) % 360);
-  /** صورة كل تصنيف من عمل فيه، ولا تتكرر صورة في بلاطتين (عمل مشهور يحمل تصنيفات كثيرة). */
-  function genreCover(type, en, used = new Set()) {
-    const pools = type === 'anime' ? [unifiedData.anime?.trending, unifiedData.anime?.season, unifiedData.anime?.popular]
-      : type === 'cinema' ? [unifiedData.cinema?.movie, unifiedData.cinema?.series]
-        : [state.home.trending, state.home.popular];
-    for (const list of pools) for (const x of list ?? []) {
-      if (!(x.genres ?? []).includes(en)) continue;
-      const src = type === 'manga' ? (x.wideBanner ?? null) : (x.background ?? x.backdrop ?? x.banner ?? null);
-      if (src && !used.has(src) && !genreArtUsed.has(src)) { used.add(src); genreArtUsed.add(src); return src; }
-    }
-    return null;
-  }
-  // صورة عريضة لكل تصنيف من نوعه (كما في «حسب النوع» بالسينما)، مرة لكل تصنيف، وبلا تكرار صورة بين بلاطتين
-  const genreArtCache = new Map();
-  /**
-   * صورة التصنيف تُثبَّت أول مرة تُعرف، وتُحفظ على الجهاز، ولا تتغيّر بعدها (خلل «تتبدّل وتجي»: كان كل رسم
-   * يستبعد ما اختاره الرسم السابق عبر genreArtUsed فتأخذ البلاطة صورة أخرى أو لا شيء). تصنيف بلا صورة تُجلب له مرة.
-   */
-  const GENRE_PIN_KEY = 'vantara.unified.genre-art.v1';
-  const genrePins = (() => { try { return new Map(Object.entries(JSON.parse(localStorage.getItem(GENRE_PIN_KEY) ?? '{}') ?? {})); } catch { return new Map(); } })();
+  // ‹3› shell/library.js: declarations that were here moved with the section above
+  const genrePins = (() => { try { return new Map(Object.entries(JSON.parse(localStorage.getItem(librarySection().GENRE_PIN_KEY) ?? '{}') ?? {})); } catch { return new Map(); } })();
   const genreArtUsed = new Set(genrePins.values());
-  const pinGenre = (key, src) => {
-    if (genrePins.has(key)) return genrePins.get(key);
-    if (!src) return null;
-    genrePins.set(key, src);
-    genreArtUsed.add(src);
-    try { localStorage.setItem(GENRE_PIN_KEY, JSON.stringify(Object.fromEntries(genrePins))); } catch { /* تفضيل قابل للتوليد */ }
-    return src;
-  };
+  // ‹4› shell/library.js: declarations that were here moved with the section above
   function genreArt(type, en) {
     const key = `${type}:${en}`;
     if (genrePins.has(key)) return Promise.resolve(genrePins.get(key));
-    const cached = genreArtCache.get(key);
+    const cached = librarySection().genreArtCache.get(key);
     if (cached?.promise) return cached.promise;
     if (cached?.retryAt > Date.now()) return Promise.resolve(null);
     {
@@ -4288,13 +1783,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
         const media = (await res.json())?.data?.Page?.media ?? [];
         return pick(media.map((m) => ({ src: m.bannerImage })), 'src') ?? pick(media.map((m) => ({ src: m.coverImage?.large })), 'src');
       })().then((src) => pinGenre(key, src), () => null).then((src) => {
-        if (genreArtCache.get(key) === entry) {
-          if (src) genreArtCache.delete(key);
+        if (librarySection().genreArtCache.get(key) === entry) {
+          if (src) librarySection().genreArtCache.delete(key);
           else { entry.promise = null; entry.retryAt = Date.now() + 30_000; }
         }
         return src;
       });
-      genreArtCache.set(key, entry);
+      librarySection().genreArtCache.set(key, entry);
       return entry.promise;
     }
   }
@@ -4303,7 +1798,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     el, glyph,
     genreArt,
     mount: (node) => root.append(node),
-    genres: (type) => (type === 'anime' ? ANIME_GENRES : type === 'cinema' ? CINEMA_GENRES : GENRES.map((g) => g.en))
+    genres: (type) => (type === 'anime' ? librarySection().ANIME_GENRES : type === 'cinema' ? librarySection().CINEMA_GENRES : GENRES.map((g) => g.en))
       .map(((used) => (en) => ({ id: en, label: genreLabel(en), hue: genreHue(en), cover: genrePins.get(`${type}:${en}`) ?? pinGenre(`${type}:${en}`, genreCover(type, en, used)) }))(new Set())),
     results: async (type, genre, page = 1) => {
       if (type === 'anime') {
@@ -4363,60 +1858,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     else if (section === 'cinema') cinema.renderLibrary();
     else renderLibrary();
   }
-  function renderLibrary() {
-    // الأسماء والترتيب من library-model.js (واحدة للأقسام الثلاثة)؛ المفاتيح القديمة للمانجا باقية
-    const KEY = { all: 'all', following: 'reading', recent: 'history', later: 'later', favorite: 'favorite', completed: 'completed' };
-    const tabs = LIBRARY_TABS.map((t) => [KEY[t.id], t.label]);
-    q('libraryTabs').replaceChildren(
-      ...tabs.map(([k, l]) => {
-        const b = el('button', `library-tab${k === state.libraryFilter ? ' active' : ''}`, l);
-        b.type = 'button';
-        b.setAttribute('role', 'tab');
-        b.setAttribute('aria-selected', String(k === state.libraryFilter));
-        const n = k === 'history' ? viewRows().length : libraryWorks(k).length;
-        if (n) b.append(el('b', null, String(n)));
-        b.onclick = () => {
-          state.libraryFilter = k;
-          renderLibrary();
-        };
-        return b;
-      }),
-    );
-    if (state.libraryFilter === 'history') {
-      q('libraryToolbar').hidden = true;
-      q('libraryGrid').classList.remove('grid');
-      renderHistoryList(q('libraryGrid'));
-      return;
-    }
-    q('libraryGrid').classList.add('grid');
-    const items = libraryWorks(state.libraryFilter);
-    const sort = q('librarySort')?.value || 'added';
-    if (sort === 'title') items.sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'ar'));
-    else items.sort((a, b) => (libraryEntry(b.id)?.addedAt || 0) - (libraryEntry(a.id)?.addedAt || 0));
-    const grid = q('libraryGrid');
-    q('libraryToolbar').hidden = items.length < 2;
-    q('libraryCount').textContent = countLabel(items.length, 'work');
-    if (!items.length) {
-      const copy = EMPTY_COPY[{ reading: 'following' }[state.libraryFilter] ?? state.libraryFilter] ?? EMPTY_COPY.all;
-      emptyState(grid, {
-        icon: { favorite: 'heart', later: 'clock' }[state.libraryFilter] ?? 'library',
-        title: copy[0],
-        text: copy[1],
-        action: state.libraryFilter === 'all' ? { label: 'اكتشف أعمالًا', icon: 'compass', run: () => navTo('discover') } : undefined,
-      });
-      return;
-    }
-    renderGrid(grid, items);
+  // ‹5› shell/library.js: declarations that were here moved with the section above
+  // Moved to shell/collections.js (1 declarations; 1 stateful statements stay here in order). Created lazily.
+  var collectionsSection$;
+  function collectionsSection() {
+    return (collectionsSection$ ??= createCollections({
+    }));
   }
-
-  // ───────────────────────── المجموعات والاستكشاف والبحث ─────────────────────────
-
-  const COLLECTIONS = {
-    trending: { title: 'الأكثر شهرة عالميًا', kind: 'globalPopular' },
-    // «آخر التحديثات» صار ذاكرة VANTARA (openUpdates)، و«في المصادر الآن» قائمة المصادر اللحظية
-    sourcesNow: { title: 'في المصادر الآن', kind: 'latestListing' },
-    catalogue: { title: 'كل الأعمال', kind: 'catalogue' },
-  };
   async function openCollection(kind) {
     if (kind === 'history') {
       state.libraryFilter = 'history';
@@ -4430,7 +1878,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
     if (kind === 'recent') return openUpdates('manga');
     q('collectionGrid').classList.remove('up-feed');
-    const c = COLLECTIONS[kind] || COLLECTIONS.trending;
+    const c = collectionsSection().COLLECTIONS[kind] || collectionsSection().COLLECTIONS.trending;
     const initial = kind === 'sourcesNow'
       ? recentFromLatest(latestPartial?.items ?? [], state.home.recent)
       : kind === 'trending' ? state.home.trending : [];
@@ -4443,133 +1891,58 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (c.kind === 'latestListing') void latestFirstPage();
     await loadMoreCollection();
   }
-  // ───────────────────────── آخر التحديثات (Update Engine) ─────────────────────────
-  // خط زمني ثابت من ذاكرة VANTARA لكل قسم: نفس الشاشة ونفس السلوك، بلون القسم.
-
-  const UPDATE_TITLES = { manga: 'آخر التحديثات', anime: 'حلقات جديدة', cinema: 'آخر التحديثات' };
-  function openUpdates(section) {
-    state.collection = { kind: 'updates', page: 0, hasNext: false, items: [], genre: null };
-    q('collectionTitle').textContent = UPDATE_TITLES[section] ?? 'آخر التحديثات';
-    q('collectionMore').hidden = true;
-    showPage('collection');
-    if (section === 'manga') void sweepLatest({ minGap: 3 * 60_000 });
-    mountTimeline(q('collectionGrid'), timelineOptions(section, () => currentPage() === 'collection' && state.collection?.kind === 'updates' && root.dataset.section === section));
+  // Moved to shell/updates.js (19 declarations; 7 stateful statements stay here in order). Created lazily.
+  var updatesSection$;
+  function updatesSection() {
+    return (updatesSection$ ??= createUpdates({
+      get state() { return state; },
+      get q() { return q; },
+      get showPage() { return showPage; },
+      get sweepLatest() { return sweepLatest; },
+      get currentPage() { return currentPage; },
+      get root() { return root; },
+      get el() { return el; },
+      get mountImage() { return mountImage; },
+      get workFromRef() { return workFromRef; },
+      get emptyState() { return emptyState; },
+      get openCollection() { return openCollection; },
+      get openAnimeRef() { return openAnimeRef; },
+      get openCinemaRef() { return openCinemaRef; },
+      get openWork() { return openWork; },
+      get updatesAskedAt() { return updatesAskedAt; }, set updatesAskedAt(v) { updatesAskedAt = v; },
+      get unifiedView() { return unifiedView; },
+      get renderHome() { return renderHome; },
+      get globalPopular() { return globalPopular; },
+      get latestFirstPage() { return latestFirstPage; },
+      get uniqueById() { return uniqueById; },
+      get renderGrid() { return renderGrid; },
+      get toast() { return toast; },
+      get skeletonCards() { return skeletonCards; },
+      get showAddMangaSource() { return showAddMangaSource; },
+      get searches() { return searches; },
+      get writeJson() { return writeJson; },
+      get openCategories() { return openCategories; },
+      get GENRES() { return GENRES; },
+      get titleOf() { return titleOf; },
+      get genreAr() { return genreAr; },
+      get searchTerm() { return searchTerm; }, set searchTerm(v) { searchTerm = v; },
+    }));
   }
-  /**
-   * إعدادات الخط الزمني لقسم: صفحة التحديثات في كل قسم، وألسنة الأقسام في «آخر التحديثات» الموحد (#323 O-2:
-   * الأقدم بالتحميل من الخادم، لا أول دفعة فقط). خط واحد وسلوك واحد.
-   */
-  function timelineOptions(section, visible, include = undefined) {
-    return {
-      section,
-      el,
-      include,
-      canonical: section === 'manga' ? canonicalEventWorks : null,
-      mountCover: (art, g) => void mountImage(art, g.section === 'manga' ? workOfEvent(g) : workFromRef(g.work, g.title, g.cover)),
-      visible,
-      image: (src) => {
-        const img = new Image();
-        img.alt = '';
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.className = 'up-img';
-        img.onload = () => img.classList.add('loaded');
-        img.src = src;
-        return img;
-      },
-      open: (g) => openUpdate(g),
-      empty: () => {
-        const box = el('div');
-        emptyState(box, {
-          icon: 'clock',
-          title: 'VANTARA يراقب المصادر',
-          text: 'أول ما يظهر جديد في أي مصدر — من قائمته أو صفحة العمل أو البحث — يُسجَّل هنا بوقته الحقيقي ويبقى.',
-          action: section === 'manga' ? { label: 'في المصادر الآن', icon: 'flame', run: () => void openCollection('sourcesNow') } : null,
-        });
-        return box;
-      },
-    };
-  }
-  /** عمل مانجا من حدث: من الحساب إن عُرف، وإلا من مصادر الحدث نفسها. */
-  function workOfEvent(g) {
-    const base = withUpdateSources(workFromRef(g.work,g.title,g.cover),g);
-    // غلاف الحدث مرشّحٌ دائمًا بعد غلاف العمل: غلافٌ محفوظ قديم لا يُسقط البطاقة إلى حرف
-    if (g.cover && base.bannerImage !== g.cover && !coverCandidates(base).some((c) => c.url === g.cover)) base.bannerImage = g.cover;
-    return { ...base, _latestChapter: { chapterNumber: g.high }, _updateAt: g.at, _updatePublishedAt: g.publishedAt, _newCount: g.events?.length ?? 1 };
-  }
-  function openUpdate(g) {
-    if (g.section === 'anime') return openAnimeRef(g.work, { title: g.title, cover: g.cover });
-    if (g.section === 'cinema') return openCinemaRef(g.kind === 'movie' ? g.work : `${g.work}:${g.season ?? 1}`, { title: g.title, cover: g.cover });
-    // Keep the familiar work screen; a cached row must never auto-open before
-    // its current provider has responded. The target only forces fresh discovery.
-    void openWork(workOfEvent(g),{expectedChapter:Number.isFinite(g.high)?g.high:null,readLanguage:'ar'});
-  }
+  function debouncedSearch() { return updatesSection().debouncedSearch.apply(this, arguments); }
+  function discoverSearch() { return updatesSection().discoverSearch.apply(this, arguments); }
+  function genreCovers() { return updatesSection().genreCovers.apply(this, arguments); }
+  function loadMoreCollection() { return updatesSection().loadMoreCollection.apply(this, arguments); }
+  function loadMoreDiscover() { return updatesSection().loadMoreDiscover.apply(this, arguments); }
+  function openGenre() { return updatesSection().openGenre.apply(this, arguments); }
+  function openUpdates() { return updatesSection().openUpdates.apply(this, arguments); }
+  function refreshHomeUpdates() { return updatesSection().refreshHomeUpdates.apply(this, arguments); }
+  function rememberSearch() { return updatesSection().rememberSearch.apply(this, arguments); }
+  function searchFor() { return updatesSection().searchFor.apply(this, arguments); }
+  function showSearchIdle() { return updatesSection().showSearchIdle.apply(this, arguments); }
+  function timelineOptions() { return updatesSection().timelineOptions.apply(this, arguments); }
   /** شريط الرئيسية: آخر التحديثات من الذاكرة (يُسأل كل دقيقتين ما دامت الرئيسية ظاهرة). */
   let updatesAskedAt = 0;
-  async function refreshHomeUpdates() {
-    if (Date.now() - updatesAskedAt < 120_000) return;
-    updatesAskedAt = Date.now();
-    const groups = await latestGroups('manga', 14, canonicalEventWorks).catch(() => null);
-    if (!groups?.length) return;
-    state.home.updates = groups.map(workOfEvent);
-    if (currentPage() === 'home' && root.dataset.content === 'unified') unifiedView.refreshUpdates();
-    else if (currentPage() === 'home' && root.dataset.section === 'manga') renderHome();
-  }
-
-  async function loadMoreCollection() {
-    if (!state.collection.hasNext) return;
-    const requested = state.collection;
-    const btn = q('collectionMore');
-    btn.disabled = true;
-    btn.textContent = 'جارٍ التحميل…';
-    try {
-      const page = state.collection.page + 1;
-      const r = state.collection.genre
-        ? await browse({ genre: state.collection.genre.names, page })
-        : state.collection.kind === 'globalPopular' ? await globalPopular(page)
-        : state.collection.kind === 'latestListing' && page === 1
-          ? await latestFirstPage()
-          : await browse({ kind: state.collection.kind, page });
-      if (requested !== state.collection) return;
-      state.collection.page = r.page;
-      state.collection.hasNext = r.hasNextPage;
-      state.collection.items = root.dataset.section === 'manga' && requested.kind !== 'globalPopular'
-        ? mergeWorkPages([...requested.items, ...r.items])
-        : uniqueById([...requested.items, ...r.items]);
-      if (!state.collection.items.length) {
-        emptyState(q('collectionGrid'), {
-          icon: 'search',
-          title: 'ما فيه نتائج',
-          text: state.collection.genre ? `ما لقينا مصدرًا فيه تصنيف «${state.collection.genre.ar}».` : 'المصادر ما رجّعت أعمالًا هنا.',
-        });
-      } else {
-        renderGrid(q('collectionGrid'), state.collection.items);
-        if (page === 1) stripIn([...q('collectionGrid').children].slice(0, 9));
-      }
-      btn.hidden = !state.collection.hasNext;
-    } catch {
-      if (!state.collection.items.length) {
-        emptyState(q('collectionGrid'), {
-          icon: 'offline',
-          error: true,
-          title: 'تعذّر التحميل',
-          action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void loadMoreCollection() },
-        });
-      } else toast('تعذّر تحميل المزيد');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'تحميل المزيد';
-    }
-  }
-  /** أغلفة من أعمال التصنيف مما حمّلته الرئيسية: البلاطة تُري التصنيف لا تسمّيه فقط. */
-  function genreCovers(g, used) {
-    const pool = uniqueById([...(state.home.trending || []), ...(state.home.recent || [])]);
-    const match = pool.filter((w) => w.coverImage?.large && (w.genres || []).some((x) => x === g.en || x === g.ar));
-    // غلاف لم تأخذه بلاطة قبلها أولًا: لا تتشابه البلاطات
-    const picked = [...match.filter((w) => !used.has(w.id)), ...match.filter((w) => used.has(w.id))].slice(0, 2);
-    for (const w of picked) used.add(w.id);
-    return picked;
-  }
+  // ‹2› shell/updates.js: declarations that were here moved with the section above
   function openCategories() {
     showPage('categories');
     const used = new Set();
@@ -4595,189 +1968,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }),
     );
   }
-  async function openGenre(g) {
-    // فلتر التصنيف في كل مصدر، لا البحث بالكلمة: «مغامرة» في العنوان ليست مغامرة
-    state.collection = { kind: 'genre', page: 0, hasNext: true, items: [], genre: g };
-    q('collectionTitle').textContent = g.ar;
-    q('collectionGrid').replaceChildren(...skeletonCards(9));
-    q('collectionMore').hidden = true;
-    showPage('collection');
-    await loadMoreCollection();
-  }
-
-  async function loadMoreDiscover() {
-    const btn = q('discoverMore');
-    if (!available()) {
-      emptyState(q('discoverGrid'), { icon: 'layers', title: 'المصادر داخل تطبيق أندرويد', text: 'الاستكشاف يقرأ كتالوج مصادرنا كاملًا من محرّك التطبيق.' });
-      btn.hidden = true;
-      return;
-    }
-    if (!state.catalogHasNext) return;
-    btn.disabled = true;
-    btn.textContent = 'جارٍ التحميل…';
-    if (!state.catalog.length) {
-      btn.hidden = true;
-      q('discoverGrid').replaceChildren(...skeletonCards(12));
-    }
-    try {
-      const r = await browse({ kind: 'catalogue', page: state.catalogPage + 1 });
-      state.catalogPage = r.page;
-      state.catalogHasNext = r.hasNextPage;
-      state.catalog = mergeWorkPages([...state.catalog, ...r.items]);
-      if (!state.discoverQuery) renderGrid(q('discoverGrid'), state.catalog);
-      btn.hidden = !state.catalogHasNext || !!state.discoverQuery;
-    } catch {
-      if (!state.catalog.length && await showAddMangaSource(q('discoverGrid'))) return;
-      if (!state.catalog.length) {
-        emptyState(q('discoverGrid'), {
-          icon: 'offline',
-          error: true,
-          title: 'تعذّر تحميل الكتالوج',
-          action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void loadMoreDiscover() },
-        });
-      } else toast('تعذّر تحميل المزيد');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'أعمال أكثر';
-    }
-  }
-  /** البحث في الاستكشاف يسأل كل المصادر، لا ما حُمّل منها في الصفحة فقط. */
-  function discoverSearch(term) {
-    state.discoverQuery = term.trim();
-    root.querySelector('#discover .search-clear').hidden = !state.discoverQuery;
-    clearTimeout(state.searchTimer);
-    if (!state.discoverQuery) {
-      renderGrid(q('discoverGrid'), state.catalog);
-      q('discoverMore').hidden = !state.catalogHasNext;
-      return;
-    }
-    q('discoverMore').hidden = true;
-    const term0 = state.discoverQuery;
-    state.searchTimer = setTimeout(() => void runSearch(term0, q('discoverGrid'), () => state.discoverQuery), 380);
-  }
+  // ‹3› shell/updates.js: declarations that were here moved with the section above
   function clearDiscoverSearch() {
     q('discoverSearch').value = '';
     discoverSearch('');
     q('discoverSearch').focus();
   }
-  async function runSearch(term, grid, stillWanted) {
-    grid.replaceChildren(...skeletonCards(6));
-    grid.parentNode?.querySelector('.search-refresh')?.remove();
-    const snapshot = createFeedSnapshot({ key: (item) => canonicalRefOf(String(item.id)) });
-    // حارس أخير في البحث: عمل للكبار لا يظهر مهما كان مساره. عمل بلا نسخة عربية يظهر بوسم لغته (قرار المالك، 16 نوفمبر)
-    const arabicOnly = (items) => items.filter((w) => !w._work || !isAdult(w._work));
-    const paintSnapshot = (items) => {
-      renderGrid(grid, snapshot.accept(arabicOnly(items)));
-      let refresh = grid.parentNode?.querySelector('.search-refresh');
-      if (snapshot.pending && !refresh) {
-        refresh = el('button', 'feed-refresh search-refresh');
-        refresh.type = 'button';
-        refresh.onclick = () => { if (stillWanted() !== term) return; renderGrid(grid, snapshot.refresh()); refresh.remove(); };
-        grid.after(refresh);
-      }
-      if (refresh) refresh.textContent = `${snapshot.pending} نتائج جديدة`;
-    };
-    try {
-      const { items } = await browseLive({ query: term }, ({ items: partial }) => {
-        if (stillWanted() === term && partial.length) paintSnapshot(partial);
-      });
-      if (stillWanted() !== term) return 0;
-      if (items.length) paintSnapshot(items);
-      else emptyState(grid, { icon: 'search', title: 'لا نتائج', text: 'جرّب اسمًا آخر، أو الاسم بالإنجليزي.' });
-      return items.length;
-    } catch {
-      if (stillWanted() !== term) return 0;
-      emptyState(grid, {
-        icon: 'offline',
-        error: true,
-        title: 'تعذّر البحث الآن',
-        action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void runSearch(term, grid, stillWanted) },
-      });
-    }
-  }
-  // البحث قبل أن تكتب ليس صفحة فارغة: آخر ما بحثت عنه، والتصنيفات، والرائج
-  // يُحفظ البحث النهائي وحده: «بحث» من لوحة المفاتيح، أو عملٌ فُتح من نتائجه — لا كل
-  // ما توقّفت عنده الكتابة («Kar»، «Karil»، «Kariel»)
-  const SEARCHES_KEY = 'vantara.v35.searches';
-  const searches = recentStore(SEARCHES_KEY);
-  const recentSearches = () => searches.list();
-  function rememberSearch(term) {
-    searches.remember(term);
-  }
-  function searchFor(term) {
-    q('searchInput').value = term;
-    debouncedSearch(term, { now: true });
-  }
-  function renderSearchIdle() {
-    const host = q('searchIdle');
-    host.replaceChildren();
-    const recent = recentSearches();
-    if (recent.length) {
-      const head = el('div', 'search-head');
-      head.append(el('h2', null, 'آخر ما بحثت عنه'));
-      const clear = el('button', 'text-btn', 'امسح');
-      clear.type = 'button';
-      clear.onclick = () => {
-        writeJson(SEARCHES_KEY, []);
-        renderSearchIdle();
-      };
-      head.append(clear);
-      const row = el('div', 'search-recent');
-      for (const t of recent) {
-        const b = el('button', 'search-chip');
-        b.type = 'button';
-        b.innerHTML = glyph('history', { size: 16 });
-        const label = el('bdi', null, t);
-        b.append(label);
-        b.onclick = () => searchFor(t);
-        row.append(b);
-      }
-      host.append(head, row);
-    }
-    const genresHead = el('div', 'search-head');
-    genresHead.append(el('h2', null, 'تصفّح بالتصنيف'));
-    const all = el('button', 'text-btn', 'الكل');
-    all.type = 'button';
-    all.onclick = () => openCategories();
-    genresHead.append(all);
-    const genres = el('div', 'search-genres');
-    for (const g of GENRES.slice(0, 10)) {
-      const b = el('button', 'search-genre', g.ar);
-      b.type = 'button';
-      b.style.setProperty('--hue', String(g.hue));
-      b.onclick = () => void openGenre(g);
-      genres.append(b);
-    }
-    host.append(genresHead, genres);
-    const trending = (state.home.trending || []).slice(0, 6);
-    if (trending.length) {
-      const head = el('div', 'search-head');
-      head.append(el('h2', null, 'الرائج الآن'));
-      const list = el('div', 'search-trend');
-      trending.forEach((w, i) => {
-        const b = el('button', 'search-trend-row');
-        b.type = 'button';
-        const cover = el('span', 'search-trend-cover');
-        void mountImage(cover, w);
-        const copy = el('span', 'search-trend-copy');
-        copy.append(el('bdi', 'search-trend-title', titleOf(w)));
-        const meta = (w.genres || []).slice(0, 2).map(genreAr).join(' · ');
-        if (meta) copy.append(el('span', 'search-trend-meta', meta));
-        b.append(el('span', 'search-trend-rank', String(i + 1)), cover, copy);
-        b.onclick = () => void openWork(w);
-        list.append(b);
-      });
-      host.append(head, list);
-    }
-  }
-  function showSearchIdle(idle) {
-    q('searchIdle').hidden = !idle;
-    q('searchGrid').hidden = idle;
-    if (idle) {
-      q('searchCount').hidden = true;
-      renderSearchIdle();
-    }
-  }
+  // ‹4› shell/updates.js: declarations that were here moved with the section above
+  const searches = recentStore(updatesSection().SEARCHES_KEY);
+  // ‹5› shell/updates.js: declarations that were here moved with the section above
   function openSearch() {
     // توحيد المحتوى: بحث واحد في الأنواع الثلاثة (unified-search.js)
     if (root.dataset.content === 'unified') return unifiedSearch.open();
@@ -4797,107 +1996,26 @@ export function mountV35(deps, { page = 'home' } = {}) {
     q('searchInput').focus();
   }
   let searchTerm = '';
-  function debouncedSearch(term, { now = false } = {}) {
-    searchTerm = term.trim();
-    root.querySelector('#search .search-clear').hidden = !searchTerm;
-    clearTimeout(state.searchTimer);
-    if (!searchTerm) return showSearchIdle(true);
-    state.searchTimer = setTimeout(
-      async () => {
-        const t = searchTerm;
-        showSearchIdle(false);
-        q('searchCount').hidden = true;
-        const found = await runSearch(t, q('searchGrid'), () => searchTerm);
-        if (searchTerm !== t) return;
-        if (found) {
-          // الكلمة معزولة بـbdi: بحثٌ إنجليزي لا يقلب ترتيب السطر العربي
-          q('searchCount').replaceChildren(document.createTextNode(`${countLabel(found, 'work')} لـ `), el('bdi', null, t));
-          q('searchCount').hidden = false;
-        }
-      },
-      now ? 0 : 330,
-    );
+  // ‹6› shell/updates.js: declarations that were here moved with the section above
+  // Moved to shell/notifications.js (5 declarations; 4 stateful statements stay here in order). Created lazily.
+  var notificationsSection$;
+  function notificationsSection() {
+    return (notificationsSection$ ??= createNotifications({
+      get sync() { return sync; },
+      get deps() { return deps; },
+      get openWork() { return openWork; },
+      get workFromRef() { return workFromRef; },
+      get majlis() { return majlis; },
+      get showPage() { return showPage; },
+      get together() { return together; },
+      get currentPage() { return currentPage; },
+      get state() { return state; },
+    }));
   }
-
-  // ───────────────────────── الإشعارات ─────────────────────────
-  // سطرٌ واحد لكل إشعار: وجه المرسل، «مشعل أرسل لك فريم»، ومتى. والغلاف في
-  // الطرف الآخر يقول عن أي عمل بلا كلام زائد.
-
-  const nameOf = (userId) =>
-    sync.rows('profiles', (p) => p.user_id === userId)[0]?.display_name ||
-    sync.rows('accounts', (a) => a.user_id === userId)[0]?.username ||
-    'صديق';
-  const personOf = (userId) => ({
-    userId,
-    displayName: nameOf(userId),
-    avatarKey: sync.rows('profiles', (p) => p.user_id === userId)[0]?.avatar_key ?? null,
-  });
-  const KIND_ICON = { MESSAGE: 'send', NEW_UNIT: 'book', FRAME: 'camera', RECOMMENDATION: 'spark', COMMENT_REPLY: 'edit', REACTION: 'heart', FRIEND_ACTIVITY: 'activity', SYSTEM: 'info', TOGETHER: 'users' };
-
-  function notificationCopy(row) {
-    const frameId = frameIdFromLink(row.link);
-    const frame = frameId ? sync.rows('frames', (f) => f.id === frameId)[0] : null;
-    const work = row.series_ref ? sync.rows('works', (x) => x.series_ref === row.series_ref)[0] : null;
-    switch (row.kind) {
-      case 'MESSAGE': {
-        const told = describeNotification(row, nameOf(row.actor_id));
-        const n = Number(notificationData(row)?.n) || 1;
-        return { text: n > 1 ? `أرسل ${n} رسائل: ${told.body}` : `كتب: ${told.body}`, cover: null, open: () => void deps.go({ name: 'majlis' }) };
-      }
-      case 'NEW_UNIT': {
-        const told = describeNotification(row);
-        return {
-          system: true,
-          face: told.image,
-          text: `${told.body} من`,
-          title: told.title,
-          cover: null,
-          open: () => row.series_ref && void openWork(workFromRef(row.series_ref, told.title, told.image)),
-        };
-      }
-      case 'FRAME':
-        return {
-          text: frame?.broadcast ? 'شارك فريمًا مع الجميع' : 'أرسل لك فريم',
-          cover: frame?.cover_url ?? null,
-          open: () => void deps.go({ name: 'frame', id: frameId }),
-        };
-      case 'RECOMMENDATION':
-        return {
-          text: 'رشّح لك',
-          title: work?.title ?? row.body ?? null,
-          cover: work?.cover_url ?? null,
-          open: () => {
-            majlis.markSeen('rec', String(row.id).split(':')[0]);
-            if (row.series_ref) void openWork(workFromRef(row.series_ref, work?.title ?? row.body, work?.cover_url));
-          },
-        };
-      case 'REACTION':
-        if (String(row.link ?? '').startsWith('vantara://majlis/')) {
-          const kind = row.link.split('/')[3];
-          const noun = { frame: 'فريمك', rec: 'ترشيحك', activity: 'نشاطك' }[kind] ?? 'رسالتك';
-          return { text: `تفاعل ${row.body ?? ''} مع ${noun}`, cover: null, open: () => showPage('majlis') };
-        }
-        return { text: 'تفاعل مع تعليقك', cover: work?.cover_url ?? null };
-      case 'COMMENT_REPLY':
-        return { text: 'ردّ على تعليقك', cover: work?.cover_url ?? null };
-      case 'TOGETHER': {
-        const code = /#together=([A-Z0-9]{6})/.exec(row.link ?? '')?.[1] ?? null;
-        const invite = code ? sync.rows('together_invites', (x) => x.code === code)[0] : null;
-        // الدعوة قد تصل قبل صفها بالمزامنة: نوعها من مرجع العمل (الأنمي والسينما لهما بادئة)
-        const reading = invite ? invite.kind === 'manga' : !/^(anime|cinema):/.test(row.series_ref ?? '');
-        return {
-          text: `يدعوك ${reading ? 'تقرأ' : 'تشاهد'} معه`,
-          title: row.body ?? null,
-          cover: work?.cover_url ?? null,
-          open: () => code && together.joinByCode(code, invite),
-        };
-      }
-      case 'FRIEND_ACTIVITY':
-        return { text: row.body || 'عنده جديد', cover: work?.cover_url ?? null };
-      default:
-        return { text: row.body || 'تنبيه', cover: null, system: true };
-    }
-  }
+  function nameOf() { return notificationsSection().nameOf.apply(this, arguments); }
+  function notificationCopy() { return notificationsSection().notificationCopy.apply(this, arguments); }
+  function notificationsVisible() { return notificationsSection().notificationsVisible.apply(this, arguments); }
+  function personOf() { return notificationsSection().personOf.apply(this, arguments); }
   function timeAgo(ms) {
     const minutes = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
     if (minutes < 1) return 'الآن';
@@ -4925,7 +2043,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       face.append(img);
     } else face.append(copy.system ? everyoneFace(44) : avatarNode(personOf(row.actor_id), 44));
     const badge = el('span', `notif-kind notif-kind--${(row.kind || '').toLowerCase()}`);
-    badge.innerHTML = glyph(KIND_ICON[row.kind] ?? 'bell', { size: 12 });
+    badge.innerHTML = glyph(notificationsSection().KIND_ICON[row.kind] ?? 'bell', { size: 12 });
     face.append(badge);
     const text = el('span', 'notif-text');
     const line = el('span', 'notif-line');
@@ -4950,7 +2068,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     };
     return b;
   }
-  const notificationsVisible = () => currentPage() === 'notifications' || (currentPage() === 'majlis' && state.socialTab === 'notifications');
+  // ‹2› shell/notifications.js: declarations that were here moved with the section above
   function renderNotifications() {
     const inHub = currentPage() === 'majlis';
     const body = inHub ? q('socialNotifs') : q('notificationsBody');
@@ -4992,101 +2110,69 @@ export function mountV35(deps, { page = 'home' } = {}) {
     setTimeout(renderNotifications, 400);
   }
 
-  // ───────────────────────── الدرج والتنقّل ─────────────────────────
-
-  const unreadNotifications = () => sync.rows('notifications', (r) => r.user_id === me() && !r.read).length;
-  function buildDrawer() {
-    const profile = sync.rows('profiles', (p) => p.user_id === me())[0];
-    const who = q('drawerMe');
-    const name = profile?.display_name || sync.user?.displayName || sync.user?.username || 'حسابي';
-    const texts = el('div');
-    texts.append(el('strong', null, name), el('small', null, 'ملفّك الشخصي'));
-    who.replaceChildren(avatarNode({ avatarKey: profile?.avatar_key, displayName: name }), texts);
-    who.insertAdjacentHTML('beforeend', glyph('chevron'));
-    who.setAttribute('aria-label', `ملفّك: ${name}`);
-    q('drawerVersion').textContent = deps.version ? `VANTARA ${deps.version}` : 'VANTARA';
-
-    const unread = unreadNotifications();
-    const here = currentPage();
-    // «رفيق» أُخفي من القائمة نهائيًا بقرار المالك (15 نوفمبر)، ومكانه «التحميلات»
-    const groups = drawerGroups;
-    // الأقسام الثلاثة في رأس القائمة: التبديل من حيث تتنقّل، لا من الشعار وحده
-    const sections = el('div', 'drawer-sections');
-    sections.setAttribute('role', 'radiogroup');
-    sections.setAttribute('aria-label', 'أقسام VANTARA');
-    for (const id of ['manga', 'anime', 'cinema']) {
-      const b = el('button', `drawer-section drawer-section--${id}`);
-      b.type = 'button';
-      b.dataset.arg = id;
-      b.dataset.short = id[0].toUpperCase();
-      b.title = { manga: 'مانجا', anime: 'أنمي', cinema: 'سينما' }[id];
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(root.dataset.section === id));
-      // لون كل خانة = لون قسمها كما اختاره المستخدم في المظهر (أنمي أحمر؟ خانته حمراء)
-      b.style.setProperty('--tone', accentOf(id) ?? ACCENTS.find((c) => c.id === id)?.hex ?? '#8f5cff');
-      const word = el('b', null, SECTIONS[id]?.word ?? id.toUpperCase());
-      word.dir = 'ltr';
-      b.append(word);
-      b.onclick = () => {
-        closeDrawer();
-        selectSection(b.dataset.arg);
-      };
-      sections.append(b);
-    }
-    const laterLabel = (root.dataset.section ?? 'manga') === 'manga' ? 'أقرأ لاحقًا' : 'شاهد لاحقًا';
-    q('drawerContent').replaceChildren(
-      sections,
-      ...groups.map(([label, items]) => {
-        const g = el('div', 'drawer-group');
-        if (label) g.append(el('div', 'drawer-label', label));
-        for (const [text, key, ic] of items) {
-          const b = el('button', 'drawer-item');
-          b.type = 'button';
-          if (key === 'majlisFeed') {
-            // المجلس باسمه وصورته كما سمّيتموه، كخوادم ديسكورد، لا «المجلس» ونبضًا ثابتين
-            const meta = sync.rows('majlis_meta', (m) => m.id === 'main')[0];
-            const roomName = meta?.name || text;
-            const pic = el('span', 'drawer-room-pic');
-            if (meta?.avatar_key) {
-              const img = new Image();
-              img.alt = '';
-              img.src = mediaUrl(meta.avatar_key);
-              pic.append(img);
-            } else pic.textContent = roomInitial(roomName);
-            b.append(pic, el('span', null, roomName));
-          } else {
-            b.innerHTML = glyph(ic);
-            b.append(el('span', null, key === 'later' ? laterLabel : text));
-          }
-          b.title = b.textContent;
-          if (key === 'notifications' && unread) b.append(el('span', 'badge', unread > 99 ? '99+' : String(unread)));
-          if (key === here) {
-            b.classList.add('active');
-            b.setAttribute('aria-current', 'page');
-          }
-          b.onclick = () => drawerNavigate(key);
-          g.append(b);
-        }
-        return g;
-      }),
-    );
+  // Moved to shell/drawer-nav.js (10 declarations; 9 stateful statements stay here in order). Created lazily.
+  var drawerNavSection$;
+  function drawerNavSection() {
+    return (drawerNavSection$ ??= createDrawerNav({
+      get sync() { return sync; },
+      get me() { return me; },
+      get q() { return q; },
+      get el() { return el; },
+      get avatarNode() { return avatarNode; },
+      get deps() { return deps; },
+      get currentPage() { return currentPage; },
+      get drawerGroups() { return drawerGroups; },
+      get root() { return root; },
+      get closeDrawer() { return closeDrawer; },
+      get selectSection() { return selectSection; },
+      get mediaUrl() { return mediaUrl; },
+      get railReady() { return railReady; },
+      get wideScreen() { return wideScreen; },
+      get navTo() { return navTo; },
+      get state() { return state; },
+      get downloadsUI() { return downloadsUI; },
+      get showPage() { return showPage; },
+      get confirmSwitchAccount() { return confirmSwitchAccount; },
+      get openSocial() { return openSocial; },
+      get openRoom() { return openRoom; },
+      get openProfile() { return openProfile; },
+      get addonNavigation() { return addonNavigation; },
+      get addonHubView() { return addonHubView; }, set addonHubView(v) { addonHubView = v; },
+      get addonHubState() { return addonHubState; }, set addonHubState(v) { addonHubState = v; },
+      get addonHubContext() { return addonHubContext; }, set addonHubContext(v) { addonHubContext = v; },
+      get sourceView() { return sourceView; }, set sourceView(v) { sourceView = v; },
+      get sourceSnapshot() { return sourceSnapshot; }, set sourceSnapshot(v) { sourceSnapshot = v; },
+      get addonSourcePending() { return addonSourcePending; }, set addonSourcePending(v) { addonSourcePending = v; },
+      get addonViewGeneration() { return addonViewGeneration; }, set addonViewGeneration(v) { addonViewGeneration = v; },
+      get sourceVerification() { return sourceVerification; },
+      get mountImage() { return mountImage; },
+      get goBack() { return goBack; },
+      get openSheet() { return openSheet; },
+      get closeSheet() { return closeSheet; },
+      get sheetItem() { return sheetItem; },
+      get applySection() { return applySection; },
+      get openWork() { return openWork; },
+      get anime() { return anime; },
+      get cinema() { return cinema; },
+      get toast() { return toast; },
+    }));
   }
+  function buildDrawer() { return drawerNavSection().buildDrawer.apply(this, arguments); }
+  function closeAddonSource() { return drawerNavSection().closeAddonSource.apply(this, arguments); }
+  function drawerNavigate() { return drawerNavSection().drawerNavigate.apply(this, arguments); }
+  function openAddons() { return drawerNavSection().openAddons.apply(this, arguments); }
+  function paintRail() { return drawerNavSection().paintRail.apply(this, arguments); }
+  function unreadNotifications() { return drawerNavSection().unreadNotifications.apply(this, arguments); }
   function openDrawer() {
     // رفيق ما تأكد بعد: نسأل الآن ونعيد بناء القائمة إن ظهر
 
     buildDrawer();
     q('drawerBackdrop').classList.add('open');
   }
-  // الشاشة العريضة (كمبيوتر، آيباد بالعرض): القائمة نفسها شريط ثابت بجانب
-  // المحتوى بدل الشريط السفلي، فتُرسم مع كل تنقّل ليبقى «أنت هنا» صحيحًا
-  function paintRail() {
-    if (railReady && wideScreen?.matches) buildDrawer();
-  }
-  // مطويّ: أيقونات وشعار فقط. يُحفظ على الجهاز كاختيار شخصي
-  const RAIL_KEY = 'vantara.rail.collapsed';
+  // ‹2› shell/drawer-nav.js: declarations that were here moved with the section above
   root.classList.toggle('rail-collapsed', (() => {
     try {
-      return localStorage.getItem(RAIL_KEY) === '1';
+      return localStorage.getItem(drawerNavSection().RAIL_KEY) === '1';
     } catch {
       return false;
     }
@@ -5101,7 +2187,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       document.startViewTransition(swap).finished.finally(() => root.classList.remove('rail-moving'));
     } else swap();
     try {
-      localStorage.setItem(RAIL_KEY, collapsed ? '1' : '0');
+      localStorage.setItem(drawerNavSection().RAIL_KEY, collapsed ? '1' : '0');
     } catch {
       // تفضيل عرض فقط
     }
@@ -5120,185 +2206,29 @@ export function mountV35(deps, { page = 'home' } = {}) {
     q('drawerBackdrop').classList.remove('open');
     return true;
   }
-  function drawerNavigate(key) {
-    closeDrawer();
-    if (['home', 'library', 'discover', 'settings', 'majlis'].includes(key)) return navTo(key);
-    if (key === 'favorites' || key === 'later' || key === 'history') {
-      state.libraryFilter = key === 'favorites' ? 'favorite' : key;
-      return navTo('library');
-    }
-    if (key === 'downloads') return void downloadsUI.open();
-    if (key === 'insights') return showPage('insights');
-    if (key === 'addons') return void openAddons();
-    if (key === 'switchAccount') return confirmSwitchAccount();
-    if (key === 'notifications') return openSocial('notifications');
-    if (key === 'majlisFeed') return openRoom();
-    if (key === 'profile') return openProfile(me());
-    // التوصيات والنشاط صارا في المجلس نفسه: لا شاشة قديمة موازية
-    if (key === 'recommendations') return openSocial('recs');
-    if (key === 'friends') return openSocial('friends');
-    if (key === 'activity') return openSocial('friends');
-  }
+  // ‹3› shell/drawer-nav.js: declarations that were here moved with the section above
   let sourceView = null, addonHubView = null, sourceSnapshot = null, addonViewGeneration = 0;
   let addonHubState = null, addonHubContext = null, addonSourcePending = false;
   const addonNavigation = createAddonNavigation();
-  function closeAddonSource() {
-    addonNavigation.cancel();
-    if(addonHubView?.snapshot)addonHubState={context:addonHubContext,value:addonHubView.snapshot()};
-    addonHubView?.close?.(); addonHubView=null;
-    sourceView?.close?.(); sourceView=null;
-    sourceSnapshot?.release(); sourceSnapshot=null;
+  // ‹4› shell/drawer-nav.js: declarations that were here moved with the section above
+  // Moved to shell/account-security.js (7 declarations; 15 stateful statements stay here in order). Created lazily.
+  var accountSecuritySection$;
+  function accountSecuritySection() {
+    return (accountSecuritySection$ ??= createAccountSecurity({
+      get sync() { return sync; },
+      get me() { return me; },
+      get el() { return el; },
+      get deps() { return deps; },
+      get toast() { return toast; },
+      get scrollRestoreCleanup() { return scrollRestoreCleanup; }, set scrollRestoreCleanup(v) { scrollRestoreCleanup = v; },
+      get scrollRestore() { return scrollRestore; }, set scrollRestore(v) { scrollRestore = v; },
+    }));
   }
-  function addonSourceError(error, retry) {
-    const message = error?.code?.endsWith('TIMEOUT') ? 'انتهت مهلة فتح المصدر. أعد المحاولة.' : error?.message ?? 'تعذّر فتح المصدر';
-    const button = el('button', 'addon-button', 'أعد المحاولة');
-    button.onclick = () => { void retry(); };
-    q('utilityBody').replaceChildren(el('p', 'work-meta', message), button);
-  }
-  async function openAddons() {
-    closeAddonSource();
-    addonSourcePending=false;
-    addonHubContext=`${sync.user?.userId??"local"}|${root.dataset.section??"all"}`;
-    const run=++addonViewGeneration;
-    const profile=sync.user?.userId??'local';
-    q('utilityTitle').textContent = 'الإضافات';
-    showPage('utility');
-    q('utilityBody').replaceChildren(el('p', 'work-meta', 'جارٍ قراءة الإضافات…'));
-    try {
-      const addons = await getAddonRuntime(); await addons.ready; await addons.registry.setProfile(sync.user?.userId ?? "local"); await addons.reloadSources?.();
-      if(run!==addonViewGeneration || currentPage()!=='utility')return;
-      // معاينة كل مصدر: آخر أعماله من لقطة «آخر التحديثات» المشتركة (بلا طلب جديد على المصدر)
-      const shots = sync.latestSnapshots().then((d) => new Map((d?.sources ?? []).map((r) => [r.sourceId, r.value]))).catch(() => new Map());
-      const latestOf = async (addon) => {
-        if (!addon.bundled || !addon.sourceId) return [];
-        // لقطة مشتركة أولًا؛ مصدر بلا لقطة (إضافة ثبّتها المستخدم للتو) يُسأل مباشرة
-        const value = (await shots).get(addon.sourceId) ?? await addons.sourceLatest?.(addon.sourceId).catch(() => null);
-        const list = value?.mangas ?? value?.items ?? (Array.isArray(value) ? value : []);
-        const out = [];
-        for (const item of list) {
-          if (out.length >= 5) break;
-          try { out.push({ work: sourceWorkModel(item, { addon, episodes: [] }) }); } catch { /* عمل بلا نوع مؤكد */ }
-        }
-        return out;
-      };
-      addonHubView = renderAddons({ initialState: addonHubState?.context===addonHubContext ? addonHubState.value : {}, registry: addons.registry, verification: sourceVerification, repositories: engine.repositories?.() ?? null, readySources: engine.readySources?.() ?? null, animeRepositories: animeRepositories(), cloudstreamRepositories: await addons.cloudstreamRepositories?.(), sites: engine.sites?.() ?? null, onSourcesChanged: async ({preserveAddonsView=false}={}) => { if((sync.user?.userId??'local')!==profile)return; /* SRC2: المصدر المثبت يدخل البحث وصفحة العمل ولو غادرت صفحة الإضافات قبل الإشعار؛ إعادة فتحها فقط إن بقيت فيها */ resetSources(); await withPhaseDeadline(Promise.resolve().then(()=>addons.reloadSources?.()),15_000,'ADDON_RELOAD_TIMEOUT').catch(()=>{}); if(run!==addonViewGeneration || currentPage()!=='utility')return; if(run===addonViewGeneration && currentPage()==='utility' && (sync.user?.userId??'local')===profile && !preserveAddonsView)void openAddons(); }, filter: ['manga', 'anime', 'cinema'].includes(root.dataset.section) ? root.dataset.section : 'all', pulse: addons.pulse, latestOf, mountCover: (box, work) => mountImage(box, work), onProbe: (addon, options) => addons.diagnose(addon.key, options), onOpenSource: openAddonSource, onOpenNativeSource: openNativeAddonSource, onBack: goBack, onCheck: (addon, options) => diagnoseManagedAddon(addon, {runtime:addons,...options}), playbackHealth: (section) => sync.translation('/v1/diag/sources?days=7').then((r) => (r.status === 200 ? playbackHealth(r.body?.rows ?? [], { section }) : null)) });
-      q('utilityBody').replaceChildren(addonHubView);
-    } catch { if(run===addonViewGeneration && currentPage()==='utility')q('utilityBody').replaceChildren(el('p', 'work-meta', 'تعذّر قراءة الإضافات. المصادر الأصلية مستمرة.')); }
-  }
-  async function openNativeAddonSource(record, sourceId) {
-    closeAddonSource();
-    const generation=++addonViewGeneration, lookup=addonNavigation.begin();
-    const profile=sync.user?.userId??'local';
-    const active=()=>generation===addonViewGeneration && currentPage()==='utility' && (sync.user?.userId??'local')===profile;
-    addonSourcePending=true;showPage('utility');
-    q('utilityTitle').textContent=record.name??'المصدر';
-    q('utilityBody').replaceChildren(el('p','work-meta','جارٍ فتح المصدر…'));
-    try{
-      const result=await lookup.wait(signal=>createNativeCatalog(record,{sourceId,signal}),'SOURCE_DISCOVERY_TIMEOUT');
-      if(!active())return;
-      if(result.status==='select-source'){
-        const list=el('div','addon-source-choices');
-        for(const source of result.sources){const b=el('button','addon-button',source.name);b.disabled=source.enabled===false;b.onclick=()=>{void openNativeAddonSource(record,source.sourceId);};list.append(b);}
-        q('utilityBody').replaceChildren(list);return;
-      }
-      if(result.status!=='ready')throw new Error(result.reason??'محرك المصدر غير متاح على هذه المنصة');
-      const addons=await lookup.wait(()=>getAddonRuntime(),'ADDON_RUNTIME_TIMEOUT');
-      await lookup.wait(()=>addons.ready,'ADDON_READY_TIMEOUT');
-      if(!active())return;
-      await lookup.wait(()=>addons.registry.setProfile(profile),'ADDON_PROFILE_TIMEOUT');
-      await lookup.wait(signal=>addons.reloadSources?.({signal}),'ADDON_RELOAD_TIMEOUT');
-      if(!active())return;
-      const canonical=addons.registry.list().find(addon=>addon.sourceId===result.sourceId);
-      if(!canonical)throw new Error('المصدر مثبت، لكن المحرك لم يربطه بكتالوج صالح بعد. أعد فتح الإضافات.');
-      await openAddonSource({...canonical,iconUrl:result.addon.iconUrl??canonical.iconUrl},undefined,{adapter:result.adapter,lookup,generation});
-    }catch(error){if(active() && error?.name!=='AbortError')addonSourceError(error,()=>openNativeAddonSource(record,sourceId));}
-    finally{lookup.finish();}
-  }
-  async function openAddonSource(addon, sourceState = {}, {adapter: nativeAdapter,lookup: continuedLookup,generation} = {}) {
-    if(!continuedLookup)closeAddonSource();
-    const run=continuedLookup?generation:++addonViewGeneration;
-    const lookup=continuedLookup??addonNavigation.begin();
-    const profile=sync.user?.userId??'local';
-    const active=()=>run===addonViewGeneration && currentPage()==='utility' && (sync.user?.userId??'local')===profile;
-    addonSourcePending=true;
-    // شريط الصفحة: VANTARA وحدها (طلب المالك)، واسم المصدر في رأس الصفحة وحده (لا تكرار)
-    q('utilityTitle').textContent='VANTARA';
-    showPage('utility');
-    q('utilityBody').replaceChildren(el('p','work-meta','جارٍ فتح المصدر…'));
-    try{
-    const addons=await lookup.wait(()=>getAddonRuntime(),'ADDON_RUNTIME_TIMEOUT');
-    await lookup.wait(()=>addons.ready,'ADDON_READY_TIMEOUT');
-    if(!active())return;
-    await lookup.wait(()=>addons.registry.setProfile(profile),'ADDON_PROFILE_TIMEOUT');
-    if(!active())return;
-    sourceSnapshot=addons.registry.snapshot();
-    addonSourcePending=false;
-    const adapter = nativeAdapter ?? addons.adapter(addon.key);
-    const openSelectedWork = async function openSelectedWork(item) {
-      if(!active())return;
-      const workLookup=addonNavigation.begin();
-      try {
-        const sourceId = addon.sourceId ?? `addon|${addon.key}`;
-        const source = addons.sources.source(sourceId);
-        if (!source || (item.type && !addon.contentTypes.includes(item.type))) throw new Error('يمكن تصفح هذا النوع من المحتوى، لكن فتحه غير مدعوم في هذا الإصدار.');
-        let copy = { ...item, url: item.url ?? item.id, type: item.type };
-        if(sourceId.startsWith('addon|cs3|') && !copy._nativeDetailsLoaded && nativeAdapter?.series){
-          const details=await workLookup.wait(signal=>nativeAdapter.series(copy,{signal}),'SOURCE_DETAILS_TIMEOUT');if(!active())return;
-          copy={...copy,...details.work,_nativeDetailsLoaded:true};
-        }
-        if (promptSourceWorkType(copy, addon, { el, openSheet, closeSheet, sheetItem, active: () => active() && !workLookup.signal.aborted, onChoose: openSelectedWork })) return;
-        if(sourceId.startsWith('addon|cs3|') && copy.hasSeasons && copy.requestedSeason==null){
-          if(!nativeAdapter?.seasons)throw new Error('اختيار مواسم هذا المصدر غير متاح في نسخة التطبيق الحالية.');
-          const seasons=await workLookup.wait(signal=>nativeAdapter.seasons(copy,{signal}),'SOURCE_SEASONS_TIMEOUT');if(!active())return;
-          if(!seasons.length)throw new Error('لم يُرجع المصدر مواسم قابلة للفتح.');
-          openSheet(body=>{
-            body.append(el('h3',null,'اختر الموسم'));
-            for(const season of seasons)body.append(sheetItem('layers',season.title,()=>{
-              closeSheet();if(active())void openSelectedWork({...copy,...season,_nativeDetailsLoaded:true});
-            }));
-          });return;
-        }
-        const episodes = addon.contentTypes.includes('manga') ? [] : await workLookup.wait(signal=>source.episodes(copy,{signal}),'SOURCE_EPISODES_TIMEOUT');
-        if(!active())return;
-        // بطاقة العمل الأصلية (هوية AniList/IMDb المحسومة غالبًا من رسم الشبكة) وسيرفرات هذا المصدر وحده
-        const identity = addon.contentTypes.includes('manga') && !addon.contentTypes.some(t => t !== 'manga') ? null
-          : await Promise.race([resolveSourceIdentity(copy, addon), new Promise(r => setTimeout(() => r(null), 1500))]);
-        if(!active())return;
-        const work = withOfficialIdentity(sourceWorkModel(sourceId.startsWith('addon|cs3|')?copy:item, { addon, episodes }), identity);
-        // كل عمل يُفتح ببطاقة نوعه هو، لا بنوع الإضافة: مصدر متنوع قد يحمل مانجا داخل واجهة أنمي
-        const itemType = String(item.type ?? '').toLowerCase();
-        if (work._work || itemType === 'manga') { applySection('manga'); buildDrawer(); await workLookup.wait(()=>openWork(work),'SOURCE_WORK_TIMEOUT'); }
-        else if (itemType === 'anime' || (!['movie', 'series', 'tv'].includes(itemType) && addon.contentTypes.includes('anime'))) { applySection('anime'); buildDrawer(); await workLookup.wait(()=>anime.openAnime(work),'SOURCE_WORK_TIMEOUT'); }
-        else { applySection('cinema'); buildDrawer(); await workLookup.wait(()=>cinema.openWork(work),'SOURCE_WORK_TIMEOUT'); }
-      } catch (error) {
-        if(!active() || error?.name==='AbortError')return;
-        toast(error.message);
-        openSheet(body=>{body.append(el('p','work-meta',error.message??'تعذّر فتح العمل'),sheetItem('refresh','أعد المحاولة',()=>{closeSheet();void openSelectedWork(item);}));});
-      } finally { workLookup.finish(); }
-    };
-    // صفحة المصدر واحدة (source-mode.js): بحث وأعمال المصدر، والرجوع إلى الإضافات من شريط الصفحة
-    sourceView?.close?.();
-    // مصدر أنمي/سينما أصلي (Aniyomi) يطلب تحقق Cloudflare: صفحة التحقق داخل التطبيق ثم إعادة الجلب
-    const verifiable = Boolean(nativeAdapter) && addon.sourceId && !String(addon.sourceId).startsWith('addon|cs3|') && !addon.contentTypes.includes('manga');
-    sourceView = renderSourceMode({ addon, adapter, pulse: addons.pulse, state: sourceState ?? {}, onBack: openAddons, onOpenWork: openSelectedWork, onVerify: verifiable ? () => verifyAnimeSource(addon.sourceId) : null });
-    q('utilityBody').replaceChildren(sourceView);
-    }catch(error){if(active() && error?.name!=='AbortError')addonSourceError(error,()=>openAddonSource(addon,sourceState,{adapter:nativeAdapter}));}
-    finally{lookup.finish();}
-  }
-  // ───────────────────────── PIN وحذف الحساب ─────────────────────────
-
-  /** ردّ الخادم بلغة لوحة PIN. */
-  const padResult = (out) => {
-    if (out.ok) return { ok: true };
-    const error = out.data?.error ?? 'other';
-    const message = error === 'bad_pin' ? 'الرمز أرقام فقط: 4 أو 6' : error === 'pin_wrong' ? 'رمز غير صحيح' : error === 'pin_locked' ? undefined : 'تعذّر الحفظ. حاول مرة ثانية';
-    return { error, retryAt: out.data?.retryAt ?? null, message };
-  };
-  const pinFace = () => {
-    const profile = sync.rows('profiles', (p) => p.user_id === me())[0];
-    const name = profile?.display_name || sync.user?.displayName || '';
-    return { avatar: profile?.avatar_key ?? null, initial: [...name][0] || '؟' };
-  };
+  function askCurrentPin() { return accountSecuritySection().askCurrentPin.apply(this, arguments); }
+  function padResult() { return accountSecuritySection().padResult.apply(this, arguments); }
+  function pinFace() { return accountSecuritySection().pinFace.apply(this, arguments); }
+  function restoreScroll() { return accountSecuritySection().restoreScroll.apply(this, arguments); }
+  function showDeleting() { return accountSecuritySection().showDeleting.apply(this, arguments); }
 
   function createPin() {
     pinPad({
@@ -5312,27 +2242,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       },
     });
   }
-
-  /** الرمز الحالي أولًا (يُحسب من محاولات القفل كأي إدخال)، ثم الجديد. */
-  function askCurrentPin(title, then) {
-    pinPad({
-      mode: 'enter',
-      digits: sync.user?.pinDigits,
-      title,
-      subtitle: 'اكتب رمزك الحالي',
-      ...pinFace(),
-      submit: async (pin) => {
-        try {
-          await sync.unlock(pin);
-          setTimeout(() => then(pin), 200);
-          return { ok: true };
-        } catch (error) {
-          if (error?.code === 'pin_wrong' || error?.code === 'pin_locked') return { error: error.code, retryAt: error.retryAt };
-          return { error: error?.status ? 'other' : 'network', message: 'تعذّر التحقق. حاول مرة ثانية' };
-        }
-      },
-    });
-  }
+  // ‹2› shell/account-security.js: declarations that were here moved with the section above
 
   function managePin() {
     openSheet((body) => {
@@ -5415,65 +2325,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       body.append(actions);
     });
   }
-
-  /**
-   * «جارٍ حذف الحساب من السيرفر»: الحساب على الخادم PENDING_DELETE — لا شيء
-   * مُسح بعد ولا اسمه تحرر. عشر ثوانٍ وزر تراجع يعيده ACTIVE فورًا؛ بعدها فقط
-   * يبدأ المسح النهائي. ولو أُغلق التطبيق في المنتصف يكمله الخادم وحده.
-   */
-  function showDeleting(graceMs = 10_000) {
-    const SECONDS = Math.max(1, Math.round(graceMs / 1000));
-    const wrap = el('div', 'vdel');
-    wrap.setAttribute('role', 'alertdialog');
-    wrap.setAttribute('aria-modal', 'true');
-    const box = el('div');
-    const ring = el('div', 'vdel__ring');
-    const count = el('div', 'vdel__count', String(SECONDS));
-    const title = el('h2', 'vdel__title', 'جارٍ حذف الحساب من السيرفر');
-    const text = el('p', 'vdel__text', 'تقدر تتراجع قبل ما يخلص العدّ.');
-    const undo = el('button', 'vdel__undo', 'تراجع');
-    undo.type = 'button';
-    box.append(ring, count, title, text, undo);
-    wrap.append(box);
-    document.body.append(wrap);
-    const start = performance.now();
-    let raf = 0;
-    let done = false;
-    const tick = () => {
-      const left = Math.max(0, SECONDS * 1000 - (performance.now() - start));
-      ring.style.setProperty('--p', String(left / (SECONDS * 1000)));
-      count.textContent = String(Math.ceil(left / 1000));
-      if (left <= 0) return void finish();
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    async function finish() {
-      if (done) return;
-      done = true;
-      cancelAnimationFrame(raf);
-      undo.hidden = true;
-      title.textContent = 'نحذف حسابك…';
-      text.textContent = '';
-      await sync.commitDeletion().catch(() => {});
-      wrap.remove();
-      deps.switchAccount();
-    }
-    undo.onclick = async () => {
-      if (done) return;
-      cancelAnimationFrame(raf);
-      undo.disabled = true;
-      undo.textContent = 'نرجّع حسابك…';
-      const out = await sync.restoreAccount().catch(() => ({ ok: false }));
-      if (out.ok && out.data?.restored) {
-        done = true;
-        wrap.remove();
-        toast('رجع حسابك كما كان');
-        return;
-      }
-      text.textContent = 'ما قدرنا نتراجع: فات الوقت أو انقطع النت.';
-      void finish();
-    };
-  }
+  // ‹3› shell/account-security.js: declarations that were here moved with the section above
 
   function confirmSwitchAccount() {
     openSheet((body) => {
@@ -5493,36 +2345,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       body.append(row);
     });
   }
-
-  const MAIN_PAGES = ['home', 'library', 'discover', 'majlis'];
+  // ‹4› shell/account-security.js: declarations that were here moved with the section above
   const currentPage = () => root.querySelector('.page.active')?.id ?? 'home';
-  // موضع التمرير لكل صفحة غادرها المستخدم إلى أخرى: الرجوع يعيده حيث كان (الصفحة نفسها باقية
-  // في الذاكرة بعناصرها المحمّلة وفلاترها؛ كان showPage يصعد للأعلى دائمًا فيضيع المكان)
-  const scrollOf = new Map();
+  // ‹5› shell/account-security.js: declarations that were here moved with the section above
   let scrollRestore = 0;
   let scrollRestoreCleanup = null;
-  function restoreScroll(top) {
-    scrollRestoreCleanup?.();
-    const run = ++scrollRestore;
-    window.scrollTo({ top, behavior: 'instant' });
-    // صفحة تُرسم بعد الإظهار (المكتبة، الرئيسية): نعيد المحاولة حين يكتمل طولها، ما لم يلمس المستخدم
-    let touched = false;
-    const timers = [];
-    const cleanup = () => {
-      removeEventListener('touchstart', stop);
-      removeEventListener('wheel', stop);
-      for (const timer of timers) clearTimeout(timer);
-      if (scrollRestoreCleanup === cleanup) scrollRestoreCleanup = null;
-    };
-    const stop = () => { touched = true; cleanup(); };
-    scrollRestoreCleanup = cleanup;
-    addEventListener('touchstart', stop, { once: true, passive: true });
-    addEventListener('wheel', stop, { once: true, passive: true });
-    for (const wait of [0, 120, 400]) timers.push(setTimeout(() => {
-      if (run === scrollRestore && !touched && Math.abs(window.scrollY - top) >= 2) window.scrollTo({ top, behavior: 'instant' });
-      if (wait === 400) cleanup();
-    }, wait));
-  }
+  // ‹6› shell/account-security.js: declarations that were here moved with the section above
   let pageMotionRequest = 0;
   /** القسم يعلن أن أساس صفحة العمل جاهز (البيانات والغلاف المحسوم): يبدأ الانتقال الآن لا عند المهلة. */
   function workReady() {
@@ -5541,7 +2369,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // An overlay owns the visual transition; do not animate Home beneath the old subpage.
     const unifiedHandoff = Boolean(unifiedReturn && WORK_PAGES.has(id) && from !== id);
     const unifiedRestore = Boolean(unifiedReturn && !push && id === unifiedReturn.page && WORK_PAGES.has(from));
-    if (unifiedReturn && push && MAIN_PAGES.includes(id) && id !== from) {
+    if (unifiedReturn && push && accountSecuritySection().MAIN_PAGES.includes(id) && id !== from) {
       unifiedSurfaces()[unifiedReturn.kind]?.discardSuspended?.();
       unifiedReturn = null;
     }
@@ -5549,12 +2377,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // الوجهة قد تكون في منتصف حركتها (رجوع يقاطع فتحًا): تكمل من حيث هي ظاهرة الآن
     const destVisual = from !== id ? pageMotionState(q(id)) : null;
     sourceScroll ??= visual?.scrollTop ?? window.scrollY;
-    if (from !== id) scrollOf.set(from, sourceScroll);
+    if (from !== id) accountSecuritySection().scrollOf.set(from, sourceScroll);
     if(from === "utility" && id !== "utility"){sourceView?.pause?.();addonNavigation.cancel();}
-    if(MAIN_PAGES.includes(id)){addonViewGeneration++;closeAddonSource();}
+    if(accountSecuritySection().MAIN_PAGES.includes(id)){addonViewGeneration++;closeAddonSource();}
     // خرجت من صفحة العمل: ينتهي تفعيل «عند الطلب» له (الفصل ليس صفحة هنا؛ الرجوع منه يبقيك فيها)
     if (from === 'detail' && id !== 'detail' && state.current) endWorkSession(String(state.current.id));
-    if (MAIN_PAGES.includes(id)) state.stack = [];
+    if (accountSecuritySection().MAIN_PAGES.includes(id)) state.stack = [];
     else if (push && from !== id) state.stack.push(from);
     // الإعدادات من الشريط وأنت داخل قسم منها: تبدأ من رأسها، والرجوع منها يعيدك لما قبل الإعدادات لا لقسم قديم
     if (id === 'settings') state.stack = state.stack.filter((p) => p !== 'settings' && p !== 'settingsPane');
@@ -5562,7 +2390,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const request = ++pageMotionRequest;
     // المؤشر يُقاس ويتحرك قبل أي كتابة في الصفحات: القياس بعدها كان يفرض تخطيطًا ثانيًا للصفحة كلها
     // (56ms على جوال متوسط في المقياس) قبل أن تبدأ حركة الشريط، فيتقطّع الشريط مع كل انتقال
-    const dockFirst = from !== id && MAIN_PAGES.includes(from) && MAIN_PAGES.includes(id) && !q('bottomNav').hidden;
+    const dockFirst = from !== id && accountSecuritySection().MAIN_PAGES.includes(from) && accountSecuritySection().MAIN_PAGES.includes(id) && !q('bottomNav').hidden;
     if (dockFirst) dockCtl?.activate(id);
     const outgoing = from !== id && !sectionSwitch && !unifiedHandoff ? q(from) : null;
     finishPageMotion();
@@ -5575,15 +2403,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (unifiedRestore) veil(q(id));
     root.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === id));
     const nav = q('bottomNav');
-    if (MAIN_PAGES.includes(id)) {
+    if (accountSecuritySection().MAIN_PAGES.includes(id)) {
       const entering = nav.hidden && from !== id;
       nav.hidden = false;
       if (entering) dockIn(nav);
     } else if (!nav.hidden && !nav.inert) {
-      dockOut(nav, { onComplete: () => { if (!MAIN_PAGES.includes(currentPage())) nav.hidden = true; } });
+      dockOut(nav, { onComplete: () => { if (!accountSecuritySection().MAIN_PAGES.includes(currentPage())) nav.hidden = true; } });
     }
     playDockMotion();
-    if (!MAIN_PAGES.includes(id)) dockCtl?.close({ focus: false, instant: true });
+    if (!accountSecuritySection().MAIN_PAGES.includes(id)) dockCtl?.close({ focus: false, instant: true });
     if (id !== 'home') layers?.finish();
     dockCtl?.repaint();
     root.querySelectorAll('.nav').forEach((n) => {
@@ -5607,7 +2435,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // خلل «إعادة رسم الشريط السفلي» (8 نوفمبر): رسم الصفحة الثقيلة (40–110ms على جوال متوسط) كان يجري في
     // الإطار نفسه الذي تبدأ فيه حركة مؤشر الشريط، فتضيع إطاراتها الأولى ويبدو الشريط كأنه يُعاد رسمه.
     // بين وجهات الشريط: المؤشر يُسلَّم للمؤلِّف أولًا، والرسم بعد أول إطار (والصفحة الداخلة في أول تلاشيها).
-    const dockHop = from !== id && MAIN_PAGES.includes(from) && MAIN_PAGES.includes(id) && typeof requestAnimationFrame === 'function';
+    const dockHop = from !== id && accountSecuritySection().MAIN_PAGES.includes(from) && accountSecuritySection().MAIN_PAGES.includes(id) && typeof requestAnimationFrame === 'function';
     const afterDock = (fn) => {
       if (!dockHop) return fn();
       requestAnimationFrame(() => setTimeout(() => { if (request === pageMotionRequest && currentPage() === id) fn(); }, 0));
@@ -5626,7 +2454,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (id === 'home' && from !== 'home' && root.dataset.content === 'unified') afterDock(() => renderAllHome({ ifChanged: true }));
     if (id === 'home' && root.dataset.section === 'manga' && !sectionSwitch && root.dataset.content !== 'unified') {
       afterDock(() => {
-        if (from !== 'home') { for (const snapshot of homeSnapshots.values()) snapshot.refresh(); refreshFriendsHero(); renderHome(); }
+        if (from !== 'home') { for (const snapshot of homeSection().homeSnapshots.values()) snapshot.refresh(); refreshFriendsHero(); renderHome(); }
         void refreshHomeUpdates();
       });
     }
@@ -5662,11 +2490,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (id !== 'profile') profile?.hide();
     paintRail();
     // رجوع: إلى حيث كان. انتقال جديد: من الأعلى
-    if (!push && from !== id && scrollOf.has(id)) restoreScroll(scrollOf.get(id));
+    if (!push && from !== id && accountSecuritySection().scrollOf.has(id)) restoreScroll(accountSecuritySection().scrollOf.get(id));
     else { scrollRestore++; scrollRestoreCleanup?.(); window.scrollTo({ top: 0, behavior: 'instant' }); }
     if(id === 'utility')sourceView?.resume?.();
     // Renderers build the work synchronously after showPage; measure its real cover once afterwards.
-    if (!sectionSwitch && !unifiedRestore && (from !== id || (push && !MAIN_PAGES.includes(id)))) {
+    if (!sectionSwitch && !unifiedRestore && (from !== id || (push && !accountSecuritySection().MAIN_PAGES.includes(id)))) {
       const enter = () => {
         if (request === pageMotionRequest && currentPage() === id) pageMotionIn(q(id), { depth: WORK_PAGES.has(id), gate: gate?.promise, from: destVisual });
       };
@@ -5704,66 +2532,40 @@ export function mountV35(deps, { page = 'home' } = {}) {
     room.open(focus);
   }
 
-  // ───────────────────────── الاجتماع ─────────────────────────
-  // ثلاثة أقسام تحت سقف واحد: الأصدقاء (ومنهم باب المجلس وآخر ما صار)، ثم
-  // الإشعارات، ثم التوصيات. المجلس نفسه ليس تبويبًا: يُدخل من بابه.
-
-  const SOCIAL_TABS = [
-    ['friends', 'الأصدقاء'],
-    ['notifications', 'الإشعارات'],
-    ['recs', 'التوصيات'],
-  ];
+  // Moved to shell/social.js (10 declarations; 11 stateful statements stay here in order). Created lazily.
+  var socialSection$;
+  function socialSection() {
+    return (socialSection$ ??= createSocial({
+      get q() { return q; },
+      get emptyState() { return emptyState; },
+      get state() { return state; },
+      get unreadNotifications() { return unreadNotifications; },
+      get el() { return el; },
+      get majlis() { return majlis; },
+      get friends() { return friends; },
+      get renderNotifications() { return renderNotifications; },
+      get renderSettings() { return renderSettings; },
+      get usageAsked() { return usageAsked; }, set usageAsked(v) { usageAsked = v; },
+      get sync() { return sync; },
+      get onSettings() { return onSettings; },
+      get openPerfSheet() { return openPerfSheet; },
+      get translationJobs() { return translationJobs; },
+      get openJobsSheet() { return openJobsSheet; },
+      get currentPage() { return currentPage; },
+      get toast() { return toast; },
+      get me() { return me; },
+    }));
+  }
+  function mySettings() { return socialSection().mySettings.apply(this, arguments); }
+  function renderSocial() { return socialSection().renderSocial.apply(this, arguments); }
+  function renderTranslationSettings() { return socialSection().renderTranslationSettings.apply(this, arguments); }
+  function setMySettings() { return socialSection().setMySettings.apply(this, arguments); }
   function openSocial(tab = state.socialTab ?? 'friends') {
     state.socialTab = tab;
     if (currentPage() !== 'majlis') showPage('majlis');
     else renderSocial();
   }
-  function renderSocial() {
-    try {
-      renderSocialContent();
-    } catch (error) {
-      console.error('تعذّر رسم الاجتماع', error);
-      q('friendsBody').hidden = false;
-      q('majlisBody').hidden = true;
-      q('socialNotifs').hidden = true;
-      emptyState(q('friendsBody'), { icon: 'offline', error: true, title: 'تعذّر عرض الاجتماع', text: 'حدث خلل في المحتوى.', action: { label: 'أعد المحاولة', icon: 'refresh', run: renderSocial } });
-    }
-  }
-  function renderSocialContent() {
-    const tab = (state.socialTab ??= 'friends');
-    const unread = unreadNotifications();
-    q('socialTabs').replaceChildren(
-      ...SOCIAL_TABS.map(([k, label]) => {
-        const b = el('button', `social-tab${k === tab ? ' active' : ''}`, label);
-        b.type = 'button';
-        b.setAttribute('role', 'tab');
-        b.setAttribute('aria-selected', String(k === tab));
-        if (k === 'notifications' && unread) b.append(el('span', 'social-tab-dot'));
-        b.onclick = () => {
-          if (state.socialTab === k) return;
-          state.socialTab = k;
-          renderSocial();
-          window.scrollTo({ top: 0, behavior: 'instant' });
-        };
-        return b;
-      }),
-    );
-    q('friendsBody').hidden = tab !== 'friends';
-    q('majlisBody').hidden = tab !== 'recs';
-    q('socialNotifs').hidden = tab !== 'notifications';
-    if (tab === 'friends') {
-      majlis.hide();
-      friends.show();
-      if (!q('friendsBody').childElementCount) throw new Error('Friends screen rendered empty');
-    } else if (tab === 'notifications') {
-      majlis.hide();
-      friends.hide();
-      renderNotifications();
-    } else {
-      friends.hide();
-      majlis.show('recs');
-    }
-  }
+  // ‹2› shell/social.js: declarations that were here moved with the section above
 
   /** رجوع داخل الواجهة. يرجع `false` إن لم يبقَ شيء يُرجَع إليه. */
   function goBack() {
@@ -5801,176 +2603,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   });
   let apkVersion = null;
   let apkVersionAsked = false;
-  /**
-   * إعدادات > الترجمة.
-   *
-   *   - تشغيل/إيقاف: مغلقة افتراضيًا. مغلقة = لا زرّ ترجمة في أي مكان.
-   *   - تلقائي / عند الطلب.
-   *   - ملفات الترجمة على الجوال: تحميل (بالحجم) / حذف / تحديث إن نزل إصدار أحدث.
-   *   - ملاحظة: الصفحات المترجمة تُحفظ عندك، فلا تُعاد ترجمتها.
-   */
-  let modelsInfo = null;
-  let modelsBusy = null; // { received, total } أثناء التحميل
-  let translateUsage = null;
+  // ‹3› shell/social.js: declarations that were here moved with the section above
   let usageAsked = false;
-  function renderTranslationSettings(group, row, toggle) {
-    const s = readTranslateSettings();
-    if (translationLocked()) {
-      const locked = el('div', 'setting');
-      locked.innerHTML = glyph('lock');
-      const t = el('div');
-      t.append(el('strong', null, 'الترجمة العربية'));
-      t.append(el('small', null, 'قيد التطوير — تنفتح لك قريبًا'));
-      locked.append(t);
-      return group('الترجمة', [locked]);
-    }
-    const rows = [
-      toggle('translateAr', 'الترجمة العربية', 'تترجم فصول التكملة الإنجليزية إلى العربية', s.enabled, (enabled) => {
-        writeTranslateSettings({ enabled });
-        renderSettings();
-      }),
-    ];
-    if (s.enabled) {
-      const modeRow = el('div', 'setting');
-      modeRow.innerHTML = glyph('sliders');
-      const t = el('div');
-      t.append(el('strong', null, 'متى تُترجم'));
-      t.append(el('small', null, s.mode === 'auto' ? 'تلقائيًا حين تفتح فصلًا إنجليزيًا' : 'حين تضغط «ترجم» في القارئ، وتستمر حتى تخرج من العمل'));
-      const seg = el('div', 'segmented');
-      for (const [value, label] of [['auto', 'تلقائي'], ['manual', 'عند الطلب']]) {
-        const b = el('button', null, label);
-        b.type = 'button';
-        b.setAttribute('aria-pressed', String(s.mode === value));
-        b.onclick = () => {
-          writeTranslateSettings({ mode: value });
-          renderSettings();
-        };
-        seg.append(b);
-      }
-      modeRow.append(t, seg);
-      rows.push(modeRow);
-
-      const speedRow = el('div', 'setting');
-      speedRow.innerHTML = glyph('spark');
-      const st = el('div');
-      st.append(el('strong', null, 'نوع الترجمة'));
-      st.append(el('small', null, s.speed === 'fast' ? 'سريعة: أسرع، وأحيانًا تغلط أو تخلط مين يتكلم' : 'ذكية: الأدق، تاخذ ثواني أكثر لكل صفحة'));
-      const speedSeg = el('div', 'segmented');
-      for (const [value, label] of [['smart', 'ذكية'], ['fast', 'سريعة']]) {
-        const b = el('button', null, label);
-        b.type = 'button';
-        b.setAttribute('aria-pressed', String(s.speed === value));
-        b.onclick = () => {
-          writeTranslateSettings({ speed: value });
-          renderSettings();
-        };
-        speedSeg.append(b);
-      }
-      speedRow.append(st, speedSeg);
-      rows.push(speedRow);
-    }
-    if (s.enabled) {
-      // الصرف الفعلي (من توكنات كل ردّ) وحصتك هذا الأسبوع: للمراقبة
-      if (!usageAsked) {
-        usageAsked = true;
-        void sync
-          .translation('/v1/translate/usage')
-          .then((res) => {
-            if (res.status !== 200) return;
-            translateUsage = res.body;
-            if (onSettings()) renderSettings();
-          })
-          .catch(() => {});
-      }
-      if (translateUsage?.budgetUsd) {
-        const sar = (usd) => (usd * 3.75).toFixed(usd * 3.75 < 10 ? 1 : 0);
-        rows.push(
-          row('activity', 'صرف الترجمة هالشهر', `للتطبيق كله من السقف ${sar(translateUsage.budgetUsd)} ريال. حصتك هالأسبوع: ${translateUsage.used} صفحة و${translateUsage.chapters ?? 0} فصل`, {
-            value: `${sar(translateUsage.spentUsd ?? 0)} ريال`,
-            tone: (translateUsage.spentUsd ?? 0) >= translateUsage.budgetUsd * 0.8 ? 'warn' : undefined,
-          }),
-        );
-      }
-      const perf = summarize(readPerf());
-      if (diagnosticsUi.visible()) rows.push(
-        row('activity', 'أداء الترجمة', 'زمن كل مرحلة على جوالك، لكل صفحة وفصل، وقياس القديم مقابل الجديد', {
-          value: perf.text.median ? `${(perf.text.median / 1000).toFixed(1)} ث/صفحة` : null,
-          run: openPerfSheet,
-        }),
-      );
-      const all = translationJobs.jobs();
-      const runningCount = all.filter((j) => j.status === 'running').length;
-      rows.push(
-        row('download', 'قائمة الترجمة', 'الفصول اللي تُترجم مقدمًا: إيقاف، استئناف، إلغاء', {
-          value: runningCount ? `${runningCount} شغّالة` : all.length ? String(all.length) : null,
-          tone: runningCount ? 'ok' : undefined,
-          run: openJobsSheet,
-        }),
-      );
-    }
-    const note = s.enabled ? 'الصفحات المترجمة تُحفظ عندك: ما تُرجم مرة ما يُعاد تحميله ولا ترجمته. زر «ترجم» في القارئ يسألك ذكية أو سريعة، وهذا الاختيار يكون محددًا مسبقًا. تجهيز فصول مقدمًا من زر الترجمة في صفحة العمل.' : null;
-    group('الترجمة', rows, { note });
-
-    if (!s.enabled) return;
-    if (!nativeTranslationAvailable()) {
-      group('', [row('info', 'ملفات الترجمة', 'الترجمة على الجهاز متاحة في تطبيق أندرويد', {})]);
-      return;
-    }
-    if (!modelsInfo) {
-      void modelsStatus().then((info) => {
-        modelsInfo = info;
-        if (onSettings()) renderSettings();
-      });
-      group('', [row('download', 'ملفات الترجمة', 'جارٍ فحص الملفات…', {})]);
-      return;
-    }
-    const m = modelsInfo;
-    const list = [];
-    if (modelsBusy) {
-      list.push(row('download', 'جارٍ تحميل ملفات الترجمة', `${formatBytes(modelsBusy.received)} من ${formatBytes(modelsBusy.total)}`, {}));
-    } else if (!m.installed) {
-      list.push(
-        row('download', 'تحميل ملفات الترجمة', `مرة واحدة، ${formatBytes(m.expectedBytes)}. بعدها الترجمة تشتغل على الجهاز بلا خادم.`, {
-          run: () => void runModelsDownload(),
-        }),
-      );
-    } else {
-      list.push(row('check', 'ملفات الترجمة منزّلة', `الإصدار ${m.version ?? '—'}`, { value: formatBytes(m.bytes) }));
-      if (m.latestVersion && m.latestVersion !== m.version) {
-        list.push(row('refresh', 'تحديث ملفات الترجمة', `نزل إصدار أحدث (${m.latestVersion})`, { run: () => void runModelsDownload() }));
-      }
-      list.push(
-        row('trash', 'حذف ملفات الترجمة', `يحرّر ${formatBytes(m.bytes)}؛ الصفحات المترجمة المحفوظة تبقى`, {
-          danger: true,
-          run: async () => {
-            await removeModels().catch(() => {});
-            modelsInfo = null;
-            renderSettings();
-          },
-        }),
-      );
-    }
-    group('ملفات الترجمة على الجوال', list);
-  }
-  async function runModelsDownload() {
-    if (modelsBusy) return;
-    modelsBusy = { received: 0, total: modelsInfo?.expectedBytes ?? 0 };
-    renderSettings();
-    try {
-      await downloadModels(({ received, total }) => {
-        modelsBusy = { received, total };
-        const sub = q(currentPage() === 'settingsPane' ? 'settingsPaneBody' : 'settingsBody')?.querySelector('.setting small');
-        if (sub && onSettings()) renderSettings();
-      });
-      toast('ملفات الترجمة جاهزة');
-    } catch {
-      toast('ما اكتمل التحميل — جرّب مرة ثانية');
-    } finally {
-      modelsBusy = null;
-      modelsInfo = null;
-      if (onSettings()) renderSettings();
-    }
-  }
+  // ‹4› shell/social.js: declarations that were here moved with the section above
 
   let pendingPhones = 0;
   let pendingAsked = false;
@@ -6019,17 +2654,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       requestAnimationFrame(() => input.focus());
     });
   }
-  /** إعداداتك المتزامنة (`settings.data`): الخصوصية ومصفاة «آخر ما صار». */
-  function mySettings() {
-    try {
-      return JSON.parse(sync.row('settings', me())?.data ?? '{}') ?? {};
-    } catch {
-      return {};
-    }
-  }
-  function setMySettings(fields) {
-    sync.enqueue('settings.patch', { fields });
-  }
+  // ‹5› shell/social.js: declarations that were here moved with the section above
 
   /** سجل التحديثات: المشترك + ما يخص هذه المنصة (lib/release.js). */
   function openWhatsNew() {
@@ -6087,154 +2712,33 @@ export function mountV35(deps, { page = 'home' } = {}) {
       paint();
     }, { tone: 'manga' });
   }
-  // ───────────────────────── لوحة المالك ─────────────────────────
-  // الحسابات وأجهزتها ومفاتيح استعادة الـPIN والإيقاف والحذف. الشارة يفحصها الخادم لكل عملية
-  // (services/sync-worker/src/admin.ts)؛ الواجهة تخفي اللوحة عن غيره فقط.
-  const ago = (ms) => (ms ? timeAgo(ms) : 'ما دخل بعد');
-  function adminFace(a, size = 44) {
-    const face = el('span', 'admin-face');
-    face.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;overflow:hidden;flex:none;display:grid;place-items:center;background:var(--surface-3);font-weight:800`;
-    if (a.avatarKey) {
-      const img = el('img');
-      img.src = a.avatarKey;
-      img.alt = '';
-      img.style.cssText = 'width:100%;height:100%;object-fit:cover';
-      img.onerror = () => img.replaceWith(document.createTextNode([...String(a.displayName || '؟')][0]));
-      face.append(img);
-    } else face.textContent = [...String(a.displayName || '؟')][0];
-    return face;
+  // Moved to shell/owner-panel.js (11 declarations; 4 stateful statements stay here in order). Created lazily.
+  var ownerPanelSection$;
+  function ownerPanelSection() {
+    return (ownerPanelSection$ ??= createOwnerPanel({
+      get timeAgo() { return timeAgo; },
+      get el() { return el; },
+      get iAmOwner() { return iAmOwner; },
+      get openSheet() { return openSheet; },
+      get sync() { return sync; },
+      get toast() { return toast; },
+      get closeSheet() { return closeSheet; },
+      get openAddons() { return openAddons; },
+      get state() { return state; },
+      get showPage() { return showPage; },
+      get deps() { return deps; },
+      get renderSettings() { return renderSettings; },
+      get unreadNotifications() { return unreadNotifications; },
+      get root() { return root; },
+      get paintRail() { return paintRail; },
+    }));
   }
-  function adminStatus(a) {
-    if (a.owner) return 'المالك';
-    if (a.lifecycle === 'PENDING_DELETE') return 'يُحذف الآن';
-    const parts = [a.suspended ? 'موقوف' : `آخر ظهور ${ago(a.lastSeen)}`, `${a.devices} ${a.devices === 1 ? 'جهاز' : 'أجهزة'}`];
-    if (a.pin) parts.push('عليه رقم سري');
-    if (a.keyExpires) parts.push('عنده مفتاح استعادة');
-    return parts.join(' · ');
-  }
-  async function openAdminPanel() {
-    if (!iAmOwner()) return;
-    openSheet((body) => {
-      const paint = async () => {
-        body.replaceChildren(el('h3', null, 'لوحة المالك'), el('p', 'settings-note', 'جارٍ التحميل…'));
-        const out = await sync.adminCall('accounts').catch(() => null);
-        if (!out?.ok) {
-          body.replaceChildren(el('h3', null, 'لوحة المالك'), el('p', 'settings-note', out?.status === 403 ? 'هذه اللوحة للمالك وحده.' : 'تعذّر الوصول للخادم. حاول مرة ثانية.'));
-          return;
-        }
-        const list = el('div', 'settings-list');
-        for (const a of out.data.accounts) {
-          const line = el('button', 'setting');
-          line.type = 'button';
-          line.style.cssText = 'width:100%;text-align:start;gap:12px';
-          const t = el('div');
-          t.style.cssText = 'flex:1;min-width:0';
-          const name = el('strong', null, a.displayName);
-          name.dir = 'auto';
-          const handle = el('small', 'settings-note', `@${a.username} · ${adminStatus(a)}`);
-          handle.style.display = 'block';
-          t.append(name, handle);
-          line.append(adminFace(a), t);
-          if (a.owner) line.disabled = true;
-          else line.onclick = () => openAdminAccount(a, paint);
-          list.append(line);
-        }
-        body.replaceChildren(el('h3', null, 'لوحة المالك'), el('p', 'settings-note', 'الحسابات وأجهزتها. اضغط حسابًا لإدارته.'), list);
-      };
-      void paint();
-    }, { tone: 'manga' });
-  }
-  function openAdminAccount(a, refresh) {
-    const act = async (path, payload, done) => {
-      const out = await sync.adminCall(path, { userId: a.userId, ...payload }).catch(() => null);
-      if (!out?.ok) {
-        toast(out?.status === 403 ? 'للمالك وحده' : 'تعذّر. حاول مرة ثانية');
-        return null;
-      }
-      if (done) toast(done);
-      return out.data;
-    };
-    const confirmThen = (title, text, label, run) => openSheet((body) => {
-      body.append(el('h3', null, title), el('p', null, text));
-      const actions = el('div', 'sheet-actions');
-      const no = el('button', 'btn btn-secondary', 'لا، خلّه');
-      no.type = 'button';
-      no.onclick = () => closeSheet();
-      const yes = el('button', 'btn btn-danger', label);
-      yes.type = 'button';
-      yes.onclick = async () => {
-        yes.disabled = true;
-        await run();
-        closeSheet();
-        void openAdminPanel();
-      };
-      actions.append(no, yes);
-      body.append(actions);
-    });
-    openSheet((body) => {
-      const head = el('div');
-      head.style.cssText = 'display:flex;align-items:center;gap:12px;margin-bottom:12px';
-      const who = el('div');
-      const name = el('h3', null, a.displayName);
-      name.dir = 'auto';
-      name.style.margin = '0';
-      who.append(name, el('small', 'settings-note', `@${a.username} · ${adminStatus(a)}`));
-      head.append(adminFace(a, 52), who);
-      const keyBox = el('div');
-      const list = el('div', 'settings-list');
-      const item = (icon, title, sub, run, danger = false) => {
-        const b = el('button', 'setting');
-        b.type = 'button';
-        b.style.cssText = `width:100%;text-align:start${danger ? ';color:var(--danger, #ff6b7d)' : ''}`;
-        b.innerHTML = glyph(icon);
-        const t = el('div');
-        t.append(el('strong', null, title), el('small', 'settings-note', sub));
-        b.append(t);
-        b.onclick = run;
-        return b;
-      };
-      list.append(
-        item('lock', 'مفتاح استعادة الرقم', 'إذا نسي رقمه: مفتاح لمرة وحدة يدخل فيه ويحط رقمًا جديدًا', async () => {
-          const data = await act('pin-key', {});
-          if (!data?.key) return;
-          const code = el('code', null, data.key);
-          code.dir = 'ltr';
-          code.style.cssText = 'display:block;margin:12px 0 8px;padding:14px;border-radius:14px;background:var(--surface-3);font:700 17px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.06em;text-align:center;user-select:all';
-          const copy = el('button', 'btn btn-primary', 'نسخ المفتاح');
-          copy.type = 'button';
-          copy.style.width = '100%';
-          copy.onclick = async () => {
-            try {
-              await navigator.clipboard.writeText(data.key);
-              toast('نُسخ. أرسله له');
-            } catch {
-              toast('انسخه يدويًا');
-            }
-          };
-          keyBox.replaceChildren(code, copy, el('p', 'settings-note', 'صالح 24 ساعة ولمرة وحدة. ما يكشف رقمه ولا أحد يقدر يشوفه بعد ما تقفل هذه الصفحة.'));
-        }),
-        item(a.suspended ? 'check' : 'pause', a.suspended ? 'إرجاع الحساب' : 'إيقاف الحساب', a.suspended ? 'يقدر يدخل من جديد' : 'ما يقدر يدخل ولا توصله إشعارات، وبياناته باقية', async () => {
-          await act('suspend', { on: !a.suspended }, a.suspended ? 'رجع الحساب' : 'أُوقف الحساب');
-          closeSheet();
-          void openAdminPanel();
-        }),
-        item('logout', 'إخراج من كل الأجهزة', 'كل أجهزته تحتاج اعتمادًا جديدًا منك', () => confirmThen(
-          `تخرج ${a.displayName} من كل أجهزته؟`, 'ما يقدر يرجع إلا إذا اعتمدت جواله من جديد.', 'أخرجه', () => act('signout', {}, 'أُخرج من كل أجهزته'),
-        )),
-        item('trash', 'حذف الحساب', 'يمسح الحساب وكل بياناته نهائيًا', () => confirmThen(
-          `تحذف حساب ${a.displayName}؟`, 'يُمسح الحساب وكل بياناته (المكتبة والتقدم والرسائل) نهائيًا بعد ثوانٍ. ما فيه رجوع.', 'احذفه نهائيًا', () => act('delete', {}, 'حُذف الحساب'),
-        ), true),
-      );
-      body.append(head, list, keyBox);
-      return () => refresh?.();
-    }, { tone: 'manga' });
-  }
-  /** فئة الإعدادات المفتوحة: صفحتها بنظام الصفحات نفسه (تلاشٍ ورجوع)، والرئيسية قائمة الفئات. */
-  function openSettingsPane(id) {
-    if (id === 'addons') return void openAddons();
-    state.settingsPane = id;
-    showPage('settingsPane');
-  }
+  function confirmDanger() { return ownerPanelSection().confirmDanger.apply(this, arguments); }
+  function hostOf() { return ownerPanelSection().hostOf.apply(this, arguments); }
+  function openAdminPanel() { return ownerPanelSection().openAdminPanel.apply(this, arguments); }
+  function openProblemSheet() { return ownerPanelSection().openProblemSheet.apply(this, arguments); }
+  function openSettingsPane() { return ownerPanelSection().openSettingsPane.apply(this, arguments); }
+  function paintNotifyDots() { return ownerPanelSection().paintNotifyDots.apply(this, arguments); }
   const onSettings = () => ['settings', 'settingsPane'].includes(currentPage());
   function renderSettings() {
     const pane = currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null;
@@ -6665,7 +3169,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       for (const [kind, label] of Object.entries(api.labels)) {
         if (kind === 'MESSAGE' || kind === 'NEW_UNIT') continue;
         const d = el('label', 'setting');
-        d.innerHTML = glyph(KIND_ICON[kind] ?? 'bell');
+        d.innerHTML = glyph(notificationsSection().KIND_ICON[kind] ?? 'bell');
         const t = el('div');
         t.append(el('strong', null, label));
         const input = el('input');
@@ -6684,160 +3188,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return () => renderSettings();
     });
   }
-
-  /** كل ما في منطقة الخطر يمرّ بسؤال واحد واضح قبل أن يفعل شيئًا. */
-  function confirmDanger(what) {
-    // Recheck even for stale buttons/sheets after switching accounts.
-    if (!canManageDangerZone(sync)) return;
-    const api = deps.settings;
-    const copy = {
-      serverUrl: ['تغيّر عنوان الخادم؟', 'لو كتبت عنوانًا غلط ينفصل التطبيق عن حساباتكم ومزامنتكم. غيّره بس إذا طُلب منك.', 'أبغى أغيّره', () => openServerSheet()],
-      rebuild: ['تعيد بناء البيانات؟', 'يمسح النسخة اللي على جهازك ويجيب كل شي من الخادم من جديد. تحتاج اتصال، وتاخذ دقيقة.', 'أعد البناء', async () => {
-        toast('جارٍ إعادة البناء…');
-        await api.resync().catch(() => {});
-        toast('خلصت');
-        renderSettings();
-      }],
-      retry: ['تعيد محاولة المرفوض؟', 'يرجع العمليات اللي رفضها الخادم للطابور ويحاول يرسلها مرة ثانية.', 'أعد المحاولة', () => {
-        const n = api.retryQuarantined();
-        toast(`أُعيدت ${countLabel(n, 'op')} للطابور`);
-        renderSettings();
-      }],
-    }[what];
-    if (!copy) return;
-    const [title, text, label, run] = copy;
-    openSheet((body) => {
-      body.append(el('h3', null, title), el('p', null, text));
-      const actions = el('div', 'sheet-actions');
-      const cancel = el('button', 'btn btn-secondary', 'لا، خلّه');
-      cancel.type = 'button';
-      cancel.onclick = () => closeSheet();
-      const go = el('button', 'btn btn-danger', label);
-      go.type = 'button';
-      go.onclick = () => {
-        closeSheet();
-        if (!canManageDangerZone(sync)) return;
-        void run();
-      };
-      actions.append(cancel, go);
-      body.append(actions);
-    });
-  }
-
-  function hostOf(url) {
-    if (!url) return 'غير مضبوط';
-    try {
-      return new URL(url).host;
-    } catch {
-      return url;
-    }
-  }
-  function openServerSheet() {
-    if (!canManageDangerZone(sync)) return;
-    const api = deps.settings;
-    const ep = api.endpoints();
-    openSheet((body) => {
-      body.append(el('h3', null, 'عناوين الخادم'));
-      body.append(el('p', null, 'التطبيق يُعاد تشغيله بعد الحفظ: العناوين تُقرأ عند الإقلاع.'));
-      const field = (label, value) => {
-        const wrap = el('label', 'field');
-        wrap.append(el('span', 'field-label', label));
-        const input = el('input', 'field-input');
-        input.value = value ?? '';
-        input.placeholder = 'https://…';
-        input.dir = 'ltr';
-        input.inputMode = 'url';
-        input.autocomplete = 'off';
-        wrap.append(input);
-        body.append(wrap);
-        return input;
-      };
-      const syncInput = field('خادم المزامنة (Cloudflare)', ep.sync);
-      const apiInput = field('خادم المحتوى', ep.api);
-      const save = el('button', 'btn btn-primary btn-block', 'احفظ وأعد التشغيل');
-      save.type = 'button';
-      const status = el('p', 'settings-note');
-      save.onclick = async () => {
-        if (!canManageDangerZone(sync)) return;
-        const valid = (v) => !v || /^https:\/\/[^\s]+$/i.test(v);
-        const next = { sync: syncInput.value.trim().replace(/\/+$/, ''), api: apiInput.value.trim().replace(/\/+$/, '') };
-        if (!next.sync) return void (status.textContent = 'عنوان خادم المزامنة مطلوب.');
-        if (!valid(next.sync) || !valid(next.api)) return void (status.textContent = 'العنوان لازم يبدأ بـ https://');
-        // لا يُحفظ عنوان لا يردّ: غلطة كتابة واحدة كانت تفصل الجهاز عن حساباته
-        save.disabled = true;
-        save.textContent = 'نتأكد من الخادم…';
-        const reachable = async (url, path, check) => {
-          try {
-            const r = await fetch(`${url}${path}`, { cache: 'no-store' });
-            return r.ok && check(await r.json().catch(() => null));
-          } catch {
-            return false;
-          }
-        };
-        const syncOk = await reachable(next.sync, '/health', (j) => j?.ok === true);
-        // خادم المحتوى قد لا يرسل CORS لهذا المسار: يكفي أنه يردّ أصلًا
-        const apiOk = !next.api || (await fetch(`${next.api}/healthz`, { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false));
-        if (!syncOk || !apiOk) {
-          save.disabled = false;
-          save.textContent = 'احفظ وأعد التشغيل';
-          status.textContent = !syncOk ? 'خادم المزامنة ما ردّ. ما حفظنا شي، والعنوان القديم باقي.' : 'خادم المحتوى ما ردّ. ما حفظنا شي.';
-          return;
-        }
-        if (!canManageDangerZone(sync)) return;
-        api.setEndpoints(next);
-        save.textContent = 'حُفظ. جارٍ إعادة التشغيل…';
-        setTimeout(() => window.location.reload(), 400);
-      };
-      body.append(save, status);
-    });
-  }
-
-  function openProblemSheet() {
-    const api = deps.settings;
-    openSheet((body) => {
-      body.append(el('h3', null, 'بلّغ عن مشكلة'));
-      body.append(el('p', null, 'اختر نوعها واكتب اللي صار إن حبيت.'));
-      let kind = api.reportKinds[0]?.[0];
-      const chips = el('div', 'report-kinds');
-      for (const [value, label] of api.reportKinds) {
-        const c = el('button', 'chip-btn', label);
-        c.type = 'button';
-        c.setAttribute('aria-pressed', String(value === kind));
-        c.onclick = () => {
-          kind = value;
-          chips.querySelectorAll('.chip-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
-        };
-        chips.append(c);
-      }
-      const note = el('textarea', 'search-input share-note');
-      note.rows = 3;
-      note.maxLength = 2000;
-      note.placeholder = 'وش صار؟ (اختياري)';
-      const send = el('button', 'btn btn-primary btn-block', 'أرسل البلاغ');
-      send.type = 'button';
-      send.onclick = async () => {
-        send.disabled = true;
-        send.textContent = 'جارٍ الإرسال…';
-        try {
-          await api.reportProblem(kind, note.value.trim());
-          closeSheet();
-          toast('وصل البلاغ، شكرًا');
-        } catch (error) {
-          send.disabled = false;
-          send.textContent = 'أرسل البلاغ';
-          toast(error?.status === 0 ? 'تعذّر الإرسال. حاول بعد شوي.' : 'تعذّر الإرسال. خادم المحتوى غير متاح.');
-        }
-      };
-      body.append(chips, note, send);
-    });
-  }
-
-  function paintNotifyDots() {
-    const unread = unreadNotifications();
-    root.querySelectorAll('.notify-dot, .social-tab-dot').forEach((d) => (d.hidden = unread === 0));
-    root.querySelectorAll('.has-dot').forEach((b) => b.setAttribute('aria-label', unread ? `الإشعارات، ${countLabel(unread, 'new')}` : 'الإشعارات'));
-    paintRail();
-  }
+  // ‹2› shell/owner-panel.js: declarations that were here moved with the section above
 
   // ───────────────────────── الأفعال المفوَّضة ─────────────────────────
 
@@ -6849,56 +3200,36 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // وهي مخفية) لحظة فتح المبدّل أو لمسه، وتحديث محتوى القسم يجري بعد انتهاء الحركة.
   let dockCtl = null;
   let layers = null;
-  const sectionViews = () => ({ manga: q('mangaHome'), anime: q('animeHome'), cinema: q('cinemaHome') });
-  const sectionLayers = () =>
-    (layers ??= createLayers({
-      views: sectionViews(),
-      host: q('home'),
-      current: root.dataset.section ?? 'manga',
-      label: createCrossfade(q('brandSection')),
-      wordOf: (id) => SECTIONS[id]?.word ?? id.toUpperCase(),
-      onSettle: (shown, from) => {
-        // سحب أُلغي: الهوية ترجع للقسم الظاهر
-        if (root.dataset.section !== shown) applySection(shown);
-        // لا إعادة رسم بعد التبديل: القسم جاهز بمحتواه، وتحديث بياناته يصل من مساراته (المزامنة)
-      },
+  // Moved to shell/section-switcher.js (15 declarations; 6 stateful statements stay here in order). Created lazily.
+  var sectionSwitcherSection$;
+  function sectionSwitcherSection() {
+    return (sectionSwitcherSection$ ??= createSectionSwitcher({
+      get q() { return q; },
+      get layers() { return layers; }, set layers(v) { layers = v; },
+      get root() { return root; },
+      get applySection() { return applySection; },
+      get anime() { return anime; },
+      get cinema() { return cinema; },
+      get homeSection() { return homeSection; },
+      get refreshFriendsHero() { return refreshFriendsHero; },
+      get renderHome() { return renderHome; },
+      get restartHero() { return restartHero; },
+      get currentPage() { return currentPage; },
+      get dockCtl() { return dockCtl; }, set dockCtl(v) { dockCtl = v; },
+      get navTo() { return navTo; },
+      get selectSection() { return selectSection; },
+      get writeSection() { return writeSection; },
+      get renderAllHome() { return renderAllHome; },
     }));
-  // بعد أن يُسلَّم الإطار الأول للمركّب: هنا يجري العمل الثقيل دون أن يؤخر بدء الحركة
-  const afterFirstFrame = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
-  const idle = (fn) => (globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 60));
-  /** ارسم رئيسية القسم بمحتواها (تحديث «آخر المشاهدات» وما شابه). */
-  function renderSection(id) {
-    warmed.add(id);
-    if (id === 'anime') anime.show();
-    else if (id === 'cinema') cinema.show();
-    else {
-      for (const snapshot of homeSnapshots.values()) snapshot.refresh();
-      refreshFriendsHero();
-      renderHome();
-      restartHero();
-    }
   }
-  /** أقسام رُسمت مرة: لا تحتاج رسمًا قبل الانتقال إليها، فمحتواها باقٍ في مكانه. */
-  const warmed = new Set();
-  /** جهّز الأقسام الأخرى: رسم أول مرة لما لم يُرسم، ثم تخطيطها مخفية. */
-  function prepareSections() {
-    if (currentPage() !== 'home' || root.dataset.content === 'unified') return;
-    sectionLayers().prepare();
-    for (const id of ['manga', 'anime', 'cinema']) if (!warmed.has(id) && id !== root.dataset.section) renderSection(id);
-  }
-  /** ادخل قسمًا: الحركة أولًا، ثم الهوية بعد الإطار الأول، والمحتوى إن لم يُرسم قط. */
-  function beginSection(id, run) {
-    const motion = sectionLayers(); // قبل تغيير القسم: الطبقات تبدأ مما كان ظاهرًا
-    const fresh = !warmed.has(id);
-    if (fresh) renderSection(id); // أول زيارة: المحتوى يجب أن يدخل مع طبقته
-    run(motion);
-    // الهوية بعد الإطار الأول، وفقط إن بقيت الحركة متجهة لهذا القسم (سحب أُلغي قبلها لا يلبّسه هويته)
-    afterFirstFrame(() => {
-      if (root.dataset.section !== id && (motion.moving ? motion.target === id : motion.section === id)) {
-        applySection(id, { keepLabel: true });
-      }
-    });
-  }  // لوحة المفاتيح تقصّر نافذة WebView فيصعد كل ما هو مثبت بالأسفل. الشريط يبقى في مكانه من الشاشة
+  function beginSection() { return sectionSwitcherSection().beginSection.apply(this, arguments); }
+  function dock() { return sectionSwitcherSection().dock.apply(this, arguments); }
+  function idle() { return sectionSwitcherSection().idle.apply(this, arguments); }
+  function renderSection() { return sectionSwitcherSection().renderSection.apply(this, arguments); }
+  function sectionLayers() { return sectionSwitcherSection().sectionLayers.apply(this, arguments); }
+  function sectionsOpen() { return sectionSwitcherSection().sectionsOpen.apply(this, arguments); }
+  function setSectionsOpen() { return sectionSwitcherSection().setSectionsOpen.apply(this, arguments); }
+  function showHome() { return sectionSwitcherSection().showHome.apply(this, arguments); }
   // الكاملة: يُزاح للأسفل بقدر ما قصُرت (فتغطيه اللوحة). الارتفاع الكامل يُحفظ لكل عرض (الدوران يغيّره).
   {
     let full = { w: 0, h: 0 };
@@ -6917,47 +3248,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     root.addEventListener('focusout', () => setTimeout(pin, 0));
     pin();
   }
-  let standbyTimer = 0;
-  const sleepSoon = (ms) => {
-    clearTimeout(standbyTimer);
-    standbyTimer = setTimeout(() => { if (!dockCtl?.isOpen() && !layers?.moving) layers?.unprepare(); }, ms);
-  };
-  const dock = () =>
-    (dockCtl ??= createDock({
-      bar: q('bottomNav'),
-      scrim: q('dockScrim'),
-      current: root.dataset.section ?? 'manga',
-      onPrepare: () => {
-        clearTimeout(standbyTimer);
-        prepareSections();
-      },
-      // أُغلق بلا اختيار: الأقسام المجهّزة ترجع لنومها بعد هدوء الحركة
-      onClose: () => sleepSoon(600),
-      onNavigate: (page) => navTo(page),
-      onDragStart: (to) => {
-        if (currentPage() !== 'home' || !SECTIONS[to]?.ready) return;
-        beginSection(to, (motion) => motion.drag(to, 0));
-      },
-      onDrag: (to, p) => {
-        if (currentPage() === 'home' && layers?.moving) layers.drag(to, p);
-      },
-      onDragEnd: (to, commit) => {
-        // لمسة بلا سحب: تفتح المبدّل غالبًا؛ وإلا تنام الأقسام بعد قليل
-        if (!to) return sleepSoon(1500);
-        if (currentPage() !== 'home') {
-          if (commit) selectSection(to);
-          return;
-        }
-        if (!layers?.moving) return;
-        if (commit) writeSection(to);
-        layers.release(commit);
-      },
-    }));
-  function setSectionsOpen(open) {
-    if (open) dock().open();
-    else dock().close();
-  }
-  const sectionsOpen = () => dockCtl?.isOpen() ?? false;
+  // ‹2› shell/section-switcher.js: declarations that were here moved with the section above
 
   /** يلبس التطبيق هوية القسم: المتغيّرات، اسم القسم تحت الشعار، ولون شريط النظام. */
   function applySection(id, { keepLabel = false } = {}) {
@@ -6973,7 +3264,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // لون القسم المختار (أو المصمّم) وصبغة خلفيته على الجذر و<html> معًا
     const black = applyAppearance(root.dataset.content === 'unified' ? 'unified' : s.id, [root, document.documentElement]);
     // وكل صفحة قسم بلونها هي (المصمّم أو ما اختاره المستخدم لها)، لا بلون القسم الحالي
-    for (const [section, home] of Object.entries(HOMES)) { const view = q(home); if (view) applyAppearance(section, [view]); }
+    for (const [section, home] of Object.entries(sectionSwitcherSection().HOMES)) { const view = q(home); if (view) applyAppearance(section, [view]); }
     // الأوراق والنوافذ بنغمة قسم (data-tone) تلبس اللون المختار أيضًا، لا الأزرق أو الأحمر المصمّم
     let toneTag = document.getElementById('look-tones');
     if (!toneTag) {
@@ -7014,116 +3305,58 @@ export function mountV35(deps, { page = 'home' } = {}) {
     setSectionsOpen(false);
     haptic();
   }
-  const HOMES = { manga: 'mangaHome', anime: 'animeHome', cinema: 'cinemaHome' };
-  /** رئيسية القسم وحدها ظاهرة؛ وفي توحيد المحتوى الرئيسية المشتركة بدلها كلها. */
-  function showHome(id) {
-    const all = root.dataset.content === 'unified';
-    for (const [section, home] of Object.entries(HOMES)) q(home).hidden = all || section !== id;
-    const shared = q('allHome');
-    if (shared) {
-      shared.hidden = !all;
-      // خارج الرئيسية (الإعدادات): البناء يؤجَّل لحين الرجوع إليها (showPage يرسمها)، فلا يثقل اللمسة
-      if (all && currentPage() === 'home') renderAllHome({ ifChanged: true });
-    }
+  // ‹3› shell/section-switcher.js: declarations that were here moved with the section above
+  // Moved to shell/experience.js (16 declarations; 71 stateful statements stay here in order). Created lazily.
+  var experienceSection$;
+  function experienceSection() {
+    return (experienceSection$ ??= createExperience({
+      get q() { return q; },
+      get dockCtl() { return dockCtl; },
+      get currentPage() { return currentPage; },
+      get root() { return root; },
+      get applySection() { return applySection; },
+      get showHome() { return showHome; },
+      get sectionSwitcherSection() { return sectionSwitcherSection; },
+      get renderSection() { return renderSection; },
+      get sync() { return sync; },
+      get me() { return me; },
+      get openSheet() { return openSheet; },
+      get el() { return el; },
+      get sheetItem() { return sheetItem; },
+      get closeSheet() { return closeSheet; },
+      get toast() { return toast; },
+      get renderAllHome() { return renderAllHome; },
+      get suspendUnifiedOrigin() { return suspendUnifiedOrigin; },
+      get openAnimeRef() { return openAnimeRef; },
+      get openCinemaRef() { return openCinemaRef; },
+      get writeSection() { return writeSection; },
+      get openWork() { return openWork; },
+      get workFromRef() { return workFromRef; },
+      get navTo() { return navTo; },
+      get unifiedView() { return unifiedView; },
+      get unifiedDiscover() { return unifiedDiscover; },
+      get together() { return together; },
+      get editor() { return editor; }, set editor(v) { editor = v; },
+      get profile() { return profile; },
+      get libraryWorks() { return libraryWorks; },
+      get titleOf() { return titleOf; },
+      get downloadsUI() { return downloadsUI; },
+    }));
   }
-
-  // ───────────────────────── بنية التجربة (experience.js) ─────────────────────────
-  // توحيد المحتوى (`data-content`) يُخفي المبدّل ويُظهر
-  // الرئيسية المشتركة. لا شيء هنا يكتب في المكتبة أو التقدم: الرجوع يعيد كل قسم كما تُرك.
-  let dockMotion = null;
-  let experienceApplied = false;
-  /**
-   * دمج الكبسولات الثلاث في واحدة (أو فصلها): قياس واحد للحالتين ثم Web Animations على transform وopacity
-   * وحدهما، فتبقى الحركة على المؤلِّف بـ120 إطارًا حتى والصفحة مشغولة. لا تحريك لـgap/width/radius.
-   */
-  function playDockMotion() {
-    // خلل «يرتبط ثم يختفي ثم يرجع» (9 نوفمبر): الدمج كان يجعل الكبسولات الحقيقية شفافة وينتظر نسخًا خلفية
-    // تُرسم بعد الخمول، فيبقى الشريط بلا سطح لحظات. الآن الشريط بشكله الجديد مرسوم من أول إطار، وحركة
-    // واحدة عليه كله (opacity وscale فقط على المؤلِّف): لا لحظة بلا سطح، في الدمج والفصل.
-    const nav = q('bottomNav');
-    if (!dockMotion || !nav || nav.hidden) return;
-    dockMotion = null;
-    dockCtl?.activate(currentPage());
-    if (document.documentElement.dataset.motion === 'off' || matchMedia?.('(prefers-reduced-motion: reduce)').matches || !nav.animate) return;
-    const a = nav.animate([{ opacity: 0.35, scale: '0.94' }, { opacity: 1, scale: '1' }], { duration: 320, easing: 'cubic-bezier(.22,.8,.2,1)' });
-    // بعد الحركة: الدائرة تُوضع من جديد على مركز وجهتها بلا حركة (الشريط تغيّر عرضه)
-    a?.finished?.then(() => dockCtl?.repaint?.(true)).catch(() => {});
-  }
-  function applyExperience() {
-    const view = experienceView(readStructure());
-    delete root.dataset.screens; // «توحيد الشاشات» محذوف (قرار المالك)
-    const unified = view.home === 'all';
-    const was = root.dataset.content === 'unified';
-    if (unified) root.dataset.content = 'unified';
-    else delete root.dataset.content;
-    if (unified && !was) dockCtl?.close({ focus: false, instant: true });
-    if (unified !== was) applyAppearance(unified ? 'unified' : (root.dataset.section ?? 'manga'), [root, document.documentElement]);
-    // دمج الكبسولات أو فصلها: يُشغَّل أول ما يظهر الشريط (التبديل يتم من الإعدادات والشريط مخفي هناك)
-    // لا عند فتح التطبيق: فقط حين يبدّل المستخدم
-    if (unified !== was && experienceApplied) { dockMotion = unified ? 'dock-merge' : 'dock-split'; playDockMotion(); }
-    experienceApplied = true;
-    q('brandSectionName').textContent = unified ? 'ALL' : (SECTIONS[root.dataset.section] ?? SECTIONS.manga).word;
-    // الخروج من الموحد: القسم المحفوظ يعود (فتح عمل من الموحد يغيّر data-section مؤقتًا فقط، #323 U-12)
-    if (was && !unified && root.dataset.section !== readSection()) applySection(readSection());
-    showHome(root.dataset.section ?? 'manga');
-    // الخروج من الموحد: الإقلاع الموحد لا يرسم أي قسم (#323 U-06)، فالقسم الذي ظهر الآن يُرسم هنا وإلا
-    // بقيت رئيسية الأنمي أو السينما فارغة (showPage لا يرسمهما عند الرجوع، وprepareSections يتخطى الحالي).
-    if (was && !unified && !warmed.has(root.dataset.section ?? 'manga')) renderSection(root.dataset.section ?? 'manga');
-    // الشريط تغيّر عرضه (المبدّل ظهر أو اختفى): مؤشر الوجهة يُعاد لموضعها بعد التخطيط
-    requestAnimationFrame(() => dockCtl?.activate(currentPage()));
-  }
+  function applyExperience() { return experienceSection().applyExperience.apply(this, arguments); }
+  function browseSection() { return experienceSection().browseSection.apply(this, arguments); }
+  function editProfile() { return experienceSection().editProfile.apply(this, arguments); }
+  function loadUnifiedData() { return experienceSection().loadUnifiedData.apply(this, arguments); }
+  function openRecentMenu() { return experienceSection().openRecentMenu.apply(this, arguments); }
+  function openTogetherMedia() { return experienceSection().openTogetherMedia.apply(this, arguments); }
+  function openUnified() { return experienceSection().openUnified.apply(this, arguments); }
+  function playDockMotion() { return experienceSection().playDockMotion.apply(this, arguments); }
+  function refreshMovieUpdates() { return experienceSection().refreshMovieUpdates.apply(this, arguments); }
+  function resolveManga() { return experienceSection().resolveManga.apply(this, arguments); }
 
   // الرئيسية المشتركة: كل العناصر تمر من unifiedFeed (منع التكرار عبر الأقسام)، والنوع يحدد صفحة التفاصيل
   let identityAsked = false;
-  /**
-   * الضغط المطوّل على عمل في «آخر المشاهدات»: افتحه، أضفه لمكتبتك (أو هو فيها)، أو أزله من السجل.
-   * الإزالة تخفي صف المشاهدة وحده (view.remove): لا تمسّ المكتبة ولا التقدّم ولا تعليم الفصول.
-   */
-  function openRecentMenu(item) {
-    const ref = String(item.ref ?? '');
-    if (!ref) return;
-    const inLib = sync.rows('library', (r) => r.user_id === me() && !r.removed && r.series_ref === ref).length > 0;
-    const d = { seriesRef: ref, seriesTitle: item.title ?? null, coverUrl: item.cover ?? null, sourceId: null };
-    openSheet((body) => {
-      const h = el('h3', null, item.title || 'عمل');
-      h.dir = 'auto';
-      h.style.marginBottom = '8px';
-      body.append(h,
-        sheetItem(item.section === 'manga' ? 'book' : 'play', item.section === 'manga' ? 'تابع القراءة' : 'تابع المشاهدة', () => { closeSheet(); openUnified(item); }),
-        inLib
-          ? sheetItem('check', 'في مكتبتي', () => closeSheet(), { pressed: true })
-          : sheetItem('plus', 'أضف إلى مكتبتي', () => { closeSheet(); sync.enqueue('library.add', d); toast('أضيف إلى «أتابعها»'); }),
-        sheetItem('close', 'أزل من آخر المشاهدات', () => {
-          closeSheet();
-          sync.enqueue('view.remove', { seriesRef: ref });
-          toast('أُزيل من آخر المشاهدات');
-          renderAllHome({ ifChanged: true });
-        }),
-      );
-    });
-  }
-  function openUnified(item) {
-    suspendUnifiedOrigin();
-    if (item.section === 'anime') return openAnimeRef(item.ref, { title: item.title, cover: item.cover });
-    if (item.section === 'cinema') return openCinemaRef(item.ref, { title: item.title, cover: item.cover });
-    if (root.dataset.section !== 'manga') {
-      writeSection('manga');
-      applySection('manga');
-    }
-    void openWork(workFromRef(item.ref, item.title, item.cover));
-  }
-  function browseSection(id) {
-    writeSection(id);
-    applySection(id);
-    navTo('discover');
-  }
-  // الرئيسية الموحدة المعتمدة (unified-view.js): القشرة تملك البيانات والتنقل، والعرض هناك
-  const unifiedData = { anime: null, cinema: null, series: [], movieUpdates: [], animeUpdates: [], logos: new Map(), asked: false };
-  /** شعارات أنمي البنر من مصدر صفحة العمل نفسه (ani.zip ← metahub)، لأول سبعة رائجة فقط. */
-  async function loadHeroLogos(trending) {
-    const { loadAnimeArt } = await import('../lib/anime-art.js');
-    await Promise.all((trending ?? []).slice(0, 7).map((x) => loadAnimeArt(x.id).then((art) => { if (art?.logo) unifiedData.logos.set(x.id, art.logo); }).catch(() => {})));
-  }
+  // ‹2› shell/experience.js: declarations that were here moved with the section above
   const mangaView = (w) => w && !isAdult(w) ? {
     title: titleOf(w), cover: w.coverImage?.extraLarge || w.coverImage?.large || w._work?.thumbnailUrl || null,
     color: w.coverImage?.color ?? null, genres: w.genres ?? [], score: w.averageScore ? w.averageScore / 10 : null,
@@ -7142,18 +3375,18 @@ export function mountV35(deps, { page = 'home' } = {}) {
     reducedMotion: () => document.documentElement.dataset.motion === 'off' || matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     data: {
       continue: () => unifiedFeed(collectItems((t, pick) => sync.rows(t, pick), { userId: me(), cinemaTypes: readJson('vantara.cinema.types.v2', {}) })),
-      animeHome: () => unifiedData.anime,
-      cinema: () => unifiedData.cinema,
-      seriesUpdates: () => unifiedData.series,
-      movieUpdates: () => unifiedData.movieUpdates,
-      animeUpdates: () => unifiedData.animeUpdates,
+      animeHome: () => experienceSection().unifiedData.anime,
+      cinema: () => experienceSection().unifiedData.cinema,
+      seriesUpdates: () => experienceSection().unifiedData.series,
+      movieUpdates: () => experienceSection().unifiedData.movieUpdates,
+      animeUpdates: () => experienceSection().unifiedData.animeUpdates,
       mangaUpdates: () => (state.home.updates ?? []).map(mangaView).filter(Boolean),
       // ألسنة الأقسام في «آخر التحديثات» الموحد: الخط الزمني نفسه بتحميل الأقدم (#323 O-2)
       timeline: (host, tab) => {
         const [section, include] = tab === 'series' ? ['cinema', (g) => g.kind !== 'movie'] : tab === 'movie' ? ['cinema', (g) => g.kind === 'movie'] : [tab, undefined];
         mountTimeline(host, timelineOptions(section, () => host.isConnected, include));
       },
-      animeLogo: (id) => unifiedData.logos.get(id) ?? null,
+      animeLogo: (id) => experienceSection().unifiedData.logos.get(id) ?? null,
       // أغلفة المانجا بمحمّل الصور نفسه في قسم المانجا (ترويسات المصدر، البدائل، الغلاف الموحّد)
       cover: (node, x) => {
         const w = x?.raw ?? (x?.ref ? workFromRef(String(x.ref), x.title, x.cover) : x?.coverImage ? x : null);
@@ -7181,63 +3414,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       discover: () => unifiedDiscover.openAll(),
     },
   });
-  function loadUnifiedData() {
-    if (unifiedData.asked) return;
-    unifiedData.asked = true;
-    void fetchAnimeHome().then((d) => {
-      unifiedData.anime = d;
-      // صور جدول البث (خلفية IMDb/fanart) تُطلب مع وصول الجدول لا عند رسم البطاقة، فتكون جاهزة قبل ظهورها
-      // الأقرب لـ«الآن» أولًا (اليوم ثم أمس وغدًا): كانت تُطلب بترتيب الأسبوع فتتأخر بطاقات اليوم خلف الأمس
-      void import('../lib/anime-art.js').then(({ loadAnimeArt }) => {
-        const t = Date.now();
-        const near = [...(d?.week ?? [])].filter((e) => Math.abs(e.airingAt - t) < 36 * 3600_000).sort((a, b) => Math.abs(a.airingAt - t) - Math.abs(b.airingAt - t));
-        const ids = [...new Set(near.map((e) => e.id))].slice(0, 12); // داخل سقف كاش الصور (art.js)
-        // دفعات صغيرة: لا تزاحم طلبات الصفحة الأولى
-        const next = () => { const batch = ids.splice(0, 4); if (batch.length) void Promise.all(batch.map((id) => loadAnimeArt(id).catch(() => null))).then(next); };
-        next();
-      });
-      unifiedView.refresh();
-      unifiedDiscover.refreshTrending(); // «اكتشف» الظاهر قبل وصول البيانات لا يبقى على «نجهّز الرائج…» (#323 U-05)
-      return loadHeroLogos(d?.trending).then(() => unifiedView.refresh());
-    }).catch(() => { unifiedData.asked = false; });
-    void import('../lib/cinema-meta.js').then(({ catalog }) => Promise.all([catalog('movie', 'top'), catalog('series', 'top')]))
-      .then(([movie, series]) => {
-        unifiedData.cinema = { movie, series };
-        unifiedView.refresh();
-        unifiedDiscover.refreshTrending();
-      }).catch(() => {});
-  }
-  /** تحديثات الأفلام المؤكدة من Update Engine نفسه؛ لا نستنتجها من ترتيب Cinemeta. */
-  let movieUpdatesAskedAt = 0;
-  async function refreshMovieUpdates() {
-    if (Date.now() - movieUpdatesAskedAt < 120_000) return;
-    movieUpdatesAskedAt = Date.now();
-    // المصدر نفسه الذي يقرؤه قسما السينما والأنمي (#323 U-03/O-1): حلقات المسلسلات كانت تُستنتج من أول 16
-    // مسلسلًا في كتالوج Cinemeta «top» (أشهرها عالميًا لا ما رصده Update Engine)، والأنمي غائب كليًا.
-    const [groups, animeGroups] = await Promise.all([latestGroups('cinema', 60).catch(() => null), latestGroups('anime', 60).catch(() => null)]);
-    const real = (g) => Number.isFinite(g.at) && g.at > 0;
-    if (groups) { // Outage: preserve last verified events rather than showing false updates.
-      unifiedData.movieUpdates = groups
-        .filter((g) => g.kind === 'movie' && /^cinema:[^:]+$/.test(String(g.work ?? '')) && real(g))
-        .slice(0, 30)
-        .map((g) => ({
-          x: { id: String(g.work).slice('cinema:'.length), title: g.title, poster: g.cover, type: 'movie' },
-          at: g.at,
-          publishedAt: g.publishedAt ?? null,
-        }));
-      unifiedData.series = groups
-        .filter((g) => g.kind === 'episode' && /^cinema:/.test(String(g.work ?? '')) && real(g) && Number.isFinite(g.high))
-        .slice(0, 30)
-        .map((g) => ({ x: { id: String(g.work).slice('cinema:'.length), title: g.title, poster: g.cover, type: 'series' }, season: g.season ?? 1, episode: g.high, released: g.at }));
-    }
-    if (animeGroups) {
-      unifiedData.animeUpdates = animeGroups
-        .filter((g) => g.kind === 'episode' && /^anime:\d+$/.test(String(g.work ?? '')) && real(g))
-        .slice(0, 30)
-        .map((g) => ({ x: { id: Number(String(g.work).slice('anime:'.length)), title: g.title, poster: g.cover }, episode: g.high, more: g.events?.length ?? 1, at: g.at }));
-    }
-    if (currentPage() === 'home' && root.dataset.content === 'unified') unifiedView.refreshUpdates();
-  }
+  // ‹3› shell/experience.js: declarations that were here moved with the section above
 
   let unifiedMounted = false;
   function renderAllHome({ ifChanged = false } = {}) {
@@ -7391,21 +3568,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     toast,
     openMedia: (media) => openTogetherMedia(media),
   });
-  function openTogetherMedia(media) {
-    if (!media) return;
-    if (media.kind === 'manga') {
-      void openWork(workFromRef(media.seriesRef, media.title, media.cover), { readNumber: Number.isFinite(media.chapter) ? media.chapter : null });
-    } else if (media.kind === 'anime') {
-      // الحلقة التي في الغرفة الآن (قد يكون المضيف انتقل للتالية بعد الدعوة)
-      const live = Number(/#(\d+)$/.exec(together.session?.room.timeline?.media?.key ?? '')?.[1]);
-      const episode = Number.isFinite(live) ? live : media.episode;
-      openAnimeRef(media.seriesRef, { title: media.title, cover: media.cover, chapter: { number: episode, label: `الحلقة ${episode}` }, play: true });
-    } else if (media.kind === 'cinema') {
-      const live = Number(/#(\d+)$/.exec(together.session?.room.timeline?.media?.key ?? '')?.[1]);
-      const season = Number(String(media.seriesRef).split(':')[2]) || media.season || null;
-      openCinemaRef(media.seriesRef, { title: media.title, cover: media.cover, playAt: { season, episode: Number.isFinite(live) ? live : media.episode } });
-    }
-  }
+  // ‹4› shell/experience.js: declarations that were here moved with the section above
 
   const friendsHost = q('friendsBody');
   friendsHost.classList.add('fr-host');
@@ -7567,21 +3730,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     },
   });
   let editor = null;
-  function editProfile() {
-    if (editor?.open) return;
-    editor = openProfileEditor({
-      sync,
-      profile: profile.editable(),
-      previewWorks: libraryWorks('all').slice(0, 2).map((w) => ({ title: titleOf(w), cover: w.coverImage?.large || null })),
-      openSheet,
-      closeSheet,
-      toast,
-      onSaved: (fields) => profile.applyLocal(fields),
-      onClose: () => {
-        editor = null;
-      },
-    });
-  }
+  // ‹5› shell/experience.js: declarations that were here moved with the section above
   function openProfile(userId = me()) {
     showPage('profile');
     void profile.show(userId);
@@ -7626,17 +3775,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
       void openWork(workFromRef(ref, title, cover));
     },
   });
-  /** ما تحتاجه قوائم ⋮ في الأقسام: هل يُنزَّل هذا النوع هنا، وكم منه على الجهاز، وفتح ورقة البدء. */
-  const downloadsDeps = {
-    can: (kind) => (kind === 'manga' ? downloadCapabilities().manga : downloadCapabilities().video),
-    count: (ref) => downloadsUI.count(ref),
-    open: (spec) => void downloadsUI.openDownloadSheet(spec),
-    /** على صفحة عمل فُتحت من «على الجهاز»: «تحميل» يعرض ما عليه ويحذف منه. */
-    manage: (ref) => void downloadsUI.manage(ref),
-  };
+  // ‹6› shell/experience.js: declarations that were here moved with the section above
   const animeAccount = createAnimeAccount(sync);
   const anime = createAnime({
-    downloads: downloadsDeps,
+    downloads: experienceSection().downloadsDeps,
     root, q, el, toast, openSheet, closeSheet, showPage, workReady, workShown, settleIn, motionActive, afterMotion, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
     playableSources, addSource,
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
@@ -7675,7 +3817,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   });
   // السينما: نفس هيكل الأنمي، ببياناتها ومصادرها
   const cinema = createCinema({
-    downloads: downloadsDeps,
+    downloads: experienceSection().downloadsDeps,
     root, q, el, toast, openSheet, closeSheet, showPage, workReady, workShown, settleIn, motionActive, afterMotion, unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
     playableSources, addSource,
     openWorkMenu: openMediaWorkMenu,
@@ -7771,26 +3913,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       openTranslateAhead(full, range);
     },
   });
-  /** عمل مانجا من بطاقة رفيق: مرجعك إن كان، وإلا بحث بعناوينه في مصادرنا. */
-  async function resolveManga(card) {
-    if (card.ref?.startsWith('ext:')) return workFromRef(card.ref, card.title, card.cover);
-    if (root.dataset.section !== 'manga') {
-      writeSection('manga');
-      applySection('manga');
-      showHome('manga');
-    }
-    const titles = [card.title, ...(card.titles ?? [])].filter(Boolean);
-    for (const t of [...new Set(titles)].slice(0, 3)) {
-      try {
-        const { items } = await browse({ query: t, keepWestern: true });
-        const found = items.find((w) => titles.some((x) => titlesMatch(titleOf(w), x)));
-        if (found) return found;
-      } catch {
-        // المصدر ما ردّ: العنوان التالي
-      }
-    }
-    return null;
-  }
+  // ‹7› shell/experience.js: declarations that were here moved with the section above
   // الـPWA بلا رفيق (قرار المالك): لا سؤال للخادم ولا أثر في القائمة
   if (supports('rafiq')) setTimeout(() => void rafiq.check(), 2500);
 
@@ -7799,13 +3922,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
   applyExperience();
   showHome(startSection);
   dock().activate(currentPage());
-  warmed.add(startSection);
+  sectionSwitcherSection().warmed.add(startSection);
   // الأقسام الثلاثة جاهزة قبل أول تبديل: تُرسم مرة في وقت فراغ بعد الإقلاع، ثم التبديل حركة طبقة فقط
   setTimeout(() => idle(() => {
     // المحتوى الموحد يعرض واجهته هو والأقسام الثلاثة مخفية: لا تُرسم في الخلفية (#323 U-06؛ كان رسمها
     // يقع أثناء التنقل في الموحد فيهبط الرجوع إلى 13 إطارًا). تُرسم عند أول دخول للقسم (beginSection).
     if (root.dataset.content === 'unified') return;
-    for (const id of ['manga', 'anime', 'cinema']) if (!warmed.has(id)) renderSection(id);
+    for (const id of ['manga', 'anime', 'cinema']) if (!sectionSwitcherSection().warmed.has(id)) renderSection(id);
     // Built is not laid out: a hidden section gets its first style and layout at the moment of the first switch
     // (measured: one 270 ms task, 142 ms layout + 78 ms style, on cinema), the jank owners saw only on the first
     // switch on weak devices. In a later idle slot the sections stand by off-screen once so that cost is paid here.
@@ -7819,7 +3942,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   if (root.dataset.content !== 'unified') {
     if (startSection === 'anime') anime.show();
     if (startSection === 'cinema') cinema.show();
-  } else warmed.delete(startSection); // يُرسم عند أول دخول له لا في الإقلاع الموحد
+  } else sectionSwitcherSection().warmed.delete(startSection); // يُرسم عند أول دخول له لا في الإقلاع الموحد
 
   paintNotifyDots();
   refreshFriendsHero();

@@ -1,0 +1,323 @@
+// Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
+// Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { detailMarkup, mangaLook, TABBED_LOOKS } from '../manga-work.js';
+import { mountDepth } from '../depth.js';
+import { glyph, iconButton } from '../icons.js';
+import { endWorkSession, setTranslation, translationOn } from '../reader-translate.js';
+import { countMainChapters } from '../../lib/catalog.js';
+import { cachedCover, rememberCover } from '../covers.js';
+import { readTranslateSettings } from '../../lib/translate-settings.js';
+import { artRatio } from '../../lib/art.js';
+import { afterMotion, motionActive } from '../page-motion.js';
+import { imageLoadingNode } from '../image-loading.js';
+import { refsOf } from '../../lib/manga-alias-store.js';
+import { supports } from '../../lib/capabilities.js';
+import { paintWorkInsights } from '../work-insights.js';
+import { unifiedLookOn, workStyleOf } from '../appearance.js';
+import { sideDock } from '../side-dock.js';
+
+export function createWorkPage(ctx) {
+  const { CHAPTER_BATCH, STATUS_AR, bindDetailTabs, clean, closeDetailMenu, decideArt, el, genreAr, mountImage, openProfile, paintDetailMenu, paintDetailTools, paintSimilarTab, ratingFor, refreshLibraryDetail, renderChapters, renderInfo, renderSources, showPage, sync, titleOf, toast, unique, workReady } = ctx;
+  // live: art, currentPage, desktopPointer, q, state, unbindMangaDepth, workShown
+
+  /** صفحة عمل المانجا من الجهاز: لا بحث ولا مصادر؛ الفصول المحمّلة بأرقامها الأصلية. */
+  function openLocalManga(work, local) {
+    if (ctx.state.current && String(ctx.state.current.id) !== String(work.id)) endWorkSession(String(ctx.state.current.id));
+    const full = { ...work, _chapters: local.rows, _editions: [], _sources: [], _failedSources: [] };
+    ctx.state.current = full;
+    ctx.state.nextRow = null;
+    ctx.state.chapterSource = null;
+    ctx.state.chapterNewestFirst = false;
+    ctx.state.chapterShown = CHAPTER_BATCH;
+    ctx.state.chapterRange = null;
+    showPage('detail');
+    mountDetail();
+    renderDetail(full);
+    const fill = () => {
+      if (ctx.state.current !== full || ctx.currentPage() !== 'detail') return;
+      renderSources(full);
+      renderChapters(full);
+    };
+    const page = ctx.q('detail');
+    if (motionActive(page)) afterMotion(page, fill);
+    else fill();
+  }
+
+  // ‹2› stateful statements in between stay in shell.js
+  let classicDock = null;
+
+  function mountDetail() {
+    ctx.unbindMangaDepth();
+    closeDetailMenu();
+    ctx.state.marking = null;
+    const page = ctx.q('detail');
+    // «النمط الموحد» (الإعدادات): هيكل «المعرض» بلبوس unified-look.css، بلا عمق تمرير
+    const unified = unifiedLookOn();
+    const look = unified ? 'gallery' : mangaLook(workStyleOf('manga'));
+    page.dataset.look = look;
+    if (unified) page.dataset.unified = '';
+    else delete page.dataset.unified;
+    // «ويبتوني» يبني على أساس «المعرض» (data-base) ويختلف بقواعده
+    if (TABBED_LOOKS.includes(look)) page.dataset.base = 'gallery';
+    else delete page.dataset.base;
+    classicDock?.destroy();
+    classicDock = null;
+    page.innerHTML = detailMarkup(look, { glyph, iconButton });
+    ctx.state.detailLook = look;
+    // «كلاسيكي» هو صفحة Stable كما هي، وعلى الكمبيوتر كانت عمودين: الغلاف وأفعاله عمود يلتصق بالشاشة بجانب
+    // الاسم والفصول (side-dock.js). سقط الاستدعاء مع الأنماط فصار الغلاف بنصف الشاشة وما حوله فارغ؛ يُعاد له
+    // وحده، على شاشة الفأرة وحدها (قانون الكمبيوتر). الجوال واللمس: العناصر في أماكنها حرفيًا.
+    if (look === 'page' && !unified) {
+      classicDock = sideDock(
+        () => [ctx.q('detailCover'), page.querySelector('.detail-cta'), page.querySelector('.detail-quick'), ctx.q('detailProgress')],
+        { query: ctx.desktopPointer, className: 'detail-side' },
+      );
+    }
+    ctx.state.chapterQuery = '';
+    // عمق التمرير من جدول depth.js كبقية الأقسام؛ لكل نمط مانجا صفه (قرار المالك). البطل: أول مسرح في النمط
+    const stage = page.querySelector('.mw-stage, .mw-ban, .mw-resume, .detail-head');
+    ctx.unbindMangaDepth = mountDepth('manga', unified ? 'unified' : look, { hero: stage ?? page, scope: unified ? '.v35 #detail[data-look][data-unified]' : `.v35 #detail[data-look='${look}']`, styleId: 'mw-motion', prefix: 'mw', hostOf: (h) => h?.closest('#detail'), spanOf: () => stage?.offsetHeight ?? 0, active: () => ctx.currentPage() === 'detail' });
+    if (TABBED_LOOKS.includes(look)) bindDetailTabs();
+    bindChapterSearch();
+    paintDetailTools();
+  }
+
+  const lookIs = (look) => ctx.state.detailLook === look;
+
+  function bindChapterSearch() {
+    const input = ctx.q('chapterSearch');
+    if (!input) return;
+    let timer = null;
+    input.oninput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        ctx.state.chapterQuery = input.value;
+        if (ctx.state.current?._chapters) renderChapters(ctx.state.current);
+      }, 120);
+    };
+  }
+
+  /** «★ 8.4 · 201 فصلًا · 2018» (أو ثلاثة أرقام كبيرة في «الملف»). التقييم من AniList حين يُعرف. */
+  function paintStats(w) {
+    const host = ctx.q('detailStats');
+    if (!host) return;
+    const n = w._chapters ? countMainChapters(w._chapters) : Number(w.chapters) || 0;
+    // «كلاسيكي»: عدد الفصول الصحيحة كبيرًا كرقم صفحة (Stable)
+    const folio = ctx.q('detailFolio');
+    if (folio) folio.replaceChildren(el('b', null, n ? String(n) : '—'), ...(n ? [el('span', null, n === 1 ? 'فصل' : n === 2 ? 'فصلان' : n <= 10 ? 'فصول' : 'فصلًا')] : []));
+    const year = w.startDate?.year ?? null;
+    const ref = String(w.id);
+    // حقائق من عدة مصادر (lib/manga-facts.js): الحالة بالتصويت، والتقييم من AniList أو MAL؛ وما لا تقييم له
+    // يأخذ تقييم السيرفر من 5 (متوسط مستخدمي VANTARA، يبدأ 0) — لا شرطة أبدًا (قرار المالك، 9 نوفمبر)
+    const facts = ctx.state.detailFacts?.ref === ref ? ctx.state.detailFacts : null;
+    if (!facts) {
+      ctx.state.detailFacts = { ref, status: null, score: null, server: null };
+      const title = w._work?.title || w.title?.english || w.title?.romaji || titleOf(w);
+      void Promise.all([
+        import('../../lib/manga-facts.js').then((m) => m.mangaFacts({ ref, title, alStatus: w.status, alScore: w.averageScore })).catch(() => null),
+        sync.ratingsAvg?.(refsOf(ref)) ?? null,
+      ]).then(([f, srv]) => {
+        if (ctx.state.detailFacts?.ref !== ref) return;
+        Object.assign(ctx.state.detailFacts, { status: f?.status ?? null, score: f?.score ?? null, server: srv ? Number(srv.score) || 0 : 0 });
+        if (ctx.state.current && String(ctx.state.current.id) === ref) { paintStats(ctx.state.current); renderInfo(ctx.state.current); }
+      });
+    }
+    const status = facts?.status ?? w.status;
+    const fromSources = Number(w.averageScore) > 0 ? Number(w.averageScore) / 10 : ctx.state.detailScore?.ref === ref ? ctx.state.detailScore.score : null;
+    const known = fromSources ?? facts?.score ?? null;
+    const server = known == null && facts?.server != null ? facts.server : null;
+    // التقييم يُسأل عنه مرة: «جارٍ» يحجز مكانه فلا يدفع ما بجانبه حين يصل
+    const pending = !(Number(w.averageScore) > 0) && !(ctx.state.detailScore?.ref === ref && ctx.state.detailScore.done);
+    const chaptersWord = n === 1 ? 'فصل' : n === 2 ? 'فصلان' : n <= 10 ? 'فصول' : 'فصلًا';
+    const reserve = (node) => {
+      node.classList.add('mw-hold');
+      return node;
+    };
+    if (lookIs('profile')) {
+      // ثلاث خانات ثابتة دائمًا: ما لم يُعرف بعد شرطة في مكانه
+      const cell = (value, label, star = false) => {
+        const d = el('div');
+        const b = el('b');
+        if (star && value !== '—') b.innerHTML = '<span class="mw-star">★</span> ';
+        b.append(String(value));
+        d.append(b, el('small', null, label));
+        return d;
+      };
+      host.replaceChildren(
+        cell(known ? known.toFixed(1) : (server ?? 0).toFixed(1), known ? 'التقييم' : 'تقييم VANTARA من 5', true),
+        cell(n || '—', n ? chaptersWord : 'فصلًا'),
+        cell(STATUS_AR[status] ?? '—', year ? String(year) : 'الحالة'),
+      );
+    } else {
+      const parts = [];
+      {
+        const s = el('span');
+        s.innerHTML = '<span class="mw-star">★</span> ';
+        s.append(el('b', null, known ? known.toFixed(1) : (server ?? 0).toFixed(1)));
+        if (!known && server != null) s.append(' من 5');
+        parts.push(known || server != null || !pending ? s : reserve(s));
+      }
+      const c = el('span');
+      c.append(el('b', null, n ? String(n) : '000'), ` ${n ? chaptersWord : 'فصلًا'}`);
+      parts.push(n ? c : reserve(c));
+      if (year) parts.push(el('span', null, String(year)));
+      host.replaceChildren(...parts);
+    }
+    if (!(Number(w.averageScore) > 0) && ctx.state.detailScore?.ref !== ref) {
+      ctx.state.detailScore = { ref, score: null, done: false };
+      void ratingFor(w._work?.title || w.title?.english || titleOf(w)).then((rated) => {
+        if (ctx.state.detailScore?.ref !== ref) return;
+        ctx.state.detailScore.done = true;
+        if (rated?.score && !rated.adult) ctx.state.detailScore.score = rated.score;
+        if (ctx.state.current && String(ctx.state.current.id) === ref) paintStats(ctx.state.current);
+      });
+    }
+  }
+
+  /** «مانهوا · مكتمل»: نوع العمل إن عُرف بلده، وحالته؛ وإلا تصنيفه الأول. */
+  /** الحالة بعد تصويت المصادر (manga-facts) متى وصلت، وإلا ما قاله AniList. */
+  const statusOf = (w) => (ctx.state.detailFacts?.ref === String(w?.id) && ctx.state.detailFacts.status) || w?.status;
+
+  function kickerOf(w) {
+    const kind = { KR: 'مانهوا', JP: 'مانجا', CN: 'مانها' }[w.countryOfOrigin] ?? null;
+    const parts = [kind, STATUS_AR[statusOf(w)]].filter(Boolean);
+    return parts.length ? parts.join(' · ') : (w.genres || []).slice(0, 1).map(genreAr).join('');
+  }
+
+  /** القصة: هيكل ثلاثة أسطر حتى تصل النبذة، ثم النص في المساحة نفسها (لا إزاحة). */
+  function paintStory(w) {
+    const text = clean(w.description);
+    const d = ctx.q('description');
+    const more = ctx.q('moreToggle');
+    if (w.description === undefined && !text) {
+      d.innerHTML = '<span class="mw-skel-lines" aria-hidden="true"><i></i><i></i><i></i></span>';
+      d.classList.add('clamped');
+      more.hidden = false;
+      more.classList.add('mw-hold');
+      return;
+    }
+    d.textContent = text || 'لا توجد نبذة من المصدر.';
+    d.classList.add('clamped');
+    more.textContent = 'المزيد';
+    more.hidden = false;
+    // «المزيد» يحجز سطره دائمًا: يختفي بالشفافية لا من التخطيط
+    more.classList.add('mw-hold');
+    requestAnimationFrame(() => more.classList.toggle('mw-hold', d.scrollHeight <= d.clientHeight + 2));
+  }
+
+  /** العدد والتصنيف والنبذة تتحدّث مكانها، بلا إعادة الغلاف ولا قفزة. */
+  function refreshDetailMeta(w) {
+    paintStats(w);
+    const kick = ctx.q('detailKicker');
+    if (kick) kick.textContent = kickerOf(w);
+    paintStory(w);
+    renderInfo(w);
+  }
+
+  function renderDetail(w) {
+    const title = titleOf(w);
+    ctx.q('detailTitle').textContent = title;
+    ctx.q('detailTopTitle').textContent = title;
+    const kick = ctx.q('detailKicker');
+    if (kick) kick.textContent = kickerOf(w);
+    const who = ctx.q('detailWho');
+    if (who) who.textContent = unique((w.staff?.edges || []).map((e) => e.node?.name?.full).filter(Boolean)).join(' · ');
+    paintStats(w);
+    ctx.q('detailGenres').replaceChildren(...(w.genres || []).slice(0, 4).map((x) => el('span', 'mw-chip', genreAr(x))));
+
+    const cover = ctx.q('detailCover');
+    if (cover.dataset.for !== String(w.id)) {
+      cover.dataset.for = String(w.id);
+      cover.style.removeProperty('--art-bg');
+      const glow = ctx.q('detailGlow');
+      glow?.classList.remove('ready');
+      glow?.removeAttribute('src');
+      // الغلاف والبنر يُحسمان في الخفاء ثم يظهران مرة واحدة (lib/manga-art.js): AniList أولًا، والمصدر فقط إن
+      // كان أعلى جودة فعلًا. ما حُسم يُحفظ للعمل فلا يتبدل في الفتحة التالية. الهيكل حتى ذلك.
+      const banner = ctx.q('detailBanner');
+      const bannerBox = banner?.closest('.mw-ban');
+      banner?.classList.remove('ready');
+      bannerBox?.classList.remove('mw-ban--art', 'mw-ban--cover');
+      const ref = String(w.id);
+      const live = () => cover.isConnected && cover.dataset.for === ref && String(ctx.state.current?.id) === ref;
+      const paintArt = (art) => {
+        if (!live()) return;
+        // النسبة الحقيقية للغلاف المحسوم: مكانه بمقاسه بلا فراغ فوقه أو تحته ولا قص. تُحسم قبل أن تُرى الصفحة فقط:
+        // بعدها يبقى مقاسه كما ظهر (كان يتغير 12px حين يصل الغلاف متأخرًا فيتحرك كل ما تحته)، ويُعرض الغلاف كاملًا داخله
+        const ratio = artRatio(art);
+        const shown = ctx.workShown() && ctx.currentPage() === 'detail';
+        const fit = Boolean(ratio) && shown && cover.style.getPropertyValue('--art-ratio') !== ratio;
+        if (ratio && !shown) cover.style.setProperty('--art-ratio', ratio);
+        const img = new Image();
+        img.alt = '';
+        img.decoding = 'async';
+        img.classList.add('img-fade');
+        if (fit) img.classList.add('mw-fit');
+        img.onerror = () => { if (live()) void mountImage(cover, w, { final: true }); workReady(); };
+        // الغلاف المحسوم جاهز للعرض = أساس الصفحة جاهز: يبدأ الانتقال
+        img.onload = () => { if (live()) workReady(); };
+        img.src = cachedCover(art.cover) ?? art.cover;
+        // خلفية مموّهة من الفن نفسه تملأ أي فراغ حول الغلاف (نسبة الفن غير نسبة مكانه): لا قص ولا سواد
+        cover.style.setProperty('--art-bg', `url("${String(img.src).replace(/["\\\n]/g, encodeURIComponent)}")`);
+        cover.replaceChildren(img);
+        // ألواح «ويبتوني» على الكمبيوتر تأخذ الغلاف المحسوم نفسه (لا مسار غلاف ثانٍ)
+        for (const panel of document.querySelectorAll('#detail [data-wt-panel]')) panel.src = img.src;
+        for (const g of document.querySelectorAll('#detail [id="detailGlow"]')) {
+          g.onload = () => g.classList.add('ready');
+          g.src = art.cover;
+        }
+        if (banner) {
+          bannerBox?.classList.toggle('mw-ban--art', art.wide);
+          bannerBox?.classList.toggle('mw-ban--cover', !art.wide);
+          banner.onload = () => { if (live()) banner.classList.add('ready'); };
+          banner.onerror = () => { if (live() && banner.getAttribute('src') !== art.cover) { bannerBox?.classList.replace('mw-ban--art', 'mw-ban--cover'); banner.src = art.cover; } };
+          banner.src = art.banner || art.cover;
+        }
+      };
+      // القرار نفسه الذي رسمته البطاقة (lib/art.js): محسوم غالبًا قبل الفتح، فيظهر فورًا بنسبته
+      const known = ctx.art.get(ref);
+      if (known) paintArt(known);
+      else {
+        cover.replaceChildren(imageLoadingNode());
+        void decideArt(w).then((d) => {
+          if (!live()) return;
+          if (!d?.cover) { workReady(); return void mountImage(cover, w, { final: true }); }
+          rememberCover(ref, d.cover);
+          paintArt(d);
+        });
+      }
+    }
+    paintStory(w);
+    refreshLibraryDetail();
+    paintSimilarTab(w);
+    renderInfo(w);
+    const insightHost = ctx.q('detailInsights');
+    if (insightHost.dataset.ref !== String(w.id)) {
+      insightHost.dataset.ref = String(w.id);
+      insightHost.replaceChildren();
+      void paintWorkInsights(insightHost, { sync, ref: String(w.id), openProfile });
+    }
+  }
+
+  // ‹3› stateful statements in between stay in shell.js
+  /**
+   * «الترجمة العربية» في قائمة «المزيد»: تظهر فقط لعملٍ فيه فصول إنجليزية والترجمة مفعّلة في الإعدادات.
+   * مفعّلة = كل فصل إنجليزي تدخله يجهّز 30% منه بالعربي أولًا.
+   */
+  function translateAvailable(w) {
+    return Boolean(w?._chapters?.some((c) => c.lang === 'en')) && readTranslateSettings().enabled && supports('translation');
+  }
+
+  function renderTranslateToggle(w) {
+    if (ctx.state.current === w && ctx.currentPage() === 'detail') paintDetailMenu();
+  }
+
+  function toggleReadingTranslation(w) {
+    const on = !translationOn(String(w.id));
+    setTranslation(String(w.id), on);
+    renderTranslateToggle(w);
+    toast(on ? 'الترجمة أثناء القراءة شغّالة لهذا العمل' : 'الترجمة أثناء القراءة مقفلة: الإنجليزي يُعرض كما هو');
+  }
+
+  return { lookIs, mountDetail, openLocalManga, paintStats, refreshDetailMeta, renderDetail, renderTranslateToggle, statusOf, toggleReadingTranslation, translateAvailable };
+}
