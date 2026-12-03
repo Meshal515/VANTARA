@@ -1020,19 +1020,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     writeLocalCache(CURSOR_KEY, 0);
     persistMirror();
   }
-
-  /** تبديل حساب أو خروج: كل شيء يُمسح، الطابور معه — ملك الحساب السابق. */
-  function resetAll() {
-    resyncMirror();
-    queue = [];
-    quarantine = [];
-    attemptsOf.clear();
-    nextPushAt = 0;
-    overflowing = false;
-    persistQueue();
-    persistQuarantine();
-  }
-
   /**
    * Reconcile against the authoritative server, independent of the delta cursor.
    *

@@ -1296,14 +1296,7 @@ export function createCinema(deps) {
 
   // ذاكرة السيرفرات على الجهاز: ما فشل مؤخرًا يُجرَّب أخيرًا (سبعة أيام)
   const FAIL_KEY = 'vantara.cinema.serverFails.v1';
-  const STATE_RANK = { READY: 0, RESOLVING: 1 };
-  const probeRank = (r) => (r.probed === true ? 0 : r.probed === false ? 2 : 1);
   const serverKey = (r) => `${r.sourceId}|${r.server ?? r.code}`;
-  const serverName = routeDisplayName;
-  function failures(r) {
-    const f = readJson(FAIL_KEY, {})[serverKey(r)];
-    return f && Date.now() - f.at < 7 * 86_400_000 ? f.n : 0;
-  }
   function noteServer(routes) {
     const all = readJson(FAIL_KEY, {});
     for (const r of routes) {

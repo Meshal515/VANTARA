@@ -79,10 +79,6 @@ const writeJson = (key, value) => {
   }
 };
 const pad2 = (n) => String(n).padStart(2, '0');
-const dateAr = (ts) => {
-  const d = new Date(ts);
-  return `${d.getDate()} ${MONTHS_AR[d.getMonth()]} ${d.getFullYear()} - ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-};
 
 /** يضيف أنمي لـ«قائمتي» من خارج صفحته (رفيق): إضافة فقط، لا تبديل. */
 export function addToAnimeList(m) {
@@ -213,7 +209,6 @@ export function createAnime(deps) {
     b.append(fill);
     return b;
   };
-  const metaLine = (m) => [FORMAT_AR[m.format] ?? null, m.year ?? null].filter(Boolean).join(' · ');
   /**
    * يمرّر شريطًا أفقيًا حتى يتوسّطه العنصر، أفقيًا فقط. (scrollIntoView ولو
    * بـ block: 'nearest' كان يحرّك الصفحة كلها للأسفل حين يكون الشريط تحت الشاشة،
@@ -1197,13 +1192,6 @@ export function createAnime(deps) {
       play.classList.add('nudge');
     };
   }
-
-  /** تقدّم الحلقة المحفوظ (0..1) أو null. */
-  const progressOf = (point) => {
-    const r = point.record;
-    return r?.duration > 0 ? Math.min(1, Math.max(0, r.position / r.duration)) : null;
-  };
-
   /** سحب الشريط جانبًا أكثر من ثلث عرضه يُخفيه حتى تُفتح الصفحة من جديد؛ أقل من ذلك يرجع مكانه. */
   function bindDockSwipe(dock) {
     let x0 = null;
