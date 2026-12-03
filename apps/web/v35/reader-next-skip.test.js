@@ -3,10 +3,11 @@
  * فصل محمّل، فيُلحق بالتمرير بصمت ولو بعد مئات الفصول. يستخرج reach وnextOf من reader.js كما هما.
  */
 import { readFileSync } from 'node:fs';
+import { featureSource } from '../test-support/feature-source.js';
 import { expect, it } from 'vitest';
 import { neighbors } from './reader-core.js';
 
-const source = readFileSync(new URL('./reader.js', import.meta.url), 'utf8');
+const source = featureSource(new URL('./reader.js', import.meta.url));
 const code = source.slice(source.indexOf('  const reach = (row) => {'), source.indexOf('  const ref = ctx.seriesRef;'));
 const build = (sequence, local, onLine) => new Function('sequence', 'engine', 'globalThis', 'neighbors', `${code}; return nextOf;`)(
   sequence, { hasLocal: (_s, ch) => local.has(ch.url) }, { navigator: { onLine } }, neighbors);

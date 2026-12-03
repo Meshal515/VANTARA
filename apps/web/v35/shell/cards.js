@@ -1,0 +1,687 @@
+// Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
+// Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { glyph } from '../icons.js';
+import { available, describe } from '../works.js';
+import { normalizeTitle } from '../../lib/catalog.js';
+import { announceCover, cachedCover, coverCandidates, coverPreview, forgetCover, knownCover, nativeCover, rememberCover } from '../covers.js';
+import { fetchAnimeDetail } from '../../lib/anime-meta.js';
+import { fetchMangaDexIdentity, fetchMangaMatches } from '../../lib/manga-meta.js';
+import { artRatio, isLocalArt } from '../../lib/art.js';
+import { kitsuArt } from '../../lib/kitsu-art.js';
+import { blockKey } from '../../lib/adult-filter.js';
+import { isRemovedAny, removeWorkEverywhere, tagWork } from '../../lib/removed-works.js';
+import { onLongPress } from '../social-kit.js';
+import { reconcileCardNodes } from '../card-reconcile.js';
+import { imageLoadingNode, imageFallbackNode } from '../image-loading.js';
+import { ambiguousNames, learnAliases, noteAmbiguousNames, noteOfficialIds, officialIdMap } from '../../lib/manga-alias-store.js';
+import { agoAr } from '../updates-view.js';
+
+export function createCards(ctx) {
+  const { addSource, descriptorOf, el, genreAr, iAmOwner, inCollection, initialOf, libraryEntry, mountImage, openWork, playableSources, rememberWork, sheetItem, sync, titleOf, toast } = ctx;
+  // live: DEX_RETRY_MS, art, closeSheet, dexTried, nearObserver, openSheet, root
+
+  // ───────────────────────── الصور والبطاقات ─────────────────────────
+
+  const isFramedCoverHost = (node) => Boolean(
+    node?.classList && (
+      node.classList.contains('poster')
+      || node.classList.contains('up-art')
+      || node.classList.contains('mg-src__cover')
+      || node.classList.contains('uv-art')
+      || node.classList.contains('uv-rv-art')
+      || node.classList.contains('uv-door-cv')
+      || node.classList.contains('ul-art')
+      || node.classList.contains('ul-recent-art')
+      || node.classList.contains('us-art')
+      || node.classList.contains('mw-cover')
+    ),
+  );
+
+  function fallbackArt(container, label) {
+    const fill = isFramedCoverHost(container);
+    container.replaceChildren(imageFallbackNode(initialOf(label), document, { fill, title: fill ? label : '' }));
+  }
+
+  /**
+   * الصورة بعد تحميلها فقط، ومكانها هيكلٌ لامع حتى ذلك. التسابق محروس
+   * بعلامة: البطاقة المعاد استعمالها لا تعرض صورة طلبٍ قديم.
+   *
+   * الترتيب: الملف المحفوظ على الجهاز (فوري وبلا شبكة)، ثم المحرّك بترويسات
+   * المصدر (ويُحفظ)، ثم الرابط مباشرة، لكل غلاف من أغلفة نسخ العمل. والحرف
+   * الأول لا يظهر إلا إن فشل كل ذلك.
+   */
+  const nearWaiters = new Map();
+
+  // ‹2› stateful statements in between stay in shell.js
+  /**
+   * عقد نُزعت من الصفحة قبل أن تقترب (قائمة أُعيد رسمها) لا تبقى منتظرة ولا مراقبة (#311 D-016): تُكنس حين
+   * تكبر الخريطة، فتبقى محدودة بما في الصفحة فعلًا.
+   */
+  // البطاقة تطلب غلافها قبل إلحاقها بالقائمة (updates-view وinsights): كنسها في اللحظة نفسها كان يحذف بطاقات الدفعة
+  // التي لم تُلحق بعد، فيبقى هيكلها فارغًا للأبد حتى تخرج وترجع (ST1، وصور المالك 16 نوفمبر). يُكنس فقط ما بقي
+  // منزوعًا بعد مهلة: المنزوعة فعلًا من قائمة أُعيد رسمها، لا المبنية الآن.
+  const registeredAt = new WeakMap();
+
+  const DETACHED_GRACE_MS = 10_000;
+
+  const sweepDetached = (map, release) => {
+    if (map.size < 120) return;
+    const now = Date.now();
+    for (const node of [...map.keys()]) {
+      if (node.isConnected || now - (registeredAt.get(node) ?? 0) < DETACHED_GRACE_MS) continue;
+      map.delete(node); release?.(node);
+    }
+  };
+
+  function nearViewport(node) {
+    if (!ctx.nearObserver) return Promise.resolve();
+    return new Promise((resolve) => {
+      nearWaiters.get(node)?.();
+      sweepDetached(nearWaiters, (n) => ctx.nearObserver.unobserve(n));
+      registeredAt.set(node, Date.now());
+      nearWaiters.set(node, resolve);
+      ctx.nearObserver.observe(node);
+    });
+  }
+
+  // ‹3› stateful statements in between stay in shell.js
+  const failedCanonical = new Map();
+
+  let artActive = 0;
+
+  const artWaiting = [];
+
+  /** مرشحو غلاف عمل: غلاف الخادم الثابت، ثم غلاف البطاقة، ثم أغلفة نسخه من المصادر (لا البنر). */
+  function artSources(work) {
+    const id = String(work?.id ?? '');
+    const canonical = id ? sync.rows('works', (x) => x.series_ref === id)[0]?.cover_url ?? null : null;
+    const editions = work?._work?.editions ?? [];
+    const urls = [canonical, knownCover(id), work?.coverImage?.extraLarge, work?.coverImage?.large, work?._work?.thumbnailUrl, ...editions.map((e) => e.manga?.thumbnailUrl)];
+    const sourceOf = (url) => editions.find((e) => e.manga?.thumbnailUrl === url)?.sourceId ?? editions[0]?.sourceId ?? null;
+    return [...new Set(urls.filter((u) => typeof u === 'string' && u))].map((url) => ({ url, sourceId: sourceOf(url) }));
+  }
+
+  /**
+   * يحسم فن العمل مرة (ثلاثة أعمال في آنٍ على الأكثر). أغلفة المصادر بمحرّكها وترويساتها إن أمكن (ملف محفوظ
+   * على الجهاز)، والرسمي من AniList للمانجا بطلب التقييم نفسه (ثمانية عناوين في استعلام).
+   */
+  function decideArt(work) {
+    const id = String(work?.id ?? '');
+    if (!id) return Promise.resolve(null);
+    const known = ctx.art.get(id);
+    if (known?.w) return Promise.resolve(known);
+    return new Promise((resolve) => {
+      const run = async () => {
+        artActive += 1;
+        try {
+          // الرسمي (AniList) يُطلب أولًا فيسير بالتوازي مع أغلفة المصادر، لا خلفها (كان ينتظر حتى 2.5 ثانية لها)
+          const title = work?._work?.title || work?.title?.english || titleOf(work);
+          // AniList ومعه Kitsu بالهوية نفسها (رقم AniList): غلاف وبنر أعلى جودة وأخف غالبًا (lib/kitsu-art.js)
+          const official = id.startsWith('ext:') && title ? artFor(title).then(async (a) => {
+            if (!a?.id) return a;
+            const more = await Promise.race([kitsuArt(a.id), new Promise((r) => setTimeout(() => r(null), 1200))]);
+            return more ? { ...a, more: [{ cover: more.cover?.url ?? null, banner: more.banner?.url ?? null }] } : a;
+          }) : null;
+          // كل غلاف يدخل سباق «أول مقبول يفوز» لحظة وصوله (قاعدة المالك 16 نوفمبر)، لا ينتظر أبطأ الأربعة
+          const sources = artSources(work).slice(0, 4).map((c) => ({
+            url: Promise.race([nativeCover(c.url, c.sourceId), new Promise((r) => setTimeout(() => r(null), 2500))]).then((local) => local || c.url),
+            // القرار بالرابط الأصلي، والملف المحلي كاش يُقرأ بـcachedCover (CV1)
+            origin: c.url,
+            sid: c.sourceId,
+          }));
+          const wideHint = work?.wideBanner || (work?.bannerImage && work.bannerImage !== work.coverImage?.large ? work.bannerImage : null);
+          resolve(await ctx.art.decide(id, { official, sources, wideHint }));
+        } catch { resolve(null); } finally {
+          artActive -= 1;
+          artWaiting.shift()?.();
+        }
+      };
+      // ثمانية أعمال تُحسم في آنٍ: الشبكة تحمّل 30 غلافًا بالتوازي في ربع ثانية، وثلاثة فقط كانت تجعل قائمة من
+      // ثلاثين تنتظر عشر جولات متتالية
+      // 16 لا 8: كل حسم ينتظر الرسمي حتى 6 ث، وطلب AniList يجمع 20 عنوانًا، فثمانية كانت تجعل شاشة من ثلاثين غلافًا
+      // تنتظر أربع جولات متتالية (حتى 24 ثانية في «آخر التحديثات»، بلاغ المالك 16 نوفمبر)
+      if (artActive < 16) void run();
+      else artWaiting.push(run);
+    });
+  }
+
+  /** يرسم الغلاف المحسوم في حاويته بنسبته الحقيقية. `fade` لظهوره الأول فوق هيكله (لا تبديل لما ظهر). */
+  function paintDecided(container, work, d, { position = null, fade = false, onFail = null } = {}) {
+    // نسبة الغلاف المتغيرة لصفحة العمل وحدها (.mw-cover)؛ بطاقات القوائم والشبكات تبقى مقفولة 2:3 بلا قفز أثناء السكرول
+    if (container?.classList?.contains('mw-cover')) {
+      const ratio = artRatio(d);
+      if (ratio) container.style.setProperty('--art-ratio', ratio);
+    }
+    const src = cachedCover(d.cover) ?? d.cover;
+    const current = container.querySelector(':scope > img');
+    if (current?.getAttribute('src') === src) return d.cover;
+    const img = new Image();
+    img.alt = '';
+    img.decoding = fade ? 'async' : 'sync';
+    if (fade) img.classList.add('img-fade');
+    if (position) img.style.objectPosition = position;
+    // CV1/CV3: فشل الملف المحلي (قلّمه المحرّك) ← الرابط الأصلي، ويُعاد تخزينه لاحقًا. فشل الأصل لا يمحو القرار
+    // (art.failed يعدّه)، وتعرض البطاقة بديلها الآن والفتحة التالية تعيد المحاولة بالغلاف نفسه
+    img.onerror = () => {
+      if (img.getAttribute('src') !== d.cover && !isLocalArt(d.cover)) { forgetCover(d.cover); img.src = d.cover; return; }
+      ctx.art.failed(String(work?.id ?? ''));
+      onFail?.();
+    };
+    img.onload = () => ctx.art.shown(String(work?.id ?? ''));
+    img.src = src;
+    container.replaceChildren(img);
+    return d.cover;
+  }
+
+  const idOf = (work) => String(work?.id ?? '');
+
+  const animePosters = new Map();
+
+  /** ملصق أنمي بمعرّف AniList، مرة لكل أنمي في الجلسة. */
+  function animePoster(id) {
+    if (!animePosters.has(id)) {
+      // الفشل لا يُحفظ (#311 D-009): كان null يبقى طول الجلسة فلا يظهر ملصق ذلك الأنمي أبدًا
+      animePosters.set(id, fetchAnimeDetail(id).then((m) => m?.poster ?? m?.posterSmall ?? null).catch(() => null)
+        .then((url) => { if (!url) animePosters.delete(id); return url; }));
+    }
+    return animePosters.get(id);
+  }
+
+  // ‹4› stateful statements in between stay in shell.js
+  /**
+   * المسار الاحتياطي حين لا يُحسم فن (كل الروابط فشلت، أو أنمي/سينما من السجل بلا ملصق): ملف محفوظ، ثم محرّك
+   * المصدر، ثم الرابط، ثم الحرف الأول وطلب التفاصيل في الخلفية. لا يحسم قرارًا ولا يتقدم على قرار.
+   */
+  async function mountLegacy(container, work, opts, token, canonical) {
+    const fill = isFramedCoverHost(container);
+    // `late`: غلافٌ ثقيل (ميغابايتان على شبكة جوال) تجاوز المهلة لا يُرمى: يكمل
+    // تحميله ويحلّ محل الحرف أو المعاينة حين يصل
+    const tryUrl = (url, timeoutMs, late = null) =>
+      new Promise((resolve) => {
+        const img = new Image();
+        let finished = false;
+        const done = (ok) => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          resolve(ok ? img : null);
+        };
+        const timer = setTimeout(() => done(false), timeoutMs);
+        img.alt = '';
+        img.decoding = 'async';
+        img.onload = () => {
+          if (!finished) return done(true);
+          if (late && container.dataset.imageToken === token) late(img);
+        };
+        img.onerror = () => done(false);
+        img.src = url;
+      });
+    const show = (img, url, remote = url, sourceId = null) => {
+      if (id.startsWith('ext:') && canonical && remote !== canonical && failedCanonical.get(id) === canonical) {
+        sync.enqueue('work.cover.repair', { seriesRef: id, expectedCover: canonical, coverUrl: remote, sourceId });
+      }
+      if (opts.position) img.style.objectPosition = opts.position;
+      container.replaceChildren(img);
+      // بطاقات أخرى للعمل نفسه بقيت بحرفه (فشلت قبل أن يُعرف): تأخذه الآن
+      for (const [other, waiting] of waitingCovers) {
+        if (other === container || String(waiting.id) !== id) continue;
+        waitingCovers.delete(other);
+        if (other.isConnected) void mountImage(other, waiting);
+      }
+      return url;
+    };
+    // الغلاف المعروف لهذا العمل أولًا (من أي شاشة عرفته)، ثم وصف الخادم، ثم القائمة
+    const id = String(work?.id ?? '');
+    const serverCover = id ? sync.rows('works', (x) => x.series_ref === id)[0]?.cover_url : null;
+    const seen = new Set();
+    const candidates = [
+      ...[serverCover, knownCover(id)].filter(Boolean).map((url) => ({ url, sourceId: work?._work?.editions?.find((e) => e.manga?.thumbnailUrl === url)?.sourceId ?? sync.rows('works', (x) => x.series_ref === id)[0]?.source_id ?? work?._work?.editions?.[0]?.sourceId ?? null })),
+      ...coverCandidates(work),
+    ].filter((c) => !seen.has(c.url) && seen.add(c.url));
+    // أنمي من المجلس أو الحضور بلا غلاف محفوظ: ملصقه من AniList
+    if (!candidates.length && id.startsWith('anime:')) {
+      const poster = await animePoster(id.slice('anime:'.length));
+      if (container.dataset.imageToken !== token) return null;
+      if (poster) candidates.push({ url: poster, sourceId: null });
+    }
+    // المحفوظ أولًا وبلا هيكل لامع: الغلاف الذي رأيته أمس يظهر كما هو
+    for (const { url, sourceId } of candidates) {
+      const local = cachedCover(url);
+      if (!local) continue;
+      const img = await tryUrl(local, 2500);
+      if (container.dataset.imageToken !== token) return null;
+      if (img) {
+        rememberCover(id, url);
+        return show(img, local, url, sourceId);
+      }
+      forgetCover(url);
+    }
+    container.replaceChildren(imageLoadingNode(document, { fill }));
+    // ما لم يُحفظ بعد يُجلب حين يقترب من الشاشة: الظاهر أولًا، والشبكة لا
+    // تنشغل بستين غلافًا في آخر الصفحة قبل الذي أمامك
+    await nearViewport(container);
+    if (container.dataset.imageToken !== token) return null;
+    // مصدرٌ يعرض مصغّرًا خفيفًا لغلافه الكبير: يظهر فورًا والكبير يحلّ محله
+    let previewShown = false;
+    const preview = candidates.map((c) => coverPreview(c.url)).find(Boolean);
+    // صفحة العمل (`final`): لا معاينة صغيرة يحلّ محلها الكبير أمام العين؛ الهيكل حتى يصل النهائي
+    if (preview && !opts.final) {
+      const small = await tryUrl(preview, 3000);
+      if (container.dataset.imageToken !== token) return null;
+      if (small) {
+        if (opts.position) small.style.objectPosition = opts.position;
+        container.replaceChildren(small);
+        previewShown = true;
+      }
+    }
+    for (const { url, sourceId } of candidates) {
+      const saved = await nativeCover(url, sourceId);
+      if (container.dataset.imageToken !== token) return null;
+      const late = (img) => {
+        if (opts.final) img.classList.add('img-fade');
+        rememberCover(id, url);
+        show(img, img.src, url, sourceId);
+      };
+      const img = (saved && (await tryUrl(saved, 4000))) || (await tryUrl(url, 4500, late));
+      if (container.dataset.imageToken !== token) return null;
+      if (img) {
+        // من الشبكة: يظهر بتلاشٍ واحد فوق الهيكل (المحفوظ والمعروف يظهران فورًا بلا حركة)
+        if (opts.final) img.classList.add('img-fade');
+        rememberCover(id, url);
+        return show(img, img.src, url, sourceId);
+      }
+      if (url === canonical) failedCanonical.set(id, canonical);
+    }
+    if (container.dataset.imageToken !== token) return null;
+    // كل نسخ العمل فشلت: الغلاف الرسمي بالاسم (AniList ثم Kitsu برقمه) قبل الحرف (بلاغ المالك 16 نوفمبر: «المصدر
+    // عنده غلاف، وخلّ مصادر احتياطية كثيرة»). الحرف آخر شيء، والمحاولات الخلفية تكمل بعده.
+    if (!id.startsWith('anime:') && !id.startsWith('cinema:')) {
+      const official = await officialCover(work);
+      if (container.dataset.imageToken !== token) return null;
+      const img = official && !seen.has(official) ? await tryUrl(official, 5000) : null;
+      if (container.dataset.imageToken !== token) return null;
+      if (img) {
+        if (opts.final) img.classList.add('img-fade');
+        rememberCover(id, official);
+        return show(img, official, official, null);
+      }
+    }
+    if (!previewShown) fallbackArt(container, titleOf(work));
+    // لا فراغ دائم: الغلاف يُطلب من تفاصيل العمل في الخلفية، والبطاقة تُعاد حين يصل
+    waitCover(container, work);
+    resolveCoverLater(work);
+    retryCoverLater(container, work, token);
+    return null;
+  }
+
+  /**
+   * لم يصل أي غلاف (طلب المالك 16 نوفمبر): مهلة الغلاف الواحد (6 ث في المحرّك) لا تنهي البحث. المرشحون كلهم يُعاد
+   * تجريبهم في الخلفية بعد COVER_RETRY_MS، ما دامت البطاقة نفسها في الصفحة وما زالت بحرفها، والأول الذي يصل يثبت
+   * (قاعدة «أول غلاف يفوز»). محدود لكل عمل في الجلسة فلا يُستنزف موقع رافض.
+   */
+  const coverRetries = new Map();
+
+  /** مواعيد إعادة تجريب غلاف لم يصل: بعد 15 ثانية، ثم دقيقة، ثم 5 دقائق. */
+  const COVER_RETRY_MS = [15_000, 60_000, 300_000];
+
+  function retryCoverLater(container, work, token) {
+    const id = idOf(work);
+    if (!id) return;
+    const n = coverRetries.get(id) ?? 0;
+    if (n >= COVER_RETRY_MS.length) return;
+    coverRetries.set(id, n + 1);
+    setTimeout(() => {
+      if (!container.isConnected || container.dataset.imageToken !== token || container.querySelector(':scope > img')) return;
+      void mountImage(container, work);
+    }, COVER_RETRY_MS[n]);
+  }
+
+  /** الغلاف الرسمي بعنوان العمل: AniList، ثم Kitsu برقم AniList نفسه. null إن لم يُعرف خلال 6 ثوانٍ. */
+  async function officialCover(work) {
+    const title = work?._work?.title || work?.title?.english || titleOf(work);
+    if (!title) return null;
+    const timeout = (ms) => new Promise((r) => setTimeout(() => r(null), ms));
+    const a = await Promise.race([artFor(title), timeout(6000)]).catch(() => null);
+    if (a?.cover) return a.cover;
+    if (!a?.id) return null;
+    const k = await Promise.race([kitsuArt(a.id), timeout(3000)]).catch(() => null);
+    return k?.cover?.url ?? null;
+  }
+
+  /** بطاقات بلا غلاف تنتظر معرفته. محدودة: المنزوعة تُكنس حين تُضاف غيرها (#311 D-006). */
+  const waitingCovers = new Map();
+
+  const waitCover = (container, work) => { sweepDetached(waitingCovers); registeredAt.set(container, Date.now()); waitingCovers.set(container, work); };
+
+  // ‹5› stateful statements in between stay in shell.js
+  const coverTried = new Map();
+
+  let coverActive = 0;
+
+  const coverWaiting = [];
+
+  /** تفاصيل العمل من أوثق نسخة تحمل غلافه غالبًا. مرتين في آنٍ، ومرة لكل عمل كل عشر دقائق. */
+  function resolveCoverLater(work) {
+    const id = String(work?.id ?? '');
+    if (!id || !id.startsWith('ext:') || !available()) return;
+    if (Date.now() - (coverTried.get(id) ?? 0) < 10 * 60_000) return;
+    coverTried.set(id, Date.now());
+    const run = async () => {
+      coverActive += 1;
+      try {
+        const full = await describe(work);
+        const url = full?._work?.thumbnailUrl || full?.coverImage?.large || null;
+        if (url) {
+          rememberWork({ ...full, _work: { ...full._work, thumbnailUrl: url } });
+          announceCover(id, url);
+          for (const [container, waiting] of waitingCovers) {
+            if (String(waiting.id) === id && container.isConnected) { waitingCovers.delete(container); void mountImage(container, { ...full, id }); }
+          }
+        }
+      } catch {
+        // المصدر ما ردّ: يُعاد بعد عشر دقائق عند أول ظهور للبطاقة
+      } finally {
+        coverActive -= 1;
+        coverWaiting.shift()?.();
+      }
+    };
+    if (coverActive < 2) void run();
+    else coverWaiting.push(run);
+  }
+
+  const ratingPromises = new Map();
+
+  const ratingQueue = [];
+
+  let ratingTimer = null;
+
+  // التقييم والفن الرسمي من طلب AniList نفسه (ثمانية عناوين في استعلام): artFor لا يكلّف طلبًا إضافيًا
+  const artPromises = new Map();
+
+  function matchFor(title) {
+    if (!ratingPromises.has(title)) {
+      let resolveArtOf;
+      artPromises.set(title, new Promise((r) => { resolveArtOf = r; }));
+      ratingPromises.set(title, new Promise((resolve) => {
+        ratingQueue.push({ title, resolve, resolveArt: resolveArtOf });
+        ratingTimer ??= setTimeout(flushRatings, 50);
+      }));
+    }
+  }
+
+  function ratingFor(title) {
+    matchFor(title);
+    return ratingPromises.get(title);
+  }
+
+  function artFor(title) {
+    matchFor(title);
+    return artPromises.get(title);
+  }
+
+  /**
+   * تغطية المرساة (مهمة التكرار، 22 نوفمبر): كانت هوية AniList تُتعلَّم لعنوان البطاقة وحده، فنسخها بأسماء أخرى (روماجي،
+   * عربي) تبقى بلا رقم ولا تجتمع في القوائم التالية. أسماء نسخ البطاقة الظاهرة تدخل الدفعة نفسها (20 عنوانًا للطلب)،
+   * إلا ما عُرف رقمه أو غموضه من قبل، وأربعة على الأكثر للبطاقة.
+   */
+  function learnEditionIdentities(work) {
+    const known = officialIdMap();
+    const shared = ambiguousNames();
+    const titles = [...new Set((work?._work?.editions ?? []).map((e) => e?.manga?.title).filter((t) => typeof t === 'string' && t.trim()))];
+    let queued = 0;
+    for (const title of titles) {
+      const key = normalizeTitle(title);
+      if (!key || known.has(key) || shared.has(key) || ratingPromises.has(title)) continue;
+      // الاسم العربي لا يعرفه AniList: هويته من MangaDex (links.al) بطابور هادئ
+      if (/[؀-ۿ]/.test(title)) { queueDexIdentity(title, key); continue; }
+      matchFor(title);
+      if (++queued >= 4) break;
+    }
+  }
+
+  // MangaDex: حدّه خمسة طلبات في الثانية للجميع. طلب كل 400ms، والاسم يُسأل مرة كل أسبوعين على الجهاز
+  const DEX_TRIED_KEY = 'vantara.mangadex.arabicIdentity.v1';
+
+  // ‹6› stateful statements in between stay in shell.js
+  const dexQueue = new Map();
+
+  let dexRunning = false;
+
+  function queueDexIdentity(title, key) {
+    if (dexQueue.has(key) || Date.now() - (ctx.dexTried[key] ?? 0) < ctx.DEX_RETRY_MS || dexQueue.size >= 40) return;
+    dexQueue.set(key, title);
+    void runDexIdentity();
+  }
+
+  async function runDexIdentity() {
+    if (dexRunning) return;
+    dexRunning = true;
+    try {
+      for (const [key, title] of dexQueue) {
+        dexQueue.delete(key);
+        const identity = await fetchMangaDexIdentity(title).catch(() => null);
+        ctx.dexTried[key] = Date.now();
+        if (identity) { noteOfficialIds([[key, identity.id]]); learnAliases(key, identity.names); }
+        try { localStorage.setItem(DEX_TRIED_KEY, JSON.stringify(Object.fromEntries(Object.entries(ctx.dexTried).slice(-3000)))); } catch { /* تخزين ممتلئ */ }
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    } finally {
+      dexRunning = false;
+    }
+  }
+
+  // مطابقة AniList (التقييم والغلاف والبنر الرسمي) لكل ما ظهر من أعمال في طلب واحد: 20 عنوانًا في الطلب وطلبان في
+  // آنٍ على الأكثر، بلا انتظار بين الدفعات. القياس الحي: 30 عنوانًا بطلب واحد 170ms، وبدفعات 8 ينتظر بينها 750ms
+  // كانت 2.7 ثانية، فتنتظر أغلفة القائمة كلها خلفها.
+  const MATCH_BATCH = 20;
+
+  let ratingInFlight = 0;
+
+  async function flushRatings() {
+    ratingTimer = null;
+    if (ratingInFlight >= 2) return;
+    const batch = ratingQueue.splice(0, MATCH_BATCH);
+    if (!batch.length) return;
+    ratingInFlight += 1;
+    if (ratingQueue.length) ratingTimer = setTimeout(flushRatings, 0);
+    try {
+      const matches = await fetchMangaMatches(batch.map((b) => b.title));
+      batch.forEach(({ title, resolve, resolveArt }) => { resolve(matches.get(title)?.rating ?? null); resolveArt(matches.get(title)?.art ?? null); });
+      // الهوية الرسمية المؤكدة تُتعلَّم (ID1، ID2): المعرّف دليل دمج، وأسماء AniList البديلة أسماء للعمل نفسه. تُستعمل في بناء
+      // الفهرس التالي لا في البطاقات الظاهرة الآن (لا يتبدل شيء تحت عينك). الحارسان في matchMangaIdentity وفي الدمج نفسه
+      const learnedIds = [];
+      // اسم لأكثر من عمل في AniList: لا يُدمج به بين مصدرين بعد الآن (canonicalIndex: ambiguous)
+      const ambiguousKeys = batch.filter(({ title }) => matches.get(title)?.ambiguous).map(({ title }) => normalizeTitle(title)).filter(Boolean);
+      if (ambiguousKeys.length) noteAmbiguousNames(ambiguousKeys);
+      for (const { title } of batch) {
+        const identity = matches.get(title)?.identity;
+        if (!identity) continue;
+        const key = normalizeTitle(title);
+        learnedIds.push([key, identity.id]);
+        learnAliases(key, identity.names);
+      }
+      if (learnedIds.length) noteOfficialIds(learnedIds);
+    } catch {
+      batch.forEach(({ title, resolve, resolveArt }) => { ratingPromises.delete(title); artPromises.delete(title); resolve(null); resolveArt(null); });
+    } finally {
+      ratingInFlight -= 1;
+    }
+    if (ratingQueue.length) ratingTimer ??= setTimeout(flushRatings, 0);
+  }
+
+  /**
+   * «حذف العمل» (المالك وحده): يُحذف من التطبيق كله عند الجميع — الرئيسيات والقوائم والبحث وآخر التحديثات —
+   * ولا يُفتح، ويبقى في أرشيف المالك لإعادته. غير المالك لا يرى الخيار ولا يعرف أن عملًا حُذف.
+   */
+  function deleteWork(work) {
+    if (!iAmOwner()) return;
+    const keys = [work._work?.key, ...(work._work?.keys ?? []), String(work.id)].filter(Boolean);
+    const cover = work.coverUrl ?? work.cover ?? work._work?.thumbnailUrl ?? null;
+    if (!removeWorkEverywhere(sync, { key: String(work.id), kind: 'manga', keys, title: titleOf(work), cover })) return toast('ما قدرنا نحذف العمل، جرّب بعد لحظة');
+    for (const node of ctx.root.querySelectorAll('.work-card')) if (node._work && (String(node._work.id) === String(work.id) || keys.includes(node._work._work?.key))) node.remove();
+    toast('حُذف العمل من التطبيق — تلقاه في الإعدادات › أرشيف الأعمال المحذوفة');
+  }
+
+  function openCardActions(work) {
+    const ref = String(work.id);
+    ctx.openSheet((body) => {
+      const title = el('h3', null, titleOf(work));
+      title.dir = 'auto';
+      body.append(title);
+      body.append(
+        sheetItem('library', libraryEntry(ref)?.row ? 'في المكتبة' : 'أضف إلى المكتبة', () => {
+          ctx.closeSheet();
+          if (!libraryEntry(ref)?.row) { sync.enqueue('library.add', descriptorOf(work)); toast('أضيف إلى مكتبتك'); }
+          else toast('العمل في مكتبتك');
+        }, { pressed: !!libraryEntry(ref)?.row }),
+        sheetItem('clock', inCollection('read_later', ref) ? 'في أقرأ لاحقًا' : 'اقرأ لاحقًا', () => {
+          ctx.closeSheet();
+          if (!inCollection('read_later', ref)) { sync.enqueue('readLater.set', { ...descriptorOf(work), member: true }); toast('في «أقرأ لاحقًا»'); }
+          else toast('العمل في «أقرأ لاحقًا»');
+        }, { pressed: inCollection('read_later', ref) }),
+        ...(iAmOwner() ? [sheetItem('trash', 'حذف العمل', () => {
+          ctx.closeSheet();
+          deleteWork(work);
+        }, { danger: true })] : []),
+      );
+    }, { tone: 'manga' });
+  }
+
+  /**
+   * بطاقة حُجبت بعد ظهورها (AF2): تُخفى في مكانها بـvisibility ولا تُزال، فلا تقفز الشبكة تحت الإصبع؛ وتختفي فعلًا
+   * في الرسم التالي للقائمة لأن مفتاحها محجوب. inert يُخرجها من اللمس والتركيز وقارئ الشاشة.
+   */
+  function hideBlockedCard(a) {
+    a.dataset.blocked = '';
+    a.inert = true;
+    a.setAttribute('aria-hidden', 'true');
+    a.onclick = null;
+  }
+
+  function card(work, { meta } = {}) {
+    const a = el('article', 'work-card');
+    // محذوف من التطبيق: لا بطاقة في أي قائمة (المكتبة والسجل لا يمران من فلتر البحث)
+    if (isRemovedAny([String(work?.id ?? ''), work?._work?.key, ...(work?._work?.keys ?? [])].filter(Boolean))) { a.hidden = true; a.style.display = 'none'; return a; }
+    a.dataset.workId = String(work.id);
+    tagWork(a, String(work.id), work?._work?.key, work?._work?.keys ?? []);
+    a._work = work;
+    a.tabIndex = 0;
+    a.setAttribute('role', 'link');
+    a.setAttribute('aria-label', `${titleOf(work)}، اضغط مطولًا لخيارات المكتبة`);
+    // الغلاف غلافٌ فقط؛ التقييم تحت العنوان، والفصول في صفحة العمل.
+    const frame = el('div', 'work-card-frame');
+    const p = el('div', 'poster');
+    const score = el('span', 'work-score');
+    score.hidden = true;
+    frame.append(p);
+    const t = el('div', 'work-title', titleOf(work));
+    t.dir = 'auto';
+    const m = el('div', 'work-meta');
+    setMeta(m, meta ?? latestLabel(work));
+    const facts = el('div', 'work-facts');
+    facts.append(score);
+    // عمل بلا نسخة عربية: وسم لغته بصدق («إنجليزي»، «ياباني»…)؛ العربي بلا وسم (قرار المالك، 16 نوفمبر)
+    if (work.foreignLang) facts.append(el('span', 'work-lang', work.foreignLang));
+    void mountImage(p, work);
+    a.append(frame, t, m, facts);
+    if (work._viewAt) a.append(el('div', 'work-when', `آخر قراءة ${agoAr(work._viewAt)}`));
+    onLongPress(a, () => openCardActions(a._work));
+    void nearViewport(a).then(async () => {
+      if (!a.isConnected) return;
+      learnEditionIdentities(work);
+      void ratingFor(work._work?.title || work.title?.english || titleOf(work)).then((rated) => {
+        if (!a.isConnected || !rated) return;
+        // AniList يعرف العمل للكبار (هنتاي، إيتشي…): يُحجب ويختفي من هنا ومن كل قائمة بعدها
+        if (rated.adult) { for (const k of [work._work?.key, ...(work._work?.keys ?? [])]) blockKey(k); hideBlockedCard(a); return; }
+        score.innerHTML = `${glyph('star', { size: 11, filled: true })}<b>${rated.score.toFixed(1)}</b>`;
+        score.title = `تقييم AniList: ${rated.score.toFixed(1)} من 10`;
+        score.setAttribute('aria-label', score.title);
+        score.hidden = false;
+      });
+    });
+    a.onclick = () => void openWork(a._work);
+    a.onkeydown = (e) => {
+      if (e.key === 'Enter' && e.target === a) void openWork(a._work);
+      if ((e.key === ' ' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && e.target === a) {
+        e.preventDefault();
+        openCardActions(a._work);
+      }
+    };
+    return a;
+  }
+
+  /** «الفصل 401 · قبل ساعتين»: الوقت من ذاكرة VANTARA حين يكون الحدث منها. */
+  function latestLabel(work) {
+    const recent = work._latestChapter;
+    if (!recent) return work._viewLabel ?? (work.genres || []).slice(0, 2).map(genreAr).join('، ');
+    const n = Number(recent.chapterNumber);
+    const label = Number.isFinite(n) && n >= 0 ? `الفصل ${n}` : String(recent.name ?? '').slice(0, 44);
+    // عدة فصول نزلت للعمل: بطاقة واحدة ورقم خفيف بعددها
+    const more = work._newCount > 1 ? ` +${work._newCount - 1}` : '';
+    const when = work._updatePublishedAt > 0 ? agoAr(work._updateAt) : `رُصد ${agoAr(work._updateAt)}`;
+    return work._updateAt ? `${label}${more} · ${when}` : label + more;
+  }
+
+  /** «الفصل 121 · قبل ساعة»: جزآن، فيصفّهما كل قسم كما صُمّم (سطر واحد أو الفصل يمينًا والوقت يسارًا). */
+  function setMeta(node, label) {
+    const text = String(label ?? '');
+    if (node.dataset.label === text) return;
+    node.dataset.label = text;
+    const i = text.indexOf(' · ');
+    if (i < 0) { node.textContent = text; return; }
+    node.replaceChildren(el('span', 'work-meta-main', text.slice(0, i)), el('span', 'work-meta-when', text.slice(i + 3)));
+  }
+
+  function reconcileCards(target, items) {
+    reconcileCardNodes(target, items, card, (node, work) => {
+      node._work = work;
+      const meta = node.querySelector('.work-meta');
+      if (meta) setMeta(meta, latestLabel(work));
+    });
+  }
+
+  const renderStrip = (target, items) => reconcileCards(target, items.slice(0, Number(target.dataset.limit) || 14));
+
+  const renderGrid = (target, items) => reconcileCards(target, items);
+
+  const skeletonCards = (n) =>
+    Array.from({ length: n }, () => {
+      const x = el('div', 'work-card');
+      x.setAttribute('aria-hidden', 'true');
+      x.innerHTML = '<div class="poster"><div class="skeleton"></div></div><span class="skeleton-line"></span><span class="skeleton-line"></span>';
+      return x;
+    });
+
+  /** حالة فارغة: رمز الموقف لا شعار التطبيق، وجملة تقول ما العمل. */
+  function emptyState(target, { icon = 'library', title, text, action, error = false }) {
+    const box = el('div', `empty${error ? ' empty--error' : ''}`);
+    const inner = el('div');
+    inner.innerHTML = `<div class="empty-art">${glyph(icon)}</div>`;
+    inner.append(el('h3', null, title));
+    if (text) inner.append(el('p', null, text));
+    if (action) {
+      const b = el('button', 'btn btn-secondary', action.label);
+      b.type = 'button';
+      if (action.icon) b.insertAdjacentHTML('afterbegin', glyph(action.icon));
+      b.onclick = action.run;
+      inner.append(b);
+    }
+    box.append(inner);
+    target.replaceChildren(box);
+  }
+
+  // ‹7› stateful statements in between stay in shell.js
+  /** «أضف مصدرًا لتقرأ»: مكان قائمة فارغة سببها أن الحساب بلا مصادر مانجا، لا عطل مصدر. */
+  async function showAddMangaSource(target) {
+    if ((await playableSources('manga')) !== 0) return false;
+    emptyState(target, {
+      icon: 'layers',
+      title: 'أضف مصدرًا لتقرأ',
+      text: 'الأعمال تظهر من الكتالوج، والقراءة من مصادر تضيفها أنت.',
+      action: { label: 'أضف مصدرًا', icon: 'plus', run: addSource },
+    });
+    return true;
+  }
+
+  return { DEX_TRIED_KEY, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy, nearViewport, nearWaiters, paintDecided, ratingFor, renderGrid, renderStrip, showAddMangaSource, skeletonCards, waitingCovers };
+}

@@ -1,0 +1,149 @@
+// Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
+// Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { pinPad } from '../../screens/pin-pad.js';
+
+export function createAccountSecurity(ctx) {
+  const { deps, el, sync, toast } = ctx;
+  // live: me, scrollRestore, scrollRestoreCleanup
+
+  // ───────────────────────── PIN وحذف الحساب ─────────────────────────
+
+  /** ردّ الخادم بلغة لوحة PIN. */
+  const padResult = (out) => {
+    if (out.ok) return { ok: true };
+    const error = out.data?.error ?? 'other';
+    const message = error === 'bad_pin' ? 'الرمز أرقام فقط: 4 أو 6' : error === 'pin_wrong' ? 'رمز غير صحيح' : error === 'pin_locked' ? undefined : 'تعذّر الحفظ. حاول مرة ثانية';
+    return { error, retryAt: out.data?.retryAt ?? null, message };
+  };
+
+  const pinFace = () => {
+    const profile = sync.rows('profiles', (p) => p.user_id === ctx.me())[0];
+    const name = profile?.display_name || sync.user?.displayName || '';
+    return { avatar: profile?.avatar_key ?? null, initial: [...name][0] || '؟' };
+  };
+
+  // ‹2› stateful statements in between stay in shell.js
+  /** الرمز الحالي أولًا (يُحسب من محاولات القفل كأي إدخال)، ثم الجديد. */
+  function askCurrentPin(title, then) {
+    pinPad({
+      mode: 'enter',
+      digits: sync.user?.pinDigits,
+      title,
+      subtitle: 'اكتب رمزك الحالي',
+      ...pinFace(),
+      submit: async (pin) => {
+        try {
+          await sync.unlock(pin);
+          setTimeout(() => then(pin), 200);
+          return { ok: true };
+        } catch (error) {
+          if (error?.code === 'pin_wrong' || error?.code === 'pin_locked') return { error: error.code, retryAt: error.retryAt };
+          return { error: error?.status ? 'other' : 'network', message: 'تعذّر التحقق. حاول مرة ثانية' };
+        }
+      },
+    });
+  }
+
+  // ‹3› stateful statements in between stay in shell.js
+  /**
+   * «جارٍ حذف الحساب من السيرفر»: الحساب على الخادم PENDING_DELETE — لا شيء
+   * مُسح بعد ولا اسمه تحرر. عشر ثوانٍ وزر تراجع يعيده ACTIVE فورًا؛ بعدها فقط
+   * يبدأ المسح النهائي. ولو أُغلق التطبيق في المنتصف يكمله الخادم وحده.
+   */
+  function showDeleting(graceMs = 10_000) {
+    const SECONDS = Math.max(1, Math.round(graceMs / 1000));
+    const wrap = el('div', 'vdel');
+    wrap.setAttribute('role', 'alertdialog');
+    wrap.setAttribute('aria-modal', 'true');
+    const box = el('div');
+    const ring = el('div', 'vdel__ring');
+    const count = el('div', 'vdel__count', String(SECONDS));
+    const title = el('h2', 'vdel__title', 'جارٍ حذف الحساب من السيرفر');
+    const text = el('p', 'vdel__text', 'تقدر تتراجع قبل ما يخلص العدّ.');
+    const undo = el('button', 'vdel__undo', 'تراجع');
+    undo.type = 'button';
+    box.append(ring, count, title, text, undo);
+    wrap.append(box);
+    document.body.append(wrap);
+    const start = performance.now();
+    let raf = 0;
+    let done = false;
+    const tick = () => {
+      const left = Math.max(0, SECONDS * 1000 - (performance.now() - start));
+      ring.style.setProperty('--p', String(left / (SECONDS * 1000)));
+      count.textContent = String(Math.ceil(left / 1000));
+      if (left <= 0) return void finish();
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    async function finish() {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      undo.hidden = true;
+      title.textContent = 'نحذف حسابك…';
+      text.textContent = '';
+      await sync.commitDeletion().catch(() => {});
+      wrap.remove();
+      deps.switchAccount();
+    }
+    undo.onclick = async () => {
+      if (done) return;
+      cancelAnimationFrame(raf);
+      undo.disabled = true;
+      undo.textContent = 'نرجّع حسابك…';
+      const out = await sync.restoreAccount().catch(() => ({ ok: false }));
+      if (out.ok && out.data?.restored) {
+        done = true;
+        wrap.remove();
+        toast('رجع حسابك كما كان');
+        return;
+      }
+      text.textContent = 'ما قدرنا نتراجع: فات الوقت أو انقطع النت.';
+      void finish();
+    };
+  }
+
+  // ‹4› stateful statements in between stay in shell.js
+  const MAIN_PAGES = ['home', 'library', 'discover', 'majlis'];
+
+  // ‹5› stateful statements in between stay in shell.js
+  // موضع التمرير لكل صفحة غادرها المستخدم إلى أخرى: الرجوع يعيده حيث كان (الصفحة نفسها باقية
+  // في الذاكرة بعناصرها المحمّلة وفلاترها؛ كان showPage يصعد للأعلى دائمًا فيضيع المكان)
+  const scrollOf = new Map();
+
+  // ‹6› stateful statements in between stay in shell.js
+  function restoreScroll(top) {
+    ctx.scrollRestoreCleanup?.();
+    const run = ++ctx.scrollRestore;
+    window.scrollTo({ top, behavior: 'instant' });
+    // صفحة تُرسم بعد الإظهار (المكتبة، الرئيسية): نعيد المحاولة حين يكتمل طولها، ما لم يلمس المستخدم
+    let touched = false;
+    const timers = [];
+    const cleanup = () => {
+      removeEventListener('touchstart', stop);
+      removeEventListener('wheel', stop);
+      for (const timer of timers) if (typeof timer?.disconnect === 'function') timer.disconnect(); else clearTimeout(timer);
+      if (ctx.scrollRestoreCleanup === cleanup) ctx.scrollRestoreCleanup = null;
+    };
+    const stop = () => { touched = true; cleanup(); };
+    ctx.scrollRestoreCleanup = cleanup;
+    addEventListener('touchstart', stop, { once: true, passive: true });
+    addEventListener('wheel', stop, { once: true, passive: true });
+    // NV2: الاستعادة حين يكتمل طول الصفحة لا بعد 400ms ثابتة: محتوى يصل متأخرًا (الشبكة، الصور) كان يتركك في الأعلى.
+    // تتبع تغيّر الطول حتى تبلغ الموضع أو 3 ثوانٍ، وتتوقف فور لمسة أو عجلة من المستخدم
+    const settle = () => {
+      if (run !== ctx.scrollRestore || touched) return cleanup();
+      if (Math.abs(window.scrollY - top) >= 2 && document.documentElement.scrollHeight >= top + innerHeight - 2) window.scrollTo({ top, behavior: 'instant' });
+    };
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(settle) : null;
+    ro?.observe(document.documentElement);
+    if (ro) timers.push({ disconnect: () => ro.disconnect() });
+    for (const wait of [0, 120, 400, 1000, 3000]) timers.push(setTimeout(() => {
+      settle();
+      if (wait === 3000) cleanup();
+    }, wait));
+  }
+
+  return { MAIN_PAGES, askCurrentPin, padResult, pinFace, restoreScroll, scrollOf, showDeleting };
+}

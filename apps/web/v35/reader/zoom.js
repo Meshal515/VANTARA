@@ -1,0 +1,59 @@
+// Extracted from reader.js (openSmartReader) by tools/agent/module-split.mjs factory.
+// Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
+import { zoomAround } from '../reader-zoom.js';
+
+export function createReaderZoom($ctx) {
+  // live: q
+
+  // ── التكبير (من الإعدادات فقط) ──
+
+  // التكبير: الصفحة تبدأ من مكانها على الشاشة بلا قفزة، وتكبر وتصغر حول موضع الإصبعين، وتتحرك معهما،
+  // والسحب بإصبع لا يُخرجها من الشاشة (reader-zoom.js). كان يكبّر الصورة حول مركزها ويبدأ من نسخة في وسط الشاشة.
+  const zoom = { scale: 1, t: { x: 0, y: 0 }, base: null, view: null, pinch: null, pan: null };
+
+  const layerPoint = (x, y) => { const r = $ctx.q('rdZoom').getBoundingClientRect(); return { x: x - r.left, y: y - r.top }; };
+
+  const midOf = (t) => layerPoint((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+
+  function openZoom(frame, cx, cy, scale = 1) {
+    const img = frame.querySelector('img');
+    if (!img) return false;
+    const z = $ctx.q('rdZoom');
+    const zi = $ctx.q('rdZoomImg');
+    zi.src = img.src;
+    z.hidden = false;
+    const layer = z.getBoundingClientRect();
+    const r = img.getBoundingClientRect();
+    zoom.base = { left: r.left - layer.left, top: r.top - layer.top, width: r.width, height: r.height };
+    zoom.view = { left: 0, top: 0, width: layer.width, height: layer.height };
+    Object.assign(zi.style, { left: `${zoom.base.left}px`, top: `${zoom.base.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    zoom.scale = 1;
+    zoom.t = { x: 0, y: 0 };
+    if (scale !== 1) {
+      const p = layerPoint(cx, cy);
+      Object.assign(zoom, zoomAround({ base: zoom.base, scale: 1, t: zoom.t, from: p, to: p, ratio: scale }));
+    }
+    paintZoom();
+    return true;
+  }
+
+  function closeZoom() {
+    const z = $ctx.q('rdZoom');
+    if (z.hidden) return false;
+    z.hidden = true;
+    zoom.scale = 1;
+    zoom.pinch = null;
+    zoom.pan = null;
+    zoom.tap = null;
+    zoom.lastTap = null;
+    return true;
+  }
+
+  function paintZoom() {
+    $ctx.q('rdZoomImg').style.transform = `translate(${zoom.t.x}px, ${zoom.t.y}px) scale(${zoom.scale})`;
+  }
+
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+  return { closeZoom, dist, layerPoint, midOf, openZoom, paintZoom, zoom };
+}

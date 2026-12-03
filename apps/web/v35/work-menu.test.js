@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { featureSource } from '../test-support/feature-source.js';
 import { readFileSync } from 'node:fs';
 import { libraryLabel, workKind, workMenuEntries, workOptionEntries } from './work-menu.js';
 
 const ids = (list) => list.map((x) => x.id);
 const label = (list, id) => list.find((x) => x.id === id)?.label;
-const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+const src = (f) => featureSource(new URL(f, import.meta.url));
 
 describe('قائمة ⋮ موحدة للأقسام الثلاثة', () => {
   it('الترتيب نفسه في المانجا والأنمي والمسلسلات', () => {

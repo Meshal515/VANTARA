@@ -3,6 +3,7 @@
  * source → ingest → SQLite → unify → selectors → UI
  */
 import { readFileSync } from 'node:fs';
+import { featureSource } from '../test-support/feature-source.js';
 import { resolve } from 'node:path';
 import { parseHTML } from 'linkedom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -379,7 +380,7 @@ describe('Atomic Latest Updates Pipeline — source → ingest → SQLite → un
   });
 
   it('shell.js and CSS strictly preserve Manga Home (5 latest works, native mountTimeline, no invented Latest Hub, locked 2:3 covers)', () => {
-    const shell = readFileSync(resolve(ROOT, 'apps/web/v35/shell.js'), 'utf8');
+    const shell = featureSource(resolve(ROOT, 'apps/web/v35/shell.js'));
     const coreCss = readFileSync(resolve(ROOT, 'apps/web/v35/core.css'), 'utf8');
     const cardsCss = readFileSync(resolve(ROOT, 'apps/web/v35/cards.css'), 'utf8');
 

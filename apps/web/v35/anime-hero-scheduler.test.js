@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { featureSource } from '../test-support/feature-source.js';
 import { parseHTML } from 'linkedom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { episodeStill } from '../lib/anime-art.js';
 
 // Execute the production closure against image/network and DOM boundaries. HERO_IMPL
 // lets the independently supplied replacement run before root integrates anime.js.
-const source = readFileSync(process.env.HERO_IMPL ?? new URL('./anime.js', import.meta.url), 'utf8');
+const source = featureSource(process.env.HERO_IMPL ?? new URL('./anime.js', import.meta.url));
 const a = source.indexOf('  function paintHero(');
 const b = source.indexOf('  async function seriesBackdrop(', a);
 const make = new Function('state', 'artOf', 'resumePoint', 'heroPlan', 'episodeStill', 'heroMemory', 'seriesBackdrop', 'paintLook', 'settleWork', `${source.slice(a, b)}; return paintHero;`);
