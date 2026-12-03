@@ -103,6 +103,16 @@ describe('bounded D1 reads', () => {
     expect(source).not.toMatch(/at < \? OR \(at = \? AND id < \?\)/);
   });
 
+  it('backup restore pages seek to the cursor instead of walking the account history from the start', () => {
+    const source = readFileSync(new URL('./latest-threads.ts', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/at > \? OR \(at = \? AND event_id > \?\)/);
+    const { db } = sqliteEnv();
+    const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT event_id, payload, at FROM latest_backup_events
+      WHERE user_id = ? AND (at, event_id) > (?, ?) ORDER BY at ASC, event_id ASC LIMIT 500`).all('u', 1, 'e')
+      .map((row) => String(row.detail)).join(' | ');
+    expect(plan).toContain('(at,event_id)>(?,?)');
+  });
+
   it('maintains the translation-owner ranking on inserts and ignores duplicate pages', async () => {
     const { env, db } = sqliteEnv();
     const add = db.prepare(`INSERT INTO translation_pages(page_hash,engine,width,height,regions_json,created_by,created_at)

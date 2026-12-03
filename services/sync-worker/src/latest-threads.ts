@@ -35,8 +35,8 @@ export async function handleBackupGet(env: ThreadsEnv, userId: string, url?: URL
   const cursor = url?.searchParams.get('after') ?? '';
   const [afterAt, afterId] = cursor ? [Number(cursor.split('|')[0]) || 0, cursor.slice(cursor.indexOf('|') + 1)] : [-1, ''];
   const legacy = cursor ? null : await env.DB.prepare('SELECT payload, updated_at FROM latest_backups WHERE user_id = ?').bind(userId).first<{ payload: string; updated_at: number }>();
-  const { results } = await env.DB.prepare(`SELECT event_id, payload, at FROM latest_backup_events WHERE user_id = ? AND (at > ? OR (at = ? AND event_id > ?))
-    ORDER BY at ASC, event_id ASC LIMIT ?`).bind(userId, afterAt, afterAt, afterId, PAGE).all<{ event_id: string; payload: string; at: number }>();
+  const { results } = await env.DB.prepare(`SELECT event_id, payload, at FROM latest_backup_events WHERE user_id = ? AND (at, event_id) > (?, ?)
+    ORDER BY at ASC, event_id ASC LIMIT ?`).bind(userId, afterAt, afterId, PAGE).all<{ event_id: string; payload: string; at: number }>();
   const rows = results ?? [];
   const legacyParsed = legacy ? safeJsonParse<{ events?: unknown[] } | null>(legacy.payload, null) : null;
   const legacyEvents = Array.isArray(legacyParsed?.events) ? legacyParsed.events : [];
