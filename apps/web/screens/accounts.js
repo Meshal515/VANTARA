@@ -377,8 +377,6 @@ export async function screenAccounts({
   const remembered = rememberedGateAccount();
   const startAt = Math.max(0, accounts.findIndex((a) => a.userId === remembered));
   let busy = false;
-  let approvalTimer = 0;
-  let approval = null;
   let authenticated = null;
 
   const openCreator = () => {
@@ -506,7 +504,6 @@ export async function screenAccounts({
         },
       });
     }
-    if (error?.code === 'device_untrusted' && sync.requestDevice) return void showApproval(account);
     if (error?.code === 'pin_required') {
       account.pinDigits = error.digits ?? 4;
       return askPin(account);
@@ -514,6 +511,12 @@ export async function screenAccounts({
     carousel.message.classList.add('gate__message--error');
     if (error?.code === 'account_suspended') {
       carousel.message.textContent = 'هذا الحساب موقوف من المالك. كلّمه يرجّعه.';
+      return;
+    }
+    if (error?.code === 'device_untrusted' || error?.code === 'device_revoked') {
+      // لا اعتماد بمعرّف الجهاز ولا برمز يكتبه أي أحد: الجهاز يعود بطلب يربطه المالك بحسابه،
+      // أو برمز استعادة من صديق موثوق («نسيت الرمز» في شاشة الـPIN).
+      carousel.message.textContent = 'هذا الجهاز غير معتمد لهذا الحساب. أرسل طلب انضمام من «الخوادم» واطلب من المالك ربطه بحسابك.';
       return;
     }
     carousel.message.textContent = storageFailure(error)
@@ -575,72 +578,7 @@ export async function screenAccounts({
     });
   }
 
-  async function showApproval(account) {
-    clearTimeout(approvalTimer);
-    approval?.remove();
-    approval = el('div', 'gate-approval');
-    approval.setAttribute('role', 'status');
-    approval.append(el('strong', 'gate-approval__title', 'اعتماد جهاز جديد'));
-    approval.append(el('p', 'gate-approval__text', 'من أي جهاز معتمد داخل الخادم: الإعدادات ← الحسابات والخوادم ← اعتماد جوال جديد، وأدخل هذا الرمز.'));
-    const codeEl = el('button', 'gate-approval__code', '····-····');
-    codeEl.type = 'button';
-    codeEl.setAttribute('aria-label', 'انسخ الرمز');
-    const status = el('p', 'gate-approval__status', 'نجهّز الرمز…');
-    approval.append(codeEl, status);
-    carousel.message.textContent = '';
-    carousel.message.classList.remove('gate__message--error');
-    carousel.message.after(approval);
-    carousel.enter.hidden = true;
-
-    let code = '';
-    let expiresAt = 0;
-    try {
-      ({ code, expiresAt } = await sync.requestDevice());
-    } catch {
-      status.textContent = 'ما قدرنا نطلب رمز. تأكد من النت.';
-      carousel.enter.hidden = false;
-      return;
-    }
-    codeEl.textContent = code;
-    codeEl.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(code);
-        status.textContent = 'نُسخ ✓ — أدخله من جهاز معتمد';
-      } catch {
-        status.textContent = 'اضغط مطوّلًا على الرمز وانسخه';
-      }
-    };
-    status.textContent = 'بانتظار الاعتماد…';
-    const poll = async () => {
-      if (!approval?.isConnected) return;
-      if (Date.now() > expiresAt) {
-        status.textContent = 'انتهت مدة الرمز.';
-        const again = el('button', 'gate-approval__again', 'رمز جديد');
-        again.type = 'button';
-        again.onclick = () => void showApproval(account);
-        status.append(' ', again);
-        return;
-      }
-      try {
-        const { paired } = await sync.claimDevice();
-        if (paired) {
-          status.textContent = 'اعتُمد ✓ — ندخلك…';
-          approval.remove();
-          approval = null;
-          carousel.enter.hidden = false;
-          busy = false;
-          return void chooseAccount(account);
-        }
-      } catch {
-        // انقطاع لحظي
-      }
-      approvalTimer = setTimeout(poll, 4000);
-    };
-    approvalTimer = setTimeout(poll, 4000);
-  }
-
   return () => {
-    clearTimeout(approvalTimer);
     carousel.teardown();
   };
 }

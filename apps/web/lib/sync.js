@@ -52,7 +52,8 @@ function dispatchUpgradeRequired(body) {
   } catch { /* بيئة اختبار بلا CustomEvent */ }
 }
 import { PROJECTIONS, projectQueue } from './optimistic.js';
-import { createSessionStore, sessionRecordKeyFor, storedSession } from './session-store.js';
+import { getSavedServer } from './residency.js';
+import { createSessionStore, deviceCredentialKeyFor, newDeviceCredential, serverCredential, sessionRecordKeyFor, storedSession } from './session-store.js';
 import { createSyncSession } from './sync/session.js';
 import { createSyncWrite } from './sync/write.js';
 import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
@@ -71,7 +72,6 @@ const MIRROR_AUDIT_RETRY_MS = 5 * 60 * 1000;
 const MAX_MIRROR_AUDIT_PAGES = 200;
 const QUARANTINE_KEY = 'vantara.quarantine';
 const DEVICE_ID_KEY = 'vantara.device.id';
-const DEVICE_CREDENTIAL_KEY = 'vantara.device.credential';
 /**
  * PIN is a per-account login credential, not an app-start lock.
  * Keep the server-issued, device-bound grant only for the currently signed-in
@@ -195,14 +195,6 @@ function writeJson(key, value) {
   }
 }
 
-function randomSecret(bytes = 32) {
-  const value = new Uint8Array(bytes);
-  crypto.getRandomValues(value);
-  let binary = '';
-  for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 /**
  * Android 8+ يوفّر ANDROID_ID ثابتًا لنفس (مفتاح توقيع التطبيق + المستخدم +
  * الجهاز). لا نستعمله كـcredential؛ دوره معرفة أن التثبيت الجديد عاد إلى
@@ -225,9 +217,10 @@ async function nativeStableDeviceId() {
  * الموجود محليًا لا يتغيّر أثناء التحديث العادي. في تثبيت Android نظيف نأخذ
  * المعرّف الثابت، وفي المتصفح نرجع إلى UUID عشوائي محفوظ محليًا.
  */
-async function deviceProof(deviceIdProvider, sessionStore = null) {
+async function deviceProof(deviceIdProvider, sessionStore = null, serverId = null) {
+  const credentialKey = deviceCredentialKeyFor(serverId);
   let deviceId = localStorage.getItem(DEVICE_ID_KEY);
-  let deviceCredential = localStorage.getItem(DEVICE_CREDENTIAL_KEY);
+  let deviceCredential = serverCredential(serverId);
   if ((!deviceId || !deviceCredential) && sessionStore?.readDevice) {
     const backedUp = await sessionStore.readDevice().catch(() => null);
     if (backedUp) {
@@ -237,7 +230,7 @@ async function deviceProof(deviceIdProvider, sessionStore = null) {
       }
       if (!deviceCredential) {
         deviceCredential = backedUp.deviceCredential;
-        try { localStorage.setItem(DEVICE_CREDENTIAL_KEY, deviceCredential); } catch {}
+        try { localStorage.setItem(credentialKey, deviceCredential); } catch {}
       }
     }
   }
@@ -250,8 +243,8 @@ async function deviceProof(deviceIdProvider, sessionStore = null) {
     created = true;
   }
   if (!deviceCredential) {
-    deviceCredential = randomSecret();
-    try { localStorage.setItem(DEVICE_CREDENTIAL_KEY, deviceCredential); } catch (err) { storageError = err; }
+    deviceCredential = newDeviceCredential();
+    try { localStorage.setItem(credentialKey, deviceCredential); } catch (err) { storageError = err; }
     created = true;
   }
   if (storageError) {
@@ -624,7 +617,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   async function sessionPayload(userId, extra = {}, signal) {
     if (!signal) return withSyncDeadline((deadline) => sessionPayload(userId, extra, deadline));
     let proof;
-    try { proof = await deviceProof(deviceIdProvider, sessionStore); }
+    try { proof = await deviceProof(deviceIdProvider, sessionStore, serverId); }
     catch (error) { throw Object.assign(error, { code: 'device_storage_unavailable' }); }
     const response = await fetch(`${baseUrl}/v1/session`, {
       signal,
@@ -667,59 +660,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       throw Object.assign(new Error('invalid_session_response'), { status: 502, code: 'session_invalid_response' });
     }
     return payload;
-  }
-
-  /** جهاز جديد يطلب الاعتماد: رمز يُعرض على الشاشة ويعتمده المالك. */
-  async function requestDevice() {
-    const response = await fetch(`${baseUrl}/v1/device/request`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(await deviceProof(deviceIdProvider, sessionStore)),
-    });
-    if (!response.ok) throw Object.assign(new Error(`request_${response.status}`), { status: response.status });
-    return response.json();
-  }
-
-  /** هل اعتُمد؟ `{ paired, pending }`. عند الاعتماد يصير الجهاز موثوقًا للحسابات كلها. */
-  async function claimDevice() {
-    const response = await fetch(`${baseUrl}/v1/device/claim`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(await deviceProof(deviceIdProvider, sessionStore)),
-    });
-    if (!response.ok) throw Object.assign(new Error(`claim_${response.status}`), { status: response.status });
-    return response.json();
-  }
-
-  /** من جوال معتمد: يعتمد جوالًا جديدًا برمزه. `{ approved }` أو يرمي عند انقطاع النت. */
-  async function approveDevice(code) {
-    try {
-      return await request('/v1/device/approve', { method: 'POST', body: { code } });
-    } catch (error) {
-      if (error?.status === 400) return { approved: false, invalid: true };
-      throw error;
-    }
-  }
-
-  /** عدد الجوالات التي تنتظر الاعتماد الآن؛ 0 عند أي خطأ. */
-  async function pendingDevices() {
-    if (!token) return 0;
-    try {
-      return Number((await request('/v1/device/pending'))?.pending ?? 0);
-    } catch {
-      return 0;
-    }
-  }
-
-  /** يعيد تدوير السر بعد reinstall فقط إن كان Android نفسه موثوقًا من قبل. */
-  async function recoverDevice() {
-    const response = await fetch(`${baseUrl}/v1/device/recover`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(await deviceProof(deviceIdProvider, sessionStore)),
-    });
-    if (!response.ok) return { recovered: false, accounts: 0 };
-    return response.json();
   }
 
   async function saveSessionRecord(signedOut = false) {
@@ -794,13 +734,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
             const recoveredGrant = await Promise.resolve(nativeVerification()?.getPinGrant?.({ scope: currentAccountScope() })).catch(() => null);
             if (recoveredGrant?.grant && recoveredGrant.grant !== pinGrant && sessionGeneration === refreshGeneration && user?.userId === refreshUserId) {
               pinGrant = recoveredGrant.grant;
-              payload = await sessionPayload(refreshUserId);
-            } else {
-              throw firstError;
-            }
-          } else if (firstError?.code === 'device_untrusted' && sessionGeneration === refreshGeneration && user?.userId === refreshUserId) {
-            const recovery = await recoverDevice().catch(() => ({ recovered: false }));
-            if (recovery?.recovered && sessionGeneration === refreshGeneration && user?.userId === refreshUserId) {
               payload = await sessionPayload(refreshUserId);
             } else {
               throw firstError;
@@ -948,7 +881,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const response = await fetch(`${baseUrl}/v1/device/pair`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ pairingToken, ...(await deviceProof(deviceIdProvider)) }),
+      body: JSON.stringify({ pairingToken, ...(await deviceProof(deviceIdProvider, sessionStore, serverId)) }),
     });
     if (!response.ok) throw new Error(`pair_${response.status}`);
     return response.json();
@@ -1034,10 +967,18 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return listener;
   }
 
+  /** قائمة أعضاء خادم مُهيأ ليست عامة: الجلسة أو رمز عضوية هذا الجهاز في هذا الخادم. */
+  function rosterHeaders() {
+    if (token) return { authorization: `Bearer ${token}` };
+    const member = serverId ? getSavedServer(serverId) : null;
+    const deviceId = localStorage.getItem(DEVICE_ID_KEY);
+    return member?.memberToken && deviceId ? { 'x-vantara-server-member': `${deviceId}:${member.memberToken}` } : {};
+  }
+
   /** قائمة الحسابات للشاشة الأولى. بلا توكن: تُطلب بعد pairing إن وُجد. */
   async function accounts() {
     await consumePairingFromUrl();
-    const response = await fetch(`${baseUrl}/v1/accounts`, { headers: clientVersionHeaders() });
+    const response = await fetch(`${baseUrl}/v1/accounts`, { headers: { ...clientVersionHeaders(), ...rosterHeaders() } });
     if (response.status === 426) {
       const body = await response.clone().json().catch(() => null);
       if (body?.error === 'update_required') dispatchUpgradeRequired(body);
@@ -1062,7 +1003,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!checkedUserId || !checkedToken) return 'unknown';
     const stillCurrent = () => user?.userId === checkedUserId && token === checkedToken && sessionGeneration === checkedGeneration;
     try {
-      const response = await fetch(`${baseUrl}/v1/accounts`, { cache: 'no-store', headers: clientVersionHeaders() });
+      const response = await fetch(`${baseUrl}/v1/accounts`, { cache: 'no-store', headers: { ...clientVersionHeaders(), authorization: `Bearer ${checkedToken}` } });
       if (!response.ok) return 'unknown';
       const body = await response.json();
       if (!Array.isArray(body?.content) || !stillCurrent()) return 'unknown';
@@ -1116,14 +1057,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       // «نسيت الرقم»: مفتاح المالك بدل الـPIN (يُستهلك في الخادم ويُزال الـPIN)
       payload = await sessionPayload(userId, extra);
     } catch (error) {
+      // جهاز غير موثوق (تثبيت نظيف أو جهاز جديد) يعود بطلب انضمام يربطه المالك بحسابه،
+      // أو برمز استعادة من صديق موثوق. لا استعادة بمعرّف الجهاز وحده.
       if (!current()) throw stale();
-      // التثبيت النظيف يمسح credential. إذا كان هذا Android نفسه سبق اعتماده
-      // ندوّر السر مرة واحدة؛ جهاز جديد فعليًا يبقى device_untrusted فتظهر
-      // له شاشة الاعتماد الحالية بلا تغيير.
-      if (error?.code !== 'device_untrusted') throw error;
-      const recovery = await recoverDevice().catch(() => ({ recovered: false }));
-      if (!recovery?.recovered) throw error;
-      payload = await sessionPayload(userId, extra);
+      throw error;
     }
     if (!current()) throw stale();
     await persistSession(payload);
@@ -1161,14 +1098,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     // الإلغاء البعيد هو العملية الأمنية. إذا فشل لا نمسح الدليل المحلي ولا
     // ندّعي نجاح logout؛ يستطيع المستخدم إعادة المحاولة أو اختيار signOut محليًا.
     if (token) await request('/v1/device/logout', { method: 'POST' }, false);
-    localStorage.removeItem(DEVICE_CREDENTIAL_KEY);
+    try { localStorage.removeItem(deviceCredentialKeyFor(serverId)); } catch {}
     await sessionStore.clearDevice?.().catch(() => {});
     await signOut();
   }
 
   async function logoutAll() {
     if (token) await request('/v1/device/logout-all', { method: 'POST' }, false);
-    localStorage.removeItem(DEVICE_CREDENTIAL_KEY);
+    try { localStorage.removeItem(deviceCredentialKeyFor(serverId)); } catch {}
     await sessionStore.clearDevice?.().catch(() => {});
     await signOut();
   }
@@ -1627,7 +1564,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return (syncAccountLifecycleSection$ ??= createSyncAccountLifecycle({
       get clientVersionHeaders() { return clientVersionHeaders; },
       get token() { return token; },
-      get deviceProof() { return deviceProof; },
+      get deviceProof() { return () => deviceProof(deviceIdProvider, sessionStore, serverId); },
       get deviceIdProvider() { return deviceIdProvider; },
       get baseUrl() { return baseUrl; },
       get user() { return user; }, set user(v) { user = v; },
@@ -1740,7 +1677,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   }
 
   async function recoverWithTrust({ username, code }) {
-    const proof = await deviceProof(deviceIdProvider, sessionStore);
+    const proof = await deviceProof(deviceIdProvider, sessionStore, serverId);
     const response = await fetch(`${baseUrl}/v1/trust/recover`, {
       method: 'POST',
       headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
@@ -1763,8 +1700,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     }
   }
 
-  async function decideMembershipRequest(requestId, decision) {
-    return accountCall('/v1/membership/decide', { requestId, decision });
+  /** `linkUserId`: عضو موجود عاد بجهاز جديد أو بعد إعادة تثبيت؛ يُعتمد جهازه لحسابه بدل حساب جديد. */
+  async function decideMembershipRequest(requestId, decision, linkUserId = null) {
+    return accountCall('/v1/membership/decide', { requestId, decision, ...(linkUserId ? { linkUserId } : {}) });
   }
 
   async function endMemberMembership(targetUserId) {
@@ -2026,7 +1964,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     },
     async playerPresence() {
       if (localMode || !token || !user?.userId) return null;
-      return { authorization: `Bearer ${token}`, userId: user.userId, ...(await deviceProof(deviceIdProvider, sessionStore)) };
+      return { authorization: `Bearer ${token}`, userId: user.userId, ...(await deviceProof(deviceIdProvider, sessionStore, serverId)) };
     },
     get pendingWrites() {
       return queue.length;
@@ -2071,10 +2009,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     get locked() {
       return Boolean(user?.pinDigits) && !pinGrant;
     },
-    requestDevice,
-    claimDevice,
-    approveDevice,
-    pendingDevices,
     pairDevice,
     consumePairingUrl,
     attachNativeLinkBridge,

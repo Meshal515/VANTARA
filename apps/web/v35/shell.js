@@ -2919,53 +2919,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   let usageAsked = false;
   // ‹4› shell/social.js: declarations that were here moved with the section above
 
-  let pendingPhones = 0;
-  let pendingAsked = false;
-  /** جوال معتمد يعتمد جوالًا جديدًا برمزه: بديل سير «اعتماد جوال» في GitHub. */
-  function openApprovePhone() {
-    openSheet((body) => {
-      body.append(el('h3', null, 'اعتماد جوال جديد'));
-      const hint = el('p', null, 'الجوال الجديد يعرض رمز من ٨ أحرف. اكتبه هنا وبيدخل على طول.');
-      hint.style.marginBottom = '8px';
-      const f = el('label', 'field');
-      f.append(el('span', 'field-label', 'الرمز'));
-      const input = el('input', 'field-input');
-      input.dir = 'ltr';
-      input.autocapitalize = 'characters';
-      input.autocomplete = 'off';
-      input.spellcheck = false;
-      input.maxLength = 9;
-      input.placeholder = 'K7Q4-M2XD';
-      f.append(input);
-      const go = el('button', 'btn btn-block btn-primary', 'اعتمد');
-      go.type = 'button';
-      go.onclick = async () => {
-        const code = input.value.trim();
-        if (code.replace(/[^a-z0-9]/gi, '').length !== 8) {
-          toast('الرمز ٨ أحرف، مثل K7Q4-M2XD');
-          return;
-        }
-        go.disabled = true;
-        try {
-          const res = await sync.approveDevice(code);
-          if (res?.approved) {
-            closeSheet();
-            pendingPhones = Math.max(0, pendingPhones - 1);
-            toast('اعتمدته ✓ الجوال الجديد يدخل خلال ثوانٍ');
-            renderSettings();
-          } else {
-            toast('ما لقينا طلب بهالرمز: تأكد من الكتابة، أو اطلب رمز جديد (الرمز يعيش ٣٠ دقيقة)');
-          }
-        } catch {
-          toast('تعذّر الاتصال. تأكد من النت وجرّب مرة ثانية');
-        } finally {
-          go.disabled = false;
-        }
-      };
-      body.append(hint, f, go);
-      requestAnimationFrame(() => input.focus());
-    });
-  }
   // ‹5› shell/social.js: declarations that were here moved with the section above
 
   /** سجل التحديثات: المشترك + ما يخص هذه المنصة (lib/release.js). */
@@ -3232,13 +3185,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (!sync.localMode) {
         const isOwnerNow = canManageDangerZone(sync);
         group('إدارة الخادم والأجهزة', [
-          sync.approveDevice
-            ? row('shield', 'اعتماد جوال جديد', 'برمز الجوال الجديد لنفس الحساب', {
-                value: pendingPhones ? `${pendingPhones} ينتظر` : null,
-                tone: pendingPhones ? 'warn' : undefined,
-                run: openApprovePhone,
-              })
-            : null,
           isOwnerNow && sync.updateServerMeta
             ? row('server', 'إدارة الخادم', 'الاسم والصورة، الدعوات، الأعضاء، والترحيل', {
                 run: () => openSettingsPane('serverManage'),
@@ -3719,16 +3665,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
         },
       }),
     ]);
-
-    if (!sync.localMode && sync.pendingDevices && !pendingAsked) {
-      pendingAsked = true;
-      sync.pendingDevices().then((n) => {
-        if (n !== pendingPhones) {
-          pendingPhones = n;
-          if (onSettings()) renderSettings();
-        }
-      });
-    }
 
     if (api) {
       const popups = api.popups();
@@ -4444,17 +4380,32 @@ export function mountV35(deps, { page = 'home' } = {}) {
           return;
         }
         const list = el('div', 'vs-list');
+        const members = await sync.accounts().catch(() => []);
         for (const r of reqs) {
           const item = el('div', 'vs-row');
           const copy = el('div', 'vs-row-copy');
-          copy.append(el('strong', null, r.display_name), el('small', null, 'بانتظار موافقة المالك'));
+          copy.append(el('strong', null, r.display_name), el('small', null, r.bio || 'بانتظار موافقة المالك'));
+          if (r.message) copy.append(el('small', null, `«${r.message}»`));
           const btns = el('div', 'vs-row-actions');
+          let linkSelect = null;
+          // عضو عاد بجهاز جديد أو بعد إعادة تثبيت: يرجع لحسابه ومكتبته بدل حساب جديد فارغ.
+          if (members.length) {
+            const link = el('select', 'field-input');
+            link.setAttribute('aria-label', 'ربط الطلب بعضو موجود');
+            link.append(new Option('عضو جديد', ''));
+            for (const m of members) link.append(new Option(`عائد: ${m.displayName || m.username}`, m.userId));
+            copy.append(link);
+            linkSelect = link;
+          }
           const okBtn = el('button', 'vs-pill-btn vs-pill-btn--primary', 'قبول');
           okBtn.type = 'button';
           okBtn.onclick = async () => {
             okBtn.disabled = true;
-            const out = await sync.decideMembershipRequest(r.request_id, 'approve');
-            toast(out.ok ? `قُبل انضمام ${r.display_name} ✓` : 'تعذّر القبول (قد يكون الخادم ممتلئًا)');
+            const linkUserId = linkSelect?.value || null;
+            const out = await sync.decideMembershipRequest(r.request_id, 'approve', linkUserId);
+            toast(out.ok
+              ? (linkUserId ? `رجع ${r.display_name} لحسابه ✓` : `قُبل انضمام ${r.display_name} ✓`)
+              : 'تعذّر القبول (قد يكون الخادم ممتلئًا)');
             await load();
           };
           const noBtn = el('button', 'vs-pill-btn', 'رفض');

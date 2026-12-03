@@ -118,6 +118,14 @@ export function getSavedServer(serverId) {
   return listSavedServers().find((s) => s.id === serverId) ?? null;
 }
 
+/** المعرّف الذي سيحمله الخادم عند حفظه: المحفوظ بنفس العنوان أولًا، ثم المعلن، ثم المشتق من العنوان. */
+export function serverIdForUrl(url, announcedId = null) {
+  const clean = normalizeUrl(url);
+  const known = listSavedServers().find((s) => normalizeUrl(s.url) === clean);
+  if (known) return known.id;
+  return typeof announcedId === 'string' && announcedId.trim() ? announcedId.trim() : makeServerId(clean);
+}
+
 export function saveServer(entry) {
   const url = normalizeUrl(entry?.url);
   if (!url) return { ok: false, error: 'invalid_url' };
@@ -144,6 +152,8 @@ export function saveServer(entry) {
     memberToken: entry.memberToken !== undefined ? entry.memberToken : (prev?.memberToken ?? null),
     requestId: entry.requestId !== undefined ? entry.requestId : (prev?.requestId ?? null),
     requestSecret: entry.requestSecret !== undefined ? entry.requestSecret : (prev?.requestSecret ?? null),
+    // الحساب الذي أنشأه قبول المالك لهذا الجهاز (أو ربطه به)؛ منه تُفتح الجلسة الأولى.
+    userId: entry.userId !== undefined ? entry.userId : (prev?.userId ?? null),
     joinPolicy: entry.joinPolicy !== undefined ? entry.joinPolicy : (prev?.joinPolicy ?? null),
     migratedToUrl: entry.migratedToUrl !== undefined ? entry.migratedToUrl : (prev?.migratedToUrl ?? null),
     addedAt: prev?.addedAt ?? Date.now(),

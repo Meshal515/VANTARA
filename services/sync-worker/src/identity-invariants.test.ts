@@ -205,6 +205,29 @@ describe('join by request', () => {
     expect((await ask(t.env, { deviceId: joiner.deviceId, deviceCredential: 'attacker-credential-0000000001' })).status).toBe(409);
   });
 
+  it('a member who reinstalls returns to the same account when the owner links the request, without touching other devices', async () => {
+    const { t, owner } = await bootServer();
+    const first = (await (await ask(t.env)).json()) as { requestId: string; requestSecret: string };
+    await call(t.env, 'POST', '/v1/membership/decide', { requestId: first.requestId, decision: 'approve' }, owner);
+    const member = (await (await status(t.env, first.requestId, first.requestSecret)).json()) as { userId: string };
+    // New phone (or a clean reinstall: new device id and credential).
+    const phone = { deviceId: 'joiner-device-0009', deviceCredential: 'joiner-credential-000000000009' };
+    const again = (await (await ask(t.env, phone)).json()) as { requestId: string; requestSecret: string };
+    // An unknown account is refused and the request stays open for the owner.
+    expect((await call(t.env, 'POST', '/v1/membership/decide', { requestId: again.requestId, decision: 'approve', linkUserId: 'no-such-account' }, owner)).status).toBe(409);
+    const linked = await call(t.env, 'POST', '/v1/membership/decide', { requestId: again.requestId, decision: 'approve', linkUserId: member.userId }, owner);
+    expect(linked.status).toBe(200);
+    const st = (await (await status(t.env, again.requestId, again.requestSecret)).json()) as { status: string; userId: string };
+    expect(st).toMatchObject({ status: 'APPROVED', userId: member.userId });
+    expect((await session(t.env, member.userId, phone.deviceId, phone.deviceCredential)).status).toBe(200);
+    expect((await session(t.env, member.userId, joiner.deviceId, joiner.deviceCredential)).status).toBe(200);
+    expect((t.db.prepare('SELECT count(*) AS n FROM accounts').get() as { n: number }).n).toBe(2);
+    // A member cannot decide (or link) anything.
+    const other = (await (await ask(t.env, { deviceId: 'joiner-device-0010', deviceCredential: 'joiner-credential-000000000010' })).json()) as { requestId: string };
+    const memberAuth = await bearer(member.userId, phone.deviceId);
+    expect((await call(t.env, 'POST', '/v1/membership/decide', { requestId: other.requestId, decision: 'approve', linkUserId: member.userId }, memberAuth)).status).toBe(403);
+  });
+
   it('a request without device proof is refused', async () => {
     const { t } = await bootServer();
     expect((await call(t.env, 'POST', '/v1/membership/request', { deviceId: joiner.deviceId, displayName: 'Sara' })).status).toBe(400);

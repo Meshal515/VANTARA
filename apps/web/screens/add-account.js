@@ -175,8 +175,6 @@ export function openAddAccount({
   let pinDigits = 4;
   let busy = false;
   let closed = false;
-  let approvalTimer = null;
-  let approvalVersion = 0;
 
   // مجموعة أسماء المستخدمين الموجودة للتحقق الحي الفوري
   const takenSet = new Set(
@@ -503,8 +501,6 @@ export function openAddAccount({
 
   function dismiss() {
     closed = true;
-    approvalVersion += 1;
-    if (approvalTimer !== null) clearTimeout(approvalTimer);
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     root.classList.remove('vacct--in');
     setTimeout(() => root.remove(), 200);
@@ -519,81 +515,6 @@ export function openAddAccount({
       onClose?.();
     }
   });
-
-  async function showDeviceApproval() {
-    approvalVersion += 1;
-    const version = approvalVersion;
-    if (approvalTimer !== null) clearTimeout(approvalTimer);
-
-    const old = panel.querySelector('.vacct__approval');
-    old?.remove();
-    const approval = el('div', 'vacct__approval');
-    approval.setAttribute('role', 'status');
-    const approvalTitle = el('h3', 'vacct__approval-title', 'اعتماد الجهاز الجديد');
-    const instructions = el(
-      'p',
-      'vacct__hint',
-      'من جهاز سبق اعتماده داخل الخادم: الإعدادات ← الحسابات والخوادم ← اعتماد جوال جديد، وأدخل الرمز التالي.',
-    );
-    const codeEl = el('button', 'vacct__approval-code', 'جارٍ تجهيز الرمز…');
-    codeEl.type = 'button';
-    codeEl.setAttribute('aria-label', 'انسخ رمز اعتماد الجهاز');
-    const status = el('p', 'vacct__hint', 'نطلب رمزًا لهذا الجهاز…');
-    const retry = el('button', 'vacct__upload-pill', 'طلب رمز جديد');
-    retry.type = 'button';
-    retry.hidden = true;
-    retry.onclick = () => void showDeviceApproval();
-    approval.append(approvalTitle, instructions, codeEl, status, retry);
-    panel.insertBefore(approval, error);
-    create.textContent = 'ننتظر اعتماد الجهاز…';
-    create.disabled = true;
-    error.textContent = '';
-
-    let request;
-    try {
-      request = await sync.requestDevice();
-    } catch {
-      if (closed || version !== approvalVersion) return;
-      status.textContent = 'تعذّر تجهيز رمز الاعتماد. تأكد من الاتصال وحاول مجددًا.';
-      retry.hidden = false;
-      return;
-    }
-    if (closed || version !== approvalVersion) return;
-    const { code, expiresAt } = request;
-    codeEl.textContent = code;
-    codeEl.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(code);
-        status.textContent = 'تم نسخ الرمز ✓ بانتظار الاعتماد…';
-      } catch {
-        status.textContent = 'انسخ الرمز الظاهر وأدخله على جهاز معتمد.';
-      }
-    };
-    status.textContent = 'بانتظار اعتماد الجهاز…';
-    const poll = async () => {
-      if (closed || version !== approvalVersion || !approval.isConnected) return;
-      if (Date.now() >= expiresAt) {
-        status.textContent = 'انتهت صلاحية الرمز. اطلب رمزًا جديدًا.';
-        retry.hidden = false;
-        return;
-      }
-      try {
-        const { paired } = await sync.claimDevice();
-        if (closed || version !== approvalVersion) return;
-        if (paired) {
-          status.textContent = 'تم اعتماد الجهاز ✓ نكمل إنشاء الحساب…';
-          approval.remove();
-          await submitCreate();
-          return;
-        }
-      } catch {
-        if (closed || version !== approvalVersion) return;
-        status.textContent = 'بانتظار الموافقة أو عودة الاتصال…';
-      }
-      approvalTimer = setTimeout(poll, 4000);
-    };
-    approvalTimer = setTimeout(poll, 4000);
-  }
 
   async function resolveAvatarForLocalOrBootstrap() {
     if (avatarKind === 'portrait') return PORTRAITS[portraitIdx];
@@ -669,10 +590,6 @@ export function openAddAccount({
       .catch(() => ({ ok: false, data: { error: 'network' } }));
     if (closed) return;
     if (!out.ok) {
-      if (out.status === 401 && out.data?.error === 'unauthorized' && sync.requestDevice && sync.claimDevice) {
-        await showDeviceApproval();
-        return;
-      }
       busy = false;
       create.textContent = submitLabel;
       const code = out.data?.error;
@@ -681,6 +598,8 @@ export function openAddAccount({
       error.textContent =
         code === 'username_taken' ? 'اسم المستخدم مأخوذ في هذا الخادم. اختر اسمًا آخر.'
           : code === 'limit_reached' ? 'وصل الخادم للحد الأقصى: 10 حسابات.'
+            : code === 'owner_only' || code === 'unauthorized'
+              ? 'إنشاء الحسابات في هذا الخادم لمالكه فقط. للانضمام أرسل طلبًا من «الخوادم»، وحين يقبله المالك يُنشأ حسابك.'
             : code === 'bad_username' ? 'اسم المستخدم غير صالح.'
               : code === 'network' ? 'لا يوجد اتصال بالخادم. حاول مرة ثانية.'
                 : 'تعذّر إنشاء الحساب. حاول مرة ثانية.';

@@ -9,6 +9,37 @@ export function sessionRecordKeyFor(serverId = null) {
   return `${SESSION_RECORD_KEY}:${serverId}`;
 }
 
+/** اعتماد الجهاز **لكل خادم**: صاحب أي خادم يستلم اعتماد جهازك نصًا عند كل جلسة، فلو كان واحدًا
+ * لكل الخوادم لأعاد استعماله على خادم آخر انضممت له وفتح حسابك هناك. الخادم الرئيسي القديم
+ * يبقى على المفتاح المشترك القديم حتى لا تسقط ثقته الحالية. */
+export const DEVICE_CREDENTIAL_KEY = 'vantara.device.credential';
+export function deviceCredentialKeyFor(serverId = null) {
+  if (!serverId || serverId === 'ngm-main') return DEVICE_CREDENTIAL_KEY;
+  return `${DEVICE_CREDENTIAL_KEY}:${serverId}`;
+}
+
+/** اعتماد هذا الخادم المحفوظ، وترحيل لمرة واحدة: خادم كان لهذا الجهاز جلسة عليه قبل الفصل
+ * اعتُمد بالمفتاح المشترك، فيرثه هو وحده. خادم جديد لا يرث شيئًا. */
+export function serverCredential(serverId = null) {
+  const key = deviceCredentialKeyFor(serverId);
+  let own = null;
+  try { own = localStorage.getItem(key); } catch { /* التخزين غير متاح */ }
+  if (own || key === DEVICE_CREDENTIAL_KEY) return own;
+  let shared = null;
+  try { shared = localStorage.getItem(DEVICE_CREDENTIAL_KEY); } catch { /* التخزين غير متاح */ }
+  if (!shared || !storedSession(serverId)) return null;
+  try { localStorage.setItem(key, shared); } catch { /* يُعاد الترحيل في المرة القادمة */ }
+  return shared;
+}
+
+export function newDeviceCredential(bytes = 32) {
+  const value = new Uint8Array(bytes);
+  crypto.getRandomValues(value);
+  let binary = '';
+  for (const byte of value) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 export function sessionRecord(value) {
   if (!value || !Number.isSafeInteger(value.savedAt) || value.savedAt < 0) return null;
   if (value.signedOut === true) return { signedOut: true, savedAt: value.savedAt };
@@ -22,7 +53,9 @@ export function storedSession(serverId = null) {
 }
 
 export function createSessionStore(serverId = null) {
-  const idbKey = !serverId || serverId === 'ngm-main' ? 'current' : `current:${serverId}`;
+  const legacyServer = !serverId || serverId === 'ngm-main';
+  const idbKey = legacyServer ? 'current' : `current:${serverId}`;
+  const deviceKey = legacyServer ? 'device' : `device:${serverId}`;
   let opening;
   let writes = Promise.resolve();
   const database = () => opening ??= new Promise(resolve => {
@@ -66,11 +99,11 @@ export function createSessionStore(serverId = null) {
       writes = saved.catch(() => false);
       return saved;
     },
-    readDevice: () => writes.then(() => accessKey('device')).then(deviceRecord),
+    readDevice: () => writes.then(() => accessKey(deviceKey)).then(deviceRecord),
     writeDevice(value) {
       const captured = deviceRecord(value);
       if (!captured) return Promise.resolve(false);
-      const saved = writes.then(() => accessKey('device', captured));
+      const saved = writes.then(() => accessKey(deviceKey, captured));
       writes = saved.catch(() => false);
       return saved;
     },
@@ -81,7 +114,7 @@ export function createSessionStore(serverId = null) {
         return new Promise((resolve) => {
           try {
             const tx = db.transaction('session', 'readwrite');
-            tx.objectStore('session').delete('device');
+            tx.objectStore('session').delete(deviceKey);
             tx.oncomplete = () => resolve(true);
             tx.onerror = tx.onabort = () => resolve(false);
           } catch { resolve(false); }

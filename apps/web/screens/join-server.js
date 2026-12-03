@@ -9,7 +9,8 @@
  *   دون إخراج المستخدم من جلسته الحالية.
  */
 
-import { MAX_SAVED_SERVERS, listSavedServers, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
+import { MAX_SAVED_SERVERS, listSavedServers, resolveServerMediaUrl, saveServer, serverIdForUrl } from '../lib/residency.js';
+import { deviceCredentialKeyFor, newDeviceCredential, serverCredential } from '../lib/session-store.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -32,10 +33,18 @@ export function parseServerInviteInput(raw) {
   }
 }
 
+const JOIN_ERRORS = {
+  limit_reached: 'الخادم ممتلئ (10 حسابات).',
+  already_member: 'هذا الجهاز عضو في الخادم بالفعل.',
+  request_exists: 'يوجد طلب معلّق من هذا الجهاز بالفعل. انتظر قرار المالك.',
+  too_many_pending_requests: 'طلبات الانضمام المعلّقة كثيرة الآن. حاول لاحقًا.',
+};
+
 export function openJoinServer({
   mount = document.body,
   getDeviceId = () => localStorage.getItem('vantara.device.id') || crypto.randomUUID(),
   defaultDisplayName = '',
+  defaultAvatarUrl = '',
   initialUrl = '',
   fetchImpl = globalThis.fetch,
   onJoinedActive,
@@ -98,14 +107,22 @@ export function openJoinServer({
   const previewBox = el('div', 'vacct__sec-item');
   previewBox.hidden = true;
 
-  const reqNameField = el('label', 'vacct__field');
+  // الطلب يحمل ما يعرّف صاحبه للمالك: الاسم والنبذة ورسالة اختيارية (والصورة إن وُجدت).
+  const reqNameField = el('div');
   reqNameField.hidden = true;
-  reqNameField.append(el('span', 'vacct__label', 'اسمك الظاهر في طلب الانضمام'));
-  const reqNameInput = el('input', 'vacct__input');
-  reqNameInput.maxLength = 32;
-  reqNameInput.value = defaultDisplayName;
-  reqNameInput.placeholder = 'اسمك ليظهر لمالك الخادم';
-  reqNameField.append(reqNameInput);
+  const field = (label, placeholder, maxLength, value = '') => {
+    const wrap = el('label', 'vacct__field');
+    const input = el('input', 'vacct__input');
+    input.maxLength = maxLength;
+    input.value = value;
+    input.placeholder = placeholder;
+    wrap.append(el('span', 'vacct__label', label), input);
+    reqNameField.append(wrap);
+    return input;
+  };
+  const reqNameInput = field('اسمك الظاهر في طلب الانضمام', 'اسمك ليظهر لمالك الخادم', 32, defaultDisplayName);
+  const reqBioInput = field('نبذة قصيرة (اختياري)', 'جملة تعرّف بك', 160);
+  const reqMessageInput = field('رسالة للمالك (اختياري)', 'مثال: أنا صديق خالد', 280);
 
   const errorEl = el('p', 'vacct__error');
   const actionBtn = el('button', 'vacct__create', 'فحص الرابط');
@@ -282,6 +299,13 @@ export function openJoinServer({
       return;
     }
     const displayName = reqNameInput.value.trim() || 'عضو جديد';
+    const bio = reqBioInput.value.trim();
+    const message = reqMessageInput.value.trim();
+    const avatarData = /^https:\/\//.test(defaultAvatarUrl) && defaultAvatarUrl.length <= 2048 ? defaultAvatarUrl : undefined;
+    // اعتماد خاص بهذا الخادم وحده؛ إعادة الإرسال لنفس الخادم تستعمل الاعتماد نفسه حتى يُحدَّث الطلب المعلّق.
+    const serverId = serverIdForUrl(parsed.baseUrl, preview.serverId);
+    const credentialKey = deviceCredentialKeyFor(serverId);
+    let deviceCredential = serverCredential(serverId);
     busy = true;
     actionBtn.disabled = true;
     actionBtn.textContent = 'نرسل الطلب…';
@@ -289,27 +313,37 @@ export function openJoinServer({
     try {
       const deviceId = getDeviceId();
       try { localStorage.setItem('vantara.device.id', deviceId); } catch {}
+      if (!deviceCredential) {
+        deviceCredential = newDeviceCredential();
+        // بلا حفظ الاعتماد لا يستطيع الجهاز فتح حسابه بعد القبول، فلا نرسل طلبًا لن يُستعمل.
+        localStorage.setItem(credentialKey, deviceCredential);
+      }
       const res = await fetchImpl(`${parsed.baseUrl}/v1/membership/request`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           deviceId,
+          deviceCredential,
           displayName,
+          ...(bio ? { bio } : {}),
+          ...(message ? { message } : {}),
+          ...(avatarData ? { avatarData } : {}),
           inviteToken: parsed.inviteToken || undefined,
         }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(body?.error === 'limit_reached' ? 'الخادم ممتلئ (10 حسابات).' : 'تعذّر إرسال الطلب.');
+        throw new Error(JOIN_ERRORS[body?.error] ?? 'تعذّر إرسال الطلب.');
       }
 
       const saved = saveServer({
-        id: preview.serverId || undefined,
+        id: serverId,
         url: parsed.baseUrl,
         name: preview.name || 'خادم VANTARA',
         avatarKey: resolveServerMediaUrl(preview.avatarKey ?? null, parsed.baseUrl),
         membershipStatus: body.status === 'APPROVED' ? 'ACTIVE' : 'PENDING',
         memberToken: body.memberToken ?? null,
+        userId: body.userId ?? null,
         requestId: body.requestId ?? null,
         requestSecret: body.requestSecret ?? null,
       });

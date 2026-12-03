@@ -420,8 +420,10 @@ type Admission = { ok: true; userId: string; memberToken: string } | { ok: false
 /**
  * يقبل طلبًا معلّقًا: يحجزه ذريًا، ثم يُنشئ حساب صاحبه، ويعتمد جهازه **لهذا الحساب وحده**
  * بإثبات الجهاز المسجّل في الطلب نفسه، ويربط العضوية بالحساب. لا ثقة تُنسخ من أجهزة أخرى.
+ * `linkUserId` (قرار المالك وحده): عضو موجود أعاد التثبيت أو غيّر جهازه يعود إلى حسابه ومكتبته
+ * بدل حساب جديد فارغ. الجهاز يُعتمد لذلك الحساب وحده، ولا تُمس أجهزته الأخرى.
  */
-async function admitMember(env: Env, now: number, requestId: string, approvedBy: string): Promise<Admission> {
+async function admitMember(env: Env, now: number, requestId: string, approvedBy: string, linkUserId: string | null = null): Promise<Admission> {
   const claimed = await env.DB.prepare(
     `UPDATE membership_requests SET status = 'ADMITTING', decided_by = ?, decided_at = ?
       WHERE request_id = ? AND status = 'PENDING' AND expires_at > ? AND credential_hash IS NOT NULL`,
@@ -437,6 +439,19 @@ async function admitMember(env: Env, now: number, requestId: string, approvedBy:
   const release = () => env.DB.prepare(`UPDATE membership_requests SET status = 'PENDING', decided_by = NULL, decided_at = NULL WHERE request_id = ?`).bind(requestId).run();
   if (!req) return { ok: false, error: 'already_processed' };
 
+  if (linkUserId) {
+    const target = await env.DB.prepare(
+      `SELECT 1 AS ok FROM accounts WHERE user_id = ? AND lifecycle = 'ACTIVE' AND suspended_at IS NULL`,
+    )
+      .bind(linkUserId)
+      .first<{ ok: number }>();
+    if (!target) {
+      await release();
+      return { ok: false, error: 'unknown_account' };
+    }
+    return finishAdmission(env, now, requestId, approvedBy, req, linkUserId);
+  }
+
   let created: Awaited<ReturnType<typeof createAccount>> | null = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     created = await createAccount(env, now, {
@@ -450,13 +465,25 @@ async function admitMember(env: Env, now: number, requestId: string, approvedBy:
     await release();
     return { ok: false, error: created?.error ?? 'create_failed' };
   }
-  const userId = created.account.userId;
+  return finishAdmission(env, now, requestId, approvedBy, req, created.account.userId);
+}
+
+async function finishAdmission(
+  env: Env,
+  now: number,
+  requestId: string,
+  approvedBy: string,
+  req: { device_id: string; credential_hash: string },
+  userId: string,
+): Promise<Admission> {
   const memberToken = randomHex(24);
   const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-       VALUES (?, ?, ?, ?, ?, NULL)`,
+       VALUES (?, ?, ?, ?, ?, NULL)
+       ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash,
+         last_used_at = excluded.last_used_at, revoked_at = NULL, pin_grant_hash = NULL`,
     ).bind(req.device_id, userId, req.credential_hash, now, now),
     env.DB.prepare(
       `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
@@ -552,7 +579,8 @@ export async function decideMembershipRequest(request: Request, env: Env, decide
     return json({ ok: true, status: 'REJECTED' });
   }
 
-  const admitted = await admitMember(env, now, requestId, deciderUserId);
+  const linkUserId = typeof body?.['linkUserId'] === 'string' && body['linkUserId'] ? body['linkUserId'] : null;
+  const admitted = await admitMember(env, now, requestId, deciderUserId, linkUserId);
   if (!admitted.ok) {
     return json({ error: admitted.error }, { status: 409 });
   }
