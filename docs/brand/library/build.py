@@ -69,6 +69,7 @@ def head(on, unified=False):
 
 # ═══ التاج: الفرق الوحيد بين بطاقات الأقسام الفرعية ═══
 def tag(kind, it, i):
+    return '', None  # قرار المالك: بلا تاج، البطاقة كما كانت
     unit = 'الفصل' if it['sec'] == 'manga' else 'الحلقة'
     if kind == 'following':
         if it['sec'] == 'cinema' and not it.get('series'):
@@ -90,7 +91,7 @@ def tag(kind, it, i):
 def card(it, kind, i, unified=False):
     t, prog = tag(kind, it, i)
     bar = f'<span class="pb"><i style="width:{prog}%"></i></span>' if prog is not None else ''
-    mark = f'<span class="sm" style="--c:{SEC[it["sec"]][1]}">{ic(SEC[it["sec"]][2], 13)}</span>' if unified else ''
+    mark = ''
     score = f'<small class="sc">{STAR}<span dir="ltr">{it["score"]:.1f}</span></small>' if it['score'] else ''
     return (f'<button class="lc"><span class="cv"><img src="{it["cover"]}" alt="" loading="lazy">{t}{mark}{bar}</span>'
             f'<bdi dir="ltr">{it["title"]}</bdi><small>{it["meta"]}</small>{score}</button>')
@@ -136,19 +137,11 @@ def hcard(it, n, prog, when, unified=False):
 
 
 def recent(items, unified=False):
-    out = [hero(items[0])]
-    k = 1
-    progs = [88, 100, 35, 12, 70, 50, 100, 20]
-    for g, whens in WHEN:
-        cards = []
-        for w in whens:
-            if k >= len(items):
-                break
-            cards.append(hcard(items[k], [19, 112, 24, 9, 3, 61, 140][k % 7], progs[k % 8], w, unified))
-            k += 1
-        if cards:
-            out.append(f'<h3 class="gh">{g}</h3><div class="hist">{"".join(cards)}</div>')
-    return '<div class="rec">' + ''.join(out) + '</div>'
+    """قرار المالك: لقطة من الحلقة مع غلاف العمل، للأنمي والسينما. المانجا تبقى كما هي في التطبيق."""
+    progs = [62, 88, 100, 35, 12, 70, 50, 20]
+    whens = ['قبل ساعة', 'أمس', 'قبل يومين', 'قبل 3 أيام', 'الأسبوع الماضي', 'الأسبوع الماضي', 'قبل أسبوعين', 'قبل أسبوعين']
+    eps = [7, 19, 112, 24, 9, 3, 61, 140]
+    return '<div class="hist">' + ''.join(hcard(it, eps[k], progs[k], whens[k], unified) for k, it in enumerate(items)) + '</div>'
 
 
 def phone(inner):
@@ -166,14 +159,10 @@ UNI = mix(MANGA[:6], ANIME[:6], CINEMA[:6])
 UNI_RECENT = [ANIME[2], MANGA[1], CINEMA[4], ANIME[0], MANGA[2], CINEMA[0], ANIME[5], MANGA[5]]
 A_RECENT = [ANIME[2], ANIME[0], ANIME[5], ANIME[3], ANIME[7], ANIME[6], ANIME[1], ANIME[4]]
 PHONES = [
-    ('مانجا · أتابعها', head('following') + grid(MANGA[:12], 'following')),
-    ('مانجا · آخر المشاهدات', head('recent') + recent(MANGA[1:9])),
-    ('أنمي · أتابعها', head('following') + grid(ANIME[:12], 'following')),
+    ('مانجا · أتابعها (كما هي)', head('following') + grid(MANGA[:12], 'following')),
     ('أنمي · آخر المشاهدات', head('recent') + recent(A_RECENT)),
-    ('سينما · أتابعها', head('following') + grid(CINEMA[:12], 'following')),
     ('سينما · آخر المشاهدات', head('recent') + recent(CINEMA[:8])),
     ('الموحّد · الكل', head('all', True) + grid(UNI[:12], 'all', True)),
-    ('الموحّد · آخر المشاهدات', head('recent', True) + recent(UNI_RECENT, True)),
 ]
 TAGS = ''.join(f'<div class="tagcol"><b>{name}</b>{grid([it], kind)}</div>' for name, kind, it in
                [('الكل', 'all', MANGA[3]), ('أتابعها', 'following', MANGA[0]), ('لاحقًا', 'later', ANIME[3]), ('المفضلة', 'favorite', CINEMA[2]), ('المكتمل', 'done', ANIME[0])])
@@ -185,13 +174,11 @@ CSS = (HERE.parent / 'settings' / 'style.css').read_text() + (HERE / 'library.cs
 html = f'''<!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VANTARA — مكتبتي</title><style>{CSS}</style></head><body><main class="doc">
-<h1>مكتبتي: نموذج 03، كل الأقسام</h1>
-<p>لغة واحدة للأقسام الثلاثة والموحّد. البطاقات واحدة في الأقسام الفرعية، والفرق الوحيد «التاج» على الغلاف. «آخر المشاهدات» تبدأ بما تكمله الآن بطاقة كبيرة، ثم البقية مجموعة بالزمن. الأعمال حقيقية.</p>
-<h2>التاج حسب القسم الفرعي</h2>
-<div class="tags">{TAGS}</div>
+<h1>مكتبتي: نموذج 04</h1>
+<p>المانجا كما هي بلا تغيير. «آخر المشاهدات» في الأنمي والسينما بطاقة واحدة: لقطة من الحلقة مع غلاف العمل. البطاقات بلا تاج. الأعمال حقيقية.</p>
 <h2>الجوال</h2>
 <div class="phones">{"".join(f'<div class="pcol"><b class="pl">{n}</b>{phone(x)}</div>' for n, x in PHONES)}</div>
-<h2>الكمبيوتر: أنمي · آخر المشاهدات</h2>
+<h2>الكمبيوتر: أنمي · آخر المشاهدات (والسينما مثلها)</h2>
 {desk_recent}
 <h2>الكمبيوتر: الموحّد · الكل</h2>
 {desk_uni}

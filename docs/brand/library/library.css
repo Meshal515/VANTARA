@@ -112,3 +112,7 @@
 .desk .hn { top: 44px; bottom: auto; font-size: 130px; }
 .hk { top: 18px; }
 .desk .hist { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+/* 04: بطاقة الحلقة كما كانت */
+.hist { grid-template-columns: minmax(0, 1fr); }
+.hc { min-width: 0; }
+.hc .when { top: 12px !important; bottom: auto !important; inset-inline-end: 12px !important; }
