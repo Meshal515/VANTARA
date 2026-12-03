@@ -151,8 +151,10 @@ class AppUpdatePlugin : Plugin() {
     fun downloadWeb(call: PluginCall) {
         val url = httpsUrl(call) ?: return
         val sha = call.getString("sha256")?.lowercase() ?: return call.reject("sha256 required")
-        val version = call.getString("version")?.filter { it.isLetterOrDigit() || it == '.' || it == '-' }
-            ?: return call.reject("version required")
+        // الإصدار اسم مجلد تحت web/: صيغة صارمة بلا «..»، والمجلد الناتج يجب أن يبقى داخل web/ (كان «..» يحذف
+        // مجلد بيانات التطبيق كله عند deleteRecursively)
+        val version = UpdateSources.safeVersion(call.getString("version")) ?: return call.reject("version required")
+        if (!UpdateSources.inside(webRoot, File(webRoot, version))) return call.reject("bad version")
         if (BuildConfig.VANTARA_NATIVE == DEV) return call.reject("dev build")
         if (version in state.bad()) return call.reject("bad version")
         scope.launch {
@@ -288,8 +290,9 @@ class AppUpdatePlugin : Plugin() {
     }
 
     private fun httpsUrl(call: PluginCall): String? {
-        val url = call.getString("url")?.takeIf { it.startsWith("https://") }
-        if (url == null) call.reject("https url required")
+        // التحديثات من إصدارات المستودع الرسمي وحدها: الواجهة لا تختار مصدر حزمة تُشغَّل بعدها داخل التطبيق
+        val url = call.getString("url")?.takeIf { UpdateSources.trusted(it) }
+        if (url == null) call.reject("trusted update url required")
         return url
     }
 
@@ -383,5 +386,21 @@ class AppUpdatePlugin : Plugin() {
             }
             return WebBundleState(prefs(PREFS), prefs(CAP_PREFS), { File(it, "index.html").isFile }, BuildConfig.VANTARA_NATIVE, BuildConfig.VERSION_NAME)
         }
+    }
+}
+
+/** مصدر التحديث واسم مجلد الحزمة: قاعدة واحدة يفحصها اختبار force-update.test.js نصًا. */
+internal object UpdateSources {
+    private val TRUSTED = Regex("^https://github\\.com/meshal515/vantara/releases/(download|latest/download)/[^?#\\s]+$", RegexOption.IGNORE_CASE)
+    private val VERSION = Regex("^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$")
+
+    fun trusted(url: String?): Boolean = url != null && TRUSTED.matches(url) && !url.contains("..")
+
+    fun safeVersion(raw: String?): String? = raw?.trim()?.takeIf { VERSION.matches(it) && !it.contains("..") }
+
+    fun inside(root: File, child: File): Boolean {
+        val base = root.canonicalFile
+        val target = child.canonicalFile
+        return target.parentFile == base
     }
 }

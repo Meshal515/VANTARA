@@ -11,6 +11,7 @@
  */
 
 import { getCachedLocalMediaUrl, isLocalMediaRef, preloadLocalMedia } from './local-media.js';
+import { forgetServerCredentials } from './session-store.js';
 
 export const MAX_SAVED_SERVERS = 5;
 export const MAX_QUICK_SWITCH_ACCOUNTS = 5;
@@ -362,6 +363,8 @@ export function removeServerFromDevice(serverId) {
   if (Array.isArray(rawQuick)) {
     writeJson(QUICK_ACCOUNTS_KEY, rawQuick.filter((a) => a.serverId !== serverId));
   }
+  // جلسته واعتماد الجهاز له لا يبقيان (الواجهة تعد بذلك): لا يفتحه أحد من هذا الجهاز بعد إزالته
+  void forgetServerCredentials(serverId);
   const current = getResidency();
   if (current.serverId === serverId) {
     setResidency({

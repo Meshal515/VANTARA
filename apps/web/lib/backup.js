@@ -239,7 +239,7 @@ export async function collectPassport({ sync, extensions = null, latestEntries =
 /** يشفّر جواز VANTARA بـ AES-256-GCM + PBKDF2-SHA256. */
 export async function encryptPassport(passportDoc, passphrase) {
   const secret = String(passphrase ?? '');
-  if (secret.length < 4) throw new Error('اختر كلمة مرور من 4 أحرف على الأقل لتشفير النسخة');
+  if (secret.length < 8) throw new Error('اختر كلمة مرور من 8 أحرف على الأقل لتشفير النسخة');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveAesKey(secret, salt, PASSPORT_PBKDF2_ITERATIONS);

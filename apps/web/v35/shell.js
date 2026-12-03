@@ -3987,7 +3987,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       form.onsubmit = async (e) => {
         e.preventDefault();
         const pass = pw.input.value;
-        if (pass && pass.length < 4) { toast('اختر كلمة مرور من 4 أحرف على الأقل أو اتركها فارغة'); return; }
+        if (pass && pass.length < 8) { toast('اختر كلمة مرور من 8 أحرف على الأقل أو اتركها فارغة'); return; }
         closeSheet();
         await exportBackup(pass);
       };

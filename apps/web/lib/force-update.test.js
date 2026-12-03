@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
 import { _resetForceUpdateForTests, isForceUpdateActive, showForceUpdate } from './force-update.js';
 import { desktopUpdateFromManifest } from '../desktop/update-check.js';
@@ -82,5 +83,23 @@ describe('Forced Update UI (Android & Windows)', () => {
     expect(oldStable?.required).toBe(true);
     const currentStable = desktopUpdateFromManifest(manifest, { version: '0.0.232', channel: 'stable', build: 232 });
     expect(currentStable).toBeNull();
+  });
+});
+
+describe('native update plugin trusts only the official releases (AppUpdatePlugin.kt)', () => {
+  const kt = readFileSync(new URL('../../../android/app/src/main/kotlin/com/vantara/plugins/AppUpdatePlugin.kt', import.meta.url), 'utf8');
+  const rule = (name) => new RegExp(kt.match(new RegExp(`${name} = Regex\\("(.*?)"`))[1].replace(/\\\\/g, '\\'), name === 'TRUSTED' ? 'i' : '');
+  it('a download or manifest url must be an asset of the official repository releases', () => {
+    expect(kt).toMatch(/takeIf \{ UpdateSources\.trusted\(it\) \}/);
+    const trusted = rule('TRUSTED');
+    for (const ok of ['https://github.com/Meshal515/VANTARA/releases/latest/download/vantara-update.json', 'https://github.com/Meshal515/VANTARA/releases/download/stable-240/web.zip', 'https://github.com/Meshal515/VANTARA/releases/download/debug-channel/VANTARA-debug.apk']) expect(trusted.test(ok), ok).toBe(true);
+    for (const bad of ['https://evil.example/web.zip', 'https://github.com/other/VANTARA/releases/download/x/web.zip', 'https://github.com/Meshal515/VANTARA/raw/main/x.zip', 'http://github.com/Meshal515/VANTARA/releases/download/x/a.zip']) expect(trusted.test(bad), bad).toBe(false);
+  });
+  it('a bundle version is a strict folder name that cannot climb out of web/', () => {
+    const version = rule('VERSION');
+    for (const ok of ['0.0.240', 'web-12', 'v1.2.3']) expect(version.test(ok), ok).toBe(true);
+    for (const bad of ['..', '../files', '.hidden', '', 'a/b', 'a\\b']) expect(version.test(bad), bad).toBe(false);
+    expect(kt).toMatch(/UpdateSources\.safeVersion\(call\.getString\("version"\)\)/);
+    expect(kt).toMatch(/UpdateSources\.inside\(webRoot, File\(webRoot, version\)\)/);
   });
 });

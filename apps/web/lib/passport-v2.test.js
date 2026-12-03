@@ -124,3 +124,10 @@ describe('VANTARA Passport v2 — Plain, Encrypted (AES-256-GCM) & SHA-256 Integ
     expect(parsed.data.library[0].seriesRef).toBe('manga:vagabond');
   });
 });
+
+describe('backup encryption strength', () => {
+  it('a new encrypted backup needs a password of at least 8 characters', async () => {
+    await expect(encryptPassport({ v: 2 }, '1234567')).rejects.toThrow();
+    await expect(encryptPassport({ v: 2 }, '12345678')).resolves.toBeTruthy();
+  });
+});

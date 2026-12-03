@@ -32,6 +32,24 @@ export function serverCredential(serverId = null) {
   return shared;
 }
 
+/**
+ * «إزالة الخادم من الجهاز»: لا تبقى جلسته ولا اعتماد جهازه. الخادم الرئيسي القديم يُسجَّل خروجه فقط، ويبقى
+ * مفتاحه المشترك لأن خوادم لم تُرحَّل بعد ترثه منه (serverCredential). التخزين الدائم (IndexedDB) يُمسح بعده.
+ */
+export function forgetServerCredentials(serverId = null) {
+  const legacy = !serverId || serverId === 'ngm-main';
+  try {
+    if (legacy) localStorage.setItem(sessionRecordKeyFor(serverId), JSON.stringify({ signedOut: true, savedAt: Date.now() }));
+    else {
+      localStorage.removeItem(sessionRecordKeyFor(serverId));
+      localStorage.removeItem(deviceCredentialKeyFor(serverId));
+    }
+  } catch { /* التخزين غير متاح */ }
+  if (typeof indexedDB === 'undefined') return Promise.resolve(false);
+  const store = createSessionStore(serverId);
+  return Promise.all([store.write({ signedOut: true, savedAt: Date.now() }), legacy ? true : store.clearDevice()]).then(() => true, () => false);
+}
+
 export function newDeviceCredential(bytes = 32) {
   const value = new Uint8Array(bytes);
   crypto.getRandomValues(value);

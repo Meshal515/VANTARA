@@ -159,3 +159,28 @@ describe('فصل عمليات الخروج والحذف الخمس والترح�
     expect(getResidency().mode).toBe(RESIDENCY_MODES.UNSET);
   });
 });
+
+describe('removing a server from the device', () => {
+  it('drops that server’s session and device credential, and leaves other servers alone', () => {
+    saveServer({ id: 's2', url: 'https://s2.example.test', name: 'S2' });
+    saveServer({ id: 's3', url: 'https://s3.example.test', name: 'S3' });
+    for (const id of ['s2', 's3']) {
+      localStorage.setItem(`vantara.session.v1:${id}`, JSON.stringify({ token: 't', user: { userId: 'u' }, savedAt: 1 }));
+      localStorage.setItem(`vantara.device.credential:${id}`, `cred-${id}`);
+    }
+    removeServerFromDevice('s2');
+    expect(localStorage.getItem('vantara.session.v1:s2')).toBeNull();
+    expect(localStorage.getItem('vantara.device.credential:s2')).toBeNull();
+    expect(localStorage.getItem('vantara.session.v1:s3')).not.toBeNull();
+    expect(localStorage.getItem('vantara.device.credential:s3')).toBe('cred-s3');
+  });
+
+  it('the default server is signed out, while its shared credential stays for servers that still inherit it', () => {
+    saveServer({ id: DEFAULT_SERVER_ID, url: 'https://main.example.test', name: 'Main' });
+    localStorage.setItem('vantara.session.v1', JSON.stringify({ token: 't', user: { userId: 'u' }, savedAt: 1 }));
+    localStorage.setItem('vantara.device.credential', 'shared');
+    removeServerFromDevice(DEFAULT_SERVER_ID);
+    expect(JSON.parse(localStorage.getItem('vantara.session.v1'))).toMatchObject({ signedOut: true });
+    expect(localStorage.getItem('vantara.device.credential')).toBe('shared');
+  });
+});

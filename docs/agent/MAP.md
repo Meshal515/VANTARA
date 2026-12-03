@@ -147,7 +147,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## android/app/src/main/kotlin/com/vantara/plugins/
 - `AccountBackupPlugin.kt` ~70L — exports: AccountBackupPlugin
-- `AppUpdatePlugin.kt` ~400L — exports: AppUpdatePlugin
+- `AppUpdatePlugin.kt` ~400L — exports: AppUpdatePlugin, UpdateSources — tests: force-update.test.js
 - `BuiltinMigration.kt` ~80L — exports: BuiltinMigration
 - `BuiltinSourceRefresh.kt` ~150L — exports: BuiltinSourceRefresh, BuiltinVisibility
 - `ChapterNumbers.kt` ~10L — exports: ChapterNumbers
@@ -508,7 +508,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `route-validity.js` ~200L — صلاحية رابط المشاهدة وترتيب «شغّل الأفضل» — مصدر الحقيقة الواحد للأنمي والسينما والويندوز. — exports: VALIDITY, VALIDITY_AR, measuredSeeds, validity, isValid, isChecking, isUnavailable, FAILURES +6 — tests: host-breaker.test.js, route-validity.test.js
 - `runtime-capacity.js` ~300L — exports: S23_SAFE_OPERATING_ENVELOPE, createRuntimeCapacityController, runtimeCapacity — tests: runtime-capacity.test.js
 - `server-snapshot.js` ~200L — VANTARA — Hourly Server Snapshot Manager for Inactive Saved Servers. — exports: SNAPSHOT_INTERVAL_MS, createServerSnapshotManager — tests: residency-ten-of-ten.test.js, server-snapshot.test.js
-- `session-store.js` ~150L — Small atomic session record, independent of localStorage's string quota. — exports: SESSION_RECORD_KEY, sessionRecordKeyFor, DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, serverCredential, newDeviceCredential, sessionRecord, storedSession +1 — tests: join-server.test.js, residency-ten-of-ten.test.js, sync-accounts.test.js, sync-session-ownership.test.js
+- `session-store.js` ~150L — Small atomic session record, independent of localStorage's string quota. — exports: SESSION_RECORD_KEY, sessionRecordKeyFor, DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, serverCredential, forgetServerCredentials, newDeviceCredential, sessionRecord +2 — tests: join-server.test.js, residency-ten-of-ten.test.js, sync-accounts.test.js, sync-session-ownership.test.js
 - `silk-palette.js` ~150L — ألوان خلفية «من يتابع؟» — من v35 كما هي، بلا WebGL. — exports: DEFAULT_SILK, hexToRgb01, rgb01ToHex, nameAccent, paletteFromAccent, paletteFromPixels, silkPaletteFor, logoColorFromPalette — tests: silk-palette.test.js
 - `silk.js` ~600L — خلفية الحرير في «من يتابع؟» — شادر v35 كما هو. — exports: createSilk, cachedSilkPalette, silkPaletteForSrc, followImage
 - `skip-times.js` ~150L — تخطي المقدمة والنهاية — نقل حرفي لـ`IntroSkip.kt` و`SkipRepository.kt` في الـAPK. — exports: parseTimings, activeSegment, loadSkipTimes, skipStatusText
