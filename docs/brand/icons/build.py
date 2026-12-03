@@ -1,0 +1,164 @@
+"""عائلة أيقونات VANTARA: دفعة 03، مبنية على ثلاث أيقونات صممها المالك.
+
+أيقونات المالك (الشبكة، الأصدقاء، المكتبة) هي المرجع، وقواعدها:
+  1. Solid ممتلئ، وزوايا خارجية ناعمة كبيرة (R).
+  2. الزاوية المواجهة للمركز أو لقطعة مجاورة صغيرة (r)، وحرف واحد قد يُقطع بميل (شطفة).
+  3. القطع المتجاورة يفصلها فراغ ثابت (GAP)، وحوافها المتقابلة متوازية.
+  4. الأجسام قوس Λ كحرف A في VANTARA، وأطرافها مقطوعة بميل.
+  5. الطبقة الخلفية خط بعرض 2 بأطراف مدوّرة (المكتبة).
+شبكة 24، y للأسفل. التشغيل: python3 docs/brand/icons/build.py
+"""
+import math
+from pathlib import Path
+from shapely.geometry import Polygon, Point, LineString, MultiPolygon
+from shapely.ops import unary_union
+
+HERE = Path(__file__).parent
+R, r, GAP, W = 3.4, 0.9, 1.6, 2.0
+
+
+def rpoly(pts, n=12):
+    out = []
+    m = len(pts)
+    for i in range(m):
+        ax, ay, _ = pts[i - 1]
+        px, py, rad = pts[i]
+        cx, cy, _ = pts[(i + 1) % m]
+        ux, uy, vx, vy = ax - px, ay - py, cx - px, cy - py
+        lu, lv = math.hypot(ux, uy), math.hypot(vx, vy)
+        ux, uy, vx, vy = ux / lu, uy / lu, vx / lv, vy / lv
+        phi = math.acos(max(-1, min(1, ux * vx + uy * vy)))
+        if rad <= 0 or phi < 1e-3 or phi > math.pi - 1e-3:
+            out.append((px, py))
+            continue
+        t = min(rad / math.tan(phi / 2), lu * .5, lv * .5)
+        rad = t * math.tan(phi / 2)
+        p1 = (px + ux * t, py + uy * t)
+        p2 = (px + vx * t, py + vy * t)
+        bx, by = ux + vx, uy + vy
+        lb = math.hypot(bx, by)
+        d = rad / math.sin(phi / 2)
+        ox, oy = px + bx / lb * d, py + by / lb * d
+        a1 = math.atan2(p1[1] - oy, p1[0] - ox)
+        a2 = math.atan2(p2[1] - oy, p2[0] - ox)
+        da = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi
+        out += [(ox + rad * math.cos(a1 + da * k / n), oy + rad * math.sin(a1 + da * k / n)) for k in range(n + 1)]
+    return Polygon(out).buffer(0)
+
+
+def rect(x0, y0, x1, y1, tl=R, tr=R, br=R, bl=R):
+    return rpoly([(x0, y0, tl), (x1, y0, tr), (x1, y1, br), (x0, y1, bl)])
+
+
+def circle(cx, cy, rad):
+    return Point(cx, cy).buffer(rad, 64)
+
+
+def line(pts, w=W):
+    return LineString(pts).buffer(w / 2, 32, cap_style=1, join_style=1)
+
+
+def arcpts(cx, cy, rad, a0, a1, n=24):
+    return [(cx + rad * math.cos(math.radians(a0 + (a1 - a0) * k / n)), cy + rad * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1)]
+
+
+def mirror(g):
+    from shapely import affinity
+    return affinity.scale(g, -1, 1, origin=(12, 12))
+
+
+# ═══ أيقونات المالك (إعادة رسم نظيفة) ═══
+def grid():
+    a, b, c, d = 2.6, 11.2, 12.8, 21.4
+    k = 2.6                                     # الشطفة
+    tl = rpoly([(a, a, R), (b, a, R), (b, b - k, .6), (b - k, b, .6), (a, b, R)])
+    return unary_union([tl, rect(c, a, d, b, bl=r), rect(a, c, b, d, tr=r), rect(c, c, d, d, tl=r)])
+
+
+def friends():
+    mid = rpoly([(5.8, 21.2, 1.0), (9.4, 11.6, 3.2), (14.6, 11.6, 3.2), (18.2, 21.2, 1.0), (15.1, 21.2, .5), (12, 15.6, 2.2), (8.9, 21.2, .5)])
+    left = rpoly([(1.3, 19.6, 1.1), (2.6, 12.9, 2.4), (7.1, 12.9, 1.0), (4.55, 19.6, .5)])
+    return unary_union([mid, left, mirror(left), circle(12, 6.1, 3.6), circle(5.1, 8.4, 2.6), circle(18.9, 8.4, 2.6)])
+
+
+def library():
+    back = line([(15.4, 4.4), (8.8, 4.4)] + arcpts(8.8, 8.0, 3.6, 270, 180)[1:] + [(5.2, 16.6)] + arcpts(8.8, 16.6, 3.6, 180, 90)[1:] + [(18.6, 20.2)])
+    front = rect(7.4, 6.6, 20.4, 18.2, 2.6, 2.6, 2.6, 2.6)
+    strip = Polygon([(12.6, 5.0), (16.4, 5.0), (16.4, 12.6), (14.5, 11.1), (12.6, 12.6)])
+    cut = strip.buffer(.9, join_style=2)
+    return unary_union([back, front.difference(cut), strip.intersection(front)])
+
+
+# ═══ الدفعة الجديدة بقواعد المالك ═══
+def user():
+    body = rpoly([(4.6, 21.2, 1.0), (8.8, 12.6, 3.6), (15.2, 12.6, 3.6), (19.4, 21.2, 1.0), (15.9, 21.2, .5), (12, 16.8, 2.4), (8.1, 21.2, .5)])
+    return unary_union([body, circle(12, 6.6, 4.0)])
+
+
+def anime():
+    screen = rect(2.6, 7.4, 21.4, 20.4, R, R, R, r)
+    ant = line([(8.2, 2.8), (12, 5.6), (15.8, 2.8)], 1.9)
+    play = rpoly([(10, 10.4, .7), (15.6, 13.9, .7), (10, 17.4, .7)])
+    return unary_union([screen.difference(play.buffer(.15)), ant])
+
+
+def manga():
+    left = rpoly([(2.6, 4.8, R), (11.2, 6.6, r), (11.2, 20.6, r), (2.6, 18.8, R)])
+    return unary_union([left, mirror(left)])
+
+
+def cinema():
+    body = rect(2.6, 10.4, 21.4, 20.8, r, r, R, R)
+    bar = rect(2.6, 4.2, 21.4, 8.8, R, r, r, r)
+    k = 2.2
+    stripes = unary_union([Polygon([(x, 4.2), (x + k, 4.2), (x + k - 4.6 * math.tan(math.radians(32.5)), 8.8), (x - 4.6 * math.tan(math.radians(32.5)), 8.8)]) for x in (9.2, 14.6, 20.0)])
+    return unary_union([body, bar.difference(stripes)])
+
+
+def download():
+    tray = rect(3.2, 18.0, 20.8, 21.2, 1.6, 1.6, 1.6, 1.6)
+    arrow = rpoly([(12, 15.6, 1.2), (5.6, 9.2, 1.0), (9.6, 9.2, .4), (9.6, 2.8, 1.4), (14.4, 2.8, 1.4), (14.4, 9.2, .4), (18.4, 9.2, 1.0)])
+    return unary_union([tray, arrow])
+
+
+def bookmark():
+    return rpoly([(5.4, 2.6, R), (18.6, 2.6, R), (18.6, 21.2, .8), (12, 16.0, 1.0), (5.4, 21.2, .8)])
+
+
+def sliders():
+    k1 = rect(14.2, 3.4, 20.8, 11.4, R * .8, R * .8, R * .8, r)
+    k2 = rect(3.2, 12.6, 9.8, 20.6, R * .8, r, R * .8, R * .8)
+    t1 = line([(4.2, 7.4), (14.2 - GAP - 1, 7.4)])
+    t2 = line([(9.8 + GAP + 1, 16.6), (19.8, 16.6)])
+    return unary_union([k1, k2, t1, t2])
+
+
+ICONS = {
+    'grid': ('الأقسام', grid, 'owner'), 'friends': ('الأصدقاء', friends, 'owner'), 'library': ('المكتبة', library, 'owner'),
+    'user': ('الحساب', user, 'new'), 'anime': ('الأنمي', anime, 'new'), 'manga': ('المانجا', manga, 'new'),
+    'cinema': ('السينما', cinema, 'new'), 'download': ('تنزيل', download, 'new'), 'bookmark': ('حفظ', bookmark, 'new'),
+    'sliders': ('الإعدادات', sliders, 'new'),
+}
+
+
+def d_of(g):
+    polys = g.geoms if isinstance(g, MultiPolygon) else [g]
+    out = []
+    for p in polys:
+        for ring in [p.exterior, *p.interiors]:
+            c = list(ring.coords)[:-1]
+            out.append('M' + 'L'.join(f'{x:.2f} {y:.2f}' for x, y in c) + 'Z')
+    return ''.join(out)
+
+
+if __name__ == '__main__':
+    out = HERE / 'svg'
+    out.mkdir(exist_ok=True)
+    paths = {}
+    for k, (label, fn, kind) in ICONS.items():
+        d = d_of(fn())
+        paths[k] = d
+        (out / f'{k}.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="{d}"/></svg>\n')
+    import json
+    (HERE / 'paths.json').write_text(json.dumps({k: {'d': paths[k], 'label': v[0], 'kind': v[2]} for k, v in ICONS.items()}, ensure_ascii=False))
+    print('ok', len(paths))
