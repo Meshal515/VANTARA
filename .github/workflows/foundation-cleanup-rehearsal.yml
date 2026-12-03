@@ -1,0 +1,155 @@
+name: Foundation isolated cleanup rehearsal
+on:
+  push:
+    branches:
+      - chatgpt/agent-foundation-20261203
+      - chatgpt/foundation-android-debug-20261203
+      - chatgpt/foundation-windows-debug-20261203
+    paths:
+      - '.github/workflows/foundation-cleanup-rehearsal.yml'
+permissions:
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Inventory and rehearse surgical cleanup in disposable checkout
+        shell: bash
+        run: |
+          cat > .foundation-cleanup.mjs <<'FOUNDATION_SCRIPT'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          import ts from 'typescript';
+          
+          const groups = {
+            'apps/web/v35/shell.js': ['renderHeroSkeleton','heroPrev','userRatingNow','chapterRatio','enterSection'],
+            'apps/web/app.js': ['formatDuration','RECOMMENDATION_INTENTS','RECOMMENDATION_STATE_LABELS'],
+            'apps/web/v35/anime.js': ['dateAr','metaLine','progressOf'],
+            'apps/web/v35/cinema.js': ['STATE_RANK','probeRank','serverName','failures'],
+            'apps/web/lib/sync.js': ['resetAll']
+          };
+          const read = p => fs.readFileSync(p,'utf8');
+          const count = (s,n) => (s.match(new RegExp('(?<![\\w$])'+n.replaceAll('$','\\$')+'(?![\\w$])','g')) ?? []).length;
+          const parse = (p,s) => ts.createSourceFile(p,s,ts.ScriptTarget.Latest,true);
+          const isExported = node => node.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword || m.kind===ts.SyntaxKind.DefaultKeyword);
+          const candidates = (p,s) => {
+            const root = parse(p,s), out=[];
+            function visit(node) {
+              if(ts.isFunctionDeclaration(node)&&node.name&&!isExported(node)) out.push({name:node.name.text,node,kind:'function'});
+              if(ts.isVariableStatement(node)&&!isExported(node)&&node.declarationList.declarations.length===1) {
+                const d=node.declarationList.declarations[0];
+                if(ts.isIdentifier(d.name)&&d.initializer) out.push({name:d.name.text,node,kind:'variable',init:d.initializer});
+              }
+              ts.forEachChild(node,visit);
+            }
+            visit(root);
+            return {root,out};
+          };
+          const safeInit = n => ts.isArrowFunction(n)||ts.isFunctionExpression(n)||ts.isStringLiteral(n)||ts.isNumericLiteral(n)||ts.isIdentifier(n)||[ts.SyntaxKind.TrueKeyword,ts.SyntaxKind.FalseKeyword,ts.SyntaxKind.NullKeyword].includes(n.kind)|| (ts.isArrayLiteralExpression(n)&&n.elements.every(safeInit)) || (ts.isObjectLiteralExpression(n)&&n.properties.every(p=>ts.isPropertyAssignment(p)&&!ts.isComputedPropertyName(p.name)&&safeInit(p.initializer)));
+          const tracked = execFileSync('git',['ls-files','-z']).toString().split('\0').filter(Boolean);
+          const audit=[];
+          for (const p of tracked.filter(p=>/\.(?:[cm]?js|tsx?|css|kt|java|cpp|h)$/.test(p)&& !/(?:^|\/)(?:vendor|node_modules|dist|build)(?:\/|$)/.test(p))) {
+            const st=fs.statSync(p); if(st.size>2_000_000) continue;
+            const s=read(p), row={path:p,lines:s.split('\n').length-1,bytes:st.size,candidates:[]};
+            if(/\.(?:[cm]?js|tsx?)$/.test(p)&&!/(?:\.test\.|\.spec\.)/.test(p)&&! /\beval\s*\(|\bnew\s+Function\s*\(/.test(s)) {
+              for(const d of candidates(p,s).out) if(count(s,d.name)===1&&(d.kind==='function'||safeInit(d.init))) row.candidates.push({name:d.name,line:parse(p,s).getLineAndCharacterOfPosition(d.node.getStart()).line+1});
+            }
+            audit.push(row);
+          }
+          audit.sort((a,b)=>b.bytes-a.bytes);
+          fs.mkdirSync('foundation-evidence',{recursive:true});
+          fs.writeFileSync('foundation-evidence/inventory.json',JSON.stringify(audit,null,2));
+          console.log('Largest files:',JSON.stringify(audit.slice(0,25).map(({path,lines,bytes,candidates})=>({path,lines,bytes,candidates:candidates.length}))));
+          console.log('Candidates only (not deletion proof):',audit.reduce((n,x)=>n+x.candidates.length,0));
+          
+          const removed=[];
+          for(const [p,names] of Object.entries(groups)) {
+            let s=read(p);
+            if(/\beval\s*\(|\bnew\s+Function\s*\(/.test(s)) throw Error('Dynamic scope in '+p);
+            const {root,out}=candidates(p,s), cuts=[];
+            for(const name of names) {
+              const found=out.filter(x=>x.name===name);
+              if(found.length!==1||count(s,name)!==1) throw Error('Candidate changed: '+p+' '+name);
+              const d=found[0];
+              if(d.kind==='variable'&&!safeInit(d.init)) throw Error('Potential initializer effect '+name);
+              let start=d.node.getStart(root), end=d.node.end;
+              // Remove only the declaration and immediately associated doc comment when present.
+              const prefix=s.slice(d.node.getFullStart(),start);
+              if(/^\s*\/\*\*[\s\S]*?\*\/\s*$/.test(prefix)) start=d.node.getFullStart();
+              else { const lineStart=s.lastIndexOf('\n',start-1)+1; if(/^\s*$/.test(s.slice(lineStart,start))) start=lineStart; }
+              if(s[end]==='\r')end++; if(s[end]==='\n')end++;
+              cuts.push({start,end,name});
+              removed.push({path:p,name,lines:s.slice(start,end).split('\n').length-1});
+            }
+            for(const c of cuts.sort((a,b)=>b.start-a.start)) s=s.slice(0,c.start)+s.slice(c.end);
+            if(parse(p,s).parseDiagnostics.length) throw Error('Parse error '+p);
+            fs.writeFileSync(p,s);
+          }
+          
+          // Extract the two public source-navigation functions without changing their bodies.
+          const shell='apps/web/v35/shell.js', target='apps/web/v35/addon-navigation.js';
+          if(fs.existsSync(target))throw Error('Target already exists');
+          let s=read(shell), root=parse(shell,s);
+          const names=['createAddonNavigation','promptSourceWorkType'];
+          const functions=names.map(name=>{
+            const n=root.statements.find(x=>ts.isFunctionDeclaration(x)&&x.name?.text===name&&isExported(x));
+            if(!n)throw Error('Missing public seam '+name);
+            return n;
+          });
+          const chunks=functions.map(n=>s.slice(n.getFullStart(),n.end).trim());
+          const newModule="import { withPhaseDeadline } from '../lib/anime-engine.js';\n\n"+chunks.join('\n\n')+'\n';
+          for(const n of [...functions].sort((a,b)=>b.getFullStart()-a.getFullStart())) s=s.slice(0,n.getFullStart())+'\n'+s.slice(n.end);
+          s="import { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';\nexport { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';\n"+s;
+          if(parse(shell,s).parseDiagnostics.length||parse(target,newModule).parseDiagnostics.length)throw Error('Extraction parse error');
+          fs.writeFileSync(shell,s);fs.writeFileSync(target,newModule);
+          
+          // Keep the original cache guard intact; regenerate the exact existing digest.
+          const sw='apps/web/sw.js';let worker=read(sw);
+          if(!worker.includes("'/v35/shell.js',")||worker.includes("'/v35/addon-navigation.js',"))throw Error('Unexpected cache manifest');
+          worker=worker.replace("'/v35/shell.js',","'/v35/shell.js',\n  '/v35/addon-navigation.js',");
+          const entries=[...worker.matchAll(/^\s*'(\/[^']+)',$/gm)].map(m=>m[1]);
+          const hash=createHash('sha256');
+          for(const p of entries){hash.update(p);hash.update(fs.readFileSync(path.join('apps/web',p==='/'?'index.html':p.slice(1))));}
+          const digest=hash.digest('hex');
+          if(!/^const SHELL_DIGEST = '[^']+';$/m.test(worker))throw Error('Missing digest');
+          worker=worker.replace(/^const SHELL_DIGEST = '[^']+';$/m,"const SHELL_DIGEST = '"+digest+"';");
+          fs.writeFileSync(sw,worker);
+          execFileSync('git',['add','-N',target]);
+          const result={removed,removedDeclarations:removed.length,removedLines:removed.reduce((n,x)=>n+x.lines,0),extractedLines:chunks.join('\n').split('\n').length,digest};
+          fs.writeFileSync('foundation-evidence/result.json',JSON.stringify(result,null,2));
+          fs.writeFileSync('foundation-evidence/cleanup.patch',execFileSync('git',['diff','--binary','--',...Object.keys(groups),target,sw]));
+          console.log('CLEANUP RESULT',JSON.stringify(result));
+          console.log(execFileSync('git',['diff','--stat']).toString());
+          
+          FOUNDATION_SCRIPT
+          node .foundation-cleanup.mjs
+          rm .foundation-cleanup.mjs
+      - name: Validate unchanged safety gates
+        run: pnpm test:safety
+      - name: Existing web regression suite
+        if: ${{ !cancelled() }}
+        run: pnpm test:web
+      - name: Desktop tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @vantara/desktop test
+      - name: Publish evidence only (no application or release)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: foundation-cleanup-evidence
+          path: foundation-evidence/
+          if-no-files-found: warn
