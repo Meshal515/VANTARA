@@ -17,9 +17,11 @@ const ROOT = process.cwd();
 const args = process.argv.slice(2);
 const adds = [];
 const guard = [];
+const removedPaths = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--add') { const [p, after] = args[++i].split('@'); adds.push({ path: p, after }); }
   else if (args[i] === '--guard') guard.push(...args[++i].split(',').filter(Boolean));
+  else if (args[i] === '--removed') removedPaths.push(...args[++i].split(',').filter(Boolean));
 }
 
 const swPath = path.join(ROOT, 'apps/web/sw.js');
@@ -42,6 +44,23 @@ fs.writeFileSync(swPath, sw);
 console.log(`SHELL: ${shell.length} entries, SHELL_DIGEST ${digest.slice(0, 16)}…`);
 
 const guardPath = path.join(ROOT, 'tools/repository-compat/scope-guard.mjs');
+if (removedPaths.length && fs.existsSync(guardPath)) {
+  let g = fs.readFileSync(guardPath, 'utf8');
+  const head = '// FOUNDATION removals (owner, 3 Dec 2026): proven-dead files; exact paths only.\n';
+  const re = /\/\/ FOUNDATION removals[^\n]*\nfor\(const path of (\[[^\]]*\])\) removed\.add\(path\);\n/;
+  const existing = re.exec(g);
+  const list = new Set(existing ? JSON.parse(existing[1].replace(/'/g, '"')) : []);
+  removedPaths.forEach((p) => list.add(p));
+  const block = `${head}for(const path of ${JSON.stringify([...list].sort()).replace(/"/g, "'")}) removed.add(path);\n`;
+  if (existing) g = g.replace(re, block);
+  else {
+    const loop = g.indexOf('for(const row of lines)');
+    if (loop < 0 || !/\bremoved\b/.test(g)) throw Error('scope-guard has no removed set; register by hand');
+    g = g.slice(0, loop) + block + g.slice(loop);
+  }
+  fs.writeFileSync(guardPath, g);
+  console.log(`scope-guard: ${list.size} FOUNDATION removals`);
+}
 if (guard.length && fs.existsSync(guardPath)) {
   let g = fs.readFileSync(guardPath, 'utf8');
   const start = '// FOUNDATION seams (owner, 3 Dec 2026): mechanical module extraction; exact paths only.\n';
