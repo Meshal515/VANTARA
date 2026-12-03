@@ -71,8 +71,8 @@ button { all: unset; cursor: pointer; -webkit-tap-highlight-color: transparent; 
 .tab.on .av { box-shadow: 0 0 0 2px #2b2b2b, 0 0 0 3.5px #fff; }
 /* زر القسم: أيقونة القسم الحالي بلونه، وتحتها ثلاثة خطوط تقول إن هناك ثلاثة */
 .sw { display: flex; flex-direction: column; align-items: center; gap: 6px; justify-self: center; }
-.sq { width: 50px; height: 40px; border-radius: 15px; display: grid; place-items: center; color: var(--c);
-  background: color-mix(in srgb, var(--c) 18%, #181818); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 35%, transparent); }
+.sq { width: 50px; height: 34px; display: grid; place-items: center; color: var(--c); }
+.sq svg { width: 28px; height: 28px; }
 .ln { display: flex; gap: 3px; } .ln i { width: 6px; height: 3px; border-radius: 2px; background: #4a4a4a; }
 .ln i.on { width: 14px; background: var(--c); }
 /* مفتوح: الأقسام الثلاثة بأيقوناتها وألوانها، والحالي ممتلئ بلونه */
@@ -80,7 +80,8 @@ button { all: unset; cursor: pointer; -webkit-tap-highlight-color: transparent; 
   transform: translateY(6px) scale(.9); opacity: 0; transition: transform .42s cubic-bezier(.2,.9,.2,1.15), opacity .3s; transition-delay: calc(var(--i) * 40ms); }
 .dock.open .seg { transform: none; opacity: 1; }
 .seg span { color: #e9e9e9; }
-.seg.on { background: var(--c); color: #fff; } .seg.on span { color: #fff; }
+.seg.on { background: #2b2b2b; } .seg.on span { color: #fff; }
+.seg:not(.on) span { color: #9a9a9a; }
 @media (prefers-reduced-motion: reduce) { .nav, .segs, .seg { transition: none; } }
 '''
 
@@ -107,7 +108,7 @@ html = f'''<!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VANTARA — شريط الجوال: نموذج 01</title><style>{CSS}</style></head><body><main>
 <h1>شريط الجوال: نموذج 01</h1>
-<p class="sub">أربعة فقط: الرئيسية، بحث، المكتبة، وصورة حسابك. وفي المنتصف مفتاح القسم: أيقونة القسم الحالي بلونه، وتحتها ثلاثة خطوط تقول إن هناك ثلاثة أقسام، والخط الطويل الملوّن هو مكانك. اضغطه فيتحوّل الشريط كله إلى الأقسام الثلاثة بأيقوناتها وألوانها، اختر واحدًا فيرجع. الملف تفاعلي: افتحه واضغط. الألوان مثال: في التطبيق هي ما تختاره لكل قسم في المظهر.</p>
+<p class="sub">أربعة فقط: الرئيسية، بحث، المكتبة، وصورة حسابك. وفي المنتصف مفتاح القسم: أيقونة القسم الحالي نفسها ملوّنة بلون القسم بلا أي إطار حولها، وتحتها ثلاثة خطوط تقول إن هناك ثلاثة أقسام، والخط الطويل الملوّن هو مكانك. اضغطه فيتحوّل الشريط كله إلى الأقسام الثلاثة بأيقوناتها وألوانها، اختر واحدًا فيرجع. الملف تفاعلي: افتحه واضغط. الألوان مثال: في التطبيق هي ما تختاره لكل قسم في المظهر.</p>
 <h2>مغلق: القسم الحالي في المنتصف</h2>
 <div class="row">{phone("أنمي، والرئيسية نشطة", cur="anime", active="home", pid="d1")}{phone("مانجا، والبحث نشط", cur="manga", active="search", pid="d2")}{phone("سينما، وحسابي نشط", cur="cinema", active="me", pid="d3")}</div>
 <h2>مفتوح: اختر القسم</h2>
