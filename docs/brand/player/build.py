@@ -177,10 +177,11 @@ def pc_top():
 def pc_bottom(active=None):
     def b(key, icon, name):
         return f'<button class="ac{" act" if key == active else ""}" data-a="{key}">{ic(icon, 22)}<span>{name}</span></button>'
-    right = (f'<button class="ac q{" act" if active == "quality" else ""}" data-a="quality"><span class="qb">HD</span><span>الجودة</span></button>'
-             + b('subtitles', 'cc', 'الترجمة') + b('audio', 'audio', 'المسارات') + b('speed', 'speed', 'السرعة'))
-    left = (b('servers', 'server', 'السيرفرات') + b('episodes', 'episodes', 'الحلقات') + b('next', 'nexttrack', 'التالية')
-            + f'<span class="vol">{ic("volume", 22)}<span class="vr"><i></i></span></span>')
+    # بالعربي من الحافة إلى الوسط: يمينًا السرعة ثم المسارات ثم الترجمة ثم الجودة، ويسارًا السيرفرات ثم الحلقات ثم التالية ثم الصوت
+    right = (b('speed', 'speed', 'السرعة') + b('audio', 'audio', 'المسارات') + b('subtitles', 'cc', 'الترجمة')
+             + f'<button class="ac q{" act" if active == "quality" else ""}" data-a="quality"><span class="qb">HD</span><span>الجودة</span></button>')
+    left = (f'<span class="vol"><span class="vr"><i></i></span>{ic("volume", 22)}</span>' + b('next', 'nexttrack', 'التالية')
+            + b('episodes', 'episodes', 'الحلقات') + b('servers', 'server', 'السيرفرات'))
     mid = (f'<span class="pcmid"><button class="sk">{gap_icon("seekback", 46)}<em>10</em></button><button class="pp">{gap_icon("pause", 58)}</button>'
            f'<button class="sk">{gap_icon("seekfwd", 46)}<em>10</em></button></span>')
     return (f'<div class="bot pcb"><div class="tl"><span class="t" dir="ltr">12:40</span><div class="bar"><i class="buf"></i><i class="intro"></i><i class="play"></i><b></b></div>'
@@ -234,6 +235,16 @@ html = f'''<!DOCTYPE html>
 <div class="gridpc">{"".join(f'<figure><figcaption>{t}</figcaption>{x}</figure>' for t, x in PC)}</div>
 </main>
 <script>
+document.querySelectorAll('.pop').forEach(pop => {{
+  const pv = pop.closest('.pv'), k = pop.className.match(/pop-(\\w+)/)[1], btn = pv.querySelector(`[data-a="${{k}}"]`);
+  if (!btn) return;
+  const B = pv.getBoundingClientRect(), A = btn.getBoundingClientRect(), W = pop.getBoundingClientRect().width;
+  pop.style.left = pop.style.right = 'auto';
+  const right = Math.max(16, Math.min(B.width - W - 16, B.right - A.right));
+  pop.style.right = right + 'px';
+  if (k === 'more') {{ pop.style.top = (A.bottom - B.top + 10) + 'px'; pop.style.bottom = 'auto'; }}
+  else {{ pop.style.bottom = (B.bottom - A.top + 12) + 'px'; pop.style.top = 'auto'; }}
+}});
 document.querySelectorAll('.seg2').forEach(g => g.addEventListener('click', e => {{
   const b = e.target.closest('button'); if (!b) return; g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
 }}));

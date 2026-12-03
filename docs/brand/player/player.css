@@ -184,3 +184,8 @@ main.doc { max-width: none; }
 .pop .wheel { height: 240px; } .pop .pn.fit { max-height: none; }
 .pv.pc:has(.pop) .subt { inset-inline: 0; }
 .pv.pc .subt { bottom: 150px; }
+/* 06: قوائم بمقاس متناسق، وصوت أيقونته يسار شريطه، وترجمة بحجم متناسب مع الشاشة */
+.pop { width: 380px !important; } .pop-episodes, .pop-servers { width: 440px !important; } .pop-speed { width: 300px !important; }
+.vol { flex-direction: row; }
+.pv.pc .subt { font-size: 28px; } .pv.pc .subt.big { font-size: 33px; }
+.pcmid button { position: relative; display: grid; place-items: center; }
