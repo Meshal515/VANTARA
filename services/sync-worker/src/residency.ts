@@ -192,6 +192,62 @@ export async function bootstrapServer(request: Request, env: Env, now: number): 
   });
 }
 
+/**
+ * تبنّي خادم أُنشئ قبل نظام الخوادم الشخصية (بلا `server_bootstrap`): حساب قائم يصير مالكه
+ * ببرهانين معًا: سر التأسيس (يملكه صاحب حساب Cloudflare) وجلسة سارية من جهاز موثوق لذلك الحساب.
+ * لا يُنشأ حساب ولا يُحذف شيء: المالك يبقى بحسابه ومكتبته، والأعضاء بحساباتهم وأجهزتهم.
+ */
+export async function adoptServer(
+  request: Request,
+  env: Env,
+  claims: { userId: string; deviceId: string },
+  now: number,
+): Promise<Response> {
+  const expectedSecret = env.VANTARA_BOOTSTRAP_SECRET;
+  const providedSecret = request.headers.get('x-vantara-bootstrap-secret') ?? '';
+  if (!expectedSecret || expectedSecret.length < 16 || !sameConstantTime(providedSecret, expectedSecret)) {
+    return json({ error: 'bootstrap_forbidden' }, { status: 403 });
+  }
+  const already = await env.DB.prepare('SELECT server_id FROM server_bootstrap WHERE id = 1').first<{ server_id: string }>();
+  if (already) return json({ error: 'already_bootstrapped', serverId: already.server_id }, { status: 409 });
+
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const serverId = typeof body?.['serverId'] === 'string' && body['serverId'].trim().length >= 4
+    ? body['serverId'].trim().slice(0, 64)
+    : `srv-${randomHex(6)}`;
+  const serverName = typeof body?.['serverName'] === 'string' && body['serverName'].trim()
+    ? body['serverName'].trim().slice(0, 48)
+    : null;
+  const memberToken = randomHex(24);
+  const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
+  const statements = [
+    env.DB.prepare(
+      `INSERT INTO server_bootstrap (id, server_id, join_policy, info_rev, bootstrapped_at, owner_user_id)
+       VALUES (1, ?, 'owner_only', 1, ?, ?)`,
+    ).bind(serverId, now, claims.userId),
+    env.DB.prepare(
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
+       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL)
+       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash,
+         status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
+    ).bind(claims.deviceId, claims.userId, memberTokenHash, claims.userId, now),
+  ];
+  if (serverName) {
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO majlis_meta (id, name, avatar_key, updated_at, rev) VALUES ('main', ?, NULL, ?, 1)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`,
+      ).bind(serverName, now),
+    );
+  }
+  try {
+    await env.DB.batch(statements);
+  } catch {
+    return json({ error: 'already_bootstrapped' }, { status: 409 });
+  }
+  return json({ adopted: true, serverId, memberToken, ownerUserId: claims.userId });
+}
+
 // ───────────────────────── 2. Prejoin & Hourly Server Snapshot (ETag) ─────────────────────────
 
 export async function serverPrejoin(request: Request, env: Env, now: number): Promise<Response> {

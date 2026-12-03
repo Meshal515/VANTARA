@@ -266,3 +266,50 @@ describe('join by request', () => {
     expect((await call(t.env, 'GET', '/v1/accounts', undefined, owner)).status).toBe(200);
   });
 });
+
+// ───────────── Adopting a server created before personal servers (the owner keeps their account) ─────────────
+
+describe('adopting a pre-residency server', () => {
+  async function legacyServer() {
+    const t = testEnv({ VANTARA_BOOTSTRAP_SECRET: BOOTSTRAP });
+    await trust(t, 'owner-phone-0001', 'owner-credential-0000000000001', [NGM]);
+    await trust(t, 'friend-phone-001', 'friend-credential-000000000001', [DAHMI]);
+    return t;
+  }
+  const adopt = async (t: TestEnv, auth: Record<string, string>, secret = BOOTSTRAP) =>
+    call(t.env, 'POST', '/v1/server/adopt', { serverName: 'خادمي' }, { ...auth, 'x-vantara-bootstrap-secret': secret });
+
+  it('an existing account with the bootstrap secret becomes the owner; no account is created or removed', async () => {
+    const t = await legacyServer();
+    const accountsBefore = (t.db.prepare('SELECT count(*) AS n FROM accounts').get() as { n: number }).n;
+    const res = await adopt(t, await bearer(NGM, 'owner-phone-0001'));
+    expect(res.status).toBe(200);
+    const out = (await res.json()) as { adopted: boolean; memberToken: string; ownerUserId: string };
+    expect(out).toMatchObject({ adopted: true, ownerUserId: NGM });
+    expect(out.memberToken).toMatch(/^[0-9a-f]{48}$/);
+    expect((t.db.prepare('SELECT owner_user_id FROM server_bootstrap WHERE id = 1').get() as { owner_user_id: string }).owner_user_id).toBe(NGM);
+    expect((t.db.prepare('SELECT count(*) AS n FROM accounts').get() as { n: number }).n).toBe(accountsBefore);
+    await ensureOwnerBadge(t.env, Date.now(), { force: true });
+    expect(t.db.prepare("SELECT user_id FROM accounts WHERE badge = 'owner'").all()).toEqual([{ user_id: NGM }]);
+    expect(await isOwner(t.env, NGM)).toBe(true);
+    // Members keep their accounts and devices.
+    expect((await session(t.env, DAHMI, 'friend-phone-001', 'friend-credential-000000000001')).status).toBe(200);
+  });
+
+  it('needs both the bootstrap secret and a live trusted session, and happens once', async () => {
+    const t = await legacyServer();
+    expect((await call(t.env, 'POST', '/v1/server/adopt', {}, { 'x-vantara-bootstrap-secret': BOOTSTRAP })).status).toBe(401);
+    expect((await adopt(t, await bearer(NGM, 'owner-phone-0001'), 'wrong-secret-0000000000000000000')).status).toBe(403);
+    // A token for a device that is not trusted for the account is refused before the secret matters.
+    expect((await adopt(t, await bearer(NGM, 'friend-phone-001'))).status).toBe(401);
+    expect((await adopt(t, await bearer(NGM, 'owner-phone-0001'))).status).toBe(200);
+    expect((await adopt(t, await bearer(DAHMI, 'friend-phone-001'))).status).toBe(409);
+    expect((t.db.prepare('SELECT owner_user_id FROM server_bootstrap WHERE id = 1').get() as { owner_user_id: string }).owner_user_id).toBe(NGM);
+  });
+
+  it('a server without a bootstrap secret cannot be adopted', async () => {
+    const t = testEnv();
+    await trust(t, 'owner-phone-0001', 'owner-credential-0000000000001', [NGM]);
+    expect((await call(t.env, 'POST', '/v1/server/adopt', {}, { ...(await bearer(NGM, 'owner-phone-0001')), 'x-vantara-bootstrap-secret': BOOTSTRAP })).status).toBe(403);
+  });
+});

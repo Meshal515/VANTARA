@@ -24,6 +24,7 @@ import { cancelDeletion, checkPin, createAccount, grantPin, grantValid, lifecycl
 import {
   addTrustedMember,
   bindMemberDeviceUser,
+  adoptServer,
   bootstrapServer,
   cancelMembershipRequest,
   consumeTrustRecoveryCode,
@@ -465,6 +466,13 @@ export default {
     try {
       if (path === '/v1/server/bootstrap' && request.method === 'POST') {
         const response = await bootstrapServer(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/server/adopt' && request.method === 'POST') {
+        const claims = await requireIdentity(request, env, now).catch(() => null);
+        if (!claims) return json({ error: 'unauthorized' }, { status: 401, headers: cors });
+        const blocked = await sessionGate(env, claims);
+        const response = blocked ?? (await adoptServer(request, env, claims, now));
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/server/prejoin' && request.method === 'GET') {

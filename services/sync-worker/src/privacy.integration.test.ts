@@ -96,6 +96,8 @@ describe('recent views privacy', () => {
     const { env, db } = testEnv();
     db.prepare('INSERT INTO work_views (user_id, series_ref, series_title, viewed_at, rev, published) VALUES (?, ?, ?, ?, ?, 1)')
       .run(A, 'ext:legacy', 'Legacy', clock, 1);
+    // صف مكتوب عند المراجعة 1 يعني أن الخادم بلغها؛ بلا هذا لا يراه أي سحب (لا يعتمد الاختبار على كتابة عرضية أخرى).
+    db.prepare('UPDATE sync_state SET rev = MAX(rev, 1) WHERE id = 1').run();
     const old = await pull(env, B);
     expect(old.changes.public_work_views?.map((r) => r.series_ref)).toEqual(['ext:legacy']);
     await op(env, A, 'settings.patch', { fields: { showRecentViews: false } });

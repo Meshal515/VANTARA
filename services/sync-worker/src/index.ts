@@ -433,8 +433,8 @@ async function ensurePublicViewBackfill(env: Env): Promise<void> {
 }
 
 /**
- * مالك المجلس: `VANTARA_OWNERS` (أسماء أو معرّفات بفواصل)، وإلا معرّف حساب
- * ngm الثابت. لا يُستنتج المالك من أكثر من استعمل الترجمة. الشارة تُكتب في `accounts.badge` من هنا وحده، وكل
+ * مالك المجلس: مالك الخادم من `server_bootstrap` (تأسيس أو تبنٍّ)، ثم `VANTARA_OWNERS` إعدادًا
+ * انتقاليًا. لا مالك مكتوب في الكود، ولا يُستنتج من أكثر من استعمل الترجمة. الشارة تُكتب في `accounts.badge` من هنا وحده، وكل
  * صلاحية (حذف رسالة غيرك، اسم المجلس) تُقرأ منها في SQL — العميل لا يقرّر.
  */
 const ownerBadgeCheckedAt = new WeakMap<object, { at: number; owners: string }>();
@@ -445,7 +445,9 @@ export async function ensureOwnerBadge(env: Env, now: number, { force = false } 
   const boot = await env.DB.prepare('SELECT owner_user_id FROM server_bootstrap WHERE id = 1')
     .first<{ owner_user_id: string }>()
     .catch(() => null);
-  const ownersKey = boot?.owner_user_id || env.VANTARA_OWNERS || 'bedcf897-a6f0-4730-b757-402b14891ca5';
+  // خادم أُنشئ قبل التأسيس ولم يُتبنَّ بعد ولا إعداد له: لا تُلمس الشارات (لا مالك يُفترض من الكود).
+  const ownersKey = boot?.owner_user_id || env.VANTARA_OWNERS || '';
+  if (!ownersKey) return;
   if (!force) {
     const cached = ownerBadgeCheckedAt.get(env.DB);
     if (cached && cached.owners === ownersKey && now - cached.at < OWNER_BADGE_CACHE_MS) return;

@@ -57,15 +57,16 @@ describe('majlis chat', () => {
       .toEqual({ message_id: third });
     expect(db.prepare('SELECT COUNT(*) AS n FROM majlis_message_receipts WHERE user_id = ?').get(B)).toEqual({ n: 0 });
   });
-  it('defaults ownership to the immutable ngm account when no owner is configured', async () => {
+  it('assumes no owner from code: an unconfigured, unadopted server keeps its badges as they are', async () => {
     const { env, db } = sqliteEnv({
       VANTARA_SESSION_SECRET: SECRET,
       VANTARA_IDENTITY_SECRET: 'identity-secret-for-tests-only-32-chars',
       VANTARA_DEVICE_PEPPER: 'device-pepper-for-tests-only-32-chars-x',
       TRANSLATE_USERS: '',
     });
+    const before = db.prepare('SELECT user_id, badge FROM accounts ORDER BY user_id').all();
     await call(env, OWNER, '/v1/sync?since=0');
-    expect(db.prepare("SELECT user_id FROM accounts WHERE badge = 'owner'").all()).toEqual([{ user_id: B }]);
+    expect(db.prepare('SELECT user_id, badge FROM accounts ORDER BY user_id').all()).toEqual(before);
   });
   it('text reaches every member; resending the same op after a reconnect is one message', async () => {
     const { env, db } = testEnv();
