@@ -2581,7 +2581,7 @@ class PlayerActivity : Activity() {
                 sheet.refresh()
             })
             if (BuildConfig.DEBUG) {
-                // الخيار B: مفتاح الرجوع إلى الوضع الموثق (Stable مقفل بالكود في TorrentEngine.turboAllowed)
+                // الخيار B: مفتاح Debug للرجوع إلى الوضع الموثق؛ Stable مفعّل مع التعافي عند فشل التحقق
                 val turboOn = settings.getBoolean(com.vantara.addons.torrent.TurboRead.PREF, true)
                 body.addView(sheetRow("أول صورة قبل اكتمال التحقق (تجريبي)", "تورنت: أول قطعة من كتلها المكتوبة قبل التحقق منها، وفشل التحقق يعيد التشغيل من بيانات موثقة", trailing = if (turboOn) check() else null, selected = turboOn) {
                     settings.edit().putBoolean(com.vantara.addons.torrent.TurboRead.PREF, !turboOn).apply()

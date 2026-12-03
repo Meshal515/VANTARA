@@ -112,9 +112,9 @@ class TorrentEngine internal constructor(
         verifiedOnly.add(hash)
         for (listener in turboListeners) runCatching { listener(hash) }
     }
-    /** الخيار B مسموح لهذا التورنت الآن: Debug فقط، والمفتاح مفعّل (افتراضيًا)، ولم يفشل له تحقق قطعة قُرئت مبكرًا. */
-    private fun turboAllowed(hash: String): Boolean = com.vantara.app.BuildConfig.DEBUG && hash !in verifiedOnly &&
-        runCatching { playerPrefs.getBoolean(TurboRead.PREF, true) }.getOrDefault(false)
+    /** الخيار B مسموح في Stable دائمًا، وفي Debug حسب المفتاح (افتراضيًا مفعّل)، ما لم يفشل تحقق قطعة قُرئت مبكرًا. */
+    private fun turboAllowed(hash: String): Boolean = hash !in verifiedOnly &&
+        (!com.vantara.app.BuildConfig.DEBUG || runCatching { playerPrefs.getBoolean(TurboRead.PREF, true) }.getOrDefault(false))
     /**
      * تنزيل دائم واحد لكل تورنت في وقت واحد (TD2): حلقتان من حزمة موسم واحدة تتشاركان مقبض libtorrent نفسه
      * (أولويات الملفات، مسار الحفظ، والتقدّم)، فكانت الثانية تُوقف ملف الأولى ثم «تكمل» الاثنتين ويُحفظ ملف الأولى ناقصًا.

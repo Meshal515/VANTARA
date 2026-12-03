@@ -1,0 +1,87 @@
+name: Update channel minimum version
+
+# يُشغَّل يدويًا فقط عند رغبة المالك في رفع الحد الأدنى لقناة/منصة محددة
+# دون إجبار المستخدمين على التحديث مع كل تعديل بسيط.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'القناة والمنصة المطلوب رفع حدها الأدنى'
+        required: true
+        type: choice
+        options:
+          - 'Android stable APK'
+          - 'VANTARA unified Windows stable releases'
+          - 'Android debug APK'
+          - 'VANTARA Windows Debug'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump-min-version
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve published version for this channel and platform
+        id: resolve
+        env:
+          WORKFLOW_NAME: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          var_name=""
+          version=""
+          case "$WORKFLOW_NAME" in
+            "Android stable APK")
+              var_name="MIN_STABLE_ANDROID_VERSION"
+              version=$(curl -fsSL "https://github.com/${{ github.repository }}/releases/latest/download/vantara-update.json" | jq -r '.versionName // empty')
+              ;;
+            "VANTARA unified Windows stable releases")
+              var_name="MIN_STABLE_WINDOWS_VERSION"
+              version=$(curl -fsSL "https://github.com/${{ github.repository }}/releases/latest/download/vantara-update.json" | jq -r '.desktop.version // empty')
+              ;;
+            "Android debug APK")
+              var_name="MIN_DEBUG_ANDROID_VERSION"
+              version=$(curl -fsSL "https://github.com/${{ github.repository }}/releases/download/debug-channel/vantara-debug-update.json" | jq -r '.versionName // empty')
+              ;;
+            "VANTARA Windows Debug")
+              var_name="MIN_DEBUG_WINDOWS_VERSION"
+              version=$(curl -fsSL "https://github.com/${{ github.repository }}/releases/download/windows-debug-channel/desktop-debug.json" | jq -r '.version // empty')
+              ;;
+            "Web Debug")
+              var_name="MIN_DEBUG_WEB_VERSION"
+              version=$(curl -fsSL "https://github.com/${{ github.repository }}/releases/download/debug-channel/vantara-debug-update.json" | jq -r '.versionName // empty')
+              ;;
+          esac
+          echo "var_name=$var_name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Resolved $var_name=$version from $WORKFLOW_NAME"
+
+      - name: Update Cloudflare Worker minimum version (only when ENFORCE_VERSION_GATE=1)
+        if: steps.resolve.outputs.var_name != '' && steps.resolve.outputs.version != '' && vars.ENFORCE_VERSION_GATE == '1'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VAR_NAME: ${{ steps.resolve.outputs.var_name }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          # يحافظ على جميع المتغيرات والربط الحالية في vantara-sync ويحدّث متغير هذه القناة/المنصة فقط.
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/vantara-sync/settings"
+          current=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")
+          bindings=$(jq -c --arg k "$VAR_NAME" --arg v "$VERSION" '
+            (.result.bindings // [])
+            | map(select(.name != $k))
+            + [{"type":"plain_text","name":$k,"text":$v}]
+          ' <<< "$current")
+          curl --fail-with-body -sS -X PATCH \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -F "settings={\"bindings\":$bindings};type=application/json" \
+            "$api" > /dev/null
+          echo "Updated Cloudflare Worker var $VAR_NAME=$VERSION"

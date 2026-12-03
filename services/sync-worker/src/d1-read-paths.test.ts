@@ -34,13 +34,15 @@ describe('bounded D1 reads', () => {
       }
       return statement;
     };
+    let lastServerRev = 3;
     for (const userId of [A, B]) {
       const token = await mintToken(userId, SECRET);
       const response = await worker.fetch(new Request('https://sync.test/v1/sync?since=1', {
         headers: { authorization: `Bearer ${token}` },
       }), env, { waitUntil() {} });
       expect(response.status).toBe(200);
-      const body = await response.json() as { changes: Record<string, Array<Record<string, unknown>>> };
+      const body = await response.json() as { serverRev: number; changes: Record<string, Array<Record<string, unknown>>> };
+      lastServerRev = body.serverRev;
       expect(body.changes.activity_receipts?.map((x) => x.user_id)).toEqual([B]);
       expect(body.changes.chapter_marks?.length ?? 0).toBe(userId === B ? 1 : 0);
     }
@@ -51,9 +53,56 @@ describe('bounded D1 reads', () => {
         .map((row) => String(row.detail)).join(' | ');
     };
     expect(planFor('chapter_marks')).toContain('chapter_marks_user_rev');
-    expect(planFor('activity_receipts')).toContain('activity_receipts_user_rev');
-    expect(planFor('activity_receipts')).not.toContain('SCAN activity_receipts USING INDEX activity_receipts_rev');
-    expect(planFor('majlis_reactions')).not.toContain('SCAN majlis_reactions USING INDEX majlis_reactions_rev');
+    expect(planFor('activity_receipts')).toContain('SEARCH activity_receipts USING INDEX activity_receipts_rev (rev>?)');
+    expect(planFor('activity_receipts')).not.toContain('SCAN activity_receipts');
+    expect(planFor('majlis_reactions')).toContain('SEARCH majlis_reactions USING INDEX majlis_reactions_rev (rev>?)');
+    expect(planFor('majlis_reactions')).not.toContain('SCAN frames');
+    expect(planFor('majlis_reactions')).not.toContain('SCAN activity');
+
+    // Idle sync (cursor === serverRev) must short-circuit without querying any delta table.
+    const beforeIdle = observed.length;
+    const token = await mintToken(A, SECRET);
+    const idleRes = await worker.fetch(new Request(`https://sync.test/v1/sync?since=${lastServerRev}`, {
+      headers: { authorization: `Bearer ${token}` },
+    }), env, { waitUntil() {} });
+    expect(idleRes.status).toBe(200);
+    expect(observed.length).toBe(beforeIdle);
+    const idleBody = await idleRes.json() as { cursor: number; serverRev: number; more: boolean; changes: Record<string, unknown[]> };
+    expect(idleBody.cursor).toBe(lastServerRev);
+    expect(idleBody.serverRev).toBe(lastServerRev);
+    expect(idleBody.more).toBe(false);
+    expect(idleBody.changes.activity_receipts).toEqual([]);
+  });
+
+  it('uses partial indexes for update_events timeline and pending activity social_at', () => {
+    const { db } = sqliteEnv();
+    const timelinePlan = db.prepare(
+      `EXPLAIN QUERY PLAN SELECT id, work, section, kind, season, number, title,
+              COALESCE((SELECT cover_url FROM works WHERE works.series_ref = update_events.work), cover) AS cover,
+              at, published_at, first_seen_at, sources, observed_advance
+       FROM update_events WHERE section = ? AND timeline_visible = 1 ORDER BY at DESC, id DESC LIMIT ?`,
+    ).all('manga', 41).map((row) => String(row.detail)).join(' | ');
+    expect(timelinePlan).toContain('update_events_visible_timeline');
+    expect(timelinePlan).not.toContain('SCAN update_events');
+
+    for (const section of ['manga', 'anime', 'cinema']) {
+      const cursorPlan = db.prepare(
+        `EXPLAIN QUERY PLAN SELECT id, work, section, kind, season, number, title,
+                COALESCE((SELECT cover_url FROM works WHERE works.series_ref = update_events.work), cover) AS cover,
+                at, published_at, first_seen_at, sources, observed_advance
+         FROM update_events WHERE section = ? AND timeline_visible = 1
+         AND (at, id) < (?, ?) ORDER BY at DESC, id DESC LIMIT ?`,
+      ).all(section, 1000, 'cursor', 41).map((row) => String(row.detail)).join(' | ');
+      expect(cursorPlan).toContain('update_events_visible_timeline');
+      expect(cursorPlan).toMatch(/section=\?.*at.*id.*<|section=\?.*at</);
+      expect(cursorPlan).not.toContain('SCAN update_events');
+    }
+
+    const socialPlan = db.prepare(
+      'EXPLAIN QUERY PLAN SELECT EXISTS (SELECT 1 FROM activity WHERE social_at > 0 AND social_at <= ?) AS due',
+    ).all(Date.now()).map((row) => String(row.detail)).join(' | ');
+    expect(socialPlan).toContain('activity_social_at_pending');
+    expect(socialPlan).not.toContain('SCAN activity');
   });
 
   it('a sync poll with changes never walks whole social tables to scope a delta', async () => {

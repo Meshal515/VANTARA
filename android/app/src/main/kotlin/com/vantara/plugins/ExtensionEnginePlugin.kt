@@ -465,10 +465,15 @@ class ExtensionEnginePlugin : Plugin() {
             try {
                 val base = RepoIndex.base(call.getString("url") ?: error("رابط المستودع مطلوب"))
                 val state = userStore.state
-                val repo = state.repos.firstOrNull { it.url == base } ?: error("أضف المستودع أولًا")
+                val repo = state.repos.firstOrNull { it.url == base }
+                // New repository preview reads metadata only; saved repositories still enforce the pinned signing key.
+                val entries = if (repo != null) repoClient.readTrusted(repo) else {
+                    require(call.getBoolean("preview") == true) { "أضف المستودع أولًا" }
+                    repoClient.read(base).second
+                }
                 val installed = state.extensions.associateBy { it.pkg }
                 val list = JSArray()
-                for (ext in repoClient.readTrusted(repo)) {
+                for (ext in entries) {
                     if (NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, ext.sources, adultOnly = ext.adultOnly)) continue
                     val mine = installed[ext.pkg]
                     val isMixed = ext.nsfw || ext.mixed || NativeSourcePolicy.isMixedExtension(ext.pkg, ext.name, ext.sources)

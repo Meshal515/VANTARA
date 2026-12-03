@@ -7,7 +7,7 @@
  * - الحدود الدنيا ثابتة عند خط الأساس المعتمد ولا ترتفع تلقائيًا مع التحديثات العادية.
  * - مفتاح التراجع للطوارئ: `ENFORCE_VERSION_GATE` (`""` أو `"off"` = معطّل بالكامل).
  * - لا تُخلط أرقام إصدارات القنوات أبدًا (Stable `0.0.233` ≠ Android Debug `0.0.3558` ≠ Windows Debug `0.4.100`).
- * - مسارات التحقق من الإصدار والصحة والصور وWebSocket (`/health`، `/v1/version`، `/v1/media/:id`، `/v1/together/:room/ws`) متاحة دائمًا.
+ * - مسارات التحقق من الإصدار والصحة والصور وWebSocket (`/health`، `/v1/version`، `/v1/media/*`، `/v1/together/rooms/:code/ws`) متاحة دائمًا.
  */
 
 import type { Env } from './types.ts';

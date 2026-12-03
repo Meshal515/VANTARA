@@ -907,7 +907,7 @@ export function repositories() {
     enable: typeof plugin.enableExtension === 'function' ? (pkg, enabled) => plugin.enableExtension({ pkg, enabled }) : null,
     add: (url) => plugin.addRepo({ url }),
     remove: (url) => plugin.removeRepo({ url }),
-    extensions: async (url) => (await plugin.repoIndex({ url })).extensions ?? [],
+    extensions: async (url, { preview = false } = {}) => (await plugin.repoIndex({ url, ...(preview ? { preview: true } : {}) })).extensions ?? [],
     install: (repo, pkg, content = 'anime') => plugin.installExtension({ repo, pkg, content }),
     uninstall: (pkg) => plugin.uninstallExtension({ pkg }),
   };

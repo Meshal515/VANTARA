@@ -94,7 +94,8 @@ async function upsertEvents(env: ThreadsEnv, userId: string, events: { id: strin
   if (!events.length) return 0;
   // إزالة التكرار داخل الدفعة واحتساب الصفوف الجديدة فعليًا فقط ضمن الحصة (تحديث حدث موجود لا يستهلك حصة إضافية)
   const deduped = [...new Map(events.map((e) => [e.id, e])).values()];
-  const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM latest_backup_events WHERE user_id = ?').bind(userId).first<{ n: number }>();
+  // العدد من latest_backup_counts (يحدّثه trigger في 0056): قراءة صف واحد بدل عدّ كل أحداث الحساب في كل رفع
+  const count = await env.DB.prepare('SELECT event_count AS n FROM latest_backup_counts WHERE user_id = ?').bind(userId).first<{ n: number }>();
   const currentTotal = Number(count?.n ?? 0);
   if (currentTotal + deduped.length > MAX_BACKUP_EVENTS) {
     let existingCount = 0;

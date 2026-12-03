@@ -7,6 +7,11 @@ import { handleUpdatesList, handleUpdatesObserve } from './updates.ts';
 const NOW = Date.UTC(2026, 9, 1, 22);
 const H = 3_600_000;
 const setup = () => sqliteEnv({ VANTARA_SESSION_SECRET: 's'.repeat(40), VANTARA_IDENTITY_SECRET: 'i'.repeat(40), VANTARA_DEVICE_PEPPER: 'p'.repeat(40) } as never);
+const setupHybrid = () => {
+  const ctx = setup();
+  ctx.db.prepare("UPDATE collector_policy SET mode = 'hybrid' WHERE id = 1").run();
+  return ctx;
+};
 const reply = (data: unknown) => Response.json(data);
 // السياسة الافتراضية manga-local (المانجا على الأجهزة). اختبارات مجمّعات المانجا في الخادم
 // تعلن الوضع الذي تختبره صراحة بدل الاعتماد على الافتراضي.
@@ -14,7 +19,7 @@ const hybridSetup = async () => { const ctx = setup(); await setCollectorPolicy(
 
 describe('server collectors', () => {
   it('preserves a matching source-less historical event that TeamX never contributed',async()=>{
-    const {env}=setup();
+    const {env}=setupHybrid();
     // حدث تاريخي بلا مصدر (من قبل سياسة المصادر: التبليغ بلا مصدر يُرفض الآن، 22 نوفمبر): الإصلاح لا يمسّه
     await env.DB.prepare('INSERT INTO update_events (id,work,section,kind,season,number,title,cover,at,published_at,first_seen_at,sources,updated_at,observed_advance) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind('ext:work|c:251','ext:work','manga','chapter',null,251,'Work',null,NOW-H,NOW-H,NOW,'[]',NOW,0).run();
@@ -48,7 +53,7 @@ describe('server collectors', () => {
     expect(await env.DB.prepare('SELECT max_number FROM update_source_watermarks WHERE work=? AND source_id=?').bind('ext:the long way of the warrior',sid).first()).toMatchObject({max_number:218});
   });
   it('never withdraws a chapter merely because the provider request failed',async()=>{
-    const {env}=setup();const sid='eu.kanade.tachiyomi.extension.ar.teamx';
+    const {env}=setupHybrid();const sid='eu.kanade.tachiyomi.extension.ar.teamx';
     await handleUpdatesObserve(new Request('https://x/v1/updates/observe',{method:'POST',body:JSON.stringify({works:[{work:'ext:work',section:'manga',kind:'chapter',title:'Work',source:{s:sid},units:[{number:251,publishedAt:NOW-H}]}]})}),env,NOW);
     const log=vi.spyOn(console,'error').mockImplementation(()=>{});
     try{await collectTimelines(env,{now:NOW,scheduled:true,fetchImpl:(async()=>new Response('offline',{status:503}))as typeof fetch});}finally{log.mockRestore();}
@@ -131,6 +136,23 @@ describe('server collectors', () => {
     ] }); }) as typeof fetch });
     const response = await handleUpdatesList(new URL('https://x/v1/updates?section=cinema'), env);
     expect((await response.json() as { events: unknown[] }).events).toEqual([expect.objectContaining({ work: 'cinema:tt1', kind: 'movie', at: now - H })]);
+  });
+  it('skips all central manga collectors by default in manga-local mode while keeping anime/series/movies on 2/6/10 slots', async () => {
+    const { env } = setup();
+    const fetched: string[] = [];
+    for (const slot of [2, 6, 10]) {
+      const now = NOW + ((slot - Math.floor(NOW / 60_000) % 360 + 360) % 360) * 60_000;
+      await collectTimelines(env, { now, scheduled: true, fetchImpl: (async input => {
+        const url = String(input);
+        fetched.push(url);
+        if (url.includes('anilist')) return reply({ data: { Page: { airingSchedules: [] } } });
+        return reply({ metas: [] });
+      }) as typeof fetch });
+    }
+    expect(fetched.some(u => u.includes('olympustaff') || u.includes('mangadex') || u.includes('mangalik'))).toBe(false);
+    expect(fetched.some(u => u.includes('anilist'))).toBe(true);
+    expect(fetched.some(u => u.includes('/catalog/series/'))).toBe(true);
+    expect(fetched.some(u => u.includes('/catalog/movie/'))).toBe(true);
   });
   it('advances rotation despite a broken detail page, so later works are not starved', async () => {
     const { env } = await hybridSetup();

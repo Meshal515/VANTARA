@@ -115,6 +115,7 @@ object ExtensionFailure {
         "NO_REGISTERED_SOURCES" to (Owner.EXTENSION to "الإضافة لم تسجّل أي مصدر"),
         "PACKAGE_HASH_MISMATCH" to (Owner.EXTENSION to "ملف الإضافة لا يطابق بصمة مستودعها؛ لم يُثبَّت"),
         "PACKAGE_NOT_IN_REPOSITORY" to (Owner.EXTENSION to "الإضافة لم تعد في مستودعها"),
+        "REPOSITORY_NOT_SAVED" to (Owner.VANTARA to "أضف المستودع أولًا"),
         "NOT_CLOUDSTREAM_REPOSITORY" to (Owner.EXTENSION to "الرابط ليس مستودع CloudStream"),
         "INVALID_REPOSITORY_INDEX" to (Owner.EXTENSION to "فهرس المستودع غير صالح"),
         "CAPABILITY_UNSUPPORTED" to (Owner.UNSUPPORTED to "هذا المصدر لا يدعم هذه الوظيفة"),

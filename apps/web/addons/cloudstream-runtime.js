@@ -13,8 +13,8 @@ export async function createCloudStreamRepositories(plugin) {
     list: () => plugin.list(),
     add: async url => ({repo:await plugin.addRepository({url})}),
     remove: url => plugin.removeRepository({url}),
-    extensions: async url => {
-      const result=await plugin.extensions({url});
+    extensions: async (url, { preview = false } = {}) => {
+      const result=await plugin.extensions({url,...(preview ? {preview:true} : {})});
       if (!Array.isArray(result?.extensions)) throw new Error('لم يُرجع المحرك فهرس إضافات صالحًا.');
       return result.extensions;
     },
