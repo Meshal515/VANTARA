@@ -56,3 +56,12 @@
 .desk .sub { margin: 0 -10px; }
 .desk .grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 26px 18px; }
 .desk .hist { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 20px; }
+
+/* الأقسام الفرعية بالأسماء (بلا أيقونات) */
+.subw { margin: 0 -16px; -webkit-mask: linear-gradient(to left, transparent 0, #000 18px, #000 calc(100% - 28px), transparent 100%); mask: linear-gradient(to left, transparent 0, #000 18px, #000 calc(100% - 28px), transparent 100%); }
+.sub2 { display: flex; align-items: baseline; gap: 22px; overflow-x: auto; padding: 4px 16px 6px; scrollbar-width: none; }
+.sub2 button { flex: none; color: #5e5e5e; font-size: 17px; font-weight: 700; transition: color .25s, font-size .3s cubic-bezier(.22,1,.36,1); }
+.sub2 button em { font-style: normal; font: 700 12.5px 'Ref Latin', sans-serif; color: #4a4a4a; margin-inline-start: 5px; }
+.sub2 button:hover { color: #bdbdbd; }
+.sub2 .on { color: #fff; font-size: 22px; font-weight: 800; cursor: default; } .sub2 .on em { color: #8a8a8a; font-size: 14px; }
+.desk .subw { margin: 0; -webkit-mask: none; mask: none; } .desk .sub2 { padding: 4px 0 6px; gap: 30px; overflow: visible; }

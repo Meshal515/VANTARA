@@ -29,10 +29,10 @@ SUBS = [('all', 'grid', 'الكل', 19), ('following', 'library', 'أتابعه�
 
 
 def subs(on, color):
-    """قاعدة المجموعات المزدحمة: أيقونات متجاورة بمسافة واحدة، والمختار يتمدد ويظهر اسمه وعدده."""
-    return '<div class="sub" role="tablist" style="--c:' + color + '">' + ''.join(
-        f'<button class="{"on" if k == on else ""}" data-k="{k}" aria-label="{t}" title="{t}">{ic(i, 22)}<b class="lw"><span>{t}<em>{n}</em></span></b></button>'
-        for k, i, t, n in SUBS) + '</div>'
+    """الأقسام الفرعية بالأسماء وحدها بلا أيقونات (قرار المالك: الاسم أوضح). المختار أكبر وأبيض وعدده معه،
+    والباقي رمادي أصغر. في الجوال يتمرر السطر أفقيًا، والحاوية تملك تلاشي حافتها."""
+    return '<div class="subw"><div class="sub2" role="tablist">' + ''.join(
+        f'<button class="{"on" if k == on else ""}" data-k="{k}">{t}<em>{n}</em></button>' for k, _, t, n in SUBS) + '</div></div>'
 
 
 def head(color, on='following'):
@@ -41,7 +41,7 @@ def head(color, on='following'):
 
 
 def tools(n):
-    return f'<div class="tools"><span class="cnt">{n} عملًا</span><button class="sort" aria-label="الترتيب">{ic("sliders", 18)}</button></div>'
+    return f'<div class="tools"><span class="cnt"></span><button class="sort" aria-label="الترتيب">{ic("sliders", 18)}</button></div>'
 
 
 def grid(items):
@@ -95,11 +95,14 @@ html = f'''<!DOCTYPE html>
 {desk2}
 </main>
 <script>
-document.querySelectorAll('.sub').forEach(g => g.addEventListener('click', e => {{
-  const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
-  g.querySelectorAll('button').forEach(x => {{ x.classList.toggle('on', x === b); x.classList.remove('pop'); }});
-  void b.offsetWidth; b.classList.add('pop');
-}}));
+document.querySelectorAll('.sub2').forEach(g => {{
+  g.querySelector('.on')?.scrollIntoView({{ inline: 'center', block: 'nearest' }});
+  g.addEventListener('click', e => {{
+    const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
+    g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    b.scrollIntoView({{ behavior: 'smooth', inline: 'center', block: 'nearest' }});
+  }});
+}});
 </script></body></html>'''
 (HERE / 'index.html').write_text(html)
 print('ok')
