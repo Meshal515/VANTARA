@@ -38,7 +38,6 @@ import {
   listTrust,
   membershipRequestStatus,
   removeTrustedMember,
-  resolveActiveMemberDevice,
   revokeServerInvite,
   serverPrejoin,
   serverSnapshot,

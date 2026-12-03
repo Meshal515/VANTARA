@@ -42,10 +42,8 @@ import {
   getLocalAccount,
   getResidency,
   getSavedServer,
-  handlePersonalAccountDeleted,
   hydrateLocalMediaAssets,
   listLocalAccounts,
-  listSavedServers,
   migrateLegacyResidency,
   resolveServerMediaUrl,
   saveServer,
@@ -55,10 +53,10 @@ import { createServerSnapshotManager } from './lib/server-snapshot.js';
 import { collectPassport, parsePassport, restorePassport, saveSafetyPassportSnapshot } from './lib/backup.js';
 import { canManageDangerZone } from './lib/identity.js';
 import { pinPad } from './screens/pin-pad.js';
-import { screenCatalog, screenExtReader, screenFrame, screenWork } from './screens/sources.js';
+import { screenCatalog, screenExtReader, screenWork } from './screens/sources.js';
 import { frameIdFromLink } from './lib/frame.js';
 import { createPhoneNotify, notificationLinkTarget, phoneWanted } from './lib/phone-notify.js';
-import { isAvailable as enginePresent } from './lib/extension-engine.js';
+import './lib/extension-engine.js';
 import { icon } from './lib/icons.js';
 import { glyph } from './v35/icons.js';
 import { buildCelebration, celebrationFor, markCelebrated } from './lib/celebrate.js';
