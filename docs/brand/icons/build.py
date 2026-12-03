@@ -133,11 +133,43 @@ def sliders():
     return unary_union([k1, k2, t1, t2])
 
 
+def clock():
+    hands = line([(12, 7.2), (12, 12.2), (15.6, 14.4)], 2.1)
+    return circle(12, 12, 9.4).difference(hands)
+
+
+def history():
+    ring = line(arcpts(12, 12, 8.4, 200, 520, 48), W)
+    head = rpoly([(1.6, 9.2, .5), (7.4, 9.0, .5), (4.2, 13.6, .5)])
+    hands = line([(12, 7.8), (12, 12.4), (15, 14.2)], 2.0)
+    return unary_union([ring, head, hands])
+
+
+def chart():
+    return unary_union([rect(2.8, 13.2, 8.0, 21.2, 2.2, r, 1.6, 1.6), rect(9.4, 8.2, 14.6, 21.2, 2.2, r, 1.6, 1.6),
+                        rect(16.0, 2.8, 21.2, 21.2, 2.2, r, 1.6, 1.6)])
+
+
+def spark():
+    c = 12
+    return rpoly([(c, 2.2, 1.0), (c + 2.3, c - 2.3, 2.6), (21.8, c, 1.0), (c + 2.3, c + 2.3, 2.6),
+                  (c, 21.8, 1.0), (c - 2.3, c + 2.3, 2.6), (2.2, c, 1.0), (c - 2.3, c - 2.3, 2.6)])
+
+
+def addons():
+    a, b, c2, d = 2.6, 11.2, 12.8, 21.4
+    k = 2.6
+    piece = rpoly([(c2 + 1.2, a - .4, R), (d + .4, a - .4, R), (d + .4, b - 1.6, R), (c2 + 1.2 + k, b - 1.6, .6), (c2 + 1.2, b - 1.6 - k, .6)])
+    return unary_union([rect(a, a, b, b, br=r), rect(a, c2, b, d, tr=r), rect(c2, c2, d, d, tl=r), piece])
+
+
 ICONS = {
     'grid': ('الأقسام', grid, 'owner'), 'friends': ('الأصدقاء', friends, 'owner'), 'library': ('المكتبة', library, 'owner'),
     'user': ('الحساب', user, 'new'), 'anime': ('الأنمي', anime, 'new'), 'manga': ('المانجا', manga, 'new'),
     'cinema': ('السينما', cinema, 'new'), 'download': ('تنزيل', download, 'new'), 'bookmark': ('حفظ', bookmark, 'new'),
     'sliders': ('الإعدادات', sliders, 'new'),
+    'clock': ('لاحقًا', clock, 'new'), 'history': ('السجل', history, 'new'), 'chart': ('الإحصائيات', chart, 'new'),
+    'spark': ('التوصيات', spark, 'new'), 'addons': ('الإضافات', addons, 'new'),
 }
 
 
