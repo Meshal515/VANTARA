@@ -55,7 +55,7 @@ def center(playing=True):
 
 
 def bottom(skip=True):
-    right = [('cc', 'الترجمة'), ('audio', 'الصوت'), ('speed', 'السرعة'), ('lock', 'القفل')]
+    right = [('cc', 'الترجمة'), ('audio', 'المسارات'), ('speed', 'السرعة'), ('lock', 'القفل')]
     left = [('server', 'السيرفرات'), ('episodes', 'الحلقات'), ('nexttrack', 'التالية')]
     r = '<button class="ac q"><span class="qb">HD</span><span>الجودة</span></button>' + ''.join(f'<button class="ac">{ic(i, 20)}<span>{t}</span></button>' for i, t in right)
     l = ''.join(f'<button class="ac">{ic(i, 20)}<span>{t}</span></button>' for i, t in left)
@@ -87,20 +87,20 @@ def subtitles(tab=0):
     if tab == 0:
         langs = '<div class="langs">' + ''.join(f'<button class="lg{" on" if i == 0 else ""}">{n}<em>{c}</em></button>' for i, (n, c) in enumerate(LANGS)) + '<button class="lg off">إيقاف</button></div>'
         lst = (row('العربية', 'من الفيديو', True) + row('العربية', 'إضافية · ترجمة المجتمع') + row('العربية اللبنانية', 'إضافية · OSN+'))
-        body = f'{seg(["المسارات", "الضبط"], 0, "big")}<div class="two">{langs}<div class="lst">{lst}</div></div>'
+        body = f'{seg(["اختيار الترجمة", "الضبط"], 0, "big")}<div class="two">{langs}<div class="lst">{lst}</div></div>'
     else:
         def blk(t, items, on):
             return f'<section class="blk"><h3>{t}</h3>{seg(items, on)}</section>'
         timing = ('<section class="blk"><h3>التوقيت</h3><div class="stp"><button>أبكر 0.5</button><button>أبكر 0.1</button><span class="sv" dir="ltr">+0.3 ث</span>'
                   '<button>أتأخر 0.1</button><button>أتأخر 0.5</button></div><button class="rs">تصفير التوقيت</button></section>')
-        body = (f'{seg(["المسارات", "الضبط"], 1, "big")}' + timing + blk('الحجم', ['صغير', 'متوسط', 'كبير', 'كبير جدًا'], 2)
+        body = (f'{seg(["اختيار الترجمة", "الضبط"], 1, "big")}' + timing + blk('الحجم', ['صغير', 'متوسط', 'كبير', 'كبير جدًا'], 2)
                 + blk('الموضع', ['أسفل', 'أعلى قليلًا', 'أعلى'], 0) + blk('الخلفية', ['ظل', 'خلفية داكنة'], 0))
     return panel('الترجمة', body)
 
 
 def audio():
     lst = row('اليابانية', 'الأصلي · ستيريو', True) + row('العربية', 'مدبلج · ستيريو') + row('الإنجليزية', 'مدبلج · أحادي')
-    return panel('المسارات الصوتية', f'<div class="lst solo">{lst}</div>')
+    return panel('المسارات', f'<div class="lst solo">{lst}</div>')
 
 
 def quality():
@@ -158,9 +158,9 @@ def locked():
 controls = top() + center() + bottom()
 PH = [
     ('عناصر التحكم', frame(controls)),
-    ('الترجمة · المسارات (العربية أولًا)', frame(subtitles(0), dim=True)),
+    ('الترجمة · اختيارها (العربية أولًا)', frame(subtitles(0), dim=True)),
     ('الترجمة · الضبط (تتغير حيّة خلفه)', frame(subtitles(1), dim=True, sub='big')),
-    ('المسارات الصوتية', frame(audio(), dim=True)),
+    ('المسارات (الصوت)', frame(audio(), dim=True)),
     ('الجودة', frame(quality(), dim=True)),
     ('السرعة', frame(speed(), dim=True)),
     ('الحلقات', frame(episodes(), dim=True)),
@@ -180,8 +180,8 @@ CSS = (HERE / 'player.css').read_text()
 html = f'''<!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VANTARA — المشغّل</title><style>{CSS}</style></head><body><main class="doc">
-<h1>المشغّل: نموذج 02</h1>
-<p>نظيف وهادئ: أبيض على الصورة، بلا دوائر ولا كبسولات. الأزرار بأسمائها، وزر التشغيل مثلث العائلة بفراغ على شكله. الأقسام لوحة جانبية صلبة تنزلق بهدوء، والصورة تبقى ظاهرة. الترتيب كالأصل: الترجمة (مساراتها وضبطها)، والمسارات الصوتية، والجودة، والسرعة، والقفل، والحلقات، والسيرفرات، والمزيد. مسارات الترجمة باللغة أولًا، والعربية أولها.</p>
+<h1>المشغّل: نموذج 03</h1>
+<p>نظيف وهادئ: أبيض على الصورة، بلا دوائر ولا كبسولات. الأزرار بأسمائها، وزر التشغيل مثلث العائلة بفراغ على شكله. الأقسام لوحة جانبية صلبة تنزلق بهدوء، والصورة تبقى ظاهرة. الترتيب كالأصل: الترجمة (اختيارها وضبطها)، والمسارات (الصوت فقط)، والجودة، والسرعة، والقفل، والحلقات، والسيرفرات، والمزيد. مسارات الترجمة باللغة أولًا، والعربية أولها.</p>
 <h2>الجوال بالعرض</h2>
 <div class="grid">{"".join(f'<figure><figcaption>{t}</figcaption>{x}</figure>' for t, x in PH)}</div>
 <h2>الكمبيوتر</h2>
