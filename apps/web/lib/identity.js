@@ -51,8 +51,9 @@ export function canManageDangerZone(sync) {
 
 export const DEFAULT_AVATARS = IDENTITIES.map((i) => i.avatar);
 
-export function identityFor(userId, username) {
-  return IDENTITIES.find((i) => i.userId === userId) ?? (username ? IDENTITIES.find((i) => i.username === String(username).toLowerCase()) : null) ?? null;
+/** بالمعرّف وحده: المعرّف يولّده الخادم، واسم المستخدم يختاره صاحبه في أي خادم. */
+export function identityFor(userId) {
+  return IDENTITIES.find((i) => i.userId === userId) ?? null;
 }
 
 const unset = (value, seeds) => {
@@ -61,8 +62,8 @@ const unset = (value, seeds) => {
 };
 
 /** صف `profiles` كما تراه الشاشات: الأساسي مكان الفارغ. لا يغيّر الأصل. */
-export function withIdentity(row, username) {
-  const identity = row && identityFor(row.user_id, username);
+export function withIdentity(row) {
+  const identity = row && identityFor(row.user_id);
   if (!identity) return row;
   const nameUnset = unset(row.display_name, identity.seedNames);
   if (!nameUnset && row.avatar_key) return row;
@@ -77,7 +78,7 @@ export function withIdentity(row, username) {
 
 /** نفس القاعدة لحساب من `/v1/accounts` (شاشة «من يتابع؟»). */
 export function accountWithIdentity(account) {
-  const identity = account && identityFor(account.userId, account.username);
+  const identity = account && identityFor(account.userId);
   if (!identity) return account;
   return {
     ...account,

@@ -120,7 +120,7 @@ export function createProfile(ctx) {
     if (merged.default_avatar) merged.avatar_key = null;
     delete merged.default_avatar;
     for (const [key, value] of Object.entries(local)) merged[COLUMN[key]] = value;
-    return withIdentity(merged, usernameOf(userId));
+    return withIdentity(merged);
   };
   const workOf = (ref, title, cover = null) => {
     // مرجع الأنمي (`anime:<id>`) لا يُطابَق بالعنوان: «Steins;Gate» الأنمي ليس المانجا بنفس الاسم

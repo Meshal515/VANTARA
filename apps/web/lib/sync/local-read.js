@@ -31,7 +31,7 @@ export function createSyncLocalRead(ctx) {
 
   const view = (table, value) => {
     if (table !== 'profiles' || !value) return value;
-    const withId = withIdentity(value, ctx.mirror.accounts?.[value.user_id]?.username);
+    const withId = withIdentity(value);
     if (isLocalMediaRef(withId.avatar_key) || isLocalMediaRef(withId.banner_key)) {
       return {
         ...withId,
