@@ -1,3 +1,5 @@
+import { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
+export { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 import { describeNotification, notificationData } from '../lib/notifications.js';
 import { anilistFetch } from '../lib/anilist.js';
@@ -195,59 +197,7 @@ const el = (tag, cls, text) => {
 const genreAr = (g) => AR_GENRE[g] || g;
 const initialOf = (text) => [...String(text || '؟').trim()][0]?.toUpperCase() ?? '؟';
 
-/** Source opening owns one cancellable lookup, shared across native/runtime hand-off. */
-export function createAddonNavigation() {
-  let current = null;
-  const cancel = () => { current?.cancel(); current = null; };
-  return {
-    cancel,
-    begin() {
-      cancel();
-      const controller = new AbortController();
-      const error = Object.assign(new Error('انتهت مهلة فتح المصدر. أعد المحاولة.'), { code: 'ADDON_TOTAL_TIMEOUT' });
-      const timer = setTimeout(() => controller.abort(error), 40_000);
-      const check = () => { if (controller.signal.aborted) throw controller.signal.reason; };
-      const operation = {
-        signal: controller.signal,
-        async wait(work, code = 'ADDON_STAGE_TIMEOUT') {
-          check();
-          try {
-            const result = await withPhaseDeadline(Promise.resolve().then(() => { check(); return work(controller.signal); }), 15_000, code, { signal: controller.signal });
-            check();
-            return result;
-          } catch (failure) {
-            const reason = controller.signal.aborted ? controller.signal.reason : failure;
-            controller.abort(reason);
-            clearTimeout(timer);
-            throw reason;
-          }
-        },
-        finish() { clearTimeout(timer); },
-        cancel() { clearTimeout(timer); controller.abort(new DOMException('ألغي فتح المصدر', 'AbortError')); },
-      };
-      current = operation;
-      return operation;
-    },
-  };
-}
 
-/** A mixed cinema catalogue can omit type; let the person choose without inventing metadata. */
-export function promptSourceWorkType(work, addon, { el, openSheet, closeSheet, sheetItem, active, onChoose }) {
-  if (work.type || !addon.contentTypes.includes('movie') || !addon.contentTypes.includes('series')) return false;
-  let selected = false;
-  openSheet(body => {
-    body.append(el('h3', null, 'اختر نوع العمل'), el('p', 'work-meta', 'المصدر لم يحدد نوع هذا العمل. كيف تريد فتحه؟'));
-    for (const [type, label, icon] of [['movie', 'فيلم', 'film'], ['series', 'مسلسل', 'layers']]) {
-      body.append(sheetItem(icon, label, () => {
-        if (selected || !active()) return;
-        selected = true;
-        closeSheet();
-        void onChoose({ ...work, type });
-      }));
-    }
-  });
-  return true;
-}
 
 /**
  * @param {{ sync: any, mount: (node: Element) => void, go: (route: object) => Promise<void>,
@@ -1856,11 +1806,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
     bindHero();
     restartHero();
   }
-  function renderHeroSkeleton() {
-    q('heroTrack').replaceChildren(el('div', 'skeleton mg-cover-skeleton'));
-    q('heroCopy').replaceChildren();
-    q('heroDots').replaceChildren();
-  }
   function renderHeroFallback() {
     state.heroItems = [];
     q('hero').classList.add('mg-hero--empty');
@@ -1897,11 +1842,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function heroNext() {
     if (!state.heroItems.length) return;
     state.heroIndex += 1;
-    heroPosition(true);
-  }
-  function heroPrev() {
-    if (!state.heroItems.length) return;
-    state.heroIndex -= 1;
     heroPosition(true);
   }
   function heroGoLogical(i) {
@@ -4283,7 +4223,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   let pendingRating = null;
   const ratingOf = (ref) => (pendingRating?.ref === String(ref) ? pendingRating.stars : userRating(ref));
-  const userRatingNow = () => (state.current ? ratingOf(String(state.current.id)) : 0);
   /** وصف عمل للكتابة: من صفحة المانجا الحالية، أو من مرجع أنمي/سينما بعنوانه وغلافه. */
   const describeRef = ({ ref, title, cover }) => ({ seriesRef: ref, seriesTitle: title ?? null, coverUrl: cover ?? null, sourceId: null });
   /** التقييم نجوم خمس: لمسة واحدة تحفظ (الخادم يحفظ من 10). `target` اختياري لغير المانجا. */
@@ -4544,13 +4483,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const days = Math.floor((Date.now() - at) / 86_400_000);
     if (days < 7) return timeAgo(at).replace(/^الآن$/, 'منذ أقل من دقيقة');
     return new Date(at).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', numberingSystem: 'latn' }).replace('، ', ' - ');
-  }
-  function chapterRatio(userId, ref, number) {
-    if (number == null) return null;
-    const key = chapterKeyOf(ref, { chapter: { chapterNumber: number, name: '' }, sourceId: '' });
-    const keys = chapterKeysAcross(ref, key);
-    const row = sync.rows('progress', (r) => r.user_id === userId && keys.some((k) => sameChapterKey(r.chapter_key, k))).sort((x, y) => (Number(y.ratio) || 0) - (Number(x.ratio) || 0))[0];
-    return row ? Math.max(0, Math.min(1, Number(row.ratio) || 0)) : null;
   }
   /**
    * @param {HTMLElement} target
@@ -8865,13 +8797,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         applySection(id, { keepLabel: true });
       }
     });
-  }
-  /** خارج الرئيسية: لا حركة طبقات، القسم والصفحة مباشرة. */
-  function enterSection(id) {
-    applySection(id);
-    renderSection(id);
-  }
-  // لوحة المفاتيح تقصّر نافذة WebView فيصعد كل ما هو مثبت بالأسفل. الشريط يبقى في مكانه من الشاشة
+  }  // لوحة المفاتيح تقصّر نافذة WebView فيصعد كل ما هو مثبت بالأسفل. الشريط يبقى في مكانه من الشاشة
   // الكاملة: يُزاح للأسفل بقدر ما قصُرت (فتغطيه اللوحة). الارتفاع الكامل يُحفظ لكل عرض (الدوران يغيّره).
   {
     let full = { w: 0, h: 0 };
