@@ -209,6 +209,12 @@ def check():
     return circle(12, 12, 9.6).difference(mark)
 
 
+
+def playtri():
+    """زر التشغيل: مثلث صلب بزوايا ناعمة كبيرة (R) على قاعدة العائلة، مركزه البصري مزاح قليلًا."""
+    return rpoly([(6.2, 3.4, 2.6), (21.0, 12.0, 2.6), (6.2, 20.6, 2.6)])
+
+
 ICONS = {
     'grid': ('الأقسام', grid, 'owner'), 'friends': ('الأصدقاء', friends, 'owner'), 'library': ('المكتبة', library, 'owner'),
     'user': ('الحساب', user, 'new'), 'anime': ('الأنمي', anime, 'new'), 'manga': ('المانجا', manga, 'new'),
@@ -218,7 +224,7 @@ ICONS = {
     'spark': ('التوصيات', spark, 'new'), 'addons': ('الإضافات', addons, 'new'),
     'lock': ('الخصوصية', lock, 'b04'), 'palette': ('المظهر', palette, 'b04'), 'sync': ('المزامنة', sync, 'b04'),
     'info': ('عن التطبيق', info, 'b04'), 'shield': ('الأمان', shield, 'b04'),
-    'trash': ('حذف', trash, 'b04'), 'check': ('تم', check, 'b04'),
+    'trash': ('حذف', trash, 'b04'), 'playtri': ('تشغيل', playtri, 'b04'), 'check': ('تم', check, 'b04'),
 }
 
 

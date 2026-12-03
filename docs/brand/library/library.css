@@ -131,3 +131,27 @@
 .pl2 { width: 44px; height: 44px; border-radius: 50%; background: #f2f2f2; color: #0a0a0a; display: grid; place-items: center; flex: none; }
 .pl2 svg { width: 18px; height: 18px; margin-inline-start: 2px; }
 .pcol .phone .hist { gap: 22px; }
+/* 06: البطاقة النهائية لآخر المشاهدات */
+.h3l { gap: 24px; }
+.h3 { min-width: 0; }
+.h3 .st { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #141414; }
+.h3 .st img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.h3 .bar { position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: rgba(0,0,0,.5); } .h3 .bar i { display: block; height: 100%; background: #f2f2f2; }
+.low { position: relative; min-height: 58px; }
+/* الغلاف يرتفع فوق حافة اللقطة وينزل تحتها، وزر التشغيل على الحافة نفسها */
+.ps3 { position: absolute; inset-inline-start: 12px; top: -54px; width: 66px; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: #141414; box-shadow: 0 0 0 3px #000; }
+.ps3 img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pl3 { position: absolute; inset-inline-end: 12px; top: -25px; width: 50px; height: 50px; border-radius: 50%; background: #f2f2f2; color: #0a0a0a; display: grid; place-items: center; box-shadow: 0 0 0 3px #000; }
+.pl3 svg { width: 19px; height: 19px; margin-inline-start: 2px; }
+.tx3 { display: flex; flex-direction: column; gap: 1px; padding-top: 9px; margin-inline: 92px 70px; min-width: 0; }
+.tx3 bdi { font-size: 16px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.m3 { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #f2f2f2; font-weight: 600; }
+.m3 b { font-weight: 800; } .m3 i { width: 4px; height: 4px; border-radius: 50%; background: #9a9a9a; flex: none; }
+.tx3 em { font-style: normal; font-size: 13px; color: #b3b3b3; }
+
+/* 07: زر التشغيل مثلث بلا دائرة، والفراغ على شكله */
+.pl3 { background: none !important; box-shadow: none !important; width: 46px; height: 46px; top: -23px; border-radius: 0; }
+.pl3 svg { width: 46px; height: 46px; margin: 0; transition: transform .16s; }
+.pl3:active svg { transform: scale(.9); }
+.pl3 { width: 60px; height: 60px; top: -31px; inset-inline-end: 8px; } .pl3 svg { width: 60px; height: 60px; }
+.tx3 { margin-inline-end: 72px; }

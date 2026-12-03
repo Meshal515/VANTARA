@@ -147,6 +147,30 @@ def hcard2(it, n, prog, when):
             f'<button class="pl2" aria-label="{"التالية" if done else "تابع"}">{PLAY}</button></div></div>')
 
 
+# زر التشغيل: مثلث العائلة الأبيض، والفراغ حوله على شكل المثلث نفسه (حد أسود يتبع الحواف) لا دائرة
+PLAYTRI = (f'<svg width="60" height="60" viewBox="-2.5 -2.5 29 29" aria-hidden="true"><path d="{P["playtri"]["d"]}" fill="#f2f2f2" '
+           'stroke="#000" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg>')
+
+
+def hcard3(it, n, prog, when):
+    """النهائية: الغلاف وزر التشغيل يتداخلان مع حافة اللقطة السفلى، والمعلومات واضحة بجانب الغلاف."""
+    label, num = unit_of(it, n)
+    done = prog >= 100
+    left = 'انتهت' if done else f'باقي {max(1, 24 - prog * 24 // 100)} د'
+    unit = f'<b>{label}{f" {num}" if num else ""}</b>'
+    return (f'<div class="h3"><div class="st"><img src="{it["wide"]}" alt="" loading="lazy"><span class="bar"><i style="width:{prog}%"></i></span></div>'
+            f'<div class="low"><span class="ps3"><img src="{it["cover"]}" alt="" loading="lazy"></span>'
+            f'<button class="pl3" aria-label="{"التالية" if done else "تابع"}">{PLAYTRI}</button>'
+            f'<span class="tx3"><bdi dir="ltr">{it["title"]}</bdi><span class="m3">{unit}<i></i><span>{left}</span></span><em>{when}</em></span></div></div>')
+
+
+def recent3(items):
+    progs = [62, 88, 100, 35, 12, 70, 50, 20]
+    whens = ['قبل ساعة', 'أمس', 'قبل يومين', 'قبل 3 أيام', 'الأسبوع الماضي', 'الأسبوع الماضي', 'قبل أسبوعين', 'قبل أسبوعين']
+    eps = [7, 19, 112, 24, 9, 3, 61, 140]
+    return '<div class="hist h3l">' + ''.join(hcard3(it, eps[k], progs[k], whens[k]) for k, it in enumerate(items)) + '</div>'
+
+
 def recent2(items):
     progs = [62, 88, 100, 35, 12, 70, 50, 20]
     whens = ['قبل ساعة', 'أمس', 'قبل يومين', 'قبل 3 أيام', 'الأسبوع الماضي', 'الأسبوع الماضي', 'قبل أسبوعين', 'قبل أسبوعين']
@@ -177,14 +201,13 @@ UNI = mix(MANGA[:6], ANIME[:6], CINEMA[:6])
 UNI_RECENT = [ANIME[2], MANGA[1], CINEMA[4], ANIME[0], MANGA[2], CINEMA[0], ANIME[5], MANGA[5]]
 A_RECENT = [ANIME[2], ANIME[0], ANIME[5], ANIME[3], ANIME[7], ANIME[6], ANIME[1], ANIME[4]]
 PHONES = [
-    ('أ: الحالية بلا توهّج', head('recent') + recent(A_RECENT)),
-    ('ب: المقترحة', head('recent') + recent2(A_RECENT)),
-    ('ب في السينما', head('recent') + recent2(CINEMA[:8])),
+    ('أنمي · آخر المشاهدات', head('recent') + recent3(A_RECENT)),
+    ('سينما · آخر المشاهدات', head('recent') + recent3(CINEMA[:8])),
 ]
 TAGS = ''.join(f'<div class="tagcol"><b>{name}</b>{grid([it], kind)}</div>' for name, kind, it in
                [('الكل', 'all', MANGA[3]), ('أتابعها', 'following', MANGA[0]), ('لاحقًا', 'later', ANIME[3]), ('المفضلة', 'favorite', CINEMA[2]), ('المكتمل', 'done', ANIME[0])])
 
-desk_recent = f'<div class="desk"><div class="dwrap">{head("recent")}{recent2(A_RECENT)}</div></div>'
+desk_recent = f'<div class="desk"><div class="dwrap">{head("recent")}{recent3(A_RECENT)}</div></div>'
 desk_uni = f'<div class="desk"><div class="dwrap">{head("all", True)}{grid(UNI[:18], "all", True)}</div></div>'
 
 CSS = (HERE.parent / 'settings' / 'style.css').read_text() + (HERE / 'library.css').read_text()
@@ -195,7 +218,7 @@ html = f'''<!DOCTYPE html>
 <p>المانجا كما هي بلا تغيير. «آخر المشاهدات» في الأنمي والسينما بطاقة واحدة: لقطة من الحلقة مع غلاف العمل. البطاقات بلا تاج. الأعمال حقيقية.</p>
 <h2>الجوال</h2>
 <div class="phones">{"".join(f'<div class="pcol"><b class="pl">{n}</b>{phone(x)}</div>' for n, x in PHONES)}</div>
-<h2>الكمبيوتر: ب · أنمي · آخر المشاهدات</h2>
+<h2>الكمبيوتر: أنمي · آخر المشاهدات</h2>
 {desk_recent}
 <h2>الكمبيوتر: الموحّد · الكل</h2>
 {desk_uni}
