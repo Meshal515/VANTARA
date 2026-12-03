@@ -6,11 +6,12 @@ Owner references: Anime overall screen/layout; Cinema work cards; Manga liveline
 
 | Task | First entry |
 |---|---|
-| Anime screens | apps/web/v35/anime.js, anime.css (same directory) |
-| Cinema cards and screens | apps/web/v35/cinema.js, cinema.css; inspect cards.css and actual card renderers |
-| Manga and shared navigation | apps/web/v35/shell.js (exact symbols), works.js, manga.css |
-| Reader | apps/web/v35/reader.js, reader.css |
-| Settings | apps/web/v35/settings-center.js; shell.js by symbol; unauthenticated settings in app.js |
+| Anime screens | apps/web/v35/anime/<section>.js (work-page, home, …), anime.css; anime.js only wires sections |
+| Cinema cards and screens | apps/web/v35/cinema/<section>.js, cinema.css; inspect cards.css and actual card renderers |
+| Manga and shared navigation | apps/web/v35/shell/<section>.js (cards, home, work-page, library, drawer-nav, section-switcher …), works.js, manga.css |
+| Reader | apps/web/v35/reader/<section>.js, reader.css |
+| Settings | apps/web/v35/settings-center.js; v35/shell/account-security.js, owner-panel.js; unauthenticated settings in app.js |
+| Downloads | apps/web/v35/downloads/<section>.js |
 | Icons | apps/web/v35/icons.js; check existing lib/icons.js before consolidating |
 | Motion | apps/web/v35/page-motion.js, depth.js; follow policy |
 | Artwork | apps/web/lib/art.js; apps/web/v35/covers.js |
@@ -19,4 +20,4 @@ Owner references: Anime overall screen/layout; Cinema work cards; Manga liveline
 | Android native/bridge/player | android/app/src/main/kotlin/com/vantara/; capacitor.config.ts |
 | Channel parity | android-debug.yml, android-stable.yml, apps/desktop/channel.cjs; LARGE-FILES-AUDIT.md |
 
-Before editing, identify the component owner and exact selectors. Read UI motion/artwork and desktop rules in VANTARA-POLICY.md. Capture before/after visual and behavior evidence for the changed surfaces, responsive and RTL states. Use required motion/scroll/clip/safety tests; device verification remains necessary. Do not modify engines to implement a cosmetic change.
+Find the section with `rg -n "<keyword>" docs/agent/MAP.md`. Before editing, identify the component owner and exact selectors. Read UI motion/artwork and desktop rules in VANTARA-POLICY.md. Capture before/after visual and behavior evidence for the changed surfaces, responsive and RTL states. Use required motion/scroll/clip/safety tests; device verification remains necessary. Do not modify engines to implement a cosmetic change.
