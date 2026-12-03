@@ -46,6 +46,9 @@ async function bumpInfoRev(env: Env): Promise<void> {
 export async function returnableAccounts(request: Request, env: Env): Promise<Response> {
   const deviceId = await resolveActiveMemberDevice(request, env);
   if (!deviceId) return json({ error: 'unauthorized' }, { status: 401 });
+  const me = await env.DB.prepare('SELECT account_allowance, user_id FROM server_memberships WHERE device_id = ?')
+    .bind(deviceId)
+    .first<{ account_allowance: number; user_id: string | null }>();
   const rows = await env.DB.prepare(
     `SELECT a.user_id, a.username, COALESCE(p.display_name, a.username) AS display_name, p.avatar_key, a.lifecycle,
             EXISTS (SELECT 1 FROM account_passwords w WHERE w.user_id = a.user_id) AS has_password,
@@ -55,6 +58,8 @@ export async function returnableAccounts(request: Request, env: Env): Promise<Re
       ORDER BY a.created_at ASC`,
   ).all<{ user_id: string; username: string; display_name: string; avatar_key: string | null; lifecycle: string; has_password: number; has_pin: number }>();
   return json({
+    // حال هذا الجهاز: الحساب المربوط به (إن وُجد) وكم حسابًا جديدًا بقي له
+    me: { userId: me?.user_id ?? null, allowance: Number(me?.account_allowance ?? 0) },
     accounts: (rows.results ?? []).map((r) => ({
       userId: r.user_id,
       username: r.username,

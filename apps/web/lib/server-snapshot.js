@@ -37,7 +37,7 @@ export function createServerSnapshotManager({
       if (!response.ok) return { status: 'pending_error', httpStatus: response.status, server };
       const data = await response.json().catch(() => null);
       if (!data) return { status: 'pending_error', server };
-      // رمز العضوية يُسلَّم مرة واحدة؛ إن ضاع (انقطاع بعد التسليم) يبقى الحساب قائمًا والجلسة تُفتح باعتماد الجهاز.
+      // رمز العضوية يُسلَّم مرة واحدة؛ إن ضاع (انقطاع بعد التسليم) يُرسل الجهاز طلبًا جديدًا. الحساب يُختار بعد القبول.
       if (data.status === 'APPROVED' && (data.memberToken || data.userId)) {
         const promoted = updateServerSnapshot(server.id, {
           membershipStatus: 'ACTIVE',

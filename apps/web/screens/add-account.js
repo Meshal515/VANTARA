@@ -145,7 +145,7 @@ export async function verifyLocalPin(pin, storedHash) {
 /**
  * @param {{
  *   sync?: any,
- *   mode?: 'server' | 'local' | 'bootstrap-owner',
+ *   mode?: 'server' | 'member' | 'local' | 'bootstrap-owner',
  *   existingAccounts?: Array<{ username?: string }>,
  *   title?: string,
  *   submitLabel?: string,
@@ -581,12 +581,9 @@ export function openAddAccount({
     const cleanUser = username.value.trim().toLowerCase();
     const cleanName = name.value.trim();
     const chosenPortrait = avatarKind === 'portrait' ? PORTRAITS[portraitIdx] : null;
-    const out = await sync
-      .createAccount({
-        username: cleanUser,
-        displayName: cleanName,
-        ...(chosenPortrait ? { avatarKey: chosenPortrait } : {}),
-      })
+    // «member»: عضو قُبل للتو ينشئ حسابه الوحيد من هذا القبول؛ «server»: المالك ينشئ حسابًا
+    const input = { username: cleanUser, displayName: cleanName, ...(chosenPortrait ? { avatarKey: chosenPortrait } : {}) };
+    const out = await (mode === 'member' ? sync.createMemberAccount(input) : sync.createAccount(input))
       .catch(() => ({ ok: false, data: { error: 'network' } }));
     if (closed) return;
     if (!out.ok) {
@@ -597,9 +594,10 @@ export function openAddAccount({
       validate();
       error.textContent =
         code === 'username_taken' ? 'اسم المستخدم مأخوذ في هذا الخادم. اختر اسمًا آخر.'
-          : code === 'limit_reached' ? 'وصل الخادم للحد الأقصى: 10 حسابات.'
-            : code === 'owner_only' || code === 'unauthorized'
-              ? 'إنشاء الحسابات في هذا الخادم لمالكه فقط. للانضمام أرسل طلبًا من «الخوادم»، وحين يقبله المالك يُنشأ حسابك.'
+          : code === 'limit_reached' ? 'وصل الخادم للحد الأقصى: 10 حسابات. اطلب من المالك أرشفة حساب غير مستخدم.'
+            : code === 'account_allowance_used' ? 'أنشأت حسابك من هذا القبول من قبل. اختره من الشاشة للدخول.'
+            : code === 'owner_only' || code === 'unauthorized' || code === 'not_member'
+              ? 'إنشاء الحسابات في هذا الخادم لمالكه فقط. للانضمام أرسل طلبًا من «الخوادم»، وبعد قبوله تنشئ حسابك بنفسك.'
             : code === 'bad_username' ? 'اسم المستخدم غير صالح.'
               : code === 'network' ? 'لا يوجد اتصال بالخادم. حاول مرة ثانية.'
                 : 'تعذّر إنشاء الحساب. حاول مرة ثانية.';

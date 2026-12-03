@@ -1669,3 +1669,31 @@ ALTER TABLE membership_requests ADD COLUMN message TEXT;
 ALTER TABLE membership_requests ADD COLUMN user_id TEXT;
 -- من بدأ الحذف: حذف بدأه المالك لا يتراجع عنه صاحب الحساب وحده.
 ALTER TABLE accounts ADD COLUMN delete_requested_by TEXT;
+
+-- === 0061_member_return.sql ===
+-- قبول الانضمام يُدخل الجهاز للخادم فقط؛ الحساب ينشئه العضو بنفسه أو يرجع لحسابه القديم.
+-- credential_hash: برهان الجهاز المقبول، فلا يُستعمل رمز العضوية المسرّب من جهاز آخر.
+-- account_allowance: كم حسابًا جديدًا يحق لهذا القبول إنشاؤه (واحد لكل قبول).
+ALTER TABLE server_memberships ADD COLUMN credential_hash TEXT;
+ALTER TABLE server_memberships ADD COLUMN account_allowance INTEGER NOT NULL DEFAULT 0;
+
+-- «كنت في هذا الخادم من قبل»: رجوع لحساب بلا كلمة سر ولا PIN يؤكده المالك.
+-- حساب عليه رمز لا يمر من هنا أبدًا: صاحبه يثبت نفسه بالرمز عند الدخول.
+CREATE TABLE IF NOT EXISTS account_claims (
+  claim_id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  credential_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  decided_by TEXT,
+  decided_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_account_claims_pending ON account_claims (status, expires_at);
+CREATE INDEX IF NOT EXISTS idx_account_claims_device ON account_claims (device_id, status);
+
+-- الأرشفة: آخر استعمال للحساب يُقرأ من أجهزته الموثوقة.
+CREATE INDEX IF NOT EXISTS idx_trusted_devices_user_used ON trusted_devices (user_id, last_used_at);
+ALTER TABLE accounts ADD COLUMN archived_at INTEGER;
+ALTER TABLE accounts ADD COLUMN archived_by TEXT;

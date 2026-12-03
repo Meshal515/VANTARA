@@ -407,13 +407,23 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
 
   const [boot, active, existing] = await Promise.all([
     env.DB.prepare('SELECT join_policy FROM server_bootstrap WHERE id = 1').first<{ join_policy: string }>().catch(() => null),
-    env.DB.prepare(`SELECT 1 AS ok FROM server_memberships WHERE device_id = ? AND status = 'ACTIVE'`).bind(deviceId).first<{ ok: number }>(),
+    env.DB.prepare(`SELECT credential_hash FROM server_memberships WHERE device_id = ? AND status = 'ACTIVE'`).bind(deviceId).first<{ credential_hash: string | null }>(),
     env.DB.prepare(`SELECT request_id, credential_hash FROM membership_requests WHERE device_id = ? AND status = 'PENDING' AND expires_at > ?`)
       .bind(deviceId, now)
       .first<{ request_id: string; credential_hash: string | null }>(),
   ]);
-  // عضوية قائمة لا تُستبدل بطلب جديد: الجهاز يدخل بحسابه، أو يستعيد بمسار الاستعادة
-  if (active) return json({ error: 'already_member' }, { status: 409 });
+  if (active) {
+    // الجهاز المقبول نفسه (ببرهانه) أضاع رمز عضويته، مثل انقطاع بعد تسليمه مرة واحدة: رمز جديد يبطل القديم.
+    // غيره لا يستبدل عضوية قائمة بطلب جديد.
+    if (active.credential_hash && active.credential_hash === credentialHash) {
+      const memberToken = randomHex(24);
+      await env.DB.prepare(`UPDATE server_memberships SET member_token_hash = ? WHERE device_id = ? AND status = 'ACTIVE' AND credential_hash = ?`)
+        .bind(await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`), deviceId, credentialHash)
+        .run();
+      return json({ status: 'APPROVED', memberToken });
+    }
+    return json({ error: 'already_member' }, { status: 409 });
+  }
   // طلب معلّق لجهاز آخر بنفس المعرّف لا يُستبدل: من يعرف المعرّف وحده لا يأخذ طلب غيره
   if (existing && existing.credential_hash !== credentialHash) return json({ error: 'request_exists' }, { status: 409 });
   // الخادم الممتلئ لا يمنع الطلب: الراجع لحسابه لا يأخذ مقعدًا جديدًا. السقف يُفحص عند إنشاء الحساب.

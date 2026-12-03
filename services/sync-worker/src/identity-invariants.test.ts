@@ -229,9 +229,15 @@ describe('join by request', () => {
     const st = (await (await status(t.env, real.requestId, real.requestSecret)).json()) as { memberToken: string };
     const header = { 'x-vantara-server-member': `${joiner.deviceId}:${st.memberToken}` };
     expect((await call(t.env, 'POST', '/v1/membership/account', { deviceCredential: 'attacker-credential-0000000001', displayName: 'X' }, header)).status).toBe(401);
-    // An active membership is not replaced by a new request either.
-    expect((await ask(t.env)).status).toBe(409);
+    // An active membership is not replaced by a new request from another credential.
     expect((await ask(t.env, { deviceId: joiner.deviceId, deviceCredential: 'attacker-credential-0000000001' })).status).toBe(409);
+    // The admitted device itself, having lost its member token, gets a fresh one; the old token stops working.
+    const fresh = (await (await ask(t.env)).json()) as { status: string; memberToken: string };
+    expect(fresh.status).toBe('APPROVED');
+    expect(fresh.memberToken).not.toBe(st.memberToken);
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, header)).status).toBe(401);
+    const renewed = { 'x-vantara-server-member': `${joiner.deviceId}:${fresh.memberToken}` };
+    expect((await call(t.env, 'POST', '/v1/membership/account', { deviceCredential: joiner.deviceCredential, displayName: 'Sara' }, renewed)).status).toBe(200);
   });
 
   it('a request without device proof is refused', async () => {
@@ -310,8 +316,9 @@ const claim = (env: TestEnv['env'], back: Admitted, userId: string) =>
 describe('returning to an old account', () => {
   it('the returning member sees which accounts need a password, a PIN or the owner', async () => {
     const { t, userId, back } = await memberWithAccount('pin');
-    const list = (await (await call(t.env, 'GET', '/v1/membership/accounts', undefined, back.header)).json()) as { accounts: Array<{ userId: string; protection: string | null }> };
+    const list = (await (await call(t.env, 'GET', '/v1/membership/accounts', undefined, back.header)).json()) as { me: unknown; accounts: Array<{ userId: string; protection: string | null }> };
     expect(list.accounts.find((a) => a.userId === userId)?.protection).toBe('pin');
+    expect(list.me).toEqual({ userId: null, allowance: 1 });
     expect((await call(t.env, 'GET', '/v1/membership/accounts')).status).toBe(401);
   });
 

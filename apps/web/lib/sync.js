@@ -1057,7 +1057,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       // «نسيت الرقم»: مفتاح المالك بدل الـPIN (يُستهلك في الخادم ويُزال الـPIN)
       payload = await sessionPayload(userId, extra);
     } catch (error) {
-      // جهاز غير موثوق (تثبيت نظيف أو جهاز جديد) يعود بطلب انضمام يربطه المالك بحسابه،
+      // جهاز غير موثوق (تثبيت نظيف أو جهاز جديد) يُقبل في الخادم بطلب انضمام، ثم يدخل صاحبه حسابه برمزه
       // أو برمز استعادة من صديق موثوق. لا استعادة بمعرّف الجهاز وحده.
       if (!current()) throw stale();
       throw error;
@@ -1592,9 +1592,12 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return { ok: response.ok, status: response.status, data };
   }
 
-  /** حساب جديد: من داخل حساب (بالجلسة) أو من «من يتابع؟» (بإثبات الجهاز). */
+  /**
+   * حساب جديد بيد مالك الخادم (بجلسته). العضو المقبول ينشئ حسابه بـcreateMemberAccount.
+   * لا يُرسل اعتماد الجهاز هنا: كان يذهب الاعتماد المشترك القديم لأي خادم بلا جلسة.
+   */
   async function createAccount({ username, displayName, avatarKey = null }) {
-    return accountCall('/v1/accounts/create', { username, displayName, avatarKey }, { withDevice: !token });
+    return accountCall('/v1/accounts/create', { username, displayName, avatarKey });
   }
 
   /** فتح حساب عليه PIN بعد أن أُغلق التطبيق (الجلسة موجودة والإذن لا). */
@@ -1700,9 +1703,76 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     }
   }
 
-  /** `linkUserId`: عضو موجود عاد بجهاز جديد أو بعد إعادة تثبيت؛ يُعتمد جهازه لحسابه بدل حساب جديد. */
-  async function decideMembershipRequest(requestId, decision, linkUserId = null) {
-    return accountCall('/v1/membership/decide', { requestId, decision, ...(linkUserId ? { linkUserId } : {}) });
+  /** القبول يُدخل الجهاز للخادم فقط؛ الحساب يختاره صاحب الطلب بنفسه (جديد أو رجوع لحسابه). */
+  async function decideMembershipRequest(requestId, decision) {
+    return accountCall('/v1/membership/decide', { requestId, decision });
+  }
+
+  // ───── بعد القبول: «هل كنت في هذا الخادم من قبل؟» (رمز عضوية هذا الجهاز، لا جلسة) ─────
+  async function memberCall(path, { method = 'GET', body = null } = {}) {
+    if (localMode) throw Object.assign(new Error('local_mode'), { code: 'local_mode' });
+    const member = serverId ? getSavedServer(serverId) : null;
+    const proof = await deviceProof(deviceIdProvider, sessionStore, serverId);
+    if (!member?.memberToken || !proof?.deviceId) throw Object.assign(new Error('not_member'), { code: 'not_member' });
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        ...clientVersionHeaders(),
+        'x-vantara-server-member': `${proof.deviceId}:${member.memberToken}`,
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify({ ...body, deviceCredential: proof.deviceCredential }) : undefined,
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw Object.assign(new Error(data?.error || `http_${response.status}`), { status: response.status, code: data?.error });
+    return data;
+  }
+
+  /** حسابات الخادم التي يمكن الرجوع لها مع نوع حمايتها، وحال هذا الجهاز ({userId, allowance}). */
+  async function memberAccounts() {
+    const out = await memberCall('/v1/membership/accounts');
+    return { me: out?.me ?? { userId: null, allowance: 0 }, accounts: Array.isArray(out?.accounts) ? out.accounts : [] };
+  }
+
+  /** «أول مرة هنا»: حساب واحد لكل قبول، معتمد لهذا الجهاز وحده. الشكل نفسه لنتيجة createAccount. */
+  async function createMemberAccount({ username, displayName, avatarKey = null } = {}) {
+    try {
+      const out = await memberCall('/v1/membership/account', {
+        method: 'POST',
+        body: { ...(username ? { username } : {}), displayName, ...(avatarKey ? { avatarKey } : {}) },
+      });
+      return { ok: true, data: { account: { userId: out.userId } } };
+    } catch (error) {
+      return { ok: false, data: { error: error?.code || (error?.status ? 'create_failed' : 'network') } };
+    }
+  }
+
+  /** حساب بلا كلمة سر ولا PIN: طلب رجوع ينتظر تأكيد المالك. */
+  async function claimAccount(targetUserId) {
+    return memberCall('/v1/membership/claim', { method: 'POST', body: { userId: targetUserId } });
+  }
+
+  async function claimStatus(claimId) {
+    return memberCall(`/v1/membership/claim?claimId=${encodeURIComponent(claimId)}`);
+  }
+
+  async function pendingAccountClaims() {
+    if (localMode || !token) return [];
+    try {
+      const out = await request('/v1/membership/claims');
+      return Array.isArray(out?.claims) ? out.claims : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async function decideAccountClaim(claimId, decision) {
+    return accountCall('/v1/membership/claims/decide', { claimId, decision });
+  }
+
+  /** بلا userId: صاحب الجلسة يؤرشف حسابه. بمعرّف: المالك لحساب خامل 30 يومًا. */
+  async function archiveAccount(targetUserId = null) {
+    return accountCall('/v1/accounts/archive', targetUserId ? { userId: targetUserId } : {});
   }
 
   async function endMemberMembership(targetUserId) {
@@ -1987,6 +2057,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     recoverWithTrust,
     pendingMembershipRequests,
     decideMembershipRequest,
+    memberAccounts,
+    createMemberAccount,
+    claimAccount,
+    claimStatus,
+    pendingAccountClaims,
+    decideAccountClaim,
+    archiveAccount,
     endMemberMembership,
     updateServerMeta,
     listServerInvites,

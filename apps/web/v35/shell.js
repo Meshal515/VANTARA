@@ -4318,44 +4318,92 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const head = el('div', 'vs-head');
       head.append(
         el('h3', null, 'أعضاء الخادم'),
-        el('p', null, 'إنهاء العضوية يفصل العضو من هذا الخادم مع إتاحة «الخروج الآمن» لحفظ بياناته.'),
+        el('p', null, 'الأرشفة تُخرج حسابًا خاملًا 30 يومًا من حد العشرة وتبقي بياناته. الحذف وإنهاء العضوية يُنفَّذان بعد ساعة تقدر تتراجع فيها.'),
       );
       const list = el('div', 'vs-list');
-      const members = sync.rows('accounts', (a) => a.user_id !== me() && a.lifecycle === 'ACTIVE');
-      if (!members.length) {
-        list.append(el('p', 'vs-empty', 'لا يوجد أعضاء آخرون في هذا الخادم بعد.'));
-      } else {
-        for (const m of members) {
-          const prof = sync.rows('profiles', (p) => p.user_id === m.user_id)[0];
-          const mName = prof?.display_name || m.username;
-          const item = el('div', 'vs-row');
-          const copy = el('div', 'vs-row-copy');
-          copy.append(el('strong', null, mName), el('small', null, `@${m.username}`));
-          const kickBtn = el('button', 'vs-pill-btn vs-pill-btn--danger', 'إنهاء العضوية');
-          kickBtn.type = 'button';
-          kickBtn.onclick = () => doubleConfirm({
-            title: `إنهاء عضوية ${mName}؟`,
-            text: 'سيُفصل جهازه من هذا الخادم مع إتاحة خيار «الخروج الآمن» لنقل بياناته محليًا أو لخادم آخر.',
-            step1Label: 'متابعة الإنهاء',
-            finalTitle: 'تأكيد نهائي — إنهاء العضوية',
-            finalText: `سيُفصل @${m.username} من الخادم فورًا وتُنهى جلساته النشطة.`,
-            finalLabel: 'إنهاء العضوية',
-            run: async () => {
-              let out = await sync.endMemberMembership(m.user_id);
-              if (!out.ok && out.status === 404 && sync.adminCall) {
-                await sync.adminCall('signout', { userId: m.user_id }).catch(() => {});
-                out = await sync.adminCall('suspend', { userId: m.user_id, on: true }).catch(() => ({ ok: false }));
-              }
-              toast(out.ok ? `تم إنهاء عضوية ${mName}` : (out.status === 403 ? 'متاح لمالك الخادم فقط' : 'تعذّر إنهاء العضوية'));
-              if (out.ok) { void sync.pull(); renderSettings(); }
-            },
-          });
-          item.append(avatarNode({ avatarKey: prof?.avatar_key, displayName: mName }, 40), copy, kickBtn);
-          list.append(item);
-        }
-      }
+      list.append(el('p', 'vs-empty', 'نحمّل الأعضاء…'));
       wrap.append(head, list);
       body.append(wrap);
+
+      const pill = (label, cls, run) => {
+        const b = el('button', `vs-pill-btn${cls ? ` ${cls}` : ''}`, label);
+        b.type = 'button';
+        b.onclick = run;
+        return b;
+      };
+      const minutesLeft = (at) => Math.max(1, Math.ceil((at - Date.now()) / 60_000));
+
+      const load = async () => {
+        const out = await sync.adminCall('accounts').catch(() => ({ ok: false }));
+        list.replaceChildren();
+        if (!out.ok) {
+          list.append(el('p', 'vs-empty', out.status === 403 ? 'متاح لمالك الخادم فقط.' : 'تعذّر تحميل الأعضاء. حاول مرة ثانية.'));
+          return;
+        }
+        const members = (out.data?.accounts ?? []).filter((m) => !m.owner && m.userId !== me());
+        if (!members.length) {
+          list.append(el('p', 'vs-empty', 'لا يوجد أعضاء آخرون في هذا الخادم بعد.'));
+          return;
+        }
+        for (const m of members) {
+          const mName = m.displayName || m.username;
+          const item = el('div', 'vs-row');
+          const copy = el('div', 'vs-row-copy');
+          const state = m.lifecycle === 'PENDING_DELETE'
+            ? `يُحذف بعد ${minutesLeft(m.purgeAfter ?? Date.now())} دقيقة`
+            : m.lifecycle === 'ARCHIVED' ? 'مؤرشف · خارج حد العشرة' : `@${m.username}`;
+          copy.append(el('strong', null, mName), el('small', null, state));
+          const btns = el('div', 'vs-row-actions');
+          if (m.lifecycle === 'PENDING_DELETE') {
+            btns.append(pill('تراجع', 'vs-pill-btn--primary', async () => {
+              const res = await sync.adminCall('undelete', { userId: m.userId }).catch(() => ({ ok: false }));
+              toast(res.ok ? `رجع ${mName} ✓` : res.data?.error === 'grace_over' ? 'انتهت مهلة التراجع' : 'تعذّر التراجع');
+              await load();
+            }));
+          } else {
+            if (m.lifecycle === 'ACTIVE') {
+              btns.append(pill('أرشفة', '', async () => {
+                const res = await sync.archiveAccount(m.userId).catch(() => ({ ok: false }));
+                const at = res.data?.archivableAt;
+                toast(res.ok ? `أُرشف ${mName} ✓`
+                  : res.data?.error === 'recently_active' && at ? `استُعمل مؤخرًا. تقدر تؤرشفه بعد ${new Date(at).toLocaleDateString('ar-SA')}`
+                    : 'تعذّرت الأرشفة');
+                await load();
+              }));
+            }
+            btns.append(pill('حذف', 'vs-pill-btn--danger', () => doubleConfirm({
+              title: `حذف حساب ${mName}؟`,
+              text: 'يُحذف الحساب وبياناته من الخادم بعد ساعة، وتقدر تتراجع خلالها من هذه الشاشة.',
+              step1Label: 'متابعة الحذف',
+              finalTitle: 'تأكيد الحذف',
+              finalText: `يُحذف @${m.username} بعد ساعة إن لم تتراجع.`,
+              finalLabel: 'حذف بعد ساعة',
+              run: async () => {
+                const res = await sync.adminCall('delete', { userId: m.userId }).catch(() => ({ ok: false }));
+                toast(res.ok ? `يُحذف ${mName} بعد ساعة` : 'تعذّر الحذف');
+                await load();
+              },
+            })));
+            btns.append(pill('إنهاء العضوية', 'vs-pill-btn--danger', () => doubleConfirm({
+              title: `إنهاء عضوية ${mName}؟`,
+              text: 'تُفصل أجهزته من الخادم فورًا، ويُحذف حسابه بعد ساعة تقدر تتراجع فيها.',
+              step1Label: 'متابعة الإنهاء',
+              finalTitle: 'تأكيد نهائي — إنهاء العضوية',
+              finalText: `سيُفصل @${m.username} من الخادم فورًا وتُنهى جلساته النشطة.`,
+              finalLabel: 'إنهاء العضوية',
+              run: async () => {
+                const res = await sync.endMemberMembership(m.userId);
+                toast(res.ok ? `تم إنهاء عضوية ${mName}` : (res.status === 403 ? 'متاح لمالك الخادم فقط' : 'تعذّر إنهاء العضوية'));
+                if (res.ok) void sync.pull();
+                await load();
+              },
+            })));
+          }
+          item.append(avatarNode({ avatarKey: m.avatarKey, displayName: mName }, 40), copy, btns);
+          list.append(item);
+        }
+      };
+      void load();
     });
   }
 
@@ -4373,39 +4421,29 @@ export function mountV35(deps, { page = 'home' } = {}) {
       body.append(wrap);
 
       const load = async () => {
-        const reqs = await sync.pendingMembershipRequests().catch(() => []);
+        const [reqs, claims] = await Promise.all([
+          sync.pendingMembershipRequests().catch(() => []),
+          sync.pendingAccountClaims ? sync.pendingAccountClaims().catch(() => []) : [],
+        ]);
         host.replaceChildren();
-        if (!reqs.length) {
-          host.append(el('p', 'vs-empty', 'لا توجد طلبات انضمام معلّقة حاليًا.'));
+        if (!reqs.length && !claims.length) {
+          host.append(el('p', 'vs-empty', 'لا توجد طلبات معلّقة حاليًا.'));
           return;
         }
         const list = el('div', 'vs-list');
-        const members = await sync.accounts().catch(() => []);
+        // القبول يُدخل الجهاز للخادم فقط؛ صاحبه يختار بعده: حساب جديد أو حسابه القديم برمزه.
         for (const r of reqs) {
           const item = el('div', 'vs-row');
           const copy = el('div', 'vs-row-copy');
           copy.append(el('strong', null, r.display_name), el('small', null, r.bio || 'بانتظار موافقة المالك'));
           if (r.message) copy.append(el('small', null, `«${r.message}»`));
           const btns = el('div', 'vs-row-actions');
-          let linkSelect = null;
-          // عضو عاد بجهاز جديد أو بعد إعادة تثبيت: يرجع لحسابه ومكتبته بدل حساب جديد فارغ.
-          if (members.length) {
-            const link = el('select', 'field-input');
-            link.setAttribute('aria-label', 'ربط الطلب بعضو موجود');
-            link.append(new Option('عضو جديد', ''));
-            for (const m of members) link.append(new Option(`عائد: ${m.displayName || m.username}`, m.userId));
-            copy.append(link);
-            linkSelect = link;
-          }
           const okBtn = el('button', 'vs-pill-btn vs-pill-btn--primary', 'قبول');
           okBtn.type = 'button';
           okBtn.onclick = async () => {
             okBtn.disabled = true;
-            const linkUserId = linkSelect?.value || null;
-            const out = await sync.decideMembershipRequest(r.request_id, 'approve', linkUserId);
-            toast(out.ok
-              ? (linkUserId ? `رجع ${r.display_name} لحسابه ✓` : `قُبل انضمام ${r.display_name} ✓`)
-              : 'تعذّر القبول (قد يكون الخادم ممتلئًا)');
+            const out = await sync.decideMembershipRequest(r.request_id, 'approve');
+            toast(out.ok ? `قُبل ${r.display_name} في الخادم ✓` : 'تعذّر القبول. حاول مرة ثانية');
             await load();
           };
           const noBtn = el('button', 'vs-pill-btn', 'رفض');
@@ -4418,6 +4456,40 @@ export function mountV35(deps, { page = 'home' } = {}) {
           };
           btns.append(okBtn, noBtn);
           item.append(avatarNode({ displayName: r.display_name }, 38), copy, btns);
+          list.append(item);
+        }
+        // رجوع لحساب بلا كلمة سر ولا رمز: لا شيء يثبت الملكية إلا معرفتك بصاحبه.
+        for (const c of claims) {
+          const item = el('div', 'vs-row');
+          const copy = el('div', 'vs-row-copy');
+          copy.append(
+            el('strong', null, `طلب رجوع إلى «${c.display_name}»`),
+            el('small', null, c.requester_name ? `من ${c.requester_name}${c.requester_bio ? ` · ${c.requester_bio}` : ''}` : 'من جهاز مقبول في الخادم'),
+            el('small', null, 'الحساب بلا كلمة سر ولا رمز. أكّد فقط إن كنت متأكدًا أنه صاحبه.'),
+          );
+          const btns = el('div', 'vs-row-actions');
+          const okBtn = el('button', 'vs-pill-btn vs-pill-btn--primary', 'تأكيد');
+          okBtn.type = 'button';
+          okBtn.onclick = async () => {
+            okBtn.disabled = true;
+            const out = await sync.decideAccountClaim(c.claim_id, 'approve');
+            const code = out.data?.error;
+            toast(out.ok ? `رجع إلى «${c.display_name}» ✓`
+              : code === 'account_now_protected' ? 'صار على الحساب رمز؛ صاحبه يدخله برمزه'
+                : code === 'limit_reached' ? 'الخادم ممتلئ: أرشف حسابًا غير مستخدم أولًا'
+                  : 'تعذّر التأكيد. حاول مرة ثانية');
+            await load();
+          };
+          const noBtn = el('button', 'vs-pill-btn', 'رفض');
+          noBtn.type = 'button';
+          noBtn.onclick = async () => {
+            noBtn.disabled = true;
+            await sync.decideAccountClaim(c.claim_id, 'reject');
+            toast('رُفض طلب الرجوع');
+            await load();
+          };
+          btns.append(okBtn, noBtn);
+          item.append(avatarNode({ displayName: c.display_name, avatarKey: c.avatar_key }, 38), copy, btns);
           list.append(item);
         }
         host.append(list);

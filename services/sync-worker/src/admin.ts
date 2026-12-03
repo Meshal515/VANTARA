@@ -93,7 +93,7 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
 
   if (path === '/v1/admin/accounts' && request.method === 'GET') {
     const { results } = await env.DB.prepare(
-      `SELECT a.user_id, a.username, a.lifecycle, a.badge, a.suspended_at, a.created_at, p.display_name, p.avatar_key,
+      `SELECT a.user_id, a.username, a.lifecycle, a.badge, a.suspended_at, a.created_at, a.purge_after, a.archived_at, p.display_name, p.avatar_key,
               (SELECT digits FROM account_pins k WHERE k.user_id = a.user_id) AS pin_digits,
               (SELECT COUNT(*) FROM trusted_devices t WHERE t.user_id = a.user_id AND t.revoked_at IS NULL) AS devices,
               (SELECT MAX(last_used_at) FROM trusted_devices t WHERE t.user_id = a.user_id) AS last_seen,
@@ -115,6 +115,8 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
         devices: Number(r['devices'] ?? 0),
         lastSeen: r['last_seen'] ?? null,
         keyExpires: r['key_expires'] ?? null,
+        purgeAfter: r['purge_after'] ?? null,
+        archivedAt: r['archived_at'] ?? null,
       })),
     });
   }
