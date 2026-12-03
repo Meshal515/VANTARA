@@ -756,12 +756,6 @@ async function renderSearch(host, q) {
 // ───────────────────────────── الأصدقاء ─────────────────────────────
 
 
-function formatDuration(ms) {
-  const minutes = Math.floor((ms ?? 0) / 60_000);
-  if (minutes < 60) return `${minutes}د`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}س ${minutes % 60}د`;
-}
 
 /** «قبل قليل / قبل 4د / قبل 3س / قبل يومين» — لا طابع زمني خام في الواجهة. */
 function relativeTime(at) {
@@ -785,24 +779,6 @@ function nameOf(userId) {
   const account = sync.rows('accounts', (row) => row.user_id === userId)[0];
   return account?.username ?? userId;
 }
-
-/**
- * نيّات القبول كما يقبلها العقد، ولا شيء غيرها.
- *
- * الـWorker يرفض نيّةً لا يعرفها، ويرفض نيّةً مع رفض. فالأزرار تُبنى من هنا
- * لا من نصوص متفرّقة، وزرٌّ لا يقابله عقد لا يُرسم.
- */
-const RECOMMENDATION_INTENTS = [
-  { intent: 'WATCH_NOW', label: 'أقرأه الآن' },
-  { intent: 'WATCH_LATER', label: 'لاحقًا' },
-  { intent: 'ADD_TO_LIBRARY', label: 'للمكتبة' },
-];
-
-const RECOMMENDATION_STATE_LABELS = {
-  PENDING: 'لم يردّ بعد',
-  ACCEPTED: 'قبل',
-  REJECTED: 'رفض',
-};
 
 
 async function screenPlaceholder(title, note) {
