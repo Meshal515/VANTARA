@@ -7,6 +7,8 @@ import {
   RESIDENCY_MODES,
   addQuickAccount,
   createLocalAccount,
+  deleteLocalAccount,
+  updateLocalAccount,
   enterSafeExit,
   exitAccount,
   exitServer,
@@ -182,5 +184,17 @@ describe('removing a server from the device', () => {
     removeServerFromDevice(DEFAULT_SERVER_ID);
     expect(JSON.parse(localStorage.getItem('vantara.session.v1'))).toMatchObject({ signedOut: true });
     expect(localStorage.getItem('vantara.device.credential')).toBe('shared');
+  });
+});
+
+describe('local account photos', () => {
+  it('editing or deleting a local account stores the photo reference itself, never the resolved display link', () => {
+    const a = createLocalAccount({ displayName: 'A', avatarKey: 'idb-media:photo-a' }).account;
+    const b = createLocalAccount({ displayName: 'B', avatarKey: 'idb-media:photo-b' }).account;
+    updateLocalAccount(a.userId, { displayName: 'A2' });
+    deleteLocalAccount('nobody');
+    const stored = JSON.parse(localStorage.getItem('vantara.localAccounts.v1') ?? '[]');
+    expect(stored.map((x) => [x.avatarKey, 'avatarRef' in x])).toEqual([['idb-media:photo-a', false], ['idb-media:photo-b', false]]);
+    expect(b.userId).toBeTruthy();
   });
 });

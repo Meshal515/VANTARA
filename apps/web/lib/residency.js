@@ -288,7 +288,7 @@ export function getLocalAccount(userId) {
 export function createLocalAccount({ displayName, avatarKey = null, color = null, pinDigits = null, pinHash = null } = {}) {
   const name = String(displayName ?? '').trim().replace(/\s+/g, ' ');
   if (!name || [...name].length > 32) return { ok: false, error: 'bad_name' };
-  const list = listLocalAccounts();
+  const list = storedLocalAccounts();
   if (list.length >= MAX_LOCAL_ACCOUNTS) {
     return { ok: false, error: 'local_account_limit_reached', limit: MAX_LOCAL_ACCOUNTS };
   }
@@ -306,18 +306,25 @@ export function createLocalAccount({ displayName, avatarKey = null, color = null
   return { ok: true, account };
 }
 
+/** القائمة كما خُزّنت: listLocalAccounts نسخة عرض (avatarKey رابط مؤقت محلول)، وكتابتها كانت تُضيع مرجع الصورة. */
+function storedLocalAccounts() {
+  const raw = readJson(LOCAL_ACCOUNTS_KEY, []);
+  return Array.isArray(raw) ? raw.filter((a) => a && typeof a.userId === 'string') : [];
+}
+
 export function updateLocalAccount(userId, patch) {
-  const list = listLocalAccounts();
+  const list = storedLocalAccounts();
   const idx = list.findIndex((a) => a.userId === userId);
   if (idx === -1) return { ok: false, error: 'not_found' };
-  const updated = { ...list[idx], ...patch, userId };
+  const { avatarRef: _ref, ...clean } = patch ?? {};
+  const updated = { ...list[idx], ...clean, userId };
   list[idx] = updated;
   writeJson(LOCAL_ACCOUNTS_KEY, list);
-  return { ok: true, account: updated };
+  return { ok: true, account: { ...updated, avatarRef: updated.avatarKey ?? null, avatarKey: resolveServerMediaUrl(updated.avatarKey) } };
 }
 
 export function deleteLocalAccount(userId) {
-  const list = listLocalAccounts();
+  const list = storedLocalAccounts();
   const next = list.filter((a) => a.userId !== userId);
   writeJson(LOCAL_ACCOUNTS_KEY, next);
   const res = getResidency();
