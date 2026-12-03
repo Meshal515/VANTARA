@@ -35,6 +35,9 @@ export function normalizeEvent(e, { pinned = false, origin = 'local', now = Date
 }
 
 /** دمج حدثين بنفس الهوية: الأقدم وقتًا يفوز، والمصادر اتحاد، والتثبيت لا يسقط. */
+/** نفس شرط SQL في ويندوز وأندرويد: الموسم أولًا، ثم الرقم. */
+const markAbove = (m, old) => (m.season ?? 0) > (old.season ?? 0) || ((m.season ?? 0) === (old.season ?? 0) && Number(m.number) > Number(old.number ?? -1));
+
 export function mergeEvent(old, next) {
   if (!old) return next;
   const sources = [...old.sources];
@@ -106,9 +109,26 @@ export function createIndexedDbBackend(idb = globalThis.indexedDB) {
     },
     async getEvent({ account, id }) { return tx(account, ['events'], 'readonly', (t) => req(t.objectStore('events').get(id))); },
     async getMarks({ account, works }) { return tx(account, ['marks'], 'readonly', async (t) => (await Promise.all(works.map((w) => req(t.objectStore('marks').get(w))))).filter(Boolean)); },
-    async putMarks({ account, marks }) { return tx(account, ['marks'], 'readwrite', (t) => { for (const m of marks) t.objectStore('marks').put(m); return marks.length; }); },
+    // خط الفصول لا ينزل في المخزن نفسه (المعاملة الواحدة تسلسل القراءة والكتابة)، وخط الأساس الأول يبقى
+    async putMarks({ account, marks }) {
+      return tx(account, ['marks'], 'readwrite', async (t) => {
+        const s = t.objectStore('marks');
+        for (const m of marks) {
+          const old = await req(s.get(m.work));
+          if (!old) s.put(m);
+          else if (markAbove(m, old)) s.put({ ...m, section: m.section ?? old.section, baselineAt: old.baselineAt ?? m.baselineAt });
+        }
+        return marks.length;
+      });
+    },
     async getSourceMarks({ account, work }) { return tx(account, ['sourceMarks'], 'readonly', (t) => req(t.objectStore('sourceMarks').getAll(IDBKeyRange.bound([work, ''], [work, '￿'])))); },
-    async putSourceMarks({ account, marks }) { return tx(account, ['sourceMarks'], 'readwrite', (t) => { for (const m of marks) t.objectStore('sourceMarks').put(m); return marks.length; }); },
+    async putSourceMarks({ account, marks }) {
+      return tx(account, ['sourceMarks'], 'readwrite', async (t) => {
+        const s = t.objectStore('sourceMarks');
+        for (const m of marks) { const old = await req(s.get([m.work, m.sourceId])); if (!old || markAbove(m, old)) s.put(m); }
+        return marks.length;
+      });
+    },
     async putSnapshots({ account, rows }) { return tx(account, ['snapshots'], 'readwrite', (t) => { for (const r of rows) t.objectStore('snapshots').put(r); return rows.length; }); },
     async getSnapshot({ account, sourceId }) { return tx(account, ['snapshots'], 'readonly', (t) => req(t.objectStore('snapshots').get(sourceId))); },
     async getMeta({ account, key }) { return tx(account, ['meta'], 'readonly', async (t) => (await req(t.objectStore('meta').get(key)))?.value ?? null); },

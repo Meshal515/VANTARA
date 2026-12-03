@@ -24,6 +24,14 @@ CREATE TABLE IF NOT EXISTS source_marks (work TEXT NOT NULL, source_id TEXT NOT 
 CREATE TABLE IF NOT EXISTS snapshots (source_id TEXT PRIMARY KEY, payload TEXT, fetched_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 `;
+// خط الفصول لا ينزل أبدًا في المخزن نفسه: أكثر من كاتب (المحرك، النسخ الاحتياطي، الترحيل) يقرأ ثم يكتب،
+// والقراءة الأقدم كانت تُكتب أخيرًا فتُرجع الخط. خط الأساس الأول (baseline_at) يبقى. نفس النص في أندرويد.
+const MARK_UPSERT = `INSERT INTO marks (work, section, season, number, baseline_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT (work) DO UPDATE SET section = COALESCE(excluded.section, marks.section), season = excluded.season, number = excluded.number, updated_at = excluded.updated_at
+  WHERE COALESCE(excluded.season, 0) > COALESCE(marks.season, 0) OR (COALESCE(excluded.season, 0) = COALESCE(marks.season, 0) AND excluded.number > COALESCE(marks.number, -1))`;
+const SOURCE_MARK_UPSERT = `INSERT INTO source_marks (work, source_id, season, number, updated_at) VALUES (?, ?, ?, ?, ?)
+  ON CONFLICT (work, source_id) DO UPDATE SET season = excluded.season, number = excluded.number, updated_at = excluded.updated_at
+  WHERE COALESCE(excluded.season, 0) > COALESCE(source_marks.season, 0) OR (COALESCE(excluded.season, 0) = COALESCE(source_marks.season, 0) AND excluded.number > source_marks.number)`;
 const METHODS = new Set(['putEvents', 'timeline', 'getEvent', 'getMarks', 'putMarks', 'getSourceMarks', 'putSourceMarks', 'putSnapshots', 'getSnapshot', 'getMeta', 'setMeta', 'stats']);
 
 const toRow = (e) => ({ id: e.id, work: e.work, section: e.section, kind: e.kind, season: e.season ?? null, number: e.number ?? null, title: e.title, cover: e.cover ?? null, at: e.at, published_at: e.publishedAt ?? null, first_seen_at: e.firstSeenAt, observed_advance: e.observedAdvance ? 1 : 0, sources: JSON.stringify(e.sources ?? []), pinned: e.pinned ? 1 : 0, origin: e.origin ?? 'local', updated_at: e.updatedAt });
@@ -82,12 +90,12 @@ function createSqliteLatestStore({ dir, DatabaseSync = require('node:sqlite').Da
       return works.map((w) => q.get(w)).filter(Boolean).map((r) => ({ ...r }));
     },
     putMarks({ account, marks }) {
-      const d = db(account); const q = d.prepare('INSERT OR REPLACE INTO marks (work, section, season, number, baseline_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
+      const d = db(account); const q = d.prepare(MARK_UPSERT);
       return tx(d, () => { for (const m of marks) q.run(m.work, m.section ?? null, m.season ?? null, m.number ?? null, m.baselineAt ?? null, m.updatedAt ?? null); return marks.length; });
     },
     getSourceMarks({ account, work }) { return db(account).prepare('SELECT work, source_id AS sourceId, season, number, updated_at AS updatedAt FROM source_marks WHERE work = ? ORDER BY source_id').all(work).map((r) => ({ ...r })); },
     putSourceMarks({ account, marks }) {
-      const d = db(account); const q = d.prepare('INSERT OR REPLACE INTO source_marks (work, source_id, season, number, updated_at) VALUES (?, ?, ?, ?, ?)');
+      const d = db(account); const q = d.prepare(SOURCE_MARK_UPSERT);
       return tx(d, () => { for (const m of marks) q.run(m.work, m.sourceId, m.season ?? null, m.number, m.updatedAt ?? null); return marks.length; });
     },
     putSnapshots({ account, rows }) {
@@ -110,4 +118,4 @@ function createSqliteLatestStore({ dir, DatabaseSync = require('node:sqlite').Da
   };
 }
 
-module.exports = { createSqliteLatestStore, SCHEMA, SCHEMA_VERSION, mergeEvent };
+module.exports = { createSqliteLatestStore, SCHEMA, SCHEMA_VERSION, MARK_UPSERT, SOURCE_MARK_UPSERT, mergeEvent };
