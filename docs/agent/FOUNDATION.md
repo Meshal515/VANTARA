@@ -1,6 +1,6 @@
 # VANTARA FOUNDATION — roadmap
 
-Status: proposed architecture; this initial branch changes agent documentation only. No production change, redesign, merge or deploy is authorized by this file.
+Status: proposed architecture. Stage 0 documentation and first mechanical extraction are on isolated review branches. No redesign, merge or deploy is authorized by this file.
 
 ## Owner's visual reference
 - Anime: reference for overall screen quality and layout.
@@ -37,3 +37,7 @@ One screen at a time, behavior/contract and visual regression tests. Track start
 - Reproducible task benchmark records input/output tokens if provider exposes them, tool calls, read volume, elapsed time, pass/fail; compare same model, effort, task and branch baseline. Caching/plan limits may differ.
 - No new dependency cycles, unsafe imports, broken build/cache manifests or unexplained behavior changes.
 - Mandatory safety, CI and target-platform verification pass before stable release; owner authorization remains required.
+
+
+## Channel preservation (owner decision, 3 Dec)
+Stable, Android Debug and Windows Debug retain their own implementations and current features. Apply equivalent organizational seams independently to each source baseline, not by copying one channel's implementation over another. Record any intentional differences; never merge channels just to standardize folders. The first verified seam is apps/desktop/src/torrent-policy.mjs (54 lines of original implementation moved unchanged, public exports retained; focused Node tests 3/3). Web-specific code remains unchanged by this desktop-only extraction.
