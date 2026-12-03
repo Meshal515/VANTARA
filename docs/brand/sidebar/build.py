@@ -111,6 +111,9 @@ h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 4p
 .av { width: 36px; height: 36px; border-radius: 50%; background: #f2f2f2; color: #0a0a0a; display: grid; place-items: center; font-weight: 800; flex: none; }
 .me .tx { display: flex; flex-direction: column; line-height: 1.3; margin-inline-end: auto; } .me b { font-size: 14px; } .me small { color: #7a7a7a; font-size: 12px; }
 
+/* الجوال: كل البنود ظاهرة حتى إحصائيات المتابعة */
+.sb.phone { gap: 10px; } .sb.phone .it { height: 36px; } .sb.phone .scroll { gap: 8px; } .sb.phone .me { margin-top: 2px; }
+
 /* مطوي */
 .sb.compact { width: 76px; padding: 18px 10px 14px; align-items: center; }
 .sb.compact .brand { padding: 2px 0 4px; }
