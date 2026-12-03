@@ -20,7 +20,8 @@ def ic(k, size=20):
     return f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" aria-hidden="true">{body}</svg>'
 
 
-SECTIONS = [('anime', 'أنمي'), ('manga', 'مانجا'), ('cinema', 'سينما')]
+# ألوان الأقسام مثال: في التطبيق هي ما يختاره المستخدم لكل قسم في المظهر
+SECTIONS = [('anime', 'أنمي', '#4c8dff'), ('manga', 'مانجا', '#a36bff'), ('cinema', 'سينما', '#ff4d5e')]
 GROUPS = [
     ('', [('home', 'الرئيسية', None), ('library', 'مكتبتي', None), ('discover', 'اكتشف', None), ('download', 'التحميلات', '3')]),
     ('الاجتماع', [('friends', 'الأصدقاء', None), ('majlis', 'المجلس', None), ('bell', 'الإشعارات', '12'), ('spark', 'التوصيات', None)]),
@@ -29,10 +30,10 @@ GROUPS = [
 CONT = [('الحلقة 7', '12 د متبقية', .62), ('الحلقة 19', '4 د متبقية', .88), ('الحلقة 2', 'بدأت للتو', .12)]
 
 
-def seg(compact=False):
-    return '<div class="seg' + (' v' if compact else '') + '" role="radiogroup" aria-label="الأقسام">' + ''.join(
-        f'<button class="{"on" if i == 0 else ""}" role="radio" aria-checked="{str(i == 0).lower()}" title="{t}">{ic(k, 18)}{"" if compact else f"<span>{t}</span>"}</button>'
-        for i, (k, t) in enumerate(SECTIONS)) + '</div>'
+def seg(compact=False, on=0):
+    return f'<div class="seg{" v" if compact else ""}" role="radiogroup" aria-label="الأقسام" style="--i:{on};--sc:{SECTIONS[on][2]}">' + ''.join(
+        f'<button class="{"on" if i == on else ""}" role="radio" aria-checked="{str(i == on).lower()}" title="{t}" style="--c:{c}">{ic(k, 18)}{"" if compact else f"<span>{t}</span>"}</button>'
+        for i, (k, t, c) in enumerate(SECTIONS)) + '</div>'
 
 
 def item(k, t, badge, active=False, compact=False):
@@ -87,10 +88,19 @@ h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 4p
 .brand .mark { width: 30px; height: 30px; } .brand .word { height: 13px; margin-inline-end: auto; }
 .ghost { all: unset; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #8a8a8a; cursor: pointer; }
 .ghost:hover { background: #161616; color: #f2f2f2; }
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); background: #141414; border-radius: 14px; padding: 4px; gap: 2px; }
-.seg button { all: unset; display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border-radius: 10px; color: #8c8c8c; font-size: 13.5px; font-weight: 600; cursor: pointer; }
-.seg button:hover { color: #e8e8e8; }
-.seg .on { background: #f2f2f2; color: #0a0a0a; box-shadow: 0 1px 0 rgba(255,255,255,.4) inset, 0 4px 14px rgba(0,0,0,.5); }
+/* مفتاح الأقسام: مؤشر واحد ينزلق بين الأقسام ويأخذ لون القسم بلمسة خفيفة */
+.seg { --n: 3; position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, 1fr); background: #0f0f0f; border: 1px solid #1b1b1b; border-radius: 14px; padding: 4px; }
+.seg::before { content: ''; position: absolute; z-index: -1; top: 4px; bottom: 4px; width: calc((100% - 8px) / var(--n));
+  inset-inline-start: calc(4px + var(--i) * (100% - 8px) / var(--n)); border-radius: 10px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--sc) 22%, #1a1a1a), color-mix(in oklab, var(--sc) 12%, #141414));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sc) 42%, transparent), inset 0 1px 0 rgba(255,255,255,.07), 0 8px 22px -10px var(--sc);
+  transition: inset-inline-start .42s cubic-bezier(.3,1.25,.4,1), top .42s cubic-bezier(.3,1.25,.4,1), background .3s, box-shadow .3s; }
+.seg button { all: unset; display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border-radius: 10px; color: #7d7d7d; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: color .25s; }
+.seg button svg { color: var(--c); opacity: .78; transition: opacity .25s, transform .42s cubic-bezier(.3,1.25,.4,1); }
+.seg button:hover { color: #d6d6d6; } .seg button:hover svg { opacity: 1; }
+.seg button:focus-visible { outline: 2px solid var(--c); outline-offset: -2px; }
+.seg .on { color: #fff; } .seg .on svg { opacity: 1; transform: scale(1.08); }
+@media (prefers-reduced-motion: reduce) { .seg::before, .seg button svg { transition: none; } }
 .scroll { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 14px; margin-inline: -2px; }
 .grp { display: flex; flex-direction: column; gap: 2px; }
 .lab { font-size: 12px; color: #636363; font-weight: 600; padding: 0 12px 4px; }
@@ -118,6 +128,7 @@ h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 4p
 .sb.compact { width: 76px; padding: 18px 10px 14px; align-items: center; }
 .sb.compact .brand { padding: 2px 0 4px; }
 .seg.v { grid-template-columns: 1fr; width: 52px; }
+.seg.v::before { width: auto; inset-inline: 4px; height: calc((100% - 8px) / var(--n)); bottom: auto; top: calc(4px + var(--i) * (100% - 8px) / var(--n)); }
 .seg.v button { height: 42px; }
 .sb.compact .it { width: 52px; justify-content: center; padding: 0; height: 44px; }
 .sb.compact .it i { position: absolute; top: 9px; inset-inline-start: 13px; width: 7px; height: 7px; border-radius: 50%; background: #f2f2f2; box-shadow: 0 0 0 2px #0a0a0a; }
@@ -144,11 +155,19 @@ html = f'''<!DOCTYPE html>
 <h2>الكمبيوتر</h2>
 <div class="screen desk">{sidebar()}{content()}</div>
 
+<h2>مفتاح الأقسام: كل أيقونة بلون قسمها، قبل التحديد وبعده</h2>
+<div class="row" style="gap:16px">{''.join(f'<div class="sb" style="height:auto;width:300px;border:1px solid #1c1c1c;border-radius:16px">{seg(on=i)}</div>' for i in range(3))}</div>
+
 <h2>مطوي (أيقونات فقط) والجوال</h2>
 <div class="row">
   <div class="screen desk" style="width:760px">{sidebar(compact=True)}{content(cols=3, n=6)}</div>
   <div class="phoneframe">{content(cols=2, n=4)}<div class="dim"></div>{sidebar(phone=True)}</div>
 </div>
-</main></body></html>'''
+</main><script>
+document.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => {{
+  g.querySelectorAll('button').forEach(x => {{ x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }});
+  g.style.setProperty('--i', i); g.style.setProperty('--sc', b.style.getPropertyValue('--c'));
+}})));
+</script></body></html>'''
 (HERE / 'index.html').write_text(html)
 print('ok')
