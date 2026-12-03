@@ -228,12 +228,19 @@ def _seek():
 
 
 def seekback():
-    # الرجوع: عكس عقارب الساعة، رأس السهم أعلى اليسار. التقديم مرآته: مع عقارب الساعة، رأسه أعلى اليمين
-    return _seek()
+    # بالعربي (قرار المالك): الرجوع رأس سهمه يشير لليمين، والتقديم لليسار، كما يتجه الشريط من اليمين
+    return mirror(_seek())
 
 
 def seekfwd():
-    return mirror(_seek())
+    return _seek()
+
+
+def volume():
+    body = rpoly([(2.6, 8.6, 1.2), (6.8, 8.6, .6), (12.0, 3.8, 1.2), (12.0, 20.2, 1.2), (6.8, 15.4, .6), (2.6, 15.4, 1.2)])
+    w1 = line(arcpts(12.4, 12, 4.4, -50, 50, 16), 2.2)
+    w2 = line(arcpts(12.4, 12, 8.4, -52, 52, 24), 2.2)
+    return unary_union([body, w1, w2])
 
 
 def camera():
@@ -312,7 +319,7 @@ ICONS = {
     'pause': ('إيقاف مؤقت', pause, 'b05'), 'seekback': ('رجوع 10', seekback, 'b05'), 'seekfwd': ('تقديم 10', seekfwd, 'b05'),
     'cc': ('الترجمة', cc, 'b05'), 'server': ('السيرفر', server, 'b05'), 'episodes': ('الحلقات', episodes, 'b05'), 'fit': ('ملء الشاشة', fit, 'b05'),
     'pip': ('نافذة صغيرة', pip, 'b05'), 'nexttrack': ('التالية', nexttrack, 'b05'), 'pages': ('طريقة القراءة', pages, 'b05'),
-    'camera': ('قصّ مقطع', camera, 'b05'), 'audio': ('الصوت', audio, 'b05'), 'speed': ('السرعة', speed, 'b05'), 'more': ('المزيد', more, 'b05'), 'check': ('تم', check, 'b04'),
+    'camera': ('قصّ مقطع', camera, 'b05'), 'audio': ('الصوت', audio, 'b05'), 'speed': ('السرعة', speed, 'b05'), 'more': ('المزيد', more, 'b05'), 'volume': ('الصوت', volume, 'b05'), 'check': ('تم', check, 'b04'),
 }
 
 

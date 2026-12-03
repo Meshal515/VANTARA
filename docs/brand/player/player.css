@@ -156,3 +156,31 @@ figure { margin: 0; } figcaption { color: #8a8a8a; font-size: 13px; margin-botto
 .pv.pc .next { width: 460px; bottom: 34px; inset-inline-end: 44px; } .pv.pc .ns { width: 190px; } .pv.pc .nt b { font-size: 16px; }
 main.doc { max-width: none; }
 .pn.fit { bottom: auto; max-height: calc(100% - 20px); } .pn.fit .pb { padding-bottom: 20px; }
+
+/* 05: الاتجاه العربي: الشريط يبدأ من اليمين، والرجوع يمين والتقديم يسار */
+.mid, .tl { direction: rtl; }
+.bar { direction: rtl; }
+.bar i { left: auto; right: 0; } .bar .intro { right: 6%; left: auto; }
+.bar b { left: auto; right: 54%; margin: -7px -7px 0 0; }
+.pv.pc .bar b { margin: -9px -9px 0 0; }
+
+/* الكمبيوتر كمشغّل ويندوز: كل الأدوات في الصف السفلي، والقوائم تنبثق فوق زرها */
+.pcb { gap: 10px; }
+.pcrow { position: relative; display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.pcmid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 26px; }
+.pcmid .sk em { font-size: 12px; padding-top: 2px; }
+.pv.pc .pcmid .pp svg { width: 64px; height: 64px; } .pv.pc .pcmid .sk svg { width: 50px; height: 50px; }
+.ac.act { background: #f2f2f2; color: #0a0a0a; } .ac.act .qb { background: #0a0a0a; color: #f2f2f2; }
+.vol { display: flex; align-items: center; gap: 10px; padding: 0 8px; } .vr { width: 96px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); position: relative; }
+.vr i { position: absolute; inset-block: 0; right: 0; width: 70%; background: #f2f2f2; border-radius: 2px; }
+.pv.pc .mid { display: none; }
+.pop { position: absolute; z-index: 3; bottom: 128px; }
+.pop .pn { position: static; width: auto; animation: popIn .26s cubic-bezier(.22,1,.36,1) both; max-height: 520px; }
+@keyframes popIn { from { transform: translateY(10px); opacity: 0; } }
+.pv.pc .pop .pn { zoom: 1; inset: auto; }
+.pop-subtitles { right: 150px; width: 440px; } .pop-audio { right: 260px; width: 320px; } .pop-speed { right: 360px; width: 280px; } .pop-quality { right: 44px; width: 300px; }
+.pop-episodes { left: 150px; width: 440px; } .pop-servers { left: 44px; width: 420px; }
+.pop-more { left: 44px; top: 96px; bottom: auto; width: 360px; }
+.pop .wheel { height: 240px; } .pop .pn.fit { max-height: none; }
+.pv.pc:has(.pop) .subt { inset-inline: 0; }
+.pv.pc .subt { bottom: 150px; }

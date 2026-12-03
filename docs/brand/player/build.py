@@ -165,6 +165,36 @@ def locked():
     return f'<div class="lockv"><button class="lk">{ic("lock", 26)}</button><small>اضغط مرتين لفتح القفل</small></div>'
 
 
+
+# ═══ الكمبيوتر: نفس ترتيب مشغّل ويندوز (Debug) ═══
+# الأدوات كلها في الصف السفلي، والقائمة تنبثق فوق زرها نفسه (و«المزيد» تحت زره في الأعلى)، لا لوحة جانبية.
+def pc_top():
+    return (f'<div class="top"><button class="ib back">{CHEV}</button><span class="ttl"><b dir="ltr">JUJUTSU KAISEN</b>'
+            f'<small>الحلقة {CUR} · <bdi dir="ltr">{EPS[CUR - 1]["title"]}</bdi></small></span>'
+            f'<span class="topl"><button class="ib">{ic("friends", 22)}</button><button class="ib">{ic("fit", 22)}</button><button class="ib" data-a="more">{ic("more", 22)}</button></span></div>')
+
+
+def pc_bottom(active=None):
+    def b(key, icon, name):
+        return f'<button class="ac{" act" if key == active else ""}" data-a="{key}">{ic(icon, 22)}<span>{name}</span></button>'
+    right = (f'<button class="ac q{" act" if active == "quality" else ""}" data-a="quality"><span class="qb">HD</span><span>الجودة</span></button>'
+             + b('subtitles', 'cc', 'الترجمة') + b('audio', 'audio', 'المسارات') + b('speed', 'speed', 'السرعة'))
+    left = (b('servers', 'server', 'السيرفرات') + b('episodes', 'episodes', 'الحلقات') + b('next', 'nexttrack', 'التالية')
+            + f'<span class="vol">{ic("volume", 22)}<span class="vr"><i></i></span></span>')
+    mid = (f'<span class="pcmid"><button class="sk">{gap_icon("seekback", 46)}<em>10</em></button><button class="pp">{gap_icon("pause", 58)}</button>'
+           f'<button class="sk">{gap_icon("seekfwd", 46)}<em>10</em></button></span>')
+    return (f'<div class="bot pcb"><div class="tl"><span class="t" dir="ltr">12:40</span><div class="bar"><i class="buf"></i><i class="intro"></i><i class="play"></i><b></b></div>'
+            f'<span class="t" dir="ltr">-10:58</span></div><div class="pcrow"><div class="grpR">{right}</div>{mid}<div class="grpL">{left}</div></div></div>')
+
+
+def pop(kind, inner_panel):
+    """القائمة المنبثقة: نفس محتوى لوحة الجوال، بمقاس الكمبيوتر وفوق زرها."""
+    return f'<div class="pop pop-{kind}">{inner_panel}</div>'
+
+
+def pc(active=None, popup='', sub=None):
+    return frame(pc_top() + pc_bottom(active) + popup, 'pc', sub=sub)
+
 controls = top() + center() + bottom()
 PH = [
     ('عناصر التحكم', frame(controls)),
@@ -180,15 +210,15 @@ PH = [
     ('القفل', frame(locked())),
 ]
 PC = [
-    ('الكمبيوتر: عناصر التحكم', frame(controls, 'pc')),
-    ('الكمبيوتر: الترجمة · اختيارها', frame(subtitles(0), 'pc', dim=True)),
-    ('الكمبيوتر: الترجمة · الضبط', frame(subtitles(1), 'pc', dim=True, sub='big')),
-    ('الكمبيوتر: المسارات', frame(audio(), 'pc', dim=True)),
-    ('الكمبيوتر: السرعة', frame(speed(), 'pc', dim=True)),
-    ('الكمبيوتر: الجودة', frame(quality(), 'pc', dim=True)),
-    ('الكمبيوتر: الحلقات', frame(episodes(True), 'pc', dim=True)),
-    ('الكمبيوتر: السيرفرات', frame(servers(), 'pc', dim=True)),
-    ('الكمبيوتر: المزيد', frame(more(), 'pc', dim=True)),
+    ('الكمبيوتر: عناصر التحكم', pc()),
+    ('الكمبيوتر: الترجمة · اختيارها (فوق زرها)', pc('subtitles', pop('subtitles', subtitles(0)))),
+    ('الكمبيوتر: الترجمة · الضبط', pc('subtitles', pop('subtitles', subtitles(1)), sub='big')),
+    ('الكمبيوتر: المسارات', pc('audio', pop('audio', audio()))),
+    ('الكمبيوتر: السرعة', pc('speed', pop('speed', speed()))),
+    ('الكمبيوتر: الجودة', pc('quality', pop('quality', quality()))),
+    ('الكمبيوتر: الحلقات', pc('episodes', pop('episodes', episodes()))),
+    ('الكمبيوتر: السيرفرات', pc('servers', pop('servers', servers()))),
+    ('الكمبيوتر: المزيد (تحت زره)', pc('more', pop('more', more()))),
     ('الكمبيوتر: نهاية الحلقة', frame(next_card(), 'pc')),
 ]
 
@@ -196,7 +226,7 @@ CSS = (HERE / 'player.css').read_text()
 html = f'''<!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VANTARA — المشغّل</title><style>{CSS}</style></head><body><main class="doc">
-<h1>المشغّل: نموذج 04</h1>
+<h1>المشغّل: نموذج 05</h1>
 <p>نظيف وهادئ: أبيض على الصورة، بلا دوائر ولا كبسولات. الأزرار بأسمائها، وزر التشغيل مثلث العائلة بفراغ على شكله. الأقسام لوحة جانبية صلبة تنزلق بهدوء، والصورة تبقى ظاهرة. الترتيب كالأصل: الترجمة (اختيارها وضبطها)، والمسارات (الصوت فقط)، والجودة، والسرعة، والقفل، والحلقات، والسيرفرات، والمزيد. مسارات الترجمة باللغة أولًا، والعربية أولها.</p>
 <h2>الجوال بالعرض</h2>
 <div class="grid">{"".join(f'<figure><figcaption>{t}</figcaption>{x}</figure>' for t, x in PH)}</div>
