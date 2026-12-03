@@ -1,6 +1,7 @@
 import { endpoints } from '../lib/config.js';
 import { SERVERS_KEY } from '../lib/residency.js';
 
+const PRODUCTION='https://vantara-sync.ngm-309.workers.dev';
 const originOf=value=>{try{return new URL(value).origin;}catch{return null;}};
 /**
  * طلبات خادم المزامنة عبر العملية الرئيسية (بلا CORS). الخادم هو ما في «عناوين الخادم» إن غيّره المستخدم، لا عنوان
@@ -9,7 +10,7 @@ const originOf=value=>{try{return new URL(value).origin;}catch{return null;}};
 export function installFirstPartyTransport(g=globalThis, { server=()=>endpoints().sync }={}) {
   if(!g.VantaraDesktop?.requestFirstParty||!g.fetch||g.VantaraFirstPartyTransport)return false;
   const original=g.fetch.bind(g);
-  const declaredOrigins=new Map();
+  const declaredOrigins=new Map([[PRODUCTION,Promise.resolve(true)]]);
   const ensureOrigin=(origin)=>{
     if(!origin)return Promise.resolve(false);
     if(declaredOrigins.has(origin))return declaredOrigins.get(origin);
@@ -18,9 +19,8 @@ export function installFirstPartyTransport(g=globalThis, { server=()=>endpoints(
     declaredOrigins.set(origin,p);
     return p;
   };
-  // لا خادم مكتوب في الكود: الأصل المعلن هو خادم الجلسة الحالي إن وُجد، وغيره يُعلن عند أول طلب له.
-  let initialTarget=null;
-  try{initialTarget=originOf(server());}catch{/* إعداد غير مقروء */}
+  let initialTarget=PRODUCTION;
+  try{initialTarget=originOf(server())??PRODUCTION;}catch{/* إعداد غير مقروء: الأصلي */}
   void ensureOrigin(initialTarget);
   const ONBOARDING_PATHS = new Set([
     '/v1/server/bootstrap',
@@ -35,9 +35,9 @@ export function installFirstPartyTransport(g=globalThis, { server=()=>endpoints(
     const isHealth = url.pathname === '/health';
     if(!isApi && !isHealth)return false;
     if(ONBOARDING_PATHS.has(url.pathname) && (url.protocol==='https:' || (url.protocol==='http:' && ['127.0.0.1','localhost'].includes(url.hostname))))return true;
-    let active=null;
-    try{active=originOf(server());}catch{}
-    if(active&&url.origin===active)return true;
+    let active=PRODUCTION;
+    try{active=originOf(server())??PRODUCTION;}catch{}
+    if(url.origin===active)return true;
     try{
       const saved=JSON.parse(g.localStorage?.getItem(SERVERS_KEY)||'[]');
       if(Array.isArray(saved)&&saved.some(s=>originOf(s?.url)===url.origin))return true;
