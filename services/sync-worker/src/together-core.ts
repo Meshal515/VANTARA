@@ -114,11 +114,6 @@ export interface Persisted {
 export type Out =
   | { to: 'all' | string[]; except?: string; msg: Record<string, unknown> }
   | { close: string; code: number; reason: string };
-
-const clampInt = (value: unknown, lo: number, hi: number, fallback: number) => {
-  const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback;
-  return Math.min(hi, Math.max(lo, n));
-};
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const text = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.trim().length > 0 ? value.trim().slice(0, max) : null;

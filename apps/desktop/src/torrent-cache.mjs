@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { join, parse } from 'node:path';
+import { join } from 'node:path';
 
 export const MiB = 1024n * 1024n;
 export const TORRENT_FREE_RESERVE = 512n * MiB;

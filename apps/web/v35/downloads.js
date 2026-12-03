@@ -10,7 +10,7 @@
  */
 
 import { downloads } from '../lib/downloads/index.js';
-import { ACTIVE_STATES, ERROR_LABEL, STATES, STATE_LABEL, countText, localCinemaSeasons, localWork, matchesNumberList, numberLabel, onDeviceWorks, parseNumberList, pickUnits, queueSummary, unitLabel } from '../lib/downloads/model.js';
+import { ACTIVE_STATES, ERROR_LABEL, STATES, STATE_LABEL, countText, localCinemaSeasons, localWork, numberLabel, onDeviceWorks, queueSummary, unitLabel } from '../lib/downloads/model.js';
 import { PARALLEL_CHOICES } from '../lib/downloads/manager.js';
 import { artUrl, saveWorkArt } from '../lib/downloads/art.js';
 import { createLocalMangaEngine, localRows } from '../lib/downloads/local-reader.js';

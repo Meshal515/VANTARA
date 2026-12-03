@@ -75,7 +75,6 @@ export function releaseGroup(filename) {
 
 const bucket = (q) => (!Number.isFinite(q) || q <= 0 ? null : q >= 2000 ? 2160 : q >= 1400 ? 1440 : q >= 1000 ? 1080 : q >= 700 ? 720 : 480);
 export const qualityLabel = (b) => (b == null ? 'تلقائي' : b === 2160 ? '4K' : b === 480 ? 'SD' : `${b}p`);
-const QUALITY_PREF = { 1080: 5, 2160: 4, 1440: 4, 720: 3, 480: 1 };
 
 /** ما يحتاجه الصف ليُرسم: الاسم والنوع والجودة واللغة والصحة. */
 export function describe(r, ctx = {}) {

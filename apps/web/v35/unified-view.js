@@ -199,20 +199,6 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     }
     return n;
   }
-
-  /* ───── جدول البث (الأنمي) ───── */
-  function airRow(e) {
-    const t = now(); const done = e.airingAt <= t; const [hm, ap] = clock(e.airingAt);
-    const li = el('li', `uv-ar${done ? ' done' : ''}`);
-    const time = el('time'); time.append(el('span', null, hm), el('small', null, ap));
-    const b = el('button', 'uv-ar-b'); b.type = 'button';
-    b.append(img(e.poster, 'uv-ar-img', e.title));
-    const tt = el('span', 'uv-ar-t'); tt.append(txt('b', 'uv-t1', e.title), el('span', 'uv-t2', `أنمي · حلقة ${e.episode}`));
-    b.append(tt, el('span', 'uv-ar-s', done ? 'متاحة' : until(e.airingAt, t)));
-    b.onclick = () => open.anime(e);
-    li.append(time, b);
-    return li;
-  }
   function airCard(e) {
     const t = now(); const done = e.airingAt <= t; const [hm, ap] = clock(e.airingAt);
     const a = tagWork(el('button', `uv-po uv-ac${done ? ' done' : ''}`), `anime:${e.id}`); a.type = 'button';
@@ -356,8 +342,6 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     st.airScrolled = true;
     return s;
   }
-
-  function dayName(d) { return d === -1 ? 'أمس' : d === 0 ? 'اليوم' : d === 1 ? 'غدًا' : DAYS_AR[new Date(now() + 3 * 3600_000 + d * 86_400_000).getUTCDay()]; }
 
   /* ───── آخر التحديثات: أحداث Update Engine الحقيقية، لا أحدث عناصر الكتالوج ───── */
   const UPD = [['all', 'الكل'], ['manga', 'المانجا'], ['anime', 'الأنمي'], ['series', 'المسلسلات'], ['movie', 'الأفلام']];
