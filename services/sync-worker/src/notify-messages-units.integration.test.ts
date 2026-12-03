@@ -135,3 +135,22 @@ describe('phone check-in token (no session, notifications only)', () => {
     expect(((await (await withToken(env, token, '/v1/notify/pending')).json()) as { items: unknown[] }).items).toHaveLength(0);
   });
 });
+
+describe('shared timeline budget', () => {
+  it('one member cannot flood everyone\'s timeline: past the daily budget of new events, reports are refused', async () => {
+    const { env } = testEnv();
+    const day = Date.now() - 3_600_000;
+    const works = Array.from({ length: 100 }, (_, w) => ({
+      work: `ext:spam ${w}`, section: 'manga', kind: 'chapter', title: `Spam ${w}`, source: { s: 'x', u: `/s/${w}` },
+      units: Array.from({ length: 6 }, (_, n) => ({ number: n + 1, publishedAt: day - n })),
+    }));
+    const first = await call(env, B, '/v1/updates/observe', { method: 'POST', body: JSON.stringify({ works }) });
+    expect(first.status).toBe(200);
+    const more = [{ ...works[0], work: 'ext:spam more', units: [{ number: 1, publishedAt: day }] }];
+    const second = await call(env, B, '/v1/updates/observe', { method: 'POST', body: JSON.stringify({ works: more }) });
+    expect(second.status).toBe(429);
+    // another member's budget is their own
+    const other = await call(env, C, '/v1/updates/observe', { method: 'POST', body: JSON.stringify({ works: more }) });
+    expect(other.status).toBe(200);
+  });
+});

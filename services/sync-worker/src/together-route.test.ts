@@ -121,3 +121,24 @@ describe('together route', () => {
     expect(forwarded.get('upgrade')).toBe('websocket');
   });
 });
+
+describe('an open room connection', () => {
+  it('is closed once its device is revoked, without waiting for the socket to end on its own', async () => {
+    const { env: base, db: sql } = sqliteEnv({ VANTARA_IDENTITY_SECRET: SECRET });
+    const user = (sql.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'ACTIVE' LIMIT 1").get() as { user_id: string }).user_id;
+    sql.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at) VALUES (?, ?, ?, 0, 0)').run('dev-1', user, 'h');
+    const room = new TogetherRoom(memoryState(), base);
+    await room.fetch(new Request('https://room/init', { method: 'POST', body: JSON.stringify({ code: 'ABCDEF', hostUserId: user, input: null, allowed: '*' }) }));
+    const closed: number[] = [];
+    const attachment = { conn: 'c1', userId: user, deviceId: 'dev-1', name: 'x', avatarKey: null, joinedAt: Date.now() - 10 * 60_000 };
+    const ws = { send() {}, close(code?: number) { closed.push(code ?? 0); }, serializeAttachment() {}, deserializeAttachment: () => attachment };
+    await room.webSocketMessage(ws, JSON.stringify({ t: 'ping' }));
+    expect(closed).toEqual([]);
+    sql.prepare('UPDATE trusted_devices SET revoked_at = 1 WHERE device_id = ?').run('dev-1');
+    attachment.joinedAt = Date.now() - 20 * 60_000;
+    const later = new TogetherRoom(memoryState(), base); // a fresh check window, as after the revalidation interval
+    await later.fetch(new Request('https://room/init', { method: 'POST', body: JSON.stringify({ code: 'ABCDEF', hostUserId: user, input: null, allowed: '*' }) }));
+    await later.webSocketMessage(ws, JSON.stringify({ t: 'ping' }));
+    expect(closed).toEqual([4007]);
+  });
+});

@@ -10,6 +10,7 @@ import { sqliteEnv } from './test-d1.ts';
 import { createAccount } from './accounts.ts';
 import { ensureOwnerBadge } from './index.ts';
 import { isOwner } from './admin.ts';
+import { verifyPassword } from './residency.ts';
 
 const PEPPER = 'device-pepper-for-tests-only-32-chars-x';
 const IDENTITY = 'identity-secret-for-tests-only-32-chars';
@@ -522,5 +523,54 @@ describe('notification tokens follow the sessions', () => {
     expect((await pending()).status).toBe(200);
     expect((await call(t.env, 'POST', '/v1/device/logout-all', undefined, auth)).status).toBe(200);
     expect((await pending()).status).toBe(401);
+  });
+});
+
+describe('password guessing', () => {
+  it('parallel wrong passwords are all counted and lock the account; the right one is refused while locked', async () => {
+    const t = testEnv();
+    await trust(t, 'phone-dahmi-0001', 'credential-dahmi-phone-00000001', [DAHMI]);
+    const auth = await bearer(DAHMI, 'phone-dahmi-0001');
+    expect((await call(t.env, 'POST', '/v1/account/password', { action: 'set', password: 'right-password-1' }, auth)).status).toBe(200);
+    const now = Date.now();
+    const results = await Promise.all(Array.from({ length: 10 }, () => verifyPassword(t.env, DAHMI, 'wrong-password-x', now)));
+    const row = t.db.prepare('SELECT failed, locked_until FROM account_passwords WHERE user_id = ?').get(DAHMI) as { failed: number; locked_until: number };
+    expect(row.failed).toBeGreaterThanOrEqual(5);
+    expect(row.locked_until).toBeGreaterThan(now);
+    expect(results.some((r) => !r.ok && r.error === 'password_locked')).toBe(true);
+    expect(await verifyPassword(t.env, DAHMI, 'right-password-1', now)).toMatchObject({ ok: false, error: 'password_locked' });
+  });
+});
+
+describe('trust recovery code guessing', () => {
+  it('wrong guesses count per account, whatever device id the request claims; then the pending code is burned', async () => {
+    const t = testEnv();
+    const CODE = 'ABCDE23456';
+    const hash = await hashDeviceSecret(`trust:${DAHMI}:${CODE}`, PEPPER);
+    t.db.prepare(`INSERT INTO trust_recovery_codes (code_id, owner_user_id, issued_by_user_id, code_hash, expires_at, created_at)
+      VALUES ('c1', ?, ?, ?, ?, 0)`).run(DAHMI, MANSOUR, hash, Date.now() + 3_600_000);
+    const username = (t.db.prepare('SELECT username FROM accounts WHERE user_id = ?').get(DAHMI) as { username: string }).username;
+    for (let i = 0; i < 6; i++) {
+      const res = await call(t.env, 'POST', '/v1/trust/recover', { username, code: `WRONG${i}XXXX`, deviceId: `attacker-device-${i}0`, deviceCredential: `attacker-credential-${i}-000000000001` });
+      expect(res.status).not.toBe(200);
+    }
+    const right = await call(t.env, 'POST', '/v1/trust/recover', { username, code: CODE, deviceId: 'attacker-device-99', deviceCredential: 'attacker-credential-99-00000000001' });
+    expect(right.status).not.toBe(200);
+  });
+});
+
+describe('media quota', () => {
+  it('parallel uploads never take an account past its quota', async () => {
+    const t = testEnv();
+    await trust(t, 'phone-dahmi-0001', 'credential-dahmi-phone-00000001', [DAHMI]);
+    const auth = await bearer(DAHMI, 'phone-dahmi-0001');
+    // 1.3MB left: one ~1MB image fits, three in parallel must not all land
+    t.db.prepare("INSERT INTO media (hash, owner_id, mime, size, data, created_at) VALUES ('prefill', ?, 'image/png', ?, '', 0)").run(DAHMI, 25_000_000 - 1_300_000);
+    const big = (n: number) => { const b = new Uint8Array(1_000_000); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); b[20] = n; return b; };
+    const upload = (n: number) => worker.fetch(new Request('https://sync.test/v1/media', { method: 'POST', body: big(n), headers: { 'content-type': 'image/png', ...auth } }), t.env, ctx);
+    const results = await Promise.all([1, 2, 3].map(upload));
+    const total = (t.db.prepare('SELECT SUM(size) AS t FROM media WHERE owner_id = ?').get(DAHMI) as { t: number }).t;
+    expect(total).toBeLessThanOrEqual(25_000_000);
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
   });
 });

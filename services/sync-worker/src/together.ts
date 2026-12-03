@@ -48,20 +48,32 @@ declare const WebSocketPair: { new (): { 0: DOWebSocket; 1: DOWebSocket } };
 interface Attachment {
   conn: string;
   userId: string;
+  /** جهاز الجلسة التي فتحت الاتصال: يُعاد فحصه دوريًا (إلغاء الجهاز أو إيقاف الحساب يغلق الاتصال). */
+  deviceId?: string;
   name: string;
   avatarKey: string | null;
   joinedAt: number;
 }
 
 const PROTOCOL = 'vantara.together';
+/** كل كم يُعاد فحص جهاز الاتصال المفتوح مع رسائله (نفس شروط sessionGate). */
+export const REVALIDATE_MS = 5 * 60_000;
+/** إغلاق نهائي: الجهاز أُلغي أو الحساب أوقف/حُذف. العميل لا يعيد المحاولة. */
+export const CLOSE_REVOKED = 4007;
+interface GateDB {
+  prepare(sql: string): { bind(...v: unknown[]): { first<T>(): Promise<T | null> } };
+}
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 
 export class TogetherRoom {
   private core: RoomCore | null = null;
   private readonly sockets = new Map<string, DOWebSocket>();
+  private readonly checkedAt = new Map<string, number>();
+  private readonly db: GateDB | null;
 
-  constructor(private readonly state: DOState, _env: unknown) {
+  constructor(private readonly state: DOState, env: unknown) {
+    this.db = ((env as { DB?: GateDB } | null)?.DB) ?? null;
     void state.blockConcurrencyWhile(async () => {
       const saved = await state.storage.get<Persisted>('room');
       if (!saved) return;
@@ -121,6 +133,7 @@ export class TogetherRoom {
       name: decodeURIComponent(request.headers.get('x-vantara-name') ?? '') || 'صديق',
       avatarKey: request.headers.get('x-vantara-avatar') || null,
       joinedAt: now,
+      ...(request.headers.get('x-vantara-device') ? { deviceId: request.headers.get('x-vantara-device')! } : {}),
     };
     this.state.acceptWebSocket(server);
     server.serializeAttachment(attachment);
@@ -134,6 +147,7 @@ export class TogetherRoom {
     const a = ws.deserializeAttachment() as Attachment | null;
     if (!a) return;
     if (!this.sockets.has(a.conn)) this.sockets.set(a.conn, ws);
+    if (!(await this.stillAllowed(ws, a))) return;
     let msg: unknown;
     try { msg = JSON.parse(message); } catch { return; }
     if (!msg || typeof msg !== 'object') return;
@@ -158,6 +172,28 @@ export class TogetherRoom {
       return;
     }
     await this.apply(out);
+  }
+
+  /** جهاز الاتصال ما زال موثوقًا وحسابه نشطًا؟ يُفحص كل REVALIDATE_MS مع الرسائل، وإلا يُغلق نهائيًا. */
+  private async stillAllowed(ws: DOWebSocket, a: Attachment): Promise<boolean> {
+    if (!this.db || !a.deviceId) return true;
+    const now = Date.now();
+    if (now - (this.checkedAt.get(a.conn) ?? a.joinedAt) < REVALIDATE_MS) return true;
+    this.checkedAt.set(a.conn, now);
+    const gate = await this.db.prepare(
+      `SELECT a.lifecycle, a.suspended_at, t.revoked_at, t.device_id AS trusted
+         FROM accounts a LEFT JOIN trusted_devices t ON t.device_id = ? AND t.user_id = a.user_id
+        WHERE a.user_id = ?`,
+    ).bind(a.deviceId, a.userId).first<{ lifecycle: string; suspended_at: number | null; revoked_at: number | null; trusted: string | null }>()
+      .catch(() => undefined);
+    if (gate === undefined) return true; // تعذّر الفحص الآن: لا يُطرد أحد بسبب عطل مؤقت، ويُعاد بعد المهلة
+    const allowed = Boolean(gate && gate.lifecycle === 'ACTIVE' && gate.suspended_at == null && gate.trusted != null && gate.revoked_at == null);
+    if (allowed) return true;
+    this.checkedAt.delete(a.conn);
+    this.sockets.delete(a.conn);
+    try { ws.close(CLOSE_REVOKED, 'revoked'); } catch { /* مغلق أصلًا */ }
+    if (this.core) await this.apply(this.core.leave(a.conn, now));
+    return false;
   }
 
   private async drop(ws: DOWebSocket): Promise<void> {
@@ -306,6 +342,7 @@ export async function togetherRoute(path: string, request: Request, env: Env, no
   headers.forEach((_value, name) => { if (name.toLowerCase().startsWith('x-vantara-')) supplied.push(name); });
   for (const name of supplied) headers.delete(name);
   headers.set('x-vantara-user', claims.userId);
+  headers.set('x-vantara-device', claims.deviceId);
   headers.set('x-vantara-name', encodeURIComponent(profile.display_name || profile.username));
   if (profile.avatar_key) headers.set('x-vantara-avatar', profile.avatar_key);
   return stub.fetch(new Request('https://room/ws', { headers }));

@@ -24,3 +24,16 @@ CREATE INDEX IF NOT EXISTS idx_account_claims_device ON account_claims (device_i
 CREATE INDEX IF NOT EXISTS idx_trusted_devices_user_used ON trusted_devices (user_id, last_used_at);
 ALTER TABLE accounts ADD COLUMN archived_at INTEGER;
 ALTER TABLE accounts ADD COLUMN archived_by TEXT;
+
+-- عدّاد التخمين على رمز الاستعادة نفسه، لكل حساب لا لكل جهاز: معرّف الجهاز يأتي من جسم الطلب، فالعدّاد
+-- المربوط به (وفي ذاكرة الـisolate) كان يُتجاوز بتغيير المعرّف. بعد خمسة أخطاء يُحرق الرمز المعلّق ويُطلب غيره.
+ALTER TABLE trust_recovery_codes ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;
+
+-- حصة يومية لكل عضو على ما يُنشئه في الخط المشترك (/v1/updates/observe): عضو واحد لا يُغرق خط الكل بفصول مزيفة.
+CREATE TABLE IF NOT EXISTS member_quota (
+  user_id TEXT NOT NULL,
+  day     INTEGER NOT NULL,
+  kind    TEXT NOT NULL,
+  used    INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day, kind)
+);

@@ -169,3 +169,15 @@ describe('completion privacy', () => {
     expect(((await pull(env, A)).changes.chapter_reads ?? []).length).toBe(1);
   });
 });
+
+describe('shared work covers', () => {
+  it('a cover written for everyone is a public http(s) image link, never another scheme, a local path or CSS-breaking text', async () => {
+    const { env, db } = testEnv();
+    const bad = ['javascript:alert(1)', 'data:image/svg+xml,<svg onload=x>', 'https://img.test/a.jpg") , url(https://track.test/x', 'https://localhost/_capacitor_file_/cover.jpg', 'file:///sdcard/cover.jpg'];
+    for (const [i, coverUrl] of bad.entries()) await op(env, A, 'work.describe', { seriesRef: `ext:work ${i}`, title: `W${i}`, coverUrl });
+    const stored = db.prepare("SELECT cover_url FROM works WHERE series_ref LIKE 'ext:work %'").all() as { cover_url: string | null }[];
+    expect(stored.map((r) => r.cover_url)).toEqual(bad.map(() => null));
+    await op(env, A, 'work.describe', { seriesRef: 'ext:good', title: 'Good', coverUrl: 'https://img.test/good.jpg' });
+    expect(db.prepare("SELECT cover_url FROM works WHERE series_ref = 'ext:good'").get()).toEqual({ cover_url: 'https://img.test/good.jpg' });
+  });
+});

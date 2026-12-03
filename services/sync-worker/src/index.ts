@@ -692,6 +692,26 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
   });
 }
 
+/** ما يُنشئه عضو واحد في الخط المشترك يوميًا. فوقه تُرفض تقاريره حتى الغد (members.quota). */
+export const OBSERVE_DAILY_EVENTS = 500;
+
+async function observeWithQuota(request: Request, env: Env, userId: string, now: number): Promise<Response> {
+  const day = Math.floor(now / 86_400_000);
+  const row = await env.DB.prepare("SELECT used FROM member_quota WHERE user_id = ? AND day = ? AND kind = 'observe'")
+    .bind(userId, day)
+    .first<{ used: number }>();
+  if (Number(row?.used ?? 0) >= OBSERVE_DAILY_EVENTS) return json({ error: 'quota', limit: OBSERVE_DAILY_EVENTS }, { status: 429 });
+  return handleUpdatesObserve(request, env as UpdatesEnv, now, async (units) => {
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO member_quota (user_id, day, kind, used) VALUES (?, ?, 'observe', ?)
+         ON CONFLICT (user_id, day, kind) DO UPDATE SET used = member_quota.used + excluded.used`,
+      ).bind(userId, day, units.length),
+      env.DB.prepare('DELETE FROM member_quota WHERE user_id = ? AND day < ?').bind(userId, day - 1),
+    ]);
+  });
+}
+
 /** لقطة عامة بلا بيانات مستخدمين. لا نضعها في جدول المزامنة الشخصي. */
 async function handleSourceLatest(request: Request, env: Env, path: string, now: number): Promise<Response> {
   if (request.method === 'GET' && path === '/v1/source-latest') {
@@ -757,6 +777,26 @@ async function appliedOpIds(ops: readonly IncomingOp[], env: Env): Promise<Set<s
 
 /** مرجع داخلي (فحص/اختبار) لا يُعرض لمستخدم أبدًا. */
 export const isInternalRef = (value: unknown): boolean => typeof value === 'string' && value.startsWith('__');
+
+
+/**
+ * غلاف يُحفظ للجميع: رابط http(s) لمضيف عام (أو مسار نسبي) بلا محارف تكسر `url()` في CSS. غيره (مخطط آخر، مسار محلي على
+ * جهاز، نص يحقن رابطًا ثانيًا) يُهمل ولا يُرفض الطلب: الغلاف المشترك «أول غلاف يفوز»، فلا يدخله ما لا يصلح للكل.
+ */
+function coverOf(value: unknown, max = 600): string | null {
+  const v = asString(value, max);
+  if (!v || /[\s"'()\\<>]/.test(v)) return null;
+  // بلا مخطط: مسار نسبي لا يحمّل شيئًا من خارج التطبيق، يبقى كما كان. أي مخطط غير http(s) (javascript: وdata: وfile:) يُهمل.
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) return v;
+  if (!/^https?:\/\//i.test(v)) return null;
+  try {
+    const host = new URL(v).hostname.toLowerCase();
+    if (host === 'localhost' || host.endsWith('.localhost') || /^127\./.test(host) || host === '[::1]' || host === '0.0.0.0') return null;
+  } catch {
+    return null;
+  }
+  return v;
+}
 
 function asString(value: unknown, max = 500): string | null {
   if (typeof value !== 'string') return null;
@@ -1183,7 +1223,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           now,
           rev,
           unlessHiddenBy: userId,
@@ -1235,7 +1275,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           now,
           rev,
           unlessHiddenBy: userId,
@@ -1373,7 +1413,7 @@ export function statementsFor(
            series_title = COALESCE(excluded.series_title, work_insights.series_title),
            cover_url = COALESCE(excluded.cover_url, work_insights.cover_url),
            updated_at = excluded.updated_at`,
-      ).bind(userId, seriesRef, section, asString(p['seriesTitle'], 300), asString(p['coverUrl'], 600), ms, now, op.opId)];
+      ).bind(userId, seriesRef, section, asString(p['seriesTitle'], 300), coverOf(p['coverUrl']), ms, now, op.opId)];
     }
 
     case 'library.add': {
@@ -1383,7 +1423,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           sourceId: asString(p['sourceId'], 120),
           now,
           rev,
@@ -1402,7 +1442,7 @@ export function statementsFor(
             userId,
             seriesRef,
             asString(p['seriesTitle'], 300),
-            asString(p['coverUrl'], 600),
+            coverOf(p['coverUrl']),
             asString(p['sourceId'], 120),
             now,
             rev,
@@ -1444,7 +1484,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           sourceId: asString(p['sourceId'], 120),
           now,
           rev,
@@ -1479,7 +1519,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           sourceId: asString(p['sourceId'], 120),
           now,
           rev,
@@ -1705,7 +1745,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           now,
           rev,
         }),
@@ -1723,7 +1763,7 @@ export function statementsFor(
             toId,
             seriesRef,
             asString(p['seriesTitle'], 300),
-            asString(p['coverUrl'], 600),
+            coverOf(p['coverUrl']),
             asString(p['message'], 500),
             now,
             rev,
@@ -2077,7 +2117,7 @@ export function statementsFor(
                keys_json = excluded.keys_json, tokens_json = excluded.tokens_json, removed_by = excluded.removed_by,
                removed_at = excluded.removed_at, active = 1, rev = excluded.rev`,
           )
-          .bind(key, kind, asString(p['title'], 200), asString(p['cover'], 500), JSON.stringify(keys.length ? keys : [key]), JSON.stringify(tokens), userId, now, rev, userId),
+          .bind(key, kind, asString(p['title'], 200), coverOf(p['cover'], 500), JSON.stringify(keys.length ? keys : [key]), JSON.stringify(tokens), userId, now, rev, userId),
         ...tokens.map((token) =>
           db
             .prepare(
@@ -2330,7 +2370,7 @@ export function statementsFor(
       const seriesRef = asString(p['seriesRef'], 200);
       if (!seriesRef) return null;
       const title = asString(p['seriesTitle'], 300);
-      const coverUrl = asString(p['coverUrl'], 600);
+      const coverUrl = coverOf(p['coverUrl']);
       const at = Math.min(asNumber(p['at']) ?? now, now);
       return [
         ...workStatements(db, { seriesRef, title, coverUrl, now, rev, unlessHiddenBy: userId }),
@@ -2437,7 +2477,7 @@ export function statementsFor(
     case 'work.cover.repair': {
       const seriesRef = asString(p['seriesRef'], 200);
       const expected = asString(p['expectedCover'], 600);
-      const cover = asString(p['coverUrl'], 600);
+      const cover = coverOf(p['coverUrl']);
       const sourceId = asString(p['sourceId'], 120);
       if (!seriesRef || !/^ext:[^\x00-\x1f|]+$/.test(seriesRef) || !expected || !cover || !/^https?:\/\//i.test(cover) || expected === cover) return null;
       // Only a verified fallback may replace the exact broken canonical URL.
@@ -2450,7 +2490,7 @@ export function statementsFor(
       const seriesRef = asString(p['seriesRef'], 200);
       if (!seriesRef) return null;
       const title = asString(p['title'], 300);
-      const coverUrl = asString(p['coverUrl'], 600);
+      const coverUrl = coverOf(p['coverUrl']);
       const editions = workEditions(p['editions']);
       if (!title && !coverUrl && !editions) return null;
       const statements = [
@@ -3313,22 +3353,22 @@ async function handleMediaUpload(request: Request, env: Env, userId: string, url
   const mime = sniffImageType(bytes) ?? sniffAudioType(bytes);
   if (!mime) return json({ error: 'not_an_image' }, { status: 415 });
 
-  const used = await env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS total FROM media WHERE owner_id = ?')
-    .bind(userId)
-    .first<{ total: number }>();
-  if (Number(used?.total ?? 0) + bytes.length > MAX_MEDIA_BYTES_PER_USER) {
-    return json({ error: 'quota' }, { status: 413 });
-  }
-
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const hash = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
-  await env.DB.prepare(
+  // الحصة تُفحص داخل عبارة الإدراج نفسها: الفحص ثم الكتابة كانا يسمحان لرفعات متوازية بتجاوزها معًا
+  const inserted = await env.DB.prepare(
     `INSERT INTO media (hash, owner_id, mime, size, data, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+     SELECT ?, ?, ?, ?, ?, ?
+      WHERE (SELECT COALESCE(SUM(size), 0) FROM media WHERE owner_id = ?) + ? <= ?
      ON CONFLICT (hash) DO NOTHING`,
   )
-    .bind(hash, userId, mime, bytes.length, toBase64(bytes), now)
+    .bind(hash, userId, mime, bytes.length, toBase64(bytes), now, userId, bytes.length, MAX_MEDIA_BYTES_PER_USER)
     .run();
+  if (!inserted.meta?.changes) {
+    // نفس الصورة محفوظة من قبل (رابطها لا يتغير) ليست تجاوزًا للحصة
+    const exists = await env.DB.prepare('SELECT 1 AS ok FROM media WHERE hash = ?').bind(hash).first<{ ok: number }>();
+    if (!exists) return json({ error: 'quota' }, { status: 413 });
+  }
   return json({ hash, mime, size: bytes.length, url: `${url.origin}/v1/media/${hash}` });
 }
 
@@ -3416,7 +3456,7 @@ export default {
       // صحة المصادر من الأجهزة الحقيقية (عدّادات يومية بلا بيانات شخصية)
       else if (path === '/v1/diag/sources' && request.method === 'POST') response = await handleSourceReportPost(request, env, now);
       else if (path === '/v1/diag/sources' && request.method === 'GET') response = await handleSourceReportGet(url, env, now);
-      else if (path === '/v1/updates/observe' && request.method === 'POST') response = await handleUpdatesObserve(request, env as UpdatesEnv, now); // «جديد المفضلة» في الموجز على الجهاز (lib/digest.js)، لا إشعار من الخادم
+      else if (path === '/v1/updates/observe' && request.method === 'POST') response = await observeWithQuota(request, env, userId, now); // «جديد المفضلة» في الموجز على الجهاز (lib/digest.js)، لا إشعار من الخادم
       else if (path === '/v1/updates' && request.method === 'GET') response = await handleUpdatesList(url, env as UpdatesEnv);
       // نفس العمل بأسماء متقاربة في مصادر مختلفة (بدليل أعلى فصل): أسماء بديلة للفهرس
       else if (path === '/v1/updates/twins' && request.method === 'GET') response = await handleUpdatesTwins(env as UpdatesEnv, now);

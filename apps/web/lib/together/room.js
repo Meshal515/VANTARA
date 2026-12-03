@@ -155,7 +155,7 @@ export function joinRoom({
       if (closed) return;
       // 4003 ممتلئة، 4001 دخلت من جهاز آخر، 4005 غير مدعو، 4006 أخرجك المضيف،
       // 1008/4004 لا غرفة أو لا صلاحية: لا إعادة محاولة
-      const final = { 4003: 'full', 4001: 'replaced', 4004: 'gone', 1008: 'gone', 4005: 'uninvited', 4006: 'kicked' }[event?.code];
+      const final = { 4003: 'full', 4001: 'replaced', 4007: 'revoked', 4004: 'gone', 1008: 'gone', 4005: 'uninvited', 4006: 'kicked' }[event?.code];
       if (final) {
         closed = true;
         setStatus(final);

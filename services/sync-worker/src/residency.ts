@@ -4,7 +4,7 @@
  */
 
 import { mintIdentityToken } from '@vantara/domain';
-import { checkPin, DELETE_NETWORK_ALLOWANCE_MS, MAX_ACCOUNTS, normalizeUsername, OWNER_DELETE_GRACE_MS, pinOf, SEAT_SQL } from './accounts.ts';
+import { checkPin, DELETE_NETWORK_ALLOWANCE_MS, isOwner, MAX_ACCOUNTS, normalizeUsername, OWNER_DELETE_GRACE_MS, pinOf, SEAT_SQL } from './accounts.ts';
 import type { Env } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -69,15 +69,6 @@ async function pbkdf2Hex(password: string, salt: string, pepper: string, iterati
 
 export function validSecret(value: unknown, min = 16, max = 512): value is string {
   return typeof value === 'string' && value.length >= min && value.length <= max;
-}
-
-async function isOwner(env: Env, userId: string): Promise<boolean> {
-  const row = await env.DB.prepare(
-    `SELECT 1 AS ok FROM accounts WHERE user_id = ? AND badge = 'owner' AND lifecycle = 'ACTIVE' AND suspended_at IS NULL`,
-  )
-    .bind(userId)
-    .first<{ ok: number }>();
-  return Boolean(row);
 }
 
 export function sanitizeAvatarUrl(raw: unknown): string | null {
@@ -680,19 +671,31 @@ export async function verifyPassword(
   if (typeof password !== 'string' || password.length === 0) return { ok: false, error: 'password_required' };
 
   const computed = await pbkdf2Hex(password, row.salt, env.VANTARA_DEVICE_PEPPER, row.iterations);
+  // مثل PIN (#323): العدّ والقفل ذريّان في SQL، وكل خطوة مشروطة بأن القفل لم يُضرب في الأثناء. القراءة ثم
+  // كتابة failed+1 من الذاكرة كانت تجعل المحاولات المتوازية تُحسب واحدة، فلا يُقفل الحساب أبدًا.
+  const locked = async () => {
+    const latest = await env.DB.prepare('SELECT locked_until FROM account_passwords WHERE user_id = ?').bind(userId).first<{ locked_until: number }>();
+    return { ok: false as const, error: 'password_locked' as const, retryAt: latest?.locked_until ?? now };
+  };
   if (sameConstantTime(computed, row.password_hash)) {
-    if (row.failed > 0) {
-      await env.DB.prepare('UPDATE account_passwords SET failed = 0, locked_until = 0 WHERE user_id = ?').bind(userId).run();
+    if (row.failed > 0 || row.locked_until > 0) {
+      const reset = await env.DB.prepare('UPDATE account_passwords SET failed = 0, locked_until = 0 WHERE user_id = ? AND locked_until <= ?')
+        .bind(userId, now).run();
+      if (!reset.meta?.changes) return locked();
+    } else {
+      const still = await env.DB.prepare('SELECT locked_until FROM account_passwords WHERE user_id = ?').bind(userId).first<{ locked_until: number }>();
+      if (still && still.locked_until > now) return locked();
     }
     return { ok: true };
   }
-  const nextFailed = row.failed + 1;
-  const lockMs = nextFailed % 5 === 0 ? Math.min(60 * 60_000, 60_000 * 2 ** (Math.floor(nextFailed / 5) - 1)) : 0;
-  const lockedUntil = lockMs > 0 ? now + lockMs : row.locked_until;
-  await env.DB.prepare('UPDATE account_passwords SET failed = ?, locked_until = ? WHERE user_id = ?')
-    .bind(nextFailed, lockedUntil, userId)
-    .run();
-  return lockMs > 0 ? { ok: false, error: 'password_locked', retryAt: lockedUntil } : { ok: false, error: 'password_wrong' };
+  // كل خامس خطأ يقفل: دقيقة ثم يتضاعف حتى ساعة (نفس القاعدة السابقة)
+  const counted = await env.DB.prepare(
+    `UPDATE account_passwords SET failed = failed + 1,
+       locked_until = CASE WHEN (failed + 1) % 5 = 0 THEN ? + MIN(3600000, 60000 * (1 << ((failed + 1) / 5 - 1))) ELSE locked_until END
+     WHERE user_id = ? AND locked_until <= ? RETURNING failed, locked_until`,
+  ).bind(now, userId, now).first<{ failed: number; locked_until: number }>();
+  if (!counted) return locked();
+  return counted.locked_until > now ? { ok: false, error: 'password_locked', retryAt: counted.locked_until } : { ok: false, error: 'password_wrong' };
 }
 
 export async function updatePassword(request: Request, env: Env, userId: string, now: number): Promise<Response> {
@@ -730,8 +733,8 @@ export async function updatePassword(request: Request, env: Env, userId: string,
 
 // ───────────────────────── 6. VANTARA Trust (Decoupled from Server Owner!) ─────────────────────────
 
-/** Progressive rate-limit guard for unauthenticated trust recovery attempts. */
-const trustRecoveryAttempts = new Map<string, { failed: number; lockedUntil: number }>();
+/** خمسة تخمينات خاطئة على حساب تحرق رموزه المعلّقة (العدّاد في القاعدة، لكل حساب: migrations/0062). */
+const MAX_RECOVERY_GUESSES = 5;
 
 export async function listTrust(env: Env, userId: string): Promise<Response> {
   const [iTrust, trustMe] = await Promise.all([
@@ -848,20 +851,7 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     return json({ error: 'bad_request' }, { status: 400 });
   }
 
-  const throttleKey = `${username}:${deviceId}`;
-  const state = trustRecoveryAttempts.get(throttleKey);
-  if (state && state.lockedUntil > now) {
-    return json({ error: 'recovery_locked', retryAt: state.lockedUntil }, { status: 429 });
-  }
-  const noteFail = () => {
-    const prev = trustRecoveryAttempts.get(throttleKey) ?? { failed: 0, lockedUntil: 0 };
-    const nextFailed = prev.failed + 1;
-    const lockMs = nextFailed % 5 === 0 ? Math.min(60 * 60_000, 60_000 * 2 ** (Math.floor(nextFailed / 5) - 1)) : 0;
-    const lockedUntil = lockMs > 0 ? now + lockMs : prev.lockedUntil;
-    trustRecoveryAttempts.set(throttleKey, { failed: nextFailed, lockedUntil });
-    return lockMs > 0 ? json({ error: 'recovery_locked', retryAt: lockedUntil }, { status: 429 }) : json({ error: 'recovery_invalid' }, { status: 401 });
-  };
-
+  const invalid = () => json({ error: 'recovery_invalid' }, { status: 401 });
   const account = await env.DB.prepare(
     `SELECT a.user_id, a.username, COALESCE(p.display_name, a.username) AS display_name
        FROM accounts a LEFT JOIN profiles p USING (user_id)
@@ -869,7 +859,7 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
   )
     .bind(username)
     .first<{ user_id: string; username: string; display_name: string }>();
-  if (!account) return noteFail();
+  if (!account) return invalid();
 
   const codeHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `trust:${account.user_id}:${code}`);
   const consumed = await env.DB.prepare(
@@ -879,9 +869,19 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     .bind(now, account.user_id, codeHash, now)
     .run();
   if ((consumed.meta.changes ?? 0) !== 1) {
-    return noteFail();
+    // كل خطأ يُعدّ على كل رموز الحساب المعلّقة (لا على الجهاز المُدّعى)، وما بلغ الحد يُحرق
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE trust_recovery_codes SET failed = failed + 1
+          WHERE owner_user_id = ? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?`,
+      ).bind(account.user_id, now),
+      env.DB.prepare(
+        `UPDATE trust_recovery_codes SET revoked_at = ?
+          WHERE owner_user_id = ? AND consumed_at IS NULL AND revoked_at IS NULL AND failed >= ?`,
+      ).bind(now, account.user_id, MAX_RECOVERY_GUESSES),
+    ]);
+    return invalid();
   }
-  trustRecoveryAttempts.delete(throttleKey);
 
   // Trust the recovering device, revoke all other old devices, and clear forgotten password/PIN so owner can set new ones
   const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);

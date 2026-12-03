@@ -12,7 +12,7 @@
  */
 
 import { commitAtNextRevision } from './index.ts';
-import { DELETE_NETWORK_ALLOWANCE_MS, lifecycleOf, OWNER_DELETE_GRACE_MS } from './accounts.ts';
+import { DELETE_NETWORK_ALLOWANCE_MS, isOwner, lifecycleOf, OWNER_DELETE_GRACE_MS } from './accounts.ts';
 import type { Env } from './types.ts';
 import { collectorPolicy, isCollectorMode, setCollectorPolicy } from './collector-policy.ts';
 
@@ -60,10 +60,7 @@ export async function consumeResetKey(env: Env, userId: string, raw: unknown, no
   return true;
 }
 
-export async function isOwner(env: Env, userId: string): Promise<boolean> {
-  const row = await env.DB.prepare("SELECT 1 AS ok FROM accounts WHERE user_id = ? AND badge = 'owner' AND lifecycle = 'ACTIVE' AND suspended_at IS NULL").bind(userId).first<{ ok: number }>();
-  return Boolean(row);
-}
+export { isOwner };
 
 export async function isSuspended(env: Env, userId: string): Promise<boolean> {
   const row = await env.DB.prepare('SELECT suspended_at FROM accounts WHERE user_id = ?').bind(userId).first<{ suspended_at: number | null }>();
