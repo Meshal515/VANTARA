@@ -91,7 +91,7 @@ h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 4p
 .phoneframe .sb { position: absolute; inset: 0 0 0 auto; width: 326px; height: 100%; border-radius: 0 0 0 28px; }
 
 /* ═══ الشريط ═══ */
-.sb { width: 272px; flex: none; background: #0a0a0a; border-inline-start: 1px solid #171717; display: flex; flex-direction: column; padding: 18px 14px 14px; gap: 14px; height: 100%; }
+.sb { width: 292px; flex: none; background: #0a0a0a; border-inline-start: 1px solid #171717; display: flex; flex-direction: column; padding: 18px 14px 14px; gap: 14px; height: 100%; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 4px; }
 .brand .mark { width: 30px; height: 30px; } .brand .word { height: 13px; margin-inline-end: auto; }
 .ghost { all: unset; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #8a8a8a; cursor: pointer; }
@@ -135,17 +135,20 @@ h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 4p
 .sb.phone { gap: 10px; } .sb.phone .it { height: 36px; } .sb.phone .scroll { gap: 8px; } .sb.phone .me { margin-top: 2px; }
 
 /* ═══ (ج) الأسماء ظاهرة: المختار بلون قسمه كاملًا، والباقي باهت ═══ */
-.gs { display: flex; justify-content: space-between; align-items: center; margin-inline: 2px; }
-.gs button { all: unset; position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding-inline: 8px; box-sizing: border-box;
-  border-radius: 10px; cursor: pointer; color: #5e5e5e; font-size: 14.5px; font-weight: 600; transition: color .25s, background-color .2s; }
-.gs button svg { flex: none; color: #4a4a4a; transition: color .25s; }
+.gs { display: flex; justify-content: space-between; align-items: center; margin-inline: 4px; }
+.gs button { all: unset; position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding-inline: 6px; box-sizing: border-box;
+  border-radius: 10px; cursor: pointer; color: #5e5e5e; font-size: 16px; font-weight: 600; transition: color .25s, background-color .2s, font-size .3s cubic-bezier(.22,1,.36,1); -webkit-tap-highlight-color: transparent; }
+.gs button svg { flex: none; width: 20px; height: 20px; color: #4a4a4a; transition: color .25s, width .3s cubic-bezier(.22,1,.36,1), height .3s cubic-bezier(.22,1,.36,1), transform .16s; }
+.gs button:active svg { transform: scale(.86); }
+.gs .pop svg { animation: secPop .52s cubic-bezier(.3,1.6,.5,1); }
+@keyframes secPop { 0% { transform: scale(.78) rotate(-8deg); } 55% { transform: scale(1.14) rotate(3deg); } 100% { transform: none; } }
 .gs .lw { display: contents; } .gs .lw span { white-space: nowrap; }
 .gs button:hover { color: #bdbdbd; } .gs button:hover svg { color: var(--c); }
-.gs .on, .gs .on:hover { color: var(--c); font-weight: 700; cursor: default; } .gs .on svg { color: var(--c); }
+.gs .on, .gs .on:hover { color: var(--c); font-size: 18px; font-weight: 700; cursor: default; } .gs .on svg { color: var(--c); width: 24px; height: 24px; }
 .gs button:focus-visible { outline: 2px solid var(--c); outline-offset: 1px; }
 .gs.v { flex-direction: column; margin: 0; } .gs.v .lw { display: none; } .gs.v button { width: 48px; height: 44px; justify-content: center; padding: 0; }
 .gs.v button[data-tip]:not(.on):hover::after { content: attr(data-tip); position: absolute; top: 50%; right: calc(100% + 8px); transform: translateY(-50%); background: #1c1c1c; color: #eee; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 7px; white-space: nowrap; pointer-events: none; z-index: 5; }
-@media (prefers-reduced-motion: reduce) { .gs button, .gs button svg { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .gs button, .gs button svg { transition: none !important; animation: none !important; } }
 /* مطوي */
 .sb.compact { width: 76px; padding: 18px 10px 14px; align-items: center; }
 .sb.compact .brand { padding: 2px 0 4px; }
@@ -189,8 +192,11 @@ html = f'''<!DOCTYPE html>
   <div class="phoneframe">{content(cols=2, n=4)}<div class="dim"></div>{sidebar(phone=True)}</div>
 </div>
 </main><script>
+// تبديل القسم لا يغلق الشريط في الجوال: يبقى مفتوحًا ويتغير محتواه
 document.querySelectorAll('.gs').forEach(g => g.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {{
-  g.querySelectorAll('button').forEach(x => {{ x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }});
+  if (b.classList.contains('on')) return;
+  g.querySelectorAll('button').forEach(x => {{ x.classList.toggle('on', x === b); x.classList.remove('pop'); x.setAttribute('aria-checked', x === b); }});
+  void b.offsetWidth; b.classList.add('pop');
 }})));
 document.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => {{
   g.querySelectorAll('button').forEach(x => {{ x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }});
