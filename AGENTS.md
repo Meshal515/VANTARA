@@ -6,7 +6,7 @@ Read this first, then only what the task needs. All original rules stay binding 
 - Arabic for every owner-facing message and report; technical identifiers stay as they are.
 - No merge to main, deployment, release, Cloudflare change or signing-policy change without the owner's explicit order.
 - Protect account/server isolation, permissions, local data and saved progress. No secrets or real user data in logs or commits.
-- Preserve installed extensions, media engines, platform contracts and AGPL/NOTICE obligations. Never weaken a safety gate or edit a test to hide a failure.
+- Preserve installed extensions, media engines, platform contracts and AGPL/NOTICE obligations. Never weaken a safety gate or edit a test to hide a failure. No redesign or refactor outside the requested scope.
 - Stable, Android Debug and Windows Debug keep their own implementations. Apply the same organization to each channel from its own code; never copy one channel over another.
 - Latest verified code and tests outrank old descriptions. Verify branch and SHA before work; if policy and code conflict, say so.
 - Documentation-only requests never change application code or runtime configuration.
@@ -39,5 +39,7 @@ Task-to-area routing: [docs/agent/ROUTING.md](docs/agent/ROUTING.md). UI tasks: 
 4. Run focused tests, then the gates the policy requires: `pnpm test:safety` (includes the map check), `pnpm test:web`; UI/motion changes also run the Playwright gates (`VANTARA_PLAYWRIGHT_MODULE=/path/playwright/index.mjs NO_WEBGL=1`). Chromium results do not prove Android WebView behavior: say so.
 5. Report in Arabic: cause with file:line, changed files, tests and results, what was not verified. No full-file dumps.
 6. On long tasks keep a compact checkpoint (SHA, goal, evidence, paths, decisions, next step) instead of rediscovering.
+
+For cross-cutting security, migration or architecture audits, widen the scope as the evidence requires: saving tokens must never reduce coverage.
 
 Large-file and channel-parity rules: [docs/agent/LARGE-FILES-AUDIT.md](docs/agent/LARGE-FILES-AUDIT.md). Roadmap (not an authorization): [docs/agent/FOUNDATION.md](docs/agent/FOUNDATION.md).
