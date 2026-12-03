@@ -13,7 +13,7 @@ import { handleTranslateTextBatch } from './translation-batch.ts';
 
 import { handleSourceReportGet, handleSourceReportPost } from './source-reports.ts';
 import { handleCinemaOverviews, type CinemaEnv } from './cinema.ts';
-import { handleUpdatesList, handleUpdatesObserve, handleUpdatesTwins, type CreatedUnit, type UpdatesEnv } from './updates.ts';
+import { handleUpdatesList, handleUpdatesObserve, handleUpdatesTwins, type UpdatesEnv } from './updates.ts';
 import { handleBackupGet, handleBackupPut, handleBackupEventsPost, handleSignalsGet, handleSignalsPost } from './latest-threads.ts';
 import { handleTranslateCached, handleTranslateGlossary, handleTranslateLearn, handleTranslateUsage, handleTranslatePage, handleTranslateText, translationAllowed, type TranslationEnv } from './translate.ts';
 import {
@@ -933,71 +933,6 @@ function messageNotificationStatements(
       .bind(`msg:${input.senderId}:${recipient}`.slice(0, NOTIFICATION_ID_MAX), recipient, input.senderId, body, meta,
         `vantara://majlis/msg/${input.messageId}`, input.now, input.rev, input.messageId, input.rev),
   );
-}
-
-/** «نزل الفصل 120 من Solo Leveling» — نفس صياغة unitLine في الواجهة، جملة كاملة لـbody. */
-function unitSentence(w: { title: string; kind: string; season: number | null; a: number | null; b: number | null }): string {
-  if (w.kind === 'movie' || w.b == null) return `صار متاحًا الآن: ${w.title}`;
-  const many = w.a != null && w.a !== w.b;
-  const range = many ? `${Math.min(w.a!, w.b)}–${Math.max(w.a!, w.b)}` : `${w.b}`;
-  const line = w.kind === 'episode' ? (many ? `نزلت الحلقات ${range}` : `نزلت الحلقة ${range}`) : many ? `نزلت الفصول ${range}` : `نزل الفصل ${range}`;
-  const season = w.kind === 'episode' && w.season != null ? `الموسم ${w.season} · ` : '';
-  return `${season}${line} من ${w.title}`;
-}
-
-export async function notifyFavoriteUnits(env: Env, now: number, units: readonly CreatedUnit[]): Promise<number> {
-  const byWork = new Map<string, { title: string; cover: string | null; kind: string; section: string; season: number | null; a: number | null; b: number | null }>();
-  for (const u of units) {
-    const cur = byWork.get(u.work);
-    if (!cur) {
-      byWork.set(u.work, { title: u.title, cover: u.cover, kind: u.kind, section: u.section, season: u.season, a: u.number, b: u.number });
-      continue;
-    }
-    cur.cover ??= u.cover;
-    if ((u.season ?? 0) > (cur.season ?? 0)) Object.assign(cur, { season: u.season, a: u.number, b: u.number });
-    else if ((u.season ?? 0) === (cur.season ?? 0) && u.number != null) {
-      cur.a = cur.a == null ? u.number : Math.min(cur.a, u.number);
-      cur.b = cur.b == null ? u.number : Math.max(cur.b, u.number);
-    }
-  }
-  const works = [...byWork.keys()];
-  if (!works.length) return 0;
-  const fans: { user_id: string; series_ref: string }[] = [];
-  for (let i = 0; i < works.length; i += 80) {
-    const chunk = works.slice(i, i + 80);
-    const { results } = await env.DB.prepare(
-      `SELECT c.user_id, c.series_ref FROM collections c
-         JOIN accounts a ON a.user_id = c.user_id AND a.lifecycle = 'ACTIVE'
-        WHERE c.kind = 'favorite' AND c.member = 1 AND c.series_ref IN (${chunk.map(() => '?').join(',')})
-          AND NOT EXISTS (SELECT 1 FROM removed_works rw, json_each(rw.keys_json) j WHERE rw.active = 1 AND j.value = c.series_ref)`,
-    ).bind(...chunk).all<{ user_id: string; series_ref: string }>();
-    fans.push(...(results ?? []));
-  }
-  if (!fans.length) return 0;
-  const same = (field: string) => `json_extract(notifications.meta, '$.${field}') IS json_extract(excluded.meta, '$.${field}')`;
-  const merge = `notifications.read = 0 AND json_valid(notifications.meta) AND ${same('k')} AND ${same('s')}`;
-  const lo = `min(json_extract(notifications.meta, '$.a'), json_extract(excluded.meta, '$.a'))`;
-  const hi = `max(json_extract(notifications.meta, '$.b'), json_extract(excluded.meta, '$.b'))`;
-  await commitAtNextRevision(env, now, [], (rev) => fans.map((f) => {
-    const w = byWork.get(f.series_ref)!;
-    const meta = JSON.stringify({ t: w.title, k: w.kind, s: w.season, a: w.a, b: w.b, ...(w.cover ? { c: w.cover } : {}) });
-    // body جملة مقروءة (تعرضها النسخ القديمة كما هي)؛ المدى المجمّع يُعاد كتابته في SQL
-    const text = unitSentence(w);
-    const season = w.kind === 'episode' && w.season != null ? `الموسم ${w.season} · ` : '';
-    const many = `${season}${w.kind === 'episode' ? 'نزلت الحلقات ' : 'نزلت الفصول '}`;
-    return env.DB.prepare(
-      `INSERT INTO notifications (id, user_id, kind, actor_id, series_ref, body, meta, link, read, seen, created_at, rev)
-       VALUES (?, ?, 'NEW_UNIT', NULL, ?, ?, ?, ?, 0, 0, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET
-         body = CASE WHEN ${merge} AND ${lo} < ${hi}
-                     THEN ? || printf('%g', ${lo}) || '–' || printf('%g', ${hi}) || ?
-                     ELSE excluded.body END,
-         meta = CASE WHEN ${merge} THEN json_set(excluded.meta, '$.a', ${lo}, '$.b', ${hi}) ELSE excluded.meta END,
-         read = 0, seen = 0, created_at = excluded.created_at, rev = excluded.rev`,
-    ).bind(`unit:${f.series_ref}:${f.user_id}`.slice(0, NOTIFICATION_ID_MAX), f.user_id, f.series_ref, text, meta,
-      socialLinkFor({ kind: 'work', seriesRef: f.series_ref }), now, rev, many, ` من ${w.title}`);
-  }));
-  return fans.length;
 }
 
 function socialActivityStatements(
@@ -3481,7 +3416,7 @@ export default {
       // صحة المصادر من الأجهزة الحقيقية (عدّادات يومية بلا بيانات شخصية)
       else if (path === '/v1/diag/sources' && request.method === 'POST') response = await handleSourceReportPost(request, env, now);
       else if (path === '/v1/diag/sources' && request.method === 'GET') response = await handleSourceReportGet(url, env, now);
-      else if (path === '/v1/updates/observe' && request.method === 'POST') response = await handleUpdatesObserve(request, env as UpdatesEnv, now, async (units) => { await notifyFavoriteUnits(env, now, units); });
+      else if (path === '/v1/updates/observe' && request.method === 'POST') response = await handleUpdatesObserve(request, env as UpdatesEnv, now); // «جديد المفضلة» في الموجز على الجهاز (lib/digest.js)، لا إشعار من الخادم
       else if (path === '/v1/updates' && request.method === 'GET') response = await handleUpdatesList(url, env as UpdatesEnv);
       // نفس العمل بأسماء متقاربة في مصادر مختلفة (بدليل أعلى فصل): أسماء بديلة للفهرس
       else if (path === '/v1/updates/twins' && request.method === 'GET') response = await handleUpdatesTwins(env as UpdatesEnv, now);
