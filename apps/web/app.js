@@ -111,10 +111,12 @@ runMigrations();
 const initialResidency = getResidency();
 const initialServer = initialResidency.serverId ? getSavedServer(initialResidency.serverId) : null;
 const initialLocal = initialResidency.mode === RESIDENCY_MODES.LOCAL_ACCOUNT || initialResidency.mode === RESIDENCY_MODES.LOCAL_GATE;
+// بلا خادم معروف (لا محفوظ ولا مخبوز ولا جلسة قديمة تُرحَّل) يبدأ التطبيق محليًا بلا أي طلب شبكة.
+const initialSyncUrl = initialLocal ? '' : (initialServer?.url || config.sync || config.legacySync);
 let sync = createSync({
-  baseUrl: initialLocal ? '' : (initialServer?.url || config.sync),
-  serverId: initialLocal ? null : (initialServer?.id || DEFAULT_SERVER_ID),
-  localMode: initialLocal,
+  baseUrl: initialSyncUrl,
+  serverId: initialSyncUrl ? (initialServer?.id || DEFAULT_SERVER_ID) : null,
+  localMode: initialLocal || !initialSyncUrl,
 });
 let syncUnsub = null;
 // الـPWA تطلب المصادر عبر جالب الويب بتوكن الجلسة نفسها (داخل الـAPK: VantaraWeb غير موجود)
@@ -3109,7 +3111,7 @@ async function boot() {
 
   // الترحيل الصامت للمستخدمين الحاليين (خادم Ngm): لا تظهر شاشة الترحيب أبدًا لمن لديه جلسة قائمة
   const migrated = migrateLegacyResidency({
-    defaultSyncUrl: config.sync,
+    defaultSyncUrl: config.sync || config.legacySync,
     session: sync.user ? { user: sync.user } : null,
     majlisMeta: sync.row('majlis_meta', 'main'),
   });

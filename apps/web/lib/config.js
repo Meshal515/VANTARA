@@ -29,6 +29,9 @@ const BAKED = {
   api: '__VANTARA_API_URL__',
   /** من يجيب «هل هناك نسخة أحدث؟». تُنشر مع الواجهة على Pages. */
   updates: '__VANTARA_UPDATES_URL__',
+  /** خادم كانت تستعمله نسخ ما قبل الخوادم الشخصية افتراضيًا. يُخبز من إعداد البناء (لا من الكود) ويُستعمل
+   * مرة واحدة فقط: ترحيل جلسة قديمة موجودة على الجهاز إلى خادم محفوظ. لا يصير خادمًا افتراضيًا لأحد. */
+  legacySync: '__VANTARA_LEGACY_SYNC_URL__',
 };
 
 /** نسخة هذا البناء. تُستبدل عند بناء APK أو نشر PWA. */
@@ -38,14 +41,6 @@ const BAKED_VERSION = '__VANTARA_VERSION__';
  * يُختم = null: ما هو «قيد التطوير» يبقى مقفلًا ما لم يُختم Debug صراحة، فنسيان مسار يقفل لا يفتح.
  */
 const BAKED_CHANNEL = '__VANTARA_CHANNEL__';
-
-/**
- * خادم المزامنة الحقيقي، لأي بناء لم يُخبز فيه عنوان (بناء debug، أو APK
- * مرسل مباشرة). VANTARA تطبيق لثلاثة حسابات على خادم واحد: بلا هذا يفتح
- * التطبيق على «اضبط عنوان الخادم»، وهي شاشة لا يفهمها أحد من العيال.
- * ليس سرًّا: عنوان عام، والدخول يحتاج إثبات الجهاز.
- */
-const PRODUCTION_SYNC = 'https://vantara-sync.ngm-309.workers.dev';
 
 function unreplaced(value) {
   return !value || value.startsWith('__VANTARA_');
@@ -66,9 +61,11 @@ function trimSlash(url) {
 export function endpoints() {
   const override = stored();
   return {
-    sync: trimSlash(override.sync || (unreplaced(BAKED.sync) ? PRODUCTION_SYNC : BAKED.sync)),
+    // لا خادم مكتوب في الكود: بناء بلا عنوان مخبوز يبدأ فارغًا، والمستخدم يختار خادمه أو يبقى محليًا.
+    sync: trimSlash(override.sync || (unreplaced(BAKED.sync) ? '' : BAKED.sync)),
     api: trimSlash(override.api || (unreplaced(BAKED.api) ? '' : BAKED.api)),
     updates: trimSlash(override.updates || (unreplaced(BAKED.updates) ? '' : BAKED.updates)),
+    legacySync: trimSlash(unreplaced(BAKED.legacySync) ? '' : BAKED.legacySync),
   };
 }
 
