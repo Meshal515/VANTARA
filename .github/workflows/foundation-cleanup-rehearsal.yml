@@ -25,6 +25,8 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Build domain package required by integration tests
+        run: pnpm --filter @vantara/domain build
       - name: Inventory and rehearse surgical cleanup in disposable checkout
         shell: bash
         run: |
