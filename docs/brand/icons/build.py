@@ -215,6 +215,65 @@ def playtri():
     return rpoly([(6.2, 3.4, 2.6), (21.0, 12.0, 2.6), (6.2, 20.6, 2.6)])
 
 
+
+# ═══ دفعة 05: المشغّل والقارئ ═══
+def pause():
+    return unary_union([rect(5.2, 3.6, 10.2, 20.4, 2.2, 2.2, 2.2, 2.2), rect(13.8, 3.6, 18.8, 20.4, 2.2, 2.2, 2.2, 2.2)])
+
+
+def seekback():
+    ring = line(arcpts(12, 12.6, 8.2, 220, 500, 48), 2.3)
+    head = rpoly([(2.2, 6.8, .5), (8.6, 4.4, .5), (7.4, 11.2, .5)])
+    return unary_union([ring, head])
+
+
+def seekfwd():
+    return mirror(seekback())
+
+
+def cc():
+    box = rect(2.4, 4.4, 21.6, 19.6, R, R, R, R)
+    cuts = unary_union([rect(5.8, 10.6, 11.0, 12.6, 1, 1, 1, 1), rect(13.0, 10.6, 18.2, 12.6, 1, 1, 1, 1), rect(5.8, 14.6, 14.2, 16.6, 1, 1, 1, 1),
+                        rect(16.2, 14.6, 18.2, 16.6, 1, 1, 1, 1)])
+    return box.difference(cuts)
+
+
+def server():
+    a = rect(2.6, 3.4, 21.4, 10.6, 2.6, 2.6, 2.6, 2.6)
+    b = rect(2.6, 12.2, 21.4, 19.4, 2.6, 2.6, 2.6, 2.6)
+    dots = unary_union([circle(6.6, 7.0, 1.3), circle(6.6, 15.8, 1.3)])
+    return unary_union([a, b]).difference(dots).union(line([(9.4, 22.0), (14.6, 22.0)], 1.8))
+
+
+def episodes():
+    front = rect(2.6, 7.2, 18.2, 21.0, R, R, R, R)
+    back = line([(6.0, 3.6), (18.4, 3.6)] + arcpts(18.4, 6.8, 3.2, 270, 360)[1:] + [(21.6, 16.4)], 2.0)
+    tri = rpoly([(8.2, 10.6, .6), (13.8, 14.1, .6), (8.2, 17.6, .6)])
+    return unary_union([front.difference(tri.buffer(.15)), back])
+
+
+def fit():
+    k = 6.2
+    corners = [[(3, 3 + k), (3, 3), (3 + k, 3)], [(21 - k, 3), (21, 3), (21, 3 + k)], [(21, 21 - k), (21, 21), (21 - k, 21)], [(3 + k, 21), (3, 21), (3, 21 - k)]]
+    return unary_union([line(c, 2.4) for c in corners])
+
+
+def pip():
+    frame = line([(9, 19.6), (4.6, 19.6)] + arcpts(4.6, 17.0, 2.6, 90, 180)[1:] + [(2, 7)] + arcpts(4.6, 7.0, 2.6, 180, 270)[1:] + [(19.4, 4.4)] + arcpts(19.4, 7.0, 2.6, 270, 360)[1:] + [(22, 10)], 2.0)
+    return unary_union([frame, rect(12.4, 13.2, 22.0, 20.6, 2.2, 2.2, 2.2, 2.2)])
+
+
+def nexttrack():
+    tri = rpoly([(3.6, 4.2, 1.8), (15.6, 12.0, 1.8), (3.6, 19.8, 1.8)])
+    return unary_union([tri, rect(17.2, 4.2, 20.6, 19.8, 1.7, 1.7, 1.7, 1.7)])
+
+
+def pages():
+    a = rect(2.8, 3.2, 12.4, 20.8, R, r, r, R)
+    b = rect(14.0, 3.2, 21.2, 20.8, r * 0 + .9, R, R, .9)
+    return unary_union([a, b])
+
+
 ICONS = {
     'grid': ('الأقسام', grid, 'owner'), 'friends': ('الأصدقاء', friends, 'owner'), 'library': ('المكتبة', library, 'owner'),
     'user': ('الحساب', user, 'new'), 'anime': ('الأنمي', anime, 'new'), 'manga': ('المانجا', manga, 'new'),
@@ -224,7 +283,10 @@ ICONS = {
     'spark': ('التوصيات', spark, 'new'), 'addons': ('الإضافات', addons, 'new'),
     'lock': ('الخصوصية', lock, 'b04'), 'palette': ('المظهر', palette, 'b04'), 'sync': ('المزامنة', sync, 'b04'),
     'info': ('عن التطبيق', info, 'b04'), 'shield': ('الأمان', shield, 'b04'),
-    'trash': ('حذف', trash, 'b04'), 'playtri': ('تشغيل', playtri, 'b04'), 'check': ('تم', check, 'b04'),
+    'trash': ('حذف', trash, 'b04'), 'playtri': ('تشغيل', playtri, 'b04'),
+    'pause': ('إيقاف مؤقت', pause, 'b05'), 'seekback': ('رجوع 10', seekback, 'b05'), 'seekfwd': ('تقديم 10', seekfwd, 'b05'),
+    'cc': ('الترجمة', cc, 'b05'), 'server': ('السيرفر', server, 'b05'), 'episodes': ('الحلقات', episodes, 'b05'), 'fit': ('ملء الشاشة', fit, 'b05'),
+    'pip': ('نافذة صغيرة', pip, 'b05'), 'nexttrack': ('التالية', nexttrack, 'b05'), 'pages': ('طريقة القراءة', pages, 'b05'), 'check': ('تم', check, 'b04'),
 }
 
 

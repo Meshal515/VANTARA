@@ -1,0 +1,181 @@
+"""نموذج المشغّل الجديد بكل أقسامه (للمراجعة، لا يمس التطبيق). الجوال بالعرض والكمبيوتر.
+المحتوى من PlayerActivity.kt الحالي، ولقطات الحلقات حقيقية (eps.json من ani.zip).
+التشغيل: python3 docs/brand/player/build.py
+"""
+import json
+import sys
+from pathlib import Path
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parent / 'icons'))
+from page import OLD, P  # noqa: E402
+
+EPS = json.loads((HERE / 'eps.json').read_text())
+CUR = 7
+VID = EPS[CUR - 1]['img']
+
+
+def ic(k, size=22, cls=''):
+    body = f'<path fill-rule="evenodd" fill="currentColor" d="{P[k]["d"]}"/>' if k in P else OLD[k][1]
+    return f'<svg class="{cls}" width="{size}" height="{size}" viewBox="0 0 24 24" aria-hidden="true">{body}</svg>'
+
+
+def gap_icon(k, size):
+    """أيقونة بيضاء بفراغ أسود على شكلها نفسه (قاعدة زر التشغيل)."""
+    return (f'<svg width="{size}" height="{size}" viewBox="-2.5 -2.5 29 29" aria-hidden="true"><path d="{P[k]["d"]}" fill="#f2f2f2" '
+            'stroke="#000" stroke-opacity=".55" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill-rule="evenodd"/></svg>')
+
+
+CHEV = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+TICK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
+
+def seg(items, on, cls=''):
+    """قاعدة المجموعات: أسماء بلا أيقونات، المختار أكبر وأبيض."""
+    return f'<div class="seg2 {cls}">' + ''.join(f'<button class="{"on" if i == on else ""}">{t}</button>' for i, t in enumerate(items)) + '</div>'
+
+
+SUB = 'ما دام عندي القوة، بحمي اللي حولي'
+
+
+def subtitle(style=''):
+    return f'<p class="subt {style}"><span>{SUB}</span></p>'
+
+
+# ═══ الطبقة الأساسية ═══
+def top():
+    return (f'<div class="top"><button class="ib back">{CHEV}</button><span class="ttl"><b dir="ltr">JUJUTSU KAISEN</b>'
+            f'<small>الحلقة {CUR} · <bdi dir="ltr">{EPS[CUR - 1]["title"]}</bdi></small></span>'
+            f'<span class="topl"><button class="ib">{ic("friends", 22)}</button><button class="ib">{ic("pip", 22)}</button><button class="ib">{ic("lock", 22)}</button></span></div>')
+
+
+def center(playing=True):
+    mid = gap_icon('pause' if playing else 'playtri', 78)
+    return (f'<div class="mid"><button class="sk">{gap_icon("seekback", 52)}<em>10</em></button>'
+            f'<button class="pp">{mid}</button><button class="sk">{gap_icon("seekfwd", 52)}<em>10</em></button></div>')
+
+
+def bottom(skip=True):
+    actions = [('episodes', 'الحلقات'), ('cc', 'المسارات'), ('server', 'السيرفر'), ('sliders', 'الضبط')]
+    acts = ''.join(f'<button class="ac">{ic(i, 20)}<span>{t}</span></button>' for i, t in actions)
+    sk = '<button class="skip">تخطَّ المقدمة</button>' if skip else ''
+    return (f'<div class="bot">{sk}<div class="tl"><span class="t" dir="ltr">12:40</span><div class="bar"><i class="buf"></i><i class="intro"></i><i class="play"></i><b></b></div>'
+            f'<span class="t" dir="ltr">-10:58</span></div><div class="acts">{acts}<button class="ac nx">{ic("nexttrack", 18)}<span>الحلقة {CUR + 1}</span></button></div></div>')
+
+
+def frame(inner, kind='phone', dim=False, sub=None):
+    return (f'<div class="pv {kind}{" dim" if dim else ""}"><img class="vid" src="{VID}" alt=""><span class="scrim"></span>'
+            f'{subtitle(sub) if sub is not None else ""}{inner}</div>')
+
+
+def panel(title, body, wide=False):
+    return f'<aside class="pn{" wide" if wide else ""}"><header><h2>{title}</h2></header><div class="pb">{body}</div></aside>'
+
+
+def row(title, sub=None, on=False, tag=None, lead=None):
+    t = f'<span class="tg">{tag}</span>' if tag else ''
+    return (f'<button class="rw{" on" if on else ""}">{lead or ""}<span class="tx"><strong>{title}</strong>{f"<small>{sub}</small>" if sub else ""}</span>{t}'
+            f'<span class="ck">{TICK if on else ""}</span></button>')
+
+
+# ═══ المسارات: اللغات ثم مسارات اللغة المختارة ═══
+LANGS = [('العربية', 3), ('الإنجليزية', 2), ('اليابانية', 1), ('الفرنسية', 1)]
+
+
+def tracks(tab=0):
+    if tab == 0:
+        langs = '<div class="langs">' + f'<button class="lg">إيقاف</button>' + ''.join(
+            f'<button class="lg{" on" if i == 0 else ""}">{n}<em>{c}</em></button>' for i, (n, c) in enumerate(LANGS)) + '</div>'
+        lst = (row('العربية', 'Netflix', True) + row('العربية', 'ترجمة المجتمع') + row('العربية اللبنانية', 'OSN+')
+               + '<button class="more">ترجمات إضافية</button>')
+        body = f'{seg(["الترجمة", "الصوت"], 0, "big")}<div class="two">{langs}<div class="lst">{lst}</div></div>'
+    else:
+        lst = row('اليابانية', 'الأصلي · ستيريو', True) + row('الإنجليزية', 'مدبلج · ستيريو') + row('العربية', 'مدبلج · أحادي')
+        body = f'{seg(["الترجمة", "الصوت"], 1, "big")}<div class="lst solo">{lst}</div>'
+    return panel('المسارات', body)
+
+
+def settings():
+    def blk(t, items, on):
+        return f'<section class="blk"><h3>{t}</h3>{seg(items, on)}</section>'
+    timing = ('<section class="blk"><h3>توقيت الترجمة</h3><div class="stp"><button>أبكر</button><span class="sv" dir="ltr">+0.3 ث</span>'
+              '<button>أتأخر</button><button class="rs">تصفير</button></div></section>')
+    body = (blk('الجودة', ['تلقائي', '1080p', '720p', '480p'], 0) + blk('السرعة', ['0.75', '1', '1.25', '1.5', '2'], 1)
+            + '<h4 class="grp">شكل الترجمة</h4>' + blk('الحجم', ['صغير', 'متوسط', 'كبير', 'كبير جدًا'], 2)
+            + blk('الموضع', ['أسفل', 'أعلى قليلًا', 'أعلى'], 0) + blk('الخلفية', ['بلا', 'ظل', 'داكنة'], 1) + timing)
+    return panel('الضبط', body)
+
+
+def episodes(wide=False):
+    cards = []
+    for e in EPS[:12]:
+        n = e['n']
+        state = 'now' if n == CUR else ('done' if n < CUR else '')
+        prog = 100 if n < CUR else (46 if n == CUR else 0)
+        tag = '<span class="nowt">يعمل الآن</span>' if n == CUR else ''
+        cards.append(f'<button class="ep {state}"><span class="es"><img src="{e["img"]}" alt="" loading="lazy">'
+                     f'{f"<span class=pg><i style=width:{prog}%></i></span>" if prog else ""}</span>'
+                     f'<span class="et"><b>{n}</b><bdi dir="ltr">{e["title"]}</bdi><small>{e["min"]} د</small>{tag}</span></button>')
+    body = f'{seg(["الموسم 1", "الموسم 2", "الفيلم 0"], 0, "big")}<div class="eps">{"".join(cards)}</div>'
+    return panel('الحلقات', body, wide)
+
+
+def servers():
+    def s(name, q, kind, ready, on=False, fast=False):
+        dot = '<i class="rd"></i>' if ready else '<i class="rd off"></i>'
+        sub = f'{q} · {kind}' + (' · يبدأ أسرع' if fast else '')
+        return row(name, sub, on, tag=None, lead=dot)
+    body = ('<button class="best">' + ic('playtri', 16) + '<span>شغّل الأفضل</span></button>'
+            + '<h4 class="grp">جاهز</h4>' + s('Sakura', '1080p', 'مباشر', True, True) + s('Kitsune', '1080p', 'تورنت', True, fast=True) + s('Hikari', '720p', 'مباشر', True)
+            + '<h4 class="grp">يتجهّز</h4>' + s('Raijin', '1080p', 'تورنت', False) + s('Mizu', '480p', 'مباشر', False))
+    return panel('السيرفر', body)
+
+
+def next_card():
+    e = EPS[CUR]
+    return (f'<div class="next"><span class="ns"><img src="{e["img"]}" alt=""><i class="ring"></i></span><span class="nt"><small>الحلقة التالية خلال 5</small>'
+            f'<b>الحلقة {e["n"]} · <bdi dir="ltr">{e["title"]}</bdi></b><span class="nb"><button class="w">{ic("playtri", 14)}شغّل الآن</button><button>إلغاء</button></span></span></div>')
+
+
+def locked():
+    return f'<div class="lockv"><button class="lk">{ic("lock", 26)}</button><small>اضغط مرتين لفتح القفل</small></div>'
+
+
+controls = top() + center() + bottom()
+PH = [
+    ('عناصر التحكم', frame(controls)),
+    ('المسارات · الترجمة', frame(tracks(0), dim=True)),
+    ('المسارات · الصوت', frame(tracks(1), dim=True)),
+    ('الضبط (والترجمة تتغير حيّة خلفه)', frame(settings(), dim=True, sub='big shadow')),
+    ('الحلقات', frame(episodes(), dim=True)),
+    ('السيرفر', frame(servers(), dim=True)),
+    ('نهاية الحلقة', frame(next_card())),
+    ('القفل', frame(locked())),
+]
+PC = [
+    ('الكمبيوتر: عناصر التحكم', frame(controls, 'pc')),
+    ('الكمبيوتر: المسارات', frame(tracks(0), 'pc', dim=True)),
+    ('الكمبيوتر: الحلقات', frame(episodes(True), 'pc', dim=True)),
+    ('الكمبيوتر: الضبط', frame(settings(), 'pc', dim=True, sub='big shadow')),
+]
+
+CSS = (HERE / 'player.css').read_text()
+html = f'''<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VANTARA — المشغّل</title><style>{CSS}</style></head><body><main class="doc">
+<h1>المشغّل: نموذج 01</h1>
+<p>نظيف وهادئ: أبيض على الصورة، بلا دوائر ولا كبسولات. الأزرار بأسمائها، وزر التشغيل مثلث العائلة بفراغ على شكله. الأقسام لوحة جانبية صلبة تنزلق بهدوء، والصورة تبقى ظاهرة. الضبط يجمع الجودة والسرعة وشكل الترجمة وتوقيتها، والترجمة تتغير حيّة خلفه.</p>
+<h2>الجوال بالعرض</h2>
+<div class="grid">{"".join(f'<figure><figcaption>{t}</figcaption>{x}</figure>' for t, x in PH)}</div>
+<h2>الكمبيوتر</h2>
+<div class="gridpc">{"".join(f'<figure><figcaption>{t}</figcaption>{x}</figure>' for t, x in PC)}</div>
+</main>
+<script>
+document.querySelectorAll('.seg2').forEach(g => g.addEventListener('click', e => {{
+  const b = e.target.closest('button'); if (!b) return; g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+}}));
+document.querySelectorAll('.langs').forEach(g => g.addEventListener('click', e => {{
+  const b = e.target.closest('button'); if (!b) return; g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+}}));
+</script></body></html>'''
+(HERE / 'index.html').write_text(html)
+print('ok')
