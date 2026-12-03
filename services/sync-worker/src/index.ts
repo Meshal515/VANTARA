@@ -441,7 +441,11 @@ const ownerBadgeCheckedAt = new WeakMap<object, { at: number; owners: string }>(
 const OWNER_BADGE_CACHE_MS = 5 * 60_000;
 
 export async function ensureOwnerBadge(env: Env, now: number, { force = false } = {}): Promise<void> {
-  const ownersKey = env.VANTARA_OWNERS || 'bedcf897-a6f0-4730-b757-402b14891ca5';
+  // خادم شخصي: مالكه من سجل تأسيسه وحده، لا من إعداد عام أو قيمة في الكود
+  const boot = await env.DB.prepare('SELECT owner_user_id FROM server_bootstrap WHERE id = 1')
+    .first<{ owner_user_id: string }>()
+    .catch(() => null);
+  const ownersKey = boot?.owner_user_id || env.VANTARA_OWNERS || 'bedcf897-a6f0-4730-b757-402b14891ca5';
   if (!force) {
     const cached = ownerBadgeCheckedAt.get(env.DB);
     if (cached && cached.owners === ownersKey && now - cached.at < OWNER_BADGE_CACHE_MS) return;

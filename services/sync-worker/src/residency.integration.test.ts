@@ -281,7 +281,7 @@ describe('حماية Bootstrap، وSnapshot، والانضمام، وطرد ال
     const ownerToken = boot.json.token as string;
 
     const joinReq = await req(env, '/v1/membership/request', {
-      body: { deviceId: 'guest-device-0001', displayName: 'ضيف جديد' },
+      body: { deviceId: 'guest-device-0001', deviceCredential: 'guest-credential-000000000001', displayName: 'ضيف جديد' },
     });
     expect(joinReq.res.status).toBe(200);
     expect(joinReq.json.status).toBe('PENDING');
@@ -307,6 +307,10 @@ describe('حماية Bootstrap، وSnapshot، والانضمام، وطرد ال
     expect(status1.res.status).toBe(200);
     expect(status1.json.status).toBe('APPROVED');
     expect(typeof status1.json.memberToken).toBe('string');
+    // موافقتان متزامنتان لا تُنشئان حسابين
+    expect(typeof status1.json.userId).toBe('string');
+    const approvedRows = await env.DB.prepare("SELECT COUNT(*) AS n FROM membership_requests WHERE status = 'APPROVED'").first<{ n: number }>();
+    expect(approvedRows?.n).toBe(1);
 
     const status2 = await req(env, `/v1/membership/status?requestId=${requestId}`, {
       method: 'GET',
@@ -374,42 +378,23 @@ describe('حماية Bootstrap، وSnapshot، والانضمام، وطرد ال
       body: { maxUses: 2, expiresInHours: 24 },
     });
     expect(inv.res.status).toBe(200);
+    const memberDevice = { deviceId: 'member-sec-dev-0001', deviceCredential: 'member-sec-cred-0000000001' };
     const joined = await req(env, '/v1/membership/request', {
-      body: { deviceId: 'member-sec-dev-0001', displayName: 'عضو عادي', inviteToken: inv.json.token },
+      body: { ...memberDevice, displayName: 'عضو عادي', inviteToken: inv.json.token },
     });
     expect(joined.json.status).toBe('APPROVED');
+    const memberId = joined.json.userId as string;
 
-    // Create a second member account and sign them in
-    const createAcc = await req(env, '/v1/accounts/create', {
-      headers: { authorization: `Bearer ${ownerToken}` },
-      body: { username: 'regularguy', displayName: 'عضو عادي' },
-    });
-    expect(createAcc.res.status).toBe(200);
-    const memberId = createAcc.json.account.userId as string;
-
-    // Trust member device via DB and sign in
     const pendingJoin = await req(env, '/v1/membership/request', {
-      body: { deviceId: 'guest-pending-0002', displayName: 'ضيف منتظر' },
+      body: { deviceId: 'guest-pending-0002', deviceCredential: 'guest-pending-cred-00000002', displayName: 'ضيف منتظر' },
     });
     expect(pendingJoin.json.status).toBe('PENDING');
 
-    // Mint member token by setting password as owner? No, use pair/trust:
-    const reqDev = await req(env, '/v1/device/request', {
-      body: { deviceId: 'member-sec-dev-0001', deviceCredential: 'member-sec-cred-0000000001' },
-    });
-    expect(reqDev.res.status).toBe(200);
-    await req(env, '/v1/device/approve', {
-      headers: { authorization: `Bearer ${ownerToken}` },
-      body: { code: reqDev.json.code },
-    });
-    await req(env, '/v1/device/claim', {
-      body: { deviceId: 'member-sec-dev-0001', deviceCredential: 'member-sec-cred-0000000001' },
-    });
-    const memberSess = await req(env, '/v1/session', {
-      body: { userId: memberId, deviceId: 'member-sec-dev-0001', deviceCredential: 'member-sec-cred-0000000001' },
-    });
+    // القبول الفوري أنشأ حساب العضو واعتمد جهازه له وحده
+    const memberSess = await req(env, '/v1/session', { body: { userId: memberId, ...memberDevice } });
     expect(memberSess.res.status).toBe(200);
     const memberTokenJwt = memberSess.json.token as string;
+    expect((await req(env, '/v1/session', { body: { userId: ownerUserId, ...memberDevice } })).res.status).toBe(401);
 
     // 5) Non-owner member MUST get 403 on listPending & decideMembershipRequest even when joinPolicy === 'invite_auto'!
     const listAsMember = await req(env, '/v1/membership/pending', {

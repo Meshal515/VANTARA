@@ -4,7 +4,7 @@
  */
 
 import { mintIdentityToken } from '@vantara/domain';
-import { checkPin, MAX_ACCOUNTS, normalizeUsername, pinOf } from './accounts.ts';
+import { checkPin, createAccount, MAX_ACCOUNTS, normalizeUsername, pinOf } from './accounts.ts';
 import type { Env } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -337,22 +337,59 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
 export async function createMembershipRequest(request: Request, env: Env, now: number): Promise<Response> {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'].trim() : '';
+  const deviceCredential = body?.['deviceCredential'];
   const displayName = typeof body?.['displayName'] === 'string' ? body['displayName'].trim().replace(/\s+/g, ' ') : '';
   const avatarData = typeof body?.['avatarData'] === 'string' && body['avatarData'].length <= 2048 ? body['avatarData'] : null;
+  const bio = boundedText(body?.['bio'], 160);
+  const message = boundedText(body?.['message'], 280);
   const inviteToken = typeof body?.['inviteToken'] === 'string' ? body['inviteToken'] : '';
-  if (deviceId.length < 8 || deviceId.length > 128 || !displayName || [...displayName].length > 32) {
+  // إثبات الجهاز شرط: هو ما يربط العضوية بصاحب الطلب الأصلي وحده
+  if (deviceId.length < 8 || deviceId.length > 128 || !validSecret(deviceCredential) || !displayName || [...displayName].length > 32) {
     return json({ error: 'bad_request' }, { status: 400 });
   }
+  const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
 
-  const [boot, countRow] = await Promise.all([
+  const [boot, countRow, active, existing] = await Promise.all([
     env.DB.prepare('SELECT join_policy FROM server_bootstrap WHERE id = 1').first<{ join_policy: string }>().catch(() => null),
     env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE lifecycle != 'DELETED'`).first<{ cnt: number }>(),
+    env.DB.prepare(`SELECT 1 AS ok FROM server_memberships WHERE device_id = ? AND status = 'ACTIVE'`).bind(deviceId).first<{ ok: number }>(),
+    env.DB.prepare(`SELECT request_id, credential_hash FROM membership_requests WHERE device_id = ? AND status = 'PENDING' AND expires_at > ?`)
+      .bind(deviceId, now)
+      .first<{ request_id: string; credential_hash: string | null }>(),
   ]);
-  if (Number(countRow?.cnt ?? 0) >= MAX_ACCOUNTS) {
-    return json({ error: 'limit_reached' }, { status: 409 });
+  // عضوية قائمة لا تُستبدل بطلب جديد: الجهاز يدخل بحسابه، أو يستعيد بمسار الاستعادة
+  if (active) return json({ error: 'already_member' }, { status: 409 });
+  // طلب معلّق لجهاز آخر بنفس المعرّف لا يُستبدل: من يعرف المعرّف وحده لا يأخذ طلب غيره
+  if (existing && existing.credential_hash !== credentialHash) return json({ error: 'request_exists' }, { status: 409 });
+  if (Number(countRow?.cnt ?? 0) >= MAX_ACCOUNTS) return json({ error: 'limit_reached' }, { status: 409 });
+
+  await env.DB.prepare(`UPDATE membership_requests SET status = 'EXPIRED' WHERE status = 'PENDING' AND expires_at <= ?`).bind(now).run();
+  if (!existing) {
+    const pendingCount = await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM membership_requests WHERE status = 'PENDING'`).first<{ cnt: number }>();
+    if (Number(pendingCount?.cnt ?? 0) >= MAX_PENDING_REQUESTS) return json({ error: 'too_many_pending_requests' }, { status: 429 });
   }
 
-  // invite_auto ONLY succeeds with a valid signed/hashed inviteToken — never by URL alone!
+  const requestId = existing?.request_id ?? crypto.randomUUID();
+  const requestSecret = randomHex(24);
+  const requestSecretHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `req:${requestSecret}`);
+  const expiresAt = now + REQUEST_TTL_MS;
+  if (existing) {
+    await env.DB.prepare(
+      `UPDATE membership_requests SET request_secret_hash = ?, display_name = ?, avatar_data = ?, bio = ?, message = ?, expires_at = ?
+        WHERE request_id = ? AND status = 'PENDING' AND credential_hash = ?`,
+    )
+      .bind(requestSecretHash, displayName, avatarData, bio, message, expiresAt, requestId, credentialHash)
+      .run();
+  } else {
+    await env.DB.prepare(
+      `INSERT INTO membership_requests (request_id, device_id, request_secret_hash, credential_hash, display_name, avatar_data, bio, message, status, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
+    )
+      .bind(requestId, deviceId, requestSecretHash, credentialHash, displayName, avatarData, bio, message, now, expiresAt)
+      .run();
+  }
+
+  // قبول فوري: يصح برابط دعوة سارٍ فقط، لا بعنوان الخادم وحده، ويستهلك استخدامًا منه
   if ((boot?.join_policy ?? 'owner_only') === 'invite_auto' && validSecret(inviteToken)) {
     const inviteHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `invite:${inviteToken}`);
     const consumed = await env.DB.prepare(
@@ -362,51 +399,78 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
       .bind(inviteHash, now)
       .run();
     if ((consumed.meta.changes ?? 0) === 1) {
-      const memberToken = randomHex(24);
-      const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
-      await env.DB.prepare(
-        `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
-         VALUES (?, NULL, ?, 'ACTIVE', 'invite_auto', ?, NULL)
-         ON CONFLICT(device_id) DO UPDATE SET user_id = NULL, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
-      )
-        .bind(deviceId, memberTokenHash, now)
-        .run();
-      await bumpInfoRev(env);
-      return json({ status: 'APPROVED', memberToken });
+      const admitted = await admitMember(env, now, requestId, 'invite_auto');
+      if (admitted.ok) return json({ status: 'APPROVED', requestId, requestSecret, userId: admitted.userId, memberToken: admitted.memberToken });
+      // تعذّر الإنشاء (السقف مثلًا): يبقى طلبًا ينتظر المالك، والاستخدام يُعاد
+      await env.DB.prepare('UPDATE server_invites SET uses = uses - 1 WHERE token_hash = ? AND uses > 0').bind(inviteHash).run();
     }
   }
 
-  // Expire stale requests & enforce cap
-  await env.DB.prepare(`UPDATE membership_requests SET status = 'EXPIRED' WHERE status = 'PENDING' AND expires_at <= ?`).bind(now).run();
-  const pendingCount = await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM membership_requests WHERE status = 'PENDING'`).first<{ cnt: number }>();
-  const existing = await env.DB.prepare(`SELECT request_id FROM membership_requests WHERE device_id = ? AND status = 'PENDING'`)
-    .bind(deviceId)
-    .first<{ request_id: string }>();
-  if (!existing && Number(pendingCount?.cnt ?? 0) >= MAX_PENDING_REQUESTS) {
-    return json({ error: 'too_many_pending_requests' }, { status: 429 });
-  }
-
-  const requestId = existing?.request_id ?? crypto.randomUUID();
-  const requestSecret = randomHex(24);
-  const requestSecretHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `req:${requestSecret}`);
-  const expiresAt = now + REQUEST_TTL_MS;
-
-  if (existing) {
-    await env.DB.prepare(
-      `UPDATE membership_requests SET request_secret_hash = ?, display_name = ?, avatar_data = ?, expires_at = ? WHERE request_id = ?`,
-    )
-      .bind(requestSecretHash, displayName, avatarData, expiresAt, requestId)
-      .run();
-  } else {
-    await env.DB.prepare(
-      `INSERT INTO membership_requests (request_id, device_id, request_secret_hash, display_name, avatar_data, status, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
-    )
-      .bind(requestId, deviceId, requestSecretHash, displayName, avatarData, now, expiresAt)
-      .run();
-  }
-
   return json({ status: 'PENDING', requestId, requestSecret, expiresAt });
+}
+
+function boundedText(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').trim();
+  return text ? [...text].slice(0, max).join('') : null;
+}
+
+type Admission = { ok: true; userId: string; memberToken: string } | { ok: false; error: string };
+
+/**
+ * يقبل طلبًا معلّقًا: يحجزه ذريًا، ثم يُنشئ حساب صاحبه، ويعتمد جهازه **لهذا الحساب وحده**
+ * بإثبات الجهاز المسجّل في الطلب نفسه، ويربط العضوية بالحساب. لا ثقة تُنسخ من أجهزة أخرى.
+ */
+async function admitMember(env: Env, now: number, requestId: string, approvedBy: string): Promise<Admission> {
+  const claimed = await env.DB.prepare(
+    `UPDATE membership_requests SET status = 'ADMITTING', decided_by = ?, decided_at = ?
+      WHERE request_id = ? AND status = 'PENDING' AND expires_at > ? AND credential_hash IS NOT NULL`,
+  )
+    .bind(approvedBy, now, requestId, now)
+    .run();
+  if ((claimed.meta.changes ?? 0) !== 1) return { ok: false, error: 'already_processed' };
+  const req = await env.DB.prepare(
+    'SELECT device_id, credential_hash, display_name, avatar_data, bio FROM membership_requests WHERE request_id = ?',
+  )
+    .bind(requestId)
+    .first<{ device_id: string; credential_hash: string; display_name: string; avatar_data: string | null; bio: string | null }>();
+  const release = () => env.DB.prepare(`UPDATE membership_requests SET status = 'PENDING', decided_by = NULL, decided_at = NULL WHERE request_id = ?`).bind(requestId).run();
+  if (!req) return { ok: false, error: 'already_processed' };
+
+  let created: Awaited<ReturnType<typeof createAccount>> | null = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    created = await createAccount(env, now, {
+      username: `m_${randomHex(5)}`,
+      displayName: req.display_name,
+      avatarKey: sanitizeAvatarUrl(req.avatar_data),
+    });
+    if (created.ok || created.error !== 'username_taken') break;
+  }
+  if (!created?.ok) {
+    await release();
+    return { ok: false, error: created?.error ?? 'create_failed' };
+  }
+  const userId = created.account.userId;
+  const memberToken = randomHex(24);
+  const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+       VALUES (?, ?, ?, ?, ?, NULL)`,
+    ).bind(req.device_id, userId, req.credential_hash, now, now),
+    env.DB.prepare(
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
+       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL)
+       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash,
+         status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
+    ).bind(req.device_id, userId, memberTokenHash, approvedBy, now),
+    env.DB.prepare(
+      `UPDATE membership_requests SET status = 'APPROVED', user_id = ?, member_token_hash = ?, member_token_plain_once = ?
+        WHERE request_id = ? AND status = 'ADMITTING'`,
+    ).bind(userId, memberTokenHash, memberToken, requestId),
+  ]);
+  await bumpInfoRev(env);
+  return { ok: true, userId, memberToken };
 }
 
 export async function cancelMembershipRequest(request: Request, env: Env): Promise<Response> {
@@ -430,20 +494,24 @@ export async function membershipRequestStatus(request: Request, env: Env, now: n
   if (!requestId || !validSecret(requestSecret)) return json({ error: 'bad_request' }, { status: 400 });
   const hash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `req:${requestSecret}`);
   const row = await env.DB.prepare(
-    `SELECT status, expires_at, member_token_plain_once FROM membership_requests WHERE request_id = ? AND request_secret_hash = ?`,
+    `SELECT status, expires_at, member_token_plain_once, user_id FROM membership_requests WHERE request_id = ? AND request_secret_hash = ?`,
   )
     .bind(requestId, hash)
-    .first<{ status: string; expires_at: number; member_token_plain_once: string | null }>();
+    .first<{ status: string; expires_at: number; member_token_plain_once: string | null; user_id: string | null }>();
   if (!row) return json({ error: 'not_found' }, { status: 404 });
 
   if (row.status === 'PENDING' && row.expires_at <= now) {
-    await env.DB.prepare(`UPDATE membership_requests SET status = 'EXPIRED' WHERE request_id = ?`).bind(requestId).run();
+    await env.DB.prepare(`UPDATE membership_requests SET status = 'EXPIRED' WHERE request_id = ? AND status = 'PENDING'`).bind(requestId).run();
     return json({ status: 'EXPIRED' });
   }
-  if (row.status === 'APPROVED' && row.member_token_plain_once) {
-    // Deliver memberToken once and wipe plaintext from DB immediately
-    await env.DB.prepare('UPDATE membership_requests SET member_token_plain_once = NULL WHERE request_id = ?').bind(requestId).run();
-    return json({ status: 'APPROVED', memberToken: row.member_token_plain_once });
+  if (row.status === 'ADMITTING') return json({ status: 'PENDING' });
+  if (row.status === 'APPROVED') {
+    if (row.member_token_plain_once) {
+      // memberToken يُسلَّم مرة واحدة ثم يُمسح نصه من القاعدة
+      await env.DB.prepare('UPDATE membership_requests SET member_token_plain_once = NULL WHERE request_id = ?').bind(requestId).run();
+      return json({ status: 'APPROVED', userId: row.user_id, memberToken: row.member_token_plain_once });
+    }
+    return json({ status: 'APPROVED', userId: row.user_id });
   }
   return json({ status: row.status });
 }
@@ -455,9 +523,9 @@ export async function listPendingMembershipRequests(env: Env, userId: string, no
   }
   await env.DB.prepare(`UPDATE membership_requests SET status = 'EXPIRED' WHERE status = 'PENDING' AND expires_at <= ?`).bind(now).run();
   const rows = await env.DB.prepare(
-    `SELECT request_id, display_name, avatar_data, created_at, expires_at
+    `SELECT request_id, display_name, avatar_data, bio, message, created_at, expires_at
        FROM membership_requests WHERE status = 'PENDING' ORDER BY created_at ASC`,
-  ).all<{ request_id: string; display_name: string; avatar_data: string | null; created_at: number; expires_at: number }>();
+  ).all<{ request_id: string; display_name: string; avatar_data: string | null; bio: string | null; message: string | null; created_at: number; expires_at: number }>();
   return json({ requests: rows.results ?? [] });
 }
 
@@ -484,38 +552,11 @@ export async function decideMembershipRequest(request: Request, env: Env, decide
     return json({ ok: true, status: 'REJECTED' });
   }
 
-  const reqRow = await env.DB.prepare(`SELECT device_id FROM membership_requests WHERE request_id = ? AND status = 'PENDING' AND expires_at > ?`)
-    .bind(requestId, now)
-    .first<{ device_id: string }>();
-  if (!reqRow) return json({ error: 'already_processed' }, { status: 409 });
-
-  const memberToken = randomHex(24);
-  const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
-
-  // Atomic approval: checks status='PENDING', expires_at > now, AND active accounts < 10 in one SQL statement!
-  const approved = await env.DB.prepare(
-    `UPDATE membership_requests
-        SET status = 'APPROVED', decided_by = ?, decided_at = ?, member_token_hash = ?, member_token_plain_once = ?
-      WHERE request_id = ? AND status = 'PENDING' AND expires_at > ?
-        AND (SELECT COUNT(*) FROM accounts WHERE lifecycle != 'DELETED') < ?`,
-  )
-    .bind(deciderUserId, now, memberTokenHash, memberToken, requestId, now, MAX_ACCOUNTS)
-    .run();
-  if ((approved.meta.changes ?? 0) !== 1) {
-    const countRow = await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE lifecycle != 'DELETED'`).first<{ cnt: number }>();
-    if (Number(countRow?.cnt ?? 0) >= MAX_ACCOUNTS) return json({ error: 'limit_reached' }, { status: 409 });
-    return json({ error: 'already_processed' }, { status: 409 });
+  const admitted = await admitMember(env, now, requestId, deciderUserId);
+  if (!admitted.ok) {
+    return json({ error: admitted.error }, { status: 409 });
   }
-
-  await env.DB.prepare(
-    `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
-     VALUES (?, NULL, ?, 'ACTIVE', ?, ?, NULL)
-     ON CONFLICT(device_id) DO UPDATE SET user_id = NULL, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
-  )
-    .bind(reqRow.device_id, memberTokenHash, deciderUserId, now)
-    .run();
-  await bumpInfoRev(env);
-  return json({ ok: true, status: 'APPROVED' });
+  return json({ ok: true, status: 'APPROVED', userId: admitted.userId });
 }
 
 // ───────────────────────── 4. Multi-Device Kick / End Membership (All Devices Revoked!) ─────────────────────────
@@ -554,7 +595,12 @@ export async function endMemberMembership(request: Request, env: Env, ownerUserI
       `UPDATE membership_requests SET status = 'REJECTED', decided_by = ?, decided_at = ?
         WHERE status = 'PENDING' AND device_id IN (SELECT device_id FROM trusted_devices WHERE user_id = ?)`,
     ).bind(ownerUserId, now, targetUserId),
-    env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND revoked_at IS NULL`).bind(now, targetUserId),
+    // كل باب على أجهزة العضو، لا صفوف حسابه وحده: ثقة قديمة على الجهاز نفسه لحساب آخر (المالك مثلًا) تُسحب أيضًا
+    env.DB.prepare(
+      `UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL
+        WHERE revoked_at IS NULL
+          AND (user_id = ? OR device_id IN (SELECT device_id FROM trusted_devices WHERE user_id = ?))`,
+    ).bind(now, targetUserId, targetUserId),
     env.DB.prepare(`DELETE FROM notify_devices WHERE user_id = ?`).bind(targetUserId),
     env.DB.prepare(`UPDATE trust_relationships SET revoked_at = ? WHERE (owner_user_id = ? OR trusted_user_id = ?) AND revoked_at IS NULL`).bind(now, targetUserId, targetUserId),
     env.DB.prepare(`UPDATE trust_recovery_codes SET revoked_at = ? WHERE owner_user_id = ? AND revoked_at IS NULL`).bind(now, targetUserId),

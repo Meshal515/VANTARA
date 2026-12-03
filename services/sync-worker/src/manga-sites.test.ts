@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ikenWorks, madaraCards, MANGA_SITES, readSite, siteReport, swatWorks } from './manga-sites.ts';
 import { collectTimelines } from './collectors.ts';
+import { setCollectorPolicy } from './collector-policy.ts';
 import { normalizeTitle } from '../../../apps/web/lib/catalog.js';
 import { sqliteEnv } from './test-d1.ts';
 import { handleUpdatesList } from './updates.ts';
@@ -55,6 +56,7 @@ describe('server manga sites', () => {
   });
   it('turns a new chapter on a known work into a timeline event within the rotation, and records each site health', async () => {
     const { env } = sqliteEnv({ VANTARA_SESSION_SECRET: 's'.repeat(40), VANTARA_IDENTITY_SECRET: 'i'.repeat(40), VANTARA_DEVICE_PEPPER: 'p'.repeat(40) } as never);
+    await setCollectorPolicy(env, 'hybrid', 0);
     let chapter = 22;
     const html = () => fixture('madara-latest.html').replace(/\/22\/" class="btn-link"> 22 </g, `/${chapter}/" class="btn-link"> ${chapter} </`);
     const fetcher = (async (input: RequestInfo | URL) => {

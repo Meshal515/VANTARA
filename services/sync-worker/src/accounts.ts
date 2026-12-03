@@ -172,15 +172,7 @@ export async function createAccount(env: Env, now: number, input: Record<string,
     ).bind(userId, displayName, avatarKey, rev, userId),
     env.DB.prepare(`INSERT INTO presence (user_id, status, beat_at) SELECT ?, 'OFFLINE', 0 WHERE ${exists}`).bind(userId, userId),
     env.DB.prepare(`INSERT INTO settings (user_id, data, field_revs, rev) SELECT ?, '{}', '{}', ? WHERE ${exists}`).bind(userId, rev, userId),
-    // نفس نموذج الاعتماد الحالي: الجهاز المعتمد يثق بكل حسابات المجموعة، فالحساب
-    // الجديد يُفتح من كل جهاز معتمد الآن بلا اعتماد جديد
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-       SELECT device_id, ?, MAX(credential_hash), ?, ?, NULL
-         FROM trusted_devices
-        WHERE revoked_at IS NULL AND ${exists}
-        GROUP BY device_id`,
-    ).bind(userId, now, now, userId),
+    // لا ثقة تُنسخ: الحساب الجديد يُفتح فقط من الجهاز الذي يُعتمد له صراحةً (القبول أو كلمة المرور)
   ]);
 
   const created = await env.DB.prepare('SELECT 1 AS ok FROM accounts WHERE user_id = ?').bind(userId).first<{ ok: number }>();
@@ -241,7 +233,7 @@ export async function requestDeletion(env: Env, now: number, userId: string, pin
   const purgeAfter = now + DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS;
   await commitAtNextRevision(env, now, [], (rev) => [
     env.DB.prepare(
-      `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, purge_after = ?, rev = ?
+      `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, delete_requested_by = user_id, purge_after = ?, rev = ?
         WHERE user_id = ? AND lifecycle = 'ACTIVE'`,
     ).bind(now, purgeAfter, rev, userId),
   ]);
@@ -254,8 +246,9 @@ export async function requestDeletion(env: Env, now: number, userId: string, pin
 export async function cancelDeletion(env: Env, now: number, userId: string): Promise<boolean> {
   await commitAtNextRevision(env, now, [], (rev) => [
     env.DB.prepare(
-      `UPDATE accounts SET lifecycle = 'ACTIVE', delete_requested_at = NULL, purge_after = NULL, rev = ?
-        WHERE user_id = ? AND lifecycle = 'PENDING_DELETE' AND purge_after > ?`,
+      `UPDATE accounts SET lifecycle = 'ACTIVE', delete_requested_at = NULL, delete_requested_by = NULL, purge_after = NULL, rev = ?
+        WHERE user_id = ? AND lifecycle = 'PENDING_DELETE' AND purge_after > ?
+          AND (delete_requested_by IS NULL OR delete_requested_by = user_id)`,
     ).bind(rev, userId, now),
   ]);
   return (await lifecycleOf(env, userId))?.lifecycle === 'ACTIVE';
@@ -285,6 +278,7 @@ const PERSONAL: ReadonlyArray<readonly [string, string]> = [
   ['majlis_hidden', 'user_id'], ['majlis_reads', 'user_id'], ['usage_sections', 'user_id'], ['work_insights', 'user_id'], ['insight_hidden', 'user_id'],
   ['view_privacy', 'user_id'], ['together_invites', 'host_id'], ['account_pins', 'user_id'], ['account_passwords', 'user_id'], ['trusted_devices', 'user_id'], ['server_memberships', 'user_id'], ['server_invites', 'created_by'], ['trust_relationships', 'owner_user_id'], ['trust_relationships', 'trusted_user_id'], ['trust_recovery_codes', 'owner_user_id'], ['trust_recovery_codes', 'issued_by_user_id'], ['applied_ops', 'user_id'],
   ['latest_backups', 'user_id'], ['latest_backup_events', 'user_id'], ['latest_signals', 'sender_id'],
+  ['membership_requests', 'user_id'],
 ];
 
 /**

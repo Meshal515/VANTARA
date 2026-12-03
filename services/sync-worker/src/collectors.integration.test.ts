@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { collectTimelines, teamxCards, teamxChapters } from './collectors.ts';
+import { setCollectorPolicy } from './collector-policy.ts';
 import { sqliteEnv } from './test-d1.ts';
 import { handleUpdatesList, handleUpdatesObserve } from './updates.ts';
 
@@ -7,6 +8,9 @@ const NOW = Date.UTC(2026, 9, 1, 22);
 const H = 3_600_000;
 const setup = () => sqliteEnv({ VANTARA_SESSION_SECRET: 's'.repeat(40), VANTARA_IDENTITY_SECRET: 'i'.repeat(40), VANTARA_DEVICE_PEPPER: 'p'.repeat(40) } as never);
 const reply = (data: unknown) => Response.json(data);
+// السياسة الافتراضية manga-local (المانجا على الأجهزة). اختبارات مجمّعات المانجا في الخادم
+// تعلن الوضع الذي تختبره صراحة بدل الاعتماد على الافتراضي.
+const hybridSetup = async () => { const ctx = setup(); await setCollectorPolicy(ctx.env, 'hybrid', 0); return ctx; };
 
 describe('server collectors', () => {
   it('preserves a matching source-less historical event that TeamX never contributed',async()=>{
@@ -23,7 +27,7 @@ describe('server collectors', () => {
     expect(teamxChapters(html,NOW).map(c=>c.number)).toEqual([218]);
   });
   it('repairs old blocked-only events but preserves the same chapter from another Arabic source and its dates', async () => {
-    const {env}=setup();const sid='eu.kanade.tachiyomi.extension.ar.teamx';const OTHER='eu.kanade.tachiyomi.extension.ar.other';
+    const {env}=await hybridSetup();const sid='eu.kanade.tachiyomi.extension.ar.teamx';const OTHER='eu.kanade.tachiyomi.extension.ar.other';
     const report=(title:string,s:string,number:number)=>({work:`ext:${title.toLowerCase()}`,section:'manga',kind:'chapter',title,source:{s,u:'/series/LWW'},units:[{number,publishedAt:NOW-H}]});
     await handleUpdatesObserve(new Request('https://x/v1/updates/observe',{method:'POST',body:JSON.stringify({works:[report('The Long Way Of The Warrior',sid,251),report('The Long Way Of The Warrior',OTHER,251),report('Rise Of The Northern Shadow',sid,34),report('The Long Way Of The Warrior',OTHER,200)]})}),env,NOW);
     await handleUpdatesObserve(new Request('https://x/v1/updates/observe',{method:'POST',body:JSON.stringify({works:[{...report('The Long Way Of The Warrior',sid,251),units:[{number:251}]}]})}),env,NOW);
@@ -52,7 +56,7 @@ describe('server collectors', () => {
     expect(body.events[0]?.number).toBe(251);
   });
   it('prepares manga, anime and cinema history without any app opening, preserving canonical firstSeenAt on rescan', async () => {
-    const { env } = setup();
+    const { env } = await hybridSetup();
     const fetcher = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('olympustaff.com/series/')) return new Response(`<div class="chapter-card" data-date="${(NOW - 5 * H) / 1000}" data-number="627"><a href="/series/lookism/627">627</a></div><div class="chapter-card" data-date="${(NOW - H) / 1000}" data-number="628"><a href="/series/lookism/628">628</a></div>`);
@@ -77,7 +81,7 @@ describe('server collectors', () => {
     expect(card).toMatchObject({ title: "Don't Breathe & Run", cover: 'https://olympustaff.com/images/manga/a.jpg' });
   });
   it('identifies the server-side MangaDex collector with a User-Agent required by its API', async () => {
-    const { env } = setup();
+    const { env } = await hybridSetup();
     const now = NOW - (Math.floor(NOW / 60_000) % 4) * 60_000;
     const requests: Headers[] = [];
     await collectTimelines(env, { now, scheduled: true, fetchImpl: (async (input, init) => {
@@ -116,8 +120,9 @@ describe('server collectors', () => {
   });
   it('collects dated movies without opening them and ignores undated or future catalog entries', async () => {
     const { env } = setup();
-    // Pick the movie collection minute and let the other providers return empty feeds.
-    const now = NOW + ((2 - Math.floor(NOW / 60_000) % 4 + 4) % 4) * 60_000;
+    // دقيقة الأفلام في الجدول (minute % 360 === 10) بالسياسة الافتراضية: الأفلام لا تتوقف على وضع المانجا.
+    const minute0 = Math.floor(NOW / 360 / 60_000) * 360;
+    const now = (minute0 + 10) * 60_000;
     await collectTimelines(env, { now, scheduled: true, fetchImpl: (async input => {
       if (!String(input).includes('/catalog/movie/')) return reply(String(input).includes('anilist') ? { data: { Page: { airingSchedules: [] } } } : { metas: [] });
       return reply({ metas: [
@@ -128,7 +133,7 @@ describe('server collectors', () => {
     expect((await response.json() as { events: unknown[] }).events).toEqual([expect.objectContaining({ work: 'cinema:tt1', kind: 'movie', at: now - H })]);
   });
   it('advances rotation despite a broken detail page, so later works are not starved', async () => {
-    const { env } = setup();
+    const { env } = await hybridSetup();
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const now = NOW - (Math.floor(NOW / 60_000) % 4) * 60_000;
     await collectTimelines(env, { now, scheduled: true, fetchImpl: (async input => {
@@ -144,8 +149,10 @@ describe('server collectors', () => {
     errors.mockRestore();
   });
   it('keeps scheduled ingestion under the 50-query D1 Free limit during a full catch-up', async () => {
-    for (let slot = 0; slot < 4; slot++) {
-      const { env } = setup();
+    // كل دقيقة لها مجموعة مهام في الجدول: 0 TeamX+MangaDex، 1 مواقع المانجا، 2 AniList، 6 المسلسلات، 10 الأفلام
+    const minute0 = Math.floor(NOW / 360 / 60_000) * 360;
+    for (const slot of [0, 1, 2, 6, 10]) {
+      const { env } = await hybridSetup();
       let queries = 0;
       const prepare = env.DB.prepare.bind(env.DB);
       env.DB.prepare = (sql: string) => {
@@ -153,7 +160,7 @@ describe('server collectors', () => {
         statement.bind=(...values:unknown[])=>{expect(values.length).toBeLessThanOrEqual(100);return bind(...values);};
         return statement;
       };
-      const now = NOW + ((slot - Math.floor(NOW / 60_000) % 4 + 4) % 4) * 60_000;
+      const now = (minute0 + slot) * 60_000;
       await collectTimelines(env, { now, scheduled: true, fetchImpl: (async input => {
         const url = String(input);
         // مواقع المانجا العربية بقوائم كاملة (20 عملًا لكل موقع)
@@ -175,7 +182,7 @@ describe('server collectors', () => {
     }
   });
   it('one source outage keeps other collectors running and persists a truthful failure status', async () => {
-    const { env } = setup();
+    const { env } = await hybridSetup();
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     await collectTimelines(env, { now: NOW, fetchImpl: (async (input) => {
       if (String(input).includes('anilist')) return reply({ data: { Page: { airingSchedules: [] } } });

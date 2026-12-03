@@ -61,7 +61,7 @@ export async function consumeResetKey(env: Env, userId: string, raw: unknown, no
 }
 
 export async function isOwner(env: Env, userId: string): Promise<boolean> {
-  const row = await env.DB.prepare("SELECT 1 AS ok FROM accounts WHERE user_id = ? AND badge = 'owner' AND lifecycle = 'ACTIVE'").bind(userId).first<{ ok: number }>();
+  const row = await env.DB.prepare("SELECT 1 AS ok FROM accounts WHERE user_id = ? AND badge = 'owner' AND lifecycle = 'ACTIVE' AND suspended_at IS NULL").bind(userId).first<{ ok: number }>();
   return Boolean(row);
 }
 
@@ -153,9 +153,9 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
     const purgeAfter = now + DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS;
     await commitAtNextRevision(env, now, [], (rev) => [
       env.DB.prepare(
-        `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, purge_after = ?, rev = ?
+        `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, delete_requested_by = ?, purge_after = ?, rev = ?
           WHERE user_id = ? AND lifecycle = 'ACTIVE'`,
-      ).bind(now, purgeAfter, rev, t.userId),
+      ).bind(now, ownerId, purgeAfter, rev, t.userId),
       env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(t.userId),
     ]);
     return reply({ ok: true, state: 'PENDING_DELETE', purgeAfter });

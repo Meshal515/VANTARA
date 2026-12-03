@@ -10,6 +10,7 @@ import { hashDeviceSecret } from './secure-index.ts';
 
 const PEPPER = 'device-pepper-for-tests-only-32-chars-x';
 const DAHMI = '07588797-a471-44d1-99ce-7fb4f188c196';
+const NGM = 'bedcf897-a6f0-4730-b757-402b14891ca5';
 const phone = { deviceId: 'phone-0000-0001', deviceCredential: 'credential-of-the-test-phone-000001' };
 const tablet = { deviceId: 'tablet-000-0002', deviceCredential: 'credential-of-the-test-tablet-00002' };
 const ctx = { waitUntil: () => {} };
@@ -27,6 +28,8 @@ async function setup() {
       db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at) VALUES (?, ?, ?, 0, 0)').run(device.deviceId, user_id, hash);
     }
   }
+  // الحسابات الإضافية يُنشئها مالك الخادم وحده
+  db.prepare("UPDATE accounts SET badge = 'owner' WHERE user_id = ?").run(NGM);
   const call = (path: string, body?: unknown, token?: string, method = 'POST') =>
     worker.fetch(
       new Request(`https://sync.test${path}`, {
@@ -47,9 +50,9 @@ async function setup() {
 }
 
 describe('add account', () => {
-  it('creates a new hidden immutable id, trusts it on every approved device, and lists it', async () => {
+  it('creates a new hidden immutable id, opens it only on the owner device that created it, and lists it', async () => {
     const { call, tokenFor, list, session, db } = await setup();
-    const token = await tokenFor(DAHMI);
+    const token = await tokenFor(NGM);
     const res = await call('/v1/accounts/create', { username: '@Sara_1', displayName: '  سارة  ', avatarKey: '/icons/avatars/7.webp' }, token);
     expect(res.status).toBe(200);
     const { account } = (await res.json()) as { account: { userId: string; username: string; displayName: string } };
@@ -59,9 +62,11 @@ describe('add account', () => {
     const accounts = (await list()).content;
     expect(accounts.map((a) => a.username)).toContain('sara_1');
     expect((await list()).limit).toBe(MAX_ACCOUNTS);
-    // يُفتح من الجوال والتابلت بلا اعتماد جديد
+    // يُفتح من جهاز المالك الذي أنشأه، ولا تُنسخ ثقته إلى أي جهاز آخر
     expect((await session(account.userId, phone)).res.status).toBe(200);
-    expect((await session(account.userId, tablet)).res.status).toBe(200);
+    expect((await session(account.userId, tablet)).res.status).not.toBe(200);
+    // وعضو عادي لا ينشئ حسابات
+    expect((await call('/v1/accounts/create', { username: 'notowner', displayName: 'x' }, await tokenFor(DAHMI))).status).toBe(403);
     // يصل كل جهاز عبر الفروقات
     const synced = db.prepare('SELECT rev FROM accounts WHERE user_id = ?').get(account.userId) as { rev: number };
     expect(synced.rev).toBeGreaterThan(0);
@@ -69,19 +74,19 @@ describe('add account', () => {
 
   it('rejects a taken or malformed username and a missing name', async () => {
     const { call, tokenFor } = await setup();
-    const token = await tokenFor(DAHMI);
+    const token = await tokenFor(NGM);
     expect((await call('/v1/accounts/create', { username: 'NGM', displayName: 'x' }, token)).status).toBe(409);
     expect((await call('/v1/accounts/create', { username: 'a b', displayName: 'x' }, token)).status).toBe(400);
     expect((await call('/v1/accounts/create', { username: 'okname', displayName: '   ' }, token)).status).toBe(400);
     expect((await call('/v1/accounts/create', { username: 'okname', displayName: 'x' })).status).toBe(401);
-    // من شاشة «من يتابع؟» بلا جلسة: إثبات جهاز معتمد يكفي، وجهاز غريب لا
-    expect((await call('/v1/accounts/create', { username: 'fromgate', displayName: 'g', ...phone })).status).toBe(200);
+    // بلا جلسة لا ينشأ حساب، ولو بإثبات جهاز معتمد
+    expect((await call('/v1/accounts/create', { username: 'fromgate', displayName: 'g', ...phone })).status).toBe(401);
     expect((await call('/v1/accounts/create', { username: 'stranger', displayName: 's', deviceId: 'evil-device-01', deviceCredential: 'not-a-trusted-credential-000000' })).status).toBe(401);
   });
 
   it('never exceeds ten, even with concurrent requests', async () => {
     const { call, tokenFor, list } = await setup();
-    const token = await tokenFor(DAHMI);
+    const token = await tokenFor(NGM);
     for (let i = 0; i < 6; i += 1) expect((await call('/v1/accounts/create', { username: `user${i}`, displayName: `U${i}` }, token)).status).toBe(200);
     // 9 الآن: ثلاثة طلبات معًا، يمر واحد فقط
     const results = await Promise.all(['racea', 'raceb', 'racec'].map((u) => call('/v1/accounts/create', { username: u, displayName: u }, token)));
@@ -272,7 +277,7 @@ function mentions(db: Db, needles: string[]) {
 }
 
 async function tempAccount(ctx: Awaited<ReturnType<typeof setup>>, username = 'temp') {
-  const owner = await ctx.tokenFor(DAHMI);
+  const owner = await ctx.tokenFor(NGM);
   const res = await ctx.call('/v1/accounts/create', { username, displayName: 'مؤقت' }, owner);
   const { account } = (await res.json()) as { account: { userId: string } };
   const token = await ctx.tokenFor(account.userId);
@@ -305,7 +310,7 @@ describe('delete account', () => {
 
     // في المهلة: صفر بايت مُسح، الأجهزة لم تُلغَ، الاسم ما زال محجوزًا
     expect(mentions(db, [id])).toEqual(before);
-    expect((db.prepare('SELECT COUNT(*) AS n FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL').get(id) as { n: number }).n).toBe(2);
+    expect((db.prepare('SELECT COUNT(*) AS n FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL').get(id) as { n: number }).n).toBe(1);
     expect((await call('/v1/accounts/create', { username: 'temp', displayName: 'x' }, owner)).status).toBe(409);
     // مخفي، بلا جلسة جديدة، ولا يغيّر شيئًا
     expect((await list()).content.some((a) => a.userId === id)).toBe(false);
@@ -346,9 +351,10 @@ describe('delete account', () => {
     // التراجع بعد المهلة والهامش مرفوض، والمسح يبدأ
     vi.setSystemTime(T + DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS);
     expect(await (await call('/v1/accounts/delete/commit', {}, token)).json()).toEqual({ state: 'DELETED' });
+    // الحساب الممسوح لا يُستعاد، وتوكنه لا يفعل شيئًا بعد ذلك
     const late = await call('/v1/accounts/restore', {}, token);
-    expect(late.status).toBe(409);
-    expect(await late.json()).toEqual({ restored: false, state: 'DELETED' });
+    expect(late.status).toBe(410);
+    expect(await late.json()).toEqual({ error: 'account_deleted', state: 'DELETED' });
 
     // لا بيانات يتيمة في أي جدول، ولا مفتاح أجنبي معلّق، ولا تفاعل على محتوى مُسح
     expect(mentions(db, [id, ...contentIds])).toEqual({});
@@ -389,7 +395,7 @@ describe('delete account', () => {
     expect(await purgeExpired(ctx.env, T + 60_000)).toBe(1);
     expect(mentions(ctx.db, [id])).toEqual({});
     vi.setSystemTime(T + 60_000);
-    expect((await (await ctx.call('/v1/accounts/create', { username: 'closed', displayName: 'c' }, await ctx.tokenFor(DAHMI))).status)).toBe(200);
+    expect((await (await ctx.call('/v1/accounts/create', { username: 'closed', displayName: 'c' }, await ctx.tokenFor(NGM))).status)).toBe(200);
   });
 
   it('other devices learn PENDING_DELETE, ACTIVE again, then DELETED from the sync revision, on the same UUID', async () => {
@@ -423,7 +429,7 @@ describe('delete account', () => {
 
   it('a pending account still counts toward ten, so undo can never make eleven', async () => {
     const ctx = await setup();
-    const owner = await ctx.tokenFor(DAHMI);
+    const owner = await ctx.tokenFor(NGM);
     const { token } = await tempAccount(ctx, 'pending');
     for (let i = 0; i < 6; i += 1) expect((await ctx.call('/v1/accounts/create', { username: `fill${i}`, displayName: 'f' }, owner)).status).toBe(200);
     await ctx.call('/v1/accounts/delete', {}, token);
