@@ -155,3 +155,7 @@
 .pl3:active svg { transform: scale(.9); }
 .pl3 { width: 60px; height: 60px; top: -31px; inset-inline-end: 8px; } .pl3 svg { width: 60px; height: 60px; }
 .tx3 { margin-inline-end: 72px; }
+/* 08: التشغيل يمين والغلاف يسار، والمعلومات بينهما */
+.ps3 { inset-inline-start: auto; inset-inline-end: 12px; }
+.pl3 { inset-inline-end: auto; inset-inline-start: 4px; width: 72px; height: 72px; top: -37px; } .pl3 svg { width: 72px; height: 72px; }
+.tx3 { margin-inline: 84px 92px; }

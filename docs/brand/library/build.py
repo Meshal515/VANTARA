@@ -148,7 +148,7 @@ def hcard2(it, n, prog, when):
 
 
 # زر التشغيل: مثلث العائلة الأبيض، والفراغ حوله على شكل المثلث نفسه (حد أسود يتبع الحواف) لا دائرة
-PLAYTRI = (f'<svg width="60" height="60" viewBox="-2.5 -2.5 29 29" aria-hidden="true"><path d="{P["playtri"]["d"]}" fill="#f2f2f2" '
+PLAYTRI = (f'<svg width="72" height="72" viewBox="-2.5 -2.5 29 29" aria-hidden="true"><path d="{P["playtri"]["d"]}" fill="#f2f2f2" '
            'stroke="#000" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg>')
 
 
