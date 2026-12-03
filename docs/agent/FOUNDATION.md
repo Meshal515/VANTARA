@@ -1,6 +1,6 @@
 # VANTARA FOUNDATION — roadmap
 
-Status: proposed architecture. Stage 0 documentation and first mechanical extraction are on isolated review branches. No redesign, merge or deploy is authorized by this file.
+Status: Stage 0 and the first part of Stage 2 are done on isolated review branches (Stable, Android Debug, Windows Debug, each from its own code): six closures split into section modules, generated map with a stale check, dead-code tooling. Stages 3–5 remain proposals. No redesign, merge or deploy is authorized by this file.
 
 ## Owner's visual reference
 - Anime: reference for overall screen quality and layout.
@@ -15,6 +15,7 @@ One shared entry point, subsystem routing, original policy retained intact, brie
 Generate a real tracked-file/module graph locally (JS static/dynamic imports, Kotlin/Gradle, Electron IPC, worker routes, build manifests). Report unknown dynamic edges rather than guessing. Classify code, generated artifacts, vendor, fixtures and archival docs. Identify shared state, cycles, duplicate authority and hot paths. Establish baseline tests and device metrics. Propose deterministic maps with stale-map checks; do not add build dependencies without justification.
 
 ## Stage 2 — mechanical extraction, one seam per PR
+Done (3 Dec): shell.js, anime.js, cinema.js, reader.js, downloads.js, lib/sync.js → `createX(ctx)` section modules by `tools/agent/apply-recipe.mjs recipes/foundation.json`, proven by `verify-split.mjs`; tests read reconstructed source via `test-support/feature-source.js` with unchanged assertions. Next candidates follow below.
 Start with shell.js (home, work, library, navigation, social, settings), then app.js and reader. Preserve routes, DOM/CSS contracts, public APIs, state ownership and behavior. Keep compatibility facades until all callers migrate; no giant move or UI change simultaneously. Split worker index/secure-index and sync client by security boundaries only with contract and isolation tests. Desktop services split resource proxy, torrent, playback session, subtitles and diagnostics by explicit ownership; no engine replacement.
 
 ## Stage 3 — internal packages

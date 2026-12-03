@@ -2,7 +2,19 @@
 
 Scope: inspected main@f2fa924c7d8ba090b3c237a3965919a1ae49f40e; revalidate on the actual target branch. This is sampled source inspection, not a complete reachability audit. No production change or deletion is authorized by this document.
 
-## Priority files
+## Status after FOUNDATION stage 2 (3 Dec 2026, Stable branch; Debug branches split the same way from their own code)
+Mechanical, proven-identical extraction (`tools/agent/verify-split.mjs`): every section re-inlines to the original code line for line.
+| Root | Before | After (root) | Sections |
+|---|---:|---:|---|
+| apps/web/v35/shell.js | 8509 | 4316 | 23 modules in v35/shell/ (5602 lines, largest cards.js 667) |
+| apps/web/v35/anime.js | 3398 | 1858 | 9 in v35/anime/ (largest work-page.js 1100: one tightly coupled section) |
+| apps/web/v35/cinema.js | 3062 | 1428 | 15 in v35/cinema/ |
+| apps/web/v35/reader.js | 2095 | 1017 | 10 in v35/reader/ |
+| apps/web/v35/downloads.js | 1489 | 1050 | 7 in v35/downloads/ |
+| apps/web/lib/sync.js | 1942 | 1799 | 4 in lib/sync/ (the rest is stateful session wiring; not moved) |
+What stays in a root is stateful statements that must keep their order, wiring, and functions whose identity is shared (event listeners, values passed out). Not yet split: app.js, works.js, worker index.ts, desktop services.mjs, CSS, Kotlin — each needs its own proof method (route tables, cascade order, native build) and is not mechanical by the same tool.
+
+## Priority files (baseline before stage 2)
 | File | Lines | First seam |
 |---|---:|---|
 | apps/web/v35/shell.js | 8584 | composition, home, work, library, search, settings, social, updates |
