@@ -89,3 +89,26 @@
 .secbar.wide .gs { margin: 0; gap: 26px; justify-content: flex-start; }
 .secbar.wide .stats { background: transparent; padding: 0; gap: 0; width: 420px; }
 .idn + .sh.top { margin-top: 30px; } .stats strong { line-height: 1.2; } .stats span { justify-content: flex-start; }
+
+/* أغلفة حقيقية */
+.cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.t1c { aspect-ratio: 16 / 7; } .t1::after { inset: 30% 0 0; }
+/* البنر صورة حادة: تُعرض بمقاسها الطبيعي ولا تُكبَّر فوق دقتها */
+.bn.img { background: #0a0a0a; } .bn.img img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; display: block; }
+.bn.img .shade { background: linear-gradient(transparent 55%, #000); }
+.themed .bn.img .shade { background: linear-gradient(transparent 55%, #1a0f0b); }
+.desk .bn.img { height: auto; aspect-ratio: 1900 / 400; max-height: 400px; }
+.desk .bn.img .shade { background: linear-gradient(transparent 70%, #000); }
+
+/* الإحصائيات: الوضع */
+.stats2 { display: flex; flex-direction: column; gap: 12px; background: #0f0f0f; border-radius: 18px; padding: 14px 16px; }
+.st-h { display: flex; justify-content: space-between; align-items: center; color: #8a8a8a; font-size: 13px; }
+.st-time { display: grid; grid-template-columns: repeat(3, 1fr); }
+.st-time span { display: flex; flex-direction: column; } .st-time span + span { border-inline-start: 1px solid #1f1f1f; padding-inline-start: 12px; }
+.st-time strong { font-size: 22px; font-weight: 800; } .st-time small { color: #7a7a7a; font-size: 12.5px; }
+.st-c { display: flex; flex-wrap: wrap; gap: 6px 14px; border-top: 1px solid #1a1a1a; padding-top: 10px; color: #8a8a8a; font-size: 13px; }
+.st-c span { display: flex; gap: 5px; align-items: baseline; } .st-c b { color: #f2f2f2; font-size: 15px; }
+.secbar.wide .stats2 { width: 520px; }
+.t4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tn, .po { min-width: 0; }
+.st-time strong { display: flex; align-items: baseline; gap: 4px; } .st-time strong em { font-style: normal; font-size: 13px; font-weight: 600; color: #9a9a9a; }
+.sh.top { margin-top: 26px !important; }

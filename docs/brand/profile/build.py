@@ -2,6 +2,7 @@
 الأغلفة هنا ألوان وأسماء متخيلة مكان أغلفة الأعمال الحقيقية.
 التشغيل: python3 docs/brand/profile/build.py
 """
+import json
 import sys
 from pathlib import Path
 HERE = Path(__file__).parent
@@ -18,20 +19,22 @@ CHEV = '<svg class="chev" width="16" height="16" viewBox="0 0 24 24" aria-hidden
 BACK = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 SECTIONS = [('anime', 'أنمي', '#4c8dff'), ('manga', 'مانجا', '#a36bff'), ('cinema', 'سينما', '#ff4d5e')]
 
-# أغلفة متخيلة: (عنوان، درجة لون)
-WORKS = [('Northbound', 212), ('ظل الميناء', 18), ('Kaze Line', 160), ('المدار الأخير', 280), ('Paper Moon', 40), ('Iron Garden', 340),
-         ('نجم الشمال', 190), ('Low Tide', 120), ('Hollow Crown', 0), ('المدينة الزجاجية', 250), ('Ember Road', 25), ('Quiet Signal', 300)]
+# أعمال حقيقية من AniList (works.json): أغلفتها وبنراتها تُحمَّل من شبكة AniList
+_SKIP = {'Attack on Titan Season 2', 'Attack on Titan Season 3', 'Attack on Titan Final Season', 'My Hero Academia Season 2'}
+WORKS = [(m['title']['english'] or m['title']['romaji'], m['coverImage']['extraLarge'], m['bannerImage'])
+         for m in json.loads((HERE / 'works.json').read_text())['data']['Page']['media']
+         if (m['title']['english'] or m['title']['romaji']) not in _SKIP]
 
 
-def cover(i, cls='cv'):
-    t, h = WORKS[i % len(WORKS)]
-    return (f'<span class="{cls}" style="--h:{h}"><i></i><b dir="auto">{t}</b></span>')
+def cover(i, cls='cv', banner=False):
+    t, c, b = WORKS[i % len(WORKS)]
+    return f'<span class="{cls}"><img src="{b if banner and b else c}" alt="" loading="lazy"></span>'
 
 
 def poster(i, sub=None, prog=None):
-    t, _ = WORKS[i % len(WORKS)]
+    t = WORKS[i % len(WORKS)][0]
     bar = f'<span class="pg"><i style="width:{prog}%"></i></span>' if prog is not None else ''
-    return f'<button class="po">{cover(i)}{bar}<bdi>{t}</bdi>{f"<small>{sub}</small>" if sub else ""}</button>'
+    return f'<button class="po">{cover(i)}{bar}<bdi dir="ltr">{t}</bdi>{f"<small>{sub}</small>" if sub else ""}</button>'
 
 
 def shelf(title, meta, items, wide=False):
@@ -47,18 +50,22 @@ def gs(on=0):
 
 
 def stats():
-    cells = [('42', 'أنمي متابَع'), ('1,318', 'حلقة'), ('21 يوم', 'مشاهدة')]
-    return '<button class="stats">' + ''.join(f'<span><strong dir="auto">{v}</strong><small>{l}</small></span>' for v, l in cells) + '</button>'
+    time = [('1:20', 'ساعة', 'اليوم'), ('9:40', 'ساعة', 'هذا الأسبوع'), ('21', 'يوم', 'من البداية')]
+    t = ''.join(f'<span><strong><b dir="ltr">{v}</b><em>{u}</em></strong><small>{l}</small></span>' for v, u, l in time)
+    counts = [('42', 'أنمي في قائمتك'), ('96', 'أنمي شاهدته'), ('1,318', 'حلقة')]
+    c = ''.join(f'<span><b dir="ltr">{v}</b>{l}</span>' for v, l in counts)
+    return (f'<button class="stats2"><span class="st-h"><span>وقت المشاهدة</span>{CHEV}</span><span class="st-time">{t}</span>'
+            f'<span class="st-c">{c}</span></button>')
 
 
 def now_card():
     return (f'<button class="now">{cover(2, "cv nowc")}<span class="tx"><span class="lbl"><i></i>تشاهد الآن</span>'
-            f'<bdi class="nwt">Kaze Line</bdi><small>الحلقة 7 · باقي 12 د</small><span class="pg"><i style="width:62%"></i></span></span>{CHEV}</button>')
+            f'<bdi class="nwt" dir="ltr">{WORKS[2][0]}</bdi><small>الحلقة 7 · باقي 12 د</small><span class="pg"><i style="width:62%"></i></span></span>{CHEV}</button>')
 
 
 def top5():
-    first = (f'<button class="t1">{cover(0, "cv t1c")}<span class="rk gold">1</span><span class="t1tx"><bdi>Northbound</bdi><small>الأول عندك</small></span></button>')
-    rest = ''.join(f'<button class="tn">{cover(i)}<span class="rk">{i + 1}</span><bdi>{WORKS[i][0]}</bdi></button>' for i in range(1, 5))
+    first = (f'<button class="t1">{cover(0, "cv t1c", banner=True)}<span class="rk gold">1</span><span class="t1tx"><bdi dir="ltr">{WORKS[0][0]}</bdi><small>الأول عندك</small></span></button>')
+    rest = ''.join(f'<button class="tn">{cover(i)}<span class="rk">{i + 1}</span><bdi dir="ltr">{WORKS[i][0]}</bdi></button>' for i in range(1, 5))
     return (f'<section class="sh top"><header><h2>أفضل 5</h2><button class="all">ترتيب</button></header>'
             f'<div class="t5">{first}<div class="t4">{rest}</div></div></section>')
 
@@ -82,8 +89,8 @@ def shelves(wide=False):
             + shelf('أكمله', '31 أنمي', ITEMS[3:] + ITEMS[:3], wide))
 
 
-def banner(hue=200):
-    return f'<div class="bn" style="--h:{hue}"><i class="b1"></i><i class="b2"></i><i class="b3"></i><span class="shade"></span></div>'
+def banner(i=2):
+    return f'<div class="bn img"><img src="{WORKS[i][2]}" alt=""><span class="shade"></span></div>'
 
 
 def topbar(own=True):
@@ -97,7 +104,7 @@ def phone(own=True, hue=200, themed=False):
             f'{top5()}<div class="secbar">{gs()}{stats()}</div>{shelves()}</div></figure>')
 
 
-desktop = (f'<div class="desk">{banner(200)}<div class="dgrid"><aside class="dside">{identity(True, True)}</aside>'
+desktop = (f'<div class="desk">{banner(2)}<div class="dgrid"><aside class="dside">{identity(True, True)}</aside>'
            f'<main class="dmain">{top5()}<div class="secbar wide">{gs()}{stats()}</div>{shelves(True)}</main></div></div>')
 
 CSS = (HERE.parent / 'settings' / 'style.css').read_text() + (HERE / 'profile.css').read_text()
@@ -107,7 +114,7 @@ html = f'''<!DOCTYPE html>
 <h1>الملف الشخصي: نموذج 01</h1>
 <p>صفحة شخص لا لوحة أرقام. البنر الحريري يأخذ لونه من صورتك كما الآن، والواجهة حوله أبيض وأسود. أفضل 5 للأقسام كلها، وتحتها مفتاح الأقسام يبدّل الأرقام والرفوف. الأغلفة متخيلة.</p>
 <h2>الجوال: ملفك، وملف صديق بلون خلفيته الخاص</h2>
-<div class="phones">{phone(True, 200)}{phone(False, 25, themed=True)}</div>
+<div class="phones">{phone(True, 2)}{phone(False, 13, themed=True)}</div>
 <h2>الكمبيوتر: الهوية عمود ثابت، والمحتوى شبكات بلا تمرير أفقي</h2>
 {desktop}
 </main>
