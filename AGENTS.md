@@ -23,3 +23,7 @@ Read this first. For a normal task, open only the relevant row of [the routing m
 Do not read large files wholesale when targeted search is sufficient (notably v35/shell.js, app.js, sync.js, worker index.ts, desktop services.mjs, core.css). For cross-cutting security, migration or architectural audits, expand scope as evidence requires; token efficiency must not reduce coverage.
 
 [Foundation plan](docs/agent/FOUNDATION.md) is a proposal, not authorization to move code or redesign screens.
+
+## Specialized entry points
+- UI/design: [design routing](docs/agent/DESIGN-ROUTING.md). For Windows or Android native work, use the matching platform row; Debug and Stable share the target architecture while channel isolation and authorized experimental flags remain explicit.
+- Large-file cleanup, dead-code investigation, or channel parity: [audit and retirement gates](docs/agent/LARGE-FILES-AUDIT.md). Never infer dead code from file size or legacy naming.
