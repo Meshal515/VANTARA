@@ -289,13 +289,17 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
  * التفاعل لمن لا يرى هدفه) وكتابة التفاعل (فلا يتفاعل أحد مع ما لا يراه).
  * القيم بالترتيب: المشاهد، المشاهد، رمز إخفائه — لكل نوع.
  */
-const MAJLIS_VISIBLE_IDS: Record<'frame' | 'rec' | 'activity', string> = {
-  frame:
-    "SELECT id FROM frames WHERE from_id = ? OR to_id = ? OR (audience = 'MAJLIS' AND instr(hidden_json, ?) = 0)",
-  rec:
-    "SELECT id FROM recommendations WHERE from_id = ? OR to_id = ? OR ((to_id IS NULL OR audience = 'MAJLIS') AND instr(hidden_json, ?) = 0)",
-  activity: 'SELECT id FROM activity WHERE actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND social_at IS NULL)',
+const MAJLIS_VISIBLE: Record<'frame' | 'rec' | 'activity', { table: string; cond: string }> = {
+  frame: { table: 'frames', cond: "v.from_id = ? OR v.to_id = ? OR (v.audience = 'MAJLIS' AND instr(v.hidden_json, ?) = 0)" },
+  rec: { table: 'recommendations', cond: "v.from_id = ? OR v.to_id = ? OR ((v.to_id IS NULL OR v.audience = 'MAJLIS') AND instr(v.hidden_json, ?) = 0)" },
+  activity: { table: 'activity', cond: 'v.actor_id = ? OR ((v.target_user_id IS NULL OR v.target_user_id = ?) AND v.social_at IS NULL)' },
 };
+/**
+ * الهدف `idExpr` مرئي للمشاهد: بحث بالمفتاح الأساسي لهدف واحد. صيغة `id IN (SELECT id FROM frames WHERE …)`
+ * كانت تمشي على كل الفريمات والتوصيات في كل سحب فيه تغيير وكل تفاعل، والجدولان لا يصغران أبدًا.
+ */
+const majlisVisible = (kind: 'frame' | 'rec' | 'activity', idExpr: string) =>
+  `EXISTS (SELECT 1 FROM ${MAJLIS_VISIBLE[kind].table} v WHERE v.id = ${idExpr} AND (${MAJLIS_VISIBLE[kind].cond}))`;
 /** أطول معرّف إشعار يُنشأ؛ وكل من يقرأ المعرّف أو يكتبه يلتزم به. */
 const NOTIFICATION_ID_MAX = 250;
 
@@ -530,7 +534,7 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       // المستلم يرى حالته فقط، والمرسل يحتاج حالات كل من أرسل إليهم.
       case 'recommendation_recipients':
         return {
-          sql: ' AND (user_id = ? OR recommendation_id IN (SELECT id FROM recommendations WHERE from_id = ?))',
+          sql: ' AND (user_id = ? OR EXISTS (SELECT 1 FROM recommendations r WHERE r.id = recommendation_recipients.recommendation_id AND r.from_id = ?))',
           values: [userId, userId],
         };
 
@@ -573,10 +577,9 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       case 'majlis_reactions':
         return {
           sql:
-            ` AND (target_kind, target_id) IN (` +
-            ` SELECT 'frame', id FROM frames WHERE id IN (${MAJLIS_VISIBLE_IDS.frame})` +
-            ` UNION ALL SELECT 'rec', id FROM recommendations WHERE id IN (${MAJLIS_VISIBLE_IDS.rec})` +
-            ` UNION ALL SELECT 'activity', id FROM activity WHERE id IN (${MAJLIS_VISIBLE_IDS.activity}))`,
+            ` AND ((target_kind = 'frame' AND ${majlisVisible('frame', 'majlis_reactions.target_id')})` +
+            ` OR (target_kind = 'rec' AND ${majlisVisible('rec', 'majlis_reactions.target_id')})` +
+            ` OR (target_kind = 'activity' AND ${majlisVisible('activity', 'majlis_reactions.target_id')}))`,
           values: [
             ...majlisViewerValues('frame', userId),
             ...majlisViewerValues('rec', userId),
@@ -589,8 +592,8 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
         return {
           sql:
             " AND (user_id = ?" +
-            " OR (target_kind = 'frame' AND target_id IN (SELECT id FROM frames WHERE from_id = ?))" +
-            " OR (target_kind = 'rec' AND target_id IN (SELECT id FROM recommendations WHERE from_id = ?)))",
+            " OR (target_kind = 'frame' AND EXISTS (SELECT 1 FROM frames f WHERE f.id = majlis_receipts.target_id AND f.from_id = ?))" +
+            " OR (target_kind = 'rec' AND EXISTS (SELECT 1 FROM recommendations r WHERE r.id = majlis_receipts.target_id AND r.from_id = ?)))",
           values: [userId, userId, userId],
         };
 
@@ -1849,14 +1852,14 @@ export function statementsFor(
       const emoji = p['emoji'] ?? null;
       if (!isMajlisTarget(targetKind) || !targetId) return null;
       if (emoji !== null && !isMajlisReaction(emoji)) return null;
-      const visible = MAJLIS_VISIBLE_IDS[targetKind];
+      const visible = majlisVisible(targetKind, '?');
       const values = majlisViewerValues(targetKind, userId);
       const statements: D1PreparedStatement[] = [
         db
           .prepare(
             `INSERT INTO majlis_reactions (target_kind, target_id, user_id, emoji, updated_at, rev)
              SELECT ?, ?, ?, ?, ?, ?
-              WHERE ? IN (${visible})
+              WHERE ${visible}
              ON CONFLICT (target_kind, target_id, user_id) DO UPDATE SET
                emoji = excluded.emoji, updated_at = excluded.updated_at, rev = excluded.rev`,
           )
@@ -1870,7 +1873,7 @@ export function statementsFor(
                  (id, user_id, kind, actor_id, series_ref, body, link, read, seen, created_at, rev)
                SELECT ?, owner, 'REACTION', ?, NULL, ?, ?, 0, 0, ?, ?
                  FROM (${MAJLIS_OWNER[targetKind]})
-                WHERE owner != ? AND ? IN (${visible})
+                WHERE owner != ? AND ${visible}
                ON CONFLICT (id) DO UPDATE SET
                  body = excluded.body, created_at = excluded.created_at, rev = excluded.rev,
                  -- نفس الرمز مرة ثانية ليس إشعارًا جديدًا: ما قرأته يبقى مقروءًا
@@ -1908,13 +1911,13 @@ export function statementsFor(
       const targetId = asString(p['targetId'], 200);
       if ((targetKind !== 'frame' && targetKind !== 'rec') || !targetId) return null;
       const seenAt = p['seen'] === true ? now : null;
-      const visible = MAJLIS_VISIBLE_IDS[targetKind];
+      const visible = majlisVisible(targetKind, '?');
       return [
         db
           .prepare(
             `INSERT INTO majlis_receipts (target_kind, target_id, user_id, delivered_at, seen_at, rev)
              SELECT ?, ?, ?, ?, ?, ?
-              WHERE ? IN (${visible})
+              WHERE ${visible}
                 AND NOT EXISTS (SELECT 1 FROM (${MAJLIS_OWNER[targetKind]}) WHERE owner = ?)
              ON CONFLICT (target_kind, target_id, user_id) DO UPDATE SET
                delivered_at = COALESCE(majlis_receipts.delivered_at, excluded.delivered_at),

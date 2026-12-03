@@ -56,6 +56,36 @@ describe('bounded D1 reads', () => {
     expect(planFor('majlis_reactions')).not.toContain('SCAN majlis_reactions USING INDEX majlis_reactions_rev');
   });
 
+  it('a sync poll with changes never walks whole social tables to scope a delta', async () => {
+    // Every write bumps the server rev, so most polls are not idle. A scoping subquery that
+    // materialises all frames/recommendations runs on each of them, and these tables only grow.
+    const { env, db } = sqliteEnv({
+      VANTARA_SESSION_SECRET: SECRET,
+      VANTARA_IDENTITY_SECRET: 'identity-secret-for-tests-only-32-chars',
+      VANTARA_DEVICE_PEPPER: 'device-pepper-for-tests-only-32-chars-x',
+    });
+    db.prepare("INSERT INTO majlis_reactions(target_kind,target_id,user_id,emoji,updated_at,rev) VALUES ('frame','f1',?,'x',0,2)").run(B);
+    db.prepare('UPDATE sync_state SET rev = 3 WHERE id = 1').run();
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const prepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql: string) => {
+      const statement = prepare(sql);
+      const bind = statement.bind;
+      statement.bind = (...values: unknown[]) => { statements.push({ sql, values }); return bind(...values); };
+      return statement;
+    };
+    const token = await mintToken(A, SECRET);
+    const response = await worker.fetch(new Request('https://sync.test/v1/sync?since=1', { headers: { authorization: `Bearer ${token}` } }), env, { waitUntil() {} });
+    expect(response.status).toBe(200);
+    const deltas = statements.filter((x) => /^SELECT .* WHERE rev > \?/.test(x.sql));
+    expect(deltas.length).toBeGreaterThan(20);
+    const walks = deltas.flatMap(({ sql, values }) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...values as Array<string | number>)
+      .map((row) => String(row.detail))
+      .filter((d) => /^SCAN (frames|recommendations|activity)\b/.test(d))
+      .map((d) => `${d} :: ${sql.slice(0, 80)}`));
+    expect(walks).toEqual([]);
+  });
+
   it('latest-updates cursor pages seek inside the (section, at, id) index for every section', () => {
     const { db } = sqliteEnv();
     for (const section of ['manga', 'anime', 'cinema']) {

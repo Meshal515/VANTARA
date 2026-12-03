@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from './secure-index.ts';
 import { sqliteEnv } from './test-d1.ts';
-import { checkPin, DELETE_GRACE_MS, DELETE_NETWORK_ALLOWANCE_MS, MAX_ACCOUNTS, purgeExpired } from './accounts.ts';
+import { checkPin, DELETE_GRACE_MS, DELETE_NETWORK_ALLOWANCE_MS, DELETED_RESWEEP_AFTER_MS, MAX_ACCOUNTS, purgeExpired } from './accounts.ts';
 import { hashDeviceSecret } from './secure-index.ts';
 
 const PEPPER = 'device-pepper-for-tests-only-32-chars-x';
@@ -363,8 +363,11 @@ describe('delete account', () => {
     expect((db.prepare('SELECT COUNT(*) AS n FROM translation_pages').get() as { n: number }).n).toBe(detachedBefore);
     // شاهد القبر: نفس الـUUID، حالة DELETED، اسم محرر — ولا شيء آخر
     expect(db.prepare('SELECT user_id, username, lifecycle, badge, purge_after, deleted_at FROM accounts WHERE user_id = ?').get(id)).toEqual({
-      user_id: id, username: `~${id}`, lifecycle: 'DELETED', badge: null, purge_after: null, deleted_at: T + DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS,
+      // purge_after على شاهد القبر = موعد الكنسة الثانية الوحيدة، ثم يُمحى
+      user_id: id, username: `~${id}`, lifecycle: 'DELETED', badge: null, purge_after: T + DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS + DELETED_RESWEEP_AFTER_MS, deleted_at: T + DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS,
     });
+    await purgeExpired(ctx.env, T + DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS + DELETED_RESWEEP_AFTER_MS);
+    expect(db.prepare('SELECT purge_after FROM accounts WHERE user_id = ?').get(id)).toEqual({ purge_after: null });
 
     // الاسم يُستعمل من جديد بهوية جديدة تمامًا، والعشرة تحسب الأحياء والمعلّقين فقط
     const again = await call('/v1/accounts/create', { username: 'temp', displayName: 'جديد' }, owner);
@@ -396,6 +399,34 @@ describe('delete account', () => {
     expect(mentions(ctx.db, [id])).toEqual({});
     vi.setSystemTime(T + 60_000);
     expect((await (await ctx.call('/v1/accounts/create', { username: 'closed', displayName: 'c' }, await ctx.tokenFor(NGM))).status)).toBe(200);
+  });
+
+  it('a purged account is swept again once, not on every cron minute for an hour', async () => {
+    // Each sweep is ~30 deletes, most of them full scans of growing social tables (D1 free tier: 5M rows/day).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const T = Date.parse('2026-10-02T12:00:00Z');
+    vi.setSystemTime(T);
+    const ctx = await setup();
+    const { id, token } = await tempAccount(ctx, 'sweep');
+    await ctx.call('/v1/accounts/delete', {}, token);
+    const deletedAt = T + 120_000;
+    expect(await purgeExpired(ctx.env, deletedAt)).toBe(1);
+    let sweeps = 0;
+    const prepare = ctx.env.DB.prepare.bind(ctx.env.DB);
+    ctx.env.DB.prepare = ((sql: string) => {
+      if (sql.startsWith('DELETE FROM pin_reset_keys WHERE created_by = ?')) sweeps++;
+      return prepare(sql);
+    }) as typeof ctx.env.DB.prepare;
+    for (let minute = 1; minute <= 90; minute++) await purgeExpired(ctx.env, deletedAt + minute * 60_000);
+    expect(sweeps).toBe(1);
+    // a sparse schedule (main runs at :02 and :32) still sweeps it once
+    const later = await tempAccount(ctx, 'sweep2');
+    await ctx.call('/v1/accounts/delete', {}, later.token);
+    expect(await purgeExpired(ctx.env, deletedAt + 100 * 60_000)).toBe(1);
+    sweeps = 0;
+    for (const at of [130, 160, 190]) await purgeExpired(ctx.env, deletedAt + at * 60_000);
+    expect(sweeps).toBe(1);
+    expect(mentions(ctx.db, [id])).toEqual({});
   });
 
   it('other devices learn PENDING_DELETE, ACTIVE again, then DELETED from the sync revision, on the same UUID', async () => {

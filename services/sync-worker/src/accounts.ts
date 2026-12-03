@@ -326,9 +326,9 @@ export async function purgeAccount(env: Env, now: number, userId: string): Promi
   await commitAtNextRevision(env, now, [], (rev) => [
     env.DB.prepare(
       `UPDATE accounts SET lifecycle = 'DELETED', deleted_at = ?, username = '~' || user_id, badge = NULL,
-              delete_requested_at = NULL, purge_after = NULL, rev = ?
+              delete_requested_at = NULL, purge_after = ?, rev = ?
         WHERE user_id = ? AND lifecycle = 'PENDING_DELETE' AND purge_after <= ?`,
-    ).bind(now, rev, userId, now),
+    ).bind(now, now + DELETED_RESWEEP_AFTER_MS, rev, userId, now),
     ...wipeStatements(env, userId, gone),
   ]);
   return (await lifecycleOf(env, userId))?.lifecycle === 'DELETED';
@@ -343,9 +343,15 @@ function wipeStatements(env: Env, userId: string, guard: string): D1PreparedStat
 }
 
 /**
- * ما انتهت مهلته يُمسح (المؤقت كل دقيقة، وقائمة «من يتابع؟»، وطلب الجهاز
- * نفسه). وتُعاد كنسُ شواهد القبر الحديثة: كتابة بتوكن قديم سبقت المسح بلحظة
- * لا تبقى يتيمة.
+ * الكنسة الثانية مرة واحدة بعد المسح بخمس دقائق أو أكثر: كتابة بتوكن قديم سبقت المسح بلحظة لا تبقى يتيمة
+ * (ما بعد المسح يُرفض 410 أصلًا). كانت تُعاد كل دقيقة لساعة: ~30 حذفًا، أغلبها مسح كامل لجداول
+ * اجتماعية تكبر، 59 مرة لكل حساب، في خطة D1 المجانية (5M صف يوميًا). موعدها `purge_after` على
+ * شاهد القبر، ويُمحى بعدها: مرة واحدة أيًّا كان جدول المؤقت.
+ */
+export const DELETED_RESWEEP_AFTER_MS = 5 * 60_000;
+
+/**
+ * ما انتهت مهلته يُمسح (المؤقت، وقائمة «من يتابع؟»، وطلب الجهاز نفسه)، ثم الكنسة الثانية لما حان موعدها.
  */
 export async function purgeExpired(env: Env, now: number): Promise<number> {
   const { results } = await env.DB.prepare(
@@ -354,11 +360,14 @@ export async function purgeExpired(env: Env, now: number): Promise<number> {
     .bind(now)
     .all<{ user_id: string }>();
   for (const { user_id } of results) await purgeAccount(env, now, user_id);
-  const recent = await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'DELETED' AND deleted_at > ?")
-    .bind(now - 60 * 60_000)
+  const due = await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'DELETED' AND purge_after <= ?")
+    .bind(now)
     .all<{ user_id: string }>();
-  for (const { user_id } of recent.results) {
-    await env.DB.batch(wipeStatements(env, user_id, "EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND lifecycle = 'DELETED')"));
+  for (const { user_id } of due.results) {
+    await env.DB.batch([
+      ...wipeStatements(env, user_id, "EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND lifecycle = 'DELETED')"),
+      env.DB.prepare("UPDATE accounts SET purge_after = NULL WHERE user_id = ? AND lifecycle = 'DELETED'").bind(user_id),
+    ]);
   }
   return results.length;
 }
