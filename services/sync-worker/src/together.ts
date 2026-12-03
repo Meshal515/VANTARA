@@ -264,12 +264,16 @@ export async function togetherRoute(path: string, request: Request, env: Env, no
   const token = togetherToken(request);
   const claims = token ? await verifyIdentityToken(token, env.VANTARA_IDENTITY_SECRET, now) : null;
   if (!claims) return json({ error: 'unauthorized' }, 401);
+  // نفس بوابة كل مسار محمي (sessionGate): جهاز ملغى أو حساب موقوف يُرفض فورًا، لا بعد انتهاء التوكن
   const profile = await env.DB.prepare(
-    `SELECT a.username, p.display_name, p.avatar_key
+    `SELECT a.username, p.display_name, p.avatar_key, a.suspended_at, t.revoked_at, t.device_id AS trusted
        FROM accounts a LEFT JOIN profiles p USING (user_id)
+       LEFT JOIN trusted_devices t ON t.device_id = ? AND t.user_id = a.user_id
       WHERE a.user_id = ? AND a.lifecycle = 'ACTIVE'`,
-  ).bind(claims.userId).first<Profile>();
+  ).bind(claims.deviceId, claims.userId).first<Profile & { suspended_at: number | null; revoked_at: number | null; trusted: string | null }>();
   if (!profile) return json({ error: 'account_deleted' }, 410);
+  if (profile.suspended_at != null) return json({ error: 'account_suspended' }, 403);
+  if (profile.trusted == null || profile.revoked_at != null) return json({ error: 'device_revoked' }, 401);
 
   if (path === '/v1/together/rooms' && request.method === 'POST') {
     const input = (await request.json().catch(() => null)) as Record<string, unknown> | null;

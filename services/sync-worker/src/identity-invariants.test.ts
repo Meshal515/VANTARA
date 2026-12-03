@@ -509,3 +509,18 @@ describe('adopting a pre-residency server', () => {
     expect((await call(t.env, 'POST', '/v1/server/adopt', {}, { ...(await bearer(NGM, 'owner-phone-0001')), 'x-vantara-bootstrap-secret': BOOTSTRAP })).status).toBe(403);
   });
 });
+
+describe('notification tokens follow the sessions', () => {
+  it('log out of all devices also silences every phone-notification token of the account', async () => {
+    const t = testEnv();
+    await trust(t, 'phone-dahmi-0001', 'credential-dahmi-phone-00000001', [DAHMI]);
+    const auth = await bearer(DAHMI, 'phone-dahmi-0001');
+    const registered = await call(t.env, 'POST', '/v1/notify/device', undefined, auth);
+    expect(registered.status).toBe(200);
+    const { token } = (await registered.json()) as { token: string };
+    const pending = () => call(t.env, 'GET', '/v1/notify/pending', undefined, { authorization: `Notify ${token}` });
+    expect((await pending()).status).toBe(200);
+    expect((await call(t.env, 'POST', '/v1/device/logout-all', undefined, auth)).status).toBe(200);
+    expect((await pending()).status).toBe(401);
+  });
+});

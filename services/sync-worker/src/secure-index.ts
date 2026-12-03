@@ -460,13 +460,15 @@ async function logoutDevice(request: Request, env: Env, now: number): Promise<Re
 async function logoutAll(request: Request, env: Env, now: number): Promise<Response> {
   const claims = await requireIdentity(request, env, now);
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
-  const result = await env.DB.prepare(
-    `UPDATE trusted_devices SET revoked_at = ?
-      WHERE user_id = ? AND revoked_at IS NULL`,
-  )
-    .bind(now, claims.userId)
-    .run();
-  return json({ revoked: result.meta.changes ?? 0 });
+  // رموز إشعارات الجوال تسقط معها: «الخروج من كل الأجهزة» يشمل الجهاز الضائع الذي ما زال يفحص الإشعارات
+  const [result] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE trusted_devices SET revoked_at = ?
+        WHERE user_id = ? AND revoked_at IS NULL`,
+    ).bind(now, claims.userId),
+    env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(claims.userId),
+  ]);
+  return json({ revoked: result?.meta?.changes ?? 0 });
 }
 
 const RETIRED_DEVICE_ROUTES = new Set(['/v1/device/request', '/v1/device/claim', '/v1/device/recover', '/v1/device/approve', '/v1/device/pending']);
