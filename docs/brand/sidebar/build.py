@@ -135,7 +135,7 @@ h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 40px 0 4p
 .sb.phone { gap: 10px; } .sb.phone .it { height: 36px; } .sb.phone .scroll { gap: 8px; } .sb.phone .me { margin-top: 2px; }
 
 /* ═══ (ج) التمدد ═══ */
-.gs { display: flex; gap: 2px; justify-content: flex-start; margin-inline: -2px; }
+.gs { display: flex; gap: 2px; justify-content: space-between; margin-inline: -2px; }
 .gs button { all: unset; position: relative; flex: none; min-width: 44px; padding-inline: 12px; height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start;
   border-radius: 12px; cursor: pointer; color: #fff; font-size: 14.5px; font-weight: 700;
   transition: background-color .2s; }
