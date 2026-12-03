@@ -21,6 +21,8 @@ import { commitAtNextRevision } from './index.ts';
 import type { D1PreparedStatement, Env } from './types.ts';
 
 export const MAX_ACCOUNTS = 10;
+/** من يأخذ مقعدًا من العشرة: النشط وما ينتظر الحذف منه. المؤرشف (ولو كان ينتظر الحذف) والمحذوف خارجها. */
+export const SEAT_SQL = "(lifecycle = 'ACTIVE' OR (lifecycle = 'PENDING_DELETE' AND archived_at IS NULL))";
 /** مهلة التراجع كما يراها المستخدم. */
 export const DELETE_GRACE_MS = 10_000;
 /**
@@ -29,7 +31,9 @@ export const DELETE_GRACE_MS = 10_000;
  * أن تنتهي المهلة التي رآها المستخدم أبدًا.
  */
 export const DELETE_NETWORK_ALLOWANCE_MS = 2_000;
-export type Lifecycle = 'ACTIVE' | 'PENDING_DELETE' | 'DELETED';
+/** حذف المالك لحساب عضو: ساعة يتراجع فيها قبل المسح (قرار المالك، 3 ديسمبر 2026). */
+export const OWNER_DELETE_GRACE_MS = 60 * 60 * 1000;
+export type Lifecycle = 'ACTIVE' | 'ARCHIVED' | 'PENDING_DELETE' | 'DELETED';
 const USERNAME = /^[a-z0-9_.]{3,20}$/;
 const PIN = /^(\d{4}|\d{6})$/;
 /** بعد كل 5 محاولات خاطئة: قفل يتصاعد. */
@@ -163,7 +167,7 @@ export async function createAccount(env: Env, now: number, input: Record<string,
     env.DB.prepare(
       `INSERT INTO accounts (user_id, username, created_at, rev)
        SELECT ?, ?, ?, ?
-        WHERE (SELECT COUNT(*) FROM accounts WHERE lifecycle != 'DELETED') < ?
+        WHERE (SELECT COUNT(*) FROM accounts WHERE ${SEAT_SQL}) < ?
           AND NOT EXISTS (SELECT 1 FROM accounts WHERE username = ?)`,
     ).bind(userId, username, now, rev, MAX_ACCOUNTS, username),
     env.DB.prepare(
@@ -276,7 +280,7 @@ const PERSONAL: ReadonlyArray<readonly [string, string]> = [
   ['rafiq_prefs', 'user_id'], ['rafiq_recs', 'user_id'], ['rafiq_profile', 'user_id'], ['rafiq_usage', 'user_id'],
   ['rafiq_external', 'user_id'], ['majlis_message_receipts', 'user_id'], ['majlis_messages', 'sender_id'],
   ['majlis_hidden', 'user_id'], ['majlis_reads', 'user_id'], ['usage_sections', 'user_id'], ['work_insights', 'user_id'], ['insight_hidden', 'user_id'],
-  ['view_privacy', 'user_id'], ['together_invites', 'host_id'], ['account_pins', 'user_id'], ['account_passwords', 'user_id'], ['trusted_devices', 'user_id'], ['server_memberships', 'user_id'], ['server_invites', 'created_by'], ['trust_relationships', 'owner_user_id'], ['trust_relationships', 'trusted_user_id'], ['trust_recovery_codes', 'owner_user_id'], ['trust_recovery_codes', 'issued_by_user_id'], ['applied_ops', 'user_id'],
+  ['view_privacy', 'user_id'], ['together_invites', 'host_id'], ['account_pins', 'user_id'], ['account_passwords', 'user_id'], ['trusted_devices', 'user_id'], ['server_memberships', 'user_id'], ['account_claims', 'user_id'], ['server_invites', 'created_by'], ['trust_relationships', 'owner_user_id'], ['trust_relationships', 'trusted_user_id'], ['trust_recovery_codes', 'owner_user_id'], ['trust_recovery_codes', 'issued_by_user_id'], ['applied_ops', 'user_id'],
   ['latest_backups', 'user_id'], ['latest_backup_events', 'user_id'], ['latest_signals', 'sender_id'],
   ['membership_requests', 'user_id'],
 ];

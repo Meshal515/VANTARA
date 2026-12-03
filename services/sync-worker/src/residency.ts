@@ -4,7 +4,7 @@
  */
 
 import { mintIdentityToken } from '@vantara/domain';
-import { checkPin, createAccount, MAX_ACCOUNTS, normalizeUsername, pinOf } from './accounts.ts';
+import { checkPin, DELETE_NETWORK_ALLOWANCE_MS, MAX_ACCOUNTS, normalizeUsername, OWNER_DELETE_GRACE_MS, pinOf, SEAT_SQL } from './accounts.ts';
 import type { Env } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -13,7 +13,7 @@ const RECOVERY_CODE_TTL_MS = 15 * 60 * 1000;
 const MAX_PENDING_REQUESTS = 20;
 const PBKDF2_ITERATIONS = 100_000;
 
-function json(body: unknown, init: ResponseInit = {}, extra: Record<string, string> = {}): Response {
+export function json(body: unknown, init: ResponseInit = {}, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     ...init,
     headers: { ...JSON_HEADERS, ...extra, ...(init.headers ?? {}) },
@@ -24,7 +24,7 @@ function bytesToHex(bytes: Uint8Array): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function randomHex(bytes = 24): string {
+export function randomHex(bytes = 24): string {
   const buf = new Uint8Array(bytes);
   crypto.getRandomValues(buf);
   return bytesToHex(buf);
@@ -49,7 +49,7 @@ function sameConstantTime(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function hmacHex(secret: string, message: string): Promise<string> {
+export async function hmacHex(secret: string, message: string): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message));
@@ -67,7 +67,7 @@ async function pbkdf2Hex(password: string, salt: string, pepper: string, iterati
   return bytesToHex(new Uint8Array(bits));
 }
 
-function validSecret(value: unknown, min = 16, max = 512): value is string {
+export function validSecret(value: unknown, min = 16, max = 512): value is string {
   return typeof value === 'string' && value.length >= min && value.length <= max;
 }
 
@@ -80,7 +80,7 @@ async function isOwner(env: Env, userId: string): Promise<boolean> {
   return Boolean(row);
 }
 
-function sanitizeAvatarUrl(raw: unknown): string | null {
+export function sanitizeAvatarUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 512 || /[\x00-\x1f\x7f]/.test(trimmed)) return null;
@@ -256,7 +256,7 @@ export async function serverPrejoin(request: Request, env: Env, now: number): Pr
   const [meta, boot, countRow] = await Promise.all([
     env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`).first<{ name: string | null; avatar_key: string | null }>().catch(() => null),
     env.DB.prepare('SELECT server_id, join_policy FROM server_bootstrap WHERE id = 1').first<{ server_id: string; join_policy: string }>().catch(() => null),
-    env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE lifecycle != 'DELETED'`).first<{ cnt: number }>(),
+    env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE ${SEAT_SQL}`).first<{ cnt: number }>(),
   ]);
 
   let inviteValid = false;
@@ -347,7 +347,7 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
 
   const [meta, countRow, migRow] = await Promise.all([
     env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`).first<{ name: string | null; avatar_key: string | null }>().catch(() => null),
-    env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE lifecycle != 'DELETED'`).first<{ cnt: number }>(),
+    env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE ${SEAT_SQL}`).first<{ cnt: number }>(),
     env.DB.prepare('SELECT migrated_to_url FROM server_bootstrap WHERE id = 1').first<{ migrated_to_url: string | null }>().catch(() => null),
   ]);
   const memberCount = Number(countRow?.cnt ?? 0);
@@ -405,9 +405,8 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
   }
   const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
 
-  const [boot, countRow, active, existing] = await Promise.all([
+  const [boot, active, existing] = await Promise.all([
     env.DB.prepare('SELECT join_policy FROM server_bootstrap WHERE id = 1').first<{ join_policy: string }>().catch(() => null),
-    env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE lifecycle != 'DELETED'`).first<{ cnt: number }>(),
     env.DB.prepare(`SELECT 1 AS ok FROM server_memberships WHERE device_id = ? AND status = 'ACTIVE'`).bind(deviceId).first<{ ok: number }>(),
     env.DB.prepare(`SELECT request_id, credential_hash FROM membership_requests WHERE device_id = ? AND status = 'PENDING' AND expires_at > ?`)
       .bind(deviceId, now)
@@ -417,7 +416,7 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
   if (active) return json({ error: 'already_member' }, { status: 409 });
   // طلب معلّق لجهاز آخر بنفس المعرّف لا يُستبدل: من يعرف المعرّف وحده لا يأخذ طلب غيره
   if (existing && existing.credential_hash !== credentialHash) return json({ error: 'request_exists' }, { status: 409 });
-  if (Number(countRow?.cnt ?? 0) >= MAX_ACCOUNTS) return json({ error: 'limit_reached' }, { status: 409 });
+  // الخادم الممتلئ لا يمنع الطلب: الراجع لحسابه لا يأخذ مقعدًا جديدًا. السقف يُفحص عند إنشاء الحساب.
 
   await env.DB.prepare(`UPDATE membership_requests SET status = 'EXPIRED' WHERE status = 'PENDING' AND expires_at <= ?`).bind(now).run();
   if (!existing) {
@@ -456,8 +455,8 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
       .run();
     if ((consumed.meta.changes ?? 0) === 1) {
       const admitted = await admitMember(env, now, requestId, 'invite_auto');
-      if (admitted.ok) return json({ status: 'APPROVED', requestId, requestSecret, userId: admitted.userId, memberToken: admitted.memberToken });
-      // تعذّر الإنشاء (السقف مثلًا): يبقى طلبًا ينتظر المالك، والاستخدام يُعاد
+      if (admitted.ok) return json({ status: 'APPROVED', requestId, requestSecret, memberToken: admitted.memberToken });
+      // تعذّر القبول (سباق مع قرار المالك): يبقى الطلب كما هو، والاستخدام يُعاد
       await env.DB.prepare('UPDATE server_invites SET uses = uses - 1 WHERE token_hash = ? AND uses > 0').bind(inviteHash).run();
     }
   }
@@ -471,15 +470,14 @@ function boundedText(value: unknown, max: number): string | null {
   return text ? [...text].slice(0, max).join('') : null;
 }
 
-type Admission = { ok: true; userId: string; memberToken: string } | { ok: false; error: string };
+type Admission = { ok: true; memberToken: string } | { ok: false; error: string };
 
 /**
- * يقبل طلبًا معلّقًا: يحجزه ذريًا، ثم يُنشئ حساب صاحبه، ويعتمد جهازه **لهذا الحساب وحده**
- * بإثبات الجهاز المسجّل في الطلب نفسه، ويربط العضوية بالحساب. لا ثقة تُنسخ من أجهزة أخرى.
- * `linkUserId` (قرار المالك وحده): عضو موجود أعاد التثبيت أو غيّر جهازه يعود إلى حسابه ومكتبته
- * بدل حساب جديد فارغ. الجهاز يُعتمد لذلك الحساب وحده، ولا تُمس أجهزته الأخرى.
+ * يقبل طلبًا معلّقًا: يُدخل **الجهاز** للخادم فقط، بإثبات الجهاز المسجّل في الطلب نفسه.
+ * لا حساب يُنشأ ولا ثقة تُمنح لأي حساب: بعد القبول يختار العضو بنفسه «حساب جديد» (واحد لكل قبول)
+ * أو «كنت هنا من قبل» فيرجع لحسابه بكلمة سره أو رمزه، أو بتأكيد المالك لحساب بلا رمز.
  */
-async function admitMember(env: Env, now: number, requestId: string, approvedBy: string, linkUserId: string | null = null): Promise<Admission> {
+async function admitMember(env: Env, now: number, requestId: string, approvedBy: string): Promise<Admission> {
   const claimed = await env.DB.prepare(
     `UPDATE membership_requests SET status = 'ADMITTING', decided_by = ?, decided_at = ?
       WHERE request_id = ? AND status = 'PENDING' AND expires_at > ? AND credential_hash IS NOT NULL`,
@@ -487,73 +485,26 @@ async function admitMember(env: Env, now: number, requestId: string, approvedBy:
     .bind(approvedBy, now, requestId, now)
     .run();
   if ((claimed.meta.changes ?? 0) !== 1) return { ok: false, error: 'already_processed' };
-  const req = await env.DB.prepare(
-    'SELECT device_id, credential_hash, display_name, avatar_data, bio FROM membership_requests WHERE request_id = ?',
-  )
+  const req = await env.DB.prepare('SELECT device_id, credential_hash FROM membership_requests WHERE request_id = ?')
     .bind(requestId)
-    .first<{ device_id: string; credential_hash: string; display_name: string; avatar_data: string | null; bio: string | null }>();
-  const release = () => env.DB.prepare(`UPDATE membership_requests SET status = 'PENDING', decided_by = NULL, decided_at = NULL WHERE request_id = ?`).bind(requestId).run();
+    .first<{ device_id: string; credential_hash: string }>();
   if (!req) return { ok: false, error: 'already_processed' };
-
-  if (linkUserId) {
-    const target = await env.DB.prepare(
-      `SELECT 1 AS ok FROM accounts WHERE user_id = ? AND lifecycle = 'ACTIVE' AND suspended_at IS NULL`,
-    )
-      .bind(linkUserId)
-      .first<{ ok: number }>();
-    if (!target) {
-      await release();
-      return { ok: false, error: 'unknown_account' };
-    }
-    return finishAdmission(env, now, requestId, approvedBy, req, linkUserId);
-  }
-
-  let created: Awaited<ReturnType<typeof createAccount>> | null = null;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    created = await createAccount(env, now, {
-      username: `m_${randomHex(5)}`,
-      displayName: req.display_name,
-      avatarKey: sanitizeAvatarUrl(req.avatar_data),
-    });
-    if (created.ok || created.error !== 'username_taken') break;
-  }
-  if (!created?.ok) {
-    await release();
-    return { ok: false, error: created?.error ?? 'create_failed' };
-  }
-  return finishAdmission(env, now, requestId, approvedBy, req, created.account.userId);
-}
-
-async function finishAdmission(
-  env: Env,
-  now: number,
-  requestId: string,
-  approvedBy: string,
-  req: { device_id: string; credential_hash: string },
-  userId: string,
-): Promise<Admission> {
   const memberToken = randomHex(24);
   const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-       VALUES (?, ?, ?, ?, ?, NULL)
-       ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash,
-         last_used_at = excluded.last_used_at, revoked_at = NULL, pin_grant_hash = NULL`,
-    ).bind(req.device_id, userId, req.credential_hash, now, now),
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash, account_allowance)
+       VALUES (?, NULL, ?, 'ACTIVE', ?, ?, NULL, ?, 1)
+       ON CONFLICT(device_id) DO UPDATE SET user_id = NULL, member_token_hash = excluded.member_token_hash, status = 'ACTIVE',
+         approved_by = excluded.approved_by, ended_at = NULL, credential_hash = excluded.credential_hash, account_allowance = 1`,
+    ).bind(req.device_id, memberTokenHash, approvedBy, now, req.credential_hash),
     env.DB.prepare(
-      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
-       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL)
-       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash,
-         status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
-    ).bind(req.device_id, userId, memberTokenHash, approvedBy, now),
-    env.DB.prepare(
-      `UPDATE membership_requests SET status = 'APPROVED', user_id = ?, member_token_hash = ?, member_token_plain_once = ?
+      `UPDATE membership_requests SET status = 'APPROVED', member_token_hash = ?, member_token_plain_once = ?
         WHERE request_id = ? AND status = 'ADMITTING'`,
-    ).bind(userId, memberTokenHash, memberToken, requestId),
+    ).bind(memberTokenHash, memberToken, requestId),
   ]);
   await bumpInfoRev(env);
-  return { ok: true, userId, memberToken };
+  return { ok: true, memberToken };
 }
 
 export async function cancelMembershipRequest(request: Request, env: Env): Promise<Response> {
@@ -635,12 +586,11 @@ export async function decideMembershipRequest(request: Request, env: Env, decide
     return json({ ok: true, status: 'REJECTED' });
   }
 
-  const linkUserId = typeof body?.['linkUserId'] === 'string' && body['linkUserId'] ? body['linkUserId'] : null;
-  const admitted = await admitMember(env, now, requestId, deciderUserId, linkUserId);
+  const admitted = await admitMember(env, now, requestId, deciderUserId);
   if (!admitted.ok) {
     return json({ error: admitted.error }, { status: 409 });
   }
-  return json({ ok: true, status: 'APPROVED', userId: admitted.userId });
+  return json({ ok: true, status: 'APPROVED' });
 }
 
 // ───────────────────────── 4. Multi-Device Kick / End Membership (All Devices Revoked!) ─────────────────────────
@@ -658,14 +608,18 @@ export async function endMemberMembership(request: Request, env: Env, ownerUserI
   const rev = Number(revRow?.rev ?? 1);
 
   // Atomic multi-device revocation:
-  // 1) Mark account DELETED + bump rev so all syncing peers remove them immediately
+  // 1) Account → PENDING_DELETE (purged after the owner's 1-hour grace) + bump rev
   // 2) End ALL server_memberships bound to this userId or exclusively to their devices
   // 3) Reject any pending membership_requests from their devices
   // 4) Revoke ALL trusted_devices rows for this member across all phones/desktops
   // 5) Delete ALL notify_devices rows for this member
   // 6) Revoke ALL trust_relationships & trust_recovery_codes involving this member
   await env.DB.batch([
-    env.DB.prepare(`UPDATE accounts SET lifecycle = 'DELETED', deleted_at = ?, rev = ? WHERE user_id = ?`).bind(now, rev, targetUserId),
+    // الحساب يُحذف بعد ساعة كأي حذف من المالك (يتراجع عنه بـ/v1/admin/undelete)، والأجهزة تُفصل فورًا
+    env.DB.prepare(
+      `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, delete_requested_by = ?, purge_after = ?, rev = ?
+        WHERE user_id = ? AND lifecycle IN ('ACTIVE', 'ARCHIVED')`,
+    ).bind(now, ownerUserId, now + OWNER_DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS, rev, targetUserId),
     env.DB.prepare(
       `UPDATE server_memberships SET status = 'ENDED', ended_at = ?
         WHERE user_id = ?

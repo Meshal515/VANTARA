@@ -307,8 +307,10 @@ describe('حماية Bootstrap، وSnapshot، والانضمام، وطرد ال
     expect(status1.res.status).toBe(200);
     expect(status1.json.status).toBe('APPROVED');
     expect(typeof status1.json.memberToken).toBe('string');
-    // موافقتان متزامنتان لا تُنشئان حسابين
-    expect(typeof status1.json.userId).toBe('string');
+    // القبول يُدخل الجهاز وحده: لا حساب ينشأ، وموافقتان لا تمنحان حصتين
+    expect(status1.json.userId ?? null).toBeNull();
+    const membership = await env.DB.prepare("SELECT account_allowance AS n, user_id FROM server_memberships WHERE device_id = 'guest-device-0001'").first<{ n: number; user_id: string | null }>();
+    expect(membership).toMatchObject({ n: 1, user_id: null });
     const approvedRows = await env.DB.prepare("SELECT COUNT(*) AS n FROM membership_requests WHERE status = 'APPROVED'").first<{ n: number }>();
     expect(approvedRows?.n).toBe(1);
 
@@ -383,14 +385,20 @@ describe('حماية Bootstrap، وSnapshot، والانضمام، وطرد ال
       body: { ...memberDevice, displayName: 'عضو عادي', inviteToken: inv.json.token },
     });
     expect(joined.json.status).toBe('APPROVED');
-    const memberId = joined.json.userId as string;
+    // بعد القبول ينشئ العضو حسابه بنفسه من الجهاز المقبول
+    const created = await req(env, '/v1/membership/account', {
+      headers: { 'x-vantara-server-member': `${memberDevice.deviceId}:${joined.json.memberToken}` },
+      body: { deviceCredential: memberDevice.deviceCredential, displayName: 'عضو عادي' },
+    });
+    expect(created.res.status).toBe(200);
+    const memberId = created.json.userId as string;
 
     const pendingJoin = await req(env, '/v1/membership/request', {
       body: { deviceId: 'guest-pending-0002', deviceCredential: 'guest-pending-cred-00000002', displayName: 'ضيف منتظر' },
     });
     expect(pendingJoin.json.status).toBe('PENDING');
 
-    // القبول الفوري أنشأ حساب العضو واعتمد جهازه له وحده
+    // الحساب الجديد معتمد لجهاز العضو وحده
     const memberSess = await req(env, '/v1/session', { body: { userId: memberId, ...memberDevice } });
     expect(memberSess.res.status).toBe(200);
     const memberTokenJwt = memberSess.json.token as string;

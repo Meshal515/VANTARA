@@ -54,6 +54,9 @@ class FakeStatement implements D1PreparedStatement {
       return (row ? ({ ok: 1 } as T) : null);
     }
 
+    // لا حساب مؤرشف في هذه البوابة
+    if (this.#sql.includes("lifecycle = 'ARCHIVED'")) return null;
+
     // لا PIN في هذه الحسابات: إصدار الجلسة كما كان
     if (this.#sql.includes('FROM account_pins')) return null;
 

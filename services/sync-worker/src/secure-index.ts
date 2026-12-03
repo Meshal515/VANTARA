@@ -48,6 +48,7 @@ import {
   verifyPassword,
 } from './residency.ts';
 import { evaluateVersionGate } from './version-gate.ts';
+import { archiveAccount, claimAccount, claimStatus, createMemberAccount, decideAccountClaim, listAccountClaims, restoreArchived, returnableAccounts } from './member-return.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -207,48 +208,72 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     .bind(deviceId, userId, credentialHash)
     .first<{ ok: number }>();
 
+  // «كنت في هذا الخادم من قبل»: جهاز عضو يدخل حسابه القديم برمزه هو (كلمة السر أو PIN).
+  // الرمز مسؤولية صاحبه: لا تأكيد من المالك يغني عنه. حساب بلا أي رمز يرجع عبر /v1/membership/claim.
+  let pinVerified = false;
   if (!trusted) {
-    // Check server membership + active account BEFORE allowing password-based trust on a new device!
-    // Never reveal account existence (404) or membership details to untrusted/revoked devices.
-    const membershipRow = await env.DB.prepare(`SELECT status FROM server_memberships WHERE device_id = ?`)
+    // لا يُكشف وجود الحساب ولا العضوية لجهاز غير عضو
+    const membershipRow = await env.DB.prepare(`SELECT status, credential_hash FROM server_memberships WHERE device_id = ?`)
       .bind(deviceId)
-      .first<{ status: string }>()
+      .first<{ status: string; credential_hash: string | null }>()
       .catch(() => null);
     const bootstrapped = await env.DB.prepare('SELECT 1 AS ok FROM server_bootstrap WHERE id = 1')
       .first<{ ok: number }>()
       .catch(() => null);
-    const isActiveMember = membershipRow?.status === 'ACTIVE' || (!bootstrapped && membershipRow?.status !== 'ENDED');
+    const activeMember = membershipRow?.status === 'ACTIVE';
+    // العضوية مربوطة ببرهان الجهاز المقبول: معرّف جهاز عضو وحده لا يفتح محاولة رمز من جهاز آخر
+    const memberProven = activeMember && (membershipRow?.credential_hash == null || membershipRow.credential_hash === credentialHash);
+    const legacyOpen = !bootstrapped && membershipRow?.status !== 'ENDED';
 
-    if (isActiveMember) {
-      const activeAcc = await env.DB.prepare(
-        `SELECT 1 AS ok FROM accounts WHERE user_id = ? AND lifecycle = 'ACTIVE' AND suspended_at IS NULL`,
+    if (memberProven || (legacyOpen && !activeMember)) {
+      const account = await env.DB.prepare(
+        `SELECT lifecycle FROM accounts WHERE user_id = ? AND lifecycle IN ('ACTIVE', 'ARCHIVED') AND suspended_at IS NULL`,
       )
         .bind(userId)
-        .first<{ ok: number }>()
+        .first<{ lifecycle: string }>()
         .catch(() => null);
-      const passwordEnabled = activeAcc ? await hasPassword(env, userId).catch(() => false) : false;
+      const passwordEnabled = account ? await hasPassword(env, userId).catch(() => false) : false;
+      const accountPin = account && memberProven && !passwordEnabled ? await pinOf(env, userId) : null;
+      let proven = false;
       if (passwordEnabled) {
         if (body?.['password'] !== undefined) {
           const pwCheck = await verifyPassword(env, userId, body['password'], now);
           if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
-          await env.DB.prepare(
-            `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-             VALUES (?, ?, ?, ?, ?, NULL)
-             ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL`,
-          )
-            .bind(deviceId, userId, credentialHash, now, now)
-            .run();
-          if (membershipRow?.status === 'ACTIVE') {
-            await bindMemberDeviceUser(env, deviceId, userId);
-          }
-          trusted = { ok: 1 };
-        } else if (membershipRow?.status === 'ACTIVE') {
+          proven = true;
+        } else if (memberProven) {
           return json({ error: 'password_required' }, { status: 401 });
         }
+      } else if (accountPin) {
+        if (body?.['pin'] === undefined) return json({ error: 'pin_required', digits: accountPin.digits }, { status: 401 });
+        const check = await checkPin(env, userId, body['pin'], now);
+        if (!check.ok) return json(check, { status: check.error === 'pin_locked' ? 429 : 401 });
+        proven = pinVerified = true;
+      } else if (account && memberProven) {
+        return json({ error: 'claim_required' }, { status: 409 });
+      }
+      if (proven && account) {
+        // الرجوع يعيد المؤرشف للنشاط، بشرط مقعد شاغر (المؤرشف خارج حد العشرة)
+        if (account.lifecycle === 'ARCHIVED' && !(await restoreArchived(env, userId, now))) {
+          return json({ error: 'limit_reached' }, { status: 409 });
+        }
+        await env.DB.prepare(
+          `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+           VALUES (?, ?, ?, ?, ?, NULL)
+           ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL`,
+        )
+          .bind(deviceId, userId, credentialHash, now, now)
+          .run();
+        if (activeMember) await bindMemberDeviceUser(env, deviceId, userId);
+        trusted = { ok: 1 };
       }
     }
   }
   if (!trusted) return json({ error: 'device_untrusted' }, { status: 401 });
+  // جهاز معتمد لحساب مؤرشف: صاحبه يرجع منه مباشرة، بشرط مقعد شاغر
+  const archived = await env.DB.prepare(`SELECT 1 AS ok FROM accounts WHERE user_id = ? AND lifecycle = 'ARCHIVED' AND suspended_at IS NULL`)
+    .bind(userId)
+    .first<{ ok: number }>();
+  if (archived && !(await restoreArchived(env, userId, now))) return json({ error: 'limit_reached' }, { status: 409 });
 
   const account = await env.DB.prepare(
     `SELECT a.user_id, a.username, p.display_name
@@ -274,7 +299,9 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
   let pinGrant: string | undefined;
   const pin = await pinOf(env, userId);
   if (pin) {
-    if (body?.['pin'] !== undefined) {
+    if (pinVerified) {
+      pinGrant = await grantPin(env, deviceId, userId);
+    } else if (body?.['pin'] !== undefined) {
       const check = await checkPin(env, userId, body['pin'], now);
       if (!check.ok) return json(check, { status: check.error === 'pin_locked' ? 429 : 401 });
       pinGrant = await grantPin(env, deviceId, userId);
@@ -500,6 +527,23 @@ export default {
         const response = await membershipRequestStatus(request, env, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
+      // بعد القبول: حساب جديد، أو «كنت هنا من قبل» (member-return.ts)
+      if (path === '/v1/membership/accounts' && request.method === 'GET') {
+        const response = await returnableAccounts(request, env);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/membership/account' && request.method === 'POST') {
+        const response = await createMemberAccount(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/membership/claim' && request.method === 'POST') {
+        const response = await claimAccount(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/membership/claim' && request.method === 'GET') {
+        const response = await claimStatus(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
       if (path === '/v1/trust/recover' && request.method === 'POST') {
         const response = await consumeTrustRecoveryCode(request, env, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
@@ -602,6 +646,18 @@ export default {
       }
       if (path === '/v1/membership/decide' && request.method === 'POST') {
         const response = await decideMembershipRequest(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/membership/claims' && request.method === 'GET') {
+        const response = await listAccountClaims(env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/membership/claims/decide' && request.method === 'POST') {
+        const response = await decideAccountClaim(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/accounts/archive' && request.method === 'POST') {
+        const response = await archiveAccount(request, env, claims.userId, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/admin/end-membership' && request.method === 'POST') {

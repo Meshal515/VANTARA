@@ -12,7 +12,7 @@
  */
 
 import { commitAtNextRevision } from './index.ts';
-import { DELETE_GRACE_MS, DELETE_NETWORK_ALLOWANCE_MS, lifecycleOf } from './accounts.ts';
+import { DELETE_NETWORK_ALLOWANCE_MS, lifecycleOf, OWNER_DELETE_GRACE_MS } from './accounts.ts';
 import type { Env } from './types.ts';
 import { collectorPolicy, isCollectorMode, setCollectorPolicy } from './collector-policy.ts';
 
@@ -149,16 +149,31 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
     return reply({ ok: true });
   }
   if (path === '/v1/admin/delete') {
-    if (t.state.lifecycle !== 'ACTIVE') return reply({ error: 'not_active', state: t.state.lifecycle }, 409);
-    const purgeAfter = now + DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS;
+    // نشط أو مؤرشف: يُحذف بعد ساعة، والمالك يتراجع خلالها (/v1/admin/undelete)
+    if (t.state.lifecycle !== 'ACTIVE' && t.state.lifecycle !== 'ARCHIVED') return reply({ error: 'not_active', state: t.state.lifecycle }, 409);
+    const purgeAfter = now + OWNER_DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS;
     await commitAtNextRevision(env, now, [], (rev) => [
       env.DB.prepare(
         `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, delete_requested_by = ?, purge_after = ?, rev = ?
-          WHERE user_id = ? AND lifecycle = 'ACTIVE'`,
+          WHERE user_id = ? AND lifecycle IN ('ACTIVE', 'ARCHIVED')`,
       ).bind(now, ownerId, purgeAfter, rev, t.userId),
       env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(t.userId),
     ]);
     return reply({ ok: true, state: 'PENDING_DELETE', purgeAfter });
+  }
+  if (path === '/v1/admin/undelete') {
+    // يعود كما كان: المؤرشف يبقى مؤرشفًا (archived_at محفوظ)
+    if (t.state.lifecycle !== 'PENDING_DELETE') return reply({ error: 'not_pending', state: t.state.lifecycle }, 409);
+    await commitAtNextRevision(env, now, [], (rev) => [
+      env.DB.prepare(
+        `UPDATE accounts SET lifecycle = CASE WHEN archived_at IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END,
+                delete_requested_at = NULL, delete_requested_by = NULL, purge_after = NULL, rev = ?
+          WHERE user_id = ? AND lifecycle = 'PENDING_DELETE' AND purge_after > ?`,
+      ).bind(rev, t.userId, now),
+    ]);
+    const after = await lifecycleOf(env, t.userId);
+    if (after?.lifecycle === 'PENDING_DELETE' || after?.lifecycle === 'DELETED') return reply({ error: 'grace_over', state: after.lifecycle }, 409);
+    return reply({ ok: true, state: after?.lifecycle ?? null });
   }
   return reply({ error: 'not_found' }, 404);
 }
