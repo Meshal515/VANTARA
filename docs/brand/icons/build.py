@@ -163,6 +163,39 @@ def addons():
     return unary_union([rect(a, a, b, b, br=r), rect(a, c2, b, d, tr=r), rect(c2, c2, d, d, tl=r), piece])
 
 
+# ═══ دفعة 04: أيقونات الإعدادات ═══
+def lock():
+    body = rect(4.2, 10.6, 19.8, 21.4, R, R, R, R)
+    leg = 10.6 - GAP
+    shackle = line([(7.6, leg)] + arcpts(12, 7.2, 4.4, 180, 360)[1:-1] + [(16.4, leg)], 2.2)
+    hole = unary_union([circle(12, 15.2, 1.7), rect(11.1, 15.2, 12.9, 18.4, .6, .6, .6, .6)])
+    return unary_union([body.difference(hole), shackle])
+
+
+def palette():
+    blob = circle(12, 12, 9.6)
+    thumb = circle(16.2, 16.6, 2.6)
+    dots = unary_union([circle(7.4, 11.4, 1.55), circle(9.6, 7.2, 1.55), circle(14.4, 7.2, 1.55)])
+    return blob.difference(thumb).difference(dots)
+
+
+def sync():
+    a1 = line(arcpts(12, 12, 8.0, 205, 330, 32), W)
+    a2 = line(arcpts(12, 12, 8.0, 25, 150, 32), W)
+    h1 = rpoly([(21.4, 6.2, .5), (21.0, 12.2, .5), (15.6, 9.6, .5)])
+    h2 = rpoly([(2.6, 17.8, .5), (3.0, 11.8, .5), (8.4, 14.4, .5)])
+    return unary_union([a1, a2, h1, h2])
+
+
+def info():
+    slot = rect(10.8, 10.4, 13.2, 17.4, 1.2, 1.2, 1.2, 1.2)
+    return circle(12, 12, 9.6).difference(slot).difference(circle(12, 7.4, 1.5))
+
+
+def shield():
+    return rpoly([(12, 2.2, 1.2), (20.2, 5.2, R), (20.2, 11.4, 4.0), (12, 21.8, 2.0), (3.8, 11.4, 4.0), (3.8, 5.2, R)])
+
+
 ICONS = {
     'grid': ('الأقسام', grid, 'owner'), 'friends': ('الأصدقاء', friends, 'owner'), 'library': ('المكتبة', library, 'owner'),
     'user': ('الحساب', user, 'new'), 'anime': ('الأنمي', anime, 'new'), 'manga': ('المانجا', manga, 'new'),
@@ -170,6 +203,8 @@ ICONS = {
     'sliders': ('الإعدادات', sliders, 'new'),
     'clock': ('لاحقًا', clock, 'new'), 'history': ('السجل', history, 'new'), 'chart': ('الإحصائيات', chart, 'new'),
     'spark': ('التوصيات', spark, 'new'), 'addons': ('الإضافات', addons, 'new'),
+    'lock': ('الخصوصية', lock, 'b04'), 'palette': ('المظهر', palette, 'b04'), 'sync': ('المزامنة', sync, 'b04'),
+    'info': ('عن التطبيق', info, 'b04'), 'shield': ('الأمان', shield, 'b04'),
 }
 
 
