@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VANTARA — لوحة الإنشاء</title>
+<style>
+  @font-face { font-family: 'Ref Arabic'; src: url('../../../apps/web/fonts/NotoSansArabic.var.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Ref Latin'; src: url('../../../apps/web/fonts/Inter-Latin.var.woff2') format('woff2'); font-weight: 100 900; }
+  :root {
+    --bg: #000; --plate: #0d0d0d; --line: #262626; --dim: #6b6b6b; --text: #ededed; --mute: #9a9a9a;
+    --mark: #f2f2f2; --guide: #ff5a3c; --guide2: #3cc8ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 'Ref Arabic', 'Ref Latin', sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 48px 32px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; font-weight: 800; }
+  .lead { color: var(--mute); margin: 0 0 40px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 20px; margin: 0 0 4px; font-weight: 750; }
+  h2 + p { color: var(--mute); margin: 0 0 20px; max-width: 70ch; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .plate { background: var(--plate); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .plate h3 { font-size: 14px; margin: 0 0 12px; font-weight: 700; }
+  .plate figcaption, .note { color: var(--mute); font-size: 13px; margin-top: 10px; }
+  svg { display: block; width: 100%; height: auto; }
+  .num { font-family: 'Ref Latin', sans-serif; font-variant-numeric: tabular-nums; }
+  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .vs > div { text-align: center; }
+  .vs small { color: var(--mute); display: block; margin-top: 6px; font-size: 12px; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--mute); }
+  .tag.new { color: #000; background: var(--mark); border-color: var(--mark); }
+  .wide { grid-column: 1 / -1; }
+  .names { display: flex; gap: 48px; justify-content: center; align-items: baseline; flex-wrap: wrap; padding: 18px 0 6px; }
+  .names span { font-size: 64px; line-height: 1; font-weight: 800; letter-spacing: 0; }
+  .names .lat { font-family: 'Ref Latin'; }
+  .names .ar { font-family: 'Ref Arabic'; }
+  .names b { color: var(--guide); font-weight: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>لوحة الإنشاء</h1>
+  <p class="lead">قواعد هندسية مستخرجة من الشعار F، قبل أي تصميم. الأحمر خطوط القياس، والأزرق المرجع الحالي للمقارنة. التفاصيل في <code>ENGINEERING.ar.md</code>.</p>
+
+  <!-- ═════ 0. الثوابت ═════ -->
+  <section>
+    <h2>0. الثوابت من الشعار</h2>
+    <p>كل قاعدة في الهوية تعود إلى أحد هذه القياسات.</p>
+    <div class="grid">
+      <figure class="plate" style="margin:0">
+        <h3>زاوية فانتارا θ = 32.5°</h3>
+        <svg viewBox="0 0 840 840" aria-label="الشعار مع خطوط الزاوية">
+          <image href="../logo/vantara-F-mono.svg" width="840" height="840" opacity=".92"/>
+          <g stroke="var(--guide)" stroke-width="3" fill="none">
+            <line x1="35.7" y1="230" x2="401" y2="800"/>
+            <line x1="659.4" y1="420" x2="419.5" y2="800"/>
+            <line x1="410" y1="800" x2="410" y2="560" stroke-dasharray="10 8" opacity=".7"/>
+            <path d="M410 640 A160 160 0 0 0 324 665" />
+            <path d="M410 640 A160 160 0 0 1 496 665" />
+          </g>
+          <text x="300" y="625" fill="var(--guide)" font-size="34" font-family="Ref Latin" text-anchor="middle">32.5°</text>
+          <text x="520" y="625" fill="var(--guide)" font-size="34" font-family="Ref Latin" text-anchor="middle">32.5°</text>
+        </svg>
+        <figcaption>ميل الذراعين متناظر: فتحة <span class="num">65°</span>.</figcaption>
+      </figure>
+
+      <figure class="plate" style="margin:0">
+        <h3>النحافة والركن غير المتساوي</h3>
+        <svg viewBox="0 0 400 400">
+          <!-- ذراع مبسطة: 179 في الأعلى ← 158 في الأسفل، مُصغّرة -->
+          <path d="M70 60 H190 Q215 60 222 82 L300 340 H195 Z" fill="var(--mark)"/>
+          <path d="M70 60 h8" stroke="var(--guide)" stroke-width="0"/>
+          <g stroke="var(--guide)" stroke-width="2" fill="none">
+            <line x1="70" y1="40" x2="222" y2="40"/><line x1="70" y1="34" x2="70" y2="46"/><line x1="222" y1="34" x2="222" y2="46"/>
+            <line x1="195" y1="362" x2="300" y2="362"/><line x1="195" y1="356" x2="195" y2="368"/><line x1="300" y1="356" x2="300" y2="368"/>
+            <circle cx="203" cy="76" r="26" stroke-dasharray="4 4"/>
+            <circle cx="72" cy="62" r="9" stroke-dasharray="3 3"/>
+          </g>
+          <text x="146" y="28" fill="var(--guide)" font-size="15" font-family="Ref Latin" text-anchor="middle">179</text>
+          <text x="248" y="388" fill="var(--guide)" font-size="15" font-family="Ref Latin" text-anchor="middle">158  (−12%)</text>
+          <text x="262" y="78" fill="var(--guide)" font-size="14">ركن كبير</text>
+          <text x="56" y="100" fill="var(--guide)" font-size="14" text-anchor="middle">صغير</text>
+        </svg>
+        <figcaption>مخطط مبسّط بالنِّسب المقاسة، لا رسم دقيق للشعار.</figcaption>
+      </figure>
+
+      <figure class="plate" style="margin:0">
+        <h3>الإيقاع المشترك للاسمين</h3>
+        <div class="names">
+          <span class="lat">V<b>A</b>NT<b>A</b>R<b>A</b></span>
+          <span class="ar">ف<b>ا</b>نت<b>ا</b>ر<b>ا</b></span>
+        </div>
+        <figcaption>ثلاث A وثلاث ألفات في المواضع نفسها. الحروف هنا بالخطين الحاليين للمقارنة فقط.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ═════ 1. الأيقونات ═════ -->
+  <section>
+    <h2>1. شبكة الأيقونات</h2>
+    <p>لوحة <span class="num">24</span>، منطقة حية <span class="num">20</span>، أربعة خطوط مفاتيح، وإحداثيات على مضاعفات <span class="num">0.25</span>.</p>
+    <div class="grid">
+      <figure class="plate wide" style="margin:0">
+        <h3>الشبكة وخطوط المفاتيح</h3>
+        <svg viewBox="-1 -1 26 26" style="max-width:520px;margin:auto">
+          <defs><pattern id="g" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#1d1d1d" stroke-width=".04"/></pattern></defs>
+          <rect width="24" height="24" fill="url(#g)" stroke="#333" stroke-width=".06"/>
+          <rect x="2" y="2" width="20" height="20" fill="none" stroke="#444" stroke-width=".06" stroke-dasharray=".3 .2"/>
+          <g fill="none" stroke-width=".07">
+            <circle cx="12" cy="12" r="10" stroke="var(--guide2)"/>
+            <rect x="3" y="3" width="18" height="18" rx="2" stroke="var(--guide)"/>
+            <rect x="4" y="2" width="16" height="20" rx="2" stroke="#9a9a9a"/>
+            <rect x="2" y="4" width="20" height="16" rx="2" stroke="#9a9a9a" stroke-dasharray=".4 .25"/>
+          </g>
+          <g font-size=".75" font-family="Ref Latin" fill="#777" text-anchor="middle">
+            <text x="12" y="-.2">24</text><text x="12" y="1.75">2 · safe</text>
+          </g>
+        </svg>
+        <figcaption>الأزرق: دائرة <span class="num">20</span> · الأحمر: مربع <span class="num">18</span> · الرمادي: طولي <span class="num">16×20</span> وعرضي <span class="num">20×16</span>.</figcaption>
+      </figure>
+
+      <figure class="plate" style="margin:0">
+        <h3>الشيفرون: 45° الشائعة ← 65° فانتارا</h3>
+        <div class="vs">
+          <div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--guide2)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5.5 6.5 6.5L9 18.5"/></svg>
+            <small>الحالي · فتحة <span class="num">90°</span></small>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--mark)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8.25 7.75 15 12l-6.75 4.25"/></svg>
+            <small>θ · فتحة <span class="num">65°</span></small>
+          </div>
+        </div>
+        <figcaption>الشيفرون يصير V صغيرة مُدارة. هذا أوضح فرق عن المكتبات الجاهزة.</figcaption>
+      </figure>
+
+      <figure class="plate" style="margin:0">
+        <h3>مثلث التشغيل: 60° ← 65°</h3>
+        <div class="vs">
+          <div>
+            <svg viewBox="0 0 24 24" fill="var(--guide2)" stroke="var(--guide2)" stroke-width="1.5" stroke-linejoin="round"><path d="M7 5 18.5 12 7 19Z"/></svg>
+            <small>متساوي الأضلاع تقريبًا</small>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" fill="var(--mark)" stroke="var(--mark)" stroke-width="1.5" stroke-linejoin="round"><path d="M8 5v14l11-7Z"/></svg>
+            <small>رأس <span class="num">65°</span> · قاعدة <span class="num">57.5°</span></small>
+          </div>
+        </div>
+        <figcaption>النقاط: <span class="num">(8,5) (8,19) (19,12)</span>، أركان مدوّرة بـ<span class="num">1.5</span>.</figcaption>
+      </figure>
+
+      <figure class="plate" style="margin:0">
+        <h3>علامة الصح بـθ ومكمّلتها</h3>
+        <div class="vs">
+          <div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--guide2)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>
+            <small>الحالي · <span class="num">45°</span></small>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--mark)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5.25 13.25 9.75 16.25 16.75 5.25"/></svg>
+            <small>الطويل <span class="num">32.5°</span> عن العمود</small>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="plate" style="margin:0">
+        <h3>Outline و Solid بالصورة الظلية نفسها</h3>
+        <div class="vs">
+          <div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--mark)" stroke-width="1.75" stroke-linejoin="round"><path d="M7 3.75h10a1.25 1.25 0 0 1 1.25 1.25v15l-6.25-4-6.25 4V5A1.25 1.25 0 0 1 7 3.75Z"/></svg>
+            <small>عادي</small>
+          </div>
+          <div>
+            <svg viewBox="0 0 24 24" fill="var(--mark)" stroke="var(--mark)" stroke-width="1.75" stroke-linejoin="round"><path d="M7 3.75h10a1.25 1.25 0 0 1 1.25 1.25v15l-6.25-4-6.25 4V5A1.25 1.25 0 0 1 7 3.75Z"/></svg>
+            <small>مفعَّل</small>
+          </div>
+        </div>
+        <figcaption>Solid = المسار نفسه بتعبئة وخط معًا، فلا يقفز الحجم عند التبديل.</figcaption>
+      </figure>
+
+      <figure class="plate" style="margin:0">
+        <h3>السماكة بالحجم البصري</h3>
+        <svg viewBox="0 0 280 90">
+          <g fill="none" stroke="var(--mark)" stroke-linecap="round" stroke-linejoin="round">
+            <svg x="0" y="20" width="16" height="16" viewBox="0 0 24 24" stroke-width="2.25"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+            <svg x="50" y="18" width="20" height="20" viewBox="0 0 24 24" stroke-width="2.1"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+            <svg x="110" y="16" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.75"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+            <svg x="180" y="12" width="32" height="32" viewBox="0 0 24 24" stroke-width="1.5"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+          </g>
+          <g font-family="Ref Latin" font-size="11" fill="#9a9a9a" text-anchor="middle">
+            <text x="8" y="66">16 · 1.5</text><text x="60" y="66">20 · 1.75</text><text x="122" y="66">24 · 1.75</text><text x="196" y="66">32 · 2</text>
+          </g>
+        </svg>
+        <figcaption>السماكة الظاهرة بالبكسل، لا بوحدات اللوحة. كل حجم يُرسم له، لا يُكبَّر رقميًا.</figcaption>
+      </figure>
+
+      <figure class="plate" style="margin:0">
+        <h3>أيقونة الشعار المبسّطة <span class="tag new">جديدة</span></h3>
+        <div class="vs">
+          <div><img src="../logo/vantara-F-mono.svg" width="16" height="16" alt="" style="display:block;margin:10px auto"><small>الشعار الكامل بـ<span class="num">16px</span>: الفك يختفي</small></div>
+          <div><img src="../logo/vantara-F-mono.svg" width="96" height="96" alt="" style="display:block;margin:auto;opacity:.35"><small>تُرسم نسخة بكتل أقل وفك أوسع</small></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ═════ 2. الخط العربي ═════ -->
+  <section>
+    <h2>2. الخط العربي: الأبعاد وقواعد الإنشاء</h2>
+    <p>لوحة <span class="num">1000</span>. الرسوم هنا مخططات إنشاء لاختبار القواعد، لا حروف نهائية.</p>
+    <div class="grid">
+      <figure class="plate wide" style="margin:0">
+        <h3>خطوط الأبعاد</h3>
+        <svg viewBox="-470 -1000 1720 1460" style="max-width:860px;margin:auto">
+          <g stroke="#2c2c2c" stroke-width="3">
+            <line x1="-20" x2="1250" y1="-950" y2="-950"/>
+            <line x1="-20" x2="1250" y1="-800" y2="-800"/>
+            <line x1="-20" x2="1250" y1="-700" y2="-700" stroke="var(--guide)"/>
+            <line x1="-20" x2="1250" y1="-290" y2="-290" stroke="var(--guide2)"/>
+            <line x1="-20" x2="1250" y1="0" y2="0" stroke="#bbb"/>
+            <line x1="-20" x2="1250" y1="300" y2="300"/>
+            <line x1="-20" x2="1250" y1="400" y2="400"/>
+          </g>
+          <g font-family="Ref Arabic" font-size="40" fill="#888" text-anchor="end" direction="ltr">
+            <text x="-40" y="-938">950 · صعود</text><text x="-40" y="-788">800 · النقاط العليا</text>
+            <text x="-40" y="-688" fill="var(--guide)">700 · الألف</text>
+            <text x="-40" y="-278" fill="var(--guide2)">290 · الأسنان</text>
+            <text x="-40" y="12" fill="#ddd">0 · القاعدة</text>
+            <text x="-40" y="312">−300 · النزول</text><text x="-40" y="412">−400 · نزول السطر</text>
+          </g>
+          <!-- ألف: قطع θ في الأعلى صاعد نحو اليسار، ونحافة 12% نحو القاعدة -->
+          <path d="M1060 0 L1157 0 L1170 -700 L1060 -770 Z" fill="var(--mark)"/>
+          <!-- سن مرجعي -->
+          <rect x="860" y="-290" width="100" height="290" rx="10" fill="#555"/>
+          <!-- ذيل بمنحنى عنق، يضيق نحو الطرف -->
+          <path d="M760 -290 C760 -120 700 60 520 200 C440 262 360 290 300 300 L300 262 C380 246 470 200 560 110 C650 20 660 -120 660 -290 Z" fill="var(--mark)"/>
+          <!-- النقطة: متوازي أضلاع بـθ -->
+          <path d="M540 -420 L630 -420 L687 -510 L597 -510 Z" fill="var(--mark)"/>
+          <!-- قياس θ على رأس الألف -->
+          <g stroke="var(--guide)" stroke-width="4" fill="none">
+            <line x1="1040" y1="-700" x2="1200" y2="-700" stroke-dasharray="12 10"/>
+          </g>
+          <text x="1190" y="-760" fill="var(--guide)" font-family="Ref Latin" font-size="34">θ</text>
+        </svg>
+        <figcaption>من اليمين: ألف مقطوعة الرأس بـθ وتضيق نحو القاعدة · سن مرجعي · نقطة متوازي أضلاع بـθ · ذيل بمنحنى العنق يضيق نحو طرفه (مع النقطة يُقرأ زايًا).</figcaption>
+      </figure>
+
+      <figure class="plate" style="margin:0">
+        <h3>النقطة: التوقيع الأكثر تكرارًا</h3>
+        <svg viewBox="0 0 300 120">
+          <g transform="translate(20 20)"><path d="M40 0 L80 40 L40 80 L0 40Z" fill="var(--guide2)"/></g>
+          <g transform="translate(120 20)"><circle cx="40" cy="40" r="38" fill="var(--guide2)"/></g>
+          <g transform="translate(210 20)"><path d="M0 80 H60 L111 0 H51 Z" fill="var(--mark)" transform="scale(.8)"/></g>
+          <g font-size="12" fill="#9a9a9a" text-anchor="middle"><text x="60" y="116">معين تقليدي</text><text x="160" y="116">دائرة</text><text x="248" y="116" fill="#ededed">فانتارا θ</text></g>
+        </svg>
+        <figcaption>تظهر النقطة في 15 حرفًا من 28، أي آلاف المرات في كل شاشة.</figcaption>
+      </figure>
+
+      <figure class="plate" style="margin:0">
+        <h3>ما تحتاجه الواجهة فعليًا</h3>
+        <svg viewBox="0 0 300 170">
+          <g font-family="Ref Arabic" font-size="14" fill="#cfcfcf">
+            <text x="300" y="16" text-anchor="end" direction="ltr">ا</text><rect x="50" y="4" width="190" height="16" rx="3" fill="var(--mark)"/><text x="0" y="17" direction="ltr" font-family="Ref Latin">13,282</text>
+            <text x="300" y="46" text-anchor="end" direction="ltr">ل</text><rect x="83" y="34" width="157" height="16" rx="3" fill="var(--mark)" opacity=".8"/><text x="0" y="47" direction="ltr" font-family="Ref Latin">11,006</text>
+            <text x="300" y="76" text-anchor="end" direction="ltr">م</text><rect x="153" y="64" width="87" height="16" rx="3" fill="var(--mark)" opacity=".65"/><text x="0" y="77" direction="ltr" font-family="Ref Latin">6,102</text>
+            <text x="300" y="112" text-anchor="end" direction="ltr" fill="var(--guide)">الشدّة</text><rect x="229" y="100" width="11" height="16" rx="3" fill="var(--guide)"/><text x="0" y="113" direction="ltr" font-family="Ref Latin">773</text>
+            <text x="300" y="146" text-anchor="end" direction="ltr" fill="var(--guide)">التنوين</text><rect x="234" y="134" width="6" height="16" rx="3" fill="var(--guide)"/><text x="0" y="147" direction="ltr" font-family="Ref Latin">449</text>
+          </g>
+        </svg>
+        <figcaption>من <span class="num">92,407</span> حرفًا في نصوص الواجهة. الحركات إلزامية من المرحلة الأولى. نحو <span class="num">215</span> رسمًا للعرض.</figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+</body>
+</html>
