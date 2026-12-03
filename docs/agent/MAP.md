@@ -519,7 +519,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `source-verification.js` ~250L — exports: verificationMessage, nativeVerificationPlugin, isSourceChallenge, createSourceVerification, verifySourceDomains — tests: source-verification-ledger.test.js, source-verification-replay.test.js, source-verification.test.js
 - `start-memory.js` ~50L — ذاكرة بدء التشغيل على هذا الجهاز: كم استغرق التورنت حتى أول إطار، حسب صفاته (الترميز، — exports: FAIL_MS, startFeatures, rememberStart, knownStart — tests: server-sheet.test.js
 - `storage-relief.js` ~50L — تخزين الجهاز الصغير (localStorage) ممتلئ: الكاش يُفسح لما يحفظه المستخدم قبل أن يُقال له شيء. — exports: DISPOSABLE, storageReport, relieveStorage, saveWithRelief — tests: storage-relief.test.js
-- `sync.js` ~2.1kL — عميل المزامنة. — exports: clientVersionHeaders, createSync — tests: client-auth.test.ts, failure.test.js, follow-time.test.js, session-pin-stability.test.js +6
+- `sync.js` ~2.2kL — عميل المزامنة. — exports: clientVersionHeaders, createSync — tests: client-auth.test.ts, failure.test.js, follow-time.test.js, session-pin-stability.test.js +6
 - `tasks.js` ~250L — جدولة العمل الخلفي. — exports: PRIORITY, createScheduler, createInFlight, createGenerations — tests: tasks.test.js
 - `toast.js` ~100L — التنبيه الجانبي داخل التطبيق. — exports: showToast
 - `translate-batch.js` ~350L — Bounded metadata/thumbnail queue; decoded page images stay in the native pipeline. — exports: MAX_TEXT_BATCH_WAIT_MS, DEFAULT_TEXT_BATCH_LIMITS, estimateSourceTokens, MAX_CHUNK_WAIT_MS, createTextBatcher — tests: translate-batch.test.js

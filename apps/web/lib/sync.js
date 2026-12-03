@@ -449,6 +449,18 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   // The old local cache has one owner. Never relabel its queue by changing auth.
   // Other accounts use the existing account-scoped IDB/native recovery copies.
   const writeLocalCache = (key, value) => !localMode && (!serverId || serverId === 'ngm-main') && dataOwner && dataOwner === localCacheOwner ? writeJson(key, value) : false;
+  /**
+   * نسخة الطابور المتينة المتزامنة لكل حساب. مالك الذاكرة القديمة على الخادم الرئيسي يكتب `vantara.queue` كما كان،
+   * وغيره (خادم شخصي، حساب ثانٍ، حساب محلي) يكتب مفتاحًا مقصورًا عليه. كان غير المالك بلا نسخة متزامنة، فكل عملية
+   * `requireDurable` (الإعدادات، وقت القراءة قبل حفظ الموضع) تُرفض عنده دائمًا.
+   */
+  const scopedQueueKey = (ownerId = dataOwner) => { const k = storeKeyFor(ownerId); return k ? `${QUEUE_KEY}:${k}` : null; };
+  const writeDurableQueue = (ops) => {
+    if (!dataOwner) return false;
+    if (!localMode && (!serverId || serverId === 'ngm-main') && dataOwner === localCacheOwner) return writeJson(QUEUE_KEY, ops);
+    const key = scopedQueueKey();
+    return key ? writeJson(key, ops) : false;
+  };
   const writeLegacyUser = () => {
     if (!localMode && (!serverId || serverId === 'ngm-main') && (localOwnerTagged || user?.userId === localCacheOwner)) writeJson(USER_KEY, user);
   };
@@ -509,7 +521,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       localOwnerTagged = true;
     }
     if (saved?.mirror && Number.isSafeInteger(saved.cursor) && saved.cursor >= 0) { mirror = saved.mirror; cursor = saved.cursor; }
-    if (Array.isArray(pending?.ops)) queue = pending.ops;
+    // ما حُفظ متزامنًا ولم يلحق بالنسخة الدائمة (إغلاق مفاجئ بعد الحفظ) يُدمج: لا عملية مقبولة تضيع
+    const scoped = readJson(`${QUEUE_KEY}:${storageOwner}`, null);
+    const restored = Array.isArray(pending?.ops) ? [...pending.ops] : [];
+    if (Array.isArray(scoped)) {
+      const known = new Set(restored.map((op) => op?.opId));
+      for (const op of scoped) if (op?.opId && !known.has(op.opId)) restored.push(op);
+    }
+    if (Array.isArray(pending?.ops) || restored.length) queue = restored;
     if (Array.isArray(pending?.quarantine)) quarantine = pending.quarantine.slice(-MAX_QUARANTINE);
     refreshOverlay();
   };
@@ -579,7 +598,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   let queueSaveVersion = 0;
   const persistQueue = (alreadySavedLocally = false) => {
     refreshOverlay();
-    const localSaved = alreadySavedLocally || writeLocalCache(QUEUE_KEY, queue);
+    const localSaved = alreadySavedLocally || writeDurableQueue(queue);
     durable = localSaved;
     const version = ++queueSaveVersion;
     const generation = sessionGeneration;
@@ -1247,7 +1266,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (user?.userId && dataOwner !== user.userId) throw Object.assign(new Error('stale_session'), { stale: true });
     const existing = queue.find((op) => op.opId === opId);
     if (existing) {
-      if (requireDurable && !writeLocalCache(QUEUE_KEY, queue)) {
+      if (requireDurable && !writeDurableQueue(queue)) {
         durable = false;
         throw new Error('تعذّر حفظ العملية محليًا');
       }
@@ -1269,7 +1288,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       if (!candidate.some(entry => entry.opId === opId)) {
         throw Object.assign(new Error('طابور المزامنة ممتلئ؛ لم تُحفظ العملية الجديدة. أعد المحاولة بعد المزامنة.'), { code: 'QUEUE_CAPACITY_EXCEEDED' });
       }
-      if (!writeLocalCache(QUEUE_KEY, candidate)) {
+      if (!writeDurableQueue(candidate)) {
         durable = false;
         throw new Error('تعذّر حفظ العملية محليًا');
       }

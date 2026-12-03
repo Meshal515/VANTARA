@@ -973,3 +973,24 @@ describe('server features', () => {
     expect(JSON.parse(storage.getItem('vantara.sync.features'))).toEqual(['position.set']);
   });
 });
+
+describe('durable writes on a personal server', () => {
+  it('a strict write is saved for an account outside the old shared cache, and survives a restart', async () => {
+    storage.setItem('vantara.session.v1:s2', JSON.stringify({ token: 'tok', user: { userId: 'u2', username: 'u2' }, savedAt: 1 }));
+    globalThis.localStorage = storage;
+    globalThis.fetch = vi.fn(async () => jsonResponse({ error: 'offline' }, 503));
+    const { createSync } = await import('./sync.js');
+    const first = createSync({ baseUrl: 'https://sync.test', serverId: 's2' });
+    live.push(first);
+    await first.ready?.catch?.(() => {});
+    await first.enqueue('settings.patch', { fields: { a: 1 } }, { opId: 'strict-on-s2', requireDurable: true });
+    expect(first.pendingWrites).toBe(1);
+    expect(storage.getItem('vantara.queue')).toBeNull(); // the old shared cache is never relabelled
+    first.dispose?.();
+    vi.resetModules();
+    const again = (await import('./sync.js')).createSync({ baseUrl: 'https://sync.test', serverId: 's2' });
+    live.push(again);
+    await again.ready?.catch?.(() => {});
+    await vi.waitFor(() => expect(again.pendingWrites).toBe(1));
+  });
+});
