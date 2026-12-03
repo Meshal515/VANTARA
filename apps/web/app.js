@@ -24,7 +24,7 @@ import { appVersion, endpoints, setEndpoints, syncConfigured } from './lib/confi
 import { screenAccounts } from './screens/accounts.js';
 import { canManageDangerZone } from './lib/identity.js';
 import { pinPad } from './screens/pin-pad.js';
-import { screenCatalog, screenExtReader, screenFrame, screenWork } from './screens/sources.js';
+import { screenCatalog, screenExtReader, screenWork } from './screens/sources.js';
 import { frameIdFromLink } from './lib/frame.js';
 import { createPhoneNotify, notificationLinkTarget, phoneWanted } from './lib/phone-notify.js';
 import { isAvailable as enginePresent } from './lib/extension-engine.js';

@@ -10,7 +10,7 @@
  */
 
 import { downloads } from '../lib/downloads/index.js';
-import { ACTIVE_STATES, ERROR_LABEL, STATES, STATE_LABEL, countText, localCinemaSeasons, localWork, matchesNumberList, numberLabel, onDeviceWorks, parseNumberList, pickUnits, queueSummary, setWorkGroup, unitLabel } from '../lib/downloads/model.js';
+import { ACTIVE_STATES, ERROR_LABEL, STATES, STATE_LABEL, countText, localCinemaSeasons, localWork, numberLabel, onDeviceWorks, queueSummary, setWorkGroup, unitLabel } from '../lib/downloads/model.js';
 import { canonicalRefOf } from '../lib/manga-alias-store.js';
 // مرجعا العمل الواحد بعد الدمج بطاقة واحدة في «على الجهاز» (DLX1)
 setWorkGroup((ref) => (String(ref).startsWith('ext:') ? canonicalRefOf(ref) : ref));

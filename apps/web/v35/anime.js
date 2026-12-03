@@ -80,7 +80,6 @@ const writeJson = (key, value) => {
     // تخزين ممتلئ أو ممنوع: يبقى للجلسة
   }
 };
-const pad2 = (n) => String(n).padStart(2, '0');
 
 /** يضيف أنمي لـ«قائمتي» من خارج صفحته (رفيق): إضافة فقط، لا تبديل. */
 export function addToAnimeList(m) {

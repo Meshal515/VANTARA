@@ -24,8 +24,6 @@ export { eventId };
  * يصدّق الجهاز: يحكم من معرّف المصدر نفسه (lib/source-policy.js)، فالإنجليزي والمختلط ومصدر جهاز آخر لا يدخل.
  */
 const publicMangaSource = (id: unknown) => typeof id === 'string' && tierFromId(id) === ARABIC;
-/** نفس الحكم في SQL على عنصر من مصفوفة sources: بلا `#` ولا `@`، ومدمج (بلا نقطة) أو حزمة `extension.ar.`. */
-const PUBLIC_SOURCE_SQL = (x: string) => `(${x} NOT LIKE '%#%' AND ${x} NOT LIKE '%@%' AND (instr(${x},'.')=0 OR ${x} LIKE '%.extension.ar.%'))`;
 
 export interface UpdatesEnv {
   DB: D1Database;
@@ -77,10 +75,6 @@ interface Mark {
   season: number | null;
   number: number;
 }
-
-/** حدث جديد على خط أساس قديم: وقت نشر حديث موثوق لأول مشاهدة. */
-/** أكبر دفعة بلا تواريخ تُعدّ إصدارًا حقيقيًا؛ ما فوقها لحاق مصدر أكمل. */
-const BURST = 3;
 /** شهادة قائمة Latest تُقبل لنافذة قريبة فقط: «تحدّث منذ أمس» لا يُكتب «الآن». */
 const LISTED_WINDOW = 3 * 3_600_000;
 

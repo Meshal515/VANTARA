@@ -52,23 +52,7 @@ export function createSyncSession(ctx) {
     }
     return touched;
   }
-
   // ‹3› stateful statements in between stay in sync.js
-  /**
-   * يعيد بناء المرآة من الصفر بلا لمس الطابور.
-   *
-   * كان `reset` واحدًا يمسح الطابور أيضًا، ويُنادى عند `reset: true` من الخادم
-   * (استعادة D1 من نسخة احتياطية). أي أن استعادةً على الخادم كانت تمسح كتابات
-   * المستخدم غير المرسلة — فقدٌ صامت لا علاقة له بسبب الاستعادة.
-   */
-  function resyncMirror() {
-    ctx.cursor = 0;
-    ctx.mirror = {};
-    ctx.landing = [];
-    ctx.valuesCache = new Map();
-    ctx.writeLocalCache(CURSOR_KEY, 0);
-    ctx.persistMirror();
-  }
 
   /**
    * Reconcile against the authoritative server, independent of the delta cursor.
