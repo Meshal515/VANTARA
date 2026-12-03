@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { featureSource } from '../../test-support/feature-source.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createDownloadManager } from './manager.js';
 import { createMangaDriver, sniffImageType } from './manga-driver.js';
@@ -810,7 +811,7 @@ describe('the downloads player gets the saved logo', () => {
     expect(await dlArtDataUrl(store, 'anime:1', 'banner')).toBeNull();
   });
   it('playItem passes logo, banner and cover to the native player', () => {
-    const src = dlReadSource(new URL('../../v35/downloads.js', import.meta.url), 'utf8');
+    const src = featureSource(new URL('../../v35/downloads.js', import.meta.url));
     const play = src.slice(src.indexOf('async function playItem'), src.indexOf('function confirmDelete'));
     expect(play).toContain("saved('logo', item.work.logo)");
     expect(play).toContain('...(logo ? { logo } : {})');

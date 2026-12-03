@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { featureSource } from '../test-support/feature-source.js';
 import { describe, expect, it } from 'vitest';
 import { reconcileCardNodes } from './card-reconcile.js';
 
@@ -31,7 +32,7 @@ describe('manga cards across source updates', () => {
 });
 
 describe('a card blocked after it appeared (AF2)', () => {
-  const shell = readFileSync(new URL('./shell.js', import.meta.url), 'utf8');
+  const shell = featureSource(new URL('./shell.js', import.meta.url));
   const css = readFileSync(new URL('./manga.css', import.meta.url), 'utf8');
   it('keeps its slot hidden instead of removing it, so the grid does not jump', () => {
     const line = shell.split('\n').find((l) => l.includes('rated.adult'));

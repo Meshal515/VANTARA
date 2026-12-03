@@ -4,9 +4,10 @@
  * يستخرج nearViewport وsweepDetached من shell.js كما هما ويشغّلهما على مراقب مُحاكى.
  */
 import { readFileSync } from 'node:fs';
+import { featureSource } from '../test-support/feature-source.js';
 import { expect, it } from 'vitest';
 
-const source = readFileSync(new URL('./shell.js', import.meta.url), 'utf8');
+const source = featureSource(new URL('./shell.js', import.meta.url));
 const pick = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
 
 it('cards whose cover was requested before they joined the page still get their cover', async () => {

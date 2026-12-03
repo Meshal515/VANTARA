@@ -1,0 +1,96 @@
+// Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
+// Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { describeNotification, notificationData } from '../../lib/notifications.js';
+import { frameIdFromLink } from '../../lib/frame.js';
+
+export function createNotifications(ctx) {
+  const { deps, openWork, showPage, sync, workFromRef } = ctx;
+  // live: currentPage, majlis, state, together
+
+  // ───────────────────────── الإشعارات ─────────────────────────
+  // سطرٌ واحد لكل إشعار: وجه المرسل، «مشعل أرسل لك فريم»، ومتى. والغلاف في
+  // الطرف الآخر يقول عن أي عمل بلا كلام زائد.
+
+  const nameOf = (userId) =>
+    sync.rows('profiles', (p) => p.user_id === userId)[0]?.display_name ||
+    sync.rows('accounts', (a) => a.user_id === userId)[0]?.username ||
+    'صديق';
+
+  const personOf = (userId) => ({
+    userId,
+    displayName: nameOf(userId),
+    avatarKey: sync.rows('profiles', (p) => p.user_id === userId)[0]?.avatar_key ?? null,
+  });
+
+  const KIND_ICON = { MESSAGE: 'send', NEW_UNIT: 'book', FRAME: 'camera', RECOMMENDATION: 'spark', COMMENT_REPLY: 'edit', REACTION: 'heart', FRIEND_ACTIVITY: 'activity', SYSTEM: 'info', TOGETHER: 'users' };
+
+  function notificationCopy(row) {
+    const frameId = frameIdFromLink(row.link);
+    const frame = frameId ? sync.rows('frames', (f) => f.id === frameId)[0] : null;
+    const work = row.series_ref ? sync.rows('works', (x) => x.series_ref === row.series_ref)[0] : null;
+    switch (row.kind) {
+      case 'MESSAGE': {
+        const told = describeNotification(row, nameOf(row.actor_id));
+        const n = Number(notificationData(row)?.n) || 1;
+        return { text: n > 1 ? `أرسل ${n} رسائل: ${told.body}` : `كتب: ${told.body}`, cover: null, open: () => void deps.go({ name: 'majlis' }) };
+      }
+      case 'NEW_UNIT': {
+        const told = describeNotification(row);
+        return {
+          system: true,
+          face: told.image,
+          text: `${told.body} من`,
+          title: told.title,
+          cover: null,
+          open: () => row.series_ref && void openWork(workFromRef(row.series_ref, told.title, told.image)),
+        };
+      }
+      case 'FRAME':
+        return {
+          text: frame?.broadcast ? 'شارك فريمًا مع الجميع' : 'أرسل لك فريم',
+          cover: frame?.cover_url ?? null,
+          open: () => void deps.go({ name: 'frame', id: frameId }),
+        };
+      case 'RECOMMENDATION':
+        return {
+          text: 'رشّح لك',
+          title: work?.title ?? row.body ?? null,
+          cover: work?.cover_url ?? null,
+          open: () => {
+            ctx.majlis.markSeen('rec', String(row.id).split(':')[0]);
+            if (row.series_ref) void openWork(workFromRef(row.series_ref, work?.title ?? row.body, work?.cover_url));
+          },
+        };
+      case 'REACTION':
+        if (String(row.link ?? '').startsWith('vantara://majlis/')) {
+          const kind = row.link.split('/')[3];
+          const noun = { frame: 'فريمك', rec: 'ترشيحك', activity: 'نشاطك' }[kind] ?? 'رسالتك';
+          return { text: `تفاعل ${row.body ?? ''} مع ${noun}`, cover: null, open: () => showPage('majlis') };
+        }
+        return { text: 'تفاعل مع تعليقك', cover: work?.cover_url ?? null };
+      case 'COMMENT_REPLY':
+        return { text: 'ردّ على تعليقك', cover: work?.cover_url ?? null };
+      case 'TOGETHER': {
+        const code = /#together=([A-Z0-9]{6})/.exec(row.link ?? '')?.[1] ?? null;
+        const invite = code ? sync.rows('together_invites', (x) => x.code === code)[0] : null;
+        // الدعوة قد تصل قبل صفها بالمزامنة: نوعها من مرجع العمل (الأنمي والسينما لهما بادئة)
+        const reading = invite ? invite.kind === 'manga' : !/^(anime|cinema):/.test(row.series_ref ?? '');
+        return {
+          text: `يدعوك ${reading ? 'تقرأ' : 'تشاهد'} معه`,
+          title: row.body ?? null,
+          cover: work?.cover_url ?? null,
+          open: () => code && ctx.together.joinByCode(code, invite),
+        };
+      }
+      case 'FRIEND_ACTIVITY':
+        return { text: row.body || 'عنده جديد', cover: work?.cover_url ?? null };
+      default:
+        return { text: row.body || 'تنبيه', cover: null, system: true };
+    }
+  }
+
+  // ‹2› stateful statements in between stay in shell.js
+  const notificationsVisible = () => ctx.currentPage() === 'notifications' || (ctx.currentPage() === 'majlis' && ctx.state.socialTab === 'notifications');
+
+  return { KIND_ICON, nameOf, notificationCopy, notificationsVisible, personOf };
+}

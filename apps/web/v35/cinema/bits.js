@@ -1,0 +1,136 @@
+// Extracted from cinema.js (createCinema) by tools/agent/module-split.mjs factory.
+// Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { glyph } from '../icons.js';
+import { TYPE_AR, displayTitle, resolveWork } from '../../lib/cinema-meta.js';
+import { isRemovedAny } from '../../lib/removed-works.js';
+
+export function createCinemaBits(ctx) {
+  const { el, openWork, rememberType, runtimeAr } = ctx;
+  // live: state, types
+
+  // ───────────── قطع صغيرة ─────────────
+
+  /**
+   * الشاشة الكبيرة تأخذ نسخة أوضح من الصورة (Metahub: ‏small 480، ‏medium 1280، ‏large
+   * الأصل حتى 4K). تنبيه: large ليست دائمًا نفس لقطة medium (Carrie وSpider-Man
+   * لقطتان مختلفتان)، فلا تُعرض medium ثم تُستبدل — يتغيّر المشهد أمام العين. اللوحة
+   * العريضة تطلب large مباشرة صورةً واحدة، وتنزل إلى medium إن فشلت. الملصق بمقاسه المتوسط.
+   */
+  const bigScreen = () => globalThis.matchMedia?.('(min-width: 700px)').matches === true;
+
+  const sharpPoster = (src) => (src && bigScreen() ? src.replace(/(metahub\.space\/poster)\/small\//, '$1/medium/') : src);
+
+  const sharpBackground = (src, force = false) => (src && (force || bigScreen()) ? src.replace(/(metahub\.space\/background)\/(?:small|medium)\//, '$1/large/') : src);
+
+  function image(src, cls = 'cn-img', { eager = false, fallback = null, hero = false, sharp = false } = {}) {
+    src = sharpPoster(src);
+    // بدائل بالترتيب (مثل لقطة الحلقة: الأصلية ← 780 ← خلفية العمل): الأولى هنا، والباقي بعدها
+    const more = Array.isArray(fallback) ? fallback.slice(1).filter(Boolean) : [];
+    fallback = sharpPoster(Array.isArray(fallback) ? fallback[0] ?? null : fallback);
+    // الأصل الكبير للّوحات العريضة وحدها (البانر وصفحة العمل)، لا لكل بطاقة صغيرة.
+    // sharp: لوحة تقصّ الصورة وتكبّرها حتى على الجوال (البانر البديل) فتحتاج الأصل دائمًا
+    const sharper = hero ? sharpBackground(src, sharp) : src;
+    // الأصل غير متاح: المقاس المعتاد قبل البديل
+    if (sharper !== src) fallback = src;
+    const first = sharper;
+    const img = new Image();
+    img.alt = '';
+    img.className = cls;
+    img.decoding = 'async';
+    if (!eager) img.loading = 'lazy';
+    img.onload = () => img.classList.add('loaded');
+    img.onerror = () => {
+      // تعثّر شبكة عابر: محاولة ثانية واحدة قبل البديل (الشعار والخلفية خصوصًا)
+      if (first && !img.dataset.retried && img.src === new URL(first, location.href).href) {
+        img.dataset.retried = '1';
+        setTimeout(() => {
+          img.src = first;
+        }, 1200);
+        return;
+      }
+      // صورة الحلقة غير موجودة بعد: خلفية العمل بدل مربع فارغ
+      if (fallback && img.src !== new URL(fallback, location.href).href) img.src = fallback;
+      else if (more.length) img.src = more.shift();
+      else img.classList.add('failed');
+    };
+    if (first) img.src = first;
+    return img;
+  }
+
+  // ‹2› stateful statements in between stay in cinema.js
+  const text = (tag, cls, value, dir = 'auto') => {
+    const n = el(tag, cls, value);
+    n.dir = dir;
+    return n;
+  };
+
+  /** شعار العنوان الرسمي إن وُجد، وإلا العنوان نصًا. */
+  function titleMark(m, cls) {
+    const box = el('div', `cn-mark ${cls}`);
+    const name = text('h2', 'cn-mark-text', displayTitle(m));
+    box.append(name);
+    if (m.logo) {
+      const logo = image(m.logo, 'cn-mark-logo', { eager: true });
+      logo.alt = displayTitle(m);
+      logo.onload = () => {
+        logo.classList.add('loaded');
+        box.classList.add('has-logo');
+      };
+      box.prepend(logo);
+    }
+    return box;
+  }
+
+  /** نجمة IMDb ورقمها: الشيء الوحيد الملوّن في السطر. */
+  function imdb(rating) {
+    const s = el('span', 'cn-imdb');
+    s.innerHTML = `<b>IMDb</b><span>${rating.toFixed(1)}</span>`;
+    return s;
+  }
+
+  const facts = (m, { runtime = false } = {}) => {
+    const line = el('div', 'cn-facts');
+    for (const f of [TYPE_AR[m.type], m.year, runtime ? runtimeAr(m.runtime) : null]) if (f) line.append(el('span', null, String(f)));
+    if (m.rating) line.append(imdb(m.rating));
+    return line;
+  };
+
+  function emptyBox(icon, title, body) {
+    const box = el('div', 'cn-empty');
+    box.innerHTML = glyph(icon, { size: 26 });
+    box.append(el('h3', null, title), el('p', null, body));
+    return box;
+  }
+
+  /** يبدأ جلب التفاصيل مع أول لمسة، فتفتح الصفحة جاهزة غالبًا. */
+  function prefetch(m) {
+    if (!m?.id) return undefined;
+    const known = m.type ?? ctx.types[m.id] ?? null;
+    // التفاصيل بالرقم وحده: النوع يُحسم من الردين والاسم (resolveWork)، لا من البطاقة. طلب نوع واحد
+    // يُرجع عملًا آخر بالرقم نفسه للنوع الخاطئ (Cyberpunk ← «I See Ice» 1938، Fight Club ← «NICK» 2002)
+    const key = String(m.id);
+    if (ctx.state.details.has(key)) return ctx.state.details.get(key);
+    const p = (async () => {
+      const { work, certain } = await resolveWork(m.id, { title: m.title ?? null, hint: known }).catch(() => ({ work: null, certain: false }));
+      if (work && certain) rememberType(work);
+      return work;
+    })().then((full) => {
+      if (!full) ctx.state.details.delete(key);
+      return full;
+    });
+    ctx.state.details.set(key, p);
+    return p;
+  }
+
+  // عمل حذفه المالك: بطاقته لا تُرسم في أي قائمة (أكمل المشاهدة، قائمتي، المحفوظ…)
+  const removed = (m) => isRemovedAny([`cinema:${m?.id}`, String(m?.id ?? '')]);
+
+  const opener = (node, m, opts) => {
+    if (removed(m)) { node.hidden = true; node.style.display = 'none'; return node; }
+    node.addEventListener('pointerdown', () => void prefetch(m), { passive: true });
+    node.onclick = () => void openWork(m, opts);
+    return node;
+  };
+
+  return { emptyBox, facts, image, opener, prefetch, removed, text, titleMark };
+}

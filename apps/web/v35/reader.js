@@ -1,4 +1,4 @@
-import { nativeFollowTime, setReaderTime, flushFollowTime, listenFollowForeground } from '../lib/follow-time.js';
+import { nativeFollowTime, setReaderTime, listenFollowForeground } from '../lib/follow-time.js';
 /**
  * القارئ الذكي.
  *
@@ -21,34 +21,26 @@ import { glyph, iconButton } from './icons.js';
 import { applyAppearance } from './appearance.js';
 import { readStructure } from './experience.js';
 import { countLabel } from './plural.js';
-import { AUTO_READ_RATIO, HISTORY_READ_RATIO, chapterKeyOf, isChapterRead, markChapter, positionFor, progressFor, shouldAutoMark } from './reading.js';
-import { editionRows, safeAlternates, sourceLabel, sourceRank } from './works.js';
-import {
-  PRIORITY,
-  chapterLabel,
-  chapterSequence,
-  chapterShort,
-  createScheduler,
-  createActiveClock,
-  loadSettings,
-  neighbors,
-  nextChapterPlan,
-  PAGES_TIMEOUT_MS,
-  withDeadline,
-  readRatio,
-  saveSettings,
-} from './reader-core.js';
-import { readNetwork } from '../lib/netpolicy.js';
-import { MAX_FRAME_PAGES, buildFramePayload } from '../lib/frame.js';
-import { openShareSheet } from './share.js';
-import { readerBridge } from './together.js';
+import { chapterKeyOf } from './reading.js';
+import { editionRows, safeAlternates, sourceLabel } from './works.js';
+import { PRIORITY, chapterLabel, chapterSequence, createScheduler, createActiveClock, loadSettings, neighbors, PAGES_TIMEOUT_MS, withDeadline } from './reader-core.js';
+import { MAX_FRAME_PAGES } from '../lib/frame.js';
 import { createFollower } from '../lib/together/follow.js';
-import { readingPosition, readingTop } from './reader-scroll.js';
 import { clampPan, clampSides, isDoubleTap, zoomAround } from './reader-zoom.js';
 import { createReaderTranslation } from './reader-translate.js';
 import { createTapRecognizer } from './tap-gesture.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 import { createStallRecorder } from './reader-stalls.js';
+import { createReaderTogether } from './reader/together.js';
+import { createReaderToolbar } from './reader/toolbar.js';
+import { createReaderChapter } from './reader/chapter.js';
+import { createReaderScroll } from './reader/scroll-progress.js';
+import { createReaderTouch } from './reader/touch.js';
+import { createReaderZoom } from './reader/zoom.js';
+import { createReaderFrame } from './reader/frame.js';
+import { createReaderMenu } from './reader/menu.js';
+import { createReaderScrollStalls } from './reader/scroll-stalls.js';
+import { createReaderActions } from './reader/actions.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -226,138 +218,81 @@ export function openSmartReader(deps, ctx) {
   let scrollReportFrame = 0;
   let scrollReportTimer = null;
   let lastScrollReport = -Infinity;
-  const following = () => hub?.session && !hub.session.room.isHost && (hub.session.room.info?.mode ?? hub.session.mode) === 'sync';
+  // Moved to reader/together.js (12 declarations; 16 stateful statements stay here in order). Created lazily.
+  var readerTogetherSection$;
+  function readerTogetherSection() {
+    return (readerTogetherSection$ ??= createReaderTogether({
+      get hub() { return hub; },
+      get followDestroyed() { return followDestroyed; }, set followDestroyed(v) { followDestroyed = v; },
+      get nativeForeground() { return nativeForeground; },
+      get settings() { return settings; },
+      get followAnchor() { return followAnchor; }, set followAnchor(v) { followAnchor = v; },
+      get scroll() { return scroll; },
+      get followFrame() { return followFrame; }, set followFrame(v) { followFrame = v; },
+      get follower() { return follower; },
+      get followLastAt() { return followLastAt; }, set followLastAt(v) { followLastAt = v; },
+      get followReceivedAt() { return followReceivedAt; }, set followReceivedAt(v) { followReceivedAt = v; },
+      get followStartedAt() { return followStartedAt; }, set followStartedAt(v) { followStartedAt = v; },
+      get jumpTo() { return jumpTo; },
+      get exited() { return exited; },
+      get tg() { return tg; }, set tg(v) { tg = v; },
+      get scrollReportFrame() { return scrollReportFrame; }, set scrollReportFrame(v) { scrollReportFrame = v; },
+      get lastScrollReport() { return lastScrollReport; }, set lastScrollReport(v) { lastScrollReport = v; },
+      get ref() { return ref; },
+      get pendingFollow() { return pendingFollow; }, set pendingFollow(v) { pendingFollow = v; },
+      get enterSegment() { return enterSegment; },
+      get loadingChapter() { return loadingChapter; },
+      get sequence() { return sequence; },
+      get openChapter() { return openChapter; },
+      get toast() { return toast; },
+      get q() { return q; },
+      get unmountStrip() { return unmountStrip; }, set unmountStrip(v) { unmountStrip = v; },
+    }));
+  }
+  function attachTogether() { return readerTogetherSection().attachTogether.apply(this, arguments); }
+  function followActive() { return readerTogetherSection().followActive.apply(this, arguments); }
+  function followScroll() { return readerTogetherSection().followScroll.apply(this, arguments); }
+  function following() { return readerTogetherSection().following.apply(this, arguments); }
+  function placeAt() { return readerTogetherSection().placeAt.apply(this, arguments); }
+  function reportScroll() { return readerTogetherSection().reportScroll.apply(this, arguments); }
+  function tgPage() { return readerTogetherSection().tgPage.apply(this, arguments); }
   // Buffer timestamped host positions so guests follow the same motion at a small fixed delay.
   const follower = createFollower();
   let followFrame = 0, followDestroyed = false, followReceivedAt = null, followLastAt = null, followStartedAt = null;
-  const followStats = { updates: 0, frames: 0, geometryReads: 0, firstFrameDelayMs: null, maxFrameGapMs: 0, settledMs: null };
-  const followActive = () => !followDestroyed && following() && document.visibilityState !== 'hidden' && nativeForeground && settings.mode !== 'paged';
-  function placeAt(position) {
-    const seg = followAnchor && segs.find(s => Number(s.row.number) === followAnchor.chapter);
-    if (!seg) return;
-    const target = readingTop(seg.frames, position, scroll.getBoundingClientRect().top, scroll.scrollTop);
-    followStats.geometryReads++;
-    if (target == null) return;
-    scroll.scrollTop = Math.max(0, Math.min(Math.max(0, scroll.scrollHeight - scroll.clientHeight), target));
-  }
-  function moveFollow() {
-    followFrame = 0;
-    if (!followActive() || !followAnchor) return;
-    const now = performance.now();
-    const shown = follower.position(now);
-    if (!shown) return;
-    if (followLastAt == null) followStats.firstFrameDelayMs = Math.max(0, now - (followReceivedAt ?? now));
-    else followStats.maxFrameGapMs = Math.max(followStats.maxFrameGapMs, now - followLastAt);
-    followLastAt = now;
-    followStats.frames++;
-    placeAt(shown.pos);
-    if (!shown.settled) followFrame = requestAnimationFrame(moveFollow);
-    else { followStats.settledMs = now - (followStartedAt ?? now); followLastAt = null; }
-  }
-  const followMotion = {
-    suspend() { cancelAnimationFrame(followFrame); followFrame = 0; followLastAt = null; },
-    update(immediate = false) {
-      if (!followActive() || !followAnchor) return;
-      if (immediate) placeAt(follower.position(performance.now())?.pos ?? followAnchor.position);
-      if (!followFrame) followFrame = requestAnimationFrame(moveFollow);
-    },
-    destroy() { this.suspend(); followDestroyed = true; follower.reset(); },
-    stats() { return { ...followStats }; },
-  };
-  function followScroll(position, immediate = false, at = null, chapter = Number(state.row?.number)) {
-    if (followDestroyed || !Number.isFinite(position)) return;
-    if (followAnchor?.chapter !== chapter) { followMotion.suspend(); follower.reset(); }
-    followAnchor = { chapter, position, at };
-    if (settings.mode === 'paged') { followMotion.suspend(); return jumpTo(Math.floor(position), !immediate); }
-    followReceivedAt = performance.now();
-    followStartedAt = followReceivedAt;
-    followStats.updates++;
-    const jumped = at == null ? (follower.reset(), true) : follower.push(at, position, followReceivedAt);
-    if ((immediate || jumped) && followActive()) placeAt(position);
-    followMotion.update();
-  }
+  // ‹2› reader/together.js: declarations that were here moved with the section above
   const followResize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
     if (followAnchor && followActive() && !followFrame) placeAt(follower.position(performance.now())?.pos ?? followAnchor.position);
     // Loading an image changes the host's fractional anchor even without scrolling.
     reportScroll();
   }) : null;
-  // اكتمال صورة يغيّر الموضع الكسري بلا تمرير: يُبلَّغ في الإطار التالي (والضيف يُعلن به جاهزيته)
-  function reportScroll() {
-    if (exited || !tg || !state.seg || scrollReportFrame) return;
-    scrollReportFrame = requestAnimationFrame(() => { scrollReportFrame = 0; lastScrollReport = performance.now(); if (state.seg) tgPage(state.seg, state.seg.current ?? 0); });
-  }
-  function attachTogether(session) {
-    if (tg || !session || session.media?.kind !== 'manga' || session.media.seriesRef !== ref) return;
-    tg = readerBridge(session, {
-      seriesRef: ref,
-      onFollow: ({ chapter, index, at }) => {
-        pendingFollow = { chapter, index, at };
-        const seg = segs.find(s => Number(s.row.number) === chapter);
-        if (seg) { enterSegment(seg); followScroll(index, false, at, chapter); }
-        else if (loadingChapter !== chapter) {
-          const row = sequence.find((r) => Number(r.number) === chapter);
-          if (row) void openChapter(row, { startAt: index });
-          else toast(`المضيف في الفصل ${chapter}، وما لقيناه عندك`);
-        }
-      },
-    });
-    const host = q('rdTogether');
-    host.hidden = false;
-    unmountStrip = hub.mountStrip(host);
-    if (state.seg) tgPage(state.seg, state.seg.current ?? 0);
-    else tg.preparing();
-  }
-  function tgPage(seg, index) {
-    if (!tg) return;
-    const viewportTop = scroll.getBoundingClientRect().top;
-    if (settings.mode !== 'paged') seg = segs.find(s => s.frames.at(-1)?.getBoundingClientRect().bottom > viewportTop) ?? segs.at(-1) ?? seg;
-    let position = settings.mode === 'paged' ? index : readingPosition(seg.frames, viewportTop);
-    // صفحة لم تُحمَّل بعد ارتفاعها مُخترع، فكسرها يقع على مشهد آخر عند الضيف ويضخّم أصغر
-    // تمرير. لكن السكوت عنها يجمّد الضيف حتى تُحمَّل ثم يقفز: نبلّغ بداية الصفحة بالضبط
-    // (لا تختلف بين جهازين)، والكسر يعود حين تكتمل الصورة.
-    if (settings.mode !== 'paged' && !seg.slots[Math.floor(position)]?.loaded) position = Math.floor(position);
-    tg?.page({ chapter: Number(seg.row.number), label: chapterLabel(seg.row), index: position, pages: seg.slots.length, source: seg.row.sourceId ?? null });
-  }
-
-  /**
-   * القراءة المتواصلة: الفصول قطعٌ متتالية في نفس التمرير (`segs`)، والفصل
-   * «الحالي» هو قطعة الصفحة الظاهرة. كل ما يخص الفصل (صفحاته، أبعد ما رأيت،
-   * العين، الإحصاء، وقت القراءة) يعيش في قطعته، و`state.row` وأخواتها تقرأ من
-   * القطعة الحالية — فالقائمة والفريم والمصدر والبلاغ تعمل على ما أمامك.
-   */
-  const segs = [];
+  // ‹3› reader/together.js: declarations that were here moved with the section above
   let segSeq = 0;
-  const state = {
-    seg: null,
-    chrome: false,
-    frameMode: false,
-    frame: new Map(),
-    token: 0,
-    progressTimer: null,
-  };
+  // ‹4› reader/together.js: declarations that were here moved with the section above
   for (const key of ['row', 'pages', 'slots', 'current', 'furthest', 'marked', 'completed', 'preloaded', 'activeMs']) {
-    Object.defineProperty(state, key, {
-      get: () => state.seg?.[key] ?? (key === 'slots' || key === 'pages' ? [] : key === 'row' ? ctx.row : key === 'current' || key === 'furthest' || key === 'activeMs' ? 0 : null),
+    Object.defineProperty(readerTogetherSection().state, key, {
+      get: () => readerTogetherSection().state.seg?.[key] ?? (key === 'slots' || key === 'pages' ? [] : key === 'row' ? ctx.row : key === 'current' || key === 'furthest' || key === 'activeMs' ? 0 : null),
       set: (v) => {
-        if (state.seg) state.seg[key] = v;
+        if (readerTogetherSection().state.seg) readerTogetherSection().state.seg[key] = v;
       },
     });
   }
 
-  // ───────────────────────── الشريط والإعدادات ─────────────────────────
-
-  function applySettings() {
-    root.dataset.mode = settings.mode;
-    if (followAnchor && following()) followScroll(followAnchor.position, true, followAnchor.at, followAnchor.chapter);
-    root.dataset.fit = settings.fit;
-    root.style.setProperty('--rd-gap', `${settings.gap}px`);
-    // اللمس: بلا تكبير، المتصفح لا يُكبّر الصفحة بإصبعين ولا بلمستين
-    root.dataset.pinch = String(settings.pinchZoom);
+  // Moved to reader/toolbar.js (3 declarations; 4 stateful statements stay here in order). Created lazily.
+  var readerToolbarSection$;
+  function readerToolbarSection() {
+    return (readerToolbarSection$ ??= createReaderToolbar({
+      get root() { return root; },
+      get settings() { return settings; },
+      get followAnchor() { return followAnchor; },
+      get following() { return following; },
+      get followScroll() { return followScroll; },
+      get readerTogetherSection() { return readerTogetherSection; },
+      get el() { return el; },
+    }));
   }
-  function setChrome(on) {
-    state.chrome = on;
-    root.classList.toggle('rd--chrome', on || state.frameMode);
-  }
+  function applySettings() { return readerToolbarSection().applySettings.apply(this, arguments); }
+  function setChrome() { return readerToolbarSection().setChrome.apply(this, arguments); }
+  function sheetItem() { return readerToolbarSection().sheetItem.apply(this, arguments); }
   function toast(text) {
     const t = q('rdToast');
     t.textContent = text;
@@ -381,72 +316,80 @@ export function openSmartReader(deps, ctx) {
     sheetClose = null;
     return true;
   }
-  function sheetItem(icon, label, run, { pressed, trail } = {}) {
-    const b = el('button', 'sheet-item');
-    b.type = 'button';
-    b.innerHTML = glyph(icon);
-    b.append(el('span', null, label));
-    if (trail) {
-      const t = el('span', 'value', trail);
-      t.style.cssText = 'margin-inline-start:auto;color:var(--text-3);font-size:var(--fs-meta)';
-      b.append(t);
-    }
-    if (pressed !== undefined) {
-      b.setAttribute('aria-pressed', String(pressed));
-      if (pressed) b.insertAdjacentHTML('beforeend', `<span class="trail">${glyph('check', { size: 20 })}</span>`);
-    }
-    b.onclick = run;
-    return b;
-  }
+  // ‹2› reader/toolbar.js: declarations that were here moved with the section above
 
   // ───────────────────────── الفصل ─────────────────────────
 
   const keyOf = (row) => chapterKeyOf(ref, row);
-  const nav = () => neighbors(reach(state.row), state.row);
-  const sameRow = (a, b) => a === b || (a && b && chapterId(a) === chapterId(b));
-
-  function openChapters() {
-    openSheet((body) => {
-      body.classList.add('rd-chapter-sheet');
-      const head = el('div', 'rd-chapter-sheet__head');
-      head.append(el('h3', null, 'الفصول'), el('span', null, String(sequence.length)));
-      const list = el('div', 'rd-chapter-sheet__list');
-      const currentId = chapterId(state.row);
-      let current = null;
-      for (const row of sequence) {
-        const b = el('button', 'rd-chapter-choice');
-        b.type = 'button';
-        const active = chapterId(row) === currentId;
-        if (active) {
-          b.classList.add('is-current');
-          b.setAttribute('aria-current', 'true');
-          current = b;
-        }
-        b.append(el('span', 'rd-chapter-choice__number', chapterLabel(row)));
-        // RD4: «مقروء» كما في صفحة العمل (عبر كل مراجع العمل، المرحلة 1)
-        if (!active && isChapterRead(sync, ref, keyOf(row))) {
-          b.classList.add('is-read');
-          const seen = el('span', 'rd-chapter-read');
-          seen.innerHTML = glyph('check', { size: 16 });
-          seen.setAttribute('aria-label', 'مقروء');
-          b.append(seen);
-        }
-        // محمّل على الجهاز: يُقرأ بلا إنترنت
-        if (engine.hasLocal?.(row.sourceId, row.chapter)) { const mark = el('span', 'rd-chapter-local'); mark.innerHTML = glyph('downloaded', { size: 16 }); mark.setAttribute('aria-label', 'على الجهاز'); b.append(mark); }
-        if (row.label) b.append(el('span', 'rd-chapter-choice__title', row.label));
-        b.onclick = () => {
-          closeSheet();
-          if (!active) void openChapter(row, { startAt: 0 });
-        };
-        list.append(b);
-      }
-      body.append(head, list);
-      requestAnimationFrame(() => current?.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      return () => body.classList.remove('rd-chapter-sheet');
-    });
+  // Moved to reader/chapter.js (33 declarations; 8 stateful statements stay here in order). Created lazily.
+  var readerChapterSection$;
+  function readerChapterSection() {
+    return (readerChapterSection$ ??= createReaderChapter({
+      get reach() { return reach; },
+      get readerTogetherSection() { return readerTogetherSection; },
+      get chapterId() { return chapterId; },
+      get openSheet() { return openSheet; },
+      get el() { return el; },
+      get sequence() { return sequence; },
+      get sync() { return sync; },
+      get ref() { return ref; },
+      get keyOf() { return keyOf; },
+      get engine() { return engine; },
+      get closeSheet() { return closeSheet; },
+      get openChapter() { return openChapter; },
+      get sharedPages() { return sharedPages; },
+      get ctx() { return ctx; },
+      get autoAlternates() { return autoAlternates; },
+      get POS_KEY() { return POS_KEY; },
+      get q() { return q; },
+      get root() { return root; },
+      get deps() { return deps; },
+      get segSeq() { return segSeq; }, set segSeq(v) { segSeq = v; },
+      get followResize() { return followResize; },
+      get tl() { return tl; },
+      get sheetItem() { return sheetItem; },
+      get nextOf() { return nextOf; },
+      get settings() { return settings; },
+      get stallRecorder() { return stallRecorder; },
+      get observer() { return observer; },
+      get scheduler() { return scheduler; },
+      get MAX_CACHED_IMAGES() { return MAX_CACHED_IMAGES; },
+      get scroll() { return scroll; },
+      get otherSources() { return otherSources; },
+      get openSourceSheet() { return openSourceSheet; },
+      get imageKey() { return imageKey; },
+      get toast() { return toast; },
+      get labelOf() { return labelOf; },
+      get settleTimer() { return settleTimer; }, set settleTimer(v) { settleTimer = v; },
+      get fingerDown() { return fingerDown; },
+      get nativeAnchoring() { return nativeAnchoring; },
+      get tickActive() { return tickActive; },
+      get reportScroll() { return reportScroll; },
+      get exit() { return exit; },
+      get scrollToFrame() { return scrollToFrame; },
+    }));
   }
-
-  const pagesOf = (row) => sharedPages(engine, row);
+  function announce() { return readerChapterSection().announce.apply(this, arguments); }
+  function appendNext() { return readerChapterSection().appendNext.apply(this, arguments); }
+  function chapterError() { return readerChapterSection().chapterError.apply(this, arguments); }
+  function goNext() { return readerChapterSection().goNext.apply(this, arguments); }
+  function loadSlot() { return readerChapterSection().loadSlot.apply(this, arguments); }
+  function loadingBlock() { return readerChapterSection().loadingBlock.apply(this, arguments); }
+  function makeSegment() { return readerChapterSection().makeSegment.apply(this, arguments); }
+  function nav() { return readerChapterSection().nav.apply(this, arguments); }
+  function openChapters() { return readerChapterSection().openChapters.apply(this, arguments); }
+  function openTranslateChoice() { return readerChapterSection().openTranslateChoice.apply(this, arguments); }
+  function pagesFor() { return readerChapterSection().pagesFor.apply(this, arguments); }
+  function pagesOf() { return readerChapterSection().pagesOf.apply(this, arguments); }
+  function requestSegment() { return readerChapterSection().requestSegment.apply(this, arguments); }
+  function sameRow() { return readerChapterSection().sameRow.apply(this, arguments); }
+  function savedPage() { return readerChapterSection().savedPage.apply(this, arguments); }
+  function scrollActivity() { return readerChapterSection().scrollActivity.apply(this, arguments); }
+  function segById() { return readerChapterSection().segById.apply(this, arguments); }
+  function switchSource() { return readerChapterSection().switchSource.apply(this, arguments); }
+  function syncTranslateButtons() { return readerChapterSection().syncTranslateButtons.apply(this, arguments); }
+  function trimSegments() { return readerChapterSection().trimSegments.apply(this, arguments); }
+  function writePosition() { return readerChapterSection().writePosition.apply(this, arguments); }
 
   // الترجمة العربية للفصول غير العربية (التكملة الإنجليزية): طابورها يتبع موضعك
   const tl = createReaderTranslation({
@@ -464,92 +407,25 @@ export function openSmartReader(deps, ctx) {
     pagesOf: (row) => pagesOf(row),
     imageOf: (row, index, page) => scheduler.request(imageKey(row, index), { sourceId: row.sourceId, page }, PRIORITY.NEXT_CHAPTER),
   });
-
-  /**
-   * صفحات الفصل، ومن مصدر آخر تلقائيًا إن تعذّر مصدره: المستخدم لا يختار
-   * بديلًا بيده. نفس الفصل (بالرقم) من المصادر الأخرى بترتيبها.
-   * @returns {Promise<{ row: object, pages: object[] }>}
-   */
-  async function pagesFor(row) {
-    try {
-      return { row, pages: await pagesOf(row) };
-    } catch (error) {
-      // اخترت مصدرًا بنفسك؟ فصوله من عنده أو خطأٌ صريح، لا بديل صامت
-      for (const alt of ctx.sourceLocked ? [] : autoAlternates(row)) {
-        try {
-          return { row: alt, pages: await pagesOf(alt) };
-        } catch {
-          // التالي
-        }
-      }
-      throw error;
-    }
-  }
-
-  /**
-   * من أين يُكمَل الفصل حين تفتحه بنفسك.
-   *
-   * رقم الصفحة يخصّ مصدرًا بعينه: الفصل ٧٠ عند المصدر العربي ٣٣ صفحة وعند
-   * الإنجليزي ٧٠، ورقمٌ من هذا لا يعني شيئًا عند ذاك. فالموضع الدقيق يُحفظ
-   * على الجهاز مع مصدره وعدد صفحاته (`POS_KEY`)، ويُستعمل حين يطابق المصدر
-   * والعدد. وإلا فالتقدم المتزامن (نسبة لا رقم) يعطي موضعًا تقريبيًا بنسبة
-   * ما قُرئ. فصلٌ أنهيته يبدأ من أوله.
-   */
-  function savedPage(row, pageCount) {
-    const key = keyOf(row);
-    // بكل مراجع العمل (المرحلة 1، RD6): موضع حُفظ قبل تغيّر مفتاح البطاقة لا يضيع
-    const local = positionFor(readPositions(), ref, key);
-    if (local && local.sourceId === row.sourceId && local.pages === pageCount) {
-      return local.ratio >= 0.98 ? 0 : Math.min(pageCount - 1, Math.max(0, Math.floor(local.page)));
-    }
-    // والمفتاح القديم للفصل العشري (ذيل Float قبل #323 U-28)
-    const saved = progressFor(sync, ref, key);
-    if (!saved || (saved.ratio ?? 0) >= 0.98 || !(saved.ratio > 0)) return 0;
-    return Math.min(pageCount - 1, Math.max(0, Math.floor(saved.ratio * pageCount) - 1));
-  }
+  // ‹2› reader/chapter.js: declarations that were here moved with the section above
   const POS_KEY = `vantara.reader.positions.${encodeURIComponent(readingUser ?? '')}`;
-  function readPositions() {
-    try {
-      return JSON.parse(localStorage.getItem(POS_KEY) ?? '{}') ?? {};
-    } catch {
-      return {};
-    }
-  }
-  // يُكتب الموضع حين يتغير فقط، ووقت القراءة (pageMs) كل 30 ثانية على الأكثر (#323 U-08): المؤقت كل 5 ثوانٍ
-  // كان يقرأ ويكتب الخريطة كاملة (~250 KB) لكل فصل محمّل حتى بلا حركة.
-  const POSITION_REFRESH_MS = 30_000;
-  function writePosition(seg) {
-    const sig = `${seg.current}|${readRatio(seg.furthest, seg.pages.length)}|${seg.pages.length}`;
-    const now = Date.now();
-    if (seg.positionSig === sig && now - (seg.positionAt ?? 0) < POSITION_REFRESH_MS) return;
-    seg.positionSig = sig;
-    seg.positionAt = now;
-    try {
-      const all = readPositions();
-      all[keyOf(seg.row)] = { sourceId: seg.row.sourceId, pages: seg.pages.length, page: seg.current, ratio: readRatio(seg.furthest, seg.pages.length), pageMs: seg.pageMs, at: Date.now() };
-      const keys = Object.keys(all);
-      if (keys.length > 400) for (const k of keys.sort((a, b) => (all[a].at ?? 0) - (all[b].at ?? 0)).slice(0, keys.length - 400)) delete all[k];
-      localStorage.setItem(POS_KEY, JSON.stringify(all));
-    } catch {
-      // تفضيل لا حقيقة
-    }
-  }
+  // ‹3› reader/chapter.js: declarations that were here moved with the section above
 
   /** فتحٌ من الصفر: أول فصل، أو قفزة (الفصل السابق من الشريط، مصدر آخر، إعادة المحاولة). */
   async function openChapter(row, { startAt = null } = {}) {
-    followMotion.suspend();
+    readerTogetherSection().followMotion.suspend();
     loadingChapter = Number(row.number);
     tickActive();
     flushProgress();
-    state.token += 1;
-    const token = state.token;
+    readerTogetherSection().state.token += 1;
+    const token = readerTogetherSection().state.token;
     // كل ما لم يبدأ من الفصول المعروضة لا يزاحم ما ستقرؤه الآن
-    const leaving = new Set(segs.map((x) => chapterId(x.row)));
+    const leaving = new Set(readerTogetherSection().segs.map((x) => chapterId(x.row)));
     scheduler.cancel((key, job) => leaving.has(key.split('#')[0]) && job.priority < PRIORITY.NEXT_CHAPTER);
     observer?.disconnect();
     followResize?.disconnect();
-    segs.length = 0;
-    state.seg = null;
+    readerTogetherSection().segs.length = 0;
+    readerTogetherSection().state.seg = null;
     tickActive();
     exitFrameMode();
     announce(row);
@@ -560,7 +436,7 @@ export function openSmartReader(deps, ctx) {
     try {
       ({ row, pages } = await pagesFor(row));
     } catch (error) {
-      if (token !== state.token) return;
+      if (token !== readerTogetherSection().state.token) return;
       // الفصل ما انفتح من مصدره: نجرّب مصدرًا ثانيًا عنده نفس الفصل قبل أي رسالة
       if (switchSource({ row }, startAt ?? 0)) return;
       loadingChapter = null;
@@ -568,10 +444,10 @@ export function openSmartReader(deps, ctx) {
       setChrome(true);
       return;
     }
-    if (token !== state.token) return;
+    if (token !== readerTogetherSection().state.token) return;
     loadingChapter = null;
     const seg = makeSegment(row, pages);
-    segs.push(seg);
+    readerTogetherSection().segs.push(seg);
     scroll.replaceChildren(seg.el);
     observePages();
     const latest = following() && pendingFollow?.chapter === Number(row.number) ? pendingFollow.index : startAt;
@@ -593,121 +469,20 @@ export function openSmartReader(deps, ctx) {
       });
     }
   }
-
-  /** العنوان في الشريط والحضور: مجرد فتح الفصل لا يضيفه لآخر المشاهدات. */
-  function announce(row) {
-    q('rdWork').textContent = ctx.title;
-    q('rdChapter').textContent = [chapterLabel(row), row.label].filter(Boolean).join(' · ');
-    const { prev, next } = neighbors(reach(row), row);
-    root.querySelector('.rd-prev').disabled = !prev;
-    root.querySelector('.rd-next').disabled = !next;
-    const number = Number.isFinite(row.number) && row.number >= 0 ? row.number : null;
-    deps.setReading?.({ seriesTitle: ctx.title, chapterLabel: chapterLabel(row), chapterNumber: number });
-  }
-
-  function makeSegment(row, pages) {
-    const saved = readPositions()[keyOf(row)];
-    const pageMs = saved?.sourceId === row.sourceId && saved.pages === pages.length ? { ...saved.pageMs } : {};
-    const seg = {
-      id: ++segSeq,
-      row,
-      pages,
-      slots: [],
-      current: 0,
-      furthest: 0,
-      marked: isChapterRead(sync, ref, keyOf(row)),
-      historyRecorded: false,
-      completed: false,
-      preloaded: null,
-      activeMs: 0,
-      pageMs,
-      requested: false,
-      next: null,
-      nextError: null,
-      el: el('div', 'rd-chapter'),
-      end: null,
-    };
-    seg.el.dataset.seg = String(seg.id);
-    seg.slots = pages.map((page, index) => {
-      const frame = el('div', 'rd-page');
-      frame.dataset.index = String(index);
-      frame.dataset.seg = String(seg.id);
-      frame.setAttribute('aria-label', `${chapterLabel(row)} — صفحة ${index + 1} من ${pages.length}`);
-      frame.append(el('div', 'skeleton'));
-      seg.el.append(frame);
-      followResize?.observe(frame);
-      return { page, frame, loaded: false };
-    });
-    seg.frames = seg.slots.map(s => s.frame);
-    seg.end = el('section', 'rd-end');
-    seg.el.append(seg.end);
-    paintBoundary(seg);
-    tl.attach(seg);
-    return seg;
-  }
-
-  /** كل صفحات الفصل في الطابور: ما تبدأ منه، ثم ما يليه، ثم البقية. */
-  function requestSegment(seg, start = 0, priority = null) {
-    seg.slots.forEach((_, i) => {
-      const p = priority ?? (i === start ? PRIORITY.VISIBLE : i > start && i <= start + 3 ? PRIORITY.NEAR : PRIORITY.CHAPTER);
-      void loadSlot(seg, i, p);
-    });
-    if (priority === null) seg.requested = true;
-  }
-
-  /**
-   * زرّ الترجمة: واحد في الشريط العلوي (لا زرّ عائم — كان يحجب الصفحة ويكرّر
-   * الشريط). يظهر فقط حين الترجمة مفعّلة من الإعدادات وفي فصل يحتاجها
-   * (إنجليزي)، ويقول حالته: «عربي» وهي شغّالة، «ترجم» وهي موقفة.
-   */
-  function syncTranslateButtons() {
-    const needs = Boolean(state.row) && tl.needs(state.row) && tl.enabled();
-    const on = tl.isOn();
-    const b = q('rdTlBtn');
-    b.hidden = !needs;
-    b.setAttribute('aria-pressed', String(on));
-    b.setAttribute('aria-label', on ? 'الترجمة العربية شغّالة — اضغط لعرض الأصل' : 'ترجم هذا العمل للعربي');
-    b.querySelector('span').textContent = on ? 'عربي' : 'ترجم';
-  }
-
-  /** «ترجم»: تختار ذكية أو سريعة (المختار مسبقًا من الإعدادات)، أو تعرض الأصل. */
-  function openTranslateChoice() {
-    if (!tl.enabled()) return;
-    const on = tl.isOn();
-    const speed = tl.speed();
-    openSheet((body) => {
-      body.append(el('h3', null, 'الترجمة العربية'));
-      const pick = (value) => () => {
-        closeSheet();
-        tl.start(segs, state.seg, value);
-        syncTranslateButtons();
-      };
-      body.append(sheetItem('spark', 'ذكية', pick('smart'), { pressed: on ? speed === 'smart' : undefined, trail: 'الأدق، تاخذ ثواني أكثر' }));
-      body.append(sheetItem('flame', 'سريعة', pick('fast'), { pressed: on ? speed === 'fast' : undefined, trail: 'أسرع، وأحيانًا تغلط' }));
-      if (on) {
-        body.append(
-          sheetItem('eye', 'اعرض الأصل', () => {
-            closeSheet();
-            tl.toggle(segs, state.seg);
-            syncTranslateButtons();
-          }),
-        );
-      }
-    });
-  }
+  // ‹4› reader/chapter.js: declarations that were here moved with the section above
 
   /** صار هذا الفصل أمامك: الشريط له، وما بعده يُجهَّز من الآن. */
   function enterSegment(seg) {
-    if (state.seg === seg) return;
-    if (state.seg) {
+    if (readerTogetherSection().state.seg === seg) return;
+    if (readerTogetherSection().state.seg) {
       tickActive();
       flushProgress();
     }
-    state.seg = seg;
+    readerTogetherSection().state.seg = seg;
     stallRecorder?.note('chapter', `دخول ${chapterLabel(seg.row)}`);
     tickActive();
     announce(seg.row);
-    tl.focus(seg, seg.current, segs);
+    tl.focus(seg, seg.current, readerTogetherSection().segs);
     syncTranslateButtons();
     if (!seg.requested) requestSegment(seg, seg.current);
     updateProgress();
@@ -715,554 +490,65 @@ export function openSmartReader(deps, ctx) {
     appendNext(seg);
     trimSegments();
   }
-
-  /**
-   * الفصل التالي يُلحق تحت هذا مباشرة: قائمة صفحاته الآن، وصوره حسب الشبكة
-   * وإعدادك وبأولوية لا تنافس ما تقرؤه. التمرير يدخل فيه بلا زرّ.
-   */
-  function appendNext(seg) {
-    const { next, skipped } = nextOf(seg.row);
-    // لا إلحاق صامت لفصل بعيد: فصول تُخطّت (غير محمّلة بلا اتصال) = زر صريح في حد الفصل لا تمرير
-    if (!next || skipped || seg.next || seg.appending) return;
-    const plan = nextChapterPlan({ mode: settings.prefetch, network: readNetwork() });
-    seg.appending = true;
-    seg.nextError = null;
-    paintBoundary(seg);
-    const token = state.token;
-    pagesFor(next)
-      .then(({ row: used, pages }) => {
-        if (token !== state.token || !segs.includes(seg)) return;
-        const nseg = makeSegment(used, pages);
-        seg.next = nseg;
-        segs.splice(segs.indexOf(seg) + 1, 0, nseg);
-        seg.el.after(nseg.el);
-        stallRecorder?.note('append', `${chapterLabel(used)} (${pages.length} صفحة)`);
-        for (const s of nseg.slots) observer?.observe(s.frame);
-        const count = plan.pageList ? Math.min(pages.length, plan.images) : 0;
-        for (let i = 0; i < count; i++) void loadSlot(nseg, i, PRIORITY.NEXT_CHAPTER);
-        scheduler.trim(MAX_CACHED_IMAGES);
-        paintBoundary(seg);
-      })
-      .catch((error) => {
-        if (token !== state.token) return;
-        seg.nextError = error;
-        paintBoundary(seg);
-      })
-      .finally(() => {
-        seg.appending = false;
-      });
-  }
-
-  /**
-   * ثلاثة فصول قبلك تكفي للرجوع بالتمرير. الأقدم يُترك (صوره تبقى في الطابور
-   * فرجوعك إليه بالزرّ سريع)، والتمرير يثبت على ما أمامك.
-   */
-  function trimSegments() {
-    const at = segs.indexOf(state.seg);
-    while (at > 3 && segs.indexOf(state.seg) > 3) {
-      const old = segs.shift();
-      const anchor = state.seg.slots[state.seg.current]?.frame;
-      const before = anchor?.getBoundingClientRect().top ?? 0;
-      for (const sl of old.slots) { observer?.unobserve(sl.frame); followResize?.unobserve(sl.frame); }
-      old.el.remove();
-      const after = anchor?.getBoundingClientRect().top ?? 0;
-      if (settings.mode !== 'paged' && Math.abs(after - before) > 1) scroll.scrollTop += after - before;
-    }
-  }
-
-  function segById(id) {
-    return segs.find((x) => x.id === Number(id)) ?? null;
-  }
-
-  function loadingBlock() {
-    const d = el('div', 'rd-loading');
-    d.setAttribute('aria-busy', 'true');
-    d.innerHTML = '<span class="rd-spinner"></span>';
-    d.append(el('span', null, 'جارٍ فتح الفصل'));
-    return d;
-  }
-  function chapterError(row, error) {
-    const d = el('div', 'rd-error');
-    d.innerHTML = `<div class="empty-art">${glyph('offline')}</div>`;
-    d.append(el('h3', null, 'ما قدرنا نفتح الفصل'));
-    d.append(el('p', null, readableError(error)));
-    const actions = el('div', 'rd-error-actions');
-    const retry = el('button', 'btn btn-primary');
-    retry.type = 'button';
-    retry.innerHTML = `${glyph('refresh')}<span>أعد المحاولة</span>`;
-    retry.onclick = () => void openChapter(row);
-    actions.append(retry);
-    if (otherSources(row).length) {
-      const change = el('button', 'btn btn-secondary');
-      change.type = 'button';
-      change.innerHTML = `${glyph('layers')}<span>مصدر آخر</span>`;
-      change.onclick = openSourceSheet;
-      actions.append(change);
-    }
-    d.append(actions);
-    return d;
-  }
-  function readableError(error) {
-    const text = String(error?.message ?? error ?? '');
-    const http = text.match(/HTTP (\d{3})/);
-    if (http) return `المصدر ردّ بخطأ (HTTP ${http[1]}).`;
-    if (/timeout|timed out/i.test(text)) return 'المصدر تأخّر في الرد.';
-    if (/Unable to resolve|UnknownHost|network/i.test(text)) return 'ما فيه اتصال بالإنترنت، أو المصدر ما يوصل.';
-    return text.slice(0, 140) || 'خطأ من المصدر.';
-  }
-
-  async function loadSlot(seg, index, priority) {
-    const slot = seg.slots[index];
-    if (!slot || slot.loaded) return;
-    const row = seg.row;
-    const token = state.token;
-    try {
-      const asked = performance.now();
-      const src = await scheduler.request(imageKey(row, index), { sourceId: row.sourceId, page: slot.page }, priority);
-      if (token !== state.token) return;
-      slot.waitMs = performance.now() - asked;
-      await placeImage(slot, src);
-      tl.onImage(seg, index);
-    } catch (error) {
-      if (error?.cancelled || token !== state.token) return;
-      // نتيجة الجلب نجحت والعرض فشل: الإعادة تجلب من جديد لا الرابط الميت نفسه
-      scheduler.forget(imageKey(row, index));
-      // مرة ثانية بهدوء: انقطاعٌ لحظي لا يستحق رسالة
-      if (!slot.retried) {
-        slot.retried = true;
-        await new Promise((r) => setTimeout(r, 900));
-        if (token !== state.token) return;
-        return loadSlot(seg, index, PRIORITY.VISIBLE);
-      }
-      // الموقع يحدّ الطلبات أو ردّ بصفحة حجب بدل الصورة (القارئ يطلب عدة صفحات معًا، والتنزيل واحدة واحدة فينجح):
-      // مهلة أطول مرة واحدة قبل الحكم بالفشل
-      if (!slot.retriedSlow && ['SITE_NOT_IMAGE', 'SITE_HTTP_429', 'HOST_COOLING', 'SITE_TIMEOUT', 'SITE_NETWORK'].includes(error?.code)) {
-        slot.retriedSlow = true;
-        await new Promise((r) => setTimeout(r, 2500 + Math.random() * 1500));
-        if (token !== state.token) return;
-        return loadSlot(seg, index, PRIORITY.VISIBLE);
-      }
-      // المصدر نفسه لا يعطي الصفحة (تحدّي Cloudflare على خادم صوره مثلًا): نفس الصفحة من مصدر ثانٍ
-      // في مكانها. كان يُعاد فتح الفصل كله من المصدر الثاني: تُحذف الفصول السابقة ويرجع التمرير للأعلى،
-      // فيبدو القارئ وكأنه «طرد» القارئ وهو ينزل للفصل التالي (بلاغ المالك).
-      if (await pageFromOtherSource(seg, index, token)) return;
-      if (token !== state.token) return;
-      slot.frame.replaceChildren(pageError(seg, index, error));
-      slot.frame.classList.add('rd-page--error');
-    }
-  }
-  /**
-   * صفحة واحدة من مصدر آخر عنده نفس الفصل بنفس عدد الصفحات (فالرقم يعني الصفحة نفسها)، توضع في إطارها
-   * دون إعادة فتح شيء: موضعك وما فوقك وما تحتك كما هو. مصدرٌ اخترته بنفسك لا يُستبدل.
-   */
-  async function pageFromOtherSource(seg, index, token) {
-    if (ctx.sourceLocked) return false;
-    const alts = autoAlternates(seg.row).sort((a, b) => sourceRank(a.sourceId) - sourceRank(b.sourceId));
-    for (const alt of alts) {
-      try {
-        const pages = await pagesOf(alt);
-        if (token !== state.token) return false;
-        if (pages.length !== seg.pages.length) continue;
-        const src = await scheduler.request(imageKey(alt, index), { sourceId: alt.sourceId, page: pages[index] }, PRIORITY.VISIBLE);
-        if (token !== state.token) return false;
-        await placeImage(seg.slots[index], src);
-        tl.onImage(seg, index);
-        return true;
-      } catch (error) {
-        if (error?.cancelled) return false;
-        scheduler.forget(imageKey(alt, index));
-      }
-    }
-    return false;
-  }
-  /**
-   * صفحةٌ أو فصلٌ ما يتحمّل من مصدره: ننتقل للمصدر التالي بالأولوية ممن عنده
-   * نفس الفصل، مرة لكل مصدر (لا ذهاب وإياب)، ونكمل من نفس الصفحة.
-   */
-  const badSources = new Map();
-  function switchSource(seg, index) {
-    // اخترت مصدرًا بنفسك؟ لا نبدّله عليك؛ الخطأ يُعرض وفيه زرّ التبديل إن أردت
-    if (ctx.sourceLocked) return false;
-    const row = seg.row;
-    const key = String(row.number);
-    const bad = badSources.get(key) ?? new Set();
-    bad.add(row.sourceId);
-    badSources.set(key, bad);
-    const next = autoAlternates(row)
-      .filter((r) => !bad.has(r.sourceId))
-      .sort((a, b) => sourceRank(a.sourceId) - sourceRank(b.sourceId))[0];
-    if (!next) return false;
-    toast(`الصفحة ما تحمّلت من المصدر — كمّلنا من ${labelOf(next) ?? 'مصدر ثاني'}`);
-    void openChapter(next, { startAt: index });
-    return true;
-  }
+  // ‹5› reader/chapter.js: declarations that were here moved with the section above
   /**
    * صفحة فوقك اكتمل تحميلها فكبرت من ارتفاعها المؤقت إلى الحقيقي: كروم يثبّت ما تقرؤه (scroll anchoring)،
    * وسفاري (آيفون، والـPWA عليه) لا يفعل، فكانت الصفحة التي أمامك تنزاح (قيس: 16072 بكسل في فصل واحد).
    * حيث لا تثبيت أصلي يعوّض القارئ الفرق بنفسه لصفحةٍ كلها فوق موضعك؛ وحيث يوجد لا يضاعفه.
    */
   const nativeAnchoring = globalThis.CSS?.supports?.('overflow-anchor', 'auto') ?? false;
-  // والتعويض لا يُكتب والإصبع أو الزخم يحرّك الصفحة: كتابة scrollTop أثناءهما توقف زخم سفاري وتقفز الصفحة
-  // («يمشي سلس ثم يوقف جزء من الثانية ويكمل بقفزة»). صفحة فوقك اكتملت وأنت تمرّر تبقى بمقاسها المؤقت
-  // حتى يهدأ التمرير، ثم توضع بالتعويض نفسه وأنت ثابت فلا ترى شيئًا.
-  const SCROLL_SETTLE_MS = 160;
-  let scrollMoving = false;
+  // ‹6› reader/chapter.js: declarations that were here moved with the section above
   let fingerDown = false;
   let settleTimer = null;
-  const heldAbove = [];
-  function scrollActivity() {
-    scrollMoving = true;
-    clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => {
-      scrollMoving = false;
-      if (!fingerDown) for (const held of heldAbove.splice(0)) held.resolve(holdReadingPlace(held.frame, held.change));
-    }, SCROLL_SETTLE_MS);
-  }
-  function holdReadingPlace(frame, change) {
-    if (nativeAnchoring || settings.mode === 'paged') return change();
-    const top = scroll.getBoundingClientRect().top;
-    const before = frame.getBoundingClientRect();
-    if (before.bottom > top + 1) return change(); // في الشاشة أو تحتها: لا يزيح ما تقرؤه
-    if (scrollMoving || fingerDown) return new Promise((resolve) => heldAbove.push({ frame, change, resolve }));
-    change();
-    const delta = frame.getBoundingClientRect().height - before.height;
-    if (Math.abs(delta) > 0.5) scroll.scrollTop += delta;
-  }
-  /** الصورة تُفكّ قبل أن توضع: الإطار يأخذ مقاسها الحقيقي دفعةً واحدة. */
-  async function placeImage(slot, src) {
-    const img = new Image();
-    img.decoding = 'async';
-    img.alt = '';
-    img.draggable = false;
-    img.src = src;
-    const decodeFrom = performance.now();
-    try {
-      await img.decode();
-    } catch {
-      // فكٌّ فاشل لصورة سليمة يحدث مع بعض الصيغ؛ onerror هو الحكم
-      await new Promise((resolve, reject) => {
-        if (img.complete && img.naturalWidth) return resolve();
-        img.onload = resolve;
-        img.onerror = () => reject(new Error('الصورة تالفة'));
-      });
-    }
-    const decodeMs = performance.now() - decodeFrom;
-    await holdReadingPlace(slot.frame, () => {
-      if (img.naturalWidth && img.naturalHeight) {
-        slot.frame.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
-      }
-      slot.frame.classList.remove('rd-page--error');
-      slot.frame.replaceChildren(img);
-    });
-    if (stallRecorder) {
-      const index = Number(slot.frame.dataset.index);
-      const here = String(state.seg?.id) === slot.frame.dataset.seg;
-      const away = here ? index - (state.current ?? 0) : null;
-      stallRecorder.note('img', `p${index + 1} (${away === null ? 'فصل آخر' : `${away >= 0 ? '+' : ''}${away} من موضعك`}) ${img.naturalWidth}×${img.naturalHeight} انتظار ${Math.round(slot.waitMs ?? 0)}ms فكّ ${Math.round(decodeMs)}ms`);
-    }
-    tickActive();
-    slot.loaded = true;
-    reportScroll();
-    tickActive();
-    slot.src = src;
-  }
-  function pageError(seg, index, error) {
-    const box = el('div', 'rd-page-error');
-    box.innerHTML = glyph('image');
-    box.append(el('span', null, `صفحة ${index + 1} ما تحمّلت`));
-    box.append(el('small', null, readableError(error)));
-    const retry = el('button', 'btn btn-secondary');
-    retry.type = 'button';
-    retry.innerHTML = `${glyph('refresh')}<span>أعد</span>`;
-    retry.onclick = (e) => {
-      e.stopPropagation();
-      seg.slots[index].frame.replaceChildren(el('div', 'skeleton'));
-      void loadSlot(seg, index, PRIORITY.VISIBLE);
-    };
-    box.append(retry);
-    return box;
-  }
-
-  /**
-   * الحدّ بين فصلين: شريط واحد بارتفاع ثابت، لا شاشة. «انتهى الفصل 620» ثم
-   * «الفصل التالي 621» — والتمرير يكمل فيه مباشرة، واللمس يقفز إليه.
-   *
-   * يُرسم من حالة الفصل التالي نفسها: يُجهَّز، جاهز، تعذّر (مع إعادة)، أو لا
-   * شيء بعده — وعندها وحدها يقول «وصلت إلى آخر فصل متاح حاليًا».
-   */
-  function paintBoundary(seg) {
-    const { next, skipped } = nextOf(seg.row);
-    const end = seg.end;
-    end.replaceChildren();
-    end.classList.toggle('rd-end--last', !next);
-    end.setAttribute('aria-label', next ? `نهاية ${chapterLabel(seg.row)}، التالي ${chapterLabel(next)}` : 'آخر فصل متاح');
-    const done = el('p', 'rd-end-done');
-    done.innerHTML = glyph('check', { size: 16 });
-    done.append(document.createTextNode('انتهى '), el('bdi', null, chapterLabel(seg.row)));
-    end.append(done);
-    if (!next) {
-      end.append(el('strong', 'rd-end-last', 'وصلت إلى آخر فصل متاح حاليًا'));
-      const back = el('button', 'btn btn-secondary rd-end-back');
-      back.type = 'button';
-      back.innerHTML = `${glyph('back')}<span>صفحة العمل</span>`;
-      back.onclick = (e) => {
-        e.stopPropagation();
-        exit();
-      };
-      end.append(back);
-      return;
-    }
-    if (skipped) end.append(el('p', 'rd-end-state', `${chapterLabel(skipped)} غير محمّل على الجهاز`));
-    const go = el('button', 'rd-end-next');
-    go.type = 'button';
-    go.append(el('span', 'rd-end-kicker', skipped ? 'التالي المحمّل' : 'الفصل التالي'));
-    const no = el('bdi', 'rd-end-no', chapterShort(next));
-    go.append(no);
-    const name = next.chapter?.name?.trim();
-    if (name && name !== chapterLabel(next) && !/^\s*(ال)?فصل\s*[\d.]+\s*$/.test(name)) go.append(el('bdi', 'rd-end-name', name));
-    if (seg.nextError) {
-      go.append(el('span', 'rd-end-state rd-end-state--error', 'ما تجهّز. المس لإعادة المحاولة'));
-    } else if (!seg.next && !skipped) {
-      const wait = el('span', 'rd-end-state');
-      wait.append(el('i', 'rd-spinner rd-spinner--sm'), document.createTextNode('يتجهّز…'));
-      go.append(wait);
-    }
-    go.setAttribute('aria-label', `افتح ${chapterLabel(next)}`);
-    go.onclick = (e) => {
-      e.stopPropagation();
-      if (seg.nextError) return void appendNext(seg);
-      goNext(seg);
-    };
-    end.append(go);
-  }
-
-  /** «التالي» باللمس: إلى أول صفحته إن كان تحتك، وإلا يُفتح من الصفر. */
-  function goNext(seg = state.seg) {
-    if (!seg) return;
-    const { next, skipped } = nextOf(seg.row);
-    if (!next) return;
-    if (skipped) toast(`${chapterLabel(skipped)} غير محمّل، فتحنا ${chapterLabel(next)} المحمّل`);
-    if (seg.next) {
-      seg.next.current = 0;
-      scrollToFrame(seg.next.slots[0]?.frame, true);
-      return;
-    }
-    void openChapter(next, { startAt: 0 });
-  }
+  // ‹7› reader/chapter.js: declarations that were here moved with the section above
 
   // ───────────────────────── التمرير والتقدّم ─────────────────────────
 
   let observer = null;
-  /** مراقبٌ واحد لصفحات كل الفصول المعروضة: الأكثر ظهورًا هي «أنت هنا». */
-  function observePages() {
-    observer?.disconnect();
-    const visible = new Map();
-    observer = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) visible.set(`${e.target.dataset.seg}:${e.target.dataset.index}`, e.intersectionRatio);
-        let best = null;
-        let bestRatio = 0;
-        for (const [k, r] of visible) {
-          if (r > bestRatio) {
-            best = k;
-            bestRatio = r;
-          }
-        }
-        if (!best) return;
-        const [segId, index] = best.split(':');
-        const seg = segById(segId);
-        if (seg) onPage(seg, Number(index));
-      },
-      { root: scroll, threshold: [0, 0.25, 0.5, 0.75, 1] },
-    );
-    for (const seg of segs) for (const sl of seg.slots) observer.observe(sl.frame);
+  // Moved to reader/scroll-progress.js (9 declarations; 5 stateful statements stay here in order). Created lazily.
+  var readerScrollSection$;
+  function readerScrollSection() {
+    return (readerScrollSection$ ??= createReaderScroll({
+      get observer() { return observer; }, set observer(v) { observer = v; },
+      get segById() { return segById; },
+      get scroll() { return scroll; },
+      get readerTogetherSection() { return readerTogetherSection; },
+      get enterSegment() { return enterSegment; },
+      get scheduler() { return scheduler; },
+      get imageKey() { return imageKey; },
+      get loadSlot() { return loadSlot; },
+      get tl() { return tl; },
+      get tgPage() { return tgPage; },
+      get q() { return q; },
+      get scrubbing() { return scrubbing; }, set scrubbing(v) { scrubbing = v; },
+      get jumpTo() { return jumpTo; },
+      get scrubQuietUntil() { return scrubQuietUntil; }, set scrubQuietUntil(v) { scrubQuietUntil = v; },
+      get root() { return root; },
+      get tickActive() { return tickActive; },
+      get sync() { return sync; },
+      get ref() { return ref; },
+      get ctx() { return ctx; },
+      get keyOf() { return keyOf; },
+      get reach() { return reach; },
+      get writePosition() { return writePosition; },
+      get nativeTime() { return nativeTime; },
+    }));
   }
-  function onPage(seg, index) {
-    if (seg !== state.seg) {
-      seg.current = index;
-      seg.furthest = Math.max(seg.furthest, index);
-      enterSegment(seg);
-    } else if (index === seg.current && index <= seg.furthest) return;
-    seg.current = index;
-    seg.furthest = Math.max(seg.furthest, index);
-    // ما أمامك يسبق: الصفحة الحالية والثلاث التي بعدها
-    for (let i = index; i <= index + 3; i++) {
-      const sl = seg.slots[i];
-      if (sl && !sl.loaded) scheduler.bump(imageKey(seg.row, i), i === index ? PRIORITY.VISIBLE : PRIORITY.NEAR);
-    }
-    // آخر صفحات الفصل: أول صفحات التالي تصعد قبلك
-    if (index >= seg.slots.length - 3 && seg.next) {
-      for (let i = 0; i < 3; i++) if (seg.next.slots[i] && !seg.next.slots[i].loaded) void loadSlot(seg.next, i, PRIORITY.NEAR);
-    }
-    updateProgress();
-    afterProgress();
-    tl.focus(seg, index, segs);
-    tgPage(seg, index);
-  }
-  /** الدائرة والتعبئة داخل المسار دائمًا: مركز الدائرة من 9px إلى (العرض − 9px)، فلا تُقص عند الطرفين. */
-  function paintScrub(f) {
-    const k = Math.min(1, Math.max(0, f));
-    q('rdKnob').style.insetInlineStart = `calc((100% - 18px) * ${k.toFixed(4)})`;
-    q('rdProgress').style.width = `calc((100% - 18px) * ${k.toFixed(4)} + 9px)`;
-  }
-  const fractionOf = (i, n) => (n > 1 ? i / (n - 1) : 1);
-  function updateProgress() {
-    const n = state.pages.length;
-    // أثناء السحب الرقم والدائرة للإصبع؛ تمرير الصفحات تحته لا يرجعهما
-    if (!scrubbing) {
-      q('rdPageLabel').textContent = n ? `${state.current + 1} / ${n}` : '';
-      paintScrub(n ? fractionOf(state.current, n) : 0);
-    }
-    q('rdScrub').setAttribute('aria-valuenow', String(state.current + 1));
-    q('rdScrub').setAttribute('aria-valuemax', String(n));
-  }
-  /**
-   * السحب على الشريط (قرار المالك): الصفحة تتحرك مع الإصبع والرقم معها، لا قفزة واحدة عند الإفلات
-   * (كانت تُسوِّد الشاشة لحظة ثم تنقلك). صفحة واحدة لكل إطار على الأكثر، والصور تُطلب أولًا بأول.
-   */
-  function scrubIndex(e) {
-    const bar = q('rdScrub'); const r = bar.getBoundingClientRect(); const n = state.pages.length;
-    const rtl = getComputedStyle(bar).direction === 'rtl';
-    const span = Math.max(1, r.width - 18);
-    const x = rtl ? r.right - 9 - e.clientX : e.clientX - r.left - 9;
-    const f = Math.min(1, Math.max(0, x / span));
-    return { i: Math.max(0, Math.min(n - 1, Math.round(f * (n - 1)))), f, n };
-  }
-  function bindScrub() {
-    const bar = q('rdScrub');
-    let shown = -1;
-    let want = -1;
-    let frame = 0;
-    const follow = () => {
-      frame = 0;
-      if (!scrubbing || want < 0 || want === shown) return;
-      shown = want;
-      jumpTo(want, false);
-    };
-    const move = (e) => {
-      const { i, f, n } = scrubIndex(e);
-      paintScrub(f);
-      q('rdKnobLabel').textContent = n ? `${i + 1}` : '';
-      q('rdPageLabel').textContent = n ? `${i + 1} / ${n}` : '';
-      want = i;
-      if (!frame) frame = requestAnimationFrame(follow);
-      return i;
-    };
-    const stop = () => {
-      scrubbing = false; scrubQuietUntil = performance.now() + 400; root.classList.remove('rd--scrubbing');
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-    };
-    bar.addEventListener('pointerdown', (e) => {
-      if (!state.pages.length) return;
-      scrubbing = true; root.classList.add('rd--scrubbing');
-      shown = state.current; want = -1;
-      bar.setPointerCapture?.(e.pointerId); move(e); e.preventDefault();
-    });
-    bar.addEventListener('pointermove', (e) => { if (scrubbing) move(e); });
-    const end = (e) => {
-      if (!scrubbing) return;
-      const i = move(e);
-      stop();
-      // الصفحة غالبًا وصلت أثناء السحب؛ الإفلات يثبّت آخر موضع فقط
-      if (i !== shown) jumpTo(i, false);
-      updateProgress();
-    };
-    bar.addEventListener('pointerup', end);
-    bar.addEventListener('pointercancel', () => { stop(); updateProgress(); });
-    bar.addEventListener('keydown', (e) => {
-      const d = { ArrowLeft: 1, ArrowRight: -1, ArrowUp: -1, ArrowDown: 1 }[e.key];
-      if (d && state.pages.length) { e.preventDefault(); jumpTo(Math.max(0, Math.min(state.pages.length - 1, state.current + d)), false); }
-    });
-  }
+  function afterProgress() { return readerScrollSection().afterProgress.apply(this, arguments); }
+  function bindScrub() { return readerScrollSection().bindScrub.apply(this, arguments); }
+  function flushProgress() { return readerScrollSection().flushProgress.apply(this, arguments); }
+  function observePages() { return readerScrollSection().observePages.apply(this, arguments); }
+  function updateProgress() { return readerScrollSection().updateProgress.apply(this, arguments); }
   const activeClock = createActiveClock();
   function tickActive() {
-    const active = !exited && me() === readingUser && nativeForeground && document.visibilityState === 'visible' && Boolean(state.slots[state.current]?.loaded);
-    activeClock.sample(active ? state.seg : null, state.current);
+    const active = !exited && me() === readingUser && nativeForeground && document.visibilityState === 'visible' && Boolean(readerTogetherSection().state.slots[readerTogetherSection().state.current]?.loaded);
+    activeClock.sample(active ? readerTogetherSection().state.seg : null, readerTogetherSection().state.current);
     if (nativeTime && nativeReaderActive !== active) {
       nativeReaderActive = active;
       void setReaderTime(readingOwner, active).catch(() => { nativeReaderActive = null; });
     }
   }
-  function afterProgress() {
-    tickActive();
-    const seg = state.seg;
-    if (!seg) return;
-    const progressRatio = readRatio(seg.furthest, seg.pages.length);
-    const readMs = Object.values(seg.pageMs).reduce((sum, ms) => sum + ms, 0);
-    const ratio = seg.pages.length ? Object.entries(seg.pageMs).filter(([page, ms]) => Number(page) >= 0 && Number(page) < seg.pages.length && ms >= 500).length / seg.pages.length : 0;
-    // معظم الصفحات مع وقت قراءة فعلي؛ السجل له حد مستقل.
-    if (shouldAutoMark({ ratio: progressRatio, alreadyRead: seg.marked, readMs, pages: seg.pages.length })) {
-      seg.marked = true;
-      markChapter(sync, ref, seg.row, true);
-    }
-    if (!seg.historyRecorded && progressRatio >= HISTORY_READ_RATIO) {
-      seg.historyRecorded = true;
-      sync.enqueue('view.add', {
-        seriesRef: ref,
-        seriesTitle: ctx.title,
-        coverUrl: ctx.work?.coverImage?.large ?? seg.row.manga?.thumbnailUrl ?? null,
-        chapterLabel: chapterLabel(seg.row),
-        chapterNumber: Number.isFinite(seg.row.number) && seg.row.number >= 0 ? seg.row.number : null,
-        at: Date.now(),
-      });
-    }
-    if (!seg.completed && ratio >= AUTO_READ_RATIO && readMs >= 5_000) {
-      seg.completed = true;
-      sync.enqueue('chapter.complete', {
-        chapterKey: keyOf(seg.row),
-        seriesRef: ref,
-        // القراءة وحدها تعرّف العمل للأصدقاء باسمه وغلافه
-        seriesTitle: ctx.title,
-        coverUrl: ctx.work?.coverImage?.large ?? seg.row.manga?.thumbnailUrl ?? null,
-        chapterNumber: Number.isFinite(seg.row.number) && seg.row.number >= 0 ? seg.row.number : null,
-        ratio,
-        activeMs: Math.round(readMs),
-      });
-      // آخر فصل في عمل انتهى نشره = أكملته: يظهر في «المكتمل» عندك وفي ملفك
-      if (!neighbors(reach(seg.row), seg.row).next && ctx.work?.status === 'FINISHED') {
-        sync.enqueue('completed.set', {
-          seriesRef: ref,
-          seriesTitle: ctx.title,
-          coverUrl: ctx.work?.coverImage?.large ?? null,
-          member: true,
-        });
-      }
-    }
-    clearTimeout(state.progressTimer);
-    state.progressTimer = setTimeout(flushProgress, 1500);
-  }
-  function flushProgress() {
-    clearTimeout(state.progressTimer);
-    state.progressTimer = null;
-    // زمن القراءة يُنسب إلى العمل نفسه ولا يُستنتج من وقت بقاء التطبيق مفتوحًا.
-    for (const part of segs) {
-      writePosition(part);
-      if (nativeTime) continue;
-      let credit = Math.floor(part.activeMs - (part.creditedMs ?? 0));
-      while (credit > 0) {
-        part.pendingCredit ??= { amount: Math.min(credit, 15 * 60_000), id: crypto.randomUUID() };
-        const { amount, id } = part.pendingCredit;
-        sync.enqueue('usage.work', {
-          seriesRef: ref, seriesTitle: ctx.title,
-          coverUrl: ctx.work?.coverImage?.large ?? part.row.manga?.thumbnailUrl ?? null,
-          section: 'manga', activeMs: amount,
-        }, { opId: id, requireDurable: true });
-        part.pendingCredit = null;
-        part.creditedMs = (part.creditedMs ?? 0) + amount;
-        credit -= amount;
-      }
-    }
-    const seg = state.seg;
-    if (!seg || !seg.pages.length) return;
-    writePosition(seg);
-    // نفس الموضع لا يُرسل مرتين (#323 U-07): كان progress.set يذهب للخادم كل 5 ثوانٍ بلا تغيير
-    const progress = { chapterKey: keyOf(seg.row), seriesRef: ref, page: seg.current, ratio: readRatio(seg.furthest, seg.pages.length) };
-    const sentSig = `${progress.chapterKey}|${progress.page}|${progress.ratio}`;
-    if (seg.sentSig === sentSig) return;
-    seg.sentSig = sentSig;
-    sync.enqueue('progress.set', progress);
-  }
+  // ‹2› reader/scroll-progress.js: declarations that were here moved with the section above
 
   function scrollToFrame(frame, smooth = true) {
     if (!frame) return;
@@ -1274,7 +560,7 @@ export function openSmartReader(deps, ctx) {
     }
   }
   function jumpTo(index, smooth = true) {
-    scrollToFrame(state.slots[index]?.frame, smooth);
+    scrollToFrame(readerTogetherSection().state.slots[index]?.frame, smooth);
   }
 
   // ───────────────────────── اللمس ─────────────────────────
@@ -1291,7 +577,19 @@ export function openSmartReader(deps, ctx) {
       if (frame) openZoom(frame, x, y, 2.2); // حول موضع النقرة
     },
   });
-  const pointer = (e) => ({ id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), target: e.target });
+  // Moved to reader/touch.js (2 declarations; 11 stateful statements stay here in order). Created lazily.
+  var readerTouchSection$;
+  function readerTouchSection() {
+    return (readerTouchSection$ ??= createReaderTouch({
+      get readerTogetherSection() { return readerTogetherSection; },
+      get toggleFramePage() { return toggleFramePage; },
+      get settings() { return settings; },
+      get jumpTo() { return jumpTo; },
+      get setChrome() { return setChrome; },
+    }));
+  }
+  function onTap() { return readerTouchSection().onTap.apply(this, arguments); }
+  function pointer() { return readerTouchSection().pointer.apply(this, arguments); }
   scroll.addEventListener('scroll', () => {
     taps.scrolled(performance.now());
     if (!nativeAnchoring) scrollActivity();
@@ -1303,11 +601,11 @@ export function openSmartReader(deps, ctx) {
     scroll.addEventListener('touchcancel', lift, { passive: true });
   }
   scroll.addEventListener('scroll', () => {
-    if (!tg || !state.seg || !hub?.session?.room.isHost || scrollReportFrame || scrollReportTimer != null) return;
+    if (!tg || !readerTogetherSection().state.seg || !hub?.session?.room.isHost || scrollReportFrame || scrollReportTimer != null) return;
     const delay = Math.max(0, 80 - (performance.now() - lastScrollReport));
     scrollReportTimer = setTimeout(() => {
       scrollReportTimer = null;
-      scrollReportFrame = requestAnimationFrame(() => { scrollReportFrame = 0; lastScrollReport = performance.now(); if (state.seg) tgPage(state.seg, state.seg.current ?? 0); });
+      scrollReportFrame = requestAnimationFrame(() => { scrollReportFrame = 0; lastScrollReport = performance.now(); if (readerTogetherSection().state.seg) tgPage(readerTogetherSection().state.seg, readerTogetherSection().state.seg.current ?? 0); });
     }, delay);
   }, { passive: true });
   scroll.addEventListener('pointerdown', (e) => {
@@ -1317,26 +615,7 @@ export function openSmartReader(deps, ctx) {
   scroll.addEventListener('pointermove', (e) => taps.move(pointer(e)), { passive: true });
   scroll.addEventListener('pointerup', (e) => taps.up(pointer(e)));
   scroll.addEventListener('pointercancel', (e) => taps.cancel(pointer(e)));
-  function onTap(e, frame) {
-    if (state.frameMode) {
-      // الفريم من فصلٍ واحد: صفحات الفصل المجاور لا تُضاف إليه
-      if (frame && Number(frame.dataset.seg) === state.seg?.id) toggleFramePage(Number(frame.dataset.index));
-      return;
-    }
-    if (settings.mode === 'paged') {
-      // اتجاه عربي: يسار الشاشة للأمام، يمينها للخلف، والوسط للشريط
-      const x = e.clientX / window.innerWidth;
-      if (x < 0.3) return void jumpTo(Math.min(state.current + 1, state.slots.length - 1));
-      if (x > 0.7) return void jumpTo(Math.max(state.current - 1, 0));
-    }
-    // إظهار الشريط بلمسة في وسط الشاشة فقط؛ وإخفاؤه بأي لمسة
-    if (!state.chrome && settings.mode !== 'paged') {
-      const x = e.clientX / window.innerWidth;
-      const y = e.clientY / window.innerHeight;
-      if (x < 0.2 || x > 0.8 || y < 0.22 || y > 0.78) return;
-    }
-    setChrome(!state.chrome);
-  }
+  // ‹2› reader/touch.js: declarations that were here moved with the section above
   let lastScrollY = 0;
   scroll.addEventListener(
     'scroll',
@@ -1345,55 +624,25 @@ export function openSmartReader(deps, ctx) {
       // التمرير يُخفي الشريط: القراءة لا تتوقف لتغلقه. إلا التمرير الذي يحدثه سحب دائرة شريط الصفحات (وما يصل
       // منه بعد رفع الإصبع): الأدوات تبقى ظاهرة حتى ينتهي السحب (ملاحظة المالك، 10 نوفمبر)
       if (scrubbing || performance.now() < scrubQuietUntil) { lastScrollY = y; return; }
-      if (state.chrome && !state.frameMode && Math.abs(y - lastScrollY) > 24) setChrome(false);
+      if (readerTogetherSection().state.chrome && !readerTogetherSection().state.frameMode && Math.abs(y - lastScrollY) > 24) setChrome(false);
       lastScrollY = y;
     },
     { passive: true },
   );
 
-  // ── التكبير (من الإعدادات فقط) ──
-
-  // التكبير: الصفحة تبدأ من مكانها على الشاشة بلا قفزة، وتكبر وتصغر حول موضع الإصبعين، وتتحرك معهما،
-  // والسحب بإصبع لا يُخرجها من الشاشة (reader-zoom.js). كان يكبّر الصورة حول مركزها ويبدأ من نسخة في وسط الشاشة.
-  const zoom = { scale: 1, t: { x: 0, y: 0 }, base: null, view: null, pinch: null, pan: null };
-  const layerPoint = (x, y) => { const r = q('rdZoom').getBoundingClientRect(); return { x: x - r.left, y: y - r.top }; };
-  const midOf = (t) => layerPoint((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
-  function openZoom(frame, cx, cy, scale = 1) {
-    const img = frame.querySelector('img');
-    if (!img) return false;
-    const z = q('rdZoom');
-    const zi = q('rdZoomImg');
-    zi.src = img.src;
-    z.hidden = false;
-    const layer = z.getBoundingClientRect();
-    const r = img.getBoundingClientRect();
-    zoom.base = { left: r.left - layer.left, top: r.top - layer.top, width: r.width, height: r.height };
-    zoom.view = { left: 0, top: 0, width: layer.width, height: layer.height };
-    Object.assign(zi.style, { left: `${zoom.base.left}px`, top: `${zoom.base.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-    zoom.scale = 1;
-    zoom.t = { x: 0, y: 0 };
-    if (scale !== 1) {
-      const p = layerPoint(cx, cy);
-      Object.assign(zoom, zoomAround({ base: zoom.base, scale: 1, t: zoom.t, from: p, to: p, ratio: scale }));
-    }
-    paintZoom();
-    return true;
+  // Moved to reader/zoom.js (7 declarations; 18 stateful statements stay here in order). Created lazily.
+  var readerZoomSection$;
+  function readerZoomSection() {
+    return (readerZoomSection$ ??= createReaderZoom({
+      get q() { return q; },
+    }));
   }
-  function closeZoom() {
-    const z = q('rdZoom');
-    if (z.hidden) return false;
-    z.hidden = true;
-    zoom.scale = 1;
-    zoom.pinch = null;
-    zoom.pan = null;
-    zoom.tap = null;
-    zoom.lastTap = null;
-    return true;
-  }
-  function paintZoom() {
-    q('rdZoomImg').style.transform = `translate(${zoom.t.x}px, ${zoom.t.y}px) scale(${zoom.scale})`;
-  }
-  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  function closeZoom() { return readerZoomSection().closeZoom.apply(this, arguments); }
+  function dist() { return readerZoomSection().dist.apply(this, arguments); }
+  function layerPoint() { return readerZoomSection().layerPoint.apply(this, arguments); }
+  function midOf() { return readerZoomSection().midOf.apply(this, arguments); }
+  function openZoom() { return readerZoomSection().openZoom.apply(this, arguments); }
+  function paintZoom() { return readerZoomSection().paintZoom.apply(this, arguments); }
   scroll.addEventListener(
     'touchstart',
     (e) => {
@@ -1416,7 +665,7 @@ export function openSmartReader(deps, ctx) {
       const frame = pinch.frame;
       pinch = null;
       // من مكان الصفحة نفسه، والإصبعان يكملان التكبير من هنا
-      if (openZoom(frame, 0, 0)) zoom.pinch = { d, mid: midOf(e.touches) };
+      if (openZoom(frame, 0, 0)) readerZoomSection().zoom.pinch = { d, mid: midOf(e.touches) };
     },
     { passive: true },
   );
@@ -1427,50 +676,50 @@ export function openSmartReader(deps, ctx) {
   zoomEl.addEventListener(
     'touchstart',
     (e) => {
-      if (e.touches.length === 2) { zoom.pinch = { d: dist(e.touches), mid: midOf(e.touches) }; zoom.pan = null; zoom.tap = null; }
+      if (e.touches.length === 2) { readerZoomSection().zoom.pinch = { d: dist(e.touches), mid: midOf(e.touches) }; readerZoomSection().zoom.pan = null; readerZoomSection().zoom.tap = null; }
       else if (e.touches.length === 1) {
-        zoom.pan = layerPoint(e.touches[0].clientX, e.touches[0].clientY);
-        zoom.tap = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: performance.now() };
+        readerZoomSection().zoom.pan = layerPoint(e.touches[0].clientX, e.touches[0].clientY);
+        readerZoomSection().zoom.tap = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: performance.now() };
       }
     },
     { passive: true },
   );
   window.addEventListener('touchmove', onZoomMove, { passive: true });
   function onZoomMove(e) {
-    if (zoomEl.hidden || !zoom.base) return;
-    if (e.touches.length === 2 && zoom.pinch) {
+    if (zoomEl.hidden || !readerZoomSection().zoom.base) return;
+    if (e.touches.length === 2 && readerZoomSection().zoom.pinch) {
       const d = dist(e.touches);
       const mid = midOf(e.touches);
-      Object.assign(zoom, zoomAround({ base: zoom.base, scale: zoom.scale, t: zoom.t, from: zoom.pinch.mid, to: mid, ratio: d / zoom.pinch.d }));
-      zoom.t = clampSides({ base: zoom.base, scale: zoom.scale, t: zoom.t, view: zoom.view });
-      zoom.pinch = { d, mid };
+      Object.assign(readerZoomSection().zoom, zoomAround({ base: readerZoomSection().zoom.base, scale: readerZoomSection().zoom.scale, t: readerZoomSection().zoom.t, from: readerZoomSection().zoom.pinch.mid, to: mid, ratio: d / readerZoomSection().zoom.pinch.d }));
+      readerZoomSection().zoom.t = clampSides({ base: readerZoomSection().zoom.base, scale: readerZoomSection().zoom.scale, t: readerZoomSection().zoom.t, view: readerZoomSection().zoom.view });
+      readerZoomSection().zoom.pinch = { d, mid };
       paintZoom();
-    } else if (e.touches.length === 1 && zoom.pan && zoom.scale > 1) {
-      if (zoom.tap && Math.hypot(e.touches[0].clientX - zoom.tap.x, e.touches[0].clientY - zoom.tap.y) > 10) zoom.tap = null;
+    } else if (e.touches.length === 1 && readerZoomSection().zoom.pan && readerZoomSection().zoom.scale > 1) {
+      if (readerZoomSection().zoom.tap && Math.hypot(e.touches[0].clientX - readerZoomSection().zoom.tap.x, e.touches[0].clientY - readerZoomSection().zoom.tap.y) > 10) readerZoomSection().zoom.tap = null;
       const p = layerPoint(e.touches[0].clientX, e.touches[0].clientY);
-      zoom.t = clampPan({ base: zoom.base, scale: zoom.scale, t: { x: zoom.t.x + p.x - zoom.pan.x, y: zoom.t.y + p.y - zoom.pan.y }, view: zoom.view });
-      zoom.pan = p;
+      readerZoomSection().zoom.t = clampPan({ base: readerZoomSection().zoom.base, scale: readerZoomSection().zoom.scale, t: { x: readerZoomSection().zoom.t.x + p.x - readerZoomSection().zoom.pan.x, y: readerZoomSection().zoom.t.y + p.y - readerZoomSection().zoom.pan.y }, view: readerZoomSection().zoom.view });
+      readerZoomSection().zoom.pan = p;
       paintZoom();
     }
   }
   zoomEl.addEventListener('touchend', (e) => {
     if (e.touches.length === 1) {
       // رُفع إصبع من اثنين: الباقي يسحب من حيث هو
-      zoom.pinch = null;
-      zoom.pan = layerPoint(e.touches[0].clientX, e.touches[0].clientY);
+      readerZoomSection().zoom.pinch = null;
+      readerZoomSection().zoom.pan = layerPoint(e.touches[0].clientX, e.touches[0].clientY);
     } else if (e.touches.length === 0) {
-      zoom.pinch = null;
-      zoom.pan = null;
+      readerZoomSection().zoom.pinch = null;
+      readerZoomSection().zoom.pan = null;
       // نقرتان على الصفحة المكبّرة ترجعانك للقراءة، أيًّا كان ما كبّرها (نقرتان أو إصبعان)
-      const tap = zoom.tap && performance.now() - zoom.tap.at < 250 ? zoom.tap : null;
-      zoom.tap = null;
+      const tap = readerZoomSection().zoom.tap && performance.now() - readerZoomSection().zoom.tap.at < 250 ? readerZoomSection().zoom.tap : null;
+      readerZoomSection().zoom.tap = null;
       if (tap) {
-        if (isDoubleTap(zoom.lastTap, tap)) { zoom.lastTap = null; closeZoom(); return; }
-        zoom.lastTap = tap;
+        if (isDoubleTap(readerZoomSection().zoom.lastTap, tap)) { readerZoomSection().zoom.lastTap = null; closeZoom(); return; }
+        readerZoomSection().zoom.lastTap = tap;
       }
       // الإفلات قرب الحجم الطبيعي يرجعك للقراءة
-      if (zoom.scale < 1.08) closeZoom();
-      else { zoom.t = clampPan({ base: zoom.base, scale: zoom.scale, t: zoom.t, view: zoom.view }); paintZoom(); }
+      if (readerZoomSection().zoom.scale < 1.08) closeZoom();
+      else { readerZoomSection().zoom.t = clampPan({ base: readerZoomSection().zoom.base, scale: readerZoomSection().zoom.scale, t: readerZoomSection().zoom.t, view: readerZoomSection().zoom.view }); paintZoom(); }
     }
   });
   zoomEl.addEventListener('click', (e) => {
@@ -1485,9 +734,9 @@ export function openSmartReader(deps, ctx) {
     zoomEl.setPointerCapture?.(e.pointerId);
   });
   zoomEl.addEventListener('pointermove', (e) => {
-    if (!mouseDrag || e.pointerType !== 'mouse' || zoom.scale <= 1) return;
+    if (!mouseDrag || e.pointerType !== 'mouse' || readerZoomSection().zoom.scale <= 1) return;
     const p = layerPoint(e.clientX, e.clientY);
-    zoom.t = clampPan({ base: zoom.base, scale: zoom.scale, t: { x: zoom.t.x + p.x - mouseDrag.x, y: zoom.t.y + p.y - mouseDrag.y }, view: zoom.view });
+    readerZoomSection().zoom.t = clampPan({ base: readerZoomSection().zoom.base, scale: readerZoomSection().zoom.scale, t: { x: readerZoomSection().zoom.t.x + p.x - mouseDrag.x, y: readerZoomSection().zoom.t.y + p.y - mouseDrag.y }, view: readerZoomSection().zoom.view });
     mouseDrag = p;
     paintZoom();
   });
@@ -1495,325 +744,77 @@ export function openSmartReader(deps, ctx) {
   zoomEl.addEventListener('pointerup', endDrag);
   zoomEl.addEventListener('pointercancel', endDrag);
   zoomEl.addEventListener('wheel', (e) => {
-    if (zoomEl.hidden || !zoom.base) return;
+    if (zoomEl.hidden || !readerZoomSection().zoom.base) return;
     e.preventDefault();
     const at = layerPoint(e.clientX, e.clientY);
-    Object.assign(zoom, zoomAround({ base: zoom.base, scale: zoom.scale, t: zoom.t, from: at, to: at, ratio: Math.exp(-e.deltaY * 0.0015) }));
-    if (zoom.scale < 1.02) { closeZoom(); return; }
-    zoom.t = clampPan({ base: zoom.base, scale: zoom.scale, t: zoom.t, view: zoom.view });
+    Object.assign(readerZoomSection().zoom, zoomAround({ base: readerZoomSection().zoom.base, scale: readerZoomSection().zoom.scale, t: readerZoomSection().zoom.t, from: at, to: at, ratio: Math.exp(-e.deltaY * 0.0015) }));
+    if (readerZoomSection().zoom.scale < 1.02) { closeZoom(); return; }
+    readerZoomSection().zoom.t = clampPan({ base: readerZoomSection().zoom.base, scale: readerZoomSection().zoom.scale, t: readerZoomSection().zoom.t, view: readerZoomSection().zoom.view });
     paintZoom();
   }, { passive: false });
   zoomEl.addEventListener('dblclick', () => closeZoom());
 
-  // ───────────────────────── فريم ─────────────────────────
-
-  function enterFrameMode() {
-    if (!state.slots.length) return;
-    state.frameMode = true;
-    state.frame = new Map();
-    const slot = state.slots[state.current];
-    if (slot) state.frame.set(state.current, slot.page);
-    root.classList.add('rd--frame');
-    q('rdTop').hidden = true;
-    q('rdFrameTop').hidden = false;
-    q('rdBottom').hidden = true;
-    q('rdTray').hidden = false;
-    setChrome(true);
-    paintFrame();
+  // Moved to reader/frame.js (6 declarations; 1 stateful statements stay here in order). Created lazily.
+  var readerFrameSection$;
+  function readerFrameSection() {
+    return (readerFrameSection$ ??= createReaderFrame({
+      get readerTogetherSection() { return readerTogetherSection; },
+      get root() { return root; },
+      get q() { return q; },
+      get setChrome() { return setChrome; },
+      get el() { return el; },
+      get toggleFramePage() { return toggleFramePage; },
+      get deps() { return deps; },
+      get closeSheet() { return closeSheet; },
+      get toast() { return toast; },
+      get openSheet() { return openSheet; },
+    }));
   }
-  function exitFrameMode() {
-    if (!state.frameMode) return false;
-    state.frameMode = false;
-    root.classList.remove('rd--frame');
-    q('rdTop').hidden = false;
-    q('rdFrameTop').hidden = true;
-    q('rdBottom').hidden = false;
-    q('rdTray').hidden = true;
-    for (const s of state.slots) {
-      s.frame.classList.remove('rd-page--picked');
-      s.frame.removeAttribute('data-order');
-    }
-    setChrome(false);
-    return true;
-  }
+  function enterFrameMode() { return readerFrameSection().enterFrameMode.apply(this, arguments); }
+  function exitFrameMode() { return readerFrameSection().exitFrameMode.apply(this, arguments); }
+  function openFrameSend() { return readerFrameSection().openFrameSend.apply(this, arguments); }
+  function paintFrame() { return readerFrameSection().paintFrame.apply(this, arguments); }
   function toggleFramePage(index) {
-    const slot = state.slots[index];
+    const slot = readerTogetherSection().state.slots[index];
     if (!slot) return;
-    if (state.frame.has(index)) state.frame.delete(index);
-    else if (state.frame.size >= MAX_FRAME_PAGES) return void toast(`حدّ الفريم ${countLabel(MAX_FRAME_PAGES, 'page')}`);
-    else state.frame.set(index, slot.page);
+    if (readerTogetherSection().state.frame.has(index)) readerTogetherSection().state.frame.delete(index);
+    else if (readerTogetherSection().state.frame.size >= MAX_FRAME_PAGES) return void toast(`حدّ الفريم ${countLabel(MAX_FRAME_PAGES, 'page')}`);
+    else readerTogetherSection().state.frame.set(index, slot.page);
     paintFrame();
   }
-  function paintFrame() {
-    const order = [...state.frame.keys()];
-    for (const s of state.slots) {
-      const i = Number(s.frame.dataset.index);
-      const at = order.indexOf(i);
-      s.frame.classList.toggle('rd-page--picked', at >= 0);
-      if (at >= 0) s.frame.dataset.order = String(at + 1);
-      else s.frame.removeAttribute('data-order');
-    }
-    q('rdFrameCount').textContent = `${state.frame.size} من ${MAX_FRAME_PAGES}`;
-    q('rdFrameNext').disabled = state.frame.size === 0;
-    q('rdTrayHint').hidden = state.frame.size > 1;
-    q('rdTrayStrip').replaceChildren(
-      ...order.map((i, n) => {
-        const b = el('button', 'rd-thumb');
-        b.type = 'button';
-        b.setAttribute('aria-label', `شيل صفحة ${i + 1}`);
-        const src = state.slots[i]?.src;
-        if (src) {
-          const img = el('img');
-          img.src = src;
-          img.alt = '';
-          b.append(img);
-        }
-        b.append(el('span', null, String(n + 1)));
-        b.onclick = () => toggleFramePage(i);
-        return b;
-      }),
-    );
+  // ‹2› reader/frame.js: declarations that were here moved with the section above
+  // Moved to reader/menu.js (10 declarations; 4 stateful statements stay here in order). Created lazily.
+  var readerMenuSection$;
+  function readerMenuSection() {
+    return (readerMenuSection$ ??= createReaderMenu({
+      get openSheet() { return openSheet; },
+      get el() { return el; },
+      get readerTogetherSection() { return readerTogetherSection; },
+      get sheetItem() { return sheetItem; },
+      get tl() { return tl; },
+      get syncTranslateButtons() { return syncTranslateButtons; },
+      get closeSheet() { return closeSheet; },
+      get openSourceSheet() { return openSourceSheet; },
+      get deps() { return deps; },
+      get hub() { return hub; },
+      get tg() { return tg; },
+      get settings() { return settings; },
+      get applySettings() { return applySettings; },
+      get jumpTo() { return jumpTo; },
+      get ctx() { return ctx; },
+      get labelOf() { return labelOf; },
+      get sync() { return sync; },
+      get ref() { return ref; },
+      get keyOf() { return keyOf; },
+      get toast() { return toast; },
+      get readingOwner() { return readingOwner; },
+      get attachTogether() { return attachTogether; },
+      get q() { return q; },
+    }));
   }
-
-  /** الإرسال خطوتان: لمن، ثم (لشخص) مَن يُخفى عنه في المجلس. */
-  function openFrameSend() {
-    if (!state.frame.size || !deps.sendFrame) return;
-    const friends = deps.friends?.() ?? [];
-    const message = { value: '' };
-    const pick = (body) => {
-      body.append(el('h3', null, 'أرسل الفريم إلى'));
-      const preview = el('div', 'rd-send-preview');
-      for (const i of state.frame.keys()) {
-        const src = state.slots[i]?.src;
-        const cell = el('div', 'rd-send-page');
-        if (src) {
-          const img = el('img');
-          img.src = src;
-          img.alt = `صفحة ${i + 1}`;
-          cell.append(img);
-        }
-        preview.append(cell);
-      }
-      body.append(preview);
-      const note = el('textarea', 'search-input rd-send-note');
-      note.rows = 2;
-      note.maxLength = 500;
-      note.placeholder = 'كلمة معه (اختياري)';
-      note.value = message.value;
-      note.oninput = () => (message.value = note.value);
-      body.append(note);
-      body.append(personRow({ displayName: 'الجميع', everyone: true }, () => choose(null)));
-      for (const f of friends) body.append(personRow(f, () => choose(f)));
-    };
-    const choose = (target) => {
-      const body = q('rdSheetBody');
-      body.innerHTML = '<div class="sheet-handle"></div>';
-      const head = el('div', 'rd-send-head');
-      const back = el('button', 'icon-btn');
-      back.type = 'button';
-      back.setAttribute('aria-label', 'رجوع');
-      back.title = 'رجوع';
-      back.innerHTML = glyph('back');
-      back.onclick = () => {
-        body.innerHTML = '<div class="sheet-handle"></div>';
-        pick(body);
-      };
-      const titleBox = el('div');
-      titleBox.append(el('h3', null, target ? `إلى ${target.displayName}` : 'إلى الجميع'));
-      titleBox.append(el('p', null, 'يظهر في المجلس لأصدقائك. أخفِه عمّن تبي.'));
-      head.append(back, titleBox);
-      body.append(head);
-      const hidden = new Set();
-      const others = friends.filter((f) => f.userId !== target?.userId);
-      for (const f of others) {
-        const row = el('label', 'rd-switch-row');
-        row.append(avatar(f, 36));
-        row.append(el('span', null, `إخفاء عن ${f.displayName}`));
-        const input = el('input');
-        input.type = 'checkbox';
-        input.className = 'switch-input';
-        input.setAttribute('role', 'switch');
-        input.onchange = () => (input.checked ? hidden.add(f.userId) : hidden.delete(f.userId));
-        row.append(input);
-        body.append(row);
-      }
-      const send = el('button', 'btn btn-primary btn-block rd-send-go');
-      send.type = 'button';
-      send.innerHTML = `${glyph('send')}<span>أرسل الفريم</span>`;
-      send.onclick = () => {
-        deps.sendFrame(
-          buildFramePayload({
-            toId: target?.userId ?? null,
-            sourceId: state.row.sourceId,
-            manga: state.row.manga,
-            chapter: state.row.chapter,
-            pages: [...state.frame.entries()].map(([index, page]) => ({ index, url: page.url ?? '', imageUrl: page.imageUrl ?? null })),
-            message: message.value,
-            hiddenFrom: [...hidden],
-          }),
-        );
-        closeSheet();
-        toast(target ? `انرسل لـ ${target.displayName}` : 'انرسل للجميع');
-        exitFrameMode();
-      };
-      body.append(send);
-    };
-    openSheet(pick);
-  }
-  function avatar(person, size) {
-    if (person.everyone) {
-      const s = el('span', 'avatar-letter rd-everyone');
-      s.innerHTML = glyph('users', { size: 20 });
-      s.style.cssText = `width:${size}px;height:${size}px;border-radius:99px;flex:none`;
-      return s;
-    }
-    if (person.avatarKey) {
-      const img = el('img');
-      img.src = person.avatarKey;
-      img.alt = '';
-      img.style.cssText = `width:${size}px;height:${size}px;border-radius:99px;object-fit:cover;flex:none`;
-      return img;
-    }
-    const s = el('span', 'avatar-letter', [...String(person.displayName || '؟')][0]);
-    s.style.cssText = `width:${size}px;height:${size}px;border-radius:99px;flex:none`;
-    return s;
-  }
-  function personRow(person, run) {
-    const b = el('button', 'sheet-item');
-    b.type = 'button';
-    b.append(avatar(person, 40), el('span', null, person.displayName));
-    b.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
-    b.onclick = run;
-    return b;
-  }
-
-  // ───────────────────────── قائمة ⋮ ─────────────────────────
-
-  function openMenu() {
-    openSheet((body) => {
-      const t = el('h3', null, chapterLabel(state.row));
-      t.dir = 'auto';
-      t.style.marginBottom = '6px';
-      body.append(t);
-      body.append(sheetItem('sliders', 'إعدادات القارئ', openSettings));
-      body.append(sheetItem('info', 'معلومات الفصل', openInfo));
-      if (tl.needs(state.row) && tl.enabled()) {
-        body.append(
-          sheetItem('translateAr', 'الترجمة العربية', () => {
-            tl.toggle(segs, state.seg);
-            syncTranslateButtons();
-            closeSheet();
-          }, { pressed: tl.isOn() }),
-        );
-      }
-      body.append(sheetItem('layers', 'المصدر', openSourceSheet, { trail: state.row.label ?? '' }));
-      if (deps.friends) body.append(sheetItem('share', 'رشّح هذا الفصل', openShareChapter));
-      if (hub && !tg) body.append(sheetItem('users', 'اقرأ مع أصدقائك', openTogetherInvite));
-      if (tg) body.append(sheetItem('users', 'غرفة القراءة', () => { closeSheet(); hub.openPanel(); }));
-      if (deps.report) body.append(sheetItem('flag', 'بلّغ عن مشكلة', openReport));
-    });
-  }
-
-  function segmented(label, options, value, onPick) {
-    const wrap = el('div', 'rd-setting');
-    wrap.append(el('div', 'rd-setting-label', label));
-    const seg = el('div', 'rd-seg');
-    seg.setAttribute('role', 'radiogroup');
-    seg.setAttribute('aria-label', label);
-    for (const [v, text, icon] of options) {
-      const b = el('button', 'rd-seg-item');
-      b.type = 'button';
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(v === value));
-      if (icon) b.innerHTML = glyph(icon, { size: 20 });
-      b.append(el('span', null, text));
-      b.onclick = () => onPick(v);
-      seg.append(b);
-    }
-    wrap.append(seg);
-    return wrap;
-  }
-  function toggleRow(label, hint, value, onChange) {
-    const row = el('label', 'rd-switch-row');
-    const texts = el('div');
-    texts.append(el('span', null, label));
-    if (hint) texts.append(el('small', null, hint));
-    row.append(texts);
-    const input = el('input');
-    input.type = 'checkbox';
-    input.className = 'switch-input';
-    input.setAttribute('role', 'switch');
-    input.checked = value;
-    input.onchange = () => onChange(input.checked);
-    row.append(input);
-    return row;
-  }
-  function openSettings() {
-    const change = (key, value) => {
-      const before = settings.mode;
-      settings[key] = value;
-      saveSettings(settings);
-      applySettings();
-      if (key === 'mode' && before !== value && state.slots.length) {
-        const at = state.current;
-        requestAnimationFrame(() => jumpTo(at, false));
-      }
-      openSettings();
-    };
-    openSheet((body) => {
-      body.append(el('h3', null, 'إعدادات القارئ'));
-      body.append(
-        segmented('طريقة القراءة', [['vertical', 'تمرير عمودي', 'scroll'], ['paged', 'صفحة صفحة', 'pages']], settings.mode, (v) => change('mode', v)),
-      );
-      if (settings.mode === 'paged') {
-        body.append(segmented('ملاءمة الصفحة', [['width', 'العرض', 'fitWidth'], ['height', 'الشاشة', 'fitHeight']], settings.fit, (v) => change('fit', v)));
-      }
-      body.append(segmented('المسافة بين الصفحات', [[0, 'بلا'], [8, 'صغيرة'], [24, 'كبيرة']], settings.gap, (v) => change('gap', v)));
-      body.append(toggleRow('التكبير بلمستين', 'لمستان سريعتان تكبّران الصفحة', settings.doubleTapZoom, (v) => change('doubleTapZoom', v)));
-      body.append(toggleRow('التكبير بإصبعين', 'افتح إصبعيك على الصفحة لتكبيرها', settings.pinchZoom, (v) => change('pinchZoom', v)));
-      body.append(
-        segmented(
-          'تجهيز الفصل التالي',
-          [['smart', 'ذكي'], ['wifi', 'Wi‑Fi فقط'], ['always', 'دائمًا'], ['never', 'أوقف']],
-          settings.prefetch,
-          (v) => change('prefetch', v),
-        ),
-      );
-      const hint = el('p', 'rd-setting-hint', 'الذكي يجهّز الفصل كاملًا على Wi‑Fi، وقائمة صفحاته فقط على بيانات الجوال أو مع توفير البيانات.');
-      body.append(hint);
-    });
-  }
-  function openInfo() {
-    const r = state.row;
-    openSheet((body) => {
-      const t = el('h3', null, chapterLabel(r));
-      t.dir = 'auto';
-      body.append(t);
-      const grid = el('div', 'info-grid');
-      grid.style.marginTop = '12px';
-      const pairs = [
-        ['العمل', ctx.title],
-        ['المصدر', labelOf(r) || '—'],
-        ['الصفحات', state.pages.length ? String(state.pages.length) : '—'],
-        ['المترجم', r.chapter?.scanlator || '—'],
-        ['تاريخ الرفع', r.chapter?.dateUpload ? new Date(r.chapter.dateUpload).toLocaleDateString('ar', { numberingSystem: 'latn' }) : '—'],
-        ['حالتك', isChapterRead(sync, ref, keyOf(r)) ? 'مقروء' : 'غير مقروء'],
-      ];
-      for (const [a, b] of pairs) {
-        const d = el('div', 'info-box');
-        const v = el('div', 'info-value', b);
-        v.dir = 'auto';
-        d.append(el('div', 'info-label', a), v);
-        grid.append(d);
-      }
-      body.append(grid);
-    });
-  }
-  /**
-   * العمل الحي لا لقطته عند الفتح (#323 U-27): المصادر التي تصل بعد الضغطة تدخل التجاوز التلقائي
-   * و«مصدر آخر». `ctx.getWork` من القشرة يعيد آخر نسخة من العمل نفسه.
-   */
-  const workNow = () => ctx.getWork?.() ?? ctx.work;
+  function openMenu() { return readerMenuSection().openMenu.apply(this, arguments); }
+  function openTogetherInvite() { return readerMenuSection().openTogetherInvite.apply(this, arguments); }
+  function workNow() { return readerMenuSection().workNow.apply(this, arguments); }
   /** اسم مصدر الفصل؛ صفّ القارئ الذكي الإنجليزي بلا اسم فيُؤخذ من نسخته. */
   function labelOf(row) {
     return row.label || sourceLabel(workNow()?._editions?.find((e) => e.sourceId === row.sourceId)) || null;
@@ -1831,7 +832,7 @@ export function openSmartReader(deps, ctx) {
   /** ما يُستبدل تلقائيًا: مرايا الموقع نفسه بنفس مسار الفصل فقط (لا عمل آخر أبدًا). البقية في ورقة المصدر باختيارك. */
   const autoAlternates = (row) => safeAlternates(row, otherSources(row));
   function openSourceSheet() {
-    const here = state.row;
+    const here = readerTogetherSection().state.row;
     const others = otherSources(here);
     openSheet((body) => {
       body.append(el('h3', null, 'المصدر'));
@@ -1843,152 +844,99 @@ export function openSmartReader(deps, ctx) {
         body.append(
           sheetItem('layers', r.label, () => {
             closeSheet();
-            const at = state.current;
+            const at = readerTogetherSection().state.current;
             void openChapter(r, { startAt: at });
           }),
         );
       }
     });
   }
-  function openTogetherInvite() {
-    closeSheet();
-    const row = state.row;
-    const n = Number(row?.number);
-    if (!row || !Number.isFinite(n)) return toast('هالفصل ما له رقم، ما نقدر نقرأه معًا');
-    hub.openInvite({
-      kind: 'manga',
-      key: `manga:${ref}#${n}`,
-      label: `${ctx.title} — ${chapterLabel(row)}`,
-      seriesRef: ref,
-      title: ctx.title,
-      cover: readingOwner.coverUrl,
-      chapter: n,
-    }, { onStarted: (session) => attachTogether(session) });
-  }
-  function openShareChapter() {
-    openShareSheet({
-      sync,
-      friends: deps.friends?.() ?? [],
-      openSheet,
-      closeSheet,
-      sheetBody: () => q('rdSheetBody'),
-      toast,
-      work: { ref, title: ctx.title, cover: ctx.work?.coverImage?.large ?? state.row.manga?.thumbnailUrl ?? null },
-      chapter: {
-        label: chapterLabel(state.row),
-        number: Number.isFinite(state.row.number) && state.row.number >= 0 ? state.row.number : null,
-      },
-    });
-  }
-  const REPORTS = [
-    ['CHAPTER_WONT_OPEN', 'الفصل ما يفتح'],
-    ['MISSING_PAGE', 'صفحة ناقصة'],
-    ['WRONG_ORDER', 'ترتيب الصفحات خطأ'],
-    ['WRONG_CHAPTER', 'الفصل غلط'],
-    ['LOW_QUALITY', 'جودة الصور ضعيفة'],
-    ['OTHER', 'شيء ثاني'],
-  ];
-  function openReport() {
-    openSheet((body) => {
-      body.append(el('h3', null, 'وش المشكلة؟'));
-      for (const [kind, label] of REPORTS) {
-        body.append(
-          sheetItem('flag', label, async () => {
-            closeSheet();
-            try {
-              await deps.report({
-                kind,
-                seriesRef: ref,
-                chapterRef: keyOf(state.row),
-                sourceId: state.row.sourceId,
-                pageIndex: kind === 'MISSING_PAGE' || kind === 'LOW_QUALITY' ? state.current : undefined,
-              });
-              toast('وصل البلاغ، شكرًا');
-            } catch {
-              toast('ما قدرنا نرسل البلاغ الآن');
-            }
-          }),
-        );
-      }
-    });
-  }
+  // ‹2› reader/menu.js: declarations that were here moved with the section above
 
   // ───────────────────────── وقفات التمرير (Debug، «إظهار التشخيص» فقط) ─────────────────────────
   // يقيس على جهازك ما يحدث لحظة الوقفة (reader-stalls.js). بلا التشخيص لا يُنشأ ولا يكلّف شيئًا.
   void diagnosticsUi.initialize().then(() => {
     if (exited || !diagnosticsUi.visible()) return;
-    stallRecorder = createStallRecorder({ scroll, page: () => ({ index: state.current ?? 0, total: state.pages?.length ?? 0 }) });
+    stallRecorder = createStallRecorder({ scroll, page: () => ({ index: readerTogetherSection().state.current ?? 0, total: readerTogetherSection().state.pages?.length ?? 0 }) });
     const badge = q('rdStalls');
     badge.hidden = false;
     stallRecorder.onStall((n) => { badge.querySelector('span').textContent = `وقفات ${n}`; });
   }).catch(() => {});
-  async function openStalls() {
-    if (!stallRecorder) return;
-    // الـAPK: ما طال على الخيط الرئيسي للتطبيق (MainThreadWatch)، بساعة هذه الصفحة
-    let native = [];
-    try {
-      const { blocks = [] } = (await globalThis.Capacitor?.Plugins?.SystemUi?.mainThreadStalls?.()) ?? {};
-      const at = performance.now();
-      native = blocks.map((b) => ({ end: at - b.agoMs, start: at - b.agoMs - b.ms, ms: b.ms, what: b.what, stack: b.stack ?? [] }));
-    } catch { /* المتصفح، أو Stable: لا رصد أصلي */ }
-    const text = stallRecorder.report(native);
-    openSheet((body) => {
-      body.append(el('h3', null, 'وقفات التمرير'));
-      const pre = el('pre', 'rd-stalls-report', text);
-      pre.dir = 'rtl';
-      body.append(pre);
-      body.append(sheetItem('copy', 'انسخ التقرير', () => {
-        void navigator.clipboard?.writeText(text).then(() => toast('نُسخ التقرير'), () => toast('حدّد النص وانسخه'));
-      }));
-    });
+  // Moved to reader/scroll-stalls.js (1 declarations; 1 stateful statements stay here in order). Created lazily.
+  var readerScrollStallsSection$;
+  function readerScrollStallsSection() {
+    return (readerScrollStallsSection$ ??= createReaderScrollStalls({
+      get stallRecorder() { return stallRecorder; },
+      get openSheet() { return openSheet; },
+      get el() { return el; },
+      get sheetItem() { return sheetItem; },
+      get toast() { return toast; },
+    }));
   }
+  function openStalls() { return readerScrollStallsSection().openStalls.apply(this, arguments); }
 
-  // ───────────────────────── الأفعال والرجوع ─────────────────────────
-
-  const actions = {
-    exit: () => exit(),
-    chapters: () => openChapters(),
-    frame: () => enterFrameMode(),
-    frameCancel: () => exitFrameMode(),
-    frameNext: () => openFrameSend(),
-    menu: () => openMenu(),
-    translate: () => openTranslateChoice(),
-    stalls: () => openStalls(),
-    prevChapter: () => {
-      const { prev } = nav();
-      if (!prev) return;
-      // الفصل السابق ما زال فوقك؟ إلى أوله بلا تحميل
-      const above = segs[segs.indexOf(state.seg) - 1];
-      if (above && neighbors(reach(above.row), above.row).next && sameRow(above.row, prev)) {
-        above.current = 0;
-        scrollToFrame(above.slots[0]?.frame, false);
-      } else void openChapter(prev, { startAt: 0 });
-    },
-    nextChapter: () => goNext(),
-    sheetBackdrop: (e) => {
-      if (e.target === q('rdSheet')) closeSheet();
-    },
-  };
+  // Moved to reader/actions.js (3 declarations; 27 stateful statements stay here in order). Created lazily.
+  var readerActionsSection$;
+  function readerActionsSection() {
+    return (readerActionsSection$ ??= createReaderActions({
+      get exit() { return exit; },
+      get openChapters() { return openChapters; },
+      get enterFrameMode() { return enterFrameMode; },
+      get exitFrameMode() { return exitFrameMode; },
+      get openFrameSend() { return openFrameSend; },
+      get openMenu() { return openMenu; },
+      get openTranslateChoice() { return openTranslateChoice; },
+      get openStalls() { return openStalls; },
+      get nav() { return nav; },
+      get readerTogetherSection() { return readerTogetherSection; },
+      get reach() { return reach; },
+      get sameRow() { return sameRow; },
+      get scrollToFrame() { return scrollToFrame; },
+      get openChapter() { return openChapter; },
+      get goNext() { return goNext; },
+      get q() { return q; },
+      get closeSheet() { return closeSheet; },
+      get activeTimer() { return activeTimer; },
+      get settleTimer() { return settleTimer; },
+      get stallRecorder() { return stallRecorder; },
+      get stopNativeLifecycle() { return stopNativeLifecycle; },
+      get nativeTime() { return nativeTime; },
+      get readingOwner() { return readingOwner; },
+      get sync() { return sync; },
+      get activeClock() { return activeClock; },
+      get observer() { return observer; },
+      get followResize() { return followResize; },
+      get followReportTimer() { return followReportTimer; },
+      get scrollReportTimer() { return scrollReportTimer; },
+      get scrollReportFrame() { return scrollReportFrame; },
+      get onKey() { return onKey; },
+      get scroll() { return scroll; },
+      get onWheel() { return onWheel; },
+      get taps() { return taps; },
+      get onVisibility() { return onVisibility; },
+      get onZoomMove() { return onZoomMove; },
+      get deps() { return deps; },
+      get tl() { return tl; },
+      get tg() { return tg; },
+      get unmountStrip() { return unmountStrip; },
+      get releaseSurface() { return releaseSurface; },
+    }));
+  }
+  function destroy() { return readerActionsSection().destroy.apply(this, arguments); }
+  function pagedStep() { return readerActionsSection().pagedStep.apply(this, arguments); }
   root.addEventListener('click', (e) => {
     const t = e.target.closest('[data-act]');
     if (!t || !root.contains(t)) return;
-    actions[t.dataset.act]?.(e, t);
+    readerActionsSection().actions[t.dataset.act]?.(e, t);
   });
-  // RD3: «صفحة صفحة» على الكمبيوتر تقلّب بالمسافة وPageDown/PageUp وأسهم الأعلى والأسفل والعجلة، لا بالأسهم الجانبية وحدها.
-  // والكتابة في حقل (بحث، تعليق) لا تقلّب
-  const pagedStep = (e) => {
-    if (e.target?.closest?.('input, textarea, [contenteditable="true"]')) return 0;
-    if (e.key === 'ArrowLeft' || e.key === 'PageDown' || e.key === 'ArrowDown' || (e.key === ' ' && !e.shiftKey)) return 1;
-    if (e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'ArrowUp' || (e.key === ' ' && e.shiftKey)) return -1;
-    return 0;
-  };
+  // ‹2› reader/actions.js: declarations that were here moved with the section above
   const onKey = (e) => {
     if (e.key === 'Escape') handleBack();
     if (settings.mode !== 'paged') return;
     const step = pagedStep(e);
     if (!step) return;
     e.preventDefault();
-    jumpTo(Math.max(0, Math.min(state.current + step, state.slots.length - 1)));
+    jumpTo(Math.max(0, Math.min(readerTogetherSection().state.current + step, readerTogetherSection().state.slots.length - 1)));
   };
   document.addEventListener('keydown', onKey);
   let wheelSum = 0;
@@ -2004,7 +952,7 @@ export function openSmartReader(deps, ctx) {
     const step = wheelSum > 0 ? 1 : -1;
     wheelSum = 0;
     wheelQuietUntil = now + 280;
-    jumpTo(Math.max(0, Math.min(state.current + step, state.slots.length - 1)));
+    jumpTo(Math.max(0, Math.min(readerTogetherSection().state.current + step, readerTogetherSection().state.slots.length - 1)));
   };
   scroll.addEventListener('wheel', onWheel, { passive: false });
   // RD2: العمودي يستجيب للأسهم وPageDown والمسافة فور الفتح بلا نقرة داخله: التركيز على حاوية التمرير نفسها
@@ -2012,8 +960,8 @@ export function openSmartReader(deps, ctx) {
   try { scroll.focus({ preventScroll: true }); } catch { /* بيئة بلا تركيز */ }
   const onVisibility = () => {
     tickActive();
-    if (document.visibilityState === 'hidden') { flushProgress(); followMotion.suspend(); }
-    else if (followAnchor && following()) followMotion.update(true);
+    if (document.visibilityState === 'hidden') { flushProgress(); readerTogetherSection().followMotion.suspend(); }
+    else if (followAnchor && following()) readerTogetherSection().followMotion.update(true);
   };
   document.addEventListener('visibilitychange', onVisibility);
 
@@ -2033,17 +981,17 @@ export function openSmartReader(deps, ctx) {
   // من زر «اقرأ مع أصدقائك» في صفحة العمل: الفصل المختار يفتح ثم ورقة الدعوة مباشرة
   else void openChapter(ctx.row);
   if (!followRow && ctx.inviteTogether && hub && !tg) {
-    const waitRow = setInterval(() => { if (state.row) { clearInterval(waitRow); if (!tg) openTogetherInvite(); } }, 150);
+    const waitRow = setInterval(() => { if (readerTogetherSection().state.row) { clearInterval(waitRow); if (!tg) openTogetherInvite(); } }, 150);
     setTimeout(() => clearInterval(waitRow), 15000);
   }
 
   stopNativeLifecycle = listenFollowForeground((e) => {
     nativeForeground = e?.active !== false;
     tickActive();
-    if (e?.active === false) { flushProgress(); followMotion.suspend(); }
-    else if (followAnchor && following()) followMotion.update(true);
+    if (e?.active === false) { flushProgress(); readerTogetherSection().followMotion.suspend(); }
+    else if (followAnchor && following()) readerTogetherSection().followMotion.update(true);
   });
-  const followReportTimer = setInterval(() => { if (tg && following() && state.seg && document.visibilityState !== 'hidden') tgPage(state.seg, state.seg.current ?? 0); }, 1000);
+  const followReportTimer = setInterval(() => { if (tg && following() && readerTogetherSection().state.seg && document.visibilityState !== 'hidden') tgPage(readerTogetherSection().state.seg, readerTogetherSection().state.seg.current ?? 0); }, 1000);
   activeTimer = setInterval(() => {
     afterProgress();
     if (document.visibilityState === 'visible') flushProgress();
@@ -2063,33 +1011,7 @@ export function openSmartReader(deps, ctx) {
     destroy();
     deps.exit();
   }
-  function destroy() {
-    if (activeTimer != null) clearInterval(activeTimer);
-    clearTimeout(settleTimer);
-    stallRecorder?.stop();
-    try { stopNativeLifecycle(); } catch {}
-    if (nativeTime) void setReaderTime(readingOwner, false).then(() => flushFollowTime(sync)).catch(() => {});
-    state.token++; // pending chapter requests cannot paint a closed reader
-    activeClock.sample(null);
-    observer?.disconnect();
-    followResize?.disconnect();
-    followMotion.destroy();
-    clearInterval(followReportTimer);
-    clearTimeout(scrollReportTimer);
-    cancelAnimationFrame(scrollReportFrame);
-    document.removeEventListener('keydown', onKey);
-    scroll.removeEventListener('wheel', onWheel);
-    taps.reset();
-    document.removeEventListener('visibilitychange', onVisibility);
-    window.removeEventListener('touchmove', onZoomMove);
-    clearTimeout(state.progressTimer);
-    deps.setReading?.(null);
-    deps.immersive?.(false);
-    tl.destroy();
-    tg?.destroy();
-    unmountStrip?.();
-    releaseSurface?.();
-  }
+  // ‹3› reader/actions.js: declarations that were here moved with the section above
 
-  return { root, handleBack, syncStats: () => ({ ...followMotion.stats(), rttMs: hub?.session?.room.clock.rtt ?? null, clockUncertaintyMs: hub?.session?.room.clock.uncertainty ?? null }), destroy: () => !exited && (exited = true, tickActive(), flushProgress(), destroy()) };
+  return { root, handleBack, syncStats: () => ({ ...readerTogetherSection().followMotion.stats(), rttMs: hub?.session?.room.clock.rtt ?? null, clockUncertaintyMs: hub?.session?.room.clock.uncertainty ?? null }), destroy: () => !exited && (exited = true, tickActive(), flushProgress(), destroy()) };
 }

@@ -27,7 +27,7 @@ import {
   trimQueue,
 } from './queue.js';
 import { createAccountStore } from './account-store.js';
-import { accountWithIdentity, withIdentity } from './identity.js';
+import { accountWithIdentity } from './identity.js';
 import { appVersion, buildChannel } from './config.js';
 
 export function clientVersionHeaders() {
@@ -52,6 +52,10 @@ function dispatchUpgradeRequired(body) {
 }
 import { PROJECTIONS, projectQueue } from './optimistic.js';
 import { createSessionStore, SESSION_RECORD_KEY, storedSession } from './session-store.js';
+import { createSyncSession } from './sync/session.js';
+import { createSyncWrite } from './sync/write.js';
+import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
+import { createSyncLocalRead } from './sync/local-read.js';
 
 const TOKEN_KEY = 'vantara.token';
 const USER_KEY = 'vantara.user';
@@ -825,24 +829,48 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     return true;
   }
 
-  async function consumePairingFromUrl() {
-    if (typeof location === 'undefined') return;
-    const url = new URL(location.href);
-    if (!url.searchParams.has('pair')) return;
-
-    try {
-      await consumePairingUrl(url.href);
-    } catch {
-      // رمز مستهلك/منتهي لا يعني أن الخادم ساقط. نكمل إلى قائمة الحسابات؛
-      // إن كان الجهاز غير موثوق فعلًا فمحاولة الدخول نفسها ستطلب pairing جديدًا.
-    } finally {
-      // لا نترك ?pair= معطوبًا في العنوان وإلا يعيد كل reload نفس الفشل.
-      url.searchParams.delete('pair');
-      if (typeof history !== 'undefined') {
-        history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-      }
-    }
+  // Moved to sync/session.js (6 declarations; 9 stateful statements stay here in order). Created lazily.
+  var syncSessionSection$;
+  function syncSessionSection() {
+    return (syncSessionSection$ ??= createSyncSession({
+      get consumePairingUrl() { return consumePairingUrl; },
+      get mirror() { return mirror; }, set mirror(v) { mirror = v; },
+      get cursor() { return cursor; }, set cursor(v) { cursor = v; },
+      get landing() { return landing; }, set landing(v) { landing = v; },
+      get valuesCache() { return valuesCache; }, set valuesCache(v) { valuesCache = v; },
+      get writeLocalCache() { return writeLocalCache; },
+      get CURSOR_KEY() { return CURSOR_KEY; },
+      get persistMirror() { return persistMirror; },
+      get auditingMirror() { return auditingMirror; }, set auditingMirror(v) { auditingMirror = v; },
+      get auditCompletion() { return auditCompletion; }, set auditCompletion(v) { auditCompletion = v; },
+      get user() { return user; },
+      get token() { return token; },
+      get dataOwner() { return dataOwner; },
+      get disposed() { return disposed; },
+      get nextAuditAttemptAt() { return nextAuditAttemptAt; }, set nextAuditAttemptAt(v) { nextAuditAttemptAt = v; },
+      get lastAudit() { return lastAudit; }, set lastAudit(v) { lastAudit = v; },
+      get MIRROR_AUDIT_INTERVAL_MS() { return MIRROR_AUDIT_INTERVAL_MS; },
+      get completeAudit() { return completeAudit; }, set completeAudit(v) { completeAudit = v; },
+      get emit() { return emit; },
+      get sessionGeneration() { return sessionGeneration; },
+      get MAX_MIRROR_AUDIT_PAGES() { return MAX_MIRROR_AUDIT_PAGES; },
+      get request() { return request; },
+      get KEYS() { return KEYS; },
+      get commitMirror() { return commitMirror; },
+      get refreshOverlay() { return refreshOverlay; },
+      get writeJson() { return writeJson; },
+      get MIRROR_AUDIT_KEY() { return MIRROR_AUDIT_KEY; },
+      get lastSyncAt() { return lastSyncAt; }, set lastSyncAt(v) { lastSyncAt = v; },
+      get lastError() { return lastError; }, set lastError(v) { lastError = v; },
+      get auditFailure() { return auditFailure; }, set auditFailure(v) { auditFailure = v; },
+      get pull() { return pull; },
+      get MIRROR_AUDIT_RETRY_MS() { return MIRROR_AUDIT_RETRY_MS; },
+    }));
   }
+  function auditMirror() { return syncSessionSection().auditMirror.apply(this, arguments); }
+  function consumePairingFromUrl() { return syncSessionSection().consumePairingFromUrl.apply(this, arguments); }
+  function dropAccountRows() { return syncSessionSection().dropAccountRows.apply(this, arguments); }
+  function gone() { return syncSessionSection().gone.apply(this, arguments); }
 
   async function attachNativeLinkBridge(appPlugin) {
     if (
@@ -969,33 +997,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     emit(['session']);
     return user;
   }
-
-  /** حالة الحساب من مرآة المزامنة: ACTIVE، PENDING_DELETE، DELETED. */
-  function gone(account) {
-    return Boolean(account) && (account.lifecycle === 'PENDING_DELETE' || account.lifecycle === 'DELETED' || Boolean(account.deleted_at));
-  }
-
-  const OWNER_COLUMNS = ['user_id', 'author_id', 'from_id', 'to_id', 'sender_id', 'actor_id', 'target_user_id', 'owner_id'];
-  function dropAccountRows(userId) {
-    const touched = [];
-    for (const [table, bucket] of Object.entries(mirror)) {
-      if (table === 'accounts' || !bucket || typeof bucket !== 'object') continue;
-      let changed = false;
-      for (const [key, row] of Object.entries(bucket)) {
-        if (!row || typeof row !== 'object') continue;
-        // تنبيهك أنت عن فعلٍ له: يبقى تنبيهك، بلا اسمه
-        if (table === 'notifications' && row.actor_id === userId && row.user_id !== userId) {
-          bucket[key] = { ...row, actor_id: null };
-          changed = true;
-        } else if (OWNER_COLUMNS.some((column) => row[column] === userId)) {
-          delete bucket[key];
-          changed = true;
-        }
-      }
-      if (changed) touched.push(table);
-    }
-    return touched;
-  }
+  // ‹2› sync/session.js: declarations that were here moved with the section above
 
   function signOut() {
     const checkpoint = checkpointOwner();
@@ -1027,127 +1029,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     localStorage.removeItem(DEVICE_CREDENTIAL_KEY);
     await signOut();
   }
-
-  /**
-   * يعيد بناء المرآة من الصفر بلا لمس الطابور.
-   *
-   * كان `reset` واحدًا يمسح الطابور أيضًا، ويُنادى عند `reset: true` من الخادم
-   * (استعادة D1 من نسخة احتياطية). أي أن استعادةً على الخادم كانت تمسح كتابات
-   * المستخدم غير المرسلة — فقدٌ صامت لا علاقة له بسبب الاستعادة.
-   */
-  function resyncMirror() {
-    cursor = 0;
-    mirror = {};
-    landing = [];
-    valuesCache = new Map();
-    writeLocalCache(CURSOR_KEY, 0);
-    persistMirror();
-  }
-  /**
-   * Reconcile against the authoritative server, independent of the delta cursor.
-   *
-   * v0.0.177 could erase the local mirror while keeping a newer cursor, so fresh
-   * views arrived but historical works, friends and the Majlis never returned.
-   * A successful incremental poll does NOT prove the local mirror is complete.
-   *
-   * Stage a full, paginated snapshot off-screen; keep the old mirror and queued
-   * writes until the server's last page and the owner's ACTIVE row are verified.
-   * Never overwrite a working offline copy with an empty or partial response.
-   */
-  async function auditMirror({ force = false } = {}) {
-    if (auditingMirror) return auditCompletion;
-    const ownerId = user?.userId;
-    if (!token || !ownerId || dataOwner !== ownerId || disposed || auditingMirror || Date.now() < nextAuditAttemptAt) return;
-    const savedAudit = lastAudit;
-    const missingOwner = cursor > 0 && !mirror.accounts?.[ownerId];
-    const due = missingOwner || savedAudit?.userId !== ownerId ||
-      !Number.isFinite(Number(savedAudit?.at)) ||
-      Date.now() - Number(savedAudit.at) >= MIRROR_AUDIT_INTERVAL_MS;
-    if (!due && !force) return;
-    auditingMirror = true;
-    auditCompletion = new Promise((resolve) => { completeAudit = resolve; });
-    emit(['sync']);
-    const generation = sessionGeneration;
-    const tokenAtStart = token;
-    const snapshot = {};
-    let snapshotCursor = 0;
-    let skippedInitialZero = false;
-    try {
-      let completed = false;
-      for (let page = 0; page < MAX_MIRROR_AUDIT_PAGES; page += 1) {
-        const continuation = snapshotCursor === 0 && skippedInitialZero ? '&afterZero=1' : '';
-        const payload = await request(`/v1/sync?since=${snapshotCursor}${continuation}`);
-        if (disposed || dataOwner !== ownerId || user?.userId !== ownerId ||
-            sessionGeneration !== generation || token !== tokenAtStart) return;
-        if (!payload || payload.reset || !payload.changes || typeof payload.changes !== 'object') {
-          throw new Error('mirror_audit_invalid_response');
-        }
-        for (const [table, rows] of Object.entries(payload.changes)) {
-          const keyOf = KEYS[table];
-          if (!keyOf || !Array.isArray(rows)) continue;
-          const bucket = (snapshot[table === 'public_work_views' ? 'work_views' : table] ??= {});
-          for (const row of rows) bucket[keyOf(row)] = row;
-        }
-        const next = Number(payload.cursor);
-        if (!Number.isSafeInteger(next) || next < snapshotCursor) throw new Error('mirror_audit_stalled');
-        // A migrated dataset can contain 500+ rows at rev=0. The first page
-        // supplies all rev=0 rows (the server expands the revision boundary),
-        // and the follow-up opts into rev>0. Without this opt-in, since=0
-        // would repeat the migrated rows and leave the snapshot incomplete.
-        if (payload.more && next === snapshotCursor) {
-          if (next !== 0 || skippedInitialZero) throw new Error('mirror_audit_stalled');
-          skippedInitialZero = true;
-        } else {
-          snapshotCursor = next;
-          skippedInitialZero = false;
-        }
-        if (!payload.more) { completed = true; break; }
-      }
-      if (!completed) throw new Error('mirror_audit_page_limit');
-      const owner = snapshot.accounts?.[ownerId];
-      if (!owner || gone(owner)) throw new Error('mirror_audit_missing_active_owner');
-      // A substantially smaller or empty full response is not permission to
-      // destroy an older local backup. Retain it for recovery investigation.
-      for (const table of ['library', 'work_views', 'collections', 'completions', 'chapter_reads']) {
-        const previous = Object.values(mirror[table] ?? {}).filter((row) => row.user_id === ownerId).length;
-        const restored = Object.values(snapshot[table] ?? {}).filter((row) => row.user_id === ownerId).length;
-        if (previous > restored) throw new Error('mirror_audit_shrank_' + table);
-      }
-      if (disposed || dataOwner !== ownerId || user?.userId !== ownerId ||
-          sessionGeneration !== generation || token !== tokenAtStart) return;
-      // localStorage.setItem replaces the whole value atomically. A quota error
-      // leaves the old backup intact. Advance the cursor ONLY after this succeeds.
-      if (!await commitMirror(snapshot, snapshotCursor, Date.now())) throw new Error('mirror_audit_storage_full');
-      if (disposed || dataOwner !== ownerId || user?.userId !== ownerId || sessionGeneration !== generation || token !== tokenAtStart) return;
-      mirror = snapshot;
-      cursor = snapshotCursor;
-      landing = landing.filter((item) => item.rev > cursor);
-      refreshOverlay(); // Unsynced local edits remain visible over the restored snapshot.
-      writeLocalCache(CURSOR_KEY, cursor);
-      lastAudit = { userId: ownerId, at: Date.now() };
-      writeJson(MIRROR_AUDIT_KEY, lastAudit);
-      lastSyncAt = Date.now();
-      writeJson('vantara.lastSync', lastSyncAt);
-      lastError = null;
-      nextAuditAttemptAt = 0;
-      auditFailure = null;
-      emit([...Object.keys(KEYS), 'sync']); // Refresh library, friends, profile and Majlis.
-      // Changes committed after the snapshot are fetched by the ordinary delta.
-      queueMicrotask(() => void pull());
-    } catch (error) {
-      if (dataOwner !== ownerId || user?.userId !== ownerId || sessionGeneration !== generation) return;
-      nextAuditAttemptAt = Date.now() + MIRROR_AUDIT_RETRY_MS;
-      auditFailure = error?.message ?? 'mirror_audit_failed';
-      lastError = { status: 0, at: Date.now(), code: auditFailure };
-      emit(['sync']); // Never claim complete synchronization after a failed audit.
-    } finally {
-      auditingMirror = false;
-      completeAudit?.();
-      auditCompletion = null;
-      completeAudit = null;
-      emit(['sync']);
-    }
-  }
+  // ‹3› sync/session.js: declarations that were here moved with the section above
 
   // ───────────────────────── السحب ─────────────────────────
 
@@ -1336,28 +1218,16 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     return op.opId;
   }
 
-  /**
-   * يجمّع الكتابات المتلاحقة في إرسال واحد.
-   *
-   * التمرير يولّد عمليات تقدم كثيرة متتالية. الإرسال عند كل واحدة كان يُفرغ
-   * الطابور عملية بعملية فلا يجد الضغط شيئًا يضغطه: ثلاثة طلبات مكان طلب،
-   * وثلاث كتابات عند الخادم مكان أعلاها.
-   */
-  const ENQUEUE_DEBOUNCE_MS = 400;
-  // A reader session can enqueue several SQL-heavy operations per chapter.
-  // Sending 100 logical ops at once expands to hundreds of D1 statements; one
-  // oversized/data-specific failure then blocks every later history/stat write.
-  // Keep normal writes bounded, and peel one op on a retryable batch failure so
-  // good writes can keep draining without losing the durable queue.
-  const MAX_PUSH_BATCH = 12;
-
-  function schedulePush() {
-    if (pushTimer !== null || disposed) return;
-    pushTimer = setTimeout(() => {
-      pushTimer = null;
-      void push();
-    }, ENQUEUE_DEBOUNCE_MS);
+  // Moved to sync/write.js (3 declarations; 4 stateful statements stay here in order). Created lazily.
+  var syncWriteSection$;
+  function syncWriteSection() {
+    return (syncWriteSection$ ??= createSyncWrite({
+      get pushTimer() { return pushTimer; }, set pushTimer(v) { pushTimer = v; },
+      get disposed() { return disposed; },
+      get push() { return push; },
+    }));
   }
+  function schedulePush() { return syncWriteSection().schedulePush.apply(this, arguments); }
 
   /**
    * يرسل الطابور.
@@ -1395,7 +1265,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
 
       while (queue.length > 0) {
         if (!ownsQueue()) return;
-        let batch = queue.slice(0, MAX_PUSH_BATCH);
+        let batch = queue.slice(0, syncWriteSection().MAX_PUSH_BATCH);
         let payload;
         try {
           payload = await request('/v1/ops', { method: 'POST', body: { ops: batch } });
@@ -1604,26 +1474,23 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     try { await request('/v1/insights/hide', { method: 'POST', body: { seriesRef } }); return true; } catch { return false; }
   }
 
-  // ───────────────────────── دورة حياة الحساب ─────────────────────────
-
-  /** طلب لا يرمي: `{ ok, status, data }` — رموز PIN والسقف تُقرأ من data. */
-  async function accountCall(path, body, { withDevice = false } = {}) {
-    const headers = { ...clientVersionHeaders(), 'content-type': 'application/json' };
-    if (token && !withDevice) headers.authorization = `Bearer ${token}`;
-    const payload = withDevice ? { ...body, ...(await deviceProof(deviceIdProvider)) } : body;
-    let response = await fetch(`${baseUrl}${path}`, { method: 'POST', headers, body: JSON.stringify(payload ?? {}) });
-    if (response.status === 401 && !withDevice && user?.userId) {
-      // توكن انتهى (15 دقيقة): جدّد مرة ثم أعد
-      const data = await response.clone().json().catch(() => null);
-      if (data?.error === 'unauthorized') {
-        await refreshSession().catch(() => {});
-        if (token) headers.authorization = `Bearer ${token}`;
-        response = await fetch(`${baseUrl}${path}`, { method: 'POST', headers, body: JSON.stringify(payload ?? {}) });
-      }
-    }
-    const data = await response.json().catch(() => null);
-    return { ok: response.ok, status: response.status, data };
+  // Moved to sync/account-lifecycle.js (2 declarations; 12 stateful statements stay here in order). Created lazily.
+  var syncAccountLifecycleSection$;
+  function syncAccountLifecycleSection() {
+    return (syncAccountLifecycleSection$ ??= createSyncAccountLifecycle({
+      get clientVersionHeaders() { return clientVersionHeaders; },
+      get token() { return token; },
+      get deviceProof() { return deviceProof; },
+      get deviceIdProvider() { return deviceIdProvider; },
+      get baseUrl() { return baseUrl; },
+      get user() { return user; }, set user(v) { user = v; },
+      get refreshSession() { return refreshSession; },
+      get writeLegacyUser() { return writeLegacyUser; },
+      get emit() { return emit; },
+    }));
   }
+  function accountCall() { return syncAccountLifecycleSection().accountCall.apply(this, arguments); }
+  function rememberPinDigits() { return syncAccountLifecycleSection().rememberPinDigits.apply(this, arguments); }
 
   /** لوحة المالك (/v1/admin/*): الشارة يفحصها الخادم؛ هنا النقل وتجديد الجلسة فقط. */
   async function adminCall(path, body = null, method = body ? 'POST' : 'GET') {
@@ -1659,13 +1526,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     emit(['session']);
     return user;
   }
-
-  function rememberPinDigits(digits) {
-    if (!user) return;
-    user = { ...user, pinDigits: digits ?? null };
-    writeLegacyUser();
-    emit(['session']);
-  }
+  // ‹2› sync/account-lifecycle.js: declarations that were here moved with the section above
 
   async function setPin(pin, currentPin) {
     const out = await accountCall('/v1/pin', { action: 'set', pin, ...(currentPin ? { currentPin } : {}) });
@@ -1764,19 +1625,15 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId })
     return await request('/v1/progress/pending');
   }
 
-  // ───────────────────────── القراءة المحلية ─────────────────────────
-
-  /** صف لكيان داخلي (فحص/اختبار): مراجعه تبدأ بـ`__`. */
-  const INTERNAL = /^__/;
-  const isInternalRow = (r) =>
-    INTERNAL.test(String(r?.series_ref ?? '')) || INTERNAL.test(String(r?.chapter_key ?? '')) || INTERNAL.test(String(r?.username ?? '')) || INTERNAL.test(String(r?.user_id ?? ''));
-
-  /** صفوف جدول من المرآة، مُرشَّحة اختياريًا. */
-  /** الشاشات ترى الملفات بهويتها الأساسية مكان الفارغ؛ المرآة نفسها لا تتغير. */
-  const view = (table, value) => {
-    if (table !== 'profiles' || !value) return value;
-    return withIdentity(value, mirror.accounts?.[value.user_id]?.username);
-  };
+  // Moved to sync/local-read.js (3 declarations; 5 stateful statements stay here in order). Created lazily.
+  var syncLocalReadSection$;
+  function syncLocalReadSection() {
+    return (syncLocalReadSection$ ??= createSyncLocalRead({
+      get mirror() { return mirror; },
+    }));
+  }
+  function isInternalRow() { return syncLocalReadSection().isInternalRow.apply(this, arguments); }
+  function view() { return syncLocalReadSection().view.apply(this, arguments); }
 
   function rows(table, predicate) {
     let all = valuesCache.get(table);
