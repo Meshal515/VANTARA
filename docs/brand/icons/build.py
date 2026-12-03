@@ -196,6 +196,19 @@ def shield():
     return rpoly([(12, 2.2, 1.2), (20.2, 5.2, R), (20.2, 11.4, 4.0), (12, 21.8, 2.0), (3.8, 11.4, 4.0), (3.8, 5.2, R)])
 
 
+
+def trash():
+    lid = rect(3.4, 4.8, 20.6, 7.6, 1.4, 1.4, 1.4, 1.4)
+    handle = rect(9.2, 2.0, 14.8, 4.8 - .01, 1.2, 1.2, 0, 0)
+    body = rpoly([(5.0, 9.2, r), (19.0, 9.2, r), (17.8, 21.6, 2.6), (6.2, 21.6, 2.6)])
+    return unary_union([lid, handle, body])
+
+
+def check():
+    mark = line([(7.6, 12.4), (10.8, 15.6), (16.6, 9.0)], 2.4)
+    return circle(12, 12, 9.6).difference(mark)
+
+
 ICONS = {
     'grid': ('الأقسام', grid, 'owner'), 'friends': ('الأصدقاء', friends, 'owner'), 'library': ('المكتبة', library, 'owner'),
     'user': ('الحساب', user, 'new'), 'anime': ('الأنمي', anime, 'new'), 'manga': ('المانجا', manga, 'new'),
@@ -205,6 +218,7 @@ ICONS = {
     'spark': ('التوصيات', spark, 'new'), 'addons': ('الإضافات', addons, 'new'),
     'lock': ('الخصوصية', lock, 'b04'), 'palette': ('المظهر', palette, 'b04'), 'sync': ('المزامنة', sync, 'b04'),
     'info': ('عن التطبيق', info, 'b04'), 'shield': ('الأمان', shield, 'b04'),
+    'trash': ('حذف', trash, 'b04'), 'check': ('تم', check, 'b04'),
 }
 
 
