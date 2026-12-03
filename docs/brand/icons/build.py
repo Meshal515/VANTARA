@@ -221,14 +221,39 @@ def pause():
     return unary_union([rect(5.2, 3.6, 10.2, 20.4, 2.2, 2.2, 2.2, 2.2), rect(13.8, 3.6, 18.8, 20.4, 2.2, 2.2, 2.2, 2.2)])
 
 
-def seekback():
+def _seek():
     ring = line(arcpts(12, 12.6, 8.2, 220, 500, 48), 2.3)
     head = rpoly([(2.2, 6.8, .5), (8.6, 4.4, .5), (7.4, 11.2, .5)])
     return unary_union([ring, head])
 
 
 def seekfwd():
-    return mirror(seekback())
+    # قرار المالك: كان السهمان معكوسين. التقديم سهم مع عقارب الساعة
+    return _seek()
+
+
+def seekback():
+    return mirror(_seek())
+
+
+def camera():
+    body = rpoly([(2.4, 7.4, R), (7.6, 7.4, .8), (9.2, 4.0, 1.0), (14.8, 4.0, 1.0), (16.4, 7.4, .8), (21.6, 7.4, R), (21.6, 20.0, R), (2.4, 20.0, R)])
+    return body.difference(circle(12, 13.4, 4.2)).union(circle(12, 13.4, 2.2))
+
+
+def audio():
+    bars = [(4.0, 9.4, 14.6), (8.4, 5.6, 18.4), (12.8, 2.8, 21.2), (17.2, 7.0, 17.0)]
+    return unary_union([rect(x, a, x + 2.8, b, 1.4, 1.4, 1.4, 1.4) for x, a, b in bars] + [rect(19.8, 10.2, 22.0, 13.8, 1.1, 1.1, 1.1, 1.1)])
+
+
+def speed():
+    dial = line(arcpts(12, 14.2, 8.6, 160, 380, 40), 2.4)
+    needle = rpoly([(11.0, 15.4, 1.0), (16.8, 8.6, .4), (13.2, 16.6, 1.0)])
+    return unary_union([dial, needle, circle(12, 15.0, 2.0)])
+
+
+def more():
+    return unary_union([circle(12, 4.6, 2.3), circle(12, 12, 2.3), circle(12, 19.4, 2.3)])
 
 
 def cc():
@@ -286,7 +311,8 @@ ICONS = {
     'trash': ('حذف', trash, 'b04'), 'playtri': ('تشغيل', playtri, 'b04'),
     'pause': ('إيقاف مؤقت', pause, 'b05'), 'seekback': ('رجوع 10', seekback, 'b05'), 'seekfwd': ('تقديم 10', seekfwd, 'b05'),
     'cc': ('الترجمة', cc, 'b05'), 'server': ('السيرفر', server, 'b05'), 'episodes': ('الحلقات', episodes, 'b05'), 'fit': ('ملء الشاشة', fit, 'b05'),
-    'pip': ('نافذة صغيرة', pip, 'b05'), 'nexttrack': ('التالية', nexttrack, 'b05'), 'pages': ('طريقة القراءة', pages, 'b05'), 'check': ('تم', check, 'b04'),
+    'pip': ('نافذة صغيرة', pip, 'b05'), 'nexttrack': ('التالية', nexttrack, 'b05'), 'pages': ('طريقة القراءة', pages, 'b05'),
+    'camera': ('قصّ مقطع', camera, 'b05'), 'audio': ('الصوت', audio, 'b05'), 'speed': ('السرعة', speed, 'b05'), 'more': ('المزيد', more, 'b05'), 'check': ('تم', check, 'b04'),
 }
 
 

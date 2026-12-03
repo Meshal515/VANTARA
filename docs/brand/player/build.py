@@ -45,7 +45,7 @@ def subtitle(style=''):
 def top():
     return (f'<div class="top"><button class="ib back">{CHEV}</button><span class="ttl"><b dir="ltr">JUJUTSU KAISEN</b>'
             f'<small>الحلقة {CUR} · <bdi dir="ltr">{EPS[CUR - 1]["title"]}</bdi></small></span>'
-            f'<span class="topl"><button class="ib">{ic("friends", 22)}</button><button class="ib">{ic("pip", 22)}</button><button class="ib">{ic("lock", 22)}</button></span></div>')
+            f'<span class="topl"><button class="ib">{ic("camera", 22)}</button><button class="ib">{ic("fit", 22)}</button><button class="ib">{ic("more", 22)}</button></span></div>')
 
 
 def center(playing=True):
@@ -55,11 +55,13 @@ def center(playing=True):
 
 
 def bottom(skip=True):
-    actions = [('episodes', 'الحلقات'), ('cc', 'المسارات'), ('server', 'السيرفر'), ('sliders', 'الضبط')]
-    acts = ''.join(f'<button class="ac">{ic(i, 20)}<span>{t}</span></button>' for i, t in actions)
+    right = [('cc', 'الترجمة'), ('audio', 'الصوت'), ('speed', 'السرعة'), ('lock', 'القفل')]
+    left = [('server', 'السيرفرات'), ('episodes', 'الحلقات'), ('nexttrack', 'التالية')]
+    r = '<button class="ac q"><span class="qb">HD</span><span>الجودة</span></button>' + ''.join(f'<button class="ac">{ic(i, 20)}<span>{t}</span></button>' for i, t in right)
+    l = ''.join(f'<button class="ac">{ic(i, 20)}<span>{t}</span></button>' for i, t in left)
     sk = '<button class="skip">تخطَّ المقدمة</button>' if skip else ''
     return (f'<div class="bot">{sk}<div class="tl"><span class="t" dir="ltr">12:40</span><div class="bar"><i class="buf"></i><i class="intro"></i><i class="play"></i><b></b></div>'
-            f'<span class="t" dir="ltr">-10:58</span></div><div class="acts">{acts}<button class="ac nx">{ic("nexttrack", 18)}<span>الحلقة {CUR + 1}</span></button></div></div>')
+            f'<span class="t" dir="ltr">-10:58</span></div><div class="acts"><div class="grpR">{r}</div><div class="grpL">{l}</div></div></div>')
 
 
 def frame(inner, kind='phone', dim=False, sub=None):
@@ -78,31 +80,44 @@ def row(title, sub=None, on=False, tag=None, lead=None):
 
 
 # ═══ المسارات: اللغات ثم مسارات اللغة المختارة ═══
-LANGS = [('العربية', 3), ('الإنجليزية', 2), ('اليابانية', 1), ('الفرنسية', 1)]
+LANGS = [('العربية', 3), ('الإنجليزية', 2), ('الإسبانية', 1), ('الفرنسية', 1), ('اليابانية', 1)]
 
 
-def tracks(tab=0):
+def subtitles(tab=0):
     if tab == 0:
-        langs = '<div class="langs">' + f'<button class="lg">إيقاف</button>' + ''.join(
-            f'<button class="lg{" on" if i == 0 else ""}">{n}<em>{c}</em></button>' for i, (n, c) in enumerate(LANGS)) + '</div>'
-        lst = (row('العربية', 'Netflix', True) + row('العربية', 'ترجمة المجتمع') + row('العربية اللبنانية', 'OSN+')
-               + '<button class="more">ترجمات إضافية</button>')
-        body = f'{seg(["الترجمة", "الصوت"], 0, "big")}<div class="two">{langs}<div class="lst">{lst}</div></div>'
+        langs = '<div class="langs">' + ''.join(f'<button class="lg{" on" if i == 0 else ""}">{n}<em>{c}</em></button>' for i, (n, c) in enumerate(LANGS)) + '<button class="lg off">إيقاف</button></div>'
+        lst = (row('العربية', 'من الفيديو', True) + row('العربية', 'إضافية · ترجمة المجتمع') + row('العربية اللبنانية', 'إضافية · OSN+'))
+        body = f'{seg(["المسارات", "الضبط"], 0, "big")}<div class="two">{langs}<div class="lst">{lst}</div></div>'
     else:
-        lst = row('اليابانية', 'الأصلي · ستيريو', True) + row('الإنجليزية', 'مدبلج · ستيريو') + row('العربية', 'مدبلج · أحادي')
-        body = f'{seg(["الترجمة", "الصوت"], 1, "big")}<div class="lst solo">{lst}</div>'
-    return panel('المسارات', body)
+        def blk(t, items, on):
+            return f'<section class="blk"><h3>{t}</h3>{seg(items, on)}</section>'
+        timing = ('<section class="blk"><h3>التوقيت</h3><div class="stp"><button>أبكر 0.5</button><button>أبكر 0.1</button><span class="sv" dir="ltr">+0.3 ث</span>'
+                  '<button>أتأخر 0.1</button><button>أتأخر 0.5</button></div><button class="rs">تصفير التوقيت</button></section>')
+        body = (f'{seg(["المسارات", "الضبط"], 1, "big")}' + timing + blk('الحجم', ['صغير', 'متوسط', 'كبير', 'كبير جدًا'], 2)
+                + blk('الموضع', ['أسفل', 'أعلى قليلًا', 'أعلى'], 0) + blk('الخلفية', ['ظل', 'خلفية داكنة'], 0))
+    return panel('الترجمة', body)
 
 
-def settings():
-    def blk(t, items, on):
-        return f'<section class="blk"><h3>{t}</h3>{seg(items, on)}</section>'
-    timing = ('<section class="blk"><h3>توقيت الترجمة</h3><div class="stp"><button>أبكر</button><span class="sv" dir="ltr">+0.3 ث</span>'
-              '<button>أتأخر</button><button class="rs">تصفير</button></div></section>')
-    body = (blk('الجودة', ['تلقائي', '1080p', '720p', '480p'], 0) + blk('السرعة', ['0.75', '1', '1.25', '1.5', '2'], 1)
-            + '<h4 class="grp">شكل الترجمة</h4>' + blk('الحجم', ['صغير', 'متوسط', 'كبير', 'كبير جدًا'], 2)
-            + blk('الموضع', ['أسفل', 'أعلى قليلًا', 'أعلى'], 0) + blk('الخلفية', ['بلا', 'ظل', 'داكنة'], 1) + timing)
-    return panel('الضبط', body)
+def audio():
+    lst = row('اليابانية', 'الأصلي · ستيريو', True) + row('العربية', 'مدبلج · ستيريو') + row('الإنجليزية', 'مدبلج · أحادي')
+    return panel('المسارات الصوتية', f'<div class="lst solo">{lst}</div>')
+
+
+def quality():
+    lst = row('تلقائي', 'يختار حسب سرعة الشبكة', True) + row('1080p') + row('720p') + row('480p')
+    return panel('الجودة', f'<div class="lst solo">{lst}</div>')
+
+
+def speed():
+    return panel('السرعة', f'<div class="spd">{seg(["0.5", "0.75", "عادية", "1.25", "1.5", "2"], 2, "big")}</div>')
+
+
+def more():
+    nxt = f'<section class="blk"><h3>الحلقة التالية تلقائيًا</h3>{seg(["إيقاف", "5 ث", "10 ث", "15 ث"], 2)}</section>'
+    lst = (row('تخطي المقدمة والنهاية', 'تلقائي للمقدمة · يدوي للنهاية', lead=ic('nexttrack', 20)) + row('قفل الشاشة', 'يمنع اللمس العارض أثناء المشاهدة', lead=ic('lock', 20))
+           + row('رشّح الحلقة لصديق', 'تصله في المجلس ويفتحها من عنده', lead=ic('friends', 20)) + row('الشبكة', 'Sakura · 18 Mbps', lead=ic('server', 20))
+           + row('تسخين كامل على باقة الجوال', 'مطفأ: على Wi-Fi يعمل دائمًا', lead=ic('download', 20)))
+    return panel('المزيد', f'<div class="lst solo">{lst}</div>{nxt}')
 
 
 def episodes(wide=False):
@@ -127,7 +142,7 @@ def servers():
     body = ('<button class="best">' + ic('playtri', 16) + '<span>شغّل الأفضل</span></button>'
             + '<h4 class="grp">جاهز</h4>' + s('Sakura', '1080p', 'مباشر', True, True) + s('Kitsune', '1080p', 'تورنت', True, fast=True) + s('Hikari', '720p', 'مباشر', True)
             + '<h4 class="grp">يتجهّز</h4>' + s('Raijin', '1080p', 'تورنت', False) + s('Mizu', '480p', 'مباشر', False))
-    return panel('السيرفر', body)
+    return panel('السيرفرات', body)
 
 
 def next_card():
@@ -143,27 +158,30 @@ def locked():
 controls = top() + center() + bottom()
 PH = [
     ('عناصر التحكم', frame(controls)),
-    ('المسارات · الترجمة', frame(tracks(0), dim=True)),
-    ('المسارات · الصوت', frame(tracks(1), dim=True)),
-    ('الضبط (والترجمة تتغير حيّة خلفه)', frame(settings(), dim=True, sub='big shadow')),
+    ('الترجمة · المسارات (العربية أولًا)', frame(subtitles(0), dim=True)),
+    ('الترجمة · الضبط (تتغير حيّة خلفه)', frame(subtitles(1), dim=True, sub='big')),
+    ('المسارات الصوتية', frame(audio(), dim=True)),
+    ('الجودة', frame(quality(), dim=True)),
+    ('السرعة', frame(speed(), dim=True)),
     ('الحلقات', frame(episodes(), dim=True)),
-    ('السيرفر', frame(servers(), dim=True)),
+    ('السيرفرات', frame(servers(), dim=True)),
+    ('المزيد', frame(more(), dim=True)),
     ('نهاية الحلقة', frame(next_card())),
     ('القفل', frame(locked())),
 ]
 PC = [
     ('الكمبيوتر: عناصر التحكم', frame(controls, 'pc')),
-    ('الكمبيوتر: المسارات', frame(tracks(0), 'pc', dim=True)),
+    ('الكمبيوتر: الترجمة', frame(subtitles(0), 'pc', dim=True)),
     ('الكمبيوتر: الحلقات', frame(episodes(True), 'pc', dim=True)),
-    ('الكمبيوتر: الضبط', frame(settings(), 'pc', dim=True, sub='big shadow')),
+    ('الكمبيوتر: الترجمة · الضبط', frame(subtitles(1), 'pc', dim=True, sub='big')),
 ]
 
 CSS = (HERE / 'player.css').read_text()
 html = f'''<!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VANTARA — المشغّل</title><style>{CSS}</style></head><body><main class="doc">
-<h1>المشغّل: نموذج 01</h1>
-<p>نظيف وهادئ: أبيض على الصورة، بلا دوائر ولا كبسولات. الأزرار بأسمائها، وزر التشغيل مثلث العائلة بفراغ على شكله. الأقسام لوحة جانبية صلبة تنزلق بهدوء، والصورة تبقى ظاهرة. الضبط يجمع الجودة والسرعة وشكل الترجمة وتوقيتها، والترجمة تتغير حيّة خلفه.</p>
+<h1>المشغّل: نموذج 02</h1>
+<p>نظيف وهادئ: أبيض على الصورة، بلا دوائر ولا كبسولات. الأزرار بأسمائها، وزر التشغيل مثلث العائلة بفراغ على شكله. الأقسام لوحة جانبية صلبة تنزلق بهدوء، والصورة تبقى ظاهرة. الترتيب كالأصل: الترجمة (مساراتها وضبطها)، والمسارات الصوتية، والجودة، والسرعة، والقفل، والحلقات، والسيرفرات، والمزيد. مسارات الترجمة باللغة أولًا، والعربية أولها.</p>
 <h2>الجوال بالعرض</h2>
 <div class="grid">{"".join(f'<figure><figcaption>{t}</figcaption>{x}</figure>' for t, x in PH)}</div>
 <h2>الكمبيوتر</h2>
