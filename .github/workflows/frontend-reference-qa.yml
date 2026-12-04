@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: frontend-reference-qa
+  group: frontend-reference-qa-split
   cancel-in-progress: true
 jobs:
   reference:
@@ -75,7 +75,7 @@ jobs:
             await p.waitForFunction(()=>document.querySelector('.v35').dataset.section==='anime'&&document.querySelector('#drawerBackdrop').classList.contains('open'));
             await visible(p,'.drawer-section[data-arg="anime"]');
             assert.equal(h.log.errors.length,0,JSON.stringify(h.log.errors));
-          } finally { await h.close(); }
+          } catch (e) { await h.page.screenshot({path:out+'/mobile-failure.png'}); console.error(JSON.stringify(h.log)); throw e; } finally { await h.close(); }
           const d=await launch({section:'manga',viewport:{width:1440,height:900},mobile:false,appearance:{accent:{manga:'emerald'},pureBlack:false}});
           try {
             const p=d.page;
@@ -88,25 +88,50 @@ jobs:
             await visible(p,'.drawer-section[data-arg="manga"]');
             await p.screenshot({path:out+'/desktop-sidebar-collapsed.png'});
             assert.equal(d.log.errors.length,0,JSON.stringify(d.log.errors));
-          } finally {await d.close();}
+          } catch(e) { await d.page.screenshot({path:out+'/desktop-failure.png'}); console.error(JSON.stringify(d.log)); throw e; } finally {await d.close();}
           JS
-      - name: Motion gate
-        if: always()
-        run: node tools/ui-qa/motion-gate.mjs
-      - name: Scroll shake
-        if: always()
-        run: node tools/ui-qa/scroll-shake.mjs manga,anime,cinema
-      - name: Clip check
-        if: always()
-        run: node tools/ui-qa/clip-check.mjs
       - name: Scope guard and map
         if: always()
         run: |
           node tools/repository-compat/scope-guard.mjs
-          node tools/agent/map.mjs --check
+          if ! node tools/agent/map.mjs --check; then
+            node tools/agent/map.mjs
+            git diff -- docs/agent/MAP.md
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: frontend-reference-visual-evidence
           path: ${{ runner.temp }}/brand-evidence
           if-no-files-found: warn
+  motion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [motion-gate, scroll-shake, clip-check]
+    env:
+      NO_WEBGL: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install pinned Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/brand-pw" --no-save playwright@1.56.1
+          "$RUNNER_TEMP/brand-pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "VANTARA_PLAYWRIGHT_MODULE=$RUNNER_TEMP/brand-pw/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+      - name: Repository motion gate
+        run: |
+          if [ "${{ matrix.gate }}" = scroll-shake ]; then
+            node tools/ui-qa/scroll-shake.mjs manga,anime,cinema
+          else
+            node tools/ui-qa/${{ matrix.gate }}.mjs
+          fi
