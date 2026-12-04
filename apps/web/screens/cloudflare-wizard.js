@@ -9,7 +9,7 @@
 
 import { isValidUsername, normalizeUsername, saveServer } from '../lib/residency.js';
 import { openAddAccount } from './add-account.js';
-import { clientVersionHeaders } from '../lib/config.js';
+import { serverFetch } from '../lib/server-api.js';
 
 export const WIZARD_DRAFT_KEY = 'vantara.wizard.draft.v1';
 
@@ -480,10 +480,9 @@ export async function runCloudflareWizard({
     let lastBootErr = null;
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       try {
-        res = await fetchImpl(`${draft.workerUrl}/v1/server/bootstrap`, {
+        res = await serverFetch(draft.workerUrl, `/v1/server/bootstrap`, {
           method: 'POST',
           headers: {
-            ...clientVersionHeaders(),
             'content-type': 'application/json',
             'x-vantara-bootstrap-secret': bootstrapSecret,
           },
@@ -496,7 +495,7 @@ export async function runCloudflareWizard({
             deviceId: deviceProof.deviceId,
             deviceCredential: deviceProof.deviceCredential,
           }),
-        });
+        }, fetchImpl);
         if (res.ok) break;
         const secretPropagating = resumingDeployment && res.status === 403
           && typeof res.clone === 'function'

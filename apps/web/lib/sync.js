@@ -28,11 +28,7 @@ import {
 } from './queue.js';
 import { createAccountStore } from './account-store.js';
 import { accountWithIdentity } from './identity.js';
-import { clientVersionHeaders } from './config.js';
-
-export { clientVersionHeaders };
 import { putLocalMedia } from './local-media.js';
-
 
 function dispatchUpgradeRequired(body) {
   try {
@@ -51,6 +47,7 @@ import { createSyncSession } from './sync/session.js';
 import { createSyncWrite } from './sync/write.js';
 import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
 import { createSyncLocalRead } from './sync/local-read.js';
+import { serverFetch } from './server-api.js';
 
 const TOKEN_KEY = 'vantara.token';
 const USER_KEY = 'vantara.user';
@@ -647,10 +644,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!plan) return;
     let response;
     try {
-      response = await fetch(`${baseUrl}/v1/device/rotate`, {
+      response = await serverFetch(baseUrl, `/v1/device/rotate`, {
         signal,
         method: 'POST',
-        headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ deviceId, oldCredential: plan.old, newCredential: plan.next }),
       });
     } catch { return; }
@@ -674,10 +671,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     // خادم قديم رفض الاعتماد الخاص ولم يكتمل الترحيل (خادم لا يعرف /v1/device/rotate بعد): الجلسة بالمشترك الذي ما زال
     // يثق به هذا الخادم القديم نفسه (أصله في القائمة المجمّدة)، والترحيل يكمل حين يدعمه الخادم.
     if (migrated === 'legacy' && legacyPending(origin)) proof = { ...proof, deviceCredential: localStorage.getItem(DEVICE_CREDENTIAL_KEY) };
-    const response = await fetch(`${baseUrl}/v1/session`, {
+    const response = await serverFetch(baseUrl, `/v1/session`, {
       signal,
       method: 'POST',
-      headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         userId,
         ...proof,
@@ -851,10 +848,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const requestUserId = user?.userId ?? null;
     const requestToken = token;
     const requestGeneration = sessionGeneration;
-    const headers = { ...clientVersionHeaders(), ...(options.headers ?? {}) };
+    const headers = { ...(options.headers ?? {}) };
     if (requestToken) headers.authorization = `Bearer ${requestToken}`;
     if (options.body) headers['content-type'] = 'application/json';
-    const response = await fetch(`${baseUrl}${path}`, {
+    const response = await serverFetch(baseUrl, path, {
       ...options,
       headers,
       body: options.body ? JSON.stringify(options.body) : undefined,
@@ -939,9 +936,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   // ───────────────────────── الجلسة ─────────────────────────
 
   async function pairDevice(pairingToken) {
-    const response = await fetch(`${baseUrl}/v1/device/pair`, {
+    const response = await serverFetch(baseUrl, `/v1/device/pair`, {
       method: 'POST',
-      headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ pairingToken, ...(await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl)) }),
     });
     if (!response.ok) throw new Error(`pair_${response.status}`);
@@ -1039,7 +1036,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   /** قائمة الحسابات للشاشة الأولى. بلا توكن: تُطلب بعد pairing إن وُجد. */
   async function accounts() {
     await consumePairingFromUrl();
-    const response = await fetch(`${baseUrl}/v1/accounts`, { headers: { ...clientVersionHeaders(), ...rosterHeaders() } });
+    const response = await serverFetch(baseUrl, `/v1/accounts`, { headers: { ...rosterHeaders() } });
     if (response.status === 426) {
       const body = await response.clone().json().catch(() => null);
       if (body?.error === 'update_required') dispatchUpgradeRequired(body);
@@ -1064,7 +1061,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!checkedUserId || !checkedToken) return 'unknown';
     const stillCurrent = () => user?.userId === checkedUserId && token === checkedToken && sessionGeneration === checkedGeneration;
     try {
-      const response = await fetch(`${baseUrl}/v1/accounts`, { cache: 'no-store', headers: { ...clientVersionHeaders(), authorization: `Bearer ${checkedToken}` } });
+      const response = await serverFetch(baseUrl, `/v1/accounts`, { cache: 'no-store', headers: { authorization: `Bearer ${checkedToken}` } });
       if (!response.ok) return 'unknown';
       const body = await response.json();
       if (!Array.isArray(body?.content) || !stillCurrent()) return 'unknown';
@@ -1082,8 +1079,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       }
       // An absent account may also be PENDING_DELETE. The public list alone is
       // insufficient to assert permanent deletion or discard local writes.
-      const probe = await fetch(`${baseUrl}/v1/pulse`, {
-        headers: { ...clientVersionHeaders(), authorization: `Bearer ${checkedToken}` },
+      const probe = await serverFetch(baseUrl, `/v1/pulse`, {
+        headers: { authorization: `Bearer ${checkedToken}` },
         cache: 'no-store',
       });
       const result = await probe.json().catch(() => null);
@@ -1625,7 +1622,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   var syncAccountLifecycleSection$;
   function syncAccountLifecycleSection() {
     return (syncAccountLifecycleSection$ ??= createSyncAccountLifecycle({
-      get clientVersionHeaders() { return clientVersionHeaders; },
       get token() { return token; },
       get deviceProof() { return () => deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl); },
       get deviceIdProvider() { return deviceIdProvider; },
@@ -1641,9 +1637,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
 
   /** لوحة المالك (/v1/admin/*): الشارة يفحصها الخادم؛ هنا النقل وتجديد الجلسة فقط. */
   async function adminCall(path, body = null, method = body ? 'POST' : 'GET') {
-    const send = () => fetch(`${baseUrl}/v1/admin/${path}`, {
+    const send = () => serverFetch(baseUrl, `/v1/admin/${path}`, {
       method,
-      headers: { ...clientVersionHeaders(), 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
     });
     let response = await send();
@@ -1744,9 +1740,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
 
   async function recoverWithTrust({ username, code }) {
     const proof = await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl);
-    const response = await fetch(`${baseUrl}/v1/trust/recover`, {
+    const response = await serverFetch(baseUrl, `/v1/trust/recover`, {
       method: 'POST',
-      headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ username, code, ...proof }),
     });
     const data = await response.json().catch(() => null);
@@ -1777,10 +1773,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const member = serverId ? getSavedServer(serverId) : null;
     const proof = await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl);
     if (!member?.memberToken || !proof?.deviceId) throw Object.assign(new Error('not_member'), { code: 'not_member' });
-    const response = await fetch(`${baseUrl}${path}`, {
+    const response = await serverFetch(baseUrl, path, {
       method,
       headers: {
-        ...clientVersionHeaders(),
         'x-vantara-server-member': `${proof.deviceId}:${member.memberToken}`,
         ...(body ? { 'content-type': 'application/json' } : {}),
       },
@@ -1910,9 +1905,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       return { url: stored.ref, hash: stored.hash };
     }
     if (!token) throw Object.assign(new Error('unauthorized'), { status: 401 });
-    const response = await fetch(`${baseUrl}/v1/media`, {
+    const response = await serverFetch(baseUrl, `/v1/media`, {
       method: 'POST',
-      headers: { ...clientVersionHeaders(), authorization: `Bearer ${token}`, 'content-type': blob.type || 'application/octet-stream' },
+      headers: { authorization: `Bearer ${token}`, 'content-type': blob.type || 'application/octet-stream' },
       body: blob,
     });
     if (response.status === 401 && attempt === 0 && user?.userId) {

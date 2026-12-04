@@ -90,13 +90,15 @@ describe('legacy credential scope', () => {
 });
 
 // حادثة 4 ديسمبر: شاشة الانضمام نادت الخادم بلا نسخة العميل، فردّت بوابة النسخ 426 وظهر الخادم «غير متاح».
-// كل نداء لخادم VANTARA (`…/v1/…`) يحمل clientVersionHeaders. الاستثناء: الجسر المحلي (ليس خادم VANTARA).
-describe('every call to a VANTARA server carries the client version', () => {
-  it('no fetch to /v1/ without clientVersionHeaders', async () => {
+// الحل معماري: طبقة اتصال واحدة (lib/server-api.js) تضيف النسخة دائمًا، وهذا الاختبار يرفض أي fetch مباشر إلى خادم
+// VANTARA خارجها، بمسار ثابت (`/v1/…`) أو متغير (`${base}${path}`). الاستثناء: الجسر المحلي (ليس خادم VANTARA).
+describe('every call to a VANTARA server goes through lib/server-api.js', () => {
+  it('no direct fetch to a VANTARA server anywhere else', async () => {
     const { readdirSync, readFileSync, statSync } = await import('node:fs');
     const { join, relative } = await import('node:path');
     const root = new URL('..', import.meta.url).pathname;
-    const notServer = new Set(['pwa/net/endpoint.js', 'pwa/net/fetcher.js', 'bridge/vantara-bridge.js']);
+    // ليست خوادم VANTARA: الجسر المحلي، وJikan (lib/anime-meta.js) واجهة أنمي خارجية
+    const notServer = new Set(['lib/server-api.js', 'pwa/net/endpoint.js', 'pwa/net/fetcher.js', 'bridge/vantara-bridge.js', 'lib/anime-meta.js']);
     const files = [];
     const walk = (dir) => {
       for (const name of readdirSync(dir)) {
@@ -107,18 +109,24 @@ describe('every call to a VANTARA server carries the client version', () => {
       }
     };
     walk(root);
-    const missing = [];
+    const direct = [];
     for (const file of files) {
       const rel = relative(root, file);
       if (notServer.has(rel) || rel.startsWith('android/') || rel.startsWith('server-bundle/')) continue;
       const src = readFileSync(file, 'utf8');
-      for (const m of src.matchAll(/fetch(?:Impl)?\(\s*`[^`]*\/v1\/[^`]*`/g)) {
-        const call = src.slice(m.index, m.index + 700);
-        const end = call.indexOf(');');
-        const body = end > 0 ? call.slice(0, end) : call;
-        if (!/clientVersionHeaders|versionHeaders/.test(body)) missing.push(`${rel}: ${m[0].slice(0, 90)}`);
+      for (const m of src.matchAll(/\bfetch(?:Impl)?\(\s*`(?:[^`]*\/v1\/[^`]*|\$\{\w+(?:\.\w+)*\}\$\{path\}[^`]*)`/g)) {
+        direct.push(`${rel}: ${m[0].slice(0, 90)}`);
       }
     }
-    expect(missing).toEqual([]);
+    expect(direct).toEqual([]);
+  });
+
+  it('serverFetch adds the version headers and keeps the caller’s own auth headers', async () => {
+    const { serverFetch } = await import('../lib/server-api.js');
+    const calls = [];
+    await serverFetch('https://s.test/', '/v1/x', { method: 'POST', headers: { authorization: 'Bearer t' } }, async (url, init) => { calls.push([url, init]); return new Response('{}'); });
+    expect(calls[0][0]).toBe('https://s.test/v1/x');
+    expect(calls[0][1].headers).toMatchObject({ authorization: 'Bearer t', 'x-vantara-channel': expect.any(String), 'x-vantara-platform': expect.any(String) });
+    expect(calls[0][1].method).toBe('POST');
   });
 });

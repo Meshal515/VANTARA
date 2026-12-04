@@ -10,6 +10,7 @@ import { currentPlatform } from '../../lib/capabilities.js';
 import { collectPassport, encryptPassport, fileName as backupFileName, serialize as serializeBackup, summary as backupSummary } from '../../lib/backup.js';
 import { resolveServerMediaUrl } from '../../lib/residency.js';
 import { collectExtensions } from '../../lib/extensions-transfer.js';
+import { serverFetch } from '../../lib/server-api.js';
 
 export function createOwnerPanel(ctx) {
   const { deps, doubleConfirm, el, iAmOwner, openAddons, paintRail, renderSettings, showPage, sync, timeAgo, toast, unreadNotifications } = ctx;
@@ -435,7 +436,7 @@ export function createOwnerPanel(ctx) {
         save.textContent = 'نتأكد من الخادم…';
         const reachable = async (url, path, check) => {
           try {
-            const r = await fetch(`${url}${path}`, { cache: 'no-store' });
+            const r = await serverFetch(url, path, { cache: 'no-store' });
             return r.ok && check(await r.json().catch(() => null));
           } catch {
             return false;

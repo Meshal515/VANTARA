@@ -11,8 +11,8 @@
  */
 
 import { getSavedServer, listSavedServers, resolveServerMediaUrl, updateServerSnapshot } from './residency.js';
-import { clientVersionHeaders } from './config.js';
 import { credentialFor } from './session-store.js';
+import { serverFetch } from './server-api.js';
 
 export const SNAPSHOT_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -28,11 +28,11 @@ export function createServerSnapshotManager({
     const deviceCredential = credentialFor(server.id, server.url);
     if (!deviceId || !deviceCredential) return null;
     try {
-      const response = await fetchImpl(`${server.url}/v1/membership/request`, {
+      const response = await serverFetch(server.url, `/v1/membership/request`, {
         method: 'POST',
-        headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ deviceId, deviceCredential, displayName: server.requestName || 'عضو' }),
-      });
+      }, fetchImpl);
       const out = response.ok ? await response.json().catch(() => null) : null;
       return out?.status === 'APPROVED' && typeof out.memberToken === 'string' ? out.memberToken : null;
     } catch {
@@ -45,13 +45,10 @@ export function createServerSnapshotManager({
       return { status: 'pending_no_secret', server };
     }
     try {
-      const response = await fetchImpl(
-        `${server.url}/v1/membership/status?requestId=${encodeURIComponent(server.requestId)}`,
-        {
+      const response = await serverFetch(server.url, `/v1/membership/status?requestId=${encodeURIComponent(server.requestId)}`, {
           method: 'GET',
-          headers: { ...clientVersionHeaders(), 'x-vantara-request-secret': server.requestSecret },
-        },
-      );
+          headers: { 'x-vantara-request-secret': server.requestSecret },
+        }, fetchImpl);
       if (!response.ok) return { status: 'pending_error', httpStatus: response.status, server };
       const data = await response.json().catch(() => null);
       if (!data) return { status: 'pending_error', server };
@@ -99,7 +96,7 @@ export function createServerSnapshotManager({
       return { status: 'fresh', server };
     }
 
-    const headers = clientVersionHeaders();
+    const headers = {};
     if (server.etag) headers['if-none-match'] = server.etag;
     const deviceId = getDeviceId();
     if (deviceId && server.memberToken) {
@@ -107,10 +104,10 @@ export function createServerSnapshotManager({
     }
 
     try {
-      const response = await fetchImpl(`${server.url}/v1/server/snapshot`, {
+      const response = await serverFetch(server.url, `/v1/server/snapshot`, {
         method: 'GET',
-        headers, // clientVersionHeaders() أعلاه
-      });
+        headers,
+      }, fetchImpl);
 
       if (response.status === 304) {
         const updated = updateServerSnapshot(server.id, {
@@ -181,11 +178,11 @@ export function createServerSnapshotManager({
     const server = getSavedServer(serverId);
     if (!server?.url || !server?.requestId || !server?.requestSecret) return { ok: false };
     try {
-      const response = await fetchImpl(`${server.url}/v1/membership/cancel`, {
+      const response = await serverFetch(server.url, `/v1/membership/cancel`, {
         method: 'POST',
-        headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ requestId: server.requestId, requestSecret: server.requestSecret }),
-      });
+      }, fetchImpl);
       if (response.ok) {
         updateServerSnapshot(server.id, { membershipStatus: 'ENDED', requestSecret: null });
         return { ok: true };

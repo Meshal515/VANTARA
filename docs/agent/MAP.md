@@ -507,6 +507,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `route-family.js` ~40L — The canonical classification for route validity and the episode server sheet. — exports: isCloudStreamRoute, isTorrentRoute, ROUTE_ENGINES, routeEngine — tests: route-family.test.js, server-sheet.test.js
 - `route-validity.js` ~200L — صلاحية رابط المشاهدة وترتيب «شغّل الأفضل» — مصدر الحقيقة الواحد للأنمي والسينما والويندوز. — exports: VALIDITY, VALIDITY_AR, measuredSeeds, validity, isValid, isChecking, isUnavailable, FAILURES +6 — tests: host-breaker.test.js, route-validity.test.js
 - `runtime-capacity.js` ~300L — exports: S23_SAFE_OPERATING_ENVELOPE, createRuntimeCapacityController, runtimeCapacity — tests: runtime-capacity.test.js
+- `server-api.js` ~20L — طبقة الاتصال الوحيدة بخوادم VANTARA. كل نداء لخادم (`/v1/…`) يمر من هنا، فيحمل نسخة العميل وقناته ومنصته دا… — exports: serverFetch — tests: join-server.test.js
 - `server-snapshot.js` ~250L — VANTARA — Hourly Server Snapshot Manager for every saved server (identity, membership), plus the join waiti… — exports: SNAPSHOT_INTERVAL_MS, createServerSnapshotManager — tests: journeys.test.js, residency-ten-of-ten.test.js, server-snapshot.test.js
 - `session-store.js` ~250L — Small atomic session record, independent of localStorage's string quota. — exports: SESSION_RECORD_KEY, sessionRecordKeyFor, DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, LEGACY_ORIGINS_KEY, originOf, legacyOrigins, freezeLegacyOrigins +15 — tests: join-server.test.js, residency-ten-of-ten.test.js, sync-accounts.test.js, sync-session-ownership.test.js
 - `silk-palette.js` ~150L — ألوان خلفية «من يتابع؟» — من v35 كما هي، بلا WebGL. — exports: DEFAULT_SILK, hexToRgb01, rgb01ToHex, nameAccent, paletteFromAccent, paletteFromPixels, silkPaletteFor, logoColorFromPalette — tests: silk-palette.test.js
@@ -519,7 +520,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `source-verification.js` ~250L — exports: verificationMessage, nativeVerificationPlugin, isSourceChallenge, createSourceVerification, verifySourceDomains — tests: source-verification-ledger.test.js, source-verification-replay.test.js, source-verification.test.js
 - `start-memory.js` ~50L — ذاكرة بدء التشغيل على هذا الجهاز: كم استغرق التورنت حتى أول إطار، حسب صفاته (الترميز، — exports: FAIL_MS, startFeatures, rememberStart, knownStart — tests: server-sheet.test.js
 - `storage-relief.js` ~50L — تخزين الجهاز الصغير (localStorage) ممتلئ: الكاش يُفسح لما يحفظه المستخدم قبل أن يُقال له شيء. — exports: DISPOSABLE, storageReport, relieveStorage, saveWithRelief — tests: storage-relief.test.js
-- `sync.js` ~2.2kL — عميل المزامنة. — exports: clientVersionHeaders, createSync — tests: client-auth.test.ts, failure.test.js, follow-time.test.js, journeys.test.js +7
+- `sync.js` ~2.2kL — عميل المزامنة. — exports: createSync — tests: client-auth.test.ts, failure.test.js, follow-time.test.js, journeys.test.js +7
 - `tasks.js` ~250L — جدولة العمل الخلفي. — exports: PRIORITY, createScheduler, createInFlight, createGenerations — tests: tasks.test.js
 - `toast.js` ~100L — التنبيه الجانبي داخل التطبيق. — exports: showToast
 - `translate-batch.js` ~350L — Bounded metadata/thumbnail queue; decoded page images stay in the native pipeline. — exports: MAX_TEXT_BATCH_WAIT_MS, DEFAULT_TEXT_BATCH_LIMITS, estimateSourceTokens, MAX_CHUNK_WAIT_MS, createTextBatcher — tests: translate-batch.test.js
@@ -552,7 +553,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `video-driver.js` ~400L — تنزيل حلقة أو فيلم: الرابط من محرك التشغيل نفسه، والملف من محرك المنصة الأصلي. — exports: DOWNLOAD_SESSION_PREFIX, routeIdentity, batchVideoSource, sameRoute, resolveRoutes, createVideoDriver — tests: downloads.test.js
 
 ## apps/web/lib/sync/
-- `account-lifecycle.js` ~40L — دورة حياة الحساب (section of sync.js createSync) — exports: accountCall, rememberPinDigits
+- `account-lifecycle.js` ~40L — exports: createSyncAccountLifecycle
 - `local-read.js` ~50L — القراءة المحلية (section of sync.js createSync) — exports: isInternalRow, view
 - `session.js` ~150L — (section of sync.js createSync) — exports: auditMirror, consumePairingFromUrl, dropAccountRows, gone
 - `write.js` ~30L — (section of sync.js createSync) — exports: MAX_PUSH_BATCH, schedulePush

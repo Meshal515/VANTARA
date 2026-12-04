@@ -9,7 +9,7 @@
  */
 
 import { createClock } from './sync.js';
-import { clientVersionHeaders } from '../config.js';
+import { serverFetch } from '../server-api.js';
 
 const PROTOCOL = 'vantara.together';
 const BURST = 8;
@@ -30,11 +30,11 @@ const BACKOFF_MS = [0, 1_000, 2_000, 4_000, 8_000, 15_000];
  * أحد: بطاقة الدعوة في المجلس (عملية together.invite) هي التي تحمله للمدعوين.
  */
 export async function createRoom({ baseUrl, token, invite, mode = 'sync', control = 'host', media, fetchImpl = fetch }) {
-  const res = await fetchImpl(`${baseUrl}/v1/together/rooms`, {
+  const res = await serverFetch(baseUrl, `/v1/together/rooms`, {
     method: 'POST',
-    headers: { ...clientVersionHeaders(), authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ invite, mode, control, media }),
-  });
+  }, fetchImpl);
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.code) throw Object.assign(new Error(body.error ?? 'room_failed'), { status: res.status });
   return body.code;
@@ -42,7 +42,7 @@ export async function createRoom({ baseUrl, token, invite, mode = 'sync', contro
 
 /** حال الغرفة لبطاقة الدعوة: من داخل، وهل بدأت. null = انتهت. */
 export async function roomInfo({ baseUrl, token, code, fetchImpl = fetch }) {
-  const res = await fetchImpl(`${baseUrl}/v1/together/rooms/${encodeURIComponent(code)}`, { headers: { ...clientVersionHeaders(), authorization: `Bearer ${token}` } });
+  const res = await serverFetch(baseUrl, `/v1/together/rooms/${encodeURIComponent(code)}`, { headers: { authorization: `Bearer ${token}` } }, fetchImpl);
   if (res.status === 404) return null;
   if (!res.ok) throw Object.assign(new Error('room_info_failed'), { status: res.status });
   return res.json();

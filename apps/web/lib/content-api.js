@@ -6,7 +6,7 @@
  * واحدة ثم نعيد نفس الطلب. لا loop على 401.
  */
 
-import { clientVersionHeaders } from './config.js';
+import { serverFetch } from './server-api.js';
 
 export async function requestContent({
   // بلا قيمة، `${baseUrl}${path}` يصير `undefined/v1/…`: نداء يفشل بعنوان
@@ -18,12 +18,12 @@ export async function requestContent({
   options = {},
   allowRefresh = true,
 }) {
-  const headers = { ...clientVersionHeaders(), ...(options.headers ?? {}) };
+  const headers = { ...(options.headers ?? {}) };
   const authorization = sync?.authorizationHeader;
   if (authorization) headers.authorization = authorization;
   if (options.body) headers['content-type'] ??= 'application/json';
 
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await serverFetch(baseUrl, path, {
     credentials: baseUrl ? 'include' : 'same-origin',
     ...options,
     headers,
