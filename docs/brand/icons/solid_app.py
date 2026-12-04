@@ -204,13 +204,13 @@ def image():
 
 
 def eye():
-    lens = circle(12, 4.4, 12.0).intersection(circle(12, 19.6, 12.0))
-    return lens.difference(circle(12, 12, 4.8)).union(circle(12, 12, 2.8))
+    lens = circle(12, 5.0, 12.0).intersection(circle(12, 19.0, 12.0))
+    return lens.difference(circle(12, 12, 4.0)).union(circle(12, 12, 2.4))
 
 
 def eye_off():
     slash = line([(3.6, 3.6), (20.4, 20.4)], 2.4)
-    return unary_union([eye().difference(slash.buffer(GAP)), slash])
+    return unary_union([eye().difference(slash.buffer(1.1)), slash])
 
 
 def globe():

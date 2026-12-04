@@ -469,3 +469,9 @@ html.desktop-overlay .pwa-player .pp-play .pp-morph path { transition: d .28s cu
 @media (prefers-reduced-motion: reduce) {
   html.desktop-overlay .pwa-player .pp-play .pp-morph path { transition: none; }
 }
+
+/* مشغّل ويندوز أبيض وأسود (قرار المالك، 4 ديسمبر 2026): شريط الوقت والتحديد والأزرار الأساسية بالأبيض بدل لون القسم */
+html.desktop-overlay .pwa-player, html.desktop-overlay .pwa-player[data-tone] {
+  --accent: #f2f2f2; --on-accent: #0a0a0a; --accent-text: #ffffff;
+  --accent-soft: rgba(242, 242, 242, .16); --accent-line: rgba(242, 242, 242, .42);
+}
