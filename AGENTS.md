@@ -11,6 +11,10 @@ Read this first, then only what the task needs. All original rules stay binding 
 - Latest verified code and tests outrank old descriptions. Verify branch and SHA before work; if policy and code conflict, say so.
 - Documentation-only requests never change application code or runtime configuration.
 
+## Owner-approved Debug exception — 4 December 2026
+- ChatGPT, working on the isolated frontend branch `ccr-frontend-brand-20261204` and the authorized Debug channel, may push implementation commits before running the full local gates when its execution environment cannot run them. Run the required checks through GitHub Actions after push; report their actual results, fix failures, and never bypass a release gate or treat an unverified build as published.
+- This exception is limited to the timing of checks for ChatGPT on Debug. Stable/main retains the full pre-push requirements and requires separate explicit owner authorization; no Stable publication, main merge, production backend changes, or changes to the backend agent's reserved files are authorized by this exception.
+
 ## Find the owner in two steps
 1. `rg -n "<keyword>" docs/agent/MAP.md` — one line per production file: purpose, exports, tests. Read the directory heading you need, never the whole map.
 2. Open that module and its listed tests. Use `rg -n` for the exact symbol before reading ranges.
