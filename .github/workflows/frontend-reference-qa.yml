@@ -13,8 +13,6 @@ jobs:
     timeout-minutes: 25
     env:
       NO_WEBGL: '1'
-      VANTARA_UI_EVIDENCE: ${{ runner.temp }}/brand-evidence
-      VANTARA_PLAYWRIGHT_MODULE: ${{ runner.temp }}/brand-pw/node_modules/playwright/index.mjs
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,7 +28,9 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/brand-pw" --no-save playwright@1.56.1
           "$RUNNER_TEMP/brand-pw/node_modules/.bin/playwright" install --with-deps chromium
-          mkdir -p "$VANTARA_UI_EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/brand-evidence"
+          echo "VANTARA_UI_EVIDENCE=$RUNNER_TEMP/brand-evidence" >> "$GITHUB_ENV"
+          echo "VANTARA_PLAYWRIGHT_MODULE=$RUNNER_TEMP/brand-pw/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
       - name: Real shell reference and hit-testing
         run: |
           node --input-type=module <<'JS'
