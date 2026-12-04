@@ -673,7 +673,7 @@ html[data-material='glass'] .v35 .aw-tools .aw-tool:active {
 }
 
 /* The approved mobile navigation is opaque even when other surfaces use Glass. */
-html[data-material='glass'] .v35 .dock.brand-dock { background: #181818; transform: translateX(-50%); }
+html[data-material='glass'] .v35 .dock.brand-dock { background: transparent; transform: translateX(-50%); }
 html[data-material='glass'] .v35 .dock.brand-dock .dock-cap { background: none; box-shadow: none; overflow: hidden; }
 html[data-material='glass'] .v35 .dock.brand-dock .dock-cap::before,
 html[data-material='glass'] .v35 .dock.brand-dock .dock-cap::after { content: none; }
