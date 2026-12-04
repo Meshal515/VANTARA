@@ -234,9 +234,6 @@
   .v35 .drawer-brand-word {
     transition: color 0.6s var(--ease);
   }
-  .v35 .drawer-section {
-    transition: background-color 0.4s var(--ease), box-shadow 0.4s var(--ease), color 0.4s var(--ease);
-  }
   .v35 .drawer-item.active::before {
     transition: background-color 0.6s var(--ease);
   }
@@ -368,11 +365,11 @@
   .v35 .drawer-sections {
     padding: 0 0 12px;
   }
-  .v35 .drawer-section {
-    min-height: 46px;
-  }
   .v35 .drawer-section:hover {
-    background: var(--surface-2);
+    color: #bdbdbd;
+  }
+  .v35 .drawer-section:hover .icon {
+    color: var(--tone);
   }
   .v35 .drawer-group {
     padding: 6px 0;
@@ -436,27 +433,19 @@
   .v35.rail-collapsed .drawer-group > .drawer-item {
     margin-inline: 0;
   }
+  /* المطوي: الأيقونات فوق بعض، المختارة بلون قسمها والباقي باهت */
   .v35.rail-collapsed .drawer-sections {
-    grid-template-columns: 1fr;
-    gap: 6px;
+    flex-direction: column;
+    gap: 2px;
     padding-bottom: 10px;
   }
   .v35.rail-collapsed .drawer-section {
-    min-height: 40px;
+    width: 48px;
+    justify-content: center;
     padding: 0;
-    place-items: center;
   }
-  .v35.rail-collapsed .drawer-section > * {
+  .v35.rail-collapsed .drawer-section__name {
     display: none;
-  }
-  .v35.rail-collapsed .drawer-section::before {
-    content: attr(data-short);
-    font-size: 14px;
-    font-weight: 850;
-    color: color-mix(in srgb, var(--tone) 60%, var(--text-2));
-  }
-  .v35.rail-collapsed .drawer-section[aria-checked='true']::before {
-    color: color-mix(in srgb, var(--tone) 70%, #fff);
   }
   .v35.rail-collapsed .drawer-me {
     justify-content: center;

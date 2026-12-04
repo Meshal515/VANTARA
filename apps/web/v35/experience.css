@@ -549,3 +549,24 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
   opacity: 0; pointer-events: none; will-change: transform, opacity;
 }
 .v35:not([data-content='unified']) .dock-ind { display: none; }
+
+/* ───── الشريط الجانبي بالهوية الجديدة (docs/brand/DECISIONS.ar.md): أبيض وأسود صلب، ولون القسم على مفتاح الأقسام وحده ───── */
+.v35 .drawer {
+  background: #0a0a0a;
+  border-color: #171717;
+}
+.v35 .drawer-item.active::before {
+  background: #f2f2f2;
+}
+.v35 .drawer-me img,
+.v35 .drawer-me .avatar-letter {
+  box-shadow: 0 0 0 2px #0a0a0a;
+}
+.v35 .drawer-brand-word {
+  color: #8a8a8a;
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  .v35 .drawer-item.active {
+    background: #171717;
+  }
+}

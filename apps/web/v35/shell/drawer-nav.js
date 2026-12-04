@@ -49,7 +49,10 @@ export function createDrawerNav(ctx) {
     const sections = el('div', 'drawer-sections');
     sections.setAttribute('role', 'radiogroup');
     sections.setAttribute('aria-label', 'أقسام VANTARA');
-    for (const id of ['manga', 'anime', 'cinema']) {
+    // مفتاح الأقسام المعتمد (docs/brand/system/SECTION_SWITCH.ar.md): أيقونة واسم عربي، المختار بلون قسمه وأكبر،
+    // والباقي باهت، وحركة عند الضغط. ترتيب المالك: أنمي، مانجا، سينما
+    const SEC_ICON = { anime: 'secAnime', manga: 'secManga', cinema: 'secCinema' };
+    for (const id of ['anime', 'manga', 'cinema']) {
       const b = el('button', `drawer-section drawer-section--${id}`);
       b.type = 'button';
       b.dataset.arg = id;
@@ -57,14 +60,19 @@ export function createDrawerNav(ctx) {
       b.title = { manga: 'مانجا', anime: 'أنمي', cinema: 'سينما' }[id];
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(ctx.root.dataset.section === id));
-      // لون كل خانة = لون قسمها كما اختاره المستخدم في المظهر (أنمي أحمر؟ خانته حمراء)
+      // لون كل خانة = لون قسمها كما اختاره المستخدم في المظهر
       b.style.setProperty('--tone', accentOf(id) ?? ACCENTS.find((c) => c.id === id)?.hex ?? '#8f5cff');
-      const word = el('b', null, SECTIONS[id]?.word ?? id.toUpperCase());
-      word.dir = 'ltr';
-      b.append(word);
+      b.insertAdjacentHTML('beforeend', glyph(SEC_ICON[id], { size: 20 }));
+      b.append(el('span', 'drawer-section__name', b.title));
       b.onclick = () => {
-        closeDrawer();
+        // قرار المالك: تبديل القسم لا يغلق الشريط؛ يبقى مفتوحًا ويتبدّل محتواه
+        if (b.getAttribute('aria-checked') !== 'true') {
+          b.classList.remove('is-pop');
+          void b.offsetWidth;
+          b.classList.add('is-pop');
+        }
         selectSection(b.dataset.arg);
+        for (const x of sections.querySelectorAll('.drawer-section')) x.setAttribute('aria-checked', String(x === b));
       };
       sections.append(b);
     }

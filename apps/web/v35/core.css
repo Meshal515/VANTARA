@@ -2250,28 +2250,38 @@ html[data-motion='off'] .v35 .dock-scrim {
 
 /* الأقسام في رأس القائمة: ثلاث خانات بكلمة كل قسم بلونه. اللون (--tone) هو لون القسم
    الذي اختاره المستخدم في المظهر (shell.js يضعه)، وهذه القيم احتياط فقط. */
+/* مفتاح الأقسام المعتمد (docs/brand/system/SECTION_SWITCH.ar.md): أيقونة واسم، بلا صندوق ولا خلفية.
+   المختار بلون قسمه وأكبر بدرجتين، والباقي باهت، وحركة نابضة عند الضغط */
 .v35 .drawer-sections {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding: 4px 2px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 14px;
 }
 .v35 .drawer-section {
   --tone: #8f5cff;
-  position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  min-height: 50px;
-  padding: 8px 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 6px;
   border: 0;
-  border-radius: var(--r-md);
-  background: var(--surface-1);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--text-3);
+  border-radius: 10px;
+  background: none;
+  color: #5e5e5e;
   font: inherit;
-  overflow: hidden;
-  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+  font-size: 16px;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.25s var(--ease), font-size 0.3s var(--ease-out);
+}
+.v35 .drawer-section .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: #4a4a4a;
+  transition: color 0.25s var(--ease), width 0.3s var(--ease-out), height 0.3s var(--ease-out), transform 0.16s var(--ease);
 }
 .v35 .drawer-section--anime {
   --tone: #3b82f6;
@@ -2279,26 +2289,29 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .drawer-section--cinema {
   --tone: #c1121f;
 }
-.v35 .drawer-section b {
-  font-family: 'Inter', system-ui, sans-serif;
-  font-size: 12.5px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 1.6px;
-  margin-inline-end: -1.6px;
-  font-feature-settings: 'cv11', 'ss01';
-  color: color-mix(in srgb, var(--tone) 50%, var(--text-2));
-}
 .v35 .drawer-section[aria-checked='true'] {
-  background: color-mix(in srgb, var(--tone) 14%, var(--surface-1));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 45%, transparent);
-  color: var(--text-2);
+  color: var(--tone);
+  font-size: 18px;
+  font-weight: 700;
 }
-.v35 .drawer-section[aria-checked='true'] b {
-  color: color-mix(in srgb, var(--tone) 62%, #fff);
+.v35 .drawer-section[aria-checked='true'] .icon {
+  color: var(--tone);
+  width: 24px;
+  height: 24px;
 }
-.v35 .drawer-section:active {
-  transform: scale(0.97);
+.v35 .drawer-section:active .icon {
+  transform: scale(0.86);
+}
+.v35 .drawer-section.is-pop .icon {
+  animation: drawer-sec-pop 0.52s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes drawer-sec-pop {
+  0% { transform: scale(0.78) rotate(-8deg); }
+  55% { transform: scale(1.14) rotate(3deg); }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v35 .drawer-section, .v35 .drawer-section .icon { transition: none; animation: none !important; }
 }
 .v35 .drawer-item .badge {
   margin-inline-start: auto;
