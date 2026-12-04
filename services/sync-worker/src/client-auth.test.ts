@@ -173,7 +173,8 @@ describe('B2 browser trusted-device lifecycle', () => {
     const sync = createSync({ baseUrl: 'https://sync.example' });
     const originalSetItem = storage.setItem.bind(storage);
     const setSpy = vi.spyOn(storage, 'setItem').mockImplementation((key: string, value: string) => {
-      if (key === 'vantara.device.credential') {
+      // this server's own credential (no server keeps the old shared key as its own after the credential migration)
+      if (key.startsWith('vantara.device.credential')) {
         const error = new Error('QuotaExceededError');
         error.name = 'QuotaExceededError';
         throw error;
@@ -187,29 +188,14 @@ describe('B2 browser trusted-device lifecycle', () => {
     setSpy.mockRestore();
   });
 
-  it('reuses the native Android id after reinstall and recovers active trust before signing in', async () => {
-    let sessionAttempts = 0;
-    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+  it('after a reinstall the Android id alone never restores trust (S-03): no recovery call, the device stays untrusted', async () => {
+    const calls: string[] = [];
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
+      calls.push(url);
       if (url.endsWith('/v1/session')) {
-        sessionAttempts += 1;
-        if (sessionAttempts === 1) {
-          return new Response(JSON.stringify({ error: 'device_untrusted' }), {
-            status: 401,
-            headers: { 'content-type': 'application/json' },
-          });
-        }
-        return new Response(
-          JSON.stringify({ token: 'recovered-token', user: { userId: 'user-1', username: 'meshal' } }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        );
-      }
-      if (url.endsWith('/v1/device/recover')) {
-        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        expect(body['deviceId']).toBe('android:0123456789abcdef');
-        expect(typeof body['deviceCredential']).toBe('string');
-        return new Response(JSON.stringify({ recovered: true, accounts: 3 }), {
-          status: 200,
+        return new Response(JSON.stringify({ error: 'device_untrusted' }), {
+          status: 401,
           headers: { 'content-type': 'application/json' },
         });
       }
@@ -221,12 +207,12 @@ describe('B2 browser trusted-device lifecycle', () => {
       deviceIdProvider: async () => 'android:0123456789abcdef',
     });
 
-    await expect(sync.signIn('user-1')).resolves.toMatchObject({ userId: 'user-1' });
-    expect(sessionAttempts).toBe(2);
+    await expect(sync.signIn('user-1')).rejects.toMatchObject({ code: 'device_untrusted' });
+    expect(calls.filter((url) => url.includes('/v1/device/'))).toEqual([]);
     expect(storage.getItem('vantara.device.id')).toBe('android:0123456789abcdef');
   });
 
-  it('falls back to manual approval when a stable Android id has never been trusted', async () => {
+  it('a stable Android id that was never trusted is refused with device_untrusted', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith('/v1/session')) {
@@ -255,20 +241,20 @@ describe('B2 browser trusted-device lifecycle', () => {
   it('deletes the local device credential after logout-device', async () => {
     const sync = createSync({ baseUrl: 'https://sync.example' });
     await sync.signIn('user-1');
-    expect(storage.getItem('vantara.device.credential')).not.toBeNull();
+    expect(storage.getItem('vantara.device.credential:ngm-main')).not.toBeNull();
 
     await sync.logoutDevice();
 
-    expect(storage.getItem('vantara.device.credential')).toBeNull();
+    expect(storage.getItem('vantara.device.credential:ngm-main')).toBeNull();
   });
 
   it('deletes the local device credential after logout-all', async () => {
     const sync = createSync({ baseUrl: 'https://sync.example' });
     await sync.signIn('user-1');
-    expect(storage.getItem('vantara.device.credential')).not.toBeNull();
+    expect(storage.getItem('vantara.device.credential:ngm-main')).not.toBeNull();
 
     await sync.logoutAll();
 
-    expect(storage.getItem('vantara.device.credential')).toBeNull();
+    expect(storage.getItem('vantara.device.credential:ngm-main')).toBeNull();
   });
 });

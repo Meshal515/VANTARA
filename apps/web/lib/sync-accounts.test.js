@@ -162,18 +162,40 @@ describe('accounts', () => {
     expect(sync.accountsLimit).toBe(10);
   });
 
-  it('creates from the gate with device proof, without a session', async () => {
+  it('owner account creation never sends a device credential (the shared legacy key must not reach any server)', async () => {
     let seen = null;
     const sync = await loadSync(vi.fn(async (url, options) => {
       seen = { url: String(url), headers: options.headers, body: JSON.parse(options.body) };
-      return jsonResponse({ error: 'username_taken' }, 409);
+      return jsonResponse({ error: 'unauthorized' }, 401);
     }));
     const out = await sync.createAccount({ username: 'sara', displayName: 'سارة' });
-    expect(out).toMatchObject({ ok: false, status: 409, data: { error: 'username_taken' } });
+    expect(out).toMatchObject({ ok: false, status: 401 });
     expect(seen.url).toBe('https://sync.test/v1/accounts/create');
-    expect(seen.headers.authorization).toBeUndefined();
-    expect(typeof seen.body.deviceId).toBe('string');
-    expect(typeof seen.body.deviceCredential).toBe('string');
+    expect(seen.body.deviceId).toBeUndefined();
+    expect(seen.body.deviceCredential).toBeUndefined();
+  });
+
+  it('an admitted member creates their account with this server’s own credential and membership', async () => {
+    globalThis.localStorage = local;
+    const { saveServer } = await import('./residency.js');
+    const { deviceCredentialKeyFor } = await import('./session-store.js');
+    saveServer({ id: 'srv-a', url: 'https://sync.test', name: 'A', membershipStatus: 'ACTIVE', memberToken: 'm'.repeat(48) });
+    local.setItem('vantara.device.id', 'device-0000001');
+    local.setItem(deviceCredentialKeyFor('srv-a'), 'srv-a-credential-0000000001');
+    local.setItem('vantara.device.credential', 'shared-legacy-credential-000001');
+    const seen = [];
+    globalThis.fetch = vi.fn(async (url, options) => {
+      seen.push({ url: String(url), headers: options.headers, body: options.body ? JSON.parse(options.body) : null });
+      return jsonResponse({ ok: true, userId: 'new-user' });
+    });
+    const { createSync } = await import('./sync.js');
+    const sync = createSync({ baseUrl: 'https://sync.test', serverId: 'srv-a' });
+    const out = await sync.createMemberAccount({ username: 'sara', displayName: 'سارة' });
+    expect(out).toEqual({ ok: true, data: { account: { userId: 'new-user' } } });
+    expect(seen[0].url).toBe('https://sync.test/v1/membership/account');
+    expect(seen[0].headers['x-vantara-server-member']).toBe(`device-0000001:${'m'.repeat(48)}`);
+    expect(seen[0].body.deviceCredential).toBe('srv-a-credential-0000000001');
+    expect(seen[0].headers.authorization).toBeUndefined();
   });
 
   it('hides a deleted account and its profile everywhere', async () => {

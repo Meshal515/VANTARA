@@ -973,3 +973,301 @@ describe('server features', () => {
     expect(JSON.parse(storage.getItem('vantara.sync.features'))).toEqual(['position.set']);
   });
 });
+
+describe('durable writes on a personal server', () => {
+  it('a strict write is saved for an account outside the old shared cache, and survives a restart', async () => {
+    storage.setItem('vantara.session.v1:s2', JSON.stringify({ token: 'tok', user: { userId: 'u2', username: 'u2' }, savedAt: 1 }));
+    globalThis.localStorage = storage;
+    globalThis.fetch = vi.fn(async () => jsonResponse({ error: 'offline' }, 503));
+    const { createSync } = await import('./sync.js');
+    const first = createSync({ baseUrl: 'https://sync.test', serverId: 's2' });
+    live.push(first);
+    await first.ready?.catch?.(() => {});
+    await first.enqueue('settings.patch', { fields: { a: 1 } }, { opId: 'strict-on-s2', requireDurable: true });
+    expect(first.pendingWrites).toBe(1);
+    expect(storage.getItem('vantara.queue')).toBeNull(); // the old shared cache is never relabelled
+    first.dispose?.();
+    vi.resetModules();
+    const again = (await import('./sync.js')).createSync({ baseUrl: 'https://sync.test', serverId: 's2' });
+    live.push(again);
+    await again.ready?.catch?.(() => {});
+    await vi.waitFor(() => expect(again.pendingWrites).toBe(1));
+  });
+});
+
+// ───── Atomic Credential Migration (طلب المالك، 4 ديسمبر) ─────
+// خادم وهمي بنفس منطق /v1/session و/v1/device/rotate: يثق بصف (جهاز، اعتماد)، والترحيل يستبدله ذريًا.
+function migrationServer({ trusted = ['SHARED-credential-old-0000000000001'], dropRotateResponse = 0, rotateDown = 0 } = {}) {
+  const state = { trusted: new Set(trusted), rotations: [], sessions: [] };
+  const fetchImpl = vi.fn(async (url, init = {}) => {
+    const path = new URL(String(url)).pathname;
+    const body = init.body ? JSON.parse(init.body) : {};
+    if (path === '/v1/device/rotate') {
+      if (rotateDown > 0) { rotateDown--; throw new TypeError('network down'); }
+      state.rotations.push(body);
+      let result;
+      if (state.trusted.has(body.oldCredential)) { state.trusted.delete(body.oldCredential); state.trusted.add(body.newCredential); result = jsonResponse({ rotated: 1 }); }
+      else if (state.trusted.has(body.newCredential)) result = jsonResponse({ rotated: 0, already: true });
+      else result = jsonResponse({ error: 'old_untrusted' }, 401);
+      if (dropRotateResponse > 0) { dropRotateResponse--; throw new TypeError('closed before the response'); }
+      return result;
+    }
+    if (path === '/v1/session') {
+      state.sessions.push(body.deviceCredential);
+      return state.trusted.has(body.deviceCredential)
+        ? jsonResponse({ token: 'tok', user: { userId: body.userId, username: body.userId } })
+        : jsonResponse({ error: 'device_untrusted' }, 401);
+    }
+    return jsonResponse({ error: 'offline' }, 503);
+  });
+  return { state, fetchImpl };
+}
+const SHARED = 'SHARED-credential-old-0000000000001';
+async function start(serverId, fetchImpl, base = 'https://sync.test') {
+  globalThis.localStorage = storage;
+  globalThis.fetch = fetchImpl;
+  vi.resetModules();
+  const { createSync } = await import('./sync.js');
+  const sync = createSync({ baseUrl: base, serverId });
+  live.push(sync);
+  return sync;
+}
+function legacyDevice(servers) {
+  storage.setItem('vantara.device.id', 'device-0000-0001');
+  storage.setItem('vantara.device.credential', SHARED);
+  storage.setItem('vantara.servers.v1', JSON.stringify(servers));
+}
+
+describe('atomic credential migration', () => {
+  it('the owner case: a pre-split server with a stray new credential migrates, signs in, and the shared credential retires', async () => {
+    legacyDevice([{ id: 'owner-srv', url: 'https://sync.test' }]);
+    storage.setItem('vantara.device.credential:owner-srv', 'stray-credential-the-server-never-saw-01');
+    const { state, fetchImpl } = migrationServer();
+    const sync = await start('owner-srv', fetchImpl);
+    await sync.signIn('owner');
+    expect(sync.user?.userId).toBe('owner');
+    expect(state.rotations).toHaveLength(1);
+    const own = storage.getItem('vantara.device.credential:owner-srv');
+    expect(own).toBe(state.rotations[0].newCredential);
+    expect(state.trusted.has(own)).toBe(true);
+    expect(state.trusted.has(SHARED)).toBe(false);
+    expect(storage.getItem('vantara.device.credential')).toBeNull(); // compatibility path removed
+    expect(state.sessions.at(-1)).toBe(own);
+  });
+
+  it('a network failure leaves the migration pending; the session still works on the old credential; the next start finishes with the same new credential', async () => {
+    legacyDevice([{ id: 'srv', url: 'https://sync.test' }]);
+    const { state, fetchImpl } = migrationServer({ rotateDown: 1 });
+    const first = await start('srv', fetchImpl);
+    await first.signIn('u1');
+    expect(state.sessions.at(-1)).toBe(SHARED);
+    const pending = JSON.parse(storage.getItem('vantara.device.rotation.v1:https://sync.test'));
+    expect(pending.state).toBe('rotating');
+    first.dispose?.();
+    const again = await start('srv', fetchImpl);
+    await again.signIn('u1');
+    expect(state.rotations.at(-1).newCredential).toBe(pending.next);
+    expect(storage.getItem('vantara.device.credential:srv')).toBe(pending.next);
+    expect(state.sessions.at(-1)).toBe(pending.next);
+  });
+
+  it('the app closing after the server applied the rotation but before the reply: the retry is answered already done', async () => {
+    legacyDevice([{ id: 'srv', url: 'https://sync.test' }]);
+    const { state, fetchImpl } = migrationServer({ dropRotateResponse: 1 });
+    const first = await start('srv', fetchImpl);
+    await first.signIn('u1').catch(() => {}); // the server already moved to the new credential
+    const pending = JSON.parse(storage.getItem('vantara.device.rotation.v1:https://sync.test'));
+    first.dispose?.();
+    const again = await start('srv', fetchImpl);
+    await again.signIn('u1');
+    expect(again.user?.userId).toBe('u1');
+    expect(storage.getItem('vantara.device.credential:srv')).toBe(pending.next);
+    expect(state.trusted.has(pending.next)).toBe(true);
+  });
+
+  it('several servers each get their own credential; the shared one is kept until the last migrates', async () => {
+    legacyDevice([{ id: 'a', url: 'https://a.test' }, { id: 'b', url: 'https://b.test' }]);
+    const A = migrationServer();
+    const B = migrationServer();
+    const a = await start('a', A.fetchImpl, 'https://a.test');
+    await a.signIn('u1');
+    expect(storage.getItem('vantara.device.credential')).toBe(SHARED);
+    a.dispose?.();
+    const b = await start('b', B.fetchImpl, 'https://b.test');
+    await b.signIn('u1');
+    const ownA = storage.getItem('vantara.device.credential:a'), ownB = storage.getItem('vantara.device.credential:b');
+    expect(ownA).toBeTruthy(); expect(ownB).toBeTruthy(); expect(ownA).not.toBe(ownB);
+    expect(storage.getItem('vantara.device.credential')).toBeNull();
+  });
+
+  it('a server that never trusted the old credential gets no further use of it, and signing in there needs authorized re-trust', async () => {
+    legacyDevice([{ id: 'srv', url: 'https://sync.test' }]);
+    const { state, fetchImpl } = migrationServer({ trusted: [] });
+    const sync = await start('srv', fetchImpl);
+    await expect(sync.signIn('u1')).rejects.toMatchObject({ code: 'device_untrusted' });
+    // last legacy server resolved: the shared credential and the migration record are gone, nothing retries it
+    expect(storage.getItem('vantara.device.credential')).toBeNull();
+    expect(storage.getItem('vantara.device.legacyOrigins.v1')).toBe('[]');
+    expect(state.sessions.at(-1)).not.toBe(SHARED);
+    expect(state.rotations).toHaveLength(1);
+  });
+
+  it('a server added after the freeze never receives the shared credential, not even in a migration request', async () => {
+    legacyDevice([{ id: 'old', url: 'https://old.test' }]);
+    const first = await start('old', migrationServer({ rotateDown: 1 }).fetchImpl, 'https://old.test');
+    first.dispose?.();
+    storage.setItem('vantara.servers.v1', JSON.stringify([{ id: 'old', url: 'https://old.test' }, { id: 'new', url: 'https://new.test' }]));
+    const N = migrationServer({ trusted: [] });
+    const fresh = await start('new', N.fetchImpl, 'https://new.test');
+    await fresh.signIn('u1').catch(() => {});
+    expect(N.state.rotations).toHaveLength(0);
+    expect(N.state.sessions).not.toContain(SHARED);
+  });
+});
+
+describe('credential migration against a server that does not know /v1/device/rotate yet', () => {
+  it('the owner is not locked out: the session goes with the old credential that server trusts, and migration waits', async () => {
+    legacyDevice([{ id: 'owner-srv', url: 'https://sync.test' }]);
+    storage.setItem('vantara.device.credential:owner-srv', 'stray-credential-the-server-never-saw-01');
+    const sessions = [];
+    const fetchImpl = vi.fn(async (url, init = {}) => {
+      const path = new URL(String(url)).pathname;
+      const body = init.body ? JSON.parse(init.body) : {};
+      if (path === '/v1/device/rotate') return jsonResponse({ error: 'unauthorized' }, 401); // older server: no such route
+      if (path === '/v1/session') { sessions.push(body.deviceCredential); return body.deviceCredential === SHARED ? jsonResponse({ token: 'tok', user: { userId: 'owner', username: 'owner' } }) : jsonResponse({ error: 'device_untrusted' }, 401); }
+      return jsonResponse({ error: 'offline' }, 503);
+    });
+    const sync = await start('owner-srv', fetchImpl);
+    await sync.signIn('owner');
+    expect(sync.user?.userId).toBe('owner');
+    expect(sessions).toEqual(['stray-credential-the-server-never-saw-01', SHARED]);
+    expect(storage.getItem('vantara.device.credential')).toBe(SHARED); // migration still pending, nothing retired
+    expect(JSON.parse(storage.getItem('vantara.device.rotation.v1:https://sync.test')).state).toBe('rotating');
+  });
+});
+
+// ───── نسختان على جوال واحد (Stable و«VANTARA اختبار»): مفتاح توقيع واحد = ANDROID_ID واحد (حادثة 4 ديسمبر) ─────
+// الخادم يحفظ اعتمادًا واحدًا لكل (جهاز، حساب). بمعرّف مشترك كانت كل نسخة تُسقط ثقة الأخرى.
+describe('two apps on one phone do not share a device identity', () => {
+  const ANDROID_SHARED = '0123456789abcdef';
+  function rowServer() {
+    const rows = new Map(); // `${deviceId}|${userId}` -> credential (صف trusted_devices)
+    const fetchImpl = vi.fn(async (url, init = {}) => {
+      const path = new URL(String(url)).pathname;
+      const body = init.body ? JSON.parse(init.body) : {};
+      if (path === '/v1/session') {
+        const key = `${body.deviceId}|${body.userId}`;
+        if (body.pin === '1234') rows.set(key, body.deviceCredential); // إثبات صاحب الحساب يستبدل الصف (ON CONFLICT)
+        return rows.get(key) === body.deviceCredential
+          ? jsonResponse({ token: 'tok', user: { userId: body.userId, username: body.userId } })
+          : jsonResponse({ error: 'device_untrusted' }, 401);
+      }
+      return jsonResponse({ error: 'offline' }, 503);
+    });
+    return { rows, fetchImpl };
+  }
+  // تخزين كل تطبيق منفصل، والأصلي يعطي ما يعطيه SystemUiPlugin.deviceId لحزمته
+  async function app(store, fetchImpl, native) {
+    globalThis.localStorage = store;
+    globalThis.fetch = fetchImpl;
+    globalThis.Capacitor = { Plugins: { SystemUi: { deviceId: async () => native } } };
+    vi.resetModules();
+    const { createSync } = await import('./sync.js');
+    const sync = createSync({ baseUrl: 'https://sync.test', serverId: 'ngm-main' });
+    live.push(sync);
+    return sync;
+  }
+  const STABLE = { identifier: ANDROID_SHARED };
+  const DEBUG = { identifier: 'fedcba9876543210', shared: ANDROID_SHARED };
+  afterEach(() => { delete globalThis.Capacitor; });
+
+  it('the debug app proving its PIN no longer locks the stable app out of the same account', async () => {
+    const { rows, fetchImpl } = rowServer();
+    const stableStore = fakeStorage();
+    const debugStore = fakeStorage();
+    const stable = await app(stableStore, fetchImpl, STABLE);
+    await stable.signIn('owner', { pin: '1234' });
+    expect(stableStore.getItem('vantara.device.id')).toBe(`android:${ANDROID_SHARED}`);
+    const debug = await app(debugStore, fetchImpl, DEBUG);
+    await debug.signIn('owner', { pin: '1234' });
+    expect(debugStore.getItem('vantara.device.id')).toBe('android:fedcba9876543210');
+    expect(rows.size).toBe(2);
+    const again = await app(stableStore, fetchImpl, STABLE);
+    await again.signIn('owner');
+    expect(again.user?.userId).toBe('owner');
+  });
+
+  it('a debug install that already holds the shared id moves to its own id once; stable keeps the shared id', async () => {
+    const { rows, fetchImpl } = rowServer();
+    const debugStore = fakeStorage();
+    debugStore.setItem('vantara.device.id', `android:${ANDROID_SHARED}`);
+    debugStore.setItem('vantara.device.credential', 'debug-credential-0000000000000000001');
+    rows.set(`android:${ANDROID_SHARED}|owner`, 'stable-credential-000000000000000001');
+    const debug = await app(debugStore, fetchImpl, DEBUG);
+    await debug.signIn('owner', { pin: '1234' });
+    expect(debugStore.getItem('vantara.device.id')).toBe('android:fedcba9876543210');
+    expect(rows.get(`android:${ANDROID_SHARED}|owner`)).toBe('stable-credential-000000000000000001'); // Stable untouched
+    const stableStore = fakeStorage();
+    stableStore.setItem('vantara.device.id', `android:${ANDROID_SHARED}`);
+    stableStore.setItem('vantara.device.credential', 'stable-credential-000000000000000001');
+    const stable = await app(stableStore, fetchImpl, STABLE);
+    await stable.signIn('owner');
+    expect(stable.user?.userId).toBe('owner');
+    expect(stableStore.getItem('vantara.device.id')).toBe(`android:${ANDROID_SHARED}`);
+  });
+});
+
+// ───── الحساب المحلي يحفظ بياناته كلها (4 ديسمبر 2026) ─────
+// كان الطابور قاعدة بيانات الحساب المحلي، وسقفه 500 عملية: أضاف 600 عمل فبقي 500 وحُذفت أقدم 100 بصمت.
+describe('a local account keeps all its data', () => {
+  it('600 library adds survive, and survive a restart', async () => {
+    await import('fake-indexeddb/auto');
+    globalThis.localStorage = storage;
+    let { createSync } = await import('./sync.js');
+    let sync = createSync({ baseUrl: '', localMode: true });
+    live.push(sync);
+    await sync.enterLocalAccount({ userId: 'local:keep-all', username: 'keep', displayName: 'محلي' });
+    for (let i = 0; i < 600; i++) {
+      sync.enqueue('library.add', { seriesRef: `ext:keep-${i}`, seriesTitle: `عمل ${i}` }, { requireDurable: true });
+      if (i % 100 === 99) await sync.push({ force: true });
+    }
+    await sync.push({ force: true });
+    expect(sync.rows('library', (r) => !Number(r.removed))).toHaveLength(600);
+    expect(sync.pendingWrites).toBe(0);
+    sync.dispose();
+    vi.resetModules();
+    ({ createSync } = await import('./sync.js'));
+    sync = createSync({ baseUrl: '', localMode: true });
+    live.push(sync);
+    await sync.enterLocalAccount({ userId: 'local:keep-all', username: 'keep', displayName: 'محلي' });
+    expect(sync.rows('library', (r) => !Number(r.removed))).toHaveLength(600);
+    expect(sync.rows('library', (r) => r.series_ref === 'ext:keep-0')[0]?.series_title).toBe('عمل 0');
+  });
+});
+
+describe('a local account keeps reading progress and watch positions', () => {
+  it('progress survives a restart, never goes back, and keeps its original time; the newest watch position wins', async () => {
+    await import('fake-indexeddb/auto');
+    globalThis.localStorage = storage;
+    let { createSync } = await import('./sync.js');
+    let sync = createSync({ baseUrl: '', localMode: true });
+    live.push(sync);
+    await sync.enterLocalAccount({ userId: 'local:reader', username: 'reader', displayName: 'قارئ' });
+    const at = Date.now() - 86_400_000 * 30;
+    sync.enqueue('progress.set', { chapterKey: 'ext:w#n:5', seriesRef: 'ext:w', page: 12, ratio: 0.6, at }, { requireDurable: true });
+    sync.enqueue('progress.set', { chapterKey: 'ext:w#n:5', seriesRef: 'ext:w', page: 3, ratio: 0.1 }, { requireDurable: true }); // لا يرجع
+    sync.enqueue('position.set', { mediaKey: 'anime:21#ep:3', seriesRef: 'anime:21', positionMs: 60_000, durationMs: 1_400_000, at: at + 10 }, { requireDurable: true });
+    sync.enqueue('position.set', { mediaKey: 'anime:21#ep:3', seriesRef: 'anime:21', positionMs: 5_000, durationMs: 1_400_000, at: at + 5 }, { requireDurable: true }); // أقدم
+    await sync.push({ force: true });
+    expect(sync.pendingWrites).toBe(0);
+    sync.dispose();
+    vi.resetModules();
+    ({ createSync } = await import('./sync.js'));
+    sync = createSync({ baseUrl: '', localMode: true });
+    live.push(sync);
+    await sync.enterLocalAccount({ userId: 'local:reader', username: 'reader', displayName: 'قارئ' });
+    const progress = sync.rows('progress', (r) => r.chapter_key === 'ext:w#n:5')[0];
+    expect(progress).toMatchObject({ page: 12, ratio: 0.6, updated_at: at });
+    expect(sync.rows('playback_positions', (r) => r.media_key === 'anime:21#ep:3')[0]).toMatchObject({ position_ms: 60_000, watched_at: at + 10 });
+  });
+});

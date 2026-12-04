@@ -13,7 +13,7 @@ import { handleTranslateTextBatch } from './translation-batch.ts';
 
 import { handleSourceReportGet, handleSourceReportPost } from './source-reports.ts';
 import { handleCinemaOverviews, type CinemaEnv } from './cinema.ts';
-import { handleUpdatesList, handleUpdatesObserve, handleUpdatesTwins, type CreatedUnit, type UpdatesEnv } from './updates.ts';
+import { handleUpdatesList, handleUpdatesObserve, handleUpdatesTwins, type UpdatesEnv } from './updates.ts';
 import { handleBackupGet, handleBackupPut, handleBackupEventsPost, handleSignalsGet, handleSignalsPost } from './latest-threads.ts';
 import { handleTranslateCached, handleTranslateGlossary, handleTranslateLearn, handleTranslateUsage, handleTranslatePage, handleTranslateText, translationAllowed, type TranslationEnv } from './translate.ts';
 import {
@@ -222,6 +222,7 @@ interface AccountRow {
   beat_at: number;
   settings_data: string | null;
   pin_digits: number | null;
+  has_password?: number | null;
 }
 
 /**
@@ -234,12 +235,14 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
   const { results } = await env.DB.prepare(
     `SELECT a.user_id, a.username,
             p.display_name, p.avatar_key, p.banner_key, p.accent,
-            pr.status, pr.beat_at, s.data AS settings_data, pin.digits AS pin_digits
+            pr.status, pr.beat_at, s.data AS settings_data, pin.digits AS pin_digits,
+            CASE WHEN pw.user_id IS NOT NULL THEN 1 ELSE 0 END AS has_password
        FROM accounts a
        LEFT JOIN profiles p USING (user_id)
        LEFT JOIN presence pr USING (user_id)
        LEFT JOIN settings s USING (user_id)
        LEFT JOIN account_pins pin USING (user_id)
+       LEFT JOIN account_passwords pw USING (user_id)
       WHERE a.lifecycle = 'ACTIVE'
       ORDER BY a.created_at, a.username`,
   ).all<AccountRow>();
@@ -271,6 +274,7 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
         lastSeenAt: row.beat_at || null,
         // الـPIN نفسه لا يخرج أبدًا: فقط «عليه PIN» وطوله، لرسم لوحة الأرقام
         pinDigits: row.pin_digits ?? null,
+        hasPassword: Boolean(row.has_password),
       };
     }),
     // سقف المجموعة: الشاشة تخفي «+» عند الامتلاء، والخادم يرفض الحادي عشر وحده
@@ -285,13 +289,17 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
  * التفاعل لمن لا يرى هدفه) وكتابة التفاعل (فلا يتفاعل أحد مع ما لا يراه).
  * القيم بالترتيب: المشاهد، المشاهد، رمز إخفائه — لكل نوع.
  */
-const MAJLIS_VISIBLE_IDS: Record<'frame' | 'rec' | 'activity', string> = {
-  frame:
-    "SELECT id FROM frames WHERE from_id = ? OR to_id = ? OR (audience = 'MAJLIS' AND instr(hidden_json, ?) = 0)",
-  rec:
-    "SELECT id FROM recommendations WHERE from_id = ? OR to_id = ? OR ((to_id IS NULL OR audience = 'MAJLIS') AND instr(hidden_json, ?) = 0)",
-  activity: 'SELECT id FROM activity WHERE actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND social_at IS NULL)',
+const MAJLIS_VISIBLE: Record<'frame' | 'rec' | 'activity', { table: string; cond: string }> = {
+  frame: { table: 'frames', cond: "v.from_id = ? OR v.to_id = ? OR (v.audience = 'MAJLIS' AND instr(v.hidden_json, ?) = 0)" },
+  rec: { table: 'recommendations', cond: "v.from_id = ? OR v.to_id = ? OR ((v.to_id IS NULL OR v.audience = 'MAJLIS') AND instr(v.hidden_json, ?) = 0)" },
+  activity: { table: 'activity', cond: 'v.actor_id = ? OR ((v.target_user_id IS NULL OR v.target_user_id = ?) AND v.social_at IS NULL)' },
 };
+/**
+ * الهدف `idExpr` مرئي للمشاهد: بحث بالمفتاح الأساسي لهدف واحد. صيغة `id IN (SELECT id FROM frames WHERE …)`
+ * كانت تمشي على كل الفريمات والتوصيات في كل سحب فيه تغيير وكل تفاعل، والجدولان لا يصغران أبدًا.
+ */
+const majlisVisible = (kind: 'frame' | 'rec' | 'activity', idExpr: string) =>
+  `EXISTS (SELECT 1 FROM ${MAJLIS_VISIBLE[kind].table} v WHERE v.id = ${idExpr} AND (${MAJLIS_VISIBLE[kind].cond}))`;
 /** أطول معرّف إشعار يُنشأ؛ وكل من يقرأ المعرّف أو يكتبه يلتزم به. */
 const NOTIFICATION_ID_MAX = 250;
 
@@ -376,7 +384,15 @@ const PAGE_SIZE = 500;
  * يُقرأ من الخادم لا من مؤقت في جهاز، فينشر مهما أُغلق التطبيق أو أُعيد
  * تشغيل الخادم. rev جديد = يصل كل جهاز فاتته لحظة الكتابة الأولى.
  */
-export async function publishDue(env: Env, now: number): Promise<number> {
+const publishDueCheckedAt = new WeakMap<object, number>();
+const PUBLISH_DUE_THROTTLE_MS = 30_000;
+
+export async function publishDue(env: Env, now: number, { force = false } = {}): Promise<number> {
+  if (!force) {
+    const last = publishDueCheckedAt.get(env.DB) ?? 0;
+    if (last > 0 && now - last < PUBLISH_DUE_THROTTLE_MS) return 0;
+  }
+  publishDueCheckedAt.set(env.DB, now);
   const due = await env.DB.prepare(
     `SELECT EXISTS (SELECT 1 FROM public_work_views WHERE social_at > 0 AND social_at <= ?)
          OR EXISTS (SELECT 1 FROM activity WHERE social_at > 0 AND social_at <= ?) AS due`,
@@ -427,15 +443,30 @@ async function ensurePublicViewBackfill(env: Env): Promise<void> {
 }
 
 /**
- * مالك المجلس: `VANTARA_OWNERS` (أسماء أو معرّفات بفواصل)، وإلا معرّف حساب
- * ngm الثابت. لا يُستنتج المالك من أكثر من استعمل الترجمة. الشارة تُكتب في `accounts.badge` من هنا وحده، وكل
+ * مالك المجلس: مالك الخادم من `server_bootstrap` (تأسيس أو تبنٍّ)، ثم `VANTARA_OWNERS` إعدادًا
+ * انتقاليًا. لا مالك مكتوب في الكود، ولا يُستنتج من أكثر من استعمل الترجمة. الشارة تُكتب في `accounts.badge` من هنا وحده، وكل
  * صلاحية (حذف رسالة غيرك، اسم المجلس) تُقرأ منها في SQL — العميل لا يقرّر.
  */
-export async function ensureOwnerBadge(env: Env, now: number): Promise<void> {
+const ownerBadgeCheckedAt = new WeakMap<object, { at: number; owners: string }>();
+const OWNER_BADGE_CACHE_MS = 5 * 60_000;
+
+export async function ensureOwnerBadge(env: Env, now: number, { force = false } = {}): Promise<void> {
+  // خادم شخصي: مالكه من سجل تأسيسه وحده، لا من إعداد عام أو قيمة في الكود
+  const boot = await env.DB.prepare('SELECT owner_user_id FROM server_bootstrap WHERE id = 1')
+    .first<{ owner_user_id: string }>()
+    .catch(() => null);
+  // خادم أُنشئ قبل التأسيس ولم يُتبنَّ بعد ولا إعداد له: لا تُلمس الشارات (لا مالك يُفترض من الكود).
+  const ownersKey = boot?.owner_user_id || env.VANTARA_OWNERS || '';
+  if (!ownersKey) return;
+  if (!force) {
+    const cached = ownerBadgeCheckedAt.get(env.DB);
+    if (cached && cached.owners === ownersKey && now - cached.at < OWNER_BADGE_CACHE_MS) return;
+  }
   const accounts = await env.DB.prepare("SELECT user_id, username, badge FROM accounts WHERE lifecycle != 'DELETED'").all<{ user_id: string; username: string; badge: string | null }>();
-  const list = (env.VANTARA_OWNERS || 'bedcf897-a6f0-4730-b757-402b14891ca5').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
+  const list = ownersKey.split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
   const owners = new Set(accounts.results.filter((a) => list.includes(a.user_id.toLowerCase()) || list.includes(a.username.toLowerCase())).map((a) => a.user_id));
   const wrong = accounts.results.filter((a) => (a.badge === 'owner') !== owners.has(a.user_id));
+  ownerBadgeCheckedAt.set(env.DB, { at: now, owners: ownersKey });
   if (!wrong.length) return;
   await commitAtNextRevision(env, now, [], (rev) =>
     wrong.map((a) =>
@@ -447,7 +478,6 @@ export async function ensureOwnerBadge(env: Env, now: number): Promise<void> {
 async function handleSync(url: URL, env: Env, userId: string, now = Date.now()): Promise<Response> {
   await ensurePublicViewBackfill(env);
   await publishDue(env, now);
-  await ensureOwnerBadge(env, now);
   const since = Number(url.searchParams.get('since') ?? '0');
   const cursor = Number.isFinite(since) && since > 0 ? Math.floor(since) : 0;
   // The initial full pull includes migrated rev=0 records. If that page is
@@ -463,7 +493,7 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
   }
 
   // No table can have rows with rev > serverRev; short-circuit idle polls
-  // instead of executing 27+ delta queries that are guaranteed empty.
+  // instead of executing 27+ delta queries or scanning accounts.
   if (cursor > 0 && cursor === serverRev) {
     const emptyChanges: Record<string, unknown[]> = {};
     for (const [table] of DELTA_TABLES) emptyChanges[table] = [];
@@ -478,6 +508,7 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
     });
   }
 
+  await ensureOwnerBadge(env, now);
   // الفروقات نفسها حدّ أمان، لا مجرد transport. الصف الذي لا يحتاجه
   // هذا الحساب لا يصل إلى مرآته المحلية أصلًا؛ إخفاؤه في الواجهة بعد التنزيل
   // يعني أن البيانات كُشفت بالفعل.
@@ -509,7 +540,7 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       // المستلم يرى حالته فقط، والمرسل يحتاج حالات كل من أرسل إليهم.
       case 'recommendation_recipients':
         return {
-          sql: ' AND (user_id = ? OR EXISTS (SELECT 1 FROM recommendations WHERE id = recommendation_recipients.recommendation_id AND from_id = ?))',
+          sql: ' AND (user_id = ? OR EXISTS (SELECT 1 FROM recommendations r WHERE r.id = recommendation_recipients.recommendation_id AND r.from_id = ?))',
           values: [userId, userId],
         };
 
@@ -552,11 +583,12 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       case 'majlis_reactions':
         return {
           sql:
-            " AND (CASE target_kind" +
-            " WHEN 'frame' THEN EXISTS (SELECT 1 FROM frames WHERE id = majlis_reactions.target_id AND (from_id = ? OR to_id = ? OR (audience = 'MAJLIS' AND instr(hidden_json, ?) = 0)))" +
-            " WHEN 'rec' THEN EXISTS (SELECT 1 FROM recommendations WHERE id = majlis_reactions.target_id AND (from_id = ? OR to_id = ? OR ((to_id IS NULL OR audience = 'MAJLIS') AND instr(hidden_json, ?) = 0)))" +
-            " WHEN 'activity' THEN EXISTS (SELECT 1 FROM activity WHERE id = majlis_reactions.target_id AND (actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND social_at IS NULL)))" +
-            " ELSE 0 END) = 1",
+            // CASE لا OR: تعبير واحد يُبقي فهرس rev قائدًا للصفوف (OR يحوّله إلى MULTI-INDEX يمشي على كل تفاعلات النوع)
+            ` AND (CASE target_kind` +
+            ` WHEN 'frame' THEN ${majlisVisible('frame', 'majlis_reactions.target_id')}` +
+            ` WHEN 'rec' THEN ${majlisVisible('rec', 'majlis_reactions.target_id')}` +
+            ` WHEN 'activity' THEN ${majlisVisible('activity', 'majlis_reactions.target_id')}` +
+            ` ELSE 0 END) = 1`,
           values: [
             ...majlisViewerValues('frame', userId),
             ...majlisViewerValues('rec', userId),
@@ -569,8 +601,8 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
         return {
           sql:
             " AND (user_id = ?" +
-            " OR (target_kind = 'frame' AND EXISTS (SELECT 1 FROM frames WHERE id = majlis_receipts.target_id AND from_id = ?))" +
-            " OR (target_kind = 'rec' AND EXISTS (SELECT 1 FROM recommendations WHERE id = majlis_receipts.target_id AND from_id = ?)))",
+            " OR (target_kind = 'frame' AND EXISTS (SELECT 1 FROM frames f WHERE f.id = majlis_receipts.target_id AND f.from_id = ?))" +
+            " OR (target_kind = 'rec' AND EXISTS (SELECT 1 FROM recommendations r WHERE r.id = majlis_receipts.target_id AND r.from_id = ?)))",
           values: [userId, userId, userId],
         };
 
@@ -666,6 +698,26 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
   });
 }
 
+/** ما يُنشئه عضو واحد في الخط المشترك يوميًا. فوقه تُرفض تقاريره حتى الغد (members.quota). */
+export const OBSERVE_DAILY_EVENTS = 500;
+
+async function observeWithQuota(request: Request, env: Env, userId: string, now: number): Promise<Response> {
+  const day = Math.floor(now / 86_400_000);
+  const row = await env.DB.prepare("SELECT used FROM member_quota WHERE user_id = ? AND day = ? AND kind = 'observe'")
+    .bind(userId, day)
+    .first<{ used: number }>();
+  if (Number(row?.used ?? 0) >= OBSERVE_DAILY_EVENTS) return json({ error: 'quota', limit: OBSERVE_DAILY_EVENTS }, { status: 429 });
+  return handleUpdatesObserve(request, env as UpdatesEnv, now, async (units) => {
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO member_quota (user_id, day, kind, used) VALUES (?, ?, 'observe', ?)
+         ON CONFLICT (user_id, day, kind) DO UPDATE SET used = member_quota.used + excluded.used`,
+      ).bind(userId, day, units.length),
+      env.DB.prepare('DELETE FROM member_quota WHERE user_id = ? AND day < ?').bind(userId, day - 1),
+    ]);
+  });
+}
+
 /** لقطة عامة بلا بيانات مستخدمين. لا نضعها في جدول المزامنة الشخصي. */
 async function handleSourceLatest(request: Request, env: Env, path: string, now: number): Promise<Response> {
   if (request.method === 'GET' && path === '/v1/source-latest') {
@@ -732,6 +784,26 @@ async function appliedOpIds(ops: readonly IncomingOp[], env: Env): Promise<Set<s
 /** مرجع داخلي (فحص/اختبار) لا يُعرض لمستخدم أبدًا. */
 export const isInternalRef = (value: unknown): boolean => typeof value === 'string' && value.startsWith('__');
 
+
+/**
+ * غلاف يُحفظ للجميع: رابط http(s) لمضيف عام (أو مسار نسبي) بلا محارف تكسر `url()` في CSS. غيره (مخطط آخر، مسار محلي على
+ * جهاز، نص يحقن رابطًا ثانيًا) يُهمل ولا يُرفض الطلب: الغلاف المشترك «أول غلاف يفوز»، فلا يدخله ما لا يصلح للكل.
+ */
+function coverOf(value: unknown, max = 600): string | null {
+  const v = asString(value, max);
+  if (!v || /[\s"'()\\<>]/.test(v)) return null;
+  // بلا مخطط: مسار نسبي لا يحمّل شيئًا من خارج التطبيق، يبقى كما كان. أي مخطط غير http(s) (javascript: وdata: وfile:) يُهمل.
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) return v;
+  if (!/^https?:\/\//i.test(v)) return null;
+  try {
+    const host = new URL(v).hostname.toLowerCase();
+    if (host === 'localhost' || host.endsWith('.localhost') || /^127\./.test(host) || host === '[::1]' || host === '0.0.0.0') return null;
+  } catch {
+    return null;
+  }
+  return v;
+}
+
 function asString(value: unknown, max = 500): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -796,6 +868,15 @@ export function workEditions(value: unknown) {
     out.push({ sourceId, label: asString(v['label'], 60) ?? sourceId, manga });
   }
   return out.length ? out : null;
+}
+
+/**
+ * وقت الحدث الأصلي من العميل (استعادة نسخة: تاريخ إضافة العمل، آخر قراءة)، بشرط ألا يتجاوز الآن. بلاه يصير كل ما
+ * استُعيد «أُضيف اليوم» و«قُرئ الآن». لا يُقبل وقت في المستقبل ولا قيمة غير موجبة.
+ */
+function pastOrNow(value: unknown, now: number): number {
+  const at = asNumber(value);
+  return at !== null && at > 0 && at <= now ? Math.floor(at) : now;
 }
 
 function asNumber(value: unknown): number | null {
@@ -907,71 +988,6 @@ function messageNotificationStatements(
       .bind(`msg:${input.senderId}:${recipient}`.slice(0, NOTIFICATION_ID_MAX), recipient, input.senderId, body, meta,
         `vantara://majlis/msg/${input.messageId}`, input.now, input.rev, input.messageId, input.rev),
   );
-}
-
-/** «نزل الفصل 120 من Solo Leveling» — نفس صياغة unitLine في الواجهة، جملة كاملة لـbody. */
-function unitSentence(w: { title: string; kind: string; season: number | null; a: number | null; b: number | null }): string {
-  if (w.kind === 'movie' || w.b == null) return `صار متاحًا الآن: ${w.title}`;
-  const many = w.a != null && w.a !== w.b;
-  const range = many ? `${Math.min(w.a!, w.b)}–${Math.max(w.a!, w.b)}` : `${w.b}`;
-  const line = w.kind === 'episode' ? (many ? `نزلت الحلقات ${range}` : `نزلت الحلقة ${range}`) : many ? `نزلت الفصول ${range}` : `نزل الفصل ${range}`;
-  const season = w.kind === 'episode' && w.season != null ? `الموسم ${w.season} · ` : '';
-  return `${season}${line} من ${w.title}`;
-}
-
-export async function notifyFavoriteUnits(env: Env, now: number, units: readonly CreatedUnit[]): Promise<number> {
-  const byWork = new Map<string, { title: string; cover: string | null; kind: string; section: string; season: number | null; a: number | null; b: number | null }>();
-  for (const u of units) {
-    const cur = byWork.get(u.work);
-    if (!cur) {
-      byWork.set(u.work, { title: u.title, cover: u.cover, kind: u.kind, section: u.section, season: u.season, a: u.number, b: u.number });
-      continue;
-    }
-    cur.cover ??= u.cover;
-    if ((u.season ?? 0) > (cur.season ?? 0)) Object.assign(cur, { season: u.season, a: u.number, b: u.number });
-    else if ((u.season ?? 0) === (cur.season ?? 0) && u.number != null) {
-      cur.a = cur.a == null ? u.number : Math.min(cur.a, u.number);
-      cur.b = cur.b == null ? u.number : Math.max(cur.b, u.number);
-    }
-  }
-  const works = [...byWork.keys()];
-  if (!works.length) return 0;
-  const fans: { user_id: string; series_ref: string }[] = [];
-  for (let i = 0; i < works.length; i += 80) {
-    const chunk = works.slice(i, i + 80);
-    const { results } = await env.DB.prepare(
-      `SELECT c.user_id, c.series_ref FROM collections c
-         JOIN accounts a ON a.user_id = c.user_id AND a.lifecycle = 'ACTIVE'
-        WHERE c.kind = 'favorite' AND c.member = 1 AND c.series_ref IN (${chunk.map(() => '?').join(',')})
-          AND NOT EXISTS (SELECT 1 FROM removed_works rw, json_each(rw.keys_json) j WHERE rw.active = 1 AND j.value = c.series_ref)`,
-    ).bind(...chunk).all<{ user_id: string; series_ref: string }>();
-    fans.push(...(results ?? []));
-  }
-  if (!fans.length) return 0;
-  const same = (field: string) => `json_extract(notifications.meta, '$.${field}') IS json_extract(excluded.meta, '$.${field}')`;
-  const merge = `notifications.read = 0 AND json_valid(notifications.meta) AND ${same('k')} AND ${same('s')}`;
-  const lo = `min(json_extract(notifications.meta, '$.a'), json_extract(excluded.meta, '$.a'))`;
-  const hi = `max(json_extract(notifications.meta, '$.b'), json_extract(excluded.meta, '$.b'))`;
-  await commitAtNextRevision(env, now, [], (rev) => fans.map((f) => {
-    const w = byWork.get(f.series_ref)!;
-    const meta = JSON.stringify({ t: w.title, k: w.kind, s: w.season, a: w.a, b: w.b, ...(w.cover ? { c: w.cover } : {}) });
-    // body جملة مقروءة (تعرضها النسخ القديمة كما هي)؛ المدى المجمّع يُعاد كتابته في SQL
-    const text = unitSentence(w);
-    const season = w.kind === 'episode' && w.season != null ? `الموسم ${w.season} · ` : '';
-    const many = `${season}${w.kind === 'episode' ? 'نزلت الحلقات ' : 'نزلت الفصول '}`;
-    return env.DB.prepare(
-      `INSERT INTO notifications (id, user_id, kind, actor_id, series_ref, body, meta, link, read, seen, created_at, rev)
-       VALUES (?, ?, 'NEW_UNIT', NULL, ?, ?, ?, ?, 0, 0, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET
-         body = CASE WHEN ${merge} AND ${lo} < ${hi}
-                     THEN ? || printf('%g', ${lo}) || '–' || printf('%g', ${hi}) || ?
-                     ELSE excluded.body END,
-         meta = CASE WHEN ${merge} THEN json_set(excluded.meta, '$.a', ${lo}, '$.b', ${hi}) ELSE excluded.meta END,
-         read = 0, seen = 0, created_at = excluded.created_at, rev = excluded.rev`,
-    ).bind(`unit:${f.series_ref}:${f.user_id}`.slice(0, NOTIFICATION_ID_MAX), f.user_id, f.series_ref, text, meta,
-      socialLinkFor({ kind: 'work', seriesRef: f.series_ref }), now, rev, many, ` من ${w.title}`);
-  }));
-  return fans.length;
 }
 
 function socialActivityStatements(
@@ -1136,7 +1152,7 @@ export function statementsFor(
              ON CONFLICT (user_id, chapter_key) DO UPDATE SET
                page = MAX(progress.page, excluded.page),
                ratio = MAX(progress.ratio, excluded.ratio),
-               updated_at = excluded.updated_at,
+               updated_at = MAX(progress.updated_at, excluded.updated_at),
                rev = excluded.rev,
                owner_synced = CASE
                  WHEN MAX(progress.page, excluded.page) = progress.page
@@ -1144,7 +1160,7 @@ export function statementsFor(
                  THEN progress.owner_synced ELSE 0 END
              WHERE excluded.page > progress.page OR excluded.ratio > progress.ratio`,
           )
-          .bind(userId, chapterKey, seriesRef, normalized.page, normalized.ratio, now, rev),
+          .bind(userId, chapterKey, seriesRef, normalized.page, normalized.ratio, pastOrNow(p['at'], now), rev),
       ];
     }
 
@@ -1222,7 +1238,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           now,
           rev,
           unlessHiddenBy: userId,
@@ -1274,7 +1290,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           now,
           rev,
           unlessHiddenBy: userId,
@@ -1412,7 +1428,7 @@ export function statementsFor(
            series_title = COALESCE(excluded.series_title, work_insights.series_title),
            cover_url = COALESCE(excluded.cover_url, work_insights.cover_url),
            updated_at = excluded.updated_at`,
-      ).bind(userId, seriesRef, section, asString(p['seriesTitle'], 300), asString(p['coverUrl'], 600), ms, now, op.opId)];
+      ).bind(userId, seriesRef, section, asString(p['seriesTitle'], 300), coverOf(p['coverUrl']), ms, now, op.opId)];
     }
 
     case 'library.add': {
@@ -1422,7 +1438,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           sourceId: asString(p['sourceId'], 120),
           now,
           rev,
@@ -1441,9 +1457,9 @@ export function statementsFor(
             userId,
             seriesRef,
             asString(p['seriesTitle'], 300),
-            asString(p['coverUrl'], 600),
+            coverOf(p['coverUrl']),
             asString(p['sourceId'], 120),
-            now,
+            pastOrNow(p['at'], now),
             rev,
           ),
         ...socialActivityStatements(db, {
@@ -1483,7 +1499,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           sourceId: asString(p['sourceId'], 120),
           now,
           rev,
@@ -1518,7 +1534,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           sourceId: asString(p['sourceId'], 120),
           now,
           rev,
@@ -1744,7 +1760,7 @@ export function statementsFor(
         ...workStatements(db, {
           seriesRef,
           title: asString(p['seriesTitle'], 300),
-          coverUrl: asString(p['coverUrl'], 600),
+          coverUrl: coverOf(p['coverUrl']),
           now,
           rev,
         }),
@@ -1762,7 +1778,7 @@ export function statementsFor(
             toId,
             seriesRef,
             asString(p['seriesTitle'], 300),
-            asString(p['coverUrl'], 600),
+            coverOf(p['coverUrl']),
             asString(p['message'], 500),
             now,
             rev,
@@ -1826,14 +1842,14 @@ export function statementsFor(
       const emoji = p['emoji'] ?? null;
       if (!isMajlisTarget(targetKind) || !targetId) return null;
       if (emoji !== null && !isMajlisReaction(emoji)) return null;
-      const visible = MAJLIS_VISIBLE_IDS[targetKind];
+      const visible = majlisVisible(targetKind, '?');
       const values = majlisViewerValues(targetKind, userId);
       const statements: D1PreparedStatement[] = [
         db
           .prepare(
             `INSERT INTO majlis_reactions (target_kind, target_id, user_id, emoji, updated_at, rev)
              SELECT ?, ?, ?, ?, ?, ?
-              WHERE ? IN (${visible})
+              WHERE ${visible}
              ON CONFLICT (target_kind, target_id, user_id) DO UPDATE SET
                emoji = excluded.emoji, updated_at = excluded.updated_at, rev = excluded.rev`,
           )
@@ -1847,7 +1863,7 @@ export function statementsFor(
                  (id, user_id, kind, actor_id, series_ref, body, link, read, seen, created_at, rev)
                SELECT ?, owner, 'REACTION', ?, NULL, ?, ?, 0, 0, ?, ?
                  FROM (${MAJLIS_OWNER[targetKind]})
-                WHERE owner != ? AND ? IN (${visible})
+                WHERE owner != ? AND ${visible}
                ON CONFLICT (id) DO UPDATE SET
                  body = excluded.body, created_at = excluded.created_at, rev = excluded.rev,
                  -- نفس الرمز مرة ثانية ليس إشعارًا جديدًا: ما قرأته يبقى مقروءًا
@@ -1885,13 +1901,13 @@ export function statementsFor(
       const targetId = asString(p['targetId'], 200);
       if ((targetKind !== 'frame' && targetKind !== 'rec') || !targetId) return null;
       const seenAt = p['seen'] === true ? now : null;
-      const visible = MAJLIS_VISIBLE_IDS[targetKind];
+      const visible = majlisVisible(targetKind, '?');
       return [
         db
           .prepare(
             `INSERT INTO majlis_receipts (target_kind, target_id, user_id, delivered_at, seen_at, rev)
              SELECT ?, ?, ?, ?, ?, ?
-              WHERE ? IN (${visible})
+              WHERE ${visible}
                 AND NOT EXISTS (SELECT 1 FROM (${MAJLIS_OWNER[targetKind]}) WHERE owner = ?)
              ON CONFLICT (target_kind, target_id, user_id) DO UPDATE SET
                delivered_at = COALESCE(majlis_receipts.delivered_at, excluded.delivered_at),
@@ -2116,7 +2132,7 @@ export function statementsFor(
                keys_json = excluded.keys_json, tokens_json = excluded.tokens_json, removed_by = excluded.removed_by,
                removed_at = excluded.removed_at, active = 1, rev = excluded.rev`,
           )
-          .bind(key, kind, asString(p['title'], 200), asString(p['cover'], 500), JSON.stringify(keys.length ? keys : [key]), JSON.stringify(tokens), userId, now, rev, userId),
+          .bind(key, kind, asString(p['title'], 200), coverOf(p['cover'], 500), JSON.stringify(keys.length ? keys : [key]), JSON.stringify(tokens), userId, now, rev, userId),
         ...tokens.map((token) =>
           db
             .prepare(
@@ -2156,6 +2172,12 @@ export function statementsFor(
                updated_by = excluded.updated_by, updated_at = excluded.updated_at, rev = excluded.rev`,
           )
           .bind(name, avatarKey, userId, now, rev, userId),
+        db
+          .prepare(
+            `UPDATE server_bootstrap SET info_rev = info_rev + 1
+              WHERE id = 1 AND EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND badge = 'owner')`,
+          )
+          .bind(userId),
       ];
     }
 
@@ -2363,7 +2385,7 @@ export function statementsFor(
       const seriesRef = asString(p['seriesRef'], 200);
       if (!seriesRef) return null;
       const title = asString(p['seriesTitle'], 300);
-      const coverUrl = asString(p['coverUrl'], 600);
+      const coverUrl = coverOf(p['coverUrl']);
       const at = Math.min(asNumber(p['at']) ?? now, now);
       return [
         ...workStatements(db, { seriesRef, title, coverUrl, now, rev, unlessHiddenBy: userId }),
@@ -2470,7 +2492,7 @@ export function statementsFor(
     case 'work.cover.repair': {
       const seriesRef = asString(p['seriesRef'], 200);
       const expected = asString(p['expectedCover'], 600);
-      const cover = asString(p['coverUrl'], 600);
+      const cover = coverOf(p['coverUrl']);
       const sourceId = asString(p['sourceId'], 120);
       if (!seriesRef || !/^ext:[^\x00-\x1f|]+$/.test(seriesRef) || !expected || !cover || !/^https?:\/\//i.test(cover) || expected === cover) return null;
       // Only a verified fallback may replace the exact broken canonical URL.
@@ -2483,7 +2505,7 @@ export function statementsFor(
       const seriesRef = asString(p['seriesRef'], 200);
       if (!seriesRef) return null;
       const title = asString(p['title'], 300);
-      const coverUrl = asString(p['coverUrl'], 600);
+      const coverUrl = coverOf(p['coverUrl']);
       const editions = workEditions(p['editions']);
       if (!title && !coverUrl && !editions) return null;
       const statements = [
@@ -2996,6 +3018,8 @@ async function handlePresenceList(env: Env, now: number): Promise<Response> {
  */
 async function handleWeek(env: Env, viewerId: string, now: number): Promise<Response> {
   const window = weekEnding(now);
+  const dayFrom = new Date(window.from - 86_400_000).toISOString().slice(0, 10);
+  const dayTo = new Date(window.to + 86_400_000).toISOString().slice(0, 10);
 
   const [accounts, days, reads, ratings, settings] = await Promise.all([
     env.DB.prepare(
@@ -3003,7 +3027,11 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
          FROM accounts a LEFT JOIN profiles p USING (user_id)
         WHERE a.lifecycle = 'ACTIVE'`,
     ).all<Record<string, unknown>>(),
-    env.DB.prepare(`SELECT user_id, day, active_ms FROM usage_daily`).all<Record<string, unknown>>(),
+    env.DB.prepare(
+      `SELECT user_id, day, active_ms FROM usage_daily WHERE day >= ? AND day <= ?`,
+    )
+      .bind(dayFrom, dayTo)
+      .all<Record<string, unknown>>(),
     env.DB.prepare(
       `SELECT user_id, series_ref, chapter_key, read_count, last_read_at
          FROM chapter_reads WHERE last_read_at >= ? AND last_read_at < ?`,
@@ -3016,7 +3044,11 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
     )
       .bind(window.from, window.to)
       .all<Record<string, unknown>>(),
-    env.DB.prepare(`SELECT user_id, data FROM settings`).all<Record<string, unknown>>(),
+    env.DB.prepare(
+      `SELECT s.user_id, s.data
+         FROM accounts a JOIN settings s ON s.user_id = a.user_id
+        WHERE a.lifecycle = 'ACTIVE'`,
+    ).all<Record<string, unknown>>(),
   ]);
 
   const permitted = new Map(settings.results.map((row) => {
@@ -3336,22 +3368,22 @@ async function handleMediaUpload(request: Request, env: Env, userId: string, url
   const mime = sniffImageType(bytes) ?? sniffAudioType(bytes);
   if (!mime) return json({ error: 'not_an_image' }, { status: 415 });
 
-  const used = await env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS total FROM media WHERE owner_id = ?')
-    .bind(userId)
-    .first<{ total: number }>();
-  if (Number(used?.total ?? 0) + bytes.length > MAX_MEDIA_BYTES_PER_USER) {
-    return json({ error: 'quota' }, { status: 413 });
-  }
-
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const hash = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
-  await env.DB.prepare(
+  // الحصة تُفحص داخل عبارة الإدراج نفسها: الفحص ثم الكتابة كانا يسمحان لرفعات متوازية بتجاوزها معًا
+  const inserted = await env.DB.prepare(
     `INSERT INTO media (hash, owner_id, mime, size, data, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+     SELECT ?, ?, ?, ?, ?, ?
+      WHERE (SELECT COALESCE(SUM(size), 0) FROM media WHERE owner_id = ?) + ? <= ?
      ON CONFLICT (hash) DO NOTHING`,
   )
-    .bind(hash, userId, mime, bytes.length, toBase64(bytes), now)
+    .bind(hash, userId, mime, bytes.length, toBase64(bytes), now, userId, bytes.length, MAX_MEDIA_BYTES_PER_USER)
     .run();
+  if (!inserted.meta?.changes) {
+    // نفس الصورة محفوظة من قبل (رابطها لا يتغير) ليست تجاوزًا للحصة
+    const exists = await env.DB.prepare('SELECT 1 AS ok FROM media WHERE hash = ?').bind(hash).first<{ ok: number }>();
+    if (!exists) return json({ error: 'quota' }, { status: 413 });
+  }
   return json({ hash, mime, size: bytes.length, url: `${url.origin}/v1/media/${hash}` });
 }
 
@@ -3439,7 +3471,7 @@ export default {
       // صحة المصادر من الأجهزة الحقيقية (عدّادات يومية بلا بيانات شخصية)
       else if (path === '/v1/diag/sources' && request.method === 'POST') response = await handleSourceReportPost(request, env, now);
       else if (path === '/v1/diag/sources' && request.method === 'GET') response = await handleSourceReportGet(url, env, now);
-      else if (path === '/v1/updates/observe' && request.method === 'POST') response = await handleUpdatesObserve(request, env as UpdatesEnv, now, async (units) => { await notifyFavoriteUnits(env, now, units); });
+      else if (path === '/v1/updates/observe' && request.method === 'POST') response = await observeWithQuota(request, env, userId, now); // «جديد المفضلة» في الموجز على الجهاز (lib/digest.js)، لا إشعار من الخادم
       else if (path === '/v1/updates' && request.method === 'GET') response = await handleUpdatesList(url, env as UpdatesEnv);
       // نفس العمل بأسماء متقاربة في مصادر مختلفة (بدليل أعلى فصل): أسماء بديلة للفهرس
       else if (path === '/v1/updates/twins' && request.method === 'GET') response = await handleUpdatesTwins(env as UpdatesEnv, now);

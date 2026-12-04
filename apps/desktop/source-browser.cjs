@@ -141,7 +141,10 @@ function createSourceBrowser({ BrowserWindow, session, net, userAgent, isChallen
         const verdict = await confirmAccepted(start.href);
         confirming = false;
         if (done || win.isDestroyed()) return;
-        if (verdict === 'accepted') finish({ state: 'verified' });
+        if (verdict === 'accepted') {
+          await ses?.cookies?.flushStore?.().catch(() => {});
+          finish({ state: 'verified' });
+        }
         else if (verdict === 'unreachable') finish({ state: 'failed', reason: 'unconfirmed' });
       }, POLL_MS);
     }).finally(() => verifying.delete(host));

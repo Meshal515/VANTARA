@@ -72,6 +72,20 @@ for (const [name, make] of [['IndexedDB', () => createIndexedDbBackend(indexedDB
       expect(await s.stats()).toMatchObject({ events: 2, pinned: 1, marks: 1 });
     });
 
+    it('خط الفصول لا يرجع للخلف مهما كان ترتيب الكتابات (أكثر من كاتب: المحرك والنسخ الاحتياطي والترحيل)', async () => {
+      const s = openLatestStore({ account: `a-${name}-mono`, backend: make() });
+      await s.putMarks([{ work: 'w1', section: 'manga', season: null, number: 9, baselineAt: 1, updatedAt: 1 }]);
+      await s.putMarks([{ work: 'w1', section: 'manga', season: null, number: 7, baselineAt: 5, updatedAt: 5 }]);
+      expect(await s.getMarks(['w1'])).toMatchObject([{ number: 9, baselineAt: 1 }]);
+      await s.putMarks([{ work: 'w1', section: 'manga', season: 2, number: 1, baselineAt: 6, updatedAt: 6 }]);
+      expect(await s.getMarks(['w1'])).toMatchObject([{ season: 2, number: 1, baselineAt: 1, updatedAt: 6 }]);
+      await s.putMarks([{ work: 'w1', section: 'manga', season: null, number: 50, baselineAt: 7, updatedAt: 7 }]);
+      expect(await s.getMarks(['w1'])).toMatchObject([{ season: 2, number: 1 }]);
+      await s.putSourceMarks([{ work: 'w1', sourceId: 'a', number: 12 }]);
+      await s.putSourceMarks([{ work: 'w1', sourceId: 'a', number: 4 }, { work: 'w1', sourceId: 'b', number: 3 }]);
+      expect((await s.getSourceMarks('w1')).map((m) => [m.sourceId, m.number])).toEqual([['a', 12], ['b', 3]]);
+    });
+
     it('الشكل الخارج نفس شكل /v1/updates (بلا حقول داخلية)', async () => {
       const s = openLatestStore({ account: `a-${name}-5`, backend: make() });
       await s.putEvents([ev({ id: 'shape', publishedAt: 77, observedAdvance: true, cover: 'https://x/c.jpg' })], { pinned: true });
@@ -110,6 +124,10 @@ describe('أندرويد (LatestStorePlugin.kt) يطابق ويندوز', () => 
     const schema = kt.match(/val SCHEMA = """([\s\S]*?)"""/)[1];
     expect(norm(schema)).toBe(norm(desktop.SCHEMA));
     expect(Number(kt.match(/const val SCHEMA_VERSION = (\d+)/)[1])).toBe(desktop.SCHEMA_VERSION);
+  });
+  it('كتابة خط الفصول لا تُنزله: نفس جملة SQL في القناتين', () => {
+    for (const sql of [desktop.MARK_UPSERT, desktop.SOURCE_MARK_UPSERT]) expect(norm(kt)).toContain(norm(sql));
+    expect(kt).not.toMatch(/insertWithOnConflict\("(marks|source_marks)"/);
   });
   it('أسماء العمليات نفسها في القناتين، ولا حذف في أي منهما', () => {
     const ktMethods = [...kt.match(/val METHODS = setOf\(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();

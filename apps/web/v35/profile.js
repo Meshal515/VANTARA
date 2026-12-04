@@ -120,7 +120,7 @@ export function createProfile(ctx) {
     if (merged.default_avatar) merged.avatar_key = null;
     delete merged.default_avatar;
     for (const [key, value] of Object.entries(local)) merged[COLUMN[key]] = value;
-    return withIdentity(merged, usernameOf(userId));
+    return withIdentity(merged);
   };
   const workOf = (ref, title, cover = null) => {
     // مرجع الأنمي (`anime:<id>`) لا يُطابَق بالعنوان: «Steins;Gate» الأنمي ليس المانجا بنفس الاسم
@@ -538,12 +538,57 @@ export function createProfile(ctx) {
     const doneAnime = shelf('completed', 'anime');
     if (doneAnime.length) body.append(section('أنمي أكمله', strip(doneAnime), { meta: `${fmt(doneAnime.length)} أنمي` }));
 
-    const [presence, numbers, top5] = await Promise.all([
+    const computeLocalStats = () => {
+      try {
+        const marks = sync.rows('chapter_marks', (r) => r.user_id === userId && Number(r.read) === 1);
+        const reads = sync.rows('chapter_reads', (r) => r.user_id === userId);
+        const isAnimeRef = (r) => String(r.series_ref ?? '').startsWith('anime:');
+        const animeMarks = marks.filter(isAnimeRef);
+        const mangaMarks = marks.filter((r) => !isAnimeRef(r));
+        const mangaChapters = new Set([
+          ...mangaMarks.map((r) => String(r.chapter_key)),
+          ...reads.filter((r) => !isAnimeRef(r)).map((r) => String(r.chapter_key)),
+        ]).size;
+        const watchedEpisodes = animeMarks.length;
+        const watchedAnime = new Set(animeMarks.map((r) => String(r.series_ref))).size;
+        const lists = sync.rows('collections', (r) => r.user_id === userId && Number(r.member) === 1);
+        const allFollowed = new Set(lists.map((r) => String(r.series_ref)));
+        const followedAnime = [...allFollowed].filter((k) => k.startsWith('anime:')).length;
+        const followedCinema = [...allFollowed].filter((k) => k.startsWith('cinema:') || k.startsWith('movie:') || k.startsWith('tv:')).length;
+        const followedWorks = Math.max(0, allFollowed.size - followedAnime - followedCinema);
+        const usage = sync.rows('usage_daily', (r) => r.user_id === userId);
+        const today = new Date().toISOString().slice(0, 10);
+        const weekStart = new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10);
+        let todayMs = 0, weekMs = 0, totalMs = 0;
+        for (const u of usage) {
+          const ms = Math.max(0, Number(u.active_ms ?? 0));
+          totalMs += ms;
+          if (u.day === today) todayMs += ms;
+          if (u.day >= weekStart && u.day <= today) weekMs += ms;
+        }
+        return {
+          userId,
+          chapters: mangaChapters,
+          rereads: reads.filter((r) => Number(r.read_count ?? 0) > 1).length,
+          followedWorks,
+          anime: { followed: followedAnime, watchedEpisodes, watchedAnime },
+          cinema: { followed: followedCinema },
+          usage: { todayMs, weekMs, totalMs },
+          time: { all: { todayMs, weekMs, monthMs: totalMs, yearMs: totalMs, totalMs } },
+          offline: true,
+        };
+      } catch {
+        return null;
+      }
+    };
+
+    const [presence, remoteNumbers, top5] = await Promise.all([
       ctx.presence().catch(() => []),
-      sync.stats(userId),
-      sync.topWorks(userId),
+      sync.localMode ? Promise.resolve(null) : sync.stats(userId).catch(() => null),
+      sync.localMode ? Promise.resolve([]) : sync.topWorks(userId).catch(() => []),
     ]);
     if (my !== token) return;
+    const numbers = remoteNumbers ?? (own ? computeLocalStats() : null);
 
     const p = (presence ?? []).find((x) => x.userId === userId) ?? (own ? { status: 'ONLINE' } : null);
     const line = presenceLine(p);

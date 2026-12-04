@@ -11,7 +11,7 @@
 
 import { chapterNumberOf, normalizeTitle } from './catalog.js';
 import { adultManga, ecchiManga, isBlockedKey } from './adult-filter.js';
-import { buildsLibrary } from './source-policy.js';
+import { buildsLibrary, isSafeItemForLatest } from './source-policy.js';
 
 const FLUSH_MS = 4000;
 const MAX_UNITS = 40;
@@ -217,14 +217,22 @@ function takeListed(sourceId, manga) {
   return hint && Date.now() - hint.at <= LISTED_TTL_MS ? hint.since : null;
 }
 
+let localMangaObserver = null;
+/** يربط الاكتشاف السلبي للمانجا بمحرك SQLite المحلي مباشرة دون طلب شبكة إضافي (A3). */
+export function connectLocalMangaObserver(fn) {
+  localMangaObserver = typeof fn === 'function' ? fn : null;
+}
+
 /** المانجا: كل ما يجلبه محرك الإضافات من فصول (أي مسار). */
 export function observeMangaChapters(sourceId, manga, chapters) {
   const key = normalizeTitle(manga?.title);
   const listed = takeListed(sourceId, manga);
   if (!key || !chapters?.length) return;
-  // «آخر التحديثات» عامة لكل المستخدمين ويبنيها المصدر العربي الآمن وحده (قرار المالك، 22 نوفمبر): الإنجليزي
-  // والمختلط يقرأ منه صاحبه ولا يبلَّغ، والكبار والإيتشي لا يُبلَّغ عنهما من أي مصدر
-  if (!buildsLibrary(sourceId) || adultManga(manga) || ecchiManga(manga) || isBlockedKey(`ext:${key}`)) return;
+  const workKey = `ext:${key}`;
+  // المحلي (SQLite): عربي SAFE + إنجليزي SAFE بطبقة أمان إيتشي؛ المشترك على الخادم: عربي SAFE فقط بلا إيتشي أو بالغ
+  const localAllowed = isSafeItemForLatest(sourceId, manga, workKey);
+  const legacyAllowed = buildsLibrary(sourceId) && !adultManga(manga) && !ecchiManga(manga) && !isBlockedKey(workKey);
+  if (!localAllowed && !legacyAllowed) return;
   const units = trustDates(
     chapters
       .map((c) => ({ number: chapterNumberOf(c), ...(Number(c?.dateUpload) > 0 ? { publishedAt: Number(c.dateUpload) } : {}) }))
@@ -232,8 +240,8 @@ export function observeMangaChapters(sourceId, manga, chapters) {
       .sort(order),
   );
   if (!units.length) return;
-  report({
-    work: `ext:${key}`,
+  const payload = {
+    work: workKey,
     section: 'manga',
     kind: 'chapter',
     title: manga.title,
@@ -241,7 +249,11 @@ export function observeMangaChapters(sourceId, manga, chapters) {
     source: { s: sourceId, ...(manga.url ? { u: manga.url } : {}), ...(manga.title ? { t: manga.title } : {}), ...(typeof manga.memo === 'string' && manga.memo ? { m: manga.memo } : {}) },
     units,
     ...(listed ? { listed } : {}),
-  });
+  };
+  if (localAllowed && localMangaObserver) {
+    try { void localMangaObserver(payload); } catch { /* passive local observe never breaks UI */ }
+  }
+  if (legacyAllowed) report(payload);
 }
 
 /** أعلى فصل لكل عمل مانجا كما يعرفه الخادم: [مفتاح، فصل]، أو null. */

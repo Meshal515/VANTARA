@@ -324,8 +324,8 @@ jobs:
           out={
             'format':2,'channel':'debug','versionName':os.environ['NAME'],
             'versionCode':int(os.environ['CODE']),'native':os.environ['NATIVE'],
-            'minimumSupportedVersionCode':0,
-            'changelog':['إصدار تجريبي من VANTARA مع الإضافات V7'],
+            'minimumSupportedVersionCode':int(os.environ['CODE']),
+            'changelog':['إصدار تجريبي من VANTARA مع الإضافات V7 وتحسينات VANTARA ZERO'],
             'apk':{
               'url':'https://github.com/Meshal515/VANTARA/releases/download/debug-channel/VANTARA-debug.apk',
               'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),

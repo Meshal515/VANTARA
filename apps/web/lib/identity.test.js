@@ -24,9 +24,12 @@ describe('الهوية الأساسية', () => {
     expect(row.default_avatar).toBe(false);
   });
 
-  it('يُعرف الحساب باسم المستخدم حين لا يطابق المعرّف', () => {
-    expect(identityFor('other', 'Mansour')?.displayName).toBe('Man');
-    expect(identityFor('other', 'someone')).toBeNull();
+  it('الهوية الأساسية بالمعرّف وحده، لا باسم المستخدم', () => {
+    expect(identityFor('other', 'Mansour')).toBeNull();
+    const imposter = { user_id: 'f00d0000-0000-4000-8000-000000000001', display_name: 'ngm', avatar_key: null };
+    expect(withIdentity(imposter, 'ngm')).toBe(imposter);
+    const account = { userId: 'f00d0000-0000-4000-8000-000000000001', username: 'ngm', displayName: 'N G M', avatarKey: null };
+    expect(accountWithIdentity(account)).toBe(account);
   });
 
   it('حساب من /v1/accounts يأخذ نفس القاعدة', () => {

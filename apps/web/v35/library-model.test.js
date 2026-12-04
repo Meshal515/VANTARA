@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { featureSource } from '../test-support/feature-source.js';
 import { parseHTML } from 'linkedom';
 import { readFileSync } from 'node:fs';
 import { PROJECTIONS } from '../lib/optimistic.js';
@@ -173,7 +174,7 @@ describe('المكتبة الموحدة (التصميم الرابع)', () => {
 });
 
 describe('مكتبات الأقسام تستعمل الأسماء الموحدة', () => {
-  const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const src = (f) => featureSource(new URL(f, import.meta.url));
   it('لا «قائمتي» تبويبًا في السينما، و«لاحقًا» و«المكتمل» موجودان، و«المصادر» خارج المكتبة', () => {
     expect(src('./cinema.js')).not.toContain("['later', 'قائمتي']");
     expect(src('./cinema.js')).toContain("later: 'read_later'");

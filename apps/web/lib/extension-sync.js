@@ -15,11 +15,14 @@
  *  - فشل تثبيت لا يكرر بلا حد: يُعاد بعد مهلة.
  */
 
+import { isBlockedSource } from './source-policy.js';
+
 export const REPO_PREFIX = 'extrepo_';
 export const EXT_PREFIX = 'extpkg_';
 const LEDGER_KEY = 'vantara.extensionSync.v1';
 const RETRY_MS = 10 * 60_000;
 const PKG_RULE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
+const isBlockedPkg = (pkg) => isBlockedSource({ id: pkg, pkg });
 
 /** بصمة ثابتة قصيرة (FNV-1a 64) لاسم الحقل: الرابط واسم الحزمة قد يطولان أو يحويان رموزًا لا يقبلها مفتاح الحقل. */
 export function fieldKey(prefix, value) {
@@ -54,6 +57,7 @@ export function fieldFor(change, at) {
     return [fieldKey(REPO_PREFIX, change.url), { url: change.url, name: change.name ?? null, fingerprint: change.fingerprint ?? null, on: Boolean(change.on), at }];
   }
   if (change?.type === 'ext' && PKG_RULE.test(String(change.pkg ?? ''))) {
+    if (Boolean(change.on) && isBlockedPkg(change.pkg)) return null;
     return [fieldKey(EXT_PREFIX, change.pkg), { pkg: change.pkg, repo: change.repo ?? null, on: Boolean(change.on), at }];
   }
   return null;
@@ -83,9 +87,18 @@ export function planSync({ account, ledger = {}, local, adopt = false, now = Dat
     if (!rec.on && here) removeRepos.push(rec.url);
   }
   for (const rec of exts.values()) {
-    const here = installed.has(String(rec.pkg));
-    if (rec.on && !here && rec.repo) installs.push({ pkg: rec.pkg, repo: rec.repo });
-    if (!rec.on && here) uninstalls.push(rec.pkg);
+    const pkg = String(rec.pkg);
+    const here = installed.has(pkg);
+    if (isBlockedPkg(pkg)) {
+      // بوابة SAFE الإلزامية: لا استعادة لأي إضافة محجوبة عبر المزامنة، وإزالة ما وُجد منها محليًا.
+      if (here && !uninstalls.includes(pkg)) uninstalls.push(pkg);
+      continue;
+    }
+    if (rec.on && !here && rec.repo) installs.push({ pkg, repo: rec.repo });
+    if (!rec.on && here) uninstalls.push(pkg);
+  }
+  for (const x of installed.values()) {
+    if (isBlockedPkg(x.pkg) && !uninstalls.includes(x.pkg)) uninstalls.push(x.pkg);
   }
   if (adopt) {
     for (const r of localRepos.values()) {
@@ -93,6 +106,7 @@ export function planSync({ account, ledger = {}, local, adopt = false, now = Dat
       if (!repos.has(key) && httpsUrl(r.url)) push[key] = { url: r.url, name: r.name ?? null, fingerprint: r.fingerprint ?? null, on: true, at: now };
     }
     for (const x of installed.values()) {
+      if (isBlockedPkg(x.pkg)) continue;
       const key = fieldKey(EXT_PREFIX, x.pkg);
       if (!exts.has(key) && PKG_RULE.test(String(x.pkg))) push[key] = { pkg: x.pkg, repo: x.repo ?? null, on: true, at: now };
     }

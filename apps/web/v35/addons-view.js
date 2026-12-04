@@ -2,10 +2,10 @@ import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 import { renderV7Addons } from "./addons-v7.js";
 import { publicUrl } from "../addons/manifest.js";
 import { supportedCapabilities } from "../addons/assessment.js";
-import { glyphNode } from "./icons.js";
-import { pulseView } from "../addons/source-pulse.js";
-import { renderRepositories } from "./addons-repos.js";
-import { renderSites } from "./addons-sites.js";
+import "./icons.js";
+import "../addons/source-pulse.js";
+import "./addons-repos.js";
+import "./addons-sites.js";
 const node = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;

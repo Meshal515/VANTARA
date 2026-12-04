@@ -1,0 +1,878 @@
+/**
+ * VANTARA — معالج إنشاء الخادم الشخصي على Cloudflare Free Tier (UI + Engine).
+ *
+ * يجمع بين:
+ * 1) `runCloudflareWizard` — محرك الإعداد الحتمي القابل للاستئناف (الأسرار في RAM فقط).
+ * 2) `openCreateServerWizard` — واجهة المستخدم المتكاملة خطوة بخطوة المتناسقة مع
+ *    تصميم إنشاء الحساب الجديد (الاسم والصورة ← إرشاد Cloudflare الواضح ← التقدم والاستئناف ← إنشاء حساب المالك).
+ */
+
+import { isValidUsername, normalizeUsername, saveServer } from '../lib/residency.js';
+import { openAddAccount } from './add-account.js';
+import { serverFetch } from '../lib/server-api.js';
+
+export const WIZARD_DRAFT_KEY = 'vantara.wizard.draft.v1';
+
+const CF_SIGNUP_URL = 'https://dash.cloudflare.com/sign-up/workers-and-pages';
+const CF_TOKEN_URL = 'https://dash.cloudflare.com/profile/api-tokens';
+
+function randomHex(bytes = 24) {
+  const buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return [...buf].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+
+export function loadWizardDraft() {
+  try {
+    const raw = localStorage.getItem(WIZARD_DRAFT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveWizardDraft(draft) {
+  const safe = {
+    serverId: draft.serverId,
+    serverName: draft.serverName,
+    serverAvatar: draft.serverAvatar ?? null,
+    username: draft.username,
+    displayName: draft.displayName,
+    accountId: draft.accountId ?? null,
+    subdomain: draft.subdomain ?? null,
+    d1Id: draft.d1Id ?? null,
+    d1Name: draft.d1Name,
+    workerSlug: draft.workerSlug,
+    workerUrl: draft.workerUrl ?? null,
+    migrationsApplied: Boolean(draft.migrationsApplied),
+    workerDeployed: Boolean(draft.workerDeployed),
+    bootstrapped: Boolean(draft.bootstrapped),
+    updatedAt: Date.now(),
+  };
+  try {
+    localStorage.setItem(WIZARD_DRAFT_KEY, JSON.stringify(safe));
+  } catch {}
+  return safe;
+}
+
+export function clearWizardDraft() {
+  try {
+    localStorage.removeItem(WIZARD_DRAFT_KEY);
+  } catch {}
+}
+
+/** تقسيم ملف SQL إلى جمل مستقلة آمنة مع احترام التعليقات والنصوص وكتل CREATE TRIGGER ... BEGIN ... END لتنفيذ Idempotent على D1. */
+export function splitSqlStatements(sql) {
+  const stmts = [];
+  let cur = '';
+  let inSingle = false;
+  let inDouble = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let triggerDepth = 0;
+
+  const isWordChar = (c) => Boolean(c) && /[A-Za-z0-9_]/.test(c);
+  const keywordAt = (idx, kw) => {
+    const end = idx + kw.length;
+    if (sql.slice(idx, end).toUpperCase() !== kw) return false;
+    if (isWordChar(sql[idx - 1]) || isWordChar(sql[end])) return false;
+    return true;
+  };
+
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+    if (inLineComment) {
+      if (ch === '\n') inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') { inBlockComment = false; i += 1; }
+      continue;
+    }
+    if (!inSingle && !inDouble && ch === '-' && next === '-') {
+      inLineComment = true;
+      i += 1;
+      continue;
+    }
+    if (!inSingle && !inDouble && ch === '/' && next === '*') {
+      inBlockComment = true;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" && !inDouble) {
+      if (inSingle && next === "'") { cur += "''"; i += 1; continue; }
+      inSingle = !inSingle;
+      cur += ch;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+      cur += ch;
+      continue;
+    }
+    if (!inSingle && !inDouble) {
+      if (keywordAt(i, 'BEGIN') && /\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b/i.test(cur)) {
+        triggerDepth += 1;
+      } else if (triggerDepth > 0 && keywordAt(i, 'END')) {
+        triggerDepth -= 1;
+      }
+      if (ch === ';' && triggerDepth === 0) {
+        const trimmed = cur.trim();
+        if (trimmed) stmts.push(trimmed);
+        cur = '';
+        continue;
+      }
+    }
+    cur += ch;
+  }
+  const tail = cur.trim();
+  if (tail) stmts.push(tail);
+  return stmts;
+}
+
+function friendlyCloudflareError(status, rawMsg, context = '') {
+  const lower = String(rawMsg || '').toLowerCase();
+  if (status === 401 || lower.includes('invalid access token') || lower.includes('authentication error')) {
+    return 'الرمز غير صالح أو منتهي الصلاحية. تأكد أنك نسخت API Token (وليس Global API Key).';
+  }
+  if (status === 403 || lower.includes('unauthorized') || lower.includes('permission')) {
+    if (context === 'accounts') return 'الرمز ينقصه صلاحية «Account → Account Settings → Read». عدّل الرمز في Cloudflare وأضفها.';
+    if (context === 'd1') return 'الرمز ينقصه صلاحية «Account → D1 → Edit». عدّل الرمز في Cloudflare وأضفها.';
+    if (context === 'workers') return 'الرمز ينقصه صلاحية «Account → Workers Scripts → Edit». عدّل الرمز في Cloudflare وأضفها.';
+    return 'الرمز ينقصه إحدى الصلاحيات الثلاث المطلوبة (Account Settings: Read، D1: Edit، Workers Scripts: Edit).';
+  }
+  if (context === 'subdomain') {
+    return 'حسابك جديد على Cloudflare ويحتاج تفعيل نطاق workers.dev مرة واحدة: افتح Workers & Pages في Cloudflare ثم اضغط Get Started واختر اسمًا، ثم أعد المحاولة هنا.';
+  }
+  return rawMsg || `cf_http_${status}`;
+}
+
+/** عميل Cloudflare REST API الفعلي لإنشاء الخادم الشخصي على الخطة المجانية (عبر جسر نيتف على أندرويد وويندوز لتجاوز CORS). */
+export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}) {
+  const useNativeBridge = fetchImpl === globalThis.fetch;
+
+  const cfFetch = async (token, path, { method = 'GET', body = null, multipart = null, context = '' } = {}) => {
+    const androidPlugin = useNativeBridge ? globalThis.Capacitor?.Plugins?.CloudflareApi : null;
+    const desktopBridge = useNativeBridge ? globalThis.VantaraDesktop?.requestCloudflareApi : null;
+
+    let status = 0;
+    let ok = false;
+    let text = '';
+
+    try {
+      if (androidPlugin && typeof androidPlugin.request === 'function') {
+        const out = await androidPlugin.request({
+          path,
+          method,
+          token,
+          ...(body != null ? { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' } : {}),
+          ...(multipart ? { multipart } : {}),
+        });
+        status = Number(out?.status ?? 0);
+        ok = Boolean(out?.ok ?? (status >= 200 && status < 300));
+        text = String(out?.text ?? '');
+      } else if (typeof desktopBridge === 'function') {
+        const out = await desktopBridge({
+          path,
+          method,
+          token,
+          ...(body != null ? { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' } : {}),
+          ...(multipart ? { multipart } : {}),
+        });
+        status = Number(out?.status ?? 0);
+        ok = Boolean(out?.ok ?? (status >= 200 && status < 300));
+        text = String(out?.text ?? '');
+      } else {
+        let reqBody = body;
+        const headers = { authorization: `Bearer ${token}` };
+        if (multipart && Array.isArray(multipart)) {
+          const fd = new FormData();
+          for (const p of multipart) {
+            const blob = new Blob([p.value], { type: p.contentType || 'application/octet-stream' });
+            if (p.filename) fd.append(p.name, blob, p.filename);
+            else fd.append(p.name, blob);
+          }
+          reqBody = fd;
+        } else if (body != null && typeof body === 'string') {
+          headers['content-type'] = 'application/json';
+        }
+        const res = await fetchImpl(`https://api.cloudflare.com/client/v4${path}`, {
+          method,
+          headers,
+          ...(reqBody != null ? { body: reqBody } : {}),
+        });
+        status = res.status;
+        ok = res.ok;
+        text = await res.text().catch(() => '');
+      }
+    } catch (bridgeErr) {
+      const detail = String(bridgeErr?.message || bridgeErr || '').replace(/^Error invoking remote method [^:]+:\s*/i, '');
+      throw Object.assign(new Error(`تعذّر الاتصال بـ Cloudflare: ${detail || 'تحقّق من الاتصال بالإنترنت'}`), {
+        status: 0,
+        rawMessage: detail,
+        code: 'cloudflare_network_error',
+      });
+    }
+
+    let parsed = null;
+    try { parsed = text ? JSON.parse(text) : null; } catch {}
+    if (!ok || parsed?.success === false) {
+      const rawMsg = parsed?.errors?.[0]?.message || `cf_http_${status}`;
+      throw Object.assign(new Error(friendlyCloudflareError(status, rawMsg, context)), {
+        status,
+        rawMessage: rawMsg,
+        code: 'cloudflare_api_error',
+      });
+    }
+    return parsed?.result;
+  };
+
+  return {
+    async resolveAccount(token) {
+      const accounts = await cfFetch(token, '/accounts?per_page=5', { context: 'accounts' });
+      const accountId = accounts?.[0]?.id;
+      if (!accountId) {
+        throw Object.assign(new Error('لم يُعثر على حساب Cloudflare مرتبط بهذا الرمز. تأكد من صلاحية «Account Settings → Read».'), { code: 'no_cf_account' });
+      }
+      let subdomain = null;
+      try {
+        const sub = await cfFetch(token, `/accounts/${accountId}/workers/subdomain`, { context: 'workers' });
+        subdomain = sub?.subdomain ?? null;
+      } catch {
+        try {
+          const created = await cfFetch(token, `/accounts/${accountId}/workers/subdomain`, {
+            method: 'PUT',
+            body: JSON.stringify({ subdomain: `vantara-${accountId.slice(0, 8).toLowerCase()}` }),
+            context: 'subdomain',
+          });
+          subdomain = created?.subdomain ?? null;
+        } catch (err) {
+          throw Object.assign(new Error(friendlyCloudflareError(err?.status ?? 400, err?.rawMessage, 'subdomain')), { code: 'no_subdomain' });
+        }
+      }
+      if (!subdomain) {
+        throw Object.assign(new Error(friendlyCloudflareError(404, '', 'subdomain')), { code: 'no_subdomain' });
+      }
+      return { accountId, subdomain };
+    },
+    async ensureD1(token, accountId, d1Name) {
+      const list = await cfFetch(token, `/accounts/${accountId}/d1/database?name=${encodeURIComponent(d1Name)}`, { context: 'd1' });
+      const found = Array.isArray(list) ? list.find((d) => d.name === d1Name) : null;
+      if (found?.uuid) return { id: found.uuid };
+      const created = await cfFetch(token, `/accounts/${accountId}/d1/database`, {
+        method: 'POST',
+        body: JSON.stringify({ name: d1Name }),
+        context: 'd1',
+      });
+      return { id: created.uuid };
+    },
+    async applyMigrations(token, accountId, d1Id) {
+      const res = await fetchImpl('/server-bundle/migrations.sql').catch(() => null);
+      if (!res || !res.ok) {
+        throw Object.assign(new Error('حزمة تهيئة قاعدة البيانات (migrations.sql) غير متوفرة في هذا البناء.'), { code: 'migrations_missing' });
+      }
+      const sql = await res.text();
+      if (!sql.trim() || /^\s*<!doctype\s+html|^\s*<html/i.test(sql)) {
+        throw Object.assign(new Error('ملف تهيئة قاعدة البيانات غير صالح في هذا البناء.'), { code: 'migrations_invalid' });
+      }
+      const statements = splitSqlStatements(sql);
+      // ننفّذ كل جملة بأمان مع تجاهل أخطاء التكرار الحميدة (duplicate column / already exists) ليكون الاستئناف حتميًا 100%
+      const BATCH_SIZE = 12;
+      for (let i = 0; i < statements.length; i += BATCH_SIZE) {
+        const chunk = statements.slice(i, i + BATCH_SIZE);
+        const batchSql = chunk.join(';\n') + ';';
+        try {
+          await cfFetch(token, `/accounts/${accountId}/d1/database/${d1Id}/query`, {
+            method: 'POST',
+            body: JSON.stringify({ sql: batchSql }),
+            context: 'd1',
+          });
+        } catch {
+          // عند فشل دفعة (غالبًا بسبب ALTER TABLE موجود مسبقًا عند الاستئناف) ننفّذها جملة بجملة
+          for (const stmt of chunk) {
+            try {
+              await cfFetch(token, `/accounts/${accountId}/d1/database/${d1Id}/query`, {
+                method: 'POST',
+                body: JSON.stringify({ sql: `${stmt};` }),
+                context: 'd1',
+              });
+            } catch (stmtErr) {
+              const msg = String(stmtErr?.rawMessage || stmtErr?.message || '').toLowerCase();
+              const benign = msg.includes('duplicate column')
+                || msg.includes('already exists')
+                || msg.includes('unique constraint')
+                || (msg.includes('no such column') && /\bdrop\s+column\b/i.test(stmt));
+              if (!benign) {
+                throw Object.assign(new Error(`تعذّرت تهيئة جدول قاعدة البيانات: ${stmtErr?.message || 'sql_error'}`), {
+                  status: stmtErr?.status,
+                  code: 'migration_failed',
+                });
+              }
+            }
+          }
+        }
+      }
+    },
+    async deployWorker(token, { accountId, workerSlug, d1Id, secrets }) {
+      const bundleRes = await fetchImpl('/server-bundle/worker.mjs').catch(() => null);
+      if (!bundleRes || !bundleRes.ok) {
+        throw Object.assign(new Error('حزمة الخادم غير متوفرة في هذا البناء المحلي'), { code: 'bundle_missing' });
+      }
+      const scriptText = await bundleRes.text();
+      if (!scriptText.trim() || /^\s*<!doctype\s+html|^\s*<html/i.test(scriptText)) {
+        throw Object.assign(new Error('ملف حزمة الخادم غير صالح في هذا البناء.'), { code: 'bundle_invalid' });
+      }
+      const bindings = [
+        { type: 'd1', name: 'DB', id: d1Id },
+        ...Object.entries(secrets).map(([name, text]) => ({ type: 'secret_text', name, text })),
+      ];
+      const metadata = JSON.stringify({
+        main_module: 'worker.mjs',
+        compatibility_date: '2025-01-01',
+        bindings,
+      });
+      await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}`, {
+        method: 'PUT',
+        multipart: [
+          { name: 'metadata', contentType: 'application/json', value: metadata },
+          { name: 'worker.mjs', filename: 'worker.mjs', contentType: 'application/javascript+module', value: scriptText },
+        ],
+        context: 'workers',
+      });
+      await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/subdomain`, {
+        method: 'POST',
+        body: JSON.stringify({ enabled: true }),
+        context: 'workers',
+      }).catch(() => {});
+      return { url: null };
+    },
+    async putWorkerSecret(token, { accountId, workerSlug, name, value }) {
+      await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/secrets`, {
+        method: 'PUT',
+        body: JSON.stringify({ name, text: value, type: 'secret_text' }),
+        context: 'workers',
+      });
+    },
+    async deleteWorkerSecret(token, { accountId, workerSlug, name }) {
+      await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/secrets/${encodeURIComponent(name)}`, {
+        method: 'DELETE',
+        context: 'workers',
+      });
+    },
+  };
+}
+
+export async function runCloudflareWizard({
+  apiToken,
+  serverName,
+  serverAvatar = null,
+  username,
+  displayName,
+  deviceProof,
+  cfClient,
+  fetchImpl = globalThis.fetch,
+  onProgress = () => {},
+  retryDelay,
+}) {
+  if (typeof apiToken !== 'string' || apiToken.trim().length < 16) {
+    throw Object.assign(new Error('invalid_api_token'), { code: 'invalid_api_token' });
+  }
+  const existingDraft = loadWizardDraft();
+  const resumingDeployment = Boolean(existingDraft?.workerDeployed && !existingDraft?.bootstrapped);
+  const normalizedUser = normalizeUsername(username ?? existingDraft?.username);
+  if (!normalizedUser || !isValidUsername(normalizedUser)) {
+    throw Object.assign(new Error('bad_username'), { code: 'bad_username' });
+  }
+  const cleanDisplay = String(displayName ?? existingDraft?.displayName ?? '').trim();
+  if (!cleanDisplay) {
+    throw Object.assign(new Error('bad_name'), { code: 'bad_name' });
+  }
+
+  const shortId = existingDraft?.serverId?.replace(/^srv-/, '') || randomHex(4);
+  let draft = saveWizardDraft({
+    ...(existingDraft ?? {}),
+    serverId: existingDraft?.serverId || `srv-${shortId}`,
+    serverName: String(serverName ?? existingDraft?.serverName ?? 'خادمي').trim().slice(0, 48) || 'خادمي',
+    serverAvatar: serverAvatar ?? existingDraft?.serverAvatar ?? null,
+    username: normalizedUser,
+    displayName: cleanDisplay,
+    d1Name: existingDraft?.d1Name || `vantara-${shortId}`,
+    workerSlug: existingDraft?.workerSlug || `vantara-sync-${shortId}`,
+  });
+
+  onProgress({ step: 1, total: 5, label: 'التحقق من حساب Cloudflare وتفعيل النطاق المجاني' });
+  if (!draft.accountId || !draft.subdomain) {
+    const info = await cfClient.resolveAccount(apiToken);
+    draft = saveWizardDraft({ ...draft, accountId: info.accountId, subdomain: info.subdomain });
+  }
+
+  onProgress({ step: 2, total: 5, label: 'تجهيز قاعدة البيانات الخاصة بخادمك' });
+  if (!draft.d1Id) {
+    const d1 = await cfClient.ensureD1(apiToken, draft.accountId, draft.d1Name);
+    draft = saveWizardDraft({ ...draft, d1Id: d1.id });
+  }
+
+  onProgress({ step: 3, total: 5, label: 'تهيئة جداول المزامنة والخصوصية' });
+  if (!draft.migrationsApplied) {
+    await cfClient.applyMigrations(apiToken, draft.accountId, draft.d1Id);
+    draft = saveWizardDraft({ ...draft, migrationsApplied: true });
+  }
+
+  const bootstrapSecret = randomHex(32);
+  onProgress({ step: 4, total: 5, label: 'رفع الخادم وتشفير مفاتيح الأمان' });
+  if (!draft.workerDeployed) {
+    const secrets = {
+      VANTARA_SESSION_SECRET: randomHex(32),
+      VANTARA_IDENTITY_SECRET: randomHex(32),
+      VANTARA_DEVICE_PEPPER: randomHex(32),
+      VANTARA_BOOTSTRAP_SECRET: bootstrapSecret,
+    };
+    const deployed = await cfClient.deployWorker(apiToken, {
+      accountId: draft.accountId,
+      workerSlug: draft.workerSlug,
+      d1Id: draft.d1Id,
+      secrets,
+    });
+    const workerUrl = deployed.url || `https://${draft.workerSlug}.${draft.subdomain}.workers.dev`;
+    draft = saveWizardDraft({ ...draft, workerDeployed: true, workerUrl });
+  } else if (!draft.bootstrapped) {
+    await cfClient.putWorkerSecret(apiToken, {
+      accountId: draft.accountId,
+      workerSlug: draft.workerSlug,
+      name: 'VANTARA_BOOTSTRAP_SECRET',
+      value: bootstrapSecret,
+    });
+  }
+
+  onProgress({ step: 5, total: 5, label: 'تسجيل ملكية الخادم وإنشاء حسابك الأول' });
+  let bootstrapPayload = null;
+  if (!draft.bootstrapped) {
+    const isLiveFetch = fetchImpl === globalThis.fetch;
+    if (isLiveFetch && typeof globalThis.VantaraDesktop?.setFirstPartyOrigin === 'function') {
+      try {
+        await globalThis.VantaraDesktop.setFirstPartyOrigin({ origin: new URL(draft.workerUrl).origin });
+      } catch {}
+    }
+    const sleep = retryDelay ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    if (isLiveFetch) {
+      // انتظار جاهزية نطاق workers.dev الجديد على شبكة Cloudflare (قد يستغرق 2-15 ثانية لأول نشر)
+      for (let probe = 0; probe < 8; probe += 1) {
+        try {
+          const h = await fetchImpl(`${draft.workerUrl}/health`, { method: 'GET' });
+          if (h?.ok) break;
+        } catch {}
+        await sleep(1500 + probe * 350);
+      }
+    }
+
+    // /health can be ready before a rotated secret has propagated to the Worker.
+    // On resume, retry the exact same secret, without changing authorization rules.
+    const maxAttempts = isLiveFetch || retryDelay ? (resumingDeployment ? 7 : 4) : 1;
+    let res = null;
+    let lastBootErr = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        res = await serverFetch(draft.workerUrl, `/v1/server/bootstrap`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-vantara-bootstrap-secret': bootstrapSecret,
+          },
+          body: JSON.stringify({
+            serverId: draft.serverId,
+            serverName: draft.serverName,
+            serverAvatar: draft.serverAvatar,
+            username: draft.username,
+            displayName: draft.displayName,
+            deviceId: deviceProof.deviceId,
+            deviceCredential: deviceProof.deviceCredential,
+          }),
+        }, fetchImpl);
+        if (res.ok) break;
+        const secretPropagating = resumingDeployment && res.status === 403
+          && typeof res.clone === 'function'
+          && (await res.clone().json().catch(() => null))?.error === 'bootstrap_forbidden';
+        if (res.status >= 400 && res.status < 500 && res.status !== 404 && !secretPropagating) break;
+        lastBootErr = new Error(`bootstrap_${res.status}`);
+      } catch (err) {
+        lastBootErr = err;
+        res = null;
+      }
+      if (attempt < maxAttempts - 1) {
+        await sleep(resumingDeployment ? Math.min(1000 * 2 ** attempt, 8000) : 2000 * (attempt + 1));
+      }
+    }
+    if (!res) {
+      throw lastBootErr || Object.assign(new Error('تعذّر الوصول إلى الخادم الجديد بعد رفعه؛ أعد المحاولة خلال ثوانٍ لاستكمال الخطوة الأخيرة.'), { code: 'bootstrap_unreachable' });
+    }
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const code = errBody?.error || 'bootstrap_failed';
+      if (res.status === 409 && code === 'already_bootstrapped') {
+        draft = saveWizardDraft({ ...draft, bootstrapped: true });
+      } else {
+        const msg = code === 'bootstrap_forbidden'
+          ? 'لم يتزامن مفتاح التأسيس المؤقت بعد المحاولات المتاحة. بقي إعداد الخادم محفوظًا؛ حاول استئناف الإعداد لاحقًا.'
+          : errBody?.error || `bootstrap_${res.status}`;
+        throw Object.assign(new Error(msg), { status: res.status, code });
+      }
+    } else {
+      bootstrapPayload = await res.json();
+      draft = saveWizardDraft({ ...draft, bootstrapped: true });
+    }
+    await cfClient.deleteWorkerSecret?.(apiToken, {
+      accountId: draft.accountId,
+      workerSlug: draft.workerSlug,
+      name: 'VANTARA_BOOTSTRAP_SECRET',
+    }).catch(() => {});
+  }
+
+  const saved = saveServer({
+    id: draft.serverId,
+    url: draft.workerUrl,
+    name: draft.serverName,
+    avatarKey: draft.serverAvatar,
+    membershipStatus: 'ACTIVE',
+    memberToken: bootstrapPayload?.memberToken ?? null,
+    memberCount: 1,
+    membersPreview: [{ userId: bootstrapPayload?.user?.userId || 'owner', displayName: draft.displayName, avatarKey: null }],
+  });
+  if (!saved.ok) {
+    throw Object.assign(new Error(saved.error), { code: saved.error });
+  }
+
+  clearWizardDraft();
+  return {
+    server: saved.server,
+    bootstrap: bootstrapPayload,
+  };
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// واجهة معالج إنشاء الخادم خطوة بخطوة (`openCreateServerWizard`)
+// ═════════════════════════════════════════════════════════════════════════════
+
+export function openCreateServerWizard({
+  mount = document.body,
+  getDeviceProof,
+  cfClient = createLiveCloudflareClient(),
+  fetchImpl = globalThis.fetch,
+  onCompleted,
+  onClose,
+} = {}) {
+  const existingDraft = loadWizardDraft();
+  let step = existingDraft ? 2 : 1;
+  let serverName = existingDraft?.serverName || '';
+  let serverAvatar = existingDraft?.serverAvatar || null;
+  let ownerSpec = existingDraft?.username
+    ? { username: existingDraft.username, displayName: existingDraft.displayName, password: null, pin: null }
+    : null;
+  let apiToken = '';
+  let running = false;
+  let progressInfo = null;
+  let lastError = '';
+
+  const root = el('div', 'vacct');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-label', 'إنشاء خادم شخصي');
+
+  const panel = el('div', 'vacct__panel');
+  root.append(panel);
+  mount.append(root);
+  requestAnimationFrame(() => root.classList.add('vacct--in'));
+
+  function dismiss() {
+    root.classList.remove('vacct--in');
+    setTimeout(() => root.remove(), 200);
+  }
+
+  function openExternal(url) {
+    try {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {}
+  }
+
+  function render() {
+    panel.replaceChildren();
+
+    const head = el('div', 'vacct__head');
+    const headText = el('div', 'vacct__head-text');
+    const stepBadge = step === 1 ? 'الخطوة 1 من 3 · هوية الخادم' : step === 2 ? 'الخطوة 2 من 3 · ربط Cloudflare المجاني' : 'الخطوة 3 من 3 · الإعداد الآلي';
+    headText.append(
+      el('h2', 'vacct__title', existingDraft && step === 2 ? 'استئناف إعداد خادمك' : 'إنشاء خادمك الشخصي'),
+      el('p', 'vacct__subtitle', stepBadge),
+    );
+    const close = el('button', 'vacct__close', '✕');
+    close.type = 'button';
+    close.disabled = running;
+    close.onclick = () => {
+      if (running) return;
+      dismiss();
+      onClose?.();
+    };
+    head.append(headText, close);
+    const progressBar = el('div', 'vacct__progress');
+    progressBar.setAttribute('aria-hidden', 'true');
+    for (let s = 1; s <= 3; s += 1) {
+      progressBar.append(el('span', s <= step ? 'on' : ''));
+    }
+    panel.append(progressBar, head);
+
+    // ── الخطوة 1: اسم الخادم وصورته ──
+    if (step === 1) {
+      const hero = el('div', 'vacct__hero');
+      const faceWrap = el('div', 'vacct__face-wrap');
+      const face = el('button', 'vacct__face');
+      face.type = 'button';
+      const initial = el('span', 'vacct__initial', [...(serverName.trim() || 'خ')][0]);
+      if (serverAvatar) {
+        face.style.background = `center / cover no-repeat url("${serverAvatar}")`;
+      } else {
+        face.style.background = 'linear-gradient(150deg, #2b2248, #120e20)';
+        face.append(initial);
+      }
+      const cam = el('button', 'vacct__cam');
+      cam.type = 'button';
+      cam.setAttribute('aria-label', 'اختيار صورة للخادم');
+      cam.innerHTML =
+        '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>' +
+        '<circle cx="12" cy="13" r="3.2"/></svg>';
+      faceWrap.append(face, cam);
+
+      const file = el('input');
+      file.type = 'file';
+      file.accept = 'image/*';
+      file.hidden = true;
+      const uploadPill = el('button', 'vacct__upload-pill', 'اختر صورة للخادم · اختياري');
+      uploadPill.type = 'button';
+      face.onclick = () => file.click();
+      cam.onclick = () => file.click();
+      uploadPill.onclick = () => file.click();
+      let serverAvatarFile = null;
+      let serverAvatarPreviewUrl = null;
+      file.onchange = () => {
+        const f = file.files?.[0];
+        if (!f) return;
+        serverAvatarFile = f;
+        if (serverAvatarPreviewUrl) URL.revokeObjectURL(serverAvatarPreviewUrl);
+        serverAvatarPreviewUrl = URL.createObjectURL(f);
+        serverAvatar = serverAvatarPreviewUrl;
+        // نحتفظ بالملف في الذاكرة للرفع عبر /v1/media بعد إنشاء الخادم بدل تضخيم localStorage
+        root._serverAvatarFile = f;
+        render();
+      };
+      hero.append(faceWrap, file, uploadPill);
+
+      const nameField = el('label', 'vacct__field');
+      nameField.append(el('span', 'vacct__label', 'اسم الخادم'));
+      const nameInput = el('input', 'vacct__input');
+      nameInput.dir = 'auto';
+      nameInput.maxLength = 48;
+      nameInput.placeholder = 'مثال: مجلس الأصدقاء';
+      nameInput.value = serverName;
+      nameField.append(nameInput);
+
+      const note = el('p', 'vacct__hint', 'خادمك الشخصي يعمل مجانًا تحت حسابك على Cloudflare ويتسع حتى 10 أعضاء. يمكنك تعديل اسمه وصورته أو ترحيله لخادم جديد لاحقًا.');
+
+      const nextBtn = el('button', 'vacct__create', 'المتابعة لإعداد حساب المالك');
+      nextBtn.type = 'button';
+      nextBtn.disabled = !serverName.trim();
+      nameInput.oninput = () => {
+        serverName = nameInput.value;
+        if (!serverAvatar) initial.textContent = [...(serverName.trim() || 'خ')][0];
+        nextBtn.disabled = !serverName.trim();
+      };
+      nextBtn.onclick = () => {
+        openAddAccount({
+          mode: 'bootstrap-owner',
+          title: 'بيانات حسابك كمالك للخادم',
+          submitLabel: 'حفظ والمتابعة لربط الخادم',
+          onCreated: (spec) => {
+            ownerSpec = spec;
+            step = 2;
+            render();
+          },
+        });
+      };
+
+      panel.append(hero, nameField, note, nextBtn);
+      return;
+    }
+
+    // ── الخطوة 2: إرشاد Cloudflare الواضح خطوة بخطوة بأسماء الأزرار الحرفية ──
+    if (step === 2) {
+      if (existingDraft) {
+        const resumeBox = el('div', 'vacct__sec-item');
+        const copy = el('div', 'vacct__sec-copy');
+        copy.append(
+          el('strong', null, `استكمال إعداد خادم «${existingDraft.serverName}»`),
+          el('small', null, 'لا يُحفظ رمز Cloudflare على القرص؛ الصق الرمز المؤقت أدناه لاستكمال نفس الخادم دون تكرار قاعدة البيانات.'),
+        );
+        const discardBtn = el('button', 'gate__subbtn gate__subbtn--danger', 'إلغاء المسودة والبدء من جديد');
+        discardBtn.type = 'button';
+        discardBtn.onclick = () => {
+          clearWizardDraft();
+          step = 1;
+          render();
+        };
+        resumeBox.append(copy, discardBtn);
+        panel.append(resumeBox);
+      }
+
+      const guideList = el('div', 'vacct__fields');
+
+      const s1 = el('div', 'vacct__sec-item');
+      const s1Copy = el('div', 'vacct__sec-copy');
+      s1Copy.append(
+        el('strong', null, '1. حساب Cloudflare المجاني'),
+        el('small', null, 'إن لم يكن لديك حساب، سجّل مجانًا بالبريد فقط ثم افتح «Workers & Pages» واضغط «Get Started» لتفعيل نطاقك.'),
+      );
+      const s1Btn = el('button', 'vacct__upload-pill', 'فتح التسجيل في Cloudflare');
+      s1Btn.type = 'button';
+      s1Btn.onclick = () => openExternal(CF_SIGNUP_URL);
+      s1.append(s1Copy, s1Btn);
+
+      const s2 = el('div', 'vacct__sec-item');
+      const s2Copy = el('div', 'vacct__sec-copy');
+      s2Copy.append(
+        el('strong', null, '2. إنشاء Custom API Token مؤقت'),
+        el('small', null, 'افتح صفحة الرموز ← «Create Token» ← من الأسفل «Create Custom Token» (لا تستخدم Global API Key).'),
+      );
+      const permBox = el('div', 'vacct__perm-box');
+      const permTitle = el('strong', null, 'الصلاحيات الثلاث المطلوبة تحت Permissions:');
+      const permCode = el('div', 'vacct__perm-code');
+      permCode.innerHTML =
+        '1) Account → <b>Account Settings</b> → <b>Read</b><br>' +
+        '2) Account → <b>D1</b> → <b>Edit</b><br>' +
+        '3) Account → <b>Workers Scripts</b> → <b>Edit</b>';
+      const permNote = el('div', 'vacct__perm-note', 'ثم اضغط Continue to summary ← Create Token ← Copy.');
+      permBox.append(permTitle, permCode, permNote);
+      const s2Btn = el('button', 'vacct__upload-pill', 'فتح صفحة إنشاء الرمز');
+      s2Btn.type = 'button';
+      s2Btn.onclick = () => openExternal(CF_TOKEN_URL);
+      s2.append(s2Copy, permBox, s2Btn);
+
+      guideList.append(s1, s2);
+
+      const tokField = el('label', 'vacct__field');
+      tokField.append(
+        el('span', 'vacct__label', '3. رمز Cloudflare API Token (يُمسح من الذاكرة فورًا بعد البناء)'),
+      );
+      const tokWrap = el('div', 'vacct__pw-field');
+      const tokInput = el('input', 'vacct__input');
+      tokInput.type = 'password';
+      tokInput.dir = 'ltr';
+      tokInput.autocomplete = 'off';
+      tokInput.spellcheck = false;
+      tokInput.placeholder = 'الصق الرمز المنسوخ…';
+      tokInput.value = apiToken;
+      const eyeSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 12S6.2 5.8 12 5.8s9.2 6.2 9.2 6.2-3.4 6.2-9.2 6.2S2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.7"/></svg>';
+      const eyeOffSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5l17 17"/><path d="M10.4 6.1A9.8 9.8 0 0 1 12 5.8c5.8 0 9.2 6.2 9.2 6.2a16.4 16.4 0 0 1-3.3 4.1"/><path d="M6.4 8A16.5 16.5 0 0 0 2.8 12s3.4 6.2 9.2 6.2c1.4 0 2.7-.3 3.9-.9"/></svg>';
+      const tokEye = el('button', 'vacct__pw-toggle');
+      tokEye.type = 'button';
+      tokEye.setAttribute('aria-label', 'إظهار أو إخفاء الرمز');
+      tokEye.innerHTML = eyeSvg;
+      tokEye.onclick = () => {
+        const show = tokInput.type === 'password';
+        tokInput.type = show ? 'text' : 'password';
+        tokEye.innerHTML = show ? eyeOffSvg : eyeSvg;
+      };
+      tokWrap.append(tokInput, tokEye);
+      tokField.append(tokWrap);
+
+      const errEl = el('p', 'vacct__error', lastError);
+      const actions = el('div', 'vacct__fields');
+      const startBtn = el('button', 'vacct__create', existingDraft ? 'استئناف الإعداد الآن' : 'إنشاء الخادم تلقائيًا');
+      startBtn.type = 'button';
+      startBtn.disabled = tokInput.value.trim().length < 16;
+
+      tokInput.oninput = () => {
+        apiToken = tokInput.value.trim();
+        startBtn.disabled = apiToken.length < 16;
+      };
+
+      startBtn.onclick = async () => {
+        step = 3;
+        running = true;
+        lastError = '';
+        render();
+        try {
+          const proof = await getDeviceProof();
+          const result = await runCloudflareWizard({
+            apiToken,
+            serverName,
+            serverAvatar: null,
+            username: ownerSpec?.username || existingDraft?.username,
+            displayName: ownerSpec?.displayName || existingDraft?.displayName,
+            deviceProof: proof,
+            cfClient,
+            fetchImpl,
+            onProgress: (info) => {
+              progressInfo = info;
+              render();
+            },
+          });
+          apiToken = '';
+          running = false;
+          dismiss();
+          try {
+            await onCompleted?.({ ...result, ownerSpec, serverAvatarFile: root._serverAvatarFile ?? null });
+          } catch (postErr) {
+            console.error('completeServerCreation failed', postErr);
+          }
+        } catch (err) {
+          running = false;
+          step = 2;
+          lastError = err?.message || 'تعذّر إكمال الإعداد. يمكنك إعادة المحاولة بأمان من نفس النقطة.';
+          render();
+        }
+      };
+
+      const backBtn = el('button', 'vacct__btn-ghost', 'رجوع للخطوة السابقة');
+      backBtn.type = 'button';
+      backBtn.onclick = () => {
+        step = 1;
+        render();
+      };
+
+      actions.append(startBtn, backBtn);
+      panel.append(guideList, tokField, errEl, actions);
+      return;
+    }
+
+    // ── الخطوة 3: شاشة التقدم الواضحة لحظة بلحظة ──
+    const progWrap = el('div', 'vacct__fields');
+    const currentStep = progressInfo?.step ?? 1;
+    const labels = [
+      'التحقق من حساب Cloudflare وتفعيل النطاق المجاني',
+      'تجهيز قاعدة البيانات الخاصة بخادمك (D1)',
+      'تهيئة جداول المزامنة والخصوصية',
+      'رفع الخادم وتشفير مفاتيح الأمان',
+      'تسجيل ملكية الخادم وإنشاء حسابك الأول',
+    ];
+    labels.forEach((lbl, idx) => {
+      const n = idx + 1;
+      const item = el('div', 'vacct__sec-item');
+      const stateIcon = n < currentStep ? 'تم' : n === currentStep ? 'جارٍ…' : 'انتظار';
+      const row = el('div', 'vacct__step-row');
+      row.append(el('strong', null, lbl), el('span', n <= currentStep ? 'vacct__status vacct__status--ok' : 'vacct__status', stateIcon));
+      item.append(row);
+      progWrap.append(item);
+    });
+    panel.append(progWrap, el('p', 'vacct__hint', 'أبقِ التطبيق مفتوحًا حتى تكتمل الخطوات الخمس؛ إن انقطع الاتصال يمكنك الاستئناف من نفس النقطة.'));
+  }
+
+  render();
+  return { close: dismiss };
+}

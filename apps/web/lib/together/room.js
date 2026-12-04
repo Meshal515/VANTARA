@@ -9,11 +9,11 @@
  */
 
 import { createClock } from './sync.js';
+import { serverFetch } from '../server-api.js';
 
 const PROTOCOL = 'vantara.together';
 const BURST = 8;
 const BURST_GAP_MS = 150;
-const RESYNC_MS = 30_000;
 // الجوال يترك أحيانًا اتصالًا «نصف ميت» (تبدّل الشبكة، نوم لحظي): يبقى OPEN والرسائل
 // لا تصل، ولا يُغلق إلا بعد مهلة طويلة من النظام، فتضيع أوامر المضيف كلها. نكشفه نحن:
 // كل أمر يعود صداه من الخادم، فأمرٌ بلا أي رسالة بعده خلال ECHO_MS = اتصال ميت؛ ونبضة
@@ -30,11 +30,11 @@ const BACKOFF_MS = [0, 1_000, 2_000, 4_000, 8_000, 15_000];
  * أحد: بطاقة الدعوة في المجلس (عملية together.invite) هي التي تحمله للمدعوين.
  */
 export async function createRoom({ baseUrl, token, invite, mode = 'sync', control = 'host', media, fetchImpl = fetch }) {
-  const res = await fetchImpl(`${baseUrl}/v1/together/rooms`, {
+  const res = await serverFetch(baseUrl, `/v1/together/rooms`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ invite, mode, control, media }),
-  });
+  }, fetchImpl);
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.code) throw Object.assign(new Error(body.error ?? 'room_failed'), { status: res.status });
   return body.code;
@@ -42,7 +42,7 @@ export async function createRoom({ baseUrl, token, invite, mode = 'sync', contro
 
 /** حال الغرفة لبطاقة الدعوة: من داخل، وهل بدأت. null = انتهت. */
 export async function roomInfo({ baseUrl, token, code, fetchImpl = fetch }) {
-  const res = await fetchImpl(`${baseUrl}/v1/together/rooms/${encodeURIComponent(code)}`, { headers: { authorization: `Bearer ${token}` } });
+  const res = await serverFetch(baseUrl, `/v1/together/rooms/${encodeURIComponent(code)}`, { headers: { authorization: `Bearer ${token}` } }, fetchImpl);
   if (res.status === 404) return null;
   if (!res.ok) throw Object.assign(new Error('room_info_failed'), { status: res.status });
   return res.json();
@@ -156,7 +156,7 @@ export function joinRoom({
       if (closed) return;
       // 4003 ممتلئة، 4001 دخلت من جهاز آخر، 4005 غير مدعو، 4006 أخرجك المضيف،
       // 1008/4004 لا غرفة أو لا صلاحية: لا إعادة محاولة
-      const final = { 4003: 'full', 4001: 'replaced', 4004: 'gone', 1008: 'gone', 4005: 'uninvited', 4006: 'kicked' }[event?.code];
+      const final = { 4003: 'full', 4001: 'replaced', 4007: 'revoked', 4004: 'gone', 1008: 'gone', 4005: 'uninvited', 4006: 'kicked' }[event?.code];
       if (final) {
         closed = true;
         setStatus(final);

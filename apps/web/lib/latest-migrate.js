@@ -10,9 +10,38 @@
  * - **قراءة فقط من الخادم:** لا كتابة ولا حذف هناك.
  */
 
+import { adultSource, adultTitle, isBlockedKey } from './adult-filter.js';
+import { BLOCKED, MIXED, tierOf } from './source-policy.js';
+
 export const MIGRATION_KEY = 'migration.v1';
 const SECTIONS = ['manga', 'anime', 'cinema'];
 const above = (a, b) => (a.season ?? 0) - (b.season ?? 0) || (a.number ?? 0) - (b.number ?? 0);
+
+function filterMigratedSafe(events) {
+  const out = [];
+  for (const e of events ?? []) {
+    if (!e || typeof e !== 'object') continue;
+    if (adultTitle(e.title) || isBlockedKey(e.work)) continue;
+    if (Array.isArray(e.sources) && e.sources.length) {
+      const safeSources = e.sources.filter((src) => {
+        const id = src?.s;
+        if (!id) return false;
+        if (adultSource({ id })) return false;
+        if (e.section === 'manga') {
+          const t = tierOf(id);
+          if (t === BLOCKED) return false;
+          if (t === MIXED && /@|mangadex/i.test(String(id))) return false;
+        }
+        return true;
+      });
+      if (!safeSources.length) continue;
+      out.push(safeSources.length === e.sources.length ? e : { ...e, sources: safeSources });
+    } else {
+      out.push(e);
+    }
+  }
+  return out;
+}
 
 /** يرفع خطوط الأساس لكل عمل ولكل مصدر إلى أعلى وحدة في هذه الأحداث، ولا يخفضها أبدًا. */
 export async function raiseMarks(store, events, now = Date.now()) {
@@ -56,10 +85,10 @@ export async function migrateLatest({ store, send, pageLimit = 100, maxPages = 4
       const q = new URLSearchParams({ section, limit: String(pageLimit), ...(s.cursor ? { before: s.cursor } : {}) });
       const res = await send(`/v1/updates?${q}`);
       if (res?.status !== 200 || !Array.isArray(res.body?.events)) throw Object.assign(new Error('تعذّر قراءة آخر التحديثات من الخادم؛ تكمل الهجرة لاحقًا من حيث وقفت'), { code: 'MIGRATION_PENDING' });
-      const events = res.body.events;
-      const put = await store.putEvents(events, { pinned: true, origin: 'migrated' });
+      const events = filterMigratedSafe(res.body.events);
+      const put = events.length ? await store.putEvents(events, { pinned: true, origin: 'migrated' }) : { rejected: 0 };
       if (put.rejected) throw Object.assign(new Error('تعذّر حفظ بعض أحداث السجل؛ لم تُقدّم نقطة الاستئناف'), { code: 'MIGRATION_REJECTED' });
-      await raiseMarks(store, events, now());
+      if (events.length) await raiseMarks(store, events, now());
       s.events += events.length; s.rejected += put.rejected ?? 0; s.pages++; pages++;
       s.cursor = res.body.next ?? null; s.done = !s.cursor;
       // نقطة الاستئناف بعد كل صفحة مكتوبة
@@ -69,7 +98,7 @@ export async function migrateLatest({ store, send, pageLimit = 100, maxPages = 4
   if (!state.snapshots && SECTIONS.every((x) => state.sections[x]?.done)) {
     const res = await send('/v1/source-latest');
     if (res?.status === 200) {
-      const rows = (res.body?.sources ?? []).filter((r) => typeof r?.sourceId === 'string')
+      const rows = (res.body?.sources ?? []).filter((r) => typeof r?.sourceId === 'string' && !adultSource({ id: r.sourceId }))
         .map((r) => ({ sourceId: r.sourceId, payload: r.value ?? null, fetchedAt: Number.isFinite(r.fetchedAt) ? r.fetchedAt : now() }));
       if (rows.length) await store.putSnapshots(rows);
       state.snapshots = true; state.snapshotCount = rows.length;
@@ -91,7 +120,7 @@ export async function mirrorServer({ store, send, section, maxPages = 5, pageLim
     const q = new URLSearchParams({ section, limit: String(pageLimit), ...(before ? { before } : {}) });
     const res = await send(`/v1/updates?${q}`);
     if (res?.status !== 200 || !Array.isArray(res.body?.events)) return { added, ok: false };
-    const events = res.body.events;
+    const events = filterMigratedSafe(res.body.events);
     const known = await Promise.all(events.map((e) => store.getEvent(e.id)));
     const fresh = events.filter((_, k) => !known[k]);
     if (fresh.length) { await store.putEvents(fresh, { pinned: true, origin: 'server' }); await raiseMarks(store, fresh); added += fresh.length; }

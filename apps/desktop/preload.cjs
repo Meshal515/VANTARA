@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('VantaraDesktop', Object.freeze({
   requestResource: call('request-resource'),
   requestFirstParty: call('request-first-party'),
   setFirstPartyOrigin: call('first-party-origin'),
+  requestCloudflareApi: call('request-cloudflare-api'),
   verifySource: call('verify-source'),
   // محرك إضافات المانجا (Suwayomi محليًا): دالة واحدة بأسماء معروفة فقط تُفحص في العملية الرئيسية
   mangaEngine: call('manga-engine'),
@@ -29,6 +30,7 @@ contextBridge.exposeInMainWorld('VantaraDesktop', Object.freeze({
   playbackCommand: call('playback-command'),
   previewFrame: call('preview-frame'),
   openExternal: call('open-external'),
+  saveTextFile: call('save-text-file'),
   openUpdatePage: call('open-update-page'),
   downloadUpdate: call('download-update'),
   applyUpdate: call('apply-update'),

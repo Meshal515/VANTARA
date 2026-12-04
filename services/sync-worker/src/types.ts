@@ -34,6 +34,8 @@ export interface Env {
   VANTARA_IDENTITY_SECRET: string;
   /** HMAC لبيانات pairing/device؛ D1 لا يخزن credential خامًا. */
   VANTARA_DEVICE_PEPPER: string;
+  /** سر تهيئة لمرة واحدة يحمي /v1/server/bootstrap من الاستيلاء قبل إنشاء المالك الأول. */
+  VANTARA_BOOTSTRAP_SECRET?: string;
   /** أصول مسموح لها بالطلب. فاصلة بينها. */
   ALLOWED_ORIGINS?: string;
   /** اختياري: مفتاح OpenAI للترجمة. غيابه = «الترجمة غير مفعّلة»، والباقي يعمل. */

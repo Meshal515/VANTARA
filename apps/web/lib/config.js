@@ -82,6 +82,20 @@ export function buildChannel() {
   return unreplaced(BAKED_CHANNEL) ? null : BAKED_CHANNEL;
 }
 
+/**
+ * نسخة العميل وقناته ومنصته في كل طلب لخادم VANTARA: بوابة النسخ (version-gate.ts) ترفض بلاها بـ426. كل نداء
+ * لخادم VANTARA يمر بها، لا sync.js وحده (حادثة 4 ديسمبر: شاشة الانضمام بلاها فظهر الخادم «غير متاح»).
+ */
+export function clientVersionHeaders() {
+  const desktop = globalThis.VantaraDesktop ?? null;
+  const version = desktop?.version || appVersion();
+  const channel = buildChannel() === 'debug' || desktop?.channel === 'debug' ? 'debug' : 'stable';
+  const platform = desktop ? 'windows' : (globalThis.Capacitor?.getPlatform?.() || 'web');
+  const out = { 'x-vantara-channel': channel, 'x-vantara-platform': platform };
+  if (version) out['x-vantara-version'] = String(version);
+  return out;
+}
+
 export function setEndpoints(next) {
   const merged = { ...stored(), ...next };
   try {

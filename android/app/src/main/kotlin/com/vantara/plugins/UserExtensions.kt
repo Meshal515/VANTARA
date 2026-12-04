@@ -45,6 +45,10 @@ object RepoIndex {
         val lib: Double, val nsfw: Boolean, val sources: List<Source>, val iconUrl: String? = null,
         /** رقم الإصدار كما يعلنه الفهرس (منع الرجوع لإصدار أقدم)؛ 0 = غير معلن فلا مقارنة. */
         val versionCode: Long = 0,
+        /** محتوى مختلط (الحقل 7 == 2 في index.pb مثل Mangakakalot وMangaDex وMangaFire): للإثراء فقط. */
+        val mixed: Boolean = nsfw,
+        /** محتوى مخصص للكبار صراحةً في index.pb (الحقل 7 == 3): يُحجب نهائيًا عند التثبيت والعرض. */
+        val adultOnly: Boolean = false,
     ) {
         val anime: Boolean get() = pkg.contains(".animeextension.")
     }
@@ -177,11 +181,14 @@ object RepoIndex {
                 it.size == declaredSources.size && it.map { source -> source.id }.distinct().size == it.size
             }.orEmpty()
             val langs = sources.map { it.lang }.distinct()
+            val warningCode = e.varint(7) ?: 0L
             Extension(
                 name = e.text(1) ?: pkg, pkg = pkg, apkUrl = apkUrl, lang = langs.singleOrNull() ?: "all",
-                version = version, lib = lib, nsfw = e.varint(7) == 3L, sources = sources,
+                version = version, lib = lib, nsfw = warningCode == 3L, sources = sources,
                 iconUrl = iconUrl(assets.text(2), base),
                 versionCode = e.varint(5)?.takeIf { it > 0 } ?: 0,
+                mixed = warningCode >= 2L,
+                adultOnly = warningCode == 3L,
             )
         }
     }
@@ -277,11 +284,66 @@ object RepoIndex {
         }
 }
 
+/**
+ * بوابة الحجب الإلزامية الأصلية على مستوى المحرك (Android):
+ * تمنع تثبيت أو تحميل أي إضافة متخصصة في الإباحية أو NSFW أو BL/GL حتى لو تجاوز الاستدعاء طبقة الواجهة.
+ * المصادر العامة الموسومة MIXED (مثل MangaDex) تبقى قابلة للتثبيت كـMIXED للإثراء فقط وتُفلتر أعمالها.
+ */
+object NativeSourcePolicy {
+    private val BLOCKED_PATTERN = Regex(
+        """(?:^|[^a-z0-9])(?:hentai|nhentai|porn|pornhwa|xxx|nsfw|smut|erotic|erotica|doujin|doujinshi|goon|gooner|yaoi|yuri|boys[\s._-]?love|girls[\s._-]?love|bl[\s._-]?(?:manhwa|manga|scans?)|gl[\s._-]?(?:manhwa|manga|scans?)|r[\s._-]?18|18\s?\+|\+\s?18|manhwa[\s._-]?18|manga[\s._-]?18|bato[\s._-]?18|hitomi|pururin|luscious|tsumino|8muses|myreadingmanga|manytoon|multporn|hiperdex|toonily|mangahentai|imhentai|koharu|anchira|manhwaclan|mangadistrict|omega[\s._-]?scans?|vyvymanga|هنتاي|للكبار|إباحي|اباحي)(?:$|[^a-z0-9])|(?:hentai|nhentai|pornhwa|multporn|hiperdex|toonily|manytoon|imhentai|manhwa18|manga18|myreadingmanga|luscious|tsumino|pururin)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** مجمّعات غير مفلترة تُصنَّف MIXED (للإثراء فقط كما في Stable: لا رئيسية ولا آخر تحديثات ولا تصفح مباشر). */
+    private val MIXED_AGGREGATOR_PATTERN = Regex(
+        """(?:^|[^a-z0-9])(?:mangakakalot|manganato|natomanga|nelomanga|manganelo|mangabat|mangairo|weebcentral|weeb[\s._-]?central|mangafire|mangahere|mangadex|bato|batoto|xbato|zbato|mangatoto|mangapark|mangabuddy|mangareader|mangahub|mangago|harimanga|zinmanga|manhwatop|kunmanga|manhuafast|manhuaplus|1stkiss|1stkissmanga|kissmanga|coffeemanga|kaliscan|mangaclash|mangaowl|mangakomi)(?:$|[^a-z0-9])""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun isBlockedText(value: String?): Boolean = !value.isNullOrBlank() && BLOCKED_PATTERN.containsMatchIn(value)
+
+    fun isMixedText(value: String?): Boolean = !value.isNullOrBlank() && MIXED_AGGREGATOR_PATTERN.containsMatchIn(value)
+
+    fun isBlockedExtension(
+        pkg: String?,
+        name: String?,
+        sources: List<RepoIndex.Source> = emptyList(),
+        baseUrls: List<String?> = emptyList(),
+        adultOnly: Boolean = false,
+    ): Boolean {
+        if (adultOnly) return true
+        if (isBlockedText(pkg) || isBlockedText(name)) return true
+        if (sources.any { isBlockedText(it.name) || isBlockedText(it.baseUrl) }) return true
+        if (baseUrls.any { isBlockedText(it) }) return true
+        return false
+    }
+
+    fun isMixedExtension(
+        pkg: String?,
+        name: String?,
+        sources: List<RepoIndex.Source> = emptyList(),
+        baseUrls: List<String?> = emptyList(),
+    ): Boolean {
+        if (pkg != null && packageSpec(pkg)?.warning == ContentWarning.MIXED) return true
+        if (isMixedText(pkg) || isMixedText(name)) return true
+        if (sources.any { isMixedText(it.name) || isMixedText(it.baseUrl) }) return true
+        if (baseUrls.any { isMixedText(it) }) return true
+        return false
+    }
+}
+
 @Serializable
 data class UserRepo(val url: String, val name: String, val fingerprint: String, val iconUrl: String? = null)
 
 @Serializable
-data class UserSource(val id: String, val name: String, val lang: String)
+data class UserSource(
+    val id: String,
+    val name: String,
+    val lang: String,
+    val baseUrl: String = "",
+    val supportsLatest: Boolean = true,
+)
 
 /** إصدار سابق محفوظ في مخزن الجهاز (Last Known Good): يُرجع إليه إن تعطّل الحالي. */
 @Serializable
@@ -305,10 +367,18 @@ data class UserExtension(
     /** Repository image metadata retained independently of runtime source preparation. */
     val iconUrl: String? = null,
     val enabled: Boolean = true,
+    val mixed: Boolean = false,
 ) {
+    fun isMixedContent(extraUrls: List<String?> = emptyList()): Boolean =
+        nsfw || mixed || NativeSourcePolicy.isMixedExtension(
+            pkg = pkg,
+            name = name,
+            baseUrls = sources.map { it.baseUrl } + extraUrls,
+        )
+
     fun spec(): SourceSpec = SourceSpec(
         label = name, pkg = pkg, expectedLib = lib, apkUrl = apkUrl, sha256 = sha256, versionName = versionName,
-        warning = if (nsfw) ContentWarning.MIXED else ContentWarning.SAFE,
+        warning = if (isMixedContent()) ContentWarning.MIXED else ContentWarning.SAFE,
         arabicSourceIds = sources.map { it.id }.toSet(), arabicSourceNames = sources.map { it.name },
     )
 
@@ -330,7 +400,7 @@ data class UserExtension(
     /** يصير الإصدار [next] هو الحالي، ويبقى هذا آخر سليم قبله، وتُرحَّل معرّفات المصادر التي تغيّرت. */
     fun upgradedTo(next: UserExtension): UserExtension {
         val keepPrev = if (next.sha256.equals(sha256, ignoreCase = true)) previous else asVersion()
-        return next.copy(previous = keepPrev, aliases = aliases + sourceAliases(sources, next.sources), iconUrl = next.iconUrl ?: iconUrl, enabled = enabled)
+        return next.copy(previous = keepPrev, aliases = aliases + sourceAliases(sources, next.sources), iconUrl = next.iconUrl ?: iconUrl, enabled = enabled, mixed = next.mixed || mixed)
     }
 
     /** الرجوع لآخر سليم: يصير هو الحالي بمصادره، ومعرّفات الإصدار المتعطّل تُرحَّل إليه. */

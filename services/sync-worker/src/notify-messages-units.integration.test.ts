@@ -82,41 +82,13 @@ describe('majlis message notifications', () => {
 });
 
 describe('new chapters of a favorite', () => {
-  it('notify only who has the work in favorites, never for the baseline, and grow the range while unread', async () => {
+  // قرار المالك (3 ديسمبر 2026): «جديد المفضلة» يظهر في الموجز على الجهاز (apps/web/lib/digest.js)، لا إشعارًا من الخادم
+  it('the server writes no notification for them, whoever has the work in favorites', async () => {
     const { env } = testEnv();
     await op(env, C, 'favorite.set', { seriesRef: 'ext:solo leveling', seriesTitle: 'Solo Leveling', coverUrl: null, member: true });
     await observe(env, OWNER, Array.from({ length: 100 }, (_, i) => i + 1));
-    expect(await notes(env, C, 'NEW_UNIT')).toHaveLength(0);
-
     expect((await observe(env, OWNER, [101, 102])).created).toBe(2);
-    const [first] = await notes(env, C, 'NEW_UNIT');
-    expect(first).toMatchObject({ series_ref: 'ext:solo leveling', link: 'vantara://series/ext%3Asolo%20leveling', read: 0 });
-    expect(body(first)).toMatchObject({ t: 'Solo Leveling', k: 'chapter', a: 101, b: 102, c: 'https://img.test/sl.jpg' });
-    expect(text(first)).toBe('نزلت الفصول 101–102 من Solo Leveling');
-    expect(await notes(env, B, 'NEW_UNIT')).toHaveLength(0);
-    expect(await notes(env, OWNER, 'NEW_UNIT')).toHaveLength(0);
-
-    await observe(env, OWNER, [103]);
-    const grown = (await notes(env, C, 'NEW_UNIT'))[0];
-    expect(body(grown)).toMatchObject({ a: 101, b: 103 });
-    expect(text(grown)).toBe('نزلت الفصول 101–103 من Solo Leveling');
-
-    // بعد القراءة: إشعار بالوحدة الجديدة وحدها
-    await op(env, C, 'notification.read', { id: first!['id'] });
-    await observe(env, OWNER, [104]);
-    const [fresh] = await notes(env, C, 'NEW_UNIT');
-    expect(fresh).toMatchObject({ read: 0 });
-    expect(body(fresh)).toMatchObject({ a: 104, b: 104 });
-    expect(text(fresh)).toBe('نزل الفصل 104 من Solo Leveling');
-  });
-
-  it('a work removed from favorites stops notifying', async () => {
-    const { env } = testEnv();
-    await op(env, C, 'favorite.set', { seriesRef: 'ext:solo leveling', seriesTitle: 'Solo Leveling', coverUrl: null, member: true });
-    await op(env, C, 'favorite.set', { seriesRef: 'ext:solo leveling', seriesTitle: 'Solo Leveling', coverUrl: null, member: false });
-    await observe(env, OWNER, [1, 2, 3]);
-    await observe(env, OWNER, [4]);
-    expect(await notes(env, C, 'NEW_UNIT')).toHaveLength(0);
+    for (const who of [C, B, OWNER]) expect(await notes(env, who, 'NEW_UNIT')).toHaveLength(0);
   });
 });
 
@@ -161,5 +133,24 @@ describe('phone check-in token (no session, notifications only)', () => {
     await op(env, OWNER, 'settings.patch', { fields: { notifications: { popups: true, kinds: { MESSAGE: false } } } });
     await op(env, B, 'majlis.send', { kind: 'text', body: 'مطفأ' });
     expect(((await (await withToken(env, token, '/v1/notify/pending')).json()) as { items: unknown[] }).items).toHaveLength(0);
+  });
+});
+
+describe('shared timeline budget', () => {
+  it('one member cannot flood everyone\'s timeline: past the daily budget of new events, reports are refused', async () => {
+    const { env } = testEnv();
+    const day = Date.now() - 3_600_000;
+    const works = Array.from({ length: 100 }, (_, w) => ({
+      work: `ext:spam ${w}`, section: 'manga', kind: 'chapter', title: `Spam ${w}`, source: { s: 'x', u: `/s/${w}` },
+      units: Array.from({ length: 6 }, (_, n) => ({ number: n + 1, publishedAt: day - n })),
+    }));
+    const first = await call(env, B, '/v1/updates/observe', { method: 'POST', body: JSON.stringify({ works }) });
+    expect(first.status).toBe(200);
+    const more = [{ ...works[0], work: 'ext:spam more', units: [{ number: 1, publishedAt: day }] }];
+    const second = await call(env, B, '/v1/updates/observe', { method: 'POST', body: JSON.stringify({ works: more }) });
+    expect(second.status).toBe(429);
+    // another member's budget is their own
+    const other = await call(env, C, '/v1/updates/observe', { method: 'POST', body: JSON.stringify({ works: more }) });
+    expect(other.status).toBe(200);
   });
 });

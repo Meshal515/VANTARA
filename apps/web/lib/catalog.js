@@ -141,11 +141,36 @@ const meaningful = (normalized) => {
   return words.filter((w, i) => w && (!FILLER.has(w) || (w === 's' && i === words.length - 1 && i > 0)));
 };
 
+const SEQUEL_KEYWORD_RE = /\b(?:ragnarok|gaiden|spinoff|spin-off|side\s+story|after\s+story|next\s+generation|next\s+generations|shippuden|sequel|remake|zero|re|part|season|cour|act)\b|(?:الجزء|الموسم|قصة\s+جانبية|تكملة)/giu;
+const EDITION_NUMBER_RE = /(?:^|[\s:\-–—(])(?:(?:part|season|s|vol|act|الجزء|الموسم)\s*)?(\d+|ii|iii|iv|v|vi)(?:$|[\s)\-–—:])/giu;
+
+function editionMarkers(raw) {
+  const s = foldDigits(String(raw ?? '').normalize('NFKC')).toLowerCase();
+  const keywords = new Set((s.match(SEQUEL_KEYWORD_RE) ?? []).map((k) => k.replace(/\s+/g, ' ').trim()));
+  const nums = new Set();
+  for (const m of s.matchAll(EDITION_NUMBER_RE)) {
+    const tok = (m[1] ?? '').trim();
+    if (tok && tok !== '1') nums.add(tok);
+  }
+  return { keywords, nums };
+}
+
+function hasSequelOrEditionConflict(a, b) {
+  const ma = editionMarkers(a);
+  const mb = editionMarkers(b);
+  if (ma.keywords.size !== mb.keywords.size) return true;
+  for (const k of ma.keywords) if (!mb.keywords.has(k)) return true;
+  if (ma.nums.size !== mb.nums.size) return true;
+  for (const n of ma.nums) if (!mb.nums.has(n)) return true;
+  return false;
+}
+
 export function titlesMatch(a, b) {
 	const na = normalizeTitle(a);
 	const nb = normalizeTitle(b);
 	if (!na || !nb) return false;
 	if (na === nb) return true;
+	if (hasSequelOrEditionConflict(a, b)) return false;
 	if (na.replace(/\s+/g, '') === nb.replace(/\s+/g, '')) return true;
 	const wa = meaningful(na);
 	const wb = meaningful(nb);

@@ -10,20 +10,26 @@
  */
 
 import { downloads } from '../lib/downloads/index.js';
-import { ACTIVE_STATES, ERROR_LABEL, STATES, STATE_LABEL, countText, localCinemaSeasons, localWork, matchesNumberList, numberLabel, onDeviceWorks, parseNumberList, pickUnits, queueSummary, sameWork, setWorkGroup, unitLabel } from '../lib/downloads/model.js';
+import { ACTIVE_STATES, ERROR_LABEL, STATES, STATE_LABEL, countText, localCinemaSeasons, localWork, numberLabel, onDeviceWorks, queueSummary, setWorkGroup, unitLabel } from '../lib/downloads/model.js';
 import { canonicalRefOf } from '../lib/manga-alias-store.js';
 // مرجعا العمل الواحد بعد الدمج بطاقة واحدة في «على الجهاز» (DLX1)
 setWorkGroup((ref) => (String(ref).startsWith('ext:') ? canonicalRefOf(ref) : ref));
 import { PARALLEL_CHOICES } from '../lib/downloads/manager.js';
-import { artDataUrl, artUrl, dropWorkArt, durableUrl, saveWorkArt, withoutLocalUrls } from '../lib/downloads/art.js';
+import { artUrl, withoutLocalUrls } from '../lib/downloads/art.js';
 import { createLocalMangaEngine, localRows } from '../lib/downloads/local-reader.js';
 import { isFiller } from './works.js';
 import { createStorageView } from './storage-view.js';
-import { etaSeconds, formatBytes, formatEta, formatProgressBytes, formatSpeed, progressRatio } from '../lib/downloads/units.js';
+import { formatBytes, formatSpeed, progressRatio } from '../lib/downloads/units.js';
 import { glyph } from './icons.js';
 import { parseRelease } from '../addons/release-info.js';
 import { isTorrentRoute } from '../lib/route-family.js';
-import { tagWork } from '../lib/removed-works.js';
+import { createDownloadsPage } from './downloads/page.js';
+import { createDownloadsActive } from './downloads/active.js';
+import { createDownloadsOnDevice } from './downloads/on-device.js';
+import { createDownloadsWorkLink } from './downloads/work-link.js';
+import { createDownloadsDelete } from './downloads/delete.js';
+import { createDownloadsDetails } from './downloads/details.js';
+import { createDownloadsManage } from './downloads/manage.js';
 
 const SECTION_LABEL = { all: 'الكل', anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' };
 const SORTS = ['recent', 'size', 'name'];
@@ -88,16 +94,26 @@ export function createDownloadsUI(deps) {
     render();
   }
 
-  function subscribe() {
-    if (view.off || !ctx) return;
-    view.off = ctx.manager.subscribe((e) => {
-      if (e.type === 'progress' || e.type === 'change') {
-        view.dirty.add(e.id);
-        if (e.type === 'change') view.listDirty = view.listDirty || e.item?.state === STATES.ready || !view.rows.has(e.id);
-      } else view.listDirty = true;
-      schedule();
-    });
+  // Moved to downloads/page.js (7 declarations; 3 stateful statements stay here in order). Created lazily.
+  var downloadsPageSection$;
+  function downloadsPageSection() {
+    return (downloadsPageSection$ ??= createDownloadsPage({
+      get view() { return view; },
+      get ctx() { return ctx; },
+      get paintEntry() { return paintEntry; },
+      get deps() { return deps; },
+      get updateRow() { return updateRow; },
+      get paintSummary() { return paintSummary; },
+      get q() { return q; },
+      get selectBar() { return selectBar; },
+      get queueView() { return queueView; },
+      get deviceView() { return deviceView; },
+      get el() { return el; },
+      get SECTION_LABEL() { return SECTION_LABEL; },
+    }));
   }
+  function render() { return downloadsPageSection().render.apply(this, arguments); }
+  function subscribe() { return downloadsPageSection().subscribe.apply(this, arguments); }
 
   /** تُنادى عند مغادرة الصفحة: الاشتراك يُلغى، والتنزيلات تكمل في الخلفية. */
   function leave() {
@@ -106,94 +122,7 @@ export function createDownloadsUI(deps) {
     if (view.frame) cancelAnimationFrame(view.frame);
     view.frame = 0;
   }
-
-  function schedule() {
-    if (view.frame) return;
-    view.frame = requestAnimationFrame(() => {
-      view.frame = 0;
-      paintEntry();
-      if (deps.currentPage?.() !== 'downloads') return;
-      if (view.listDirty) {
-        view.listDirty = false;
-        view.dirty.clear();
-        return render({ keepScroll: true });
-      }
-      for (const id of view.dirty) updateRow(id);
-      view.dirty.clear();
-      paintSummary();
-    });
-  }
-
-  function host() {
-    return q('downloadsBody');
-  }
-
-  function render({ keepScroll = false } = {}) {
-    const box = host();
-    if (!box || !ctx) return;
-    const page = q('downloads');
-    if (!keepScroll && page) view.scroll[view.tab === 'queue' ? 'device' : 'queue'] = page.scrollTop;
-    const items = ctx.manager.list();
-    const pending = items.filter((i) => i.state !== STATES.ready);
-    const nodes = [tabs(pending.length), filters(items)];
-    if (!ctx.caps.video) nodes.push(note('على هذا الجهاز تُنزَّل فصول المانجا فقط. تنزيل الحلقات والأفلام في تطبيق Android وويندوز.'));
-    if (view.select && view.select.scope !== view.tab) view.select = null;
-    if (view.select) nodes.push(selectBar(items));
-    if (view.tab === 'queue') nodes.push(queueView(pending));
-    else nodes.push(deviceView(items));
-    box.replaceChildren(...nodes);
-    // الشريط يُبنى فارغًا: يُملأ الآن لا عند أول تقدّم (كان زر «إيقاف الكل» يظهر بيضويًا فارغًا)
-    paintSummary();
-    if (page && !keepScroll) page.scrollTop = view.scroll[view.tab] ?? 0;
-  }
-
-  function note(text) {
-    const p = el('p', 'dl-note', text);
-    return p;
-  }
-
-  function tabs(pendingCount) {
-    const bar = el('div', 'segmented library-tabs dl-tabs');
-    bar.setAttribute('role', 'tablist');
-    for (const [k, label, n] of [['queue', 'جاري التحميل', pendingCount], ['device', 'على الجهاز', 0]]) {
-      const b = el('button', `library-tab${view.tab === k ? ' active' : ''}`, label);
-      b.type = 'button';
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(view.tab === k));
-      if (n) b.append(el('b', null, String(n)));
-      b.onclick = () => {
-        if (view.tab === k) return;
-        const page = q('downloads');
-        if (page) view.scroll[view.tab] = page.scrollTop;
-        view.tab = k;
-        view.select = null;
-        render({ keepScroll: true });
-        if (page) page.scrollTop = view.scroll[k] ?? 0;
-      };
-      bar.append(b);
-    }
-    return bar;
-  }
-
-  /** فلاتر الأقسام: الموجود فعلًا في التنزيلات وما يدعمه الجهاز، لا خيارات وهمية. */
-  function filters(items) {
-    const present = new Set(items.map((i) => i.section));
-    const supported = ctx.caps.video ? ['anime', 'manga', 'cinema'] : ['manga'];
-    const list = ['all', ...supported.filter((s) => present.has(s))];
-    const wrap = el('div', 'dl-filters');
-    if (list.length <= 2) return wrap;
-    for (const k of list) {
-      const b = el('button', `dl-chip${view.filter === k ? ' is-on' : ''}`, SECTION_LABEL[k]);
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(view.filter === k));
-      b.onclick = () => {
-        view.filter = k;
-        render({ keepScroll: true });
-      };
-      wrap.append(b);
-    }
-    return wrap;
-  }
+  // ‹2› downloads/page.js: declarations that were here moved with the section above
 
   const visible = (i) => view.filter === 'all' || i.section === view.filter;
 
@@ -215,30 +144,25 @@ export function createDownloadsUI(deps) {
     return wrap;
   }
 
-  function summaryBar() {
-    const bar = el('div', 'dl-summary');
-    bar.id = 'dlSummary';
-    const text = el('span', 'dl-summary-text');
-    const btn = el('button', 'dl-summary-btn');
-    btn.type = 'button';
-    btn.onclick = () => {
-      const s = ctx.manager.summary();
-      if (s.active + s.waiting > 0) ctx.manager.pauseAll();
-      else ctx.manager.resumeAll();
-    };
-    const settings = el('button', 'icon-btn dl-summary-settings');
-    settings.type = 'button';
-    settings.setAttribute('aria-label', 'إعدادات التحميل');
-    settings.innerHTML = glyph('sliders', { size: 20 });
-    settings.onclick = () => openSettings();
-    const more = el('button', 'icon-btn dl-summary-more');
-    more.type = 'button';
-    more.setAttribute('aria-label', 'إدارة التحميلات');
-    more.innerHTML = glyph('more', { size: 20 });
-    more.onclick = () => openQueueManage();
-    bar.append(text, btn, more, settings);
-    return bar;
+  // Moved to downloads/active.js (6 declarations; 3 stateful statements stay here in order). Created lazily.
+  var downloadsActiveSection$;
+  function downloadsActiveSection() {
+    return (downloadsActiveSection$ ??= createDownloadsActive({
+      get el() { return el; },
+      get ctx() { return ctx; },
+      get openSettings() { return openSettings; },
+      get openQueueManage() { return openQueueManage; },
+      get openInfo() { return openInfo; },
+      get selectable() { return selectable; },
+      get view() { return view; },
+      get updateRow() { return updateRow; },
+      get ltr() { return ltr; },
+    }));
   }
+  function metaLine() { return downloadsActiveSection().metaLine.apply(this, arguments); }
+  function row() { return downloadsActiveSection().row.apply(this, arguments); }
+  function summaryBar() { return downloadsActiveSection().summaryBar.apply(this, arguments); }
+  function trackList() { return downloadsActiveSection().trackList.apply(this, arguments); }
 
   function paintSummary() {
     const bar = q('dlSummary');
@@ -258,61 +182,7 @@ export function createDownloadsUI(deps) {
     btn.innerHTML = `${glyph(running ? 'pause' : 'play', { size: 16 })}<span>${running ? 'إيقاف الكل' : 'استئناف الكل'}</span>`;
     btn.hidden = !running && !s.paused;
   }
-
-  function thumb(item) {
-    const t = el('span', 'dl-thumb');
-    if (item.work.color) t.style.setProperty('--work-color', item.work.color);
-    const img = el('img');
-    img.alt = '';
-    img.decoding = 'async';
-    // لا loading=lazy مع إخفاء: المتصفح لا يحمّل صورة كسولة مخفية أبدًا (كان الغلاف لا يظهر في الصف)
-    img.onload = () => img.classList.add('is-loaded');
-    t.append(img);
-    void artUrl(ctx.store, item.work.ref, 'cover').then((u) => {
-      const src = u ?? (navigator.onLine !== false ? item.work.cover : null);
-      if (src) img.src = src;
-    });
-    return t;
-  }
-
-  function row(item) {
-    const r = el('div', 'dl-row');
-    r.dataset.id = item.id;
-    r.dataset.section = item.section;
-    const main = el('div', 'dl-main');
-    const title = el('b', 'dl-title', item.work.title);
-    title.dir = 'auto';
-    const unit = el('span', 'dl-unit');
-    const bar = el('div', 'dl-bar');
-    bar.setAttribute('role', 'progressbar');
-    bar.setAttribute('aria-label', `${item.work.title} — ${unitLabel(item)}`);
-    const fill = el('i');
-    bar.append(fill);
-    const meta = el('div', 'dl-meta');
-    main.append(title, unit, bar, meta);
-    const ctl = el('button', 'dl-ctl');
-    ctl.type = 'button';
-    ctl.onclick = (e) => {
-      e.stopPropagation();
-      const cur = ctx.manager.get(item.id);
-      if (!cur) return;
-      if (cur.state === STATES.paused || cur.state === STATES.failed || cur.state === STATES.noSpace) ctx.manager.resume(cur.id);
-      else ctx.manager.pause(cur.id);
-    };
-    const info = el('button', 'dl-info');
-    info.type = 'button';
-    info.setAttribute('aria-label', 'تفاصيل التنزيل');
-    info.innerHTML = glyph('info', { size: 20 });
-    info.onclick = (e) => {
-      e.stopPropagation();
-      openInfo(item.id);
-    };
-    r.append(thumb(item), main, ctl, info);
-    selectable(r, 'queue', item.id, () => openInfo(item.id));
-    view.rows.set(item.id, { r, unit, bar, fill, meta, ctl, last: '' });
-    updateRow(item.id);
-    return r;
-  }
+  // ‹2› downloads/active.js: declarations that were here moved with the section above
 
   function updateRow(id) {
     const refs = view.rows.get(id);
@@ -346,90 +216,7 @@ export function createDownloadsUI(deps) {
       refs.ctl.setAttribute('aria-label', label);
     }
   }
-
-  /**
-   * المسارات بأسمائها: «العربية · OpenSubtitles» لا «ar، ar، ar». المتكرر يُجمع بعدده («العربية · Subsource ×3»).
-   */
-  function trackList(list, unsaved) {
-    if (!list?.length) return null;
-    let names;
-    try { names = new Intl.DisplayNames(['ar'], { type: 'language' }); } catch { names = null; }
-    const lang = (code) => {
-      const c = String(code ?? '').trim();
-      const tag = { ara: 'ar', arabic: 'ar', eng: 'en', english: 'en' }[c.toLowerCase()] ?? c;
-      try { return (tag && /^[a-z]{2,3}(-[a-z0-9]+)?$/i.test(tag) && names?.of(tag)) || c || 'غير محددة'; } catch { return c || 'غير محددة'; }
-    };
-    const counts = new Map();
-    for (const t of list) {
-      const x = typeof t === 'string' ? { lang: t } : t;
-      const text = `${lang(x.lang)}${x.label ? ` · ${x.label}` : ''}${x.saved === false ? ` (${unsaved})` : ''}`;
-      counts.set(text, (counts.get(text) ?? 0) + 1);
-    }
-    return [...counts].map(([text, n]) => (n > 1 ? `${text} ×${n}` : text)).join('، ');
-  }
-
-  /** السبب التقني مقروءًا: رموز HTTP بمعناها، ولا تكرار لما قاله العنوان. */
-  function failureDetail(error, label) {
-    const raw = String(error?.message ?? '').trim();
-    if (!raw || raw === label) return null;
-    // رسائل المتصفح العامة («Failed to fetch») لا تضيف لـ«انقطع الاتصال» شيئًا
-    if (/^(?:TypeError:\s*)?(?:Failed to fetch|NetworkError\b|Load failed|network error|aborted)/i.test(raw)) return null;
-    const http = /HTTP (\d{3})/.exec(raw)?.[1];
-    const meaning = { 400: 'طلب مرفوض من الخادم', 401: 'الخادم يطلب تسجيل دخول', 403: 'الخادم منع الوصول (حماية أو رابط منتهي)', 404: 'الملف غير موجود عند المصدر', 405: 'الخادم لا يقبل هذا النوع من الطلبات', 410: 'الرابط حُذف أو انتهى', 429: 'كثرة طلبات — الخادم يطلب التمهّل', 451: 'المحتوى محجوب قانونيًا في هذه المنطقة' }[http];
-    // الرمز وحدة واحدة باتجاهها (LRI…PDI) ومسافة لا تنكسر: لا «(HTTP» في سطر و«404)» في آخر
-    const text = meaning && !raw.includes(meaning) ? `${meaning} · \u2066HTTP\u00a0${http}\u2069` : raw;
-    return text.length > 120 ? `${text.slice(0, 117)}…` : text;
-  }
-
-  function metaLine(item, ratio) {
-    const out = [];
-    if (item.state === STATES.failed || item.state === STATES.noSpace) {
-      const label = item.state === STATES.noSpace ? STATE_LABEL.no_space : ERROR_LABEL[item.error?.code] ?? ERROR_LABEL.UNKNOWN;
-      out.push(el('span', 'dl-state is-bad', label));
-      // السبب الفعلي تحت العنوان («الملف غير موجود عند المصدر (HTTP 404)»)، لا «المصدر رفض الطلب» وحده
-      const why = failureDetail(item.error, label);
-      if (why) {
-        const d = el('span', 'dl-why', why);
-        // سبب عربي فيه «HTTP 404»: اتجاه ثابت من اليمين، فلا تنقلب الأقواس والرقم
-        d.dir = /^[\u0600-\u06FF]/.test(why) ? 'rtl' : 'auto';
-        out.push(el('span', 'dl-break'), d);
-      }
-      return out;
-    }
-    if (item.state !== STATES.downloading) out.push(el('span', `dl-state${item.state === STATES.reconnecting ? ' is-warn' : ''}`, STATE_LABEL[item.state] ?? item.state));
-    // «يجهّز المصدر» لا يبقى صامتًا: كم سيرفرًا جاهزًا وكم يُفحص، أو أنه يفحص الملف
-    if (item.state === STATES.resolving && item.stage) {
-      const st = el('span', 'dl-stage', item.stage);
-      st.dir = 'auto';
-      out.push(st);
-    }
-    if (item.state === STATES.reconnecting && item.error?.message) {
-      const why = failureDetail(item.error, null);
-      if (why) out.push(el('span', 'dl-break'), Object.assign(el('span', 'dl-why', why), { dir: /^[\u0600-\u06FF]/.test(why) ? 'rtl' : 'auto' }));
-    }
-    if (item.kind === 'manga') {
-      if (item.pagesTotal) out.push(ltr(el, `${item.pages ?? 0}/${item.pagesTotal}`), el('span', null, 'صفحة'));
-    } else if (item.bytes > 0 || item.total > 0) out.push(ltr(el, formatProgressBytes(item.bytes, item.total)));
-    if (ratio != null && item.state === STATES.downloading) out.push(ltr(el, `${Math.floor(ratio * 100)}%`, 'dl-pct'));
-    if (item.state === STATES.downloading) {
-      // سطر ثانٍ للسرعة والوقت: لا نقطة فاصلة معلّقة في أول السطر حين يلتف
-      out.push(el('span', 'dl-break'));
-      const speed = formatSpeed(item.speed);
-      if (speed) out.push(ltr(el, speed, 'dl-speed'));
-      if (item.torrent) out.push(el('span', null, `${item.torrent.peers} ${item.torrent.peers === 1 ? 'مشارك' : 'مشاركين'}`));
-      const eta = item.kind === 'manga' ? null : formatEta(etaSeconds({ done: item.bytes, total: item.total, rate: item.speed, stable: item.stable }));
-      if (eta) out.push(el('span', 'dl-eta', `متبقٍ ${eta.replace(/^نحو /, 'نحو ')}`));
-    }
-    // فاصل هادئ بين الأجزاء
-    const joined = [];
-    out.forEach((n, i) => {
-      const prev = out[i - 1];
-      if (i && n.textContent !== 'صفحة' && !n.classList.contains('dl-break') && !prev?.classList.contains('dl-break')) joined.push(el('span', 'dl-dot', '·'));
-      joined.push(n);
-    });
-    if (joined.at(-1)?.classList.contains('dl-break')) joined.pop();
-    return joined;
-  }
+  // ‹3› downloads/active.js: declarations that were here moved with the section above
 
   // ───────────── على الجهاز ─────────────
 
@@ -464,95 +251,20 @@ export function createDownloadsUI(deps) {
     return wrap;
   }
 
-  /** مسار الجلب الأصلي للصور التي يرفض WebView قراءتها مباشرة. */
-  function localArt(work) {
-    return async (src) => (await import('./covers.js')).nativeCover(src, work.coverSource ?? null);
+  // Moved to downloads/on-device.js (6 declarations; 1 stateful statements stay here in order). Created lazily.
+  var downloadsOnDeviceSection$;
+  function downloadsOnDeviceSection() {
+    return (downloadsOnDeviceSection$ ??= createDownloadsOnDevice({
+      get el() { return el; },
+      get ctx() { return ctx; },
+      get selectable() { return selectable; },
+      get openWork() { return openWork; },
+      get storage() { return storage; },
+    }));
   }
-
-  function cinemaArt(seasons, keys) {
-    const images = {};
-    for (const s of seasons ?? []) {
-      const episodes = (s.episodes ?? []).filter((e) => keys.has(`s${s.n}e${e.n}`));
-      if (!episodes.length) continue;
-      if (s.poster) images[`season-s${s.n}`] = s.poster;
-      for (const e of episodes) if (e.thumb ?? e.thumbHd) images[`still-s${s.n}e${e.n}`] = e.thumb ?? e.thumbHd;
-    }
-    return images;
-  }
-
-  /**
-   * لقطات حلقات الأنمي المحمّلة (طلب المالك 20 نوفمبر: «يحمل ما يحتاج مثل صورة الحلقة مع كل تحميل»): كالسينما،
-   * فتظهر صفوف الحلقات بصورها بلا إنترنت. المصدر بترتيب صفحة الأنمي نفسها (metahub ثم AniList ثم ani.zip).
-   */
-  async function animeArt(work, snapshot, numbers) {
-    const images = {};
-    const nums = [...numbers].map(Number).filter((n) => Number.isFinite(n) && n > 0);
-    if (!nums.length) return images;
-    const { loadAnimeArt, loadHdStills } = await import('../lib/anime-art.js');
-    const id = String(work?.ref ?? '').replace(/^anime:/, '');
-    const art = await loadAnimeArt(id).catch(() => null);
-    const hd = art ? await loadHdStills(art).catch(() => ({})) : {};
-    for (const n of nums) {
-      const src = hd?.[String(n)]?.mid ?? snapshot?.thumbs?.[n]?.thumbnail ?? art?.episodes?.[String(n)]?.image ?? null;
-      if (src) images[`still-e${n}`] = src;
-    }
-    return images;
-  }
-  /** فن العمل وصور وحداته معًا، بلا انتظار من الواجهة (الشبكة قد تأخذ ثوانٍ). */
-  function saveDownloadArt(store, work, section, snapshot, items) {
-    void (async () => {
-      const extras = section === 'cinema' ? cinemaArt(snapshot?.seasons, new Set(items.map((i) => i.unit.key)))
-        : section === 'anime' ? await animeArt(work, snapshot, new Set(items.map((i) => i.unit.number ?? 1))).catch(() => ({}))
-          : {};
-      await saveWorkArt(store, work, { local: localArt(work), extras });
-    })().catch(() => {});
-  }
-
-  function workCard(w) {
-    const a = tagWork(el('article', 'work-card dl-card'), w.ref, w.work?.ref, w.work?.id);
-    a.tabIndex = 0;
-    a.setAttribute('role', 'link');
-    a.setAttribute('aria-label', `${w.work.title} — ${countText(w.kind, w.count)} على الجهاز`);
-    const frame = el('div', 'work-card-frame');
-    const p = el('div', 'poster');
-    if (w.work.color) p.style.background = `color-mix(in srgb, ${w.work.color} 40%, var(--surface-2))`;
-    frame.append(p);
-    const img = el('img');
-    img.alt = '';
-    img.decoding = 'async';
-    void artUrl(ctx.store, w.ref, 'cover').then(async (u) => {
-      // تنزيل حُفظ بلا غلاف (أغلفة المانجا قبل الإصلاح): يُستكمل مرة بمحرّك المصدر ثم يُعرض من الجهاز
-      if (!u && navigator.onLine !== false && w.work.cover) {
-        await saveWorkArt(ctx.store, w.work, { local: localArt(w.work) });
-        u = await artUrl(ctx.store, w.ref, 'cover');
-      }
-      const src = u ?? (navigator.onLine !== false ? w.work.cover : null);
-      if (!src) return;
-      img.src = src;
-      p.append(img);
-    });
-    const t = el('div', 'work-title', w.work.title);
-    t.dir = 'auto';
-    const m = el('div', 'work-meta', countText(w.kind, w.count));
-    a.append(frame, t, m);
-    selectable(a, 'device', w.ref, () => openWork(w.ref));
-    a.onkeydown = (e) => { if (e.key === 'Enter') a.click(); };
-    return a;
-  }
-
-  function empty(icon, title, hint) {
-    const box = el('div', 'dl-empty');
-    box.innerHTML = `<span class="dl-empty-icon">${glyph(icon, { size: 30 })}</span>`;
-    box.append(el('b', null, title), el('p', null, hint));
-    // المساحة لا تتعلق بوجود تنزيلات: الكاش وبقايا البث قد تكون جيجابايتات والقائمة فارغة
-    const space = el('button', 'btn dl-empty-space');
-    space.type = 'button';
-    space.innerHTML = glyph('chart', { size: 16 });
-    space.append(el('span', null, 'إدارة المساحة'));
-    space.onclick = () => void storage.open();
-    box.append(space);
-    return box;
-  }
+  function empty() { return downloadsOnDeviceSection().empty.apply(this, arguments); }
+  function saveDownloadArt() { return downloadsOnDeviceSection().saveDownloadArt.apply(this, arguments); }
+  function workCard() { return downloadsOnDeviceSection().workCard.apply(this, arguments); }
 
   // ───────────── «على الجهاز» ← صفحة العمل الأصلية ─────────────
 
@@ -657,109 +369,35 @@ export function createDownloadsUI(deps) {
     }, { tone: data.section });
   }
 
-  function sheetButton(icon, label, run, danger = false) {
-    const b = el('button', `sheet-item${danger ? ' sheet-item--danger' : ''}`);
-    b.type = 'button';
-    b.innerHTML = glyph(icon);
-    b.append(el('span', null, label));
-    b.onclick = run;
-    return b;
+  // Moved to downloads/work-link.js (2 declarations; 2 stateful statements stay here in order). Created lazily.
+  var downloadsWorkLinkSection$;
+  function downloadsWorkLinkSection() {
+    return (downloadsWorkLinkSection$ ??= createDownloadsWorkLink({
+      get el() { return el; },
+      get toast() { return toast; },
+      get ctx() { return ctx; },
+    }));
   }
+  function playItem() { return downloadsWorkLinkSection().playItem.apply(this, arguments); }
+  function sheetButton() { return downloadsWorkLinkSection().sheetButton.apply(this, arguments); }
 
-  /** تشغيل الحلقة/الفيلم المحفوظ: الملف المحلي وحده، بلا طلب سيرفر. */
-  async function playItem(item, { position } = {}) {
-    if (!item) return toast('هذه الحلقة لم تعد على الجهاز');
-    const native = ctx.caps.video ? (await import('../lib/downloads/index.js')).nativeDownloads() : null;
-    if (!native?.play) return toast('التشغيل من الجهاز يعمل في تطبيق Android وويندوز');
-    // شعار العمل وبنره وغلافه من نسخة التحميل نفسها، ثم الرابط الحقيقي إن وُجد إنترنت: المشغّل يعرض الشعار لا اسم العمل
-    const online = navigator.onLine !== false;
-    const saved = async (kind, fallback) => (await artDataUrl(ctx.store, item.work.ref, kind).catch(() => null)) ?? (online && durableUrl(fallback) ? fallback : null);
-    const [logo, backdrop, poster] = await Promise.all([saved('logo', item.work.logo), saved('banner', item.work.banner), saved('cover', item.work.cover)]);
-    try {
-      await native.play({
-        id: item.id,
-        title: item.work.title,
-        ...(logo ? { logo } : {}),
-        ...(backdrop ? { backdrop } : {}),
-        ...(poster ? { poster } : {}),
-        section: item.section,
-        animeId: String(item.work.ref).split(':').slice(1).join(':'),
-        episode: item.unit.number ?? 1,
-        position: position ?? 0,
-        format: item.kind === 'movie' ? 'MOVIE' : 'SERIES',
-        // التأثير الزجاجي كما يطبّقه الويب: المشغّل الأصلي يلبسه لأزراره
-        ...(globalThis.document?.documentElement?.dataset?.material === 'glass' ? { material: 'glass' } : {}),
-      });
-    } catch (e) {
-      toast(`تعذّر التشغيل: ${e?.message ?? e}`);
-    }
+  // Moved to downloads/delete.js (2 declarations; 0 stateful statements stay here in order). Created lazily.
+  var downloadsDeleteSection$;
+  function downloadsDeleteSection() {
+    return (downloadsDeleteSection$ ??= createDownloadsDelete({
+      get openSheet() { return openSheet; },
+      get el() { return el; },
+      get ltr() { return ltr; },
+      get closeSheet() { return closeSheet; },
+      get ctx() { return ctx; },
+      get view() { return view; },
+      get deps() { return deps; },
+      get openWork() { return openWork; },
+      get toast() { return toast; },
+    }));
   }
-
-  // ───────────── الحذف (بتأكيد) والإلغاء ─────────────
-
-  function confirmDelete(items, { title, all = false, ref = null, after = null }) {
-    const bytes = items.reduce((s, i) => s + (Number(i.storage?.bytes ?? i.bytes) || 0), 0);
-    const kind = items[0]?.kind;
-    openSheet((body) => {
-      body.classList.add('dl-confirm');
-      const h = el('h3', null, title);
-      h.dir = 'auto';
-      const p = el('p', 'dl-confirm-text');
-      p.append(el('span', null, `يُحذف ${countText(kind, items.length)} من هذا الجهاز`));
-      const size = formatBytes(bytes);
-      if (size) p.append(el('span', null, ' ويُحرَّر '), ltr(el, size));
-      p.append(el('span', null, '. حسابك ومكتبتك وتقدّمك لا يتأثرون.'));
-      const row = el('div', 'dl-confirm-actions');
-      const cancel = el('button', 'btn', 'إبقاء');
-      cancel.type = 'button';
-      cancel.onclick = () => closeSheet();
-      const del = el('button', 'btn btn-danger', 'حذف');
-      del.type = 'button';
-      del.onclick = async () => {
-        del.disabled = true;
-        const freed = await ctx.manager.remove(items.map((i) => i.id));
-        if (all && ref) await dropWorkArt(ctx.store, ref);
-        else if (ref == null) {
-          // كل عمل لم يبقَ منه شيء على الجهاز: يُحذف فنه المحفوظ أيضًا
-          for (const r of new Set(items.map((i) => i.work.ref))) if (!ctx.manager.list().some((i) => i.work.ref === r)) await dropWorkArt(ctx.store, r);
-        }
-        closeSheet();
-        after?.();
-        // الصفحة الأصلية مفتوحة من الجهاز: تُعاد بما بقي، أو يُرجع منها إن لم يبق شيء
-        const ref0 = items[0]?.work.ref;
-        if (ref0 && view.localRef === ref0 && ['anime', 'cinema', 'detail'].includes(deps.currentPage?.())) {
-          if (ctx.manager.list().some((i) => i.work.ref === ref0 && i.state === STATES.ready)) void openWork(ref0);
-          else deps.goBack?.();
-        }
-        const f = formatBytes(freed);
-        toast(f ? `حُذف وتحرّر ${f}` : 'حُذف من الجهاز');
-      };
-      row.append(cancel, del);
-      body.append(h, p, row);
-    }, { tone: items[0]?.section });
-  }
-
-  function confirmCancel(item) {
-    openSheet((body) => {
-      body.classList.add('dl-confirm');
-      body.append(el('h3', null, `إلغاء تنزيل ${unitLabel(item)}`));
-      const p = el('p', 'dl-confirm-text', item.bytes > 0 || item.pages > 0 ? 'يُحذف ما نُزّل منه حتى الآن ويخرج من الطابور. للإبقاء عليه استعمل «إيقاف مؤقت».' : 'يخرج من الطابور.');
-      const row = el('div', 'dl-confirm-actions');
-      const keep = el('button', 'btn', 'تراجع');
-      keep.type = 'button';
-      keep.onclick = () => closeSheet();
-      const go = el('button', 'btn btn-danger', 'إلغاء التنزيل');
-      go.type = 'button';
-      go.onclick = async () => {
-        go.disabled = true;
-        await ctx.manager.cancel(item.id);
-        closeSheet();
-        toast('أُلغي التنزيل');
-      };
-      row.append(keep, go);
-      body.append(p, row);
-    }, { tone: item.section });
-  }
+  function confirmCancel() { return downloadsDeleteSection().confirmCancel.apply(this, arguments); }
+  function confirmDelete() { return downloadsDeleteSection().confirmDelete.apply(this, arguments); }
 
   // ───────────── ⓘ التفاصيل ─────────────
 
@@ -857,7 +495,13 @@ export function createDownloadsUI(deps) {
     }, { tone: item.section });
   }
 
-  const dateText = (ms) => new Date(ms).toLocaleString('ar', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  // Moved to downloads/details.js (1 declarations; 1 stateful statements stay here in order). Created lazily.
+  var downloadsDetailsSection$;
+  function downloadsDetailsSection() {
+    return (downloadsDetailsSection$ ??= createDownloadsDetails({
+    }));
+  }
+  function dateText() { return downloadsDetailsSection().dateText.apply(this, arguments); }
 
   // ───────────── الإعدادات ─────────────
 
@@ -907,13 +551,36 @@ export function createDownloadsUI(deps) {
     });
   }
 
-  /** العناصر المقصودة بالتحديد: الطابور عناصر، و«على الجهاز» كل الجاهز من الأعمال المحددة. */
-  function selectedItems() {
-    if (!view.select || !ctx) return [];
-    const list = ctx.manager.list();
-    if (view.select.scope === 'queue') return list.filter((i) => view.select.ids.has(i.id) && i.state !== STATES.ready);
-    return list.filter((i) => i.state === STATES.ready && [...view.select.ids].some((ref) => sameWork(i.work.ref, ref)));
+  // Moved to downloads/manage.js (7 declarations; 5 stateful statements stay here in order). Created lazily.
+  var downloadsManageSection$;
+  function downloadsManageSection() {
+    return (downloadsManageSection$ ??= createDownloadsManage({
+      get view() { return view; },
+      get ctx() { return ctx; },
+      get openSheet() { return openSheet; },
+      get el() { return el; },
+      get closeSheet() { return closeSheet; },
+      get toast() { return toast; },
+      get ready() { return ready; },
+      get visible() { return visible; },
+      get consumed() { return consumed; },
+      get SECTION_LABEL() { return SECTION_LABEL; },
+      get ltr() { return ltr; },
+      get storageFree() { return storageFree; },
+      get sheetButton() { return sheetButton; },
+      get storage() { return storage; },
+      get render() { return render; },
+      get confirmDelete() { return confirmDelete; },
+      get openSettings() { return openSettings; },
+    }));
   }
+  function confirmCancelMany() { return downloadsManageSection().confirmCancelMany.apply(this, arguments); }
+  function openDeviceManage() { return downloadsManageSection().openDeviceManage.apply(this, arguments); }
+  function selectedItems() { return downloadsManageSection().selectedItems.apply(this, arguments); }
+  function sortWorks() { return downloadsManageSection().sortWorks.apply(this, arguments); }
+  function storageLine() { return downloadsManageSection().storageLine.apply(this, arguments); }
+  function storageView() { return downloadsManageSection().storageView.apply(this, arguments); }
+  function toggleRow() { return downloadsManageSection().toggleRow.apply(this, arguments); }
 
   /** شريط التحديد: العدد، الكل/لا شيء، والأوامر على المحدد. */
   function selectBar(items) {
@@ -962,29 +629,7 @@ export function createDownloadsUI(deps) {
     bar.append(head, actions);
     return bar;
   }
-
-  function confirmCancelMany(items, after) {
-    openSheet((body) => {
-      body.classList.add('dl-confirm');
-      body.append(el('h3', null, `إلغاء ${items.length === 1 ? 'تنزيل واحد' : `${items.length} تنزيلات`}`));
-      const p = el('p', 'dl-confirm-text', 'يُحذف ما نُزّل منها حتى الآن وتخرج من الطابور. للإبقاء عليها استعمل «إيقاف».');
-      const row = el('div', 'dl-confirm-actions');
-      const keep = el('button', 'btn', 'تراجع');
-      keep.type = 'button';
-      keep.onclick = () => closeSheet();
-      const go = el('button', 'btn btn-danger', 'إلغاء التنزيلات');
-      go.type = 'button';
-      go.onclick = async () => {
-        go.disabled = true;
-        const n = await ctx.manager.cancelMany(items.map((i) => i.id));
-        closeSheet();
-        after?.();
-        toast(n === 1 ? 'أُلغي التنزيل' : `أُلغيت ${n} تنزيلات`);
-      };
-      row.append(keep, go);
-      body.append(p, row);
-    });
-  }
+  // ‹2› downloads/manage.js: declarations that were here moved with the section above
 
   /** ⋯ في «جاري التحميل»: أوامر الطابور كله. */
   async function openQueueManage() {
@@ -1005,48 +650,7 @@ export function createDownloadsUI(deps) {
       body.append(sheetButton('sliders', 'إعدادات التحميل', () => { closeSheet(); void openSettings(); }));
     });
   }
-
-  /** ⋯ في «على الجهاز»: المساحة حسب القسم، والتحديد، وحذف المقروء/المشاهد كله. */
-  async function openDeviceManage() {
-    const c = await ready();
-    const ready_ = c.manager.list().filter((i) => i.state === STATES.ready && visible(i));
-    const done = ready_.filter(consumed);
-    const doneBytes = done.reduce((n, i) => n + (Number(i.storage?.bytes ?? i.bytes) || 0), 0);
-    const bySection = new Map();
-    for (const i of ready_) bySection.set(i.section, (bySection.get(i.section) ?? 0) + (Number(i.storage?.bytes ?? i.bytes) || 0));
-    openSheet((body) => {
-      body.classList.add('dl-manage');
-      body.append(el('h3', null, 'ما على الجهاز'));
-      const usage = el('div', 'dl-usage');
-      for (const [sec, bytes] of [...bySection].sort((a, b) => b[1] - a[1])) {
-        const line = el('p', 'dl-usage-row');
-        line.append(el('span', null, SECTION_LABEL[sec] ?? sec), ltr(el, formatBytes(bytes) ?? '0 B'));
-        usage.append(line);
-      }
-      const free = el('p', 'dl-usage-row dl-usage-free');
-      usage.append(free);
-      void storageFree(c).then((f) => { if (f != null && f >= 0) free.append(el('span', null, 'متاح على الجهاز'), ltr(el, formatBytes(f))); });
-      body.append(usage);
-      body.append(sheetButton('chart', 'إدارة المساحة (الكاش والبقايا وكل ما يأخذه التطبيق)', () => { closeSheet(); void storage.open(); }));
-      body.append(sheetButton('check', 'تحديد…', () => { closeSheet(); view.select = { scope: 'device', ids: new Set() }; render({ keepScroll: true }); }));
-      if (done.length) {
-        const b = sheetButton('trash', `حذف كل المقروء والمشاهَد (${done.length})`, () => { closeSheet(); confirmDelete(done, { title: 'حذف المقروء والمشاهَد من الجهاز' }); }, true);
-        const size = formatBytes(doneBytes);
-        if (size) b.append(ltr(el, size, 'trail dl-size'));
-        body.append(b);
-      }
-      body.append(sheetButton('sliders', 'إعدادات التحميل', () => { closeSheet(); void openSettings(); }));
-    });
-  }
-
-  function sortWorks(works) {
-    const list = [...works];
-    if (view.sort === 'size') return list.sort((a, b) => b.bytes - a.bytes);
-    if (view.sort === 'name') return list.sort((a, b) => String(a.work.title ?? '').localeCompare(String(b.work.title ?? ''), 'ar'));
-    return list;
-  }
-
-  const storageView = () => storage;
+  // ‹3› downloads/manage.js: declarations that were here moved with the section above
 
   async function openSettings() {
     const c = await ready();
@@ -1085,50 +689,7 @@ export function createDownloadsUI(deps) {
       void storageLine(c, native).then((nodes) => storage.firstChild.append(...nodes));
     });
   }
-
-  function toggleRow(title, hint, on, change) {
-    const row = el('label', 'dl-setting dl-toggle');
-    const head = el('div', 'dl-setting-head');
-    head.append(el('b', null, title), el('span', null, hint));
-    const input = el('input');
-    input.type = 'checkbox';
-    input.checked = on;
-    input.setAttribute('role', 'switch');
-    input.onchange = () => change(input.checked);
-    const knob = el('span', 'dl-switch');
-    row.append(head, input, knob);
-    return row;
-  }
-
-  async function storageLine(c, native) {
-    const used = c.manager.list().filter((i) => i.state === STATES.ready).reduce((s, i) => s + (Number(i.storage?.bytes ?? i.bytes) || 0), 0);
-    let free = null;
-    let where = c.caps.video ? null : 'مخزن التطبيق على هذا الجهاز';
-    try {
-      if (native?.capabilities) {
-        const cap = await native.capabilities();
-        free = cap.freeBytes;
-        where = cap.location ?? where;
-      } else if (navigator.storage?.estimate) {
-        const est = await navigator.storage.estimate();
-        free = est.quota && est.usage != null ? est.quota - est.usage : null;
-      }
-    } catch {
-      /* المساحة معلومة إضافية */
-    }
-    const out = [el('b', null, 'التخزين')];
-    const line = el('span');
-    line.append(el('span', null, 'التنزيلات '), ltr(el, formatBytes(used) ?? '0 B'));
-    if (free != null && free >= 0) line.append(el('span', null, ' · متاح '), ltr(el, formatBytes(free)));
-    out.push(line);
-    if (where) {
-      const w = el('span', 'dl-where', where);
-      w.dir = 'auto';
-      out.push(w);
-    }
-    if (c.store.kind === 'indexeddb' && !c.store.persistent && !c.caps.video) out.push(el('span', 'dl-where', 'المتصفح لم يمنح تخزينًا دائمًا؛ قد يُخليه عند ضيق المساحة.'));
-    return out;
-  }
+  // ‹4› downloads/manage.js: declarations that were here moved with the section above
 
   // ───────────── ورقة بدء التنزيل ─────────────
 

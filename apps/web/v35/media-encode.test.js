@@ -42,3 +42,13 @@ it('keeps GIF data even when its frames do not carry optional graphic control ex
   const gif = bytes('GIF89a', [1, 0, 1, 0, 0, 0, 0], [0x2c], [0x2c]);
   expect(await prepareRoomAvatar(gif)).toBe(gif);
 });
+
+describe('server and room avatars accept SVG (rasterized on the device)', () => {
+  it('recognizes SVG by type, name or content', async () => {
+    const { isSvgFile } = await import('./media-encode.js');
+    expect(isSvgFile({ type: 'image/svg+xml', name: 'x' })).toBe(true);
+    expect(isSvgFile({ type: '', name: 'logo.SVG' })).toBe(true);
+    expect(isSvgFile({ type: '', name: 'blob' }, '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg">')).toBe(true);
+    expect(isSvgFile({ type: 'image/png', name: 'a.png' }, '\x89PNG')).toBe(false);
+  });
+});

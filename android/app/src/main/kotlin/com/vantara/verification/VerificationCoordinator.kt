@@ -34,6 +34,10 @@ object VerificationCoordinator {
     @Synchronized fun discardSource(sourceId: String) {
         ledger.discardSource(sourceId).forEach { listener?.invoke(it, "discarded", null) }
     }
+    /** عزل الحسابات: تبديل الحساب أو الخروج يسقط جميع طلبات التحقق المعلقة للحساب السابق فورًا. */
+    @Synchronized fun resetForAccountSwitch() {
+        ledger.clearAll().forEach { listener?.invoke(it, "discarded", "account_switched") }
+    }
     @Synchronized fun begin(host: String, cloudstream: Boolean = false): VerificationPending? {
         expire()
         if (ledger.snapshot().none { it.host == host && (it.kind == "cloudstream") == cloudstream }) return null

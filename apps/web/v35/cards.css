@@ -80,15 +80,19 @@
 }
 
 /* صورة محمّل القشرة (mountImage) بلا صنف: تملأ إطار أي بطاقة بالنسبة نفسها، وهيكل التحميل بمقاسه */
-.v35.v35 :is(.uv-art, .uv-rv-art, .uv-door-cv, .ul-art, .ul-recent-art, .us-art, .us-rank-art) > img {
+.v35.v35 :is(.uv-art, .uv-rv-art, .uv-door-cv, .ul-art, .ul-recent-art, .us-art, .us-rank-art, .up-art, .mg-src__cover) > img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-.v35.v35 :is(.uv-art, .uv-rv-art, .uv-door-cv) > :is(.image-loading, .image-fallback) {
+.v35.v35 :is(.uv-art, .uv-rv-art, .uv-door-cv, .up-art, .poster, .mg-src__cover) > :is(.skeleton, .image-loading, .image-fallback) {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 /* مساحة الموحد = مساحة المانجا (ملاحظة المالك: فراغ يمين ويسار): هامش الصفحة نفسه 16px لا هامشان (كان
@@ -107,3 +111,162 @@
 .v35.v35 { --us-g: var(--gutter, 16px); }
 .v35.v35 .ud .us-rank-row { padding: 16px 0; gap: 16px; }
 .v35.v35 .ud .us-rank li + li .us-rank-row { border-top-color: rgba(255, 255, 255, 0.045); }
+
+/* ── أقسام المصادر أسفل «آخر التحديثات» في رئيسية المانجا (بمرجع VANTARA الأصلي فقط) ── */
+.v35 .mg-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-inline: var(--gutter, 16px);
+}
+.v35 .mg-sources__list {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+.v35 .mg-src {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.v35 .mg-src__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.v35 .mg-src__id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+/* الرقم المفرّغ: مطابق لأسلوب .v35 .an-rank في anime.css */
+.v35 .mg-src__rank {
+  flex: none;
+  min-width: 24px;
+  font-family: Inter, 'Vantara Sans', system-ui, sans-serif;
+  font-size: 32px;
+  line-height: 0.82;
+  font-weight: 800;
+  letter-spacing: -1.5px;
+  color: var(--bg);
+  -webkit-text-stroke: 1.5px color-mix(in srgb, var(--text-2) 55%, transparent);
+  text-align: center;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+.v35 .mg-src__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--card-r-sm);
+  object-fit: cover;
+  flex: none;
+  background: var(--surface-2);
+  box-shadow: var(--card-ring);
+}
+.v35 .mg-src__icon--txt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-2);
+}
+.v35 .mg-src__name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* صف أفقي ثابت بـ 4 أغلفة نقية بمقاس 2:3 مقفول */
+.v35 .mg-src__covers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 720px) {
+  .v35 .mg-src__covers {
+    grid-template-columns: repeat(4, minmax(0, 152px));
+    gap: 12px;
+  }
+}
+.v35 .mg-src__cover {
+  position: relative;
+  appearance: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--card-r);
+  overflow: hidden;
+  contain: layout style;
+  background-color: var(--card-sk);
+  box-shadow: var(--card-ring);
+  cursor: pointer;
+  display: block;
+  transition: transform 0.18s var(--card-press);
+}
+.v35 .mg-src__cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--card-ring);
+  pointer-events: none;
+}
+.v35 .mg-src__cover:active {
+  transform: scale(0.97);
+}
+.v35 .mg-src__cover--loading {
+  cursor: default;
+  pointer-events: none;
+}
+/* حالات التحقق / الفراغ / الخطأ في منتصف قسم المصدر وحده (بلا مستطيلات سوداء ولا Skeleton أبدي) */
+.v35 .mg-src__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 22px 12px;
+  text-align: center;
+}
+.v35 .mg-src__state-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.v35 .mg-src__state-btn {
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 20px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.v35 .mg-src__state-btn:active { opacity: 0.75; }
+.v35 .mg-src__state-btn:disabled { opacity: 0.55; cursor: default; }
+
+.v35 .mg-sources__all {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 12px 16px;
+  border-radius: var(--card-r);
+  cursor: pointer;
+  width: 100%;
+}
+.v35 .mg-sources__all:active { opacity: 0.75; }
+

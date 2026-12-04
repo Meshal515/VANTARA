@@ -20,7 +20,7 @@ describe('سياسة المصادر (قرار المالك، 22 نوفمبر)', 
     expect(tierFromId('teamx')).toBe(ARABIC);
     expect(tierFromId(`${P}.all.mangafire@en`)).toBe(MIXED);
     expect(tierFromId(`${P}.all.mangadex@ar`)).toBe(MIXED);
-    expect(tierFromId(`${P}.ar.hizomanga#4177563748162518441`)).toBe(MIXED);
+    expect(tierFromId(`${P}.ar.hizomanga#4177563748162518441`)).toBe(ARABIC);
     expect(tierFromId(`${P}.all.mangadex`)).toBe(MIXED);
     expect(tierFromId(`${P}.en.toonily`)).toBe(BLOCKED);
     expect(tierFromId('')).toBe(MIXED);

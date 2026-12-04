@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { featureSource } from '../test-support/feature-source.js';
 import { describe, expect, it } from 'vitest';
 
 // انحدار: ربط CloudStream بالحساب عند الإقلاع قبل قراءة الجلسة كان يفتح مخزن «local» الفارغ،
 // فتختفي الإضافات المثبتة من الأقسام حتى تُفتح صفحة الإضافات.
 describe('ربط ملف إضافات CloudStream عند الإقلاع', () => {
   it('ينتظر جاهزية الجلسة قبل setProfile', () => {
-    const shell = readFileSync(new URL('./shell.js', import.meta.url), 'utf8');
+    const shell = featureSource(new URL('./shell.js', import.meta.url));
     const boot = shell.slice(shell.indexOf('Plugins?.VantaraRuntime)queueMicrotask'));
     const wait = boot.indexOf('await sync.ready');
     const bind = boot.indexOf("registry.setProfile(sync.user?.userId ?? 'local')");
@@ -15,7 +16,7 @@ describe('ربط ملف إضافات CloudStream عند الإقلاع', () => {
 });
 
 describe('فتح مدير الإضافات (UX06 وUX10)', () => {
-  const body = (() => { const s = readFileSync(new URL('./shell.js', import.meta.url), 'utf8'); const i = s.indexOf('async function openAddons()'); return s.slice(i, s.indexOf('async function openNativeAddonSource', i)); })();
+  const body = (() => { const s = featureSource(new URL('./shell.js', import.meta.url)); const i = s.indexOf('async function openAddons()'); return s.slice(i, s.indexOf('async function openNativeAddonSource', i)); })();
   it('لا انتظار بين آخر فحص للجيل ورسم المدير', () => {
     const render = body.indexOf('addonHubView = renderAddonsHub(');
     const lastGuard = body.lastIndexOf('if(run!==addonViewGeneration', render);

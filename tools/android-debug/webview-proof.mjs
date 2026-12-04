@@ -105,8 +105,8 @@ async function assertNoAutomaticVerification(iteration) {
 try {
   // index.html contains a static .gate before app.js even evaluates. Wait for
   // a live screen so we cannot remove the root while app.js is importing.
-  await waitFor("document.querySelector('#root .gate button,#root .v35,#root .vpin')", 'mounted APK account gate, configuration screen, or Home');
-  proof.startup = await evaluate(`({gate:!!document.querySelector('.gate'),home:!!document.querySelector('.v35'),pin:!!document.querySelector('.vpin')})`);
+  await waitFor("document.querySelector('#root .vwel button,#root .gate button,#root .v35,#root .vpin')", 'mounted APK account gate, configuration screen, or Home');
+  proof.startup = await evaluate(`({welcome:!!document.querySelector('.vwel'),gate:!!document.querySelector('.gate'),home:!!document.querySelector('.v35'),pin:!!document.querySelector('.vpin')})`);
   if(process.env.VANTARA_RUNTIME_DEBUG==='true' && phase!=='baseline') {
     proof.optionalRuntime = await evaluate('Capacitor.Plugins.VantaraRuntime.capabilities()');
     if(proof.optionalRuntime?.cloudstream!==true || proof.optionalRuntime?.platform!=='android')

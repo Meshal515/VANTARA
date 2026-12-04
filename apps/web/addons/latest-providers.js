@@ -13,6 +13,7 @@
  * لا يطلب شيئًا بنفسه عند الإنشاء: الطلب الوحيد الدوري هو `latest(1)`، و`units` للانتشار بعد الكشف فقط.
  */
 import { chapterNumberOf } from '../lib/catalog.js';
+import { isBlockedSource, isLatestSafeSource } from '../lib/source-policy.js';
 
 const LATEST_NAME = /(?:\blatest\b|\brecent|\bnew\b|\bupdated?\b|آخر|اخر|أحدث|احدث|جديد|الحلقات الجديدة|المضاف حديث)/i;
 const hostOf = (v) => { try { return new URL(/^https?:/i.test(String(v)) ? String(v) : `https://${v}`).hostname.toLowerCase(); } catch { return null; } };
@@ -27,21 +28,68 @@ export function pickLatestSection(sections = []) {
     ?? null;
 }
 
-/** محوّلات المانجا: كل مصدر مثبت ومرئي يعلن «الأحدث». */
+/**
+ * مصادر لا تدعم قسم «الأحدث» أصلًا (فحص Neon لـ64 مصدرًا عربيًا SAFE): تُستبعد من نظام التحديثات وحده،
+ * وتبقى متاحة بالكامل للتصفح والبحث وصفحة العمل.
+ */
+const NON_LATEST_SOURCE_SLUGS = new Set([
+  'alkhariqun',
+  'duskoryvile',
+  'eshadow',
+  'eshadows',
+]);
+
+export function isNonLatestSource(source) {
+  if (!source) return true;
+  if (source.supportsLatest === false) return true;
+  const hay = [source.id, source.pkg, source.label, source.name]
+    .filter((v) => typeof v === 'string')
+    .map((v) => v.toLowerCase().replace(/[^a-z0-9]+/g, ''));
+  for (const slug of NON_LATEST_SOURCE_SLUGS) {
+    if (hay.some((h) => h.includes(slug))) return true;
+  }
+  return false;
+}
+
+/** محوّلات المانجا: كل مصدر SAFE (عربي أو إنجليزي) مثبت ومرئي يعلن «الأحدث»؛ MIXED وBLOCKED مستبعدان تمامًا. */
 export function mangaProviders({ engine, sources }) {
-  return (sources ?? []).filter((s) => s?.id && s.supportsLatest !== false && !s.filler).map((s) => ({
-    key: s.id, family: 'manga', section: 'manga', lang: s.lang ?? null, name: s.name ?? s.id, host: hostOf(s.domain ?? s.baseUrl),
+  return (sources ?? []).filter((s) => {
+    if (!s?.id || isNonLatestSource(s)) return false;
+    // علم filler على الإضافات المدمجة القديمة فقط؛ مصادر المستخدم الإنجليزية SAFE تُقبل بالسياسة
+    if (s.filler && !s.user) return false;
+    if (isBlockedSource(s)) return false;
+    if (s.warning != null || s.nsfw != null || s.user) return isLatestSafeSource(s);
+    return true;
+  }).map((s) => ({
+    key: s.id,
+    pkg: s.pkg ?? String(s.id).split('#')[0],
+    family: 'manga',
+    section: 'manga',
+    lang: s.lang ?? null,
+    name: s.label ?? s.name ?? s.id,
+    iconUrl: s.iconUrl ?? s.icon ?? null,
+    baseUrl: s.baseUrl ?? s.domain ?? null,
+    supportsLatest: s.supportsLatest !== false,
+    host: hostOf(s.domain ?? s.baseUrl),
     async latest(page = 1) {
       const out = await engine.latest(s.id, page);
       return {
-        items: (out?.mangas ?? []).filter((m) => m?.url && m?.title).map((m) => ({ ref: m, title: m.title, cover: m.thumbnailUrl ?? m.thumbnail_url ?? null, url: m.url })),
+        items: (out?.mangas ?? []).filter((m) => m?.url && m?.title).map((m) => ({ ref: m, title: m.title, cover: m.thumbnailUrl ?? m.thumbnail_url ?? m.cover ?? null, url: m.url })),
         hasNext: Boolean(out?.hasNextPage),
       };
     },
     async units(ref) {
       // fresh: ويندوز والويب يخزّنان قائمة الفصول 30 دقيقة؛ الكاشف يحتاج الحالية (الطلب لمرشح فعلي فقط)
-      const chapters = await engine.chapters(s.id, ref, { fresh: true });
-      return (chapters ?? []).map((c) => ({ number: chapterNumberOf(c), season: null, ...(Number(c?.dateUpload) > 0 ? { publishedAt: Number(c.dateUpload) } : {}) })).filter((u) => Number.isFinite(u.number) && u.number >= 0); // غير المرقّم (-1) لا ينشئ حدثًا
+      const chapters = typeof engine.chaptersSilent === 'function'
+        ? await engine.chaptersSilent(s.id, ref, { fresh: true })
+        : await engine.chapters(s.id, ref, { fresh: true });
+      return (chapters ?? []).map((c) => {
+        const rawDate = Number(c?.dateUpload);
+        const publishedAt = Number.isFinite(rawDate) && rawDate > 0
+          ? Math.trunc(rawDate >= 1e9 && rawDate < 1e11 ? rawDate * 1000 : rawDate)
+          : null;
+        return { number: chapterNumberOf(c), season: null, ...(publishedAt != null ? { publishedAt } : {}) };
+      }).filter((u) => Number.isFinite(u.number) && u.number >= 0); // غير المرقّم (-1) لا ينشئ حدثًا
     },
   }));
 }

@@ -3,7 +3,7 @@
  * الصفحات نفسه). الخيارات القديمة كلها باقية بمفاتيحها؛ هنا ترتيبها فقط، و«المظهر والتخصيص» كاملة.
  */
 
-import { ACCENTS, BRAND_DEFAULT, glassAvailable, preferenceSaved, readAppearance, stylesOf, workStyleOf } from './appearance.js';
+import { ACCENTS, BRAND_DEFAULT, glassAvailable, preferenceSaved, readAppearance, shellOLED, stylesOf, workStyleOf } from './appearance.js';
 import { modeOf, readStructure, SECTION_ORDER, setUnifyContent, writeStructure } from './experience.js';
 import { homePreview, previewPicture, workPreview } from './look-previews.js';
 
@@ -17,7 +17,11 @@ export const CATEGORIES = Object.freeze([
   { id: 'sync', icon: 'refresh', title: 'المزامنة والنسخ الاحتياطي', sub: 'حالة المزامنة والمزامنة الآن', groups: ['حالة المزامنة'] },
   { id: 'advanced', icon: 'settings', title: 'الإعدادات المتقدمة', sub: 'أدوات Debug والواجهة الأصلية ومنطقة الخطر', groups: ['أدوات Debug', 'الواجهة الأصلية', 'فحص المصادر', 'منطقة الخطر'] },
 ]);
-export const categoryOf = (id) => CATEGORIES.find((c) => c.id === id) ?? null;
+const SUB_PANES = Object.freeze([
+  { id: 'serverManage', icon: 'server', title: 'إدارة الخادم', sub: 'هوية الخادم والدعوات والأعضاء والترحيل', groups: [] },
+  { id: 'trust', icon: 'users', title: 'الاسترداد والثقة', sub: 'أعضاء VANTARA Trust الموثوقون', groups: [] },
+]);
+export const categoryOf = (id) => CATEGORIES.find((c) => c.id === id) ?? SUB_PANES.find((c) => c.id === id) ?? null;
 
 export const SECTION_NAMES = Object.freeze({ manga: 'المانجا', anime: 'الأنمي', cinema: 'السينما' });
 
@@ -203,7 +207,7 @@ export function renderAppearancePane(body, ctx) {
   // ── الخلفية الداكنة الصريحة ──
   head('DISPLAY', 'الخلفية');
   const dark = el('div', 'settings-list');
-  dark.append(toggleRow(ctx, 'moon', 'الخلفية الداكنة الصريحة', 'أسود كامل بدل الداكن. على شاشات OLED يُطفأ البكسل الأسود فيوفّر شيئًا من الطاقة.', look.pureBlack, (on) => saveLook(() => ({ pureBlack: on }))));
+  dark.append(toggleRow(ctx, 'moon', 'الخلفية الداكنة الصريحة', 'أسود كامل بدل الداكن. على شاشات OLED يُطفأ البكسل الأسود فيوفّر شيئًا من الطاقة.', shellOLED(ctx.storage), (on) => saveLook(() => ({ pureBlack: on }))));
   body.append(dark);
 
   // ── المادة (قرار المالك، 21 نوفمبر): «الحالي» الافتراضي، وGlass خيار مستقل. الخطة: docs/audits/GLASS_UI_PLACEMENT.md ──

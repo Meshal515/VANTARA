@@ -1,0 +1,157 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WIZARD_DRAFT_KEY, loadWizardDraft, runCloudflareWizard } from './cloudflare-wizard.js';
+import { listSavedServers } from '../lib/residency.js';
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    map,
+    api: {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k),
+    },
+  };
+}
+
+let storage;
+beforeEach(() => {
+  storage = createMemoryStorage();
+  vi.stubGlobal('localStorage', storage.api);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('استئناف معالج Cloudflare بعد فقدان الأسرار المؤقتة أو إغلاق التطبيق', () => {
+  it.each([0, 2, 7])('يستأنف نفس D1 ونفس Worker مع %i رفض مؤقت لمفتاح التأسيس', async (rejections) => {
+    const cfCalls = { resolve: 0, ensureD1: 0, migrations: 0, deploy: 0, putSecret: 0, deleteSecret: 0 };
+    let workerBootstrapSecret = null;
+
+    const cfClient = {
+      async resolveAccount() {
+        cfCalls.resolve += 1;
+        return { accountId: 'cf-acc-1', subdomain: 'my-sub' };
+      },
+      async ensureD1(_token, _accId, name) {
+        cfCalls.ensureD1 += 1;
+        return { id: `d1-id-for-${name}` };
+      },
+      async applyMigrations() {
+        cfCalls.migrations += 1;
+      },
+      async deployWorker(_token, { workerSlug, secrets }) {
+        cfCalls.deploy += 1;
+        workerBootstrapSecret = secrets.VANTARA_BOOTSTRAP_SECRET;
+        return { url: `https://${workerSlug}.my-sub.workers.dev` };
+      },
+      async putWorkerSecret(_token, { name, value }) {
+        cfCalls.putSecret += 1;
+        if (name === 'VANTARA_BOOTSTRAP_SECRET') workerBootstrapSecret = value;
+      },
+      async deleteWorkerSecret(_token, { name }) {
+        cfCalls.deleteSecret += 1;
+        if (name === 'VANTARA_BOOTSTRAP_SECRET') workerBootstrapSecret = null;
+      },
+    };
+
+    const deviceProof = { deviceId: 'owner-dev-resume-1', deviceCredential: 'owner-cred-resume-at-least-32-chars' };
+
+    // Run #1: App closes / network drops right at /v1/server/bootstrap AFTER Worker was deployed!
+    const failingFetch = vi.fn(async () => {
+      throw new Error('app_closed_mid_bootstrap');
+    });
+
+    await expect(
+      runCloudflareWizard({
+        apiToken: 'cf-temp-api-token-ram-only-1234567890',
+        serverName: 'خادم العيال',
+        username: 'Meshal_515',
+        displayName: 'مشعل',
+        deviceProof,
+        cfClient,
+        fetchImpl: failingFetch,
+      }),
+    ).rejects.toThrow('app_closed_mid_bootstrap');
+
+    // Verify API token & bootstrap secret were NEVER written to localStorage!
+    const rawDraft = storage.map.get(WIZARD_DRAFT_KEY) || '';
+    expect(rawDraft).not.toContain('cf-temp-api-token');
+    expect(rawDraft).not.toContain(workerBootstrapSecret);
+    const savedDraft = loadWizardDraft();
+    expect(savedDraft.workerDeployed).toBe(true);
+    expect(savedDraft.bootstrapped).toBe(false);
+    const originalD1Id = savedDraft.d1Id;
+    const originalSlug = savedDraft.workerSlug;
+
+    // Run #2: App reopens (all RAM secrets lost!). User re-pastes API token to resume.
+    const attemptedSecrets = [];
+    const retryDelay = vi.fn(async () => {});
+    const bootstrapFetch = vi.fn(async (_url, opts) => {
+      const sentSecret = opts.headers['x-vantara-bootstrap-secret'];
+      attemptedSecrets.push(sentSecret);
+      if (attemptedSecrets.length <= rejections) {
+        return Response.json({ error: 'bootstrap_forbidden' }, { status: 403 });
+      }
+      // Must match the newly rotated secret pushed to Worker!
+      if (!sentSecret || sentSecret !== workerBootstrapSecret) {
+        return Response.json({ error: 'bootstrap_forbidden' }, { status: 403 });
+      }
+      const body = JSON.parse(opts.body);
+      return Response.json({
+        bootstrapped: true,
+        serverId: body.serverId,
+        memberToken: 'mem-tok-owner-1234567890',
+        token: 'jwt-owner-1',
+        user: { userId: 'u-owner-1', username: body.username, displayName: body.displayName, badge: 'owner' },
+      });
+    });
+
+    const resumed = runCloudflareWizard({
+      apiToken: 'cf-temp-api-token-ram-only-1234567890',
+      serverName: 'خادم العيال',
+      username: 'Meshal_515',
+      displayName: 'مشعل',
+      deviceProof,
+      cfClient,
+      fetchImpl: bootstrapFetch,
+      retryDelay,
+    });
+
+    if (rejections === 7) {
+      await expect(resumed).rejects.toMatchObject({ code: 'bootstrap_forbidden', status: 403 });
+      expect(bootstrapFetch).toHaveBeenCalledTimes(7);
+      expect(retryDelay).toHaveBeenCalledTimes(6);
+      expect(new Set(attemptedSecrets).size).toBe(1);
+      expect(cfCalls.putSecret).toBe(1);
+      expect(cfCalls.deleteSecret).toBe(0);
+      expect(cfCalls.ensureD1).toBe(1);
+      expect(cfCalls.deploy).toBe(1);
+      expect(loadWizardDraft()).toMatchObject({ d1Id: originalD1Id, workerSlug: originalSlug, bootstrapped: false });
+      expect(listSavedServers()).toHaveLength(0);
+      expect(storage.map.get(WIZARD_DRAFT_KEY)).not.toContain(workerBootstrapSecret);
+      return;
+    }
+    const result = await resumed;
+    expect(bootstrapFetch).toHaveBeenCalledTimes(rejections + 1);
+    expect(retryDelay).toHaveBeenCalledTimes(rejections);
+    expect(new Set(attemptedSecrets).size).toBe(1);
+
+    // ZERO duplicate D1 or Worker creations!
+    expect(cfCalls.resolve).toBe(1);
+    expect(cfCalls.ensureD1).toBe(1);
+    expect(cfCalls.migrations).toBe(1);
+    expect(cfCalls.deploy).toBe(1);
+    // Ephemeral bootstrap secret was rotated once & deleted after bootstrap!
+    expect(cfCalls.putSecret).toBe(1);
+    expect(cfCalls.deleteSecret).toBe(1);
+    expect(workerBootstrapSecret).toBeNull();
+
+    // Server saved locally with exact same deterministic IDs, and draft cleared
+    expect(result.server.url).toBe(`https://${originalSlug}.my-sub.workers.dev`);
+    expect(originalD1Id).toBeTruthy();
+    expect(loadWizardDraft()).toBeNull();
+    expect(listSavedServers()).toHaveLength(1);
+  });
+});

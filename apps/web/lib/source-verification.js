@@ -178,7 +178,7 @@ export function createSourceVerification({plugin=nativeVerificationPlugin(),runt
     const byName = sourceName ? rows.filter(item => item.sourceName?.trim().toLowerCase() === sourceName.trim().toLowerCase()) : [];
     const item = host ? pending.get(String(host).toLowerCase()) : byId.length === 1 ? byId[0]
       : rows.find(row => hosts.has(row.host) && (!row.sourceId || row.sourceId === sourceId)) ?? (byName.length === 1 ? byName[0] : null);
-    if (!item) return {ok:false,error:'لا يوجد طلب تحقق مسجّل لهذا المصدر الآن.'};
+    if (!item) return {ok:false,missing:true,error:'لا يوجد طلب تحقق مسجّل لهذا المصدر الآن.'};
     return begin(item.host, {retry});
   }
   const ready = (async () => {

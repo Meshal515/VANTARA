@@ -1,0 +1,597 @@
+{
+ "description": "VANTARA foundation: split giant closures into section factories. Applied per channel from its own code.",
+ "steps": [
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "الرسائل والأوراق",
+   "name": "createSheets",
+   "out": "apps/web/v35/shell/sheets.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "الأعمال المحفوظة",
+   "name": "createSavedWorksSection",
+   "out": "apps/web/v35/shell/saved-works.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "الصور والبطاقات",
+   "name": "createCards",
+   "out": "apps/web/v35/shell/cards.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "الرئيسية ─",
+   "name": "createHome",
+   "out": "apps/web/v35/shell/home.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "بانر المانجا",
+   "name": "createMangaBanner",
+   "out": "apps/web/v35/shell/manga-banner.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "صفحة العمل ─",
+   "name": "createWorkPage",
+   "out": "apps/web/v35/shell/work-page.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "ترجمة الفصول مقد",
+   "name": "createChapterTranslation",
+   "out": "apps/web/v35/shell/chapter-translation.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "«علّم فصول»",
+   "name": "createMarkChapters",
+   "out": "apps/web/v35/shell/mark-chapters.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "ورقة المعاينة",
+   "name": "createPreviewSheet",
+   "out": "apps/web/v35/shell/preview-sheet.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "المكتبة والتقييم",
+   "name": "createLibraryRating",
+   "out": "apps/web/v35/shell/library-rating.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "شريط صفحة العمل",
+   "name": "createWorkBar",
+   "out": "apps/web/v35/shell/work-bar.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "«المعرض»",
+   "name": "createWorkGallery",
+   "out": "apps/web/v35/shell/work-gallery.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "التقييم الشخصي",
+   "name": "createPersonalRating",
+   "out": "apps/web/v35/shell/personal-rating.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "«آخر المشاهدات»",
+   "name": "createLibrary",
+   "out": "apps/web/v35/shell/library.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "المجموعات والاستكشاف",
+   "name": "createCollections",
+   "out": "apps/web/v35/shell/collections.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "آخر التحديثات",
+   "name": "createUpdates",
+   "out": "apps/web/v35/shell/updates.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "الإشعارات",
+   "name": "createNotifications",
+   "out": "apps/web/v35/shell/notifications.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "الدرج والتنقّل",
+   "name": "createDrawerNav",
+   "out": "apps/web/v35/shell/drawer-nav.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "PIN وحذف الحساب",
+   "name": "createAccountSecurity",
+   "out": "apps/web/v35/shell/account-security.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "الاجتماع",
+   "name": "createSocial",
+   "out": "apps/web/v35/shell/social.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "لوحة المالك",
+   "name": "createOwnerPanel",
+   "out": "apps/web/v35/shell/owner-panel.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "مبدّل الأقسام",
+   "name": "createSectionSwitcher",
+   "out": "apps/web/v35/shell/section-switcher.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/shell.js",
+   "fn": "mountV35",
+   "start": "بنية التجربة",
+   "name": "createExperience",
+   "out": "apps/web/v35/shell/experience.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "عناصر صغيرة",
+   "name": "createAnimeBits",
+   "out": "apps/web/v35/anime/bits.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "البطاقات",
+   "name": "createAnimeCards",
+   "out": "apps/web/v35/anime/cards.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "جدول البث",
+   "name": "createAnimeSchedule",
+   "out": "apps/web/v35/anime/schedule.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "الرئيسية",
+   "name": "createAnimeHome",
+   "out": "apps/web/v35/anime/home.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "قائمتي ─",
+   "name": "createAnimeMyList",
+   "out": "apps/web/v35/anime/my-list.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "صفحة الأنمي",
+   "name": "createAnimeWorkPage",
+   "out": "apps/web/v35/anime/work-page.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "الحلقات",
+   "name": "createAnimeEpisodes",
+   "out": "apps/web/v35/anime/episodes.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "المصادر العربية والتشغيل",
+   "name": "createAnimeSources",
+   "out": "apps/web/v35/anime/sources.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "التشغيل: ورقة السيرفرات",
+   "name": "createAnimePlayback",
+   "out": "apps/web/v35/anime/playback.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "اكتشف وصفحات",
+   "name": "createAnimeDiscover",
+   "out": "apps/web/v35/anime/discover.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/anime.js",
+   "fn": "createAnime",
+   "start": "مكتبتي: سجل المشاهدة",
+   "name": "createAnimeLibrary",
+   "out": "apps/web/v35/anime/library.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "التخزين المحلي",
+   "name": "createCinemaStorage",
+   "out": "apps/web/v35/cinema/storage.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "الحساب",
+   "name": "createCinemaAccount",
+   "out": "apps/web/v35/cinema/account.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "«شوهدت» للحلقات",
+   "name": "createCinemaWatched",
+   "out": "apps/web/v35/cinema/watched.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "القصة بالعربية",
+   "name": "createCinemaStory",
+   "out": "apps/web/v35/cinema/story.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "قطع صغيرة",
+   "name": "createCinemaBits",
+   "out": "apps/web/v35/cinema/bits.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "البطاقات",
+   "name": "createCinemaCards",
+   "out": "apps/web/v35/cinema/cards.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "الواجهة الكبرى",
+   "name": "createCinemaHero",
+   "out": "apps/web/v35/cinema/hero.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "الرئيسية",
+   "name": "createCinemaHome",
+   "out": "apps/web/v35/cinema/home.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "المصادر ─",
+   "name": "createCinemaSources",
+   "out": "apps/web/v35/cinema/sources.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "التجهيز المسبق",
+   "name": "createCinemaPrewarm",
+   "out": "apps/web/v35/cinema/prewarm.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "مجسّات Update Engine",
+   "name": "createCinemaUpdateProbes",
+   "out": "apps/web/v35/cinema/update-probes.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "أداء المصادر",
+   "name": "createCinemaSourcePerf",
+   "out": "apps/web/v35/cinema/source-perf.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "صفحة العمل",
+   "name": "createCinemaWorkPage",
+   "out": "apps/web/v35/cinema/work-page.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "أدوات الترويسة",
+   "name": "createCinemaHeaderTools",
+   "out": "apps/web/v35/cinema/header-tools.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "التشغيل ─",
+   "name": "createCinemaPlayback",
+   "out": "apps/web/v35/cinema/playback.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/cinema.js",
+   "fn": "createCinema",
+   "start": "اكتشف والمكتبة",
+   "name": "createCinemaDiscover",
+   "out": "apps/web/v35/cinema/discover.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/reader.js",
+   "fn": "openSmartReader",
+   "start": "Together: القراءة",
+   "name": "createReaderTogether",
+   "out": "apps/web/v35/reader/together.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/reader.js",
+   "fn": "openSmartReader",
+   "start": "الشريط والإعدادات",
+   "name": "createReaderToolbar",
+   "out": "apps/web/v35/reader/toolbar.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/reader.js",
+   "fn": "openSmartReader",
+   "start": "الفصل ─",
+   "name": "createReaderChapter",
+   "out": "apps/web/v35/reader/chapter.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/reader.js",
+   "fn": "openSmartReader",
+   "start": "التمرير والتقدّم",
+   "name": "createReaderScroll",
+   "out": "apps/web/v35/reader/scroll-progress.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/reader.js",
+   "fn": "openSmartReader",
+   "start": "اللمس",
+   "name": "createReaderTouch",
+   "out": "apps/web/v35/reader/touch.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/reader.js",
+   "fn": "openSmartReader",
+   "start": "التكبير",
+   "name": "createReaderZoom",
+   "out": "apps/web/v35/reader/zoom.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/reader.js",
+   "fn": "openSmartReader",
+   "start": "فريم",
+   "name": "createReaderFrame",
+   "out": "apps/web/v35/reader/frame.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/reader.js",
+   "fn": "openSmartReader",
+   "start": "قائمة ⋮",
+   "name": "createReaderMenu",
+   "out": "apps/web/v35/reader/menu.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/reader.js",
+   "fn": "openSmartReader",
+   "start": "وقفات التمرير",
+   "name": "createReaderScrollStalls",
+   "out": "apps/web/v35/reader/scroll-stalls.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/reader.js",
+   "fn": "openSmartReader",
+   "start": "الأفعال والرجوع",
+   "name": "createReaderActions",
+   "out": "apps/web/v35/reader/actions.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/lib/sync.js",
+   "fn": "createSync",
+   "start": "الجلسة",
+   "name": "createSyncSession",
+   "out": "apps/web/lib/sync/session.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/lib/sync.js",
+   "fn": "createSync",
+   "start": "السحب",
+   "name": "createSyncPull",
+   "out": "apps/web/lib/sync/pull.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/lib/sync.js",
+   "fn": "createSync",
+   "start": "الكتابة",
+   "name": "createSyncWrite",
+   "out": "apps/web/lib/sync/write.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/lib/sync.js",
+   "fn": "createSync",
+   "start": "الحضور",
+   "name": "createSyncPresence",
+   "out": "apps/web/lib/sync/presence.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/lib/sync.js",
+   "fn": "createSync",
+   "start": "دورة حياة الحساب",
+   "name": "createSyncAccountLifecycle",
+   "out": "apps/web/lib/sync/account-lifecycle.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/lib/sync.js",
+   "fn": "createSync",
+   "start": "القراءة المحلية",
+   "name": "createSyncLocalRead",
+   "out": "apps/web/lib/sync/local-read.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/downloads.js",
+   "fn": "createDownloadsUI",
+   "start": "الصفحة ─",
+   "name": "createDownloadsPage",
+   "out": "apps/web/v35/downloads/page.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/downloads.js",
+   "fn": "createDownloadsUI",
+   "start": "جاري التحميل",
+   "name": "createDownloadsActive",
+   "out": "apps/web/v35/downloads/active.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/downloads.js",
+   "fn": "createDownloadsUI",
+   "start": "على الجهاز ─",
+   "name": "createDownloadsOnDevice",
+   "out": "apps/web/v35/downloads/on-device.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/downloads.js",
+   "fn": "createDownloadsUI",
+   "start": "«على الجهاز» ←",
+   "name": "createDownloadsWorkLink",
+   "out": "apps/web/v35/downloads/work-link.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/downloads.js",
+   "fn": "createDownloadsUI",
+   "start": "الحذف (بتأكيد)",
+   "name": "createDownloadsDelete",
+   "out": "apps/web/v35/downloads/delete.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/downloads.js",
+   "fn": "createDownloadsUI",
+   "start": "ⓘ التفاصيل",
+   "name": "createDownloadsDetails",
+   "out": "apps/web/v35/downloads/details.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/downloads.js",
+   "fn": "createDownloadsUI",
+   "start": "الإدارة: تحديد متعدد",
+   "name": "createDownloadsManage",
+   "out": "apps/web/v35/downloads/manage.js"
+  },
+  {
+   "op": "factory",
+   "file": "apps/web/v35/downloads.js",
+   "fn": "createDownloadsUI",
+   "start": "ورقة بدء التنزيل",
+   "name": "createDownloadsStartSheet",
+   "out": "apps/web/v35/downloads/start-sheet.js"
+  }
+ ]
+}

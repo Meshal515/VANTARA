@@ -9,6 +9,8 @@ import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
+import com.vantara.verification.VantaraProfiles
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -20,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 class BrowserVerificationException(message: String) : IOException(message)
 
-internal fun looksLikeBrowserVerification(contentType: String?, html: String): Boolean {
+fun looksLikeBrowserVerification(contentType: String?, html: String): Boolean {
     if (contentType?.contains("text/html", ignoreCase = true) != true) return false
     val text = html.lowercase()
     return (
@@ -63,9 +65,7 @@ class BrowserVerificationInterceptor(
 
             if (!recentlySolved) {
                 if (!solveInWebView(request)) {
-                    throw BrowserVerificationException(
-                        "browser verification did not clear for ${request.url.host}",
-                    )
+                    throw verificationRequired(request, "browser verification did not clear for ${request.url.host}")
                 }
                 lastSolvedHost = request.url.host
                 lastSolvedAt = System.currentTimeMillis()
@@ -86,10 +86,19 @@ class BrowserVerificationInterceptor(
                 finalRetry.close()
             }
 
-            throw BrowserVerificationException(
-                "browser verification page persisted for ${request.url.host}",
-            )
+            throw verificationRequired(request, "browser verification page persisted for ${request.url.host}")
         }
+    }
+
+    /**
+     * الصفحة لم تُحل صامتًا: نسجّل طلب تحقق ظاهر للمضيف (نفس مسار Cloudflare التفاعلي) حتى يظهر زر «تحقق»
+     * في واجهة المصدر، ثم نرمي استثناءً يصنّفه ExtensionFailure رمز VERIFICATION_REQUIRED لا خطأ شبكة.
+     */
+    private fun verificationRequired(request: Request, message: String): BrowserVerificationException {
+        runCatching {
+            SourceVerificationRequests.require(request.url, request.header("User-Agent") ?: defaultUserAgentProvider())
+        }
+        return BrowserVerificationException(message)
     }
 
     private fun Response.isVerificationShell(request: Request): Boolean {
@@ -118,6 +127,9 @@ class BrowserVerificationInterceptor(
             val view = try { WebView(activity) } catch (_: RuntimeException) {
                 latch.countDown(); return@post
             }
+            if (VantaraProfiles.multiProfileSupported()) {
+                runCatching { WebViewCompat.setProfile(view, VantaraProfiles.tachiyomiProfileName()) }
+            }
             webView.set(view)
             view.settings.apply {
                 javaScriptEnabled = true
@@ -125,7 +137,7 @@ class BrowserVerificationInterceptor(
                 databaseEnabled = true
                 userAgentString = userAgent
             }
-            CookieManager.getInstance().apply {
+            VantaraProfiles.tachiyomiCookieManager().apply {
                 setAcceptCookie(true)
                 setAcceptThirdPartyCookies(view, true)
             }
@@ -143,7 +155,7 @@ class BrowserVerificationInterceptor(
                         // JSON-encoded JS string. "ok" means the verification
                         // shell is gone and a real destination document loaded.
                         if (raw == "\"ok\"") {
-                            CookieManager.getInstance().flush()
+                            runCatching { VantaraProfiles.tachiyomiCookieManager().flush() }
                             solved.set(true)
                             latch.countDown()
                         }

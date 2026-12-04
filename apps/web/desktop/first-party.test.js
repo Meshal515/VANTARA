@@ -20,3 +20,13 @@ it('خادم بديل من الإعدادات يمر بالنقل الأصلي �
   await g.fetch('https://vantara-sync.ngm-309.workers.dev/v1/sync');
   expect(web).toHaveLength(1);
 });
+
+it('a saved server that is not the active one still goes through the native transport (same key as residency.js)', async () => {
+  const native = [], web = [];
+  const store = new Map([['vantara.servers.v1', JSON.stringify([{ id: 's2', url: 'https://other-sync.example.test' }])]]);
+  const g = { localStorage: { getItem: (k) => store.get(k) ?? null }, fetch: async (...a) => { web.push(a); return new Response('{}'); }, VantaraDesktop: { setFirstPartyOrigin: async () => true, requestFirstParty: async (a) => { native.push(a); return { status: 200, text: '{}', headers: {} }; } } };
+  installFirstPartyTransport(g, { server: () => 'https://my-sync.example.test' });
+  await g.fetch('https://other-sync.example.test/v1/sync');
+  expect(native.map((x) => x.url)).toEqual(['https://other-sync.example.test/v1/sync']);
+  expect(web).toHaveLength(0);
+});

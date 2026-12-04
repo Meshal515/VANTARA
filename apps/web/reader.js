@@ -10,6 +10,7 @@
  *
  * والشريط لا يغطي: عند ظهوره يُزاح المحتوى بـpadding بدل أن يُرسم فوقه.
  */
+import { serverFetch } from './lib/server-api.js';
 
 // إبهام يتحرك أقل من هذا = نقرة. أكثر = تمرير. مقاسة على شاشة جوال، لا مخترعة:
 // ‏10px أقل من ارتجاف الإصبع الطبيعي، و14 يبدأ يبتلع تمريرًا قصيرًا مقصودًا.
@@ -176,7 +177,7 @@ export function createPageLoader({
           // في الترويسة. بلا هذا كان التوقيع نفسه يرجع 401 — أي أن إصلاح
           // الصور يفشل عند بابه.
           const identity = authorization?.() ?? null;
-          const response = await fetchImpl(`${baseUrl}/v1/media/pages`, {
+          const response = await serverFetch(baseUrl, `/v1/media/pages`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -184,7 +185,7 @@ export function createPageLoader({
             },
             body: JSON.stringify({ bookId, pages: chunk }),
             credentials: baseUrl ? 'include' : 'same-origin',
-          });
+          }, fetchImpl);
           if (!response?.ok) return false;
           const body = await response.json();
           for (const entry of body?.content ?? []) map.set(entry.page, entry.url);

@@ -56,15 +56,15 @@ class LatestStorePlugin : Plugin() {
     }
 
     private fun dispatch(method: String, a: JSONObject): Any? {
-        val d = db(a.optString("account"))
+        val d = db(LatestRules.optStr(a, "account").orEmpty())
         return when (method) {
             "putEvents" -> putEvents(d, a.getJSONArray("events"))
-            "timeline" -> timeline(d, a.getString("section"), a.optString("before").ifEmpty { null }, a.optInt("limit", 40), a.optString("work").ifEmpty { null })
+            "timeline" -> timeline(d, a.getString("section"), LatestRules.optStr(a, "before"), a.optInt("limit", 40), LatestRules.optStr(a, "work"))
             "getEvent" -> query(d, "SELECT * FROM events WHERE id = ?", arrayOf(a.getString("id"))) { eventOf(it) }.firstOrNull()
             "getMarks" -> JSONArray().also { out -> val w = a.getJSONArray("works"); for (i in 0 until w.length()) query(d, "SELECT * FROM marks WHERE work = ?", arrayOf(w.getString(i))) { markOf(it) }.forEach { m -> out.put(m) } }
-            "putMarks" -> tx(d) { val m = a.getJSONArray("marks"); for (i in 0 until m.length()) { val x = m.getJSONObject(i); d.insertWithOnConflict("marks", null, ContentValues().apply { put("work", x.getString("work")); putOpt("section", x.opt("section")); putOpt("season", x.opt("season")); putOpt("number", x.opt("number")); putOpt("baseline_at", x.opt("baselineAt")); putOpt("updated_at", x.opt("updatedAt")) }, SQLiteDatabase.CONFLICT_REPLACE) }; m.length() }
-            "getSourceMarks" -> JSONArray(query(d, "SELECT * FROM source_marks WHERE work = ? ORDER BY source_id", arrayOf(a.getString("work"))) { c -> JSONObject().put("work", c.str("work")).put("sourceId", c.str("source_id")).put("season", c.num("season")).put("number", c.num("number")).put("updatedAt", c.num("updated_at")) })
-            "putSourceMarks" -> tx(d) { val m = a.getJSONArray("marks"); for (i in 0 until m.length()) { val x = m.getJSONObject(i); d.insertWithOnConflict("source_marks", null, ContentValues().apply { put("work", x.getString("work")); put("source_id", x.getString("sourceId")); putOpt("season", x.opt("season")); put("number", x.getDouble("number")); putOpt("updated_at", x.opt("updatedAt")) }, SQLiteDatabase.CONFLICT_REPLACE) }; m.length() }
+            "putMarks" -> tx(d) { val m = a.getJSONArray("marks"); for (i in 0 until m.length()) { val x = m.getJSONObject(i); d.execSQL(LatestRules.MARK_UPSERT, arrayOf<Any?>(x.getString("work"), LatestRules.nul(x.opt("section")), LatestRules.nul(x.opt("season")), LatestRules.nul(x.opt("number")), LatestRules.nul(x.opt("baselineAt")), LatestRules.nul(x.opt("updatedAt")))) }; m.length() }
+            "getSourceMarks" -> JSONArray(query(d, "SELECT * FROM source_marks WHERE work = ? ORDER BY source_id", arrayOf(a.getString("work"))) { c -> JSONObject().put("work", c.str("work")).put("sourceId", c.str("source_id")).put("season", c.num("season") ?: JSONObject.NULL).put("number", c.num("number")).put("updatedAt", c.num("updated_at") ?: JSONObject.NULL) })
+            "putSourceMarks" -> tx(d) { val m = a.getJSONArray("marks"); for (i in 0 until m.length()) { val x = m.getJSONObject(i); d.execSQL(LatestRules.SOURCE_MARK_UPSERT, arrayOf<Any?>(x.getString("work"), x.getString("sourceId"), LatestRules.nul(x.opt("season")), x.getDouble("number"), LatestRules.nul(x.opt("updatedAt")))) }; m.length() }
             "putSnapshots" -> tx(d) { val r = a.getJSONArray("rows"); for (i in 0 until r.length()) { val x = r.getJSONObject(i); d.insertWithOnConflict("snapshots", null, ContentValues().apply { put("source_id", x.getString("sourceId")); put("payload", x.opt("payload")?.toString() ?: "null"); put("fetched_at", x.optLong("fetchedAt")) }, SQLiteDatabase.CONFLICT_REPLACE) }; r.length() }
             "getSnapshot" -> query(d, "SELECT * FROM snapshots WHERE source_id = ?", arrayOf(a.getString("sourceId"))) { c -> JSONObject().put("sourceId", c.str("source_id")).put("payload", LatestRules.parseJson(c.str("payload"))).put("fetchedAt", c.num("fetched_at")) }.firstOrNull()
             "getMeta" -> query(d, "SELECT value FROM meta WHERE key = ?", arrayOf(a.getString("key"))) { LatestRules.parseJson(it.str("value")) }.firstOrNull()
@@ -86,7 +86,7 @@ class LatestStorePlugin : Plugin() {
                 putOpt("season", e.opt("season")); putOpt("number", e.opt("number")); put("title", e.getString("title")); putOpt("cover", e.opt("cover"))
                 put("at", e.getLong("at")); putOpt("published_at", e.opt("publishedAt")); put("first_seen_at", e.getLong("firstSeenAt"))
                 put("observed_advance", if (e.optBoolean("observedAdvance")) 1 else 0); put("sources", (e.optJSONArray("sources") ?: JSONArray()).toString())
-                put("pinned", if (e.optBoolean("pinned")) 1 else 0); put("origin", e.optString("origin", "local")); put("updated_at", e.optLong("updatedAt"))
+                put("pinned", if (e.optBoolean("pinned")) 1 else 0); put("origin", LatestRules.optStr(e, "origin", "local") ?: "local"); put("updated_at", e.optLong("updatedAt"))
             }, SQLiteDatabase.CONFLICT_REPLACE)
         }
         JSONObject().put("inserted", inserted).put("updated", updated)
@@ -132,6 +132,14 @@ class LatestStorePlugin : Plugin() {
 /** قواعد المخزن النقية (تُختبر على JVM بلا جهاز): المخطط، والدمج، والمؤشر، وأسماء العمليات. */
 object LatestRules {
     const val SCHEMA_VERSION = 1
+    /** خط الفصول لا ينزل أبدًا (نفس نص apps/desktop/latest-store.cjs). */
+    val MARK_UPSERT = """INSERT INTO marks (work, section, season, number, baseline_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT (work) DO UPDATE SET section = COALESCE(excluded.section, marks.section), season = excluded.season, number = excluded.number, updated_at = excluded.updated_at
+  WHERE COALESCE(excluded.season, 0) > COALESCE(marks.season, 0) OR (COALESCE(excluded.season, 0) = COALESCE(marks.season, 0) AND excluded.number > COALESCE(marks.number, -1))"""
+    val SOURCE_MARK_UPSERT = """INSERT INTO source_marks (work, source_id, season, number, updated_at) VALUES (?, ?, ?, ?, ?)
+  ON CONFLICT (work, source_id) DO UPDATE SET season = excluded.season, number = excluded.number, updated_at = excluded.updated_at
+  WHERE COALESCE(excluded.season, 0) > COALESCE(source_marks.season, 0) OR (COALESCE(excluded.season, 0) = COALESCE(source_marks.season, 0) AND excluded.number > source_marks.number)"""
+    fun nul(v: Any?): Any? = if (v == null || v == JSONObject.NULL) null else v
     val METHODS = setOf("putEvents", "timeline", "getEvent", "getMarks", "putMarks", "getSourceMarks", "putSourceMarks", "putSnapshots", "getSnapshot", "getMeta", "setMeta", "stats")
     // نص المخطط نفسه في apps/desktop/latest-store.cjs؛ latest-store.test.js يقارن النصين
     val SCHEMA = """
@@ -173,8 +181,21 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
             put("firstSeenAt", minOf(old.getLong("firstSeenAt"), next.getLong("firstSeenAt")))
             put("observedAdvance", old.optBoolean("observedAdvance") || next.optBoolean("observedAdvance"))
             put("sources", sources); put("pinned", old.optBoolean("pinned") || next.optBoolean("pinned"))
-            put("origin", old.optString("origin", "local")); put("updatedAt", maxOf(old.optLong("updatedAt"), next.optLong("updatedAt")))
+            put("origin", optStr(old, "origin") ?: optStr(next, "origin", "local") ?: "local"); put("updatedAt", maxOf(old.optLong("updatedAt"), next.optLong("updatedAt")))
         }
+    }
+
+    /**
+     * في Android `org.json.JSONObject`، تمرير `null` من JS عبر جسر Capacitor يُخزَّن كـ `JSONObject.NULL`،
+     * و`optString(key)` تُحوّله عبر `toString()` إلى النص الحرفي `"null"` بدل `null`!
+     * هذا كان يجعل استعلام `timeline` يضيف `WHERE work = 'null'` فيُرجع صفر أحداث دائمًا على كل الحسابات.
+     */
+    fun optStr(o: JSONObject, key: String, fallback: String? = null): String? {
+        if (!o.has(key) || o.isNull(key)) return fallback
+        val raw = o.opt(key)
+        if (raw == null || raw === JSONObject.NULL) return fallback
+        val s = raw.toString()
+        return if (s.isEmpty() || s == "null") fallback else s
     }
 
     fun parseJson(text: String?): Any = try { if (text == null) JSONObject.NULL else org.json.JSONTokener(text).nextValue() } catch (_: Exception) { JSONObject.NULL }

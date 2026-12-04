@@ -1,0 +1,266 @@
+/**
+ * رحلات حقيقية: العميل الحقيقي (createSync، شاشة الانضمام، مدير اللقطات) يكلّم الخادم الحقيقي (secure-index.ts على
+ * SQLite بكل الترحيلات) بلا شبكة وبلا نموذج يقلّد الخادم. بوابة النسخ مفعّلة: أي نداء بلا ترويسات يُحسب خطأً.
+ *
+ * يمنع رجوع أعطال 4 ديسمبر 2026 بحالتها الحقيقية لا المتخيّلة:
+ * - Stable و«VANTARA اختبار» على جوال واحد (ANDROID_ID واحد) يُسقط كل منهما ثقة الآخر.
+ * - شاشة الانضمام بلا ترويسات النسخة ← 426 ← «تعذّر الوصول».
+ * - طلب انضمام للخادم النشط نفسه لا يُفحص فيبقى «بانتظار الموافقة».
+ * - جهاز قديم (اعتماد مشترك) يُقفل بعد فصل الاعتماد لكل خادم.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseHTML } from 'linkedom';
+import worker, { hashDeviceSecret } from '../../../services/sync-worker/src/secure-index.ts';
+import { sqliteEnv } from '../../../services/sync-worker/src/test-d1.ts';
+import { createAccount, updatePin } from '../../../services/sync-worker/src/accounts.ts';
+
+const PEPPER = 'device-pepper-for-tests-only-32-chars-x';
+const IDENTITY = 'identity-secret-for-tests-only-32-chars';
+const BOOTSTRAP = 'bootstrap-secret-for-tests-only-32-chars';
+const BASE = 'https://srv.test';
+const ANDROID_ID = '0123456789abcdef';
+const VERSION_HEADERS = { 'x-vantara-channel': 'stable', 'x-vantara-platform': 'android', 'x-vantara-version': '0.0.243' };
+
+function memoryStorage() {
+  const map = new Map();
+  return { map, getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+}
+
+/** خادم VANTARA حقيقي في الذاكرة، ومعه سجل كل رد 426 (نداء بلا ترويسات). */
+async function realServer() {
+  const t = sqliteEnv({
+    VANTARA_SESSION_SECRET: 'session-secret-that-is-at-least-32-characters',
+    VANTARA_IDENTITY_SECRET: IDENTITY,
+    VANTARA_DEVICE_PEPPER: PEPPER,
+    VANTARA_BOOTSTRAP_SECRET: BOOTSTRAP,
+    ENFORCE_VERSION_GATE: '1',
+    MIN_STABLE_ANDROID_VERSION: '0.0.240',
+    MIN_DEBUG_ANDROID_VERSION: '0.0.3600',
+  });
+  const refused = [];
+  const ctx = { waitUntil: () => {} };
+  const state = { rotateDown: 0 };
+  const fetchImpl = async (url, init = {}) => {
+    const path = new URL(String(url)).pathname;
+    if (path === '/v1/device/rotate' && state.rotateDown > 0) { state.rotateDown--; throw new TypeError('network down'); }
+    const req = new Request(String(url), init);
+    // العميل نفسه يُحاسَب: كل نداء يحمل النسخة، ولو كان مسارًا يسمح به الخادم بلاها
+    if (!req.headers.get('x-vantara-version')) refused.push(`${init.method ?? 'GET'} ${path} (no version headers)`);
+    const res = await worker.fetch(req, t.env, ctx);
+    if (res.status === 426) refused.push(`${init.method ?? 'GET'} ${path}`);
+    return res;
+  };
+  const api = (method, path, body, headers = {}) => worker.fetch(new Request(`${BASE}${path}`, {
+    method, body: body === undefined ? null : JSON.stringify(body), headers: { 'content-type': 'application/json', ...VERSION_HEADERS, ...headers },
+  }), t.env, ctx);
+  const boot = await (await api('POST', '/v1/server/bootstrap', {
+    serverId: 'srv-main', serverName: 'العيال', username: 'owner_main', displayName: 'المالك',
+    deviceId: 'owner-device-000001', deviceCredential: 'owner-credential-at-least-32-chars-01',
+  }, { 'x-vantara-bootstrap-secret': BOOTSTRAP })).json();
+  const ownerAuth = { authorization: `Bearer ${boot.token}` };
+  async function approveAll() {
+    const res = await api('GET', '/v1/membership/pending', undefined, ownerAuth);
+    const pending = await res.json();
+    if (process.env.JDEBUG) console.log('PENDING', res.status, JSON.stringify(pending));
+    for (const r of pending.requests ?? pending.content ?? []) {
+      const d = await api('POST', '/v1/membership/decide', { requestId: r.request_id ?? r.requestId, decision: 'approve' }, ownerAuth);
+      if (process.env.JDEBUG) console.log('DECIDE', d.status, await d.clone().text());
+    }
+  }
+  return { t, fetchImpl, api, refused, state, approveAll, ownerAuth };
+}
+
+/** تطبيق على جوال: تخزينه الخاص، وما يعطيه الأصلي لحزمته (SystemUiPlugin.deviceId). */
+function phoneApp(native) {
+  const storage = memoryStorage();
+  const live = [];
+  async function modules(server) {
+    vi.resetModules();
+    vi.doMock('./config.js', async (orig) => ({ ...(await orig()), clientVersionHeaders: () => ({ ...VERSION_HEADERS }) }));
+    globalThis.localStorage = storage;
+    globalThis.fetch = server.fetchImpl;
+    globalThis.Capacitor = { getPlatform: () => 'android', Plugins: { SystemUi: { deviceId: async () => native } } };
+    const { document } = parseHTML('<html><body></body></html>');
+    globalThis.document = document;
+    globalThis.requestAnimationFrame = (cb) => cb(0);
+    return {
+      sync: await import('./sync.js'),
+      join: await import('../screens/join-server.js'),
+      snapshots: await import('./server-snapshot.js'),
+      residency: await import('./residency.js'),
+    };
+  }
+  return {
+    storage,
+    /** الانضمام بالشاشة الحقيقية: معاينة ثم إرسال الطلب. */
+    async requestToJoin(server) {
+      const m = await modules(server);
+      m.join.openJoinServer({ mount: document.body, initialUrl: BASE, fetchImpl: server.fetchImpl, onSavedPending: () => {} });
+      const dialog = document.body.lastElementChild;
+      const action = dialog.querySelector('.vacct__create');
+      await action.onclick();
+      const [, nameInput] = dialog.querySelectorAll('.vacct__input');
+      if (nameInput) nameInput.value = 'عضو';
+      await action.onclick();
+      return m.residency.listSavedServers()[0];
+    },
+    /** فحص الطلبات المعلّقة كما يفعل التطبيق، والخادم المنضم إليه هو النشط. */
+    async checkPending(server, activeId) {
+      const m = await modules(server);
+      const mgr = m.snapshots.createServerSnapshotManager({ fetchImpl: server.fetchImpl });
+      await mgr.refreshServers({ force: true });
+      return m.residency.listSavedServers()[0];
+    },
+    /** تشغيل التطبيق ثم الدخول إلى حساب برمزه. يرجع رمز الخطأ أو null. */
+    async signIn(server, serverId, userId, pin) {
+      const m = await modules(server);
+      const sync = m.sync.createSync({ baseUrl: BASE, serverId });
+      live.push(sync);
+      try { await sync.signIn(userId, pin ? { pin } : {}); return sync.user?.userId === userId ? null : 'no_user'; }
+      catch (error) { return error?.code ?? error?.message ?? 'error'; }
+      finally { sync.dispose(); }
+    },
+    /** يفتح التطبيق ويدخل الحساب ثم يشغّل `fn(sync, modules)` على جلسة حية. */
+    async withSession(server, serverId, userId, pin, fn) {
+      const m = await modules(server);
+      const sync = m.sync.createSync({ baseUrl: BASE, serverId });
+      live.push(sync);
+      try {
+        await sync.signIn(userId, pin ? { pin } : {});
+        return await fn(sync, { backup: await import('./backup.js') });
+      } finally { sync.dispose(); }
+    },
+    deviceId: () => storage.getItem('vantara.device.id'),
+  };
+}
+
+async function memberAccount(server, username) {
+  // حساب قائم بحماية PIN: صاحبه يرجع إليه برمزه («كنت هنا من قبل»)
+  const created = await createAccount(server.t.env, Date.now(), { username, displayName: username });
+  const userId = created.account?.userId;
+  if (!userId) throw new Error(`account setup failed: ${JSON.stringify(created)}`);
+  const pin = await updatePin(server.t.env, Date.now(), userId, 'owner-device-000001', { action: 'set', pin: '2468' });
+  if (!pin.ok) throw new Error(`pin setup failed: ${JSON.stringify(pin)}`);
+  return userId;
+}
+
+/** «كنت هنا من قبل»: طلب انضمام بالشاشة، قبول المالك، فحص الطلب، ثم الدخول بالرمز. */
+async function returnToAccount(server, app, userId) {
+  const saved = await app.requestToJoin(server);
+  expect(saved?.membershipStatus).toBe('PENDING');
+  await server.approveAll();
+  const after = await app.checkPending(server, saved.id); // الخادم المنضم إليه هو النشط على الجهاز
+  expect(after.membershipStatus).toBe('ACTIVE');
+  expect(await app.signIn(server, saved.id, userId, '2468')).toBeNull();
+  return saved.id;
+}
+
+// PRNG ثابت البذرة: كل فشل يُعاد كما هو
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; };
+}
+
+afterEach(() => {
+  vi.doUnmock('./config.js');
+  delete globalThis.Capacitor;
+});
+
+describe('real journeys against the real server', () => {
+  it('join the active server, owner approves, the app sees it and returns to the account with its PIN; no call is refused for missing version headers', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'returning_member');
+    const app = phoneApp({ identifier: ANDROID_ID });
+    await returnToAccount(server, app, userId);
+    expect(server.refused).toEqual([]);
+  });
+
+  it('an approval whose one-time member token was lost (cut off after delivery) still completes, never stuck on «بانتظار الموافقة»', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'lost_token_member');
+    const app = phoneApp({ identifier: ANDROID_ID });
+    const saved = await app.requestToJoin(server);
+    await server.approveAll();
+    // الرمز سُلّم مرة ثم ضاع: قراءة الحالة بنفس سر الطلب تستهلكه
+    const consumed = await server.api('GET', `/v1/membership/status?requestId=${saved.requestId}`, undefined, { 'x-vantara-request-secret': saved.requestSecret });
+    expect((await consumed.json()).memberToken).toBeTruthy();
+    const after = await app.checkPending(server, saved.id);
+    expect(after.membershipStatus).toBe('ACTIVE');
+    expect(await app.signIn(server, saved.id, userId, '2468')).toBeNull();
+    expect(server.refused).toEqual([]);
+  });
+
+  it('a Passport restored through the real server keeps its original dates, judges every write, and shows names for works outside the library', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'passport_member');
+    const app = phoneApp({ identifier: ANDROID_ID });
+    const serverId = await returnToAccount(server, app, userId);
+    const day = 86_400_000;
+    const t0 = Date.now() - 50 * day;
+    const passport = {
+      format: 'vantara.passport', version: 1, report: { dropped: {} }, extensions: null,
+      data: {
+        library: [{ seriesRef: 'ext:solo', title: 'سولو', coverUrl: 'https://img.example/s.jpg', sourceId: 'src#1', addedAt: t0 }],
+        collections: [], completions: [], ratings: [], marks: [], settings: {},
+        progress: [{ chapterKey: 'ext:other#n:3', seriesRef: 'ext:other', page: 7, ratio: 0.5, updatedAt: t0 + day }],
+        positions: [], views: [{ seriesRef: 'ext:solo', viewedAt: t0 + 2 * day }],
+        works: [{ seriesRef: 'ext:other', title: 'عمل خارج المكتبة', coverUrl: 'https://img.example/o.jpg' }],
+      },
+    };
+    const out = await app.withSession(server, serverId, userId, '2468', async (sync, { backup }) => {
+      const result = await backup.restorePassport(passport, sync, { spaceKey: `${serverId}:${userId}`, snapshotStore: { save: async () => true, latest: async () => null } });
+      return result;
+    });
+    expect(out).toMatchObject({ ok: true, rejected: {} });
+    const row = (sql, ...args) => server.t.db.prepare(sql).get(...args);
+    expect(row('SELECT added_at FROM library WHERE user_id = ? AND series_ref = ?', userId, 'ext:solo')).toMatchObject({ added_at: t0 });
+    expect(row('SELECT updated_at FROM progress WHERE user_id = ? AND chapter_key = ?', userId, 'ext:other#n:3')).toMatchObject({ updated_at: t0 + day });
+    expect(row('SELECT viewed_at FROM work_views WHERE user_id = ? AND series_ref = ?', userId, 'ext:solo')).toMatchObject({ viewed_at: t0 + 2 * day });
+    expect(row('SELECT title FROM works WHERE series_ref = ?', 'ext:other')).toMatchObject({ title: 'عمل خارج المكتبة' });
+    expect(server.refused).toEqual([]);
+  });
+
+  it('Stable and the test app on one phone never evict each other, across hundreds of random interleavings', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'two_apps_owner');
+    const stable = phoneApp({ identifier: ANDROID_ID });
+    const debug = phoneApp({ identifier: 'fedcba9876543210', shared: ANDROID_ID });
+    // كما على جوال المالك: التطبيقان شغّالان من قبل، وكلاهما يحمل معرّف أندرويد المشترك
+    stable.storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
+    debug.storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
+    const serverId = await returnToAccount(server, stable, userId);
+    await returnToAccount(server, debug, userId);
+    expect(stable.deviceId()).not.toBe(debug.deviceId());
+    const random = rng(20261204);
+    const apps = [stable, debug];
+    for (let step = 0; step < 300; step++) {
+      const app = apps[Math.floor(random() * 2)];
+      const code = await app.signIn(server, serverId, userId, '2468');
+      expect(code, `step ${step}: ${app === stable ? 'stable' : 'debug'}`).toBeNull();
+    }
+    expect(server.refused).toEqual([]);
+  }, 120_000);
+
+  it('a phone from before the per-server credentials (shared credential trusted) migrates and keeps its account, even when the network drops mid-migration', async () => {
+    for (const drops of [0, 1, 2]) {
+      const server = await realServer();
+      const userId = await memberAccount(server, `legacy_member_${drops}`);
+      const deviceId = `android:${ANDROID_ID}`;
+      const shared = `shared-legacy-credential-00000000${drops}`;
+      server.t.db.prepare(`INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+        VALUES (?, ?, ?, 0, 0, NULL)`).run(deviceId, userId, await hashDeviceSecret(shared, PEPPER));
+      const app = phoneApp({ identifier: ANDROID_ID });
+      app.storage.setItem('vantara.device.id', deviceId);
+      app.storage.setItem('vantara.device.credential', shared);
+      app.storage.setItem('vantara.servers.v1', JSON.stringify([{ id: 'srv-main', url: BASE, name: 'العيال', membershipStatus: 'ACTIVE' }]));
+      app.storage.setItem('vantara.device.credential:srv-main', 'stray-credential-made-by-240-000001'); // ما صنعته 240
+      server.state.rotateDown = drops;
+      for (let start = 0; start <= drops; start++) {
+        expect(await app.signIn(server, 'srv-main', userId, '2468'), `drops=${drops} start=${start}`).toBeNull();
+      }
+      expect(await app.signIn(server, 'srv-main', userId, '2468')).toBeNull();
+      expect(app.storage.getItem('vantara.device.credential')).toBeNull(); // اكتمل الترحيل وزال المسار القديم
+      expect(server.refused).toEqual([]);
+    }
+  }, 120_000);
+});

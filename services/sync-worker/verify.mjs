@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 
 /**
  * تحقّق ما بعد النشر، على D1 الحقيقية.
@@ -97,34 +97,34 @@ function pairingHash(token) {
   return createHmac('sha256', requiredEnv('VANTARA_DEVICE_PEPPER')).update(token).digest('hex');
 }
 
-async function seedVerifierAccount() {
+async function seedVerifierAccount(userId = USER_ID, username = USERNAME, displayName = 'VANTARA Verify') {
   const now = Date.now();
   await d1Query(
     'INSERT INTO accounts (user_id, username, created_at, rev) VALUES (?, ?, ?, 0)',
-    [USER_ID, USERNAME, now],
+    [userId, username, now],
   );
   await d1Query(
     'INSERT INTO profiles (user_id, display_name, field_revs, rev) VALUES (?, ?, ?, 0)',
-    [USER_ID, 'VANTARA Verify', '{}'],
+    [userId, displayName, '{}'],
   );
   await d1Query(
     "INSERT INTO presence (user_id, status, beat_at) VALUES (?, 'OFFLINE', 0)",
-    [USER_ID],
+    [userId],
   );
   await d1Query(
     'INSERT INTO settings (user_id, data, field_revs, rev) VALUES (?, ?, ?, 0)',
-    [USER_ID, '{}', '{}'],
+    [userId, '{}', '{}'],
   );
 }
 
-async function pairVerifierDevice(deviceId, deviceCredential) {
+async function pairVerifierDevice(deviceId, deviceCredential, userId = USER_ID) {
   const token = randomSecret('pair');
   const now = Date.now();
   await d1Query(
     `INSERT INTO pairing_tokens
        (token_hash, user_id, expires_at, consumed_at, created_at)
      VALUES (?, ?, ?, NULL, ?)`,
-    [pairingHash(token), USER_ID, now + 5 * 60_000, now],
+    [pairingHash(token), userId, now + 5 * 60_000, now],
   );
   return call('/v1/device/pair', {
     method: 'POST',
@@ -199,16 +199,20 @@ async function verifyAccounts(token, credentialOne) {
   check('بلا PIN تعود الجلسة بلا سؤال', (await sessionWith(USER_ID)).status === 200);
 
   // ─── إضافة حساب ───
+  // الحسابات يُنشئها قبول طلب انضمام أو مالك الخادم؛ حساب التحقق ليس مالكًا فيُرفض
   const username = `__verify__${randomBytes(3).toString('hex')}`;
-  const created = await call('/v1/accounts/create', { method: 'POST', body: { username, displayName: 'Verify Temp' } }, token);
-  const tempId = created.json?.account?.userId;
-  if (tempId) tempAccounts.push(tempId);
-  check('إضافة حساب بمعرّف ثابت جديد', created.status === 200 && /^[0-9a-f-]{36}$/.test(tempId ?? ''));
-  const taken = await call('/v1/accounts/create', { method: 'POST', body: { username, displayName: 'x' } }, token);
-  check('اسم المستخدم فريد', taken.status === 409 && taken.json?.error === 'username_taken');
+  const refused = await call('/v1/accounts/create', { method: 'POST', body: { username, displayName: 'Verify Temp' } }, token);
+  check('العضو العادي لا ينشئ حسابات', refused.status === 403);
+  const anonymous = await call('/v1/accounts/create', { method: 'POST', body: { username, displayName: 'x', deviceId: DEVICE_ONE, deviceCredential: credentialOne } });
+  check('لا إنشاء حساب بلا جلسة ولو بجهاز معتمد', anonymous.status === 401);
+  // حساب مؤقت لفحص دورة الحذف، بنفس طريقة حساب التحقق، ويُعتمد له هذا الجهاز وحده برمز ربط مسمّى
+  const tempId = randomUUID();
+  tempAccounts.push(tempId);
+  await seedVerifierAccount(tempId, username, 'Verify Temp');
+  await pairVerifierDevice(DEVICE_ONE, credentialOne, tempId);
   const tempSession = await sessionWith(tempId);
   const tempToken = tempSession.json?.token;
-  check('الحساب الجديد يُفتح من جهاز معتمد', tempSession.status === 200 && Boolean(tempToken));
+  check('الحساب المؤقت يُفتح من الجهاز المعتمد له', tempSession.status === 200 && Boolean(tempToken));
   if (!tempToken) return;
   await call('/v1/pin', { method: 'POST', body: { action: 'set', pin: '2468' } }, tempToken);
   await call('/v1/ops', { method: 'POST', body: { ops: [{ opId: `__verify__-temp-lib-${Date.now()}`, kind: 'library.add', payload: { seriesRef: '__verify__/temp', seriesTitle: 'Verify' } }] } }, tempToken);

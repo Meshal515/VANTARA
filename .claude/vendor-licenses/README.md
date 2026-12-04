@@ -5,7 +5,6 @@ These directories are **verbatim upstream copies** of each selected skill folder
 MIT source repositories copied on 2026-11-07:
 - [jakubkrehel/skills](https://github.com/jakubkrehel/skills): 13 skill folders, 64 copied files; Git tree `f41f027797f77cb1594a5c718aeee3e6a7fe99ba`; copyright/license retained in [LICENSE](jakubkrehel-skills/LICENSE).
 - [emilkowalski/skills](https://github.com/emilkowalski/skills): 11 skill folders, 17 copied files; Git tree `c8a79627b59d72d764d6ab6f2c87c09a48169833`; copyright/license retained in [LICENSE](emilkowalski-skills/LICENSE).
-- [obra/superpowers](https://github.com/obra/superpowers): 12 skill folders, 42 copied files; Git tree `22f0b463e7a5e579904dd6211a520321035526f7`; copyright/license retained in [LICENSE](obra-superpowers/LICENSE).
 - [mattpocock/skills](https://github.com/mattpocock/skills): 7 skill folders, 24 copied files; Git tree `4ae2317ddb22b046e26455e4f9c9b3aaaf62212d`; copyright/license retained in [LICENSE](mattpocock-skills/LICENSE).
 
 ## Installation and safety

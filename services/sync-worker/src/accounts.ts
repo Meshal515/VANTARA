@@ -21,6 +21,8 @@ import { commitAtNextRevision } from './index.ts';
 import type { D1PreparedStatement, Env } from './types.ts';
 
 export const MAX_ACCOUNTS = 10;
+/** من يأخذ مقعدًا من العشرة: النشط وما ينتظر الحذف منه. المؤرشف (ولو كان ينتظر الحذف) والمحذوف خارجها. */
+export const SEAT_SQL = "(lifecycle = 'ACTIVE' OR (lifecycle = 'PENDING_DELETE' AND archived_at IS NULL))";
 /** مهلة التراجع كما يراها المستخدم. */
 export const DELETE_GRACE_MS = 10_000;
 /**
@@ -29,7 +31,9 @@ export const DELETE_GRACE_MS = 10_000;
  * أن تنتهي المهلة التي رآها المستخدم أبدًا.
  */
 export const DELETE_NETWORK_ALLOWANCE_MS = 2_000;
-export type Lifecycle = 'ACTIVE' | 'PENDING_DELETE' | 'DELETED';
+/** حذف المالك لحساب عضو: ساعة يتراجع فيها قبل المسح (قرار المالك، 3 ديسمبر 2026). */
+export const OWNER_DELETE_GRACE_MS = 60 * 60 * 1000;
+export type Lifecycle = 'ACTIVE' | 'ARCHIVED' | 'PENDING_DELETE' | 'DELETED';
 const USERNAME = /^[a-z0-9_.]{3,20}$/;
 const PIN = /^(\d{4}|\d{6})$/;
 /** بعد كل 5 محاولات خاطئة: قفل يتصاعد. */
@@ -163,7 +167,7 @@ export async function createAccount(env: Env, now: number, input: Record<string,
     env.DB.prepare(
       `INSERT INTO accounts (user_id, username, created_at, rev)
        SELECT ?, ?, ?, ?
-        WHERE (SELECT COUNT(*) FROM accounts WHERE lifecycle != 'DELETED') < ?
+        WHERE (SELECT COUNT(*) FROM accounts WHERE ${SEAT_SQL}) < ?
           AND NOT EXISTS (SELECT 1 FROM accounts WHERE username = ?)`,
     ).bind(userId, username, now, rev, MAX_ACCOUNTS, username),
     env.DB.prepare(
@@ -172,15 +176,7 @@ export async function createAccount(env: Env, now: number, input: Record<string,
     ).bind(userId, displayName, avatarKey, rev, userId),
     env.DB.prepare(`INSERT INTO presence (user_id, status, beat_at) SELECT ?, 'OFFLINE', 0 WHERE ${exists}`).bind(userId, userId),
     env.DB.prepare(`INSERT INTO settings (user_id, data, field_revs, rev) SELECT ?, '{}', '{}', ? WHERE ${exists}`).bind(userId, rev, userId),
-    // نفس نموذج الاعتماد الحالي: الجهاز المعتمد يثق بكل حسابات المجموعة، فالحساب
-    // الجديد يُفتح من كل جهاز معتمد الآن بلا اعتماد جديد
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-       SELECT device_id, ?, MAX(credential_hash), ?, ?, NULL
-         FROM trusted_devices
-        WHERE revoked_at IS NULL AND ${exists}
-        GROUP BY device_id`,
-    ).bind(userId, now, now, userId),
+    // لا ثقة تُنسخ: الحساب الجديد يُفتح فقط من الجهاز الذي يُعتمد له صراحةً (القبول أو كلمة المرور)
   ]);
 
   const created = await env.DB.prepare('SELECT 1 AS ok FROM accounts WHERE user_id = ?').bind(userId).first<{ ok: number }>();
@@ -241,7 +237,7 @@ export async function requestDeletion(env: Env, now: number, userId: string, pin
   const purgeAfter = now + DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS;
   await commitAtNextRevision(env, now, [], (rev) => [
     env.DB.prepare(
-      `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, purge_after = ?, rev = ?
+      `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, delete_requested_by = user_id, purge_after = ?, rev = ?
         WHERE user_id = ? AND lifecycle = 'ACTIVE'`,
     ).bind(now, purgeAfter, rev, userId),
   ]);
@@ -254,8 +250,9 @@ export async function requestDeletion(env: Env, now: number, userId: string, pin
 export async function cancelDeletion(env: Env, now: number, userId: string): Promise<boolean> {
   await commitAtNextRevision(env, now, [], (rev) => [
     env.DB.prepare(
-      `UPDATE accounts SET lifecycle = 'ACTIVE', delete_requested_at = NULL, purge_after = NULL, rev = ?
-        WHERE user_id = ? AND lifecycle = 'PENDING_DELETE' AND purge_after > ?`,
+      `UPDATE accounts SET lifecycle = 'ACTIVE', delete_requested_at = NULL, delete_requested_by = NULL, purge_after = NULL, rev = ?
+        WHERE user_id = ? AND lifecycle = 'PENDING_DELETE' AND purge_after > ?
+          AND (delete_requested_by IS NULL OR delete_requested_by = user_id)`,
     ).bind(rev, userId, now),
   ]);
   return (await lifecycleOf(env, userId))?.lifecycle === 'ACTIVE';
@@ -273,7 +270,7 @@ const PERSONAL: ReadonlyArray<readonly [string, string]> = [
   ['chapter_reads', 'user_id'], ['usage_daily', 'user_id'], ['collections', 'user_id'],
   ['ratings', 'user_id'], ['reactions', 'user_id'], ['comments', 'author_id'],
   ['recommendation_recipients', 'user_id'], ['recommendations', 'from_id'], ['recommendations', 'to_id'],
-  ['notifications', 'user_id'], ['notify_devices', 'user_id'], ['pin_reset_keys', 'user_id'], ['pin_reset_keys', 'created_by'], ['activity_receipts', 'user_id'], ['activity', 'actor_id'], ['activity', 'target_user_id'],
+  ['notifications', 'user_id'], ['notify_devices', 'user_id'], ['member_quota', 'user_id'], ['pin_reset_keys', 'user_id'], ['pin_reset_keys', 'created_by'], ['activity_receipts', 'user_id'], ['activity', 'actor_id'], ['activity', 'target_user_id'],
   ['settings', 'user_id'],
   ['pairing_tokens', 'user_id'], ['frames', 'from_id'], ['frames', 'to_id'], ['chapter_marks', 'user_id'], ['playback_positions', 'user_id'],
   ['media', 'owner_id'], ['majlis_reactions', 'user_id'], ['majlis_receipts', 'user_id'], ['work_views', 'user_id'],
@@ -283,8 +280,9 @@ const PERSONAL: ReadonlyArray<readonly [string, string]> = [
   ['rafiq_prefs', 'user_id'], ['rafiq_recs', 'user_id'], ['rafiq_profile', 'user_id'], ['rafiq_usage', 'user_id'],
   ['rafiq_external', 'user_id'], ['majlis_message_receipts', 'user_id'], ['majlis_messages', 'sender_id'],
   ['majlis_hidden', 'user_id'], ['majlis_reads', 'user_id'], ['usage_sections', 'user_id'], ['work_insights', 'user_id'], ['insight_hidden', 'user_id'],
-  ['view_privacy', 'user_id'], ['together_invites', 'host_id'], ['account_pins', 'user_id'], ['trusted_devices', 'user_id'], ['applied_ops', 'user_id'],
+  ['view_privacy', 'user_id'], ['together_invites', 'host_id'], ['account_pins', 'user_id'], ['account_passwords', 'user_id'], ['trusted_devices', 'user_id'], ['server_memberships', 'user_id'], ['account_claims', 'user_id'], ['server_invites', 'created_by'], ['trust_relationships', 'owner_user_id'], ['trust_relationships', 'trusted_user_id'], ['trust_recovery_codes', 'owner_user_id'], ['trust_recovery_codes', 'issued_by_user_id'], ['applied_ops', 'user_id'],
   ['latest_backups', 'user_id'], ['latest_backup_events', 'user_id'], ['latest_backup_counts', 'user_id'], ['latest_signals', 'sender_id'],
+  ['membership_requests', 'user_id'],
 ];
 
 /**
@@ -310,6 +308,9 @@ const DETACH: ReadonlyArray<string> = [
   'UPDATE notifications SET actor_id = NULL WHERE actor_id = ?',
   'UPDATE majlis_messages SET deleted_by = NULL WHERE deleted_by = ?',
   'UPDATE majlis_meta SET updated_by = NULL WHERE updated_by = ?',
+  'UPDATE server_profile SET updated_by = NULL WHERE updated_by = ?',
+  'UPDATE server_memberships SET approved_by = NULL WHERE approved_by = ?',
+  'UPDATE membership_requests SET decided_by = NULL WHERE decided_by = ?',
   "UPDATE translation_pages SET created_by = '~deleted' WHERE created_by = ?",
   "UPDATE cinema_overviews SET created_by = '~deleted' WHERE created_by = ?",
 ];
@@ -326,9 +327,9 @@ export async function purgeAccount(env: Env, now: number, userId: string): Promi
   await commitAtNextRevision(env, now, [], (rev) => [
     env.DB.prepare(
       `UPDATE accounts SET lifecycle = 'DELETED', deleted_at = ?, username = '~' || user_id, badge = NULL,
-              delete_requested_at = NULL, purge_after = NULL, rev = ?
+              delete_requested_at = NULL, purge_after = ?, rev = ?
         WHERE user_id = ? AND lifecycle = 'PENDING_DELETE' AND purge_after <= ?`,
-    ).bind(now, rev, userId, now),
+    ).bind(now, now + DELETED_RESWEEP_AFTER_MS, rev, userId, now),
     ...wipeStatements(env, userId, gone),
   ]);
   return (await lifecycleOf(env, userId))?.lifecycle === 'DELETED';
@@ -343,9 +344,15 @@ function wipeStatements(env: Env, userId: string, guard: string): D1PreparedStat
 }
 
 /**
- * ما انتهت مهلته يُمسح (المؤقت كل دقيقة، وقائمة «من يتابع؟»، وطلب الجهاز
- * نفسه). وتُعاد كنسُ شواهد القبر الحديثة: كتابة بتوكن قديم سبقت المسح بلحظة
- * لا تبقى يتيمة.
+ * الكنسة الثانية مرة واحدة بعد المسح بخمس دقائق أو أكثر: كتابة بتوكن قديم سبقت المسح بلحظة لا تبقى يتيمة
+ * (ما بعد المسح يُرفض 410 أصلًا). كانت تُعاد كل دقيقة لساعة: ~30 حذفًا، أغلبها مسح كامل لجداول
+ * اجتماعية تكبر، 59 مرة لكل حساب، في خطة D1 المجانية (5M صف يوميًا). موعدها `purge_after` على
+ * شاهد القبر، ويُمحى بعدها: مرة واحدة أيًّا كان جدول المؤقت.
+ */
+export const DELETED_RESWEEP_AFTER_MS = 5 * 60_000;
+
+/**
+ * ما انتهت مهلته يُمسح (المؤقت، وقائمة «من يتابع؟»، وطلب الجهاز نفسه)، ثم الكنسة الثانية لما حان موعدها.
  */
 export async function purgeExpired(env: Env, now: number): Promise<number> {
   const { results } = await env.DB.prepare(
@@ -354,13 +361,24 @@ export async function purgeExpired(env: Env, now: number): Promise<number> {
     .bind(now)
     .all<{ user_id: string }>();
   for (const { user_id } of results) await purgeAccount(env, now, user_id);
-  const recent = await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'DELETED' AND deleted_at > ?")
-    .bind(now - 60 * 60_000)
+  const due = await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'DELETED' AND purge_after <= ?")
+    .bind(now)
     .all<{ user_id: string }>();
-  for (const { user_id } of recent.results) {
-    await env.DB.batch(wipeStatements(env, user_id, "EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND lifecycle = 'DELETED')"));
+  for (const { user_id } of due.results) {
+    await env.DB.batch([
+      ...wipeStatements(env, user_id, "EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND lifecycle = 'DELETED')"),
+      env.DB.prepare("UPDATE accounts SET purge_after = NULL WHERE user_id = ? AND lifecycle = 'DELETED'").bind(user_id),
+    ]);
   }
   return results.length;
+}
+
+/** المالك تعريف واحد لكل الخادم: شارة المالك على حساب نشط غير موقوف. */
+export async function isOwner(env: Env, userId: string): Promise<boolean> {
+  const row = await env.DB.prepare("SELECT 1 AS ok FROM accounts WHERE user_id = ? AND badge = 'owner' AND lifecycle = 'ACTIVE' AND suspended_at IS NULL")
+    .bind(userId)
+    .first<{ ok: number }>();
+  return Boolean(row);
 }
 
 export async function activeCount(env: Env): Promise<number> {

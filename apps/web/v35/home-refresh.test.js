@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { featureSource } from '../test-support/feature-source.js';
 import { describe, expect, it } from 'vitest';
 
 // PF1/PF3: الرئيسية الظاهرة كانت تطلب «آخر التحديثات» من كل المصادر كل 60 ث، ومسح الفصول بمؤقت ثانٍ مستقل.
-const shell = readFileSync(new URL('./shell.js', import.meta.url), 'utf8');
+const shell = featureSource(new URL('./shell.js', import.meta.url));
 
 describe('manga home refresh pulse', () => {
   it('refreshes the visible home every 10 minutes, not every minute', () => {

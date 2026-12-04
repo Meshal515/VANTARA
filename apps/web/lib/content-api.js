@@ -5,6 +5,9 @@
  * مختلف. إذا انتهى access token (15 دقيقة) نجدد trusted-device session مرة
  * واحدة ثم نعيد نفس الطلب. لا loop على 401.
  */
+
+import { serverFetch } from './server-api.js';
+
 export async function requestContent({
   // بلا قيمة، `${baseUrl}${path}` يصير `undefined/v1/…`: نداء يفشل بعنوان
   // مضلِّل. المنادي في التطبيق يمرّر نصًّا دائمًا، لكن العقد لا يجب أن يعتمد
@@ -20,7 +23,7 @@ export async function requestContent({
   if (authorization) headers.authorization = authorization;
   if (options.body) headers['content-type'] ??= 'application/json';
 
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await serverFetch(baseUrl, path, {
     credentials: baseUrl ? 'include' : 'same-origin',
     ...options,
     headers,

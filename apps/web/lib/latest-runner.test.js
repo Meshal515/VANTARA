@@ -15,7 +15,7 @@ describe('تشغيل المحرك: والتطبيق مفتوح فقط، وبعد
     doc.visibilityState = 'visible';
     await t.q.at(-1).fn();
     expect(providers).toHaveBeenCalledTimes(1);
-    expect(t.q.at(-1).ms).toBe(30 * 60_000);
+    expect(t.q.at(-1).ms).toBe(5 * 60_000);
   });
   it('الهوية: المانجا كالخادم حرفيًا، والأنمي والسينما لا تنشئ أحداثًا قبل حلّال الهوية', () => {
     expect(latestIdentity({ section: 'manga' }, { title: 'One Piece' })).toMatch(/^ext:/);

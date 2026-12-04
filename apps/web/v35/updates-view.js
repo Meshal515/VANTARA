@@ -10,10 +10,10 @@ import { timeline } from '../lib/update-engine.js';
 import { decodeEntities, normalizeTitle } from '../lib/catalog.js';
 import { loadAliases } from '../lib/manga-alias-store.js';
 import { adultSource, adultTitle, isBlockedKey } from '../lib/adult-filter.js';
-import { ARABIC, tierFromId, tierOf } from '../lib/source-policy.js';
+import { isLatestSafeSource } from '../lib/source-policy.js';
 
-/** مصدر يبني «آخر التحديثات» العامة: عربي آمن بحكم الخادم (المعرّف) وبحكم هذا الجهاز إن عرفه. */
-const publicMangaSource = (id) => tierFromId(id) === ARABIC && tierOf(id) === ARABIC && !adultSource({ id });
+/** مصدر يبني «آخر التحديثات» العامة: عربي SAFE أولًا أو إنجليزي SAFE فقط (MIXED وBLOCKED ممنوعان). */
+const publicMangaSource = (id) => isLatestSafeSource(id) && !adultSource({ id });
 import { tagWork } from '../lib/removed-works.js';
 
 const MIN = 60_000;
@@ -189,7 +189,72 @@ export function unitLabel(g) {
  * يرسم الخط الزمني في `host` ويحمّل المزيد بالتمرير. `open(group)` يفتح العمل.
  * `empty()` ما يُعرض قبل أن يسجّل VANTARA أي تحديث لهذا القسم.
  */
-export function mountTimeline(host, { section, el, open, empty, image, mountCover, canonical = null, visible = () => host.isConnected, include = () => true }) {
+/** سحب للتحديث: الإصبع يُتبع بمقاومة تزداد (منحنى أُسّي)، والتحديث يبدأ بعد العتبة. */
+export const PULL_MAX = 84;
+export const PULL_TRIGGER = 64;
+export function pullDistance(dy) {
+  return dy > 0 ? PULL_MAX * (1 - Math.exp(-dy / 140)) : 0;
+}
+
+/**
+ * سحب للتحديث على اللمس فقط، من أعلى القائمة، بلا أي شكل بصري (قرار المالك، 4 ديسمبر: الشكل يأتي من المصمم).
+ * اهتزاز خفيف عند تجاوز العتبة، والإفلات بعدها يحدّث. نقطة ربط للتصميم: `host.dataset.pull` = `pulling` أو `armed`
+ * أثناء السحب، و`--pull` (المسافة بالبكسل) و`--pull-p` (0–1) على host؛ تُمسح عند الإفلات. لا scroll ولا rAF.
+ */
+function attachPullToRefresh({ host, scrollRoot, view, refresh, haptic }) {
+  const top = () => (scrollRoot ? scrollRoot.scrollTop : (view?.scrollY ?? 0)) <= 0;
+  const yOf = (e) => (e.touches?.[0] ?? e.changedTouches?.[0])?.clientY ?? 0;
+  let startY = null, armed = false, busy = false;
+  const mark = (state, d = 0) => {
+    if (state) host.dataset.pull = state; else delete host.dataset.pull;
+    host.style.setProperty('--pull', `${d}px`);
+    host.style.setProperty('--pull-p', String(Math.min(1, d / PULL_TRIGGER)));
+  };
+  const onStart = (e) => {
+    if (busy || !top() || e.touches?.length > 1) { startY = null; return; }
+    startY = yOf(e); armed = false;
+  };
+  const onMove = (e) => {
+    if (startY == null) return;
+    const dy = yOf(e) - startY;
+    if (dy <= 0 || !top()) { if (host.dataset.pull) mark(null); armed = false; return; }
+    const d = pullDistance(dy);
+    const over = d >= PULL_TRIGGER;
+    if (over && !armed) haptic?.('light');
+    armed = over;
+    mark(over ? 'armed' : 'pulling', d);
+  };
+  const onEnd = () => {
+    if (startY == null) return;
+    startY = null;
+    mark(null);
+    if (!armed) return;
+    armed = false; busy = true;
+    void Promise.resolve(refresh()).catch(() => {}).finally(() => { busy = false; });
+  };
+  const opts = { passive: true };
+  host.addEventListener('touchstart', onStart, opts);
+  host.addEventListener('touchmove', onMove, opts);
+  host.addEventListener('touchend', onEnd, opts);
+  host.addEventListener('touchcancel', onEnd, opts);
+  return () => {
+    host.removeEventListener('touchstart', onStart, opts);
+    host.removeEventListener('touchmove', onMove, opts);
+    host.removeEventListener('touchend', onEnd, opts);
+    host.removeEventListener('touchcancel', onEnd, opts);
+    mark(null);
+  };
+}
+
+export function mountTimeline(host, {
+  section, el, open, empty, image, mountCover, canonical = null,
+  visible = () => host.isConnected, include = () => true,
+  onRefresh = null, subscribe = null,
+  /** اهتزاز السحب للتحديث (dock.haptic في التطبيق). */
+  haptic = null,
+  /** لمس؟ الافتراضي من المؤشر (pointer: coarse)؛ الفأرة لا سحب لها. */
+  touch = null,
+}) {
   mounted.get(host)?.dispose();
   const state = { events: [], next: null, bridgeNext: null, bridgeKnown: null, loading: false, refreshing: false, done: false, token: {}, enteredAt: Date.now(), polled: false };
   const token = state.token, active = () => token === state.token;
@@ -210,6 +275,8 @@ export function mountTimeline(host, { section, el, open, empty, image, mountCove
   let inView = false, autoTimer = null, polling = false, headRevision = 0;
   const view = host.ownerDocument?.defaultView;
   const scrollRoot = scrollingParent(list, view);
+  const touchDevice = touch ?? Boolean(view?.matchMedia?.('(pointer: coarse)')?.matches);
+  const detachPull = touchDevice ? attachPullToRefresh({ host, scrollRoot, view, refresh: () => api.refresh(), haptic }) : null;
   function controls() {
     refresh.disabled = state.loading || state.refreshing;
     older.disabled = state.loading || state.refreshing;
@@ -288,6 +355,7 @@ export function mountTimeline(host, { section, el, open, empty, image, mountCove
       void load();
     }, 0);
   }
+  let pendingEnginePull = false;
   const load = async ({ asked = false } = {}) => {
     if (asked && state.done && !state.bridgeNext && !state.loading) { note('وصلت لآخر التحديثات'); return false; }
     if (!active() || state.loading || state.refreshing || (state.done && !state.bridgeNext)) return false;
@@ -314,7 +382,18 @@ export function mountTimeline(host, { section, el, open, empty, image, mountCove
       success = true;
       return true;
     } catch { if (active()) error(); return false; }
-    finally { if (active()) { state.loading = false; controls(); if (success) continueVisible(); } }
+    finally {
+      if (active()) {
+        state.loading = false;
+        controls();
+        if (pendingEnginePull && visible()) {
+          pendingEnginePull = false;
+          void pullHead({ fromEngine: true });
+        } else if (success) {
+          continueVisible();
+        }
+      }
+    }
   };
   const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
     inView = entries.some(e => e.isIntersecting);
@@ -335,39 +414,57 @@ export function mountTimeline(host, { section, el, open, empty, image, mountCove
   const onWake = () => { if (!document.hidden) retryFirst(true); };
   document.addEventListener?.('visibilitychange', onWake);
   view?.addEventListener?.('online', onWake);
-  const timer = setInterval(async () => {
-    if (!host.isConnected || !host.classList.contains('up-feed')) { api.dispose(); return; }
-    if (!state.polled) { retryFirst(); return; }
-    if (polling || state.loading || state.refreshing || !visible() || document.hidden) return;
+  const pullHead = async ({ fromEngine = false } = {}) => {
+    if (!active() || polling || state.loading || state.refreshing || !visible() || document.hidden) {
+      if (fromEngine && active()) pendingEnginePull = true;
+      return;
+    }
     polling = true;
-    const revision=++headRevision;
+    const revision = ++headRevision;
     try {
       if (section === 'manga') await loadAliases();
       const requestedCursor = state.bridgeNext;
       const page = await timeline(section, { limit: 100, ...(requestedCursor ? { before: requestedCursor } : {}) });
-      if (!active() || revision!==headRevision || !page || !Array.isArray(page.events)) return;
+      if (!active() || revision !== headRevision || !page || !Array.isArray(page.events)) return;
       if (requestedCursor && page.next === requestedCursor) return;
       const previous = new Set(state.events.map(e => e.id));
-      if (requestedCursor) {
+      if (!previous.size && !requestedCursor) {
+        state.next = page.next;
+        state.done = !page.next;
+      } else if (requestedCursor) {
         if (!page.next || page.events.some(e => state.bridgeKnown?.has(e.id))) { state.bridgeNext = null; state.bridgeKnown = null; }
         else state.bridgeNext = page.next;
       } else if (previous.size && page.next && !page.events.some(e => previous.has(e.id))) {
         state.bridgeKnown = previous; state.bridgeNext = page.next;
       }
-      state.events = mergeTimelineEvents(requestedCursor?state.events:retainOutsideHead(state.events,page.events), page.events, { enteredAt: state.enteredAt, now: page.snapshotAt ?? Date.now() });
+      const refreshAll = !previous.size || (fromEngine && Boolean(page.local));
+      state.events = mergeTimelineEvents(requestedCursor ? state.events : retainOutsideHead(state.events, page.events), page.events, { enteredAt: state.enteredAt, now: page.snapshotAt ?? Date.now(), refresh: refreshAll });
       paintWithScrollAnchor(list, paint);
       controls();
     } catch { /* The existing timeline stays visible during a transient outage. */ }
-    finally { polling = false; }
+    finally {
+      polling = false;
+      if (pendingEnginePull && active() && visible() && !state.loading && !state.refreshing) {
+        pendingEnginePull = false;
+        void pullHead({ fromEngine: true });
+      }
+    }
+  };
+  const unsub = typeof subscribe === 'function' ? subscribe(() => { if (active() && visible()) void pullHead({ fromEngine: true }); }) : null;
+  const timer = setInterval(async () => {
+    if (!host.isConnected || !host.classList.contains('up-feed')) { api.dispose(); return; }
+    if (!state.polled) { retryFirst(); return; }
+    await pullHead();
   }, 60_000);
   const api = {
-    dispose() { state.token = {}; clearInterval(timer); clearTimeout(autoTimer); clearTimeout(noteTimer); io?.disconnect(); document.removeEventListener?.('visibilitychange', onWake); view?.addEventListener ? view.removeEventListener('online', onWake) : null; },
+    dispose() { state.token = {}; detachPull?.(); clearInterval(timer); clearTimeout(autoTimer); clearTimeout(noteTimer); io?.disconnect(); try { unsub?.(); } catch {} document.removeEventListener?.('visibilitychange', onWake); view?.addEventListener ? view.removeEventListener('online', onWake) : null; },
     loadMore: () => load({ asked: true }),
     async refresh() {
       if (!active() || state.loading || state.refreshing) return false;
       state.refreshing = true; controls(); status.textContent = '';
       const revision=++headRevision;
       try {
+        if (typeof onRefresh === 'function') await Promise.resolve(onRefresh()).catch(() => {});
         if (section === 'manga') await loadAliases();
         if (!active() || revision!==headRevision) return false;
         const page = await timeline(section, { limit: 100, force: true });

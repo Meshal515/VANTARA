@@ -162,3 +162,40 @@ it('every press gets a visible answer: nothing new, or the end of the feed', asy
   await api.loadMore();
   expect(host.querySelector('.up-status').textContent).toBe('وصلت لآخر التحديثات');
 });
+
+// سحب للتحديث (طلب المالك، 4 ديسمبر): من أعلى القائمة، باهتزاز عند تجاوز العتبة وعند الانتهاء
+const touch = (type, y) => {
+  const e = new document.defaultView.Event(type, { bubbles: true });
+  Object.defineProperty(e, 'touches', { value: type === 'touchend' ? [] : [{ clientY: y }] });
+  Object.defineProperty(e, 'changedTouches', { value: [{ clientY: y }] });
+  host.dispatchEvent(e);
+};
+it('pulling down from the top refreshes with one tap at the threshold, and draws nothing itself', async () => {
+  timeline.mockResolvedValue(page([event('1')]));
+  const onRefresh = vi.fn(async () => {});
+  const haptic = vi.fn();
+  mount({ onRefresh, haptic, touch: true });
+  await vi.waitFor(() => expect(host.querySelectorAll('.up-card')).toHaveLength(1));
+  touch('touchstart', 100); touch('touchmove', 160); touch('touchend', 160); // short pull: nothing
+  expect(onRefresh).not.toHaveBeenCalled();
+  expect(haptic).not.toHaveBeenCalled();
+  touch('touchstart', 100); touch('touchmove', 250); touch('touchmove', 420);
+  expect(haptic).toHaveBeenCalledTimes(1); // crossing the threshold, once
+  expect(host.dataset.pull).toBe('armed');
+  touch('touchend', 420);
+  await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+  // no visual of its own (the designer adds it): the hook clears the moment the finger lifts
+  expect(host.dataset.pull).toBeUndefined();
+  expect(host.style.getPropertyValue('--pull')).toBe('0px');
+  expect(host.querySelector('.up-pull, .up-pull-ring')).toBeNull();
+  expect(haptic).toHaveBeenCalledTimes(1);
+});
+it('no pull gesture with a mouse, and none while the list is scrolled down', async () => {
+  timeline.mockResolvedValue(page([event('1')]));
+  const onRefresh = vi.fn(async () => {});
+  mount({ onRefresh, haptic: vi.fn(), touch: false });
+  await vi.waitFor(() => expect(host.querySelectorAll('.up-card')).toHaveLength(1));
+  touch('touchstart', 100); touch('touchmove', 420); touch('touchend', 420);
+  expect(onRefresh).not.toHaveBeenCalled();
+  expect(host.dataset.pull).toBeUndefined();
+});

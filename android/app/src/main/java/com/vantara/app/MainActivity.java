@@ -16,6 +16,8 @@ import eu.kanade.tachiyomi.network.interceptor.WebViewActivityHolder;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // استعادة نطاق الحساب وملف Chromium قبل تهيئة أي إضافة أو طلب شبكة (يمنع سباق الإقلاع وفقدان كوكيز Cloudflare).
+        com.vantara.verification.VantaraProfiles.INSTANCE.hydrate(this);
         // التسجيل قبل super: الجسر يبني قائمة الإضافات داخل onCreate، وما
         // يُسجَّل بعده لا تراه صفحة الويب.
         // Debug وحده: آخر انهيار يُحفظ محليًا ويُنسخ من «نسخ تشخيص التحقق» (لا سجل انهيار غيره)
@@ -34,6 +36,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(com.vantara.notify.NotifyPlugin.class);
         // مخزن «آخر التحديثات» الدائم (SQLite في filesDir)
         registerPlugin(com.vantara.plugins.LatestStorePlugin.class);
+        // جسر Cloudflare API الآمن لإنشاء وتحديث الخوادم الشخصية
+        registerPlugin(com.vantara.plugins.CloudflareApiPlugin.class);
         super.onCreate(savedInstanceState);
         keepRendererAlive();
     }

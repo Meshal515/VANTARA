@@ -137,7 +137,12 @@ class RepoIndexTest {
         // معرّف المصدر Long بإشارته كما يعطيه source.id في الإضافة
         assertEquals(listOf("-3339599426223341161"), RepoIndex.visibleSources(list[1]).map { it.id })
         assertTrue(list[2].nsfw)
+        assertTrue(list[2].adultOnly)
         assertTrue(!list[1].nsfw)
+        assertTrue(list[1].mixed)
+        assertTrue(!list[0].mixed)
+        assertTrue(NativeSourcePolicy.isMixedExtension("eu.kanade.tachiyomi.extension.en.mangakakalot", "Mangakakalot"))
+        assertTrue(NativeSourcePolicy.isBlockedExtension("eu.kanade.tachiyomi.extension.ar.adult", "Adult", adultOnly = list[2].adultOnly))
     }
 
     @Test fun repoJsonPointsToTheV2Index() {

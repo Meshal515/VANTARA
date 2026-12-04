@@ -54,6 +54,9 @@ class FakeStatement implements D1PreparedStatement {
       return (row ? ({ ok: 1 } as T) : null);
     }
 
+    // لا حساب مؤرشف في هذه البوابة
+    if (this.#sql.includes("lifecycle = 'ARCHIVED'")) return null;
+
     // لا PIN في هذه الحسابات: إصدار الجلسة كما كان
     if (this.#sql.includes('FROM account_pins')) return null;
 
@@ -119,6 +122,9 @@ class FakeStatement implements D1PreparedStatement {
       return result(changes);
     }
 
+    // رموز إشعارات الجوال لا تُنمذج هنا (لها اختبارها على SQLite في identity-invariants)
+    if (this.#sql.startsWith('DELETE FROM notify_devices')) return result(0);
+
     throw new Error(`Unhandled run(): ${this.#sql}`);
   }
 }
@@ -132,8 +138,10 @@ class FakeDb implements D1Database {
     return new FakeStatement(this, query);
   }
 
-  async batch<T = unknown>(_statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-    throw new Error('batch is not used by these tests');
+  async batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
+    const out: D1Result<T>[] = [];
+    for (const statement of statements) out.push((await statement.run()) as D1Result<T>);
+    return out;
   }
 
   async exec(_query: string): Promise<{ count: number; duration: number }> {

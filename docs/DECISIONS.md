@@ -83,8 +83,8 @@ VANTARA يخزّن `reading_sessions` (لحساب الوقت) و`activity_events
 ## D-04 — الترجمة العربية: الرسم عندنا، لا عند المحرك
 
 **محسوم جزئيًا بدليل بصري** — انظر
-[`spike/out/arabic-typeset-basic-vs-raqm.png`](../spike/out/arabic-typeset-basic-vs-raqm.png)
-ونصّ المولّد [`spike/probes/04-arabic-typeset.py`](../spike/probes/04-arabic-typeset.py).
+`spike/out/arabic-typeset-basic-vs-raqm.png` (مؤرشف في المستودع الخاص)
+ونصّ المولّد `spike/probes/04-arabic-typeset.py` (مؤرشف في المستودع الخاص).
 
 ### ما ثبت
 
@@ -126,7 +126,7 @@ Pillow/RAQM. نأخذ منه `text regions + cleaned image` ونرسم نحن.
 ### ما يبقى للـSpike على جهاز صاحب الاختبار
 
 الزمن/الصفحة وجودة OCR والـinpainting — الخطوات 7 و8 في
-[`spike/SPIKE.md`](../spike/SPIKE.md). الرسم العربي خرج من دائرة المجهول.
+`spike/SPIKE.md` (مؤرشف في المستودع الخاص). الرسم العربي خرج من دائرة المجهول.
 
 ### التسليم — وهذا يرجّح المحرّك (أُضيف 2026‑09‑19)
 

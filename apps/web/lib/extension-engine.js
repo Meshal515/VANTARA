@@ -14,6 +14,7 @@
 
 import { webPlugin, desktopPlugin } from '../pwa/platform.js';
 import { FORMER_BUILTIN_SOURCES, assertChoiceContext, assertVisible, choiceContext, choosePackage, entitlement, isBundled, onEntitlementChange, packageOf, visible, visiblePackages } from './source-entitlement.js';
+import { isBlockedSource } from './source-policy.js';
 
 /**
  * تغيّر المصادر (تثبيت، حذف، تحديث، رجوع، ترحيل، موقع ويب): من يحفظ قائمتها يمسحها فورًا (works.js). كانت قائمة
@@ -175,7 +176,7 @@ export async function sources() {
 		recoveredSaid = true;
 		try { globalThis.dispatchEvent?.(new CustomEvent('vantara:extensions-recovered')); } catch { /* بيئة بلا أحداث */ }
 	}
-	return (list ?? []).filter((source) => source.enabled !== false && visible(source));
+	return (list ?? []).filter((source) => source.enabled !== false && visible(source) && !isBlockedSource(source));
 }
 
 /**
@@ -259,6 +260,12 @@ export async function chapters(sourceId, manga, { fresh = false } = {}) {
 	return list ?? [];
 }
 
+/** فصول عمل لمحرك آخر التحديثات النشط دون إطلاق مجسّ الاكتشاف السلبي المكرّر لنفس الطلب. */
+export async function chaptersSilent(sourceId, manga, { fresh = false } = {}) {
+	const { chapters: list } = await forSource(sourceId).chapters({ sourceId, manga, ...(fresh ? { fresh: true } : {}) });
+	return list ?? [];
+}
+
 /** صفحات فصل. مرّر كائن الفصل كما جاءك من `chapters()`. */
 export async function pages(sourceId, chapter) {
 	const { pages: list } = await forSource(sourceId).pages({ sourceId, chapter });
@@ -337,7 +344,9 @@ export function repositories() {
 			return out;
 		},
 		extensions: async (url, { preview = false } = {}) => {
-			const extensions = (await plugin.repoIndex({ url, ...(preview ? { preview: true } : {}) })).extensions ?? [];
+			const raw = (await plugin.repoIndex({ url, ...(preview ? { preview: true } : {}) })).extensions ?? [];
+			// بوابة أمان مركزية إلزامية: أي مصدر NSFW/Adult يُحذف بصمت ولا يدخل المتاحة أبدًا
+			const extensions = raw.filter((ext) => !isBlockedSource({ ...ext, id: ext?.id ?? ext?.pkg }));
 			if (preview) return extensions; // Read-only: no bookkeeping before confirmation.
 			const list = extensions.some(ext => ext?.builtin) ? (await plugin.sources()).sources ?? [] : [];
 			return extensions.map((ext) => {
@@ -348,6 +357,9 @@ export function repositories() {
 			});
 		},
 		install: changing(async (repo, pkg) => {
+			if (isBlockedSource({ id: pkg, pkg })) {
+				throw Object.assign(new Error('هذا المصدر محجوب بسياسة الأمان في فانتارا ولا يمكن تثبيته.'), { code: 'SOURCE_BLOCKED_BY_POLICY' });
+			}
 			if (formerlyBundled.has(pkg)) return installFormer(plugin, pkg);
 			const out = await plugin.installExtension({ repo, pkg });
 			localChange({ type: 'ext', on: true, pkg, repo });
@@ -402,7 +414,10 @@ export function syncTarget() {
 		list: () => plugin.repos(),
 		addRepo: ({ url, fingerprint = null }) => plugin.addRepo({ url, ...(fingerprint ? { fingerprint } : {}) }),
 		removeRepo: ({ url }) => plugin.removeRepo({ url }),
-		install: changing(({ pkg, repo }) => plugin.installExtension({ repo, pkg })),
+		install: changing(({ pkg, repo }) => {
+			if (isBlockedSource({ id: pkg, pkg })) return { skipped: true, blocked: true };
+			return plugin.installExtension({ repo, pkg });
+		}),
 		uninstall: changing(({ pkg }) => plugin.uninstallExtension({ pkg })),
 	};
 }

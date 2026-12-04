@@ -9,7 +9,7 @@
 >
 > **المسار العامل اليوم:** القراءة من المصادر تجري **داخل الجهاز بلا خادم
 > إطلاقًا** — لا Suwayomi ولا FlareSolverr ولا Uchiyomi في الطريق. انظر
-> [`CAPACITOR_EXTENSION_BRIDGE.md`](../CAPACITOR_EXTENSION_BRIDGE.md).
+> `CAPACITOR_EXTENSION_BRIDGE.md` (مؤرشف في المستودع الخاص).
 >
 > **ما سقط مع الحكم:** §1 كلها، و§3 (هشاشة `dex2jar` — لا يمرّ بها مسارنا)،
 > و§5 بقدر ما يخصّ استضافة FlareSolverr لأجل القراءة.

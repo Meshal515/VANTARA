@@ -29,6 +29,19 @@ object VerificationPolicy {
         val left = registrable(a.host) ?: return false
         return left == registrable(b.host)
     }
+
+    /** Trusted Cloudflare challenge/Turnstile hosts allowed during interactive verification. */
+    fun isTrustedChallengeHost(host: String): Boolean {
+        val h = host.lowercase()
+        return h == "challenges.cloudflare.com" || h.endsWith(".challenges.cloudflare.com") ||
+            h == "turnstile.cloudflare.com" || h.endsWith(".turnstile.cloudflare.com")
+    }
+
+    /** Allows Same-Site (eTLD+1) redirects (apex <-> www <-> subdomain) and Cloudflare challenge hosts only. */
+    fun isAllowedVerificationNavigation(current: Endpoint, target: Endpoint?): Boolean {
+        if (target == null) return false
+        return sameSite(current, target) || isTrustedChallengeHost(target.host)
+    }
     /** The public-suffix list when OkHttp has it (on the device), else [registrableFallback]. */
     private fun registrable(host: String): String? =
         runCatching { "https://$host/".toHttpUrl().topPrivateDomain() }.getOrNull() ?: registrableFallback(host)
@@ -173,6 +186,12 @@ class VerificationLedger(private val capacity: Int = 8, private val ttlMs: Long 
      * started it ([begin]), so it is re-armed only if stuck (the page died without answering), never mid-check: counting
      * from the original request rejected a challenge the user had just passed.
      */
+    fun clearAll(): List<VerificationPending> {
+        val removed = entries.values.toList()
+        entries.clear()
+        return removed
+    }
+
     fun expire(now: Long): List<VerificationPending> = entries.values
         .filter { now - it.createdAt >= ttlMs }
         .mapNotNull { retry(it.host, it.token, now) }

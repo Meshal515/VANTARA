@@ -39,17 +39,21 @@ const IDENTITIES = [
  * Names and editable profile fields never grant this permission.
  */
 export function canManageDangerZone(sync) {
-  const ownerId = IDENTITIES[0].userId;
-  if (sync?.user?.userId !== ownerId || sync.locked || typeof sync.rows !== 'function') return false;
+  if (!sync?.user?.userId || sync.locked || typeof sync.rows !== 'function') return false;
+  const activeId = sync.user.userId;
+  const isPersonalServer = Boolean(sync.serverId && sync.serverId !== 'ngm-main');
+  if (!isPersonalServer && activeId !== IDENTITIES[0].userId) return false;
+  if (isPersonalServer && IDENTITIES.slice(1).some((i) => i.userId === activeId)) return false;
   return sync.rows('accounts', (row) =>
-    row.user_id === ownerId && row.badge === 'owner' &&
+    row.user_id === activeId && row.badge === 'owner' &&
     row.lifecycle !== 'DELETED' && row.lifecycle !== 'PENDING_DELETE').length === 1;
 }
 
 export const DEFAULT_AVATARS = IDENTITIES.map((i) => i.avatar);
 
-export function identityFor(userId, username) {
-  return IDENTITIES.find((i) => i.userId === userId) ?? (username ? IDENTITIES.find((i) => i.username === String(username).toLowerCase()) : null) ?? null;
+/** بالمعرّف وحده: المعرّف يولّده الخادم، واسم المستخدم يختاره صاحبه في أي خادم. */
+export function identityFor(userId) {
+  return IDENTITIES.find((i) => i.userId === userId) ?? null;
 }
 
 const unset = (value, seeds) => {
@@ -58,8 +62,8 @@ const unset = (value, seeds) => {
 };
 
 /** صف `profiles` كما تراه الشاشات: الأساسي مكان الفارغ. لا يغيّر الأصل. */
-export function withIdentity(row, username) {
-  const identity = row && identityFor(row.user_id, username);
+export function withIdentity(row) {
+  const identity = row && identityFor(row.user_id);
   if (!identity) return row;
   const nameUnset = unset(row.display_name, identity.seedNames);
   if (!nameUnset && row.avatar_key) return row;
@@ -74,7 +78,7 @@ export function withIdentity(row, username) {
 
 /** نفس القاعدة لحساب من `/v1/accounts` (شاشة «من يتابع؟»). */
 export function accountWithIdentity(account) {
-  const identity = account && identityFor(account.userId, account.username);
+  const identity = account && identityFor(account.userId);
   if (!identity) return account;
   return {
     ...account,

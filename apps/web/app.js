@@ -19,15 +19,45 @@ import { supports } from './lib/capabilities.js';
 import { RELEASE, releaseNotesFor } from './lib/release.js';
 import { createPageLoader, createProgressSaver, createTapDetector, zoneOf } from './reader.js';
 import { createSync } from './lib/sync.js';
+import { siblingSafeDeviceId } from './lib/session-store.js';
 import { requestContent } from './lib/content-api.js';
 import { appVersion, endpoints, setEndpoints, syncConfigured } from './lib/config.js';
-import { screenAccounts } from './screens/accounts.js';
+import {
+  screenAccounts,
+  screenLocalAccountsGate,
+  screenSavedAccountsGate,
+  screenServersGate,
+} from './screens/accounts.js';
+import { screenWelcome } from './screens/welcome.js';
+import { openCreateServerWizard } from './screens/cloudflare-wizard.js';
+import { openJoinServer } from './screens/join-server.js';
+import { screenSafeExit } from './screens/safe-exit.js';
+import {
+  DEFAULT_SERVER_ID,
+  RESIDENCY_MODES,
+  addQuickAccount,
+  createLocalAccount,
+  enterSafeExit,
+  exitAccount,
+  exitServer,
+  getLocalAccount,
+  getResidency,
+  getSavedServer,
+  hydrateLocalMediaAssets,
+  listLocalAccounts,
+  migrateLegacyResidency,
+  resolveServerMediaUrl,
+  saveServer,
+  setResidency,
+} from './lib/residency.js';
+import { createServerSnapshotManager } from './lib/server-snapshot.js';
+import { collectPassport, parsePassport, restorePassport, saveSafetyPassportSnapshot } from './lib/backup.js';
 import { canManageDangerZone } from './lib/identity.js';
 import { pinPad } from './screens/pin-pad.js';
-import { screenCatalog, screenExtReader, screenFrame, screenWork } from './screens/sources.js';
+import { screenCatalog, screenExtReader, screenWork } from './screens/sources.js';
 import { frameIdFromLink } from './lib/frame.js';
 import { createPhoneNotify, notificationLinkTarget, phoneWanted } from './lib/phone-notify.js';
-import { isAvailable as enginePresent } from './lib/extension-engine.js';
+import './lib/extension-engine.js';
 import { icon } from './lib/icons.js';
 import { glyph } from './v35/icons.js';
 import { buildCelebration, celebrationFor, markCelebrated } from './lib/celebrate.js';
@@ -78,7 +108,18 @@ const root = $('#root');
 const config = endpoints();
 // البيانات المحلية تُرحَّل لنسخة هذا الإصدار قبل أن يقرأها أي شيء
 runMigrations();
-const sync = createSync({ baseUrl: config.sync });
+// نسخة الاختبار تنتقل إلى معرّف جهازها الخاص قبل أي طلب (session-store.js: siblingSafeDeviceId)
+void siblingSafeDeviceId(localStorage.getItem('vantara.device.id')).catch(() => {});
+
+const initialResidency = getResidency();
+const initialServer = initialResidency.serverId ? getSavedServer(initialResidency.serverId) : null;
+const initialLocal = initialResidency.mode === RESIDENCY_MODES.LOCAL_ACCOUNT || initialResidency.mode === RESIDENCY_MODES.LOCAL_GATE;
+let sync = createSync({
+  baseUrl: initialLocal ? '' : (initialServer?.url || config.sync),
+  serverId: initialLocal ? null : (initialServer?.id || DEFAULT_SERVER_ID),
+  localMode: initialLocal,
+});
+let syncUnsub = null;
 // الـPWA تطلب المصادر عبر جالب الويب بتوكن الجلسة نفسها (داخل الـAPK: VantaraWeb غير موجود)
 globalThis.VantaraWeb?.attachAuth?.({ header: () => sync.authorizationHeader, refresh: () => sync.refreshSession() });
 // Capacitor injects native plugins before user JS. On normal web this is
@@ -756,12 +797,6 @@ async function renderSearch(host, q) {
 // ───────────────────────────── الأصدقاء ─────────────────────────────
 
 
-function formatDuration(ms) {
-  const minutes = Math.floor((ms ?? 0) / 60_000);
-  if (minutes < 60) return `${minutes}د`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}س ${minutes % 60}د`;
-}
 
 /** «قبل قليل / قبل 4د / قبل 3س / قبل يومين» — لا طابع زمني خام في الواجهة. */
 function relativeTime(at) {
@@ -785,24 +820,6 @@ function nameOf(userId) {
   const account = sync.rows('accounts', (row) => row.user_id === userId)[0];
   return account?.username ?? userId;
 }
-
-/**
- * نيّات القبول كما يقبلها العقد، ولا شيء غيرها.
- *
- * الـWorker يرفض نيّةً لا يعرفها، ويرفض نيّةً مع رفض. فالأزرار تُبنى من هنا
- * لا من نصوص متفرّقة، وزرٌّ لا يقابله عقد لا يُرسم.
- */
-const RECOMMENDATION_INTENTS = [
-  { intent: 'WATCH_NOW', label: 'أقرأه الآن' },
-  { intent: 'WATCH_LATER', label: 'لاحقًا' },
-  { intent: 'ADD_TO_LIBRARY', label: 'للمكتبة' },
-];
-
-const RECOMMENDATION_STATE_LABELS = {
-  PENDING: 'لم يردّ بعد',
-  ACCEPTED: 'قبل',
-  REJECTED: 'رفض',
-};
 
 
 async function screenPlaceholder(title, note) {
@@ -1473,9 +1490,76 @@ async function screenFrameById(id) {
  */
 let v35 = null;
 
+async function rebindSync({ baseUrl, serverId, localMode: nextLocalMode = false }) {
+  if (sync?.user?.userId) {
+    const prevKey = sync.localMode ? sync.user.userId : `${sync.serverId || DEFAULT_SERVER_ID}:${sync.user.userId}`;
+    await saveSafetyPassportSnapshot(prevKey, sync).catch(() => {});
+  }
+  syncUnsub?.();
+  sync.dispose();
+  dropV35();
+  if (!nextLocalMode && baseUrl) {
+    setEndpoints({ sync: baseUrl });
+    try {
+      const origin = new URL(baseUrl).origin;
+      await globalThis.VantaraDesktop?.setFirstPartyOrigin?.({ origin })?.catch?.(() => {});
+    } catch {}
+  }
+  sync = createSync({
+    baseUrl: nextLocalMode ? '' : baseUrl,
+    serverId: nextLocalMode ? null : (serverId || DEFAULT_SERVER_ID),
+    localMode: nextLocalMode,
+  });
+  // إعادة ربط إشعارات الجوال ومزامنة الإضافات بالخادم الجديد (أو إيقافهما في الوضع المحلي)
+  phone = createPhoneNotify({
+    plugin: globalThis.Capacitor?.Plugins?.PhoneNotify ?? null,
+    endpoint: nextLocalMode ? '' : String(baseUrl || endpoints().sync || '').replace(/\/+$/, ''),
+    authHeader: () => sync.authorizationHeader,
+  });
+  extensionSync = !nextLocalMode && baseUrl
+    ? startExtensionSync({ sync, target: () => engine.syncTarget?.() ?? null })
+    : null;
+  syncUnsub = sync.onChange(handleSyncChange);
+  await sync.ready;
+  syncLoaded = true;
+  refreshSourceEntitlement();
+  return sync;
+}
+
+async function getCurrentDeviceProof() {
+  let deviceId = localStorage.getItem('vantara.device.id');
+  let deviceCredential = localStorage.getItem('vantara.device.credential');
+  if (!deviceId) {
+    try {
+      const nativeId = await globalThis.Capacitor?.Plugins?.DeviceId?.deviceId?.();
+      if (nativeId && typeof nativeId.id === 'string' && nativeId.id.length >= 8) {
+        deviceId = nativeId.id;
+      }
+    } catch {}
+    if (!deviceId) deviceId = crypto.randomUUID();
+    try { localStorage.setItem('vantara.device.id', deviceId); } catch {}
+  }
+  if (!deviceCredential) {
+    const buf = new Uint8Array(32);
+    crypto.getRandomValues(buf);
+    deviceCredential = btoa(String.fromCharCode(...buf)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    try { localStorage.setItem('vantara.device.credential', deviceCredential); } catch {}
+  }
+  return { deviceId, deviceCredential };
+}
+
 async function switchToAccountGate() {
   try {
+    clearSwitchFlow();
+    if (sync.localMode) {
+      setResidency({ mode: RESIDENCY_MODES.LOCAL_GATE, serverId: null, accountId: null });
+      dropV35();
+      await go({ name: 'localGate' });
+      return;
+    }
+    const activeSrvId = sync.serverId || getResidency().serverId || DEFAULT_SERVER_ID;
     if (!await sync.signOut()) throw new Error('session_storage_full');
+    exitAccount(activeSrvId);
     if (localMode) leaveLocalMode();
     dropV35();
     await go({ name: 'gate' });
@@ -1484,18 +1568,24 @@ async function switchToAccountGate() {
   }
 }
 
+async function handleExplicitServerExit() {
+  try {
+    clearSwitchFlow();
+    if (!sync.localMode) await sync.signOut().catch(() => {});
+    exitServer();
+    if (localMode) leaveLocalMode();
+    dropV35();
+    await go({ name: 'welcome' });
+  } catch {
+    showToast({ title: 'تعذّر الخروج من الخادم.' });
+  }
+}
+
 function dropV35() {
   v35?.destroy();
   v35 = null;
 }
 
-/**
- * «على جهازي»: فتح التطبيق بلا إنترنت ولا جلسة.
- *
- * الحسابات والجلسة تُصدر من الخادم، فبوابة «من يتابع؟» لا تعمل بلا اتصال. لكن التحميلات على
- * الجهاز (فصول وحلقات وترجمات) لا تحتاج خادمًا ولا حسابًا: ندخل إليها مباشرة. وحين يعود الاتصال
- * يظهر تنبيه «اختر حسابك»؛ والدخول يهدم هذه الواجهة فلا يرث الحساب شيئًا منها.
- */
 let localMode = false;
 let onlineAgain = null;
 
@@ -1508,26 +1598,7 @@ function leaveLocalMode() {
 
 async function screenLocal() {
   if (sync.signedIn) return go({ name: 'home' });
-  if (!localMode) {
-    // واجهة من جلسة سابقة (خروج) لا تُستعمل هنا
-    dropV35();
-    localMode = true;
-    onlineAgain = () => {
-      showToast({
-        title: 'رجع الاتصال',
-        body: 'اضغط لاختيار حسابك',
-        lifetimeMs: 12_000,
-        onOpen: () => {
-          leaveLocalMode();
-          void go({ name: 'gate' });
-        },
-      });
-    };
-    window.addEventListener('online', onlineAgain);
-  }
-  screenV35('library');
-  state.screen = 'LOCAL';
-  await v35?.openDownloads?.('device');
+  return go({ name: 'localGate' });
 }
 
 function screenV35(page) {
@@ -1541,7 +1612,6 @@ function screenV35(page) {
         version: appVersion(),
         friends: () => frameCapability().friends(),
         presence: () => sync.presence(),
-        // «يشاهد: … الحلقة 12» للأصدقاء؛ النبضة تُرسل مباشرة (المشغّل يخفي الواجهة)
         setWatching: (info) => {
           if (!info && !state.reading?.watching) return;
           const next = info
@@ -1556,7 +1626,6 @@ function screenV35(page) {
         },
         playerPresence: async () => ({ endpoint: endpoints().sync, ...(await sync.playerPresence()) }),
         pageImage: async (sourceId, page) => (await engine.pageImage(sourceId, page)).src,
-        // البلاغ يمرّ بخادم المحتوى؛ بلا عنوان له يفشل ويقول ذلك، لا يدّعي الوصول
         report: (input) => submitReport({ api, ...input, context: { screen: 'SERIES' } }),
         openReader: (target) => screenSmartReader(target),
         settings: {
@@ -1564,7 +1633,6 @@ function screenV35(page) {
           ago: (at) => relativeTime(at),
           retryQuarantined: () => sync.retryQuarantined(),
           syncNow: async () => {
-            // ضغطة المستخدم تتجاوز التراجع الأُسّي: هو يعرف أن الشبكة عادت
             await sync.push({ force: true });
             await sync.pull();
             await sync.retryRecovery();
@@ -1577,7 +1645,6 @@ function screenV35(page) {
           popups: () => popupSettings(sync.row('settings', sync.user?.userId)),
           setPopups: (next) => {
             sync.enqueue('settings.patch', { fields: popupPatch(next) });
-            // إشعارات الجوال تتبع المفتاح فورًا، لا بعد دورة مزامنة
             const userId = sync.user?.userId ?? null;
             void phone.ensure(sync.signedIn ? userId : null, next.phone !== false);
           },
@@ -1604,9 +1671,22 @@ function screenV35(page) {
             });
           },
         },
-        switchAccount: () => {
-          void switchToAccountGate();
+        switchAccount: () => void switchToAccountGate(),
+        openServerAccountsGate: () => {
+          startSwitchFlow({ keepActiveSession: true });
+          void go({ name: sync.localMode ? 'localGate' : 'gate', returnToSession: true });
         },
+        openSavedAccountsGate: () => {
+          startSwitchFlow({ keepActiveSession: true });
+          void go({ name: 'savedAccounts', returnToSession: true });
+        },
+        openServersGate: () => {
+          startSwitchFlow({ keepActiveSession: true });
+          void go({ name: 'servers', returnToSession: true });
+        },
+        signOutAccount: () => void switchToAccountGate(),
+        exitServer: () => void handleExplicitServerExit(),
+        migrateServer: () => void startSafeServerMigration(),
       },
       { page },
     );
@@ -1624,9 +1704,7 @@ function screenSmartReader(target) {
   const reader = openSmartReader(
     {
       sync,
-      // فصل من «التحميلات» يُقرأ من الجهاز بمحرك محلي بنفس الواجهة؛ غيره من المصادر
       engine: target.engine ?? readerEngine,
-      // الترجمة المرئية تمرّ من خادم المحتوى (وكيل إلى عامل جهاز البيت)
       api,
       mount,
       exit: () => void go({ name: 'v35' }),
@@ -1634,8 +1712,6 @@ function screenSmartReader(target) {
       together: v35?.together ?? null,
       sendFrame: (payload) => sync.enqueue('frame.send', payload),
       report: (input) => submitReport({ api, ...input, context: { screen: 'READER' } }),
-      // الحضور: الأصدقاء يرون ما تقرؤه، ومرجع العمل الموحّد (`ext:…`) يسافر
-      // معه فيفتحه المجلس من عندهم
       setReading: (info) => {
         state.reading = info ? { ...info, seriesId: target.seriesRef, chapterId: null } : null;
         beatSoon();
@@ -1648,46 +1724,482 @@ function screenSmartReader(target) {
   state.back = () => reader.handleBack();
 }
 
+const GATE_ROUTE_NAMES = new Set(['welcome', 'servers', 'localGate', 'savedAccounts', 'gate', 'safeExit']);
+
 /**
- * زرّ الرجوع في أندرويد.
- *
- * بلا مستمع يغلق Capacitor التطبيق من أي شاشة. الترتيب: ما تقوله الشاشة
- * الحالية (ورقة، درج، صفحة سابقة، القارئ)، ثم الرئيسية، ثم الخروج منها فقط.
+ * سجل تنقل مستقل وغير تراكمي لكل عملية تبديل حساب أو خادم:
+ * - كل تبديل يبدأ بسجل نظيف مستقل تمامًا (حتى لو تكرّر التبديل 100 مرة لا تتراكم شاشات قديمة).
+ * - يحفظ سياق الحساب النشط (`activeSession`) ليتمكن زر «متابعة الحساب النشط» من إعادتك مباشرةً لجلستك.
+ * - زر الرجوع لا يدخلك الرئيسية أبدًا؛ يعيدك خطوة واحدة للخلف داخل المسار الهرمي الحالي فقط:
+ *   حسابات الخادم ← الخوادم ← الترحيب | الحسابات المحلية ← الترحيب | حساباتي ← الترحيب.
  */
+let switchFlow = null;
+
+function captureActiveSessionContext() {
+  if (!sync?.signedIn || !sync.user?.userId) return null;
+  const uid = sync.user.userId;
+  const prof = sync.rows('profiles', (p) => p.user_id === uid)[0];
+  const srvId = sync.localMode ? null : (sync.serverId || getResidency().serverId || DEFAULT_SERVER_ID);
+  const savedSrv = srvId ? getSavedServer(srvId) : null;
+  const srvUrl = sync.localMode ? '' : (savedSrv?.url || sync.baseUrl || endpoints().sync || '');
+  return {
+    localMode: Boolean(sync.localMode),
+    serverId: srvId,
+    serverUrl: srvUrl,
+    userId: uid,
+    displayName: prof?.display_name || sync.user.displayName || sync.user.username || 'حسابي',
+    avatarKey: sync.localMode
+      ? (prof?.avatar_key ?? sync.user.avatarKey ?? null)
+      : resolveServerMediaUrl(prof?.avatar_key ?? sync.user.avatarKey ?? null, srvUrl),
+  };
+}
+
+function startSwitchFlow({ keepActiveSession = true, fromSavedAccounts = false } = {}) {
+  switchFlow = {
+    activeSession: keepActiveSession ? captureActiveSessionContext() : null,
+    fromSavedAccounts: Boolean(fromSavedAccounts),
+  };
+}
+
+function clearSwitchFlow() {
+  switchFlow = null;
+}
+
+function activeSwitchSession() {
+  return switchFlow?.activeSession ?? null;
+}
+
+async function resumeActiveSession() {
+  const ctx = switchFlow?.activeSession;
+  clearSwitchFlow();
+  if (!ctx) {
+    await go({ name: 'v35' });
+    return;
+  }
+  const sameLocal = ctx.localMode && sync.localMode && sync.user?.userId === ctx.userId;
+  const sameCloud = !ctx.localMode && !sync.localMode && (sync.serverId || DEFAULT_SERVER_ID) === ctx.serverId && sync.user?.userId === ctx.userId && sync.signedIn;
+  if (sameLocal || sameCloud) {
+    await go({ name: 'v35' });
+    return;
+  }
+  if (ctx.localMode) {
+    const localAcc = getLocalAccount(ctx.userId);
+    if (localAcc) {
+      await enterLocalAccountAndGoHome(localAcc);
+      return;
+    }
+  } else if (ctx.serverUrl) {
+    await rebindSync({ baseUrl: ctx.serverUrl, serverId: ctx.serverId, localMode: false });
+    if (sync.signedIn && sync.user?.userId === ctx.userId) {
+      setResidency({ mode: RESIDENCY_MODES.SERVER_ACCOUNT, serverId: ctx.serverId, accountId: ctx.userId });
+      await go({ name: 'v35' });
+      return;
+    }
+  }
+  await go({ name: 'welcome' });
+}
+
+/**
+ * يُغلق أي نافذة منبثقة مفتوحة فوق شاشات التبديل أولًا (إنشاء حساب/انضمام/معالج Cloudflare/كلمة مرور/PIN).
+ */
+function dismissOpenGateModal() {
+  const dialogs = [...document.querySelectorAll('.vacct, .pin')];
+  const top = dialogs.at(-1);
+  if (!top) return false;
+  const closeBtn = top.querySelector('.vacct__close, .pin__close, [data-act="close"]');
+  if (closeBtn) closeBtn.click();
+  else top.remove();
+  return true;
+}
+
+/**
+ * الخطوة الواحدة للخلف داخل المسار الحالي فقط (لا تدخل الرئيسية أبدًا، ولا تعتمد على تاريخ تراكمي).
+ */
+function stepBackInSwitchPath(routeName) {
+  if (dismissOpenGateModal()) return true;
+  if (routeName === 'gate') {
+    void go({ name: 'servers' });
+    return true;
+  }
+  if (routeName === 'servers') {
+    if (switchFlow?.fromSavedAccounts) {
+      switchFlow = { ...switchFlow, fromSavedAccounts: false };
+      void go({ name: 'savedAccounts' });
+    } else {
+      void go({ name: 'welcome' });
+    }
+    return true;
+  }
+  if (routeName === 'localGate' || routeName === 'savedAccounts' || routeName === 'safeExit') {
+    void go({ name: 'welcome' });
+    return true;
+  }
+  return false;
+}
+
 function attachBackButton() {
   const app = globalThis.Capacitor?.Plugins?.App;
   if (!app?.addListener) return;
   app.addListener('backButton', () => {
+    if (dismissOpenGateModal()) return;
     if (state.back?.()) return;
     const { name } = state.route ?? {};
-    if (name === 'gate' || name === 'home' || name === 'v35' || name === 'local') {
+    if (name === 'welcome' || name === 'home' || name === 'v35' || name === 'local') {
       void app.exitApp?.();
       return;
     }
-    void go({ name: 'home' });
+    if (GATE_ROUTE_NAMES.has(name)) {
+      if (stepBackInSwitchPath(name)) return;
+      void app.exitApp?.();
+      return;
+    }
+    void go({ name: 'v35' });
   });
 }
 
+async function enterLocalAccountAndGoHome(acc) {
+  clearSwitchFlow();
+  await rebindSync({ baseUrl: '', serverId: null, localMode: true });
+  await sync.enterLocalAccount(acc);
+  setResidency({ mode: RESIDENCY_MODES.LOCAL_ACCOUNT, serverId: null, accountId: acc.userId });
+  await go({ name: 'home' });
+}
+
+async function enterServerAccountAndGoHome(server, user) {
+  clearSwitchFlow();
+  const srvId = server?.id || sync.serverId || DEFAULT_SERVER_ID;
+  const srvUrl = server?.url || endpoints().sync;
+  const srvName = server?.name || sync.row('majlis_meta', 'main')?.name || 'خادم VANTARA';
+  const rawSrvAvatar = server?.avatarKey ?? sync.row('majlis_meta', 'main')?.avatar_key ?? null;
+  const srvAvatar = resolveServerMediaUrl(rawSrvAvatar, srvUrl);
+  const prof = sync.rows('profiles', (p) => p.user_id === user.userId)[0];
+  const userAvatar = resolveServerMediaUrl(prof?.avatar_key ?? user.avatarKey ?? null, srvUrl);
+  saveServer({
+    id: srvId,
+    url: srvUrl,
+    name: srvName,
+    avatarKey: srvAvatar,
+    membershipStatus: 'ACTIVE',
+  });
+  setResidency({ mode: RESIDENCY_MODES.SERVER_ACCOUNT, serverId: srvId, accountId: user.userId });
+  addQuickAccount({
+    serverId: srvId,
+    userId: user.userId,
+    username: user.username,
+    displayName: prof?.display_name || user.displayName || user.username,
+    avatarKey: userAvatar,
+    serverName: srvName,
+    serverAvatarKey: srvAvatar,
+  });
+  if (localMode) leaveLocalMode();
+  startHeartbeat();
+  void sync.pull();
+  await go({ name: 'home' });
+}
+
+/**
+ * ترحيل الخادم بأمان 100%:
+ * 1) حفظ نسخة أمان تلقائية كاملة (VANTARA Passport v2) قبل أي خطوة.
+ * 2) بناء الخادم الجديد عبر معالج Cloudflare.
+ * 3) استعادة كامل بيانات المالك على الخادم الجديد.
+ * 4) نشر عنوان الخادم الجديد (`migratedToUrl`) في الخادم القديم حتى ينتقل الأعضاء بضغطة واحدة، مع إبقاء الخادم القديم سليمًا كنسخة احتياطية.
+ */
+async function startSafeServerMigration() {
+  if (sync.localMode || !sync.signedIn) return;
+  const oldSync = sync;
+  const oldServerId = sync.serverId || DEFAULT_SERVER_ID;
+  const oldUserId = sync.user?.userId;
+  const passport = await collectPassport({ sync }).catch(() => null);
+  const safetySaved = oldUserId ? await saveSafetyPassportSnapshot(`${oldServerId}:${oldUserId}`, sync).catch(() => false) : false;
+  if (!passport || !safetySaved) {
+    showToast({ title: 'لم نبدأ نقل الخادم', body: 'تعذّر تجهيز نسخة أمان من بياناتك؛ احفظ «نسختي» من الإعدادات ثم أعد المحاولة' });
+    return;
+  }
+  showToast({ title: 'حُفظت نسخة أمان من بياناتك ✓', body: 'الآن أنشئ الخادم الجديد وسيتم ترحيل بياناتك تلقائيًا' });
+  openCreateServerWizard({
+    getDeviceProof: getCurrentDeviceProof,
+    onCompleted: async ({ server, ownerSpec, serverAvatarFile }) => {
+      await completeServerCreation({ server, ownerSpec, serverAvatarFile, migrationPassport: passport, oldSync });
+    },
+  });
+}
+
+async function completeServerCreation({ server, ownerSpec, serverAvatarFile = null, migrationPassport = null, oldSync = null }) {
+  await rebindSync({ baseUrl: server.url, serverId: server.id, localMode: false });
+  let accounts = [];
+  for (let i = 0; i < 3; i += 1) {
+    accounts = await sync.accounts().catch(() => []);
+    if (accounts.length > 0) break;
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+  const ownerAcc = accounts.find((a) => a.username === ownerSpec?.username) || accounts[0];
+  if (ownerAcc) {
+    let signed = null;
+    try {
+      signed = await sync.signIn(ownerAcc.userId);
+    } catch {
+      signed = null;
+    }
+    if (!signed) {
+      showToast({ title: `أُنشئ خادم «${server.name}» ✓`, body: 'اختر حسابك للدخول الآن' });
+      setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: server.id, accountId: null });
+      await go({ name: 'gate', server });
+      return;
+    }
+    let finalServer = server;
+    if (serverAvatarFile) {
+      try {
+        const { prepareRoomAvatar } = await import('./v35/media-encode.js');
+        const prepared = await prepareRoomAvatar(serverAvatarFile).catch(() => serverAvatarFile);
+        const uploaded = await sync.uploadMedia(prepared);
+        if (uploaded?.url) {
+          await sync.updateServerMeta({ avatarKey: uploaded.url }).catch(() => {});
+          const resolvedUrl = resolveServerMediaUrl(uploaded.url, server.url);
+          saveServer({ id: server.id, url: server.url, name: server.name, avatarKey: resolvedUrl, membershipStatus: 'ACTIVE' });
+          finalServer = { ...server, avatarKey: resolvedUrl };
+        }
+      } catch {}
+    }
+    if (ownerSpec?.avatarBlobFactory) {
+      try {
+        const blob = await ownerSpec.avatarBlobFactory();
+        if (blob) {
+          const uploaded = await sync.uploadMedia(blob);
+          sync.enqueue('profile.patch', { fields: { avatarKey: uploaded.url } });
+        }
+      } catch {}
+    } else if (ownerSpec?.avatarKey) {
+      sync.enqueue('profile.patch', { fields: { avatarKey: ownerSpec.avatarKey } });
+    }
+    if (ownerSpec?.password) await sync.setPassword(ownerSpec.password).catch(() => {});
+    if (ownerSpec?.pin) await sync.setPin(ownerSpec.pin).catch(() => {});
+    if (migrationPassport) {
+      // لا «اكتمل» قبل أن تصل البيانات فعلًا: الخادم القديم لا يُعلَن منقولًا إن لم تكتمل الاستعادة
+      const moved = await restorePassport(migrationPassport, sync, { spaceKey: `${server.id}:${signed.userId}` }).catch((error) => ({ ok: false, error }));
+      if (!moved.ok) {
+        showToast({ title: 'أُنشئ الخادم لكن بياناتك لم تنتقل كاملة', body: String(moved.error?.message ?? 'رفض الخادم بعضها؛ الخادم القديم باقٍ كما هو، أعد النقل من «نسختي»') });
+        return;
+      }
+      if (oldSync && typeof oldSync.updateServerMeta === 'function') {
+        await oldSync.updateServerMeta({ migratedToUrl: server.url }).catch(() => {});
+      }
+      showToast({ title: 'اكتمل ترحيل الخادم وبياناتك ✓', body: 'يبقى الخادم القديم متاحًا كنسخة احتياطية ويُظهر عنوان الخادم الجديد لأعضائك' });
+    }
+    await enterServerAccountAndGoHome(finalServer, signed);
+  } else {
+    setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: server.id, accountId: null });
+    await go({ name: 'gate', server });
+  }
+}
+
 async function go(route) {
+  if (!GATE_ROUTE_NAMES.has(route.name)) {
+    clearSwitchFlow();
+  }
   state.route = route;
-  // كل شاشة تضع رجوعها؛ القديمة بلا رجوع خاص ترجع للرئيسية
   state.back = null;
+  const activeSession = activeSwitchSession();
+  const onResumeActive = activeSession ? () => resumeActiveSession() : null;
   switch (route.name) {
+    case 'welcome': {
+      state.screen = 'GATE';
+      if (switchFlow) switchFlow = { ...switchFlow, fromSavedAccounts: false };
+      const node = screenWelcome({
+        activeSession,
+        onResumeActive,
+        onServer: () => void go({ name: 'servers' }),
+        onLocal: () => void go({ name: 'localGate' }),
+        onRestore: () => {
+          // استعادة سريعة في حساب محلي جديد بضغطة واحدة
+          const picker = document.createElement('input');
+          picker.type = 'file';
+          picker.accept = '.json,application/json';
+          picker.onchange = async () => {
+            const file = picker.files?.[0];
+            if (!file) return;
+            try {
+              const raw = await file.text();
+              // نسخة مشفّرة: كلمة المرور قبل إنشاء أي حساب، فلا يبقى حساب فارغ بعد إلغاء
+              const doc = await parsePassport(raw).catch(async (error) => {
+                if (error?.code !== 'PASSPORT_ENCRYPTED') throw error;
+                const pass = globalThis.prompt?.('هذه النسخة مشفّرة. أدخل كلمة المرور:') ?? '';
+                if (!pass) throw Object.assign(new Error('أُلغيت الاستعادة؛ لم يتغير شيء'), { code: 'CANCELLED' });
+                return parsePassport(raw, pass);
+              });
+              const created = createLocalAccount({ displayName: 'نسختي المستعادة' });
+              if (!created.ok) return;
+              await enterLocalAccountAndGoHome(created.account);
+              const out = await restorePassport(doc, sync, { spaceKey: created.account.userId });
+              showToast({ title: out.ok ? 'تمت استعادة نسختك ✓' : 'استُعيد جزء من نسختك', body: out.ok ? undefined : `وصل ${out.committed} من ${out.total}` });
+            } catch (err) {
+              showToast({ title: err?.message || 'تعذّرت قراءة ملف النسخة' });
+            }
+          };
+          picker.click();
+        },
+      });
+      mount(node);
+      state.teardown = () => node.teardown?.();
+      state.back = () => dismissOpenGateModal();
+      return;
+    }
+    case 'servers': {
+      state.screen = 'GATE';
+      const backTarget = () => { stepBackInSwitchPath('servers'); };
+      const openJoin = (initialUrl = '') => {
+        openJoinServer({
+          defaultDisplayName: activeSession?.displayName || sync.user?.displayName || '',
+          initialUrl,
+          onJoinedActive: async (srv) => {
+            if (activeSession) {
+              showToast({ title: `انضممت إلى «${srv.name}» ✓`, body: 'اختر «دخول الخادم» متى أردت الانتقال إليه' });
+              await go({ name: 'servers' });
+              return;
+            }
+            await rebindSync({ baseUrl: srv.url, serverId: srv.id, localMode: false });
+            setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: srv.id, accountId: null });
+            await go({ name: 'gate', server: srv });
+          },
+          onSavedPending: async (srv) => {
+            showToast({ title: `أُرسل طلب انضمامك إلى «${srv.name}»`, body: 'ستتغير الحالة فور موافقة الخادم' });
+            await go({ name: 'servers' });
+          },
+        });
+      };
+      const teardown = screenServersGate({
+        mount,
+        activeServerId: activeSession?.localMode ? null : (activeSession?.serverId || (sync.localMode ? null : (sync.serverId || getResidency().serverId))),
+        activeSession,
+        onResumeActive,
+        onBack: backTarget,
+        onRefreshGate: () => void go({ name: 'servers' }),
+        onEnterServer: async (srv) => {
+          await rebindSync({ baseUrl: srv.url, serverId: srv.id, localMode: false });
+          setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: srv.id, accountId: null });
+          await go({ name: 'gate', server: srv });
+        },
+        onJoinServer: () => openJoin(''),
+        onCancelPending: async (srv) => {
+          const out = await snapshotManager.cancelPending(srv.id);
+          showToast({ title: out.ok ? 'تم إلغاء طلب الانضمام' : 'تعذّر إلغاء الطلب حاليًا' });
+        },
+        onFollowMigration: (srv) => openJoin(srv.migratedToUrl || ''),
+        onCreateServer: () => {
+          openCreateServerWizard({
+            getDeviceProof: getCurrentDeviceProof,
+            onCompleted: (payload) => completeServerCreation(payload),
+          });
+        },
+      });
+      // فحص فوري للطلبات المعلّقة (PENDING -> ACTIVE) وتحديث اللقطات في الخلفية
+      void snapshotManager.refreshServers({ force: false }).then((results) => {
+        if (state.route?.name === 'servers' && results.some((r) => r?.status === 'updated' || r?.status === 'ended')) {
+          void go({ name: 'servers' });
+        }
+      });
+      // شاشة الانتظار: قرار المالك يظهر خلال ثوانٍ ما دامت الشاشة مفتوحة (server-snapshot.js: watchPending)
+      const stopWatching = snapshotManager.watchPending({
+        onResolved: () => { if (state.route?.name === 'servers') void go({ name: 'servers' }); },
+      });
+      state.teardown = () => { stopWatching(); teardown?.(); };
+      state.back = () => stepBackInSwitchPath('servers');
+      return;
+    }
+    case 'localGate': {
+      state.screen = 'GATE';
+      const backTarget = () => { stepBackInSwitchPath('localGate'); };
+      const teardown = screenLocalAccountsGate({
+        mount,
+        activeLocalUserId: activeSession?.localMode ? activeSession.userId : (sync.localMode ? sync.user?.userId : null),
+        activeSession,
+        onResumeActive,
+        onBack: backTarget,
+        onRefreshGate: () => void go({ name: 'localGate' }),
+        onSelectLocalAccount: (acc) => enterLocalAccountAndGoHome(acc),
+      });
+      state.teardown = teardown;
+      state.back = () => stepBackInSwitchPath('localGate');
+      return;
+    }
+    case 'savedAccounts': {
+      state.screen = 'GATE';
+      const backTarget = () => { stepBackInSwitchPath('savedAccounts'); };
+      const teardown = screenSavedAccountsGate({
+        mount,
+        activeServerId: activeSession ? (activeSession.localMode ? null : activeSession.serverId) : (sync.localMode ? null : (sync.serverId || DEFAULT_SERVER_ID)),
+        activeUserId: activeSession?.userId ?? sync.user?.userId ?? null,
+        activeSession,
+        onResumeActive,
+        onBack: backTarget,
+        onRefreshGate: () => void go({ name: 'savedAccounts' }),
+        onAddAccountToQuickSwitch: () => {
+          switchFlow = { ...(switchFlow ?? { activeSession }), fromSavedAccounts: true };
+          void go({ name: 'servers' });
+        },
+        onSelectLocalAccount: (acc) => enterLocalAccountAndGoHome(acc),
+        onSelectCloudAccount: async (item) => {
+          const srv = getSavedServer(item.serverId);
+          if (!srv) return;
+          if (sync.localMode || sync.serverId !== srv.id) {
+            await rebindSync({ baseUrl: srv.url, serverId: srv.id, localMode: false });
+          }
+          try {
+            const signed = await sync.signIn(item.userId);
+            await enterServerAccountAndGoHome(srv, signed);
+          } catch {
+            // إذا كان الحساب محميًا بـPIN أو كلمة مرور نفتح بوابة ذلك الخادم على نفس الحساب
+            setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: srv.id, accountId: null });
+            await go({ name: 'gate', server: srv });
+          }
+        },
+      });
+      state.teardown = teardown;
+      state.back = () => stepBackInSwitchPath('savedAccounts');
+      return;
+    }
+    case 'safeExit': {
+      state.screen = 'GATE';
+      const srv = getSavedServer(getResidency().serverId);
+      const teardown = screenSafeExit({
+        mount,
+        serverName: srv?.name || 'الخادم',
+        sync,
+        onContinueLocally: async () => {
+          let collectError = null;
+          const passport = sync.user?.userId ? await collectPassport({ sync }).catch((error) => { collectError = error; return null; }) : null;
+          const localCreated = createLocalAccount({
+            displayName: sync.user?.displayName || 'حسابي المحلي',
+            avatarKey: sync.rows('profiles', (p) => p.user_id === sync.user?.userId)[0]?.avatar_key ?? null,
+          });
+          const targetLocal = localCreated.ok ? localCreated.account : listLocalAccounts()[0];
+          if (!targetLocal) return void go({ name: 'localGate' });
+          await enterLocalAccountAndGoHome(targetLocal);
+          const moved = passport ? await restorePassport(passport, sync, { spaceKey: targetLocal.userId }).catch((error) => ({ ok: false, error })) : null;
+          showToast(moved?.ok
+            ? { title: 'انتقلت للوضع المحلي مع كامل بياناتك ✓' }
+            : { title: 'انتقلت للوضع المحلي، لكن بياناتك لم تنتقل كاملة', body: String((moved?.error ?? collectError)?.message ?? 'احفظ «نسختي» من الحساب السابق واستعدها هنا') });
+        },
+        onOpenServers: () => void go({ name: 'servers' }),
+      });
+      state.teardown = teardown;
+      state.back = () => stepBackInSwitchPath('safeExit');
+      return;
+    }
     case 'gate': {
       state.screen = 'GATE';
+      const activeSrv = route.server || getSavedServer(sync.serverId || getResidency().serverId);
       const teardown = await screenAccounts({
         sync,
         mount,
-        onSignedIn: async () => {
-          // واجهة «على جهازي» بُنيت بلا حساب: لا تُورَّث للحساب الذي دخل
-          if (localMode) leaveLocalMode();
-          startHeartbeat();
-          void sync.pull();
-          await go({ name: 'home' });
-        },
-        onLocal: () => go({ name: 'local' }),
+        activeSession,
+        onResumeActive,
+        onBack: () => { stepBackInSwitchPath('gate'); },
+        onExitServer: () => void handleExplicitServerExit(),
+        onSignedIn: (user) => enterServerAccountAndGoHome(activeSrv, user),
+        onLocal: () => go({ name: 'localGate' }),
       });
       state.teardown = teardown;
+      state.back = () => stepBackInSwitchPath('gate');
       return;
     }
     case 'local':
@@ -2297,7 +2809,7 @@ function showWhatsNew() {
 const toastedIds = new Set();
 
 /** إشعارات الجوال والتطبيق مغلق (Android فقط؛ lib/phone-notify.js). */
-const phone = createPhoneNotify({
+let phone = createPhoneNotify({
   plugin: globalThis.Capacitor?.Plugins?.PhoneNotify ?? null,
   endpoint: String(config.sync ?? '').replace(/\/+$/, ''),
   authHeader: () => sync.authorizationHeader,
@@ -2417,15 +2929,15 @@ function toastNewNotifications() {
 
 // قائمة الإضافات في حسابك (المرحلة 3، قرار المالك: تلقائية): ما تثبّته أو تحذفه يُكتب لحسابك، وجهازك الآخر يطابقه.
 // الكود على الجهاز دائمًا؛ الحساب يحفظ القائمة فقط (lib/extension-sync.js). بلا حساب أو بلا محرك إضافات: لا شيء.
-const extensionSync = syncConfigured() ? startExtensionSync({ sync, target: () => engine.syncTarget?.() ?? null }) : null;
+let extensionSync = syncConfigured() ? startExtensionSync({ sync, target: () => engine.syncTarget?.() ?? null }) : null;
 if (extensionSync) {
   engine.onLocalExtensionChange?.((change) => void extensionSync.onLocal(change));
   // بعد أن تظهر الواجهة: لا يبطئ الإقلاع
-  setTimeout(() => void extensionSync.reconcile(), 8000);
+  setTimeout(() => void extensionSync?.reconcile(), 8000);
 }
 
 // الفروقات في الخلفية. لا تلمس الشاشة إلا عبر الترقيع الجزئي.
-sync.onChange((tables) => {
+function handleSyncChange(tables) {
   if (tables.some((table) => table === 'settings' || table === 'session')) void extensionSync?.reconcile();
   if (tables.some((table) => table === 'accounts' || table === 'settings' || table === 'session')) refreshSourceEntitlement();
   // PIN أُضيف من جهاز آخر وانتهت الجلسة: قفل فوق الشاشة الحالية لا طرد منها
@@ -2435,7 +2947,17 @@ sync.onChange((tables) => {
   if (tables.includes('notifications')) toastNewNotifications();
   if (tables.some((table) => table === 'session' || table === 'settings' || table === 'accounts')) syncPhoneNotify();
   if (tables.includes('session')) setTimeout(askNewPinAfterReset, 900);
+}
+syncUnsub = sync.onChange(handleSyncChange);
+
+// لقطات كل الخوادم المحفوظة (هويتها وعضويتها): بحد أقصى مرة كل ساعة لكل خادم أثناء ظهور التطبيق فقط، وغير المتغير 304
+const snapshotManager = createServerSnapshotManager();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') void snapshotManager.refreshServers();
 });
+setInterval(() => {
+  if (document.visibilityState === 'visible') void snapshotManager.refreshServers();
+}, 10 * 60_000);
 
 /** دخل بمفتاح الاستعادة فأُزيل الـPIN: يضع رقمًا جديدًا الآن (يقدر يؤجله من الإعدادات). */
 function askNewPinAfterReset() {
@@ -2468,20 +2990,37 @@ function askNewPinAfterReset() {
   });
 }
 syncPhoneNotify();
-setInterval(() => void sync.pull(), 60_000);
-// نبض كل 4 ثوانٍ والتطبيق أمامك: رقمٌ واحد، والسحب فقط حين يتقدّم. رسالة
-// صديقك وتفاعله و«شافه» تصل في ثوانٍ لا بعد دقيقة
-setInterval(() => document.visibilityState === 'visible' && void sync.pulse(), 4_000);
-setInterval(() => void sync.push(), 15_000);
+setInterval(() => {
+  if (!sync.localMode && document.visibilityState === 'visible') void sync.pull();
+}, 60_000);
+// نبض تكيّفي (VANTARA ZERO): 4 ثوانٍ داخل المجلس/Together، و15 ثانية في بقية الشاشات،
+// وصفر طلبات في الخلفية لتقليل قراءات D1 بأكثر من 75% دون أي تأخير في المحادثة
+let lastPulseAt = 0;
+setInterval(() => {
+  if (sync.localMode || document.visibilityState !== 'visible') return;
+  const page = document.querySelector('#root [data-page]')?.getAttribute('data-page')
+    || document.querySelector('#root')?.dataset?.page
+    || '';
+  const hot = page === 'majlis' || page === 'together' || Boolean(document.querySelector('.v35-majlis, .v35-together, .tg-room'));
+  const interval = hot ? 4_000 : 15_000;
+  const now = Date.now();
+  if (now - lastPulseAt < interval - 250) return;
+  lastPulseAt = now;
+  void sync.pulse();
+}, 4_000);
+setInterval(() => {
+  if (!sync.localMode && document.visibilityState === 'visible') void sync.push();
+}, 15_000);
 
 /**
- * حُذف حسابك من جهاز آخر (الحالة تصل بالمزامنة): في المهلة شاشة تقول ذلك
- * وتختفي وحدها إن تراجع، وبعد المسح النهائي خروج إلى «من يتابع؟».
+ * حُذف حسابك أو انتهت عضويتك من جهاز آخر (الحالة تصل بالمزامنة): في المهلة شاشة
+ * تقول ذلك وتختفي وحدها إن تراجع، وبعد انتهاء العضوية أو المسح النهائي ننتقل إلى
+ * VANTARA Safe Exit مع إبقاء بياناتك الشخصية كاملة على جهازك.
  */
 let pendingNotice = null;
 let verifyingDeletion = false;
 function followAccountState() {
-  if (!sync.user || sync.deletingHere || state.screen === 'GATE') return;
+  if (!sync.user || sync.localMode || sync.deletingHere || state.screen === 'GATE') return;
   const accountState = sync.accountState;
   if (accountState !== 'PENDING_DELETE') {
     pendingNotice?.remove();
@@ -2491,12 +3030,15 @@ function followAccountState() {
     if (verifyingDeletion) return;
     verifyingDeletion = true;
     const affectedUserId = sync.user.userId;
+    const affectedServerId = sync.serverId || DEFAULT_SERVER_ID;
     // The local mirror can contain a stale tombstone from a previously deleted
     // account. Never sign out or destroy unsent edits on that evidence alone.
-    void sync.verifyDeletedAccount().then((result) => {
+    void sync.verifyDeletedAccount().then(async (result) => {
       if (result !== 'deleted' || sync.user?.userId !== affectedUserId || sync.deletingHere || sync.accountState !== 'DELETED') return;
-      void switchToAccountGate();
-      showToast({ title: 'حُذف هذا الحساب نهائيًا' });
+      await saveSafetyPassportSnapshot(`${affectedServerId}:${affectedUserId}`, sync).catch(() => {});
+      enterSafeExit(affectedServerId, affectedUserId);
+      dropV35();
+      await go({ name: 'safeExit' });
     }).catch(() => {
       // Offline is not deletion. Preserve the session and queued edits.
     }).finally(() => { verifyingDeletion = false; });
@@ -2583,69 +3125,107 @@ async function boot() {
   // Pair a clean APK before the account gate can issue /v1/session.
   // رابط قديم أو bridge native معطوب لا يجوز أن يمنع واجهة التطبيق من الإقلاع.
   await nativeLinksReady.catch(() => {});
+  await hydrateLocalMediaAssets().catch(() => {});
   await sync.ready;
 
-  if (!syncConfigured()) {
-    // بلا عنوان مزامنة لا حسابات ولا أصدقاء.
-    //
-    // وكانت هذه الشاشة **طريقًا مسدودًا**: رسالة بلا مخرج، والإعدادات لا
-    // تُفتح إلا من داخل التطبيق الذي لم يُقلع. فأي بناء بلا عناوين مخبوزة
-    // يصل المستخدم ميتًا، وكل تغيير لعنوان النفق يفرض إعادة بناء وتثبيت.
-    mount(
-      (() => {
-        const wrap = el('main', 'gate');
-        const inner = el('section', 'gate__inner');
-        inner.append(el('h1', 'gate__word', 'VANTARA'));
-        inner.append(el('p', 'gate__message', 'اضبط عنوان الخادم لتبدأ.'));
-        const open = el('button', 'btn', 'فتح الإعدادات');
-        open.type = 'button';
-        open.addEventListener('click', () => void go({ name: 'settings' }));
-        inner.append(open);
-        // القراءة من المصادر لا تحتاج خادمًا ولا حسابًا: المحرّك كله على
-        // الجهاز. وحبسُها خلف بوابة سحابية كان يجعل من لا خادم عنده عاجزًا
-        // عن فتح فصل واحد — وهو أكثر ما يُستعمل التطبيق لأجله.
-        //
-        // والمزامنة تبقى خلف عنوانها: الحسابات والأصدقاء والتقدّم لا تعمل
-        // بلا Worker، وهذا الزر لا يدّعي غير التصفّح والقراءة.
-        if (enginePresent()) {
-          const browse = el('button', 'btn btn--ghost', 'اقرأ بلا حساب');
-          browse.type = 'button';
-          browse.addEventListener('click', () => void go({ name: 'sources', standalone: true }));
-          inner.append(browse);
-        }
-        wrap.append(inner);
-        return wrap;
-      })(),
-    );
+  // الترحيل الصامت للمستخدمين الحاليين (خادم Ngm): لا تظهر شاشة الترحيب أبدًا لمن لديه جلسة قائمة
+  const migrated = migrateLegacyResidency({
+    defaultSyncUrl: config.sync,
+    session: sync.user ? { user: sync.user } : null,
+    majlisMeta: sync.row('majlis_meta', 'main'),
+  });
+  const residency = migrated.residency;
+
+  if (residency.mode === RESIDENCY_MODES.SAFE_EXIT) {
+    await go({ name: 'safeExit' });
     void startUpdates();
     return;
   }
 
-  if (sync.signedIn && sync.locked) {
-    // حساب محمي: لا رئيسية ولا نبض قبل الرمز
+  if (residency.mode === RESIDENCY_MODES.UNSET) {
+    await go({ name: 'welcome' });
+    void startUpdates();
+    return;
+  }
+
+  if (residency.mode === RESIDENCY_MODES.SERVERS_LIST) {
+    await go({ name: 'servers' });
+    void startUpdates();
+    return;
+  }
+
+  if (residency.mode === RESIDENCY_MODES.LOCAL_GATE) {
+    await go({ name: 'localGate' });
+    void startUpdates();
+    return;
+  }
+
+  if (residency.mode === RESIDENCY_MODES.LOCAL_ACCOUNT) {
+    const acc = getLocalAccount(residency.accountId);
+    if (!acc) {
+      setResidency({ mode: RESIDENCY_MODES.LOCAL_GATE, serverId: null, accountId: null });
+      await go({ name: 'localGate' });
+      void startUpdates();
+      return;
+    }
+    await enterLocalAccountAndGoHome(acc);
+    void startUpdates();
+    return;
+  }
+
+  if (residency.mode === RESIDENCY_MODES.SERVER_GATE) {
+    const srv = getSavedServer(residency.serverId);
+    if (srv && (sync.localMode || sync.serverId !== srv.id)) {
+      await rebindSync({ baseUrl: srv.url, serverId: srv.id, localMode: false });
+    }
+    await go({ name: 'gate', server: srv });
+    void startUpdates();
+    return;
+  }
+
+  // SERVER_ACCOUNT — الإقامة النشطة داخل الخادم
+  const activeSrv = getSavedServer(residency.serverId);
+  if (activeSrv && (sync.localMode || sync.serverId !== activeSrv.id)) {
+    await rebindSync({ baseUrl: activeSrv.url, serverId: activeSrv.id, localMode: false });
+  }
+  if (!syncConfigured()) {
+    await go({ name: 'settings' });
+    void startUpdates();
+    return;
+  }
+
+  if (sync.user && sync.locked) {
+    // حساب محمي: لا رئيسية ولا نبض قبل الرمز، ولا يُطرد المستخدم لبوابة الحسابات بسبب انتهاء التوكن
     showLock(() => {
       startHeartbeat();
       void go({ name: 'home' });
       void sync.pull();
       void refreshPresence();
       void drainProgressOutbox();
+      void snapshotManager.refreshServers();
     });
     void startUpdates();
     return;
   }
-  if (sync.signedIn) {
-    // جلسة قائمة: نفتح على الرئيسية فورًا من المرآة، والشبكة تُصحّح بعدها
+
+  if (sync.signedIn || sync.user) {
+    // جلسة قائمة (أو مرآة محلية حتى لو انتهى التوكن أو انقطع الإنترنت): نفتح الرئيسية فورًا
     startHeartbeat();
     await go({ name: 'home' });
     setTimeout(maybeCelebrate, 1200);
-    void sync.pull();
+    if (!sync.signedIn) {
+      void sync.refreshSession().then(() => sync.pull()).catch(() => {});
+    } else {
+      void sync.pull();
+    }
     void refreshPresence();
     void startUpdates();
-    // بعد السحب: الصندوق قد يحمل تقدمًا كتبه جهاز آخر ولم يصل مالكه
     void drainProgressOutbox();
+    void snapshotManager.refreshServers();
     return;
   }
-  await go({ name: 'gate' });
+
+  await go({ name: 'gate', server: activeSrv });
   void startUpdates();
 }
 

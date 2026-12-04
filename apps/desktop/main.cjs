@@ -1,9 +1,9 @@
-const { app, BrowserWindow, ipcMain, protocol, net, Menu, shell, screen, session } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, Menu, shell, screen, session, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 const { assetPath, isAppFrame, configuredAddonUrl } = require('./security.cjs');
-const { firstPartyRequest, serverOrigin, ORIGIN: FIRST_PARTY_ORIGIN } = require('./first-party.cjs');
+const { firstPartyRequest, cloudflareApiRequest, serverOrigin, ORIGIN: FIRST_PARTY_ORIGIN } = require('./first-party.cjs');
 const { migratePortableProfile } = require('./profile.cjs');
 const { createVideoHost } = require('./video-host.cjs');
 const { createWindowFullscreen } = require('./fullscreen.cjs');
@@ -219,6 +219,21 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     if (!mangaEngineReportOption) setTimeout(() => { void mangaEngine.warmUp().then((on) => on && mangaEngine.autoUpdate()).catch(() => {}); }, 8000).unref?.();
   }
   register('open-external', ({ url }) => openSettings(url));
+  // حفظ ملف نصي (VANTARA Passport) في مكان يختاره المستخدم، ثم قراءته من القرص ومطابقة بصمته: «حُفظ» يعني ملفًا دائمًا
+  // يجده المستخدم بعد إعادة التشغيل، لا نافذة فُتحت. الحجم بالبايت محدود، والاسم يُنقّى، والإلغاء ليس نجاحًا.
+  register('save-text-file', async ({ name, text, sha256 } = {}) => {
+    const MAX = 32 * 1024 * 1024;
+    const body = Buffer.from(String(text ?? ''), 'utf8');
+    if (!body.length || body.length > MAX) throw new Error('حجم الملف غير مسموح');
+    const safeName = String(name ?? 'vantara.json').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'vantara.json';
+    const picked = await dialog.showSaveDialog(window, { defaultPath: path.join(app.getPath('documents'), safeName), filters: [{ name: 'VANTARA Passport', extensions: ['json'] }] });
+    if (picked.canceled || !picked.filePath) return { status: 'cancelled' };
+    await fs.writeFile(picked.filePath, body);
+    const back = await fs.readFile(picked.filePath);
+    const digest = require('node:crypto').createHash('sha256').update(back).digest('hex');
+    if (back.length !== body.length || (sha256 && digest !== sha256)) return { status: 'failed', reason: 'verify_mismatch' };
+    return { status: 'saved', location: picked.filePath, bytes: back.length, sha256: digest };
+  });
   // آخر التحديثات المحلي: SQLite في مجلد بيانات المستخدم (يبقى بعد التحديث)، قاعدة لكل حساب. يُفتح عند أول طلب.
   let latestStore = null;
   register('latest-store', (request = {}) => { latestStore ??= require('./latest-store.cjs').createSqliteLatestStore({ dir: path.join(app.getPath('userData'), 'latest') }); return latestStore.call(request); });
@@ -245,10 +260,20 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     setTimeout(() => app.quit(), 50);
     return true;
   });
-  // خادم المزامنة: الأصلي، أو البديل الذي ضبطه المستخدم في الإعدادات (يُعلنه الواجهة عند الإقلاع)
-  let configuredServer = null;
-  register('first-party-origin', ({ origin } = {}) => { const o = serverOrigin(origin); configuredServer = o && o !== FIRST_PARTY_ORIGIN ? o : null; return Boolean(o); });
-  register('request-first-party', args => firstPartyRequest(args,(url,options)=>net.fetch(url,options),[FIRST_PARTY_ORIGIN, configuredServer].filter(Boolean)));
+  // خوادم المزامنة: الأصلي + أي خادم شخصي يختاره أو ينضم إليه المستخدم (محصورة بـHTTPS أو محلي)
+  const allowedServerOrigins = new Set([FIRST_PARTY_ORIGIN]);
+  register('first-party-origin', ({ origin } = {}) => {
+    const o = serverOrigin(origin);
+    if (!o) return false;
+    if (allowedServerOrigins.size > 20) {
+      const oldest = [...allowedServerOrigins].find((x) => x !== FIRST_PARTY_ORIGIN);
+      if (oldest) allowedServerOrigins.delete(oldest);
+    }
+    allowedServerOrigins.add(o);
+    return true;
+  });
+  register('request-first-party', args => firstPartyRequest(args,(url,options)=>net.fetch(url,options),[...allowedServerOrigins]));
+  register('request-cloudflare-api', args => cloudflareApiRequest(args,(url,options)=>net.fetch(url,options)));
   register('show-app',()=>{videoHost?.hide();window.show();window.focus();return true;});
   register('show-player',()=>{videoHost?.show();window.show();window.focus();return true;});
   register('player-viewport',args=>{overlay?.viewport(args);return videoHost?.viewport(args)??false;});

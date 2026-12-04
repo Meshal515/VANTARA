@@ -312,12 +312,26 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
 
   // ---------- المستودعات والإضافات ----------
   // البصمة علنية (مفتاح توقيع المستودع): مزامنة الإضافات بين الأجهزة تثبّتها فلا يُقبل مستودع غيّر مفتاحه
+  const BLOCKED_EXT_RE = /(?:^|[^a-z0-9])(?:hentai|nhentai|porn|pornhwa|xxx|nsfw|smut|erotic|erotica|doujin|doujinshi|goon|gooner|yaoi|yuri|boys[\s._-]?love|girls[\s._-]?love|bl[\s._-]?(?:manhwa|manga|scans?)|gl[\s._-]?(?:manhwa|manga|scans?)|r[\s._-]?18|18\s?\+|\+\s?18|manhwa[\s._-]?18|manga[\s._-]?18|bato[\s._-]?18|hitomi|pururin|luscious|tsumino|8muses|myreadingmanga|manytoon|multporn|hiperdex|toonily|mangahentai|imhentai|koharu|anchira|manhwaclan|mangadistrict|omega[\s._-]?scans?|vyvymanga|هنتاي|للكبار|إباحي|اباحي)(?:$|[^a-z0-9])|(?:hentai|nhentai|pornhwa|multporn|hiperdex|toonily|manytoon|imhentai|manhwa18|manga18|myreadingmanga|luscious|tsumino|pururin)/iu;
+  const MIXED_EXT_RE = /(?:^|[^a-z0-9])(?:mangakakalot|manganato|natomanga|nelomanga|manganelo|mangabat|mangairo|weebcentral|weeb[\s._-]?central|mangafire|mangahere|mangadex|bato|batoto|xbato|zbato|mangatoto|mangapark|mangabuddy|mangareader|mangahub|mangago|harimanga|zinmanga|manhwatop|kunmanga|manhuafast|manhuaplus|1stkiss|1stkissmanga|kissmanga|coffeemanga|kaliscan|mangaclash|mangaowl|mangakomi)(?:$|[^a-z0-9])/iu;
+  const isBlockedExt = (ext) => Boolean(ext?.adultOnly) || [ext?.pkg, ext?.name, ...(ext?.sources ?? []).flatMap((s) => [s?.name, s?.baseUrl])]
+    .some((v) => typeof v === 'string' && BLOCKED_EXT_RE.test(v));
+  const isMixedExt = (ext) => Boolean(ext?.nsfw || ext?.mixed) || [ext?.pkg, ext?.name, ...(ext?.sources ?? []).flatMap((s) => [s?.name, s?.baseUrl])]
+    .some((v) => typeof v === 'string' && MIXED_EXT_RE.test(v));
+
   const repoJson = (r) => ({ url: r.url, name: r.name, fingerprint: r.fingerprint, ...(r.iconUrl ? { iconUrl: r.iconUrl } : {}) });
   async function repos() {
     const st = await load();
     return {
       readyCatalogDismissed: true, repos: st.repos.map(repoJson),
-      installed: st.extensions.map((x) => ({ pkg: x.pkg, name: x.name, version: x.version, repo: x.repo, enabled: x.enabled !== false, ...(x.iconUrl ? { iconUrl: x.iconUrl } : {}) })),
+      installed: st.extensions.map((x) => {
+        const mixed = isMixedExt(x);
+        return {
+          pkg: x.pkg, name: x.name, version: x.version, repo: x.repo, enabled: x.enabled !== false,
+          warning: mixed ? 'MIXED' : 'SAFE', nsfw: mixed,
+          ...(x.iconUrl ? { iconUrl: x.iconUrl } : {}),
+        };
+      }),
     };
   }
   const addRepo = ({ url, fingerprint = null } = {}) => exclusive(async () => {
@@ -347,10 +361,11 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
     if (!repo && preview !== true) throw arabic('أضف المستودع أولًا');
     const list = repo ? await client.readTrusted(repo) : (await client.read(root)).list;
     return {
-      extensions: list.map((ext) => {
+      extensions: list.filter((ext) => !isBlockedExt(ext)).map((ext) => {
         const mine = st.extensions.find((x) => x.pkg === ext.pkg);
+        const mixed = isMixedExt(ext);
         return {
-          pkg: ext.pkg, name: ext.name, version: ext.version, lang: ext.lang, nsfw: ext.nsfw, anime: ext.pkg.includes('.animeextension.'),
+          pkg: ext.pkg, name: ext.name, version: ext.version, lang: ext.lang, nsfw: mixed, warning: mixed ? 'MIXED' : 'SAFE', anime: ext.pkg.includes('.animeextension.'),
           arabic: ext.sources.some((s) => s.lang.toLowerCase() === 'ar'), builtin: false, installed: mine?.version ?? null,
           update: Boolean(mine && mine.version !== ext.version && !(mine.versionCode && ext.versionCode && ext.versionCode < mine.versionCode)),
           sources: repoLib.visibleSources(ext).map((s) => s.name), ...(ext.iconUrl || repo?.iconUrl ? { iconUrl: ext.iconUrl ?? repo?.iconUrl } : {}),
@@ -365,6 +380,7 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
    */
   async function stageAndCommit(st, repo, ext, { auto = false } = {}) {
     if (ext.pkg.includes('.animeextension.')) throw arabic('إضافات الأنمي (Aniyomi) غير مدعومة بعد');
+    if (isBlockedExt(ext)) throw arabic('هذا المصدر محجوب بسياسة الأمان في فانتارا ولا يمكن تثبيته', 'SOURCE_BLOCKED_BY_POLICY');
     const prev = st.extensions.find((x) => x.pkg === ext.pkg) ?? null;
     if (prev && prev.versionCode > 0 && ext.versionCode > 0 && ext.versionCode < prev.versionCode)
       throw arabic(`${ext.name}: الإصدار في المستودع (${ext.version}) أقدم من المثبت عندك (${prev.version})؛ لا نرجع لإصدار أقدم`);
@@ -391,19 +407,28 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
       if (prevBytes) await upload(ext.pkg, prevBytes, prev.version).catch(() => {});
       await fsp.rm(apkFile(ext.pkg, sha), { force: true }).catch(() => {});
     };
+    let runtimeMeta = new Map();
     try {
       await upload(ext.pkg, bytes, ext.version);
       const ids = await engineSourceIds(ext.pkg);
       if (!visible.some((s) => ids.includes(s.id))) throw arabic(`${ext.name}: الحزمة لا تحوي المصادر التي أعلنها المستودع`);
+      const metaOut = await gql(`{ sources { nodes { id supportsLatest } } }`).catch(() => null);
+      for (const node of metaOut?.data?.sources?.nodes ?? []) {
+        if (node?.id != null) runtimeMeta.set(String(node.id), { supportsLatest: node.supportsLatest !== false });
+      }
       if (auto) await preflight(visible[0].id);
     } catch (error) {
       await restore();
       throw error;
     }
     loadedIn.set(ext.pkg, (await runtime.start()).base);
+    const mixed = isMixedExt(ext);
     const record = {
       pkg: ext.pkg, repo: repo.url, name: ext.name, version: ext.version, versionCode: ext.versionCode, lib: ext.lib, lang: ext.lang,
-      nsfw: ext.nsfw, iconUrl: ext.iconUrl ?? null, sha256: sha, sources: visible.map(({ id, name, lang }) => ({ id, name, lang })),
+      nsfw: ext.nsfw, mixed, iconUrl: ext.iconUrl ?? null, sha256: sha,
+      sources: visible.map(({ id, name, lang, baseUrl = '' }) => ({
+        id, name, lang, baseUrl, supportsLatest: runtimeMeta.get(String(id))?.supportsLatest ?? true,
+      })),
       enabled: prev?.enabled !== false,
       previous: prev ? { version: prev.version, versionCode: prev.versionCode, lib: prev.lib, sha256: prev.sha256, sources: prev.sources } : null,
     };
@@ -523,11 +548,14 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
     const list = [];
     for (const ext of st.extensions) {
       const repo = st.repos.find((r) => r.url === ext.repo);
+      const mixed = isMixedExt(ext);
       for (const s of ext.sources) {
+        const baseUrl = s.baseUrl || null;
         list.push({
-          id: `${ext.pkg}#${s.id}`, pkg: ext.pkg, label: s.name, lib: ext.lib, version: ext.version, warning: ext.nsfw ? 'MIXED' : 'SAFE',
+          id: `${ext.pkg}#${s.id}`, pkg: ext.pkg, label: s.name, lib: ext.lib, version: ext.version, warning: mixed ? 'MIXED' : 'SAFE',
           names: [s.name], lang: s.lang, filler: s.lang.toLowerCase() !== 'ar', user: true, repo: repo?.name ?? null, repoUrl: ext.repo,
-          domain: null, enabled: ext.enabled !== false, ready: running && loadedIn.has(ext.pkg), engine: 'suwayomi', ...(ext.iconUrl ? { iconUrl: ext.iconUrl } : {}),
+          domain: baseUrl, baseUrl, supportsLatest: s.supportsLatest !== false,
+          enabled: ext.enabled !== false, ready: running && loadedIn.has(ext.pkg), engine: 'suwayomi', ...(ext.iconUrl ? { iconUrl: ext.iconUrl } : {}),
         });
       }
     }
