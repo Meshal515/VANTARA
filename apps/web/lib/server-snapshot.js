@@ -1,5 +1,5 @@
 /**
- * VANTARA — Hourly Server Snapshot Manager for Inactive Saved Servers.
+ * VANTARA — Hourly Server Snapshot Manager for every saved server (identity, membership), plus the join waiting screen.
  *
  * القواعد الصارمة:
  * - الخادم النشط يعمل بنظام المزامنة الطبيعي (`sync.js`) ولا يدخل هنا.
