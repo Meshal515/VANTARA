@@ -645,7 +645,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime-today.js` ~500L — exports: airingStatus, lineupOrder, defaultPick, TODAY_KEY, readTodayMemory, writeTodayMemory, initialPick, createAnimeToday — tests: anime-today.test.js
 - `anime.css` ~4.1kL — VANTARA ANIME — الهوية والتركيب. — tests: anime-hero-race.test.js, work-looks.test.js
 - `anime.js` ~1.9kL — exports: animeAddonIdentity, addToAnimeList, readWatch, recordWatch, createAnime — tests: anime-account.test.js, anime-episodes-art.test.js, anime-functional-parity.test.js, anime-hero-race.test.js +9
-- `appearance.js` ~350L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, stylesOf +17 — tests: accent-contrast.test.js, appearance.test.js, experience.test.js, look-previews.test.js +3
+- `appearance.js` ~350L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, stylesOf +20 — tests: accent-contrast.test.js, appearance.test.js, experience.test.js, look-previews.test.js +3
 - `card-reconcile.js` ~20L — Keep card/image nodes for the same work across sync and source refreshes. — exports: reconcileCardNodes — tests: card-reconcile.test.js
 - `cards.css` ~250L — ═════════════ نظام تصميم البطاقات — VANTARA (قرار المالك، 9 نوفمبر) ═════════════
 - `cinema.css` ~2.2kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js
@@ -682,7 +682,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `majlis.js` ~750L — المجلس — أصدقاؤك وما يصير بينكم. — exports: REACTIONS, createMajlis
 - `manga-work.js` ~250L — أنماط صفحة عمل المانجا (إعدادات ← المظهر)، بقرارات المالك: — exports: MANGA_LOOKS, TABBED_LOOKS, mangaLook, isWideMangaArtwork, rowsForMark, chapterGroups, groupIndexOf, rowsInGroup +5 — tests: manga-banner.test.js, manga-depth.test.js, manga-work.test.js
 - `manga.css` ~2.2kL — VANTARA MANGA — الهوية: «حبر وورق». — tests: card-reconcile.test.js, manga-banner.test.js, manga-depth.test.js
-- `markup.js` ~250L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, sheet-lifecycle.test.js
+- `markup.js` ~250L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js
 - `media-encode.js` ~250L — تجهيز صورة الملف قبل الرفع: أي صيغة يفتحها الجهاز، مقصوصة ومضغوطة. — exports: MAX_UPLOAD, TARGETS, MediaError, sniffAnimated, drawCrop, encodeStatic, encodeAnimated, isSvgFile +1 — tests: media-encode.test.js
 - `motion.js` ~150L — الحركة — GSAP بطبقة واحدة. — exports: reduced, EASE, menuIn, menuOut, swapViews, revealIn, stripIn, heroSlideIn +5 — tests: motion.test.js
 - `page-motion.js` ~300L — عقد الحركة الواحد في VANTARA (قرار المالك، 12 نوفمبر): تلاشٍ مع اندفاع للداخل عند الدخول وللخارج — exports: MOTION, motionReduced, motionActive, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS, readyGate +13 — tests: glass.test.js, motion.test.js, page-motion.test.js
