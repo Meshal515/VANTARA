@@ -157,27 +157,13 @@ export function compactQueue(ops) {
 }
 
 /**
- * يُنزل الطابور إلى الحد المسموح.
- *
- * الضغط أولًا. إن بقي أطول من الحد، يُسقط **الأقدم من عمليات الحالة فقط**:
- * فقدها يعني قيمة أقدم يصححها أول كتابة قادمة، بينما فقد عملية تراكمية يعني
- * فصلًا قرأه المستخدم ولا يُحتسب أبدًا. إن كان الطابور كله تراكميًا/أحداثًا
- * فلا إسقاط: يتجاوز الحد ويُعلَّم `overflowing` لتقوله الصحة.
+ * يضغط الطابور، ولا يُسقط عملية أبدًا (C2). كان يُسقط أقدم عمليات «الحالة» فوق الحد بحجة أن كتابة لاحقة تصححها،
+ * وهذا لا يصح لمفاتيح مختلفة: 600 مفضلة بلا اتصال كانت تفقد أقدمها للأبد. فوق `limit` يُعلَّم `overflowing`
+ * لتقوله الصحة، والسقف الصلب (`HARD_QUEUE_LIMIT` في sync.js) يرفض الجديد برسالة بدل أكل القديم.
  */
 export function trimQueue(ops, limit) {
   const compacted = compactQueue(ops);
-  if (compacted.length <= limit) {
-    return { ops: compacted, dropped: 0, overflowing: false };
-  }
-
-  const excess = compacted.length - limit;
-  const droppable = [];
-  for (let i = 0; i < compacted.length && droppable.length < excess; i += 1) {
-    if (classifyOp(compacted[i].kind) === STATE) droppable.push(i);
-  }
-  const drop = new Set(droppable);
-  const kept = compacted.filter((_, index) => !drop.has(index));
-  return { ops: kept, dropped: drop.size, overflowing: kept.length > limit };
+  return { ops: compacted, dropped: 0, overflowing: compacted.length > limit };
 }
 
 // ───────────────────────── الفشل وإعادة المحاولة ─────────────────────────

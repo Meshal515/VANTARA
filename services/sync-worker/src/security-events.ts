@@ -1,0 +1,159 @@
+/**
+ * «لست أنا» (قرار المالك، 4 ديسمبر 2026): تغيير أمني (كلمة المرور، الرمز، إخراج جهاز) من جهاز أُضيف حديثًا إلى
+ * الحساب، وفيه أجهزة أقدم منه، يُنفَّذ لكن يُسجَّل بما يكفي لعكسه، وما فيه من إخراج للأجهزة الأقدم يتأجل حتى تنتهي
+ * المهلة. أي جهاز أقدم يلغيه خلالها: يرجع ما كان، ويخرج الجهاز الجديد.
+ *
+ * الإلغاء والعرض بإثبات الجهاز القديم نفسه لا بجلسة: من استولى على حساب بلا رمز ووضع رمزًا لا يحبس صاحبه خارج
+ * زر «لست أنا». لا شيء يُجبر أحدًا على شيء: من غيّر من جهاز قديم ينفّذ فورًا كما كان.
+ */
+import { hmacHex } from './residency.ts';
+import type { D1PreparedStatement, Env } from './types.ts';
+
+/** جهاز أُضيف إلى الحساب خلال هذه المدة «جديد» عليه. */
+export const NEW_DEVICE_MS = 7 * 24 * 60 * 60 * 1000;
+/** مهلة «لست أنا». */
+export const UNDO_WINDOW_MS = 72 * 60 * 60 * 1000;
+
+type Claims = { userId: string; deviceId: string };
+type DeviceRow = { device_id: string; created_at: number };
+
+const jsonOut = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+
+/**
+ * هل هذا التغيير من جهاز جديد على الحساب؟ يرجع الأجهزة الأقدم منه (هم من يُسألون)، أو null إن كان الجهاز قديمًا
+ * أو وحيدًا على الحساب (لا أحد يُسأل).
+ */
+export async function newDeviceGuard(env: Env, claims: Claims, now: number): Promise<{ addedAt: number; older: string[]; others: string[] } | null> {
+  const { results } = await env.DB.prepare(
+    'SELECT device_id, created_at FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL',
+  ).bind(claims.userId).all<DeviceRow>();
+  const rows = results ?? [];
+  const actor = rows.find((row) => row.device_id === claims.deviceId);
+  if (!actor || actor.created_at <= now - NEW_DEVICE_MS) return null;
+  const older = rows.filter((row) => row.device_id !== claims.deviceId && row.created_at < actor.created_at).map((row) => row.device_id);
+  const others = rows.filter((row) => row.device_id !== claims.deviceId).map((row) => row.device_id);
+  return older.length ? { addedAt: actor.created_at, older, others } : null;
+}
+
+/** صف كلمة المرور أو الرمز كما هو قبل التغيير، لإرجاعه حرفيًا عند «لست أنا». */
+export async function priorSecrets(env: Env, userId: string): Promise<string> {
+  const [password, pin] = await Promise.all([
+    env.DB.prepare('SELECT password_hash, salt, iterations, updated_at FROM account_passwords WHERE user_id = ?').bind(userId).first(),
+    env.DB.prepare('SELECT pin_hash, salt, digits, updated_at FROM account_pins WHERE user_id = ?').bind(userId).first(),
+  ]);
+  return JSON.stringify({ password: password ?? null, pin: pin ?? null });
+}
+
+export async function recordSecurityEvent(
+  env: Env,
+  input: { userId: string; kind: string; actorDeviceId: string; actorAddedAt: number; prior: string | null; pendingRevocations: string[]; now: number },
+): Promise<{ id: string; undoUntil: number }> {
+  const id = crypto.randomUUID();
+  const undoUntil = input.now + UNDO_WINDOW_MS;
+  await env.DB.prepare(
+    `INSERT INTO security_events (id, user_id, kind, actor_device_id, actor_added_at, prior, pending_revocations, created_at, undo_until, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')`,
+  ).bind(id, input.userId, input.kind, input.actorDeviceId, input.actorAddedAt, input.prior,
+    JSON.stringify(input.pendingRevocations), input.now, undoUntil).run();
+  return { id, undoUntil };
+}
+
+/** ما انتهت مهلته يكتمل: الأجهزة المؤجل إخراجها تخرج. يجري من المهمة الدورية وعند كل عرض. */
+export async function completeSecurityEvents(env: Env, now: number, userId: string | null = null): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `SELECT id, user_id, pending_revocations FROM security_events
+      WHERE status = 'OPEN' AND undo_until <= ? ${userId ? 'AND user_id = ?' : ''} LIMIT 100`,
+  ).bind(...(userId ? [now, userId] : [now])).all<{ id: string; user_id: string; pending_revocations: string | null }>();
+  for (const event of results ?? []) {
+    const devices = parseList(event.pending_revocations);
+    await env.DB.batch([
+      ...devices.map((deviceId) => env.DB.prepare(
+        'UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL',
+      ).bind(now, event.user_id, deviceId)),
+      env.DB.prepare(`UPDATE security_events SET status = 'DONE' WHERE id = ? AND status = 'OPEN'`).bind(event.id),
+    ]);
+  }
+}
+
+/**
+ * يثبت أن الطالب جهاز موثوق على الحساب (معرّفه واعتماده)، بلا جلسة ولا رمز. يرجع وقت إضافته إلى الحساب أو null.
+ */
+async function provenDevice(env: Env, body: Record<string, unknown> | null): Promise<{ userId: string; deviceId: string; addedAt: number } | null> {
+  const userId = typeof body?.['userId'] === 'string' ? body['userId'] : '';
+  const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'] : '';
+  const credential = body?.['deviceCredential'];
+  if (!userId || deviceId.length < 8 || typeof credential !== 'string' || credential.length < 16) return null;
+  const hash = await hmacHex(env.VANTARA_DEVICE_PEPPER, credential);
+  const row = await env.DB.prepare(
+    'SELECT created_at FROM trusted_devices WHERE device_id = ? AND user_id = ? AND credential_hash = ? AND revoked_at IS NULL',
+  ).bind(deviceId, userId, hash).first<{ created_at: number }>();
+  return row ? { userId, deviceId, addedAt: row.created_at } : null;
+}
+
+/** التغييرات المفتوحة التي يستطيع هذا الجهاز إلغاءها (أُجريت من جهاز أحدث منه). */
+export async function listSecurityEvents(request: Request, env: Env, now: number): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const device = await provenDevice(env, body);
+  if (!device) return jsonOut({ error: 'device_untrusted' }, 401);
+  await completeSecurityEvents(env, now, device.userId);
+  const { results } = await env.DB.prepare(
+    `SELECT id, kind, created_at, undo_until FROM security_events
+      WHERE user_id = ? AND status = 'OPEN' AND actor_added_at > ? AND actor_device_id != ?
+      ORDER BY created_at DESC LIMIT 20`,
+  ).bind(device.userId, device.addedAt, device.deviceId).all<{ id: string; kind: string; created_at: number; undo_until: number }>();
+  return jsonOut({ events: (results ?? []).map((e) => ({ id: e.id, kind: e.kind, at: e.created_at, undoUntil: e.undo_until })) });
+}
+
+/** «لست أنا»: يرجع كلمة المرور والرمز كما كانا، ويُخرج الجهاز الجديد، ويلغي ما تأجل إخراجه. */
+export async function undoSecurityEvent(request: Request, env: Env, now: number): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const device = await provenDevice(env, body);
+  if (!device) return jsonOut({ error: 'device_untrusted' }, 401);
+  const eventId = typeof body?.['eventId'] === 'string' ? body['eventId'] : '';
+  const event = await env.DB.prepare(
+    `SELECT id, actor_device_id, actor_added_at, prior, undo_until FROM security_events
+      WHERE id = ? AND user_id = ? AND status = 'OPEN'`,
+  ).bind(eventId, device.userId).first<{ id: string; actor_device_id: string; actor_added_at: number; prior: string | null; undo_until: number }>();
+  // الجهاز الأحدث لا يلغي تغيير جهاز أقدم منه، ولا يلغي أحد تغييره هو
+  if (!event || event.undo_until <= now || event.actor_added_at <= device.addedAt || event.actor_device_id === device.deviceId) {
+    return jsonOut({ error: 'not_undoable' }, 409);
+  }
+  const prior = parsePrior(event.prior);
+  const statements: D1PreparedStatement[] = [];
+  if (prior) {
+    statements.push(prior.password
+      ? env.DB.prepare(
+        `INSERT INTO account_passwords (user_id, password_hash, salt, iterations, failed, locked_until, updated_at)
+         VALUES (?, ?, ?, ?, 0, 0, ?)
+         ON CONFLICT(user_id) DO UPDATE SET password_hash = excluded.password_hash, salt = excluded.salt,
+           iterations = excluded.iterations, failed = 0, locked_until = 0, updated_at = excluded.updated_at`,
+      ).bind(device.userId, prior.password['password_hash'], prior.password['salt'], prior.password['iterations'], prior.password['updated_at'])
+      : env.DB.prepare('DELETE FROM account_passwords WHERE user_id = ?').bind(device.userId));
+    statements.push(prior.pin
+      ? env.DB.prepare(
+        `INSERT INTO account_pins (user_id, pin_hash, salt, digits, failed, locked_until, updated_at)
+         VALUES (?, ?, ?, ?, 0, 0, ?)
+         ON CONFLICT(user_id) DO UPDATE SET pin_hash = excluded.pin_hash, salt = excluded.salt, digits = excluded.digits,
+           failed = 0, locked_until = 0, updated_at = excluded.updated_at`,
+      ).bind(device.userId, prior.pin['pin_hash'], prior.pin['salt'], prior.pin['digits'], prior.pin['updated_at'])
+      : env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(device.userId));
+  }
+  statements.push(
+    env.DB.prepare('UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL')
+      .bind(now, device.userId, event.actor_device_id),
+    // كل ما فتحه الجهاز نفسه من تغييرات يُغلق معه: لا يبقى له أثر مؤجل
+    env.DB.prepare(`UPDATE security_events SET status = 'UNDONE' WHERE user_id = ? AND actor_device_id = ? AND status = 'OPEN'`)
+      .bind(device.userId, event.actor_device_id),
+  );
+  await env.DB.batch(statements);
+  return jsonOut({ ok: true, undone: true });
+}
+
+function parseList(raw: string | null): string[] {
+  try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+}
+
+function parsePrior(raw: string | null): { password: Record<string, unknown> | null; pin: Record<string, unknown> | null } | null {
+  try { const v = JSON.parse(raw ?? 'null'); return v && typeof v === 'object' ? v : null; } catch { return null; }
+}

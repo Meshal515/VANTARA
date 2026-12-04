@@ -5,7 +5,7 @@
  * إذن الـPIN يعيش مع الحساب المفتوح بعد إعادة تشغيل التطبيق، لا ينتقل إلى غيره
  * ويُمحى عند الخروج/التبديل. والحساب المحذوف يختفي من كل شاشة.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 function fakeStorage() {
   const map = new Map();
@@ -33,12 +33,18 @@ const ME = { userId: 'u1', username: 'dahmi', displayName: 'دحمي' };
 let local;
 let session;
 
+// كل نسخة تُغلق بعد اختبارها: نسخة باقية تكمل أعمالها المتأخرة في تخزين الاختبار التالي
+const live = [];
+afterEach(() => { while (live.length) live.pop().dispose(); });
+
 async function loadSync(fetchImpl) {
   globalThis.localStorage = local;
   globalThis.sessionStorage = session;
   globalThis.fetch = fetchImpl;
   const { createSync } = await import('./sync.js');
-  return createSync({ baseUrl: 'https://sync.test' });
+  const sync = createSync({ baseUrl: 'https://sync.test' });
+  live.push(sync);
+  return sync;
 }
 
 beforeEach(() => {
@@ -63,7 +69,7 @@ describe('PIN', () => {
     await sync.signIn('u1', { pin: '2580' });
     expect(bodies[0].pin).toBe('2580');
     expect(sync.locked).toBe(false);
-    expect(JSON.parse(local.getItem('vantara.pin.grant.v2'))).toEqual({ userId: 'u1', grant: 'grant-0123456789abcdef' });
+    expect(JSON.parse(local.getItem('vantara.session.v1:ngm-main'))).toMatchObject({ user: { userId: 'u1' }, pinGrant: 'grant-0123456789abcdef' });
     expect(session.getItem('vantara.pin.grant')).toBeNull();
 
     await sync.refreshSession();
@@ -283,7 +289,7 @@ describe('accounts', () => {
     await pending;
     expect(sync.user.userId).toBe('u2');
     expect(sync.accountState).toBe('ACTIVE');
-    expect(local.getItem('vantara.token')).toBe('new-account-token');
+    expect(JSON.parse(local.getItem('vantara.session.v1:ngm-main')).token).toBe('new-account-token');
   });
 
   it('does not mark an unrelated 410 as account deletion', async () => {

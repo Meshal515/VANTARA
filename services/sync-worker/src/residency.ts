@@ -311,7 +311,8 @@ export async function serverPrejoin(request: Request, env: Env, now: number): Pr
 
 export async function resolveActiveMemberDevice(request: Request, env: Env): Promise<string | null> {
   const memberHeader = request.headers.get('x-vantara-server-member') ?? '';
-  const sep = memberHeader.indexOf(':');
+  // Member tokens are generated as hex; the device ID may contain ':' (Android).
+  const sep = memberHeader.lastIndexOf(':');
   if (sep <= 0) return null;
   const deviceId = memberHeader.slice(0, sep);
   const memberToken = memberHeader.slice(sep + 1);
@@ -336,7 +337,8 @@ async function resolveMembershipStatus(request: Request, env: Env, claimsUserId:
     return acc?.lifecycle === 'ACTIVE' && acc.suspended_at == null ? 'ACTIVE' : 'ENDED';
   }
   const memberHeader = request.headers.get('x-vantara-server-member') ?? '';
-  const sep = memberHeader.indexOf(':');
+  // Member tokens are generated as hex; the device ID may contain ':' (Android).
+  const sep = memberHeader.lastIndexOf(':');
   if (sep > 0) {
     const deviceId = memberHeader.slice(0, sep);
     const memberToken = memberHeader.slice(sep + 1);
@@ -731,11 +733,23 @@ export async function verifyPassword(
   return counted.locked_until > now ? { ok: false, error: 'password_locked', retryAt: counted.locked_until } : { ok: false, error: 'password_wrong' };
 }
 
-export async function updatePassword(request: Request, env: Env, userId: string, now: number): Promise<Response> {
+/**
+ * كلمة السر تثبت صاحب الحساب على جهاز جديد، وPIN يفتحه على جهاز موثوق (قرار المالك، 4 ديسمبر 2026):
+ * - وضعها أو تغييرها يُخرج كل جهاز آخر، فيكتبها أول مرة ثم PIN. الجهاز الذي وضعها أثبت نفسه فيبقى.
+ * - نسيها: من جهاز موثوق (هذه جلسته) PIN الحساب يكفي لكلمة جديدة. من جهاز جديد لا يكفي PIN وحده.
+ */
+export async function updatePassword(
+  request: Request, env: Env, claims: { userId: string; deviceId: string }, now: number, { deferRevocation = false } = {},
+): Promise<Response> {
+  const { userId } = claims;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const action = body?.['action'];
   const existing = await hasPassword(env, userId);
-  if (existing) {
+  const forgotWithPin = existing && action === 'set' && body?.['currentPassword'] === undefined && body?.['pin'] !== undefined && (await pinOf(env, userId));
+  if (forgotWithPin) {
+    const pinCheck = await checkPin(env, userId, body?.['pin'], now);
+    if (!pinCheck.ok) return json(pinCheck, { status: pinCheck.error === 'pin_locked' ? 429 : 401 });
+  } else if (existing) {
     const check = await verifyPassword(env, userId, body?.['currentPassword'], now);
     if (!check.ok) return json(check, { status: check.error === 'password_locked' ? 429 : 401 });
   } else if (await pinOf(env, userId)) {
@@ -753,15 +767,19 @@ export async function updatePassword(request: Request, env: Env, userId: string,
   }
   const salt = randomHex(16);
   const hash = await pbkdf2Hex(newPassword, salt, env.VANTARA_DEVICE_PEPPER, PBKDF2_ITERATIONS);
-  await env.DB.prepare(
-    `INSERT INTO account_passwords (user_id, password_hash, salt, iterations, failed, locked_until, updated_at)
-     VALUES (?, ?, ?, ?, 0, 0, ?)
-     ON CONFLICT(user_id) DO UPDATE SET password_hash = excluded.password_hash, salt = excluded.salt,
-       iterations = excluded.iterations, failed = 0, locked_until = 0, updated_at = excluded.updated_at`,
-  )
-    .bind(userId, hash, salt, PBKDF2_ITERATIONS, now)
-    .run();
-  return json({ ok: true, hasPassword: true });
+  const revoked = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO account_passwords (user_id, password_hash, salt, iterations, failed, locked_until, updated_at)
+       VALUES (?, ?, ?, ?, 0, 0, ?)
+       ON CONFLICT(user_id) DO UPDATE SET password_hash = excluded.password_hash, salt = excluded.salt,
+         iterations = excluded.iterations, failed = 0, locked_until = 0, updated_at = excluded.updated_at`,
+    ).bind(userId, hash, salt, PBKDF2_ITERATIONS, now),
+    // في الدفعة نفسها: لا لحظة تكون فيها كلمة السر الجديدة سارية وجهاز آخر ما زال داخلًا بدونها. من جهاز جديد
+    // على الحساب يتأجل الإخراج حتى تنتهي مهلة «لست أنا» (security-events.ts)
+    env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ? WHERE user_id = ? AND device_id != ? AND revoked_at IS NULL AND ? = 0`)
+      .bind(now, userId, claims.deviceId, deferRevocation ? 1 : 0),
+  ]);
+  return json({ ok: true, hasPassword: true, signedOutDevices: revoked[1]?.meta?.changes ?? 0 });
 }
 
 // ───────────────────────── 6. VANTARA Trust (Decoupled from Server Owner!) ─────────────────────────
@@ -928,7 +946,8 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
     env.DB.prepare(
       `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
        VALUES (?, ?, ?, ?, ?, NULL)
-       ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL`,
+       ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
+         pin_grant_hash = NULL`,
     ).bind(deviceId, account.user_id, credentialHash, now, now),
     env.DB.prepare(
       `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)

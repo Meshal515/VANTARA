@@ -175,11 +175,12 @@ describe('حماية Bootstrap، وSnapshot، والانضمام، وطرد ال
     expect(kicked.res.status).toBe(200);
     expect(kicked.json.ended).toBe(true);
 
-    // ALL 3 devices MUST now be rejected from /v1/session!
+    // ALL 3 devices MUST now be rejected from /v1/session, with the reason the member can act on
     for (const d of devices) {
       const s = await req(env, '/v1/session', { body: { userId: friendId, ...d } });
-      expect(s.res.status).toBe(401);
-      expect(s.json.error).toBe('device_untrusted');
+      expect(s.res.status).toBe(403);
+      expect(s.json.error).toBe('membership_ended');
+      expect(s.json.token).toBeUndefined();
     }
 
     // ALL 3 server_memberships MUST be ENDED & notify_devices MUST be 0!

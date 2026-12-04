@@ -46,7 +46,7 @@ describe('الهوية الأساسية', () => {
 });
 
 
-describe('منطقة الخطر: صلاحية حساب المالك وحده', () => {
+describe('منطقة الخطر: صلاحية مالك الخادم وحده، بالقاعدة نفسها على كل خادم', () => {
   const MANSOUR = '9e4b51d9-4ca0-4da2-9b1f-2205e67134ed';
   const session = (who, rows, locked = false) => ({
     user: who ? { userId: who, username: 'ngm' } : null,
@@ -57,15 +57,17 @@ describe('منطقة الخطر: صلاحية حساب المالك وحده', (
   });
   const owner = { user_id: NGM, badge: 'owner', lifecycle: 'ACTIVE' };
 
-  it('يعرضها فقط لحساب ngm المالك الذي منحه الخادم شارة المالك', () => {
+  it('يعرضها للحساب الذي منحه الخادم شارة المالك', () => {
     expect(canManageDangerZone(session(NGM, [owner]))).toBe(true);
   });
 
-  it('يخفيها عن منصور ودحمي حتى لو نُسخت الشارة إلى حسابهما', () => {
-    for (const id of [DAHMI, MANSOUR]) {
-      expect(canManageDangerZone(session(id, [owner]))).toBe(false);
-      expect(canManageDangerZone(session(id, [{ user_id: id, badge: 'owner', lifecycle: 'ACTIVE' }]))).toBe(false);
-    }
+  it('شارة مالك لحساب آخر لا تمنحها للحساب الداخل', () => {
+    for (const id of [DAHMI, MANSOUR]) expect(canManageDangerZone(session(id, [owner]))).toBe(false);
+  });
+
+  it('صاحب خادمه الشخصي يملكها فيه، أيًّا كان حسابه على خادم آخر', () => {
+    // الشارة يكتبها الخادم وحده؛ الحسابات المدمجة في التطبيق لا تمنع ولا تمنح
+    expect(canManageDangerZone(session(DAHMI, [{ user_id: DAHMI, badge: 'owner', lifecycle: 'ACTIVE' }]))).toBe(true);
   });
 
   it('لا يمنحها لمجرد تطابق اسم المستخدم أو عند غياب سجل المالك', () => {

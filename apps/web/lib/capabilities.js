@@ -12,45 +12,28 @@
 import { RELEASE } from './release.js';
 import { isNative, isDesktop } from '../pwa/platform.js';
 
-let account = null;
-
-/** الحساب الداخل على هذا الجهاز من جلسة المزامنة المحفوظة (`vantara.user`). */
-function storedUsername() {
-  try {
-    const user = JSON.parse(globalThis.localStorage?.getItem('vantara.user') ?? 'null');
-    return user?.username ? String(user.username).toLowerCase() : null;
-  } catch {
-    return null;
-  }
-}
-
 /** 'apk' داخل التطبيق الأصلي، و'pwa' في المتصفح. */
 export function currentPlatform(g = globalThis) {
   return isDesktop(g) ? 'desktop' : isNative(g) ? 'apk' : 'pwa';
 }
 
 /** الحساب الحالي (اسم المستخدم) لمفاتيح الحسابات. يضبطه app.js بعد الدخول. */
-export function setCapabilityAccount(username) {
-  account = username ? String(username).toLowerCase() : null;
-}
-
-function flagOn(flag, platform, user) {
+function flagOn(flag, platform) {
   if (!flag || flag.enabled === false) return false;
   if (Array.isArray(flag.platforms) && !flag.platforms.includes(platform)) return false;
-  if (Array.isArray(flag.accounts) && !(user && flag.accounts.map((a) => a.toLowerCase()).includes(user))) return false;
   return true;
 }
 
 /**
  * @param {string} name ميزة أو مفتاح
- * @param {{ platform?: 'apk'|'pwa', account?: string|null, release?: typeof RELEASE }} [opts]
+ * @param {{ platform?: 'apk'|'pwa', release?: typeof RELEASE }} [opts]
  */
-export function supports(name, { platform = currentPlatform(), account: user = account ?? storedUsername(), release = RELEASE } = {}) {
+export function supports(name, { platform = currentPlatform(), release = RELEASE } = {}) {
   const feature = release.features[name];
   const flag = release.flags[name];
   if (!feature && !flag) return false;
   if (feature && !feature.includes(platform)) return false;
-  if (flag && !flagOn(flag, platform, user ? String(user).toLowerCase() : null)) return false;
+  if (flag && !flagOn(flag, platform)) return false;
   return true;
 }
 

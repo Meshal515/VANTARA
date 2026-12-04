@@ -115,6 +115,10 @@ async function upsertEvents(env: ThreadsEnv, userId: string, events: { id: strin
   return deduped.length;
 }
 
+/** الجهاز الذي أرسل الطلب، تضعه البوابة من الجلسة الموثقة (secure-index) لا العميل. */
+export const INTERNAL_DEVICE_HEADER = 'x-vantara-internal-device';
+const deviceOf = (request: Request) => str(request.headers.get(INTERNAL_DEVICE_HEADER), 200) || null;
+
 export async function handleSignalsPost(request: Request, env: ThreadsEnv, userId: string, now: number): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { signals?: unknown } | null;
   const list = (Array.isArray(body?.signals) ? body!.signals : []).slice(0, MAX_SIGNALS);
@@ -124,8 +128,8 @@ export async function handleSignalsPost(request: Request, env: ThreadsEnv, userI
     const eventId = str(s.eventId, 300), work = str(s.work, 220), title = str(s.title, 300), sourceId = str(s.sourceId, 160), at = num(s.at);
     if (!eventId || !work || !title || !sourceId || at == null || !SECTIONS.has(String(s.section)) || !KINDS.has(String(s.kind))) continue;
     if (/https?:\/\//i.test(`${title}${sourceId}${work}`)) continue;
-    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO latest_signals (sender_id, event_id, work, section, kind, season, number, title, source_id, at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(userId, eventId, work, s.section, s.kind, num(s.season), num(s.number), title, sourceId, Math.min(at, now), now));
+    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO latest_signals (sender_id, event_id, work, section, kind, season, number, title, source_id, at, created_at, sender_device)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(userId, eventId, work, s.section, s.kind, num(s.season), num(s.number), title, sourceId, Math.min(at, now), now, deviceOf(request)));
   }
   // ترحيل مؤقت: الأقدم من 30 يومًا لا يحتاجه أحد (النتائج على الأجهزة). كل الإدراجات والتنظيف دفعة D1 واحدة (كان طلبًا لكل إشارة)
   statements.push(env.DB.prepare('DELETE FROM latest_signals WHERE created_at < ?').bind(now - SIGNAL_TTL));
@@ -134,10 +138,13 @@ export async function handleSignalsPost(request: Request, env: ThreadsEnv, userI
   return reply({ accepted });
 }
 
-export async function handleSignalsGet(url: URL, env: ThreadsEnv, userId: string): Promise<Response> {
+export async function handleSignalsGet(url: URL, env: ThreadsEnv, userId: string, request?: Request): Promise<Response> {
   const after = Math.max(0, Number(url.searchParams.get('after')) || 0);
+  // لا يرجع إلى كاشفه، ويصل بقية أجهزة الحساب نفسه. جهاز أو إشارة بلا جهاز معروف: يُستبعد الحساب كله كما كان
+  const device = request ? deviceOf(request) : null;
   const { results } = await env.DB.prepare(`SELECT id, event_id, work, section, kind, season, number, title, source_id, at FROM latest_signals
-    WHERE id > ? AND sender_id <> ? ORDER BY id ASC LIMIT 200`).bind(after, userId).all<Record<string, unknown>>();
+    WHERE id > ? AND NOT (sender_id = ? AND (? IS NULL OR sender_device IS NULL OR sender_device = ?))
+    ORDER BY id ASC LIMIT 200`).bind(after, userId, device, device).all<Record<string, unknown>>();
   const rows = results ?? [];
   return reply({
     // بلا هوية المرسل: صديقك يعرف أن فصلًا نزل، لا من اكتشفه

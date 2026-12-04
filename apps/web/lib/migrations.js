@@ -10,6 +10,7 @@
  */
 
 import { RELEASE } from './release.js';
+import { adoptLegacyEndpoint } from './server-storage.js';
 
 const KEY = 'vantara.schema';
 
@@ -17,6 +18,8 @@ const KEY = 'vantara.schema';
 export const MIGRATIONS = [
   // 1: خط الأساس — لا تغيير، يثبّت الرقم على الأجهزة الحالية
   { version: 1, name: 'baseline', run: () => {} },
+  // 2: لا خادم مدمج في التطبيق؛ جهاز استعمل الخادم الأصلي الافتراضي يُحفظ له عنوانه قبل أي طلب
+  { version: 2, name: 'original-server-endpoint', run: (storage) => { adoptLegacyEndpoint(storage, 'vantara.endpoints'); } },
 ];
 
 export function runMigrations({ storage = globalThis.localStorage, target = RELEASE.schemaVersion, migrations = MIGRATIONS, log = () => {} } = {}) {

@@ -7,7 +7,6 @@ const release = {
   features: { manga: ['apk', 'pwa'], rafiq: ['apk'], webSources: ['pwa'] },
   flags: {
     pwaCinema: { enabled: true, platforms: ['pwa'] },
-    newMangaHome: { enabled: true, accounts: ['ngm'] },
     killed: { enabled: false },
   },
 };
@@ -22,17 +21,14 @@ describe('capabilities', () => {
     expect(supports('unknown', { platform: 'pwa', release })).toBe(false);
   });
 
-  it('flags target a platform, chosen accounts, or switch off everywhere', () => {
+  it('flags target a platform or switch off everywhere', () => {
     expect(supports('pwaCinema', { platform: 'pwa', release })).toBe(true);
     expect(supports('pwaCinema', { platform: 'apk', release })).toBe(false);
-    expect(supports('newMangaHome', { platform: 'apk', account: 'NGM', release })).toBe(true);
-    expect(supports('newMangaHome', { platform: 'apk', account: 'dahmi', release })).toBe(false);
-    expect(supports('newMangaHome', { platform: 'apk', account: null, release })).toBe(false);
     expect(supports('killed', { platform: 'pwa', release })).toBe(false);
   });
 
   it('lists what a platform supports', () => {
-    expect(supportedList({ platform: 'pwa', account: null, release })).toEqual(['manga', 'pwaCinema', 'webSources']);
+    expect(supportedList({ platform: 'pwa', release })).toEqual(['manga', 'pwaCinema', 'webSources']);
   });
 
   it('release notes show shared items plus the platform own', () => {

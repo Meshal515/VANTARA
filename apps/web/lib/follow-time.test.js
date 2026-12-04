@@ -37,7 +37,7 @@ it('retries a lost native acknowledgement without adding the minute twice', asyn
   await expect(flushFollowTime(sync)).rejects.toThrow('bridge interrupted');
   rejectAck = false;
   await flushFollowTime(sync);
-  const queue = JSON.parse(store.get('vantara.queue'));
+  const queue = JSON.parse(store.get('vantara.queue:srv:ngm-main:u1'));
   expect(queue.filter(x => x.kind === 'usage.work').map(x => x.payload.activeMs)).toEqual([60000]);
   expect(queue.filter(x => x.kind === 'usage.watch').map(x => x.payload.activeMs)).toEqual([60000]);
   expect(pending).toEqual([]);
@@ -64,7 +64,7 @@ it('drains a six-episode backlog instead of showing only the first hundred minut
   const sync = createSync({ baseUrl: 'https://sync.test' });
   await flushFollowTime(sync);
   expect(pending).toEqual([]);
-  expect(JSON.parse(store.get('vantara.queue')).filter(x => x.kind === 'usage.work').reduce((sum, x) => sum + x.payload.activeMs, 0)).toBe(9360000);
+  expect(JSON.parse(store.get('vantara.queue:srv:ngm-main:u1')).filter(x => x.kind === 'usage.work').reduce((sum, x) => sum + x.payload.activeMs, 0)).toBe(9360000);
 });
 
 
@@ -142,7 +142,7 @@ it('a cinema series watched in the phone player counts toward daily watch time, 
   } } };
   const sync = createSync({ baseUrl: 'https://sync.test' });
   await flushFollowTime(sync);
-  const queue = JSON.parse(store.get('vantara.queue'));
+  const queue = JSON.parse(store.get('vantara.queue:srv:ngm-main:u1'));
   const kinds = queue.map((op) => [op.kind ?? op.type, op.payload?.section]);
   expect(kinds).toContainEqual(['usage.work', 'cinema']);
   expect(kinds).toContainEqual(['usage.watch', 'cinema']);

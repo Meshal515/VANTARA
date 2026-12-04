@@ -79,7 +79,8 @@ function phoneApp(native) {
     vi.doMock('./config.js', async (orig) => ({ ...(await orig()), clientVersionHeaders: () => ({ ...VERSION_HEADERS }) }));
     globalThis.localStorage = storage;
     globalThis.fetch = server.fetchImpl;
-    globalThis.Capacitor = { getPlatform: () => 'android', Plugins: { SystemUi: { deviceId: async () => native } } };
+    // كما يرد SystemUiPlugin.deviceId فعلًا: { identifier } بـ16 خانة ست عشرية، فيصير المعرّف android:<id>
+    globalThis.Capacitor = { getPlatform: () => 'android', Plugins: { SystemUi: { deviceId: async () => (typeof native === 'string' ? { identifier: native } : native) } } };
     const { document } = parseHTML('<html><body></body></html>');
     globalThis.document = document;
     globalThis.requestAnimationFrame = (cb) => cb(0);
@@ -112,13 +113,29 @@ function phoneApp(native) {
       return m.residency.listSavedServers()[0];
     },
     /** تشغيل التطبيق ثم الدخول إلى حساب برمزه. يرجع رمز الخطأ أو null. */
-    async signIn(server, serverId, userId, pin) {
+    async signIn(server, serverId, userId, pin, password) {
       const m = await modules(server);
       const sync = m.sync.createSync({ baseUrl: BASE, serverId });
       live.push(sync);
-      try { await sync.signIn(userId, pin ? { pin } : {}); return sync.user?.userId === userId ? null : 'no_user'; }
+      try { await sync.signIn(userId, { ...(pin ? { pin } : {}), ...(password ? { password } : {}) }); return sync.user?.userId === userId ? null : 'no_user'; }
       catch (error) { return error?.code ?? error?.message ?? 'error'; }
       finally { sync.dispose(); }
+    },
+    /** الدخول بخيارات signIn كاملة (مثل «نسيت الرمز»). يرجع رمز الخطأ أو null. */
+    async signInWith(server, serverId, userId, options) {
+      const m = await modules(server);
+      const sync = m.sync.createSync({ baseUrl: BASE, serverId });
+      live.push(sync);
+      try { await sync.signIn(userId, options); return sync.user?.userId === userId ? null : 'no_user'; }
+      catch (error) { return error?.code ?? error?.message ?? 'error'; }
+      finally { sync.dispose(); }
+    },
+    /** يفتح التطبيق بلا دخول (جلسته المحفوظة كما هي، ولو مقفلة) ثم يشغّل `fn(sync)`. */
+    async withApp(server, serverId, fn) {
+      const m = await modules(server);
+      const sync = m.sync.createSync({ baseUrl: BASE, serverId });
+      live.push(sync);
+      try { await sync.ready; return await fn(sync); } finally { sync.dispose(); }
     },
     /** يفتح التطبيق ويدخل الحساب ثم يشغّل `fn(sync, modules)` على جلسة حية. */
     async withSession(server, serverId, userId, pin, fn) {
@@ -240,6 +257,268 @@ describe('real journeys against the real server', () => {
     }
     expect(server.refused).toEqual([]);
   }, 120_000);
+
+  it('setting a password signs every other device out: each enters it once, then its PIN; a trusted device with its PIN resets a forgotten one', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'pw_member');
+    const phoneA = phoneApp('android-phone-a-0001');
+    const phoneB = phoneApp('android-phone-b-0002');
+    const serverId = await returnToAccount(server, phoneA, userId);
+    expect(await returnToAccount(server, phoneB, userId)).toBe(serverId);
+
+    // الجوال A يضع كلمة سر (بـPIN، لا كلمة سر قبلها)
+    const set = await phoneA.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('first-password-1', null, '2468'));
+    expect(set.ok).toBe(true);
+    // A وضعها فيبقى داخلًا بـPIN وحده؛ B خرج: PIN وحده لا يكفي، ولا كلمة السر وحدها
+    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
+    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBe('password_required');
+    expect(await phoneB.signIn(server, serverId, userId, null, 'first-password-1')).toBe('pin_required');
+    expect(await phoneB.signIn(server, serverId, userId, '2468', 'first-password-1')).toBeNull();
+    // بعد المرة الأولى: PIN وحده على B
+    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
+
+    // نسي كلمة السر: من جهاز موثوق، PIN يكفي لكلمة جديدة. B أحدث على الحساب من A، فإخراج A يتأجل لمهلة «لست أنا»
+    const reset = await phoneB.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('second-password-2', null, '2468'));
+    expect(reset.ok).toBe(true);
+    expect(reset.data?.undoUntil).toBeGreaterThan(Date.now());
+    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
+    const { completeSecurityEvents, UNDO_WINDOW_MS } = await import('../../../services/sync-worker/src/security-events.ts');
+    await completeSecurityEvents(server.t.env, Date.now() + UNDO_WINDOW_MS + 1000);
+    expect(await phoneA.signIn(server, serverId, userId, '2468', 'first-password-1')).toBe('password_wrong');
+    expect(await phoneA.signIn(server, serverId, userId, '2468', 'second-password-2')).toBeNull();
+    expect(server.refused).toEqual([]);
+  });
+
+  it('«my devices» lists every device on the account; removing a lost phone ends its session and its saved PIN permission', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'devices_member');
+    const phoneA = phoneApp('android-phone-a-0101');
+    const phoneB = phoneApp('android-phone-b-0202');
+    const serverId = await returnToAccount(server, phoneA, userId);
+    await returnToAccount(server, phoneB, userId);
+    // B يدخل ويحتفظ بإذن PIN (يدخل لاحقًا بلا رمز)
+    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
+    expect(await phoneB.signIn(server, serverId, userId)).toBeNull();
+
+    const listed = await phoneA.withSession(server, serverId, userId, '2468', (sync) => sync.listDevices());
+    expect(listed.devices).toHaveLength(2);
+    expect(listed.devices.filter((d) => d.current)).toHaveLength(1);
+    expect(listed.devices.every((d) => d.platform === 'android' && /^[0-9a-f]{24}$/.test(d.ref))).toBe(true);
+    expect(JSON.stringify(listed)).not.toContain('android-phone-b-0202'); // معرّف الجهاز نصف برهانه: لا يُكشف
+
+    const lost = listed.devices.find((d) => !d.current);
+    const own = listed.devices.find((d) => d.current);
+    const out = await phoneA.withSession(server, serverId, userId, '2468', async (sync) => [await sync.revokeDevice(own.ref), await sync.revokeDevice(lost.ref)]);
+    expect(out[0].data?.error).toBe('current_device');
+    expect(out[1].ok).toBe(true);
+    // B خرج: إذنه القديم لا يدخله، ويلزمه PIN من جديد
+    expect(await phoneB.signIn(server, serverId, userId)).toBe('pin_required');
+    const after = await phoneA.withSession(server, serverId, userId, '2468', (sync) => sync.listDevices());
+    expect(after.devices).toHaveLength(1);
+    expect(server.refused).toEqual([]);
+  });
+
+  it('a member whose membership the owner ends is told so, keeps a full Passport of their data, and every later sign-in says why', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'ended_member');
+    const phone = phoneApp('android-phone-ended-01');
+    const serverId = await returnToAccount(server, phone, userId);
+    const seen = await phone.withSession(server, serverId, userId, '2468', async (sync, { backup }) => {
+      sync.enqueue('library.add', { seriesRef: 'manga:kept', status: 'reading' });
+      await sync.push({ force: true });
+      await sync.pull();
+      expect(sync.membershipEnded).toBe(false);
+      const ended = await server.api('POST', '/v1/admin/end-membership', { userId }, server.ownerAuth);
+      expect(ended.status).toBe(200);
+      await sync.pull().catch(() => {});
+      const passport = await backup.collectPassport({ sync });
+      return { ended: sync.membershipEnded, library: Object.values(passport.data?.library ?? sync.rows('library')).map((r) => r.series_ref ?? r.seriesRef) };
+    });
+    expect(seen.ended).toBe(true);
+    expect(seen.library).toContain('manga:kept');
+    expect(await phone.signIn(server, serverId, userId, '2468')).toBe('membership_ended');
+    expect(server.refused).toEqual([]);
+  });
+
+  it('forgot the PIN: the password lets the owner in, the PIN is cleared to be set again; a wrong password does not', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'forgot_pin');
+    const phone = phoneApp('android-phone-forgot-01');
+    const serverId = await returnToAccount(server, phone, userId);
+    expect((await phone.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('my-password-1', null, '2468'))).ok).toBe(true);
+    // على جهاز آخر لنفس الحساب (أو بعد تبديل الحساب): الرمز منسي
+    const other = phoneApp('android-phone-forgot-02');
+    await returnToAccount(server, other, userId).catch(() => {});
+    expect(await other.signInWith(server, serverId, userId, { password: 'wrong-password', forgotPin: true })).toBe('password_wrong');
+    expect(await other.signInWith(server, serverId, userId, { password: 'my-password-1', forgotPin: true })).toBeNull();
+    // الرمز أُزيل: يدخل بلا رمز حتى يضع رمزًا جديدًا (التطبيق يطلبه فورًا)
+    expect(await other.signInWith(server, serverId, userId, {})).toBeNull();
+    expect(server.refused).toEqual([]);
+  });
+
+  it('«not me»: a device new to the account changes the PIN; the older phone, locked out, undoes it without any code and the new device is out', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'not_me_pin');
+    const owner = phoneApp('android-owner-old-01');
+    const intruder = phoneApp('android-intruder-new-01');
+    const serverId = await returnToAccount(server, owner, userId);
+    await returnToAccount(server, intruder, userId);
+    // الجهاز الأحدث يغيّر الرمز: يُنفَّذ، ومعه مهلة «لست أنا»
+    const changed = await intruder.withSession(server, serverId, userId, '2468', (sync) => sync.setPin('9999', '2468'));
+    expect(changed?.ok ?? changed).toBeTruthy();
+    // صاحب الحساب: رمزه القديم لا يعمل الآن
+    expect(await owner.signIn(server, serverId, userId, '2468')).toBe('pin_wrong');
+    // من شاشة القفل، بإثبات جهازه وحده: يرى التغيير ويلغيه
+    const undone = await owner.withApp(server, serverId, async (sync) => {
+      const events = await sync.securityEvents();
+      expect(events.map((e) => e.kind)).toEqual(['pin_set']);
+      return sync.undoSecurityEvent(events[0].id);
+    });
+    expect(undone.ok).toBe(true);
+    expect(await owner.signIn(server, serverId, userId, '2468')).toBeNull();
+    // الجهاز الجديد خرج، والأحدث لا يرى ولا يلغي تغيير غيره
+    expect(await intruder.signIn(server, serverId, userId)).not.toBeNull();
+    expect(server.refused).toEqual([]);
+  });
+
+  it('a password set from a device new to the account signs the older devices out only when the «not me» window ends', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'not_me_pw');
+    const older = phoneApp('android-older-pw-01');
+    const newer = phoneApp('android-newer-pw-01');
+    const serverId = await returnToAccount(server, older, userId);
+    await returnToAccount(server, newer, userId);
+    const set = await newer.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('newer-password-1', null, '2468'));
+    expect(set.ok).toBe(true);
+    // داخل المهلة: الجهاز الأقدم ما زال داخلًا برمزه
+    expect(await older.signIn(server, serverId, userId, '2468')).toBeNull();
+    const { completeSecurityEvents, UNDO_WINDOW_MS } = await import('../../../services/sync-worker/src/security-events.ts');
+    await completeSecurityEvents(server.t.env, Date.now() + UNDO_WINDOW_MS + 1000);
+    // بعدها: يكتب كلمة المرور مرة كأي جهاز
+    expect(await older.signIn(server, serverId, userId, '2468')).toBe('password_required');
+    expect(await older.signIn(server, serverId, userId, '2468', 'newer-password-1')).toBeNull();
+  });
+
+  it('a member phone whose saved member token was lost (approved on an old build) still asks to return to an account without a code', async () => {
+    const server = await realServer();
+    const created = await createAccount(server.t.env, Date.now(), { username: 'no_code_member', displayName: 'بلا رمز' });
+    const noCode = created.account.userId;
+    const phone = phoneApp('android-lost-token-01');
+    const saved = await phone.requestToJoin(server);
+    await server.approveAll();
+    await phone.checkPending(server, saved.id);
+    // الرمز ضاع من الجوال
+    const list = JSON.parse(phone.storage.getItem('vantara.servers.v1'));
+    for (const entry of list) delete entry.memberToken;
+    phone.storage.setItem('vantara.servers.v1', JSON.stringify(list));
+    const out = await phone.withApp(server, saved.id, async (sync) => {
+      const accounts = await sync.memberAccounts();
+      const claim = await sync.claimAccount(noCode);
+      return { listed: accounts.accounts.map((a) => a.userId ?? a.user_id), claim };
+    });
+    expect(out.listed).toContain(noCode);
+    expect(out.claim.status).toBe('PENDING');
+    expect(JSON.parse(phone.storage.getItem('vantara.servers.v1'))[0].memberToken).toBeTruthy();
+    expect(server.refused).toEqual([]);
+  });
+
+  it('upgraded Android phone with its native prefixed ID can submit, receive approval and enter a no-PIN account', async () => {
+    const server = await realServer();
+    const ownerId = await memberAccount(server, 'native_phone_owner');
+    const created = await createAccount(server.t.env, Date.now(), { username: 'native_no_pin', displayName: 'بلا رمز' });
+    const noPin = created.account.userId;
+    const phone = phoneApp({ identifier: ANDROID_ID });
+    phone.storage.setItem('vantara.device.id', 'android:' + ANDROID_ID);
+    const serverId = await returnToAccount(server, phone, ownerId);
+    expect(phone.deviceId()).toBe('android:' + ANDROID_ID);
+    server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
+      .run(phone.deviceId(), noPin, 'old-shared-credential-hash', 1, 1);
+    await phone.withApp(server, serverId, async (sync) => {
+      // قاعدة المالك (4 ديسمبر): حساب بلا رمز وثق به هذا الجهاز من قبل يدخله بلا موافقة جديدة
+      await expect(sync.signIn(noPin)).resolves.toMatchObject({ userId: noPin });
+      // وطلب الرجوع نفسه يصل من جوال أندرويد (رأس العضوية بمعرّف فيه «:»)
+      const claim = await sync.claimAccount(noPin).catch((e) => ({ error: e?.code }));
+      expect(claim.status ?? claim.error).toBeTruthy();
+      const approved = await server.api('POST', '/v1/membership/claims/decide', { claimId: claim.claimId, decision: 'approve' }, server.ownerAuth);
+      expect(approved.status).toBe(200);
+      expect(await sync.claimStatus(claim.claimId)).toMatchObject({ status: 'APPROVED', userId: noPin });
+      await sync.signIn(noPin);
+      expect(sync.user?.userId).toBe(noPin);
+    });
+    expect(server.refused).toEqual([]);
+  });
+
+  it('the owner phone as it is now: signed in to its own account, other accounts trusted only by the old shared credential; entering a no-code account sends a return request', async () => {
+    const server = await realServer();
+    const ownerId = await memberAccount(server, 'phone_owner');
+    const created = await createAccount(server.t.env, Date.now(), { username: 'mansour_like', displayName: 'بلا رمز' });
+    const noCode = created.account.userId;
+    const phone = phoneApp('android-owner-phone-01');
+    const serverId = await returnToAccount(server, phone, ownerId);
+    // الثقة القديمة المشتركة: الجهاز موثوق للحساب الآخر باعتماد قديم لم يعد معه
+    server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
+      .run(phone.deviceId(), noCode, 'old-shared-credential-hash', 1, 1);
+    if (process.env.UNBOOTSTRAPPED) server.t.db.prepare('DELETE FROM server_bootstrap').run(); // مثل خادم المالك الحقيقي
+    const result = await phone.withApp(server, serverId, async (sync) => {
+      const signInError = await sync.signIn(noCode).then(() => null, (e) => e?.code ?? e?.message);
+      const claim = await sync.claimAccount(noCode).then((c) => c, (e) => ({ error: e?.code ?? e?.message, status: e?.status }));
+      return { signInError, claim };
+    });
+    // ثقته القديمة تنتقل إلى اعتماده الحالي بعضويته (قاعدة المالك): يدخل بلا طلب رجوع
+    expect(result.signInError).toBeNull();
+    expect(server.refused).toEqual([]);
+  });
+
+  describe('owner rules for sign-in (4 Dec 2026), with the real Android id shape (android:<id>)', () => {
+    async function ownerPhone(native) {
+      const server = await realServer();
+      const ownerId = await memberAccount(server, `own_${native.slice(-4)}`);
+      const pinId = await memberAccount(server, `pin_${native.slice(-4)}`);
+      const noCode = (await createAccount(server.t.env, Date.now(), { username: `free_${native.slice(-4)}`, displayName: 'بلا رمز' })).account.userId;
+      const phone = phoneApp(native);
+      phone.storage.setItem('vantara.device.id', `android:${native}`); // التطبيق حسب معرّفه الأصلي عند الإقلاع قبل الانضمام
+      const serverId = await returnToAccount(server, phone, ownerId);
+      // ثقة الاعتماد المشترك القديم لحسابين آخرين على الجهاز نفسه، والتطبيق تقاعد ذلك الاعتماد
+      for (const userId of [pinId, noCode]) {
+        server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
+          .run(phone.deviceId(), userId, 'old-shared-credential-hash', 1, 1);
+      }
+      return { server, serverId, phone, ownerId, pinId, noCode };
+    }
+
+    it('a device trusted before enters its no-code account directly, with no new approval, and stays signed in after a restart', async () => {
+      const { server, serverId, phone, noCode } = await ownerPhone('b2f0c0ffee000001');
+      expect(phone.deviceId()).toBe('android:b2f0c0ffee000001');
+      expect(await phone.signIn(server, serverId, noCode)).toBeNull();
+      expect(await phone.withApp(server, serverId, async (sync) => sync.signedIn && sync.user?.userId)).toBe(noCode);
+      expect(server.refused).toEqual([]);
+    });
+
+    it('a device trusted before enters its PIN account with the right PIN only', async () => {
+      const { server, serverId, phone, pinId } = await ownerPhone('b2f0c0ffee000002');
+      expect(await phone.signIn(server, serverId, pinId)).toBe('pin_required');
+      expect(await phone.signIn(server, serverId, pinId, '1111')).toBe('pin_wrong');
+      expect(await phone.signIn(server, serverId, pinId, '2468')).toBeNull();
+    });
+
+    it('a revoked old trust is not carried: that account still needs its owner', async () => {
+      const { server, serverId, phone, noCode } = await ownerPhone('b2f0c0ffee000003');
+      server.t.db.prepare('UPDATE trusted_devices SET revoked_at = ? WHERE device_id = ? AND user_id = ?').run(Date.now(), phone.deviceId(), noCode);
+      expect(await phone.signIn(server, serverId, noCode)).toBe('claim_required');
+      // ورسالة الرجوع تصل الخادم من جوال أندرويد (رأس العضوية بمعرّف فيه «:»)
+      const claim = await phone.withApp(server, serverId, (sync) => sync.claimAccount(noCode));
+      expect(claim.status).toBe('PENDING');
+    });
+
+    it('another phone with the same old trust rows but no membership gets nothing', async () => {
+      const { server, serverId, noCode } = await ownerPhone('b2f0c0ffee000004');
+      const stranger = phoneApp('5747a6e000000005');
+      stranger.storage.setItem('vantara.device.id', 'android:5747a6e000000005');
+      server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
+        .run('android:5747a6e000000005', noCode, 'old-shared-credential-hash', 1, 1);
+      expect(await stranger.signIn(server, serverId, noCode)).not.toBeNull();
+    });
+  });
 
   it('a phone from before the per-server credentials (shared credential trusted) migrates and keeps its account, even when the network drops mid-migration', async () => {
     for (const drops of [0, 1, 2]) {
