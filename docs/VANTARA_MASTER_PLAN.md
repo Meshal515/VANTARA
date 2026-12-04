@@ -665,10 +665,12 @@ case 'recommendations':
 | BE-P1-22 | 🧪 مُصلَح | `navigate` صار كاشًا أولًا، ويحرسه اختبار |
 | BE-P1-23 | 🧪 مُصلَح | المرآة تُحفظ في `vantara.mirror` (`sync.js:34`)، و`app.js:541` يرسمها قبل أي نداء |
 | BE-P1-24 | ⬜ **مفتوح** | `grep indexedDB` = صفر. المرآة كلها `localStorage` متزامن |
-| BE-P1-25 | ⬜ **مبنيّ وغير موصول** | `createGenerations` + `AbortController` في `lib/tasks.js` |
-| BE-P1-26 | ⬜ **مبنيّ وغير موصول** | `createInFlight` في `lib/tasks.js` |
-| BE-P1-27 | ⬜ **مبنيّ وغير موصول** | `createScheduler` و`PRIORITY` في `lib/tasks.js` |
-| BE-P1-28 | ⬜ **مبنيّ وغير موصول** | `lib/netpolicy.js` كامل |
+| BE-P1-25 | 🗑️ حُذف | `lib/tasks.js` لم يُوصل قط، فحُذف (4 ديسمبر 2026). يُبنى من جديد حين يُربط فعلًا |
+| BE-P1-26 | 🗑️ حُذف | مع `lib/tasks.js` |
+| BE-P1-27 | 🗑️ حُذف | مع `lib/tasks.js` |
+| BE-P1-28 | 🧪 موصول | `lib/netpolicy.js` يقرّر ميزانية التحميل المسبق في القارئ (`v35/reader-core.js`، `v35/reader/chapter.js`) |
+
+> تحديث 4 ديسمبر 2026: `netpolicy.js` وُصل بالقارئ، و`tasks.js` حُذف لأنه لم يُوصل قط.
 
 **وهذه أهم نتيجة في الجرد كلّه:** `lib/tasks.js` و`lib/netpolicy.js` مكتوبان
 ومختبَران بـ٣٦ اختبارًا ناجحًا، **ولا يستوردهما إلا ملفا اختبارهما**. لا

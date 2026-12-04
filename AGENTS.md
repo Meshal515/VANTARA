@@ -25,6 +25,12 @@ Task-to-area routing: [docs/agent/ROUTING.md](docs/agent/ROUTING.md). UI tasks: 
 - **Channels.** Push to `main` → VANTARA CI → worker deploy → Stable APK. Debug channel = pushes to `feat/addons-v7-native-manager-20261027`. Stable (`com.vantara.app`) and Debug (`com.vantara.app.debug`) share one signing key and can live on one phone.
 - **Local first.** Library, progress and latest updates live on the device (latest engine stores, `account-store.js`, `queue.js`); the server syncs. Ownership rules: `packages/domain/src/ownership.ts`. Personal servers must stay inside the Cloudflare free tier.
 
+## Tests prove what the user gets, not what the code did
+- A test asserts the outcome a person sees or uses. «The image loaded» is not proof: the image must be visible (opacity above 0, non-zero size, decoded, not covered: `document.elementFromPoint` at its centre returns it or its child). «The request succeeded» is not proof: the account opens, the server shows the change, the screen leaves «بانتظار الموافقة».
+- Reproduce the real state before fixing: the device's stored keys, the server rows, both builds on one phone, an old version's leftovers. A test of an imagined state proves nothing.
+- Every fix ships with a test that fails on the old code and passes on the new; run both and say so. Never change a test to make it pass; if behaviour changed on purpose, say what and why in the commit.
+- Chromium and unit tests do not prove Android WebView or a real device. Say what was not verified.
+
 ## Root causes already found (do not rediscover)
 | Symptom | Root cause | Fixed in |
 |---|---|---|
