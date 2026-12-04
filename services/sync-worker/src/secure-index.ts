@@ -495,19 +495,24 @@ async function rotateDeviceCredential(request: Request, env: Env, now: number): 
     hashDeviceSecret(oldCredential, env.VANTARA_DEVICE_PEPPER),
     hashDeviceSecret(newCredential, env.VANTARA_DEVICE_PEPPER),
   ]);
-  const [moved] = await env.DB.batch([
+  const [moved, memberMoved, requestMoved] = await env.DB.batch([
     env.DB.prepare(
       `UPDATE trusted_devices SET credential_hash = ?, last_used_at = ?
         WHERE device_id = ? AND credential_hash = ? AND revoked_at IS NULL`,
     ).bind(newHash, now, deviceId, oldHash),
-    env.DB.prepare('UPDATE server_memberships SET credential_hash = ? WHERE device_id = ? AND credential_hash = ?').bind(newHash, deviceId, oldHash),
-    env.DB.prepare(`UPDATE membership_requests SET credential_hash = ? WHERE device_id = ? AND credential_hash = ? AND status = 'PENDING'`).bind(newHash, deviceId, oldHash),
+    env.DB.prepare("UPDATE server_memberships SET credential_hash = ? WHERE device_id = ? AND credential_hash = ? AND status = 'ACTIVE'").bind(newHash, deviceId, oldHash),
+    env.DB.prepare(`UPDATE membership_requests SET credential_hash = ? WHERE device_id = ? AND credential_hash = ? AND status = 'PENDING' AND expires_at > ?`).bind(newHash, deviceId, oldHash, now),
   ]);
   const rotated = Number(moved?.meta?.changes ?? 0);
-  if (rotated > 0) return json({ rotated });
+  // A device may be admitted (or pending admission) before it has any trusted account.
+  // A successful membership/request rotation must not be reported as old_untrusted.
+  if (rotated > 0 || (memberMoved?.meta?.changes ?? 0) > 0 || (requestMoved?.meta?.changes ?? 0) > 0) return json({ rotated });
   const already = await env.DB.prepare(
-    'SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND credential_hash = ? AND revoked_at IS NULL',
-  ).bind(deviceId, newHash).first<{ ok: number }>();
+    `SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND credential_hash = ? AND revoked_at IS NULL
+     UNION ALL SELECT 1 AS ok FROM server_memberships WHERE device_id = ? AND credential_hash = ? AND status = 'ACTIVE'
+     UNION ALL SELECT 1 AS ok FROM membership_requests WHERE device_id = ? AND credential_hash = ? AND status = 'PENDING' AND expires_at > ?
+     LIMIT 1`,
+  ).bind(deviceId, newHash, deviceId, newHash, deviceId, newHash, now).first<{ ok: number }>();
   if (already) return json({ rotated: 0, already: true });
   return json({ error: 'old_untrusted' }, { status: 401 });
 }

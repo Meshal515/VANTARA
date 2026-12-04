@@ -626,6 +626,32 @@ describe('atomic device credential migration', () => {
     expect((await session(t.env, NGM, 'phone-other-0001', OLD)).status).toBe(200);
   });
 
+  it('rotates an admitted Android device before any account is trusted, including retry after lost reply', async () => {
+    const { t, owner } = await bootServer();
+    const who = { deviceId: 'android:1123456789abcdef', deviceCredential: OLD };
+    const member = await admit(t, owner, who);
+    const request = { deviceId: who.deviceId, oldCredential: OLD, newCredential: NEW };
+    expect((await rotate(t, request)).status).toBe(200);
+    expect(await (await rotate(t, request)).json()).toEqual({ rotated: 0, already: true });
+    expect((await newAccount(t.env, member, who)).status).toBe(401);
+    expect((await newAccount(t.env, member, { ...who, deviceCredential: NEW })).status).toBe(200);
+  });
+
+  it('rotates a pending admission and recognizes a retry without granting membership', async () => {
+    const { t, owner } = await bootServer();
+    const who = { deviceId: 'android:2123456789abcdef', deviceCredential: OLD };
+    const pending = (await (await ask(t.env, who)).json()) as { requestId: string; requestSecret: string };
+    const request = { deviceId: who.deviceId, oldCredential: OLD, newCredential: NEW };
+    expect((await rotate(t, request)).status).toBe(200);
+    expect(await (await rotate(t, request)).json()).toEqual({ rotated: 0, already: true });
+    expect((await session(t.env, DAHMI, who.deviceId, NEW)).status).not.toBe(200);
+    expect((await call(t.env, 'POST', '/v1/membership/decide', { requestId: pending.requestId, decision: 'approve' }, owner)).status).toBe(200);
+    const st = (await (await status(t.env, pending.requestId, pending.requestSecret)).json()) as { memberToken: string };
+    const member = { memberToken: st.memberToken, header: { 'x-vantara-server-member': who.deviceId + ':' + st.memberToken } };
+    expect((await newAccount(t.env, member, who)).status).toBe(401);
+    expect((await newAccount(t.env, member, { ...who, deviceCredential: NEW })).status).toBe(200);
+  });
+
   it('a lost response is safe: the same request again answers already done, and nothing else changes', async () => {
     const t = testEnv();
     await trust(t, 'phone-dahmi-0001', OLD, [DAHMI]);
