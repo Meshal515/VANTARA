@@ -1124,3 +1124,24 @@ describe('atomic credential migration', () => {
     expect(N.state.sessions).not.toContain(SHARED);
   });
 });
+
+describe('credential migration against a server that does not know /v1/device/rotate yet', () => {
+  it('the owner is not locked out: the session goes with the old credential that server trusts, and migration waits', async () => {
+    legacyDevice([{ id: 'owner-srv', url: 'https://sync.test' }]);
+    storage.setItem('vantara.device.credential:owner-srv', 'stray-credential-the-server-never-saw-01');
+    const sessions = [];
+    const fetchImpl = vi.fn(async (url, init = {}) => {
+      const path = new URL(String(url)).pathname;
+      const body = init.body ? JSON.parse(init.body) : {};
+      if (path === '/v1/device/rotate') return jsonResponse({ error: 'unauthorized' }, 401); // older server: no such route
+      if (path === '/v1/session') { sessions.push(body.deviceCredential); return body.deviceCredential === SHARED ? jsonResponse({ token: 'tok', user: { userId: 'owner', username: 'owner' } }) : jsonResponse({ error: 'device_untrusted' }, 401); }
+      return jsonResponse({ error: 'offline' }, 503);
+    });
+    const sync = await start('owner-srv', fetchImpl);
+    await sync.signIn('owner');
+    expect(sync.user?.userId).toBe('owner');
+    expect(sessions).toEqual(['stray-credential-the-server-never-saw-01', SHARED]);
+    expect(storage.getItem('vantara.device.credential')).toBe(SHARED); // migration still pending, nothing retired
+    expect(JSON.parse(storage.getItem('vantara.device.rotation.v1:https://sync.test')).state).toBe('rotating');
+  });
+});

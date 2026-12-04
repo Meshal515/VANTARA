@@ -53,7 +53,7 @@ function dispatchUpgradeRequired(body) {
 }
 import { PROJECTIONS, projectQueue } from './optimistic.js';
 import { getSavedServer } from './residency.js';
-import { abandonRotation, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
+import { DEVICE_CREDENTIAL_KEY, abandonRotation, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
 import { createSyncSession } from './sync/session.js';
 import { createSyncWrite } from './sync/write.js';
 import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
@@ -673,6 +673,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     let proof;
     try { proof = await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl); }
     catch (error) { throw Object.assign(error, { code: 'device_storage_unavailable' }); }
+    // خادم قديم رفض الاعتماد الخاص ولم يكتمل الترحيل (خادم لا يعرف /v1/device/rotate بعد): الجلسة بالمشترك الذي ما زال
+    // يثق به هذا الخادم القديم نفسه (أصله في القائمة المجمّدة)، والترحيل يكمل حين يدعمه الخادم.
+    if (migrated === 'legacy' && legacyPending(origin)) proof = { ...proof, deviceCredential: localStorage.getItem(DEVICE_CREDENTIAL_KEY) };
     const response = await fetch(`${baseUrl}/v1/session`, {
       signal,
       method: 'POST',
@@ -708,9 +711,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       // «جهاز غير موثوق» يختلف عن انقطاع: الشاشة تعرض رمز الاعتماد بدل «حاول مرة أخرى»
       error.code = (await response.json().catch(() => null))?.error ?? null;
       // خادم قديم رفض الاعتماد الخاص (اعتماد شارد لم يعرفه): يُرحَّل المشترك الذي يثق به، ثم محاولة واحدة
-      if (error.code === 'device_untrusted' && !migrated && legacyPending(origin)) {
+      if (error.code === 'device_untrusted' && migrated !== 'legacy' && legacyPending(origin) && proof.deviceCredential !== localStorage.getItem(DEVICE_CREDENTIAL_KEY)) {
         await ensureCredentialMigrated(signal);
-        return sessionPayload(userId, extra, signal, true);
+        return sessionPayload(userId, extra, signal, legacyPending(origin) ? 'legacy' : true);
       }
       throw error;
     }
