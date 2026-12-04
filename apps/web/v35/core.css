@@ -3830,10 +3830,12 @@ html[data-motion='off'] .v35 .dock-scrim {
 /* الأوراق (openSheet وورقة السيرفرات): فتح بارتفاع خفيف وتلاشٍ 240ms، وإغلاق عكسي أقصر 160ms.
  * انتقالات لا إطارات مفتاحية: فتحٌ أثناء إغلاق (أو العكس) يرتدّ من حيث وصل، ولا تراكم.
  * «تقليل الحركة» يُبقي التلاشي وحده؛ وإيقاف الحركة في الإعدادات يجعلها فورية. */
-.v35 .sheet-backdrop { transition: opacity 160ms cubic-bezier(0.4, 0, 1, 1); }
-.v35 .sheet-backdrop > .sheet { transition: transform 160ms cubic-bezier(0.4, 0, 1, 1); }
-.v35 .sheet-backdrop.show { transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1); }
-.v35 .sheet-backdrop.show > .sheet { transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1); }
+/* أنعم (ملاحظة المالك: «الشيت ممتاز يحتاج سلاسة»): فتح 380ms بمنحنى دخول ناعم وارتفاع 40px، وإغلاق 230ms
+ * متناظر لا يندفع (أقصر من مهلة sheet-lifecycle.js 260ms فلا يُمسح المحتوى قبل نهاية الحركة) */
+.v35 .sheet-backdrop { transition: opacity 230ms cubic-bezier(0.4, 0, 0.2, 1); }
+.v35 .sheet-backdrop > .sheet { transform: translate3d(0, 40px, 0); transition: transform 230ms cubic-bezier(0.4, 0, 0.2, 1); will-change: transform; }
+.v35 .sheet-backdrop.show { transition: opacity 380ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .sheet-backdrop.show > .sheet { transform: none; transition: transform 380ms cubic-bezier(0.16, 1, 0.3, 1); }
 @media (prefers-reduced-motion: reduce) {
   .v35 .sheet-backdrop > .sheet,
   .v35 .sheet-backdrop.show > .sheet { transform: none; }
@@ -4493,3 +4495,14 @@ html[data-motion='off'] .v35 .dock.brand-dock > .dock-ind::before { transition: 
   .v35 .drawer-backdrop .drawer-scroll > *, .v35 .drawer-backdrop .drawer-footer, .v35 .drawer-backdrop .drawer-head { animation: none !important; }
 }
 html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-motion='off'] .v35 .drawer-backdrop .drawer-footer, html[data-motion='off'] .v35 .drawer-backdrop .drawer-head { animation: none !important; }
+
+/* مفتاح الأقسام في الشريط الجانبي بلا «لاق» (ملاحظة المالك): الحجم يتغير بـscale وحده على الـGPU،
+ * لا بتغيير العرض والارتفاع وحجم الخط (كانت تعيد تخطيط الصف كل إطار). المقاسات ثابتة فلا يتزحزح الجيران. */
+.v35 .drawer .drawer-section { transition: color .25s ease; }
+.v35 .drawer .drawer-section svg,
+.v35 .drawer .drawer-section[aria-checked='true'] svg { width: 27px; height: 27px; scale: .8; transition: color .25s ease, scale .36s cubic-bezier(.22, 1, .36, 1), transform .16s ease; }
+.v35 .drawer .drawer-section[aria-checked='true'] svg { scale: 1; }
+.v35 .drawer .drawer-section b,
+.v35 .drawer .drawer-section[aria-checked='true'] b { font-size: 18px; font-weight: 700; scale: .84; transform-origin: center; transition: scale .36s cubic-bezier(.22, 1, .36, 1); }
+.v35 .drawer .drawer-section[aria-checked='true'] b { scale: 1; }
+.v35 .drawer .drawer-section { gap: 2px; }
