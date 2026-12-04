@@ -1764,6 +1764,28 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return accountCall('/v1/devices/revoke', { ref });
   }
 
+  /**
+   * «لست أنا» بإثبات هذا الجهاز (معرّفه واعتماده لهذا الخادم) لا بجلسة: تعمل والحساب مقفل برمز وضعه غيره.
+   * التغييرات الأمنية التي أجراها جهاز أُضيف بعد هذا الجهاز وما زالت مهلتها مفتوحة.
+   */
+  async function securityCall(path, extra = {}) {
+    if (localMode || !user?.userId) return { ok: false, status: 0, data: null };
+    const proof = await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl);
+    const response = await serverFetch(baseUrl, path, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userId: user.userId, ...proof, ...extra }),
+    });
+    return { ok: response.ok, status: response.status, data: await response.json().catch(() => null) };
+  }
+  async function securityEvents() {
+    const out = await securityCall('/v1/security/events');
+    return out.data?.events ?? [];
+  }
+  /** يلغي تغييرًا أمنيًا: كلمة المرور والرمز كما كانا، والجهاز الذي أجراه يخرج. */
+  async function undoSecurityEvent(eventId) {
+    return securityCall('/v1/security/undo', { eventId });
+  }
+
   async function listTrust() {
     if (localMode || !token) return { trustedByMe: [], trustingMe: [] };
     return request('/v1/trust');
@@ -2154,6 +2176,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     listTrust,
     listDevices,
     revokeDevice,
+    securityEvents,
+    undoSecurityEvent,
     addTrustedMember,
     removeTrustedMember,
     issueTrustCode,

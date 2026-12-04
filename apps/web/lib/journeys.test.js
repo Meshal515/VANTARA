@@ -129,6 +129,13 @@ function phoneApp(native) {
       catch (error) { return error?.code ?? error?.message ?? 'error'; }
       finally { sync.dispose(); }
     },
+    /** يفتح التطبيق بلا دخول (جلسته المحفوظة كما هي، ولو مقفلة) ثم يشغّل `fn(sync)`. */
+    async withApp(server, serverId, fn) {
+      const m = await modules(server);
+      const sync = m.sync.createSync({ baseUrl: BASE, serverId });
+      live.push(sync);
+      try { await sync.ready; return await fn(sync); } finally { sync.dispose(); }
+    },
     /** يفتح التطبيق ويدخل الحساب ثم يشغّل `fn(sync, modules)` على جلسة حية. */
     async withSession(server, serverId, userId, pin, fn) {
       const m = await modules(server);
@@ -269,9 +276,13 @@ describe('real journeys against the real server', () => {
     // بعد المرة الأولى: PIN وحده على B
     expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
 
-    // نسي كلمة السر: من جهاز موثوق، PIN يكفي لكلمة جديدة، فيخرج A
+    // نسي كلمة السر: من جهاز موثوق، PIN يكفي لكلمة جديدة. B أحدث على الحساب من A، فإخراج A يتأجل لمهلة «لست أنا»
     const reset = await phoneB.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('second-password-2', null, '2468'));
     expect(reset.ok).toBe(true);
+    expect(reset.data?.undoUntil).toBeGreaterThan(Date.now());
+    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
+    const { completeSecurityEvents, UNDO_WINDOW_MS } = await import('../../../services/sync-worker/src/security-events.ts');
+    await completeSecurityEvents(server.t.env, Date.now() + UNDO_WINDOW_MS + 1000);
     expect(await phoneA.signIn(server, serverId, userId, '2468', 'first-password-1')).toBe('password_wrong');
     expect(await phoneA.signIn(server, serverId, userId, '2468', 'second-password-2')).toBeNull();
     expect(server.refused).toEqual([]);
@@ -342,6 +353,49 @@ describe('real journeys against the real server', () => {
     // الرمز أُزيل: يدخل بلا رمز حتى يضع رمزًا جديدًا (التطبيق يطلبه فورًا)
     expect(await other.signInWith(server, serverId, userId, {})).toBeNull();
     expect(server.refused).toEqual([]);
+  });
+
+  it('«not me»: a device new to the account changes the PIN; the older phone, locked out, undoes it without any code and the new device is out', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'not_me_pin');
+    const owner = phoneApp('android-owner-old-01');
+    const intruder = phoneApp('android-intruder-new-01');
+    const serverId = await returnToAccount(server, owner, userId);
+    await returnToAccount(server, intruder, userId);
+    // الجهاز الأحدث يغيّر الرمز: يُنفَّذ، ومعه مهلة «لست أنا»
+    const changed = await intruder.withSession(server, serverId, userId, '2468', (sync) => sync.setPin('9999', '2468'));
+    expect(changed?.ok ?? changed).toBeTruthy();
+    // صاحب الحساب: رمزه القديم لا يعمل الآن
+    expect(await owner.signIn(server, serverId, userId, '2468')).toBe('pin_wrong');
+    // من شاشة القفل، بإثبات جهازه وحده: يرى التغيير ويلغيه
+    const undone = await owner.withApp(server, serverId, async (sync) => {
+      const events = await sync.securityEvents();
+      expect(events.map((e) => e.kind)).toEqual(['pin_set']);
+      return sync.undoSecurityEvent(events[0].id);
+    });
+    expect(undone.ok).toBe(true);
+    expect(await owner.signIn(server, serverId, userId, '2468')).toBeNull();
+    // الجهاز الجديد خرج، والأحدث لا يرى ولا يلغي تغيير غيره
+    expect(await intruder.signIn(server, serverId, userId)).not.toBeNull();
+    expect(server.refused).toEqual([]);
+  });
+
+  it('a password set from a device new to the account signs the older devices out only when the «not me» window ends', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'not_me_pw');
+    const older = phoneApp('android-older-pw-01');
+    const newer = phoneApp('android-newer-pw-01');
+    const serverId = await returnToAccount(server, older, userId);
+    await returnToAccount(server, newer, userId);
+    const set = await newer.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('newer-password-1', null, '2468'));
+    expect(set.ok).toBe(true);
+    // داخل المهلة: الجهاز الأقدم ما زال داخلًا برمزه
+    expect(await older.signIn(server, serverId, userId, '2468')).toBeNull();
+    const { completeSecurityEvents, UNDO_WINDOW_MS } = await import('../../../services/sync-worker/src/security-events.ts');
+    await completeSecurityEvents(server.t.env, Date.now() + UNDO_WINDOW_MS + 1000);
+    // بعدها: يكتب كلمة المرور مرة كأي جهاز
+    expect(await older.signIn(server, serverId, userId, '2468')).toBe('password_required');
+    expect(await older.signIn(server, serverId, userId, '2468', 'newer-password-1')).toBeNull();
   });
 
   it('a phone from before the per-server credentials (shared credential trusted) migrates and keeps its account, even when the network drops mid-migration', async () => {

@@ -48,6 +48,7 @@ import {
   verifyPassword,
 } from './residency.ts';
 import { evaluateVersionGate, normalizeChannel, normalizePlatform } from './version-gate.ts';
+import { completeSecurityEvents, listSecurityEvents, newDeviceGuard, priorSecrets, recordSecurityEvent, undoSecurityEvent } from './security-events.ts';
 import { archiveAccount, claimAccount, claimStatus, createMemberAccount, decideAccountClaim, listAccountClaims, restoreArchived, returnableAccounts } from './member-return.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
@@ -397,10 +398,19 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
     return json({ account: out.account });
   }
   if (path === '/v1/pin') {
+    const guard = await newDeviceGuard(env, claims, now);
+    const prior = guard ? await priorSecrets(env, claims.userId) : null;
     const out = await updatePin(env, now, claims.userId, claims.deviceId, body);
     if (!out.ok) {
       const { status, ...rest } = out;
       return json(rest, { status });
+    }
+    if (guard) {
+      const event = await recordSecurityEvent(env, {
+        userId: claims.userId, kind: out.enabled ? 'pin_set' : 'pin_removed', actorDeviceId: claims.deviceId,
+        actorAddedAt: guard.addedAt, prior, pendingRevocations: [], now,
+      });
+      return json({ ...out, undoUntil: event.undoUntil });
     }
     return json(out);
   }
@@ -569,6 +579,15 @@ async function revokeDevice(request: Request, env: Env, claims: { userId: string
   for (const row of results ?? []) if ((await deviceRef(env, row.device_id)) === ref) target = row.device_id;
   if (!target) return json({ error: 'unknown_device' }, { status: 404 });
   if (target === claims.deviceId) return json({ error: 'current_device' }, { status: 409 });
+  // جهاز جديد على الحساب يُخرج جهازًا أقدم منه: يتأجل حتى تنتهي مهلة «لست أنا»
+  const guard = await newDeviceGuard(env, claims, now);
+  if (guard?.older.includes(target)) {
+    const event = await recordSecurityEvent(env, {
+      userId: claims.userId, kind: 'device_revoked', actorDeviceId: claims.deviceId, actorAddedAt: guard.addedAt,
+      prior: null, pendingRevocations: [target], now,
+    });
+    return json({ ok: true, pending: true, undoUntil: event.undoUntil });
+  }
   await env.DB.prepare(
     'UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL',
   ).bind(now, claims.userId, target).run();
@@ -581,6 +600,7 @@ export default {
   async scheduled(event: { scheduledTime: number }, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(collectTimelines(env, { now: event.scheduledTime, scheduled: true }));
     ctx.waitUntil(purgeExpired(env, event.scheduledTime));
+    ctx.waitUntil(completeSecurityEvents(env, event.scheduledTime).catch(() => {}));
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -648,6 +668,15 @@ export default {
       }
       if (path === '/v1/membership/claim' && request.method === 'GET') {
         const response = await claimStatus(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      // «لست أنا»: بإثبات الجهاز القديم نفسه لا بجلسة، فمن وضع رمزًا على حساب غيره لا يحبس صاحبه عنه
+      if (path === '/v1/security/events' && request.method === 'POST') {
+        const response = await listSecurityEvents(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/security/undo' && request.method === 'POST') {
+        const response = await undoSecurityEvent(request, env, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/trust/recover' && request.method === 'POST') {
@@ -809,7 +838,17 @@ export default {
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/account/password' && request.method === 'POST') {
-        const response = await updatePassword(request, env, claims, now);
+        const guard = await newDeviceGuard(env, claims, now);
+        const prior = guard ? await priorSecrets(env, claims.userId) : null;
+        const response = await updatePassword(request, env, claims, now, { deferRevocation: Boolean(guard) });
+        if (guard && response.ok) {
+          const out = (await response.json()) as Record<string, unknown>;
+          const event = await recordSecurityEvent(env, {
+            userId: claims.userId, kind: out['hasPassword'] ? 'password_set' : 'password_removed', actorDeviceId: claims.deviceId,
+            actorAddedAt: guard.addedAt, prior, pendingRevocations: out['hasPassword'] ? guard.others : [], now,
+          });
+          return json({ ...out, undoUntil: event.undoUntil }, {}, cors);
+        }
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/devices' && request.method === 'GET') {

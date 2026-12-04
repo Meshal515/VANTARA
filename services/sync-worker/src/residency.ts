@@ -736,7 +736,9 @@ export async function verifyPassword(
  * - وضعها أو تغييرها يُخرج كل جهاز آخر، فيكتبها أول مرة ثم PIN. الجهاز الذي وضعها أثبت نفسه فيبقى.
  * - نسيها: من جهاز موثوق (هذه جلسته) PIN الحساب يكفي لكلمة جديدة. من جهاز جديد لا يكفي PIN وحده.
  */
-export async function updatePassword(request: Request, env: Env, claims: { userId: string; deviceId: string }, now: number): Promise<Response> {
+export async function updatePassword(
+  request: Request, env: Env, claims: { userId: string; deviceId: string }, now: number, { deferRevocation = false } = {},
+): Promise<Response> {
   const { userId } = claims;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const action = body?.['action'];
@@ -770,9 +772,10 @@ export async function updatePassword(request: Request, env: Env, claims: { userI
        ON CONFLICT(user_id) DO UPDATE SET password_hash = excluded.password_hash, salt = excluded.salt,
          iterations = excluded.iterations, failed = 0, locked_until = 0, updated_at = excluded.updated_at`,
     ).bind(userId, hash, salt, PBKDF2_ITERATIONS, now),
-    // في الدفعة نفسها: لا لحظة تكون فيها كلمة السر الجديدة سارية وجهاز آخر ما زال داخلًا بدونها
-    env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ? WHERE user_id = ? AND device_id != ? AND revoked_at IS NULL`)
-      .bind(now, userId, claims.deviceId),
+    // في الدفعة نفسها: لا لحظة تكون فيها كلمة السر الجديدة سارية وجهاز آخر ما زال داخلًا بدونها. من جهاز جديد
+    // على الحساب يتأجل الإخراج حتى تنتهي مهلة «لست أنا» (security-events.ts)
+    env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ? WHERE user_id = ? AND device_id != ? AND revoked_at IS NULL AND ? = 0`)
+      .bind(now, userId, claims.deviceId, deferRevocation ? 1 : 0),
   ]);
   return json({ ok: true, hasPassword: true, signedOutDevices: revoked[1]?.meta?.changes ?? 0 });
 }
