@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SILK,
   hexToRgb01,
@@ -80,5 +80,42 @@ describe('silk palette', () => {
 
   it('the default silk is the VANTARA purple', () => {
     expect(DEFAULT_SILK).toEqual(['#02010A', '#04052E', '#3D2C8D', '#916BBF']);
+  });
+});
+
+describe('صورة متحركة في «حساباتي» لا تتجمّد', () => {
+  it('فشل فكّ إطار يُرجع الصورة الأصلية فيشغّلها المتصفح متحركة، بدل لوحة ثابتة على إطار واحد', async () => {
+    const { parseHTML } = await import('linkedom');
+    const { document } = parseHTML('<html><body><div id="host"><img class="gate-card__avatar" src="https://x.test/a.gif"></div></body></html>');
+    const prev = { document: globalThis.document, ImageDecoder: globalThis.ImageDecoder, fetch: globalThis.fetch };
+    globalThis.document = document;
+    const canvas = document.createElement.bind(document);
+    document.createElement = (tag) => {
+      const node = canvas(tag);
+      if (tag === 'canvas') node.getContext = () => ({ drawImage() {}, clearRect() {}, getImageData: () => ({ data: new Uint8ClampedArray(28 * 28 * 4) }) });
+      return node;
+    };
+    let decoded = 0;
+    globalThis.fetch = async () => new Response(new Uint8Array([71, 73, 70, 56]), { headers: { 'content-type': 'image/gif' } });
+    globalThis.ImageDecoder = class {
+      static async isTypeSupported() { return true; }
+      constructor() { this.tracks = { ready: Promise.resolve(), selectedTrack: { frameCount: 12 } }; this.completed = Promise.resolve(); }
+      async decode() {
+        decoded += 1;
+        if (decoded > 1) throw new Error('frame decode failed (WebView)');
+        return { image: { displayWidth: 64, displayHeight: 64, duration: 1000, close() {} } };
+      }
+      close() {}
+    };
+    try {
+      const { followImage } = await import('./silk.js');
+      const img = document.querySelector('img');
+      followImage(img, () => {});
+      await vi.waitFor(() => expect(decoded).toBeGreaterThan(1), { timeout: 2000 });
+      await vi.waitFor(() => expect(document.querySelector('#host img')).toBe(img), { timeout: 2000 });
+      expect(document.querySelector('#host canvas')).toBeNull();
+    } finally {
+      Object.assign(globalThis, prev);
+    }
   });
 });
