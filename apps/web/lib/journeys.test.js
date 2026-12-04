@@ -120,6 +120,15 @@ function phoneApp(native) {
       catch (error) { return error?.code ?? error?.message ?? 'error'; }
       finally { sync.dispose(); }
     },
+    /** الدخول بخيارات signIn كاملة (مثل «نسيت الرمز»). يرجع رمز الخطأ أو null. */
+    async signInWith(server, serverId, userId, options) {
+      const m = await modules(server);
+      const sync = m.sync.createSync({ baseUrl: BASE, serverId });
+      live.push(sync);
+      try { await sync.signIn(userId, options); return sync.user?.userId === userId ? null : 'no_user'; }
+      catch (error) { return error?.code ?? error?.message ?? 'error'; }
+      finally { sync.dispose(); }
+    },
     /** يفتح التطبيق ويدخل الحساب ثم يشغّل `fn(sync, modules)` على جلسة حية. */
     async withSession(server, serverId, userId, pin, fn) {
       const m = await modules(server);
@@ -316,6 +325,22 @@ describe('real journeys against the real server', () => {
     expect(seen.ended).toBe(true);
     expect(seen.library).toContain('manga:kept');
     expect(await phone.signIn(server, serverId, userId, '2468')).toBe('membership_ended');
+    expect(server.refused).toEqual([]);
+  });
+
+  it('forgot the PIN: the password lets the owner in, the PIN is cleared to be set again; a wrong password does not', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'forgot_pin');
+    const phone = phoneApp('android-phone-forgot-01');
+    const serverId = await returnToAccount(server, phone, userId);
+    expect((await phone.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('my-password-1', null, '2468'))).ok).toBe(true);
+    // على جهاز آخر لنفس الحساب (أو بعد تبديل الحساب): الرمز منسي
+    const other = phoneApp('android-phone-forgot-02');
+    await returnToAccount(server, other, userId).catch(() => {});
+    expect(await other.signInWith(server, serverId, userId, { password: 'wrong-password', forgotPin: true })).toBe('password_wrong');
+    expect(await other.signInWith(server, serverId, userId, { password: 'my-password-1', forgotPin: true })).toBeNull();
+    // الرمز أُزيل: يدخل بلا رمز حتى يضع رمزًا جديدًا (التطبيق يطلبه فورًا)
+    expect(await other.signInWith(server, serverId, userId, {})).toBeNull();
     expect(server.refused).toEqual([]);
   });
 

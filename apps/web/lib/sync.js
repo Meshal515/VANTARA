@@ -1097,7 +1097,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   }
 
   /** اختيار الحساب هو الدخول، وإثبات الجهاز جزء من إصدار الجلسة. */
-  async function signIn(userId, { pin, password, resetKey } = {}) {
+  async function signIn(userId, { pin, password, resetKey, forgotPin = false } = {}) {
     const attempt = ++loginAttempt;
     await recovered;
     const generation = sessionGeneration;
@@ -1112,6 +1112,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     }
     const extra = {
       ...(resetKey !== undefined ? { pinResetKey: resetKey } : {}),
+      // نسي الرمز: كلمة المرور تدخله ويُزال الرمز، فيُطلب رمز جديد بعد الدخول (pinCleared)
+      ...(forgotPin ? { forgotPin: true } : {}),
       ...(pin !== undefined ? { pin } : {}),
       ...(password !== undefined ? { password } : {}),
     };

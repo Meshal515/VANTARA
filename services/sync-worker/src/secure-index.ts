@@ -312,6 +312,12 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
       const check = await checkPin(env, userId, body['pin'], now);
       if (!check.ok) return json(check, { status: check.error === 'pin_locked' ? 429 : 401 });
       pinGrant = await grantPin(env, deviceId, userId);
+    } else if (body?.['forgotPin'] === true && (await hasPassword(env, userId))) {
+      // «نسيت الرمز»: كلمة المرور (السر الأقوى) تدخله، ويُزال الرمز فيضع صاحبه رمزًا جديدًا بعد الدخول
+      const check = await verifyPassword(env, userId, body?.['password'], now);
+      if (!check.ok) return json(check, { status: check.error === 'password_locked' ? 429 : 401 });
+      await env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(userId).run();
+      pinCleared = true;
     } else if (!(await grantValid(env, deviceId, userId, body?.['pinGrant']))) {
       return json({ error: 'pin_required', digits: pin.digits }, { status: 401 });
     }
