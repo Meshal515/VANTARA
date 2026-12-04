@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: frontend-reference-qa-split
+  group: frontend-reference-qa-split-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   reference:
@@ -41,6 +41,17 @@ jobs:
           await mkdir(out, { recursive: true });
           async function visible(page, selector) {
             await page.locator(selector).first().waitFor({ state: 'visible' });
+            // Playwright's "visible" does not account for zero opacity or overlays.
+            // Require real visibility after the entrance transition, not at its first frame.
+            await page.waitForFunction(sel => {
+              const n = document.querySelector(sel);
+              if (!n) return false;
+              const r = n.getBoundingClientRect();
+              let alpha = 1;
+              for (let a=n;a;a=a.parentElement) alpha *= Number(getComputedStyle(a).opacity);
+              const hit = document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+              return r.width>0 && r.height>0 && alpha>=0.99 && !!hit && (n===hit||n.contains(hit));
+            }, selector, {timeout:5000});
             const result = await page.locator(selector).first().evaluate(n => {
               const r = n.getBoundingClientRect();
               let alpha = 1;
@@ -90,10 +101,12 @@ jobs:
             assert.equal(d.log.errors.length,0,JSON.stringify(d.log.errors));
           } catch(e) { await d.page.screenshot({path:out+'/desktop-failure.png'}); console.error(JSON.stringify(d.log)); throw e; } finally {await d.close();}
           JS
-      - name: Scope guard and map
+      - name: Scope guard
+        if: always()
+        run: node tools/repository-compat/scope-guard.mjs
+      - name: Generated map consistency
         if: always()
         run: |
-          node tools/repository-compat/scope-guard.mjs
           if ! node tools/agent/map.mjs --check; then
             node tools/agent/map.mjs
             git diff -- docs/agent/MAP.md
