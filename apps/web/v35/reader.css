@@ -750,3 +750,32 @@
 
 /* فصل محمّل على الجهاز في قائمة الفصول */
 .v35 .rd-chapter-local { display: inline-flex; color: var(--accent-text, var(--accent)); margin-inline-start: 6px; flex: none; }
+
+/* ───── القارئ بتصميم 01 المعتمد (docs/brand/reader، اعتماد المالك 3 ديسمبر) ─────
+ * الترويسة صلبة سوداء وأبيض عليها، وزر «ترجمة» واضح؛ الأوراق صلبة بلا خطوط ولا ألوان؛
+ * الأسفل بتصميمه الحالي (كبسولة ودائرة تُسحب) ولونه وحده أسود صلب (قرار المالك). السلوك كما هو. */
+.v35 .rd-top { background: #000; padding-bottom: 6px; gap: 4px; padding-inline: 10px; }
+.v35 .rd-titles strong { font-size: 17px; font-weight: 800; color: #fff; }
+.v35 .rd-titles span { font-size: 13.5px; font-weight: 700; color: #cfcfcf; }
+.v35 .rd-top .icon-btn { color: #f2f2f2; }
+.v35 .rd-tl-btn { height: 36px; padding: 0 12px; border: 0; border-radius: 12px; background: #161616; color: #f2f2f2; font-size: 14px; font-weight: 700; }
+.v35 .rd-tl-btn[aria-pressed='true'] { background: #f2f2f2; color: #0a0a0a; }
+.v35 .rd-bottom { background: #000; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+/* أوراق القارئ */
+.v35.rd .sheet-backdrop { background: rgba(0, 0, 0, .55); }
+.v35.rd .sheet { background: #0d0d0d; border-radius: 26px 26px 0 0; box-shadow: none; padding-inline: 18px; }
+.v35.rd .sheet-handle { width: 38px; background: #2e2e2e; }
+.v35.rd .sheet h3, .v35 .rd-chapter-sheet__head strong, .v35 .rd-chapter-sheet__head h3 { font-size: 22px; font-weight: 800; color: #fff; }
+.v35 .rd-chapter-sheet__head span { color: #7a7a7a; font-weight: 700; }
+.v35 .rd-chapter-choice { border-bottom: 0; border-radius: 12px; min-height: 52px; padding: 12px 10px; }
+.v35 .rd-chapter-choice.is-current { background: #171717; color: #fff; }
+.v35 .rd-chapter-choice__number { font-weight: 800; font-size: 16px; }
+.v35 .rd-chapter-choice__title { color: #9a9a9a; font-size: 13.5px; }
+.v35 .rd-chapter-choice.is-read .rd-chapter-choice__number, .v35 .rd-chapter-choice.is-read .rd-chapter-choice__title { color: #6a6a6a; }
+.v35 .rd-chapter-local { color: #bdbdbd; }
+.v35.rd .sheet-item { min-height: 56px; border-radius: 12px; color: #f2f2f2; font-size: 16px; font-weight: 700; }
+.v35.rd .sheet-item .icon { color: #f2f2f2; }
+.v35.rd .sheet-item small, .v35.rd .sheet-item .value { color: #9a9a9a; }
+@media (hover: hover) and (pointer: fine) { .v35.rd .sheet-item:hover, .v35 .rd-chapter-choice:hover { background: #151515; } }
+/* الكمبيوتر: الأوراق نافذة في الوسط بزوايا كاملة */
+@media (min-width: 1024px) { .v35.rd .sheet { border-radius: 24px; } }
