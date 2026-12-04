@@ -114,8 +114,9 @@ describe('revoking a friend’s recent views', () => {
 });
 
 describe('queue durability', () => {
-  it('rejects a strict source choice trimmed by a full event queue without reporting success or changing saved work', async () => {
-    const saved = Array.from({ length: 500 }, (_, i) => ({
+  it('rejects a strict source choice past the hard queue limit without reporting success or changing saved work', async () => {
+    // الرفض صار فوق السقف الصلب (5000) لا فوق 500: تحته لا يُسقط شيء ولا يُرفض شيء
+    const saved = Array.from({ length: 5000 }, (_, i) => ({
       opId: `saved-work-${i}`, kind: 'usage.work',
       payload: { section: 'manga', seriesRef: `manga:${i}`, activeMs: 1000 }, at: i + 1,
     }));
@@ -133,7 +134,7 @@ describe('queue durability', () => {
       await expect(choices.choosePackage(pkg, true)).rejects.toMatchObject({ code: 'QUEUE_CAPACITY_EXCEEDED' });
       expect(choices.entitlement().added.has(pkg)).toBe(false);
       expect(sync.rows('settings')).toEqual([]);
-      expect(sync.pendingWrites).toBe(500);
+      expect(sync.pendingWrites).toBe(5000);
       expect(storage.getItem(at('vantara.queue'))).toBe(queueBefore);
       expect(JSON.parse(queueBefore).map(op => op.opId)).toEqual(saved.map(op => op.opId));
     } finally {
@@ -252,8 +253,31 @@ describe('queue durability', () => {
     }
 
     const saved = JSON.parse(storage.getItem(at('vantara.queue')));
-    expect(saved).toHaveLength(500);
+    // لا شيء يُسقط لإفساح مكان: الفصل والمفضلات الخمسمئة كلها باقية (كانت 500 بإسقاط أقدم مفضلة)
+    expect(saved).toHaveLength(501);
     expect(saved.some((op) => op.payload.chapterKey === 'precious')).toBe(true);
+  });
+
+  it('600 different offline changes all reach the server; none is silently dropped to fit the queue', async () => {
+    // C2: كان الطابور يُسقط أقدم عمليات «الحالة» فوق 500. المفاتيح مختلفة، فلا كتابة لاحقة تصحح المفضلة الأولى
+    let online = false;
+    const landed = new Set();
+    const fetchImpl = vi.fn(async (url, options) => {
+      if (!online) return jsonResponse({ error: 'offline' }, 503);
+      if (String(url).includes('/v1/ops')) {
+        const ops = JSON.parse(options.body).ops;
+        for (const op of ops) landed.add(op.payload.seriesRef);
+        return jsonResponse({ applied: ops.map((op) => op.opId), skipped: [], cursor: 9 });
+      }
+      return jsonResponse({ reset: false, cursor: 9, changes: {} });
+    });
+    const sync = await loadSync({ storage, fetchImpl });
+    for (let i = 0; i < 600; i += 1) sync.enqueue('favorite.set', { seriesRef: `series-${i}`, member: true });
+    expect(sync.pendingWrites).toBe(600);
+    online = true;
+    for (let round = 0; round < 10 && sync.pendingWrites > 0; round += 1) await sync.push({ force: true });
+    expect(landed.size).toBe(600);
+    expect(landed.has('series-0')).toBe(true);
   });
 
   it('preserves the mirror and old durable queue when saving a new write exceeds quota', async () => {

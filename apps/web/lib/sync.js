@@ -82,6 +82,12 @@ async function withSyncDeadline(run) {
  * فصل قُرئ لا يُستعاد، أما موضع قراءة قديم فتصححه أول كتابة قادمة.
  */
 const MAX_QUEUE = 500;
+/**
+ * فوق MAX_QUEUE الصحة تقول «متأخر» ولا يُسقط شيء. فوق هذا السقف (نحو 1MB في localStorage) يُرفض الجديد برسالة
+ * ولا يُؤكل القديم: الرفض ظاهر للمستخدم، والإسقاط الصامت فقد بيانات (C2).
+ */
+const HARD_QUEUE_LIMIT = 5000;
+const queueFull = () => Object.assign(new Error('طابور المزامنة ممتلئ؛ لم تُحفظ العملية الجديدة. اتصل بالإنترنت ليُرسل ما سبق.'), { code: 'QUEUE_CAPACITY_EXCEEDED' });
 
 /** سقف سجل المعزولات. أبعد من ذلك تشخيصٌ لا يقرأه أحد. */
 const MAX_QUARANTINE = 100;
@@ -1322,9 +1328,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         candidate = trimmed.ops;
         candidateOverflowing = trimmed.overflowing;
       }
-      if (!candidate.some(entry => entry.opId === opId)) {
-        throw Object.assign(new Error('طابور المزامنة ممتلئ؛ لم تُحفظ العملية الجديدة. أعد المحاولة بعد المزامنة.'), { code: 'QUEUE_CAPACITY_EXCEEDED' });
-      }
+      if (candidate.length > HARD_QUEUE_LIMIT || !candidate.some(entry => entry.opId === opId)) throw queueFull();
       if (!writeDurableQueue(candidate)) {
         durable = false;
         throw new Error('تعذّر حفظ العملية محليًا');
@@ -1334,13 +1338,17 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       pruneAttempts();
       persistQueue(true);
     } else {
-      queue.push(op);
-      if (queue.length > MAX_QUEUE) {
-        const trimmed = trimQueue(queue, MAX_QUEUE);
-        queue = trimmed.ops;
-        overflowing = trimmed.overflowing;
-        pruneAttempts();
+      let next = [...queue, op];
+      let nextOverflowing = overflowing;
+      if (next.length > MAX_QUEUE) {
+        const trimmed = trimQueue(next, MAX_QUEUE);
+        next = trimmed.ops;
+        nextOverflowing = trimmed.overflowing;
       }
+      if (next.length > HARD_QUEUE_LIMIT) throw queueFull();
+      queue = next;
+      overflowing = nextOverflowing;
+      pruneAttempts();
       persistQueue();
     }
     // الأثر يظهر الآن لا بعد الرحلة: القلب والنقطة والتفاعل يتغيرون تحت الإصبع

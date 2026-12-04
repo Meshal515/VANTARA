@@ -141,8 +141,7 @@ describe('trimQueue', () => {
     expect(out.ops).toHaveLength(2);
   });
 
-  it('drops the oldest state op and keeps every cumulative one', () => {
-    // هذا هو العيب الذي كان: الطابور الممتلئ يُسقط الأقدم، والأقدم قراءة فصل
+  it('never drops a state op to fit: different keys cannot be corrected by a later write (C2)', () => {
     const queue = [
       op('chapter.complete', { chapterKey: 'c1' }, 'read-1'),
       op('usage.add', { activeMs: 60_000 }, 'usage-1'),
@@ -150,9 +149,9 @@ describe('trimQueue', () => {
       op('rating.set', { seriesRef: 'b', score: 9 }, 'rate-1'),
     ];
     const out = trimQueue(queue, 3);
-    expect(out.dropped).toBe(1);
-    expect(out.ops.map((entry) => entry.opId)).toEqual(['read-1', 'usage-1', 'rate-1']);
-    expect(out.overflowing).toBe(false);
+    expect(out.dropped).toBe(0);
+    expect(out.ops.map((entry) => entry.opId)).toEqual(['read-1', 'usage-1', 'fav-1', 'rate-1']);
+    expect(out.overflowing).toBe(true);
   });
 
   it('refuses to drop a cumulative op and reports the overflow instead', () => {
@@ -165,18 +164,6 @@ describe('trimQueue', () => {
     expect(out.dropped).toBe(0);
     expect(out.ops).toHaveLength(3);
     expect(out.overflowing).toBe(true);
-  });
-
-  it('drops only as many state ops as the excess requires', () => {
-    const queue = [
-      op('favorite.set', { seriesRef: 'a' }, 'fav-a'),
-      op('favorite.set', { seriesRef: 'b' }, 'fav-b'),
-      op('favorite.set', { seriesRef: 'c' }, 'fav-c'),
-      op('chapter.complete', { chapterKey: 'c1' }, 'read-1'),
-    ];
-    const out = trimQueue(queue, 3);
-    expect(out.dropped).toBe(1);
-    expect(out.ops.map((entry) => entry.opId)).toEqual(['fav-b', 'fav-c', 'read-1']);
   });
 });
 
