@@ -25,7 +25,7 @@ const SCENES = {
     const p = s.querySelector('.pn');
     run(s.querySelector('.scrim'), [{ background: 'rgba(0,0,0,0)' }, { background: 'rgba(0,0,0,.45)' }], { duration: M.t.in, easing: M.enter });
     run(p, [{ opacity: 0, transform: 'translateX(32px)' }, { opacity: 1, transform: 'none' }], { duration: M.t.in, easing: M.enter });
-    [...p.querySelectorAll('.rw, h2')].slice(0, 9).forEach((r, i) => run(r, [{ opacity: 0, transform: 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: M.t.in, delay: 60 + i * 30, easing: M.enter }));
+    [...p.querySelectorAll('h2, .seg2, .lg, .rw')].slice(0, 12).forEach((r, i) => run(r, [{ opacity: 0, transform: 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: M.t.in, delay: 60 + i * 30, easing: M.enter }));
   },
   seek(s) {
     const b = s.querySelector('[data-k="fwd"]'), svg = b.querySelector('svg'), plus = s.querySelector('.plus');

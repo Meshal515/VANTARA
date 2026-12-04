@@ -52,9 +52,13 @@ def controls(hover=False, skip=True):
 
 
 def panel():
+    """قائمة الترجمة كما اعتمدها المالك: «اختيار الترجمة» و«الضبط»، واللغات عمود (العربية أولًا)، ثم ترجمات اللغة المختارة."""
+    langs = [('العربية', 3), ('الإنجليزية', 2), ('الإسبانية', 1), ('الفرنسية', 1), ('اليابانية', 1)]
+    col = ''.join(f'<button class="lg{" on" if i == 0 else ""}">{n}<em>{c}</em></button>' for i, (n, c) in enumerate(langs)) + '<button class="lg off">إيقاف</button>'
     rows = ''.join(f'<button class="rw{" on" if i == 0 else ""}"><span class="tx"><strong>{a}</strong><small>{b}</small></span><span class="ck">{"✓" if i == 0 else ""}</span></button>'
-                   for i, (a, b) in enumerate([('العربية', 'من الفيديو'), ('العربية', 'إضافية · ترجمة المجتمع'), ('العربية اللبنانية', 'إضافية · OSN+'), ('الإنجليزية', 'من الفيديو'), ('إيقاف', '')]))
-    return f'<aside class="pn sideR" data-anim="panel"><header><h2>الترجمة</h2></header><div class="pb">{rows}</div></aside>'
+                   for i, (a, b) in enumerate([('العربية', 'من الفيديو'), ('العربية', 'إضافية · ترجمة المجتمع'), ('العربية اللبنانية', 'إضافية · OSN+')]))
+    return (f'<aside class="pn sideR" data-anim="panel"><header><h2>الترجمة</h2><div class="seg2"><button class="on">اختيار الترجمة</button><button>الضبط</button></div></header>'
+            f'<div class="two"><div class="langs">{col}</div><div class="lst">{rows}</div></div></aside>')
 
 
 SCENES = [
