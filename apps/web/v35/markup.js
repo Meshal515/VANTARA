@@ -28,10 +28,13 @@ const mainTop = (title, extra = '') =>
   `<div class="page-top-left">${extra}${bell()}</div>` +
   `</div>`;
 
-/** مدخل «التحميلات» في ترويسة مكتبتي: أيقونة الرف، وحلقة هادئة حولها ما دام شيء يُنزَّل. */
-const downloadsEntry = () =>
-  `<button class="icon-btn dl-entry" type="button" data-act="openDownloads" aria-label="التحميلات" title="التحميلات">` +
-  `<span class="dl-entry-ring" aria-hidden="true"></span>${glyph('downloads')}</button>`;
+/** ترويسة مكتبتي المعتمدة (قرار المالك، 3 ديسمبر): «مكتبتي» كبيرة، وزر التحميلات واضح باسمه، بلا قائمة ولا جرس. */
+const libraryTop = () =>
+  `<div class="page-top lib-top">` +
+  `<h1>مكتبتي</h1>` +
+  `<button class="lib-dl dl-entry" type="button" data-act="openDownloads" aria-label="التحميلات">` +
+  `<span class="dl-entry-ring" aria-hidden="true"></span>${glyph('downloads', { size: 20 })}<span>التحميلات</span></button>` +
+  `</div>`;
 
 /** ترويسة صفحة فرعية: رجوع في البداية. */
 const subTop = (title, { id, back = 'goBack', end = '' } = {}) =>
@@ -120,7 +123,7 @@ export const SHELL_HTML = `<div class="app">
   </section>
 
   <section class="page" id="library">
-    ${mainTop('مكتبتي', downloadsEntry())}
+    ${libraryTop()}
     <div class="page-body anime-only" id="animeLibrary"></div>
     <div class="page-body cinema-only" id="cinemaLibrary"></div>
     <div class="page-body" id="unifiedLibrary"></div>
