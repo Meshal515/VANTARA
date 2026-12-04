@@ -10,19 +10,19 @@
 .v35 {
   /* ── الأسطح: من الأعمق إلى الأقرب للإصبع ── */
   /* أسود مائل للبنفسجي جدًا: البنفسجي الصريح للأزرار والمختار وحدهما */
-  --bg: #08070c;
-  --bg-raised: #0c0b12;
-  --surface-1: #121019;
-  --surface-2: #18161f;
-  --surface-3: #211e2b;
-  --line: rgba(255, 255, 255, 0.065);
-  --line-strong: rgba(255, 255, 255, 0.12);
+  --bg: #000;
+  --bg-raised: #0a0a0a;
+  --surface-1: #0f0f0f;
+  --surface-2: #161616;
+  --surface-3: #1f1f1f;
+  --line: transparent;
+  --line-strong: #1c1c1c;
 
   /* ── النص: أربع درجات لا أكثر ── */
   --text-1: #f3f4f8;
-  --text-2: #bab6c6;
-  --text-3: #85809a;
-  --text-4: #57536a;
+  --text-2: #bdbdbd;
+  --text-3: #8a8a8a;
+  --text-4: #5e5e5e;
 
   /* ── اللون الأساسي ── */
   --accent: #8f5cff;

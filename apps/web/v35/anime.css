@@ -4051,3 +4051,23 @@ html[data-motion='off'] .v35 .aw-hero.aw-wait .aw-bg::before { animation: none; 
   animation: an-pulse 1.6s ease-in-out infinite;
 }
 @media (min-width: 900px) { .v35 .wl-desc--wait { min-height: calc(4 * 1.85em); } }
+
+/* ───── «آخر المشاهدات» بالتصميم المعتمد (docs/brand/library review-06): اللقطة نظيفة، والغلاف يسار وزر التشغيل يمين
+   على حافتها، والمعلومات واضحة بينهما، بلا توهّج ───── */
+.v35 .an-hc { box-shadow: none !important; }
+.v35 .an-hc-stage { aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; box-shadow: none !important; }
+.v35 .an-hc-shade { display: none; }
+.v35 .an-hc-bar { position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: rgba(0, 0, 0, 0.5); }
+.v35 .an-hc-bar i { background: #f2f2f2 !important; box-shadow: none !important; }
+.v35 .an-hc-foot { position: relative; display: block; min-height: 64px; margin-top: 0; }
+.v35 .an-hc-poster { position: absolute; inset-inline-end: 12px; inset-inline-start: auto; top: -54px; width: 66px; height: auto; aspect-ratio: 2 / 3; margin: 0; border-radius: 10px; box-shadow: 0 0 0 3px #000; }
+.v35 .an-hc-play { position: absolute; inset-inline-start: 4px; inset-inline-end: auto; top: -31px; bottom: auto; width: 58px; height: 58px; padding: 0; background: none !important; box-shadow: none !important; border-radius: 0; display: block; }
+.v35 .an-hc-play svg { display: block; width: 58px; height: 58px; }
+.v35 .an-hc-info { margin-inline: 72px 92px; padding-top: 9px; display: flex; flex-direction: column; gap: 1px; }
+.v35 .an-hc-title { font-size: 16px; font-weight: 800; color: #fff; }
+.v35 .an-hc-meta { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #f2f2f2; font-weight: 600; }
+.v35 .an-hc-meta .an-hc-chip { position: static; display: inline-flex; gap: 4px; padding: 0; background: none; font-weight: 800; color: #f2f2f2; }
+.v35 .an-hc-meta .an-hc-chip small, .v35 .an-hc-meta .an-hc-chip b { font: inherit; color: inherit; }
+.v35 .an-hc-dot { width: 4px; height: 4px; border-radius: 50%; background: #9a9a9a; }
+.v35 .an-hc-left, .v35 .an-hc-left.done { color: #f2f2f2; }
+.v35 .an-hc-info .an-hc-when { position: static; font-size: 13px; color: #b3b3b3; background: none; padding: 0; }

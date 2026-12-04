@@ -285,6 +285,17 @@ export function onAccent(hex) {
  * الأقسام المصمّمة؛ و«أسود صافي» يجعل الخلفية والأسطح الأولى سوداء تمامًا (شاشات OLED).
  * @returns {Record<string, string>}
  */
+/** أسطح VANTARA المحايدة: أسود داكن صلب بلا ميلان لوني، وبلا خطوط فاصلة. */
+export const NEUTRAL = Object.freeze({
+  '--bg': '#000',
+  '--bg-raised': '#0a0a0a',
+  '--surface-1': '#0f0f0f',
+  '--surface-2': '#161616',
+  '--surface-3': '#1f1f1f',
+  '--line': 'transparent',
+  '--line-strong': '#1c1c1c',
+});
+
 export function paletteVars(hex, { pureBlack = false } = {}) {
   const out = {};
   if (hex) {
@@ -296,13 +307,9 @@ export function paletteVars(hex, { pureBlack = false } = {}) {
     out['--accent-line'] = `color-mix(in srgb, ${hex} 42%, transparent)`;
     out['accent-color'] = hex;
     out['caret-color'] = `color-mix(in srgb, ${hex} 62%, #fff)`;
-    out['--bg'] = `color-mix(in srgb, ${hex} 4%, #050508)`;
-    out['--bg-raised'] = `color-mix(in srgb, ${hex} 5%, #08080c)`;
-    out['--surface-1'] = `color-mix(in srgb, ${hex} 6%, #0c0c11)`;
-    out['--surface-2'] = `color-mix(in srgb, ${hex} 7%, #131319)`;
-    out['--surface-3'] = `color-mix(in srgb, ${hex} 8%, #1b1b23)`;
-    out['--line'] = `color-mix(in srgb, ${hex} 10%, rgba(255, 255, 255, 0.06))`;
-    out['--line-strong'] = `color-mix(in srgb, ${hex} 16%, rgba(255, 255, 255, 0.12))`;
+    // قرار المالك (3 ديسمبر 2026): الأسطح أسود محايد لا يصبغه لون القسم، والخطوط الفاصلة مشالة.
+    // لون القسم يبقى في التمييز (المفتاح والأزرار) وحده
+    Object.assign(out, NEUTRAL);
   }
   if (pureBlack) {
     out['--bg'] = '#000';
