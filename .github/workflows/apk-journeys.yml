@@ -3,7 +3,7 @@ name: APK journeys (Android emulator, real WebView)
 # نسخة Debug الحقيقية داخل Android WebView الحقيقي، وكل رحلة تقيس ما يراه المستخدم (tools/apk-journeys/run.mjs).
 on:
   push:
-    branches: [main, feat/addons-v7-native-manager-20261027, ccr-ba12e2f7-4lagli]
+    branches: [main, feat/addons-v7-native-manager-20261027, ccr-ba12e2f7-4lagli, dot/qa-android-baseline-20261204]
     paths:
       - 'android/**'
       - 'apps/web/**'
