@@ -857,7 +857,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
         // سلّم الإضاءة بين مجموعتين قبل أن تمر النصوص فوق بعضها. الإغلاق يعكس المسار نفسه.
         const start = .32 + order * .055;
         const p = clamp((e - start) / (1 - start));
-        out.set(o, { opacity: p.toFixed(3), transform: `translateY(${(6 * (1-p)).toFixed(2)}px) scale(${(.9+.1*p).toFixed(4)})` });
+        out.set(o, { opacity: p.toFixed(3), transform: 'none' });
         continue;
       }
       const dir = { manga: -1, anime: 0, cinema: 1 }[o.dataset.arg] ?? 0; // -1 تأتي من اليسار
@@ -866,8 +866,8 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
         ? { opacity: e.toFixed(3), transform: `scale(${(0.92 + 0.08 * e).toFixed(4)})` }
         : { opacity: Math.min(1, e * 1.6).toFixed(3), transform: `translate3d(${x.toFixed(2)}%,0,0)` });
     }
-    for (const c of caps) out.set(c.querySelector('.cap-body'), { opacity: navOpacity.toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.06) * e).toFixed(4)})` });
-    out.set(sw, { opacity: navOpacity.toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.2) * e).toFixed(4)})` });
+    for (const c of caps) out.set(c.querySelector('.cap-body'), { opacity: navOpacity.toFixed(3), transform: brandDock ? 'none' : `scale(${(1 - .06 * e).toFixed(4)})` });
+    out.set(sw, { opacity: navOpacity.toFixed(3), transform: brandDock ? 'none' : `scale(${(1 - .2 * e).toFixed(4)})` });
     out.set(scrim, { opacity: e.toFixed(3) });
     return out;
   };

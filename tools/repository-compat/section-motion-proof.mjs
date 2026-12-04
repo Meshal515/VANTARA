@@ -149,6 +149,7 @@ export async function dockSelectorProof(evaluate) {
     const nav = bar?.querySelector('.nav[data-page="home"]');
     const ind = bar?.querySelector(':scope > .dock-ind');
     const homeBody = nav?.closest('.cap-body');
+    const homeLabel = nav?.querySelector('.nav-label');
     const manga = bar?.querySelector('#secOpt-manga');
     const anime = bar?.querySelector('#secOpt-anime');
     if (!sw || !nav || !ind || !manga || !anime) throw new Error('Brand dock not mounted');
@@ -160,7 +161,9 @@ export async function dockSelectorProof(evaluate) {
         const t = await raf(), s = getComputedStyle(ind), p = getComputedStyle(ind, '::before');
         samples.push({ t: Math.round(t - start), ink: s.visibility === 'visible' ? Number(s.opacity) * Number(p.opacity) : 0,
           dx: Math.abs(center(ind) - center(nav)), nav: Number(getComputedStyle(homeBody).opacity),
-          label: Number(getComputedStyle(label).opacity) });
+          label: Number(getComputedStyle(label).opacity),
+          navY: homeLabel.getBoundingClientRect().top,
+          labelY: label.querySelector('.dock-opt-label').getBoundingClientRect().top });
       }
       return samples;
     };
@@ -179,6 +182,10 @@ export async function dockSelectorProof(evaluate) {
     }
     if (!mixed(entering, 'label') || !mixed(leaving, 'label')) throw new Error('Section text snaps');
     if ([...first, ...entering, ...leaving].some(s => s.nav > .2 && s.label > .2)) throw new Error('Section labels visibly overlap old navigation');
+    const spread = (rows, key) => Math.max(...rows.map(s => s[key])) - Math.min(...rows.map(s => s[key]));
+    const maxLabelYShiftPx = Math.max(...[first, entering, leaving].flatMap(rows =>
+      [spread(rows, 'navY'), spread(rows, 'labelY')]));
+    if (maxLabelYShiftPx > .5) throw new Error('Dock labels move vertically: ' + maxLabelYShiftPx + 'px');
     const misplaced = leaving.filter(s => s.ink > .30 && s.dx > 5);
     if (misplaced.length || leaving.at(-1).ink < .95 || leaving.at(-1).dx > 4) {
       throw new Error('Visible selector is not aligned with Home: ' + JSON.stringify({ misplaced, last: leaving.at(-1) }));
@@ -186,7 +193,7 @@ export async function dockSelectorProof(evaluate) {
     const gaps = [...entering.slice(1).map((s, i) => s.t - entering[i].t),
       ...leaving.slice(1).map((s, i) => s.t - leaving[i].t)].sort((a,b) => a-b);
     return { openingFrames: entering.length, closingFrames: leaving.length,
-      frameP95Ms: gaps[Math.floor(gaps.length * .95)], maxFrameGapMs: gaps.at(-1), finalErrorPx: leaving.at(-1).dx };
+      frameP95Ms: gaps[Math.floor(gaps.length * .95)], maxFrameGapMs: gaps.at(-1), finalErrorPx: leaving.at(-1).dx, maxLabelYShiftPx };
   })()`);
 }
 
@@ -203,7 +210,7 @@ export async function dockCompactProof(evaluate) {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const read = () => ({ y: bar.getBoundingClientRect().bottom, h: bar.offsetHeight,
       scale: new DOMMatrixReadOnly(getComputedStyle(bar, '::before').transform).m22,
-      label: Number(getComputedStyle(label).opacity) });
+      label: Number(getComputedStyle(label).opacity), labelY: label.getBoundingClientRect().top });
     try {
       scrollTo(0, 0);
       await sleep(800);
@@ -214,7 +221,8 @@ export async function dockCompactProof(evaluate) {
       scrollTo(0, 0);
       await sleep(435);
       const back = read();
-      if (full.h !== compact.h || Math.abs(full.y - compact.y) > 1 || compact.scale > .77 || compact.label > .1 ||
+      if (full.h !== compact.h || Math.abs(full.y - compact.y) > 1 || Math.abs(full.labelY - compact.labelY) > .5 ||
+          Math.abs(full.labelY - back.labelY) > .5 || compact.scale > .77 || compact.label > .1 ||
           back.scale < .98 || back.label < .8) throw new Error('Dock compact reflows or leaves labels in the wrong state: ' +
         JSON.stringify({ full, compact, back }));
       return { full, compact, back };

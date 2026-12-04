@@ -4369,20 +4369,22 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .brand-dock .nav.active { color: #fff; }
 .v35 .brand-dock:not(.open):not(.scrubbing) .nav.active, .v35 .brand-dock.scrubbing .nav.near { background: #2b2b2b; }
 .v35 .brand-dock .cap-ind, .v35 .brand-dock .dock-ind { visibility: hidden; }
-.v35 .brand-dock .nav-pill { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  transition: translate .32s cubic-bezier(.22,1,.36,1); }
+.v35 .brand-dock .nav-pill { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
 .v35 .dock.brand-dock .nav .icon, .v35 .dock.brand-dock .nav .dock-local-avatar {
   position: static; margin: 0; width: 24px; height: 24px; flex: none;
+  translate: 0 0;
+  transition: translate .32s cubic-bezier(.22,1,.36,1), transform .22s cubic-bezier(.2,.8,.2,1);
 }
 .v35 .dock.brand-dock .nav .dock-local-avatar { width: 26px; height: 26px; box-shadow: 0 0 0 1.5px #6b6b6b; }
 .v35 .dock.brand-dock .nav.active .dock-local-avatar { box-shadow: 0 0 0 1.5px #fff; }
 .v35 .dock.brand-dock .nav-label {
   display: block; position: static; font-size: 10px; line-height: 14px; font-weight: 600; color: inherit;
   opacity: 1; transform: none; max-height: 18px; overflow: hidden;
-  transition: opacity .22s ease, transform .32s cubic-bezier(.22,1,.36,1);
+  transition: opacity .22s ease;
 }
-.v35 .dock.brand-dock.d-compact .nav-pill { translate: 0 22px; }
-.v35 .dock.brand-dock.d-compact .nav-label { opacity: 0; transform: translateY(-4px); }
+/* النص يبقى في نفس موضعه دائمًا. تنتقل الأيقونة وحدها إلى منتصف السطح المصغّر. */
+.v35 .dock.brand-dock.d-compact .nav :is(.icon, .dock-local-avatar) { translate: 0 22px; }
+.v35 .dock.brand-dock.d-compact .nav-label { opacity: 0; }
 .v35 .brand-dock .dock-switch { flex-direction: column; gap: 6px; }
 .v35 .brand-dock .dock-section-glyphs { display: grid; place-items: center; width: 42px; height: 34px; transition: translate .32s cubic-bezier(.22,1,.36,1); }
 .v35 .brand-dock .dock-section-icon { color: var(--tone); display: grid; place-items: center; }
