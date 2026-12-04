@@ -645,7 +645,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime-today.js` ~500L — exports: airingStatus, lineupOrder, defaultPick, TODAY_KEY, readTodayMemory, writeTodayMemory, initialPick, createAnimeToday — tests: anime-today.test.js
 - `anime.css` ~4.1kL — VANTARA ANIME — الهوية والتركيب. — tests: anime-hero-race.test.js, work-looks.test.js
 - `anime.js` ~1.9kL — exports: animeAddonIdentity, addToAnimeList, readWatch, recordWatch, createAnime — tests: anime-account.test.js, anime-episodes-art.test.js, anime-functional-parity.test.js, anime-hero-race.test.js +9
-- `appearance.js` ~350L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, stylesOf +20 — tests: accent-contrast.test.js, appearance.test.js, experience.test.js, look-previews.test.js +3
+- `appearance.js` ~400L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, stylesOf +21 — tests: accent-contrast.test.js, appearance.test.js, experience.test.js, look-previews.test.js +3
 - `card-reconcile.js` ~20L — Keep card/image nodes for the same work across sync and source refreshes. — exports: reconcileCardNodes — tests: card-reconcile.test.js
 - `cards.css` ~250L — ═════════════ نظام تصميم البطاقات — VANTARA (قرار المالك، 9 نوفمبر) ═════════════
 - `cinema.css` ~2.2kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js
@@ -704,7 +704,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `reader-stalls.js` ~100L — مسجّل وقفات التمرير في القارئ: Debug فقط، ومن «إظهار التشخيص» فقط (lib/diagnostics-ui.js). — exports: FRAME_GAP_MS, HOLD_FRAMES, LOOKBACK_MS, detectStall, createStallRecorder — tests: reader-stalls.test.js
 - `reader-translate.js` ~550L — الترجمة داخل القارئ: أي فصل، متى، وبأي ترتيب. — exports: speedOf, LEAD_PAGES, translationReady, createStallClock, needsTranslation, endWorkSession, translationOn, setTranslation +3 — tests: reader-partial.test.js, reader-swap.test.js, reader-v3.test.js, translate-pipeline-batch1.test.js +3
 - `reader-zoom.js` ~50L — Page zoom geometry. The image sits at `base` (its on-screen rect at scale 1) and is drawn with — exports: ZOOM_MIN, ZOOM_MAX, zoomAround, clampPan, clampSides, DOUBLE_TAP_MS, isDoubleTap — tests: reader-zoom.test.js
-- `reader.css` ~750L — القارئ الذكي. الصفحات تملأ الشاشة، والشريطان زجاجٌ يظهر بلمسة ويختفي — tests: reader-scrub.test.js
+- `reader.css` ~800L — القارئ الذكي. الصفحات تملأ الشاشة، والشريطان زجاجٌ يظهر بلمسة ويختفي — tests: reader-scrub.test.js
 - `reader.js` ~1.0kL — exports: warmChapter, openSmartReader — tests: manga-pipeline.test.js, reader-anchor.test.js, reader-chapter-cache.test.js, reader-follow-race.test.js +7
 - `reading.js` ~250L — عين الفصل — «قرأته» لكل فصل على حدة. — exports: AUTO_READ_RATIO, HISTORY_READ_RATIO, _resetPending, chapterKeyOf, legacyChapterKeys, sameChapterKey, chapterKeysAcross, isChapterRead +13 — tests: downloads.test.js, manga-work.test.js, reading-refs.test.js, reading.test.js
 - `sections.js` ~40L — أقسام VANTARA — هيكل واحد، وهوية لكل قسم. — exports: SECTIONS, readSection, writeSection — tests: sections.test.js

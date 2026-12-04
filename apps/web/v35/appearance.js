@@ -125,8 +125,11 @@ const STYLE_SETS = { manga: MANGA_WORK_STYLES, anime: WORK_STYLES, cinema: CINEM
 /** أنماط صفحة العمل المتاحة لقسم (الأنمي لأي قسم غير معروف، كما كان). */
 export const stylesOf = (section) => STYLE_SETS[section] ?? WORK_STYLES;
 
-/** لون علامة VANTARA الافتراضي: البنفسجي، مستقل عن ألوان الأقسام. */
-export const BRAND_DEFAULT = '#8f5cff';
+/**
+ * لون VANTARA الافتراضي: أبيض (قرار المالك، 4 ديسمبر 2026: «اقضِ على البنفسجي والأزرق والأحمر، التطبيق أبيض وأسود،
+ * هذي ماركته»). ألوان الأقسام تبقى اختيارًا في المظهر لمن يريدها، لا افتراضًا.
+ */
+export const BRAND_DEFAULT = '#f2f2f2';
 
 /** ألوان هادئة غير فاقعة؛ أولها ألوان الأقسام الثلاثة ثم الأبيض. */
 export const ACCENTS = Object.freeze([
@@ -257,7 +260,7 @@ export function accentOf(section, a = readAppearance()) {
 
 // Navigation identity is independent of the content palette; explicit user accents win.
 export function sectionNavColor(section, a = readAppearance()) {
-  return accentOf(section, a) ?? ACCENTS.find(c => c.id === section)?.hex ?? '#e6e6ec';
+  return accentOf(section, a) ?? BRAND_DEFAULT;
 }
 
 // The shell is OLED unless the user explicitly saved false. Keep the legacy content palette intact.
@@ -281,7 +284,7 @@ export function applyShellAppearance(nodes, pureBlack = shellOLED()) {
   return vars['--bg'];
 }
 
-const VARS = ['--brand', '--on-accent', '--accent', '--accent-press', '--accent-text', '--accent-soft', '--accent-line', 'accent-color', 'caret-color', '--bg', '--bg-raised', '--surface-1', '--surface-2', '--surface-3', '--line', '--line-strong'];
+const VARS = ['--brand', '--on-accent', '--accent', '--accent-press', '--accent-text', '--accent-soft', '--accent-line', 'accent-color', 'caret-color', '--bg', '--bg-raised', '--surface-1', '--surface-2', '--surface-3', '--line', '--line-strong', '--text-2', '--text-3', '--text-4'];
 
 /** نسبة تباين WCAG بين لونين hex. */
 function luminance(hex) {
@@ -311,6 +314,12 @@ export function onAccent(hex) {
  * الأقسام المصمّمة؛ و«أسود صافي» يجعل الخلفية والأسطح الأولى سوداء تمامًا (شاشات OLED).
  * @returns {Record<string, string>}
  */
+/** أسطح ونصوص VANTARA المحايدة: أسود صافٍ ورماديات بلا صبغة. */
+export const NEUTRAL = Object.freeze({
+  '--bg': '#000', '--bg-raised': '#0a0a0a', '--surface-1': '#0f0f0f', '--surface-2': '#161616', '--surface-3': '#1f1f1f',
+  '--line': 'transparent', '--line-strong': '#1c1c1c', '--text-2': '#bdbdbd', '--text-3': '#8a8a8a', '--text-4': '#5e5e5e',
+});
+
 export function paletteVars(hex, { pureBlack = false } = {}) {
   const out = {};
   if (hex) {
@@ -322,13 +331,8 @@ export function paletteVars(hex, { pureBlack = false } = {}) {
     out['--accent-line'] = `color-mix(in srgb, ${hex} 42%, transparent)`;
     out['accent-color'] = hex;
     out['caret-color'] = `color-mix(in srgb, ${hex} 62%, #fff)`;
-    out['--bg'] = `color-mix(in srgb, ${hex} 4%, #050508)`;
-    out['--bg-raised'] = `color-mix(in srgb, ${hex} 5%, #08080c)`;
-    out['--surface-1'] = `color-mix(in srgb, ${hex} 6%, #0c0c11)`;
-    out['--surface-2'] = `color-mix(in srgb, ${hex} 7%, #131319)`;
-    out['--surface-3'] = `color-mix(in srgb, ${hex} 8%, #1b1b23)`;
-    out['--line'] = `color-mix(in srgb, ${hex} 10%, rgba(255, 255, 255, 0.06))`;
-    out['--line-strong'] = `color-mix(in srgb, ${hex} 16%, rgba(255, 255, 255, 0.12))`;
+    // الأسطح والنصوص محايدة سوداء لا يصبغها لون القسم، والخطوط الفاصلة مشالة (قرار المالك)
+    Object.assign(out, NEUTRAL);
   }
   if (pureBlack) {
     out['--bg'] = '#000';

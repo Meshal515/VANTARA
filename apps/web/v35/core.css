@@ -4550,3 +4550,18 @@ html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-moti
 .v35 .vs-code-card code { font-size: 15px; color: #fff; }
 .v35 .vs-empty { color: #7a7a7a; font-size: 14px; padding: 22px 4px; }
 .v35 .vs-admin-head { border-bottom: 0; padding-bottom: 14px; }
+
+/* ───── VANTARA أبيض وأسود (قرار المالك، 4 ديسمبر 2026: «اقضِ على البنفسجي والأزرق والأحمر… هذي ماركته») ─────
+ * الافتراضي أبيض (appearance.js: BRAND_DEFAULT)؛ وهنا ما كان مكتوبًا بلون قسم ثابت في CSS: نصوص مصبوغة، شارات الأنواع،
+ * أبواب الأقسام، وخلفية الإحصائيات. من يختار لونًا في المظهر يلبسه زرّه وتحديده كما كان. */
+.v35, .v35 [data-tone], .v35 [data-home] { --text-2: #bdbdbd; --text-3: #8a8a8a; --text-4: #5e5e5e; --line: transparent; --line-strong: #1c1c1c; }
+.v35 .uh-card .uh-tag, .v35 .uh-card[data-kind] .uh-tag { --tag: #f2f2f2; }
+.v35 .uh-door--manga, .v35 .uh-door--anime, .v35 .uh-door--cinema { --door: #f2f2f2; }
+.v35 .insights-body[data-kind] { --insights-accent: #f2f2f2; background-image: none; }
+.v35 .look-swatch--reset i { background: #f2f2f2; }
+
+/* البحث مكرر (قرار المالك): في الجوال زر «بحث» في الشريط السفلي يكفي، فيُخفى من رأس الصفحة ويبقى الجرس وحده.
+ * الكمبيوتر بلا شريط سفلي فيبقى بحثه كما هو. */
+@media (max-width: 1023px) {
+  .v35 .header .header-end .icon-btn[data-act='openSearch'] { display: none; }
+}

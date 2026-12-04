@@ -805,3 +805,25 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
   .v35 .look-stage { aspect-ratio: 1440 / 900; max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) { .v35 .look-stage-pic { animation: none; } }
+
+/* ───── التنقل الجديد بدل «اللسان» في كل التطبيق (قرار المالك، 4 ديسمبر 2026) ─────
+ * لا خط تحت التبويب المختار: المختار أبيض وأعرض وأكبر قليلًا، والبقية رمادية. الحجم بـscale على الـGPU، بلا تخطيط.
+ * قاعدة واحدة لكل أنواع التبويب حتى يكون التطبيق متسقًا. */
+html .v35 :is(.ac-tab, .library-tab, .ins-tabs button, .mw-tabs button, .ss-tab, .ud-seg button, .us-seg button, .uv-tabs button,
+  .addon-catalog-tabs .addon-filter, .cn-kind, .an-day, .ah-day, .aw-episode-controls .an-season, .aw-episode-controls .aw-range,
+  .v7-tab, .social-tab, .sx-tab)::after { content: none !important; }
+html .v35 :is(.ins-tabs button, .mw-tabs button, .ss-tab, .ud-seg button, .us-seg button, .uv-tabs button,
+  .addon-catalog-tabs .addon-filter, .cn-kind, .an-day, .ah-day, .aw-episode-controls .an-season, .aw-episode-controls .aw-range,
+  .v7-tab, .social-tab, .sx-tab) {
+  color: #6f6f6f; border-bottom-color: transparent; box-shadow: none; transform-origin: center;
+  transition: color .25s ease, scale .36s cubic-bezier(.22, 1, .36, 1);
+}
+html .v35 :is(.ins-tabs button.on, .mw-tabs button[aria-selected='true'], .ss-tab.on, .ud-seg button.on, .us-seg button.on, .uv-tabs button.on,
+  .addon-catalog-tabs .addon-filter[aria-pressed='true'], .cn-kind.active, .an-day.active, .ah-day.on, .aw-episode-controls .an-season.active,
+  .aw-episode-controls .aw-range.active, .v7-tab.active, .social-tab.active, .sx-tab.is-on) {
+  color: #fff !important; font-weight: 800; scale: 1.1; background: none !important; border-color: transparent !important; box-shadow: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html .v35 :is(.ins-tabs button, .mw-tabs button, .ss-tab, .ud-seg button, .us-seg button, .uv-tabs button, .addon-catalog-tabs .addon-filter,
+    .cn-kind, .an-day, .ah-day, .aw-episode-controls .an-season, .aw-episode-controls .aw-range, .v7-tab, .social-tab, .sx-tab) { transition: none; }
+}

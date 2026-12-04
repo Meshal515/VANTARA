@@ -275,7 +275,7 @@
 }
 .rt-sheet .rt-pick b { font-size: 15px; }
 .rt-sheet .rt-pick span { font-size: 12.5px; color: var(--text-3, #8a8f9c); }
-.rt-sheet .rt-pick.is-primary { background: var(--accent, #c1121f); border-color: transparent; color: #fff; }
+.rt-sheet .rt-pick.is-primary { background: var(--accent, #f2f2f2); border-color: transparent; color: var(--on-accent, #0a0a0a); }
 .rt-sheet .rt-pick.is-primary span { color: rgba(255,255,255,.85); }
 .rt-sheet .rt-number { display: flex; gap: 8px; margin-bottom: 12px; }
 .rt-sheet .rt-number input { flex: 1; min-width: 0; }

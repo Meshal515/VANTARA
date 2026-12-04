@@ -647,8 +647,8 @@
 }
 .v35 .rd-tl-btn[aria-pressed='true'] {
   border-color: transparent;
-  background: var(--accent, #7c5cff);
-  color: #fff;
+  background: var(--accent, #f2f2f2);
+  color: var(--on-accent, #0a0a0a);
 }
 .v35 .rd-tl-btn[hidden] { display: none; }
 /* الشريط السفلي ظاهر: الزر فوقه لا تحته */
@@ -736,7 +736,7 @@
   padding: 4px 10px;
   border-radius: 12px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #0a0a0a);
   font: 700 13px/1.2 inherit;
   font-style: normal;
   text-align: center;
@@ -779,3 +779,4 @@
 @media (hover: hover) and (pointer: fine) { .v35.rd .sheet-item:hover, .v35 .rd-chapter-choice:hover { background: #151515; } }
 /* الكمبيوتر: الأوراق نافذة في الوسط بزوايا كاملة */
 @media (min-width: 1024px) { .v35.rd .sheet { border-radius: 24px; } }
+@media (min-width: 1024px) { .v35.rd .sheet-handle { display: none; } .v35.rd .sheet { padding-top: 18px; } }
