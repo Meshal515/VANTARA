@@ -1,0 +1,72 @@
+name: APK journeys (Android emulator, real WebView)
+# قاعدة المالك (4 ديسمبر 2026): كل تغيير في APK يوسّع هذه الرحلات في الدفعة نفسها، ولا Stable بدونها.
+# نسخة Debug الحقيقية داخل Android WebView الحقيقي، وكل رحلة تقيس ما يراه المستخدم (tools/apk-journeys/run.mjs).
+on:
+  push:
+    branches: [main, feat/addons-v7-native-manager-20261027, ccr-ba12e2f7-4lagli]
+    paths:
+      - 'android/**'
+      - 'apps/web/**'
+      - 'tools/apk-journeys/**'
+      - '.github/workflows/apk-journeys.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apk-journeys-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Stamp the journey build
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          path = Path('apps/web/lib/config.js')
+          path.write_text(path.read_text().replace('__VANTARA_VERSION__', 'journey-${{ github.run_number }}').replace('__VANTARA_CHANNEL__', 'debug'))
+          PYCODE
+      - name: Build the debug APK
+        run: |
+          set -euo pipefail
+          npx cap sync android
+          cd android && chmod +x ./gradlew && ./gradlew --no-daemon --stacktrace :app:assembleDebug
+      - name: Enable emulator KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install Playwright (Android driver)
+        run: npm install --prefix "$RUNNER_TEMP/journeys" --no-save playwright@1.56.1
+      - name: Run journeys on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          VANTARA_PLAYWRIGHT_MODULE: ${{ runner.temp }}/journeys/node_modules/playwright/index.mjs
+          APK_JOURNEYS_OUT: apk-journeys-evidence
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1) node tools/apk-journeys/run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: apk-journeys-evidence
+          retention-days: 7
+          path: apk-journeys-evidence/
