@@ -227,7 +227,19 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     const memberProven = activeMember && (membershipRow?.credential_hash == null || membershipRow.credential_hash === credentialHash);
     const legacyOpen = !bootstrapped && membershipRow?.status !== 'ENDED';
 
-    if (memberProven || (legacyOpen && !activeMember)) {
+    // الجهاز نفسه كان موثوقًا لهذا الحساب باعتماده القديم (المشترك قبل فصل الاعتماد لكل خادم)، والتطبيق تقاعد ذلك
+    // الاعتماد بعد أن قُبل اعتماده الجديد في حساب آخر. العضوية النشطة المربوطة باعتماده الحالي تثبت أنه الجهاز نفسه:
+    // تنتقل ثقته السابقة غير الملغاة إلى اعتماده الحالي بلا موافقة جديدة. PIN وكلمة المرور يبقيان كما هما (يُسأل
+    // عنهما بعد هذا، وإذن PIN القديم يُمسح). لا يستفيد جهاز بلا عضوية، ولا عضوية بلا اعتماد مربوط، ولا صف ملغى.
+    if (activeMember && membershipRow?.credential_hash && membershipRow.credential_hash === credentialHash) {
+      const carried = await env.DB.prepare(
+        `UPDATE trusted_devices SET credential_hash = ?, last_used_at = ?, pin_grant_hash = NULL
+          WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL AND credential_hash <> ?`,
+      ).bind(credentialHash, now, deviceId, userId, credentialHash).run().catch(() => null);
+      if ((carried?.meta?.changes ?? 0) === 1) trusted = { ok: 1 };
+    }
+
+    if (!trusted && (memberProven || (legacyOpen && !activeMember))) {
       const account = await env.DB.prepare(
         `SELECT lifecycle FROM accounts WHERE user_id = ? AND lifecycle IN ('ACTIVE', 'ARCHIVED') AND suspended_at IS NULL`,
       )
