@@ -14,14 +14,14 @@
 
 منصة ترفيه شخصية تجمع المانجا والأنمي والسينما، مع تجربة اكتشاف وقراءة ومشاهدة متكاملة.
 
-<img src="https://img.shields.io/badge/Stage-Beta-555555?style=flat-square" alt="Beta">
-<img src="https://img.shields.io/badge/Android-171717?style=flat-square" alt="Android">
-<img src="https://img.shields.io/badge/Windows-171717?style=flat-square" alt="Windows">
-<img src="https://img.shields.io/badge/Open%20Source-AGPL--3.0-555555?style=flat-square" alt="Open source — AGPL-3.0">
+<img src="https://img.shields.io/badge/مرحلة-Beta-7C3AED?style=for-the-badge" alt="Beta">
+<img src="https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android">
+<img src="https://img.shields.io/badge/Windows-0078D4?style=for-the-badge" alt="Windows">
+<img src="https://img.shields.io/badge/AGPL--3.0-0F766E?style=for-the-badge" alt="Open source — AGPL-3.0">
 
 [الإصدارات](https://github.com/Meshal515/VANTARA/releases) · [التوثيق](docs/README.md) · [المساهمة](CONTRIBUTING.md)
 
-[![Latest release](https://img.shields.io/github/v/release/Meshal515/VANTARA?style=flat-square&color=555555)](https://github.com/Meshal515/VANTARA/releases) [![Contributors](https://img.shields.io/github/contributors/Meshal515/VANTARA?style=flat-square&color=555555)](https://github.com/Meshal515/VANTARA/graphs/contributors) [![Stars](https://img.shields.io/github/stars/Meshal515/VANTARA?style=flat-square&color=555555)](https://github.com/Meshal515/VANTARA/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/Meshal515/VANTARA?style=flat-square&color=2563EB)](https://github.com/Meshal515/VANTARA/releases) [![Contributors](https://img.shields.io/github/contributors/Meshal515/VANTARA?style=flat-square&color=0D9488)](https://github.com/Meshal515/VANTARA/graphs/contributors) [![Stars](https://img.shields.io/github/stars/Meshal515/VANTARA?style=flat-square&color=DAA520)](https://github.com/Meshal515/VANTARA/stargazers)
 
 </div>
 
@@ -50,9 +50,11 @@ VANTARA منصة ترفيه مفتوحة المصدر صُمّمت لتوحيد 
 
 تصفح الكتالوجات والتصنيفات، واكتشف الأعمال الرائجة والجديدة، وابحث عبر مصادر متعددة. يجمع فانتارا معلومات العمل وأغلفته وإصداراته ومصادره المتاحة ضمن صفحة واحدة، مع أولوية للمحتوى العربي الآمن.
 
+فانتارا يوحّد الوصول إلى المصادر الخارجية ولا يستضيف المحتوى أو يقدمه بنفسه؛ تتحدد إتاحة الأعمال وحقوق الوصول إليها بحسب المصدر.
+
 ### قراءة متواصلة
 
-قارئ مخصص للمانجا يدعم القراءة المستمرة بين الفصول، والتحميل المسبق للصفحات، وحفظ موضع القراءة وعلامات الفصول، والتنقل بين المصادر المتاحة. يضم إصدار Android كذلك نظام ترجمة مرئية قيد التطوير.
+قارئ مخصص للمانجا يدعم القراءة المستمرة بين الفصول، والتحميل المسبق للصفحات، وحفظ موضع القراءة وعلامات الفصول، والتنقل بين المصادر المتاحة.
 
 ### مشاهدة متكاملة
 
@@ -103,10 +105,6 @@ VANTARA منصة ترفيه مفتوحة المصدر صُمّمت لتوحيد 
 ### تجربة قابلة للتخصيص
 
 واجهة عربية بتصميم مخصص لكل قسم، وخيارات للمظهر وبنية العرض، وإعدادات للقراءة والتشغيل والخصوصية والتخزين. تحافظ فانتارا على تجربة موحدة بين أقسامها المختلفة.
-
-### ميزات تجريبية
-
-الترجمة المرئية للمانجا و«رفيق»، مساعد اكتشاف الأعمال، من المسارات التجريبية في فانتارا. تختلف إتاحتهما حسب المنصة وإعدادات الخادم.
 
 ## المنصات
 
