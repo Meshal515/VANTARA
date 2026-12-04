@@ -350,6 +350,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   refreshOverlay();
   let pulling = false;
   let pullAgain = false;
+  let pullWaiters = [];
   let sessionGeneration = 0;
   let loginAttempt = 0;
   let pushing = false;
@@ -1189,7 +1190,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!token || disposed || dataOwner !== user?.userId) return;
     if (pulling) {
       pullAgain = true;
-      return;
+      // A caller awaiting a fresh pull must not observe the previous snapshot.
+      // Coalesce overlapping requests into one follow-up, and settle callers
+      // only after that follow-up has actually finished.
+      return new Promise((resolve) => pullWaiters.push(resolve));
     }
     pulling = true;
     const generation = sessionGeneration;
@@ -1294,7 +1298,12 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       pulling = false;
       if (pullAgain) {
         pullAgain = false;
-        queueMicrotask(() => void pull());
+        const waiters = pullWaiters;
+        pullWaiters = [];
+        queueMicrotask(async () => {
+          try { await pull(); }
+          finally { for (const resolve of waiters) resolve(); }
+        });
       }
     }
   }

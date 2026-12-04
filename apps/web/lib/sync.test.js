@@ -580,6 +580,36 @@ describe('the identity seam the content api reads', () => {
 });
 
 describe('adversarial session races', () => {
+  it('awaits the fresh pull after an overlapping old snapshot, including a membership termination', async () => {
+    let entered, release;
+    const started = new Promise(resolve => { entered = resolve; });
+    const gate = new Promise(resolve => { release = resolve; });
+    let pulls = 0;
+    const fetchImpl = vi.fn(async (url) => {
+      if (!String(url).includes('/v1/sync')) return jsonResponse({});
+      if (++pulls === 1) {
+        entered();
+        await gate;
+        return jsonResponse({ cursor: 0, more: false, changes: {} });
+      }
+      return jsonResponse({ error: 'membership_ended', state: 'PENDING_DELETE' }, 410);
+    });
+    const sync = await loadSync({ storage, fetchImpl });
+    const first = sync.pull();
+    await started;
+    let finished = false;
+    const fresh = sync.pull().then(() => { finished = true; });
+    // Allow the second pull to reach its in-flight branch before unblocking the first.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const returnedTooSoon = finished;
+    release();
+    await first;
+    await fresh;
+    expect(returnedTooSoon).toBe(false);
+    expect(sync.membershipEnded).toBe(true);
+    expect(pulls).toBeGreaterThanOrEqual(2);
+  });
+
   it('discards an old-account pull that returns after switching accounts', async () => {
     let releasePull;
     const heldPull = new Promise((resolve) => { releasePull = resolve; });
