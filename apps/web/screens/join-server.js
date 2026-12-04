@@ -10,7 +10,8 @@
  */
 
 import { MAX_SAVED_SERVERS, listSavedServers, resolveServerMediaUrl, saveServer, serverIdForUrl } from '../lib/residency.js';
-import { deviceCredentialKeyFor, newDeviceCredential, credentialFor } from '../lib/session-store.js';
+import { deviceCredentialKeyFor, newDeviceCredential, credentialFor, siblingSafeDeviceId } from '../lib/session-store.js';
+import { clientVersionHeaders } from '../lib/config.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -183,10 +184,10 @@ export function openJoinServer({
         try { await globalThis.VantaraDesktop.setFirstPartyOrigin({ origin: new URL(parsed.baseUrl).origin }); } catch {}
       }
       const q = parsed.inviteToken ? `?invite=${encodeURIComponent(parsed.inviteToken)}` : '';
-      const res = await fetchImpl(`${parsed.baseUrl}/v1/server/prejoin${q}`);
+      const res = await fetchImpl(`${parsed.baseUrl}/v1/server/prejoin${q}`, { headers: clientVersionHeaders() });
       if (res.status === 404) {
         // خادم VANTARA بنسخة سابقة (قبل /v1/server/prejoin): نفحص /v1/accounts
-        const accRes = await fetchImpl(`${parsed.baseUrl}/v1/accounts`);
+        const accRes = await fetchImpl(`${parsed.baseUrl}/v1/accounts`, { headers: clientVersionHeaders() });
         if (!accRes.ok) throw new Error(`http_${accRes.status}`);
         const accData = await accRes.json().catch(() => null);
         if (!accData || !Array.isArray(accData.content)) throw new Error('not_vantara_server');
@@ -311,7 +312,7 @@ export function openJoinServer({
     actionBtn.textContent = 'نرسل الطلب…';
     errorEl.textContent = '';
     try {
-      const deviceId = getDeviceId();
+      const deviceId = await siblingSafeDeviceId(getDeviceId());
       try { localStorage.setItem('vantara.device.id', deviceId); } catch {}
       if (!deviceCredential) {
         deviceCredential = newDeviceCredential();
@@ -320,7 +321,7 @@ export function openJoinServer({
       }
       const res = await fetchImpl(`${parsed.baseUrl}/v1/membership/request`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
         body: JSON.stringify({
           deviceId,
           deviceCredential,

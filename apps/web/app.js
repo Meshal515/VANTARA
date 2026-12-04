@@ -19,6 +19,7 @@ import { supports } from './lib/capabilities.js';
 import { RELEASE, releaseNotesFor } from './lib/release.js';
 import { createPageLoader, createProgressSaver, createTapDetector, zoneOf } from './reader.js';
 import { createSync } from './lib/sync.js';
+import { siblingSafeDeviceId } from './lib/session-store.js';
 import { requestContent } from './lib/content-api.js';
 import { appVersion, endpoints, setEndpoints, syncConfigured } from './lib/config.js';
 import {
@@ -107,6 +108,8 @@ const root = $('#root');
 const config = endpoints();
 // البيانات المحلية تُرحَّل لنسخة هذا الإصدار قبل أن يقرأها أي شيء
 runMigrations();
+// نسخة الاختبار تنتقل إلى معرّف جهازها الخاص قبل أي طلب (session-store.js: siblingSafeDeviceId)
+void siblingSafeDeviceId(localStorage.getItem('vantara.device.id')).catch(() => {});
 
 const initialResidency = getResidency();
 const initialServer = initialResidency.serverId ? getSavedServer(initialResidency.serverId) : null;

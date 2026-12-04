@@ -137,6 +137,20 @@ describe('Per-channel + per-platform version gate (zero-D1)', () => {
     expect(await verRes.json()).toMatchObject({ minStableVersion: null, enforced: false });
   });
 
+  it('a join screen that sent no version headers (up to Stable 241) still reaches the join routes, not 426', async () => {
+    const { env } = sqliteEnv(STRICT_ENV as never);
+    const ctx = { waitUntil() {} };
+    const prejoin = await worker.fetch(new Request('https://sync.test/v1/server/prejoin'), env, ctx);
+    expect(prejoin.status).not.toBe(426);
+    const request = await worker.fetch(new Request('https://sync.test/v1/membership/request', { method: 'POST', body: '{}' }), env, ctx);
+    expect(request.status).not.toBe(426);
+    const status = await worker.fetch(new Request('https://sync.test/v1/membership/status?requestId=x'), env, ctx);
+    expect(status.status).not.toBe(426);
+    // the gate still holds everywhere else
+    const sync = await worker.fetch(new Request('https://sync.test/v1/sync?since=0'), env, ctx);
+    expect(sync.status).toBe(426);
+  });
+
   it('allows outdated builds to enter (/v1/accounts) to update in-app while short-circuiting /v1/updates with ZERO D1 reads', async () => {
     const { env } = sqliteEnv(STRICT_ENV as never);
     const oldDebug = { 'x-vantara-channel': 'debug', 'x-vantara-platform': 'android', 'x-vantara-version': '0.0.3534' };

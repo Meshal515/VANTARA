@@ -5,6 +5,9 @@
  * مختلف. إذا انتهى access token (15 دقيقة) نجدد trusted-device session مرة
  * واحدة ثم نعيد نفس الطلب. لا loop على 401.
  */
+
+import { clientVersionHeaders } from './config.js';
+
 export async function requestContent({
   // بلا قيمة، `${baseUrl}${path}` يصير `undefined/v1/…`: نداء يفشل بعنوان
   // مضلِّل. المنادي في التطبيق يمرّر نصًّا دائمًا، لكن العقد لا يجب أن يعتمد
@@ -15,7 +18,7 @@ export async function requestContent({
   options = {},
   allowRefresh = true,
 }) {
-  const headers = { ...(options.headers ?? {}) };
+  const headers = { ...clientVersionHeaders(), ...(options.headers ?? {}) };
   const authorization = sync?.authorizationHeader;
   if (authorization) headers.authorization = authorization;
   if (options.body) headers['content-type'] ??= 'application/json';

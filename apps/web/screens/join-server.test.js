@@ -88,3 +88,37 @@ describe('legacy credential scope', () => {
     expect(deviceCredentialKeyFor('ngm-main')).not.toBe(DEVICE_CREDENTIAL_KEY); // no server keeps the shared key as its own
   });
 });
+
+// حادثة 4 ديسمبر: شاشة الانضمام نادت الخادم بلا نسخة العميل، فردّت بوابة النسخ 426 وظهر الخادم «غير متاح».
+// كل نداء لخادم VANTARA (`…/v1/…`) يحمل clientVersionHeaders. الاستثناء: الجسر المحلي (ليس خادم VANTARA).
+describe('every call to a VANTARA server carries the client version', () => {
+  it('no fetch to /v1/ without clientVersionHeaders', async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs');
+    const { join, relative } = await import('node:path');
+    const root = new URL('..', import.meta.url).pathname;
+    const notServer = new Set(['pwa/net/endpoint.js', 'pwa/net/fetcher.js', 'bridge/vantara-bridge.js']);
+    const files = [];
+    const walk = (dir) => {
+      for (const name of readdirSync(dir)) {
+        const full = join(dir, name);
+        if (name === 'node_modules' || name.startsWith('.')) continue;
+        if (statSync(full).isDirectory()) walk(full);
+        else if (name.endsWith('.js') && !name.endsWith('.test.js') && name !== 'sw.js') files.push(full);
+      }
+    };
+    walk(root);
+    const missing = [];
+    for (const file of files) {
+      const rel = relative(root, file);
+      if (notServer.has(rel) || rel.startsWith('android/') || rel.startsWith('server-bundle/')) continue;
+      const src = readFileSync(file, 'utf8');
+      for (const m of src.matchAll(/fetch(?:Impl)?\(\s*`[^`]*\/v1\/[^`]*`/g)) {
+        const call = src.slice(m.index, m.index + 700);
+        const end = call.indexOf(');');
+        const body = end > 0 ? call.slice(0, end) : call;
+        if (!/clientVersionHeaders|versionHeaders/.test(body)) missing.push(`${rel}: ${m[0].slice(0, 90)}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});

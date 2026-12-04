@@ -1145,3 +1145,74 @@ describe('credential migration against a server that does not know /v1/device/ro
     expect(JSON.parse(storage.getItem('vantara.device.rotation.v1:https://sync.test')).state).toBe('rotating');
   });
 });
+
+// ───── نسختان على جوال واحد (Stable و«VANTARA اختبار»): مفتاح توقيع واحد = ANDROID_ID واحد (حادثة 4 ديسمبر) ─────
+// الخادم يحفظ اعتمادًا واحدًا لكل (جهاز، حساب). بمعرّف مشترك كانت كل نسخة تُسقط ثقة الأخرى.
+describe('two apps on one phone do not share a device identity', () => {
+  const ANDROID_SHARED = '0123456789abcdef';
+  function rowServer() {
+    const rows = new Map(); // `${deviceId}|${userId}` -> credential (صف trusted_devices)
+    const fetchImpl = vi.fn(async (url, init = {}) => {
+      const path = new URL(String(url)).pathname;
+      const body = init.body ? JSON.parse(init.body) : {};
+      if (path === '/v1/session') {
+        const key = `${body.deviceId}|${body.userId}`;
+        if (body.pin === '1234') rows.set(key, body.deviceCredential); // إثبات صاحب الحساب يستبدل الصف (ON CONFLICT)
+        return rows.get(key) === body.deviceCredential
+          ? jsonResponse({ token: 'tok', user: { userId: body.userId, username: body.userId } })
+          : jsonResponse({ error: 'device_untrusted' }, 401);
+      }
+      return jsonResponse({ error: 'offline' }, 503);
+    });
+    return { rows, fetchImpl };
+  }
+  // تخزين كل تطبيق منفصل، والأصلي يعطي ما يعطيه SystemUiPlugin.deviceId لحزمته
+  async function app(store, fetchImpl, native) {
+    globalThis.localStorage = store;
+    globalThis.fetch = fetchImpl;
+    globalThis.Capacitor = { Plugins: { SystemUi: { deviceId: async () => native } } };
+    vi.resetModules();
+    const { createSync } = await import('./sync.js');
+    const sync = createSync({ baseUrl: 'https://sync.test', serverId: 'ngm-main' });
+    live.push(sync);
+    return sync;
+  }
+  const STABLE = { identifier: ANDROID_SHARED };
+  const DEBUG = { identifier: 'fedcba9876543210', shared: ANDROID_SHARED };
+  afterEach(() => { delete globalThis.Capacitor; });
+
+  it('the debug app proving its PIN no longer locks the stable app out of the same account', async () => {
+    const { rows, fetchImpl } = rowServer();
+    const stableStore = fakeStorage();
+    const debugStore = fakeStorage();
+    const stable = await app(stableStore, fetchImpl, STABLE);
+    await stable.signIn('owner', { pin: '1234' });
+    expect(stableStore.getItem('vantara.device.id')).toBe(`android:${ANDROID_SHARED}`);
+    const debug = await app(debugStore, fetchImpl, DEBUG);
+    await debug.signIn('owner', { pin: '1234' });
+    expect(debugStore.getItem('vantara.device.id')).toBe('android:fedcba9876543210');
+    expect(rows.size).toBe(2);
+    const again = await app(stableStore, fetchImpl, STABLE);
+    await again.signIn('owner');
+    expect(again.user?.userId).toBe('owner');
+  });
+
+  it('a debug install that already holds the shared id moves to its own id once; stable keeps the shared id', async () => {
+    const { rows, fetchImpl } = rowServer();
+    const debugStore = fakeStorage();
+    debugStore.setItem('vantara.device.id', `android:${ANDROID_SHARED}`);
+    debugStore.setItem('vantara.device.credential', 'debug-credential-0000000000000000001');
+    rows.set(`android:${ANDROID_SHARED}|owner`, 'stable-credential-000000000000000001');
+    const debug = await app(debugStore, fetchImpl, DEBUG);
+    await debug.signIn('owner', { pin: '1234' });
+    expect(debugStore.getItem('vantara.device.id')).toBe('android:fedcba9876543210');
+    expect(rows.get(`android:${ANDROID_SHARED}|owner`)).toBe('stable-credential-000000000000000001'); // Stable untouched
+    const stableStore = fakeStorage();
+    stableStore.setItem('vantara.device.id', `android:${ANDROID_SHARED}`);
+    stableStore.setItem('vantara.device.credential', 'stable-credential-000000000000000001');
+    const stable = await app(stableStore, fetchImpl, STABLE);
+    await stable.signIn('owner');
+    expect(stable.user?.userId).toBe('owner');
+    expect(stableStore.getItem('vantara.device.id')).toBe(`android:${ANDROID_SHARED}`);
+  });
+});

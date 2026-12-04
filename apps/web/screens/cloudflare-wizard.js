@@ -9,6 +9,7 @@
 
 import { isValidUsername, normalizeUsername, saveServer } from '../lib/residency.js';
 import { openAddAccount } from './add-account.js';
+import { clientVersionHeaders } from '../lib/config.js';
 
 export const WIZARD_DRAFT_KEY = 'vantara.wizard.draft.v1';
 
@@ -482,6 +483,7 @@ export async function runCloudflareWizard({
         res = await fetchImpl(`${draft.workerUrl}/v1/server/bootstrap`, {
           method: 'POST',
           headers: {
+            ...clientVersionHeaders(),
             'content-type': 'application/json',
             'x-vantara-bootstrap-secret': bootstrapSecret,
           },

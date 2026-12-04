@@ -145,6 +145,25 @@ export function forgetServerCredentials(serverId = null, url = null) {
   return Promise.all([store.write({ signedOut: true, savedAt: Date.now() }), store.clearDevice()]).then(() => true, () => false);
 }
 
+export const DEVICE_ID_KEY = 'vantara.device.id';
+let nativeIdentity = null;
+/**
+ * نسختان على جوال واحد (Stable و«VANTARA اختبار») موقّعتان بمفتاح واحد، فكان لهما معرّف جهاز واحد واعتمادان، والخادم
+ * يحفظ اعتمادًا واحدًا لكل (جهاز، حساب): كل نسخة تُسقط ثقة الأخرى. الأصلي يعطي النسخة غير الأساسية معرّفها الخاص
+ * ومعه المشترك (SystemUiPlugin.deviceId)؛ تثبيت قديم يحمل المشترك يُنقل إليه هنا. النسخة الأساسية لا يتغير معرّفها.
+ */
+export async function siblingSafeDeviceId(deviceId, plugin = globalThis.Capacitor?.Plugins?.SystemUi) {
+  if (!deviceId || typeof plugin?.deviceId !== 'function') return deviceId;
+  nativeIdentity ??= Promise.resolve().then(() => plugin.deviceId()).catch(() => null);
+  const native = await nativeIdentity;
+  const own = String(native?.identifier ?? '').trim().toLowerCase();
+  const shared = String(native?.shared ?? '').trim().toLowerCase();
+  if (!/^[0-9a-f]{16}$/.test(own) || !shared || own === shared || deviceId !== `android:${shared}`) return deviceId;
+  const next = `android:${own}`;
+  try { localStorage.setItem(DEVICE_ID_KEY, next); } catch { /* التخزين الاحتياطي يحمله (deviceProof) */ }
+  return next;
+}
+
 export function newDeviceCredential(bytes = 32) {
   const value = new Uint8Array(bytes);
   crypto.getRandomValues(value);

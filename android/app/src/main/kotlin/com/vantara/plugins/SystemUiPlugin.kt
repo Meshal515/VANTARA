@@ -1,6 +1,7 @@
 package com.vantara.plugins
 
 import android.provider.Settings
+import java.security.MessageDigest
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -20,6 +21,10 @@ import com.getcapacitor.annotation.CapacitorPlugin
  */
 @CapacitorPlugin(name = "SystemUi")
 class SystemUiPlugin : Plugin() {
+    private companion object {
+        const val STABLE_PACKAGE = "com.vantara.app"
+    }
+
 
     /**
      * حفظ ملف نصي أو مشاركته («إضافاتي»): WebView لا يتعامل مع تنزيل blob:، فيُكتب الملف في `cacheDir/exports`
@@ -103,8 +108,18 @@ class SystemUiPlugin : Plugin() {
         )?.trim()?.lowercase()
         if (identifier.isNullOrBlank()) return call.reject("android id unavailable")
 
+        // Stable وDebug موقّعتان بمفتاح واحد فيعطيهما أندرويد نفس ANDROID_ID، ولكل منهما تخزينه واعتماده. الخادم يحفظ
+        // اعتمادًا واحدًا لكل (جهاز، حساب)، فكانت كل نسخة تُسقط ثقة الأخرى. النسخة الأساسية تبقى على معرّفها، وغيرها
+        // يأخذ معرّفًا مشتقًا من اسم حزمته (ثابتًا بعد إعادة التثبيت)، ومعه المشترك ليُنقل التثبيت القديم مرة واحدة.
         val ret = JSObject()
-        ret.put("identifier", identifier)
+        val pkg = currentActivity.packageName
+        if (pkg == STABLE_PACKAGE) {
+            ret.put("identifier", identifier)
+        } else {
+            val digest = MessageDigest.getInstance("SHA-256").digest("$pkg:$identifier".toByteArray(Charsets.UTF_8))
+            ret.put("identifier", digest.joinToString("") { "%02x".format(it) }.take(16))
+            ret.put("shared", identifier)
+        }
         call.resolve(ret)
     }
 

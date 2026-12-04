@@ -139,6 +139,10 @@ function isEntryPathForLegacyUpdate(path: string, method: string): boolean {
   if (method === 'GET' && path === '/v1/accounts') return true;
   if (method === 'POST' && path === '/v1/session') return true;
   if (path.startsWith('/v1/device/')) return true;
+  // الانضمام إلى خادم: نسخ أُرسلت شاشة انضمامها بلا ترويسات النسخة (حتى 241) لا تُحبس خارج كل خادم. طلب لمرة.
+  if (method === 'GET' && path === '/v1/server/prejoin') return true;
+  if (method === 'POST' && (path === '/v1/membership/request' || path === '/v1/membership/cancel')) return true;
+  if (method === 'GET' && path === '/v1/membership/status') return true;
   return false;
 }
 

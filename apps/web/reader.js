@@ -10,6 +10,7 @@
  *
  * والشريط لا يغطي: عند ظهوره يُزاح المحتوى بـpadding بدل أن يُرسم فوقه.
  */
+import { clientVersionHeaders } from './lib/config.js';
 
 // إبهام يتحرك أقل من هذا = نقرة. أكثر = تمرير. مقاسة على شاشة جوال، لا مخترعة:
 // ‏10px أقل من ارتجاف الإصبع الطبيعي، و14 يبدأ يبتلع تمريرًا قصيرًا مقصودًا.
@@ -179,6 +180,7 @@ export function createPageLoader({
           const response = await fetchImpl(`${baseUrl}/v1/media/pages`, {
             method: 'POST',
             headers: {
+              ...clientVersionHeaders(),
               'Content-Type': 'application/json',
               ...(identity ? { authorization: identity } : {}),
             },

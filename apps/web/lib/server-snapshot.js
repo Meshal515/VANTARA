@@ -11,6 +11,7 @@
  */
 
 import { getSavedServer, listSavedServers, resolveServerMediaUrl, updateServerSnapshot } from './residency.js';
+import { clientVersionHeaders } from './config.js';
 
 export const SNAPSHOT_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -31,7 +32,7 @@ export function createServerSnapshotManager({
         `${server.url}/v1/membership/status?requestId=${encodeURIComponent(server.requestId)}`,
         {
           method: 'GET',
-          headers: { 'x-vantara-request-secret': server.requestSecret },
+          headers: { ...clientVersionHeaders(), 'x-vantara-request-secret': server.requestSecret },
         },
       );
       if (!response.ok) return { status: 'pending_error', httpStatus: response.status, server };
@@ -76,7 +77,7 @@ export function createServerSnapshotManager({
       return { status: 'fresh', server };
     }
 
-    const headers = {};
+    const headers = clientVersionHeaders();
     if (server.etag) headers['if-none-match'] = server.etag;
     const deviceId = getDeviceId();
     if (deviceId && server.memberToken) {
@@ -86,7 +87,7 @@ export function createServerSnapshotManager({
     try {
       const response = await fetchImpl(`${server.url}/v1/server/snapshot`, {
         method: 'GET',
-        headers,
+        headers, // clientVersionHeaders() أعلاه
       });
 
       if (response.status === 304) {
@@ -159,7 +160,7 @@ export function createServerSnapshotManager({
     try {
       const response = await fetchImpl(`${server.url}/v1/membership/cancel`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
         body: JSON.stringify({ requestId: server.requestId, requestSecret: server.requestSecret }),
       });
       if (response.ok) {

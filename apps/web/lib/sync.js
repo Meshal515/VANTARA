@@ -28,18 +28,11 @@ import {
 } from './queue.js';
 import { createAccountStore } from './account-store.js';
 import { accountWithIdentity } from './identity.js';
-import { appVersion, buildChannel } from './config.js';
+import { clientVersionHeaders } from './config.js';
+
+export { clientVersionHeaders };
 import { putLocalMedia } from './local-media.js';
 
-export function clientVersionHeaders() {
-  const desktop = globalThis.VantaraDesktop ?? null;
-  const version = desktop?.version || appVersion();
-  const channel = buildChannel() === 'debug' || desktop?.channel === 'debug' ? 'debug' : 'stable';
-  const platform = desktop ? 'windows' : (globalThis.Capacitor?.getPlatform?.() || 'web');
-  const out = { 'x-vantara-channel': channel, 'x-vantara-platform': platform };
-  if (version) out['x-vantara-version'] = String(version);
-  return out;
-}
 
 function dispatchUpgradeRequired(body) {
   try {
@@ -53,7 +46,7 @@ function dispatchUpgradeRequired(body) {
 }
 import { PROJECTIONS, projectQueue } from './optimistic.js';
 import { getSavedServer } from './residency.js';
-import { DEVICE_CREDENTIAL_KEY, abandonRotation, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
+import { DEVICE_CREDENTIAL_KEY, abandonRotation, siblingSafeDeviceId, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
 import { createSyncSession } from './sync/session.js';
 import { createSyncWrite } from './sync/write.js';
 import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
@@ -233,6 +226,11 @@ async function deviceProof(deviceIdProvider, sessionStore = null, serverId = nul
         try { localStorage.setItem(credentialKey, deviceCredential); } catch {}
       }
     }
+  }
+  // نسخة الاختبار على جوال فيه Stable: معرّفها الخاص لا المشترك (session-store.js)
+  if (deviceId) {
+    const separated = await siblingSafeDeviceId(deviceId);
+    if (separated !== deviceId) { deviceId = separated; if (sessionStore) sessionStore._deviceBackedUp = false; }
   }
   let created = false;
   let storageError = null;
@@ -643,7 +641,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   async function ensureCredentialMigrated(signal) {
     if (localMode || !baseUrl) return;
     const origin = originOf(baseUrl);
-    const deviceId = localStorage.getItem(DEVICE_ID_KEY);
+    const deviceId = await siblingSafeDeviceId(localStorage.getItem(DEVICE_ID_KEY));
     if (!deviceId) return;
     const plan = beginRotation(origin);
     if (!plan) return;
@@ -943,7 +941,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   async function pairDevice(pairingToken) {
     const response = await fetch(`${baseUrl}/v1/device/pair`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
       body: JSON.stringify({ pairingToken, ...(await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl)) }),
     });
     if (!response.ok) throw new Error(`pair_${response.status}`);
@@ -1085,7 +1083,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       // An absent account may also be PENDING_DELETE. The public list alone is
       // insufficient to assert permanent deletion or discard local writes.
       const probe = await fetch(`${baseUrl}/v1/pulse`, {
-        headers: { authorization: `Bearer ${checkedToken}` },
+        headers: { ...clientVersionHeaders(), authorization: `Bearer ${checkedToken}` },
         cache: 'no-store',
       });
       const result = await probe.json().catch(() => null);
