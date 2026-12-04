@@ -1154,12 +1154,18 @@ html[data-motion='off'] .v35 .dock {
   will-change: transform;
   backface-visibility: hidden;
 }
-/* مجهّزة قبل الاختيار: مبنية ومرسومة التخطيط لكن غير مرئية ولا تلمس */
-.v35 #home.layer-ready {
+/* مجهّزة قبل الاختيار: مبنية ومرسومة التخطيط لكن غير مرئية ولا تلمس.
+   M01 (نظام الحركة): القسم غير الظاهر لا يُرمى تخطيطه بـdisplay:none بل ينام بهندسة التجهيز نفسها
+   وcontent-visibility:hidden، فيحتفظ المتصفح بتخطيطه. كان كل فتح للمبدّل يعيد تخطيط قسمين كاملين في
+   إطاره الأول (120–190ms بمعالج جوال ×4)؛ النوم لا يغيّر شيئًا ظاهرًا (#home relative: صفر عنصر تحرك). */
+.v35 #home {
   position: relative;
 }
-.v35 #home > .home-view.layer-standby[hidden] {
+.v35 #home > .home-view[hidden] {
   display: block !important;
+}
+.v35 #home > .home-view[hidden]:not(.layer-standby) {
+  content-visibility: hidden;
 }
 .v35 #home.layering > .header {
   z-index: 40; 
@@ -1178,7 +1184,8 @@ html[data-motion='off'] .v35 .dock {
 }
  /* الترويسة فوق الطبقات المتحركة */
 
-.v35 #home > .home-view.layer-standby {
+.v35 #home > .home-view.layer-standby,
+.v35 #home > .home-view[hidden] {
   position: absolute;
   inset-inline: 0;
   top: 0;
