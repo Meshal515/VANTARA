@@ -210,3 +210,22 @@ describe('Glass in Stable (owner, 22 November): locked "under development"; Debu
     expect(glassChosen({ material: 'current' }, false)).toBe(false);
   });
 });
+
+describe('approved neutral navigation shell', () => {
+  it('defaults to OLED, respects explicit false, and never tints chrome with a section colour', async () => {
+    const { applyShellAppearance, shellOLED, sectionNavColor } = await import('./appearance.js');
+    const storage = memory();
+    expect(shellOLED(storage)).toBe(true);
+    writeAppearance({ accent: { anime: 'emerald' }, pureBlack: false }, storage);
+    expect(shellOLED(storage)).toBe(false);
+    const root = node(), home = node();
+    const look = readAppearance(storage);
+    applyShellAppearance([root], shellOLED(storage));
+    applyAppearance('anime', [home], look);
+    expect(root.props.get('--accent')).toBe('#ffffff');
+    expect(root.props.get('--bg')).toBe('#101010');
+    expect(home.props.get('--accent')).toBe('#22966a');
+    expect(sectionNavColor('anime', look)).toBe('#22966a');
+    expect(sectionNavColor('cinema', look)).toBe('#c1121f');
+  });
+});

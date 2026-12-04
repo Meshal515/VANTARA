@@ -688,3 +688,16 @@ describe('split floating navigation', () => {
     expect(dock.isOpen()).toBe(false);
   });
 });
+
+describe('approved navigation markup', () => {
+  it('has the four real routes and three colored section glyphs, in reference order', async () => {
+    const { SHELL_HTML } = await import('./markup.js');
+    const { document: doc } = parseHTML(SHELL_HTML);
+    const bar = doc.querySelector('#bottomNav');
+    expect(bar.classList.contains('brand-dock')).toBe(true);
+    expect([...bar.querySelectorAll('.nav')].map(n=>n.dataset.page)).toEqual(['home','search','library','profile']);
+    expect([...bar.querySelectorAll('.dock-opt')].map(n=>n.dataset.arg)).toEqual(['anime','manga','cinema']);
+    expect(bar.querySelectorAll('.dock-section-icon svg path').length).toBe(3);
+    expect(doc.querySelector('#drawerFooter')).not.toBeNull();
+  });
+});

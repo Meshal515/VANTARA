@@ -4309,3 +4309,100 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
   display: block;
 }
 
+
+/* Approved dark-only navigation — docs/brand/navbar and sidebar, 2026-12-04.
+ * The section views keep their own palette and layout. */
+.v35 .drawer {
+  background: #0a0a0a; border-color: #171717;
+  padding-inline: 14px; gap: 8px;
+}
+.v35 .drawer-brand { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 2px 6px 4px; }
+.v35 .drawer-brand .rail-logo { position: relative; display: grid; place-items: center; width: 32px; height: 40px; flex: none; padding: 0; background: transparent; border: 0; }
+.v35 .drawer-brand .rail-mark { width: 30px; height: 30px; background: #fff; mask: url('/icons/logo-mark.png') center / contain no-repeat; -webkit-mask: url('/icons/logo-mark.png') center / contain no-repeat; }
+.v35 .drawer-brand .rail-panel { display: none; }
+.v35 .drawer-brand .drawer-wordmark { flex: 1; min-width: 0; text-align: right; }
+.v35 .drawer-wordmark-svg { display: block; width: min(100%, 116px); height: auto; }
+.v35 .drawer-brand .drawer-mobile-close { width: 36px; height: 36px; color: #8a8a8a; }
+.v35 .drawer-brand .rail-toggle { display: none; }
+.v35 .drawer .drawer-head { padding: 4px 0; border: 0; }
+.v35 .drawer .drawer-me { background: none !important; box-shadow: none; margin: 0; padding: 8px !important; }
+.v35 .drawer .drawer-me:hover { background: #141414 !important; }
+.v35 .drawer .drawer-me img, .v35 .drawer .drawer-me .avatar-letter { box-shadow: none; background: #f2f2f2; color: #0a0a0a; }
+.v35 .drawer .drawer-account-switch { color: #858585; flex: none; }
+.v35 .drawer .drawer-version { display: none; }
+.v35 .drawer-footer { border-top: 1px solid #171717; padding-top: 6px; flex: none; }
+.v35 .drawer .drawer-group { padding: 4px 0; }
+.v35 .drawer .drawer-group + .drawer-group { border: 0; }
+.v35 .drawer .drawer-item { min-height: 40px; color: #a3a3a3; gap: 12px; font-size: 14.5px; font-weight: 500; border-radius: 12px; }
+.v35 .drawer .drawer-item .icon { width: 20px; height: 20px; color: inherit; }
+.v35 .drawer .drawer-item.active { background: #1a1a1a; color: #fff; font-weight: 600; }
+.v35 .drawer .drawer-item.active::before { content: none; }
+.v35 .drawer .drawer-item:hover { background: #141414; color: #fff; }
+.v35 .drawer .drawer-item .badge { background: #f2f2f2; color: #0a0a0a; height: 18px; min-width: 18px; }
+.v35 .drawer .drawer-label { color: #767676; font-weight: 600; font-size: 12px; margin: 8px 12px 4px; }
+.v35 .drawer .drawer-sections { display: flex; align-items: center; justify-content: space-between; gap: 0; padding: 0 0 8px; }
+.v35 .drawer .drawer-section { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 40px; padding: 0 4px; background: none; box-shadow: none; color: #707070; border-radius: 10px; overflow: visible; transition: color .25s, font-size .3s cubic-bezier(.22,1,.36,1); }
+.v35 .drawer .drawer-section b { color: inherit; font: 600 15px 'Vantara Sans', system-ui, sans-serif; margin: 0; letter-spacing: 0; white-space: nowrap; }
+.v35 .drawer .drawer-section svg { flex: none; width: 20px; height: 20px; color: inherit; transition: color .25s, width .3s cubic-bezier(.22,1,.36,1), height .3s cubic-bezier(.22,1,.36,1), transform .16s; }
+.v35 .drawer .drawer-section[aria-checked='true'] { color: var(--tone); background: none; box-shadow: none; }
+.v35 .drawer .drawer-section[aria-checked='true'] b { font-size: 18px; font-weight: 700; }
+.v35 .drawer .drawer-section[aria-checked='true'] svg { width: 24px; height: 24px; }
+.v35 .drawer .drawer-section:not([aria-checked='true']):hover svg { color: var(--tone); }
+.v35 .drawer .drawer-section:active { transform: none; }
+.v35 .drawer .drawer-section:active svg { transform: scale(.86); }
+.v35 .drawer .drawer-section.section-pop svg { animation: brand-section-pop .52s cubic-bezier(.3,1.6,.5,1); }
+@keyframes brand-section-pop { 0% { transform: scale(.78) rotate(-8deg); } 55% { transform: scale(1.14) rotate(3deg); } 100% { transform: none; } }
+.v35 .dock.brand-dock {
+  height: 72px; bottom: calc(18px + var(--safe-bottom)); width: min(calc(100% - 28px), 420px);
+  gap: 0; padding: 0 6px; border-radius: 36px; background: #181818; border: 1px solid rgba(255,255,255,.07);
+  box-shadow: 0 18px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  opacity: 1; transition: height .42s cubic-bezier(.2,.8,.2,1), bottom .42s cubic-bezier(.2,.8,.2,1), border-radius .42s cubic-bezier(.2,.8,.2,1);
+}
+.v35 .dock.brand-dock.d-compact { height: 54px; bottom: calc(12px + var(--safe-bottom)); border-radius: 27px; opacity: 1; }
+.v35 .brand-dock .dock-cap { flex: 2 1 0; border-radius: 30px; background: none; box-shadow: none; overflow: hidden; transition: flex .42s cubic-bezier(.2,.8,.2,1); }
+.v35 .brand-dock .dock-cap--switch { flex: 1 1 0; }
+.v35 .brand-dock.open .dock-cap { flex: 1 1 0; }
+.v35 .brand-dock .cap-body { align-items: center; }
+.v35 .brand-dock .nav { min-width: 0; height: 60px; border-radius: 30px; color: #8b8b8b; }
+.v35 .brand-dock .nav.active { color: #fff; }
+.v35 .brand-dock:not(.open):not(.scrubbing) .nav.active, .v35 .brand-dock.scrubbing .nav.near { background: #2b2b2b; }
+.v35 .brand-dock .cap-ind, .v35 .brand-dock .dock-ind { visibility: hidden; }
+.v35 .brand-dock .nav-pill { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.v35 .dock.brand-dock .nav .icon, .v35 .dock.brand-dock .nav .dock-local-avatar {
+  position: static; margin: 0; width: 24px; height: 24px; flex: none;
+}
+.v35 .dock.brand-dock .nav .dock-local-avatar { width: 26px; height: 26px; box-shadow: 0 0 0 1.5px #6b6b6b; }
+.v35 .dock.brand-dock .nav.active .dock-local-avatar { box-shadow: 0 0 0 1.5px #fff; }
+.v35 .dock.brand-dock .nav-label {
+  display: block; position: static; font-size: 10px; line-height: 14px; font-weight: 600; color: inherit;
+  opacity: 1; transform: none; max-height: 18px; overflow: hidden;
+  transition: opacity .25s ease, max-height .42s cubic-bezier(.2,.8,.2,1), transform .42s cubic-bezier(.2,.8,.2,1);
+}
+.v35 .dock.brand-dock.d-compact .nav { height: 44px; border-radius: 22px; }
+.v35 .dock.brand-dock.d-compact .nav-pill { gap: 0; }
+.v35 .dock.brand-dock.d-compact .nav-label { opacity: 0; max-height: 0; transform: translateY(4px); }
+.v35 .brand-dock .dock-switch { flex-direction: column; gap: 6px; }
+.v35 .brand-dock .dock-section-glyphs { display: grid; place-items: center; width: 42px; height: 34px; }
+.v35 .brand-dock .dock-section-icon { color: var(--tone); display: grid; place-items: center; }
+.v35 .brand-dock .dock-section-icon[hidden] { display: none; }
+.v35 .brand-dock .dock-section-lines { display: flex; gap: 3px; transition: opacity .25s, max-height .42s; max-height: 4px; }
+.v35 .brand-dock .dock-sq { width: 6px; height: 3px; border: 0; border-radius: 2px; background: #4a4a4a; }
+.v35 .brand-dock .dock-sq.current { width: 14px; background: var(--tone); }
+.v35 .brand-dock.d-compact .dock-switch { gap: 0; }
+.v35 .brand-dock.d-compact .dock-section-lines { opacity: 0; max-height: 0; }
+.v35 .brand-dock .dock-opt { inset: 5px 3px; border-radius: 30px; background: none; box-shadow: none; }
+.v35 .brand-dock .dock-opt.current { background: #2b2b2b; box-shadow: none; }
+.v35 .brand-dock .dock-opt-label { display: flex; align-items: center; gap: 8px; color: var(--tone); }
+.v35 .brand-dock .dock-opt-label small { font-size: 14px; font-weight: 700; color: #9a9a9a; }
+.v35 .brand-dock .dock-opt.current .dock-opt-label small { color: #fff; }
+.v35 .dock.brand-dock.open { height: 72px; }
+.v35[data-content='unified'] .dock.brand-dock { background: #181818; border-radius: 36px; }
+.v35[data-content='unified'] .dock.brand-dock .dock-cap--switch { flex: 0 0 0; }
+.v35[data-content='unified'] .dock.brand-dock .dock-cap--nav { flex: 1 1 0; }
+@media (max-width: 1023px) {
+  .v35 .drawer .drawer-item { min-height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v35 .dock.brand-dock, .v35 .brand-dock *, .v35 .drawer .drawer-section, .v35 .drawer .drawer-section svg { transition: none !important; animation: none !important; }
+}
+html[data-motion='off'] .v35 .dock.brand-dock, html[data-motion='off'] .v35 .brand-dock *, html[data-motion='off'] .v35 .drawer .drawer-section, html[data-motion='off'] .v35 .drawer .drawer-section svg { transition: none !important; animation: none !important; }

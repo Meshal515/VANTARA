@@ -11,13 +11,12 @@ import { sourceWorkModel } from '../../addons/work-view.js';
 import { glyph } from '../icons.js';
 import { mangaSourceTier, resetSources } from '../works.js';
 import engine from '../../lib/extension-engine.js';
-import { SECTIONS } from '../sections.js';
 import { repositories as animeRepositories, withPhaseDeadline } from '../../lib/anime-engine.js';
 import { adultManga } from '../../lib/adult-filter.js';
 import { roomInitial } from '../social-kit.js';
 import { legacyUpdatesAllowed } from '../../lib/update-engine.js';
 import { playbackHealth } from '../../lib/source-report.js';
-import { ACCENTS, accentOf } from '../appearance.js';
+import { sectionNavColor } from '../appearance.js';
 
 export function createDrawerNav(ctx) {
   const { applySection, avatarNode, closeDrawer, confirmSwitchAccount, deps, drawerGroups, el, goBack, mediaUrl, mountImage, navTo, openNativeAddonSource, openProfile, openRoom, openSocial, openWork, selectSection, sheetItem, showPage, sync, syncLocalBottomNav, toast } = ctx;
@@ -27,14 +26,16 @@ export function createDrawerNav(ctx) {
 
   const unreadNotifications = () => sync.rows('notifications', (r) => r.user_id === ctx.me() && !r.read).length;
 
+  let pendingSection = null;
   function buildDrawer() {
+    const scroll = ctx.q('drawerContent');
+    const scrollTop = scroll.scrollTop;
     const profile = sync.rows('profiles', (p) => p.user_id === ctx.me())[0];
     const who = ctx.q('drawerMe');
     const name = profile?.display_name || sync.user?.displayName || sync.user?.username || 'حسابي';
     const texts = el('div');
-    texts.append(el('strong', null, name), el('small', null, 'ملفّك الشخصي'));
-    who.replaceChildren(avatarNode({ avatarKey: profile?.avatar_key, displayName: name }), texts);
-    who.insertAdjacentHTML('beforeend', glyph('chevron'));
+    texts.append(el('strong', null, 'حسابي'), el('small', null, 'ملفّك الشخصي'));
+    who.replaceChildren(avatarNode({ avatarKey: profile?.avatar_key ?? sync.user?.avatarKey, displayName: name }, 36), texts);
     who.setAttribute('aria-label', `ملفّك: ${name}`);
     ctx.q('drawerVersion').textContent = deps.version ? `VANTARA ${deps.version}` : 'VANTARA';
 
@@ -49,7 +50,7 @@ export function createDrawerNav(ctx) {
     const sections = el('div', 'drawer-sections');
     sections.setAttribute('role', 'radiogroup');
     sections.setAttribute('aria-label', 'أقسام VANTARA');
-    for (const id of ['manga', 'anime', 'cinema']) {
+    for (const id of ['anime', 'manga', 'cinema']) {
       const b = el('button', `drawer-section drawer-section--${id}`);
       b.type = 'button';
       b.dataset.arg = id;
@@ -58,20 +59,23 @@ export function createDrawerNav(ctx) {
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(ctx.root.dataset.section === id));
       // لون كل خانة = لون قسمها كما اختاره المستخدم في المظهر (أنمي أحمر؟ خانته حمراء)
-      b.style.setProperty('--tone', accentOf(id) ?? ACCENTS.find((c) => c.id === id)?.hex ?? '#8f5cff');
-      const word = el('b', null, SECTIONS[id]?.word ?? id.toUpperCase());
-      word.dir = 'ltr';
-      b.append(word);
+      b.style.setProperty('--tone', sectionNavColor(id));
+      b.setAttribute('aria-label', b.title);
+      b.innerHTML = glyph(id, { size: 20, solid: true });
+      b.append(el('b', null, b.title));
+      if (pendingSection === id && ctx.root.dataset.section === id) {
+        b.classList.add('section-pop');
+        pendingSection = null;
+      }
       b.onclick = () => {
-        closeDrawer();
-        selectSection(b.dataset.arg);
+        if (ctx.root.dataset.section === id) return;
+        pendingSection = id;
+        selectSection(id);
       };
       sections.append(b);
     }
     const laterLabel = (ctx.root.dataset.section ?? 'manga') === 'manga' ? 'أقرأ لاحقًا' : 'شاهد لاحقًا';
-    ctx.q('drawerContent').replaceChildren(
-      sections,
-      ...groups.map(([label, items]) => {
+    const renderedGroups = groups.map(([label, items]) => {
         const g = el('div', 'drawer-group');
         if (label) g.append(el('div', 'drawer-label', label));
         for (const [text, key, ic] of items) {
@@ -90,7 +94,7 @@ export function createDrawerNav(ctx) {
             } else pic.textContent = roomInitial(roomName);
             b.append(pic, el('span', null, roomName));
           } else {
-            b.innerHTML = glyph(ic);
+            b.innerHTML = glyph(key === 'downloads' ? 'download' : ic, { solid: true });
             b.append(el('span', null, key === 'later' ? laterLabel : text));
           }
           b.title = b.textContent;
@@ -103,15 +107,22 @@ export function createDrawerNav(ctx) {
           g.append(b);
         }
         return g;
-      }),
-    );
+      });
+    const footer = renderedGroups.pop();
+    if (footer) {
+      // Account switch remains an independent, accessible footer action.
+      footer.lastElementChild?.remove();
+      ctx.q('drawerFooter').replaceChildren(footer);
+    }
+    scroll.replaceChildren(sections, ...renderedGroups);
+    scroll.scrollTop = scrollTop;
   }
 
   // ‹2› stateful statements in between stay in shell.js
   // الشاشة العريضة (كمبيوتر، آيباد بالعرض): القائمة نفسها شريط ثابت بجانب
   // المحتوى بدل الشريط السفلي، فتُرسم مع كل تنقّل ليبقى «أنت هنا» صحيحًا
   function paintRail() {
-    if (ctx.railReady && ctx.wideScreen?.matches) buildDrawer();
+    if (ctx.railReady && (ctx.wideScreen?.matches || ctx.q('drawerBackdrop')?.classList.contains('open'))) buildDrawer();
   }
 
   // مطويّ: أيقونات وشعار فقط. يُحفظ على الجهاز كاختيار شخصي

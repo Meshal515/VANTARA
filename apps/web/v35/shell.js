@@ -87,7 +87,7 @@ import { bridgeConfig, clearBridge, setBridge, testBridge } from '../pwa/platfor
 import { parsePassport, restorePassport, summary as backupSummary } from '../lib/backup.js';
 import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
-import { applyAppearance, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
+import { applyAppearance, applyShellAppearance, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
 import { appearanceFeature, CATEGORIES, categoryOf, renderAppearancePane } from './settings-center.js';
 import { collectItems, loadIdentity, unifiedFeed } from './unified-home.js';
 import { createUnifiedView } from './unified-view.js';
@@ -2657,7 +2657,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const request = ++pageMotionRequest;
     // المؤشر يُقاس ويتحرك قبل أي كتابة في الصفحات: القياس بعدها كان يفرض تخطيطًا ثانيًا للصفحة كلها
     // (56ms على جوال متوسط في المقياس) قبل أن تبدأ حركة الشريط، فيتقطّع الشريط مع كل انتقال
-    const dockFirst = from !== id && accountSecuritySection().MAIN_PAGES.includes(from) && accountSecuritySection().MAIN_PAGES.includes(id) && !q('bottomNav').hidden;
+    const dockPage = p => accountSecuritySection().MAIN_PAGES.includes(p) || p === 'search' || (p === 'profile' && root.dataset.ownProfile === 'true');
+    const dockFirst = from !== id && dockPage(from) && dockPage(id) && !q('bottomNav').hidden;
     if (dockFirst) dockCtl?.activate(id);
     const outgoing = from !== id && !sectionSwitch && !unifiedHandoff ? q(from) : null;
     finishPageMotion();
@@ -2670,19 +2671,19 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (unifiedRestore) veil(q(id));
     root.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === id));
     const nav = q('bottomNav');
-    if (accountSecuritySection().MAIN_PAGES.includes(id)) {
+    if (dockPage(id)) {
       const entering = nav.hidden && from !== id;
       nav.hidden = false;
       if (entering) dockIn(nav);
     } else if (!nav.hidden && !nav.inert) {
-      dockOut(nav, { onComplete: () => { if (!accountSecuritySection().MAIN_PAGES.includes(currentPage())) nav.hidden = true; } });
+      dockOut(nav, { onComplete: () => { if (!dockPage(currentPage())) nav.hidden = true; } });
     }
     playDockMotion();
-    if (!accountSecuritySection().MAIN_PAGES.includes(id)) dockCtl?.close({ focus: false, instant: true });
+    if (!dockPage(id)) dockCtl?.close({ focus: false, instant: true });
     if (id !== 'home') layers?.finish();
     dockCtl?.repaint();
     root.querySelectorAll('.nav').forEach((n) => {
-      const on = n.dataset.page === id;
+      const on = n.dataset.page === (id === 'discover' ? 'search' : id);
       n.classList.toggle('active', on);
       if (on) n.setAttribute('aria-current', 'page');
       else n.removeAttribute('aria-current');
@@ -2785,18 +2786,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
   }
   function syncLocalBottomNav(profile = null, name = '') {
-    if (!sync.localMode) return;
-    const btn = q('bottomNav')?.querySelector?.('[data-arg="majlis"]');
+    const btn = q('bottomNav')?.querySelector?.('[data-arg="profile"]');
     if (!btn) return;
     const prof = profile ?? sync.rows('profiles', (p) => p.user_id === me())[0];
     const displayName = name || prof?.display_name || sync.user?.displayName || 'حسابي';
     const rawAvatar = prof?.avatar_key || sync.user?.avatarKey || null;
-    const avatarSrc = resolveServerMediaUrl(rawAvatar);
-    btn.setAttribute('aria-label', displayName);
+    const avatarSrc = resolveServerMediaUrl(rawAvatar, sync.baseUrl);
+    btn.setAttribute('aria-label', 'حسابي: ' + displayName);
     btn.title = displayName;
     const pill = btn.querySelector('.nav-pill') ?? btn;
     const navLabel = btn.querySelector('.nav-label');
-    if (navLabel) navLabel.textContent = displayName;
+    if (navLabel) navLabel.textContent = 'حسابي';
     let pic = pill.querySelector('.dock-local-avatar');
     if (!pic) {
       const svg = pill.querySelector('svg');
@@ -2818,6 +2818,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
   }
   function navTo(id) {
+    if (id === 'search') return openSearch();
+    if (id === 'profile') return openProfile(me());
     if (sync.localMode && (id === 'majlis' || id === 'friends' || id === 'notifications')) {
       return openProfile(me());
     }
@@ -4670,12 +4672,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // أثناء الانتقال يتبدّل الاسم مع الحركة (createCrossfade)، لا قبلها
     if (!keepLabel || !layers?.moving) q('brandSectionName').textContent = root.dataset.content === 'unified' ? 'ALL' : s.word;
     // لون القسم المختار (أو المصمّم) وصبغة خلفيته على الجذر و<html> معًا
-    const black = applyAppearance(root.dataset.content === 'unified' ? 'unified' : s.id, [root, document.documentElement]);
+    const black = applyShellAppearance([root, document.documentElement]);
     // المادة: «الحالي» بلا أي سمة، وGlass سمة على <html> بمستوى الجهاز (glass.js). الشريط ينشئ عدسته أو يزيلها
     syncGlass({ doc: document });
     dockCtl?.refreshMaterial?.();
     // وكل صفحة قسم بلونها هي (المصمّم أو ما اختاره المستخدم لها)، لا بلون القسم الحالي
     for (const [section, home] of Object.entries(sectionSwitcherSection().HOMES)) { const view = q(home); if (view) applyAppearance(section, [view]); }
+    if (q('allHome')) applyAppearance('unified', [q('allHome')]);
     // الأوراق والنوافذ بنغمة قسم (data-tone) تلبس اللون المختار أيضًا، لا الأزرق أو الأحمر المصمّم
     let toneTag = document.getElementById('look-tones');
     if (!toneTag) {
@@ -5133,6 +5136,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   let editor = null;
   // ‹6› shell/experience.js: declarations that were here moved with the section above
   function openProfile(userId = me()) {
+    root.dataset.ownProfile = String(userId === me());
     showPage('profile');
     void profile.show(userId);
   }

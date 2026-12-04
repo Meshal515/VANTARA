@@ -801,3 +801,27 @@
   object-position: right top;
 }
 
+
+/* Reference rail: identical order in both layouts, controls pinned below the scroller. */
+@media (max-width: 1023px) {
+  .v35 .drawer .drawer-brand { display: flex; }
+  .v35 .drawer .rail-logo { pointer-events: none; }
+}
+@media (min-width: 1024px) {
+  .v35:not(.rail-collapsed) { --rail-w: 292px; }
+  .v35 .drawer .drawer-brand { order: 0; padding: 2px 4px 8px; }
+  .v35 .drawer .drawer-brand .rail-toggle { display: grid; }
+  .v35 .drawer .drawer-brand .drawer-mobile-close { display: none; }
+  .v35 .drawer .drawer-scroll { order: 1; }
+  .v35 .drawer .drawer-footer { order: 2; }
+  .v35 .drawer .drawer-head { order: 3; }
+  .v35.rail-collapsed .drawer .drawer-sections { flex-direction: column; gap: 2px; }
+  .v35.rail-collapsed .drawer .drawer-section { width: 48px; min-height: 44px; justify-content: center; }
+  .v35.rail-collapsed .drawer .drawer-section::before { content: none; }
+  .v35.rail-collapsed .drawer .drawer-section svg { display: block; }
+  .v35.rail-collapsed .drawer .drawer-section b { display: none; }
+  .v35.rail-collapsed .drawer .drawer-account-switch { display: none; }
+  .v35.rail-collapsed .drawer .rail-logo:hover .rail-panel { display: grid; }
+  .v35.rail-collapsed .drawer .drawer-brand .rail-toggle { display: none; }
+  .v35.rail-collapsed .drawer .drawer-item .badge { min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0; }
+}

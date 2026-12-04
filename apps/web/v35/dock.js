@@ -1,5 +1,5 @@
 import { createGlassLens } from './glass-lens.js';
-import { liveAccent } from './appearance.js';
+import { liveAccent, sectionNavColor } from './appearance.js';
 /**
  * الشريط العائم: أربع وجهات ومبدّل الأقسام في قلبه، وانتقال الأقسام كطبقات.
  *
@@ -627,6 +627,8 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
   const caps = [...bar.querySelectorAll('.dock-cap--nav')];
   const opts = [...bar.querySelectorAll('.dock-opt')];
   const squares = [...sw.querySelectorAll('.dock-sq')];
+  const sectionIcons = [...sw.querySelectorAll('.dock-section-icon')];
+  const brandDock = bar.classList.contains('brand-dock');
   const navs = [...bar.querySelectorAll('.dock-cap--nav .nav')];
   const capOf = (page) => caps.find((c) => c.querySelector(`.nav[data-page="${page}"]`)) ?? null;
   // توحيد المحتوى: الشريط سطح واحد متصل، ومؤشر واحد على مستواه ينزلق بين الوجهات الأربع
@@ -643,7 +645,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
   let open = false, section = current, dragged = 0, activePage = null;
   // Glass (خيار المظهر): العدسة السائلة (v9) ترسم التحديد وتستقبل اللمس بدل الدائرة. الحالة والتنقل هنا كما هما.
   let lens = null;
-  const glassOn = () => bar.ownerDocument?.documentElement?.dataset?.material === 'glass';
+  const glassOn = () => !brandDock && bar.ownerDocument?.documentElement?.dataset?.material === 'glass';
   const indState = new Map(); // cap → { x, anims, path, start }
 
   const anim = (el, keys, opts) => (typeof el?.animate === 'function' ? el.animate(keys, opts) : null);
@@ -829,7 +831,15 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       o.setAttribute('aria-checked', String(on));
       o.classList.toggle('current', on);
     }
-    for (const s of squares) s.classList.toggle('current', s.dataset.arg === section);
+    for (const s of squares) {
+      s.classList.toggle('current', s.dataset.arg === section);
+      if (brandDock) s.style.setProperty('--tone', sectionNavColor(s.dataset.arg));
+    }
+    for (const icon of sectionIcons) {
+      icon.hidden = icon.dataset.arg !== section;
+      icon.style.setProperty('--tone', sectionNavColor(icon.dataset.arg));
+    }
+    if (brandDock) for (const o of opts) o.style.setProperty('--tone', sectionNavColor(o.dataset.arg));
     bar.dataset.section = section;
     sw.setAttribute('aria-label', `القسم الحالي: ${AR_NAMES[section] ?? section}. بدّل القسم`);
   };
@@ -837,14 +847,20 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
   const switchFrame = (e) => {
     const out = new Map();
     for (const o of opts) {
+      if (brandDock) {
+        const order = ['anime', 'manga', 'cinema'].indexOf(o.dataset.arg);
+        const p = clamp((e - order * .095) / (1 - order * .095));
+        out.set(o, { opacity: p.toFixed(3), transform: `translateY(${(6 * (1-p)).toFixed(2)}px) scale(${(.9+.1*p).toFixed(4)})` });
+        continue;
+      }
       const dir = { manga: -1, anime: 0, cinema: 1 }[o.dataset.arg] ?? 0; // -1 تأتي من اليسار
       const x = dir === 0 ? 0 : dir * (1 - e) * 100;
       out.set(o, dir === 0
         ? { opacity: e.toFixed(3), transform: `scale(${(0.92 + 0.08 * e).toFixed(4)})` }
         : { opacity: Math.min(1, e * 1.6).toFixed(3), transform: `translate3d(${x.toFixed(2)}%,0,0)` });
     }
-    for (const c of caps) out.set(c.querySelector('.cap-body'), { opacity: (1 - e).toFixed(3), transform: `scale(${(1 - 0.06 * e).toFixed(4)})` });
-    out.set(sw, { opacity: (1 - e).toFixed(3), transform: `scale(${(1 - 0.2 * e).toFixed(4)})` });
+    for (const c of caps) out.set(c.querySelector('.cap-body'), { opacity: (1 - e).toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.06) * e).toFixed(4)})` });
+    out.set(sw, { opacity: (1 - e).toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.2) * e).toFixed(4)})` });
     out.set(scrim, { opacity: e.toFixed(3) });
     return out;
   };
@@ -875,7 +891,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       frameAt: (k) => ((switchP = k), switchFrame(k)),
       e0: from,
       e1: to,
-      duration: still() ? 0 : (to ? 340 : 260) * span,
+      duration: still() ? 0 : (brandDock ? (to ? 420 : 280) : (to ? 340 : 260)) * span,
       ease: to ? easeOut : easeInOut,
       easing: to ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.4, 0, 0.2, 1)',
       done,
@@ -1125,6 +1141,12 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     },
     /** الوجهة المختارة تغيّرت: المؤشر ينزلق داخل الكبسولة أو ينتقل بينها انكماشًا وكبرًا. */
     activate(page) {
+      if (brandDock && page === 'discover') page = 'search';
+      if (brandDock) for (const n of navs) {
+        n.classList.toggle('active', n.dataset.page === page);
+        if (n.dataset.page === page) n.setAttribute('aria-current', 'page');
+        else n.removeAttribute('aria-current');
+      }
       if (!lens) settle();
       const visible = !bar.hidden && bar.getBoundingClientRect().width > 0;
       if (!visible) {

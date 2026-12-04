@@ -10,7 +10,7 @@ import { glassDockLayers } from '../page-motion.js';
 import { legacyUpdatesAllowed } from '../../lib/update-engine.js';
 import { latestGroups } from '../updates-view.js';
 import { resolveServerMediaUrl, updateLocalAccount } from '../../lib/residency.js';
-import { applyAppearance } from '../appearance.js';
+import { applyShellAppearance } from '../appearance.js';
 import { experienceView, readStructure } from '../experience.js';
 
 export function createExperience(ctx) {
@@ -53,7 +53,7 @@ export function createExperience(ctx) {
     if (unified) ctx.root.dataset.content = 'unified';
     else delete ctx.root.dataset.content;
     if (unified && !was) ctx.dockCtl?.close({ focus: false, instant: true });
-    if (unified !== was) applyAppearance(unified ? 'unified' : (ctx.root.dataset.section ?? 'manga'), [ctx.root, document.documentElement]);
+    if (unified !== was) applyShellAppearance([ctx.root, document.documentElement]);
     // دمج الكبسولات أو فصلها: يُشغَّل أول ما يظهر الشريط (التبديل يتم من الإعدادات والشريط مخفي هناك)
     // لا عند فتح التطبيق: فقط حين يبدّل المستخدم
     if (unified !== was && experienceApplied) { dockMotion = unified ? 'dock-merge' : 'dock-split'; playDockMotion(); }

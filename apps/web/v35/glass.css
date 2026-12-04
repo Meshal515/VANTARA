@@ -671,3 +671,14 @@ html[data-material='glass'] .v35 .aw-tools .aw-tool:active {
 @media (prefers-reduced-motion: reduce) {
   html[data-material='glass'] .v35 :is(.header .icon-btn, .page-top .icon-btn, .aw-bar > .icon-btn, .cn-detail-bar > .icon-btn, .cn-season-btn, .cn-filter-btn, .mc-icon, .mc-act, .an-pick-back, .rd-tl-btn, .aw-menu-dot, .ss-addon-btn):active { scale: 1; }
 }
+
+/* The approved mobile navigation is opaque even when other surfaces use Glass. */
+html[data-material='glass'] .v35 .dock.brand-dock { background: #181818; transform: translateX(-50%); }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-cap { background: none; box-shadow: none; overflow: hidden; }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-cap::before,
+html[data-material='glass'] .v35 .dock.brand-dock .dock-cap::after { content: none; }
+html[data-material='glass'] .v35 .dock.brand-dock .nav .nav-pill,
+html[data-material='glass'] .v35 .dock.brand-dock .dock-sq { visibility: visible; }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-opt { background: none; box-shadow: none; }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-opt.current { background: #2b2b2b; }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-opt-label { filter: none; }

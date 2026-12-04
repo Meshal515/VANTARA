@@ -255,6 +255,32 @@ export function accentOf(section, a = readAppearance()) {
   return ACCENTS.find((c) => c.id === id)?.hex ?? null;
 }
 
+// Navigation identity is independent of the content palette; explicit user accents win.
+export function sectionNavColor(section, a = readAppearance()) {
+  return accentOf(section, a) ?? ACCENTS.find(c => c.id === section)?.hex ?? '#e6e6ec';
+}
+
+// The shell is OLED unless the user explicitly saved false. Keep the legacy content palette intact.
+export function shellOLED(storage = globalThis.localStorage) {
+  try { return JSON.parse(readPreference(KEY, storage) ?? 'null')?.pureBlack !== false; }
+  catch { return true; }
+}
+
+export function applyShellAppearance(nodes, pureBlack = shellOLED()) {
+  const vars = {
+    '--brand': '#ffffff', '--accent': '#ffffff', '--on-accent': '#0a0a0a',
+    '--accent-press': '#d4d4d4', '--accent-text': '#f2f2f2',
+    '--accent-soft': 'rgba(255,255,255,.10)', '--accent-line': 'rgba(255,255,255,.30)',
+    'accent-color': '#ffffff', 'caret-color': '#ffffff',
+    '--bg': pureBlack ? '#000000' : '#101010', '--bg-raised': pureBlack ? '#0a0a0a' : '#161616',
+    '--surface-1': '#181818', '--surface-2': '#222222', '--surface-3': '#2b2b2b',
+    '--line': 'rgba(255,255,255,.065)', '--line-strong': 'rgba(255,255,255,.12)',
+    '--text-1': '#f3f3f3', '--text-2': '#b8b8b8', '--text-3': '#858585', '--text-4': '#646464',
+  };
+  for (const node of nodes) if (node?.style) for (const [k,v] of Object.entries(vars)) node.style.setProperty(k,v);
+  return vars['--bg'];
+}
+
 const VARS = ['--brand', '--on-accent', '--accent', '--accent-press', '--accent-text', '--accent-soft', '--accent-line', 'accent-color', 'caret-color', '--bg', '--bg-raised', '--surface-1', '--surface-2', '--surface-3', '--line', '--line-strong'];
 
 /** نسبة تباين WCAG بين لونين hex. */
