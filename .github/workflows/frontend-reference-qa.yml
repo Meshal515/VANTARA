@@ -101,6 +101,9 @@ jobs:
             assert.equal(d.log.errors.length,0,JSON.stringify(d.log.errors));
           } catch(e) { await d.page.screenshot({path:out+'/desktop-failure.png'}); console.error(JSON.stringify(d.log)); throw e; } finally {await d.close();}
           JS
+      - name: Shell digest and repository invariants
+        if: always()
+        run: pnpm test:safety
       - name: Scope guard
         if: always()
         run: node tools/repository-compat/scope-guard.mjs
