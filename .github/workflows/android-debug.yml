@@ -325,7 +325,7 @@ jobs:
             'format':2,'channel':'debug','versionName':os.environ['NAME'],
             'versionCode':int(os.environ['CODE']),'native':os.environ['NATIVE'],
             'minimumSupportedVersionCode':int(os.environ['CODE']),
-            'changelog':['إصدار تجريبي من VANTARA مع الإضافات V7 وتحسينات VANTARA ZERO'],
+            'changelog':['قيد التجريب: تحديثات Debug للمشغّل والواجهة وسلاسة شريط التنقّل. لم تُقَس 120fps على هاتف فعلي.'],
             'apk':{
               'url':'https://github.com/Meshal515/VANTARA/releases/download/debug-channel/VANTARA-debug.apk',
               'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),
@@ -355,6 +355,12 @@ jobs:
             dist/VANTARA-debug.apk dist/VANTARA-debug.apk.sha256
           gh release upload debug-channel --repo "$GITHUB_REPOSITORY" --clobber \
             dist/vantara-debug-update.json
+          printf '%s\n' '## قيد التجريب' '' \
+            'يتضمن تعديلات المشغّل والواجهة الموجودة في فرع Debug وإصلاح تلاشي أسماء شريط التنقل وتصغيره.' \
+            'لا يشمل Stable. لم تُقَس 120fps على هاتف فعلي.' '' \
+            "المصدر: https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA" \
+            "سجل البناء: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > dist/debug-release-notes.md
+          gh release edit debug-channel --repo "$GITHUB_REPOSITORY" --notes-file dist/debug-release-notes.md
           gh release view debug-channel --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq '.isPrerelease'
           echo '### VANTARA Debug channel' >> "$GITHUB_STEP_SUMMARY"
           echo "APK: https://github.com/$GITHUB_REPOSITORY/releases/download/debug-channel/VANTARA-debug.apk" >> "$GITHUB_STEP_SUMMARY"
