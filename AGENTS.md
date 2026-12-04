@@ -36,7 +36,7 @@ Task-to-area routing: [docs/agent/ROUTING.md](docs/agent/ROUTING.md). UI tasks: 
 1. Confirm branch, SHA and a clean tree. Pick one area from the map.
 2. Trace entry → owner → boundary → side effect with exact symbols. Reproduce with a focused test where feasible.
 3. Smallest complete root-cause fix. Check neighbouring contracts and negative cases.
-4. Run focused tests, then the gates the policy requires: `pnpm test:safety` (includes the map check), `pnpm test:web`; UI/motion changes also run the Playwright gates (`VANTARA_PLAYWRIGHT_MODULE=/path/playwright/index.mjs NO_WEBGL=1`). Chromium results do not prove Android WebView behavior: say so.
+4. Run focused tests, then the gates the policy requires: `pnpm test:safety`, `pnpm test:web` and `pnpm test:map` (the map check; it needs dependencies installed, so CI runs it inside `pnpm test`); UI/motion changes also run the Playwright gates (`VANTARA_PLAYWRIGHT_MODULE=/path/playwright/index.mjs NO_WEBGL=1`). Chromium results do not prove Android WebView behavior: say so.
 5. Report in Arabic: cause with file:line, changed files, tests and results, what was not verified. No full-file dumps.
 6. On long tasks keep a compact checkpoint (SHA, goal, evidence, paths, decisions, next step) instead of rediscovering.
 

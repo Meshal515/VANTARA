@@ -9,8 +9,9 @@
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test && pnpm test:web",
-    "test:safety": "node --test tools/repository-safety.test.mjs && node tools/agent/map.mjs --check",
+    "test": "pnpm -r test && pnpm test:web && pnpm test:map",
+    "test:safety": "node --test tools/repository-safety.test.mjs",
+    "test:map": "node tools/agent/map.mjs --check",
     "lint": "pnpm -r --if-present lint",
     "migrate": "pnpm --filter @vantara/db migrate",
     "dev": "pnpm --filter @vantara/api dev",
