@@ -30,6 +30,7 @@ Task-to-area routing: [docs/agent/ROUTING.md](docs/agent/ROUTING.md). UI tasks: 
 - Reproduce the real state before fixing: the device's stored keys, the server rows, both builds on one phone, an old version's leftovers. A test of an imagined state proves nothing.
 - Every fix ships with a test that fails on the old code and passes on the new; run both and say so. Never change a test to make it pass; if behaviour changed on purpose, say what and why in the commit.
 - Chromium and unit tests do not prove Android WebView or a real device. Say what was not verified.
+- **Every APK change extends the Android emulator journeys in the same push (owner rule, 4 Dec 2026).** `.github/workflows/runtime-android.yml` runs the real APK in the real Android WebView on GitHub's emulator. A change to what the APK does (screens, sync, sign-in, covers, player, native code) adds or updates the emulator journey that proves it, measured as the user sees it (on screen, in time). No APK change is complete, and none goes to Stable, without its emulator journey passing.
 
 ## Root causes already found (do not rediscover)
 | Symptom | Root cause | Fixed in |
