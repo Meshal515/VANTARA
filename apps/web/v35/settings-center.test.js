@@ -53,27 +53,38 @@ describe('مركز الإعدادات', () => {
     }
   });
 
+  // التصميم المعتمد (4 ديسمبر 2026): «بطاقات الأعمال» تبويب لكل قسم وتحته أنماطه كلها، والضغط يختار فورًا (لا ورقة)
   it('المظهر بالترتيب: البطاقات ثم الألوان ثم الخلفية ثم أنماط العرض، وكلها بلقطات حقيقية', () => {
     const { body } = mount(memory());
     expect([...body.querySelectorAll('.settings-title')].map((n) => n.textContent)).toEqual(['بطاقات الأعمال', 'ألوان الأقسام', 'الخلفية', 'المادة', 'أنماط العرض والتكامل']);
-    const tiles = [...body.querySelectorAll('.look-tiles')];
-    // المانجا ثم الأنمي ثم السينما
-    expect([...tiles[0].querySelectorAll('.look-tile-text strong')].map((n) => n.textContent)).toEqual(['المانجا', 'الأنمي', 'السينما']);
-    expect(tiles[0].querySelector('img').getAttribute('src')).toBe('/v35/looks/work-manga-page-phone.webp');
-    // السينما صارت بأنماط: بلاطتها تُفتح كالقسمين الآخرين
-    expect(tiles[0].querySelectorAll('.look-tile')[2].hasAttribute('disabled')).toBe(false);
-    expect(tiles[1].querySelector('img').getAttribute('src')).toBe('/v35/looks/home-manga-phone.webp');
-    expect(tiles[0].querySelector('source').getAttribute('srcset')).toBe('/v35/looks/work-manga-page-pc.webp');
+    // التبويبات: المانجا ثم الأنمي ثم السينما، والمانجا مفتوحة أولًا
+    const tabs = [...body.querySelectorAll('.look-section')];
+    expect(tabs.map((t) => t.dataset.arg)).toEqual(['manga', 'anime', 'cinema']);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    const tiles = () => [...body.querySelectorAll('.look-tiles')];
+    expect(tiles()[0].querySelectorAll('.look-tile')).toHaveLength(5);
+    expect(tiles()[0].querySelector('img').getAttribute('src')).toBe('/v35/looks/work-manga-page-phone.webp');
+    expect(tiles()[0].querySelector('source').getAttribute('srcset')).toBe('/v35/looks/work-manga-page-pc.webp');
+    expect(tiles()[1].querySelector('img').getAttribute('src')).toBe('/v35/looks/home-manga-phone.webp');
+    // السينما صارت بأنماط: تبويبها يعرض أنماطًا قابلة للاختيار، والتبويب يتبدّل في مكانه
+    tabs[2].onclick();
+    expect(tabs[2].getAttribute('aria-selected')).toBe('true');
+    expect(tiles()[0].querySelector('img').getAttribute('src')).toMatch(/^\/v35\/looks\/work-cinema-/);
+    expect(tiles()[0].querySelector('.look-tile').hasAttribute('disabled')).toBe(false);
+    tabs[0].onclick();
   });
 
   it('اختيار نمط المانجا يُحفظ لها وحدها، ولا يمسّ نمط الأنمي', () => {
     const storage = memory({ 'vantara.appearance.v1': JSON.stringify({ style: { anime: 'card' }, accent: {}, pureBlack: false }) });
     const { body, sheets } = mount(storage);
-    body.querySelector('.look-tiles .look-tile').onclick();
-    const options = sheets[0].querySelectorAll('.look-tile');
-    expect(options).toHaveLength(5);
-    options[3].onclick();
+    body.querySelector('.look-section[data-arg="manga"]').onclick();
+    const options = body.querySelectorAll('.look-tiles .look-tile');
+    expect(options.length).toBeGreaterThanOrEqual(5);
+    body.querySelectorAll('.look-tiles')[0].querySelectorAll('.look-tile')[3].onclick();
+    expect(sheets).toHaveLength(0);
     expect(readAppearance(storage).style).toEqual({ anime: 'card', manga: 'resume' });
+    // المختار بعد الحفظ يظهر مضغوطًا
+    expect(body.querySelectorAll('.look-tiles')[0].querySelectorAll('.look-tile')[3].getAttribute('aria-pressed')).toBe('true');
   });
 
   it('«توحيد المحتوى» و«النمط الموحد» خياران منفصلان (توحيد الشاشات محذوف)، ويعملان مباشرة بلا شرط', () => {

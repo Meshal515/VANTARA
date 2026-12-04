@@ -651,7 +651,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `cinema.css` ~2.2kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js
 - `cinema.js` ~1.4kL — exports: HERO_FULL_BLEED, routeSourceLabel, routeSelectable, routePending, routeDisplayName, playKey, runtimeAr, remainingAr +11 — tests: cinema-continue-menu.test.js, cinema-home-layout.test.js, cinema-looks.test.js, cinema-picker-lifecycle.test.js +4
 - `collapse-hero.js` ~200L — بطل صفحة العمل وهو ينطوي مع التمرير (الأنمي والسينما). — exports: collapseProgress, heroFrame, lerp, rangeProgress, flingHoldRisk, bindCollapsingHero — tests: collapse-hero.test.js, depth.test.js
-- `core.css` ~4.5kL — VANTARA — أساس الواجهة. — tests: cinema-home-layout.test.js, sheet-lifecycle.test.js
+- `core.css` ~4.6kL — VANTARA — أساس الواجهة. — tests: cinema-home-layout.test.js, sheet-lifecycle.test.js
 - `covers.js` ~150L — الأغلفة: من أين تُجلب، وأين تُحفظ. — exports: coverCandidates, coverPreview, cachedCover, forgetCover, PATIENT_BUDGET_MS, nativeCover, _inflightCovers, knownCover +3 — tests: covers.test.js
 - `depth.js` ~200L — العمق مع التمرير — ملف واحد لكل الأنماط في كل الأقسام (قرار المالك، 12 نوفمبر). — exports: DEPTH_SPECS, DESKTOP_DEPTH_SPECS, DESKTOP_DEPTH_QUERY, depthSpecOf, layerValue, depthMotion, lookMotion, mountDepth — tests: depth.test.js, manga-depth.test.js
 - `desktop-browse.css` ~350L — التصفح على الكمبيوتر (ويندوز والمتصفح بالماوس): شبكات عمودية بدل الشرائط الأفقية.
@@ -661,7 +661,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `downloads.js` ~1.1kL — «التحميلات»: مكتبة ما احتفظت به على جهازك، وطابور ما يُنزَّل الآن. — exports: createDownloadsUI — tests: downloads.test.js
 - `emoji.js` ~20L — كل الرموز لزرّ «+» في شريط التفاعل، مرتّبةً في أقسام. — exports: EMOJI_GROUPS
 - `episode-marks.js` ~200L — تعليم الحلقات كمشاهَدة — منطق واحد للأنمي والسينما، بلا شكل بيانات جديد. — exports: cinemaEpisodeKey, cinemaLocalKey, MARK_MODES, selectEpisodes, applyLocalMarks, changedKeys, syncOps, seenFrom +1 — tests: episode-marks.test.js
-- `experience.css` ~750L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ─────
+- `experience.css` ~800L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ─────
 - `experience.js` ~90L — نظام إعدادات التجربة المركزي: تطبيق واحد بطبقات منفصلة، لا ثلاث نسخ منه. — exports: SECTION_ORDER, MODES, defaultStructure, normalizeStructure, modeOf, readStructure, writeStructure, setUnifyContent +1 — tests: experience.test.js, library-model.test.js, settings-center.test.js, storage-quota.test.js
 - `feed-snapshot.js` ~30L — A feed keeps its entry snapshot; background data waits for user refresh. — exports: createFeedSnapshot, acceptSearchResults — tests: feed-snapshot.test.js
 - `frame-viewer.js` ~150L — عارض الفريم — الصفحات التي أرسلها صديقك وحدها، بترتيبه. — exports: openFrameViewer

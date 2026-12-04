@@ -27,7 +27,7 @@ export function collectionSpec({ kind, genre = null, title = null, now = new Dat
   const { season, year } = seasonOf(now);
   switch (kind) {
     case 'trending':
-      return { kind, title: title ?? 'الرائج الآن', sub: 'ما يشاهده الناس هذا الأسبوع', filters: { sort: 'trending' } };
+      return { kind, title: title ?? 'الرائج الآن', sub: null, filters: { sort: 'trending' } };
     case 'season':
       return { kind, title: title ?? 'Top 10', sub: `الأشهر في موسم ${SEASON_AR[season]} ${year}`, filters: { season, year, sort: 'popularity' } };
     case 'popular':

@@ -3,7 +3,7 @@
  * الصفحات نفسه). الخيارات القديمة كلها باقية بمفاتيحها؛ هنا ترتيبها فقط، و«المظهر والتخصيص» كاملة.
  */
 
-import { ACCENTS, BRAND_DEFAULT, glassAvailable, preferenceSaved, readAppearance, shellOLED, stylesOf, workStyleOf } from './appearance.js';
+import { ACCENTS, BRAND_DEFAULT, glassAvailable, preferenceSaved, readAppearance, sectionNavColor, shellOLED, stylesOf, workStyleOf } from './appearance.js';
 import { modeOf, readStructure, SECTION_ORDER, setUnifyContent, writeStructure } from './experience.js';
 import { homePreview, previewPicture, workPreview } from './look-previews.js';
 
@@ -65,6 +65,9 @@ export function appearanceFeature({ el, glyph }, run, storage) {
  * @param {{ el: Function, glyph: Function, openSheet: Function, closeSheet: Function, toast: Function,
  *   patchAppearance: Function, apply: Function, rerender: Function, storage?: Storage }} ctx
  */
+/** تبويب القسم المفتوح في «بطاقات الأعمال»: يبقى بين إعادات الرسم في الجلسة نفسها. */
+let lookSection = null;
+
 export function renderAppearancePane(body, ctx) {
   const { el, glyph, openSheet, closeSheet } = ctx;
   const doc = body.ownerDocument ?? globalThis.document;
@@ -114,43 +117,48 @@ export function renderAppearancePane(body, ctx) {
   };
   const tiles = (cls = '') => el('div', `look-tiles${cls ? ` ${cls}` : ''}`);
 
-  // ── بطاقات الأعمال: نمط صفحة العمل لكل قسم، مستقل عن غيره ──
+  // ── بطاقات الأعمال (التصميم المعتمد): تبويب لكل قسم، وتحته كل أنماط صفحة العمل لذلك القسم.
+  // الضغط على نمط يختاره فورًا لقسمه وحده؛ المختار بحلقة بيضاء. التبويب يتبدّل في مكانه بلا إعادة رسم الصفحة ──
   head('CARDS', 'بطاقات الأعمال', 'تصميم صفحة العمل لكل قسم على حدة.');
-  const cards = tiles();
-  for (const section of ['manga', 'anime', 'cinema']) {
+  const SECTIONS_ORDER = ['manga', 'anime', 'cinema'];
+  if (!SECTIONS_ORDER.includes(lookSection)) lookSection = SECTIONS_ORDER.includes(ctx.section) ? ctx.section : 'manga';
+  const picker = el('div', 'look-picker');
+  const tabsRow = el('div', 'look-sections');
+  tabsRow.setAttribute('role', 'tablist');
+  const cards = tiles('look-tiles--styles');
+  const paintStyles = () => {
+    const section = lookSection;
     const list = stylesOf(section);
-    const current = list.find((s) => s.id === workStyleOf(section, look)) ?? list[0];
-    const soon = list.length === 1 && current.soon;
-    cards.append(tile({
-      pathOf: (vp) => workPreview(section, current.id, vp),
-      alt: `صفحة عمل ${SECTION_NAMES[section]}: ${current.name}`,
-      title: SECTION_NAMES[section],
-      sub: soon ? 'قريبًا' : current.name,
-      disabled: soon,
-      badge: soon ? 'قريبًا' : null,
-      onClick: () => openSheet((sheet) => {
-        sheet.append(el('h3', null, `صفحة عمل ${SECTION_NAMES[section]}`));
-        const grid = el('div', 'look-options');
-        for (const s of list) {
-          const on = s.id === current.id;
-          const opt = tile({
-            pathOf: (vp) => workPreview(section, s.id, vp),
-            alt: `${s.name}: ${s.note}`,
-            title: s.name,
-            sub: s.note,
-            pressed: on,
-            onClick: () => {
-              closeSheet();
-              if (!on) saveLook((a) => ({ style: { ...a.style, [section]: s.id } }));
-            },
-          });
-          grid.append(opt);
-        }
-        sheet.append(grid);
-      }),
+    const currentId = (list.find((s) => s.id === workStyleOf(section, look)) ?? list[0]).id;
+    cards.replaceChildren(...list.map((s) => {
+      const on = s.id === currentId;
+      return tile({
+        pathOf: (vp) => workPreview(section, s.id, vp),
+        alt: `صفحة عمل ${SECTION_NAMES[section]}: ${s.name}`,
+        title: s.name,
+        sub: s.soon ? 'قريبًا' : s.note,
+        pressed: on,
+        disabled: Boolean(s.soon),
+        badge: s.soon ? 'قريبًا' : null,
+        onClick: () => { if (!on) saveLook((a) => ({ style: { ...a.style, [section]: s.id } })); },
+      });
     }));
+    for (const t of tabsRow.children) t.setAttribute('aria-selected', String(t.dataset.arg === section));
+  };
+  for (const section of SECTIONS_ORDER) {
+    const t = el('button', 'look-section');
+    t.type = 'button';
+    t.dataset.arg = section;
+    t.setAttribute('role', 'tab');
+    t.style.setProperty('--tone', sectionNavColor(section));
+    t.innerHTML = glyph(section, { size: 22, solid: true });
+    t.append(el('b', null, SECTION_NAMES[section]));
+    t.onclick = () => { if (lookSection !== section) { lookSection = section; paintStyles(); } };
+    tabsRow.append(t);
   }
-  body.append(cards);
+  paintStyles();
+  picker.append(tabsRow, cards);
+  body.append(picker);
 
   // ── ألوان الأقسام: لقطة رئيسية كل قسم، ولونه المختار ──
   head('COLORS', 'ألوان الأقسام', 'اللون يظهر في الأزرار والتحديد ومؤشر التنقل؛ أسطح الشريط تبقى فحمية.');

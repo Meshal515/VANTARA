@@ -4072,3 +4072,18 @@ html[data-motion='off'] .v35 .aw-hero.aw-wait .aw-bg::before { animation: none; 
 .v35 .an-hc-left, .v35 .an-hc-left.done { color: #f2f2f2; }
 .v35 .an-hc-info .an-hc-when { position: static; font-size: 13px; color: #b3b3b3; background: none; padding: 0; }
 .v35 .an-hc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* «الكل» بالهوية الجديدة (قرار المالك): العنوان كبير بلا شرح تحته، بمحاذاة عناوين الصفحات،
+ * والتبويب المختار أبيض وأكبر بلا خط تحته (مثل أقسام مكتبتي). الحجم بـscale على الـGPU */
+.v35 .ac-top { gap: 4px; padding-inline: 10px 16px; min-height: calc(68px + var(--safe-top)); }
+.v35 .ac-titles h1 { font-size: 26px; font-weight: 800; line-height: 1.25; color: #fff; }
+.v35 .ac-tabs { gap: 22px; align-items: center; min-height: 40px; }
+.v35 .ac-tab { padding: 6px 0; font-size: 18px; font-weight: 700; color: #6f6f6f; scale: .84; transition: color .25s ease, scale .36s cubic-bezier(.22, 1, .36, 1); }
+.v35 .ac-tab::after { content: none; }
+.v35 .ac-tab.active { color: #fff; scale: 1; }
+@media (min-width: 1024px) {
+  .v35 .ac-titles h1 { font-size: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { .v35 .ac-tab { transition: none; } }
+/* ذيل الحروف النازلة (ج، ع، ي) لا يُقص: مساحة تحت السطر داخل صندوق العنوان المقصوص للنقاط «…» */
+.v35 .ac-titles h1 { line-height: 1.5; padding-block: 2px 6px; margin-block: -2px -6px; }

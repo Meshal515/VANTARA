@@ -4506,3 +4506,47 @@ html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-moti
 .v35 .drawer .drawer-section[aria-checked='true'] b { font-size: 18px; font-weight: 700; scale: .84; transform-origin: center; transition: scale .36s cubic-bezier(.22, 1, .36, 1); }
 .v35 .drawer .drawer-section[aria-checked='true'] b { scale: 1; }
 .v35 .drawer .drawer-section { gap: 2px; }
+
+/* ───── إدارة الخادم وأوراقه بهوية VANTARA الجديدة (قرار المالك: صقل واجهات «نيون») ─────
+ * أبيض وأسود صلب، بطاقات #0f0f0f بلا خطوط ولا حلقات ملوّنة ولا كلمات لاتينية فوق العناوين. السلوك كما هو. */
+.v35 .vs-eyebrow { display: none; }
+.v35 .vs-head { gap: 6px; margin-bottom: 4px; }
+.v35 .vs-head h2, .v35 .vs-head h3, .v35 .vs-head strong { font-size: 22px; font-weight: 800; color: #fff; }
+.v35 .vs-head p, .v35 .vs-head small { color: #8a8a8a; font-size: 14px; }
+.v35 .vs-section { border-top: 0; padding-top: 18px; }
+.v35 .vs-section-title { font-size: 13px; font-weight: 600; color: #7a7a7a; }
+.v35 .vs-badge { background: #161616; box-shadow: none; color: #bdbdbd; }
+.v35 .vs-badge--ok { background: #161616; box-shadow: none; color: #f2f2f2; }
+/* بطاقة هوية الخادم في صفحة «إدارة الخادم» */
+.v35 #settingsPaneBody > .vs-sheet,
+.v35 .settings-wide-content > .vs-sheet { margin-top: 10px; padding: 20px 16px 16px; border-radius: 20px; background: #0f0f0f; gap: 18px; }
+.v35 .vs-avatar-row { gap: 16px; }
+.v35 .vs-avatar-pick { width: 76px; height: 76px; overflow: visible; background: #1c1c1c; box-shadow: none; font-size: 30px; font-weight: 800; }
+.v35 .vs-avatar-pick img { border-radius: 50%; }
+.v35 .vs-avatar-ch { transform: none; }
+.v35 .vs-avatar-cam { inset: auto auto -2px -2px; width: 28px; height: 28px; border-radius: 50%; background: #f2f2f2; color: #0a0a0a; box-shadow: 0 0 0 3px #0f0f0f; }
+.v35 .vs-avatar-cam .icon { width: 15px; height: 15px; }
+.v35 .vs-avatar-fields { gap: 8px; }
+.v35 .vs-avatar-fields .field-label { font-size: 13px; font-weight: 600; color: #8a8a8a; }
+.v35 .vs-field-input { min-height: 50px; border-radius: 14px; background: #181818; box-shadow: none; font-size: 16px; font-weight: 600; }
+.v35 .vs-field-input:focus { box-shadow: inset 0 0 0 1.5px #f2f2f2; }
+.v35 .vs-seg { padding: 4px; border-radius: 16px; background: #181818; box-shadow: none; }
+.v35 .vs-seg button { min-height: 42px; border-radius: 12px; color: #8a8a8a; font-size: 14px; font-weight: 700; }
+.v35 .vs-seg button[aria-pressed='true'] { background: #f2f2f2; color: #0a0a0a; box-shadow: none; }
+.v35 #settingsPaneBody > .vs-sheet .btn-primary,
+.v35 .settings-wide-content > .vs-sheet .btn-primary { min-height: 50px; border-radius: 25px; background: #f2f2f2; color: #0a0a0a; font-size: 15px; font-weight: 800; box-shadow: none; }
+/* القوائم والأزرار داخل أوراق الخادم (الدعوات، الأعضاء، الطلبات، لوحة المالك) */
+.v35 .vs-list { border-radius: 18px; background: #0f0f0f; overflow: hidden; }
+.v35 .vs-row { min-height: 62px; padding: 10px 16px; }
+.v35 .vs-row + .vs-row::before { inset-inline: 16px; background: #1a1a1a; }
+.v35 .vs-row > .icon { width: 22px; height: 22px; color: #f2f2f2; }
+.v35 .vs-row-copy strong { font-size: 15.5px; font-weight: 700; color: #fff; }
+.v35 .vs-row-copy small { font-size: 13px; color: #8a8a8a; }
+.v35 button.vs-row:active { opacity: 1; background: #161616; }
+.v35 .vs-pill-btn { min-height: 36px; padding: 0 16px; background: #1c1c1c; box-shadow: none; color: #f2f2f2; font-size: 13.5px; }
+.v35 .vs-pill-btn--primary { background: #f2f2f2; color: #0a0a0a; }
+.v35 .vs-pill-btn--danger { background: rgba(255, 107, 107, .12); color: #ff6b6b; }
+.v35 .vs-code-card { padding: 16px; border-radius: 16px; background: #0f0f0f; box-shadow: none; }
+.v35 .vs-code-card code { font-size: 15px; color: #fff; }
+.v35 .vs-empty { color: #7a7a7a; font-size: 14px; padding: 22px 4px; }
+.v35 .vs-admin-head { border-bottom: 0; padding-bottom: 14px; }
