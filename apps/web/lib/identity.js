@@ -34,16 +34,13 @@ const IDENTITIES = [
 
 /**
  * Danger Zone is a local-device maintenance tool, not a server admin API.
- * Limit it to the single configured owner identity AND the owner badge issued
- * by the sync worker. Fail closed if the owner row has not been hydrated yet.
- * Names and editable profile fields never grant this permission.
+ * The same rule on every server: the active account holds the owner badge that
+ * only the server writes. Fail closed if the owner row has not been hydrated yet.
+ * Names, editable profile fields and built-in identities never grant it.
  */
 export function canManageDangerZone(sync) {
   if (!sync?.user?.userId || sync.locked || typeof sync.rows !== 'function') return false;
   const activeId = sync.user.userId;
-  const isPersonalServer = Boolean(sync.serverId && sync.serverId !== 'ngm-main');
-  if (!isPersonalServer && activeId !== IDENTITIES[0].userId) return false;
-  if (isPersonalServer && IDENTITIES.slice(1).some((i) => i.userId === activeId)) return false;
   return sync.rows('accounts', (row) =>
     row.user_id === activeId && row.badge === 'owner' &&
     row.lifecycle !== 'DELETED' && row.lifecycle !== 'PENDING_DELETE').length === 1;

@@ -211,3 +211,38 @@ describe('server avatar stored as a bare media hash', () => {
     expect(resolveServerMediaUrl(hash, null)).toBe(hash);
   });
 });
+
+describe('التطبيق يأتي بلا خادم، والأجهزة القديمة تبقى على خادمها', () => {
+  const memory = (entries = []) => {
+    const map = new Map(entries);
+    return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+  };
+  const boot = async (storage) => {
+    globalThis.localStorage = storage;
+    const { runMigrations } = await import('./migrations.js');
+    const { endpoints, syncConfigured } = await import('./config.js');
+    runMigrations({ storage });
+    return { sync: endpoints().sync, configured: syncConfigured() };
+  };
+  const ORIGINAL = 'https://vantara-sync.ngm-309.workers.dev';
+
+  it('تثبيت جديد: لا خادم، فتظهر شاشة الترحيب لا خادم أحد', async () => {
+    expect(await boot(memory())).toEqual({ sync: '', configured: false });
+  });
+
+  it('جوال استعمل الخادم الأصلي يوم كان افتراضيًا يبقى عليه بعد التحديث', async () => {
+    const legacy = memory([['vantara.token', 't'], ['vantara.user', JSON.stringify({ userId: 'u1' })]]);
+    expect(await boot(legacy)).toEqual({ sync: ORIGINAL, configured: true });
+    const viaSavedList = memory([['vantara.servers.v1', JSON.stringify([{ id: 'ngm-main', url: ORIGINAL }])]]);
+    expect((await boot(viaSavedList)).sync).toBe(ORIGINAL);
+  });
+
+  it('جهاز اختار خادمًا لا يُمس، والترحيل لا يتكرر', async () => {
+    const chosen = memory([['vantara.token', 't'], ['vantara.endpoints', JSON.stringify({ sync: 'https://friends.example.test' })]]);
+    expect((await boot(chosen)).sync).toBe('https://friends.example.test');
+    const once = memory([['vantara.token', 't']]);
+    await boot(once);
+    once.setItem('vantara.endpoints', JSON.stringify({ sync: 'https://later.example.test' }));
+    expect((await boot(once)).sync).toBe('https://later.example.test');
+  });
+});

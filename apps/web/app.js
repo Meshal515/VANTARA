@@ -105,9 +105,9 @@ const el = (tag, className, text) => {
 };
 
 const root = $('#root');
-const config = endpoints();
-// البيانات المحلية تُرحَّل لنسخة هذا الإصدار قبل أن يقرأها أي شيء
+// البيانات المحلية تُرحَّل لنسخة هذا الإصدار قبل أن يقرأها أي شيء (ومنها عنوان خادم الأجهزة القديمة)
 runMigrations();
+const config = endpoints();
 // نسخة الاختبار تنتقل إلى معرّف جهازها الخاص قبل أي طلب (session-store.js: siblingSafeDeviceId)
 void siblingSafeDeviceId(localStorage.getItem('vantara.device.id')).catch(() => {});
 

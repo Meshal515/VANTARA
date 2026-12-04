@@ -25,7 +25,7 @@ export const RELEASE = Object.freeze({
    * نسخة مخطط البيانات المحلية (localStorage/IndexedDB). رفعها يعني ترحيلًا
    * في `lib/migrations.js` يعمل قبل أن تقرأ الواجهة أي بيانات.
    */
-  schemaVersion: 1,
+  schemaVersion: 2,
 
   /** أقدم نسخة ما زالت تتكلم مع الخادم والبيانات بلا كسر. */
   minimumSupported: Object.freeze({ apk: '0.0.1', web: '0.1.0' }),

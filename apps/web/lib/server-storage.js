@@ -7,6 +7,8 @@
  * هذا الملف وحده يعرف تلك المفاتيح القديمة؛ يُحذف تبنّيها في مرحلة «الانكماش» بعد إثباته على الأجهزة.
  */
 export const LEGACY_SERVER_ID = 'ngm-main';
+/** عنوان الخادم الأصلي، كان افتراضيًا في التطبيق. لا يُستعمل إلا لتبنّي أجهزة استعملته قبل أن يُحفظ عنوانه. */
+export const LEGACY_SERVER_URL = 'https://vantara-sync.ngm-309.workers.dev';
 
 /** معرّف الخادم الفعلي: الغائب (نسخ قديمة) هو الخادم الأصلي. */
 export const serverIdOf = (serverId) => serverId || LEGACY_SERVER_ID;
@@ -143,6 +145,24 @@ export async function adoptLegacyAccount({ storage, accountStore, serverId, owne
 export function forgetLegacyPinGrant(storage, serverId) {
   if (!isLegacy(serverId)) return;
   try { storage.removeItem(LEGACY.pinGrant); } catch { /* لا شيء */ }
+}
+
+/**
+ * التطبيق يأتي بلا خادم. جهاز استعمل الخادم الأصلي يوم كان عنوانه افتراضيًا لم يحفظ العنوان (`overrideKey` فارغ):
+ * يُحفظ له مرة، فيبقى على خادمه. جهاز جديد أو اختار خادمًا (العنوان محفوظ) لا يُمس.
+ */
+export function adoptLegacyEndpoint(storage, overrideKey) {
+  let override = {};
+  try { override = JSON.parse(storage.getItem(overrideKey) ?? '{}') ?? {}; } catch { override = {}; }
+  if (override.sync) return false;
+  const has = (key) => { try { return storage.getItem(key) !== null; } catch { return false; } };
+  const saved = readJsonFrom(storage, 'vantara.servers.v1');
+  const used = [LEGACY.session, `${LEGACY.session}:${LEGACY_SERVER_ID}`, LEGACY.token, LEGACY.user,
+    'vantara.device.credential', `vantara.device.credential:${LEGACY_SERVER_ID}`].some(has)
+    || (Array.isArray(saved) && saved.some((server) => server?.id === LEGACY_SERVER_ID));
+  if (!used) return false;
+  storage.setItem(overrideKey, JSON.stringify({ ...override, sync: LEGACY_SERVER_URL }));
+  return true;
 }
 
 /** الخروج من الخادم الأصلي يمحو بقايا جلسته القديمة (الرمز والمستخدم والمنحة) فلا تعود في إصدار قديم. */
