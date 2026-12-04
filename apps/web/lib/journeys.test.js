@@ -120,6 +120,16 @@ function phoneApp(native) {
       catch (error) { return error?.code ?? error?.message ?? 'error'; }
       finally { sync.dispose(); }
     },
+    /** يفتح التطبيق ويدخل الحساب ثم يشغّل `fn(sync, modules)` على جلسة حية. */
+    async withSession(server, serverId, userId, pin, fn) {
+      const m = await modules(server);
+      const sync = m.sync.createSync({ baseUrl: BASE, serverId });
+      live.push(sync);
+      try {
+        await sync.signIn(userId, pin ? { pin } : {});
+        return await fn(sync, { backup: await import('./backup.js') });
+      } finally { sync.dispose(); }
+    },
     deviceId: () => storage.getItem('vantara.device.id'),
   };
 }
@@ -177,6 +187,36 @@ describe('real journeys against the real server', () => {
     const after = await app.checkPending(server, saved.id);
     expect(after.membershipStatus).toBe('ACTIVE');
     expect(await app.signIn(server, saved.id, userId, '2468')).toBeNull();
+    expect(server.refused).toEqual([]);
+  });
+
+  it('a Passport restored through the real server keeps its original dates, judges every write, and shows names for works outside the library', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'passport_member');
+    const app = phoneApp({ identifier: ANDROID_ID });
+    const serverId = await returnToAccount(server, app, userId);
+    const day = 86_400_000;
+    const t0 = Date.now() - 50 * day;
+    const passport = {
+      format: 'vantara.passport', version: 1, report: { dropped: {} }, extensions: null,
+      data: {
+        library: [{ seriesRef: 'ext:solo', title: 'سولو', coverUrl: 'https://img.example/s.jpg', sourceId: 'src#1', addedAt: t0 }],
+        collections: [], completions: [], ratings: [], marks: [], settings: {},
+        progress: [{ chapterKey: 'ext:other#n:3', seriesRef: 'ext:other', page: 7, ratio: 0.5, updatedAt: t0 + day }],
+        positions: [], views: [{ seriesRef: 'ext:solo', viewedAt: t0 + 2 * day }],
+        works: [{ seriesRef: 'ext:other', title: 'عمل خارج المكتبة', coverUrl: 'https://img.example/o.jpg' }],
+      },
+    };
+    const out = await app.withSession(server, serverId, userId, '2468', async (sync, { backup }) => {
+      const result = await backup.restorePassport(passport, sync, { spaceKey: `${serverId}:${userId}`, snapshotStore: { save: async () => true, latest: async () => null } });
+      return result;
+    });
+    expect(out).toMatchObject({ ok: true, rejected: {} });
+    const row = (sql, ...args) => server.t.db.prepare(sql).get(...args);
+    expect(row('SELECT added_at FROM library WHERE user_id = ? AND series_ref = ?', userId, 'ext:solo')).toMatchObject({ added_at: t0 });
+    expect(row('SELECT updated_at FROM progress WHERE user_id = ? AND chapter_key = ?', userId, 'ext:other#n:3')).toMatchObject({ updated_at: t0 + day });
+    expect(row('SELECT viewed_at FROM work_views WHERE user_id = ? AND series_ref = ?', userId, 'ext:solo')).toMatchObject({ viewed_at: t0 + 2 * day });
+    expect(row('SELECT title FROM works WHERE series_ref = ?', 'ext:other')).toMatchObject({ title: 'عمل خارج المكتبة' });
     expect(server.refused).toEqual([]);
   });
 

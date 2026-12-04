@@ -1244,3 +1244,30 @@ describe('a local account keeps all its data', () => {
     expect(sync.rows('library', (r) => r.series_ref === 'ext:keep-0')[0]?.series_title).toBe('عمل 0');
   });
 });
+
+describe('a local account keeps reading progress and watch positions', () => {
+  it('progress survives a restart, never goes back, and keeps its original time; the newest watch position wins', async () => {
+    await import('fake-indexeddb/auto');
+    globalThis.localStorage = storage;
+    let { createSync } = await import('./sync.js');
+    let sync = createSync({ baseUrl: '', localMode: true });
+    live.push(sync);
+    await sync.enterLocalAccount({ userId: 'local:reader', username: 'reader', displayName: 'قارئ' });
+    const at = Date.now() - 86_400_000 * 30;
+    sync.enqueue('progress.set', { chapterKey: 'ext:w#n:5', seriesRef: 'ext:w', page: 12, ratio: 0.6, at }, { requireDurable: true });
+    sync.enqueue('progress.set', { chapterKey: 'ext:w#n:5', seriesRef: 'ext:w', page: 3, ratio: 0.1 }, { requireDurable: true }); // لا يرجع
+    sync.enqueue('position.set', { mediaKey: 'anime:21#ep:3', seriesRef: 'anime:21', positionMs: 60_000, durationMs: 1_400_000, at: at + 10 }, { requireDurable: true });
+    sync.enqueue('position.set', { mediaKey: 'anime:21#ep:3', seriesRef: 'anime:21', positionMs: 5_000, durationMs: 1_400_000, at: at + 5 }, { requireDurable: true }); // أقدم
+    await sync.push({ force: true });
+    expect(sync.pendingWrites).toBe(0);
+    sync.dispose();
+    vi.resetModules();
+    ({ createSync } = await import('./sync.js'));
+    sync = createSync({ baseUrl: '', localMode: true });
+    live.push(sync);
+    await sync.enterLocalAccount({ userId: 'local:reader', username: 'reader', displayName: 'قارئ' });
+    const progress = sync.rows('progress', (r) => r.chapter_key === 'ext:w#n:5')[0];
+    expect(progress).toMatchObject({ page: 12, ratio: 0.6, updated_at: at });
+    expect(sync.rows('playback_positions', (r) => r.media_key === 'anime:21#ep:3')[0]).toMatchObject({ position_ms: 60_000, watched_at: at + 10 });
+  });
+});

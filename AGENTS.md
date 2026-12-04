@@ -40,6 +40,9 @@ Task-to-area routing: [docs/agent/ROUTING.md](docs/agent/ROUTING.md). UI tasks: 
 | Join approved but the phone stays «بانتظار الموافقة» | Pending requests were checked for inactive servers only; the joined server was the active one. A lost one-time member token also left it stuck | `refreshServers` covers every saved server; `watchPending` on the waiting screen; token recovery by the same device |
 | Server image never shows (letter instead) | The majlis stores media by bare hash; clients used it as a relative URL | `serverMediaRef` (server) and `resolveServerMediaUrl` (client) map a hash to `/v1/media/<hash>` |
 | Changing the majlis image changes the server image | Server identity lived in the majlis row (`majlis_meta`) | `server_profile` table (0062), `readServerIdentity` |
+| A local account silently loses its oldest data | Its only store was the sync queue (MAX_QUEUE 500, oldest trimmed); kinds without a projection were never applied | `commitLocal` folds projected ops into the saved mirror; projections for `progress.set`, `position.set`, `work.describe` |
+| Passport «saved» but no file in Files; restore «done» with writes pending | Export wrote a cache file and opened the share sheet; restore judged success by queue size | `lib/passport-file.js` (SAF / save dialog, read back + SHA-256), `sync.opState` per write, mandatory IndexedDB safety copy |
+| Restored items all dated «today» | Restore sent `viewedAt` where the server reads `at`; library/progress had no original-time field | `at` on every restored write, clamped by `pastOrNow` on the server and in `optimistic.js` |
 | Personal servers miss security fixes (open) | The bundle is deployed once at creation and never updated | In-app server update (planned) |
 | D1 reads far over the free tier | Polling and scans on hot paths | D1 read audit workflow and read-path tests |
 

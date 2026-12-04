@@ -23,7 +23,19 @@ export const GROUPS = Object.freeze({
   cloudstream: 'إضافات CloudStream',
 });
 
-const https = (u) => { try { const x = new URL(String(u)); return x.protocol === 'https:' || x.protocol === 'http:' ? x.href : null; } catch { return null; } };
+// رابط بلا أسرار: لا اسم مستخدم ولا كلمة مرور، ولا معاملات تشبه المفاتيح (token/key/auth…). النسخة تُنقل وتُشارك،
+// فما يفتح حسابًا لا يدخلها. مستودع يحتاج مفتاحه يُضاف من جديد بعد الاستيراد.
+const SECRET_PARAM = /^(?:token|access_token|auth|authorization|key|api_key|apikey|secret|password|sig|signature)$/i;
+const https = (u) => {
+  try {
+    const x = new URL(String(u));
+    if (x.protocol !== 'https:' && x.protocol !== 'http:') return null;
+    x.username = '';
+    x.password = '';
+    for (const name of [...x.searchParams.keys()]) if (SECRET_PARAM.test(name)) x.searchParams.delete(name);
+    return x.href;
+  } catch { return null; }
+};
 const text = (v, max = 200) => (typeof v === 'string' ? v.slice(0, max) : v == null ? null : String(v).slice(0, max));
 const PKG = /^[A-Za-z][\w]*(\.[\w-]+)+$/;
 /** رابط موقع مانجا من صفه: `url`/`baseUrl`، أو `domain` (شكل قائمة المواقع الفعلي). */
@@ -34,14 +46,27 @@ const siteUrl = (s) => https(s?.url ?? s?.baseUrl ?? (typeof s?.domain === 'stri
  * `api.list()` يعيد `{ repos, installed }`. `registry` سجل إضافات الويب، و`sites` مواقع المانجا (أيها غائب يُتجاهل).
  */
 export async function collectExtensions({ stores = [], registry = null, sites = null, platform = 'unknown', now = Date.now } = {}) {
-  const doc = { format: FORMAT, version: VERSION, exportedAt: now(), platform, native: {}, addons: [], sites: [] };
+  // `problems`: ما لم يُجمع ولماذا. ملف «إضافاتي» لا يسقط شيئًا بصمت (نسخة ناقصة تبدو كاملة أسوأ من خطأ ظاهر)
+  const doc = { format: FORMAT, version: VERSION, exportedAt: now(), platform, native: {}, addons: [], sites: [], problems: [] };
   for (const store of stores) {
     if (!GROUPS[store?.id] || doc.native[store.id]) continue;
     let state = null;
-    try { state = await store.api.list(); } catch { continue; }
+    try { state = await store.api.list(); } catch (error) {
+      doc.problems.push({ group: store.id, reason: 'list_failed', detail: text(String(error?.message ?? ''), 120) });
+      continue;
+    }
+    const installed = (state?.installed ?? []).filter((x) => x?.pkg && PKG.test(x.pkg) && !isBlockedSource({ ...x, id: x.pkg }));
+    // كل مستودع تحتاجه الإضافات المثبتة: من القائمة، ومن مصدر كل إضافة (مستودع حُذف من القائمة وإضافاته باقية)
+    const repoUrls = new Map();
+    for (const r of [...(state?.repos ?? []), ...installed.map((x) => ({ url: x.repo ?? x.repoUrl }))]) {
+      if (!r?.url) continue;
+      const url = https(r.url);
+      if (!url) { doc.problems.push({ group: store.id, reason: 'repo_not_https', detail: text(String(r.url), 120) }); continue; }
+      if (!repoUrls.has(url) || (r.name && !repoUrls.get(url).name)) repoUrls.set(url, { url, name: text(r.name) });
+    }
     doc.native[store.id] = {
-      repos: (state?.repos ?? []).map((r) => ({ url: https(r.url), name: text(r.name) })).filter((r) => r.url),
-      extensions: (state?.installed ?? []).filter((x) => x?.pkg && PKG.test(x.pkg) && !isBlockedSource({ ...x, id: x.pkg })).map((x) => ({
+      repos: [...repoUrls.values()],
+      extensions: installed.map((x) => ({
         pkg: x.pkg, name: text(x.name), version: text(x.version ?? x.versionName, 40), repo: https(x.repo ?? x.repoUrl),
         ...(x.content ? { content: text(x.content, 20) } : {}), ...(x.enabled === false ? { enabled: false } : {}),
       })),
@@ -71,6 +96,8 @@ export function parseExtensions(raw) {
   if (doc?.format !== FORMAT) throw new Error('هذا ليس ملف «إضافاتي» من فانتارا');
   if (!Number.isInteger(doc.version) || doc.version > VERSION) throw new Error('الملف من إصدار أحدث من فانتارا؛ حدّث التطبيق ثم أعد المحاولة');
   const out = { format: FORMAT, version: doc.version, exportedAt: Number(doc.exportedAt) || null, platform: text(doc.platform, 20), native: {}, addons: [], sites: [] };
+  // ما لم يُجمع عند التصدير يبقى معروفًا عند الاستيراد (لا يبدو الملف كاملًا وهو ناقص)
+  out.problems = (Array.isArray(doc.problems) ? doc.problems : []).filter((p) => p && GROUPS[p.group]).slice(0, 50).map((p) => ({ group: p.group, reason: text(p.reason, 40), detail: text(p.detail, 120) }));
   let count = 0;
   for (const id of Object.keys(GROUPS)) {
     const g = doc.native?.[id];
@@ -166,9 +193,14 @@ export async function installItem(item, { stores = [], registry = null, sites = 
  */
 export function extensionsFromFile(raw) {
   const text = String(raw ?? '');
-  if (!text.includes(FORMAT)) return null;
+  if (!text.includes(FORMAT) && !text.includes('vantara.passport')) return null;
   let doc = null;
   try { doc = JSON.parse(text); } catch { return parseExtensions(text); }
+  if (doc?.format === 'vantara.passport') {
+    if (doc.encrypted) throw new Error('هذه النسخة مشفّرة؛ استعدها من «الإعدادات» ثم طبّق إضافاتها من هنا');
+    if (!doc.extensions) throw new Error('هذه النسخة لا تحوي إضافات');
+    return parseExtensions(JSON.stringify(doc.extensions));
+  }
   if (doc?.format === 'vantara.backup') {
     if (!doc.extensions) throw new Error('هذه النسخة لا تحوي إضافات');
     return parseExtensions(JSON.stringify(doc.extensions));

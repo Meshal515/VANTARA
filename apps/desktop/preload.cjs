@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('VantaraDesktop', Object.freeze({
   playbackCommand: call('playback-command'),
   previewFrame: call('preview-frame'),
   openExternal: call('open-external'),
+  saveTextFile: call('save-text-file'),
   openUpdatePage: call('open-update-page'),
   downloadUpdate: call('download-update'),
   applyUpdate: call('apply-update'),

@@ -1910,10 +1910,12 @@ async function startSafeServerMigration() {
   const oldServerId = sync.serverId || DEFAULT_SERVER_ID;
   const oldUserId = sync.user?.userId;
   const passport = await collectPassport({ sync }).catch(() => null);
-  if (oldUserId) {
-    await saveSafetyPassportSnapshot(`${oldServerId}:${oldUserId}`, sync).catch(() => {});
+  const safetySaved = oldUserId ? await saveSafetyPassportSnapshot(`${oldServerId}:${oldUserId}`, sync).catch(() => false) : false;
+  if (!passport || !safetySaved) {
+    showToast({ title: 'لم نبدأ نقل الخادم', body: 'تعذّر تجهيز نسخة أمان من بياناتك؛ احفظ «نسختي» من الإعدادات ثم أعد المحاولة' });
+    return;
   }
-  showToast({ title: 'حُفظت نسخة أمان كاملة لبياناتك ✓', body: 'الآن أنشئ الخادم الجديد وسيتم ترحيل بياناتك تلقائيًا' });
+  showToast({ title: 'حُفظت نسخة أمان من بياناتك ✓', body: 'الآن أنشئ الخادم الجديد وسيتم ترحيل بياناتك تلقائيًا' });
   openCreateServerWizard({
     getDeviceProof: getCurrentDeviceProof,
     onCompleted: async ({ server, ownerSpec, serverAvatarFile }) => {
@@ -1972,8 +1974,12 @@ async function completeServerCreation({ server, ownerSpec, serverAvatarFile = nu
     if (ownerSpec?.password) await sync.setPassword(ownerSpec.password).catch(() => {});
     if (ownerSpec?.pin) await sync.setPin(ownerSpec.pin).catch(() => {});
     if (migrationPassport) {
-      await restorePassport(migrationPassport, sync, { spaceKey: `${server.id}:${signed.userId}` }).catch(() => {});
-      await sync.push({ force: true }).catch(() => {});
+      // لا «اكتمل» قبل أن تصل البيانات فعلًا: الخادم القديم لا يُعلَن منقولًا إن لم تكتمل الاستعادة
+      const moved = await restorePassport(migrationPassport, sync, { spaceKey: `${server.id}:${signed.userId}` }).catch((error) => ({ ok: false, error }));
+      if (!moved.ok) {
+        showToast({ title: 'أُنشئ الخادم لكن بياناتك لم تنتقل كاملة', body: String(moved.error?.message ?? 'رفض الخادم بعضها؛ الخادم القديم باقٍ كما هو، أعد النقل من «نسختي»') });
+        return;
+      }
       if (oldSync && typeof oldSync.updateServerMeta === 'function') {
         await oldSync.updateServerMeta({ migratedToUrl: server.url }).catch(() => {});
       }
@@ -2012,12 +2018,19 @@ async function go(route) {
             const file = picker.files?.[0];
             if (!file) return;
             try {
-              const doc = await parsePassport(await file.text());
+              const raw = await file.text();
+              // نسخة مشفّرة: كلمة المرور قبل إنشاء أي حساب، فلا يبقى حساب فارغ بعد إلغاء
+              const doc = await parsePassport(raw).catch(async (error) => {
+                if (error?.code !== 'PASSPORT_ENCRYPTED') throw error;
+                const pass = globalThis.prompt?.('هذه النسخة مشفّرة. أدخل كلمة المرور:') ?? '';
+                if (!pass) throw Object.assign(new Error('أُلغيت الاستعادة؛ لم يتغير شيء'), { code: 'CANCELLED' });
+                return parsePassport(raw, pass);
+              });
               const created = createLocalAccount({ displayName: 'نسختي المستعادة' });
               if (!created.ok) return;
               await enterLocalAccountAndGoHome(created.account);
-              await restorePassport(doc, sync, { spaceKey: created.account.userId });
-              showToast({ title: 'تمت استعادة نسختك بنجاح ✓' });
+              const out = await restorePassport(doc, sync, { spaceKey: created.account.userId });
+              showToast({ title: out.ok ? 'تمت استعادة نسختك ✓' : 'استُعيد جزء من نسختك', body: out.ok ? undefined : `وصل ${out.committed} من ${out.total}` });
             } catch (err) {
               showToast({ title: err?.message || 'تعذّرت قراءة ملف النسخة' });
             }
@@ -2152,7 +2165,8 @@ async function go(route) {
         serverName: srv?.name || 'الخادم',
         sync,
         onContinueLocally: async () => {
-          const passport = sync.user?.userId ? await collectPassport({ sync }).catch(() => null) : null;
+          let collectError = null;
+          const passport = sync.user?.userId ? await collectPassport({ sync }).catch((error) => { collectError = error; return null; }) : null;
           const localCreated = createLocalAccount({
             displayName: sync.user?.displayName || 'حسابي المحلي',
             avatarKey: sync.rows('profiles', (p) => p.user_id === sync.user?.userId)[0]?.avatar_key ?? null,
@@ -2160,8 +2174,10 @@ async function go(route) {
           const targetLocal = localCreated.ok ? localCreated.account : listLocalAccounts()[0];
           if (!targetLocal) return void go({ name: 'localGate' });
           await enterLocalAccountAndGoHome(targetLocal);
-          if (passport) await restorePassport(passport, sync, { spaceKey: targetLocal.userId }).catch(() => {});
-          showToast({ title: 'انتقلت للوضع المحلي مع كامل بياناتك ✓' });
+          const moved = passport ? await restorePassport(passport, sync, { spaceKey: targetLocal.userId }).catch((error) => ({ ok: false, error })) : null;
+          showToast(moved?.ok
+            ? { title: 'انتقلت للوضع المحلي مع كامل بياناتك ✓' }
+            : { title: 'انتقلت للوضع المحلي، لكن بياناتك لم تنتقل كاملة', body: String((moved?.error ?? collectError)?.message ?? 'احفظ «نسختي» من الحساب السابق واستعدها هنا') });
         },
         onOpenServers: () => void go({ name: 'servers' }),
       });

@@ -36,7 +36,48 @@ function collection(kind) {
   };
 }
 
+/** وقت الحدث الأصلي إن أرسله العميل (استعادة نسخة) بشرط ألا يتجاوز الآن، مثل الخادم (pastOrNow في index.ts). */
+const pastOrNow = (at) => { const t = Number(at); const n = now(); return Number.isFinite(t) && t > 0 && t <= n ? Math.floor(t) : n; };
+
 export const PROJECTIONS = {
+  // التقدم لا يرجع (mergeProgress في الخادم: MAX للصفحة والنسبة)، و«آخر قراءة» لا يرجع للخلف بوقت مستعاد
+  'progress.set': (op, get, userId) => {
+    const p = op.payload ?? {};
+    if (!p.chapterKey || !p.seriesRef) return [];
+    const key = `${userId}/${p.chapterKey}`;
+    const prev = get('progress', key);
+    const page = Math.max(0, Number(p.page) || 0);
+    const ratio = Math.min(1, Math.max(0, Number(p.ratio) || 0));
+    if (prev && page <= (Number(prev.page) || 0) && ratio <= (Number(prev.ratio) || 0)) return [];
+    return [{
+      table: 'progress', key,
+      row: {
+        ...(prev ?? {}), user_id: userId, chapter_key: p.chapterKey, series_ref: prev?.series_ref ?? p.seriesRef,
+        page: Math.max(page, Number(prev?.page) || 0), ratio: Math.max(ratio, Number(prev?.ratio) || 0),
+        updated_at: Math.max(Number(prev?.updated_at) || 0, pastOrNow(p.at)),
+      },
+    }];
+  },
+  // موضع المشاهدة: الأحدث يفوز (الخادم: WHERE excluded.watched_at > watched_at)
+  'position.set': (op, get, userId) => {
+    const p = op.payload ?? {};
+    if (!p.mediaKey || !p.seriesRef || !(Number(p.durationMs) > 0) || !(Number(p.positionMs) >= 0)) return [];
+    const key = `${userId}/${p.mediaKey}`;
+    const prev = get('playback_positions', key);
+    const at = pastOrNow(p.at);
+    if (prev && (Number(prev.watched_at) || 0) >= at) return [];
+    return [{
+      table: 'playback_positions', key,
+      row: { ...(prev ?? {}), user_id: userId, media_key: p.mediaKey, series_ref: p.seriesRef, position_ms: Math.round(Number(p.positionMs)), duration_ms: Math.round(Number(p.durationMs)), watched_at: at },
+    }];
+  },
+  // وصف عمل (اسمه وغلافه) بلا إضافته للمكتبة
+  'work.describe': (op, get) => {
+    const p = op.payload ?? {};
+    if (!p.seriesRef || (!p.title && !p.coverUrl)) return [];
+    const prev = get('works', p.seriesRef);
+    return [{ table: 'works', key: p.seriesRef, row: { ...(prev ?? {}), series_ref: p.seriesRef, title: p.title ?? prev?.title ?? null, cover_url: p.coverUrl ?? prev?.cover_url ?? null } }];
+  },
   'notification.read': (op, get) => {
     const prev = get('notifications', op.payload?.id);
     return prev ? [{ table: 'notifications', key: prev.id, row: { ...prev, read: 1, seen: 1 } }] : [];
@@ -64,7 +105,7 @@ export const PROJECTIONS = {
         table: 'library',
         key,
         row: {
-          ...(prev ?? { user_id: userId, series_ref: p.seriesRef, added_at: now() }),
+          ...(prev ?? { user_id: userId, series_ref: p.seriesRef, added_at: pastOrNow(p.at) }),
           series_title: p.seriesTitle ?? prev?.series_title ?? null,
           cover_url: p.coverUrl ?? prev?.cover_url ?? null,
           source_id: p.sourceId ?? prev?.source_id ?? null,

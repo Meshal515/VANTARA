@@ -1388,7 +1388,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!localMode || !dataOwner || !user?.userId || queue.length === 0) return Promise.resolve(true);
     if (localCommit) return localCommit;
     localCommit = (async () => {
-      const folding = queue.slice();
+      // ما له إسقاط محلي فقط يُطوى؛ غيره يبقى في الطابور كما هو، فلا تخرج عملية لم تُطبَّق
+      const folding = queue.filter((op) => PROJECTIONS[op.kind]);
       const ids = new Set(folding.map((op) => op.opId));
       const generation = sessionGeneration;
       const next = JSON.parse(JSON.stringify(mirror));
@@ -2218,6 +2219,16 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     },
     get quarantined() {
       return quarantine.length;
+    },
+    /**
+     * حال عملية بعينها: «pending» ما دامت في الطابور، «rejected» إن عزلها الخادم، وإلا «committed» (أقرّها الخادم،
+     * ولو لم تنزل المرآة بعد: `landing` عمليات أقرّها الخادم تنتظر السحب لتُعرض، وليست معلقة).
+     * الاستعادة تحكم بهذا على كل عملية، لا بحجم الطابور (كان يعلن النجاح وعمليات ما زالت معلقة أو مرفوضة).
+     */
+    opState(opId) {
+      if (queue.some((op) => op.opId === opId)) return 'pending';
+      if (quarantine.some((entry) => entry.op?.opId === opId)) return 'rejected';
+      return 'committed';
     },
     rows,
     row,

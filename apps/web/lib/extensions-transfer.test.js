@@ -100,3 +100,19 @@ describe('extensionsFromFile', () => {
   });
 });
 
+
+describe('«إضافاتي» carries no secrets and no silent drops', () => {
+  it('repo URLs lose credentials and key-like params; repos needed by installed extensions are kept; a failing group is reported', async () => {
+    const { collectExtensions } = await import('./extensions-transfer.js');
+    const stores = [
+      { id: 'manga', api: { list: async () => ({ repos: [{ url: 'https://user:pw@repo.example/index.min.json?token=abc&v=2' }], installed: [{ pkg: 'eu.kanade.a', name: 'A', repo: 'https://other.example/index.min.json' }] }) } },
+      { id: 'anime', api: { list: async () => { throw new Error('engine down'); } } },
+    ];
+    const doc = await collectExtensions({ stores });
+    const urls = doc.native.manga.repos.map((r) => r.url);
+    expect(urls).toEqual(['https://repo.example/index.min.json?v=2', 'https://other.example/index.min.json']);
+    expect(JSON.stringify(doc)).not.toContain('pw@');
+    expect(JSON.stringify(doc)).not.toContain('abc');
+    expect(doc.problems).toEqual([{ group: 'anime', reason: 'list_failed', detail: 'engine down' }]);
+  });
+});

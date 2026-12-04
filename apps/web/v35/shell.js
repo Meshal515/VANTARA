@@ -3983,16 +3983,31 @@ export function mountV35(deps, { page = 'home' } = {}) {
         placeholder: 'اتركها فارغة للتصدير بدون تشفير',
         autocomplete: 'new-password',
       });
-      const go = el('button', 'btn btn-primary btn-block', 'تصدير الملف');
+      const go = el('button', 'btn btn-primary btn-block', 'حفظ الملف على جهازي');
       go.type = 'submit';
+      // الحفظ والمشاركة طريقان: الحفظ ملف دائم يتحقق منه، والمشاركة إرسال لتطبيق آخر فقط
+      const share = el('button', 'btn btn-ghost btn-block', 'مشاركة الملف');
+      share.type = 'button';
+      share.hidden = globalThis.Capacitor?.getPlatform?.() !== 'android';
+      const passOk = () => {
+        const pass = pw.input.value;
+        if (pass && pass.length < 8) { toast('اختر كلمة مرور من 8 أحرف على الأقل أو اتركها فارغة'); return null; }
+        return pass;
+      };
       form.onsubmit = async (e) => {
         e.preventDefault();
-        const pass = pw.input.value;
-        if (pass && pass.length < 8) { toast('اختر كلمة مرور من 8 أحرف على الأقل أو اتركها فارغة'); return; }
+        const pass = passOk();
+        if (pass === null) return;
         closeSheet();
         await exportBackup(pass);
       };
-      form.append(head, pw.field, go);
+      share.onclick = async () => {
+        const pass = passOk();
+        if (pass === null) return;
+        closeSheet();
+        await exportBackup(pass, { share: true });
+      };
+      form.append(head, pw.field, go, share);
       body.append(form);
     });
   }
@@ -4027,7 +4042,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
         unlockBtn.hidden = true;
         const n = backupSummary(doc);
         const when = doc.exportedAt ? new Date(doc.exportedAt).toLocaleDateString('ar', { day: 'numeric', month: 'long', year: 'numeric', numberingSystem: 'latn' }) : null;
-        status.textContent = [when && `نسخة ${when}`, `${n.library} في المكتبة`, `${n.lists} في القوائم`, `${n.chapters} فصلًا`, `${n.positions} موضع مشاهدة`].filter(Boolean).join(' · ');
+        const warnings = [
+          doc.report?.integrity === 'unverified_legacy' && 'نسخة قديمة بلا بصمة سلامة',
+          n.dropped > 0 && `${n.dropped} صفًّا تالفًا في الملف لن يُستعاد`,
+          n.extensionsMissing && '«إضافاتي» ليست في هذه النسخة',
+        ].filter(Boolean);
+        status.textContent = [when && `نسخة ${when}`, `${n.library} في المكتبة`, `${n.lists} في القوائم`, `${n.chapters} فصلًا`, `${n.positions} موضع مشاهدة`, ...warnings].filter(Boolean).join(' · ');
         pick.hidden = true;
         const go = el('button', 'btn btn-primary btn-block', 'استعد الآن');
         go.type = 'button';
@@ -4036,7 +4056,20 @@ export function mountV35(deps, { page = 'home' } = {}) {
           try {
             const spaceKey = sync.localMode ? sync.user?.userId : `${sync.serverId || 'ngm-main'}:${sync.user?.userId}`;
             const out = await restorePassport(doc, sync, { spaceKey, onProgress: ({ done, total }) => { status.textContent = total ? `نستعيد… ${done} من ${total}` : 'حسابك فيه كل ما في النسخة أصلًا.'; } });
-            status.textContent = out.total ? `اكتملت الاستعادة: ${out.restored} عنصرًا أُضيف لحسابك.` : 'حسابك فيه كل ما في النسخة أصلًا؛ لم يتغير شيء.';
+            const rejected = Object.values(out.rejected).reduce((a, b) => a + b, 0);
+            const lines = [
+              out.total === 0 ? 'حسابك فيه كل ما في النسخة أصلًا؛ لم يتغير شيء.' : `وصل حسابك ${out.committed} من ${out.total}.`,
+              rejected > 0 && `رفض الخادم ${rejected} منها.`,
+              out.kept.removedByYou > 0 && `لم نُرجع ${out.kept.removedByYou} عنصرًا حذفته بعد هذه النسخة.`,
+            ];
+            // «إضافاتي» تُطبّق من صفحة الإضافات بمراجعتها المعتادة (لا تثبيت صامت لمستودعات من ملف)
+            if (out.extensionsAvailable) {
+              try {
+                localStorage.setItem('vantara.localAddonsTransfer.v1', JSON.stringify(doc.extensions));
+                lines.push('إضافاتك جاهزة: افتح «الإضافات» واختر «طبّق الإضافات المحفوظة هنا».');
+              } catch { lines.push('تعذّر تجهيز «إضافاتي» للتطبيق؛ استوردها من ملف النسخة في صفحة الإضافات.'); }
+            }
+            status.textContent = lines.filter(Boolean).join(' ');
             go.remove();
             renderSettings();
           } catch (error) {

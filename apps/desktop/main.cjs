@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, net, Menu, shell, screen, session } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, Menu, shell, screen, session, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
@@ -219,6 +219,21 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     if (!mangaEngineReportOption) setTimeout(() => { void mangaEngine.warmUp().then((on) => on && mangaEngine.autoUpdate()).catch(() => {}); }, 8000).unref?.();
   }
   register('open-external', ({ url }) => openSettings(url));
+  // حفظ ملف نصي (VANTARA Passport) في مكان يختاره المستخدم، ثم قراءته من القرص ومطابقة بصمته: «حُفظ» يعني ملفًا دائمًا
+  // يجده المستخدم بعد إعادة التشغيل، لا نافذة فُتحت. الحجم بالبايت محدود، والاسم يُنقّى، والإلغاء ليس نجاحًا.
+  register('save-text-file', async ({ name, text, sha256 } = {}) => {
+    const MAX = 32 * 1024 * 1024;
+    const body = Buffer.from(String(text ?? ''), 'utf8');
+    if (!body.length || body.length > MAX) throw new Error('حجم الملف غير مسموح');
+    const safeName = String(name ?? 'vantara.json').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'vantara.json';
+    const picked = await dialog.showSaveDialog(window, { defaultPath: path.join(app.getPath('documents'), safeName), filters: [{ name: 'VANTARA Passport', extensions: ['json'] }] });
+    if (picked.canceled || !picked.filePath) return { status: 'cancelled' };
+    await fs.writeFile(picked.filePath, body);
+    const back = await fs.readFile(picked.filePath);
+    const digest = require('node:crypto').createHash('sha256').update(back).digest('hex');
+    if (back.length !== body.length || (sha256 && digest !== sha256)) return { status: 'failed', reason: 'verify_mismatch' };
+    return { status: 'saved', location: picked.filePath, bytes: back.length, sha256: digest };
+  });
   // آخر التحديثات المحلي: SQLite في مجلد بيانات المستخدم (يبقى بعد التحديث)، قاعدة لكل حساب. يُفتح عند أول طلب.
   let latestStore = null;
   register('latest-store', (request = {}) => { latestStore ??= require('./latest-store.cjs').createSqliteLatestStore({ dir: path.join(app.getPath('userData'), 'latest') }); return latestStore.call(request); });

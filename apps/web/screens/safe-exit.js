@@ -6,6 +6,7 @@
  */
 
 import { collectPassport, fileName, serialize } from '../lib/backup.js';
+import { describeSave, savePassportFile } from '../lib/passport-file.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -85,19 +86,12 @@ export function screenSafeExit({
         return;
       }
       try {
+        // نفس طريق الحفظ في كل التطبيق (lib/passport-file.js): «حُفظ» = ملف دائم قُرئ وطابق، لا تنزيل لم يُتحقق منه
         const doc = await collectPassport({ sync });
-        const text = serialize(doc);
-        const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName();
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 15_000);
-        statusEl.textContent = 'تم حفظ ملف نسختك بنجاح ✓';
-      } catch {
-        statusEl.textContent = 'تعذّر تصدير الملف الآن.';
+        const result = await savePassportFile({ name: fileName(), content: serialize(doc) });
+        statusEl.textContent = describeSave(result);
+      } catch (error) {
+        statusEl.textContent = String(error?.message ?? 'تعذّر تصدير الملف الآن.');
       }
     },
   );

@@ -8,6 +8,7 @@ import { repositories as animeRepositories } from '../../lib/anime-engine.js';
 import { canManageDangerZone } from '../../lib/identity.js';
 import { currentPlatform } from '../../lib/capabilities.js';
 import { collectPassport, encryptPassport, fileName as backupFileName, serialize as serializeBackup, summary as backupSummary } from '../../lib/backup.js';
+import { describeSave, savePassportFile, sharePassportFile } from '../../lib/passport-file.js';
 import { resolveServerMediaUrl } from '../../lib/residency.js';
 import { collectExtensions } from '../../lib/extensions-transfer.js';
 import { serverFetch } from '../../lib/server-api.js';
@@ -266,18 +267,7 @@ export function createOwnerPanel(ctx) {
    * «جسرك الخاص»: جالب ينشره المستخدم في حساب Cloudflare الخاص به (apps/web/bridge/vantara-bridge.js)، فتمر صفحات
    * المصادر وصورها عبر حسابه هو لا عبر خادم فانتارا. الفحص قبل الحفظ يثبت أن الرابط جسر يعمل وأن المفتاح سره.
    */
-  /** الملف إلى الجهاز: مشاركة في الجوال (اختر «حفظ في الملفات»)، وتنزيل في الويب وويندوز. */
-  async function saveTextFile(name, content, title) {
-    const native = globalThis.Capacitor?.Plugins?.SystemUi;
-    if (globalThis.Capacitor?.getPlatform?.() === 'android' && native?.shareFile) return native.shareFile({ name, text: content, mime: 'application/json', title });
-    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
-    const a = el('a');
-    a.href = url; a.download = name;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30_000);
-  }
-
-  /** «إضافاتي» داخل النسخة: نفس ملف التصدير في صفحة الإضافات، فيُستورد من هناك بحالة كل إضافة. */
+  /** «إضافاتي» داخل النسخة، وحال جمعها: فشل الجمع يُذكر في الملف وللمستخدم، لا نسخة ناقصة تبدو كاملة. */
   async function extensionsSnapshot() {
     try {
       const addons = await getAddonRuntime(); await addons.ready;
@@ -286,20 +276,31 @@ export function createOwnerPanel(ctx) {
         { id: 'anime', api: animeRepositories() },
         { id: 'cloudstream', api: (await addons.cloudstreamRepositories?.()) ?? null },
       ].filter((x) => x.api);
-      return await collectExtensions({ stores, registry: addons.registry, sites: engine.sites?.() ?? null, platform: currentPlatform() });
-    } catch { return null; }
+      const extensions = await collectExtensions({ stores, registry: addons.registry, sites: engine.sites?.() ?? null, platform: currentPlatform() });
+      const problems = extensions.problems ?? [];
+      return { extensions, status: problems.length ? { included: true, partial: problems.map((p) => p.group) } : { included: true } };
+    } catch (error) {
+      return { extensions: null, status: { included: false, reason: String(error?.message ?? 'collect_failed').slice(0, 160) } };
+    }
   }
 
-  async function exportBackup(passphrase = '') {
+  /** النسخة إلى ملف دائم يتحقق منه (lib/passport-file.js)، أو مشاركة صريحة. لا «جاهزة» قبل ملف مطابق فعلًا. */
+  async function exportBackup(passphrase = '', { share = false } = {}) {
     toast('نجهّز نسختك…');
     try {
-      const passport = await collectPassport({ sync, extensions: await extensionsSnapshot(), platform: currentPlatform() });
-      const count = backupSummary(passport);
+      const { extensions, status } = await extensionsSnapshot();
+      const passport = await collectPassport({ sync, extensions, extensionsStatus: status, platform: currentPlatform(), appVersion: globalThis.VantaraDesktop?.version ?? null });
+      const count = backupSummary({ ...passport, report: null });
       const outDoc = passphrase ? await encryptPassport(passport, passphrase) : passport;
-      await saveTextFile(backupFileName(), serializeBackup(outDoc), 'نسختي من فانتارا');
-      toast(`نسختك جاهزة${passphrase ? ' ومشفّرة' : ''}: ${count.library} في المكتبة، و${count.chapters} فصلًا`);
+      const file = { name: backupFileName(), content: serializeBackup(outDoc), title: 'نسختي من فانتارا' };
+      const result = share ? await sharePassportFile(file) : await savePassportFile(file);
+      const what = `${count.library} في المكتبة، و${count.chapters} فصلًا${passphrase ? '، مشفّرة' : ''}`;
+      const missing = !status.included ? ' — تنبيه: «إضافاتي» لم تُضمّن في هذه النسخة' : status.partial ? ' — تنبيه: بعض «إضافاتي» لم تُجمع كاملة' : '';
+      toast(result.status === 'saved' ? `${describeSave(result)} (${what})${missing}` : `${describeSave(result)}${missing}`);
+      return result;
     } catch (error) {
       toast(String(error?.message ?? 'تعذّر تجهيز النسخة'));
+      return { status: 'failed' };
     }
   }
 

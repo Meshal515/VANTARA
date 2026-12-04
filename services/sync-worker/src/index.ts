@@ -870,6 +870,15 @@ export function workEditions(value: unknown) {
   return out.length ? out : null;
 }
 
+/**
+ * وقت الحدث الأصلي من العميل (استعادة نسخة: تاريخ إضافة العمل، آخر قراءة)، بشرط ألا يتجاوز الآن. بلاه يصير كل ما
+ * استُعيد «أُضيف اليوم» و«قُرئ الآن». لا يُقبل وقت في المستقبل ولا قيمة غير موجبة.
+ */
+function pastOrNow(value: unknown, now: number): number {
+  const at = asNumber(value);
+  return at !== null && at > 0 && at <= now ? Math.floor(at) : now;
+}
+
 function asNumber(value: unknown): number | null {
   const n = typeof value === 'string' ? Number(value) : value;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
@@ -1143,7 +1152,7 @@ export function statementsFor(
              ON CONFLICT (user_id, chapter_key) DO UPDATE SET
                page = MAX(progress.page, excluded.page),
                ratio = MAX(progress.ratio, excluded.ratio),
-               updated_at = excluded.updated_at,
+               updated_at = MAX(progress.updated_at, excluded.updated_at),
                rev = excluded.rev,
                owner_synced = CASE
                  WHEN MAX(progress.page, excluded.page) = progress.page
@@ -1151,7 +1160,7 @@ export function statementsFor(
                  THEN progress.owner_synced ELSE 0 END
              WHERE excluded.page > progress.page OR excluded.ratio > progress.ratio`,
           )
-          .bind(userId, chapterKey, seriesRef, normalized.page, normalized.ratio, now, rev),
+          .bind(userId, chapterKey, seriesRef, normalized.page, normalized.ratio, pastOrNow(p['at'], now), rev),
       ];
     }
 
@@ -1450,7 +1459,7 @@ export function statementsFor(
             asString(p['seriesTitle'], 300),
             coverOf(p['coverUrl']),
             asString(p['sourceId'], 120),
-            now,
+            pastOrNow(p['at'], now),
             rev,
           ),
         ...socialActivityStatements(db, {
