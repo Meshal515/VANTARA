@@ -170,7 +170,7 @@ const touch = (type, y) => {
   Object.defineProperty(e, 'changedTouches', { value: [{ clientY: y }] });
   host.dispatchEvent(e);
 };
-it('pulling down from the top refreshes, with one tap at the threshold, and the ring returns on release', async () => {
+it('pulling down from the top refreshes with one tap at the threshold, and draws nothing itself', async () => {
   timeline.mockResolvedValue(page([event('1')]));
   const onRefresh = vi.fn(async () => {});
   const haptic = vi.fn();
@@ -181,10 +181,13 @@ it('pulling down from the top refreshes, with one tap at the threshold, and the 
   expect(haptic).not.toHaveBeenCalled();
   touch('touchstart', 100); touch('touchmove', 250); touch('touchmove', 420);
   expect(haptic).toHaveBeenCalledTimes(1); // crossing the threshold, once
+  expect(host.dataset.pull).toBe('armed');
   touch('touchend', 420);
   await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
-  // the ring goes back up the moment the finger lifts; the refresh carries on underneath
-  expect(host.querySelector('.up-pull').style.getPropertyValue('--pull')).toBe('0px');
+  // no visual of its own (the designer adds it): the hook clears the moment the finger lifts
+  expect(host.dataset.pull).toBeUndefined();
+  expect(host.style.getPropertyValue('--pull')).toBe('0px');
+  expect(host.querySelector('.up-pull, .up-pull-ring')).toBeNull();
   expect(haptic).toHaveBeenCalledTimes(1);
 });
 it('no pull gesture with a mouse, and none while the list is scrolled down', async () => {
@@ -194,5 +197,5 @@ it('no pull gesture with a mouse, and none while the list is scrolled down', asy
   await vi.waitFor(() => expect(host.querySelectorAll('.up-card')).toHaveLength(1));
   touch('touchstart', 100); touch('touchmove', 420); touch('touchend', 420);
   expect(onRefresh).not.toHaveBeenCalled();
-  expect(host.querySelector('.up-pull')).toBeNull();
+  expect(host.dataset.pull).toBeUndefined();
 });

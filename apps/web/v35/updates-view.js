@@ -197,33 +197,18 @@ export function pullDistance(dy) {
 }
 
 /**
- * سحب للتحديث على اللمس فقط، من أعلى القائمة. المؤشر وحده يتحرك (تحويل يكتبه حدث اللمس نفسه، لا scroll ولا rAF)،
- * والصفحة لا تأخذ transform. اهتزاز خفيف عند تجاوز العتبة ومرة عند الانتهاء. تقليل الحركة: بلا انتقالات.
+ * سحب للتحديث على اللمس فقط، من أعلى القائمة، بلا أي شكل بصري (قرار المالك، 4 ديسمبر: الشكل يأتي من المصمم).
+ * اهتزاز خفيف عند تجاوز العتبة، والإفلات بعدها يحدّث. نقطة ربط للتصميم: `host.dataset.pull` = `pulling` أو `armed`
+ * أثناء السحب، و`--pull` (المسافة بالبكسل) و`--pull-p` (0–1) على host؛ تُمسح عند الإفلات. لا scroll ولا rAF.
  */
-function attachPullToRefresh({ host, el, scrollRoot, view, refresh, haptic }) {
-  // طبقتان: الحامل يتبع الإصبع (translate)، والحلقة داخله تدور حول مركزها وحده. على عنصر واحد كان الدوران
-  // يقع حول الموضع قبل الإزاحة فتلفّ الحلقة حول نقطة خارجها.
-  const pull = el('div', 'up-pull');
-  const knob = el('span', 'up-pull-knob');
-  const ring = el('span', 'up-pull-ring');
-  pull.setAttribute('aria-hidden', 'true');
-  knob.append(ring);
-  pull.append(knob);
-  host.prepend(pull);
+function attachPullToRefresh({ host, scrollRoot, view, refresh, haptic }) {
   const top = () => (scrollRoot ? scrollRoot.scrollTop : (view?.scrollY ?? 0)) <= 0;
   const yOf = (e) => (e.touches?.[0] ?? e.changedTouches?.[0])?.clientY ?? 0;
   let startY = null, armed = false, busy = false;
-  const set = (d) => {
-    pull.style.setProperty('--pull', `${d}px`);
-    pull.style.setProperty('--pull-p', String(Math.min(1, d / PULL_TRIGGER)));
-  };
-  // الإفلات يعيد الحلقة فورًا إلى أعلى (طلب المالك): التحديث يكمل في الخلفية ولا يُبقي شيئًا معلّقًا على الشاشة
-  const settle = (spin = false) => {
-    pull.classList.add('is-releasing');
-    pull.classList.toggle('is-refreshing', spin);
-    pull.classList.remove('is-pulling');
-    set(0);
-    view?.setTimeout?.(() => pull.classList.remove('is-releasing', 'is-refreshing'), 300);
+  const mark = (state, d = 0) => {
+    if (state) host.dataset.pull = state; else delete host.dataset.pull;
+    host.style.setProperty('--pull', `${d}px`);
+    host.style.setProperty('--pull-p', String(Math.min(1, d / PULL_TRIGGER)));
   };
   const onStart = (e) => {
     if (busy || !top() || e.touches?.length > 1) { startY = null; return; }
@@ -232,21 +217,19 @@ function attachPullToRefresh({ host, el, scrollRoot, view, refresh, haptic }) {
   const onMove = (e) => {
     if (startY == null) return;
     const dy = yOf(e) - startY;
-    if (dy <= 0 || !top()) { if (pull.classList.contains('is-pulling')) { pull.classList.remove('is-pulling'); set(0); } return; }
-    pull.classList.remove('is-releasing');
-    pull.classList.add('is-pulling');
+    if (dy <= 0 || !top()) { if (host.dataset.pull) mark(null); armed = false; return; }
     const d = pullDistance(dy);
-    set(d);
     const over = d >= PULL_TRIGGER;
     if (over && !armed) haptic?.('light');
     armed = over;
+    mark(over ? 'armed' : 'pulling', d);
   };
   const onEnd = () => {
     if (startY == null) return;
     startY = null;
-    if (!armed) { settle(); return; }
+    mark(null);
+    if (!armed) return;
     armed = false; busy = true;
-    settle(true);
     void Promise.resolve(refresh()).catch(() => {}).finally(() => { busy = false; });
   };
   const opts = { passive: true };
@@ -259,7 +242,7 @@ function attachPullToRefresh({ host, el, scrollRoot, view, refresh, haptic }) {
     host.removeEventListener('touchmove', onMove, opts);
     host.removeEventListener('touchend', onEnd, opts);
     host.removeEventListener('touchcancel', onEnd, opts);
-    pull.remove();
+    mark(null);
   };
 }
 
@@ -293,7 +276,7 @@ export function mountTimeline(host, {
   const view = host.ownerDocument?.defaultView;
   const scrollRoot = scrollingParent(list, view);
   const touchDevice = touch ?? Boolean(view?.matchMedia?.('(pointer: coarse)')?.matches);
-  const detachPull = touchDevice ? attachPullToRefresh({ host, el, scrollRoot, view, refresh: () => api.refresh(), haptic }) : null;
+  const detachPull = touchDevice ? attachPullToRefresh({ host, scrollRoot, view, refresh: () => api.refresh(), haptic }) : null;
   function controls() {
     refresh.disabled = state.loading || state.refreshing;
     older.disabled = state.loading || state.refreshing;
