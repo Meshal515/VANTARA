@@ -88,7 +88,8 @@ import { parsePassport, restorePassport, summary as backupSummary } from '../lib
 import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
 import { applyAppearance, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
-import { appearanceFeature, CATEGORIES, categoryOf, renderAppearancePane } from './settings-center.js';
+import { CATEGORIES, categoryOf, renderAppearancePane } from './settings-center.js';
+import { storagePlugin } from './storage-view.js';
 import { collectItems, loadIdentity, unifiedFeed } from './unified-home.js';
 import { createUnifiedView } from './unified-view.js';
 import { workMenuEntries } from './work-menu.js';
@@ -3106,21 +3107,38 @@ export function mountV35(deps, { page = 'home' } = {}) {
       meCard.onclick = () => openProfile(me());
       body.append(meCard);
 
-      // الفئات: كل واحدة تفتح صفحة خياراتها وحدها (في الوضع المحلي تُخفى المزامنة السحابية)
+      // لوحة المالك في الرأس للمالك وحده (كانت داخل «الخصوصية»)
+      if (!sync.localMode && iAmOwner()) group('', [row('shield', 'لوحة المالك', 'الحسابات والأجهزة ومفاتيح استعادة الرقم', { run: () => void openAdminPanel() })], { cls: 'settings-owner' });
+
+      // الفئات بمجموعاتها (اعتماد المالك، 4 ديسمبر): كل واحدة تفتح صفحة خياراتها وحدها. في الوضع المحلي تُخفى المزامنة السحابية
       const health = api?.health?.();
-      body.append(appearanceFeature({ el, glyph }, () => openSettingsPane('appearance')));
-      const visibleCats = CATEGORIES.filter((c) => c.id !== 'appearance' && (!sync.localMode || c.id !== 'sync'));
-      group('', visibleCats.map((c) => {
-        let sub = c.sub;
-        if (sync.localMode && c.id === 'accounts') sub = 'الحسابات المحلية، الخوادم، ونسختي';
-        if (sync.localMode && c.id === 'privacy') sub = 'رمز الـPIN والتنبيهات على هذا الجهاز';
-        if (sync.localMode && c.id === 'advanced') sub = 'أدوات Debug والواجهة الأصلية';
-        return row(c.icon, c.title, sub, {
-          value: !sync.localMode && c.id === 'sync' && health ? health.message : null,
-          tone: !sync.localMode && c.id === 'sync' && health ? (health.state !== 'ok' && health.state !== 'syncing' ? 'warn' : undefined) : undefined,
-          run: () => openSettingsPane(c.id),
-        });
-      }), { cls: 'settings-cats' });
+      const visibleCats = CATEGORIES.filter((c) => !sync.localMode || c.id !== 'sync');
+      for (const band of [...new Set(visibleCats.map((c) => c.band))]) {
+        group(band, visibleCats.filter((c) => c.band === band).map((c) => {
+          let sub = c.sub;
+          if (sync.localMode && c.id === 'accounts') sub = 'الحسابات المحلية، الخوادم، ونسختي';
+          if (sync.localMode && c.id === 'advanced') sub = 'أدوات Debug والواجهة الأصلية';
+          return row(c.icon, c.title, sub, {
+            value: !sync.localMode && c.id === 'sync' && health ? health.message : null,
+            tone: !sync.localMode && c.id === 'sync' && health ? (health.state !== 'ok' && health.state !== 'syncing' ? 'warn' : undefined) : undefined,
+            run: () => openSettingsPane(c.id),
+          });
+        }), { cls: 'settings-cats' });
+      }
+      body.append(el('p', 'settings-version', `${RELEASE.product} ${globalThis.VantaraDesktop?.version ?? (deps.version || RELEASE.version)}`));
+    }
+
+    if (on('alerts') && !api) {
+      body.append(el('p', 'settings-empty', 'الإشعارات تُضبط في تطبيق أندرويد وويندوز.'));
+      return;
+    }
+    // التحميلات والتخزين: مدخلان للأدوات الموجودة نفسها (downloads.js وstorage-view.js)، لا منطق جديد
+    if (on('storage')) {
+      group('على جهازك', [
+        row('downloads', 'التحميلات', 'الحلقات والأفلام والفصول المحمّلة', { run: () => downloadsUI.open() }),
+        storagePlugin() ? row('chart', 'إدارة المساحة', 'كم يأخذ VANTARA وما يُحذف منه بأمان', { run: () => void downloadsUI.openStorage() }) : null,
+      ], { note: storagePlugin() ? null : 'تفاصيل المساحة وحذف المؤقت في تطبيق أندرويد.' });
+      return;
     }
 
     // المظهر والتخصيص: البطاقات والألوان والخلفية وبنية العرض (settings-center.js)
@@ -3570,8 +3588,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return;
     }
 
-    // الخصوصية والأمان: قفل الحساب + كلمة المرور المستقلة + VANTARA Trust
-    if (on('privacy')) {
+    // الحساب والأمان: قفل الحساب + كلمة المرور المستقلة + VANTARA Trust (كانت في «الخصوصية»)
+    if (on('accounts')) {
       const digits = sync.user?.pinDigits;
       const hasPw = Boolean(sync.user?.hasPassword);
       group('حماية الحساب والاسترداد', [
@@ -3677,7 +3695,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       };
       const others = Object.keys(api.labels).filter((k) => k !== 'MESSAGE' && k !== 'NEW_UNIT');
       const othersOn = others.filter((k) => popups.kinds[k] !== false).length;
-      if (on('privacy')) group(
+      if (on('alerts')) group(
         'الإشعارات',
         [
           phone?.native && !sync.localMode
@@ -3712,9 +3730,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (on('playback') && supports('translation')) renderTranslationSettings(group, row, toggle);
       // الأرشيف للمالك وحده (ومن بقي عنده إخفاء محلي قديم): غيره لا يعرف أن أعمالًا حُذفت
       const archived = (iAmOwner() ? sync.rows('removed_works', (r) => Number(r.active) === 1).length : 0) + hiddenWorks().length;
-      if (on('privacy') && ((!sync.localMode && iAmOwner()) || hiddenWorks().length)) group('المحتوى', [row('trash', 'أرشيف الأعمال المحذوفة', 'المحذوف من التطبيق — أعده متى شئت', { value: archived ? String(archived) : null, run: openHiddenArchive })]);
-      if (on('privacy') && !sync.localMode && iAmOwner()) group('إدارة VANTARA', [row('shield', 'لوحة المالك', 'الحسابات والأجهزة ومفاتيح استعادة الرقم', { run: () => void openAdminPanel() })]);
-      if (!pane) group('المساعدة', [row('flag', 'بلّغ عن مشكلة', 'قل لنا وش صار', { run: () => openProblemSheet() })]);
+      if (on('sync') && ((!sync.localMode && iAmOwner()) || hiddenWorks().length)) group('المحتوى', [row('trash', 'أرشيف الأعمال المحذوفة', 'المحذوف من التطبيق — أعده متى شئت', { value: archived ? String(archived) : null, run: openHiddenArchive })]);
+      if (on('about')) group('المساعدة', [row('flag', 'بلّغ عن مشكلة', 'قل لنا وش صار', { run: () => openProblemSheet() })]);
     }
 
     if (on('playback') && !(api && supports('translation'))) {
@@ -3787,14 +3804,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
 
     // ويندوز: قناة Debug/Stable مستقلة؛ الفحص والتنزيل يدويان بالكامل (desktop/update-check.js)
     const desktopUpdates = globalThis.VantaraDesktopUpdates?.installed ? globalThis.VantaraDesktopUpdates : null;
-    if (!pane) group('عن التطبيق', [
-      // محرك السينما غير محرك المانجا: صفّه يظهر متى وُجد هو، خارج «النظام» المطويّ
+    // أدوات Debug التي كانت تحت «عن التطبيق»: مكانها «المتقدم» مع بقية أدوات الفحص
+    if (on('advanced')) group('', [
+      // محرك السينما غير محرك المانجا: صفّه يظهر متى وُجد هو
       diagnosticsUi.visible() && globalThis.Capacitor?.Plugins?.AnimeEngine
         ? row('activity', 'أداء مصادر السينما', 'أول تشغيل صالح لكل مصدر وسيرفر', { run: () => cinema.openSourcesDebug() })
         : null,
       diagnosticsUi.available()
         ? row('refresh', 'معاينة شاشة التحديث الإجباري', 'Debug فقط', { run: () => globalThis.__vantaraPreviewForceUpdate?.('0.0.232') })
         : null,
+    ]);
+    if (on('about')) group('عن التطبيق', [
       // بعد تحديث واجهة يسبق رقمُها رقمَ الـAPK؛ كلاهما يظهر لمن يسأل
       row('info', 'الإصدار', currentPlatform() === 'pwa' ? 'نسخة PWA المثبتة على هذا الجهاز' : apkVersion && apkVersion !== deps.version ? `أندرويد ${apkVersion}` : null, { value: deps.version || RELEASE.version }),
       row('spark', 'ما الجديد', `${RELEASE.product} ${globalThis.VantaraDesktop?.version ?? RELEASE.version}`, { run: openWhatsNew }),
