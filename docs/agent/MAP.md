@@ -680,7 +680,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `look-previews.js` ~60L — لقطات المعاينة في «المظهر والتخصيص»: صور حقيقية من التطبيق (قرار المالك: ليست معاينة حية) — exports: PREVIEW_DIR, VIEWPORTS, workPreview, homePreview, requiredPreviews, previewPicture — tests: look-previews.test.js
 - `majlis-chat.js` ~1.2kL — المجلس — محادثة الأصدقاء. — exports: timeline, messageReaders, itemReaders, actionPosition, createRoom — tests: friends.test.js
 - `majlis.css` ~800L — المجلس. خطّ زمني هادئ لا كومة بطاقات: الفريم والترشيح وحدهما في بطاقة،
-- `majlis.js` ~750L — المجلس — أصدقاؤك وما يصير بينكم. — exports: REACTIONS, createMajlis
+- `majlis.js` ~800L — المجلس — أصدقاؤك وما يصير بينكم. — exports: REACTIONS, createMajlis — tests: majlis-refresh.test.js
 - `manga-work.js` ~250L — أنماط صفحة عمل المانجا (إعدادات ← المظهر)، بقرارات المالك: — exports: MANGA_LOOKS, TABBED_LOOKS, mangaLook, isWideMangaArtwork, rowsForMark, chapterGroups, groupIndexOf, rowsInGroup +5 — tests: manga-banner.test.js, manga-depth.test.js, manga-work.test.js
 - `manga.css` ~2.2kL — VANTARA MANGA — الهوية: «حبر وورق». — tests: card-reconcile.test.js, manga-banner.test.js, manga-depth.test.js
 - `markup.js` ~400L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js

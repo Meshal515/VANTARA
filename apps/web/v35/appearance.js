@@ -131,12 +131,14 @@ export const stylesOf = (section) => STYLE_SETS[section] ?? WORK_STYLES;
  */
 export const BRAND_DEFAULT = '#f2f2f2';
 
-/** ألوان هادئة غير فاقعة؛ أولها ألوان الأقسام الثلاثة ثم الأبيض. */
+/**
+ * ألوان هادئة غير فاقعة؛ أولها ألوان الأقسام الثلاثة. الأبيض هو الأساسي نفسه (BRAND_DEFAULT) فلا يتكرر هنا، والأسماء
+ * أسماء ألوان فقط بلا قسم (قرار المالك، 4 ديسمبر 2026). من اختار «أبيض» سابقًا يرجع للأساسي الأبيض.
+ */
 export const ACCENTS = Object.freeze([
-  { id: 'manga', name: 'بنفسجي المانجا', hex: '#8f5cff' },
-  { id: 'anime', name: 'أزرق الأنمي', hex: '#3b82f6' },
-  { id: 'cinema', name: 'أحمر السينما', hex: '#c1121f' },
-  { id: 'white', name: 'أبيض', hex: '#e6e6ec' },
+  { id: 'manga', name: 'بنفسجي', hex: '#8f5cff' },
+  { id: 'anime', name: 'أزرق', hex: '#3b82f6' },
+  { id: 'cinema', name: 'أحمر', hex: '#c1121f' },
   { id: 'silver', name: 'فضي', hex: '#98a1b3' },
   { id: 'gold', name: 'ذهبي', hex: '#c9a227' },
   { id: 'amber', name: 'عنبري', hex: '#d38a1c' },

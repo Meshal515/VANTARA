@@ -232,10 +232,10 @@ export function renderAppearancePane(body, ctx) {
     const val = el('span', 'value');
     const chip = el('i', 'look-chip');
     chip.style.setProperty('--sw', chosen?.hex ?? BRAND_DEFAULT);
-    val.append(chip, doc.createTextNode(chosen?.name ?? 'الأساسي'));
+    val.append(chip, doc.createTextNode(chosen?.name ?? 'أبيض'));
     row.append(tx, val);
     row.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
-    row.onclick = () => swatchSheet(`لون ${SECTION_NAMES_ALL[section]}`, chosen?.id ?? null, 'الأساسي', BRAND_DEFAULT, (id) => saveLook((a) => {
+    row.onclick = () => swatchSheet(`لون ${SECTION_NAMES_ALL[section]}`, chosen?.id ?? null, 'أبيض', BRAND_DEFAULT, (id) => saveLook((a) => {
       const accent = { ...a.accent };
       if (id) accent[section] = id;
       else delete accent[section];

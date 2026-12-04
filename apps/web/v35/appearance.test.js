@@ -79,10 +79,11 @@ describe('المظهر', () => {
       expect(root.props.get('--accent'), section).toBe('#c9a227');
     }
   });
-  it('عشرون لونًا أولها ألوان الأقسام الثلاثة ثم الأبيض، وخمسة أنماط أولها الأساسي', () => {
-    expect(ACCENTS).toHaveLength(20);
-    expect(ACCENTS.slice(0, 4).map((c) => c.id)).toEqual(['manga', 'anime', 'cinema', 'white']);
-    expect(new Set(ACCENTS.map((c) => c.hex)).size).toBe(20);
+  it('تسعة عشر لونًا أولها ألوان الأقسام الثلاثة بأسماء ألوان فقط، والأبيض هو الأساسي لا خيار مكرر، وخمسة أنماط', () => {
+    expect(ACCENTS).toHaveLength(19);
+    expect(ACCENTS.slice(0, 3).map((c) => c.name)).toEqual(['بنفسجي', 'أزرق', 'أحمر']);
+    expect(ACCENTS.some((c) => c.id === 'white' || c.name === 'أبيض')).toBe(false);
+    expect(new Set(ACCENTS.map((c) => c.hex)).size).toBe(19);
     expect(WORK_STYLES.map((s) => s.id)).toEqual(['core', 'platform', 'card', 'screen', 'episode']);
   });
 

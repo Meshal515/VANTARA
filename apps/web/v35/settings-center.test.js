@@ -130,15 +130,19 @@ describe('مركز الإعدادات', () => {
     expect(readStructure(storage).unifyContent).toBe(false);
   });
 
-  it('ألوان الأقسام الأربعة تبدأ بالأساسي البنفسجي دون خيار مستقل للعلامة', () => {
+  it('ألوان الأقسام الأربعة تبدأ بالأساسي «أبيض» مكتوبًا باسمه، بلا خيار مستقل للعلامة (قرار المالك 4 ديسمبر)', () => {
     const { body, sheets } = mount(memory());
     expect(body.textContent).not.toContain('لون علامة VANTARA');
     const rows = [...body.querySelectorAll('button.setting')];
     for (const label of ['لون المانجا', 'لون الأنمي', 'لون السينما', 'لون الموحد']) {
       const row = rows.find((node) => node.textContent.includes(label));
-      expect(row?.textContent, label).toContain('الأساسي');
+      expect(row?.textContent, label).toContain('أبيض');
       row.onclick();
-      expect(sheets.at(-1).querySelector('[role="radio"]').getAttribute('aria-label')).toBe('الأساسي');
+      const names = [...sheets.at(-1).querySelectorAll('[role="radio"]')].map((r) => r.getAttribute('aria-label'));
+      expect(names[0]).toBe('أبيض');
+      // الأبيض مرة واحدة، والأسماء ألوان فقط بلا قسم
+      expect(names.filter((n) => n === 'أبيض')).toHaveLength(1);
+      expect(names.some((n) => /المانجا|الأنمي|السينما/.test(n))).toBe(false);
     }
     expect(body.textContent).not.toContain('لون القسم');
   });
