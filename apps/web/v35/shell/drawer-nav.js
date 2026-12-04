@@ -50,7 +50,7 @@ export function createDrawerNav(ctx) {
     const sections = el('div', 'drawer-sections');
     sections.setAttribute('role', 'radiogroup');
     sections.setAttribute('aria-label', 'أقسام VANTARA');
-    for (const id of ['anime', 'manga', 'cinema']) {
+    for (const id of ['manga', 'anime', 'cinema']) {
       const b = el('button', `drawer-section drawer-section--${id}`);
       b.type = 'button';
       b.dataset.arg = id;

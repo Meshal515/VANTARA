@@ -2657,7 +2657,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const request = ++pageMotionRequest;
     // المؤشر يُقاس ويتحرك قبل أي كتابة في الصفحات: القياس بعدها كان يفرض تخطيطًا ثانيًا للصفحة كلها
     // (56ms على جوال متوسط في المقياس) قبل أن تبدأ حركة الشريط، فيتقطّع الشريط مع كل انتقال
-    const dockPage = p => accountSecuritySection().MAIN_PAGES.includes(p) || p === 'search' || (p === 'profile' && root.dataset.ownProfile === 'true');
+    const dockPage = p => accountSecuritySection().MAIN_PAGES.includes(p) || p === 'search' || p === 'settings' || (p === 'profile' && root.dataset.ownProfile === 'true');
     const dockFirst = from !== id && dockPage(from) && dockPage(id) && !q('bottomNav').hidden;
     if (dockFirst) dockCtl?.activate(id);
     const outgoing = from !== id && !sectionSwitch && !unifiedHandoff ? q(from) : null;
@@ -2786,7 +2786,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
   }
   function syncLocalBottomNav(profile = null, name = '') {
-    const btn = q('bottomNav')?.querySelector?.('[data-arg="profile"]');
+    const btn = q('bottomNav')?.querySelector?.('[data-arg="settings"]');
     if (!btn) return;
     const prof = profile ?? sync.rows('profiles', (p) => p.user_id === me())[0];
     const displayName = name || prof?.display_name || sync.user?.displayName || 'حسابي';

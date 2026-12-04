@@ -12,10 +12,14 @@ function picture(title, id, wide=false) {
   return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 }
 const labelOf=(list,id)=>list[(Math.abs(Number(String(id).replace(/\D/g,''))||0))%list.length];
+const realRows = (kind) => globalThis.__LAB_META?.[kind] ?? [];
+const realPick = (kind,id) => { const rows=realRows(kind); return rows.length ? rows[(Math.abs(Number(String(id).replace(/\D/g,''))||0))%rows.length] : null; };
 function decorateMedia(obj,manga) {
   if(!obj||typeof obj!=='object')return;
   if(Array.isArray(obj)){obj.forEach(x=>decorateMedia(x,manga));return;}
   if(obj.title && typeof obj.title==='object' && obj.coverImage && obj.id) {
+    const real=realPick(manga?'manga':'anime',obj.id);
+    if(real){const fixtureId=obj.id;Object.assign(obj,real,{id:fixtureId,type:manga?'MANGA':'ANIME'});obj.episodes??=24;obj.chapters??=201;return;}
     const title=labelOf(manga?BOOKS:ANIME,obj.id);
     obj.title={english:title,romaji:title,native:title};
     obj.type=manga?'MANGA':'ANIME'; if(manga){obj.format='MANGA';obj.chapters=201;}
@@ -24,6 +28,8 @@ function decorateMedia(obj,manga) {
     obj.bannerImage=picture(title,obj.id,true);
     obj.description='بيانات تصميم تجريبية لقياس شكل صفحة العمل وطول الوصف والتفاف النص. لا تتصل هذه المعاينة بأي مصدر فعلي.';
   } else if(obj.poster && obj.name && obj.id) {
+    const real=realPick(obj.type==='series'?'series':'movie',obj.id);
+    if(real){const fixtureId=obj.id;Object.assign(obj,real,{id:fixtureId,logo:null});return;}
     obj.name=labelOf(CINEMA,obj.id);obj.poster=picture(obj.name,obj.id);obj.background=picture(obj.name,obj.id,true);
     obj.logo=null;
   }
@@ -33,8 +39,9 @@ function decorateMedia(obj,manga) {
   }
 }
 function labManga(n=1) {
-  const title=BOOKS[(n-1)%BOOKS.length],cover=picture(title,n);
-  return {id:'ext:fixture work '+n,title:{english:title,romaji:title},coverImage:{large:cover,extraLarge:cover},bannerImage:cover,wideBanner:picture(title,n,true),genres:['Action','Adventure'],status:n%3?'RELEASING':'FINISHED',averageScore:84,startDate:{year:2020},staff:{edges:[]},chapters:201,_work:{key:'fixture work '+n,title,thumbnailUrl:cover,editions:[{sourceId:'teamx',label:'Design Lab',manga:{url:'/m'}}]}};
+  const real=realRows('manga')[(n-1)%Math.max(1,realRows('manga').length)];
+  const title=real?.title?.english||real?.title?.romaji||BOOKS[(n-1)%BOOKS.length],cover=real?.coverImage?.large||picture(title,n);
+  return {id:'ext:fixture work '+n,title:{english:title,romaji:title},coverImage:{large:cover,extraLarge:cover},bannerImage:cover,wideBanner:real?.bannerImage||cover,genres:real?.genres||['Action','Adventure'],status:real?.status||(n%3?'RELEASING':'FINISHED'),averageScore:real?.averageScore||84,startDate:{year:2020},staff:{edges:[]},chapters:201,_work:{key:'fixture work '+n,title,thumbnailUrl:cover,editions:[{sourceId:'teamx',label:'Design Lab',manga:{url:'/m'}}]}};
 }
 globalThis.__labBrowse = ({page=1,query=''}={}) => {
   const items=Array.from({length:12},(_,i)=>labManga(i+1)).filter(x=>!query||x.title.english.toLowerCase().includes(String(query).toLowerCase()));

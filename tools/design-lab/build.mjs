@@ -35,7 +35,8 @@ function cssInline(css,base){
 }
 let css=cssInline(index.fontCss,'/');
 for(const link of index.links)css+='\n'+cssInline(await fs.readFile(path.join(WEB,link.slice(1)),'utf8'),link);
-const setup='globalThis.__LAB_PORTABLE=true;globalThis.__LAB_JSON='+JSON.stringify(json)+';globalThis.__LAB_ASSETS='+JSON.stringify(Object.fromEntries(Object.entries(assets).filter(([k])=>!/\.(woff2?|ttf)$/.test(k))))+';\n'+
+const metadata=JSON.parse(await fs.readFile(path.join(DIR,'metadata.generated.json'),'utf8'));
+const setup='globalThis.__LAB_META='+JSON.stringify(metadata)+';globalThis.__LAB_PORTABLE=true;globalThis.__LAB_JSON='+JSON.stringify(json)+';globalThis.__LAB_ASSETS='+JSON.stringify(Object.fromEntries(Object.entries(assets).filter(([k])=>!/\.(woff2?|ttf)$/.test(k))))+';\n'+
   'const labAsset=(v)=>{try{return globalThis.__LAB_ASSETS[new URL(v,"https://design-lab.invalid").pathname]||v}catch{return v}};'+
   'const patch=el=>{if(!(el instanceof Element))return;for(const a of ["src","poster","href"]){const v=el.getAttribute(a);if(v&&v.startsWith("/")){const n=labAsset(v);if(n!==v)el.setAttribute(a,n)}}for(const child of el.querySelectorAll("[src],[poster],[href]"))for(const a of ["src","poster","href"]){const v=child.getAttribute(a);if(v&&v.startsWith("/")){const n=labAsset(v);if(n!==v)child.setAttribute(a,n)}}};'+
   'new MutationObserver(rs=>{for(const r of rs){if(r.type==="attributes")patch(r.target);else for(const n of r.addedNodes)patch(n)}}).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:["src","poster","href"]});';

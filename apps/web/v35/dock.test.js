@@ -695,8 +695,8 @@ describe('approved navigation markup', () => {
     const { document: doc } = parseHTML(SHELL_HTML);
     const bar = doc.querySelector('#bottomNav');
     expect(bar.classList.contains('brand-dock')).toBe(true);
-    expect([...bar.querySelectorAll('.nav')].map(n=>n.dataset.page)).toEqual(['home','search','library','profile']);
-    expect([...bar.querySelectorAll('.dock-opt')].map(n=>n.dataset.arg)).toEqual(['anime','manga','cinema']);
+    expect([...bar.querySelectorAll('.nav')].map(n=>n.dataset.page)).toEqual(['home','search','library','settings']);
+    expect([...bar.querySelectorAll('.dock-opt')].map(n=>n.dataset.arg)).toEqual(['manga','anime','cinema']);
     expect(bar.querySelectorAll('.dock-section-icon svg path').length).toBe(3);
     expect(doc.querySelector('#drawerFooter')).not.toBeNull();
   });

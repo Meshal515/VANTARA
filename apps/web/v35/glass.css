@@ -682,3 +682,6 @@ html[data-material='glass'] .v35 .dock.brand-dock .dock-sq { visibility: visible
 html[data-material='glass'] .v35 .dock.brand-dock .dock-opt { background: none; box-shadow: none; }
 html[data-material='glass'] .v35 .dock.brand-dock .dock-opt.current { background: #2b2b2b; }
 html[data-material='glass'] .v35 .dock.brand-dock .dock-opt-label { filter: none; }
+
+html[data-material='glass'] .v35 .dock.brand-dock > .dock-ind { display:block; }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-opt.current { background: transparent; }

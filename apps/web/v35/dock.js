@@ -676,7 +676,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       const b = body.getBoundingClientRect();
       const r = nav.getBoundingClientRect();
       const k = b.width / body.offsetWidth || 1;
-      return (r.left - b.left + r.width / 2) / k + inkOffset(nav)[0];
+      return (r.left - b.left + r.width / 2) / k + (brandDock ? 0 : inkOffset(nav)[0]);
     }
     const cap = nav.closest('.dock-cap');
     const c = cap.getBoundingClientRect();
@@ -693,7 +693,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     return (r.left - b.left + r.width / 2) / k + inkOffset(nav)[0];
   };
   /** مجال المؤشر: الشريط كله في التوحيد، وإلا كبسولة الوجهة. */
-  const zoneOf = (page) => (unified() ? bar : capOf(page));
+  const zoneOf = (page) => (brandDock || unified() ? bar : capOf(page));
   const centerIn = (zone, nav) => (zone === bar ? barCenter(nav) : slotCenter(nav));
   const slotsIn = (zone) => (zone === bar ? navs : [...zone.querySelectorAll('.nav')]);
   const IND = 40;
@@ -768,8 +768,37 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     if (a1) stateOf(fromCap).anims = [a1];
     if (a2) stateOf(toCap).anims = [a2];
   };
+  // One continuous solid indicator, using the existing interruptible spring and stretch.
+  // Final slot geometry is computed once per intent, not on every animation frame.
+  const brandTarget = () => {
+    const w = bar.clientWidth || bar.getBoundingClientRect().width;
+    if (!w) return null;
+    const pad = 6, space = Math.max(0, w - 2 * pad);
+    const ids = open ? opts.map(o => o.dataset.arg) : (unified() ? navs.map(n => n.dataset.page) : ['home','search',null,'library','settings']);
+    const id = open ? section : activePage;
+    const i = ids.indexOf(id);
+    if (i < 0 || id == null) return null;
+    const rtl = getComputedStyle(bar).direction === 'rtl';
+    const slot = space / ids.length;
+    bar.style.setProperty('--brand-ind-w', String(Math.max(1, (slot - 8) / 40)));
+    return pad + (rtl ? ids.length - i - .5 : i + .5) * slot;
+  };
+  const moveBrand = (instant = false) => {
+    const x = brandTarget();
+    const st = stateOf(bar);
+    if (x == null) {
+      // A page outside the dock has no selection; section picking always has one.
+      if (!open) { haltInd(bar); barInd.style.opacity = '0'; st.shown = false; }
+      return;
+    }
+    barInd.style.top = 'calc(50% - 20px)';
+    if (instant || !st.shown) { haltInd(bar); showInd(bar, x); }
+    else if (Math.abs((st.x ?? x)-x) > .5) slide(bar, x, pendingV);
+    pendingV = 0;
+  };
   const moveIndicator = (page) => {
     const nav = navs.find((n) => n.dataset.page === page);
+    if (brandDock) { activePage = nav ? page : null; moveBrand(); return; }
     if (lens) {
       activePage = nav ? page : null;
       return lens.activate(page);
@@ -848,7 +877,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     const out = new Map();
     for (const o of opts) {
       if (brandDock) {
-        const order = ['anime', 'manga', 'cinema'].indexOf(o.dataset.arg);
+        const order = ['manga', 'anime', 'cinema'].indexOf(o.dataset.arg);
         const p = clamp((e - order * .095) / (1 - order * .095));
         out.set(o, { opacity: p.toFixed(3), transform: `translateY(${(6 * (1-p)).toFixed(2)}px) scale(${(.9+.1*p).toFixed(4)})` });
         continue;
@@ -914,6 +943,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       onPrepare?.();
     }
     animateSwitch(open ? 1 : 0);
+    if (brandDock) { bar.classList.toggle('brand-picking', open); moveBrand(); }
     lens?.setOpen(open);
     if (instant) switchMotion?.finish();
     if (!open) onClose?.();
@@ -1069,6 +1099,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
   sw.addEventListener('pointercancel', endDrag);
 
   globalThis.addEventListener?.('resize', () => {
+    if (brandDock) { moveBrand(true); return; }
     if (lens) return lens.repaint(activePage, true);
     if (activePage) {
       const nav = navs.find((n) => n.dataset.page === activePage);
@@ -1118,7 +1149,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     else if (run >= FADE_AFTER) bar.classList.add('d-compact');
   };
   // اللمس يعيده واضحًا بانتقاله الهادئ. الحجم والمكان لا يتغيران، فالنقرة تصل للزر نفسه
-  bar.addEventListener('pointerdown', clearDock, { capture: true });
+  bar.addEventListener(brandDock ? 'pointerup' : 'pointerdown', clearDock, { capture: true });
 
   return {
     refreshMaterial,
@@ -1136,6 +1167,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     setSection(id) {
       section = id;
       mark();
+      if (brandDock && open) moveBrand();
       if (!lens) settle();
       lens?.setSection(id);
     },
@@ -1153,12 +1185,14 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
         activePage = navs.some((n) => n.dataset.page === page) ? page : null;
         if (lens) return lens.repaint(activePage);
         for (const c of caps) stateOf(c).shown = false; // يُوضع بلا حركة عند الظهور
+        if (brandDock) stateOf(bar).shown = false;
         return;
       }
       moveIndicator(page);
     },
     /** `force`: أعد الدائرة لمركز وجهتها الآن (بعد تغيّر عرض الشريط) ولو كانت ظاهرة. */
     repaint(force = false) {
+      if (brandDock) { if (force || !stateOf(bar).shown) moveBrand(force); return; }
       if (lens) return lens.repaint(activePage, force);
       if (!activePage) return;
       const cap = zoneOf(activePage);

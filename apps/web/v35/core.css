@@ -4406,3 +4406,51 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
   .v35 .dock.brand-dock, .v35 .brand-dock *, .v35 .drawer .drawer-section, .v35 .drawer .drawer-section svg { transition: none !important; animation: none !important; }
 }
 html[data-motion='off'] .v35 .dock.brand-dock, html[data-motion='off'] .v35 .brand-dock *, html[data-motion='off'] .v35 .drawer .drawer-section, html[data-motion='off'] .v35 .drawer .drawer-section svg { transition: none !important; animation: none !important; }
+
+/* Lab V2: a single floating solid selection; geometry and momentum live in dock.js. */
+.v35 .dock.brand-dock { isolation: isolate; --brand-ind-w: 1.5; --brand-ind-h: 1.45; }
+.v35 .dock.brand-dock.d-compact { --brand-ind-h: 1.03; }
+.v35 .dock.brand-dock.brand-picking { --brand-ind-h: 1.45; }
+.v35 .dock.brand-dock .dock-cap { z-index: 1; isolation: auto; }
+.v35 .dock.brand-dock > .dock-ind { display: block; visibility: visible; z-index: 0; background: none; box-shadow: none; }
+.v35 .dock.brand-dock > .dock-ind::before {
+  content: ''; position: absolute; inset: 0; border-radius: 21px;
+  background: #303030; box-shadow: inset 0 1px 0 rgba(255,255,255,.055);
+  transform: scale(var(--brand-ind-w),var(--brand-ind-h));
+  transition: transform .38s cubic-bezier(.22,1,.36,1);
+}
+.v35 .dock.brand-dock.scrubbing > .dock-ind::before { background: #393939; }
+.v35 .dock.brand-dock:not(.open) .nav.active,
+.v35 .dock.brand-dock.scrubbing .nav.near,
+.v35 .dock.brand-dock .dock-opt.current { background: transparent; box-shadow: none; }
+.v35 .dock.brand-dock .nav-pill { display: grid; place-items: center; gap: 0; }
+.v35 .dock.brand-dock .nav .icon,
+.v35 .dock.brand-dock .nav .dock-local-avatar {
+  width: 30px; height: 30px; transform: translate3d(0,-7px,0);
+  transition: transform .36s cubic-bezier(.22,1,.36,1);
+}
+.v35 .dock.brand-dock .nav .dock-local-avatar { width: 33px; height: 33px; }
+.v35 .dock.brand-dock.d-compact .nav .icon,
+.v35 .dock.brand-dock.d-compact .nav .dock-local-avatar { transform: translate3d(0,0,0); }
+.v35 .dock.brand-dock .nav:active .icon,
+.v35 .dock.brand-dock .nav:active .dock-local-avatar { transform: translate3d(0,-7px,0) scale(.9); }
+.v35 .dock.brand-dock.d-compact .nav:active .icon,
+.v35 .dock.brand-dock.d-compact .nav:active .dock-local-avatar { transform: scale(.9); }
+.v35 .dock.brand-dock .nav .nav-label {
+  position: absolute; inset: auto 0 4px; max-height: none; font-size: 11px; line-height: 15px;
+  opacity: 1; transform: translate3d(0,0,0);
+  transition: opacity .22s ease,transform .34s cubic-bezier(.22,1,.36,1);
+}
+.v35 .dock.brand-dock.d-compact .nav .nav-label { max-height: none; opacity: 0; transform: translate3d(0,5px,0); pointer-events: none; }
+.v35 .dock.brand-dock .dock-section-icon svg { width: 34px; height: 34px; color: var(--tone); }
+.v35 .dock.brand-dock .dock-opt-label svg { width: 32px; height: 32px; color: var(--tone); }
+.v35 .dock.brand-dock .dock-section-lines { opacity: 1; max-height: 4px; transform: translate3d(0,0,0); transition: opacity .22s ease,transform .34s cubic-bezier(.22,1,.36,1); }
+.v35 .dock.brand-dock.d-compact .dock-section-lines { max-height: 4px; opacity: 0; transform: translate3d(0,4px,0); }
+.v35 .dock.brand-dock .dock-switch { gap: 4px; }
+.v35 .dock.brand-dock.d-compact .dock-switch { gap: 4px; }
+.v35 .drawer .drawer-item .icon { width: 24px; height: 24px; }
+.v35 .drawer .drawer-section svg { width: 23px; height: 23px; }
+.v35 .drawer .drawer-section[aria-checked='true'] svg { width: 27px; height: 27px; }
+.v35 .drawer .drawer-me img, .v35 .drawer .drawer-me .avatar-letter { width: 42px !important; height: 42px !important; }
+@media(prefers-reduced-motion: reduce){.v35 .dock.brand-dock > .dock-ind::before{transition:none}}
+html[data-motion='off'] .v35 .dock.brand-dock > .dock-ind::before{transition:none}
