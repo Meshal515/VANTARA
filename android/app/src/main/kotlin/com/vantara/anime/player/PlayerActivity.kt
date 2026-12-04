@@ -1341,32 +1341,49 @@ class PlayerActivity : Activity() {
         val seconds = settings.getInt("autoNext", 10)
         setControls(true)
         if (!hasNext() || seconds <= 0) return
+        // بطاقة الحلقة التالية (قرار المالك، 4 ديسمبر): يمين الشاشة، النص و«شغّل الآن» يمينها وصورة الحلقة يسارها
+        val next = episodeInt() + 1
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            background = rounded(Tone.alpha(Tone.SURFACE, 0xE6), dp(18).toFloat(), dp(1), Tone.LINE)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(Tone.alpha(Tone.SURFACE, 0xF0), dp(18).toFloat())
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             swallowTouches()
         }
-        val count = label("", 13f, Tone.TEXT_2)
-        card.addView(label("الحلقة التالية", 12f, Tone.TEXT_3, bold = true))
-        card.addView(label("الحلقة ${episodeInt() + 1}", 17f, Tone.TEXT, bold = true).apply { setPadding(0, dp(4), 0, dp(4)) })
-        card.addView(count)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, 0) }
-        row.addView(pillButton("شغّل الآن", primary = true) { switchEpisode(episodeInt() + 1) })
+        val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        val count = label("", 12.5f, Tone.TEXT_3)
+        val title = episodeArt?.get(next)?.second
+        text.addView(count)
+        text.addView(label(if (title != null) "الحلقة $next · $title" else "الحلقة $next", 15f, Tone.TEXT, bold = true).apply {
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(2), 0, dp(10))
+        })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        row.addView(pillButton("شغّل الآن", primary = true) { switchEpisode(next) })
         row.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
         row.addView(pillButton("إلغاء", primary = false) { cancelCountdown() })
-        card.addView(row)
-        root.addView(card, FrameLayout.LayoutParams(dp(240), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+        text.addView(row)
+        card.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val thumb = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(Tone.SURFACE_3, dp(10).toFloat())
+            clipToOutline = true
+        }
+        card.addView(thumb, LinearLayout.LayoutParams(dp(150), dp(84)).apply { marginStart = dp(14) })
+        episodeArt?.get(next)?.first?.let { url -> stageImages.load(url, dp(300)) { bmp -> if (bmp != null) thumb.setImageBitmap(bmp) } } ?: fetchEpisodeArt()
+        root.addView(card, FrameLayout.LayoutParams(dp(400), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.RIGHT).apply {
             setMargins(dp(28), 0, dp(28), dp(130))
         })
+        // دخول ناعم: يصعد قليلًا ويظهر، بلا قفز
+        card.alpha = 0f; card.translationY = dp(14).toFloat()
+        card.animate().alpha(1f).translationY(0f).setDuration(380).setInterpolator(android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)).start()
         countdownCard = card
         var left = seconds
         val tick = object : Runnable {
             override fun run() {
                 if (countdownCard !== card) return
-                if (left <= 0) return switchEpisode(episodeInt() + 1)
-                count.text = "تبدأ خلال $left ث"
+                if (left <= 0) return switchEpisode(next)
+                count.text = "الحلقة التالية خلال $left"
                 left--
                 main.postDelayed(this, 1000)
             }

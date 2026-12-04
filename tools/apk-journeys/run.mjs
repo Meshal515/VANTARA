@@ -88,6 +88,24 @@ await journey('تثبيت جديد: شاشة الترحيب تظهر للمست�
   return { visibleMs };
 });
 
+await journey('مفتاح التشغيل الموحّد: كل مفتاح بشكل «تفعيل الإضافة» داخل WebView الحقيقي', async () => {
+  const webView = await device.webView({ pkg: PKG }, { timeout: 30_000 });
+  const page = await webView.page();
+  const look = await page.evaluate(() => {
+    const host = document.createElement('div'); host.className = 'v35'; document.body.append(host);
+    const make = (checked) => { const i = document.createElement('input'); i.type = 'checkbox'; i.className = 'switch-input'; i.checked = checked; host.append(i); return i; };
+    const on = make(true), off = make(false);
+    const read = (i) => { const s = getComputedStyle(i), k = getComputedStyle(i, '::after'); return { w: i.offsetWidth, h: i.offsetHeight, bg: s.backgroundColor, knob: k.left }; };
+    const out = { on: read(on), off: read(off) };
+    host.remove();
+    return out;
+  });
+  if (look.on.w !== 52 || look.on.h !== 32) throw new Error(`مقاس المفتاح ${look.on.w}×${look.on.h} لا 52×32`);
+  if (look.on.knob !== '3px' || look.off.knob !== '23px') throw new Error(`موضع المقبض: مفعّل ${look.on.knob}، متوقف ${look.off.knob}`);
+  if (look.on.bg === look.off.bg) throw new Error('المفعّل والمتوقف بلون واحد');
+  return look;
+});
+
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} رحلة نجحت`);

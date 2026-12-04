@@ -3692,6 +3692,30 @@ export function mountV35(deps, { page = 'home' } = {}) {
           : null,
       ]);
     }
+    // الخصوصية (قرار المالك، 4 ديسمبر 2026): بطاقة أمان فخمة أعلى الصفحة. المحلي: «أضف PIN» فقط.
+    // الخادم: «أضف كلمة مرور» و«أضف PIN»، وتحذير صريح متى كان الحساب بلا رمز أمان (لا إجبار).
+    if (on('privacy') && sync.setPin) {
+      const pinOn = Boolean(sync.user?.pinDigits);
+      const pwOn = Boolean(sync.user?.hasPassword);
+      const server = !sync.localMode && sync.setPassword;
+      const bare = server ? !pinOn && !pwOn : !pinOn;
+      const card = el('div', `sec-card${bare ? ' sec-card--bare' : ''}`);
+      const head = el('div', 'sec-card__head');
+      head.innerHTML = glyph(bare ? 'shield' : 'lock');
+      const words = el('div');
+      words.append(el('strong', null, bare ? 'حسابك بلا رمز أمان!' : 'حسابك محمي'));
+      words.append(el('small', null, bare
+        ? (server ? 'أي جهاز معتمد يفتح حسابك بلا سؤال. أضف كلمة مرور للأجهزة الجديدة، وPIN لكل دخول.' : 'أي شخص يمسك جهازك يفتح حسابك. أضف PIN يُطلب عند كل دخول.')
+        : [pwOn ? 'كلمة المرور مفعّلة' : null, pinOn ? `PIN من ${sync.user.pinDigits} أرقام` : null].filter(Boolean).join(' · ')));
+      head.append(words);
+      card.append(head);
+      const acts = el('div', 'sec-card__acts');
+      const act = (label, run, primary) => { const b = el('button', `sec-card__btn${primary ? ' is-primary' : ''}`, label); b.type = 'button'; b.onclick = run; acts.append(b); };
+      if (server) act(pwOn ? 'كلمة المرور' : 'أضف كلمة مرور', openPasswordSheet, !pwOn);
+      act(pinOn ? 'إدارة PIN' : 'أضف PIN', pinOn ? managePin : createPin, !pinOn);
+      card.append(acts);
+      body.append(card);
+    }
     const privacy = mySettings();
     if (on('privacy') && !sync.localMode) group(
       'ما يراه أصدقاؤك',

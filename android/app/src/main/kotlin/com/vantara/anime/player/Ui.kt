@@ -143,6 +143,11 @@ class Glyph(private val kind: Kind, private var color: Int = Color.WHITE, privat
         typeface = Typeface.DEFAULT_BOLD
     }
 
+    private companion object {
+        val seekRewind by lazy { SeekArrows.path(SeekArrows.REWIND) }
+        val seekForward by lazy { SeekArrows.path(SeekArrows.FORWARD) }
+    }
+
     fun tint(c: Int) {
         color = c
         invalidateSelf()
@@ -167,14 +172,12 @@ class Glyph(private val kind: Kind, private var color: Int = Color.WHITE, privat
             Kind.BACK -> { p.moveTo(5f, 12f); p.lineTo(19f, 12f); p.moveTo(13f, 6f); p.lineTo(19f, 12f); p.lineTo(13f, 18f); canvas.drawPath(p, stroke) }
             Kind.PLAY -> { p.moveTo(8f, 5.5f); p.lineTo(19f, 12f); p.lineTo(8f, 18.5f); p.close(); canvas.drawPath(p, fill) }
             Kind.PAUSE -> { canvas.drawRoundRect(RectF(6.5f, 5f, 10f, 19f), 1.2f, 1.2f, fill); canvas.drawRoundRect(RectF(14f, 5f, 17.5f, 19f), 1.2f, 1.2f, fill) }
+            // رسمة الهوية «ب» معكوسة بطلب المالك (SeekArrows)، والرقم داخل الحلقة
             Kind.REWIND10, Kind.FORWARD10 -> {
                 val fwd = kind == Kind.FORWARD10
-                val r = RectF(3.5f, 3.5f, 20.5f, 20.5f)
-                if (fwd) canvas.drawArc(r, -60f, 300f, false, stroke) else canvas.drawArc(r, -120f, -300f, false, stroke)
-                if (fwd) { p.moveTo(16f, 2.2f); p.lineTo(16.9f, 5.2f); p.lineTo(13.8f, 5.9f) } else { p.moveTo(8f, 2.2f); p.lineTo(7.1f, 5.2f); p.lineTo(10.2f, 5.9f) }
-                canvas.drawPath(p, stroke)
-                text.textSize = 7.6f
-                canvas.drawText("10", 12f, 14.7f, text)
+                canvas.drawPath(if (fwd) seekForward else seekRewind, fill)
+                text.textSize = 6.6f
+                canvas.drawText("10", if (fwd) SeekArrows.FORWARD_RING_X else SeekArrows.REWIND_RING_X, 15.4f, text)
             }
             Kind.CAMERA -> {
                 canvas.drawRoundRect(RectF(2.5f, 6.5f, 15.5f, 17.5f), 2.5f, 2.5f, stroke)

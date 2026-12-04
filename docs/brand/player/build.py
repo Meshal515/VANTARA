@@ -19,10 +19,19 @@ def ic(k, size=22, cls=''):
     return f'<svg class="{cls}" width="{size}" height="{size}" viewBox="0 0 24 24" aria-hidden="true">{body}</svg>'
 
 
+# سهما التقديم والرجوع: الاتجاه «ب» (icons/seek.json) كما اعتمده المالك في لقطات المشغّل (4 ديسمبر): رأس الرجوع يسار ورأس التقديم يمين،
+# والرقم داخل الحلقة. نفس رسمة المشغّل الأصلي (SeekArrows.kt)
+SEEK = json.loads((HERE.parent / 'icons' / 'seek.json').read_text())['b']
+SEEK_ICON = {'seekback': (SEEK['back'], 13.0), 'seekfwd': (SEEK['fwd'], 11.0)}
+
+
 def gap_icon(k, size):
     """أيقونة بيضاء بفراغ أسود على شكلها نفسه (قاعدة زر التشغيل)."""
-    return (f'<svg width="{size}" height="{size}" viewBox="-2.5 -2.5 29 29" aria-hidden="true"><path d="{P[k]["d"]}" fill="#f2f2f2" '
-            'stroke="#000" stroke-opacity=".55" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill-rule="evenodd"/></svg>')
+    d, cx = SEEK_ICON.get(k, (P.get(k, {}).get('d'), None))
+    num = (f'<text x="{cx}" y="15.4" text-anchor="middle" font-size="6.6" font-weight="800" fill="#f2f2f2" stroke="#000" '
+           'stroke-opacity=".55" stroke-width="1.6" paint-order="stroke" font-family="Ref Latin, sans-serif">10</text>') if cx else ''
+    return (f'<svg width="{size}" height="{size}" viewBox="-2.5 -2.5 29 29" aria-hidden="true"><path d="{d}" fill="#f2f2f2" '
+            f'stroke="#000" stroke-opacity=".55" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill-rule="evenodd"/>{num}</svg>')
 
 
 CHEV = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -50,8 +59,8 @@ def top():
 
 def center(playing=True):
     mid = gap_icon('pause' if playing else 'playtri', 78)
-    return (f'<div class="mid"><button class="sk">{gap_icon("seekback", 52)}<em>10</em></button>'
-            f'<button class="pp">{mid}</button><button class="sk">{gap_icon("seekfwd", 52)}<em>10</em></button></div>')
+    return (f'<div class="mid"><button class="sk">{gap_icon("seekback", 52)}</button>'
+            f'<button class="pp">{mid}</button><button class="sk">{gap_icon("seekfwd", 52)}</button></div>')
 
 
 def bottom(skip=True):
@@ -157,8 +166,9 @@ def servers():
 
 def next_card():
     e = EPS[CUR]
-    return (f'<div class="next"><span class="ns"><img src="{e["img"]}" alt=""><i class="ring"></i></span><span class="nt"><small>الحلقة التالية خلال 5</small>'
-            f'<b>الحلقة {e["n"]} · <bdi dir="ltr">{e["title"]}</bdi></b><span class="nb"><button class="w">{ic("playtri", 14)}شغّل الآن</button><button>إلغاء</button></span></span></div>')
+    return (f'<div class="next"><span class="nt"><small>الحلقة التالية خلال 5</small>'
+            f'<b>الحلقة {e["n"]} · <bdi dir="ltr">{e["title"]}</bdi></b><span class="nb"><button class="w">{ic("playtri", 14)}شغّل الآن</button><button>إلغاء</button></span></span>'
+            f'<span class="ns"><img src="{e["img"]}" alt=""><i class="ring"></i></span></div>')
 
 
 def locked():
@@ -182,8 +192,8 @@ def pc_bottom(active=None):
              + f'<button class="ac q{" act" if active == "quality" else ""}" data-a="quality"><span class="qb">HD</span><span>الجودة</span></button>')
     left = (f'<span class="vol"><span class="vr"><i></i></span>{ic("volume", 22)}</span>' + b('next', 'nexttrack', 'التالية')
             + b('episodes', 'episodes', 'الحلقات') + b('servers', 'server', 'السيرفرات'))
-    mid = (f'<span class="pcmid"><button class="sk">{gap_icon("seekback", 46)}<em>10</em></button><button class="pp">{gap_icon("pause", 58)}</button>'
-           f'<button class="sk">{gap_icon("seekfwd", 46)}<em>10</em></button></span>')
+    mid = (f'<span class="pcmid"><button class="sk">{gap_icon("seekback", 46)}</button><button class="pp">{gap_icon("pause", 58)}</button>'
+           f'<button class="sk">{gap_icon("seekfwd", 46)}</button></span>')
     return (f'<div class="bot pcb"><div class="tl"><span class="t" dir="ltr">12:40</span><div class="bar"><i class="buf"></i><i class="intro"></i><i class="play"></i><b></b></div>'
             f'<span class="t" dir="ltr">-10:58</span></div><div class="pcrow"><div class="grpR">{right}</div>{mid}<div class="grpL">{left}</div></div></div>')
 
@@ -240,7 +250,8 @@ document.querySelectorAll('.pop').forEach(pop => {{
   if (!btn) return;
   const B = pv.getBoundingClientRect(), A = btn.getBoundingClientRect(), W = pop.getBoundingClientRect().width;
   pop.style.left = pop.style.right = 'auto';
-  const right = Math.max(16, Math.min(B.width - W - 16, B.right - A.right));
+  // الكمبيوتر (قرار المالك، 4 ديسمبر): كل ورقة بتصميمها نفسه في أقصى اليمين. الجوال: فوق زرها
+  const right = pv.classList.contains('pc') ? 44 : Math.max(16, Math.min(B.width - W - 16, B.right - A.right));
   pop.style.right = right + 'px';
   if (k === 'more') {{ pop.style.top = (A.bottom - B.top + 10) + 'px'; pop.style.bottom = 'auto'; }}
   else {{ pop.style.bottom = (B.bottom - A.top + 12) + 'px'; pop.style.top = 'auto'; }}

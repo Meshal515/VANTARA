@@ -628,23 +628,6 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
   background: #141414;
   opacity: 1;
 }
-.v35 :is(#settingsBody, #settingsPaneBody) .switch-input {
-  width: 46px;
-  height: 28px;
-  background: #2a2a2a;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .switch-input::after {
-  width: 22px;
-  height: 22px;
-  background: #8a8a8a;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .switch-input:checked {
-  background: #f2f2f2;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .switch-input:checked::after {
-  background: #0a0a0a;
-  transform: translateX(-18px);
-}
 .v35 :is(#settingsBody, #settingsPaneBody) .settings-note {
   padding-inline: 6px;
   margin-top: 8px;
