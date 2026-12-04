@@ -117,34 +117,61 @@ export function renderAppearancePane(body, ctx) {
   };
   const tiles = (cls = '') => el('div', `look-tiles${cls ? ` ${cls}` : ''}`);
 
-  // ── بطاقات الأعمال (التصميم المعتمد): تبويب لكل قسم، وتحته كل أنماط صفحة العمل لذلك القسم.
-  // الضغط على نمط يختاره فورًا لقسمه وحده؛ المختار بحلقة بيضاء. التبويب يتبدّل في مكانه بلا إعادة رسم الصفحة ──
+  // ── بطاقات الأعمال (التصميم المعتمد، docs/brand/appearance review-01): تبويب لكل قسم، ثم صورة واحدة كبيرة في
+  // المنتصف لصفحة العمل بالنمط المختار، وتحتها أسماء الأنماط أزرارًا تُمرَّر أفقيًا. الضغط يختار فورًا ويبدّل الصورة
+  // بسلاسة. «النمط الموحد» مفعّل: قفل على كل الأنماط بلا رسالة تغطي الشاشة (قرار المالك) ──
   head('CARDS', 'بطاقات الأعمال', 'تصميم صفحة العمل لكل قسم على حدة.');
   const SECTIONS_ORDER = ['manga', 'anime', 'cinema'];
   if (!SECTIONS_ORDER.includes(lookSection)) lookSection = SECTIONS_ORDER.includes(ctx.section) ? ctx.section : 'manga';
-  const picker = el('div', 'look-picker');
+  const locked = look.unifiedLook === true;
+  const picker = el('div', `look-picker${locked ? ' is-locked' : ''}`);
   const tabsRow = el('div', 'look-sections');
   tabsRow.setAttribute('role', 'tablist');
+  const stage = el('div', 'look-stage');
+  const chips = el('div', 'look-chips');
+  chips.setAttribute('role', 'radiogroup');
   const cards = tiles('look-tiles--styles');
+  let shown = null;
+  const showPreview = (section, styleId, name) => {
+    const key = `${section}:${styleId}`;
+    if (shown === key) return;
+    shown = key;
+    const pic = previewPicture(doc, (vp) => workPreview(section, styleId, vp), `صفحة عمل ${SECTIONS_NAME(section)}: ${name}`);
+    pic.className = 'look-stage-pic';
+    const old = [...stage.children];
+    stage.append(pic);
+    // التبديل: الجديدة تظهر فوق القديمة ثم تُزال القديمة بعد انتهاء الحركة
+    setTimeout(() => { for (const n of old) n.remove(); }, 380);
+  };
   const paintStyles = () => {
     const section = lookSection;
     const list = stylesOf(section);
-    const currentId = (list.find((s) => s.id === workStyleOf(section, look)) ?? list[0]).id;
-    cards.replaceChildren(...list.map((s) => {
-      const on = s.id === currentId;
-      return tile({
-        pathOf: (vp) => workPreview(section, s.id, vp),
-        alt: `صفحة عمل ${SECTION_NAMES[section]}: ${s.name}`,
-        title: s.name,
-        sub: s.soon ? 'قريبًا' : s.note,
-        pressed: on,
-        disabled: Boolean(s.soon),
-        badge: s.soon ? 'قريبًا' : null,
-        onClick: () => { if (!on) saveLook((a) => ({ style: { ...a.style, [section]: s.id } })); },
-      });
+    const current = list.find((s) => s.id === workStyleOf(section, look)) ?? list[0];
+    showPreview(section, current.id, current.name);
+    chips.replaceChildren(...list.map((s) => {
+      const on = s.id === current.id;
+      const c = el('button', `look-chip${on ? ' is-on' : ''}`);
+      c.type = 'button';
+      c.setAttribute('role', 'radio');
+      c.setAttribute('aria-checked', String(on));
+      c.title = s.note ?? s.name;
+      if (locked || s.soon) {
+        c.disabled = true;
+        c.insertAdjacentHTML('beforeend', glyph('lock', { size: 14 }));
+      } else if (on) c.insertAdjacentHTML('beforeend', glyph('check', { size: 14 }));
+      c.append(el('span', null, s.name));
+      if (!locked && !s.soon) c.onclick = () => { if (!on) saveLook((a) => ({ style: { ...a.style, [section]: s.id } })); };
+      return c;
     }));
+    // نفس الأنماط بطاقاتٍ صغيرة لمن يقارن (مخفية في التصميم، تبقى لقارئ الشاشة والاختبارات)
+    cards.replaceChildren(...list.map((s) => tile({
+      pathOf: (vp) => workPreview(section, s.id, vp), alt: `صفحة عمل ${SECTION_NAMES[section]}: ${s.name}`, title: s.name,
+      sub: s.soon ? 'قريبًا' : s.note, pressed: s.id === current.id, disabled: Boolean(s.soon) || locked, badge: s.soon ? 'قريبًا' : null,
+      onClick: () => { if (!locked && s.id !== current.id) saveLook((a) => ({ style: { ...a.style, [section]: s.id } })); },
+    })));
     for (const t of tabsRow.children) t.setAttribute('aria-selected', String(t.dataset.arg === section));
   };
+  const SECTIONS_NAME = (id) => SECTION_NAMES[id];
   for (const section of SECTIONS_ORDER) {
     const t = el('button', 'look-section');
     t.type = 'button';
@@ -157,7 +184,7 @@ export function renderAppearancePane(body, ctx) {
     tabsRow.append(t);
   }
   paintStyles();
-  picker.append(tabsRow, cards);
+  picker.append(tabsRow, stage, chips, cards);
   body.append(picker);
 
   // ── ألوان الأقسام: لقطة رئيسية كل قسم، ولونه المختار ──
