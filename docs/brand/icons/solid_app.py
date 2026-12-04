@@ -278,20 +278,35 @@ def skip_prev():
     return mirror(B.nexttrack())
 
 
+def pages():
+    """صفحة صفحة: ورقة واحدة بطيّة في زاويتها، وسهمان صغيران على جانبيها (تقليب)، لا تشبه الشريط الجانبي."""
+    page = rpoly([(7.0, 2.6, R), (14.2, 2.6, .4), (17.0, 5.4, .4), (17.0, 21.4, R), (7.0, 21.4, R)])
+    fold = rpoly([(14.2, 2.6, .2), (17.0, 5.4, .2), (14.2, 5.4, .6)])
+    left = line([(4.2, 9.4), (1.8, 12.0), (4.2, 14.6)], 2.0)
+    right = line([(19.8, 9.4), (22.2, 12.0), (19.8, 14.6)], 2.0)
+    return unary_union([page.difference(fold.buffer(GAP * .5)), left, right])
+
+
+def flag():
+    pole = line([(5.0, 3.0), (5.0, 21.4)], 2.6)
+    cloth = rpoly([(5.0 + GAP + 1.3, 2.8, 1.0), (20.4, 2.8, 1.0), (16.8, 8.4, .6), (20.4, 14.0, 1.0), (5.0 + GAP + 1.3, 14.0, 1.0)])
+    return unary_union([pole, cloth])
+
+
 def members():
     return B.friends()
 
 
 ICONS = {
     # التنقّل
-    'menu': ('القائمة', menu), 'sidebar': ('الشريط الجانبي', F.sidebar), 'back': ('رجوع', F.back), 'chevron': ('سهم', chevron),
+    'sidebar': ('الشريط الجانبي', F.sidebar), 'back': ('رجوع', F.back), 'chevron': ('سهم', chevron),
     'chevronDown': ('سهم لأسفل', chevron_down), 'close': ('إغلاق', F.close), 'more': ('المزيد', F.more), 'puzzle': ('الإضافات (قطعة)', F.apps),
     # التواصل
     'bell': ('الإشعارات', bell), 'mic': ('الصوت (مايك)', mic), 'reply': ('رد', reply), 'send': ('إرسال', send), 'share': ('مشاركة', share),
     'members': ('الأعضاء', members), 'switchUser': ('تبديل الحساب', switch_user), 'logout': ('خروج', logout),
     # الحالة
     'activity': ('النشاط', activity), 'bolt': ('سريع', bolt), 'magnet': ('مغناطيس', magnet), 'flame': ('رائج', flame), 'star': ('تقييم', star),
-    'hourglass': ('انتظار', hourglass), 'calendar': ('الموعد', calendar), 'alert': ('تنبيه', alert), 'offline': ('بلا اتصال', offline),
+    'hourglass': ('انتظار', hourglass), 'calendar': ('الموعد', calendar), 'alert': ('تنبيه', alert), 'flag': ('بلّغ', flag), 'offline': ('بلا اتصال', offline),
     'info': ('معلومات', B.info), 'lock': ('قفل', B.lock), 'shield': ('حماية', B.shield), 'server': ('الخادم', B.server),
     # الأفعال
     'plus': ('إضافة', plus), 'check': ('تم', tick), 'copy': ('نسخ', copy), 'edit': ('تعديل', edit), 'trash': ('حذف', B.trash),
@@ -299,7 +314,7 @@ ICONS = {
     'refresh': ('تحديث', B.sync), 'camera': ('لقطة', B.camera), 'image': ('صورة', image), 'crop': ('قص', crop), 'palette': ('المظهر', B.palette),
     # القراءة والمشاهدة
     'book': ('كتاب', book), 'chapterMark': ('علامة فصل', chapter_mark), 'eye': ('إظهار', eye), 'eyeOff': ('إخفاء', eye_off), 'globe': ('الويب', globe),
-    'scroll': ('تمرير عمودي', scroll), 'pages': ('صفحة صفحة', B.pages), 'fitWidth': ('ملء العرض', fit_width), 'fitHeight': ('ملء الارتفاع', fit_height),
+    'scroll': ('تمرير عمودي', scroll), 'pages': ('صفحة صفحة', pages), 'fitWidth': ('ملء العرض', fit_width), 'fitHeight': ('ملء الارتفاع', fit_height),
     'zoom': ('تكبير', zoom), 'gap': ('المسافة', gap), 'moon': ('داكن', moon), 'layers': ('طبقات', layers), 'translate': ('ترجمة', translate),
     'play': ('تشغيل', B.playtri), 'pause': ('إيقاف مؤقت', B.pause), 'skipNext': ('التالي', skip_next), 'skipPrev': ('السابق', skip_prev),
 }
