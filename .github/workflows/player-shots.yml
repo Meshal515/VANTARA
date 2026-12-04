@@ -10,6 +10,7 @@ on:
       - '.github/workflows/player-shots.yml'
       - 'android/app/src/main/kotlin/com/vantara/anime/player/**'
       - 'android/app/src/main/res/**'
+      - 'android/app/src/androidTest/java/com/vantara/anime/player/PlayerScreensDeviceTest.kt'
 
 concurrency:
   group: player-shots-${{ github.ref }}
