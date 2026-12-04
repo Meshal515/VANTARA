@@ -65,6 +65,8 @@ export const RELEASE = Object.freeze({
    * ميزة تحت مفتاح تحتاج الاثنين: features + flag.
    */
   flags: Object.freeze({
+    translation: { enabled: false },
+    autoTranslation: { enabled: false },
     animeWebSources: { enabled: true, platforms: ['pwa'] },
     pwaCinema: { enabled: true, platforms: ['pwa'] },
     mangaWebSources: { enabled: true, platforms: ['pwa', 'desktop'] },
