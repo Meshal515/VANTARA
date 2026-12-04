@@ -31,8 +31,13 @@ Task-to-area routing: [docs/agent/ROUTING.md](docs/agent/ROUTING.md). UI tasks: 
 | «هذا الجهاز غير معتمد» on a phone with Stable and Debug | Same signing key → same ANDROID_ID → one device id, two credentials; the server keeps one per (device, account), so each app evicted the other | `SystemUiPlugin.deviceId`, `siblingSafeDeviceId` |
 | «تعذّر الوصول إلى هذا الخادم» while joining | Join screen called without version headers → 426, shown as a network error | `clientVersionHeaders` on every call; gate allows join paths |
 | Owner locked out after the per-server credential split | A server without a session record got a fresh credential instead of the trusted shared one | Atomic credential migration (`/v1/device/rotate`) |
+| Join approved but the phone stays «بانتظار الموافقة» | Pending requests were checked for inactive servers only; the joined server was the active one. A lost one-time member token also left it stuck | `refreshServers` covers every saved server; `watchPending` on the waiting screen; token recovery by the same device |
+| Server image never shows (letter instead) | The majlis stores media by bare hash; clients used it as a relative URL | `serverMediaRef` (server) and `resolveServerMediaUrl` (client) map a hash to `/v1/media/<hash>` |
+| Changing the majlis image changes the server image | Server identity lived in the majlis row (`majlis_meta`) | `server_profile` table (0062), `readServerIdentity` |
 | Personal servers miss security fixes (open) | The bundle is deployed once at creation and never updated | In-app server update (planned) |
 | D1 reads far over the free tier | Polling and scans on hot paths | D1 read audit workflow and read-path tests |
+
+Guard: `apps/web/lib/journeys.test.js` runs the real client against the real Worker (SQLite, version gate on) and fails on every row above; extend it when a new journey breaks.
 
 Lesson behind all of them: reproduce from the real state (server rows, device storage, both builds on one phone) before fixing; a test of an imagined state proves nothing.
 
