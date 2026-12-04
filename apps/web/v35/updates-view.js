@@ -201,10 +201,14 @@ export function pullDistance(dy) {
  * والصفحة لا تأخذ transform. اهتزاز خفيف عند تجاوز العتبة ومرة عند الانتهاء. تقليل الحركة: بلا انتقالات.
  */
 function attachPullToRefresh({ host, el, scrollRoot, view, refresh, haptic }) {
+  // طبقتان: الحامل يتبع الإصبع (translate)، والحلقة داخله تدور حول مركزها وحده. على عنصر واحد كان الدوران
+  // يقع حول الموضع قبل الإزاحة فتلفّ الحلقة حول نقطة خارجها.
   const pull = el('div', 'up-pull');
+  const knob = el('span', 'up-pull-knob');
   const ring = el('span', 'up-pull-ring');
   pull.setAttribute('aria-hidden', 'true');
-  pull.append(ring);
+  knob.append(ring);
+  pull.append(knob);
   host.prepend(pull);
   const top = () => (scrollRoot ? scrollRoot.scrollTop : (view?.scrollY ?? 0)) <= 0;
   const yOf = (e) => (e.touches?.[0] ?? e.changedTouches?.[0])?.clientY ?? 0;
@@ -213,11 +217,13 @@ function attachPullToRefresh({ host, el, scrollRoot, view, refresh, haptic }) {
     pull.style.setProperty('--pull', `${d}px`);
     pull.style.setProperty('--pull-p', String(Math.min(1, d / PULL_TRIGGER)));
   };
-  const settle = () => {
+  // الإفلات يعيد الحلقة فورًا إلى أعلى (طلب المالك): التحديث يكمل في الخلفية ولا يُبقي شيئًا معلّقًا على الشاشة
+  const settle = (spin = false) => {
     pull.classList.add('is-releasing');
-    pull.classList.remove('is-pulling', 'is-refreshing');
+    pull.classList.toggle('is-refreshing', spin);
+    pull.classList.remove('is-pulling');
     set(0);
-    view?.setTimeout?.(() => pull.classList.remove('is-releasing'), 280);
+    view?.setTimeout?.(() => pull.classList.remove('is-releasing', 'is-refreshing'), 300);
   };
   const onStart = (e) => {
     if (busy || !top() || e.touches?.length > 1) { startY = null; return; }
@@ -240,14 +246,8 @@ function attachPullToRefresh({ host, el, scrollRoot, view, refresh, haptic }) {
     startY = null;
     if (!armed) { settle(); return; }
     armed = false; busy = true;
-    pull.classList.remove('is-pulling');
-    pull.classList.add('is-refreshing');
-    set(PULL_TRIGGER);
-    void Promise.resolve(refresh()).catch(() => {}).finally(() => {
-      busy = false;
-      haptic?.('light');
-      settle();
-    });
+    settle(true);
+    void Promise.resolve(refresh()).catch(() => {}).finally(() => { busy = false; });
   };
   const opts = { passive: true };
   host.addEventListener('touchstart', onStart, opts);

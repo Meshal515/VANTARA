@@ -3472,8 +3472,8 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .up-feed {
   display: block;
 }
-/* سحب للتحديث (لمس فقط): المؤشر وحده يتحرك بقيمة --pull من حدث اللمس، والقائمة والصفحة ثابتتان.
- * الحلقة تدور مع السحب (--pull-p) ثم تدور باستمرار أثناء التحديث، وترجع بانتقال قصير عند الإفلات. */
+/* سحب للتحديث (لمس فقط). طبقتان: الحامل (.up-pull-knob) يتبع الإصبع بـ--pull، والحلقة داخله تدور حول مركزها وحده.
+ * عند الإفلات يرجع الحامل فورًا إلى أعلى بانتقال قصير، والقائمة والصفحة ثابتتان. */
 .v35 .up-feed { position: relative; }
 .v35 .up-pull {
   position: absolute;
@@ -3485,29 +3485,37 @@ html[data-motion='off'] .v35 .dock-scrim {
   pointer-events: none;
   z-index: 3;
 }
-.v35 .up-pull-ring {
-  width: 28px;
-  height: 28px;
-  margin-top: -34px;
+.v35 .up-pull-knob {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-top: -44px;
   border-radius: 50%;
-  border: 2.5px solid color-mix(in srgb, var(--accent) 22%, transparent);
-  border-top-color: var(--accent);
-  background: var(--bg);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.28);
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 4px 12px rgb(0 0 0 / 0.35);
   opacity: min(1, calc(var(--pull-p, 0) * 1.4));
-  transform: translateY(var(--pull, 0px)) rotate(calc(var(--pull-p, 0) * 270deg)) scale(calc(0.7 + min(1, var(--pull-p, 0)) * 0.3));
+  transform: translateY(var(--pull, 0px)) scale(calc(0.75 + min(1, var(--pull-p, 0)) * 0.25));
 }
-.v35 .up-pull.is-releasing .up-pull-ring {
-  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms ease-out;
+.v35 .up-pull-ring {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2.5px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-top-color: var(--accent);
+  transform: rotate(calc(var(--pull-p, 0) * 300deg));
+}
+.v35 .up-pull.is-releasing .up-pull-knob {
+  transition: transform 240ms cubic-bezier(0.3, 0, 0.2, 1), opacity 180ms ease-out;
 }
 .v35 .up-pull.is-refreshing .up-pull-ring {
-  animation: up-pull-spin 760ms linear infinite;
+  animation: up-pull-spin 600ms linear infinite;
 }
-@keyframes up-pull-spin { to { rotate: 360deg; } }
+@keyframes up-pull-spin { from { rotate: 0deg; } to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) {
-  .v35 .up-pull-ring { transition: none !important; animation: none !important; }
+  .v35 .up-pull-knob, .v35 .up-pull-ring { transition: none !important; animation: none !important; }
 }
-html[data-motion='off'] .v35 .up-pull-ring { transition: none !important; animation: none !important; }
+html[data-motion='off'] .v35 :is(.up-pull-knob, .up-pull-ring) { transition: none !important; animation: none !important; }
 .v35 .up-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
