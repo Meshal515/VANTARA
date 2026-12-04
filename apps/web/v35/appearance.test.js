@@ -231,3 +231,39 @@ describe('approved neutral navigation shell', () => {
     expect(sectionNavColor('cinema', look)).toBe('#f2f2f2');
   });
 });
+
+describe('switching sections does not repaint colours that did not change (Motion System M01)', () => {
+  // A real style object: removing then setting the same value is still a change for the browser, and these
+  // are inherited properties on the root and every section, so every element under them was recalculated.
+  const live = () => {
+    const props = new Map(); const writes = [];
+    return { writes, props, style: {
+      getPropertyValue: (k) => props.get(k) ?? '',
+      setProperty: (k, v) => { writes.push(['set', k]); props.set(k, v); },
+      removeProperty: (k) => { writes.push(['remove', k]); props.delete(k); },
+    } };
+  };
+  it('the same colours on the same section write nothing; a changed choice writes only what changed', () => {
+    const view = live();
+    const a = { style: {}, accent: {}, pureBlack: false };
+    applyAppearance('anime', [view], a);
+    const first = new Map(view.props);
+    view.writes.length = 0;
+    applyAppearance('anime', [view], a);
+    expect(view.writes).toEqual([]);
+    applyAppearance('anime', [view], { ...a, accent: { anime: 'gold' } });
+    expect(view.writes.length).toBeGreaterThan(0);
+    expect(view.writes.every(([op]) => op === 'set')).toBe(true);
+    expect(view.props.get('--accent')).not.toBe(first.get('--accent'));
+    expect(view.props.get('--bg')).toBe(first.get('--bg'));
+  });
+  it('a style wiped from outside is written again', () => {
+    const view = live();
+    const a = { style: {}, accent: {}, pureBlack: false };
+    applyAppearance('cinema', [view], a);
+    view.props.clear();
+    applyAppearance('cinema', [view], a);
+    expect(view.props.get('--brand')).toBeTruthy();
+    expect(view.props.get('--accent')).toBeTruthy();
+  });
+});

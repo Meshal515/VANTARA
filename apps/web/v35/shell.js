@@ -4806,7 +4806,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       toneTag.id = 'look-tones';
       document.head.append(toneTag);
     }
-    toneTag.textContent = toneCss(undefined, { unified: root.dataset.content === 'unified' });
+    // النص نفسه لا يُعاد كتابته: إعادة كتابة ورقة أسلوب تبطل أسلوب كل عنصر في الصفحة (نظام الحركة M01)
+    const tones = toneCss(undefined, { unified: root.dataset.content === 'unified' });
+    if (toneTag.textContent !== tones) toneTag.textContent = tones;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', black ?? s.theme);
     document.documentElement.style.background = black ?? 'var(--bg)';
     paintRail();

@@ -355,13 +355,22 @@ export function applyAppearance(section, nodes, a = readAppearance()) {
   const vars = SECTIONS.includes(section) || section === 'unified' ? paletteVars(hex, { pureBlack: a.pureBlack }) : {};
   // علامة VANTARA تبقى على اللون الأساسي.
   vars['--brand'] = BRAND_DEFAULT;
+  const sig = JSON.stringify(vars);
   for (const node of nodes) {
     if (!node?.style) continue;
-    for (const k of VARS) node.style.removeProperty(k);
-    for (const [k, v] of Object.entries(vars)) node.style.setProperty(k, v);
+    // M01 (نظام الحركة): هذه خصائص موروثة على حاويات كبيرة (الجذر والأقسام). مسحها ثم كتابتها بالقيم نفسها
+    // في كل تبديل قسم كان يعيد حساب أسلوب كل عنصر تحتها (1961 عنصرًا، ~80ms بمعالج ×4) وألوان كل قسم لم تتغير.
+    // الألوان نفسها على العقدة نفسها: لا كتابة؛ وإلا يُكتب ما اختلف وحده.
+    const read = (k) => node.style.getPropertyValue?.(k) ?? '';
+    if (applied.get(node) === sig && read('--brand') === vars['--brand']) continue;
+    for (const k of VARS) if (!(k in vars)) node.style.removeProperty(k);
+    for (const [k, v] of Object.entries(vars)) if (read(k) !== v) node.style.setProperty(k, v);
+    applied.set(node, sig);
   }
   return a.pureBlack ? '#000000' : null;
 }
+/** آخر ألوان كُتبت على كل عقدة (applyAppearance). */
+const applied = new WeakMap();
 
 /**
  * الأوراق والنوافذ تُفتح بنغمة قسم ثابتة (`data-tone="anime"` في ورقة السيرفرات مثلًا) وقاعدتها في CSS
