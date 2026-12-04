@@ -1378,8 +1378,36 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
    * `force` يتجاوز التراجع: عودة الاتصال أو ضغط المستخدم على «مزامنة الآن»
    * سببان يستحقان محاولة فورية، بينما الدورة الزمنية تحترم التراجع.
    */
+  /**
+   * الحساب المحلي لا خادم له يقرّ عملياته: كانت تبقى في الطابور للأبد، والطابور سقفه MAX_QUEUE فتُحذف أقدم البيانات
+   * بصمت (حساب محلي أضاف 600 عمل احتفظ بـ500). هنا «الإقرار» المحلي: العمليات تُطوى في المرآة بنفس إسقاطاتها
+   * (optimistic.js)، وتُحفظ المرآة في مخزن الحساب، وبعد نجاح الحفظ فقط تخرج من الطابور. فشل الحفظ يُبقيها كما هي.
+   */
+  let localCommit = null;
+  function commitLocal() {
+    if (!localMode || !dataOwner || !user?.userId || queue.length === 0) return Promise.resolve(true);
+    if (localCommit) return localCommit;
+    localCommit = (async () => {
+      const folding = queue.slice();
+      const ids = new Set(folding.map((op) => op.opId));
+      const generation = sessionGeneration;
+      const next = JSON.parse(JSON.stringify(mirror));
+      const changes = projectQueue(folding, next, user.userId);
+      for (const [table, rowsByKey] of Object.entries(changes)) next[table] = { ...(next[table] ?? {}), ...rowsByKey };
+      const saved = await storeCopy('snapshot', { mirror: next, cursor, auditedAt: null }).catch(() => false);
+      if (!saved || disposed || generation !== sessionGeneration) return false;
+      mirror = next;
+      queue = queue.filter((op) => !ids.has(op.opId));
+      pruneAttempts();
+      persistQueue(true);
+      emit(Object.keys(changes));
+      return true;
+    })().finally(() => { localCommit = null; });
+    return localCommit;
+  }
+
   async function push({ force = false } = {}) {
-    if (localMode) return;
+    if (localMode) { await commitLocal(); return; }
     await recovered;
     if (!token || queue.length === 0 || dataOwner !== user?.userId) return;
     if (pushing) {

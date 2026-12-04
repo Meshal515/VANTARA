@@ -1216,3 +1216,31 @@ describe('two apps on one phone do not share a device identity', () => {
     expect(stableStore.getItem('vantara.device.id')).toBe(`android:${ANDROID_SHARED}`);
   });
 });
+
+// ───── الحساب المحلي يحفظ بياناته كلها (4 ديسمبر 2026) ─────
+// كان الطابور قاعدة بيانات الحساب المحلي، وسقفه 500 عملية: أضاف 600 عمل فبقي 500 وحُذفت أقدم 100 بصمت.
+describe('a local account keeps all its data', () => {
+  it('600 library adds survive, and survive a restart', async () => {
+    await import('fake-indexeddb/auto');
+    globalThis.localStorage = storage;
+    let { createSync } = await import('./sync.js');
+    let sync = createSync({ baseUrl: '', localMode: true });
+    live.push(sync);
+    await sync.enterLocalAccount({ userId: 'local:keep-all', username: 'keep', displayName: 'محلي' });
+    for (let i = 0; i < 600; i++) {
+      sync.enqueue('library.add', { seriesRef: `ext:keep-${i}`, seriesTitle: `عمل ${i}` }, { requireDurable: true });
+      if (i % 100 === 99) await sync.push({ force: true });
+    }
+    await sync.push({ force: true });
+    expect(sync.rows('library', (r) => !Number(r.removed))).toHaveLength(600);
+    expect(sync.pendingWrites).toBe(0);
+    sync.dispose();
+    vi.resetModules();
+    ({ createSync } = await import('./sync.js'));
+    sync = createSync({ baseUrl: '', localMode: true });
+    live.push(sync);
+    await sync.enterLocalAccount({ userId: 'local:keep-all', username: 'keep', displayName: 'محلي' });
+    expect(sync.rows('library', (r) => !Number(r.removed))).toHaveLength(600);
+    expect(sync.rows('library', (r) => r.series_ref === 'ext:keep-0')[0]?.series_title).toBe('عمل 0');
+  });
+});
