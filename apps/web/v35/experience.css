@@ -570,3 +570,69 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
     background: #171717;
   }
 }
+
+/* ───── مكتبتي المعتمدة: عنوان كبير، زر التحميلات باسمه، والأقسام الفرعية أسماء بلا خط ولا كبسولة ───── */
+.v35 .lib-top {
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 18px;
+  min-height: calc(76px + var(--safe-top));
+  background: #000;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.v35 .lib-top h1 {
+  overflow: visible;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  text-align: start;
+  flex: none;
+}
+.v35 .lib-dl {
+  position: relative;
+  flex: none;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: 20px;
+  background: #161616;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+}
+.v35 .library-tabs {
+  gap: 22px;
+  align-items: baseline;
+}
+.v35 .library-tab {
+  color: #5e5e5e;
+  font-size: 17px;
+  transition: color 0.2s var(--ease), font-size 0.3s var(--ease-out);
+}
+.v35 .library-tab::after {
+  display: none;
+}
+.v35 .library-tab b {
+  color: #4a4a4a;
+  font-size: 12.5px;
+}
+.v35 .library-tab.active {
+  color: #fff;
+  font-size: 22px;
+  font-weight: 800;
+}
+.v35 .library-tab.active b {
+  color: #8a8a8a;
+  font-size: 14px;
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  .v35 .lib-top h1 {
+    font-size: 44px;
+  }
+}
