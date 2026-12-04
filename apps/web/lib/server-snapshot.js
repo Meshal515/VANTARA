@@ -12,16 +12,33 @@
 
 import { getSavedServer, listSavedServers, resolveServerMediaUrl, updateServerSnapshot } from './residency.js';
 import { clientVersionHeaders } from './config.js';
+import { credentialFor } from './session-store.js';
 
 export const SNAPSHOT_INTERVAL_MS = 60 * 60 * 1000;
 
 export function createServerSnapshotManager({
-  getActiveServerId = () => null,
   getDeviceId = () => localStorage.getItem('vantara.device.id') || '',
   fetchImpl = globalThis.fetch,
   now = () => Date.now(),
 } = {}) {
   let inFlight = false;
+
+  async function recoverMemberToken(server) {
+    const deviceId = getDeviceId();
+    const deviceCredential = credentialFor(server.id, server.url);
+    if (!deviceId || !deviceCredential) return null;
+    try {
+      const response = await fetchImpl(`${server.url}/v1/membership/request`, {
+        method: 'POST',
+        headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
+        body: JSON.stringify({ deviceId, deviceCredential, displayName: server.requestName || 'عضو' }),
+      });
+      const out = response.ok ? await response.json().catch(() => null) : null;
+      return out?.status === 'APPROVED' && typeof out.memberToken === 'string' ? out.memberToken : null;
+    } catch {
+      return null;
+    }
+  }
 
   async function pollPendingRequest(server) {
     if (!server?.url || !server?.requestId || !server?.requestSecret) {
@@ -39,6 +56,11 @@ export function createServerSnapshotManager({
       const data = await response.json().catch(() => null);
       if (!data) return { status: 'pending_error', server };
       // رمز العضوية يُسلَّم مرة واحدة؛ إن ضاع (انقطاع بعد التسليم) يُرسل الجهاز طلبًا جديدًا. الحساب يُختار بعد القبول.
+      // قُبل لكن رمز العضوية سُلّم مرة وضاع (انقطاع بعد التسليم): الجهاز نفسه ببرهانه يطلب رمزًا جديدًا، فلا يعلق «بانتظار الموافقة»
+      if (data.status === 'APPROVED' && !data.memberToken && !data.userId) {
+        const recovered = await recoverMemberToken(server);
+        if (recovered) data.memberToken = recovered;
+      }
       if (data.status === 'APPROVED' && (data.memberToken || data.userId)) {
         const promoted = updateServerSnapshot(server.id, {
           membershipStatus: 'ACTIVE',
@@ -135,15 +157,16 @@ export function createServerSnapshotManager({
     }
   }
 
-  async function refreshInactive({ force = false } = {}) {
+  async function refreshServers({ force = false } = {}) {
     if (inFlight) return [];
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible' && !force) {
       return [];
     }
     inFlight = true;
     try {
-      const activeId = getActiveServerId();
-      const inactive = listSavedServers().filter((s) => s.id !== activeId);
+      // كل الخوادم المحفوظة، والنشط منها: هوية الخادم (اسمه وصورته) لم تعد تصل عبر مزامنة المجلس (0062)،
+      // وطلب انضمام معلّق للخادم النشط نفسه يُفحص. الوسم يجعل غير المتغير 304 بقراءتين.
+      const inactive = listSavedServers();
       const results = [];
       for (const server of inactive) {
         results.push(await refreshOne(server, { force }));
@@ -173,5 +196,41 @@ export function createServerSnapshotManager({
     }
   }
 
-  return { refreshOne, refreshInactive, cancelPending };
+  /**
+   * شاشة الانتظار: قرار المالك يصل خلال ثوانٍ بلا فحص دائم. يعمل فقط ما دامت الشاشة مفتوحة وظاهرة، يبدأ سريعًا ثم يتباطأ
+   * إلى كل 10 ثوانٍ، ويتوقف بعد 15 دقيقة أو عند القرار أو بمغادرة الشاشة. كل فحص قراءة D1 واحدة بمفتاح أساسي.
+   * يرجع دالة الإيقاف.
+   */
+  function watchPending({
+    onResolved = () => {},
+    schedule = [1500, 2500, 4000, 6000, 8000, 10_000],
+    maxMs = 15 * 60_000,
+    setTimer = (fn, ms) => setTimeout(fn, ms),
+    clearTimer = (id) => clearTimeout(id),
+  } = {}) {
+    const startedAt = now();
+    let step = 0;
+    let timer = null;
+    let stopped = false;
+    const waiting = () => listSavedServers().filter((s) => s.membershipStatus === 'PENDING' && s.requestId && s.requestSecret);
+    const tick = async () => {
+      timer = null;
+      if (stopped || now() - startedAt > maxMs || !waiting().length) return;
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        for (const server of waiting()) {
+          const out = await pollPendingRequest(server);
+          if (stopped) return;
+          if (!['still_pending', 'pending_error', 'pending_no_secret', 'offline'].includes(out.status)) onResolved(out);
+        }
+      }
+      if (!stopped) timer = setTimer(tick, schedule[Math.min(step++, schedule.length - 1)]);
+    };
+    timer = setTimer(tick, 0);
+    return () => {
+      stopped = true;
+      if (timer !== null) clearTimer(timer);
+    };
+  }
+
+  return { refreshOne, refreshServers, cancelPending, watchPending };
 }

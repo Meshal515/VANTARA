@@ -2079,12 +2079,16 @@ async function go(route) {
         },
       });
       // فحص فوري للطلبات المعلّقة (PENDING -> ACTIVE) وتحديث اللقطات في الخلفية
-      void snapshotManager.refreshInactive({ force: false }).then((results) => {
+      void snapshotManager.refreshServers({ force: false }).then((results) => {
         if (state.route?.name === 'servers' && results.some((r) => r?.status === 'updated' || r?.status === 'ended')) {
           void go({ name: 'servers' });
         }
       });
-      state.teardown = teardown;
+      // شاشة الانتظار: قرار المالك يظهر خلال ثوانٍ ما دامت الشاشة مفتوحة (server-snapshot.js: watchPending)
+      const stopWatching = snapshotManager.watchPending({
+        onResolved: () => { if (state.route?.name === 'servers') void go({ name: 'servers' }); },
+      });
+      state.teardown = () => { stopWatching(); teardown?.(); };
       state.back = () => stepBackInSwitchPath('servers');
       return;
     }
@@ -2930,15 +2934,13 @@ function handleSyncChange(tables) {
 }
 syncUnsub = sync.onChange(handleSyncChange);
 
-// مدير لقطات الخوادم غير النشطة: بحد أقصى مرة كل ساعة أثناء ظهور التطبيق فقط (0 طلبات في الخلفية)
-const snapshotManager = createServerSnapshotManager({
-  getActiveServerId: () => (sync.localMode ? null : (sync.serverId || DEFAULT_SERVER_ID)),
-});
+// لقطات كل الخوادم المحفوظة (هويتها وعضويتها): بحد أقصى مرة كل ساعة لكل خادم أثناء ظهور التطبيق فقط، وغير المتغير 304
+const snapshotManager = createServerSnapshotManager();
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void snapshotManager.refreshInactive();
+  if (document.visibilityState === 'visible') void snapshotManager.refreshServers();
 });
 setInterval(() => {
-  if (document.visibilityState === 'visible') void snapshotManager.refreshInactive();
+  if (document.visibilityState === 'visible') void snapshotManager.refreshServers();
 }, 10 * 60_000);
 
 /** دخل بمفتاح الاستعادة فأُزيل الـPIN: يضع رقمًا جديدًا الآن (يقدر يؤجله من الإعدادات). */
@@ -3184,7 +3186,7 @@ async function boot() {
       void sync.pull();
       void refreshPresence();
       void drainProgressOutbox();
-      void snapshotManager.refreshInactive();
+      void snapshotManager.refreshServers();
     });
     void startUpdates();
     return;
@@ -3203,7 +3205,7 @@ async function boot() {
     void refreshPresence();
     void startUpdates();
     void drainProgressOutbox();
-    void snapshotManager.refreshInactive();
+    void snapshotManager.refreshServers();
     return;
   }
 
