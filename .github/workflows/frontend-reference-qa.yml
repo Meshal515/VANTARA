@@ -1,0 +1,112 @@
+name: Frontend reference design QA
+on:
+  push:
+    branches: [ccr-frontend-brand-20261204]
+permissions:
+  contents: read
+concurrency:
+  group: frontend-reference-qa
+  cancel-in-progress: true
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NO_WEBGL: '1'
+      VANTARA_UI_EVIDENCE: ${{ runner.temp }}/brand-evidence
+      VANTARA_PLAYWRIGHT_MODULE: ${{ runner.temp }}/brand-pw/node_modules/playwright/index.mjs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install pinned browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/brand-pw" --no-save playwright@1.56.1
+          "$RUNNER_TEMP/brand-pw/node_modules/.bin/playwright" install --with-deps chromium
+          mkdir -p "$VANTARA_UI_EVIDENCE"
+      - name: Real shell reference and hit-testing
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { launch } from './tools/ui-qa/rig.mjs';
+          import { mkdir } from 'node:fs/promises';
+          const out = process.env.VANTARA_UI_EVIDENCE;
+          await mkdir(out, { recursive: true });
+          async function visible(page, selector) {
+            await page.locator(selector).first().waitFor({ state: 'visible' });
+            const result = await page.locator(selector).first().evaluate(n => {
+              const r = n.getBoundingClientRect();
+              let alpha = 1;
+              for (let a=n;a;a=a.parentElement) alpha *= Number(getComputedStyle(a).opacity);
+              const hit = document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+              return { width:r.width,height:r.height,alpha,hit:!!hit&&(n===hit||n.contains(hit)),display:getComputedStyle(n).display };
+            });
+            assert(result.width>0 && result.height>0 && result.alpha>0 && result.hit, JSON.stringify({selector,...result}));
+          }
+          const h = await launch({section:'anime'});
+          try {
+            const p = h.page;
+            await visible(p, '#bottomNav .nav[data-page="home"]');
+            await visible(p, '#bottomNav .nav[data-page="search"]');
+            await visible(p, '#bottomNav .nav[data-page="library"]');
+            await visible(p, '#bottomNav .nav[data-page="profile"]');
+            await visible(p, '#sectionSwitch');
+            assert.equal(await p.locator('#bottomNav').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(24, 24, 24)');
+            await p.screenshot({path:out+'/mobile-home.png'});
+            await p.locator('#sectionSwitch').click();
+            for(const id of ['anime','manga','cinema']) await visible(p,'#secOpt-'+id);
+            await p.screenshot({path:out+'/mobile-section-picker.png'});
+            await p.locator('#secOpt-cinema').click();
+            await p.waitForFunction(()=>document.querySelector('.v35').dataset.section==='cinema'&&!document.querySelector('#bottomNav').classList.contains('open'));
+            await visible(p,'#bottomNav .dock-section-icon[data-arg="cinema"]');
+            await p.screenshot({path:out+'/mobile-cinema.png'});
+            await p.locator('[data-act="openDrawer"]:visible').first().click();
+            await visible(p,'#drawerMe');
+            await visible(p,'#drawerFooter .drawer-item');
+            await p.screenshot({path:out+'/mobile-sidebar.png'});
+            await p.locator('.drawer-section[data-arg="anime"]').click();
+            await p.waitForFunction(()=>document.querySelector('.v35').dataset.section==='anime'&&document.querySelector('#drawerBackdrop').classList.contains('open'));
+            await visible(p,'.drawer-section[data-arg="anime"]');
+            assert.equal(h.log.errors.length,0,JSON.stringify(h.log.errors));
+          } finally { await h.close(); }
+          const d=await launch({section:'manga',viewport:{width:1440,height:900},mobile:false,appearance:{accent:{manga:'emerald'},pureBlack:false}});
+          try {
+            const p=d.page;
+            await visible(p,'.drawer-section[data-arg="manga"]');
+            await visible(p,'#drawerMe');
+            assert.equal(await p.locator('.drawer').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(10, 10, 10)');
+            await p.screenshot({path:out+'/desktop-sidebar.png'});
+            await p.locator('.rail-toggle:visible').click();
+            await p.waitForFunction(()=>document.querySelector('.v35').classList.contains('rail-collapsed'));
+            await visible(p,'.drawer-section[data-arg="manga"]');
+            await p.screenshot({path:out+'/desktop-sidebar-collapsed.png'});
+            assert.equal(d.log.errors.length,0,JSON.stringify(d.log.errors));
+          } finally {await d.close();}
+          JS
+      - name: Motion gate
+        if: always()
+        run: node tools/ui-qa/motion-gate.mjs
+      - name: Scroll shake
+        if: always()
+        run: node tools/ui-qa/scroll-shake.mjs manga,anime,cinema
+      - name: Clip check
+        if: always()
+        run: node tools/ui-qa/clip-check.mjs
+      - name: Scope guard and map
+        if: always()
+        run: |
+          node tools/repository-compat/scope-guard.mjs
+          node tools/agent/map.mjs --check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-reference-visual-evidence
+          path: ${{ runner.temp }}/brand-evidence
+          if-no-files-found: warn
