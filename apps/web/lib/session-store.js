@@ -2,7 +2,7 @@
  * This contains only server-issued credentials; never a PIN or device identity.
  * A durable signed-out record prevents an older copy restoring a logged-out user.
  */
-import { legacyKeyFor, mirrorLegacySignOut, readScoped, serverIdOf } from './server-storage.js';
+import { legacyKeyFor, legacySessionRecord, mirrorLegacySignOut, readScoped, serverIdOf } from './server-storage.js';
 
 export const SESSION_RECORD_KEY = 'vantara.session.v1';
 
@@ -183,8 +183,14 @@ export function sessionRecord(value) {
 }
 
 export function storedSession(serverId = null) {
-  try { return sessionRecord(JSON.parse(readScoped(localStorage, sessionRecordKeyFor(serverId), legacyKeyFor(serverId, SESSION_RECORD_KEY), serverId) || 'null')); }
-  catch { return null; }
+  try {
+    const saved = readScoped(localStorage, sessionRecordKeyFor(serverId), legacyKeyFor(serverId, SESSION_RECORD_KEY), serverId);
+    if (saved !== null) return sessionRecord(JSON.parse(saved));
+    // جهاز قديم جدًا (رمز ومستخدم بلا سجل جلسة): يُبنى سجله مرة ويُحفظ بمفتاح خادمه
+    const legacy = sessionRecord(legacySessionRecord(localStorage, serverId));
+    if (legacy) { try { localStorage.setItem(sessionRecordKeyFor(serverId), JSON.stringify(legacy)); } catch { /* لهذا التشغيل */ } }
+    return legacy;
+  } catch { return null; }
 }
 
 export function createSessionStore(serverId = null) {

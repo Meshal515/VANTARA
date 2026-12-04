@@ -39,3 +39,78 @@ export function mirrorLegacySignOut(storage, serverId, witness, legacyKey) {
   if (!isLegacy(serverId) || !witness?.signedOut) return;
   try { storage.setItem(legacyKey, JSON.stringify(witness)); } catch { /* التخزين ممتلئ: الجلسة المقصورة خرجت على أي حال */ }
 }
+
+// ───── مفاتيح الخادم الأصلي القديمة (العامة بلا معرّف). لا يعرفها ملف غير هذا ─────
+const LEGACY = Object.freeze({
+  session: 'vantara.session.v1', token: 'vantara.token', user: 'vantara.user', pinGrant: 'vantara.pin.grant.v2',
+  mirror: 'vantara.mirror', cursor: 'vantara.cursor', queue: 'vantara.queue', quarantine: 'vantara.quarantine', owner: 'vantara.cache.owner.v1',
+});
+const readJsonFrom = (storage, key) => { try { return JSON.parse(storage.getItem(key) ?? 'null'); } catch { return null; } };
+
+/** صاحب الذاكرة العامة القديمة على الخادم الأصلي (وسمها، وإلا مستخدمها المحفوظ). */
+export function legacyCacheOwner(storage) {
+  const tag = readJsonFrom(storage, LEGACY.owner);
+  return typeof tag === 'string' ? tag : readJsonFrom(storage, LEGACY.user)?.userId ?? null;
+}
+
+/**
+ * جلسة جهاز قديم جدًا حفظ الرمز والمستخدم فقط (قبل سجل الجلسة): تُبنى منها مرة لخادمها الأصلي، ومعها منحة PIN إن كانت
+ * لنفس الحساب. لغير الخادم الأصلي أو بلا رمز: null.
+ */
+export function legacySessionRecord(storage, serverId) {
+  if (!isLegacy(serverId)) return null;
+  let token = null;
+  try { token = storage.getItem(LEGACY.token); } catch { return null; }
+  const user = readJsonFrom(storage, LEGACY.user);
+  if (!token || !user?.userId) return null;
+  const grant = readJsonFrom(storage, LEGACY.pinGrant);
+  return { token, user, pinGrant: grant?.userId === user.userId && typeof grant.grant === 'string' ? grant.grant : null, savedAt: 1 };
+}
+
+/** صفوف هذا الحساب وحده من ذاكرة قديمة كانت تخلط سجل المشاهدات والإحصاء بغيره. */
+function ownRowsOnly(mirror, ownerId) {
+  const out = { ...mirror };
+  for (const table of ['work_views', 'usage_daily']) {
+    if (out[table]) out[table] = Object.fromEntries(Object.entries(out[table]).filter(([, row]) => row?.user_id === ownerId));
+  }
+  return out;
+}
+
+/**
+ * يتبنّى بيانات حساب على الخادم الأصلي من مخازنه القديمة حين لا يوجد له سجل مقصور بعد: سجل مخزن الحساب بالمعرّف
+ * الخام، وإلا ذاكرة localStorage العامة (لصاحبها فقط). الطابور القديم يُدمج مرة واحدة لكل حساب؛ الخادم يتجاهل
+ * المكرر (applied_ops). لا يحذف شيئًا من المخازن القديمة.
+ */
+export async function adoptLegacyAccount({ storage, accountStore, serverId, ownerId }) {
+  if (!isLegacy(serverId) || !ownerId) return { snapshot: null, queue: null };
+  const [rawSnapshot, rawQueue] = await Promise.all([accountStore.read('snapshot', ownerId), accountStore.read('queue', ownerId)]);
+  let snapshot = rawSnapshot?.mirror ? { mirror: rawSnapshot.mirror, cursor: rawSnapshot.cursor ?? 0, auditedAt: rawSnapshot.auditedAt ?? null } : null;
+  const cacheOwner = legacyCacheOwner(storage) === ownerId;
+  if (!snapshot && cacheOwner) {
+    const mirror = readJsonFrom(storage, LEGACY.mirror);
+    if (mirror && typeof mirror === 'object' && !Array.isArray(mirror)) {
+      let cursor = 0;
+      try { cursor = Number(storage.getItem(LEGACY.cursor)) || 0; } catch { /* صفر */ }
+      snapshot = { mirror: ownRowsOnly(mirror, ownerId), cursor, auditedAt: null };
+    }
+  }
+  const ops = [...(rawQueue?.ops ?? [])];
+  const quarantine = [...(rawQueue?.quarantine ?? [])];
+  const mark = `vantara.queue.adopted.v1:${ownerId}`;
+  let adoptedLocal = false;
+  try { adoptedLocal = storage.getItem(mark) !== null; } catch { adoptedLocal = true; }
+  if (cacheOwner && !adoptedLocal) {
+    for (const op of readJsonFrom(storage, LEGACY.queue) ?? []) ops.push(op);
+    for (const entry of readJsonFrom(storage, LEGACY.quarantine) ?? []) quarantine.push(entry);
+    try { storage.setItem(mark, '1'); } catch { /* يُعاد الدمج لاحقًا؛ المكرر يتجاهله الخادم */ }
+  }
+  const uniqueOps = [...new Map(ops.filter((op) => op?.opId).map((op) => [op.opId, op])).values()];
+  const uniqueQuarantine = [...new Map(quarantine.filter((e) => e?.op?.opId).map((e) => [e.op.opId, e])).values()];
+  return { snapshot, queue: uniqueOps.length || uniqueQuarantine.length ? { ops: uniqueOps, quarantine: uniqueQuarantine } : null };
+}
+
+/** الخروج من الخادم الأصلي يمحو بقايا جلسته القديمة (الرمز والمستخدم والمنحة) فلا تعود في إصدار قديم. */
+export function clearLegacySession(storage, serverId) {
+  if (!isLegacy(serverId)) return;
+  for (const key of [LEGACY.token, LEGACY.user, LEGACY.pinGrant]) { try { storage.removeItem(key); } catch { /* لا شيء */ } }
+}
