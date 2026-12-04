@@ -112,11 +112,11 @@ function phoneApp(native) {
       return m.residency.listSavedServers()[0];
     },
     /** تشغيل التطبيق ثم الدخول إلى حساب برمزه. يرجع رمز الخطأ أو null. */
-    async signIn(server, serverId, userId, pin) {
+    async signIn(server, serverId, userId, pin, password) {
       const m = await modules(server);
       const sync = m.sync.createSync({ baseUrl: BASE, serverId });
       live.push(sync);
-      try { await sync.signIn(userId, pin ? { pin } : {}); return sync.user?.userId === userId ? null : 'no_user'; }
+      try { await sync.signIn(userId, { ...(pin ? { pin } : {}), ...(password ? { password } : {}) }); return sync.user?.userId === userId ? null : 'no_user'; }
       catch (error) { return error?.code ?? error?.message ?? 'error'; }
       finally { sync.dispose(); }
     },
@@ -240,6 +240,33 @@ describe('real journeys against the real server', () => {
     }
     expect(server.refused).toEqual([]);
   }, 120_000);
+
+  it('setting a password signs every other device out: each enters it once, then its PIN; a trusted device with its PIN resets a forgotten one', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'pw_member');
+    const phoneA = phoneApp('android-phone-a-0001');
+    const phoneB = phoneApp('android-phone-b-0002');
+    const serverId = await returnToAccount(server, phoneA, userId);
+    expect(await returnToAccount(server, phoneB, userId)).toBe(serverId);
+
+    // الجوال A يضع كلمة سر (بـPIN، لا كلمة سر قبلها)
+    const set = await phoneA.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('first-password-1', null, '2468'));
+    expect(set.ok).toBe(true);
+    // A وضعها فيبقى داخلًا بـPIN وحده؛ B خرج: PIN وحده لا يكفي، ولا كلمة السر وحدها
+    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
+    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBe('password_required');
+    expect(await phoneB.signIn(server, serverId, userId, null, 'first-password-1')).toBe('pin_required');
+    expect(await phoneB.signIn(server, serverId, userId, '2468', 'first-password-1')).toBeNull();
+    // بعد المرة الأولى: PIN وحده على B
+    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
+
+    // نسي كلمة السر: من جهاز موثوق، PIN يكفي لكلمة جديدة، فيخرج A
+    const reset = await phoneB.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('second-password-2', null, '2468'));
+    expect(reset.ok).toBe(true);
+    expect(await phoneA.signIn(server, serverId, userId, '2468', 'first-password-1')).toBe('password_wrong');
+    expect(await phoneA.signIn(server, serverId, userId, '2468', 'second-password-2')).toBeNull();
+    expect(server.refused).toEqual([]);
+  });
 
   it('a phone from before the per-server credentials (shared credential trusted) migrates and keeps its account, even when the network drops mid-migration', async () => {
     for (const drops of [0, 1, 2]) {

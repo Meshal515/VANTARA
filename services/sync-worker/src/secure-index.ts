@@ -182,7 +182,7 @@ async function pairDevice(request: Request, env: Env, now: number): Promise<Resp
          ON CONFLICT(device_id, user_id) DO UPDATE SET
            credential_hash = excluded.credential_hash,
            last_used_at = excluded.last_used_at,
-           revoked_at = NULL`,
+           revoked_at = NULL, pin_grant_hash = NULL`,
       ).bind(deviceId, account.user_id, credentialHash, now, now),
     ),
   );
@@ -259,7 +259,8 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
         await env.DB.prepare(
           `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
            VALUES (?, ?, ?, ?, ?, NULL)
-           ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL`,
+           ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
+             pin_grant_hash = NULL`, // جهاز رجع بعد إلغاء لا يستعمل إذن PIN قديمًا: يثبت PIN من جديد
         )
           .bind(deviceId, userId, credentialHash, now, now)
           .run();
@@ -740,7 +741,7 @@ export default {
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/account/password' && request.method === 'POST') {
-        const response = await updatePassword(request, env, claims.userId, now);
+        const response = await updatePassword(request, env, claims, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/trust' && request.method === 'GET') {
