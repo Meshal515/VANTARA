@@ -48,14 +48,11 @@ import { createSyncWrite } from './sync/write.js';
 import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
 import { createSyncLocalRead } from './sync/local-read.js';
 import { serverFetch } from './server-api.js';
-import { mirrorLegacySignOut } from './server-storage.js';
+import { LEGACY_SERVER_ID, adoptLegacyAccount, clearLegacySession, forgetLegacyPinGrant, legacyLocalCopies, markLegacyAdopted, mirrorLegacySignOut, releaseLegacyMirror, serverIdOf } from './server-storage.js';
 
-const TOKEN_KEY = 'vantara.token';
-const USER_KEY = 'vantara.user';
 const CURSOR_KEY = 'vantara.cursor';
 const QUEUE_KEY = 'vantara.queue';
 const MIRROR_KEY = 'vantara.mirror';
-const CACHE_OWNER_KEY = 'vantara.cache.owner.v1';
 // A verified server snapshot, not a local delta cursor, establishes mirror completeness.
 const MIRROR_AUDIT_KEY = 'vantara.mirror.audit.v1';
 const MIRROR_AUDIT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -63,14 +60,6 @@ const MIRROR_AUDIT_RETRY_MS = 5 * 60 * 1000;
 const MAX_MIRROR_AUDIT_PAGES = 200;
 const QUARANTINE_KEY = 'vantara.quarantine';
 const DEVICE_ID_KEY = 'vantara.device.id';
-/**
- * PIN is a per-account login credential, not an app-start lock.
- * Keep the server-issued, device-bound grant only for the currently signed-in
- * account. Explicit sign-out/switch destroys it; closing the app does not.
- * Never persist the PIN digits themselves.
- */
-const PIN_GRANT_KEY = 'vantara.pin.grant.v2';
-const LEGACY_PIN_GRANT_KEY = 'vantara.pin.grant';
 const TRANSLATION_TIMEOUT_MS = 240_000;
 const SYNC_TIMEOUT_MS = 30_000;
 
@@ -268,29 +257,24 @@ const AUTH_REJECTION_CODES = new Set([
 
 export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, serverId = null, localMode = false }) {
   const listeners = new Set();
-  const isDefaultServer = !localMode && (!serverId || serverId === 'ngm-main');
+  // كل خادم بالمفاتيح والمنطق نفسه. الخادم الأصلي يختلف في شيء واحد: تبنّي بياناته القديمة مرة (`server-storage.js`)
+  const legacyOrigin = !localMode && serverIdOf(serverId) === LEGACY_SERVER_ID;
   // ترحيل الاعتماد: تُجمَّد خوادم الاعتماد المشترك القديم مرة واحدة، قبل أن يُضاف أي خادم جديد
-  if (!localMode) freezeLegacyOrigins(baseUrl, { isDefaultServer });
+  if (!localMode) freezeLegacyOrigins(baseUrl, { isDefaultServer: legacyOrigin });
   const sessionKey = sessionRecordKeyFor(serverId);
   const sessionStore = createSessionStore(serverId);
-  // Default server (ngm-main / null) uses raw userId in accountStore for 100%
-  // Rollback write-safety; additional servers & local mode use isolated prefixes.
+  // بيانات كل حساب مقصورة على خادمه: `srv:<serverId>:<account>`، والحساب المحلي `local:<account>`
   const storeKeyFor = (ownerId) => {
     if (!ownerId) return null;
     if (localMode) return ownerId.startsWith('local:') ? ownerId : `local:${ownerId}`;
-    if (serverId && serverId !== 'ngm-main') return `srv:${serverId}:${ownerId}`;
-    return ownerId;
+    return `srv:${serverIdOf(serverId)}:${ownerId}`;
   };
   let currentSession = localMode ? null : storedSession(serverId);
   let sessionClock = currentSession?.savedAt ?? 0;
-  const legacyUser = isDefaultServer ? readJson(USER_KEY, null) : null;
-  const taggedOwner = isDefaultServer ? readJson(CACHE_OWNER_KEY, null) : null;
-  let localCacheOwner = typeof taggedOwner === 'string' ? taggedOwner : legacyUser?.userId ?? null;
-  let localOwnerTagged = typeof taggedOwner === 'string';
-  if (isDefaultServer && localCacheOwner && !localOwnerTagged) localOwnerTagged = writeJson(CACHE_OWNER_KEY, localCacheOwner);
-  let dataOwner = isDefaultServer ? localCacheOwner : null;
-  let token = localMode ? null : (currentSession ? currentSession.token ?? null : (isDefaultServer ? localStorage.getItem(TOKEN_KEY) ?? null : null));
-  let user = localMode ? null : accountWithIdentity(currentSession ? currentSession.user ?? null : legacyUser);
+  // البيانات تُحمَّل لصاحبها بعد قراءة الجلسة (`selectOwner`)، لا قبلها
+  let dataOwner = null;
+  let token = localMode ? null : currentSession?.token ?? null;
+  let user = localMode ? null : accountWithIdentity(currentSession?.user ?? null);
   let accountsLimit = 10;
   let deletingHere = false;
   let refreshInFlight = null;
@@ -308,22 +292,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   // لا نكتب default:anon فوق نطاق الحساب المحفوظ على القرص قبل انتهاء sessionReady، حتى لا تضيع كوكيز Cloudflare عند الإقلاع.
   if (localMode || user?.userId) syncNativeAccountScope();
 
-  let pinGrant = (() => {
-    if (currentSession) {
-      if (!token || !user?.userId) return null;
-      return currentSession.pinGrant ?? null;
-    }
-    if (!isDefaultServer) return null;
-    try {
-      // Server-issued, device-bound grant persists for the signed-in account across app runs.
-      // Only explicit sign-out, explicit lock, account switch, or server revocation destroys it.
-      const saved = JSON.parse(localStorage.getItem(PIN_GRANT_KEY) || 'null');
-      if (!token || !user?.userId || saved?.userId !== user.userId || typeof saved.grant !== 'string') return null;
-      return saved.grant;
-    } catch {
-      return null;
-    }
-  })();
+  // منحة PIN (من الخادم، مربوطة بالجهاز) تُحفظ في سجل الجلسة لحسابه وحده، ولا تُحفظ أرقام PIN أبدًا.
+  // الخروج أو القفل أو تبديل الحساب أو إلغاء الخادم يُسقطها؛ إغلاق التطبيق لا.
+  let pinGrant = token && user?.userId ? currentSession?.pinGrant ?? null : null;
   // Recover in-memory Kotlin PinGrantVault after WebView renderer crash (onRenderProcessGone -> recreate)
   // Awaitable before refreshSession() so a 15-minute token renewal never fires with pinGrant=null!
   const pinGrantVaultReady = (!pinGrant && token && user?.userId)
@@ -333,50 +304,26 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         })
         .catch(() => {})
     : Promise.resolve();
-  // A legacy browser-tab grant must not silently cross into persistent trust.
-  try { sessionStorage.removeItem(LEGACY_PIN_GRANT_KEY); } catch {}
   const keepGrant = (grant) => {
     pinGrant = grant || null;
     const scope = currentAccountScope();
     try {
       if (pinGrant && user?.userId && token) {
-        if (isDefaultServer) localStorage.setItem(PIN_GRANT_KEY, JSON.stringify({ userId: user.userId, grant: pinGrant }));
         // Keep in-memory native PinGrantVault alive for the active process lifetime (7d cap, revoked on logout/switch)
         void nativeVerification()?.setPinGrant?.({ scope, grant: pinGrant, ttlMs: 7 * 24 * 60 * 60 * 1000 });
       } else {
-        if (isDefaultServer) localStorage.removeItem(PIN_GRANT_KEY);
+        // منحة قديمة باقية في مفتاح الخادم الأصلي لا تعود في إصدار قديم بعد إسقاطها هنا
+        forgetLegacyPinGrant(localStorage, serverId);
         void nativeVerification()?.revokePinGrant?.({ scope });
       }
-      sessionStorage.removeItem(LEGACY_PIN_GRANT_KEY);
     } catch {
       // Blocked storage: keep permission in memory for this run only.
     }
   };
-  let cursor = isDefaultServer ? (Number(localStorage.getItem(CURSOR_KEY) ?? '0') || 0) : 0;
-  let queue = isDefaultServer ? readJson(QUEUE_KEY, []) : [];
-  let mirror = isDefaultServer ? readJson(MIRROR_KEY, {}) : {};
-  const localCacheInitiallyEmpty = cursor === 0 && queue.length === 0 && Object.keys(mirror).length === 0;
-  // ترقية المرآة القديمة: الصفوف الاجتماعية السابقة كانت مختلطة بسجل المالك.
-  // لا نعرضها قبل أن يعيد الخادم إرسال projection الحالي وصلاحية كل حساب.
-  if (isDefaultServer && localStorage.getItem('vantara.public-views.v1') !== '1') {
-    for (const [key, row] of Object.entries(mirror.work_views ?? {})) {
-      if (row?.user_id !== user?.userId) delete mirror.work_views[key];
-    }
-    cursor = 0;
-    localStorage.setItem(CURSOR_KEY, '0');
-    writeJson(MIRROR_KEY, mirror);
-    localStorage.setItem('vantara.public-views.v1', '1');
-  }
-  // الإحصاء اليومي كان يصل إلى مرآة كل حساب. بعد حصره بالمالك على الخادم،
-  // امسح نسخه القديمة من الأجهزة دون تصفير المؤشر أو سجل المالك.
-  if (isDefaultServer && localStorage.getItem('vantara.private-usage.v1') !== '1') {
-    for (const [key, row] of Object.entries(mirror.usage_daily ?? {})) {
-      if (row?.user_id !== user?.userId) delete mirror.usage_daily[key];
-    }
-    writeJson(MIRROR_KEY, mirror);
-    localStorage.setItem('vantara.private-usage.v1', '1');
-  }
-  let quarantine = isDefaultServer ? readJson(QUARANTINE_KEY, []) : [];
+  let cursor = 0;
+  let queue = [];
+  let mirror = {};
+  let quarantine = [];
   /** أثر الكتابات التي لم يُقرّها الخادم بعد (`lib/optimistic.js`). يُحسب ولا يُحفظ. */
   let overlay = {};
   /**
@@ -444,23 +391,39 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   };
 
   const accountStore = createAccountStore();
-  // The old local cache has one owner. Never relabel its queue by changing auth.
-  // Other accounts use the existing account-scoped IDB/native recovery copies.
-  const writeLocalCache = (key, value) => !localMode && (!serverId || serverId === 'ngm-main') && dataOwner && dataOwner === localCacheOwner ? writeJson(key, value) : false;
   /**
-   * نسخة الطابور المتينة المتزامنة لكل حساب. مالك الذاكرة القديمة على الخادم الرئيسي يكتب `vantara.queue` كما كان،
-   * وغيره (خادم شخصي، حساب ثانٍ، حساب محلي) يكتب مفتاحًا مقصورًا عليه. كان غير المالك بلا نسخة متزامنة، فكل عملية
-   * `requireDurable` (الإعدادات، وقت القراءة قبل حفظ الموضع) تُرفض عنده دائمًا.
+   * نسخ localStorage الصغيرة المتزامنة لكل حساب بمفتاح مقصور عليه (`<key>:srv:<serverId>:<account>`): المؤشر والعزل،
+   * والمرآة حين يتعذر IndexedDB، والطابور المتين الذي تحتاجه كل عملية `requireDurable`. لكل حساب على كل خادم نسخته.
    */
-  const scopedQueueKey = (ownerId = dataOwner) => { const k = storeKeyFor(ownerId); return k ? `${QUEUE_KEY}:${k}` : null; };
-  const writeDurableQueue = (ops) => {
-    if (!dataOwner) return false;
-    if (!localMode && (!serverId || serverId === 'ngm-main') && dataOwner === localCacheOwner) return writeJson(QUEUE_KEY, ops);
-    const key = scopedQueueKey();
-    return key ? writeJson(key, ops) : false;
+  const scopedKey = (key, ownerId = dataOwner) => { const k = storeKeyFor(ownerId); return k ? `${key}:${k}` : null; };
+  const writeLocalCache = (key, value) => { const k = scopedKey(key); return k ? writeJson(k, value) : false; };
+  const writeDurableQueue = (ops) => writeLocalCache(QUEUE_KEY, ops);
+  /** نسخ localStorage المقصورة على حساب: الطابور والعزل دائمًا، والمرآة ومؤشرها إن لم تُحفظ في IndexedDB بعد. */
+  const readLocalCopies = (ownerId) => {
+    const ops = readJson(scopedKey(QUEUE_KEY, ownerId), null);
+    const isolated = readJson(scopedKey(QUARANTINE_KEY, ownerId), null);
+    const fallback = readJson(scopedKey(MIRROR_KEY, ownerId), null);
+    const fallbackCursor = Number(readJson(scopedKey(CURSOR_KEY, ownerId), 0));
+    const hasMirror = fallback && typeof fallback === 'object' && !Array.isArray(fallback) && Number.isSafeInteger(fallbackCursor) && fallbackCursor >= 0;
+    return { ops: Array.isArray(ops) ? ops : null, quarantine: Array.isArray(isolated) ? isolated : null, mirror: hasMirror ? fallback : null, cursor: hasMirror ? fallbackCursor : 0 };
   };
-  const writeLegacyUser = () => {
-    if (!localMode && (!serverId || serverId === 'ngm-main') && (localOwnerTagged || user?.userId === localCacheOwner)) writeJson(USER_KEY, user);
+  /**
+   * سجلات الحساب الدائمة (IndexedDB/نسخة أندرويد). أول تشغيل بعد التوحيد على الخادم الأصلي: إن لم يوجد سجل مقصور
+   * تُنسخ بيانات الحساب من مخازنه القديمة (لا تُنقل ولا تُحذف).
+   */
+  const readOwnerRecords = async (ownerId) => {
+    const storageOwner = storeKeyFor(ownerId);
+    const [saved, pending] = await Promise.all([accountStore.read('snapshot', storageOwner), accountStore.read('queue', storageOwner)]);
+    // سجل مقصور للمرآة يعني أن التبنّي تمّ؛ طابور مقصور وحده قد يكون كتابة سبقت التبنّي، فلا يمنعه
+    if (!ownerId || !legacyOrigin || saved) return { saved, pending, adopted: false };
+    const legacy = await adoptLegacyAccount({ storage: localStorage, accountStore, serverId, ownerId }).catch(() => ({}));
+    if (!legacy.snapshot && !legacy.queue) return { saved, pending, adopted: false };
+    const byId = (list, id) => [...new Map(list.map((x) => [id(x), x])).values()];
+    const merged = {
+      ops: byId([...(legacy.queue?.ops ?? []), ...(pending?.ops ?? [])], (op) => op.opId),
+      quarantine: byId([...(legacy.queue?.quarantine ?? []), ...(pending?.quarantine ?? [])], (e) => e.op?.opId).slice(-MAX_QUARANTINE),
+    };
+    return { saved: legacy.snapshot ?? null, pending: merged, adopted: true };
   };
   let storageWrites = Promise.resolve();
   const storeCopy = (kind, value, ownerId = dataOwner) => {
@@ -470,6 +433,29 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     storageWrites = result.catch(() => false);
     return result;
   };
+  // الحساب المحفوظ يملك بياناته من أول لحظة على كل خادم: نسخها المتزامنة تُقرأ الآن، ونسخة IndexedDB تُدمج في `recovered`
+  if (user?.userId) {
+    dataOwner = user.userId;
+    const scoped = readLocalCopies(dataOwner);
+    // أول إقلاع بعد التوحيد على الخادم الأصلي: نسخه القديمة تُعرض فورًا كما كانت
+    const legacy = !scoped.ops && !scoped.mirror && legacyOrigin ? legacyLocalCopies(localStorage, serverId, dataOwner) : null;
+    const local = legacy ?? scoped;
+    if (local.ops) queue = local.ops;
+    if (local.quarantine) quarantine = local.quarantine.slice(-MAX_QUARANTINE);
+    if (local.mirror) { mirror = local.mirror; cursor = local.cursor; }
+    if (legacy) {
+      if (quarantine.length) writeLocalCache(QUARANTINE_KEY, quarantine);
+      // التبنّي يُثبَّت بعد حفظ الطابور في مفتاحه المقصور فقط؛ إن تعذّر يُعاد في الإقلاع التالي
+      if (writeDurableQueue(queue)) markLegacyAdopted(localStorage, dataOwner);
+      // المرآة تُحفظ في مخزن الحساب ثم تُحذف نسختها العامة؛ بلا IndexedDB تبقى في المفتاح المقصور
+      if (local.mirror) {
+        const keepLocally = () => writeLocalCache(MIRROR_KEY, mirror) && writeLocalCache(CURSOR_KEY, cursor);
+        void storeCopy('snapshot', { mirror, cursor, auditedAt: null }).then((saved) => saved || keepLocally(), keepLocally)
+          .then((kept) => { if (kept && !disposed) releaseLegacyMirror(localStorage, serverId); });
+      }
+    }
+    refreshOverlay();
+  }
   let lastAudit = readJson(MIRROR_AUDIT_KEY, null);
   const checkpointOwner = () => {
     const ownerId = dataOwner;
@@ -490,8 +476,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return result;
   };
   const detachData = (ownerId) => {
-    // Initialize absent metadata only; retain an older owner's existing cursor.
-    if (!localMode && (!serverId || serverId === 'ngm-main') && localStorage.getItem(CURSOR_KEY) === null) writeJson(CURSOR_KEY, 0);
     dataOwner = ownerId;
     cursor = 0;
     mirror = {};
@@ -509,18 +493,15 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (disposed || sessionGeneration !== generation) throw Object.assign(new Error('stale_session'), { stale: true });
     // Read the destination before changing ownership. Logout during this await
     // must checkpoint the loaded source, never an empty placeholder for B.
-    const storageOwner = storeKeyFor(ownerId);
-    const [saved, pending] = await Promise.all([accountStore.read('snapshot', storageOwner), accountStore.read('queue', storageOwner)]);
+    const { saved, pending, adopted } = await readOwnerRecords(ownerId);
     await checkpointOwner();
     if (disposed || sessionGeneration !== generation) throw Object.assign(new Error('stale_session'), { stale: true });
     detachData(ownerId);
-    if (!localMode && (!serverId || serverId === 'ngm-main') && ownerId && !localCacheOwner && localCacheInitiallyEmpty && writeJson(CACHE_OWNER_KEY, ownerId)) {
-      localCacheOwner = ownerId;
-      localOwnerTagged = true;
-    }
+    const local = ownerId ? readLocalCopies(ownerId) : { ops: null, quarantine: null, mirror: null, cursor: 0 };
     if (saved?.mirror && Number.isSafeInteger(saved.cursor) && saved.cursor >= 0) { mirror = saved.mirror; cursor = saved.cursor; }
+    else if (local.mirror) { mirror = local.mirror; cursor = local.cursor; } // بلا IndexedDB
     // ما حُفظ متزامنًا ولم يلحق بالنسخة الدائمة (إغلاق مفاجئ بعد الحفظ) يُدمج: لا عملية مقبولة تضيع
-    const scoped = readJson(`${QUEUE_KEY}:${storageOwner}`, null);
+    const scoped = local.ops;
     const restored = Array.isArray(pending?.ops) ? [...pending.ops] : [];
     if (Array.isArray(scoped)) {
       const known = new Set(restored.map((op) => op?.opId));
@@ -528,7 +509,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     }
     if (Array.isArray(pending?.ops) || restored.length) queue = restored;
     if (Array.isArray(pending?.quarantine)) quarantine = pending.quarantine.slice(-MAX_QUARANTINE);
+    else if (local.quarantine) quarantine = local.quarantine.slice(-MAX_QUARANTINE);
     refreshOverlay();
+    // ما تُبنّي يُحفظ في نسخ الحساب المقصورة فورًا، فلا يتوقف على خروج أو تبديل لاحق
+    if (adopted) {
+      if (writeDurableQueue(queue)) markLegacyAdopted(localStorage, ownerId);
+      void checkpointOwner();
+    }
   };
   // Restore before the account gate or a new login. A late disk read must never
   // replace a newer login/logout, and a logout tombstone beats older credentials.
@@ -551,8 +538,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   // localStorage لتحرير المساحة. بلا IndexedDB (وضع خاص، متصفح يمنعه) تبقى في localStorage كما كانت. الإقلاع ينتظر
   // sync.ready (القراءة من IndexedDB) قبل رسم الواجهة، فلا وميض.
   const releaseLocalMirror = () => {
-    if (localMode || (serverId && serverId !== 'ngm-main') || !dataOwner || dataOwner !== localCacheOwner) return;
-    try { localStorage.removeItem(MIRROR_KEY); } catch { /* يبقى؛ النسخة المستقلة محفوظة */ }
+    const key = scopedKey(MIRROR_KEY);
+    if (!key) return;
+    try { localStorage.removeItem(key); } catch { /* يبقى؛ النسخة المستقلة محفوظة */ }
   };
   const persistMirror = () => {
     const snapshot = mirror;
@@ -569,10 +557,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const recoveryToken = token;
     const recoveryGeneration = sessionGeneration;
     await selectOwner(recoveryOwner ?? null, recoveryGeneration);
-    const storageOwner = storeKeyFor(recoveryOwner);
-    const [saved, pending] = await Promise.all([
-      accountStore.read('snapshot', storageOwner), accountStore.read('queue', storageOwner),
-    ]);
+    const { saved, pending, adopted } = await readOwnerRecords(recoveryOwner);
     if (disposed || user?.userId !== recoveryOwner || token !== recoveryToken || sessionGeneration !== recoveryGeneration) return;
     if (saved?.mirror && Number.isSafeInteger(saved.cursor) && saved.cursor >= cursor) {
       mirror = saved.mirror;
@@ -588,6 +573,11 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     }
     if (Array.isArray(pending?.quarantine)) quarantine = [...new Map([...quarantine, ...pending.quarantine].map(entry => [entry.op?.opId, entry])).values()].slice(-MAX_QUARANTINE);
     refreshOverlay();
+    // ما تُبنّي يُحفظ في نسخ الحساب المقصورة فورًا
+    if (adopted) {
+      if (writeDurableQueue(queue)) markLegacyAdopted(localStorage, recoveryOwner);
+      void checkpointOwner();
+    }
     emit([...Object.keys(KEYS), 'sync']);
   }).catch(() => {});
 
@@ -761,10 +751,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     sessionGeneration += 1;
     // Failure to cache an already-issued session is a local storage failure,
     // not a network failure. Keep both the current session and existing data.
-    if (!localMode && (!serverId || serverId === 'ngm-main') && (localOwnerTagged || user?.userId === localCacheOwner)) {
-      try { localStorage.setItem(TOKEN_KEY, token); } catch {}
-      writeLegacyUser();
-    }
     await saveSessionRecord();
   }
 
@@ -819,12 +805,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
           throw error;
         }
         token = null;
-        try { localStorage.removeItem(TOKEN_KEY); } catch {}
         // PIN أُضيف من جهاز آخر أو الإذن انتهى: الحساب يُقفل بدل أن يُطرد
         if (error?.code === 'pin_required' && user) {
           keepGrant(null);
           user = { ...user, pinDigits: error.digits ?? user.pinDigits ?? 4 };
-          writeLegacyUser();
         }
         await saveSessionRecord();
         emit(['session']);
@@ -888,7 +872,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         }
       } else if (requestGeneration === sessionGeneration && user?.userId === requestUserId && token === requestToken) {
         token = null;
-        try { localStorage.removeItem(TOKEN_KEY); } catch {}
         await saveSessionRecord();
         emit(['session']);
       }
@@ -1145,10 +1128,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     // Explicit logout invalidates credentials only. Removing the larger old
     // record also reserves room for its small tombstone under string quota.
     localStorage.removeItem(sessionKey);
-    if (isDefaultServer) {
-      localStorage.removeItem(TOKEN_KEY);
-      if (localOwnerTagged) localStorage.removeItem(USER_KEY);
-    }
+    clearLegacySession(localStorage, serverId);
     detachData(null);
     emit(['session']);
     return Promise.all([checkpoint, saveSessionRecord(true)]).then(([, saved]) => saved);
@@ -1659,7 +1639,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       get baseUrl() { return baseUrl; },
       get user() { return user; }, set user(v) { user = v; },
       get refreshSession() { return refreshSession; },
-      get writeLegacyUser() { return writeLegacyUser; },
       get emit() { return emit; },
     }));
   }
@@ -1734,7 +1713,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     });
     if (out.ok && user) {
       user = { ...user, hasPassword: true };
-      writeLegacyUser();
       await saveSessionRecord();
       emit(['session']);
     }
@@ -1745,7 +1723,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const out = await accountCall('/v1/account/password', { action: 'remove', currentPassword });
     if (out.ok && user) {
       user = { ...user, hasPassword: false };
-      writeLegacyUser();
       await saveSessionRecord();
       emit(['session']);
     }

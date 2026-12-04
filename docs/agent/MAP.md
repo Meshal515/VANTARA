@@ -446,7 +446,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime-title.js` ~30L — Edition identity, separate from title similarity. Numbers in a title are not interchangeable. — exports: animeTitle
 - `art.js` ~250L — قرار فن العمل الواحد في VANTARA: غلافه وبنره، يُحسم مرة لكل عمل ويُقرأ من كل الشاشات (البطاقة، صفحة العمل، — exports: MIN_COVER_WIDTH, isOfficialArt, createArtStore, isLocalArt, isDurableArtUrl, COVER_RATIO, artRatio — tests: art.test.js, kitsu-art.test.js, reading-refs.test.js
 - `backup.js` ~500L — VANTARA Passport: كل ما يخصك في ملف واحد على جهازك، يُستعاد على أي جهاز وأي حساب (محلي أو على أي خادم). — exports: FORMAT, VERSION, PASSPORT_FORMAT, PASSPORT_VERSION, MAX_BYTES, byteLength, canonicalJson, canonicalChapterKey +13 — tests: backup.test.js, journeys.test.js, passport-file.test.js
-- `capabilities.js` ~60L — القرار الواحد: هل تُعرض هذه الميزة هنا؟ — exports: currentPlatform, setCapabilityAccount, supports, supportedList — tests: capabilities.test.js, contracts.test.js
+- `capabilities.js` ~50L — القرار الواحد: هل تُعرض هذه الميزة هنا؟ — exports: currentPlatform, supports, supportedList — tests: capabilities.test.js, contracts.test.js
 - `catalog.js` ~950L — الكتالوج الموحّد: خمسة مصادر تُقرأ كمكتبة واحدة. — exports: decodeEntities, titleForms, normalizeTitle, titlesMatch, legacyChapterNumber, parseChapterNumber, fromFloat32, chapterNumberOf +19 — tests: catalog.test.js, edition-official.test.js, great-stabilization.integration.test.js, manga-identity-bench.test.js +12
 - `celebrate.js` ~70L — احتفال التحديث الكبير: شاشة واحدة، مرة واحدة لكل إصدار موسوم `celebrate` في lib/release.js، — exports: celebrationFor, markCelebrated, buildCelebration — tests: celebrate.test.js
 - `chapter-access.js` ~10L — Public reader availability; metadata and purchase dialogs are not chapter pages. — exports: teamxChapterLink, ikenChapterLocked — tests: chapter-access.test.js
@@ -510,7 +510,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `runtime-capacity.js` ~300L — exports: S23_SAFE_OPERATING_ENVELOPE, createRuntimeCapacityController, runtimeCapacity — tests: runtime-capacity.test.js
 - `server-api.js` ~20L — طبقة الاتصال الوحيدة بخوادم VANTARA. كل نداء لخادم (`/v1/…`) يمر من هنا، فيحمل نسخة العميل وقناته ومنصته دا… — exports: serverFetch — tests: join-server.test.js
 - `server-snapshot.js` ~250L — VANTARA — Hourly Server Snapshot Manager for every saved server (identity, membership), plus the join waiti… — exports: SNAPSHOT_INTERVAL_MS, createServerSnapshotManager — tests: journeys.test.js, residency-ten-of-ten.test.js, server-snapshot.test.js
-- `server-storage.js` ~40L — تخزين الخوادم: بنية واحدة لكل خادم، بلا استثناء. جلسة كل خادم وسجل حماية جلسته ومنحة PIN وطابوره ومرآته — exports: LEGACY_SERVER_ID, serverIdOf, readScoped, legacyKeyFor, mirrorLegacySignOut
+- `server-storage.js` ~150L — تخزين الخوادم: بنية واحدة لكل خادم، بلا استثناء. جلسة كل خادم وسجل حماية جلسته ومنحة PIN وطابوره ومرآته — exports: LEGACY_SERVER_ID, serverIdOf, readScoped, legacyKeyFor, mirrorLegacySignOut, legacyCacheOwner, legacySessionRecord, legacyLocalCopies +5
 - `session-store.js` ~300L — Small atomic session record, independent of localStorage's string quota. — exports: SESSION_RECORD_KEY, sessionRecordKeyFor, DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, LEGACY_ORIGINS_KEY, originOf, legacyOrigins, freezeLegacyOrigins +15 — tests: join-server.test.js, residency-ten-of-ten.test.js, sync-accounts.test.js, sync-session-ownership.test.js
 - `silk-palette.js` ~150L — ألوان خلفية «من يتابع؟» — من v35 كما هي، بلا WebGL. — exports: DEFAULT_SILK, hexToRgb01, rgb01ToHex, nameAccent, paletteFromAccent, paletteFromPixels, silkPaletteFor, logoColorFromPalette — tests: silk-palette.test.js
 - `silk.js` ~600L — خلفية الحرير في «من يتابع؟» — شادر v35 كما هو. — exports: createSilk, cachedSilkPalette, silkPaletteForSrc, followImage
@@ -570,7 +570,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## apps/web/pwa/
 - `boot.js` ~50L — إقلاع الـPWA: يركّب جسور الويب مكان إضافات Capacitor الأصلية. — exports: installWebBridges — tests: contracts.test.js, platform.test.js
 - `platform.js` ~70L — أين تعمل الواجهة الآن: داخل الـAPK أم في المتصفح (PWA). — exports: isNative, isDesktop, isWeb, desktopPlugin, loadDesktopSources, webPlugin, bridgeConfig, clearBridge +2 — tests: contracts.test.js, platform.test.js
-- `runtime.js` ~100L — تشغيل الـPWA: جالب + كاش + سجل مصادر، نسخة واحدة للتطبيق كله. — exports: attachAuth, loadDefs, VAULT_SPACES, getRuntime — tests: plugin-persistence.test.js
+- `runtime.js` ~90L — تشغيل الـPWA: جالب + كاش + سجل مصادر، نسخة واحدة للتطبيق كله. — exports: attachAuth, loadDefs, VAULT_SPACES, getRuntime — tests: plugin-persistence.test.js
 - `update.js` ~60L — تحديث PWA يبدأ من الإعدادات فقط، والتطبيق بعد تأكيد المستخدم. — exports: checkForUpdates, watchForUpdates, justUpdated — tests: update.test.js
 
 ## apps/web/pwa/bridges/

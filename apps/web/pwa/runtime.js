@@ -14,21 +14,14 @@ import { ENGINES } from './sources/engines/index.js';
 import { createHostResolver } from './sources/hosts.js';
 import { guardFetcher } from '../lib/host-breaker.js';
 
-let auth = { header: () => readToken(), refresh: null };
+// قبل أن يربط app.js الجلسة لا يُرسل أي رمز: رمز محفوظ قديم قد يكون لخادم أو حساب آخر
+const anonymous = () => null;
+let auth = { header: anonymous, refresh: null };
 let runtime = null;
 
-function readToken() {
-  try {
-    const token = globalThis.localStorage?.getItem('vantara.token');
-    return token ? `Bearer ${token}` : null;
-  } catch {
-    return null;
-  }
-}
-
-/** app.js يربط جلسة المزامنة (التوكن وتجديده). بدونه نقرأ التوكن المحفوظ. */
+/** app.js يربط جلسة المزامنة (التوكن وتجديده). */
 export function attachAuth(next) {
-  auth = { header: next?.header ?? readToken, refresh: next?.refresh ?? null };
+  auth = { header: next?.header ?? anonymous, refresh: next?.refresh ?? null };
 }
 
 /**

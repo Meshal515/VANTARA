@@ -76,37 +76,73 @@ function ownRowsOnly(mirror, ownerId) {
   return out;
 }
 
+const adoptedMark = (ownerId) => `vantara.local.adopted.v1:${ownerId}`;
+const isAdopted = (storage, ownerId) => { try { return storage.getItem(adoptedMark(ownerId)) !== null; } catch { return true; } };
+
+/** نسخ localStorage العامة القديمة لصاحبها على الخادم الأصلي، قبل أن تُتبنّى. */
+function legacyLocal(storage, ownerId) {
+  const mirror = readJsonFrom(storage, LEGACY.mirror);
+  let cursor = 0;
+  try {
+    // مرآة من قبل فصل سجل المشاهدات العام: يُعاد سحبها كاملة ليصل ما يُسمح بعرضه الآن فقط
+    cursor = storage.getItem('vantara.public-views.v1') === '1' ? Number(storage.getItem(LEGACY.cursor)) || 0 : 0;
+  } catch { /* صفر */ }
+  const list = (key) => { const v = readJsonFrom(storage, key); return Array.isArray(v) ? v : []; };
+  return {
+    mirror: mirror && typeof mirror === 'object' && !Array.isArray(mirror) ? ownRowsOnly(mirror, ownerId) : null,
+    cursor, ops: list(LEGACY.queue), quarantine: list(LEGACY.quarantine),
+  };
+}
+
+/**
+ * التبنّي المتزامن عند الإقلاع: نسخ localStorage القديمة لصاحبها، مرة واحدة. تُعرض فورًا كما كانت قبل التوحيد.
+ * المستدعي يثبّت التبنّي بـ`markLegacyAdopted` بعد أن يحفظ الطابور في مفتاحه المقصور، لا قبل.
+ */
+export function legacyLocalCopies(storage, serverId, ownerId) {
+  if (!isLegacy(serverId) || !ownerId || legacyCacheOwner(storage) !== ownerId || isAdopted(storage, ownerId)) return null;
+  return legacyLocal(storage, ownerId);
+}
+
+/**
+ * المرآة القديمة صارت في مخزن الحساب المقصور: تُحذف نسختها العامة (حتى 4MB في localStorage، وفيها صفوف أصدقاء
+ * سُحب إذن عرضها) ويُصفَّر مؤشرها، فإصدار قديم بعد الرجوع إليه يسحب كل شيء من الخادم بدل أن يعرض نصف مرآة.
+ */
+export function releaseLegacyMirror(storage, serverId) {
+  if (!isLegacy(serverId)) return;
+  try { storage.removeItem(LEGACY.mirror); storage.setItem(LEGACY.cursor, '0'); } catch { /* يبقى؛ لا يضر */ }
+}
+
+/** الطابور القديم صار في النسخة المقصورة: لا يُدمج مرة ثانية. */
+export function markLegacyAdopted(storage, ownerId) {
+  try { storage.setItem(adoptedMark(ownerId), '1'); return true; } catch { return false; }
+}
+
 /**
  * يتبنّى بيانات حساب على الخادم الأصلي من مخازنه القديمة حين لا يوجد له سجل مقصور بعد: سجل مخزن الحساب بالمعرّف
- * الخام، وإلا ذاكرة localStorage العامة (لصاحبها فقط). الطابور القديم يُدمج مرة واحدة لكل حساب؛ الخادم يتجاهل
- * المكرر (applied_ops). لا يحذف شيئًا من المخازن القديمة.
+ * الخام، وإلا ذاكرة localStorage العامة (لصاحبها فقط). طابور localStorage القديم يُدمج ما لم يُثبَّت تبنّيه؛ الخادم
+ * يتجاهل المكرر (applied_ops). لا يحذف شيئًا من المخازن القديمة. المستدعي يثبّت التبنّي بعد الحفظ.
  */
 export async function adoptLegacyAccount({ storage, accountStore, serverId, ownerId }) {
   if (!isLegacy(serverId) || !ownerId) return { snapshot: null, queue: null };
   const [rawSnapshot, rawQueue] = await Promise.all([accountStore.read('snapshot', ownerId), accountStore.read('queue', ownerId)]);
   let snapshot = rawSnapshot?.mirror ? { mirror: rawSnapshot.mirror, cursor: rawSnapshot.cursor ?? 0, auditedAt: rawSnapshot.auditedAt ?? null } : null;
-  const cacheOwner = legacyCacheOwner(storage) === ownerId;
-  if (!snapshot && cacheOwner) {
-    const mirror = readJsonFrom(storage, LEGACY.mirror);
-    if (mirror && typeof mirror === 'object' && !Array.isArray(mirror)) {
-      let cursor = 0;
-      try { cursor = Number(storage.getItem(LEGACY.cursor)) || 0; } catch { /* صفر */ }
-      snapshot = { mirror: ownRowsOnly(mirror, ownerId), cursor, auditedAt: null };
-    }
-  }
+  const local = legacyCacheOwner(storage) === ownerId ? legacyLocal(storage, ownerId) : null;
+  if (!snapshot && local?.mirror) snapshot = { mirror: local.mirror, cursor: local.cursor, auditedAt: null };
   const ops = [...(rawQueue?.ops ?? [])];
   const quarantine = [...(rawQueue?.quarantine ?? [])];
-  const mark = `vantara.queue.adopted.v1:${ownerId}`;
-  let adoptedLocal = false;
-  try { adoptedLocal = storage.getItem(mark) !== null; } catch { adoptedLocal = true; }
-  if (cacheOwner && !adoptedLocal) {
-    for (const op of readJsonFrom(storage, LEGACY.queue) ?? []) ops.push(op);
-    for (const entry of readJsonFrom(storage, LEGACY.quarantine) ?? []) quarantine.push(entry);
-    try { storage.setItem(mark, '1'); } catch { /* يُعاد الدمج لاحقًا؛ المكرر يتجاهله الخادم */ }
+  if (local && !isAdopted(storage, ownerId)) {
+    ops.push(...local.ops);
+    quarantine.push(...local.quarantine);
   }
   const uniqueOps = [...new Map(ops.filter((op) => op?.opId).map((op) => [op.opId, op])).values()];
   const uniqueQuarantine = [...new Map(quarantine.filter((e) => e?.op?.opId).map((e) => [e.op.opId, e])).values()];
   return { snapshot, queue: uniqueOps.length || uniqueQuarantine.length ? { ops: uniqueOps, quarantine: uniqueQuarantine } : null };
+}
+
+/** منحة PIN سقطت (قفل أو رفض): تُمحى نسختها القديمة أيضًا، فلا يستعملها إصدار قديم بعد الرجوع إليه. */
+export function forgetLegacyPinGrant(storage, serverId) {
+  if (!isLegacy(serverId)) return;
+  try { storage.removeItem(LEGACY.pinGrant); } catch { /* لا شيء */ }
 }
 
 /** الخروج من الخادم الأصلي يمحو بقايا جلسته القديمة (الرمز والمستخدم والمنحة) فلا تعود في إصدار قديم. */

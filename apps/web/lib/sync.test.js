@@ -8,6 +8,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+/** مفتاح نسخة الحساب المقصورة على خادمه (`lib/sync.js` scopedKey). */
+const at = (key, userId = 'u1') => `${key}:srv:ngm-main:${userId}`;
+
 /** `localStorage` في الذاكرة، مع سقف اختياري لمحاكاة الامتلاء. */
 function fakeStorage({ failOn = null } = {}) {
   const map = new Map();
@@ -75,9 +78,14 @@ describe('revoking a friend’s recent views', () => {
       'u1/own': { user_id: 'u1', series_ref: 'own' },
       'friend/old': { user_id: 'friend', series_ref: 'old' },
     } }));
-    const sync = await loadSync({ storage, fetchImpl: vi.fn(async () => jsonResponse({ error: 'offline' }, 503)) });
+    const fetchImpl = vi.fn(async () => jsonResponse({ error: 'offline' }, 503));
+    const sync = await loadSync({ storage, fetchImpl });
     expect(sync.rows('work_views').map((r) => r.series_ref)).toEqual(['own']);
-    expect(storage.getItem('vantara.cursor')).toBe('0');
+    // المرآة القديمة تُتبنّى بمؤشر صفري، فيُعاد سحب ما يُسمح بعرضه الآن
+    await sync.pull().catch(() => {});
+    const pulls = fetchImpl.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/v1/sync'));
+    expect(pulls.length).toBeGreaterThan(0);
+    expect(pulls.every((url) => new URL(url).searchParams.get('since') === '0')).toBe(true);
   });
 
   it('erases old local copies and rejects a public row delivered in the same pull', async () => {
@@ -99,7 +107,9 @@ describe('revoking a friend’s recent views', () => {
     const sync = await loadSync({ storage, fetchImpl });
     await sync.pull();
     expect(sync.rows('work_views').map((r) => r.series_ref)).toEqual(['own']);
-    expect(JSON.stringify(storage.getItem('vantara.mirror'))).not.toContain('friend/');
+    // لا نسخة محفوظة على الجهاز تحمل صفوف الصديق: لا المقصورة ولا العامة القديمة بعد تبنّيها
+    expect(String(storage.getItem(at('vantara.mirror')))).not.toContain('friend/');
+    await vi.waitFor(() => expect(String(storage.getItem('vantara.mirror'))).not.toContain('friend/'));
   });
 });
 
@@ -109,9 +119,9 @@ describe('queue durability', () => {
       opId: `saved-work-${i}`, kind: 'usage.work',
       payload: { section: 'manga', seriesRef: `manga:${i}`, activeMs: 1000 }, at: i + 1,
     }));
-    storage.setItem('vantara.queue', JSON.stringify(saved));
+    storage.setItem(at('vantara.queue'), JSON.stringify(saved));
     const sync = await loadSync({ storage, fetchImpl: vi.fn(async () => jsonResponse({ error: 'offline' }, 503)) });
-    const queueBefore = storage.getItem('vantara.queue');
+    const queueBefore = storage.getItem(at('vantara.queue'));
     const choices = await import('./source-entitlement.js');
     const pkg = 'eu.kanade.tachiyomi.extension.ar.dilar';
     choices.setChoiceOwner('account:u1');
@@ -124,7 +134,7 @@ describe('queue durability', () => {
       expect(choices.entitlement().added.has(pkg)).toBe(false);
       expect(sync.rows('settings')).toEqual([]);
       expect(sync.pendingWrites).toBe(500);
-      expect(storage.getItem('vantara.queue')).toBe(queueBefore);
+      expect(storage.getItem(at('vantara.queue'))).toBe(queueBefore);
       expect(JSON.parse(queueBefore).map(op => op.opId)).toEqual(saved.map(op => op.opId));
     } finally {
       choices.setChoiceWriter(null);
@@ -135,12 +145,12 @@ describe('queue durability', () => {
 
   it('rejects a quota-blocked durable source choice without publishing its selection or overwriting saved writes', async () => {
     const saved = [{ opId: 'already-saved', kind: 'view.add', payload: { seriesRef: 'saved' }, at: 1 }];
-    storage.setItem('vantara.queue', JSON.stringify(saved));
+    storage.setItem(at('vantara.queue'), JSON.stringify(saved));
     const sync = await loadSync({ storage, fetchImpl: vi.fn(async () => jsonResponse({ error: 'offline' }, 503)) });
-    const queueBefore = storage.getItem('vantara.queue');
+    const queueBefore = storage.getItem(at('vantara.queue'));
     const setItem = storage.setItem;
     storage.setItem = (key, value) => {
-      if (key === 'vantara.queue') throw Object.assign(new Error('QuotaExceededError'), { name: 'QuotaExceededError' });
+      if (key === at('vantara.queue')) throw Object.assign(new Error('QuotaExceededError'), { name: 'QuotaExceededError' });
       setItem(key, value);
     };
     const choices = await import('./source-entitlement.js');
@@ -154,7 +164,7 @@ describe('queue durability', () => {
       await expect(choices.choosePackage(pkg, true)).rejects.toThrow('تعذّر حفظ');
       expect(choices.entitlement().added.has(pkg)).toBe(false);
       expect(choices.visible({ id: pkg })).toBe(false);
-      expect(storage.getItem('vantara.queue')).toBe(queueBefore);
+      expect(storage.getItem(at('vantara.queue'))).toBe(queueBefore);
       expect(sync.rows('settings')).toEqual([]);
     } finally {
       choices.setChoiceWriter(null);
@@ -171,7 +181,7 @@ describe('queue durability', () => {
       const sync = await loadSync({ storage, fetchImpl: vi.fn(async () => jsonResponse({ error: 'offline' }, 503)) });
       const setItem = storage.setItem;
       storage.setItem = (key, value) => {
-        if (key === 'vantara.queue' && value.includes('rejected-source-choice')) {
+        if (key === at('vantara.queue') && value.includes('rejected-source-choice')) {
           throw Object.assign(new Error('QuotaExceededError'), { name: 'QuotaExceededError' });
         }
         setItem(key, value);
@@ -183,10 +193,10 @@ describe('queue durability', () => {
       const { createAccountStore } = await import('./account-store.js');
       const backup = createAccountStore();
       await vi.waitFor(async () => {
-        const saved = await backup.read('queue', SIGNED_IN.userId);
+        const saved = await backup.read('queue', 'srv:ngm-main:u1');
         expect(saved?.ops.map(op => op.opId)).toEqual(['following-write']);
       });
-      expect(JSON.parse(storage.getItem('vantara.queue')).map(op => op.opId)).toEqual(['following-write']);
+      expect(JSON.parse(storage.getItem(at('vantara.queue'))).map(op => op.opId)).toEqual(['following-write']);
       expect(sync.rows('settings')).toEqual([]);
       expect(sync.pendingWrites).toBe(1);
     } finally {
@@ -195,7 +205,7 @@ describe('queue durability', () => {
   });
 
   it('restores queued profile colors after an offline reload and preserves a later reset', async () => {
-    storage.setItem('vantara.mirror', JSON.stringify({ profiles: { u1: { user_id: 'u1', background_color: '#111111', bio: 'نبذة' } } }));
+    storage.setItem(at('vantara.mirror'), JSON.stringify({ profiles: { u1: { user_id: 'u1', background_color: '#111111', bio: 'نبذة' } } }));
     const fetchImpl = vi.fn(async () => jsonResponse({ error: 'offline' }, 503));
     const sync = await loadSync({ storage, fetchImpl });
     sync.enqueue('profile.patch', { fields: { backgroundColor: '#223344', backgroundGradient: '#445566', backgroundAngle: 90, cardColor: '#ffffff' } });
@@ -209,7 +219,7 @@ describe('queue durability', () => {
   it('keeps unsent writes when the server asks for a full resync', async () => {
     // D1 استُعيدت من نسخة احتياطية فرجع عدّادها. الكود القديم كان يمسح الطابور
     // مع المرآة: كتابات المستخدم غير المرسلة تضيع لسبب لا علاقة له بها.
-    storage.setItem('vantara.cursor', '90');
+    storage.setItem(at('vantara.cursor'), '90');
     let syncCalls = 0;
     const fetchImpl = vi.fn(async (url) => {
       if (String(url).includes('/v1/sync')) {
@@ -226,7 +236,7 @@ describe('queue durability', () => {
     await sync.pull();
 
     expect(sync.pendingWrites).toBe(1);
-    expect(JSON.parse(storage.getItem('vantara.queue'))).toHaveLength(1);
+    expect(JSON.parse(storage.getItem(at('vantara.queue')))).toHaveLength(1);
   });
 
   it('never drops a read chapter to make room in a full queue', async () => {
@@ -241,7 +251,7 @@ describe('queue durability', () => {
       sync.enqueue('favorite.set', { seriesRef: `series-${i}`, member: true });
     }
 
-    const saved = JSON.parse(storage.getItem('vantara.queue'));
+    const saved = JSON.parse(storage.getItem(at('vantara.queue')));
     expect(saved).toHaveLength(500);
     expect(saved.some((op) => op.payload.chapterKey === 'precious')).toBe(true);
   });
@@ -251,15 +261,16 @@ describe('queue durability', () => {
     // pending writes; the new unsaved operation stays in memory as degraded.
     let queueStorageFull = false;
     const full = fakeStorage({
-      failOn: (key) => queueStorageFull && key === 'vantara.queue' && !full.map.has('__freed__'),
+      failOn: (key) => queueStorageFull && key === at('vantara.queue') && !full.map.has('__freed__'),
     });
     full.setItem('vantara.token', 'token-1');
-    full.setItem('vantara.queue', JSON.stringify([{ opId: 'saved-one', kind: 'view.add', payload: { seriesRef: 'saved' }, at: 1 }]));
+    full.setItem('vantara.user', JSON.stringify(SIGNED_IN));
+    full.setItem(at('vantara.queue'), JSON.stringify([{ opId: 'saved-one', kind: 'view.add', payload: { seriesRef: 'saved' }, at: 1 }]));
     queueStorageFull = true;
-    full.setItem('vantara.mirror', JSON.stringify({ library: { a: { series_ref: 'a' } } }));
+    full.setItem(at('vantara.mirror'), JSON.stringify({ library: { a: { series_ref: 'a' } } }));
     const originalRemove = full.removeItem;
     full.removeItem = (key) => {
-      if (key === 'vantara.mirror') full.map.set('__freed__', '1');
+      if (key === at('vantara.mirror')) full.map.set('__freed__', '1');
       return originalRemove(key);
     };
 
@@ -267,15 +278,15 @@ describe('queue durability', () => {
     const sync = await loadSync({ storage: full, fetchImpl });
     sync.enqueue('usage.add', { activeMs: 60_000, day: '2026-09-17' });
 
-    expect(full.getItem('vantara.mirror')).toContain('series_ref');
+    expect(full.getItem(at('vantara.mirror'))).toContain('series_ref');
     expect(sync.rows('library')).toHaveLength(1);
-    expect(JSON.parse(full.getItem('vantara.queue')).map((op) => op.opId)).toEqual(['saved-one']);
+    expect(JSON.parse(full.getItem(at('vantara.queue'))).map((op) => op.opId)).toEqual(['saved-one']);
     expect(sync.pendingWrites).toBe(2);
     expect(sync.health().state).toBe('degraded');
   });
 
   it('reports degraded storage when a queued write has no durable copy', async () => {
-    const full = fakeStorage({ failOn: (key) => key === 'vantara.queue' });
+    const full = fakeStorage({ failOn: (key) => key === at('vantara.queue') });
     full.setItem('vantara.token', 'token-1');
     const fetchImpl = vi.fn(async () => jsonResponse({ error: 'down' }, 500));
     const sync = await loadSync({ storage: full, fetchImpl });
@@ -364,7 +375,7 @@ describe('B2 auth + B5 queue integration', () => {
     expect(sync.pendingWrites).toBe(0);
     expect(sync.quarantined).toBe(0);
     expect(sync.signedIn).toBe(true);
-    expect(storage.getItem('vantara.token')).toBe('token-2');
+    expect(JSON.parse(storage.getItem('vantara.session.v1:ngm-main')).token).toBe('token-2');
   });
 });
 
@@ -511,7 +522,7 @@ describe('the identity seam the content api reads', () => {
 
   it('keeps the mirror when refreshing, since the account did not change', async () => {
     // مسح المرآة عند كل تجديد يعني شاشة فارغة كل خمس عشرة دقيقة
-    storage.setItem('vantara.cursor', '42');
+    storage.setItem(at('vantara.cursor'), '42');
     const fetchImpl = vi.fn(async (url) =>
       String(url).includes('/v1/session')
         ? jsonResponse({ token: 'token-2', user: SIGNED_IN })
@@ -520,7 +531,7 @@ describe('the identity seam the content api reads', () => {
     const sync = await loadSync({ storage, fetchImpl });
 
     await sync.refreshSession();
-    expect(storage.getItem('vantara.cursor')).toBe('42');
+    expect(storage.getItem(at('vantara.cursor'))).toBe('42');
   });
 
   it('refuses with 401 when there is no account to refresh', async () => {
@@ -576,7 +587,9 @@ describe('adversarial session races', () => {
 
     expect(sync.user.userId).toBe('u2');
     expect(sync.rows('library')).toEqual([]);
-    expect(storage.getItem('vantara.cursor')).toBe('0');
+    // سحب الحساب القديم لا يُكتب مؤشره لأي من الحسابين
+    expect(storage.getItem(at('vantara.cursor'))).not.toBe('50');
+    expect(storage.getItem(at('vantara.cursor', 'u2'))).not.toBe('50');
   });
 
   it('keeps the device credential and signed-in state when remote logout fails', async () => {
@@ -601,7 +614,7 @@ describe('durable native time handoff', () => {
     const payload = { section: 'anime', seriesRef: 'anime:1', activeMs: 5000 };
     sync.enqueue('usage.work', payload, { opId: 'native-time-1', requireDurable: true });
     sync.enqueue('usage.work', payload, { opId: 'native-time-1', requireDurable: true });
-    const ops = JSON.parse(storage.getItem('vantara.queue'));
+    const ops = JSON.parse(storage.getItem(at('vantara.queue')));
     expect(ops.filter(o => o.opId === 'native-time-1')).toHaveLength(1);
     expect(ops.find(o => o.opId === 'native-time-1').payload.activeMs).toBe(5000);
   });
@@ -663,12 +676,12 @@ describe('server-authoritative mirror recovery after APK 177', () => {
       user_id: 'u1', series_ref: `work-${i}`, series_title: `Work ${i}`,
       viewed_at: 100 + i, removed: 0, rev: 100,
     }));
-    storage.setItem('vantara.cursor', '700');
+    storage.setItem(at('vantara.cursor'), '700');
     storage.setItem('vantara.resync.accounts', '1'); // old one-shot guard was exhausted
-    storage.setItem('vantara.mirror', JSON.stringify({
+    storage.setItem(at('vantara.mirror'), JSON.stringify({
       work_views: { 'u1/work-0': historic[0] },
     }));
-    storage.setItem('vantara.queue', JSON.stringify([
+    storage.setItem(at('vantara.queue'), JSON.stringify([
       { opId: 'offline-one', kind: 'view.add', payload: { seriesRef: 'offline-work' }, at: 1 },
     ]));
     const accounts = ['u1', 'u2', 'u3'].map((user_id) => ({
@@ -703,15 +716,15 @@ describe('server-authoritative mirror recovery after APK 177', () => {
     expect(sync.rows('library')).toHaveLength(1);
     expect(sync.rows('majlis_messages')).toHaveLength(1);
     expect(sync.rows('majlis_meta')).toHaveLength(1);
-    expect(storage.getItem('vantara.cursor')).toBe('701');
-    expect(storage.getItem('vantara.queue')).toContain('offline-one');
+    expect(storage.getItem(at('vantara.cursor'))).toBe('701');
+    expect(storage.getItem(at('vantara.queue'))).toContain('offline-one');
     expect(JSON.parse(storage.getItem('vantara.mirror.audit.v1')).userId).toBe('u1');
     expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('since=0'))).toBe(true);
   });
 
   it('keeps the old offline mirror when a full server snapshot is unexpectedly smaller', async () => {
-    storage.setItem('vantara.cursor', '40');
-    storage.setItem('vantara.mirror', JSON.stringify({
+    storage.setItem(at('vantara.cursor'), '40');
+    storage.setItem(at('vantara.mirror'), JSON.stringify({
       accounts: { u1: { user_id: 'u1', username: 'dahmi', lifecycle: 'ACTIVE' } },
       work_views: { 'u1/keep': { user_id: 'u1', series_ref: 'keep', rev: 10 } },
     }));
@@ -727,19 +740,19 @@ describe('server-authoritative mirror recovery after APK 177', () => {
     await sync.pull();
     await vi.waitFor(() => expect(sync.health().lastError?.code).toBe('mirror_audit_shrank_work_views'));
     expect(sync.rows('work_views')).toHaveLength(1);
-    expect(storage.getItem('vantara.cursor')).toBe('40');
-    expect(storage.getItem('vantara.mirror')).toContain('keep');
+    expect(storage.getItem(at('vantara.cursor'))).toBe('40');
+    expect(storage.getItem(at('vantara.mirror'))).toContain('keep');
     expect(storage.getItem('vantara.mirror.audit.v1')).toBeNull();
   });
 
   it('a pull round with no new rows does not rewrite the mirror (SY1: was 3 full saves on the main thread every 60s)', async () => {
-    storage.setItem('vantara.cursor', '40');
-    storage.setItem('vantara.mirror', JSON.stringify({ work_views: { 'u1/a': { user_id: 'u1', series_ref: 'a', rev: 40 } } }));
+    storage.setItem(at('vantara.cursor'), '40');
+    storage.setItem(at('vantara.mirror'), JSON.stringify({ work_views: { 'u1/a': { user_id: 'u1', series_ref: 'a', rev: 40 } } }));
     const sync = await loadSync({ storage, fetchImpl: vi.fn(async () => jsonResponse({ reset: false, cursor: 40, more: false, changes: {} })) });
     await sync.pull();
     let writes = 0;
     const set = storage.setItem;
-    storage.setItem = (key, value) => { if (key === 'vantara.mirror') writes++; return set(key, value); };
+    storage.setItem = (key, value) => { if (key === at('vantara.mirror')) writes++; return set(key, value); };
     await sync.pull();
     await sync.pull();
     expect(writes).toBe(0);
@@ -749,10 +762,10 @@ describe('server-authoritative mirror recovery after APK 177', () => {
 
   it('never advances a persisted cursor when writing the mirror fails', async () => {
     let outOfSpace = false;
-    const limited = fakeStorage({ failOn: (key) => outOfSpace && key === 'vantara.mirror' });
+    const limited = fakeStorage({ failOn: (key) => outOfSpace && key === at('vantara.mirror') });
     limited.setItem('vantara.token', 't1');
     limited.setItem('vantara.user', JSON.stringify(SIGNED_IN));
-    limited.setItem('vantara.cursor', '33');
+    limited.setItem(at('vantara.cursor'), '33');
     limited.setItem('vantara.public-views.v1', '1');
     const sync = await loadSync({
       storage: limited,
@@ -763,7 +776,7 @@ describe('server-authoritative mirror recovery after APK 177', () => {
     });
     outOfSpace = true;
     await sync.pull();
-    expect(limited.getItem('vantara.cursor')).toBe('33');
+    expect(limited.getItem(at('vantara.cursor'))).toBe('33');
     expect(sync.health().lastError).toBeTruthy();
   });
 });
@@ -771,8 +784,8 @@ describe('server-authoritative mirror recovery after APK 177', () => {
 
 describe('real recovery diagnosis remains visible', () => {
   it('retains the snapshot failure code after a successful incremental poll', async () => {
-    storage.setItem('vantara.cursor', '30');
-    storage.setItem('vantara.mirror', JSON.stringify({ work_views: {
+    storage.setItem(at('vantara.cursor'), '30');
+    storage.setItem(at('vantara.mirror'), JSON.stringify({ work_views: {
       'u1/a': { user_id: 'u1', series_ref: 'a', rev: 29 },
     } }));
     const requests = vi.fn(async (url) => {
@@ -801,8 +814,8 @@ describe('real recovery diagnosis remains visible', () => {
 
 describe('migrated revision-zero snapshot continuation', () => {
   it('restores the older accounts and new work views without replaying rev zero forever', async () => {
-    storage.setItem('vantara.cursor', '80');
-    storage.setItem('vantara.mirror', JSON.stringify({ work_views: {} }));
+    storage.setItem(at('vantara.cursor'), '80');
+    storage.setItem(at('vantara.mirror'), JSON.stringify({ work_views: {} }));
     const legacyAccounts = ['u1', 'u2', 'u3'].map((id) => ({
       user_id: id, username: id, lifecycle: 'ACTIVE', rev: 0,
     }));
@@ -840,11 +853,11 @@ describe('independent account persistence under localStorage quota', () => {
   it('commits the full historical snapshot and reopens offline even when localStorage rejects the snapshot', async () => {
     const { IDBFactory } = await import('fake-indexeddb');
     vi.stubGlobal('indexedDB', new IDBFactory());
-    const limited = fakeStorage({ failOn: (key, value) => key === 'vantara.mirror' && value.includes('historic') });
+    const limited = fakeStorage({ failOn: (key, value) => key === at('vantara.mirror') && value.includes('historic') });
     for (const [key, value] of storage.map) limited.setItem(key, value);
-    limited.setItem('vantara.cursor', '40');
-    limited.setItem('vantara.mirror', JSON.stringify({ accounts: { u1: { user_id: 'u1', lifecycle: 'ACTIVE' } } }));
-    limited.setItem('vantara.queue', JSON.stringify([{ opId: 'pending', kind: 'view.add', payload: { seriesRef: 'offline' }, at: 1 }]));
+    limited.setItem(at('vantara.cursor'), '40');
+    limited.setItem(at('vantara.mirror'), JSON.stringify({ accounts: { u1: { user_id: 'u1', lifecycle: 'ACTIVE' } } }));
+    limited.setItem(at('vantara.queue'), JSON.stringify([{ opId: 'pending', kind: 'view.add', payload: { seriesRef: 'offline' }, at: 1 }]));
     const sync = await loadSync({ storage: limited, fetchImpl: async (url) => jsonResponse({
       cursor: 40, more: false,
       changes: new URL(url).searchParams.get('since') === '0' ? {
@@ -856,7 +869,7 @@ describe('independent account persistence under localStorage quota', () => {
     await vi.waitFor(() => expect(sync.rows('library')).toHaveLength(1));
     expect(sync.health().lastError?.code).not.toBe('mirror_audit_storage_full');
     // SY2: المرآة في IndexedDB، ونسخة localStorage المشتركة تُحذف لتحرير مساحتها للمواضع والأغلفة وسجل الدمج
-    expect(limited.getItem('vantara.mirror')).toBeNull();
+    expect(limited.getItem(at('vantara.mirror'))).toBeNull();
     sync.dispose();
     const reopened = await loadSync({ storage: limited, fetchImpl: async () => { throw new Error('offline'); } });
     await reopened.pull();
@@ -867,8 +880,8 @@ describe('independent account persistence under localStorage quota', () => {
 });
 
 it('keeps the full offline mirror while a server reset snapshot is still in flight', async () => {
-  storage.setItem('vantara.cursor', '90');
-  storage.setItem('vantara.mirror', JSON.stringify({
+  storage.setItem(at('vantara.cursor'), '90');
+  storage.setItem(at('vantara.mirror'), JSON.stringify({
     accounts: { u1: { user_id: 'u1', lifecycle: 'ACTIVE' } },
     library: { 'u1/old': { user_id: 'u1', series_ref: 'old' } },
   }));
@@ -880,7 +893,7 @@ it('keeps the full offline mirror while a server reset snapshot is still in flig
   const pulling = sync.pull();
   await vi.waitFor(() => expect(complete).toBeTypeOf('function'));
   expect(sync.rows('library')).toHaveLength(1);
-  expect(storage.getItem('vantara.mirror')).toContain('old');
+  expect(storage.getItem(at('vantara.mirror'))).toContain('old');
   complete(jsonResponse({ cursor: 3, more: false, changes: {
     accounts: [{ user_id: 'u1', lifecycle: 'ACTIVE' }],
     library: [{ user_id: 'u1', series_ref: 'old' }],
@@ -893,8 +906,8 @@ it('discards delayed backup hydration after sign-out instead of replaying anothe
   vi.stubGlobal('Capacitor', { Plugins: { AccountBackup: {
     read({ kind }) { return new Promise((resolve) => completions.push(() => resolve({ value: JSON.stringify(
       kind === 'snapshot'
-        ? { userId: 'u1', cursor: 70, mirror: { library: { a: { series_ref: 'old-account' } } } }
-        : { userId: 'u1', ops: [{ opId: 'old-account-write', kind: 'view.add', payload: {}, at: 1 }] },
+        ? { userId: 'srv:ngm-main:u1', cursor: 70, mirror: { library: { a: { series_ref: 'old-account' } } } }
+        : { userId: 'srv:ngm-main:u1', ops: [{ opId: 'old-account-write', kind: 'view.add', payload: {}, at: 1 }] },
     ) }))); },
     async write() {},
   } } });
@@ -905,16 +918,16 @@ it('discards delayed backup hydration after sign-out instead of replaying anothe
   expect(sync.user).toBeNull();
   expect(sync.pendingWrites).toBe(0);
   expect(sync.rows('library')).toEqual([]);
-  expect(storage.getItem('vantara.cursor')).toBe('0');
+  expect(storage.getItem(at('vantara.cursor'))).not.toBe('70');
   vi.unstubAllGlobals();
 });
 
 it('retries a quota-blocked recovery on request while preserving the old offline copy', async () => {
   let rejectWrites = false;
-  const limited = fakeStorage({ failOn: (key) => rejectWrites && key === 'vantara.mirror' });
+  const limited = fakeStorage({ failOn: (key) => rejectWrites && key === at('vantara.mirror') });
   for (const [key, value] of storage.map) limited.setItem(key, value);
-  limited.setItem('vantara.cursor', '40');
-  limited.setItem('vantara.mirror', JSON.stringify({
+  limited.setItem(at('vantara.cursor'), '40');
+  limited.setItem(at('vantara.mirror'), JSON.stringify({
     accounts: { u1: { user_id: 'u1', lifecycle: 'ACTIVE' } },
     library: { 'u1/keep': { user_id: 'u1', series_ref: 'keep' } },
   }));
@@ -925,8 +938,8 @@ it('retries a quota-blocked recovery on request while preserving the old offline
   rejectWrites = true;
   await sync.resync();
   expect(sync.rows('library').map((row) => row.series_ref)).toEqual(['keep']);
-  expect(limited.getItem('vantara.mirror')).toContain('keep');
-  expect(limited.getItem('vantara.cursor')).toBe('40');
+  expect(limited.getItem(at('vantara.mirror'))).toContain('keep');
+  expect(limited.getItem(at('vantara.cursor'))).toBe('40');
   rejectWrites = false;
   await sync.resync();
   expect(sync.rows('library')).toHaveLength(2);
@@ -952,7 +965,7 @@ it('never labels a new account delta snapshot with the previous account full-aud
   } });
   await sync.signIn('u2');
   await sync.pull();
-  expect(snapshots.find((row) => row.userId === 'u2')).toMatchObject({ userId: 'u2', auditedAt: null, cursor: 7 });
+  expect(snapshots.find((row) => row.userId === 'srv:ngm-main:u2')).toMatchObject({ auditedAt: null, cursor: 7 });
   expect(JSON.parse(storage.getItem('vantara.mirror.audit.v1')).userId).toBe('u1');
   vi.unstubAllGlobals();
 });
@@ -985,7 +998,7 @@ describe('durable writes on a personal server', () => {
     await first.ready?.catch?.(() => {});
     await first.enqueue('settings.patch', { fields: { a: 1 } }, { opId: 'strict-on-s2', requireDurable: true });
     expect(first.pendingWrites).toBe(1);
-    expect(storage.getItem('vantara.queue')).toBeNull(); // the old shared cache is never relabelled
+    expect(storage.getItem(at('vantara.queue'))).toBeNull(); // the old shared cache is never relabelled
     first.dispose?.();
     vi.resetModules();
     const again = (await import('./sync.js')).createSync({ baseUrl: 'https://sync.test', serverId: 's2' });

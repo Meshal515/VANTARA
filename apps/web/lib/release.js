@@ -61,8 +61,8 @@ export const RELEASE = Object.freeze({
 
   /**
    * مفاتيح الميزات. `enabled: false` يطفئها في كل مكان (مفتاح الطوارئ).
-   * `platforms` يحصرها في منصة، و`accounts` (أسماء المستخدمين) في حسابات
-   * بعينها للتجربة قبل التعميم. ميزة تحت مفتاح تحتاج الاثنين: features + flag.
+   * `platforms` يحصرها في منصة. لا حصر بأسماء الحسابات: الاسم يتكرر بين الخوادم، فلا يميّز حسابًا.
+   * ميزة تحت مفتاح تحتاج الاثنين: features + flag.
    */
   flags: Object.freeze({
     animeWebSources: { enabled: true, platforms: ['pwa'] },

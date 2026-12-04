@@ -5,7 +5,7 @@ import { serverFetch } from '../server-api.js';
 
 export function createSyncAccountLifecycle(ctx) {
   const { baseUrl, deviceIdProvider, deviceProof, refreshSession } = ctx;
-  // live: emit, token, user, writeLegacyUser
+  // live: emit, token, user
 
   // ───────────────────────── دورة حياة الحساب ─────────────────────────
 
@@ -32,7 +32,6 @@ export function createSyncAccountLifecycle(ctx) {
   function rememberPinDigits(digits) {
     if (!ctx.user) return;
     ctx.user = { ...ctx.user, pinDigits: digits ?? null };
-    ctx.writeLegacyUser();
     ctx.emit(['session']);
   }
 
