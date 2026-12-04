@@ -10,7 +10,7 @@
  */
 
 import { MAX_SAVED_SERVERS, listSavedServers, resolveServerMediaUrl, saveServer, serverIdForUrl } from '../lib/residency.js';
-import { deviceCredentialKeyFor, newDeviceCredential, serverCredential } from '../lib/session-store.js';
+import { deviceCredentialKeyFor, newDeviceCredential, credentialFor } from '../lib/session-store.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -305,7 +305,7 @@ export function openJoinServer({
     // اعتماد خاص بهذا الخادم وحده؛ إعادة الإرسال لنفس الخادم تستعمل الاعتماد نفسه حتى يُحدَّث الطلب المعلّق.
     const serverId = serverIdForUrl(parsed.baseUrl, preview.serverId);
     const credentialKey = deviceCredentialKeyFor(serverId);
-    let deviceCredential = serverCredential(serverId);
+    let deviceCredential = credentialFor(serverId, parsed.baseUrl);
     busy = true;
     actionBtn.disabled = true;
     actionBtn.textContent = 'نرسل الطلب…';

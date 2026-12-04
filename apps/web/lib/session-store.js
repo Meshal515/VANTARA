@@ -9,45 +9,140 @@ export function sessionRecordKeyFor(serverId = null) {
   return `${SESSION_RECORD_KEY}:${serverId}`;
 }
 
-/** اعتماد الجهاز **لكل خادم**: صاحب أي خادم يستلم اعتماد جهازك نصًا عند كل جلسة، فلو كان واحدًا
- * لكل الخوادم لأعاد استعماله على خادم آخر انضممت له وفتح حسابك هناك. الخادم الرئيسي القديم
- * يبقى على المفتاح المشترك القديم حتى لا تسقط ثقته الحالية. */
+/**
+ * اعتماد الجهاز **لكل خادم**، بلا استثناء لأي خادم: صاحب أي خادم يستلم اعتماد جهازك نصًا عند كل جلسة، فلو كان
+ * واحدًا لكل الخوادم لأعاد استعماله على خادم آخر وفتح حسابك هناك (N-07).
+ * `DEVICE_CREDENTIAL_KEY` هو الاعتماد المشترك القديم وحده، ويبقى فقط حتى يكتمل ترحيله (أدناه) ثم يُحذف.
+ */
 export const DEVICE_CREDENTIAL_KEY = 'vantara.device.credential';
 export function deviceCredentialKeyFor(serverId = null) {
-  if (!serverId || serverId === 'ngm-main') return DEVICE_CREDENTIAL_KEY;
-  return `${DEVICE_CREDENTIAL_KEY}:${serverId}`;
+  return `${DEVICE_CREDENTIAL_KEY}:${serverId || 'ngm-main'}`;
 }
 
-/** اعتماد هذا الخادم المحفوظ، وترحيل لمرة واحدة: خادم كان لهذا الجهاز جلسة عليه قبل الفصل
- * اعتُمد بالمفتاح المشترك، فيرثه هو وحده. خادم جديد لا يرث شيئًا. */
-export function serverCredential(serverId = null) {
-  const key = deviceCredentialKeyFor(serverId);
-  let own = null;
-  try { own = localStorage.getItem(key); } catch { /* التخزين غير متاح */ }
-  if (own || key === DEVICE_CREDENTIAL_KEY) return own;
-  let shared = null;
-  try { shared = localStorage.getItem(DEVICE_CREDENTIAL_KEY); } catch { /* التخزين غير متاح */ }
-  if (!shared || !storedSession(serverId)) return null;
-  try { localStorage.setItem(key, shared); } catch { /* يُعاد الترحيل في المرة القادمة */ }
-  return shared;
+// ───────── Atomic Credential Migration: من الاعتماد المشترك القديم إلى اعتماد مستقل لكل خادم ─────────
+//
+// 1) عند أول تشغيل تُجمَّد قائمة أصول الخوادم (HTTPS origin) التي عرفها الجهاز بالاعتماد المشترك: الخوادم المحفوظة،
+//    والخادم الافتراضي إن كان الحالي. الأصل هوية الخادم (TLS)، ولا يُرسل الاعتماد القديم إلى أصل خارج القائمة أبدًا:
+//    هذه الخوادم استلمته من النسخ السابقة أصلًا، فلا كشف جديد.
+// 2) لكل أصل: يُولَّد اعتماد جديد ويُحفظ متينًا **قبل** الإرسال، ثم /v1/device/rotate يثبت حيازة القديم ويستبدله
+//    على الخادم (ملكية الحساب = صف trusted_devices المطابق). إعادة الطلب نفسه آمنة (already).
+// 3) النجاح يكتب الاعتماد الجديد للخادم ثم يعلن الاكتمال. انقطاع الشبكة أو إغلاق التطبيق في أي لحظة يُستأنف بنفس
+//    الاعتماد الجديد. اعتماد قديم لا يعرفه الخادم: يتوقف استعماله هناك، والثقة تعود بالمسارات المصرّح بها فقط.
+// 4) حين تكتمل كل الأصول يُحذف الاعتماد المشترك وقائمة الترحيل: لا يبقى مسار توافق.
+const SAVED_SERVERS_KEY = 'vantara.servers.v1'; // = residency.SERVERS_KEY (اختبار يثبت التطابق؛ الاستيراد يصنع دورة)
+export const LEGACY_ORIGINS_KEY = 'vantara.device.legacyOrigins.v1';
+const rotationKey = (origin) => `vantara.device.rotation.v1:${origin}`;
+export const originOf = (url) => { try { return new URL(String(url)).origin; } catch { return null; } };
+const readLS = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const readJsonLS = (key, fallback) => { try { const v = JSON.parse(localStorage.getItem(key) ?? 'null'); return v ?? fallback; } catch { return fallback; } };
+
+// تخزين ممتلئ لا يُفقد الجهاز ثقته: القائمة تبقى في الذاكرة لهذا التشغيل (والترحيل نفسه ينتظر تخزينًا متينًا)
+let frozenInMemory = null;
+export function legacyOrigins() {
+  const list = readJsonLS(LEGACY_ORIGINS_KEY, null);
+  if (Array.isArray(list)) return list;
+  return frozenInMemory ?? [];
+}
+
+/** يجمّد قائمة الأصول مرة واحدة. `currentBaseUrl` يُضاف فقط إن كان الخادم الافتراضي القديم (الذي صُنع له الاعتماد المشترك). */
+export function freezeLegacyOrigins(currentBaseUrl = null, { isDefaultServer = false } = {}) {
+  if (readLS(LEGACY_ORIGINS_KEY) !== null || frozenInMemory) return legacyOrigins();
+  const origins = new Set();
+  if (readLS(DEVICE_CREDENTIAL_KEY)) {
+    const saved = readJsonLS(SAVED_SERVERS_KEY, []);
+    for (const server of Array.isArray(saved) ? saved : []) { const o = originOf(server?.url); if (o) origins.add(o); }
+    const current = originOf(currentBaseUrl);
+    if (current && isDefaultServer) origins.add(current);
+  }
+  try { localStorage.setItem(LEGACY_ORIGINS_KEY, JSON.stringify([...origins])); }
+  catch { frozenInMemory = [...origins]; }
+  return [...origins];
+}
+
+export function rotationState(origin) {
+  const st = readJsonLS(rotationKey(origin), null);
+  return st && typeof st.state === 'string' ? st : null;
+}
+const resolved = (origin) => ['done', 'untrusted'].includes(rotationState(origin)?.state);
+
+/**
+ * اعتماد هذا الخادم: اعتماده الخاص أولًا دائمًا. المشترك القديم فقط لخادم قديم ليس له اعتماد خاص بعد (ما زال يثق
+ * بالمشترك). هكذا لا يصل المشترك إلى خادم يعمل اعتماده الخاص، ولو كان في القائمة.
+ */
+export function credentialFor(serverId, baseUrl) {
+  const own = readLS(deviceCredentialKeyFor(serverId));
+  if (own) return own;
+  return legacyPending(originOf(baseUrl)) ? readLS(DEVICE_CREDENTIAL_KEY) : null;
+}
+
+/** خادم في قائمة الاعتماد المشترك لم يُحسم ترحيله بعد، والمشترك ما زال موجودًا. */
+export function legacyPending(origin) {
+  return Boolean(origin && legacyOrigins().includes(origin) && !resolved(origin) && readLS(DEVICE_CREDENTIAL_KEY));
+}
+
+/** الاعتماد الخاص لهذا الخادم قُبل في جلسة: حُسم بلا حاجة إلى المشترك، ولا يُرسل إليه بعد الآن. */
+export function markOwnCredentialTrusted(origin) {
+  if (!origin || !legacyOrigins().includes(origin) || resolved(origin)) return;
+  try { localStorage.setItem(rotationKey(origin), JSON.stringify({ state: 'done' })); } catch { return; }
+  retireLegacyCredential();
+}
+
+/** يبدأ (أو يستأنف) ترحيل أصل: الاعتماد الجديد يُحفظ ويُتحقق من حفظه قبل أي إرسال. null = لا ترحيل الآن. */
+export function beginRotation(origin) {
+  if (!origin || !legacyOrigins().includes(origin) || resolved(origin)) return null;
+  const old = readLS(DEVICE_CREDENTIAL_KEY);
+  if (!old) return null;
+  const next = rotationState(origin)?.next || newDeviceCredential();
+  try { localStorage.setItem(rotationKey(origin), JSON.stringify({ state: 'rotating', next })); } catch { return null; }
+  if (rotationState(origin)?.next !== next) return null;
+  return { old, next };
+}
+
+/** أكّد الخادم الاستبدال: اعتماد الخادم أولًا ثم إعلان الاكتمال (إغلاق بينهما يُستأنف ويُجاب already). */
+export function finishRotation(origin, serverId, next) {
+  try {
+    localStorage.setItem(deviceCredentialKeyFor(serverId), next);
+    if (localStorage.getItem(deviceCredentialKeyFor(serverId)) !== next) return false;
+    localStorage.setItem(rotationKey(origin), JSON.stringify({ state: 'done' }));
+  } catch { return false; }
+  retireLegacyCredential();
+  return true;
+}
+
+/** الخادم لا يعرف الاعتماد القديم، أو أزال المستخدم الخادم أو خرج منه: لا يُرسل إليه القديم بعد الآن. */
+export function abandonRotation(origin) {
+  if (!origin || !legacyOrigins().includes(origin)) return;
+  try { localStorage.setItem(rotationKey(origin), JSON.stringify({ state: 'untrusted' })); } catch { /* يُعاد لاحقًا */ }
+  retireLegacyCredential();
+}
+
+/** اكتمل ترحيل كل الأصول: يُحذف الاعتماد المشترك وسجل الترحيل. القائمة تبقى فارغة فلا يُعاد التجميد. */
+export function retireLegacyCredential() {
+  const origins = legacyOrigins();
+  if (!origins.every(resolved)) return false;
+  try {
+    localStorage.removeItem(DEVICE_CREDENTIAL_KEY);
+    for (const origin of origins) localStorage.removeItem(rotationKey(origin));
+    localStorage.setItem(LEGACY_ORIGINS_KEY, '[]');
+  } catch { return false; }
+  return true;
 }
 
 /**
- * «إزالة الخادم من الجهاز»: لا تبقى جلسته ولا اعتماد جهازه. الخادم الرئيسي القديم يُسجَّل خروجه فقط، ويبقى
- * مفتاحه المشترك لأن خوادم لم تُرحَّل بعد ترثه منه (serverCredential). التخزين الدائم (IndexedDB) يُمسح بعده.
+ * «إزالة الخادم من الجهاز»: لا تبقى جلسته ولا اعتماد جهازه، ولا يُرسل إليه الاعتماد المشترك القديم بعدها.
+ * الخادم الافتراضي يُسجَّل خروجه بشاهد (لا تُستعاد جلسة أقدم)، وغيره تُمحى جلسته. التخزين الدائم يُمسح بعده.
  */
-export function forgetServerCredentials(serverId = null) {
-  const legacy = !serverId || serverId === 'ngm-main';
+export function forgetServerCredentials(serverId = null, url = null) {
+  const defaultServer = !serverId || serverId === 'ngm-main';
   try {
-    if (legacy) localStorage.setItem(sessionRecordKeyFor(serverId), JSON.stringify({ signedOut: true, savedAt: Date.now() }));
-    else {
-      localStorage.removeItem(sessionRecordKeyFor(serverId));
-      localStorage.removeItem(deviceCredentialKeyFor(serverId));
-    }
+    if (defaultServer) localStorage.setItem(sessionRecordKeyFor(serverId), JSON.stringify({ signedOut: true, savedAt: Date.now() }));
+    else localStorage.removeItem(sessionRecordKeyFor(serverId));
+    localStorage.removeItem(deviceCredentialKeyFor(serverId));
   } catch { /* التخزين غير متاح */ }
+  abandonRotation(originOf(url));
   if (typeof indexedDB === 'undefined') return Promise.resolve(false);
   const store = createSessionStore(serverId);
-  return Promise.all([store.write({ signedOut: true, savedAt: Date.now() }), legacy ? true : store.clearDevice()]).then(() => true, () => false);
+  return Promise.all([store.write({ signedOut: true, savedAt: Date.now() }), store.clearDevice()]).then(() => true, () => false);
 }
 
 export function newDeviceCredential(bytes = 32) {

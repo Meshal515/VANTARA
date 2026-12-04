@@ -173,7 +173,8 @@ describe('B2 browser trusted-device lifecycle', () => {
     const sync = createSync({ baseUrl: 'https://sync.example' });
     const originalSetItem = storage.setItem.bind(storage);
     const setSpy = vi.spyOn(storage, 'setItem').mockImplementation((key: string, value: string) => {
-      if (key === 'vantara.device.credential') {
+      // this server's own credential (no server keeps the old shared key as its own after the credential migration)
+      if (key.startsWith('vantara.device.credential')) {
         const error = new Error('QuotaExceededError');
         error.name = 'QuotaExceededError';
         throw error;
@@ -240,20 +241,20 @@ describe('B2 browser trusted-device lifecycle', () => {
   it('deletes the local device credential after logout-device', async () => {
     const sync = createSync({ baseUrl: 'https://sync.example' });
     await sync.signIn('user-1');
-    expect(storage.getItem('vantara.device.credential')).not.toBeNull();
+    expect(storage.getItem('vantara.device.credential:ngm-main')).not.toBeNull();
 
     await sync.logoutDevice();
 
-    expect(storage.getItem('vantara.device.credential')).toBeNull();
+    expect(storage.getItem('vantara.device.credential:ngm-main')).toBeNull();
   });
 
   it('deletes the local device credential after logout-all', async () => {
     const sync = createSync({ baseUrl: 'https://sync.example' });
     await sync.signIn('user-1');
-    expect(storage.getItem('vantara.device.credential')).not.toBeNull();
+    expect(storage.getItem('vantara.device.credential:ngm-main')).not.toBeNull();
 
     await sync.logoutAll();
 
-    expect(storage.getItem('vantara.device.credential')).toBeNull();
+    expect(storage.getItem('vantara.device.credential:ngm-main')).toBeNull();
   });
 });

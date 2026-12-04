@@ -574,3 +574,48 @@ describe('media quota', () => {
     expect(results.filter((r) => r.status === 200)).toHaveLength(1);
   });
 });
+
+describe('atomic device credential migration', () => {
+  const OLD = 'shared-credential-old-device-00000001';
+  const NEW = 'own-credential-for-this-server-000001';
+  const rotate = (t: TestEnv, body: Record<string, unknown>) => call(t.env, 'POST', '/v1/device/rotate', body);
+
+  it('moves exactly this device’s trust from the old credential to the new one, for every account it opened', async () => {
+    const t = testEnv();
+    await trust(t, 'phone-dahmi-0001', OLD, [DAHMI, MANSOUR]);
+    await trust(t, 'phone-other-0001', OLD, [NGM]); // another device sharing the same secret is not touched
+    const res = await rotate(t, { deviceId: 'phone-dahmi-0001', oldCredential: OLD, newCredential: NEW });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ rotated: 2 });
+    for (const user of [DAHMI, MANSOUR]) {
+      expect((await session(t.env, user, 'phone-dahmi-0001', OLD)).status).toBe(401);
+      expect((await session(t.env, user, 'phone-dahmi-0001', NEW)).status).toBe(200);
+    }
+    expect((await session(t.env, NGM, 'phone-other-0001', OLD)).status).toBe(200);
+  });
+
+  it('a lost response is safe: the same request again answers already done, and nothing else changes', async () => {
+    const t = testEnv();
+    await trust(t, 'phone-dahmi-0001', OLD, [DAHMI]);
+    expect((await rotate(t, { deviceId: 'phone-dahmi-0001', oldCredential: OLD, newCredential: NEW })).status).toBe(200);
+    const again = await rotate(t, { deviceId: 'phone-dahmi-0001', oldCredential: OLD, newCredential: NEW });
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ rotated: 0, already: true });
+  });
+
+  it('an old credential the server never trusted moves nothing and asks for authorized re-trust', async () => {
+    const t = testEnv();
+    await trust(t, 'phone-dahmi-0001', OLD, [DAHMI]);
+    const res = await rotate(t, { deviceId: 'phone-dahmi-0001', oldCredential: 'guessed-credential-0000000000000001', newCredential: NEW });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'old_untrusted' });
+    expect((await session(t.env, DAHMI, 'phone-dahmi-0001', OLD)).status).toBe(200);
+  });
+
+  it('a revoked device cannot rotate its way back in', async () => {
+    const t = testEnv();
+    await trust(t, 'phone-dahmi-0001', OLD, [DAHMI]);
+    t.db.prepare('UPDATE trusted_devices SET revoked_at = 1').run();
+    expect((await rotate(t, { deviceId: 'phone-dahmi-0001', oldCredential: OLD, newCredential: NEW })).status).toBe(401);
+  });
+});

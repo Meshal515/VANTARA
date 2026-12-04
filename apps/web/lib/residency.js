@@ -364,6 +364,7 @@ export function handlePersonalAccountDeleted(serverId, userId) {
 
 /** 4) إزالة الخادم من الجهاز فقط: يحذفه من قائمة الجهاز واختصاراته ويوقف الاتصال به دون لمس الخادم الحقيقي على Cloudflare. */
 export function removeServerFromDevice(serverId) {
+  const removed = listSavedServers().find((s) => s.id === serverId) ?? null;
   const servers = listSavedServers().filter((s) => s.id !== serverId);
   writeJson(SERVERS_KEY, servers);
   const rawQuick = readJson(QUICK_ACCOUNTS_KEY, []);
@@ -371,7 +372,7 @@ export function removeServerFromDevice(serverId) {
     writeJson(QUICK_ACCOUNTS_KEY, rawQuick.filter((a) => a.serverId !== serverId));
   }
   // جلسته واعتماد الجهاز له لا يبقيان (الواجهة تعد بذلك): لا يفتحه أحد من هذا الجهاز بعد إزالته
-  void forgetServerCredentials(serverId);
+  void forgetServerCredentials(serverId, removed?.url ?? null);
   const current = getResidency();
   if (current.serverId === serverId) {
     setResidency({

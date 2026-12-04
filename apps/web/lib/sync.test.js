@@ -994,3 +994,133 @@ describe('durable writes on a personal server', () => {
     await vi.waitFor(() => expect(again.pendingWrites).toBe(1));
   });
 });
+
+// ───── Atomic Credential Migration (طلب المالك، 4 ديسمبر) ─────
+// خادم وهمي بنفس منطق /v1/session و/v1/device/rotate: يثق بصف (جهاز، اعتماد)، والترحيل يستبدله ذريًا.
+function migrationServer({ trusted = ['SHARED-credential-old-0000000000001'], dropRotateResponse = 0, rotateDown = 0 } = {}) {
+  const state = { trusted: new Set(trusted), rotations: [], sessions: [] };
+  const fetchImpl = vi.fn(async (url, init = {}) => {
+    const path = new URL(String(url)).pathname;
+    const body = init.body ? JSON.parse(init.body) : {};
+    if (path === '/v1/device/rotate') {
+      if (rotateDown > 0) { rotateDown--; throw new TypeError('network down'); }
+      state.rotations.push(body);
+      let result;
+      if (state.trusted.has(body.oldCredential)) { state.trusted.delete(body.oldCredential); state.trusted.add(body.newCredential); result = jsonResponse({ rotated: 1 }); }
+      else if (state.trusted.has(body.newCredential)) result = jsonResponse({ rotated: 0, already: true });
+      else result = jsonResponse({ error: 'old_untrusted' }, 401);
+      if (dropRotateResponse > 0) { dropRotateResponse--; throw new TypeError('closed before the response'); }
+      return result;
+    }
+    if (path === '/v1/session') {
+      state.sessions.push(body.deviceCredential);
+      return state.trusted.has(body.deviceCredential)
+        ? jsonResponse({ token: 'tok', user: { userId: body.userId, username: body.userId } })
+        : jsonResponse({ error: 'device_untrusted' }, 401);
+    }
+    return jsonResponse({ error: 'offline' }, 503);
+  });
+  return { state, fetchImpl };
+}
+const SHARED = 'SHARED-credential-old-0000000000001';
+async function start(serverId, fetchImpl, base = 'https://sync.test') {
+  globalThis.localStorage = storage;
+  globalThis.fetch = fetchImpl;
+  vi.resetModules();
+  const { createSync } = await import('./sync.js');
+  const sync = createSync({ baseUrl: base, serverId });
+  live.push(sync);
+  return sync;
+}
+function legacyDevice(servers) {
+  storage.setItem('vantara.device.id', 'device-0000-0001');
+  storage.setItem('vantara.device.credential', SHARED);
+  storage.setItem('vantara.servers.v1', JSON.stringify(servers));
+}
+
+describe('atomic credential migration', () => {
+  it('the owner case: a pre-split server with a stray new credential migrates, signs in, and the shared credential retires', async () => {
+    legacyDevice([{ id: 'owner-srv', url: 'https://sync.test' }]);
+    storage.setItem('vantara.device.credential:owner-srv', 'stray-credential-the-server-never-saw-01');
+    const { state, fetchImpl } = migrationServer();
+    const sync = await start('owner-srv', fetchImpl);
+    await sync.signIn('owner');
+    expect(sync.user?.userId).toBe('owner');
+    expect(state.rotations).toHaveLength(1);
+    const own = storage.getItem('vantara.device.credential:owner-srv');
+    expect(own).toBe(state.rotations[0].newCredential);
+    expect(state.trusted.has(own)).toBe(true);
+    expect(state.trusted.has(SHARED)).toBe(false);
+    expect(storage.getItem('vantara.device.credential')).toBeNull(); // compatibility path removed
+    expect(state.sessions.at(-1)).toBe(own);
+  });
+
+  it('a network failure leaves the migration pending; the session still works on the old credential; the next start finishes with the same new credential', async () => {
+    legacyDevice([{ id: 'srv', url: 'https://sync.test' }]);
+    const { state, fetchImpl } = migrationServer({ rotateDown: 1 });
+    const first = await start('srv', fetchImpl);
+    await first.signIn('u1');
+    expect(state.sessions.at(-1)).toBe(SHARED);
+    const pending = JSON.parse(storage.getItem('vantara.device.rotation.v1:https://sync.test'));
+    expect(pending.state).toBe('rotating');
+    first.dispose?.();
+    const again = await start('srv', fetchImpl);
+    await again.signIn('u1');
+    expect(state.rotations.at(-1).newCredential).toBe(pending.next);
+    expect(storage.getItem('vantara.device.credential:srv')).toBe(pending.next);
+    expect(state.sessions.at(-1)).toBe(pending.next);
+  });
+
+  it('the app closing after the server applied the rotation but before the reply: the retry is answered already done', async () => {
+    legacyDevice([{ id: 'srv', url: 'https://sync.test' }]);
+    const { state, fetchImpl } = migrationServer({ dropRotateResponse: 1 });
+    const first = await start('srv', fetchImpl);
+    await first.signIn('u1').catch(() => {}); // the server already moved to the new credential
+    const pending = JSON.parse(storage.getItem('vantara.device.rotation.v1:https://sync.test'));
+    first.dispose?.();
+    const again = await start('srv', fetchImpl);
+    await again.signIn('u1');
+    expect(again.user?.userId).toBe('u1');
+    expect(storage.getItem('vantara.device.credential:srv')).toBe(pending.next);
+    expect(state.trusted.has(pending.next)).toBe(true);
+  });
+
+  it('several servers each get their own credential; the shared one is kept until the last migrates', async () => {
+    legacyDevice([{ id: 'a', url: 'https://a.test' }, { id: 'b', url: 'https://b.test' }]);
+    const A = migrationServer();
+    const B = migrationServer();
+    const a = await start('a', A.fetchImpl, 'https://a.test');
+    await a.signIn('u1');
+    expect(storage.getItem('vantara.device.credential')).toBe(SHARED);
+    a.dispose?.();
+    const b = await start('b', B.fetchImpl, 'https://b.test');
+    await b.signIn('u1');
+    const ownA = storage.getItem('vantara.device.credential:a'), ownB = storage.getItem('vantara.device.credential:b');
+    expect(ownA).toBeTruthy(); expect(ownB).toBeTruthy(); expect(ownA).not.toBe(ownB);
+    expect(storage.getItem('vantara.device.credential')).toBeNull();
+  });
+
+  it('a server that never trusted the old credential gets no further use of it, and signing in there needs authorized re-trust', async () => {
+    legacyDevice([{ id: 'srv', url: 'https://sync.test' }]);
+    const { state, fetchImpl } = migrationServer({ trusted: [] });
+    const sync = await start('srv', fetchImpl);
+    await expect(sync.signIn('u1')).rejects.toMatchObject({ code: 'device_untrusted' });
+    // last legacy server resolved: the shared credential and the migration record are gone, nothing retries it
+    expect(storage.getItem('vantara.device.credential')).toBeNull();
+    expect(storage.getItem('vantara.device.legacyOrigins.v1')).toBe('[]');
+    expect(state.sessions.at(-1)).not.toBe(SHARED);
+    expect(state.rotations).toHaveLength(1);
+  });
+
+  it('a server added after the freeze never receives the shared credential, not even in a migration request', async () => {
+    legacyDevice([{ id: 'old', url: 'https://old.test' }]);
+    const first = await start('old', migrationServer({ rotateDown: 1 }).fetchImpl, 'https://old.test');
+    first.dispose?.();
+    storage.setItem('vantara.servers.v1', JSON.stringify([{ id: 'old', url: 'https://old.test' }, { id: 'new', url: 'https://new.test' }]));
+    const N = migrationServer({ trusted: [] });
+    const fresh = await start('new', N.fetchImpl, 'https://new.test');
+    await fresh.signIn('u1').catch(() => {});
+    expect(N.state.rotations).toHaveLength(0);
+    expect(N.state.sessions).not.toContain(SHARED);
+  });
+});

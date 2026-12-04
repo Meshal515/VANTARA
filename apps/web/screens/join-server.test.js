@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { openJoinServer } from './join-server.js';
-import { DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, serverCredential, sessionRecordKeyFor } from '../lib/session-store.js';
+import { DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, sessionRecordKeyFor } from '../lib/session-store.js';
 import { listSavedServers } from '../lib/residency.js';
 
 function memoryStorage() {
@@ -77,14 +77,14 @@ describe('join request carries a per-server device credential', () => {
   });
 });
 
-describe('one-time migration of the shared credential', () => {
-  it('only a server this device already had a session on inherits the shared credential', () => {
+describe('legacy credential scope', () => {
+  it('a server joined after the freeze never sees the shared credential, the frozen ones keep using it until migrated', async () => {
+    const { freezeLegacyOrigins, credentialFor } = await import('../lib/session-store.js');
     localStorage.setItem(DEVICE_CREDENTIAL_KEY, 'shared-legacy-credential-000001');
-    localStorage.setItem(sessionRecordKeyFor('srv-old'), JSON.stringify({ token: 't', user: { userId: 'u1' }, savedAt: 1 }));
-    expect(serverCredential('srv-old')).toBe('shared-legacy-credential-000001');
-    expect(localStorage.getItem(deviceCredentialKeyFor('srv-old'))).toBe('shared-legacy-credential-000001');
-    expect(serverCredential('srv-new')).toBeNull();
-    // The original main server keeps the shared key it was trusted with.
-    expect(serverCredential('ngm-main')).toBe('shared-legacy-credential-000001');
+    localStorage.setItem('vantara.servers.v1', JSON.stringify([{ id: 'srv-old', url: 'https://old.example' }]));
+    freezeLegacyOrigins('https://old.example', { isDefaultServer: false });
+    expect(credentialFor('srv-old', 'https://old.example')).toBe('shared-legacy-credential-000001');
+    expect(credentialFor('srv-new', 'https://new.example')).toBeNull();
+    expect(deviceCredentialKeyFor('ngm-main')).not.toBe(DEVICE_CREDENTIAL_KEY); // no server keeps the shared key as its own
   });
 });

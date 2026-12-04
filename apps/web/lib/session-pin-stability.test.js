@@ -121,13 +121,16 @@ describe('إصلاح تسجيل الخروج التلقائي وتكرار طل�
     await new Promise((r) => setTimeout(r, 20));
     first.dispose();
 
-    // Simulate WebView evicting device credential from localStorage
-    store.map.delete('vantara.device.credential');
+    // Simulate WebView evicting every device credential from localStorage (the shared one and this server's own)
+    for (const key of [...store.map.keys()]) if (key.startsWith('vantara.device.credential')) store.map.delete(key);
     store.map.delete('vantara.device.id');
 
     const second = await open();
     await second.refreshSession();
-    expect(seenCredentials).toEqual([CREDENTIAL, CREDENTIAL]);
+    // the device moved once to its own credential for this server (credential migration); the eviction restores
+    // that same credential from IndexedDB instead of generating a new one
+    expect(seenCredentials).toHaveLength(2);
+    expect(seenCredentials[1]).toBe(seenCredentials[0]);
     expect(second.signedIn).toBe(true);
     expect(second.locked).toBe(false);
   });

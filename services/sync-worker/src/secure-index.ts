@@ -445,6 +445,41 @@ async function requireIdentity(request: Request, env: Env, now: number) {
   return verifyIdentityToken(token, env.VANTARA_IDENTITY_SECRET, now);
 }
 
+/**
+ * ترحيل اعتماد الجهاز (Atomic Credential Migration): الجهاز يثبت حيازة اعتماده الحالي الذي يثق به هذا الخادم، ويستبدله
+ * باعتماد جديد خاص بهذا الخادم وحده. يُحدَّث فقط ما يطابق الاعتماد القديم لهذا الجهاز، في دفعة واحدة. إعادة الطلب نفسه
+ * بعد نجاحه (انقطاع قبل وصول الرد) تُجاب «تم من قبل». اعتماد قديم لا يعرفه الخادم: old_untrusted، وإعادة الثقة عبر
+ * المسارات المصرّح بها (PIN أو كلمة السر أو قبول المالك)، بلا أي تجاوز.
+ */
+async function rotateDeviceCredential(request: Request, env: Env, now: number): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'] : '';
+  const oldCredential = body?.['oldCredential'];
+  const newCredential = body?.['newCredential'];
+  if (deviceId.length < 8 || !validSecretPart(oldCredential) || !validSecretPart(newCredential) || oldCredential === newCredential) {
+    return json({ error: 'bad_request' }, { status: 400 });
+  }
+  const [oldHash, newHash] = await Promise.all([
+    hashDeviceSecret(oldCredential, env.VANTARA_DEVICE_PEPPER),
+    hashDeviceSecret(newCredential, env.VANTARA_DEVICE_PEPPER),
+  ]);
+  const [moved] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE trusted_devices SET credential_hash = ?, last_used_at = ?
+        WHERE device_id = ? AND credential_hash = ? AND revoked_at IS NULL`,
+    ).bind(newHash, now, deviceId, oldHash),
+    env.DB.prepare('UPDATE server_memberships SET credential_hash = ? WHERE device_id = ? AND credential_hash = ?').bind(newHash, deviceId, oldHash),
+    env.DB.prepare(`UPDATE membership_requests SET credential_hash = ? WHERE device_id = ? AND credential_hash = ? AND status = 'PENDING'`).bind(newHash, deviceId, oldHash),
+  ]);
+  const rotated = Number(moved?.meta?.changes ?? 0);
+  if (rotated > 0) return json({ rotated });
+  const already = await env.DB.prepare(
+    'SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND credential_hash = ? AND revoked_at IS NULL',
+  ).bind(deviceId, newHash).first<{ ok: number }>();
+  if (already) return json({ rotated: 0, already: true });
+  return json({ error: 'old_untrusted' }, { status: 401 });
+}
+
 async function logoutDevice(request: Request, env: Env, now: number): Promise<Response> {
   const claims = await requireIdentity(request, env, now);
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
@@ -571,6 +606,10 @@ export default {
           status: response.status,
           headers: { ...JSON_HEADERS, ...cors },
         });
+      }
+      if (path === '/v1/device/rotate' && request.method === 'POST') {
+        const response = await rotateDeviceCredential(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/device/logout' && request.method === 'POST') {
         const response = await logoutDevice(request, env, now);

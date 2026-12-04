@@ -53,7 +53,7 @@ function dispatchUpgradeRequired(body) {
 }
 import { PROJECTIONS, projectQueue } from './optimistic.js';
 import { getSavedServer } from './residency.js';
-import { createSessionStore, deviceCredentialKeyFor, newDeviceCredential, serverCredential, sessionRecordKeyFor, storedSession } from './session-store.js';
+import { abandonRotation, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
 import { createSyncSession } from './sync/session.js';
 import { createSyncWrite } from './sync/write.js';
 import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
@@ -217,10 +217,10 @@ async function nativeStableDeviceId() {
  * الموجود محليًا لا يتغيّر أثناء التحديث العادي. في تثبيت Android نظيف نأخذ
  * المعرّف الثابت، وفي المتصفح نرجع إلى UUID عشوائي محفوظ محليًا.
  */
-async function deviceProof(deviceIdProvider, sessionStore = null, serverId = null) {
+async function deviceProof(deviceIdProvider, sessionStore = null, serverId = null, baseUrl = null) {
   const credentialKey = deviceCredentialKeyFor(serverId);
   let deviceId = localStorage.getItem(DEVICE_ID_KEY);
-  let deviceCredential = serverCredential(serverId);
+  let deviceCredential = credentialFor(serverId, baseUrl);
   if ((!deviceId || !deviceCredential) && sessionStore?.readDevice) {
     const backedUp = await sessionStore.readDevice().catch(() => null);
     if (backedUp) {
@@ -273,6 +273,8 @@ const AUTH_REJECTION_CODES = new Set([
 export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, serverId = null, localMode = false }) {
   const listeners = new Set();
   const isDefaultServer = !localMode && (!serverId || serverId === 'ngm-main');
+  // ترحيل الاعتماد: تُجمَّد خوادم الاعتماد المشترك القديم مرة واحدة، قبل أن يُضاف أي خادم جديد
+  if (!localMode) freezeLegacyOrigins(baseUrl, { isDefaultServer });
   const sessionKey = sessionRecordKeyFor(serverId);
   const sessionStore = createSessionStore(serverId);
   // Default server (ngm-main / null) uses raw userId in accountStore for 100%
@@ -633,10 +635,43 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     persistQueue();
   };
 
-  async function sessionPayload(userId, extra = {}, signal) {
+  /**
+   * يرحّل اعتماد هذا الخادم من المشترك القديم إلى اعتماد خاص (session-store.js: Atomic Credential Migration) قبل أي
+   * جلسة. فشل الشبكة يُبقيه معلّقًا ويُستأنف بنفس الاعتماد الجديد؛ الخادم الذي لا يعرف القديم يُترك، والثقة تعود
+   * بالمسارات المصرّح بها. لا يمنع الجلسة: ما دام الترحيل معلّقًا فالقديم ما زال اعتماد هذا الخادم.
+   */
+  async function ensureCredentialMigrated(signal) {
+    if (localMode || !baseUrl) return;
+    const origin = originOf(baseUrl);
+    const deviceId = localStorage.getItem(DEVICE_ID_KEY);
+    if (!deviceId) return;
+    const plan = beginRotation(origin);
+    if (!plan) return;
+    let response;
+    try {
+      response = await fetch(`${baseUrl}/v1/device/rotate`, {
+        signal,
+        method: 'POST',
+        headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
+        body: JSON.stringify({ deviceId, oldCredential: plan.old, newCredential: plan.next }),
+      });
+    } catch { return; }
+    if (response.ok) {
+      if (finishRotation(origin, serverId, plan.next)) void sessionStore.writeDevice?.({ deviceId, deviceCredential: plan.next })?.catch?.(() => false);
+      return;
+    }
+    const code = response.status === 401 ? (await response.json().catch(() => null))?.error : null;
+    if (code === 'old_untrusted') abandonRotation(origin);
+  }
+
+  async function sessionPayload(userId, extra = {}, signal, migrated = false) {
     if (!signal) return withSyncDeadline((deadline) => sessionPayload(userId, extra, deadline));
+    const origin = originOf(baseUrl);
+    const ownBefore = localStorage.getItem(deviceCredentialKeyFor(serverId));
+    // خادم قديم بلا اعتماد خاص: يُرحَّل قبل الجلسة. له اعتماد خاص: يُجرَّب أولًا، والترحيل فقط إن رفضه الخادم.
+    if (!migrated && !ownBefore && legacyPending(origin)) { await ensureCredentialMigrated(signal); migrated = true; }
     let proof;
-    try { proof = await deviceProof(deviceIdProvider, sessionStore, serverId); }
+    try { proof = await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl); }
     catch (error) { throw Object.assign(error, { code: 'device_storage_unavailable' }); }
     const response = await fetch(`${baseUrl}/v1/session`, {
       signal,
@@ -672,8 +707,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         .catch(() => null);
       // «جهاز غير موثوق» يختلف عن انقطاع: الشاشة تعرض رمز الاعتماد بدل «حاول مرة أخرى»
       error.code = (await response.json().catch(() => null))?.error ?? null;
+      // خادم قديم رفض الاعتماد الخاص (اعتماد شارد لم يعرفه): يُرحَّل المشترك الذي يثق به، ثم محاولة واحدة
+      if (error.code === 'device_untrusted' && !migrated && legacyPending(origin)) {
+        await ensureCredentialMigrated(signal);
+        return sessionPayload(userId, extra, signal, true);
+      }
       throw error;
     }
+    if (proof.deviceCredential === localStorage.getItem(deviceCredentialKeyFor(serverId))) markOwnCredentialTrusted(origin);
     const payload = await response.json().catch(() => null);
     if (typeof payload?.token !== 'string' || !payload.token || payload?.user?.userId !== userId) {
       throw Object.assign(new Error('invalid_session_response'), { status: 502, code: 'session_invalid_response' });
@@ -900,7 +941,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const response = await fetch(`${baseUrl}/v1/device/pair`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ pairingToken, ...(await deviceProof(deviceIdProvider, sessionStore, serverId)) }),
+      body: JSON.stringify({ pairingToken, ...(await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl)) }),
     });
     if (!response.ok) throw new Error(`pair_${response.status}`);
     return response.json();
@@ -1118,6 +1159,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     // ندّعي نجاح logout؛ يستطيع المستخدم إعادة المحاولة أو اختيار signOut محليًا.
     if (token) await request('/v1/device/logout', { method: 'POST' }, false);
     try { localStorage.removeItem(deviceCredentialKeyFor(serverId)); } catch {}
+    abandonRotation(originOf(baseUrl));
     await sessionStore.clearDevice?.().catch(() => {});
     await signOut();
   }
@@ -1125,6 +1167,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   async function logoutAll() {
     if (token) await request('/v1/device/logout-all', { method: 'POST' }, false);
     try { localStorage.removeItem(deviceCredentialKeyFor(serverId)); } catch {}
+    abandonRotation(originOf(baseUrl));
     await sessionStore.clearDevice?.().catch(() => {});
     await signOut();
   }
@@ -1583,7 +1626,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return (syncAccountLifecycleSection$ ??= createSyncAccountLifecycle({
       get clientVersionHeaders() { return clientVersionHeaders; },
       get token() { return token; },
-      get deviceProof() { return () => deviceProof(deviceIdProvider, sessionStore, serverId); },
+      get deviceProof() { return () => deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl); },
       get deviceIdProvider() { return deviceIdProvider; },
       get baseUrl() { return baseUrl; },
       get user() { return user; }, set user(v) { user = v; },
@@ -1699,7 +1742,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   }
 
   async function recoverWithTrust({ username, code }) {
-    const proof = await deviceProof(deviceIdProvider, sessionStore, serverId);
+    const proof = await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl);
     const response = await fetch(`${baseUrl}/v1/trust/recover`, {
       method: 'POST',
       headers: { ...clientVersionHeaders(), 'content-type': 'application/json' },
@@ -1731,7 +1774,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   async function memberCall(path, { method = 'GET', body = null } = {}) {
     if (localMode) throw Object.assign(new Error('local_mode'), { code: 'local_mode' });
     const member = serverId ? getSavedServer(serverId) : null;
-    const proof = await deviceProof(deviceIdProvider, sessionStore, serverId);
+    const proof = await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl);
     if (!member?.memberToken || !proof?.deviceId) throw Object.assign(new Error('not_member'), { code: 'not_member' });
     const response = await fetch(`${baseUrl}${path}`, {
       method,
@@ -2053,7 +2096,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     },
     async playerPresence() {
       if (localMode || !token || !user?.userId) return null;
-      return { authorization: `Bearer ${token}`, userId: user.userId, ...(await deviceProof(deviceIdProvider, sessionStore, serverId)) };
+      return { authorization: `Bearer ${token}`, userId: user.userId, ...(await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl)) };
     },
     get pendingWrites() {
       return queue.length;
