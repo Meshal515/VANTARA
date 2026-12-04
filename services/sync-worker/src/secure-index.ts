@@ -527,6 +527,9 @@ async function logoutDevice(request: Request, env: Env, now: number): Promise<Re
 async function logoutAll(request: Request, env: Env, now: number): Promise<Response> {
   const claims = await requireIdentity(request, env, now);
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
+  // جهاز أُلغي (ضاع وأُخرج) لا يُخرج بقية أجهزة الحساب برمزه الباقي: بوابة الجلسة نفسها
+  const blocked = await sessionGate(env, claims);
+  if (blocked) return blocked;
   // رموز إشعارات الجوال تسقط معها: «الخروج من كل الأجهزة» يشمل الجهاز الضائع الذي ما زال يفحص الإشعارات
   const [result] = await env.DB.batch([
     env.DB.prepare(

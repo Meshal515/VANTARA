@@ -41,6 +41,12 @@ class FakeStatement implements D1PreparedStatement {
   async first<T = unknown>(): Promise<T | null> {
     // إيقاف المالك (admin.ts): لا حساب موقوف في هذه البوابة
     if (this.#sql.startsWith('SELECT suspended_at FROM accounts')) return { suspended_at: null } as T;
+    // بوابة الجلسة (sessionGate): حساب نشط، والجهاز موثوق ما لم يُلغَ
+    if (this.#sql.includes('SELECT a.lifecycle, a.suspended_at')) {
+      const [deviceId, userId] = this.#values as [string, string];
+      const row = this.#db.devices.find((device) => device.deviceId === deviceId && device.userId === userId);
+      return { lifecycle: 'ACTIVE', suspended_at: null, delete_requested_by: null, revoked_at: row?.revokedAt ?? null, trusted: row ? deviceId : null } as T;
+    }
     if (this.#sql.includes('FROM trusted_devices')) {
       const [deviceId, userId, credentialHash] = this.#values as [string, string, string];
       const row = this.#db.devices.find(

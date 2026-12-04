@@ -295,8 +295,7 @@ interface Profile { username: string; display_name: string | null; avatar_key: s
 /** يُرجع Response إن كان المسار لـTogether، وإلا null. */
 export async function togetherRoute(path: string, request: Request, env: Env, now: number): Promise<Response | null> {
   if (!path.startsWith('/v1/together/')) return null;
-  const ns = env.TOGETHER;
-  if (!ns) return json({ error: 'together_unavailable' }, 503);
+  // الهوية قبل أي شيء: طلب بلا جلسة يُرفض، ولا يعرف حتى إن كانت الخدمة متاحة
   const token = togetherToken(request);
   const claims = token ? await verifyIdentityToken(token, env.VANTARA_IDENTITY_SECRET, now) : null;
   if (!claims) return json({ error: 'unauthorized' }, 401);
@@ -310,6 +309,8 @@ export async function togetherRoute(path: string, request: Request, env: Env, no
   if (!profile) return json({ error: 'account_deleted' }, 410);
   if (profile.suspended_at != null) return json({ error: 'account_suspended' }, 403);
   if (profile.trusted == null || profile.revoked_at != null) return json({ error: 'device_revoked' }, 401);
+  const ns = env.TOGETHER;
+  if (!ns) return json({ error: 'together_unavailable' }, 503);
 
   if (path === '/v1/together/rooms' && request.method === 'POST') {
     const input = (await request.json().catch(() => null)) as Record<string, unknown> | null;
