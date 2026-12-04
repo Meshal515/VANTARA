@@ -121,10 +121,27 @@ export function createAnime(deps) {
   const account = deps.sync ? createAnimeAccount(deps.sync) : null;
   const currentUser = () => deps.sync?.user?.userId ?? null;
   // سجل الجهاز، وفوقه موضع التوقف الأحدث من أجهزتك الأخرى (ANX1). الكتابة دائمًا في سجل الجهاز نفسه.
-  const localWatch = () => overlayAllPositions(readWatch(currentUser()), deps.sync, 'anime');
+  /**
+   * سجل المشاهدة كان يُقرأ ويُحلَّل من التخزين ويُمسح كل مواضع التشغيل مع كل حلقة: epRecord يُستدعى لكل حلقة في
+   * رسم القائمة، فأنمي من 1100 حلقة = 1100 قراءة وتحليل في إطار واحد (تدقيق الأداء، 4 ديسمبر 2026). يُحسب الآن مرة
+   * لكل مهمة متزامنة ويُمسح بعدها (microtask) أو مع أي حفظ، فلا يُقرأ قديمًا أبدًا.
+   */
+  // مفتاح الذاكرة النص الخام في التخزين (قراءة بلا تحليل): كتابة مباشرة من المشغّل (recordWatch) أو غيره في المهمة
+  // نفسها تُحسب من جديد، لا تُعرض قديمة
+  let watchMemo = null;
+  let watchRaw = null;
+  const localWatch = () => {
+    let raw = null;
+    try { raw = globalThis.localStorage?.getItem(watchKey(currentUser())) ?? null; } catch { raw = null; }
+    if (watchMemo && raw === watchRaw) return watchMemo;
+    watchRaw = raw;
+    watchMemo = overlayAllPositions(readWatch(currentUser()), deps.sync, 'anime');
+    queueMicrotask(() => { watchMemo = null; });
+    return watchMemo;
+  };
   const positions = createPositionSync(deps.sync);
   const positionClock = new Map();
-  const saveWatch = (all) => writeJson(watchKey(currentUser()), all);
+  const saveWatch = (all) => { watchMemo = null; return writeJson(watchKey(currentUser()), all); };
   const signedIn = () => Boolean(account && deps.sync?.user?.userId);
   // Shelf order is refreshed on entry or a user action, never by background sync.
   const workListeners = new Set();
