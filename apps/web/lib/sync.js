@@ -42,12 +42,13 @@ function dispatchUpgradeRequired(body) {
 }
 import { PROJECTIONS, projectQueue } from './optimistic.js';
 import { getSavedServer } from './residency.js';
-import { DEVICE_CREDENTIAL_KEY, abandonRotation, siblingSafeDeviceId, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
+import { DEVICE_CREDENTIAL_KEY, SESSION_RECORD_KEY, abandonRotation, siblingSafeDeviceId, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
 import { createSyncSession } from './sync/session.js';
 import { createSyncWrite } from './sync/write.js';
 import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
 import { createSyncLocalRead } from './sync/local-read.js';
 import { serverFetch } from './server-api.js';
+import { mirrorLegacySignOut } from './server-storage.js';
 
 const TOKEN_KEY = 'vantara.token';
 const USER_KEY = 'vantara.user';
@@ -729,6 +730,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     sessionClock = Math.max(Date.now(), sessionClock + 1, (currentSession?.savedAt ?? 0) + 1);
     currentSession = { savedAt: sessionClock, ...contents };
     const primary = writeJson(sessionKey, currentSession);
+    mirrorLegacySignOut(localStorage, serverId, currentSession, SESSION_RECORD_KEY);
     const backup = await sessionStore.write(currentSession);
     sessionStorageFailed = !primary && !backup;
     return !sessionStorageFailed;

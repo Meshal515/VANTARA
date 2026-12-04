@@ -171,7 +171,8 @@ describe('removing a server from the device', () => {
       localStorage.setItem(`vantara.device.credential:${id}`, `cred-${id}`);
     }
     removeServerFromDevice('s2');
-    expect(localStorage.getItem('vantara.session.v1:s2')).toBeNull();
+    // كل خادم يُترك له شاهد خروج (لا تُستعاد جلسة أقدم من نسخة احتياطية)، لا مفتاح محذوف
+    expect(JSON.parse(localStorage.getItem('vantara.session.v1:s2'))).toMatchObject({ signedOut: true });
     expect(localStorage.getItem('vantara.device.credential:s2')).toBeNull();
     expect(localStorage.getItem('vantara.session.v1:s3')).not.toBeNull();
     expect(localStorage.getItem('vantara.device.credential:s3')).toBe('cred-s3');

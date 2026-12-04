@@ -25,14 +25,18 @@ describe('Personal Servers 10/10 — Isolation, Pending->Active, Invites, Media 
     globalThis.localStorage = createMemoryStorage();
   });
 
-  it('isolates session storage per serverId while keeping ngm-main backward compatible', () => {
-    expect(sessionRecordKeyFor(null)).toBe(SESSION_RECORD_KEY);
-    expect(sessionRecordKeyFor('ngm-main')).toBe(SESSION_RECORD_KEY);
+  it('isolates session storage per serverId, every server alike; the original server adopts its old record on first read', () => {
+    expect(sessionRecordKeyFor(null)).toBe(`${SESSION_RECORD_KEY}:ngm-main`);
+    expect(sessionRecordKeyFor('ngm-main')).toBe(`${SESSION_RECORD_KEY}:ngm-main`);
     expect(sessionRecordKeyFor('srv-friends')).toBe(`${SESSION_RECORD_KEY}:srv-friends`);
-
+    localStorage.setItem(SESSION_RECORD_KEY, JSON.stringify({ token: 'tok-old', user: { userId: 'u0' }, savedAt: 50 }));
+    expect(storedSession('ngm-main')?.token).toBe('tok-old');
+    expect(localStorage.getItem(SESSION_RECORD_KEY)).not.toBeNull(); // نُسخ ولم يُحذف
+    expect(storedSession('srv-friends')).toBeNull(); // لا تبنّي لغير خادمه
+    localStorage.removeItem(`${SESSION_RECORD_KEY}:ngm-main`);
     const s1 = createSessionStore('ngm-main');
     const s2 = createSessionStore('srv-friends');
-    expect(s1.storageKey).toBe(SESSION_RECORD_KEY);
+    expect(s1.storageKey).toBe(`${SESSION_RECORD_KEY}:ngm-main`);
     expect(s2.storageKey).toBe(`${SESSION_RECORD_KEY}:srv-friends`);
 
     localStorage.setItem(s1.storageKey, JSON.stringify({ token: 'tok-main', user: { userId: 'u1' }, savedAt: 100 }));

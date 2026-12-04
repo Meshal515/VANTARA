@@ -2,11 +2,13 @@
  * This contains only server-issued credentials; never a PIN or device identity.
  * A durable signed-out record prevents an older copy restoring a logged-out user.
  */
+import { legacyKeyFor, mirrorLegacySignOut, readScoped, serverIdOf } from './server-storage.js';
+
 export const SESSION_RECORD_KEY = 'vantara.session.v1';
 
+/** سجل جلسة كل خادم بمفتاحه، بلا استثناء (server-storage.js). */
 export function sessionRecordKeyFor(serverId = null) {
-  if (!serverId || serverId === 'ngm-main') return SESSION_RECORD_KEY;
-  return `${SESSION_RECORD_KEY}:${serverId}`;
+  return `${SESSION_RECORD_KEY}:${serverIdOf(serverId)}`;
 }
 
 /**
@@ -16,7 +18,7 @@ export function sessionRecordKeyFor(serverId = null) {
  */
 export const DEVICE_CREDENTIAL_KEY = 'vantara.device.credential';
 export function deviceCredentialKeyFor(serverId = null) {
-  return `${DEVICE_CREDENTIAL_KEY}:${serverId || 'ngm-main'}`;
+  return `${DEVICE_CREDENTIAL_KEY}:${serverIdOf(serverId)}`;
 }
 
 // ───────── Atomic Credential Migration: من الاعتماد المشترك القديم إلى اعتماد مستقل لكل خادم ─────────
@@ -133,10 +135,11 @@ export function retireLegacyCredential() {
  * الخادم الافتراضي يُسجَّل خروجه بشاهد (لا تُستعاد جلسة أقدم)، وغيره تُمحى جلسته. التخزين الدائم يُمسح بعده.
  */
 export function forgetServerCredentials(serverId = null, url = null) {
-  const defaultServer = !serverId || serverId === 'ngm-main';
   try {
-    if (defaultServer) localStorage.setItem(sessionRecordKeyFor(serverId), JSON.stringify({ signedOut: true, savedAt: Date.now() }));
-    else localStorage.removeItem(sessionRecordKeyFor(serverId));
+    // شاهد خروج لكل خادم: لا تُستعاد جلسة أقدم من نسخة احتياطية بعد الإزالة
+    const witness = { signedOut: true, savedAt: Date.now() };
+    localStorage.setItem(sessionRecordKeyFor(serverId), JSON.stringify(witness));
+    mirrorLegacySignOut(localStorage, serverId, witness, SESSION_RECORD_KEY);
     localStorage.removeItem(deviceCredentialKeyFor(serverId));
   } catch { /* التخزين غير متاح */ }
   abandonRotation(originOf(url));
@@ -180,14 +183,16 @@ export function sessionRecord(value) {
 }
 
 export function storedSession(serverId = null) {
-  try { return sessionRecord(JSON.parse(localStorage.getItem(sessionRecordKeyFor(serverId)) || 'null')); }
+  try { return sessionRecord(JSON.parse(readScoped(localStorage, sessionRecordKeyFor(serverId), legacyKeyFor(serverId, SESSION_RECORD_KEY), serverId) || 'null')); }
   catch { return null; }
 }
 
 export function createSessionStore(serverId = null) {
-  const legacyServer = !serverId || serverId === 'ngm-main';
-  const idbKey = legacyServer ? 'current' : `current:${serverId}`;
-  const deviceKey = legacyServer ? 'device' : `device:${serverId}`;
+  const id = serverIdOf(serverId);
+  const idbKey = `current:${id}`;
+  const deviceKey = `device:${id}`;
+  // تبنّي سجلَّي الخادم الأصلي القديمين (بلا معرّف) عند أول قراءة فارغة، بلا حذفهما
+  const legacyIdb = { [idbKey]: legacyKeyFor(serverId, 'current'), [deviceKey]: legacyKeyFor(serverId, 'device') };
   let opening;
   let writes = Promise.resolve();
   const database = () => opening ??= new Promise(resolve => {
@@ -199,7 +204,23 @@ export function createSessionStore(serverId = null) {
       request.onerror = request.onblocked = () => resolve(null);
     } catch { resolve(null); }
   });
+  // التبنّي مرة واحدة فقط (أول قراءة بعد التحديث): بعدها خروج لم يُكتب في IndexedDB لا يُحيي الجلسة القديمة منها
+  const adoptedMark = `vantara.session.adopted.v1:${id}`;
   async function accessKey(key, value) {
+    if (value === undefined && legacyIdb[key]) {
+      const own = await rawKey(key);
+      if (own != null) return own;
+      let adopted = true;
+      try { adopted = localStorage.getItem(`${adoptedMark}:${key}`) !== null; } catch { /* بلا تخزين: لا تبنّي */ }
+      if (adopted) return null;
+      try { localStorage.setItem(`${adoptedMark}:${key}`, '1'); } catch { return null; }
+      const legacy = await rawKey(legacyIdb[key]);
+      if (legacy != null) await rawKey(key, legacy);
+      return legacy;
+    }
+    return rawKey(key, value);
+  }
+  async function rawKey(key, value) {
     const db = await database();
     if (!db) return value === undefined ? null : false;
     return new Promise(resolve => {
