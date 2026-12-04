@@ -99,8 +99,9 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `PlaybackWork.kt` ~10L — exports: PlaybackWork
 - `PlayerActivity.kt` ~3.0kL — exports: PlayerActivity
 - `RouteGroups.kt` ~30L — exports: RouteGroups
+- `SeekArrows.kt` ~40L — exports: SeekArrows
 - `SeekGuardPlayer.kt` ~20L — exports: SeekGuardPlayer
-- `SeekPreview.kt` ~350L — exports: SeekPreview
+- `SeekPreview.kt` ~400L — exports: SeekPreview
 - `SeekRecovery.kt` ~30L — exports: SeekRecovery
 - `SidecarSubtitle.kt` ~50L — exports: SidecarSubtitle
 - `SkipLoadState.kt` ~60L — exports: SkipLoadState
@@ -662,7 +663,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `downloads.js` ~1.1kL — «التحميلات»: مكتبة ما احتفظت به على جهازك، وطابور ما يُنزَّل الآن. — exports: createDownloadsUI — tests: downloads.test.js
 - `emoji.js` ~20L — كل الرموز لزرّ «+» في شريط التفاعل، مرتّبةً في أقسام. — exports: EMOJI_GROUPS
 - `episode-marks.js` ~200L — تعليم الحلقات كمشاهَدة — منطق واحد للأنمي والسينما، بلا شكل بيانات جديد. — exports: cinemaEpisodeKey, cinemaLocalKey, MARK_MODES, selectEpisodes, applyLocalMarks, changedKeys, syncOps, seenFrom +1 — tests: episode-marks.test.js
-- `experience.css` ~850L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ─────
+- `experience.css` ~800L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ─────
 - `experience.js` ~90L — نظام إعدادات التجربة المركزي: تطبيق واحد بطبقات منفصلة، لا ثلاث نسخ منه. — exports: SECTION_ORDER, MODES, defaultStructure, normalizeStructure, modeOf, readStructure, writeStructure, setUnifyContent +1 — tests: experience.test.js, library-model.test.js, settings-center.test.js, storage-quota.test.js
 - `feed-snapshot.js` ~30L — A feed keeps its entry snapshot; background data waits for user refresh. — exports: createFeedSnapshot, acceptSearchResults — tests: feed-snapshot.test.js
 - `frame-viewer.js` ~150L — عارض الفريم — الصفحات التي أرسلها صديقك وحدها، بترتيبه. — exports: openFrameViewer
@@ -714,7 +715,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `settings-center.js` ~300L — مركز الإعدادات: صفحة رئيسية لفئات، وكل فئة تفتح صفحة خياراتها وحدها (`settingsPane` بنظام — exports: CATEGORIES, categoryOf, SECTION_NAMES, appearanceFeature, renderAppearancePane — tests: settings-center.test.js, settings-glass-stable.test.js
 - `share.js` ~150L — الترشيح: عمل أو فصلٌ بعينه، لشخص أو للجميع. — exports: openShareSheet
 - `sheet-lifecycle.js` ~100L — Lifecycle of the single shared sheet overlay (server selection, episode tools, etc). — exports: createSheetController — tests: sheet-lifecycle.test.js
-- `shell.js` ~5.5kL — exports: createAddonNavigation, promptSourceWorkType, mountV35, seriesRefOf — tests: addon-profile-boot.test.js, card-reconcile.test.js, cover-waiters.test.js, home-refresh.test.js +1
+- `shell.js` ~5.6kL — exports: createAddonNavigation, promptSourceWorkType, mountV35, seriesRefOf — tests: addon-profile-boot.test.js, card-reconcile.test.js, cover-waiters.test.js, home-refresh.test.js +1
 - `side-dock.js` ~50L — عمود جانبي للشاشة العريضة. — exports: sideDock — tests: side-dock.test.js
 - `social-kit.js` ~150L — قطع الاجتماع المشتركة: الأصدقاء والمجلس يرسمان الأشخاص والأوقات بنفس اليد. — exports: el, parse, motion, people, nameNode, shortAgo, clockTime, dayLabel +6 — tests: friends.test.js
 - `social.css` ~1.4kL — ───────────────────────── الاجتماع ─────────────────────────

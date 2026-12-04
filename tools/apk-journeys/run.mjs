@@ -9,6 +9,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { dockSelectorProof } from '../repository-compat/section-motion-proof.mjs';
 
 const PKG = 'com.vantara.app.debug';
 const OUT = process.env.APK_JOURNEYS_OUT || 'apk-journeys-evidence';
@@ -104,6 +105,26 @@ await journey('مفتاح التشغيل الموحّد: كل مفتاح بشك�
   if (look.on.knob !== '3px' || look.off.knob !== '23px') throw new Error(`موضع المقبض: مفعّل ${look.on.knob}، متوقف ${look.off.knob}`);
   if (look.on.bg === look.off.bg) throw new Error('المفعّل والمتوقف بلون واحد');
   return look;
+});
+
+await journey('محدد الأقسام: أنمي إلى مانجا بلا اختفاء خاطف أو رجوع لموضع خاطئ', async () => {
+  const webView = await device.webView({ pkg: PKG }, { timeout: 30_000 });
+  const page = await webView.page();
+  await page.evaluate(async () => {
+    const local = { user:null, rows:()=>[], row:()=>null, onChange:()=>()=>{}, enqueue:()=>{},
+      translation:async()=>({status:200,body:{rows:[]}}), latestSnapshots:async()=>({sources:[]}),
+      presence:async()=>[], stats:async()=>({}), insights:async()=>({}), topWorks:async()=>[],
+      pendingDevices:async()=>[], privacyCapability:async()=>({}), authorizationHeader:null };
+    const { mountV35 } = await import('/v35/shell.js');
+    mountV35({ sync: local, mount: (node) => document.body.replaceChildren(node), go: async()=>{},
+      friends:()=>[], presence:async()=>[], version:'journey-local', switchAccount:()=>{}, openReader:()=>{} }, { page:'home' });
+  });
+  await page.waitForSelector('#home.active');
+  // Runner disables system transitions for boot; this journey must exercise app animations.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const proof = await dockSelectorProof(expr => page.evaluate(expr));
+  await page.screenshot({ path: join(OUT, 'dock-after-section-switch.png') });
+  return proof;
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));

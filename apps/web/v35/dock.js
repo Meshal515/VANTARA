@@ -869,6 +869,32 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     return out;
   };
   let switchP = 0, switchMotion = null;
+  let alignVersion = 0, alignTimer = 0;
+  const layoutCaps = brandDock ? [...bar.querySelectorAll('.dock-cap')] : [];
+  const finishBrandClose = () => {
+    if (!brandDock) return;
+    const version = ++alignVersion;
+    // العودة إلى مكان الزر بعد أن تنتهي إعادة توزيع عرض الكبسولات، لا عند فكّ صنف open مباشرة.
+    const reveal = () => {
+      if (version !== alignVersion || open) return;
+      ++alignVersion;
+      clearTimeout(alignTimer);
+      const nav = navs.find((n) => n.dataset.page === activePage);
+      if (nav && bar.offsetWidth) {
+        haltInd(bar);
+        barInd.style.top = `calc(50% - 20px + ${inkOffset(nav)[1].toFixed(2)}px)`;
+        showInd(bar, barCenter(nav));
+      }
+      bar.classList.remove('dock-ind-realign');
+    };
+    if (still()) return reveal();
+    // حدث الإغلاق قد يُقاطع بفتحة جديدة. افحص الحركات القائمة فقط، ولا تبدأ حلقة قياس لكل إطار.
+    const animations = layoutCaps.flatMap((cap) => (cap.getAnimations?.() ?? [])
+      .filter((a) => /^flex-/.test(a.transitionProperty ?? '')));
+    if (!animations.length) return reveal();
+    alignTimer = setTimeout(reveal, 480);
+    void Promise.allSettled(animations.map((a) => a.finished)).then(reveal);
+  };
   const animateSwitch = (to) => {
     const from = switchMotion ? switchMotion.halt() : switchP;
     switchMotion = null;
@@ -883,11 +909,12 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       if (!to) {
         scrim.hidden = true;
         scrim.style.opacity = '';
-        bar.classList.remove('open');
+        bar.classList.remove('open', 'dock-closing');
         for (const el of [...opts, sw, ...caps.map((c) => c.querySelector('.cap-body'))]) {
           el.style.transform = '';
           el.style.opacity = '';
         }
+        finishBrandClose();
       }
     };
     const span = Math.abs(to - from);
@@ -906,6 +933,12 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     if (next) bar.classList.remove('d-compact');
     if (next === open) return;
     open = next;
+    if (brandDock) {
+      ++alignVersion;
+      clearTimeout(alignTimer);
+      bar.classList.toggle('dock-closing', !open);
+      bar.classList.toggle('dock-ind-realign', !open);
+    }
     sw.setAttribute('aria-expanded', String(open));
     for (const o of opts) {
       o.toggleAttribute('inert', !open);

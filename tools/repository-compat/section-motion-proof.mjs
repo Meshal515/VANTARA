@@ -140,3 +140,49 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
   proof.passed = true;
   return proof;
 }
+
+/** Measure the painted mobile selector through a real section switch. */
+export async function dockSelectorProof(evaluate) {
+  return evaluate(`(async () => {
+    const bar = document.querySelector('#bottomNav.brand-dock');
+    const sw = bar?.querySelector('#sectionSwitch');
+    const nav = bar?.querySelector('.nav[data-page="home"]');
+    const ind = bar?.querySelector(':scope > .dock-ind');
+    const manga = bar?.querySelector('#secOpt-manga');
+    const anime = bar?.querySelector('#secOpt-anime');
+    if (!sw || !nav || !ind || !manga || !anime) throw new Error('Brand dock not mounted');
+    const raf = () => new Promise(r => requestAnimationFrame(r));
+    const center = e => { const b = e.getBoundingClientRect(); return b.left + b.width / 2; };
+    const sample = async (ms, label) => {
+      const samples = [], start = performance.now();
+      while (performance.now() - start < ms) {
+        const t = await raf(), s = getComputedStyle(ind), p = getComputedStyle(ind, '::before');
+        samples.push({ t: Math.round(t - start), ink: s.visibility === 'visible' ? Number(s.opacity) * Number(p.opacity) : 0,
+          dx: Math.abs(center(ind) - center(nav)), label: Number(getComputedStyle(label).opacity) });
+      }
+      return samples;
+    };
+    const mixed = (a, key) => a.some(x => x[key] > .03 && x[key] < .97);
+    sw.click();
+    const first = await sample(550, anime);
+    anime.click();
+    await sample(950, anime);
+    sw.click();
+    const entering = await sample(550, manga);
+    manga.click();
+    const leaving = await sample(950, manga);
+    if (manga.getAttribute('aria-checked') !== 'true') throw new Error('Anime to manga did not commit');
+    if (!mixed(first, 'ink') || !mixed(entering, 'ink') || !mixed(leaving, 'ink')) {
+      throw new Error('Selector snaps between transparent and opaque');
+    }
+    if (!mixed(entering, 'label') || !mixed(leaving, 'label')) throw new Error('Section text snaps');
+    const misplaced = leaving.filter(s => s.ink > .30 && s.dx > 5);
+    if (misplaced.length || leaving.at(-1).ink < .95 || leaving.at(-1).dx > 4) {
+      throw new Error('Visible selector is not aligned with Home: ' + JSON.stringify({ misplaced, last: leaving.at(-1) }));
+    }
+    const gaps = [...entering.slice(1).map((s, i) => s.t - entering[i].t),
+      ...leaving.slice(1).map((s, i) => s.t - leaving[i].t)].sort((a,b) => a-b);
+    return { openingFrames: entering.length, closingFrames: leaving.length,
+      frameP95Ms: gaps[Math.floor(gaps.length * .95)], maxFrameGapMs: gaps.at(-1), finalErrorPx: leaving.at(-1).dx };
+  })()`);
+}
