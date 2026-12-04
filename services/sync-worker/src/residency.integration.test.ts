@@ -6,6 +6,8 @@
  * 4) طرد عضو عبر عدة أجهزة (3 أجهزة + notify_devices) ينهي صلاحيات جميع أجهزته فورًا.
  * 5) كلمة المرور المستقلة + VANTARA Trust (فصل المالك، إبطال الرموز عند إلغاء الثقة، استرداد على جهاز جديد).
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import worker, { hashDeviceSecret } from './secure-index.ts';
 import { sqliteEnv } from './test-d1.ts';
@@ -419,3 +421,60 @@ describe('حماية Bootstrap، وSnapshot، والانضمام، وطرد ال
   });
 });
 
+
+// ───── هوية الخادم منفصلة عن المجلس (0062، 4 ديسمبر 2026) ─────
+describe('server identity is separate from the majlis', () => {
+  const MIGRATION = readFileSync(join(import.meta.dirname, '../migrations/0062_server_profile.sql'), 'utf8');
+  const HASH = 'b3d50c3b82e15a3852e482377da6867baa3eb303bc61b9307823572d2032b33c';
+  async function bootServer() {
+    const t = makeEnv();
+    const boot = await req(t.env, '/v1/server/bootstrap', {
+      headers: { 'x-vantara-bootstrap-secret': BOOTSTRAP_SECRET },
+      body: { serverName: 'العيال', username: 'owner_identity', displayName: 'Owner', deviceId: 'owner-dev-identity', deviceCredential: 'owner-cred-at-least-32-characters-id' },
+    });
+    return { ...t, ownerAuth: { authorization: `Bearer ${boot.json.token}` } };
+  }
+
+  it('changing the majlis never changes the server, and changing the server never changes the majlis', async () => {
+    const { env, db, ownerAuth } = await bootServer();
+    db.prepare(`UPDATE majlis_meta SET name = 'دردشة العيال', avatar_key = ? WHERE id = 'main'`).run(HASH);
+    let pre = await req(env, '/v1/server/prejoin', { method: 'GET' });
+    expect(pre.json).toMatchObject({ name: 'العيال', avatarKey: null });
+
+    const up = await req(env, '/v1/server/meta', { headers: ownerAuth, body: { name: 'العيال الجدد', avatarKey: HASH } });
+    expect(up.res.status).toBe(200);
+    pre = await req(env, '/v1/server/prejoin', { method: 'GET' });
+    expect(pre.json).toMatchObject({ name: 'العيال الجدد', avatarKey: `/v1/media/${HASH}` });
+    expect(db.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`).get()).toMatchObject({ name: 'دردشة العيال', avatar_key: HASH });
+  });
+
+  it('the migration keeps the current name and image, and re-running it loses nothing', async () => {
+    const { env, db } = await bootServer();
+    // خادم قبل 0062: الهوية في المجلس وحده، بصورة محفوظة بمعرّفها
+    db.exec('DROP TABLE server_profile');
+    db.prepare(`UPDATE majlis_meta SET name = 'العيال', avatar_key = ? WHERE id = 'main'`).run(HASH);
+    let pre = await req(env, '/v1/server/prejoin', { method: 'GET' }); // قبل الترحيل: الرجوع للمجلس، والصورة تظهر
+    expect(pre.json).toMatchObject({ name: 'العيال', avatarKey: `/v1/media/${HASH}` });
+    db.exec(MIGRATION);
+    pre = await req(env, '/v1/server/prejoin', { method: 'GET' });
+    expect(pre.json).toMatchObject({ name: 'العيال', avatarKey: `/v1/media/${HASH}` });
+    db.prepare(`UPDATE server_profile SET name = 'اسم عدّله المالك' WHERE id = 1`).run();
+    db.exec(MIGRATION); // مرة ثانية وثالثة: لا يكتب فوق ما عدّله المالك
+    db.exec(MIGRATION);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM server_profile').get()).toMatchObject({ n: 1 });
+    expect(db.prepare('SELECT name FROM server_profile WHERE id = 1').get()).toMatchObject({ name: 'اسم عدّله المالك' });
+  });
+
+  it('a server from before server_bootstrap (like the original server) still tells members a new name and image', async () => {
+    const { env, db } = makeEnv();
+    db.prepare(`INSERT OR REPLACE INTO majlis_meta (id, name, avatar_key, updated_at, rev) VALUES ('main', 'العيال', NULL, 1, 1)`).run();
+    db.exec(MIGRATION);
+    const first = await req(env, '/v1/server/snapshot', { method: 'GET' });
+    const etag = first.res.headers.get('etag');
+    expect((await req(env, '/v1/server/snapshot', { method: 'GET', headers: { 'if-none-match': etag! } })).res.status).toBe(304);
+    db.prepare(`UPDATE server_profile SET name = 'اسم جديد', updated_at = 99 WHERE id = 1`).run();
+    const after = await req(env, '/v1/server/snapshot', { method: 'GET', headers: { 'if-none-match': etag! } });
+    expect(after.res.status).toBe(200);
+    expect(after.json.name).toBe('اسم جديد');
+  });
+});

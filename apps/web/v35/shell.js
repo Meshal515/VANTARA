@@ -3239,8 +3239,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const savedSrv = getSavedServer(activeServerId);
       const srvUrl = (savedSrv?.url || sync.baseUrl || '').replace(/\/+$/, '');
       const meta = sync.rows('majlis_meta', (m) => m.id === 'main')[0];
-      const currentName = meta?.name || savedSrv?.name || 'خادم VANTARA';
-      const currentAvatar = resolveServerMediaUrl(meta?.avatar_key ?? savedSrv?.avatarKey ?? null, srvUrl);
+      // هوية الخادم أولًا (لقطة الخادم)، ثم المجلس لخادم قديم لم تُفصل فيه الهويتان
+      const currentName = savedSrv?.name || meta?.name || 'خادم VANTARA';
+      const currentAvatar = resolveServerMediaUrl(savedSrv?.avatarKey ?? meta?.avatar_key ?? null, srvUrl);
       let currentPolicy = savedSrv?.joinPolicy === 'invite_auto' ? 'invite_auto' : 'owner_only';
       let chosenAvatarFile = null;
       let previewObjUrl = null;

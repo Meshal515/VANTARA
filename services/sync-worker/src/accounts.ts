@@ -308,6 +308,7 @@ const DETACH: ReadonlyArray<string> = [
   'UPDATE notifications SET actor_id = NULL WHERE actor_id = ?',
   'UPDATE majlis_messages SET deleted_by = NULL WHERE deleted_by = ?',
   'UPDATE majlis_meta SET updated_by = NULL WHERE updated_by = ?',
+  'UPDATE server_profile SET updated_by = NULL WHERE updated_by = ?',
   'UPDATE server_memberships SET approved_by = NULL WHERE approved_by = ?',
   'UPDATE membership_requests SET decided_by = NULL WHERE decided_by = ?',
   "UPDATE translation_pages SET created_by = '~deleted' WHERE created_by = ?",

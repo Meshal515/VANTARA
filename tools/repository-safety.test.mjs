@@ -1158,6 +1158,18 @@ test('D1 rollout migrations after the adversarial baseline are backward-compatib
         .replace(/INSERT INTO collector_policy \(id, mode, updated_at\)[\s\S]*?WHERE collector_policy\.mode = 'hybrid';\s*/i, '');
       if (withoutReviewed !== body && isBackwardCompatibleD1Migration(withoutReviewed)) continue;
     }
+    // 0062 creates the *new* server_profile table and seeds its single row
+    // from majlis_meta with INSERT OR IGNORE. The old Worker never reads or
+    // writes server_profile, and majlis_meta is only read, so the rollout is
+    // backward-compatible. Exception limited to that one seeding statement.
+    if (name === '0062_server_profile.sql') {
+      const body = stripComments(sql);
+      const withoutSeed = body.replace(
+        /INSERT OR IGNORE INTO server_profile \(id, name, avatar_key, updated_by, updated_at\)\s*SELECT 1, name, avatar_key, updated_by, updated_at FROM majlis_meta WHERE id = 'main';\s*/i,
+        '',
+      );
+      if (withoutSeed !== body && isBackwardCompatibleD1Migration(withoutSeed)) continue;
+    }
     if (!isBackwardCompatibleD1Migration(sql)) bad.push(name);
   }
   assert.deepEqual(

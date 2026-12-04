@@ -77,7 +77,7 @@ describe('Personal Servers 10/10 — Isolation, Pending->Active, Invites, Media 
     };
 
     const mgr = createServerSnapshotManager({ fetchImpl, getDeviceId: () => 'dev-12345678' });
-    const res = await mgr.refreshInactive({ force: true });
+    const res = await mgr.refreshServers({ force: true });
     expect(res).toHaveLength(1);
     expect(res[0].status).toBe('updated');
     expect(calls[0].headers['x-vantara-request-secret']).toBe('sec-xyz-999');
@@ -196,5 +196,14 @@ describe('Personal Servers 10/10 — Isolation, Pending->Active, Invites, Media 
     expect(parts[1]).toContain('CREATE TRIGGER t_inc');
     expect(parts[1]).toContain('END');
     expect(parts[2]).toBe('CREATE INDEX t_idx ON t (n)');
+  });
+});
+
+// حادثة 4 ديسمبر: صورة الخادم محفوظة بمعرّفها وحده (من المجلس) فلم تظهر في شاشة الخوادم
+describe('server avatar stored as a bare media hash', () => {
+  it('resolves to the server media URL', () => {
+    const hash = 'b3d50c3b82e15a3852e482377da6867baa3eb303bc61b9307823572d2032b33c';
+    expect(resolveServerMediaUrl(hash, 'https://srv.workers.dev/')).toBe(`https://srv.workers.dev/v1/media/${hash}`);
+    expect(resolveServerMediaUrl(hash, null)).toBe(hash);
   });
 });

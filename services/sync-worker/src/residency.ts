@@ -76,11 +76,32 @@ export function sanitizeAvatarUrl(raw: unknown): string | null {
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 512 || /[\x00-\x1f\x7f]/.test(trimmed)) return null;
   if (trimmed.startsWith('/v1/media/') || trimmed.startsWith('/avatars/')) return trimmed;
+  if (/^[0-9a-f]{64}$/i.test(trimmed)) return `/v1/media/${trimmed.toLowerCase()}`;
   try {
     const u = new URL(trimmed);
     if (u.protocol === 'https:' && !u.username && !u.password) return u.href;
   } catch {}
   return null;
+}
+
+/** معرّف وسائط بلا مسار (بصمة SHA-256 كما يحفظها المجلس) يصير مسار وسائط الخادم: صورة تظهر في كل عميل. */
+export function serverMediaRef(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  return /^[0-9a-f]{64}$/i.test(raw) ? `/v1/media/${raw.toLowerCase()}` : raw;
+}
+
+/**
+ * هوية الخادم (اسمه وصورته) من server_profile، منفصلة عن المجلس (0062). خادم لم يُطبَّق عليه الترحيل بعد،
+ * أو بلا صف، يرجع لاسم المجلس وصورته كما كان: لا خادم يفقد هويته أثناء التحديث.
+ */
+export async function readServerIdentity(env: Env): Promise<{ name: string | null; avatarKey: string | null }> {
+  const own = await env.DB.prepare('SELECT name, avatar_key FROM server_profile WHERE id = 1')
+    .first<{ name: string | null; avatar_key: string | null }>()
+    .catch(() => null);
+  const row = own ?? (await env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`)
+    .first<{ name: string | null; avatar_key: string | null }>()
+    .catch(() => null));
+  return { name: row?.name ?? null, avatarKey: serverMediaRef(row?.avatar_key ?? null) };
 }
 
 async function bumpInfoRev(env: Env): Promise<void> {
@@ -151,6 +172,11 @@ export async function bootstrapServer(request: Request, env: Env, now: number): 
     ).bind(ownerUserId, displayName, null),
     env.DB.prepare(`INSERT INTO presence (user_id, status, beat_at) VALUES (?, 'OFFLINE', 0)`).bind(ownerUserId),
     env.DB.prepare(`INSERT INTO settings (user_id, data, field_revs, rev) VALUES (?, '{}', '{}', 1)`).bind(ownerUserId),
+    env.DB.prepare(
+      `INSERT INTO server_profile (id, name, avatar_key, updated_by, updated_at) VALUES (1, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, avatar_key = excluded.avatar_key, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+    ).bind(serverName, serverAvatar, ownerUserId, now),
+    // المجلس يبدأ باسم الخادم وصورته، ثم يعيش هويته الخاصة
     env.DB.prepare(
       `INSERT INTO majlis_meta (id, name, avatar_key, updated_at, rev)
        VALUES ('main', ?, ?, ?, 1)
@@ -226,8 +252,13 @@ export async function adoptServer(
   if (serverName) {
     statements.push(
       env.DB.prepare(
+        `INSERT INTO server_profile (id, name, avatar_key, updated_by, updated_at)
+         VALUES (1, ?, (SELECT avatar_key FROM majlis_meta WHERE id = 'main'), ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+      ).bind(serverName, claims.userId, now),
+      env.DB.prepare(
         `INSERT INTO majlis_meta (id, name, avatar_key, updated_at, rev) VALUES ('main', ?, NULL, ?, 1)
-         ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`,
+         ON CONFLICT(id) DO NOTHING`,
       ).bind(serverName, now),
     );
   }
@@ -245,7 +276,7 @@ export async function serverPrejoin(request: Request, env: Env, now: number): Pr
   const url = new URL(request.url);
   const invite = url.searchParams.get('invite') ?? '';
   const [meta, boot, countRow] = await Promise.all([
-    env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`).first<{ name: string | null; avatar_key: string | null }>().catch(() => null),
+    readServerIdentity(env),
     env.DB.prepare('SELECT server_id, join_policy FROM server_bootstrap WHERE id = 1').first<{ server_id: string; join_policy: string }>().catch(() => null),
     env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE ${SEAT_SQL}`).first<{ cnt: number }>(),
   ]);
@@ -268,7 +299,7 @@ export async function serverPrejoin(request: Request, env: Env, now: number): Pr
   return json({
     serverId: boot?.server_id ?? 'ngm-main',
     name: meta?.name ?? 'خادم VANTARA',
-    avatarKey: meta?.avatar_key ?? null,
+    avatarKey: meta?.avatarKey ?? null,
     joinPolicy: boot?.join_policy ?? 'owner_only',
     migratedToUrl: migRow?.migrated_to_url ?? null,
     accountsCount,
@@ -330,14 +361,16 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
   ]);
 
   const infoRev = Number(boot?.info_rev ?? 1);
-  const etag = `W/"${infoRev}:${membershipStatus}"`;
+  // خادم قديم بلا server_bootstrap (لا info_rev يتغير): وقت تعديل هوية الخادم يدخل الوسم، وإلا لا يرى الأعضاء الاسم والصورة الجديدين أبدًا
+  const identityStamp = boot ? '' : `:${(await env.DB.prepare('SELECT updated_at FROM server_profile WHERE id = 1').first<{ updated_at: number }>().catch(() => null))?.updated_at ?? 0}`;
+  const etag = `W/"${infoRev}:${membershipStatus}${identityStamp}"`;
   const inm = request.headers.get('if-none-match');
   if (inm && inm === etag) {
     return new Response(null, { status: 304, headers: { etag } });
   }
 
   const [meta, countRow, migRow] = await Promise.all([
-    env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`).first<{ name: string | null; avatar_key: string | null }>().catch(() => null),
+    readServerIdentity(env),
     env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE ${SEAT_SQL}`).first<{ cnt: number }>(),
     env.DB.prepare('SELECT migrated_to_url FROM server_bootstrap WHERE id = 1').first<{ migrated_to_url: string | null }>().catch(() => null),
   ]);
@@ -364,7 +397,7 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
     {
       serverId: boot?.server_id ?? 'ngm-main',
       name: meta?.name ?? 'خادم VANTARA',
-      avatarKey: meta?.avatar_key ?? null,
+      avatarKey: meta?.avatarKey ?? null,
       joinPolicy: boot?.join_policy ?? 'owner_only',
       migratedToUrl: migRow?.migrated_to_url ?? null,
       online: true,
@@ -939,9 +972,7 @@ export async function updateServerMeta(request: Request, env: Env, userId: strin
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return json({ error: 'bad_request' }, { status: 400 });
 
-  const currentMeta = await env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`)
-    .first<{ name: string | null; avatar_key: string | null }>()
-    .catch(() => null);
+  const currentMeta = await readServerIdentity(env);
   const currentBoot = await env.DB.prepare(`SELECT join_policy FROM server_bootstrap WHERE id = 1`)
     .first<{ join_policy: string }>()
     .catch(() => null);
@@ -952,22 +983,19 @@ export async function updateServerMeta(request: Request, env: Env, userId: strin
   const hasAvatarField = Object.prototype.hasOwnProperty.call(body, 'avatarKey');
   const nextAvatar = hasAvatarField
     ? sanitizeAvatarUrl(body['avatarKey'])
-    : (currentMeta?.avatar_key ?? null);
+    : (currentMeta?.avatarKey ?? null);
   const nextJoinPolicy = body['joinPolicy'] === 'invite_auto' || body['joinPolicy'] === 'owner_only'
     ? body['joinPolicy']
     : (currentBoot?.join_policy ?? 'owner_only');
   const hasMigratedField = Object.prototype.hasOwnProperty.call(body, 'migratedToUrl');
   const nextMigratedUrl = hasMigratedField ? normalizeMigrationUrl(body['migratedToUrl']) : undefined;
 
-  const revRow = await env.DB.prepare('UPDATE sync_state SET rev = rev + 1 WHERE id = 1 RETURNING rev').first<{ rev: number }>();
-  const rev = Number(revRow?.rev ?? 1);
-
+  // هوية الخادم وحدها: المجلس له اسمه وصورته (0062). لا تمر بالمزامنة، فلا رفع لـ sync_state.rev
   const stmts = [
     env.DB.prepare(
-      `INSERT INTO majlis_meta (id, name, avatar_key, updated_by, updated_at, rev)
-       VALUES ('main', ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET name = excluded.name, avatar_key = excluded.avatar_key, updated_by = excluded.updated_by, updated_at = excluded.updated_at, rev = excluded.rev`,
-    ).bind(nextName, nextAvatar, userId, now, rev),
+      `INSERT INTO server_profile (id, name, avatar_key, updated_by, updated_at) VALUES (1, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, avatar_key = excluded.avatar_key, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+    ).bind(nextName, nextAvatar, userId, now),
     env.DB.prepare(`UPDATE server_bootstrap SET join_policy = ?, info_rev = info_rev + 1 WHERE id = 1`).bind(nextJoinPolicy),
   ];
   await env.DB.batch(stmts);

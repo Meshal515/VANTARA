@@ -177,6 +177,10 @@ export function resolveServerMediaUrl(src, serverUrl = null) {
   if (trimmed.startsWith('/v1/media/') && serverUrl) {
     return `${String(serverUrl).replace(/\/+$/, '')}${trimmed}`;
   }
+  // المجلس يحفظ الصورة بمعرّفها وحده (بصمة SHA-256): بلا هذا صارت المعرّف رابطًا نسبيًا فلم تظهر صورة الخادم
+  if (/^[0-9a-f]{64}$/i.test(trimmed) && serverUrl) {
+    return `${String(serverUrl).replace(/\/+$/, '')}/v1/media/${trimmed.toLowerCase()}`;
+  }
   return trimmed;
 }
 

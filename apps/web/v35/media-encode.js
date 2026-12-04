@@ -176,7 +176,35 @@ export async function encodeAnimated(file, type, rect, kind, onProgress) {
 }
 
 /** صورة المجلس: أبقِ الإطارات المتحركة، واقصص الثابتة من الوسط. */
+/** SVG يُرسم صورةً ثابتة على الجهاز قبل الرفع: الخادم لا يخزّن SVG (قد يحمل سكربت)، والصورة تظهر في كل مكان مثل غيرها. */
+async function rasterizeSvg(file, side = 512) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = side;
+    canvas.height = side;
+    const ctx = canvas.getContext('2d');
+    const w = img.naturalWidth || side;
+    const h = img.naturalHeight || side;
+    const scale = Math.max(side / w, side / h);
+    ctx.drawImage(img, (side - w * scale) / 2, (side - h * scale) / 2, w * scale, h * scale);
+    return canvas;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function isSvgFile(file, head = '') {
+  return file?.type === 'image/svg+xml' || /\.svg$/i.test(file?.name ?? '') || /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(head);
+}
+
 export async function prepareRoomAvatar(file) {
+  const head = await file.slice(0, 256).text().catch(() => '');
+  if (isSvgFile(file, head)) return encodeStatic(await rasterizeSvg(file), 200_000);
   const header = new Uint8Array(await file.slice(0, 6).arrayBuffer());
   const gif = String.fromCharCode(...header).startsWith('GIF8');
   const animated = gif ? 'image/gif' : await sniffAnimated(file);
