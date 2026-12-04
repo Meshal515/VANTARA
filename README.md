@@ -21,6 +21,8 @@
 
 [الإصدارات](https://github.com/Meshal515/VANTARA/releases) · [التوثيق](docs/README.md) · [المساهمة](CONTRIBUTING.md)
 
+[![Latest release](https://img.shields.io/github/v/release/Meshal515/VANTARA?style=flat-square&color=555555)](https://github.com/Meshal515/VANTARA/releases) [![Contributors](https://img.shields.io/github/contributors/Meshal515/VANTARA?style=flat-square&color=555555)](https://github.com/Meshal515/VANTARA/graphs/contributors) [![Stars](https://img.shields.io/github/stars/Meshal515/VANTARA?style=flat-square&color=555555)](https://github.com/Meshal515/VANTARA/stargazers)
+
 </div>
 
 ---
@@ -128,6 +130,18 @@ VANTARA منصة ترفيه مفتوحة المصدر صُمّمت لتوحيد 
 نرحب بالمطورين والمصممين والمختبرين والمساهمين في التوثيق والترجمة. سواء كانت مساهمتك تحسينًا في المحركات أو تجربة الاستخدام أو الأداء أو الأمان، فإنها جزء من بناء فانتارا.
 
 [دليل المساهمة](CONTRIBUTING.md) · [المشكلات والمقترحات](https://github.com/Meshal515/VANTARA/issues) · [طلبات الدمج](https://github.com/Meshal515/VANTARA/pulls)
+
+## الاعتمادات
+
+تستند فانتارا إلى جهود مجتمع البرمجيات مفتوحة المصدر. كل الشكر للمشاريع والمطورين الذين أسهموا في منظومات القراءة والتشغيل والتوافق التي يعتمد عليها المشروع.
+
+| منظومة المصادر | التشغيل والبنية |
+| --- | --- |
+| [Mihon](https://github.com/mihonapp/mihon) · [Keiyoushi](https://github.com/keiyoushi/extensions) | [Media3](https://github.com/androidx/media) · [mpv](https://github.com/mpv-player/mpv) |
+| [Aniyomi](https://github.com/aniyomiorg/aniyomi) · [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) | [libtorrent](https://github.com/arvidn/libtorrent) · [rqbit](https://github.com/ikatson/rqbit) |
+| [CloudStream](https://github.com/recloudstream/cloudstream) · [Stremio](https://github.com/Stremio) | [Electron](https://github.com/electron/electron) · [Capacitor](https://github.com/ionic-team/capacitor) |
+
+[الاعتمادات وإشعارات التراخيص الكاملة](NOTICE.md) · [جميع المساهمين](https://github.com/Meshal515/VANTARA/graphs/contributors)
 
 ## السياسات والترخيص
 
