@@ -1,0 +1,37 @@
+name: VANTARA Design Lab artifact
+on:
+  push:
+    branches: [vantara-design-lab]
+    paths:
+      - 'tools/design-lab/**'
+      - 'apps/web/**'
+      - '.github/workflows/design-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    if: github.ref == 'refs/heads/vantara-design-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node tools/design-lab/build.mjs
+      - name: Install isolated browser test dependency
+        run: |
+          npm install --prefix /tmp/vantara-lab playwright
+          /tmp/vantara-lab/node_modules/.bin/playwright install --with-deps chromium
+          ln -s /tmp/vantara-lab/node_modules/playwright node_modules/playwright
+      - run: node tools/design-lab/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VANTARA-Design-Lab
+          path: design-lab-out/
+          if-no-files-found: error
+          retention-days: 14
