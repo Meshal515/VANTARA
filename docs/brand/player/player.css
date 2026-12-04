@@ -187,3 +187,5 @@ main.doc { max-width: none; }
 .pcmid button { position: relative; display: grid; place-items: center; }
 /* شريط الوقت من اليسار لليمين، فالرجوع يساره والتقديم يمينه في الجوال والكمبيوتر (قرار المالك، 4 ديسمبر 2026) */
 .mid, .pcmid { direction: ltr; }
+/* الصوت (قرار المالك، 4 ديسمبر 2026): السماعة في أقصى يمين المجموعة، والشريط يمتلئ من اليسار إلى اليمين */
+.vol { direction: ltr; } .vr i { right: auto; left: 0; }
