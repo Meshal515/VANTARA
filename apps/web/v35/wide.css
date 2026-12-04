@@ -827,3 +827,19 @@
   .v35.rail-collapsed .drawer .drawer-brand .rail-toggle { display: none; }
   .v35.rail-collapsed .drawer .drawer-item .badge { min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0; }
 }
+
+/* الكمبيوتر وويندوز (ملاحظة المالك: «ما في زر رجوع واضح»): الرجوع حبة داكنة واضحة بسهمها وكلمة «رجوع»،
+ * في مكانه نفسه (أول الرأس)، بلا تغيير سلوك */
+@media (min-width: 1024px) {
+  .v35 .icon-btn[data-act="goBack"] {
+    width: auto; min-width: 0; height: 40px; padding: 0 14px 0 16px; gap: 6px; border-radius: 20px;
+    display: inline-flex; align-items: center; background: #141414; color: #f2f2f2; font: 600 14px/1 inherit;
+    transition: background-color .2s ease, transform .12s ease;
+  }
+  .v35 .icon-btn[data-act="goBack"]::after { content: 'رجوع'; font-size: 14px; font-weight: 600; }
+  .v35 .icon-btn[data-act="goBack"] .icon { width: 20px; height: 20px; }
+  .v35 .icon-btn[data-act="goBack"]:active { transform: scale(.96); }
+}
+@media (min-width: 1024px) and (hover: hover) {
+  .v35 .icon-btn[data-act="goBack"]:hover { background: #1f1f1f; }
+}
