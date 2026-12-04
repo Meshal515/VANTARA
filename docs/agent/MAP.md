@@ -522,7 +522,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `source-verification.js` ~250L — exports: verificationMessage, nativeVerificationPlugin, isSourceChallenge, createSourceVerification, verifySourceDomains — tests: source-verification-ledger.test.js, source-verification-replay.test.js, source-verification.test.js
 - `start-memory.js` ~50L — ذاكرة بدء التشغيل على هذا الجهاز: كم استغرق التورنت حتى أول إطار، حسب صفاته (الترميز، — exports: FAIL_MS, startFeatures, rememberStart, knownStart — tests: server-sheet.test.js
 - `storage-relief.js` ~50L — تخزين الجهاز الصغير (localStorage) ممتلئ: الكاش يُفسح لما يحفظه المستخدم قبل أن يُقال له شيء. — exports: DISPOSABLE, storageReport, relieveStorage, saveWithRelief — tests: storage-relief.test.js
-- `sync.js` ~2.2kL — عميل المزامنة. — exports: createSync — tests: backup.test.js, client-auth.test.ts, failure.test.js, follow-time.test.js +8
+- `sync.js` ~2.3kL — عميل المزامنة. — exports: createSync — tests: backup.test.js, client-auth.test.ts, failure.test.js, follow-time.test.js +8
 - `toast.js` ~100L — التنبيه الجانبي داخل التطبيق. — exports: showToast
 - `translate-batch.js` ~350L — Bounded metadata/thumbnail queue; decoded page images stay in the native pipeline. — exports: MAX_TEXT_BATCH_WAIT_MS, DEFAULT_TEXT_BATCH_LIMITS, estimateSourceTokens, MAX_CHUNK_WAIT_MS, createTextBatcher — tests: translate-batch.test.js
 - `translate-jobs.js` ~450L — ترجمة الفصول مقدمًا: تختار مصدرًا إنجليزيًا ومن فصل إلى فصل، والجوال يترجم — exports: JOB_CONCURRENCY, BLOCKING, englishSources, pickChapters, createJob, progressOf, finishedText, nextWork +8 — tests: translate-jobs.test.js

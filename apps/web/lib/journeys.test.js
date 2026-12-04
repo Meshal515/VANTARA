@@ -297,6 +297,28 @@ describe('real journeys against the real server', () => {
     expect(server.refused).toEqual([]);
   });
 
+  it('a member whose membership the owner ends is told so, keeps a full Passport of their data, and every later sign-in says why', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'ended_member');
+    const phone = phoneApp('android-phone-ended-01');
+    const serverId = await returnToAccount(server, phone, userId);
+    const seen = await phone.withSession(server, serverId, userId, '2468', async (sync, { backup }) => {
+      sync.enqueue('library.add', { seriesRef: 'manga:kept', status: 'reading' });
+      await sync.push({ force: true });
+      await sync.pull();
+      expect(sync.membershipEnded).toBe(false);
+      const ended = await server.api('POST', '/v1/admin/end-membership', { userId }, server.ownerAuth);
+      expect(ended.status).toBe(200);
+      await sync.pull().catch(() => {});
+      const passport = await backup.collectPassport({ sync });
+      return { ended: sync.membershipEnded, library: Object.values(passport.data?.library ?? sync.rows('library')).map((r) => r.series_ref ?? r.seriesRef) };
+    });
+    expect(seen.ended).toBe(true);
+    expect(seen.library).toContain('manga:kept');
+    expect(await phone.signIn(server, serverId, userId, '2468')).toBe('membership_ended');
+    expect(server.refused).toEqual([]);
+  });
+
   it('a phone from before the per-server credentials (shared credential trusted) migrates and keeps its account, even when the network drops mid-migration', async () => {
     for (const drops of [0, 1, 2]) {
       const server = await realServer();

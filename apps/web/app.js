@@ -3019,8 +3019,22 @@ setInterval(() => {
  */
 let pendingNotice = null;
 let verifyingDeletion = false;
+let leavingEndedMembership = false;
 function followAccountState() {
   if (!sync.user || sync.localMode || sync.deletingHere || state.screen === 'GATE') return;
+  if (sync.membershipEnded) {
+    // المالك أنهى العضوية: نسخة Passport من المرآة المحلية أولًا (بلا شبكة)، ثم «الخروج الآمن» بخياراته
+    if (leavingEndedMembership) return;
+    leavingEndedMembership = true;
+    const endedUserId = sync.user.userId;
+    const endedServerId = sync.serverId || DEFAULT_SERVER_ID;
+    void saveSafetyPassportSnapshot(`${endedServerId}:${endedUserId}`, sync).catch(() => {}).then(async () => {
+      enterSafeExit(endedServerId, endedUserId);
+      dropV35();
+      await go({ name: 'safeExit' });
+    }).finally(() => { leavingEndedMembership = false; });
+    return;
+  }
   const accountState = sync.accountState;
   if (accountState !== 'PENDING_DELETE') {
     pendingNotice?.remove();

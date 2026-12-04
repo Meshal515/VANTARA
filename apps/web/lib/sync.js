@@ -805,6 +805,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
           throw error;
         }
         token = null;
+        if (error?.code === 'membership_ended') noteMembershipEnded();
         // PIN أُضيف من جهاز آخر أو الإذن انتهى: الحساب يُقفل بدل أن يُطرد
         if (error?.code === 'pin_required' && user) {
           keepGrant(null);
@@ -821,6 +822,17 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     } finally {
       if (refreshInFlight?.promise === promise) refreshInFlight = null;
     }
+  }
+
+  /**
+   * المالك أنهى عضوية هذا الحساب. يُعلَّم مرة، فتعرض الواجهة «الخروج الآمن» وتحفظ نسخة Passport من المرآة المحلية
+   * (لا تحتاج الشبكة) قبل أي خروج. البيانات المحلية لا تُمس.
+   */
+  let membershipEnded = false;
+  function noteMembershipEnded() {
+    if (membershipEnded || !user?.userId) return;
+    membershipEnded = true;
+    emit(['accounts', 'session']);
   }
 
   async function request(path, options = {}, allowRefresh = true) {
@@ -889,6 +901,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       // 410 alone means "Gone", not necessarily "account deleted". Only a
       // definitive tombstone for THIS unchanged session may log out its owner.
       const body = await response.clone().json().catch(() => null);
+      if (body?.error === 'membership_ended') noteMembershipEnded();
       if (body?.error === 'account_deleted' && body?.state === 'DELETED') {
         mirror.accounts = {
           ...(mirror.accounts ?? {}),
@@ -1087,6 +1100,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const previousId = user?.userId ?? null;
     // إذن PIN يخص حسابه: الدخول لحساب آخر يبدأ بلا إذن
     if (previousId !== userId) {
+      membershipEnded = false;
       keepGrant(null);
       if (previousId) await saveSessionRecord();
     }
@@ -2153,6 +2167,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     restoreAccount,
     commitDeletion,
     /** حالة حسابك كما وصلت بالمزامنة: ACTIVE، PENDING_DELETE، DELETED. */
+    /** المالك أنهى عضوية الحساب الحالي (`membership_ended` من الخادم). */
+    get membershipEnded() {
+      return membershipEnded;
+    },
     get accountState() {
       const row = user?.userId ? mirror.accounts?.[user.userId] : null;
       return row?.lifecycle ?? 'ACTIVE';

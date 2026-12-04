@@ -269,7 +269,13 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
       }
     }
   }
-  if (!trusted) return json({ error: 'device_untrusted' }, { status: 401 });
+  if (!trusted) {
+    // جهاز أنهى المالك عضويته: سبب واضح بدل «جهاز غير معتمد»
+    const ended = await env.DB.prepare(`SELECT 1 AS ok FROM server_memberships WHERE device_id = ? AND status = 'ENDED'`)
+      .bind(deviceId).first<{ ok: number }>().catch(() => null);
+    if (ended) return json({ error: 'membership_ended' }, { status: 403 });
+    return json({ error: 'device_untrusted' }, { status: 401 });
+  }
   // جهاز معتمد لحساب مؤرشف: صاحبه يرجع منه مباشرة، بشرط مقعد شاغر
   const archived = await env.DB.prepare(`SELECT 1 AS ok FROM accounts WHERE user_id = ? AND lifecycle = 'ARCHIVED' AND suspended_at IS NULL`)
     .bind(userId)
@@ -428,13 +434,18 @@ async function sessionGate(
   { allowPendingDelete = false } = {},
 ): Promise<Response | null> {
   const gate = await env.DB.prepare(
-    `SELECT a.lifecycle, a.suspended_at, t.revoked_at, t.device_id AS trusted
+    `SELECT a.lifecycle, a.suspended_at, a.delete_requested_by, t.revoked_at, t.device_id AS trusted
        FROM accounts a
        LEFT JOIN trusted_devices t ON t.device_id = ? AND t.user_id = a.user_id
       WHERE a.user_id = ?`,
   )
     .bind(claims.deviceId, claims.userId)
-    .first<{ lifecycle: string; suspended_at: number | null; revoked_at: number | null; trusted: string | null }>();
+    .first<{ lifecycle: string; suspended_at: number | null; delete_requested_by: string | null; revoked_at: number | null; trusted: string | null }>();
+  // المالك أنهى العضوية (حذف بمهلة ساعة بيد غير صاحب الحساب): يُقال صراحة، فيأخذ العضو نسخته ولا يُقال له
+  // «بدأ حذفه من جهاز آخر». النسخ القديمة لا تعرف هذا الرمز فتتجاهله كما كانت تتجاهل PENDING_DELETE.
+  if (gate?.lifecycle === 'PENDING_DELETE' && gate.delete_requested_by && gate.delete_requested_by !== claims.userId) {
+    return json({ error: 'membership_ended', state: 'PENDING_DELETE' }, { status: 410 });
+  }
   if (!gate || gate.lifecycle === 'DELETED' || (gate.lifecycle !== 'ACTIVE' && !allowPendingDelete)) {
     return json({ error: 'account_deleted', state: gate?.lifecycle ?? null }, { status: 410 });
   }
