@@ -7,15 +7,21 @@ import { ACCENTS, BRAND_DEFAULT, glassAvailable, preferenceSaved, readAppearance
 import { modeOf, readStructure, SECTION_ORDER, setUnifyContent, writeStructure } from './experience.js';
 import { homePreview, previewPicture, workPreview } from './look-previews.js';
 
-/** الفئات بترتيب المالك. `groups`: مجموعات الإعدادات القديمة التي انتقلت إليها (للاختبار والتوثيق). */
+/**
+ * الفئات بترتيب المالك (اعتماد 4 ديسمبر 2026، docs/brand/DECISIONS.ar.md): تجربتك، المحتوى، أنت، ثم المساعدة والمتقدم.
+ * `band`: المجموعة التي تظهر تحتها في الرئيسية. `groups`: مجموعات الإعدادات القديمة التي انتقلت إليها (للاختبار والتوثيق).
+ */
 export const CATEGORIES = Object.freeze([
-  { id: 'appearance', icon: 'palette', title: 'المظهر والتخصيص', sub: 'البطاقات والألوان وبنية العرض', groups: ['المظهر'] },
-  { id: 'accounts', icon: 'switchUser', title: 'الحسابات والخوادم', sub: 'تبديل الحساب واعتماد جوال جديد', groups: ['الحساب'] },
-  { id: 'playback', icon: 'play', title: 'التشغيل والترجمة', sub: 'الترجمة العربية وملفاتها', groups: ['الترجمة', 'ملفات الترجمة على الجوال'] },
-  { id: 'addons', icon: 'puzzle', title: 'المستودعات والإضافات', sub: 'مصادر المحتوى التي أضفتها', groups: [] },
-  { id: 'privacy', icon: 'lock', title: 'الخصوصية والتخزين', sub: 'رمز PIN وما يراه أصدقاؤك والتنبيهات', groups: ['الخصوصية', 'ما يراه أصدقاؤك', 'ما تراه أنت', 'التنبيهات', 'المحتوى'] },
-  { id: 'sync', icon: 'refresh', title: 'المزامنة والنسخ الاحتياطي', sub: 'حالة المزامنة والمزامنة الآن', groups: ['حالة المزامنة'] },
-  { id: 'advanced', icon: 'settings', title: 'الإعدادات المتقدمة', sub: 'أدوات Debug والواجهة الأصلية ومنطقة الخطر', groups: ['أدوات Debug', 'الواجهة الأصلية', 'فحص المصادر', 'منطقة الخطر'] },
+  { id: 'appearance', band: 'تجربتك', icon: 'palette', title: 'المظهر', sub: 'ألوان الأقسام وأنماط الصفحات', groups: ['المظهر'] },
+  { id: 'alerts', band: 'تجربتك', icon: 'bell', title: 'الإشعارات', sub: 'الجوال وداخل التطبيق والأنواع', groups: ['التنبيهات'] },
+  { id: 'playback', band: 'تجربتك', icon: 'play', title: 'التشغيل والقراءة', sub: 'الترجمة العربية وملفاتها', groups: ['الترجمة', 'ملفات الترجمة على الجوال'] },
+  { id: 'addons', band: 'المحتوى', icon: 'puzzle', title: 'الإضافات والمصادر', sub: 'مصادر المحتوى التي أضفتها', groups: [] },
+  { id: 'storage', band: 'المحتوى', icon: 'downloads', title: 'التحميلات والتخزين', sub: 'المساحة على جهازك وما يُحذف بأمان', groups: [] },
+  { id: 'privacy', band: 'أنت', icon: 'eye', title: 'الخصوصية والأصدقاء', sub: 'ما يراه أصدقاؤك وما تراه أنت', groups: ['ما يراه أصدقاؤك', 'ما تراه أنت'] },
+  { id: 'accounts', band: 'أنت', icon: 'shield', title: 'الحساب والأمان', sub: 'رمز PIN وكلمة المرور وتبديل الحساب', groups: ['الحساب', 'الخصوصية'] },
+  { id: 'sync', band: 'أنت', icon: 'refresh', title: 'المزامنة والنسخ الاحتياطي', sub: 'حالة المزامنة والمزامنة الآن', groups: ['حالة المزامنة', 'المحتوى'] },
+  { id: 'about', band: '', icon: 'info', title: 'المساعدة وعن التطبيق', sub: 'بلّغ عن مشكلة، ما الجديد، الإصدار', groups: ['المساعدة', 'عن التطبيق'] },
+  { id: 'advanced', band: '', icon: 'sliders', title: 'المتقدم', sub: 'أدوات Debug ومنطقة الخطر', groups: ['أدوات Debug', 'الواجهة الأصلية', 'فحص المصادر', 'منطقة الخطر', 'قراءة المصادر في الويب'] },
 ]);
 const SUB_PANES = Object.freeze([
   { id: 'serverManage', icon: 'server', title: 'إدارة الخادم', sub: 'هوية الخادم والدعوات والأعضاء والترحيل', groups: [] },
