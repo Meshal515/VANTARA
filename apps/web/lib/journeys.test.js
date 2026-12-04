@@ -421,6 +421,27 @@ describe('real journeys against the real server', () => {
     expect(server.refused).toEqual([]);
   });
 
+  it('the owner phone as it is now: signed in to its own account, other accounts trusted only by the old shared credential; entering a no-code account sends a return request', async () => {
+    const server = await realServer();
+    const ownerId = await memberAccount(server, 'phone_owner');
+    const created = await createAccount(server.t.env, Date.now(), { username: 'mansour_like', displayName: 'بلا رمز' });
+    const noCode = created.account.userId;
+    const phone = phoneApp('android-owner-phone-01');
+    const serverId = await returnToAccount(server, phone, ownerId);
+    // الثقة القديمة المشتركة: الجهاز موثوق للحساب الآخر باعتماد قديم لم يعد معه
+    server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
+      .run(phone.deviceId(), noCode, 'old-shared-credential-hash', 1, 1);
+    if (process.env.UNBOOTSTRAPPED) server.t.db.prepare('DELETE FROM server_bootstrap').run(); // مثل خادم المالك الحقيقي
+    const result = await phone.withApp(server, serverId, async (sync) => {
+      const signInError = await sync.signIn(noCode).then(() => null, (e) => e?.code ?? e?.message);
+      const claim = await sync.claimAccount(noCode).then((c) => c, (e) => ({ error: e?.code ?? e?.message, status: e?.status }));
+      return { signInError, claim };
+    });
+    expect(result.signInError).toBe('claim_required');
+    expect(result.claim).toMatchObject({ status: 'PENDING' });
+    expect(server.refused).toEqual([]);
+  });
+
   it('a phone from before the per-server credentials (shared credential trusted) migrates and keeps its account, even when the network drops mid-migration', async () => {
     for (const drops of [0, 1, 2]) {
       const server = await realServer();

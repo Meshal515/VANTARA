@@ -633,7 +633,8 @@ export async function screenAccounts({
       carousel.message.classList.add('gate__message--error');
       carousel.message.textContent = networkFailure(error)
         ? 'ما فيه اتصال بالخادم. تأكد من النت وحاول مرة ثانية.'
-        : 'تعذّر إرسال طلب الرجوع. حاول مرة ثانية.';
+        // السبب التقني ظاهر بين قوسين: بلاغ المالك يحمل ما يكفي لإصلاحه من جذره بلا تخمين
+        : `تعذّر إرسال طلب الرجوع (${String(error?.code || error?.status || error?.message || 'unknown').slice(0, 40)}). حاول مرة ثانية.`;
     }
   }
 
