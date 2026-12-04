@@ -51,6 +51,24 @@ def subtitle(style=''):
 
 
 # ═══ الطبقة الأساسية ═══
+# شريط الوقت كمرجع المالك (لقطات المشغّل، 4 ديسمبر 2026): ينقسم عند المقدمة والنهاية بفراغات صغيرة،
+# كل قطعة تمتلئ بما شوهد منها، والمقبض فوق الموضع
+CHAPTERS = [(0, .06), (.06, .13), (.13, .88), (.88, 1)]
+PLAYED, BUFFERED = .54, .72
+
+
+def bar():
+    def piece(a, b):
+        fill = max(0, min(1, (PLAYED - a) / (b - a)))
+        buf = max(0, min(1, (BUFFERED - a) / (b - a)))
+        return (f'<span class="sg" style="flex:{b - a:.3f}"><i class="buf" style="width:{buf * 100:.1f}%"></i>'
+                f'<i class="play" style="width:{fill * 100:.1f}%"></i></span>')
+    return f'<div class="bar seg">{"".join(piece(a, b) for a, b in CHAPTERS)}<b></b></div>'
+
+
+BAR = bar()
+
+
 def top():
     return (f'<div class="top"><button class="ib back">{CHEV}</button><span class="ttl"><b dir="ltr">JUJUTSU KAISEN</b>'
             f'<small>الحلقة {CUR} · <bdi dir="ltr">{EPS[CUR - 1]["title"]}</bdi></small></span>'
@@ -69,7 +87,7 @@ def bottom(skip=True):
     r = '<button class="ac q"><span class="qb">HD</span><span>الجودة</span></button>' + ''.join(f'<button class="ac">{ic(i, 20)}<span>{t}</span></button>' for i, t in right)
     l = ''.join(f'<button class="ac">{ic(i, 20)}<span>{t}</span></button>' for i, t in left)
     sk = '<button class="skip">تخطَّ المقدمة</button>' if skip else ''
-    return (f'<div class="bot">{sk}<div class="tl"><span class="t" dir="ltr">12:40</span><div class="bar"><i class="buf"></i><i class="intro"></i><i class="play"></i><b></b></div>'
+    return (f'<div class="bot">{sk}<div class="tl"><span class="t" dir="ltr">12:40</span>{BAR}'
             f'<span class="t" dir="ltr">-10:58</span></div><div class="acts"><div class="grpR">{r}</div><div class="grpL">{l}</div></div></div>')
 
 
@@ -194,7 +212,7 @@ def pc_bottom(active=None):
             + b('episodes', 'episodes', 'الحلقات') + b('servers', 'server', 'السيرفرات'))
     mid = (f'<span class="pcmid"><button class="sk">{gap_icon("seekback", 46)}</button><button class="pp">{gap_icon("pause", 58)}</button>'
            f'<button class="sk">{gap_icon("seekfwd", 46)}</button></span>')
-    return (f'<div class="bot pcb"><div class="tl"><span class="t" dir="ltr">12:40</span><div class="bar"><i class="buf"></i><i class="intro"></i><i class="play"></i><b></b></div>'
+    return (f'<div class="bot pcb"><div class="tl"><span class="t" dir="ltr">12:40</span>{BAR}'
             f'<span class="t" dir="ltr">-10:58</span></div><div class="pcrow"><div class="grpR">{right}</div>{mid}<div class="grpL">{left}</div></div></div>')
 
 

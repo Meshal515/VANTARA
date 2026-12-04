@@ -189,3 +189,10 @@ main.doc { max-width: none; }
 .mid, .pcmid { direction: ltr; }
 /* الصوت (قرار المالك، 4 ديسمبر 2026): السماعة في أقصى يمين المجموعة، والشريط يمتلئ من اليسار إلى اليمين */
 .vol { direction: ltr; } .vr i { right: auto; left: 0; }
+
+/* الشريط المقسوم عند المقدمة والنهاية (مرجع المالك) */
+.bar.seg { display: flex; gap: 4px; background: none; }
+.bar.seg .sg { position: relative; height: 100%; border-radius: 2px; background: rgba(255,255,255,.22); overflow: hidden; }
+.bar.seg .sg i { position: absolute; inset-block: 0; left: 0; border-radius: 0; }
+/* الصوت: السماعة في أقصى اليسار، والشريط بعدها يمتلئ من اليسار إلى اليمين */
+.vol { direction: ltr; flex-direction: row-reverse; justify-content: flex-end; }
