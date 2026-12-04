@@ -173,6 +173,7 @@ class PlayerActivity : Activity() {
     private lateinit var bar: TimeBar
     private lateinit var seekPreview: SeekPreview
     private lateinit var playButton: ImageView
+    private val playMorph = PlayPauseMorph(Color.WHITE)
     private lateinit var fitButton: ImageView
     private lateinit var nextButton: ImageView
     private lateinit var qualityLabel: TextView
@@ -905,7 +906,8 @@ class PlayerActivity : Activity() {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && !programmaticPlay) together?.onUserPlayPause(playWhenReady)
             startup.active(usageForeground && playWhenReady)
             watchStall()
-            playButton.setImageDrawable(Glyph(if (playWhenReady) Glyph.Kind.PAUSE else Glyph.Kind.PLAY, Color.WHITE))
+            // تحوّل سلس بين التشغيل والإيقاف بدل تبديل الأيقونة (PlayPauseMorph)
+            playMorph.show(playWhenReady)
             playButton.contentDescription = if (playWhenReady) "إيقاف مؤقت" else "تشغيل"
         }
 
@@ -1625,6 +1627,7 @@ class PlayerActivity : Activity() {
         // قرار المالك (14 نوفمبر): دائرة التشغيل/الإيقاف وزرّا ±10 في منتصف الشاشة لا في الصف السفلي، وأكبر قليلًا
         center.addView(iconButton(Glyph.Kind.REWIND10, iconDp = 32, boxDp = 60, desc = "رجوع 10 ثوانٍ") { seekBy(-1) }.apply { glassCircle(ring = true) })
         playButton = iconButton(Glyph.Kind.PAUSE, iconDp = 30, boxDp = 72, desc = "إيقاف مؤقت") { togglePlay() }.apply {
+            setImageDrawable(playMorph)
             background = android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x33FFFFFF),
                 GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), Color.WHITE); setColor(0x33000000) },
