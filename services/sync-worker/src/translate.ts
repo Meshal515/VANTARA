@@ -905,18 +905,15 @@ These regions came back without Arabic in the first pass. Each one is its own bu
  * لحاسبة الترجمة المقدّمة. الصفحات المحفوظة من قبل (لأي حساب) لا تُحسب.
  */
 /**
- * هل الترجمة مفتوحة لهذا الحساب؟ `TRANSLATE_USERS` إن ضُبط، وإلا من ترجم أكثر
- * الصفحات (صاحب الترجمة أثناء تطويرها). لا ترجمة إطلاقًا بعد = مفتوحة للجميع.
+ * الترجمة مغلقة افتراضيًا لجميع الحسابات. لا تفتح إلا بتفعيل صريح وقائمة سماح صريحة.
  */
 export async function translationAllowed(env: TranslationEnv, userId: string): Promise<boolean> {
+  if (env.TRANSLATION_ENABLED !== '1') return false;
   const list = (env.TRANSLATE_USERS ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
-  if (list.length) {
-    if (list.includes(userId.toLowerCase())) return true;
-    const row = await env.DB.prepare('SELECT username FROM accounts WHERE user_id = ?').bind(userId).first<{ username: string }>();
-    return Boolean(row && list.includes(row.username.toLowerCase()));
-  }
-  const top = await env.DB.prepare('SELECT created_by FROM translation_creator_totals ORDER BY page_count DESC, first_at LIMIT 1').first<{ created_by: string }>();
-  return !top || top.created_by === userId;
+  if (!list.length) return false;
+  if (list.includes(userId.toLowerCase())) return true;
+  const row = await env.DB.prepare('SELECT username FROM accounts WHERE user_id = ?').bind(userId).first<{ username: string }>();
+  return Boolean(row && list.includes(row.username.toLowerCase()));
 }
 
 export async function handleTranslateUsage(env: TranslationEnv, userId: string, now: number): Promise<Response> {
