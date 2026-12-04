@@ -47,7 +47,7 @@ import {
   updateServerMeta,
   verifyPassword,
 } from './residency.ts';
-import { evaluateVersionGate } from './version-gate.ts';
+import { evaluateVersionGate, normalizeChannel, normalizePlatform } from './version-gate.ts';
 import { archiveAccount, claimAccount, claimStatus, createMemberAccount, decideAccountClaim, listAccountClaims, restoreArchived, returnableAccounts } from './member-return.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
@@ -325,6 +325,9 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
   if ((touched.meta.changes ?? 0) !== 1) {
     return json({ error: 'device_untrusted' }, { status: 401 });
   }
+  // نوع الجهاز لقائمة «أجهزتي»: خارج استعلام الإصدار الحرج، وفشله (ترحيل 0063 لم يُطبَّق بعد) لا يمنع الدخول
+  await env.DB.prepare('UPDATE trusted_devices SET label = ? WHERE device_id = ? AND user_id = ?')
+    .bind(deviceLabel(request), deviceId, userId).run().catch(() => {});
 
   const token = await mintIdentityToken(
     { userId: account.user_id, deviceId },
@@ -505,6 +508,54 @@ async function logoutAll(request: Request, env: Env, now: number): Promise<Respo
     env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(claims.userId),
   ]);
   return json({ revoked: result?.meta?.changes ?? 0 });
+}
+
+/** نوع الجهاز كما يعلنه التطبيق نفسه (منصة وقناة)، لا نص حر من الطلب. */
+function deviceLabel(request: Request): string {
+  return `${normalizePlatform(request.headers.get('x-vantara-platform'))}:${normalizeChannel(request.headers.get('x-vantara-channel'))}`;
+}
+
+/** مرجع ثابت لجهاز في قائمة صاحبه، لا يكشف معرّف الجهاز نفسه (المعرّف نصف برهانه). */
+async function deviceRef(env: Env, deviceId: string): Promise<string> {
+  return (await hashDeviceSecret(`devref:${deviceId}`, env.VANTARA_DEVICE_PEPPER)).slice(0, 24);
+}
+
+/** «أجهزتي»: الأجهزة الداخلة على هذا الحساب الآن، والجهاز الحالي معلَّم. */
+async function listDevices(env: Env, claims: { userId: string; deviceId: string }): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT device_id, label, created_at, last_used_at FROM trusted_devices
+      WHERE user_id = ? AND revoked_at IS NULL ORDER BY last_used_at DESC LIMIT 50`,
+  ).bind(claims.userId).all<{ device_id: string; label: string | null; created_at: number; last_used_at: number }>();
+  const devices = await Promise.all((results ?? []).map(async (row) => {
+    const [platform, channel] = String(row.label ?? '').split(':');
+    return {
+      ref: await deviceRef(env, row.device_id),
+      platform: platform || null,
+      channel: channel || null,
+      addedAt: row.created_at,
+      lastUsedAt: row.last_used_at,
+      current: row.device_id === claims.deviceId,
+    };
+  }));
+  return json({ devices });
+}
+
+/** يُخرج جهازًا واحدًا (ضاع أو بِيع) من هذا الحساب: جلسته تسقط فورًا، ولا إشعارات تصله. الجهاز الحالي يخرج بالخروج نفسه. */
+async function revokeDevice(request: Request, env: Env, claims: { userId: string; deviceId: string }, now: number): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const ref = typeof body?.['ref'] === 'string' ? body['ref'] : '';
+  if (!ref) return json({ error: 'bad_request' }, { status: 400 });
+  const { results } = await env.DB.prepare(
+    'SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL',
+  ).bind(claims.userId).all<{ device_id: string }>();
+  let target: string | null = null;
+  for (const row of results ?? []) if ((await deviceRef(env, row.device_id)) === ref) target = row.device_id;
+  if (!target) return json({ error: 'unknown_device' }, { status: 404 });
+  if (target === claims.deviceId) return json({ error: 'current_device' }, { status: 409 });
+  await env.DB.prepare(
+    'UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL',
+  ).bind(now, claims.userId, target).run();
+  return json({ ok: true });
 }
 
 const RETIRED_DEVICE_ROUTES = new Set(['/v1/device/request', '/v1/device/claim', '/v1/device/recover', '/v1/device/approve', '/v1/device/pending']);
@@ -742,6 +793,14 @@ export default {
       }
       if (path === '/v1/account/password' && request.method === 'POST') {
         const response = await updatePassword(request, env, claims, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/devices' && request.method === 'GET') {
+        const response = await listDevices(env, claims);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/devices/revoke' && request.method === 'POST') {
+        const response = await revokeDevice(request, env, claims, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/trust' && request.method === 'GET') {

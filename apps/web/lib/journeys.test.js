@@ -268,6 +268,35 @@ describe('real journeys against the real server', () => {
     expect(server.refused).toEqual([]);
   });
 
+  it('«my devices» lists every device on the account; removing a lost phone ends its session and its saved PIN permission', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'devices_member');
+    const phoneA = phoneApp('android-phone-a-0101');
+    const phoneB = phoneApp('android-phone-b-0202');
+    const serverId = await returnToAccount(server, phoneA, userId);
+    await returnToAccount(server, phoneB, userId);
+    // B يدخل ويحتفظ بإذن PIN (يدخل لاحقًا بلا رمز)
+    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
+    expect(await phoneB.signIn(server, serverId, userId)).toBeNull();
+
+    const listed = await phoneA.withSession(server, serverId, userId, '2468', (sync) => sync.listDevices());
+    expect(listed.devices).toHaveLength(2);
+    expect(listed.devices.filter((d) => d.current)).toHaveLength(1);
+    expect(listed.devices.every((d) => d.platform === 'android' && /^[0-9a-f]{24}$/.test(d.ref))).toBe(true);
+    expect(JSON.stringify(listed)).not.toContain('android-phone-b-0202'); // معرّف الجهاز نصف برهانه: لا يُكشف
+
+    const lost = listed.devices.find((d) => !d.current);
+    const own = listed.devices.find((d) => d.current);
+    const out = await phoneA.withSession(server, serverId, userId, '2468', async (sync) => [await sync.revokeDevice(own.ref), await sync.revokeDevice(lost.ref)]);
+    expect(out[0].data?.error).toBe('current_device');
+    expect(out[1].ok).toBe(true);
+    // B خرج: إذنه القديم لا يدخله، ويلزمه PIN من جديد
+    expect(await phoneB.signIn(server, serverId, userId)).toBe('pin_required');
+    const after = await phoneA.withSession(server, serverId, userId, '2468', (sync) => sync.listDevices());
+    expect(after.devices).toHaveLength(1);
+    expect(server.refused).toEqual([]);
+  });
+
   it('a phone from before the per-server credentials (shared credential trusted) migrates and keeps its account, even when the network drops mid-migration', async () => {
     for (const drops of [0, 1, 2]) {
       const server = await realServer();

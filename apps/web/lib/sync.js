@@ -1729,6 +1729,17 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return out;
   }
 
+  /** «أجهزتي»: الأجهزة الداخلة على الحساب الآن ({ devices: [{ ref, platform, channel, addedAt, lastUsedAt, current }] }). */
+  async function listDevices() {
+    if (localMode || !token) return { devices: [] };
+    return request('/v1/devices');
+  }
+
+  /** يُخرج جهازًا ضاع أو بِيع من الحساب؛ الجهاز الحالي يخرج بالخروج نفسه. */
+  async function revokeDevice(ref) {
+    return accountCall('/v1/devices/revoke', { ref });
+  }
+
   async function listTrust() {
     if (localMode || !token) return { trustedByMe: [], trustingMe: [] };
     return request('/v1/trust');
@@ -2117,6 +2128,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     setPassword,
     removePassword,
     listTrust,
+    listDevices,
+    revokeDevice,
     addTrustedMember,
     removeTrustedMember,
     issueTrustCode,
