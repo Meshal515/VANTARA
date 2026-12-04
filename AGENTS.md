@@ -17,6 +17,25 @@ Read this first, then only what the task needs. All original rules stay binding 
 
 Task-to-area routing: [docs/agent/ROUTING.md](docs/agent/ROUTING.md). UI tasks: [DESIGN-ROUTING.md](docs/agent/DESIGN-ROUTING.md).
 
+## System model (know this before reading code)
+- **One client, three shells.** `apps/web` is the whole app. Android wraps it in a Capacitor WebView (`android/`, native Kotlin for player, torrent, addons and the update installer); Windows in Electron (`apps/desktop`); the browser build is tracking only (no playback or reading).
+- **Every server is the same server.** A VANTARA server is the Cloudflare Worker + D1 in `services/sync-worker` (gateway `secure-index.ts` in front of legacy `index.ts`, migrations in `migrations/`). People create theirs from the app (`screens/cloudflare-wizard.js` deploys `apps/web/server-bundle/`, built by `tools/build-server-bundle.mjs`); the original server `ngm-main` is deployed by CI (`sync-worker.yml`). Target: no server is special. Remaining `ngm-main` special cases (`lib/sync.js`, `lib/session-store.js`, `app.js`, `lib/config.js`) are debt, not design.
+- **Identity is per server.** Device id `vantara.device.id` (Android: ANDROID_ID; builds other than `com.vantara.app` get a package-derived id, `SystemUiPlugin.deviceId` + `siblingSafeDeviceId`). Device credential per server `vantara.device.credential:<serverId>`; the server keeps one hash per (device, account) in `trusted_devices`. Entry: `/v1/server/prejoin` → `/v1/membership/request` → owner approves → «كنت هنا من قبل» + PIN/password. The old shared credential is migrated once (`session-store.js` freeze/rotate, `/v1/device/rotate`).
+- **Version gate.** `version-gate.ts` answers 426 to any call without `x-vantara-*` headers except the listed entry paths. Every client call to a server carries `clientVersionHeaders()` (`lib/config.js`); a test scans all `/v1/` fetches.
+- **Channels.** Push to `main` → VANTARA CI → worker deploy → Stable APK. Debug channel = pushes to `feat/addons-v7-native-manager-20261027`. Stable (`com.vantara.app`) and Debug (`com.vantara.app.debug`) share one signing key and can live on one phone.
+- **Local first.** Library, progress and latest updates live on the device (latest engine stores, `account-store.js`, `queue.js`); the server syncs. Ownership rules: `packages/domain/src/ownership.ts`. Personal servers must stay inside the Cloudflare free tier.
+
+## Root causes already found (do not rediscover)
+| Symptom | Root cause | Fixed in |
+|---|---|---|
+| «هذا الجهاز غير معتمد» on a phone with Stable and Debug | Same signing key → same ANDROID_ID → one device id, two credentials; the server keeps one per (device, account), so each app evicted the other | `SystemUiPlugin.deviceId`, `siblingSafeDeviceId` |
+| «تعذّر الوصول إلى هذا الخادم» while joining | Join screen called without version headers → 426, shown as a network error | `clientVersionHeaders` on every call; gate allows join paths |
+| Owner locked out after the per-server credential split | A server without a session record got a fresh credential instead of the trusted shared one | Atomic credential migration (`/v1/device/rotate`) |
+| Personal servers miss security fixes (open) | The bundle is deployed once at creation and never updated | In-app server update (planned) |
+| D1 reads far over the free tier | Polling and scans on hot paths | D1 read audit workflow and read-path tests |
+
+Lesson behind all of them: reproduce from the real state (server rows, device storage, both builds on one phone) before fixing; a test of an imagined state proves nothing.
+
 ## Structure you must keep
 - Giant closures are composition roots: `v35/shell.js` (mountV35), `v35/anime.js`, `v35/cinema.js`, `v35/reader.js`, `v35/downloads.js`, `lib/sync.js`. Their sections live beside them in `v35/shell/`, `v35/anime/`, `v35/cinema/`, `v35/reader/`, `v35/downloads/`, `lib/sync/` as `createX(ctx)` modules. **Edit the section module, not the closure.** New feature code goes into a section (or a new one), never into the root.
 - In a root, a block starting `// Moved to <section> (…)` plus its one-line wrappers is generated: do not hand-edit it, and keep `// ‹n› …` order markers. Tests read source text through `apps/web/test-support/feature-source.js`, which relies on that format.
