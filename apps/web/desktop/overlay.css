@@ -463,3 +463,9 @@ html.desktop-overlay .pp-room__actions { display: grid; grid-template-columns: r
 html.desktop-overlay .pp-room__btn { min-height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #fff; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; transition: background .15s ease; }
 html.desktop-overlay .pp-room__btn:hover { background: rgba(255,255,255,.11); }
 html.desktop-overlay .pp-room__btn.is-leave { color: #fca5a5; border-color: rgba(240,82,82,.35); }
+
+/* تحوّل زر التشغيل والإيقاف: الشكل ينتقل بخاصية d (Electron/Chromium)، 280ms بمنحنى ناعم */
+html.desktop-overlay .pwa-player .pp-play .pp-morph path { transition: d .28s cubic-bezier(.3, 0, .1, 1); }
+@media (prefers-reduced-motion: reduce) {
+  html.desktop-overlay .pwa-player .pp-play .pp-morph path { transition: none; }
+}

@@ -26,6 +26,18 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const svg = (body, { fill = false } = {}) =>
   `<svg viewBox="0 0 24 24" width="24" height="24" fill="${fill ? 'currentColor' : 'none'}" stroke="${fill ? 'none' : 'currentColor'}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 // نفس رسوم Glyph في Ui.kt (منسوخة من pwa/player/player.js)
+/**
+ * زر التشغيل والإيقاف يتحوّل شكلًا (طلب المالك، 4 ديسمبر 2026): المثلث نصفان يصيران عمودي الإيقاف بانتقال CSS
+ * على خاصية d، بنفس هندسة PlayPauseShape في مشغّل أندرويد ومدته (280ms). يُرسم مرة وتتبدّل حالته فقط.
+ */
+export const PLAY_MORPH = Object.freeze({
+  play: ['M8 5.5 L13.5 8.75 L13.5 15.25 L8 18.5 Z', 'M13.5 8.75 L19 12 L19 12 L13.5 15.25 Z'],
+  pause: ['M6.5 5 L10 5 L10 19 L6.5 19 Z', 'M14 5 L17.5 5 L17.5 19 L14 19 Z'],
+});
+const playMorphSvg = () =>
+  `<svg class="pp-morph" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">` +
+  `<path class="pp-morph-a" d="${PLAY_MORPH.play[0]}"/><path class="pp-morph-b" d="${PLAY_MORPH.play[1]}"/></svg>`;
+
 export const ICON = {
   back: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   play: svg('<path d="M8 5.5 19 12 8 18.5Z"/>', { fill: true }),
@@ -195,6 +207,8 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   left.append(volume, nextBtn, iconButton('episodes', 'الحلقات', () => showEpisodes()), iconButton('servers', 'السيرفرات', () => showServers()));
   const center = el('div', 'pp-group pp-center');
   const playBtn = el('button', 'pp-play'); playBtn.type = 'button'; playBtn.dataset.action = 'pause';
+  playBtn.innerHTML = playMorphSvg();
+  const morphA = playBtn.querySelector('.pp-morph-a'), morphB = playBtn.querySelector('.pp-morph-b');
   playBtn.onclick = (e) => { e.stopPropagation(); cmd('pause', !state.paused); };
   center.append(iconButton('rewind', 'رجوع 10 ثوانٍ', () => cmd('seek-by', -10000), 'pp-icon--big'), playBtn, iconButton('forward', 'تقديم 10 ثوانٍ', () => cmd('seek-by', 10000), 'pp-icon--big'));
   const right = el('div', 'pp-group');
@@ -866,7 +880,12 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
     root.dataset.tone = state.tone === 'cinema' ? 'cinema' : 'anime';
     titleEl.textContent = state.title ?? '';
     subEl.textContent = state.subtitle ?? '';
-    playBtn.innerHTML = state.paused || !state.ready ? ICON.play : ICON.pause;
+    const shape = state.paused || !state.ready ? 'play' : 'pause';
+    if (playBtn.dataset.shape !== shape) {
+      playBtn.dataset.shape = shape;
+      morphA?.setAttribute('d', PLAY_MORPH[shape][0]);
+      morphB?.setAttribute('d', PLAY_MORPH[shape][1]);
+    }
     playBtn.setAttribute('aria-label', state.paused || !state.ready ? 'تشغيل' : 'إيقاف مؤقت');
     spinner.hidden = !(state.buffering || !state.ready) || !!state.status?.error;
     root.classList.toggle('pp--loading', !state.ready);
