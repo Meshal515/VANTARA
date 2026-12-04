@@ -17,6 +17,7 @@ import { roomInitial } from '../social-kit.js';
 import { legacyUpdatesAllowed } from '../../lib/update-engine.js';
 import { playbackHealth } from '../../lib/source-report.js';
 import { sectionNavColor } from '../appearance.js';
+import { markDigestSeen, readDigest } from '../../lib/digest.js';
 
 export function createDrawerNav(ctx) {
   const { applySection, avatarNode, closeDrawer, confirmSwitchAccount, deps, drawerGroups, el, goBack, mediaUrl, mountImage, navTo, openNativeAddonSource, openProfile, openRoom, openSocial, openWork, selectSection, sheetItem, showPage, sync, syncLocalBottomNav, toast } = ctx;
@@ -27,15 +28,120 @@ export function createDrawerNav(ctx) {
   const unreadNotifications = () => sync.rows('notifications', (r) => r.user_id === ctx.me() && !r.read).length;
 
   let pendingSection = null;
+  /**
+   * صف الأقسام يُبنى مرة ويبقى: إعادة بنائه مع كل رسم للشريط كانت تمحوه وتعيده أثناء التبديل
+   * والشريط مفتوح فيبدو أنه «يختفي» (بلاغ المالك). الآن تتغير حالته فقط فتنتقل الألوان والأحجام بسلاسة.
+   */
+  let sectionsEl = null;
+  function sectionRow() {
+    if (!sectionsEl) {
+      sectionsEl = el('div', 'drawer-sections');
+      sectionsEl.setAttribute('role', 'radiogroup');
+      sectionsEl.setAttribute('aria-label', 'أقسام VANTARA');
+      for (const id of ['manga', 'anime', 'cinema']) { // ترتيب المالك: المانجا ثم الأنمي ثم السينما
+        const b = el('button', `drawer-section drawer-section--${id}`);
+        b.type = 'button';
+        b.dataset.arg = id;
+        b.dataset.short = id[0].toUpperCase();
+        b.title = { manga: 'مانجا', anime: 'أنمي', cinema: 'سينما' }[id];
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-label', b.title);
+        b.innerHTML = glyph(id, { size: 20, solid: true });
+        b.append(el('b', null, b.title));
+        b.addEventListener('animationend', () => b.classList.remove('section-pop'));
+        b.onclick = () => {
+          if (ctx.root.dataset.section === id) return;
+          pendingSection = id;
+          for (const o of sectionsEl.children) o.setAttribute('aria-checked', String(o === b));
+          b.classList.remove('section-pop');
+          void b.offsetWidth;
+          b.classList.add('section-pop');
+          selectSection(id);
+        };
+        sectionsEl.append(b);
+      }
+    }
+    for (const b of sectionsEl.children) {
+      const id = b.dataset.arg;
+      // التبديل الجاري يبقى مختارًا حتى يكتمل، فلا يرجع التحديد للقسم القديم لحظة
+      b.setAttribute('aria-checked', String((pendingSection ?? ctx.root.dataset.section) === id));
+      // لون كل خانة = لون قسمها كما اختاره المستخدم في المظهر
+      b.style.setProperty('--tone', sectionNavColor(id));
+    }
+    if (pendingSection === ctx.root.dataset.section) pendingSection = null;
+    return sectionsEl;
+  }
+
+  // ── «الموجز»: الجديد مما في مفضلتك ومكتبتك منذ آخر فتح (lib/digest.js، محلي بلا خادم) ──
+  let digestCount = 0;
+  let digestRead = null;
+  const digestFavorites = () => {
+    const out = new Map();
+    for (const r of sync.rows('collections', (x) => x.user_id === ctx.me() && x.kind === 'favorite' && x.member)) out.set(r.series_ref, { ref: r.series_ref, title: r.series_title ?? null, cover: r.cover_url ?? null });
+    for (const r of ctx.libraryRows?.() ?? []) if (!out.has(r.series_ref)) out.set(r.series_ref, { ref: r.series_ref, title: r.series_title ?? null, cover: r.cover_url ?? null });
+    return [...out.values()];
+  };
+  async function loadDigest() {
+    const store = ctx.latestStore;
+    if (!store) return { since: 0, items: [] };
+    try { return await readDigest({ store, favorites: digestFavorites() }); } catch { return { since: 0, items: [] }; }
+  }
+  function paintDigestBadge(b) {
+    b.querySelector('.badge')?.remove();
+    if (digestCount) b.append(el('span', 'badge', digestCount > 99 ? '99+' : String(digestCount)));
+  }
+  // العدد يُقرأ في الخلفية ويُرسم على الزر وحده، بلا إعادة بناء الشريط
+  function refreshDigestCount() {
+    if (digestRead) return;
+    digestRead = loadDigest().then(({ items }) => {
+      digestCount = items.length;
+      ctx.q('drawerContent')?.querySelectorAll('.drawer-item[data-key="digest"]').forEach(paintDigestBadge);
+    }).finally(() => { setTimeout(() => { digestRead = null; }, 30_000); });
+  }
+  const unitWord = (item) => {
+    const plural = item.count > 1;
+    if (item.section === 'manga') return plural ? 'فصول جديدة' : 'فصل جديد';
+    return plural ? 'حلقات جديدة' : 'حلقة جديدة';
+  };
+  const digestLine = (item) => {
+    const season = item.season != null && item.section !== 'manga' ? `الموسم ${item.season} · ` : '';
+    const range = item.count > 1 && item.from != null && item.to != null && item.from !== item.to ? `${item.from}–${item.to}` : String(item.to ?? '');
+    return `${season}${item.count > 1 ? `${item.count} ${unitWord(item)}` : unitWord(item)}${range ? ` · ${range}` : ''}`;
+  };
+  async function openDigest() {
+    const { items } = await loadDigest();
+    ctx.openSheet((body) => {
+      body.append(el('h2', 'digest-title', 'الموجز'), el('p', 'digest-sub', items.length ? 'الجديد في مفضلتك ومكتبتك منذ آخر مرة' : 'لا جديد في مفضلتك ومكتبتك منذ آخر مرة'));
+      if (!items.length) return;
+      const list = el('div', 'digest-list');
+      for (const item of items) {
+        const row = el('button', 'digest-row');
+        row.type = 'button';
+        const art = el('span', 'digest-cover');
+        if (item.cover) { const img = new Image(); img.alt = ''; img.loading = 'lazy'; img.src = item.cover; art.append(img); }
+        const text = el('span', 'digest-text');
+        text.append(el('strong', null, item.title ?? item.ref), el('small', null, digestLine(item)));
+        row.append(art, text);
+        row.onclick = () => { ctx.closeSheet(); void openWork(ctx.workFromRef(item.ref, item.title, item.cover)); };
+        list.append(row);
+      }
+      body.append(list);
+    });
+    if (ctx.latestStore) await markDigestSeen(ctx.latestStore).catch(() => {});
+    digestCount = 0;
+    ctx.q('drawerContent')?.querySelectorAll('.drawer-item[data-key="digest"]').forEach(paintDigestBadge);
+  }
+
   function buildDrawer() {
     const scroll = ctx.q('drawerContent');
     const scrollTop = scroll.scrollTop;
     const profile = sync.rows('profiles', (p) => p.user_id === ctx.me())[0];
     const who = ctx.q('drawerMe');
     const name = profile?.display_name || sync.user?.displayName || sync.user?.username || 'حسابي';
+    // أسفل الشريط: اسمك وصورتك، وتحته «الملف الشخصي» (قرار المالك: أوضح وأرتب من كلمة «حسابي»)
     const texts = el('div');
-    texts.append(el('strong', null, 'حسابي'), el('small', null, 'ملفّك الشخصي'));
-    who.replaceChildren(avatarNode({ avatarKey: profile?.avatar_key ?? sync.user?.avatarKey, displayName: name }, 36), texts);
+    texts.append(el('strong', null, name), el('small', null, 'الملف الشخصي'));
+    who.replaceChildren(avatarNode({ avatarKey: profile?.avatar_key ?? sync.user?.avatarKey, displayName: name }, 40), texts);
     who.setAttribute('aria-label', `ملفّك: ${name}`);
     ctx.q('drawerVersion').textContent = deps.version ? `VANTARA ${deps.version}` : 'VANTARA';
 
@@ -47,33 +153,7 @@ export function createDrawerNav(ctx) {
       : drawerGroups;
     syncLocalBottomNav(profile, name);
     // الأقسام الثلاثة في رأس القائمة: التبديل من حيث تتنقّل، لا من الشعار وحده
-    const sections = el('div', 'drawer-sections');
-    sections.setAttribute('role', 'radiogroup');
-    sections.setAttribute('aria-label', 'أقسام VANTARA');
-    for (const id of ['anime', 'manga', 'cinema']) {
-      const b = el('button', `drawer-section drawer-section--${id}`);
-      b.type = 'button';
-      b.dataset.arg = id;
-      b.dataset.short = id[0].toUpperCase();
-      b.title = { manga: 'مانجا', anime: 'أنمي', cinema: 'سينما' }[id];
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(ctx.root.dataset.section === id));
-      // لون كل خانة = لون قسمها كما اختاره المستخدم في المظهر (أنمي أحمر؟ خانته حمراء)
-      b.style.setProperty('--tone', sectionNavColor(id));
-      b.setAttribute('aria-label', b.title);
-      b.innerHTML = glyph(id, { size: 20, solid: true });
-      b.append(el('b', null, b.title));
-      if (pendingSection === id && ctx.root.dataset.section === id) {
-        b.classList.add('section-pop');
-        pendingSection = null;
-      }
-      b.onclick = () => {
-        if (ctx.root.dataset.section === id) return;
-        pendingSection = id;
-        selectSection(id);
-      };
-      sections.append(b);
-    }
+    const sections = sectionRow();
     const laterLabel = (ctx.root.dataset.section ?? 'manga') === 'manga' ? 'أقرأ لاحقًا' : 'شاهد لاحقًا';
     const renderedGroups = groups.map(([label, items]) => {
         const g = el('div', 'drawer-group');
@@ -99,6 +179,8 @@ export function createDrawerNav(ctx) {
           }
           b.title = b.textContent;
           if (key === 'notifications' && unread) b.append(el('span', 'badge', unread > 99 ? '99+' : String(unread)));
+          b.dataset.key = key;
+          if (key === 'digest') paintDigestBadge(b);
           if (key === here) {
             b.classList.add('active');
             b.setAttribute('aria-current', 'page');
@@ -114,8 +196,14 @@ export function createDrawerNav(ctx) {
       footer.lastElementChild?.remove();
       ctx.q('drawerFooter').replaceChildren(footer);
     }
-    scroll.replaceChildren(sections, ...renderedGroups);
+    // صف الأقسام يبقى في مكانه؛ ما بعده وحده يُستبدل
+    if (scroll.firstElementChild !== sections) scroll.replaceChildren(sections, ...renderedGroups);
+    else {
+      while (sections.nextSibling) sections.nextSibling.remove();
+      scroll.append(...renderedGroups);
+    }
     scroll.scrollTop = scrollTop;
+    refreshDigestCount();
   }
 
   // ‹2› stateful statements in between stay in shell.js
@@ -138,6 +226,7 @@ export function createDrawerNav(ctx) {
     }
     if (key === 'downloads') return void ctx.downloadsUI.open();
     if (key === 'insights') return showPage('insights');
+    if (key === 'digest') return void openDigest();
     if (key === 'addons') return void openAddons();
     if (key === 'switchAccount') return confirmSwitchAccount();
     if (key === 'notifications') return openSocial('notifications');

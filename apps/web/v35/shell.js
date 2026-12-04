@@ -160,8 +160,9 @@ const CHAPTER_BATCH = 60;
 
 const drawerGroups = [
   ['', [['الرئيسية', 'home', 'home'], ['مكتبتي', 'library', 'library'], ['اكتشف', 'discover', 'compass'], ['التحميلات', 'downloads', 'downloads']]],
-  ['الاجتماع', [['الأصدقاء', 'friends', 'users'], ['المجلس', 'majlisFeed', 'activity'], ['الإشعارات', 'notifications', 'bell'], ['التوصيات', 'recommendations', 'spark']]],
-  ['قوائمي', [['المفضلة', 'favorites', 'heart'], ['أقرأ لاحقًا', 'later', 'clock'], ['آخر المشاهدات', 'history', 'history'], ['إحصائيات المتابعة', 'insights', 'chart']]],
+  // قرار المالك (4 ديسمبر 2026): الإشعارات والتوصيات و«شاهد لاحقًا» شيلت من الشريط الجانبي (الإشعارات من الجرس في الرأس)
+  ['الاجتماع', [['الأصدقاء', 'friends', 'users'], ['المجلس', 'majlisFeed', 'activity']]],
+  ['قوائمي', [['الموجز', 'digest', 'spark'], ['المفضلة', 'favorites', 'heart'], ['آخر المشاهدات', 'history', 'history'], ['إحصائيات المتابعة', 'insights', 'chart']]],
   ['', [['الإضافات', 'addons', 'puzzle'], ['الإعدادات', 'settings', 'settings'], ['تبديل الحساب', 'switchAccount', 'switchUser']]],
 ];
 
@@ -2151,18 +2152,19 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // ‹5› shell/updates.js: declarations that were here moved with the section above
   const searches = recentStore(updatesSection().SEARCHES_KEY);
   // ‹6› shell/updates.js: declarations that were here moved with the section above
-  function openSearch() {
+  // focus: false من زر «بحث» في الشريط السفلي: لا تفتح لوحة المفاتيح تلقائيًا (قرار المالك)؛ زر البحث في الرأس يكتب فورًا
+  function openSearch({ focus = true } = {}) {
     // توحيد المحتوى: بحث واحد في الأنواع الثلاثة (unified-search.js)
-    if (root.dataset.content === 'unified') return unifiedSearch.open();
+    if (root.dataset.content === 'unified') return unifiedSearch.open('', { focus });
     if (root.dataset.section === 'anime' || root.dataset.section === 'cinema') {
       const host = root.dataset.section === 'anime' ? 'animeDiscover' : 'cinemaDiscover';
       showPage('discover');
-      setTimeout(() => q(host)?.querySelector('input')?.focus(), 60);
+      if (focus) setTimeout(() => q(host)?.querySelector('input')?.focus(), 60);
       return;
     }
     showPage('search');
     if (!q('searchInput').value.trim()) showSearchIdle(true);
-    setTimeout(() => q('searchInput')?.focus(), 60);
+    if (focus) setTimeout(() => q('searchInput')?.focus(), 60);
   }
   function clearSearch() {
     q('searchInput').value = '';
@@ -2329,6 +2331,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get sheetItem() { return sheetItem; },
       get applySection() { return applySection; },
       get openWork() { return openWork; },
+      get workFromRef() { return workFromRef; },
+      get libraryRows() { return libraryRows; },
+      get latestStore() { return latestDebugStore; },
       get anime() { return anime; },
       get cinema() { return cinema; },
       get toast() { return toast; },
@@ -2786,7 +2791,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
   }
   function syncLocalBottomNav(profile = null, name = '') {
-    const btn = q('bottomNav')?.querySelector?.('[data-arg="profile"]');
+    const btn = q('bottomNav')?.querySelector?.('[data-arg="settings"]');
     if (!btn) return;
     const prof = profile ?? sync.rows('profiles', (p) => p.user_id === me())[0];
     const displayName = name || prof?.display_name || sync.user?.displayName || 'حسابي';
@@ -2818,7 +2823,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
   }
   function navTo(id) {
-    if (id === 'search') return openSearch();
+    if (id === 'search') return openSearch({ focus: false });
     if (id === 'profile') return openProfile(me());
     if (sync.localMode && (id === 'majlis' || id === 'friends' || id === 'notifications')) {
       return openProfile(me());

@@ -220,14 +220,14 @@ export const SHELL_HTML = `<div class="app">
     <div class="dock-group" role="radiogroup" aria-label="أقسام VANTARA" aria-owns="secOpt-manga secOpt-anime secOpt-cinema"></div>
     <div class="dock-cap dock-cap--nav">
       <div class="cap-body"><span class="cap-ind" aria-hidden="true"></span>${navItem('home', 'home', 'الرئيسية')}${navItem('search', 'search', 'بحث')}</div>
-      ${dockOption('anime', 'أنمي')}
-    </div>
-    <div class="dock-cap dock-cap--switch">
-      <button class="dock-switch" id="sectionSwitch" type="button" data-act="toggleSections" aria-expanded="false" aria-label="بدّل القسم"><span class="dock-section-glyphs">${['anime','manga','cinema'].map(id => `<span class="dock-section-icon" data-arg="${id}" hidden>${glyph(id, { size: 28, solid: true })}</span>`).join('')}</span><span class="dock-section-lines"><span class="dock-sq" data-arg="anime"></span><span class="dock-sq" data-arg="manga"></span><span class="dock-sq" data-arg="cinema"></span></span></button>
       ${dockOption('manga', 'مانجا')}
     </div>
+    <div class="dock-cap dock-cap--switch">
+      <button class="dock-switch" id="sectionSwitch" type="button" data-act="toggleSections" aria-expanded="false" aria-label="بدّل القسم"><span class="dock-section-glyphs">${['manga','anime','cinema'].map(id => `<span class="dock-section-icon" data-arg="${id}" hidden>${glyph(id, { size: 28, solid: true })}</span>`).join('')}</span><span class="dock-section-lines"><span class="dock-sq" data-arg="manga"></span><span class="dock-sq" data-arg="anime"></span><span class="dock-sq" data-arg="cinema"></span></span></button>
+      ${dockOption('anime', 'أنمي')}
+    </div>
     <div class="dock-cap dock-cap--nav">
-      <div class="cap-body"><span class="cap-ind" aria-hidden="true"></span>${navItem('library', 'library', 'مكتبتي')}${navItem('profile', 'user', 'حسابي')}</div>
+      <div class="cap-body"><span class="cap-ind" aria-hidden="true"></span>${navItem('library', 'library', 'مكتبتي')}${navItem('settings', 'user', 'حسابي')}</div>
       ${dockOption('cinema', 'سينما')}
     </div>
   </nav>
@@ -361,7 +361,7 @@ c413 0 413 0 538 32 69 17 157 46 195 63 39 18 101 45 138 61 89 37 249 142
     <div class="drawer-footer" id="drawerFooter"></div>
     <div class="drawer-head">
       <button class="drawer-me" type="button" id="drawerMe" data-act="drawerNavigate" data-arg="profile"></button>
-      ${iconButton('user', 'تبديل الحساب', { act: 'drawerNavigate', arg: 'switchAccount', cls: 'icon-btn drawer-account-switch' })}
+      ${iconButton('switchUser', 'تبديل الحساب', { act: 'drawerNavigate', arg: 'switchAccount', cls: 'icon-btn drawer-account-switch' })}
     </div>
     <div class="drawer-version" id="drawerVersion">VANTARA</div>
   </aside>

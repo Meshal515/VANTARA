@@ -191,8 +191,8 @@
     transition: none;
     overflow: hidden;
     border-inline-start: 0;
-    border-left: 1px solid #171717;
-    background: #0a0a0a;
+    border-left: 0;
+    background: #000;
     padding: 18px 12px 16px;
   }
   .v35 .drawer-brand {
@@ -349,9 +349,11 @@
   .v35 .drawer-item > span:not(.badge):not(.drawer-room-pic) {
     transition: opacity var(--dur) var(--ease);
   }
-  .v35 .drawer-item:hover {
-    background: var(--surface-1);
-    color: var(--text-1);
+  @media (hover: hover) and (pointer: fine) {
+    .v35 .drawer-item:hover {
+      background: var(--surface-1);
+      color: var(--text-1);
+    }
   }
   .v35 .drawer-item.active {
     background: var(--surface-1);

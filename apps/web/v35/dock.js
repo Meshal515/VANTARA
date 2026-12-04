@@ -693,7 +693,9 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     return (r.left - b.left + r.width / 2) / k + inkOffset(nav)[0];
   };
   /** مجال المؤشر: الشريط كله في التوحيد، وإلا كبسولة الوجهة. */
-  const zoneOf = (page) => (unified() ? bar : capOf(page));
+  // الشريط المعتمد (brand-dock): تحديد واحد على مستوى الشريط كله ينزلق بنابض بين الخانات الأربع ويُسحب بالإصبع
+  const barZone = () => brandDock || unified();
+  const zoneOf = (page) => (barZone() ? bar : capOf(page));
   const centerIn = (zone, nav) => (zone === bar ? barCenter(nav) : slotCenter(nav));
   const slotsIn = (zone) => (zone === bar ? navs : [...zone.querySelectorAll('.nav')]);
   const IND = 40;
@@ -774,7 +776,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       activePage = nav ? page : null;
       return lens.activate(page);
     }
-    if (unified() && barInd) {
+    if (barZone() && barInd) {
       activePage = nav ? page : null;
       for (const c of caps) {
         haltInd(c);
@@ -835,6 +837,8 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       s.classList.toggle('current', s.dataset.arg === section);
       if (brandDock) s.style.setProperty('--tone', sectionNavColor(s.dataset.arg));
     }
+    // التحديد يأخذ طبقة خفيفة من لون القسم الحالي (قرار المالك)
+    if (brandDock) bar.style.setProperty('--sel-tone', sectionNavColor(section));
     for (const icon of sectionIcons) {
       icon.hidden = icon.dataset.arg !== section;
       icon.style.setProperty('--tone', sectionNavColor(icon.dataset.arg));
@@ -848,7 +852,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     const out = new Map();
     for (const o of opts) {
       if (brandDock) {
-        const order = ['anime', 'manga', 'cinema'].indexOf(o.dataset.arg);
+        const order = ['manga', 'anime', 'cinema'].indexOf(o.dataset.arg);
         const p = clamp((e - order * .095) / (1 - order * .095));
         out.set(o, { opacity: p.toFixed(3), transform: `translateY(${(6 * (1-p)).toFixed(2)}px) scale(${(.9+.1*p).toFixed(4)})` });
         continue;
