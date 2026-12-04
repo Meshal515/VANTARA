@@ -321,6 +321,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
   const mount = (id) => {
     const v = viewOf(id);
     v.classList.remove('layer-standby');
+    v.removeAttribute('aria-hidden');
     v.hidden = false;
     if (!dimOf(v)) {
       const dim = document.createElement('div');
@@ -380,7 +381,7 @@ return (header ? r.bottom : r.top) - h.top;
   const dropStandby = () => {
     if (!standby) return;
     standby = false;
-    for (const v of Object.values(views)) v.classList.remove('layer-standby');
+    for (const v of Object.values(views)) { v.classList.remove('layer-standby'); v.removeAttribute('aria-hidden'); }
     if (!cover) host.classList.remove('layer-ready');
   };
 
@@ -389,6 +390,7 @@ return (header ? r.bottom : r.top) - h.top;
     for (const [id, v] of Object.entries(views)) {
       v.hidden = id !== shown;
       v.classList.remove('layer-standby');
+      v.removeAttribute('aria-hidden'); // النائم يخفيه content-visibility عن شجرة الوصول
       v.scrollTop = 0;
       v.style.transform = '';
       v.style.zIndex = '';
@@ -487,6 +489,8 @@ return (header ? r.bottom : r.top) - h.top;
       for (const [id, v] of Object.entries(views)) {
         if (id === section) continue;
         v.classList.add('layer-standby');
+        // المجهّز شفاف لا مخفي (core.css: لا خاصية موروثة تنقلب عند الدخول): قارئ الشاشة لا يصله
+        v.setAttribute('aria-hidden', 'true');
       }
     },
     /** لم يُختر شيء: أعِد الأقسام المجهّزة لنومها. */

@@ -260,7 +260,6 @@ html,
   height: 100vh;
   overflow: hidden;
   background: var(--bg);
-  pointer-events: none;
   contain: layout paint;
   will-change: transform;
 }
@@ -1134,6 +1133,17 @@ html[data-motion='off'] .v35 .dock {
 }
 
 /* ── طبقات الأقسام أثناء الانتقال (dock.js: createLayers) ── */
+/* M01 (نظام الحركة): --layer-top يُكتب على #home عند بدء الحركة ويُمحى عند نهايتها. خاصية مخصصة عادية تُورَّث
+ * لكل عنصر تحته، فكانت كتابتها ومحوها تعيدان حساب أسلوب الرئيسية كلها (1336 و1376 عنصرًا، 49–53ms بمعالج ×4).
+ * مسجّلة غير موروثة، والأقسام وحدها تأخذها صراحة من #home. */
+@property --layer-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.v35 #home > .home-view {
+  --layer-top: inherit;
+}
 .v35 #home.layering {
   position: relative;
   overflow-x: clip;
@@ -1150,7 +1160,6 @@ html[data-motion='off'] .v35 .dock {
   overflow: hidden; /* طبقة بحجم الشاشة: صورة صغيرة يحرّكها المركّب بلا إعادة رسم */
   contain: layout paint;
   background: var(--bg);
-  pointer-events: none;
   will-change: transform;
   backface-visibility: hidden;
 }
@@ -1191,12 +1200,27 @@ html[data-motion='off'] .v35 .dock {
   top: 0;
   padding-top: var(--layer-top, 0px);
   box-sizing: border-box;
-  visibility: hidden;
-  pointer-events: none;
+  /* لا visibility ولا pointer-events هنا: كلتاهما موروثة، ورفعها عن القسم الداخل عند بدء الحركة كان يعيد
+   * حساب أسلوب كل عنصر فيه (57ms بمعالج ×4؛ بعد الإصلاح 17ms). المجهّز يختفي بالشفافية (غير موروثة) ودرع
+   * يمسك اللمس، والنائم يكفيه content-visibility:hidden (لا رسم ولا لمس ولا تركيز ولا شجرة وصول). */
+  opacity: 0;
   transform: translate3d(-100%, 0, 0);
   /* بارتفاع الشاشة: محتواها مخطَّط كاملًا لكنه لا يمدّ تمرير الصفحة الظاهرة (كان المانجا يتمرر 2887 بدل 881) */
   max-height: 100vh;
   overflow: hidden;
+}
+.v35 #home > .home-view.layer-standby::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2147483647;
+}
+/* بالفأرة ولوحة المفاتيح (ويندوز والمتصفح): Tab لا يدخل قسمًا مجهّزًا خارج الشاشة. هناك المعالج سريع، والجوال
+ * (بلا Tab) يبقى على المسار الأسرع. */
+@media (hover: hover) and (pointer: fine) {
+  .v35 #home > .home-view.layer-standby {
+    visibility: hidden;
+  }
 }
 .v35 .layer-dim {
   position: absolute;
@@ -3811,7 +3835,18 @@ html[data-motion='off'] .v35 .dock-scrim {
   display: block;
   position: fixed;
   z-index: 5;
-  pointer-events: none;
+}
+/* M01/M04 (نظام الحركة): لا لمس لما يتحرك، بدرع فوقه لا بـpointer-events:none. تلك خاصية موروثة: وضعها
+ * ورفعها كانا يعيدان حساب أسلوب كل عنصر في القسم أو الصفحة عند بدء الحركة ونهايتها (33–63ms لقسم واحد
+ * بمعالج ×4، مقابل 1ms للدرع). الدرع يمسك اللمسة في مساحة الطبقة نفسها، فلا يصل شيء لمحتواها. */
+.v35 .page.page-out::after,
+.v35 .page.page-leaving::after,
+.v35 .page.section-page-layer::after,
+.v35 #home.layering > .home-view:not([hidden])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2147483647;
 }
 /* الداخلة فوق الخارجة طوال التلاشي (الخارجة خلفها) */
 .v35 .page.page-in {

@@ -104,6 +104,23 @@ describe('layer model', () => {
     expect(document.getElementById('home').classList.contains('layering')).toBe(false);
   });
 
+  it('a prepared section is transparent, not hidden, so screen readers are told to skip it until it is shown', () => {
+    const host = document.getElementById('home'), v = views();
+    const layers = createLayers({ views: v, host, current: 'manga' });
+    layers.prepare();
+    expect(v.anime.getAttribute('aria-hidden')).toBe('true');
+    expect(v.cinema.getAttribute('aria-hidden')).toBe('true');
+    expect(v.manga.hasAttribute('aria-hidden')).toBe(false);
+    layers.go('anime');
+    expect(v.anime.hasAttribute('aria-hidden')).toBe(false);
+    tick(600);
+    expect(layers.section).toBe('anime');
+    for (const id of ['manga', 'anime', 'cinema']) expect(v[id].hasAttribute('aria-hidden')).toBe(false);
+    layers.prepare();
+    layers.unprepare();
+    for (const id of ['manga', 'anime', 'cinema']) expect(v[id].hasAttribute('aria-hidden')).toBe(false);
+  });
+
   it('fixed cinema header does not leak a 440px page scroll into --layer-top', () => {
     const host = document.getElementById('home'), v = views();
     const header = document.createElement('header');

@@ -11,11 +11,14 @@ const block = (selector) => {
 };
 
 describe('sections on the home page sleep with their layout, never thrown away', () => {
-  it('a hidden section stays laid out (display:block), asleep (content-visibility:hidden), invisible and untouchable', () => {
+  it('a hidden section stays laid out (display:block), asleep (content-visibility:hidden), transparent and shielded, with no inherited property to flip', () => {
     expect(block('.v35 #home > .home-view[hidden]')).toMatch(/display:\s*block\s*!important/);
     expect(block('.v35 #home > .home-view[hidden]:not(.layer-standby)')).toMatch(/content-visibility:\s*hidden/);
     const geometry = block('.v35 #home > .home-view[hidden]');
-    for (const rule of [/position:\s*absolute/, /visibility:\s*hidden/, /pointer-events:\s*none/, /max-height:\s*100vh/, /overflow:\s*hidden/]) expect(geometry).toMatch(rule);
+    for (const rule of [/position:\s*absolute/, /opacity:\s*0/, /max-height:\s*100vh/, /overflow:\s*hidden/]) expect(geometry).toMatch(rule);
+    // لا خاصية موروثة تنقلب عند دخول القسم: visibility وpointer-events كانتا تعيدان حساب كل عنصر فيه
+    expect(geometry).not.toMatch(/visibility\s*:|pointer-events\s*:/);
+    expect(block('.v35 #home > .home-view.layer-standby::after')).toMatch(/inset:\s*0/);
   });
   it('asleep and standby share one geometry, so preparing a section does not re-lay it out', () => {
     // قاعدة واحدة تجمع الحالتين (لا نسختان قد تفترقان)
