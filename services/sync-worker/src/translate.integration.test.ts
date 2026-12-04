@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handleTranslateCached, handleTranslatePage, SYSTEM_PROMPT, weekOf } from './translate.ts';
+import { handleTranslateCached, handleTranslatePage, SYSTEM_PROMPT, weekOf, translationAllowed } from './translate.ts';
 import { sqliteEnv } from './test-d1.ts';
 
 const A = '9e4b51d9-4ca0-4da2-9b1f-2205e67134ed';
@@ -72,6 +72,17 @@ const firstPage = {
   characters: [{ name: 'Jinwoo', arabic: 'جينوو', gender: 'male' }],
   summary: 'جينوو يواجه الوحش بثقة جديدة.',
 };
+
+describe('translation access suspension', () => {
+  it('denies all users by default, including an explicit allowlist, before querying D1', async () => {
+    const { env } = testEnv({ TRANSLATE_USERS: A });
+    const noQueries = { ...env, DB: { ...env.DB, prepare: () => { throw new Error('disabled access must not query D1'); } } };
+    expect(await translationAllowed(noQueries, A)).toBe(false);
+    expect(await translationAllowed({ ...noQueries, TRANSLATION_ENABLED: '0' }, A)).toBe(false);
+    expect(await translationAllowed({ ...noQueries, TRANSLATION_ENABLED: '1', TRANSLATE_USERS: '' }, A)).toBe(false);
+    expect(await translationAllowed({ ...noQueries, TRANSLATION_ENABLED: '1' }, A)).toBe(true);
+  });
+});
 
 describe('translation engine (server)', () => {
   it('translates once with GPT-6 Luna: team prompt first (cached prefix), image at original detail, strict schema', async () => {
