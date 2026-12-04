@@ -148,6 +148,7 @@ export async function dockSelectorProof(evaluate) {
     const sw = bar?.querySelector('#sectionSwitch');
     const nav = bar?.querySelector('.nav[data-page="home"]');
     const ind = bar?.querySelector(':scope > .dock-ind');
+    const homeBody = nav?.closest('.cap-body');
     const manga = bar?.querySelector('#secOpt-manga');
     const anime = bar?.querySelector('#secOpt-anime');
     if (!sw || !nav || !ind || !manga || !anime) throw new Error('Brand dock not mounted');
@@ -158,7 +159,8 @@ export async function dockSelectorProof(evaluate) {
       while (performance.now() - start < ms) {
         const t = await raf(), s = getComputedStyle(ind), p = getComputedStyle(ind, '::before');
         samples.push({ t: Math.round(t - start), ink: s.visibility === 'visible' ? Number(s.opacity) * Number(p.opacity) : 0,
-          dx: Math.abs(center(ind) - center(nav)), label: Number(getComputedStyle(label).opacity) });
+          dx: Math.abs(center(ind) - center(nav)), nav: Number(getComputedStyle(homeBody).opacity),
+          label: Number(getComputedStyle(label).opacity) });
       }
       return samples;
     };
@@ -176,6 +178,7 @@ export async function dockSelectorProof(evaluate) {
       throw new Error('Selector snaps between transparent and opaque');
     }
     if (!mixed(entering, 'label') || !mixed(leaving, 'label')) throw new Error('Section text snaps');
+    if ([...first, ...entering, ...leaving].some(s => s.nav > .2 && s.label > .2)) throw new Error('Section labels visibly overlap old navigation');
     const misplaced = leaving.filter(s => s.ink > .30 && s.dx > 5);
     if (misplaced.length || leaving.at(-1).ink < .95 || leaving.at(-1).dx > 4) {
       throw new Error('Visible selector is not aligned with Home: ' + JSON.stringify({ misplaced, last: leaving.at(-1) }));
@@ -184,5 +187,37 @@ export async function dockSelectorProof(evaluate) {
       ...leaving.slice(1).map((s, i) => s.t - leaving[i].t)].sort((a,b) => a-b);
     return { openingFrames: entering.length, closingFrames: leaving.length,
       frameP95Ms: gaps[Math.floor(gaps.length * .95)], maxFrameGapMs: gaps.at(-1), finalErrorPx: leaving.at(-1).dx };
+  })()`);
+}
+
+/** Keep the layout stable while only the painted dock and labels animate. */
+export async function dockCompactProof(evaluate) {
+  return evaluate(`(async () => {
+    const bar = document.querySelector('#bottomNav.brand-dock');
+    const label = bar?.querySelector('.nav[data-page="home"] .nav-label');
+    const home = document.querySelector('#mangaHome:not([hidden])');
+    if (!bar || !label || !home) throw new Error('Compact dock scene not mounted');
+    const spacer = document.createElement('div');
+    spacer.style.height = '1800px';
+    home.append(spacer);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const read = () => ({ y: bar.getBoundingClientRect().bottom, h: bar.offsetHeight,
+      scale: new DOMMatrixReadOnly(getComputedStyle(bar, '::before').transform).m22,
+      label: Number(getComputedStyle(label).opacity) });
+    try {
+      scrollTo(0, 0);
+      await sleep(800);
+      const full = read();
+      scrollTo(0, 320);
+      await sleep(435);
+      const compact = read();
+      scrollTo(0, 0);
+      await sleep(435);
+      const back = read();
+      if (full.h !== compact.h || Math.abs(full.y - compact.y) > 1 || compact.scale > .77 || compact.label > .1 ||
+          back.scale < .98 || back.label < .8) throw new Error('Dock compact reflows or leaves labels in the wrong state: ' +
+        JSON.stringify({ full, compact, back }));
+      return { full, compact, back };
+    } finally { spacer.remove(); scrollTo(0, 0); }
   })()`);
 }

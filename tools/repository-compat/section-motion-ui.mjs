@@ -24,10 +24,11 @@ await page.waitForSelector('#home.active');
   if(!warm.laidOut)throw new Error('Standby sections are not laid out: '+JSON.stringify(warm));
   if(warm.scroll>before+1)throw new Error('Standby sections lengthen the page scroll: '+JSON.stringify({before,...warm}));
 }
-const {sectionMotionProof,dockSelectorProof}=await import('./section-motion-proof.mjs');
+const {sectionMotionProof,dockSelectorProof,dockCompactProof}=await import('./section-motion-proof.mjs');
 try {
   const selector=await dockSelectorProof(expr=>page.evaluate(expr));
-  await writeFile(out+'/dock-selector.json',JSON.stringify(selector,null,2));
+  const compact=await dockCompactProof(expr=>page.evaluate(expr));
+  await writeFile(out+'/dock-selector.json',JSON.stringify({selector,compact},null,2));
   console.log('Dock selector:',JSON.stringify(selector));
   const proof=await sectionMotionProof(expr=>page.evaluate(expr),name=>page.screenshot({path:out+'/'+name+'.png'}));
   await writeFile(out+'/proof.json',JSON.stringify(proof,null,2));

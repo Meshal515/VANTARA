@@ -9,7 +9,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { dockSelectorProof } from '../repository-compat/section-motion-proof.mjs';
+import { dockSelectorProof, dockCompactProof } from '../repository-compat/section-motion-proof.mjs';
 
 const PKG = 'com.vantara.app.debug';
 const OUT = process.env.APK_JOURNEYS_OUT || 'apk-journeys-evidence';
@@ -124,7 +124,8 @@ await journey('محدد الأقسام: أنمي إلى مانجا بلا اخت
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const proof = await dockSelectorProof(expr => page.evaluate(expr));
   await page.screenshot({ path: join(OUT, 'dock-after-section-switch.png') });
-  return proof;
+  const compact = await dockCompactProof(expr => page.evaluate(expr));
+  return { ...proof, compact };
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
