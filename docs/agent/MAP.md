@@ -99,7 +99,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `PlaybackWork.kt` ~10L — exports: PlaybackWork
 - `PlayerActivity.kt` ~3.0kL — exports: PlayerActivity
 - `RouteGroups.kt` ~30L — exports: RouteGroups
-- `SeekArrows.kt` ~40L — exports: SeekArrows
 - `SeekGuardPlayer.kt` ~20L — exports: SeekGuardPlayer
 - `SeekPreview.kt` ~400L — exports: SeekPreview
 - `SeekRecovery.kt` ~30L — exports: SeekRecovery
@@ -111,7 +110,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `SubtitleLabels.kt` ~40L — exports: SubtitleLabels
 - `SubtitleText.kt` ~150L — exports: TimedCue, SubtitleText
 - `TimeBar.kt` ~90L — exports: TimeBar
-- `Ui.kt` ~700L — exports: Tone, Glyph, VSheet, StatusDot, SeedMeter, Glass, GlassDrawable, GlassRim
+- `Ui.kt` ~750L — exports: Tone, Glyph, VSheet, StatusDot, SeedMeter, Glass, GlassDrawable, GlassRim +1
 
 ## android/app/src/main/kotlin/com/vantara/anime/player/together/
 - `LobbyDim.kt` ~20L — exports: LobbyDim

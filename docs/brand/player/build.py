@@ -20,7 +20,7 @@ def ic(k, size=22, cls=''):
 
 
 # سهما التقديم والرجوع: الاتجاه «ب» (icons/seek.json) كما اعتمده المالك في لقطات المشغّل (4 ديسمبر): رأس الرجوع يسار ورأس التقديم يمين،
-# والرقم داخل الحلقة. نفس رسمة المشغّل الأصلي (SeekArrows.kt)
+# والرقم داخل الحلقة. نفس رسمة المشغّل الأصلي (Ui.kt: SeekArrows)
 SEEK = json.loads((HERE.parent / 'icons' / 'seek.json').read_text())['b']
 SEEK_ICON = {'seekback': (SEEK['back'], 13.0), 'seekfwd': (SEEK['fwd'], 11.0)}
 
