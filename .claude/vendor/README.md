@@ -1,11 +1,5 @@
-# Original third-party skills for VANTARA
+# Vendored sources for the external skills VANTARA keeps
 
-Installed 328 original SKILL.md packages from 20 pinned repositories.
+Only the sources of the external skills kept under `.claude/skills/ext-*` (design, backend, performance; owner decision 4 Dec 2026) remain here, with each upstream repository's LICENSE/NOTICE files. Each `ext-*/SKILL.md` names its source path below.
 
-Original source and supporting files: .claude/vendor/sources/
-
-Claude discovery entrypoints: .claude/skills/ext-*/SKILL.md
-
-All license and notice files are retained. Check installation-report.json and manifest.json for the upstream source SHA, license and any skipped assets.
-
-Only source files were copied. gstack, Playwright and other CLIs require separate runtime setup, and upstream scripts were NOT executed.
+Scripts were copied but never executed. Review before running anything.
