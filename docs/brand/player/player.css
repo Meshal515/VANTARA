@@ -185,3 +185,5 @@ main.doc { max-width: none; }
 .vol { flex-direction: row; }
 .pv.pc .subt { font-size: 28px; } .pv.pc .subt.big { font-size: 33px; }
 .pcmid button { position: relative; display: grid; place-items: center; }
+/* شريط الوقت من اليسار لليمين، فالرجوع يساره والتقديم يمينه في الجوال والكمبيوتر (قرار المالك، 4 ديسمبر 2026) */
+.mid, .pcmid { direction: ltr; }
