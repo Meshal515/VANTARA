@@ -421,6 +421,31 @@ describe('real journeys against the real server', () => {
     expect(server.refused).toEqual([]);
   });
 
+  it('upgraded Android phone with its native prefixed ID can submit, receive approval and enter a no-PIN account', async () => {
+    const server = await realServer();
+    const ownerId = await memberAccount(server, 'native_phone_owner');
+    const created = await createAccount(server.t.env, Date.now(), { username: 'native_no_pin', displayName: 'بلا رمز' });
+    const noPin = created.account.userId;
+    const phone = phoneApp({ identifier: ANDROID_ID });
+    phone.storage.setItem('vantara.device.id', 'android:' + ANDROID_ID);
+    const serverId = await returnToAccount(server, phone, ownerId);
+    expect(phone.deviceId()).toBe('android:' + ANDROID_ID);
+    server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
+      .run(phone.deviceId(), noPin, 'old-shared-credential-hash', 1, 1);
+    await phone.withApp(server, serverId, async (sync) => {
+      await expect(sync.signIn(noPin)).rejects.toMatchObject({ code: 'claim_required' });
+      const claim = await sync.claimAccount(noPin);
+      expect(claim.status).toBe('PENDING');
+      await expect(sync.signIn(noPin)).rejects.toMatchObject({ code: 'claim_required' });
+      const approved = await server.api('POST', '/v1/membership/claims/decide', { claimId: claim.claimId, decision: 'approve' }, server.ownerAuth);
+      expect(approved.status).toBe(200);
+      expect(await sync.claimStatus(claim.claimId)).toMatchObject({ status: 'APPROVED', userId: noPin });
+      await sync.signIn(noPin);
+      expect(sync.user?.userId).toBe(noPin);
+    });
+    expect(server.refused).toEqual([]);
+  });
+
   it('the owner phone as it is now: signed in to its own account, other accounts trusted only by the old shared credential; entering a no-code account sends a return request', async () => {
     const server = await realServer();
     const ownerId = await memberAccount(server, 'phone_owner');
