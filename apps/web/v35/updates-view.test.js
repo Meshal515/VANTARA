@@ -141,3 +141,15 @@ describe("refresh keeps historical pages and the user's place across platforms",
     expect(moves).toEqual([]);
   });
 });
+
+describe('pull distance', () => {
+  it('follows the finger with growing resistance and never passes its cap', async () => {
+    const { pullDistance, PULL_MAX, PULL_TRIGGER } = await import('./updates-view.js');
+    expect(pullDistance(-20)).toBe(0);
+    const steps = [20, 80, 160, 240, 400, 900].map(pullDistance);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThan(steps[i - 1]);
+    expect(steps.at(-1)).toBeLessThan(PULL_MAX);
+    expect(pullDistance(260)).toBeGreaterThanOrEqual(PULL_TRIGGER);
+    expect(pullDistance(120)).toBeLessThan(PULL_TRIGGER);
+  });
+});

@@ -7,6 +7,7 @@ import { acceptSearchResults, createFeedSnapshot } from '../feed-snapshot.js';
 import { stripIn } from '../motion.js';
 import { canonicalRefOf } from '../../lib/manga-alias-store.js';
 import { mountTimeline } from '../updates-view.js';
+import { haptic } from '../dock.js';
 
 export function createUpdates(ctx) {
   const { GENRES, el, emptyState, genreAr, globalPopular, latestFirstPage, mountImage, openAnimeRef, openCategories, openCinemaRef, openWork, orderedSafeMangaSources, renderGrid, showAddMangaSource, showPage, skeletonCards, titleOf, toast, uniqueById, workFromRef, workOfEvent, writeJson } = ctx;
@@ -47,6 +48,7 @@ export function createUpdates(ctx) {
       canonical: section === 'manga' ? canonicalEventWorks : null,
       mountCover: (art, g) => void mountImage(art, g.section === 'manga' ? workOfEvent(g) : workFromRef(g.work, g.title, g.cover)),
       visible,
+      haptic,
       onRefresh: section === 'manga' && ctx.latestRunnerRef
         ? async () => {
             const list = await orderedSafeMangaSources().catch(() => []);

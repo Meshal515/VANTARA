@@ -3472,6 +3472,42 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .up-feed {
   display: block;
 }
+/* سحب للتحديث (لمس فقط): المؤشر وحده يتحرك بقيمة --pull من حدث اللمس، والقائمة والصفحة ثابتتان.
+ * الحلقة تدور مع السحب (--pull-p) ثم تدور باستمرار أثناء التحديث، وترجع بانتقال قصير عند الإفلات. */
+.v35 .up-feed { position: relative; }
+.v35 .up-pull {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 3;
+}
+.v35 .up-pull-ring {
+  width: 28px;
+  height: 28px;
+  margin-top: -34px;
+  border-radius: 50%;
+  border: 2.5px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-top-color: var(--accent);
+  background: var(--bg);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.28);
+  opacity: min(1, calc(var(--pull-p, 0) * 1.4));
+  transform: translateY(var(--pull, 0px)) rotate(calc(var(--pull-p, 0) * 270deg)) scale(calc(0.7 + min(1, var(--pull-p, 0)) * 0.3));
+}
+.v35 .up-pull.is-releasing .up-pull-ring {
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms ease-out;
+}
+.v35 .up-pull.is-refreshing .up-pull-ring {
+  animation: up-pull-spin 760ms linear infinite;
+}
+@keyframes up-pull-spin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .v35 .up-pull-ring { transition: none !important; animation: none !important; }
+}
+html[data-motion='off'] .v35 .up-pull-ring { transition: none !important; animation: none !important; }
 .v35 .up-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

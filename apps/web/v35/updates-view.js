@@ -189,10 +189,88 @@ export function unitLabel(g) {
  * يرسم الخط الزمني في `host` ويحمّل المزيد بالتمرير. `open(group)` يفتح العمل.
  * `empty()` ما يُعرض قبل أن يسجّل VANTARA أي تحديث لهذا القسم.
  */
+/** سحب للتحديث: الإصبع يُتبع بمقاومة تزداد (منحنى أُسّي)، والتحديث يبدأ بعد العتبة. */
+export const PULL_MAX = 84;
+export const PULL_TRIGGER = 64;
+export function pullDistance(dy) {
+  return dy > 0 ? PULL_MAX * (1 - Math.exp(-dy / 140)) : 0;
+}
+
+/**
+ * سحب للتحديث على اللمس فقط، من أعلى القائمة. المؤشر وحده يتحرك (تحويل يكتبه حدث اللمس نفسه، لا scroll ولا rAF)،
+ * والصفحة لا تأخذ transform. اهتزاز خفيف عند تجاوز العتبة ومرة عند الانتهاء. تقليل الحركة: بلا انتقالات.
+ */
+function attachPullToRefresh({ host, el, scrollRoot, view, refresh, haptic }) {
+  const pull = el('div', 'up-pull');
+  const ring = el('span', 'up-pull-ring');
+  pull.setAttribute('aria-hidden', 'true');
+  pull.append(ring);
+  host.prepend(pull);
+  const top = () => (scrollRoot ? scrollRoot.scrollTop : (view?.scrollY ?? 0)) <= 0;
+  const yOf = (e) => (e.touches?.[0] ?? e.changedTouches?.[0])?.clientY ?? 0;
+  let startY = null, armed = false, busy = false;
+  const set = (d) => {
+    pull.style.setProperty('--pull', `${d}px`);
+    pull.style.setProperty('--pull-p', String(Math.min(1, d / PULL_TRIGGER)));
+  };
+  const settle = () => {
+    pull.classList.add('is-releasing');
+    pull.classList.remove('is-pulling', 'is-refreshing');
+    set(0);
+    view?.setTimeout?.(() => pull.classList.remove('is-releasing'), 280);
+  };
+  const onStart = (e) => {
+    if (busy || !top() || e.touches?.length > 1) { startY = null; return; }
+    startY = yOf(e); armed = false;
+  };
+  const onMove = (e) => {
+    if (startY == null) return;
+    const dy = yOf(e) - startY;
+    if (dy <= 0 || !top()) { if (pull.classList.contains('is-pulling')) { pull.classList.remove('is-pulling'); set(0); } return; }
+    pull.classList.remove('is-releasing');
+    pull.classList.add('is-pulling');
+    const d = pullDistance(dy);
+    set(d);
+    const over = d >= PULL_TRIGGER;
+    if (over && !armed) haptic?.('light');
+    armed = over;
+  };
+  const onEnd = () => {
+    if (startY == null) return;
+    startY = null;
+    if (!armed) { settle(); return; }
+    armed = false; busy = true;
+    pull.classList.remove('is-pulling');
+    pull.classList.add('is-refreshing');
+    set(PULL_TRIGGER);
+    void Promise.resolve(refresh()).catch(() => {}).finally(() => {
+      busy = false;
+      haptic?.('light');
+      settle();
+    });
+  };
+  const opts = { passive: true };
+  host.addEventListener('touchstart', onStart, opts);
+  host.addEventListener('touchmove', onMove, opts);
+  host.addEventListener('touchend', onEnd, opts);
+  host.addEventListener('touchcancel', onEnd, opts);
+  return () => {
+    host.removeEventListener('touchstart', onStart, opts);
+    host.removeEventListener('touchmove', onMove, opts);
+    host.removeEventListener('touchend', onEnd, opts);
+    host.removeEventListener('touchcancel', onEnd, opts);
+    pull.remove();
+  };
+}
+
 export function mountTimeline(host, {
   section, el, open, empty, image, mountCover, canonical = null,
   visible = () => host.isConnected, include = () => true,
   onRefresh = null, subscribe = null,
+  /** اهتزاز السحب للتحديث (dock.haptic في التطبيق). */
+  haptic = null,
+  /** لمس؟ الافتراضي من المؤشر (pointer: coarse)؛ الفأرة لا سحب لها. */
+  touch = null,
 }) {
   mounted.get(host)?.dispose();
   const state = { events: [], next: null, bridgeNext: null, bridgeKnown: null, loading: false, refreshing: false, done: false, token: {}, enteredAt: Date.now(), polled: false };
@@ -214,6 +292,8 @@ export function mountTimeline(host, {
   let inView = false, autoTimer = null, polling = false, headRevision = 0;
   const view = host.ownerDocument?.defaultView;
   const scrollRoot = scrollingParent(list, view);
+  const touchDevice = touch ?? Boolean(view?.matchMedia?.('(pointer: coarse)')?.matches);
+  const detachPull = touchDevice ? attachPullToRefresh({ host, el, scrollRoot, view, refresh: () => api.refresh(), haptic }) : null;
   function controls() {
     refresh.disabled = state.loading || state.refreshing;
     older.disabled = state.loading || state.refreshing;
@@ -394,7 +474,7 @@ export function mountTimeline(host, {
     await pullHead();
   }, 60_000);
   const api = {
-    dispose() { state.token = {}; clearInterval(timer); clearTimeout(autoTimer); clearTimeout(noteTimer); io?.disconnect(); try { unsub?.(); } catch {} document.removeEventListener?.('visibilitychange', onWake); view?.addEventListener ? view.removeEventListener('online', onWake) : null; },
+    dispose() { state.token = {}; detachPull?.(); clearInterval(timer); clearTimeout(autoTimer); clearTimeout(noteTimer); io?.disconnect(); try { unsub?.(); } catch {} document.removeEventListener?.('visibilitychange', onWake); view?.addEventListener ? view.removeEventListener('online', onWake) : null; },
     loadMore: () => load({ asked: true }),
     async refresh() {
       if (!active() || state.loading || state.refreshing) return false;
