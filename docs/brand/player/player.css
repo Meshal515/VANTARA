@@ -157,12 +157,8 @@ figure { margin: 0; } figcaption { color: #8a8a8a; font-size: 13px; margin-botto
 main.doc { max-width: none; }
 .pn.fit { bottom: auto; max-height: calc(100% - 20px); } .pn.fit .pb { padding-bottom: 20px; }
 
-/* 05: الاتجاه العربي: الشريط يبدأ من اليمين، والرجوع يمين والتقديم يسار */
-.mid, .tl { direction: rtl; }
-.bar { direction: rtl; }
-.bar i { left: auto; right: 0; } .bar .intro { right: 6%; left: auto; }
-.bar b { left: auto; right: 54%; margin: -7px -7px 0 0; }
-.pv.pc .bar b { margin: -9px -9px 0 0; }
+/* 06 (قرار المالك): شريط الوقت من اليسار إلى اليمين كما في الأصل */
+.tl, .bar { direction: ltr; }
 
 /* الكمبيوتر كمشغّل ويندوز: كل الأدوات في الصف السفلي، والقوائم تنبثق فوق زرها */
 .pcb { gap: 10px; }
