@@ -4,6 +4,7 @@
  */
 // 400ms بمنحنى واحد للاتجاهين (قرار المالك، 13 نوفمبر): كان الدخول بمنحنى يبلغ 98% في نصف المدة فيبدو «سريعًا»
 // والخروج بمنحنى آخر، فلا يتشابهان. المدة نفسها والإيقاع نفسه في كل نمط وكل اتجاه.
+import { installTabMotion } from './motion-system.js';
 export const MOTION = Object.freeze({ ms: 400, push: 0.96, enter: 'cubic-bezier(0.4, 0, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 0.2, 1)' });
 const MS = MOTION.ms;
 const EASE = MOTION.exit;
@@ -299,24 +300,9 @@ export function fadeIn(node, { doc = globalThis.document } = {}) {
 }
 
 /**
- * التبويبات داخل الصفحة (مكتبتي، الاجتماع، الأصدقاء، المجلس، جدول البث…): نظام واحد لـVANTARA كلها. بعد أن
- * يرسم معالج التبويب محتواه الجديد، يظهر ما بعد شريط التبويبات بتلاشٍ قصير في مكانه. الشريط نفسه لا
- * يتحرك. يُركَّب مرة على جذر التطبيق.
+ * التبويبات داخل الصفحة (مكتبتي، الاجتماع، الأصدقاء، المجلس، جدول البث…): نظام واحد لـVANTARA كلها،
+ * تنفيذه الواحد في نظام الحركة (installTabMotion). يُركَّب مرة على جذر التطبيق.
  */
 export function bindTabMotion(root, { doc = globalThis.document } = {}) {
-  root.addEventListener('click', (e) => {
-    const tab = e.target?.closest?.('[role="tab"]');
-    // شاشة تحرّك محتواها في مكانها (الإحصائيات: شرائح تنزلق وصفوف تنتقل) تعلن ذلك بـ data-tab-motion="self":
-    // التلاشي العام هنا كان يُخفي كل ما تحت التبويبات ثم يعيده فوق حركتها (ملاحظة المالك، 9 نوفمبر)
-    if (!tab || tab.closest('.dock, .bottom-nav, .rail, .drawer, [data-tab-motion="self"]') || motionReduced(doc)) return;
-    const bar = tab.closest('[role="tablist"]') ?? tab.parentElement;
-    const host = bar?.parentElement;
-    if (!host) return;
-    const index = [...host.children].indexOf(bar);
-    requestAnimationFrame(() => {
-      // المعالج قد يعيد بناء الشريط: ما بعد موضعه في الحاوية نفسها هو المحتوى
-      const nodes = host.isConnected ? [...host.children].slice(index + 1).filter((n) => !n.matches('[role="tablist"]') && !n.querySelector('[role="tablist"]')) : [];
-      for (const n of nodes.slice(0, 4)) n.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: MS, easing: EASE_IN });
-    });
-  }, true);
+  installTabMotion(root, { isReduced: () => motionReduced(doc) });
 }

@@ -11,12 +11,6 @@
 > VANTARA is licensed under the GNU Affero General Public License v3.0 only (see `LICENSE`). The VANTARA name, logo and
 > visual identity are not licensed under it; see `TRADEMARKS.md`. Third-party components below keep their own licenses.
 
-## إذن إضافي (البند 7 من AGPL-3.0)
-
-يمنح مالك مشروع VANTARA، بصفته صاحب حقوق كوده، إذنًا إضافيًا بدمج كود VANTARA وتوزيعه مع مكتبة الحركة **GSAP**
-(`apps/web/vendor/gsap.esm.js`) بشروط رخصتها، دون أن تخضع GSAP نفسها لـ AGPL. هذا الإذن يخص كود VANTARA وحده، ويجوز
-لمن يعدّل الكود حذفه من نسخته. GSAP مؤقتة وتُستبدل لاحقًا بحركات مكتوبة في VANTARA.
-
 ## مكوّنات من أطراف أخرى (تحتفظ برخصها)
 
 | المكوّن | الموضع | الرخصة |
@@ -30,7 +24,6 @@
 | OpenSSL | `android/app/src/main/assets/notices/` | Apache-2.0 |
 | hls.js | `apps/web/vendor/hls*.js` | Apache-2.0 |
 | gifenc | `apps/web/vendor/gifenc.js` | MIT |
-| GSAP | `apps/web/vendor/gsap.esm.js` | GSAP Standard "No Charge" License (انظر الإذن الإضافي أعلاه) |
 | الخطوط العربية (Cairo وTajawal وAmiri وNoto وغيرها) | `android/app/src/main/assets/fonts/` | SIL Open Font License 1.1 (ملف OFL بجانب كل خط) |
 | إضافات Keiyoushi المضمّنة في نسخة الإصدار | `android/app/src/release/assets/extensions/` | Apache-2.0 |
 | AndroidX وMedia3 وOkHttp وOkio وKotlin وkotlinx وjsoup وJackson وRxJava وInjekt وQuickJS وONNX Runtime | تبعيات Gradle | Apache-2.0 / MIT |
