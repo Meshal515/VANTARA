@@ -4349,21 +4349,14 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 @keyframes brand-section-pop { 0% { transform: scale(.78) rotate(-8deg); } 55% { transform: scale(1.14) rotate(3deg); } 100% { transform: none; } }
 .v35 .dock.brand-dock {
   height: 72px; bottom: calc(18px + var(--safe-bottom)); width: min(calc(100% - 28px), 420px);
-  gap: 0; padding: 0 6px; border-radius: 36px; background: transparent; border: 1px solid transparent;
-  opacity: 1; transition: none;
+  gap: 0; padding: 0 6px; border-radius: 36px; background: #181818; border: 1px solid rgba(255,255,255,.07);
+  box-shadow: 0 18px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  opacity: 1; transition: height .42s cubic-bezier(.2,.8,.2,1), bottom .42s cubic-bezier(.2,.8,.2,1), border-radius .42s cubic-bezier(.2,.8,.2,1);
 }
-/* اصنع حجم 54px على طبقة الرسم وحدها؛ الصندوق والأزرار ثابتة ولا يعاد تخطيطها مع التمرير. */
-.v35 .dock.brand-dock::before {
-  content: ''; position: absolute; z-index: 0; inset: -1px; border-radius: inherit;
-  background: #181818; border: 1px solid rgba(255,255,255,.07);
-  box-shadow: 0 18px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05); pointer-events: none;
-  transform: translate3d(0,0,0) scaleY(1); transition: transform .32s cubic-bezier(.22,1,.36,1);
-}
-.v35 .dock.brand-dock.d-compact { opacity: 1; transition: none; }
-.v35 .dock.brand-dock.d-compact::before { transform: translate3d(0,15px,0) scaleY(.75); }
+.v35 .dock.brand-dock.d-compact { height: 54px; bottom: calc(12px + var(--safe-bottom)); border-radius: 27px; opacity: 1; }
 .v35 .brand-dock .dock-cap { flex: 2 1 0; border-radius: 30px; background: none; box-shadow: none; overflow: hidden; transition: flex .42s cubic-bezier(.2,.8,.2,1); }
 .v35 .brand-dock .dock-cap--switch { flex: 1 1 0; }
-.v35 .brand-dock.open:not(.dock-closing) .dock-cap { flex: 1 1 0; }
+.v35 .brand-dock.open .dock-cap { flex: 1 1 0; }
 .v35 .brand-dock .cap-body { align-items: center; }
 .v35 .brand-dock .nav { min-width: 0; height: 60px; border-radius: 30px; color: #8b8b8b; }
 .v35 .brand-dock .nav.active { color: #fff; }
@@ -4372,35 +4365,33 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .brand-dock .nav-pill { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
 .v35 .dock.brand-dock .nav .icon, .v35 .dock.brand-dock .nav .dock-local-avatar {
   position: static; margin: 0; width: 24px; height: 24px; flex: none;
-  translate: 0 0;
-  transition: translate .32s cubic-bezier(.22,1,.36,1), transform .22s cubic-bezier(.2,.8,.2,1);
 }
 .v35 .dock.brand-dock .nav .dock-local-avatar { width: 26px; height: 26px; box-shadow: 0 0 0 1.5px #6b6b6b; }
 .v35 .dock.brand-dock .nav.active .dock-local-avatar { box-shadow: 0 0 0 1.5px #fff; }
 .v35 .dock.brand-dock .nav-label {
   display: block; position: static; font-size: 10px; line-height: 14px; font-weight: 600; color: inherit;
   opacity: 1; transform: none; max-height: 18px; overflow: hidden;
-  transition: opacity .22s ease;
+  transition: opacity .25s ease, max-height .42s cubic-bezier(.2,.8,.2,1), transform .42s cubic-bezier(.2,.8,.2,1);
 }
-/* النص يبقى في نفس موضعه دائمًا. تنتقل الأيقونة وحدها إلى منتصف السطح المصغّر. */
-.v35 .dock.brand-dock.d-compact .nav :is(.icon, .dock-local-avatar) { translate: 0 22px; }
-.v35 .dock.brand-dock.d-compact .nav-label { opacity: 0; }
+.v35 .dock.brand-dock.d-compact .nav { height: 44px; border-radius: 22px; }
+.v35 .dock.brand-dock.d-compact .nav-pill { gap: 0; }
+.v35 .dock.brand-dock.d-compact .nav-label { opacity: 0; max-height: 0; transform: translateY(4px); }
 .v35 .brand-dock .dock-switch { flex-direction: column; gap: 6px; }
-.v35 .brand-dock .dock-section-glyphs { display: grid; place-items: center; width: 42px; height: 34px; transition: translate .32s cubic-bezier(.22,1,.36,1); }
+.v35 .brand-dock .dock-section-glyphs { display: grid; place-items: center; width: 42px; height: 34px; }
 .v35 .brand-dock .dock-section-icon { color: var(--tone); display: grid; place-items: center; }
 .v35 .brand-dock .dock-section-icon[hidden] { display: none; }
-.v35 .brand-dock .dock-section-lines { display: flex; gap: 3px; transition: opacity .22s ease; max-height: 4px; }
+.v35 .brand-dock .dock-section-lines { display: flex; gap: 3px; transition: opacity .25s, max-height .42s; max-height: 4px; }
 .v35 .brand-dock .dock-sq { width: 6px; height: 3px; border: 0; border-radius: 2px; background: #4a4a4a; }
 .v35 .brand-dock .dock-sq.current { width: 14px; background: var(--tone); }
-.v35 .brand-dock.d-compact .dock-section-glyphs { translate: 0 20px; }
-.v35 .brand-dock.d-compact .dock-section-lines { opacity: 0; }
+.v35 .brand-dock.d-compact .dock-switch { gap: 0; }
+.v35 .brand-dock.d-compact .dock-section-lines { opacity: 0; max-height: 0; }
 .v35 .brand-dock .dock-opt { inset: 5px 3px; border-radius: 30px; background: none; box-shadow: none; }
 .v35 .brand-dock .dock-opt.current { background: #2b2b2b; box-shadow: none; }
 .v35 .brand-dock .dock-opt-label { display: flex; align-items: center; gap: 8px; color: var(--tone); }
 .v35 .brand-dock .dock-opt-label small { font-size: 14px; font-weight: 700; color: #9a9a9a; }
 .v35 .brand-dock .dock-opt.current .dock-opt-label small { color: #fff; }
 .v35 .dock.brand-dock.open { height: 72px; }
-.v35[data-content='unified'] .dock.brand-dock { background: transparent; border-radius: 36px; }
+.v35[data-content='unified'] .dock.brand-dock { background: #181818; border-radius: 36px; }
 .v35[data-content='unified'] .dock.brand-dock .dock-cap--switch { flex: 0 0 0; }
 .v35[data-content='unified'] .dock.brand-dock .dock-cap--nav { flex: 1 1 0; }
 @media (max-width: 1023px) {
@@ -4429,22 +4420,22 @@ html[data-motion='off'] .v35 .dock.brand-dock, html[data-motion='off'] .v35 .bra
 .v35 .dock.brand-dock > .dock-ind { display: block; visibility: visible; z-index: 0; background: none; box-shadow: none; }
 .v35 .dock.brand-dock .dock-cap { z-index: 1; }
 .v35 .dock.brand-dock > .dock-ind::before {
-  content: ''; position: absolute; inset: -10px -12px; border-radius: 30px; opacity: 1;
+  content: ''; position: absolute; inset: -10px -12px; border-radius: 30px;
   background: color-mix(in srgb, var(--sel-tone, #fff) 8%, #2a2a2a);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sel-tone, #fff) 10%, transparent);
-  transition: inset .42s cubic-bezier(.22,1,.36,1), border-radius .42s cubic-bezier(.22,1,.36,1), background-color .4s ease, opacity .18s ease-out, transform .32s cubic-bezier(.22,1,.36,1);
+  transition: inset .42s cubic-bezier(.22,1,.36,1), border-radius .42s cubic-bezier(.22,1,.36,1), background-color .4s ease;
 }
 .v35 .dock.brand-dock.scrubbing > .dock-ind::before {
   inset: -12px -15px; border-radius: 32px;
   background: color-mix(in srgb, var(--sel-tone, #fff) 11%, #323232);
-  transition: inset .24s cubic-bezier(.3,1.4,.5,1), border-radius .24s cubic-bezier(.3,1.4,.5,1), background-color .2s ease, opacity .18s ease-out, transform .32s cubic-bezier(.22,1,.36,1);
+  transition: inset .24s cubic-bezier(.3,1.4,.5,1), border-radius .24s cubic-bezier(.3,1.4,.5,1), background-color .2s ease;
 }
-.v35 .dock.brand-dock.d-compact > .dock-ind::before { transform: translate3d(0,15px,0) scaleY(.73); }
-.v35 .dock.brand-dock.open > .dock-ind::before,
-.v35 .dock.brand-dock.dock-ind-realign > .dock-ind::before { opacity: 0; }
+.v35 .dock.brand-dock.d-compact > .dock-ind::before { inset: -2px -12px; border-radius: 22px; }
+.v35 .dock.brand-dock.d-compact.scrubbing > .dock-ind::before { inset: -4px -15px; border-radius: 24px; }
+.v35 .dock.brand-dock.open > .dock-ind { visibility: hidden; }
 .v35 .dock.brand-dock .nav.near { color: #fff; }
-@media (prefers-reduced-motion: reduce) { .v35 .dock.brand-dock > .dock-ind::before, .v35 .dock.brand-dock::before { transition: none; } }
-html[data-motion='off'] .v35 .dock.brand-dock > .dock-ind::before, html[data-motion='off'] .v35 .dock.brand-dock::before { transition: none; }
+@media (prefers-reduced-motion: reduce) { .v35 .dock.brand-dock > .dock-ind::before { transition: none; } }
+html[data-motion='off'] .v35 .dock.brand-dock > .dock-ind::before { transition: none; }
 
 /* الشريط الجانبي (قرار المالك): أيقونات أكبر وأوضح */
 .v35 .drawer .drawer-item .icon { width: 24px; height: 24px; }
