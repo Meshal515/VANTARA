@@ -10,9 +10,11 @@ const B = '2edcf897-a6f0-4730-b757-402b14891ca2';
 const ctx = { waitUntil: () => {} };
 const testEnv = () => sqliteEnv({ VANTARA_SESSION_SECRET: SECRET, VANTARA_IDENTITY_SECRET: 'identity-secret-for-tests-only-32-chars', VANTARA_DEVICE_PEPPER: 'device-pepper-for-tests-only-32-chars-x' });
 type Env = ReturnType<typeof testEnv>['env'];
-async function call(env: Env, as: string, path: string, method = 'GET', body?: unknown) {
+async function call(env: Env, as: string, path: string, method = 'GET', body?: unknown, device?: string) {
   const token = await mintToken(as, SECRET);
-  const res = await worker.fetch(new Request(`https://sync.test${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }), env, ctx);
+  const headers: Record<string, string> = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  if (device) headers['x-vantara-internal-device'] = device; // تضعه البوابة من الجلسة الموثقة
+  const res = await worker.fetch(new Request(`https://sync.test${path}`, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) }), env, ctx);
   return { status: res.status, body: (await res.json()) as Record<string, any> };
 }
 const sig = (n: number, src = 'pkg.ar.src') => ({ eventId: `ext:w|c:${n}`, work: 'ext:w', section: 'manga', kind: 'chapter', season: null, number: n, title: 'عمل', sourceId: src, at: 1000 + n });
@@ -44,6 +46,17 @@ describe('نسخة الحساب', () => {
 });
 
 describe('إشارات الأصحاب', () => {
+  it('ما كشفه جهاز يصل بقية أجهزة الحساب نفسه، ولا يرجع إلى كاشفه', async () => {
+    // Stable وDebug على حساب واحد: كان Stable لا يرى ما كشفه Debug إلا عند التثبيت (الإشارات تُستبعد للحساب كله)
+    const { env } = testEnv();
+    expect((await call(env, A, '/v1/latest/signals', 'POST', { signals: [sig(21)] }, 'device-debug-0001')).body.accepted).toBe(1);
+    const otherDevice = await call(env, A, '/v1/latest/signals', 'GET', undefined, 'device-stable-0002');
+    expect(otherDevice.body.signals.map((s: { number: number }) => s.number)).toEqual([21]);
+    const sameDevice = await call(env, A, '/v1/latest/signals', 'GET', undefined, 'device-debug-0001');
+    expect(sameDevice.body.signals).toEqual([]);
+    expect((await call(env, B, '/v1/latest/signals')).body.signals).toHaveLength(1);
+  });
+
   it('تصل للآخرين لا لمرسلها، بلا هوية المرسل، وبمؤشر يمنع التكرار', async () => {
     const { env } = testEnv();
     expect((await call(env, A, '/v1/latest/signals', 'POST', { signals: [sig(11), sig(11), sig(12, 'other.src')] })).body.accepted).toBe(2);

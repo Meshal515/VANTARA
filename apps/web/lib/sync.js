@@ -41,7 +41,7 @@ function dispatchUpgradeRequired(body) {
   } catch { /* بيئة اختبار بلا CustomEvent */ }
 }
 import { PROJECTIONS, projectQueue } from './optimistic.js';
-import { getSavedServer } from './residency.js';
+import { getSavedServer, updateServerSnapshot } from './residency.js';
 import { DEVICE_CREDENTIAL_KEY, SESSION_RECORD_KEY, abandonRotation, siblingSafeDeviceId, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
 import { createSyncSession } from './sync/session.js';
 import { createSyncWrite } from './sync/write.js';
@@ -1833,19 +1833,43 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   }
 
   // ───── بعد القبول: «هل كنت في هذا الخادم من قبل؟» (رمز عضوية هذا الجهاز، لا جلسة) ─────
+  /**
+   * رمز العضوية يُسلَّم مرة؛ إن ضاع (موافقة وصلت على نسخة قديمة، أو انقطاع بعد التسليم) يطلب الجهاز نفسه رمزًا جديدًا
+   * ببرهانه، كما تفعل شاشة الانتظار (server-snapshot.recoverMemberToken). بلا هذا «تعذّر إرسال طلب الرجوع» بلا سبب.
+   */
+  async function recoverMemberToken(proof) {
+    const member = serverId ? getSavedServer(serverId) : null;
+    const response = await serverFetch(baseUrl, '/v1/membership/request', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ deviceId: proof.deviceId, deviceCredential: proof.deviceCredential, displayName: member?.requestName || 'عضو' }),
+    }).catch(() => null);
+    const out = response?.ok ? await response.json().catch(() => null) : null;
+    if (out?.status !== 'APPROVED' || typeof out.memberToken !== 'string') return null;
+    updateServerSnapshot(serverId, { memberToken: out.memberToken, membershipStatus: 'ACTIVE' });
+    return out.memberToken;
+  }
+
   async function memberCall(path, { method = 'GET', body = null } = {}) {
     if (localMode) throw Object.assign(new Error('local_mode'), { code: 'local_mode' });
-    const member = serverId ? getSavedServer(serverId) : null;
     const proof = await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl);
-    if (!member?.memberToken || !proof?.deviceId) throw Object.assign(new Error('not_member'), { code: 'not_member' });
-    const response = await serverFetch(baseUrl, path, {
+    if (!proof?.deviceId) throw Object.assign(new Error('not_member'), { code: 'not_member' });
+    let memberToken = (serverId ? getSavedServer(serverId) : null)?.memberToken ?? null;
+    if (!memberToken) memberToken = await recoverMemberToken(proof);
+    if (!memberToken) throw Object.assign(new Error('not_member'), { code: 'not_member' });
+    const send = (token) => serverFetch(baseUrl, path, {
       method,
       headers: {
-        'x-vantara-server-member': `${proof.deviceId}:${member.memberToken}`,
+        'x-vantara-server-member': `${proof.deviceId}:${token}`,
         ...(body ? { 'content-type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify({ ...body, deviceCredential: proof.deviceCredential }) : undefined,
     });
+    let response = await send(memberToken);
+    if (response.status === 401) {
+      // رمز محفوظ لم يعد يطابق (استُبدل من جهاز آخر أو بعد استعادة): يُطلب جديد مرة واحدة
+      const fresh = await recoverMemberToken(proof);
+      if (fresh && fresh !== memberToken) response = await send(fresh);
+    }
     const data = await response.json().catch(() => null);
     if (!response.ok) throw Object.assign(new Error(data?.error || `http_${response.status}`), { status: response.status, code: data?.error });
     return data;

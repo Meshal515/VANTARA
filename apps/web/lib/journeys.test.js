@@ -398,6 +398,29 @@ describe('real journeys against the real server', () => {
     expect(await older.signIn(server, serverId, userId, '2468', 'newer-password-1')).toBeNull();
   });
 
+  it('a member phone whose saved member token was lost (approved on an old build) still asks to return to an account without a code', async () => {
+    const server = await realServer();
+    const created = await createAccount(server.t.env, Date.now(), { username: 'no_code_member', displayName: 'بلا رمز' });
+    const noCode = created.account.userId;
+    const phone = phoneApp('android-lost-token-01');
+    const saved = await phone.requestToJoin(server);
+    await server.approveAll();
+    await phone.checkPending(server, saved.id);
+    // الرمز ضاع من الجوال
+    const list = JSON.parse(phone.storage.getItem('vantara.servers.v1'));
+    for (const entry of list) delete entry.memberToken;
+    phone.storage.setItem('vantara.servers.v1', JSON.stringify(list));
+    const out = await phone.withApp(server, saved.id, async (sync) => {
+      const accounts = await sync.memberAccounts();
+      const claim = await sync.claimAccount(noCode);
+      return { listed: accounts.accounts.map((a) => a.userId ?? a.user_id), claim };
+    });
+    expect(out.listed).toContain(noCode);
+    expect(out.claim.status).toBe('PENDING');
+    expect(JSON.parse(phone.storage.getItem('vantara.servers.v1'))[0].memberToken).toBeTruthy();
+    expect(server.refused).toEqual([]);
+  });
+
   it('a phone from before the per-server credentials (shared credential trusted) migrates and keeps its account, even when the network drops mid-migration', async () => {
     for (const drops of [0, 1, 2]) {
       const server = await realServer();

@@ -3480,7 +3480,7 @@ export default {
       else if (path === '/v1/latest/backup/events' && request.method === 'POST') response = await handleBackupEventsPost(request, env, userId, now);
       else if (path === '/v1/latest/backup' && request.method === 'POST') response = await handleBackupPut(request, env, userId, now);
       else if (path === '/v1/latest/signals' && request.method === 'POST') response = await handleSignalsPost(request, env, userId, now);
-      else if (path === '/v1/latest/signals' && request.method === 'GET') response = await handleSignalsGet(url, env, userId);
+      else if (path === '/v1/latest/signals' && request.method === 'GET') response = await handleSignalsGet(url, env, userId, request);
       else if (path === '/v1/sync' && request.method === 'GET') response = await handleSync(url, env, userId, now);
       else if (path === '/v1/ops' && request.method === 'POST') response = await handleOps(request, env, userId, now);
       else if (path === '/v1/presence' && request.method === 'POST') response = await handlePresenceBeat(request, env, userId, now);

@@ -15,6 +15,7 @@ import {
   verifyIdentityToken,
 } from '@vantara/domain';
 import legacyWorker from './index.ts';
+import { INTERNAL_DEVICE_HEADER } from './latest-threads.ts';
 import { collectTimelines } from './collectors.ts';
 import { collectorPolicy } from './collector-policy.ts';
 import { togetherRoute } from './together.ts';
@@ -885,6 +886,8 @@ export default {
       const internalToken = await mintToken(claims.userId, env.VANTARA_SESSION_SECRET, now);
       const headers = new Headers(request.headers);
       headers.set('authorization', `Bearer ${internalToken}`);
+      // الجهاز من الجلسة الموثقة وحدها: ما أرسله العميل بهذا الاسم يُستبدل (آخر التحديثات بين أجهزة الحساب)
+      headers.set(INTERNAL_DEVICE_HEADER, claims.deviceId);
       const delegated = new Request(request, { headers });
       return legacyWorker.fetch(delegated, env, ctx);
     } catch (error) {

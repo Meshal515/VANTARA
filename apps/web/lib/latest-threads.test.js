@@ -28,6 +28,18 @@ function backupServer({ page = 500 } = {}) {
 }
 
 describe('الخيط الأول: نسخة الحساب', () => {
+  it('جهاز ثانٍ للحساب استعاد قبل الإصلاح يستعيد مرة أخرى فيلحق ما كشفه الأول بعده، ثم لا يكرر', async () => {
+    const debug = fresh(); const srv = backupServer();
+    const stable = fresh();
+    await stable.setMeta('backup.restored', { at: 1, count: 0 }); // استعاد يوم ثبّت، قبل أن يكشف Debug شيئًا
+    await recordLocalEvents(debug, [ev(7), ev(8)]);
+    await pushThreads(debug, srv.send);
+    expect(await restoreBackup(stable, srv.send)).toMatchObject({ restored: 2, ok: true });
+    expect((await stable.getMarks(['ext:w']))[0].number).toBe(8);
+    expect((await restoreBackup(stable, srv.send)).skipped).toBe(true);
+  });
+
+
   it('ما كشفه الجهاز يُرفع بلا روابط، ويُستعاد مرة واحدة في تثبيت جديد مثبّتًا', async () => {
     const a = fresh(); const srv = backupServer();
     await recordLocalEvents(a, [ev(5), ev(6)]);

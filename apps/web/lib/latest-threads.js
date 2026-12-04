@@ -12,6 +12,11 @@ import { adultSource, adultTitle, isBlockedKey } from './adult-filter.js';
 import { BLOCKED, MIXED, isLatestSafeSource, tierOf } from './source-policy.js';
 
 const BACKUP_KEY = 'backup.events';
+/**
+ * علامة الاستعادة. v2: كانت الإشارات تُستبعد للحساب كله، فجهاز ثانٍ لصاحب الحساب لا يرى ما كشفه الأول بعد تثبيته.
+ * الخادم صار يوصلها لبقية أجهزة الحساب، وكل جهاز يستعيد النسخة مرة أخرى ليلحق ما فاته (مثبّتة، بلا تكرار).
+ */
+const RESTORED_KEY = 'backup.restored.v2';
 /** معرّفات ما كشفه هذا الجهاز ولم يُرفع بعد (رفع تفاضلي: الجديد فقط، لا النسخة كلها بعد كل دورة). */
 const PENDING_KEY = 'backup.pending';
 const UPLOAD_BATCH = 100;
@@ -110,7 +115,7 @@ export async function pushThreads(store, send) {
  * والصف القديم معه. مثبّتة ولا تغيّر وقت حدث موجود، وتمر ببوابة SAFE الإلزامية قبل الحفظ.
  */
 export async function restoreBackup(store, send, { allow = null } = {}) {
-  if (await store.getMeta('backup.restored')) return { restored: 0, skipped: true };
+  if (await store.getMeta(RESTORED_KEY)) return { restored: 0, skipped: true };
   const all = new Map();
   let after = '';
   for (let page = 0; page < 200; page++) {
@@ -135,7 +140,7 @@ export async function restoreBackup(store, send, { allow = null } = {}) {
     await store.setMeta(BACKUP_KEY, [...merged.values()].sort((a, b) => b.at - a.at));
   }
   if ((await store.getMeta(PENDING_KEY)) == null) await store.setMeta(PENDING_KEY, []);
-  await store.setMeta('backup.restored', { at: Date.now(), count: events.length });
+  await store.setMeta(RESTORED_KEY, { at: Date.now(), count: events.length });
   return { restored: events.length, ok: true };
 }
 
