@@ -34,7 +34,9 @@
   border-radius: var(--card-r-sm);
 }
 /* الإطار الشعري فوق الصورة لا تحتها */
-.v35.v35 :is(.uv-art, .ul-art, .ul-recent-art, .uv-rv-art, .us-art, .cn-poster-art, .up-art) { position: relative; }
+/* كل حاوية تملأ صورتها بموضع مطلق يجب أن تكون موضوعة؛ ‎.us-rank-art (قائمة الرائج في البحث الموحد) لم تكن، فملأت
+ * صورتها الشاشة كلها (بلاغ المالك: صورة عملاقة في البحث) */
+.v35.v35 :is(.uv-art, .ul-art, .ul-recent-art, .uv-rv-art, .us-art, .us-rank-art, .cn-poster-art, .up-art) { position: relative; }
 .v35.v35 :is(.uv-art, .ul-art, .ul-recent-art, .uv-rv-art, .us-art, .cn-poster-art, .up-art)::after {
   content: '';
   position: absolute;

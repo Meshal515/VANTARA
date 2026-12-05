@@ -16,7 +16,7 @@
 // node tools/ui-qa/motion-stress.mjs [switch,work,idle,boot]
 //   N=50 · IDLE_MS=600000 (10 دقائق) · RATE=1 (إبطاء المعالج) · BUDGET_FRAME_MS (أطول إطار مسموح لكل حركة)
 import { launch, boot, sleep, PAGE_OF } from './rig.mjs';
-import { PROBES, stats, until, homeSettled, workSettled, pageSettled } from './seen.mjs';
+import { PROBES, stats, until, homeSettled, workSettled, pageSettled, imagesContained } from './seen.mjs';
 
 const which = new Set((process.argv[2] ?? 'switch,work,pages,idle,boot').split(','));
 const N = Number(process.env.N ?? 50);
@@ -134,6 +134,12 @@ async function pagesScenario() {
     if (!back.ok) fail(`phone back home from «${name}»`, back.why);
   }
   await m.close();
+  // البحث الموحد: قائمة الرائج بأغلفة صغيرة، لا صورة تملأ الشاشة (بلاغ المالك)
+  const u = await open('anime', { unified: true }); const r0 = u.page; await sleep(3500);
+  await r0.evaluate(() => [...document.querySelectorAll('#bottomNav .nav')].find((n) => n.dataset.page === 'search')?.click());
+  const us = await until(r0, imagesContained, '.us-page', 5000);
+  if (!us.ok) fail('unified search', us.why);
+  await u.close();
 }
 
 async function idleScenario() {

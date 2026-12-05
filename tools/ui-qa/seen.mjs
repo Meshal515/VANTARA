@@ -216,3 +216,17 @@ export const pageSettled = () => {
   return text ? window.__seen(text) : 'nothing on screen in the page';
 };
 
+/** كل صورة ظاهرة داخل حاويتها: صورة أكبر من إطارها (حاوية غير موضوعة لصورة بموضع مطلق) تغطي الشاشة. */
+export const imagesContained = (sel) => {
+  const root = document.querySelector(sel);
+  if (!root) return `${sel} not open`;
+  let judged = 0;
+  for (const img of root.querySelectorAll('img')) {
+    const r = img.getBoundingClientRect(); const box = img.parentElement.getBoundingClientRect();
+    if (r.width < 2 || !(img.complete && img.naturalWidth > 0) || Number(getComputedStyle(img).opacity) < 0.5) continue;
+    judged += 1;
+    if (r.width > box.width + 2 || r.height > box.height + 2) return `image ${Math.round(r.width)}x${Math.round(r.height)} overflows its ${String(img.parentElement.className).trim().split(/\s+/)[0]} (${Math.round(box.width)}x${Math.round(box.height)})`;
+  }
+  // لا حكم قبل أن تظهر صورة فعلًا: قبل التحميل كلها شفافة، فلا يُعدّ ذلك نجاحًا
+  return judged ? 'ok' : 'no visible image yet';
+};
