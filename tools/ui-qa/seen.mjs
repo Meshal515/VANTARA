@@ -162,6 +162,12 @@ export const homeSettled = (section) => {
     const r = o.getBoundingClientRect(); const c = getComputedStyle(o);
     if (r.right > 0 && r.left < innerWidth && Number(c.opacity) > 0.01 && c.visibility === 'visible' && c.contentVisibility !== 'hidden') return `#${id} is on screen and visible`;
   }
+  // تحديد الشريط ظاهر فعلًا بعد الاستقرار (كان يختفي فجأة ويعود متأخرًا)، وعلى الوجهة الحالية
+  const ind = document.querySelector('#bottomNav > .dock-ind');
+  if (ind && getComputedStyle(document.getElementById('bottomNav')).display !== 'none') {
+    const before = Number(getComputedStyle(ind, '::before').opacity);
+    if (Number(getComputedStyle(ind).opacity) * before < 0.99) return `bar selection not shown (opacity ${(Number(getComputedStyle(ind).opacity) * before).toFixed(2)})`;
+  }
   const wrong = window.__owners().filter((o) => o && /Home$/.test(o) && o !== v.id);
   if (wrong.length) return `touch reaches ${wrong[0]}`;
   const art = window.__firstArt(v);

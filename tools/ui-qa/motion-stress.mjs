@@ -51,7 +51,11 @@ async function switchScenario() {
       await p.evaluate((n) => document.querySelector(`#secOpt-${n}`)?.click(), other); await sleep(150);
       await p.evaluate(() => document.getElementById('sectionSwitch').click()); await sleep(200);
       await p.evaluate((n) => document.querySelector(`#secOpt-${n}`)?.click(), to);
-    } else await p.evaluate((n) => document.querySelector(`#secOpt-${n}`)?.click(), target);
+    } else {
+      // الاختيار يُرى عند اللمسة نفسها: الخيار المختار محدد في الإطار التالي، قبل أي عمل للقسم
+      const marked = await p.evaluate((n) => new Promise((res) => { document.querySelector(`#secOpt-${n}`)?.click(); requestAnimationFrame(() => res(document.querySelector(`#secOpt-${n}`)?.classList.contains('current'))); }), target);
+      if (!marked) fail(`switch ${i + 1} → ${target}`, 'the chosen section is not highlighted on the frame after the tap');
+    }
     const r = await until(p, homeSettled, target, 3000);
     const f = await p.evaluate((s) => s(), stop);
     perFrame.push(stats(f));

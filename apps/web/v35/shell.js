@@ -4821,6 +4821,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return;
     }
     if (!layers?.moving && root.dataset.section === id) return setSectionsOpen(false); // لمس الحالي يُغلق فقط
+    // التحديد ينتقل لاختيارك عند اللمسة نفسها، قبل أي عمل: كان يبقى على القسم القديم حتى ينتهي تجهيز الطبقات
+    // (أطول على الجوال)، فيبدو أن الاختيار لم يُسجَّل (بلاغ المالك)
+    dockCtl?.setSection(id);
     writeSection(id);
     if (currentPage() !== 'home') {
       const leave = root.querySelector('.page.active');
