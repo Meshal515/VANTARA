@@ -49,7 +49,20 @@ export const PROBES = () => {
     const area = (i) => { const r = i.getBoundingClientRect(); const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0); const h = Math.min(r.bottom, innerHeight - 140) - Math.max(r.top, 60); return w > 40 && h > 40 ? w * h : 0; };
     // زخرفة: مُعلَّمة لقارئ الشاشة، أو خلفية محيطة/ضبابية في اسم الصورة نفسها أو حاويتها (ah-art-amb، mg-amb)
     const decorative = (i) => i.closest('[aria-hidden="true"], [role="presentation"]') || /amb|blur|backdrop|bg\b/.test(`${i.className} ${i.parentElement?.className}`);
-    const list = [...(root?.querySelectorAll('img') ?? [])].filter((i) => !decorative(i) && area(i) > 0).sort((a, b) => area(b) - area(a));
+    // طبقة بديلة غير نشطة: سلف شفّاف (أقل من 0.05) له أخ ظاهر (بنر بطبقتي «ملصق» و«خلفية» يُظهر إحداهما). إن كانت كل
+    // الطبقات شفافة فلا تُستثنى، فيفشل الحكم كما يجب.
+    const covers = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left, b.left); const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); return w > 0 && h > 0 && (w * h) / Math.min(a.width * a.height, b.width * b.height) > 0.6; };
+    const inactiveAlt = (i) => {
+      // من الحاوية لا من الصورة نفسها: غلاف شفّاف بجانبه نص ظاهر عطلٌ يجب أن يُرى، لا طبقة بديلة
+      for (let n = i.parentElement; n && n !== root; n = n.parentElement) {
+        if (Number(getComputedStyle(n).opacity) < 0.05) {
+          const r = n.getBoundingClientRect();
+          return [...(n.parentElement?.children ?? [])].some((sib) => sib !== n && Number(getComputedStyle(sib).opacity) >= 0.5 && covers(r, sib.getBoundingClientRect()));
+        }
+      }
+      return false;
+    };
+    const list = [...(root?.querySelectorAll('img') ?? [])].filter((i) => !decorative(i) && !inactiveAlt(i) && area(i) > 0).sort((a, b) => area(b) - area(a));
     const top = list[0];
     if (!top) return (window.__art = null);
     // طبقات تلاشٍ متراكبة في المكان نفسه (بنر يبدّل صورته): العين ترى أوضحها. إن كانت كلها خفية يفشل الحكم كما يجب.
