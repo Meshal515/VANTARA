@@ -17,7 +17,7 @@
 <img src="https://img.shields.io/badge/Windows-0078D4?style=for-the-badge" alt="Windows">
 <img src="https://img.shields.io/badge/AGPL--3.0-0F766E?style=for-the-badge" alt="Open source — AGPL-3.0">
 
-[الإصدارات](https://github.com/Meshal515/VANTARA/releases) · [التوثيق](docs/README.md) · [المساهمة](CONTRIBUTING.md)
+[الإصدارات](https://github.com/Meshal515/VANTARA/releases) · [التوثيق](docs/README.md) · [حالة الميزات](docs/FEATURE_STATUS.md) · [المساهمة](CONTRIBUTING.md)
 
 [![Latest release](https://img.shields.io/github/v/release/Meshal515/VANTARA?style=flat-square&color=2563EB)](https://github.com/Meshal515/VANTARA/releases) [![Contributors](https://img.shields.io/github/contributors/Meshal515/VANTARA?style=flat-square&color=0D9488)](https://github.com/Meshal515/VANTARA/graphs/contributors) [![Stars](https://img.shields.io/github/stars/Meshal515/VANTARA?style=flat-square&color=DAA520)](https://github.com/Meshal515/VANTARA/stargazers)
 
@@ -28,6 +28,8 @@
 ## تعرّف على فانتارا
 
 **VANTARA** منصة وسائط شخصية مفتوحة المصدر للمانجا والأنمي والأفلام والمسلسلات، تعتمد على معمارية Local-First، وتجمع اكتشاف الأعمال وإدارة المكتبة والقراءة والمشاهدة، مع دعم الخوادم الشخصية والتجارب الجماعية.
+
+> **Beta:** فانتارا قيد التطوير النشط. قد تواجه أخطاء أو مشكلات في الاستقرار والتوافق، وقد تتغير بعض المزايا بين الإصدارات. نرحب بالإبلاغ عن المشكلات والمقترحات.
 
 ## المزايا
 
@@ -48,7 +50,7 @@
 
 ## المساهمة
 
-نرحب بالمطورين والمصممين والمختبرين والمساهمين في التوثيق. المشروع في مرحلة **Beta**، ويختلف توفر بعض المزايا بحسب الإصدار والمنصة.
+نرحب بالمطورين والمصممين والمختبرين والمساهمين في التوثيق. تختلف إتاحة بعض المزايا بحسب الإصدار والمنصة.
 
 [دليل المساهمة](CONTRIBUTING.md) · [المقترحات والمشكلات](https://github.com/Meshal515/VANTARA/issues) · [جميع المساهمين](https://github.com/Meshal515/VANTARA/graphs/contributors)
 

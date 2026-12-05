@@ -1,6 +1,6 @@
 # VANTARA — Backend Freeze & Independent Review Brief
 
-> **الحالة الحالية:** `BACKEND_STABLE = ✅`
+> **حالة تاريخية عند SHA التجميد فقط:** `BACKEND_STABLE = ✅`؛ لا تصف Backend الحالي ولا تُعفيه من الاختبارات والتدقيق في Beta.
 >
 > **تاريخ التجميد:** 2026-09-20
 >
