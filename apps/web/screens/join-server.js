@@ -36,14 +36,27 @@ export function parseServerInviteInput(raw) {
 
 const JOIN_ERRORS = {
   limit_reached: 'الخادم ممتلئ (10 حسابات).',
-  already_member: 'هذا الجهاز عضو في الخادم بالفعل.',
-  request_exists: 'يوجد طلب معلّق من هذا الجهاز بالفعل. انتظر قرار المالك.',
+  // جهاز عضو مُسحت بياناته (أو أُعيد تثبيته): اعتماده القديم لم يعد على الجهاز. لا يستبدله طلب جديد، فمن يعرف
+  // المعرّف وحده لا يأخذ عضوية غيره. مالك الخادم يسترجعه بمفتاح Cloudflare (زر يظهر مع الرسالة).
+  already_member: 'هذا الجهاز مسجّل عضوًا في هذا الخادم باعتماد لم يعد على الجهاز (مُسحت بيانات التطبيق أو أُعيد تثبيته). إن كان الخادم خادمك فاسترجع ملكيته بمفتاح Cloudflare، وإلا فأخبر مالكه.',
+  request_exists: 'لهذا الجهاز طلب معلّق باعتماد لم يعد على الجهاز. انتظر قرار المالك عليه، أو اطلب منه رفضه ثم أرسل طلبًا جديدًا.',
   too_many_pending_requests: 'طلبات الانضمام المعلّقة كثيرة الآن. حاول لاحقًا.',
 };
 
+/**
+ * معرّف الجهاز للانضمام من المصدر نفسه الذي يدخل به التطبيق: المحفوظ، وإلا ANDROID_ID الثابت (nativeStableDeviceId).
+ * كان يقع على UUID عشوائي في كل تثبيت جديد، فلا يعرف الخادم جهازًا راجعًا بعد إعادة التثبيت.
+ */
+async function defaultJoinDeviceId() {
+  const stored = localStorage.getItem('vantara.device.id');
+  if (stored) return stored;
+  const { nativeStableDeviceId } = await import('../lib/sync.js');
+  return (await nativeStableDeviceId().catch(() => null)) || crypto.randomUUID();
+}
+
 export function openJoinServer({
   mount = document.body,
-  getDeviceId = () => localStorage.getItem('vantara.device.id') || crypto.randomUUID(),
+  getDeviceId = defaultJoinDeviceId,
   defaultDisplayName = '',
   defaultAvatarUrl = '',
   initialUrl = '',
@@ -130,7 +143,11 @@ export function openJoinServer({
   actionBtn.type = 'button';
   actionBtn.disabled = true;
 
-  panel.append(head, linkField, previewBox, reqNameField, errorEl, actionBtn);
+  // مالك الخادم الذي مُسحت بيانات تطبيقه: «عضو بالفعل» ولا أحد يوافق على رجوعه غيره. يسترجعه بمفتاح Cloudflare.
+  const ownerRecoveryBtn = el('button', 'gate__subbtn', 'هذا خادمي: استرجاع الملكية بمفتاح Cloudflare');
+  ownerRecoveryBtn.type = 'button';
+  ownerRecoveryBtn.hidden = true;
+  panel.append(head, linkField, previewBox, reqNameField, errorEl, ownerRecoveryBtn, actionBtn);
   root.append(panel);
   mount.append(root);
   requestAnimationFrame(() => root.classList.add('vacct--in'));
@@ -312,7 +329,7 @@ export function openJoinServer({
     actionBtn.textContent = 'نرسل الطلب…';
     errorEl.textContent = '';
     try {
-      const deviceId = await siblingSafeDeviceId(getDeviceId());
+      const deviceId = await siblingSafeDeviceId(await getDeviceId());
       try { localStorage.setItem('vantara.device.id', deviceId); } catch {}
       if (!deviceCredential) {
         deviceCredential = newDeviceCredential();
@@ -334,6 +351,26 @@ export function openJoinServer({
       }, fetchImpl);
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (body?.error === 'already_member') {
+          const server = { id: serverId, url: parsed.baseUrl, name: preview.name || 'خادم VANTARA' };
+          ownerRecoveryBtn.hidden = false;
+          ownerRecoveryBtn.onclick = async () => {
+            const [{ openOwnerRecovery }, { deviceProofForServer }] = await Promise.all([
+              import('./cloudflare-wizard.js'),
+              import('../lib/sync.js'),
+            ]);
+            openOwnerRecovery({
+              mount,
+              server,
+              fetchImpl,
+              deviceProof: (target) => deviceProofForServer(target.serverId, target.url),
+              onRecovered: async () => {
+                dismiss();
+                await onJoinedActive?.(listSavedServers().find((s) => s.id === server.id) ?? server);
+              },
+            });
+          };
+        }
         throw new Error(JOIN_ERRORS[body?.error] ?? 'تعذّر إرسال الطلب.');
       }
 

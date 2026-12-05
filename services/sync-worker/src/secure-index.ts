@@ -27,6 +27,7 @@ import {
   bindMemberDeviceUser,
   adoptServer,
   bootstrapServer,
+  recoverOwner,
   cancelMembershipRequest,
   consumeTrustRecoveryCode,
   createMembershipRequest,
@@ -640,6 +641,10 @@ export default {
     try {
       if (path === '/v1/server/bootstrap' && request.method === 'POST') {
         const response = await bootstrapServer(request, env, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/server/recover-owner' && request.method === 'POST') {
+        const response = await recoverOwner(request, env, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/server/adopt' && request.method === 'POST') {

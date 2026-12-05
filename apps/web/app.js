@@ -18,7 +18,8 @@ import { runMigrations } from './lib/migrations.js';
 import { supports } from './lib/capabilities.js';
 import { RELEASE, releaseNotesFor } from './lib/release.js';
 import { createPageLoader, createProgressSaver, createTapDetector, zoneOf } from './reader.js';
-import { createSync } from './lib/sync.js';
+import { createSync, deviceProofForServer } from './lib/sync.js';
+import { createOwnerSetup } from './lib/owner-setup.js';
 import { siblingSafeDeviceId } from './lib/session-store.js';
 import { requestContent } from './lib/content-api.js';
 import { appVersion, endpoints, setEndpoints, syncConfigured } from './lib/config.js';
@@ -1526,26 +1527,9 @@ async function rebindSync({ baseUrl, serverId, localMode: nextLocalMode = false 
   return sync;
 }
 
-async function getCurrentDeviceProof() {
-  let deviceId = localStorage.getItem('vantara.device.id');
-  let deviceCredential = localStorage.getItem('vantara.device.credential');
-  if (!deviceId) {
-    try {
-      const nativeId = await globalThis.Capacitor?.Plugins?.DeviceId?.deviceId?.();
-      if (nativeId && typeof nativeId.id === 'string' && nativeId.id.length >= 8) {
-        deviceId = nativeId.id;
-      }
-    } catch {}
-    if (!deviceId) deviceId = crypto.randomUUID();
-    try { localStorage.setItem('vantara.device.id', deviceId); } catch {}
-  }
-  if (!deviceCredential) {
-    const buf = new Uint8Array(32);
-    crypto.getRandomValues(buf);
-    deviceCredential = btoa(String.fromCharCode(...buf)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    try { localStorage.setItem('vantara.device.credential', deviceCredential); } catch {}
-  }
-  return { deviceId, deviceCredential };
+/** برهان الجهاز لخادم جديد: نفس مصدر الدخول (deviceProofForServer)، لا الاعتماد المشترك القديم. */
+function getCurrentDeviceProof({ serverId, url } = {}) {
+  return deviceProofForServer(serverId, url);
 }
 
 async function switchToAccountGate() {
@@ -1924,6 +1908,17 @@ async function startSafeServerMigration() {
   });
 }
 
+/** اختيارات المالك في معالج الإنشاء (lib/owner-setup.js): تُطبَّق بعد الدخول، أو تُؤجَّل لأول دخول إن تعذّر وقتها. */
+const ownerSetup = createOwnerSetup({
+  getSync: () => sync,
+  saveServer,
+  resolveMediaUrl: resolveServerMediaUrl,
+  prepareAvatar: async (file) => (await import('./v35/media-encode.js')).prepareRoomAvatar(file),
+  notify: showToast,
+});
+const applyOwnerSetup = (input) => ownerSetup.apply(input);
+const takePendingOwnerSetup = (server, user) => ownerSetup.take(server, user);
+
 async function completeServerCreation({ server, ownerSpec, serverAvatarFile = null, migrationPassport = null, oldSync = null }) {
   await rebindSync({ baseUrl: server.url, serverId: server.id, localMode: false });
   let accounts = [];
@@ -1935,44 +1930,26 @@ async function completeServerCreation({ server, ownerSpec, serverAvatarFile = nu
   const ownerAcc = accounts.find((a) => a.username === ownerSpec?.username) || accounts[0];
   if (ownerAcc) {
     let signed = null;
-    try {
-      signed = await sync.signIn(ownerAcc.userId);
-    } catch {
-      signed = null;
+    let signError = null;
+    // الخادم الجديد قد يتأخر ثوانٍ على شبكة Cloudflare: محاولات قليلة قبل الحكم
+    for (let i = 0; i < 3 && !signed; i += 1) {
+      try {
+        signed = await sync.signIn(ownerAcc.userId);
+      } catch (error) {
+        signError = error;
+        if (i < 2) await new Promise((r) => setTimeout(r, 1200));
+      }
     }
     if (!signed) {
-      showToast({ title: `أُنشئ خادم «${server.name}» ✓`, body: 'اختر حسابك للدخول الآن' });
+      // لا يُرمى ما اختاره المالك (صورة الخادم وصورته ورمزه وكلمة سره) بصمت: يُطبَّق فور دخوله حسابه
+      ownerSetup.defer({ serverId: server.id, userId: ownerAcc.userId, ownerSpec, serverAvatarFile });
+      const code = String(signError?.code || signError?.status || signError?.message || 'unknown').slice(0, 40);
+      showToast({ title: `أُنشئ خادم «${server.name}» ✓`, body: `تعذّر دخول حسابك الآن (${code}). صورتك ورمزك محفوظان على هذا الجهاز ويُطبَّقان فور دخولك.` });
       setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: server.id, accountId: null });
       await go({ name: 'gate', server });
       return;
     }
-    let finalServer = server;
-    if (serverAvatarFile) {
-      try {
-        const { prepareRoomAvatar } = await import('./v35/media-encode.js');
-        const prepared = await prepareRoomAvatar(serverAvatarFile).catch(() => serverAvatarFile);
-        const uploaded = await sync.uploadMedia(prepared);
-        if (uploaded?.url) {
-          await sync.updateServerMeta({ avatarKey: uploaded.url }).catch(() => {});
-          const resolvedUrl = resolveServerMediaUrl(uploaded.url, server.url);
-          saveServer({ id: server.id, url: server.url, name: server.name, avatarKey: resolvedUrl, membershipStatus: 'ACTIVE' });
-          finalServer = { ...server, avatarKey: resolvedUrl };
-        }
-      } catch {}
-    }
-    if (ownerSpec?.avatarBlobFactory) {
-      try {
-        const blob = await ownerSpec.avatarBlobFactory();
-        if (blob) {
-          const uploaded = await sync.uploadMedia(blob);
-          sync.enqueue('profile.patch', { fields: { avatarKey: uploaded.url } });
-        }
-      } catch {}
-    } else if (ownerSpec?.avatarKey) {
-      sync.enqueue('profile.patch', { fields: { avatarKey: ownerSpec.avatarKey } });
-    }
-    if (ownerSpec?.password) await sync.setPassword(ownerSpec.password).catch(() => {});
-    if (ownerSpec?.pin) await sync.setPin(ownerSpec.pin).catch(() => {});
+    const finalServer = await applyOwnerSetup({ server, ownerSpec, serverAvatarFile });
     if (migrationPassport) {
       // لا «اكتمل» قبل أن تصل البيانات فعلًا: الخادم القديم لا يُعلَن منقولًا إن لم تكتمل الاستعادة
       const moved = await restorePassport(migrationPassport, sync, { spaceKey: `${server.id}:${signed.userId}` }).catch((error) => ({ ok: false, error }));
@@ -2195,7 +2172,7 @@ async function go(route) {
         onResumeActive,
         onBack: () => { stepBackInSwitchPath('gate'); },
         onExitServer: () => void handleExplicitServerExit(),
-        onSignedIn: (user) => enterServerAccountAndGoHome(activeSrv, user),
+        onSignedIn: async (user) => enterServerAccountAndGoHome(await takePendingOwnerSetup(activeSrv, user), user),
         onLocal: () => go({ name: 'localGate' }),
       });
       state.teardown = teardown;

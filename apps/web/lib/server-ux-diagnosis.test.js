@@ -1,10 +1,9 @@
 /**
- * تشخيص بلاغ المالك (4 ديسمبر 2026، Debug): كل اختبار هنا يصف ما يجب أن يراه المستخدم، ويفشل على الكود الحالي.
+ * بلاغ المالك (4 ديسمبر 2026، Debug): الخادم الشخصي، والرجوع، والانضمام. كل اختبار يصف ما يراه المستخدم.
  * العميل الحقيقي (معالج إنشاء الخادم، شاشة الانضمام، createSync، residency) يكلّم الخادم الحقيقي (secure-index.ts على
  * SQLite بكل الترحيلات، بوابة النسخ مفعّلة). لا نموذج يقلّد الخادم.
  *
- * التشخيص فقط: لا إصلاح في هذه الدفعة. كل حالة معلّمة `it.fails` حتى تبقى البوابات خضراء، وتنقلب حمراء يوم تُصلح
- * (فتُرفع العلامة). شغّلها بـ `DIAG=1` لترى الفشل الحقيقي ورسالته.
+ * شُخّصت أولًا في 4d142d1 (كلها فشلت على الكود السابق)، وأُصلحت في 5 ديسمبر 2026.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -14,7 +13,6 @@ import { sqliteEnv } from '../../../services/sync-worker/src/test-d1.ts';
 
 const VERSION_HEADERS = { 'x-vantara-channel': 'debug', 'x-vantara-platform': 'android', 'x-vantara-version': '0.0.3700' };
 const ANDROID_ID = '0123456789abcdef';
-const bug = process.env.DIAG ? it : it.fails;
 
 function memoryStorage() {
   const map = new Map();
@@ -55,12 +53,13 @@ async function phone(server, { storage = memoryStorage(), native = { identifier:
   };
 }
 
-/** `getCurrentDeviceProof` كما هو في app.js حرفيًا (app.js لا يُستورد في الاختبار: يركّب التطبيق كله). */
-function appDeviceProof() {
+/** app.js يمرّر للمعالج getCurrentDeviceProof، وهي تفوّض deviceProofForServer (app.js لا يُستورد: يركّب التطبيق كله). */
+function appDeviceProof(m) {
   const src = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-  const start = src.indexOf('async function getCurrentDeviceProof()');
-  const end = src.indexOf('\n}\n', start) + 2;
-  return new Function(`${src.slice(start, end)}\nreturn getCurrentDeviceProof;`)();
+  const fn = src.slice(src.indexOf('function getCurrentDeviceProof('), src.indexOf('\n}\n', src.indexOf('function getCurrentDeviceProof(')));
+  expect(fn).toContain('deviceProofForServer(serverId, url)');
+  expect(src).toContain('getDeviceProof: getCurrentDeviceProof');
+  return ({ serverId, url }) => m.sync.deviceProofForServer(serverId, url);
 }
 
 /** معالج إنشاء الخادم الحقيقي على Worker حقيقي، كما يستدعيه app.js (getDeviceProof: getCurrentDeviceProof). */
@@ -83,7 +82,7 @@ async function createOwnServer(server, m) {
   return m.wizard.runCloudflareWizard({
     apiToken: 'cf-api-token-at-least-16',
     serverName: 'خادمي', username: 'hat', displayName: 'Ĥ',
-    deviceProof: await appDeviceProof()(),
+    deviceProof: appDeviceProof(m),
     cfClient, fetchImpl: server.fetchImpl, retryDelay: async () => {},
   });
 }
@@ -133,7 +132,7 @@ afterEach(() => {
 
 describe('بلاغ 4 ديسمبر: الخادم الشخصي، الرجوع، والانضمام', () => {
   // ── المشكلة 1: صاحب الخادم لا يدخل حسابه في خادمه بعد إنشائه مباشرة ──
-  bug('1) owner who just created their own server signs straight into their own account', async () => {
+  it('1) owner who just created their own server signs straight into their own account', async () => {
     const server = realWorker();
     const storage = memoryStorage();
     storage.setItem('vantara.device.id', `android:${ANDROID_ID}`); // تثبيت قائم: الجهاز معروف، والاعتماد المشترك تقاعد
@@ -146,7 +145,7 @@ describe('بلاغ 4 ديسمبر: الخادم الشخصي، الرجوع، و
     expect(code).toBeNull();
   });
 
-  bug('1b) same, on an older install that still holds the shared legacy credential', async () => {
+  it('1b) same, on an older install that still holds the shared legacy credential', async () => {
     const server = realWorker();
     const storage = memoryStorage();
     storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
@@ -159,7 +158,7 @@ describe('بلاغ 4 ديسمبر: الخادم الشخصي، الرجوع، و
   });
 
   // ── المشكلة 2: «أرسلنا للمالك طلبك» والمالك هو أنت، ولا أحد غيرك يستطيع القبول ──
-  bug('2) the owner of a server is never asked to wait for the owner’s approval of their own account', async () => {
+  it('2) the owner of a server is never asked to wait for the owner’s approval of their own account', async () => {
     const server = realWorker();
     const storage = memoryStorage();
     storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
@@ -178,7 +177,7 @@ describe('بلاغ 4 ديسمبر: الخادم الشخصي، الرجوع، و
   });
 
   // ── المشكلة 3: «إزالة الخادم من الجهاز» ثم الرجوع: حلقة لا مخرج منها ──
-  bug('3) after removing a server from the device, re-joining it lets the member back into their account', async () => {
+  it('3) after removing a server from the device, re-joining it lets the member back into their account', async () => {
     const server = await hostedServer();
     const m = await phone(server);
     const first = await joinViaScreen(m, OWNER_SERVER);
@@ -200,7 +199,7 @@ describe('بلاغ 4 ديسمبر: الخادم الشخصي، الرجوع، و
   });
 
   // ── المشكلة 4: «يوجد طلب معلّق من هذا الجهاز» لطلب أرسله الجهاز نفسه ──
-  bug('4) a device that removed a server while its request was pending can send its request again', async () => {
+  it('4) a device that removed a server while its request was pending can send its request again', async () => {
     const server = await hostedServer();
     const m = await phone(server);
     const first = await joinViaScreen(m, OWNER_SERVER);
@@ -209,5 +208,74 @@ describe('بلاغ 4 ديسمبر: الخادم الشخصي، الرجوع، و
     await new Promise((r) => setTimeout(r, 0));
     const again = await joinViaScreen(m, OWNER_SERVER);
     expect(again.error).toBe('');
+  });
+  // ── المشكلة 5 (مفتوحة، بقرار المالك): جوال عضو مُسحت بيانات تطبيقه (المعرّف نفسه، الاعتماد ضاع) ──
+  // الخادم يرد «عضو بالفعل» حمايةً لقاعدة «من يعرف المعرّف وحده لا يأخذ عضوية غيره». المخرج المقترح يحتاج قرار المالك
+  // (إخراج جهاز من المالك بلا حذف الحساب، أو طلب رجوع يقبله المالك). يُرفع `fails` يوم يُنفّذ القرار.
+  it.fails('5) [open: owner decision] a member whose app data was cleared joins again and waits for the owner, instead of «عضو بالفعل»', async () => {
+    const server = await hostedServer();
+    const m = await phone(server);
+    await joinViaScreen(m, OWNER_SERVER);
+    await server.approveAll();
+    const cleared = await phone(server); // تخزين جديد فارغ، ANDROID_ID نفسه
+    const again = await joinViaScreen(cleared, OWNER_SERVER);
+    expect(again.error).toBe('');
+    expect(again.saved?.membershipStatus).toBe('PENDING');
+  });
+
+  it('5b) the same member is told the truth (data was cleared, tell the owner), never a bare «عضو بالفعل»', async () => {
+    const server = await hostedServer();
+    const m = await phone(server);
+    await joinViaScreen(m, OWNER_SERVER);
+    await server.approveAll();
+    const again = await joinViaScreen(await phone(server), OWNER_SERVER);
+    expect(again.error).toContain('مُسحت بيانات التطبيق');
+  });
+
+  // ── المشكلة 6: مالك الخادم أعاد تثبيت التطبيق: لا أحد يوافق على رجوعه غيره ──
+  it('6) the owner of a personal server who reinstalled gets back into their own account with their Cloudflare token', async () => {
+    const server = realWorker();
+    const storage = memoryStorage();
+    storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
+    storage.setItem('vantara.device.legacyOrigins.v1', '[]');
+    const m = await phone(server, { storage });
+    const created = await createOwnServer(server, m);
+    const ownerId = created.bootstrap.user.userId;
+    delete server.t.env.VANTARA_BOOTSTRAP_SECRET; // المعالج يحذفه بعد التأسيس
+
+    const reinstalled = await phone(server); // تثبيت جديد: الاعتماد ضاع
+    const join = await joinViaScreen(reinstalled, created.server.url);
+    expect(join.error).toContain('استرجع ملكيته');
+    const recoverBtn = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('استرجاع الملكية'));
+    expect(recoverBtn?.hidden).toBe(false); // المخرج ظاهر على الشاشة نفسها
+    expect(await signInCode(reinstalled, created.server.url, created.server.id, ownerId)).toBe('device_untrusted');
+
+    const secrets = [];
+    const cfClient = {
+      resolveAccount: async () => ({ accountId: 'cf-acc', subdomain: 'ngm-309' }),
+      putWorkerSecret: async (_t, { name, value }) => { server.t.env[name] = value; secrets.push(['put', name]); },
+      deleteWorkerSecret: async (_t, { name }) => { delete server.t.env[name]; secrets.push(['delete', name]); },
+    };
+    const { recoverServerOwnership } = reinstalled.wizard;
+    const saved = { id: created.server.id, url: created.server.url, name: created.server.name }; // ما تمرّره شاشة الانضمام
+    const out = await recoverServerOwnership({
+      apiToken: 'cf-api-token-at-least-16', server: saved, cfClient, fetchImpl: server.fetchImpl, retryDelay: async () => {},
+      deviceProof: ({ serverId, url }) => reinstalled.sync.deviceProofForServer(serverId, url),
+    });
+    expect(out.userId).toBe(ownerId);
+    expect(secrets).toEqual([['put', 'VANTARA_BOOTSTRAP_SECRET'], ['delete', 'VANTARA_BOOTSTRAP_SECRET']]);
+    expect(server.t.env.VANTARA_BOOTSTRAP_SECRET).toBeUndefined(); // لا يبقى سر الاسترجاع
+    expect(reinstalled.residency.listSavedServers().find((s) => s.id === saved.id)).toMatchObject({ membershipStatus: 'ACTIVE' });
+    expect(await signInCode(reinstalled, created.server.url, created.server.id, ownerId)).toBeNull();
+  });
+
+  it('6b) a Cloudflare token of another account cannot recover someone else’s server', async () => {
+    const m = await phone(realWorker());
+    const cfClient = { resolveAccount: async () => ({ accountId: 'x', subdomain: 'someone-else' }), putWorkerSecret: vi.fn(), deleteWorkerSecret: vi.fn() };
+    await expect(m.wizard.recoverServerOwnership({
+      apiToken: 'cf-api-token-at-least-16', server: { id: 'srv-x', url: 'https://vantara-sync-ab12.ngm-309.workers.dev', name: 'x' },
+      cfClient, deviceProof: async () => ({}),
+    })).rejects.toMatchObject({ code: 'not_your_server' });
+    expect(cfClient.putWorkerSecret).not.toHaveBeenCalled();
   });
 });
