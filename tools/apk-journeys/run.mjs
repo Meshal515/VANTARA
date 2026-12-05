@@ -149,6 +149,21 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   await page.evaluate(PROBES);
   if (await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) throw new Error('WebView يرى «تقليل الحركة»: الاختبار لن يقيس حركة');
   await new Promise((r) => setTimeout(r, 4000));
+  // تسجيل شاشة المحاكي الحقيقية (ما يراه المستخدم إطارًا بإطار) لتبديلات من الأعلى، ومن موضع تمرير، ومن صفحة فرعية
+  const recording = device.shell('screenrecord --time-limit 28 --bit-rate 8000000 /sdcard/motion-switch.mp4').catch(() => null);
+  await new Promise((r) => setTimeout(r, 800));
+  const switchTo = async (n) => { await page.evaluate(() => document.getElementById('sectionSwitch').click()); await new Promise((r) => setTimeout(r, 700)); await page.evaluate((x) => document.querySelector(`#secOpt-${x}`)?.click(), n); await new Promise((r) => setTimeout(r, 2200)); };
+  await switchTo('anime');
+  await switchTo('cinema');
+  await page.evaluate(() => scrollTo({ top: 900, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
+  await switchTo('manga');
+  await page.evaluate(() => document.querySelector('#bottomNav [data-arg="library"]')?.click()); await new Promise((r) => setTimeout(r, 1500));
+  await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
+  await switchTo('anime');
+  await recording;
+  try { await device.pull('/sdcard/motion-switch.mp4', join(OUT, 'motion-switch.mp4')); } catch (e) { console.log('screenrecord pull failed', e?.message); }
+  await page.evaluate(() => document.querySelector('#bottomNav [data-arg="home"]')?.click());
+  await new Promise((r) => setTimeout(r, 1500));
   const order = ['anime', 'cinema', 'manga'];
   const perMotion = [];
   for (let i = 0; i < 20; i += 1) {
