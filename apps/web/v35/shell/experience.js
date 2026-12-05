@@ -155,12 +155,15 @@ export function createExperience(ctx) {
   /** تحديثات الأفلام المؤكدة من Update Engine نفسه؛ لا نستنتجها من ترتيب Cinemeta. */
   let movieUpdatesAskedAt = 0;
 
-  async function refreshMovieUpdates() {
-    if (Date.now() - movieUpdatesAskedAt < 120_000) return;
+  async function refreshMovieUpdates({ force = false } = {}) {
+    // فتح صفحة التحديثات (force) يجلب الأحدث دائمًا إلا إن جُلب قبل ثوانٍ؛ والرئيسية كل دقيقتين
+    if (Date.now() - movieUpdatesAskedAt < (force ? 10_000 : 120_000)) return;
     movieUpdatesAskedAt = Date.now();
     // المصدر نفسه الذي يقرؤه قسما السينما والأنمي (#323 U-03/O-1): حلقات المسلسلات كانت تُستنتج من أول 16
     // مسلسلًا في كتالوج Cinemeta «top» (أشهرها عالميًا لا ما رصده Update Engine)، والأنمي غائب كليًا.
     const [groups, animeGroups] = await Promise.all([latestGroups('cinema', 60).catch(() => null), latestGroups('anime', 60).catch(() => null)]);
+    // جلب فشل (الخادم لم يجهز بعد عند الإقلاع): لا يحجب المحاولة التالية دقيقتين
+    if (!groups || !animeGroups) movieUpdatesAskedAt = 0;
     const real = (g) => Number.isFinite(g.at) && g.at > 0;
     if (groups) { // Outage: preserve last verified events rather than showing false updates.
       unifiedData.movieUpdates = groups

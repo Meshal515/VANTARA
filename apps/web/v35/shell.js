@@ -4923,6 +4923,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       seriesUpdates: () => experienceSection().unifiedData.series,
       movieUpdates: () => experienceSection().unifiedData.movieUpdates,
       animeUpdates: () => experienceSection().unifiedData.animeUpdates,
+      refreshUpdates: () => refreshMovieUpdates({ force: true }),
       mangaUpdates: () => (state.home.updates ?? []).map(mangaView).filter(Boolean),
       // ألسنة الأقسام في «آخر التحديثات» الموحد: الخط الزمني نفسه بتحميل الأقدم (#323 O-2)
       timeline: (host, tab) => {

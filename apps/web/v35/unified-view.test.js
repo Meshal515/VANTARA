@@ -319,6 +319,33 @@ describe('unified latest updates are verified releases, not catalogue listings',
     } finally {vi.unstubAllGlobals();}
   });
 
+  // بلاغ المالك: «آخر تحديثات الأنمي ما تجي يوم أضغط الكل». الحالة الحقيقية: أول جلب عند رسم الرئيسية سبق جاهزية الخادم فرجع
+  // بلا أنمي، و«الكل» كان يعرض تلك اللقطة. الآن فتحه يجلب الأحدث ويُعاد رسمه حين تصل الحلقات.
+  it('«الكل» in latest updates fetches fresh anime episodes when opened and shows them when they arrive', async () => {
+    const {document:doc}=parseHTML('<html><body><div class="v35"><div id="allHome"></div></div></body></html>');
+    const el=(tag,cls,value)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(value!=null)n.textContent=value;return n;};
+    vi.stubGlobal('document',doc);
+    vi.stubGlobal('localStorage',{getItem:()=>JSON.stringify('all'),setItem:()=>{}});
+    let anime=[]; let asked=0;
+    const v=createUnifiedView({el,glyph:()=>'',now:()=>NOW,reducedMotion:()=>true,
+      data:{continue:()=>[],animeHome:()=>({trending:[],week:[]}),cinema:()=>({movie:[],series:[]}),mangaPopular:()=>[],mangaRecent:()=>[],
+        mangaUpdates:()=>[{id:'ext:m1',title:'Manga One',_updateAt:NOW-7200000,chapters:[{number:5}],_work:{key:'m1'}}],seriesUpdates:()=>[],movieUpdates:()=>[],
+        animeUpdates:()=>anime,
+        refreshUpdates:()=>{asked+=1;anime=[{x:{id:154587,title:'Frieren',poster:null},episode:12,more:1,at:NOW-3600000}];return Promise.resolve();}},
+      open:{browse:()=>{},anime:()=>{},manga:()=>{},cinema:()=>{}}});
+    try {
+      const host=doc.getElementById('allHome');
+      v.mount(host);
+      const all=host.querySelector('[data-uv-role="updates"] .uv-all');
+      expect(all).toBeTruthy();
+      all.onclick();
+      await Promise.resolve(); await Promise.resolve(); await new Promise((r)=>setTimeout(r,0));
+      const page=doc.querySelector('.uv-page');
+      expect(asked).toBe(1);
+      expect(page.querySelector('[data-update-key="anime:154587"]')).toBeTruthy();
+    } finally {v.destroy();vi.unstubAllGlobals();}
+  });
+
   it('repaints when a newly verified chapter replaces one with the same list length', () => {
     const {view,root,next}=make();
     try {
