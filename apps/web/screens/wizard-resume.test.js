@@ -171,6 +171,33 @@ describe('the personal server is deployed like the original one', () => {
     expect(sent[0].migrations).toEqual({ new_tag: 'together-v1', new_sqlite_classes: ['TogetherRoom'] });
   });
 
+  it('creating and updating a personal server set exactly the original server’s settings ([vars] in wrangler.toml)', async () => {
+    const { createLiveCloudflareClient } = await import('./cloudflare-wizard.js');
+    const { readFileSync } = await import('node:fs');
+    const toml = readFileSync(new URL('../../../services/sync-worker/wrangler.toml', import.meta.url), 'utf8');
+    const block = toml.split(/^\[vars\]\s*$/m)[1].split(/^\[/m)[0];
+    const original = Object.fromEntries([...block.matchAll(/^([A-Z][A-Z0-9_]*)\s*=\s*"([^"]*)"\s*$/gm)].map(([, k, v]) => [k, v]));
+    expect(Object.keys(original)).toContain('ENFORCE_VERSION_GATE');
+    const manifest = readFileSync(new URL('../server-bundle/version.json', import.meta.url), 'utf8');
+    const sent = [];
+    const fetchImpl = vi.fn(async (url, init = {}) => {
+      if (String(url) === '/server-bundle/worker.mjs') return new Response('export default {}; export class TogetherRoom {}');
+      if (String(url) === '/server-bundle/version.json') return new Response(manifest);
+      if (init.body instanceof FormData) sent.push(JSON.parse(await init.body.get('metadata').text()));
+      return new Response(JSON.stringify({ success: true, result: {} }), { status: 200 });
+    });
+    const cf = createLiveCloudflareClient({ fetchImpl });
+    await cf.deployWorker('token-at-least-16-chars', { accountId: 'a', workerSlug: 'vantara-sync-ab12', d1Id: 'd1', secrets: {} });
+    await cf.updateWorker('token-at-least-16-chars', { accountId: 'a', workerSlug: 'vantara-sync-ab12', d1Id: 'd1' });
+    for (const meta of sent) {
+      const vars = Object.fromEntries(meta.bindings.filter((b) => b.type === 'plain_text').map((b) => [b.name, b.text]));
+      expect(vars).toMatchObject(original);
+      expect(vars.VANTARA_BUNDLE_VERSION).toBe(JSON.parse(manifest).version);
+    }
+    expect(sent).toHaveLength(2);
+    expect(sent[1].keep_bindings).toEqual(['secret_text']); // التحديث لا يمسّ الأسرار
+  });
+
   it('runs the same scheduled jobs as the original server (deletion grace, «لست أنا» window, latest updates)', async () => {
     const { createLiveCloudflareClient, SERVER_CRONS } = await import('./cloudflare-wizard.js');
     const { readFileSync } = await import('node:fs');

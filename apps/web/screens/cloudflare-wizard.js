@@ -10,7 +10,7 @@
 import { isValidUsername, normalizeUsername, saveServer } from '../lib/residency.js';
 import { openAddAccount } from './add-account.js';
 import { serverFetch } from '../lib/server-api.js';
-import { bundledServerVersion, recordMigrations, splitBundleMigrations, sqlStatements } from '../lib/server-update.js';
+import { bundleManifest, recordMigrations, serverVarBindings, splitBundleMigrations, sqlStatements } from '../lib/server-update.js';
 
 /** جدول المهام نفسه للخادم الأصلي (services/sync-worker/wrangler.toml)؛ اختبار يُبقيهما واحدًا. */
 export const SERVER_CRONS = ['2,32 * * * *', '6 */2 * * *', '10 */6 * * *'];
@@ -280,9 +280,8 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
     },
     async deployWorker(token, { accountId, workerSlug, d1Id, secrets }) {
       const scriptText = await bundleText();
-      const version = await bundledServerVersion(fetchImpl);
       const bindings = [
-        ...(version ? [{ type: 'plain_text', name: 'VANTARA_BUNDLE_VERSION', text: version }] : []),
+        ...serverVarBindings(await bundleManifest(fetchImpl)),
         { type: 'd1', name: 'DB', id: d1Id },
         // «نشاهد معًا» يحتاج غرفة Durable Object كما في الخادم الأصلي (wrangler.toml): بدونها يرد الخادم
         // together_unavailable. الخطة المجانية تدعم Durable Objects المبنية على SQLite وحدها.
@@ -329,8 +328,9 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
       return Array.isArray(out) ? (out[0]?.results ?? []) : [];
     },
     /** يرفع الكود الجديد فوق الخادم القائم: أسراره باقية (keep_bindings)، والجدول نفسه للأصلي. */
-    async updateWorker(token, { accountId, workerSlug, d1Id, version }) {
+    async updateWorker(token, { accountId, workerSlug, d1Id }) {
       const scriptText = await bundleText();
+      const manifest = await bundleManifest(fetchImpl);
       await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}`, {
         method: 'PUT',
         multipart: [
@@ -339,7 +339,7 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
             bindings: [
               { type: 'd1', name: 'DB', id: d1Id },
               { type: 'durable_object_namespace', name: 'TOGETHER', class_name: 'TogetherRoom' },
-              { type: 'plain_text', name: 'VANTARA_BUNDLE_VERSION', text: version },
+              ...serverVarBindings(manifest),
             ],
           }) },
           { name: 'worker.mjs', filename: 'worker.mjs', contentType: 'application/javascript+module', value: scriptText },

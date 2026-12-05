@@ -53,7 +53,12 @@ const version = createHash('sha256')
   .update(fs.readFileSync(path.join(OUT_DIR, 'migrations.sql')))
   .digest('hex')
   .slice(0, 16);
-fs.writeFileSync(path.join(OUT_DIR, 'version.json'), `${JSON.stringify({ version, migrations: sqlFiles })}\n`, 'utf8');
+// إعدادات الخادم الأصلي ([vars] في wrangler.toml) نفسها لكل خادم شخصي: أصول الويب، وبوابة النسخ وحدودها.
+// مصدر واحد: التطبيق يضعها عند الإنشاء والتحديث (cloudflare-wizard.js)، فلا يختلف خادم عن خادم
+const toml = fs.readFileSync(path.join(ROOT, 'services/sync-worker/wrangler.toml'), 'utf8');
+const varsBlock = toml.split(/^\[vars\]\s*$/m)[1]?.split(/^\[/m)[0] ?? '';
+const vars = Object.fromEntries([...varsBlock.matchAll(/^([A-Z][A-Z0-9_]*)\s*=\s*"([^"]*)"\s*$/gm)].map(([, k, v]) => [k, v]));
+fs.writeFileSync(path.join(OUT_DIR, 'version.json'), `${JSON.stringify({ version, migrations: sqlFiles, vars })}\n`, 'utf8');
 
 const workerSize = fs.statSync(path.join(OUT_DIR, 'worker.mjs')).size;
 const sqlSize = fs.statSync(path.join(OUT_DIR, 'migrations.sql')).size;

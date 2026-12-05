@@ -196,11 +196,22 @@ export function personalServerLink(url) {
   try { return /^vantara-sync-[a-z0-9]+\.[a-z0-9-]+\.workers\.dev$/.test(new URL(url).hostname); } catch { return false; }
 }
 
-/** نسخة الحزمة التي يحملها هذا البناء من التطبيق. */
-export async function bundledServerVersion(fetchImpl = globalThis.fetch) {
+/** وصف الحزمة التي يحملها هذا البناء: نسختها، وهجراتها، وإعدادات الخادم الأصلي نفسها. */
+export async function bundleManifest(fetchImpl = globalThis.fetch) {
   const res = await fetchImpl('/server-bundle/version.json').catch(() => null);
   if (!res?.ok) return null;
-  return (await res.json().catch(() => null))?.version ?? null;
+  return res.json().catch(() => null);
+}
+
+/** نسخة الحزمة التي يحملها هذا البناء من التطبيق. */
+export async function bundledServerVersion(fetchImpl = globalThis.fetch) {
+  return (await bundleManifest(fetchImpl))?.version ?? null;
+}
+
+/** إعدادات الخادم (plain_text) كما في الخادم الأصلي، ومعها نسخة الحزمة. */
+export function serverVarBindings(manifest) {
+  const vars = { ...(manifest?.vars ?? {}), ...(manifest?.version ? { VANTARA_BUNDLE_VERSION: manifest.version } : {}) };
+  return Object.entries(vars).map(([name, text]) => ({ type: 'plain_text', name, text: String(text) }));
 }
 
 /** النسخة التي يعمل بها الخادم الآن (null لخادم قبل هذه الميزة). */
