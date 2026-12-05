@@ -108,16 +108,20 @@ await journey('مفتاح التشغيل الموحّد: كل مفتاح بشك�
   return look;
 });
 
-await journey('إنشاء خادم: برهان المالك الذي يُرسل للخادم الجديد هو نفسه ما يدخل به التطبيق بعدها (معرّف أندرويد الأصلي واعتماد الخادم)', async () => {
-  // بلاغ 5 ديسمبر 2026: المعالج كان يرسل الاعتماد المشترك القديم والتطبيق يدخل باعتماد الخادم: كل خادم جديد يحبس مالكه
+await journey('إنشاء خادم: برهان المالك الذي يُرسل للخادم الجديد هو نفسه ما يدخل به التطبيق بعدها (معرّف خاص بالخادم واعتماده)', async () => {
+  // بلاغ 5 ديسمبر 2026: المعالج كان يرسل الاعتماد المشترك القديم والتطبيق يدخل باعتماد الخادم: كل خادم جديد يحبس مالكه.
+  // وقرار المالك (5 ديسمبر): خادم جديد على الجهاز يأخذ معرّفًا خاصًا به d-<uuid> لا معرّف أندرويد
   const page = await (await device.webView({ pkg: PKG }, { timeout: 30_000 })).page();
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(async () => {
     const sync = await import('/lib/sync.js');
     const serverId = 'journey-owner-proof';
     const key = `vantara.device.credential:${serverId}`;
+    const idKey = `vantara.device.id:${serverId}`;
     const legacyBefore = localStorage.getItem('vantara.device.credential');
+    const sharedIdBefore = localStorage.getItem('vantara.device.id');
     localStorage.removeItem(key);
+    localStorage.removeItem(idKey);
     const sent = await sync.deviceProofForServer(serverId, 'https://journey-owner-proof.invalid');
     const later = await sync.deviceProofForServer(serverId, 'https://journey-owner-proof.invalid');
     const out = {
@@ -125,16 +129,43 @@ await journey('إنشاء خادم: برهان المالك الذي يُرسل 
       sameId: sent.deviceId === later.deviceId,
       sameCredential: sent.deviceCredential === later.deviceCredential,
       stored: localStorage.getItem(key) === sent.deviceCredential,
-      storedId: localStorage.getItem('vantara.device.id') === sent.deviceId,
+      storedId: localStorage.getItem(idKey) === sent.deviceId,
       legacyTouched: localStorage.getItem('vantara.device.credential') !== legacyBefore,
+      sharedIdTouched: localStorage.getItem('vantara.device.id') !== sharedIdBefore,
     };
     localStorage.removeItem(key);
+    localStorage.removeItem(idKey);
     return out;
   });
-  if (!/^android:[0-9a-f]{16}$/.test(out.deviceId)) throw new Error(`معرّف الجهاز ليس معرّف أندرويد الأصلي: ${out.deviceId.slice(0, 12)}…`);
+  if (!/^d-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(out.deviceId)) throw new Error(`خادم جديد لم يأخذ معرّفًا خاصًا به: ${out.deviceId.slice(0, 10)}…`);
   if (!out.sameId || !out.sameCredential || !out.stored || !out.storedId) throw new Error(`البرهان لا يطابق ما يدخل به التطبيق: ${JSON.stringify({ ...out, deviceId: undefined })}`);
   if (out.legacyTouched) throw new Error('إنشاء الخادم كتب الاعتماد المشترك القديم');
-  return { deviceIdKind: 'android' };
+  if (out.sharedIdTouched) throw new Error('إنشاء الخادم غيّر المعرّف المشترك القديم');
+  return { deviceIdKind: 'per-server' };
+});
+
+await journey('ترحيل: خادم انضم إليه الجوال بنسخة قديمة يبقى على معرّفه القديم واعتماده، فعضويته وثقة حساباته كما هي', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 30_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(async () => {
+    const sync = await import('/lib/sync.js');
+    const serverId = 'journey-old-build';
+    const key = `vantara.device.credential:${serverId}`;
+    const idKey = `vantara.device.id:${serverId}`;
+    // ما تتركه النسخة القديمة: اعتماد خاص بالخادم، ولا معرّف مثبّت له (كانت ترسل المعرّف المشترك)
+    const credential = `old-build-credential-${crypto.randomUUID()}`;
+    localStorage.setItem(key, credential);
+    localStorage.removeItem(idKey);
+    const first = await sync.deviceProofForServer(serverId, 'https://journey-old-build.invalid');
+    const again = await sync.deviceProofForServer(serverId, 'https://journey-old-build.invalid');
+    const out = { deviceId: first.deviceId, keptCredential: first.deviceCredential === credential, sameId: first.deviceId === again.deviceId, pinned: localStorage.getItem(idKey) === first.deviceId };
+    localStorage.removeItem(key);
+    localStorage.removeItem(idKey);
+    return out;
+  });
+  if (!/^android:[0-9a-f]{16}$/.test(out.deviceId)) throw new Error(`الخادم القديم فقد معرّف الجهاز الذي يعرفه: ${String(out.deviceId).slice(0, 10)}…`);
+  if (!out.keptCredential || !out.sameId || !out.pinned) throw new Error(`الترحيل لم يحفظ ما يعرفه الخادم: ${JSON.stringify({ ...out, deviceId: undefined })}`);
+  return { deviceIdKind: 'android (kept)' };
 });
 
 await journey('نظام الحركة في WebView الحقيقي: 20 تبديل قسم (كل خامس يُقاطَع في منتصفه)، والقسم المختار وحده ظاهر ومُلامس بعد كل حركة، ولا بقايا حركة، ولا حلقة إطارات في الخمول', async () => {
