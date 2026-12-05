@@ -30,6 +30,8 @@ it('in-app motion off disables list motion', async () => {
 // نظام الحركة المركزي (5 ديسمبر 2026، أمر المالك): ظهور محتوى واحد في التطبيق كله (M07) — صعود 8px مع ظهور،
 // 360ms بمنحنى الدخول، تتابع 30ms، مرة لكل عنصر. كان: تكبير 0.96 في 400ms بتتابع 40.
 it('cards reveal with the one content-reveal motion, once per DOM identity', async () => {
+  // جهاز قادر (8 أنوية): الحكم لا يتبع عدد أنوية جهاز الاختبار
+  vi.stubGlobal('navigator', { hardwareConcurrency: 8, deviceMemory: 8 });
   const { stripIn } = await import('./motion.js');
   const { DUR, EASE, SHIFT } = await import('./motion-system.js');
   const a = card(), b = card();
@@ -43,4 +45,17 @@ it('cards reveal with the one content-reveal motion, once per DOM identity', asy
   const c = card(); stripIn([a, c]);
   expect(a.animate).toHaveBeenCalledTimes(1);
   expect(c.animate).toHaveBeenCalledTimes(1);
+});
+
+it('a weak device gets the same reveal with less at once: no stagger, at most four moving together', async () => {
+  vi.stubGlobal('navigator', { hardwareConcurrency: 4, deviceMemory: 2 });
+  const { reveal, tier, DUR } = await import('./motion-system.js');
+  expect(tier()).toBe('lite');
+  expect(tier({ hardwareConcurrency: 8, deviceMemory: 8 })).toBe('full');
+  const cards = Array.from({ length: 7 }, () => card());
+  reveal(cards);
+  const moved = cards.filter((c) => c.animate.mock.calls.length);
+  expect(moved).toHaveLength(4);
+  for (const c of moved) expect(c.animate.mock.calls[0][1]).toMatchObject({ duration: DUR.enter, delay: 0 });
+  vi.unstubAllGlobals();
 });

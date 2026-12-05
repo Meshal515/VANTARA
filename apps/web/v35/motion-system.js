@@ -28,6 +28,17 @@ export const reduced = () =>
   globalThis.document?.documentElement?.dataset?.motion === 'off' ||
   (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
 
+/**
+ * قدرة الجهاز: جهاز ضعيف (ذاكرة 2GB فأقل أو 4 أنوية فأقل) يأخذ الحركة نفسها بحمل أخف: لا تتابع في القوائم (تظهر
+ * معًا) وعدد أقل من العناصر يتحرك في اللحظة نفسها. الإحساس واحد، والعمل على الخيط الرئيسي أقل.
+ */
+export const tier = (nav = globalThis.navigator) => {
+  const mem = Number(nav?.deviceMemory) || 0;
+  const cores = Number(nav?.hardwareConcurrency) || 0;
+  return (mem && mem <= 2) || (cores && cores <= 4) ? 'lite' : 'full';
+};
+const LITE = Object.freeze({ reveal: 4, swap: 2 });
+
 // ───── مالك واحد لكل عنصر ─────
 const owners = new WeakMap();
 
@@ -67,10 +78,11 @@ export function reveal(nodes, { stagger = SHIFT.stagger, delay = 0 } = {}) {
   const list = [...(nodes ?? [])].filter((n) => n && typeof n === 'object' && !revealed.has(n) && n.isConnected !== false);
   for (const n of list) revealed.add(n);
   if (!list.length || reduced()) return;
-  list.forEach((n, i) => run(n, [
+  const lite = tier() === 'lite';
+  (lite ? list.slice(0, LITE.reveal) : list).forEach((n, i) => run(n, [
     { opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` },
     { opacity: 1, transform: 'none' },
-  ], { duration: DUR.enter, easing: EASE.enter, delay: delay + Math.min(i, SHIFT.staggerMax) * stagger, fill: 'backwards' }));
+  ], { duration: DUR.enter, easing: EASE.enter, delay: delay + (lite ? 0 : Math.min(i, SHIFT.staggerMax) * stagger), fill: 'backwards' }));
 }
 
 // ───── M10 الضغط ─────
@@ -145,7 +157,7 @@ export function installTabMotion(root, { isReduced = reduced } = {}) {
       // المحتوى: ما بعد الشريط يدخل من جهة الاتجاه (التالي من اليسار في واجهة عربية)
       const shift = SHIFT.swap * -dir;
       const kids = [...host.children].slice(index + 1).filter((n) => !n.matches?.('[role="tablist"]') && !n.querySelector?.('[role="tablist"]'));
-      for (const k of kids.slice(0, 4)) {
+      for (const k of kids.slice(0, tier() === 'lite' ? LITE.swap : 4)) {
         run(k, [{ opacity: 0, transform: `translate3d(${shift}px, 0, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
       }
     });
