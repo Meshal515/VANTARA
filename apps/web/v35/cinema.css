@@ -614,10 +614,8 @@
     width: 44px;
     height: 44px;
   }
-  .v35[data-section='cinema'] #home > .header .icon-btn .icon {
-    width: 22px;
-    height: 22px;
-  }
+  /* الأيقونات بمقاس الأقسام الأخرى نفسه (24px): كانت 22px هنا فتقفز الجرس والقائمة حجمًا وموضعًا عند كل دخول
+     للسينما وخروج منها (بلاغ المالك: علامة الإشعارات تبدو في مكان غلط عند التبديل) */
   .v35[data-section='cinema'] #home > .header .notify-dot {
     top: 9px;
     inset-inline-end: 10px;

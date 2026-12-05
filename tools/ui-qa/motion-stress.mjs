@@ -40,6 +40,7 @@ async function switchScenario() {
   const h = await open('manga'); const p = h.page; await sleep(3500);
   const order = ['anime', 'cinema', 'manga'];
   const perFrame = [];
+  let headerIcons = null;
   for (let i = 0; i < N; i += 1) {
     const to = order[i % 3];
     const interrupt = i % 5 === 4;
@@ -58,6 +59,10 @@ async function switchScenario() {
     }
     const r = await until(p, homeSettled, target, 3000);
     const f = await p.evaluate((s) => s(), stop);
+    // الترويسة لا تقفز بين الأقسام: الجرس والقائمة والبحث بالمقاس والموضع نفسيهما في الأقسام الثلاثة
+    const icons = await p.evaluate(() => [...document.querySelectorAll('#home > .header .icon-btn .icon, #home > .header .notify-dot')].map((n) => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * 2) / 2).join(','); }).join(' '));
+    headerIcons ??= icons;
+    if (icons !== headerIcons) fail(`switch ${i + 1} → ${target}`, `header icons moved between sections: ${headerIcons} → ${icons}`);
     perFrame.push(stats(f));
     if (!r.ok) fail(`switch ${i + 1} → ${target}${interrupt ? ' (interrupted)' : ''}`, r.why);
   }
