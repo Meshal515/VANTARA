@@ -28,14 +28,17 @@ jobs:
       IDLE_MS: '600000'
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install Playwright
-        run: npm install --prefix "$RUNNER_TEMP/stress" --no-save playwright@1.56.1
-      - name: 50 switches, 50 work open/close, 10 minutes idle, cold and warm boot
-        env:
-          VANTARA_PLAYWRIGHT_MODULE: ${{ runner.temp }}/stress/node_modules/playwright/index.mjs
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install pinned Chromium
         run: |
-          export VANTARA_CHROMIUM="$(command -v google-chrome || command -v chromium)"
-          node tools/ui-qa/motion-stress.mjs
+          npm install --prefix "$RUNNER_TEMP/stress" --no-save playwright@1.56.1
+          "$RUNNER_TEMP/stress/node_modules/.bin/playwright" install --with-deps chromium
+          echo "VANTARA_PLAYWRIGHT_MODULE=$RUNNER_TEMP/stress/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+      - name: 50 switches, 50 work open/close, 10 minutes idle, cold and warm boot
+        run: node tools/ui-qa/motion-stress.mjs

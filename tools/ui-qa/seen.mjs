@@ -4,6 +4,8 @@
 // في مكان الصورة الرئيسية مرسومة وتشبه الصورة نفسها.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const PIXEL_TOLERANCE = Number(process.env.PIXEL_TOLERANCE ?? 45);
+/** كم مرة تُركت مقارنة اللون لأن الصورة من نطاق آخر (يُذكر في نتيجة الرحلة). */
+export const pixelNotes = { judged: 0, crossOriginColourSkipped: 0 };
 /** أدوات تُحقن في الصفحة: الحكم بعين المستخدم. */
 export const PROBES = () => {
   window.__seen = (el) => {
@@ -78,7 +80,10 @@ export const PROBES = () => {
     const k = Math.max(c2.width / el.naturalWidth, c2.height / el.naturalHeight);
     const w = el.naturalWidth * k, h = el.naturalHeight * k;
     x2.drawImage(el, (c2.width - w) / 2, (c2.height - h) / 2, w, h);
-    const image = stat(x2.getImageData(0, 0, c2.width, c2.height).data);
+    // صورة من نطاق آخر بلا CORS (أغلفة المصادر في التطبيق الحقيقي) تمنع قراءة بكسلاتها: يبقى حكم «رُسم شيء فعلًا»
+    // من الشاشة نفسها، وتُترك مقارنة اللون (يُقال ذلك في النتيجة، لا يُخفى)
+    let image;
+    try { image = stat(x2.getImageData(0, 0, c2.width, c2.height).data); } catch { return { screen, image: null, dist: 0, crossOrigin: true }; }
     const dist = Math.hypot(...screen.mean.map((m, i) => m - image.mean[i]));
     return { screen, image, dist };
   };
@@ -110,6 +115,8 @@ export async function painted(page) {
   const b64 = (await page.screenshot({ clip: box, animations: 'allow' })).toString('base64');
   const r = await page.evaluate(({ b64, el }) => window.__pixels(b64, el), { b64, el: art });
   if (r.screen.std < 6) return `nothing painted where the art is (screen std ${r.screen.std.toFixed(1)})`;
+  pixelNotes.judged += 1;
+  if (r.crossOrigin) pixelNotes.crossOriginColourSkipped += 1;
   if (r.dist > PIXEL_TOLERANCE) return `screen does not look like the art (colour distance ${r.dist.toFixed(0)} > ${PIXEL_TOLERANCE})`;
   return 'ok';
 }

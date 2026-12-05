@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { boot } from '../ui-qa/rig.mjs';
-import { PROBES, stats, until, homeSettled } from '../ui-qa/seen.mjs';
+import { PROBES, stats, until, homeSettled, pixelNotes } from '../ui-qa/seen.mjs';
 
 const PKG = 'com.vantara.app.debug';
 const OUT = process.env.APK_JOURNEYS_OUT || 'apk-journeys-evidence';
@@ -147,7 +147,7 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   const raf = await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 3000)); return window.__raf; });
   if (raf > 6) throw new Error(`${raf} نداء rAF في 3 ثوانٍ من الخمول`);
   const maxes = perMotion.map((s) => s.max).sort((a, b) => a - b);
-  return { switches: perMotion.length, longestFrameMedianMs: maxes[Math.floor(maxes.length / 2)], longestFrameWorstMs: maxes.at(-1), idleRafIn3s: raf };
+  return { switches: perMotion.length, longestFrameMedianMs: maxes[Math.floor(maxes.length / 2)], longestFrameWorstMs: maxes.at(-1), idleRafIn3s: raf, pixels: { ...pixelNotes } };
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
