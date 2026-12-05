@@ -370,10 +370,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/
 - `account.css` ~1.3kL — الحسابات: لوحة PIN، «حساب جديد»، زر «+» الزجاجي، وحذف الحساب بتراجع.
-- `app.js` ~3.2kL — VANTARA — القشرة والتوجيه. — tests: manual-updates.test.js
+- `app.js` ~3.2kL — VANTARA — القشرة والتوجيه. — tests: manual-updates.test.js, server-ux-diagnosis.test.js
 - `index.html` ~100L
 - `reader.js` ~400L — القارئ. — exports: createTapDetector, zoneOf, createPageLoader, observePages, createProgressSaver — tests: reader.test.js
 - `styles.css` ~1.1kL — لا تظليل أزرق عند اللمس في أي شاشة، القديمة منها أيضًا
+- `sw.js` ~800L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
+- `sw.js` ~800L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
 - `sw.js` ~800L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
 - `v35.css` ~1.0kL — طبقة الأصدقاء والمجلس والملف من نموذج v35. الأساس (الألوان، الترويسة،
 
@@ -495,6 +497,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `netpolicy.js` ~150L — كم يُسمح للتطبيق أن ينزّل خلفك، وعلى أي شبكة. — exports: PREFETCH_MODES, readNetwork, prefetchBudget, createNetworkPolicy — tests: netpolicy.test.js
 - `notifications.js` ~200L — قواعد الإشعارات عند العميل. — exports: NOTIFICATION_LABELS, NOTIFICATION_KINDS, stateOf, unreadCount, popupSettings, popupPatch, shouldToast, toastable +4 — tests: notifications-text.test.js, notifications.test.js
 - `optimistic.js` ~350L — أثر الكتابة قبل أن يردّ الخادم. — exports: PROJECTIONS, projectQueue — tests: library-model.test.js, manga-work.test.js
+- `owner-setup.js` ~60L — اختيارات المالك في معالج إنشاء الخادم: صورة الخادم، وصورته، وكلمة سره، ورمزه. كانت تُطبَّق فقط إن نجح الدخو… — exports: createOwnerSetup — tests: owner-setup.test.js
 - `passport-file.js` ~90L — ملف VANTARA Passport إلى الجهاز: طريق واحد لكل الشاشات (الإعدادات، الخروج الآمن، نقل الحساب). — exports: savePassportFile, sharePassportFile, describeSave — tests: passport-file.test.js
 - `phone-notify.js` ~150L — إشعارات الجوال (Android) والتطبيق مغلق: الواجهة تأخذ من الخادم «رمز إشعارات» ضيقًا لهذا — exports: phoneWanted, createPhoneNotify, notificationLinkTarget — tests: phone-notify.test.js
 - `plugin-failure.js` ~50L — الإخفاق الشفاف للإضافات والمصادر (docs/addons/PERSISTENT_PLUGINS.md §3.4، قرار 25). — exports: ORIGIN, siteStatusMessage, describeFailure — tests: plugin-failure.test.js
@@ -505,12 +508,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `release.js` ~150L — بيان إصدار VANTARA — مصدر واحد لما هو VANTARA الآن على المنصتين. — exports: RELEASE, releaseNotesFor — tests: capabilities.test.js, celebrate.test.js
 - `removed-works.js` ~150L — «حذف العمل» من التطبيق كله (قرار المالك، 16 نوفمبر 2026). — exports: normalizeWorkKey, workToken, setRemovedSource, isRemovedKey, isRemovedAny, removeWorkEverywhere, restoreRemovedWork, tagWork +2 — tests: removed-gate.test.js, removed-works.test.js
 - `report.js` ~100L — بلاغ مشكلة من الجهاز. — exports: REPORT_KINDS, REPORT_KIND_LABELS, clientSnapshot, submitReport — tests: report.test.js
-- `residency.js` ~450L — VANTARA — Server Residency, Capacity Limits, Quick Account Switcher & Local Accounts. — exports: MAX_SAVED_SERVERS, MAX_QUICK_SWITCH_ACCOUNTS, MAX_LOCAL_ACCOUNTS, MAX_SERVER_ACCOUNTS, DEFAULT_SERVER_ID, RESIDENCY_KEY, SERVERS_KEY, QUICK_ACCOUNTS_KEY +27 — tests: join-server.test.js, journeys.test.js, residency-persistence.test.js, residency-ten-of-ten.test.js +3
+- `residency.js` ~450L — VANTARA — Server Residency, Capacity Limits, Quick Account Switcher & Local Accounts. — exports: MAX_SAVED_SERVERS, MAX_QUICK_SWITCH_ACCOUNTS, MAX_LOCAL_ACCOUNTS, MAX_SERVER_ACCOUNTS, DEFAULT_SERVER_ID, RESIDENCY_KEY, SERVERS_KEY, QUICK_ACCOUNTS_KEY +27 — tests: join-server.test.js, journeys.test.js, residency-persistence.test.js, residency-ten-of-ten.test.js +4
 - `route-family.js` ~40L — The canonical classification for route validity and the episode server sheet. — exports: isCloudStreamRoute, isTorrentRoute, ROUTE_ENGINES, routeEngine — tests: route-family.test.js, server-sheet.test.js
 - `route-validity.js` ~200L — صلاحية رابط المشاهدة وترتيب «شغّل الأفضل» — مصدر الحقيقة الواحد للأنمي والسينما والويندوز. — exports: VALIDITY, VALIDITY_AR, measuredSeeds, validity, isValid, isChecking, isUnavailable, FAILURES +6 — tests: host-breaker.test.js, route-validity.test.js
 - `runtime-capacity.js` ~300L — exports: S23_SAFE_OPERATING_ENVELOPE, createRuntimeCapacityController, runtimeCapacity — tests: runtime-capacity.test.js
 - `server-api.js` ~20L — طبقة الاتصال الوحيدة بخوادم VANTARA. كل نداء لخادم (`/v1/…`) يمر من هنا، فيحمل نسخة العميل وقناته ومنصته دا… — exports: serverFetch — tests: join-server.test.js
-- `server-snapshot.js` ~250L — VANTARA — Hourly Server Snapshot Manager for every saved server (identity, membership), plus the join waiti… — exports: SNAPSHOT_INTERVAL_MS, createServerSnapshotManager — tests: journeys.test.js, residency-ten-of-ten.test.js, server-snapshot.test.js
+- `server-snapshot.js` ~250L — VANTARA — Hourly Server Snapshot Manager for every saved server (identity, membership), plus the join waiti… — exports: SNAPSHOT_INTERVAL_MS, createServerSnapshotManager — tests: journeys.test.js, residency-ten-of-ten.test.js, server-snapshot.test.js, server-ux-diagnosis.test.js
 - `server-storage.js` ~150L — تخزين الخوادم: بنية واحدة لكل خادم، بلا استثناء. جلسة كل خادم وسجل حماية جلسته ومنحة PIN وطابوره ومرآته — exports: LEGACY_SERVER_ID, LEGACY_SERVER_URL, serverIdOf, readScoped, legacyKeyFor, mirrorLegacySignOut, legacyCacheOwner, legacySessionRecord +7
 - `session-store.js` ~300L — Small atomic session record, independent of localStorage's string quota. — exports: SESSION_RECORD_KEY, sessionRecordKeyFor, DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, LEGACY_ORIGINS_KEY, originOf, legacyOrigins, freezeLegacyOrigins +15 — tests: join-server.test.js, residency-ten-of-ten.test.js, sync-accounts.test.js, sync-session-ownership.test.js
 - `silk-palette.js` ~150L — ألوان خلفية «من يتابع؟» — من v35 كما هي، بلا WebGL. — exports: DEFAULT_SILK, hexToRgb01, rgb01ToHex, nameAccent, paletteFromAccent, paletteFromPixels, silkPaletteFor, logoColorFromPalette — tests: silk-palette.test.js
@@ -523,7 +526,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `source-verification.js` ~250L — exports: verificationMessage, nativeVerificationPlugin, isSourceChallenge, createSourceVerification, verifySourceDomains — tests: source-verification-ledger.test.js, source-verification-replay.test.js, source-verification.test.js
 - `start-memory.js` ~50L — ذاكرة بدء التشغيل على هذا الجهاز: كم استغرق التورنت حتى أول إطار، حسب صفاته (الترميز، — exports: FAIL_MS, startFeatures, rememberStart, knownStart — tests: server-sheet.test.js
 - `storage-relief.js` ~50L — تخزين الجهاز الصغير (localStorage) ممتلئ: الكاش يُفسح لما يحفظه المستخدم قبل أن يُقال له شيء. — exports: DISPOSABLE, storageReport, relieveStorage, saveWithRelief — tests: storage-relief.test.js
-- `sync.js` ~2.3kL — عميل المزامنة. — exports: createSync — tests: backup.test.js, client-auth.test.ts, failure.test.js, follow-time.test.js +8
+- `sync.js` ~2.3kL — عميل المزامنة. — exports: nativeStableDeviceId, deviceProofForServer, createSync — tests: backup.test.js, client-auth.test.ts, failure.test.js, follow-time.test.js +9
 - `toast.js` ~100L — التنبيه الجانبي داخل التطبيق. — exports: showToast
 - `translate-batch.js` ~350L — Bounded metadata/thumbnail queue; decoded page images stay in the native pipeline. — exports: MAX_TEXT_BATCH_WAIT_MS, DEFAULT_TEXT_BATCH_LIMITS, estimateSourceTokens, MAX_CHUNK_WAIT_MS, createTextBatcher — tests: translate-batch.test.js
 - `translate-jobs.js` ~450L — ترجمة الفصول مقدمًا: تختار مصدرًا إنجليزيًا ومن فصل إلى فصل، والجوال يترجم — exports: JOB_CONCURRENCY, BLOCKING, englishSources, pickChapters, createJob, progressOf, finishedText, nextWork +8 — tests: translate-jobs.test.js
@@ -616,11 +619,11 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `zeistmanga.js` ~200L — محرك ZeistManga — قالب Blogger للمانجا. موقع واحد = مدونة: الأعمال والفصول — exports: zeistmanga — tests: families.test.js
 
 ## apps/web/screens/
-- `accounts.js` ~1.2kL — VANTARA — واجهات «من يتابع؟» الأربع المبنية على المحرك المشترك الواحد (`gate-carousel.js`): — exports: unreachable, screenAccounts, screenServersGate, screenLocalAccountsGate, screenSavedAccountsGate, addQuickAccount — tests: accounts-login.test.js, accounts-return.test.js
+- `accounts.js` ~1.2kL — VANTARA — واجهات «من يتابع؟» الأربع المبنية على المحرك المشترك الواحد (`gate-carousel.js`): — exports: unreachable, openOwnerRecoveryFor, screenAccounts, screenServersGate, screenLocalAccountsGate, screenSavedAccountsGate, addQuickAccount — tests: accounts-login.test.js, accounts-return.test.js
 - `add-account.js` ~650L — VANTARA — إنشاء حساب جديد (إعادة بناء تصميمية كاملة بهوية Obsidian & «من يتابع؟»). — exports: verifyLocalPin, openAddAccount, hashLocalPin — tests: add-account.test.js, residency-ten-of-ten.test.js
-- `cloudflare-wizard.js` ~900L — VANTARA — معالج إنشاء الخادم الشخصي على Cloudflare Free Tier (UI + Engine). — exports: WIZARD_DRAFT_KEY, loadWizardDraft, saveWizardDraft, clearWizardDraft, splitSqlStatements, createLiveCloudflareClient, runCloudflareWizard, openCreateServerWizard — tests: residency-ten-of-ten.test.js, wizard-resume.test.js
+- `cloudflare-wizard.js` ~1000L — VANTARA — معالج إنشاء الخادم الشخصي على Cloudflare Free Tier (UI + Engine). — exports: WIZARD_DRAFT_KEY, loadWizardDraft, saveWizardDraft, clearWizardDraft, splitSqlStatements, createLiveCloudflareClient, runCloudflareWizard, recoverServerOwnership +2 — tests: residency-ten-of-ten.test.js, server-ux-diagnosis.test.js, wizard-resume.test.js
 - `gate-carousel.js` ~450L — VANTARA — المحرك المشترك الموحّد لواجهة «من يتابع؟» (Silk + 3D Physics Carousel). — exports: el, PLUS_SVG, PLUS_LARGE_SVG, BACK_RTL_SVG, LOCK_SVG, DEVICE_BADGE_SVG, readableSrc, immediatePalette +1
-- `join-server.js` ~350L — VANTARA — الانضمام المختصر إلى خادم (`openJoinServer`). — exports: parseServerInviteInput, openJoinServer — tests: join-server.test.js, journeys.test.js
+- `join-server.js` ~400L — VANTARA — الانضمام المختصر إلى خادم (`openJoinServer`). — exports: parseServerInviteInput, openJoinServer — tests: join-server.test.js, journeys.test.js, server-ux-diagnosis.test.js
 - `pin-pad.js` ~350L — لوحة PIN بهوية VANTARA — زجاج داكن فوق ما خلفها، صورة الحساب، نقاط، وأزرار — exports: pinPad — tests: pin-forgot.test.js
 - `safe-exit.js` ~100L — VANTARA Safe Exit — الخروج الآمن عند انتهاء عضوية المستخدم في الخادم. — exports: screenSafeExit
 - `sources.js` ~650L — تصفّح المصادر وقراءتها — ككتالوج واحد. — exports: screenCatalog, screenWork, screenExtReader, screenFrame
@@ -1075,12 +1078,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `rafiq-tags.ts` ~50L — وسوم AniList كلها (بلا وسوم البالغين)، بأسمائها الدقيقة: نموذج الفهم يختار منها — exports: ANILIST_TAGS
 - `rafiq-tools.ts` ~200L — «رفيق» — سجل الأدوات. — exports: workProfile, rankingQuery, TOOL_SCHEMAS
 - `rafiq.ts` ~1.3kL — «رفيق» — مساعد توصيات شخصي داخل VANTARA. — exports: rafiqAllowed, INTENT_PROMPT, cleanIntent, gatherCandidates, ANSWER_PROMPT, statsAnswer, handleRafiqState, handleRafiqFeedback +7 — tests: d1-read-paths.test.ts, rafiq-retrieval.test.ts, rafiq-skills.test.ts, rafiq.integration.test.ts
-- `residency.ts` ~1.1kL — VANTARA — Personal Server Bootstrap (Anti-Takeover), Server Snapshot (ETag), — exports: json, randomHex, hmacHex, validSecret, sanitizeAvatarUrl, serverMediaRef, readServerIdentity, bootstrapServer +23 — tests: identity-invariants.test.ts
-- `secure-index.ts` ~950L — B2 security gate around the legacy sync worker. — exports: TogetherRoom, hashDeviceSecret, default — tests: accounts.integration.test.ts, admin.integration.test.ts, authz-matrix.integration.test.ts, identity-invariants.test.ts +7
+- `residency.ts` ~1.1kL — VANTARA — Personal Server Bootstrap (Anti-Takeover), Server Snapshot (ETag), — exports: json, randomHex, hmacHex, validSecret, sanitizeAvatarUrl, serverMediaRef, readServerIdentity, bootstrapServer +24 — tests: identity-invariants.test.ts
+- `secure-index.ts` ~950L — B2 security gate around the legacy sync worker. — exports: TogetherRoom, hashDeviceSecret, default — tests: accounts.integration.test.ts, admin.integration.test.ts, authz-matrix.integration.test.ts, identity-invariants.test.ts +9
 - `security-events.ts` ~150L — «لست أنا» (قرار المالك، 4 ديسمبر 2026): تغيير أمني (كلمة المرور، الرمز، إخراج جهاز) من جهاز أُضيف حديثًا إلى — exports: NEW_DEVICE_MS, UNDO_WINDOW_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, completeSecurityEvents, listSecurityEvents, undoSecurityEvent — tests: journeys.test.js
 - `session.ts` ~90L — Legacy sync-handler token. — exports: mintToken, verifyToken, bearerFrom — tests: activity-integrity.integration.test.ts, atomic-sync.integration.test.ts, d1-read-paths.test.ts, delta-pagination.integration.test.ts +18
 - `source-reports.ts` ~80L — صحة المصادر من الأجهزة الحقيقية: `/v1/diag/sources`. — exports: cleanReason, handleSourceReportPost, handleSourceReportGet — tests: source-reports.integration.test.ts
-- `test-d1.ts` ~100L — exports: sqliteEnv — tests: accounts.integration.test.ts, activity-integrity.integration.test.ts, admin.integration.test.ts, atomic-sync.integration.test.ts +39
+- `test-d1.ts` ~100L — exports: sqliteEnv — tests: accounts.integration.test.ts, activity-integrity.integration.test.ts, admin.integration.test.ts, atomic-sync.integration.test.ts +41
 - `together-core.ts` ~550L — VANTARA Together — منطق الغرفة الصافي، بلا Cloudflare ولا شبكة. — exports: PROTOCOL_VERSION, PRESS_WINDOW_MS, MAX_CAP, HOST_GRACE_MS, EMPTY_TTL_MS, ROSTER_EVERY_MS, SAME_VERSION_MS, parseMedia +9 — tests: together-core.test.ts, together-reading.test.ts
 - `together.ts` ~350L — VANTARA Together على Cloudflare: غرفة واحدة = Durable Object واحد. — exports: REVALIDATE_MS, CLOSE_REVOKED, TogetherRoom, softMessage, SOFT_PERSIST_MS, PersistThrottle, togetherToken, togetherRoute — tests: together-persist.test.ts, together-route.test.ts
 - `translate.ts` ~1.2kL — محرّك الترجمة — جانب الخادم. — exports: PROMPT_VERSION, DEFAULT_MODEL, KINDS, costOf, monthOf, quotaState, RESERVE_USD, admit +26 — tests: d1-read-paths.test.ts, translate-learn.integration.test.ts, translate-text.integration.test.ts, translate.integration.test.ts +1

@@ -186,7 +186,7 @@ function writeJson(key, value) {
  * الجهاز). لا نستعمله كـcredential؛ دوره معرفة أن التثبيت الجديد عاد إلى
  * جهاز سبق اعتماده، بينما سر الجهاز نفسه يبقى عشوائيًا ويتدوّر.
  */
-async function nativeStableDeviceId() {
+export async function nativeStableDeviceId() {
   const plugin = globalThis.Capacitor?.Plugins?.SystemUi;
   if (!plugin || typeof plugin.deviceId !== 'function') return null;
   try {
@@ -249,6 +249,14 @@ async function deviceProof(deviceIdProvider, sessionStore = null, serverId = nul
     void sessionStore.writeDevice({ deviceId, deviceCredential }).catch(() => false);
   }
   return { deviceId, deviceCredential };
+}
+
+/**
+ * برهان الجهاز لخادم بعينه من المصدر نفسه الذي يدخل به createSync (اعتماد هذا الخادم، والمعرّف المفصول لنسخة الاختبار):
+ * معالج إنشاء الخادم يسجّل المالك به، فيدخل التطبيق حسابه بعدها مباشرة بلا «طلب رجوع».
+ */
+export function deviceProofForServer(serverId, baseUrl = null) {
+  return deviceProof(nativeStableDeviceId, createSessionStore(serverId), serverId, baseUrl);
 }
 
 const AUTH_REJECTION_CODES = new Set([

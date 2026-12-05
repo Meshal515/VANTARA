@@ -337,6 +337,19 @@ function openPasswordDialog({ account, sync, carriedPin = null, onSuccess, onNee
 // 1. شاشة حسابات الخادم الحالي («من يتابع؟»)
 // ═════════════════════════════════════════════════════════════════════════════
 
+/** نافذة استرجاع ملكية الخادم (تُحمّل عند الحاجة فقط): برهان الجهاز من مصدر الدخول نفسه لهذا الخادم. */
+export async function openOwnerRecoveryFor(server, onRecovered) {
+  const [{ openOwnerRecovery }, { deviceProofForServer }] = await Promise.all([
+    import('./cloudflare-wizard.js'),
+    import('../lib/sync.js'),
+  ]);
+  return openOwnerRecovery({
+    server,
+    deviceProof: ({ serverId, url }) => deviceProofForServer(serverId, url),
+    onRecovered,
+  });
+}
+
 export async function screenAccounts({
   sync,
   mount,
@@ -631,6 +644,23 @@ export async function screenAccounts({
       // وضع صاحبه رمزًا في الأثناء: الرمز وحده يفتحه
       if (error?.code === 'password_required' || error?.code === 'pin_required') return chooseAccount(account);
       carousel.message.classList.add('gate__message--error');
+      // حساب المالك الوحيد: لا يرجع بطلب ينتظر نفسه. يسترجعه بمفتاح Cloudflare الذي أنشأ به الخادم
+      if (error?.code === 'owner_recovery_required') {
+        carousel.message.textContent = 'هذا حساب مالك الخادم، ولا يوافق على رجوعه أحد غيرك. استرجعه بمفتاح Cloudflare الذي أنشأت به الخادم.';
+        const server = listSavedServers().find((s) => s.id === sync.serverId);
+        if (server) {
+          void openOwnerRecoveryFor(server, async () => {
+            busy = true;
+            carousel.enter.disabled = true;
+            try {
+              await openSignedIn(account, await sync.signIn(account.userId));
+            } catch (signError) {
+              failed(account, signError);
+            }
+          });
+        }
+        return;
+      }
       carousel.message.textContent = networkFailure(error)
         ? 'ما فيه اتصال بالخادم. تأكد من النت وحاول مرة ثانية.'
         // السبب التقني ظاهر بين قوسين: بلاغ المالك يحمل ما يكفي لإصلاحه من جذره بلا تخمين

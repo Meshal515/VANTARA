@@ -131,8 +131,10 @@ export function retireLegacyCredential() {
 }
 
 /**
- * «إزالة الخادم من الجهاز»: لا تبقى جلسته ولا اعتماد جهازه، ولا يُرسل إليه الاعتماد المشترك القديم بعدها.
- * الخادم الافتراضي يُسجَّل خروجه بشاهد (لا تُستعاد جلسة أقدم)، وغيره تُمحى جلسته. التخزين الدائم يُمسح بعده.
+ * «إزالة الخادم من الجهاز»: لا تبقى جلسته، ولا يُرسل إليه الاعتماد المشترك القديم بعدها.
+ * اعتماد الجهاز الخاص بهذا الخادم **يبقى** محفوظًا: الخادم لا يعلم بالإزالة، وعضوية الجهاز وثقة حساباته عنده مربوطة
+ * بهذا الاعتماد. محوه لا يسحب شيئًا من الخادم، بل يحبس صاحبه: يعيد إضافة الخادم فيُرد «هذا الجهاز عضو بالفعل»
+ * و«غير معتمد» معًا (بلاغ 4 ديسمبر 2026). ببقائه تعيد الإضافة الجهاز إلى عضويته وحساباته كما كانت.
  */
 export function forgetServerCredentials(serverId = null, url = null) {
   try {
@@ -140,12 +142,11 @@ export function forgetServerCredentials(serverId = null, url = null) {
     const witness = { signedOut: true, savedAt: Date.now() };
     localStorage.setItem(sessionRecordKeyFor(serverId), JSON.stringify(witness));
     mirrorLegacySignOut(localStorage, serverId, witness, SESSION_RECORD_KEY);
-    localStorage.removeItem(deviceCredentialKeyFor(serverId));
   } catch { /* التخزين غير متاح */ }
   abandonRotation(originOf(url));
   if (typeof indexedDB === 'undefined') return Promise.resolve(false);
   const store = createSessionStore(serverId);
-  return Promise.all([store.write({ signedOut: true, savedAt: Date.now() }), store.clearDevice()]).then(() => true, () => false);
+  return store.write({ signedOut: true, savedAt: Date.now() }).then(() => true, () => false);
 }
 
 export const DEVICE_ID_KEY = 'vantara.device.id';

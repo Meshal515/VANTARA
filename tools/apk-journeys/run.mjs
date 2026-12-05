@@ -108,6 +108,35 @@ await journey('مفتاح التشغيل الموحّد: كل مفتاح بشك�
   return look;
 });
 
+await journey('إنشاء خادم: برهان المالك الذي يُرسل للخادم الجديد هو نفسه ما يدخل به التطبيق بعدها (معرّف أندرويد الأصلي واعتماد الخادم)', async () => {
+  // بلاغ 5 ديسمبر 2026: المعالج كان يرسل الاعتماد المشترك القديم والتطبيق يدخل باعتماد الخادم: كل خادم جديد يحبس مالكه
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 30_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(async () => {
+    const sync = await import('/lib/sync.js');
+    const serverId = 'journey-owner-proof';
+    const key = `vantara.device.credential:${serverId}`;
+    const legacyBefore = localStorage.getItem('vantara.device.credential');
+    localStorage.removeItem(key);
+    const sent = await sync.deviceProofForServer(serverId, 'https://journey-owner-proof.invalid');
+    const later = await sync.deviceProofForServer(serverId, 'https://journey-owner-proof.invalid');
+    const out = {
+      deviceId: sent.deviceId,
+      sameId: sent.deviceId === later.deviceId,
+      sameCredential: sent.deviceCredential === later.deviceCredential,
+      stored: localStorage.getItem(key) === sent.deviceCredential,
+      storedId: localStorage.getItem('vantara.device.id') === sent.deviceId,
+      legacyTouched: localStorage.getItem('vantara.device.credential') !== legacyBefore,
+    };
+    localStorage.removeItem(key);
+    return out;
+  });
+  if (!/^android:[0-9a-f]{16}$/.test(out.deviceId)) throw new Error(`معرّف الجهاز ليس معرّف أندرويد الأصلي: ${out.deviceId.slice(0, 12)}…`);
+  if (!out.sameId || !out.sameCredential || !out.stored || !out.storedId) throw new Error(`البرهان لا يطابق ما يدخل به التطبيق: ${JSON.stringify({ ...out, deviceId: undefined })}`);
+  if (out.legacyTouched) throw new Error('إنشاء الخادم كتب الاعتماد المشترك القديم');
+  return { deviceIdKind: 'android' };
+});
+
 await journey('نظام الحركة في WebView الحقيقي: 20 تبديل قسم (كل خامس يُقاطَع في منتصفه)، والقسم المختار وحده ظاهر ومُلامس بعد كل حركة، ولا بقايا حركة، ولا حلقة إطارات في الخمول', async () => {
   // المحاكي يُشغَّل بـdisable-animations، وأندرويد ينقل ذلك إلى WebView كـ«تقليل الحركة» فتصير كل حركة فورية ولا يُختبر شيء.
   for (const k of ['animator_duration_scale', 'transition_animation_scale', 'window_animation_scale']) await device.shell(`settings put global ${k} 1`);
