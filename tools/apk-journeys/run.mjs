@@ -161,7 +161,7 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
   await switchTo('anime');
   await recording;
-  try { await device.pull('/sdcard/motion-switch.mp4', join(OUT, 'motion-switch.mp4')); } catch (e) { console.log('screenrecord pull failed', e?.message); }
+  // الملف يُسحب بـadb في سير العمل بعد الرحلات (apk-journeys.yml): مشغّل Playwright لأندرويد لا يسحب ملفات
   await page.evaluate(() => document.querySelector('#bottomNav [data-arg="home"]')?.click());
   await new Promise((r) => setTimeout(r, 1500));
   const order = ['anime', 'cinema', 'manga'];
