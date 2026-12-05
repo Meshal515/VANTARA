@@ -225,4 +225,54 @@ describe('a personal server, from creation to a reinstalled owner', () => {
     step('sara still enters', await signIn(sara, url, sid, saraId), null);
     step('no call refused for missing version headers', server.refused, []);
   }, 60_000);
+  it('a password set, changed and forgotten (back in with the PIN), protection removed, and app data cleared: the account always opens', async () => {
+    const server = realWorker();
+    const hat = device(server, 'a100000000000001');
+    const created = await createOwnServer(server, hat);
+    const { url, id: sid } = created.server;
+    const ownerId = created.bootstrap.user.userId;
+    const approveAll = () => app(hat, url, sid, async (s) => {
+      await s.signIn(ownerId);
+      for (const r of await s.pendingMembershipRequests()) expect((await s.decideMembershipRequest(r.request_id ?? r.requestId, 'approve')).ok).toBe(true);
+    });
+    const admitted = async (dev) => {
+      expect((await joinScreen(dev, url, { name: 'نورة' })).after.error).toBe('');
+      await approveAll();
+      expect((await openServers(dev, url))?.membershipStatus).toBe('ACTIVE');
+    };
+    const step = (name, value, expected) => expect(value, name).toEqual(expected);
+    const nora = device(server, 'b100000000000002');
+    await admitted(nora);
+    const noraId = await app(nora, url, sid, async (s) => (await s.createMemberAccount({ displayName: 'نورة' })).data?.account?.userId);
+    const onNora = (fn, options = {}) => app(nora, url, sid, async (s) => { await s.signIn(noraId, options); return fn(s); });
+
+    step('PIN', await onNora(async (s) => (await s.setPin('1357')).ok), true);
+    step('password', await onNora(async (s) => (await s.setPassword('nora-pass-1', undefined, '1357')).ok, { pin: '1357' }), true);
+    step('change password', await onNora(async (s) => (await s.setPassword('nora-pass-2', 'nora-pass-1')).ok, { pin: '1357' }), true);
+    // نسيت كلمة المرور: على جوالها، برمزها، تضع كلمة جديدة
+    step('forgot password, PIN sets a new one', await onNora(async (s) => (await s.setPassword('nora-pass-3', undefined, '1357')).ok, { pin: '1357' }), true);
+    step('her phone opens with her PIN', await signIn(nora, url, sid, noraId, { pin: '1357' }), null);
+
+    // جوال جديد: ما اختارته من حماية يُطلب، وبه يُفتح
+    const second = device(server, 'c100000000000003');
+    await admitted(second);
+    step('new phone: password asked', await signIn(second, url, sid, noraId), 'password_required');
+    step('new phone: opens with password and PIN', await signIn(second, url, sid, noraId, { password: 'nora-pass-3', pin: '1357' }), null);
+
+    // تزيل الحماية كلها: الدخول المباشر يعود
+    step('remove password', await onNora(async (s) => (await s.removePassword('nora-pass-3')).ok, { pin: '1357' }), true);
+    step('remove PIN', await onNora(async (s) => (await s.removePin('1357')).ok, { pin: '1357' }), true);
+    const third = device(server, 'd100000000000004');
+    await admitted(third);
+    step('no protection: opens directly', await signIn(third, url, sid, noraId), null);
+
+    // مسحت بيانات التطبيق على جوالها: جهاز جديد للخادم، يُقبل ويرجع لحسابه
+    const cleared = device(server, 'b100000000000002');
+    await admitted(cleared);
+    const found = await app(cleared, url, sid, async (s) => (await s.memberAccounts()).accounts.map((a) => a.userId ?? a.user_id));
+    expect(found, 'her account is in the list').toContain(noraId);
+    step('back in her account after clearing data', await signIn(cleared, url, sid, noraId), null);
+    step('no call refused for missing version headers', server.refused, []);
+  }, 60_000);
 });
+
