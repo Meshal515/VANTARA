@@ -731,7 +731,7 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
 .v35 .library-tab {
   color: #5e5e5e;
   font-size: 17px;
-  transition: color 0.2s var(--ease), font-size 0.3s var(--ease-out);
+  transition: color 0.2s var(--ease);
 }
 .v35 .library-tab::after {
   display: none;

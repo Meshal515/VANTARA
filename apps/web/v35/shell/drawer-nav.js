@@ -48,14 +48,10 @@ export function createDrawerNav(ctx) {
         b.setAttribute('aria-label', b.title);
         b.innerHTML = glyph(id, { size: 20, solid: true });
         b.append(el('b', null, b.title));
-        b.addEventListener('animationend', () => b.classList.remove('section-pop'));
         b.onclick = () => {
           if (ctx.root.dataset.section === id) return;
           pendingSection = id;
           for (const o of sectionsEl.children) o.setAttribute('aria-checked', String(o === b));
-          b.classList.remove('section-pop');
-          void b.offsetWidth;
-          b.classList.add('section-pop');
           selectSection(id);
         };
         sectionsEl.append(b);

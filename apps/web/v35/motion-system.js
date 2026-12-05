@@ -139,8 +139,8 @@ export function installTabMotion(root, { isReduced = reduced } = {}) {
       if (!bar.isConnected && nowBar) {
         // لا انتقال CSS لشريط جديد: المختار يكبر من حجم غيره بنابض، والسابق يهدأ إلى حجمه
         const now = tabsIn(nowBar);
-        if (now[to]) run(now[to], [{ scale: '0.88', opacity: 0.7 }, { scale: '1', opacity: 1 }], { duration: DUR.enter, easing: EASE.spring });
-        if (from >= 0 && now[from]) run(now[from], [{ scale: '1.06' }, { scale: '1' }], { duration: DUR.small, easing: EASE.enter });
+        if (now[to] && !now[to].matches(SIZE_SWAP)) run(now[to], [{ scale: '0.88', opacity: 0.7 }, { scale: '1', opacity: 1 }], { duration: DUR.enter, easing: EASE.spring });
+        if (from >= 0 && now[from] && !now[from].matches(SIZE_SWAP)) run(now[from], [{ scale: '1.06' }, { scale: '1' }], { duration: DUR.small, easing: EASE.enter });
       }
       // المحتوى: ما بعد الشريط يدخل من جهة الاتجاه (التالي من اليسار في واجهة عربية)
       const shift = SHIFT.swap * -dir;
@@ -148,6 +148,51 @@ export function installTabMotion(root, { isReduced = reduced } = {}) {
       for (const k of kids.slice(0, 4)) {
         run(k, [{ opacity: 0, transform: `translate3d(${shift}px, 0, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
       }
+    });
+  }, true);
+}
+
+// ───── M05 اختيار يغيّر الحجم: FLIP واحد لكل مجموعات الاختيار ─────
+/**
+ * مجموعات يكبر فيها المختار (خط أكبر وأيقونة أكبر): الحجم والموضع يتغيّران مرة واحدة فورًا، والعين ترى كل جزء
+ * (الأيقونة، النص) ينتقل بـtransform من موضعه وحجمه القديمين إلى الجديدين، والجيران ينزلقون لأماكنهم. كانت هذه
+ * الانتقالات على font-size وwidth وheight: إعادة تخطيط كل إطار.
+ */
+export const SIZE_SWAP = '.drawer .drawer-section, .library-tab';
+const PARTS = ':scope > svg, :scope > b, :scope > .icon';
+// عنصر فيه نص مباشر (لسان «مكتبتي»: الاسم نص والعدد <b>) يُكبَّر كله؛ وإلا فأجزاؤه (الأيقونة والاسم) كلٌّ وحده
+const ownText = (item) => [...item.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+const partsOf = (item) => { if (ownText(item)) return [item]; const p = [...item.querySelectorAll(PARTS)]; return p.length ? p : [item]; };
+const boxOf = (n) => { const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; };
+const sizeHosts = new WeakSet();
+export function installSizeSwap(root, { isReduced = reduced } = {}) {
+  if (!root?.addEventListener || sizeHosts.has(root)) return;
+  sizeHosts.add(root);
+  root.addEventListener('click', (e) => {
+    const item = e.target?.closest?.(SIZE_SWAP);
+    if (!item || isReduced()) return;
+    const group = item.parentElement;
+    const host = group?.closest('[data-motion-host], .page-body, .drawer, .page') ?? group;
+    const items = [...group.children].filter((c) => c.matches(SIZE_SWAP));
+    const index = items.indexOf(item);
+    const before = items.map((it) => partsOf(it).map(boxOf));
+    requestAnimationFrame(() => {
+      // المجموعة نفسها أو بديلها المعاد رسمه داخل الصاحب بالعدد نفسه
+      const now = group.isConnected ? [...group.children].filter((c) => c.matches(SIZE_SWAP))
+        : [...(host?.querySelectorAll(SIZE_SWAP) ?? [])].filter((c, _, all) => all.length === items.length);
+      if (now.length !== items.length) return;
+      now.forEach((it, i) => {
+        const parts = partsOf(it);
+        parts.forEach((part, j) => {
+          const a = before[i]?.[j]; if (!a) return;
+          const b = boxOf(part); if (!b.w || !b.h) return;
+          const s = a.h / b.h;
+          const dx = a.x - b.x, dy = a.y - b.y;
+          if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(s - 1) < 0.01) return;
+          run(part, [{ transform: `translate(${dx}px, ${dy}px) scale(${s})` }, { transform: 'none' }],
+            { duration: DUR.enter, easing: i === index ? EASE.spring : EASE.enter });
+        });
+      });
     });
   }, true);
 }

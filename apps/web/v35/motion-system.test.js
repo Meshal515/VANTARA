@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DUR, EASE, SHIFT, installTabMotion, run } from './motion-system.js';
+import { DUR, EASE, SHIFT, installSizeSwap, installTabMotion, run } from './motion-system.js';
 
 // الإطار التالي يأتي بعد معالج الشاشة (كما في المتصفح)، لا داخل الضغطة
 const frames = [];
@@ -28,13 +28,13 @@ describe('M02 one tab motion for every kind of tab in VANTARA', () => {
     expect(calls[0].frames[0].transform).toBe(`translate3d(${SHIFT.swap}px, 0, 0)`);
   });
   it('a bar the handler rebuilt: the newly chosen tab settles with the spring, content still enters', async () => {
-    const { document, calls } = await page('<div id="r"><div class="page-body"><div class="library-tabs" id="bar"><button class="library-tab active">أ</button><button class="library-tab" id="b">ب</button></div><div id="c"></div></div></div>');
+    const { document, calls } = await page('<div id="r"><div class="page-body"><div class="ac-tabs" id="bar"><button class="ac-tab active">أ</button><button class="ac-tab" id="b">ب</button></div><div id="c"></div></div></div>');
     const bar = document.getElementById('bar');
     // معالج الشاشة (تفويض على الجذر كما في التطبيق) يعيد بناء الشريط
     document.getElementById('r').addEventListener('click', () => {
       const fresh = document.createElement('div');
-      fresh.className = 'library-tabs';
-      fresh.innerHTML = '<button class="library-tab" id="a2">أ</button><button class="library-tab active" id="b2">ب</button>';
+      fresh.className = 'ac-tabs';
+      fresh.innerHTML = '<button class="ac-tab" id="a2">أ</button><button class="ac-tab active" id="b2">ب</button>';
       for (const n of [fresh, ...fresh.querySelectorAll('*')]) n.animate = (frames, opts) => { const a = { frames, opts, cancel: vi.fn() }; calls.push({ id: n.id, ...a }); return a; };
       bar.replaceWith(fresh);
     });
@@ -60,5 +60,51 @@ describe('one owner per element', () => {
     run(el, [{ opacity: 1 }, { opacity: 0 }]);
     expect(anims[0].cancel).toHaveBeenCalled();
     expect(anims[1].cancel).not.toHaveBeenCalled();
+  });
+});
+
+describe('M05 a choice that changes size moves by transform only (FLIP), never by animating the size', () => {
+  async function drawer() {
+    const { parseHTML } = await import('linkedom');
+    const { document } = parseHTML('<div id="r"><aside class="drawer"><div class="drawer-sections"><button class="drawer-section" aria-checked="true" id="m"><svg></svg><b>مانجا</b></button><button class="drawer-section" aria-checked="false" id="a"><svg></svg><b>أنمي</b></button></div></aside></div>');
+    // الحجم بحسب الاختيار كما في CSS: المختار خط 18 وأيقونة 24، وغيره 15 و20، والثاني يقع يسار الأول
+    const size = (part) => { const on = part.parentElement.getAttribute('aria-checked') === 'true'; return part.tagName === 'SVG' || part.tagName === 'svg' ? (on ? 24 : 20) : (on ? 18 : 15); };
+    const calls = [];
+    for (const n of document.querySelectorAll('svg, b')) {
+      n.getBoundingClientRect = () => { const h = size(n); const x = n.parentElement.id === 'm' ? 300 : 100; return { left: x, top: 10, width: h * 2, height: h, right: x + h * 2, bottom: 10 + h }; };
+      n.animate = (frames, opts) => { const a = { frames, opts, cancel: () => {} }; calls.push({ part: `${n.parentElement.id}:${n.tagName.toLowerCase()}`, ...a }); return a; };
+    }
+    const frames = [];
+    vi.stubGlobal('requestAnimationFrame', (fn) => frames.push(fn));
+    installSizeSwap(document.getElementById('r'), { isReduced: () => false });
+    // معالج الشاشة: يبدّل الاختيار (كما في drawer-nav.js)
+    document.getElementById('r').addEventListener('click', (e) => {
+      const b = e.target.closest('.drawer-section');
+      for (const o of b.parentElement.children) o.setAttribute('aria-checked', String(o === b));
+    });
+    return { document, calls, flush: () => frames.splice(0).forEach((f) => f()) };
+  }
+  it('the newly chosen section grows from its old size with the spring, the old one settles; only transform moves', async () => {
+    const { document, calls, flush } = await drawer();
+    document.getElementById('a').dispatchEvent(new document.defaultView.Event('click', { bubbles: true }));
+    flush();
+    const of = (k) => calls.find((c) => c.part === k);
+    // كان المختار الجديد خطه 15 وصار 18: يبدأ بمقياس 15/18 ويصل إلى حجمه
+    expect(of('a:b').frames[0].transform).toContain(`scale(${15 / 18})`);
+    expect(of('a:b').frames[1].transform).toBe('none');
+    expect(of('a:b').opts.easing).toBe(EASE.spring);
+    expect(of('a:svg').frames[0].transform).toContain(`scale(${20 / 24})`);
+    // القديم يصغر من 18 إلى 15 بمنحنى الدخول
+    expect(of('m:b').frames[0].transform).toContain(`scale(${18 / 15})`);
+    expect(of('m:b').opts.easing).toBe(EASE.enter);
+    for (const c of calls) for (const f of c.frames) expect(Object.keys(f)).toEqual(['transform']);
+  });
+  it('the CSS never animates the size of these choices (font-size, width, height)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const strip = (f) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...(strip('./core.css') + strip('./experience.css')).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, sel]) => /drawer-section|library-tab/.test(sel));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, sel, body] of rules) expect(body.match(/transition\s*:([^;]*)/)?.[1] ?? '', sel.trim()).not.toMatch(/font-size|width|height/);
   });
 });

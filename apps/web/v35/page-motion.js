@@ -4,7 +4,7 @@
  */
 // 400ms بمنحنى واحد للاتجاهين (قرار المالك، 13 نوفمبر): كان الدخول بمنحنى يبلغ 98% في نصف المدة فيبدو «سريعًا»
 // والخروج بمنحنى آخر، فلا يتشابهان. المدة نفسها والإيقاع نفسه في كل نمط وكل اتجاه.
-import { installTabMotion } from './motion-system.js';
+import { installSizeSwap, installTabMotion } from './motion-system.js';
 export const MOTION = Object.freeze({ ms: 400, push: 0.96, enter: 'cubic-bezier(0.4, 0, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 0.2, 1)' });
 const MS = MOTION.ms;
 const EASE = MOTION.exit;
@@ -305,4 +305,5 @@ export function fadeIn(node, { doc = globalThis.document } = {}) {
  */
 export function bindTabMotion(root, { doc = globalThis.document } = {}) {
   installTabMotion(root, { isReduced: () => motionReduced(doc) });
+  installSizeSwap(root, { isReduced: () => motionReduced(doc) });
 }
