@@ -147,7 +147,16 @@ function phoneApp(native) {
         return await fn(sync, { backup: await import('./backup.js') });
       } finally { sync.dispose(); }
     },
-    deviceId: () => storage.getItem('vantara.device.id'),
+    /** المعرّف الذي يعرفه الخادم لهذا الجهاز: معرّف الخادم المثبّت، وإلا القديم المشترك (session-store.js: storedDeviceIdFor). */
+    deviceId: (serverId = 'srv-main') => storage.getItem(`vantara.device.id:${serverId}`) ?? storage.getItem('vantara.device.id'),
+    /**
+     * حالة جوال انضم بنسخة قبل 5 ديسمبر 2026: الانضمام أنشأ اعتمادًا خاصًا بالخادم وأرسل المعرّف القديم. النسخة الجديدة
+     * تجد الاعتماد فتُبقي المعرّف القديم (deviceIdFor: known). يُوضع الاعتماد قبل الانضمام فيسلك الانضمام طريق النسخة القديمة.
+     */
+    asOldBuild(serverId = 'srv-main') {
+      storage.setItem(`vantara.device.credential:${serverId}`, `old-build-credential-${Math.random().toString(36).slice(2)}-0000000000`);
+      return this;
+    },
   };
 }
 
@@ -245,8 +254,10 @@ describe('real journeys against the real server', () => {
     // كما على جوال المالك: التطبيقان شغّالان من قبل، وكلاهما يحمل معرّف أندرويد المشترك
     stable.storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
     debug.storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
-    const serverId = await returnToAccount(server, stable, userId);
-    await returnToAccount(server, debug, userId);
+    // انضمّا بالنسخة القديمة بالمعرّف المشترك نفسه: هذه حالة جوال المالك التي كان كل تطبيق فيها يطرد الآخر
+    const serverId = await returnToAccount(server, stable.asOldBuild(), userId);
+    await returnToAccount(server, debug.asOldBuild(), userId);
+    expect(stable.deviceId()).toBe(`android:${ANDROID_ID}`);
     expect(stable.deviceId()).not.toBe(debug.deviceId());
     const random = rng(20261204);
     const apps = [stable, debug];
@@ -257,6 +268,28 @@ describe('real journeys against the real server', () => {
     }
     expect(server.refused).toEqual([]);
   }, 120_000);
+
+  it('Stable and the test app joining fresh (5 Dec 2026) are two devices to the server, each with its own id, and never evict each other', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'two_fresh_apps');
+    const stable = phoneApp({ identifier: ANDROID_ID });
+    const debug = phoneApp({ identifier: 'fedcba9876543210', shared: ANDROID_ID });
+    stable.storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
+    debug.storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
+    const serverId = await returnToAccount(server, stable, userId);
+    await returnToAccount(server, debug, userId);
+    for (const app of [stable, debug]) expect(app.deviceId(serverId)).toMatch(/^d-[0-9a-f-]{36}$/);
+    expect(stable.deviceId(serverId)).not.toBe(debug.deviceId(serverId));
+    // الخادم يعرفهما جهازين: صفّا ثقة للحساب، لا صف واحد يتبادلانه
+    const rows = server.t.db.prepare('SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL').all(userId).map((r) => r.device_id);
+    expect(rows).toEqual(expect.arrayContaining([stable.deviceId(serverId), debug.deviceId(serverId)]));
+    const random = rng(20261205);
+    for (let step = 0; step < 60; step++) {
+      const app = random() < 0.5 ? stable : debug;
+      expect(await app.signIn(server, serverId, userId, '2468'), `step ${step}`).toBeNull();
+    }
+    expect(server.refused).toEqual([]);
+  }, 60_000);
 
   it('setting a password signs every other device out: each enters it once, then its PIN; a trusted device with its PIN resets a forgotten one', async () => {
     const server = await realServer();
@@ -430,7 +463,7 @@ describe('real journeys against the real server', () => {
     const noPin = created.account.userId;
     const phone = phoneApp({ identifier: ANDROID_ID });
     phone.storage.setItem('vantara.device.id', 'android:' + ANDROID_ID);
-    const serverId = await returnToAccount(server, phone, ownerId);
+    const serverId = await returnToAccount(server, phone.asOldBuild(), ownerId);
     expect(phone.deviceId()).toBe('android:' + ANDROID_ID);
     server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
       .run(phone.deviceId(), noPin, 'old-shared-credential-hash', 1, 1);
@@ -448,7 +481,7 @@ describe('real journeys against the real server', () => {
     const created = await createAccount(server.t.env, Date.now(), { username: 'mansour_like', displayName: 'بلا رمز' });
     const noCode = created.account.userId;
     const phone = phoneApp('android-owner-phone-01');
-    const serverId = await returnToAccount(server, phone, ownerId);
+    const serverId = await returnToAccount(server, phone.asOldBuild(), ownerId);
     // الثقة القديمة المشتركة: الجهاز موثوق للحساب الآخر باعتماد قديم لم يعد معه
     server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
       .run(phone.deviceId(), noCode, 'old-shared-credential-hash', 1, 1);
@@ -470,7 +503,7 @@ describe('real journeys against the real server', () => {
       const noCode = (await createAccount(server.t.env, Date.now(), { username: `free_${native.slice(-4)}`, displayName: 'بلا رمز' })).account.userId;
       const phone = phoneApp(native);
       phone.storage.setItem('vantara.device.id', `android:${native}`); // التطبيق حسب معرّفه الأصلي عند الإقلاع قبل الانضمام
-      const serverId = await returnToAccount(server, phone, ownerId);
+      const serverId = await returnToAccount(server, phone.asOldBuild(), ownerId);
       // ثقة الاعتماد المشترك القديم لحسابين آخرين على الجهاز نفسه، والتطبيق تقاعد ذلك الاعتماد
       for (const userId of [pinId, noCode]) {
         server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')

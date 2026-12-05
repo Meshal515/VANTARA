@@ -118,11 +118,12 @@ async function hostedServer() {
     deviceId: 'host-device-0000001', deviceCredential: 'host-credential-at-least-32-chars-01',
   }, { 'x-vantara-bootstrap-secret': 'bootstrap-secret-for-tests-only-32-chars' })).json();
   const owner = { authorization: `Bearer ${boot.token}` };
+  const pendingList = async () => { const p = await (await api('GET', '/v1/membership/pending', undefined, owner)).json(); return p.requests ?? p.content ?? []; };
   const approveAll = async () => {
     const pending = await (await api('GET', '/v1/membership/pending', undefined, owner)).json();
     for (const r of pending.requests ?? pending.content ?? []) await api('POST', '/v1/membership/decide', { requestId: r.request_id ?? r.requestId, decision: 'approve' }, owner);
   };
-  return { ...server, api, approveAll };
+  return { ...server, api, approveAll, pendingList };
 }
 
 afterEach(() => {
@@ -209,10 +210,10 @@ describe('بلاغ 4 ديسمبر: الخادم الشخصي، الرجوع، و
     const again = await joinViaScreen(m, OWNER_SERVER);
     expect(again.error).toBe('');
   });
-  // ── المشكلة 5 (مفتوحة، بقرار المالك): جوال عضو مُسحت بيانات تطبيقه (المعرّف نفسه، الاعتماد ضاع) ──
-  // الخادم يرد «عضو بالفعل» حمايةً لقاعدة «من يعرف المعرّف وحده لا يأخذ عضوية غيره». المخرج المقترح يحتاج قرار المالك
-  // (إخراج جهاز من المالك بلا حذف الحساب، أو طلب رجوع يقبله المالك). يُرفع `fails` يوم يُنفّذ القرار.
-  it.fails('5) [open: owner decision] a member whose app data was cleared joins again and waits for the owner, instead of «عضو بالفعل»', async () => {
+  // ── المشكلة 5: جوال عضو مُسحت بيانات تطبيقه ──
+  // كان الخادم يرد «عضو بالفعل» (المعرّف نفسه والاعتماد ضاع)، وكان هذا الاختبار `it.fails` حتى يقرر المالك.
+  // القرار (5 ديسمبر 2026): لكل خادم معرّف جهاز خاص يُنشأ مع الاعتماد، فالتطبيق الممسوح جهاز جديد يطلب ويتنظر المالك.
+  it('5) a member whose app data was cleared joins again and waits for the owner, instead of «عضو بالفعل»', async () => {
     const server = await hostedServer();
     const m = await phone(server);
     await joinViaScreen(m, OWNER_SERVER);
@@ -223,13 +224,24 @@ describe('بلاغ 4 ديسمبر: الخادم الشخصي، الرجوع، و
     expect(again.saved?.membershipStatus).toBe('PENDING');
   });
 
-  it('5b) the same member is told the truth (data was cleared, tell the owner), never a bare «عضو بالفعل»', async () => {
+  // كان 5b يطلب رسالة «مُسحت بيانات التطبيق» بدل «عضو بالفعل»: لم يعد هناك رفض أصلًا (5). الحقيقة الآن عند المالك:
+  // يرى طلبًا من جهاز جديد غير الجهاز العضو، والعضو القديم باقٍ حتى يخرجه هو، فلا يأخذ أحد عضوية غيره بمعرّفه.
+  it('5b) the owner sees the cleared phone as a new device asking to join; the old membership is not taken over', async () => {
     const server = await hostedServer();
     const m = await phone(server);
-    await joinViaScreen(m, OWNER_SERVER);
+    const first = await joinViaScreen(m, OWNER_SERVER);
     await server.approveAll();
+    const oldId = m.storage.getItem(`vantara.device.id:${first.saved.id}`);
+    expect(oldId).toMatch(/^d-/);
     const again = await joinViaScreen(await phone(server), OWNER_SERVER);
-    expect(again.error).toContain('مُسحت بيانات التطبيق');
+    expect(again.error).not.toContain('عضو');
+    const pending = await server.pendingList();
+    expect(pending).toHaveLength(1);
+    // المالك لا يرى المعرّف (خصوصية)؛ الخادم يحفظه مع الطلب
+    const asking = server.t.db.prepare('SELECT device_id FROM membership_requests WHERE request_id = ?').get(pending[0].request_id)?.device_id;
+    expect(asking).toMatch(/^d-/);
+    expect(asking).not.toBe(oldId);
+    expect(server.t.db.prepare('SELECT status FROM server_memberships WHERE device_id = ?').get(oldId)?.status).toBe('ACTIVE');
   });
 
   // ── المشكلة 6: مالك الخادم أعاد تثبيت التطبيق: لا أحد يوافق على رجوعه غيره ──
@@ -244,9 +256,12 @@ describe('بلاغ 4 ديسمبر: الخادم الشخصي، الرجوع، و
     delete server.t.env.VANTARA_BOOTSTRAP_SECRET; // المعالج يحذفه بعد التأسيس
 
     const reinstalled = await phone(server); // تثبيت جديد: الاعتماد ضاع
-    const join = await joinViaScreen(reinstalled, created.server.url);
-    expect(join.error).toContain('استرجع ملكيته');
-    const recoverBtn = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('استرجاع الملكية'));
+    // كان الانضمام يُرفض برسالة «استرجع ملكيته». الآن (5 ديسمبر 2026) التثبيت الجديد جهاز جديد لا يُرفض، فمخرج المالك
+    // زر ظاهر بعد معاينة الخادم مباشرة، قبل إرسال أي طلب لا يقبله أحد غيره
+    reinstalled.join.openJoinServer({ mount: document.body, initialUrl: created.server.url, fetchImpl: globalThis.fetch, onSavedPending: () => {}, onJoinedActive: () => {} });
+    const dialog = document.body.lastElementChild;
+    await dialog.querySelector('.vacct__create').onclick(); // معاينة فقط
+    const recoverBtn = [...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('استرجاع الملكية'));
     expect(recoverBtn?.hidden).toBe(false); // المخرج ظاهر على الشاشة نفسها
     expect(await signInCode(reinstalled, created.server.url, created.server.id, ownerId)).toBe('device_untrusted');
 

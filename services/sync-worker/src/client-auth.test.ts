@@ -190,10 +190,12 @@ describe('B2 browser trusted-device lifecycle', () => {
 
   it('after a reinstall the Android id alone never restores trust (S-03): no recovery call, the device stays untrusted', async () => {
     const calls: string[] = [];
-    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+    const sent: string[] = [];
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push(url);
       if (url.endsWith('/v1/session')) {
+        sent.push(JSON.parse(String(init?.body ?? '{}')).deviceId);
         return new Response(JSON.stringify({ error: 'device_untrusted' }), {
           status: 401,
           headers: { 'content-type': 'application/json' },
@@ -209,7 +211,11 @@ describe('B2 browser trusted-device lifecycle', () => {
 
     await expect(sync.signIn('user-1')).rejects.toMatchObject({ code: 'device_untrusted' });
     expect(calls.filter((url) => url.includes('/v1/device/'))).toEqual([]);
-    expect(storage.getItem('vantara.device.id')).toBe('android:0123456789abcdef');
+    // قرار المالك (5 ديسمبر 2026): تثبيت بلا اعتماد لهذا الخادم جهاز جديد بمعرّف خاص بالخادم؛ معرّف أندرويد لا يُرسل أصلًا
+    // (كان الاختبار يتوقع حفظ android:<id> معرّفًا مشتركًا)
+    expect(sent.length).toBeGreaterThan(0);
+    for (const id of sent) expect(id).toMatch(/^d-[0-9a-f-]{36}$/);
+    expect(sent.join()).not.toContain('0123456789abcdef');
   });
 
   it('a stable Android id that was never trusted is refused with device_untrusted', async () => {
