@@ -513,12 +513,7 @@
 }
 .v35 .pf-skel {
   background: var(--surface-2);
-  animation: pf-skel 1.4s ease-in-out infinite;
-}
-@keyframes pf-skel {
-  50% {
-    opacity: 0.55;
-  }
+  animation: v35-pulse 1.4s ease-in-out infinite;
 }
 .v35 .pf-strip {
   grid-auto-columns: calc((100% - var(--gutter) * 2 - 20px) / 3.2);

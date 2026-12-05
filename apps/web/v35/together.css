@@ -119,12 +119,6 @@
 .v35 .tg-enter svg { fill: currentColor; stroke: none; }
 .v35 .tg-enter:active { transform: scale(0.98); filter: brightness(0.92); }
 .v35 .tg-enter:disabled { background: rgba(255,255,255,.1); color: var(--text-2); }
-@keyframes tg-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(48, 209, 120, 0.55); }
-  70% { box-shadow: 0 0 0 6px rgba(48, 209, 120, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(48, 209, 120, 0); }
-}
-
 /* ثلاثة أفاتارات متداخلة ثم عدد الباقين؛ تفاصيل الاتصال في لوحة الغرفة. */
 .v35 .tg-strip {
   display: inline-flex; align-items: center; flex: none;

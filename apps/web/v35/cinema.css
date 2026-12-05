@@ -1162,12 +1162,7 @@
   background: #34d399;
 }
 .v35 .cn-sources[data-state='loading'] .cn-dot {
-  animation: cn-blink 1s ease-in-out infinite;
-}
-@keyframes cn-blink {
-  50% {
-    opacity: 0.25;
-  }
+  animation: v35-blink 1s ease-in-out infinite;
 }
 .v35 .cn-sources .cn-link {
   margin-inline-start: auto;
@@ -1675,7 +1670,7 @@
   color: transparent;
   border-radius: 4px;
   background: repeating-linear-gradient(to bottom, var(--surface-2) 0 0.95em, transparent 0.95em 1.75em);
-  animation: cn-blink 1.4s ease-in-out infinite;
+  animation: v35-blink 1.4s ease-in-out infinite;
 }
 .v35 .cn-synopsis.cn-pending {
   height: 5.25em;
@@ -1835,12 +1830,12 @@
   color: var(--text-3);
 }
 
-/* تبديل الأقسام: كبسولات أزرار السينما ومقاساتها تتشكّل مع انزلاق الصفحة لا دفعة واحدة في أول إطار */
+/* تبديل الأقسام: كبسولات أزرار السينما تظهر وتختفي بلونها مع انزلاق الصفحة. مقاساتها تتغيّر فورًا (الأيقونات في
+ * مكانها نفسه في الأقسام الثلاثة): انتقال width وheight وpadding وgap كان تخطيطًا كل إطار داخل حركة القسم. */
 .v35 #home > .header .header-end,
 .v35 #home > .header .header-start .icon-btn,
-.v35 #home > .header .header-end .icon-btn,
-.v35 #home > .header .icon-btn .icon {
-  transition: background-color 0.4s ease, width 0.4s ease, height 0.4s ease, padding 0.4s ease, gap 0.4s ease;
+.v35 #home > .header .header-end .icon-btn {
+  transition: background-color 0.4s ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .v35 #home > .header .header-end,
@@ -1924,7 +1919,7 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   position: absolute;
   inset: 0;
   background: radial-gradient(90% 80% at 50% 35%, rgba(255, 255, 255, 0.06), transparent 70%);
-  animation: cn-blink 1.4s ease-in-out infinite;
+  animation: v35-blink 1.4s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .v35 .cn-detail-art.cn-wait::before { animation: none; }

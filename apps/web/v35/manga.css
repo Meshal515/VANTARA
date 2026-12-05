@@ -1018,9 +1018,7 @@ html[data-motion='off'] .v35 #detail .mw-ban-amb img { transition: none; }
 .v35 #detail .mw-range-skel { flex: 0 0 82px; height: 32px; border-radius: 16px; background: var(--surface-1); }
 .v35 #detail .mw-ch--skel .mw-ch-open { cursor: default; }
 .v35 #detail .mw-cell.skeleton { pointer-events: none; }
-.v35 #detail .mw-cover > img.img-fade { animation: mw-img-in 0.32s ease-out both; }
-@keyframes mw-img-in { from { opacity: 0; } to { opacity: 1; } }
-
+.v35 #detail .mw-cover > img.img-fade { animation: v35-fade 0.32s ease-out both; }
 /* ═══ ستارة قائمة «المزيد»: العناوين تُقرأ فوق ظلّ هادئ لا فوق الغلاف مباشرة ═══ */
 .v35 #detail .mw-scrim {
   position: fixed;
@@ -1250,10 +1248,9 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 .v35 .mg-amb-layer > :not(img) { display: none; }
 .v35 .mg-copy > * { transition: opacity 0.14s ease-out; }
 .v35 .mg-copy.mg-swapping > * { opacity: 0; }
-.v35 .mg-copy:not(.mg-swapping) > * { animation: mg-copy-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.v35 .mg-copy:not(.mg-swapping) > * { animation: v35-rise 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .v35 .mg-copy:not(.mg-swapping) > :nth-child(2) { animation-delay: 0.04s; }
 .v35 .mg-copy:not(.mg-swapping) > :nth-child(3) { animation-delay: 0.08s; }
-@keyframes mg-copy-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 /* الضوء الرخيص: الصورة بعُشر حجمها تُضبَّب ثم تُكبَّر عشر مرات. ضبابية 44px على المساحة كلها كانت
  * توقف الرسم على الجوال (15 إطارًا بإبطاء ×6)؛ هذه بنفس الشكل وكلفة ضبابية مساحة أصغر بمئة مرة. */
 .v35 .mg-amb-layer img {
@@ -2164,14 +2161,13 @@ html[data-motion='off'] .v35 .mg-copy > * { animation: none !important; transiti
 /* ═════ قبل وصول المعلومات (بلاغ المالك، 16 نوفمبر): لا صناديق سوداء ═════
  * الغلاف والبنر والاسم كانت تظهر مساحات داكنة مصمتة («سواد») في «ويبتوني» و«الملف» حتى تصل الصور والاسم.
  * مكانها هيكل هادئ بلون القسم يتنفس، ويختفي وحده لحظة وصول الصورة أو النص. */
-@keyframes mw-skel { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 .v35 #detail .mw-cover:empty,
 .v35 #detail .mw-cover > .skeleton,
 .v35 #detail .mw-ban:not(.mw-ban--art):not(.mw-ban--cover) {
   background:
     radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
     color-mix(in srgb, var(--accent) 6%, var(--surface-1));
-  animation: mw-skel 1.6s ease-in-out infinite;
+  animation: v35-pulse 1.6s ease-in-out infinite;
 }
 .v35 #detail .mw-title:empty::before {
   content: '';
@@ -2180,7 +2176,7 @@ html[data-motion='off'] .v35 .mg-copy > * { animation: none !important; transiti
   height: 0.8em;
   border-radius: 8px;
   background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
-  animation: mw-skel 1.6s ease-in-out infinite;
+  animation: v35-pulse 1.6s ease-in-out infinite;
 }
 /* عنوان الشريط العلوي فارغ (المعلومات لم تصل): لا كبسولة فارغة بجانب «رجوع» */
 .v35 #detail .mw-bar .aw-bar-title:not(.has-logo):has(.aw-bar-text:empty) { visibility: hidden; }

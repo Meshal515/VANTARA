@@ -1164,9 +1164,8 @@
   content: ""; position: absolute; inset: 0; margin: auto; width: 34px; height: 34px; border-radius: 50%;
   border: 3px solid rgba(255, 255, 255, .25); border-top-color: #fff;
   background: none; box-shadow: 0 0 0 999px rgba(0, 0, 0, .45);
-  animation: addon-open-spin 700ms linear infinite;
+  animation: v35-spin 700ms linear infinite;
 }
-@keyframes addon-open-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .v35 .addon-source .work-card[aria-busy="true"] .up-art::after { animation-duration: 1600ms; }
 }

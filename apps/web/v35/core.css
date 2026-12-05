@@ -3119,6 +3119,14 @@ html[data-motion='off'] .v35 .dock-scrim {
   border-top-color: var(--accent-text);
   animation: v35-spin 0.8s linear infinite;
 }
+/* حركات صغيرة مشتركة (نظام الحركة): تعريف واحد لكل حركة، والشاشات تستعمله بالاسم */
+@keyframes v35-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes v35-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes v35-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes v35-spin {
   to {
     transform: rotate(360deg);
