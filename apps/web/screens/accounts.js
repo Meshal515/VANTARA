@@ -767,6 +767,7 @@ export function screenServersGate({
   onJoinServer,
   onCreateServer,
   onCancelPending = null,
+  onCheckPending = null,
   onFollowMigration = null,
   onBack = null,
   onRefreshGate = null,
@@ -871,6 +872,20 @@ export function screenServersGate({
         migBtn.style.marginBottom = '8px';
         migBtn.onclick = () => void onFollowMigration(srv);
         ui.extraCaptionEl.append(migBtn);
+      }
+      // الطلب المعلّق يُفحص عند الطلب: لا فحص دوري يستهلك قراءات الخادم
+      if (srv.membershipStatus === 'PENDING' && onCheckPending) {
+        const checkBtn = el('button', 'gate__subbtn', 'تحقق من الموافقة');
+        checkBtn.type = 'button';
+        checkBtn.onclick = async () => {
+          if (checkBtn.disabled) return;
+          checkBtn.disabled = true;
+          checkBtn.textContent = 'نتحقق…';
+          try { await onCheckPending(srv); } finally {
+            if (checkBtn.isConnected) { checkBtn.disabled = false; checkBtn.textContent = 'تحقق من الموافقة'; }
+          }
+        };
+        ui.extraCaptionEl.append(checkBtn);
       }
       const preview = Array.isArray(srv.membersPreview) ? srv.membersPreview : [];
       const total = Number(srv.memberCount || preview.length) || 0;

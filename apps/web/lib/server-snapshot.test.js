@@ -98,8 +98,10 @@ describe('a pending join request is checked even for the active server', () => {
   });
 });
 
-describe('waiting screen: the owner’s decision arrives within seconds, without endless polling', () => {
-  function harness({ approveAfter = 3 } = {}) {
+// قرار المالك (5 ديسمبر 2026): شاشة الانتظار بلا فحص دوري. كانت تفحص كل 1.5–10 ثوانٍ مدة 15 دقيقة؛ الآن تفحص عند
+// فتح الشاشة (refreshServers)، وعند الرجوع إلى التطبيق، وبزر «تحقق».
+describe('waiting screen: the owner’s decision shows when the person comes back or taps «تحقق», never by polling', () => {
+  function harness({ approveAfter = 1 } = {}) {
     saveServer({ id: 'srv-w', url: 'https://w.workers.dev', name: 'العيال', membershipStatus: 'PENDING', requestId: 'req-w', requestSecret: 'secret-w-1234567890' });
     let polls = 0;
     const fetchImpl = vi.fn(async (url) => {
@@ -110,55 +112,56 @@ describe('waiting screen: the owner’s decision arrives within seconds, without
       }
       return new Response(JSON.stringify({ name: 'العيال', membershipStatus: 'ACTIVE', members: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
     });
-    let clock = 0;
-    const timers = [];
-    const mgr = createServerSnapshotManager({ fetchImpl, now: () => clock, getDeviceId: () => 'dev-w' });
-    const setTimer = (fn, ms) => { timers.push({ fn, at: clock + ms }); return timers.length; };
-    const run = async (untilMs) => {
-      while (timers.length) {
-        timers.sort((a, b) => a.at - b.at);
-        if (timers[0].at > untilMs) break;
-        const t = timers.shift();
-        clock = t.at;
-        await t.fn();
-      }
+    const mgr = createServerSnapshotManager({ fetchImpl, getDeviceId: () => 'dev-w' });
+    const listeners = new Map();
+    const doc = {
+      visibilityState: 'visible',
+      addEventListener: (k, fn) => listeners.set(k, fn),
+      removeEventListener: (k) => listeners.delete(k),
+      fire: async (k) => { await listeners.get(k)?.(); },
     };
-    return { mgr, setTimer, run, polls: () => polls, fetchImpl, clock: () => clock };
+    return { mgr, doc, listeners, polls: () => polls };
   }
 
-  it('an approval during the wait shows within seconds, then checking stops', async () => {
-    const h = harness({ approveAfter: 3 });
-    const resolved = [];
-    h.mgr.watchPending({ setTimer: h.setTimer, clearTimer: () => {}, onResolved: (r) => resolved.push({ ...r, at: h.clock() }) });
-    await h.run(10 * 60_000);
-    expect(resolved).toHaveLength(1);
-    expect(resolved[0].at).toBeLessThan(5_000); // ثالث فحص بعد 4 ثوانٍ
-    expect(getSavedServer('srv-w').membershipStatus).toBe('ACTIVE');
-    expect(h.polls()).toBe(3); // ثم يتوقف: لا طلب بعد القرار
+  it('watching the screen sends nothing by itself, ever (no timer)', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      h.mgr.watchPending({ doc: h.doc });
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(h.polls()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 
-  it('nobody decides: bounded checks, then silence; hidden screen sends nothing; leaving stops at once', async () => {
+  it('coming back to the app checks once and shows the approval', async () => {
+    const h = harness({ approveAfter: 1 });
+    const resolved = [];
+    h.mgr.watchPending({ doc: h.doc, onResolved: (r) => resolved.push(r) });
+    await h.doc.fire('visibilitychange');
+    expect(h.polls()).toBe(1);
+    expect(resolved).toHaveLength(1);
+    expect(getSavedServer('srv-w').membershipStatus).toBe('ACTIVE');
+    await h.doc.fire('visibilitychange'); // لا طلب بعد القرار
+    expect(h.polls()).toBe(1);
+  });
+
+  it('«تحقق» checks once; two taps at the same moment are one request; an undecided request stays waiting', async () => {
     const h = harness({ approveAfter: Infinity });
-    h.mgr.watchPending({ setTimer: h.setTimer, clearTimer: () => {} });
-    await h.run(60 * 60_000);
-    expect(h.polls()).toBeLessThanOrEqual(95); // 15 دقيقة بحد أقصى، لا ساعة كاملة
-    const after = h.polls();
-    await h.run(120 * 60_000);
-    expect(h.polls()).toBe(after);
+    const [a, b] = await Promise.all([h.mgr.checkPending(), h.mgr.checkPending()]);
+    expect(h.polls()).toBe(1);
+    expect(a).toEqual([]);
+    expect(b).toEqual([]);
+    expect(getSavedServer('srv-w').membershipStatus).toBe('PENDING');
+  });
 
-    const hidden = harness({ approveAfter: Infinity });
-    vi.stubGlobal('document', { visibilityState: 'hidden' });
-    hidden.mgr.watchPending({ setTimer: hidden.setTimer, clearTimer: () => {} });
-    await hidden.run(5 * 60_000);
-    expect(hidden.polls()).toBe(0);
-    vi.stubGlobal('document', { visibilityState: 'visible' });
-
-    const left = harness({ approveAfter: Infinity });
-    const stop = left.mgr.watchPending({ setTimer: left.setTimer, clearTimer: () => {} });
-    await left.run(3_000);
-    const before = left.polls();
+  it('a hidden app does not check, and leaving the screen removes the listeners', async () => {
+    const h = harness();
+    const stop = h.mgr.watchPending({ doc: h.doc });
+    h.doc.visibilityState = 'hidden';
+    await h.doc.fire('visibilitychange');
+    expect(h.polls()).toBe(0);
     stop();
-    await left.run(30 * 60_000);
-    expect(left.polls()).toBe(before);
+    expect(h.listeners.size).toBe(0);
   });
 });

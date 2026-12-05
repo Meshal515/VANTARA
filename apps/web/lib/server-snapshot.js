@@ -193,41 +193,47 @@ export function createServerSnapshotManager({
     }
   }
 
+  const STILL_WAITING = new Set(['still_pending', 'pending_error', 'pending_no_secret', 'offline']);
+  const waitingServers = () => listSavedServers().filter((s) => s.membershipStatus === 'PENDING' && s.requestId && s.requestSecret);
+  let checking = null;
+
   /**
-   * شاشة الانتظار: قرار المالك يصل خلال ثوانٍ بلا فحص دائم. يعمل فقط ما دامت الشاشة مفتوحة وظاهرة، يبدأ سريعًا ثم يتباطأ
-   * إلى كل 10 ثوانٍ، ويتوقف بعد 15 دقيقة أو عند القرار أو بمغادرة الشاشة. كل فحص قراءة D1 واحدة بمفتاح أساسي.
-   * يرجع دالة الإيقاف.
+   * فحص واحد الآن لكل طلب معلّق (زر «تحقق»، والرجوع إلى التطبيق). قراءة D1 واحدة بمفتاح أساسي لكل طلب، وفحصان متزامنان
+   * يصيران واحدًا. يرجع ما حُسم (قبول أو رفض أو انتهاء)، وفارغًا إن لم يقرر المالك بعد.
    */
-  function watchPending({
-    onResolved = () => {},
-    schedule = [1500, 2500, 4000, 6000, 8000, 10_000],
-    maxMs = 15 * 60_000,
-    setTimer = (fn, ms) => setTimeout(fn, ms),
-    clearTimer = (id) => clearTimeout(id),
-  } = {}) {
-    const startedAt = now();
-    let step = 0;
-    let timer = null;
-    let stopped = false;
-    const waiting = () => listSavedServers().filter((s) => s.membershipStatus === 'PENDING' && s.requestId && s.requestSecret);
-    const tick = async () => {
-      timer = null;
-      if (stopped || now() - startedAt > maxMs || !waiting().length) return;
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        for (const server of waiting()) {
-          const out = await pollPendingRequest(server);
-          if (stopped) return;
-          if (!['still_pending', 'pending_error', 'pending_no_secret', 'offline'].includes(out.status)) onResolved(out);
-        }
+  function checkPending() {
+    if (checking) return checking;
+    checking = (async () => {
+      const decided = [];
+      for (const server of waitingServers()) {
+        const out = await pollPendingRequest(server);
+        if (!STILL_WAITING.has(out.status)) decided.push(out);
       }
-      if (!stopped) timer = setTimer(tick, schedule[Math.min(step++, schedule.length - 1)]);
+      return decided;
+    })().finally(() => { checking = null; });
+    return checking;
+  }
+
+  /**
+   * شاشة الانتظار بلا فحص دوري (قرار المالك، 5 ديسمبر 2026: لا Polling يستهلك قراءات الخادم الشخصي). فتح الشاشة يفحص
+   * (refreshServers)، والرجوع إلى التطبيق يفحص هنا، وزر «تحقق» يفحص عند الطلب. لا مؤقت إطلاقًا. يرجع دالة الإيقاف.
+   */
+  function watchPending({ onResolved = () => {}, doc = globalThis.document } = {}) {
+    let stopped = false;
+    const onBack = async () => {
+      if (stopped || doc?.visibilityState === 'hidden' || !waitingServers().length) return;
+      const decided = await checkPending();
+      if (!stopped) for (const out of decided) onResolved(out);
     };
-    timer = setTimer(tick, 0);
+    // أندرويد (Capacitor) يرسل resume عند الرجوع للتطبيق؛ والمتصفح وويندوز visibilitychange
+    doc?.addEventListener?.('visibilitychange', onBack);
+    doc?.addEventListener?.('resume', onBack);
     return () => {
       stopped = true;
-      if (timer !== null) clearTimer(timer);
+      doc?.removeEventListener?.('visibilitychange', onBack);
+      doc?.removeEventListener?.('resume', onBack);
     };
   }
 
-  return { refreshOne, refreshServers, cancelPending, watchPending };
+  return { refreshOne, refreshServers, cancelPending, watchPending, checkPending };
 }

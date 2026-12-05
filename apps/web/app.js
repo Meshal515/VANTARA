@@ -2065,6 +2065,12 @@ async function go(route) {
           const out = await snapshotManager.cancelPending(srv.id);
           showToast({ title: out.ok ? 'تم إلغاء طلب الانضمام' : 'تعذّر إلغاء الطلب حاليًا' });
         },
+        // «تحقق»: فحص واحد عند الطلب بدل الفحص الدوري
+        onCheckPending: async () => {
+          const decided = await snapshotManager.checkPending();
+          if (decided.length) { if (state.route?.name === 'servers') void go({ name: 'servers' }); }
+          else showToast({ title: 'لم يقرر مالك الخادم بعد' });
+        },
         onFollowMigration: (srv) => openJoin(srv.migratedToUrl || ''),
         onCreateServer: () => {
           openCreateServerWizard({
@@ -2079,7 +2085,7 @@ async function go(route) {
           void go({ name: 'servers' });
         }
       });
-      // شاشة الانتظار: قرار المالك يظهر خلال ثوانٍ ما دامت الشاشة مفتوحة (server-snapshot.js: watchPending)
+      // شاشة الانتظار: قرار المالك يظهر عند الرجوع إلى التطبيق أو بزر «تحقق»، بلا فحص دوري (server-snapshot.js: watchPending)
       const stopWatching = snapshotManager.watchPending({
         onResolved: () => { if (state.route?.name === 'servers') void go({ name: 'servers' }); },
       });
