@@ -3507,9 +3507,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
           row('refresh', 'تحديث الخادم', 'آخر الإصلاحات بلا توقف ولا مساس بالبيانات', {
             run: () => void import('../screens/server-update.js').then((m) => m.openServerUpdate({ server: savedSrv, onUpdated: () => toast('تحدّث خادمك ✓') })),
           }),
-          row('translate', 'مفاتيح الترجمة ورفيق', 'كما في الخادم الأصلي، بمفاتيحك أنت', {
-            run: () => void import('../screens/server-update.js').then((m) => m.openServerFeatureKeys({ server: savedSrv, onSaved: (set) => toast(set.length ? 'حُفظت المفاتيح على خادمك ✓' : 'لم يتغيّر شيء') })),
-          }),
         ]);
       }
 

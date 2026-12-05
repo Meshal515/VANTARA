@@ -10,6 +10,8 @@
  */
 
 import { RELEASE } from './release.js';
+import { buildChannel } from './config.js';
+import { getResidency } from './residency.js';
 import { isNative, isDesktop } from '../pwa/platform.js';
 
 /** 'apk' داخل التطبيق الأصلي، و'pwa' في المتصفح. */
@@ -28,7 +30,16 @@ function flagOn(flag, platform) {
  * @param {string} name ميزة أو مفتاح
  * @param {{ platform?: 'apk'|'pwa', release?: typeof RELEASE }} [opts]
  */
-export function supports(name, { platform = currentPlatform(), release = RELEASE } = {}) {
+/**
+ * ميزات تحتاج مفتاحًا مدفوعًا على الخادم (الترجمة ورفيق). قرار المالك (5 ديسمبر 2026): لا تظهر في Stable إطلاقًا، وفي
+ * Debug على خادمه الأصلي وحده (مفاتيحه من GitHub). «نشوف لها حلًا بعدين».
+ */
+export const KEYED_FEATURES = new Set(['translation', 'rafiq']);
+const debugBuild = () => buildChannel() === 'debug' || globalThis.VantaraDesktop?.channel === 'debug';
+const onKeyedServer = () => getResidency().serverId === 'ngm-main';
+
+export function supports(name, { platform = currentPlatform(), release = RELEASE, debug = debugBuild(), keyedServer = onKeyedServer() } = {}) {
+  if (KEYED_FEATURES.has(name) && !(debug && keyedServer)) return false;
   const feature = release.features[name];
   const flag = release.flags[name];
   if (!feature && !flag) return false;

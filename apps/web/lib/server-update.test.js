@@ -123,24 +123,3 @@ describe('the owner updates a personal server from the app', () => {
   });
 });
 
-describe('the owner gives a personal server the same optional keys as the original (translation, Rafiq)', () => {
-  it('stores them as secrets on the owner’s own server only, leaves empty fields untouched, and refuses another account', async () => {
-    const { setServerFeatureKeys } = await import('../screens/server-update.js');
-    const put = [];
-    const cfClient = { resolveAccount: async () => ({ accountId: 'acc', subdomain: 'hat-309' }), putWorkerSecret: async (_t, args) => put.push(args) };
-    const server = { id: 'srv-ab12cd34', url: 'https://vantara-sync-ab12cd34.hat-309.workers.dev' };
-    const set = await setServerFeatureKeys({ apiToken: 'cf-token-of-the-owner-1', server, cfClient, keys: { OPENAI_API_KEY: ' sk-translate ', DEEPSEEK_API_KEY: '' } });
-    expect(set).toEqual(['OPENAI_API_KEY']);
-    expect(put).toEqual([{ accountId: 'acc', workerSlug: 'vantara-sync-ab12cd34', name: 'OPENAI_API_KEY', value: 'sk-translate' }]);
-    cfClient.resolveAccount = async () => ({ accountId: 'x', subdomain: 'someone-else' });
-    await expect(setServerFeatureKeys({ apiToken: 'cf-token-of-the-owner-1', server, cfClient, keys: { OPENAI_API_KEY: 'k' } })).rejects.toMatchObject({ code: 'not_your_server' });
-    expect(put).toHaveLength(1);
-  });
-
-  it('the keys are exactly the optional ones the original server receives', async () => {
-    const { FEATURE_KEYS } = await import('../screens/server-update.js');
-    const yml = readFileSync(new URL('../../../.github/workflows/sync-worker.yml', import.meta.url), 'utf8');
-    const optional = [...yml.matchAll(/^\s+([A-Z_]+_API_KEY): \$\{\{ secrets\./gm)].map((m) => m[1]).filter((k, i, a) => a.indexOf(k) === i);
-    expect(FEATURE_KEYS.map((k) => k.name).sort()).toEqual(optional.sort());
-  });
-});
