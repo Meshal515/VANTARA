@@ -375,6 +375,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `reader.js` ~400L — القارئ. — exports: createTapDetector, zoneOf, createPageLoader, observePages, createProgressSaver — tests: reader.test.js
 - `styles.css` ~1.1kL — لا تظليل أزرق عند اللمس في أي شاشة، القديمة منها أيضًا
 - `sw.js` ~800L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
+- `sw.js` ~800L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
+- `sw.js` ~800L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
 - `v35.css` ~1.0kL — طبقة الأصدقاء والمجلس والملف من نموذج v35. الأساس (الألوان، الترويسة،
 
 ## apps/web/addons/
@@ -513,7 +515,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `server-api.js` ~20L — طبقة الاتصال الوحيدة بخوادم VANTARA. كل نداء لخادم (`/v1/…`) يمر من هنا، فيحمل نسخة العميل وقناته ومنصته دا… — exports: serverFetch — tests: join-server.test.js
 - `server-snapshot.js` ~250L — VANTARA — Hourly Server Snapshot Manager for every saved server (identity, membership), plus the join waiti… — exports: SNAPSHOT_INTERVAL_MS, createServerSnapshotManager — tests: journeys.test.js, residency-ten-of-ten.test.js, server-snapshot.test.js, server-ux-diagnosis.test.js
 - `server-storage.js` ~150L — تخزين الخوادم: بنية واحدة لكل خادم، بلا استثناء. جلسة كل خادم وسجل حماية جلسته ومنحة PIN وطابوره ومرآته — exports: LEGACY_SERVER_ID, LEGACY_SERVER_URL, serverIdOf, readScoped, legacyKeyFor, mirrorLegacySignOut, legacyCacheOwner, legacySessionRecord +7
-- `session-store.js` ~300L — Small atomic session record, independent of localStorage's string quota. — exports: SESSION_RECORD_KEY, sessionRecordKeyFor, DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, LEGACY_ORIGINS_KEY, originOf, legacyOrigins, freezeLegacyOrigins +15 — tests: join-server.test.js, residency-ten-of-ten.test.js, sync-accounts.test.js, sync-session-ownership.test.js
+- `session-store.js` ~300L — Small atomic session record, independent of localStorage's string quota. — exports: SESSION_RECORD_KEY, sessionRecordKeyFor, DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, LEGACY_ORIGINS_KEY, originOf, legacyOrigins, freezeLegacyOrigins +18 — tests: join-server.test.js, residency-ten-of-ten.test.js, sync-accounts.test.js, sync-session-ownership.test.js
 - `silk-palette.js` ~150L — ألوان خلفية «من يتابع؟» — من v35 كما هي، بلا WebGL. — exports: DEFAULT_SILK, hexToRgb01, rgb01ToHex, nameAccent, paletteFromAccent, paletteFromPixels, silkPaletteFor, logoColorFromPalette — tests: silk-palette.test.js
 - `silk.js` ~600L — خلفية الحرير في «من يتابع؟» — شادر v35 كما هو. — exports: createSilk, cachedSilkPalette, silkPaletteForSrc, followImage — tests: silk-palette.test.js
 - `skip-times.js` ~150L — تخطي المقدمة والنهاية — نقل حرفي لـ`IntroSkip.kt` و`SkipRepository.kt` في الـAPK. — exports: parseTimings, activeSegment, loadSkipTimes, skipStatusText
@@ -617,13 +619,14 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `zeistmanga.js` ~200L — محرك ZeistManga — قالب Blogger للمانجا. موقع واحد = مدونة: الأعمال والفصول — exports: zeistmanga — tests: families.test.js
 
 ## apps/web/screens/
-- `accounts.js` ~1.2kL — VANTARA — واجهات «من يتابع؟» الأربع المبنية على المحرك المشترك الواحد (`gate-carousel.js`): — exports: unreachable, openOwnerRecoveryFor, screenAccounts, screenServersGate, screenLocalAccountsGate, screenSavedAccountsGate, addQuickAccount — tests: accounts-login.test.js, accounts-return.test.js
+- `accounts.js` ~1.1kL — VANTARA — واجهات «من يتابع؟» الأربع المبنية على المحرك المشترك الواحد (`gate-carousel.js`): — exports: unreachable, openOwnerRecoveryFor, screenAccounts, screenServersGate, screenLocalAccountsGate, screenSavedAccountsGate, addQuickAccount — tests: accounts-login.test.js, accounts-return.test.js
 - `add-account.js` ~650L — VANTARA — إنشاء حساب جديد (إعادة بناء تصميمية كاملة بهوية Obsidian & «من يتابع؟»). — exports: verifyLocalPin, openAddAccount, hashLocalPin — tests: add-account.test.js, residency-ten-of-ten.test.js
 - `cloudflare-wizard.js` ~1000L — VANTARA — معالج إنشاء الخادم الشخصي على Cloudflare Free Tier (UI + Engine). — exports: WIZARD_DRAFT_KEY, loadWizardDraft, saveWizardDraft, clearWizardDraft, splitSqlStatements, createLiveCloudflareClient, runCloudflareWizard, recoverServerOwnership +2 — tests: residency-ten-of-ten.test.js, server-ux-diagnosis.test.js, wizard-resume.test.js
 - `gate-carousel.js` ~450L — VANTARA — المحرك المشترك الموحّد لواجهة «من يتابع؟» (Silk + 3D Physics Carousel). — exports: el, PLUS_SVG, PLUS_LARGE_SVG, BACK_RTL_SVG, LOCK_SVG, DEVICE_BADGE_SVG, readableSrc, immediatePalette +1
 - `join-server.js` ~400L — VANTARA — الانضمام المختصر إلى خادم (`openJoinServer`). — exports: parseServerInviteInput, openJoinServer — tests: join-server.test.js, journeys.test.js, server-ux-diagnosis.test.js
 - `pin-pad.js` ~350L — لوحة PIN بهوية VANTARA — زجاج داكن فوق ما خلفها، صورة الحساب، نقاط، وأزرار — exports: pinPad — tests: pin-forgot.test.js
 - `safe-exit.js` ~100L — VANTARA Safe Exit — الخروج الآمن عند انتهاء عضوية المستخدم في الخادم. — exports: screenSafeExit
+- `security-notice.js` ~90L — «انفتح حسابك من جهاز جديد» (قرار المالك، 5 ديسمبر 2026): الحساب بلا رمز يُفتح من أي جهاز مقبول في الخادم، — exports: createSecurityNotice — tests: security-notice.test.js
 - `sources.js` ~650L — تصفّح المصادر وقراءتها — ككتالوج واحد. — exports: screenCatalog, screenWork, screenExtReader, screenFrame
 - `welcome.js` ~550L — VANTARA — شاشة الترحيب الرئيسية (Flagship Cinema Edition). — exports: screenWelcome
 
@@ -716,7 +719,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `settings-center.js` ~300L — مركز الإعدادات: صفحة رئيسية لفئات، وكل فئة تفتح صفحة خياراتها وحدها (`settingsPane` بنظام — exports: CATEGORIES, categoryOf, SECTION_NAMES, appearanceFeature, renderAppearancePane — tests: settings-center.test.js, settings-glass-stable.test.js
 - `share.js` ~150L — الترشيح: عمل أو فصلٌ بعينه، لشخص أو للجميع. — exports: openShareSheet
 - `sheet-lifecycle.js` ~100L — Lifecycle of the single shared sheet overlay (server selection, episode tools, etc). — exports: createSheetController — tests: sheet-lifecycle.test.js
-- `shell.js` ~5.6kL — exports: createAddonNavigation, promptSourceWorkType, mountV35, seriesRefOf — tests: addon-profile-boot.test.js, card-reconcile.test.js, cover-waiters.test.js, home-refresh.test.js +1
+- `shell.js` ~5.5kL — exports: createAddonNavigation, promptSourceWorkType, mountV35, seriesRefOf — tests: addon-profile-boot.test.js, card-reconcile.test.js, cover-waiters.test.js, home-refresh.test.js +1
 - `side-dock.js` ~50L — عمود جانبي للشاشة العريضة. — exports: sideDock — tests: side-dock.test.js
 - `social-kit.js` ~200L — قطع الاجتماع المشتركة: الأصدقاء والمجلس يرسمان الأشخاص والأوقات بنفس اليد. — exports: el, parse, motion, people, nameNode, shortAgo, clockTime, dayLabel +6 — tests: friends.test.js
 - `social.css` ~1.4kL — ───────────────────────── الاجتماع ─────────────────────────
@@ -1066,7 +1069,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `index.ts` ~3.6kL — exports: commitAtNextRevision, privacyFrom, SOCIAL_GRACE_MS, publishDue, ensureOwnerBadge, OBSERVE_DAILY_EVENTS, isInternalRef, MAX_WORK_EDITIONS +6 — tests: activity-integrity.integration.test.ts, atomic-sync.integration.test.ts, authorization.test.ts, collectors.integration.test.ts +24
 - `latest-threads.ts` ~150L — الخيطان الرفيعان لآخر التحديثات المحلي (خطة 27 نوفمبر، المرحلة 7). الخادم لا يكشف ولا يقرر: — exports: handleBackupGet, handleBackupPut, handleBackupEventsPost, INTERNAL_DEVICE_HEADER, handleSignalsPost, handleSignalsGet — tests: d1-read-paths.test.ts
 - `manga-sites.ts` ~150L — «آخر التحديثات» للمانجا من الخادم نفسه: كانت المواقع العربية (عدا TeamX وMangaDex) — exports: MANGA_SITES, madaraCards, ikenWorks, swatWorks, readSite, siteReport — tests: manga-sites.test.ts
-- `member-return.ts` ~300L — بعد قبول الانضمام: الجهاز عضو في الخادم بلا حساب. صاحبه يختار بنفسه: — exports: ARCHIVE_IDLE_MS, returnableAccounts, createMemberAccount, claimAccount, claimStatus, listAccountClaims, decideAccountClaim, restoreArchived +2
+- `member-return.ts` ~150L — بعد قبول الانضمام (قرار المالك، 5 ديسمبر 2026): «أنشئ حسابك» فوق، وتحته حسابات الخادم. — exports: ARCHIVE_IDLE_MS, returnableAccounts, createMemberAccount, restoreArchived, lastActiveAt, archiveAccount
 - `notify-device.ts` ~150L — إشعارات الجوال والتطبيق مغلق (الفحص الدوري كل 15 دقيقة، بلا FCM ولا خدمة خارجية). — exports: notifyOwner, registerNotifyDevice, forgetNotifyDevice, pendingNotifications, markNotifySeen
 - `rafiq-anilist.ts` ~300L — «رفيق» — كتالوج البيانات من AniList. — exports: ANILIST, GENRES, TAGS, FIELDS, cleanSynopsis, toMeta, gql, metaKeyForAnime +7
 - `rafiq-llm.ts` ~250L — «رفيق» — عميل DeepSeek (صيغة OpenAI Chat Completions). — exports: LlmError, budgetOf, budgetLeft, chatJson, partialString, chatStream — tests: rafiq.integration.test.ts

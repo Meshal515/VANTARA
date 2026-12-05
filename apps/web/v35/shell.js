@@ -3338,7 +3338,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       // هوية الخادم أولًا (لقطة الخادم)، ثم المجلس لخادم قديم لم تُفصل فيه الهويتان
       const currentName = savedSrv?.name || meta?.name || 'خادم VANTARA';
       const currentAvatar = resolveServerMediaUrl(savedSrv?.avatarKey ?? meta?.avatar_key ?? null, srvUrl);
-      let currentPolicy = savedSrv?.joinPolicy === 'invite_auto' ? 'invite_auto' : 'owner_only';
+      let currentPolicy = ['invite_auto', 'closed'].includes(savedSrv?.joinPolicy) ? savedSrv.joinPolicy : 'owner_only';
       let chosenAvatarFile = null;
       let previewObjUrl = null;
 
@@ -3399,17 +3399,22 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const seg = el('div', 'vs-seg');
       seg.setAttribute('role', 'radiogroup');
       const optOwner = el('button', null, 'بموافقة المالك');
-      const optAuto = el('button', null, 'بدعوة مباشرة');
+      const optAuto = el('button', null, 'الرابط يكفي');
+      // «مقفول»: لا انضمام جديد، والأعضاء الحاليون كما هم
+      const optClosed = el('button', null, 'مقفول');
       optOwner.type = 'button';
       optAuto.type = 'button';
+      optClosed.type = 'button';
       const syncSeg = () => {
         optOwner.setAttribute('aria-pressed', String(currentPolicy === 'owner_only'));
         optAuto.setAttribute('aria-pressed', String(currentPolicy === 'invite_auto'));
+        optClosed.setAttribute('aria-pressed', String(currentPolicy === 'closed'));
       };
       optOwner.onclick = () => { currentPolicy = 'owner_only'; syncSeg(); };
       optAuto.onclick = () => { currentPolicy = 'invite_auto'; syncSeg(); };
+      optClosed.onclick = () => { currentPolicy = 'closed'; syncSeg(); };
       syncSeg();
-      seg.append(optOwner, optAuto);
+      seg.append(optOwner, optAuto, optClosed);
       policyWrap.append(seg);
 
       const saveBtn = el('button', 'btn btn-primary btn-block', 'حفظ التعديلات');
@@ -4577,17 +4582,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
       body.append(wrap);
 
       const load = async () => {
-        const [reqs, claims] = await Promise.all([
-          sync.pendingMembershipRequests().catch(() => []),
-          sync.pendingAccountClaims ? sync.pendingAccountClaims().catch(() => []) : [],
-        ]);
+        const reqs = await sync.pendingMembershipRequests().catch(() => []);
         host.replaceChildren();
-        if (!reqs.length && !claims.length) {
+        if (!reqs.length) {
           host.append(el('p', 'vs-empty', 'لا توجد طلبات معلّقة حاليًا.'));
           return;
         }
         const list = el('div', 'vs-list');
-        // القبول يُدخل الجهاز للخادم فقط؛ صاحبه يختار بعده: حساب جديد أو حسابه القديم برمزه.
+        // القبول يُدخل الجهاز للخادم؛ صاحبه بعده ينشئ حسابه أو يدخل حسابه (بأقوى رمز عليه، وبلا رمز مباشرة).
         for (const r of reqs) {
           const item = el('div', 'vs-row');
           const copy = el('div', 'vs-row-copy');
@@ -4612,40 +4614,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
           };
           btns.append(okBtn, noBtn);
           item.append(avatarNode({ displayName: r.display_name }, 38), copy, btns);
-          list.append(item);
-        }
-        // رجوع لحساب بلا كلمة سر ولا رمز: لا شيء يثبت الملكية إلا معرفتك بصاحبه.
-        for (const c of claims) {
-          const item = el('div', 'vs-row');
-          const copy = el('div', 'vs-row-copy');
-          copy.append(
-            el('strong', null, `طلب رجوع إلى «${c.display_name}»`),
-            el('small', null, c.requester_name ? `من ${c.requester_name}${c.requester_bio ? ` · ${c.requester_bio}` : ''}` : 'من جهاز مقبول في الخادم'),
-            el('small', null, 'الحساب بلا كلمة سر ولا رمز. أكّد فقط إن كنت متأكدًا أنه صاحبه.'),
-          );
-          const btns = el('div', 'vs-row-actions');
-          const okBtn = el('button', 'vs-pill-btn vs-pill-btn--primary', 'تأكيد');
-          okBtn.type = 'button';
-          okBtn.onclick = async () => {
-            okBtn.disabled = true;
-            const out = await sync.decideAccountClaim(c.claim_id, 'approve');
-            const code = out.data?.error;
-            toast(out.ok ? `رجع إلى «${c.display_name}» ✓`
-              : code === 'account_now_protected' ? 'صار على الحساب رمز؛ صاحبه يدخله برمزه'
-                : code === 'limit_reached' ? 'الخادم ممتلئ: أرشف حسابًا غير مستخدم أولًا'
-                  : 'تعذّر التأكيد. حاول مرة ثانية');
-            await load();
-          };
-          const noBtn = el('button', 'vs-pill-btn', 'رفض');
-          noBtn.type = 'button';
-          noBtn.onclick = async () => {
-            noBtn.disabled = true;
-            await sync.decideAccountClaim(c.claim_id, 'reject');
-            toast('رُفض طلب الرجوع');
-            await load();
-          };
-          btns.append(okBtn, noBtn);
-          item.append(avatarNode({ displayName: c.display_name, avatarKey: c.avatar_key }, 38), copy, btns);
           list.append(item);
         }
         host.append(list);

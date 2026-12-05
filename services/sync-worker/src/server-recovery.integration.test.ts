@@ -54,18 +54,6 @@ describe('server exits: no device is left locked out with no way back', () => {
     expect(stolen.status).toBe(401);
   });
 
-  it('the sole owner is never told to wait for the owner: the claim is refused with the recovery route instead', async () => {
-    const s = await server();
-    const owner = await req(s.env, '/v1/membership/claim', {
-      headers: { 'x-vantara-server-member': `${OWNER.deviceId}:${s.boot.memberToken}` },
-      body: { deviceCredential: OWNER.deviceCredential, userId: s.ownerId },
-    });
-    expect(owner.status).toBe(409);
-    expect(owner.json.error).toBe('owner_recovery_required');
-    const claims = await req(s.env, '/v1/membership/claims', { method: 'GET', headers: s.owner });
-    expect((claims.json.claims ?? claims.json.content ?? []).length).toBe(0);
-  });
-
   it('owner recovery through Cloudflare: the secret alone (set by the server owner) brings this device back into the owner account', async () => {
     const s = await server();
     const newPhone = { deviceId: 'android:0123456789abcdef', deviceCredential: 'owner-credential-after-reinstall-00007' };
@@ -80,8 +68,11 @@ describe('server exits: no device is left locked out with no way back', () => {
     const session = await req(s.env, '/v1/session', { body: { userId: s.ownerId, ...newPhone } });
     expect(session.status).toBe(200);
     // لا حساب جديد، والجهاز الأول ما زال يدخل
-    expect(s.db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE badge = 'owner'").get().n).toBe(1);
+    expect((s.db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE badge = 'owner'").get() as { n: number }).n).toBe(1);
     expect((await req(s.env, '/v1/session', { body: { userId: s.ownerId, ...OWNER } })).status).toBe(200);
+    // الاسترجاع يظهر على جوال المالك الأول، ومنه يُلغى لو لم يكن هو
+    const seen = await req(s.env, '/v1/security/events', { body: { userId: s.ownerId, ...OWNER } });
+    expect(seen.json.events.map((e: { kind: string }) => e.kind)).toEqual(['owner_recovered']);
     // وعضويته مربوطة باعتماده الجديد
     const accounts = await req(s.env, '/v1/membership/accounts', {
       method: 'GET', headers: { 'x-vantara-server-member': `${newPhone.deviceId}:${recovered.json.memberToken}` },
@@ -98,7 +89,7 @@ describe('server exits: no device is left locked out with no way back', () => {
     expect(stranger.json.error).toBe('already_member'); // لا عضوية لمن يعرف المعرّف وحده
     const owner = await req(s.env, '/v1/membership/request', { body: { ...OWNER, displayName: 'Ĥ' } });
     expect(owner.json.status).toBe('APPROVED');
-    const bound = s.db.prepare('SELECT credential_hash FROM server_memberships WHERE device_id = ?').get(OWNER.deviceId);
+    const bound = s.db.prepare('SELECT credential_hash FROM server_memberships WHERE device_id = ?').get(OWNER.deviceId) as { credential_hash: string | null };
     expect(bound.credential_hash).not.toBeNull();
   });
 });

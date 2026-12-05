@@ -31,7 +31,6 @@ const PUBLIC: Record<string, string> = {
   '/v1/membership/status': 'سر الطلب',
   '/v1/membership/accounts': 'رمز العضوية',
   '/v1/membership/account': 'رمز العضوية',
-  '/v1/membership/claim': 'رمز العضوية',
   '/v1/trust/recover': 'رمز استعادة من الأمين',
   '/v1/device/pair': 'رمز اقتران',
   '/v1/device/rotate': 'الاعتماد القديم للجهاز',

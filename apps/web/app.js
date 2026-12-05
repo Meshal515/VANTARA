@@ -84,6 +84,7 @@ import {
 } from './lib/updater.js';
 import { showForceUpdate } from './lib/force-update.js';
 import { showToast } from './lib/toast.js';
+import { createSecurityNotice } from './screens/security-notice.js';
 import { REPORT_KINDS, REPORT_KIND_LABELS, submitReport } from './lib/report.js';
 import { assertChoiceContext, decide, readLocalChoices, setChoiceOwner, setChoiceWriter, setEntitlement, usedPackagesFrom, writeLocalChoices } from './lib/source-entitlement.js';
 import { startExtensionSync } from './lib/extension-sync.js';
@@ -260,7 +261,11 @@ function beatSoon() {
   }, 800);
 }
 
+const securityNotice = createSecurityNotice({ getSync: () => sync, notify: showToast });
+
 function startHeartbeat() {
+  // كل دخول للرئيسية: هل انفتح الحساب أو تغيّر رمزه من جهاز جديد؟ (نداء واحد، ولا شيء إن لم يحدث)
+  void securityNotice.check();
   if (beatTimer) return;
   beatSoon();
   lastTick = Date.now();
