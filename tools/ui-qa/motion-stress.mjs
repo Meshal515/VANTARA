@@ -136,6 +136,9 @@ async function pagesScenario() {
   await m.close();
   // البحث الموحد: قائمة الرائج بأغلفة صغيرة، لا صورة تملأ الشاشة (بلاغ المالك)
   const u = await open('anime', { unified: true }); const r0 = u.page; await sleep(3500);
+  // الموحد بلا زر مبدّل: الأزرار الأربعة قريبة كما في الأقسام (لا تتباعد لتملأ عرض الشريط)
+  const gap = await r0.evaluate(() => { const c = [...document.querySelectorAll('#bottomNav .nav')].filter((n) => n.getBoundingClientRect().width).map((n) => { const b = n.getBoundingClientRect(); return b.left + b.width / 2; }).sort((a, b) => a - b); return Math.max(...c.slice(1).map((x, i) => x - c[i])); });
+  if (gap > 72) fail('unified bar', `buttons ${Math.round(gap)}px apart (the bar spreads them out with no switch button)`);
   await r0.evaluate(() => [...document.querySelectorAll('#bottomNav .nav')].find((n) => n.dataset.page === 'search')?.click());
   const us = await until(r0, imagesContained, '.us-page', 5000);
   if (!us.ok) fail('unified search', us.why);

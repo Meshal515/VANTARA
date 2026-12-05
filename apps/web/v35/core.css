@@ -4502,6 +4502,8 @@ html[data-motion='off'] .v35 .dock.brand-dock, html[data-motion='off'] .v35 .doc
 /* ملاحظات المالك على الشريط (4 ديسمبر 2026): أقصر من عرض الشاشة، أيقونات أكبر،
  * «حسابي» صورة الحساب وحدها كبيرة بلا إطار، والشريط الجانبي أسود بالكامل */
 .v35 .dock.brand-dock { width: min(calc(100% - 44px), 360px); }
+/* الموحد بلا زر مبدّل: أربع خانات فقط، فالشريط أضيق والأزرار أقرب لبعض (بلاغ المالك: تباعدت بعد اختفاء المبدّل) */
+.v35[data-content='unified'] .dock.brand-dock { width: min(calc(100% - 44px), 292px); }
 .v35 .dock.brand-dock .nav .icon { width: 28px; height: 28px; }
 .v35 .dock.brand-dock .nav .dock-local-avatar,
 .v35 .dock.brand-dock .nav.active .dock-local-avatar { width: 34px; height: 34px; box-shadow: none; }
