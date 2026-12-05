@@ -27,7 +27,6 @@ const KNOWN_LAYOUT = new Set([
   'v35/core.css|.v35 .insights-bar|width',
   'v35/core.css|.v35 .tl-job__bar span|width',
   'v35/core.css|.v35 .ins-pav|left,top',
-  'v35/core.css|.v35 .brand-dock .dock-cap|flex',
   "v35/glass.css|html[data-material='glass'] .v35 .dock-cap::before|inset",
   "v35/glass.css|html[data-material='glass'] .v35 .dock-cap::after|inset",
   "v35/glass.css|html[data-material='glass'] .v35 .g-seg|height,width",

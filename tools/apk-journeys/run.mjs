@@ -197,12 +197,34 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   await page.evaluate(() => document.querySelector('#bottomNav [data-arg="home"]')?.click());
   const home = await until(page, homeSettled, order[19 % 3], 6000);
   if (!home.ok) throw new Error(`الرجوع من الإضافات: ${home.why}`);
+  // التحديد على زره في كل إطار أثناء فتح المبدّل وإغلاقه، ومع مقاطعة (أمر المالك: لا انزلاق متأخر ولا اختفاء ولا قفزة)
+  const ind = await page.evaluate(async () => {
+    const d = document.getElementById('bottomNav'); const el = d.querySelector(':scope > .dock-ind');
+    const frames = []; let running = true;
+    const tick = () => {
+      const nav = d.querySelector('.nav.active');
+      const shown = Number(getComputedStyle(el).opacity) * Number(getComputedStyle(el, '::before').opacity);
+      if (nav && shown > 0.05) { const a = el.getBoundingClientRect(); const ic = (nav.querySelector('.icon') ?? nav).getBoundingClientRect(); frames.push({ x: a.left + a.width / 2, off: Math.abs(a.left + a.width / 2 - (ic.left + ic.width / 2)) }); }
+      if (running) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const sw = () => document.getElementById('sectionSwitch').click(); const close = () => document.getElementById('dockScrim').click();
+    sw(); await wait(700); close(); await wait(1200);
+    sw(); await wait(80); close(); await wait(60); sw(); await wait(300); close(); await wait(1400);
+    running = false;
+    let jump = 0; for (let i = 1; i < frames.length; i++) jump = Math.max(jump, Math.abs(frames[i].x - frames[i - 1].x));
+    return { frames: frames.length, worst: Math.max(0, ...frames.map((f) => f.off)), jump };
+  });
+  if (ind.frames < 10) throw new Error(`التحديد ظهر في ${ind.frames} إطارات فقط أثناء المبدّل`);
+  if (ind.worst > 2.5) throw new Error(`التحديد ابتعد ${ind.worst.toFixed(1)}px عن زره أثناء فتح المبدّل وإغلاقه`);
+  if (ind.jump > 60) throw new Error(`التحديد قفز ${ind.jump.toFixed(1)}px في إطار واحد`);
   // الخمول: لا حلقة rAF تبقي الخيط الرئيسي مستيقظًا
   await page.evaluate(() => { window.__raf = 0; const o = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (fn) => o((t) => { window.__raf += 1; fn(t); }); });
   const raf = await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 3000)); return window.__raf; });
   if (raf > 6) throw new Error(`${raf} نداء rAF في 3 ثوانٍ من الخمول`);
   const maxes = perMotion.map((s) => s.max).sort((a, b) => a - b);
-  return { switches: perMotion.length, longestFrameMedianMs: maxes[Math.floor(maxes.length / 2)], longestFrameWorstMs: maxes.at(-1), idleRafIn3s: raf, pixels: { ...pixelNotes } };
+  return { switches: perMotion.length, longestFrameMedianMs: maxes[Math.floor(maxes.length / 2)], longestFrameWorstMs: maxes.at(-1), idleRafIn3s: raf, indicator: { frames: ind.frames, worstPx: +ind.worst.toFixed(1), jumpPx: +ind.jump.toFixed(1) }, pixels: { ...pixelNotes } };
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));

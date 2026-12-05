@@ -4444,7 +4444,8 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .dock.brand-dock.d-compact::before { transform: translateY(6px) scaleY(.75); border-radius: 27px / 36px; }
 /* المحتوى ينزل مع السطح (15px = مركز 54 إلى 39 من الأسفل)، والتحريك يحرّك منطقة اللمس معه */
 .v35 .dock.brand-dock.d-compact .dock-cap { transform: translateY(15px); }
-.v35 .brand-dock .dock-cap { flex: 2 1 0; border-radius: 30px; background: none; box-shadow: none; overflow: hidden; transition: flex 420ms cubic-bezier(0.16, 1, 0.3, 1), transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
+/* لا انتقال flex (تخطيط كل إطار): الحجم يتغيّر فورًا، والأزرار والتحديد ينتقلون معًا بـtransform (dock.js flipCaps) */
+.v35 .brand-dock .dock-cap { flex: 2 1 0; border-radius: 30px; background: none; box-shadow: none; overflow: hidden; transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .brand-dock .dock-cap--switch { flex: 1 1 0; }
 .v35 .brand-dock.open .dock-cap { flex: 1 1 0; }
 .v35 .brand-dock .cap-body { align-items: center; }
@@ -4533,8 +4534,7 @@ html[data-motion='off'] .v35 .dock.brand-dock, html[data-motion='off'] .v35 .doc
 /* مصغّر: نفس القطعة بـtransform (44 من 60 = .7333، والقطر 22/30 بعد المقياس 22×22)، تنزل مع المحتوى 15px */
 .v35 .dock.brand-dock.d-compact > .dock-ind::before { transform: translateY(15px) scaleY(.7333); border-radius: 22px / 30px; }
 .v35 .dock.brand-dock.d-compact.scrubbing > .dock-ind::before { transform: translateY(15px) scale(1.09375, .8); border-radius: 21.94px / 30px; }
-/* المبدّل مفتوح: التحديد يتلاشى (لا يختفي فجأة)، ويعود بتلاشٍ حين يُغلق. شفافية طبقته المرئية على الـcompositor */
-.v35 .dock.brand-dock.open > .dock-ind::before { opacity: 0; transition: opacity 120ms cubic-bezier(0.4, 0, 1, 1); }
+/* المبدّل مفتوح: التحديد يتلاشى ويعود مع أزراره في حركة المبدّل نفسها (dock.js switchFrame)، لا بانتقال مستقل */
 .v35 .dock.brand-dock .nav.near { color: #fff; }
 @media (prefers-reduced-motion: reduce) { .v35 .dock.brand-dock > .dock-ind::before { transition: none; } }
 html[data-motion='off'] .v35 .dock.brand-dock > .dock-ind::before { transition: none; }

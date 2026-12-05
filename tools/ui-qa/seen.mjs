@@ -79,6 +79,13 @@ export const PROBES = () => {
     const r = n.getBoundingClientRect();
     return n.textContent.trim().length > 1 && r.width > 20 && r.height > 8 && r.top > 70 && r.bottom < innerHeight - 140;
   }) ?? null;
+  /** بُعد مركز تحديد الشريط عن مركز أيقونة الزر النشط (px). 0 إن لا تحديد ظاهر. */
+  window.__indicatorOff = () => {
+    const d = document.getElementById('bottomNav'); const ind = d?.querySelector(':scope > .dock-ind'); const nav = d?.querySelector('.nav.active');
+    if (!ind || !nav || Number(getComputedStyle(ind).opacity) < 0.5) return 0;
+    const ir = ind.getBoundingClientRect(); const ic = (nav.querySelector('.icon, .dock-local-avatar') ?? nav).getBoundingClientRect();
+    return Math.abs((ir.left + ir.width / 2) - (ic.left + ic.width / 2));
+  };
   /** من يملك كل نقطة من شبكة على الشاشة (تحت الترويسة وفوق الشريط). */
   window.__owners = () => {
     const out = [];
@@ -168,6 +175,8 @@ export const homeSettled = (section) => {
     const before = Number(getComputedStyle(ind, '::before').opacity);
     if (Number(getComputedStyle(ind).opacity) * before < 0.99) return `bar selection not shown (opacity ${(Number(getComputedStyle(ind).opacity) * before).toFixed(2)})`;
   }
+  const off = window.__indicatorOff();
+  if (off > 2.5) return `bar selection ${off.toFixed(1)}px off its button (tilted)`;
   const wrong = window.__owners().filter((o) => o && /Home$/.test(o) && o !== v.id);
   if (wrong.length) return `touch reaches ${wrong[0]}`;
   const art = window.__firstArt(v);

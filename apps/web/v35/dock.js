@@ -716,7 +716,12 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
   const haltInd = (cap) => {
     const st = stateOf(cap);
     let now = null;
-    if (st.path) now = sampleAt(st.path, clockNow() - st.start);
+    // من زمن الحركة نفسها (ما يُرى)، لا من الساعة: حين تنشغل الصفحة (تبديل صفحة) تبدأ الحركة متأخرة عن لحظة إنشائها،
+    // فالساعة كانت تسبق الظاهر وتقفز التحديد عشرات البكسلات عند الضغط السريع
+    if (st.path) {
+      const ct = st.anims[0]?.currentTime;
+      now = sampleAt(st.path, typeof ct === 'number' ? ct : (st.anims[0] && 'currentTime' in st.anims[0] ? 0 : clockNow() - st.start));
+    }
     for (const a of st.anims) a.cancel?.();
     st.anims = [];
     st.path = null;
@@ -870,38 +875,131 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     for (const c of caps) out.set(c.querySelector('.cap-body'), { opacity: (1 - e).toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.06) * e).toFixed(4)})` });
     out.set(sw, { opacity: (1 - e).toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.2) * e).toFixed(4)})` });
     out.set(scrim, { opacity: e.toFixed(3) });
+    // التحديد جزء من حركة المبدّل نفسها: موضع زره (التخطيط + ما بقي من انتقاله)، مكبّرًا حول مركز كبسولة الزر بالمقياس
+    // نفسه، ويتلاشى بالشفافية نفسها. إطارات مفتاحية واحدة على المركّب، لا حساب في كل إطار
+    if (indTrack) {
+      const { c, dx, from, to, cx, cy, iy } = indTrack;
+      const q = to === from ? 1 : clamp((e - from) / (to - from));
+      const sc = 1 + 0.08 * e;
+      const X = cx + (c + dx * (1 - q) - cx) * sc;
+      out.set(barInd, { opacity: (1 - e).toFixed(3), transform: `translate3d(${(X - IND / 2).toFixed(2)}px,${((iy - cy) * (sc - 1)).toFixed(2)}px,0) scale(${sc.toFixed(4)})` });
+    }
     return out;
   };
+  let indTrack = null;
+  /**
+   * تغيير يعيد ترتيب الكبسولات (فتح المبدّل وإغلاقه): الحجم يتغيّر مرة واحدة فورًا، والأزرار والتحديد ينتقلون معًا
+   * بـtransform على المركّب (FLIP)، بالمدة والمنحنى نفسيهما ومن الإطار نفسه، فالتحديد على مركز زره في كل إطار.
+   * قراءة واحدة قبل التغيير وواحدة بعده، لا حساب في كل إطار. المقاطعة تبدأ من الموضع الظاهر (لا قفزة).
+   * كان انتقال flex بعد الإغلاق (تخطيط كل إطار) يحرّك الأزرار والتحديد يظهر في موضعه الأخير قبلها: مائلًا ثم يقفز.
+   */
+  const FLIP_MS = 420, FLIP_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+  const navFlips = new Map();
+  let indFlip = null;
+  const visualIndX = () => {
+    const t = globalThis.getComputedStyle?.(barInd)?.transform;
+    if (!t || t === 'none' || typeof globalThis.DOMMatrix !== 'function') return stateOf(bar).x;
+    return new globalThis.DOMMatrix(t).m41 + IND / 2;
+  };
+  const flipCaps = (mutate, { duration = FLIP_MS, easing = FLIP_EASE, withInd = true } = {}) => {
+    const syncInd = withInd && brandDock && barInd && activePage && stateOf(bar).shown;
+    if (!brandDock || still() || typeof globalThis.Element?.prototype?.animate !== 'function') {
+      mutate();
+      if (syncInd) reseat();
+      return { dx: 0, c: null };
+    }
+    // من الموضع الظاهر الآن (يشمل حركة جارية إن قوطعت)
+    const before = navs.map((n) => n.getBoundingClientRect());
+    const indFrom = syncInd ? visualIndX() : null;
+    for (const a of navFlips.values()) a.cancel();
+    navFlips.clear();
+    indFlip?.cancel();
+    indFlip = null;
+    mutate();
+    // التخطيط الجديد بلا أي حركة عليه: موضع كل زر ومركز التحديد على الزر النشط
+    const after = navs.map((n) => n.getBoundingClientRect());
+    const current = activePage ? navs.find((n) => n.dataset.page === activePage) : null;
+    const active = syncInd ? current : null;
+    const layoutC = current && brandDock ? barCenter(current) : null; // قبل أي حركة: موضع التخطيط
+    // بالمركز لا بالحافة: عرض الزر نفسه يتغيّر بين الحالتين، فالحافة كانت تقفز الأيقونة نصف فرق العرض (3.4px)
+    const mid = (r) => r.left + r.width / 2;
+    const activeDx = current ? mid(before[navs.indexOf(current)]) - mid(after[navs.indexOf(current)]) : 0;
+    const indTo = active ? layoutC : null;
+    navs.forEach((n, i) => {
+      const dx = mid(before[i]) - mid(after[i]);
+      if (!after[i].width || Math.abs(dx) < 0.5) return;
+      const a = n.animate([{ transform: `translateX(${dx.toFixed(2)}px)` }, { transform: 'none' }], { duration, easing });
+      navFlips.set(n, a);
+      a.onfinish = a.oncancel = () => { if (navFlips.get(n) === a) navFlips.delete(n); };
+    });
+    if (active) {
+      haltInd(bar);
+      stateOf(bar).x = indTo;
+      barInd.style.transform = indTransform(indTo);
+      if (indFrom != null && Math.abs(indFrom - indTo) >= 0.5) {
+        indFlip = barInd.animate([{ transform: indTransform(indFrom) }, { transform: indTransform(indTo) }], { duration, easing });
+        const mine = indFlip;
+        indFlip.onfinish = indFlip.oncancel = () => { if (indFlip === mine) indFlip = null; };
+      }
+    }
+    return { dx: Math.abs(activeDx) < 0.5 ? 0 : activeDx, c: layoutC };
+  };
+
   let switchP = 0, switchMotion = null;
   const animateSwitch = (to) => {
     const from = switchMotion ? switchMotion.halt() : switchP;
     switchMotion = null;
     scrim.style.pointerEvents = to ? '' : 'none'; // الإغلاق يوقف لمس الستار فورًا
-    if (to) {
-      scrim.hidden = false;
-      bar.classList.add('open');
+    const span = Math.abs(to - from);
+    const duration = still() ? 0 : (brandDock ? (to ? 420 : 280) : (to ? 340 : 260)) * span;
+    const easing = to ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.4, 0, 0.2, 1)';
+    if (to) scrim.hidden = false;
+    // الأزرار تنتقل بتوقيت حركة المبدّل نفسه (والإغلاق المقاطِع يكمل من حيث وصلت)، والتحديد يركب الإطارات نفسها
+    const track = brandDock && barInd && activePage && (stateOf(bar).shown || open || switchP > 0);
+    if (indTrack || indFlip) { indFlip?.cancel(); indFlip = null; }
+    const f = flipCaps(() => { if (to) bar.classList.add('open'); }, { duration: Math.max(duration, 1), easing, withInd: false });
+    indTrack = null;
+    if (track && f.c != null) {
+      const nav = navs.find((n) => n.dataset.page === activePage);
+      const body = nav?.closest('.cap-body');
+      const b = bar.getBoundingClientRect(), k = (bar.offsetWidth && b.width / bar.offsetWidth) || 1;
+      const cb = body?.getBoundingClientRect(), ir = barInd.getBoundingClientRect();
+      if (cb) {
+        haltInd(bar);
+        stateOf(bar).shown = true;
+        // القياس يشمل مقياس الكبسولة الحالي (الإغلاق يبدأ وهي مكبّرة 1.08): يُعاد إلى التخطيط قبل أن يطبّق الإطار مقياسه،
+        // وإلا تضاعف التكبير وانزاح التحديد عن زره (3.4px) ثم قفز إليه بعد الإغلاق
+        const cx = (cb.left - b.left + cb.width / 2) / k, s0 = 1 + 0.08 * from, ink = inkOffset(nav)[0];
+        const c = cx + (f.c - ink - cx) / s0 + ink;
+        stateOf(bar).x = c;
+        indTrack = { c, dx: f.dx / k / s0, from, to, cx, cy: (cb.top - b.top + cb.height / 2) / k, iy: (ir.top - b.top + ir.height / 2) / k };
+      }
     }
     const done = () => {
       switchMotion = null;
       switchP = to;
       if (!to) {
-        scrim.hidden = true;
-        scrim.style.opacity = '';
-        bar.classList.remove('open');
+        indTrack = null;
+        barInd && (barInd.style.opacity = '1');
+        // الستار يُخفى داخل التغيير نفسه: كتابته قبل قراءة «قبل» كانت تفرض تخطيطًا زائدًا
+        flipCaps(() => {
+          bar.classList.remove('open');
+          scrim.hidden = true;
+          scrim.style.opacity = '';
+        });
         for (const el of [...opts, sw, ...caps.map((c) => c.querySelector('.cap-body'))]) {
           el.style.transform = '';
           el.style.opacity = '';
         }
       }
     };
-    const span = Math.abs(to - from);
     const m = drive({
       frameAt: (k) => ((switchP = k), switchFrame(k)),
       e0: from,
       e1: to,
-      duration: still() ? 0 : (brandDock ? (to ? 420 : 280) : (to ? 340 : 260)) * span,
+      duration,
       ease: to ? easeOut : easeInOut,
-      easing: to ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.4, 0, 0.2, 1)',
+      easing,
       done,
     });
     if (m.live) switchMotion = m;
@@ -1076,7 +1174,9 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
   sw.addEventListener('pointerup', endDrag);
   sw.addEventListener('pointercancel', endDrag);
 
-  globalThis.addEventListener?.('resize', () => {
+  // التحديد على مركز زره كلما تغيّر عرض الشريط، لا النافذة وحدها (الموحد يضيّق الشريط بـCSS). الأزرار تنتقل فورًا
+  // مع العرض، فالتحديد يُوضع معها فورًا: متزامن بلا انزلاق متأخر
+  const reseat = () => {
     if (lens) return lens.repaint(activePage, true);
     if (activePage) {
       const nav = navs.find((n) => n.dataset.page === activePage);
@@ -1085,7 +1185,18 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       haltInd(zone);
       showInd(zone, centerIn(zone, nav));
     }
-  });
+  };
+  globalThis.addEventListener?.('resize', reseat);
+  let barWidth = 0;
+  if (typeof globalThis.ResizeObserver === 'function') {
+    new globalThis.ResizeObserver(([entry]) => {
+      const w = Math.round(entry?.contentRect?.width ?? 0);
+      if (!w || w === barWidth) return;
+      const first = !barWidth;
+      barWidth = w;
+      if (!first && !open) reseat();
+    }).observe(bar);
+  }
   mark();
 
   /** تبديل المادة (من الإعدادات أو نزول مستوى الجهاز): ينشئ العدسة أو يزيلها ويرجع الدائرة الحالية كما هي. */

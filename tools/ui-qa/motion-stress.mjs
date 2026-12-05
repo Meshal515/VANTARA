@@ -18,7 +18,7 @@
 import { launch, boot, sleep, PAGE_OF } from './rig.mjs';
 import { PROBES, stats, until, homeSettled, workSettled, pageSettled, imagesContained } from './seen.mjs';
 
-const which = new Set((process.argv[2] ?? 'switch,work,pages,idle,boot').split(','));
+const which = new Set((process.argv[2] ?? 'switch,work,pages,indicator,idle,boot').split(','));
 const N = Number(process.env.N ?? 50);
 const IDLE_MS = Number(process.env.IDLE_MS ?? 600000);
 const RATE = Number(process.env.RATE ?? 1);
@@ -139,10 +139,77 @@ async function pagesScenario() {
   // الموحد بلا زر مبدّل: الأزرار الأربعة قريبة كما في الأقسام (لا تتباعد لتملأ عرض الشريط)
   const gap = await r0.evaluate(() => { const c = [...document.querySelectorAll('#bottomNav .nav')].filter((n) => n.getBoundingClientRect().width).map((n) => { const b = n.getBoundingClientRect(); return b.left + b.width / 2; }).sort((a, b) => a - b); return Math.max(...c.slice(1).map((x, i) => x - c[i])); });
   if (gap > 72) fail('unified bar', `buttons ${Math.round(gap)}px apart (the bar spreads them out with no switch button)`);
+  await sleep(800); // بعد انتقال الكبسولات
+  const tilt = await r0.evaluate(() => window.__indicatorOff());
+  if (tilt > 2.5) fail('unified bar', `selection ${tilt.toFixed(1)}px off the Home button (tilted)`);
   await r0.evaluate(() => [...document.querySelectorAll('#bottomNav .nav')].find((n) => n.dataset.page === 'search')?.click());
   const us = await until(r0, imagesContained, '.us-page', 5000);
   if (!us.ok) fail('unified search', us.why);
   await u.close();
+}
+
+/**
+ * تحديد الشريط متزامن مع زره في كل إطار، أثناء فتح المبدّل وإغلاقه، ومع المقاطعة والضغط السريع (طلب المالك: لا انزلاق
+ * متأخر ولا اختفاء ولا قفزة). لكل إطار: بُعد مركز التحديد الظاهر عن مركز أيقونة الزر النشط الظاهرة، ما دام التحديد ظاهرًا.
+ * ويُعدّ التخطيط أثناء الحركة: لا حساب تخطيط في كل إطار.
+ */
+async function indicatorScenario() {
+  for (const unified of [false, true]) {
+    const h = await open('anime', { unified }); const p = h.page; await sleep(3500);
+    const cdp = h.cdp ?? await p.context().newCDPSession(p); await cdp.send('Performance.enable');
+    const layouts = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'LayoutCount').value;
+    const sequences = unified ? [['rapid taps between pages', [['nav', 'library', 0], ['nav', 'home', 90], ['nav', 'library', 60], ['nav', 'home', 0]]]] : [
+      ['open then close without choosing', [['open', 0, 700], ['close', 0, 0]]],
+      ['open and choose another section', [['open', 0, 700], ['pick', 'cinema', 0]]],
+      ['interrupted: open, close at 80ms, reopen at 60ms, close', [['open', 0, 80], ['close', 0, 60], ['open', 0, 300], ['close', 0, 0]]],
+      ['open and choose back', [['open', 0, 700], ['pick', 'anime', 0]]],
+    ];
+    for (const [name, steps] of sequences) {
+      const l0 = await layouts();
+      const r = await p.evaluate(async (steps) => {
+        const frames = []; const t0 = performance.now(); let running = true;
+        const d = document.getElementById('bottomNav'); const ind = d.querySelector(':scope > .dock-ind');
+        const tick = (t) => {
+          const nav = d.querySelector('.nav.active');
+          const shown = Number(getComputedStyle(ind).opacity) * Number(getComputedStyle(ind, '::before').opacity);
+          if (nav && shown > 0.05) {
+            const a = ind.getBoundingClientRect(); const ic = (nav.querySelector('.icon, .dock-local-avatar') ?? nav).getBoundingClientRect();
+            frames.push({ t: Math.round(t - t0), x: a.left + a.width / 2, off: Math.abs((a.left + a.width / 2) - (ic.left + ic.width / 2)), shown: +shown.toFixed(2) });
+          }
+          if (running) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+        for (const [kind, arg, after] of steps) {
+          if (kind === 'open' || kind === 'close') document.getElementById(kind === 'open' ? 'sectionSwitch' : 'dockScrim')?.click();
+          else if (kind === 'pick') document.querySelector(`#secOpt-${arg}`)?.click();
+          else if (kind === 'nav') document.querySelector(`#bottomNav .nav[data-page="${arg}"]`)?.click();
+          await wait(after);
+        }
+        await wait(1400); running = false;
+        const sliding = steps.some(([k]) => k === 'nav');
+        // بين زرّين ينزلق التحديد إلى الجديد (بالتصميم): يُحكم بالاستمرار (لا قفزة بين إطارين) وبالوصول؛ وفي المبدّل بالتزامن في كل إطار
+        const judged = sliding ? frames.slice(-3) : frames;
+        const worst = judged.reduce((m, f) => (f.off > m.off ? f : m), { off: 0, t: 0 });
+        let jump = 0, jumpAt = 0;
+        for (let i = 1; i < frames.length; i++) { const d = Math.abs(frames[i].x - frames[i - 1].x); if (d > jump) { jump = d; jumpAt = frames[i].t; } }
+        return { frames: frames.length, worstOff: +worst.off.toFixed(1), at: worst.t, jump: +jump.toFixed(1), jumpAt, sliding };
+      }, steps);
+      const lay = (await layouts()) - l0;
+      console.log(`indicator ${unified ? 'unified' : 'sections'} · ${name}: ${r.frames} visible frames, worst ${r.worstOff}px at ${r.at}ms (${r.sliding ? 'after the slide' : 'every frame'}), largest step between frames ${r.jump}px, ${lay} layouts`);
+      // 1px ثابت من تصميم الأيقونة (inkOffset): الحد 2.5px
+      if (r.worstOff > 2.5) fail(`indicator ${name}`, `selection ${r.worstOff}px off its button at ${r.at}ms`);
+      // قفزة: انتقال أكبر من خانة كاملة بين إطارين متتاليين (الانزلاق السريع على 60Hz أقل من ذلك بكثير)
+      if (r.jump > 60) fail(`indicator ${name}`, `selection jumped ${r.jump}px in one frame at ${r.jumpAt}ms`);
+      // المبدّل وحده بلا تنقّل صفحات: لا تخطيط في كل إطار (الحركة نحو 25–40 إطارًا لكل فتح أو إغلاق).
+      // المسموح لكل فعل: قراءة قبل التغيير وبعده (FLIP)، وتخطيط الإطار التالي للتغيير، ونقل التركيز = 5 على الأكثر.
+      // اختيار قسم يضيف عمل تبديل القسم نفسه فلا يُعدّ هنا
+      const budget = steps.length * 5;
+      if (!r.sliding && !steps.some(([k]) => k === 'pick') && lay > budget) fail(`indicator ${name}`, `${lay} layouts during ${steps.length} open/close actions (layout every frame)`);
+      await sleep(600);
+    }
+    await h.close();
+  }
 }
 
 async function idleScenario() {
@@ -191,6 +258,7 @@ async function bootScenario() {
 if (which.has('switch')) await switchScenario();
 if (which.has('work')) await workScenario();
 if (which.has('pages')) await pagesScenario();
+if (which.has('indicator')) await indicatorScenario();
 if (which.has('idle')) await idleScenario();
 if (which.has('boot')) await bootScenario();
 console.log(failures.length ? `\n${failures.length} failures` : '\nmotion-stress: all passed');
