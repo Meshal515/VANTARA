@@ -2060,7 +2060,7 @@ async function go(route) {
           setResidency({ mode: RESIDENCY_MODES.SERVER_GATE, serverId: srv.id, accountId: null });
           await go({ name: 'gate', server: srv });
         },
-        onJoinServer: () => openJoin(''),
+        onJoinServer: (url = '') => openJoin(typeof url === 'string' ? url : ''),
         onCancelPending: async (srv) => {
           const out = await snapshotManager.cancelPending(srv.id);
           showToast({ title: out.ok ? 'تم إلغاء طلب الانضمام' : 'تعذّر إلغاء الطلب حاليًا' });

@@ -760,6 +760,12 @@ function openServerAddChoice({ onJoinServer, onCreateServer }) {
   document.body.append(root);
 }
 
+/** ما حدث لطلب انضمام لم يُقبل، بكلام صاحبه. */
+const REQUEST_OUTCOME = {
+  REJECTED: { status: 'لم يقبل مالك الخادم طلبك', button: 'لم يُقبل الطلب' },
+  EXPIRED: { status: 'انتهت مهلة طلبك قبل أن يقرر المالك', button: 'انتهت مهلة الطلب' },
+};
+
 export function screenServersGate({
   mount,
   activeServerId = null,
@@ -851,9 +857,13 @@ export function screenServersGate({
     },
     renderSelected(srv, ui) {
       ui.nameEl.textContent = srv.name;
+      // طلب لم يُقبل غير عضوية انتهت: من رُفض طلبه لم يكن عضوًا قط
+      const outcome = srv.membershipStatus === 'ENDED' ? REQUEST_OUTCOME[srv.requestOutcome] ?? null : null;
       const statusText =
         srv.membershipStatus === 'PENDING'
           ? 'بانتظار موافقة الخادم'
+          : outcome
+            ? outcome.status
           : srv.membershipStatus === 'ENDED'
             ? 'انتهت العضوية في هذا الخادم'
             : srv.migratedToUrl
@@ -872,6 +882,13 @@ export function screenServersGate({
         migBtn.style.marginBottom = '8px';
         migBtn.onclick = () => void onFollowMigration(srv);
         ui.extraCaptionEl.append(migBtn);
+      }
+      // طلب لم يُقبل: طلب جديد بالرابط نفسه، والقرار للمالك من جديد
+      if (outcome && onJoinServer) {
+        const again = el('button', 'gate__subbtn', 'أرسل طلبًا جديدًا');
+        again.type = 'button';
+        again.onclick = () => onJoinServer(srv.url);
+        ui.extraCaptionEl.append(again);
       }
       // الطلب المعلّق يُفحص عند الطلب: لا فحص دوري يستهلك قراءات الخادم
       if (srv.membershipStatus === 'PENDING' && onCheckPending) {
@@ -927,7 +944,7 @@ export function screenServersGate({
       const canEnter = srv.membershipStatus === 'ACTIVE';
       ui.enter.disabled = !canEnter;
       ui.enter.classList.toggle('gate__enter--locked', !canEnter);
-      ui.enter.innerHTML = canEnter ? '<span>دخول الخادم</span>' : `<span>${srv.membershipStatus === 'PENDING' ? 'بانتظار الموافقة' : 'انتهت العضوية'}</span>`;
+      ui.enter.innerHTML = canEnter ? '<span>دخول الخادم</span>' : `<span>${srv.membershipStatus === 'PENDING' ? 'بانتظار الموافقة' : outcome ? outcome.button : 'انتهت العضوية'}</span>`;
     },
     onChoose: (srv) => {
       if (srv?.membershipStatus === 'ACTIVE') onEnterServer?.(srv);

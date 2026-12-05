@@ -73,6 +73,8 @@ export function createServerSnapshotManager({
       if (data.status === 'REJECTED' || data.status === 'EXPIRED' || data.status === 'CANCELLED') {
         const ended = updateServerSnapshot(server.id, {
           membershipStatus: 'ENDED',
+          // الطلب لم يُقبل (ليس عضوية انتهت): الشاشة تقول ما حدث فعلًا
+          requestOutcome: data.status,
           requestSecret: null,
           online: true,
           stale: false,
