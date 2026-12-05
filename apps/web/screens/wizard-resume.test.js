@@ -170,4 +170,22 @@ describe('the personal server is deployed like the original one', () => {
     expect(sent[0].bindings).toContainEqual({ type: 'durable_object_namespace', name: 'TOGETHER', class_name: 'TogetherRoom' });
     expect(sent[0].migrations).toEqual({ new_tag: 'together-v1', new_sqlite_classes: ['TogetherRoom'] });
   });
+
+  it('runs the same scheduled jobs as the original server (deletion grace, «لست أنا» window, latest updates)', async () => {
+    const { createLiveCloudflareClient, SERVER_CRONS } = await import('./cloudflare-wizard.js');
+    const { readFileSync } = await import('node:fs');
+    const toml = readFileSync(new URL('../../../services/sync-worker/wrangler.toml', import.meta.url), 'utf8');
+    const original = JSON.parse(toml.match(/crons\s*=\s*(\[[^\]]*\])/)[1]);
+    expect(SERVER_CRONS).toEqual(original);
+    const calls = [];
+    const fetchImpl = vi.fn(async (url, init = {}) => {
+      if (String(url) === '/server-bundle/worker.mjs') return new Response('export default {}; export class TogetherRoom {}');
+      calls.push({ url: String(url), method: init.method, body: typeof init.body === 'string' ? init.body : null });
+      return new Response(JSON.stringify({ success: true, result: {} }), { status: 200 });
+    });
+    await createLiveCloudflareClient({ fetchImpl }).deployWorker('token-at-least-16-chars', { accountId: 'a', workerSlug: 'vantara-sync-ab12', d1Id: 'd1', secrets: {} });
+    const schedule = calls.find((c) => c.url.endsWith('/accounts/a/workers/scripts/vantara-sync-ab12/schedules'));
+    expect(schedule?.method).toBe('PUT');
+    expect(JSON.parse(schedule.body)).toEqual(original.map((cron) => ({ cron })));
+  });
 });

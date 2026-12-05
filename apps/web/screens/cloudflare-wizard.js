@@ -11,6 +11,9 @@ import { isValidUsername, normalizeUsername, saveServer } from '../lib/residency
 import { openAddAccount } from './add-account.js';
 import { serverFetch } from '../lib/server-api.js';
 
+/** جدول المهام نفسه للخادم الأصلي (services/sync-worker/wrangler.toml)؛ اختبار يُبقيهما واحدًا. */
+export const SERVER_CRONS = ['2,32 * * * *', '6 */2 * * *', '10 */6 * * *'];
+
 export const WIZARD_DRAFT_KEY = 'vantara.wizard.draft.v1';
 
 const CF_SIGNUP_URL = 'https://dash.cloudflare.com/sign-up/workers-and-pages';
@@ -356,6 +359,13 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
       await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/subdomain`, {
         method: 'POST',
         body: JSON.stringify({ enabled: true }),
+        context: 'workers',
+      }).catch(() => {});
+      // المهام المجدولة نفسها التي للخادم الأصلي (wrangler.toml): إتمام الحذف بعد مهلته، وإغلاق نافذة «لست أنا»،
+      // وجمع آخر التحديثات. بدونها يبقى الخادم الشخصي أضعف من الأصلي. فشلها (حد الحساب) لا يُفشل الإنشاء.
+      await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/schedules`, {
+        method: 'PUT',
+        body: JSON.stringify(SERVER_CRONS.map((cron) => ({ cron }))),
         context: 'workers',
       }).catch(() => {});
       return { url: null };
