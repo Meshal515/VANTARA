@@ -11,20 +11,20 @@
  */
 
 import { getSavedServer, listSavedServers, resolveServerMediaUrl, updateServerSnapshot } from './residency.js';
-import { credentialFor } from './session-store.js';
+import { credentialFor, storedDeviceIdFor } from './session-store.js';
 import { serverFetch } from './server-api.js';
 
 export const SNAPSHOT_INTERVAL_MS = 60 * 60 * 1000;
 
 export function createServerSnapshotManager({
-  getDeviceId = () => localStorage.getItem('vantara.device.id') || '',
+  getDeviceId = (server) => storedDeviceIdFor(server?.id),
   fetchImpl = globalThis.fetch,
   now = () => Date.now(),
 } = {}) {
   let inFlight = false;
 
   async function recoverMemberToken(server) {
-    const deviceId = getDeviceId();
+    const deviceId = getDeviceId(server);
     const deviceCredential = credentialFor(server.id, server.url);
     if (!deviceId || !deviceCredential) return null;
     try {
@@ -98,7 +98,7 @@ export function createServerSnapshotManager({
 
     const headers = {};
     if (server.etag) headers['if-none-match'] = server.etag;
-    const deviceId = getDeviceId();
+    const deviceId = getDeviceId(server);
     if (deviceId && server.memberToken) {
       headers['x-vantara-server-member'] = `${deviceId}:${server.memberToken}`;
     }

@@ -455,10 +455,9 @@ describe('real journeys against the real server', () => {
     if (process.env.UNBOOTSTRAPPED) server.t.db.prepare('DELETE FROM server_bootstrap').run(); // مثل خادم المالك الحقيقي
     const result = await phone.withApp(server, serverId, async (sync) => {
       const signInError = await sync.signIn(noCode).then(() => null, (e) => e?.code ?? e?.message);
-      const claim = await sync.claimAccount(noCode).then((c) => c, (e) => ({ error: e?.code ?? e?.message, status: e?.status }));
-      return { signInError, claim };
+      return { signInError };
     });
-    // ثقته القديمة تنتقل إلى اعتماده الحالي بعضويته (قاعدة المالك): يدخل بلا طلب رجوع
+    // ثقته القديمة تنتقل إلى اعتماده الحالي بعضويته: يدخل مباشرة
     expect(result.signInError).toBeNull();
     expect(server.refused).toEqual([]);
   });

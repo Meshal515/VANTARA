@@ -1224,10 +1224,10 @@ describe('two apps on one phone do not share a device identity', () => {
     const debugStore = fakeStorage();
     const stable = await app(stableStore, fetchImpl, STABLE);
     await stable.signIn('owner', { pin: '1234' });
-    expect(stableStore.getItem('vantara.device.id')).toBe(`android:${ANDROID_SHARED}`);
     const debug = await app(debugStore, fetchImpl, DEBUG);
     await debug.signIn('owner', { pin: '1234' });
-    expect(debugStore.getItem('vantara.device.id')).toBe('android:fedcba9876543210');
+    // تثبيت جديد: معرّف خاص بهذا الخادم لكل نسخة (5 ديسمبر 2026)، فلا يشتركان في هوية ولو تشاركا ANDROID_ID
+    expect(new Set([...rows.keys()].map((k) => k.split('|')[0])).size).toBe(2);
     expect(rows.size).toBe(2);
     const again = await app(stableStore, fetchImpl, STABLE);
     await again.signIn('owner');
