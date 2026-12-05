@@ -22,7 +22,7 @@
   text-align: start;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: scale 0.15s ease-out;
+  transition: scale 120ms ease-out;
 }
 .v35 .settings-feature:active {
   scale: 0.985;
@@ -180,7 +180,7 @@
   /* الهيكل نفسه بشكل اللقطة: سطح بلون الواجهة حتى تصل الصورة */
   background: linear-gradient(180deg, var(--surface-2), var(--surface-1));
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: box-shadow 0.18s var(--ease), scale 0.15s ease-out;
+  transition: box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1), scale 120ms ease-out;
 }
 .v35 .look-frame picture,
 .v35 .look-frame img {
@@ -516,7 +516,7 @@
 
 /* تبديل التوحيد: الواجهة الجديدة تظهر بتلاشٍ في مكانها، ومع تقليل الحركة تبديل مباشر */
 @keyframes look-fade-in{from{opacity:0}to{opacity:1}}
-.v35 .look-fade{animation:look-fade-in .42s cubic-bezier(.4,0,.2,1) both}
+.v35 .look-fade{animation:look-fade-in 420ms cubic-bezier(0.4, 0, 0.2, 1) both}
 html[data-motion='off'] .v35 .look-fade{animation:none}
 @media (prefers-reduced-motion:reduce){.v35 .look-fade{animation:none}}
 .v35 .look-unified{display:block;width:min(46%,220px);margin:6px auto 0}
@@ -525,10 +525,10 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
 .v35 .look-pal-head{display:flex;align-items:center;gap:14px;padding:4px 4px 18px}
 .v35 .look-pal-head small{display:block;font-size:12.5px;color:var(--text-3)}
 .v35 .look-pal-head strong{display:block;font-size:19px;font-weight:800;line-height:1.3}
-.v35 .look-pal-dot{width:44px;height:44px;border-radius:50%;flex:none;background:var(--sw);box-shadow:0 0 0 4px color-mix(in srgb,var(--sw) 22%,transparent);transition:background .25s,box-shadow .25s}
+.v35 .look-pal-dot{width:44px;height:44px;border-radius:50%;flex:none;background:var(--sw);box-shadow:0 0 0 4px color-mix(in srgb,var(--sw) 22%,transparent);transition:background 240ms,box-shadow 240ms}
 .v35 .look-pal{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px 10px;padding:4px 4px 8px;justify-items:center}
-.v35 .look-pal-sw{width:44px;height:44px;border-radius:50%;border:0;padding:0;cursor:pointer;display:grid;place-items:center;background:var(--sw);color:#fff;transition:transform .15s ease,box-shadow .2s ease}
-.v35 .look-pal-sw .icon{opacity:0;transform:scale(.6);transition:opacity .15s,transform .2s;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.v35 .look-pal-sw{width:44px;height:44px;border-radius:50%;border:0;padding:0;cursor:pointer;display:grid;place-items:center;background:var(--sw);color:#fff;transition:transform 120ms ease,box-shadow 200ms ease}
+.v35 .look-pal-sw .icon{opacity:0;transform:scale(.6);transition:opacity 120ms,transform 200ms;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 .v35 .look-pal-sw.on{box-shadow:0 0 0 3px var(--bg-raised,#0c0b12),0 0 0 5px var(--sw)}
 .v35 .look-pal-sw.on .icon{opacity:1;transform:none}
 .v35 .look-pal-sw:active{transform:scale(.92)}
@@ -677,7 +677,7 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
 @media (min-width: 1024px) {
   .v35 #settingsBody.settings-wide { display: grid; grid-template-columns: minmax(320px, 380px) minmax(0, 1fr); gap: 40px; max-width: 1240px; margin-inline: auto; padding-inline: 24px 40px; align-items: start; }
   .v35 #settingsBody.settings-wide .settings-wide-side { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; scrollbar-width: none; padding-bottom: 24px; }
-  .v35 #settingsBody.settings-wide .settings-wide-main { min-width: 0; padding-bottom: 48px; animation: settings-pane-in .42s cubic-bezier(.16, 1, .3, 1) both; }
+  .v35 #settingsBody.settings-wide .settings-wide-main { min-width: 0; padding-bottom: 48px; animation: settings-pane-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
   .v35 #settingsBody.settings-wide .settings-wide-head h2 { margin: 6px 0 4px; font-size: 40px; font-weight: 800; color: #fff; }
   .v35 #settingsBody.settings-wide .settings-wide-head p { margin: 0 0 8px; color: #8a8a8a; font-size: 15px; }
   .v35 #settingsBody.settings-wide .settings-wide-side .settings-cats .setting.is-current { background: #171717; }
@@ -731,7 +731,7 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
 .v35 .library-tab {
   color: #5e5e5e;
   font-size: 17px;
-  transition: color 0.2s var(--ease);
+  transition: color 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .library-tab::after {
   display: none;
@@ -757,14 +757,14 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
 /* اختيار نمط صفحة العمل (التصميم المعتمد): بطاقة فيها تبويب لكل قسم، وتحته أنماطه؛ المختار بحلقة بيضاء */
 .v35 .look-picker { padding: 14px 12px 16px; border-radius: 20px; background: #0f0f0f; }
 .v35 .look-sections { display: flex; align-items: center; justify-content: flex-start; gap: 22px; padding: 2px 6px 14px; }
-.v35 .look-section { all: unset; display: inline-flex; align-items: center; gap: 6px; color: #6f6f6f; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color .25s ease; }
-.v35 .look-section .icon { width: 24px; height: 24px; scale: .82; transition: scale .36s cubic-bezier(.22, 1, .36, 1); }
-.v35 .look-section b { font-size: 18px; font-weight: 700; scale: .86; transition: scale .36s cubic-bezier(.22, 1, .36, 1); }
+.v35 .look-section { all: unset; display: inline-flex; align-items: center; gap: 6px; color: #6f6f6f; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color 240ms ease; }
+.v35 .look-section .icon { width: 24px; height: 24px; scale: .82; transition: scale 360ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .look-section b { font-size: 18px; font-weight: 700; scale: .86; transition: scale 360ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .look-section[aria-selected='true'] { color: var(--tone, #fff); }
 .v35 .look-section[aria-selected='true'] .icon, .v35 .look-section[aria-selected='true'] b { scale: 1; }
 .v35 .look-tiles--styles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
 .v35 .look-tiles--styles .look-tile[aria-pressed='true'] .look-frame { box-shadow: 0 0 0 2px #f2f2f2; }
-.v35 .look-tiles--styles .look-tile { animation: look-in .32s cubic-bezier(.16, 1, .3, 1) both; }
+.v35 .look-tiles--styles .look-tile { animation: look-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 @keyframes look-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
 @media (min-width: 1024px) { .v35 .look-tiles--styles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px 12px; } }
 @media (prefers-reduced-motion: reduce) { .v35 .look-tiles--styles .look-tile { animation: none; } }
@@ -772,12 +772,12 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
 /* المنتقي المعتمد (review-01): صورة واحدة كبيرة في المنتصف، وتحتها أسماء الأنماط أزرارًا أفقية */
 .v35 .look-picker .look-tiles--styles { display: none; }
 .v35 .look-stage { position: relative; aspect-ratio: 390 / 844; max-height: 62vh; margin: 0 auto 14px; border-radius: 22px; overflow: hidden; background: #141414; }
-.v35 .look-stage-pic { position: absolute; inset: 0; display: block; animation: look-swap .36s cubic-bezier(.16, 1, .3, 1) both; }
+.v35 .look-stage-pic { position: absolute; inset: 0; display: block; animation: look-swap 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .v35 .look-stage-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
 @keyframes look-swap { from { opacity: 0; transform: scale(1.015); } }
 .v35 .look-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; scroll-snap-type: x proximity; }
 .v35 .look-chips::-webkit-scrollbar { display: none; }
-.v35 .look-chip { all: unset; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 18px; border-radius: 21px; background: #1a1a1a; color: #cfcfcf; font-size: 15px; font-weight: 700; cursor: pointer; scroll-snap-align: start; -webkit-tap-highlight-color: transparent; transition: background-color .2s ease, color .2s ease, transform .12s ease; }
+.v35 .look-chip { all: unset; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 18px; border-radius: 21px; background: #1a1a1a; color: #cfcfcf; font-size: 15px; font-weight: 700; cursor: pointer; scroll-snap-align: start; -webkit-tap-highlight-color: transparent; transition: background-color 200ms ease, color 200ms ease, transform 120ms ease; }
 .v35 .look-chip.is-on { background: #f2f2f2; color: #0a0a0a; }
 .v35 .look-chip .icon { width: 15px; height: 15px; }
 .v35 .look-chip.is-on .icon { color: #0a0a0a; }
@@ -799,7 +799,7 @@ html .v35 :is(.ins-tabs button, .mw-tabs button, .ss-tab, .ud-seg button, .us-se
   .addon-catalog-tabs .addon-filter, .cn-kind, .an-day, .ah-day, .aw-episode-controls .an-season, .aw-episode-controls .aw-range,
   .v7-tab, .social-tab, .sx-tab) {
   color: #6f6f6f; border-bottom-color: transparent; box-shadow: none; transform-origin: center;
-  transition: color .25s ease, scale .36s cubic-bezier(.22, 1, .36, 1);
+  transition: color 240ms ease, scale 360ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 html .v35 :is(.ins-tabs button.on, .mw-tabs button[aria-selected='true'], .ss-tab.on, .ud-seg button.on, .us-seg button.on, .uv-tabs button.on,
   .addon-catalog-tabs .addon-filter[aria-pressed='true'], .cn-kind.active, .an-day.active, .ah-day.on, .aw-episode-controls .an-season.active,

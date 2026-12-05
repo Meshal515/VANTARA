@@ -87,7 +87,7 @@
   object-fit: cover;
 }
 .v35 .pf-banner-img {
-  animation: v35-fade var(--dur-slow) var(--ease);
+  animation: v35-fade 360ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .pf-shade { display: none; }
 /* The image fades away; the actual personal background shows through. */
@@ -120,7 +120,7 @@
   border-radius: 99px;
   background: var(--pf-tint);
   box-shadow: 0 0 0 3.5px var(--bg);
-  transition: background 0.4s var(--ease);
+  transition: background 400ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .pf-face-img {
   display: grid;
@@ -257,7 +257,7 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pf-tint) 22%, transparent);
   color: var(--text-1);
   text-align: start;
-  animation: v35-fade var(--dur) var(--ease);
+  animation: v35-fade 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .pf-now:active {
   transform: scale(0.99);
@@ -634,12 +634,12 @@
   background: var(--bg);
   color: var(--text-1);
   font-family: var(--font, 'Vantara Sans', system-ui, sans-serif);
-  animation: pe-in var(--dur) var(--ease);
+  animation: pe-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35.pe--out {
   opacity: 0;
   transform: translateY(12px);
-  transition: opacity 0.18s var(--ease), transform 0.18s var(--ease);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes pe-in {
   from {
@@ -831,7 +831,7 @@
   text-align: right;
   unicode-bidi: plaintext;
   outline: none;
-  transition: border-color var(--dur) var(--ease);
+  transition: border-color 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .pe-name {
   font-size: 24px;
@@ -960,7 +960,7 @@
 .v35 .pf-slot {
   position: relative;
   min-width: 0;
-  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .pf-slot--gone {
   opacity: 0.25;

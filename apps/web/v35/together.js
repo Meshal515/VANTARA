@@ -10,6 +10,7 @@
  * غرفة لهذا المحتوى؟ ويربطان أنفسهما بها.
  */
 
+import { DUR } from './motion-system.js';
 import { glyph } from './icons.js';
 import { identityFor } from '../lib/identity.js';
 import { createRoom, joinRoom, roomInfo } from '../lib/together/room.js';
@@ -157,7 +158,8 @@ export function createTogether(deps) {
     box.append(el('span', null, text));
     document.body.append(box);
     requestAnimationFrame(() => box.classList.add('is-in'));
-    setTimeout(() => { box.classList.remove('is-in'); setTimeout(() => box.remove(), 320); }, 2400);
+    // يُزال بعد خروجه كاملًا: نفس رمز المدة في CSS (var(--motion-enter))
+    setTimeout(() => { box.classList.remove('is-in'); setTimeout(() => box.remove(), DUR.enter); }, 2400);
   }
   const personByName = (s, name) => {
     const r = s.room.roster.find((x) => x.name === name);

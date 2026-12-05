@@ -52,7 +52,7 @@
   overflow: hidden;
   background: var(--surface-2);
   box-shadow: 0 26px 50px -18px rgba(0, 0, 0, 0.85);
-  transition: transform var(--dur) var(--ease);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .hero-poster::after {
   content: '';
@@ -176,7 +176,7 @@
   padding: 0;
   border-radius: 0;
   background: var(--line-strong);
-  transition: width var(--dur) var(--ease), background var(--dur) var(--ease);
+  transition: width 200ms cubic-bezier(0.16, 1, 0.3, 1), background 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .hero-dot.active {
   width: 26px;
@@ -206,7 +206,7 @@
   color: var(--text-1);
   text-align: start;
   font: inherit;
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .shortcut:nth-child(odd) {
   padding-inline-end: 12px;
@@ -297,7 +297,7 @@
   width: 16px;
   height: 16px;
   color: var(--text-3);
-  transition: transform var(--dur) var(--ease-out);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .shortcut:active > .icon {
   transform: translateX(-3px);
@@ -511,7 +511,7 @@
   transform: scale(10);
   filter: blur(4px);
   opacity: 0;
-  transition: opacity 0.4s ease-out;
+  transition: opacity 400ms ease-out;
 }
 .v35 #detail .mw-amb::after,
 .v35 #detail .mw-resume-bg::after { content: ''; position: absolute; inset: 0; }
@@ -556,7 +556,7 @@
   text-align: start;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 0.15s ease-out, opacity 0.2s ease-out;
+  transition: transform 120ms ease-out, opacity 200ms ease-out;
 }
 .v35 #detail .mw-cta:not(:disabled):active { transform: scale(0.98); }
 .v35 #detail .mw-cta:disabled { opacity: 0.6; cursor: default; }
@@ -599,7 +599,7 @@
   gap: 8px;
   white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.15s ease-out, background-color 0.15s ease-out;
+  transition: transform 120ms ease-out, background-color 120ms ease-out;
 }
 .v35 #detail .mw-quick-btn span { overflow: hidden; text-overflow: ellipsis; }
 .v35 #detail .mw-quick-btn .icon { flex: none; width: 18px; height: 18px; }
@@ -620,13 +620,13 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: transform 0.15s ease-out;
+  transition: transform 120ms ease-out;
 }
 .v35 #detail .mw-square .icon { width: 22px; height: 22px; }
 
 /* التقدّم */
 .v35 #detail .mw-line { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
-.v35 #detail .mw-line i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.3s ease-out; }
+.v35 #detail .mw-line i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 240ms ease-out; }
 .v35 #detail .mw-progress-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; color: var(--text-2); }
 .v35 #detail .mw-faint { color: var(--text-3); }
 .v35 #detail .mw-progress-row { min-height: 1.5em; }
@@ -784,7 +784,7 @@
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 0.15s ease-out;
+  transition: transform 120ms ease-out;
 }
 .v35 #detail .mw-cell:active { transform: scale(0.96); }
 .v35 #detail .mw-cell.read { background: transparent; color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line); }
@@ -862,7 +862,7 @@
 
 /* ═══ 3. الملف ═══ */
 .v35 #detail[data-look='profile'] .mw-ban { position: relative; z-index: 0; isolation: isolate; height: calc(210px + var(--safe-top)); overflow: hidden; background: var(--surface-1); }
-.v35 #detail[data-look='profile'] .mw-ban > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.4s ease-out; }
+.v35 #detail[data-look='profile'] .mw-ban > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 400ms ease-out; }
 .v35 #detail[data-look='profile'] .mw-ban > img.ready { opacity: 1; }
 /* A portrait cover is background art, NOT a second giant poster.
  * Fill the wide header without visible portrait edges; the crisp real cover
@@ -1018,7 +1018,7 @@ html[data-motion='off'] .v35 #detail .mw-ban-amb img { transition: none; }
 .v35 #detail .mw-range-skel { flex: 0 0 82px; height: 32px; border-radius: 16px; background: var(--surface-1); }
 .v35 #detail .mw-ch--skel .mw-ch-open { cursor: default; }
 .v35 #detail .mw-cell.skeleton { pointer-events: none; }
-.v35 #detail .mw-cover > img.img-fade { animation: v35-fade 0.32s ease-out both; }
+.v35 #detail .mw-cover > img.img-fade { animation: v35-fade 360ms ease-out both; }
 /* ═══ ستارة قائمة «المزيد»: العناوين تُقرأ فوق ظلّ هادئ لا فوق الغلاف مباشرة ═══ */
 .v35 #detail .mw-scrim {
   position: fixed;
@@ -1027,9 +1027,9 @@ html[data-motion='off'] .v35 #detail .mw-ban-amb img { transition: none; }
   background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 64%, transparent) 70%);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.16s ease-out;
+  transition: opacity 200ms ease-out;
 }
-.v35 #detail .mw-scrim.open { opacity: 1; pointer-events: auto; transition-duration: 0.22s; }
+.v35 #detail .mw-scrim.open { opacity: 1; pointer-events: auto; transition-duration: 200ms; }
 .v35 #detail .mw-bar .aw-menu-label { background: none; backdrop-filter: none; font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 
 /* ═══ «علّم فصول»: التحديد على الصف أو الخانة، وشريط الأفعال تحت ═══ */
@@ -1067,7 +1067,7 @@ html[data-motion='off'] .v35 #detail .mw-ban-amb img { transition: none; }
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 0.15s ease-out, opacity 0.15s ease-out;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
 }
 .v35 #detail .mw-selbtn.is-primary { background: var(--accent); color: var(--on-accent, #fff); }
 .v35 #detail .mw-selbtn:disabled { opacity: 0.38; cursor: default; }
@@ -1246,9 +1246,9 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 }
 .v35 .mg-amb-layer.in { opacity: 1; }
 .v35 .mg-amb-layer > :not(img) { display: none; }
-.v35 .mg-copy > * { transition: opacity 0.14s ease-out; }
+.v35 .mg-copy > * { transition: opacity 120ms ease-out; }
 .v35 .mg-copy.mg-swapping > * { opacity: 0; }
-.v35 .mg-copy:not(.mg-swapping) > * { animation: v35-rise 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.v35 .mg-copy:not(.mg-swapping) > * { animation: v35-rise 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .v35 .mg-copy:not(.mg-swapping) > :nth-child(2) { animation-delay: 0.04s; }
 .v35 .mg-copy:not(.mg-swapping) > :nth-child(3) { animation-delay: 0.08s; }
 /* الضوء الرخيص: الصورة بعُشر حجمها تُضبَّب ثم تُكبَّر عشر مرات. ضبابية 44px على المساحة كلها كانت
@@ -1294,7 +1294,7 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   background: var(--surface-2);
   box-shadow: 0 20px 40px -14px rgba(0, 0, 0, 0.85);
   transform: translate(-50%, -50%) translateX(var(--x)) scale(var(--s));
-  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.52s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.52s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
   cursor: pointer;
 }
@@ -1521,7 +1521,7 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   .v35 #mangaHome .work-card .poster,
   .v35 #mangaHome .shortcut,
   .v35 #mangaHome .mg-pick {
-    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.2s cubic-bezier(0.2, 0, 0, 1);
+    transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1);
   }
   .v35 #mangaHome .work-card:hover .poster { transform: translateY(-6px); box-shadow: 0 18px 32px -14px rgba(0, 0, 0, 0.85); }
   .v35 #mangaHome .card-strip--resume .work-card:hover { transform: translateY(-4px); }
@@ -1531,7 +1531,7 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   .v35 .mg-cover:not([data-pos='0']):hover { opacity: 0.75; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .v35 .mg-cover { transition: opacity 0.2s linear; }
+  .v35 .mg-cover { transition: opacity 200ms linear; }
   .v35 .mg-amb-layer { transition: none; }
 }
 html[data-motion='off'] .v35 .mg-cover,
@@ -1565,7 +1565,7 @@ html[data-motion='off'] .v35 .mg-copy > * { animation: none !important; transiti
   letter-spacing: 0.2px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 0.15s ease-out, opacity 0.15s ease-out, background-color 0.2s ease-out;
+  transition: transform 120ms ease-out, opacity 120ms ease-out, background-color 200ms ease-out;
 }
 /* المركز البصري هو الكلمتان نفسهما: المثلث خارج تدفق النص (في الحشوة)، فالنص في منتصف الشاشة تمامًا */
 .v35 .mg-hero .mg-acts .mg-read { position: relative; padding: 0 30px; }
@@ -1622,7 +1622,7 @@ html[data-motion='off'] .v35 .mg-copy > * { animation: none !important; transiti
   background-position: center 25%;
   filter: blur(40px) saturate(1.3) brightness(0.45);
   opacity: 0;
-  transition: opacity var(--dur-slow) var(--ease);
+  transition: opacity 360ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 #detail[data-look='page'] .detail-glow i.ready {
   opacity: 1;
@@ -1730,7 +1730,7 @@ html[data-motion='off'] .v35 .mg-copy > * { animation: none !important; transiti
   width: 0;
   background: var(--accent);
   border-radius: inherit;
-  transition: width var(--dur-slow) var(--ease-out);
+  transition: width 360ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 #detail[data-look='page'] .progress-row {
   display: flex;
@@ -1936,7 +1936,7 @@ html[data-motion='off'] .v35 .mg-copy > * { animation: none !important; transiti
   font-size: 13px;
   font-weight: 650;
   white-space: nowrap;
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 #detail[data-look='page'] .quick-btn .icon {
   width: 19px;

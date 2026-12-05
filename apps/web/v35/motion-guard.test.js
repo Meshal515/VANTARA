@@ -37,9 +37,11 @@ const KNOWN_LAYOUT = new Set([
   'v35/wide.css|.v35 .drawer-backdrop|width',
   'v35/wide.css|.v35 .aw-bar|right',
 ]);
-// المنحنيات والمدد المختلفة في CSS (4 ديسمبر 2026). تنقص مع التوحيد ولا تزيد: الجديد يأخذ رموز النظام.
-const MAX_CURVES = 23;
-const MAX_DURATIONS = 82;
+// المنحنيات والمدد المكتوبة بأرقام في CSS. كانت 23 منحنى و82 مدة (4 ديسمبر 2026)، ثم صارت رموزًا
+// (:root في core.css): المنحنيات الأربعة هي تعريف الرموز نفسها، والمدد الباقية لحلقات لا نهائية وتلاشيات بطيئة
+// مقصودة وتأخيرات قصيرة. تنقص ولا تزيد.
+const MAX_CURVES = 4;
+const MAX_DURATIONS = 28;
 
 describe('Motion System guard: what was fixed does not come back', () => {
   it('no new rule animates a size or a position (relayout every frame)', () => {
@@ -82,11 +84,50 @@ describe('Motion System guard: what was fixed does not come back', () => {
     for (const text of Object.values(css)) {
       for (const [b] of text.matchAll(/cubic-bezier\([^)]*\)/g)) curves.add(b.replace(/\s/g, ''));
       for (const [, t] of text.matchAll(/(?:transition|animation)(?:-duration)?\s*:\s*([^;}]+)/g)) {
-        for (const [d] of t.matchAll(/(?<![\w.-])\d*\.?\d+m?s\b/g)) durations.add(d);
+        for (const [d] of t.matchAll(/(?<![\w.-])\d*\.?\d+m?s\b/g)) durations.add(d.endsWith('ms') ? parseFloat(d) : Math.round(parseFloat(d) * 1000 * 1000) / 1000);
       }
     }
     expect(curves.size, 'use EASE / --ease tokens').toBeLessThanOrEqual(MAX_CURVES);
     expect(durations.size, 'use DUR tokens').toBeLessThanOrEqual(MAX_DURATIONS);
+  });
+
+  // القيم تُكتب أرقامًا لا var(): تعريف فيه var() يُعاد تحليله لكل عنصر في كل إعادة حساب أسلوب (Chromium)، وتبديل القسم
+  // يعيد حساب الصفحة كلها. فالوحدة تُفرض هنا: كل منحنى وكل مدة واحد من الرموز في :root (نفسها DUR وEASE).
+  const TOKENS = (() => {
+    const root = css['v35/core.css'].match(/:root\s*\{([^}]*--ease-enter[^}]*)\}/)?.[1] ?? '';
+    const vals = [...root.matchAll(/--(?:ease|motion)-[a-z]+\s*:\s*([^;]+);/g)].map(([, v]) => v.replace(/\s/g, ''));
+    return { curves: new Set(vals.filter((v) => v.startsWith('cubic'))), ms: new Set(vals.filter((v) => v.endsWith('ms')).map((v) => parseFloat(v))) };
+  })();
+  const ms = (d) => (d.endsWith('ms') ? parseFloat(d) : parseFloat(d) * 1000);
+
+  it('every curve is one of the four tokens (enter, exit, move, spring)', () => {
+    const off = Object.entries(css).flatMap(([f, text]) => [...text.matchAll(/cubic-bezier\([^)]*\)/g)].map(([b]) => b.replace(/\s/g, '')).filter((b) => !TOKENS.curves.has(b)).map((b) => `${f}: ${b}`));
+    expect(TOKENS.curves.size).toBe(4);
+    expect(off).toEqual([]);
+  });
+
+  it('every duration of a motion is a token; only instant (<100ms), slow fades and loops (≥500ms) are exempt', () => {
+    const off = [];
+    for (const [f, text] of Object.entries(css)) {
+      for (const [, t] of text.matchAll(/(?:transition|animation)(?:-duration|-delay)?\s*:\s*([^;}]+)/g)) {
+        if (/var\(--(?:motion|ease)-/.test(t)) off.push(`${f}: var() in "${t.trim()}" (re-parsed per element)`);
+        for (const [d] of t.matchAll(/(?<![\w.-])\d*\.?\d+m?s\b/g)) { const v = ms(d); if (v >= 100 && v < 500 && !TOKENS.ms.has(v)) off.push(`${f}: ${d} in "${t.trim()}"`); }
+      }
+    }
+    expect(off).toEqual([]);
+  });
+
+  it('the CSS tokens and the JavaScript tokens are the same values (one source of truth for both)', async () => {
+    const { DUR, EASE } = await import('./motion-system.js');
+    const root = css['v35/core.css'].match(/:root\s*\{([^}]*--ease-enter[^}]*)\}/)?.[1] ?? '';
+    const tok = (name) => root.match(new RegExp(`--${name}\\s*:\\s*([^;]+);`))?.[1].trim();
+    const pairs = { 'motion-tap': `${DUR.tap}ms`, 'motion-small': `${DUR.small}ms`, 'motion-exit': `${DUR.exit}ms`, 'motion-enter': `${DUR.enter}ms`, 'motion-page': `${DUR.page}ms`, 'motion-big': `${DUR.big}ms`,
+      'ease-enter': EASE.enter, 'ease-exit': EASE.exit, 'ease-move': EASE.move, 'ease-spring': EASE.spring };
+    for (const [name, value] of Object.entries(pairs)) expect(tok(name)?.replace(/\s/g, ''), name).toBe(value.replace(/\s/g, ''));
+    // منحنى الصفحات (قرار المالك) هو منحنى الانتقال نفسه
+    const { MOTION } = await import('./page-motion.js');
+    expect(MOTION.enter.replace(/\s/g, '')).toBe(EASE.move.replace(/\s/g, ''));
+    expect(MOTION.ms).toBe(DUR.page);
   });
 
   it('one motion engine: GSAP does not come back', () => {

@@ -17,7 +17,7 @@ export const DUR = Object.freeze({ tap: 120, small: 200, exit: 240, enter: 360, 
 export const EASE = Object.freeze({
   enter: 'cubic-bezier(0.16, 1, 0.3, 1)',
   exit: 'cubic-bezier(0.4, 0, 1, 1)',
-  move: 'cubic-bezier(0.65, 0, 0.35, 1)',
+  move: 'cubic-bezier(0.4, 0, 0.2, 1)', // منحنى الصفحات نفسه (قرار المالك، 13 نوفمبر: page-motion MOTION)
   spring: 'cubic-bezier(0.3, 1.5, 0.5, 1)',
   linear: 'linear',
 });

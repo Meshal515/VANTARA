@@ -192,8 +192,8 @@
   text-decoration: none;
   line-height: 1.5;
   transition:
-    background 0.15s,
-    border-color 0.15s;
+    background 120ms,
+    border-color 120ms;
 }
 .addon-button:hover {
   background: #342744;
@@ -246,8 +246,8 @@
   border-radius: 16px;
   background: linear-gradient(155deg, #18131f, #110e17);
   transition:
-    border-color 0.2s,
-    transform 0.2s;
+    border-color 200ms,
+    transform 200ms;
 }
 .addon-card:hover {
   border-color: #ac87ee55;
@@ -1067,7 +1067,7 @@
   height: 44px; padding: 0 4px 0 12px; border-radius: 14px;
   background: color-mix(in srgb, var(--text-1, #fff) 6%, transparent);
   border: 1px solid color-mix(in srgb, var(--text-1, #fff) 9%, transparent);
-  transition: border-color 160ms ease, background-color 160ms ease;
+  transition: border-color 200ms ease, background-color 200ms ease;
 }
 .v35 .addon-source .addon-source-search:focus-within {
   border-color: color-mix(in srgb, var(--accent, #8f5cff) 70%, transparent);
@@ -1143,7 +1143,7 @@
   display: flex; flex-direction: column; gap: 8px; padding: 0; margin: 0;
   background: none; border: 0; text-align: start; cursor: pointer; color: inherit;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 160ms cubic-bezier(.2, .8, .2, 1);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .addon-source .work-card.up-card:active { transform: scale(.97); }
 .v35 .addon-source .up-card .up-art {

@@ -462,7 +462,7 @@
     border-radius: 14px;
     padding: 6px 10px;
     background: color-mix(in srgb, var(--surface-1) 55%, transparent);
-    transition: background-color 0.16s ease, transform 0.16s ease;
+    transition: background-color 200ms ease, transform 200ms ease;
   }
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-ch:hover {
     background: var(--surface-2, var(--surface-1));
