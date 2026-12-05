@@ -2704,7 +2704,9 @@ globalThis.addEventListener?.('vantara:update-required', (event) => {
 
 // ───────────────────────────── الإقلاع ─────────────────────────────
 
-if ('serviceWorker' in navigator) {
+// تطبيق أندرويد يحمل ملفاته على الجهاز ولا يحتاج العامل؛ تسجيله هناك يفشل في كل إقلاع («An unknown error occurred
+// when fetching the script»، كشفته رحلة المحاكي 4 ديسمبر 2026). الويب وويندوز كما هما.
+if ('serviceWorker' in navigator && globalThis.Capacitor?.getPlatform?.() !== 'android') {
   // الويب: أول تثبيت للعامل لا يعيد التحميل؛ التحديث يُطبَّق حين يطلبه الشخص فقط
   // (pwa/update.js). تسجيل العامل يبقي دعم التشغيل دون اتصال.
   const hadController = Boolean(navigator.serviceWorker.controller);

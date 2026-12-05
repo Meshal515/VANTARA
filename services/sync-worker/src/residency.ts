@@ -311,7 +311,8 @@ export async function serverPrejoin(request: Request, env: Env, now: number): Pr
 
 export async function resolveActiveMemberDevice(request: Request, env: Env): Promise<string | null> {
   const memberHeader = request.headers.get('x-vantara-server-member') ?? '';
-  const sep = memberHeader.indexOf(':');
+  // Member tokens are generated as hex; the device ID may contain ':' (Android).
+  const sep = memberHeader.lastIndexOf(':');
   if (sep <= 0) return null;
   const deviceId = memberHeader.slice(0, sep);
   const memberToken = memberHeader.slice(sep + 1);
@@ -336,7 +337,8 @@ async function resolveMembershipStatus(request: Request, env: Env, claimsUserId:
     return acc?.lifecycle === 'ACTIVE' && acc.suspended_at == null ? 'ACTIVE' : 'ENDED';
   }
   const memberHeader = request.headers.get('x-vantara-server-member') ?? '';
-  const sep = memberHeader.indexOf(':');
+  // Member tokens are generated as hex; the device ID may contain ':' (Android).
+  const sep = memberHeader.lastIndexOf(':');
   if (sep > 0) {
     const deviceId = memberHeader.slice(0, sep);
     const memberToken = memberHeader.slice(sep + 1);

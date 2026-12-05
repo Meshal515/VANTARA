@@ -540,6 +540,15 @@ export function followImage(img, onPalette) {
   let stopped = false;
   let timer = 0;
   let decoder = null;
+  let view = null;
+  /**
+   * فشل فكّ إطار (WebView، ذاكرة، ملف غريب) كان يوقف التشغيل وتبقى اللوحة على إطار واحد: صورة GIF المتحركة تظهر
+   * ثابتة (بلاغ المالك، 4 ديسمبر 2026). الآن ترجع الصورة الأصلية مكانها فيشغّلها المتصفح متحركة بنفسه، والحرير
+   * فقط يفقد تتبّع الإطارات. التوقف المقصود (خرجت الصورة من الصفحة) لا يرجعها.
+   */
+  const giveBack = () => {
+    if (view?.isConnected && !img.isConnected) view.replaceWith(img);
+  };
   const stop = () => {
     stopped = true;
     clearTimeout(timer);
@@ -571,7 +580,7 @@ export function followImage(img, onPalette) {
     const palettes = new Array(count);
     if (stopped || !img.isConnected) return stop();
 
-    const view = document.createElement('canvas');
+    view = document.createElement('canvas');
     view.className = img.className;
     view.setAttribute('aria-hidden', 'true');
     const g = view.getContext('2d');
@@ -585,7 +594,8 @@ export function followImage(img, onPalette) {
       }
       const started = performance.now();
       const { image } = await decoder.decode({ frameIndex: frame }).catch(() => ({ image: null }));
-      if (!image || stopped) return stop();
+      if (stopped) return stop();
+      if (!image) { giveBack(); return stop(); }
       if (view.width !== image.displayWidth) {
         view.width = image.displayWidth;
         view.height = image.displayHeight;
@@ -605,6 +615,6 @@ export function followImage(img, onPalette) {
     };
     img.replaceWith(view);
     await play();
-  })().catch(stop);
+  })().catch(() => { giveBack(); stop(); });
   return stop;
 }

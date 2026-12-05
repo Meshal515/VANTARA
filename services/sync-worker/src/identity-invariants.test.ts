@@ -315,6 +315,38 @@ const claim = (env: TestEnv['env'], back: Admitted, userId: string) =>
   call(env, 'POST', '/v1/membership/claim', { userId, deviceCredential: phone.deviceCredential }, back.header);
 
 describe('returning to an old account', () => {
+  it('an Android-prefixed device can prove membership and return to an account without bypassing its owner', async () => {
+    const { t, owner } = await bootServer();
+    const original = await admit(t, owner);
+    const created = await newAccount(t.env, original);
+    expect(created.status).toBe(200);
+    const { userId } = (await created.json()) as { userId: string };
+    const android = { deviceId: 'android:0123456789abcdef', deviceCredential: 'android-return-credential-000001' };
+    const back = await admit(t, owner, android);
+    const otherServer = await bootServer();
+    // The same header never authenticates across server databases.
+    expect((await call(otherServer.t.env, 'GET', '/v1/membership/accounts', undefined, back.header)).status).toBe(401);
+    const roster = await call(t.env, 'GET', '/v1/membership/accounts', undefined, back.header);
+    expect(roster.status).toBe(200);
+    const snapshot = await call(t.env, 'GET', '/v1/server/snapshot', undefined, back.header);
+    expect(await snapshot.json()).toMatchObject({ membershipStatus: 'ACTIVE' });
+    const wrongProof = await call(t.env, 'POST', '/v1/membership/claim', { userId, deviceCredential: 'wrong-credential-for-android-00001' }, back.header);
+    expect(wrongProof.status).toBe(401);
+    const invalidToken = { 'x-vantara-server-member': android.deviceId + ':' + '0'.repeat(48) };
+    expect((await call(t.env, 'POST', '/v1/membership/claim', { userId, deviceCredential: android.deviceCredential }, invalidToken)).status).toBe(401);
+    const before = await session(t.env, userId, android.deviceId, android.deviceCredential);
+    expect(await before.json()).toMatchObject({ error: 'claim_required' });
+    const made = await call(t.env, 'POST', '/v1/membership/claim', { userId, deviceCredential: android.deviceCredential }, back.header);
+    expect(made.status).toBe(200);
+    const claim = (await made.json()) as { status: string; claimId: string };
+    expect(claim.status).toBe('PENDING');
+    expect((await session(t.env, userId, android.deviceId, android.deviceCredential)).status).not.toBe(200);
+    expect((await call(t.env, 'POST', '/v1/membership/claims/decide', { claimId: claim.claimId, decision: 'approve' }, owner)).status).toBe(200);
+    const checked = await call(t.env, 'GET', '/v1/membership/claim?claimId=' + claim.claimId, undefined, back.header);
+    expect(await checked.json()).toMatchObject({ status: 'APPROVED', userId });
+    expect((await session(t.env, userId, android.deviceId, android.deviceCredential)).status).toBe(200);
+  });
+
   it('the returning member sees which accounts need a password, a PIN or the owner', async () => {
     const { t, userId, back } = await memberWithAccount('pin');
     const list = (await (await call(t.env, 'GET', '/v1/membership/accounts', undefined, back.header)).json()) as { me: unknown; accounts: Array<{ userId: string; protection: string | null }> };
@@ -592,6 +624,32 @@ describe('atomic device credential migration', () => {
       expect((await session(t.env, user, 'phone-dahmi-0001', NEW)).status).toBe(200);
     }
     expect((await session(t.env, NGM, 'phone-other-0001', OLD)).status).toBe(200);
+  });
+
+  it('rotates an admitted Android device before any account is trusted, including retry after lost reply', async () => {
+    const { t, owner } = await bootServer();
+    const who = { deviceId: 'android:1123456789abcdef', deviceCredential: OLD };
+    const member = await admit(t, owner, who);
+    const request = { deviceId: who.deviceId, oldCredential: OLD, newCredential: NEW };
+    expect((await rotate(t, request)).status).toBe(200);
+    expect(await (await rotate(t, request)).json()).toEqual({ rotated: 0, already: true });
+    expect((await newAccount(t.env, member, who)).status).toBe(401);
+    expect((await newAccount(t.env, member, { ...who, deviceCredential: NEW })).status).toBe(200);
+  });
+
+  it('rotates a pending admission and recognizes a retry without granting membership', async () => {
+    const { t, owner } = await bootServer();
+    const who = { deviceId: 'android:2123456789abcdef', deviceCredential: OLD };
+    const pending = (await (await ask(t.env, who)).json()) as { requestId: string; requestSecret: string };
+    const request = { deviceId: who.deviceId, oldCredential: OLD, newCredential: NEW };
+    expect((await rotate(t, request)).status).toBe(200);
+    expect(await (await rotate(t, request)).json()).toEqual({ rotated: 0, already: true });
+    expect((await session(t.env, DAHMI, who.deviceId, NEW)).status).not.toBe(200);
+    expect((await call(t.env, 'POST', '/v1/membership/decide', { requestId: pending.requestId, decision: 'approve' }, owner)).status).toBe(200);
+    const st = (await (await status(t.env, pending.requestId, pending.requestSecret)).json()) as { memberToken: string };
+    const member = { memberToken: st.memberToken, header: { 'x-vantara-server-member': who.deviceId + ':' + st.memberToken } };
+    expect((await newAccount(t.env, member, who)).status).toBe(401);
+    expect((await newAccount(t.env, member, { ...who, deviceCredential: NEW })).status).toBe(200);
   });
 
   it('a lost response is safe: the same request again answers already done, and nothing else changes', async () => {
