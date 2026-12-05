@@ -332,21 +332,27 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
       }
       const bindings = [
         { type: 'd1', name: 'DB', id: d1Id },
+        // «نشاهد معًا» يحتاج غرفة Durable Object كما في الخادم الأصلي (wrangler.toml): بدونها يرد الخادم
+        // together_unavailable. الخطة المجانية تدعم Durable Objects المبنية على SQLite وحدها.
+        { type: 'durable_object_namespace', name: 'TOGETHER', class_name: 'TogetherRoom' },
         ...Object.entries(secrets).map(([name, text]) => ({ type: 'secret_text', name, text })),
       ];
-      const metadata = JSON.stringify({
-        main_module: 'worker.mjs',
-        compatibility_date: '2025-01-01',
-        bindings,
-      });
-      await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}`, {
+      const upload = (meta) => cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}`, {
         method: 'PUT',
         multipart: [
-          { name: 'metadata', contentType: 'application/json', value: metadata },
+          { name: 'metadata', contentType: 'application/json', value: JSON.stringify(meta) },
           { name: 'worker.mjs', filename: 'worker.mjs', contentType: 'application/javascript+module', value: scriptText },
         ],
         context: 'workers',
       });
+      const base = { main_module: 'worker.mjs', compatibility_date: '2025-01-01', bindings };
+      try {
+        await upload({ ...base, migrations: { new_tag: 'together-v1', new_sqlite_classes: ['TogetherRoom'] } });
+      } catch (err) {
+        // استئناف بعد رفع سابق طُبّق فيه الترحيل نفسه: يُرفع بلا ترحيل، والغرفة قائمة
+        if (!/migration|tag/i.test(String(err?.rawMessage ?? err?.message ?? ''))) throw err;
+        await upload(base);
+      }
       await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/subdomain`, {
         method: 'POST',
         body: JSON.stringify({ enabled: true }),

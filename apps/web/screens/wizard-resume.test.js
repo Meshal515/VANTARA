@@ -155,3 +155,19 @@ describe('استئناف معالج Cloudflare بعد فقدان الأسرار 
     expect(listSavedServers()).toHaveLength(1);
   });
 });
+
+describe('the personal server is deployed like the original one', () => {
+  it('ships the Together room (Durable Object on SQLite, free plan) so «نشاهد معًا» works on personal servers', async () => {
+    const { createLiveCloudflareClient } = await import('./cloudflare-wizard.js');
+    const sent = [];
+    const fetchImpl = vi.fn(async (url, init = {}) => {
+      if (String(url) === '/server-bundle/worker.mjs') return new Response('export default {}; export class TogetherRoom {}');
+      if (init.body instanceof FormData) sent.push(JSON.parse(await init.body.get('metadata').text()));
+      return new Response(JSON.stringify({ success: true, result: {} }), { status: 200 });
+    });
+    const cf = createLiveCloudflareClient({ fetchImpl });
+    await cf.deployWorker('token-at-least-16-chars', { accountId: 'a', workerSlug: 'vantara-sync-ab12', d1Id: 'd1', secrets: { S: 'x' } });
+    expect(sent[0].bindings).toContainEqual({ type: 'durable_object_namespace', name: 'TOGETHER', class_name: 'TogetherRoom' });
+    expect(sent[0].migrations).toEqual({ new_tag: 'together-v1', new_sqlite_classes: ['TogetherRoom'] });
+  });
+});
