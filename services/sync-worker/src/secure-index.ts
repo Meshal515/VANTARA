@@ -128,71 +128,6 @@ export async function hashDeviceSecret(value: string, pepper: string): Promise<s
   return bytesToHex(new Uint8Array(signature));
 }
 
-async function pairDevice(request: Request, env: Env, now: number): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'] : '';
-  const deviceCredential = body?.['deviceCredential'];
-  const pairingToken = body?.['pairingToken'];
-  if (
-    deviceId.length < 8 ||
-    deviceId.length > 128 ||
-    !validSecretPart(deviceCredential) ||
-    !validSecretPart(pairingToken)
-  ) {
-    return json({ error: 'bad_request' }, { status: 400 });
-  }
-
-  const pairingHash = await hashDeviceSecret(pairingToken, env.VANTARA_DEVICE_PEPPER);
-  const pairing = await env.DB.prepare(
-    `SELECT token_hash, user_id, expires_at, consumed_at
-       FROM pairing_tokens WHERE token_hash = ?`,
-  )
-    .bind(pairingHash)
-    .first<PairingRow>();
-
-  if (!pairing || pairing.consumed_at !== null || pairing.expires_at <= now) {
-    return json({ error: 'pairing_invalid' }, { status: 401 });
-  }
-
-  // Consume first. If a later write fails the Owner creates a fresh token; we
-  // never risk one pairing token being replayed because provisioning failed.
-  const consumed = await env.DB.prepare(
-    `UPDATE pairing_tokens SET consumed_at = ?
-      WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ?`,
-  )
-    .bind(now, pairingHash, now)
-    .run();
-  if ((consumed.meta.changes ?? 0) !== 1) {
-    return json({ error: 'pairing_invalid' }, { status: 401 });
-  }
-
-  // رمز الربط يعتمد الجهاز لحساب واحد مسمّى فقط؛ رمز بلا حساب (ثقة بكل الحسابات) لم يعد مقبولًا
-  if (!pairing.user_id) return json({ error: 'pairing_invalid' }, { status: 401 });
-  const credentialHash = await hashDeviceSecret(deviceCredential, env.VANTARA_DEVICE_PEPPER);
-  const accounts = (
-    await env.DB.prepare("SELECT user_id FROM accounts WHERE user_id = ? AND lifecycle = 'ACTIVE' AND suspended_at IS NULL")
-      .bind(pairing.user_id)
-      .all<{ user_id: string }>()
-  ).results;
-  if (accounts.length === 0) return json({ error: 'pairing_invalid' }, { status: 401 });
-
-  await env.DB.batch(
-    accounts.map((account) =>
-      env.DB.prepare(
-        `INSERT INTO trusted_devices
-           (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-         VALUES (?, ?, ?, ?, ?, NULL)
-         ON CONFLICT(device_id, user_id) DO UPDATE SET
-           credential_hash = excluded.credential_hash,
-           last_used_at = excluded.last_used_at,
-           revoked_at = NULL, pin_grant_hash = NULL`,
-      ).bind(deviceId, account.user_id, credentialHash, now, now),
-    ),
-  );
-
-  return json({ paired: true, accounts: accounts.length });
-}
-
 async function issueSession(request: Request, env: Env, now: number): Promise<Response> {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const userId = typeof body?.['userId'] === 'string' ? body['userId'] : '';
@@ -624,7 +559,8 @@ async function revokeDevice(request: Request, env: Env, claims: { userId: string
   return json({ ok: true });
 }
 
-const RETIRED_DEVICE_ROUTES = new Set(['/v1/device/request', '/v1/device/claim', '/v1/device/recover', '/v1/device/approve', '/v1/device/pending']);
+// /v1/device/pair (5 ديسمبر 2026): رمز الربط لا يُنشأ إلا بأداة سطر أوامر، ويعتمد جهازًا لحساب بلا قبول مالك الخادم
+const RETIRED_DEVICE_ROUTES = new Set(['/v1/device/request', '/v1/device/claim', '/v1/device/recover', '/v1/device/approve', '/v1/device/pending', '/v1/device/pair']);
 
 export default {
   async scheduled(event: { scheduledTime: number }, env: Env, ctx: ExecutionContext) {
@@ -717,13 +653,6 @@ export default {
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
 
-      if (path === '/v1/device/pair' && request.method === 'POST') {
-        const response = await pairDevice(request, env, now);
-        return new Response(response.body, {
-          status: response.status,
-          headers: { ...JSON_HEADERS, ...cors },
-        });
-      }
       // اعتماد الأجهزة القديم انتهى (قرار المالك، 3 ديسمبر 2026): الدخول بطلب انضمام وحده
       if (RETIRED_DEVICE_ROUTES.has(path)) {
         return new Response(JSON.stringify({ error: 'retired', replacement: 'membership' }), {

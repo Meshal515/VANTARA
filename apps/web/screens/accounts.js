@@ -323,7 +323,9 @@ function openPasswordDialog({ account, sync, carriedPin = null, onSuccess, onNee
           ? 'تم قفل المحاولات مؤقتًا. انتظر قليلًا.'
           : err?.code === 'recovery_invalid'
             ? 'رمز الاسترداد غير صحيح أو منتهي الصلاحية.'
-            : 'تعذّر التحقق. تأكد من الاتصال وحاول مجددًا.';
+            : err?.code === 'not_member'
+              ? NOT_MEMBER_YET
+              : 'تعذّر التحقق. تأكد من الاتصال وحاول مجددًا.';
     }
   };
 
@@ -635,6 +637,7 @@ export async function screenAccounts({
           return { ok: true };
         } catch (error) {
           if (error?.code === 'reset_key_wrong' || error?.code === 'recovery_invalid') return { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
+          if (error?.code === 'not_member') return { message: NOT_MEMBER_YET };
           if (error?.code === 'account_suspended') return { message: 'هذا الحساب موقوف. كلّم المالك' };
           if (networkFailure(error)) return { message: 'ما فيه اتصال. حاول مرة ثانية' };
           deferred = error;
@@ -767,6 +770,9 @@ function openServerAddChoice({ onJoinServer, onCreateServer }) {
   });
   document.body.append(root);
 }
+
+/** رمز صديق على جهاز لم يقبله مالك الخادم بعد: الرمز باقٍ، والخطوة التالية واضحة. */
+const NOT_MEMBER_YET = 'هذا الجهاز لم يدخل الخادم بعد. اطلب الانضمام، وبعد قبول المالك استعمل الرمز نفسه.';
 
 /** ما حدث لطلب انضمام لم يُقبل، بكلام صاحبه. */
 const REQUEST_OUTCOME = {

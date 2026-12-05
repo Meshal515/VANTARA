@@ -967,6 +967,15 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
   }
 
   const invalid = () => json({ error: 'recovery_invalid' }, { status: 401 });
+  // المالك وحده يقرر من يدخل خادمه: الرمز يعيد صاحب الحساب إلى حسابه على جهاز قبله المالك، ولا يُدخل جهازًا للخادم.
+  // يُفحص قبل استهلاك الرمز، فمن لم يُقبل بعد لا يضيّع رمز صديقه.
+  const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
+  const member = await env.DB.prepare(
+    `SELECT credential_hash FROM server_memberships WHERE device_id = ? AND status = 'ACTIVE'`,
+  ).bind(deviceId).first<{ credential_hash: string | null }>();
+  if (!member || (member.credential_hash && member.credential_hash !== credentialHash)) {
+    return json({ error: 'not_member' }, { status: 403 });
+  }
   const account = await env.DB.prepare(
     `SELECT a.user_id, a.username, COALESCE(p.display_name, a.username) AS display_name
        FROM accounts a LEFT JOIN profiles p USING (user_id)
@@ -999,7 +1008,6 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
   }
 
   // Trust the recovering device, revoke all other old devices, and clear forgotten password/PIN so owner can set new ones
-  const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
   const memberToken = randomHex(24);
   const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
   await env.DB.batch([
@@ -1014,12 +1022,10 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
          pin_grant_hash = NULL`,
     ).bind(deviceId, account.user_id, credentialHash, now, now),
     env.DB.prepare(
-      // اعتماد الجهاز الجديد يحل محل أي اعتماد قديم ضائع في عضويته، وإلا رُفض في مسارات الأعضاء بعد الاسترداد
-      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
-       VALUES (?, ?, ?, 'ACTIVE', 'trust_recovery', ?, NULL, ?)
-       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', ended_at = NULL,
-         credential_hash = excluded.credential_hash`,
-    ).bind(deviceId, account.user_id, memberTokenHash, now, credentialHash),
+      // عضوية هذا الجهاز (قبلها المالك) تُربط بالحساب المسترد، ورمز عضوية جديد له؛ لا عضوية تُنشأ هنا
+      `UPDATE server_memberships SET user_id = ?, member_token_hash = ?, credential_hash = ?
+        WHERE device_id = ? AND status = 'ACTIVE'`,
+    ).bind(account.user_id, memberTokenHash, credentialHash, deviceId),
     env.DB.prepare('DELETE FROM account_passwords WHERE user_id = ?').bind(account.user_id),
     env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(account.user_id),
     env.DB.prepare(
