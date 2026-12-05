@@ -98,6 +98,27 @@ describe('join request carries a per-server device credential', () => {
   });
 });
 
+describe('a device the server knows under another credential', () => {
+  it('asks again as a new device, so the owner simply sees a request (no dead end)', async () => {
+    localStorage.setItem(deviceCredentialKeyFor('srv-a'), 'credential-the-server-does-not-know-01');
+    const sent = [];
+    const fetchImpl = async (url, init) => {
+      if (String(url).includes('/v1/server/prejoin')) return Response.json({ serverId: 'srv-a', name: 'srv-a', joinPolicy: 'approval', spotsLeft: 5, inviteValid: false });
+      const body = JSON.parse(init.body);
+      sent.push(body);
+      if (body.deviceId === 'device-0000001') return Response.json({ error: 'already_member' }, { status: 409 });
+      return Response.json({ status: 'PENDING', requestId: 'r-1', requestSecret: 's'.repeat(32) });
+    };
+    await join('https://a.example', fetchImpl);
+    expect(sent).toHaveLength(2);
+    expect(sent[1].deviceId).toMatch(/^d-/);
+    expect(sent[1].deviceCredential).not.toBe('credential-the-server-does-not-know-01');
+    expect(localStorage.getItem(deviceIdKeyFor('srv-a'))).toBe(sent[1].deviceId);
+    expect(localStorage.getItem(deviceCredentialKeyFor('srv-a'))).toBe(sent[1].deviceCredential);
+    expect(listSavedServers()[0]).toMatchObject({ id: 'srv-a', membershipStatus: 'PENDING' });
+  });
+});
+
 describe('legacy credential scope', () => {
   it('a server joined after the freeze never sees the shared credential, the frozen ones keep using it until migrated', async () => {
     const { freezeLegacyOrigins, credentialFor } = await import('../lib/session-store.js');

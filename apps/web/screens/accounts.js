@@ -559,6 +559,14 @@ export async function screenAccounts({
       carousel.message.textContent = 'صاحب هذا الحساب أخرج هذا الجهاز منه.';
       return;
     }
+    if (error?.code === 'membership_ended') {
+      carousel.message.textContent = 'مالك الخادم أنهى عضوية هذا الحساب.';
+      return;
+    }
+    if (error?.code === 'account_deleted') {
+      carousel.message.textContent = 'هذا الحساب حُذف من الخادم.';
+      return;
+    }
     if (error?.code === 'claim_required') {
       // خادم شخصي على نسخة أقدم من نموذج الانضمام الحالي
       carousel.message.textContent = 'هذا الخادم على نسخة قديمة لا تفتح الحساب بلا رمز. حدّث الخادم، أو ادخل حسابًا عليه كلمة مرور أو رمز.';

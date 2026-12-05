@@ -10,7 +10,7 @@
  */
 
 import { MAX_SAVED_SERVERS, listSavedServers, resolveServerMediaUrl, saveServer, serverIdForUrl } from '../lib/residency.js';
-import { deviceCredentialKeyFor, deviceIdFor, newDeviceCredential, credentialFor } from '../lib/session-store.js';
+import { deviceCredentialKeyFor, deviceIdFor, deviceIdKeyFor, newDeviceCredential, credentialFor } from '../lib/session-store.js';
 import { serverFetch } from '../lib/server-api.js';
 
 const el = (tag, cls, text) => {
@@ -362,12 +362,12 @@ export function openJoinServer({
         // بلا حفظ الاعتماد لا يستطيع الجهاز فتح حسابه بعد القبول، فلا نرسل طلبًا لن يُستعمل.
         localStorage.setItem(credentialKey, deviceCredential);
       }
-      const res = await serverFetch(parsed.baseUrl, `/v1/membership/request`, {
+      const ask = (id, credential) => serverFetch(parsed.baseUrl, `/v1/membership/request`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          deviceId,
-          deviceCredential,
+          deviceId: id,
+          deviceCredential: credential,
           displayName,
           ...(bio ? { bio } : {}),
           ...(message ? { message } : {}),
@@ -375,7 +375,18 @@ export function openJoinServer({
           inviteToken: parsed.inviteToken || undefined,
         }),
       }, fetchImpl);
-      const body = await res.json().catch(() => ({}));
+      let res = await ask(deviceId, deviceCredential);
+      let body = await res.json().catch(() => ({}));
+      // الخادم يعرف هذا المعرّف باعتماد غير اعتماد هذا الجهاز: اعتماده هنا لا يفتح شيئًا، فهو جهاز جديد يطلب كأي جهاز،
+      // والقرار للمالك. لا «تعذّر إرسال الطلب» بلا مخرج.
+      if (res.status === 409 && (body?.error === 'already_member' || body?.error === 'request_exists')) {
+        const freshId = `d-${crypto.randomUUID()}`;
+        deviceCredential = newDeviceCredential();
+        localStorage.setItem(deviceIdKeyFor(serverId), freshId);
+        localStorage.setItem(credentialKey, deviceCredential);
+        res = await ask(freshId, deviceCredential);
+        body = await res.json().catch(() => ({}));
+      }
       if (!res.ok) {
         throw new Error(JOIN_ERRORS[body?.error] ?? 'تعذّر إرسال الطلب.');
       }
