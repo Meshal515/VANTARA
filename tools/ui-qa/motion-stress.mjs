@@ -16,9 +16,9 @@
 // node tools/ui-qa/motion-stress.mjs [switch,work,idle,boot]
 //   N=50 · IDLE_MS=600000 (10 دقائق) · RATE=1 (إبطاء المعالج) · BUDGET_FRAME_MS (أطول إطار مسموح لكل حركة)
 import { launch, boot, sleep, PAGE_OF } from './rig.mjs';
-import { PROBES, stats, until, homeSettled, workSettled } from './seen.mjs';
+import { PROBES, stats, until, homeSettled, workSettled, pageSettled } from './seen.mjs';
 
-const which = new Set((process.argv[2] ?? 'switch,work,idle,boot').split(','));
+const which = new Set((process.argv[2] ?? 'switch,work,pages,idle,boot').split(','));
 const N = Number(process.env.N ?? 50);
 const IDLE_MS = Number(process.env.IDLE_MS ?? 600000);
 const RATE = Number(process.env.RATE ?? 1);
@@ -103,6 +103,30 @@ function report(name, perFrame) {
   if (p95ofP95 > BUDGET_P95_MS) fail(name, `frame p95 ${p95ofP95}ms > ${BUDGET_P95_MS}ms`);
 }
 
+async function pagesScenario() {
+  const desktop = ['الإضافات', 'الإعدادات', 'مكتبتي', 'الإضافات']; // «الموجز» ورقة لا صفحة
+  const h = await open('anime', { viewport: { width: 1440, height: 900 }, mobile: false }); const p = h.page; await sleep(3500);
+  for (const label of desktop) {
+    await p.evaluate((t) => [...document.querySelectorAll('.drawer-item')].find((x) => x.textContent.trim().startsWith(t))?.click(), label);
+    const r = await until(p, pageSettled, null, 4000);
+    if (!r.ok) fail(`desktop page «${label}»`, r.why);
+    await p.evaluate(() => [...document.querySelectorAll('.drawer-item')].find((x) => x.textContent.trim().startsWith('الرئيسية'))?.click());
+    const back = await until(p, homeSettled, 'anime', 4000);
+    if (!back.ok) fail(`desktop back home from «${label}»`, back.why);
+  }
+  await h.close();
+  const m = await open('manga'); const q = m.page; await sleep(3500);
+  for (const [name, sel] of [['مكتبتي', '#bottomNav [data-arg="library"]'], ['الإشعارات', '[data-act="navTo"][data-arg="notifications"]'], ['مكتبتي', '#bottomNav [data-arg="library"]']]) {
+    await q.evaluate((s) => document.querySelector(s)?.click(), sel);
+    const r = await until(q, pageSettled, null, 4000);
+    if (!r.ok) fail(`phone page «${name}»`, r.why);
+    await q.evaluate(() => document.querySelector('#bottomNav [data-arg="home"]')?.click());
+    const back = await until(q, homeSettled, 'manga', 4000);
+    if (!back.ok) fail(`phone back home from «${name}»`, back.why);
+  }
+  await m.close();
+}
+
 async function idleScenario() {
   const h = await open('anime'); const p = h.page; await sleep(4000);
   const cdp = h.cdp ?? await p.context().newCDPSession(p);
@@ -148,6 +172,7 @@ async function bootScenario() {
 
 if (which.has('switch')) await switchScenario();
 if (which.has('work')) await workScenario();
+if (which.has('pages')) await pagesScenario();
 if (which.has('idle')) await idleScenario();
 if (which.has('boot')) await bootScenario();
 console.log(failures.length ? `\n${failures.length} failures` : '\nmotion-stress: all passed');

@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { boot } from '../ui-qa/rig.mjs';
-import { PROBES, stats, until, homeSettled, pixelNotes } from '../ui-qa/seen.mjs';
+import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 
 const PKG = 'com.vantara.app.debug';
 const OUT = process.env.APK_JOURNEYS_OUT || 'apk-journeys-evidence';
@@ -142,6 +142,17 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
     }
   }
   await page.screenshot({ path: join(OUT, 'motion-after-20-switches.png') });
+  // قسم الإضافات (بلاغ المالك: لا يستجيب): يُفتح، وكل لمسة في الشاشة تصله لا الرئيسية النائمة خلفه، ثم الرجوع سليم
+  // كما يفعل المستخدم: القائمة الجانبية ثم «الإضافات»
+  await page.evaluate(() => document.querySelector('.page.active [data-act="openDrawer"], #home [data-act="openDrawer"]')?.click());
+  await page.waitForFunction(() => [...document.querySelectorAll('.drawer-item')].some((x) => x.textContent.trim().startsWith('الإضافات')), null, { timeout: 8000 });
+  await page.evaluate(() => [...document.querySelectorAll('.drawer-item')].find((x) => x.textContent.trim().startsWith('الإضافات')).click());
+  const addons = await until(page, pageSettled, null, 8000);
+  await page.screenshot({ path: join(OUT, 'motion-addons.png') }).catch(() => {});
+  if (!addons.ok) throw new Error(`الإضافات: ${addons.why}`);
+  await page.evaluate(() => document.querySelector('#bottomNav [data-arg="home"]')?.click());
+  const home = await until(page, homeSettled, order[19 % 3], 6000);
+  if (!home.ok) throw new Error(`الرجوع من الإضافات: ${home.why}`);
   // الخمول: لا حلقة rAF تبقي الخيط الرئيسي مستيقظًا
   await page.evaluate(() => { window.__raf = 0; const o = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (fn) => o((t) => { window.__raf += 1; fn(t); }); });
   const raf = await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 3000)); return window.__raf; });

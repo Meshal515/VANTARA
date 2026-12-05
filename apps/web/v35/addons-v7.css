@@ -43,7 +43,7 @@
 .v7-addon .v7-name{font-size:16px;font-weight:750;line-height:1.24;overflow-wrap:anywhere}
 .v7-addon .v7-meta{font-size:12px;color:var(--v7-muted);margin-top:5px;overflow-wrap:anywhere}
 .v7-addon .v7-status-slot{min-height:18px;margin-top:5px;display:flex;align-items:center}
-.v7-addon .v7-status{visibility:hidden;font-size:12px;color:#edb665;opacity:0;transition:opacity 120ms;white-space:normal}
+.v7-addon .v7-status{visibility:hidden;font-size:12px;color:#edb665;opacity:0;transition:opacity 100ms;white-space:normal}
 .v7-addon .v7-status.visible{opacity:1;visibility:visible;display:inline-flex;align-items:center;gap:6px;line-height:1.4}
 .v7-addon .v7-status::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
 .v7-addon .v7-status[data-state="stable"],.v7-addon .v7-status[data-state="working"]{color:#76dbab}
@@ -52,12 +52,12 @@
 .v7-addon .v7-actions{flex:none;display:flex;align-items:center;gap:9px;direction:ltr}
 .v7-addon .v7-native-actions{width:162px;min-width:162px;justify-content:flex-end}
 .v7-addon .v7-flip{min-width:108px;width:108px;height:46px;perspective:800px;background:transparent;padding:0}
-.v7-addon .v7-rotor{height:100%;width:100%;display:block;position:relative;transform-style:preserve-3d;transition:transform 400ms cubic-bezier(0.16, 1, 0.3, 1)}
+.v7-addon .v7-rotor{height:100%;width:100%;display:block;position:relative;transform-style:preserve-3d;transition:transform 400ms cubic-bezier(.2,.7,.2,1)}
 .v7-addon .v7-flip.installed .v7-rotor{transform:rotateY(-180deg)}
 .v7-addon .v7-face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:13px;font-weight:800;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .v7-addon .v7-front{background:#f0ebfa;color:#17131d}
 .v7-addon .v7-rear{background:var(--surface-1,#121019);color:#faf9fb;border:1px solid #2c2c34;transform:rotateY(-180deg)}
-.v7-addon .v7-trash-holder{width:45px;min-width:45px;opacity:0;visibility:hidden;overflow:hidden;transform:translateX(5px) scale(.92);transition:opacity 200ms ease,transform 200ms ease;pointer-events:none}
+.v7-addon .v7-trash-holder{width:45px;min-width:45px;opacity:0;visibility:hidden;overflow:hidden;transform:translateX(5px) scale(.92);transition:opacity 180ms ease,transform 180ms ease;pointer-events:none}
 .v7-addon .v7-trash-holder.visible{opacity:1;visibility:visible;transform:none;pointer-events:auto}
 .v7-addon .v7-trash{width:45px;height:46px;background:var(--surface-1,#121019);color:#f0ecf5;border:1px solid #2c2c34;border-radius:13px;display:grid;place-items:center}
 .v7-addon .v7-simple-btn{height:44px;min-width:106px;background:var(--surface-1,#121019);border:1px solid #2b2b34;border-radius:13px;color:#efedf4;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px}

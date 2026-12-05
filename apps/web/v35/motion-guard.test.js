@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 // حارس نظام الحركة (docs/brand/motion/SYSTEM.ar.md): ما أُصلح لا يرجع، والجديد لا يكتب حركة خارج النظام.
 // كل قائمة هنا «سقف» لا يرتفع: إصلاح عنصر منها يُفشل الاختبار حتى يُحذف من القائمة، فتنقص ولا تزيد.
 const WEB = new URL('../', import.meta.url);
-const v35 = readdirSync(new URL('./', import.meta.url)).filter((f) => f.endsWith('.css')).map((f) => `v35/${f}`);
+// قسم الإضافات بحركاته هو كما صممها المالك (أمره، 5 ديسمبر 2026: «رجّع أنيميشناته»): خارج التوحيد بالاسم، ولا يُضاف غيره.
+const OWNER_EXEMPT = new Set(['v35/addons.css', 'v35/addons-v7.css']);
+const v35 = readdirSync(new URL('./', import.meta.url)).filter((f) => f.endsWith('.css')).map((f) => `v35/${f}`).filter((f) => !OWNER_EXEMPT.has(f));
 const CSS = [...v35, 'styles.css', 'v35.css', 'account.css', 'pwa/player/player.css', 'desktop/overlay.css', 'desktop/player.css'];
 const source = (f) => readFileSync(new URL(f, WEB), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const css = Object.fromEntries(CSS.map((f) => [f, source(f)]));

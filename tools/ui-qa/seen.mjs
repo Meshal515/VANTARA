@@ -177,3 +177,22 @@ export const workSettled = ({ page }) => {
   return title ? window.__seen(title) === 'ok' || title.getBoundingClientRect().top > innerHeight ? 'ok' : `title: ${window.__seen(title)}` : 'ok';
 };
 
+/**
+ * الصفحات العادية (الإضافات، الإعدادات، مكتبتي، الموجز، الإشعارات): الصفحة المفتوحة ظاهرة وكل لمسة في الشاشة تصلها هي،
+ * ولا شيء خلفها (الرئيسية النائمة) يمسك اللمس. كان صندوق الرئيسية النائمة فوق هذه الصفحات فلا يستجيب قسم الإضافات
+ * (بلاغ المالك)، واختبار صفحات العمل وحده لم يكشفه.
+ */
+export const pageSettled = () => {
+  window.__art = null; // الحكم هنا بالنص؛ لا تُفحص بكسلات صورة من شاشة سابقة
+  const active = [...document.querySelectorAll('.page.active')];
+  if (active.length !== 1 || active[0].id === 'home') return `active pages: ${active.map((p) => p.id).join(',') || 'none'}`;
+  const page = active[0];
+  const left = window.__leftovers(); if (left.length) return `leftovers ${left.join(',')}`;
+  const behind = window.__owners().filter((o) => o && (o === 'home' || /Home$/.test(o)));
+  if (behind.length) return `touch reaches ${behind[0]} behind #${page.id}`;
+  const c = document.elementFromPoint(innerWidth / 2, Math.min(innerHeight / 2, 200));
+  if (!c || !(page.contains(c) || c.closest('.drawer, .header, #bottomNav, .y-root, .y-layer'))) return `centre touch reaches ${c?.tagName}.${String(c?.className).slice(0, 30)} not #${page.id}`;
+  const text = window.__firstText(page);
+  return text ? window.__seen(text) : 'nothing on screen in the page';
+};
+

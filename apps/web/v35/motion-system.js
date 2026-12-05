@@ -108,11 +108,12 @@ export function fill(bar, ms, onDone) {
 /** كل أنواع التبويب في التطبيق. نوع جديد يُضاف هنا مرة (أو يحمل role="tab") فيأخذ الحركة كاملة. */
 export const TAB_SELECTOR = [
   '[role="tab"]', '.library-tab', '.ac-tab', '.look-section', '.ins-tabs button', '.mw-tabs button', '.ss-tab', '.ud-seg button',
-  '.us-seg button', '.uv-tabs button', '.addon-catalog-tabs .addon-filter', '.cn-kind', '.an-day', '.ah-day',
-  '.aw-episode-controls .an-season', '.aw-episode-controls .aw-range', '.v7-tab', '.social-tab', '.sx-tab',
+  '.us-seg button', '.uv-tabs button', '.cn-kind', '.an-day', '.ah-day',
+  '.aw-episode-controls .an-season', '.aw-episode-controls .aw-range', '.social-tab', '.sx-tab',
 ].join(', ');
 /** أشرطة لها حركتها الخاصة: التنقل الرئيسي (M01/M06)، أو شاشة تحرّك محتواها في مكانها (data-tab-motion="self"). */
-const OWN_MOTION = '.dock, .bottom-nav, .rail, .drawer, [data-tab-motion="self"]';
+// قسم الإضافات (#utility) بحركاته هو كما صممها المالك: لا يلمسه المفتاح المشترك
+const OWN_MOTION = '.dock, .bottom-nav, .rail, .drawer, #utility, .y-root, [data-tab-motion="self"]';
 const ACTIVE = '.active, .on, .is-on, [aria-selected="true"], [aria-pressed="true"]';
 
 const tabsIn = (bar) => (bar ? [...bar.children].filter((c) => c.matches?.(TAB_SELECTOR)) : []);
