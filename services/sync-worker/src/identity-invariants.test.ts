@@ -665,3 +665,46 @@ describe('atomic device credential migration', () => {
     expect((await rotate(t, { deviceId: 'phone-dahmi-0001', oldCredential: OLD, newCredential: NEW })).status).toBe(401);
   });
 });
+
+// ───────────── الجهاز المُخرَج ينقطع فورًا: التوكن الذي بيده (صالح 15 دقيقة) يموت مع الإخراج، لا بعد انتهائه ─────────────
+
+describe('a device put out loses the session it already holds, at once', () => {
+  async function liveOnBoth() {
+    const server = await memberWithAccount(null);
+    const opened = await enter(server.t.env, server.userId); // الجوال الجديد فتح الحساب بلا رمز وأخذ جلسة حقيقية
+    expect(opened.status).toBe(200);
+    const { token } = (await opened.json()) as { token: string };
+    expect(token).toBeTruthy();
+    const held = { authorization: `Bearer ${token}` };
+    const routes = async () => [
+      (await call(server.t.env, 'GET', '/v1/devices', undefined, held)).status, // مسار البوابة الآمنة
+      (await call(server.t.env, 'GET', '/v1/privacy/capabilities', undefined, held)).status, // مسار قديم خلف البوابة
+    ];
+    expect(await routes()).toEqual([200, 200]);
+    return { ...server, held, routes };
+  }
+
+  it('«لست أنا» from the account owner: the held token is refused on the next request', async () => {
+    const s = await liveOnBoth();
+    const ev = (await (await call(s.t.env, 'POST', '/v1/security/events', { userId: s.userId, ...joiner })).json()) as { events: Array<{ id: string }> };
+    expect((await call(s.t.env, 'POST', '/v1/security/undo', { userId: s.userId, ...joiner, eventId: ev.events[0]!.id })).status).toBe(200);
+    expect(await s.routes()).toEqual([401, 401]);
+  });
+
+  it('removed from «أجهزتي» by the account owner: the held token is refused on the next request', async () => {
+    const s = await liveOnBoth();
+    const ownerSide = await bearer(s.userId, joiner.deviceId);
+    const { devices } = (await (await call(s.t.env, 'GET', '/v1/devices', undefined, ownerSide)).json()) as { devices: Array<{ ref: string; current: boolean }> };
+    const other = devices.find((d) => !d.current)!;
+    const out = await call(s.t.env, 'POST', '/v1/devices/revoke', { ref: other.ref }, ownerSide);
+    expect(await out.json()).toMatchObject({ ok: true });
+    expect(await s.routes()).toEqual([401, 401]);
+  });
+
+  it('membership ended by the server owner: the held token is refused on the next request', async () => {
+    const s = await liveOnBoth();
+    expect((await call(s.t.env, 'POST', '/v1/admin/end-membership', { userId: s.userId }, s.owner)).status).toBe(200);
+    const after = await s.routes();
+    for (const code of after) expect([401, 410]).toContain(code);
+  });
+});
