@@ -80,7 +80,7 @@ html.pwa-playing body {
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.22s ease;
+  transition: opacity 200ms ease;
 }
 .pwa-player.pp--shown .pp-controls {
   opacity: 1;
@@ -153,7 +153,7 @@ html.pwa-playing body {
   place-items: center;
   border-radius: 50%;
   color: #fff;
-  transition: background 0.15s ease;
+  transition: background 120ms ease;
 }
 .pwa-player .pp-icon:active {
   background: rgba(255, 255, 255, 0.16);
@@ -210,7 +210,7 @@ html.pwa-playing body {
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.25);
   overflow: hidden;
-  transition: height 0.12s ease;
+  transition: height 120ms ease;
 }
 .pwa-player .pp-bar--drag .pp-track {
   height: 4px;
@@ -240,7 +240,7 @@ html.pwa-playing body {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 0 transparent;
-  transition: width 0.12s ease, height 0.12s ease, margin 0.12s ease, box-shadow 0.12s ease;
+  transition: width 120ms ease, height 120ms ease, margin 120ms ease, box-shadow 120ms ease;
 }
 .pwa-player .pp-bar--drag .pp-thumb {
   width: 16px;
@@ -334,10 +334,7 @@ html.pwa-playing body {
   border-radius: 50%;
   border: 3px solid rgba(255, 255, 255, 0.18);
   border-top-color: #fff;
-  animation: pp-spin 0.8s linear infinite;
-}
-@keyframes pp-spin {
-  to { transform: rotate(360deg); }
+  animation: v35-spin 0.8s linear infinite;
 }
 .pwa-player .pp-seek {
   position: absolute;
@@ -350,7 +347,7 @@ html.pwa-playing body {
   font-weight: 700;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: opacity 120ms ease, transform 120ms ease;
 }
 .pwa-player .pp-seek--left {
   left: 90px;
@@ -469,7 +466,7 @@ html.pwa-playing body {
   background: var(--surface);
   box-shadow: inset 0 1px 0 var(--line);
   transform: translate(-50%, 100%);
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .pwa-player.pp--sheet .pp-sheet {
   transform: translate(-50%, 0);
@@ -758,7 +755,7 @@ html.pwa-playing body {
   border-radius: 2px;
   background: linear-gradient(to right, #fff var(--level), rgba(255, 255, 255, 0.28) var(--level));
   cursor: pointer;
-  transition: width 0.18s ease, opacity 0.18s ease, margin 0.18s ease;
+  transition: width 200ms ease, opacity 200ms ease, margin 200ms ease;
 }
 .pwa-player .pp-volume:hover .pp-volume__range,
 .pwa-player .pp-volume:focus-within .pp-volume__range { width: 88px; opacity: 1; margin: 0 10px 0 2px; }
@@ -927,7 +924,7 @@ html.pwa-playing body {
 .pwa-player .pl-mark { display: grid; justify-items: start; }
 .pwa-player .pl-mark > * { grid-area: 1 / 1; }
 .pwa-player .pl-mark > .pl-ghost { opacity: 0.32; filter: grayscale(1); }
-.pwa-player .pl-mark > .pl-fill { filter: none; text-shadow: none; transition: clip-path 0.3s linear; }
+.pwa-player .pl-mark > .pl-fill { filter: none; text-shadow: none; transition: clip-path 240ms linear; }
 @media (prefers-reduced-motion: reduce) { .pwa-player .pl-mark > .pl-fill { transition: none; } }
 
 /* الشريط السفلي الواحد */
@@ -1170,7 +1167,7 @@ html.pwa-playing body {
 .pwa-player .pl-episode-title { display: block; font-size: clamp(14px, 1.3vw, 19px); font-weight: 600; color: rgba(255, 255, 255, 0.78); }
 .pwa-player .pl-steps { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 13.5px; font-weight: 700; color: rgba(255, 255, 255, 0.72); }
 .pwa-player .pl-step-bars { display: flex; gap: 4px; direction: ltr; }
-.pwa-player .pl-step-bars i { width: 24px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.16); transition: background 0.3s ease; }
+.pwa-player .pl-step-bars i { width: 24px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.16); transition: background 240ms ease; }
 .pwa-player .pl-step-bars i.is-done { background: rgba(255, 255, 255, 0.8); }
 .pwa-player .pl-step-bars i.is-now { background: var(--pl-accent); }
 .pwa-player .pl-icon { border-radius: 14px; width: 50px; height: 50px; background: rgba(10, 12, 20, 0.55); border-color: rgba(255, 255, 255, 0.16); }
@@ -1382,7 +1379,7 @@ html.desktop-overlay[data-material='glass'] .pwa-player :is(.pl-close, .pl-icon,
 
 /* الضغط على أزرار المشغّل والغرفة في Glass: ينتفخ ويضيء (كانت خلفية !important تمنع أي أثر للمس) */
 html[data-material='glass'] .pwa-player :is(.pp-icon, .pp-play, .pp-unlock, .pp-skip, .pl-close, .pl-icon, .pl-step-btn, .pl-go:not(.is-primary)) {
-  transition: scale 0.34s cubic-bezier(0.3, 1.6, 0.5, 1), background-color 0.2s ease;
+  transition: scale 360ms cubic-bezier(0.3, 1.5, 0.5, 1), background-color 200ms ease;
 }
 html[data-material='glass'] .pwa-player :is(.pp-icon, .pp-play, .pp-unlock, .pp-skip, .pl-close, .pl-icon, .pl-step-btn, .pl-go:not(.is-primary)):active {
   scale: 1.1;

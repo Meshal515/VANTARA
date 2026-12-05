@@ -375,7 +375,7 @@ export function removeServerFromDevice(serverId) {
   if (Array.isArray(rawQuick)) {
     writeJson(QUICK_ACCOUNTS_KEY, rawQuick.filter((a) => a.serverId !== serverId));
   }
-  // جلسته واعتماد الجهاز له لا يبقيان (الواجهة تعد بذلك): لا يفتحه أحد من هذا الجهاز بعد إزالته
+  // جلسته لا تبقى (لا يُفتح حساب من هذا الجهاز حتى يُعاد إضافته والدخول)، واعتماد الجهاز يبقى ليعود صاحبه بلا حبس
   void forgetServerCredentials(serverId, removed?.url ?? null);
   const current = getResidency();
   if (current.serverId === serverId) {

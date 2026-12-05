@@ -9,6 +9,8 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { boot } from '../ui-qa/rig.mjs';
+import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 
 const PKG = 'com.vantara.app.debug';
 const OUT = process.env.APK_JOURNEYS_OUT || 'apk-journeys-evidence';
@@ -86,6 +88,121 @@ await journey('تثبيت جديد: شاشة الترحيب تظهر للمست�
   const jsErrors = errors.filter((e) => !/net::|Failed to load resource|ERR_/.test(e));
   if (jsErrors.length) throw new Error(`أخطاء JavaScript: ${jsErrors.slice(0, 3).join(' | ')}`);
   return { visibleMs };
+});
+
+await journey('مفتاح التشغيل الموحّد: كل مفتاح بشكل «تفعيل الإضافة» داخل WebView الحقيقي', async () => {
+  const webView = await device.webView({ pkg: PKG }, { timeout: 30_000 });
+  const page = await webView.page();
+  const look = await page.evaluate(() => {
+    const host = document.createElement('div'); host.className = 'v35'; document.body.append(host);
+    const make = (checked) => { const i = document.createElement('input'); i.type = 'checkbox'; i.className = 'switch-input'; i.checked = checked; host.append(i); return i; };
+    const on = make(true), off = make(false);
+    const read = (i) => { const s = getComputedStyle(i), k = getComputedStyle(i, '::after'); return { w: i.offsetWidth, h: i.offsetHeight, bg: s.backgroundColor, knob: k.left }; };
+    const out = { on: read(on), off: read(off) };
+    host.remove();
+    return out;
+  });
+  if (look.on.w !== 52 || look.on.h !== 32) throw new Error(`مقاس المفتاح ${look.on.w}×${look.on.h} لا 52×32`);
+  if (look.on.knob !== '3px' || look.off.knob !== '23px') throw new Error(`موضع المقبض: مفعّل ${look.on.knob}، متوقف ${look.off.knob}`);
+  if (look.on.bg === look.off.bg) throw new Error('المفعّل والمتوقف بلون واحد');
+  return look;
+});
+
+await journey('إنشاء خادم: برهان المالك الذي يُرسل للخادم الجديد هو نفسه ما يدخل به التطبيق بعدها (معرّف أندرويد الأصلي واعتماد الخادم)', async () => {
+  // بلاغ 5 ديسمبر 2026: المعالج كان يرسل الاعتماد المشترك القديم والتطبيق يدخل باعتماد الخادم: كل خادم جديد يحبس مالكه
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 30_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(async () => {
+    const sync = await import('/lib/sync.js');
+    const serverId = 'journey-owner-proof';
+    const key = `vantara.device.credential:${serverId}`;
+    const legacyBefore = localStorage.getItem('vantara.device.credential');
+    localStorage.removeItem(key);
+    const sent = await sync.deviceProofForServer(serverId, 'https://journey-owner-proof.invalid');
+    const later = await sync.deviceProofForServer(serverId, 'https://journey-owner-proof.invalid');
+    const out = {
+      deviceId: sent.deviceId,
+      sameId: sent.deviceId === later.deviceId,
+      sameCredential: sent.deviceCredential === later.deviceCredential,
+      stored: localStorage.getItem(key) === sent.deviceCredential,
+      storedId: localStorage.getItem('vantara.device.id') === sent.deviceId,
+      legacyTouched: localStorage.getItem('vantara.device.credential') !== legacyBefore,
+    };
+    localStorage.removeItem(key);
+    return out;
+  });
+  if (!/^android:[0-9a-f]{16}$/.test(out.deviceId)) throw new Error(`معرّف الجهاز ليس معرّف أندرويد الأصلي: ${out.deviceId.slice(0, 12)}…`);
+  if (!out.sameId || !out.sameCredential || !out.stored || !out.storedId) throw new Error(`البرهان لا يطابق ما يدخل به التطبيق: ${JSON.stringify({ ...out, deviceId: undefined })}`);
+  if (out.legacyTouched) throw new Error('إنشاء الخادم كتب الاعتماد المشترك القديم');
+  return { deviceIdKind: 'android' };
+});
+
+await journey('نظام الحركة في WebView الحقيقي: 20 تبديل قسم (كل خامس يُقاطَع في منتصفه)، والقسم المختار وحده ظاهر ومُلامس بعد كل حركة، ولا بقايا حركة، ولا حلقة إطارات في الخمول', async () => {
+  // المحاكي يُشغَّل بـdisable-animations، وأندرويد ينقل ذلك إلى WebView كـ«تقليل الحركة» فتصير كل حركة فورية ولا يُختبر شيء.
+  for (const k of ['animator_duration_scale', 'transition_animation_scale', 'window_animation_scale']) await device.shell(`settings put global ${k} 1`);
+  await device.shell(`am force-stop ${PKG}`);
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  // القشرة الحقيقية (mountV35) بمزامنة بديلة فوق WebView الحقيقي: الحركة والرسم والتركيب كلها لأندرويد
+  await boot(page, { section: 'manga' });
+  await page.evaluate(PROBES);
+  if (await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) throw new Error('WebView يرى «تقليل الحركة»: الاختبار لن يقيس حركة');
+  await new Promise((r) => setTimeout(r, 4000));
+  // تسجيل شاشة المحاكي الحقيقية (ما يراه المستخدم إطارًا بإطار) لتبديلات من الأعلى، ومن موضع تمرير، ومن صفحة فرعية
+  const recording = device.shell('screenrecord --time-limit 28 --bit-rate 8000000 /sdcard/motion-switch.mp4').catch(() => null);
+  await new Promise((r) => setTimeout(r, 800));
+  const switchTo = async (n) => { await page.evaluate(() => document.getElementById('sectionSwitch').click()); await new Promise((r) => setTimeout(r, 700)); await page.evaluate((x) => document.querySelector(`#secOpt-${x}`)?.click(), n); await new Promise((r) => setTimeout(r, 2200)); };
+  await switchTo('anime');
+  await switchTo('cinema');
+  await page.evaluate(() => scrollTo({ top: 900, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
+  await switchTo('manga');
+  await page.evaluate(() => document.querySelector('#bottomNav [data-arg="library"]')?.click()); await new Promise((r) => setTimeout(r, 1500));
+  await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
+  await switchTo('anime');
+  await recording;
+  // الملف يُسحب بـadb في سير العمل بعد الرحلات (apk-journeys.yml): مشغّل Playwright لأندرويد لا يسحب ملفات
+  await page.evaluate(() => document.querySelector('#bottomNav [data-arg="home"]')?.click());
+  await new Promise((r) => setTimeout(r, 1500));
+  const order = ['anime', 'cinema', 'manga'];
+  const perMotion = [];
+  for (let i = 0; i < 20; i += 1) {
+    const to = order[i % 3];
+    const stop = await page.evaluateHandle(() => window.__frames());
+    await page.evaluate(() => document.getElementById('sectionSwitch').click());
+    await new Promise((r) => setTimeout(r, 450));
+    if (i % 5 === 4) {
+      await page.evaluate((n) => document.querySelector(`#secOpt-${n}`)?.click(), order[(i + 1) % 3]);
+      await new Promise((r) => setTimeout(r, 150));
+      await page.evaluate(() => document.getElementById('sectionSwitch').click());
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    await page.evaluate((n) => document.querySelector(`#secOpt-${n}`)?.click(), to);
+    const r = await until(page, homeSettled, to, 5000);
+    perMotion.push(stats(await page.evaluate((s) => s(), stop)));
+    if (!r.ok) {
+      await page.screenshot({ path: join(OUT, `motion-switch-${i + 1}.png`) }).catch(() => {});
+      throw new Error(`التبديل ${i + 1} إلى ${to}: ${r.why}`);
+    }
+  }
+  await page.screenshot({ path: join(OUT, 'motion-after-20-switches.png') });
+  // قسم الإضافات (بلاغ المالك: لا يستجيب): يُفتح، وكل لمسة في الشاشة تصله لا الرئيسية النائمة خلفه، ثم الرجوع سليم
+  // كما يفعل المستخدم: القائمة الجانبية ثم «الإضافات»
+  await page.evaluate(() => document.querySelector('.page.active [data-act="openDrawer"], #home [data-act="openDrawer"]')?.click());
+  await page.waitForFunction(() => [...document.querySelectorAll('.drawer-item')].some((x) => x.textContent.trim().startsWith('الإضافات')), null, { timeout: 8000 });
+  await page.evaluate(() => [...document.querySelectorAll('.drawer-item')].find((x) => x.textContent.trim().startsWith('الإضافات')).click());
+  const addons = await until(page, pageSettled, null, 8000);
+  await page.screenshot({ path: join(OUT, 'motion-addons.png') }).catch(() => {});
+  if (!addons.ok) throw new Error(`الإضافات: ${addons.why}`);
+  await page.evaluate(() => document.querySelector('#bottomNav [data-arg="home"]')?.click());
+  const home = await until(page, homeSettled, order[19 % 3], 6000);
+  if (!home.ok) throw new Error(`الرجوع من الإضافات: ${home.why}`);
+  // الخمول: لا حلقة rAF تبقي الخيط الرئيسي مستيقظًا
+  await page.evaluate(() => { window.__raf = 0; const o = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (fn) => o((t) => { window.__raf += 1; fn(t); }); });
+  const raf = await page.evaluate(async () => { await new Promise((r) => setTimeout(r, 3000)); return window.__raf; });
+  if (raf > 6) throw new Error(`${raf} نداء rAF في 3 ثوانٍ من الخمول`);
+  const maxes = perMotion.map((s) => s.max).sort((a, b) => a - b);
+  return { switches: perMotion.length, longestFrameMedianMs: maxes[Math.floor(maxes.length / 2)], longestFrameWorstMs: maxes.at(-1), idleRafIn3s: raf, pixels: { ...pixelNotes } };
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));

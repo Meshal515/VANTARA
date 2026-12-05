@@ -27,6 +27,14 @@ for(const b of document.querySelectorAll('[data-icon]'))b.innerHTML=glyph(b.data
 </script></html>`;
 const playerFamilies={};
 for(const [name,file] of [['Web player','pwa/player/player.js'],['Desktop player','desktop/overlay.js']]) {
+ // The desktop player exports its real icon family, including imported glyphs and morph geometry.
+ // Import it as ESM rather than slicing module declarations into a classic VM script.
+ if(file==='desktop/overlay.js') {
+  const {ICON}=await import(pathToFileURL(path.resolve(root,'apps/web',file)).href);
+  assert.ok(ICON && Object.keys(ICON).length,'Desktop production icon family');
+  playerFamilies[name]=ICON;
+  continue;
+ }
  const source=await readFile(path.join(root,'apps/web',file),'utf8');
  const from=source.indexOf('const svg ='),last=source.indexOf('\n};',source.indexOf('const ICON =',from))+3;
  playerFamilies[name]=runInNewContext(source.slice(from,last).replace('export const ICON','const ICON')+';ICON');

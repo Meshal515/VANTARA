@@ -48,7 +48,7 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  animation: v35-fade 180ms var(--ease);
+  animation: v35-fade 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .rd-page .skeleton {
   background: linear-gradient(100deg, #0d0c12 30%, #16141d 50%, #0d0c12 70%);
@@ -121,14 +121,8 @@
   border-radius: 99px;
   border: 2.5px solid var(--surface-3);
   border-top-color: var(--accent-text);
-  animation: rd-spin 0.8s linear infinite;
+  animation: v35-spin 0.8s linear infinite;
 }
-@keyframes rd-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* ── الفصول متتالية في تمريرٍ واحد: القطعة لا تصنع صندوقًا ── */
 .v35 .rd-chapter {
   display: contents;
@@ -167,7 +161,7 @@
   border-radius: var(--r-lg);
   background: var(--surface-1);
   color: var(--text-1);
-  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), border-color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .rd-end-kicker {
   font-size: var(--fs-caption);
@@ -276,7 +270,7 @@
   background: rgba(10, 9, 14, 0.78);
   backdrop-filter: blur(20px) saturate(1.4);
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  transition: transform var(--dur) var(--ease-out), opacity var(--dur) var(--ease);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   opacity: 0;
   pointer-events: none;
 }
@@ -322,7 +316,7 @@
 .v35 .rd-titles--chapters:active,
 .v35 .rd-titles--chapters:focus,
 .v35 .rd-titles--chapters:focus-visible { background: transparent !important; box-shadow: none !important; outline: none; -webkit-tap-highlight-color: transparent; }
-.v35 .rd-titles--chapters > * { transition: opacity 0.15s ease; }
+.v35 .rd-titles--chapters > * { transition: opacity 120ms ease; }
 .v35 .rd-titles--chapters:active > * { opacity: 0.55; }
 .v35 .rd-titles--chapters:focus-visible strong { text-decoration: underline; text-underline-offset: 4px; }
 .v35 .rd-chapter-sheet { max-height: min(80vh, 740px); display: flex; flex-direction: column; }
@@ -388,7 +382,7 @@
   position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, 0.35);
-  transition: background var(--dur-fast) var(--ease);
+  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1);
   pointer-events: none;
 }
 .v35.rd--frame .rd-page--picked::after {
@@ -574,7 +568,7 @@
   font-size: var(--fs-meta);
   font-weight: 600;
   white-space: nowrap;
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .rd-seg-item[aria-checked='true'] {
   background: var(--surface-3);
@@ -607,7 +601,7 @@
 
 /* ── الترجمة العربية: الصفحة المترجمة صورة من عامل الترجمة، تبدّل الأصل ──
    لا طبقة فوق الصفحة ولا رسم على الجوال (انظر reader-translate.js) */
-.v35 .rd-page > img.rd-page--translated { transition: opacity var(--dur, 160ms) var(--ease, ease); }
+.v35 .rd-page > img.rd-page--translated { transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 
 /* «نجهّز الفصل بالعربي»: فوق الصفحات، لا يحجب الشريط */
 .v35 .rd-tl-gate {
@@ -647,8 +641,8 @@
 }
 .v35 .rd-tl-btn[aria-pressed='true'] {
   border-color: transparent;
-  background: var(--accent, #7c5cff);
-  color: #fff;
+  background: var(--accent, #f2f2f2);
+  color: var(--on-accent, #0a0a0a);
 }
 .v35 .rd-tl-btn[hidden] { display: none; }
 /* الشريط السفلي ظاهر: الزر فوقه لا تحته */
@@ -725,7 +719,7 @@
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 0 4px var(--accent-soft), 0 2px 8px rgba(0, 0, 0, 0.4);
-  transition: transform 0.15s ease;
+  transition: transform 120ms ease;
 }
 .v35 .rd-knob em {
   position: absolute;
@@ -736,13 +730,13 @@
   padding: 4px 10px;
   border-radius: 12px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #0a0a0a);
   font: 700 13px/1.2 inherit;
   font-style: normal;
   text-align: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s ease;
+  transition: opacity 120ms ease;
 }
 .v35.rd--scrubbing .rd-knob { transform: scale(1.25); }
 .v35.rd--scrubbing .rd-knob em { opacity: 1; }
@@ -750,3 +744,33 @@
 
 /* فصل محمّل على الجهاز في قائمة الفصول */
 .v35 .rd-chapter-local { display: inline-flex; color: var(--accent-text, var(--accent)); margin-inline-start: 6px; flex: none; }
+
+/* ───── القارئ بتصميم 01 المعتمد (docs/brand/reader، اعتماد المالك 3 ديسمبر) ─────
+ * الترويسة صلبة سوداء وأبيض عليها، وزر «ترجمة» واضح؛ الأوراق صلبة بلا خطوط ولا ألوان؛
+ * الأسفل بتصميمه الحالي (كبسولة ودائرة تُسحب) ولونه وحده أسود صلب (قرار المالك). السلوك كما هو. */
+.v35 .rd-top { background: #000; padding-bottom: 6px; gap: 4px; padding-inline: 10px; }
+.v35 .rd-titles strong { font-size: 17px; font-weight: 800; color: #fff; }
+.v35 .rd-titles span { font-size: 13.5px; font-weight: 700; color: #cfcfcf; }
+.v35 .rd-top .icon-btn { color: #f2f2f2; }
+.v35 .rd-tl-btn { height: 36px; padding: 0 12px; border: 0; border-radius: 12px; background: #161616; color: #f2f2f2; font-size: 14px; font-weight: 700; }
+.v35 .rd-tl-btn[aria-pressed='true'] { background: #f2f2f2; color: #0a0a0a; }
+.v35 .rd-bottom { background: #000; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+/* أوراق القارئ */
+.v35.rd .sheet-backdrop { background: rgba(0, 0, 0, .55); }
+.v35.rd .sheet { background: #0d0d0d; border-radius: 26px 26px 0 0; box-shadow: none; padding-inline: 18px; }
+.v35.rd .sheet-handle { width: 38px; background: #2e2e2e; }
+.v35.rd .sheet h3, .v35 .rd-chapter-sheet__head strong, .v35 .rd-chapter-sheet__head h3 { font-size: 22px; font-weight: 800; color: #fff; }
+.v35 .rd-chapter-sheet__head span { color: #7a7a7a; font-weight: 700; }
+.v35 .rd-chapter-choice { border-bottom: 0; border-radius: 12px; min-height: 52px; padding: 12px 10px; }
+.v35 .rd-chapter-choice.is-current { background: #171717; color: #fff; }
+.v35 .rd-chapter-choice__number { font-weight: 800; font-size: 16px; }
+.v35 .rd-chapter-choice__title { color: #9a9a9a; font-size: 13.5px; }
+.v35 .rd-chapter-choice.is-read .rd-chapter-choice__number, .v35 .rd-chapter-choice.is-read .rd-chapter-choice__title { color: #6a6a6a; }
+.v35 .rd-chapter-local { color: #bdbdbd; }
+.v35.rd .sheet-item { min-height: 56px; border-radius: 12px; color: #f2f2f2; font-size: 16px; font-weight: 700; }
+.v35.rd .sheet-item .icon { color: #f2f2f2; }
+.v35.rd .sheet-item small, .v35.rd .sheet-item .value { color: #9a9a9a; }
+@media (hover: hover) and (pointer: fine) { .v35.rd .sheet-item:hover, .v35 .rd-chapter-choice:hover { background: #151515; } }
+/* الكمبيوتر: الأوراق نافذة في الوسط بزوايا كاملة */
+@media (min-width: 1024px) { .v35.rd .sheet { border-radius: 24px; } }
+@media (min-width: 1024px) { .v35.rd .sheet-handle { display: none; } .v35.rd .sheet { padding-top: 18px; } }

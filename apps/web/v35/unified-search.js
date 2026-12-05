@@ -195,14 +195,15 @@ export function createUnifiedSearch({ el, glyph, engines, open, card, mount, deb
     paintResults();
   }
 
-  function openPage(initial = '') {
+  // focus: false من زر «بحث» في الشريط السفلي: الصفحة تفتح بلا لوحة مفاتيح حتى يلمس المستخدم الحقل (قرار المالك)
+  function openPage(initial = '', { focus = true } = {}) {
     if (suspended) resume();
     if (!page) build();
     if (!page.isConnected) mount(page);
     if (!query) paintResults(); // الرائج والسجل بآخر حالهما في كل فتح
     if (!page.classList.contains('in')) { page.classList.add('in'); layerIn(page); }
     if (initial) { input.value = initial; void search(initial); }
-    setTimeout(() => input?.focus(), 60);
+    if (focus) setTimeout(() => input?.focus(), 60);
   }
   function close() {
     if (!page?.isConnected || suspended) return false;

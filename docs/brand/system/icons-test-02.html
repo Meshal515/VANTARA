@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VANTARA — أيقونات: دفعة اختبار 02 (القائمة والبحث)</title>
+<style>
+  @font-face { font-family: 'Ref Arabic'; src: url('../../../apps/web/fonts/NotoSansArabic.var.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Ref Latin'; src: url('../../../apps/web/fonts/Inter-Latin.var.woff2') format('woff2'); font-weight: 100 900; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #ededed; font: 15px/1.6 'Ref Arabic', 'Ref Latin', sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 44px 32px 72px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 40px 0 4px; }
+  .lead, .sub { color: #9a9a9a; margin: 0 0 22px; max-width: 78ch; }
+  .opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .opt { background: #0c0c0c; border: 1px solid #222; border-radius: 16px; padding: 16px; }
+  .opt.cur { border-style: dashed; }
+  .opt h3 { margin: 0 0 2px; font-size: 15px; }
+  .opt p { margin: 0 0 12px; color: #8f8f8f; font-size: 12.5px; min-height: 40px; }
+  .big { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; color: #f2f2f2; }
+  .big svg { width: 100%; height: auto; }
+  .small { display: flex; gap: 18px; justify-content: center; align-items: center; margin-top: 12px; color: #f2f2f2; }
+  .cur .big, .cur .small { color: #6fb8ff; }
+  .bar { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; background: #141414; border-radius: 14px; padding: 10px 14px; color: #f2f2f2; }
+  .bar .brand { font: 700 12px/1 'Ref Latin'; letter-spacing: .2em; }
+  .bar .ic { display: flex; gap: 14px; }
+  .light { background: #f2f2f2; color: #111; }
+  .tag { font-size: 11px; color: #ff8a6a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>القائمة والبحث: دفعة اختبار 02</h1>
+  <p class="lead">كل بديل مشتق من الشعار. في كل بطاقة: Solid ثم Outline مكبّرين، ثم بحجم 22، ثم في هيدر داكن وفاتح. المتقطع هو الشكل في دفعة 01 للمقارنة.</p>
+
+  <h2>القائمة</h2>
+  <p class="sub">تنبيه صريح: الدرج المتناقص (أ) يقترب من رمز «الترتيب» في بعض التطبيقات. لهذا أضفت (ب) و(ج).</p>
+  <div class="opts" id="menu"></div>
+
+  <h2>البحث</h2>
+  <p class="sub">المقبض في الشائع مائل 45°. هنا يميل بزاوية الشعار θ = 32.5° عن العمود، فيبدو أكثر انتصابًا وحدّة.</p>
+  <div class="opts" id="search"></div>
+</main>
+
+<script>
+const S = (body, size, outline) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" ${outline ? 'fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"' : ''} aria-hidden="true">${body}</svg>`;
+const bars = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round"/>`;
+
+/* القائمة. الصفوف عند y = 6.5 · 12 · 17.5 (تباعد 5.5)، والحافة اليمنى ثابتة عند 19.5 (بداية السطر في العربية).
+   إزاحة θ لكل صف: 5.5 × tan(32.5°) ≈ 3.5. */
+const MENU = [
+  { id: 'cur', name: '01 (للمقارنة)', note: 'ثلاثة خطوط متساوية: الشكل العام.', d: 'M5 7h14M5 12h14M5 17h14', dO: 'M4.5 7h15M4.5 12h15M4.5 17h15' },
+  { id: 'a', name: 'أ. درج θ', note: 'نهايات الخطوط على ميل ذراع الـV نفسه: 15 ثم 11.5 ثم 8.', d: 'M5 6.5h14.5M8.5 12h11M12 17.5h7.5', dO: 'M4.5 6.5h15M8 12h11.5M11.5 17.5h8' },
+  { id: 'b', name: 'ب. فرجة V', note: 'الأوسط أقصر بـθ، فتشكّل النهايات V مُدارة كفرجة الشعار.', d: 'M5 6.5h14.5M8.5 12h11M5 17.5h14.5', dO: 'M4.5 6.5h15M8 12h11.5M4.5 17.5h15' },
+  { id: 'c', name: 'ج. خطّان', note: 'أبسط: خطان، والسفلي أقصر بإزاحة θ مضاعفة.', d: 'M5 9h14.5M10.5 15h9', dO: 'M4.5 9h15M10.5 15h9' },
+];
+
+/* البحث: العدسة عند (11.25, 10)، واتجاه المقبض u = (sin θ, cos θ) = (0.537, 0.843). */
+const SEARCH = [
+  { id: 'cur', name: '01 (للمقارنة)', note: 'مقبض 45°: الشكل العام.',
+    s: '<circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="3.25"/><path d="m15.9 15.9 3.6 3.6" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>',
+    o: '<circle cx="11" cy="11" r="6.25"/><path d="m15.6 15.6 3.9 3.9"/>' },
+  { id: 'a', name: 'أ. مقبض θ', note: 'المقبض بزاوية الشعار، أقصر وأكثر انتصابًا.',
+    s: '<circle cx="11.25" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="3.25"/><path d="M14.55 15.2 17.2 19.35" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>',
+    o: '<circle cx="11.25" cy="10" r="6.25"/><path d="m14.6 15.27 2.85 4.48"/>' },
+  { id: 'b', name: 'ب. مقبض θ نحيف الطرف', note: 'المقبض عريض عند العدسة ويضيق نحو طرفه، كذراع الشعار.',
+    s: '<circle cx="11.25" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="3.25"/><path d="M16.44 13.68 18.51 19.16A1.2 1.2 0 0 1 16.49 20.44L12.4 16.26Z" fill="currentColor" stroke="currentColor" stroke-width=".6" stroke-linejoin="round"/>',
+    o: '<circle cx="11.25" cy="10" r="6.25"/><path d="m14.6 15.27 2.85 4.48"/>' },
+  { id: 'c', name: 'ج. مقبض منفصل', note: 'فراغ حاد بين العدسة والمقبض: الالتقاء الداخلي حاد كفرجة الفك.',
+    s: '<circle cx="11.25" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="3.25"/><path d="M15.75 17.05 17.55 19.9" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>',
+    o: '<circle cx="11.25" cy="10" r="6.25"/><path d="m15.68 16.95 2.05 3.25"/>' },
+];
+
+const bell = '<path d="M6.25 10.5a5.75 5.75 0 0 1 11.5 0c0 4 1.75 5.75 1.75 5.75H4.5s1.75-1.75 1.75-5.75Z" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M9.9 18.8a2.1 2.1 0 0 0 4.2 0Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>';
+const header = (menu, search, cls = '') => `<div class="bar ${cls}"><span class="ic">${S(menu, 22)}</span><span class="brand">VANTARA</span><span class="ic">${S(search, 22)}${S(bell, 22)}</span></div>`;
+
+const curSearch = SEARCH[0].s;
+document.getElementById('menu').innerHTML = MENU.map((m) => `
+  <div class="opt ${m.id === 'cur' ? 'cur' : ''}"><h3>${m.name}</h3><p>${m.note}</p>
+    <div class="big">${S(bars(m.d, 3), 96)}${S(`<path d="${m.dO}"/>`, 96, true)}</div>
+    <div class="small">${S(bars(m.d, 3), 22)}${S(`<path d="${m.dO}"/>`, 22, true)}</div>
+    ${header(bars(m.d, 3), curSearch)}${header(bars(m.d, 3), curSearch, 'light')}
+  </div>`).join('');
+
+const curMenu = bars(MENU[0].d, 3);
+document.getElementById('search').innerHTML = SEARCH.map((m) => `
+  <div class="opt ${m.id === 'cur' ? 'cur' : ''}"><h3>${m.name}</h3><p>${m.note}</p>
+    <div class="big">${S(m.s, 96)}${S(m.o, 96, true)}</div>
+    <div class="small">${S(m.s, 22)}${S(m.o, 22, true)}</div>
+    ${header(curMenu, m.s)}${header(curMenu, m.s, 'light')}
+  </div>`).join('');
+</script>
+</body>
+</html>

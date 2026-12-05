@@ -129,6 +129,17 @@ export async function claimAccount(request: Request, env: Env, now: number): Pro
   const guard = await protection(env, userId);
   // عليه رمز: صاحبه يدخله بالرمز عبر /v1/session، ولا تأكيد من المالك يغني عنه
   if (guard) return json({ error: `${guard}_required` }, { status: 409 });
+  // المالك الوحيد لا يرجع بطلب ينتظر «المالك»: هو من يوافق، فيبقى الطلب معلّقًا للأبد. طريقه استرجاع الملكية من
+  // Cloudflare (/v1/server/recover-owner)، أو مالك آخر إن وُجد يقرر كأي طلب.
+  const owners = await env.DB.prepare(
+    `SELECT SUM(CASE WHEN user_id = ? THEN 1 ELSE 0 END) AS target, SUM(CASE WHEN user_id <> ? THEN 1 ELSE 0 END) AS others
+       FROM accounts WHERE badge = 'owner' AND lifecycle = 'ACTIVE' AND suspended_at IS NULL`,
+  )
+    .bind(userId, userId)
+    .first<{ target: number | null; others: number | null }>();
+  if (Number(owners?.target ?? 0) > 0 && Number(owners?.others ?? 0) === 0) {
+    return json({ error: 'owner_recovery_required' }, { status: 409 });
+  }
 
   await env.DB.prepare(`UPDATE account_claims SET status = 'EXPIRED' WHERE status = 'PENDING' AND expires_at <= ?`).bind(now).run();
   // طلب رجوع واحد معلّق لكل جهاز

@@ -1308,3 +1308,31 @@ describe('a local account keeps reading progress and watch positions', () => {
     expect(sync.rows('playback_positions', (r) => r.media_key === 'anime:21#ep:3')[0]).toMatchObject({ position_ms: 60_000, watched_at: at + 10 });
   });
 });
+
+// الجذر خلف تذبذب journeys.test «عضوية أنهاها المالك»: pull() أثناء سحب جارٍ كان يرجع فورًا (pullAgain فقط)،
+// فـ`await sync.pull()` لا يضمن سحبًا بدأ بعد النداء؛ الحالة التي يطلبها النداء (إنهاء العضوية، صفوف جديدة)
+// تصل بعد أن يكمل المنادي. تحت حمل CI يتداخل السحب الخلفي أكثر فيفشل الاختبار مرة من مرتين.
+it('a pull awaited while another is in flight resolves only after a pull that started after it', async () => {
+  let releaseFirst;
+  let requests = 0;
+  let changed = false; // الخادم تغيّر بعد بدء السحب الخلفي (المالك أنهى العضوية مثلًا)
+  const sync = await loadSync({ storage, fetchImpl: async (url) => {
+    if (!String(url).includes('/v1/sync')) return jsonResponse({});
+    requests += 1;
+    const answer = () => jsonResponse({ cursor: 10 + requests, more: false, changes: { library: [{ user_id: 'u1', series_ref: changed ? 'after' : 'before' }] } });
+    if (requests === 1) return new Promise((resolve) => { releaseFirst = () => resolve(answer()); });
+    return answer();
+  } });
+  const background = sync.pull();
+  await vi.waitFor(() => expect(releaseFirst).toBeTypeOf('function'));
+  changed = true;
+  let done = false;
+  const awaited = sync.pull().then(() => { done = true; });
+  await Promise.resolve(); await Promise.resolve();
+  expect(done).toBe(false); // كان يرجع هنا فورًا قبل أي سحب يرى التغيير
+  releaseFirst();
+  await background;
+  await awaited;
+  expect(requests).toBeGreaterThanOrEqual(2);
+  expect(sync.rows('library').map((r) => r.series_ref)).toContain('after');
+});

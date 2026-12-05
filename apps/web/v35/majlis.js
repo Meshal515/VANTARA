@@ -731,12 +731,21 @@ export function createMajlis(ctx) {
     host.replaceChildren(...parts);
   }
 
-  async function refreshPresence() {
+  /**
+   * كان يعيد بناء المجلس كاملًا كل 25 ثانية (كل الصور والإطارات) ولو كان التطبيق في الخلفية أو لم يتغير الحضور:
+   * تقطيع دوري وإعادة تحميل صور. الآن لا شيء في الخلفية، ولا إعادة بناء إلا إن تغيّر الحضور فعلًا.
+   */
+  let presenceKey = null;
+  async function refreshPresence({ force = false } = {}) {
+    if (!force && globalThis.document?.hidden) return;
     try {
       presence = (await ctx.presence()) ?? [];
     } catch {
       // الحضور تكميلي: المجلس يُعرض بدونه ولا يقول «خطأ»
     }
+    const key = JSON.stringify(presence);
+    if (!force && key === presenceKey) return;
+    presenceKey = key;
     render();
   }
 
@@ -745,7 +754,7 @@ export function createMajlis(ctx) {
     show(only) {
       if (only && filters().some(([k]) => k === only)) filter = only;
       render();
-      void refreshPresence();
+      void refreshPresence({ force: true });
       clearInterval(timer);
       timer = setInterval(() => void refreshPresence(), 25_000);
     },

@@ -332,21 +332,27 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
       }
       const bindings = [
         { type: 'd1', name: 'DB', id: d1Id },
+        // «نشاهد معًا» يحتاج غرفة Durable Object كما في الخادم الأصلي (wrangler.toml): بدونها يرد الخادم
+        // together_unavailable. الخطة المجانية تدعم Durable Objects المبنية على SQLite وحدها.
+        { type: 'durable_object_namespace', name: 'TOGETHER', class_name: 'TogetherRoom' },
         ...Object.entries(secrets).map(([name, text]) => ({ type: 'secret_text', name, text })),
       ];
-      const metadata = JSON.stringify({
-        main_module: 'worker.mjs',
-        compatibility_date: '2025-01-01',
-        bindings,
-      });
-      await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}`, {
+      const upload = (meta) => cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}`, {
         method: 'PUT',
         multipart: [
-          { name: 'metadata', contentType: 'application/json', value: metadata },
+          { name: 'metadata', contentType: 'application/json', value: JSON.stringify(meta) },
           { name: 'worker.mjs', filename: 'worker.mjs', contentType: 'application/javascript+module', value: scriptText },
         ],
         context: 'workers',
       });
+      const base = { main_module: 'worker.mjs', compatibility_date: '2025-01-01', bindings };
+      try {
+        await upload({ ...base, migrations: { new_tag: 'together-v1', new_sqlite_classes: ['TogetherRoom'] } });
+      } catch (err) {
+        // استئناف بعد رفع سابق طُبّق فيه الترحيل نفسه: يُرفع بلا ترحيل، والغرفة قائمة
+        if (!/migration|tag/i.test(String(err?.rawMessage ?? err?.message ?? ''))) throw err;
+        await upload(base);
+      }
       await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/subdomain`, {
         method: 'POST',
         body: JSON.stringify({ enabled: true }),
@@ -455,6 +461,13 @@ export async function runCloudflareWizard({
   onProgress({ step: 5, total: 5, label: 'تسجيل ملكية الخادم وإنشاء حسابك الأول' });
   let bootstrapPayload = null;
   if (!draft.bootstrapped) {
+    // اعتماد الجهاز لهذا الخادم تحديدًا (مفتاحه باسم الخادم): هو نفسه ما يدخل به التطبيق بعد الإنشاء
+    const ownerProof = typeof deviceProof === 'function'
+      ? await deviceProof({ serverId: draft.serverId, url: draft.workerUrl })
+      : deviceProof;
+    if (!ownerProof?.deviceId || !ownerProof?.deviceCredential) {
+      throw Object.assign(new Error('تعذّر تجهيز هوية هذا الجهاز لخادمك. أعد المحاولة.'), { code: 'bad_device_proof' });
+    }
     const isLiveFetch = fetchImpl === globalThis.fetch;
     if (isLiveFetch && typeof globalThis.VantaraDesktop?.setFirstPartyOrigin === 'function') {
       try {
@@ -492,8 +505,8 @@ export async function runCloudflareWizard({
             serverAvatar: draft.serverAvatar,
             username: draft.username,
             displayName: draft.displayName,
-            deviceId: deviceProof.deviceId,
-            deviceCredential: deviceProof.deviceCredential,
+            deviceId: ownerProof.deviceId,
+            deviceCredential: ownerProof.deviceCredential,
           }),
         }, fetchImpl);
         if (res.ok) break;
@@ -554,6 +567,108 @@ export async function runCloudflareWizard({
     server: saved.server,
     bootstrap: bootstrapPayload,
   };
+}
+
+const RECOVERY_ERRORS = {
+  not_your_server: 'هذا الخادم ليس في حساب Cloudflare المرتبط بهذا الرمز. استعمل رمز الحساب الذي أنشأت به الخادم.',
+  server_outdated: 'خادمك بنسخة أقدم من ميزة الاسترجاع. يلزم تحديث الخادم أولًا.',
+  not_bootstrapped: 'هذا الخادم بلا مالك مسجّل، فلا ملكية تُسترجع فيه.',
+};
+
+/**
+ * استرجاع ملكية خادم بمفتاح Cloudflare نفسه الذي أُنشئ به: للمالك الوحيد الذي لا يملك رمزًا، أو أضاع جهازه اعتماده
+ * (لا يرجع بطلب، فهو من يوافق على الطلبات). يضع سرًا عشوائيًا جديدًا في الخادم، يثبت به هذا الجهاز لحساب المالك
+ * (/v1/server/recover-owner)، ثم يحذف السر في كل الأحوال. الرمز لا يُحفظ.
+ */
+export async function recoverServerOwnership({ apiToken, server, deviceProof, cfClient, fetchImpl = globalThis.fetch, retryDelay }) {
+  if (typeof apiToken !== 'string' || apiToken.trim().length < 16) {
+    throw Object.assign(new Error('invalid_api_token'), { code: 'invalid_api_token' });
+  }
+  const fail = (code) => Object.assign(new Error(RECOVERY_ERRORS[code] ?? code), { code });
+  let host = '';
+  try { host = new URL(server.url).hostname; } catch { throw fail('not_your_server'); }
+  const info = await cfClient.resolveAccount(apiToken);
+  const suffix = `.${info.subdomain}.workers.dev`;
+  const workerSlug = host.endsWith(suffix) ? host.slice(0, -suffix.length) : '';
+  if (!workerSlug || workerSlug.includes('.')) throw fail('not_your_server');
+
+  const secret = randomHex(32);
+  const target = { accountId: info.accountId, workerSlug, name: 'VANTARA_BOOTSTRAP_SECRET' };
+  await cfClient.putWorkerSecret(apiToken, { ...target, value: secret });
+  try {
+    const proof = await deviceProof({ serverId: server.id, url: server.url });
+    const sleep = retryDelay ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    let res = null;
+    let body = null;
+    // السر الجديد يصل الخادم بعد ثوانٍ: 403 في البداية انتظار انتشار، لا رفض
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      res = await serverFetch(server.url, '/v1/server/recover-owner', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-vantara-bootstrap-secret': secret },
+        body: JSON.stringify({ deviceId: proof.deviceId, deviceCredential: proof.deviceCredential }),
+      }, fetchImpl);
+      body = await res.json().catch(() => null);
+      if (res.status !== 403) break;
+      if (attempt < 5) await sleep(1500 * (attempt + 1));
+    }
+    if (res.ok && body?.recovered) {
+      saveServer({ id: server.id, url: server.url, name: server.name, membershipStatus: 'ACTIVE', memberToken: body.memberToken ?? null, requestId: null, requestSecret: null });
+      return { userId: body.user?.userId ?? null };
+    }
+    if (body?.error === 'not_bootstrapped') throw fail('not_bootstrapped');
+    if (res.status === 404 || res.status === 401 || res.status === 405) throw fail('server_outdated');
+    throw fail(body?.error || `recover_${res.status}`);
+  } finally {
+    await cfClient.deleteWorkerSecret?.(apiToken, target).catch(() => {});
+  }
+}
+
+/** نافذة «استرجاع ملكية الخادم»: رمز Cloudflare ثم الاسترجاع، ثم `onRecovered({ userId })` ليدخل التطبيق الحساب. */
+export function openOwnerRecovery({ mount = document.body, server, deviceProof, cfClient = createLiveCloudflareClient(), fetchImpl = globalThis.fetch, onRecovered, onClose } = {}) {
+  const root = el('div', 'vacct vacct--in');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  const panel = el('div', 'vacct__panel');
+  const head = el('div', 'vacct__head');
+  const close = el('button', 'vacct__close', '✕');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'إغلاق');
+  head.append(el('h2', 'vacct__title', `استرجاع ملكية «${server.name}»`), close);
+  const hint = el('p', 'vacct__hint', 'أنت مالك هذا الخادم ولا يوافق على رجوعك أحد غيرك. أثبت ملكيته برمز Cloudflare API Token لحسابك الذي أنشأته به، ويعود هذا الجهاز لحسابك. لا يُحذف شيء ولا يُحفظ الرمز.');
+  const field = el('label', 'vacct__field');
+  const input = el('input', 'vacct__input');
+  input.type = 'password';
+  input.dir = 'ltr';
+  input.autocomplete = 'off';
+  input.placeholder = 'Cloudflare API Token';
+  field.append(el('span', 'vacct__label', 'رمز Cloudflare API Token'), input);
+  const errorEl = el('p', 'vacct__error');
+  const submit = el('button', 'vacct__create', 'استرجاع الملكية');
+  submit.type = 'button';
+  submit.disabled = true;
+  input.oninput = () => { submit.disabled = input.value.trim().length < 16; };
+  const dismiss = () => root.remove();
+  close.onclick = () => { dismiss(); onClose?.(); };
+  submit.onclick = async () => {
+    submit.disabled = true;
+    submit.textContent = 'نسترجع…';
+    errorEl.textContent = '';
+    try {
+      const out = await recoverServerOwnership({ apiToken: input.value.trim(), server, deviceProof, cfClient, fetchImpl });
+      input.value = '';
+      dismiss();
+      await onRecovered?.(out);
+    } catch (err) {
+      submit.disabled = false;
+      submit.textContent = 'إعادة المحاولة';
+      errorEl.textContent = err?.message || 'تعذّر الاسترجاع.';
+    }
+  };
+  panel.append(head, hint, field, errorEl, submit);
+  root.append(panel);
+  mount.append(root);
+  input.focus?.();
+  return { close: dismiss };
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -808,14 +923,13 @@ export function openCreateServerWizard({
         lastError = '';
         render();
         try {
-          const proof = await getDeviceProof();
           const result = await runCloudflareWizard({
             apiToken,
             serverName,
             serverAvatar: null,
             username: ownerSpec?.username || existingDraft?.username,
             displayName: ownerSpec?.displayName || existingDraft?.displayName,
-            deviceProof: proof,
+            deviceProof: (target) => getDeviceProof(target),
             cfClient,
             fetchImpl,
             onProgress: (info) => {

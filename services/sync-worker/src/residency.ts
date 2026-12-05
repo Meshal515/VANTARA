@@ -187,9 +187,10 @@ export async function bootstrapServer(request: Request, env: Env, now: number): 
        VALUES (?, ?, ?, ?, ?, NULL)`,
     ).bind(deviceId, ownerUserId, credentialHash, now, now),
     env.DB.prepare(
-      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
-       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL)`,
-    ).bind(deviceId, ownerUserId, memberTokenHash, ownerUserId, now),
+      // عضوية المالك مربوطة باعتماد جهازه كأي عضو: رمز العضوية وحده لا يكفي لمن يتسرّب إليه
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
+       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL, ?)`,
+    ).bind(deviceId, ownerUserId, memberTokenHash, ownerUserId, now, credentialHash),
   );
 
   try {
@@ -243,11 +244,13 @@ export async function adoptServer(
        VALUES (1, ?, 'owner_only', 1, ?, ?)`,
     ).bind(serverId, now, claims.userId),
     env.DB.prepare(
-      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
-       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL)
+      // العضوية تُربط باعتماد الجهاز الموثوق نفسه الذي أثبتته الجلسة (لا عضوية بلا اعتماد)
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
+       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL,
+         (SELECT credential_hash FROM trusted_devices WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL))
        ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash,
-         status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
-    ).bind(claims.deviceId, claims.userId, memberTokenHash, claims.userId, now),
+         status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL, credential_hash = excluded.credential_hash`,
+    ).bind(claims.deviceId, claims.userId, memberTokenHash, claims.userId, now, claims.deviceId, claims.userId),
   ];
   if (serverName) {
     statements.push(
@@ -268,6 +271,54 @@ export async function adoptServer(
     return json({ error: 'already_bootstrapped' }, { status: 409 });
   }
   return json({ adopted: true, serverId, memberToken, ownerUserId: claims.userId });
+}
+
+/**
+ * استرجاع ملكية الخادم على هذا الجهاز، لصاحب حساب Cloudflare وحده: المالك الوحيد بلا رمز، أو بجهاز أضاع اعتماده،
+ * لا يرجع بطلب (هو من يوافق على الطلبات). التطبيق يضع سرًا عشوائيًا جديدًا في VANTARA_BOOTSTRAP_SECRET بمفتاح
+ * Cloudflare (صلاحية من يملك الخادم فعليًا ويستطيع استبداله كله)، يستدعي هذا المسار، ثم يحذف السر.
+ * لا يُنشأ حساب ولا يُحذف شيء ولا يُخرج جهاز: هذا الجهاز يُعتمد لحساب المالك ويصير عضوًا باعتماده.
+ */
+export async function recoverOwner(request: Request, env: Env, now: number): Promise<Response> {
+  const expectedSecret = env.VANTARA_BOOTSTRAP_SECRET;
+  const providedSecret = request.headers.get('x-vantara-bootstrap-secret') ?? '';
+  if (!expectedSecret || expectedSecret.length < 16 || !sameConstantTime(providedSecret, expectedSecret)) {
+    return json({ error: 'bootstrap_forbidden' }, { status: 403 });
+  }
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'].trim() : '';
+  const deviceCredential = body?.['deviceCredential'];
+  if (deviceId.length < 8 || deviceId.length > 128 || !validSecret(deviceCredential)) {
+    return json({ error: 'bad_device_proof' }, { status: 400 });
+  }
+  const owner = await env.DB.prepare(
+    `SELECT b.owner_user_id AS user_id, a.username FROM server_bootstrap b
+       JOIN accounts a ON a.user_id = b.owner_user_id AND a.lifecycle IN ('ACTIVE', 'ARCHIVED')
+      WHERE b.id = 1`,
+  ).first<{ user_id: string; username: string }>();
+  if (!owner) return json({ error: 'not_bootstrapped' }, { status: 404 });
+  const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
+  const memberToken = randomHex(24);
+  const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+       VALUES (?, ?, ?, ?, ?, NULL)
+       ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
+         pin_grant_hash = NULL`,
+    ).bind(deviceId, owner.user_id, credentialHash, now, now),
+    env.DB.prepare(
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
+       VALUES (?, ?, ?, 'ACTIVE', 'owner_recovery', ?, NULL, ?)
+       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash, status = 'ACTIVE',
+         approved_by = excluded.approved_by, ended_at = NULL, credential_hash = excluded.credential_hash`,
+    ).bind(deviceId, owner.user_id, memberTokenHash, now, credentialHash),
+    env.DB.prepare(`UPDATE account_claims SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
+    env.DB.prepare(`UPDATE membership_requests SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
+    env.DB.prepare(`UPDATE accounts SET lifecycle = 'ACTIVE' WHERE user_id = ? AND lifecycle = 'ARCHIVED'`).bind(owner.user_id),
+  ]);
+  await bumpInfoRev(env);
+  return json({ recovered: true, memberToken, user: { userId: owner.user_id, username: owner.username } });
 }
 
 // ───────────────────────── 2. Prejoin & Hourly Server Snapshot (ETag) ─────────────────────────
@@ -440,14 +491,25 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
   ]);
   if (active) {
     // الجهاز المقبول نفسه (ببرهانه) أضاع رمز عضويته، مثل انقطاع بعد تسليمه مرة واحدة: رمز جديد يبطل القديم.
-    // غيره لا يستبدل عضوية قائمة بطلب جديد.
-    if (active.credential_hash && active.credential_hash === credentialHash) {
+    // عضوية قديمة بلا اعتماد محفوظ (المالك قبل ربطها عند التأسيس، وأعضاء ما قبل 0061) تُربط هنا بشرط أن يثبت
+    // الجهاز نفسه باعتماد موثوق لحساب على هذا الخادم: لا يربطها من يعرف المعرّف وحده.
+    const proven = active.credential_hash
+      ? active.credential_hash === credentialHash
+      : Boolean(await env.DB.prepare('SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND credential_hash = ? AND revoked_at IS NULL LIMIT 1')
+        .bind(deviceId, credentialHash)
+        .first<{ ok: number }>());
+    if (proven) {
       const memberToken = randomHex(24);
-      await env.DB.prepare(`UPDATE server_memberships SET member_token_hash = ? WHERE device_id = ? AND status = 'ACTIVE' AND credential_hash = ?`)
-        .bind(await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`), deviceId, credentialHash)
+      await env.DB.prepare(
+        `UPDATE server_memberships SET member_token_hash = ?, credential_hash = ?
+          WHERE device_id = ? AND status = 'ACTIVE' AND (credential_hash = ? OR credential_hash IS NULL)`,
+      )
+        .bind(await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`), credentialHash, deviceId, credentialHash)
         .run();
       return json({ status: 'APPROVED', memberToken });
     }
+    // غيره لا يستبدل عضوية قائمة بطلب جديد: من يعرف المعرّف وحده لا يأخذ عضوية غيره (identity-invariants.test.ts).
+    // مالك الخادم الذي أضاع اعتماده يرجع بإثبات ملكيته من Cloudflare (/v1/server/recover-owner).
     return json({ error: 'already_member' }, { status: 409 });
   }
   // طلب معلّق لجهاز آخر بنفس المعرّف لا يُستبدل: من يعرف المعرّف وحده لا يأخذ طلب غيره
@@ -950,10 +1012,12 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
          pin_grant_hash = NULL`,
     ).bind(deviceId, account.user_id, credentialHash, now, now),
     env.DB.prepare(
-      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
-       VALUES (?, ?, ?, 'ACTIVE', 'trust_recovery', ?, NULL)
-       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', ended_at = NULL`,
-    ).bind(deviceId, account.user_id, memberTokenHash, now),
+      // اعتماد الجهاز الجديد يحل محل أي اعتماد قديم ضائع في عضويته، وإلا رُفض في مسارات الأعضاء بعد الاسترداد
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
+       VALUES (?, ?, ?, 'ACTIVE', 'trust_recovery', ?, NULL, ?)
+       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', ended_at = NULL,
+         credential_hash = excluded.credential_hash`,
+    ).bind(deviceId, account.user_id, memberTokenHash, now, credentialHash),
     env.DB.prepare('DELETE FROM account_passwords WHERE user_id = ?').bind(account.user_id),
     env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(account.user_id),
     env.DB.prepare(

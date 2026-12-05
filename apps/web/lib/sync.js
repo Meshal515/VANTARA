@@ -186,7 +186,7 @@ function writeJson(key, value) {
  * الجهاز). لا نستعمله كـcredential؛ دوره معرفة أن التثبيت الجديد عاد إلى
  * جهاز سبق اعتماده، بينما سر الجهاز نفسه يبقى عشوائيًا ويتدوّر.
  */
-async function nativeStableDeviceId() {
+export async function nativeStableDeviceId() {
   const plugin = globalThis.Capacitor?.Plugins?.SystemUi;
   if (!plugin || typeof plugin.deviceId !== 'function') return null;
   try {
@@ -249,6 +249,14 @@ async function deviceProof(deviceIdProvider, sessionStore = null, serverId = nul
     void sessionStore.writeDevice({ deviceId, deviceCredential }).catch(() => false);
   }
   return { deviceId, deviceCredential };
+}
+
+/**
+ * برهان الجهاز لخادم بعينه من المصدر نفسه الذي يدخل به createSync (اعتماد هذا الخادم، والمعرّف المفصول لنسخة الاختبار):
+ * معالج إنشاء الخادم يسجّل المالك به، فيدخل التطبيق حسابه بعدها مباشرة بلا «طلب رجوع».
+ */
+export function deviceProofForServer(serverId, baseUrl = null) {
+  return deviceProof(nativeStableDeviceId, createSessionStore(serverId), serverId, baseUrl);
 }
 
 const AUTH_REJECTION_CODES = new Set([
@@ -350,6 +358,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   refreshOverlay();
   let pulling = false;
   let pullAgain = false;
+  /** من نادى pull() أثناء سحب جارٍ ينتظر السحب الذي يبدأ بعده، لا يرجع فارغ اليدين. */
+  let pullNext = null;
   let sessionGeneration = 0;
   let loginAttempt = 0;
   let pushing = false;
@@ -1189,7 +1199,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!token || disposed || dataOwner !== user?.userId) return;
     if (pulling) {
       pullAgain = true;
-      return;
+      // `await sync.pull()` يعني «سحبًا بدأ بعد ندائي»: كان يرجع فورًا فيكمل المنادي قبل أن يرى ما طلبه
+      // (إنهاء العضوية، صفوف الاستعادة) إن صادف سحبًا خلفيًا جاريًا
+      if (!pullNext) {
+        let resolve;
+        pullNext = { promise: new Promise((r) => { resolve = r; }), resolve };
+      }
+      return pullNext.promise;
     }
     pulling = true;
     const generation = sessionGeneration;
@@ -1294,7 +1310,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       pulling = false;
       if (pullAgain) {
         pullAgain = false;
-        queueMicrotask(() => void pull());
+        const waiting = pullNext;
+        pullNext = null;
+        queueMicrotask(() => { void pull().finally(() => waiting?.resolve()); });
       }
     }
   }
