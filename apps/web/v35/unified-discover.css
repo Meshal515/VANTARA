@@ -12,10 +12,10 @@
  * تدرّج داكن من الأسفل، والاسم في الزاوية السفلية بسطر يتسع لذيول الحروف (ج، ي، ر) فلا تُقص */
 .v35 .ud-genres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 var(--ud-g)}
 .v35 .ud-genre{position:relative;display:flex;align-items:flex-end;height:84px;padding:0 12px 10px!important;border-radius:var(--card-r,12px);overflow:hidden;isolation:isolate;
-  background:hsl(var(--h) 22% 14%)!important;text-align:start;transition:transform .15s ease}
+  background:hsl(var(--h) 22% 14%)!important;text-align:start;transition:transform 120ms ease}
 .v35 .ud-genre:active{transform:scale(.98)}
 .v35 .ud-genre-art{position:absolute;inset:0;z-index:-2}
-.v35 .ud-genre-img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block;opacity:0;transition:opacity .35s ease}
+.v35 .ud-genre-img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block;opacity:0;transition:opacity 360ms ease}
 .v35 .ud-genre-img.in{opacity:1}
 .v35 .ud-genre::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to top,rgba(8,7,12,.88) 0%,rgba(8,7,12,.45) 55%,rgba(8,7,12,.15) 100%)}
 .v35 .ud-genre-l{position:static;transform:none;display:block;font-size:16px;font-weight:800;line-height:1.5;color:#fff;padding-bottom:1px;white-space:nowrap;overflow:visible}
@@ -25,10 +25,10 @@
 
 /* فلتر النوع نصًّا بخط تحت المختار (قاعدة المالك: بلا حاويات) — نفس فلتر الرئيسية الموحدة */
 .v35 .ud-seg{display:flex;gap:26px;margin:0 var(--ud-g) 16px;padding:0;border-radius:0;background:none}
-.v35 .ud-seg button{position:relative;height:38px;padding:0!important;border-radius:0;background:none!important;font-size:15px;font-weight:700;line-height:1.6;color:var(--text-3,#8f8b9c)!important;overflow:visible;transition:color .2s ease}
+.v35 .ud-seg button{position:relative;height:38px;padding:0!important;border-radius:0;background:none!important;font-size:15px;font-weight:700;line-height:1.6;color:var(--text-3,#8f8b9c)!important;overflow:visible;transition:color 200ms ease}
 .v35 .ud-seg button.on{background:none!important;color:var(--text-1,#f2f1f5)!important}
 .v35 .ud-seg button.on::after{content:'';position:absolute;inset-inline:0;bottom:0;height:2px;border-radius:1px;background:var(--text-1,#f2f1f5)}
 .uv-page .ud-seg--page{display:flex;gap:26px;margin:10px 20px 6px;padding:0;border-radius:0;background:none}
-.uv-page .ud-seg button{position:relative;height:38px;padding:0!important;border-radius:0;background:none!important;font-size:15px;font-weight:700;line-height:1.6;color:var(--text-3,#8f8b9c)!important;overflow:visible;transition:color .2s ease}
+.uv-page .ud-seg button{position:relative;height:38px;padding:0!important;border-radius:0;background:none!important;font-size:15px;font-weight:700;line-height:1.6;color:var(--text-3,#8f8b9c)!important;overflow:visible;transition:color 200ms ease}
 .uv-page .ud-seg button.on{background:none!important;color:var(--text-1,#f2f1f5)!important}
 .uv-page .ud-seg button.on::after{content:'';position:absolute;inset-inline:0;bottom:0;height:2px;border-radius:1px;background:var(--text-1,#f2f1f5)}

@@ -104,6 +104,23 @@ describe('layer model', () => {
     expect(document.getElementById('home').classList.contains('layering')).toBe(false);
   });
 
+  it('a prepared section is transparent, not hidden, so screen readers are told to skip it until it is shown', () => {
+    const host = document.getElementById('home'), v = views();
+    const layers = createLayers({ views: v, host, current: 'manga' });
+    layers.prepare();
+    expect(v.anime.getAttribute('aria-hidden')).toBe('true');
+    expect(v.cinema.getAttribute('aria-hidden')).toBe('true');
+    expect(v.manga.hasAttribute('aria-hidden')).toBe(false);
+    layers.go('anime');
+    expect(v.anime.hasAttribute('aria-hidden')).toBe(false);
+    tick(600);
+    expect(layers.section).toBe('anime');
+    for (const id of ['manga', 'anime', 'cinema']) expect(v[id].hasAttribute('aria-hidden')).toBe(false);
+    layers.prepare();
+    layers.unprepare();
+    for (const id of ['manga', 'anime', 'cinema']) expect(v[id].hasAttribute('aria-hidden')).toBe(false);
+  });
+
   it('fixed cinema header does not leak a 440px page scroll into --layer-top', () => {
     const host = document.getElementById('home'), v = views();
     const header = document.createElement('header');
@@ -686,5 +703,18 @@ describe('split floating navigation', () => {
     expect($('.dock-sq[data-arg="cinema"]').classList.contains('current')).toBe(true);
     expect($('.dock-switch').getAttribute('aria-label')).toContain('سينما');
     expect(dock.isOpen()).toBe(false);
+  });
+});
+
+describe('approved navigation markup', () => {
+  it('has the four real routes and three colored section glyphs, in reference order', async () => {
+    const { SHELL_HTML } = await import('./markup.js');
+    const { document: doc } = parseHTML(SHELL_HTML);
+    const bar = doc.querySelector('#bottomNav');
+    expect(bar.classList.contains('brand-dock')).toBe(true);
+    expect([...bar.querySelectorAll('.nav')].map(n=>n.dataset.page)).toEqual(['home','search','library','settings']);
+    expect([...bar.querySelectorAll('.dock-opt')].map(n=>n.dataset.arg)).toEqual(['manga','anime','cinema']);
+    expect(bar.querySelectorAll('.dock-section-icon svg path').length).toBe(3);
+    expect(doc.querySelector('#drawerFooter')).not.toBeNull();
   });
 });

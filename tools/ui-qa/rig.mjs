@@ -85,7 +85,7 @@ function cinemetaFixture(url, o) {
  * @param {number} [o.imageDelay] تأخر الصور المولّدة (ms)
  */
 // QA_IMAGE_DELAY / QA_MANGA_DELAY: شبكة بطيئة (الصور والفصول تتأخر) لاختبار مسار المهلة والمحتوى المتأخر
-export async function launch({ unified = false, section = 'manga', viewport = { width: 390, height: 844 }, appearance = null, rows = {}, net = 'fixture', mangaDelay = Number(process.env.QA_MANGA_DELAY ?? 400), imageDelay = Number(process.env.QA_IMAGE_DELAY ?? 0), mobile = true, record = null, motion = null, scale = 1, rewrites = {}, init = null } = {}) {
+export async function launch({ unified = false, section = 'manga', viewport = { width: 390, height: 844 }, appearance = null, rows = {}, net = 'fixture', mangaDelay = Number(process.env.QA_MANGA_DELAY ?? 400), imageDelay = Number(process.env.QA_IMAGE_DELAY ?? 0), mobile = true, record = null, motion = null, scale = 1, rewrites = {}, init = null, syncExtra = {} } = {}) {
   const index = await readFile(path.join(WEB, 'index.html'), 'utf8');
   const css = [...index.matchAll(/href="(\/[^"]*\.css)"/g)].map((m) => m[1]);
   const fontCss = /<style>[\s\S]*?<\/style>/.exec(index)?.[0] ?? '';
@@ -133,15 +133,16 @@ export async function launch({ unified = false, section = 'manga', viewport = { 
     return route.abort();
   });
   await page.goto(origin + '/__ui');
-  await boot(page, { unified, section, rows, appearance });
+  await boot(page, { unified, section, rows, appearance, syncExtra });
   await page.waitForSelector('#home.active');
   const close = async () => { await context.close(); await browser.close(); server.close(); };
   return { page, browser, context, origin, log, close };
 }
 
 /** يركّب القشرة الحقيقية بمزامنة بديلة (يُعاد بعد reload لمحاكاة إعادة فتح التطبيق). */
-export async function boot(page, { unified = false, section = 'manga', rows = {}, appearance = null } = {}) {
-  await page.evaluate(async ({ unified, section, rows, appearance }) => {
+// syncExtra: حقول إضافية للمزامنة البديلة (مثل serverId لخادم شخصي يملكه المستخدم) لتصوير شاشات المالك
+export async function boot(page, { unified = false, section = 'manga', rows = {}, appearance = null, syncExtra = {} } = {}) {
+  await page.evaluate(async ({ unified, section, rows, appearance, syncExtra }) => {
     localStorage.setItem('vantara.experience.v1', JSON.stringify({ v: 2, unifyContent: unified }));
     localStorage.setItem('vantara.section', section);
     if (appearance) localStorage.setItem('vantara.appearance.v1', JSON.stringify({ style: {}, accent: {}, pureBlack: false, ...appearance }));
@@ -159,6 +160,8 @@ export async function boot(page, { unified = false, section = 'manga', rows = {}
       latestSnapshots: async () => ({ sources: [] }), presence: async () => [], stats: async () => ({}), insights: async () => ({}),
       topWorks: async () => [], pendingDevices: async () => [], privacyCapability: async () => ({}), authorizationHeader: null,
       refreshSession: async () => {}, attachNativeLinkBridge: () => {},
+      // دوال لا تعبر بين Node والصفحة: '__ok' دالة تنجح، و'__list' دالة تعيد قائمة فارغة
+      ...Object.fromEntries(Object.entries(syncExtra).map(([k, v]) => [k, v === '__ok' ? async () => ({ ok: true, data: {} }) : v === '__list' ? async () => [] : v])),
     };
     window.__ops = ops; window.__tables = tables; window.__emit = emit;
     const { mountV35 } = await import('/v35/shell.js');
@@ -168,7 +171,7 @@ export async function boot(page, { unified = false, section = 'manga', rows = {}
     window.__open = (kind, n = 1) => kind === 'manga' ? window.__shell.openWork(window.__manga(n))
       : kind === 'anime' ? window.__shell.openAnimeRef(`anime:${20 + n}`, { title: `Fixture Anime ${20 + n}` })
       : window.__shell.openCinemaRef(`cinema:tt09037${String(n).padStart(2, '0')}`, { title: 'Fixture', type: kind === 'movie' ? 'movie' : 'series' });
-  }, { unified, section, rows, appearance });
+  }, { unified, section, rows, appearance, syncExtra });
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -177,7 +180,7 @@ export const PAGE_OF = { manga: 'detail', anime: 'anime', series: 'cinema', movi
 /** حالة التنقل كما يراها المستخدم: صفحة واحدة نشطة، لا بقايا حركة، والشريط السفلي حيث يجب. */
 export const snap = (page) => page.evaluate(() => {
   const nav = document.getElementById('bottomNav');
-  const vis = (n) => { if (!n || n.hidden) return false; const c = getComputedStyle(n); const r = n.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && Number(c.opacity) > 0.01 && r.width > 0 && r.height > 0; };
+  const vis = (n) => { if (!n || n.hidden) return false; const c = getComputedStyle(n); const r = n.getBoundingClientRect(); return c.display !== 'none' && c.contentVisibility !== 'hidden' && c.visibility !== 'hidden' && Number(c.opacity) > 0.01 && r.width > 0 && r.height > 0; };
   return {
     active: [...document.querySelectorAll('.page.active')].map((p) => p.id),
     y: Math.round(scrollY),
@@ -196,6 +199,7 @@ export const snap = (page) => page.evaluate(() => {
 export const layers = (page) => page.evaluate(() => {
   const pts = [[0.5, 0.12], [0.5, 0.5], [0.5, 0.88], [0.1, 0.5], [0.9, 0.5]];
   const owner = (x, y) => { const n = document.elementFromPoint(innerWidth * x, innerHeight * y); return n?.closest('.page')?.id ?? (n?.closest('#bottomNav') ? 'nav' : n?.closest('.uv-page,.ud-page,.ul-page') ? 'overlay' : n?.tagName ?? null); };
-  const pages = [...document.querySelectorAll('.page')].map((p) => { const c = getComputedStyle(p); return c.display === 'none' ? null : { id: p.id, opacity: +Number(c.opacity).toFixed(3), fixed: c.position === 'fixed', active: p.classList.contains('active') }; }).filter(Boolean);
+  // صفحة نائمة (content-visibility:hidden، الرئيسية خلف صفحة عمل) لا تُرسم: ليست ظاهرة
+  const pages = [...document.querySelectorAll('.page')].map((p) => { const c = getComputedStyle(p); return c.display === 'none' || c.contentVisibility === 'hidden' ? null : { id: p.id, opacity: +Number(c.opacity).toFixed(3), fixed: c.position === 'fixed', active: p.classList.contains('active') }; }).filter(Boolean);
   return { top: pts.map(([x, y]) => owner(x, y)), pages };
 });

@@ -147,7 +147,16 @@ function phoneApp(native) {
         return await fn(sync, { backup: await import('./backup.js') });
       } finally { sync.dispose(); }
     },
-    deviceId: () => storage.getItem('vantara.device.id'),
+    /** المعرّف الذي يعرفه الخادم لهذا الجهاز: معرّف الخادم المثبّت، وإلا القديم المشترك (session-store.js: storedDeviceIdFor). */
+    deviceId: (serverId = 'srv-main') => storage.getItem(`vantara.device.id:${serverId}`) ?? storage.getItem('vantara.device.id'),
+    /**
+     * حالة جوال انضم بنسخة قبل 5 ديسمبر 2026: الانضمام أنشأ اعتمادًا خاصًا بالخادم وأرسل المعرّف القديم. النسخة الجديدة
+     * تجد الاعتماد فتُبقي المعرّف القديم (deviceIdFor: known). يُوضع الاعتماد قبل الانضمام فيسلك الانضمام طريق النسخة القديمة.
+     */
+    asOldBuild(serverId = 'srv-main') {
+      storage.setItem(`vantara.device.credential:${serverId}`, `old-build-credential-${Math.random().toString(36).slice(2)}-0000000000`);
+      return this;
+    },
   };
 }
 
@@ -245,8 +254,10 @@ describe('real journeys against the real server', () => {
     // كما على جوال المالك: التطبيقان شغّالان من قبل، وكلاهما يحمل معرّف أندرويد المشترك
     stable.storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
     debug.storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
-    const serverId = await returnToAccount(server, stable, userId);
-    await returnToAccount(server, debug, userId);
+    // انضمّا بالنسخة القديمة بالمعرّف المشترك نفسه: هذه حالة جوال المالك التي كان كل تطبيق فيها يطرد الآخر
+    const serverId = await returnToAccount(server, stable.asOldBuild(), userId);
+    await returnToAccount(server, debug.asOldBuild(), userId);
+    expect(stable.deviceId()).toBe(`android:${ANDROID_ID}`);
     expect(stable.deviceId()).not.toBe(debug.deviceId());
     const random = rng(20261204);
     const apps = [stable, debug];
@@ -257,6 +268,28 @@ describe('real journeys against the real server', () => {
     }
     expect(server.refused).toEqual([]);
   }, 120_000);
+
+  it('Stable and the test app joining fresh (5 Dec 2026) are two devices to the server, each with its own id, and never evict each other', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'two_fresh_apps');
+    const stable = phoneApp({ identifier: ANDROID_ID });
+    const debug = phoneApp({ identifier: 'fedcba9876543210', shared: ANDROID_ID });
+    stable.storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
+    debug.storage.setItem('vantara.device.id', `android:${ANDROID_ID}`);
+    const serverId = await returnToAccount(server, stable, userId);
+    await returnToAccount(server, debug, userId);
+    for (const app of [stable, debug]) expect(app.deviceId(serverId)).toMatch(/^d-[0-9a-f-]{36}$/);
+    expect(stable.deviceId(serverId)).not.toBe(debug.deviceId(serverId));
+    // الخادم يعرفهما جهازين: صفّا ثقة للحساب، لا صف واحد يتبادلانه
+    const rows = server.t.db.prepare('SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL').all(userId).map((r) => r.device_id);
+    expect(rows).toEqual(expect.arrayContaining([stable.deviceId(serverId), debug.deviceId(serverId)]));
+    const random = rng(20261205);
+    for (let step = 0; step < 60; step++) {
+      const app = random() < 0.5 ? stable : debug;
+      expect(await app.signIn(server, serverId, userId, '2468'), `step ${step}`).toBeNull();
+    }
+    expect(server.refused).toEqual([]);
+  }, 60_000);
 
   it('setting a password signs every other device out: each enters it once, then its PIN; a trusted device with its PIN resets a forgotten one', async () => {
     const server = await realServer();
@@ -371,7 +404,8 @@ describe('real journeys against the real server', () => {
     // من شاشة القفل، بإثبات جهازه وحده: يرى التغيير ويلغيه
     const undone = await owner.withApp(server, serverId, async (sync) => {
       const events = await sync.securityEvents();
-      expect(events.map((e) => e.kind)).toEqual(['pin_set']);
+      // الأحدث أولًا: تغيير الرمز، ثم دخوله الحساب لأول مرة. إلغاء واحد يُخرج الجهاز ويغلق كل ما فتحه
+      expect(events.map((e) => e.kind)).toEqual(['pin_set', 'device_added']);
       return sync.undoSecurityEvent(events[0].id);
     });
     expect(undone.ok).toBe(true);
@@ -399,7 +433,7 @@ describe('real journeys against the real server', () => {
     expect(await older.signIn(server, serverId, userId, '2468', 'newer-password-1')).toBeNull();
   });
 
-  it('a member phone whose saved member token was lost (approved on an old build) still asks to return to an account without a code', async () => {
+  it('a member phone whose saved member token was lost (approved on an old build) still sees the accounts and opens one without a code', async () => {
     const server = await realServer();
     const created = await createAccount(server.t.env, Date.now(), { username: 'no_code_member', displayName: 'بلا رمز' });
     const noCode = created.account.userId;
@@ -413,11 +447,11 @@ describe('real journeys against the real server', () => {
     phone.storage.setItem('vantara.servers.v1', JSON.stringify(list));
     const out = await phone.withApp(server, saved.id, async (sync) => {
       const accounts = await sync.memberAccounts();
-      const claim = await sync.claimAccount(noCode);
-      return { listed: accounts.accounts.map((a) => a.userId ?? a.user_id), claim };
+      const user = await sync.signIn(noCode);
+      return { listed: accounts.accounts.map((a) => a.userId ?? a.user_id), userId: user?.userId };
     });
     expect(out.listed).toContain(noCode);
-    expect(out.claim.status).toBe('PENDING');
+    expect(out.userId).toBe(noCode);
     expect(JSON.parse(phone.storage.getItem('vantara.servers.v1'))[0].memberToken).toBeTruthy();
     expect(server.refused).toEqual([]);
   });
@@ -429,42 +463,34 @@ describe('real journeys against the real server', () => {
     const noPin = created.account.userId;
     const phone = phoneApp({ identifier: ANDROID_ID });
     phone.storage.setItem('vantara.device.id', 'android:' + ANDROID_ID);
-    const serverId = await returnToAccount(server, phone, ownerId);
+    const serverId = await returnToAccount(server, phone.asOldBuild(), ownerId);
     expect(phone.deviceId()).toBe('android:' + ANDROID_ID);
     server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
       .run(phone.deviceId(), noPin, 'old-shared-credential-hash', 1, 1);
     await phone.withApp(server, serverId, async (sync) => {
       // قاعدة المالك (4 ديسمبر): حساب بلا رمز وثق به هذا الجهاز من قبل يدخله بلا موافقة جديدة
       await expect(sync.signIn(noPin)).resolves.toMatchObject({ userId: noPin });
-      // وطلب الرجوع نفسه يصل من جوال أندرويد (رأس العضوية بمعرّف فيه «:»)
-      const claim = await sync.claimAccount(noPin).catch((e) => ({ error: e?.code }));
-      expect(claim.status ?? claim.error).toBeTruthy();
-      const approved = await server.api('POST', '/v1/membership/claims/decide', { claimId: claim.claimId, decision: 'approve' }, server.ownerAuth);
-      expect(approved.status).toBe(200);
-      expect(await sync.claimStatus(claim.claimId)).toMatchObject({ status: 'APPROVED', userId: noPin });
-      await sync.signIn(noPin);
       expect(sync.user?.userId).toBe(noPin);
     });
     expect(server.refused).toEqual([]);
   });
 
-  it('the owner phone as it is now: signed in to its own account, other accounts trusted only by the old shared credential; entering a no-code account sends a return request', async () => {
+  it('the owner phone as it is now: signed in to its own account, other accounts trusted only by the old shared credential; a no-code account opens directly', async () => {
     const server = await realServer();
     const ownerId = await memberAccount(server, 'phone_owner');
     const created = await createAccount(server.t.env, Date.now(), { username: 'mansour_like', displayName: 'بلا رمز' });
     const noCode = created.account.userId;
     const phone = phoneApp('android-owner-phone-01');
-    const serverId = await returnToAccount(server, phone, ownerId);
+    const serverId = await returnToAccount(server, phone.asOldBuild(), ownerId);
     // الثقة القديمة المشتركة: الجهاز موثوق للحساب الآخر باعتماد قديم لم يعد معه
     server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
       .run(phone.deviceId(), noCode, 'old-shared-credential-hash', 1, 1);
     if (process.env.UNBOOTSTRAPPED) server.t.db.prepare('DELETE FROM server_bootstrap').run(); // مثل خادم المالك الحقيقي
     const result = await phone.withApp(server, serverId, async (sync) => {
       const signInError = await sync.signIn(noCode).then(() => null, (e) => e?.code ?? e?.message);
-      const claim = await sync.claimAccount(noCode).then((c) => c, (e) => ({ error: e?.code ?? e?.message, status: e?.status }));
-      return { signInError, claim };
+      return { signInError };
     });
-    // ثقته القديمة تنتقل إلى اعتماده الحالي بعضويته (قاعدة المالك): يدخل بلا طلب رجوع
+    // ثقته القديمة تنتقل إلى اعتماده الحالي بعضويته: يدخل مباشرة
     expect(result.signInError).toBeNull();
     expect(server.refused).toEqual([]);
   });
@@ -477,7 +503,7 @@ describe('real journeys against the real server', () => {
       const noCode = (await createAccount(server.t.env, Date.now(), { username: `free_${native.slice(-4)}`, displayName: 'بلا رمز' })).account.userId;
       const phone = phoneApp(native);
       phone.storage.setItem('vantara.device.id', `android:${native}`); // التطبيق حسب معرّفه الأصلي عند الإقلاع قبل الانضمام
-      const serverId = await returnToAccount(server, phone, ownerId);
+      const serverId = await returnToAccount(server, phone.asOldBuild(), ownerId);
       // ثقة الاعتماد المشترك القديم لحسابين آخرين على الجهاز نفسه، والتطبيق تقاعد ذلك الاعتماد
       for (const userId of [pinId, noCode]) {
         server.t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)')
@@ -501,13 +527,10 @@ describe('real journeys against the real server', () => {
       expect(await phone.signIn(server, serverId, pinId, '2468')).toBeNull();
     });
 
-    it('a revoked old trust is not carried: that account still needs its owner', async () => {
+    it('a revoked old trust is not carried: a device put out of a no-code account stays out', async () => {
       const { server, serverId, phone, noCode } = await ownerPhone('b2f0c0ffee000003');
       server.t.db.prepare('UPDATE trusted_devices SET revoked_at = ? WHERE device_id = ? AND user_id = ?').run(Date.now(), phone.deviceId(), noCode);
-      expect(await phone.signIn(server, serverId, noCode)).toBe('claim_required');
-      // ورسالة الرجوع تصل الخادم من جوال أندرويد (رأس العضوية بمعرّف فيه «:»)
-      const claim = await phone.withApp(server, serverId, (sync) => sync.claimAccount(noCode));
-      expect(claim.status).toBe('PENDING');
+      expect(await phone.signIn(server, serverId, noCode)).toBe('device_revoked');
     });
 
     it('another phone with the same old trust rows but no membership gets nothing', async () => {

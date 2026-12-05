@@ -125,15 +125,20 @@ const STYLE_SETS = { manga: MANGA_WORK_STYLES, anime: WORK_STYLES, cinema: CINEM
 /** أنماط صفحة العمل المتاحة لقسم (الأنمي لأي قسم غير معروف، كما كان). */
 export const stylesOf = (section) => STYLE_SETS[section] ?? WORK_STYLES;
 
-/** لون علامة VANTARA الافتراضي: البنفسجي، مستقل عن ألوان الأقسام. */
-export const BRAND_DEFAULT = '#8f5cff';
+/**
+ * لون VANTARA الافتراضي: أبيض (قرار المالك، 4 ديسمبر 2026: «اقضِ على البنفسجي والأزرق والأحمر، التطبيق أبيض وأسود،
+ * هذي ماركته»). ألوان الأقسام تبقى اختيارًا في المظهر لمن يريدها، لا افتراضًا.
+ */
+export const BRAND_DEFAULT = '#f2f2f2';
 
-/** ألوان هادئة غير فاقعة؛ أولها ألوان الأقسام الثلاثة ثم الأبيض. */
+/**
+ * ألوان هادئة غير فاقعة؛ أولها ألوان الأقسام الثلاثة. الأبيض هو الأساسي نفسه (BRAND_DEFAULT) فلا يتكرر هنا، والأسماء
+ * أسماء ألوان فقط بلا قسم (قرار المالك، 4 ديسمبر 2026). من اختار «أبيض» سابقًا يرجع للأساسي الأبيض.
+ */
 export const ACCENTS = Object.freeze([
-  { id: 'manga', name: 'بنفسجي المانجا', hex: '#8f5cff' },
-  { id: 'anime', name: 'أزرق الأنمي', hex: '#3b82f6' },
-  { id: 'cinema', name: 'أحمر السينما', hex: '#c1121f' },
-  { id: 'white', name: 'أبيض', hex: '#e6e6ec' },
+  { id: 'manga', name: 'بنفسجي', hex: '#8f5cff' },
+  { id: 'anime', name: 'أزرق', hex: '#3b82f6' },
+  { id: 'cinema', name: 'أحمر', hex: '#c1121f' },
   { id: 'silver', name: 'فضي', hex: '#98a1b3' },
   { id: 'gold', name: 'ذهبي', hex: '#c9a227' },
   { id: 'amber', name: 'عنبري', hex: '#d38a1c' },
@@ -255,7 +260,33 @@ export function accentOf(section, a = readAppearance()) {
   return ACCENTS.find((c) => c.id === id)?.hex ?? null;
 }
 
-const VARS = ['--brand', '--on-accent', '--accent', '--accent-press', '--accent-text', '--accent-soft', '--accent-line', 'accent-color', 'caret-color', '--bg', '--bg-raised', '--surface-1', '--surface-2', '--surface-3', '--line', '--line-strong'];
+// Navigation identity is independent of the content palette; explicit user accents win.
+export function sectionNavColor(section, a = readAppearance()) {
+  return accentOf(section, a) ?? BRAND_DEFAULT;
+}
+
+// The shell is OLED unless the user explicitly saved false. Keep the legacy content palette intact.
+export function shellOLED(storage = globalThis.localStorage) {
+  try { return JSON.parse(readPreference(KEY, storage) ?? 'null')?.pureBlack !== false; }
+  catch { return true; }
+}
+
+export function applyShellAppearance(nodes, pureBlack = shellOLED()) {
+  const vars = {
+    '--brand': '#ffffff', '--accent': '#ffffff', '--on-accent': '#0a0a0a',
+    '--accent-press': '#d4d4d4', '--accent-text': '#f2f2f2',
+    '--accent-soft': 'rgba(255,255,255,.10)', '--accent-line': 'rgba(255,255,255,.30)',
+    'accent-color': '#ffffff', 'caret-color': '#ffffff',
+    '--bg': pureBlack ? '#000000' : '#101010', '--bg-raised': pureBlack ? '#0a0a0a' : '#161616',
+    '--surface-1': '#181818', '--surface-2': '#222222', '--surface-3': '#2b2b2b',
+    '--line': 'rgba(255,255,255,.065)', '--line-strong': 'rgba(255,255,255,.12)',
+    '--text-1': '#f3f3f3', '--text-2': '#b8b8b8', '--text-3': '#858585', '--text-4': '#646464',
+  };
+  for (const node of nodes) if (node?.style) for (const [k,v] of Object.entries(vars)) node.style.setProperty(k,v);
+  return vars['--bg'];
+}
+
+const VARS = ['--brand', '--on-accent', '--accent', '--accent-press', '--accent-text', '--accent-soft', '--accent-line', 'accent-color', 'caret-color', '--bg', '--bg-raised', '--surface-1', '--surface-2', '--surface-3', '--line', '--line-strong', '--text-2', '--text-3', '--text-4'];
 
 /** نسبة تباين WCAG بين لونين hex. */
 function luminance(hex) {
@@ -285,6 +316,12 @@ export function onAccent(hex) {
  * الأقسام المصمّمة؛ و«أسود صافي» يجعل الخلفية والأسطح الأولى سوداء تمامًا (شاشات OLED).
  * @returns {Record<string, string>}
  */
+/** أسطح ونصوص VANTARA المحايدة: أسود صافٍ ورماديات بلا صبغة. */
+export const NEUTRAL = Object.freeze({
+  '--bg': '#000', '--bg-raised': '#0a0a0a', '--surface-1': '#0f0f0f', '--surface-2': '#161616', '--surface-3': '#1f1f1f',
+  '--line': 'transparent', '--line-strong': '#1c1c1c', '--text-2': '#bdbdbd', '--text-3': '#8a8a8a', '--text-4': '#5e5e5e',
+});
+
 export function paletteVars(hex, { pureBlack = false } = {}) {
   const out = {};
   if (hex) {
@@ -296,13 +333,8 @@ export function paletteVars(hex, { pureBlack = false } = {}) {
     out['--accent-line'] = `color-mix(in srgb, ${hex} 42%, transparent)`;
     out['accent-color'] = hex;
     out['caret-color'] = `color-mix(in srgb, ${hex} 62%, #fff)`;
-    out['--bg'] = `color-mix(in srgb, ${hex} 4%, #050508)`;
-    out['--bg-raised'] = `color-mix(in srgb, ${hex} 5%, #08080c)`;
-    out['--surface-1'] = `color-mix(in srgb, ${hex} 6%, #0c0c11)`;
-    out['--surface-2'] = `color-mix(in srgb, ${hex} 7%, #131319)`;
-    out['--surface-3'] = `color-mix(in srgb, ${hex} 8%, #1b1b23)`;
-    out['--line'] = `color-mix(in srgb, ${hex} 10%, rgba(255, 255, 255, 0.06))`;
-    out['--line-strong'] = `color-mix(in srgb, ${hex} 16%, rgba(255, 255, 255, 0.12))`;
+    // الأسطح والنصوص محايدة سوداء لا يصبغها لون القسم، والخطوط الفاصلة مشالة (قرار المالك)
+    Object.assign(out, NEUTRAL);
   }
   if (pureBlack) {
     out['--bg'] = '#000';
@@ -323,13 +355,22 @@ export function applyAppearance(section, nodes, a = readAppearance()) {
   const vars = SECTIONS.includes(section) || section === 'unified' ? paletteVars(hex, { pureBlack: a.pureBlack }) : {};
   // علامة VANTARA تبقى على اللون الأساسي.
   vars['--brand'] = BRAND_DEFAULT;
+  const sig = JSON.stringify(vars);
   for (const node of nodes) {
     if (!node?.style) continue;
-    for (const k of VARS) node.style.removeProperty(k);
-    for (const [k, v] of Object.entries(vars)) node.style.setProperty(k, v);
+    // M01 (نظام الحركة): هذه خصائص موروثة على حاويات كبيرة (الجذر والأقسام). مسحها ثم كتابتها بالقيم نفسها
+    // في كل تبديل قسم كان يعيد حساب أسلوب كل عنصر تحتها (1961 عنصرًا، ~80ms بمعالج ×4) وألوان كل قسم لم تتغير.
+    // الألوان نفسها على العقدة نفسها: لا كتابة؛ وإلا يُكتب ما اختلف وحده.
+    const read = (k) => node.style.getPropertyValue?.(k) ?? '';
+    if (applied.get(node) === sig && read('--brand') === vars['--brand']) continue;
+    for (const k of VARS) if (!(k in vars)) node.style.removeProperty(k);
+    for (const [k, v] of Object.entries(vars)) if (read(k) !== v) node.style.setProperty(k, v);
+    applied.set(node, sig);
   }
   return a.pureBlack ? '#000000' : null;
 }
+/** آخر ألوان كُتبت على كل عقدة (applyAppearance). */
+const applied = new WeakMap();
 
 /**
  * الأوراق والنوافذ تُفتح بنغمة قسم ثابتة (`data-tone="anime"` في ورقة السيرفرات مثلًا) وقاعدتها في CSS

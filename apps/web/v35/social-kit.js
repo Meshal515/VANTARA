@@ -4,7 +4,7 @@
  * صلاحية المالك تأتي من الخادم (`accounts.badge`) دون عرض شارة في الأسماء.
  */
 
-import { gsap } from '../vendor/gsap.esm.js';
+import { cancel, run, DUR, EASE, SHIFT, reduced as motionReduced } from './motion-system.js';
 
 export const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -19,9 +19,46 @@ export const parse = (text, fallback) => {
     return fallback;
   }
 };
-const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-/** GSAP ما لم يطلب النظام تقليل الحركة؛ `null` = الحالة النهائية فورًا. */
-export const motion = () => (reduced() ? null : gsap);
+/**
+ * حركة الاجتماع عبر نظام الحركة المركزي (motion-system.js) بلا GSAP. نفس الأسماء التي تستدعيها الشاشات
+ * (fromTo / to / timeline / killTweensOf)، والمدد والمنحنيات من النظام لا من الشاشة: صعود الدخول، ضغط الزر،
+ * تبديل الرمز، وانزلاق المؤشر. `null` = الحالة النهائية فورًا (تقليل الحركة).
+ */
+const list = (t) => (t == null ? [] : (typeof t.length === 'number' && !t.tagName ? [...t] : [t])).filter(Boolean);
+const compat = Object.freeze({
+  fromTo(targets, from) {
+    const y = Number(from?.y) || SHIFT.reveal;
+    list(targets).slice(0, 40).forEach((el, i) => run(el, [{ transform: `translate3d(0, ${y}px, 0)` }, { transform: 'none' }],
+      { duration: DUR.enter, easing: EASE.enter, delay: Math.min(i, SHIFT.staggerMax) * SHIFT.stagger, fill: 'backwards' }));
+    return compat;
+  },
+  to(targets, vars = {}) {
+    for (const el of list(targets)) {
+      if (vars.x !== undefined || vars.width !== undefined) {
+        // المؤشر: العرض يُكتب فورًا والانتقال بـtransform وحده (لا حركة على width)
+        if (vars.width !== undefined) el.style.width = `${vars.width}px`;
+        const x = vars.x ?? 0;
+        run(el, [{}, { transform: `translateX(${x}px)` }], { duration: DUR.enter, easing: EASE.enter, fill: 'forwards', onDone: () => { el.style.transform = `translateX(${x}px)`; } });
+      } else if (vars.scale !== undefined) {
+        const s = Number(vars.scale);
+        run(el, [{}, { transform: s === 1 ? 'none' : `scale(${s})` }], { duration: s < 1 ? DUR.tap : DUR.small, easing: s < 1 ? EASE.exit : EASE.spring, fill: s === 1 ? 'none' : 'forwards', onDone: vars.onComplete });
+      } else vars.onComplete?.();
+    }
+    return compat;
+  },
+  /** تسلسل: تصغير ← (onComplete) ← رجوع. */
+  timeline() {
+    const steps = [];
+    const chain = {
+      to(el, vars) { steps.push([el, vars]); if (steps.length === 1) queueMicrotask(next); return chain; },
+    };
+    const next = () => { const step = steps.shift(); if (!step) return; const [el, vars] = step; compat.to(el, { ...vars, onComplete: () => { vars.onComplete?.(); next(); } }); };
+    return chain;
+  },
+  killTweensOf(targets) { for (const el of list(targets)) cancel(el); return compat; },
+  set() { return compat; },
+});
+export const motion = () => (motionReduced() ? null : compat);
 
 /** الأشخاص من المرآة: الاسم، الصورة، وصلاحية المالك. */
 export function people(sync) {

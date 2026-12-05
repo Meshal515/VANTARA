@@ -46,6 +46,15 @@ execFileSync(
   { stdio: 'inherit', cwd: ROOT },
 );
 
+// 3) نسخة الحزمة: بصمة الكود والهجرات معًا. التطبيق يقارنها بما يرد به /health ليعرف أن الخادم الشخصي يحتاج تحديثًا
+const { createHash } = await import('node:crypto');
+const version = createHash('sha256')
+  .update(fs.readFileSync(path.join(OUT_DIR, 'worker.mjs')))
+  .update(fs.readFileSync(path.join(OUT_DIR, 'migrations.sql')))
+  .digest('hex')
+  .slice(0, 16);
+fs.writeFileSync(path.join(OUT_DIR, 'version.json'), `${JSON.stringify({ version, migrations: sqlFiles })}\n`, 'utf8');
+
 const workerSize = fs.statSync(path.join(OUT_DIR, 'worker.mjs')).size;
 const sqlSize = fs.statSync(path.join(OUT_DIR, 'migrations.sql')).size;
 console.log(`Built server bundle: worker.mjs (${Math.round(workerSize / 1024)} KB), migrations.sql (${Math.round(sqlSize / 1024)} KB, ${sqlFiles.length} files)`);

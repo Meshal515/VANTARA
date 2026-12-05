@@ -42,7 +42,7 @@ function dispatchUpgradeRequired(body) {
 }
 import { PROJECTIONS, projectQueue } from './optimistic.js';
 import { getSavedServer, updateServerSnapshot } from './residency.js';
-import { DEVICE_CREDENTIAL_KEY, SESSION_RECORD_KEY, abandonRotation, siblingSafeDeviceId, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
+import { DEVICE_CREDENTIAL_KEY, SESSION_RECORD_KEY, abandonRotation, deviceIdFor, deviceIdKeyFor, storedDeviceIdFor, siblingSafeDeviceId, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
 import { createSyncSession } from './sync/session.js';
 import { createSyncWrite } from './sync/write.js';
 import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
@@ -186,7 +186,7 @@ function writeJson(key, value) {
  * الجهاز). لا نستعمله كـcredential؛ دوره معرفة أن التثبيت الجديد عاد إلى
  * جهاز سبق اعتماده، بينما سر الجهاز نفسه يبقى عشوائيًا ويتدوّر.
  */
-async function nativeStableDeviceId() {
+export async function nativeStableDeviceId() {
   const plugin = globalThis.Capacitor?.Plugins?.SystemUi;
   if (!plugin || typeof plugin.deviceId !== 'function') return null;
   try {
@@ -205,34 +205,31 @@ async function nativeStableDeviceId() {
  */
 async function deviceProof(deviceIdProvider, sessionStore = null, serverId = null, baseUrl = null) {
   const credentialKey = deviceCredentialKeyFor(serverId);
-  let deviceId = localStorage.getItem(DEVICE_ID_KEY);
+  let deviceId = localStorage.getItem(deviceIdKeyFor(serverId));
   let deviceCredential = credentialFor(serverId, baseUrl);
-  if ((!deviceId || !deviceCredential) && sessionStore?.readDevice) {
+  if (!deviceCredential && sessionStore?.readDevice) {
     const backedUp = await sessionStore.readDevice().catch(() => null);
-    if (backedUp) {
-      if (!deviceId) {
+    if (backedUp?.deviceCredential) {
+      deviceCredential = backedUp.deviceCredential;
+      try { localStorage.setItem(credentialKey, deviceCredential); } catch {}
+      if (!deviceId && backedUp.deviceId) {
         deviceId = backedUp.deviceId;
-        try { localStorage.setItem(DEVICE_ID_KEY, deviceId); } catch {}
-      }
-      if (!deviceCredential) {
-        deviceCredential = backedUp.deviceCredential;
-        try { localStorage.setItem(credentialKey, deviceCredential); } catch {}
+        try { localStorage.setItem(deviceIdKeyFor(serverId), deviceId); } catch {}
       }
     }
   }
-  // نسخة الاختبار على جوال فيه Stable: معرّفها الخاص لا المشترك (session-store.js)
-  if (deviceId) {
-    const separated = await siblingSafeDeviceId(deviceId);
-    if (separated !== deviceId) { deviceId = separated; if (sessionStore) sessionStore._deviceBackedUp = false; }
+  if (!deviceId) {
+    deviceId = await deviceIdFor(serverId, {
+      known: Boolean(deviceCredential),
+      legacyId: async () => localStorage.getItem(DEVICE_ID_KEY)
+        || (await sessionStore?.readDevice?.().catch(() => null))?.deviceId
+        || (await deviceIdProvider())
+        || null,
+    });
+    if (sessionStore) sessionStore._deviceBackedUp = false;
   }
   let created = false;
   let storageError = null;
-  if (!deviceId) {
-    deviceId = await deviceIdProvider();
-    if (!deviceId) deviceId = crypto.randomUUID();
-    try { localStorage.setItem(DEVICE_ID_KEY, deviceId); } catch (err) { storageError = err; }
-    created = true;
-  }
   if (!deviceCredential) {
     deviceCredential = newDeviceCredential();
     try { localStorage.setItem(credentialKey, deviceCredential); } catch (err) { storageError = err; }
@@ -249,6 +246,14 @@ async function deviceProof(deviceIdProvider, sessionStore = null, serverId = nul
     void sessionStore.writeDevice({ deviceId, deviceCredential }).catch(() => false);
   }
   return { deviceId, deviceCredential };
+}
+
+/**
+ * برهان الجهاز لخادم بعينه من المصدر نفسه الذي يدخل به createSync (اعتماد هذا الخادم، والمعرّف المفصول لنسخة الاختبار):
+ * معالج إنشاء الخادم يسجّل المالك به، فيدخل التطبيق حسابه بعدها مباشرة بلا «طلب رجوع».
+ */
+export function deviceProofForServer(serverId, baseUrl = null) {
+  return deviceProof(nativeStableDeviceId, createSessionStore(serverId), serverId, baseUrl);
 }
 
 const AUTH_REJECTION_CODES = new Set([
@@ -350,6 +355,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   refreshOverlay();
   let pulling = false;
   let pullAgain = false;
+  /** من نادى pull() أثناء سحب جارٍ ينتظر السحب الذي يبدأ بعده، لا يرجع فارغ اليدين. */
+  let pullNext = null;
   let sessionGeneration = 0;
   let loginAttempt = 0;
   let pushing = false;
@@ -635,7 +642,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   async function ensureCredentialMigrated(signal) {
     if (localMode || !baseUrl) return;
     const origin = originOf(baseUrl);
-    const deviceId = await siblingSafeDeviceId(localStorage.getItem(DEVICE_ID_KEY));
+    const deviceId = await siblingSafeDeviceId(storedDeviceIdFor(serverId));
     if (!deviceId) return;
     const plan = beginRotation(origin);
     if (!plan) return;
@@ -1033,7 +1040,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   function rosterHeaders() {
     if (token) return { authorization: `Bearer ${token}` };
     const member = serverId ? getSavedServer(serverId) : null;
-    const deviceId = localStorage.getItem(DEVICE_ID_KEY);
+    const deviceId = storedDeviceIdFor(serverId);
     return member?.memberToken && deviceId ? { 'x-vantara-server-member': `${deviceId}:${member.memberToken}` } : {};
   }
 
@@ -1189,7 +1196,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!token || disposed || dataOwner !== user?.userId) return;
     if (pulling) {
       pullAgain = true;
-      return;
+      // `await sync.pull()` يعني «سحبًا بدأ بعد ندائي»: كان يرجع فورًا فيكمل المنادي قبل أن يرى ما طلبه
+      // (إنهاء العضوية، صفوف الاستعادة) إن صادف سحبًا خلفيًا جاريًا
+      if (!pullNext) {
+        let resolve;
+        pullNext = { promise: new Promise((r) => { resolve = r; }), resolve };
+      }
+      return pullNext.promise;
     }
     pulling = true;
     const generation = sessionGeneration;
@@ -1294,7 +1307,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       pulling = false;
       if (pullAgain) {
         pullAgain = false;
-        queueMicrotask(() => void pull());
+        const waiting = pullNext;
+        pullNext = null;
+        queueMicrotask(() => { void pull().finally(() => waiting?.resolve()); });
       }
     }
   }
@@ -1894,29 +1909,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     }
   }
 
-  /** حساب بلا كلمة سر ولا PIN: طلب رجوع ينتظر تأكيد المالك. */
-  async function claimAccount(targetUserId) {
-    return memberCall('/v1/membership/claim', { method: 'POST', body: { userId: targetUserId } });
-  }
-
-  async function claimStatus(claimId) {
-    return memberCall(`/v1/membership/claim?claimId=${encodeURIComponent(claimId)}`);
-  }
-
-  async function pendingAccountClaims() {
-    if (localMode || !token) return [];
-    try {
-      const out = await request('/v1/membership/claims');
-      return Array.isArray(out?.claims) ? out.claims : [];
-    } catch {
-      return [];
-    }
-  }
-
-  async function decideAccountClaim(claimId, decision) {
-    return accountCall('/v1/membership/claims/decide', { claimId, decision });
-  }
-
   /** بلا userId: صاحب الجلسة يؤرشف حسابه. بمعرّف: المالك لحساب خامل 30 يومًا. */
   async function archiveAccount(targetUserId = null) {
     return accountCall('/v1/accounts/archive', targetUserId ? { userId: targetUserId } : {});
@@ -2210,10 +2202,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     decideMembershipRequest,
     memberAccounts,
     createMemberAccount,
-    claimAccount,
-    claimStatus,
-    pendingAccountClaims,
-    decideAccountClaim,
     archiveAccount,
     endMemberMembership,
     updateServerMeta,

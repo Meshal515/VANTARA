@@ -117,19 +117,20 @@ async function seedVerifierAccount(userId = USER_ID, username = USERNAME, displa
   );
 }
 
+/**
+ * يعتمد جهاز التحقق لحساب التحقق مباشرة في D1 (المتحقق يملك D1 أصلًا). كان يمر بـ/v1/device/pair، وأُغلق
+ * (5 ديسمبر 2026: يعتمد جهازًا بلا قبول مالك الخادم). الشكل المرجَع نفسه لبقية الفحوص.
+ */
 async function pairVerifierDevice(deviceId, deviceCredential, userId = USER_ID) {
-  const token = randomSecret('pair');
   const now = Date.now();
   await d1Query(
-    `INSERT INTO pairing_tokens
-       (token_hash, user_id, expires_at, consumed_at, created_at)
-     VALUES (?, ?, ?, NULL, ?)`,
-    [pairingHash(token), userId, now + 5 * 60_000, now],
+    `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+     VALUES (?, ?, ?, ?, ?, NULL)
+     ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash,
+       last_used_at = excluded.last_used_at, revoked_at = NULL, pin_grant_hash = NULL`,
+    [deviceId, userId, pairingHash(deviceCredential), now, now],
   );
-  return call('/v1/device/pair', {
-    method: 'POST',
-    body: { deviceId, deviceCredential, pairingToken: token },
-  });
+  return { status: 200, json: { paired: true } };
 }
 
 async function cleanup() {

@@ -648,6 +648,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
   /* ───── الصفحات الفرعية: فوق الشاشة، بلا الشريط العلوي ───── */
   function openSub(kind) {
     st.sub = kind;
+    st.updAsked = false; // كل فتح لصفحة التحديثات يجلب الأحدث مرة
     overlay?.remove();
     suspended = false;
     overlay = el('div', 'uv-page'); overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
@@ -739,6 +740,15 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
         const grid = el('div', 'uv-grid');
         updates(st.subTab).forEach((u) => grid.append(u.node()));
         body.append(grid);
+        // «الكل» يجلب أحدث تحديثات الأنمي والسينما عند فتحه كما يفعل لسان كل قسم، ويُعاد رسمه حين تصل: كان يعرض لقطة
+        // من آخر رسم للرئيسية، فإن فشلت أو سبقت جاهزية الخادم بقي الأنمي غائبًا (بلاغ المالك)
+        if (data.refreshUpdates && !st.updAsked) {
+          st.updAsked = true;
+          const shown = grid.childElementCount;
+          void Promise.resolve(data.refreshUpdates()).then(() => {
+            if (st.sub === 'updates' && st.subTab === 'all' && updates('all').length !== shown) paintSub();
+          }).catch(() => {});
+        }
         // «الكل» أحدث ما في الأقسام معًا؛ الأقدم من لسان كل قسم
         if (data.timeline && grid.childElementCount) {
           const older = el('div', 'uv-older');

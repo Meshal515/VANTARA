@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VANTARA — الخط: دفعة اختبار 01</title>
+<style>
+  @font-face { font-family: 'Ref Arabic'; src: url('../../../apps/web/fonts/NotoSansArabic.var.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Ref Latin'; src: url('../../../apps/web/fonts/Inter-Latin.var.woff2') format('woff2'); font-weight: 100 900; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #ededed; font: 15px/1.6 'Ref Arabic', 'Ref Latin', sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 44px 32px 72px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 44px 0 4px; }
+  .lead, .sub { color: #9a9a9a; margin: 0 0 22px; max-width: 80ch; }
+  .stage { background: #050505; border: 1px solid #1f1f1f; border-radius: 18px; padding: 40px 36px; color: #f2f2f2; }
+  .stage.light { background: #f3f3f3; color: #0a0a0a; border-color: #ddd; }
+  .stage svg { display: block; width: 100%; height: auto; }
+  .lockup { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; }
+  .lockup img { width: 120px; height: 120px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  .pair figure { margin: 0; background: #0b0b0b; border: 1px solid #1f1f1f; border-radius: 14px; padding: 14px; color: #f2f2f2; }
+  .pair figcaption { color: #8a8a8a; font-size: 12.5px; margin-top: 8px; }
+  .sizes { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-end; }
+  .sizes div { color: #f2f2f2; }
+  .sizes small { display: block; color: #777; font: 11px 'Ref Latin'; margin-top: 6px; }
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .cmp .ref { font-weight: 800; font-size: 54px; line-height: 1.2; text-align: center; color: #6fb8ff; }
+  .cmp .ref.lat { font-family: 'Ref Latin'; letter-spacing: .02em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>الخط: دفعة اختبار 01</h1>
+  <p class="lead">أول رسم للكلمتين بقواعد الشعار: الزاوية θ = 32.5°، الطرف الخارجي ناعم والالتقاء الداخلي حاد، الألف تضيق 12% نحو القاعدة، والنقطة متوازي أضلاع ناعم. وزن العرض الثقيل، لوحة 1000، الألف والحروف الكبيرة بارتفاع 700.</p>
+
+  <div class="stage"><div class="lockup"><img src="../logo/vantara-F-white/vantara-F-white-mark.svg" alt=""><div id="hero"></div></div></div>
+
+  <h2>على فاتح</h2>
+  <div class="stage light" id="heroLight"></div>
+
+  <h2>الإنشاء</h2>
+  <p class="sub">الأحمر: خطوط الأبعاد (0 · 290 · 700). الأزرق: الهيكل قبل التنعيم. لاحظ أن التنعيم يلمس الأطراف الخارجية وحدها، وأن كل التقاء داخلي بقي حادًا.</p>
+  <div class="pair"><figure id="consAr"></figure><figure id="consLat"></figure></div>
+
+  <h2>الأحجام</h2>
+  <div class="stage"><div class="sizes" id="sizes"></div></div>
+
+  <h2>مقابل الخطين الحاليين</h2>
+  <div class="cmp"><div class="stage"><div class="ref">فانتارا</div><div class="ref lat">VANTARA</div><p class="sub" style="text-align:center;margin:8px 0 0">Noto Sans Arabic و Inter (الحالي)</p></div><div class="stage" id="cmpNew"></div></div>
+</main>
+
+<script>
+/* ═══ الحروف: إحداثيات SVG (y للأسفل)، خط القاعدة 0، الألف −700. ═══
+   كل حرف هيكل حاد، والتنعيم يأتي من خط مدوّر بعرض 2r حول الهيكل:
+   يدوّر الأركان الخارجية (المحدّبة) وحدها، ويترك الداخلية حادة. */
+const R = 14;               // نصف قطر الركن الخارجي
+const T = Math.tan(32.5 * Math.PI / 180);   // 0.637
+
+/* النقطة: متوازي أضلاع 90×90 مائل بـθ */
+const dot = (cx, cy) => {
+  const h = 45, s = h * T;
+  return `M${cx - h - s} ${cy + h}H${cx + h - s}L${cx + h + s} ${cy - h}H${cx - h + s}Z`;
+};
+
+const AR = {
+  // ألف منفصلة: رأس مقطوع بـθ صاعد نحو اليسار، وتضيق نحو القاعدة (132 ← 116)
+  'alef.isol': { adv: 132, d: 'M0 -720L132 -636L124 0H8Z' },
+  // ألف نهائية: الألف نفسها ووصلة القاعدة نحو اليمين
+  'alef.fina': { adv: 200, d: 'M0 -720L132 -636L125 -105H200V0H8Z' },
+  // فاء بداية: رأس بعين على اليمين، والقاعدة تمتد يسارًا للوصل، ونقطة
+  'feh.init': { adv: 320, d: 'M0 -105H60V-250A110 110 0 0 1 170 -360H210A110 110 0 0 1 320 -250V0H0Z' +
+      'M185 -265H195A25 25 0 0 1 220 -240V-185A25 25 0 0 1 195 -160H185A25 25 0 0 1 160 -185V-240A25 25 0 0 1 185 -265Z', dots: [[190, -480]] },
+  // نون بداية: سن مقطوع بـθ ونقطة
+  'noon.init': { adv: 180, d: 'M0 -105H50V-300L160 -230V0H0Z', dots: [[120, -510]] },
+  // تاء وسط: سن بين وصلتين ونقطتان
+  'teh.medi': { adv: 200, d: 'M0 -105H60V-300L170 -230V-105H200V0H0Z', dots: [[50, -410], [155, -410]] },
+  // راء منفصلة: رأس بـθ، وذيل بمنحنى العنق يضيق نحو طرفه تحت السطر
+  'reh.isol': { adv: 160, d: 'M40 -250L150 -180V-20C150 150 20 270 -170 300L-178 262C-10 235 40 120 40 -20Z' },
+};
+
+/* فانتارا بالترتيب البصري من اليمين: ف ا | ن ت ا | ر | ا */
+const AR_RUN = [['feh.init', 0], ['alef.fina', 70], ['noon.init', 0], ['teh.medi', 0], ['alef.fina', 70], ['reh.isol', 30], ['alef.isol', 0]];
+
+/* اللاتيني: V وA بزاوية الشعار نفسها (الذراع 32.5° عن العمود) */
+const W = 700 * T;          // 446: نصف عرض الـV
+const LAT = {
+  V: { adv: 2 * W, d: `M0 -700H150L${W} ${-700 + (W - 150) / T}L${2 * W - 150} -700H${2 * W}L${W} 0Z` },
+  A: { adv: 2 * W, d: `M0 0L${W} -700L${2 * W} 0H${2 * W - 150}L${W} ${-(W - 150) / T}L150 0Z` +
+      `M${150 + 130 * T - 40} -130L${150 + 230 * T - 30} -230H${2 * W - 150 - 230 * T + 30}L${2 * W - 150 - 130 * T + 40} -130Z` },
+  N: { adv: W + 150, d: `M0 0V-700H150L${W} ${-700 + (W - 150) / T}V-700H${W + 150}V0H${W}L150 ${-(W - 150) / T}V0Z` },
+  T: { adv: 600, d: 'M0 -700H600V-590H368V0H232V-590H0Z' },
+  R: { adv: 600, d: 'M0 0V-700H330A185 185 0 0 1 330 -330H390L600 0H450L250 -330H135V0Z' +
+      'M135 -595V-435H320A80 80 0 0 0 320 -595Z' },
+};
+/* المواضع: VA وTA وRA متداخلة، لأن ميل الـA يوازي ميل الـV (تتداخل كذراعي الشعار) */
+const LAT_POS = [['V', 0], ['A', W + 80], ['N', 3 * W + 150], ['T', 4 * W + 370], ['A', 4 * W + 370 + 428], ['R', 6 * W + 860], ['A', 6 * W + 860 + 600]];
+const LAT_W = 6 * W + 860 + 600 + 2 * W;
+
+function arWord() {
+  let x = 0, parts = [];
+  for (const [g, gap] of AR_RUN) {
+    const G = AR[g];
+    x -= G.adv;
+    parts.push({ g: G, x });
+    x -= gap;
+  }
+  return { parts, width: -x };
+}
+
+/* يرسم الكلمة: skeleton = الهيكل الحاد للإنشاء */
+function render(kind, { skeleton = false } = {}) {
+  if (kind === 'ar') {
+    const { parts, width } = arWord();
+    const body = parts.map(({ g, x }) => {
+      const p = `<path transform="translate(${x + width} 0)" d="${g.d}"/>` +
+        (g.dots || []).map(([cx, cy]) => `<path transform="translate(${x + width} 0)" d="${dot(cx, cy)}"/>`).join('');
+      return p;
+    }).join('');
+    return { body, x0: -220, y0: -820, w: width + 260, h: 1150 };
+  }
+  const body = LAT_POS.map(([g, x]) => `<path transform="translate(${x} 0)" d="${LAT[g].d}"/>`).join('');
+  return { body, x0: -40, y0: -760, w: LAT_W + 80, h: 820 };
+}
+
+const ink = (body) => `<g fill="currentColor" fill-rule="evenodd" stroke="currentColor" stroke-width="${2 * R}" stroke-linejoin="round">${body}</g>`;
+const word = (kind, height) => {
+  const r = render(kind);
+  return `<svg viewBox="${r.x0} ${r.y0} ${r.w} ${r.h}" style="height:${height}px;width:auto" aria-label="${kind === 'ar' ? 'فانتارا' : 'VANTARA'}">${ink(r.body)}</svg>`;
+};
+
+document.getElementById('hero').innerHTML = `<div style="display:flex;flex-direction:column;gap:22px;align-items:flex-start">${word('lat', 96)}${word('ar', 150)}</div>`;
+document.getElementById('heroLight').innerHTML = `<div style="display:flex;gap:48px;align-items:center;justify-content:center;flex-wrap:wrap">${word('ar', 120)}${word('lat', 76)}</div>`;
+document.getElementById('cmpNew').innerHTML = `<div style="display:flex;flex-direction:column;gap:14px;align-items:center">${word('ar', 76)}${word('lat', 44)}</div><p class="sub" style="text-align:center;margin:8px 0 0">فانتارا (اختبار)</p>`;
+
+function construction(kind) {
+  const r = render(kind);
+  const guides = [0, -290, -700].map((y) => `<line x1="${r.x0}" x2="${r.x0 + r.w}" y1="${y}" y2="${y}" stroke="#ff5a3c" stroke-width="4"/>`).join('');
+  const skel = `<g fill="none" stroke="#3cc8ff" stroke-width="5" fill-rule="evenodd">${r.body}</g>`;
+  return `<svg viewBox="${r.x0} ${r.y0} ${r.w} ${r.h}">${guides}<g opacity=".9">${ink(r.body)}</g>${skel}</svg>`;
+}
+document.getElementById('consAr').innerHTML = construction('ar') + '<figcaption>فانتارا: ف ا | ن ت ا | ر | ا</figcaption>';
+document.getElementById('consLat').innerHTML = construction('lat') + '<figcaption>VANTARA: الـA تتداخل مع الـV والـT والـR لأن ميلها يوازيها</figcaption>';
+
+document.getElementById('sizes').innerHTML = [96, 48, 28, 18].map((h) =>
+  `<div>${word('ar', h * 1.5)}${word('lat', h)}<small>${h}px</small></div>`).join('');
+</script>
+</body>
+</html>

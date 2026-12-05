@@ -18,7 +18,7 @@
   --card-title-line: 18px;
   --card-sub-size: 11.5px;
   --card-sub-line: 16px;
-  --card-press: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --card-press: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* ── الصورة: ملصقات وعريضة ── */
@@ -34,7 +34,9 @@
   border-radius: var(--card-r-sm);
 }
 /* الإطار الشعري فوق الصورة لا تحتها */
-.v35.v35 :is(.uv-art, .ul-art, .ul-recent-art, .uv-rv-art, .us-art, .cn-poster-art, .up-art) { position: relative; }
+/* كل حاوية تملأ صورتها بموضع مطلق يجب أن تكون موضوعة؛ ‎.us-rank-art (قائمة الرائج في البحث الموحد) لم تكن، فملأت
+ * صورتها الشاشة كلها (بلاغ المالك: صورة عملاقة في البحث) */
+.v35.v35 :is(.uv-art, .ul-art, .ul-recent-art, .uv-rv-art, .us-art, .us-rank-art, .cn-poster-art, .up-art) { position: relative; }
 .v35.v35 :is(.uv-art, .ul-art, .ul-recent-art, .uv-rv-art, .us-art, .cn-poster-art, .up-art)::after {
   content: '';
   position: absolute;
@@ -63,7 +65,7 @@
 
 /* ── الضغط ── */
 .v35.v35 :is(.poster, .an-poster, .cn-poster-art, .uv-art, .ul-art, .us-art, .up-art, .uv-rv-art) {
-  transition: transform 0.18s var(--card-press);
+  transition: transform 200ms var(--card-press);
 }
 .v35.v35 :is(.work-card, .an-card, .cn-poster, .uv-po, .ul-card, .us-po, .up-card, .uv-rv):active
   :is(.poster, .an-poster, .cn-poster-art, .uv-art, .ul-art, .us-art, .up-art, .uv-rv-art) {
@@ -208,7 +210,7 @@
   box-shadow: var(--card-ring);
   cursor: pointer;
   display: block;
-  transition: transform 0.18s var(--card-press);
+  transition: transform 200ms var(--card-press);
 }
 .v35 .mg-src__cover::after {
   content: '';

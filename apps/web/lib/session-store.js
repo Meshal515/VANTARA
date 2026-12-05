@@ -131,8 +131,10 @@ export function retireLegacyCredential() {
 }
 
 /**
- * «إزالة الخادم من الجهاز»: لا تبقى جلسته ولا اعتماد جهازه، ولا يُرسل إليه الاعتماد المشترك القديم بعدها.
- * الخادم الافتراضي يُسجَّل خروجه بشاهد (لا تُستعاد جلسة أقدم)، وغيره تُمحى جلسته. التخزين الدائم يُمسح بعده.
+ * «إزالة الخادم من الجهاز»: لا تبقى جلسته، ولا يُرسل إليه الاعتماد المشترك القديم بعدها.
+ * اعتماد الجهاز الخاص بهذا الخادم **يبقى** محفوظًا: الخادم لا يعلم بالإزالة، وعضوية الجهاز وثقة حساباته عنده مربوطة
+ * بهذا الاعتماد. محوه لا يسحب شيئًا من الخادم، بل يحبس صاحبه: يعيد إضافة الخادم فيُرد «هذا الجهاز عضو بالفعل»
+ * و«غير معتمد» معًا (بلاغ 4 ديسمبر 2026). ببقائه تعيد الإضافة الجهاز إلى عضويته وحساباته كما كانت.
  */
 export function forgetServerCredentials(serverId = null, url = null) {
   try {
@@ -140,15 +142,40 @@ export function forgetServerCredentials(serverId = null, url = null) {
     const witness = { signedOut: true, savedAt: Date.now() };
     localStorage.setItem(sessionRecordKeyFor(serverId), JSON.stringify(witness));
     mirrorLegacySignOut(localStorage, serverId, witness, SESSION_RECORD_KEY);
-    localStorage.removeItem(deviceCredentialKeyFor(serverId));
   } catch { /* التخزين غير متاح */ }
   abandonRotation(originOf(url));
   if (typeof indexedDB === 'undefined') return Promise.resolve(false);
   const store = createSessionStore(serverId);
-  return Promise.all([store.write({ signedOut: true, savedAt: Date.now() }), store.clearDevice()]).then(() => true, () => false);
+  return store.write({ signedOut: true, savedAt: Date.now() }).then(() => true, () => false);
 }
 
 export const DEVICE_ID_KEY = 'vantara.device.id';
+
+/**
+ * معرّف الجهاز **لكل خادم** (قرار المالك، 5 ديسمبر 2026)، يُحفظ مع اعتماده ولا يتغيّر بعدها:
+ * - خادم جديد على هذا الجهاز: معرّف عشوائي خاص به. مسح بيانات التطبيق يعطي جهازًا جديدًا ينضم من جديد بلا
+ *   «عضو بالفعل»، ونسختا Stable وDebug على جوال واحد جهازان منفصلان تلقائيًا، ولا يربط خادمٌ جهازك بخادم آخر.
+ * - خادم يعرفه الجهاز من قبل (له اعتماد عنده): معرّفه القديم كما هو، فعضويته وثقة حساباته مربوطة به.
+ */
+export const deviceIdKeyFor = (serverId = null) => `${DEVICE_ID_KEY}:${serverIdOf(serverId)}`;
+
+/** المعرّف المثبّت لهذا الخادم، وإلا المعرّف القديم المشترك (للقراءات المتزامنة: رأس العضوية واللقطات). */
+export function storedDeviceIdFor(serverId = null) {
+  return readLS(deviceIdKeyFor(serverId)) || readLS(DEVICE_ID_KEY) || '';
+}
+
+/**
+ * يثبّت معرّف هذا الخادم ويرجعه. `known`: للجهاز اعتماد عند هذا الخادم قبل هذا النداء. `legacyId()` يرجع المعرّف
+ * القديم (المحفوظ أو الأصلي) لخادم معروف لم يُثبَّت معرّفه بعد.
+ */
+export async function deviceIdFor(serverId, { known, legacyId }) {
+  const key = deviceIdKeyFor(serverId);
+  const pinned = readLS(key);
+  if (pinned) return pinned;
+  const id = (known ? await siblingSafeDeviceId(await legacyId()) : null) || `d-${crypto.randomUUID()}`;
+  try { localStorage.setItem(key, id); } catch { /* التخزين الاحتياطي (deviceProof) يحمله */ }
+  return id;
+}
 let nativeIdentity = null;
 /**
  * نسختان على جوال واحد (Stable و«VANTARA اختبار») موقّعتان بمفتاح واحد، فكان لهما معرّف جهاز واحد واعتمادان، والخادم

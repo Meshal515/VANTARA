@@ -18,11 +18,28 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
     throw new Error('Section transition did not settle');
   };
   const pick = id => evaluate(`document.querySelector('#secOpt-${id}').click()`);
+  // Owner-approved navigation redesign: Discover and Friends are now in the sidebar,
+  // while the bottom bar has Search and Profile. Keep the same outgoing-page cases,
+  // timing, geometry, stacking and reduced-motion assertions; use the real current routes.
+  const navigateExpr = page => {
+    if (page === 'discover' || page === 'majlis') {
+      const label = page === 'discover' ? 'اكتشف' : 'الأصدقاء';
+      return `(() => {
+        document.querySelector('#home [data-act="openDrawer"]').click();
+        const item = [...document.querySelectorAll('#drawerContent .drawer-item')].find(n=>n.title===${JSON.stringify(label)});
+        if (!item) throw new Error('Missing current sidebar route: '+${JSON.stringify(label)});
+        item.click();
+        if (!document.querySelector('#${page}.active')) throw new Error('Sidebar did not open ${page}');
+      })()`;
+    }
+    return `document.querySelector('[data-act="navTo"][data-arg="${page}"]').click()`;
+  };
+
   for (const from of order) for (const to of order.filter(id => id !== from)) {
     for (const page of ['home', 'discover', 'library', 'majlis']) {
       await evaluate(`document.querySelector('[data-act="navTo"][data-arg="home"]').click()`);
       await pick(from); await wait();
-      if (page !== 'home') await evaluate(`document.querySelector('[data-act="navTo"][data-arg="${page}"]').click()`);
+      if (page !== 'home') await evaluate(navigateExpr(page));
       // Click, pause and every measurement happen in ONE JavaScript task: dock.js finishes a transition with a safety
       // timer (duration + 150 ms) that pausing the animations does not stop. Reading frames over separate CDP calls let
       // a slow emulator WebView finish the switch first, so the device measured settled layers, not the motion.
@@ -105,12 +122,12 @@ export async function sectionMotionProof(evaluate, capture = async () => {}) {
   }
   delete proof.reference;
   // Latest rapid choice wins; switching away and back always lands on Home.
-  await evaluate(`(() => {document.querySelector('[data-act="navTo"][data-arg="discover"]').click();for(const id of ['cinema','anime','manga'])document.querySelector('#secOpt-'+id).click();})()`);
+  await evaluate(`(() => {${navigateExpr('discover')};for(const id of ['cinema','anime','manga'])document.querySelector('#secOpt-'+id).click();})()`);
   await wait();
   const rapid=await evaluate(`({section:document.querySelector('.v35').dataset.section,home:!!document.querySelector('#home.active')})`);
   if(rapid.section!=='manga'||!rapid.home)throw new Error('Rapid section selection failed');
   proof.rapid=rapid;
-  await evaluate(`(() => {document.querySelector('[data-act="navTo"][data-arg="discover"]').click();document.querySelector('#secOpt-cinema').click();document.querySelector('[data-act="navTo"][data-arg="library"]').click();})()`);
+  await evaluate(`(() => {${navigateExpr('discover')};document.querySelector('#secOpt-cinema').click();document.querySelector('[data-act="navTo"][data-arg="library"]').click();})()`);
   proof.interrupted=await evaluate(`!!document.querySelector('#library.active')&&!document.querySelector('.page-leaving,.section-page-layer,.layering')`);
   if(!proof.interrupted)throw new Error('Leaving during transition stranded a layer');
 

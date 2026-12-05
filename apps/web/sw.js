@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = 'd9cbf5ae2db5ad61e0b2ed68db64faaa493e8721ce5ad1a45bc8a7f4effc16eb';
+const SHELL_DIGEST = 'a7e6d75da4543a2bec8bf62f19210d79a1fd110ebfd0c72d8ece032d59aa662b';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -136,13 +136,17 @@ const SHELL = [
   '/screens/welcome.js',
   '/screens/cloudflare-wizard.js',
   '/screens/join-server.js',
+  '/screens/server-update.js',
   '/screens/safe-exit.js',
+  '/screens/security-notice.js',
   '/screens/pin-pad.js',
   '/screens/add-account.js',
   '/screens/sources.js',
   '/lib/residency.js',
+  '/lib/owner-setup.js',
   '/lib/local-media.js',
   '/lib/server-snapshot.js',
+  '/lib/server-update.js',
   '/v35/quick-switcher.js',
   '/lib/extension-engine.js',
   '/lib/source-entitlement.js',
@@ -394,9 +398,9 @@ const SHELL = [
   '/v35/updates-view.js',
   '/v35/latest-hub.js',
   '/v35/motion.js',
+  '/v35/motion-system.js',
   '/v35/page-motion.js',
   '/v35/dock.js',
-  '/vendor/gsap.esm.js',
   '/lib/anime-meta.js',
   '/lib/anime-engine.js',
   '/lib/anime-title.js',

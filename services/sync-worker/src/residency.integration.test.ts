@@ -242,12 +242,18 @@ describe('حماية Bootstrap، وSnapshot، والانضمام، وطرد ال
     });
 
     const newDevice = { deviceId: 'alice-brand-new-dev', deviceCredential: 'alice-brand-new-cred-32-chars-0001' };
+    // 5 ديسمبر 2026: المالك وحده يُدخل الأجهزة خادمه. جهاز لم يُقبل لا يسترد (ولا يحرق الرمز)؛ يطلب الانضمام أولًا
+    const notAdmitted = await req(env, '/v1/trust/recover', { body: { username: 'alice_a', code: code1.json.code, ...newDevice } });
+    expect(notAdmitted.res.status).toBe(403);
+    expect(notAdmitted.json.error).toBe('not_member');
+    const asked = await req(env, '/v1/membership/request', { body: { ...newDevice, displayName: 'Alice' } });
+    expect((await req(env, '/v1/membership/decide', { headers: { authorization: `Bearer ${ownerToken}` }, body: { requestId: asked.json.requestId, decision: 'approve' } })).res.status).toBe(200);
     const revokedAttempt = await req(env, '/v1/trust/recover', {
       body: { username: 'alice_a', code: code1.json.code, ...newDevice },
     });
     expect(revokedAttempt.res.status).toBe(401);
 
-    // 4. Alice re-trusts Bob, Bob issues code #2, Alice recovers on brand-new untrusted device!
+    // 4. Alice re-trusts Bob, Bob issues code #2, Alice recovers on her new (admitted, not yet trusted) device
     await req(env, '/v1/trust/add', {
       headers: { authorization: `Bearer ${tokA}` },
       body: { trustedUserId: accB.userId, password: 'StrongPassword!123' },

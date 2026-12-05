@@ -174,7 +174,7 @@
 
   /* ── الشريط الجانبي: نفس القائمة، مثبّتة. مفتوح: أيقونة واسم. مطويّ: أيقونات وشعار ── */
   .v35 .app {
-    transition: margin var(--dur-slow) var(--ease-out);
+    transition: margin 360ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-backdrop {
     inset: 0 0 0 auto;
@@ -183,7 +183,7 @@
     background: none;
     opacity: 1;
     pointer-events: auto;
-    transition: width var(--dur-slow) var(--ease-out);
+    transition: width 360ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer {
     width: 100%;
@@ -191,8 +191,8 @@
     transition: none;
     overflow: hidden;
     border-inline-start: 0;
-    border-left: 1px solid var(--line);
-    background: var(--bg-raised);
+    border-left: 0;
+    background: #000;
     padding: 18px 12px 16px;
   }
   .v35 .drawer-brand {
@@ -214,13 +214,13 @@
     border-radius: 12px;
     background-color: transparent;
     color: var(--text-1);
-    transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .rail-logo > * {
     position: absolute;
     display: grid;
     place-items: center;
-    transition: opacity var(--dur) var(--ease), transform var(--dur-slow) var(--ease-out);
+    transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   /* شعار VANTARA نفسه قناعًا بلون العلامة المستقل (البنفسجي ما لم يُختر غيره في المظهر) */
   .v35 .rail-mark {
@@ -229,16 +229,16 @@
     background-color: var(--brand, #8f5cff);
     -webkit-mask: url('/icons/logo-mark.png') center / contain no-repeat;
     mask: url('/icons/logo-mark.png') center / contain no-repeat;
-    transition: background-color 0.6s var(--ease), opacity var(--dur) var(--ease), transform var(--dur-slow) var(--ease-out);
+    transition: background-color 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-brand-word {
-    transition: color 0.6s var(--ease);
+    transition: color 0.6s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-section {
-    transition: background-color 0.4s var(--ease), box-shadow 0.4s var(--ease), color 0.4s var(--ease);
+    transition: background-color 400ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 400ms cubic-bezier(0.16, 1, 0.3, 1), color 400ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-item.active::before {
-    transition: background-color 0.6s var(--ease);
+    transition: background-color 0.6s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .rail-panel {
     opacity: 0;
@@ -256,7 +256,7 @@
     direction: ltr;
     text-align: right;
     white-space: nowrap;
-    transition: opacity var(--dur) var(--ease);
+    transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-wordmark b {
     font-size: 15px;
@@ -339,7 +339,7 @@
     padding: 0 10px;
     color: var(--text-2);
     white-space: nowrap;
-    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+    transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-item .icon {
     width: 21px;
@@ -347,11 +347,13 @@
     color: var(--text-3);
   }
   .v35 .drawer-item > span:not(.badge):not(.drawer-room-pic) {
-    transition: opacity var(--dur) var(--ease);
+    transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
-  .v35 .drawer-item:hover {
-    background: var(--surface-1);
-    color: var(--text-1);
+  @media (hover: hover) and (pointer: fine) {
+    .v35 .drawer-item:hover {
+      background: var(--surface-1);
+      color: var(--text-1);
+    }
   }
   .v35 .drawer-item.active {
     background: var(--surface-1);
@@ -363,7 +365,7 @@
   }
   .v35 .drawer-label {
     white-space: nowrap;
-    transition: opacity var(--dur) var(--ease);
+    transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .drawer-sections {
     padding: 0 0 12px;
@@ -597,7 +599,7 @@
 
   /* التمرير بالماوس: البطاقات ترتفع قليلًا، والغلاف يلمع */
   .v35 .work-card .poster {
-    transition: transform var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .work-card:hover .poster {
     transform: translateY(-4px);
@@ -674,7 +676,7 @@
     max-width: none;
     transform: none;
     padding-inline: calc(var(--gutter) - 8px);
-    transition: right var(--dur-slow) var(--ease-out);
+    transition: right 360ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 .aw-hero {
     height: min(72vh, 640px);
@@ -791,7 +793,7 @@
 }
 ::view-transition-group(vantara-rail),
 ::view-transition-group(root) {
-  animation-duration: 0.36s;
+  animation-duration: 360ms;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 ::view-transition-old(vantara-rail),
@@ -801,3 +803,43 @@
   object-position: right top;
 }
 
+
+/* Reference rail: identical order in both layouts, controls pinned below the scroller. */
+@media (max-width: 1023px) {
+  .v35 .drawer .drawer-brand { display: flex; }
+  .v35 .drawer .rail-logo { pointer-events: none; }
+}
+@media (min-width: 1024px) {
+  .v35:not(.rail-collapsed) { --rail-w: 292px; }
+  .v35 .drawer .drawer-brand { order: 0; padding: 2px 4px 8px; }
+  .v35 .drawer .drawer-brand .rail-toggle { display: grid; }
+  .v35 .drawer .drawer-brand .drawer-mobile-close { display: none; }
+  .v35 .drawer .drawer-scroll { order: 1; }
+  .v35 .drawer .drawer-footer { order: 2; }
+  .v35 .drawer .drawer-head { order: 3; }
+  .v35.rail-collapsed .drawer .drawer-sections { flex-direction: column; gap: 2px; }
+  .v35.rail-collapsed .drawer .drawer-section { width: 48px; min-height: 44px; justify-content: center; }
+  .v35.rail-collapsed .drawer .drawer-section::before { content: none; }
+  .v35.rail-collapsed .drawer .drawer-section svg { display: block; }
+  .v35.rail-collapsed .drawer .drawer-section b { display: none; }
+  .v35.rail-collapsed .drawer .drawer-account-switch { display: none; }
+  .v35.rail-collapsed .drawer .rail-logo:hover .rail-panel { display: grid; }
+  .v35.rail-collapsed .drawer .drawer-brand .rail-toggle { display: none; }
+  .v35.rail-collapsed .drawer .drawer-item .badge { min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0; }
+}
+
+/* الكمبيوتر وويندوز (ملاحظة المالك: «ما في زر رجوع واضح»): الرجوع حبة داكنة واضحة بسهمها وكلمة «رجوع»،
+ * في مكانه نفسه (أول الرأس)، بلا تغيير سلوك */
+@media (min-width: 1024px) {
+  .v35 .icon-btn[data-act="goBack"] {
+    width: auto; min-width: 0; height: 40px; padding: 0 14px 0 16px; gap: 6px; border-radius: 20px;
+    display: inline-flex; align-items: center; background: #141414; color: #f2f2f2; font: 600 14px/1 inherit;
+    transition: background-color 200ms ease, transform 120ms ease;
+  }
+  .v35 .icon-btn[data-act="goBack"]::after { content: 'رجوع'; font-size: 14px; font-weight: 600; }
+  .v35 .icon-btn[data-act="goBack"] .icon { width: 20px; height: 20px; }
+  .v35 .icon-btn[data-act="goBack"]:active { transform: scale(.96); }
+}
+@media (min-width: 1024px) and (hover: hover) {
+  .v35 .icon-btn[data-act="goBack"]:hover { background: #1f1f1f; }
+}
