@@ -3501,6 +3501,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
         row('shield', 'لوحة المالك', 'الأجهزة الموثوقة ومفاتيح الاستعادة', { run: () => void openAdminPanel() }),
       ]);
 
+      // الخادم الشخصي يُحدَّث من هنا (الأصلي ينشره CI): screens/server-update.js
+      if (savedSrv?.url && /^https:\/\/vantara-sync-[a-z0-9]+\./.test(savedSrv.url)) {
+        group('تحديث الخادم', [
+          row('refresh', 'تحديث الخادم', 'آخر الإصلاحات بلا توقف ولا مساس بالبيانات', {
+            run: () => void import('../screens/server-update.js').then((m) => m.openServerUpdate({ server: savedSrv, onUpdated: () => toast('تحدّث خادمك ✓') })),
+          }),
+        ]);
+      }
+
       if (deps.migrateServer) {
         group('ترحيل الخادم', [
           row('server', 'ترحيل الخادم إلى خادم جديد', 'ينشئ خادمًا جديدًا وينسخ بياناتك مع إشعار الأعضاء بالعنوان الجديد', {

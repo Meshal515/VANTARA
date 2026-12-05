@@ -3434,7 +3434,8 @@ export default {
         return json({ ok: true, collectors }, { status: 200 }, cors);
       }
       if (path === '/health') {
-        return json({ ok: true, protocol: SYNC_PROTOCOL, rev: await currentRev(env) }, {}, cors);
+        // bundle: نسخة حزمة الخادم الشخصي (يضعها التطبيق عند الإنشاء والتحديث)؛ الخادم الأصلي ينشره CI بلا قيمة
+        return json({ ok: true, protocol: SYNC_PROTOCOL, rev: await currentRev(env), bundle: env.VANTARA_BUNDLE_VERSION ?? null }, {}, cors);
       }
 
       if (path.startsWith('/v1/media/') && request.method === 'GET') {

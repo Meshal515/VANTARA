@@ -38,6 +38,8 @@ export interface Env {
   VANTARA_BOOTSTRAP_SECRET?: string;
   /** أصول مسموح لها بالطلب. فاصلة بينها. */
   ALLOWED_ORIGINS?: string;
+  /** نسخة حزمة الخادم الشخصي (plain_text من التطبيق عند الإنشاء والتحديث). */
+  VANTARA_BUNDLE_VERSION?: string;
   /** اختياري: مفتاح OpenAI للترجمة. غيابه = «الترجمة غير مفعّلة»، والباقي يعمل. */
   OPENAI_API_KEY?: string;
   /** VANTARA Together: غرفة لكل Durable Object. غيابه (الاختبارات) = 503 لمسارات Together فقط. */

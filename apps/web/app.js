@@ -1590,7 +1590,21 @@ async function screenLocal() {
   return go({ name: 'localGate' });
 }
 
+/**
+ * الخادم الشخصي يتحدّث تلقائيًا إن تذكّر مالكه مفتاح Cloudflare على هذا الجهاز (screens/server-update.js)، مرة لكل
+ * فتح للتطبيق وبعد أن تهدأ الرئيسية، بصمت. بلا مفتاح: لا شيء، والتحديث من «إدارة الخادم».
+ */
+let serverAutoUpdateAsked = false;
+function maybeAutoUpdateServer() {
+  if (serverAutoUpdateAsked || sync.localMode || !sync.user || !canManageDangerZone(sync)) return;
+  const srv = getSavedServer(sync.serverId);
+  if (!srv?.url) return;
+  serverAutoUpdateAsked = true;
+  setTimeout(() => void import('./screens/server-update.js').then((m) => m.autoUpdateServer(srv)).catch(() => {}), 8000);
+}
+
 function screenV35(page) {
+  maybeAutoUpdateServer();
   state.screen = { detail: 'SERIES', majlis: 'FRIENDS', notifications: 'NOTIFICATIONS' }[page] ?? 'HOME';
   if (!v35) {
     v35 = mountV35(

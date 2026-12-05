@@ -10,6 +10,7 @@
 import { isValidUsername, normalizeUsername, saveServer } from '../lib/residency.js';
 import { openAddAccount } from './add-account.js';
 import { serverFetch } from '../lib/server-api.js';
+import { bundledServerVersion, recordMigrations, splitBundleMigrations, sqlStatements } from '../lib/server-update.js';
 
 /** جدول المهام نفسه للخادم الأصلي (services/sync-worker/wrangler.toml)؛ اختبار يُبقيهما واحدًا. */
 export const SERVER_CRONS = ['2,32 * * * *', '6 */2 * * *', '10 */6 * * *'];
@@ -72,74 +73,8 @@ export function clearWizardDraft() {
 }
 
 /** تقسيم ملف SQL إلى جمل مستقلة آمنة مع احترام التعليقات والنصوص وكتل CREATE TRIGGER ... BEGIN ... END لتنفيذ Idempotent على D1. */
-export function splitSqlStatements(sql) {
-  const stmts = [];
-  let cur = '';
-  let inSingle = false;
-  let inDouble = false;
-  let inLineComment = false;
-  let inBlockComment = false;
-  let triggerDepth = 0;
-
-  const isWordChar = (c) => Boolean(c) && /[A-Za-z0-9_]/.test(c);
-  const keywordAt = (idx, kw) => {
-    const end = idx + kw.length;
-    if (sql.slice(idx, end).toUpperCase() !== kw) return false;
-    if (isWordChar(sql[idx - 1]) || isWordChar(sql[end])) return false;
-    return true;
-  };
-
-  for (let i = 0; i < sql.length; i++) {
-    const ch = sql[i];
-    const next = sql[i + 1];
-    if (inLineComment) {
-      if (ch === '\n') inLineComment = false;
-      continue;
-    }
-    if (inBlockComment) {
-      if (ch === '*' && next === '/') { inBlockComment = false; i += 1; }
-      continue;
-    }
-    if (!inSingle && !inDouble && ch === '-' && next === '-') {
-      inLineComment = true;
-      i += 1;
-      continue;
-    }
-    if (!inSingle && !inDouble && ch === '/' && next === '*') {
-      inBlockComment = true;
-      i += 1;
-      continue;
-    }
-    if (ch === "'" && !inDouble) {
-      if (inSingle && next === "'") { cur += "''"; i += 1; continue; }
-      inSingle = !inSingle;
-      cur += ch;
-      continue;
-    }
-    if (ch === '"' && !inSingle) {
-      inDouble = !inDouble;
-      cur += ch;
-      continue;
-    }
-    if (!inSingle && !inDouble) {
-      if (keywordAt(i, 'BEGIN') && /\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b/i.test(cur)) {
-        triggerDepth += 1;
-      } else if (triggerDepth > 0 && keywordAt(i, 'END')) {
-        triggerDepth -= 1;
-      }
-      if (ch === ';' && triggerDepth === 0) {
-        const trimmed = cur.trim();
-        if (trimmed) stmts.push(trimmed);
-        cur = '';
-        continue;
-      }
-    }
-    cur += ch;
-  }
-  const tail = cur.trim();
-  if (tail) stmts.push(tail);
-  return stmts;
-}
+/** مقسّم واحد لجمل SQL (lib/server-update.js): للإنشاء والتحديث معًا. */
+export const splitSqlStatements = sqlStatements;
 
 function friendlyCloudflareError(status, rawMsg, context = '') {
   const lower = String(rawMsg || '').toLowerCase();
@@ -238,6 +173,25 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
     return parsed?.result;
   };
 
+  const bundleText = async () => {
+    const bundleRes = await fetchImpl('/server-bundle/worker.mjs').catch(() => null);
+    if (!bundleRes || !bundleRes.ok) {
+      throw Object.assign(new Error('حزمة الخادم غير متوفرة في هذا البناء المحلي'), { code: 'bundle_missing' });
+    }
+    const scriptText = await bundleRes.text();
+    if (!scriptText.trim() || /^\s*<!doctype\s+html|^\s*<html/i.test(scriptText)) {
+      throw Object.assign(new Error('ملف حزمة الخادم غير صالح في هذا البناء.'), { code: 'bundle_invalid' });
+    }
+    return scriptText;
+  };
+  // المهام المجدولة نفسها التي للخادم الأصلي (wrangler.toml): إتمام الحذف بعد مهلته، وإغلاق نافذة «لست أنا»،
+  // وجمع آخر التحديثات. بدونها يبقى الخادم الشخصي أضعف من الأصلي. فشلها (حد الحساب) لا يُفشل الإنشاء ولا التحديث.
+  const putSchedules = (token, accountId, workerSlug) => cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/schedules`, {
+    method: 'PUT',
+    body: JSON.stringify(SERVER_CRONS.map((cron) => ({ cron }))),
+    context: 'workers',
+  });
+
   return {
     async resolveAccount(token) {
       const accounts = await cfFetch(token, '/accounts?per_page=5', { context: 'accounts' });
@@ -325,15 +279,10 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
       }
     },
     async deployWorker(token, { accountId, workerSlug, d1Id, secrets }) {
-      const bundleRes = await fetchImpl('/server-bundle/worker.mjs').catch(() => null);
-      if (!bundleRes || !bundleRes.ok) {
-        throw Object.assign(new Error('حزمة الخادم غير متوفرة في هذا البناء المحلي'), { code: 'bundle_missing' });
-      }
-      const scriptText = await bundleRes.text();
-      if (!scriptText.trim() || /^\s*<!doctype\s+html|^\s*<html/i.test(scriptText)) {
-        throw Object.assign(new Error('ملف حزمة الخادم غير صالح في هذا البناء.'), { code: 'bundle_invalid' });
-      }
+      const scriptText = await bundleText();
+      const version = await bundledServerVersion(fetchImpl);
       const bindings = [
+        ...(version ? [{ type: 'plain_text', name: 'VANTARA_BUNDLE_VERSION', text: version }] : []),
         { type: 'd1', name: 'DB', id: d1Id },
         // «نشاهد معًا» يحتاج غرفة Durable Object كما في الخادم الأصلي (wrangler.toml): بدونها يرد الخادم
         // together_unavailable. الخطة المجانية تدعم Durable Objects المبنية على SQLite وحدها.
@@ -361,14 +310,43 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
         body: JSON.stringify({ enabled: true }),
         context: 'workers',
       }).catch(() => {});
-      // المهام المجدولة نفسها التي للخادم الأصلي (wrangler.toml): إتمام الحذف بعد مهلته، وإغلاق نافذة «لست أنا»،
-      // وجمع آخر التحديثات. بدونها يبقى الخادم الشخصي أضعف من الأصلي. فشلها (حد الحساب) لا يُفشل الإنشاء.
-      await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/schedules`, {
-        method: 'PUT',
-        body: JSON.stringify(SERVER_CRONS.map((cron) => ({ cron }))),
-        context: 'workers',
-      }).catch(() => {});
+      await putSchedules(token, accountId, workerSlug).catch(() => {});
       return { url: null };
+    },
+    /** قاعدة الخادم بالاسم، بلا إنشاء (التحديث لا يُنشئ قاعدة فارغة بدل قاعدة ضائعة). */
+    async findD1(token, accountId, name) {
+      const list = await cfFetch(token, `/accounts/${accountId}/d1/database?name=${encodeURIComponent(name)}`, { context: 'd1' });
+      const found = Array.isArray(list) ? list.find((d) => d.name === name) : null;
+      return found?.uuid ? { id: found.uuid } : null;
+    },
+    /** جملة واحدة على قاعدة الخادم؛ يرجع صفوفها. */
+    async d1Query(token, accountId, d1Id, sql) {
+      const out = await cfFetch(token, `/accounts/${accountId}/d1/database/${d1Id}/query`, {
+        method: 'POST',
+        body: JSON.stringify({ sql }),
+        context: 'd1',
+      });
+      return Array.isArray(out) ? (out[0]?.results ?? []) : [];
+    },
+    /** يرفع الكود الجديد فوق الخادم القائم: أسراره باقية (keep_bindings)، والجدول نفسه للأصلي. */
+    async updateWorker(token, { accountId, workerSlug, d1Id, version }) {
+      const scriptText = await bundleText();
+      await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}`, {
+        method: 'PUT',
+        multipart: [
+          { name: 'metadata', contentType: 'application/json', value: JSON.stringify({
+            main_module: 'worker.mjs', compatibility_date: '2025-01-01', keep_bindings: ['secret_text'],
+            bindings: [
+              { type: 'd1', name: 'DB', id: d1Id },
+              { type: 'durable_object_namespace', name: 'TOGETHER', class_name: 'TogetherRoom' },
+              { type: 'plain_text', name: 'VANTARA_BUNDLE_VERSION', text: version },
+            ],
+          }) },
+          { name: 'worker.mjs', filename: 'worker.mjs', contentType: 'application/javascript+module', value: scriptText },
+        ],
+        context: 'workers',
+      });
+      await putSchedules(token, accountId, workerSlug).catch(() => {});
     },
     async putWorkerSecret(token, { accountId, workerSlug, name, value }) {
       await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/secrets`, {
@@ -439,6 +417,16 @@ export async function runCloudflareWizard({
   onProgress({ step: 3, total: 5, label: 'تهيئة جداول المزامنة والخصوصية' });
   if (!draft.migrationsApplied) {
     await cfClient.applyMigrations(apiToken, draft.accountId, draft.d1Id);
+    // سجل الهجرات: تحديث الخادم لاحقًا لا يعيد إلا ما ينقصه (lib/server-update.js)
+    if (typeof cfClient.d1Query === 'function') {
+      const sqlRes = await fetchImpl('/server-bundle/migrations.sql').catch(() => null);
+      if (sqlRes?.ok) {
+        const names = splitBundleMigrations(await sqlRes.text()).map((f) => f.name);
+        const query = (sql) => cfClient.d1Query(apiToken, draft.accountId, draft.d1Id, sql);
+        await query('CREATE TABLE IF NOT EXISTS vantara_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)');
+        await recordMigrations(names, query);
+      }
+    }
     draft = saveWizardDraft({ ...draft, migrationsApplied: true });
   }
 
