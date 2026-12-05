@@ -3,19 +3,25 @@
  * الصفحات نفسه). الخيارات القديمة كلها باقية بمفاتيحها؛ هنا ترتيبها فقط، و«المظهر والتخصيص» كاملة.
  */
 
-import { ACCENTS, BRAND_DEFAULT, glassAvailable, preferenceSaved, readAppearance, stylesOf, workStyleOf } from './appearance.js';
+import { ACCENTS, BRAND_DEFAULT, glassAvailable, preferenceSaved, readAppearance, sectionNavColor, shellOLED, stylesOf, workStyleOf } from './appearance.js';
 import { modeOf, readStructure, SECTION_ORDER, setUnifyContent, writeStructure } from './experience.js';
 import { homePreview, previewPicture, workPreview } from './look-previews.js';
 
-/** الفئات بترتيب المالك. `groups`: مجموعات الإعدادات القديمة التي انتقلت إليها (للاختبار والتوثيق). */
+/**
+ * الفئات بترتيب المالك (اعتماد 4 ديسمبر 2026، docs/brand/DECISIONS.ar.md): تجربتك، المحتوى، أنت، ثم المساعدة والمتقدم.
+ * `band`: المجموعة التي تظهر تحتها في الرئيسية. `groups`: مجموعات الإعدادات القديمة التي انتقلت إليها (للاختبار والتوثيق).
+ */
 export const CATEGORIES = Object.freeze([
-  { id: 'appearance', icon: 'palette', title: 'المظهر والتخصيص', sub: 'البطاقات والألوان وبنية العرض', groups: ['المظهر'] },
-  { id: 'accounts', icon: 'switchUser', title: 'الحسابات والخوادم', sub: 'تبديل الحساب واعتماد جوال جديد', groups: ['الحساب'] },
-  { id: 'playback', icon: 'play', title: 'التشغيل والترجمة', sub: 'الترجمة العربية وملفاتها', groups: ['الترجمة', 'ملفات الترجمة على الجوال'] },
-  { id: 'addons', icon: 'puzzle', title: 'المستودعات والإضافات', sub: 'مصادر المحتوى التي أضفتها', groups: [] },
-  { id: 'privacy', icon: 'lock', title: 'الخصوصية والتخزين', sub: 'رمز PIN وما يراه أصدقاؤك والتنبيهات', groups: ['الخصوصية', 'ما يراه أصدقاؤك', 'ما تراه أنت', 'التنبيهات', 'المحتوى'] },
-  { id: 'sync', icon: 'refresh', title: 'المزامنة والنسخ الاحتياطي', sub: 'حالة المزامنة والمزامنة الآن', groups: ['حالة المزامنة'] },
-  { id: 'advanced', icon: 'settings', title: 'الإعدادات المتقدمة', sub: 'أدوات Debug والواجهة الأصلية ومنطقة الخطر', groups: ['أدوات Debug', 'الواجهة الأصلية', 'فحص المصادر', 'منطقة الخطر'] },
+  { id: 'appearance', band: 'تجربتك', icon: 'palette', title: 'المظهر', sub: 'ألوان الأقسام وأنماط الصفحات', groups: ['المظهر'] },
+  { id: 'alerts', band: 'تجربتك', icon: 'bell', title: 'الإشعارات', sub: 'الجوال وداخل التطبيق والأنواع', groups: ['التنبيهات'] },
+  { id: 'playback', band: 'تجربتك', icon: 'play', title: 'التشغيل والقراءة', sub: 'الترجمة العربية وملفاتها', groups: ['الترجمة', 'ملفات الترجمة على الجوال'] },
+  { id: 'addons', band: 'المحتوى', icon: 'puzzle', title: 'الإضافات والمصادر', sub: 'مصادر المحتوى التي أضفتها', groups: [] },
+  { id: 'storage', band: 'المحتوى', icon: 'downloads', title: 'التحميلات والتخزين', sub: 'المساحة على جهازك وما يُحذف بأمان', groups: [] },
+  { id: 'privacy', band: 'أنت', icon: 'eye', title: 'الخصوصية والأصدقاء', sub: 'ما يراه أصدقاؤك وما تراه أنت', groups: ['ما يراه أصدقاؤك', 'ما تراه أنت'] },
+  { id: 'accounts', band: 'أنت', icon: 'shield', title: 'الحساب والأمان', sub: 'رمز PIN وكلمة المرور وتبديل الحساب', groups: ['الحساب', 'الخصوصية'] },
+  { id: 'sync', band: 'أنت', icon: 'refresh', title: 'المزامنة والنسخ الاحتياطي', sub: 'حالة المزامنة والمزامنة الآن', groups: ['حالة المزامنة', 'المحتوى'] },
+  { id: 'about', band: '', icon: 'info', title: 'المساعدة وعن التطبيق', sub: 'بلّغ عن مشكلة، ما الجديد، الإصدار', groups: ['المساعدة', 'عن التطبيق'] },
+  { id: 'advanced', band: '', icon: 'sliders', title: 'المتقدم', sub: 'أدوات Debug ومنطقة الخطر', groups: ['أدوات Debug', 'الواجهة الأصلية', 'فحص المصادر', 'منطقة الخطر', 'قراءة المصادر في الويب'] },
 ]);
 const SUB_PANES = Object.freeze([
   { id: 'serverManage', icon: 'server', title: 'إدارة الخادم', sub: 'هوية الخادم والدعوات والأعضاء والترحيل', groups: [] },
@@ -59,6 +65,9 @@ export function appearanceFeature({ el, glyph }, run, storage) {
  * @param {{ el: Function, glyph: Function, openSheet: Function, closeSheet: Function, toast: Function,
  *   patchAppearance: Function, apply: Function, rerender: Function, storage?: Storage }} ctx
  */
+/** تبويب القسم المفتوح في «بطاقات الأعمال»: يبقى بين إعادات الرسم في الجلسة نفسها. */
+let lookSection = null;
+
 export function renderAppearancePane(body, ctx) {
   const { el, glyph, openSheet, closeSheet } = ctx;
   const doc = body.ownerDocument ?? globalThis.document;
@@ -108,43 +117,75 @@ export function renderAppearancePane(body, ctx) {
   };
   const tiles = (cls = '') => el('div', `look-tiles${cls ? ` ${cls}` : ''}`);
 
-  // ── بطاقات الأعمال: نمط صفحة العمل لكل قسم، مستقل عن غيره ──
+  // ── بطاقات الأعمال (التصميم المعتمد، docs/brand/appearance review-01): تبويب لكل قسم، ثم صورة واحدة كبيرة في
+  // المنتصف لصفحة العمل بالنمط المختار، وتحتها أسماء الأنماط أزرارًا تُمرَّر أفقيًا. الضغط يختار فورًا ويبدّل الصورة
+  // بسلاسة. «النمط الموحد» مفعّل: قفل على كل الأنماط بلا رسالة تغطي الشاشة (قرار المالك) ──
   head('CARDS', 'بطاقات الأعمال', 'تصميم صفحة العمل لكل قسم على حدة.');
-  const cards = tiles();
-  for (const section of ['manga', 'anime', 'cinema']) {
+  const SECTIONS_ORDER = ['manga', 'anime', 'cinema'];
+  if (!SECTIONS_ORDER.includes(lookSection)) lookSection = SECTIONS_ORDER.includes(ctx.section) ? ctx.section : 'manga';
+  const locked = look.unifiedLook === true;
+  const picker = el('div', `look-picker${locked ? ' is-locked' : ''}`);
+  const tabsRow = el('div', 'look-sections');
+  tabsRow.setAttribute('role', 'tablist');
+  const stage = el('div', 'look-stage');
+  const chips = el('div', 'look-chips');
+  chips.setAttribute('role', 'radiogroup');
+  const cards = tiles('look-tiles--styles');
+  let shown = null;
+  const showPreview = (section, styleId, name) => {
+    const key = `${section}:${styleId}`;
+    if (shown === key) return;
+    shown = key;
+    const pic = previewPicture(doc, (vp) => workPreview(section, styleId, vp), `صفحة عمل ${SECTIONS_NAME(section)}: ${name}`);
+    pic.className = 'look-stage-pic';
+    const old = [...stage.children];
+    stage.append(pic);
+    // التبديل: الجديدة تظهر فوق القديمة ثم تُزال القديمة بعد انتهاء الحركة
+    setTimeout(() => { for (const n of old) n.remove(); }, 380);
+  };
+  const paintStyles = () => {
+    const section = lookSection;
     const list = stylesOf(section);
     const current = list.find((s) => s.id === workStyleOf(section, look)) ?? list[0];
-    const soon = list.length === 1 && current.soon;
-    cards.append(tile({
-      pathOf: (vp) => workPreview(section, current.id, vp),
-      alt: `صفحة عمل ${SECTION_NAMES[section]}: ${current.name}`,
-      title: SECTION_NAMES[section],
-      sub: soon ? 'قريبًا' : current.name,
-      disabled: soon,
-      badge: soon ? 'قريبًا' : null,
-      onClick: () => openSheet((sheet) => {
-        sheet.append(el('h3', null, `صفحة عمل ${SECTION_NAMES[section]}`));
-        const grid = el('div', 'look-options');
-        for (const s of list) {
-          const on = s.id === current.id;
-          const opt = tile({
-            pathOf: (vp) => workPreview(section, s.id, vp),
-            alt: `${s.name}: ${s.note}`,
-            title: s.name,
-            sub: s.note,
-            pressed: on,
-            onClick: () => {
-              closeSheet();
-              if (!on) saveLook((a) => ({ style: { ...a.style, [section]: s.id } }));
-            },
-          });
-          grid.append(opt);
-        }
-        sheet.append(grid);
-      }),
+    showPreview(section, current.id, current.name);
+    chips.replaceChildren(...list.map((s) => {
+      const on = s.id === current.id;
+      const c = el('button', `look-chip${on ? ' is-on' : ''}`);
+      c.type = 'button';
+      c.setAttribute('role', 'radio');
+      c.setAttribute('aria-checked', String(on));
+      c.title = s.note ?? s.name;
+      if (locked || s.soon) {
+        c.disabled = true;
+        c.insertAdjacentHTML('beforeend', glyph('lock', { size: 14 }));
+      } else if (on) c.insertAdjacentHTML('beforeend', glyph('check', { size: 14 }));
+      c.append(el('span', null, s.name));
+      if (!locked && !s.soon) c.onclick = () => { if (!on) saveLook((a) => ({ style: { ...a.style, [section]: s.id } })); };
+      return c;
     }));
+    // نفس الأنماط بطاقاتٍ صغيرة لمن يقارن (مخفية في التصميم، تبقى لقارئ الشاشة والاختبارات)
+    cards.replaceChildren(...list.map((s) => tile({
+      pathOf: (vp) => workPreview(section, s.id, vp), alt: `صفحة عمل ${SECTION_NAMES[section]}: ${s.name}`, title: s.name,
+      sub: s.soon ? 'قريبًا' : s.note, pressed: s.id === current.id, disabled: Boolean(s.soon) || locked, badge: s.soon ? 'قريبًا' : null,
+      onClick: () => { if (!locked && s.id !== current.id) saveLook((a) => ({ style: { ...a.style, [section]: s.id } })); },
+    })));
+    for (const t of tabsRow.children) t.setAttribute('aria-selected', String(t.dataset.arg === section));
+  };
+  const SECTIONS_NAME = (id) => SECTION_NAMES[id];
+  for (const section of SECTIONS_ORDER) {
+    const t = el('button', 'look-section');
+    t.type = 'button';
+    t.dataset.arg = section;
+    t.setAttribute('role', 'tab');
+    t.style.setProperty('--tone', sectionNavColor(section));
+    t.innerHTML = glyph(section, { size: 22, solid: true });
+    t.append(el('b', null, SECTION_NAMES[section]));
+    t.onclick = () => { if (lookSection !== section) { lookSection = section; paintStyles(); } };
+    tabsRow.append(t);
   }
-  body.append(cards);
+  paintStyles();
+  picker.append(tabsRow, stage, chips, cards);
+  body.append(picker);
 
   // ── ألوان الأقسام: لقطة رئيسية كل قسم، ولونه المختار ──
   head('COLORS', 'ألوان الأقسام', 'اللون يظهر في الأزرار والتحديد ومؤشر التنقل؛ أسطح الشريط تبقى فحمية.');
@@ -191,10 +232,10 @@ export function renderAppearancePane(body, ctx) {
     const val = el('span', 'value');
     const chip = el('i', 'look-chip');
     chip.style.setProperty('--sw', chosen?.hex ?? BRAND_DEFAULT);
-    val.append(chip, doc.createTextNode(chosen?.name ?? 'الأساسي'));
+    val.append(chip, doc.createTextNode(chosen?.name ?? 'أبيض'));
     row.append(tx, val);
     row.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
-    row.onclick = () => swatchSheet(`لون ${SECTION_NAMES_ALL[section]}`, chosen?.id ?? null, 'الأساسي', BRAND_DEFAULT, (id) => saveLook((a) => {
+    row.onclick = () => swatchSheet(`لون ${SECTION_NAMES_ALL[section]}`, chosen?.id ?? null, 'أبيض', BRAND_DEFAULT, (id) => saveLook((a) => {
       const accent = { ...a.accent };
       if (id) accent[section] = id;
       else delete accent[section];
@@ -207,7 +248,7 @@ export function renderAppearancePane(body, ctx) {
   // ── الخلفية الداكنة الصريحة ──
   head('DISPLAY', 'الخلفية');
   const dark = el('div', 'settings-list');
-  dark.append(toggleRow(ctx, 'moon', 'الخلفية الداكنة الصريحة', 'أسود كامل بدل الداكن. على شاشات OLED يُطفأ البكسل الأسود فيوفّر شيئًا من الطاقة.', look.pureBlack, (on) => saveLook(() => ({ pureBlack: on }))));
+  dark.append(toggleRow(ctx, 'moon', 'الخلفية الداكنة الصريحة', 'أسود كامل بدل الداكن. على شاشات OLED يُطفأ البكسل الأسود فيوفّر شيئًا من الطاقة.', shellOLED(ctx.storage), (on) => saveLook(() => ({ pureBlack: on }))));
   body.append(dark);
 
   // ── المادة (قرار المالك، 21 نوفمبر): «الحالي» الافتراضي، وGlass خيار مستقل. الخطة: docs/audits/GLASS_UI_PLACEMENT.md ──

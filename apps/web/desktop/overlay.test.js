@@ -1,7 +1,7 @@
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 import {expect,it,vi,afterEach} from 'vitest';
 import {parseHTML} from 'linkedom';
-import {createOverlayView,diagnosticText} from './overlay.js';
+import {createOverlayView,diagnosticText,PLAY_MORPH} from './overlay.js';
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
 function fixture(){
   vi.useFakeTimers();
@@ -366,4 +366,20 @@ it('الشريط بثلاث طبقات: الجاهز على القرص تحت ت
   [...view.root.querySelectorAll('.pp-sheet button')].find((b) => b.textContent.includes('الشبكة')).click();
   const rows = Object.fromEntries([...view.root.querySelectorAll('.pp-sheet .pp-metric')].map((r) => [r.querySelector('span').textContent, r.querySelector('b').textContent]));
   expect(rows['جاهز على القرص']).toBe('12 د 0 ث');
+});
+// طلب المالك (4 ديسمبر 2026): التشغيل والإيقاف يتحوّل شكلًا لا يتبدّل — رسم واحد يبقى، وشكله وحده يتغير
+it('زر التشغيل يبقى رسمًا واحدًا ويتحوّل شكله بين المثلث وعمودي الإيقاف',()=>{
+  const {view}=fixture();
+  view.update({ready:true,paused:true});
+  const btn=view.root.querySelector('.pp-play');
+  const svg=btn.querySelector('svg.pp-morph');
+  const shape=()=>[...svg.querySelectorAll('path')].map((p)=>p.getAttribute('d'));
+  expect(shape()).toEqual(PLAY_MORPH.play);
+  expect(btn.getAttribute('aria-label')).toBe('تشغيل');
+  view.update({paused:false});
+  expect(btn.querySelector('svg.pp-morph')).toBe(svg); // نفس العقدة: الانتقال يعمل، لا استبدال
+  expect(shape()).toEqual(PLAY_MORPH.pause);
+  expect(btn.getAttribute('aria-label')).toBe('إيقاف مؤقت');
+  view.update({paused:true});
+  expect(shape()).toEqual(PLAY_MORPH.play);
 });

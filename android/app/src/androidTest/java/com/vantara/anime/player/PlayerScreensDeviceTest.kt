@@ -1,6 +1,7 @@
 package com.vantara.anime.player
 
 import android.app.Activity
+import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -11,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vantara.anime.AnimeEngine
 import com.vantara.anime.stream.Candidate
 import com.vantara.anime.stream.PlaybackSession
+import com.vantara.plugins.ensureEngineInjekt
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +34,8 @@ class PlayerScreensDeviceTest {
         val video = File(context.filesDir, "player-shot.mp4")
         instrumentation.context.assets.open("addon-torrent-proof.mp4").use { input -> video.outputStream().use { input.copyTo(it) } }
 
+        // المحرك يحتاج شبكة المحرك مسجّلة قبل أول استعمال (كما في AniyomiRealExtensionDeviceTest)
+        ensureEngineInjekt(context.applicationContext as Application)
         val engine = AnimeEngine.get(context)
         val now = System.currentTimeMillis()
         fun candidate(id: String, source: String, server: String, quality: Int) = Candidate(

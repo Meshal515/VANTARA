@@ -11,6 +11,10 @@ Read this first, then only what the task needs. All original rules stay binding 
 - Latest verified code and tests outrank old descriptions. Verify branch and SHA before work; if policy and code conflict, say so.
 - Documentation-only requests never change application code or runtime configuration.
 
+## Owner-approved Debug exception — 4 December 2026
+- ChatGPT, working on the isolated frontend branch `ccr-frontend-brand-20261204` and the authorized Debug channel, may push implementation commits before running the full local gates when its execution environment cannot run them. Run the required checks through GitHub Actions after push; report their actual results, fix failures, and never bypass a release gate or treat an unverified build as published.
+- This exception is limited to the timing of checks for ChatGPT on Debug. Stable/main retains the full pre-push requirements and requires separate explicit owner authorization; no Stable publication, main merge, production backend changes, or changes to the backend agent's reserved files are authorized by this exception.
+
 ## Find the owner in two steps
 1. `rg -n "<keyword>" docs/agent/MAP.md` — one line per production file: purpose, exports, tests. Read the directory heading you need, never the whole map.
 2. Open that module and its listed tests. Use `rg -n` for the exact symbol before reading ranges.
@@ -50,6 +54,14 @@ Task-to-area routing: [docs/agent/ROUTING.md](docs/agent/ROUTING.md). UI tasks: 
 Guard: `apps/web/lib/journeys.test.js` runs the real client against the real Worker (SQLite, version gate on) and fails on every row above; extend it when a new journey breaks.
 
 Lesson behind all of them: reproduce from the real state (server rows, device storage, both builds on one phone) before fixing; a test of an imagined state proves nothing.
+
+## Motion System (owner, 4 Dec 2026)
+One implementation per kind of motion; screens opt in by key and never write a duration, curve or animation of their own. Reference: [docs/brand/motion/SYSTEM.ar.md](docs/brand/motion/SYSTEM.ar.md). Code: `apps/web/v35/motion-system.js` (`DUR`, `EASE`, `SHIFT`, `run`, `reveal`, `press`, `fill`, `installTabMotion`, `TAB_SELECTOR`).
+- Animate `transform` and `opacity` only. A size change is a layer scaled with `transform`, with an elliptical `border-radius` that rounds out after the scale.
+- Never write and remove an **inherited** property on a large container during a motion: `visibility`, `pointer-events`, custom properties `--x`, `color`. Each one recalculates every element below. Use a `::after` shield instead of `pointer-events:none`, `opacity` instead of `visibility`, `@property … inherits:false` plus an explicit `inherit` where read, and skip writes of an unchanged value.
+- Hidden content that comes back (home page behind a work, sections behind the switcher) sleeps with `content-visibility: hidden`, never `display: none`, which throws away its styles and layout.
+- New tab kinds: add the class to `TAB_SELECTOR` or give the element `role="tab"`.
+- Proof: `node tools/ui-qa/motion-stress.mjs` (50 section switches, 50 work open/close with interruptions, idle, cold/warm boot). It judges what the user sees: effective opacity ≥ 0.5, decoded, not covered, and the screen pixels where the art is look like the art. Gates that sample "visible" pages must treat `content-visibility: hidden` as not painted.
 
 ## Structure you must keep
 - Giant closures are composition roots: `v35/shell.js` (mountV35), `v35/anime.js`, `v35/cinema.js`, `v35/reader.js`, `v35/downloads.js`, `lib/sync.js`. Their sections live beside them in `v35/shell/`, `v35/anime/`, `v35/cinema/`, `v35/reader/`, `v35/downloads/`, `lib/sync/` as `createX(ctx)` modules. **Edit the section module, not the closure.** New feature code goes into a section (or a new one), never into the root.

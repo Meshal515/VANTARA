@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VANTARA — الخط: دفعة اختبار 02</title>
+<style>
+  @font-face { font-family: 'Ref Arabic'; src: url('../../../apps/web/fonts/NotoSansArabic.var.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Ref Latin'; src: url('../../../apps/web/fonts/Inter-Latin.var.woff2') format('woff2'); font-weight: 100 900; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #ededed; font: 15px/1.6 'Ref Arabic', 'Ref Latin', sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 44px 32px 72px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 44px 0 14px; }
+  .lead { color: #9a9a9a; margin: 0 0 22px; max-width: 80ch; }
+  .stage { background: #050505; border: 1px solid #1f1f1f; border-radius: 18px; padding: 44px 36px; color: #f2f2f2; display: flex; gap: 40px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .stage.light { background: #f3f3f3; color: #0a0a0a; border-color: #ddd; }
+  .lockup img { width: 150px; height: 150px; }
+  .col { display: flex; flex-direction: column; gap: 26px; align-items: center; }
+  .sheen path { fill: url(#sheen); }
+  small { display: block; color: #777; font: 11px 'Ref Latin'; text-align: center; margin-top: 6px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#ececf0"/><stop offset="1" stop-color="#b9b9c0"/></linearGradient>
+  <symbol id="ar" viewBox="__ARBOX__"><path d="__AR__"/></symbol>
+  <symbol id="lat" viewBox="__LATBOX__"><path d="__LAT__"/></symbol>
+</defs></svg>
+<main>
+  <h1>الخط: دفعة اختبار 02</h1>
+  <p class="lead">من عين الشعار لا من المسطرة: كل خط ينتفخ ويضيق كعنق الحصان، الذيل ينتهي بطرف ناعم كالأذن، وكل التقاء ناعم من الداخل والخارج. Solid كامل.</p>
+
+  <div class="stage lockup"><img src="../logo/vantara-F-white/vantara-F-white-mark.svg" alt="">
+    <div class="col sheen"><svg style="height:150px;aspect-ratio:1460/1120" fill="currentColor"><use href="#ar"/></svg><svg style="height:80px;aspect-ratio:__LATW__" fill="currentColor"><use href="#lat"/></svg></div></div>
+
+  <h2>كبير</h2>
+  <div class="stage"><svg style="height:340px;aspect-ratio:1460/1120" fill="currentColor"><use href="#ar"/></svg></div>
+  <div class="stage" style="margin-top:14px"><svg style="height:150px;aspect-ratio:__LATW__" fill="currentColor"><use href="#lat"/></svg></div>
+
+  <h2>على فاتح</h2>
+  <div class="stage light"><svg style="height:120px;aspect-ratio:1460/1120" fill="currentColor"><use href="#ar"/></svg><svg style="height:66px;aspect-ratio:__LATW__" fill="currentColor"><use href="#lat"/></svg></div>
+
+  <h2>الأحجام</h2>
+  <div class="stage" id="sizes"></div>
+</main>
+<script>
+document.getElementById('sizes').innerHTML = [72, 40, 24, 16].map((h) =>
+  `<div class="col" style="gap:8px"><svg style="height:${h * 1.6}px;aspect-ratio:1460/1120" fill="currentColor"><use href="#ar"/></svg><svg style="height:${h}px;aspect-ratio:__LATW__" fill="currentColor"><use href="#lat"/></svg><small>${h}px</small></div>`).join('');
+</script>
+</body>
+</html>

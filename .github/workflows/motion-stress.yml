@@ -1,0 +1,44 @@
+name: Motion stress (Chromium, real shell)
+
+# نظام الحركة (قرار المالك، 4 ديسمبر 2026): 50 تبديل قسم، 50 فتح عمل ورجوع مع مقاطعة، 10 دقائق خمول، وإقلاع بارد
+# ودافئ، في القشرة الحقيقية. يحكم بعين المستخدم حتى البكسل (tools/ui-qa/seen.mjs). لا ينشر شيئًا.
+on:
+  push:
+    branches: [feat/addons-v7-native-manager-20261027, ccr-aa1aaf34-vvr6tu]
+    paths:
+      - 'apps/web/**'
+      - 'tools/ui-qa/**'
+      - '.github/workflows/motion-stress.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: motion-stress-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stress:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NO_WEBGL: '1'
+      N: '50'
+      IDLE_MS: '600000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install pinned Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/stress" --no-save playwright@1.56.1
+          "$RUNNER_TEMP/stress/node_modules/.bin/playwright" install --with-deps chromium
+          echo "VANTARA_PLAYWRIGHT_MODULE=$RUNNER_TEMP/stress/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+      - name: 50 switches, 50 work open/close, 10 minutes idle, cold and warm boot
+        run: node tools/ui-qa/motion-stress.mjs

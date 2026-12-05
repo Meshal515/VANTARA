@@ -358,6 +358,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   refreshOverlay();
   let pulling = false;
   let pullAgain = false;
+  /** من نادى pull() أثناء سحب جارٍ ينتظر السحب الذي يبدأ بعده، لا يرجع فارغ اليدين. */
+  let pullNext = null;
   let sessionGeneration = 0;
   let loginAttempt = 0;
   let pushing = false;
@@ -1197,7 +1199,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!token || disposed || dataOwner !== user?.userId) return;
     if (pulling) {
       pullAgain = true;
-      return;
+      // `await sync.pull()` يعني «سحبًا بدأ بعد ندائي»: كان يرجع فورًا فيكمل المنادي قبل أن يرى ما طلبه
+      // (إنهاء العضوية، صفوف الاستعادة) إن صادف سحبًا خلفيًا جاريًا
+      if (!pullNext) {
+        let resolve;
+        pullNext = { promise: new Promise((r) => { resolve = r; }), resolve };
+      }
+      return pullNext.promise;
     }
     pulling = true;
     const generation = sessionGeneration;
@@ -1302,7 +1310,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       pulling = false;
       if (pullAgain) {
         pullAgain = false;
-        queueMicrotask(() => void pull());
+        const waiting = pullNext;
+        pullNext = null;
+        queueMicrotask(() => { void pull().finally(() => waiting?.resolve()); });
       }
     }
   }
