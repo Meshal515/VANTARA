@@ -21,7 +21,13 @@ export const PROBES = () => {
       opacity *= Number(c.opacity);
     }
     if (getComputedStyle(el).visibility !== 'visible') return 'visibility';
-    if (opacity < 0.5) return `effective opacity ${opacity.toFixed(2)}`;
+    if (opacity < 0.5) {
+      // أين ضاعت الشفافية: العنصر وأول سلف شفّاف (يُقرأ في الفشل بدل التخمين)
+      let who = '';
+      for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const o = Number(getComputedStyle(n).opacity); if (o < 0.99) { who = `${n.tagName.toLowerCase()}.${String(n.className).trim().split(/\s+/).slice(0, 3).join('.')}=${o}`; break; } }
+      const r2 = el.getBoundingClientRect();
+      return `effective opacity ${opacity.toFixed(2)} on ${el.tagName.toLowerCase()}.${String(el.className).trim().split(/\s+/).slice(0, 3).join('.')} [${[r2.left, r2.top, r2.width, r2.height].map(Math.round).join(',')}] (${who})`;
+    }
     if (el.tagName === 'IMG' && !(el.complete && el.naturalWidth > 0)) return 'image not decoded';
     const xs = [0.5, 0.3, 0.7], ys = [0.5, 0.3, 0.7];
     for (const fx of xs) for (const fy of ys) {
@@ -46,8 +52,10 @@ export const PROBES = () => {
     const top = list[0];
     if (!top) return (window.__art = null);
     // طبقات تلاشٍ متراكبة في المكان نفسه (بنر يبدّل صورته): العين ترى أوضحها. إن كانت كلها خفية يفشل الحكم كما يجب.
+    // «المكان نفسه» = تداخل كبير (أكثر من 60% من الأصغر): طبقة تنتظر الدخول قد تكون مكبّرة قليلًا (تقريب بطيء)
     const r0 = top.getBoundingClientRect();
-    const same = list.filter((i) => { const r = i.getBoundingClientRect(); return Math.abs(r.left - r0.left) < 6 && Math.abs(r.top - r0.top) < 6 && Math.abs(r.width - r0.width) < 6 && Math.abs(r.height - r0.height) < 6; });
+    const overlap = (r) => { const w = Math.min(r.right, r0.right) - Math.max(r.left, r0.left); const h = Math.min(r.bottom, r0.bottom) - Math.max(r.top, r0.top); return w > 0 && h > 0 ? (w * h) / Math.min(r.width * r.height, r0.width * r0.height) : 0; };
+    const same = list.filter((i) => overlap(i.getBoundingClientRect()) > 0.6);
     const shown = (i) => { let o = 1; for (let n = i; n && n.nodeType === 1; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; };
     window.__art = same.sort((a, b) => shown(b) - shown(a))[0];
     return window.__art;
