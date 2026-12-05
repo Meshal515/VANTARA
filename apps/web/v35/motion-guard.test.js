@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 // كل قائمة هنا «سقف» لا يرتفع: إصلاح عنصر منها يُفشل الاختبار حتى يُحذف من القائمة، فتنقص ولا تزيد.
 const WEB = new URL('../', import.meta.url);
 const v35 = readdirSync(new URL('./', import.meta.url)).filter((f) => f.endsWith('.css')).map((f) => `v35/${f}`);
-const CSS = [...v35, 'styles.css', 'v35.css'];
+const CSS = [...v35, 'styles.css', 'v35.css', 'account.css', 'pwa/player/player.css', 'desktop/overlay.css', 'desktop/player.css'];
 const source = (f) => readFileSync(new URL(f, WEB), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const css = Object.fromEntries(CSS.map((f) => [f, source(f)]));
 const rules = (text) => [...text.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map(([, sel, body]) => ({ sel: sel.trim().replace(/\s+/g, ' '), body }));
@@ -36,12 +36,18 @@ const KNOWN_LAYOUT = new Set([
   'v35/wide.css|.v35 .app|margin',
   'v35/wide.css|.v35 .drawer-backdrop|width',
   'v35/wide.css|.v35 .aw-bar|right',
+  // المشغّل في الويب وويندوز: حركاته الخاصة (docs/brand/player)، تُعاد مع تصميمه لا قبله (أمر المالك)
+  'pwa/player/player.css|.pwa-player .pp-track|height',
+  'pwa/player/player.css|.pwa-player .pp-thumb|height,margin,width',
+  'pwa/player/player.css|.pwa-player .pp-volume__range|margin,width',
+  'desktop/overlay.css|html.desktop-overlay .pp-netchip|top',
+  'desktop/overlay.css|html.desktop-overlay .pwa-player .pp-track|height',
 ]);
 // المنحنيات والمدد المكتوبة بأرقام في CSS. كانت 23 منحنى و82 مدة (4 ديسمبر 2026)، ثم صارت رموزًا
 // (:root في core.css): المنحنيات الأربعة هي تعريف الرموز نفسها، والمدد الباقية لحلقات لا نهائية وتلاشيات بطيئة
 // مقصودة وتأخيرات قصيرة. تنقص ولا تزيد.
 const MAX_CURVES = 4;
-const MAX_DURATIONS = 28;
+const MAX_DURATIONS = 31;
 
 describe('Motion System guard: what was fixed does not come back', () => {
   it('no new rule animates a size or a position (relayout every frame)', () => {

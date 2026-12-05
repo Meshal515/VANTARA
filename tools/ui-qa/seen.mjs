@@ -42,7 +42,14 @@ export const PROBES = () => {
   window.__firstArt = (root) => {
     const area = (i) => { const r = i.getBoundingClientRect(); const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0); const h = Math.min(r.bottom, innerHeight - 140) - Math.max(r.top, 60); return w > 40 && h > 40 ? w * h : 0; };
     const decorative = (i) => i.closest('[aria-hidden="true"], [role="presentation"]') || /amb|blur|backdrop|bg\b/.test(String(i.parentElement?.className));
-    window.__art = [...(root?.querySelectorAll('img') ?? [])].filter((i) => !decorative(i) && area(i) > 0).sort((a, b) => area(b) - area(a))[0] ?? null;
+    const list = [...(root?.querySelectorAll('img') ?? [])].filter((i) => !decorative(i) && area(i) > 0).sort((a, b) => area(b) - area(a));
+    const top = list[0];
+    if (!top) return (window.__art = null);
+    // طبقات تلاشٍ متراكبة في المكان نفسه (بنر يبدّل صورته): العين ترى أوضحها. إن كانت كلها خفية يفشل الحكم كما يجب.
+    const r0 = top.getBoundingClientRect();
+    const same = list.filter((i) => { const r = i.getBoundingClientRect(); return Math.abs(r.left - r0.left) < 6 && Math.abs(r.top - r0.top) < 6 && Math.abs(r.width - r0.width) < 6 && Math.abs(r.height - r0.height) < 6; });
+    const shown = (i) => { let o = 1; for (let n = i; n && n.nodeType === 1; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; };
+    window.__art = same.sort((a, b) => shown(b) - shown(a))[0];
     return window.__art;
   };
   /** بلا صورة رئيسية على الشاشة (موضع تمرير كله نصوص): أول عنوان أو نص ظاهر في المنطقة يُحكم عليه بالعين نفسها. */
