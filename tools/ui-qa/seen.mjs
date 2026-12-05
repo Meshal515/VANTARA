@@ -47,7 +47,8 @@ export const PROBES = () => {
    */
   window.__firstArt = (root) => {
     const area = (i) => { const r = i.getBoundingClientRect(); const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0); const h = Math.min(r.bottom, innerHeight - 140) - Math.max(r.top, 60); return w > 40 && h > 40 ? w * h : 0; };
-    const decorative = (i) => i.closest('[aria-hidden="true"], [role="presentation"]') || /amb|blur|backdrop|bg\b/.test(String(i.parentElement?.className));
+    // زخرفة: مُعلَّمة لقارئ الشاشة، أو خلفية محيطة/ضبابية في اسم الصورة نفسها أو حاويتها (ah-art-amb، mg-amb)
+    const decorative = (i) => i.closest('[aria-hidden="true"], [role="presentation"]') || /amb|blur|backdrop|bg\b/.test(`${i.className} ${i.parentElement?.className}`);
     const list = [...(root?.querySelectorAll('img') ?? [])].filter((i) => !decorative(i) && area(i) > 0).sort((a, b) => area(b) - area(a));
     const top = list[0];
     if (!top) return (window.__art = null);
