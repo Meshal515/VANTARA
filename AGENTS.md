@@ -55,6 +55,14 @@ Guard: `apps/web/lib/journeys.test.js` runs the real client against the real Wor
 
 Lesson behind all of them: reproduce from the real state (server rows, device storage, both builds on one phone) before fixing; a test of an imagined state proves nothing.
 
+## Motion System (owner, 4 Dec 2026)
+One implementation per kind of motion; screens opt in by key and never write a duration, curve or animation of their own. Reference: [docs/brand/motion/SYSTEM.ar.md](docs/brand/motion/SYSTEM.ar.md). Code: `apps/web/v35/motion-system.js` (`DUR`, `EASE`, `SHIFT`, `run`, `reveal`, `press`, `fill`, `installTabMotion`, `TAB_SELECTOR`).
+- Animate `transform` and `opacity` only. A size change is a layer scaled with `transform`, with an elliptical `border-radius` that rounds out after the scale.
+- Never write and remove an **inherited** property on a large container during a motion: `visibility`, `pointer-events`, custom properties `--x`, `color`. Each one recalculates every element below. Use a `::after` shield instead of `pointer-events:none`, `opacity` instead of `visibility`, `@property … inherits:false` plus an explicit `inherit` where read, and skip writes of an unchanged value.
+- Hidden content that comes back (home page behind a work, sections behind the switcher) sleeps with `content-visibility: hidden`, never `display: none`, which throws away its styles and layout.
+- New tab kinds: add the class to `TAB_SELECTOR` or give the element `role="tab"`.
+- Proof: `node tools/ui-qa/motion-stress.mjs` (50 section switches, 50 work open/close with interruptions, idle, cold/warm boot). It judges what the user sees: effective opacity ≥ 0.5, decoded, not covered, and the screen pixels where the art is look like the art. Gates that sample "visible" pages must treat `content-visibility: hidden` as not painted.
+
 ## Structure you must keep
 - Giant closures are composition roots: `v35/shell.js` (mountV35), `v35/anime.js`, `v35/cinema.js`, `v35/reader.js`, `v35/downloads.js`, `lib/sync.js`. Their sections live beside them in `v35/shell/`, `v35/anime/`, `v35/cinema/`, `v35/reader/`, `v35/downloads/`, `lib/sync/` as `createX(ctx)` modules. **Edit the section module, not the closure.** New feature code goes into a section (or a new one), never into the root.
 - In a root, a block starting `// Moved to <section> (…)` plus its one-line wrappers is generated: do not hand-edit it, and keep `// ‹n› …` order markers. Tests read source text through `apps/web/test-support/feature-source.js`, which relies on that format.

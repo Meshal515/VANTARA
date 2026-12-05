@@ -1,0 +1,154 @@
+// اختبار تكرار نظام الحركة (VANTARA Motion System): ما يراه المستخدم بعد كل حركة، لا ما فعله الكود.
+//
+// «ظاهر» هنا يعني كل ما يلي معًا، لا وجود العنصر في الشجرة:
+//   في الشاشة بحجم غير صفري · لا display:none ولا content-visibility:hidden في أسلافه · visibility ظاهرة ·
+//   الشفافية الفعلية (حاصل ضرب شفافية العنصر وأسلافه) ≥ 0.5 · الصورة محمّلة ومفكوكة (naturalWidth > 0) ·
+//   وelementFromPoint عند نقطة منه يعيده هو أو أحد أبنائه (لا شيء يغطيه).
+//
+// السيناريوهات (كلها في القشرة الحقيقية mountV35):
+//   switch    تبديل الأقسام بالمبدّل N مرة، كل خامسة مقاطَعة في منتصفها بوجهة أخرى
+//   work      فتح عمل والرجوع منه N مرة في الأقسام الثلاثة، بعضها رجوع في منتصف الدخول؛ الرجوع يعيد موضع التمرير
+//   idle      الصفحة مفتوحة IDLE_MS: لا حلقة إطارات في الخمول، والذاكرة وعدد العناصر والحركات لا تنمو
+//   boot      الإقلاع البارد والدافئ: الزمن حتى يظهر أول غلاف فعلًا
+// بعد كل خطوة: لا بقايا حركة (طبقات، صفحات مغادرة، أنماط مضمّنة)، والقسم أو الصفحة الظاهر هو المطلوب وحده،
+// ولا لمسة تصل لما خلفه. وتُقاس الإطارات: أطول إطار وp95 لكل حركة، ضمن ميزانية.
+//
+// node tools/ui-qa/motion-stress.mjs [switch,work,idle,boot]
+//   N=50 · IDLE_MS=600000 (10 دقائق) · RATE=1 (إبطاء المعالج) · BUDGET_FRAME_MS (أطول إطار مسموح لكل حركة)
+import { launch, boot, sleep, PAGE_OF } from './rig.mjs';
+import { PROBES, stats, until, homeSettled, workSettled } from './seen.mjs';
+
+const which = new Set((process.argv[2] ?? 'switch,work,idle,boot').split(','));
+const N = Number(process.env.N ?? 50);
+const IDLE_MS = Number(process.env.IDLE_MS ?? 600000);
+const RATE = Number(process.env.RATE ?? 1);
+// على جهاز CI بلا إبطاء: إطار فوق هذا الحد أثناء حركة = تجمّد يراه المستخدم
+const BUDGET_FRAME_MS = Number(process.env.BUDGET_FRAME_MS ?? 160) * RATE;
+const BUDGET_P95_MS = Number(process.env.BUDGET_P95_MS ?? 50) * RATE;
+const BUDGET_BOOT_MS = Number(process.env.BUDGET_BOOT_MS ?? 6000) * RATE;
+const failures = [];
+const fail = (where, what) => { failures.push(`${where}: ${what}`); console.log(`FAIL ${where}: ${what}`); };
+
+async function open(section, opts = {}) {
+  const h = await launch({ section, viewport: { width: 390, height: 844 }, mobile: true, net: 'fixture', scale: 1, ...opts });
+  await h.page.evaluate(PROBES);
+  if (RATE > 1) { const cdp = await h.page.context().newCDPSession(h.page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE }); h.cdp = cdp; }
+  return h;
+}
+
+async function switchScenario() {
+  const h = await open('manga'); const p = h.page; await sleep(3500);
+  const order = ['anime', 'cinema', 'manga'];
+  const perFrame = [];
+  for (let i = 0; i < N; i += 1) {
+    const to = order[i % 3];
+    const interrupt = i % 5 === 4;
+    const stop = await p.evaluateHandle(() => window.__frames());
+    await p.evaluate(() => document.getElementById('sectionSwitch').click()); await sleep(450);
+    let target = to;
+    if (interrupt) {
+      const other = order[(i + 1) % 3];
+      await p.evaluate((n) => document.querySelector(`#secOpt-${n}`)?.click(), other); await sleep(150);
+      await p.evaluate(() => document.getElementById('sectionSwitch').click()); await sleep(200);
+      await p.evaluate((n) => document.querySelector(`#secOpt-${n}`)?.click(), to);
+    } else await p.evaluate((n) => document.querySelector(`#secOpt-${n}`)?.click(), target);
+    const r = await until(p, homeSettled, target, 3000);
+    const f = await p.evaluate((s) => s(), stop);
+    perFrame.push(stats(f));
+    if (!r.ok) fail(`switch ${i + 1} → ${target}${interrupt ? ' (interrupted)' : ''}`, r.why);
+  }
+  report('switch', perFrame);
+  await h.close();
+}
+
+async function workScenario() {
+  const sets = [['manga', 'manga'], ['anime', 'anime'], ['cinema', 'series']];
+  const perFrame = [];
+  for (const [section, kind] of sets) {
+    const h = await open(section); const p = h.page; await sleep(3500);
+    const page = PAGE_OF[kind];
+    const rounds = Math.ceil(N / sets.length);
+    for (let i = 0; i < rounds; i += 1) {
+      const y = 180 + (i % 3) * 60;
+      await p.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), y); await sleep(120);
+      const y0 = await p.evaluate(() => Math.round(scrollY));
+      const early = i % 6 === 5; // رجوع في منتصف الدخول
+      let stop = await p.evaluateHandle(() => window.__frames());
+      await p.evaluate(({ k, n }) => window.__open(k, n), { k: kind, n: 1 + (i % 4) });
+      if (!early) {
+        const r = await until(p, workSettled, { page }, 4000);
+        perFrame.push(stats(await p.evaluate((s) => s(), stop)));
+        if (!r.ok) fail(`${section} open ${i + 1}`, r.why);
+        stop = await p.evaluateHandle(() => window.__frames());
+      } else await sleep(140);
+      await p.evaluate(() => document.querySelector('.page.active [data-act="goBack"], .page.active [aria-label="رجوع"]')?.click());
+      const r = await until(p, homeSettled, section, 4000);
+      perFrame.push(stats(await p.evaluate((s) => s(), stop)));
+      if (!r.ok) fail(`${section} back ${i + 1}${early ? ' (mid-entry)' : ''}`, r.why);
+      const y1 = await p.evaluate(() => Math.round(scrollY));
+      if (Math.abs(y1 - y0) > 4) fail(`${section} back ${i + 1}`, `scroll not restored: was ${y0}, now ${y1}`);
+    }
+    await h.close();
+  }
+  report('work', perFrame);
+}
+
+function report(name, perFrame) {
+  if (!perFrame.length) return;
+  const maxes = perFrame.map((s) => s.max).sort((a, b) => a - b);
+  const p95s = perFrame.map((s) => s.p95).sort((a, b) => a - b);
+  const worst = maxes.at(-1), medianMax = maxes[Math.floor(maxes.length / 2)], p95ofP95 = p95s[Math.floor(p95s.length * 0.95)];
+  console.log(`${name}: ${perFrame.length} motions · longest frame: median ${medianMax}ms, worst ${worst}ms · frame p95 (95th of motions) ${p95ofP95}ms`);
+  if (medianMax > BUDGET_FRAME_MS) fail(name, `median longest frame ${medianMax}ms > ${BUDGET_FRAME_MS}ms`);
+  if (p95ofP95 > BUDGET_P95_MS) fail(name, `frame p95 ${p95ofP95}ms > ${BUDGET_P95_MS}ms`);
+}
+
+async function idleScenario() {
+  const h = await open('anime'); const p = h.page; await sleep(4000);
+  const cdp = h.cdp ?? await p.context().newCDPSession(p);
+  await cdp.send('HeapProfiler.enable');
+  const measure = async () => {
+    await cdp.send('HeapProfiler.collectGarbage');
+    const heap = (await cdp.send('Runtime.getHeapUsage')).usedSize;
+    return { heap, ...(await p.evaluate(() => ({ nodes: document.getElementsByTagName('*').length, anims: document.getAnimations().filter((a) => a.playState === 'running').length }))) };
+  };
+  const a = await measure();
+  // حلقات الإطارات في الخمول: كل rAF يُعدّ خلال 3 ثوانٍ (تُستثنى الحركات المركّبة: لا تحتاج الخيط الرئيسي)
+  await p.evaluate(() => { window.__raf = 0; const o = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (fn) => o((t) => { window.__raf += 1; fn(t); }); });
+  const steps = Math.max(1, Math.round(IDLE_MS / 30000));
+  for (let i = 0; i < steps; i += 1) await sleep(IDLE_MS / steps);
+  const raf = await p.evaluate(async () => { const r0 = window.__raf; await new Promise((r) => setTimeout(r, 3000)); return window.__raf - r0; });
+  const b = await measure();
+  const grow = (b.heap - a.heap) / 1048576;
+  console.log(`idle ${Math.round(IDLE_MS / 1000)}s: heap ${(a.heap / 1048576).toFixed(1)} → ${(b.heap / 1048576).toFixed(1)}MB · nodes ${a.nodes} → ${b.nodes} · running animations ${a.anims} → ${b.anims} · rAF callbacks in 3s at rest: ${raf}`);
+  if (grow > 8) fail('idle', `heap grew ${grow.toFixed(1)}MB at rest`);
+  if (b.nodes > a.nodes * 1.05 + 20) fail('idle', `DOM grew ${a.nodes} → ${b.nodes} at rest`);
+  if (b.anims > a.anims + 2) fail('idle', `running animations grew ${a.anims} → ${b.anims}`);
+  if (raf > 6) fail('idle', `${raf} animation-frame callbacks in 3s at rest (a loop keeps the main thread awake)`);
+  // بعد دورات كثيرة: لا تسرّب
+  await h.close();
+}
+
+async function bootScenario() {
+  for (const kind of ['cold', 'warm']) {
+    for (const section of ['manga', 'anime', 'cinema']) {
+      const h = await open(section); const p = h.page;
+      if (kind === 'warm') { await sleep(2500); await p.reload(); await p.evaluate(PROBES); }
+      if (kind === 'warm') await boot(p, { section });
+      const r = await until(p, (s) => { const v = document.getElementById(`${s}Home`); const a = v && window.__firstArt(v); return a ? window.__seen(a) : 'no cover yet'; }, section, 6000);
+      // من بدء التنقل في الصفحة نفسها حتى رأت العين أول غلاف (حد أعلى: يشمل زمن فحصنا)
+      const ms = r.ok ? await p.evaluate(() => Math.round(performance.now())) : null;
+      console.log(`boot ${kind} ${section}: first cover seen ${r.ok ? ms + 'ms after navigation' : 'never'}`);
+      if (!r.ok) fail(`boot ${kind} ${section}`, r.why);
+      else if (ms > BUDGET_BOOT_MS) fail(`boot ${kind} ${section}`, `first cover after ${ms}ms > ${BUDGET_BOOT_MS}ms`);
+      await h.close();
+    }
+  }
+}
+
+if (which.has('switch')) await switchScenario();
+if (which.has('work')) await workScenario();
+if (which.has('idle')) await idleScenario();
+if (which.has('boot')) await bootScenario();
+console.log(failures.length ? `\n${failures.length} failures` : '\nmotion-stress: all passed');
+process.exit(failures.length ? 1 : 0);

@@ -652,7 +652,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `cinema.css` ~2.2kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js
 - `cinema.js` ~1.4kL — exports: HERO_FULL_BLEED, routeSourceLabel, routeSelectable, routePending, routeDisplayName, playKey, runtimeAr, remainingAr +11 — tests: cinema-continue-menu.test.js, cinema-home-layout.test.js, cinema-looks.test.js, cinema-picker-lifecycle.test.js +4
 - `collapse-hero.js` ~200L — بطل صفحة العمل وهو ينطوي مع التمرير (الأنمي والسينما). — exports: collapseProgress, heroFrame, lerp, rangeProgress, flingHoldRisk, bindCollapsingHero — tests: collapse-hero.test.js, depth.test.js
-- `core.css` ~4.6kL — VANTARA — أساس الواجهة. — tests: cinema-home-layout.test.js, dock-compact-motion.test.js, section-sleep.test.js, sheet-lifecycle.test.js
+- `core.css` ~4.7kL — VANTARA — أساس الواجهة. — tests: cinema-home-layout.test.js, dock-compact-motion.test.js, section-sleep.test.js, sheet-lifecycle.test.js
 - `covers.js` ~150L — الأغلفة: من أين تُجلب، وأين تُحفظ. — exports: coverCandidates, coverPreview, cachedCover, forgetCover, PATIENT_BUDGET_MS, nativeCover, _inflightCovers, knownCover +3 — tests: covers.test.js
 - `depth.js` ~200L — العمق مع التمرير — ملف واحد لكل الأنماط في كل الأقسام (قرار المالك، 12 نوفمبر). — exports: DEPTH_SPECS, DESKTOP_DEPTH_SPECS, DESKTOP_DEPTH_QUERY, depthSpecOf, layerValue, depthMotion, lookMotion, mountDepth — tests: depth.test.js, manga-depth.test.js
 - `desktop-browse.css` ~350L — التصفح على الكمبيوتر (ويندوز والمتصفح بالماوس): شبكات عمودية بدل الشرائط الأفقية.

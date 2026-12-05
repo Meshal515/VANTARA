@@ -8,6 +8,8 @@ on:
       - 'android/**'
       - 'apps/web/**'
       - 'tools/apk-journeys/**'
+      - 'tools/ui-qa/rig.mjs'
+      - 'tools/ui-qa/seen.mjs'
       - '.github/workflows/apk-journeys.yml'
   workflow_dispatch:
 permissions:

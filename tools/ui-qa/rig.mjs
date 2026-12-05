@@ -180,7 +180,7 @@ export const PAGE_OF = { manga: 'detail', anime: 'anime', series: 'cinema', movi
 /** حالة التنقل كما يراها المستخدم: صفحة واحدة نشطة، لا بقايا حركة، والشريط السفلي حيث يجب. */
 export const snap = (page) => page.evaluate(() => {
   const nav = document.getElementById('bottomNav');
-  const vis = (n) => { if (!n || n.hidden) return false; const c = getComputedStyle(n); const r = n.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && Number(c.opacity) > 0.01 && r.width > 0 && r.height > 0; };
+  const vis = (n) => { if (!n || n.hidden) return false; const c = getComputedStyle(n); const r = n.getBoundingClientRect(); return c.display !== 'none' && c.contentVisibility !== 'hidden' && c.visibility !== 'hidden' && Number(c.opacity) > 0.01 && r.width > 0 && r.height > 0; };
   return {
     active: [...document.querySelectorAll('.page.active')].map((p) => p.id),
     y: Math.round(scrollY),
@@ -199,6 +199,7 @@ export const snap = (page) => page.evaluate(() => {
 export const layers = (page) => page.evaluate(() => {
   const pts = [[0.5, 0.12], [0.5, 0.5], [0.5, 0.88], [0.1, 0.5], [0.9, 0.5]];
   const owner = (x, y) => { const n = document.elementFromPoint(innerWidth * x, innerHeight * y); return n?.closest('.page')?.id ?? (n?.closest('#bottomNav') ? 'nav' : n?.closest('.uv-page,.ud-page,.ul-page') ? 'overlay' : n?.tagName ?? null); };
-  const pages = [...document.querySelectorAll('.page')].map((p) => { const c = getComputedStyle(p); return c.display === 'none' ? null : { id: p.id, opacity: +Number(c.opacity).toFixed(3), fixed: c.position === 'fixed', active: p.classList.contains('active') }; }).filter(Boolean);
+  // صفحة نائمة (content-visibility:hidden، الرئيسية خلف صفحة عمل) لا تُرسم: ليست ظاهرة
+  const pages = [...document.querySelectorAll('.page')].map((p) => { const c = getComputedStyle(p); return c.display === 'none' || c.contentVisibility === 'hidden' ? null : { id: p.id, opacity: +Number(c.opacity).toFixed(3), fixed: c.position === 'fixed', active: p.classList.contains('active') }; }).filter(Boolean);
   return { top: pts.map(([x, y]) => owner(x, y)), pages };
 });

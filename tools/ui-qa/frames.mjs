@@ -7,11 +7,11 @@ export async function installRecorder(page) {
     const vis = (n) => {
       if (!n || n.hidden) return 0;
       const c = getComputedStyle(n);
-      if (c.display === 'none' || c.visibility === 'hidden') return 0;
+      if (c.display === 'none' || c.visibility === 'hidden' || c.contentVisibility === 'hidden') return 0;
       return Number(c.opacity);
     };
     // شفافية العنصر الفعلية = حاصل ضرب شفافية أسلافه
-    const effective = (n) => { let o = 1; for (let x = n; x && x.nodeType === 1; x = x.parentElement) { const c = getComputedStyle(x); if (c.display === 'none' || c.visibility === 'hidden') return 0; o *= Number(c.opacity); } return o; };
+    const effective = (n) => { let o = 1; for (let x = n; x && x.nodeType === 1; x = x.parentElement) { const c = getComputedStyle(x); if (c.display === 'none' || c.visibility === 'hidden' || (c.contentVisibility === 'hidden' && x !== n)) return 0; o *= Number(c.opacity); } return o; };
     const box = (n) => { if (!n) return null; const r = n.getBoundingClientRect(); return [+r.left.toFixed(2), +r.top.toFixed(2), +r.width.toFixed(2), +r.height.toFixed(2)]; };
     const owner = (x, y) => {
       const n = document.elementFromPoint(x, y);

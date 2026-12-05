@@ -35,8 +35,8 @@ async function trace(page, pid, action, ms) {
     const snap = (phase) => {
       const c = p.querySelector(heroSel);
       const r = c?.getBoundingClientRect();
-      const visible = getComputedStyle(p).display !== 'none' && (p.classList.contains('active') || p.classList.contains('page-out'));
-      const pages = [...document.querySelectorAll('.page')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => +getComputedStyle(x).opacity);
+      const visible = getComputedStyle(p).display !== 'none' && getComputedStyle(p).contentVisibility !== 'hidden' && (p.classList.contains('active') || p.classList.contains('page-out'));
+      const pages = [...document.querySelectorAll('.page')].filter((x) => getComputedStyle(x).display !== 'none' && getComputedStyle(x).contentVisibility !== 'hidden').map((x) => +getComputedStyle(x).opacity);
       rows.push({ phase, t: performance.now(), o: visible ? +getComputedStyle(p).opacity : 0, cov: r && r.width ? [r.left + r.width / 2, r.top + r.height / 2, r.width, r.height] : null, n: p.querySelectorAll('*').length, sum: pages.reduce((a, b) => a + b, 0), moving: p.classList.contains('page-in') || p.classList.contains('page-out') });
     };
     snap('before'); await new Promise((r) => requestAnimationFrame(r)); snap('before');
