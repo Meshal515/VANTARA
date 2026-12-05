@@ -512,6 +512,8 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
     // مالك الخادم الذي أضاع اعتماده يرجع بإثبات ملكيته من Cloudflare (/v1/server/recover-owner).
     return json({ error: 'already_member' }, { status: 409 });
   }
+  // «مقفول»: المالك أوقف الانضمام الجديد. العضو القائم (أعلاه) لا يتأثر
+  if (boot?.join_policy === 'closed') return json({ error: 'join_closed' }, { status: 403 });
   // طلب معلّق لجهاز آخر بنفس المعرّف لا يُستبدل: من يعرف المعرّف وحده لا يأخذ طلب غيره
   if (existing && existing.credential_hash !== credentialHash) return json({ error: 'request_exists' }, { status: 409 });
   // الخادم الممتلئ لا يمنع الطلب: الراجع لحسابه لا يأخذ مقعدًا جديدًا. السقف يُفحص عند إنشاء الحساب.
@@ -1067,7 +1069,7 @@ export async function updateServerMeta(request: Request, env: Env, userId: strin
   const nextAvatar = hasAvatarField
     ? sanitizeAvatarUrl(body['avatarKey'])
     : (currentMeta?.avatarKey ?? null);
-  const nextJoinPolicy = body['joinPolicy'] === 'invite_auto' || body['joinPolicy'] === 'owner_only'
+  const nextJoinPolicy = body['joinPolicy'] === 'invite_auto' || body['joinPolicy'] === 'owner_only' || body['joinPolicy'] === 'closed'
     ? body['joinPolicy']
     : (currentBoot?.join_policy ?? 'owner_only');
   const hasMigratedField = Object.prototype.hasOwnProperty.call(body, 'migratedToUrl');

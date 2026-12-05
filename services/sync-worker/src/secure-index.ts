@@ -51,7 +51,7 @@ import {
 } from './residency.ts';
 import { evaluateVersionGate, normalizeChannel, normalizePlatform } from './version-gate.ts';
 import { completeSecurityEvents, listSecurityEvents, newDeviceGuard, priorSecrets, recordSecurityEvent, undoSecurityEvent } from './security-events.ts';
-import { archiveAccount, claimAccount, claimStatus, createMemberAccount, decideAccountClaim, listAccountClaims, restoreArchived, returnableAccounts } from './member-return.ts';
+import { archiveAccount, createMemberAccount, restoreArchived, returnableAccounts } from './member-return.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -211,8 +211,8 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     .bind(deviceId, userId, credentialHash)
     .first<{ ok: number }>();
 
-  // «كنت في هذا الخادم من قبل»: جهاز عضو يدخل حسابه القديم برمزه هو (كلمة السر أو PIN).
-  // الرمز مسؤولية صاحبه: لا تأكيد من المالك يغني عنه. حساب بلا أي رمز يرجع عبر /v1/membership/claim.
+  // جهاز مقبول في الخادم يفتح حسابًا لأول مرة: بأقوى رمز عليه (كلمة المرور ثم PIN)، وبلا رمز مباشرة مع تنبيه
+  // لأجهزة صاحبه. الرمز مسؤولية صاحبه: لا موافقة من المالك تغني عنه ولا تُطلب (قرار المالك، 5 ديسمبر 2026).
   let pinVerified = false;
   if (!trusted) {
     // لا يُكشف وجود الحساب ولا العضوية لجهاز غير عضو
@@ -264,7 +264,13 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
         if (!check.ok) return json(check, { status: check.error === 'pin_locked' ? 429 : 401 });
         proven = pinVerified = true;
       } else if (account && memberProven) {
-        return json({ error: 'claim_required' }, { status: 409 });
+        // صاحب الحساب أخرج هذا الجهاز منه («لست أنا» أو «أجهزتي»): لا يرجع إليه بلا رمز
+        const putOut = await env.DB.prepare('SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND user_id = ? AND revoked_at IS NOT NULL')
+          .bind(deviceId, userId).first<{ ok: number }>();
+        if (putOut) return json({ error: 'device_revoked' }, { status: 403 });
+        // حساب بلا كلمة مرور ولا PIN: الجهاز المقبول في الخادم يدخله مباشرة (قرار المالك، 5 ديسمبر 2026).
+        // صاحب الحساب يرى «انفتح حسابك من جهاز جديد» على أجهزته، ويُخرجه بـ«لست أنا» (security-events.ts).
+        proven = true;
       }
       if (proven && account) {
         // الرجوع يعيد المؤرشف للنشاط، بشرط مقعد شاغر (المؤرشف خارج حد العشرة)
@@ -280,6 +286,8 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
           .bind(deviceId, userId, credentialHash, now, now)
           .run();
         if (activeMember) await bindMemberDeviceUser(env, deviceId, userId);
+        // كل حساب ينفتح على جهاز لأول مرة يظهر لأجهزته الأقدم، ومنها يُخرَج بضغطة
+        await recordSecurityEvent(env, { userId, kind: 'device_added', actorDeviceId: deviceId, actorAddedAt: now, prior: null, pendingRevocations: [], now });
         trusted = { ok: 1 };
       }
     }
@@ -644,8 +652,15 @@ export default {
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/server/recover-owner' && request.method === 'POST') {
+        const asked = (await request.clone().json().catch(() => null)) as { deviceId?: unknown } | null;
         const response = await recoverOwner(request, env, now);
-        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+        const text = await response.text();
+        const recovered = response.ok ? (JSON.parse(text) as { user?: { userId?: string } }) : null;
+        // الاسترجاع يظهر على أجهزة المالك الأخرى، ومنها يُلغى بـ«لست أنا» لو لم يكن هو
+        if (recovered?.user?.userId && typeof asked?.deviceId === 'string') {
+          await recordSecurityEvent(env, { userId: recovered.user.userId, kind: 'owner_recovered', actorDeviceId: asked.deviceId.trim(), actorAddedAt: now, prior: null, pendingRevocations: [], now });
+        }
+        return new Response(text, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/server/adopt' && request.method === 'POST') {
         const claims = await requireIdentity(request, env, now).catch(() => null);
@@ -686,14 +701,6 @@ export default {
       }
       if (path === '/v1/membership/account' && request.method === 'POST') {
         const response = await createMemberAccount(request, env, now);
-        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
-      }
-      if (path === '/v1/membership/claim' && request.method === 'POST') {
-        const response = await claimAccount(request, env, now);
-        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
-      }
-      if (path === '/v1/membership/claim' && request.method === 'GET') {
-        const response = await claimStatus(request, env, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       // «لست أنا»: بإثبات الجهاز القديم نفسه لا بجلسة، فمن وضع رمزًا على حساب غيره لا يحبس صاحبه عنه
@@ -829,14 +836,6 @@ export default {
       }
       if (path === '/v1/membership/decide' && request.method === 'POST') {
         const response = await decideMembershipRequest(request, env, claims.userId, now);
-        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
-      }
-      if (path === '/v1/membership/claims' && request.method === 'GET') {
-        const response = await listAccountClaims(env, claims.userId, now);
-        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
-      }
-      if (path === '/v1/membership/claims/decide' && request.method === 'POST') {
-        const response = await decideAccountClaim(request, env, claims.userId, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/accounts/archive' && request.method === 'POST') {
