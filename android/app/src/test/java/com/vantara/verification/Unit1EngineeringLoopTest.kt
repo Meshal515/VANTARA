@@ -2,22 +2,36 @@ package com.vantara.verification
 
 import android.webkit.CookieManager
 import com.vantara.plugins.SafDocumentSessionStore
+import eu.kanade.tachiyomi.network.AndroidCookieJar
 import eu.kanade.tachiyomi.network.interceptor.BrowserVerifyState
 import eu.kanade.tachiyomi.network.interceptor.CloudflareCooldownAction
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
+import eu.kanade.tachiyomi.network.interceptor.RefCountedHostLocks
 import eu.kanade.tachiyomi.network.interceptor.classifyBrowserVerificationOutcome
 import eu.kanade.tachiyomi.network.interceptor.classifyCloudflareCooldownAction
 import eu.kanade.tachiyomi.network.interceptor.SILENT_RETRY_MS
 import eu.kanade.tachiyomi.network.interceptor.validateWebViewByteFetch
+import okhttp3.Call
+import okhttp3.Connection
+import okhttp3.Cookie
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
@@ -385,5 +399,232 @@ class Unit1EngineeringLoopTest {
         assertEquals(0, store.openCount())
         assertTrue("Abandoned document MUST be deleted on destroy", deleted.contains("doc://abandoned"))
         assertEquals("Every opened OutputStream must be closed", openOutputs.get(), closedOutputs.get())
+    }
+
+    // ───────────────────────── Batch 1 Hostile Adversarial Tests ─────────────────────────
+
+    private fun stubCookieManager(
+        onSetCookie: (String?, String?) -> Unit = { _, _ -> },
+        onGetCookie: (String?) -> String? = { "" },
+        onRemoveAll: () -> Unit = {},
+        onFlush: () -> Unit = {},
+    ): CookieManager = object : CookieManager() {
+        override fun setAcceptCookie(accept: Boolean) {}
+        override fun acceptCookie(): Boolean = true
+        override fun setAcceptThirdPartyCookies(webview: android.webkit.WebView?, accept: Boolean) {}
+        override fun acceptThirdPartyCookies(webview: android.webkit.WebView?): Boolean = true
+        override fun setCookie(url: String?, value: String?) = onSetCookie(url, value)
+        override fun setCookie(url: String?, value: String?, callback: android.webkit.ValueCallback<Boolean>?) = onSetCookie(url, value)
+        override fun getCookie(url: String?): String? = onGetCookie(url)
+        override fun removeSessionCookie() {}
+        override fun removeSessionCookies(callback: android.webkit.ValueCallback<Boolean>?) {}
+        override fun removeAllCookie() = onRemoveAll()
+        override fun removeAllCookies(callback: android.webkit.ValueCallback<Boolean>?) = onRemoveAll()
+        override fun hasCookies(): Boolean = true
+        override fun removeExpiredCookie() {}
+        override fun flush() = onFlush()
+    }
+
+    @Test
+    fun nonMultiProfileLocalAccountClaimsOwnershipAndReleaseAlwaysWipesCookiesOrFailsClosed() {
+        val wiped = AtomicInteger(0)
+        val flushed = AtomicInteger(0)
+        var failWipe = true
+        val cm = stubCookieManager(
+            onRemoveAll = {
+                if (failWipe) throw RuntimeException("Cookie store busy")
+                wiped.incrementAndGet()
+            },
+            onFlush = { flushed.incrementAndGet() },
+        )
+        VantaraProfiles.multiProfileSupportProvider = { false }
+        VantaraProfiles.defaultCookieManagerProvider = { cm }
+
+        // 1. Local account (local:default) MUST claim single-profile ownership on first access!
+        assertEquals(cm, VantaraProfiles.tachiyomiCookieManager(VantaraProfiles.DEFAULT_ACCOUNT_SCOPE))
+
+        // 2. Signed-in account MUST be rejected instead of inheriting local account's cookies!
+        VantaraProfiles.setActiveAccountScope("srv:alice")
+        assertFalse(VantaraProfiles.isSourceSessionAllowedForScope("srv:alice"))
+        try {
+            VantaraProfiles.tachiyomiCookieManager("srv:alice")
+            fail("Expected ProfileIsolationException: signed-in account must not inherit local account cookies")
+        } catch (_: ProfileIsolationException) {
+            // Expected
+        }
+
+        // 3. Releasing ownership when cookie wipe fails MUST fail closed (return false and keep lock)!
+        assertFalse("Release must fail closed if cookie wipe fails", VantaraProfiles.releaseSingleProfileOwner())
+        assertFalse(VantaraProfiles.isSourceSessionAllowedForScope("srv:alice"))
+
+        // 4. Releasing ownership when wipe succeeds MUST wipe & flush BEFORE releasing ownership!
+        failWipe = false
+        assertTrue(VantaraProfiles.releaseSingleProfileOwner())
+        assertEquals(1, wiped.get())
+        assertEquals(1, flushed.get())
+        assertTrue(VantaraProfiles.isSourceSessionAllowedForScope("srv:alice"))
+        assertEquals(cm, VantaraProfiles.tachiyomiCookieManager("srv:alice"))
+    }
+
+    @Test
+    fun pinGrantVaultBlocksABAReplayAcrossAccountSwitchesAndVerificationPluginReportsFalse() {
+        PinGrantVault.elapsedRealtimeProvider = { 1_000_000L }
+
+        val snapA1 = VantaraProfiles.setActiveAccountScope("srv:alice")
+        assertTrue(PinGrantVault.put(snapA1, "grant-alice-epoch-1"))
+        assertEquals("grant-alice-epoch-1", PinGrantVault.get("srv:alice"))
+
+        // Switch A -> B -> A (epoch advances 1 -> 2 -> 3)
+        VantaraProfiles.setActiveAccountScope("srv:bob")
+        val snapA3 = VantaraProfiles.setActiveAccountScope("srv:alice")
+        assertTrue("Epoch must advance across A -> B -> A", snapA3.epoch > snapA1.epoch)
+        assertNull("Old grant must be revoked across A -> B -> A", PinGrantVault.get("srv:alice"))
+
+        // Delayed put from epoch 1 MUST be rejected even though active scope is A again!
+        assertFalse(
+            "ABA delayed put from old epoch MUST be rejected",
+            PinGrantVault.put(snapA1, "stale-grant-from-epoch-1"),
+        )
+        assertNull(PinGrantVault.get("srv:alice"))
+
+        // VerificationPlugin helper MUST propagate false (never lie ok=true on rejection!)
+        assertFalse(
+            "VerificationPlugin.applyPinGrantUpdate must return false when rejected",
+            VerificationPlugin.applyPinGrantUpdate("srv:alice", "stale-grant", expectedEpoch = snapA1.epoch),
+        )
+        assertFalse(
+            "VerificationPlugin.applyPinGrantUpdate must return false for wrong account",
+            VerificationPlugin.applyPinGrantUpdate("srv:bob", "wrong-account-grant"),
+        )
+
+        // Fresh grant matching current epoch succeeds and returns true.
+        assertTrue(
+            VerificationPlugin.applyPinGrantUpdate("srv:alice", "fresh-grant-epoch-3", expectedEpoch = snapA3.epoch),
+        )
+        assertEquals("fresh-grant-epoch-3", PinGrantVault.get("srv:alice"))
+    }
+
+    @Test
+    fun androidCookieJarDropsStaleResponseCookiesAndBlocksWrongAccountReadsOnMidFlightSwitch() {
+        val aliceCookies = mutableListOf<String>()
+        val bobCookies = mutableListOf<String>()
+        val cmAlice = stubCookieManager(
+            onSetCookie = { _, v -> if (v != null) aliceCookies.add(v) },
+            onGetCookie = { "cf_clearance=alice-token" },
+        )
+        val cmBob = stubCookieManager(
+            onSetCookie = { _, v -> if (v != null) bobCookies.add(v) },
+            onGetCookie = { "cf_clearance=bob-token" },
+        )
+
+        VantaraProfiles.multiProfileSupportProvider = { true }
+        val profileAlice = VantaraProfiles.tachiyomiProfileName("srv:alice")
+        val profileBob = VantaraProfiles.tachiyomiProfileName("srv:bob")
+        VantaraProfiles.profileCookieManagerResolver = { name ->
+            when (name) {
+                profileAlice -> cmAlice
+                profileBob -> cmBob
+                else -> null
+            }
+        }
+
+        val jar = AndroidCookieJar()
+        val url = "https://source.example/manga".toHttpUrl()
+        val snapAlice = VantaraProfiles.setActiveAccountScope("srv:alice")
+        val cookieA = Cookie.parse(url, "session=alice_secret; Path=/")!!
+
+        AndroidCookieJar.withRequestScope(snapAlice) {
+            // Before switch: Alice can read her own cookies.
+            assertEquals("alice-token", jar.loadForRequest(url).firstOrNull()?.value)
+
+            // Mid-flight account switch to Bob!
+            VantaraProfiles.setActiveAccountScope("srv:bob")
+
+            // Response for Alice arrives after switch -> MUST drop Set-Cookie, NEVER write into Bob's store!
+            jar.saveFromResponse(url, listOf(cookieA))
+            assertTrue("Bob's CookieManager MUST receive zero cookies from Alice's in-flight response", bobCookies.isEmpty())
+            assertTrue("Alice's stale response must not write after switch", aliceCookies.isEmpty())
+
+            // Any further load under Alice's stale snapshot MUST return emptyList, NEVER Bob's cookies!
+            assertTrue("Stale snapshot loadForRequest must return emptyList", jar.loadForRequest(url).isEmpty())
+        }
+    }
+
+    @Test
+    fun refCountedHostLocksNeverSplitsMutualExclusionUnderLruEvictionPressure() {
+        val locks = RefCountedHostLocks(maxEntries = 4)
+        // Thread 1 obtains handle for "victim.example" WITHOUT locking yet (isLocked == false!)
+        val h1 = locks.acquireHandle("victim.example")
+
+        // Flood with 20 other hosts to trigger LRU eviction pressure.
+        for (i in 0 until 20) {
+            val other = locks.acquireHandle("other-$i.example")
+            locks.releaseHandle(other)
+        }
+
+        // Thread 2 requests "victim.example" while h1 is still held -> MUST get the EXACT same lock!
+        val h2 = locks.acquireHandle("victim.example")
+        assertSame("Held host lock handle must NEVER be evicted under LRU pressure", h1, h2)
+        assertSame("Held ReentrantLock instance must be identical", h1.lock, h2.lock)
+
+        locks.releaseHandle(h1)
+        locks.releaseHandle(h2)
+        assertTrue("Idle lock map must stay bounded to maxEntries", locks.size() <= 4)
+    }
+
+    @Test
+    fun cloudflareInterceptorClosesAndRejectsNormalResponseWhenAccountSwitchesMidFlight() {
+        val snapAlice = VantaraProfiles.setActiveAccountScope("srv:alice")
+        assertEquals("srv:alice", snapAlice.scope)
+
+        val jar = AndroidCookieJar()
+        val interceptor = CloudflareInterceptor(
+            context = object : android.content.ContextWrapper(null) {},
+            cookieManager = jar,
+            defaultUserAgentProvider = { "TestUA" },
+        )
+
+        val req = Request.Builder().url("https://manga.example/chapter").build()
+        val bodyClosed = AtomicBoolean(false)
+        val trackedBody = object : okhttp3.ResponseBody() {
+            private val delegate = "alice-private-page".toResponseBody(null)
+            override fun contentType() = delegate.contentType()
+            override fun contentLength() = delegate.contentLength()
+            override fun source() = delegate.source()
+            override fun close() {
+                bodyClosed.set(true)
+                delegate.close()
+            }
+        }
+
+        val fakeChain = object : Interceptor.Chain {
+            override fun request() = req
+            override fun proceed(request: Request): Response {
+                // Simulate user switching account while HTTP response is in flight
+                VantaraProfiles.setActiveAccountScope("srv:bob")
+                return Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(trackedBody)
+                    .build()
+            }
+            override fun connection(): Connection? = null
+            override fun call(): Call = throw UnsupportedOperationException()
+            override fun connectTimeoutMillis() = 1000
+            override fun withConnectTimeout(timeout: Int, unit: TimeUnit) = this
+            override fun readTimeoutMillis() = 1000
+            override fun withReadTimeout(timeout: Int, unit: TimeUnit) = this
+            override fun writeTimeoutMillis() = 1000
+            override fun withWriteTimeout(timeout: Int, unit: TimeUnit) = this
+        }
+
+        try {
+            interceptor.intercept(fakeChain)
+            fail("Expected IOException when account switches mid-flight during normal 200 response")
+        } catch (_: IOException) {
+            assertTrue("Stale cross-account Response MUST be closed immediately", bodyClosed.get())
+        }
     }
 }

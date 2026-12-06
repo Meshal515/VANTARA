@@ -121,6 +121,51 @@ internal fun validateWebViewByteFetch(
     return ValidatedByteFetch(mime, bytes)
 }
 
+/**
+ * Concurrency-safe bounded per-host lock registry.
+ *
+ * Unlike a LinkedHashMap checking `eldest.value.isLocked == false`, entries are
+ * reference-counted inside the registry monitor (`refs++` before returning, `refs--`
+ * on release). An entry can NEVER be evicted while any thread holds a handle to it,
+ * preventing two threads for the same host from ever acquiring different ReentrantLock
+ * instances under LRU pressure.
+ */
+internal class RefCountedHostLocks(private val maxEntries: Int = 128) {
+    internal class Entry(val key: String, val lock: ReentrantLock = ReentrantLock(true), var refs: Int = 0)
+
+    private val map = LinkedHashMap<String, Entry>(32, 0.75f, true)
+
+    fun acquireHandle(host: String): Entry {
+        val key = host.trim().lowercase()
+        synchronized(map) {
+            val entry = map.getOrPut(key) { Entry(key) }
+            entry.refs++
+            evictIdleLocked()
+            return entry
+        }
+    }
+
+    fun releaseHandle(entry: Entry) {
+        synchronized(map) {
+            if (entry.refs > 0) entry.refs--
+            evictIdleLocked()
+        }
+    }
+
+    private fun evictIdleLocked() {
+        if (map.size <= maxEntries) return
+        val it = map.entries.iterator()
+        while (map.size > maxEntries && it.hasNext()) {
+            val candidate = it.next().value
+            if (candidate.refs == 0 && !candidate.lock.isLocked) {
+                it.remove()
+            }
+        }
+    }
+
+    internal fun size(): Int = synchronized(map) { map.size }
+}
+
 class CloudflareInterceptor(
     private val context: Context,
     private val cookieManager: AndroidCookieJar,
@@ -167,17 +212,21 @@ class CloudflareInterceptor(
         val target = url.toHttpUrlOrNull() ?: return null
         val scopeSnapshot = VantaraProfiles.currentScopeSnapshot()
         val request = Request.Builder().url(target).header("User-Agent", userAgent).build()
-        val hostLock = hostLockFor(target.host)
+        val handle = hostLocks.acquireHandle(target.host)
         val deadlineMs = System.currentTimeMillis() + OP_DEADLINE_MS
-        if (!lockCancellable(hostLock, null, scopeSnapshot, deadlineMs)) return null
         val outcome = try {
-            solveClearance(request, scopeSnapshot = scopeSnapshot, call = null, deadlineMs = deadlineMs)
+            if (!lockCancellable(handle.lock, null, scopeSnapshot, deadlineMs)) return null
+            try {
+                solveClearance(request, scopeSnapshot = scopeSnapshot, call = null, deadlineMs = deadlineMs)
+            } finally {
+                handle.lock.unlock()
+            }
         } finally {
-            hostLock.unlock()
+            hostLocks.releaseHandle(handle)
         }
         if (!VantaraProfiles.isScopeCurrent(scopeSnapshot)) return null
         if (outcome != SolveOutcome.SOLVED && outcome != SolveOutcome.NOT_A_CHALLENGE) return null
-        return clearanceValue(target)
+        return clearanceValue(target, scopeSnapshot)
     }
 
     /** Bounded per-host locks so one slow/blocked host never stalls unrelated hosts. */
@@ -192,10 +241,24 @@ class CloudflareInterceptor(
     /** Hosts known to gate on fingerprint (no cookie possible) → byte-fetch. */
     private val byteFetchHosts = BoundedHostMap<Long>(MAX_HOST_ENTRIES)
 
+    private fun proceedScoped(chain: Interceptor.Chain, request: Request, scopeSnapshot: ScopeSnapshot): Response {
+        if (!VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+            throw IOException("Account scope changed before proceeding request for ${request.url.host}")
+        }
+        val response = AndroidCookieJar.withRequestScope(scopeSnapshot) {
+            chain.proceed(request)
+        }
+        if (!VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+            response.close()
+            throw IOException("Account scope changed during request for ${request.url.host}")
+        }
+        return response
+    }
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val scopeSnapshot = VantaraProfiles.currentScopeSnapshot()
-        val response = chain.proceed(request)
+        val response = proceedScoped(chain, request, scopeSnapshot)
 
         if (!response.isChallenge()) {
             return response
@@ -209,79 +272,84 @@ class CloudflareInterceptor(
         response.close()
 
         val host = request.url.host.lowercase()
-        val hostLock = hostLockFor(host)
+        val handle = hostLocks.acquireHandle(host)
         val deadlineMs = System.currentTimeMillis() + OP_DEADLINE_MS
-        if (!lockCancellable(hostLock, chain.call(), scopeSnapshot, deadlineMs)) {
-            throw cloudflareError(request)
-        }
         try {
-            if (!VantaraProfiles.isScopeCurrent(scopeSnapshot) || chain.call().isCanceled()) {
+            val hostLock = handle.lock
+            if (!lockCancellable(hostLock, chain.call(), scopeSnapshot, deadlineMs)) {
                 throw cloudflareError(request)
             }
-
-            // A concurrent/earlier solve may have already cleared this host.
-            if (hasClearance(request.url)) {
-                val retry = chain.proceed(request)
-                if (!retry.isChallenge()) return retry
-                retry.close()
-            }
-
-            // Passive cooldown: fail fast without spamming duplicate human-verification prompts.
-            if (eu.kanade.tachiyomi.network.HostRouting.hiddenOnly(host) &&
-                System.currentTimeMillis() < (passiveChallengeUntil[host] ?: 0L)) {
-                throw interactiveCooldownError(request)
-            }
-
-            // Host previously found to be fingerprint-gated: skip the (useless)
-            // cookie solve and fetch the bytes through the browser engine.
-            if (byteFetchHosts[host] != null) {
-                return byteFetchResponse(request, scopeSnapshot, chain.call(), deadlineMs)
-                    ?: throw cloudflareError(request)
-            }
-
-            // Try to obtain a cf_clearance cookie for the whole host.
-            val now = System.currentTimeMillis()
-            val lastSolvedAt = lastSolvedAtByHost[host] ?: 0L
-            val recentlyTried = lastSolvedAt > 0L && now - lastSolvedAt < RECENT_SOLVE_MS
-            if (!recentlyTried) {
-                lastSolvedAtByHost[host] = now
-                when (solveClearance(request, dropStale = true, scopeSnapshot = scopeSnapshot, call = chain.call(), deadlineMs = deadlineMs)) {
-                    SolveOutcome.SOLVED -> {
-                        val retry = chain.proceed(request)
-                        if (!retry.isChallenge()) return retry
-                        retry.close()
-                        // Cookie obtained but the host still blocks OkHttp → fingerprint.
-                    }
-                    // Freshly confirmed interactive challenge: record cooldown and report once.
-                    SolveOutcome.INTERACTIVE -> {
-                        if (VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
-                            if (eu.kanade.tachiyomi.network.HostRouting.hiddenOnly(host)) {
-                                passiveChallengeUntil[host] = System.currentTimeMillis() + PASSIVE_CHALLENGE_COOLDOWN_MS
-                            }
-                            throw interactiveError(request, scopeSnapshot)
-                        }
-                        throw cloudflareError(request)
-                    }
-                    SolveOutcome.RENDERER_GONE -> throw rendererGoneError(request)
-                    SolveOutcome.ISOLATION_FAILED -> throw ProfileIsolationException("Cloudflare WebView isolation failed for $host")
-                    SolveOutcome.CANCELLED -> throw cloudflareError(request)
-                    SolveOutcome.NOT_A_CHALLENGE, SolveOutcome.TIMEOUT -> Unit
+            try {
+                if (!VantaraProfiles.isScopeCurrent(scopeSnapshot) || chain.call().isCanceled()) {
+                    throw cloudflareError(request)
                 }
-            }
 
-            if (chain.call().isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                // A concurrent/earlier solve may have already cleared this host.
+                if (hasClearance(request.url, scopeSnapshot)) {
+                    val retry = proceedScoped(chain, request, scopeSnapshot)
+                    if (!retry.isChallenge()) return retry
+                    retry.close()
+                }
+
+                // Passive cooldown: fail fast without spamming duplicate human-verification prompts.
+                if (eu.kanade.tachiyomi.network.HostRouting.hiddenOnly(host) &&
+                    System.currentTimeMillis() < (passiveChallengeUntil[host] ?: 0L)) {
+                    throw interactiveCooldownError(request)
+                }
+
+                // Host previously found to be fingerprint-gated: skip the (useless)
+                // cookie solve and fetch the bytes through the browser engine.
+                if (byteFetchHosts[host] != null) {
+                    return byteFetchResponse(request, scopeSnapshot, chain.call(), deadlineMs)
+                        ?: throw cloudflareError(request)
+                }
+
+                // Try to obtain a cf_clearance cookie for the whole host.
+                val now = System.currentTimeMillis()
+                val lastSolvedAt = lastSolvedAtByHost[host] ?: 0L
+                val recentlyTried = lastSolvedAt > 0L && now - lastSolvedAt < RECENT_SOLVE_MS
+                if (!recentlyTried) {
+                    lastSolvedAtByHost[host] = now
+                    when (solveClearance(request, dropStale = true, scopeSnapshot = scopeSnapshot, call = chain.call(), deadlineMs = deadlineMs)) {
+                        SolveOutcome.SOLVED -> {
+                            val retry = proceedScoped(chain, request, scopeSnapshot)
+                            if (!retry.isChallenge()) return retry
+                            retry.close()
+                            // Cookie obtained but the host still blocks OkHttp → fingerprint.
+                        }
+                        // Freshly confirmed interactive challenge: record cooldown and report once.
+                        SolveOutcome.INTERACTIVE -> {
+                            if (VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                                if (eu.kanade.tachiyomi.network.HostRouting.hiddenOnly(host)) {
+                                    passiveChallengeUntil[host] = System.currentTimeMillis() + PASSIVE_CHALLENGE_COOLDOWN_MS
+                                }
+                                throw interactiveError(request, scopeSnapshot)
+                            }
+                            throw cloudflareError(request)
+                        }
+                        SolveOutcome.RENDERER_GONE -> throw rendererGoneError(request)
+                        SolveOutcome.ISOLATION_FAILED -> throw ProfileIsolationException("Cloudflare WebView isolation failed for $host")
+                        SolveOutcome.CANCELLED -> throw cloudflareError(request)
+                        SolveOutcome.NOT_A_CHALLENGE, SolveOutcome.TIMEOUT -> Unit
+                    }
+                }
+
+                if (chain.call().isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                    throw cloudflareError(request)
+                }
+
+                // Fall back to fetching the resource through the WebView.
+                val fetched = byteFetchResponse(request, scopeSnapshot, chain.call(), deadlineMs)
+                if (fetched != null) {
+                    byteFetchHosts[host] = System.currentTimeMillis()
+                    return fetched
+                }
                 throw cloudflareError(request)
+            } finally {
+                hostLock.unlock()
             }
-
-            // Fall back to fetching the resource through the WebView.
-            val fetched = byteFetchResponse(request, scopeSnapshot, chain.call(), deadlineMs)
-            if (fetched != null) {
-                byteFetchHosts[host] = System.currentTimeMillis()
-                return fetched
-            }
-            throw cloudflareError(request)
         } finally {
-            hostLock.unlock()
+            hostLocks.releaseHandle(handle)
         }
     }
 
@@ -297,8 +365,8 @@ class CloudflareInterceptor(
         val now = System.currentTimeMillis()
         val deadlineMs = now + OP_DEADLINE_MS
 
-        if (humanChallengeFirstStep(hasClearance(request.url), request.isImageRequest(), silentFailedAt[host], now) == HumanChallengeStep.RETRY_WITH_CLEARANCE) {
-            val retry = chain.proceed(request)
+        if (humanChallengeFirstStep(hasClearance(request.url, scopeSnapshot), request.isImageRequest(), silentFailedAt[host], now) == HumanChallengeStep.RETRY_WITH_CLEARANCE) {
+            val retry = proceedScoped(chain, request, scopeSnapshot)
             if (!retry.isChallenge()) {
                 silentFailedAt.remove(host)
                 return retry
@@ -323,60 +391,65 @@ class CloudflareInterceptor(
             CloudflareCooldownAction.TRY_SILENT -> Unit
         }
 
-        val clearanceBeforeWait = clearanceValue(request.url)
-        val hostLock = hostLockFor(host)
-        if (!lockCancellable(hostLock, chain.call(), scopeSnapshot, deadlineMs)) {
-            throw cloudflareError(request)
-        }
+        val clearanceBeforeWait = clearanceValue(request.url, scopeSnapshot)
+        val handle = hostLocks.acquireHandle(host)
         try {
-            if (chain.call().isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+            val hostLock = handle.lock
+            if (!lockCancellable(hostLock, chain.call(), scopeSnapshot, deadlineMs)) {
                 throw cloudflareError(request)
             }
-            // Re-check cooldown after waiting on host lock (another thread may have just resolved or hit interactive).
-            val failedAfterWait = silentFailedAt[host]
-            if (failedAfterWait != null && System.currentTimeMillis() - failedAfterWait < SILENT_RETRY_MS) {
-                throw interactiveCooldownError(request)
-            }
-            val clearanceNow = clearanceValue(request.url)
-            if (clearanceNow != null && clearanceNow != clearanceBeforeWait) {
-                val retry = chain.proceed(request)
-                if (!retry.isChallenge()) {
-                    silentFailedAt.remove(host)
-                    return retry
+            try {
+                if (chain.call().isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                    throw cloudflareError(request)
                 }
-                retry.close()
-            }
-            val outcome = solveClearance(request, dropStale = true, scopeSnapshot = scopeSnapshot, call = chain.call(), deadlineMs = deadlineMs)
-            if (outcome == SolveOutcome.SOLVED) {
-                val retry = chain.proceed(request)
-                if (!retry.isChallenge()) {
-                    silentFailedAt.remove(host)
-                    return retry
+                // Re-check cooldown after waiting on host lock (another thread may have just resolved or hit interactive).
+                val failedAfterWait = silentFailedAt[host]
+                if (failedAfterWait != null && System.currentTimeMillis() - failedAfterWait < SILENT_RETRY_MS) {
+                    throw interactiveCooldownError(request)
                 }
-                retry.close()
-                // Cookie issued cleanly, yet host still rejects OkHttp TLS fingerprint -> serve via WebView
-                byteFetchResponse(request, scopeSnapshot, chain.call(), deadlineMs)?.let {
-                    byteFetchHosts[host] = System.currentTimeMillis()
-                    silentFailedAt.remove(host)
-                    return it
-                }
-            }
-            return when (outcome) {
-                SolveOutcome.INTERACTIVE -> {
-                    if (VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
-                        silentFailedAt[host] = System.currentTimeMillis()
-                        throw interactiveError(request, scopeSnapshot)
+                val clearanceNow = clearanceValue(request.url, scopeSnapshot)
+                if (clearanceNow != null && clearanceNow != clearanceBeforeWait) {
+                    val retry = proceedScoped(chain, request, scopeSnapshot)
+                    if (!retry.isChallenge()) {
+                        silentFailedAt.remove(host)
+                        return retry
                     }
-                    throw cloudflareError(request)
+                    retry.close()
                 }
-                SolveOutcome.RENDERER_GONE -> throw rendererGoneError(request)
-                SolveOutcome.ISOLATION_FAILED -> throw ProfileIsolationException("Cloudflare WebView isolation failed for $host")
-                // انتهاء المهلة أو الإلغاء أو عدم وجود تحدّي تفاعلي فشل شبكة عابر وليس دليلًا على حاجة المستخدم للتحقق البشري
-                SolveOutcome.TIMEOUT, SolveOutcome.NOT_A_CHALLENGE, SolveOutcome.SOLVED, SolveOutcome.CANCELLED ->
-                    throw cloudflareError(request)
+                val outcome = solveClearance(request, dropStale = true, scopeSnapshot = scopeSnapshot, call = chain.call(), deadlineMs = deadlineMs)
+                if (outcome == SolveOutcome.SOLVED) {
+                    val retry = proceedScoped(chain, request, scopeSnapshot)
+                    if (!retry.isChallenge()) {
+                        silentFailedAt.remove(host)
+                        return retry
+                    }
+                    retry.close()
+                    // Cookie issued cleanly, yet host still rejects OkHttp TLS fingerprint -> serve via WebView
+                    byteFetchResponse(request, scopeSnapshot, chain.call(), deadlineMs)?.let {
+                        byteFetchHosts[host] = System.currentTimeMillis()
+                        silentFailedAt.remove(host)
+                        return it
+                    }
+                }
+                return when (outcome) {
+                    SolveOutcome.INTERACTIVE -> {
+                        if (VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                            silentFailedAt[host] = System.currentTimeMillis()
+                            throw interactiveError(request, scopeSnapshot)
+                        }
+                        throw cloudflareError(request)
+                    }
+                    SolveOutcome.RENDERER_GONE -> throw rendererGoneError(request)
+                    SolveOutcome.ISOLATION_FAILED -> throw ProfileIsolationException("Cloudflare WebView isolation failed for $host")
+                    // انتهاء المهلة أو الإلغاء أو عدم وجود تحدّي تفاعلي فشل شبكة عابر وليس دليلًا على حاجة المستخدم للتحقق البشري
+                    SolveOutcome.TIMEOUT, SolveOutcome.NOT_A_CHALLENGE, SolveOutcome.SOLVED, SolveOutcome.CANCELLED ->
+                        throw cloudflareError(request)
+                }
+            } finally {
+                hostLock.unlock()
             }
         } finally {
-            hostLock.unlock()
+            hostLocks.releaseHandle(handle)
         }
     }
 
@@ -446,11 +519,11 @@ class CloudflareInterceptor(
             interactive = false,
         )
 
-    private fun hasClearance(url: HttpUrl): Boolean =
-        cookieManager.get(url).any { it.name == "cf_clearance" }
+    private fun hasClearance(url: HttpUrl, scopeSnapshot: ScopeSnapshot): Boolean =
+        runCatching { cookieManager.get(url, scopeSnapshot).any { it.name == "cf_clearance" } }.getOrDefault(false)
 
-    private fun clearanceValue(url: HttpUrl): String? =
-        runCatching { cookieManager.get(url).firstOrNull { it.name == "cf_clearance" }?.value }.getOrNull()
+    private fun clearanceValue(url: HttpUrl, scopeSnapshot: ScopeSnapshot): String? =
+        runCatching { cookieManager.get(url, scopeSnapshot).firstOrNull { it.name == "cf_clearance" }?.value }.getOrNull()
 
     private fun Response.isChallenge(): Boolean {
         return classifyCloudflareRequest(code, header("Server"), header("cf-mitigated"), request.isImageRequest()) != CloudflareRequestKind.NONE
@@ -495,12 +568,12 @@ class CloudflareInterceptor(
             .toString()
         val cookieUrl = request.url
         val userAgent = request.header("User-Agent") ?: defaultUserAgentProvider()
-        val staleClearance = if (dropStale) clearanceValue(cookieUrl) else null
+        val staleClearance = if (dropStale) clearanceValue(cookieUrl, scopeSnapshot) else null
         Log.i(TAG, "Solving Cloudflare clearance via $rootUrl")
 
         fun isBypassed(): Boolean =
             VantaraProfiles.isScopeCurrent(scopeSnapshot) &&
-                clearanceValue(cookieUrl).let { it != null && it != staleClearance }
+                clearanceValue(cookieUrl, scopeSnapshot).let { it != null && it != staleClearance }
 
         fun finish(result: SolveOutcome) {
             if (outcome.compareAndSet(SolveOutcome.TIMEOUT, result)) {
@@ -932,17 +1005,7 @@ class CloudflareInterceptor(
                 "f.readAsDataURL(b)}).catch(function(e){ImgFetch.onError(''+e)})"
 
         private val webViewSlots = Semaphore(MAX_CONCURRENT_WEBVIEWS, true)
-        private val hostLocks = object : LinkedHashMap<String, ReentrantLock>(32, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ReentrantLock>?): Boolean =
-                size > MAX_HOST_ENTRIES && eldest?.value?.isLocked == false
-        }
-
-        private fun hostLockFor(host: String): ReentrantLock {
-            val key = host.trim().lowercase()
-            return synchronized(hostLocks) {
-                hostLocks.getOrPut(key) { ReentrantLock(true) }
-            }
-        }
+        private val hostLocks = RefCountedHostLocks(MAX_HOST_ENTRIES)
 
         private val sharedSilentFailedAt = BoundedHostMap<Long>(MAX_HOST_ENTRIES)
         private val sharedPassiveChallengeUntil = BoundedHostMap<Long>(MAX_HOST_ENTRIES)

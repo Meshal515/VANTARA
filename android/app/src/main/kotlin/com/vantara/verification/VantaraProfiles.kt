@@ -47,8 +47,9 @@ data class ScopeSnapshot(val scope: String, val epoch: Long)
  *    (`ProfileIsolationException`) rather than silently falling back to the
  *    global `CookieManager.getInstance()`.
  * 5. Switching accounts atomically advances `scopeEpoch`, revokes any previous
- *    account's `PinGrantVault` entry, wipes single-profile cookies on legacy
- *    WebViews without MULTI_PROFILE, and notifies listeners outside the lock.
+ *    account's `PinGrantVault` entry, preserves the single-profile owner's
+ *    sessions on legacy WebViews without MULTI_PROFILE while restricting
+ *    secondary accounts (Fail Closed), and notifies listeners outside the lock.
  */
 object VantaraProfiles {
     const val DEFAULT_ACCOUNT_SCOPE = "local:default"
@@ -69,7 +70,7 @@ object VantaraProfiles {
     private var appContext: Context? = null
 
     @Volatile
-    private var activeScope: String = DEFAULT_ACCOUNT_SCOPE
+    private var currentSnapshot: ScopeSnapshot = ScopeSnapshot(DEFAULT_ACCOUNT_SCOPE, 0L)
 
     @Volatile
     private var singleProfileOwnerScope: String? = null
@@ -116,10 +117,10 @@ object VantaraProfiles {
     internal fun resetForTesting() {
         synchronized(scopeLock) {
             appContext = null
-            activeScope = DEFAULT_ACCOUNT_SCOPE
+            scopeEpoch.set(0L)
+            currentSnapshot = ScopeSnapshot(DEFAULT_ACCOUNT_SCOPE, 0L)
             singleProfileOwnerScope = null
             hydrated = false
-            scopeEpoch.set(0L)
             PinGrantVault.revokeAll()
         }
         synchronized(cacheLock) {
@@ -182,7 +183,8 @@ object VantaraProfiles {
                 }.getOrNull()
                 val saved = runCatching { prefs?.getString(KEY_ACTIVE_SCOPE, null) }.getOrNull()
                 if (!saved.isNullOrBlank()) {
-                    activeScope = normalizeScope(saved)
+                    val normalized = normalizeScope(saved)
+                    currentSnapshot = ScopeSnapshot(normalized, scopeEpoch.get())
                 }
                 val savedOwner = runCatching { prefs?.getString(KEY_SINGLE_PROFILE_OWNER, null) }.getOrNull()
                 if (!savedOwner.isNullOrBlank()) {
@@ -190,32 +192,30 @@ object VantaraProfiles {
                 }
                 hydrated = true
             }
-            resolvedScope = activeScope
+            resolvedScope = currentSnapshot.scope
         }
         runtimeHostScopeSync(resolvedScope)
         prewarmProfile(tachiyomiProfileName(resolvedScope))
     }
 
-    fun activeAccountScope(): String = activeScope
+    fun activeAccountScope(): String = currentSnapshot.scope
 
-    fun currentScopeEpoch(): Long = scopeEpoch.get()
+    fun currentScopeEpoch(): Long = currentSnapshot.epoch
 
-    fun currentScopeSnapshot(): ScopeSnapshot = synchronized(scopeLock) {
-        ScopeSnapshot(activeScope, scopeEpoch.get())
-    }
+    fun currentScopeSnapshot(): ScopeSnapshot = currentSnapshot
 
     internal fun <T> withScopeLock(block: (ScopeSnapshot) -> T): T = synchronized(scopeLock) {
-        block(ScopeSnapshot(activeScope, scopeEpoch.get()))
+        block(currentSnapshot)
     }
 
     fun isScopeCurrent(snapshot: ScopeSnapshot): Boolean =
-        snapshot.epoch == scopeEpoch.get() && snapshot.scope == activeScope
+        currentSnapshot == snapshot
 
     /**
      * On devices without MULTI_PROFILE, returns whether [scope] is permitted to access
      * the single shared source-session CookieManager without cross-account leakage.
      */
-    fun isSourceSessionAllowedForScope(scope: String = activeScope): Boolean {
+    fun isSourceSessionAllowedForScope(scope: String = currentSnapshot.scope): Boolean {
         if (multiProfileSupported()) return true
         val normalized = normalizeScope(scope)
         synchronized(scopeLock) {
@@ -227,10 +227,27 @@ object VantaraProfiles {
     /**
      * Explicit user-initiated release of the single-profile source-session owner
      * (never invoked automatically on account switch so sessions are preserved).
+     *
+     * Security contract (Fail Closed):
+     * On devices without MULTI_PROFILE, releasing ownership MUST wipe the shared
+     * CookieManager BEFORE clearing `singleProfileOwnerScope` so the next account
+     * can NEVER inherit the previous owner's cookies. If the wipe fails, ownership
+     * stays locked and this returns `false`.
      */
-    fun releaseSingleProfileOwner(wipeCookies: Boolean = false) {
+    fun releaseSingleProfileOwner(): Boolean {
         val targetApp: Context?
         synchronized(scopeLock) {
+            if (!multiProfileSupported()) {
+                val wiped = runCatching {
+                    val cm = defaultCookieManagerProvider()
+                    cm.removeAllCookies(null)
+                    cm.flush()
+                    true
+                }.getOrDefault(false)
+                if (!wiped) {
+                    return false
+                }
+            }
             singleProfileOwnerScope = null
             targetApp = appContext
         }
@@ -240,28 +257,24 @@ object VantaraProfiles {
                 ?.remove(KEY_SINGLE_PROFILE_OWNER)
                 ?.commit()
         }
-        if (wipeCookies && !multiProfileSupported()) {
-            runCatching {
-                val cm = defaultCookieManagerProvider()
-                cm.removeAllCookies(null)
-                cm.flush()
-            }
-        }
+        return true
     }
 
-    fun setActiveAccountScope(scope: String?, context: Context? = null) {
+    fun setActiveAccountScope(scope: String?, context: Context? = null): ScopeSnapshot {
         val normalized = normalizeScope(scope)
         val previous: String
         val changed: Boolean
         val targetApp: Context?
+        val updatedSnapshot: ScopeSnapshot
         synchronized(scopeLock) {
             if (context != null) appContext = context.applicationContext ?: context
             targetApp = appContext
-            previous = activeScope
+            previous = currentSnapshot.scope
             changed = previous != normalized
-            activeScope = normalized
-            hydrated = true
             val nextEpoch = if (changed) scopeEpoch.incrementAndGet() else scopeEpoch.get()
+            updatedSnapshot = ScopeSnapshot(normalized, nextEpoch)
+            currentSnapshot = updatedSnapshot
+            hydrated = true
             if (changed) {
                 // Consistent lock order: scopeLock -> PinGrantVault.lock
                 PinGrantVault.onScopeTransition(previous, normalized, nextEpoch)
@@ -280,6 +293,7 @@ object VantaraProfiles {
                 runCatching { listener(previous, normalized) }
             }
         }
+        return updatedSnapshot
     }
 
     fun normalizeScope(scope: String?): String {
@@ -288,10 +302,10 @@ object VantaraProfiles {
         return trimmed
     }
 
-    fun tachiyomiProfileName(scope: String = activeScope): String =
+    fun tachiyomiProfileName(scope: String = currentSnapshot.scope): String =
         "ext_tachiyomi_" + sha256Hex(normalizeScope(scope)).take(16)
 
-    fun cloudstreamProfileName(sourceId: String, scope: String = activeScope): String =
+    fun cloudstreamProfileName(sourceId: String, scope: String = currentSnapshot.scope): String =
         "runtime_" + sha256Hex("${normalizeScope(scope)}::${sourceId.trim()}")
 
     fun multiProfileSupported(): Boolean = multiProfileSupportProvider()
@@ -323,6 +337,8 @@ object VantaraProfiles {
 
     /**
      * Claims or validates single-account ownership on devices without MULTI_PROFILE.
+     * Claims ownership for ANY active account including local (`local:default`) so a local
+     * account's cookies can never be silently inherited by a later signed-in account.
      * Never wipes the owner's sessions on switch; restricts any second account with
      * [ProfileIsolationException] instead of risking cross-account session leakage.
      */
@@ -333,12 +349,8 @@ object VantaraProfiles {
         synchronized(scopeLock) {
             val owner = singleProfileOwnerScope
             if (owner == null) {
-                if (normalized != DEFAULT_ACCOUNT_SCOPE) {
-                    singleProfileOwnerScope = normalized
-                    persistApp = appContext
-                } else {
-                    persistApp = null
-                }
+                singleProfileOwnerScope = normalized
+                persistApp = appContext
             } else if (owner != normalized) {
                 throw ProfileIsolationException(
                     "MULTI_PROFILE is unavailable on this WebView: source sessions are restricted to the active single-profile account to prevent cross-account leakage",
@@ -352,7 +364,7 @@ object VantaraProfiles {
                 persistApp.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
                     .putString(KEY_SINGLE_PROFILE_OWNER, normalized)
-                    .apply()
+                    .commit()
             }
         }
     }
@@ -365,11 +377,11 @@ object VantaraProfiles {
      *   (the Default Capacitor UI profile). If profile resolution fails or times out, it throws
      *   [ProfileIsolationException] so the caller aborts instead of leaking/mixing cookies.
      * - When MULTI_PROFILE is unavailable on an older WebView, binds source sessions to ONE active
-     *   account without wiping sessions on switch, and restricts secondary accounts with
-     *   [ProfileIsolationException] rather than risking cross-account exposure.
+     *   account (including local) without wiping sessions on switch, and restricts secondary accounts
+     *   with [ProfileIsolationException] rather than risking cross-account exposure.
      */
     @Throws(ProfileIsolationException::class)
-    fun cookieManagerForProfile(profileName: String, scope: String = activeScope): CookieManager {
+    fun cookieManagerForProfile(profileName: String, scope: String = currentSnapshot.scope): CookieManager {
         if (multiProfileSupported()) {
             synchronized(cacheLock) {
                 profileCookieManagers[profileName]?.let { return it }
@@ -396,7 +408,7 @@ object VantaraProfiles {
      * WebView and OkHttp ALWAYS share the exact same isolated store. Fails closed on mismatch.
      */
     @Throws(ProfileIsolationException::class)
-    fun verifyWebViewProfile(view: WebView, profileName: String, scope: String = activeScope): CookieManager {
+    fun verifyWebViewProfile(view: WebView, profileName: String, scope: String = currentSnapshot.scope): CookieManager {
         if (!multiProfileSupported()) {
             ensureSingleProfileOwner(scope)
             return defaultCookieManagerProvider()
@@ -419,7 +431,7 @@ object VantaraProfiles {
     }
 
     @Throws(ProfileIsolationException::class)
-    fun tachiyomiCookieManager(scope: String = activeScope): CookieManager =
+    fun tachiyomiCookieManager(scope: String = currentSnapshot.scope): CookieManager =
         cookieManagerForProfile(tachiyomiProfileName(scope), scope)
 
     @Throws(ProfileIsolationException::class)
@@ -537,14 +549,22 @@ object PinGrantVault {
 
     /**
      * Stores [grant] for [accountScope] ONLY if it matches the currently active account scope
-     * (or during initial cold-boot hydration while active scope is still DEFAULT_ACCOUNT_SCOPE).
-     * Rejects stale delayed writes from a previously active account.
+     * AND (when [expectedEpoch] is provided) the exact [ScopeSnapshot.epoch] from when the
+     * operation started — blocking delayed `A -> B -> A` ABA replays.
      */
-    fun put(accountScope: String, grant: String, ttlMs: Long = DEFAULT_TTL_MS): Boolean {
+    fun put(
+        accountScope: String,
+        grant: String,
+        ttlMs: Long = DEFAULT_TTL_MS,
+        expectedEpoch: Long? = null,
+    ): Boolean {
         val key = VantaraProfiles.normalizeScope(accountScope)
         val clean = grant.trim()
         return VantaraProfiles.withScopeLock { snapshot ->
             synchronized(lock) {
+                if (expectedEpoch != null && snapshot.epoch != expectedEpoch) {
+                    return@withScopeLock false
+                }
                 if (clean.isEmpty() || clean.length > 512) {
                     if (activeEntry?.scope == key) activeEntry = null
                     return@withScopeLock false
@@ -566,19 +586,23 @@ object PinGrantVault {
         }
     }
 
+    fun put(snapshot: ScopeSnapshot, grant: String, ttlMs: Long = DEFAULT_TTL_MS): Boolean =
+        put(snapshot.scope, grant, ttlMs, expectedEpoch = snapshot.epoch)
+
     fun get(accountScope: String): String? {
         val key = VantaraProfiles.normalizeScope(accountScope)
-        val currentEpoch = VantaraProfiles.currentScopeEpoch()
-        synchronized(lock) {
-            val entry = activeEntry ?: return null
-            if (entry.scope != key || entry.epoch != currentEpoch) {
-                return null
+        return VantaraProfiles.withScopeLock { snapshot ->
+            synchronized(lock) {
+                val entry = activeEntry ?: return@withScopeLock null
+                if (entry.scope != key || entry.epoch != snapshot.epoch) {
+                    return@withScopeLock null
+                }
+                if (elapsedRealtimeProvider() >= entry.expiresAtElapsedMs) {
+                    activeEntry = null
+                    return@withScopeLock null
+                }
+                entry.grant
             }
-            if (elapsedRealtimeProvider() >= entry.expiresAtElapsedMs) {
-                activeEntry = null
-                return null
-            }
-            return entry.grant
         }
     }
 

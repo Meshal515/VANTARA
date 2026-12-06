@@ -12,6 +12,8 @@ package eu.kanade.tachiyomi.network
 
 import android.content.Context
 import android.webkit.WebSettings
+import com.vantara.verification.ProfileIsolationException
+import com.vantara.verification.VantaraProfiles
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.CloudflareBypassException
 import eu.kanade.tachiyomi.network.interceptor.BrowserVerificationInterceptor
@@ -22,16 +24,31 @@ import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class NetworkHelper(context: Context) {
 
-    init {
-        com.vantara.verification.VantaraProfiles.hydrate(context)
-    }
-
     private val cacheDir = File(context.cacheDir, "network_cache")
     private val cacheSize = 5L * 1024 * 1024 // 5 MiB
+    private val httpCache = Cache(cacheDir, cacheSize)
+
+    init {
+        VantaraProfiles.hydrate(context)
+        val weakCache = WeakReference(httpCache)
+        val listenerRef = AtomicReference<((String, String) -> Unit)?>(null)
+        val listener: (String, String) -> Unit = { _, _ ->
+            val cache = weakCache.get()
+            if (cache != null) {
+                runCatching { cache.evictAll() }
+            } else {
+                listenerRef.get()?.let { VantaraProfiles.removeScopeListener(it) }
+            }
+        }
+        listenerRef.set(listener)
+        VantaraProfiles.onScopeChanged(listener)
+    }
 
     val cookieJar = AndroidCookieJar()
 
@@ -68,12 +85,24 @@ class NetworkHelper(context: Context) {
      */
     val client: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)
-        .cache(Cache(cacheDir, cacheSize))
+        .cache(httpCache)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(2, TimeUnit.MINUTES)
         // محلّل الأسماء قابل للاستبدال (DNS عبر HTTPS لمضيفات محجوبة)؛ افتراضيًا النظام
         .dns(HostRouting)
+        // عزل نطاق الحساب على مستوى كل طلب OkHttp: يربط AndroidCookieJar بـScopeSnapshot ويرفض أي استجابة بعد تبديل الحساب
+        .addInterceptor { chain ->
+            val scopeSnapshot = VantaraProfiles.currentScopeSnapshot()
+            val response = AndroidCookieJar.withRequestScope(scopeSnapshot) {
+                chain.proceed(chain.request())
+            }
+            if (!VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                response.close()
+                throw IOException("Account scope changed during request")
+            }
+            response
+        }
         // الأول دائمًا: توجيه مضيفات مسجّلة (محرك الأنمي)؛ بلا تسجيل لا يفعل شيئًا
         .addInterceptor(HostRouting)
         // http لموقع خارجي يُرقّى إلى https: السياسة تمنع غير المشفّر، والمواقع تحوّل إليه أصلًا
@@ -86,20 +115,25 @@ class NetworkHelper(context: Context) {
         // Retry only idempotent methods; never replay POST/PUT blindly.
         .addInterceptor { chain ->
             val request = chain.request()
+            val scopeSnapshot = VantaraProfiles.currentScopeSnapshot()
             if (request.method != "GET" && request.method != "HEAD") {
                 chain.proceed(request)
             } else {
                 var last: IOException? = null
                 var response: okhttp3.Response? = null
                 repeat(3) { attempt ->
-                    if (chain.call().isCanceled()) throw IOException("Canceled")
+                    if (chain.call().isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                        throw IOException("Canceled or account scope changed")
+                    }
                     try {
                         response = chain.proceed(request)
                         return@addInterceptor response!!
                     } catch (io: IOException) {
-                        // إعادة الطلب بنفس البصمة لا تحل تحدي Cloudflare أو أخطاء الشهادة/الإلغاء/المهلة
+                        // إعادة الطلب بنفس البصمة لا تحل تحدي Cloudflare أو أخطاء العزل/الشهادة/الإلغاء/المهلة
                         if (
                             chain.call().isCanceled() ||
+                            !VantaraProfiles.isScopeCurrent(scopeSnapshot) ||
+                            io is ProfileIsolationException ||
                             io is CloudflareBypassException ||
                             io is BrowserVerificationException ||
                             io is javax.net.ssl.SSLException ||

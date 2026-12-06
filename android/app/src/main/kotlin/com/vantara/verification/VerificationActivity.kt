@@ -45,6 +45,7 @@ class VerificationActivity : Activity() {
     private var token = ""
     private var initialClearance: String? = null
     private var runtimeProfile: String? = null
+    private var scopeSnapshot: ScopeSnapshot? = null
     private var selectedCookies: CookieManager? = null
     private var completed = false
     private var resumed = false
@@ -57,6 +58,11 @@ class VerificationActivity : Activity() {
     private val poll = object : Runnable {
         override fun run() {
             if (completed || !resumed) return
+            val snap = scopeSnapshot
+            if (snap != null && !VantaraProfiles.isScopeCurrent(snap)) {
+                complete("cancelled", "account_switched")
+                return
+            }
             val current = endpoint ?: return
             val clearance = VerificationPolicy.clearance(selectedCookies?.getCookie(current.origin + "/"))
             if (clearance != null && clearance != initialClearance) {
@@ -78,7 +84,13 @@ class VerificationActivity : Activity() {
                 val url = targetUrl
                 worker.execute {
                     val ok = try {
-                        if (cookies != null) confirmEngineRequest(current, url, ua, cookies) else false
+                        if (snap != null && !VantaraProfiles.isScopeCurrent(snap)) {
+                            false
+                        } else if (cookies != null) {
+                            confirmEngineRequest(current, url, ua, cookies)
+                        } else {
+                            false
+                        }
                     } catch (_: Throwable) {
                         false
                     } finally {
@@ -87,6 +99,10 @@ class VerificationActivity : Activity() {
                     if (ok && !completed) {
                         main.post {
                             if (completed) return@post
+                            if (snap != null && !VantaraProfiles.isScopeCurrent(snap)) {
+                                complete("cancelled", "account_switched")
+                                return@post
+                            }
                             try { selectedCookies?.flush() } catch (_: RuntimeException) { complete("failed", "cookie_store_unavailable"); return@post }
                             val latestClearance = VerificationPolicy.clearance(selectedCookies?.getCookie(current.origin + "/"))
                             complete("verified", null, latestClearance, engineVerified = true)
@@ -101,6 +117,14 @@ class VerificationActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         VantaraProfiles.hydrate(this)
+        val liveSnapshot = VantaraProfiles.currentScopeSnapshot()
+        val requestedEpoch = intent.getLongExtra("scopeEpoch", -1L)
+        val requestedScope = intent.getStringExtra("accountScope")
+        if (requestedEpoch >= 0L && (!requestedScope.isNullOrBlank()) &&
+            (liveSnapshot.epoch != requestedEpoch || liveSnapshot.scope != requestedScope)) {
+            complete("cancelled", "account_switched"); return
+        }
+        scopeSnapshot = liveSnapshot
         targetUrl = intent.getStringExtra("url").orEmpty()
         endpoint = VerificationPolicy.endpoint(targetUrl)
         token = intent.getStringExtra("token").orEmpty()
@@ -153,6 +177,10 @@ class VerificationActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun createBrowser() {
         val current = endpoint ?: return
+        val snap = scopeSnapshot
+        if (snap != null && !VantaraProfiles.isScopeCurrent(snap)) {
+            complete("cancelled", "account_switched"); return
+        }
         try {
             val view = WebView(this)
             browser = view
@@ -160,6 +188,9 @@ class VerificationActivity : Activity() {
             // (never "Default"), shared directly with OkHttp/HttpBroker with zero manual cookie copying.
             val targetProfile = runtimeProfile ?: VantaraProfiles.tachiyomiProfileName()
             WebViewCompat.setProfile(view, targetProfile)
+            if (WebViewCompat.getProfile(view).name != targetProfile) {
+                throw ProfileIsolationException("WebView profile mismatch in VerificationActivity")
+            }
             val cookies = WebViewCompat.getProfile(view).cookieManager
             selectedCookies = cookies
 
@@ -240,7 +271,8 @@ class VerificationActivity : Activity() {
             root.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             view.loadUrl(targetUrl)
             if (resumed) main.post(poll)
-        } catch (_: RuntimeException) { complete("failed", "webview_unavailable") }
+        } catch (_: ProfileIsolationException) { complete("failed", "isolation_failed") }
+        catch (_: RuntimeException) { complete("failed", "webview_unavailable") }
     }
 
     /**

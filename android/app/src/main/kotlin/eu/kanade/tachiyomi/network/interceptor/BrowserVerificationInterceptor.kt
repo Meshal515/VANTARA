@@ -88,75 +88,94 @@ class BrowserVerificationInterceptor(
         ensureScopeListenerRegistered()
     }
 
+    private fun proceedScoped(chain: Interceptor.Chain, request: Request, scopeSnapshot: ScopeSnapshot): Response {
+        if (!VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+            throw IOException("Account scope changed before browser verification request for ${request.url.host}")
+        }
+        val response = eu.kanade.tachiyomi.network.AndroidCookieJar.withRequestScope(scopeSnapshot) {
+            chain.proceed(request)
+        }
+        if (!VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+            response.close()
+            throw IOException("Account scope changed during browser verification request for ${request.url.host}")
+        }
+        return response
+    }
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val scopeSnapshot = VantaraProfiles.currentScopeSnapshot()
-        val response = chain.proceed(request)
+        val response = proceedScoped(chain, request, scopeSnapshot)
         if (!response.isVerificationShell(request)) return response
         response.close()
 
         val host = request.url.host.lowercase()
-        val hostLock = hostLockFor(host)
+        val handle = hostLocks.acquireHandle(host)
         val deadlineMs = System.currentTimeMillis() + OP_DEADLINE_MS
-        if (!lockCancellable(hostLock, chain.call(), scopeSnapshot, deadlineMs)) {
-            throw IOException("browser verification wait cancelled or timed out for ${request.url.host}")
-        }
         try {
-            if (chain.call().isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
-                throw IOException("browser verification aborted before solve for ${request.url.host}")
+            val hostLock = handle.lock
+            if (!lockCancellable(hostLock, chain.call(), scopeSnapshot, deadlineMs)) {
+                throw IOException("browser verification wait cancelled or timed out for ${request.url.host}")
             }
-            val now = System.currentTimeMillis()
-            val lastAt = solvedAtByHost[host] ?: 0L
-            val recentlySolved = lastAt > 0L && now - lastAt < RECENT_SOLVE_MS
+            try {
+                if (chain.call().isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                    throw IOException("browser verification aborted before solve for ${request.url.host}")
+                }
+                val now = System.currentTimeMillis()
+                val lastAt = solvedAtByHost[host] ?: 0L
+                val recentlySolved = lastAt > 0L && now - lastAt < RECENT_SOLVE_MS
 
-            if (!recentlySolved) {
-                when (solveInWebView(request, scopeSnapshot, chain.call(), deadlineMs)) {
+                if (!recentlySolved) {
+                    when (solveInWebView(request, scopeSnapshot, chain.call(), deadlineMs)) {
+                        BrowserVerifyState.SOLVED -> {
+                            if (VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                                solvedAtByHost[host] = System.currentTimeMillis()
+                            }
+                        }
+                        BrowserVerifyState.ISOLATION_FAILED ->
+                            throw ProfileIsolationException("browser verification isolation failed for ${request.url.host}")
+                        BrowserVerifyState.TRANSIENT_ERROR ->
+                            throw IOException("browser verification timed out or failed transiently for ${request.url.host}")
+                        BrowserVerifyState.CHALLENGE_PERSISTED ->
+                            throw verificationRequired(request, scopeSnapshot, "browser verification did not clear for ${request.url.host}")
+                    }
+                }
+
+                if (chain.call().isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                    throw IOException("browser verification aborted before retry for ${request.url.host}")
+                }
+
+                val retry = proceedScoped(chain, request, scopeSnapshot)
+                if (!retry.isVerificationShell(request)) return retry
+                retry.close()
+
+                // A stale/host-specific cookie may have survived the first attempt.
+                // Give one fresh browser solve within the remaining deadline before declaring unsolved.
+                solvedAtByHost.remove(host)
+                val secondState = solveInWebView(request, scopeSnapshot, chain.call(), deadlineMs)
+                when (secondState) {
                     BrowserVerifyState.SOLVED -> {
                         if (VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
                             solvedAtByHost[host] = System.currentTimeMillis()
                         }
+                        val finalRetry = proceedScoped(chain, request, scopeSnapshot)
+                        if (!finalRetry.isVerificationShell(request)) return finalRetry
+                        finalRetry.close()
+                        // WebView reported real doc yet OkHttp still got the shell -> likely cookie/UA mismatch or human gate
+                        throw verificationRequired(request, scopeSnapshot, "browser verification page persisted after retry for ${request.url.host}")
                     }
                     BrowserVerifyState.ISOLATION_FAILED ->
-                        throw ProfileIsolationException("browser verification isolation failed for ${request.url.host}")
+                        throw ProfileIsolationException("browser verification retry isolation failed for ${request.url.host}")
                     BrowserVerifyState.TRANSIENT_ERROR ->
-                        throw IOException("browser verification timed out or failed transiently for ${request.url.host}")
+                        throw IOException("browser verification retry timed out or failed transiently for ${request.url.host}")
                     BrowserVerifyState.CHALLENGE_PERSISTED ->
-                        throw verificationRequired(request, scopeSnapshot, "browser verification did not clear for ${request.url.host}")
+                        throw verificationRequired(request, scopeSnapshot, "browser verification page persisted for ${request.url.host}")
                 }
-            }
-
-            if (chain.call().isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
-                throw IOException("browser verification aborted before retry for ${request.url.host}")
-            }
-
-            val retry = chain.proceed(request)
-            if (!retry.isVerificationShell(request)) return retry
-            retry.close()
-
-            // A stale/host-specific cookie may have survived the first attempt.
-            // Give one fresh browser solve within the remaining deadline before declaring unsolved.
-            solvedAtByHost.remove(host)
-            val secondState = solveInWebView(request, scopeSnapshot, chain.call(), deadlineMs)
-            when (secondState) {
-                BrowserVerifyState.SOLVED -> {
-                    if (VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
-                        solvedAtByHost[host] = System.currentTimeMillis()
-                    }
-                    val finalRetry = chain.proceed(request)
-                    if (!finalRetry.isVerificationShell(request)) return finalRetry
-                    finalRetry.close()
-                    // WebView reported real doc yet OkHttp still got the shell -> likely cookie/UA mismatch or human gate
-                    throw verificationRequired(request, scopeSnapshot, "browser verification page persisted after retry for ${request.url.host}")
-                }
-                BrowserVerifyState.ISOLATION_FAILED ->
-                    throw ProfileIsolationException("browser verification retry isolation failed for ${request.url.host}")
-                BrowserVerifyState.TRANSIENT_ERROR ->
-                    throw IOException("browser verification retry timed out or failed transiently for ${request.url.host}")
-                BrowserVerifyState.CHALLENGE_PERSISTED ->
-                    throw verificationRequired(request, scopeSnapshot, "browser verification page persisted for ${request.url.host}")
+            } finally {
+                hostLock.unlock()
             }
         } finally {
-            hostLock.unlock()
+            hostLocks.releaseHandle(handle)
         }
     }
 
@@ -427,21 +446,11 @@ class BrowserVerificationInterceptor(
 
         private val scopeListenerRegistered = AtomicBoolean(false)
         private val solvedAtByHost = BoundedHostMap<Long>(MAX_HOST_ENTRIES)
-        private val hostLocks = object : LinkedHashMap<String, ReentrantLock>(32, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ReentrantLock>?): Boolean =
-                size > MAX_HOST_ENTRIES && eldest?.value?.isLocked == false
-        }
+        private val hostLocks = RefCountedHostLocks(MAX_HOST_ENTRIES)
 
         private fun ensureScopeListenerRegistered() {
             if (scopeListenerRegistered.compareAndSet(false, true)) {
                 VantaraProfiles.onScopeChanged { _, _ -> solvedAtByHost.clear() }
-            }
-        }
-
-        private fun hostLockFor(host: String): ReentrantLock {
-            val key = host.trim().lowercase()
-            return synchronized(hostLocks) {
-                hostLocks.getOrPut(key) { ReentrantLock(true) }
             }
         }
 
