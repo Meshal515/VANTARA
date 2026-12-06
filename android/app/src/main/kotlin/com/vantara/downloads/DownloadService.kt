@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import uy.kohesive.injekt.Injekt
@@ -252,6 +253,12 @@ class DownloadService : Service() {
     internal fun emit(job: DownloadJob) {
         if (job.state == "ready" && progress[job.id]?.state != "ready") noteCompleted()
         progress[job.id] = job
+        if (progress.size > 200) {
+            val terminal = setOf("ready", "error", "canceled", "paused")
+            val drop = progress.entries.filter { it.key != job.id && !running.containsKey(it.key) && it.value.state in terminal }
+                .take(progress.size - 150)
+            for (e in drop) progress.remove(e.key, e.value)
+        }
         listeners.forEach { runCatching { it(job) } }
         updateNotification()
     }
@@ -269,6 +276,7 @@ class DownloadService : Service() {
         networkCallback?.let { cb -> runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(cb) } }
         if (instance === this) instance = null
         running.values.forEach { it.reason = "pause"; it.cancelled = true; it.transfers.cancel() }
+        scope.cancel()
         wakeLock?.takeIf { it.isHeld }?.release()
         super.onDestroy()
     }
@@ -285,6 +293,7 @@ class DownloadService : Service() {
         private const val IDLE_LINGER_MS = 120_000L
         private const val SUBTITLE_BUDGET_MS = 30_000L
         @Volatile private var instance: DownloadService? = null
+        @Volatile private var appContext: Context? = null
         private val running = ConcurrentHashMap<String, Running>()
         private val pending = java.util.concurrent.ConcurrentLinkedQueue<DownloadJob>()
         private val progress = ConcurrentHashMap<String, DownloadJob>()
@@ -292,6 +301,7 @@ class DownloadService : Service() {
         private val holds = ConcurrentHashMap<String, String>()
 
         fun hold(context: Context, key: String, label: String) {
+            appContext = context.applicationContext
             holds[key] = label
             val service = instance
             if (service != null) service.drainPending()
@@ -334,6 +344,7 @@ class DownloadService : Service() {
         fun isQueued(id: String) = pending.any { it.id == id }
 
         fun start(context: Context, job: DownloadJob) {
+            appContext = context.applicationContext
             store(context).write(job)
             enqueue(job)
             val service = instance
@@ -345,6 +356,7 @@ class DownloadService : Service() {
 
         /** عودة التطبيق للمقدمة: يكمل ما سُلِّم والخدمة متوقفة (رفض بدئها من الخلفية، أو قُتلت العملية). */
         fun resumeQueued(context: Context) {
+            appContext = context.applicationContext
             val now = System.currentTimeMillis()
             val service = instance
             if (service != null) {
@@ -368,10 +380,17 @@ class DownloadService : Service() {
             // في طابور الجهاز ولم يبدأ: يُكتب متوقفًا، وإلا أعاده restoreQueue بعد إعادة تشغيل العملية
             pending.firstOrNull { it.id == id }?.let { queued ->
                 pending.removeAll { it.id == id }
-                instance?.let { svc ->
-                    if (reason == "cancel") runCatching { store(svc).delete(id) }
-                    else runCatching { store(svc).write(queued.copy(state = "paused")) }
-                    svc.emit(queued.copy(state = if (reason == "cancel") "canceled" else "paused"))
+                val ctx = instance ?: appContext
+                if (ctx != null) {
+                    if (reason == "cancel") runCatching { store(ctx).delete(id) }
+                    else runCatching { store(ctx).write(queued.copy(state = "paused")) }
+                }
+                val updated = queued.copy(state = if (reason == "cancel") "canceled" else "paused")
+                val svc = instance
+                if (svc != null) svc.emit(updated)
+                else {
+                    progress[id] = updated
+                    listeners.forEach { runCatching { it(updated) } }
                 }
             }
             running[id]?.let { it.reason = reason; it.cancelled = true; it.transfers.cancel() }

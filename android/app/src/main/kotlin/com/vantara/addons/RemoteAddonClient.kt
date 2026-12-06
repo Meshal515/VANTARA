@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 /** GET محدود، بلا auth/cookies/redirect؛ يُحقن عميل مشتق من الشبكة الأصلية. */
 class RemoteAddonClient(base: OkHttpClient) {
     private val client = base.newBuilder().cookieJar(CookieJar.NO_COOKIES)
+        .dns(okhttp3.Dns { host -> publicAddresses(base.dns.lookup(host)) })
         .authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
         .followRedirects(false).followSslRedirects(false).cache(null)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
@@ -118,26 +119,30 @@ class RemoteAddonClient(base: OkHttpClient) {
         java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(archive)).use { zis ->
             var fallback: ByteArray? = null
             var entries = 0
+            var total = 0
             while (entries < 32) {
                 val entry = zis.nextEntry ?: break
                 entries += 1
-                if (entry.isDirectory) continue
-                val name = entry.name.lowercase(java.util.Locale.ROOT)
-                val preferred = exts.any { name.endsWith(it) }
-                if (!preferred && fallback != null) continue
-                val out = java.io.ByteArrayOutputStream()
-                val chunk = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val n = zis.read(chunk)
-                    if (n <= 0) break
-                    total += n
-                    check(total <= limit) { "حجم نتيجة الإضافة أكبر من الحد" }
-                    out.write(chunk, 0, n)
+                try {
+                    if (entry.isDirectory) continue
+                    val name = entry.name.lowercase(java.util.Locale.ROOT)
+                    val preferred = exts.any { name.endsWith(it) }
+                    if (!preferred && fallback != null) continue
+                    val out = java.io.ByteArrayOutputStream()
+                    val chunk = ByteArray(8192)
+                    while (true) {
+                        val n = zis.read(chunk)
+                        if (n <= 0) break
+                        total += n
+                        check(total <= limit) { "حجم نتيجة الإضافة أكبر من الحد" }
+                        out.write(chunk, 0, n)
+                    }
+                    val data = out.toByteArray()
+                    if (preferred && data.isNotEmpty()) return data
+                    if (fallback == null && data.isNotEmpty()) fallback = data
+                } finally {
+                    runCatching { zis.closeEntry() }
                 }
-                val data = out.toByteArray()
-                if (preferred && data.isNotEmpty()) return data
-                if (fallback == null && data.isNotEmpty()) fallback = data
             }
             return checkNotNull(fallback) { "ملف الترجمة المضغوط فارغ" }
         }
@@ -161,22 +166,27 @@ class RemoteAddonClient(base: OkHttpClient) {
             require(Regex("([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*").matches(u.host) && !Regex("(?:^|\\.)(localhost|local|internal|lan|home)$").containsMatchIn(u.host)) { "مضيف إضافة غير مسموح" }
             return u
         }
-        private fun isPrivateV4(b0: Int, b1: Int): Boolean =
-            b0 == 0 || b0 == 10 || b0 == 127 ||
+        private fun isPrivateV4(b0: Int, b1: Int, b2: Int = 0): Boolean =
+            b0 == 0 || b0 == 10 || b0 == 127 || b0 >= 240 ||
                 (b0 == 169 && b1 == 254) ||
                 (b0 == 172 && b1 in 16..31) ||
                 (b0 == 192 && b1 == 168) ||
+                (b0 == 192 && b1 == 0 && b2 == 0) ||
+                (b0 == 198 && b1 in 18..19) ||
                 (b0 == 100 && b1 in 64..127)
 
         fun publicAddresses(addresses: List<InetAddress>): List<InetAddress> {
             if (addresses.isEmpty() || addresses.any { ip ->
                     val b = ip.address
                     val isIpv4Mapped = b.size == 16 && (0..9).all { b[it] == 0.toByte() } && b[10] == 0xff.toByte() && b[11] == 0xff.toByte()
+                    val isIpv4Compat = b.size == 16 && (0..11).all { b[it] == 0.toByte() }
                     val isNat64 = b.size == 16 && b[0] == 0x00.toByte() && b[1] == 0x64.toByte() && b[2] == 0xff.toByte() && b[3] == 0x9b.toByte() && (4..11).all { b[it] == 0.toByte() }
+                    val isNat64Local = b.size == 16 && b[0] == 0x00.toByte() && b[1] == 0x64.toByte() && b[2] == 0xff.toByte() && b[3] == 0x9b.toByte() && b[4] == 0x00.toByte() && b[5] == 0x01.toByte()
                     ip.isAnyLocalAddress || ip.isLoopbackAddress || ip.isLinkLocalAddress || ip.isSiteLocalAddress || ip.isMulticastAddress ||
                         (b.size == 16 && (b[0].toInt() and 0xfe) == 0xfc) ||
-                        (b.size == 4 && isPrivateV4(b[0].toInt() and 255, b[1].toInt() and 255)) ||
-                        ((isIpv4Mapped || isNat64) && isPrivateV4(b[12].toInt() and 255, b[13].toInt() and 255))
+                        isNat64Local ||
+                        (b.size == 4 && isPrivateV4(b[0].toInt() and 255, b[1].toInt() and 255, b[2].toInt() and 255)) ||
+                        ((isIpv4Mapped || isIpv4Compat || isNat64) && isPrivateV4(b[12].toInt() and 255, b[13].toInt() and 255, b[14].toInt() and 255))
                 }) throw UnknownHostException("عنوان إضافة غير عام")
             return addresses
         }

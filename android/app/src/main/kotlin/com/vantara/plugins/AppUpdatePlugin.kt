@@ -56,12 +56,13 @@ class AppUpdatePlugin : Plugin() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
+    private val inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val http by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
-            .followSslRedirects(true)
+            .followSslRedirects(false)
             .build()
     }
     private lateinit var state: WebBundleState
@@ -80,6 +81,7 @@ class AppUpdatePlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        main.removeCallbacksAndMessages(null)
         if (instance === this) instance = null
         scope.cancel()
     }
@@ -124,7 +126,7 @@ class AppUpdatePlugin : Plugin() {
             try {
                 val body = http.newCall(Request.Builder().url(url).header("Cache-Control", "no-cache").build()).execute().use { res ->
                     require(res.isSuccessful) { "manifest HTTP ${res.code}" }
-                    res.body.string()
+                    readBoundedUtf8(res.body, MAX_MANIFEST_BYTES)
                 }
                 call.resolve(JSObject().put("json", body))
             } catch (t: Throwable) {
@@ -157,6 +159,8 @@ class AppUpdatePlugin : Plugin() {
         if (!UpdateSources.inside(webRoot, File(webRoot, version))) return call.reject("bad version")
         if (BuildConfig.VANTARA_NATIVE == DEV) return call.reject("dev build")
         if (version in state.bad()) return call.reject("bad version")
+        val lockKey = "web:$version"
+        if (!inFlight.add(lockKey)) return call.reject("download already in progress")
         scope.launch {
             val staging = File(webRoot, "$version.partial")
             try {
@@ -179,6 +183,8 @@ class AppUpdatePlugin : Plugin() {
             } catch (t: Throwable) {
                 staging.deleteRecursively()
                 call.reject(t.message ?: "web update failed")
+            } finally {
+                inFlight.remove(lockKey)
             }
         }
     }
@@ -219,6 +225,8 @@ class AppUpdatePlugin : Plugin() {
             context.startActivity(intent)
             return call.resolve(JSObject().put("needsPermission", true))
         }
+        val lockKey = "apk"
+        if (!inFlight.add(lockKey)) return call.reject("apk update already in progress")
         scope.launch {
             val apk = File(context.cacheDir, "updates/VANTARA.apk").apply { parentFile?.mkdirs() }
             try {
@@ -235,6 +243,7 @@ class AppUpdatePlugin : Plugin() {
             } finally {
                 // بعد نسخ الـAPK إلى جلسة PackageInstaller أو عند الفشل، نحذف الملف المؤقت فورًا حتى لا يشغل 80MB+ دائمًا
                 runCatching { apk.delete() }
+                inFlight.remove(lockKey)
             }
         }
     }
@@ -393,6 +402,17 @@ class AppUpdatePlugin : Plugin() {
         private const val WATCHDOG_MS = 20_000L
         private const val PREFS = "VantaraWebUpdate"
         private const val CAP_PREFS = "CapWebViewSettings"
+        internal const val MAX_MANIFEST_BYTES = 2L * 1024 * 1024
+
+        internal fun readBoundedUtf8(body: okhttp3.ResponseBody, maxBytes: Long): String {
+            require(body.contentLength() <= maxBytes) { "manifest too large" }
+            val buf = okio.Buffer()
+            val src = body.source()
+            while (src.read(buf, minOf(8192L, maxBytes + 1L - buf.size)) != -1L) {
+                require(buf.size <= maxBytes) { "manifest exceeded size limit" }
+            }
+            return buf.readUtf8()
+        }
 
         @Suppress("DEPRECATION")
         private val SIGNING_FLAGS =

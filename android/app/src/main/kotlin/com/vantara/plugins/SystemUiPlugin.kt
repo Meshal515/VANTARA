@@ -48,14 +48,15 @@ internal class SafDocumentSessionStore<U>(
     }
 
     private val sessions = ConcurrentHashMap<String, Session<U>>()
+    private val registerLock = Any()
 
-    fun register(uri: U): String {
+    fun register(uri: U): String = synchronized(registerLock) {
         if (sessions.size >= maxOpenSessions) {
             throw IOException("Too many open document export sessions")
         }
         val token = UUID.randomUUID().toString()
         sessions[token] = Session(uri)
-        return token
+        token
     }
 
     fun uriOf(token: String): U? = sessions[token]?.uri

@@ -65,6 +65,7 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         private const val PERIODIC = "vantara-notify"
         private const val NOW = "vantara-notify-now"
+        private const val MAX_RESPONSE_BYTES = 1024L * 1024L
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
         private val http by lazy {
             OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
@@ -134,12 +135,21 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     return@withContext Result.success()
                 }
                 if (!res.isSuccessful) return@withContext retryOrFail()
-                JSONObject(res.body.string())
+                val body = res.body
+                if (body.contentLength() > MAX_RESPONSE_BYTES) return@withContext retryOrFail()
+                val buf = okio.Buffer()
+                val src = body.source()
+                while (src.read(buf, minOf(8192L, MAX_RESPONSE_BYTES + 1L - buf.size)) != -1L) {
+                    if (buf.size > MAX_RESPONSE_BYTES) return@withContext retryOrFail()
+                }
+                JSONObject(buf.readUtf8())
             }
+            // إعادة التحقق من أن المستخدم لم يسجّل الخروج أو يبدّل الحساب أثناء الطلب الشبكي
+            if (store.endpoint != endpoint || store.token != token) return@withContext Result.success()
             val (items, lockPreview) = parse(pending)
             val fresh = items.filter { !store.shown("${it.id}@${it.at}") }.sortedBy { it.at }
             val shown = notifier.post(fresh, lockPreview)
-            if (shown.isNotEmpty()) {
+            if (shown.isNotEmpty() && store.endpoint == endpoint && store.token == token) {
                 store.remember(shown.map { "${it.id}@${it.at}" })
                 val ids = JSONArray(shown.map { it.id })
                 http.newCall(

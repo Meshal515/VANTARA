@@ -53,7 +53,7 @@ class HostBreaker {
         val h = host.trim().lowercase()
         if (h.isEmpty()) return
         val keys = hosts.keys.filter { k ->
-            val base = k.substringBefore('|')
+            val base = k.substringBefore(' ')
             base == h || base.endsWith(".$h") || h.endsWith(".$base")
         }
         for (k in keys) hosts.remove(k)
@@ -80,8 +80,8 @@ class HostBreaker {
     fun record(host: String, code: Int, retryAfterMs: Long?, now: Long, path: String = "") {
         val h = host.lowercase()
         if (code != 429 && code < 500) {
-            hosts[h]?.let { s -> synchronized(s) { s.failures = 0; s.opens = 0; s.spread = null } }
-            if (path.isNotEmpty()) hosts[pageKey(h, path)]?.let { p -> synchronized(p) { p.failures = 0; p.opens = 0 } }
+            hosts[h]?.let { s -> synchronized(s) { s.failures = 0; s.opens = 0; s.openUntil = 0; s.spread = null } }
+            if (path.isNotEmpty()) hosts[pageKey(h, path)]?.let { p -> synchronized(p) { p.failures = 0; p.opens = 0; p.openUntil = 0 } }
             return
         }
         if (path.isNotEmpty() && !hostWide(code)) {
