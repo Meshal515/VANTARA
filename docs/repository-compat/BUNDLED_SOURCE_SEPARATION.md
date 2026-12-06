@@ -1,5 +1,7 @@
 # Follow-up release: detach bundled sources without losing existing users' sources
 
+> Historical migration baseline, 31 Oct 2026. The owner’s later decision of 27 Nov 2026 supersedes the earlier source policy. See [current source policy](../SOURCES_TRANSITION.md) and [migration plan](../audits/ZERO_BUILTIN_MIGRATION_PLAN.md). The channel state below is historical; verify the actual release before changing bundled assets or entitlement.
+
 Status (31 Oct 2026, owner order): **Debug separated; Stable unchanged.**
 
 - The bundled manga APKs moved byte-for-byte to the Stable-only source set
