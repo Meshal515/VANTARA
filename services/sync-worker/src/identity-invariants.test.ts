@@ -143,6 +143,55 @@ describe('server identity and ownership', () => {
     expect((await session(t.env, NGM, 'phone-owner-0001', 'credential-owner-phone-00000001')).status).toBe(200);
   });
 
+  it('BE-01 ending a child account created from the owner device keeps the owner trusted on their own device', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const created = await call(t.env, 'POST', '/v1/accounts/create', { username: 'kid', displayName: 'Kid' }, owner);
+    expect(created.status).toBe(200);
+    const { account: kid } = (await created.json()) as { account: { userId: string } };
+
+    // Confirm the child account was trusted on the owner's device as /v1/accounts/create does.
+    expect((await session(t.env, kid.userId, 'owner-device-0001', 'owner-credential-0000000000001')).status).toBe(200);
+
+    // Owner ends the child account's membership from their own device.
+    const ended = await call(t.env, 'POST', '/v1/admin/end-membership', { userId: kid.userId }, owner);
+    expect(ended.status).toBe(200);
+
+    // Child account is revoked immediately.
+    expect((await session(t.env, kid.userId, 'owner-device-0001', 'owner-credential-0000000000001')).status).not.toBe(200);
+    // Owner MUST still be trusted and able to use the server on their own device (no 401 device_revoked).
+    expect((await call(t.env, 'GET', '/v1/accounts', undefined, owner)).status).toBe(200);
+    expect((await session(t.env, ownerId, 'owner-device-0001', 'owner-credential-0000000000001')).status).toBe(200);
+  });
+
+  it('BE-01 ending a member does not revoke another active member device that once hosted them', async () => {
+    const { t, owner } = await bootServer();
+    const memberA = { deviceId: 'member-a-device-01', deviceCredential: 'member-a-cred-000000000000001' };
+    const memberB = { deviceId: 'member-b-device-01', deviceCredential: 'member-b-cred-000000000000001' };
+    const adA = await admit(t, owner, memberA);
+    const adB = await admit(t, owner, memberB);
+    const resA = await newAccount(t.env, adA, memberA, { username: 'membera', displayName: 'A' });
+    const resB = await newAccount(t.env, adB, memberB, { username: 'memberb', displayName: 'B' });
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+    const userA = ((await resA.json()) as { userId: string }).userId;
+    const userB = ((await resB.json()) as { userId: string }).userId;
+
+    // Member A temporarily logged into Member B's device (and also had an old revoked row on owner's device).
+    await trust(t, memberB.deviceId, memberB.deviceCredential, [userA]);
+    t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, 1, 1, 2)')
+      .run('owner-device-0001', userA, await hashDeviceSecret('owner-credential-0000000000001', PEPPER));
+
+    const ended = await call(t.env, 'POST', '/v1/admin/end-membership', { userId: userA }, owner);
+    expect(ended.status).toBe(200);
+
+    // Member A is revoked everywhere.
+    expect((await session(t.env, userA, memberA.deviceId, memberA.deviceCredential)).status).not.toBe(200);
+    expect((await session(t.env, userA, memberB.deviceId, memberB.deviceCredential)).status).not.toBe(200);
+    // Member B's own device and owner's device remain trusted.
+    expect((await session(t.env, userB, memberB.deviceId, memberB.deviceCredential)).status).toBe(200);
+    expect((await call(t.env, 'GET', '/v1/accounts', undefined, owner)).status).toBe(200);
+  });
+
   it('S-07 a private (bootstrapped) server does not list its members to anonymous callers', async () => {
     const t = testEnv({ VANTARA_BOOTSTRAP_SECRET: BOOTSTRAP });
     await call(t.env, 'POST', '/v1/server/bootstrap', {
@@ -706,5 +755,198 @@ describe('a device put out loses the session it already holds, at once', () => {
     expect((await call(s.t.env, 'POST', '/v1/admin/end-membership', { userId: s.userId }, s.owner)).status).toBe(200);
     const after = await s.routes();
     for (const code of after) expect([401, 410]).toContain(code);
+  });
+});
+
+describe('BE-02 «لست أنا» guard covers logout-all, accounts/delete, and trust/add', () => {
+  it('a newly added device calling /v1/device/logout-all defers older devices so the original owner can undo via «لست أنا»', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const member = { deviceId: 'be02-old-device-001', deviceCredential: 'be02-old-cred-000000000000001' };
+    const intruder = { deviceId: 'be02-new-device-002', deviceCredential: 'be02-new-cred-000000000000002' };
+    const adOld = await admit(t, owner, member);
+    const adNew = await admit(t, owner, intruder);
+    const userId = ((await (await newAccount(t.env, adOld, member, { username: 'victim', displayName: 'Victim' })).json()) as { userId: string }).userId;
+    // Age the original device slightly earlier than the intruder's arrival.
+    t.db.prepare('UPDATE trusted_devices SET created_at = created_at - 60000 WHERE user_id = ? AND device_id = ?').run(userId, member.deviceId);
+
+    // Intruder opens the passwordless account on a new device.
+    expect((await session(t.env, userId, intruder.deviceId, intruder.deviceCredential)).status).toBe(200);
+    const intruderAuth = await bearer(userId, intruder.deviceId);
+
+    // Intruder tries to evict the owner immediately via logout-all.
+    const out = await call(t.env, 'POST', '/v1/device/logout-all', {}, intruderAuth);
+    expect(out.status).toBe(200);
+    const outBody = (await out.json()) as { pending?: boolean; undoUntil?: number };
+    expect(outBody.pending).toBe(true);
+    expect(typeof outBody.undoUntil).toBe('number');
+
+    // Original owner device MUST still be trusted and able to list & undo via «لست أنا».
+    const evRes = await call(t.env, 'POST', '/v1/security/events', { userId, ...member });
+    expect(evRes.status).toBe(200);
+    const ev = (await evRes.json()) as { events: Array<{ id: string; kind: string }> };
+    expect(ev.events.some((e) => e.kind === 'logout_all')).toBe(true);
+
+    const undoRes = await call(t.env, 'POST', '/v1/security/undo', { userId, ...member, eventId: ev.events[0]!.id });
+    expect(undoRes.status).toBe(200);
+
+    // After undo: original device still works; intruder is revoked.
+    expect((await session(t.env, userId, member.deviceId, member.deviceCredential)).status).toBe(200);
+    expect((await session(t.env, userId, intruder.deviceId, intruder.deviceCredential)).status).not.toBe(200);
+  });
+
+  it('a newly added device cannot delete the account or add a trusted recovery friend while older devices exist', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const member = { deviceId: 'be02-old-device-003', deviceCredential: 'be02-old-cred-000000000000003' };
+    const intruder = { deviceId: 'be02-new-device-004', deviceCredential: 'be02-new-cred-000000000000004' };
+    const adOld = await admit(t, owner, member);
+    const adNew = await admit(t, owner, intruder);
+    const userId = ((await (await newAccount(t.env, adOld, member, { username: 'victim2', displayName: 'Victim2' })).json()) as { userId: string }).userId;
+    t.db.prepare('UPDATE trusted_devices SET created_at = created_at - 60000 WHERE user_id = ? AND device_id = ?').run(userId, member.deviceId);
+
+    expect((await session(t.env, userId, intruder.deviceId, intruder.deviceCredential)).status).toBe(200);
+    const intruderAuth = await bearer(userId, intruder.deviceId);
+
+    const delRes = await call(t.env, 'POST', '/v1/accounts/delete', {}, intruderAuth);
+    expect(delRes.status).toBe(403);
+    expect((await delRes.json()) as Record<string, unknown>).toMatchObject({ error: 'new_device_restricted' });
+
+    const trustRes = await call(t.env, 'POST', '/v1/trust/add', { trustedUserId: ownerId }, intruderAuth);
+    expect(trustRes.status).toBe(403);
+    expect((await trustRes.json()) as Record<string, unknown>).toMatchObject({ error: 'new_device_restricted' });
+
+    // Older device itself is still allowed to add a trusted friend.
+    const oldAuth = await bearer(userId, member.deviceId);
+    expect((await call(t.env, 'POST', '/v1/trust/add', { trustedUserId: ownerId }, oldAuth)).status).toBe(200);
+  });
+});
+
+describe('BE-03, BE-04, BE-05: membership suspension, snapshot gate, and adopt owner badge', () => {
+  it('BE-03 suspending or deleting a member revokes their active server_memberships so they cannot browse accounts or open another account, and unsuspending/undeleting restores it', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const member = { deviceId: 'be03-member-dev-001', deviceCredential: 'be03-member-cred-0000000000001' };
+    const ad = await admit(t, owner, member);
+    const userId = ((await (await newAccount(t.env, ad, member, { username: 'be03user', displayName: 'BE03' })).json()) as { userId: string }).userId;
+
+    // Before suspend: member token works for /v1/membership/accounts
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, ad.header)).status).toBe(200);
+
+    // Suspend member
+    expect((await call(t.env, 'POST', '/v1/admin/suspend', { userId, on: true }, owner)).status).toBe(200);
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, ad.header)).status).toBe(401);
+    expect((await session(t.env, ownerId, member.deviceId, member.deviceCredential)).status).not.toBe(200);
+
+    // Unsuspend restores membership
+    expect((await call(t.env, 'POST', '/v1/admin/suspend', { userId, on: false }, owner)).status).toBe(200);
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, ad.header)).status).toBe(200);
+
+    // Owner delete also suspends membership until undelete
+    expect((await call(t.env, 'POST', '/v1/admin/delete', { userId }, owner)).status).toBe(200);
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, ad.header)).status).toBe(401);
+
+    // Undelete restores membership
+    expect((await call(t.env, 'POST', '/v1/admin/undelete', { userId }, owner)).status).toBe(200);
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, ad.header)).status).toBe(200);
+  });
+
+  it('BE-04 a revoked device holding a live JWT cannot read member roster via /v1/server/snapshot', async () => {
+    const { t, owner } = await bootServer();
+    const member = { deviceId: 'be04-member-dev-001', deviceCredential: 'be04-member-cred-0000000000001' };
+    const ad = await admit(t, owner, member);
+    const userId = ((await (await newAccount(t.env, ad, member, { username: 'be04user', displayName: 'BE04' })).json()) as { userId: string }).userId;
+    const heldToken = await bearer(userId, member.deviceId);
+
+    // While active, snapshot shows ACTIVE and members list
+    const before = (await (await call(t.env, 'GET', '/v1/server/snapshot', undefined, heldToken)).json()) as { membershipStatus: string; members?: unknown[] };
+    expect(before.membershipStatus).toBe('ACTIVE');
+    expect((before.members ?? []).length).toBeGreaterThan(0);
+
+    // Admin signs out the member's devices
+    expect((await call(t.env, 'POST', '/v1/admin/signout', { userId }, owner)).status).toBe(200);
+
+    // Held JWT must NOT receive ACTIVE status or members list
+    const after = (await (await call(t.env, 'GET', '/v1/server/snapshot', undefined, heldToken)).json()) as { membershipStatus: string; members?: unknown[] };
+    expect(after.membershipStatus).not.toBe('ACTIVE');
+    expect(after.members ?? []).toEqual([]);
+  });
+
+  it('BE-05 adopting a pre-residency server grants badge=owner so the adopter can use /v1/admin/* routes', async () => {
+    const t = testEnv({ VANTARA_BOOTSTRAP_SECRET: BOOTSTRAP });
+    // Legacy account without owner badge
+    t.db.prepare("UPDATE accounts SET badge = NULL WHERE user_id = ?").run(DAHMI);
+    await trust(t, 'adopt-owner-dev-001', 'adopt-owner-cred-0000000000001', [DAHMI]);
+    const auth = await bearer(DAHMI, 'adopt-owner-dev-001');
+
+    const adopted = await call(t.env, 'POST', '/v1/server/adopt', { serverName: 'Adopted' }, { ...auth, 'x-vantara-bootstrap-secret': BOOTSTRAP });
+    expect(adopted.status).toBe(200);
+    expect(await isOwner(t.env, DAHMI)).toBe(true);
+    // Owner can actually call an owner-only route immediately
+    const pending = await call(t.env, 'GET', '/v1/membership/pending', undefined, auth);
+    expect(pending.status).toBe(200);
+  });
+});
+
+describe('BE-06, BE-07, BE-08: notify device revocation, null credential_hash guard, and migratedToUrl validation', () => {
+  it('BE-06 revoking a single device immediately invalidates its notify token while keeping other devices active', async () => {
+    const { t, owner } = await bootServer();
+    const devA = { deviceId: 'be06-device-a-0001', deviceCredential: 'be06-cred-a-000000000000001' };
+    const devB = { deviceId: 'be06-device-b-0002', deviceCredential: 'be06-cred-b-000000000000002' };
+    const adA = await admit(t, owner, devA);
+    await admit(t, owner, devB);
+    const userId = ((await (await newAccount(t.env, adA, devA, { username: 'be06user', displayName: 'BE06' })).json()) as { userId: string }).userId;
+    t.db.prepare('UPDATE trusted_devices SET created_at = created_at - 60000 WHERE user_id = ? AND device_id = ?').run(userId, devA.deviceId);
+    expect((await session(t.env, userId, devB.deviceId, devB.deviceCredential)).status).toBe(200);
+
+    const authA = await bearer(userId, devA.deviceId);
+    const authB = await bearer(userId, devB.deviceId);
+
+    const regA = await call(t.env, 'POST', '/v1/notify/device', {}, authA);
+    const regB = await call(t.env, 'POST', '/v1/notify/device', {}, authB);
+    expect(regA.status).toBe(200);
+    expect(regB.status).toBe(200);
+    const tokA = ((await regA.json()) as { token: string }).token;
+    const tokB = ((await regB.json()) as { token: string }).token;
+
+    // Revoke device B from device A
+    const { devices } = (await (await call(t.env, 'GET', '/v1/devices', undefined, authA)).json()) as { devices: Array<{ ref: string; current: boolean }> };
+    const refB = devices.find((d) => !d.current)!.ref;
+    expect((await call(t.env, 'POST', '/v1/devices/revoke', { ref: refB }, authA)).status).toBe(200);
+
+    // Device B's notify token MUST be rejected (401); device A's notify token MUST still work (200).
+    expect((await call(t.env, 'GET', '/v1/notify/pending', undefined, { authorization: `Notify ${tokB}` })).status).toBe(401);
+    expect((await call(t.env, 'GET', '/v1/notify/pending', undefined, { authorization: `Notify ${tokA}` })).status).toBe(200);
+  });
+
+  it('BE-07 a legacy server_memberships row with credential_hash IS NULL cannot be bypassed with an arbitrary deviceCredential', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const member = { deviceId: 'be07-legacy-dev-001', deviceCredential: 'be07-real-cred-0000000000001' };
+    const ad = await admit(t, owner, member);
+    // Simulate legacy row where credential_hash is NULL
+    t.db.prepare('UPDATE server_memberships SET credential_hash = NULL WHERE device_id = ?').run(member.deviceId);
+
+    const fakeCred = 'be07-FAKE-cred-9999999999999';
+    // Must be refused on /v1/membership/account
+    const accRes = await call(t.env, 'POST', '/v1/membership/account', { deviceCredential: fakeCred, displayName: 'Fake' }, ad.header);
+    expect(accRes.status).toBe(401);
+    // Must be refused on /v1/session
+    const sessRes = await session(t.env, ownerId, member.deviceId, fakeCred);
+    expect([401, 403]).toContain(sessRes.status);
+  });
+
+  it('BE-08 invalid migratedToUrl in PATCH /v1/server/meta returns 400 and preserves the previous URL', async () => {
+    const { t, owner } = await bootServer();
+    const ok = await call(t.env, 'PATCH', '/v1/server/meta', { migratedToUrl: 'https://new-server.example.workers.dev' }, owner);
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { migratedToUrl: string }).migratedToUrl).toBe('https://new-server.example.workers.dev');
+
+    // Sending an invalid URL must NOT silently wipe migrated_to_url
+    const bad = await call(t.env, 'PATCH', '/v1/server/meta', { migratedToUrl: 'javascript:alert(1)' }, owner);
+    expect(bad.status).toBe(400);
+    const row = t.db.prepare('SELECT migrated_to_url FROM server_bootstrap WHERE id = 1').get() as { migrated_to_url: string | null };
+    expect(row.migrated_to_url).toBe('https://new-server.example.workers.dev');
+
+    // Explicitly clearing with null still works
+    const cleared = await call(t.env, 'PATCH', '/v1/server/meta', { migratedToUrl: null }, owner);
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as { migratedToUrl: string | null }).migratedToUrl).toBeNull();
   });
 });

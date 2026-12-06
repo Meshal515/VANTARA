@@ -26,7 +26,15 @@ async function memberDevice(request: Request, env: Env, deviceCredential: unknow
   )
     .bind(deviceId)
     .first<{ credential_hash: string | null; account_allowance: number; user_id: string | null }>();
-  if (!row || (row.credential_hash !== null && row.credential_hash !== credentialHash)) return null;
+  if (!row) return null;
+  if (row.credential_hash !== null) {
+    if (row.credential_hash !== credentialHash) return null;
+  } else {
+    const trusted = await env.DB.prepare(
+      'SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND credential_hash = ? AND revoked_at IS NULL LIMIT 1',
+    ).bind(deviceId, credentialHash).first<{ ok: number }>();
+    if (!trusted) return null;
+  }
   return { deviceId, credentialHash, allowance: Number(row.account_allowance ?? 0), userId: row.user_id };
 }
 

@@ -50,7 +50,7 @@ import {
   verifyPassword,
 } from './residency.ts';
 import { evaluateVersionGate, normalizeChannel, normalizePlatform } from './version-gate.ts';
-import { completeSecurityEvents, listSecurityEvents, newDeviceGuard, priorSecrets, recordSecurityEvent, undoSecurityEvent } from './security-events.ts';
+import { completeSecurityEvents, listSecurityEvents, NEW_DEVICE_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, undoSecurityEvent } from './security-events.ts';
 import { archiveAccount, createMemberAccount, restoreArchived, returnableAccounts } from './member-return.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
@@ -160,7 +160,13 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
       .catch(() => null);
     const activeMember = membershipRow?.status === 'ACTIVE';
     // العضوية مربوطة ببرهان الجهاز المقبول: معرّف جهاز عضو وحده لا يفتح محاولة رمز من جهاز آخر
-    const memberProven = activeMember && (membershipRow?.credential_hash == null || membershipRow.credential_hash === credentialHash);
+    let memberProven = Boolean(activeMember && membershipRow?.credential_hash != null && membershipRow.credential_hash === credentialHash);
+    if (activeMember && membershipRow?.credential_hash == null) {
+      const provenLegacy = await env.DB.prepare(
+        'SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND credential_hash = ? AND revoked_at IS NULL LIMIT 1',
+      ).bind(deviceId, credentialHash).first<{ ok: number }>();
+      memberProven = Boolean(provenLegacy);
+    }
     const legacyOpen = !bootstrapped && membershipRow?.status !== 'ENDED';
 
     // الجهاز نفسه كان موثوقًا لهذا الحساب باعتماده القديم (المشترك قبل فصل الاعتماد لكل خادم)، والتطبيق تقاعد ذلك
@@ -372,6 +378,8 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
     return json(out);
   }
   if (path === '/v1/accounts/delete') {
+    const guard = await newDeviceGuard(env, claims, now);
+    if (guard) return json({ error: 'new_device_restricted', retryAt: guard.addedAt + NEW_DEVICE_MS }, { status: 403 });
     if (await hasPassword(env, claims.userId).catch(() => false)) {
       const pwCheck = await verifyPassword(env, claims.userId, body?.['password'], now);
       if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
@@ -476,12 +484,13 @@ async function rotateDeviceCredential(request: Request, env: Env, now: number): 
 async function logoutDevice(request: Request, env: Env, now: number): Promise<Response> {
   const claims = await requireIdentity(request, env, now);
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
-  await env.DB.prepare(
-    `UPDATE trusted_devices SET revoked_at = ?
-      WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL`,
-  )
-    .bind(now, claims.deviceId, claims.userId)
-    .run();
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL
+        WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL`,
+    ).bind(now, claims.deviceId, claims.userId),
+    env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ? AND device_id = ?').bind(claims.userId, claims.deviceId),
+  ]);
   return new Response(null, { status: 204 });
 }
 
@@ -491,10 +500,34 @@ async function logoutAll(request: Request, env: Env, now: number): Promise<Respo
   // جهاز أُلغي (ضاع وأُخرج) لا يُخرج بقية أجهزة الحساب برمزه الباقي: بوابة الجلسة نفسها
   const blocked = await sessionGate(env, claims);
   if (blocked) return blocked;
+  // جهاز جديد على الحساب لا يُخرج الأجهزة الأقدم منه فورًا: يتأجل إخراجها حتى تنتهي مهلة «لست أنا»
+  const guard = await newDeviceGuard(env, claims, now);
+  if (guard) {
+    const olderSet = new Set(guard.older);
+    const immediate = [claims.deviceId, ...guard.others.filter((id) => !olderSet.has(id))];
+    const batch = immediate.map((deviceId) =>
+      env.DB.prepare(
+        `UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL
+          WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL`,
+      ).bind(now, claims.userId, deviceId),
+    );
+    const results = batch.length ? await env.DB.batch(batch) : [];
+    const revoked = results.reduce((sum, r) => sum + Number(r?.meta?.changes ?? 0), 0);
+    const event = await recordSecurityEvent(env, {
+      userId: claims.userId,
+      kind: 'logout_all',
+      actorDeviceId: claims.deviceId,
+      actorAddedAt: guard.addedAt,
+      prior: null,
+      pendingRevocations: guard.older,
+      now,
+    });
+    return json({ revoked, pending: true, undoUntil: event.undoUntil });
+  }
   // رموز إشعارات الجوال تسقط معها: «الخروج من كل الأجهزة» يشمل الجهاز الضائع الذي ما زال يفحص الإشعارات
   const [result] = await env.DB.batch([
     env.DB.prepare(
-      `UPDATE trusted_devices SET revoked_at = ?
+      `UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL
         WHERE user_id = ? AND revoked_at IS NULL`,
     ).bind(now, claims.userId),
     env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(claims.userId),
@@ -553,9 +586,12 @@ async function revokeDevice(request: Request, env: Env, claims: { userId: string
     });
     return json({ ok: true, pending: true, undoUntil: event.undoUntil });
   }
-  await env.DB.prepare(
-    'UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL',
-  ).bind(now, claims.userId, target).run();
+  await env.DB.batch([
+    env.DB.prepare(
+      'UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL',
+    ).bind(now, claims.userId, target),
+    env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ? AND device_id = ?').bind(claims.userId, target),
+  ]);
   return json({ ok: true });
 }
 
@@ -611,7 +647,8 @@ export default {
       }
       if (path === '/v1/server/snapshot' && request.method === 'GET') {
         const maybeClaims = await requireIdentity(request, env, now).catch(() => null);
-        const response = await serverSnapshot(request, env, maybeClaims?.userId ?? null, now);
+        const activeUserId = maybeClaims && !(await sessionGate(env, maybeClaims)) ? maybeClaims.userId : null;
+        const response = await serverSnapshot(request, env, activeUserId, now);
         const extraHeaders: Record<string, string> = { ...cors };
         const etag = response.headers.get('etag');
         if (etag) extraHeaders.etag = etag;
@@ -740,24 +777,6 @@ export default {
         }
       }
 
-      if (path === '/v1/latest/collector-policy' && request.method === 'GET') {
-        return json(await collectorPolicy(env), {}, cors);
-      }
-      // Exclusive test blocks the obsolete ingestion path even for older clients.
-      // Keep historical GETs, account maintenance and both latest threads intact.
-      if (request.method === 'POST' && (path === '/v1/updates/observe' || path.startsWith('/v1/source-latest'))) {
-        const { mode } = await collectorPolicy(env);
-        if (mode === 'exclusive') return json({ error: 'legacy_collectors_disabled' }, { status: 409 }, cors);
-        if (mode === 'manga-local') {
-          if (path.startsWith('/v1/source-latest')) return json({ error: 'legacy_manga_disabled' }, { status: 409 }, cors);
-          // Mixed legacy batches are rejected rather than falsely acknowledging lost manga observations.
-          const body = await request.clone().json().catch(() => null) as { works?: { section?: unknown }[] } | null;
-          if (Array.isArray(body?.works) && body.works.some(work => work?.section === 'manga')) {
-            return json({ error: 'legacy_manga_disabled' }, { status: 409 }, cors);
-          }
-        }
-      }
-
       // لوحة المالك: الشارة تُفحص في القاعدة لكل عملية (admin.ts)
       if (path === '/v1/membership/pending' && request.method === 'GET') {
         const response = await listPendingMembershipRequests(env, claims.userId, now);
@@ -772,7 +791,7 @@ export default {
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/admin/end-membership' && request.method === 'POST') {
-        const response = await endMemberMembership(request, env, claims.userId, now);
+        const response = await endMemberMembership(request, env, claims.userId, now, claims.deviceId);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/server/meta' && (request.method === 'POST' || request.method === 'PATCH')) {
@@ -818,6 +837,13 @@ export default {
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/trust/add' && request.method === 'POST') {
+        const guard = await newDeviceGuard(env, claims, now);
+        if (guard) {
+          return new Response(JSON.stringify({ error: 'new_device_restricted', retryAt: guard.addedAt + NEW_DEVICE_MS }), {
+            status: 403,
+            headers: { ...JSON_HEADERS, ...cors },
+          });
+        }
         const response = await addTrustedMember(request, env, claims.userId, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }

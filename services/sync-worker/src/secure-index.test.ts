@@ -81,6 +81,13 @@ class FakeStatement implements D1PreparedStatement {
   }
 
   async all<T = unknown>(): Promise<D1Result<T>> {
+    if (this.#sql.startsWith('SELECT device_id, created_at FROM trusted_devices')) {
+      const [userId] = this.#values as [string];
+      const results = this.#db.devices
+        .filter((d) => d.userId === userId && d.revokedAt === null)
+        .map((d) => ({ device_id: d.deviceId, created_at: 1 })) as T[];
+      return { success: true, results, meta: { changes: 0 } };
+    }
     throw new Error(`Unhandled all(): ${this.#sql}`);
   }
 

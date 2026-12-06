@@ -255,9 +255,9 @@ async function cinema(env: Env, now: number, fetchImpl: Fetcher, cursor: number)
   let failures = 0;
   for (let i = 0; i < ids.length; i += 3) await Promise.all(ids.slice(i, i + 3).map(async (id) => {
     try {
-      const data = await (await request(`${CINEMETA}/meta/series/${id}.json`, fetchImpl)).json() as { meta?: { name?: string; poster?: string; videos?: Array<{ season: number; episode: number; released?: string }> } };
+      const data = await (await request(`${CINEMETA}/meta/series/${id}.json`, fetchImpl)).json() as { meta?: { name?: string; poster?: string; videos?: Array<{ season: number; episode: number; released?: string; firstAired?: string }> } };
       if (!data.meta?.videos) throw new Error('invalid series');
-      const units = data.meta.videos.map((v) => ({ season: v.season, number: v.episode, publishedAt: Date.parse(v.released ?? '') }))
+      const units = data.meta.videos.map((v) => ({ season: v.season, number: v.episode, publishedAt: Date.parse(v.released ?? v.firstAired ?? '') }))
         .filter((v) => v.season > 0 && v.number > 0 && v.publishedAt <= now && v.publishedAt >= now - 7 * DAY).sort((a,b) => b.publishedAt - a.publishedAt).slice(0, 40);
       if (units.length) reports.push({ work: `cinema:${id}`, section: 'cinema', kind: 'episode', title: data.meta.name ?? id, cover: data.meta.poster ?? null, source: { s: 'cinemeta' }, units });
     } catch { failures++; }

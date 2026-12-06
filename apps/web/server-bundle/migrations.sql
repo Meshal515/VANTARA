@@ -1912,3 +1912,18 @@ CREATE INDEX IF NOT EXISTS security_events_open ON security_events (status, undo
 -- آخر التحديثات بين أجهزة الحساب الواحد: الإشارة تحمل الجهاز الذي كشفها، فتصل بقية أجهزة الحساب نفسه ولا ترجع إلى
 -- كاشفها. كانت تُستبعد لكل الحساب، فجهاز ثانٍ لصاحب الحساب لا يرى ما كشفه الأول إلا عند التثبيت. توسيع فقط.
 ALTER TABLE latest_signals ADD COLUMN sender_device TEXT;
+
+-- === 0066_notify_device_id.sql ===
+-- Bind phone-notification tokens to the device that registered them so revoking one device
+-- immediately silences its notifications without affecting the user's other devices.
+ALTER TABLE notify_devices ADD COLUMN device_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_notify_devices_user_device ON notify_devices (user_id, device_id);
+
+-- Track every member who uploaded a deduplicated media hash so voice messages cannot be
+-- silently lost on duplicate upload while still preventing spoofing another member's voice.
+CREATE TABLE IF NOT EXISTS media_owners (
+  hash TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  PRIMARY KEY (hash, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_media_owners_user ON media_owners (user_id);

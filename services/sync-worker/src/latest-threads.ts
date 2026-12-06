@@ -33,7 +33,16 @@ const safeJsonParse = <T>(raw: string | null | undefined, fallback: T): T => {
  */
 export async function handleBackupGet(env: ThreadsEnv, userId: string, url?: URL): Promise<Response> {
   const cursor = url?.searchParams.get('after') ?? '';
-  const [afterAt, afterId] = cursor ? [Number(cursor.split('|')[0]) || 0, cursor.slice(cursor.indexOf('|') + 1)] : [-1, ''];
+  let afterAt = -1;
+  let afterId = '';
+  if (cursor) {
+    const sep = cursor.indexOf('|');
+    if (sep <= 0) return reply({ error: 'bad_cursor' }, 400);
+    const parsedAt = Number(cursor.slice(0, sep));
+    if (!Number.isFinite(parsedAt) || parsedAt < 0) return reply({ error: 'bad_cursor' }, 400);
+    afterAt = parsedAt;
+    afterId = cursor.slice(sep + 1);
+  }
   const legacy = cursor ? null : await env.DB.prepare('SELECT payload, updated_at FROM latest_backups WHERE user_id = ?').bind(userId).first<{ payload: string; updated_at: number }>();
   const { results } = await env.DB.prepare(`SELECT event_id, payload, at FROM latest_backup_events WHERE user_id = ? AND (at, event_id) > (?, ?)
     ORDER BY at ASC, event_id ASC LIMIT ?`).bind(userId, afterAt, afterId, PAGE).all<{ event_id: string; payload: string; at: number }>();
