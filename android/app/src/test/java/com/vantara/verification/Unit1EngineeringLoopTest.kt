@@ -429,22 +429,54 @@ class Unit1EngineeringLoopTest {
     fun nonMultiProfileLocalAccountClaimsOwnershipAndReleaseAlwaysWipesCookiesOrFailsClosed() {
         val wiped = AtomicInteger(0)
         val flushed = AtomicInteger(0)
+        val wipeFinishedBeforeReturn = AtomicBoolean(false)
+        val listenerFired = AtomicInteger(0)
         var failWipe = true
-        val cm = stubCookieManager(
-            onRemoveAll = {
+        val cm = object : CookieManager() {
+            override fun setAcceptCookie(accept: Boolean) {}
+            override fun acceptCookie(): Boolean = true
+            override fun setAcceptThirdPartyCookies(webview: android.webkit.WebView?, accept: Boolean) {}
+            override fun acceptThirdPartyCookies(webview: android.webkit.WebView?): Boolean = true
+            override fun setCookie(url: String?, value: String?) {}
+            override fun setCookie(url: String?, value: String?, callback: android.webkit.ValueCallback<Boolean>?) {}
+            override fun getCookie(url: String?): String = ""
+            override fun removeSessionCookie() {}
+            override fun removeSessionCookies(callback: android.webkit.ValueCallback<Boolean>?) {}
+            override fun removeAllCookie() {}
+            override fun removeAllCookies(callback: android.webkit.ValueCallback<Boolean>?) {
                 if (failWipe) throw RuntimeException("Cookie store busy")
-                wiped.incrementAndGet()
-            },
-            onFlush = { flushed.incrementAndGet() },
-        )
+                // Simulate real Android async Chromium cookie wipe completing 60ms later on another thread
+                Thread {
+                    Thread.sleep(60)
+                    wiped.incrementAndGet()
+                    wipeFinishedBeforeReturn.set(true)
+                    callback?.onReceiveValue(true)
+                }.start()
+            }
+            override fun hasCookies(): Boolean = true
+            override fun removeExpiredCookie() {}
+            override fun flush() { flushed.incrementAndGet() }
+        }
         VantaraProfiles.multiProfileSupportProvider = { false }
         VantaraProfiles.defaultCookieManagerProvider = { cm }
+        VantaraProfiles.onScopeChanged { _, _ -> listenerFired.incrementAndGet() }
 
-        // 1. Local account (local:default) MUST claim single-profile ownership on first access!
+        // 0. Unconfirmed cold-boot local:default MUST fail closed and NOT lock out a signed-in user!
+        assertFalse(VantaraProfiles.isSourceSessionAllowedForScope(VantaraProfiles.DEFAULT_ACCOUNT_SCOPE))
+        try {
+            VantaraProfiles.tachiyomiCookieManager(VantaraProfiles.DEFAULT_ACCOUNT_SCOPE)
+            fail("Unconfirmed cold-boot local:default must fail closed")
+        } catch (_: ProfileIsolationException) {
+            // Expected
+        }
+
+        // 1. Explicitly confirmed local account (local:default) MUST claim single-profile ownership!
+        val localSnap = VantaraProfiles.setActiveAccountScope(VantaraProfiles.DEFAULT_ACCOUNT_SCOPE)
         assertEquals(cm, VantaraProfiles.tachiyomiCookieManager(VantaraProfiles.DEFAULT_ACCOUNT_SCOPE))
 
         // 2. Signed-in account MUST be rejected instead of inheriting local account's cookies!
-        VantaraProfiles.setActiveAccountScope("srv:alice")
+        val aliceSnapBeforeRelease = VantaraProfiles.setActiveAccountScope("srv:alice")
+        assertTrue(PinGrantVault.put(aliceSnapBeforeRelease, "alice-grant-before-release"))
         assertFalse(VantaraProfiles.isSourceSessionAllowedForScope("srv:alice"))
         try {
             VantaraProfiles.tachiyomiCookieManager("srv:alice")
@@ -457,11 +489,18 @@ class Unit1EngineeringLoopTest {
         assertFalse("Release must fail closed if cookie wipe fails", VantaraProfiles.releaseSingleProfileOwner())
         assertFalse(VantaraProfiles.isSourceSessionAllowedForScope("srv:alice"))
 
-        // 4. Releasing ownership when wipe succeeds MUST wipe & flush BEFORE releasing ownership!
+        // 4. Releasing ownership MUST await async removeAllCookies(callback) + flush, advance epoch,
+        //    invalidate old snapshots, revoke PinGrantVault, and notify scope listeners!
         failWipe = false
+        val listenersBefore = listenerFired.get()
         assertTrue(VantaraProfiles.releaseSingleProfileOwner())
+        assertTrue("releaseSingleProfileOwner MUST await async cookie wipe before returning", wipeFinishedBeforeReturn.get())
         assertEquals(1, wiped.get())
         assertEquals(1, flushed.get())
+        assertFalse("Old snapshot must be invalidated by releaseSingleProfileOwner", VantaraProfiles.isScopeCurrent(aliceSnapBeforeRelease))
+        assertFalse("Local snapshot must be invalidated", VantaraProfiles.isScopeCurrent(localSnap))
+        assertNull("PinGrantVault must be revoked on releaseSingleProfileOwner", PinGrantVault.get("srv:alice"))
+        assertTrue("Scope listeners must be notified on release", listenerFired.get() > listenersBefore)
         assertTrue(VantaraProfiles.isSourceSessionAllowedForScope("srv:alice"))
         assertEquals(cm, VantaraProfiles.tachiyomiCookieManager("srv:alice"))
     }
@@ -502,6 +541,12 @@ class Unit1EngineeringLoopTest {
             VerificationPlugin.applyPinGrantUpdate("srv:alice", "fresh-grant-epoch-3", expectedEpoch = snapA3.epoch),
         )
         assertEquals("fresh-grant-epoch-3", PinGrantVault.get("srv:alice"))
+
+        // Stale epoch-1 revoke MUST NOT wipe fresh epoch-3 grant (A -> B -> A)!
+        PinGrantVault.revoke("srv:alice", expectedEpoch = snapA1.epoch)
+        assertEquals("Stale epoch revoke must not clear newer epoch grant", "fresh-grant-epoch-3", PinGrantVault.get("srv:alice"))
+        PinGrantVault.revoke("srv:alice", expectedEpoch = snapA3.epoch)
+        assertNull("Matching epoch revoke clears grant", PinGrantVault.get("srv:alice"))
     }
 
     @Test
@@ -626,5 +671,114 @@ class Unit1EngineeringLoopTest {
         } catch (_: IOException) {
             assertTrue("Stale cross-account Response MUST be closed immediately", bodyClosed.get())
         }
+    }
+
+    @Test
+    fun accountScopeInterceptorRejectsCrossAccountCacheHitAndForcesNetwork() {
+        val snapAlice = VantaraProfiles.setActiveAccountScope("srv:alice")
+        val snapBob = VantaraProfiles.setActiveAccountScope("srv:bob")
+        val aliceTag = eu.kanade.tachiyomi.network.AccountScopeInterceptor.scopeTag(snapAlice)
+        val bobTag = eu.kanade.tachiyomi.network.AccountScopeInterceptor.scopeTag(snapBob)
+
+        val interceptor = eu.kanade.tachiyomi.network.AccountScopeInterceptor()
+        val req = Request.Builder().url("https://manga.example/private").build()
+        val staleCacheBodyClosed = AtomicBoolean(false)
+        val calls = AtomicInteger(0)
+        val sawForceNetwork = AtomicBoolean(false)
+
+        val staleBody = object : okhttp3.ResponseBody() {
+            private val delegate = "alice-cached-secret".toResponseBody(null)
+            override fun contentType() = delegate.contentType()
+            override fun contentLength() = delegate.contentLength()
+            override fun source() = delegate.source()
+            override fun close() { staleCacheBodyClosed.set(true); delegate.close() }
+        }
+
+        val fakeChain = object : Interceptor.Chain {
+            override fun request() = req
+            override fun proceed(request: Request): Response {
+                val n = calls.incrementAndGet()
+                return if (n == 1) {
+                    // Simulate OkHttp returning a disk-cached response from Alice even after switch to Bob!
+                    val cachedShell = Response.Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .header(eu.kanade.tachiyomi.network.AccountScopeInterceptor.HEADER_CACHE_SCOPE, aliceTag)
+                        .build()
+                    Response.Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .header(eu.kanade.tachiyomi.network.AccountScopeInterceptor.HEADER_CACHE_SCOPE, aliceTag)
+                        .cacheResponse(cachedShell)
+                        .body(staleBody)
+                        .build()
+                } else {
+                    if (request.cacheControl.noCache) sawForceNetwork.set(true)
+                    Response.Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .header(eu.kanade.tachiyomi.network.AccountScopeInterceptor.HEADER_CACHE_SCOPE, bobTag)
+                        .body("bob-fresh-page".toResponseBody(null))
+                        .build()
+                }
+            }
+            override fun connection(): Connection? = null
+            override fun call(): Call = throw UnsupportedOperationException()
+            override fun connectTimeoutMillis() = 1000
+            override fun withConnectTimeout(timeout: Int, unit: TimeUnit) = this
+            override fun readTimeoutMillis() = 1000
+            override fun withReadTimeout(timeout: Int, unit: TimeUnit) = this
+            override fun writeTimeoutMillis() = 1000
+            override fun withWriteTimeout(timeout: Int, unit: TimeUnit) = this
+        }
+
+        val finalRes = interceptor.intercept(fakeChain)
+        assertTrue("Stale cross-account cache body MUST be closed", staleCacheBodyClosed.get())
+        assertTrue("Cache mismatch MUST re-fetch with FORCE_NETWORK", sawForceNetwork.get())
+        assertEquals(2, calls.get())
+        assertEquals("bob-fresh-page", finalRes.body?.string())
+    }
+
+    @Test
+    fun scopeCacheTagNetworkInterceptorMarksStaleMidFlightResponseNoStore() {
+        val snapAlice = VantaraProfiles.setActiveAccountScope("srv:alice")
+        val netInterceptor = eu.kanade.tachiyomi.network.ScopeCacheTagNetworkInterceptor()
+        val req = Request.Builder().url("https://manga.example/feed").build()
+
+        val fakeChain = object : Interceptor.Chain {
+            override fun request() = req
+            override fun proceed(request: Request): Response {
+                VantaraProfiles.setActiveAccountScope("srv:bob")
+                return Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .header("Cache-Control", "public, max-age=3600")
+                    .body("alice-data".toResponseBody(null))
+                    .build()
+            }
+            override fun connection(): Connection? = null
+            override fun call(): Call = throw UnsupportedOperationException()
+            override fun connectTimeoutMillis() = 1000
+            override fun withConnectTimeout(timeout: Int, unit: TimeUnit) = this
+            override fun readTimeoutMillis() = 1000
+            override fun withReadTimeout(timeout: Int, unit: TimeUnit) = this
+            override fun writeTimeoutMillis() = 1000
+            override fun withWriteTimeout(timeout: Int, unit: TimeUnit) = this
+        }
+
+        val res = AndroidCookieJar.withRequestScope(snapAlice) {
+            netInterceptor.intercept(fakeChain)
+        }
+        assertEquals("no-store", res.header("Cache-Control"))
+        assertNull(res.header(eu.kanade.tachiyomi.network.AccountScopeInterceptor.HEADER_CACHE_SCOPE))
+        res.close()
     }
 }

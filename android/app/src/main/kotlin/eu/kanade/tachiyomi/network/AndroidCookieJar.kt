@@ -30,13 +30,13 @@ class AndroidCookieJar : CookieJar {
     @Throws(ProfileIsolationException::class)
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         if (cookies.isEmpty()) return
-        val bound = boundRequestScope.get()
-        if (bound != null && !VantaraProfiles.isScopeCurrent(bound)) {
+        val effective = boundRequestScope.get() ?: VantaraProfiles.currentScopeSnapshot()
+        if (!VantaraProfiles.isScopeCurrent(effective)) {
             // Account switched while this response was in flight: drop stale Set-Cookie headers.
             return
         }
-        val mgr = managerFor(bound) ?: return
-        if (bound != null && !VantaraProfiles.isScopeCurrent(bound)) return
+        val mgr = managerFor(effective) ?: return
+        if (!VantaraProfiles.isScopeCurrent(effective)) return
         val urlString = url.toString()
         cookies.forEach { mgr.setCookie(urlString, it.toString()) }
         runCatching { mgr.flush() }
@@ -50,14 +50,8 @@ class AndroidCookieJar : CookieJar {
 
     @Throws(ProfileIsolationException::class)
     fun get(url: HttpUrl): List<Cookie> {
-        val bound = boundRequestScope.get()
-        val mgr = managerFor(bound) ?: return emptyList()
-        val cookies = mgr.getCookie(url.toString())
-        return if (!cookies.isNullOrEmpty()) {
-            cookies.split("; ").mapNotNull { Cookie.parse(url, it) }
-        } else {
-            emptyList()
-        }
+        val effective = boundRequestScope.get() ?: VantaraProfiles.currentScopeSnapshot()
+        return get(url, effective)
     }
 
     @Throws(ProfileIsolationException::class)
@@ -74,9 +68,11 @@ class AndroidCookieJar : CookieJar {
 
     @Throws(ProfileIsolationException::class)
     fun remove(url: HttpUrl, cookieNames: List<String>? = null, maxAge: Int = -1): Int {
-        val mgr = managerFor(boundRequestScope.get()) ?: return 0
+        val effective = boundRequestScope.get() ?: VantaraProfiles.currentScopeSnapshot()
+        val mgr = managerFor(effective) ?: return 0
         val urlString = url.toString()
         val cookies = mgr.getCookie(urlString) ?: return 0
+        if (!VantaraProfiles.isScopeCurrent(effective)) return 0
 
         fun List<String>.filterNames(): List<String> =
             if (cookieNames != null) filter { it in cookieNames } else this
@@ -92,13 +88,17 @@ class AndroidCookieJar : CookieJar {
 
     @Throws(ProfileIsolationException::class)
     fun removeAll() {
-        val mgr = managerFor(boundRequestScope.get()) ?: return
+        val effective = boundRequestScope.get() ?: VantaraProfiles.currentScopeSnapshot()
+        val mgr = managerFor(effective) ?: return
+        if (!VantaraProfiles.isScopeCurrent(effective)) return
         mgr.removeAllCookies(null)
         runCatching { mgr.flush() }
     }
 
     companion object {
         private val boundRequestScope = ThreadLocal<ScopeSnapshot?>()
+
+        internal fun currentRequestScope(): ScopeSnapshot? = boundRequestScope.get()
 
         /**
          * Binds OkHttp's per-thread CookieJar calls (`loadForRequest` / `saveFromResponse`)

@@ -351,8 +351,14 @@ class BrowserVerificationInterceptor(
                             when (raw) {
                                 "\"ok\"" -> {
                                     if (VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
-                                        runCatching { VantaraProfiles.tachiyomiCookieManager().flush() }
-                                        lastDomState.set("ok")
+                                        try {
+                                            VantaraProfiles.tachiyomiCookieManager().flush()
+                                            lastDomState.set("ok")
+                                        } catch (_: ProfileIsolationException) {
+                                            isolationFailed.set(true)
+                                        } catch (_: RuntimeException) {
+                                            lastDomState.set("error")
+                                        }
                                     }
                                     latch.countDown()
                                 }

@@ -519,11 +519,25 @@ class CloudflareInterceptor(
             interactive = false,
         )
 
+    @Throws(ProfileIsolationException::class)
     private fun hasClearance(url: HttpUrl, scopeSnapshot: ScopeSnapshot): Boolean =
-        runCatching { cookieManager.get(url, scopeSnapshot).any { it.name == "cf_clearance" } }.getOrDefault(false)
+        try {
+            cookieManager.get(url, scopeSnapshot).any { it.name == "cf_clearance" }
+        } catch (e: ProfileIsolationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        }
 
+    @Throws(ProfileIsolationException::class)
     private fun clearanceValue(url: HttpUrl, scopeSnapshot: ScopeSnapshot): String? =
-        runCatching { cookieManager.get(url, scopeSnapshot).firstOrNull { it.name == "cf_clearance" }?.value }.getOrNull()
+        try {
+            cookieManager.get(url, scopeSnapshot).firstOrNull { it.name == "cf_clearance" }?.value
+        } catch (e: ProfileIsolationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
 
     private fun Response.isChallenge(): Boolean {
         return classifyCloudflareRequest(code, header("Server"), header("cf-mitigated"), request.isImageRequest()) != CloudflareRequestKind.NONE
@@ -715,7 +729,13 @@ class CloudflareInterceptor(
 
         val result = outcome.get()
         if (result == SolveOutcome.SOLVED && VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
-            runCatching { VantaraProfiles.tachiyomiCookieManager().flush() }
+            try {
+                VantaraProfiles.tachiyomiCookieManager().flush()
+            } catch (_: ProfileIsolationException) {
+                return SolveOutcome.ISOLATION_FAILED
+            } catch (_: RuntimeException) {
+                // Transient cookie flush error
+            }
             Log.i(TAG, "Cloudflare clearance obtained for ${request.url.host}")
         } else {
             Log.i(TAG, "Cloudflare solve for ${request.url.host} ended: $result")
@@ -755,6 +775,7 @@ class CloudflareInterceptor(
         val webView = AtomicReference<WebView?>(null)
         val dataUrl = AtomicReference<String?>(null)
         val active = AtomicBoolean(true)
+        val isolationFailed = AtomicReference<ProfileIsolationException?>(null)
 
         val url = request.url.toString()
         val userAgent = request.header("User-Agent") ?: defaultUserAgentProvider()
@@ -769,6 +790,10 @@ class CloudflareInterceptor(
                 }
                 val view = try {
                     newWebView(userAgent, scopeSnapshot)
+                } catch (e: ProfileIsolationException) {
+                    isolationFailed.set(e)
+                    latch.countDown()
+                    return@post
                 } catch (_: Throwable) {
                     latch.countDown()
                     return@post
@@ -846,6 +871,7 @@ class CloudflareInterceptor(
             destroyOnMain(webView.getAndSet(null))
         }
 
+        isolationFailed.get()?.let { throw it }
         if (!VantaraProfiles.isScopeCurrent(scopeSnapshot)) return null
         val validated = validateWebViewByteFetch(
             dataUrl = dataUrl.get(),

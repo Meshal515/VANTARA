@@ -144,7 +144,19 @@ class VerificationPlugin : Plugin() {
             // Single-process MULTI_PROFILE: VerificationActivity already persisted the authentic
             // site cookies (with original Domain, Expires, SameSite, HttpOnly) into the shared
             // account-scoped Chromium profile. Zero manual copying or Max-Age fabrication.
-            runCatching { VantaraProfiles.tachiyomiCookieManager().flush() }
+            try {
+                VantaraProfiles.tachiyomiCookieManager().flush()
+            } catch (_: ProfileIsolationException) {
+                finish("failed", "isolation_failed")
+                return@post
+            } catch (_: RuntimeException) {
+                finish("failed", "cookie_store_unavailable")
+                return@post
+            }
+            if (startedSnapshot != null && !VantaraProfiles.isScopeCurrent(startedSnapshot)) {
+                finish("cancelled", "account_switched")
+                return@post
+            }
             // تصفير قاطع الدائرة ومهل التبريد السلبية للمضيف فور نجاح التحقق الفعلي (Section 12)
             eu.kanade.tachiyomi.network.interceptor.HostCircuitBreaker.shared.resetHost(item.host)
             eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor.clearCooldown(item.host)
@@ -180,7 +192,12 @@ class VerificationPlugin : Plugin() {
 
     @PluginMethod fun revokePinGrant(call: PluginCall) {
         val scope = call.getString("scope")
-        if (scope.isNullOrBlank()) PinGrantVault.revokeAll() else PinGrantVault.revoke(scope)
+        val expectedEpoch = if (call.data.has("epoch") && !call.data.isNull("epoch")) {
+            call.getLong("epoch")
+        } else {
+            null
+        }
+        if (scope.isNullOrBlank()) PinGrantVault.revokeAll() else PinGrantVault.revoke(scope, expectedEpoch)
         call.resolve(JSObject().put("ok", true))
     }
 
@@ -192,7 +209,7 @@ class VerificationPlugin : Plugin() {
             expectedEpoch: Long? = null,
         ): Boolean {
             return if (grant.isNullOrBlank()) {
-                PinGrantVault.revoke(scope)
+                PinGrantVault.revoke(scope, expectedEpoch)
                 true
             } else {
                 PinGrantVault.put(scope, grant, ttlMs, expectedEpoch)

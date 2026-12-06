@@ -78,6 +78,9 @@ object VantaraProfiles {
     @Volatile
     private var hydrated = false
 
+    @Volatile
+    private var scopeExplicitlyConfirmed = false
+
     private val scopeEpoch = AtomicLong(0L)
 
     /**
@@ -110,6 +113,11 @@ object VantaraProfiles {
     }
 
     @Volatile
+    internal var cookieWiper: (CookieManager) -> Boolean = { cm ->
+        wipeCookieManagerSync(cm)
+    }
+
+    @Volatile
     internal var runtimeHostScopeSync: (String) -> Unit = { scope ->
         syncRuntimeHostScope(scope)
     }
@@ -121,6 +129,7 @@ object VantaraProfiles {
             currentSnapshot = ScopeSnapshot(DEFAULT_ACCOUNT_SCOPE, 0L)
             singleProfileOwnerScope = null
             hydrated = false
+            scopeExplicitlyConfirmed = false
             PinGrantVault.revokeAll()
         }
         synchronized(cacheLock) {
@@ -132,6 +141,7 @@ object VantaraProfiles {
         }
         profileCookieManagerResolver = { profileName -> resolveProfileCookieManagerOnUiThread(profileName) }
         defaultCookieManagerProvider = { CookieManager.getInstance() }
+        cookieWiper = { cm -> wipeCookieManagerSync(cm) }
         runtimeHostScopeSync = { scope -> syncRuntimeHostScope(scope) }
     }
 
@@ -185,10 +195,12 @@ object VantaraProfiles {
                 if (!saved.isNullOrBlank()) {
                     val normalized = normalizeScope(saved)
                     currentSnapshot = ScopeSnapshot(normalized, scopeEpoch.get())
+                    scopeExplicitlyConfirmed = true
                 }
                 val savedOwner = runCatching { prefs?.getString(KEY_SINGLE_PROFILE_OWNER, null) }.getOrNull()
                 if (!savedOwner.isNullOrBlank()) {
                     singleProfileOwnerScope = normalizeScope(savedOwner)
+                    scopeExplicitlyConfirmed = true
                 }
                 hydrated = true
             }
@@ -220,8 +232,39 @@ object VantaraProfiles {
         val normalized = normalizeScope(scope)
         synchronized(scopeLock) {
             val owner = singleProfileOwnerScope
-            return owner == null || owner == normalized
+            if (owner == null) {
+                return normalized != DEFAULT_ACCOUNT_SCOPE || scopeExplicitlyConfirmed
+            }
+            return owner == normalized
         }
+    }
+
+    private fun wipeCookieManagerSync(cm: CookieManager): Boolean {
+        // Must NOT deadlock Android's main Looper awaiting a callback posted to the main Looper.
+        val isRealMainThread = runCatching {
+            val main = Looper.getMainLooper()
+            main != null && Looper.myLooper() == main
+        }.getOrDefault(false)
+        if (isRealMainThread) {
+            return false
+        }
+        val latch = CountDownLatch(1)
+        val started = runCatching {
+            cm.removeAllCookies { latch.countDown() }
+            true
+        }.getOrDefault(false)
+        if (!started) return false
+        val completed = try {
+            latch.await(PROFILE_RESOLVE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (!completed) return false
+        return runCatching {
+            cm.flush()
+            true
+        }.getOrDefault(false)
     }
 
     /**
@@ -229,26 +272,29 @@ object VantaraProfiles {
      * (never invoked automatically on account switch so sessions are preserved).
      *
      * Security contract (Fail Closed):
-     * On devices without MULTI_PROFILE, releasing ownership MUST wipe the shared
-     * CookieManager BEFORE clearing `singleProfileOwnerScope` so the next account
-     * can NEVER inherit the previous owner's cookies. If the wipe fails, ownership
-     * stays locked and this returns `false`.
+     * On devices without MULTI_PROFILE, releasing ownership MUST synchronously await
+     * `removeAllCookies(callback)` + `flush()` BEFORE clearing `singleProfileOwnerScope`
+     * so the next account can NEVER inherit or race with the previous owner's cookies.
+     * Also advances `scopeEpoch`, revokes `PinGrantVault`, and notifies scope listeners so
+     * any in-flight request from the released session is invalidated immediately.
      */
     fun releaseSingleProfileOwner(): Boolean {
         val targetApp: Context?
+        val currentScope: String
         synchronized(scopeLock) {
             if (!multiProfileSupported()) {
                 val wiped = runCatching {
-                    val cm = defaultCookieManagerProvider()
-                    cm.removeAllCookies(null)
-                    cm.flush()
-                    true
+                    cookieWiper(defaultCookieManagerProvider())
                 }.getOrDefault(false)
                 if (!wiped) {
                     return false
                 }
             }
             singleProfileOwnerScope = null
+            currentScope = currentSnapshot.scope
+            val nextEpoch = scopeEpoch.incrementAndGet()
+            currentSnapshot = ScopeSnapshot(currentScope, nextEpoch)
+            PinGrantVault.revokeAll()
             targetApp = appContext
         }
         runCatching {
@@ -256,6 +302,9 @@ object VantaraProfiles {
                 ?.edit()
                 ?.remove(KEY_SINGLE_PROFILE_OWNER)
                 ?.commit()
+        }
+        for (listener in scopeListeners) {
+            runCatching { listener(currentScope, currentScope) }
         }
         return true
     }
@@ -275,6 +324,7 @@ object VantaraProfiles {
             updatedSnapshot = ScopeSnapshot(normalized, nextEpoch)
             currentSnapshot = updatedSnapshot
             hydrated = true
+            scopeExplicitlyConfirmed = true
             if (changed) {
                 // Consistent lock order: scopeLock -> PinGrantVault.lock
                 PinGrantVault.onScopeTransition(previous, normalized, nextEpoch)
@@ -337,10 +387,13 @@ object VantaraProfiles {
 
     /**
      * Claims or validates single-account ownership on devices without MULTI_PROFILE.
-     * Claims ownership for ANY active account including local (`local:default`) so a local
-     * account's cookies can never be silently inherited by a later signed-in account.
-     * Never wipes the owner's sessions on switch; restricts any second account with
-     * [ProfileIsolationException] instead of risking cross-account session leakage.
+     * - Refuses to claim ownership during unconfirmed cold boot (`local:default` before
+     *   `setActiveAccountScope` or persisted hydration) so a background probe cannot lock
+     *   out a signed-in user on first launch.
+     * - Once confirmed, claims ownership for ANY active account including local (`local:default`)
+     *   so a local account's cookies can never be silently inherited by a later signed-in account.
+     * - Never wipes the owner's sessions on switch; restricts any second account with
+     *   [ProfileIsolationException] instead of risking cross-account session leakage.
      */
     @Throws(ProfileIsolationException::class)
     private fun ensureSingleProfileOwner(scope: String) {
@@ -349,6 +402,11 @@ object VantaraProfiles {
         synchronized(scopeLock) {
             val owner = singleProfileOwnerScope
             if (owner == null) {
+                if (normalized == DEFAULT_ACCOUNT_SCOPE && !scopeExplicitlyConfirmed) {
+                    throw ProfileIsolationException(
+                        "Account scope is not confirmed yet during cold boot; refusing to bind single-profile ownership to local:default",
+                    )
+                }
                 singleProfileOwnerScope = normalized
                 persistApp = appContext
             } else if (owner != normalized) {
@@ -620,10 +678,13 @@ object PinGrantVault {
         }
     }
 
-    fun revoke(accountScope: String) {
+    fun revoke(accountScope: String, expectedEpoch: Long? = null) {
         val key = VantaraProfiles.normalizeScope(accountScope)
         synchronized(lock) {
-            if (activeEntry?.scope == key) activeEntry = null
+            val current = activeEntry ?: return
+            if (current.scope != key) return
+            if (expectedEpoch != null && current.epoch != expectedEpoch) return
+            activeEntry = null
         }
     }
 

@@ -295,11 +295,29 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     : (globalThis.VantaraDesktopBridges?.Verification ?? null);
   const currentAccountScope = () => (localMode ? `local:${user?.userId || 'default'}` : `${serverId || 'default'}:${user?.userId || 'anon'}`);
   let lastSyncedScope = null;
+  let scopeGen = 0;
+  let syncedScopeEpoch = null;
+  let scopeSyncPromise = Promise.resolve();
   const syncNativeAccountScope = ({ force = false } = {}) => {
     const scope = currentAccountScope();
-    if (!force && scope === lastSyncedScope) return;
+    if (!force && scope === lastSyncedScope) return scopeSyncPromise;
     lastSyncedScope = scope;
-    try { void nativeVerification()?.setAccountScope?.({ scope }); } catch {}
+    const myGen = ++scopeGen;
+    syncedScopeEpoch = null;
+    try {
+      const call = nativeVerification()?.setAccountScope?.({ scope });
+      scopeSyncPromise = Promise.resolve(call)
+        .then((res) => {
+          if (myGen === scopeGen && Number.isFinite(Number(res?.epoch))) {
+            syncedScopeEpoch = Number(res.epoch);
+          }
+          return res ?? null;
+        })
+        .catch(() => null);
+    } catch {
+      scopeSyncPromise = Promise.resolve(null);
+    }
+    return scopeSyncPromise;
   };
   // لا نكتب default:anon فوق نطاق الحساب المحفوظ على القرص قبل انتهاء sessionReady، حتى لا تضيع كوكيز Cloudflare عند الإقلاع.
   if (localMode || user?.userId) syncNativeAccountScope();
@@ -316,17 +334,26 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         })
         .catch(() => {})
     : Promise.resolve();
+  const PIN_GRANT_NATIVE_TTL_MS = 24 * 60 * 60 * 1000;
   const keepGrant = (grant) => {
     pinGrant = grant || null;
     const scope = currentAccountScope();
+    const myGen = scopeGen;
+    const targetGrant = pinGrant;
     try {
-      if (pinGrant && user?.userId && token) {
-        // Keep in-memory native PinGrantVault alive for the active process lifetime (7d cap, revoked on logout/switch)
-        void nativeVerification()?.setPinGrant?.({ scope, grant: pinGrant, ttlMs: 7 * 24 * 60 * 60 * 1000 });
+      if (targetGrant && user?.userId && token) {
+        // Keep in-memory native PinGrantVault alive (24h cap matching PinGrantVault.MAX_TTL_MS, revoked on logout/switch)
+        // Chain after setAccountScope so the exact native epoch is always passed, blocking A -> B -> A replays.
+        void scopeSyncPromise.then(() => {
+          if (myGen !== scopeGen || currentAccountScope() !== scope || pinGrant !== targetGrant) return null;
+          const payload = { scope, grant: targetGrant, ttlMs: PIN_GRANT_NATIVE_TTL_MS };
+          if (Number.isFinite(syncedScopeEpoch)) payload.epoch = syncedScopeEpoch;
+          return Promise.resolve(nativeVerification()?.setPinGrant?.(payload)).catch(() => null);
+        });
       } else {
         // منحة قديمة باقية في مفتاح الخادم الأصلي لا تعود في إصدار قديم بعد إسقاطها هنا
         forgetLegacyPinGrant(localStorage, serverId);
-        void nativeVerification()?.revokePinGrant?.({ scope });
+        void Promise.resolve(nativeVerification()?.revokePinGrant?.({ scope })).catch(() => null);
       }
     } catch {
       // Blocked storage: keep permission in memory for this run only.

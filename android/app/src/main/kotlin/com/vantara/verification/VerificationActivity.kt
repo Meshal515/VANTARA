@@ -186,11 +186,14 @@ class VerificationActivity : Activity() {
             browser = view
             // Every verification WebView runs inside an account-scoped isolated Chromium profile
             // (never "Default"), shared directly with OkHttp/HttpBroker with zero manual cookie copying.
+            val expectedProfile = runtimeProfile ?: VantaraProfiles.tachiyomiProfileName(snap?.scope ?: VantaraProfiles.activeAccountScope())
             val targetProfile = runtimeProfile ?: VantaraProfiles.tachiyomiProfileName()
-            WebViewCompat.setProfile(view, targetProfile)
-            if (WebViewCompat.getProfile(view).name != targetProfile) {
-                throw ProfileIsolationException("WebView profile mismatch in VerificationActivity")
+            if (targetProfile != expectedProfile || (snap != null && !VantaraProfiles.isScopeCurrent(snap))) {
+                complete("cancelled", "account_switched")
+                return
             }
+            WebViewCompat.setProfile(view, targetProfile)
+            VantaraProfiles.verifyWebViewProfile(view, targetProfile, snap?.scope ?: VantaraProfiles.activeAccountScope())
             val cookies = WebViewCompat.getProfile(view).cookieManager
             selectedCookies = cookies
 
