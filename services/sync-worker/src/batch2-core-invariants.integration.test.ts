@@ -230,4 +230,108 @@ describe('Batch 2 core backend invariants (BE-09..BE-12)', () => {
     const bad = await req(env, 'GET', '/v1/latest/backup?after=malformed_without_pipe', { userId: NGM, deviceId: 'dev-be24-a001' });
     expect(bad.status).toBe(400);
   });
+
+  it('BE-14 majlis.read caps receipts to recent 30 days and max 200 messages for a new member', async () => {
+    const { env, db } = makeEnv();
+    await trustDevice(db, 'dev-be14-a001', 'cred-be14-a000000000000001', DAHMI);
+    const now = Date.now();
+    const insertMsg = db.prepare(
+      `INSERT INTO majlis_messages (id, sender_id, kind, body, created_at, rev, deleted) VALUES (?, ?, 'text', 'hi', ?, 1, 0)`,
+    );
+    // 50 old messages (> 40 days ago) + 220 recent messages
+    for (let i = 0; i < 50; i += 1) insertMsg.run(`old-${i}`, NGM, now - 45 * 86_400_000 + i);
+    for (let i = 0; i < 220; i += 1) insertMsg.run(`recent-${i}`, NGM, now - 60_000 + i);
+
+    const res = await req(env, 'POST', '/v1/ops', {
+      userId: DAHMI,
+      deviceId: 'dev-be14-a001',
+      body: { ops: [{ opId: 'be14-read-1', kind: 'majlis.read', payload: { at: now } }] },
+    });
+    expect(res.status).toBe(200);
+
+    const total = (db.prepare('SELECT COUNT(*) AS n FROM majlis_message_receipts WHERE user_id = ?').get(DAHMI) as { n: number }).n;
+    const oldCount = (db.prepare("SELECT COUNT(*) AS n FROM majlis_message_receipts WHERE user_id = ? AND message_id LIKE 'old-%'").get(DAHMI) as { n: number }).n;
+    expect(total).toBe(200);
+    expect(oldCount).toBe(0);
+  });
+
+  it('Migration 0066 upgrades an existing pre-0066 database without breaking accounts, sessions, legacy notify tokens, or legacy audio media', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { DatabaseSync } = await import('node:sqlite');
+
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA foreign_keys = ON');
+    const migrationsDir = join(import.meta.dirname, '../migrations');
+    const allMigrations = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
+    const pre0066 = allMigrations.filter((f) => f < '0066_');
+    const mig0066 = allMigrations.find((f) => f.startsWith('0066_'));
+    expect(mig0066).toBeDefined();
+    for (const f of pre0066) db.exec(readFileSync(join(migrationsDir, f), 'utf8'));
+
+    // Seed live pre-0066 data: trusted device, legacy notify_devices row (no device_id col yet), legacy audio in media
+    const now = Date.now();
+    const credHash = await hashDeviceSecret('legacy-cred-0000000000000001', PEPPER);
+    db.prepare(
+      'INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)',
+    ).run('legacy-dev-0001', NGM, credHash, now - 86_400_000, now);
+
+    const legacyNotifyToken = 'vn_legacy_token_0123456789abcdef012345';
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(PEPPER), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`notify:${legacyNotifyToken}`)));
+    const legacyNotifyHash = [...sig].map((b) => b.toString(16).padStart(2, '0')).join('');
+    db.prepare('INSERT INTO notify_devices (token_hash, user_id, created_at, last_used_at) VALUES (?, ?, ?, NULL)')
+      .run(legacyNotifyHash, NGM, now - 10_000);
+
+    const legacyAudioHash = 'a'.repeat(64);
+    db.prepare('INSERT INTO media (hash, owner_id, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(legacyAudioHash, NGM, 'audio/ogg', 16, 'T2dnUw==', now - 10_000);
+
+    // Apply 0066 migration live on populated database
+    db.exec(readFileSync(join(migrationsDir, mig0066!), 'utf8'));
+
+    // Build Worker env wired to this upgraded DB
+    const { env } = sqliteEnv({ VANTARA_DEVICE_PEPPER: PEPPER, VANTARA_IDENTITY_SECRET: SECRET, VANTARA_SESSION_SECRET: SECRET });
+    const upgradedEnv = {
+      ...env,
+      DB: {
+        prepare(sql: string) {
+          let values: unknown[] = [];
+          const stmt = {
+            bind(...v: unknown[]) { values = v; return stmt; },
+            async first<T>() { return (db.prepare(sql).get(...(values as never[])) ?? null) as T; },
+            async all<T>() { return { results: db.prepare(sql).all(...(values as never[])) as T[], success: true, meta: {} }; },
+            async run<T>() { const o = db.prepare(sql).run(...(values as never[])); return { results: [] as T[], success: true, meta: { changes: Number(o.changes) } }; },
+          };
+          return stmt;
+        },
+        async batch(stmts: Array<{ run(): Promise<unknown>; all(): Promise<unknown> }>) {
+          db.exec('BEGIN');
+          try {
+            const out = [];
+            for (const s of stmts) out.push(await s.run());
+            db.exec('COMMIT');
+            return out;
+          } catch (e) {
+            db.exec('ROLLBACK');
+            throw e;
+          }
+        },
+        async exec(sql: string) { db.exec(sql); return { count: 0, duration: 0 }; },
+      },
+    } as unknown as ReturnType<typeof makeEnv>['env'];
+
+    // 1) Legacy session still works
+    expect((await req(upgradedEnv, 'GET', '/v1/accounts', { userId: NGM, deviceId: 'legacy-dev-0001' })).status).toBe(200);
+    // 2) Legacy notify token (device_id IS NULL) still works after upgrade
+    expect((await req(upgradedEnv, 'GET', '/v1/notify/pending', { headers: { authorization: `Notify ${legacyNotifyToken}` } })).status).toBe(200);
+    // 3) Legacy audio uploaded before media_owners still sends cleanly via media.owner_id fallback
+    const voiceRes = await req(upgradedEnv, 'POST', '/v1/ops', {
+      userId: NGM,
+      deviceId: 'legacy-dev-0001',
+      body: { ops: [{ opId: 'mig0066-voice', kind: 'majlis.send', payload: { kind: 'voice', mediaKey: legacyAudioHash, meta: { durationMs: 2000, waveform: [0.5] } } }] },
+    });
+    expect(voiceRes.status).toBe(200);
+    expect(db.prepare('SELECT id FROM majlis_messages WHERE id = ?').get('mig0066-voice')).toBeDefined();
+  });
 });

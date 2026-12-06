@@ -914,6 +914,10 @@ describe('BE-06, BE-07, BE-08: notify device revocation, null credential_hash gu
     // Device B's notify token MUST be rejected (401); device A's notify token MUST still work (200).
     expect((await call(t.env, 'GET', '/v1/notify/pending', undefined, { authorization: `Notify ${tokB}` })).status).toBe(401);
     expect((await call(t.env, 'GET', '/v1/notify/pending', undefined, { authorization: `Notify ${tokA}` })).status).toBe(200);
+
+    // Defense-in-depth: even if notify_devices row remains, revoking trusted_devices alone MUST reject tokA.
+    t.db.prepare('UPDATE trusted_devices SET revoked_at = ? WHERE user_id = ? AND device_id = ?').run(Date.now(), userId, devA.deviceId);
+    expect((await call(t.env, 'GET', '/v1/notify/pending', undefined, { authorization: `Notify ${tokA}` })).status).toBe(401);
   });
 
   it('BE-07 a legacy server_memberships row with credential_hash IS NULL cannot be bypassed with an arbitrary deviceCredential', async () => {
