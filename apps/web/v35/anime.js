@@ -93,13 +93,14 @@ export function addToAnimeList(m) {
 export function readWatch(userId = null) {
   return readJson(watchKey(userId), {});
 }
-/** يُنادى من المشغّل: يحفظ موضع الحلقة، ويعلّمها مُشاهدة عند 90%. */
-export function recordWatch(m, episode, position, duration, userId = null) {
+/** يُنادى من المشغّل: يحفظ موضع الحلقة، ويعلّمها مُشاهدة عند 80% من التغطية الفعلية (+ التخطي الرسمي). */
+export function recordWatch(m, episode, position, duration, userId = null, watchedRatio = null) {
   const all = readWatch(userId);
   const w = all[m.id] ?? { id: m.id, episodes: {} };
   Object.assign(w, { title: m.title, poster: m.poster ?? m.posterSmall, banner: m.banner, color: m.color, total: m.episodes ?? null, format: m.format ?? null });
   delete w._remoteOnly; // شُغّل هنا فعلًا: سجل جهاز كامل
-  const done = duration > 0 && position / duration >= 0.9;
+  const effectiveRatio = Number.isFinite(watchedRatio) ? watchedRatio : (duration > 0 ? position / duration : 0);
+  const done = duration > 0 && effectiveRatio >= 0.8;
   w.episodes[episode] = { position, duration, at: Date.now(), done: done || Boolean(w.episodes[episode]?.done) };
   w.episode = episode;
   w.at = Date.now();
@@ -462,6 +463,9 @@ export function createAnime(deps) {
     // محذوف من التطبيق: لا يُفتح (ولا من رابط أو سجل قديم)، بلا ذكر لسبب
     if (removedAnime(m)) { deps.toast?.('هذا العمل غير متاح'); return; }
     const token = ++state.detailToken;
+    state.detailController?.abort();
+    const detailController = new AbortController();
+    state.detailController = detailController;
     // «على الجهاز»: الصفحة نفسها ببياناتها المحفوظة، والحلقات المحمّلة وحدها تُعرض وتُشغَّل من الملف
     state.local = local;
     state.detailLoad = null;
@@ -472,11 +476,11 @@ export function createAnime(deps) {
     if (state.art?.id !== m.id) state.art = null;
     // Start independent network work before synchronous DOM construction.
     const artworkLoading = local
-      ? Promise.resolve(loadAnimeArt(m.id)).catch(() => null).then((art) => (art ? { ...art, ...local.art } : local.art))
-      : loadAnimeArt(m.id);
+      ? Promise.resolve(loadAnimeArt(m.id, { signal: detailController.signal })).catch(() => null).then((art) => (art ? { ...art, ...local.art } : local.art))
+      : loadAnimeArt(m.id, { signal: detailController.signal });
     let detailLoading;
     try {
-      detailLoading = local ? Promise.resolve(m) : Promise.resolve(m._sourceCopy ? (m._officialIdentity ? fetchAnimeDetail(m.id).then((d) => (d ? { ...d, _sourceCopy: m._sourceCopy, _officialIdentity: true } : m), () => m) : m) : String(m.id).startsWith('addon-') ? deps.restoreSourceWork(`anime:${m.id}`, m) : fetchAnimeDetail(m.id));
+      detailLoading = local ? Promise.resolve(m) : Promise.resolve(m._sourceCopy ? (m._officialIdentity ? fetchAnimeDetail(m.id, { signal: detailController.signal }).then((d) => (d ? { ...d, _sourceCopy: m._sourceCopy, _officialIdentity: true } : m), () => m) : m) : String(m.id).startsWith('addon-') ? deps.restoreSourceWork(`anime:${m.id}`, m) : fetchAnimeDetail(m.id, { signal: detailController.signal }));
     } catch (error) { detailLoading = Promise.reject(error); }
     // The original promise remains rejected for the guarded UI handler below.
     void detailLoading.catch(() => {});
@@ -557,14 +561,20 @@ export function createAnime(deps) {
         if (target && focusEpisodes) target.scrollIntoView({ block: 'center' });
         else if (window.scrollY > 0 && !userScrolled) window.scrollTo?.({ top: 0, behavior: 'instant' });
       }
-      // عناوين الحلقات من MAL: تُكتب في صفوفها، لا تُعاد القائمة
-      if (!local) void fetchMalEpisodes(full.idMal)
-        .then(({ titles }) => {
-          if (token !== state.detailToken || !Object.keys(titles).length) return;
-          state.malTitles = titles;
-          patchTitles(full);
-        })
-        .catch(() => {});
+      // عناوين الحلقات من MAL: تُكتب في صفوفها، وتدعم الأعمال الطويلة (>100 حلقة) بجلب الصفحة المناسبة
+      const targetEp = episode || resumePoint(full)?.episode || 1;
+      const malPage = Math.max(1, Math.floor((targetEp - 1) / 100) + 1);
+      if (!local && full.idMal) {
+        const loadMalPage = (p) => fetchMalEpisodes(full.idMal, p, { signal: detailController.signal })
+          .then(({ titles }) => {
+            if (token !== state.detailToken || !Object.keys(titles).length) return;
+            state.malTitles = { ...state.malTitles, ...titles };
+            patchTitles(full);
+          })
+          .catch(() => {});
+        void loadMalPage(malPage);
+        if (malPage !== 1) void loadMalPage(1);
+      }
     } catch (error) {
       if (token !== state.detailToken) return;
       const eps = q('animeEpisodes');
@@ -1046,14 +1056,14 @@ export function createAnime(deps) {
     }
     const n = Number.isFinite(p.episode) && p.episode > 0 ? p.episode : cur.n;
     if (p.duration > 0) {
-      recordWatch(cur.m, n, p.position, p.duration, cur.userId);
+      // 80% تغطية فعلية (+ التخطي الرسمي للمقدمة والنهاية) = شوهدت، في حسابك (مرة واحدة)
+      const watchedRatio = Number.isFinite(p.watchedRatio) ? p.watchedRatio : (nativeFollowTime() ? 0 : 0);
+      recordWatch(cur.m, n, p.position, p.duration, cur.userId, watchedRatio);
       // الرقم وحده إلى حسابك: الجهاز الآخر يكمل من الدقيقة نفسها (ANX1)
       positions.record(`anime:${cur.m.id}`, animePositionKey(cur.m.id, n), p.position, p.duration, { final: Boolean(p.final) });
       if (p.final) { positions.end(animePositionKey(cur.m.id, n)); positionClock.clear(); }
       account?.recordView(cur.m, n);
-      // 90% = شوهدت، في حسابك (مرة واحدة)
-      const watchedRatio = p.watchedRatio ?? (nativeFollowTime() ? 0 : p.position / p.duration);
-      if (watchedRatio >= 0.9 && account) {
+      if (watchedRatio >= 0.8 && account) {
         if (!account.isSeen(cur.m.id, n)) account.markEpisode(cur.m, n, true);
         // «أنهى الحلقة N» من المشغّل وحده: تعليم العين يدويًّا لا يعلن شيئًا
         account.completeEpisode(cur.m, n);

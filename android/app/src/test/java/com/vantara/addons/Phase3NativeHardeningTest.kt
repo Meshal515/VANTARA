@@ -40,4 +40,44 @@ class Phase3NativeHardeningTest {
         gif[5] = 'a'.code.toByte()
         assertNull(CoverShrink.shrink(gif))
     }
+
+    @Test
+    fun `Section 09 WatchedRanges 80 percent completion with official skip union and zero manual seek credit`() {
+        val duration = 1_000_000L
+        val ranges = com.vantara.usage.WatchedRanges()
+        // Watch 0..700_000 (70%)
+        ranges.sample(0L, true)
+        ranges.sample(700_000L, true)
+        assertEquals(0.70, ranges.ratio(duration), 0.001)
+        assertEquals(false, ranges.isCompleted(duration))
+
+        // Official AniSkip intro/outro covering 13% (700_000..830_000) -> 83% >= 80%
+        ranges.creditOfficialSkip(700_000L, 830_000L)
+        assertEquals(0.83, ranges.ratio(duration), 0.001)
+        assertEquals(true, ranges.isCompleted(duration))
+
+        // Overlapping skip or re-watching same span never double-counts
+        ranges.creditOfficialSkip(650_000L, 830_000L)
+        ranges.sample(200_000L, false)
+        ranges.sample(200_000L, true)
+        ranges.sample(500_000L, true)
+        assertEquals(0.83, ranges.ratio(duration), 0.001)
+
+        // Manual seek straight to 95% never counts as watched
+        val seeker = com.vantara.usage.WatchedRanges()
+        seeker.sample(0L, true)
+        seeker.seek(0L, 950_000L, true)
+        assertEquals(0.0, seeker.ratio(duration), 0.001)
+        assertEquals(false, seeker.isCompleted(duration))
+    }
+
+    @Test
+    fun `Section 06 SubtitleProviders normalizes Arabic variants to ar`() {
+        assertEquals("ar", SubtitleProviders.normalizeLang("ara"))
+        assertEquals("ar", SubtitleProviders.normalizeLang("arb"))
+        assertEquals("ar", SubtitleProviders.normalizeLang("ar-SA"))
+        assertEquals("ar", SubtitleProviders.normalizeLang("Arabic"))
+        assertEquals("en", SubtitleProviders.normalizeLang("eng"))
+        assertEquals("en", SubtitleProviders.normalizeLang("en-US"))
+    }
 }

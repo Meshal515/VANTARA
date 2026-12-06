@@ -30,8 +30,8 @@ export function episodeStill(m, n, art = null, { full = false, width = null, dpr
   const small = !full && pixels > 0 && pixels <= 342 && /^https:\/\/episodes\.metahub\.space\//.test(hd?.mid ?? '')
     ? hd.mid.replace(/\/w\d+\.jpg$/, '/w342.jpg') : null;
   const chain = [...new Set((full ? [hd?.src, hd?.mid, ...low] : [small, hd?.mid, ...low]).filter(Boolean))];
-  if (chain.length) return { src: chain[0], still: true, fallbacks: [...new Set(chain.slice(1))] };
-  return { src: (full ? m?.poster ?? m?.posterSmall : m?.posterSmall ?? m?.poster) ?? m?.banner ?? null, still: false, fallbacks: [] };
+  if (chain.length) return { src: chain[0], still: true, hd: Boolean(hd && (chain[0] === hd.src || chain[0] === hd.mid || chain[0] === small)), fallbacks: [...new Set(chain.slice(1))] };
+  return { src: (full ? m?.poster ?? m?.posterSmall : m?.posterSmall ?? m?.poster) ?? m?.banner ?? null, still: false, hd: false, fallbacks: [] };
 }
 
 const DAY = 86400000;

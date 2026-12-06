@@ -24,6 +24,12 @@ class WatchedRanges(initial: List<WatchedRange> = emptyList()) {
         lastPlaying = playing
     }
 
+    /** Official intro/outro skip (AniSkip / official skip button): union interval without double-counting. */
+    fun creditOfficialSkip(from: Long, to: Long) {
+        val start = from.coerceAtLeast(0L)
+        if (to > start) add(start, to)
+    }
+
     private fun add(from: Long, to: Long) {
         val sorted = (ranges + WatchedRange(from, to)).sortedBy { it.from }
         val merged = mutableListOf<WatchedRange>()
@@ -37,4 +43,9 @@ class WatchedRanges(initial: List<WatchedRange> = emptyList()) {
     fun snapshot(): List<WatchedRange> = ranges.toList()
     fun ratio(duration: Long): Double = if (duration <= 0) 0.0 else
         (ranges.sumOf { (minOf(it.to, duration) - it.from).coerceAtLeast(0) }.toDouble() / duration).coerceIn(0.0, 1.0)
+    fun isCompleted(duration: Long): Boolean = ratio(duration) >= COMPLETION_THRESHOLD
+
+    companion object {
+        const val COMPLETION_THRESHOLD = 0.80
+    }
 }

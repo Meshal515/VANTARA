@@ -242,9 +242,23 @@ export async function fetchAnimeHome(opts = {}) {
   return { ...parseHome(data), seasonName: `${SEASON_AR[season]} ${year}`, fetchedAt: now };
 }
 
+const DETAIL_CACHE = new Map();
+const DETAIL_TTL_MS = 10 * 60_000;
+const DETAIL_CACHE_MAX = 120;
+export function _clearAnimeDetailCache() { DETAIL_CACHE.clear(); MAL_EP_CACHE.clear(); }
+
 export async function fetchAnimeDetail(id, opts = {}) {
-  // فتح عمل: ضغطة المستخدم تتقدم طلبات الخلفية
-  return parseDetail(await request(DETAIL_QUERY, { id: Number(id) }, { priority: 'user', ...opts }));
+  const key = Number(id);
+  const now = opts.now ?? Date.now();
+  const cached = !opts.force ? DETAIL_CACHE.get(key) : null;
+  if (cached && now - cached.at >= 0 && now - cached.at < DETAIL_TTL_MS) return cached.data;
+  // فتح عمل: ضغطة المستخدم تتقدم طلبات الخلفية؛ الفشل لا يُخزَّن أبدًا في الكاش
+  const data = parseDetail(await request(DETAIL_QUERY, { id: key }, { priority: 'user', ...opts }));
+  if (data) {
+    DETAIL_CACHE.set(key, { at: now, data });
+    if (DETAIL_CACHE.size > DETAIL_CACHE_MAX) DETAIL_CACHE.delete(DETAIL_CACHE.keys().next().value);
+  }
+  return data;
 }
 
 // ── البحث المتسامح (بلاغ المالك: «one p» بلا نتائج) ──
@@ -405,15 +419,21 @@ export function relativeAr(ts, now = Date.now()) {
 
 const JIKAN = 'https://api.jikan.moe/v4';
 
-async function jikan(path, { fetchImpl = globalThis.fetch, timeoutMs = 10_000 } = {}) {
+const MAL_EP_CACHE = new Map();
+
+async function jikan(path, { fetchImpl = globalThis.fetch, timeoutMs = 10_000, signal = null } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const onAbort = () => ctrl.abort();
+  signal?.addEventListener?.('abort', onAbort, { once: true });
   try {
+    if (signal?.aborted) throw new Error('aborted');
     const res = await fetchImpl(`${JIKAN}${path}`, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
     if (!res.ok) throw new Error(`jikan_${res.status}`);
     return await res.json();
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener?.('abort', onAbort);
   }
 }
 
@@ -427,10 +447,17 @@ export async function fetchMalScore(idMal, opts) {
 /** عناوين الحلقات من MAL: {رقم: عنوان}، صفحة بمئة حلقة. */
 export async function fetchMalEpisodes(idMal, page = 1, opts) {
   if (!idMal) return { titles: {}, hasNext: false };
+  const key = `${idMal}:${page}`;
+  if (MAL_EP_CACHE.has(key)) return MAL_EP_CACHE.get(key);
   const body = await jikan(`/anime/${idMal}/episodes?page=${page}`, opts);
   const titles = {};
   for (const e of body?.data ?? []) if (e.mal_id && (e.title || e.title_romanji)) titles[e.mal_id] = e.title || e.title_romanji;
-  return { titles, hasNext: Boolean(body?.pagination?.has_next_page) };
+  const result = { titles, hasNext: Boolean(body?.pagination?.has_next_page) };
+  if (Object.keys(titles).length) {
+    MAL_EP_CACHE.set(key, result);
+    if (MAL_EP_CACHE.size > 200) MAL_EP_CACHE.delete(MAL_EP_CACHE.keys().next().value);
+  }
+  return result;
 }
 
 /** 72400 ⇒ «72K»، و1200000 ⇒ «1.2M». */

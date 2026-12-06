@@ -175,20 +175,29 @@ export function createAnimeEpisodes(ctx) {
     if (!m) return;
     if (state.view?.lw) return paintLook(m);
     for (const row of state.view?.eps.querySelectorAll('.an-er') ?? []) {
-      const img = row.querySelector('.an-er-art img');
+      const art = row.querySelector('.an-er-art');
+      const img = art?.querySelector('img');
       const shot = episodeStill(m, Number(row.dataset.ep), artOf(m), {width:176,dpr:globalThis.devicePixelRatio||1});
       if (!img || !shot.still || img.src === shot.src) continue;
+      // منع التبديل الجانبي المتكرر للقطة الحلقة: الترقية فقط من الغلاف إلى لقطة، أو من لقطة عادية إلى HD موثّق
+      const hasStill = !art.classList.contains('an-er-art--cover');
+      if (hasStill && (!shot.hd || img.dataset.stillTier === 'hd')) continue;
       upgradeRowImage(row, img, shot);
     }
   }
 
   function upgradeRowImage(row, img, shot) {
+    const tier = shot.hd ? 'hd' : shot.still ? 'still' : 'cover';
     const rect = row.getBoundingClientRect?.();
     const near = rect && rect.bottom > -200 && rect.top < (globalThis.innerHeight || 800) + 200;
     if (near && img.classList.contains('loaded')) {
-      swapWhenReady(img, shot.src, {position:'center',fallback:shot.fallbacks}, () => row.querySelector('.an-er-art')?.classList.remove('an-er-art--cover'));
+      swapWhenReady(img, shot.src, {position:'center',fallback:shot.fallbacks}, () => {
+        img.dataset.stillTier = tier;
+        row.querySelector('.an-er-art')?.classList.remove('an-er-art--cover');
+      });
     } else {
       // Existing lazy image defers network to the browser instead of preloading all 50 rows.
+      img.dataset.stillTier = tier;
       img.src=shot.src;img.style.objectPosition='center';
       const chain=[...(shot.fallbacks??[])];
       img.onerror=()=>{const next=chain.shift();if(next)img.src=next;else img.classList.add('failed')};

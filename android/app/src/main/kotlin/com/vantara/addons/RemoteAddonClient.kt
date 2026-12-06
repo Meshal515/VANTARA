@@ -60,9 +60,11 @@ class RemoteAddonClient(base: OkHttpClient) {
                             check(buffer.size <= limit) { "حجم نتيجة الإضافة أكبر من الحد" }
                         }
                         var bytes = buffer.readByteArray()
-                        // فك ضغط GZIP محدود للترجمات أو الإضافات المضغوطة يدويًا
+                        // فك ضغط GZIP أو ZIP محدود للترجمات والإضافات المضغوطة (مع حماية من zip bomb)
                         if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
                             bytes = gunzipBounded(bytes, limit)
+                        } else if (bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte() && bytes[2] == 0x03.toByte() && bytes[3] == 0x04.toByte()) {
+                            bytes = unzipSubtitleBounded(bytes, limit)
                         }
                         val bom = when {
                             bytes.size >= 3 && bytes[0] == 0xef.toByte() && bytes[1] == 0xbb.toByte() && bytes[2] == 0xbf.toByte() -> Charsets.UTF_8 to 3
@@ -108,6 +110,36 @@ class RemoteAddonClient(base: OkHttpClient) {
                 out.write(chunk, 0, n)
             }
             return out.toByteArray()
+        }
+    }
+
+    private fun unzipSubtitleBounded(archive: ByteArray, limit: Int): ByteArray {
+        val exts = listOf(".srt", ".vtt", ".ass", ".ssa", ".sub")
+        java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(archive)).use { zis ->
+            var fallback: ByteArray? = null
+            var entries = 0
+            while (entries < 32) {
+                val entry = zis.nextEntry ?: break
+                entries += 1
+                if (entry.isDirectory) continue
+                val name = entry.name.lowercase(java.util.Locale.ROOT)
+                val preferred = exts.any { name.endsWith(it) }
+                if (!preferred && fallback != null) continue
+                val out = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val n = zis.read(chunk)
+                    if (n <= 0) break
+                    total += n
+                    check(total <= limit) { "حجم نتيجة الإضافة أكبر من الحد" }
+                    out.write(chunk, 0, n)
+                }
+                val data = out.toByteArray()
+                if (preferred && data.isNotEmpty()) return data
+                if (fallback == null && data.isNotEmpty()) fallback = data
+            }
+            return checkNotNull(fallback) { "ملف الترجمة المضغوط فارغ" }
         }
     }
 

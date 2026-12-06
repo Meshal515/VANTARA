@@ -15,7 +15,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `NativeAddonMediaNetwork.kt` ~80L
 - `NativeAddonNetwork.kt` ~20L
 - `NativeStremioProvider.kt` ~50L — exports: NativeAddonEpisode, NativeStremioProvider
-- `RemoteAddonClient.kt` ~150L — exports: RemoteAddonClient
+- `RemoteAddonClient.kt` ~200L — exports: RemoteAddonClient
 - `SubtitleProviders.kt` ~100L — exports: AddonSubtitleProvider, AddonSubtitle, SubtitleProviders
 - `SubtitleSession.kt` ~20L — exports: SubtitleSession
 
@@ -97,7 +97,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `PlaybackDiagnostics.kt` ~400L — exports: PlaybackDiagnostics
 - `PlaybackStartup.kt` ~50L — exports: PlaybackStartup
 - `PlaybackWork.kt` ~10L — exports: PlaybackWork
-- `PlayerActivity.kt` ~3.0kL — exports: PlayerActivity
+- `PlayerActivity.kt` ~3.1kL — exports: PlayerActivity
 - `RouteGroups.kt` ~30L — exports: RouteGroups
 - `SeekGuardPlayer.kt` ~20L — exports: SeekGuardPlayer
 - `SeekPreview.kt` ~400L — exports: SeekPreview
@@ -224,7 +224,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `UsagePlugin.kt` ~100L — exports: UsagePlugin
 - `UsageStore.kt` ~10L — exports: UsageStore
 - `UsageWriter.kt` ~40L — exports: UsageWriter
-- `WatchedRanges.kt` ~40L — exports: WatchedRanges
+- `WatchedRanges.kt` ~50L — exports: WatchedRanges
 
 ## android/app/src/main/kotlin/com/vantara/verification/
 - `ForegroundOwner.kt` ~20L — exports: ForegroundOwner
@@ -443,7 +443,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime-engine.js` ~900L — جسر محرك الأنمي الأصلي (`AnimeEngine` في أندرويد). — exports: available, withPhaseDeadline, warmArt, configure, search, onNeedsHuman, verify, searchStream +45 — tests: addon-preparation.test.js, anime-engine-native-addons.test.js, anime-engine-source-scope.test.js, anime-engine.test.js +3
 - `anime-genre-art.js` ~80L — وجه لكل نوع في الأنمي: أشهر شخصية من أشهر عمل في النوع (من AniList). — exports: genreArtQuery, pickGenreArt, loadGenreArt, cachedGenreArt — tests: anime-genre-art.test.js
 - `anime-imdb.js` ~90L — ترجمات الإضافات للأنمي: إضافات الترجمة (OpenSubtitles وأشباهها) لا تعرف الحلقة — exports: parseAniZip, withImdbEpisode, _resetAnimeImdb — tests: anime-imdb.test.js
-- `anime-meta.js` ~450L — exports: seasonOf, SEASON_AR, FORMAT_AR, STATUS_AR, WORLD_AR, RELATION_AR, animeTitle, airedEpisodes +25 — tests: anime-meta.test.js, removed-works.test.js
+- `anime-meta.js` ~500L — exports: seasonOf, SEASON_AR, FORMAT_AR, STATUS_AR, WORLD_AR, RELATION_AR, animeTitle, airedEpisodes +26 — tests: anime-meta.test.js, removed-works.test.js
 - `anime-title.js` ~30L — Edition identity, separate from title similarity. Numbers in a title are not interchangeable. — exports: animeTitle
 - `art.js` ~250L — قرار فن العمل الواحد في VANTARA: غلافه وبنره، يُحسم مرة لكل عمل ويُقرأ من كل الشاشات (البطاقة، صفحة العمل، — exports: MIN_COVER_WIDTH, isOfficialArt, createArtStore, isLocalArt, isDurableArtUrl, COVER_RATIO, artRatio — tests: art.test.js, kitsu-art.test.js, reading-refs.test.js
 - `backup.js` ~500L — VANTARA Passport: كل ما يخصك في ملف واحد على جهازك، يُستعاد على أي جهاز وأي حساب (محلي أو على أي خادم). — exports: FORMAT, VERSION, PASSPORT_FORMAT, PASSPORT_VERSION, MAX_BYTES, byteLength, canonicalJson, canonicalChapterKey +13 — tests: backup.test.js, journeys.test.js, passport-file.test.js
@@ -590,7 +590,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/pwa/player/
 - `player.css` ~1.4kL — مشغّل الويب — نسخة من تصميم مشغّل الـAPK (PlayerActivity.kt + Ui.kt):
-- `player.js` ~1.7kL — exports: MIN_REAL_DURATION_S, ROOM_WARMUP_WINDOW_MS, shouldWarmNext, SHORTCUTS, bucket, clock, judgePlayback, openPlayer — tests: player.test.js
+- `player.js` ~1.8kL — exports: MIN_REAL_DURATION_S, ROOM_WARMUP_WINDOW_MS, shouldWarmNext, SHORTCUTS, bucket, clock, judgePlayback, openPlayer — tests: player.test.js
 - `skip-times.js` ~10L — Shared APK-compatible timing parser, also used by Windows. — exports: parseTimings, activeSegment, loadSkipTimes, skipStatusText — tests: skip-times.test.js
 - `subtitle-adjustments.js` ~100L — Live controls for actual browser soft cues. Never prepares or seeks media. — exports: SUBTITLE_SIZES, createSubtitleAdjustments — tests: subtitle-adjustments.test.js
 - `subtitles.js` ~250L — exports: createSubtitleSession — tests: subtitles.test.js

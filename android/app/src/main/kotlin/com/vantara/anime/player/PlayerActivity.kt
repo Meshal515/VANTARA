@@ -314,9 +314,14 @@ class PlayerActivity : Activity() {
     private var subtitleUserChoice = false
     private val autoSubtitleTried = mutableSetOf<String>()
     private var autoSubtitleBusy = false
+    private var loadingAddonSubtitleId: String? = null
+    private var subtitleLoadJob: Job? = null
 
     private fun clearAddonSubtitles(): Int {
         subtitleJobs?.cancel()
+        subtitleLoadJob?.cancel()
+        subtitleLoadJob = null
+        loadingAddonSubtitleId = null
         addonClient.cancelPrefix("subtitle-")
         subtitleFiles.forEach { it.delete() }; subtitleFiles.clear()
         selectedAddonSubtitle = null
@@ -365,20 +370,42 @@ class PlayerActivity : Activity() {
         if (!auto) subtitleUserChoice = true
         val generation = addonSubtitles.generation
         val selection = addonSubtitles.select()
+        // إلغاء أي تحميل ترجمة سابق فورًا لمنع تراكم الطلبات عند الضغط المتكرر
+        subtitleLoadJob?.cancel()
+        addonClient.cancelPrefix("subtitle-$generation-file-")
+        loadingAddonSubtitleId = track.id
         if (auto) autoSubtitleBusy = true
-        sheet.refresh()
-        scope.launch {
+        if (openSheet == SheetKind.SUBTITLES) sheet.refresh()
+        subtitleLoadJob = scope.launch {
             // الملف كله عندنا: نعرضه بأنفسنا، فلا يُعاد تحضير الفيديو (كان يعيد تحميله، والتورنت يعيد الاتصال)
-            val cues = withContext(Dispatchers.IO) {
-                runCatching { SubtitleText.parse(addonClient.request(track.url, "subtitle-$generation-file-$selection", fallbackCharset = if (track.lang == "ar") "windows-1256" else null)) }.getOrNull()
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = addonClient.request(
+                        track.url,
+                        "subtitle-$generation-file-$selection",
+                        fallbackCharset = if (track.lang == "ar") "windows-1256" else null,
+                    )
+                    SubtitleText.parse(raw)
+                }
             }
             if (auto) autoSubtitleBusy = false
-            if (cues.isNullOrEmpty()) {
-                if (auto) { if (generation == addonSubtitles.generation && addonSubtitles.current(generation, selection) && current?.id == c.id) autoArabicSubtitle() }
-                else if (addonSubtitles.current(generation, selection) && current?.id == c.id) message("تعذر تحميل الترجمة؛ الفيديو مستمر")
+            if (loadingAddonSubtitleId == track.id) loadingAddonSubtitleId = null
+            if (!addonSubtitles.current(generation, selection) || current?.id != c.id) {
+                if (openSheet == SheetKind.SUBTITLES) sheet.refresh()
                 return@launch
             }
-            if (!addonSubtitles.current(generation, selection) || current?.id != c.id) return@launch
+            val cues = result.getOrNull()
+            if (cues.isNullOrEmpty()) {
+                if (auto) {
+                    autoArabicSubtitle()
+                } else {
+                    val err = result.exceptionOrNull()?.message?.take(60)
+                    val why = if (!err.isNullOrBlank()) " ($err)" else " (ملف فارغ أو غير مدعوم)"
+                    message("تعذّر تحميل الترجمة$why؛ الفيديو مستمر")
+                    if (openSheet == SheetKind.SUBTITLES) sheet.refresh()
+                }
+                return@launch
+            }
             if (auto && subtitleUserChoice) return@launch
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             main.removeCallbacksAndMessages(embeddedCues)
@@ -393,7 +420,7 @@ class PlayerActivity : Activity() {
     /** الملف الجانبي المرفق بالمصدر الذي نعرضه بأنفسنا الآن (بعد طلب «أبكر»)، أو null. */
     private var ownSidecar: com.vantara.anime.stream.TrackRef? = null
     private var sidecarLoading = false
-    private val sidecarClient by lazy { OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build() }
+    private val sidecarClient by lazy { network.client.newBuilder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build() }
 
     /** مسار Media3 المختار إن كان ملفًا جانبيًا مرفقًا بالمصدر (له رابط)، لا ترجمة مدمجة في الفيديو. */
     private fun selectedSidecar(): com.vantara.anime.stream.TrackRef? {
@@ -566,6 +593,17 @@ class PlayerActivity : Activity() {
         val saved = settings.getString(coverageKey(), null)
         coverage = WatchedRanges(saved?.let { runCatching { Json.decodeFromString<List<WatchedRange>>(it) }.getOrNull() }.orEmpty())
     }
+    private fun persistCoverage() {
+        val user = launch.usageUserId
+        if (user.isNullOrBlank()) return
+        val key = coverageKey()
+        val editor = settings.edit().putString(key, Json.encodeToString(coverage.snapshot()))
+        val covKeys = settings.all.keys.filter { it.startsWith("coverage:") }
+        if (covKeys.size > 200) {
+            for (drop in covKeys.filter { it != key }.take(covKeys.size - 199)) editor.remove(drop)
+        }
+        editor.apply()
+    }
     private fun sampleUsage() {
         if (!::player.isInitialized || !::launch.isInitialized) return
         val active = usageForeground && !isInPictureInPictureMode && usageStarted &&
@@ -580,7 +618,7 @@ class PlayerActivity : Activity() {
         }
         loadCoverage()
         coverage.sample(position(), player.isPlaying && usageForeground)
-        if (!user.isNullOrBlank()) settings.edit().putString(coverageKey(), Json.encodeToString(coverage.snapshot())).apply()
+        persistCoverage()
     }
     private val usageTick = object : Runnable {
         override fun run() {
@@ -652,6 +690,14 @@ class PlayerActivity : Activity() {
         player = ExoPlayer.Builder(this)
             // الهدف 50–120 ثانية أمامك، مع ميزانية ذاكرة حسب الجهاز.
             // الرجوع والمقاطع يستفيدان أيضًا من كاش القرص، ولا يزاحمان الأمام بـ40ث RAM ثابتة.
+            .setAudioAttributes(
+                androidx.media3.common.AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
             .setLoadControl(PlaybackBuffering.create(Runtime.getRuntime().maxMemory()))
             .setSeekBackIncrementMs(SEEK_MS)
             .setSeekForwardIncrementMs(SEEK_MS)
@@ -1533,7 +1579,12 @@ class PlayerActivity : Activity() {
         root.addView(seekPreview.view, FrameLayout.LayoutParams(dp(176), dp(99), Gravity.TOP or Gravity.LEFT))
 
         skipButton = pillButton("تخطي المقدمة  »", primary = true) {
-            IntroSkip.active(skipState.result?.timings ?: IntroSkip.Timings(), position())?.let { player.seekTo(it.interval.endMs) }
+            IntroSkip.active(skipState.result?.timings ?: IntroSkip.Timings(), position())?.let { seg ->
+                loadCoverage()
+                coverage.creditOfficialSkip(seg.interval.startMs, seg.interval.endMs)
+                persistCoverage()
+                player.seekTo(seg.interval.endMs)
+            }
             skipButton.visibility = View.GONE
         }.apply {
             contentDescription = "تخطي المقدمة"
@@ -2213,7 +2264,7 @@ class PlayerActivity : Activity() {
 
     private fun showEpisodes() {
         val total = launch.total
-        if (total <= 0 || copies.isEmpty()) return message("قائمة الحلقات من صفحة الأنمي")
+        if (total <= 0 || (copies.isEmpty() && launch.subtitleIdentity == null)) return message("قائمة الحلقات من صفحة الأنمي")
         fetchEpisodeArt()
         // المواسم داخل الغرفة فقط: هناك تنقل الغرفة كلها (وحدك تُختار من صفحة الأنمي)
         if (together != null) fetchSeasons()
@@ -2366,7 +2417,9 @@ class PlayerActivity : Activity() {
         if (addonSubtitles.tracks.isNotEmpty()) body.addView(sectionLabel("ترجمات إضافية"))
         for (track in addonSubtitles.tracks) {
             val on = ownCues != null && selectedAddonSubtitle == track.id
-            body.addView(sheetRow(java.util.Locale(track.lang).getDisplayLanguage(java.util.Locale("ar")), track.provider, trailing = if (on) check() else null, selected = on) { selectAddonSubtitle(track) })
+            val busy = loadingAddonSubtitleId == track.id
+            val sub = if (busy) "${track.provider} · جارٍ التحميل…" else track.provider
+            body.addView(sheetRow(java.util.Locale(track.lang).getDisplayLanguage(java.util.Locale("ar")), sub, trailing = if (on) check() else null, selected = on || busy) { selectAddonSubtitle(track) })
         }
     }
 
@@ -2880,7 +2933,7 @@ class PlayerActivity : Activity() {
         }
         val d = player.duration.takeIf { it > 0 } ?: 0
         val at = position()
-        if (d > 0 && at < d * 0.9) resume[episodeInt()] = at else resume.remove(episodeInt())
+        if (d > 0 && !coverage.isCompleted(d)) resume[episodeInt()] = at else resume.remove(episodeInt())
         PlaybackEvents.emit(
             PlaybackEvents.Progress(
                 session = sessionId,
