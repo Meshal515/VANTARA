@@ -151,7 +151,12 @@ export function namesScore(names, sourceTitle) {
  */
 export function judgeCopy(c, criteria, minScore = 0.85) {
   const { title, aliases = [], year = null, type = 'movie', season = null } = criteria;
-  const info = readTitle(c.title);
+  const parsed = readTitle(c.title);
+  const maxYear = new Date().getFullYear() + 2;
+  const metaYear = Number(c?.year);
+  const info = parsed.year != null || !Number.isFinite(metaYear) || metaYear < 1900 || metaYear > maxYear
+    ? parsed
+    : { ...parsed, year: metaYear };
   if (info.kind === 'collection') return { ok: false, score: 0, reason: 'collection' };
   if (info.kind && info.kind !== type) return { ok: false, score: 0, reason: 'kind' };
   // البنية دليل أقوى من غياب كلمة في العنوان: صفحة بمواسم ليست فيلمًا، وفيلم صريح ليس مسلسلًا

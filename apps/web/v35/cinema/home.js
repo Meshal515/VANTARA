@@ -78,12 +78,15 @@ export function createCinemaHome(ctx) {
     const L = homeLists();
     const from = (l) => catalog(l.type, l.id, l.genre ? { genre: l.genre } : {});
     const [movies, series, fresh, topMovies, topSeries] = await Promise.all([
-      from(L.movies),
-      from(L.series),
+      from(L.movies).catch(() => []),
+      from(L.series).catch(() => []),
       from(L.fresh).catch(() => []),
       from(L.topMovies).catch(() => []),
       from(L.topSeries).catch(() => []),
     ]);
+    if (!movies.length && !series.length && !fresh.length && !topMovies.length && !topSeries.length) {
+      throw new Error('CINEMA_HOME_EMPTY');
+    }
     const cut = (list) => list.slice(0, 20).map(slim);
     const data = { movies: cut(movies), series: cut(series), fresh: cut(fresh), topMovies: cut(topMovies), topSeries: cut(topSeries), fetchedAt: Date.now() };
     return data;

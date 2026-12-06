@@ -10,7 +10,7 @@ import { normalizeTitle } from './catalog.js';
 import { adultSource, adultTitle, isBlockedKey } from './adult-filter.js';
 import { isSafeItemForLatest, noteSourceTiers } from './source-policy.js';
 import * as manga from './extension-engine.js';
-import { animeProviders, mangaProviders } from '../addons/latest-providers.js';
+import { animeProviders, mangaProviders, officialAnimeUpdatesProvider, officialCinemaUpdatesProvider } from '../addons/latest-providers.js';
 import { ADAPTIVE_INTERVALS, createLatestEngine } from './latest-engine.js';
 import { friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup } from './latest-threads.js';
 
@@ -24,11 +24,11 @@ export function latestIdentity(p, item) {
     const key = normalizeTitle(item?.title);
     return key ? `ext:${key}` : null;
   }
-  // الأنمي والسينما لهما هوية رسمية موحدة (AniList `al:<id>` وCinemeta `tt<id>`):
+  // الأنمي والسينما لهما هوية رسمية موحدة (`anime:<id>` / `al:<id>` و`cinema:tt<id>` / `tt<id>`):
   // نعيد الهوية الرسمية فقط إن وُجدت صراحة على العنصر دون اختلاق مفتاح عنواني يفسد أنظمتهما الحالية.
   const ref = item?.ref ?? item;
   const directWork = typeof item?.work === 'string' ? item.work.trim() : '';
-  if (/^(?:al:\d+|tt\d+)$/i.test(directWork)) return directWork.toLowerCase();
+  if (/^(?:anime:\d+|cinema:tt\d+|al:\d+|tt\d+)$/i.test(directWork)) return directWork.toLowerCase();
   const alId = item?.anilistId ?? ref?.anilistId ?? ref?.alId;
   if (Number.isInteger(Number(alId)) && Number(alId) > 0 && p?.section === 'anime') {
     return `al:${Number(alId)}`;
@@ -48,7 +48,7 @@ export function latestAllowed(p, item) {
   return isSafeItemForLatest(p.key, item, key ? `ext:${key}` : null);
 }
 
-export async function installedProviders({ plugins = globalThis.Capacitor?.Plugins } = {}) {
+export async function installedProviders({ plugins = globalThis.Capacitor?.Plugins, includeOfficialFeeds = false, fetchImpl = globalThis.fetch } = {}) {
   const out = [];
   try {
     const sources = await manga.sources();
@@ -61,6 +61,10 @@ export async function installedProviders({ plugins = globalThis.Capacitor?.Plugi
     out.push(...mangaProviders({ engine: manga, sources: prioritized }));
   } catch { /* لا محرك مانجا هنا (الويب) */ }
   try { out.push(...await animeProviders({ plugin: plugins?.AnimeEngine })); } catch { /* لا محرك أنمي هنا */ }
+  if (includeOfficialFeeds && typeof fetchImpl === 'function') {
+    out.push(officialAnimeUpdatesProvider({ fetchImpl }));
+    out.push(officialCinemaUpdatesProvider({ fetchImpl }));
+  }
   return out;
 }
 
@@ -71,14 +75,16 @@ export function startLatestRunner({
   doc = globalThis.document,
   restMs = REST_MS,
   firstDelayMs = BOOT_PREWARM_MS,
-  providers = installedProviders,
+  providers = null,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   signalsMs = SIGNALS_MS,
 }) {
+  const loadProviders = providers ?? (() => installedProviders({ includeOfficialFeeds: !send }));
   let current = [];
   let stopped = false;
   let booted = false;
+  let pendingCatchUp = false;
 
   let pushTimer = null;
   let pushing = null;
@@ -138,6 +144,7 @@ export function startLatestRunner({
     hiddenSince = 0;
     void pullNow();
     kick(0);
+    if (awayMs >= 60 * 60_000) pendingCatchUp = true;
     if (awayMs >= 15 * 60_000) schedule(200);
   };
   doc?.addEventListener?.('visibilitychange', onVisible);
@@ -157,13 +164,15 @@ export function startLatestRunner({
     if (stopped) return;
     if (!ready() || !visible()) { schedule(60_000); return; }
     try {
-      current = await providers();
+      current = await loadProviders();
       // التدفئة الأولى تشمل الكل؛ الدورات التلقائية التالية تفحص المصادر المستحقة فقط (`dueOnly: true`)
       const mode = booted ? 'auto' : 'boot';
       const dueOnly = booted;
+      const catchUp = pendingCatchUp;
+      pendingCatchUp = false;
       booted = true;
       void threadsBefore(); // غير حاجز للعرض المحلي أبدًا
-      await engine.runCycle({ mode, dueOnly });
+      await engine.runCycle({ mode, dueOnly, catchUp });
       if (send) kick(0);
     } catch { /* دورة فاشلة لا توقف التي بعدها */ }
     schedule(restMs);
@@ -171,14 +180,14 @@ export function startLatestRunner({
 
   async function manualRefresh(prioritySourceIds = []) {
     if (stopped) return null;
-    current = await providers();
+    current = await loadProviders();
     void pullNow();
     return engine.runCycle({ mode: 'manual', prioritySourceIds, dueOnly: false });
   }
 
   async function refreshSource(sourceKey) {
     if (stopped || !sourceKey) return null;
-    current = await providers();
+    current = await loadProviders();
     return engine.refreshSource(sourceKey);
   }
 

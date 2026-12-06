@@ -26,13 +26,19 @@ export function createUpdates(ctx) {
     const isVisible = () => ctx.currentPage() === 'collection' && ctx.state.collection?.kind === 'updates' && ctx.root.dataset.section === section;
     // صفحة «آخر التحديثات» الأصلية من Stable (mountTimeline) مُغذّاة مباشرة من محرك VANTARA 600 + SQLite المحلي
     mountTimeline(ctx.q('collectionGrid'), timelineOptions(section, isVisible));
-    if (section === 'manga' && ctx.latestRunnerRef && !ctx.latestRunnerRef.running) {
-      void orderedSafeMangaSources()
-        .then((list) => {
-          const top10 = list.slice(0, 10).map((s) => s.id);
-          if (top10.length && !ctx.state.home.updates?.length) void ctx.latestRunnerRef.manualRefresh?.(top10);
-        })
-        .catch(() => {});
+    if (ctx.latestRunnerRef && !ctx.latestRunnerRef.running) {
+      if (section === 'manga') {
+        void orderedSafeMangaSources()
+          .then((list) => {
+            const top10 = list.slice(0, 10).map((s) => s.id);
+            if (top10.length && !ctx.state.home.updates?.length) void ctx.latestRunnerRef.manualRefresh?.(top10);
+          })
+          .catch(() => {});
+      } else if (section === 'anime') {
+        void ctx.latestRunnerRef.refreshSource?.('anilist').catch(() => {});
+      } else if (section === 'cinema') {
+        void ctx.latestRunnerRef.refreshSource?.('cinemeta').catch(() => {});
+      }
     }
   }
 
@@ -41,6 +47,23 @@ export function createUpdates(ctx) {
    * الأقدم بالتحميل من الخادم، لا أول دفعة فقط). خط واحد وسلوك واحد.
    */
   function timelineOptions(section, visible, include = undefined) {
+    const refreshSection = async () => {
+      if (!ctx.latestRunnerRef) return;
+      if (section === 'manga') {
+        const list = await orderedSafeMangaSources().catch(() => []);
+        await ctx.latestRunnerRef.manualRefresh?.(list.slice(0, 10).map((s) => s.id));
+        return;
+      }
+      if (section === 'anime') {
+        await ctx.latestRunnerRef.manualRefresh?.(['anilist']);
+        return;
+      }
+      if (section === 'cinema') {
+        await ctx.latestRunnerRef.manualRefresh?.(['cinemeta']);
+        return;
+      }
+      await ctx.latestRunnerRef.manualRefresh?.([]);
+    };
     return {
       section,
       el,
@@ -49,13 +72,8 @@ export function createUpdates(ctx) {
       mountCover: (art, g) => void mountImage(art, g.section === 'manga' ? workOfEvent(g) : workFromRef(g.work, g.title, g.cover)),
       visible,
       haptic,
-      onRefresh: section === 'manga' && ctx.latestRunnerRef
-        ? async () => {
-            const list = await orderedSafeMangaSources().catch(() => []);
-            await ctx.latestRunnerRef.manualRefresh?.(list.slice(0, 10).map((s) => s.id));
-          }
-        : null,
-      subscribe: section === 'manga' && ctx.latestRunnerRef
+      onRefresh: ctx.latestRunnerRef ? refreshSection : null,
+      subscribe: ctx.latestRunnerRef
         ? (fn) => {
             const offEvents = ctx.latestRunnerRef.onEvents?.(fn);
             const offProgress = ctx.latestRunnerRef.onProgress?.((p) => { if (p?.done) fn(); });
@@ -78,14 +96,16 @@ export function createUpdates(ctx) {
       open: (g) => openUpdate(g),
       empty: () => {
         const box = el('div');
-        const busy = section === 'manga' && Boolean(ctx.latestRunnerRef?.running);
+        const busy = Boolean(ctx.latestRunnerRef?.running);
         emptyState(box, {
           icon: 'clock',
           title: busy ? 'جارٍ جلب آخر التحديثات…' : 'لا توجد تحديثات بعد',
           text: busy
-            ? 'يقرأ المحرّك مصادرك المفعّلة الآن وستظهر الأعمال تلقائيًا فور وصولها.'
-            : 'اضغط تحديث لفحص مصادرك المفعّلة، أو أضف مصادر من مدير الإضافات.',
-          action: section === 'manga'
+            ? 'يقرأ المحرّك التحديثات الآن وستظهر الأعمال تلقائيًا فور وصولها.'
+            : section === 'manga'
+              ? 'اضغط تحديث لفحص مصادرك المفعّلة، أو أضف مصادر من مدير الإضافات.'
+              : 'اضغط تحديث لجلب أحدث الحلقات والإصدارات الآن.',
+          action: ctx.latestRunnerRef
             ? {
                 label: 'تحديث الآن',
                 icon: 'refresh',
@@ -95,9 +115,7 @@ export function createUpdates(ctx) {
                     feedRefreshBtn.click();
                     return;
                   }
-                  void orderedSafeMangaSources()
-                    .then((list) => ctx.latestRunnerRef?.manualRefresh?.(list.slice(0, 10).map((s) => s.id)))
-                    .catch(() => {});
+                  void refreshSection().catch(() => {});
                 },
               }
             : null,

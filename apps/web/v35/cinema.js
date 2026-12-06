@@ -1086,6 +1086,8 @@ export function createCinema(deps) {
       deps.closeSheet();
       const key = playKey(m, season);
       const eps = m.type === 'series' ? (m.seasons?.find((s) => s.n === season)?.episodes ?? []) : [];
+      const airedNow = Date.now();
+      const airedEps = eps.filter((e) => !(e.released && e.released > airedNow));
       const watched = watchAll()[m.id]?.episodes ?? {};
       const resume = {};
       for (const e of eps) {
@@ -1112,7 +1114,7 @@ export function createCinema(deps) {
           subtitleIdentity: { canonicalId: m.canonicalId ?? `cinema:${m.id}`, kind: m.type, externalIds: m.externalIds ?? { imdb: /^tt\d+$/.test(m.id) ? m.id : null }, season, episode: n },
           usageUserId: currentUser(),
           episode: m.type === 'movie' ? 1 : n,
-          total: m.type === 'series' ? eps.length : 1,
+          total: m.type === 'series' ? (airedEps.length || eps.length) : 1,
           position,
           poster: m.poster ?? null,
           backdrop: m.background ?? null,
@@ -1384,7 +1386,7 @@ export function createCinema(deps) {
       grid.id = 'cinemaDiscoverGrid';
       const nodes = [];
       if (!query && !activeFilterCount(f)) nodes.push(...discoverIdle(searchFor));
-      else if (activeFilterCount(f) && !query) nodes.push(filterSummary(f));
+      if (activeFilterCount(f)) nodes.push(filterSummary(f));
       if (!query && !activeFilterCount(f)) {
         const head = el('header', 'cn-rail-head');
         head.append(el('h2', null, d.type === 'series' ? 'المسلسلات الأشهر الآن' : 'الأفلام الأشهر الآن'));
