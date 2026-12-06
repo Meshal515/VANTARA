@@ -120,15 +120,19 @@ class FileExtensionLoader(private val context: Context) {
         // بعنوان المحتوى: الملف إن وُجد هو نفس البايتات (تحققنا من البصمة)، فلا يُعاد كتابته ولا
         // يُمس إصدار آخر. الكتابة لملف مؤقت ثم إعادة تسمية: انقطاع الكهرباء لا يترك ملفًا نصفيًا.
         val apk = runCatching { vaultFile(spec.pkg, actual) }.getOrElse { return Result.Fail("identity", it.message ?: "invalid package") }
+        var tmp: File? = null
         try {
             if (!apk.isFile || !sha256(apk.readBytes()).equals(actual, ignoreCase = true)) {
                 apk.parentFile?.mkdirs()
                 if (apk.exists()) { apk.setWritable(true, true); apk.delete() }
-                val tmp = File(apk.parentFile, "${apk.name}.${System.nanoTime()}.part")
-                tmp.writeBytes(apkBytes)
-                if (!tmp.renameTo(apk)) { tmp.delete(); return Result.Fail("write", "cannot place apk into the vault") }
+                val part = File(apk.parentFile, "${apk.name}.${System.nanoTime()}.part")
+                tmp = part
+                part.writeBytes(apkBytes)
+                part.setWritable(false, false)
+                if (!part.renameTo(apk)) { part.setWritable(true, true); part.delete(); return Result.Fail("write", "cannot place apk into the vault") }
             }
         } catch (t: Throwable) {
+            tmp?.let { runCatching { it.setWritable(true, true); it.delete() } }
             return Result.Fail("write", "cannot write apk into private storage", t)
         }
 

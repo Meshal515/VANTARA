@@ -1047,12 +1047,12 @@ class ExtensionEnginePlugin : Plugin() {
                             asHttp.getImage(page).use { res ->
                                 // رمز الخطأ نفسه (403/429…) لا «ليست صورة» بعد قراءة صفحة الخطأ
                                 if (!res.isSuccessful) throw eu.kanade.tachiyomi.network.HttpException(res.code)
-                                res.body.bytes() to res.header("content-type")
+                                readBoundedBytes(res.body, MAX_PAGE_IMAGE_BYTES) to res.header("content-type")
                             }
                         } else {
                             network.client.newCall(Request.Builder().url(url).build()).execute().use { res ->
                                 require(res.isSuccessful) { "image HTTP ${res.code} ← $url" }
-                                res.body.bytes() to res.header("content-type")
+                                readBoundedBytes(res.body, MAX_PAGE_IMAGE_BYTES) to res.header("content-type")
                             }
                         }
                     }
@@ -1070,13 +1070,18 @@ class ExtensionEnginePlugin : Plugin() {
                     // كتابة ذرّية: القارئ والترجمة المقدّمة قد يطلبان الصفحة نفسها معًا، وملفٌ
                     // نصف مكتوب كان يُقرأ «موجودًا» فتُحلَّل صفحة مبتورة. مؤقت ثم إعادة تسمية
                     // كاش الصفحات كان بلا سقف: كل صفحة قُرئت تبقى للأبد (جيجابايتات). يُسقَّف كل 150 صفحة جديدة
-                    if (++pageWrites % 150 == 0) scope.launch(Dispatchers.IO) { runCatching { StoragePlugin.capDir(pageCacheDir, StoragePlugin.PAGE_CACHE_CAP) } }
+                    if (pageWrites.incrementAndGet() % 150 == 0) scope.launch(Dispatchers.IO) { runCatching { StoragePlugin.capDir(pageCacheDir, StoragePlugin.PAGE_CACHE_CAP) } }
                     withContext(Dispatchers.IO) {
                         val tmp = java.io.File(file.parentFile, "${file.name}.${System.nanoTime()}.part")
-                        tmp.writeBytes(bytes)
-                        if (!tmp.renameTo(file)) {
-                            tmp.delete()
-                            if (!(file.isFile && file.length() == bytes.size.toLong())) error("cannot cache page image")
+                        try {
+                            tmp.writeBytes(bytes)
+                            if (!tmp.renameTo(file)) {
+                                tmp.delete()
+                                if (!(file.isFile && file.length() == bytes.size.toLong())) error("cannot cache page image")
+                            }
+                        } catch (t: Throwable) {
+                            runCatching { tmp.delete() }
+                            throw t
                         }
                     }
                 }
@@ -1113,7 +1118,10 @@ class ExtensionEnginePlugin : Plugin() {
     fun cover(call: PluginCall) {
         scope.launch {
             try {
-                val url = call.getString("url")?.takeIf { it.startsWith("http") } ?: error("cover url is required")
+                val url = call.getString("url")?.takeIf {
+                    val lower = it.lowercase(java.util.Locale.ROOT)
+                    lower.startsWith("http://") || lower.startsWith("https://")
+                } ?: error("cover url is required")
                 val hit = withContext(Dispatchers.IO) { coverHit(url) }
                 if (hit != null) {
                     call.resolve(JSObject().put("path", hit.absolutePath).put("cached", true))
@@ -1152,12 +1160,7 @@ class ExtensionEnginePlugin : Plugin() {
                             client.newCall(request).also { it.timeout().timeout(left, java.util.concurrent.TimeUnit.MILLISECONDS) }.execute().use { res ->
                                 status = res.code
                                 require(res.isSuccessful) { "cover HTTP ${res.code}" }
-                                val body = res.body
-                                require(body.contentLength() <= maxCoverBytes) { "cover too large" }
-                                val src = body.source()
-                                src.request(maxCoverBytes + 1)
-                                require(src.buffer.size <= maxCoverBytes) { "cover too large" }
-                                src.readByteArray() to res.header("content-type")
+                                readBoundedBytes(res.body, maxCoverBytes) to res.header("content-type")
                             }
                         }
                     }.onFailure { lastError = it }.getOrNull()
@@ -1179,10 +1182,21 @@ class ExtensionEnginePlugin : Plugin() {
                 val shrunk = withContext(Dispatchers.Default) { runCatching { CoverShrink.shrink(bytes) }.getOrNull() }
                 val type = shrunk?.second ?: original
                 val file = java.io.File(coverDir, "${digestOf(url)}.${extensionForType(type)}")
+                val outBytes = shrunk?.first ?: bytes
                 withContext(Dispatchers.IO) {
                     // امتداد قديم لنفس الرابط لا يسبق الجديد في البحث
                     CACHE_EXTENSIONS.forEach { ext -> java.io.File(coverDir, "${digestOf(url)}.$ext").takeIf { it != file }?.delete() }
-                    file.writeBytes(shrunk?.first ?: bytes)
+                    val tmp = java.io.File(coverDir, "${file.name}.${System.nanoTime()}.part")
+                    try {
+                        tmp.writeBytes(outBytes)
+                        if (!tmp.renameTo(file)) {
+                            tmp.delete()
+                            if (!(file.isFile && file.length() == outBytes.size.toLong())) error("cannot cache cover")
+                        }
+                    } catch (t: Throwable) {
+                        runCatching { tmp.delete() }
+                        throw t
+                    }
                     pruneCovers()
                 }
                 call.resolve(JSObject().put("path", file.absolutePath).put("cached", false))
@@ -1202,10 +1216,10 @@ class ExtensionEnginePlugin : Plugin() {
     }
 
     /** سقفٌ للأغلفة: ألفا غلاف تكفي مكتبة ثلاثة أصدقاء، والأقدم استعمالًا يُترك أولًا. */
-    private var coverWrites = 0
+    private val coverWrites = java.util.concurrent.atomic.AtomicInteger(0)
     private fun pruneCovers() {
         // المسح مكلف: مرة كل خمسين غلافًا جديدًا تكفي
-        if (++coverWrites % 50 != 1) return
+        if (coverWrites.incrementAndGet() % 50 != 1) return
         val files = coverDir.listFiles() ?: return
         if (files.size <= MAX_COVERS) return
         files.sortedBy { it.lastModified() }.take(files.size - MAX_COVERS + 200).forEach { it.delete() }
@@ -1235,7 +1249,7 @@ class ExtensionEnginePlugin : Plugin() {
         } finally { bitmap.recycle() }
     }
 
-    @Volatile private var pageWrites = 0
+    private val pageWrites = java.util.concurrent.atomic.AtomicInteger(0)
     private val pageCacheDir by lazy {
         java.io.File(context.cacheDir, "pages").apply { mkdirs() }
     }
@@ -1508,7 +1522,7 @@ class ExtensionEnginePlugin : Plugin() {
                     .newCall(Request.Builder().url(spec.apkUrl).build())
                     .execute().use { res ->
                         require(res.isSuccessful) { "HTTP ${res.code} ← ${spec.apkUrl}" }
-                        res.body.bytes()
+                        readBoundedBytes(res.body, MAX_EXTENSION_APK_BYTES)
                     }
             } catch (io: IOException) {
                 lastIo = io
@@ -1753,11 +1767,23 @@ class ExtensionEnginePlugin : Plugin() {
             .take(3)
             .joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message?.take(160) ?: "—"}" }
 
-    private companion object {
+    internal companion object {
         const val MAX_COVERS = 2000
+        const val MAX_PAGE_IMAGE_BYTES = 25L * 1024 * 1024
+        const val MAX_EXTENSION_APK_BYTES = 50L * 1024 * 1024
         /** مصدر حزمة رُحّلت ثم حُذفت: الواجهة تقول «ثبّته» لا خطأ مصدر. */
         const val NOT_INSTALLED = "هذا المصدر غير مثبّت؛ ثبّته من صفحة الإضافات"
         val CACHE_EXTENSIONS = listOf("jpg", "webp", "png", "gif", "avif")
+
+        internal fun readBoundedBytes(body: okhttp3.ResponseBody, maxBytes: Long): ByteArray {
+            require(body.contentLength() <= maxBytes) { "payload too large" }
+            val buf = okio.Buffer()
+            val src = body.source()
+            while (src.read(buf, minOf(8192L, maxBytes + 1L - buf.size)) != -1L) {
+                require(buf.size <= maxBytes) { "payload exceeded size limit" }
+            }
+            return buf.readByteArray()
+        }
     }
 }
 

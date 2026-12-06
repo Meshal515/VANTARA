@@ -142,7 +142,8 @@ class AnimeEnginePlugin : Plugin() {
                 uiOpenAt = realtime("uiOpenAt"),
             ),
         )
-        activity.startActivity(intent)
+        val act = activity ?: return call.reject("التطبيق في الخلفية")
+        act.startActivity(intent)
         call.resolve()
     }
 
@@ -324,6 +325,9 @@ class AnimeEnginePlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        com.vantara.anime.player.PlaybackEvents.listener = null
+        com.vantara.anime.player.PlaybackEvents.events = null
+        WebViewActivityHolder.clear(activity)
         scope.cancel()
         engine.health.flush()
     }
@@ -729,7 +733,7 @@ class AnimeEnginePlugin : Plugin() {
         val maxPages = call.getInt("maxPages") ?: com.vantara.anime.SearchPages.GENERAL_SEARCH_PAGES
         val exclude = call.getArray("exclude")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet() } ?: emptySet()
         searches.remove(id)?.cancel()
-        searches[id] = scope.launch {
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var failure: Throwable? = null
             try {
                 engine.searchEach(query, content, timeoutMs = timeout, loadTimeoutMs = loadTimeout, maxPages = maxPages, exclude = exclude) { hit ->
@@ -746,7 +750,7 @@ class AnimeEnginePlugin : Plugin() {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 failure = t
             } finally {
-                searches.remove(id)
+                coroutineContext[Job]?.let { searches.remove(id, it) }
                 notifyListeners("searchDone", JSObject().put("searchId", id).apply {
                     failure?.let { error ->
                         put("error", error.javaClass.simpleName)
@@ -755,6 +759,8 @@ class AnimeEnginePlugin : Plugin() {
                 })
             }
         }
+        searches[id] = job
+        job.start()
         call.resolve(JSObject().put("searchId", id))
     }
 

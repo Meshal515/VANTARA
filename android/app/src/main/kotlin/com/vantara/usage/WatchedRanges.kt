@@ -6,21 +6,22 @@ import kotlinx.serialization.Serializable
 
 /** Union of actually traversed media, separate from foreground elapsed time. */
 class WatchedRanges(initial: List<WatchedRange> = emptyList()) {
-    private var ranges = initial.filter { it.from >= 0 && it.to > it.from }
+    private var ranges: List<WatchedRange> = merge(initial.filter { it.from >= 0 && it.to > it.from })
     private var lastPosition: Long? = null
     private var lastPlaying = false
 
     fun sample(position: Long, playing: Boolean) {
+        val pos = position.coerceAtLeast(0L)
         val previous = lastPosition
-        if (lastPlaying && previous != null && position > previous) add(previous, position)
-        lastPosition = position
+        if (lastPlaying && previous != null && pos > previous) add(previous, pos)
+        lastPosition = pos
         lastPlaying = playing
     }
 
     /** Media3 supplies both sides of a seek: close the old span, skip the jump. */
     fun seek(oldPosition: Long, newPosition: Long, playing: Boolean) {
-        sample(oldPosition, false)
-        lastPosition = newPosition
+        sample(oldPosition.coerceAtLeast(0L), false)
+        lastPosition = newPosition.coerceAtLeast(0L)
         lastPlaying = playing
     }
 
@@ -31,14 +32,18 @@ class WatchedRanges(initial: List<WatchedRange> = emptyList()) {
     }
 
     private fun add(from: Long, to: Long) {
-        val sorted = (ranges + WatchedRange(from, to)).sortedBy { it.from }
+        ranges = merge(ranges + WatchedRange(from, to))
+    }
+
+    private fun merge(list: List<WatchedRange>): List<WatchedRange> {
+        val sorted = list.sortedBy { it.from }
         val merged = mutableListOf<WatchedRange>()
         for (r in sorted) {
             val last = merged.lastOrNull()
             if (last != null && r.from <= last.to) merged[merged.lastIndex] = last.copy(to = maxOf(last.to, r.to))
             else merged += r
         }
-        ranges = merged
+        return merged
     }
     fun snapshot(): List<WatchedRange> = ranges.toList()
     fun ratio(duration: Long): Double = if (duration <= 0) 0.0 else

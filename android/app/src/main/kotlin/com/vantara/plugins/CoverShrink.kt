@@ -21,6 +21,11 @@ object CoverShrink {
         return sample
     }
 
+    internal fun targetHeight(width: Int, height: Int, targetWidth: Int = TARGET_WIDTH): Int {
+        if (width <= 0 || height <= 0) return 1
+        return ((height.toLong() * targetWidth) / width).toInt().coerceAtLeast(1)
+    }
+
     /** `null` = احفظ الأصل كما هو (صغير، أو GIF متحرك، أو لا يُفكّ، أو لا يربح التصغير شيئًا). */
     fun shrink(bytes: ByteArray): Pair<ByteArray, String>? {
         if (bytes.size <= LIMIT_BYTES) return null
@@ -33,7 +38,7 @@ object CoverShrink {
         val sample = sampleFor(bounds.outWidth)
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
         val scaled = if (decoded.width > TARGET_WIDTH * 3 / 2) {
-            Bitmap.createScaledBitmap(decoded, TARGET_WIDTH, decoded.height * TARGET_WIDTH / decoded.width, true).also { if (it !== decoded) decoded.recycle() }
+            Bitmap.createScaledBitmap(decoded, TARGET_WIDTH, targetHeight(decoded.width, decoded.height), true).also { if (it !== decoded) decoded.recycle() }
         } else decoded
         return try {
             val out = ByteArrayOutputStream()
