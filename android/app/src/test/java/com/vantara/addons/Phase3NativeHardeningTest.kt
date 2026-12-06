@@ -80,4 +80,27 @@ class Phase3NativeHardeningTest {
         assertEquals("en", SubtitleProviders.normalizeLang("eng"))
         assertEquals("en", SubtitleProviders.normalizeLang("en-US"))
     }
+
+    @Test
+    fun `Section 02 CoverReferers preserves multi-part TLDs like co_uk and com_sa`() {
+        val attemptsSa = com.vantara.plugins.CoverReferers.attempts("https://cdn.manga.com.sa/img/1.jpg", false)
+        assertEquals(true, attemptsSa.contains("https://manga.com.sa/"))
+        assertEquals(false, attemptsSa.contains("https://com.sa/"))
+
+        val attemptsUk = com.vantara.plugins.CoverReferers.attempts("https://img.comics.co.uk/c/2.webp", false)
+        assertEquals(true, attemptsUk.contains("https://comics.co.uk/"))
+        assertEquals(false, attemptsUk.contains("https://co.uk/"))
+    }
+
+    @Test
+    fun `Section 12 HostBreaker resetHost clears open circuit breaker and page cooldowns after verification`() {
+        val breaker = eu.kanade.tachiyomi.network.interceptor.HostBreaker()
+        val now = 1_000_000L
+        breaker.record("blocked.example", 429, 60_000L, now)
+        breaker.record("blocked.example", 500, null, now, "/manga/1")
+        assertEquals(true, breaker.waitMs("blocked.example", now + 1000L) != null)
+        breaker.resetHost("blocked.example")
+        assertNull(breaker.waitMs("blocked.example", now + 1000L))
+        assertNull(breaker.waitMs("blocked.example", now + 1000L, "/manga/1"))
+    }
 }

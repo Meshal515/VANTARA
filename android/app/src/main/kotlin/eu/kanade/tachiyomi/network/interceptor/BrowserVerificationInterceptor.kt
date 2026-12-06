@@ -49,8 +49,6 @@ class BrowserVerificationInterceptor(
 
     private val handler = Handler(Looper.getMainLooper())
     private val solveLock = Any()
-    private var lastSolvedHost: String? = null
-    private var lastSolvedAt = 0L
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -59,16 +57,16 @@ class BrowserVerificationInterceptor(
         response.close()
 
         synchronized(solveLock) {
+            val host = request.url.host.lowercase()
             val now = System.currentTimeMillis()
-            val recentlySolved =
-                request.url.host == lastSolvedHost && now - lastSolvedAt < RECENT_SOLVE_MS
+            val lastAt = solvedAtByHost[host] ?: 0L
+            val recentlySolved = lastAt > 0L && now - lastAt < RECENT_SOLVE_MS
 
             if (!recentlySolved) {
                 if (!solveInWebView(request)) {
                     throw verificationRequired(request, "browser verification did not clear for ${request.url.host}")
                 }
-                lastSolvedHost = request.url.host
-                lastSolvedAt = System.currentTimeMillis()
+                solvedAtByHost[host] = System.currentTimeMillis()
             }
 
             val retry = chain.proceed(request)
@@ -77,10 +75,9 @@ class BrowserVerificationInterceptor(
 
             // A stale/host-specific cookie may have survived the first attempt.
             // Give one fresh browser solve before declaring the gate unsolved.
-            lastSolvedHost = null
+            solvedAtByHost.remove(host)
             if (solveInWebView(request)) {
-                lastSolvedHost = request.url.host
-                lastSolvedAt = System.currentTimeMillis()
+                solvedAtByHost[host] = System.currentTimeMillis()
                 val finalRetry = chain.proceed(request)
                 if (!finalRetry.isVerificationShell(request)) return finalRetry
                 finalRetry.close()
@@ -191,12 +188,21 @@ class BrowserVerificationInterceptor(
         }
     }
 
-    private companion object {
-        const val MAX_SAMPLE_BYTES = 64L * 1024L
-        const val SOLVE_TIMEOUT_SEC = 35L
-        const val RECENT_SOLVE_MS = 60_000L
+    companion object {
+        private const val MAX_SAMPLE_BYTES = 64L * 1024L
+        private const val SOLVE_TIMEOUT_SEC = 35L
+        private const val RECENT_SOLVE_MS = 60_000L
+        private val solvedAtByHost = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-        const val VERIFY_STATE_JS =
+        fun clearHost(host: String) {
+            val h = host.trim().lowercase()
+            if (h.isEmpty()) return
+            for (k in solvedAtByHost.keys.filter { it == h || it.endsWith(".$h") || h.endsWith(".$it") }) {
+                solvedAtByHost.remove(k)
+            }
+        }
+
+        private const val VERIFY_STATE_JS =
             "(function(){" +
                 "var t=(document.title||'').toLowerCase();" +
                 "var b=((document.body&&document.body.innerText)||'').toLowerCase();" +

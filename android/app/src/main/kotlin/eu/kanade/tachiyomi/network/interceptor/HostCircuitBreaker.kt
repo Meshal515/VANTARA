@@ -19,7 +19,7 @@ class HostCoolingException(val host: String, val waitMs: Long) :
  *  - أي رد سليم يعيد العدّاد للصفر. أخطاء الشبكة لا تُحسب (انقطاع الجهاز ليس خلل موقع).
  * المنطق في [HostBreaker] بلا OkHttp ليُختبر بساعة وهمية.
  */
-class HostCircuitBreaker(private val breaker: HostBreaker = HostBreaker()) : Interceptor {
+class HostCircuitBreaker(private val breaker: HostBreaker = shared) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val host = request.url.host
@@ -28,6 +28,10 @@ class HostCircuitBreaker(private val breaker: HostBreaker = HostBreaker()) : Int
         val response = chain.proceed(request)
         breaker.record(host, response.code, HostBreaker.retryAfterMs(response.header("Retry-After"), System.currentTimeMillis()), System.currentTimeMillis(), path)
         return response
+    }
+
+    companion object {
+        val shared = HostBreaker()
     }
 }
 
@@ -42,6 +46,17 @@ class HostBreaker {
     private fun left(key: String, now: Long): Long? {
         val s = hosts[key] ?: return null
         synchronized(s) { return (s.openUntil - now).takeIf { it > 0 } }
+    }
+
+    /** مسح حالة التوقف لمضيف (وكل صفحاته) فور نجاح التحقق البشري منه (Section 12). */
+    fun resetHost(host: String) {
+        val h = host.trim().lowercase()
+        if (h.isEmpty()) return
+        val keys = hosts.keys.filter { k ->
+            val base = k.substringBefore('|')
+            base == h || base.endsWith(".$h") || h.endsWith(".$base")
+        }
+        for (k in keys) hosts.remove(k)
     }
 
     /** المدة المتبقية قبل السماح بطلب لهذا المضيف (أو لهذه الصفحة منه)، أو null إن كان مسموحًا. */

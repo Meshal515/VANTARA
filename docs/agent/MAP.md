@@ -153,7 +153,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `BuiltinSourceRefresh.kt` ~150L — exports: BuiltinSourceRefresh, BuiltinVisibility
 - `ChapterNumbers.kt` ~10L — exports: ChapterNumbers
 - `CloudflareApiPlugin.kt` ~100L — exports: CloudflareApiPlugin
-- `CoverReferers.kt` ~40L — exports: CoverReferers
+- `CoverReferers.kt` ~60L — exports: CoverReferers
 - `CoverShrink.kt` ~50L — exports: CoverShrink
 - `DiagnosticVisibility.kt` ~20L — exports: DiagnosticVisibility
 - `ExtensionEnginePlugin.kt` ~1.8kL — exports: ExtensionEnginePlugin, EngineModule
@@ -296,7 +296,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `BrowserVerificationInterceptor.kt` ~200L — exports: BrowserVerificationException, BrowserVerificationInterceptor
 - `CloudflareInterceptor.kt` ~700L — Vendored Tachiyomi network API. Inspired by Mihon's WebView-based — exports: CloudflareInterceptor, CloudflareBypassException
 - `CloudflareRequestPolicy.kt` ~50L — exports: CloudflareRequestKind, HumanChallengeStep, SourceVerificationRequests
-- `HostCircuitBreaker.kt` ~100L — exports: HostCoolingException, HostCircuitBreaker, HostBreaker
+- `HostCircuitBreaker.kt` ~150L — exports: HostCoolingException, HostCircuitBreaker, HostBreaker
 - `HttpsUpgradeInterceptor.kt` ~50L — exports: HttpsUpgradeInterceptor
 - `RateLimitInterceptor.kt` ~100L — exports: RateLimitInterceptor
 - `SpecificHostRateLimitInterceptor.kt` ~30L
@@ -443,9 +443,9 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime-engine.js` ~900L — جسر محرك الأنمي الأصلي (`AnimeEngine` في أندرويد). — exports: available, withPhaseDeadline, warmArt, configure, search, onNeedsHuman, verify, searchStream +45 — tests: addon-preparation.test.js, anime-engine-native-addons.test.js, anime-engine-source-scope.test.js, anime-engine.test.js +3
 - `anime-genre-art.js` ~80L — وجه لكل نوع في الأنمي: أشهر شخصية من أشهر عمل في النوع (من AniList). — exports: genreArtQuery, pickGenreArt, loadGenreArt, cachedGenreArt — tests: anime-genre-art.test.js
 - `anime-imdb.js` ~90L — ترجمات الإضافات للأنمي: إضافات الترجمة (OpenSubtitles وأشباهها) لا تعرف الحلقة — exports: parseAniZip, withImdbEpisode, _resetAnimeImdb — tests: anime-imdb.test.js
-- `anime-meta.js` ~500L — exports: seasonOf, SEASON_AR, FORMAT_AR, STATUS_AR, WORLD_AR, RELATION_AR, animeTitle, airedEpisodes +26 — tests: anime-meta.test.js, removed-works.test.js
+- `anime-meta.js` ~500L — exports: seasonOf, SEASON_AR, FORMAT_AR, STATUS_AR, WORLD_AR, RELATION_AR, animeTitle, airedEpisodes +26 — tests: anime-meta.test.js, phase3-stabilization.test.js, removed-works.test.js
 - `anime-title.js` ~30L — Edition identity, separate from title similarity. Numbers in a title are not interchangeable. — exports: animeTitle
-- `art.js` ~250L — قرار فن العمل الواحد في VANTARA: غلافه وبنره، يُحسم مرة لكل عمل ويُقرأ من كل الشاشات (البطاقة، صفحة العمل، — exports: MIN_COVER_WIDTH, isOfficialArt, createArtStore, isLocalArt, isDurableArtUrl, COVER_RATIO, artRatio — tests: art.test.js, kitsu-art.test.js, reading-refs.test.js
+- `art.js` ~250L — قرار فن العمل الواحد في VANTARA: غلافه وبنره، يُحسم مرة لكل عمل ويُقرأ من كل الشاشات (البطاقة، صفحة العمل، — exports: MIN_COVER_WIDTH, isOfficialArt, createArtStore, isLocalArt, isDurableArtUrl, COVER_RATIO, artRatio — tests: art.test.js, kitsu-art.test.js, phase3-stabilization.test.js, reading-refs.test.js
 - `backup.js` ~500L — VANTARA Passport: كل ما يخصك في ملف واحد على جهازك، يُستعاد على أي جهاز وأي حساب (محلي أو على أي خادم). — exports: FORMAT, VERSION, PASSPORT_FORMAT, PASSPORT_VERSION, MAX_BYTES, byteLength, canonicalJson, canonicalChapterKey +13 — tests: backup.test.js, journeys.test.js, passport-file.test.js
 - `capabilities.js` ~60L — القرار الواحد: هل تُعرض هذه الميزة هنا؟ — exports: currentPlatform, KEYED_FEATURES, supports, supportedList — tests: capabilities.test.js, contracts.test.js
 - `catalog.js` ~950L — الكتالوج الموحّد: خمسة مصادر تُقرأ كمكتبة واحدة. — exports: decodeEntities, titleForms, normalizeTitle, titlesMatch, legacyChapterNumber, parseChapterNumber, fromFloat32, chapterNumberOf +19 — tests: catalog.test.js, edition-official.test.js, great-stabilization.integration.test.js, manga-identity-bench.test.js +12
@@ -540,6 +540,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `update-engine.js` ~300L — مجسّات Update Engine على الجهاز. — exports: legacyUpdatesAllowed, setLegacyUpdateMode, updateReportStatus, connectUpdates, flush, report, trustDates, noteListed +5 — tests: great-stabilization.integration.test.js, latest-atomic-pipeline.test.js, latest-sweep.test.js, source-policy-feed.test.js +5
 - `updater.js` ~200L — تحديث Android: فحص وتنزيل من الإعدادات، مع التحقق من البصمة والتوافق. — exports: MANIFEST_URL, DEBUG_MANIFEST_URL, manifestForChannel, isNewer, decideUpdate, dismissedRecently, dismiss, deviceInfo +9 — tests: updater.test.js
 - `watch-position.js` ~100L — موضع التوقف داخل الحلقة أو الفيلم بين أجهزتك (ANX1). — exports: MIN_SESSION_MS, POSITION_EVERY_MS, FEATURE, animePositionKey, cinemaPositionKey, createPositionSync, animeLocalKey, cinemaLocalKey +2 — tests: watch-position.test.js
+- `watched-ranges.js` ~100L — نظام تغطية المشاهدة الموحّد (Section 09): — exports: COMPLETION_THRESHOLD, createWatchedRanges, loadCoverageRanges, saveCoverageRanges — tests: phase3-stabilization.test.js
 - `work-evidence.js` ~150L — أدلة ربط نسخة مصدر بعمل في صفحة العمل (الخطة ب). منطق خالص بلا شبكة ولا تخزين. — exports: isPartName, ownNames, namesPointElsewhere, listingEvidence, detailNames, detailEvidence, pickEdition, officialConflict — tests: edition-official.test.js, work-evidence.test.js
 - `work-identity.js` ~550L — الخطة ب (docs/audits/MANGA_REMEDIATION_PLAN.md §4): هوية واحدة ثابتة لكل عمل، يعرفها الكل. — exports: RANK, identityIdOf, editionKey, createIdentityGraph — tests: work-identity.test.js
 
@@ -563,7 +564,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `write.js` ~30L — (section of sync.js createSync) — exports: MAX_PUSH_BATCH, schedulePush
 
 ## apps/web/lib/together/
-- `art.js` ~300L — فن الغرفة: بنر الحلقة وشعار العمل وعنوان الحلقة لشاشة «مشاهدة معًا». — exports: logoOfImdb, mediaKind, episodeLine, ART_CACHE_MAX, artCacheKeys, trimArtCache, aniZipArt, imdbFromCinemeta +1 — tests: anime-art.test.js, art.test.js, storage-quota.test.js
+- `art.js` ~300L — فن الغرفة: بنر الحلقة وشعار العمل وعنوان الحلقة لشاشة «مشاهدة معًا». — exports: logoOfImdb, mediaKind, episodeLine, ART_CACHE_MAX, artCacheKeys, trimArtCache, aniZipArt, imdbFromCinemeta +1 — tests: anime-art.test.js, art.test.js, phase3-stabilization.test.js, storage-quota.test.js
 - `follow.js` ~50L — متابعة موضع المضيف في القراءة بسلاسة حركته نفسها. — exports: createFollower — tests: follow.test.js
 - `lobby.js` ~400L — exports: offsetLabel, pendingInvitees, guestsNotReady, serverKey, hostServerSuggestion, deniedText, lobbyHeadline, LOBBY_STEPS +5 — tests: lobby.test.js, together-lobby.test.js
 - `offset-controls.js` ~30L — The participant's source adjustment belongs in the existing room sheet. — exports: createVideoOffsetControls — tests: offset-controls.test.js
@@ -824,7 +825,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `updates.js` ~400L — آخر التحديثات (Update Engine) (section of shell.js mountV35) — exports: SEARCHES_KEY, debouncedSearch, discoverSearch, genreCovers, loadMoreCollection, loadMoreDiscover, openGenre, openUpdates +4
 - `work-bar.js` ~100L — (section of shell.js mountV35) — exports: openMangaDownload, toggleDetailMenu
 - `work-gallery.js` ~70L — (section of shell.js mountV35) — exports: paintSimilar, similarWorks
-- `work-page.js` ~350L — (section of shell.js mountV35) — exports: lookIs, mountDetail, openLocalManga, paintStats, refreshDetailMeta, renderDetail, renderTranslateToggle, statusOf +2
+- `work-page.js` ~400L — (section of shell.js mountV35) — exports: lookIs, mountDetail, openLocalManga, paintStats, refreshDetailMeta, renderDetail, renderTranslateToggle, statusOf +2
 
 ## extensions/runtime-android/api/src/main/java/dev/vantara/runtime/api/
 - `RuntimeAccess.java` ~10L — exports: RuntimeAccess

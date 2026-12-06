@@ -129,6 +129,10 @@ class VerificationPlugin : Plugin() {
             // site cookies (with original Domain, Expires, SameSite, HttpOnly) into the shared
             // account-scoped Chromium profile. Zero manual copying or Max-Age fabrication.
             runCatching { VantaraProfiles.tachiyomiCookieManager().flush() }
+            // تصفير قاطع الدائرة ومهل التبريد السلبية للمضيف فور نجاح التحقق الفعلي (Section 12)
+            eu.kanade.tachiyomi.network.interceptor.HostCircuitBreaker.shared.resetHost(item.host)
+            eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor.clearCooldown(item.host)
+            eu.kanade.tachiyomi.network.interceptor.BrowserVerificationInterceptor.clearHost(item.host)
             finish("verified", null)
         }
     } }

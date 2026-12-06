@@ -64,6 +64,8 @@ class WebViewSniffer(
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun open(url: String, referer: String?, found: CompletableDeferred<Stream>): WebView {
+        val scheme = runCatching { java.net.URI(url).scheme?.lowercase() }.getOrNull()
+        require(scheme == "http" || scheme == "https") { "unsupported sniffer url scheme" }
         val activity = WebViewActivityHolder.get()
         val ua = userAgent()
         val view = WebView(activity ?: context)
@@ -92,6 +94,13 @@ class WebViewSniffer(
                     take(u, ref ?: url)
                 }
                 return null
+            }
+
+            override fun onRenderProcessGone(v: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                found.cancel()
+                (v.parent as? ViewGroup)?.removeView(v)
+                runCatching { v.destroy() }
+                return true
             }
 
             override fun onPageStarted(v: WebView, u: String, favicon: android.graphics.Bitmap?) {

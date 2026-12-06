@@ -109,8 +109,15 @@ export function createArtStore({ storage = globalThis.localStorage ?? null, prob
         for (const fn of listeners) fn(id, decision);
         return decision;
       };
+      const isLazyOfficial = typeof official === 'function';
       const settle = (m) => {
         if (winner) return;
+        // سياسة أغلفة المانجا (Section 03): لا يُستبدل غلاف عالي الجودة قائم بغلاف أقل جودة
+        if (known?.cover && known.w >= 400 && m.width < known.w * 0.75) {
+          winner = { url: known.cover, width: known.w, height: known.h ?? Math.round(known.w * 1.45), sid: known.sid ?? null };
+          resolveJob(known);
+          return;
+        }
         winner = m;
         // البنر لا ينتظر: الغلاف بطريقة الغلاف الآن، والبنر العريض يُكمَّل إن وصل (الغلاف ثابت)
         resolveJob(save({ cover: m.url, w: m.width, h: m.height, banner: m.url, wide: false, bw: m.width, bh: m.height, sid: m.sid ?? null }));
@@ -121,8 +128,10 @@ export function createArtStore({ storage = globalThis.localStorage ?? null, prob
         if (acceptable(m)) settle(m);
       };
       const srcDone = cands.map((c) => Promise.resolve(c.url).catch(() => null).then((url) => url && measure(url, left()).then((m) => consider(m && { ...m, url: c.origin || m.url, official: isOfficialArt(url), sid: isOfficialArt(url) ? null : c.sid }))));
-      const offDone = (async () => {
-        const off = official ? await Promise.race([Promise.resolve(official).catch(() => null), new Promise((r) => setTimeout(() => r(null), left()))]) : null;
+      const runOfficial = async () => {
+        if (!official) return null;
+        const offPromise = isLazyOfficial ? Promise.resolve().then(() => official()) : Promise.resolve(official);
+        const off = await Promise.race([offPromise.catch(() => null), new Promise((r) => setTimeout(() => r(null), left()))]);
         const covers = [...new Set([off?.cover, ...(off?.more ?? []).map((x) => x?.cover)].filter(Boolean))];
         const bannerUrls = [...new Set([off?.banner, ...(off?.more ?? []).map((x) => x?.banner), wideHint].filter(Boolean))];
         const [, banners] = await Promise.all([
@@ -130,10 +139,14 @@ export function createArtStore({ storage = globalThis.localStorage ?? null, prob
           Promise.all(bannerUrls.map((u) => measure(u, left()))),
         ]);
         return banners.filter(Boolean).filter((b) => chooseBanner(b, [])?.wide).sort((x, y) => x.width * x.height - y.width * y.height).at(-1) ?? null;
-      })().catch(() => null);
+      };
+      const eagerOffDone = !isLazyOfficial ? runOfficial().catch(() => null) : null;
       void (async () => {
         await Promise.all(srcDone);
-        const wideBanner = await offDone;
+        // مع الموفّر الكسول (سياسة Section 03): لا يُستدعى AniList/MangaDex إلا إذا فشلت أغلفة المصادر أو غابت
+        const wideBanner = isLazyOfficial
+          ? (winner ? null : await runOfficial().catch(() => null))
+          : await eagerOffDone;
         if (!winner) {
           // لا غلاف مقبول في المهلة: الأفضل مما وصل (قاعدة الجودة القديمة) أو القرار السابق
           const cover = chooseCover(measured);

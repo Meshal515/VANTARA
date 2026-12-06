@@ -122,3 +122,58 @@ describe('Section 07 — Anime Season Cache, Episode Still Stability, and No-Neg
     }
   });
 });
+
+describe('Section 03 — Approved Manga Cover Policy (Source-first, Lazy Official Fallback, No Downgrade)', () => {
+  it('does NOT invoke lazy official fallback (AniList/MangaDex) when a valid source cover succeeds first', async () => {
+    const { createArtStore } = await import('./art.js');
+    const store = createArtStore({
+      storage: null,
+      probe: async (url) => ({ url, width: 600, height: 900 }),
+    });
+    const officialFallback = vi.fn(async () => ({ cover: 'https://s4.anilist.co/cover.jpg', banner: null }));
+    const decided = await store.decide('ext:manga-1', {
+      sources: [{ url: 'https://source-a.example/cover.jpg', origin: 'https://source-a.example/cover.jpg', sid: 'src-a' }],
+      official: officialFallback,
+      deadlineMs: 2000,
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(decided?.cover).toBe('https://source-a.example/cover.jpg');
+    expect(officialFallback).not.toHaveBeenCalled();
+  });
+
+  it('invokes lazy official fallback when source covers fail and never downgrades a high-quality existing cover on refresh', async () => {
+    const { createArtStore } = await import('./art.js');
+    const store = createArtStore({
+      storage: null,
+      probe: async (url) => {
+        if (url.includes('broken')) return null;
+        if (url.includes('lowres')) return { url, width: 220, height: 320 };
+        if (url.includes('anilist')) return { url, width: 460, height: 650 };
+        return { url, width: 700, height: 1000 };
+      },
+    });
+    const officialFallback = vi.fn(async () => ({ cover: 'https://s4.anilist.co/fallback.jpg', banner: null }));
+    const d1 = await store.decide('ext:manga-fallback', {
+      sources: [{ url: 'https://broken.example/c.jpg', origin: 'https://broken.example/c.jpg', sid: 'src-b' }],
+      official: officialFallback,
+      deadlineMs: 2000,
+    });
+    expect(officialFallback).toHaveBeenCalledTimes(1);
+    expect(d1?.cover).toBe('https://s4.anilist.co/fallback.jpg');
+
+    // High quality cover decided first (700x1000) -> refresh with lower quality (220x320) must NOT downgrade it
+    const dHQ = await store.decide('ext:manga-hq', {
+      sources: [{ url: 'https://team-quality.example/hq.jpg', origin: 'https://team-quality.example/hq.jpg', sid: 'src-hq' }],
+      deadlineMs: 2000,
+    });
+    expect(dHQ?.w).toBe(700);
+    const dAfterRefresh = await store.decide('ext:manga-hq', {
+      sources: [{ url: 'https://lowres.example/small.jpg', origin: 'https://lowres.example/small.jpg', sid: 'src-low' }],
+      refresh: true,
+      deadlineMs: 2000,
+    });
+    expect(dAfterRefresh?.cover).toBe('https://team-quality.example/hq.jpg');
+    expect(dAfterRefresh?.w).toBe(700);
+  });
+});
+

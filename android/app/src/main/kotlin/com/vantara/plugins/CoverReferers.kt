@@ -8,10 +8,24 @@ import java.net.URI
  * الترتيب: ترويسات المصدر إن وُجدت (null = استعملها كما هي)، ثم جذر موقع الصورة، ثم مضيفها، ثم بلا Referer.
  */
 object CoverReferers {
+    private val MULTI_PART_TLDS = setOf(
+        "co.uk", "org.uk", "ac.uk", "gov.uk",
+        "com.sa", "net.sa", "org.sa",
+        "com.eg", "com.br", "com.au", "net.au", "com.mx", "com.ar", "com.tr",
+        "co.jp", "ne.jp", "or.jp", "co.kr", "co.id", "com.cn", "com.tw", "com.hk",
+        "com.my", "com.sg", "co.nz", "co.in", "com.ph", "com.vn", "com.pk",
+    )
+
     fun attempts(url: String, hasSource: Boolean): List<String> {
         val host = runCatching { URI(url).host?.lowercase() }.getOrNull() ?: return listOf(NO_REFERER)
         val parts = host.split('.')
-        val site = if (parts.size > 2) parts.takeLast(2).joinToString(".") else host
+        val tail2 = if (parts.size >= 2) parts.takeLast(2).joinToString(".") else host
+        val site = when {
+            parts.size > 3 && tail2 in MULTI_PART_TLDS -> parts.takeLast(3).joinToString(".")
+            parts.size == 3 && tail2 in MULTI_PART_TLDS -> host
+            parts.size > 2 -> tail2
+            else -> host
+        }
         return buildList {
             if (hasSource) add(SOURCE_HEADERS)
             add("https://$site/")

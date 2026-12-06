@@ -104,11 +104,11 @@ class CloudflareInterceptor(
     private var lastSolvedHost: String? = null
     private var lastSolvedAt = 0L
 
-    /** آخر حل صامت فشل لكل مضيف أمام تحدٍّ يطلب إنسانًا (CFI1): لا يُعاد قبل SILENT_RETRY_MS. */
-    private val silentFailedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** آخر حل صامت فشل لكل مضيف أمام تحدٍّ يطلب إنسانًا (CFI1): مشترك لتصفيره فور التحقق الناجح. */
+    private val silentFailedAt = sharedSilentFailedAt
 
     /** فحص الخلفية لا يعيد فتح تحدّي تفاعلي لنفس المضيف مع كل سيرفر. */
-    private val passiveChallengeUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val passiveChallengeUntil = sharedPassiveChallengeUntil
 
     /** Hosts known to gate on fingerprint (no cookie possible) → byte-fetch. */
     private val byteFetchHosts = Collections.synchronizedSet(mutableSetOf<String>())
@@ -465,6 +465,16 @@ class CloudflareInterceptor(
     @SuppressLint("SetJavaScriptEnabled")
     private fun byteFetchResponse(request: Request): Response? {
         if (request.method != "GET") return null
+        byteFetchLock.lock()
+        return try {
+            runByteFetchResponse(request)
+        } finally {
+            byteFetchLock.unlock()
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun runByteFetchResponse(request: Request): Response? {
 
         val latch = CountDownLatch(1)
         val webView = AtomicReference<WebView?>(null)
@@ -669,6 +679,23 @@ class CloudflareInterceptor(
                 "f.onload=function(){ImgFetch.onData(f.result)};" +
                 "f.onerror=function(){ImgFetch.onError('read')};" +
                 "f.readAsDataURL(b)}).catch(function(e){ImgFetch.onError(''+e)})"
+
+        private val byteFetchLock = ReentrantLock()
+        private val sharedSilentFailedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        private val sharedPassiveChallengeUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        /** تصفير مهل التبريد السلبية لمضيف (ونطاقاته الفرعية) فور نجاح التحقق (Section 12). */
+        fun clearCooldown(host: String) {
+            val h = host.trim().lowercase()
+            if (h.isEmpty()) return
+            for (map in listOf(sharedSilentFailedAt, sharedPassiveChallengeUntil)) {
+                val drop = map.keys.filter { k ->
+                    val lk = k.lowercase()
+                    lk == h || lk.endsWith(".$h") || h.endsWith(".$lk")
+                }
+                for (k in drop) map.remove(k)
+            }
+        }
     }
 }
 

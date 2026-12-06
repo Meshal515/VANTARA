@@ -114,16 +114,15 @@ export function createCards(ctx) {
       const run = async () => {
         artActive += 1;
         try {
-          // الرسمي (AniList) يُطلب أولًا فيسير بالتوازي مع أغلفة المصادر، لا خلفها (كان ينتظر حتى 2.5 ثانية لها)
+          // سياسة أغلفة المانجا (Section 03): أغلفة المصادر الأصلية أولًا (مصدرين على الأكثر بلا ضغط على مصدر واحد)،
+          // وAniList/Kitsu احتياطي كسول يُطلب فقط عند فشل المصادر أو عدم توفر أغلفة لديها
           const title = work?._work?.title || work?.title?.english || titleOf(work);
-          // AniList ومعه Kitsu بالهوية نفسها (رقم AniList): غلاف وبنر أعلى جودة وأخف غالبًا (lib/kitsu-art.js)
-          const official = id.startsWith('ext:') && title ? artFor(title).then(async (a) => {
+          const official = id.startsWith('ext:') && title ? () => artFor(title).then(async (a) => {
             if (!a?.id) return a;
             const more = await Promise.race([kitsuArt(a.id), new Promise((r) => setTimeout(() => r(null), 1200))]);
             return more ? { ...a, more: [{ cover: more.cover?.url ?? null, banner: more.banner?.url ?? null }] } : a;
           }) : null;
-          // كل غلاف يدخل سباق «أول مقبول يفوز» لحظة وصوله (قاعدة المالك 16 نوفمبر)، لا ينتظر أبطأ الأربعة
-          const sources = artSources(work).slice(0, 4).map((c) => ({
+          const sources = artSources(work).slice(0, 2).map((c) => ({
             url: nativeCover(c.url, c.sourceId, { timeoutMs: 3500 }).then((local) => local || c.url),
             // القرار بالرابط الأصلي، والملف المحلي كاش يُقرأ بـcachedCover (CV1)
             origin: c.url,

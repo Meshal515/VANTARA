@@ -1128,14 +1128,22 @@ class ExtensionEnginePlugin : Plugin() {
                 var fetched: Pair<ByteArray, String?>? = null
                 // سقف واحد للغلاف كله (callTimeout يلغي الطلب الجاري فعلًا، لا يتركه في الخلفية)
                 val deadline = System.currentTimeMillis() + CoverReferers.budget(call.getLong("budgetMs"))
+                val maxCoverBytes = 10L * 1024 * 1024
                 for (attempt in CoverReferers.attempts(url, sourceHeaders != null)) {
                     val left = deadline - System.currentTimeMillis()
                     if (left <= 0) break
                     val request = Request.Builder().url(url).apply {
                         when (attempt) {
                             CoverReferers.SOURCE_HEADERS -> sourceHeaders?.let { headers(it) }
-                            CoverReferers.NO_REFERER -> Unit
-                            else -> header("Referer", attempt)
+                            CoverReferers.NO_REFERER -> sourceHeaders?.let { h ->
+                                for (i in 0 until h.size) {
+                                    if (!h.name(i).equals("Referer", ignoreCase = true)) header(h.name(i), h.value(i))
+                                }
+                            }
+                            else -> {
+                                sourceHeaders?.let { headers(it) }
+                                header("Referer", attempt)
+                            }
                         }
                     }.build()
                     var status: Int? = null
@@ -1144,7 +1152,12 @@ class ExtensionEnginePlugin : Plugin() {
                             client.newCall(request).also { it.timeout().timeout(left, java.util.concurrent.TimeUnit.MILLISECONDS) }.execute().use { res ->
                                 status = res.code
                                 require(res.isSuccessful) { "cover HTTP ${res.code}" }
-                                res.body.bytes() to res.header("content-type")
+                                val body = res.body
+                                require(body.contentLength() <= maxCoverBytes) { "cover too large" }
+                                val src = body.source()
+                                src.request(maxCoverBytes + 1)
+                                require(src.buffer.size <= maxCoverBytes) { "cover too large" }
+                                src.readByteArray() to res.header("content-type")
                             }
                         }
                     }.onFailure { lastError = it }.getOrNull()
@@ -1152,11 +1165,16 @@ class ExtensionEnginePlugin : Plugin() {
                     if (fetched != null) break
                     if (!CoverReferers.worthNextAttempt(status, gotNonImage = got != null)) break
                 }
-                val (bytes, contentType) = fetched ?: throw (lastError ?: IllegalStateException("cover not an image"))
-                require(bytes.size > 256) { "cover too small: ${bytes.size} bytes" }
-                val verdict = ImagePayloadPolicy.validate(contentType, bytes)
+                val (rawBytes, contentType) = fetched ?: throw (lastError ?: IllegalStateException("cover not an image"))
+                require(rawBytes.size > 256) { "cover too small: ${rawBytes.size} bytes" }
+                val verdict = ImagePayloadPolicy.validate(contentType, rawBytes)
                 require(verdict.accepted) { "not an image: ${verdict.reason}" }
-                val original = contentType?.substringBefore(';')?.trim()?.takeIf { it.startsWith("image/") } ?: typeForUrl(url)
+                val sniffed = ImagePayloadPolicy.sniffType(rawBytes)
+                val bytes = if (sniffed == "image/heic") {
+                    withContext(Dispatchers.Default) { heicToJpeg(rawBytes) }
+                } else rawBytes
+                val original = if (sniffed == "image/heic") "image/jpeg"
+                    else contentType?.substringBefore(';')?.trim()?.takeIf { it.startsWith("image/") } ?: typeForUrl(url)
                 // غلاف بميغابايتين يُحفظ بحجم البطاقة: يُفكّ فورًا في كل فتحة بعدها
                 val shrunk = withContext(Dispatchers.Default) { runCatching { CoverShrink.shrink(bytes) }.getOrNull() }
                 val type = shrunk?.second ?: original
