@@ -92,13 +92,19 @@ class NetworkHelper(context: Context) {
                 var last: IOException? = null
                 var response: okhttp3.Response? = null
                 repeat(3) { attempt ->
+                    if (chain.call().isCanceled()) throw IOException("Canceled")
                     try {
                         response = chain.proceed(request)
                         return@addInterceptor response!!
                     } catch (io: IOException) {
-                        // إعادة الطلب بنفس البصمة لا تحل تحدي Cloudflare؛
-                        // الاعتراض نفسه يعرض التحقق المرئي عند الحاجة.
-                        if (io is CloudflareBypassException || io is BrowserVerificationException) throw io
+                        // إعادة الطلب بنفس البصمة لا تحل تحدي Cloudflare أو أخطاء الشهادة/الإلغاء/المهلة
+                        if (
+                            chain.call().isCanceled() ||
+                            io is CloudflareBypassException ||
+                            io is BrowserVerificationException ||
+                            io is javax.net.ssl.SSLException ||
+                            io is java.io.InterruptedIOException
+                        ) throw io
                         last = io
                         if (attempt < 2) Thread.sleep(500L * (attempt + 1))
                     }

@@ -22,3 +22,25 @@ test('configured Stremio links retain their exact parameters and reject non-mani
   assert.equal(configuredAddonUrl('stremio://torrentio.strem.fun/providers=one%2Ctwo/manifest.json?key=abc%2Bdef'), 'https://torrentio.strem.fun/providers=one%2Ctwo/manifest.json?key=abc%2Bdef');
   for (const url of ['stremio://127.0.0.1/manifest.json', 'stremio://localhost/manifest.json', 'stremio://user:pass@addon.example/manifest.json', 'stremio://addon.example/configure', 'javascript:alert(1)']) assert.throws(() => configuredAddonUrl(url));
 });
+
+test('BE-66: assertPublicHttpsUrl blocks loopback, private LAN, cloud metadata, and non-https URLs', () => {
+  const { assertPublicHttpsUrl } = require('./security.cjs');
+  assert.equal(assertPublicHttpsUrl('https://torrentio.strem.fun/configure').hostname, 'torrentio.strem.fun');
+  for (const bad of [
+    'http://example.com',
+    'https://localhost/admin',
+    'https://127.0.0.1:8080/',
+    'https://10.0.0.1/',
+    'https://192.168.1.1/',
+    'https://172.16.0.5/',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://[::1]/',
+    'https://[fe80::1]/',
+    'https://[fc00::1]/',
+    'https://printer.local/',
+    'https://user:pass@example.com/',
+  ]) {
+    assert.throws(() => assertPublicHttpsUrl(bad), `should reject ${bad}`);
+  }
+});
+

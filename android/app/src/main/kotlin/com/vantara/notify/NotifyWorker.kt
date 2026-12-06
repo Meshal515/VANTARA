@@ -32,11 +32,24 @@ class NotifyStore(context: Context) {
         get() = prefs.getString("token", null)
         set(v) = prefs.edit().putString("token", v).apply()
 
-    /** «معرّف@وقت»: رسالة جديدة من نفس الشخص لها وقت جديد فتُعرض، والقديمة لا تتكرر. */
-    fun shown(key: String) = prefs.getStringSet("shown", emptySet())!!.contains(key)
+    /** «معرّف@وقت»: رسالة جديدة من نفس الشخص لها وقت جديد فتُعرض، والقديمة لا تتكرر (مرتّبة بـJSONArray لا StringSet). */
+    private fun loadShown(): MutableList<String> {
+        val raw = prefs.getString("shown_json", null)
+        if (raw != null) {
+            return runCatching {
+                val arr = JSONArray(raw)
+                MutableList(arr.length()) { arr.optString(it) }.filter { it.isNotEmpty() }.toMutableList()
+            }.getOrDefault(mutableListOf())
+        }
+        return prefs.getStringSet("shown", emptySet()).orEmpty().toMutableList()
+    }
+
+    fun shown(key: String) = loadShown().contains(key)
     fun remember(keys: Collection<String>) {
-        val next = (prefs.getStringSet("shown", emptySet())!!.toList() + keys).takeLast(200).toSet()
-        prefs.edit().putStringSet("shown", next).apply()
+        val list = loadShown()
+        for (k in keys) if (!list.contains(k)) list.add(k)
+        val trimmed = if (list.size > 200) list.takeLast(200) else list
+        prefs.edit().putString("shown_json", JSONArray(trimmed).toString()).remove("shown").apply()
     }
 
     fun clear() = prefs.edit().clear().apply()
@@ -109,6 +122,7 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         if (foreground()) return@withContext Result.success()
         val notifier = PhoneNotifier(applicationContext)
         if (!notifier.canPost()) return@withContext Result.success()
+        val retryOrFail = { if (runAttemptCount >= 3) Result.failure() else Result.retry() }
         try {
             val pending = http.newCall(
                 Request.Builder().url("$endpoint/v1/notify/pending").header("authorization", "Notify $token").get().build(),
@@ -119,7 +133,7 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     cancel(applicationContext)
                     return@withContext Result.success()
                 }
-                if (!res.isSuccessful) return@withContext Result.retry()
+                if (!res.isSuccessful) return@withContext retryOrFail()
                 JSONObject(res.body.string())
             }
             val (items, lockPreview) = parse(pending)
@@ -131,11 +145,11 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 http.newCall(
                     Request.Builder().url("$endpoint/v1/notify/seen").header("authorization", "Notify $token")
                         .post(JSONObject().put("ids", ids).toString().toRequestBody(JSON_TYPE)).build(),
-                ).execute().close()
+                ).execute().use { /* best-effort ack */ }
             }
             Result.success()
         } catch (_: Exception) {
-            Result.retry()
+            retryOrFail()
         }
     }
 }

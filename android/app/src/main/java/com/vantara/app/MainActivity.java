@@ -50,6 +50,9 @@ public class MainActivity extends BridgeActivity {
      * (1) أولوية المحرك «مهمة» ولا تسقط حين تختفي الواجهة: لا يكون أول ضحية والمشغّل فوقها.
      * (2) إن مات رغم ذلك: يُتولّى (true) ويُعاد بناء النشاط بـWebView جديد، والتطبيق والمشغّل باقيان.
      */
+    private static long lastRendererCrashAt = 0L;
+    private static int rendererCrashCount = 0;
+
     private void keepRendererAlive() {
         if (getBridge() == null) return;
         WebView view = getBridge().getWebView();
@@ -59,6 +62,16 @@ public class MainActivity extends BridgeActivity {
         getBridge().addWebViewListener(new WebViewListener() {
             @Override
             public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (now - lastRendererCrashAt > 30_000L) {
+                    rendererCrashCount = 0;
+                }
+                lastRendererCrashAt = now;
+                rendererCrashCount += 1;
+                if (rendererCrashCount > 2) {
+                    // منع حلقة انهيار لا نهائية في WebView
+                    return false;
+                }
                 // WebView الميت لا يُستعمل بعد الآن (توثيق أندرويد): يُبنى النشاط بجسر وWebView جديدين
                 runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) recreate(); });
                 return true;

@@ -21,9 +21,12 @@ object CoverShrink {
         return sample
     }
 
-    /** `null` = احفظ الأصل كما هو (صغير، أو لا يُفكّ، أو لا يربح التصغير شيئًا). */
+    /** `null` = احفظ الأصل كما هو (صغير، أو GIF متحرك، أو لا يُفكّ، أو لا يربح التصغير شيئًا). */
     fun shrink(bytes: ByteArray): Pair<ByteArray, String>? {
         if (bytes.size <= LIMIT_BYTES) return null
+        if (bytes.size >= 4 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte() && bytes[3] == '8'.code.toByte()) {
+            return null
+        }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null

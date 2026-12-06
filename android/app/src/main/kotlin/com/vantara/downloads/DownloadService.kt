@@ -48,13 +48,22 @@ class DownloadService : Service() {
         channels(this)
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vantara:downloads")
-            .apply { setReferenceCounted(false); acquire(6L * 60 * 60 * 1000) }
+            .apply { setReferenceCounted(false) }
         // إعادة تشغيل النظام للخدمة (START_STICKY) من الخلفية قد يُرفض فيها الإشعار الأمامي (Android 12+،
         // ForegroundServiceStartNotAllowedException): لا انهيار؛ الطابور محفوظ ويكمل عند فتح التطبيق
         if (!runCatching { promote() }.isSuccess) { stopSelf(); return }
         restoreQueue()
         watchNetwork()
         drainPending()
+    }
+
+    private fun syncWakeLock() {
+        val wl = wakeLock ?: return
+        val busy = running.isNotEmpty() || holds.isNotEmpty()
+        runCatching {
+            if (busy && !wl.isHeld) wl.acquire(6L * 60 * 60 * 1000)
+            else if (!busy && wl.isHeld) wl.release()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -112,6 +121,7 @@ class DownloadService : Service() {
             launch(job)
         }
         for (job in pending) if (progress[job.id]?.state != "queued") emit(job.copy(state = "queued"))
+        syncWakeLock()
         if (running.isEmpty() && pending.isEmpty() && holds.isEmpty()) idle()
         else if (holds.isNotEmpty()) runCatching { promote() }
     }
@@ -122,6 +132,7 @@ class DownloadService : Service() {
      * الخدمة دقيقتين بعد آخر عمل، ثم تُغلق إن بقيت خاملة.
      */
     private fun idle() {
+        syncWakeLock()
         if (!foreground) return
         // DN1: الإشعار «اكتمل» فورًا (بلا أيقونة متحركة ولا شريط)، والخدمة تبقى خاملة دقيقتين كما كانت (DS1)
         runCatching { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ONGOING_ID, notification(this)) }

@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, protocol, net, Menu, shell, screen, session
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
-const { assetPath, isAppFrame, configuredAddonUrl } = require('./security.cjs');
+const { assetPath, isAppFrame, configuredAddonUrl, assertPublicHttpsUrl } = require('./security.cjs');
 const { firstPartyRequest, cloudflareApiRequest, serverOrigin, ORIGIN: FIRST_PARTY_ORIGIN } = require('./first-party.cjs');
 const { migratePortableProfile } = require('./profile.cjs');
 const { createVideoHost } = require('./video-host.cjs');
@@ -97,8 +97,7 @@ function publish(event) {
 }
 
 function openSettings(url) {
-  const u = new URL(url);
-  if (u.protocol !== 'https:' || u.username || u.password) throw new Error('إعداد الإضافة يحتاج رابط HTTPS');
+  const u = assertPublicHttpsUrl(url);
   const popup = new BrowserWindow({
     title: 'إعداد الإضافة · VANTARA', width: 1000, height: 800, parent: window,
     backgroundColor: '#08080a', autoHideMenuBar: true, icon: windowIcon,
@@ -113,7 +112,7 @@ function openSettings(url) {
       catch { popup.webContents.executeJavaScript('alert("رابط الإضافة غير صالح. انسخ رابط manifest.json إلى VANTARA.")').catch(() => {}); }
       return;
     }
-    try { if (new URL(target).protocol !== 'https:') event.preventDefault(); }
+    try { assertPublicHttpsUrl(target); }
     catch { event.preventDefault(); }
   };
   popup.webContents.on('will-navigate', capture);
@@ -121,7 +120,9 @@ function openSettings(url) {
   popup.webContents.setWindowOpenHandler(({ url: target }) => {
     if (/^stremio:/i.test(target)) {
       try { publish({ type: 'addon/install', url: configuredAddonUrl(target) }); popup.close(); window.focus(); } catch { /* الإرشاد المرئي في مدير الإضافات يبقى متاحًا */ }
-    } else if (/^https:/i.test(target)) void popup.loadURL(target);
+    } else {
+      try { assertPublicHttpsUrl(target); void popup.loadURL(target); } catch { /* */ }
+    }
     return { action: 'deny' };
   });
   return popup.loadURL(u.href);
@@ -319,6 +320,16 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
       if (isAppFrame(details.url) && details.statusCode >= 400) append(smokeDiagnostics.assetFailures, { url: safeURL(details.url), status: details.statusCode, resourceType: details.resourceType });
     });
   }
+  let rendererCrashTimes = [];
+  window.webContents.on('render-process-gone', (_event, details) => {
+    if (reportOption) return;
+    if (details?.reason === 'clean-exit') return;
+    const now = Date.now();
+    rendererCrashTimes = rendererCrashTimes.filter((t) => now - t < 60_000);
+    if (rendererCrashTimes.length >= 2) return;
+    rendererCrashTimes.push(now);
+    if (!window.isDestroyed()) void window.loadURL('vantara://app/index.html').catch(() => {});
+  });
   window.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/i.test(url)) void openSettings(url); return { action: 'deny' }; });
   window.webContents.on('will-navigate', (event, url) => { if (!isAppFrame(url)) { event.preventDefault(); if (/^https:/i.test(url)) void openSettings(url); } });
   window.once('ready-to-show', () => window.show());

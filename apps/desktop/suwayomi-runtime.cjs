@@ -215,7 +215,17 @@ function createSuwayomiRuntime({
     const timeout = new Promise((r) => { const t = setTimeout(r, 5000); t.unref?.(); });
     await Promise.race([current.exit, timeout]);
     if (current.child.exitCode == null && platform === 'win32' && current.child.pid) {
-      try { spawn('taskkill', ['/pid', String(current.child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { /* */ }
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; clearTimeout(tkTimer); resolve(); } };
+        const tkTimer = setTimeout(finish, 4000);
+        tkTimer.unref?.();
+        try {
+          const tk = spawn('taskkill', ['/pid', String(current.child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          tk.once?.('close', finish);
+          tk.once?.('error', finish);
+        } catch { finish(); }
+      });
     }
   }
 
