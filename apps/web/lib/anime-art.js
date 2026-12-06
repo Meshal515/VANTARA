@@ -86,6 +86,8 @@ export async function loadHdStills(art, { fetchImpl = globalThis.fetch, timeoutM
       const videos = (await r.json())?.meta?.videos;
       return Array.isArray(videos) ? videos : [];
     });
+    // Prevent late abort rejection after Promise.race settles on timeout.
+    request.catch(() => {});
     const record = { at: null, promise: null };
     const pending = Promise.race([request, expired]).then((videos) => {
       // Transient empty responses must not suppress HD art for the rest of the session.
@@ -93,7 +95,7 @@ export async function loadHdStills(art, { fetchImpl = globalThis.fetch, timeoutM
         if (cache.get(imdb) === record) cache.delete(imdb);
         return [];
       }
-      record.at = Date.now();
+      record.at = now;
       return videos;
     }).catch(() => {
       if (cache.get(imdb) === record) cache.delete(imdb);

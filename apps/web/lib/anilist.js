@@ -54,16 +54,18 @@ export function createAnilistGate({
     const edge = now() - WINDOW_MS;
     while (sent.length && sent[0] <= edge) sent.shift();
   };
+  const effectiveCap = () => Math.max(1, limit - 1);
   const free = () => {
     prune();
-    // هامش واحد: عدّاد AniList يبدأ قبل عدّنا بلحظة
-    return Math.max(0, limit - 1 - sent.length);
+    // هامش واحد: عدّاد AniList يبدأ قبل عدّنا بلحظة، مع حد أدنى 1 حتى لا يتجمّد المستخدم عند limit=1
+    return Math.max(0, effectiveCap() - sent.length);
   };
   const nextSlotAt = () => (sent.length ? sent[0] + WINDOW_MS + 5 : now());
 
   function learn(res) {
     const h = res?.headers;
     if (!h?.get) return;
+    const prevLimit = limit;
     const rawLim = h.get('x-ratelimit-limit');
     const lim = rawLim !== null && rawLim !== '' ? Number(rawLim) : NaN;
     if (Number.isFinite(lim) && lim > 0) limit = lim;
@@ -78,6 +80,9 @@ export function createAnilistGate({
       pausedUntil = Math.max(pausedUntil, until);
     } else if (remaining === 0 && Number.isFinite(reset) && reset > 0) {
       pausedUntil = Math.max(pausedUntil, reset * 1000);
+    }
+    if (limit > prevLimit && queue.length && !pumping) {
+      pump();
     }
   }
 
@@ -140,9 +145,17 @@ export function createAnilistGate({
         const head = queue[pickIdx];
         const needed = head.priority === 'user' ? 1 : USER_RESERVE + 1;
         if (room < needed) {
-          // يصحو عند أول مكان، أو عند انتهاء صبر أقدم طلب خلفية (يُترك بدل أن يبقى معلقًا)
-          const stale = queue.filter((j) => j.priority !== 'user').map((j) => j.at + BACKGROUND_PATIENCE_MS + 1);
-          return schedule(Math.min(nextSlotAt(), ...stale) - t);
+          // يصحو عند أول مكان فعلي (فقط إذا كان تفريغ نافذة يمكن أن يفي بـneeded)، أو عند انتهاء صبر أقدم طلب خلفية
+          const candidates = [];
+          if (sent.length > 0 && effectiveCap() >= needed) {
+            const slot = nextSlotAt();
+            if (slot > t) candidates.push(slot);
+          }
+          for (const j of queue) {
+            if (j.priority !== 'user') candidates.push(j.at + BACKGROUND_PATIENCE_MS + 1);
+          }
+          const nextAt = candidates.length ? Math.min(...candidates) : t + WINDOW_MS;
+          return schedule(Math.max(1, nextAt - t));
         }
         queue.splice(pickIdx, 1);
         userStreak = head.priority === 'user' ? userStreak + 1 : 0;
@@ -235,9 +248,17 @@ export function createAnilistGate({
     });
   }
 
+  const isAnilistUrl = (url) => {
+    try {
+      return new URL(String(url)).hostname === HOST;
+    } catch {
+      return false;
+    }
+  };
+
   /** بديل fetch: AniList يمر من البوابة، وغيره كما هو. */
   async function anilistFetch(url, init = {}, { priority = 'background' } = {}) {
-    if (!String(url).includes(HOST)) return fetchImpl(url, init);
+    if (!isAnilistUrl(url)) return fetchImpl(url, init);
     if (init.signal?.aborted) {
       throw init.signal.reason ?? new DOMException('Aborted', 'AbortError');
     }

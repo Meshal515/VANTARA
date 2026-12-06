@@ -50,4 +50,15 @@ describe('Unit 3 RED/GREEN: cinema-match.js — Arabic+digit identity & seriesYe
     const remakeCopy = { sourceId: 'y', url: '/remake', title: 'مسلسل Echoes 2006 الموسم الاول' };
     expect(pickCopies([remakeCopy], seriesS1)).toEqual([]);
   });
+
+  it('rejects mixed Arabic+Latin title collisions ("ABC الفيل الأزرق" vs "ABC عنوان مختلف") and duplicate-word score inflation', () => {
+    expect(titleScore('ABC الفيل الأزرق', 'ABC عنوان مختلف')).toBeLessThan(0.5);
+    expect(titleScore('ABC الفيل الأزرق', 'فيلم ABC عنوان مختلف 2024 مترجم')).toBeLessThan(0.5);
+    expect(titleScore('ABC الفيل الأزرق', 'فيلم ABC الفيل الأزرق 2024 مترجم')).toBe(1);
+    expect(titleScore('VR لعبة الحبار 2', 'VR قصة أخرى 2')).toBeLessThanOrEqual(0.5);
+    // Pure Latin title still matches Arabic-wrapped source titles cleanly
+    expect(titleScore('Inception', 'فيلم Inception 2010 مترجم')).toBe(1);
+    // Duplicate word overcounting must not inflate 1/3 overlap to 1.0
+    expect(titleScore('Echo Echo Echo', 'Echo Dark Night')).toBeLessThan(0.5);
+  });
 });

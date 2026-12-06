@@ -297,7 +297,10 @@ function detailCacheFor(opts) {
 }
 export function _clearAnimeDetailCache() {
   FALLBACK_DETAIL_CACHE.clear();
-  if (typeof globalThis.fetch === 'function') DETAIL_CACHES.delete(globalThis.fetch);
+  if (typeof globalThis.fetch === 'function') {
+    DETAIL_CACHES.delete(globalThis.fetch);
+    MAL_EP_CACHES.delete(globalThis.fetch);
+  }
   MAL_EP_CACHE.clear();
 }
 
@@ -306,7 +309,11 @@ export async function fetchAnimeDetail(id, opts = {}) {
   const now = opts.now ?? Date.now();
   const cache = detailCacheFor(opts);
   const cached = !opts.force ? cache.get(key) : null;
-  if (cached && now - cached.at >= 0 && now - cached.at < DETAIL_TTL_MS) return cached.data;
+  if (cached && now - cached.at >= 0 && now - cached.at < DETAIL_TTL_MS) {
+    cache.delete(key);
+    cache.set(key, cached);
+    return cached.data;
+  }
   // فتح عمل: ضغطة المستخدم تتقدم طلبات الخلفية؛ الفشل لا يُخزَّن أبدًا في الكاش
   const data = parseDetail(await request(DETAIL_QUERY, { id: key }, { priority: 'user', ...opts }));
   if (data) {
@@ -558,7 +565,7 @@ export function compactCount(n) {
  * يُرجع [{id, label: «الموسم N», title, episodes, current}] بترتيب العرض.
  */
 export async function fetchSeasonChain(id, { max = 30, detail = fetchAnimeDetail, signal = null, deadline = Date.now() + 15_000 } = {}) {
-  if (signal?.aborted || Date.now() >= deadline) return [];
+  if (signal?.aborted || (deadline != null && Date.now() >= deadline)) return [];
   const start = await detail(id, { signal, deadline }).catch(() => null);
   if (!start) return [];
   // مسلسلات فقط (نفس قاعدة مشغّل الجوال): لا أفلام ولا OVA ولا أغانٍ داخل قائمة المواسم
@@ -568,7 +575,7 @@ export async function fetchSeasonChain(id, { max = 30, detail = fetchAnimeDetail
     const out = [];
     let cur = start;
     for (let i = 0; i < max && cur; i++) {
-      if (signal?.aborted || Date.now() >= deadline) break;
+      if (signal?.aborted || (deadline != null && Date.now() >= deadline)) break;
       const next = (cur.relations ?? []).find((r) => r.relation === relation && isSeason(r) && !seen.has(r.id));
       if (!next) break;
       seen.add(next.id);

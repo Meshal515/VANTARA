@@ -272,6 +272,7 @@ export async function seasonAliases(m, fetchDetail, { maxHops = 8 } = {}) {
   const names = [...new Set([root.title, root.romaji].filter(Boolean).map(t => animeTitle(t).season == null ? t : null).filter(Boolean))];
   const out = n > 1 ? { titles: names.map(t => `${t} Season ${n}`), queries: names } : NO_ALIASES;
   seasonAliasCache.set(m.id, out);
+  if (seasonAliasCache.size > 300) seasonAliasCache.delete(seasonAliasCache.keys().next().value);
   return out;
 }
 

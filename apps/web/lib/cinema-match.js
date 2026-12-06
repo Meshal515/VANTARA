@@ -111,11 +111,16 @@ export function titleScore(wanted, sourceTitle) {
 
   let a;
   let b;
-  // عنوان عربي يحتوي أرقامًا فقط بلا حروف لاتينية (مثل «الفيل الأزرق 2»):
-  // ممنوع تجاهل الكلمات العربية ومطابقة الرقم وحده بوصفه كلمة لاتينية!
   if (hasArabicLettersA && !hasLatinLettersA) {
+    // عنوان عربي يحتوي أرقامًا فقط بلا حروف لاتينية (مثل «الفيل الأزرق 2»)
     a = arabicA;
     b = arabicWords(cleanedSource);
+  } else if (hasArabicLettersA && hasLatinLettersA) {
+    // عنوان مختلط عربي + لاتيني (مثل «ABC الفيل الأزرق»): يجب مطابقة الكلمات اللاتينية والعربية معًا
+    // حتى لا يتطابق «ABC الفيل الأزرق» مع «ABC عنوان مختلف» بنسبة 100%.
+    const arabicOnly = (words) => words.filter((w) => /[\u0621-\u064A]/.test(w));
+    a = [...stripYear(rawA), ...arabicOnly(arabicA)];
+    b = [...stripYear(rawB), ...arabicOnly(arabicWords(cleanedSource))];
   } else if (rawA.length) {
     const aNoYear = stripYear(rawA);
     // إذا كان العنوان كله رقم سنة (مثل 1917 أو 1899 أو 2012) نُبقيه ولا نُفرغ المصفوفة
@@ -133,8 +138,17 @@ export function titleScore(wanted, sourceTitle) {
   }
   if (!a.length || !b.length) return 0;
   if (a.join(' ') === b.join(' ')) return 1;
-  const sb = new Set(b);
-  const common = a.filter((w) => sb.has(w)).length;
+  // Multiset intersection: prevents duplicate tokens in wanted ("Echo Echo Echo") from inflating overlap.
+  const bCounts = new Map();
+  for (const w of b) bCounts.set(w, (bCounts.get(w) ?? 0) + 1);
+  let common = 0;
+  for (const w of a) {
+    const left = bCounts.get(w) ?? 0;
+    if (left > 0) {
+      common += 1;
+      bCounts.set(w, left - 1);
+    }
+  }
   // كل كلمات المطلوب موجودة وزيادة المصدر كلمة واحدة: غالبًا نفس العمل بلاحقة
   if (common === a.length && b.length - a.length <= 1) return 0.9;
   return common / Math.max(a.length, b.length);

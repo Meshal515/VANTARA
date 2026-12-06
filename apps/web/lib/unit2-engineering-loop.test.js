@@ -283,3 +283,83 @@ describe('Unit 2 RED/GREEN: episodes.js — verified stillTier, cover fallback &
     expect(artSpan.classList.contains('an-er-art--cover')).toBe(true);
   });
 });
+
+describe('Batch 2 RED/GREEN: anilist low-limit spin, anime-meta null deadline, cinema-meta 4xx no-retry', () => {
+  it('anilist.js: never enters a 0ms timer spin loop when X-RateLimit-Limit drops <= USER_RESERVE, and still serves user requests at limit=1', async () => {
+    let clock = 10_000;
+    const scheduledDelays = [];
+    const fakeTimers = new Map();
+    let nextId = 1;
+    let firstResponse = true;
+
+    const gate = createAnilistGate({
+      now: () => clock,
+      timer: (fn, ms) => {
+        scheduledDelays.push(ms);
+        const id = nextId++;
+        fakeTimers.set(id, { fn, at: clock + ms });
+        return id;
+      },
+      clearTimer: (id) => fakeTimers.delete(id),
+      fetchImpl: async () => {
+        const lim = firstResponse ? '5' : '1';
+        firstResponse = false;
+        return new Response(JSON.stringify({ data: { ok: true } }), {
+          status: 200,
+          headers: { 'x-ratelimit-limit': lim, 'x-ratelimit-remaining': '1' },
+        });
+      },
+    });
+
+    // 1. User request learns X-RateLimit-Limit = 5 (<= USER_RESERVE = 6)
+    await gate.anilistFetch('https://graphql.anilist.co', { method: 'POST', body: '{"q":"u1"}' }, { priority: 'user' });
+    // Advance past WINDOW_MS so sent[] becomes empty (sent.length === 0)
+    clock += 65_000;
+    scheduledDelays.length = 0;
+
+    // 2. Enqueue a background job while limit=5 and sent=[]
+    const bgPromise = gate.anilistFetch('https://graphql.anilist.co', { method: 'POST', body: '{"q":"bg1"}' }, { priority: 'background' });
+    bgPromise.catch(() => {});
+
+    // MUST NOT schedule a 0ms spin timer! Delay must wait for BACKGROUND_PATIENCE_MS (> 1000ms).
+    expect(scheduledDelays.length).toBe(1);
+    expect(scheduledDelays[0]).toBeGreaterThan(1000);
+
+    // 3. Even if limit drops to 1, a user request MUST still execute (never deadlocked at limit - 1 = 0)
+    const userRes = await gate.anilistFetch('https://graphql.anilist.co', { method: 'POST', body: '{"q":"u2"}' }, { priority: 'user' });
+    expect(userRes.ok).toBe(true);
+  });
+
+  it('anime-meta.js: fetchSeasonChain handles explicit deadline: null without treating null as 0', async () => {
+    const { fetchSeasonChain } = await import('./anime-meta.js');
+    const chain = await fetchSeasonChain(10, {
+      deadline: null,
+      detail: async (id) => ({ id, title: `Season ${id}`, format: 'TV', episodes: 12, relations: [] }),
+    });
+    expect(chain).toHaveLength(1);
+    expect(chain[0].id).toBe(10);
+  });
+
+  it('cinema-meta.js: getJson does NOT retry HTTP 404/400 client errors (only retries 5xx/network once)', async () => {
+    const { detail } = await import('./cinema-meta.js');
+    let calls404 = 0;
+    await expect(detail('movie', 'tt0000404', {
+      fetchImpl: async () => {
+        calls404 += 1;
+        return { ok: false, status: 404, json: async () => ({}) };
+      },
+    })).rejects.toThrow(/404/);
+    expect(calls404).toBe(1);
+
+    let calls503 = 0;
+    const okAfterRetry = await detail('movie', 'tt0137523', {
+      fetchImpl: async () => {
+        calls503 += 1;
+        if (calls503 === 1) return { ok: false, status: 503, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => ({ meta: { id: 'tt0137523', type: 'movie', name: 'Fight Club' } }) };
+      },
+    });
+    expect(calls503).toBe(2);
+    expect(okAfterRetry.title).toBe('Fight Club');
+  });
+});
