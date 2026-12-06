@@ -288,14 +288,11 @@ export function createWorkPage(ctx) {
               retriedNative = true;
               void nativeCover(art.cover, sid, { timeoutMs: 4000 }).then((fresh) => {
                 if (!live()) return;
-                const next = fresh || art.cover;
-                img.src = next;
-                syncBackdrop(next);
+                img.src = fresh || art.cover;
               });
               return;
             }
             img.src = art.cover;
-            syncBackdrop(art.cover);
             return;
           }
           if (!retriedNative && sid && !isLocalArt(art.cover)) {
@@ -304,7 +301,6 @@ export function createWorkPage(ctx) {
               if (!live()) return;
               if (fresh) {
                 img.src = fresh;
-                syncBackdrop(fresh);
               } else {
                 ctx.artStore.failed(ref);
                 void mountImage(cover, w, { final: true });

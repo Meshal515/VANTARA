@@ -393,7 +393,8 @@ describe('THE GREAT STABILIZATION — Behavioral & Integration Verification', ()
     expect(plugin).toContain('resetForAccountSwitch');
 
     const cf = readRepo('android/app/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt');
-    expect(cf).toContain('solveLock.tryLock(LOCK_WAIT_SEC');
+    expect(cf).toContain('lockCancellable(hostLock');
+    expect(cf).toContain('lock.tryLock(');
     expect(cf).toContain('staleClearance');
     expect(cf).toContain('resetAccountState');
 

@@ -541,6 +541,9 @@ class AnimeEnginePlugin : Plugin() {
                 require(!engine.shipsPackage(pkg)) { "هذه الإضافة مدمجة في التطبيق أصلًا" }
                 val ext = repoClient.readTrusted(repo).firstOrNull { it.pkg == pkg } ?: error("الإضافة لم تعد في المستودع")
                 require(ext.anime) { "هذه إضافة مانجا؛ ثبّتها من قسم المانجا" }
+                require(!com.vantara.plugins.NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, ext.sources, adultOnly = ext.adultOnly)) {
+                    "هذه الإضافة محجوبة بسياسة المحتوى"
+                }
                 token.previous?.let { old -> com.vantara.anime.loader.AnimeVersionPolicy.update(
                     old.version,old.versionCode,ext.version,ext.versionCode) }
                 val bytes = repoClient.downloadSigned(ext.apkUrl, repo.fingerprint)
@@ -564,6 +567,10 @@ class AnimeEnginePlugin : Plugin() {
                     )
                 }
                 require(publisherSources.isNotEmpty()) { "الحزمة لا تحمل مصادر أنمي" }
+                val runtimeUrls = publisherSources.mapNotNull { it.baseUrl.takeIf(String::isNotBlank) }
+                require(!com.vantara.plugins.NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, publisherSources, runtimeUrls, adultOnly = ext.adultOnly)) {
+                    "هذه الإضافة محجوبة بسياسة المحتوى"
+                }
                 require(publisherSources.distinctBy { it.id }.size == publisherSources.size) {
                     "DUPLICATE_SOURCE_ID: المستودع يعلن مصادر مكررة"
                 }

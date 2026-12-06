@@ -273,6 +273,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     void Promise.resolve(sync.ready).catch(() => {}).then(() => {
       if (activeLatestAccount !== nextKey || latestRunnerRef !== runner) return;
       if (sync.localMode) { latestMigrationReady = true; return; }
+      void runner.pullNow?.();
       void migrateLatest({ store, send }).then((st) => {
         if (activeLatestAccount === nextKey) latestMigrationReady = st.done === true;
       }).catch(() => { /* تكمل في التشغيل التالي من حيث وقفت */ });
@@ -4786,24 +4787,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function sectionsOpen() { return sectionSwitcherSection().sectionsOpen.apply(this, arguments); }
   function setSectionsOpen() { return sectionSwitcherSection().setSectionsOpen.apply(this, arguments); }
   function showHome() { return sectionSwitcherSection().showHome.apply(this, arguments); }
-  // الكاملة: يُزاح للأسفل بقدر ما قصُرت (فتغطيه اللوحة). الارتفاع الكامل يُحفظ لكل عرض (الدوران يغيّره).
-  {
-    let full = { w: 0, h: 0 };
-    const pin = () => {
-      const w = globalThis.innerWidth || 0;
-      const h = globalThis.innerHeight || 0;
-      if (w !== full.w || h > full.h) full = { w, h };
-      // لمس + حقل كتابة مركّز = لوحة مفاتيح؛ تصغير نافذة على الكمبيوتر لا يُخفي الشريط
-      const el = document.activeElement;
-      const typing = globalThis.matchMedia?.('(pointer: coarse)').matches && el?.matches?.('input, textarea, [contenteditable="true"]');
-      const shift = typing && full.h - h > 80 ? full.h - h : 0;
-      q('bottomNav')?.style.setProperty('--kb-shift', `${shift}px`);
-    };
-    globalThis.addEventListener?.('resize', pin, { passive: true });
-    root.addEventListener('focusin', pin);
-    root.addEventListener('focusout', () => setTimeout(pin, 0));
-    pin();
-  }
+  // لوحة المفاتيح: إخفاء فوري وسلس للشريط السفلي عبر data-kb-hidden دون ظهوره ولو لإطار واحد فوق اللوحة عند الفتح أو الإغلاق
+  const kbDockCtrl = createKeyboardDockController({
+    getNav: () => q('bottomNav'),
+    root,
+    win: globalThis,
+    doc: document,
+  });
+  kbDockCtrl.sync();
   // ‹2› shell/section-switcher.js: declarations that were here moved with the section above
 
   /** يلبس التطبيق هوية القسم: المتغيّرات، اسم القسم تحت الشعار، ولون شريط النظام. */
@@ -5581,6 +5572,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       clearInterval(state.heroTimer);
       clearInterval(chapterRefreshTimer);
       sheetController.destroy();
+      kbDockCtrl.destroy();
       document.removeEventListener('visibilitychange', refreshChapters);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll);
@@ -5588,6 +5580,107 @@ export function mountV35(deps, { page = 'home' } = {}) {
       cinema.destroy?.();
       anime.destroy?.();
       unsubscribe?.();
+    },
+  };
+}
+
+/**
+ * Keyboard/IME dock visibility controller:
+ * - Hides the bottom dock immediately (0ms) via `data-kb-hidden="true"` (transform+opacity only, no inherited CSS custom property writes).
+ * - Never reveals on `focusout` while viewport height is still shrunk or native IME is still dismissing; waits for full restore + 90ms settle grace.
+ * - Cleans up all listeners, timers, and `window.__vantaraIme` on `destroy()`.
+ */
+export function createKeyboardDockController({ getNav, root, win = globalThis, doc = document, revealDelayMs = 90 } = {}) {
+  let full = { w: 0, h: 0 };
+  let nativeImeVisible = false;
+  let revealTimer = 0;
+  let focusOutTimer = 0;
+  let lastHidden = null;
+
+  const isCoarse = () => Boolean(win.matchMedia?.('(pointer: coarse)')?.matches || win.Capacitor?.getPlatform?.() === 'android');
+  const isInputFocused = () => {
+    const active = doc?.activeElement;
+    return isCoarse() && Boolean(active?.matches?.('input, textarea, [contenteditable="true"]'));
+  };
+  const visibleHeight = () => {
+    const ih = win.innerHeight || 0;
+    const vvh = win.visualViewport?.height || ih;
+    return Math.min(ih, vvh);
+  };
+  const applyKb = (hidden) => {
+    if (lastHidden === hidden) return;
+    const nav = getNav?.();
+    if (!nav) return;
+    lastHidden = hidden;
+    if (hidden) nav.dataset.kbHidden = 'true';
+    else delete nav.dataset.kbHidden;
+  };
+  const sync = () => {
+    const w = win.innerWidth || 0;
+    const h = visibleHeight();
+    if (w !== full.w || h > full.h) full = { w, h };
+    const delta = Math.max(0, full.h - h);
+    const shrunk = isCoarse() && delta > 80;
+    const focused = isInputFocused();
+    const kbOpen = nativeImeVisible || shrunk || focused;
+    if (kbOpen) {
+      clearTimeout(revealTimer);
+      revealTimer = 0;
+      applyKb(true);
+      return;
+    }
+    if (lastHidden !== true) {
+      applyKb(false);
+      return;
+    }
+    if (!revealTimer) {
+      revealTimer = setTimeout(() => {
+        revealTimer = 0;
+        const nowDelta = Math.max(0, full.h - visibleHeight());
+        if (!nativeImeVisible && !isInputFocused() && !(isCoarse() && nowDelta > 40)) {
+          applyKb(false);
+        }
+      }, revealDelayMs);
+    }
+  };
+  const onFocusOut = () => {
+    clearTimeout(focusOutTimer);
+    focusOutTimer = setTimeout(sync, 30);
+  };
+  const onVisibility = () => {
+    if (!doc?.hidden) {
+      const nowDelta = Math.max(0, full.h - visibleHeight());
+      if (!isInputFocused() && !(isCoarse() && nowDelta > 40)) {
+        nativeImeVisible = false;
+      }
+      sync();
+    }
+  };
+  const imeHandler = (visible) => {
+    nativeImeVisible = Boolean(visible);
+    sync();
+  };
+
+  win.__vantaraIme = imeHandler;
+  win.addEventListener?.('resize', sync, { passive: true });
+  win.visualViewport?.addEventListener?.('resize', sync, { passive: true });
+  root?.addEventListener?.('focusin', sync);
+  root?.addEventListener?.('focusout', onFocusOut);
+  doc?.addEventListener?.('visibilitychange', onVisibility);
+
+  return {
+    sync,
+    destroy() {
+      clearTimeout(revealTimer);
+      clearTimeout(focusOutTimer);
+      revealTimer = 0;
+      focusOutTimer = 0;
+      if (win.__vantaraIme === imeHandler) delete win.__vantaraIme;
+      win.removeEventListener?.('resize', sync);
+      win.visualViewport?.removeEventListener?.('resize', sync);
+      root?.removeEventListener?.('focusin', sync);
+      root?.removeEventListener?.('focusout', onFocusOut);
+      doc?.removeEventListener?.('visibilitychange', onVisibility);
     },
   };
 }

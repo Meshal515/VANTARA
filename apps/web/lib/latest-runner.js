@@ -116,19 +116,30 @@ export function startLatestRunner({
   });
 
   const visible = () => !doc || doc.visibilityState !== 'hidden';
+  const threadEventListeners = new Set();
+  const emitThreadEvents = (events) => {
+    if (!events?.length || stopped) return;
+    for (const fn of threadEventListeners) {
+      try { fn(events); } catch {}
+    }
+  };
+  const allowSignal = (section, key, title) => latestAllowed({ section, key }, { title, ref: { title } });
 
+  let pulling = null;
   const pullNow = async () => {
-    if (!send || stopped || !ready() || !visible()) return;
-    try {
-      await pullSignals(store, send, { allow: (section, key, title) => latestAllowed({ section, key }, { title, ref: { title } }) });
-    } catch { /* تعطل الخادم لا يؤثر على المحلي */ }
+    if (!send || stopped || !ready()) return { accepted: 0, rejected: 0, events: [] };
+    if (pulling) return pulling;
+    pulling = pullSignals(store, send, { allow: allowSignal, onEvents: emitThreadEvents })
+      .catch(() => ({ accepted: 0, rejected: 0, events: [] }))
+      .finally(() => { pulling = null; });
+    return pulling;
   };
 
   const signalsLoop = () => {
     clearTimer(signalsTimer);
     if (send && !stopped) {
       signalsTimer = setTimer(async () => {
-        await pullNow();
+        if (visible()) await pullNow();
         signalsLoop();
       }, signalsMs);
     }
@@ -149,12 +160,14 @@ export function startLatestRunner({
   };
   doc?.addEventListener?.('visibilitychange', onVisible);
 
+  let initialThreads = null;
   async function threadsBefore() {
-    if (!send) return;
-    try { await restoreBackup(store, send); } catch { /* معزول عن المحلي */ }
-    try {
-      await pullSignals(store, send, { allow: (section, key, title) => latestAllowed({ section, key }, { title, ref: { title } }) });
-    } catch { /* معزول عن المحلي */ }
+    if (!send || stopped) return;
+    // سحب إشارات الأصدقاء أولًا وبالتوازي مع استعادة النسخة: تظهر اكتشافات الأصدقاء خلال أجزاء من الثانية قبل محرك 600
+    await Promise.allSettled([
+      pullNow(),
+      restoreBackup(store, send, { onEvents: emitThreadEvents }).catch(() => {}),
+    ]);
   }
 
   let timer = null;
@@ -164,6 +177,13 @@ export function startLatestRunner({
     if (stopped) return;
     if (!ready() || !visible()) { schedule(60_000); return; }
     try {
+      const threads = initialThreads ?? threadsBefore();
+      initialThreads = null;
+      // انتظر الخيط المشترك بحد أقصى 1.2 ثانية فقط: لو رد الخادم خلال 150ms يُفعَّل friendFresh قبل طرق المصادر،
+      // ولو تعطل الخادم أو أبطأ يكمل الخيط المحلي فورًا بلا أي تعطيل (Local-First)
+      if (send) {
+        await Promise.race([threads, new Promise((r) => setTimer(r, 1200))]);
+      }
       current = await loadProviders();
       // التدفئة الأولى تشمل الكل؛ الدورات التلقائية التالية تفحص المصادر المستحقة فقط (`dueOnly: true`)
       const mode = booted ? 'auto' : 'boot';
@@ -171,7 +191,6 @@ export function startLatestRunner({
       const catchUp = pendingCatchUp;
       pendingCatchUp = false;
       booted = true;
-      void threadsBefore(); // غير حاجز للعرض المحلي أبدًا
       await engine.runCycle({ mode, dueOnly, catchUp });
       if (send) kick(0);
     } catch { /* دورة فاشلة لا توقف التي بعدها */ }
@@ -253,6 +272,10 @@ export function startLatestRunner({
     return out;
   }
 
+  // إطلاق فوري للخيط المشترك عند الإقلاع (بعد microtask واحد كي يلحق المستدعي بتسجيل runner.onEvents فورًا)
+  if (send && ready()) {
+    initialThreads = Promise.resolve().then(() => (stopped ? null : threadsBefore()));
+  }
   signalsLoop();
   kick(5_000);
   schedule(firstDelayMs);
@@ -261,18 +284,27 @@ export function startLatestRunner({
     stop() {
       stopped = true;
       engine.abort?.();
+      threadEventListeners.clear();
       clearTimer(timer);
       clearTimer(pushTimer);
       clearTimer(signalsTimer);
       doc?.removeEventListener?.('visibilitychange', onVisible);
     },
-    runNow: async (opts) => { if (stopped) return null; current = await providers(); return engine.runCycle(opts); },
+    runNow: async (opts) => { if (stopped) return null; current = await loadProviders(); return engine.runCycle(opts); },
+    pullNow,
     manualRefresh,
     refreshSource,
     observe: (payload) => (stopped ? Promise.resolve([]) : engine.observeLocal(payload)),
     getCachedSourceFeeds,
     onSourceUpdate: engine.onSourceUpdate,
-    onEvents: engine.onEvents,
+    onEvents(fn) {
+      const offEngine = engine.onEvents(fn);
+      threadEventListeners.add(fn);
+      return () => {
+        offEngine?.();
+        threadEventListeners.delete(fn);
+      };
+    },
     onProgress: engine.onProgress,
     lastTrace: () => engine.lastTrace?.() ?? null,
     get running() { return engine.running; },

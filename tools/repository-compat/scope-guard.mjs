@@ -842,6 +842,34 @@ const designEvidence = new Set([
   "docs/brand/الواجهة-الأحدث-تحتاج-مراجعة/24-القارئ-الكمبيوتر.png",
   "docs/brand/الواجهة-الأحدث-تحتاج-مراجعة/README.ar.md",
 ]);
+// Inside-out stabilization seams (6 Dec 2026): backend/privacy/native/web hardening & behavioral tests (zero torrent edits).
+for (const path of [
+  "android/app/src/main/kotlin/com/vantara/addons/RemoteAddonClient.kt",
+  "android/app/src/main/kotlin/com/vantara/addons/SubtitleProviders.kt",
+  "android/app/src/main/kotlin/com/vantara/anime/hosts/WebViewSniffer.kt",
+  "android/app/src/main/kotlin/com/vantara/plugins/CoverShrink.kt",
+  "android/app/src/main/kotlin/com/vantara/usage/WatchedRanges.kt",
+  "android/app/src/test/java/com/vantara/addons/Phase3NativeHardeningTest.kt",
+  "android/app/src/test/java/com/vantara/verification/Unit1EngineeringLoopTest.kt",
+  "apps/desktop/security.cjs",
+  "apps/desktop/security.test.cjs",
+  "apps/web/lib/batch-c-stabilization.test.js",
+  "apps/web/lib/final-stabilization.test.js",
+  "apps/web/lib/phase2-engines.test.js",
+  "apps/web/lib/phase3-stabilization.test.js",
+  "apps/web/lib/unit2-engineering-loop.test.js",
+  "apps/web/lib/unit3-engineering-loop.test.js",
+  "apps/web/pwa/bridges/anime.js",
+  "apps/web/pwa/player/subtitles.js",
+  "services/sync-worker/migrations/0066_notify_device_id.sql",
+  "services/sync-worker/migrations/0067_privacy_policy.sql",
+  "services/sync-worker/src/batch2-core-invariants.integration.test.ts",
+  "services/sync-worker/src/cinema.integration.test.ts",
+  "services/sync-worker/src/cinema.ts",
+  "services/sync-worker/src/media.integration.test.ts",
+  "services/sync-worker/src/privacy-policy.ts",
+  "services/sync-worker/src/unified-privacy.integration.test.ts",
+]) seams.add(path);
 for(const row of lines){if(moved(...row.split('\t')))continue;const [status,path]=row.split('\t');if(path.startsWith('.claude/'))continue;if(status==='A'&&designEvidence.has(path))continue;if(reviewedPrefixes.some(p=>path.startsWith(p))&&status!=='D')continue;if(seams.has(path)&&['A','M'].includes(status))continue;if(status==='D'&&(removed.has(path)||removedPrefixes.some(p=>path.startsWith(p))))continue;if(status!=='A'||!(prefixes.some(p=>path.startsWith(p))||path==='.github/workflows/repository-compat.yml'||path==='.github/workflows/runtime-android.yml'||path==='.github/workflows/runtime-app-debug.yml'||path==='.github/workflows/runtime-live-sweep.yml'||path==='docs/superpowers/plans/2026-10-28-vantara-runtime-worker.md'||path==='docs/superpowers/plans/2026-10-28-repository-compat-runtime.md'))throw Error('Forbidden legacy/scope change: '+row);}
 console.log(`Scope verified: ${lines.length} isolated additions and enumerated Debug integration seams; torrent, subtitles and accounts protected; player changes limited to enumerated video seams against ${base}`);
 

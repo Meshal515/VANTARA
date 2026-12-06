@@ -58,13 +58,13 @@ export async function raiseMarks(store, events, now = Date.now()) {
     }
   }
   if (!works.size) return { marks: 0, sourceMarks: 0 };
-  const have = new Map((await store.getMarks([...works.keys()])).map((m) => [m.work, m]));
+  const have = new Map(((await store.getMarks([...works.keys()])) ?? []).filter((m) => m && m.work).map((m) => [m.work, m]));
   const marks = [...works.values()].filter((m) => !have.has(m.work) || above(m, have.get(m.work)) > 0)
     .map((m) => ({ ...m, baselineAt: have.get(m.work)?.baselineAt ?? now, updatedAt: now }));
   if (marks.length) await store.putMarks(marks);
   const srcMarks = [];
   for (const work of new Set([...sources.values()].map((x) => x.work))) {
-    const old = new Map((await store.getSourceMarks(work)).map((m) => [m.sourceId, m]));
+    const old = new Map(((await store.getSourceMarks(work)) ?? []).filter((m) => m && m.sourceId).map((m) => [m.sourceId, m]));
     for (const m of sources.values()) if (m.work === work && (!old.has(m.sourceId) || above(m, old.get(m.sourceId)) > 0)) srcMarks.push({ ...m, updatedAt: now });
   }
   if (srcMarks.length) await store.putSourceMarks(srcMarks);

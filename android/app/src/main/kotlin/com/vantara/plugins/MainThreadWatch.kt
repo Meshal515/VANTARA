@@ -68,10 +68,13 @@ class MainThreadBlocks(private val now: () -> Long, private val keep: Int = 60) 
 
 object MainThreadWatch {
     @Volatile private var blocks: MainThreadBlocks? = null
+    @Volatile private var paused = false
+    private val pauseLock = Object()
     private var sampler: Thread? = null
 
     @Synchronized fun start() {
         if (blocks != null) return
+        paused = false
         val watch = MainThreadBlocks(SystemClock::uptimeMillis)
         blocks = watch
         val main = Looper.getMainLooper()
@@ -79,7 +82,13 @@ object MainThreadWatch {
         sampler = Thread({
             try {
                 while (!Thread.currentThread().isInterrupted) {
+                    synchronized(pauseLock) {
+                        while (paused && !Thread.currentThread().isInterrupted) {
+                            pauseLock.wait()
+                        }
+                    }
                     Thread.sleep(10)
+                    if (paused) continue
                     if (watch.runningFor() >= MainThreadBlocks.SLOW_MS && watch.sample.isEmpty()) {
                         watch.sample = MainThreadBlocks.stackTop(main.thread.stackTrace)
                     }
@@ -92,8 +101,23 @@ object MainThreadWatch {
         }, "vantara-main-watch").apply { isDaemon = true; start() }
     }
 
+    fun pause() {
+        synchronized(pauseLock) { paused = true }
+    }
+
+    fun resume() {
+        synchronized(pauseLock) {
+            paused = false
+            pauseLock.notifyAll()
+        }
+    }
+
     @Synchronized fun stop() {
         Looper.getMainLooper().setMessageLogging(null)
+        synchronized(pauseLock) {
+            paused = false
+            pauseLock.notifyAll()
+        }
         sampler?.interrupt()
         sampler = null
         blocks = null

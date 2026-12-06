@@ -1,7 +1,12 @@
 package com.vantara.plugins
 
-import android.provider.Settings
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -14,24 +19,154 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import androidx.activity.result.ActivityResult
 
+internal data class DocumentVerifyResult(
+    val ok: Boolean,
+    val bytes: Long,
+    val sha256: String,
+    val deletedCorrupt: Boolean,
+)
+
 /**
- * ملء الشاشة للقارئ.
+ * Pure, testable SAF document-session manager guaranteeing:
+ * 1. Serialized per-token writes (never opens duplicate OutputStreams or corrupts written byte counts).
+ * 2. Bounded open sessions (`maxOpenSessions`) to prevent file-descriptor leaks.
+ * 3. Read-back verification against BOTH locally written byte count and caller-supplied sha256/bytes.
+ * 4. Automatic deletion of incomplete or mismatched documents on failure, abort, or Plugin destroy.
+ */
+internal class SafDocumentSessionStore<U>(
+    private val maxFileBytes: Long,
+    private val maxOpenSessions: Int = 8,
+    private val openOutput: (U) -> OutputStream,
+    private val openInput: (U) -> InputStream,
+    private val deleteTarget: (U) -> Unit,
+) {
+    private class Session<U>(val uri: U) {
+        val lock = Any()
+        var output: OutputStream? = null
+        var writtenBytes: Long = 0L
+        var closed: Boolean = false
+    }
+
+    private val sessions = ConcurrentHashMap<String, Session<U>>()
+
+    fun register(uri: U): String {
+        if (sessions.size >= maxOpenSessions) {
+            throw IOException("Too many open document export sessions")
+        }
+        val token = UUID.randomUUID().toString()
+        sessions[token] = Session(uri)
+        return token
+    }
+
+    fun uriOf(token: String): U? = sessions[token]?.uri
+
+    fun write(token: String, bytes: ByteArray) {
+        val session = sessions[token] ?: throw NoSuchElementException("UNKNOWN_DOCUMENT")
+        synchronized(session.lock) {
+            if (session.closed || sessions[token] !== session) {
+                throw NoSuchElementException("UNKNOWN_DOCUMENT")
+            }
+            val nextTotal = session.writtenBytes + bytes.size
+            if (nextTotal > maxFileBytes) {
+                abortLocked(token, session)
+                throw IllegalArgumentException("TOO_LARGE")
+            }
+            try {
+                val out = session.output ?: openOutput(session.uri).also { session.output = it }
+                out.write(bytes)
+                session.writtenBytes = nextTotal
+            } catch (t: Throwable) {
+                abortLocked(token, session)
+                throw t
+            }
+        }
+    }
+
+    fun finish(token: String, expectedSha256: String?, expectedBytes: Long?): DocumentVerifyResult {
+        val session = sessions[token] ?: throw NoSuchElementException("UNKNOWN_DOCUMENT")
+        synchronized(session.lock) {
+            if (session.closed || sessions[token] !== session) {
+                throw NoSuchElementException("UNKNOWN_DOCUMENT")
+            }
+            session.closed = true
+            sessions.remove(token, session)
+            try {
+                session.output?.let { out ->
+                    session.output = null
+                    out.flush()
+                    out.close()
+                }
+                val digest = MessageDigest.getInstance("SHA-256")
+                var size = 0L
+                openInput(session.uri).use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        digest.update(buffer, 0, n)
+                        size += n
+                    }
+                }
+                val hex = digest.digest().joinToString("") { "%02x".format(it) }
+                val matchesWritten = size == session.writtenBytes
+                val matchesSha = expectedSha256 == null || expectedSha256.equals(hex, ignoreCase = true)
+                val matchesExpectedBytes = expectedBytes == null || expectedBytes == size
+                val ok = matchesWritten && matchesSha && matchesExpectedBytes
+                if (!ok) {
+                    runCatching { deleteTarget(session.uri) }
+                }
+                return DocumentVerifyResult(ok = ok, bytes = size, sha256 = hex, deletedCorrupt = !ok)
+            } catch (t: Throwable) {
+                runCatching { session.output?.close() }
+                session.output = null
+                runCatching { deleteTarget(session.uri) }
+                throw t
+            }
+        }
+    }
+
+    fun abort(token: String) {
+        val session = sessions[token] ?: return
+        synchronized(session.lock) {
+            abortLocked(token, session)
+        }
+    }
+
+    fun closeAndAbortAll() {
+        val keys = sessions.keys.toList()
+        for (token in keys) {
+            abort(token)
+        }
+    }
+
+    fun openCount(): Int = sessions.size
+
+    private fun abortLocked(token: String, session: Session<U>) {
+        if (session.closed) return
+        session.closed = true
+        sessions.remove(token, session)
+        runCatching { session.output?.close() }
+        session.output = null
+        runCatching { deleteTarget(session.uri) }
+    }
+}
+
+/**
+ * ملء الشاشة للقارئ، وحفظ/مشاركة ملفات VANTARA Passport، ومعرّف الجهاز.
  *
- * الـWebView لا يستطيع إخفاء شريطي الحالة والتنقّل وحده، والقارئ بلاهما
- * «ملء شاشة» بالاسم فقط. عند القراءة: الشريطان مخفيّان (سحبة من الحافة
- * تُظهرهما مؤقتًا) والشاشة لا تنطفئ وسط الفصل. وعند الخروج يرجع كل شيء.
+ * تحكّم هذه الإضافة بأشرطة نظام Android الأصلية فقط (`immersive`)، ومنفصلة تمامًا عن شريط التنقّل الداخلي للتطبيق.
  */
 @CapacitorPlugin(name = "SystemUi")
 class SystemUiPlugin : Plugin() {
     private companion object {
         const val STABLE_PACKAGE = "com.vantara.app"
         const val MAX_FILE_BYTES = 32L * 1024 * 1024
+        const val MAX_OPEN_DOCUMENTS = 8
     }
-
 
     /**
      * مشاركة ملف نصي (إرسال لتطبيق آخر). **ليست حفظًا**: الملف مؤقت في `cacheDir/exports` ويُمنح للتطبيق المستقبل
-     * مؤقتًا. كل مشاركة باسم فريد، ولا يُحذف إلا ما مضى عليه يوم، فلا تنكسر مشاركة سابقة. النتيجة «فُتح لوح المشاركة» فقط.
+     * مؤقتًا. كل مشاركة باسم ومجلد فريدين، وتُحذف المجلدات التي مضى عليها يوم كامل بشكل متكرر.
      */
     @PluginMethod
     fun shareFile(call: PluginCall) {
@@ -43,8 +178,8 @@ class SystemUiPlugin : Plugin() {
         try {
             val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
             val dayAgo = System.currentTimeMillis() - 24 * 3_600_000L
-            dir.listFiles()?.filter { it.lastModified() < dayAgo }?.forEach { it.delete() }
-            val unique = java.io.File(dir, System.currentTimeMillis().toString()).apply { mkdirs() }
+            dir.listFiles()?.filter { it.lastModified() < dayAgo }?.forEach { it.deleteRecursively() }
+            val unique = java.io.File(dir, UUID.randomUUID().toString()).apply { mkdirs() }
             val file = java.io.File(unique, name).apply { writeBytes(bytes) }
             val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -62,9 +197,15 @@ class SystemUiPlugin : Plugin() {
     }
 
     // ───── حفظ دائم بمنتقي النظام (SAF): المستخدم يختار المكان، والملف يبقى بعد إعادة التشغيل ويظهر في «الملفات» ─────
-    private val documents = java.util.concurrent.ConcurrentHashMap<String, android.net.Uri>()
-    private val outputs = java.util.concurrent.ConcurrentHashMap<String, java.io.OutputStream>()
-    private val written = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val docSessions by lazy {
+        SafDocumentSessionStore<android.net.Uri>(
+            maxFileBytes = MAX_FILE_BYTES,
+            maxOpenSessions = MAX_OPEN_DOCUMENTS,
+            openOutput = { uri -> context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("تعذّر فتح الملف للكتابة") },
+            openInput = { uri -> context.contentResolver.openInputStream(uri) ?: throw IOException("تعذّر قراءة الملف بعد حفظه") },
+            deleteTarget = { uri -> android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) },
+        )
+    }
 
     private fun cleanName(raw: String?) = (raw ?: "vantara.json").replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifEmpty { "vantara.json" }
     private fun cleanMime(raw: String?) = raw?.takeIf { it.matches(Regex("^[a-z]+/[a-z0-9.+-]+$")) } ?: "application/json"
@@ -85,61 +226,64 @@ class SystemUiPlugin : Plugin() {
         if (call == null) return
         val uri = result.data?.data
         if (result.resultCode != android.app.Activity.RESULT_OK || uri == null) return call.reject("أُلغي الحفظ", "CANCELLED")
-        val token = java.util.UUID.randomUUID().toString()
-        documents[token] = uri
-        written[token] = 0L
-        call.resolve(JSObject().put("token", token))
+        try {
+            val token = docSessions.register(uri)
+            call.resolve(JSObject().put("token", token))
+        } catch (t: Throwable) {
+            runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
+            call.reject(t.message ?: "تعذّر بدء جلسة الحفظ", "TOO_MANY_DOCUMENTS")
+        }
     }
 
     /** يكتب قطعة نصية في الملف المختار (الملف الكبير يُرسل قطعًا فلا يضيق به جسر WebView). */
     @PluginMethod
     fun writeDocument(call: PluginCall) {
         val token = call.getString("token") ?: return call.reject("رمز الملف مطلوب")
-        val uri = documents[token] ?: return call.reject("الملف غير معروف", "UNKNOWN_DOCUMENT")
         val bytes = (call.getString("text") ?: "").toByteArray(Charsets.UTF_8)
-        val total = (written[token] ?: 0L) + bytes.size
-        if (total > MAX_FILE_BYTES) { abort(token); return call.reject("الملف أكبر من المسموح", "TOO_LARGE") }
         try {
-            val out = outputs.getOrPut(token) { context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("تعذّر فتح الملف للكتابة") }
-            out.write(bytes)
-            written[token] = total
+            docSessions.write(token, bytes)
             call.resolve()
+        } catch (_: NoSuchElementException) {
+            call.reject("الملف غير معروف", "UNKNOWN_DOCUMENT")
+        } catch (e: IllegalArgumentException) {
+            if (e.message == "TOO_LARGE") call.reject("الملف أكبر من المسموح", "TOO_LARGE")
+            else call.reject(e.message ?: "تعذّرت الكتابة", "WRITE_FAILED")
         } catch (t: Throwable) {
-            abort(token)
             call.reject(t.message ?: "تعذّرت الكتابة", "WRITE_FAILED")
         }
     }
 
     /**
-     * يغلق الملف ثم يقرؤه من التخزين ويطابق حجمه وبصمته SHA-256 بما أُرسل. النجاح = ملف دائم مطابق، باسمه الظاهر.
+     * يغلق الملف ثم يقرؤه من التخزين ويطابق حجمه وبصمته SHA-256 بما أُرسل.
+     * إن فشل التحقق يُحذف الملف الناقص/التالف فورًا قبل إرجاع `status: "failed"`.
      */
     @PluginMethod
     fun finishDocument(call: PluginCall) {
         val token = call.getString("token") ?: return call.reject("رمز الملف مطلوب")
-        val uri = documents[token] ?: return call.reject("الملف غير معروف", "UNKNOWN_DOCUMENT")
+        val uri = docSessions.uriOf(token) ?: return call.reject("الملف غير معروف", "UNKNOWN_DOCUMENT")
         try {
-            outputs.remove(token)?.apply { flush(); close() }
-            val digest = MessageDigest.getInstance("SHA-256")
-            var size = 0L
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    digest.update(buffer, 0, n)
-                    size += n
-                }
-            } ?: throw java.io.IOException("تعذّر قراءة الملف بعد حفظه")
-            val hex = digest.digest().joinToString("") { "%02x".format(it) }
-            var shown: String? = null
-            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) shown = c.getString(0) }
             val expected = call.getString("sha256")
             val expectedBytes = call.getLong("bytes")
-            val ok = (expected == null || expected == hex) && (expectedBytes == null || expectedBytes == size)
-            documents.remove(token); written.remove(token)
-            call.resolve(JSObject().put("status", if (ok) "saved" else "failed").put("bytes", size).put("sha256", hex).put("name", shown).put("uri", uri.toString()))
+            val verified = docSessions.finish(token, expected, expectedBytes)
+            var shown: String? = null
+            if (verified.ok) {
+                runCatching {
+                    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) shown = c.getString(0)
+                    }
+                }
+            }
+            call.resolve(
+                JSObject()
+                    .put("status", if (verified.ok) "saved" else "failed")
+                    .put("bytes", verified.bytes)
+                    .put("sha256", verified.sha256)
+                    .put("name", shown)
+                    .put("uri", uri.toString()),
+            )
+        } catch (_: NoSuchElementException) {
+            call.reject("الملف غير معروف", "UNKNOWN_DOCUMENT")
         } catch (t: Throwable) {
-            abort(token)
             call.reject(t.message ?: "تعذّر التحقق من الملف", "VERIFY_FAILED")
         }
     }
@@ -147,15 +291,8 @@ class SystemUiPlugin : Plugin() {
     /** يلغي كتابة لم تكتمل ويحذف الملف الناقص، فلا يبقى ملف مقطوع يبدو نسخة. */
     @PluginMethod
     fun abortDocument(call: PluginCall) {
-        abort(call.getString("token") ?: "")
+        docSessions.abort(call.getString("token") ?: "")
         call.resolve()
-    }
-
-    private fun abort(token: String) {
-        runCatching { outputs.remove(token)?.close() }
-        val uri = documents.remove(token) ?: return
-        written.remove(token)
-        runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
     }
 
     /** The sole local preference, shared with native playback UI. Stable is denied in Kotlin. */
@@ -175,14 +312,28 @@ class SystemUiPlugin : Plugin() {
     // رصد الخيط الرئيسي (MainThreadWatch): يعمل مع «إظهار التشخيص» في Debug فقط، من الإقلاع
     override fun load() {
         if (DiagnosticVisibility.visible(context)) MainThreadWatch.start()
-        // Bridge's main WebView owns the OS-drawn scroll indicator. Keep scrolling,
-        // touch input and scroll restoration untouched: hide only that indicator.
         activity?.runOnUiThread {
             bridge?.webView?.let { web ->
                 web.isVerticalScrollBarEnabled = false
                 web.isHorizontalScrollBarEnabled = false
             }
         }
+    }
+
+    override fun handleOnPause() {
+        super.handleOnPause()
+        MainThreadWatch.pause()
+    }
+
+    override fun handleOnResume() {
+        super.handleOnResume()
+        MainThreadWatch.resume()
+    }
+
+    override fun handleOnDestroy() {
+        MainThreadWatch.pause()
+        docSessions.closeAndAbortAll()
+        super.handleOnDestroy()
     }
 
     /** الرسائل الطويلة على الخيط الرئيسي مؤخرًا، لتقرير وقفات القارئ. Debug فقط. */
@@ -198,24 +349,18 @@ class SystemUiPlugin : Plugin() {
 
     /**
      * معرّف أندرويد الثابت لنفس (مفتاح توقيع التطبيق + المستخدم + الجهاز).
-     *
-     * لا يُستعمل كسرّ؛ هو فقط مفتاح الاسترجاع بعد حذف التطبيق. الاعتماد الأول
-     * يبقى يدويًا، والإلغاء الصريح في الخادم لا يُعاد فتحه بهذا المعرّف.
      */
     @PluginMethod
     fun deviceId(call: PluginCall) {
-        val currentActivity = activity ?: return call.reject("no activity")
+        val ctx = context ?: activity ?: return call.reject("no context")
         val identifier = Settings.Secure.getString(
-            currentActivity.contentResolver,
+            ctx.contentResolver,
             Settings.Secure.ANDROID_ID,
         )?.trim()?.lowercase()
         if (identifier.isNullOrBlank()) return call.reject("android id unavailable")
 
-        // Stable وDebug موقّعتان بمفتاح واحد فيعطيهما أندرويد نفس ANDROID_ID، ولكل منهما تخزينه واعتماده. الخادم يحفظ
-        // اعتمادًا واحدًا لكل (جهاز، حساب)، فكانت كل نسخة تُسقط ثقة الأخرى. النسخة الأساسية تبقى على معرّفها، وغيرها
-        // يأخذ معرّفًا مشتقًا من اسم حزمته (ثابتًا بعد إعادة التثبيت)، ومعه المشترك ليُنقل التثبيت القديم مرة واحدة.
         val ret = JSObject()
-        val pkg = currentActivity.packageName
+        val pkg = ctx.packageName
         if (pkg == STABLE_PACKAGE) {
             ret.put("identifier", identifier)
         } else {
@@ -229,9 +374,13 @@ class SystemUiPlugin : Plugin() {
     @PluginMethod
     fun immersive(call: PluginCall) {
         val on = call.getBoolean("on", false) ?: false
-        val activity = activity ?: return call.reject("no activity")
-        activity.runOnUiThread {
-            val window = activity.window
+        val currentActivity = activity ?: return call.reject("no activity")
+        currentActivity.runOnUiThread {
+            if (currentActivity.isFinishing || currentActivity.isDestroyed) {
+                call.reject("activity destroyed")
+                return@runOnUiThread
+            }
+            val window = currentActivity.window
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             if (on) {
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

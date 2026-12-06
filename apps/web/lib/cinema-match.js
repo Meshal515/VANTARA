@@ -64,9 +64,13 @@ export function readTitle(title) {
   // 1) سنة صريحة بين أقواس (2017) أو [2017]
   const parenYears = [...t.matchAll(/[\(\[]\s*((?:19|20)\d{2})\s*[\)\]]/g)].map((m) => Number(m[1])).filter(isSaneYear);
   let year = parenYears.length ? parenYears[parenYears.length - 1] : null;
-  // 2) أو سنة إصدار في نهاية العنوان (أو متبوعة بوسوم العرض مثل مترجم/مدبلج/HD) بعد عنوان غير فارغ
+  // 2) أو سنة إصدار في نهاية العنوان (أو متبوعة بوسوم الموسم/الحلقة/العرض مثل الموسم الاول/مترجم/مدبلج/HD) بعد عنوان غير فارغ
   if (year === null) {
-    const cleanedTail = t.replace(/(?:\s+(?:مترجم|مدبلج|اون\s*لاين|كامل|كاملة|HD|4K|1080p|720p|BluRay|WEB-DL|WEBRip|HDRip|عربي))+$/gi, '').trim();
+    const cleanedTail = t
+      .replace(/(?:\s+(?:مترجم|مدبلج|اون\s*لاين|كامل|كاملة|HD|4K|1080p|720p|BluRay|WEB-DL|WEBRip|HDRip|عربي))+$/gi, '')
+      .replace(/\s+(?:الموسم\s+(?:\d{1,2}|(?:ال|ل)\S+(?:\s+عشر)?)|season\s*\d{1,2}|S\d{1,2}(?:E\d+)?)\s*$/gi, '')
+      .replace(/(?:\s+(?:مترجم|مدبلج|اون\s*لاين|كامل|كاملة|HD|4K|1080p|720p|BluRay|WEB-DL|WEBRip|HDRip|عربي))+$/gi, '')
+      .trim();
     const tail = cleanedTail.match(/^(.+?)\s+((?:19|20)\d{2})\s*$/);
     if (tail && tail[1].trim().length > 0 && isSaneYear(Number(tail[2]))) {
       year = Number(tail[2]);
@@ -98,12 +102,21 @@ const EPISODE_TAIL = /(?:^|\s)(?:الحلقة|حلقة)(?:\s+[^A-Za-z\s]+)*\s*$/
 export function titleScore(wanted, sourceTitle) {
   const stripSeason = (words) => words.filter((w) => !/^s\d{1,2}(e\d+)?$/.test(w));
   const stripYear = (words) => words.filter((w) => !/^(19|20)\d{2}$/.test(w));
+  const cleanedSource = String(sourceTitle ?? '').replace(EPISODE_TAIL, ' ');
   const rawA = stripSeason(latinWords(wanted));
-  const rawB = stripSeason(latinWords(String(sourceTitle ?? '').replace(EPISODE_TAIL, ' ')));
+  const rawB = stripSeason(latinWords(cleanedSource));
+  const hasLatinLettersA = rawA.some((w) => /[a-z]/i.test(w));
+  const arabicA = arabicWords(wanted);
+  const hasArabicLettersA = arabicA.some((w) => /[\u0621-\u064A]/.test(w));
 
   let a;
   let b;
-  if (rawA.length) {
+  // عنوان عربي يحتوي أرقامًا فقط بلا حروف لاتينية (مثل «الفيل الأزرق 2»):
+  // ممنوع تجاهل الكلمات العربية ومطابقة الرقم وحده بوصفه كلمة لاتينية!
+  if (hasArabicLettersA && !hasLatinLettersA) {
+    a = arabicA;
+    b = arabicWords(cleanedSource);
+  } else if (rawA.length) {
     const aNoYear = stripYear(rawA);
     // إذا كان العنوان كله رقم سنة (مثل 1917 أو 1899 أو 2012) نُبقيه ولا نُفرغ المصفوفة
     const yearOnlyTitle = aNoYear.length === 0;
@@ -115,9 +128,8 @@ export function titleScore(wanted, sourceTitle) {
       b = stripYear(rawB);
     }
   } else {
-    // عنوان عربي خالص بلا حروف لاتينية (مثل «الفيل الأزرق»)
-    a = arabicWords(wanted);
-    b = arabicWords(String(sourceTitle ?? '').replace(EPISODE_TAIL, ' '));
+    a = arabicA;
+    b = arabicWords(cleanedSource);
   }
   if (!a.length || !b.length) return 0;
   if (a.join(' ') === b.join(' ')) return 1;
@@ -198,12 +210,16 @@ export function judgeCopy(c, criteria, minScore = 0.85) {
 
 /** سنة مكتوبة في عنوان نسخة مسلسل: سنة الموسم المطلوب، أو ضمن مدة عرضه وليست بداية عملٍ آخر بنفس الاسم. */
 function seriesYearFits(y, { year = null, endYear = null, season = null, seasonYears = {} }, others) {
+  if (year && y === year) return true;
   // سنة الموسم من تواريخ الحلقات؛ تاريخ خارج مدة العرض بيانات خاطئة فيُهمل
   const sy = season != null ? seasonYears[season] : null;
   const sane = sy && (!year || (sy >= year - 1 && sy <= (endYear ?? sy) + 1));
+  // إذا كانت السنة هي سنة بداية عمل آخر بنفس الاسم: لا تُقبل أبدًا عبر تقريب ±1 أو للموسم الأول؛
+  // تُقبل فقط إذا طابقت بالضبط سنة عرض موسم لاحق (season > 1 && y === sy).
+  if (others.includes(y)) {
+    return Boolean(sane && season != null && season > 1 && y === sy);
+  }
   if (sane && Math.abs(y - sy) <= 1) return true;
-  if (year && y === year) return true;
-  if (others.includes(y)) return false;
   if (!year) return true;
   return y >= year - 1 && y <= (endYear ?? new Date().getFullYear()) + 1;
 }

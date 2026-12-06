@@ -30,12 +30,26 @@ export function episodeStill(m, n, art = null, { full = false, width = null, dpr
   const small = !full && pixels > 0 && pixels <= 342 && /^https:\/\/episodes\.metahub\.space\//.test(hd?.mid ?? '')
     ? hd.mid.replace(/\/w\d+\.jpg$/, '/w342.jpg') : null;
   const chain = [...new Set((full ? [hd?.src, hd?.mid, ...low] : [small, hd?.mid, ...low]).filter(Boolean))];
-  if (chain.length) return { src: chain[0], still: true, hd: Boolean(hd && (chain[0] === hd.src || chain[0] === hd.mid || chain[0] === small)), fallbacks: [...new Set(chain.slice(1))] };
-  return { src: (full ? m?.poster ?? m?.posterSmall : m?.posterSmall ?? m?.poster) ?? m?.banner ?? null, still: false, hd: false, fallbacks: [] };
+  if (chain.length) return { src: chain[0], still: true, fallbacks: [...new Set(chain.slice(1))] };
+  return { src: (full ? m?.poster ?? m?.posterSmall : m?.posterSmall ?? m?.poster) ?? m?.banner ?? null, still: false, fallbacks: [] };
 }
 
 const DAY = 86400000;
-const hdCache = new Map();
+const HD_CACHE_MAX = 100;
+const HD_CACHE_TTL_MS = 30 * 60_000;
+const HD_CACHES = new WeakMap();
+const FALLBACK_HD_CACHE = new Map();
+
+function hdCacheFor(fetchImpl) {
+  if (typeof fetchImpl !== 'function') return FALLBACK_HD_CACHE;
+  let map = HD_CACHES.get(fetchImpl);
+  if (!map) {
+    map = new Map();
+    HD_CACHES.set(fetchImpl, map);
+  }
+  return map;
+}
+
 /** «2022-09-13» أو «2022-09-13T07:00:00.000Z» ← ميلي ثانية، أو null. */
 const dayOf = (v) => {
   const t = Date.parse(String(v ?? ''));
@@ -48,10 +62,16 @@ const dayOf = (v) => {
  * والرقمَ وتاريخَ العرض (±3 أيام) كما في ani.zip؛ غير ذلك تبقى لقطة TVDB. لا يرمي.
  * @returns {Promise<Record<string, {src: string, mid: string}>>}
  */
-export async function loadHdStills(art, { fetchImpl = globalThis.fetch, timeoutMs = 6000 } = {}) {
+export async function loadHdStills(art, { fetchImpl = globalThis.fetch, timeoutMs = 6000, now = Date.now() } = {}) {
   const imdb = art?.imdb;
   if (!/^tt\d+$/.test(imdb ?? '') || !art?.episodes) return {};
-  if (!hdCache.has(imdb)) {
+  const cache = hdCacheFor(fetchImpl);
+  let entry = cache.get(imdb);
+  if (entry && entry.at != null && (now - entry.at < 0 || now - entry.at >= HD_CACHE_TTL_MS)) {
+    cache.delete(imdb);
+    entry = null;
+  }
+  if (!entry) {
     const ctrl = new AbortController();
     let timer;
     const expired = new Promise((_, reject) => {
@@ -66,14 +86,29 @@ export async function loadHdStills(art, { fetchImpl = globalThis.fetch, timeoutM
       const videos = (await r.json())?.meta?.videos;
       return Array.isArray(videos) ? videos : [];
     });
-    const pending = Promise.race([request, expired]).catch(() => {
-      // Transient HTTP/body/timeout errors must not suppress HD art for the session.
-      if (hdCache.get(imdb) === pending) hdCache.delete(imdb);
+    const record = { at: null, promise: null };
+    const pending = Promise.race([request, expired]).then((videos) => {
+      // Transient empty responses must not suppress HD art for the rest of the session.
+      if (!videos.length) {
+        if (cache.get(imdb) === record) cache.delete(imdb);
+        return [];
+      }
+      record.at = Date.now();
+      return videos;
+    }).catch(() => {
+      if (cache.get(imdb) === record) cache.delete(imdb);
       return [];
     }).finally(() => clearTimeout(timer));
-    hdCache.set(imdb, pending);
+    record.promise = pending;
+    cache.set(imdb, record);
+    while (cache.size > HD_CACHE_MAX) cache.delete(cache.keys().next().value);
+    entry = record;
+  } else {
+    // LRU touch
+    cache.delete(imdb);
+    cache.set(imdb, entry);
   }
-  const videos = await hdCache.get(imdb);
+  const videos = await entry.promise;
   const out = {};
   for (const [n, e] of Object.entries(art.episodes)) {
     const a = dayOf(e.airDate);
@@ -83,10 +118,10 @@ export async function loadHdStills(art, { fetchImpl = globalThis.fetch, timeoutM
       return b != null && Math.abs(a - b) <= span;
     };
     // الموسم والرقم والتاريخ معًا؛ وإن اختلف الترقيم (Bleach TYBW: TVDB 17 وIMDb غيره) يُقبل
-    // التاريخ وحده بشرط أن تكون حلقة واحدة فقط عُرضت ذلك اليوم (حلقتان معًا = لا تخمين)
+    // التاريخ وحده بشرط أن تكون حلقة واحدة فقط (بموسم ورقم صالحين) عُرضت ذلك اليوم
     let v = videos.find((x) => x?.season === e.season && x?.episode === e.number && near(x, 3 * DAY));
     if (!v) {
-      const same = videos.filter((x) => x?.season > 0 && near(x, DAY / 2));
+      const same = videos.filter((x) => x?.season > 0 && x?.episode > 0 && near(x, DAY / 2));
       if (same.length === 1) v = same[0];
     }
     const mid = typeof v?.thumbnail === 'string' && /^https:\/\/episodes\.metahub\.space\//.test(v.thumbnail) ? v.thumbnail : null;

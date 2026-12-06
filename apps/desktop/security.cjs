@@ -33,9 +33,9 @@ function isPrivateHost(host) {
     if (a === 192 && b === 168) return true;
     if (a === 100 && b >= 64 && b <= 127) return true;
   }
-  // IPv6 ULA (fc00::/7), link-local (fe80::/10), IPv4-mapped (::ffff:)
+  // IPv6 ULA (fc00::/7), link-local (fe80::/10), IPv4-mapped (::ffff:), NAT64 (64:ff9b::)
   if (h.includes(':')) {
-    if (/^(?:fc|fd|fe[89ab]|::ffff:|0*:0*:0*:0*:0*:0*:0*:0*1?$)/i.test(h)) return true;
+    if (/^(?:fc|fd|fe[89ab]|::ffff:|64:ff9b:|0*:0*:0*:0*:0*:0*:0*:0*1?$)/i.test(h)) return true;
   }
   return false;
 }

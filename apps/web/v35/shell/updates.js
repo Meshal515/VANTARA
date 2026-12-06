@@ -261,7 +261,11 @@ export function createUpdates(ctx) {
    * الآن: القائمة تتبع الترتيب بالصلة ما لم تلمسها؛ بعد اللمس أو التمرير يُلحق الجديد في آخرها بلا قفز تحت الإصبع.
    * وأول رسمة تنتظر حتى 600ms كي لا تستقر على مصدر واحد.
    */
+  let activeSearchSeq = 0;
+
   async function runSearch(term, grid, stillWanted) {
+    const seq = ++activeSearchSeq;
+    const alive = () => seq === activeSearchSeq && stillWanted() === term;
     grid.replaceChildren(...skeletonCards(6));
     grid.parentNode?.querySelector('.search-refresh')?.remove();
     const snapshot = createFeedSnapshot({ key: (item) => canonicalRefOf(String(item.id)) });
@@ -275,27 +279,27 @@ export function createUpdates(ctx) {
     const onScroll = () => { if (Math.abs((scroller.scrollTop ?? globalThis.scrollY ?? 0) - y0) > 24) touch(); };
     scroller.addEventListener?.('scroll', onScroll, { passive: true });
     const paint = (items) => {
-      if (stillWanted() !== term) return;
+      if (!alive()) return;
       renderGrid(grid, acceptSearchResults(snapshot, arabicOnly(items), { touched }));
     };
     const started = performance.now();
     let early = null, earlyTimer = 0;
     try {
       const { items } = await browseLive({ query: term }, ({ items: partial }) => {
-        if (stillWanted() !== term || !partial.length) return;
+        if (!alive() || !partial.length) return;
         early = partial;
         const wait = 600 - (performance.now() - started);
         if (wait <= 0) paint(partial);
-        else earlyTimer ||= setTimeout(() => { earlyTimer = 0; if (early) paint(early); }, wait);
-      });
+        else earlyTimer ||= setTimeout(() => { earlyTimer = 0; if (early && alive()) paint(early); }, wait);
+      }, { shouldContinue: alive });
       clearTimeout(earlyTimer);
-      if (stillWanted() !== term) return 0;
+      if (!alive()) return 0;
       if (items.length) paint(items);
       else emptyState(grid, { icon: 'search', title: 'لا نتائج', text: 'جرّب اسمًا آخر، أو الاسم بالإنجليزي.' });
       return items.length;
     } catch {
       clearTimeout(earlyTimer);
-      if (stillWanted() !== term) return 0;
+      if (!alive()) return 0;
       emptyState(grid, {
         icon: 'offline',
         error: true,
