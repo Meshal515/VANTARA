@@ -3718,7 +3718,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
 
     if (on('playback') && !(api && supports('translation'))) {
-      body.append(el('p', 'settings-empty', 'لا خيارات للتشغيل أو الترجمة على هذه المنصة بعد. جودة التشغيل والسيرفر تُختار من المشغّل نفسه.'));
+      body.append(el('p', 'settings-empty', 'جودة التشغيل والمصدر تُختار من المشغّل نفسه.'));
     }
     // الويب وحده: المحتوى لا يمر عبر خادم فانتارا (قرار المالك 20 نوفمبر). جسر المستخدم في حسابه، أو مباشر
     if (on('advanced') && currentPlatform() === 'pwa') {
@@ -5089,7 +5089,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         if (onSettings()) renderSettings();
       })
       .catch(() => {});
-  setTimeout(checkTranslationAccess, 1500);
+  if (supports('translation')) setTimeout(checkTranslationAccess, 1500);
   // ما وصل هذا الجهاز قبل فتح الشاشة: المرسل يرى «وصله» الآن لا عند أول مجلس
   setTimeout(() => {
     majlis.acknowledgeDelivered();
@@ -5283,7 +5283,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const full = await loadWorkOnce(w, {});
       return { ref: String(full.id), ...chapterSpan(full._editions) };
     },
-    translationOpen: () => !translationLocked(),
+    translationOpen: () => supports('translation') && !translationLocked(),
     // «أضف» من بطاقة رفيق: نفس عمليات المكتبة في صفحة العمل (لا نظام موازٍ)
     addManga: async (card, where) => {
       const w = await resolveManga(card);

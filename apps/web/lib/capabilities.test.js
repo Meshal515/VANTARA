@@ -31,6 +31,13 @@ describe('capabilities', () => {
     expect(supportedList({ platform: 'pwa', release })).toEqual(['manga', 'pwaCinema', 'webSources']);
   });
 
+  it('the production manifest disables manga translation on every platform', () => {
+    for (const platform of ['apk', 'desktop', 'pwa']) {
+      expect(supports('translation', { platform })).toBe(false);
+      expect(supports('autoTranslation', { platform })).toBe(false);
+    }
+  });
+
   it('release notes show shared items plus the platform own', () => {
     const notes = releaseNotesFor('pwa', [{ version: '1', items: [{ text: 'a', platforms: ['shared'] }, { text: 'b', platforms: ['apk'] }, { text: 'c', platforms: ['pwa'] }] }, { version: '0', items: [{ text: 'd', platforms: ['apk'] }] }]);
     expect(notes).toEqual([{ version: '1', items: [{ text: 'a', platforms: ['shared'] }, { text: 'c', platforms: ['pwa'] }] }]);

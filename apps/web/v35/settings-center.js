@@ -11,7 +11,7 @@ import { homePreview, previewPicture, workPreview } from './look-previews.js';
 export const CATEGORIES = Object.freeze([
   { id: 'appearance', icon: 'palette', title: 'المظهر والتخصيص', sub: 'البطاقات والألوان وبنية العرض', groups: ['المظهر'] },
   { id: 'accounts', icon: 'switchUser', title: 'الحسابات والخوادم', sub: 'تبديل الحساب واعتماد جوال جديد', groups: ['الحساب'] },
-  { id: 'playback', icon: 'play', title: 'التشغيل والترجمة', sub: 'الترجمة العربية وملفاتها', groups: ['الترجمة', 'ملفات الترجمة على الجوال'] },
+  { id: 'playback', icon: 'play', title: 'التشغيل والقراءة', sub: 'خيارات المشغّل والقارئ', groups: ['الترجمة', 'ملفات الترجمة على الجوال'] },
   { id: 'addons', icon: 'puzzle', title: 'المستودعات والإضافات', sub: 'مصادر المحتوى التي أضفتها', groups: [] },
   { id: 'privacy', icon: 'lock', title: 'الخصوصية والتخزين', sub: 'رمز PIN وما يراه أصدقاؤك والتنبيهات', groups: ['الخصوصية', 'ما يراه أصدقاؤك', 'ما تراه أنت', 'التنبيهات', 'المحتوى'] },
   { id: 'sync', icon: 'refresh', title: 'المزامنة والنسخ الاحتياطي', sub: 'حالة المزامنة والمزامنة الآن', groups: ['حالة المزامنة'] },
