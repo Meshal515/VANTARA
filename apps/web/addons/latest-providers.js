@@ -83,13 +83,23 @@ export function mangaProviders({ engine, sources }) {
       const chapters = typeof engine.chaptersSilent === 'function'
         ? await engine.chaptersSilent(s.id, ref, { fresh: true })
         : await engine.chapters(s.id, ref, { fresh: true });
-      return (chapters ?? []).map((c) => {
+      const raw = (chapters ?? []).map((c) => {
         const rawDate = Number(c?.dateUpload);
         const publishedAt = Number.isFinite(rawDate) && rawDate > 0
           ? Math.trunc(rawDate >= 1e9 && rawDate < 1e11 ? rawDate * 1000 : rawDate)
           : null;
         return { number: chapterNumberOf(c), season: null, ...(publishedAt != null ? { publishedAt } : {}) };
       }).filter((u) => Number.isFinite(u.number) && u.number >= 0); // غير المرقّم (-1) لا ينشئ حدثًا
+      // إضافات Madara العربية ترجع dateUpload = now لكل الفصول عند فشل تحليل «منذ ...»:
+      // إذا تكدّست 4+ فصول في نفس الدقيقة (≤ 60 ثانية) فالتواريخ وهمية فتُسقط بدل عرضها «قبل دقيقة»
+      const dated = raw.filter((u) => typeof u.publishedAt === 'number');
+      if (dated.length >= 4) {
+        const times = dated.map((u) => u.publishedAt);
+        if (Math.max(...times) - Math.min(...times) <= 60_000) {
+          return raw.map(({ number, season }) => ({ number, season }));
+        }
+      }
+      return raw;
     },
   }));
 }

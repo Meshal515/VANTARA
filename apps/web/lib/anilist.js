@@ -33,8 +33,8 @@ export class AnilistBusyError extends Error {
 }
 
 export function createAnilistGate({ fetchImpl = (...a) => globalThis.fetch(...a), now = () => Date.now(), timer = (fn, ms) => setTimeout(fn, ms) } = {}) {
-  // الحد يُعرف من ترويسات AniList نفسه (أول رد خلال ثانية من فتح التطبيق)؛ قبلها لا تقييد، و429 يُحترم دائمًا
-  let limit = Infinity;
+  // سقف محافظ واقعي عند الإقلاع البارد (30/دقيقة في AniList) يُحدَّث فور أول رد من ترويسة x-ratelimit-limit
+  let limit = 30;
   const sent = [];
   let pausedUntil = 0;
   const queue = [];
@@ -56,11 +56,15 @@ export function createAnilistGate({ fetchImpl = (...a) => globalThis.fetch(...a)
   function learn(res) {
     const h = res?.headers;
     if (!h?.get) return;
-    const lim = Number(h.get('x-ratelimit-limit'));
+    const rawLim = h.get('x-ratelimit-limit');
+    const lim = rawLim !== null && rawLim !== '' ? Number(rawLim) : NaN;
     if (Number.isFinite(lim) && lim > 0) limit = lim;
-    const remaining = Number(h.get('x-ratelimit-remaining'));
-    const reset = Number(h.get('x-ratelimit-reset'));
-    const retryAfter = Number(h.get('retry-after'));
+    const rawRem = h.get('x-ratelimit-remaining');
+    const remaining = rawRem !== null && rawRem !== '' ? Number(rawRem) : NaN;
+    const rawReset = h.get('x-ratelimit-reset');
+    const reset = rawReset !== null && rawReset !== '' ? Number(rawReset) : NaN;
+    const rawRetry = h.get('retry-after');
+    const retryAfter = rawRetry !== null && rawRetry !== '' ? Number(rawRetry) : NaN;
     if (res.status === 429) {
       const until = Number.isFinite(retryAfter) && retryAfter > 0 ? now() + retryAfter * 1000 : Number.isFinite(reset) && reset > 0 ? reset * 1000 : now() + WINDOW_MS;
       pausedUntil = Math.max(pausedUntil, until);
@@ -112,20 +116,37 @@ export function createAnilistGate({ fetchImpl = (...a) => globalThis.fetch(...a)
     }
   }
 
-  function enqueue(priority, run) {
+  function enqueue(priority, run, signal) {
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    }
     return new Promise((resolve, reject) => {
-      queue.push({
+      const item = {
         priority,
         at: now(),
         reject,
-        run: () => run().then(resolve, reject),
-      });
+        run: () => {
+          signal?.removeEventListener('abort', onAbort);
+          if (signal?.aborted) {
+            reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+            return;
+          }
+          run().then(resolve, reject);
+        },
+      };
+      const onAbort = () => {
+        const idx = queue.indexOf(item);
+        if (idx !== -1) queue.splice(idx, 1);
+        reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      queue.push(item);
       pump();
     });
   }
 
   async function send(url, init, priority, attempt = 0) {
-    const res = await enqueue(priority, () => fetchImpl(url, init));
+    const res = await enqueue(priority, () => fetchImpl(url, init), init.signal);
     learn(res);
     if (res.status === 429) {
       const wait = pausedUntil - now();
@@ -135,20 +156,51 @@ export function createAnilistGate({ fetchImpl = (...a) => globalThis.fetch(...a)
     return res;
   }
 
+  function awaitWithSignal(promise, callerSignal, onDetach) {
+    if (!callerSignal) return promise;
+    if (callerSignal.aborted) {
+      onDetach();
+      return Promise.reject(callerSignal.reason ?? new DOMException('Aborted', 'AbortError'));
+    }
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        onDetach();
+        reject(callerSignal.reason ?? new DOMException('Aborted', 'AbortError'));
+      };
+      callerSignal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        (v) => { callerSignal.removeEventListener('abort', onAbort); resolve(v); },
+        (e) => { callerSignal.removeEventListener('abort', onAbort); reject(e); },
+      );
+    });
+  }
+
   /** بديل fetch: AniList يمر من البوابة، وغيره كما هو. */
   async function anilistFetch(url, init = {}, { priority = 'background' } = {}) {
     if (!String(url).includes(HOST)) return fetchImpl(url, init);
-    const key = `${priority === 'user' ? 'u' : 'b'}|${typeof init.body === 'string' ? init.body : ''}`;
-    // نفس الطلب في الطريق: نشارك جوابه (نسخة لكل مستدعٍ)
     const copy = (r) => (typeof r?.clone === 'function' ? r.clone() : r);
-    if (init.body && !init.signal && inflight.has(key)) return copy(await inflight.get(key));
-    const p = send(url, init, priority);
-    if (init.body && !init.signal) {
-      inflight.set(key, p);
-      p.finally(() => inflight.delete(key)).catch(() => {});
+    const key = typeof init.body === 'string' && init.body.length > 0 ? init.body : null;
+    if (!key) return send(url, init, priority);
+
+    let entry = inflight.get(key);
+    if (!entry) {
+      const ctrl = new AbortController();
+      const { signal: _callerSig, ...restInit } = init;
+      const promise = send(url, { ...restInit, signal: ctrl.signal }, priority);
+      entry = { promise, ctrl, waiters: 0 };
+      inflight.set(key, entry);
+      promise.finally(() => { if (inflight.get(key) === entry) inflight.delete(key); }).catch(() => {});
     }
-    const res = await p;
-    return init.body && !init.signal ? copy(res) : res;
+    entry.waiters += 1;
+    let detached = false;
+    const detach = () => {
+      if (detached) return;
+      detached = true;
+      entry.waiters -= 1;
+      if (entry.waiters <= 0) entry.ctrl.abort();
+    };
+    const res = await awaitWithSignal(entry.promise, init.signal, detach);
+    return copy(res);
   }
 
   return {

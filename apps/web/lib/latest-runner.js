@@ -128,11 +128,17 @@ export function startLatestRunner({
     }
   };
 
+  let hiddenSince = 0;
   const onVisible = () => {
-    if (visible()) {
-      void pullNow();
-      kick(0);
+    if (!visible()) {
+      hiddenSince = Date.now();
+      return;
     }
+    const awayMs = hiddenSince ? Date.now() - hiddenSince : 0;
+    hiddenSince = 0;
+    void pullNow();
+    kick(0);
+    if (awayMs >= 15 * 60_000) schedule(200);
   };
   doc?.addEventListener?.('visibilitychange', onVisible);
 

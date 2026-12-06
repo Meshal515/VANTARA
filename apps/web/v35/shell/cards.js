@@ -124,7 +124,7 @@ export function createCards(ctx) {
           }) : null;
           // كل غلاف يدخل سباق «أول مقبول يفوز» لحظة وصوله (قاعدة المالك 16 نوفمبر)، لا ينتظر أبطأ الأربعة
           const sources = artSources(work).slice(0, 4).map((c) => ({
-            url: Promise.race([nativeCover(c.url, c.sourceId), new Promise((r) => setTimeout(() => r(null), 2500))]).then((local) => local || c.url),
+            url: nativeCover(c.url, c.sourceId, { timeoutMs: 3500 }).then((local) => local || c.url),
             // القرار بالرابط الأصلي، والملف المحلي كاش يُقرأ بـcachedCover (CV1)
             origin: c.url,
             sid: c.sourceId,
@@ -160,10 +160,22 @@ export function createCards(ctx) {
     img.decoding = fade ? 'async' : 'sync';
     if (fade) img.classList.add('img-fade');
     if (position) img.style.objectPosition = position;
-    // CV1/CV3: فشل الملف المحلي (قلّمه المحرّك) ← الرابط الأصلي، ويُعاد تخزينه لاحقًا. فشل الأصل لا يمحو القرار
-    // (art.failed يعدّه)، وتعرض البطاقة بديلها الآن والفتحة التالية تعيد المحاولة بالغلاف نفسه
+    // CV1/CV3: فشل الملف المحلي (قلّمه المحرّك) ← إعادة الجلب عبر nativeCover ثم الرابط الأصلي.
+    let retriedNative = false;
     img.onerror = () => {
-      if (img.getAttribute('src') !== d.cover && !isLocalArt(d.cover)) { forgetCover(d.cover); img.src = d.cover; return; }
+      if (img.getAttribute('src') !== d.cover && !isLocalArt(d.cover)) {
+        forgetCover(d.cover);
+        const sid = d.sid ?? work?._coverSource ?? work?._work?.editions?.[0]?.sourceId ?? null;
+        if (!retriedNative && sid) {
+          retriedNative = true;
+          void nativeCover(d.cover, sid, { timeoutMs: 4000 }).then((fresh) => {
+            if (img.isConnected) img.src = fresh || d.cover;
+          });
+          return;
+        }
+        img.src = d.cover;
+        return;
+      }
       ctx.art.failed(String(work?.id ?? ''));
       onFail?.();
     };

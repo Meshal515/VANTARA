@@ -270,14 +270,16 @@ export function createWorkPage(ctx) {
         for (const panel of document.querySelectorAll('#detail [data-wt-panel]')) panel.src = img.src;
         for (const g of document.querySelectorAll('#detail [id="detailGlow"]')) {
           g.onload = () => g.classList.add('ready');
-          g.src = art.cover;
+          g.src = cachedCover(art.cover) ?? art.cover;
         }
         if (banner) {
+          const bannerSrc = cachedCover(art.banner || art.cover) ?? (art.banner || art.cover);
+          const fallbackCover = cachedCover(art.cover) ?? art.cover;
           bannerBox?.classList.toggle('mw-ban--art', art.wide);
           bannerBox?.classList.toggle('mw-ban--cover', !art.wide);
           banner.onload = () => { if (live()) banner.classList.add('ready'); };
-          banner.onerror = () => { if (live() && banner.getAttribute('src') !== art.cover) { bannerBox?.classList.replace('mw-ban--art', 'mw-ban--cover'); banner.src = art.cover; } };
-          banner.src = art.banner || art.cover;
+          banner.onerror = () => { if (live() && banner.getAttribute('src') !== fallbackCover) { bannerBox?.classList.replace('mw-ban--art', 'mw-ban--cover'); banner.src = fallbackCover; } };
+          banner.src = bannerSrc;
         }
       };
       // القرار نفسه الذي رسمته البطاقة (lib/art.js): محسوم غالبًا قبل الفتح، فيظهر فورًا بنسبته

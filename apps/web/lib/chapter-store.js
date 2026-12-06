@@ -53,9 +53,10 @@ function db() {
         connection.onversionchange = () => { connection.close(); opening = null; };
         resolve(connection);
       };
-      req.onerror = () => resolve(null);
-      req.onblocked = () => resolve(null);
+      req.onerror = () => { opening = null; resolve(null); };
+      req.onblocked = () => { opening = null; resolve(null); };
     } catch {
+      opening = null;
       resolve(null);
     }
   });
@@ -106,14 +107,18 @@ export async function readWork(id, { sourceTitle = '' } = {}) {
     }
     editions.set(key, { ...edition, ...prior, manga: { ...edition.manga, ...prior.manga }, chapters: [...chapters.values()] });
   }
+  const posMin = (vals) => {
+    const pos = vals.filter((v) => typeof v === 'number' && v > 0);
+    return pos.length ? Math.min(...pos) : 0;
+  };
   return {
     ...caches[caches.length - 1], ...caches[0],
     editions: [...editions.values()],
     localSourceEditions,
     detail: caches.find((c) => c.detail)?.detail ?? null,
-    // An older contributing cache must still trigger the usual refresh.
-    at: Math.min(...caches.map((c) => c.at ?? 0)),
-    discoveredAt: Math.min(...caches.map((c) => c.discoveredAt ?? 0)),
+    // An older contributing cache must still trigger the usual refresh, without missing fields zeroing out valid timestamps.
+    at: posMin(caches.map((c) => c.at)),
+    discoveredAt: posMin(caches.map((c) => c.discoveredAt)),
   };
 }
 

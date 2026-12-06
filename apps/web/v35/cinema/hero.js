@@ -104,7 +104,8 @@ export function createCinemaHero(ctx) {
       else bars[i].style.transform = 'scaleX(1)';
     };
     const next = (step) => {
-      if (!box.isConnected || document.hidden || deps.currentPage() !== 'home' || q('cinemaHome').hidden || q('home')?.classList.contains('layering')) {
+      if (!box.isConnected) return;
+      if (document.hidden || deps.currentPage() !== 'home' || q('cinemaHome').hidden || q('home')?.classList.contains('layering')) {
         // خارج الشاشة أو أثناء تبديل الأقسام (حركة واحدة على الشاشة): لا تقليب في الخلفية، نعيد المحاولة لاحقًا
         ctx.state.hero.tween = progressFill(bars[ctx.state.hero.index], HERO_SECONDS, () => next(step));
         return;

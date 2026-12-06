@@ -897,6 +897,9 @@ export function openSmartReader(deps, ctx) {
       get q() { return q; },
       get closeSheet() { return closeSheet; },
       get activeTimer() { return activeTimer; },
+      get waitRow() { return waitRow; },
+      get waitRowTimer() { return waitRowTimer; },
+      get engine() { return engine; },
       get settleTimer() { return settleTimer; },
       get stallRecorder() { return stallRecorder; },
       get stopNativeLifecycle() { return stopNativeLifecycle; },
@@ -969,6 +972,8 @@ export function openSmartReader(deps, ctx) {
   // start loading the chapter first, then attach optional lifecycle telemetry.
   let exited = false;
   let activeTimer = null;
+  let waitRow = null;
+  let waitRowTimer = null;
   let stopNativeLifecycle = () => {};
   applySettings();
   deps.immersive?.(true);
@@ -981,8 +986,11 @@ export function openSmartReader(deps, ctx) {
   // من زر «اقرأ مع أصدقائك» في صفحة العمل: الفصل المختار يفتح ثم ورقة الدعوة مباشرة
   else void openChapter(ctx.row);
   if (!followRow && ctx.inviteTogether && hub && !tg) {
-    const waitRow = setInterval(() => { if (readerTogetherSection().state.row) { clearInterval(waitRow); if (!tg) openTogetherInvite(); } }, 150);
-    setTimeout(() => clearInterval(waitRow), 15000);
+    waitRow = setInterval(() => {
+      if (exited) { clearInterval(waitRow); return; }
+      if (readerTogetherSection().state.row) { clearInterval(waitRow); clearTimeout(waitRowTimer); if (!tg && !exited) openTogetherInvite(); }
+    }, 150);
+    waitRowTimer = setTimeout(() => clearInterval(waitRow), 15000);
   }
 
   stopNativeLifecycle = listenFollowForeground((e) => {

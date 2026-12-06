@@ -150,6 +150,7 @@ const KEYS = {
   work_views: (row) => `${row.user_id}/${row.series_ref}`,
   public_work_views: (row) => `${row.user_id}/${row.series_ref}`,
   view_privacy: (row) => row.user_id,
+  privacy_state: (row) => row.user_id,
   settings: (row) => row.user_id,
   // المجلس محادثة: رسائل، و«إخفاء لدي»، واسمه وصورته، وآخر ما قرأه كل عضو
   majlis_messages: (row) => row.id,
@@ -1259,6 +1260,74 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
           }
           if (purged) touched.push('work_views');
         }
+        // سحب البيانات التي أصبحت خاصة من مرآة جهاز الصديق دون حذف بيانات صاحب الحساب أبدًا (BE-10)
+        for (const ps of Object.values(mirror.privacy_state ?? {})) {
+          const targetId = ps?.user_id;
+          if (!targetId || targetId === pullUserId) continue;
+          const allOff = Number(ps.private_all ?? 0) !== 0;
+          const allowFav = !allOff && Number(ps.share_favorites ?? 1) !== 0 && Number(ps.share_collections ?? 1) !== 0;
+          const allowLater = !allOff && Number(ps.share_read_later ?? 1) !== 0 && Number(ps.share_collections ?? 1) !== 0;
+          const allowTop = !allOff && Number(ps.share_top ?? 1) !== 0;
+          const allowOtherCol = !allOff && Number(ps.share_collections ?? 1) !== 0;
+          const allowLib = !allOff && Number(ps.share_library ?? 1) !== 0;
+          const allowComp = !allOff && Number(ps.share_completions ?? 1) !== 0 && Number(ps.share_activity ?? 1) !== 0;
+          const allowAct = !allOff && Number(ps.share_activity ?? 1) !== 0;
+          const allowViews = !allOff && Number(ps.show_recent_views ?? 1) !== 0;
+
+          if (!allowFav || !allowLater || !allowTop || !allowOtherCol) {
+            let purged = false;
+            for (const [key, row] of Object.entries(mirror.collections ?? {})) {
+              if (row?.user_id !== targetId) continue;
+              const k = row.kind;
+              const allowed = k === 'favorite' ? allowFav : k === 'read_later' ? allowLater : k === 'top' ? allowTop : allowOtherCol;
+              if (!allowed) { delete mirror.collections[key]; purged = true; }
+            }
+            if (purged) touched.push('collections');
+          }
+          if (!allowLib) {
+            let purged = false;
+            for (const [key, row] of Object.entries(mirror.library ?? {})) {
+              if (row?.user_id !== targetId) continue;
+              delete mirror.library[key];
+              purged = true;
+            }
+            if (purged) touched.push('library');
+          }
+          if (!allowComp) {
+            let purged = false;
+            for (const [key, row] of Object.entries(mirror.completions ?? {})) {
+              if (row?.user_id !== targetId) continue;
+              delete mirror.completions[key];
+              purged = true;
+            }
+            if (purged) touched.push('completions');
+          }
+          if (!allowAct) {
+            let purgedRatings = false;
+            for (const [key, row] of Object.entries(mirror.ratings ?? {})) {
+              if (row?.user_id !== targetId) continue;
+              delete mirror.ratings[key];
+              purgedRatings = true;
+            }
+            if (purgedRatings) touched.push('ratings');
+            let purgedAct = false;
+            for (const [key, row] of Object.entries(mirror.activity ?? {})) {
+              if (row?.actor_id !== targetId) continue;
+              delete mirror.activity[key];
+              purgedAct = true;
+            }
+            if (purgedAct) touched.push('activity');
+          }
+          if (!allowViews) {
+            let purged = false;
+            for (const [key, row] of Object.entries(mirror.work_views ?? {})) {
+              if (row?.user_id !== targetId) continue;
+              delete mirror.work_views[key];
+              purged = true;
+            }
+            if (purged) touched.push('work_views');
+          }
+        }
 
         const nextCursor = Number(payload.cursor ?? cursor) || cursor;
         // جولة بلا صفوف لا تُعيد حفظ المرآة كاملة (SY1: ثلاث كتابات كاملة على الخيط الرئيسي كل 60 ث وبعد كل إرسال).
@@ -1409,20 +1478,25 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!localMode || !dataOwner || !user?.userId || queue.length === 0) return Promise.resolve(true);
     if (localCommit) return localCommit;
     localCommit = (async () => {
-      // ما له إسقاط محلي فقط يُطوى؛ غيره يبقى في الطابور كما هو، فلا تخرج عملية لم تُطبَّق
+      // ما له إسقاط محلي يُطوى في المرآة، والعمليات السحابية المؤقتة البحتة فقط تُصرف في الوضع المحلي؛
+      // أما أي عملية أخرى غير مسقطة فتبقى محفوظة في الطابور دون حذف بيانات المستخدم.
+      const EPHEMERAL_CLOUD_ONLY = new Set(['presence.ping', 'presence.clear', 'majlis.read']);
       const folding = queue.filter((op) => PROJECTIONS[op.kind]);
-      const ids = new Set(folding.map((op) => op.opId));
+      const processedIds = new Set(
+        queue.filter((op) => PROJECTIONS[op.kind] || EPHEMERAL_CLOUD_ONLY.has(op.kind)).map((op) => op.opId),
+      );
+      if (!processedIds.size) return true;
       const generation = sessionGeneration;
       const next = JSON.parse(JSON.stringify(mirror));
-      const changes = projectQueue(folding, next, user.userId);
+      const changes = folding.length ? projectQueue(folding, next, user.userId) : {};
       for (const [table, rowsByKey] of Object.entries(changes)) next[table] = { ...(next[table] ?? {}), ...rowsByKey };
       const saved = await storeCopy('snapshot', { mirror: next, cursor, auditedAt: null }).catch(() => false);
       if (!saved || disposed || generation !== sessionGeneration) return false;
       mirror = next;
-      queue = queue.filter((op) => !ids.has(op.opId));
+      queue = queue.filter((op) => !processedIds.has(op.opId));
       pruneAttempts();
       persistQueue(true);
-      emit(Object.keys(changes));
+      if (Object.keys(changes).length) emit(Object.keys(changes));
       return true;
     })().finally(() => { localCommit = null; });
     return localCommit;
@@ -2092,12 +2166,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     };
     token = 'local-session';
     syncNativeAccountScope();
+    const existingProfile = mirror.profiles?.[user.userId] ?? {};
     mirror.profiles = {
       ...(mirror.profiles ?? {}),
       [user.userId]: {
+        ...existingProfile,
         user_id: user.userId,
-        display_name: user.displayName,
-        avatar_key: user.avatarKey,
+        display_name: existingProfile.display_name || user.displayName,
+        avatar_key: existingProfile.avatar_key ?? user.avatarKey,
       },
     };
     mirror.accounts = {

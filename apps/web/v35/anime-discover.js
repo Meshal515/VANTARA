@@ -318,6 +318,7 @@ export function createAnimeDiscover(deps) {
     state.loading = true;
     const token = state.token;
     const page = state.page + 1;
+    let failed = false;
     try {
       const { items, hasNext } = await discoverAnime({ ...state.filters, search: state.query, page });
       if (token !== state.token) return;
@@ -330,12 +331,13 @@ export function createAnimeDiscover(deps) {
       if (page === 1 && !items.length) v.grid.replaceChildren(el('p', 'an-note', state.query ? 'لا نتائج — جرّب اسمًا آخر أو بالإنجليزي، أو خفّف الفلاتر.' : 'لا أعمال بهذه الفلاتر — خفّف بعضها.'));
       v.count.textContent = page === 1 && items.length ? (state.query ? `نتائج «${state.query}»` : 'نتائج الفلاتر') : v.count.textContent;
     } catch (error) {
+      failed = true;
       if (token === state.token && page === 1) v.grid.replaceChildren(el('p', 'an-note', anilistFailureText(error, 'البحث')));
     } finally {
       if (token === state.token) state.loading = false;
     }
-    // آخر الشبكة ما زال ظاهرًا: الصفحة التالية فورًا
-    if (token === state.token && state.hasNext && nearBottom(v.more)) void loadPage();
+    // آخر الشبكة ما زال ظاهرًا: الصفحة التالية فورًا فقط إن لم يفشل الطلب (منع دوامة 429)
+    if (!failed && token === state.token && state.hasNext && nearBottom(v.more)) void loadPage();
   }
 
   /** الفلاتر المفعّلة سطرًا من شرائح تُزال بلمسة، ونقطة على زر القمع. */
@@ -560,6 +562,7 @@ export function createAnimeDiscover(deps) {
     c.loading = true;
     const token = c.token;
     const page = c.page + 1;
+    let failed = false;
     try {
       const filters = { ...c.spec.filters, sort: c.sort, formats: c.format ? [c.format] : [] };
       const { items, hasNext } = await discoverAnime({ ...filters, page });
@@ -573,11 +576,12 @@ export function createAnimeDiscover(deps) {
       stripIn(cards.slice(0, 9));
       if (page === 1 && !items.length) c.grid.replaceChildren(el('p', 'an-note', 'لا أعمال هنا بعد.'));
     } catch (error) {
+      failed = true;
       if (token === c.token && page === 1) c.grid.replaceChildren(el('p', 'an-note', anilistFailureText(error)));
     } finally {
       if (token === c.token) c.loading = false;
     }
-    if (token === c.token && state.collection === c && c.hasNext && nearBottom(c.more)) void loadCollection();
+    if (!failed && token === c.token && state.collection === c && c.hasNext && nearBottom(c.more)) void loadCollection();
   }
 
   // ───────────── مشترك ─────────────

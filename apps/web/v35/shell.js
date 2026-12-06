@@ -899,7 +899,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
         const failed = full._failedSources ?? [];
         // مصدر يطلب تحققًا بيد إنسان (صفحة تحقق بقيت بعد المتصفح المخفي): زر يفتح صفحة التحقق ثم يعيد الجلب،
         // كما في الـAPK. «أعد المحاولة» وحدها لا تفيد: الموقع سيرد بالصفحة نفسها
-        const blocked = failed.some((f) => /تحقق|Cloudflare/i.test(String(f.reason ?? ''))) ? sourceVerification.list().map((x) => x.host) : [];
+        const allBlocked = failed.some((f) => /تحقق|Cloudflare/i.test(String(f.reason ?? ''))) ? sourceVerification.list() : [];
+        const failedIds = new Set(failed.map((f) => String(f.sourceId ?? '').toLowerCase()).filter(Boolean));
+        const failedLabels = failed.map((f) => String(f.label ?? '').toLowerCase()).filter(Boolean);
+        const matched = allBlocked.filter((x) => {
+          const h = String(x.host ?? '').toLowerCase();
+          const s = String(x.sourceId ?? '').toLowerCase();
+          return (s && failedIds.has(s)) || (h && (failedLabels.some((l) => l.includes(h) || h.includes(l)) || [...failedIds].some((id) => id.includes(h))));
+        });
+        const blocked = (matched.length ? matched : allBlocked).map((x) => x.host);
         emptyState(q('chapterPanel'), {
           icon: 'offline',
           error: true,
@@ -2103,7 +2111,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const base = withUpdateSources(workFromRef(g.work,g.title,g.cover),g);
     // غلاف الحدث مرشّحٌ دائمًا بعد غلاف العمل: غلافٌ محفوظ قديم لا يُسقط البطاقة إلى حرف
     if (g.cover && base.bannerImage !== g.cover && !coverCandidates(base).some((c) => c.url === g.cover)) base.bannerImage = g.cover;
-    return { ...base, _latestChapter: { chapterNumber: g.high }, _updateAt: g.at, _updatePublishedAt: g.publishedAt, _newCount: g.events?.length ?? 1 };
+    return { ...base, _coverSource: g.coverSource ?? base._coverSource ?? null, _latestChapter: { chapterNumber: g.high }, _updateAt: g.at, _updatePublishedAt: g.publishedAt, _newCount: g.events?.length ?? 1 };
   }
   // ‹2› shell/updates.js: declarations that were here moved with the section above
   /** شريط الرئيسية: آخر التحديثات من مصدر الحقيقة الموحّد (SQLite / محرك VANTARA 600). */
@@ -3731,65 +3739,106 @@ export function mountV35(deps, { page = 'home' } = {}) {
       body.append(card);
     }
     const privacy = mySettings();
+    const allPrivate = privacy.privateAll === true;
     if (on('privacy') && !sync.localMode) group(
       'ما يراه أصدقاؤك',
       [
-        toggle('activity', 'إحصائيات المتابعة', 'مدتك وتقدّمك في صفحة العمل', privacy.shareInsights === true, (on) => {
-          setMySettings({ shareInsights: on });
-          renderSettings();
-        }),
-        ...(privacy.shareInsights === true ? [
-          toggle('clock', 'إظهار مدة المتابعة', null, privacy.shareInsightTime !== false, (on) => {
-            setMySettings({ shareInsightTime: on }); renderSettings();
+        toggle(
+          'lock',
+          'الخصوصية الشاملة',
+          allPrivate
+            ? 'كل نشاطك وقوائمك ومكتبتك وإحصائياتك مخفية عن الأصدقاء؛ خياراتك السابقة محفوظة وتعود عند إيقافه'
+            : 'إخفاء كل نشاطك وقوائمك ومكتبتك عن الأصدقاء بزر واحد مع حفظ اختياراتك السابقة',
+          allPrivate,
+          (on) => {
+            setMySettings({ privateAll: on });
+            renderSettings();
+          },
+        ),
+        ...(!allPrivate ? [
+          toggle('heart', 'إظهار المفضلة', privacy.shareFavorites === false ? 'مفضلتك لك وحدك' : 'تظهر في ملفّك عند أصدقائك', privacy.shareFavorites !== false, (on) => {
+            setMySettings({ shareFavorites: on });
+            renderSettings();
           }),
-          toggle('check', 'إظهار التقدم', 'الفصول والحلقات المكتملة', privacy.shareInsightProgress !== false, (on) => {
-            setMySettings({ shareInsightProgress: on }); renderSettings();
+          toggle('clock', 'إظهار القراءة والمشاهدة لاحقًا', privacy.shareReadLater === false ? 'قائمة لاحقًا لك وحدك' : 'تظهر في ملفّك عند أصدقائك', privacy.shareReadLater !== false, (on) => {
+            setMySettings({ shareReadLater: on });
+            renderSettings();
           }),
+          toggle('library', 'إظهار المكتبة', privacy.shareLibrary === false ? 'مكتبتك لك وحدك' : 'الأعمال التي تتابعها تظهر في ملفّك', privacy.shareLibrary !== false, (on) => {
+            setMySettings({ shareLibrary: on });
+            renderSettings();
+          }),
+          toggle('layers', 'إظهار المجموعات الشخصية', privacy.shareCollections === false ? 'مجموعاتك لك وحدك' : 'المجموعات الشخصية تظهر للأصدقاء', privacy.shareCollections !== false, (on) => {
+            setMySettings({ shareCollections: on });
+            renderSettings();
+          }),
+          toggle('star', 'إظهار أفضل 5', privacy.shareTop === false ? 'قائمة أفضل 5 لك وحدك' : 'تظهر في أعلى ملفّك عند أصدقائك', privacy.shareTop !== false, (on) => {
+            setMySettings({ shareTop: on });
+            renderSettings();
+          }),
+          toggle('activity', 'إظهار نشاطي وتقييماتي', privacy.shareActivity === false ? 'نشاطك وتقييماتك لك وحدك' : 'نشاطك وتقييماتك تظهر للأصدقاء', privacy.shareActivity !== false, (on) => {
+            setMySettings({ shareActivity: on });
+            renderSettings();
+          }),
+          toggle('activity', 'إحصائيات المتابعة', 'مدتك وتقدّمك في صفحة العمل', privacy.shareInsights === true, (on) => {
+            setMySettings({ shareInsights: on });
+            renderSettings();
+          }),
+          ...(privacy.shareInsights === true ? [
+            toggle('clock', 'إظهار مدة المتابعة', null, privacy.shareInsightTime !== false, (on) => {
+              setMySettings({ shareInsightTime: on }); renderSettings();
+            }),
+            toggle('check', 'إظهار التقدم', 'الفصول والحلقات المكتملة', privacy.shareInsightProgress !== false, (on) => {
+              setMySettings({ shareInsightProgress: on }); renderSettings();
+            }),
+          ] : []),
+          toggle(
+            'eye',
+            'عرض ماذا أشاهد الآن',
+            privacy.shareCurrent === false
+              ? `يشوفون «يقرأ» أو «يشاهد» بدون العمل${privacy.showRecentViews === false ? '' : '، وآخر مشاهداتك توصلهم بعد ساعة'}`
+              : 'العمل اللي تقرأه أو تشاهده الحين',
+            privacy.shareCurrent !== false,
+            (on) => {
+              setMySettings({ shareCurrent: on });
+              renderSettings();
+            },
+          ),
+          toggle(
+            'clock',
+            'إظهار آخر المشاهدات في ملفي',
+            privacy.showRecentViews === false
+              ? 'سجلّك لك وحدك؛ يُسحب من أجهزة الأصدقاء بعد مزامنتها'
+              : 'تظهر في ملفّك عند أصدقائك',
+            privacy.showRecentViews !== false,
+            async (on) => {
+              try {
+                if (!(await sync.privacyCapability()).recentViewsRevocable) throw new Error('privacy_not_ready');
+                setMySettings({ showRecentViews: on });
+                renderSettings();
+              } catch {
+                toast('حماية السجل تنتظر تحديث الخادم؛ حاول بعد قليل');
+                renderSettings();
+              }
+            },
+          ),
+          toggle(
+            'check',
+            'إظهار إنهاء الفصول والحلقات',
+            privacy.shareCompletions === false ? 'ما يوصلهم «خلّص الفصل»، وتقدّمك محفوظ لك' : '«خلّص الفصل 72» و«أنهى الحلقة 8»',
+            privacy.shareCompletions !== false,
+            (on) => {
+              setMySettings({ shareCompletions: on });
+              renderSettings();
+            },
+          ),
         ] : []),
-        toggle(
-          'eye',
-          'عرض ماذا أشاهد الآن',
-          privacy.shareCurrent === false
-            ? `يشوفون «يقرأ» أو «يشاهد» بدون العمل${privacy.showRecentViews === false ? '' : '، وآخر مشاهداتك توصلهم بعد ساعة'}`
-            : 'العمل اللي تقرأه أو تشاهده الحين',
-          privacy.shareCurrent !== false,
-          (on) => {
-            setMySettings({ shareCurrent: on });
-            renderSettings();
-          },
-        ),
-        toggle(
-          'clock',
-          'إظهار آخر المشاهدات في ملفي',
-          privacy.showRecentViews === false
-            ? 'سجلّك لك وحدك؛ يُسحب من أجهزة الأصدقاء بعد مزامنتها'
-            : 'تظهر في ملفّك عند أصدقائك',
-          privacy.showRecentViews !== false,
-          async (on) => {
-            try {
-              if (!(await sync.privacyCapability()).recentViewsRevocable) throw new Error('privacy_not_ready');
-              setMySettings({ showRecentViews: on });
-              renderSettings();
-            } catch {
-              toast('حماية السجل تنتظر تحديث الخادم؛ حاول بعد قليل');
-              renderSettings();
-            }
-          },
-        ),
-        toggle(
-          'check',
-          'إظهار إنهاء الفصول والحلقات',
-          privacy.shareCompletions === false ? 'ما يوصلهم «خلّص الفصل»، وتقدّمك محفوظ لك' : '«خلّص الفصل 72» و«أنهى الحلقة 8»',
-          privacy.shareCompletions !== false,
-          (on) => {
-            setMySettings({ shareCompletions: on });
-            renderSettings();
-          },
-        ),
       ],
-      { note: privacy.showRecentViews === false
-        ? 'آخر المشاهدات مخفية عن الأصدقاء؛ العمل الحالي ونشاط الإنهاء لهما خياران مستقلان.'
-        : 'لو أخفيت العمل، عندك ساعة تحذفه من «آخر المشاهدات» قبل ما يوصلهم.' },
+      { note: allPrivate
+        ? 'الخصوصية الشاملة مفعّلة: لا يرسل الخادم بياناتك الخاصة للأصدقاء وتُسحب من أجهزتهم عند مزامنتها، بينما يبقى تقدمك ومزامنتك بين أجهزتك كما هي.'
+        : privacy.showRecentViews === false
+          ? 'آخر المشاهدات مخفية عن الأصدقاء؛ وكل خيار خصوصية يُطبّق من الخادم ويُسحب من أجهزة الأصدقاء عند مزامنتها.'
+          : 'لو أخفيت العمل، عندك ساعة تحذفه من «آخر المشاهدات» قبل ما يوصلهم.' },
     );
     if (on('privacy') && !sync.localMode) group('ما تراه أنت', [
       row('activity', 'نشاط أصدقائك في القراءة', 'في «آخر ما صار». يخصّك وحدك', {

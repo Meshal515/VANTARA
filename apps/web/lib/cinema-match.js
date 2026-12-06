@@ -24,11 +24,29 @@ const fold = (s) =>
     .replace(/&/g, ' and ')
     .replace(/['’`]/g, '');
 
-const latinWords = (s) =>
-  fold(s)
-    .replace(/[^a-z0-9]+/g, ' ')
-    .split(' ')
-    .filter((w) => w && !NOISE.has(w));
+const ARABIC_NOISE = new Set([
+  'فيلم', 'فلم', 'مسلسل', 'انمي', 'مترجم', 'مترجمه', 'مدبلج', 'مدبلجه', 'كامل', 'كامله',
+  'اون', 'لاين', 'اونلاين', 'مشاهده', 'تحميل', 'بجوده', 'عاليه', 'الموسم', 'الحلقه', 'حلقه',
+]);
+
+const latinWords = (s) => {
+  const raw = fold(s).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
+  const filtered = raw.filter((w) => !NOISE.has(w));
+  return filtered.length ? filtered : raw;
+};
+
+const arabicWords = (s) => {
+  const norm = String(s ?? '')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[^\u0621-\u064A0-9]+/g, ' ')
+    .trim();
+  const raw = norm.split(/\s+/).filter(Boolean);
+  const filtered = raw.filter((w) => !ARABIC_NOISE.has(w) && !/^(19|20)\d{2}$/.test(w));
+  return filtered.length ? filtered : raw;
+};
 
 /** {season, year, kind} من عنوان المصدر. */
 export function readTitle(title) {
@@ -41,11 +59,23 @@ export function readTitle(title) {
     const after = t.match(/الموسم\s+((?:ال|ل)\S+(?:\s+عشر)?)/);
     if (after) season = ORDINALS[after[1]] ?? ORDINALS[`ا${after[1]}`] ?? null;
   }
-  const y = t.match(/(?:^|\D)((?:19|20)\d{2})(?!\d)/);
+  const maxYear = new Date().getFullYear() + 2;
+  const isSaneYear = (y) => Number.isFinite(y) && y >= 1900 && y <= maxYear;
+  // 1) سنة صريحة بين أقواس (2017) أو [2017]
+  const parenYears = [...t.matchAll(/[\(\[]\s*((?:19|20)\d{2})\s*[\)\]]/g)].map((m) => Number(m[1])).filter(isSaneYear);
+  let year = parenYears.length ? parenYears[parenYears.length - 1] : null;
+  // 2) أو سنة إصدار في نهاية العنوان (أو متبوعة بوسوم العرض مثل مترجم/مدبلج/HD) بعد عنوان غير فارغ
+  if (year === null) {
+    const cleanedTail = t.replace(/(?:\s+(?:مترجم|مدبلج|اون\s*لاين|كامل|كاملة|HD|4K|1080p|720p|BluRay|WEB-DL|WEBRip|HDRip|عربي))+$/gi, '').trim();
+    const tail = cleanedTail.match(/^(.+?)\s+((?:19|20)\d{2})\s*$/);
+    if (tail && tail[1].trim().length > 0 && isSaneYear(Number(tail[2]))) {
+      year = Number(tail[2]);
+    }
+  }
   // «سلسلة أفلام X كاملة» صفحة تجميع لا عمل واحد
-  if (/سلسلة\s+افلام|\bcollection\b/i.test(t)) return { season: null, year: y ? Number(y[1]) : null, kind: 'collection' };
+  if (/سلسلة\s+افلام|\bcollection\b/i.test(t)) return { season: null, year, kind: 'collection' };
   const kind = /(^|\s)فيلم(\s|$)/.test(t) ? 'movie' : /(^|\s)(مسلسل|الموسم|الحلقة)(\s|$)/.test(t) || season ? 'series' : null;
-  return { season, year: y ? Number(y[1]) : null, kind };
+  return { season, year, kind };
 }
 
 /**
@@ -64,11 +94,31 @@ export function copyKind(c) {
 /** ذيل الحلقة في عنوان المصدر («الحلقة الاولى 1»، «الحلقة 14 الرابعة عشر»): لا يدخل في الاسم. */
 const EPISODE_TAIL = /(?:^|\s)(?:الحلقة|حلقة)(?:\s+[^A-Za-z\s]+)*\s*$/;
 
-/** 0..1: تطابق الكلمات اللاتينية (بلا السنة ولا رقم الموسم ولا رقم الحلقة). */
+/** 0..1: تطابق الكلمات اللاتينية (أو العربية عند غياب اللاتينية) بلا السنة الزائدة ولا رقم الموسم ولا الحلقة. */
 export function titleScore(wanted, sourceTitle) {
-  const strip = (words) => words.filter((w) => !/^(19|20)\d{2}$/.test(w) && !/^s\d{1,2}(e\d+)?$/.test(w));
-  const a = strip(latinWords(wanted));
-  const b = strip(latinWords(String(sourceTitle ?? '').replace(EPISODE_TAIL, ' ')));
+  const stripSeason = (words) => words.filter((w) => !/^s\d{1,2}(e\d+)?$/.test(w));
+  const stripYear = (words) => words.filter((w) => !/^(19|20)\d{2}$/.test(w));
+  const rawA = stripSeason(latinWords(wanted));
+  const rawB = stripSeason(latinWords(String(sourceTitle ?? '').replace(EPISODE_TAIL, ' ')));
+
+  let a;
+  let b;
+  if (rawA.length) {
+    const aNoYear = stripYear(rawA);
+    // إذا كان العنوان كله رقم سنة (مثل 1917 أو 1899 أو 2012) نُبقيه ولا نُفرغ المصفوفة
+    const yearOnlyTitle = aNoYear.length === 0;
+    a = yearOnlyTitle ? rawA : aNoYear;
+    if (yearOnlyTitle) {
+      // نبقي السنة الأولى المطابقة للعنوان فقط ونسقط سنة الإصدار اللاحقة إن تكررت سنتان (مثل «1917 2019»)
+      b = rawB.length > 1 && rawB.every((w) => /^(19|20)\d{2}$/.test(w)) ? [rawB[0]] : rawB;
+    } else {
+      b = stripYear(rawB);
+    }
+  } else {
+    // عنوان عربي خالص بلا حروف لاتينية (مثل «الفيل الأزرق»)
+    a = arabicWords(wanted);
+    b = arabicWords(String(sourceTitle ?? '').replace(EPISODE_TAIL, ' '));
+  }
   if (!a.length || !b.length) return 0;
   if (a.join(' ') === b.join(' ')) return 1;
   const sb = new Set(b);

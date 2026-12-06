@@ -609,7 +609,14 @@ async function handleMedia(request, env, cors, fetchImpl) {
   if (referer && /^https?:\/\//.test(referer)) headers.set("referer", referer);
   try {
     const { response, finalUrl } = await upstream(target, { method: "GET", headers, range: request.headers.get("range") }, ANY_PUBLIC_HOST, fetchImpl);
-    if (NOT_MEDIA.test(response.headers.get("content-type") ?? "") && !isPlaylist(response.headers.get("content-type"), finalUrl.toString())) {
+    const rawType = (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+    const isHtmlOrScript = rawType === "text/html" || rawType === "application/xhtml+xml" || rawType === "image/svg+xml" || rawType === "application/xml" || rawType === "text/xml" || rawType === "text/javascript" || rawType === "application/javascript" || rawType === "application/x-javascript";
+    if (isHtmlOrScript) {
+      return json(415, { error: "not_media", status: response.status }, cors);
+    }
+    const playlist = isPlaylist(response.headers.get("content-type"), finalUrl.toString());
+    const allowedMedia = playlist || /^image\/(jpeg|jpg|png|webp|gif|avif|bmp|x-icon)$/.test(rawType) || rawType.startsWith("video/") || rawType.startsWith("audio/") || rawType === "application/octet-stream" || rawType === "binary/octet-stream" || rawType === "text/vtt" || rawType === "application/x-subrip" || rawType === "" && !NOT_MEDIA.test(response.headers.get("content-type") ?? "");
+    if (!allowedMedia) {
       return json(415, { error: "not_media", status: response.status }, cors);
     }
     const out = new Headers(cors);
@@ -617,8 +624,17 @@ async function handleMedia(request, env, cors, fetchImpl) {
       const value = response.headers.get(name);
       if (value) out.set(name, value);
     }
-    if (isPlaylist(response.headers.get("content-type"), finalUrl.toString()) && response.ok) {
+    out.set("x-content-type-options", "nosniff");
+    out.set("content-security-policy", "sandbox");
+    if (playlist && response.ok) {
+      const MAX_PLAYLIST_BYTES = 2 * 1024 * 1024;
+      const declaredLen = Number(response.headers.get("content-length") ?? "0");
+      if (declaredLen > MAX_PLAYLIST_BYTES) return json(413, { error: "playlist_too_large" }, cors);
       const text = await response.text();
+      if (text.length > MAX_PLAYLIST_BYTES) return json(413, { error: "playlist_too_large" }, cors);
+      if (rawType === "text/plain" && !text.trimStart().startsWith("#EXTM3U")) {
+        return json(415, { error: "not_media", status: response.status }, cors);
+      }
       const self = new URL(request.url);
       const wrap = (absolute) => {
         const next = new URL("/v1/media", self.origin);
@@ -642,7 +658,10 @@ async function handleMedia(request, env, cors, fetchImpl) {
     return json(502, { error: "upstream_error" }, cors);
   }
 }
-async function handleHosts(request, cors, fetchImpl) {
+async function handleHosts(request, env, cors, fetchImpl) {
+  const user = await bearerUser(request, env);
+  if (!user) return json(401, { error: "unauthorized" }, cors);
+  if (overLimit(`hosts:${user}`)) return json(429, { error: "rate_limited" }, cors);
   const asked = (new URL(request.url).searchParams.get("h") ?? "").split(",").map((h) => h.trim()).filter(Boolean).slice(0, 12);
   const results = await Promise.all(
     asked.map(async (host) => {
@@ -669,7 +688,7 @@ function createHandler(fetchImpl = fetch) {
     if (pathname === "/v1/fetch" && request.method === "POST") return handleFetch(request, env, cors, fetchImpl);
     if (pathname === "/v1/grant" && request.method === "POST") return handleGrant(request, env, cors);
     if (pathname === "/v1/media" && request.method === "GET") return handleMedia(request, env, cors, fetchImpl);
-    if (pathname === "/health/hosts" && request.method === "GET") return handleHosts(request, cors, fetchImpl);
+    if (pathname === "/health/hosts" && request.method === "GET") return handleHosts(request, env, cors, fetchImpl);
     if (pathname === "/health") return json(200, { ok: true, hosts: ALLOW.hosts.length, bridge: bridgeMode(env) }, cors);
     return json(404, { error: "not_found" }, cors);
   };

@@ -128,8 +128,9 @@ export function mountMangaSourceSections(host, {
 
   function hasPendingVerification(src, feed) {
     const hosts = [feed?.verificationHost, src?.host].filter(Boolean).map((h) => String(h).toLowerCase());
-    if (!hosts.length || !sourceVerification?.pending) return false;
-    const pending = sourceVerification.pending() ?? [];
+    const listFn = sourceVerification?.list ?? sourceVerification?.pending;
+    if (!hosts.length || typeof listFn !== 'function') return false;
+    const pending = listFn.call(sourceVerification) ?? [];
     return pending.some((p) => hosts.includes(String(p?.host ?? '').toLowerCase()));
   }
 

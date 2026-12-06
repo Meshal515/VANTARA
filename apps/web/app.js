@@ -111,7 +111,10 @@ const root = $('#root');
 runMigrations();
 const config = endpoints();
 // نسخة الاختبار تنتقل إلى معرّف جهازها الخاص قبل أي طلب (session-store.js: siblingSafeDeviceId)
-void siblingSafeDeviceId(localStorage.getItem('vantara.device.id')).catch(() => {});
+await Promise.race([
+  siblingSafeDeviceId(localStorage.getItem('vantara.device.id')).catch(() => {}),
+  new Promise((r) => setTimeout(r, 1500)),
+]);
 
 const initialResidency = getResidency();
 const initialServer = initialResidency.serverId ? getSavedServer(initialResidency.serverId) : null;

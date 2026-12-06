@@ -120,7 +120,8 @@ export function createSubtitleSession({
         track.mode === "showing" &&
         ["subtitles", "captions"].includes(track.kind),
     );
-    if (native && !adjustments.capabilities().size)
+    const caps = adjustments.capabilities();
+    if (native && !Object.values(caps ?? {}).some(Boolean))
       adjustments.bind(native, { timing: false });
     else adjustments.refresh();
     change();

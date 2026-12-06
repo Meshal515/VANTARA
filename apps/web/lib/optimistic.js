@@ -150,6 +150,36 @@ export const PROJECTIONS = {
     const key = `${userId}/${p.seriesRef}`;
     return [{ table: 'ratings', key, row: { ...(get('ratings', key) ?? {}), user_id: userId, series_ref: p.seriesRef, score: p.score, updated_at: now() } }];
   },
+  'usage.add': (op, get, userId) => {
+    const p = op.payload ?? {};
+    const ms = Math.max(0, Number(p.activeMs ?? p.ms ?? 0));
+    if (!ms) return [];
+    const day = typeof p.day === 'string' && p.day ? p.day : new Date(op.at ?? now()).toISOString().slice(0, 10);
+    const dKey = `${userId}/${day}`;
+    const prevD = get('usage_daily', dKey);
+    const out = [{ table: 'usage_daily', key: dKey, row: { user_id: userId, day, active_ms: Number(prevD?.active_ms ?? 0) + ms } }];
+    if (typeof p.section === 'string' && p.section) {
+      const sKey = `${userId}/${day}/${p.section}`;
+      const prevS = get('usage_sections', sKey);
+      out.push({ table: 'usage_sections', key: sKey, row: { user_id: userId, day, section: p.section, active_ms: Number(prevS?.active_ms ?? 0) + ms } });
+    }
+    return out;
+  },
+  'usage.watch': (op, get, userId) => PROJECTIONS['usage.add'](op, get, userId),
+  'usage.work': (op, get, userId) => PROJECTIONS['usage.add'](op, get, userId),
+  'chapter.complete': (op, get, userId) => {
+    const p = op.payload ?? {};
+    const chKey = p.chapterKey ?? p.chapterRef ?? (p.seriesRef != null && p.number != null ? `${p.seriesRef}:${p.number}` : null);
+    if (!chKey || !p.seriesRef) return [];
+    const t = p.at ?? op.at ?? now();
+    const key = `${userId}/${chKey}`;
+    const prevRead = get('chapter_reads', key);
+    return [
+      { table: 'chapter_marks', key, row: { user_id: userId, chapter_key: chKey, series_ref: p.seriesRef, read: 1, updated_at: t } },
+      { table: 'chapter_reads', key, row: { user_id: userId, chapter_key: chKey, series_ref: p.seriesRef, read_count: Number(prevRead?.read_count ?? 0) + 1, last_read_at: t } },
+    ];
+  },
+  'episode.complete': (op, get, userId) => PROJECTIONS['chapter.complete'](op, get, userId),
   'majlis.react': (op, get, userId) => {
     const p = op.payload ?? {};
     const key = `${p.targetKind}/${p.targetId}/${userId}`;

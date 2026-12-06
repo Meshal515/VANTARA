@@ -17,6 +17,13 @@ import { handleUpdatesList, handleUpdatesObserve, handleUpdatesTwins, type Updat
 import { handleBackupGet, handleBackupPut, handleBackupEventsPost, handleSignalsGet, handleSignalsPost, INTERNAL_DEVICE_HEADER } from './latest-threads.ts';
 import { handleTranslateCached, handleTranslateGlossary, handleTranslateLearn, handleTranslateUsage, handleTranslatePage, handleTranslateText, translationAllowed, type TranslationEnv } from './translate.ts';
 import {
+  PRIVACY_SETTING_KEYS,
+  SQL_UPSERT_PRIVACY_STATE,
+  SQL_UPSERT_VIEW_PRIVACY_FROM_SETTINGS,
+  canViewCollection,
+  effectivePrivacy,
+} from './privacy-policy.ts';
+import {
   SYNC_PROTOCOL,
   clampUsageCredit,
   dedupeOps,
@@ -193,22 +200,17 @@ function incognitoUntilFrom(raw: unknown): number {
  * أما «نشاط القراءة لدي» فمصفاة المشاهد نفسه، لا تمسّ الخادم.
  */
 export function privacyFrom(raw: unknown): { shareCurrent: boolean; shareCompletions: boolean; showRecentViews: boolean } {
-  let parsed: Record<string, unknown> = {};
-  if (typeof raw === 'string' && raw !== '') {
-    try {
-      parsed = JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      parsed = {};
-    }
-  }
-  return { shareCurrent: parsed['shareCurrent'] !== false, shareCompletions: parsed['shareCompletions'] !== false, showRecentViews: parsed['showRecentViews'] !== false };
+  const p = effectivePrivacy(raw);
+  return { shareCurrent: p.shareCurrent, shareCompletions: p.shareCompletions, showRecentViews: p.showRecentViews };
 }
-/** شرط SQL: صاحب الحساب أخفى عمله الحالي أو في وضع التخفي. قيمة واحدة: user_id. */
+/** شرط SQL: صاحب الحساب أخفى عمله الحالي أو فعّل الخصوصية الشاملة أو وضع التخفي. قيمة واحدة: user_id. */
 const sqlHidesCurrent = (now: number): string =>
-  `EXISTS (SELECT 1 FROM settings WHERE user_id = ? AND (COALESCE(json_extract(data, '$.shareCurrent'), 1) = 0 OR COALESCE(json_extract(data, '$.incognitoUntil'), 0) > ${Math.trunc(now)}))`;
+  `EXISTS (SELECT 1 FROM settings WHERE user_id = ? AND (COALESCE(json_extract(data, '$.privateAll'), 0) != 0 OR COALESCE(json_extract(data, '$.shareCurrent'), 1) = 0 OR COALESCE(json_extract(data, '$.incognitoUntil'), 0) > ${Math.trunc(now)}))`;
 /** شرط SQL: صاحب الحساب يشارك إنهاء الفصول والحلقات. قيمة واحدة: user_id. */
-const SQL_SHARES_COMPLETIONS = "COALESCE(json_extract((SELECT data FROM settings WHERE user_id = ?), '$.shareCompletions'), 1) != 0";
-const SQL_SHARES_HISTORY = "COALESCE(json_extract((SELECT data FROM settings WHERE user_id = ?), '$.showRecentViews'), 1) != 0";
+const SQL_SHARES_COMPLETIONS =
+  "NOT EXISTS (SELECT 1 FROM settings WHERE user_id = ? AND (COALESCE(json_extract(data, '$.privateAll'), 0) != 0 OR COALESCE(json_extract(data, '$.shareCompletions'), 1) = 0 OR COALESCE(json_extract(data, '$.shareActivity'), 1) = 0))";
+const SQL_SHARES_HISTORY =
+  "NOT EXISTS (SELECT 1 FROM settings WHERE user_id = ? AND (COALESCE(json_extract(data, '$.privateAll'), 0) != 0 OR COALESCE(json_extract(data, '$.showRecentViews'), 1) = 0))";
 /** مهلة آخر المشاهدات لمن أخفى عمله الحالي. */
 export const SOCIAL_GRACE_MS = 60 * 60 * 1000;
 
@@ -353,6 +355,7 @@ const DELTA_TABLES = [
   ['work_views', 'user_id, series_ref, series_title, cover_url, chapter_label, chapter_number, viewed_at, removed, rev, social_at'],
   ['public_work_views', 'user_id, series_ref, series_title, cover_url, chapter_label, chapter_number, viewed_at, removed, rev, social_at'],
   ['view_privacy', 'user_id, visible, rev'],
+  ['privacy_state', 'user_id, private_all, share_current, share_completions, show_recent_views, share_favorites, share_read_later, share_library, share_collections, share_top, share_activity, rev'],
   ['recommendation_recipients', 'recommendation_id, user_id, state, intent, responded_at, rev'],
   // `seen` يسافر مع الصف: بلا «عُرض» يتكرر التنبيه الجانبي عند كل مزامنة،
   // أو يُعتبر العرضُ قراءةً فيختفي غير المقروء بلا أن يفتحه أحد
@@ -536,7 +539,56 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       // سجل اجتماعي مستقل؛ إطفاء الخيار يوقفه على الخادم، بما فيه السحب الكامل.
       case 'public_work_views':
         return {
-          sql: " AND user_id <> ? AND social_at IS NULL AND COALESCE((SELECT visible FROM view_privacy WHERE view_privacy.user_id = public_work_views.user_id), 1) = 1",
+          sql:
+            " AND user_id <> ? AND social_at IS NULL" +
+            " AND COALESCE((SELECT visible FROM view_privacy WHERE view_privacy.user_id = public_work_views.user_id), 1) = 1" +
+            " AND COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = public_work_views.user_id), 0) = 0" +
+            " AND COALESCE((SELECT show_recent_views FROM privacy_state WHERE privacy_state.user_id = public_work_views.user_id), 1) = 1",
+          values: [userId],
+        };
+
+      // المجموعات (المفضلة، لاحقًا، أفضل 5 وغيرها): صاحب الحساب دائمًا، وللأصدقاء حسب السياسة المركزية فقط.
+      case 'collections':
+        return {
+          sql:
+            " AND (user_id = ? OR (" +
+            "COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 0) = 0" +
+            " AND (CASE kind" +
+            " WHEN 'favorite' THEN COALESCE((SELECT share_favorites FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1 AND COALESCE((SELECT share_collections FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1" +
+            " WHEN 'read_later' THEN COALESCE((SELECT share_read_later FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1 AND COALESCE((SELECT share_collections FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1" +
+            " WHEN 'top' THEN COALESCE((SELECT share_top FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1" +
+            " ELSE COALESCE((SELECT share_collections FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1 END)))",
+          values: [userId],
+        };
+
+      // المكتبة: صاحب الحساب دائمًا، وللأصدقاء فقط إذا سمحت السياسة المركزية.
+      case 'library':
+        return {
+          sql:
+            " AND (user_id = ? OR (" +
+            "COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = library.user_id), 0) = 0" +
+            " AND COALESCE((SELECT share_library FROM privacy_state WHERE privacy_state.user_id = library.user_id), 1) = 1))",
+          values: [userId],
+        };
+
+      // الإكمالات: صاحب الحساب دائمًا، وللأصدقاء حسب share_completions و share_activity.
+      case 'completions':
+        return {
+          sql:
+            " AND (user_id = ? OR (" +
+            "COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = completions.user_id), 0) = 0" +
+            " AND COALESCE((SELECT share_completions FROM privacy_state WHERE privacy_state.user_id = completions.user_id), 1) = 1" +
+            " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = completions.user_id), 1) = 1))",
+          values: [userId],
+        };
+
+      // التقييمات: صاحب الحساب دائمًا، وللأصدقاء حسب share_activity.
+      case 'ratings':
+        return {
+          sql:
+            " AND (user_id = ? OR (" +
+            "COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = ratings.user_id), 0) = 0" +
+            " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = ratings.user_id), 1) = 1))",
           values: [userId],
         };
 
@@ -575,10 +627,13 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
           values: [userId, userId, hiddenToken(userId)],
         };
 
-      // النشاط الموجّه (رد/تفاعل/توصية لشخص) للفاعل والهدف فقط.
+      // النشاط الموجّه (رد/تفاعل/توصية لشخص) للفاعل والهدف فقط، ويخضع لسياسة خصوصية الفاعل.
       case 'activity':
         return {
-          sql: ' AND (actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND social_at IS NULL))',
+          sql:
+            " AND (actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND social_at IS NULL" +
+            " AND COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 0) = 0" +
+            " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 1) = 1))",
           values: [userId, userId],
         };
 
@@ -2777,16 +2832,16 @@ async function applyFieldMerge(
             ).bind(path, encoded, path, rev, rev, userId, rev, path, op.opId),
           );
         }
-        // هذا الصف لا يحمل أعمالًا؛ يطلب من كل جهاز سبق أن خزّن السجل حذفه.
-        // الحذف والضبط في نفس revision، فلا يرى صديق حالة وسطية.
+        // عند تعديل أي مفتاح خصوصية، نحدّث جدول السياسة المركزية وview_privacy في نفس المعاملة
+        // لسحب البيانات الخاصة من أجهزة الأصدقاء عند مزامنتها دون حذف بيانات صاحب الحساب.
+        const touchedPrivacy = safeFields.some(([key]) => PRIVACY_SETTING_KEYS.has(key));
+        if (touchedPrivacy) {
+          statements.push(env.DB.prepare(SQL_UPSERT_PRIVACY_STATE).bind(rev, userId));
+          statements.push(env.DB.prepare(SQL_UPSERT_VIEW_PRIVACY_FROM_SETTINGS).bind(rev, userId));
+        }
         const history = safeFields.find(([key, value]) => key === 'showRecentViews' && typeof value === 'boolean');
-        if (history) {
-          const visible = history[1] === true ? 1 : 0;
-          statements.push(env.DB.prepare(
-            `INSERT INTO view_privacy (user_id, visible, rev) VALUES (?, ?, ?)
-             ON CONFLICT (user_id) DO UPDATE SET visible = excluded.visible, rev = excluded.rev`,
-          ).bind(userId, visible, rev));
-          if (!visible) statements.push(env.DB.prepare('DELETE FROM public_work_views WHERE user_id = ?').bind(userId));
+        if (history && history[1] === false) {
+          statements.push(env.DB.prepare('DELETE FROM public_work_views WHERE user_id = ?').bind(userId));
         }
       } else {
         statements.push(
@@ -3013,8 +3068,9 @@ async function handlePresenceList(env: Env, now: number): Promise<Response> {
     content: results.map((row) => {
       const beatAt = Number(row['beat_at'] ?? 0);
       const live = statusFor(now - beatAt, { reading: row['status'] === 'READING' });
-      const incognito = incognitoUntilFrom(row['settings_data']) > now;
-      // قاعدة الحجب من دالة المجال وحدها: الوجود يبقى وما يُقرأ يُحجب
+      const policy = effectivePrivacy(row['settings_data'], now);
+      const incognito = policy.incognito;
+      // قاعدة الحجب من دالة المجال وحدها: حالة الاتصال و«يقرأ الآن 🔒 / يشاهد الآن 🔒» تبقى، وتفاصيل العمل تُحجب
       const visible = redactForViewers(
         {
           userId: String(row['user_id']),
@@ -3025,10 +3081,7 @@ async function handlePresenceList(env: Env, now: number): Promise<Response> {
         },
         { incognito },
       );
-      // العمل والفصل يُعرضان فقط وهو يقرأ فعلًا: آخر فصل قرأه قبل ساعة ليس
-      // «يقرأ الآن»، وعرضه هكذا يكذب على الأصدقاء. ومن أطفأ «عرض ماذا أشاهد
-      // الآن» يبقى «يقرأ/يشاهد» بلا عمل ولا فصل ولا مرجع — لا يختفي.
-      const workHidden = !privacyFrom(row['settings_data']).shareCurrent;
+      const workHidden = !policy.shareCurrent;
       const reading = visible.status === 'READING' && !incognito && !workHidden;
       return {
         userId: visible.userId,
@@ -3099,15 +3152,18 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
     ).all<Record<string, unknown>>(),
   ]);
 
-  const permitted = new Map(settings.results.map((row) => {
-    let prefs: Record<string, unknown> = {};
-    try { prefs = JSON.parse(String(row['data'] ?? '{}')) as Record<string, unknown>; } catch { /* fail closed */ }
-    return [String(row['user_id']), {
-      time: prefs['shareInsights'] === true && prefs['shareInsightTime'] !== false,
-      progress: prefs['shareInsights'] === true && prefs['shareInsightProgress'] !== false,
-    }] as const;
-  }));
-  const shares = (id: string, kind: 'time' | 'progress') => id === viewerId || permitted.get(id)?.[kind] === true;
+  const policies = new Map(settings.results.map((row) => [
+    String(row['user_id']),
+    effectivePrivacy(row['data'], now),
+  ] as const));
+  const shares = (id: string, kind: 'time' | 'progress' | 'activity') => {
+    if (id === viewerId) return true;
+    const p = policies.get(id);
+    if (!p) return kind === 'activity';
+    if (kind === 'time') return p.shareInsightTime;
+    if (kind === 'progress') return p.shareInsightProgress;
+    return p.shareActivity;
+  };
   const summary = summariseWeek(
     {
       accounts: accounts.results.map((row) => ({
@@ -3126,7 +3182,7 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
         readCount: Number(row['read_count'] ?? 1),
         lastReadAt: Number(row['last_read_at'] ?? 0),
       })),
-      ratings: ratings.results.map((row) => ({
+      ratings: ratings.results.filter((row) => shares(String(row['user_id']), 'activity')).map((row) => ({
         userId: String(row['user_id']),
         seriesRef: String(row['series_ref'] ?? ''),
         score: Number(row['score'] ?? 0),
@@ -3137,10 +3193,9 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
   );
 
   const hidden = new Set(
-    settings.results
-      // من أخفى عمله الحالي لا يُسمّى عمله في الملخص أيضًا
-      .filter((row) => incognitoUntilFrom(row['data']) > now || !privacyFrom(row['data']).shareCurrent)
-      .map((row) => String(row['user_id'])),
+    [...policies.entries()]
+      .filter(([, p]) => p.incognito || p.privateAll || !p.shareCurrent)
+      .map(([id]) => id),
   );
 
   return json({
@@ -3169,10 +3224,13 @@ async function handleCollection(
 ): Promise<Response> {
   const kind = url.searchParams.get('kind') ?? 'favorite';
   if (!isCollectionKind(kind)) return json({ error: 'unknown_kind' }, { status: 400 });
-  // «أفضل 5» واجهة الملف الشخصي فيراها الأصدقاء؛ المفضلة و«لاحقًا» لصاحبها وحده
   const requested = url.searchParams.get('user');
-  if (requested && requested !== userId && kind !== 'top') return json({ error: 'forbidden' }, { status: 403 });
   const owner = requested ?? userId;
+  if (owner !== userId) {
+    const raw = await env.DB.prepare('SELECT data FROM settings WHERE user_id = ?').bind(owner).first<{ data: string }>();
+    const policy = effectivePrivacy(raw?.data);
+    if (!canViewCollection(policy, kind)) return json({ error: 'forbidden' }, { status: 403 });
+  }
 
   const [rows, works] = await env.DB.batch([
     env.DB.prepare(
@@ -3244,13 +3302,14 @@ async function handleInsights(env: Env, viewerId: string, targetId: string, work
     'SELECT a.user_id, s.data FROM accounts a LEFT JOIN settings s ON s.user_id = a.user_id WHERE a.user_id = ?',
   ).bind(targetId).first<{ user_id: string; data: string | null }>();
   if (!account) return json({ error: 'not_found' }, { status: 404 });
-  let prefs: Record<string, unknown> = {};
-  try { prefs = JSON.parse(account.data ?? '{}') as Record<string, unknown>; } catch { /* fail closed */ }
-  const timeShared = owner || (prefs['shareInsights'] === true && prefs['shareInsightTime'] !== false);
-  const progressShared = owner || (prefs['shareInsights'] === true && prefs['shareInsightProgress'] !== false);
-  // المقفل (قرار المالك، 9 نوفمبر): ساعاته ظاهرة للمجموعة، مجموعًا ولكل قسم، أما أعماله فمقفلة.
-  // لا عنوان ولا غلاف ولا مرجع عمل يخرج هنا: مجاميع بالقسم فقط.
+  const policy = effectivePrivacy(account.data);
+  const timeShared = owner || policy.shareInsightTime;
+  const progressShared = owner || policy.shareInsightProgress;
+  // في وضع الخصوصية الشامل، حتى المجاميع تُحجب عن الأصدقاء؛ أما القفل العادي فيُبقي المجاميع بالقسم كما هو.
   if (!timeShared && !progressShared) {
+    if (!owner && policy.privateAll) {
+      return json({ userId: targetId, locked: true, timeShared: false, progressShared: false, totalMs: 0, sections: { manga: 0, anime: 0, cinema: 0 }, content: [] });
+    }
     const rows = await env.DB.prepare('SELECT section, COALESCE(SUM(active_ms), 0) AS t FROM work_insights WHERE user_id = ? GROUP BY section')
       .bind(targetId).all<{ section: string; t: number }>();
     const sections: Record<string, number> = { manga: 0, anime: 0, cinema: 0 };
@@ -3311,9 +3370,8 @@ async function handleStats(env: Env, viewerId: string, targetId: string, now: nu
   // إذا سمح صاحبها بكليهما؛ المشاركة الجزئية تمرّ من projection الجديد.
   if (viewerId !== targetId) {
     const raw = await env.DB.prepare('SELECT data FROM settings WHERE user_id = ?').bind(targetId).first<{ data: string }>();
-    let prefs: Record<string, unknown> = {};
-    try { prefs = JSON.parse(raw?.data ?? '{}') as Record<string, unknown>; } catch { /* fail closed */ }
-    if (prefs['shareInsights'] !== true || prefs['shareInsightTime'] === false || prefs['shareInsightProgress'] === false) {
+    const policy = effectivePrivacy(raw?.data);
+    if (!policy.shareInsightTime || !policy.shareInsightProgress) {
       return json({ locked: true }, { status: 403 });
     }
   }
@@ -3546,7 +3604,7 @@ export default {
       if (!userId) return json({ error: 'unauthorized' }, { status: 401 }, cors);
 
       let response: Response | null = null;
-      if (path === '/v1/privacy/capabilities' && request.method === 'GET') response = json({ recentViewsRevocable: true });
+      if (path === '/v1/privacy/capabilities' && request.method === 'GET') response = json({ recentViewsRevocable: true, unifiedPrivacy: true, privateAllSupported: true });
       else if (path === '/v1/notify/device' && request.method === 'POST') response = await registerNotifyDevice(env, userId, now, request.headers.get(INTERNAL_DEVICE_HEADER));
       else if (path.startsWith('/v1/source-latest') && (request.method === 'GET' || request.method === 'POST')) response = await handleSourceLatest(request, env, path, now);
       // Update Engine: الأجهزة مجسّات تبلّغ ما تراه، والخط الزمني ذاكرة VANTARA الثابتة

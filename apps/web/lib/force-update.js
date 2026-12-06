@@ -238,7 +238,7 @@ export function showForceUpdate({
           }
           if (out.error) {
             busy = false;
-            setStatus(APK_ERRORS[out.error] ? 'أعد المحاولة' : 'أعد المحاولة');
+            setStatus(APK_ERRORS[out.error] || 'أعد المحاولة');
             resetButton('تحديث');
             return;
           }

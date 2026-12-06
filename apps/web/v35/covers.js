@@ -44,7 +44,7 @@ function save() {
 /** كل أغلفة العمل، ومصدر كل واحد: الغلاف المعروض أولًا، ثم غلاف كل نسخة. */
 export function coverCandidates(work) {
   const editions = work?._work?.editions ?? [];
-  const sourceOf = (url) => editions.find((e) => e.manga?.thumbnailUrl === url)?.sourceId ?? editions[0]?.sourceId ?? null;
+  const sourceOf = (url) => editions.find((e) => e.manga?.thumbnailUrl === url)?.sourceId ?? work?._coverSource ?? editions[0]?.sourceId ?? null;
   const urls = [work?.coverImage?.extraLarge, work?.coverImage?.large, work?.bannerImage, ...editions.map((e) => e.manga?.thumbnailUrl)];
   const seen = new Set();
   const out = [];
@@ -102,13 +102,24 @@ const inflight = new Map();
  * الناجح محفوظ في الفهرس (يُعاد منه فورًا)، والفاشل قد ينجح لاحقًا (#311 D-004، D-020: كانت الخريطة بلا حد
  * ومفتاحها الرابط وحده، فرابط واحد من مصدرين بترويسات مختلفة يأخذ نتيجة الأول).
  */
-export function nativeCover(url, sourceId, { patient = false } = {}) {
+export function nativeCover(url, sourceId, { patient = false, timeoutMs = 0 } = {}) {
   if (!engine.isAvailable()) return Promise.resolve(null);
   if (index[url]) return Promise.resolve(index[url]);
   const key = `${patient ? 'patient|' : ''}${sourceId ?? ''}|${url}`;
   if (inflight.has(key)) return inflight.get(key);
   const t0 = Date.now();
-  const promise = (patient ? patiently : limited)(() => engine.cover(sourceId, url, patient ? { budgetMs: PATIENT_BUDGET_MS } : {}))
+  const promise = (patient ? patiently : limited)(() => {
+    const req = engine.cover(sourceId, url, patient ? { budgetMs: PATIENT_BUDGET_MS } : {});
+    if (!(timeoutMs > 0)) return req;
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => { if (!settled) { settled = true; resolve(null); } }, timeoutMs);
+      req.then(
+        (v) => { clearTimeout(timer); if (!settled) { settled = true; resolve(v); } },
+        (e) => { clearTimeout(timer); if (!settled) { settled = true; reject(e); } },
+      );
+    });
+  })
     .then((src) => {
       if (src) { index[url] = src; save(); }
       return src ?? null;

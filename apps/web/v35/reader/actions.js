@@ -47,6 +47,8 @@ export function createReaderActions($ctx) {
   // ‹3› stateful statements in between stay in reader.js
   function destroy() {
     if ($ctx.activeTimer != null) clearInterval($ctx.activeTimer);
+    if ($ctx.waitRow != null) clearInterval($ctx.waitRow);
+    if ($ctx.waitRowTimer != null) clearTimeout($ctx.waitRowTimer);
     clearTimeout($ctx.settleTimer);
     $ctx.stallRecorder?.stop();
     try { $ctx.stopNativeLifecycle(); } catch {}
@@ -71,6 +73,7 @@ export function createReaderActions($ctx) {
     $ctx.tg?.destroy();
     $ctx.unmountStrip?.();
     $ctx.releaseSurface?.();
+    try { $ctx.engine?.release?.(); } catch {}
   }
 
   return { actions, destroy, pagedStep };

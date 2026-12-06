@@ -81,11 +81,12 @@ describe('Batch 2 core backend invariants (BE-09..BE-12)', () => {
       { opId: 'be10-fav', kind: 'favorite.set', payload: { seriesRef: 'manga:secret-fav', member: true } },
       { opId: 'be10-later', kind: 'readLater.set', payload: { seriesRef: 'manga:secret-later', member: true } },
       { opId: 'be10-top', kind: 'top.set', payload: { seriesRef: 'manga:public-top', member: true, position: 1 } },
+      { opId: 'be10-priv', kind: 'settings.patch', payload: { fields: { shareFavorites: false, shareReadLater: false } } },
     ];
     const write = await req(env, 'POST', '/v1/ops', { userId: NGM, deviceId: 'dev-be10-a001', body: { ops } });
     expect(write.status).toBe(200);
 
-    // Other user querying /v1/collections: favorite & read_later must be 403, top is 200.
+    // Other user querying /v1/collections: hidden favorite & read_later must be 403, visible top is 200.
     expect((await req(env, 'GET', `/v1/collections?kind=favorite&user=${NGM}`, { userId: DAHMI, deviceId: 'dev-be10-b002' })).status).toBe(403);
     expect((await req(env, 'GET', `/v1/collections?kind=read_later&user=${NGM}`, { userId: DAHMI, deviceId: 'dev-be10-b002' })).status).toBe(403);
     expect((await req(env, 'GET', `/v1/collections?kind=top&user=${NGM}`, { userId: DAHMI, deviceId: 'dev-be10-b002' })).status).toBe(200);

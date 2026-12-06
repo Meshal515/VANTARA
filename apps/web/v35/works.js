@@ -1908,10 +1908,16 @@ export function discoverEditions(v35work, { refresh = false, arabicOnly = false,
       return edition;
     };
     const first = await gather(others, ask);
-    // جولة ثانية فورًا لمن لم يرد: أول بحث في إضافة لم تُحمَّل بعد يفوت مهلته وهو يفك حزمتها، وبعدها صارت جاهزة
-    const second = first.failed.length ? await gather(first.failed.map((r) => r.source), ask) : { ok: [], failed: [] };
+    // جولة ثانية فورًا لمن لم يرد: أول بحث في إضافة لم تُحمَّل بعد يفوت مهلته وهو يفك حزمتها، أما الحظر/Cloudflare/429 فلا يُضاعَف
+    const isBlockedErr = (err) => {
+      const msg = String(err?.message ?? err ?? '');
+      return err?.code === 'challenge' || /\b(?:403|429|503)\b|cloudflare|challenge|تحقق/i.test(msg);
+    };
+    const retryable = first.failed.filter((r) => !isBlockedErr(r.error));
+    const skippedFailed = first.failed.filter((r) => isBlockedErr(r.error));
+    const second = retryable.length ? await gather(retryable.map((r) => r.source), ask) : { ok: [], failed: [] };
     const ok = [...first.ok, ...second.ok];
-    const failed = second.failed;
+    const failed = [...skippedFailed, ...second.failed];
     const found = ok.map((r) => r.value).filter(Boolean);
     // من ردّ ومن لم يرد: الأول لا يُسأل حتى موعد الإعادة، والثاني يُسأل في الفتحة التالية (loadWork)
     // خاصيتان غير قابلتين للعدّ: النتيجة تبقى قائمة نسخ عادية لمن يقارنها أو يمرّ عليها

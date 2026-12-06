@@ -437,7 +437,7 @@ export function mountTimeline(host, {
       } else if (previous.size && page.next && !page.events.some(e => previous.has(e.id))) {
         state.bridgeKnown = previous; state.bridgeNext = page.next;
       }
-      const refreshAll = !previous.size || (fromEngine && Boolean(page.local));
+      const refreshAll = !previous.size || Boolean(page.local);
       state.events = mergeTimelineEvents(requestedCursor ? state.events : retainOutsideHead(state.events, page.events), page.events, { enteredAt: state.enteredAt, now: page.snapshotAt ?? Date.now(), refresh: refreshAll });
       paintWithScrollAnchor(list, paint);
       controls();

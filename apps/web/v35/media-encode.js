@@ -43,10 +43,35 @@ export async function sniffAnimated(file) {
   const buf = new Uint8Array(await file.slice(0, Math.min(file.size, 6_000_000)).arrayBuffer());
   const at = (i, s) => [...s].every((c, k) => buf[i + k] === c.charCodeAt(0));
   if (at(0, 'GIF8')) {
-    // كل إطار يسبقه امتداد تحكّم رسومي (21 F9 04)؛ أكثر من واحد = متحركة
-    let frames = 0;
-    for (let i = 13; i < buf.length - 2; i++) {
-      if (buf[i] === 0x21 && buf[i + 1] === 0xf9 && buf[i + 2] === 0x04 && ++frames > 1) return 'image/gif';
+    // مسح بنية GIF الحقيقية: تخطي جدول الألوان العام ثم عدّ واصفات الصور (0x2C) وامتدادات التحكّم (21 F9 04) كلًا على حدة
+    let gceCount = 0;
+    let imgCount = 0;
+    let i = 13;
+    if (buf[10] & 0x80) i += 3 * (1 << ((buf[10] & 0x07) + 1));
+    while (i < buf.length) {
+      const b = buf[i];
+      if (b === 0x3b) break;
+      if (b === 0x21) {
+        if (buf[i + 1] === 0xf9 && buf[i + 2] === 0x04 && ++gceCount > 1) return 'image/gif';
+        i += 2;
+        while (i < buf.length && buf[i] !== 0) i += buf[i] + 1;
+        i += 1;
+      } else if (b === 0x2c) {
+        if (++imgCount > 1) return 'image/gif';
+        const validDesc = i + 10 <= buf.length && (buf[i + 5] | buf[i + 6]) !== 0 && (buf[i + 7] | buf[i + 8]) !== 0;
+        if (validDesc) {
+          const packed = buf[i + 9];
+          i += 10;
+          if (packed & 0x80) i += 3 * (1 << ((packed & 0x07) + 1));
+          if (i < buf.length) i += 1; // LZW minimum code size
+          while (i < buf.length && buf[i] !== 0) i += buf[i] + 1;
+          i += 1;
+        } else {
+          i += 1;
+        }
+      } else {
+        i += 1;
+      }
     }
     return null;
   }

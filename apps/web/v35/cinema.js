@@ -1100,33 +1100,39 @@ export function createCinema(deps) {
       const title = m.type === 'series' ? `${displayTitle(m)} · الموسم ${season}` : displayTitle(m);
       deps.setWatching?.({ ref: `cinema:${key}`, title, episode: m.type === 'series' ? n : null });
       const presence = await (early ?? deps.playerPresence?.());
-      await engine.open({
-        marks,
-        session: sheet.session,
-        candidate,
-        prefer: code ?? null,
-        title,
-        animeId: key,
-        section: 'cinema',
-        subtitleIdentity: { canonicalId: m.canonicalId ?? `cinema:${m.id}`, kind: m.type, externalIds: m.externalIds ?? { imdb: /^tt\d+$/.test(m.id) ? m.id : null }, season, episode: n },
-        usageUserId: currentUser(),
-        episode: m.type === 'movie' ? 1 : n,
-        total: m.type === 'series' ? eps.length : 1,
-        position,
-        poster: m.poster ?? null,
-        backdrop: m.background ?? null,
-        logo: m.logo ?? null,
-        friends: [],
-        copies: sheet.warm?.copies ?? sheet.found.copies,
-        resume,
-        presenceEndpoint: presence?.endpoint ?? null,
-        presenceAuthorization: presence?.authorization ?? null,
-        presenceUserId: presence?.userId ?? null,
-        presenceDeviceId: presence?.deviceId ?? null,
-        presenceDeviceCredential: presence?.deviceCredential ?? null,
-        ...(globalThis.VantaraDesktop && hub ? { roomHub:hub } : {}),
-        ...(hub?.matches(togetherRef) ? { together: { ...hub.handOff(togetherRef), pick: candidate == null } } : {}),
-      });
+      try {
+        await engine.open({
+          marks,
+          session: sheet.session,
+          candidate,
+          prefer: code ?? null,
+          title,
+          animeId: key,
+          section: 'cinema',
+          subtitleIdentity: { canonicalId: m.canonicalId ?? `cinema:${m.id}`, kind: m.type, externalIds: m.externalIds ?? { imdb: /^tt\d+$/.test(m.id) ? m.id : null }, season, episode: n },
+          usageUserId: currentUser(),
+          episode: m.type === 'movie' ? 1 : n,
+          total: m.type === 'series' ? eps.length : 1,
+          position,
+          poster: m.poster ?? null,
+          backdrop: m.background ?? null,
+          logo: m.logo ?? null,
+          friends: [],
+          copies: sheet.warm?.copies ?? sheet.found.copies,
+          resume,
+          presenceEndpoint: presence?.endpoint ?? null,
+          presenceAuthorization: presence?.authorization ?? null,
+          presenceUserId: presence?.userId ?? null,
+          presenceDeviceId: presence?.deviceId ?? null,
+          presenceDeviceCredential: presence?.deviceCredential ?? null,
+          ...(globalThis.VantaraDesktop && hub ? { roomHub:hub } : {}),
+          ...(hub?.matches(togetherRef) ? { together: { ...hub.handOff(togetherRef), pick: candidate == null } } : {}),
+        });
+      } catch (err) {
+        if (state.playing?.key === key) state.playing = null;
+        deps.setWatching?.(null);
+        toast(err?.message || 'تعذّر فتح المشغّل');
+      }
     }
   }
 
@@ -1144,7 +1150,7 @@ export function createCinema(deps) {
   }
   function completeOnce() { return cinemaPlaybackSection().completeOnce.apply(this, arguments); }
   function flushWatch() { return cinemaPlaybackSection().flushWatch.apply(this, arguments); }
-  engine.on('playback', (p) => {
+  const offPlayback = engine.on('playback', (p) => {
     const cur = state.playing;
     if (!cur || String(p.animeId ?? '') !== cur.key || cur.userId !== currentUser()) return;
     // ANX1: زمن التشغيل الفعلي لهذه الحلقة في الجلسة؛ الرفع لا يبدأ قبل 30 ث منه
@@ -1433,6 +1439,7 @@ export function createCinema(deps) {
   function destroy() {
     globalThis.removeEventListener?.('scroll', onHeaderScroll);
     clearTimeout(searchTimer);
+    try { offPlayback?.(); } catch {}
     for (const w of gridWatchers) w.io?.disconnect();
     gridWatchers.clear();
   }

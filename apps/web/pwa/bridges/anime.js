@@ -108,7 +108,15 @@ async function runCopy(r, s, copy, episode) {
     : (() => {
       const numbered = eps.filter(e => Number(e.number) === Number(episode));
       const matches = copy.requestedSeason == null ? numbered : numbered.filter(e => e.season == null || Number(e.season) === Number(copy.requestedSeason));
-      return matches.length === 1 ? matches[0] : null;
+      if (matches.length <= 1) return matches[0] ?? null;
+      const score = (e) => {
+        const text = `${e.title ?? ''} ${e.name ?? ''} ${e.url ?? ''}`.toLowerCase();
+        let s = 0;
+        if (/مترجم|عرب|sub|arabic/.test(text)) s += 4;
+        if (/مدبلج|dub/.test(text)) s -= 2;
+        return s;
+      };
+      return [...matches].sort((a, b) => score(b) - score(a))[0] ?? null;
     })();
   if (!ep || s.closed) return;
   let servers;

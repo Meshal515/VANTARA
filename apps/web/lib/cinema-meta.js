@@ -17,9 +17,25 @@ export const GENRES_AR = {
 export const TYPE_AR = { movie: 'فيلم', series: 'مسلسل' };
 
 async function getJson(url, fetchImpl = globalThis.fetch) {
-  const res = await fetchImpl(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const init = typeof AbortSignal?.timeout === 'function' ? { signal: AbortSignal.timeout(10_000) } : undefined;
+      const res = await (init ? fetchImpl(url, init) : fetchImpl(url));
+      if (!res.ok) {
+        if (attempt === 0 && res.status >= 500) {
+          lastError = new Error(`HTTP ${res.status}`);
+          continue;
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return res.json();
+    } catch (err) {
+      lastError = err;
+      if (attempt === 1) throw err;
+    }
+  }
+  throw lastError;
 }
 
 const year = (m) => {

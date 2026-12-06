@@ -1358,9 +1358,13 @@ export function openPlayer(args) {
             const hls = new Hls({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30, capLevelToPlayerSize: false, startLevel: -1 });
             state.hls = hls;
             subtitleSession.attachHls(hls, Hls);
+            let mediaRecoveries = 0;
             hls.on(Hls.Events.ERROR, (_, data) => {
               if (data?.fatal) {
-                if (state.started && data.type === Hls.ErrorTypes.MEDIA_ERROR) return hls.recoverMediaError();
+                if (state.started && data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
+                  mediaRecoveries += 1;
+                  return hls.recoverMediaError();
+                }
                 done(false, 'hls');
                 if (state.started) void heal('hls');
               }
@@ -1540,7 +1544,10 @@ export function openPlayer(args) {
       prep = await engine.prepare({ copies, episode: n, preferredSourceId: previous?.sourceId ?? null, preferredServer: previous?.server ?? null });
     } catch (error) {
       if (state.closed || generation !== state.mediaGeneration) return;
-      throw error;
+      setBusy(false);
+      if (fromRoom) tg?.failed();
+      showError(error?.message || `تعذّر تجهيز الحلقة ${n}`);
+      return;
     }
     if (state.closed || generation !== state.mediaGeneration) {
       void engine.closeSession({ session: prep.session });
