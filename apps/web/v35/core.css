@@ -775,6 +775,10 @@ html,
   pointer-events: none;
   animation: v35-pulse 1.6s ease-in-out infinite;
 }
+/* PERF1: هيكل خارج الشاشة لا ينبض (image-loading.js). !important لأن قواعد أخص تكتب animation كاملة (manga.css) */
+.v35 .skeleton[data-pulse='off'] {
+  animation-play-state: paused !important;
+}
 @keyframes v35-pulse {
   50% {
     opacity: 0.6;

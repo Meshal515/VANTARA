@@ -258,6 +258,52 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   return { switches: perMotion.length, longestFrameMedianMs: maxes[Math.floor(maxes.length / 2)], longestFrameWorstMs: maxes.at(-1), idleRafIn3s: raf, indicator: { frames: ind.frames, worstPx: +ind.worst.toFixed(1), jumpPx: +ind.jump.toFixed(1) }, pixels: { ...pixelNotes } };
 });
 
+await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمبر): لا هيكل غلاف ينبض خارج الشاشة، وبانر المانجا لا يلفّ وهو خارج الشاشة', async () => {
+  await device.shell(`am force-stop ${PKG}`);
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const pulses = async () => page.evaluate(() => {
+    const out = { onscreen: 0, offscreenRunning: 0, offscreenPaused: 0 };
+    for (const a of document.getAnimations()) {
+      if (a.animationName !== 'v35-pulse' || !a.effect?.target?.matches?.('.skeleton')) continue;
+      const r = a.effect.target.getBoundingClientRect();
+      const inView = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+      if (inView) out.onscreen += 1;
+      else if (a.playState === 'running') out.offscreenRunning += 1;
+      else out.offscreenPaused += 1;
+    }
+    out.skeletons = document.querySelectorAll('.skeleton').length;
+    out.unwatched = document.querySelectorAll('.skeleton:not([data-pulse])').length;
+    return out;
+  });
+  const bySection = {};
+  for (const section of ['anime', 'manga']) {
+    await boot(page, { section });
+    await new Promise((r) => setTimeout(r, 4000));
+    await page.evaluate(() => scrollTo({ top: 1400, behavior: 'instant' }));
+    await new Promise((r) => setTimeout(r, 1200));
+    const p = await pulses();
+    bySection[section] = p;
+    // كان كل هيكل ينبض بلا نهاية وهو خارج الشاشة: إعادة ترتيب طبقات الرسم في كل إطار (3.6 ث من 5.5 ث في القياس)
+    if (p.offscreenRunning) throw new Error(`${section}: ${p.offscreenRunning} هيكل غلاف ينبض خارج الشاشة`);
+  }
+  // بانر المانجا: الرئيسية ممرَّرة تحته، فلا لفّة خلال 7 ثوانٍ (اللفة كل 5.2 ث)، ثم يرجع يلفّ حين يظهر
+  const heroCopy = () => page.evaluate(() => document.querySelector('#heroCopy .hero-name')?.textContent ?? '');
+  const hidden0 = await heroCopy();
+  await new Promise((r) => setTimeout(r, 7000));
+  const hidden1 = await heroCopy();
+  if (hidden0 && hidden0 !== hidden1) throw new Error('بانر المانجا لفّ وهو خارج الشاشة');
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  const shown0 = await heroCopy();
+  let turned = false;
+  for (let i = 0; i < 16 && !turned; i += 1) { await new Promise((r) => setTimeout(r, 500)); turned = (await heroCopy()) !== shown0; }
+  const items = await page.evaluate(() => document.querySelectorAll('#heroTrack .mg-cover').length);
+  if (items > 1 && !turned) throw new Error('بانر المانجا لم يرجع يلفّ بعد ظهوره');
+  await page.screenshot({ path: join(OUT, 'perf-hero-back.png') }).catch(() => {});
+  return { pulses: bySection, heroTurnedWhenBack: turned, heroCovers: items };
+});
+
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} رحلة نجحت`);
