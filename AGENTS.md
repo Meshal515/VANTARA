@@ -8,7 +8,7 @@ Read this first, then only what the task needs. All original rules stay binding 
 - Protect account/server isolation, permissions, local data and saved progress. No secrets or real user data in logs or commits.
 - Preserve installed extensions, media engines, platform contracts and AGPL/NOTICE obligations. Never weaken a safety gate or edit a test to hide a failure. No redesign or refactor outside the requested scope.
 - Stable, Android Debug and Windows Debug keep their own implementations. Apply the same organization to each channel from its own code; never copy one channel over another.
-- Latest verified code and tests outrank old descriptions. Verify branch and SHA before work; if policy and code conflict, say so.
+- Latest explicit owner decisions supersede earlier plans or descriptions; code, tests and actual release artifacts establish what is implemented or deployed. Never mistake a new decision for a shipped feature. Verify branch and SHA before work; if policy and code conflict, say so. Historical documents must not override current scope. See [documentation precedence](docs/README.md).
 - Documentation-only requests never change application code or runtime configuration.
 
 ## Owner-approved Debug exception — 4 December 2026

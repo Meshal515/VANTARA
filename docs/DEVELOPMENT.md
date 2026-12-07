@@ -6,7 +6,7 @@
 
 - **Node.js 22+** و**pnpm 10.33.0** (مذكوران في `package.json`).
 - أدوات Android SDK وJDK/Gradle لبناء التطبيق الأصلي.
-- بيئة Windows مناسبة لبناء/اختبار مثبت Electron ومشغّل mpv ومحرك rqbit؛ اختبارات Linux لا تثبت وحدها جودة الفيديو على Windows.
+- بيئة Windows مناسبة لبناء/اختبار مثبت Electron ومشغّل mpv ومحركي libtorrent وrqbit؛ اختبارات Linux لا تثبت وحدها جودة الفيديو على Windows.
 - Docker وقاعدة البيانات فقط عند العمل على خدمات `apps/api` والمكدس المستضاف ذاتيًا.
 
 ## البداية السريعة
@@ -35,13 +35,12 @@ pnpm test
 
 | المطلوب | المسار أو الأمر | التحقق الضروري |
 | --- | --- | --- |
-| تطبيق الويب | `apps/web/` و`apps/web/pwa/` | متصفح حقيقي + مصادر قابلة للوصول + تجربة تحديث PWA |
+| معاينة الويب والتتبع | `apps/web/` و`apps/web/pwa/` | متصفح حقيقي + التحقق من مسار التتبع ومعاينة الواجهة |
 | اختبارات الويب | `pnpm test:web` | نجاح اختبارات الوحدة، ثم تجربة المسار المتأثر |
 | Android debug | `npx cap sync android` ثم `cd android && ./gradlew :app:assembleDebug` | build مناسب للمعمارية + تجربة جهاز أو محاكي |
-| Windows Desktop | `apps/desktop/`، `tools/build-windows.mjs` | اختبارات Desktop + تطبيق فعلي مع ملفات mpv/rqbit |
+| Windows Desktop | `apps/desktop/`، `tools/build-windows.mjs` | اختبارات Desktop + تطبيق فعلي مع ملفات mpv ومحرك التورنت المقرر |
 | خدمات الحسابات | `services/sync-worker/` | اختبارات العقود والهوية + صلاحيات D1 والتحقق من النشر |
 | خادم المحتوى الاختياري | `apps/api/` و`infra/` | Migrations + اختبارات قواعد البيانات + شروط التشغيل |
-| ترجمة الصفحات | `services/translation-worker/` | اختبار خطوط/نماذج/صور حقيقية؛ لا تعميم نتائج Fixture واحد |
 
 للتفاصيل المثبتة والخطوات الخاصة بكل بيئة راجع الملفات المتخصصة بدل اختراع أمر بناء واحد لجميع المنصات.
 
@@ -84,7 +83,7 @@ pnpm test
 ## النشر والإصدارات
 
 - `main` يتصل بسير عمل CI والإصدارات والتوزيع؛ تغيير Markdown في PR لا يعني إصدارًا جديدًا.
-- قد تظهر حزمة Android أو الويب قبل انتهاء بناء Windows؛ راجع **ملفات الإصدار نفسه** للتأكد.
+- قد تظهر حزمة Android قبل انتهاء بناء Windows؛ راجع **ملفات الإصدار نفسه** للتأكد.
 - تأكد من أصل الثنائيات وبصمات SHA256 عند توزيع حزم Windows/APK.
 - الشرح المعتمد لمسار التحديث: [UNIFIED_UPDATES](UNIFIED_UPDATES.md)، والتاريخ الفعلي: [GitHub Releases](https://github.com/Meshal515/VANTARA/releases).
 - `docs/DEPLOY.md` يختص بمكدس المحتوى الذاتي؛ **ليس دليل نشر شاملًا لكل خدمات VANTARA**.
