@@ -257,9 +257,27 @@ export function createHome(ctx) {
     }
   }
 
-  function renderHome() {
+  let lastHomeRenderSig = '';
+  function computeHomeSig(specs, sourcesSec) {
+    const parts = [
+      String(ctx.state.heroItems.length),
+      String(Boolean(sourcesSec)),
+    ];
+    for (const [, kind, items] of specs) {
+      if (kind === 'pick') {
+        parts.push(`pick:${items?.id ?? ''}`);
+      } else {
+        const arr = Array.isArray(items) ? items : [];
+        const head = arr.slice(0, 6).map((w) => `${w?.id ?? ''}:${w?.readChapters ?? w?.progress ?? ''}:${w?.latestUnit ?? ''}`).join(',');
+        const pending = homeSnapshots.get(kind)?.pending ?? 0;
+        parts.push(`${kind}:${arr.length}:${pending}:${head}`);
+      }
+    }
+    return parts.join('|');
+  }
+
+  function renderHome({ ifChanged = false } = {}) {
     if (!ctx.state.heroItems.length) refreshFriendsHero();
-    paintIndex();
     const specs = [];
     const history = historyWorks();
     if (history.length) specs.push(['تابع القراءة', 'history', history.slice(0, 20)]);
@@ -277,6 +295,10 @@ export function createHome(ctx) {
     const sourcesSec = ensureMangaSourcesSection();
     if (!specs.length && !sourcesSec) return;
     const host = ctx.q('homeSections');
+    const sig = computeHomeSig(specs, sourcesSec);
+    if (ifChanged && sig === lastHomeRenderSig && host?.childElementCount > 0) return;
+    lastHomeRenderSig = sig;
+    paintIndex();
     const old = new Map([...host.children].filter((s) => s.dataset.kind).map((s) => [s.dataset.kind, s]));
     const blocks = specs.map(([title, kind, items]) => {
       if (kind === 'pick') return pickBlock(old.get('pick'), title, items);

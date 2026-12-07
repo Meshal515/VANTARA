@@ -1,6 +1,7 @@
 import { createAddonNavigation } from './addon-navigation.js';
 export { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
+import '../lib/perf-monitor.js';
 import { anilistFetch } from '../lib/anilist.js';
 import { collectFollowTime } from '../lib/follow-time.js';
 /**
@@ -259,8 +260,27 @@ export function mountV35(deps, { page = 'home' } = {}) {
     connectLocalTimeline({ store, ready: () => true, mirror: (section) => mirrorServer({ store, send, section }) });
     const runner = startLatestRunner({ store, ready: () => true, send: sync.localMode ? null : send });
     latestRunnerRef = runner;
-    runner.onEvents(() => { void refreshHomeUpdates({ force: true }); });
-    runner.onProgress((p) => { if (p?.done) void refreshHomeUpdates({ force: true }); });
+    let latestRefreshTimer = null;
+    const scheduleLatestHomeRefresh = () => {
+      if (latestRunnerRef !== runner) return;
+      if (latestRefreshTimer) clearTimeout(latestRefreshTimer);
+      latestRefreshTimer = setTimeout(() => {
+        latestRefreshTimer = null;
+        if (latestRunnerRef !== runner) return;
+        const activePage = q(currentPage());
+        if (handsDown > 0 || Date.now() - handsAt < 700) {
+          scheduleLatestHomeRefresh();
+          return;
+        }
+        if (motionActive(activePage)) {
+          afterMotion(activePage, () => { if (latestRunnerRef === runner) void refreshHomeUpdates({ force: true }); });
+          return;
+        }
+        void refreshHomeUpdates({ force: true });
+      }, 800);
+    };
+    runner.onEvents(() => { scheduleLatestHomeRefresh(); });
+    runner.onProgress((p) => { if (p?.done) scheduleLatestHomeRefresh(); });
     connectLocalMangaObserver((payload) => {
       if (latestRunnerRef === runner) return runner.observe(payload);
       return Promise.resolve([]);
@@ -2719,7 +2739,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // الإطار نفسه الذي تبدأ فيه حركة مؤشر الشريط، فتضيع إطاراتها الأولى ويبدو الشريط كأنه يُعاد رسمه.
     // بين وجهات الشريط: المؤشر يُسلَّم للمؤلِّف أولًا، والرسم بعد أول إطار (والصفحة الداخلة في أول تلاشيها).
     const dockHop = from !== id && accountSecuritySection().MAIN_PAGES.includes(from) && accountSecuritySection().MAIN_PAGES.includes(id) && typeof requestAnimationFrame === 'function';
+    const workExit = Boolean(outgoing && WORK_PAGES.has(from) && from !== id && motionActive(outgoing));
     const afterDock = (fn) => {
+      if (workExit) {
+        afterMotion(outgoing, () => { if (request === pageMotionRequest && currentPage() === id) fn(); });
+        return;
+      }
       if (!dockHop) return fn();
       requestAnimationFrame(() => setTimeout(() => { if (request === pageMotionRequest && currentPage() === id) fn(); }, 0));
     };
@@ -2737,7 +2762,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (id === 'home' && from !== 'home' && root.dataset.content === 'unified') afterDock(() => renderAllHome({ ifChanged: true }));
     if (id === 'home' && root.dataset.section === 'manga' && !sectionSwitch && root.dataset.content !== 'unified') {
       afterDock(() => {
-        if (from !== 'home') { for (const snapshot of homeSection().homeSnapshots.values()) snapshot.refresh(); refreshFriendsHero(); renderHome(); }
+        if (from !== 'home') {
+          for (const snapshot of homeSection().homeSnapshots.values()) snapshot.refresh();
+          if (!state.heroItems.length) refreshFriendsHero();
+          renderHome({ ifChanged: true });
+        }
         void refreshHomeUpdates();
       });
     }
@@ -5472,22 +5501,39 @@ export function mountV35(deps, { page = 'home' } = {}) {
   showHome(startSection);
   dock().activate(currentPage());
   sectionSwitcherSection().warmed.add(startSection);
-  // الأقسام الثلاثة جاهزة قبل أول تبديل: تُرسم مرة في وقت فراغ بعد الإقلاع، ثم التبديل حركة طبقة فقط
-  setTimeout(() => idle(() => {
-    // المحتوى الموحد يعرض واجهته هو والأقسام الثلاثة مخفية: لا تُرسم في الخلفية (#323 U-06؛ كان رسمها
-    // يقع أثناء التنقل في الموحد فيهبط الرجوع إلى 13 إطارًا). تُرسم عند أول دخول للقسم (beginSection).
+  // الأقسام الثلاثة جاهزة قبل أول تبديل: تُرسم تدريجيًا قسمًا واحدًا في كل شريحة فراغ حين يكون المستخدم ساكنًا
+  const prewarmQuiet = () => (
+    currentPage() === 'home'
+    && !dockCtl?.isOpen()
+    && !layers?.moving
+    && root.dataset.content !== 'unified'
+    && handsDown === 0
+    && (Date.now() - handsAt >= 1200)
+    && !motionActive(q('home'))
+  );
+  const prewarmQueue = ['manga', 'anime', 'cinema'].filter((id) => !sectionSwitcherSection().warmed.has(id));
+  const runNextPrewarm = () => {
     if (root.dataset.content === 'unified') return;
-    for (const id of ['manga', 'anime', 'cinema']) if (!sectionSwitcherSection().warmed.has(id)) renderSection(id);
-    // Built is not laid out: a hidden section gets its first style and layout at the moment of the first switch
-    // (measured: one 270 ms task, 142 ms layout + 78 ms style, on cinema), the jank owners saw only on the first
-    // switch on weak devices. In a later idle slot the sections stand by off-screen once so that cost is paid here.
+    if (!prewarmQuiet()) {
+      setTimeout(() => idle(runNextPrewarm), 1200);
+      return;
+    }
+    const nextId = prewarmQueue.shift();
+    if (nextId) {
+      if (!sectionSwitcherSection().warmed.has(nextId)) renderSection(nextId);
+      setTimeout(() => idle(runNextPrewarm), 250);
+      return;
+    }
+    // Built is not laid out: a hidden section gets its first style and layout in a quiet idle slot
+    // so the first switch stays smooth without interrupting active scrolling or transitions.
     idle(() => {
-      if (currentPage() !== 'home' || dockCtl?.isOpen() || layers?.moving || root.dataset.content === 'unified') return;
+      if (!prewarmQuiet()) { setTimeout(() => idle(runNextPrewarm), 1200); return; }
       const motion = sectionLayers();
       motion.prepare();
-      void q('home')?.offsetHeight; // the off-screen layout itself
+      void q('home')?.offsetHeight;
     });
-  }), 2500);
+  };
+  setTimeout(() => idle(runNextPrewarm), 2500);
   if (root.dataset.content !== 'unified') {
     if (startSection === 'anime') anime.show();
     if (startSection === 'cinema') cinema.show();

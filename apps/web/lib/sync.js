@@ -466,10 +466,16 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     };
     return { saved: legacy.snapshot ?? null, pending: merged, adopted: true };
   };
+  const cloneSnapshot = (value) => {
+    if (typeof structuredClone === 'function') {
+      try { return structuredClone(value); } catch {}
+    }
+    return JSON.parse(JSON.stringify(value));
+  };
   let storageWrites = Promise.resolve();
-  const storeCopy = (kind, value, ownerId = dataOwner) => {
+  const storeCopy = (kind, value, ownerId = dataOwner, { immutable = false } = {}) => {
     const storageOwner = storeKeyFor(ownerId);
-    const captured = JSON.parse(JSON.stringify(value));
+    const captured = immutable ? value : cloneSnapshot(value);
     const result = storageWrites.then(() => accountStore.write(kind, storageOwner, captured));
     storageWrites = result.catch(() => false);
     return result;
@@ -502,9 +508,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const ownerId = dataOwner;
     if (!ownerId) return Promise.resolve();
     const storageOwner = storeKeyFor(ownerId);
-    const snapshot = { mirror: JSON.parse(JSON.stringify(mirror)), cursor, auditedAt: lastAudit?.userId === ownerId ? lastAudit.at : null };
-    const ops = JSON.parse(JSON.stringify(queue));
-    const isolated = JSON.parse(JSON.stringify(quarantine));
+    const snapshot = { mirror: cloneSnapshot(mirror), cursor, auditedAt: lastAudit?.userId === ownerId ? lastAudit.at : null };
+    const ops = cloneSnapshot(queue);
+    const isolated = cloneSnapshot(quarantine);
     const result = storageWrites.then(async () => {
       const [saved, pending] = await Promise.all([accountStore.read('snapshot', storageOwner), accountStore.read('queue', storageOwner)]);
       const merged = new Map([...(pending?.ops ?? []), ...ops].map(op => [op.opId, op]));
@@ -1514,10 +1520,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       );
       if (!processedIds.size) return true;
       const generation = sessionGeneration;
-      const next = JSON.parse(JSON.stringify(mirror));
-      const changes = folding.length ? projectQueue(folding, next, user.userId) : {};
-      for (const [table, rowsByKey] of Object.entries(changes)) next[table] = { ...(next[table] ?? {}), ...rowsByKey };
-      const saved = await storeCopy('snapshot', { mirror: next, cursor, auditedAt: null }).catch(() => false);
+      const changes = folding.length ? projectQueue(folding, mirror, user.userId) : {};
+      const next = { ...mirror };
+      for (const [table, rowsByKey] of Object.entries(changes)) next[table] = { ...(mirror[table] ?? {}), ...rowsByKey };
+      const saved = await storeCopy('snapshot', { mirror: next, cursor, auditedAt: null }, dataOwner, { immutable: true }).catch(() => false);
       if (!saved || disposed || generation !== sessionGeneration) return false;
       mirror = next;
       queue = queue.filter((op) => !processedIds.has(op.opId));

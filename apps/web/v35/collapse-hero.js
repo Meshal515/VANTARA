@@ -58,7 +58,14 @@ export function flingHoldRisk(ua = globalThis.navigator?.userAgent ?? '', cap = 
  * @returns {() => void} فكّ الربط
  */
 export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, layers = [], active, flingHold = flingHoldRisk() }) {
-  const barHeight = () => bar?.offsetHeight ?? 0;
+  let cachedHeroHeight = 0;
+  let cachedBarHeight = 0;
+  let cachedVh = globalThis.innerHeight || window.innerHeight || 800;
+  const measure = () => {
+    cachedHeroHeight = hero?.offsetHeight ?? 0;
+    cachedBarHeight = bar?.offsetHeight ?? 0;
+    cachedVh = globalThis.innerHeight || window.innerHeight || 800;
+  };
   let queued = false;
   let last = null;
   const still = reduced();
@@ -83,12 +90,13 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
   const frame = () => {
     queued = false;
     if (!active() || !hero.isConnected) return;
+    if (cachedHeroHeight <= 0) measure();
     const y = window.scrollY;
-    const next = Math.max(1, hero.offsetHeight - barHeight());
+    const next = Math.max(1, cachedHeroHeight - cachedBarHeight);
     // مدى CSS هو مدى هذا المسار نفسه: لا قفزة عند التسليم بينهما
     if (cssNodes.length && next !== span) hero.style.setProperty?.('--hero-span', `${next}px`);
     span = next;
-    const p = collapseProgress(y, hero.offsetHeight, barHeight());
+    const p = collapseProgress(y, cachedHeroHeight, cachedBarHeight);
     // CSS يثبت عند نهاية المدى، فالمسار حين يتسلّم منه يثبت مثله
     const f = heroFrame(handed ? Math.min(y, span) : y, p, { still });
     if (bg && f.bg && (!cssBg || handed)) bg.style.transform = f.bg;
@@ -96,7 +104,7 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
       if (f.head) head.style.transform = f.head;
       head.style.opacity = String(f.headOpacity);
     }
-    const vh = globalThis.innerHeight || window.innerHeight || 800;
+    const vh = cachedVh;
     for (const l of layers) {
       if (still || (cssLayers.includes(l) && !handed)) continue;
       const node = nodeOf(l);
@@ -137,6 +145,18 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
     queued = true;
     requestAnimationFrame(frame);
   };
+  const onResize = () => {
+    measure();
+    if (!queued) { queued = true; requestAnimationFrame(frame); }
+  };
+  let ro = null;
+  if (typeof globalThis.ResizeObserver === 'function') {
+    try {
+      ro = new globalThis.ResizeObserver(onResize);
+      if (hero) ro.observe(hero);
+      if (bar) ro.observe(bar);
+    } catch { ro = null; }
+  }
   let startY = 0;
   let takeover = null;
   const onTouchStart = (e) => {
@@ -169,19 +189,24 @@ export function bindCollapsingHero({ hero, bar = null, bg = null, head = null, l
   };
   const touch = { passive: true };
   window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onResize, { passive: true });
   if (cssNodes.length && flingHold) {
     window.addEventListener('touchstart', onTouchStart, touch);
     window.addEventListener('touchend', onTouchEnd, touch);
     window.addEventListener('touchcancel', onTouchEnd, touch);
     window.addEventListener('scrollend', handBack, touch);
   }
+  measure();
   frame();
   return () => {
     window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('resize', onResize);
+    ro?.disconnect?.();
     window.removeEventListener('touchstart', onTouchStart);
     window.removeEventListener('touchend', onTouchEnd);
     window.removeEventListener('touchcancel', onTouchEnd);
     window.removeEventListener('scrollend', handBack);
+    if (takeover != null) globalThis.cancelAnimationFrame?.(takeover);
     handBack();
   };
 }

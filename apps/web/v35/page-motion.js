@@ -142,23 +142,31 @@ function pushFrames(unit, o, from, to) {
   const at = (s) => ({ scale: String(s), translate: `${((1 - s) * (o.x - cx)).toFixed(2)}px ${((1 - s) * (o.y - cy)).toFixed(2)}px` });
   return [at(from), at(to)];
 }
-function push(page, o, from, to, timing) {
+function planPush(page, o, from, to) {
   const units = motionUnits(page);
-  const animations = [];
   // القياس كله أولًا ثم بدء الحركات: لا تخطيط متكرر بين وحدة وأخرى
   const plans = units.map((u) => [u, pushFrames(u, o, from, to)]);
+  return { units, plans };
+}
+function runPush(page, o, { units, plans }, timing) {
+  const animations = [];
   for (const [u, frames] of plans) if (frames && u.animate) animations.push(u.animate(frames, timing));
   pushes.set(page, { units, origin: o });
   return animations;
 }
+function push(page, o, from, to, timing) {
+  return runPush(page, o, planPush(page, o, from, to), timing);
+}
 
 const isScrollLinked = (a) => Boolean(a.timeline) && a.timeline !== globalThis.document?.timeline && a.timeline?.constructor?.name !== 'DocumentTimeline';
-/** يثبت شكل كل عنصر تحركه حركة مربوطة بالتمرير كما يُرسم الآن، ويفصله عنها. يعيد دالة الاستعادة. */
-function bakeScrollLayers(animations) {
+/** قراءة قيم الطبقات المربوطة بالتمرير قبل أي كتابة (بلا Forced Reflow). */
+function readScrollLayers(animations) {
   const targets = [...new Set(animations.filter(isScrollLinked).map((a) => a.effect?.target).filter(Boolean))];
   const css = globalThis.getComputedStyle;
-  // القراءة كلها أولًا ثم الكتابة: لا تخطيط بين عنصر وآخر
-  const values = targets.map((n) => { const c = css?.(n); return [n, c?.transform ?? 'none', c?.opacity ?? '1']; });
+  return targets.map((n) => { const c = css?.(n); return [n, c?.transform ?? 'none', c?.opacity ?? '1']; });
+}
+/** يثبت شكل كل عنصر تحركه حركة مربوطة بالتمرير كما قُرئت قيمته، ويفصله عنها. يعيد دالة الاستعادة. */
+function applyScrollLayers(values) {
   const undo = values.map(([n, transform, opacity]) => {
     const prev = save(n, ['animation', 'transform', 'opacity']);
     Object.assign(n.style, { animation: 'none', transform, opacity });
@@ -170,33 +178,40 @@ function bakeScrollLayers(animations) {
 export function pageOut(page, { depth = false, visual = null, scrollTop = 0, gate = null, doc = globalThis.document } = {}) {
   active.get(page)?.();
   if (!page?.animate || motionReduced(doc)) return;
+  // ── مرحلة القراءة الكاملة (قبل أي كتابة في DOM أو style: صفر Forced Reflow) ──
   const sub = [...(page.getAnimations?.({subtree:true}) ?? [])].filter(a => a.effect?.target !== page);
-  // طبقات العمق مربوطة بتمرير الجذر، والجذر يعود لموضع الوجهة لحظة الرجوع. إيقافها لا يكفي: ما تجاوز مداه
-  // حالته «منتهية» فلا يُوقف، وما أُوقف قيمته نسبة من طول المستند الذي يتغير، فيقفز الغلاف قبل الخروج.
-  // تُثبَّت قيمتها المرسومة الآن على العنصر وتُفصل عن التمرير حتى تنتهي المغادرة.
-  const baked = bakeScrollLayers(sub);
+  const scrollLayerValues = readScrollLayers(sub);
   const frozen = sub.filter(a => a.playState === 'running' && !isScrollLinked(a));
-  for (const a of frozen) { const t = a.currentTime; a.pause(); if (t != null) a.currentTime = t; }
+  const frozenTimes = frozen.map(a => a.currentTime);
   const r = page.getBoundingClientRect();
   const origin = depth ? visual?.origin ?? originOf(page) : null;
+  const pushPlan = depth ? planPush(page, origin, visual?.scale ?? 1, DEPTH) : null;
   const viewHeight = globalThis.innerHeight || r.height;
   const top = Math.max(0, Number.isFinite(r.top) ? r.top : -scrollTop);
   const offset = Math.max(0, -r.top);
   const previousScroll = page.scrollTop || 0;
+  const boxHeight = Math.max(1, Math.min(r.height, viewHeight - top));
+  const targetScroll = previousScroll + offset;
+  // صفحة أقصر من موضع التمرير المطلوب (الجذر كان أطول منها بحشوة الشريط): يُحسب الفرق من scrollHeight
+  // في مرحلة القراءة قبل الكتابة، فلا يُقرأ scrollTop بعد التثبيت ولا يقع Forced Reflow.
+  const hasRealScrollHeight = Number.isFinite(page.scrollHeight) && page.scrollHeight > 0;
+  const maxScroll = hasRealScrollHeight ? Math.max(0, Math.max(r.height, page.scrollHeight) - boxHeight) : targetScroll;
+  const short = hasRealScrollHeight ? Math.max(0, targetScroll - maxScroll) : 0;
+  const finalTop = short > 0.5 ? top - short : top;
   const restore = save(page, ['position','top','left','width','height','minHeight','overflow']);
+
+  // ── مرحلة الكتابة الكاملة (دفعة واحدة بلا قراءات تخطيط متداخلة) ──
+  // طبقات العمق مربوطة بتمرير الجذر، والجذر يعود لموضع الوجهة لحظة الرجوع: تُثبَّت قيمتها وتُفصل حتى تنتهي المغادرة.
+  const baked = applyScrollLayers(scrollLayerValues);
+  for (let i = 0; i < frozen.length; i++) { const a = frozen[i]; a.pause(); if (frozenTimes[i] != null) a.currentTime = frozenTimes[i]; }
   page.classList.add('page-out');
   // الصفحة المغادرة تبقى بموضعها المرئي: نافذة ثابتة بحجم الشاشة يُعوَّض فيها تمرير الجذر الذي يعود للداخلة.
   // بلا transform ولا contain عليها، فأشرطتها الثابتة تبقى على الشاشة كما هي دون أي تثبيت يدوي.
-  Object.assign(page.style, { position:'fixed', top: `${top}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${Math.max(1, Math.min(r.height, viewHeight - top))}px`, minHeight: '0', overflow: 'hidden' });
-  page.scrollTop = previousScroll + offset;
-  // صفحة أقصر من موضع التمرير المطلوب (الجذر كان أطول منها بحشوة الشريط): لا تمرر إليه كاملًا، فيُعوَّض الباقي
-  // بإزاحة الصفحة للأعلى. كان الباقي يظهر قفزة للأسفل لحظة الرجوع (25px في «البطاقة الطائرة»)
-  const short = previousScroll + offset - page.scrollTop;
-  // (الارتفاع كما هو: ما تحت نهاية الصفحة لم يكن منها أصلًا، وزيادته تُنقص التمرير الممكن فيعود الفرق)
-  if (short > 0.5) page.style.top = `${top - short}px`;
+  Object.assign(page.style, { position:'fixed', top: `${finalTop}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${boxHeight}px`, minHeight: '0', overflow: 'hidden' });
+  page.scrollTop = targetScroll;
   const timing = {duration:MS,easing:EASE,fill:'both'};
   const fade = page.animate([{opacity:visual?.opacity ?? 1},{opacity:0}], timing);
-  const pushed = depth ? push(page, origin, visual?.scale ?? 1, DEPTH, timing) : [];
+  const pushed = pushPlan ? runPush(page, origin, pushPlan, timing) : [];
   track(page, [fade, ...pushed], () => {
     page.classList.remove('page-out'); restore(); page.scrollTop = previousScroll;
     baked();
