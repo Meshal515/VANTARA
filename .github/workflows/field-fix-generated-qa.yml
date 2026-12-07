@@ -1,0 +1,39 @@
+name: Generate field-fix derived assets (isolated QA)
+on:
+  push:
+    branches: [qa/generated-field-fixes-20261207]
+    paths: ['.github/workflows/field-fix-generated-qa.yml']
+permissions:
+  contents: write
+jobs:
+  generate:
+    if: github.ref == 'refs/heads/qa/generated-field-fixes-20261207'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate canonical artifacts
+        run: |
+          set -euo pipefail
+          pnpm build
+          node tools/build-server-bundle.mjs
+          node tools/agent/shell-sync.mjs --guard services/sync-worker/migrations/0068_latest_backup_delta_cursor.sql,services/sync-worker/src/latest-threads.integration.test.ts,services/sync-worker/src/latest-threads.ts
+          node tools/agent/map.mjs
+      - name: Save generated files only to QA branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add apps/web/server-bundle/worker.mjs apps/web/server-bundle/migrations.sql apps/web/server-bundle/version.json apps/web/sw.js docs/agent/MAP.md tools/repository-compat/scope-guard.mjs
+          git diff --cached --stat
+          git commit -m 'chore: regenerate server bundle, shell digest and map'
+          git push origin HEAD:refs/heads/qa/generated-field-fixes-20261207
+      - name: Focused regression tests
+        run: |
+          pnpm --filter @vantara/sync-worker exec vitest run src/latest-threads.integration.test.ts src/server-bundle.test.ts
+          pnpm exec vitest run apps/web/v35/field-fixes-20261207.test.js apps/web/v35/manga-search-bench.test.js
