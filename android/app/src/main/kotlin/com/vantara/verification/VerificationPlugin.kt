@@ -19,6 +19,7 @@ class VerificationPlugin : Plugin() {
     private val main = Handler(Looper.getMainLooper())
     private var foreground = false
     private var active: VerificationPending? = null
+    private var activeScopeSnapshot: ScopeSnapshot? = null
     private val retained = linkedMapOf<String, Pair<String, JSObject>>()
 
     private val reportChallenge: (okhttp3.HttpUrl, String) -> Unit = { url, userAgent ->
@@ -28,6 +29,7 @@ class VerificationPlugin : Plugin() {
     private val onScopeChanged: (String, String) -> Unit = { _, _ ->
         main.post {
             active = null
+            activeScopeSnapshot = null
             retained.clear()
             VerificationCoordinator.resetForAccountSwitch()
         }
@@ -87,16 +89,21 @@ class VerificationPlugin : Plugin() {
     @PluginMethod fun begin(call: PluginCall) { main.post {
         val host = call.getString("host") ?: return@post call.reject("المضيف مطلوب")
         if (!foreground || activity == null || activity.isFinishing || activity.isDestroyed) return@post call.reject("افتح التحقق من الشاشة الحالية")
+        val scopeSnapshot = VantaraProfiles.currentScopeSnapshot()
         val item = VerificationCoordinator.begin(host) ?: return@post call.reject("التحقق غير متاح أو توجد جلسة مفتوحة")
         active = item
+        activeScopeSnapshot = scopeSnapshot
         try {
             startActivityForResult(call, Intent(context, VerificationActivity::class.java)
                 .putExtra("host", item.host).putExtra("origin", item.origin).putExtra("url", item.url)
                 .putExtra("userAgent", item.userAgent).putExtra("sourceName", item.sourceName)
                 .putExtra("kind", item.kind)
-                .putExtra("token", item.token), "verified")
+                .putExtra("token", item.token)
+                .putExtra("accountScope", scopeSnapshot.scope)
+                .putExtra("scopeEpoch", scopeSnapshot.epoch), "verified")
         } catch (_: Exception) {
             active = null
+            activeScopeSnapshot = null
             VerificationCoordinator.finish(item.host, item.token, "failed", "launch_failed")
             call.resolve(json(item, "failed", "launch_failed"))
         }
@@ -104,8 +111,15 @@ class VerificationPlugin : Plugin() {
 
     @ActivityCallback private fun verified(call: PluginCall?, result: ActivityResult) { main.post {
         val item = active ?: VerificationCoordinator.pending().firstOrNull { it.state == "active" }
+        val startedSnapshot = activeScopeSnapshot
         active = null
+        activeScopeSnapshot = null
         if (item == null) { call?.resolve(JSObject().put("state", "cancelled")); return@post }
+        if (startedSnapshot != null && !VantaraProfiles.isScopeCurrent(startedSnapshot)) {
+            VerificationCoordinator.finish(item.host, item.token, "cancelled", "account_switched")
+            call?.resolve(json(item, "cancelled", "account_switched"))
+            return@post
+        }
         if (VerificationCoordinator.pending().none { it.host == item.host && it.token == item.token && it.state == "active" }) {
             call?.resolve(json(item, "expired", "timeout")); return@post
         }
@@ -123,44 +137,83 @@ class VerificationPlugin : Plugin() {
         }
         if (!verifiedOk) {
             finish(if (state == "cancelled") "cancelled" else "failed", if (matches) data?.getStringExtra("reason") else "interrupted")
+        } else if (startedSnapshot != null && !VantaraProfiles.isScopeCurrent(startedSnapshot)) {
+            finish("cancelled", "account_switched")
         } else {
             // النجاح يُقبل إما بصدور cf_clearance جديد أو بثبوت نجاح الطلب الأصلي عبر محرك HTTP بنفس ملف الحساب والكوكيز.
             // Single-process MULTI_PROFILE: VerificationActivity already persisted the authentic
             // site cookies (with original Domain, Expires, SameSite, HttpOnly) into the shared
             // account-scoped Chromium profile. Zero manual copying or Max-Age fabrication.
-            runCatching { VantaraProfiles.tachiyomiCookieManager().flush() }
+            try {
+                VantaraProfiles.tachiyomiCookieManager().flush()
+            } catch (_: ProfileIsolationException) {
+                finish("failed", "isolation_failed")
+                return@post
+            } catch (_: RuntimeException) {
+                finish("failed", "cookie_store_unavailable")
+                return@post
+            }
+            if (startedSnapshot != null && !VantaraProfiles.isScopeCurrent(startedSnapshot)) {
+                finish("cancelled", "account_switched")
+                return@post
+            }
+            // تصفير قاطع الدائرة ومهل التبريد السلبية للمضيف فور نجاح التحقق الفعلي (Section 12)
+            eu.kanade.tachiyomi.network.interceptor.HostCircuitBreaker.shared.resetHost(item.host)
+            eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor.clearCooldown(item.host)
+            eu.kanade.tachiyomi.network.interceptor.BrowserVerificationInterceptor.clearHost(item.host)
             finish("verified", null)
         }
     } }
 
     @PluginMethod fun setAccountScope(call: PluginCall) {
         val scope = call.getString("scope")
-        VantaraProfiles.setActiveAccountScope(scope, context)
-        val resolvedScope = VantaraProfiles.activeAccountScope()
-        call.resolve(JSObject().put("scope", resolvedScope))
+        val snapshot = VantaraProfiles.setActiveAccountScope(scope, context)
+        call.resolve(JSObject().put("scope", snapshot.scope).put("epoch", snapshot.epoch))
     }
 
     @PluginMethod fun setPinGrant(call: PluginCall) {
         val scope = call.getString("scope") ?: VantaraProfiles.activeAccountScope()
         val grant = call.getString("grant")
         val ttlMs = call.getLong("ttlMs") ?: PinGrantVault.DEFAULT_TTL_MS
-        if (grant.isNullOrBlank()) {
-            PinGrantVault.revoke(scope)
+        val expectedEpoch = if (call.data.has("epoch") && !call.data.isNull("epoch")) {
+            call.getLong("epoch")
         } else {
-            PinGrantVault.put(scope, grant, ttlMs)
+            null
         }
-        call.resolve(JSObject().put("ok", true))
+        val ok = applyPinGrantUpdate(scope, grant, ttlMs, expectedEpoch)
+        call.resolve(JSObject().put("ok", ok).put("epoch", VantaraProfiles.currentScopeEpoch()))
     }
 
     @PluginMethod fun getPinGrant(call: PluginCall) {
         val scope = call.getString("scope") ?: VantaraProfiles.activeAccountScope()
         val grant = PinGrantVault.get(scope)
-        call.resolve(JSObject().put("grant", grant))
+        call.resolve(JSObject().put("grant", grant).put("epoch", VantaraProfiles.currentScopeEpoch()))
     }
 
     @PluginMethod fun revokePinGrant(call: PluginCall) {
         val scope = call.getString("scope")
-        if (scope.isNullOrBlank()) PinGrantVault.revokeAll() else PinGrantVault.revoke(scope)
+        val expectedEpoch = if (call.data.has("epoch") && !call.data.isNull("epoch")) {
+            call.getLong("epoch")
+        } else {
+            null
+        }
+        if (scope.isNullOrBlank()) PinGrantVault.revokeAll() else PinGrantVault.revoke(scope, expectedEpoch)
         call.resolve(JSObject().put("ok", true))
+    }
+
+    companion object {
+        internal fun applyPinGrantUpdate(
+            scope: String,
+            grant: String?,
+            ttlMs: Long = PinGrantVault.DEFAULT_TTL_MS,
+            expectedEpoch: Long? = null,
+        ): Boolean {
+            return if (grant.isNullOrBlank()) {
+                PinGrantVault.revoke(scope, expectedEpoch)
+                true
+            } else {
+                PinGrantVault.put(scope, grant, ttlMs, expectedEpoch)
+            }
+        }
     }
 }

@@ -37,14 +37,15 @@ export function createCinemaStorage(ctx) {
     },
   };
 
-  function recordWatch(m, season, n, position, duration) {
+  function recordWatch(m, season, n, position, duration, watchedRatio = null) {
     const all = watchAll();
     const w = all[m.id] ?? { ...slim(m), episodes: {} };
     Object.assign(w, slim(m));
     delete w._remoteOnly; // شُغّل هنا فعلًا: سجل جهاز كامل
     const ep = `${season ?? 0}:${n}`;
     const was = Boolean(w.episodes[ep]?.done);
-    const done = was || (duration > 0 && position / duration >= 0.9);
+    const effectiveRatio = Number.isFinite(watchedRatio) ? watchedRatio : (duration > 0 ? position / duration : 0);
+    const done = was || (duration > 0 && effectiveRatio >= 0.8);
     // `at` لكل حلقة: وقت القياس هنا، فيُقارن بموضع الحساب (الأحدث يفوز، ANX1)
     w.episodes[ep] = { ...w.episodes[ep], position, duration, done, at: Date.now() };
     // اكتمال التشغيل علامة «شوهدت» في الحساب أيضًا (تتغلّب على إلغاء قديم من جهاز آخر)

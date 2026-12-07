@@ -13,7 +13,12 @@ export const LOCAL_PREFIX = 'local:';
 export function localRows(items, { isFiller } = {}) {
   // الأحدث أولًا كفصول المصادر: صفحة العمل و«ابدأ القراءة» (startChapter) تفترضان هذا الترتيب، وترتيب
   // التنزيل (1، 2، 3، 5، 6، 4، 7) كان يبدأ القراءة من آخر فصل
-  const ordered = [...items].sort((a, b) => (Number(b.unit.number) || 0) - (Number(a.unit.number) || 0));
+  const numOf = (x) => {
+    if (x === null || x === undefined || x === '') return -Infinity;
+    const n = Number(x);
+    return Number.isFinite(n) ? n : -Infinity;
+  };
+  const ordered = [...items].sort((a, b) => numOf(b.unit?.number) - numOf(a.unit?.number));
   return ordered.map((item) => ({
     sourceId: `${LOCAL_PREFIX}${item.id}`,
     chapter: { ...(item.request?.chapter ?? {}), url: item.request?.chapter?.url ?? item.unit.key },

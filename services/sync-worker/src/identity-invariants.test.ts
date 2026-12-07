@@ -143,6 +143,55 @@ describe('server identity and ownership', () => {
     expect((await session(t.env, NGM, 'phone-owner-0001', 'credential-owner-phone-00000001')).status).toBe(200);
   });
 
+  it('BE-01 ending a child account created from the owner device keeps the owner trusted on their own device', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const created = await call(t.env, 'POST', '/v1/accounts/create', { username: 'kid', displayName: 'Kid' }, owner);
+    expect(created.status).toBe(200);
+    const { account: kid } = (await created.json()) as { account: { userId: string } };
+
+    // Confirm the child account was trusted on the owner's device as /v1/accounts/create does.
+    expect((await session(t.env, kid.userId, 'owner-device-0001', 'owner-credential-0000000000001')).status).toBe(200);
+
+    // Owner ends the child account's membership from their own device.
+    const ended = await call(t.env, 'POST', '/v1/admin/end-membership', { userId: kid.userId }, owner);
+    expect(ended.status).toBe(200);
+
+    // Child account is revoked immediately.
+    expect((await session(t.env, kid.userId, 'owner-device-0001', 'owner-credential-0000000000001')).status).not.toBe(200);
+    // Owner MUST still be trusted and able to use the server on their own device (no 401 device_revoked).
+    expect((await call(t.env, 'GET', '/v1/accounts', undefined, owner)).status).toBe(200);
+    expect((await session(t.env, ownerId, 'owner-device-0001', 'owner-credential-0000000000001')).status).toBe(200);
+  });
+
+  it('BE-01 ending a member does not revoke another active member device that once hosted them', async () => {
+    const { t, owner } = await bootServer();
+    const memberA = { deviceId: 'member-a-device-01', deviceCredential: 'member-a-cred-000000000000001' };
+    const memberB = { deviceId: 'member-b-device-01', deviceCredential: 'member-b-cred-000000000000001' };
+    const adA = await admit(t, owner, memberA);
+    const adB = await admit(t, owner, memberB);
+    const resA = await newAccount(t.env, adA, memberA, { username: 'membera', displayName: 'A' });
+    const resB = await newAccount(t.env, adB, memberB, { username: 'memberb', displayName: 'B' });
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+    const userA = ((await resA.json()) as { userId: string }).userId;
+    const userB = ((await resB.json()) as { userId: string }).userId;
+
+    // Member A temporarily logged into Member B's device (and also had an old revoked row on owner's device).
+    await trust(t, memberB.deviceId, memberB.deviceCredential, [userA]);
+    t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, 1, 1, 2)')
+      .run('owner-device-0001', userA, await hashDeviceSecret('owner-credential-0000000000001', PEPPER));
+
+    const ended = await call(t.env, 'POST', '/v1/admin/end-membership', { userId: userA }, owner);
+    expect(ended.status).toBe(200);
+
+    // Member A is revoked everywhere.
+    expect((await session(t.env, userA, memberA.deviceId, memberA.deviceCredential)).status).not.toBe(200);
+    expect((await session(t.env, userA, memberB.deviceId, memberB.deviceCredential)).status).not.toBe(200);
+    // Member B's own device and owner's device remain trusted.
+    expect((await session(t.env, userB, memberB.deviceId, memberB.deviceCredential)).status).toBe(200);
+    expect((await call(t.env, 'GET', '/v1/accounts', undefined, owner)).status).toBe(200);
+  });
+
   it('S-07 a private (bootstrapped) server does not list its members to anonymous callers', async () => {
     const t = testEnv({ VANTARA_BOOTSTRAP_SECRET: BOOTSTRAP });
     await call(t.env, 'POST', '/v1/server/bootstrap', {
@@ -198,9 +247,11 @@ describe('join by request', () => {
     // The member token is handed out once.
     expect(((await (await status(t.env, req.requestId, req.requestSecret)).json()) as { memberToken?: string }).memberToken).toBeUndefined();
     expect(accountCount(t)).toBe(before);
-    // Approval grants no account to anyone: not the owner's, not a new one.
-    expect((await session(t.env, ownerId, joiner.deviceId, joiner.deviceCredential)).status).not.toBe(200);
+    // Approval itself trusts the device for no account. An account with a secret stays closed to it; one without a
+    // secret opens with a notice to its owner's devices (owner decision, 5 Dec 2026: the secret is each owner's choice).
     expect((t.db.prepare('SELECT count(*) AS n FROM trusted_devices WHERE device_id = ?').get(joiner.deviceId) as { n: number }).n).toBe(0);
+    expect((await call(t.env, 'POST', '/v1/account/password', { action: 'set', password: 'owner-secret-1' }, owner)).status).toBe(200);
+    expect(await (await session(t.env, ownerId, joiner.deviceId, joiner.deviceCredential)).json()).toMatchObject({ error: 'password_required' });
   });
 
   it('an admitted member creates exactly one account, trusted on that device only', async () => {
@@ -210,8 +261,12 @@ describe('join by request', () => {
     expect(made.status).toBe(200);
     const { userId } = (await made.json()) as { userId: string };
     expect((await session(t.env, userId, joiner.deviceId, joiner.deviceCredential)).status).toBe(200);
-    expect((await session(t.env, userId, 'owner-device-0001', 'owner-credential-0000000000001')).status).not.toBe(200);
-    expect((await session(t.env, ownerId, joiner.deviceId, joiner.deviceCredential)).status).not.toBe(200);
+    // Creating trusts the creating device only; another device meets the account's own secret.
+    expect((t.db.prepare('SELECT count(*) AS n FROM trusted_devices WHERE user_id = ?').get(userId) as { n: number }).n).toBe(1);
+    expect((await call(t.env, 'POST', '/v1/pin', { action: 'set', pin: '1357' }, await bearer(userId, joiner.deviceId))).status).toBe(200);
+    expect(await (await session(t.env, userId, 'owner-device-0001', 'owner-credential-0000000000001')).json()).toMatchObject({ error: 'pin_required' });
+    expect((await call(t.env, 'POST', '/v1/pin', { action: 'set', pin: '2468' }, owner)).status).toBe(200);
+    expect(await (await session(t.env, ownerId, joiner.deviceId, joiner.deviceCredential)).json()).toMatchObject({ error: 'pin_required' });
     // One account per approval, even when two creations race.
     const again = await Promise.all([newAccount(t.env, m), newAccount(t.env, m)]);
     expect(again.map((r) => r.status)).toEqual([403, 403]);
@@ -264,6 +319,20 @@ describe('join by request', () => {
     expect(((await (await ask(t.env, third, { inviteToken: token })).json()) as { status: string }).status).toBe('PENDING');
   });
 
+  it('a closed server takes no new device, even with a link; members already in are untouched', async () => {
+    const { t, owner } = await bootServer();
+    const m = await admit(t, owner);
+    const invite = (await (await call(t.env, 'POST', '/v1/server/invites', { maxUses: 5 }, owner)).json()) as { token?: string; inviteToken?: string };
+    expect((await call(t.env, 'POST', '/v1/server/meta', { joinPolicy: 'closed' }, owner)).status).toBe(200);
+    const stranger = { deviceId: 'joiner-device-0004', deviceCredential: 'joiner-credential-000000000004' };
+    for (const extra of [{}, { inviteToken: invite.token ?? invite.inviteToken }]) {
+      const refused = await ask(t.env, stranger, extra);
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toMatchObject({ error: 'join_closed' });
+    }
+    expect((await newAccount(t.env, m)).status).toBe(200);
+  });
+
   it('only the owner creates accounts through /v1/accounts/create; members use their one approval', async () => {
     const { t, owner } = await bootServer();
     const m = await admit(t, owner);
@@ -311,43 +380,49 @@ async function memberWithAccount(protect: 'password' | 'pin' | null) {
 }
 const enter = (env: TestEnv['env'], userId: string, extra: Record<string, unknown> = {}) =>
   call(env, 'POST', '/v1/session', { userId, ...phone, ...extra });
-const claim = (env: TestEnv['env'], back: Admitted, userId: string) =>
-  call(env, 'POST', '/v1/membership/claim', { userId, deviceCredential: phone.deviceCredential }, back.header);
 
-describe('returning to an old account', () => {
-  it('an Android-prefixed device can prove membership and return to an account without bypassing its owner', async () => {
+describe('opening an existing account from a newly admitted device', () => {
+  // قرار المالك (5 ديسمبر 2026): موافقة المالك تُدخل الجهاز الخادم؛ الحساب يحميه صاحبه بما اختار. لا «كنت هنا من قبل»
+  // ولا مطالبة ينتظر فيها المالك. حساب بلا رمز يُفتح مباشرة، وأجهزة صاحبه ترى ذلك وتُخرج الجهاز بضغطة.
+  const events = (env: TestEnv['env'], userId: string, device = joiner) =>
+    call(env, 'POST', '/v1/security/events', { userId, ...device }).then((r) => r.json() as Promise<{ events: Array<{ id: string; kind: string }> }>);
+
+  it('an account without any secret opens directly; its owner sees the new device and can put it out', async () => {
+    const { t, userId } = await memberWithAccount(null);
+    expect((await enter(t.env, userId)).status).toBe(200);
+    const seen = await events(t.env, userId);
+    expect(seen.events.map((e) => e.kind)).toEqual(['device_added']);
+    // The new device does not see (or undo) its own arrival.
+    expect((await events(t.env, userId, phone)).events).toEqual([]);
+    expect((await call(t.env, 'POST', '/v1/security/undo', { userId, ...joiner, eventId: seen.events[0]!.id })).status).toBe(200);
+    // Put out by the account's owner, it does not walk back in: the account has no secret to prove anything with.
+    expect(await (await enter(t.env, userId)).json()).toMatchObject({ error: 'device_revoked' });
+    // The owner's old phone is untouched.
+    expect((await session(t.env, userId, joiner.deviceId, joiner.deviceCredential)).status).toBe(200);
+  });
+
+  it('an Android-prefixed device is admitted per server, sees the roster, and opens a secret-less account', async () => {
     const { t, owner } = await bootServer();
     const original = await admit(t, owner);
-    const created = await newAccount(t.env, original);
-    expect(created.status).toBe(200);
-    const { userId } = (await created.json()) as { userId: string };
+    const { userId } = (await (await newAccount(t.env, original)).json()) as { userId: string };
     const android = { deviceId: 'android:0123456789abcdef', deviceCredential: 'android-return-credential-000001' };
     const back = await admit(t, owner, android);
     const otherServer = await bootServer();
     // The same header never authenticates across server databases.
     expect((await call(otherServer.t.env, 'GET', '/v1/membership/accounts', undefined, back.header)).status).toBe(401);
-    const roster = await call(t.env, 'GET', '/v1/membership/accounts', undefined, back.header);
-    expect(roster.status).toBe(200);
-    const snapshot = await call(t.env, 'GET', '/v1/server/snapshot', undefined, back.header);
-    expect(await snapshot.json()).toMatchObject({ membershipStatus: 'ACTIVE' });
-    const wrongProof = await call(t.env, 'POST', '/v1/membership/claim', { userId, deviceCredential: 'wrong-credential-for-android-00001' }, back.header);
-    expect(wrongProof.status).toBe(401);
-    const invalidToken = { 'x-vantara-server-member': android.deviceId + ':' + '0'.repeat(48) };
-    expect((await call(t.env, 'POST', '/v1/membership/claim', { userId, deviceCredential: android.deviceCredential }, invalidToken)).status).toBe(401);
-    const before = await session(t.env, userId, android.deviceId, android.deviceCredential);
-    expect(await before.json()).toMatchObject({ error: 'claim_required' });
-    const made = await call(t.env, 'POST', '/v1/membership/claim', { userId, deviceCredential: android.deviceCredential }, back.header);
-    expect(made.status).toBe(200);
-    const claim = (await made.json()) as { status: string; claimId: string };
-    expect(claim.status).toBe('PENDING');
-    expect((await session(t.env, userId, android.deviceId, android.deviceCredential)).status).not.toBe(200);
-    expect((await call(t.env, 'POST', '/v1/membership/claims/decide', { claimId: claim.claimId, decision: 'approve' }, owner)).status).toBe(200);
-    const checked = await call(t.env, 'GET', '/v1/membership/claim?claimId=' + claim.claimId, undefined, back.header);
-    expect(await checked.json()).toMatchObject({ status: 'APPROVED', userId });
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, back.header)).status).toBe(200);
+    expect(await (await call(t.env, 'GET', '/v1/server/snapshot', undefined, back.header)).json()).toMatchObject({ membershipStatus: 'ACTIVE' });
+    // The device proof must be the admitted one.
+    expect((await session(t.env, userId, android.deviceId, 'wrong-credential-for-android-00001')).status).toBe(401);
     expect((await session(t.env, userId, android.deviceId, android.deviceCredential)).status).toBe(200);
+    // The retired claim routes are gone.
+    for (const [method, path] of [['POST', '/v1/membership/claim'], ['GET', '/v1/membership/claim'], ['GET', '/v1/membership/claims'], ['POST', '/v1/membership/claims/decide']] as const) {
+      const status = (await call(t.env, method, path, method === 'POST' ? { userId } : undefined, path.includes('claims') ? owner : back.header)).status;
+      expect(status === 200 || status === 409).toBe(false);
+    }
   });
 
-  it('the returning member sees which accounts need a password, a PIN or the owner', async () => {
+  it('the admitted device sees which accounts need a password or a PIN', async () => {
     const { t, userId, back } = await memberWithAccount('pin');
     const list = (await (await call(t.env, 'GET', '/v1/membership/accounts', undefined, back.header)).json()) as { me: unknown; accounts: Array<{ userId: string; protection: string | null }> };
     expect(list.accounts.find((a) => a.userId === userId)?.protection).toBe('pin');
@@ -355,19 +430,20 @@ describe('returning to an old account', () => {
     expect((await call(t.env, 'GET', '/v1/membership/accounts')).status).toBe(401);
   });
 
-  it('a password account opens only with its password, on an admitted device', async () => {
+  it('a password account opens on a new device only with its password, and its owner sees it', async () => {
     const { t, userId, back } = await memberWithAccount('password');
     expect(await (await enter(t.env, userId)).json()).toMatchObject({ error: 'password_required' });
     expect((await enter(t.env, userId, { password: 'wrong-guess-00' })).status).toBe(401);
     expect((await enter(t.env, userId, { password: 'sara-secret-1' })).status).toBe(200);
+    expect((await events(t.env, userId)).events.map((e) => e.kind)).toEqual(['device_added']);
     // The old phone keeps working; no other device was touched.
     expect((await session(t.env, userId, joiner.deviceId, joiner.deviceCredential)).status).toBe(200);
     expect((t.db.prepare('SELECT user_id FROM server_memberships WHERE device_id = ?').get(phone.deviceId) as { user_id: string }).user_id).toBe(userId);
-    // The return did not spend the new approval's account.
+    // Opening an account did not spend the new approval's account.
     expect((await newAccount(t.env, back, phone)).status).toBe(200);
   });
 
-  it('a PIN account opens only with its PIN', async () => {
+  it('a PIN-only account opens on a new device only with its PIN (the strongest secret it has)', async () => {
     const { t, userId } = await memberWithAccount('pin');
     expect(await (await enter(t.env, userId)).json()).toMatchObject({ error: 'pin_required', digits: 4 });
     expect((await enter(t.env, userId, { pin: '0000' })).status).toBe(401);
@@ -376,53 +452,14 @@ describe('returning to an old account', () => {
     expect(((await ok.json()) as { token?: string }).token).toBeTruthy();
   });
 
-  it('an account with a password or PIN is never entered by owner approval alone', async () => {
-    for (const protect of ['password', 'pin'] as const) {
-      const { t, userId, back } = await memberWithAccount(protect);
-      const refused = await claim(t.env, back, userId);
-      expect(refused.status).toBe(409);
-      expect(await refused.json()).toMatchObject({ error: `${protect}_required` });
-      expect((t.db.prepare('SELECT count(*) AS n FROM account_claims').get() as { n: number }).n).toBe(0);
-      expect((await enter(t.env, userId)).status).not.toBe(200);
+  it('a device that is not a member cannot open any account, with or without a secret', async () => {
+    for (const protect of ['pin', null] as const) {
+      const { t, userId } = await memberWithAccount(protect);
+      const stranger = { deviceId: 'stranger-device-01', deviceCredential: 'stranger-credential-0000000001' };
+      expect((await call(t.env, 'POST', '/v1/session', { userId, ...stranger, pin: '4821' })).status).toBe(401);
+      // Nor someone who knows an admitted device's id: the device proof must match the admitted device.
+      expect((await call(t.env, 'POST', '/v1/session', { userId, deviceId: phone.deviceId, deviceCredential: 'attacker-credential-0000000001', pin: '4821' })).status).toBe(401);
     }
-  });
-
-  it('a device that is not a member cannot try a PIN or password at all', async () => {
-    const { t, userId } = await memberWithAccount('pin');
-    const stranger = { deviceId: 'stranger-device-01', deviceCredential: 'stranger-credential-0000000001' };
-    expect((await call(t.env, 'POST', '/v1/session', { userId, ...stranger, pin: '4821' })).status).toBe(401);
-    // Nor a non-member holding a copied member token: the device proof must match the admitted device.
-    expect((await call(t.env, 'POST', '/v1/session', { userId, deviceId: phone.deviceId, deviceCredential: 'attacker-credential-0000000001', pin: '4821' })).status).toBe(401);
-  });
-
-  it('an account without any secret returns only when the owner confirms the member’s own claim', async () => {
-    const { t, owner, userId, back } = await memberWithAccount(null);
-    expect(await (await enter(t.env, userId)).json()).toMatchObject({ error: 'claim_required' });
-    const made = (await (await claim(t.env, back, userId)).json()) as { status: string; claimId: string };
-    expect(made.status).toBe('PENDING');
-    const claimState = () => call(t.env, 'GET', `/v1/membership/claim?claimId=${made.claimId}`, undefined, back.header).then((r) => r.json());
-    expect(await claimState()).toMatchObject({ status: 'PENDING' });
-    // A member cannot see or decide claims.
-    const member = await bearer(userId, joiner.deviceId);
-    expect((await call(t.env, 'GET', '/v1/membership/claims', undefined, member)).status).toBe(403);
-    expect((await call(t.env, 'POST', '/v1/membership/claims/decide', { claimId: made.claimId, decision: 'approve' }, member)).status).toBe(403);
-    const list = (await (await call(t.env, 'GET', '/v1/membership/claims', undefined, owner)).json()) as { claims: Array<{ claim_id: string; user_id: string }> };
-    expect(list.claims).toHaveLength(1);
-    expect(list.claims[0]).toMatchObject({ claim_id: made.claimId, user_id: userId });
-    expect((await call(t.env, 'POST', '/v1/membership/claims/decide', { claimId: made.claimId, decision: 'approve' }, owner)).status).toBe(200);
-    expect(await claimState()).toMatchObject({ status: 'APPROVED', userId });
-    expect((await enter(t.env, userId)).status).toBe(200);
-    // Decided once.
-    expect((await call(t.env, 'POST', '/v1/membership/claims/decide', { claimId: made.claimId, decision: 'approve' }, owner)).status).toBe(409);
-  });
-
-  it('a claim is void if the account gets a PIN before the owner decides', async () => {
-    const { t, owner, userId, back } = await memberWithAccount(null);
-    const made = (await (await claim(t.env, back, userId)).json()) as { claimId: string };
-    expect((await call(t.env, 'POST', '/v1/pin', { action: 'set', pin: '7777' }, await bearer(userId, joiner.deviceId))).status).toBe(200);
-    const decided = await call(t.env, 'POST', '/v1/membership/claims/decide', { claimId: made.claimId, decision: 'approve' }, owner);
-    expect(decided.status).toBe(409);
-    expect((await enter(t.env, userId)).status).not.toBe(200);
   });
 });
 
@@ -675,5 +712,245 @@ describe('atomic device credential migration', () => {
     await trust(t, 'phone-dahmi-0001', OLD, [DAHMI]);
     t.db.prepare('UPDATE trusted_devices SET revoked_at = 1').run();
     expect((await rotate(t, { deviceId: 'phone-dahmi-0001', oldCredential: OLD, newCredential: NEW })).status).toBe(401);
+  });
+});
+
+// ───────────── الجهاز المُخرَج ينقطع فورًا: التوكن الذي بيده (صالح 15 دقيقة) يموت مع الإخراج، لا بعد انتهائه ─────────────
+
+describe('a device put out loses the session it already holds, at once', () => {
+  async function liveOnBoth() {
+    const server = await memberWithAccount(null);
+    const opened = await enter(server.t.env, server.userId); // الجوال الجديد فتح الحساب بلا رمز وأخذ جلسة حقيقية
+    expect(opened.status).toBe(200);
+    const { token } = (await opened.json()) as { token: string };
+    expect(token).toBeTruthy();
+    const held = { authorization: `Bearer ${token}` };
+    const routes = async () => [
+      (await call(server.t.env, 'GET', '/v1/devices', undefined, held)).status, // مسار البوابة الآمنة
+      (await call(server.t.env, 'GET', '/v1/privacy/capabilities', undefined, held)).status, // مسار قديم خلف البوابة
+    ];
+    expect(await routes()).toEqual([200, 200]);
+    return { ...server, held, routes };
+  }
+
+  it('«لست أنا» from the account owner: the held token is refused on the next request', async () => {
+    const s = await liveOnBoth();
+    const ev = (await (await call(s.t.env, 'POST', '/v1/security/events', { userId: s.userId, ...joiner })).json()) as { events: Array<{ id: string }> };
+    expect((await call(s.t.env, 'POST', '/v1/security/undo', { userId: s.userId, ...joiner, eventId: ev.events[0]!.id })).status).toBe(200);
+    expect(await s.routes()).toEqual([401, 401]);
+  });
+
+  it('removed from «أجهزتي» by the account owner: the held token is refused on the next request', async () => {
+    const s = await liveOnBoth();
+    const ownerSide = await bearer(s.userId, joiner.deviceId);
+    const { devices } = (await (await call(s.t.env, 'GET', '/v1/devices', undefined, ownerSide)).json()) as { devices: Array<{ ref: string; current: boolean }> };
+    const other = devices.find((d) => !d.current)!;
+    const out = await call(s.t.env, 'POST', '/v1/devices/revoke', { ref: other.ref }, ownerSide);
+    expect(await out.json()).toMatchObject({ ok: true });
+    expect(await s.routes()).toEqual([401, 401]);
+  });
+
+  it('membership ended by the server owner: the held token is refused on the next request', async () => {
+    const s = await liveOnBoth();
+    expect((await call(s.t.env, 'POST', '/v1/admin/end-membership', { userId: s.userId }, s.owner)).status).toBe(200);
+    const after = await s.routes();
+    for (const code of after) expect([401, 410]).toContain(code);
+  });
+});
+
+describe('BE-02 «لست أنا» guard covers logout-all, accounts/delete, and trust/add', () => {
+  it('a newly added device calling /v1/device/logout-all defers older devices so the original owner can undo via «لست أنا»', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const member = { deviceId: 'be02-old-device-001', deviceCredential: 'be02-old-cred-000000000000001' };
+    const intruder = { deviceId: 'be02-new-device-002', deviceCredential: 'be02-new-cred-000000000000002' };
+    const adOld = await admit(t, owner, member);
+    const adNew = await admit(t, owner, intruder);
+    const userId = ((await (await newAccount(t.env, adOld, member, { username: 'victim', displayName: 'Victim' })).json()) as { userId: string }).userId;
+    // Age the original device slightly earlier than the intruder's arrival.
+    t.db.prepare('UPDATE trusted_devices SET created_at = created_at - 60000 WHERE user_id = ? AND device_id = ?').run(userId, member.deviceId);
+
+    // Intruder opens the passwordless account on a new device.
+    expect((await session(t.env, userId, intruder.deviceId, intruder.deviceCredential)).status).toBe(200);
+    const intruderAuth = await bearer(userId, intruder.deviceId);
+
+    // Intruder tries to evict the owner immediately via logout-all.
+    const out = await call(t.env, 'POST', '/v1/device/logout-all', {}, intruderAuth);
+    expect(out.status).toBe(200);
+    const outBody = (await out.json()) as { pending?: boolean; undoUntil?: number };
+    expect(outBody.pending).toBe(true);
+    expect(typeof outBody.undoUntil).toBe('number');
+
+    // Original owner device MUST still be trusted and able to list & undo via «لست أنا».
+    const evRes = await call(t.env, 'POST', '/v1/security/events', { userId, ...member });
+    expect(evRes.status).toBe(200);
+    const ev = (await evRes.json()) as { events: Array<{ id: string; kind: string }> };
+    expect(ev.events.some((e) => e.kind === 'logout_all')).toBe(true);
+
+    const undoRes = await call(t.env, 'POST', '/v1/security/undo', { userId, ...member, eventId: ev.events[0]!.id });
+    expect(undoRes.status).toBe(200);
+
+    // After undo: original device still works; intruder is revoked.
+    expect((await session(t.env, userId, member.deviceId, member.deviceCredential)).status).toBe(200);
+    expect((await session(t.env, userId, intruder.deviceId, intruder.deviceCredential)).status).not.toBe(200);
+  });
+
+  it('a newly added device cannot delete the account or add a trusted recovery friend while older devices exist', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const member = { deviceId: 'be02-old-device-003', deviceCredential: 'be02-old-cred-000000000000003' };
+    const intruder = { deviceId: 'be02-new-device-004', deviceCredential: 'be02-new-cred-000000000000004' };
+    const adOld = await admit(t, owner, member);
+    const adNew = await admit(t, owner, intruder);
+    const userId = ((await (await newAccount(t.env, adOld, member, { username: 'victim2', displayName: 'Victim2' })).json()) as { userId: string }).userId;
+    t.db.prepare('UPDATE trusted_devices SET created_at = created_at - 60000 WHERE user_id = ? AND device_id = ?').run(userId, member.deviceId);
+
+    expect((await session(t.env, userId, intruder.deviceId, intruder.deviceCredential)).status).toBe(200);
+    const intruderAuth = await bearer(userId, intruder.deviceId);
+
+    const delRes = await call(t.env, 'POST', '/v1/accounts/delete', {}, intruderAuth);
+    expect(delRes.status).toBe(403);
+    expect((await delRes.json()) as Record<string, unknown>).toMatchObject({ error: 'new_device_restricted' });
+
+    const trustRes = await call(t.env, 'POST', '/v1/trust/add', { trustedUserId: ownerId }, intruderAuth);
+    expect(trustRes.status).toBe(403);
+    expect((await trustRes.json()) as Record<string, unknown>).toMatchObject({ error: 'new_device_restricted' });
+
+    // Older device itself is still allowed to add a trusted friend.
+    const oldAuth = await bearer(userId, member.deviceId);
+    expect((await call(t.env, 'POST', '/v1/trust/add', { trustedUserId: ownerId }, oldAuth)).status).toBe(200);
+  });
+});
+
+describe('BE-03, BE-04, BE-05: membership suspension, snapshot gate, and adopt owner badge', () => {
+  it('BE-03 suspending or deleting a member revokes their active server_memberships so they cannot browse accounts or open another account, and unsuspending/undeleting restores it', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const member = { deviceId: 'be03-member-dev-001', deviceCredential: 'be03-member-cred-0000000000001' };
+    const ad = await admit(t, owner, member);
+    const userId = ((await (await newAccount(t.env, ad, member, { username: 'be03user', displayName: 'BE03' })).json()) as { userId: string }).userId;
+
+    // Before suspend: member token works for /v1/membership/accounts
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, ad.header)).status).toBe(200);
+
+    // Suspend member
+    expect((await call(t.env, 'POST', '/v1/admin/suspend', { userId, on: true }, owner)).status).toBe(200);
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, ad.header)).status).toBe(401);
+    expect((await session(t.env, ownerId, member.deviceId, member.deviceCredential)).status).not.toBe(200);
+
+    // Unsuspend restores membership
+    expect((await call(t.env, 'POST', '/v1/admin/suspend', { userId, on: false }, owner)).status).toBe(200);
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, ad.header)).status).toBe(200);
+
+    // Owner delete also suspends membership until undelete
+    expect((await call(t.env, 'POST', '/v1/admin/delete', { userId }, owner)).status).toBe(200);
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, ad.header)).status).toBe(401);
+
+    // Undelete restores membership
+    expect((await call(t.env, 'POST', '/v1/admin/undelete', { userId }, owner)).status).toBe(200);
+    expect((await call(t.env, 'GET', '/v1/membership/accounts', undefined, ad.header)).status).toBe(200);
+  });
+
+  it('BE-04 a revoked device holding a live JWT cannot read member roster via /v1/server/snapshot', async () => {
+    const { t, owner } = await bootServer();
+    const member = { deviceId: 'be04-member-dev-001', deviceCredential: 'be04-member-cred-0000000000001' };
+    const ad = await admit(t, owner, member);
+    const userId = ((await (await newAccount(t.env, ad, member, { username: 'be04user', displayName: 'BE04' })).json()) as { userId: string }).userId;
+    const heldToken = await bearer(userId, member.deviceId);
+
+    // While active, snapshot shows ACTIVE and members list
+    const before = (await (await call(t.env, 'GET', '/v1/server/snapshot', undefined, heldToken)).json()) as { membershipStatus: string; members?: unknown[] };
+    expect(before.membershipStatus).toBe('ACTIVE');
+    expect((before.members ?? []).length).toBeGreaterThan(0);
+
+    // Admin signs out the member's devices
+    expect((await call(t.env, 'POST', '/v1/admin/signout', { userId }, owner)).status).toBe(200);
+
+    // Held JWT must NOT receive ACTIVE status or members list
+    const after = (await (await call(t.env, 'GET', '/v1/server/snapshot', undefined, heldToken)).json()) as { membershipStatus: string; members?: unknown[] };
+    expect(after.membershipStatus).not.toBe('ACTIVE');
+    expect(after.members ?? []).toEqual([]);
+  });
+
+  it('BE-05 adopting a pre-residency server grants badge=owner so the adopter can use /v1/admin/* routes', async () => {
+    const t = testEnv({ VANTARA_BOOTSTRAP_SECRET: BOOTSTRAP });
+    // Legacy account without owner badge
+    t.db.prepare("UPDATE accounts SET badge = NULL WHERE user_id = ?").run(DAHMI);
+    await trust(t, 'adopt-owner-dev-001', 'adopt-owner-cred-0000000000001', [DAHMI]);
+    const auth = await bearer(DAHMI, 'adopt-owner-dev-001');
+
+    const adopted = await call(t.env, 'POST', '/v1/server/adopt', { serverName: 'Adopted' }, { ...auth, 'x-vantara-bootstrap-secret': BOOTSTRAP });
+    expect(adopted.status).toBe(200);
+    expect(await isOwner(t.env, DAHMI)).toBe(true);
+    // Owner can actually call an owner-only route immediately
+    const pending = await call(t.env, 'GET', '/v1/membership/pending', undefined, auth);
+    expect(pending.status).toBe(200);
+  });
+});
+
+describe('BE-06, BE-07, BE-08: notify device revocation, null credential_hash guard, and migratedToUrl validation', () => {
+  it('BE-06 revoking a single device immediately invalidates its notify token while keeping other devices active', async () => {
+    const { t, owner } = await bootServer();
+    const devA = { deviceId: 'be06-device-a-0001', deviceCredential: 'be06-cred-a-000000000000001' };
+    const devB = { deviceId: 'be06-device-b-0002', deviceCredential: 'be06-cred-b-000000000000002' };
+    const adA = await admit(t, owner, devA);
+    await admit(t, owner, devB);
+    const userId = ((await (await newAccount(t.env, adA, devA, { username: 'be06user', displayName: 'BE06' })).json()) as { userId: string }).userId;
+    t.db.prepare('UPDATE trusted_devices SET created_at = created_at - 60000 WHERE user_id = ? AND device_id = ?').run(userId, devA.deviceId);
+    expect((await session(t.env, userId, devB.deviceId, devB.deviceCredential)).status).toBe(200);
+
+    const authA = await bearer(userId, devA.deviceId);
+    const authB = await bearer(userId, devB.deviceId);
+
+    const regA = await call(t.env, 'POST', '/v1/notify/device', {}, authA);
+    const regB = await call(t.env, 'POST', '/v1/notify/device', {}, authB);
+    expect(regA.status).toBe(200);
+    expect(regB.status).toBe(200);
+    const tokA = ((await regA.json()) as { token: string }).token;
+    const tokB = ((await regB.json()) as { token: string }).token;
+
+    // Revoke device B from device A
+    const { devices } = (await (await call(t.env, 'GET', '/v1/devices', undefined, authA)).json()) as { devices: Array<{ ref: string; current: boolean }> };
+    const refB = devices.find((d) => !d.current)!.ref;
+    expect((await call(t.env, 'POST', '/v1/devices/revoke', { ref: refB }, authA)).status).toBe(200);
+
+    // Device B's notify token MUST be rejected (401); device A's notify token MUST still work (200).
+    expect((await call(t.env, 'GET', '/v1/notify/pending', undefined, { authorization: `Notify ${tokB}` })).status).toBe(401);
+    expect((await call(t.env, 'GET', '/v1/notify/pending', undefined, { authorization: `Notify ${tokA}` })).status).toBe(200);
+
+    // Defense-in-depth: even if notify_devices row remains, revoking trusted_devices alone MUST reject tokA.
+    t.db.prepare('UPDATE trusted_devices SET revoked_at = ? WHERE user_id = ? AND device_id = ?').run(Date.now(), userId, devA.deviceId);
+    expect((await call(t.env, 'GET', '/v1/notify/pending', undefined, { authorization: `Notify ${tokA}` })).status).toBe(401);
+  });
+
+  it('BE-07 a legacy server_memberships row with credential_hash IS NULL cannot be bypassed with an arbitrary deviceCredential', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const member = { deviceId: 'be07-legacy-dev-001', deviceCredential: 'be07-real-cred-0000000000001' };
+    const ad = await admit(t, owner, member);
+    // Simulate legacy row where credential_hash is NULL
+    t.db.prepare('UPDATE server_memberships SET credential_hash = NULL WHERE device_id = ?').run(member.deviceId);
+
+    const fakeCred = 'be07-FAKE-cred-9999999999999';
+    // Must be refused on /v1/membership/account
+    const accRes = await call(t.env, 'POST', '/v1/membership/account', { deviceCredential: fakeCred, displayName: 'Fake' }, ad.header);
+    expect(accRes.status).toBe(401);
+    // Must be refused on /v1/session
+    const sessRes = await session(t.env, ownerId, member.deviceId, fakeCred);
+    expect([401, 403]).toContain(sessRes.status);
+  });
+
+  it('BE-08 invalid migratedToUrl in PATCH /v1/server/meta returns 400 and preserves the previous URL', async () => {
+    const { t, owner } = await bootServer();
+    const ok = await call(t.env, 'PATCH', '/v1/server/meta', { migratedToUrl: 'https://new-server.example.workers.dev' }, owner);
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { migratedToUrl: string }).migratedToUrl).toBe('https://new-server.example.workers.dev');
+
+    // Sending an invalid URL must NOT silently wipe migrated_to_url
+    const bad = await call(t.env, 'PATCH', '/v1/server/meta', { migratedToUrl: 'javascript:alert(1)' }, owner);
+    expect(bad.status).toBe(400);
+    const row = t.db.prepare('SELECT migrated_to_url FROM server_bootstrap WHERE id = 1').get() as { migrated_to_url: string | null };
+    expect(row.migrated_to_url).toBe('https://new-server.example.workers.dev');
+
+    // Explicitly clearing with null still works
+    const cleared = await call(t.env, 'PATCH', '/v1/server/meta', { migratedToUrl: null }, owner);
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as { migratedToUrl: string | null }).migratedToUrl).toBeNull();
   });
 });

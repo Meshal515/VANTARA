@@ -437,11 +437,17 @@ export function createReaderChapter($ctx) {
     clearTimeout($ctx.settleTimer);
     $ctx.settleTimer = setTimeout(() => {
       scrollMoving = false;
-      if (!$ctx.fingerDown) for (const held of heldAbove.splice(0)) held.resolve(holdReadingPlace(held.frame, held.change));
+      if (!$ctx.fingerDown) {
+        for (const held of heldAbove.splice(0)) {
+          if (!held.frame?.isConnected) { held.resolve(); continue; }
+          held.resolve(holdReadingPlace(held.frame, held.change));
+        }
+      }
     }, SCROLL_SETTLE_MS);
   }
 
   function holdReadingPlace(frame, change) {
+    if (!frame?.isConnected) return;
     if ($ctx.nativeAnchoring || settings.mode === 'paged') return change();
     const top = $ctx.scroll.getBoundingClientRect().top;
     const before = frame.getBoundingClientRect();
@@ -501,7 +507,12 @@ export function createReaderChapter($ctx) {
     retry.innerHTML = `${glyph('refresh')}<span>أعد</span>`;
     retry.onclick = (e) => {
       e.stopPropagation();
-      seg.slots[index].frame.replaceChildren(el('div', 'skeleton'));
+      const slot = seg.slots[index];
+      if (slot) {
+        slot.retried = false;
+        slot.retriedSlow = false;
+        slot.frame.replaceChildren(el('div', 'skeleton'));
+      }
       void loadSlot(seg, index, PRIORITY.VISIBLE);
     };
     box.append(retry);

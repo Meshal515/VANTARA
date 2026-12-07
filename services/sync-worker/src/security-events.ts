@@ -68,9 +68,12 @@ export async function completeSecurityEvents(env: Env, now: number, userId: stri
   for (const event of results ?? []) {
     const devices = parseList(event.pending_revocations);
     await env.DB.batch([
-      ...devices.map((deviceId) => env.DB.prepare(
-        'UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL',
-      ).bind(now, event.user_id, deviceId)),
+      ...devices.flatMap((deviceId) => [
+        env.DB.prepare(
+          'UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL',
+        ).bind(now, event.user_id, deviceId),
+        env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ? AND device_id = ?').bind(event.user_id, deviceId),
+      ]),
       env.DB.prepare(`UPDATE security_events SET status = 'DONE' WHERE id = ? AND status = 'OPEN'`).bind(event.id),
     ]);
   }
@@ -142,6 +145,7 @@ export async function undoSecurityEvent(request: Request, env: Env, now: number)
   statements.push(
     env.DB.prepare('UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL')
       .bind(now, device.userId, event.actor_device_id),
+    env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ? AND device_id = ?').bind(device.userId, event.actor_device_id),
     // كل ما فتحه الجهاز نفسه من تغييرات يُغلق معه: لا يبقى له أثر مؤجل
     env.DB.prepare(`UPDATE security_events SET status = 'UNDONE' WHERE user_id = ? AND actor_device_id = ? AND status = 'OPEN'`)
       .bind(device.userId, event.actor_device_id),

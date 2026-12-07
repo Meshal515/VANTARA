@@ -5,7 +5,7 @@ import { mountDepth } from '../depth.js';
 import { glyph, iconButton } from '../icons.js';
 import { endWorkSession, setTranslation, translationOn } from '../reader-translate.js';
 import { countMainChapters } from '../../lib/catalog.js';
-import { cachedCover, forgetCover, rememberCover } from '../covers.js';
+import { cachedCover, forgetCover, nativeCover, rememberCover } from '../covers.js';
 import { readTranslateSettings } from '../../lib/translate-settings.js';
 import { artRatio, isLocalArt } from '../../lib/art.js';
 import { afterMotion, motionActive } from '../page-motion.js';
@@ -242,42 +242,112 @@ export function createWorkPage(ctx) {
       const live = () => cover.isConnected && cover.dataset.for === ref && String(ctx.state.current?.id) === ref;
       const paintArt = (art) => {
         if (!live()) return;
-        // النسبة الحقيقية للغلاف المحسوم: مكانه بمقاسه بلا فراغ فوقه أو تحته ولا قص. تُحسم قبل أن تُرى الصفحة فقط:
-        // بعدها يبقى مقاسه كما ظهر (كان يتغير 12px حين يصل الغلاف متأخرًا فيتحرك كل ما تحته)، ويُعرض الغلاف كاملًا داخله
         const ratio = artRatio(art);
         const shown = ctx.workShown() && ctx.currentPage() === 'detail';
         const fit = Boolean(ratio) && shown && cover.style.getPropertyValue('--art-ratio') !== ratio;
         if (ratio && !shown) cover.style.setProperty('--art-ratio', ratio);
+        const sid = art.sid ?? w?._coverSource ?? w?._work?.editions?.[0]?.sourceId ?? null;
+        const syncBackdrop = (workingCoverSrc) => {
+          if (!live() || !workingCoverSrc) return;
+          const detailRoot = cover.closest('#detail') ?? document;
+          cover.style.setProperty('--art-bg', `url("${String(workingCoverSrc).replace(/["\\\n]/g, encodeURIComponent)}")`);
+          for (const panel of detailRoot.querySelectorAll('[data-wt-panel]')) panel.src = workingCoverSrc;
+          for (const g of detailRoot.querySelectorAll('[id="detailGlow"]')) {
+            g.onload = () => g.classList.add('ready');
+            g.onerror = () => g.classList.remove('ready');
+            g.src = workingCoverSrc;
+            if (g.complete && g.naturalWidth > 0) g.classList.add('ready');
+          }
+          if (banner) {
+            const wantBanner = art.wide && art.banner ? (cachedCover(art.banner) ?? art.banner) : workingCoverSrc;
+            bannerBox?.classList.toggle('mw-ban--art', Boolean(art.wide && art.banner));
+            bannerBox?.classList.toggle('mw-ban--cover', !(art.wide && art.banner));
+            banner.onload = () => { if (live()) banner.classList.add('ready'); };
+            banner.onerror = () => {
+              if (!live()) return;
+              if (banner.getAttribute('src') !== workingCoverSrc) {
+                bannerBox?.classList.remove('mw-ban--art');
+                bannerBox?.classList.add('mw-ban--cover');
+                banner.src = workingCoverSrc;
+              }
+            };
+            banner.src = wantBanner;
+            if (banner.complete && banner.naturalWidth > 0) banner.classList.add('ready');
+          }
+        };
+        const fallbackToMount = () => {
+          ctx.artStore.failed(ref);
+          if (!live()) { workReady(); return; }
+          void Promise.resolve(mountImage(cover, w, { final: true })).then((recovered) => {
+            if (!live()) return;
+            const liveImg = cover.querySelector(':scope > img');
+            const working = (typeof recovered === 'string' && recovered) || (liveImg?.complete && liveImg.naturalWidth > 0 ? (liveImg.currentSrc || liveImg.src) : null);
+            if (working) syncBackdrop(working);
+          }).finally(() => workReady());
+        };
         const img = new Image();
         img.alt = '';
         img.decoding = 'async';
         img.classList.add('img-fade');
         if (fit) img.classList.add('mw-fit');
+        let retriedNative = false;
+        let triedRaw = false;
+        const setCandidate = (nextUrl) => {
+          if (!nextUrl || nextUrl === img.getAttribute('src')) return false;
+          img.src = nextUrl;
+          return true;
+        };
         img.onerror = () => {
-          // الملف المحلي ← الرابط الأصلي (CV1)؛ فشل الأصل يُعدّ ولا يمحو القرار (CV3)
-          if (img.getAttribute('src') !== art.cover && !isLocalArt(art.cover)) { forgetCover(art.cover); img.src = art.cover; return; }
-          ctx.artStore.failed(ref);
-          if (live()) void mountImage(cover, w, { final: true });
+          if (!live()) return;
+          const curSrc = img.getAttribute('src');
+          // ملف محلي مقلّم ← إعادة الجلب عبر nativeCover بمحرّك المصدر قبل الرجوع للرابط الخام (Section 02)
+          if (curSrc !== art.cover && !isLocalArt(art.cover)) {
+            forgetCover(art.cover);
+            if (!retriedNative && sid) {
+              retriedNative = true;
+              void nativeCover(art.cover, sid, { timeoutMs: 4000 }).then((fresh) => {
+                if (!live()) return;
+                if (fresh && setCandidate(fresh)) return;
+                if (!triedRaw) {
+                  triedRaw = true;
+                  if (setCandidate(art.cover)) return;
+                }
+                fallbackToMount();
+              });
+              return;
+            }
+            if (!triedRaw) {
+              triedRaw = true;
+              if (setCandidate(art.cover)) return;
+            }
+            fallbackToMount();
+            return;
+          }
+          if (!retriedNative && sid && !isLocalArt(art.cover)) {
+            retriedNative = true;
+            void nativeCover(art.cover, sid, { timeoutMs: 4000 }).then((fresh) => {
+              if (!live()) return;
+              if (fresh && setCandidate(fresh)) return;
+              fallbackToMount();
+            });
+            return;
+          }
+          fallbackToMount();
+        };
+        img.onload = () => {
+          if (!live()) return;
+          if (!img.isConnected) cover.replaceChildren(img);
+          syncBackdrop(img.currentSrc || img.src);
           workReady();
         };
-        // الغلاف المحسوم جاهز للعرض = أساس الصفحة جاهز: يبدأ الانتقال
-        img.onload = () => { if (live()) workReady(); };
-        img.src = cachedCover(art.cover) ?? art.cover;
-        // خلفية مموّهة من الفن نفسه تملأ أي فراغ حول الغلاف (نسبة الفن غير نسبة مكانه): لا قص ولا سواد
-        cover.style.setProperty('--art-bg', `url("${String(img.src).replace(/["\\\n]/g, encodeURIComponent)}")`);
-        cover.replaceChildren(img);
-        // ألواح «ويبتوني» على الكمبيوتر تأخذ الغلاف المحسوم نفسه (لا مسار غلاف ثانٍ)
-        for (const panel of document.querySelectorAll('#detail [data-wt-panel]')) panel.src = img.src;
-        for (const g of document.querySelectorAll('#detail [id="detailGlow"]')) {
-          g.onload = () => g.classList.add('ready');
-          g.src = art.cover;
-        }
-        if (banner) {
-          bannerBox?.classList.toggle('mw-ban--art', art.wide);
-          bannerBox?.classList.toggle('mw-ban--cover', !art.wide);
-          banner.onload = () => { if (live()) banner.classList.add('ready'); };
-          banner.onerror = () => { if (live() && banner.getAttribute('src') !== art.cover) { bannerBox?.classList.replace('mw-ban--art', 'mw-ban--cover'); banner.src = art.cover; } };
-          banner.src = art.banner || art.cover;
+        const initialSrc = cachedCover(art.cover) ?? art.cover;
+        if (initialSrc === art.cover) triedRaw = true;
+        if (!cover.querySelector(':scope > img')) cover.replaceChildren(imageLoadingNode());
+        img.src = initialSrc;
+        if (img.complete && img.naturalWidth > 0) {
+          cover.replaceChildren(img);
+          syncBackdrop(img.currentSrc || img.src);
+          workReady();
         }
       };
       // القرار نفسه الذي رسمته البطاقة (lib/art.js): محسوم غالبًا قبل الفتح، فيظهر فورًا بنسبته
@@ -298,7 +368,7 @@ export function createWorkPage(ctx) {
     paintSimilarTab(w);
     renderInfo(w);
     const insightHost = ctx.q('detailInsights');
-    if (insightHost.dataset.ref !== String(w.id)) {
+    if (insightHost && insightHost.dataset.ref !== String(w.id)) {
       insightHost.dataset.ref = String(w.id);
       insightHost.replaceChildren();
       void paintWorkInsights(insightHost, { sync, ref: String(w.id), openProfile });

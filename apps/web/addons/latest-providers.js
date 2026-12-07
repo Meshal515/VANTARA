@@ -83,13 +83,27 @@ export function mangaProviders({ engine, sources }) {
       const chapters = typeof engine.chaptersSilent === 'function'
         ? await engine.chaptersSilent(s.id, ref, { fresh: true })
         : await engine.chapters(s.id, ref, { fresh: true });
-      return (chapters ?? []).map((c) => {
+      const raw = (chapters ?? []).map((c) => {
         const rawDate = Number(c?.dateUpload);
         const publishedAt = Number.isFinite(rawDate) && rawDate > 0
           ? Math.trunc(rawDate >= 1e9 && rawDate < 1e11 ? rawDate * 1000 : rawDate)
           : null;
         return { number: chapterNumberOf(c), season: null, ...(publishedAt != null ? { publishedAt } : {}) };
       }).filter((u) => Number.isFinite(u.number) && u.number >= 0); // غير المرقّم (-1) لا ينشئ حدثًا
+      // إضافات Madara العربية ترجع dateUpload = now لكل الفصول عند فشل تحليل «منذ ...»:
+      // إذا تكدّست 4+ فصول في نفس الدقيقة (≤ 60 ثانية) فالتواريخ وهمية فتُسقط بدل عرضها «قبل دقيقة»
+      const dated = raw.filter((u) => typeof u.publishedAt === 'number');
+      if (dated.length >= 4) {
+        let min = Infinity, max = -Infinity;
+        for (const u of dated) {
+          if (u.publishedAt < min) min = u.publishedAt;
+          if (u.publishedAt > max) max = u.publishedAt;
+        }
+        if (max - min <= 60_000) {
+          return raw.map(({ number, season }) => ({ number, season }));
+        }
+      }
+      return raw;
     },
   }));
 }
@@ -118,3 +132,143 @@ export async function animeProviders({ plugin }) {
   }
   return out;
 }
+
+const DAY_MS = 24 * 3600_000;
+const ADULT_GENRE_RE = /^(?:hentai|erotica)$/i;
+
+/**
+ * مزوّد تحديثات الأنمي الرسمي في الوضع المحلي (بدون خادم VANTARA):
+ * يقرأ جدول الحلقات المعروضة مؤخرًا مباشرة من AniList GraphQL ويمرّر الوحدات مباشرة بلا طلب ثانٍ.
+ */
+export function officialAnimeUpdatesProvider({ fetchImpl = globalThis.fetch, now = () => Date.now() } = {}) {
+  return {
+    key: 'anilist',
+    family: 'official',
+    section: 'anime',
+    lang: 'all',
+    name: 'AniList',
+    host: 'graphql.anilist.co',
+    supportsLatest: true,
+    async latest(page = 1) {
+      if (page > 1 || typeof fetchImpl !== 'function') return { items: [], hasNext: false };
+      const t = now();
+      const res = await fetchImpl('https://graphql.anilist.co', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          query: 'query ($from: Int, $to: Int) { Page(perPage: 50) { airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME_DESC) { episode airingAt media { id title { english romaji } isAdult genres coverImage { large } } } } }',
+          variables: { from: Math.floor((t - 7 * DAY_MS) / 1000), to: Math.floor(t / 1000) },
+        }),
+      });
+      if (!res?.ok) throw new Error(`AniList HTTP ${res?.status ?? 0}`);
+      const body = await res.json();
+      const schedules = body?.data?.Page?.airingSchedules;
+      if (!Array.isArray(schedules)) return { items: [], hasNext: false };
+      const byMedia = new Map();
+      for (const s of schedules) {
+        const m = s?.media;
+        if (!m?.id || m.isAdult || (Array.isArray(m.genres) && m.genres.some((g) => ADULT_GENRE_RE.test(String(g))))) continue;
+        const airedMs = Number(s.airingAt) * 1000;
+        if (!Number.isFinite(airedMs) || airedMs <= 0 || airedMs > t) continue;
+        const ep = Number(s.episode);
+        if (!Number.isFinite(ep) || ep <= 0) continue;
+        const work = `anime:${m.id}`;
+        const existing = byMedia.get(work);
+        if (existing) {
+          existing.ref.units.push({ number: ep, season: null, publishedAt: airedMs });
+        } else {
+          byMedia.set(work, {
+            work,
+            kind: 'episode',
+            ref: { id: m.id, units: [{ number: ep, season: null, publishedAt: airedMs }] },
+            title: m.title?.english || m.title?.romaji || String(m.id),
+            cover: m.coverImage?.large ?? null,
+            url: `https://anilist.co/anime/${m.id}`,
+          });
+        }
+      }
+      return { items: [...byMedia.values()], hasNext: false };
+    },
+    async units(ref) {
+      return Array.isArray(ref?.units) ? ref.units : [];
+    },
+  };
+}
+
+const CINEMETA_ORIGIN = 'https://v3-cinemeta.strem.io';
+
+/**
+ * مزوّد تحديثات السينما الرسمي في الوضع المحلي (بدون خادم VANTARA):
+ * يقرأ آخر الأفلام والمسلسلات مباشرة من Cinemeta (فشل أحد الكتالوجين لا يعطّل الآخر).
+ */
+export function officialCinemaUpdatesProvider({ fetchImpl = globalThis.fetch, now = () => Date.now() } = {}) {
+  return {
+    key: 'cinemeta',
+    family: 'official',
+    section: 'cinema',
+    lang: 'all',
+    name: 'Cinemeta',
+    host: 'v3-cinemeta.strem.io',
+    supportsLatest: true,
+    async latest(page = 1) {
+      if (page > 1 || typeof fetchImpl !== 'function') return { items: [], hasNext: false };
+      const t = now();
+      const [moviesRes, seriesRes] = await Promise.all([
+        fetchImpl(`${CINEMETA_ORIGIN}/catalog/movie/lastVideos.json`).then((r) => (r?.ok ? r.json() : null)).catch(() => null),
+        fetchImpl(`${CINEMETA_ORIGIN}/catalog/series/lastVideos.json`).then((r) => (r?.ok ? r.json() : null)).catch(() => null),
+      ]);
+      const items = [];
+      const movies = Array.isArray(moviesRes?.metas) ? moviesRes.metas : [];
+      for (const m of movies.slice(0, 20)) {
+        const id = m?.id ?? m?.imdb_id;
+        const released = m?.released ? Date.parse(m.released) : NaN;
+        if (!id || !/^tt\d+$/.test(id) || !m.name || !Number.isFinite(released) || released > t) continue;
+        items.push({
+          work: `cinema:${id}`,
+          kind: 'movie',
+          ref: { kind: 'movie', id, released },
+          title: m.name,
+          cover: m.poster ?? null,
+          url: `https://www.imdb.com/title/${id}`,
+        });
+      }
+      const series = Array.isArray(seriesRes?.metas) ? seriesRes.metas : [];
+      for (const s of series.slice(0, 12)) {
+        const id = s?.id ?? s?.imdb_id;
+        if (!id || !/^tt\d+$/.test(id) || !s.name) continue;
+        items.push({
+          work: `cinema:${id}`,
+          kind: 'episode',
+          ref: { kind: 'series', id },
+          title: s.name,
+          cover: s.poster ?? null,
+          url: `https://www.imdb.com/title/${id}`,
+        });
+      }
+      return { items, hasNext: false };
+    },
+    async units(ref) {
+      const t = now();
+      if (ref?.kind === 'movie') {
+        return Number.isFinite(ref.released) && ref.released > 0 && ref.released <= t
+          ? [{ number: 0, season: null, publishedAt: ref.released }]
+          : [];
+      }
+      if (!ref?.id || typeof fetchImpl !== 'function') return [];
+      const res = await fetchImpl(`${CINEMETA_ORIGIN}/meta/series/${ref.id}.json`);
+      if (!res?.ok) throw new Error(`Cinemeta HTTP ${res?.status ?? 0}`);
+      const data = await res.json();
+      const videos = Array.isArray(data?.meta?.videos) ? data.meta.videos : [];
+      return videos
+        .map((v) => ({
+          season: Number(v?.season),
+          number: Number(v?.episode),
+          publishedAt: Date.parse(v?.released ?? v?.firstAired ?? ''),
+        }))
+        .filter((v) => Number.isFinite(v.season) && v.season > 0 && Number.isFinite(v.number) && v.number > 0 && Number.isFinite(v.publishedAt) && v.publishedAt <= t && v.publishedAt >= t - 14 * DAY_MS)
+        .sort((a, b) => b.publishedAt - a.publishedAt)
+        .slice(0, 40);
+    },
+  };
+}
+

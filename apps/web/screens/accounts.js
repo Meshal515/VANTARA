@@ -323,7 +323,9 @@ function openPasswordDialog({ account, sync, carriedPin = null, onSuccess, onNee
           ? 'تم قفل المحاولات مؤقتًا. انتظر قليلًا.'
           : err?.code === 'recovery_invalid'
             ? 'رمز الاسترداد غير صحيح أو منتهي الصلاحية.'
-            : 'تعذّر التحقق. تأكد من الاتصال وحاول مجددًا.';
+            : err?.code === 'not_member'
+              ? NOT_MEMBER_YET
+              : 'تعذّر التحقق. تأكد من الاتصال وحاول مجددًا.';
     }
   };
 
@@ -336,6 +338,19 @@ function openPasswordDialog({ account, sync, carriedPin = null, onSuccess, onNee
 // ═════════════════════════════════════════════════════════════════════════════
 // 1. شاشة حسابات الخادم الحالي («من يتابع؟»)
 // ═════════════════════════════════════════════════════════════════════════════
+
+/** نافذة استرجاع ملكية الخادم (تُحمّل عند الحاجة فقط): برهان الجهاز من مصدر الدخول نفسه لهذا الخادم. */
+export async function openOwnerRecoveryFor(server, onRecovered) {
+  const [{ openOwnerRecovery }, { deviceProofForServer }] = await Promise.all([
+    import('./cloudflare-wizard.js'),
+    import('../lib/sync.js'),
+  ]);
+  return openOwnerRecovery({
+    server,
+    deviceProof: ({ serverId, url }) => deviceProofForServer(serverId, url),
+    onRecovered,
+  });
+}
 
 export async function screenAccounts({
   sync,
@@ -375,8 +390,8 @@ export async function screenAccounts({
     return fallback.teardown;
   }
 
-  // جهاز قُبل في الخادم ولم يختر حسابًا بعد: يسأل «هل كنت في هذا السيرفر من قبل؟».
-  // القائمة هنا من الخادم مع نوع حماية كل حساب، والمؤرشف منها (يرجع له صاحبه بمقعد شاغر).
+  // جهاز قُبل في الخادم ولم يدخل حسابًا بعد (قرار المالك، 5 ديسمبر 2026): «أنشئ حسابك» فوق، وتحته حسابات الخادم.
+  // الحساب يُفتح بأقوى رمز عليه، وبلا رمز مباشرة. القائمة من الخادم مع نوع حماية كل حساب، والمؤرشف منها.
   const member = typeof sync.memberAccounts === 'function' ? await sync.memberAccounts().catch(() => null) : null;
   const newcomer = Boolean(member && !member.me?.userId);
   const canCreateOwn = newcomer && member.me.allowance > 0;
@@ -396,7 +411,6 @@ export async function screenAccounts({
   const startAt = Math.max(0, accounts.findIndex((a) => a.userId === remembered));
   let busy = false;
   let authenticated = null;
-  let claimWait = null;
 
   const openCreator = () => {
     if (busy) return;
@@ -429,7 +443,7 @@ export async function screenAccounts({
 
   const carousel = mountGateCarousel({
     mount,
-    question: newcomer ? 'اختر حسابك القديم' : 'من يتابع؟',
+    question: newcomer ? 'ادخل حسابك' : 'من يتابع؟',
     ariaLabel: 'اختر حسابك',
     items: accounts,
     startAt,
@@ -469,13 +483,11 @@ export async function screenAccounts({
     onChoose: (account) => chooseAccount(account),
   });
 
-  if (newcomer) {
-    openReturnQuestion({
-      canCreate: canCreateOwn,
-      hasAccounts: accounts.length > 0,
-      onNew: openCreator,
-      onReturning: () => {},
-    });
+  if (canCreateOwn) {
+    const create = el('button', 'gate__enter gate__create', 'أنشئ حسابك');
+    create.type = 'button';
+    create.onclick = openCreator;
+    carousel.gate.querySelector('.gate__brand')?.after(create);
   }
 
   async function openSignedIn(account, user) {
@@ -494,7 +506,6 @@ export async function screenAccounts({
 
   async function chooseAccount(account) {
     if (!account || busy || gateEntry(account, remembered).locked) return;
-    stopClaimWait();
     busy = true;
     carousel.enter.disabled = true;
     carousel.message.classList.remove('gate__message--error');
@@ -537,7 +548,6 @@ export async function screenAccounts({
       account.pinDigits = error.digits ?? 4;
       return askPin(account);
     }
-    if (error?.code === 'claim_required') return startClaim(account);
     carousel.message.classList.add('gate__message--error');
     if (error?.code === 'limit_reached') {
       carousel.message.textContent = 'الخادم ممتلئ (10 حسابات نشطة). اطلب من المالك أرشفة حساب غير مستخدم ثم ادخل حسابك.';
@@ -547,10 +557,42 @@ export async function screenAccounts({
       carousel.message.textContent = 'هذا الحساب موقوف من المالك. كلّمه يرجّعه.';
       return;
     }
-    if (error?.code === 'device_untrusted' || error?.code === 'device_revoked') {
-      // لا اعتماد بمعرّف الجهاز وحده: الجهاز يُقبل في الخادم أولًا، ثم يدخل صاحبه حسابه برمزه،
-      // أو بتأكيد المالك إن كان الحساب بلا رمز، أو برمز استعادة من صديق موثوق.
-      carousel.message.textContent = 'هذا الجهاز غير معتمد لهذا الحساب. أرسل طلب انضمام من «الخوادم»، وبعد قبوله اختر «كنت هنا من قبل» وادخل حسابك.';
+    if (error?.code === 'device_revoked') {
+      carousel.message.textContent = 'صاحب هذا الحساب أخرج هذا الجهاز منه.';
+      return;
+    }
+    if (error?.code === 'membership_ended') {
+      carousel.message.textContent = 'مالك الخادم أنهى عضوية هذا الحساب.';
+      return;
+    }
+    if (error?.code === 'account_deleted') {
+      carousel.message.textContent = 'هذا الحساب حُذف من الخادم.';
+      return;
+    }
+    if (error?.code === 'claim_required') {
+      // خادم شخصي على نسخة أقدم من نموذج الانضمام الحالي
+      carousel.message.textContent = 'هذا الخادم على نسخة قديمة لا تفتح الحساب بلا رمز. حدّث الخادم، أو ادخل حسابًا عليه كلمة مرور أو رمز.';
+      return;
+    }
+    if (error?.code === 'device_untrusted') {
+      // الخادم لا يعرف هذا الجهاز (انمسحت بيانات التطبيق، أو أخرجه المالك): ينضم من جديد ويفتح حسابه
+      carousel.message.textContent = 'هذا الجهاز ليس داخل هذا الخادم. انضم له من «الخوادم»، وبعد القبول ادخل حسابك.';
+      // مالك الخادم لا يقبل نفسه: يرجع بمفتاح Cloudflare الذي أنشأ به الخادم
+      const server = listSavedServers().find((s) => s.id === sync.serverId);
+      if (server) {
+        const recover = el('button', 'gate__link', 'أنا مالك الخادم');
+        recover.type = 'button';
+        recover.onclick = () => void openOwnerRecoveryFor(server, async () => {
+          busy = true;
+          carousel.enter.disabled = true;
+          try {
+            await openSignedIn(account, await sync.signIn(account.userId));
+          } catch (signError) {
+            failed(account, signError);
+          }
+        });
+        carousel.message.append(' ', recover);
+      }
       return;
     }
     carousel.message.textContent = storageFailure(error)
@@ -595,6 +637,7 @@ export async function screenAccounts({
           return { ok: true };
         } catch (error) {
           if (error?.code === 'reset_key_wrong' || error?.code === 'recovery_invalid') return { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
+          if (error?.code === 'not_member') return { message: NOT_MEMBER_YET };
           if (error?.code === 'account_suspended') return { message: 'هذا الحساب موقوف. كلّم المالك' };
           if (networkFailure(error)) return { message: 'ما فيه اتصال. حاول مرة ثانية' };
           deferred = error;
@@ -612,110 +655,9 @@ export async function screenAccounts({
     });
   }
 
-  // حساب بلا كلمة سر ولا PIN: لا شيء يثبت أنه لك إلا المالك. يُرسل طلب رجوع ونترقب قراره هنا.
-  async function startClaim(account) {
-    busy = true;
-    carousel.enter.disabled = true;
-    carousel.message.classList.remove('gate__message--error');
-    carousel.message.textContent = 'نرسل طلب الرجوع للمالك…';
-    try {
-      const { claimId } = await sync.claimAccount(account.userId);
-      busy = false;
-      carousel.enter.disabled = false;
-      carousel.message.textContent = 'هذا الحساب بلا كلمة سر ولا رمز، فرجوعك له يحتاج تأكيد المالك. أرسلنا له طلبك وندخلك فور موافقته.';
-      claimWait = { accountId: account.userId, timer: null };
-      pollClaim(account, claimId);
-    } catch (error) {
-      busy = false;
-      carousel.enter.disabled = false;
-      // وضع صاحبه رمزًا في الأثناء: الرمز وحده يفتحه
-      if (error?.code === 'password_required' || error?.code === 'pin_required') return chooseAccount(account);
-      carousel.message.classList.add('gate__message--error');
-      carousel.message.textContent = networkFailure(error)
-        ? 'ما فيه اتصال بالخادم. تأكد من النت وحاول مرة ثانية.'
-        // السبب التقني ظاهر بين قوسين: بلاغ المالك يحمل ما يكفي لإصلاحه من جذره بلا تخمين
-        : `تعذّر إرسال طلب الرجوع (${String(error?.code || error?.status || error?.message || 'unknown').slice(0, 40)}). حاول مرة ثانية.`;
-    }
-  }
-
-  function pollClaim(account, claimId) {
-    if (!claimWait || claimWait.accountId !== account.userId) return;
-    claimWait.timer = setTimeout(async () => {
-      if (!claimWait || claimWait.accountId !== account.userId || !carousel.gate.isConnected) return;
-      const state = await sync.claimStatus(claimId).catch(() => null);
-      if (!claimWait || claimWait.accountId !== account.userId) return;
-      if (state?.status === 'APPROVED') {
-        stopClaimWait();
-        busy = true;
-        carousel.enter.disabled = true;
-        try {
-          return openSignedIn(account, await sync.signIn(account.userId));
-        } catch (error) {
-          return failed(account, error);
-        }
-      }
-      if (state && state.status !== 'PENDING') {
-        stopClaimWait();
-        carousel.message.classList.add('gate__message--error');
-        carousel.message.textContent = state.status === 'REJECTED'
-          ? 'المالك لم يؤكد رجوعك لهذا الحساب.'
-          : 'انتهت مهلة طلب الرجوع. اختر الحساب لإرسال طلب جديد.';
-        return;
-      }
-      pollClaim(account, claimId);
-    }, 5000);
-  }
-
-  function stopClaimWait() {
-    if (claimWait?.timer) clearTimeout(claimWait.timer);
-    claimWait = null;
-  }
-
   return () => {
-    stopClaimWait();
     carousel.teardown();
   };
-}
-
-/** «هل كنت في هذا السيرفر من قبل؟»: حساب جديد (حساب واحد لكل قبول) أو اختيار الحساب القديم من الشاشة. */
-function openReturnQuestion({ canCreate, hasAccounts, onNew, onReturning }) {
-  const root = el('div', 'vacct vacct--in');
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  const panel = el('div', 'vacct__panel');
-  const head = el('div', 'vacct__head');
-  const headText = el('div', 'vacct__head-text');
-  headText.append(
-    el('h2', 'vacct__title', 'هل كنت في هذا السيرفر من قبل؟'),
-    el('p', 'vacct__subtitle', 'قبلك المالك في الخادم. اختر حسابك القديم أو أنشئ حسابك.'),
-  );
-  head.append(headText);
-  const choice = (title, sub, onClick) => {
-    const b = el('button', 'vacct__choice');
-    b.type = 'button';
-    const body = el('span', 'vacct__choice-body');
-    body.append(el('strong', null, title), el('small', null, sub));
-    const chev = el('span', 'vacct__choice-chev');
-    chev.innerHTML = CHEVRON_RTL_SVG;
-    b.append(body, chev);
-    b.onclick = () => {
-      root.remove();
-      onClick?.();
-    };
-    return b;
-  };
-  if (hasAccounts) {
-    panel.append(head, choice('نعم، كان عندي حساب', 'اختره من الشاشة وادخله بكلمة السر أو الرمز إن كان عليه', onReturning));
-  } else {
-    panel.append(head);
-  }
-  if (canCreate) panel.append(choice('لا، أول مرة', 'أنشئ حسابك في هذا الخادم', onNew));
-  root.append(panel);
-  root.addEventListener('click', (e) => {
-    if (e.target === root) root.remove();
-  });
-  document.body.append(root);
-  return root;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -829,6 +771,15 @@ function openServerAddChoice({ onJoinServer, onCreateServer }) {
   document.body.append(root);
 }
 
+/** رمز صديق على جهاز لم يقبله مالك الخادم بعد: الرمز باقٍ، والخطوة التالية واضحة. */
+const NOT_MEMBER_YET = 'هذا الجهاز لم يدخل الخادم بعد. اطلب الانضمام، وبعد قبول المالك استعمل الرمز نفسه.';
+
+/** ما حدث لطلب انضمام لم يُقبل، بكلام صاحبه. */
+const REQUEST_OUTCOME = {
+  REJECTED: { status: 'لم يقبل مالك الخادم طلبك', button: 'لم يُقبل الطلب' },
+  EXPIRED: { status: 'انتهت مهلة طلبك قبل أن يقرر المالك', button: 'انتهت مهلة الطلب' },
+};
+
 export function screenServersGate({
   mount,
   activeServerId = null,
@@ -836,6 +787,7 @@ export function screenServersGate({
   onJoinServer,
   onCreateServer,
   onCancelPending = null,
+  onCheckPending = null,
   onFollowMigration = null,
   onBack = null,
   onRefreshGate = null,
@@ -919,9 +871,13 @@ export function screenServersGate({
     },
     renderSelected(srv, ui) {
       ui.nameEl.textContent = srv.name;
+      // طلب لم يُقبل غير عضوية انتهت: من رُفض طلبه لم يكن عضوًا قط
+      const outcome = srv.membershipStatus === 'ENDED' ? REQUEST_OUTCOME[srv.requestOutcome] ?? null : null;
       const statusText =
         srv.membershipStatus === 'PENDING'
           ? 'بانتظار موافقة الخادم'
+          : outcome
+            ? outcome.status
           : srv.membershipStatus === 'ENDED'
             ? 'انتهت العضوية في هذا الخادم'
             : srv.migratedToUrl
@@ -940,6 +896,27 @@ export function screenServersGate({
         migBtn.style.marginBottom = '8px';
         migBtn.onclick = () => void onFollowMigration(srv);
         ui.extraCaptionEl.append(migBtn);
+      }
+      // طلب لم يُقبل: طلب جديد بالرابط نفسه، والقرار للمالك من جديد
+      if (outcome && onJoinServer) {
+        const again = el('button', 'gate__subbtn', 'أرسل طلبًا جديدًا');
+        again.type = 'button';
+        again.onclick = () => onJoinServer(srv.url);
+        ui.extraCaptionEl.append(again);
+      }
+      // الطلب المعلّق يُفحص عند الطلب: لا فحص دوري يستهلك قراءات الخادم
+      if (srv.membershipStatus === 'PENDING' && onCheckPending) {
+        const checkBtn = el('button', 'gate__subbtn', 'تحقق من الموافقة');
+        checkBtn.type = 'button';
+        checkBtn.onclick = async () => {
+          if (checkBtn.disabled) return;
+          checkBtn.disabled = true;
+          checkBtn.textContent = 'نتحقق…';
+          try { await onCheckPending(srv); } finally {
+            if (checkBtn.isConnected) { checkBtn.disabled = false; checkBtn.textContent = 'تحقق من الموافقة'; }
+          }
+        };
+        ui.extraCaptionEl.append(checkBtn);
       }
       const preview = Array.isArray(srv.membersPreview) ? srv.membersPreview : [];
       const total = Number(srv.memberCount || preview.length) || 0;
@@ -981,7 +958,7 @@ export function screenServersGate({
       const canEnter = srv.membershipStatus === 'ACTIVE';
       ui.enter.disabled = !canEnter;
       ui.enter.classList.toggle('gate__enter--locked', !canEnter);
-      ui.enter.innerHTML = canEnter ? '<span>دخول الخادم</span>' : `<span>${srv.membershipStatus === 'PENDING' ? 'بانتظار الموافقة' : 'انتهت العضوية'}</span>`;
+      ui.enter.innerHTML = canEnter ? '<span>دخول الخادم</span>' : `<span>${srv.membershipStatus === 'PENDING' ? 'بانتظار الموافقة' : outcome ? outcome.button : 'انتهت العضوية'}</span>`;
     },
     onChoose: (srv) => {
       if (srv?.membershipStatus === 'ACTIVE') onEnterServer?.(srv);

@@ -10,7 +10,7 @@
 /* ── الشريط: تصغير بالاتجاه عند التمرير (Glass تصغير فقط، بلا شفافية) ── */
 html[data-material='glass'] .v35 .dock {
   transform-origin: 50% 100%;
-  transition: transform 0.42s cubic-bezier(0.3, 1.2, 0.5, 1);
+  transition: transform 420ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 /* كالنموذج v9: translateX(-50%) scale() فيبقى في المنتصف (خاصية scale المستقلة كانت تزيحه جانبًا، مقيس) */
 html[data-material='glass'] .v35 .dock.g-compact {
@@ -37,7 +37,7 @@ html[data-material='glass'] .v35 .dock-cap::before {
   pointer-events: none;
   backdrop-filter: var(--g-cap-f, blur(12px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-cap-f, blur(12px) saturate(1.6));
-  transition: inset 0.5s cubic-bezier(0.3, 1.6, 0.5, 1), border-radius 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+  transition: inset 0.5s cubic-bezier(0.3, 1.5, 0.5, 1), border-radius 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 /* اللمعة: ضوء من أعلى اليسار، حافة رفيعة تلمع في زاويتين متقابلتين (لا تنعكس في RTL: الضوء فيزيائي) */
 html[data-material='glass'] .v35 .dock-cap::after,
@@ -55,15 +55,15 @@ html[data-material='glass'] .v35 .g-lens::after {
 }
 html[data-material='glass'] .v35 .dock-cap::after {
   --spec: -45deg;
-  transition: inset 0.5s cubic-bezier(0.3, 1.6, 0.5, 1), border-radius 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+  transition: inset 0.5s cubic-bezier(0.3, 1.5, 0.5, 1), border-radius 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 /* زر المبدّل عند الضغط: ينتفخ 3px ويضيء من نقطة اللمس (بلا transform على الكبسولة) */
 html[data-material='glass'] .v35 .dock-cap.g-press::before,
 html[data-material='glass'] .v35 .dock-cap.g-press::after {
   inset: -3px;
   border-radius: 31px;
-  transition-duration: 0.2s;
-  transition-timing-function: cubic-bezier(0.3, 1.3, 0.5, 1);
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 html[data-material='glass'] .v35 .dock-cap.g-press {
   --hi: rgba(255, 255, 255, 0.9);
@@ -98,7 +98,7 @@ html[data-material='glass'] .v35 .g-lens {
   border-radius: 999px;
   pointer-events: none;
   transform: translate3d(calc(var(--lx) - 50%), -50%, 0);
-  transition: --tint 0.35s ease;
+  transition: --tint 360ms ease;
   /* المادة تثقل حين تكبر: ظل أعمق، ولمعة أقوى، وصبغة أخف */
   box-shadow:
     0 calc(5px + 13px * var(--lift)) calc(14px + 22px * var(--lift)) rgba(0, 0, 0, calc(0.3 + 0.2 * var(--lift))),
@@ -136,7 +136,7 @@ html[data-material='glass'] .v35 .g-glyph {
   color: rgba(255, 255, 255, 0.82);
   filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55));
   transform: translate(var(--gx, 0px), 0) scale(calc(var(--gs, 1) * var(--gk)));
-  transition: color 0.28s ease, opacity 0.26s cubic-bezier(0.4, 0, 0.2, 1), --gk 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: color 240ms ease, opacity 240ms cubic-bezier(0.4, 0, 0.2, 1), --gk 240ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 html[data-material='glass'] .v35 .g-glyph svg {
   display: block;
@@ -164,14 +164,14 @@ html[data-material='glass'] .v35 .g-glyph .dock-sq {
 }
 html[data-material='glass'] .v35 .g-glyph.g-sw.g-press {
   --gk: 0.9;
-  transition-duration: 0.28s, 0.26s, 0.16s;
+  transition-duration: 240ms, 240ms, 200ms;
 }
 /* فتح المبدّل: الأيقونات تخفت وتصغر كما في التطبيق (0.94، والمربعات 0.8) */
 html[data-material='glass'] .v35 .dock.open .g-glyph {
   --gk: 0.94;
   opacity: 0;
-  transition-duration: 0.28s, 0.34s, 0.34s;
-  transition-timing-function: ease, cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1);
+  transition-duration: 240ms, 360ms, 360ms;
+  transition-timing-function: ease, cubic-bezier(0.16, 1, 0.3, 1), cubic-bezier(0.16, 1, 0.3, 1);
 }
 html[data-material='glass'] .v35 .dock.open .g-glyph.g-sw {
   --gk: 0.8;
@@ -186,7 +186,7 @@ html[data-material='glass'] .v35 .dock-opt.current {
 }
 html[data-material='glass'] .v35 .dock-opt-label {
   filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.6));
-  transition: scale 0.3s cubic-bezier(0.3, 1.4, 0.5, 1);
+  transition: scale 240ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 html[data-material='glass'] .v35 .dock-opt-label b {
   color: color-mix(in oklab, var(--sec, var(--accent)) 78%, #fff);
@@ -262,20 +262,18 @@ html[data-material='glass'] .v35 .cn-detail-bar.collapsed > .icon-btn {
 }
 /* الأنماط التي تبدأ فوق لون صلب (8.9): كانت رموزًا حتى ينطوي البطل، وبطلب المالك («كل زر احترافي iOS») صارت زجاجًا دائمًا
  * كأزرار شريط iOS 26 فوق أي خلفية. فلا تبدّل عند الانطواء، ولا قفزة. */
-/* الشريط العلوي حين ينطوي البطل: م3 يتجسد بالضباب (يتدرج) بدل لوح صلب يظهر بالشفافية */
+/* الشريط العلوي حين ينطوي البطل: م3 الزجاجي نفسه يظهر بانتقال opacity على الـGPU دون تحريك Blur إطارًا بإطار */
 html[data-material='glass'] .v35 :is(.aw-bar, .cn-detail-bar)::before {
-  opacity: 1;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: blur(0px) saturate(1);
-  -webkit-backdrop-filter: blur(0px) saturate(1);
-  transition: backdrop-filter 0.26s ease, background-color 0.26s ease, box-shadow 0.26s ease;
-}
-html[data-material='glass'] .v35 :is(.aw-bar, .cn-detail-bar).collapsed::before {
+  opacity: 0;
   background: var(--g-m3-bg);
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08), 0 1px 0 rgba(0, 0, 0, 0.22);
   backdrop-filter: var(--g-m3);
   -webkit-backdrop-filter: var(--g-m3);
+  transition: opacity 240ms ease;
+  will-change: opacity;
+}
+html[data-material='glass'] .v35 :is(.aw-bar, .cn-detail-bar).collapsed::before {
+  opacity: 1;
 }
 /* أشرطة وكبسولات تطفو فوق المحتوى: صفحة الحلقة، والتحديد، والمجلس، والغرفة، وشريط الكتابة (تشتت 10، فيه نص يُكتب) */
 html[data-material='glass'] .v35 :is(.wl-mini, .mj-bar),
@@ -324,7 +322,7 @@ html[data-material='glass'] .v35 .g-seg {
   backdrop-filter: var(--g-m2p-nav, blur(8px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2p-nav, blur(8px) saturate(1.6));
   /* نابض CSS بتجاوز خفيف كعدسة v9، على المؤلِّف (transform) */
-  transition: transform 0.52s cubic-bezier(0.3, 1.25, 0.5, 1), width 0.52s cubic-bezier(0.3, 1.25, 0.5, 1), height 0.4s ease, --tint 0.35s ease;
+  transition: transform 0.52s cubic-bezier(0.3, 1.5, 0.5, 1), width 0.52s cubic-bezier(0.3, 1.5, 0.5, 1), height 400ms ease, --tint 360ms ease;
 }
 html[data-material='glass'] .v35 .g-seg[data-init] {
   transition: none;
@@ -356,7 +354,7 @@ html[data-material='glass'] .v35 .sheet-backdrop {
   opacity: 1;
   background: transparent;
   visibility: hidden;
-  transition: visibility 0s linear var(--dur);
+  transition: visibility 0s linear 200ms;
 }
 html[data-material='glass'] .v35 .sheet-backdrop.show {
   visibility: visible;
@@ -368,7 +366,7 @@ html[data-material='glass'] .v35 .sheet-backdrop::before {
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
   opacity: 0;
-  transition: opacity var(--dur) var(--ease);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 html[data-material='glass'] .v35 .sheet-backdrop.show::before {
   opacity: 1;
@@ -380,7 +378,7 @@ html[data-material='glass'] .v35 .sheet {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 -1px 0 rgba(255, 255, 255, 0.06), 0 -18px 50px rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(30px) saturate(1.6);
   -webkit-backdrop-filter: blur(30px) saturate(1.6);
-  transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur) var(--ease);
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 html[data-material='glass'] .v35 .show > .sheet {
   opacity: 1;
@@ -391,7 +389,7 @@ html[data-material='glass'] .v35 .show > .sheet {
     opacity: 1;
     background: transparent;
     visibility: hidden;
-    transition: visibility 0s linear var(--dur);
+    transition: visibility 0s linear 200ms;
   }
   html[data-material='glass'] .v35 .drawer-backdrop.open {
     visibility: visible;
@@ -403,7 +401,7 @@ html[data-material='glass'] .v35 .show > .sheet {
     inset: 0;
     background: rgba(0, 0, 0, 0.45);
     opacity: 0;
-    transition: opacity var(--dur) var(--ease);
+    transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   html[data-material='glass'] .v35 .drawer-backdrop.open::before {
     opacity: 1;
@@ -655,7 +653,7 @@ html[data-material='glass'] .v35 .an-pick .an-srv-group {
  * تمنع خلفية الضغط (.icon-btn:active) فلا أثر للمس أبدًا. الآن كأزرار iOS 26: الزجاج ينتفخ قليلًا ويضيء،
  * بنابض قصير. والزر داخل كبسولة يضيء مكانه فقط. ── */
 html[data-material='glass'] .v35 :is(.header .icon-btn, .page-top .icon-btn, .aw-bar > .icon-btn, .cn-detail-bar > .icon-btn, .cn-season-btn, .cn-filter-btn, .mc-icon, .mc-act:not(.is-send), .an-pick-back, .ss-bar-extras .an-pick-together, .rd-tl-btn, .aw-menu-dot, .ss-addon-btn) {
-  transition: scale 0.34s cubic-bezier(0.3, 1.6, 0.5, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+  transition: scale 360ms cubic-bezier(0.3, 1.5, 0.5, 1), background-color 200ms ease, box-shadow 200ms ease;
 }
 html[data-material='glass'] .v35 :is(.header .icon-btn, .page-top .icon-btn, .aw-bar > .icon-btn, .cn-detail-bar > .icon-btn, .cn-season-btn, .cn-filter-btn, .mc-icon, .mc-act:not(.is-send), .an-pick-back, .ss-bar-extras .an-pick-together, .rd-tl-btn, .ss-addon-btn):active,
 html[data-material='glass'] .v35 .aw-menu-item:active .aw-menu-dot {
@@ -671,3 +669,14 @@ html[data-material='glass'] .v35 .aw-tools .aw-tool:active {
 @media (prefers-reduced-motion: reduce) {
   html[data-material='glass'] .v35 :is(.header .icon-btn, .page-top .icon-btn, .aw-bar > .icon-btn, .cn-detail-bar > .icon-btn, .cn-season-btn, .cn-filter-btn, .mc-icon, .mc-act, .an-pick-back, .rd-tl-btn, .aw-menu-dot, .ss-addon-btn):active { scale: 1; }
 }
+
+/* The approved mobile navigation is opaque even when other surfaces use Glass. */
+html[data-material='glass'] .v35 .dock.brand-dock { background: #181818; transform: translateX(-50%); }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-cap { background: none; box-shadow: none; overflow: hidden; }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-cap::before,
+html[data-material='glass'] .v35 .dock.brand-dock .dock-cap::after { content: none; }
+html[data-material='glass'] .v35 .dock.brand-dock .nav .nav-pill,
+html[data-material='glass'] .v35 .dock.brand-dock .dock-sq { visibility: visible; }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-opt { background: none; box-shadow: none; }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-opt.current { background: #2b2b2b; }
+html[data-material='glass'] .v35 .dock.brand-dock .dock-opt-label { filter: none; }

@@ -21,7 +21,7 @@ const fail = (where, msg) => { fails.push(`${where}: ${msg}`); };
 /** القياس في الصفحة: الهياكل، والزر، ونصوص «من حيث وقفت»، والغلاف. */
 const measure = (page) => page.evaluate(() => {
   const d = document.getElementById('detail');
-  const vis = (n) => { const c = getComputedStyle(n); const r = n.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const vis = (n) => { const c = getComputedStyle(n); const r = n.getBoundingClientRect(); return c.display !== 'none' && c.contentVisibility !== 'hidden' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
   const box = (r) => ({ x: Math.round(r.left), y: Math.round(r.top + scrollY), w: Math.round(r.width), h: Math.round(r.height) });
   // هيكل «يهرب» إن خرج عن مستطيل أبيه (هياكل الغلاف تغطي إطارها فتساويه، فتمر)
   const escaped = [...d.querySelectorAll('.skeleton, .skeleton-inline')].filter(vis).map((n) => {

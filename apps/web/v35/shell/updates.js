@@ -26,13 +26,19 @@ export function createUpdates(ctx) {
     const isVisible = () => ctx.currentPage() === 'collection' && ctx.state.collection?.kind === 'updates' && ctx.root.dataset.section === section;
     // صفحة «آخر التحديثات» الأصلية من Stable (mountTimeline) مُغذّاة مباشرة من محرك VANTARA 600 + SQLite المحلي
     mountTimeline(ctx.q('collectionGrid'), timelineOptions(section, isVisible));
-    if (section === 'manga' && ctx.latestRunnerRef && !ctx.latestRunnerRef.running) {
-      void orderedSafeMangaSources()
-        .then((list) => {
-          const top10 = list.slice(0, 10).map((s) => s.id);
-          if (top10.length && !ctx.state.home.updates?.length) void ctx.latestRunnerRef.manualRefresh?.(top10);
-        })
-        .catch(() => {});
+    if (ctx.latestRunnerRef) {
+      if (section === 'manga' && !ctx.latestRunnerRef.running) {
+        void orderedSafeMangaSources()
+          .then((list) => {
+            const top10 = list.slice(0, 10).map((s) => s.id);
+            if (top10.length && !ctx.state.home.updates?.length) void ctx.latestRunnerRef.manualRefresh?.(top10);
+          })
+          .catch(() => {});
+      } else if (section === 'anime') {
+        void ctx.latestRunnerRef.refreshSource?.('anilist').catch(() => {});
+      } else if (section === 'cinema') {
+        void ctx.latestRunnerRef.refreshSource?.('cinemeta').catch(() => {});
+      }
     }
   }
 
@@ -41,6 +47,23 @@ export function createUpdates(ctx) {
    * الأقدم بالتحميل من الخادم، لا أول دفعة فقط). خط واحد وسلوك واحد.
    */
   function timelineOptions(section, visible, include = undefined) {
+    const refreshSection = async () => {
+      if (!ctx.latestRunnerRef) return;
+      if (section === 'manga') {
+        const list = await orderedSafeMangaSources().catch(() => []);
+        await ctx.latestRunnerRef.manualRefresh?.(list.slice(0, 10).map((s) => s.id));
+        return;
+      }
+      if (section === 'anime') {
+        await ctx.latestRunnerRef.manualRefresh?.(['anilist']);
+        return;
+      }
+      if (section === 'cinema') {
+        await ctx.latestRunnerRef.manualRefresh?.(['cinemeta']);
+        return;
+      }
+      await ctx.latestRunnerRef.manualRefresh?.([]);
+    };
     return {
       section,
       el,
@@ -49,13 +72,8 @@ export function createUpdates(ctx) {
       mountCover: (art, g) => void mountImage(art, g.section === 'manga' ? workOfEvent(g) : workFromRef(g.work, g.title, g.cover)),
       visible,
       haptic,
-      onRefresh: section === 'manga' && ctx.latestRunnerRef
-        ? async () => {
-            const list = await orderedSafeMangaSources().catch(() => []);
-            await ctx.latestRunnerRef.manualRefresh?.(list.slice(0, 10).map((s) => s.id));
-          }
-        : null,
-      subscribe: section === 'manga' && ctx.latestRunnerRef
+      onRefresh: ctx.latestRunnerRef ? refreshSection : null,
+      subscribe: ctx.latestRunnerRef
         ? (fn) => {
             const offEvents = ctx.latestRunnerRef.onEvents?.(fn);
             const offProgress = ctx.latestRunnerRef.onProgress?.((p) => { if (p?.done) fn(); });
@@ -78,14 +96,16 @@ export function createUpdates(ctx) {
       open: (g) => openUpdate(g),
       empty: () => {
         const box = el('div');
-        const busy = section === 'manga' && Boolean(ctx.latestRunnerRef?.running);
+        const busy = Boolean(ctx.latestRunnerRef?.running);
         emptyState(box, {
           icon: 'clock',
           title: busy ? 'جارٍ جلب آخر التحديثات…' : 'لا توجد تحديثات بعد',
           text: busy
-            ? 'يقرأ المحرّك مصادرك المفعّلة الآن وستظهر الأعمال تلقائيًا فور وصولها.'
-            : 'اضغط تحديث لفحص مصادرك المفعّلة، أو أضف مصادر من مدير الإضافات.',
-          action: section === 'manga'
+            ? 'يقرأ المحرّك التحديثات الآن وستظهر الأعمال تلقائيًا فور وصولها.'
+            : section === 'manga'
+              ? 'اضغط تحديث لفحص مصادرك المفعّلة، أو أضف مصادر من مدير الإضافات.'
+              : 'اضغط تحديث لجلب أحدث الحلقات والإصدارات الآن.',
+          action: ctx.latestRunnerRef
             ? {
                 label: 'تحديث الآن',
                 icon: 'refresh',
@@ -95,9 +115,7 @@ export function createUpdates(ctx) {
                     feedRefreshBtn.click();
                     return;
                   }
-                  void orderedSafeMangaSources()
-                    .then((list) => ctx.latestRunnerRef?.manualRefresh?.(list.slice(0, 10).map((s) => s.id)))
-                    .catch(() => {});
+                  void refreshSection().catch(() => {});
                 },
               }
             : null,
@@ -149,6 +167,7 @@ export function createUpdates(ctx) {
       }
       btn.hidden = !ctx.state.collection.hasNext;
     } catch {
+      if (requested !== ctx.state.collection) return;
       if (!ctx.state.collection.items.length) {
         emptyState(ctx.q('collectionGrid'), {
           icon: 'offline',
@@ -158,8 +177,10 @@ export function createUpdates(ctx) {
         });
       } else toast('تعذّر تحميل المزيد');
     } finally {
-      btn.disabled = false;
-      btn.textContent = 'تحميل المزيد';
+      if (requested === ctx.state.collection) {
+        btn.disabled = false;
+        btn.textContent = 'تحميل المزيد';
+      }
     }
   }
 
@@ -243,7 +264,11 @@ export function createUpdates(ctx) {
    * الآن: القائمة تتبع الترتيب بالصلة ما لم تلمسها؛ بعد اللمس أو التمرير يُلحق الجديد في آخرها بلا قفز تحت الإصبع.
    * وأول رسمة تنتظر حتى 600ms كي لا تستقر على مصدر واحد.
    */
+  let activeSearchSeq = 0;
+
   async function runSearch(term, grid, stillWanted) {
+    const seq = ++activeSearchSeq;
+    const alive = () => seq === activeSearchSeq && stillWanted() === term;
     grid.replaceChildren(...skeletonCards(6));
     grid.parentNode?.querySelector('.search-refresh')?.remove();
     const snapshot = createFeedSnapshot({ key: (item) => canonicalRefOf(String(item.id)) });
@@ -257,27 +282,27 @@ export function createUpdates(ctx) {
     const onScroll = () => { if (Math.abs((scroller.scrollTop ?? globalThis.scrollY ?? 0) - y0) > 24) touch(); };
     scroller.addEventListener?.('scroll', onScroll, { passive: true });
     const paint = (items) => {
-      if (stillWanted() !== term) return;
+      if (!alive()) return;
       renderGrid(grid, acceptSearchResults(snapshot, arabicOnly(items), { touched }));
     };
     const started = performance.now();
     let early = null, earlyTimer = 0;
     try {
       const { items } = await browseLive({ query: term }, ({ items: partial }) => {
-        if (stillWanted() !== term || !partial.length) return;
+        if (!alive() || !partial.length) return;
         early = partial;
         const wait = 600 - (performance.now() - started);
         if (wait <= 0) paint(partial);
-        else earlyTimer ||= setTimeout(() => { earlyTimer = 0; if (early) paint(early); }, wait);
-      });
+        else earlyTimer ||= setTimeout(() => { earlyTimer = 0; if (early && alive()) paint(early); }, wait);
+      }, { shouldContinue: alive });
       clearTimeout(earlyTimer);
-      if (stillWanted() !== term) return 0;
+      if (!alive()) return 0;
       if (items.length) paint(items);
       else emptyState(grid, { icon: 'search', title: 'لا نتائج', text: 'جرّب اسمًا آخر، أو الاسم بالإنجليزي.' });
       return items.length;
     } catch {
       clearTimeout(earlyTimer);
-      if (stillWanted() !== term) return 0;
+      if (!alive()) return 0;
       emptyState(grid, {
         icon: 'offline',
         error: true,

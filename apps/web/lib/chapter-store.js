@@ -53,9 +53,10 @@ function db() {
         connection.onversionchange = () => { connection.close(); opening = null; };
         resolve(connection);
       };
-      req.onerror = () => resolve(null);
-      req.onblocked = () => resolve(null);
+      req.onerror = () => { opening = null; resolve(null); };
+      req.onblocked = () => { opening = null; resolve(null); };
     } catch {
+      opening = null;
       resolve(null);
     }
   });
@@ -82,15 +83,19 @@ function run(mode, fn, store = STORE) {
 
 /** @returns {Promise<{ editions: object[], detail: object|null, at: number, discoveredAt: number }|null>} */
 export async function readWork(id, { sourceTitle = '' } = {}) {
+  const normTitle = sourceTitle ? normalizeTitle(sourceTitle) : '';
   const [matches, indexed] = await Promise.all([
     Promise.all(refsOf(id).map((ref) => run('readonly', (s) => s.get(ref)).catch(() => null))),
-    sourceTitle ? run('readonly', (s) => s.index(SOURCE_TITLES).getAll(sourceTitle)) : null,
+    normTitle ? run('readonly', (s) => s.index(SOURCE_TITLES).getAll(normTitle)) : null,
   ]);
   const caches = matches.filter(Boolean);
   const localSourceEditions = (indexed ?? []).flatMap((work) => work.editions ?? [])
-    .filter((edition) => edition?.chapters?.length && normalizeTitle(edition.manga?.title) === sourceTitle);
+    .filter((edition) => edition?.chapters?.length && normalizeTitle(edition.manga?.title) === normTitle);
   if (caches.length < 2) {
-    return localSourceEditions.length ? { ...caches[0], localSourceEditions } : caches[0] ?? null;
+    if (!caches[0]) {
+      return localSourceEditions.length ? { editions: [], detail: null, at: 0, discoveredAt: 0, localSourceEditions } : null;
+    }
+    return localSourceEditions.length ? { ...caches[0], localSourceEditions } : caches[0];
   }
   const editions = new Map();
   for (const cached of caches) for (const edition of cached.editions ?? []) {
@@ -106,14 +111,18 @@ export async function readWork(id, { sourceTitle = '' } = {}) {
     }
     editions.set(key, { ...edition, ...prior, manga: { ...edition.manga, ...prior.manga }, chapters: [...chapters.values()] });
   }
+  const posMin = (vals) => {
+    const pos = vals.filter((v) => typeof v === 'number' && v > 0);
+    return pos.length ? Math.min(...pos) : 0;
+  };
   return {
     ...caches[caches.length - 1], ...caches[0],
     editions: [...editions.values()],
     localSourceEditions,
     detail: caches.find((c) => c.detail)?.detail ?? null,
-    // An older contributing cache must still trigger the usual refresh.
-    at: Math.min(...caches.map((c) => c.at ?? 0)),
-    discoveredAt: Math.min(...caches.map((c) => c.discoveredAt ?? 0)),
+    // An older contributing cache must still trigger the usual refresh, without missing fields zeroing out valid timestamps.
+    at: posMin(caches.map((c) => c.at)),
+    discoveredAt: posMin(caches.map((c) => c.discoveredAt)),
   };
 }
 

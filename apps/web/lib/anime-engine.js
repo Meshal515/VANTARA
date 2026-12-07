@@ -272,6 +272,7 @@ export async function seasonAliases(m, fetchDetail, { maxHops = 8 } = {}) {
   const names = [...new Set([root.title, root.romaji].filter(Boolean).map(t => animeTitle(t).season == null ? t : null).filter(Boolean))];
   const out = n > 1 ? { titles: names.map(t => `${t} Season ${n}`), queries: names } : NO_ALIASES;
   seasonAliasCache.set(m.id, out);
+  if (seasonAliasCache.size > 300) seasonAliasCache.delete(seasonAliasCache.keys().next().value);
   return out;
 }
 
@@ -325,10 +326,24 @@ export function sourceTitle(raw) {
 export function judgeAnimeCopy(c, titles, { year = null, format = null } = {}) {
   c = { ...c, title: sourceTitle(c?.title) };
   const wanted = titles.filter(Boolean).map(fold);
-  const title = fold(String(c.title ?? '').replace(FORMAT_TAG, ' '));
-  const y = Number(YEAR.exec(String(c.title ?? ''))?.[1] ?? NaN);
-  if (year && Number.isFinite(y) && Math.abs(y - year) > 1 && !wanted.some((t) => t.includes(String(y)))) return { ok: false, score: 0, reason: 'year' };
+  const maxYear = new Date().getFullYear() + 2;
+  const candidateYears = [...String(c.title ?? '').matchAll(/(?:^|\D)((?:19|20)\d{2})(?!\d)/g)]
+    .map((m) => Number(m[1]))
+    .filter((n) => Number.isFinite(n) && n >= 1900 && n <= maxYear);
+  const metaYear = Number(c?.year);
+  if (Number.isFinite(metaYear) && metaYear >= 1900 && metaYear <= maxYear) candidateYears.push(metaYear);
+  if (year && candidateYears.some((y) => Math.abs(y - year) > 1 && !wanted.some((t) => t.includes(String(y))))) {
+    return { ok: false, score: 0, reason: 'year' };
+  }
   if (format && c.format && (format === 'MOVIE') !== (c.format === 'MOVIE')) return { ok: false, score: 0, reason: 'sequel', expected: format, actual: c.format };
+  let title = fold(String(c.title ?? '').replace(FORMAT_TAG, ' '));
+  if (year) {
+    const confirmedYear = candidateYears.find((y) => Math.abs(y - year) <= 1 && !wanted.some((t) => t.includes(String(y))));
+    if (confirmedYear != null) {
+      const stripped = fold(String(c.title ?? '').replace(FORMAT_TAG, ' ').replace(new RegExp(`\\s*[(\\[]?\\b${confirmedYear}\\b[)\\]]?\\s*$`), ' '));
+      if (stripped) title = stripped;
+    }
+  }
   if (wanted.includes(title)) return { ok: true, score: 1, reason: null };
   const edition = animeTitle(title);
   const sourceMovie = c.format ? c.format === 'MOVIE' : edition.movie ? true : /\b(?:tv|series)\b|مسلسل/i.test(String(c.title ?? '')) ? false : null;

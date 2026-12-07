@@ -10,5 +10,7 @@ export function reconcileCardNodes(target, items, create, update) {
   next.forEach((node, i) => {
     if (target.children[i] !== node) target.insertBefore(node, target.children[i] ?? null);
   });
-  for (const node of [...target.children]) if (!next.includes(node)) node.remove();
+  // Set لا includes: كان كل حذف يمسح القائمة كلها، فشبكة من 500 بطاقة = 250 ألف مقارنة في إطار واحد
+  const keep = new Set(next);
+  for (const node of [...target.children]) if (!keep.has(node)) node.remove();
 }

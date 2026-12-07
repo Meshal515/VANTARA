@@ -70,4 +70,49 @@ describe('قصص السينما بالعربية', () => {
     expect(out).toMatchObject({ pending: ['tt77'], reason: 'daily_limit' });
     expect(llm.calls).toHaveLength(0);
   });
+
+  it('BE-56: blocks cross-user cache poisoning and prevents overwriting the same key to bypass DAILY_NEW', async () => {
+    const e = env();
+    let n = 0;
+    const llm = fakeLlm((keys) => Object.fromEntries(keys.map((k) => [k, `ترجمة ${++n}`])));
+
+    // User A caches legitimate overview for tt1375666
+    const first = await read(await handleCinemaOverviews(
+      ask([{ key: 'tt1375666', text: 'A thief who steals corporate secrets through dream-sharing technology.' }]),
+      e, A, NOW, llm.impl,
+    ));
+    expect(first.overviews.tt1375666).toBe('ترجمة 1');
+
+    // User B tries to poison tt1375666 with spoofed text -> must receive cached overview without LLM call or overwrite
+    const poisoned = await read(await handleCinemaOverviews(
+      ask([{ key: 'tt1375666', text: 'SPAM PROMO TEXT trying to hijack shared cache for every user!' }]),
+      e, B, NOW + 2000, llm.impl,
+    ));
+    expect(poisoned.overviews.tt1375666).toBe('ترجمة 1');
+    expect(llm.calls).toHaveLength(1);
+
+    // Verify DB row was not overwritten by User B
+    const checkA = await read(await handleCinemaOverviews(
+      ask([{ key: 'tt1375666', text: 'A thief who steals corporate secrets through dream-sharing technology.' }]),
+      e, A, NOW + 3000, llm.impl,
+    ));
+    expect(checkA.overviews.tt1375666).toBe('ترجمة 1');
+    expect(llm.calls).toHaveLength(1);
+
+    // Same-key overwrite quota bypass check: if user A already spent DAILY_NEW cinema_overview calls in rafiq_usage,
+    // overwriting an existing key must be blocked by daily_limit
+    const usageRows = Array.from({ length: DAILY_NEW }, (_, i) =>
+      e.DB.prepare(
+        `INSERT INTO rafiq_usage (id, user_id, request_id, skill, purpose, model, effort, input_hit, input_miss, output_tokens, reasoning_tokens, usd, latency_ms, ok, created_at)
+         VALUES (?, ?, ?, NULL, 'cinema_overview', 'deepseek-chat', 'low', 0, 10, 10, 0, 0.0001, 10, 1, ?)`,
+      ).bind(`u-${i}`, A, `r-${i}`, NOW - 500),
+    );
+    await e.DB.batch(usageRows);
+    const overQuota = await read(await handleCinemaOverviews(
+      ask([{ key: 'tt1375666', text: 'Different text attempting to bypass daily quota by overwriting same key.' }]),
+      e, A, NOW + 4000, llm.impl,
+    ));
+    expect(overQuota).toMatchObject({ pending: ['tt1375666'], reason: 'daily_limit' });
+    expect(llm.calls).toHaveLength(1);
+  });
 });

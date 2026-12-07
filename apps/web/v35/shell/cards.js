@@ -114,17 +114,16 @@ export function createCards(ctx) {
       const run = async () => {
         artActive += 1;
         try {
-          // الرسمي (AniList) يُطلب أولًا فيسير بالتوازي مع أغلفة المصادر، لا خلفها (كان ينتظر حتى 2.5 ثانية لها)
+          // سياسة أغلفة المانجا (Section 03): أغلفة المصادر الأصلية أولًا (مصدرين على الأكثر بلا ضغط على مصدر واحد)،
+          // وAniList/Kitsu احتياطي كسول يُطلب فقط عند فشل المصادر أو عدم توفر أغلفة لديها
           const title = work?._work?.title || work?.title?.english || titleOf(work);
-          // AniList ومعه Kitsu بالهوية نفسها (رقم AniList): غلاف وبنر أعلى جودة وأخف غالبًا (lib/kitsu-art.js)
-          const official = id.startsWith('ext:') && title ? artFor(title).then(async (a) => {
+          const official = id.startsWith('ext:') && title ? () => artFor(title).then(async (a) => {
             if (!a?.id) return a;
             const more = await Promise.race([kitsuArt(a.id), new Promise((r) => setTimeout(() => r(null), 1200))]);
             return more ? { ...a, more: [{ cover: more.cover?.url ?? null, banner: more.banner?.url ?? null }] } : a;
           }) : null;
-          // كل غلاف يدخل سباق «أول مقبول يفوز» لحظة وصوله (قاعدة المالك 16 نوفمبر)، لا ينتظر أبطأ الأربعة
-          const sources = artSources(work).slice(0, 4).map((c) => ({
-            url: Promise.race([nativeCover(c.url, c.sourceId), new Promise((r) => setTimeout(() => r(null), 2500))]).then((local) => local || c.url),
+          const sources = artSources(work).slice(0, 2).map((c) => ({
+            url: nativeCover(c.url, c.sourceId, { timeoutMs: 3500 }).then((local) => local || c.url),
             // القرار بالرابط الأصلي، والملف المحلي كاش يُقرأ بـcachedCover (CV1)
             origin: c.url,
             sid: c.sourceId,
@@ -154,22 +153,48 @@ export function createCards(ctx) {
     }
     const src = cachedCover(d.cover) ?? d.cover;
     const current = container.querySelector(':scope > img');
-    if (current?.getAttribute('src') === src) return d.cover;
+    if (current?.getAttribute('src') === src && current.complete && current.naturalWidth > 0) return d.cover;
+    const isCardCover = isFramedCoverHost(container) && !container.classList.contains('mw-cover');
     const img = new Image();
     img.alt = '';
-    img.decoding = fade ? 'async' : 'sync';
-    if (fade) img.classList.add('img-fade');
+    img.decoding = (fade || isCardCover) ? 'async' : 'sync';
+    if (fade || isCardCover) img.classList.add('img-fade');
     if (position) img.style.objectPosition = position;
-    // CV1/CV3: فشل الملف المحلي (قلّمه المحرّك) ← الرابط الأصلي، ويُعاد تخزينه لاحقًا. فشل الأصل لا يمحو القرار
-    // (art.failed يعدّه)، وتعرض البطاقة بديلها الآن والفتحة التالية تعيد المحاولة بالغلاف نفسه
+    const revealImg = () => {
+      if (!isCardCover) return;
+      const done = () => img.classList.add('loaded');
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => requestAnimationFrame(done));
+      } else {
+        done();
+      }
+    };
+    // CV1/CV3: فشل الملف المحلي (قلّمه المحرّك) ← إعادة الجلب عبر nativeCover ثم الرابط الأصلي.
+    let retriedNative = false;
     img.onerror = () => {
-      if (img.getAttribute('src') !== d.cover && !isLocalArt(d.cover)) { forgetCover(d.cover); img.src = d.cover; return; }
+      if (img.getAttribute('src') !== d.cover && !isLocalArt(d.cover)) {
+        forgetCover(d.cover);
+        const sid = d.sid ?? work?._coverSource ?? work?._work?.editions?.[0]?.sourceId ?? null;
+        if (!retriedNative && sid) {
+          retriedNative = true;
+          void nativeCover(d.cover, sid, { timeoutMs: 4000 }).then((fresh) => {
+            if (img.isConnected) img.src = fresh || d.cover;
+          });
+          return;
+        }
+        img.src = d.cover;
+        return;
+      }
       ctx.art.failed(String(work?.id ?? ''));
       onFail?.();
     };
-    img.onload = () => ctx.art.shown(String(work?.id ?? ''));
+    img.onload = () => {
+      ctx.art.shown(String(work?.id ?? ''));
+      revealImg();
+    };
     img.src = src;
     container.replaceChildren(img);
+    if (img.complete && img.naturalWidth > 0) revealImg();
     return d.cover;
   }
 
@@ -221,7 +246,17 @@ export function createCards(ctx) {
         sync.enqueue('work.cover.repair', { seriesRef: id, expectedCover: canonical, coverUrl: remote, sourceId });
       }
       if (opts.position) img.style.objectPosition = opts.position;
+      const isCardCover = fill && !container.classList.contains('mw-cover');
+      if (isCardCover) img.classList.add('img-fade');
       container.replaceChildren(img);
+      if (isCardCover) {
+        const done = () => img.classList.add('loaded');
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => requestAnimationFrame(done));
+        } else {
+          done();
+        }
+      }
       // بطاقات أخرى للعمل نفسه بقيت بحرفه (فشلت قبل أن يُعرف): تأخذه الآن
       for (const [other, waiting] of waitingCovers) {
         if (other === container || String(waiting.id) !== id) continue;
@@ -398,8 +433,17 @@ export function createCards(ctx) {
   // التقييم والفن الرسمي من طلب AniList نفسه (ثمانية عناوين في استعلام): artFor لا يكلّف طلبًا إضافيًا
   const artPromises = new Map();
 
+  const MAX_MATCH_CACHE = 2000;
+
   function matchFor(title) {
     if (!ratingPromises.has(title)) {
+      if (ratingPromises.size >= MAX_MATCH_CACHE) {
+        const oldest = ratingPromises.keys().next().value;
+        if (oldest !== undefined) {
+          ratingPromises.delete(oldest);
+          artPromises.delete(oldest);
+        }
+      }
       let resolveArtOf;
       artPromises.set(title, new Promise((r) => { resolveArtOf = r; }));
       ratingPromises.set(title, new Promise((resolve) => {
@@ -410,11 +454,13 @@ export function createCards(ctx) {
   }
 
   function ratingFor(title) {
+    if (typeof title !== 'string' || !title.trim()) return Promise.resolve(null);
     matchFor(title);
     return ratingPromises.get(title);
   }
 
   function artFor(title) {
+    if (typeof title !== 'string' || !title.trim()) return Promise.resolve(null);
     matchFor(title);
     return artPromises.get(title);
   }

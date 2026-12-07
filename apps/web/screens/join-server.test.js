@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { openJoinServer } from './join-server.js';
-import { DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, sessionRecordKeyFor } from '../lib/session-store.js';
+import { DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, deviceIdKeyFor, sessionRecordKeyFor } from '../lib/session-store.js';
 import { listSavedServers } from '../lib/residency.js';
 
 function memoryStorage() {
@@ -51,7 +51,11 @@ describe('join request carries a per-server device credential', () => {
     const requests = [];
     await join('https://a.example', server('srv-a', requests), { bio: 'أحب المانجا', message: 'أنا صديقة خالد' });
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({ deviceId: 'device-0000001', displayName: 'سارة', bio: 'أحب المانجا', message: 'أنا صديقة خالد' });
+    // قرار المالك (5 ديسمبر 2026): خادم جديد على الجهاز يأخذ معرّفًا خاصًا به، لا المعرّف المشترك (كان 'device-0000001')،
+    // ويُثبَّت مع اعتماده فلا يتغيّر بعدها
+    expect(requests[0]).toMatchObject({ displayName: 'سارة', bio: 'أحب المانجا', message: 'أنا صديقة خالد' });
+    expect(requests[0].deviceId).toMatch(/^d-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(localStorage.getItem(deviceIdKeyFor('srv-a'))).toBe(requests[0].deviceId);
     expect(requests[0].deviceCredential.length).toBeGreaterThanOrEqual(16);
     expect(localStorage.getItem(deviceCredentialKeyFor('srv-a'))).toBe(requests[0].deviceCredential);
     expect(listSavedServers()[0]).toMatchObject({ id: 'srv-a', membershipStatus: 'PENDING', requestId: 'r-1' });
@@ -74,6 +78,44 @@ describe('join request carries a per-server device credential', () => {
     await join('https://a.example', fetchImpl);
     await join('https://a.example', fetchImpl);
     expect(requests[1].deviceCredential).toBe(requests[0].deviceCredential);
+    expect(requests[1].deviceId).toBe(requests[0].deviceId);
+  });
+
+  it('two servers never see the same device id (no server can link this device to another)', async () => {
+    const a = [];
+    const b = [];
+    await join('https://a.example', server('srv-a', a));
+    await join('https://b.example', server('srv-b', b));
+    expect(a[0].deviceId).not.toBe(b[0].deviceId);
+  });
+
+  it('a server this device already belongs to keeps the old id, so its membership and trusted accounts stay', async () => {
+    localStorage.setItem(deviceCredentialKeyFor('srv-a'), 'existing-credential-for-srv-a-01');
+    const requests = [];
+    await join('https://a.example', server('srv-a', requests));
+    expect(requests[0].deviceId).toBe('device-0000001');
+    expect(requests[0].deviceCredential).toBe('existing-credential-for-srv-a-01');
+  });
+});
+
+describe('a device the server knows under another credential', () => {
+  it('asks again as a new device, so the owner simply sees a request (no dead end)', async () => {
+    localStorage.setItem(deviceCredentialKeyFor('srv-a'), 'credential-the-server-does-not-know-01');
+    const sent = [];
+    const fetchImpl = async (url, init) => {
+      if (String(url).includes('/v1/server/prejoin')) return Response.json({ serverId: 'srv-a', name: 'srv-a', joinPolicy: 'approval', spotsLeft: 5, inviteValid: false });
+      const body = JSON.parse(init.body);
+      sent.push(body);
+      if (body.deviceId === 'device-0000001') return Response.json({ error: 'already_member' }, { status: 409 });
+      return Response.json({ status: 'PENDING', requestId: 'r-1', requestSecret: 's'.repeat(32) });
+    };
+    await join('https://a.example', fetchImpl);
+    expect(sent).toHaveLength(2);
+    expect(sent[1].deviceId).toMatch(/^d-/);
+    expect(sent[1].deviceCredential).not.toBe('credential-the-server-does-not-know-01');
+    expect(localStorage.getItem(deviceIdKeyFor('srv-a'))).toBe(sent[1].deviceId);
+    expect(localStorage.getItem(deviceCredentialKeyFor('srv-a'))).toBe(sent[1].deviceCredential);
+    expect(listSavedServers()[0]).toMatchObject({ id: 'srv-a', membershipStatus: 'PENDING' });
   });
 });
 

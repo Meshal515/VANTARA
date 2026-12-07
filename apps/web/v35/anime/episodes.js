@@ -19,19 +19,21 @@ export function createAnimeEpisodes(ctx) {
   function episodeRow(m, n) {
     const row = el('div', 'an-er');
     row.dataset.ep = String(n);
+    row.dataset.workId = String(m.id);
     row.dataset.episodeRow = '';
     const main = el('button', 'an-er-main');
     main.type = 'button';
-    const shot = episodeStill(m, n, artOf(m), { width: 176, dpr: globalThis.devicePixelRatio || 1 });
-    const cover = m.poster ?? m.banner ?? null;
+    const workArt = artOf(m);
+    const shot = episodeStill(m, n, workArt, { width: 176, dpr: globalThis.devicePixelRatio || 1 });
+    const cover = m.posterSmall ?? m.poster ?? m.banner ?? null;
     const art = el('span', `an-er-art${shot.still ? '' : ' an-er-art--cover'}`);
-    art.append(image(shot.src, 'an-img', { position: shot.still ? 'center' : 'center 22%', fallback: shot.still ? [...shot.fallbacks, cover] : null }));
+    art.append(image(shot.src, 'an-img', { position: shot.still ? 'center' : 'center 22%', fallback: shot.still ? [...shot.fallbacks, cover].filter(Boolean) : null }));
     const chip = el('span', 'an-er-chip');
     chip.innerHTML = glyph('play', { size: 9, filled: true });
     chip.append(el('b', null, String(n)));
     art.append(chip);
     const copy = el('span', 'an-er-copy');
-    const title = episodeTitleOf(m, n, { mal: state.malTitles, art: artOf(m) });
+    const title = episodeTitleOf(m, n, { mal: state.malTitles, art: workArt });
     const name = el('b', 'an-er-title', title || unitLabel(m, n));
     name.dir = 'auto';
     copy.append(name, el('span', 'an-er-sub'));
@@ -106,8 +108,13 @@ export function createAnimeEpisodes(ctx) {
     if (!list) return;
     const page=pageFor(m);
     controlsFor(m,page);
-    const previous=new Map([...list.querySelectorAll('.an-er')].map(row=>[Number(row.dataset.ep),row]));
-    const rows=page.numbers.map(n=>{const row=previous.get(n)??episodeRow(m,n);paintRow(row,m,n);return row});
+    const workId = String(m.id);
+    const previous=new Map(
+      [...list.querySelectorAll('.an-er')]
+        .filter((row) => !row.dataset.workId || row.dataset.workId === workId)
+        .map((row) => [Number(row.dataset.ep), row]),
+    );
+    const rows=page.numbers.map(n=>{const row=previous.get(n)??episodeRow(m,n);row.dataset.workId=workId;paintRow(row,m,n);return row});
     // Move retained rows without detaching them, keeping image requests and focus.
     let cursor=list.firstChild;
     for (const row of rows) {if(row!==cursor)list.insertBefore(row,cursor);cursor=row.nextSibling;}
@@ -174,49 +181,115 @@ export function createAnimeEpisodes(ctx) {
   function upgradeStills(m) {
     if (!m) return;
     if (state.view?.lw) return paintLook(m);
+    const workArt = artOf(m);
     for (const row of state.view?.eps.querySelectorAll('.an-er') ?? []) {
-      const img = row.querySelector('.an-er-art img');
-      const shot = episodeStill(m, Number(row.dataset.ep), artOf(m), {width:176,dpr:globalThis.devicePixelRatio||1});
+      if (row.dataset.workId && row.dataset.workId !== String(m.id)) continue;
+      const art = row.querySelector('.an-er-art');
+      const img = art?.querySelector('img');
+      const epNum = Number(row.dataset.ep);
+      const shot = episodeStill(m, epNum, workArt, { width: 176, dpr: globalThis.devicePixelRatio || 1 });
       if (!img || !shot.still || img.src === shot.src) continue;
-      upgradeRowImage(row, img, shot);
+      // منع التبديل الجانبي المتكرر للقطة الحلقة: الترقية فقط من الغلاف إلى لقطة، أو من لقطة عادية إلى HD موثّق
+      const isHd = Boolean(workArt?.hd?.[String(epNum)]);
+      const hasStill = !art.classList.contains('an-er-art--cover');
+      if (hasStill && (!isHd || img.dataset.stillTier === 'hd')) continue;
+      upgradeRowImage(row, img, m, shot, isHd);
     }
   }
 
-  function upgradeRowImage(row, img, shot) {
+  function buildStillCandidates(m, shot, isHd) {
+    const seen = new Set();
+    const out = [];
+    const push = (url, tier, isCover) => {
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      out.push({ url, tier, isCover });
+    };
+    if (shot.src) push(shot.src, isHd ? 'hd' : shot.still ? 'still' : 'cover', !shot.still);
+    for (const fb of shot.fallbacks ?? []) push(fb, 'still', false);
+    const cover = m?.posterSmall ?? m?.poster ?? m?.banner ?? null;
+    if (cover) push(cover, 'cover', true);
+    return out;
+  }
+
+  function upgradeRowImage(row, img, m, shot, isHd = false) {
+    const candidates = buildStillCandidates(m, shot, isHd);
+    if (!candidates.length) return;
+    const seq = (img._stillLoadSeq || 0) + 1;
+    img._stillLoadSeq = seq;
+    const workId = String(m?.id ?? '');
+    const isCurrent = () =>
+      img._stillLoadSeq === seq &&
+      row.isConnected &&
+      (!row.dataset.workId || row.dataset.workId === workId);
+
+    const artNode = row.querySelector('.an-er-art');
+    const cover = m?.posterSmall ?? m?.poster ?? m?.banner ?? null;
+    img.dataset.requestedTier = candidates[0].tier;
+
     const rect = row.getBoundingClientRect?.();
     const near = rect && rect.bottom > -200 && rect.top < (globalThis.innerHeight || 800) + 200;
     if (near && img.classList.contains('loaded')) {
-      swapWhenReady(img, shot.src, {position:'center',fallback:shot.fallbacks}, () => row.querySelector('.an-er-art')?.classList.remove('an-er-art--cover'));
-    } else {
-      // Existing lazy image defers network to the browser instead of preloading all 50 rows.
-      img.src=shot.src;img.style.objectPosition='center';
-      const chain=[...(shot.fallbacks??[])];
-      img.onerror=()=>{const next=chain.shift();if(next)img.src=next;else img.classList.add('failed')};
-      row.querySelector('.an-er-art')?.classList.remove('an-er-art--cover');
+      const fbUrls = candidates.slice(1).map((c) => c.url);
+      swapWhenReady(img, candidates[0].url, { position: 'center', fallback: fbUrls }, () => {
+        if (!isCurrent()) return;
+        const matched = candidates.find((c) => c.url === img.src) ?? (img.src === cover ? { tier: 'cover', isCover: true } : { tier: 'still', isCover: false });
+        img.dataset.stillTier = matched.tier;
+        img.style.objectPosition = matched.isCover ? 'center 22%' : 'center';
+        artNode?.classList.toggle('an-er-art--cover', matched.isCover);
+      });
+      return;
     }
+
+    // Off-screen or not-yet-loaded row: drive candidate chain via onload/onerror and ONLY stamp stillTier after real load.
+    let idx = 0;
+    const loadCandidate = () => {
+      if (!isCurrent()) return;
+      const cand = candidates[idx];
+      if (!cand) {
+        img.dataset.stillTier = 'failed';
+        img.classList.add('failed');
+        artNode?.classList.add('an-er-art--cover');
+        return;
+      }
+      img.onload = () => {
+        if (!isCurrent()) return;
+        if (typeof img.naturalWidth === 'number' && img.naturalWidth <= 0) {
+          idx += 1;
+          loadCandidate();
+          return;
+        }
+        img.dataset.stillTier = cand.tier;
+        img.classList.remove('failed');
+        img.classList.add('loaded');
+        img.style.objectPosition = cand.isCover ? 'center 22%' : 'center';
+        artNode?.classList.toggle('an-er-art--cover', cand.isCover);
+      };
+      img.onerror = () => {
+        if (!isCurrent()) return;
+        idx += 1;
+        loadCandidate();
+      };
+      img.src = cand.url;
+    };
+    loadCandidate();
   }
 
   function patchStills(m) {
     if (!m) return;
     if (state.view?.lw) return paintLook(m);
+    const workArt = artOf(m);
     for (const row of state.view?.eps.querySelectorAll('.an-er') ?? []) {
+      if (row.dataset.workId && row.dataset.workId !== String(m.id)) continue;
       const art = row.querySelector('.an-er-art--cover');
       if (!art) continue;
-      const shot = episodeStill(m, Number(row.dataset.ep), artOf(m), {width:176,dpr:globalThis.devicePixelRatio||1});
+      const epNum = Number(row.dataset.ep);
+      const shot = episodeStill(m, epNum, workArt, { width: 176, dpr: globalThis.devicePixelRatio || 1 });
       if (!shot.still) continue;
       const img = art.querySelector('img');
       if (!img) continue;
-      const swap = () => {
-        img.src = shot.src;
-        img.style.objectPosition = 'center';
-        art.classList.remove('an-er-art--cover');
-      };
-      // الغلاف لم يظهر بعد: اللقطة مكانه مباشرة؛ ظهر: تُحمَّل أولًا ثم تحلّ محله
-      if (!img.classList.contains('loaded')) {
-        swap();
-        continue;
-      }
-      upgradeRowImage(row, img, shot);
+      const isHd = Boolean(workArt?.hd?.[String(epNum)]);
+      upgradeRowImage(row, img, m, shot, isHd);
     }
     patchTitles(m);
   }

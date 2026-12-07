@@ -374,4 +374,88 @@ describe('accounts', () => {
     expect(sync.signedIn).toBe(false);
     expect(sync.user).toBeNull();
   });
+
+  it('wires native scope epoch from setAccountScope into setPinGrant across A -> B -> A switches', async () => {
+    let nativeScope = 'local:default';
+    let nativeEpoch = 0;
+    const pinGrantCalls = [];
+    const scopeCalls = [];
+    let activeVaultEntry = null;
+
+    globalThis.Capacitor = {
+      getPlatform: () => 'android',
+      Plugins: {
+        Verification: {
+          setAccountScope: vi.fn(async ({ scope }) => {
+            if (scope !== nativeScope) {
+              nativeScope = scope;
+              nativeEpoch += 1;
+              activeVaultEntry = null;
+            }
+            scopeCalls.push({ scope: nativeScope, epoch: nativeEpoch });
+            return { scope: nativeScope, epoch: nativeEpoch };
+          }),
+          setPinGrant: vi.fn(async ({ scope, grant, ttlMs, epoch }) => {
+            pinGrantCalls.push({ scope, grant, ttlMs, epoch });
+            if (epoch !== nativeEpoch || scope !== nativeScope) {
+              return { ok: false, epoch: nativeEpoch };
+            }
+            activeVaultEntry = { scope, grant, epoch };
+            return { ok: true, epoch: nativeEpoch };
+          }),
+          getPinGrant: vi.fn(async ({ scope }) => ({
+            grant: activeVaultEntry?.scope === scope && activeVaultEntry?.epoch === nativeEpoch ? activeVaultEntry.grant : null,
+            epoch: nativeEpoch,
+          })),
+          revokePinGrant: vi.fn(async () => {
+            activeVaultEntry = null;
+            return { ok: true };
+          }),
+        },
+      },
+    };
+
+    try {
+      const U2 = { userId: 'u2', name: 'سارة', displayName: 'سارة' };
+      const fetchImpl = vi.fn(async (url, init) => {
+        if (String(url).endsWith('/v1/session')) {
+          const body = JSON.parse(init?.body ?? '{}');
+          const uid = body.userId;
+          if (uid === 'u1') return jsonResponse({ token: `tok-u1-${nativeEpoch}`, user: ME, pinGrant: `grant-u1-${nativeEpoch + 1}` });
+          if (uid === 'u2') return jsonResponse({ token: `tok-u2-${nativeEpoch}`, user: U2, pinGrant: `grant-u2-${nativeEpoch + 1}` });
+        }
+        return jsonResponse({ cursor: 0, more: false, changes: {} });
+      });
+
+      const sync = await loadSync(fetchImpl);
+      // 1) Sign in as A (u1)
+      await sync.signIn('u1');
+      await new Promise((r) => setTimeout(r, 15));
+      expect(pinGrantCalls.length).toBeGreaterThanOrEqual(1);
+      const callA1 = pinGrantCalls[pinGrantCalls.length - 1];
+      expect(callA1.epoch).toBe(nativeEpoch);
+      expect(callA1.epoch).toBeGreaterThanOrEqual(1);
+      expect(callA1.ttlMs).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
+
+      // 2) Switch to B (u2) -> epoch advances
+      await sync.signIn('u2');
+      await new Promise((r) => setTimeout(r, 15));
+      const callB = pinGrantCalls[pinGrantCalls.length - 1];
+      expect(callB.epoch).toBe(nativeEpoch);
+      expect(callB.epoch).toBeGreaterThan(callA1.epoch);
+
+      // 3) Switch back to A (u1) -> epoch advances again (A -> B -> A)
+      await sync.signIn('u1');
+      await new Promise((r) => setTimeout(r, 15));
+      const callA3 = pinGrantCalls[pinGrantCalls.length - 1];
+      expect(callA3.epoch).toBe(nativeEpoch);
+      expect(callA3.epoch).toBeGreaterThan(callB.epoch);
+
+      // 4) Replaying stale callA1 payload against native Verification MUST be rejected!
+      const replay = await globalThis.Capacitor.Plugins.Verification.setPinGrant(callA1);
+      expect(replay.ok).toBe(false);
+    } finally {
+      delete globalThis.Capacitor;
+    }
+  });
 });

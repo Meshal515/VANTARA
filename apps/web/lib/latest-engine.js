@@ -78,7 +78,8 @@ function defaultConcurrency() {
  * - بعد كل `slowAgingThreshold` (3) إرسالات سريعة، يُمنح أول مصدر بطيء منتظر الأولوية تلقائيًا.
  */
 export async function runPool(jobs, { concurrency = 6, perHost = 2, slowLimit = 1, slowAgingThreshold = 3 } = {}) {
-  const queue = [...jobs];
+  const queue = jobs.map((j, idx) => ({ ...j, _fallbackHost: `\u0000${j.key || idx}` }));
+  const hostKeyOf = (j) => (j.host ? String(j.host) : j._fallbackHost);
   const hosts = new Map();
   let active = 0;
   let activeSlow = 0;
@@ -86,18 +87,18 @@ export async function runPool(jobs, { concurrency = 6, perHost = 2, slowLimit = 
 
   return new Promise((resolve) => {
     const pickNextIndex = () => {
-      const hasWaitingSlow = queue.some((j) => j.slow && (hosts.get(j.host ?? '') ?? 0) < perHost);
-      const hasWaitingFast = queue.some((j) => !j.slow && (hosts.get(j.host ?? '') ?? 0) < perHost);
+      const hasWaitingSlow = queue.some((j) => j.slow && (hosts.get(hostKeyOf(j)) ?? 0) < perHost);
+      const hasWaitingFast = queue.some((j) => !j.slow && (hosts.get(hostKeyOf(j)) ?? 0) < perHost);
 
       // Anti-starvation: after N fast dispatches, guarantee a slot for a waiting slow job
       if (hasWaitingSlow && activeSlow < slowLimit && fastSinceSlow >= slowAgingThreshold) {
-        const idx = queue.findIndex((j) => j.slow && (hosts.get(j.host ?? '') ?? 0) < perHost);
+        const idx = queue.findIndex((j) => j.slow && (hosts.get(hostKeyOf(j)) ?? 0) < perHost);
         if (idx !== -1) return idx;
       }
 
       for (let i = 0; i < queue.length; i++) {
         const job = queue[i];
-        const h = job.host ?? `\u0000${i}${job.key ?? ''}`;
+        const h = hostKeyOf(job);
         if ((hosts.get(h) ?? 0) >= perHost) continue;
         if (job.slow && activeSlow >= slowLimit && hasWaitingFast) continue;
         return i;
@@ -111,7 +112,7 @@ export async function runPool(jobs, { concurrency = 6, perHost = 2, slowLimit = 
         const idx = pickNextIndex();
         if (idx === -1) break;
         const job = queue.splice(idx, 1)[0];
-        const h = job.host ?? `\u0000${job.key ?? ''}`;
+        const h = hostKeyOf(job);
         active++;
         if (job.slow) {
           activeSlow++;
@@ -123,7 +124,7 @@ export async function runPool(jobs, { concurrency = 6, perHost = 2, slowLimit = 
         Promise.resolve().then(job.run).catch(() => {}).finally(() => {
           active--;
           if (job.slow) activeSlow--;
-          hosts.set(h, (hosts.get(h) ?? 1) - 1);
+          hosts.set(h, Math.max(0, (hosts.get(h) ?? 1) - 1));
           pump();
         });
       }
@@ -491,10 +492,7 @@ export function createLatestEngine({
       }
       return [];
     }
-    const kind = p.section === 'manga' ? 'chapter' : 'episode';
-    const limit = JUMP[kind];
-    const sorted = [...units].sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || a.number - b.number);
-    const top = sorted[sorted.length - 1];
+    const kind = item?.kind === 'movie' ? 'movie' : p.section === 'manga' ? 'chapter' : 'episode';
     const t = now();
     const [mark] = await store.getMarks([work]);
     const srcMark = (await store.getSourceMarks(work)).find((m) => m.sourceId === p.key);
@@ -509,6 +507,41 @@ export function createLatestEngine({
       stats.trace.putEventsInserted += Number(res.inserted ?? 0) + Number(res.updated ?? 0);
       stats.trace.putEventsRejected += Number(res.rejected ?? 0);
     };
+
+    if (kind === 'movie') {
+      const dated = units.find((u) => Number.isFinite(u.publishedAt) && u.publishedAt > 0 && u.publishedAt <= t);
+      if (!dated) return [];
+      const movieUnit = { season: null, number: 0 };
+      const mid = eventId(work, 'movie', null, null);
+      const already = typeof store.getEvent === 'function' ? await store.getEvent(mid).catch(() => null) : null;
+      await raise(movieUnit, { work: !mark, source: !srcMark });
+      const movieEvent = {
+        id: mid,
+        work,
+        section: p.section,
+        kind: 'movie',
+        season: null,
+        number: 0,
+        title: item.title,
+        cover: item.cover ?? null,
+        at: Math.min(dated.publishedAt, t),
+        publishedAt: Math.min(dated.publishedAt, t),
+        firstSeenAt: t,
+        observedAdvance: !already && !bootstrap,
+        sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }],
+      };
+      const putRes = await store.putEvents([movieEvent], { origin: 'local' });
+      recordPut(putRes);
+      if (already) return [];
+      if (stats.trace) stats.trace[bootstrap ? 'decideSeeded' : 'decideAdvanced'] += 1;
+      stats.events += 1;
+      stats.created.push(movieEvent);
+      return [movieEvent];
+    }
+
+    const limit = JUMP[kind];
+    const sorted = [...units].sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || a.number - b.number);
+    const top = sorted[sorted.length - 1];
 
     if (!mark) {
       const first = decide({ kind, units: sorted.map((u) => ({ season: u.season ?? null, number: u.number, publishedAt: null })) }, null).mark;
@@ -800,6 +833,7 @@ export function createLatestEngine({
       const inFlightWorks = new Map();
       const failedWorkSources = new Set();
       const before = prev ? new Map((prev.items ?? []).map((x, idx) => [x.url, idx])) : null;
+      const seedCap = p.family === 'official' ? 16 : Math.max(topK, 3);
       const targets = before
         ? items
             .map((item, i) => {
@@ -807,8 +841,8 @@ export function createLatestEngine({
               return { item, priority: was == null ? 0 : was > i ? 1 : i < topK ? 2 : null };
             })
             .filter((t) => t.priority != null)
-            .slice(0, 8)
-        : (needsInitialSeed ? items.slice(0, Math.max(topK, 3)).map((item) => ({ item, priority: 1 })) : []);
+            .slice(0, p.family === 'official' ? 16 : 8)
+        : (needsInitialSeed ? items.slice(0, seedCap).map((item) => ({ item, priority: 1 })) : []);
       for (const { item, priority } of targets) {
         if (aborted) break;
         await check(p, item, list, stats, seen, affinity, { bootstrap: needsInitialSeed, inFlightWorks, failedWorkSources, priority }).catch(() => { stats.errors++; });
@@ -868,13 +902,14 @@ export function createLatestEngine({
    * 3. في `mode: 'auto'` تُفحص المصادر المستحقة فقط (`nextDueAt <= now`) وتُستبعد المصادر غير الداعمة لـLatest نهائيًا.
    * 4. عدالة الجدولة وحفظ التقدم التدريجي (`profiles` + `engine.carry` حتى 1500 مرشح بخلط عادل بين المصادر).
    */
-  async function runCycle({ mode = 'auto', prioritySourceIds = [], dueOnly = false } = {}) {
+  async function runCycle({ mode = 'auto', prioritySourceIds = [], dueOnly = false, catchUp = false } = {}) {
     const seen = new Map();
     const inFlightWorks = new Map();
     const touched = new Set();
     const failedWorkSources = new Set();
     const unifiedWorkKeys = new Set();
     const sourceWorkSets = new Map();
+    const overflowedSources = new Set();
     const trace = makeTrace(mode);
     const stats = {
       created: [], friendSkip: 0, deduped: 0, providers: 0, latestCalls: 0, unitCalls: 0,
@@ -920,6 +955,7 @@ export function createLatestEngine({
 
     const candidates = [];
     const dispatchedKeys = new Set();
+    const streamedWorks = new Set();
     const streamingQueue = [];
     const streamLimit = Math.max(1, Math.min(3, Math.floor(concurrency / 2) || 1));
     let activeStream = 0;
@@ -952,7 +988,12 @@ export function createLatestEngine({
       if (aborted || streamedCount >= streamBudget) return false;
       const ck = `${c.p.key}|${c.item.url}`;
       if (dispatchedKeys.has(ck)) return false;
+      // Avoid burning streamBudget on multiple mirrors of the same title across sources;
+      // alternate mirrors remain in `candidates` (Wave 2) if the primary source fails or is stale.
+      const wk = `${c.p.section ?? 'manga'}|${identityKey(c.item.title)}`;
+      if (wk && streamedWorks.has(wk)) return false;
       dispatchedKeys.add(ck);
+      if (wk) streamedWorks.add(wk);
       streamedCount++;
       trace.streamEnqueued++;
       streamingQueue.push(c);
@@ -1053,7 +1094,7 @@ export function createLatestEngine({
           // استقبال كامل الأعمال (مثلًا 20-30 عملًا) وحفظها؛ العرض البصري 4-5 فقط
           const items = (page?.items ?? []).filter((x) => x?.url && x?.title);
           trace.latestItems += items.length;
-          p.snapshot = { items: items.map(({ ref, title, url, cover }) => ({ ref, title, url, cover })) };
+          p.snapshot = { items: items.map(({ ref, title, url, cover, work, kind }) => ({ ref, title, url, cover, ...(work ? { work } : {}), ...(kind ? { kind } : {}) })) };
           const fetchedAt = now();
           await store.putSnapshots([{ sourceId: `latest:${p.key}`, payload: p.snapshot, fetchedAt }]);
 
@@ -1106,6 +1147,10 @@ export function createLatestEngine({
             return;
           }
           const before = new Map((prev.items ?? []).map((x, i) => [x.url, i]));
+          // إذا لم يتقاطع أي عنصر من الصفحة 1 مع اللقطة السابقة بعد غياب طويل، فالتحديثات تجاوزت الصفحة 1
+          if (before.size >= 5 && items.length >= 10 && !items.some((x) => before.has(x.url))) {
+            overflowedSources.add(p.key);
+          }
           const same = before.size === items.length && items.every((x, i) => before.get(x.url) === i);
           let streamedForSource = 0;
           items.forEach((item, i) => {
@@ -1127,11 +1172,20 @@ export function createLatestEngine({
     }), { concurrency, perHost, slowLimit: Math.max(1, Math.floor(concurrency / 3)) });
 
     // خطة VANTARA 600: توسّع ذكي مرن في صفحات Latest عند الحاجة من أسرع وأكثر المصادر تنوعًا
-    // (يتجاوز دورة البذر الفارغ الأولى لإنهاء التحميل الأولي فورًا دون تأخير، ثم يعمل طبيعيًا في الدورات التالية).
-    if (!aborted && unifiedWorkKeys.size < softTargetWorks && maxExpandPages > 1 && (mode === 'manual' || mode === 'boot')) {
+    // (يتجاوز دورة البذر الفارغ الأولى لإنهاء التحميل الأولي فورًا، ويعمل أيضًا في `auto` عند فيضان الصفحة 1 بعد غياب طويل).
+    const allowExpand = mode === 'manual' || mode === 'boot' || catchUp || overflowedSources.size > 0;
+    if (!aborted && unifiedWorkKeys.size < softTargetWorks && maxExpandPages > 1 && allowExpand) {
       const leaders = ordered
-        .filter((p) => !needsSeed(p) && (sourceWorkSets.get(p.key)?.size ?? 0) >= 10 && !profiles[p.key]?.needsVerification && !profiles[p.key]?.unsupportedLatest)
+        .filter((p) => {
+          if (needsSeed(p) || (sourceWorkSets.get(p.key)?.size ?? 0) < 10) return false;
+          if (profiles[p.key]?.needsVerification || profiles[p.key]?.unsupportedLatest) return false;
+          if (mode === 'auto' && !catchUp && !overflowedSources.has(p.key)) return false;
+          return true;
+        })
         .sort((a, b) => {
+          const ovA = overflowedSources.has(a.key) ? 1 : 0;
+          const ovB = overflowedSources.has(b.key) ? 1 : 0;
+          if (ovA !== ovB) return ovB - ovA;
           const scoreA = (sourceWorkSets.get(a.key)?.size ?? 0) / Math.max(100, profiles[a.key]?.ewmaMs ?? 700);
           const scoreB = (sourceWorkSets.get(b.key)?.size ?? 0) / Math.max(100, profiles[b.key]?.ewmaMs ?? 700);
           return scoreB - scoreA;
@@ -1162,7 +1216,7 @@ export function createLatestEngine({
             if (!prevUrls.has(item.url)) {
               prevUrls.add(item.url);
               leader.snapshot.items.push({ ref: item.ref, title: item.title, url: item.url, cover: item.cover });
-              candidates.push({ p: leader, item, priority: 2, rank: leader.snapshot.items.length, sourceOrder: 0, bootstrap: false });
+              candidates.push({ p: leader, item, priority: overflowedSources.has(leader.key) ? 1 : 2, rank: leader.snapshot.items.length, sourceOrder: 0, bootstrap: false });
             }
           }
           await store.putSnapshots([{ sourceId: `latest:${leader.key}`, payload: leader.snapshot, fetchedAt: now() }]);
@@ -1204,11 +1258,79 @@ export function createLatestEngine({
       }
     }
 
-    // إصلاح #26 و#28: خلط عادل بين المصادر داخل كل أولوية وحفظ حتى 1500 مرشح مؤجّل دون فقد
+    // إصلاح #26 و#28 وSection 04: خلط عادل بين المصادر داخل كل أولوية مع فصل الموجة الأولى (عمل واحد مميّز لكل عنوان)
+    // عن المرايا المكررة (الموجة الثانية) وقياس الميزانية بعدد استدعاءات `unitCalls` الفعلية فلا تهدر المرايا الميزانية.
     const fairCandidates = interleaveCandidates(candidates);
-    const remainingBudget = Math.max(0, unitBudget - streamedCount);
-    const now_ = fairCandidates.slice(0, remainingBudget);
-    const later = fairCandidates.slice(remainingBudget);
+    const seenPrimaryWorks = new Set(streamedWorks);
+    const primaryWave = [];
+    const mirrorWave = [];
+    for (const c of fairCandidates) {
+      const wk = `${c.p.section ?? 'manga'}|${identityKey(c.item.title)}`;
+      if (wk && !seenPrimaryWorks.has(wk)) {
+        seenPrimaryWorks.add(wk);
+        primaryWave.push(c);
+      } else {
+        mirrorWave.push(c);
+      }
+    }
+    const orderedQueue = [...primaryWave, ...mirrorWave];
+    const later = [];
+    const activeHosts = new Map();
+    let activeWorkers = 0;
+    let activeSlowWorkers = 0;
+    const slowCap = Math.max(1, Math.floor(concurrency / 3));
+
+    // Dispatch against actual `stats.unitCalls < unitBudget` so deduped/skipped checks consume 0 budget
+    await new Promise((resolve) => {
+      const pending = [...orderedQueue];
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        for (const rem of pending) later.push(rem);
+        resolve();
+      };
+      const waveHostOf = (c) => (c.p.host ? String(c.p.host) : `\u0000${c.p.key}`);
+      const pick = () => {
+        for (let i = 0; i < pending.length; i++) {
+          const c = pending[i];
+          const h = waveHostOf(c);
+          if ((activeHosts.get(h) ?? 0) >= perHost) continue;
+          const isSlow = (profiles[c.p.key]?.ewmaMs ?? 0) >= SLOW_HOST_MS;
+          if (isSlow && activeSlowWorkers >= slowCap && pending.some((x) => (profiles[x.p.key]?.ewmaMs ?? 0) < SLOW_HOST_MS)) continue;
+          return i;
+        }
+        return -1;
+      };
+      const pump = () => {
+        if (aborted || (stats.unitCalls >= unitBudget && activeWorkers === 0) || (!pending.length && !activeWorkers)) {
+          if (!activeWorkers) finish();
+          return;
+        }
+        while (!aborted && activeWorkers < concurrency && pending.length && stats.unitCalls + activeWorkers < unitBudget) {
+          const idx = pick();
+          if (idx === -1) break;
+          const c = pending.splice(idx, 1)[0];
+          const h = waveHostOf(c);
+          const isSlow = (profiles[c.p.key]?.ewmaMs ?? 0) >= SLOW_HOST_MS;
+          activeWorkers++;
+          if (isSlow) activeSlowWorkers++;
+          activeHosts.set(h, (activeHosts.get(h) ?? 0) + 1);
+          Promise.resolve()
+            .then(() => check(c.p, c.item, ordered, stats, seen, affinity, { bootstrap: Boolean(c.bootstrap), inFlightWorks, failedWorkSources, priority: c.priority }))
+            .catch(() => { stats.errors++; })
+            .finally(() => {
+              activeWorkers--;
+              if (isSlow) activeSlowWorkers--;
+              activeHosts.set(h, Math.max(0, (activeHosts.get(h) ?? 1) - 1));
+              pump();
+            });
+        }
+        if (!activeWorkers && (stats.unitCalls >= unitBudget || !pending.length || aborted)) finish();
+      };
+      pump();
+    });
+
     const carryPayload = [...held, ...later.map((c) => ({
       key: c.p.key,
       url: c.item.url,
@@ -1216,17 +1338,10 @@ export function createLatestEngine({
       rank: c.rank ?? 0,
       sourceOrder: c.sourceOrder ?? 0,
       bootstrap: Boolean(c.bootstrap),
-      item: { ref: c.item.ref, title: c.item.title, url: c.item.url, cover: c.item.cover ?? null },
+      item: { ref: c.item.ref, title: c.item.title, url: c.item.url, cover: c.item.cover ?? null, ...(c.item.work ? { work: c.item.work } : {}), ...(c.item.kind ? { kind: c.item.kind } : {}) },
     }))].slice(0, MAX_CARRY);
     await store.setMeta('engine.carry', carryPayload);
     stats.carried = later.length + held.length;
-
-    await runPool(now_.map((c) => ({
-      key: `${c.p.key}|${c.item.url}`,
-      host: c.p.host,
-      slow: (profiles[c.p.key]?.ewmaMs ?? 0) >= SLOW_HOST_MS,
-      run: () => check(c.p, c.item, ordered, stats, seen, affinity, { bootstrap: Boolean(c.bootstrap), inFlightWorks, failedWorkSources, priority: c.priority }).catch(() => { stats.errors++; }),
-    })), { concurrency, perHost, slowLimit: Math.max(1, Math.floor(concurrency / 3)) });
 
     if (aborted) return stats;
     const doneAt = now();

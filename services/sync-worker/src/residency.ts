@@ -187,9 +187,10 @@ export async function bootstrapServer(request: Request, env: Env, now: number): 
        VALUES (?, ?, ?, ?, ?, NULL)`,
     ).bind(deviceId, ownerUserId, credentialHash, now, now),
     env.DB.prepare(
-      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
-       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL)`,
-    ).bind(deviceId, ownerUserId, memberTokenHash, ownerUserId, now),
+      // عضوية المالك مربوطة باعتماد جهازه كأي عضو: رمز العضوية وحده لا يكفي لمن يتسرّب إليه
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
+       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL, ?)`,
+    ).bind(deviceId, ownerUserId, memberTokenHash, ownerUserId, now, credentialHash),
   );
 
   try {
@@ -242,12 +243,16 @@ export async function adoptServer(
       `INSERT INTO server_bootstrap (id, server_id, join_policy, info_rev, bootstrapped_at, owner_user_id)
        VALUES (1, ?, 'owner_only', 1, ?, ?)`,
     ).bind(serverId, now, claims.userId),
+    env.DB.prepare(`UPDATE accounts SET badge = NULL WHERE badge = 'owner' AND user_id != ?`).bind(claims.userId),
+    env.DB.prepare(`UPDATE accounts SET badge = 'owner' WHERE user_id = ?`).bind(claims.userId),
     env.DB.prepare(
-      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
-       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL)
+      // العضوية تُربط باعتماد الجهاز الموثوق نفسه الذي أثبتته الجلسة (لا عضوية بلا اعتماد)
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
+       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL,
+         (SELECT credential_hash FROM trusted_devices WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL))
        ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash,
-         status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL`,
-    ).bind(claims.deviceId, claims.userId, memberTokenHash, claims.userId, now),
+         status = 'ACTIVE', approved_by = excluded.approved_by, ended_at = NULL, credential_hash = excluded.credential_hash`,
+    ).bind(claims.deviceId, claims.userId, memberTokenHash, claims.userId, now, claims.deviceId, claims.userId),
   ];
   if (serverName) {
     statements.push(
@@ -268,6 +273,54 @@ export async function adoptServer(
     return json({ error: 'already_bootstrapped' }, { status: 409 });
   }
   return json({ adopted: true, serverId, memberToken, ownerUserId: claims.userId });
+}
+
+/**
+ * استرجاع ملكية الخادم على هذا الجهاز، لصاحب حساب Cloudflare وحده: المالك الوحيد بلا رمز، أو بجهاز أضاع اعتماده،
+ * لا يرجع بطلب (هو من يوافق على الطلبات). التطبيق يضع سرًا عشوائيًا جديدًا في VANTARA_BOOTSTRAP_SECRET بمفتاح
+ * Cloudflare (صلاحية من يملك الخادم فعليًا ويستطيع استبداله كله)، يستدعي هذا المسار، ثم يحذف السر.
+ * لا يُنشأ حساب ولا يُحذف شيء ولا يُخرج جهاز: هذا الجهاز يُعتمد لحساب المالك ويصير عضوًا باعتماده.
+ */
+export async function recoverOwner(request: Request, env: Env, now: number): Promise<Response> {
+  const expectedSecret = env.VANTARA_BOOTSTRAP_SECRET;
+  const providedSecret = request.headers.get('x-vantara-bootstrap-secret') ?? '';
+  if (!expectedSecret || expectedSecret.length < 16 || !sameConstantTime(providedSecret, expectedSecret)) {
+    return json({ error: 'bootstrap_forbidden' }, { status: 403 });
+  }
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'].trim() : '';
+  const deviceCredential = body?.['deviceCredential'];
+  if (deviceId.length < 8 || deviceId.length > 128 || !validSecret(deviceCredential)) {
+    return json({ error: 'bad_device_proof' }, { status: 400 });
+  }
+  const owner = await env.DB.prepare(
+    `SELECT b.owner_user_id AS user_id, a.username FROM server_bootstrap b
+       JOIN accounts a ON a.user_id = b.owner_user_id AND a.lifecycle IN ('ACTIVE', 'ARCHIVED')
+      WHERE b.id = 1`,
+  ).first<{ user_id: string; username: string }>();
+  if (!owner) return json({ error: 'not_bootstrapped' }, { status: 404 });
+  const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
+  const memberToken = randomHex(24);
+  const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+       VALUES (?, ?, ?, ?, ?, NULL)
+       ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
+         pin_grant_hash = NULL`,
+    ).bind(deviceId, owner.user_id, credentialHash, now, now),
+    env.DB.prepare(
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
+       VALUES (?, ?, ?, 'ACTIVE', 'owner_recovery', ?, NULL, ?)
+       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash, status = 'ACTIVE',
+         approved_by = excluded.approved_by, ended_at = NULL, credential_hash = excluded.credential_hash`,
+    ).bind(deviceId, owner.user_id, memberTokenHash, now, credentialHash),
+    env.DB.prepare(`UPDATE account_claims SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
+    env.DB.prepare(`UPDATE membership_requests SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
+    env.DB.prepare(`UPDATE accounts SET lifecycle = 'ACTIVE' WHERE user_id = ? AND lifecycle = 'ARCHIVED'`).bind(owner.user_id),
+  ]);
+  await bumpInfoRev(env);
+  return json({ recovered: true, memberToken, user: { userId: owner.user_id, username: owner.username } });
 }
 
 // ───────────────────────── 2. Prejoin & Hourly Server Snapshot (ETag) ─────────────────────────
@@ -440,16 +493,29 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
   ]);
   if (active) {
     // الجهاز المقبول نفسه (ببرهانه) أضاع رمز عضويته، مثل انقطاع بعد تسليمه مرة واحدة: رمز جديد يبطل القديم.
-    // غيره لا يستبدل عضوية قائمة بطلب جديد.
-    if (active.credential_hash && active.credential_hash === credentialHash) {
+    // عضوية قديمة بلا اعتماد محفوظ (المالك قبل ربطها عند التأسيس، وأعضاء ما قبل 0061) تُربط هنا بشرط أن يثبت
+    // الجهاز نفسه باعتماد موثوق لحساب على هذا الخادم: لا يربطها من يعرف المعرّف وحده.
+    const proven = active.credential_hash
+      ? active.credential_hash === credentialHash
+      : Boolean(await env.DB.prepare('SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND credential_hash = ? AND revoked_at IS NULL LIMIT 1')
+        .bind(deviceId, credentialHash)
+        .first<{ ok: number }>());
+    if (proven) {
       const memberToken = randomHex(24);
-      await env.DB.prepare(`UPDATE server_memberships SET member_token_hash = ? WHERE device_id = ? AND status = 'ACTIVE' AND credential_hash = ?`)
-        .bind(await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`), deviceId, credentialHash)
+      await env.DB.prepare(
+        `UPDATE server_memberships SET member_token_hash = ?, credential_hash = ?
+          WHERE device_id = ? AND status = 'ACTIVE' AND (credential_hash = ? OR credential_hash IS NULL)`,
+      )
+        .bind(await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`), credentialHash, deviceId, credentialHash)
         .run();
       return json({ status: 'APPROVED', memberToken });
     }
+    // غيره لا يستبدل عضوية قائمة بطلب جديد: من يعرف المعرّف وحده لا يأخذ عضوية غيره (identity-invariants.test.ts).
+    // مالك الخادم الذي أضاع اعتماده يرجع بإثبات ملكيته من Cloudflare (/v1/server/recover-owner).
     return json({ error: 'already_member' }, { status: 409 });
   }
+  // «مقفول»: المالك أوقف الانضمام الجديد. العضو القائم (أعلاه) لا يتأثر
+  if (boot?.join_policy === 'closed') return json({ error: 'join_closed' }, { status: 403 });
   // طلب معلّق لجهاز آخر بنفس المعرّف لا يُستبدل: من يعرف المعرّف وحده لا يأخذ طلب غيره
   if (existing && existing.credential_hash !== credentialHash) return json({ error: 'request_exists' }, { status: 409 });
   // الخادم الممتلئ لا يمنع الطلب: الراجع لحسابه لا يأخذ مقعدًا جديدًا. السقف يُفحص عند إنشاء الحساب.
@@ -631,7 +697,13 @@ export async function decideMembershipRequest(request: Request, env: Env, decide
 
 // ───────────────────────── 4. Multi-Device Kick / End Membership (All Devices Revoked!) ─────────────────────────
 
-export async function endMemberMembership(request: Request, env: Env, ownerUserId: string, now: number): Promise<Response> {
+export async function endMemberMembership(
+  request: Request,
+  env: Env,
+  ownerUserId: string,
+  now: number,
+  ownerDeviceId = '',
+): Promise<Response> {
   if (!(await isOwner(env, ownerUserId))) return json({ error: 'forbidden' }, { status: 403 });
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const targetUserId = typeof body?.['userId'] === 'string' ? body['userId'] : '';
@@ -646,8 +718,10 @@ export async function endMemberMembership(request: Request, env: Env, ownerUserI
   // Atomic multi-device revocation:
   // 1) Account → PENDING_DELETE (purged after the owner's 1-hour grace) + bump rev
   // 2) End ALL server_memberships bound to this userId or exclusively to their devices
-  // 3) Reject any pending membership_requests from their devices
-  // 4) Revoke ALL trusted_devices rows for this member across all phones/desktops
+  // 3) Reject any pending membership_requests from their exclusive devices
+  // 4) Revoke ALL trusted_devices rows for this member across all phones/desktops,
+  //    plus other rows on devices that belong exclusively to this member (never the owner's
+  //    own device or another active member's device, and never via already-revoked history)
   // 5) Delete ALL notify_devices rows for this member
   // 6) Revoke ALL trust_relationships & trust_recovery_codes involving this member
   await env.DB.batch([
@@ -659,22 +733,35 @@ export async function endMemberMembership(request: Request, env: Env, ownerUserI
     env.DB.prepare(
       `UPDATE server_memberships SET status = 'ENDED', ended_at = ?
         WHERE user_id = ?
-           OR device_id IN (
-             SELECT device_id FROM trusted_devices WHERE user_id = ?
+           OR (device_id != ? AND device_id IN (
+             SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL
              EXCEPT
              SELECT device_id FROM trusted_devices WHERE user_id != ? AND revoked_at IS NULL
-           )`,
-    ).bind(now, targetUserId, targetUserId, targetUserId),
+           ))`,
+    ).bind(now, targetUserId, ownerDeviceId, targetUserId, targetUserId),
     env.DB.prepare(
       `UPDATE membership_requests SET status = 'REJECTED', decided_by = ?, decided_at = ?
-        WHERE status = 'PENDING' AND device_id IN (SELECT device_id FROM trusted_devices WHERE user_id = ?)`,
-    ).bind(ownerUserId, now, targetUserId),
-    // كل باب على أجهزة العضو، لا صفوف حسابه وحده: ثقة قديمة على الجهاز نفسه لحساب آخر (المالك مثلًا) تُسحب أيضًا
+        WHERE status = 'PENDING'
+          AND device_id != ?
+          AND device_id IN (
+            SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL
+            EXCEPT
+            SELECT device_id FROM server_memberships WHERE user_id IS NOT NULL AND user_id != ? AND status = 'ACTIVE'
+          )`,
+    ).bind(ownerUserId, now, ownerDeviceId, targetUserId, targetUserId),
+    // كل باب على أجهزة العضو الفعلية (لا جهاز المالك ولا جهاز عضو آخر نشط ولا صفوف ملغاة قديمًا)
     env.DB.prepare(
       `UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL
         WHERE revoked_at IS NULL
-          AND (user_id = ? OR device_id IN (SELECT device_id FROM trusted_devices WHERE user_id = ?))`,
-    ).bind(now, targetUserId, targetUserId),
+          AND (
+            user_id = ?
+            OR (
+              device_id != ?
+              AND device_id IN (SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL)
+              AND device_id NOT IN (SELECT device_id FROM server_memberships WHERE user_id IS NOT NULL AND user_id != ? AND status = 'ACTIVE')
+            )
+          )`,
+    ).bind(now, targetUserId, ownerDeviceId, targetUserId, targetUserId),
     env.DB.prepare(`DELETE FROM notify_devices WHERE user_id = ?`).bind(targetUserId),
     env.DB.prepare(`UPDATE trust_relationships SET revoked_at = ? WHERE (owner_user_id = ? OR trusted_user_id = ?) AND revoked_at IS NULL`).bind(now, targetUserId, targetUserId),
     env.DB.prepare(`UPDATE trust_recovery_codes SET revoked_at = ? WHERE owner_user_id = ? AND revoked_at IS NULL`).bind(now, targetUserId),
@@ -776,8 +863,10 @@ export async function updatePassword(
     ).bind(userId, hash, salt, PBKDF2_ITERATIONS, now),
     // في الدفعة نفسها: لا لحظة تكون فيها كلمة السر الجديدة سارية وجهاز آخر ما زال داخلًا بدونها. من جهاز جديد
     // على الحساب يتأجل الإخراج حتى تنتهي مهلة «لست أنا» (security-events.ts)
-    env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ? WHERE user_id = ? AND device_id != ? AND revoked_at IS NULL AND ? = 0`)
+    env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id != ? AND revoked_at IS NULL AND ? = 0`)
       .bind(now, userId, claims.deviceId, deferRevocation ? 1 : 0),
+    env.DB.prepare(`DELETE FROM notify_devices WHERE user_id = ? AND (device_id IS NULL OR device_id != ?) AND ? = 0`)
+      .bind(userId, claims.deviceId, deferRevocation ? 1 : 0),
   ]);
   return json({ ok: true, hasPassword: true, signedOutDevices: revoked[1]?.meta?.changes ?? 0 });
 }
@@ -903,6 +992,22 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
   }
 
   const invalid = () => json({ error: 'recovery_invalid' }, { status: 401 });
+  // المالك وحده يقرر من يدخل خادمه: الرمز يعيد صاحب الحساب إلى حسابه على جهاز قبله المالك، ولا يُدخل جهازًا للخادم.
+  // يُفحص قبل استهلاك الرمز، فمن لم يُقبل بعد لا يضيّع رمز صديقه.
+  const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
+  const member = await env.DB.prepare(
+    `SELECT credential_hash FROM server_memberships WHERE device_id = ? AND status = 'ACTIVE'`,
+  ).bind(deviceId).first<{ credential_hash: string | null }>();
+  let memberOk = Boolean(member && member.credential_hash !== null && member.credential_hash === credentialHash);
+  if (member && member.credential_hash === null) {
+    const trusted = await env.DB.prepare(
+      'SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND credential_hash = ? AND revoked_at IS NULL LIMIT 1',
+    ).bind(deviceId, credentialHash).first<{ ok: number }>();
+    memberOk = Boolean(trusted);
+  }
+  if (!memberOk) {
+    return json({ error: 'not_member' }, { status: 403 });
+  }
   const account = await env.DB.prepare(
     `SELECT a.user_id, a.username, COALESCE(p.display_name, a.username) AS display_name
        FROM accounts a LEFT JOIN profiles p USING (user_id)
@@ -935,14 +1040,16 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
   }
 
   // Trust the recovering device, revoke all other old devices, and clear forgotten password/PIN so owner can set new ones
-  const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
   const memberToken = randomHex(24);
   const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
   await env.DB.batch([
     env.DB.prepare(
-      `UPDATE trusted_devices SET revoked_at = ?
+      `UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL
         WHERE user_id = ? AND device_id != ? AND revoked_at IS NULL`,
     ).bind(now, account.user_id, deviceId),
+    env.DB.prepare(
+      `DELETE FROM notify_devices WHERE user_id = ? AND (device_id IS NULL OR device_id != ?)`,
+    ).bind(account.user_id, deviceId),
     env.DB.prepare(
       `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
        VALUES (?, ?, ?, ?, ?, NULL)
@@ -950,10 +1057,10 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
          pin_grant_hash = NULL`,
     ).bind(deviceId, account.user_id, credentialHash, now, now),
     env.DB.prepare(
-      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at)
-       VALUES (?, ?, ?, 'ACTIVE', 'trust_recovery', ?, NULL)
-       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash, status = 'ACTIVE', ended_at = NULL`,
-    ).bind(deviceId, account.user_id, memberTokenHash, now),
+      // عضوية هذا الجهاز (قبلها المالك) تُربط بالحساب المسترد، ورمز عضوية جديد له؛ لا عضوية تُنشأ هنا
+      `UPDATE server_memberships SET user_id = ?, member_token_hash = ?, credential_hash = ?
+        WHERE device_id = ? AND status = 'ACTIVE'`,
+    ).bind(account.user_id, memberTokenHash, credentialHash, deviceId),
     env.DB.prepare('DELETE FROM account_passwords WHERE user_id = ?').bind(account.user_id),
     env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(account.user_id),
     env.DB.prepare(
@@ -1003,11 +1110,21 @@ export async function updateServerMeta(request: Request, env: Env, userId: strin
   const nextAvatar = hasAvatarField
     ? sanitizeAvatarUrl(body['avatarKey'])
     : (currentMeta?.avatarKey ?? null);
-  const nextJoinPolicy = body['joinPolicy'] === 'invite_auto' || body['joinPolicy'] === 'owner_only'
+  const nextJoinPolicy = body['joinPolicy'] === 'invite_auto' || body['joinPolicy'] === 'owner_only' || body['joinPolicy'] === 'closed'
     ? body['joinPolicy']
     : (currentBoot?.join_policy ?? 'owner_only');
   const hasMigratedField = Object.prototype.hasOwnProperty.call(body, 'migratedToUrl');
-  const nextMigratedUrl = hasMigratedField ? normalizeMigrationUrl(body['migratedToUrl']) : undefined;
+  const rawMigrated = body['migratedToUrl'];
+  let nextMigratedUrl: string | null | undefined = undefined;
+  if (hasMigratedField) {
+    if (rawMigrated === null || (typeof rawMigrated === 'string' && !rawMigrated.trim())) {
+      nextMigratedUrl = null;
+    } else {
+      const normalized = normalizeMigrationUrl(rawMigrated);
+      if (!normalized) return json({ error: 'invalid_migration_url' }, { status: 400 });
+      nextMigratedUrl = normalized;
+    }
+  }
 
   // هوية الخادم وحدها: المجلس له اسمه وصورته (0062). لا تمر بالمزامنة، فلا رفع لـ sync_state.rev
   const stmts = [

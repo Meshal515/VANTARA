@@ -32,11 +32,24 @@ class NotifyStore(context: Context) {
         get() = prefs.getString("token", null)
         set(v) = prefs.edit().putString("token", v).apply()
 
-    /** «معرّف@وقت»: رسالة جديدة من نفس الشخص لها وقت جديد فتُعرض، والقديمة لا تتكرر. */
-    fun shown(key: String) = prefs.getStringSet("shown", emptySet())!!.contains(key)
+    /** «معرّف@وقت»: رسالة جديدة من نفس الشخص لها وقت جديد فتُعرض، والقديمة لا تتكرر (مرتّبة بـJSONArray لا StringSet). */
+    private fun loadShown(): MutableList<String> {
+        val raw = prefs.getString("shown_json", null)
+        if (raw != null) {
+            return runCatching {
+                val arr = JSONArray(raw)
+                MutableList(arr.length()) { arr.optString(it) }.filter { it.isNotEmpty() }.toMutableList()
+            }.getOrDefault(mutableListOf())
+        }
+        return prefs.getStringSet("shown", emptySet()).orEmpty().toMutableList()
+    }
+
+    fun shown(key: String) = loadShown().contains(key)
     fun remember(keys: Collection<String>) {
-        val next = (prefs.getStringSet("shown", emptySet())!!.toList() + keys).takeLast(200).toSet()
-        prefs.edit().putStringSet("shown", next).apply()
+        val list = loadShown()
+        for (k in keys) if (!list.contains(k)) list.add(k)
+        val trimmed = if (list.size > 200) list.takeLast(200) else list
+        prefs.edit().putString("shown_json", JSONArray(trimmed).toString()).remove("shown").apply()
     }
 
     fun clear() = prefs.edit().clear().apply()
@@ -52,6 +65,7 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         private const val PERIODIC = "vantara-notify"
         private const val NOW = "vantara-notify-now"
+        private const val MAX_RESPONSE_BYTES = 1024L * 1024L
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
         private val http by lazy {
             OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
@@ -109,6 +123,7 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         if (foreground()) return@withContext Result.success()
         val notifier = PhoneNotifier(applicationContext)
         if (!notifier.canPost()) return@withContext Result.success()
+        val retryOrFail = { if (runAttemptCount >= 3) Result.failure() else Result.retry() }
         try {
             val pending = http.newCall(
                 Request.Builder().url("$endpoint/v1/notify/pending").header("authorization", "Notify $token").get().build(),
@@ -119,23 +134,32 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     cancel(applicationContext)
                     return@withContext Result.success()
                 }
-                if (!res.isSuccessful) return@withContext Result.retry()
-                JSONObject(res.body.string())
+                if (!res.isSuccessful) return@withContext retryOrFail()
+                val body = res.body
+                if (body.contentLength() > MAX_RESPONSE_BYTES) return@withContext retryOrFail()
+                val buf = okio.Buffer()
+                val src = body.source()
+                while (src.read(buf, minOf(8192L, MAX_RESPONSE_BYTES + 1L - buf.size)) != -1L) {
+                    if (buf.size > MAX_RESPONSE_BYTES) return@withContext retryOrFail()
+                }
+                JSONObject(buf.readUtf8())
             }
+            // إعادة التحقق من أن المستخدم لم يسجّل الخروج أو يبدّل الحساب أثناء الطلب الشبكي
+            if (store.endpoint != endpoint || store.token != token) return@withContext Result.success()
             val (items, lockPreview) = parse(pending)
             val fresh = items.filter { !store.shown("${it.id}@${it.at}") }.sortedBy { it.at }
             val shown = notifier.post(fresh, lockPreview)
-            if (shown.isNotEmpty()) {
+            if (shown.isNotEmpty() && store.endpoint == endpoint && store.token == token) {
                 store.remember(shown.map { "${it.id}@${it.at}" })
                 val ids = JSONArray(shown.map { it.id })
                 http.newCall(
                     Request.Builder().url("$endpoint/v1/notify/seen").header("authorization", "Notify $token")
                         .post(JSONObject().put("ids", ids).toString().toRequestBody(JSON_TYPE)).build(),
-                ).execute().close()
+                ).execute().use { /* best-effort ack */ }
             }
             Result.success()
         } catch (_: Exception) {
-            Result.retry()
+            retryOrFail()
         }
     }
 }

@@ -1,3 +1,17 @@
+/* ───── رموز نظام الحركة (VANTARA Motion System، docs/brand/motion/SYSTEM.ar.md) ─────
+ * نفسها DUR وEASE في v35/motion-system.js. لا يُكتب منحنى أو مدة يدويًا: الحارس motion-guard.test.js يمنع الزيادة. */
+:root {
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+  --motion-tap: 120ms;
+  --motion-small: 200ms;
+  --motion-exit: 240ms;
+  --motion-enter: 360ms;
+  --motion-page: 400ms;
+  --motion-big: 420ms;
+}
 /*
  * VANTARA — أساس الواجهة.
  *
@@ -64,14 +78,14 @@
   --fs-title-lg: 23px;
 
   /* ── الحركة: قصيرة، تشرح ولا تؤخّر ── */
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-fast: 120ms;
   --dur: 200ms;
   --dur-slow: 320ms;
   /* ظهور الأغلفة حين تصل (#323 D4): رمز واحد بعقد حركة الصفحات (MOTION في page-motion.js) */
   --reveal-ms: 380ms;
-  --reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --reveal-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* أسماء قديمة تستعملها طبقة الأصدقاء والملف إلى أن تُنقل */
   --surface: var(--surface-1);
@@ -245,6 +259,21 @@ html,
 .v35 .page.active {
   display: block;
 }
+/* M04 (نظام الحركة): الرئيسية وجهة الرجوع من كل صفحة. لا تُرمى بـdisplay:none حين تُفتح صفحة أخرى، بل تنام
+ * بأسلوبها وتخطيطها (content-visibility:hidden: لا رسم ولا لمس ولا تركيز ولا شجرة وصول)، بحجم الشاشة فلا تمدّ
+ * تمرير الصفحة الظاهرة. كان الرجوع من العمل يعيد حساب أسلوب 1684 عنصرًا من الصفر في أول إطار (172ms بمعالج ×4). */
+.v35 #home.page:not(.active):not(.page-out) {
+  display: block;
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+  content-visibility: hidden;
+  /* تحت كل شيء: صندوقها الموضوع كان فوق الصفحات العادية (الإضافات، الإعدادات، مكتبتي) فيمسك اللمس وهي لا تُرى
+   * (بلاغ المالك: قسم الإضافات لا يستجيب). z-index غير موروث فلا يعيد حساب ما تحتها. */
+  z-index: -1;
+}
 /* صفحات الأعمال سياق تخطيط مستقل: هامش أول عنصر فيها (بنر «الشريط العريض»، رأس «كلاسيكي») يبقى داخلها ولا
  * يمر إلى صندوق الصفحة. كان يمر وهي في التدفق ولا يمر حين تُثبَّت للخروج (position: fixed)، فيُحسب مرتين
  * وينزل المحتوى 56–60px لحظة الرجوع قبل أن تبدأ الحركة. */
@@ -260,7 +289,6 @@ html,
   height: 100vh;
   overflow: hidden;
   background: var(--bg);
-  pointer-events: none;
   contain: layout paint;
   will-change: transform;
 }
@@ -298,7 +326,7 @@ html,
   border-radius: 999px;
   background: transparent;
   color: var(--text-1);
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .icon-btn .icon {
   width: 24px;
@@ -343,7 +371,7 @@ html,
   font-size: var(--fs-body);
   font-weight: 650;
   white-space: nowrap;
-  transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .btn:active {
   transform: scale(0.98);
@@ -592,7 +620,7 @@ html,
   contain: layout style;
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .work-score {
   display: inline-flex;
@@ -631,6 +659,55 @@ html,
   display: block;
   /* A reused image must never fade again during source or sync updates. */
   animation: none;
+}
+.v35 .poster > img.img-fade,
+.v35 .up-art > img.img-fade,
+.v35 .mg-src__cover > img.img-fade,
+.v35 .uv-art > img.img-fade,
+.v35 .uv-rv-art > img.img-fade,
+.v35 .uv-door-cv > img.img-fade,
+.v35 .ul-art > img.img-fade,
+.v35 .ul-recent-art > img.img-fade,
+.v35 .us-art > img.img-fade {
+  opacity: 0;
+  transition: opacity var(--reveal-ms) var(--reveal-ease);
+}
+.v35 .poster > img.img-fade.loaded,
+.v35 .up-art > img.img-fade.loaded,
+.v35 .mg-src__cover > img.img-fade.loaded,
+.v35 .uv-art > img.img-fade.loaded,
+.v35 .uv-rv-art > img.img-fade.loaded,
+.v35 .uv-door-cv > img.img-fade.loaded,
+.v35 .ul-art > img.img-fade.loaded,
+.v35 .ul-recent-art > img.img-fade.loaded,
+.v35 .us-art > img.img-fade.loaded {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .v35 .poster > img.img-fade,
+  .v35 .up-art > img.img-fade,
+  .v35 .mg-src__cover > img.img-fade,
+  .v35 .uv-art > img.img-fade,
+  .v35 .uv-rv-art > img.img-fade,
+  .v35 .uv-door-cv > img.img-fade,
+  .v35 .ul-art > img.img-fade,
+  .v35 .ul-recent-art > img.img-fade,
+  .v35 .us-art > img.img-fade {
+    opacity: 1;
+    transition: none;
+  }
+}
+html[data-motion='off'] .v35 .poster > img.img-fade,
+html[data-motion='off'] .v35 .up-art > img.img-fade,
+html[data-motion='off'] .v35 .mg-src__cover > img.img-fade,
+html[data-motion='off'] .v35 .uv-art > img.img-fade,
+html[data-motion='off'] .v35 .uv-rv-art > img.img-fade,
+html[data-motion='off'] .v35 .uv-door-cv > img.img-fade,
+html[data-motion='off'] .v35 .ul-art > img.img-fade,
+html[data-motion='off'] .v35 .ul-recent-art > img.img-fade,
+html[data-motion='off'] .v35 .us-art > img.img-fade {
+  opacity: 1;
+  transition: none;
 }
 @keyframes v35-fade {
   from {
@@ -747,6 +824,10 @@ html,
   pointer-events: none;
   animation: v35-pulse 1.6s ease-in-out infinite;
 }
+/* PERF1: هيكل خارج الشاشة لا ينبض (image-loading.js). !important لأن قواعد أخص تكتب animation كاملة (manga.css) */
+.v35 .skeleton[data-pulse='off'] {
+  animation-play-state: paused !important;
+}
 @keyframes v35-pulse {
   50% {
     opacity: 0.6;
@@ -810,11 +891,11 @@ html,
  * يفتح)، والأهداف أصغر. الآن الشفافية وحدها، بانتقال هادئ بلا ارتداد ذهابًا ورجوعًا. حالة صنف (dock.js)، لا حركة إطار بإطار.
  * Glass له تصغيره الخاص (glass.css: g-compact). */
 .v35 .dock {
-  transition: opacity 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
+  transition: opacity 360ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .dock.d-compact {
   opacity: 0.5;
-  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1);
 }
 html[data-motion='off'] .v35 .dock {
   transition: none;
@@ -831,9 +912,14 @@ html[data-motion='off'] .v35 .dock {
 .v35 .dock[hidden] {
   display: none;
 }
-/* لوحة المفاتيح تقصّر الشاشة: الشريط مثبّت في مكانه أسفل الشاشة الكاملة (تحت اللوحة) لا يصعد فوقها */
+/* لوحة المفاتيح تقصّر الشاشة: يختفي الشريط بسلاسة تامة بـtransform+opacity فقط (بلا خصائص موروثة) ولا يظهر فوق اللوحة */
 .v35 .dock {
-  translate: 0 var(--kb-shift, 0px);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.v35 .dock[data-kb-hidden='true'] {
+  opacity: 0 !important;
+  transform: translate3d(0, calc(100% + 64px), 0);
+  transition: opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1);
 }
 .v35 .dock-cap {
   position: relative;
@@ -847,7 +933,7 @@ html[data-motion='off'] .v35 .dock {
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.05),
     0 6px 18px rgba(0, 0, 0, 0.28);
-  transition: background-color 0.4s ease;
+  transition: background-color 400ms ease;
   isolation: isolate;
 }
 .v35 .cap-body {
@@ -874,7 +960,7 @@ html[data-motion='off'] .v35 .dock {
   color: rgba(255, 255, 255, 0.55);
   font: inherit;
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition: color 200ms ease;
   -webkit-tap-highlight-color: transparent;
 }
 .v35 .dock .nav.active {
@@ -899,18 +985,18 @@ html[data-motion='off'] .v35 .dock {
   margin: -11px 0 0 -11px;
   stroke-width: 1.85;
   transform: translate3d(var(--ox, 0px), var(--oy, 0px), 0) scale(var(--os, 1));
-  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .dock .nav.active .icon {
   stroke-width: 2;
   /* ارتفاع مرن ناعم: تجاوز صغير جدًا ثم استقرار */
   /* بلا أسماء: الأيقونة في وسط دائرتها تمامًا، تنبض نبضة خفيفة فقط */
   transform: translate3d(var(--ox, 0px), var(--oy, 0px), 0) scale(var(--os, 1));
-  transition: transform 0.3s cubic-bezier(0.3, 1.25, 0.5, 1);
+  transition: transform 240ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 .v35 .dock .nav:active .icon {
   transform: translate3d(var(--ox, 0px), var(--oy, 0px), 0) scale(calc(var(--os, 1) * 0.9));
-  transition-duration: 0.12s;
+  transition-duration: 120ms;
 }
 .v35 .dock .nav.active:active .icon {
   transform: translate3d(var(--ox, 0px), var(--oy, 0px), 0) scale(calc(var(--os, 1) * 0.88));
@@ -934,15 +1020,15 @@ html[data-motion='off'] .v35 .dock {
   opacity: 0;
   transform: translate3d(0, 3px, 0);
   transition:
-    opacity 0.14s ease,
-    transform 0.2s ease;
+    opacity 120ms ease,
+    transform 200ms ease;
 }
 .v35 .dock .nav.active .nav-label {
   opacity: 0.92;
   transform: none;
   transition:
-    opacity 0.2s ease 0.06s,
-    transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) 0.04s;
+    opacity 200ms ease 0.06s,
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1) 0.04s;
 }
 .v35 .dock .nav .notify-dot {
   top: 9px;
@@ -961,7 +1047,7 @@ html[data-motion='off'] .v35 .dock {
 .v35 .dock.scrubbing .nav.near .icon {
   stroke-width: 2;
   transform: translate3d(var(--ox, 0px), var(--oy, 0px), 0) scale(var(--os, 1));
-  transition: transform 0.3s cubic-bezier(0.3, 1.25, 0.5, 1);
+  transition: transform 240ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 .v35 .dock.scrubbing .nav.near .nav-label {
   opacity: 0.92;
@@ -984,7 +1070,7 @@ html[data-motion='off'] .v35 .dock {
   pointer-events: none;
   will-change: transform, opacity;
   /* تبديل القسم يلوّن الدائرة بسلاسة مع سطح الكبسولة، لا قفزة لون */
-  transition: background-color 0.4s ease;
+  transition: background-color 400ms ease;
 }
 
 /* ── المبدّل: ثلاثة مربعات أكبر قليلًا، والحالي أبيض ثابت وأعرض ── */
@@ -1011,8 +1097,8 @@ html[data-motion='off'] .v35 .dock {
   border-radius: 4px;
   border: 2px solid rgba(255, 255, 255, 0.3);
   transition:
-    width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
-    transform 0.16s ease;
+    width 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 200ms ease;
 }
 .v35 .dock-sq.current {
   width: 20px;
@@ -1044,7 +1130,7 @@ html[data-motion='off'] .v35 .dock {
   opacity: 0;
   pointer-events: none;
   will-change: transform, opacity;
-  transition: background-color 0.4s ease;
+  transition: background-color 400ms ease;
 }
 .v35 .dock.open .dock-opt {
   pointer-events: auto;
@@ -1134,6 +1220,17 @@ html[data-motion='off'] .v35 .dock {
 }
 
 /* ── طبقات الأقسام أثناء الانتقال (dock.js: createLayers) ── */
+/* M01 (نظام الحركة): --layer-top يُكتب على #home عند بدء الحركة ويُمحى عند نهايتها. خاصية مخصصة عادية تُورَّث
+ * لكل عنصر تحته، فكانت كتابتها ومحوها تعيدان حساب أسلوب الرئيسية كلها (1336 و1376 عنصرًا، 49–53ms بمعالج ×4).
+ * مسجّلة غير موروثة، والأقسام وحدها تأخذها صراحة من #home. */
+@property --layer-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.v35 #home > .home-view {
+  --layer-top: inherit;
+}
 .v35 #home.layering {
   position: relative;
   overflow-x: clip;
@@ -1150,16 +1247,21 @@ html[data-motion='off'] .v35 .dock {
   overflow: hidden; /* طبقة بحجم الشاشة: صورة صغيرة يحرّكها المركّب بلا إعادة رسم */
   contain: layout paint;
   background: var(--bg);
-  pointer-events: none;
   will-change: transform;
   backface-visibility: hidden;
 }
-/* مجهّزة قبل الاختيار: مبنية ومرسومة التخطيط لكن غير مرئية ولا تلمس */
-.v35 #home.layer-ready {
+/* مجهّزة قبل الاختيار: مبنية ومرسومة التخطيط لكن غير مرئية ولا تلمس.
+   M01 (نظام الحركة): القسم غير الظاهر لا يُرمى تخطيطه بـdisplay:none بل ينام بهندسة التجهيز نفسها
+   وcontent-visibility:hidden، فيحتفظ المتصفح بتخطيطه. كان كل فتح للمبدّل يعيد تخطيط قسمين كاملين في
+   إطاره الأول (120–190ms بمعالج جوال ×4)؛ النوم لا يغيّر شيئًا ظاهرًا (#home relative: صفر عنصر تحرك). */
+.v35 #home {
   position: relative;
 }
-.v35 #home > .home-view.layer-standby[hidden] {
+.v35 #home > .home-view[hidden] {
   display: block !important;
+}
+.v35 #home > .home-view[hidden]:not(.layer-standby) {
+  content-visibility: hidden;
 }
 .v35 #home.layering > .header {
   z-index: 40; 
@@ -1167,29 +1269,45 @@ html[data-motion='off'] .v35 .dock {
 
 .v35 #home > .header .header-start,
 .v35 #home > .header .header-end {
-  transition: opacity 180ms ease;
+  transition: opacity 200ms ease;
 }
 
 .v35 #home.layering.header-scroll-fade > .header .header-start,
 .v35 #home.layering.header-scroll-fade > .header .header-end {
   opacity: 0;
   pointer-events: none;
-  transition-duration: 140ms;
+  transition-duration: 120ms;
 }
  /* الترويسة فوق الطبقات المتحركة */
 
-.v35 #home > .home-view.layer-standby {
+.v35 #home > .home-view.layer-standby,
+.v35 #home > .home-view[hidden] {
   position: absolute;
   inset-inline: 0;
   top: 0;
   padding-top: var(--layer-top, 0px);
   box-sizing: border-box;
-  visibility: hidden;
-  pointer-events: none;
+  /* لا visibility ولا pointer-events هنا: كلتاهما موروثة، ورفعها عن القسم الداخل عند بدء الحركة كان يعيد
+   * حساب أسلوب كل عنصر فيه (57ms بمعالج ×4؛ بعد الإصلاح 17ms). المجهّز يختفي بالشفافية (غير موروثة) ودرع
+   * يمسك اللمس، والنائم يكفيه content-visibility:hidden (لا رسم ولا لمس ولا تركيز ولا شجرة وصول). */
+  opacity: 0;
   transform: translate3d(-100%, 0, 0);
   /* بارتفاع الشاشة: محتواها مخطَّط كاملًا لكنه لا يمدّ تمرير الصفحة الظاهرة (كان المانجا يتمرر 2887 بدل 881) */
   max-height: 100vh;
   overflow: hidden;
+}
+.v35 #home > .home-view.layer-standby::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2147483647;
+}
+/* بالفأرة ولوحة المفاتيح (ويندوز والمتصفح): Tab لا يدخل قسمًا مجهّزًا خارج الشاشة. هناك المعالج سريع، والجوال
+ * (بلا Tab) يبقى على المسار الأسرع. */
+@media (hover: hover) and (pointer: fine) {
+  .v35 #home > .home-view.layer-standby {
+    visibility: hidden;
+  }
 }
 .v35 .layer-dim {
   position: absolute;
@@ -1237,7 +1355,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   background-position: center 25%;
   filter: blur(40px) saturate(1.3) brightness(0.45);
   opacity: 0;
-  transition: opacity var(--dur-slow) var(--ease);
+  transition: opacity 360ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .detail-glow i.ready {
   opacity: 1;
@@ -1257,7 +1375,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   justify-content: space-between;
   min-height: calc(var(--top-h) + var(--safe-top));
   padding: var(--safe-top) 6px 0;
-  transition: background var(--dur) var(--ease);
+  transition: background 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .detail-top.scrolled {
   background: color-mix(in srgb, var(--bg) 90%, transparent);
@@ -1275,7 +1393,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   overflow: hidden;
   text-overflow: ellipsis;
   opacity: 0;
-  transition: opacity var(--dur) var(--ease);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
   unicode-bidi: plaintext;
 }
 .v35 .detail-top.scrolled .detail-top-title {
@@ -1405,7 +1523,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-1);
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .toggle-btn:active {
   background: var(--surface-3);
@@ -1434,7 +1552,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   width: 0;
   background: var(--accent);
   border-radius: inherit;
-  transition: width var(--dur-slow) var(--ease-out);
+  transition: width 360ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .progress-row {
   display: flex;
@@ -1667,7 +1785,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   border-radius: 99px;
   background: none;
   color: var(--text-4);
-  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+  transition: color 120ms cubic-bezier(0.16, 1, 0.3, 1), background 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .chapter-eye:active {
   background: var(--surface-3);
@@ -1691,7 +1809,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   background: var(--accent);
   color: var(--on-accent, #fff);
   box-shadow: 0 0 0 2px var(--bg);
-  animation: v35-pop var(--dur) var(--ease-out);
+  animation: v35-pop 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .chapter-eye__check .icon {
   width: 10px;
@@ -1780,7 +1898,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   font-size: 15px;
   font-weight: 700;
   white-space: nowrap;
-  transition: color 0.2s ease;
+  transition: color 200ms ease;
 }
 .v35 .library-tab::after {
   content: '';
@@ -1790,7 +1908,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   height: 2px;
   background: var(--accent);
   transform: scaleX(0);
-  transition: transform 0.25s ease;
+  transition: transform 240ms ease;
 }
 .v35 .library-tab b {
   font-weight: 600;
@@ -1847,7 +1965,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text-1);
   font-size: var(--fs-body);
-  transition: box-shadow var(--dur-fast) var(--ease);
+  transition: box-shadow 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .search-input::placeholder {
   color: var(--text-3);
@@ -1921,7 +2039,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   object-fit: cover;
   border-radius: 6px;
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
-  animation: v35-fade var(--dur) var(--ease);
+  animation: v35-fade 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .category-art img:first-child {
   inset-inline-end: 8px;
@@ -2082,7 +2200,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   background: rgba(0, 0, 0, 0.55);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur) var(--ease);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .drawer-backdrop.open {
   opacity: 1;
@@ -2098,7 +2216,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   background: var(--bg-raised);
   border-inline-start: 1px solid var(--line);
   transform: translateX(102%);
-  transition: transform var(--dur-slow) var(--ease-out);
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
   display: flex;
   flex-direction: column;
   padding: calc(var(--safe-top) + 8px) 10px calc(var(--safe-bottom) + 12px);
@@ -2271,7 +2389,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   color: var(--text-3);
   font: inherit;
   overflow: hidden;
-  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+  transition: background 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .drawer-section--anime {
   --tone: #3b82f6;
@@ -2333,7 +2451,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   background: rgba(0, 0, 0, 0.72);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur) var(--ease);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .modal-backdrop.show,
 .v35 .sheet-backdrop.show {
@@ -2358,7 +2476,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   box-shadow: 0 -1px 0 var(--line-strong);
   padding: 8px var(--gutter) calc(var(--safe-bottom) + 16px);
   transform: translateY(24px);
-  transition: transform var(--dur-slow) var(--ease-out);
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .show > .sheet {
   transform: none;
@@ -2457,7 +2575,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   color: var(--text-1);
   font-size: var(--fs-meta);
   font-weight: 550;
-  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease-out);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .toast.show {
   opacity: 1;
@@ -2601,39 +2719,42 @@ html[data-motion='off'] .v35 .dock-scrim {
 }
 
 /* مفتاح تشغيل وإطفاء: مربّع الاختيار نفسه مرسومًا، فيبقى للوصول دلالته */
+/* مفتاح التشغيل الموحّد (قرار المالك، 4 ديسمبر 2026): مفتاح «تفعيل الإضافة» نفسه في كل VANTARA.
+   مفعّل: مسار أبيض ومقبض أسود يسارًا. متوقف: مسار أسود بخط داخلي ومقبض رمادي يمينًا. المقبض ينتقل بنابض ويتمدد عند اللمس. */
 .v35 .switch-input {
   appearance: none;
   -webkit-appearance: none;
   flex: none;
   position: relative;
-  width: 44px;
-  height: 26px;
+  width: 52px;
+  min-width: 52px;
+  height: 32px;
   margin: 0;
-  border-radius: 99px;
-  background: var(--surface-3);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  border: 0;
+  border-radius: 16px;
+  background: #000;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
   cursor: pointer;
-  transition: background var(--dur) var(--ease);
+  transition: background-color 200ms, box-shadow 200ms;
 }
+.v35 .switch-input::before { content: ''; position: absolute; inset: -8px -2px; }
 .v35 .switch-input::after {
   content: '';
   position: absolute;
   top: 3px;
-  right: 3px;
-  width: 20px;
-  height: 20px;
-  border-radius: 99px;
+  left: 23px;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
   background: var(--text-2);
-  transition: transform var(--dur) var(--ease-out), background var(--dur) var(--ease);
+  transition: left 240ms cubic-bezier(0.3, 1.5, 0.5, 1), width 200ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms;
 }
-.v35 .switch-input:checked {
-  background: var(--accent);
-  box-shadow: none;
-}
-.v35 .switch-input:checked::after {
-  transform: translateX(-18px);
-  background: #fff;
-}
+.v35 .switch-input:active::after { width: 33px; left: 16px; }
+.v35 .switch-input:checked { background: var(--text-1); box-shadow: none; }
+.v35 .switch-input:checked::after { left: 3px; background: #000; }
+.v35 .switch-input:checked:active::after { left: 3px; }
+.v35 .switch-input:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .v35 .switch-input::after { transition: none; } }
 
 /* ───────────────────────── الإشعارات ───────────────────────── */
 
@@ -2657,7 +2778,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   border: 0;
   background: transparent;
   text-align: start;
-  transition: background var(--dur-fast) var(--ease);
+  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .notif:active {
   background: var(--surface-2);
@@ -3037,7 +3158,7 @@ html[data-motion='off'] .v35 .dock-scrim {
 }
 .v35 .system-toggle .chev {
   transform: rotate(-90deg);
-  transition: transform var(--dur) var(--ease);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .system-toggle.open .chev {
   transform: rotate(90deg);
@@ -3073,6 +3194,14 @@ html[data-motion='off'] .v35 .dock-scrim {
   border-top-color: var(--accent-text);
   animation: v35-spin 0.8s linear infinite;
 }
+/* حركات صغيرة مشتركة (نظام الحركة): تعريف واحد لكل حركة، والشاشات تستعمله بالاسم */
+@keyframes v35-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes v35-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes v35-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes v35-spin {
   to {
     transform: rotate(360deg);
@@ -3083,7 +3212,7 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .hist-list { display: flex; flex-direction: column; gap: 14px; padding-block: 4px 12px; }
 .v35 .hist-row {
   display: flex; align-items: center; gap: 10px;
-  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .hist-row--gone { opacity: 0; transform: translateX(-24px); }
 .v35 .hist-open {
@@ -3151,7 +3280,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   color: var(--text-3);
   font-size: var(--fs-meta);
   font-weight: 650;
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .social-tab.active {
   background: var(--accent-soft);
@@ -3299,13 +3428,13 @@ html[data-motion='off'] .v35 .dock-scrim {
   position: relative;
   display: flex;
   align-items: center;
-  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .rv-row--gone { opacity: 0; transform: translateX(-24px); }
 .v35 .rv-open {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 18px;
   padding: 4px 0; border: 0; background: none; color: inherit; text-align: start;
-  transition: transform 160ms var(--ease);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .rv-open:active { transform: scale(.985); }
 .v35 .rv-cover {
@@ -3360,14 +3489,14 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .insights-person img, .v35 .insights-avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--surface-3); color: var(--text-1); flex: none; }
 .v35 .insights-person span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .v35 .insights-filters { display: flex; gap: 4px; padding: 4px; border-radius: 15px; background: var(--surface-1); margin-bottom: 26px; }
-.v35 .insights-filters button { flex: 1; min-width: 0; min-height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); font-size: 11px; font-weight: 750; letter-spacing: .04em; display: flex; align-items: center; justify-content: center; gap: 4px; transition: background-color .18s ease, color .18s ease; }
+.v35 .insights-filters button { flex: 1; min-width: 0; min-height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); font-size: 11px; font-weight: 750; letter-spacing: .04em; display: flex; align-items: center; justify-content: center; gap: 4px; transition: background-color 200ms ease, color 200ms ease; }
 .v35 .insights-filters button.active { color: var(--text-1); background: var(--surface-3); }
 .v35 .insights-filters button:disabled { opacity: .45; }
 .v35 .insights-ranking { display: grid; gap: 16px; }
-.v35 .insights-rank { width: 100%; min-height: 64px; border: 0; background: transparent; color: inherit; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 14px; padding: 0; text-align: start; animation: insights-enter .22s ease both; }
+.v35 .insights-rank { width: 100%; min-height: 64px; border: 0; background: transparent; color: inherit; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 14px; padding: 0; text-align: start; animation: insights-enter 200ms ease both; }
 .v35 .insights-rank:active { opacity: .75; }
 .v35 .insights-track { display: flex; min-width: 0; padding-inline-end: 18px; }
-.v35 .insights-bar { --insight-color: #434059; position: relative; height: 48px; min-width: 2px; display: flex; align-items: center; background: var(--insight-color); border-radius: 8px; transition: width .28s ease, background-color .28s ease; }
+.v35 .insights-bar { --insight-color: #434059; position: relative; height: 48px; min-width: 2px; display: flex; align-items: center; background: var(--insight-color); border-radius: 8px; transition: width 240ms ease, background-color 240ms ease; }
 .v35 .insights-cover { position: absolute; inset-inline-end: -18px; width: 38px; height: 56px; border-radius: 7px; overflow: hidden; background: var(--surface-2); }
 .v35 .insights-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .v35 .insights-rank-copy { display: grid; min-width: 0; gap: 6px; }
@@ -3419,7 +3548,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
-  transition: width 0.4s ease;
+  transition: width 400ms ease;
 }
 .v35 .tl-job__state { margin: 0 0 10px; color: var(--text-3); font-size: var(--fs-meta); }
 .v35 .tl-job__actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -3509,7 +3638,7 @@ html[data-motion='off'] .v35 .dock-scrim {
   overflow: hidden;
   contain: layout style;
   background: var(--surface-2);
-  transition: transform 0.15s ease;
+  transition: transform 120ms ease;
 }
 .v35 .up-card:active .up-art {
   transform: scale(0.97);
@@ -3735,17 +3864,6 @@ html[data-motion='off'] .v35 .dock-scrim {
   background: none;
   opacity: 0.7;
 }
-.v35 :is(#settingsBody, #settingsPaneBody) .switch-input {
-  width: 40px;
-  height: 24px;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .switch-input::after {
-  width: 18px;
-  height: 18px;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .switch-input:checked::after {
-  transform: translateX(-16px);
-}
 .v35 :is(#settingsBody, #settingsPaneBody) .settings-note {
   margin: 4px 0 0;
   padding-inline-start: 34px;
@@ -3812,7 +3930,18 @@ html[data-motion='off'] .v35 .dock-scrim {
   display: block;
   position: fixed;
   z-index: 5;
-  pointer-events: none;
+}
+/* M01/M04 (نظام الحركة): لا لمس لما يتحرك، بدرع فوقه لا بـpointer-events:none. تلك خاصية موروثة: وضعها
+ * ورفعها كانا يعيدان حساب أسلوب كل عنصر في القسم أو الصفحة عند بدء الحركة ونهايتها (33–63ms لقسم واحد
+ * بمعالج ×4، مقابل 1ms للدرع). الدرع يمسك اللمسة في مساحة الطبقة نفسها، فلا يصل شيء لمحتواها. */
+.v35 .page.page-out::after,
+.v35 .page.page-leaving::after,
+.v35 .page.section-page-layer::after,
+.v35 #home.layering > .home-view:not([hidden])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2147483647;
 }
 /* الداخلة فوق الخارجة طوال التلاشي (الخارجة خلفها) */
 .v35 .page.page-in {
@@ -3830,10 +3959,12 @@ html[data-motion='off'] .v35 .dock-scrim {
 /* الأوراق (openSheet وورقة السيرفرات): فتح بارتفاع خفيف وتلاشٍ 240ms، وإغلاق عكسي أقصر 160ms.
  * انتقالات لا إطارات مفتاحية: فتحٌ أثناء إغلاق (أو العكس) يرتدّ من حيث وصل، ولا تراكم.
  * «تقليل الحركة» يُبقي التلاشي وحده؛ وإيقاف الحركة في الإعدادات يجعلها فورية. */
-.v35 .sheet-backdrop { transition: opacity 160ms cubic-bezier(0.4, 0, 1, 1); }
-.v35 .sheet-backdrop > .sheet { transition: transform 160ms cubic-bezier(0.4, 0, 1, 1); }
-.v35 .sheet-backdrop.show { transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1); }
-.v35 .sheet-backdrop.show > .sheet { transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1); }
+/* أنعم (ملاحظة المالك: «الشيت ممتاز يحتاج سلاسة»): فتح 380ms بمنحنى دخول ناعم وارتفاع 40px، وإغلاق 230ms
+ * متناظر لا يندفع (أقصر من مهلة sheet-lifecycle.js 260ms فلا يُمسح المحتوى قبل نهاية الحركة) */
+.v35 .sheet-backdrop { transition: opacity 240ms cubic-bezier(0.4, 0, 0.2, 1); }
+.v35 .sheet-backdrop > .sheet { transform: translate3d(0, 40px, 0); transition: transform 240ms cubic-bezier(0.4, 0, 0.2, 1); will-change: transform; }
+.v35 .sheet-backdrop.show { transition: opacity 360ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .sheet-backdrop.show > .sheet { transform: none; transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1); }
 @media (prefers-reduced-motion: reduce) {
   .v35 .sheet-backdrop > .sheet,
   .v35 .sheet-backdrop.show > .sheet { transform: none; }
@@ -3846,9 +3977,9 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .insights-body { position: relative; isolation: isolate; background-image: none !important; }
 .v35 .ins-silk { position: absolute; inset: 0 0 auto; height: 520px; z-index: -1; overflow: hidden; background: #02010a; -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent); mask-image: linear-gradient(180deg, #000 45%, transparent); opacity: .9; }
 .v35 .ins-silk canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.v35 .ins { padding: 8px 20px 24px; opacity: 0; transition: opacity .35s ease, filter .35s ease; }
+.v35 .ins { padding: 8px 20px 24px; opacity: 0; transition: opacity 360ms ease, filter 360ms ease; }
 .v35 .ins.ins-in { opacity: 1; }
-.v35 .ins.ins-swap { opacity: .25; filter: blur(6px); transition-duration: .16s; }
+.v35 .ins.ins-swap { opacity: .25; filter: blur(6px); transition-duration: 200ms; }
 .v35 .ins-head { text-align: center; padding: 18px 0 6px; }
 .v35 .ins-head small { display: block; font-size: 12.5px; color: var(--text-3); }
 .v35 .ins-total { display: block; font-size: 44px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -3859,7 +3990,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .ins-pies { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 28px; padding: 18px 0 8px; }
 .v35 .ins-pie { position: relative; width: clamp(250px, 80vw, 340px); aspect-ratio: 1; flex: none; }
 .v35 .ins-pie svg { display: block; overflow: visible; }
-.v35 .ins-sl { stroke: var(--accent); opacity: var(--o, 1); cursor: pointer; transition: stroke-dasharray .7s cubic-bezier(.22,.8,.2,1), opacity .3s ease; }
+.v35 .ins-sl { stroke: var(--accent); opacity: var(--o, 1); cursor: pointer; transition: stroke-dasharray .7s cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease; }
 .v35 .ins-sl.on { opacity: 1; stroke: color-mix(in srgb, var(--accent) 70%, #fff); }
 .v35 .ins-av { display: inline-grid; place-items: center; width: var(--s, 30px); height: var(--s, 30px); border-radius: 50%; overflow: hidden; flex: none; background: var(--surface-3); color: var(--text-1); font-weight: 800; font-size: calc(var(--s, 30px) * .42); }
 .v35 .ins-av img { width: 100%; height: 100%; object-fit: cover; }
@@ -3889,17 +4020,17 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .ins-sk-ring { width: 220px; height: 220px; border-radius: 50%; -webkit-mask: radial-gradient(circle, transparent 63px, #000 64px, #000 93px, transparent 94px); mask: radial-gradient(circle, transparent 63px, #000 64px, #000 93px, transparent 94px); }
 @media (prefers-reduced-motion: reduce) { .v35 .ins-sl { transition: none; } .v35 .ins.ins-swap { filter: none; } }
 /* إحصائيات المتابعة (الجولة الثالثة): التبديل يحوّل ولا يهدم */
-.v35 .ins-sl { transition: stroke-dasharray .7s cubic-bezier(.22,.8,.2,1), stroke-dashoffset .7s cubic-bezier(.22,.8,.2,1), opacity .3s ease, stroke .4s ease; }
-.v35 .ins-pav { transition: left .7s cubic-bezier(.22,.8,.2,1), top .7s cubic-bezier(.22,.8,.2,1); }
+.v35 .ins-sl { transition: stroke-dasharray .7s cubic-bezier(0.16, 1, 0.3, 1), stroke-dashoffset .7s cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease, stroke 400ms ease; }
+.v35 .ins-pav { transition: left .7s cubic-bezier(0.16, 1, 0.3, 1), top .7s cubic-bezier(0.16, 1, 0.3, 1); }
 @media (prefers-reduced-motion: reduce) { .v35 .ins-sl, .v35 .ins-pav { transition: none; } }
 .v35 .ins-sl { stroke: var(--ins-accent, var(--accent)); }
 /* المقفل يُرى بساعاته (لا يخفت)، ومن لا وقت له في القسم يبقى ظاهرًا بـ«—» هادئة. الصورة الخارجة من الدائرة تتلاشى */
 .v35 .ins-legend li.locked { opacity: 1; }
 .v35 .ins-legend li.ins-none .ins-h { color: var(--text-4); }
 .v35 .ins-legend .ins-lock { color: var(--text-3); flex: none; }
-.v35 .ins-pav { transition: left .7s cubic-bezier(.22,.8,.2,1), top .7s cubic-bezier(.22,.8,.2,1), opacity .3s ease, scale .3s ease; }
+.v35 .ins-pav { transition: left .7s cubic-bezier(0.16, 1, 0.3, 1), top .7s cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease, scale 240ms ease; }
 .v35 .ins-pav--gone { opacity: 0; scale: .6; pointer-events: none; }
-.v35 .ins-row-gone { opacity: 0; transform: translateY(-4px); transition: opacity .2s ease, transform .2s ease; pointer-events: none; }
+.v35 .ins-row-gone { opacity: 0; transform: translateY(-4px); transition: opacity 200ms ease, transform 200ms ease; pointer-events: none; }
 
 /* «جسرك الخاص» (الإعدادات، الويب): خطوات النشر مرقّمة وواضحة */
 .v35 .bridge-steps { margin: 10px 0 14px; padding-inline-start: 22px; display: grid; gap: 8px; font-size: 14px; line-height: 1.7; color: var(--text-2, #c9c2d8); }
@@ -3922,7 +4053,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
   font-size: 13px;
   font-weight: 750;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 2px 8px rgba(0, 0, 0, 0.35);
-  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease;
 }
 .v35 .dock .nav .dock-local-avatar img {
   width: 100%;
@@ -3932,7 +4063,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 }
 .v35 .dock .nav:active .dock-local-avatar {
   transform: scale(0.9);
-  transition-duration: 0.12s;
+  transition-duration: 120ms;
 }
 .v35 .dock .nav.active .dock-local-avatar {
   box-shadow: 0 0 0 1.5px var(--accent), 0 2px 10px rgba(0, 0, 0, 0.4);
@@ -4027,7 +4158,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
   font-size: 20px;
   font-weight: 760;
   cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .vs-avatar-ch {
   transform: translateY(-7px);
@@ -4072,7 +4203,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
   font: inherit;
   font-size: var(--fs-body);
   outline: none;
-  transition: box-shadow var(--dur-fast) var(--ease);
+  transition: box-shadow 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .vs-field-input:focus {
   box-shadow: inset 0 0 0 1.5px var(--accent);
@@ -4121,7 +4252,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
   height: 3px;
   border-radius: 99px;
   background: var(--surface-3);
-  transition: background var(--dur) var(--ease);
+  transition: background 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .vs-pw-meter[data-level='1'] i:nth-child(1) { background: var(--danger); }
 .v35 .vs-pw-meter[data-level='2'] i:nth-child(-n+2) { background: var(--warning); }
@@ -4150,7 +4281,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
   font-size: var(--fs-meta);
   font-weight: 650;
   cursor: pointer;
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .vs-seg button[aria-pressed='true'] {
   background: var(--surface-3);
@@ -4184,7 +4315,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 }
 .v35 button.vs-row {
   cursor: pointer;
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 button.vs-row:active {
   opacity: 0.72;
@@ -4237,7 +4368,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
   font-size: var(--fs-caption);
   font-weight: 700;
   cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .vs-pill-btn:active {
   transform: scale(0.96);
@@ -4309,3 +4440,295 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
   display: block;
 }
 
+
+/* Approved dark-only navigation — docs/brand/navbar and sidebar, 2026-12-04.
+ * The section views keep their own palette and layout. */
+.v35 .drawer {
+  background: #000; border-color: transparent;
+  padding-inline: 14px; gap: 8px;
+}
+.v35 .drawer-brand { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 2px 6px 4px; }
+.v35 .drawer-brand .rail-logo { position: relative; display: grid; place-items: center; width: 32px; height: 40px; flex: none; padding: 0; background: transparent; border: 0; }
+.v35 .drawer-brand .rail-mark { width: 30px; height: 30px; background: #fff; mask: url('/icons/logo-mark.png') center / contain no-repeat; -webkit-mask: url('/icons/logo-mark.png') center / contain no-repeat; }
+.v35 .drawer-brand .rail-panel { display: none; }
+.v35 .drawer-brand .drawer-wordmark { flex: 1; min-width: 0; text-align: right; }
+.v35 .drawer-wordmark-svg { display: block; width: min(100%, 116px); height: auto; }
+.v35 .drawer-brand .drawer-mobile-close { width: 36px; height: 36px; color: #8a8a8a; }
+.v35 .drawer-brand .rail-toggle { display: none; }
+.v35 .drawer .drawer-head { padding: 4px 0; border: 0; }
+.v35 .drawer .drawer-me { background: none !important; box-shadow: none; margin: 0; padding: 8px !important; }
+.v35 .drawer .drawer-me:hover { background: #141414 !important; }
+.v35 .drawer .drawer-me img, .v35 .drawer .drawer-me .avatar-letter { box-shadow: none; background: #f2f2f2; color: #0a0a0a; }
+.v35 .drawer .drawer-account-switch { color: #858585; flex: none; }
+.v35 .drawer .drawer-version { display: none; }
+.v35 .drawer-footer { border-top: 1px solid #171717; padding-top: 6px; flex: none; }
+.v35 .drawer .drawer-group { padding: 4px 0; }
+.v35 .drawer .drawer-group + .drawer-group { border: 0; }
+.v35 .drawer .drawer-item { min-height: 40px; color: #a3a3a3; gap: 12px; font-size: 14.5px; font-weight: 500; border-radius: 12px; }
+.v35 .drawer .drawer-item .icon { width: 20px; height: 20px; color: inherit; }
+.v35 .drawer .drawer-item.active { background: #1a1a1a; color: #fff; font-weight: 600; }
+.v35 .drawer .drawer-item.active::before { content: none; }
+/* المرور بالفأرة وحدها: في اللمس يبقى :hover عالقًا بعد رفع الإصبع فيبدو زران محددان (بلاغ المالك) */
+@media (hover: hover) and (pointer: fine) { .v35 .drawer .drawer-item:hover { background: #141414; color: #fff; } }
+.v35 .drawer .drawer-item .badge { background: #f2f2f2; color: #0a0a0a; height: 18px; min-width: 18px; }
+.v35 .drawer .drawer-label { color: #767676; font-weight: 600; font-size: 12px; margin: 8px 12px 4px; }
+.v35 .drawer .drawer-sections { display: flex; align-items: center; justify-content: space-between; gap: 0; padding: 0 0 8px; }
+.v35 .drawer .drawer-section { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 40px; padding: 0 4px; background: none; box-shadow: none; color: #707070; border-radius: 10px; overflow: visible; transition: color 240ms; }
+.v35 .drawer .drawer-section b { color: inherit; font: 600 15px 'Vantara Sans', system-ui, sans-serif; margin: 0; letter-spacing: 0; white-space: nowrap; }
+/* الحجم يتغيّر فورًا، والعين ترى الانتقال بـtransform من نظام الحركة (installSizeSwap) */
+.v35 .drawer .drawer-section svg { flex: none; width: 20px; height: 20px; color: inherit; transition: color 240ms, transform 120ms; }
+.v35 .drawer .drawer-section:active svg { transform: scale(.86); }
+.v35 .drawer .drawer-section[aria-checked='true'] { color: var(--tone); background: none; box-shadow: none; }
+.v35 .drawer .drawer-section[aria-checked='true'] b { font-size: 18px; font-weight: 700; }
+.v35 .drawer .drawer-section[aria-checked='true'] svg { width: 24px; height: 24px; }
+.v35 .drawer .drawer-section:not([aria-checked='true']):hover svg { color: var(--tone); }
+.v35 .drawer .drawer-section:active { transform: none; }
+.v35 .dock.brand-dock {
+  height: 72px; bottom: calc(18px + var(--safe-bottom)); width: min(calc(100% - 28px), 420px);
+  gap: 0; padding: 0 6px; border-radius: 36px; background: transparent; border: 1px solid transparent; box-shadow: none;
+  opacity: 1; transition: none;
+}
+/* M06 (نظام الحركة): التصغير بالتمرير على الـcompositor وحده. صندوق الشريط ثابت (72px، والهدف تحت الإصبع لا
+ * يتغير)، وسطحه طبقة ::before تصغر من الأسفل: translateY(6px) scaleY(.75) = ارتفاع 54 وحافة سفلى أنزل 6px كما
+ * كان. نصف القطر 27px/36px بعد scaleY(.75) يصير 27×27 بالضبط، ويتغيّر مع المقياس بالمنحنى نفسه فتبقى الحواف
+ * دوائر طوال الحركة. كان التصغير height/bottom/flex/max-height: إعادة تخطيط كل إطار على الخيط الرئيسي. */
+.v35 .dock.brand-dock::before {
+  content: ''; position: absolute; inset: -1px; z-index: -1; pointer-events: none; box-sizing: border-box;
+  background: #181818; border: 1px solid rgba(255,255,255,.07); border-radius: 36px;
+  box-shadow: 0 18px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  transform-origin: 50% 100%;
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1), border-radius 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.v35 .dock.brand-dock.d-compact::before { transform: translateY(6px) scaleY(.75); border-radius: 27px / 36px; }
+/* المحتوى ينزل مع السطح (15px = مركز 54 إلى 39 من الأسفل)، والتحريك يحرّك منطقة اللمس معه */
+.v35 .dock.brand-dock.d-compact .dock-cap { transform: translateY(15px); }
+/* لا انتقال flex (تخطيط كل إطار): الحجم يتغيّر فورًا، والأزرار والتحديد ينتقلون معًا بـtransform (dock.js flipCaps) */
+.v35 .brand-dock .dock-cap { flex: 2 1 0; border-radius: 30px; background: none; box-shadow: none; overflow: hidden; transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .brand-dock .dock-cap--switch { flex: 1 1 0; }
+.v35 .brand-dock.open .dock-cap { flex: 1 1 0; }
+.v35 .brand-dock .cap-body { align-items: center; }
+.v35 .brand-dock .nav { min-width: 0; height: 60px; border-radius: 30px; color: #8b8b8b; }
+.v35 .brand-dock .nav.active { color: #fff; }
+.v35 .brand-dock:not(.open):not(.scrubbing) .nav.active, .v35 .brand-dock.scrubbing .nav.near { background: #2b2b2b; }
+.v35 .brand-dock .cap-ind, .v35 .brand-dock .dock-ind { visibility: hidden; }
+.v35 .brand-dock .nav-pill { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.v35 .dock.brand-dock .nav .icon, .v35 .dock.brand-dock .nav .dock-local-avatar {
+  position: static; margin: 0; width: 24px; height: 24px; flex: none;
+}
+.v35 .dock.brand-dock .nav .dock-local-avatar { width: 26px; height: 26px; box-shadow: 0 0 0 1.5px #6b6b6b; }
+.v35 .dock.brand-dock .nav.active .dock-local-avatar { box-shadow: 0 0 0 1.5px #fff; }
+.v35 .dock.brand-dock .nav-label {
+  display: block; position: static; font-size: 10px; line-height: 14px; font-weight: 600; color: inherit;
+  opacity: 1; transform: none; max-height: 18px; overflow: hidden;
+  transition: opacity 240ms ease .08s, transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* الاسم يتلاشى في مكانه، والأيقونة تنزل نصف ارتفاعه وفجوته (17/2) فتتوسط */
+.v35 .dock.brand-dock .nav-pill { transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .dock.brand-dock.d-compact .nav-pill { transform: translateY(8.5px); }
+/* يختفي سريعًا ويصعد نحو أيقونته فلا يخرج تحت حافة السطح وهو ينزل معه؛ ويعود بعد أن يتسع المكان (.08s) */
+.v35 .dock.brand-dock.d-compact .nav-label { opacity: 0; transform: translateY(-8px); transition: opacity 200ms ease, transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .brand-dock .dock-switch { flex-direction: column; gap: 6px; }
+.v35 .brand-dock .dock-section-glyphs { display: grid; place-items: center; width: 42px; height: 34px; }
+.v35 .brand-dock .dock-section-icon { color: var(--tone); display: grid; place-items: center; }
+.v35 .brand-dock .dock-section-icon[hidden] { display: none; }
+.v35 .brand-dock .dock-section-glyphs { transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .brand-dock .dock-section-lines { display: flex; gap: 3px; transition: opacity 240ms .08s; max-height: 4px; }
+.v35 .brand-dock .dock-sq { width: 6px; height: 3px; border: 0; border-radius: 2px; background: #4a4a4a; }
+.v35 .brand-dock .dock-sq.current { width: 14px; background: var(--tone); }
+/* رمز القسم ينزل نصف الفجوة والخطوط ((6+3)/2) */
+.v35 .brand-dock.d-compact .dock-section-glyphs { transform: translateY(4.5px); }
+.v35 .brand-dock.d-compact .dock-section-lines { opacity: 0; transition: opacity 200ms; }
+.v35 .brand-dock .dock-opt { inset: 5px 3px; border-radius: 30px; background: none; box-shadow: none; }
+.v35 .brand-dock .dock-opt.current { background: #2b2b2b; box-shadow: none; }
+.v35 .brand-dock .dock-opt-label { display: flex; align-items: center; gap: 8px; color: var(--tone); }
+.v35 .brand-dock .dock-opt-label small { font-size: 14px; font-weight: 700; color: #9a9a9a; }
+.v35 .brand-dock .dock-opt.current .dock-opt-label small { color: #fff; }
+.v35 .dock.brand-dock.open { height: 72px; }
+.v35[data-content='unified'] .dock.brand-dock { background: transparent; box-shadow: none; border-radius: 36px; }
+.v35[data-content='unified'] .dock.brand-dock::before { box-shadow: inset 0 0 0 1px rgba(255,255,255,.05), 0 6px 18px rgba(0,0,0,.28); }
+/* أثناء الدمج والفصل السطح للنسخ المتحركة (experience.css: dock-ghosts) وحدها */
+.v35[data-content='unified'] .dock.brand-dock.dock-animating::before { background: transparent; box-shadow: none; }
+.v35[data-content='unified'] .dock.brand-dock .dock-cap--switch { flex: 0 0 0; }
+.v35[data-content='unified'] .dock.brand-dock .dock-cap--nav { flex: 1 1 0; }
+@media (max-width: 1023px) {
+  .v35 .drawer .drawer-item { min-height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v35 .dock.brand-dock, .v35 .dock.brand-dock::before, .v35 .brand-dock *, .v35 .drawer .drawer-section, .v35 .drawer .drawer-section svg { transition: none !important; animation: none !important; }
+}
+html[data-motion='off'] .v35 .dock.brand-dock, html[data-motion='off'] .v35 .dock.brand-dock::before, html[data-motion='off'] .v35 .brand-dock *, html[data-motion='off'] .v35 .drawer .drawer-section, html[data-motion='off'] .v35 .drawer .drawer-section svg { transition: none !important; animation: none !important; }
+
+/* ملاحظات المالك على الشريط (4 ديسمبر 2026): أقصر من عرض الشاشة، أيقونات أكبر،
+ * «حسابي» صورة الحساب وحدها كبيرة بلا إطار، والشريط الجانبي أسود بالكامل */
+.v35 .dock.brand-dock { width: min(calc(100% - 44px), 360px); }
+/* الموحد بلا زر مبدّل: أربع خانات فقط، فالشريط أضيق والأزرار أقرب لبعض (بلاغ المالك: تباعدت بعد اختفاء المبدّل) */
+.v35[data-content='unified'] .dock.brand-dock { width: min(calc(100% - 44px), 292px); }
+.v35 .dock.brand-dock .nav .icon { width: 28px; height: 28px; }
+.v35 .dock.brand-dock .nav .dock-local-avatar,
+.v35 .dock.brand-dock .nav.active .dock-local-avatar { width: 34px; height: 34px; box-shadow: none; }
+.v35 .dock.brand-dock .nav-label { font-size: 11px; }
+.v35 .brand-dock .dock-section-glyphs { width: 48px; height: 38px; }
+.v35 .brand-dock .dock-section-icon svg { width: 34px; height: 34px; }
+.v35 .brand-dock .dock-opt-label svg { width: 30px; height: 30px; }
+
+/* التحديد في الشريط المعتمد (قرار المالك، 4 ديسمبر 2026): قطعة واحدة تنزلق بنابض بين الخانات (dock.js)،
+ * تكبر حين تمسكها وتتبع إصبعك، وفيها طبقة خفيفة من لون القسم. الشكل المرسوم أكبر من المؤشر الحسابي (40px). */
+.v35 .dock.brand-dock:not(.open):not(.scrubbing) .nav.active,
+.v35 .dock.brand-dock.scrubbing .nav.near { background: transparent; }
+.v35 .dock.brand-dock > .dock-ind { display: block; visibility: visible; z-index: 0; background: none; box-shadow: none; }
+.v35 .dock.brand-dock .dock-cap { z-index: 1; }
+.v35 .dock.brand-dock > .dock-ind::before {
+  content: ''; position: absolute; inset: -10px -12px; border-radius: 30px;
+  background: color-mix(in srgb, var(--sel-tone, #fff) 8%, #2a2a2a);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sel-tone, #fff) 10%, transparent);
+  transition: border-radius 420ms cubic-bezier(0.16, 1, 0.3, 1), transform 420ms cubic-bezier(0.16, 1, 0.3, 1), background-color 400ms ease, opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.v35 .dock.brand-dock.scrubbing > .dock-ind::before {
+  /* ممسوكة: 70×64 بقطر 32 = الصندوق 64×60 بـscale(1.09375, 1.06667)، والقطر قبل المقياس 29.26/30 */
+  transform: scale(1.09375, 1.06667); border-radius: 29.26px / 30px;
+  background: color-mix(in srgb, var(--sel-tone, #fff) 11%, #323232);
+  transition: border-radius 240ms cubic-bezier(0.3, 1.5, 0.5, 1), transform 240ms cubic-bezier(0.3, 1.5, 0.5, 1), background-color 200ms ease;
+}
+/* مصغّر: نفس القطعة بـtransform (44 من 60 = .7333، والقطر 22/30 بعد المقياس 22×22)، تنزل مع المحتوى 15px */
+.v35 .dock.brand-dock.d-compact > .dock-ind::before { transform: translateY(15px) scaleY(.7333); border-radius: 22px / 30px; }
+.v35 .dock.brand-dock.d-compact.scrubbing > .dock-ind::before { transform: translateY(15px) scale(1.09375, .8); border-radius: 21.94px / 30px; }
+/* المبدّل مفتوح: التحديد يتلاشى ويعود مع أزراره في حركة المبدّل نفسها (dock.js switchFrame)، لا بانتقال مستقل */
+.v35 .dock.brand-dock .nav.near { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .v35 .dock.brand-dock > .dock-ind::before { transition: none; } }
+html[data-motion='off'] .v35 .dock.brand-dock > .dock-ind::before { transition: none; }
+
+/* الشريط الجانبي (قرار المالك): أيقونات أكبر وأوضح */
+.v35 .drawer .drawer-item .icon { width: 24px; height: 24px; }
+.v35 .drawer .drawer-item { gap: 14px; font-size: 15px; }
+.v35 .drawer .drawer-section svg { width: 22px; height: 22px; }
+.v35 .drawer .drawer-section[aria-checked='true'] svg { width: 27px; height: 27px; }
+
+/* أسفل الشريط الجانبي: صورتك واسمك، وتبديل الحساب زر دائري هادئ بجانبها */
+.v35 .drawer .drawer-me { gap: 12px; }
+.v35 .drawer .drawer-me strong { font-size: 15px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v35 .drawer .drawer-me small { font-size: 12.5px; color: #8a8a8a; }
+.v35 .drawer .drawer-account-switch { width: 40px; height: 40px; border-radius: 50%; background: #121212; color: #bdbdbd; flex: none; }
+.v35 .drawer .drawer-account-switch .icon { width: 20px; height: 20px; }
+@media (hover: hover) and (pointer: fine) { .v35 .drawer .drawer-account-switch:hover { background: #1c1c1c; color: #fff; } }
+.v35 .drawer .drawer-account-switch:active { transform: scale(.94); }
+
+/* «الموجز» */
+.v35 .digest-title { margin: 4px 0 2px; font-size: 22px; font-weight: 800; }
+.v35 .digest-sub { margin: 0 0 14px; color: #8a8a8a; font-size: 13.5px; }
+.v35 .digest-list { display: grid; gap: 4px; }
+.v35 .digest-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v35 .digest-row:active { background: #141414; }
+@media (hover: hover) and (pointer: fine) { .v35 .digest-row:hover { background: #121212; } }
+.v35 .digest-cover { flex: none; width: 46px; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: #161616; }
+.v35 .digest-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.v35 .digest-text { display: grid; gap: 3px; min-width: 0; }
+.v35 .digest-text strong { font-size: 15px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v35 .digest-text small { font-size: 13px; color: #a3a3a3; }
+
+/* حركة الشريط الجانبي في الجوال (قرار المالك: إغلاق هادئ لا سريع، وفتح فخم):
+ * الفتح 460ms بمنحنى دخول ناعم، والإغلاق 380ms بمنحنى متناظر لا يندفع، والمحتوى يدخل متتابعًا بخفة. */
+@media (max-width: 1023px) {
+  .v35 .drawer-backdrop { transition: opacity 360ms cubic-bezier(0.4, 0, 0.2, 1); }
+  .v35 .drawer-backdrop.open { transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .v35 .drawer-backdrop .drawer { transition: transform 360ms cubic-bezier(0.4, 0, 0.2, 1); will-change: transform; }
+  .v35 .drawer-backdrop.open .drawer { transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .v35 .drawer-backdrop.open .drawer-scroll > *,
+  .v35 .drawer-backdrop.open .drawer-footer,
+  .v35 .drawer-backdrop.open .drawer-head { animation: drawer-item-in .5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .v35 .drawer-backdrop.open .drawer-scroll > :nth-child(2) { animation-delay: 40ms; }
+  .v35 .drawer-backdrop.open .drawer-scroll > :nth-child(3) { animation-delay: 70ms; }
+  .v35 .drawer-backdrop.open .drawer-scroll > :nth-child(4) { animation-delay: 120ms; }
+  .v35 .drawer-backdrop.open .drawer-scroll > :nth-child(n+5),
+  .v35 .drawer-backdrop.open .drawer-footer,
+  .v35 .drawer-backdrop.open .drawer-head { animation-delay: 120ms; }
+}
+@keyframes drawer-item-in { from { opacity: 0; transform: translate3d(18px, 0, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .v35 .drawer-backdrop .drawer-scroll > *, .v35 .drawer-backdrop .drawer-footer, .v35 .drawer-backdrop .drawer-head { animation: none !important; }
+}
+html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-motion='off'] .v35 .drawer-backdrop .drawer-footer, html[data-motion='off'] .v35 .drawer-backdrop .drawer-head { animation: none !important; }
+
+/* مفتاح الأقسام في الشريط الجانبي بلا «لاق» (ملاحظة المالك): الحجم يتغير بـscale وحده على الـGPU،
+ * لا بتغيير العرض والارتفاع وحجم الخط (كانت تعيد تخطيط الصف كل إطار). المقاسات ثابتة فلا يتزحزح الجيران. */
+.v35 .drawer .drawer-section { transition: color 240ms ease; }
+.v35 .drawer .drawer-section svg,
+.v35 .drawer .drawer-section[aria-checked='true'] svg { width: 27px; height: 27px; scale: .8; transition: color 240ms ease, scale 360ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms ease; }
+.v35 .drawer .drawer-section[aria-checked='true'] svg { scale: 1; }
+.v35 .drawer .drawer-section b,
+.v35 .drawer .drawer-section[aria-checked='true'] b { font-size: 18px; font-weight: 700; scale: .84; transform-origin: center; transition: scale 360ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .drawer .drawer-section[aria-checked='true'] b { scale: 1; }
+.v35 .drawer .drawer-section { gap: 2px; }
+
+/* ───── إدارة الخادم وأوراقه بهوية VANTARA الجديدة (قرار المالك: صقل واجهات «نيون») ─────
+ * أبيض وأسود صلب، بطاقات #0f0f0f بلا خطوط ولا حلقات ملوّنة ولا كلمات لاتينية فوق العناوين. السلوك كما هو. */
+.v35 .vs-eyebrow { display: none; }
+.v35 .vs-head { gap: 6px; margin-bottom: 4px; }
+.v35 .vs-head h2, .v35 .vs-head h3, .v35 .vs-head strong { font-size: 22px; font-weight: 800; color: #fff; }
+.v35 .vs-head p, .v35 .vs-head small { color: #8a8a8a; font-size: 14px; }
+.v35 .vs-section { border-top: 0; padding-top: 18px; }
+.v35 .vs-section-title { font-size: 13px; font-weight: 600; color: #7a7a7a; }
+.v35 .vs-badge { background: #161616; box-shadow: none; color: #bdbdbd; }
+.v35 .vs-badge--ok { background: #161616; box-shadow: none; color: #f2f2f2; }
+/* بطاقة هوية الخادم في صفحة «إدارة الخادم» */
+.v35 #settingsPaneBody > .vs-sheet,
+.v35 .settings-wide-content > .vs-sheet { margin-top: 10px; padding: 20px 16px 16px; border-radius: 20px; background: #0f0f0f; gap: 18px; }
+.v35 .vs-avatar-row { gap: 16px; }
+.v35 .vs-avatar-pick { width: 76px; height: 76px; overflow: visible; background: #1c1c1c; box-shadow: none; font-size: 30px; font-weight: 800; }
+.v35 .vs-avatar-pick img { border-radius: 50%; }
+.v35 .vs-avatar-ch { transform: none; }
+.v35 .vs-avatar-cam { inset: auto auto -2px -2px; width: 28px; height: 28px; border-radius: 50%; background: #f2f2f2; color: #0a0a0a; box-shadow: 0 0 0 3px #0f0f0f; }
+.v35 .vs-avatar-cam .icon { width: 15px; height: 15px; }
+.v35 .vs-avatar-fields { gap: 8px; }
+.v35 .vs-avatar-fields .field-label { font-size: 13px; font-weight: 600; color: #8a8a8a; }
+.v35 .vs-field-input { min-height: 50px; border-radius: 14px; background: #181818; box-shadow: none; font-size: 16px; font-weight: 600; }
+.v35 .vs-field-input:focus { box-shadow: inset 0 0 0 1.5px #f2f2f2; }
+.v35 .vs-seg { padding: 4px; border-radius: 16px; background: #181818; box-shadow: none; }
+.v35 .vs-seg button { min-height: 42px; border-radius: 12px; color: #8a8a8a; font-size: 14px; font-weight: 700; }
+.v35 .vs-seg button[aria-pressed='true'] { background: #f2f2f2; color: #0a0a0a; box-shadow: none; }
+.v35 #settingsPaneBody > .vs-sheet .btn-primary,
+.v35 .settings-wide-content > .vs-sheet .btn-primary { min-height: 50px; border-radius: 25px; background: #f2f2f2; color: #0a0a0a; font-size: 15px; font-weight: 800; box-shadow: none; }
+/* القوائم والأزرار داخل أوراق الخادم (الدعوات، الأعضاء، الطلبات، لوحة المالك) */
+.v35 .vs-list { border-radius: 18px; background: #0f0f0f; overflow: hidden; }
+.v35 .vs-row { min-height: 62px; padding: 10px 16px; }
+.v35 .vs-row + .vs-row::before { inset-inline: 16px; background: #1a1a1a; }
+.v35 .vs-row > .icon { width: 22px; height: 22px; color: #f2f2f2; }
+.v35 .vs-row-copy strong { font-size: 15.5px; font-weight: 700; color: #fff; }
+.v35 .vs-row-copy small { font-size: 13px; color: #8a8a8a; }
+.v35 button.vs-row:active { opacity: 1; background: #161616; }
+.v35 .vs-pill-btn { min-height: 36px; padding: 0 16px; background: #1c1c1c; box-shadow: none; color: #f2f2f2; font-size: 13.5px; }
+.v35 .vs-pill-btn--primary { background: #f2f2f2; color: #0a0a0a; }
+.v35 .vs-pill-btn--danger { background: rgba(255, 107, 107, .12); color: #ff6b6b; }
+.v35 .vs-code-card { padding: 16px; border-radius: 16px; background: #0f0f0f; box-shadow: none; }
+.v35 .vs-code-card code { font-size: 15px; color: #fff; }
+.v35 .vs-empty { color: #7a7a7a; font-size: 14px; padding: 22px 4px; }
+.v35 .vs-admin-head { border-bottom: 0; padding-bottom: 14px; }
+
+/* ───── VANTARA أبيض وأسود (قرار المالك، 4 ديسمبر 2026: «اقضِ على البنفسجي والأزرق والأحمر… هذي ماركته») ─────
+ * الافتراضي أبيض (appearance.js: BRAND_DEFAULT)؛ وهنا ما كان مكتوبًا بلون قسم ثابت في CSS: نصوص مصبوغة، شارات الأنواع،
+ * أبواب الأقسام، وخلفية الإحصائيات. من يختار لونًا في المظهر يلبسه زرّه وتحديده كما كان. */
+.v35, .v35 [data-tone], .v35 [data-home] { --text-2: #bdbdbd; --text-3: #8a8a8a; --text-4: #5e5e5e; --line: transparent; --line-strong: #1c1c1c; }
+.v35 .uh-card .uh-tag, .v35 .uh-card[data-kind] .uh-tag { --tag: #f2f2f2; }
+.v35 .uh-door--manga, .v35 .uh-door--anime, .v35 .uh-door--cinema { --door: #f2f2f2; }
+.v35 .insights-body[data-kind] { --insights-accent: #f2f2f2; background-image: none; }
+.v35 .look-swatch--reset i { background: #f2f2f2; }
+
+/* البحث مكرر (قرار المالك): في الجوال زر «بحث» في الشريط السفلي يكفي، فيُخفى من رأس الصفحة ويبقى الجرس وحده.
+ * الكمبيوتر بلا شريط سفلي فيبقى بحثه كما هو. */
+@media (max-width: 1023px) {
+  .v35 .header .header-end .icon-btn[data-act='openSearch'] { display: none; }
+}
+
+/* بطاقة أمان الحساب في «الخصوصية» (قرار المالك، 4 ديسمبر 2026) */
+.v35 .sec-card { margin: 4px 0 18px; padding: 18px; border-radius: 22px; background: #0d0d0d; box-shadow: inset 0 0 0 1px #1c1c1c; display: grid; gap: 16px; animation: secIn 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.v35 .sec-card--bare { background: linear-gradient(160deg, rgba(229,72,77,.16), rgba(229,72,77,.04) 60%, #0d0d0d); box-shadow: inset 0 0 0 1px rgba(229,72,77,.32); }
+.v35 .sec-card__head { display: flex; gap: 14px; align-items: flex-start; }
+.v35 .sec-card__head > svg { flex: none; width: 26px; height: 26px; margin-top: 2px; color: var(--text-1); }
+.v35 .sec-card--bare .sec-card__head > svg, .v35 .sec-card--bare strong { color: #ff6b6f; }
+.v35 .sec-card strong { display: block; font-size: 17px; font-weight: 800; }
+.v35 .sec-card small { display: block; margin-top: 4px; color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
+.v35 .sec-card__acts { display: flex; gap: 10px; flex-wrap: wrap; }
+.v35 .sec-card__btn { flex: 1 1 140px; height: 46px; border-radius: 14px; background: #1a1a1a; color: var(--text-1); font-weight: 800; font-size: 14.5px; transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms; }
+.v35 .sec-card__btn.is-primary { background: var(--text-1); color: #000; }
+.v35 .sec-card__btn:active { transform: scale(.97); }
+@keyframes secIn { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .v35 .sec-card { animation: none; } }

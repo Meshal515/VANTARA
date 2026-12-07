@@ -138,8 +138,9 @@ export function aniZipArt(anilistId, { fetchImpl = globalThis.fetch, now = Date.
 async function aniZip(anilistId, fetchImpl, now, depth, budget) {
   const key = `az4-${anilistId}`;
   const r = await fetchImpl(`https://api.ani.zip/mappings?anilist_id=${anilistId}`);
+  const aniZipTransient = !r?.ok && (r?.status === 429 || (r?.status ?? 0) >= 500);
   // 404: عمل جديد لم يصل ani.zip بعد — يبقى له Cinemeta والسلسلة أدناه
-  const d = r.ok ? await r.json() : null;
+  const d = r?.ok ? await r.json() : null;
   const episodes = {};
   for (const [n, e] of Object.entries(d?.episodes ?? {})) {
     if (!/^\d+$/.test(n)) continue;
@@ -163,18 +164,18 @@ async function aniZip(anilistId, fetchImpl, now, depth, budget) {
   const image = (type) => (Array.isArray(d?.images) ? d.images : []).find((i) => i?.coverType === type && /^https:\/\//.test(i?.url ?? ''))?.url ?? null;
   let imdb = /^tt\d+$/.test(d?.mappings?.imdb_id ?? '') ? d.mappings.imdb_id : null;
   let fanart = image('Fanart');
-  // فشل عابر (429، انقطاع) في البحث عن IMDb لا يُحفظ 3 أيام: الفتح التالي يعيد المحاولة
-  let settled = true;
+  // فشل عابر (429، 5xx، انقطاع) في ani.zip أو البحث عن IMDb لا يُحفظ 3 أيام: الفتح التالي يعيد المحاولة
+  let settled = !aniZipTransient;
   if (!imdb) {
     // اسم العمل وسنته وعلاقاته من AniList (طلب واحد)، حتى لو لم يعرفه ani.zip
-    const info = await anilistInfo(anilistId, fetchImpl).catch(() => undefined);
+    const info = await anilistInfo(anilistId, fetchImpl, budget.signal).catch(() => undefined);
     if (info === undefined) settled = false;
     // جديد بلا IMDb في ani.zip: Cinemeta (مصدر Stremio) يعرفه بالاسم والسنة.
     // موسم/جزء/فيلم تكميلي («Gachiakuta Season 2»): فن السلسلة نفسها من الجزء السابق أو
     // العمل الأم في علاقات AniList — ربط مؤكد بالسلسلة لا تخمين بالاسم.
     // الطريقان معًا لا بالتتابع؛ نتيجة Cinemeta تُقدَّم كما كانت
     const ups = !(depth < 4 && info) ? [] : info.ups.map((id) => aniZipArt(id, { fetchImpl, now, depth: depth + 1, _budget: budget }).catch(() => undefined));
-    imdb = await imdbFromCinemeta(searchSpec(d, info), fetchImpl).catch(() => null);
+    imdb = await imdbFromCinemeta(searchSpec(d, info), fetchImpl).catch(() => { settled = false; return null; });
     for (const up of imdb ? [] : ups) {
       const z = await up;
       if (z === undefined) settled = false;
@@ -191,11 +192,12 @@ async function aniZip(anilistId, fetchImpl, now, depth, budget) {
 }
 
 /** اسم العمل وسنته ونوعه، وأجزاؤه الأعلى (العمل الأم ثم السابق) من AniList. */
-async function anilistInfo(anilistId, fetchImpl) {
+async function anilistInfo(anilistId, fetchImpl, signal = null) {
   // الطلب الحقيقي يمر من البوابة المشتركة (الاختبارات تمرّر fetchImpl خاصًا)
   const r = await (fetchImpl === globalThis.fetch ? anilistFetch : fetchImpl)('https://graphql.anilist.co', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
       query: 'query($id:Int){Media(id:$id){title{english romaji} format seasonYear startDate{year} relations{edges{relationType node{id type}}}}}',
       variables: { id: Number(anilistId) },

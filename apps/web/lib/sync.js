@@ -42,7 +42,7 @@ function dispatchUpgradeRequired(body) {
 }
 import { PROJECTIONS, projectQueue } from './optimistic.js';
 import { getSavedServer, updateServerSnapshot } from './residency.js';
-import { DEVICE_CREDENTIAL_KEY, SESSION_RECORD_KEY, abandonRotation, siblingSafeDeviceId, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
+import { DEVICE_CREDENTIAL_KEY, SESSION_RECORD_KEY, abandonRotation, deviceIdFor, deviceIdKeyFor, storedDeviceIdFor, siblingSafeDeviceId, beginRotation, createSessionStore, finishRotation, freezeLegacyOrigins, legacyPending, markOwnCredentialTrusted, originOf, deviceCredentialKeyFor, newDeviceCredential, credentialFor, sessionRecordKeyFor, storedSession } from './session-store.js';
 import { createSyncSession } from './sync/session.js';
 import { createSyncWrite } from './sync/write.js';
 import { createSyncAccountLifecycle } from './sync/account-lifecycle.js';
@@ -150,6 +150,7 @@ const KEYS = {
   work_views: (row) => `${row.user_id}/${row.series_ref}`,
   public_work_views: (row) => `${row.user_id}/${row.series_ref}`,
   view_privacy: (row) => row.user_id,
+  privacy_state: (row) => row.user_id,
   settings: (row) => row.user_id,
   // المجلس محادثة: رسائل، و«إخفاء لدي»، واسمه وصورته، وآخر ما قرأه كل عضو
   majlis_messages: (row) => row.id,
@@ -186,7 +187,7 @@ function writeJson(key, value) {
  * الجهاز). لا نستعمله كـcredential؛ دوره معرفة أن التثبيت الجديد عاد إلى
  * جهاز سبق اعتماده، بينما سر الجهاز نفسه يبقى عشوائيًا ويتدوّر.
  */
-async function nativeStableDeviceId() {
+export async function nativeStableDeviceId() {
   const plugin = globalThis.Capacitor?.Plugins?.SystemUi;
   if (!plugin || typeof plugin.deviceId !== 'function') return null;
   try {
@@ -205,34 +206,31 @@ async function nativeStableDeviceId() {
  */
 async function deviceProof(deviceIdProvider, sessionStore = null, serverId = null, baseUrl = null) {
   const credentialKey = deviceCredentialKeyFor(serverId);
-  let deviceId = localStorage.getItem(DEVICE_ID_KEY);
+  let deviceId = localStorage.getItem(deviceIdKeyFor(serverId));
   let deviceCredential = credentialFor(serverId, baseUrl);
-  if ((!deviceId || !deviceCredential) && sessionStore?.readDevice) {
+  if (!deviceCredential && sessionStore?.readDevice) {
     const backedUp = await sessionStore.readDevice().catch(() => null);
-    if (backedUp) {
-      if (!deviceId) {
+    if (backedUp?.deviceCredential) {
+      deviceCredential = backedUp.deviceCredential;
+      try { localStorage.setItem(credentialKey, deviceCredential); } catch {}
+      if (!deviceId && backedUp.deviceId) {
         deviceId = backedUp.deviceId;
-        try { localStorage.setItem(DEVICE_ID_KEY, deviceId); } catch {}
-      }
-      if (!deviceCredential) {
-        deviceCredential = backedUp.deviceCredential;
-        try { localStorage.setItem(credentialKey, deviceCredential); } catch {}
+        try { localStorage.setItem(deviceIdKeyFor(serverId), deviceId); } catch {}
       }
     }
   }
-  // نسخة الاختبار على جوال فيه Stable: معرّفها الخاص لا المشترك (session-store.js)
-  if (deviceId) {
-    const separated = await siblingSafeDeviceId(deviceId);
-    if (separated !== deviceId) { deviceId = separated; if (sessionStore) sessionStore._deviceBackedUp = false; }
+  if (!deviceId) {
+    deviceId = await deviceIdFor(serverId, {
+      known: Boolean(deviceCredential),
+      legacyId: async () => localStorage.getItem(DEVICE_ID_KEY)
+        || (await sessionStore?.readDevice?.().catch(() => null))?.deviceId
+        || (await deviceIdProvider())
+        || null,
+    });
+    if (sessionStore) sessionStore._deviceBackedUp = false;
   }
   let created = false;
   let storageError = null;
-  if (!deviceId) {
-    deviceId = await deviceIdProvider();
-    if (!deviceId) deviceId = crypto.randomUUID();
-    try { localStorage.setItem(DEVICE_ID_KEY, deviceId); } catch (err) { storageError = err; }
-    created = true;
-  }
   if (!deviceCredential) {
     deviceCredential = newDeviceCredential();
     try { localStorage.setItem(credentialKey, deviceCredential); } catch (err) { storageError = err; }
@@ -249,6 +247,14 @@ async function deviceProof(deviceIdProvider, sessionStore = null, serverId = nul
     void sessionStore.writeDevice({ deviceId, deviceCredential }).catch(() => false);
   }
   return { deviceId, deviceCredential };
+}
+
+/**
+ * برهان الجهاز لخادم بعينه من المصدر نفسه الذي يدخل به createSync (اعتماد هذا الخادم، والمعرّف المفصول لنسخة الاختبار):
+ * معالج إنشاء الخادم يسجّل المالك به، فيدخل التطبيق حسابه بعدها مباشرة بلا «طلب رجوع».
+ */
+export function deviceProofForServer(serverId, baseUrl = null) {
+  return deviceProof(nativeStableDeviceId, createSessionStore(serverId), serverId, baseUrl);
 }
 
 const AUTH_REJECTION_CODES = new Set([
@@ -289,11 +295,29 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     : (globalThis.VantaraDesktopBridges?.Verification ?? null);
   const currentAccountScope = () => (localMode ? `local:${user?.userId || 'default'}` : `${serverId || 'default'}:${user?.userId || 'anon'}`);
   let lastSyncedScope = null;
+  let scopeGen = 0;
+  let syncedScopeEpoch = null;
+  let scopeSyncPromise = Promise.resolve();
   const syncNativeAccountScope = ({ force = false } = {}) => {
     const scope = currentAccountScope();
-    if (!force && scope === lastSyncedScope) return;
+    if (!force && scope === lastSyncedScope) return scopeSyncPromise;
     lastSyncedScope = scope;
-    try { void nativeVerification()?.setAccountScope?.({ scope }); } catch {}
+    const myGen = ++scopeGen;
+    syncedScopeEpoch = null;
+    try {
+      const call = nativeVerification()?.setAccountScope?.({ scope });
+      scopeSyncPromise = Promise.resolve(call)
+        .then((res) => {
+          if (myGen === scopeGen && Number.isFinite(Number(res?.epoch))) {
+            syncedScopeEpoch = Number(res.epoch);
+          }
+          return res ?? null;
+        })
+        .catch(() => null);
+    } catch {
+      scopeSyncPromise = Promise.resolve(null);
+    }
+    return scopeSyncPromise;
   };
   // لا نكتب default:anon فوق نطاق الحساب المحفوظ على القرص قبل انتهاء sessionReady، حتى لا تضيع كوكيز Cloudflare عند الإقلاع.
   if (localMode || user?.userId) syncNativeAccountScope();
@@ -310,17 +334,26 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         })
         .catch(() => {})
     : Promise.resolve();
+  const PIN_GRANT_NATIVE_TTL_MS = 24 * 60 * 60 * 1000;
   const keepGrant = (grant) => {
     pinGrant = grant || null;
     const scope = currentAccountScope();
+    const myGen = scopeGen;
+    const targetGrant = pinGrant;
     try {
-      if (pinGrant && user?.userId && token) {
-        // Keep in-memory native PinGrantVault alive for the active process lifetime (7d cap, revoked on logout/switch)
-        void nativeVerification()?.setPinGrant?.({ scope, grant: pinGrant, ttlMs: 7 * 24 * 60 * 60 * 1000 });
+      if (targetGrant && user?.userId && token) {
+        // Keep in-memory native PinGrantVault alive (24h cap matching PinGrantVault.MAX_TTL_MS, revoked on logout/switch)
+        // Chain after setAccountScope so the exact native epoch is always passed, blocking A -> B -> A replays.
+        void scopeSyncPromise.then(() => {
+          if (myGen !== scopeGen || currentAccountScope() !== scope || pinGrant !== targetGrant) return null;
+          const payload = { scope, grant: targetGrant, ttlMs: PIN_GRANT_NATIVE_TTL_MS };
+          if (Number.isFinite(syncedScopeEpoch)) payload.epoch = syncedScopeEpoch;
+          return Promise.resolve(nativeVerification()?.setPinGrant?.(payload)).catch(() => null);
+        });
       } else {
         // منحة قديمة باقية في مفتاح الخادم الأصلي لا تعود في إصدار قديم بعد إسقاطها هنا
         forgetLegacyPinGrant(localStorage, serverId);
-        void nativeVerification()?.revokePinGrant?.({ scope });
+        void Promise.resolve(nativeVerification()?.revokePinGrant?.({ scope })).catch(() => null);
       }
     } catch {
       // Blocked storage: keep permission in memory for this run only.
@@ -350,6 +383,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   refreshOverlay();
   let pulling = false;
   let pullAgain = false;
+  /** من نادى pull() أثناء سحب جارٍ ينتظر السحب الذي يبدأ بعده، لا يرجع فارغ اليدين. */
+  let pullNext = null;
   let sessionGeneration = 0;
   let loginAttempt = 0;
   let pushing = false;
@@ -431,10 +466,16 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     };
     return { saved: legacy.snapshot ?? null, pending: merged, adopted: true };
   };
+  const cloneSnapshot = (value) => {
+    if (typeof structuredClone === 'function') {
+      try { return structuredClone(value); } catch {}
+    }
+    return JSON.parse(JSON.stringify(value));
+  };
   let storageWrites = Promise.resolve();
-  const storeCopy = (kind, value, ownerId = dataOwner) => {
+  const storeCopy = (kind, value, ownerId = dataOwner, { immutable = false } = {}) => {
     const storageOwner = storeKeyFor(ownerId);
-    const captured = JSON.parse(JSON.stringify(value));
+    const captured = immutable ? value : cloneSnapshot(value);
     const result = storageWrites.then(() => accountStore.write(kind, storageOwner, captured));
     storageWrites = result.catch(() => false);
     return result;
@@ -467,9 +508,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const ownerId = dataOwner;
     if (!ownerId) return Promise.resolve();
     const storageOwner = storeKeyFor(ownerId);
-    const snapshot = { mirror: JSON.parse(JSON.stringify(mirror)), cursor, auditedAt: lastAudit?.userId === ownerId ? lastAudit.at : null };
-    const ops = JSON.parse(JSON.stringify(queue));
-    const isolated = JSON.parse(JSON.stringify(quarantine));
+    const snapshot = { mirror: cloneSnapshot(mirror), cursor, auditedAt: lastAudit?.userId === ownerId ? lastAudit.at : null };
+    const ops = cloneSnapshot(queue);
+    const isolated = cloneSnapshot(quarantine);
     const result = storageWrites.then(async () => {
       const [saved, pending] = await Promise.all([accountStore.read('snapshot', storageOwner), accountStore.read('queue', storageOwner)]);
       const merged = new Map([...(pending?.ops ?? []), ...ops].map(op => [op.opId, op]));
@@ -635,7 +676,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   async function ensureCredentialMigrated(signal) {
     if (localMode || !baseUrl) return;
     const origin = originOf(baseUrl);
-    const deviceId = await siblingSafeDeviceId(localStorage.getItem(DEVICE_ID_KEY));
+    const deviceId = await siblingSafeDeviceId(storedDeviceIdFor(serverId));
     if (!deviceId) return;
     const plan = beginRotation(origin);
     if (!plan) return;
@@ -1033,7 +1074,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   function rosterHeaders() {
     if (token) return { authorization: `Bearer ${token}` };
     const member = serverId ? getSavedServer(serverId) : null;
-    const deviceId = localStorage.getItem(DEVICE_ID_KEY);
+    const deviceId = storedDeviceIdFor(serverId);
     return member?.memberToken && deviceId ? { 'x-vantara-server-member': `${deviceId}:${member.memberToken}` } : {};
   }
 
@@ -1189,7 +1230,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!token || disposed || dataOwner !== user?.userId) return;
     if (pulling) {
       pullAgain = true;
-      return;
+      // `await sync.pull()` يعني «سحبًا بدأ بعد ندائي»: كان يرجع فورًا فيكمل المنادي قبل أن يرى ما طلبه
+      // (إنهاء العضوية، صفوف الاستعادة) إن صادف سحبًا خلفيًا جاريًا
+      if (!pullNext) {
+        let resolve;
+        pullNext = { promise: new Promise((r) => { resolve = r; }), resolve };
+      }
+      return pullNext.promise;
     }
     pulling = true;
     const generation = sessionGeneration;
@@ -1246,6 +1293,74 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
           }
           if (purged) touched.push('work_views');
         }
+        // سحب البيانات التي أصبحت خاصة من مرآة جهاز الصديق دون حذف بيانات صاحب الحساب أبدًا (BE-10)
+        for (const ps of Object.values(mirror.privacy_state ?? {})) {
+          const targetId = ps?.user_id;
+          if (!targetId || targetId === pullUserId) continue;
+          const allOff = Number(ps.private_all ?? 0) !== 0;
+          const allowFav = !allOff && Number(ps.share_favorites ?? 1) !== 0 && Number(ps.share_collections ?? 1) !== 0;
+          const allowLater = !allOff && Number(ps.share_read_later ?? 1) !== 0 && Number(ps.share_collections ?? 1) !== 0;
+          const allowTop = !allOff && Number(ps.share_top ?? 1) !== 0;
+          const allowOtherCol = !allOff && Number(ps.share_collections ?? 1) !== 0;
+          const allowLib = !allOff && Number(ps.share_library ?? 1) !== 0;
+          const allowComp = !allOff && Number(ps.share_completions ?? 1) !== 0 && Number(ps.share_activity ?? 1) !== 0;
+          const allowAct = !allOff && Number(ps.share_activity ?? 1) !== 0;
+          const allowViews = !allOff && Number(ps.show_recent_views ?? 1) !== 0;
+
+          if (!allowFav || !allowLater || !allowTop || !allowOtherCol) {
+            let purged = false;
+            for (const [key, row] of Object.entries(mirror.collections ?? {})) {
+              if (row?.user_id !== targetId) continue;
+              const k = row.kind;
+              const allowed = k === 'favorite' ? allowFav : k === 'read_later' ? allowLater : k === 'top' ? allowTop : allowOtherCol;
+              if (!allowed) { delete mirror.collections[key]; purged = true; }
+            }
+            if (purged) touched.push('collections');
+          }
+          if (!allowLib) {
+            let purged = false;
+            for (const [key, row] of Object.entries(mirror.library ?? {})) {
+              if (row?.user_id !== targetId) continue;
+              delete mirror.library[key];
+              purged = true;
+            }
+            if (purged) touched.push('library');
+          }
+          if (!allowComp) {
+            let purged = false;
+            for (const [key, row] of Object.entries(mirror.completions ?? {})) {
+              if (row?.user_id !== targetId) continue;
+              delete mirror.completions[key];
+              purged = true;
+            }
+            if (purged) touched.push('completions');
+          }
+          if (!allowAct) {
+            let purgedRatings = false;
+            for (const [key, row] of Object.entries(mirror.ratings ?? {})) {
+              if (row?.user_id !== targetId) continue;
+              delete mirror.ratings[key];
+              purgedRatings = true;
+            }
+            if (purgedRatings) touched.push('ratings');
+            let purgedAct = false;
+            for (const [key, row] of Object.entries(mirror.activity ?? {})) {
+              if (row?.actor_id !== targetId) continue;
+              delete mirror.activity[key];
+              purgedAct = true;
+            }
+            if (purgedAct) touched.push('activity');
+          }
+          if (!allowViews) {
+            let purged = false;
+            for (const [key, row] of Object.entries(mirror.work_views ?? {})) {
+              if (row?.user_id !== targetId) continue;
+              delete mirror.work_views[key];
+              purged = true;
+            }
+            if (purged) touched.push('work_views');
+          }
+        }
 
         const nextCursor = Number(payload.cursor ?? cursor) || cursor;
         // جولة بلا صفوف لا تُعيد حفظ المرآة كاملة (SY1: ثلاث كتابات كاملة على الخيط الرئيسي كل 60 ث وبعد كل إرسال).
@@ -1294,7 +1409,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       pulling = false;
       if (pullAgain) {
         pullAgain = false;
-        queueMicrotask(() => void pull());
+        const waiting = pullNext;
+        pullNext = null;
+        queueMicrotask(() => { void pull().finally(() => waiting?.resolve()); });
       }
     }
   }
@@ -1394,20 +1511,25 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (!localMode || !dataOwner || !user?.userId || queue.length === 0) return Promise.resolve(true);
     if (localCommit) return localCommit;
     localCommit = (async () => {
-      // ما له إسقاط محلي فقط يُطوى؛ غيره يبقى في الطابور كما هو، فلا تخرج عملية لم تُطبَّق
+      // ما له إسقاط محلي يُطوى في المرآة، والعمليات السحابية المؤقتة البحتة فقط تُصرف في الوضع المحلي؛
+      // أما أي عملية أخرى غير مسقطة فتبقى محفوظة في الطابور دون حذف بيانات المستخدم.
+      const EPHEMERAL_CLOUD_ONLY = new Set(['presence.ping', 'presence.clear', 'majlis.read']);
       const folding = queue.filter((op) => PROJECTIONS[op.kind]);
-      const ids = new Set(folding.map((op) => op.opId));
+      const processedIds = new Set(
+        queue.filter((op) => PROJECTIONS[op.kind] || EPHEMERAL_CLOUD_ONLY.has(op.kind)).map((op) => op.opId),
+      );
+      if (!processedIds.size) return true;
       const generation = sessionGeneration;
-      const next = JSON.parse(JSON.stringify(mirror));
-      const changes = projectQueue(folding, next, user.userId);
-      for (const [table, rowsByKey] of Object.entries(changes)) next[table] = { ...(next[table] ?? {}), ...rowsByKey };
-      const saved = await storeCopy('snapshot', { mirror: next, cursor, auditedAt: null }).catch(() => false);
+      const changes = folding.length ? projectQueue(folding, mirror, user.userId) : {};
+      const next = { ...mirror };
+      for (const [table, rowsByKey] of Object.entries(changes)) next[table] = { ...(mirror[table] ?? {}), ...rowsByKey };
+      const saved = await storeCopy('snapshot', { mirror: next, cursor, auditedAt: null }, dataOwner, { immutable: true }).catch(() => false);
       if (!saved || disposed || generation !== sessionGeneration) return false;
       mirror = next;
-      queue = queue.filter((op) => !ids.has(op.opId));
+      queue = queue.filter((op) => !processedIds.has(op.opId));
       pruneAttempts();
       persistQueue(true);
-      emit(Object.keys(changes));
+      if (Object.keys(changes).length) emit(Object.keys(changes));
       return true;
     })().finally(() => { localCommit = null; });
     return localCommit;
@@ -1894,29 +2016,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     }
   }
 
-  /** حساب بلا كلمة سر ولا PIN: طلب رجوع ينتظر تأكيد المالك. */
-  async function claimAccount(targetUserId) {
-    return memberCall('/v1/membership/claim', { method: 'POST', body: { userId: targetUserId } });
-  }
-
-  async function claimStatus(claimId) {
-    return memberCall(`/v1/membership/claim?claimId=${encodeURIComponent(claimId)}`);
-  }
-
-  async function pendingAccountClaims() {
-    if (localMode || !token) return [];
-    try {
-      const out = await request('/v1/membership/claims');
-      return Array.isArray(out?.claims) ? out.claims : [];
-    } catch {
-      return [];
-    }
-  }
-
-  async function decideAccountClaim(claimId, decision) {
-    return accountCall('/v1/membership/claims/decide', { claimId, decision });
-  }
-
   /** بلا userId: صاحب الجلسة يؤرشف حسابه. بمعرّف: المالك لحساب خامل 30 يومًا. */
   async function archiveAccount(targetUserId = null) {
     return accountCall('/v1/accounts/archive', targetUserId ? { userId: targetUserId } : {});
@@ -2100,12 +2199,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     };
     token = 'local-session';
     syncNativeAccountScope();
+    const existingProfile = mirror.profiles?.[user.userId] ?? {};
     mirror.profiles = {
       ...(mirror.profiles ?? {}),
       [user.userId]: {
+        ...existingProfile,
         user_id: user.userId,
-        display_name: user.displayName,
-        avatar_key: user.avatarKey,
+        display_name: existingProfile.display_name || user.displayName,
+        avatar_key: existingProfile.avatar_key ?? user.avatarKey,
       },
     };
     mirror.accounts = {
@@ -2210,10 +2311,6 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     decideMembershipRequest,
     memberAccounts,
     createMemberAccount,
-    claimAccount,
-    claimStatus,
-    pendingAccountClaims,
-    decideAccountClaim,
     archiveAccount,
     endMemberMembership,
     updateServerMeta,

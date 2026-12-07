@@ -67,6 +67,7 @@ function account(key, entry) {
   return text;
 }
 function writeIndex() {
+  if (pendingHydrateKeys.length) ensureHydrated();
   try { store()?.setItem(INDEX_KEY, JSON.stringify([...queue.keys()])); } catch { storageFailed = true; }
 }
 // الفهرس يُكتب مرة في نهاية اللحظة الجارية لا مع كل عمل جديد: مئات التقارير المتتالية (جلب قائمة) فهرس واحد
@@ -97,17 +98,55 @@ function deleteEntry(key) {
   account(key, null);
   persistEntry(key, null, true);
 }
+const HYDRATE_CHUNK = 25;
+let pendingHydrateKeys = [];
+let hydrateScheduled = false;
+function addHydratedRow(row) {
+  if (queue.size < MAX_QUEUE_WORKS && row?.work && row?.title && Array.isArray(row.units)) {
+    const k = keyOf(row);
+    if (!queue.has(k)) { queue.set(k, row); account(k, row); }
+  }
+}
+function hydrateSlice(maxCount) {
+  if (!pendingHydrateKeys.length) return;
+  const ls = store();
+  if (!ls) { pendingHydrateKeys = []; return; }
+  const take = maxCount == null ? pendingHydrateKeys.length : Math.min(maxCount, pendingHydrateKeys.length);
+  const batch = pendingHydrateKeys.splice(0, take);
+  for (const key of batch) {
+    try { addHydratedRow(JSON.parse(ls.getItem(ENTRY_PREFIX + key) || 'null')); } catch { /* مدخل تالف لا يُسقط الباقي */ }
+  }
+  if (!pendingHydrateKeys.length && queue.size && transport) schedule();
+}
+function ensureHydrated() {
+  if (pendingHydrateKeys.length) hydrateSlice(null);
+}
+function scheduleHydrate() {
+  if (hydrateScheduled || !pendingHydrateKeys.length) return;
+  hydrateScheduled = true;
+  const run = () => {
+    hydrateScheduled = false;
+    hydrateSlice(HYDRATE_CHUNK);
+    if (pendingHydrateKeys.length) scheduleHydrate();
+  };
+  if (typeof globalThis.requestIdleCallback === 'function') globalThis.requestIdleCallback(run, { timeout: 400 });
+  else setTimeout(run, 0);
+}
 try {
   const ls = store();
-  const add = (row) => {
-    if (queue.size < MAX_QUEUE_WORKS && row?.work && row?.title && Array.isArray(row.units)) { queue.set(keyOf(row), row); account(keyOf(row), row); }
-  };
-  for (const key of JSON.parse(ls?.getItem(INDEX_KEY) ?? '[]')) {
-    try { add(JSON.parse(ls.getItem(ENTRY_PREFIX + key) || 'null')); } catch { /* مدخل تالف لا يُسقط الباقي */ }
+  const rawIndex = ls?.getItem(INDEX_KEY);
+  if (rawIndex) {
+    const keys = JSON.parse(rawIndex);
+    if (Array.isArray(keys) && keys.length) {
+      pendingHydrateKeys = keys.slice(0, MAX_QUEUE_WORKS);
+      scheduleHydrate();
+    }
   }
-  const legacy = JSON.parse(ls?.getItem(STORAGE_KEY) ?? '[]');
+  const rawLegacy = ls?.getItem(STORAGE_KEY);
+  const legacy = rawLegacy && rawLegacy !== '[]' ? JSON.parse(rawLegacy) : null;
   if (Array.isArray(legacy) && legacy.length) {
-    for (const row of legacy) if (!queue.has(keyOf(row ?? {}))) add(row);
+    ensureHydrated();
+    for (const row of legacy) if (!queue.has(keyOf(row ?? {}))) addHydratedRow(row);
     for (const [key, entry] of queue) persistEntry(key, JSON.stringify(entry), false);
     writeIndex();
     ls.setItem(STORAGE_KEY, '[]');
@@ -115,21 +154,22 @@ try {
 } catch { storageFailed = true; }
 
 export function updateReportStatus() {
-  return { pendingWorks: queue.size, pendingUnits: totalUnits, dropped, storageFailed, sending: Boolean(inFlight) };
+  return { pendingWorks: queue.size + pendingHydrateKeys.length, pendingUnits: totalUnits, dropped, storageFailed, sending: Boolean(inFlight) };
 }
 
 /** `send(path, {method, body})` → `{status, body}` (نفس `sync.translation`). */
 export function connectUpdates(send) {
   transport = send;
   headCache.clear();
-  if (queue.size) schedule();
+  if (queue.size || pendingHydrateKeys.length) schedule();
 }
 
 function schedule() {
-  if (!timer && transport && pendingLegacy()) timer = setTimeout(() => void flush(), FLUSH_MS);
+  if (!timer && transport && (pendingHydrateKeys.length || pendingLegacy())) timer = setTimeout(() => void flush(), FLUSH_MS);
 }
 
 export async function flush() {
+  ensureHydrated();
   if (inFlight) return inFlight;
   clearTimeout(timer);
   timer = null;
@@ -172,6 +212,13 @@ export function report(r) {
   if (!legacyUpdatesAllowed(r?.section)) return false;
   if (!r?.work || !r.title || (r.kind !== 'movie' && !r.units?.length)) return;
   const key = keyOf(r);
+  if (pendingHydrateKeys.length) {
+    const idx = pendingHydrateKeys.indexOf(key);
+    if (idx !== -1) {
+      pendingHydrateKeys.splice(idx, 1);
+      try { addHydratedRow(JSON.parse(store()?.getItem(ENTRY_PREFIX + key) || 'null')); } catch {}
+    }
+  }
   const prev = queue.get(key);
   const units = new Map((prev?.units ?? []).map((u) => [unitKey(u), u]));
   for (const u of r.units ?? []) units.set(unitKey(u), { ...units.get(unitKey(u)), ...u });

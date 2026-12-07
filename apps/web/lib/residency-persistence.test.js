@@ -163,7 +163,9 @@ describe('فصل عمليات الخروج والحذف الخمس والترح�
 });
 
 describe('removing a server from the device', () => {
-  it('drops that server’s session and device credential, and leaves other servers alone', () => {
+  // تغيّر مقصود (5 ديسمبر 2026): اعتماد الجهاز لهذا الخادم يبقى. محوه لم يسحب شيئًا من الخادم، بل حبس صاحبه خارج
+  // عضويته وحساباته عند إعادة الإضافة («عضو بالفعل» + «غير معتمد»). server-ux-diagnosis.test.js يثبت الرجوع.
+  it('drops that server’s session (keeping its device credential for a later return), and leaves other servers alone', () => {
     saveServer({ id: 's2', url: 'https://s2.example.test', name: 'S2' });
     saveServer({ id: 's3', url: 'https://s3.example.test', name: 'S3' });
     for (const id of ['s2', 's3']) {
@@ -173,7 +175,7 @@ describe('removing a server from the device', () => {
     removeServerFromDevice('s2');
     // كل خادم يُترك له شاهد خروج (لا تُستعاد جلسة أقدم من نسخة احتياطية)، لا مفتاح محذوف
     expect(JSON.parse(localStorage.getItem('vantara.session.v1:s2'))).toMatchObject({ signedOut: true });
-    expect(localStorage.getItem('vantara.device.credential:s2')).toBeNull();
+    expect(localStorage.getItem('vantara.device.credential:s2')).toBe('cred-s2');
     expect(localStorage.getItem('vantara.session.v1:s3')).not.toBeNull();
     expect(localStorage.getItem('vantara.device.credential:s3')).toBe('cred-s3');
   });

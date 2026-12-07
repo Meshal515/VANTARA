@@ -14,8 +14,15 @@ import { handleTranslateTextBatch } from './translation-batch.ts';
 import { handleSourceReportGet, handleSourceReportPost } from './source-reports.ts';
 import { handleCinemaOverviews, type CinemaEnv } from './cinema.ts';
 import { handleUpdatesList, handleUpdatesObserve, handleUpdatesTwins, type UpdatesEnv } from './updates.ts';
-import { handleBackupGet, handleBackupPut, handleBackupEventsPost, handleSignalsGet, handleSignalsPost } from './latest-threads.ts';
+import { handleBackupGet, handleBackupPut, handleBackupEventsPost, handleSignalsGet, handleSignalsPost, INTERNAL_DEVICE_HEADER } from './latest-threads.ts';
 import { handleTranslateCached, handleTranslateGlossary, handleTranslateLearn, handleTranslateUsage, handleTranslatePage, handleTranslateText, translationAllowed, type TranslationEnv } from './translate.ts';
+import {
+  PRIVACY_SETTING_KEYS,
+  SQL_UPSERT_PRIVACY_STATE,
+  SQL_UPSERT_VIEW_PRIVACY_FROM_SETTINGS,
+  canViewCollection,
+  effectivePrivacy,
+} from './privacy-policy.ts';
 import {
   SYNC_PROTOCOL,
   clampUsageCredit,
@@ -76,6 +83,7 @@ const DEFAULT_ORIGINS = [
   'capacitor://localhost',
   // ويندوز (Electron): أصل الواجهة. بدونه لا يعمل ويندوز على خادم بديل يشغّله المستخدم (خطة Cloudflare الاختيارية)
   'vantara://app',
+  'https://vantara-bcf.pages.dev',
   'http://localhost:4173',
   'http://localhost:5173',
 ];
@@ -89,8 +97,9 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
   if (!origin || !allowed.includes(origin)) return {};
   return {
     'access-control-allow-origin': origin,
-    'access-control-allow-headers': 'authorization, content-type',
-    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers':
+      'authorization, content-type, x-vantara-platform, x-vantara-channel, x-vantara-version, x-vantara-server-member, x-vantara-request-secret, x-vantara-bootstrap-secret',
+    'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
     'access-control-max-age': '86400',
     vary: 'origin',
   };
@@ -191,21 +200,17 @@ function incognitoUntilFrom(raw: unknown): number {
  * أما «نشاط القراءة لدي» فمصفاة المشاهد نفسه، لا تمسّ الخادم.
  */
 export function privacyFrom(raw: unknown): { shareCurrent: boolean; shareCompletions: boolean; showRecentViews: boolean } {
-  let parsed: Record<string, unknown> = {};
-  if (typeof raw === 'string' && raw !== '') {
-    try {
-      parsed = JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      parsed = {};
-    }
-  }
-  return { shareCurrent: parsed['shareCurrent'] !== false, shareCompletions: parsed['shareCompletions'] !== false, showRecentViews: parsed['showRecentViews'] !== false };
+  const p = effectivePrivacy(raw);
+  return { shareCurrent: p.shareCurrent, shareCompletions: p.shareCompletions, showRecentViews: p.showRecentViews };
 }
-/** شرط SQL: صاحب الحساب أخفى عمله الحالي. قيمة واحدة: user_id. */
-const SQL_HIDES_CURRENT = "COALESCE(json_extract((SELECT data FROM settings WHERE user_id = ?), '$.shareCurrent'), 1) = 0";
+/** شرط SQL: صاحب الحساب أخفى عمله الحالي أو فعّل الخصوصية الشاملة أو وضع التخفي. قيمة واحدة: user_id. */
+const sqlHidesCurrent = (now: number): string =>
+  `EXISTS (SELECT 1 FROM settings WHERE user_id = ? AND (COALESCE(json_extract(data, '$.privateAll'), 0) != 0 OR COALESCE(json_extract(data, '$.shareCurrent'), 1) = 0 OR COALESCE(json_extract(data, '$.incognitoUntil'), 0) > ${Math.trunc(now)}))`;
 /** شرط SQL: صاحب الحساب يشارك إنهاء الفصول والحلقات. قيمة واحدة: user_id. */
-const SQL_SHARES_COMPLETIONS = "COALESCE(json_extract((SELECT data FROM settings WHERE user_id = ?), '$.shareCompletions'), 1) != 0";
-const SQL_SHARES_HISTORY = "COALESCE(json_extract((SELECT data FROM settings WHERE user_id = ?), '$.showRecentViews'), 1) != 0";
+const SQL_SHARES_COMPLETIONS =
+  "NOT EXISTS (SELECT 1 FROM settings WHERE user_id = ? AND (COALESCE(json_extract(data, '$.privateAll'), 0) != 0 OR COALESCE(json_extract(data, '$.shareCompletions'), 1) = 0 OR COALESCE(json_extract(data, '$.shareActivity'), 1) = 0))";
+const SQL_SHARES_HISTORY =
+  "NOT EXISTS (SELECT 1 FROM settings WHERE user_id = ? AND (COALESCE(json_extract(data, '$.privateAll'), 0) != 0 OR COALESCE(json_extract(data, '$.showRecentViews'), 1) = 0))";
 /** مهلة آخر المشاهدات لمن أخفى عمله الحالي. */
 export const SOCIAL_GRACE_MS = 60 * 60 * 1000;
 
@@ -243,7 +248,7 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
        LEFT JOIN settings s USING (user_id)
        LEFT JOIN account_pins pin USING (user_id)
        LEFT JOIN account_passwords pw USING (user_id)
-      WHERE a.lifecycle = 'ACTIVE'
+      WHERE a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL
       ORDER BY a.created_at, a.username`,
   ).all<AccountRow>();
 
@@ -350,6 +355,7 @@ const DELTA_TABLES = [
   ['work_views', 'user_id, series_ref, series_title, cover_url, chapter_label, chapter_number, viewed_at, removed, rev, social_at'],
   ['public_work_views', 'user_id, series_ref, series_title, cover_url, chapter_label, chapter_number, viewed_at, removed, rev, social_at'],
   ['view_privacy', 'user_id, visible, rev'],
+  ['privacy_state', 'user_id, private_all, share_current, share_completions, show_recent_views, share_favorites, share_read_later, share_library, share_collections, share_top, share_activity, rev'],
   ['recommendation_recipients', 'recommendation_id, user_id, state, intent, responded_at, rev'],
   // `seen` يسافر مع الصف: بلا «عُرض» يتكرر التنبيه الجانبي عند كل مزامنة،
   // أو يُعتبر العرضُ قراءةً فيختفي غير المقروء بلا أن يفتحه أحد
@@ -533,7 +539,56 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       // سجل اجتماعي مستقل؛ إطفاء الخيار يوقفه على الخادم، بما فيه السحب الكامل.
       case 'public_work_views':
         return {
-          sql: " AND user_id <> ? AND social_at IS NULL AND COALESCE((SELECT visible FROM view_privacy WHERE view_privacy.user_id = public_work_views.user_id), 1) = 1",
+          sql:
+            " AND user_id <> ? AND social_at IS NULL" +
+            " AND COALESCE((SELECT visible FROM view_privacy WHERE view_privacy.user_id = public_work_views.user_id), 1) = 1" +
+            " AND COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = public_work_views.user_id), 0) = 0" +
+            " AND COALESCE((SELECT show_recent_views FROM privacy_state WHERE privacy_state.user_id = public_work_views.user_id), 1) = 1",
+          values: [userId],
+        };
+
+      // المجموعات (المفضلة، لاحقًا، أفضل 5 وغيرها): صاحب الحساب دائمًا، وللأصدقاء حسب السياسة المركزية فقط.
+      case 'collections':
+        return {
+          sql:
+            " AND (user_id = ? OR (" +
+            "COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 0) = 0" +
+            " AND (CASE kind" +
+            " WHEN 'favorite' THEN COALESCE((SELECT share_favorites FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1 AND COALESCE((SELECT share_collections FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1" +
+            " WHEN 'read_later' THEN COALESCE((SELECT share_read_later FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1 AND COALESCE((SELECT share_collections FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1" +
+            " WHEN 'top' THEN COALESCE((SELECT share_top FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1" +
+            " ELSE COALESCE((SELECT share_collections FROM privacy_state WHERE privacy_state.user_id = collections.user_id), 1) = 1 END)))",
+          values: [userId],
+        };
+
+      // المكتبة: صاحب الحساب دائمًا، وللأصدقاء فقط إذا سمحت السياسة المركزية.
+      case 'library':
+        return {
+          sql:
+            " AND (user_id = ? OR (" +
+            "COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = library.user_id), 0) = 0" +
+            " AND COALESCE((SELECT share_library FROM privacy_state WHERE privacy_state.user_id = library.user_id), 1) = 1))",
+          values: [userId],
+        };
+
+      // الإكمالات: صاحب الحساب دائمًا، وللأصدقاء حسب share_completions و share_activity.
+      case 'completions':
+        return {
+          sql:
+            " AND (user_id = ? OR (" +
+            "COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = completions.user_id), 0) = 0" +
+            " AND COALESCE((SELECT share_completions FROM privacy_state WHERE privacy_state.user_id = completions.user_id), 1) = 1" +
+            " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = completions.user_id), 1) = 1))",
+          values: [userId],
+        };
+
+      // التقييمات: صاحب الحساب دائمًا، وللأصدقاء حسب share_activity.
+      case 'ratings':
+        return {
+          sql:
+            " AND (user_id = ? OR (" +
+            "COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = ratings.user_id), 0) = 0" +
+            " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = ratings.user_id), 1) = 1))",
           values: [userId],
         };
 
@@ -572,10 +627,13 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
           values: [userId, userId, hiddenToken(userId)],
         };
 
-      // النشاط الموجّه (رد/تفاعل/توصية لشخص) للفاعل والهدف فقط.
+      // النشاط الموجّه (رد/تفاعل/توصية لشخص) للفاعل والهدف فقط، ويخضع لسياسة خصوصية الفاعل.
       case 'activity':
         return {
-          sql: ' AND (actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND social_at IS NULL))',
+          sql:
+            " AND (actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND social_at IS NULL" +
+            " AND COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 0) = 0" +
+            " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 1) = 1))",
           values: [userId, userId],
         };
 
@@ -1014,7 +1072,7 @@ function socialActivityStatements(
 ): D1PreparedStatement[] {
   const eventId = input.eventId ?? `${input.opId}:activity`;
   const gate = input.completion ? ` WHERE ${SQL_SHARES_COMPLETIONS}` : '';
-  const socialAt = input.completion ? `CASE WHEN ${SQL_HIDES_CURRENT} THEN ? ELSE NULL END` : 'NULL';
+  const socialAt = input.completion ? `CASE WHEN ${sqlHidesCurrent(input.now)} THEN ? ELSE NULL END` : 'NULL';
   const statements: D1PreparedStatement[] = [
     db
       .prepare(
@@ -1092,7 +1150,7 @@ function workStatements(
       .prepare(
         `INSERT INTO works (series_ref, title, cover_url, source_id, updated_at, rev)
          SELECT ?, ?, ?, ?, ?, ?
-          WHERE ${input.unlessHiddenBy ? `NOT (${SQL_HIDES_CURRENT})` : '1'}
+          WHERE ${input.unlessHiddenBy ? `NOT (${sqlHidesCurrent(input.now)})` : '1'}
          ON CONFLICT (series_ref) DO UPDATE SET
            title = COALESCE(excluded.title, works.title),
            -- غلاف العمل الموحّد ثابت: أول غلاف يُعرف يبقى، ولا يستبدله مصدر آخر
@@ -2002,10 +2060,14 @@ export function statementsFor(
             .prepare(
               `INSERT INTO majlis_messages (id, sender_id, kind, body, reply_to, media_key, meta_json, created_at, rev)
                SELECT ?, ?, 'voice', NULL, ?, ?, ?, ?, ?
-                WHERE EXISTS (SELECT 1 FROM media WHERE hash = ? AND owner_id = ? AND mime LIKE 'audio/%')
+                WHERE EXISTS (
+                  SELECT 1 FROM media m
+                   WHERE m.hash = ? AND m.mime LIKE 'audio/%'
+                     AND (m.owner_id = ? OR EXISTS (SELECT 1 FROM media_owners mo WHERE mo.hash = m.hash AND mo.user_id = ?))
+                )
                ON CONFLICT (id) DO NOTHING`,
             )
-            .bind(op.opId, userId, replyTo, mediaKey, JSON.stringify({ durationMs: Math.round(durationMs), waveform: wave }), now, rev, mediaKey, userId),
+            .bind(op.opId, userId, replyTo, mediaKey, JSON.stringify({ durationMs: Math.round(durationMs), waveform: wave }), now, rev, mediaKey, userId, userId),
           ...messageNotificationStatements(db, { messageId: op.opId, senderId: userId, accounts: ctx.accounts, preview: null, voice: true, now, rev }),
         ];
       }
@@ -2091,17 +2153,20 @@ export function statementsFor(
     /** وصلتُ لهنا في المجلس: عدد غير المقروء فقط. لا يرجع للخلف. */
     case 'majlis.read': {
       const at = Math.min(asNumber(p['at']) ?? now, now);
+      const minWindow = Math.max(0, now - 30 * 86_400_000);
       return [
-        // Only messages after this member's old watermark are new. The
-        // server clock records when they were actually viewed; replay stays
-        // idempotent and polling does not rescan the entire chat history.
+        // Only messages after this member's old watermark (capped to recent 30 days & 200 rows)
+        // are receipted so a new member's first open cannot flood receipts across full history.
         db.prepare(
           `INSERT INTO majlis_message_receipts (message_id, user_id, seen_at, rev)
-           SELECT id, ?, ?, ? FROM majlis_messages
-            WHERE created_at >= COALESCE((SELECT read_at FROM majlis_reads WHERE user_id = ?), 0)
-              AND created_at <= ? AND sender_id <> ? AND deleted = 0
+           SELECT id, ?, ?, ? FROM (
+             SELECT id, created_at FROM majlis_messages
+              WHERE created_at >= MAX(COALESCE((SELECT read_at FROM majlis_reads WHERE user_id = ?), 0), ?)
+                AND created_at <= ? AND sender_id <> ? AND deleted = 0
+              ORDER BY created_at DESC LIMIT 200
+           ) ORDER BY created_at ASC
            ON CONFLICT (message_id, user_id) DO NOTHING`,
-        ).bind(userId, now, rev, userId, at, userId),
+        ).bind(userId, now, rev, userId, minWindow, at, userId),
         db
           .prepare(
             `INSERT INTO majlis_reads (user_id, read_at, rev) VALUES (?, ?, ?)
@@ -2395,8 +2460,8 @@ export function statementsFor(
                (user_id, series_ref, series_title, cover_url, chapter_label, chapter_number, viewed_at, removed, rev,
                 social_at, published)
              SELECT ?, ?, ?, ?, ?, ?, ?, 0, ?,
-                    CASE WHEN ${SQL_HIDES_CURRENT} THEN ? ELSE NULL END,
-                    CASE WHEN ${SQL_HIDES_CURRENT} THEN 0 ELSE 1 END
+                    CASE WHEN ${sqlHidesCurrent(now)} THEN ? ELSE NULL END,
+                    CASE WHEN ${sqlHidesCurrent(now)} THEN 0 ELSE 1 END
              ON CONFLICT (user_id, series_ref) DO UPDATE SET
                -- أخفى عمله الحالي: الأصدقاء يبقون على ما رأوه، والجديد بعد ساعة
                social_at = excluded.social_at,
@@ -2426,8 +2491,8 @@ export function statementsFor(
           `INSERT INTO public_work_views
              (user_id, series_ref, series_title, cover_url, chapter_label, chapter_number, viewed_at, removed, rev, social_at, published)
            SELECT ?, ?, ?, ?, ?, ?, ?, 0, ?,
-                  CASE WHEN ${SQL_HIDES_CURRENT} THEN ? ELSE NULL END,
-                  CASE WHEN ${SQL_HIDES_CURRENT} THEN 0 ELSE 1 END
+                  CASE WHEN ${sqlHidesCurrent(now)} THEN ? ELSE NULL END,
+                  CASE WHEN ${sqlHidesCurrent(now)} THEN 0 ELSE 1 END
             WHERE ${SQL_SHARES_HISTORY}
            ON CONFLICT (user_id, series_ref) DO UPDATE SET
              social_at = excluded.social_at,
@@ -2570,7 +2635,7 @@ const ACCOUNT_AWARE_KINDS = new Set([
 ]);
 
 async function allAccountIds(env: Env): Promise<string[]> {
-  const { results } = await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'ACTIVE'").all<{ user_id: string }>();
+  const { results } = await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'ACTIVE' AND suspended_at IS NULL").all<{ user_id: string }>();
   return results.map((row) => row.user_id);
 }
 
@@ -2679,6 +2744,28 @@ const PROFILE_COLUMNS: Record<string, string> = {
   cardColor: 'card_color',
 };
 
+/** التحقق من رابط وسائط أو بصمة SHA-256 دون السماح ببروتوكولات خطرة أو حقن CSS. */
+function validMediaRef(value: string): boolean {
+  if (!value || value.length > 512) return false;
+  if (/[\s"'()<>\\;\r\n]/.test(value)) return false;
+  if (/^[0-9a-f]{32,64}$/i.test(value)) return true;
+  if (/^\/v1\/media\/[0-9a-f]{32,64}$/i.test(value)) return true;
+  if (/^https:\/\//i.test(value)) {
+    try {
+      const u = new URL(value);
+      return u.protocol === 'https:' && !u.username && !u.password;
+    } catch {
+      return false;
+    }
+  }
+  // معرّفات وسائط قصيرة مخزّنة محليًا أو مفاتيح رمزية نظيفة (مثل ava-1) دون أي بروتوكول خطر
+  if (value.includes(':')) return false;
+  return /^[a-zA-Z0-9._/-]{1,128}$/.test(value);
+}
+
+const MAX_SETTINGS_FIELDS = 64;
+const MAX_SETTINGS_VALUE_BYTES = 32_768;
+
 /** Theme values are data, never arbitrary CSS. Invalid fields leave the saved value intact. */
 function validProfileField(key: string, value: unknown): boolean {
   if (['backgroundColor', 'backgroundGradient', 'cardColor'].includes(key)) {
@@ -2687,7 +2774,19 @@ function validProfileField(key: string, value: unknown): boolean {
   if (key === 'backgroundAngle') {
     return value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 360);
   }
-  return true;
+  if (key === 'accent') {
+    return value === null || (typeof value === 'string' && (/^#[0-9a-fA-F]{6}$/.test(value) || /^[a-zA-Z0-9_-]{1,24}$/.test(value)));
+  }
+  if (key === 'displayName') {
+    return value === null || (typeof value === 'string' && value.trim().length <= 40);
+  }
+  if (key === 'bio') {
+    return value === null || (typeof value === 'string' && value.length <= 240);
+  }
+  if (key === 'avatarKey' || key === 'bannerKey') {
+    return value === null || (typeof value === 'string' && (value === '' || validMediaRef(value)));
+  }
+  return false;
 }
 
 async function applyFieldMerge(
@@ -2702,7 +2801,9 @@ async function applyFieldMerge(
   if (previous) return Number(previous.rev);
 
   const patch = stripImmutable((op.payload['fields'] ?? {}) as Record<string, unknown>);
-  const safeFields = Object.entries(patch).filter(([key]) => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(key));
+  const safeFields = Object.entries(patch)
+    .filter(([key]) => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(key))
+    .slice(0, MAX_SETTINGS_FIELDS);
 
   try {
     return await commitAtNextRevision(env, now, [op.opId], (rev) => {
@@ -2716,6 +2817,8 @@ async function applyFieldMerge(
           ).bind(userId),
         );
         for (const [key, value] of safeFields) {
+          const encoded = JSON.stringify(value);
+          if (encoded === undefined || encoded.length > MAX_SETTINGS_VALUE_BYTES) continue;
           const path = `$.${key}`;
           statements.push(
             env.DB.prepare(
@@ -2726,19 +2829,19 @@ async function applyFieldMerge(
                 WHERE user_id = ?
                   AND ? > COALESCE(json_extract(field_revs, ?), 0)
                   AND NOT EXISTS (SELECT 1 FROM applied_ops WHERE op_id = ?)`,
-            ).bind(path, JSON.stringify(value), path, rev, rev, userId, rev, path, op.opId),
+            ).bind(path, encoded, path, rev, rev, userId, rev, path, op.opId),
           );
         }
-        // هذا الصف لا يحمل أعمالًا؛ يطلب من كل جهاز سبق أن خزّن السجل حذفه.
-        // الحذف والضبط في نفس revision، فلا يرى صديق حالة وسطية.
+        // عند تعديل أي مفتاح خصوصية، نحدّث جدول السياسة المركزية وview_privacy في نفس المعاملة
+        // لسحب البيانات الخاصة من أجهزة الأصدقاء عند مزامنتها دون حذف بيانات صاحب الحساب.
+        const touchedPrivacy = safeFields.some(([key]) => PRIVACY_SETTING_KEYS.has(key));
+        if (touchedPrivacy) {
+          statements.push(env.DB.prepare(SQL_UPSERT_PRIVACY_STATE).bind(rev, userId));
+          statements.push(env.DB.prepare(SQL_UPSERT_VIEW_PRIVACY_FROM_SETTINGS).bind(rev, userId));
+        }
         const history = safeFields.find(([key, value]) => key === 'showRecentViews' && typeof value === 'boolean');
-        if (history) {
-          const visible = history[1] === true ? 1 : 0;
-          statements.push(env.DB.prepare(
-            `INSERT INTO view_privacy (user_id, visible, rev) VALUES (?, ?, ?)
-             ON CONFLICT (user_id) DO UPDATE SET visible = excluded.visible, rev = excluded.rev`,
-          ).bind(userId, visible, rev));
-          if (!visible) statements.push(env.DB.prepare('DELETE FROM public_work_views WHERE user_id = ?').bind(userId));
+        if (history && history[1] === false) {
+          statements.push(env.DB.prepare('DELETE FROM public_work_views WHERE user_id = ?').bind(userId));
         }
       } else {
         statements.push(
@@ -2958,15 +3061,16 @@ async function handlePresenceList(env: Env, now: number): Promise<Response> {
        JOIN accounts a USING (user_id)
        LEFT JOIN profiles p USING (user_id)
        LEFT JOIN settings s USING (user_id)
-      WHERE a.lifecycle = 'ACTIVE'`,
+      WHERE a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL`,
   ).all<Record<string, unknown>>();
 
   return json({
     content: results.map((row) => {
       const beatAt = Number(row['beat_at'] ?? 0);
       const live = statusFor(now - beatAt, { reading: row['status'] === 'READING' });
-      const incognito = incognitoUntilFrom(row['settings_data']) > now;
-      // قاعدة الحجب من دالة المجال وحدها: الوجود يبقى وما يُقرأ يُحجب
+      const policy = effectivePrivacy(row['settings_data'], now);
+      const incognito = policy.incognito;
+      // قاعدة الحجب من دالة المجال وحدها: حالة الاتصال و«يقرأ الآن 🔒 / يشاهد الآن 🔒» تبقى، وتفاصيل العمل تُحجب
       const visible = redactForViewers(
         {
           userId: String(row['user_id']),
@@ -2977,10 +3081,7 @@ async function handlePresenceList(env: Env, now: number): Promise<Response> {
         },
         { incognito },
       );
-      // العمل والفصل يُعرضان فقط وهو يقرأ فعلًا: آخر فصل قرأه قبل ساعة ليس
-      // «يقرأ الآن»، وعرضه هكذا يكذب على الأصدقاء. ومن أطفأ «عرض ماذا أشاهد
-      // الآن» يبقى «يقرأ/يشاهد» بلا عمل ولا فصل ولا مرجع — لا يختفي.
-      const workHidden = !privacyFrom(row['settings_data']).shareCurrent;
+      const workHidden = !policy.shareCurrent;
       const reading = visible.status === 'READING' && !incognito && !workHidden;
       return {
         userId: visible.userId,
@@ -3025,7 +3126,7 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
     env.DB.prepare(
       `SELECT a.user_id, a.username, p.display_name
          FROM accounts a LEFT JOIN profiles p USING (user_id)
-        WHERE a.lifecycle = 'ACTIVE'`,
+        WHERE a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL`,
     ).all<Record<string, unknown>>(),
     env.DB.prepare(
       `SELECT user_id, day, active_ms FROM usage_daily WHERE day >= ? AND day <= ?`,
@@ -3051,15 +3152,18 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
     ).all<Record<string, unknown>>(),
   ]);
 
-  const permitted = new Map(settings.results.map((row) => {
-    let prefs: Record<string, unknown> = {};
-    try { prefs = JSON.parse(String(row['data'] ?? '{}')) as Record<string, unknown>; } catch { /* fail closed */ }
-    return [String(row['user_id']), {
-      time: prefs['shareInsights'] === true && prefs['shareInsightTime'] !== false,
-      progress: prefs['shareInsights'] === true && prefs['shareInsightProgress'] !== false,
-    }] as const;
-  }));
-  const shares = (id: string, kind: 'time' | 'progress') => id === viewerId || permitted.get(id)?.[kind] === true;
+  const policies = new Map(settings.results.map((row) => [
+    String(row['user_id']),
+    effectivePrivacy(row['data'], now),
+  ] as const));
+  const shares = (id: string, kind: 'time' | 'progress' | 'activity') => {
+    if (id === viewerId) return true;
+    const p = policies.get(id);
+    if (!p) return kind === 'activity';
+    if (kind === 'time') return p.shareInsightTime;
+    if (kind === 'progress') return p.shareInsightProgress;
+    return p.shareActivity;
+  };
   const summary = summariseWeek(
     {
       accounts: accounts.results.map((row) => ({
@@ -3078,7 +3182,7 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
         readCount: Number(row['read_count'] ?? 1),
         lastReadAt: Number(row['last_read_at'] ?? 0),
       })),
-      ratings: ratings.results.map((row) => ({
+      ratings: ratings.results.filter((row) => shares(String(row['user_id']), 'activity')).map((row) => ({
         userId: String(row['user_id']),
         seriesRef: String(row['series_ref'] ?? ''),
         score: Number(row['score'] ?? 0),
@@ -3089,10 +3193,9 @@ async function handleWeek(env: Env, viewerId: string, now: number): Promise<Resp
   );
 
   const hidden = new Set(
-    settings.results
-      // من أخفى عمله الحالي لا يُسمّى عمله في الملخص أيضًا
-      .filter((row) => incognitoUntilFrom(row['data']) > now || !privacyFrom(row['data']).shareCurrent)
-      .map((row) => String(row['user_id'])),
+    [...policies.entries()]
+      .filter(([, p]) => p.incognito || p.privateAll || !p.shareCurrent)
+      .map(([id]) => id),
   );
 
   return json({
@@ -3121,10 +3224,13 @@ async function handleCollection(
 ): Promise<Response> {
   const kind = url.searchParams.get('kind') ?? 'favorite';
   if (!isCollectionKind(kind)) return json({ error: 'unknown_kind' }, { status: 400 });
-  // «أفضل 5» واجهة الملف الشخصي فيراها الأصدقاء؛ المفضلة و«لاحقًا» لصاحبها وحده
   const requested = url.searchParams.get('user');
-  if (requested && requested !== userId && kind !== 'top') return json({ error: 'forbidden' }, { status: 403 });
   const owner = requested ?? userId;
+  if (owner !== userId) {
+    const raw = await env.DB.prepare('SELECT data FROM settings WHERE user_id = ?').bind(owner).first<{ data: string }>();
+    const policy = effectivePrivacy(raw?.data);
+    if (!canViewCollection(policy, kind)) return json({ error: 'forbidden' }, { status: 403 });
+  }
 
   const [rows, works] = await env.DB.batch([
     env.DB.prepare(
@@ -3196,13 +3302,14 @@ async function handleInsights(env: Env, viewerId: string, targetId: string, work
     'SELECT a.user_id, s.data FROM accounts a LEFT JOIN settings s ON s.user_id = a.user_id WHERE a.user_id = ?',
   ).bind(targetId).first<{ user_id: string; data: string | null }>();
   if (!account) return json({ error: 'not_found' }, { status: 404 });
-  let prefs: Record<string, unknown> = {};
-  try { prefs = JSON.parse(account.data ?? '{}') as Record<string, unknown>; } catch { /* fail closed */ }
-  const timeShared = owner || (prefs['shareInsights'] === true && prefs['shareInsightTime'] !== false);
-  const progressShared = owner || (prefs['shareInsights'] === true && prefs['shareInsightProgress'] !== false);
-  // المقفل (قرار المالك، 9 نوفمبر): ساعاته ظاهرة للمجموعة، مجموعًا ولكل قسم، أما أعماله فمقفلة.
-  // لا عنوان ولا غلاف ولا مرجع عمل يخرج هنا: مجاميع بالقسم فقط.
+  const policy = effectivePrivacy(account.data);
+  const timeShared = owner || policy.shareInsightTime;
+  const progressShared = owner || policy.shareInsightProgress;
+  // في وضع الخصوصية الشامل، حتى المجاميع تُحجب عن الأصدقاء؛ أما القفل العادي فيُبقي المجاميع بالقسم كما هو.
   if (!timeShared && !progressShared) {
+    if (!owner && policy.privateAll) {
+      return json({ userId: targetId, locked: true, timeShared: false, progressShared: false, totalMs: 0, sections: { manga: 0, anime: 0, cinema: 0 }, content: [] });
+    }
     const rows = await env.DB.prepare('SELECT section, COALESCE(SUM(active_ms), 0) AS t FROM work_insights WHERE user_id = ? GROUP BY section')
       .bind(targetId).all<{ section: string; t: number }>();
     const sections: Record<string, number> = { manga: 0, anime: 0, cinema: 0 };
@@ -3263,9 +3370,8 @@ async function handleStats(env: Env, viewerId: string, targetId: string, now: nu
   // إذا سمح صاحبها بكليهما؛ المشاركة الجزئية تمرّ من projection الجديد.
   if (viewerId !== targetId) {
     const raw = await env.DB.prepare('SELECT data FROM settings WHERE user_id = ?').bind(targetId).first<{ data: string }>();
-    let prefs: Record<string, unknown> = {};
-    try { prefs = JSON.parse(raw?.data ?? '{}') as Record<string, unknown>; } catch { /* fail closed */ }
-    if (prefs['shareInsights'] !== true || prefs['shareInsightTime'] === false || prefs['shareInsightProgress'] === false) {
+    const policy = effectivePrivacy(raw?.data);
+    if (!policy.shareInsightTime || !policy.shareInsightProgress) {
       return json({ locked: true }, { status: 403 });
     }
   }
@@ -3358,12 +3464,44 @@ function fromBase64(text: string): Uint8Array {
  * النوع من بايتات الملف لا من ترويسته، والحجم محدود للصورة وللحساب. والرابط
  * بعنوان المحتوى: الرفع المكرّر لنفس الصورة لا ينشئ صفًّا ثانيًا.
  */
+async function readBoundedBytes(request: Request, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | 'too_large'> {
+  if (!request.body) {
+    const buf = new Uint8Array(await request.arrayBuffer());
+    return buf.length > maxBytes ? 'too_large' : buf;
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return 'too_large';
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 async function handleMediaUpload(request: Request, env: Env, userId: string, url: URL, now: number): Promise<Response> {
   const declared = Number(request.headers.get('content-length') ?? '0');
   if (declared > MAX_MEDIA_BYTES) return json({ error: 'too_large', max: MAX_MEDIA_BYTES }, { status: 413 });
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const bytes = await readBoundedBytes(request, MAX_MEDIA_BYTES);
+  if (bytes === 'too_large') return json({ error: 'too_large', max: MAX_MEDIA_BYTES }, { status: 413 });
   if (bytes.length === 0) return json({ error: 'empty' }, { status: 400 });
-  if (bytes.length > MAX_MEDIA_BYTES) return json({ error: 'too_large', max: MAX_MEDIA_BYTES }, { status: 413 });
   // صورة، أو رسالة صوتية للمجلس — النوع من البايتات لا من الترويسة
   const mime = sniffImageType(bytes) ?? sniffAudioType(bytes);
   if (!mime) return json({ error: 'not_an_image' }, { status: 415 });
@@ -3384,6 +3522,7 @@ async function handleMediaUpload(request: Request, env: Env, userId: string, url
     const exists = await env.DB.prepare('SELECT 1 AS ok FROM media WHERE hash = ?').bind(hash).first<{ ok: number }>();
     if (!exists) return json({ error: 'quota' }, { status: 413 });
   }
+  await env.DB.prepare('INSERT OR IGNORE INTO media_owners (hash, user_id) VALUES (?, ?)').bind(hash, userId).run().catch(() => {});
   return json({ hash, mime, size: bytes.length, url: `${url.origin}/v1/media/${hash}` });
 }
 
@@ -3434,7 +3573,8 @@ export default {
         return json({ ok: true, collectors }, { status: 200 }, cors);
       }
       if (path === '/health') {
-        return json({ ok: true, protocol: SYNC_PROTOCOL, rev: await currentRev(env) }, {}, cors);
+        // bundle: نسخة حزمة الخادم الشخصي (يضعها التطبيق عند الإنشاء والتحديث)؛ الخادم الأصلي ينشره CI بلا قيمة
+        return json({ ok: true, protocol: SYNC_PROTOCOL, rev: await currentRev(env), bundle: env.VANTARA_BUNDLE_VERSION ?? null }, {}, cors);
       }
 
       if (path.startsWith('/v1/media/') && request.method === 'GET') {
@@ -3464,8 +3604,8 @@ export default {
       if (!userId) return json({ error: 'unauthorized' }, { status: 401 }, cors);
 
       let response: Response | null = null;
-      if (path === '/v1/privacy/capabilities' && request.method === 'GET') response = json({ recentViewsRevocable: true });
-      else if (path === '/v1/notify/device' && request.method === 'POST') response = await registerNotifyDevice(env, userId, now);
+      if (path === '/v1/privacy/capabilities' && request.method === 'GET') response = json({ recentViewsRevocable: true, unifiedPrivacy: true, privateAllSupported: true });
+      else if (path === '/v1/notify/device' && request.method === 'POST') response = await registerNotifyDevice(env, userId, now, request.headers.get(INTERNAL_DEVICE_HEADER));
       else if (path.startsWith('/v1/source-latest') && (request.method === 'GET' || request.method === 'POST')) response = await handleSourceLatest(request, env, path, now);
       // Update Engine: الأجهزة مجسّات تبلّغ ما تراه، والخط الزمني ذاكرة VANTARA الثابتة
       // صحة المصادر من الأجهزة الحقيقية (عدّادات يومية بلا بيانات شخصية)

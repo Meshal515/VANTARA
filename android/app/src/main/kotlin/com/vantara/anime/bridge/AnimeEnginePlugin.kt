@@ -49,6 +49,9 @@ class AnimeEnginePlugin : Plugin() {
     private val http by lazy { uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client }
     private val repoClient by lazy { com.vantara.plugins.RepoClient(context, http) }
 
+    private var playbackListener: ((com.vantara.anime.player.PlaybackEvents.Progress) -> Unit)? = null
+    private var playbackEvents: ((String, org.json.JSONObject) -> Unit)? = null
+
     override fun load() {
         WebViewActivityHolder.set(activity)
         ensureEngineInjekt(context.applicationContext as Application)
@@ -56,7 +59,7 @@ class AnimeEnginePlugin : Plugin() {
         initializeAnimeUserSources(userStoreResult) { engine.setUserSources(it.extensions.flatMap { item -> item.entries() }) }
             ?.let { android.util.Log.w("AnimeEngine", "Installed extension state unavailable; bytes retained", it) }
         // تقدّم المشاهدة من المشغّل الأصلي إلى الواجهة (سجل المشاهدة/الاستئناف)
-        com.vantara.anime.player.PlaybackEvents.listener = { p ->
+        val listener: (com.vantara.anime.player.PlaybackEvents.Progress) -> Unit = { p ->
             notifyListeners(
                 "playback",
                 JSObject()
@@ -66,8 +69,12 @@ class AnimeEnginePlugin : Plugin() {
                     .put("watchedRatio", p.watchedRatio),
             )
         }
+        playbackListener = listener
+        com.vantara.anime.player.PlaybackEvents.listener = listener
         // تفضيل السيرفر، تبديل الحلقة، وصندوق اللحظات الصادر
-        com.vantara.anime.player.PlaybackEvents.events = { name, data -> notifyListeners(name, JSObject(data.toString())) }
+        val events: (String, org.json.JSONObject) -> Unit = { name, data -> notifyListeners(name, JSObject(data.toString())) }
+        playbackEvents = events
+        com.vantara.anime.player.PlaybackEvents.events = events
     }
 
     /**
@@ -142,7 +149,8 @@ class AnimeEnginePlugin : Plugin() {
                 uiOpenAt = realtime("uiOpenAt"),
             ),
         )
-        activity.startActivity(intent)
+        val act = activity ?: return call.reject("التطبيق في الخلفية")
+        act.startActivity(intent)
         call.resolve()
     }
 
@@ -324,6 +332,15 @@ class AnimeEnginePlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        if (com.vantara.anime.player.PlaybackEvents.listener === playbackListener) {
+            com.vantara.anime.player.PlaybackEvents.listener = null
+        }
+        if (com.vantara.anime.player.PlaybackEvents.events === playbackEvents) {
+            com.vantara.anime.player.PlaybackEvents.events = null
+        }
+        playbackListener = null
+        playbackEvents = null
+        WebViewActivityHolder.clear(activity)
         scope.cancel()
         engine.health.flush()
     }
@@ -541,6 +558,9 @@ class AnimeEnginePlugin : Plugin() {
                 require(!engine.shipsPackage(pkg)) { "هذه الإضافة مدمجة في التطبيق أصلًا" }
                 val ext = repoClient.readTrusted(repo).firstOrNull { it.pkg == pkg } ?: error("الإضافة لم تعد في المستودع")
                 require(ext.anime) { "هذه إضافة مانجا؛ ثبّتها من قسم المانجا" }
+                require(!com.vantara.plugins.NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, ext.sources, adultOnly = ext.adultOnly)) {
+                    "هذه الإضافة محجوبة بسياسة المحتوى"
+                }
                 token.previous?.let { old -> com.vantara.anime.loader.AnimeVersionPolicy.update(
                     old.version,old.versionCode,ext.version,ext.versionCode) }
                 val bytes = repoClient.downloadSigned(ext.apkUrl, repo.fingerprint)
@@ -564,6 +584,10 @@ class AnimeEnginePlugin : Plugin() {
                     )
                 }
                 require(publisherSources.isNotEmpty()) { "الحزمة لا تحمل مصادر أنمي" }
+                val runtimeUrls = publisherSources.mapNotNull { it.baseUrl.takeIf(String::isNotBlank) }
+                require(!com.vantara.plugins.NativeSourcePolicy.isBlockedExtension(ext.pkg, ext.name, publisherSources, runtimeUrls, adultOnly = ext.adultOnly)) {
+                    "هذه الإضافة محجوبة بسياسة المحتوى"
+                }
                 require(publisherSources.distinctBy { it.id }.size == publisherSources.size) {
                     "DUPLICATE_SOURCE_ID: المستودع يعلن مصادر مكررة"
                 }
@@ -722,7 +746,7 @@ class AnimeEnginePlugin : Plugin() {
         val maxPages = call.getInt("maxPages") ?: com.vantara.anime.SearchPages.GENERAL_SEARCH_PAGES
         val exclude = call.getArray("exclude")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet() } ?: emptySet()
         searches.remove(id)?.cancel()
-        searches[id] = scope.launch {
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var failure: Throwable? = null
             try {
                 engine.searchEach(query, content, timeoutMs = timeout, loadTimeoutMs = loadTimeout, maxPages = maxPages, exclude = exclude) { hit ->
@@ -739,7 +763,7 @@ class AnimeEnginePlugin : Plugin() {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 failure = t
             } finally {
-                searches.remove(id)
+                coroutineContext[Job]?.let { searches.remove(id, it) }
                 notifyListeners("searchDone", JSObject().put("searchId", id).apply {
                     failure?.let { error ->
                         put("error", error.javaClass.simpleName)
@@ -748,6 +772,8 @@ class AnimeEnginePlugin : Plugin() {
                 })
             }
         }
+        searches[id] = job
+        job.start()
         call.resolve(JSObject().put("searchId", id))
     }
 

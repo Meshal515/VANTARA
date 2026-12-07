@@ -10,7 +10,7 @@ import { glassDockLayers } from '../page-motion.js';
 import { legacyUpdatesAllowed } from '../../lib/update-engine.js';
 import { latestGroups } from '../updates-view.js';
 import { resolveServerMediaUrl, updateLocalAccount } from '../../lib/residency.js';
-import { applyAppearance } from '../appearance.js';
+import { applyShellAppearance } from '../appearance.js';
 import { experienceView, readStructure } from '../experience.js';
 
 export function createExperience(ctx) {
@@ -53,7 +53,7 @@ export function createExperience(ctx) {
     if (unified) ctx.root.dataset.content = 'unified';
     else delete ctx.root.dataset.content;
     if (unified && !was) ctx.dockCtl?.close({ focus: false, instant: true });
-    if (unified !== was) applyAppearance(unified ? 'unified' : (ctx.root.dataset.section ?? 'manga'), [ctx.root, document.documentElement]);
+    if (unified !== was) applyShellAppearance([ctx.root, document.documentElement]);
     // دمج الكبسولات أو فصلها: يُشغَّل أول ما يظهر الشريط (التبديل يتم من الإعدادات والشريط مخفي هناك)
     // لا عند فتح التطبيق: فقط حين يبدّل المستخدم
     if (unified !== was && experienceApplied) { dockMotion = unified ? 'dock-merge' : 'dock-split'; playDockMotion(); }
@@ -155,12 +155,15 @@ export function createExperience(ctx) {
   /** تحديثات الأفلام المؤكدة من Update Engine نفسه؛ لا نستنتجها من ترتيب Cinemeta. */
   let movieUpdatesAskedAt = 0;
 
-  async function refreshMovieUpdates() {
-    if (Date.now() - movieUpdatesAskedAt < 120_000) return;
+  async function refreshMovieUpdates({ force = false } = {}) {
+    // فتح صفحة التحديثات (force) يجلب الأحدث دائمًا إلا إن جُلب قبل ثوانٍ؛ والرئيسية كل دقيقتين
+    if (Date.now() - movieUpdatesAskedAt < (force ? 10_000 : 120_000)) return;
     movieUpdatesAskedAt = Date.now();
     // المصدر نفسه الذي يقرؤه قسما السينما والأنمي (#323 U-03/O-1): حلقات المسلسلات كانت تُستنتج من أول 16
     // مسلسلًا في كتالوج Cinemeta «top» (أشهرها عالميًا لا ما رصده Update Engine)، والأنمي غائب كليًا.
     const [groups, animeGroups] = await Promise.all([latestGroups('cinema', 60).catch(() => null), latestGroups('anime', 60).catch(() => null)]);
+    // جلب فشل (الخادم لم يجهز بعد عند الإقلاع): لا يحجب المحاولة التالية دقيقتين
+    if (!groups || !animeGroups) movieUpdatesAskedAt = 0;
     const real = (g) => Number.isFinite(g.at) && g.at > 0;
     if (groups) { // Outage: preserve last verified events rather than showing false updates.
       unifiedData.movieUpdates = groups

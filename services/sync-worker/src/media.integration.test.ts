@@ -87,11 +87,14 @@ describe('profile stats and top 5', () => {
     expect(body.followedWorks).toBe(2);
   });
 
-  it("a friend's top 5 is visible, their favorites are not", async () => {
+  it("a friend's top 5 is visible while favorites are forbidden when shareFavorites is disabled", async () => {
     const { env, db } = testEnv();
     db.prepare(
       'INSERT INTO collections (user_id, kind, series_ref, member, position, updated_at, rev) VALUES (?, ?, ?, 1, 0, 1, 1)',
     ).run(FRIEND, 'top', 'ext:top-one');
+    db.prepare(
+      `INSERT OR REPLACE INTO settings (user_id, data, field_revs, rev) VALUES (?, ?, '{}', 1)`,
+    ).run(FRIEND, JSON.stringify({ shareFavorites: false }));
     const top = await call(env, `/v1/collections?kind=top&user=${FRIEND}`);
     expect(top.status).toBe(200);
     const body = (await top.json()) as { content: Array<{ seriesRef: string }> };

@@ -165,6 +165,12 @@ export class TogetherRoom {
 
   async alarm(): Promise<void> {
     if (!this.core) return;
+    if (this.core.dirty) await this.flush();
+    for (const [, ws] of [...this.sockets.entries()]) {
+      const a = ws.deserializeAttachment() as Attachment | null;
+      if (a) await this.stillAllowed(ws, a);
+    }
+    if (!this.core) return;
     const { out, expired } = this.core.tick(Date.now());
     if (expired) {
       this.core = null;
@@ -179,14 +185,14 @@ export class TogetherRoom {
     if (!this.db || !a.deviceId) return true;
     const now = Date.now();
     if (now - (this.checkedAt.get(a.conn) ?? a.joinedAt) < REVALIDATE_MS) return true;
-    this.checkedAt.set(a.conn, now);
     const gate = await this.db.prepare(
       `SELECT a.lifecycle, a.suspended_at, t.revoked_at, t.device_id AS trusted
          FROM accounts a LEFT JOIN trusted_devices t ON t.device_id = ? AND t.user_id = a.user_id
         WHERE a.user_id = ?`,
     ).bind(a.deviceId, a.userId).first<{ lifecycle: string; suspended_at: number | null; revoked_at: number | null; trusted: string | null }>()
       .catch(() => undefined);
-    if (gate === undefined) return true; // تعذّر الفحص الآن: لا يُطرد أحد بسبب عطل مؤقت، ويُعاد بعد المهلة
+    if (gate === undefined) return true; // تعذّر الفحص الآن: لا يُطرد أحد بسبب عطل مؤقت، ويُعاد في الطلب التالي
+    this.checkedAt.set(a.conn, now);
     const allowed = Boolean(gate && gate.lifecycle === 'ACTIVE' && gate.suspended_at == null && gate.trusted != null && gate.revoked_at == null);
     if (allowed) return true;
     this.checkedAt.delete(a.conn);
@@ -314,7 +320,7 @@ export async function togetherRoute(path: string, request: Request, env: Env, no
 
   if (path === '/v1/together/rooms' && request.method === 'POST') {
     const input = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    const { results } = await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'ACTIVE'").all<{ user_id: string }>();
+    const { results } = await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'ACTIVE' AND suspended_at IS NULL").all<{ user_id: string }>();
     const allowed = parseInvitees(input?.['invite'], results.map((r) => r.user_id), claims.userId);
     if (!allowed) return json({ error: 'invite_required' }, 400);
     for (let attempt = 0; attempt < 4; attempt++) {

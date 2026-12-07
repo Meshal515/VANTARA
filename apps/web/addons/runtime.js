@@ -556,7 +556,7 @@ export function createAddonRuntime({
     },
     async enrichAnimeIdentity(identity, options) {
       await ready;
-      const eligible = registry.list().some(m => !m.bundled && m.enabled && m.protocol === "stremio" && ["streams", "subtitles"].some(cap => capabilitiesFor(m).includes(cap) && ["series", "movie"].some(type => matchesStremioResource(m, cap === "streams" ? "stream" : cap, type, type === "movie" ? "kitsu:1" : "kitsu:1:1"))) && !(m.configuration?.required && !m.configuration.configured));
+      const eligible = registry.list().some(m => !m.bundled && m.enabled && m.protocol === "stremio" && ["streams", "subtitles"].some(cap => capabilitiesFor(m).includes(cap) && ["series", "movie", "anime"].some(type => matchesStremioResource(m, cap === "streams" ? "stream" : cap, type, type === "movie" ? "kitsu:1" : "kitsu:1:1"))) && !(m.configuration?.required && !m.configuration.configured));
       return eligible ? animeIdentity.enrich(identity, options) : identity;
     },
   };

@@ -549,32 +549,44 @@ export function createProfile(ctx) {
           ...mangaMarks.map((r) => String(r.chapter_key)),
           ...reads.filter((r) => !isAnimeRef(r)).map((r) => String(r.chapter_key)),
         ]).size;
+        const totalReads = reads.reduce((acc, r) => acc + Math.max(1, Number(r.read_count ?? 1)), 0) || mangaChapters;
         const watchedEpisodes = animeMarks.length;
         const watchedAnime = new Set(animeMarks.map((r) => String(r.series_ref))).size;
         const lists = sync.rows('collections', (r) => r.user_id === userId && Number(r.member) === 1);
-        const allFollowed = new Set(lists.map((r) => String(r.series_ref)));
+        const libRows = sync.rows('library', (r) => r.user_id === userId && !r.removed);
+        const allFollowed = new Set([...lists.map((r) => String(r.series_ref)), ...libRows.map((r) => String(r.series_ref))]);
         const followedAnime = [...allFollowed].filter((k) => k.startsWith('anime:')).length;
         const followedCinema = [...allFollowed].filter((k) => k.startsWith('cinema:') || k.startsWith('movie:') || k.startsWith('tv:')).length;
         const followedWorks = Math.max(0, allFollowed.size - followedAnime - followedCinema);
         const usage = sync.rows('usage_daily', (r) => r.user_id === userId);
+        const secUsage = sync.rows('usage_sections', (r) => r.user_id === userId);
         const today = new Date().toISOString().slice(0, 10);
         const weekStart = new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10);
-        let todayMs = 0, weekMs = 0, totalMs = 0;
-        for (const u of usage) {
-          const ms = Math.max(0, Number(u.active_ms ?? 0));
-          totalMs += ms;
-          if (u.day === today) todayMs += ms;
-          if (u.day >= weekStart && u.day <= today) weekMs += ms;
-        }
+        const bucket = (rows) => {
+          let tMs = 0, wMs = 0, aMs = 0;
+          for (const u of rows) {
+            const ms = Math.max(0, Number(u.active_ms ?? 0));
+            aMs += ms;
+            if (u.day === today) tMs += ms;
+            if (u.day >= weekStart && u.day <= today) wMs += ms;
+          }
+          return { todayMs: tMs, weekMs: wMs, monthMs: aMs, yearMs: aMs, totalMs: aMs };
+        };
+        const allTime = bucket(usage);
+        const mangaTime = bucket(secUsage.filter((u) => u.section === 'manga'));
+        const animeTime = bucket(secUsage.filter((u) => u.section === 'anime'));
+        const cinemaTime = bucket(secUsage.filter((u) => u.section === 'cinema'));
         return {
           userId,
           chapters: mangaChapters,
+          uniqueChapters: mangaChapters,
+          totalReads,
           rereads: reads.filter((r) => Number(r.read_count ?? 0) > 1).length,
           followedWorks,
           anime: { followed: followedAnime, watchedEpisodes, watchedAnime },
           cinema: { followed: followedCinema },
-          usage: { todayMs, weekMs, totalMs },
-          time: { all: { todayMs, weekMs, monthMs: totalMs, yearMs: totalMs, totalMs } },
+          usage: { todayMs: allTime.todayMs, weekMs: allTime.weekMs, totalMs: allTime.totalMs },
+          time: { all: allTime, manga: mangaTime, anime: animeTime, cinema: cinemaTime },
           offline: true,
         };
       } catch {

@@ -34,16 +34,16 @@
 .v35 .uv-hero::after{content:"";position:absolute;inset:0 0 -1px;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.03),rgba(0,0,0,.01) 40%,rgba(0,0,0,.18) 62%,var(--bg,#09080c))}
 .v35 .uv-reel{position:relative;height:300px;touch-action:pan-y;user-select:none}
 .v35 .uv-rc{position:absolute;top:0;left:50%;width:200px;height:300px;margin-left:-100px;border-radius:var(--uv-r);overflow:hidden;opacity:0;visibility:hidden;
-  transform:scale(.94);box-shadow:0 30px 60px -18px rgba(0,0,0,.75);transition:transform .6s cubic-bezier(.22,.8,.2,1),opacity .45s ease,visibility 0s .6s}
-.v35 .uv-rc.on{opacity:1;visibility:visible;transform:none;transition:transform .6s cubic-bezier(.22,.8,.2,1),opacity .5s ease .08s,visibility 0s}
+  transform:scale(.94);box-shadow:0 30px 60px -18px rgba(0,0,0,.75);transition:transform .6s cubic-bezier(0.16, 1, 0.3, 1),opacity 420ms ease,visibility 0s .6s}
+.v35 .uv-rc.on{opacity:1;visibility:visible;transform:none;transition:transform .6s cubic-bezier(0.16, 1, 0.3, 1),opacity .5s ease .08s,visibility 0s}
 .v35 .uv-rc.out{visibility:visible;opacity:0;transform:translateX(calc(var(--dir,1) * -70px)) scale(.92)}
 .v35 .uv-rc.from{transition:none;opacity:0;visibility:visible;transform:translateX(calc(var(--dir,1) * 70px)) scale(.94)}
 .v35 .uv-rcimg{width:100%;height:100%;object-fit:cover;pointer-events:none}
 .v35 .uv-rc-sk{position:absolute;top:0;left:50%;margin-left:-100px;border-radius:var(--uv-r)}
 .v35 .uv-hinfo{position:relative;height:186px;margin-top:24px}
 .v35 .uv-hi{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 var(--uv-g);opacity:0;visibility:hidden;transform:translateY(8px);
-  transition:opacity .35s ease,transform .45s cubic-bezier(.22,.8,.2,1),visibility 0s .45s}
-.v35 .uv-hi.on{opacity:1;visibility:visible;transform:none;transition:opacity .45s ease .15s,transform .55s cubic-bezier(.22,.8,.2,1) .15s,visibility 0s}
+  transition:opacity 360ms ease,transform 420ms cubic-bezier(0.16, 1, 0.3, 1),visibility 0s 420ms}
+.v35 .uv-hi.on{opacity:1;visibility:visible;transform:none;transition:opacity 420ms ease 120ms,transform .55s cubic-bezier(0.16, 1, 0.3, 1) 120ms,visibility 0s}
 .v35 .uv-hmeta{display:flex;align-items:center;height:18px;font-size:12.5px;font-weight:500;color:var(--text-2,#bab6c6)}
 .v35 .uv-hmeta i{width:3px;height:3px;border-radius:50%;background:var(--uv-t2);margin-inline:10px}
 .v35 .uv-hmark{height:72px;margin-top:12px;display:flex;align-items:center;justify-content:center;width:100%}
@@ -54,15 +54,16 @@
 .v35 .uv-btn-sk{border-radius:24px;margin-top:20px}
 .v35 .uv-hidx{display:flex;justify-content:center;height:24px;margin-top:4px}
 .v35 .uv-hidx button{width:26px;height:24px;display:grid;place-items:center}
-.v35 .uv-hidx i{width:14px;height:2px;border-radius:1px;background:var(--text-4,#57536a);transition:width .3s,background .3s}
+.v35 .uv-hidx i{width:14px;height:2px;border-radius:1px;background:var(--text-4,#57536a);transition:width 240ms,background 240ms}
 .v35 .uv-hidx .on i{width:22px;background:var(--text-1,#f2f1f5)}
 
 /* الفلتر: نص فقط */
 /* الفلتر يمرّ مع الصفحة: لا يلحق القارئ فوق المحتوى (قرار المالك) */
-.v35 .uv-tabs{position:static;display:flex;gap:26px;padding:0 var(--uv-g);height:50px;background:var(--bg,#09080c);box-shadow:0 1px 0 var(--uv-hair);margin-top:4px}
-.v35 .uv-tabs button{position:relative;font-size:15px;font-weight:700;color:var(--uv-t2)}
-.v35 .uv-tabs button.on{color:var(--text-1,#f2f1f5)}
-.v35 .uv-tabs button.on::after{content:"";position:absolute;inset-inline:0;bottom:-1px;height:2px;background:var(--text-1,#f2f1f5)}
+.v35 .uv-tabs,.uv-page .uv-tabs{position:static;display:flex;gap:26px;padding:0 var(--uv-g,20px);height:50px;max-width:100%;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;background:var(--bg,#09080c);box-shadow:0 1px 0 var(--uv-hair);margin-top:4px}
+.v35 .uv-tabs::-webkit-scrollbar,.uv-page .uv-tabs::-webkit-scrollbar{display:none}
+.v35 .uv-tabs button,.uv-page .uv-tabs button{position:relative;flex:none;white-space:nowrap;font-size:15px;font-weight:700;color:var(--uv-t2)}
+.v35 .uv-tabs button.on,.uv-page .uv-tabs button.on{color:var(--text-1,#f2f1f5)}
+.v35 .uv-tabs button.on::after,.uv-page .uv-tabs button.on::after{content:"";position:absolute;inset-inline:0;bottom:-1px;height:2px;background:var(--text-1,#f2f1f5)}
 
 /* الأقسام */
 .v35 .uv-sec{margin-top:40px}
@@ -102,10 +103,10 @@
 .v35 .uv-art-sk{border-radius:var(--uv-r)}
 .v35 .uv-l1{margin-top:12px}.v35 .uv-l2{margin-top:8px}
 .v35 .uv-hi .uv-sk+.uv-hmark{margin-top:12px}
-@media (prefers-reduced-motion:reduce){.v35 .uv-sk{animation:none}.v35 .uv-rc,.v35 .uv-hi{transition:opacity .2s!important;transform:none!important}}
+@media (prefers-reduced-motion:reduce){.v35 .uv-sk{animation:none}.v35 .uv-rc,.v35 .uv-hi{transition:opacity 200ms!important;transform:none!important}}
 
 /* الصفحات الفرعية: فوق الشاشة، بلا الشريط العلوي */
-.v35-page-host .uv-page,.uv-page{position:fixed;inset:0;z-index:80;overflow-y:auto;background:var(--bg,#09080c);color:var(--text-1,#f2f1f5);font-family:inherit;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 32px)}
+.v35-page-host .uv-page,.uv-page{position:fixed;inset:0;z-index:80;overflow-y:auto;overflow-x:hidden;background:var(--bg,#09080c);color:var(--text-1,#f2f1f5);font-family:inherit;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 32px)}
 /* .in علامة فتح فقط: الدخول والخروج من page-motion.js (layerIn/layerOut) بعقد الحركة الواحد */
 .uv-page button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .uv-ptop{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;height:calc(env(safe-area-inset-top,0px) + 60px);padding:env(safe-area-inset-top,0px) 8px 0;background:var(--bg,#09080c)}
@@ -151,7 +152,7 @@
 /* بطاقات ناعمة: زوايا أوسع، وحافة ضوء خفيفة، وضغطة لينة */
 .v35 .uv-art,.uv-page .uv-art{border-radius:14px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 .v35 .uv-art::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);pointer-events:none}
-.v35 .uv-po{transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.v35 .uv-po{transition:transform 200ms cubic-bezier(0.16, 1, 0.3, 1)}
 .v35 .uv-po:active{transform:scale(.97)}
 .v35 .uv-rc{border-radius:16px}
 .uv-page .uv-grid .uv-art{border-radius:14px}
@@ -164,16 +165,16 @@
 .v35 .uv-air-sub{font-size:12px;color:var(--uv-t2)}
 .v35 .uv-air-days{display:flex;gap:22px;padding:0 var(--uv-g);margin:-2px 0 14px;overflow-x:auto;scrollbar-width:none;min-height:34px}
 .v35 .uv-air-days::-webkit-scrollbar{display:none}
-.v35 .uv-air-days button{position:relative;flex:none;padding:6px 0!important;font-size:15px;font-weight:700;color:var(--uv-t2);transition:color .2s ease}
-.v35 .uv-air-days button::after{content:"";position:absolute;inset-inline:0;bottom:0;height:2px;background:var(--accent);transform:scaleX(0);transition:transform .25s ease}
+.v35 .uv-air-days button{position:relative;flex:none;padding:6px 0!important;font-size:15px;font-weight:700;color:var(--uv-t2);transition:color 200ms ease}
+.v35 .uv-air-days button::after{content:"";position:absolute;inset-inline:0;bottom:0;height:2px;background:var(--accent);transform:scaleX(0);transition:transform 240ms ease}
 .v35 .uv-air-days button.on{color:var(--text-1,#f2f1f5)}
 .v35 .uv-air-days button.on::after{transform:scaleX(1)}
 .v35 .uv-air-strip{gap:14px}
 .v35 .uv-slot{--art:var(--uv-sk);width:min(74vw,290px);display:grid;gap:4px;align-content:start}
 .v35 .uv-slot-art{position:relative;display:block;aspect-ratio:16/9;margin-bottom:6px;border-radius:12px;overflow:hidden;
-  background:color-mix(in srgb,var(--art) 30%,var(--uv-sk));transition:transform .18s ease}
+  background:color-mix(in srgb,var(--art) 30%,var(--uv-sk));transition:transform 200ms ease}
 .v35 .uv-slot:active .uv-slot-art{transform:scale(.97)}
-.v35 .uv-slot-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s ease}
+.v35 .uv-slot-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 240ms ease}
 .v35 .uv-slot-img.in{opacity:1}
 .v35 .uv-slot-line{display:flex;align-items:baseline;gap:8px;font-size:12.5px;color:var(--text-2,#bab6c6)}
 .v35 .uv-slot-time{font-size:17px;font-weight:850;color:var(--text-1,#f2f1f5);font-variant-numeric:tabular-nums}
@@ -212,7 +213,7 @@
 /* تصفّح: شبكة 2×2 بخطوط شعرية، بلا صناديق. كل باب بارتفاع ثابت 72px، وأغلفته المتراكبة تحت النص */
 .v35 .uv-browse{margin-top:28px}
 .v35 .uv-doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0 var(--uv-g);border-top:1px solid var(--uv-hair)}
-.v35 .uv-door{position:relative;display:flex;align-items:center;gap:12px;height:72px;min-width:0;border-bottom:1px solid var(--uv-hair)!important;transition:opacity .15s ease}
+.v35 .uv-door{position:relative;display:flex;align-items:center;gap:12px;height:72px;min-width:0;border-bottom:1px solid var(--uv-hair)!important;transition:opacity 120ms ease}
 .v35 .uv-door:nth-child(odd){padding-inline-end:12px!important;border-inline-end:1px solid var(--uv-hair)!important}
 .v35 .uv-door:nth-child(even){padding-inline-start:12px!important}
 .v35 .uv-door:active{opacity:.6}
@@ -232,7 +233,7 @@
 
 /* آخر المشاهدات: أربعة أغلفة بعرض ربع السطر (أصغر من ملصقات الصفوف 120px)، العنوان سطرًا والتقدّم تحته */
 .v35 .uv-rv-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:0 var(--uv-g)}
-.v35 .uv-rv{display:grid;align-content:start;min-width:0;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.v35 .uv-rv{display:grid;align-content:start;min-width:0;transition:transform 200ms cubic-bezier(0.16, 1, 0.3, 1)}
 .v35 .uv-rv.pressing{transform:scale(.96)}
 .v35 .uv-rv-art{display:block;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:var(--uv-sk);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 .v35 .uv-rv-art .uv-img{width:100%;height:100%;object-fit:cover;display:block}

@@ -40,7 +40,13 @@ export async function notifyOwner(env: Env, request: Request, now: number): Prom
   if (!token) return null;
   const hash = await tokenHash(env, token);
   const row = await env.DB.prepare(
-    `SELECT d.user_id FROM notify_devices d JOIN accounts a ON a.user_id = d.user_id AND a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL WHERE d.token_hash = ?`,
+    `SELECT d.user_id FROM notify_devices d
+       JOIN accounts a ON a.user_id = d.user_id AND a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL
+      WHERE d.token_hash = ?
+        AND (d.device_id IS NULL OR EXISTS (
+          SELECT 1 FROM trusted_devices td
+           WHERE td.user_id = d.user_id AND td.device_id = d.device_id AND td.revoked_at IS NULL
+        ))`,
   ).bind(hash).first<{ user_id: string }>();
   if (!row) return null;
   await env.DB.prepare('UPDATE notify_devices SET last_used_at = ? WHERE token_hash = ?').bind(now, hash).run();
@@ -48,11 +54,13 @@ export async function notifyOwner(env: Env, request: Request, now: number): Prom
 }
 
 /** بالجلسة: رمز جديد. الأقدم يسقط فوق السقف (جهاز قديم لم يخرج). */
-export async function registerNotifyDevice(env: Env, userId: string, now: number): Promise<Response> {
+export async function registerNotifyDevice(env: Env, userId: string, now: number, deviceId: string | null = null): Promise<Response> {
   const token = newToken();
   const hash = await tokenHash(env, token);
+  const cleanDevice = typeof deviceId === 'string' && deviceId.trim().length >= 8 ? deviceId.trim() : null;
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO notify_devices (token_hash, user_id, created_at, last_used_at) VALUES (?, ?, ?, NULL)').bind(hash, userId, now),
+    env.DB.prepare('INSERT INTO notify_devices (token_hash, user_id, device_id, created_at, last_used_at) VALUES (?, ?, ?, ?, NULL)')
+      .bind(hash, userId, cleanDevice, now),
     env.DB.prepare(
       `DELETE FROM notify_devices WHERE user_id = ? AND token_hash NOT IN (
          SELECT token_hash FROM notify_devices WHERE user_id = ? ORDER BY created_at DESC LIMIT ${MAX_DEVICES_PER_USER})`,

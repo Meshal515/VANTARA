@@ -449,6 +449,7 @@ export function createSilk(canvas, initialPalette = null) {
       gl.deleteProgram(program);
       gl.deleteShader(vs);
       gl.deleteShader(fs);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };
 }

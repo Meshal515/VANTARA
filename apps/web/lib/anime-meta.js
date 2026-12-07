@@ -213,25 +213,64 @@ export function parseDetail(data) {
   };
 }
 
-async function request(query, variables, { signal, fetchImpl = null, timeoutMs = 12_000, priority = 'background' } = {}) {
+const DEFAULT_SEARCH_BUDGET_MS = 10_000;
+
+function raceWithControl(work, { signal = null, timeoutMs = DEFAULT_SEARCH_BUDGET_MS, deadline = null } = {}) {
+  const abortError = () => signal?.reason ?? new DOMException('Aborted', 'AbortError');
+  if (signal?.aborted) return Promise.reject(abortError());
+  const remaining = deadline != null ? deadline - Date.now() : timeoutMs;
+  if (remaining <= 0) return Promise.reject(new DOMException('Timeout', 'TimeoutError'));
+
+  const ctrl = new AbortController();
+  let timer = null;
+  let onAbort = null;
+  const control = new Promise((_, reject) => {
+    onAbort = () => {
+      ctrl.abort(abortError());
+      reject(abortError());
+    };
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+    timer = setTimeout(() => {
+      const err = new DOMException('Timeout', 'TimeoutError');
+      ctrl.abort(err);
+      reject(err);
+    }, remaining);
+  });
+  // Prevent unhandled rejection if work settles first
+  control.catch(() => {});
+
+  const cleanup = () => {
+    clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener?.('abort', onAbort);
+  };
+
+  let started;
+  try {
+    started = Promise.resolve(work(ctrl.signal, control));
+  } catch (err) {
+    cleanup();
+    return Promise.reject(err);
+  }
+  return Promise.race([started, control]).finally(cleanup);
+}
+
+async function request(query, variables, { signal = null, fetchImpl = null, timeoutMs = DEFAULT_SEARCH_BUDGET_MS, deadline = null, priority = 'background' } = {}) {
   // كل طلب AniList يمر من البوابة المشتركة (lib/anilist.js): الحد واحد للتطبيق كله
   const send = fetchImpl ?? ((url, init) => anilistFetch(url, init, { priority }));
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  signal?.addEventListener('abort', () => ctrl.abort(), { once: true });
-  try {
-    const res = await send(ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ query, variables }),
-      signal: ctrl.signal,
-    });
-    const body = await res.json().catch(() => null);
+  return raceWithControl(async (reqSignal, control) => {
+    const res = await Promise.race([
+      send(ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query, variables }),
+        signal: reqSignal,
+      }),
+      control,
+    ]);
+    const body = await Promise.race([res.json().catch(() => null), control]);
     if (!res.ok || !body?.data) throw new Error(body?.errors?.[0]?.message || `anilist_${res.status}`);
     return body.data;
-  } finally {
-    clearTimeout(timer);
-  }
+  }, { signal, timeoutMs, deadline });
 }
 
 export async function fetchAnimeHome(opts = {}) {
@@ -242,9 +281,46 @@ export async function fetchAnimeHome(opts = {}) {
   return { ...parseHome(data), seasonName: `${SEASON_AR[season]} ${year}`, fetchedAt: now };
 }
 
+const DETAIL_CACHES = new WeakMap();
+const FALLBACK_DETAIL_CACHE = new Map();
+const DETAIL_TTL_MS = 10 * 60_000;
+const DETAIL_CACHE_MAX = 120;
+function detailCacheFor(opts) {
+  const fn = opts?.fetchImpl ?? globalThis.fetch;
+  if (typeof fn !== 'function') return FALLBACK_DETAIL_CACHE;
+  let map = DETAIL_CACHES.get(fn);
+  if (!map) {
+    map = new Map();
+    DETAIL_CACHES.set(fn, map);
+  }
+  return map;
+}
+export function _clearAnimeDetailCache() {
+  FALLBACK_DETAIL_CACHE.clear();
+  if (typeof globalThis.fetch === 'function') {
+    DETAIL_CACHES.delete(globalThis.fetch);
+    MAL_EP_CACHES.delete(globalThis.fetch);
+  }
+  MAL_EP_CACHE.clear();
+}
+
 export async function fetchAnimeDetail(id, opts = {}) {
-  // فتح عمل: ضغطة المستخدم تتقدم طلبات الخلفية
-  return parseDetail(await request(DETAIL_QUERY, { id: Number(id) }, { priority: 'user', ...opts }));
+  const key = Number(id);
+  const now = opts.now ?? Date.now();
+  const cache = detailCacheFor(opts);
+  const cached = !opts.force ? cache.get(key) : null;
+  if (cached && now - cached.at >= 0 && now - cached.at < DETAIL_TTL_MS) {
+    cache.delete(key);
+    cache.set(key, cached);
+    return cached.data;
+  }
+  // فتح عمل: ضغطة المستخدم تتقدم طلبات الخلفية؛ الفشل لا يُخزَّن أبدًا في الكاش
+  const data = parseDetail(await request(DETAIL_QUERY, { id: key }, { priority: 'user', ...opts }));
+  if (data) {
+    cache.set(key, { at: now, data });
+    if (cache.size > DETAIL_CACHE_MAX) cache.delete(cache.keys().next().value);
+  }
+  return data;
 }
 
 // ── البحث المتسامح (بلاغ المالك: «one p» بلا نتائج) ──
@@ -296,10 +372,13 @@ export function rankLoose(query, items) {
   });
   return out.sort((a, b) => b.score - a.score || a.i - b.i).map((x) => x.it);
 }
-async function looseFallback(query, probe) {
+const MIN_PROBE_BUDGET_MS = 50;
+async function looseFallback(query, probe, { signal = null, deadline = null } = {}) {
   const found = [];
   for (const p of looseProbes(query)) {
+    if (signal?.aborted || (deadline != null && deadline - Date.now() < MIN_PROBE_BUDGET_MS)) break;
     found.push(...await probe(p).catch(() => []));
+    if (signal?.aborted || (deadline != null && Date.now() >= deadline)) break;
     const ranked = rankLoose(query, found);
     if (ranked.length && nameScore(query, ranked[0].title) >= 0.9) return ranked;
   }
@@ -307,11 +386,19 @@ async function looseFallback(query, probe) {
 }
 
 export async function searchAnime({ search, genre, page = 1 } = {}, opts = {}) {
-  const data = await request(SEARCH_QUERY, { search: search || undefined, genre: genre || undefined, page }, { priority: 'user', ...opts });
+  const deadline = opts.deadline ?? (Date.now() + (opts.timeoutMs ?? DEFAULT_SEARCH_BUDGET_MS));
+  const reqOpts = { priority: 'user', ...opts, deadline };
+  const data = await request(SEARCH_QUERY, { search: search || undefined, genre: genre || undefined, page }, reqOpts);
   const items = list(data?.Page);
   const q = String(search ?? '').trim();
-  if (items.length || page !== 1 || !q) return { items, hasNext: Boolean(data?.Page?.pageInfo?.hasNextPage) };
-  const loose = await looseFallback(q, async (p) => list((await request(SEARCH_QUERY, { search: p, genre: genre || undefined, page: 1 }, { priority: 'user', ...opts }))?.Page));
+  if (items.length || page !== 1 || !q || opts.signal?.aborted || (deadline != null && Date.now() >= deadline)) {
+    return { items, hasNext: Boolean(data?.Page?.pageInfo?.hasNextPage) };
+  }
+  const loose = await looseFallback(
+    q,
+    async (p) => list((await request(SEARCH_QUERY, { search: p, genre: genre || undefined, page: 1 }, reqOpts))?.Page),
+    { signal: opts.signal, deadline },
+  );
   return { items: loose, hasNext: false };
 }
 
@@ -380,12 +467,20 @@ export function discoverVariables({ search = '', page = 1, perPage = 30, minPop 
 export async function discoverAnime(filters = {}, opts = {}) {
   // ما لم يُختر يُحذف من المتغيّرات تمامًا: null الصريح يربك AniList في بعض الحقول
   const vars = Object.fromEntries(Object.entries(discoverVariables(filters)).filter(([, v]) => v != null));
-  const data = await request(DISCOVER_QUERY, vars, opts);
+  const deadline = opts.deadline ?? (Date.now() + (opts.timeoutMs ?? DEFAULT_SEARCH_BUDGET_MS));
+  const reqOpts = { priority: 'user', ...opts, deadline };
+  const data = await request(DISCOVER_QUERY, vars, reqOpts);
   const items = list(data?.Page);
   const q = String(filters.search ?? '').trim();
-  if (items.length || (vars.page ?? 1) !== 1 || !q) return { items, hasNext: Boolean(data?.Page?.pageInfo?.hasNextPage) };
-  // البحث المتسامح نفسه مع الفلاتر كما هي (الترتيب بالشهرة داخل المجسّة)
-  const loose = await looseFallback(q, async (p) => list((await request(DISCOVER_QUERY, { ...vars, search: p, page: 1, sort: ['POPULARITY_DESC'] }, opts))?.Page));
+  if (items.length || (vars.page ?? 1) !== 1 || !q || opts.signal?.aborted || (deadline != null && Date.now() >= deadline)) {
+    return { items, hasNext: Boolean(data?.Page?.pageInfo?.hasNextPage) };
+  }
+  // البحث المتسامح نفسه مع الفلاتر كما هي ضمن نفس الميزانية الزمنية الإجمالية (10 ثوانٍ مبدئيًا)
+  const loose = await looseFallback(
+    q,
+    async (p) => list((await request(DISCOVER_QUERY, { ...vars, search: p, page: 1, sort: ['POPULARITY_DESC'] }, reqOpts))?.Page),
+    { signal: opts.signal, deadline },
+  );
   return { items: loose, hasNext: false };
 }
 
@@ -405,16 +500,29 @@ export function relativeAr(ts, now = Date.now()) {
 
 const JIKAN = 'https://api.jikan.moe/v4';
 
-async function jikan(path, { fetchImpl = globalThis.fetch, timeoutMs = 10_000 } = {}) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetchImpl(`${JIKAN}${path}`, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error(`jikan_${res.status}`);
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
+const MAL_EP_CACHE = new Map();
+const MAL_EP_CACHES = new WeakMap();
+const MAL_EP_TTL_MS = 30 * 60_000;
+function malEpCacheFor(opts) {
+  const fn = opts?.fetchImpl ?? globalThis.fetch;
+  if (typeof fn !== 'function') return MAL_EP_CACHE;
+  let map = MAL_EP_CACHES.get(fn);
+  if (!map) {
+    map = new Map();
+    MAL_EP_CACHES.set(fn, map);
   }
+  return map;
+}
+
+async function jikan(path, { fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_SEARCH_BUDGET_MS, deadline = null, signal = null } = {}) {
+  return raceWithControl(async (reqSignal, control) => {
+    const res = await Promise.race([
+      fetchImpl(`${JIKAN}${path}`, { signal: reqSignal, headers: { Accept: 'application/json' } }),
+      control,
+    ]);
+    if (!res.ok) throw new Error(`jikan_${res.status}`);
+    return await Promise.race([res.json(), control]);
+  }, { signal, timeoutMs, deadline });
 }
 
 /** تقييم MAL وعدد المقيّمين وترتيبه — من Jikan (واجهة MAL العامة). */
@@ -425,12 +533,22 @@ export async function fetchMalScore(idMal, opts) {
 }
 
 /** عناوين الحلقات من MAL: {رقم: عنوان}، صفحة بمئة حلقة. */
-export async function fetchMalEpisodes(idMal, page = 1, opts) {
+export async function fetchMalEpisodes(idMal, page = 1, opts = {}) {
   if (!idMal) return { titles: {}, hasNext: false };
+  const key = `${idMal}:${page}`;
+  const now = opts.now ?? Date.now();
+  const cache = malEpCacheFor(opts);
+  const cached = cache.get(key);
+  if (cached && now - cached.at >= 0 && now - cached.at < MAL_EP_TTL_MS) return cached.result;
   const body = await jikan(`/anime/${idMal}/episodes?page=${page}`, opts);
   const titles = {};
   for (const e of body?.data ?? []) if (e.mal_id && (e.title || e.title_romanji)) titles[e.mal_id] = e.title || e.title_romanji;
-  return { titles, hasNext: Boolean(body?.pagination?.has_next_page) };
+  const result = { titles, hasNext: Boolean(body?.pagination?.has_next_page) };
+  if (Object.keys(titles).length) {
+    cache.set(key, { at: now, result });
+    if (cache.size > 200) cache.delete(cache.keys().next().value);
+  }
+  return result;
 }
 
 /** 72400 ⇒ «72K»، و1200000 ⇒ «1.2M». */
@@ -446,8 +564,9 @@ export function compactCount(n) {
  * عبر «الجزء السابق» ثم «الجزء التالي» حتى `max` موسمًا (عمل له 24 موسمًا يظهر كاملًا). الأفلام والأغاني خارجها.
  * يُرجع [{id, label: «الموسم N», title, episodes, current}] بترتيب العرض.
  */
-export async function fetchSeasonChain(id, { max = 30, detail = fetchAnimeDetail } = {}) {
-  const start = await detail(id).catch(() => null);
+export async function fetchSeasonChain(id, { max = 30, detail = fetchAnimeDetail, signal = null, deadline = Date.now() + 15_000 } = {}) {
+  if (signal?.aborted || (deadline != null && Date.now() >= deadline)) return [];
+  const start = await detail(id, { signal, deadline }).catch(() => null);
   if (!start) return [];
   // مسلسلات فقط (نفس قاعدة مشغّل الجوال): لا أفلام ولا OVA ولا أغانٍ داخل قائمة المواسم
   const isSeason = (r) => r && (r.format == null || ['TV', 'TV_SHORT', 'ONA'].includes(r.format));
@@ -456,10 +575,11 @@ export async function fetchSeasonChain(id, { max = 30, detail = fetchAnimeDetail
     const out = [];
     let cur = start;
     for (let i = 0; i < max && cur; i++) {
+      if (signal?.aborted || (deadline != null && Date.now() >= deadline)) break;
       const next = (cur.relations ?? []).find((r) => r.relation === relation && isSeason(r) && !seen.has(r.id));
       if (!next) break;
       seen.add(next.id);
-      cur = await detail(next.id).catch(() => null);
+      cur = await detail(next.id, { signal, deadline }).catch(() => null);
       out.push(cur ? { ...next, ...cur } : next);
     }
     return out;

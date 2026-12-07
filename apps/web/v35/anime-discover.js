@@ -27,7 +27,7 @@ export function collectionSpec({ kind, genre = null, title = null, now = new Dat
   const { season, year } = seasonOf(now);
   switch (kind) {
     case 'trending':
-      return { kind, title: title ?? 'الرائج الآن', sub: 'ما يشاهده الناس هذا الأسبوع', filters: { sort: 'trending' } };
+      return { kind, title: title ?? 'الرائج الآن', sub: null, filters: { sort: 'trending' } };
     case 'season':
       return { kind, title: title ?? 'Top 10', sub: `الأشهر في موسم ${SEASON_AR[season]} ${year}`, filters: { season, year, sort: 'popularity' } };
     case 'popular':
@@ -294,6 +294,8 @@ export function createAnimeDiscover(deps) {
   function refresh() {
     const v = state.view;
     if (!v) return;
+    state.controller?.abort();
+    state.controller = null;
     paintChips();
     const idle = !state.query && !activeFilterCount(state.filters) && !state.filters.sort;
     v.idle.hidden = !idle;
@@ -301,6 +303,7 @@ export function createAnimeDiscover(deps) {
     state.token++;
     if (idle) {
       v.grid.replaceChildren();
+      v.more.replaceChildren();
       paintRecent();
       return;
     }
@@ -308,6 +311,7 @@ export function createAnimeDiscover(deps) {
     state.hasNext = true;
     state.loading = false;
     v.count.textContent = '';
+    v.more.replaceChildren();
     v.grid.replaceChildren(...Array.from({ length: 9 }, () => el('div', 'an-skel an-skel-poster')));
     void loadPage();
   }
@@ -316,10 +320,14 @@ export function createAnimeDiscover(deps) {
     const v = state.view;
     if (!v || v.results.hidden || state.loading || !state.hasNext) return;
     state.loading = true;
+    v.more.replaceChildren();
     const token = state.token;
     const page = state.page + 1;
+    const ctrl = new AbortController();
+    state.controller = ctrl;
+    let failed = false;
     try {
-      const { items, hasNext } = await discoverAnime({ ...state.filters, search: state.query, page });
+      const { items, hasNext } = await discoverAnime({ ...state.filters, search: state.query, page }, { signal: ctrl.signal, priority: 'user' });
       if (token !== state.token) return;
       state.page = page;
       state.hasNext = hasNext;
@@ -330,12 +338,25 @@ export function createAnimeDiscover(deps) {
       if (page === 1 && !items.length) v.grid.replaceChildren(el('p', 'an-note', state.query ? 'لا نتائج — جرّب اسمًا آخر أو بالإنجليزي، أو خفّف الفلاتر.' : 'لا أعمال بهذه الفلاتر — خفّف بعضها.'));
       v.count.textContent = page === 1 && items.length ? (state.query ? `نتائج «${state.query}»` : 'نتائج الفلاتر') : v.count.textContent;
     } catch (error) {
-      if (token === state.token && page === 1) v.grid.replaceChildren(el('p', 'an-note', anilistFailureText(error, 'البحث')));
+      failed = true;
+      if (token === state.token && error?.name !== 'AbortError') {
+        if (page === 1) {
+          const wrap = el('div', 'an-note');
+          wrap.append(el('p', null, anilistFailureText(error, 'البحث')), button('ad-link', 'أعد المحاولة', () => {
+            v.grid.replaceChildren(...Array.from({ length: 9 }, () => el('div', 'an-skel an-skel-poster')));
+            void loadPage();
+          }));
+          v.grid.replaceChildren(wrap);
+        } else {
+          v.more.replaceChildren(button('ad-link', 'تعذّر تحميل المزيد · أعد المحاولة', () => void loadPage()));
+        }
+      }
     } finally {
+      if (state.controller === ctrl) state.controller = null;
       if (token === state.token) state.loading = false;
     }
-    // آخر الشبكة ما زال ظاهرًا: الصفحة التالية فورًا
-    if (token === state.token && state.hasNext && nearBottom(v.more)) void loadPage();
+    // آخر الشبكة ما زال ظاهرًا: الصفحة التالية فورًا فقط إن لم يفشل الطلب (منع دوامة 429)
+    if (!failed && token === state.token && state.hasNext && nearBottom(v.more)) void loadPage();
   }
 
   /** الفلاتر المفعّلة سطرًا من شرائح تُزال بلمسة، ونقطة على زر القمع. */
@@ -493,9 +514,10 @@ export function createAnimeDiscover(deps) {
     while (shelf.size > SHELF_MAX) shelf.delete(shelf.keys().next().value);
   }
   function openCollection(input) {
+    state.collection?.controller?.abort();
     keepShelf(state.collection);
     const spec = collectionSpec(input, genreAr);
-    state.collection = { spec, format: '', sort: spec.filters.sort, page: 0, hasNext: true, loading: false, token: (state.collection?.token ?? 0) + 1 };
+    state.collection = { spec, format: '', sort: spec.filters.sort, page: 0, hasNext: true, loading: false, controller: null, token: (state.collection?.token ?? 0) + 1 };
     deps.showPage('animeCollection');
     window.scrollTo?.({ top: 0, behavior: 'instant' });
     paintCollection();
@@ -519,6 +541,8 @@ export function createAnimeDiscover(deps) {
       for (const [key, label] of items) {
         const b = button(`ac-tab${key === current ? ' active' : ''}`, label, () => {
           if (key === current) return;
+          c.controller?.abort();
+          c.controller = null;
           keepShelf(c);
           pick(key);
           c.page = 0;
@@ -558,11 +582,15 @@ export function createAnimeDiscover(deps) {
     const c = state.collection;
     if (!c?.grid?.isConnected || c.loading || !c.hasNext) return;
     c.loading = true;
+    c.more?.replaceChildren();
     const token = c.token;
     const page = c.page + 1;
+    const ctrl = new AbortController();
+    c.controller = ctrl;
+    let failed = false;
     try {
       const filters = { ...c.spec.filters, sort: c.sort, formats: c.format ? [c.format] : [] };
-      const { items, hasNext } = await discoverAnime({ ...filters, page });
+      const { items, hasNext } = await discoverAnime({ ...filters, page }, { signal: ctrl.signal, priority: 'user' });
       // ردّ تصنيف سابق بعد فتح غيره (#311 D-007): الكائن القديم لا يتغير رمزه، فيُقارن بالحالي أيضًا
       if (token !== c.token || state.collection !== c) return;
       c.page = page;
@@ -573,11 +601,24 @@ export function createAnimeDiscover(deps) {
       stripIn(cards.slice(0, 9));
       if (page === 1 && !items.length) c.grid.replaceChildren(el('p', 'an-note', 'لا أعمال هنا بعد.'));
     } catch (error) {
-      if (token === c.token && page === 1) c.grid.replaceChildren(el('p', 'an-note', anilistFailureText(error)));
+      failed = true;
+      if (token === c.token && state.collection === c && error?.name !== 'AbortError') {
+        if (page === 1) {
+          const wrap = el('div', 'an-note');
+          wrap.append(el('p', null, anilistFailureText(error)), button('ad-link', 'أعد المحاولة', () => {
+            c.grid.replaceChildren(...Array.from({ length: 9 }, () => el('div', 'an-skel an-skel-poster')));
+            void loadCollection();
+          }));
+          c.grid.replaceChildren(wrap);
+        } else {
+          c.more?.replaceChildren(button('ad-link', 'تعذّر تحميل المزيد · أعد المحاولة', () => void loadCollection()));
+        }
+      }
     } finally {
+      if (c.controller === ctrl) c.controller = null;
       if (token === c.token) c.loading = false;
     }
-    if (token === c.token && state.collection === c && c.hasNext && nearBottom(c.more)) void loadCollection();
+    if (!failed && token === c.token && state.collection === c && c.hasNext && nearBottom(c.more)) void loadCollection();
   }
 
   // ───────────── مشترك ─────────────

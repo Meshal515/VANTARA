@@ -12,7 +12,7 @@
 import engine from '../lib/extension-engine.js';
 import { saveWithRelief } from '../lib/storage-relief.js';
 import { onEntitlementChange } from '../lib/source-entitlement.js';
-import { MIRROR_FAMILIES, canonicalIndex, chapterNumberOf, countMainChapters, gather, mirrorFamily, mergeChapters, normalizeTitle, rankListing, sourcePackage, titleForms } from '../lib/catalog.js';
+import { MIRROR_FAMILIES, canonicalIndex, chapterNumberOf, countMainChapters, gather, mirrorFamily, mergeChapters, normalizeTitle, rankListing, slugName, sourcePackage, titleForms } from '../lib/catalog.js';
 import { aliasMap, canonicalRefOf, editionRef, editionWork, identityGraph, learnAliases, linkEdition, loadAliases, noteRefAliases, officialIdMap, setTwinAliases, splitSet, twinsAt, ambiguousNames } from '../lib/manga-alias-store.js';
 import { RANK, editionKey } from '../lib/work-identity.js';
 import { detailEvidence, detailNames, isPartName, listingEvidence, namesPointElsewhere, officialConflict, ownNames, pickEdition } from '../lib/work-evidence.js';
@@ -259,21 +259,87 @@ export function searchVariants(query) {
  * على كل أسماء العمل (عنوان كل نسخة وأسماؤها البديلة) بعد الطيّ نفسه: 4 مطابق تمامًا، 3 مطابق بلا مسافات،
  * 2 يبدأ به، 1 فيه كل كلماته، وإلا نسبة الكلمات المشتركة.
  */
+const SEARCH_STOPWORDS = new Set([
+  'the', 'a', 'an', 'of', 'in', 'on', 'at', 'to', 'for', 'and', 'or', 'my', 'your', 'our', 'his', 'her', 'its',
+  'no', 'wa', 'ga', 'ni', 'wo', 'de', 'to', 'mo', 'kara', 'made',
+  'من', 'في', 'على', 'عن', 'الى', 'إلى', 'مع', 'او', 'أو', 'و', 'ال',
+]);
+
+function boundedEditDistance(a, b, maxDist = 2) {
+  const al = a.length;
+  const bl = b.length;
+  if (Math.abs(al - bl) > maxDist) return maxDist + 1;
+  let prev = Array.from({ length: bl + 1 }, (_, j) => j);
+  for (let i = 1; i <= al; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= bl; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const val = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      cur[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    prev = cur;
+  }
+  return prev[bl];
+}
+
+function isNearWordMatch(qw, nw) {
+  if (qw.length < 5 || nw.length < 5 || qw[0] !== nw[0]) return false;
+  let prefix = 0;
+  const limit = Math.min(qw.length, nw.length);
+  while (prefix < limit && qw[prefix] === nw[prefix]) prefix++;
+  const dist = boundedEditDistance(qw, nw, 2);
+  if (dist <= 1 && qw.length >= 6) return true;
+  return prefix >= 4 && dist <= 2 && dist / Math.max(qw.length, nw.length) <= 0.35;
+}
+
 export function searchScore(work, query) {
   const q = normalizeTitle(query);
   if (!q) return 0;
-  const qWords = q.split(' ');
-  const names = new Set((work?.editions ?? []).flatMap((e) => [e?.manga?.title, ...(e?.manga?.altNames ?? [])]).concat(work?.title).map((t) => normalizeTitle(t)).filter(Boolean));
+  const qCompact = q.replace(/ /g, '');
+  const qWords = q.split(' ').filter(Boolean);
+  const meaningful = qWords.length > 1 ? qWords.filter((w) => w.length >= 2 && !SEARCH_STOPWORDS.has(w)) : qWords;
+  const coreWords = meaningful.length ? meaningful : qWords;
+  const names = new Set(
+    (work?.editions ?? [])
+      .flatMap((e) => [e?.manga?.title, ...(e?.manga?.altNames ?? []), slugName(e?.manga)])
+      .concat(work?.title)
+      .map((t) => normalizeTitle(t))
+      .filter(Boolean),
+  );
   let best = 0;
   for (const n of names) {
-    let s;
-    if (n === q) s = 4;
-    else if (n.replace(/ /g, '') === q.replace(/ /g, '')) s = 3;
-    else if (n.startsWith(q)) s = 2;
-    else {
-      const words = new Set(n.split(' '));
-      const shared = qWords.filter((w) => words.has(w)).length;
-      s = shared === qWords.length ? 1 : shared / (qWords.length + 1);
+    const nCompact = n.replace(/ /g, '');
+    const nWords = n.split(' ').filter(Boolean);
+    let s = 0;
+    if (n === q) {
+      s = 4;
+    } else if (nCompact === qCompact) {
+      s = 3;
+    } else if (n.startsWith(q)) {
+      s = 2;
+    } else if (q.length === 1) {
+      // Single-character progressive query ("L"): only match titles with a word starting with that letter
+      s = nWords.some((w) => w.startsWith(q)) ? 1 : 0;
+    } else if (qCompact.length >= 3 && nCompact.includes(qCompact)) {
+      s = 1.5;
+    } else {
+      // Multi-word progressive matching: exact or prefix match on meaningful words (never match stop-words alone)
+      const matched = coreWords.filter((qw) =>
+        nWords.some((nw) => nw === qw || (qw.length >= 2 && nw.startsWith(qw))),
+      ).length;
+      if (matched === coreWords.length) {
+        s = 1;
+      } else if (coreWords.length >= 2 && matched >= Math.ceil(coreWords.length * 0.6)) {
+        s = matched / (coreWords.length + 1);
+      } else {
+        const fuzzyMatched = coreWords.filter((qw) =>
+          nWords.some((nw) => nw === qw || (qw.length >= 2 && nw.startsWith(qw)) || isNearWordMatch(qw, nw)),
+        ).length;
+        s = fuzzyMatched === coreWords.length ? 0.35 : 0;
+      }
     }
     if (s > best) best = s;
     if (best === 4) break;
@@ -856,15 +922,25 @@ function ranked(index, positions, kind, { keepWestern = false, query = '', also 
   }
   const order = rankListing(works, byWork, kind === 'latest' || kind === 'latestListing' ? 'latest' : 'popular');
   if (!query) return order;
+  return rankSearchWorks(order, { query, also });
+}
+
+/** Pure exported search relevance filter+ranker using the exact production closeness & filtering rules. */
+export function rankSearchWorks(works, { query = '', also = [] } = {}) {
+  const q = String(query ?? '').trim();
+  if (!q) return works;
   // البحث: الأقرب لما كُتب أولًا، والتعادل بترتيب المصادر نفسه (ترتيب ثابت)
   // اسم العمل المقصود من AniList أو القاموس (also) يقارب المطابقة، تحت ما كُتب حرفيًا
   const closeness = (w) => {
-    const own = searchScore(w, query);
+    const own = searchScore(w, q);
     const viaName = Math.max(0, ...also.map((n) => searchScore(w, n)));
     return Math.max(own, viaName >= 3 ? 3.9 : viaName * 0.9);
   };
-  const score = new Map(order.map((w) => [w, closeness(w)]));
-  return order.map((w, i) => ({ w, i })).sort((a, b) => score.get(b.w) - score.get(a.w) || a.i - b.i).map((x) => x.w);
+  const score = new Map(works.map((w) => [w, closeness(w)]));
+  const relevant = works.filter((w) => score.get(w) > 0);
+  const hasNonLatin = /[\u0600-\u06ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(q);
+  const pool = relevant.length ? relevant : (hasNonLatin && !also.length ? works.slice(0, 12) : []);
+  return pool.map((w, i) => ({ w, i })).sort((a, b) => score.get(b.w) - score.get(a.w) || a.i - b.i).map((x) => x.w);
 }
 
 
@@ -1001,7 +1077,9 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
   concurrency = Infinity, shouldContinue = () => true,
 } = {}) {
   await loadAliases(); // Streaming first paint must resolve canonical names too.
+  if (!shouldContinue()) return { items: [], hasNextPage: false, page };
   const list = await listingSources({ query });
+  if (!shouldContinue()) return { items: [], hasNextPage: false, page };
   const index = workIndex();
   const positions = new Map();
   const mode = query || genre ? 'search' : kind === 'latestListing' ? 'latest' : kind;
@@ -1011,6 +1089,7 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
   const flush = () => {
     clearTimeout(timer);
     timer = null;
+    if (!shouldContinue()) return;
     onUpdate({ items: ranked(index, positions, mode, { query, also }).map(toV35Work), hasNextPage, page });
   };
   let also = [];
@@ -1022,6 +1101,7 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
       const stage = query ? 'search' : 'list';
       try {
         const value = await withMangaDexNames(source.id, await listingPage(source, { kind, page, query, genre }));
+        if (!shouldContinue()) return;
         hasNextPage ||= Boolean(value?.hasNextPage);
         reportSource({ section: 'manga', sourceId: source.id, stage, outcome: value?.mangas?.length ? 'ok' : 'empty', ms: Date.now() - t0 });
         addPage(index, positions, source, value);
@@ -1037,6 +1117,8 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
+  clearTimeout(timer);
+  if (!shouldContinue()) return { items: [], hasNextPage: false, page };
   flush();
   // البحث بالياباني أو باسم بديل: جولة ثانية بأسماء العمل التي تعرفها المصادر (فقط إن لم يُوجد العمل بما كُتب)
   if (query && shouldContinue() && bestScore(index, query) < 3) {
@@ -1044,7 +1126,9 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
     for (const name of sourceQueryNames(also, query)) {
       if (!shouldContinue()) break;
       await gather(list, async (source) => {
+        if (!shouldContinue()) return null;
         const value = await withMangaDexNames(source.id, await listingPage(source, { kind, page, query: name, genre }));
+        if (!shouldContinue()) return null;
         addPage(index, positions, source, value);
         return value;
       });
@@ -1056,7 +1140,7 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
     await verifyForeignWorks(index.list());
     flush();
   }
-  return { items: ranked(index, positions, mode, { query, also }).map(toV35Work), hasNextPage, page };
+  return { items: shouldContinue() ? ranked(index, positions, mode, { query, also }).map(toV35Work) : [], hasNextPage, page };
 }
 
 /** التحقق من الفصول منفصل عن عرض قوائم latest، وبتوازي محدود. */
@@ -1421,8 +1505,11 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
   const failed = new Map();
   let last = null;
   let held = false;
+  let settledOnce = false;
+  let holdTimer = null;
   const emit = (settled = false) => {
-    if (held && !settled) return last;
+    if ((held && !settled) || (settledOnce && !settled)) return last;
+    if (settled) settledOnce = true;
     const withChapters = editions.filter((e) => e.chapters?.length);
     const full = assemble(v35work, withChapters.length ? withChapters : editions, detail, [...failed.values()]);
     // ردّ كل من يمكن أن يردّ ولا نبذة: نص فارغ («لا توجد نبذة من المصدر») لا undefined يُبقي القصة هيكلًا للأبد
@@ -1518,7 +1605,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
   const lonely = !cached && editions.length <= 1 && !pinnedSource;
   if (lonely) {
     held = true;
-    setTimeout(() => {
+    holdTimer = setTimeout(() => {
       held = false;
       emit();
     }, FIRST_OPEN_HOLD_MS);
@@ -1568,6 +1655,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
   // prevent searching other Arabic providers when that chapter is still absent.
   if(discover&&!due&&available()&&target!==null&&!hasTarget())await discoverMore({refresh:true,arabicOnly});
   if (!detail) await recoverDetail(editions.filter((e) => e.chapters?.length), await runnableSources());
+  clearTimeout(holdTimer);
   held = false;
   const full = emit(true);
   const discoveredNow = await discovery;
@@ -1908,10 +1996,16 @@ export function discoverEditions(v35work, { refresh = false, arabicOnly = false,
       return edition;
     };
     const first = await gather(others, ask);
-    // جولة ثانية فورًا لمن لم يرد: أول بحث في إضافة لم تُحمَّل بعد يفوت مهلته وهو يفك حزمتها، وبعدها صارت جاهزة
-    const second = first.failed.length ? await gather(first.failed.map((r) => r.source), ask) : { ok: [], failed: [] };
+    // جولة ثانية فورًا لمن لم يرد: أول بحث في إضافة لم تُحمَّل بعد يفوت مهلته وهو يفك حزمتها، أما الحظر/Cloudflare/429 فلا يُضاعَف
+    const isBlockedErr = (err) => {
+      const msg = String(err?.message ?? err ?? '');
+      return err?.code === 'challenge' || /\b(?:403|429|503)\b|cloudflare|challenge|تحقق/i.test(msg);
+    };
+    const retryable = first.failed.filter((r) => !isBlockedErr(r.error));
+    const skippedFailed = first.failed.filter((r) => isBlockedErr(r.error));
+    const second = retryable.length ? await gather(retryable.map((r) => r.source), ask) : { ok: [], failed: [] };
     const ok = [...first.ok, ...second.ok];
-    const failed = second.failed;
+    const failed = [...skippedFailed, ...second.failed];
     const found = ok.map((r) => r.value).filter(Boolean);
     // من ردّ ومن لم يرد: الأول لا يُسأل حتى موعد الإعادة، والثاني يُسأل في الفتحة التالية (loadWork)
     // خاصيتان غير قابلتين للعدّ: النتيجة تبقى قائمة نسخ عادية لمن يقارنها أو يمرّ عليها

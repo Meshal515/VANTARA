@@ -95,7 +95,7 @@
   font-weight: 700;
   color: #fff;
   cursor: pointer;
-  transition: transform 0.12s ease, background-color 0.15s ease;
+  transition: transform 120ms ease, background-color 120ms ease;
 }
 .v35 .cn-btn:active {
   transform: scale(0.97);
@@ -272,7 +272,7 @@
   font-weight: 700;
   color: var(--text-3);
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition: color 200ms ease;
 }
 .v35 .cn-kind::after {
   content: '';
@@ -282,7 +282,7 @@
   height: 2px;
   background: var(--accent);
   transform: scaleX(0);
-  transition: transform 0.25s ease;
+  transition: transform 240ms ease;
 }
 .v35 .cn-kind.active {
   color: var(--text);
@@ -322,7 +322,7 @@
   --to: 0;
   --drag: 0px;
   transform: translateX(var(--drag)) scale(1.001);
-  transition: opacity 0.9s ease, transform 1.2s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: opacity 0.9s ease, transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: opacity, transform;
 }
 /* الداخلة: من جهة التقليب، أكبر قليلًا، ثم تستقر */
@@ -341,7 +341,7 @@
   --shift: 0px;
   --drag: 0px;
   transform: translateX(var(--drag));
-  transition: opacity 0.32s ease, transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: opacity 360ms ease, transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .v35 .cn-bill-info.is-out {
   opacity: 0;
@@ -471,7 +471,7 @@
      بطبقات المعالج، وبدونها قد يذهب لمس زرَّي القائمة والبحث إلى البانر */
   transform: translateZ(0);
   background: transparent;
-  transition: background-color 0.25s ease;
+  transition: background-color 240ms ease;
 }
 .v35[data-section='cinema'].cn-scrolled #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header {
   background: var(--bg);
@@ -565,7 +565,8 @@
   /* تبديل الأقسام: الطبقات تُحشى بارتفاع الترويسة لأنها تشغل مكانًا في الأنمي والمانجا. صفحة السينما تبدأ من
      أعلى الشاشة تحت ترويستها الثابتة، فطبقتها بلا حشوة، وإلا نزل البانر بارتفاع الترويسة ثم قفز عند الاستقرار */
   .v35 #home.layering > #cinemaHome:has(> .cn-hero-alt),
-  .v35 #home > #cinemaHome.layer-standby:has(> .cn-hero-alt) {
+  .v35 #home > #cinemaHome.layer-standby:has(> .cn-hero-alt),
+  .v35 #home > #cinemaHome[hidden]:has(> .cn-hero-alt) {
     padding-top: 0;
   }
   /* زر الرجوع ثابت مستقل عن طبقة الصورة المتحركة. لا نترك حاويته
@@ -613,10 +614,8 @@
     width: 44px;
     height: 44px;
   }
-  .v35[data-section='cinema'] #home > .header .icon-btn .icon {
-    width: 22px;
-    height: 22px;
-  }
+  /* الأيقونات بمقاس الأقسام الأخرى نفسه (24px): كانت 22px هنا فتقفز الجرس والقائمة حجمًا وموضعًا عند كل دخول
+     للسينما وخروج منها (بلاغ المالك: علامة الإشعارات تبدو في مكان غلط عند التبديل) */
   .v35[data-section='cinema'] #home > .header .notify-dot {
     top: 9px;
     inset-inline-end: 10px;
@@ -657,9 +656,6 @@
   color: var(--text-3);
   cursor: pointer;
 }
-.v35 .cn-rail-more svg {
-  transform: scaleX(-1);
-}
 .v35 .cn-strip {
   display: flex;
   gap: 10px;
@@ -696,7 +692,7 @@
   overflow: hidden;
   background: var(--surface-1);
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: transform 0.18s ease;
+  transition: transform 200ms ease;
 }
 /* الرئيسية واكتشف: الملصق صورته وحدها بلا خط إطار حوله (صفحة العمل كما هي) */
 .v35 .cn-home .cn-poster-art,
@@ -891,7 +887,7 @@
   text-align: start;
   cursor: pointer;
   isolation: isolate;
-  transition: transform 0.15s ease;
+  transition: transform 120ms ease;
 }
 /* صورة العمل خلفية البلاطة، وتدرّج داكن من الأسفل يحمل الاسم فوق أي صورة */
 .v35 .cn-genre-art {
@@ -948,7 +944,7 @@
   flex: none;
   background: rgba(10, 7, 7, 0.62);
   color: #fff;
-  transition: background-color 0.22s ease, color 0.22s ease;
+  transition: background-color 200ms ease, color 200ms ease;
 }
 /* انطوت الخلفية: ترويسة صلبة (لا شيء يظهر من خلفها) والشعار صغيرًا فيها */
 .v35 .cn-detail-bar {
@@ -965,7 +961,7 @@
   background: var(--bg);
   box-shadow: 0 1px 0 var(--line);
   opacity: 0;
-  transition: opacity 0.22s ease;
+  transition: opacity 200ms ease;
   pointer-events: none;
 }
 .v35 .cn-detail-bar.collapsed::before {
@@ -985,7 +981,7 @@
   opacity: 0;
   transform: translateY(10px) scale(0.96);
   transform-origin: right center;
-  transition: opacity 0.24s ease, transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity 240ms ease, transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
   pointer-events: none;
 }
 .v35 .cn-detail-bar.collapsed .cn-bar-title {
@@ -1161,12 +1157,7 @@
   background: #34d399;
 }
 .v35 .cn-sources[data-state='loading'] .cn-dot {
-  animation: cn-blink 1s ease-in-out infinite;
-}
-@keyframes cn-blink {
-  50% {
-    opacity: 0.25;
-  }
+  animation: v35-blink 1s ease-in-out infinite;
 }
 .v35 .cn-sources .cn-link {
   margin-inline-start: auto;
@@ -1674,7 +1665,7 @@
   color: transparent;
   border-radius: 4px;
   background: repeating-linear-gradient(to bottom, var(--surface-2) 0 0.95em, transparent 0.95em 1.75em);
-  animation: cn-blink 1.4s ease-in-out infinite;
+  animation: v35-blink 1.4s ease-in-out infinite;
 }
 .v35 .cn-synopsis.cn-pending {
   height: 5.25em;
@@ -1834,12 +1825,12 @@
   color: var(--text-3);
 }
 
-/* تبديل الأقسام: كبسولات أزرار السينما ومقاساتها تتشكّل مع انزلاق الصفحة لا دفعة واحدة في أول إطار */
+/* تبديل الأقسام: كبسولات أزرار السينما تظهر وتختفي بلونها مع انزلاق الصفحة. مقاساتها تتغيّر فورًا (الأيقونات في
+ * مكانها نفسه في الأقسام الثلاثة): انتقال width وheight وpadding وgap كان تخطيطًا كل إطار داخل حركة القسم. */
 .v35 #home > .header .header-end,
 .v35 #home > .header .header-start .icon-btn,
-.v35 #home > .header .header-end .icon-btn,
-.v35 #home > .header .icon-btn .icon {
-  transition: background-color 0.4s ease, width 0.4s ease, height 0.4s ease, padding 0.4s ease, gap 0.4s ease;
+.v35 #home > .header .header-end .icon-btn {
+  transition: background-color 400ms ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .v35 #home > .header .header-end,
@@ -1872,7 +1863,7 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   color: #fff;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
   cursor: pointer;
-  transition: transform 0.14s ease, background-color 0.2s ease;
+  transition: transform 120ms ease, background-color 200ms ease;
 }
 .v35 .cn-ep-seen::after {
   content: '';
@@ -1909,7 +1900,7 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 }
 .v35 .cn-detail-art > .cn-img {
   opacity: 0;
-  transition: opacity 0.45s ease;
+  transition: opacity 420ms ease;
 }
 .v35 .cn-detail-art > .cn-img.loaded,
 .v35 .cn-detail-art > .cn-img.kept {
@@ -1923,7 +1914,7 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
   position: absolute;
   inset: 0;
   background: radial-gradient(90% 80% at 50% 35%, rgba(255, 255, 255, 0.06), transparent 70%);
-  animation: cn-blink 1.4s ease-in-out infinite;
+  animation: v35-blink 1.4s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .v35 .cn-detail-art.cn-wait::before { animation: none; }
@@ -2204,3 +2195,28 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 .v35 .cn-sf-tools .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: var(--text-2); }
 .v35 .cn-sf-find { width: min(220px, 52vw); height: 38px; padding: 0 12px; border: 0; border-radius: var(--look-r, 4px); background: var(--surface-1); color: var(--text-1); font: inherit; font-size: 14px; }
 .v35 .cn-detail[data-style='series'] .cn-detail-art { aspect-ratio: 16 / 9; }
+
+/* ───── «آخر المشاهدات» في مكتبة السينما بالتصميم المعتمد (docs/brand/library review-06، مثل الأنمي) ───── */
+.v35 .cn-wide-poster, .v35 .cn-wide-play, .v35 .cn-wide-when { display: none; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide { position: relative; container-type: inline-size; width: auto; gap: 1px; padding-bottom: 8px; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-art { border-radius: 16px; margin-bottom: 0; box-shadow: none; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-art .cn-progress { height: 4px; background: rgba(0, 0, 0, .5); }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-art .cn-progress i { background: #f2f2f2; box-shadow: none; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-poster {
+  display: block; position: absolute; inset-inline-end: 12px; top: calc(56.25cqw - 54px); width: 66px; aspect-ratio: 2 / 3;
+  border-radius: 10px; overflow: hidden; background: #161616; box-shadow: 0 0 0 3px #000;
+}
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-play { display: block; position: absolute; inset-inline-start: 4px; top: calc(56.25cqw - 31px); width: 58px; height: 58px; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-play svg { display: block; width: 58px; height: 58px; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide .cw-name,
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-sub,
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-when { margin-inline: 72px 92px; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide .cw-name { padding-top: 9px; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-title { font-size: 16px; font-weight: 800; color: #fff; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-sub { font-size: 14px; font-weight: 600; color: #f2f2f2; }
+.v35 #cinemaLibrary .cn-wide-grid .cn-wide-when { display: block; font-size: 13px; color: #b3b3b3; }
+.v35 #cinemaLibrary .cn-wide-grid { grid-template-columns: 1fr; gap: 22px; padding-inline: 16px; }
+@media (min-width: 700px) {
+  .v35 #cinemaLibrary .cn-wide-grid { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 28px 20px; }
+}

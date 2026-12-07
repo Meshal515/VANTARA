@@ -187,6 +187,8 @@ export function createOwnerPanel(ctx) {
   /** فئة الإعدادات المفتوحة: صفحتها بنظام الصفحات نفسه (تلاشٍ ورجوع)، والرئيسية قائمة الفئات. */
   function openSettingsPane(id) {
     if (id === 'addons') return void openAddons();
+    // الكمبيوتر: الفئة تُفتح في اللوحة اليسرى من صفحة الإعدادات نفسها
+    if (ctx.wideSettingsPick?.(id)) return;
     if (ctx.currentPage() === 'settingsPane' && ctx.state.settingsPane && ctx.state.settingsPane !== id) {
       ctx.state.settingsPaneStack = ctx.state.settingsPaneStack || [];
       ctx.state.settingsPaneStack.push(ctx.state.settingsPane);

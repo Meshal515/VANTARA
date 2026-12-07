@@ -11,6 +11,7 @@
  * يسأل قبل أن يرميها، وحذف صورة يطلب تأكيدًا.
  */
 
+import { DUR } from './motion-system.js';
 import { glyph, iconButton } from './icons.js';
 import { MediaError, TARGETS, drawCrop, encodeAnimated, encodeStatic, sniffAnimated } from './media-encode.js';
 import { createProfileAppearance } from './profile-appearance.js';
@@ -474,7 +475,8 @@ export function openProfileEditor(ctx) {
     if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     for (const u of objectUrls) URL.revokeObjectURL(u);
     root.classList.add('pe--out');
-    setTimeout(() => root.remove(), 180);
+    // بعد خروجه كاملًا: نفس رمز مدة الخروج في CSS (.pe--out: var(--motion-small))
+    setTimeout(() => root.remove(), DUR.small);
     ctx.onClose(saved);
   }
 

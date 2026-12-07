@@ -15,8 +15,8 @@ describe('capabilities', () => {
   it('shared features exist on both platforms, exclusive ones on their platform only', () => {
     expect(supports('manga', { platform: 'apk', release })).toBe(true);
     expect(supports('manga', { platform: 'pwa', release })).toBe(true);
-    expect(supports('rafiq', { platform: 'apk', release })).toBe(true);
-    expect(supports('rafiq', { platform: 'pwa', release })).toBe(false);
+    expect(supports('rafiq', { platform: 'apk', release, debug: true, keyedServer: true })).toBe(true);
+    expect(supports('rafiq', { platform: 'pwa', release, debug: true, keyedServer: true })).toBe(false);
     expect(supports('webSources', { platform: 'apk', release })).toBe(false);
     expect(supports('unknown', { platform: 'pwa', release })).toBe(false);
   });
@@ -42,5 +42,21 @@ describe('capabilities', () => {
     for (const f of ['rafiq', 'translation', 'autoTranslation']) expect(RELEASE.features[f]).toEqual(['apk']);
     for (const f of ['webSources', 'webInstall', 'webUpdate']) expect(RELEASE.features[f]).toEqual(['pwa']);
     for (const r of RELEASE.releases) for (const it of r.items) expect(it.platforms.every((p) => ['shared', 'apk', 'pwa'].includes(p))).toBe(true);
+  });
+});
+
+describe('translation and Rafiq (paid keys): Debug on the original server only (owner, 5 Dec 2026)', () => {
+  const release = { features: { translation: ['apk', 'pwa', 'desktop'], rafiq: ['apk', 'pwa', 'desktop'] }, flags: {} };
+  it('never in Stable, on any server', () => {
+    for (const name of ['translation', 'rafiq']) {
+      expect(supports(name, { platform: 'apk', release, debug: false, keyedServer: true })).toBe(false);
+      expect(supports(name, { platform: 'apk', release, debug: false, keyedServer: false })).toBe(false);
+    }
+  });
+  it('in Debug, only on the server that holds the keys', () => {
+    for (const name of ['translation', 'rafiq']) {
+      expect(supports(name, { platform: 'apk', release, debug: true, keyedServer: true })).toBe(true);
+      expect(supports(name, { platform: 'apk', release, debug: true, keyedServer: false })).toBe(false);
+    }
   });
 });

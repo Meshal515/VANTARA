@@ -81,7 +81,7 @@ async function resolveAnime(item) {
   if (candidates == null) throw new Error("anilist_unavailable");
   for (const m of candidates) {
     const names = [m.title, m.romaji, m.native, ...(m.synonyms ?? [])];
-    if (judgeAnimeCopy({ title: raw }, names, { year: m.year ?? null }).ok)
+    if (judgeAnimeCopy({ title: raw, year: item?.year ?? null, format: item?.format ?? null }, names, { year: m.year ?? null, format: m.format ?? null }).ok)
       return { kind: "anime", id: m.id, title: m.title, poster: m.poster ?? m.posterSmall ?? null, banner: m.banner ?? null, card: m };
   }
   return null;
@@ -114,7 +114,7 @@ async function resolveCinema(item) {
   let best = null;
   for (const m of results.slice(0, 8)) {
     if (wantType && m.type !== wantType) continue;
-    const judged = judgeCopy({ title: raw }, { title: m.title, year: m.year, endYear: m.endYear, type: m.type, primary: true });
+    const judged = judgeCopy({ title: raw, year: item?.year ?? null, type: item?.type ?? null }, { title: m.title, year: m.year, endYear: m.endYear, type: m.type, primary: true });
     if (judged.ok && (!best || judged.score > best.score)) best = { score: judged.score, m };
   }
   if (!best) return null;

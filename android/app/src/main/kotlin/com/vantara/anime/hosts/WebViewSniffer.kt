@@ -45,14 +45,27 @@ class WebViewSniffer(
     override suspend fun sniff(url: String, referer: String?): Stream? = slots.withPermit { sniffNow(url, referer) }
 
     private suspend fun sniffNow(url: String, referer: String?): Stream? {
+        if (!isAllowedUrl(url)) return null
         val found = CompletableDeferred<Stream>()
         var view: WebView? = null
-        main.post { if (!found.isCompleted) view = open(url, referer, found) }
+        var pollRef: Runnable? = null
+        main.post {
+            if (!found.isCompleted) {
+                try {
+                    val (v, p) = open(url, referer, found)
+                    view = v
+                    pollRef = p
+                } catch (_: Throwable) {
+                    found.cancel()
+                }
+            }
+        }
         return try {
             withTimeoutOrNull(timeoutMs) { found.await() }
         } finally {
             found.cancel()
             main.post {
+                pollRef?.let { main.removeCallbacks(it) }
                 view?.let { v ->
                     (v.parent as? ViewGroup)?.removeView(v)
                     v.stopLoading()
@@ -63,13 +76,16 @@ class WebViewSniffer(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun open(url: String, referer: String?, found: CompletableDeferred<Stream>): WebView {
+    private fun open(url: String, referer: String?, found: CompletableDeferred<Stream>): Pair<WebView, Runnable> {
+        require(isAllowedUrl(url)) { "unsupported sniffer url scheme" }
         val activity = WebViewActivityHolder.get()
         val ua = userAgent()
         val view = WebView(activity ?: context)
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
             mediaPlaybackRequiresUserGesture = false
             userAgentString = ua
         }
@@ -85,6 +101,9 @@ class WebViewSniffer(
             found.complete(Stream(u, headers, null, "sniffed", page = mainUrl ?: pageUrl))
         }
         view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean =
+                !isAllowedUrl(request.url?.toString())
+
             override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val u = request.url.toString()
                 if (!found.isCompleted && isMedia(u)) {
@@ -92,6 +111,13 @@ class WebViewSniffer(
                     take(u, ref ?: url)
                 }
                 return null
+            }
+
+            override fun onRenderProcessGone(v: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                found.cancel()
+                (v.parent as? ViewGroup)?.removeView(v)
+                runCatching { v.destroy() }
+                return true
             }
 
             override fun onPageStarted(v: WebView, u: String, favicon: android.graphics.Bitmap?) {
@@ -129,14 +155,20 @@ class WebViewSniffer(
         }
         view.loadUrl(url, referer?.let { mapOf("Referer" to it) }.orEmpty())
         main.postDelayed(poll, 1500)
-        return view
+        return view to poll
     }
 
     companion object {
         private val MEDIA = Regex("""\.(m3u8|mp4|mpd)(\?|$)|/master\.m3u8|mime=video|/videoplayback\?""", RegexOption.IGNORE_CASE)
         private val NOISE = Regex("""\.(ts|m4s|jpg|png|gif|webp|css|js|woff2?)(\?|$)|/(ads?|vast|pixel|preroll)/|^blob:|^data:""", RegexOption.IGNORE_CASE)
 
-        internal fun isMedia(url: String): Boolean = url.startsWith("http") && MEDIA.containsMatchIn(url) && !NOISE.containsMatchIn(url)
+        internal fun isAllowedUrl(url: String?): Boolean {
+            if (url.isNullOrBlank()) return false
+            val lower = url.trim().lowercase(java.util.Locale.ROOT)
+            return lower.startsWith("http://") || lower.startsWith("https://")
+        }
+
+        internal fun isMedia(url: String): Boolean = isAllowedUrl(url) && MEDIA.containsMatchIn(url) && !NOISE.containsMatchIn(url)
 
         private const val PLAY_JS = """(function(){
   try { if (window.jwplayer) jwplayer().play(); } catch(e) {}

@@ -120,15 +120,19 @@ class FileExtensionLoader(private val context: Context) {
         // بعنوان المحتوى: الملف إن وُجد هو نفس البايتات (تحققنا من البصمة)، فلا يُعاد كتابته ولا
         // يُمس إصدار آخر. الكتابة لملف مؤقت ثم إعادة تسمية: انقطاع الكهرباء لا يترك ملفًا نصفيًا.
         val apk = runCatching { vaultFile(spec.pkg, actual) }.getOrElse { return Result.Fail("identity", it.message ?: "invalid package") }
+        var tmp: File? = null
         try {
             if (!apk.isFile || !sha256(apk.readBytes()).equals(actual, ignoreCase = true)) {
                 apk.parentFile?.mkdirs()
                 if (apk.exists()) { apk.setWritable(true, true); apk.delete() }
-                val tmp = File(apk.parentFile, "${apk.name}.${System.nanoTime()}.part")
-                tmp.writeBytes(apkBytes)
-                if (!tmp.renameTo(apk)) { tmp.delete(); return Result.Fail("write", "cannot place apk into the vault") }
+                val part = File(apk.parentFile, "${apk.name}.${System.nanoTime()}.part")
+                tmp = part
+                part.writeBytes(apkBytes)
+                part.setWritable(false, false)
+                if (!part.renameTo(apk)) { part.setWritable(true, true); part.delete(); return Result.Fail("write", "cannot place apk into the vault") }
             }
         } catch (t: Throwable) {
+            tmp?.let { runCatching { it.setWritable(true, true); it.delete() } }
             return Result.Fail("write", "cannot write apk into private storage", t)
         }
 
@@ -172,7 +176,7 @@ class FileExtensionLoader(private val context: Context) {
         val meta: Bundle = info.applicationInfo?.metaData
             ?: return Result.Fail("parse", "apk carries no application metaData")
 
-        val libVersion = readLibVersion(meta)
+        val libVersion = readLibVersion(meta, archiveVersion)
             ?: return Result.Fail("lib", "no extension lib version in metaData")
         if (libVersion !in LIB_MIN..LIB_MAX) {
             return Result.Fail("lib", "unsupported extension lib $libVersion")
@@ -226,7 +230,7 @@ class FileExtensionLoader(private val context: Context) {
      * الحقل الصريح أولًا، وإلا فمن `versionName`: آخر جزء يُقطع فيبقى
      * `1.4.65` → `1.4`. وهذه قاعدة Mihon نفسها، لا اجتهاد.
      */
-    private fun readLibVersion(meta: Bundle): Double? {
+    private fun readLibVersion(meta: Bundle, versionName: String? = null): Double? {
         val explicit = meta.get(METADATA_LIB)
         when (explicit) {
             is Double -> return explicit
@@ -237,6 +241,13 @@ class FileExtensionLoader(private val context: Context) {
             // Float.toString() يعيد التمثيل العشري المقصود ثم نقرأه Double.
             is Float -> return explicit.toString().toDoubleOrNull()
             is String -> explicit.toDoubleOrNull()?.let { return it }
+        }
+        val vn = versionName?.trim().orEmpty()
+        if (vn.isNotEmpty()) {
+            val parts = vn.split('.')
+            if (parts.size >= 2) {
+                "${parts[0]}.${parts[1]}".toDoubleOrNull()?.let { return it }
+            }
         }
         return null
     }

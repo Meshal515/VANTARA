@@ -29,6 +29,7 @@ import { renderLobby, pendingInvitees } from './together-lobby.js';
 import { sectionAccent, serverKey, hostServerSuggestion } from '../../lib/together/lobby.js';
 import { episodeLine, mediaKind, resolveArt } from '../../lib/together/art.js';
 import { activeSegment, loadSkipTimes, skipStatusText } from './skip-times.js';
+import { createWatchedRanges, loadCoverageRanges, saveCoverageRanges } from '../../lib/watched-ranges.js';
 
 const START_TIMEOUT_MS = 15_000;
 const REPORT_EVERY_MS = 5_000;
@@ -649,11 +650,39 @@ export function openPlayer(args) {
       skipMarks.append(m);
     }
   }
+  let coverageEp = null;
+  let coverage = createWatchedRanges();
+  let lastObservedMs = 0;
+  const coverageKey = () => `${args.usageUserId || 'local'}:${args.section || 'anime'}:${args.animeId || 'work'}:${state.episode}`;
+  function ensureCoverage() {
+    const key = coverageKey();
+    if (coverageEp === key) return;
+    coverageEp = key;
+    coverage = createWatchedRanges(loadCoverageRanges(key));
+    lastObservedMs = Math.round((video.currentTime || 0) * 1000);
+  }
+  function sampleCoverage(playing = !video.paused && !video.ended && state.started) {
+    ensureCoverage();
+    const curMs = Math.round((video.currentTime || 0) * 1000);
+    // القفز اليدوي (فارق > 4 ثوانٍ أو رجوع) يُسجَّل كـ seek ولا يُحتسب مشاهدة
+    if (curMs < lastObservedMs || curMs - lastObservedMs > 4000) {
+      coverage.seek(lastObservedMs, curMs, playing);
+    } else {
+      coverage.sample(curMs, playing);
+    }
+    lastObservedMs = curMs;
+    saveCoverageRanges(coverageKey(), coverage.snapshot());
+  }
   function skipSegment() {
     const seg = activeSegment(state.skip.result?.timings, (video.currentTime || 0) * 1000);
     if (!seg) return false;
+    ensureCoverage();
+    coverage.creditOfficialSkip(seg.interval.startMs, seg.interval.endMs);
+    saveCoverageRanges(coverageKey(), coverage.snapshot());
     skipBtn.hidden = true;
     if (!tg?.seek(seg.interval.endMs)) video.currentTime = seg.interval.endMs / 1000;
+    lastObservedMs = seg.interval.endMs;
+    coverage.seek(seg.interval.endMs, seg.interval.endMs, !video.paused && state.started);
     message(seg.opening ? 'تخطّينا المقدمة' : 'تخطّينا النهاية', 1200);
     return true;
   }
@@ -1285,6 +1314,7 @@ export function openPlayer(args) {
   function report(final = false) {
     const c = state.current;
     const duration = Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : 0;
+    sampleCoverage(!video.paused && !video.ended && state.started);
     emit('playback', {
       session: state.session,
       candidate: c?.id ?? null,
@@ -1295,7 +1325,7 @@ export function openPlayer(args) {
       animeId: args.animeId ?? null,
       episode: state.episode,
       code: c?.code ?? null,
-      watchedRatio: null,
+      watchedRatio: duration > 0 ? coverage.ratio(duration) : null,
     });
   }
 
@@ -1358,9 +1388,13 @@ export function openPlayer(args) {
             const hls = new Hls({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30, capLevelToPlayerSize: false, startLevel: -1 });
             state.hls = hls;
             subtitleSession.attachHls(hls, Hls);
+            let mediaRecoveries = 0;
             hls.on(Hls.Events.ERROR, (_, data) => {
               if (data?.fatal) {
-                if (state.started && data.type === Hls.ErrorTypes.MEDIA_ERROR) return hls.recoverMediaError();
+                if (state.started && data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
+                  mediaRecoveries += 1;
+                  return hls.recoverMediaError();
+                }
                 done(false, 'hls');
                 if (state.started) void heal('hls');
               }
@@ -1540,7 +1574,10 @@ export function openPlayer(args) {
       prep = await engine.prepare({ copies, episode: n, preferredSourceId: previous?.sourceId ?? null, preferredServer: previous?.server ?? null });
     } catch (error) {
       if (state.closed || generation !== state.mediaGeneration) return;
-      throw error;
+      setBusy(false);
+      if (fromRoom) tg?.failed();
+      showError(error?.message || `تعذّر تجهيز الحلقة ${n}`);
+      return;
     }
     if (state.closed || generation !== state.mediaGeneration) {
       void engine.closeSession({ session: prep.session });

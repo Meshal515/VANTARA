@@ -128,8 +128,9 @@ export function mountMangaSourceSections(host, {
 
   function hasPendingVerification(src, feed) {
     const hosts = [feed?.verificationHost, src?.host].filter(Boolean).map((h) => String(h).toLowerCase());
-    if (!hosts.length || !sourceVerification?.pending) return false;
-    const pending = sourceVerification.pending() ?? [];
+    const listFn = sourceVerification?.list ?? sourceVerification?.pending;
+    if (!hosts.length || typeof listFn !== 'function') return false;
+    const pending = listFn.call(sourceVerification) ?? [];
     return pending.some((p) => hosts.includes(String(p?.host ?? '').toLowerCase()));
   }
 
@@ -274,7 +275,16 @@ export function mountMangaSourceSections(host, {
       btn.onclick = async () => {
         btn.disabled = true;
         btn.textContent = 'جارٍ التحديث…';
-        await runner?.refreshSource?.(src.id);
+        try {
+          await runner?.refreshSource?.(src.id);
+        } catch {
+          // تُحسم الحالة من تحديث المصدر
+        } finally {
+          if (btn.isConnected) {
+            btn.disabled = false;
+            btn.textContent = 'إعادة المحاولة';
+          }
+        }
       };
       box.append(btn);
       wrap.append(box);
@@ -290,7 +300,16 @@ export function mountMangaSourceSections(host, {
       btn.onclick = async () => {
         btn.disabled = true;
         btn.textContent = 'جارٍ المحاولة…';
-        await runner?.refreshSource?.(src.id);
+        try {
+          await runner?.refreshSource?.(src.id);
+        } catch {
+          // تُحسم الحالة من تحديث المصدر
+        } finally {
+          if (btn.isConnected) {
+            btn.disabled = false;
+            btn.textContent = 'إعادة المحاولة';
+          }
+        }
       };
       box.append(btn);
       wrap.append(box);
@@ -362,12 +381,15 @@ export function mountMangaSourceSections(host, {
     }
   }
 
+  let destroyed = false;
+
   async function hydrateFromCache() {
-    if (!runner?.getCachedSourceFeeds || !orderedSources.length) {
+    if (destroyed || !runner?.getCachedSourceFeeds || !orderedSources.length) {
       hydrated = true;
       return;
     }
     const cached = await runner.getCachedSourceFeeds(orderedSources.map((s) => s.id)).catch(() => new Map());
+    if (destroyed) return;
     for (const [id, feed] of cached) {
       const prev = sourceFeeds.get(id);
       if (!prev || (!prev.items?.length && feed?.items?.length) || !prev.status) {
@@ -378,6 +400,7 @@ export function mountMangaSourceSections(host, {
   }
 
   showMoreBtn.onclick = () => {
+    if (destroyed) return;
     showAll = true;
     renderList();
     // إذا كانت المصادر بعد العاشر لم تُفحص بعد، اطلب أولوية خفيفة دون هدم الظاهر
@@ -392,7 +415,7 @@ export function mountMangaSourceSections(host, {
 
   if (runner?.onSourceUpdate) {
     unsubs.push(runner.onSourceUpdate((update) => {
-      if (!update?.sourceId) return;
+      if (destroyed || !update?.sourceId) return;
       const prev = sourceFeeds.get(update.sourceId);
       const nextItems = Array.isArray(update.items)
         ? update.items
@@ -412,10 +435,11 @@ export function mountMangaSourceSections(host, {
 
   if (runner?.onProgress) {
     unsubs.push(runner.onProgress((p) => {
+      if (destroyed) return;
       cycleActive = !p?.done;
       if (p?.done) {
         void hydrateFromCache().then(() => {
-          if (visible()) renderList();
+          if (!destroyed && visible()) renderList();
         });
       }
     }));
@@ -423,14 +447,17 @@ export function mountMangaSourceSections(host, {
 
   if (typeof sourceVerification?.subscribe === 'function') {
     unsubs.push(sourceVerification.subscribe(() => {
-      if (visible()) renderList();
+      if (!destroyed && visible()) renderList();
     }));
   }
 
   async function syncSources() {
-    orderedSources = await Promise.resolve(getSources()).catch(() => []);
-    if (!visible()) return;
+    if (destroyed) return;
+    const list = await Promise.resolve(getSources()).catch(() => []);
+    if (destroyed || !visible()) return;
+    orderedSources = list;
     await hydrateFromCache();
+    if (destroyed || !visible()) return;
     renderList();
     const missingTop10 = orderedSources
       .slice(0, 10)
@@ -439,7 +466,7 @@ export function mountMangaSourceSections(host, {
         return !f || (!f.items?.length && f.status !== SOURCE_STATES.VERIFICATION_REQUIRED && f.status !== SOURCE_STATES.EMPTY);
       })
       .map((s) => s.id);
-    if (runner && !runner.running && missingTop10.length > 0) {
+    if (!destroyed && runner && !runner.running && missingTop10.length > 0) {
       cycleActive = true;
       renderList();
       void runner.manualRefresh?.(missingTop10);
@@ -450,6 +477,7 @@ export function mountMangaSourceSections(host, {
 
   return {
     destroy() {
+      destroyed = true;
       for (const off of unsubs) { try { off(); } catch {} }
     },
     syncSources,

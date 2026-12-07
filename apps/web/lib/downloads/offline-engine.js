@@ -87,12 +87,23 @@ export function withDownloads(engine, downloads) {
       const local = page?.[LOCAL_MARK];
       if (!local) return engine.pageImage(sourceId, page);
       const key = `${local.itemId}#${page.index}`;
-      if (urls.has(key)) return { src: urls.get(key), local: true };
+      if (urls.has(key)) {
+        const hitUrl = urls.get(key);
+        urls.delete(key);
+        urls.set(key, hitUrl);
+        return { src: hitUrl, local: true };
+      }
       const c = await ctx();
       const stored = await c?.store?.getPage(local.itemId, page.index).catch(() => null);
       if (stored?.data && stored.data.byteLength > 0 && (stored.bytes == null || stored.data.byteLength === stored.bytes)) {
         const src = URL.createObjectURL(new Blob([stored.data], { type: stored.type || 'image/jpeg' }));
         urls.set(key, src);
+        while (urls.size > 40) {
+          const oldestKey = urls.keys().next().value;
+          const oldestUrl = urls.get(oldestKey);
+          urls.delete(oldestKey);
+          try { URL.revokeObjectURL(oldestUrl); } catch { /* noop */ }
+        }
         return { src, local: true };
       }
       // الصفحة المحفوظة مفقودة: من المصدر بنفس الترتيب

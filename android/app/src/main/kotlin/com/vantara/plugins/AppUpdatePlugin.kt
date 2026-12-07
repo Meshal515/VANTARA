@@ -56,12 +56,13 @@ class AppUpdatePlugin : Plugin() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
+    private val inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val http by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
-            .followSslRedirects(true)
+            .followSslRedirects(false)
             .build()
     }
     private lateinit var state: WebBundleState
@@ -80,6 +81,7 @@ class AppUpdatePlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        main.removeCallbacksAndMessages(null)
         if (instance === this) instance = null
         scope.cancel()
     }
@@ -124,7 +126,7 @@ class AppUpdatePlugin : Plugin() {
             try {
                 val body = http.newCall(Request.Builder().url(url).header("Cache-Control", "no-cache").build()).execute().use { res ->
                     require(res.isSuccessful) { "manifest HTTP ${res.code}" }
-                    res.body.string()
+                    readBoundedUtf8(res.body, MAX_MANIFEST_BYTES)
                 }
                 call.resolve(JSObject().put("json", body))
             } catch (t: Throwable) {
@@ -157,6 +159,8 @@ class AppUpdatePlugin : Plugin() {
         if (!UpdateSources.inside(webRoot, File(webRoot, version))) return call.reject("bad version")
         if (BuildConfig.VANTARA_NATIVE == DEV) return call.reject("dev build")
         if (version in state.bad()) return call.reject("bad version")
+        val lockKey = "web:$version"
+        if (!inFlight.add(lockKey)) return call.reject("download already in progress")
         scope.launch {
             val staging = File(webRoot, "$version.partial")
             try {
@@ -179,6 +183,8 @@ class AppUpdatePlugin : Plugin() {
             } catch (t: Throwable) {
                 staging.deleteRecursively()
                 call.reject(t.message ?: "web update failed")
+            } finally {
+                inFlight.remove(lockKey)
             }
         }
     }
@@ -219,10 +225,12 @@ class AppUpdatePlugin : Plugin() {
             context.startActivity(intent)
             return call.resolve(JSObject().put("needsPermission", true))
         }
+        val lockKey = "apk"
+        if (!inFlight.add(lockKey)) return call.reject("apk update already in progress")
         scope.launch {
+            val apk = File(context.cacheDir, "updates/VANTARA.apk").apply { parentFile?.mkdirs() }
             try {
-                val apk = File(context.cacheDir, "updates/VANTARA.apk").apply { parentFile?.mkdirs() }
-                download(url, apk, sha)
+                download(url, apk, sha, maxBytes = MAX_APK_BYTES)
                 val verdict = ApkCheck.verify(candidateInfo(apk), describe(installedInfo()))
                 if (verdict != ApkCheck.Verdict.OK) {
                     apk.delete()
@@ -232,6 +240,10 @@ class AppUpdatePlugin : Plugin() {
                 call.resolve(JSObject().put("started", true))
             } catch (t: Throwable) {
                 call.reject(t.message ?: "apk update failed")
+            } finally {
+                // بعد نسخ الـAPK إلى جلسة PackageInstaller أو عند الفشل، نحذف الملف المؤقت فورًا حتى لا يشغل 80MB+ دائمًا
+                runCatching { apk.delete() }
+                inFlight.remove(lockKey)
             }
         }
     }
@@ -296,17 +308,22 @@ class AppUpdatePlugin : Plugin() {
         return url
     }
 
-    /** ما لا يلزم: غير الحالية والسابقة والجاهزة. */
+    /** ما لا يلزم: غير الحالية والسابقة والجاهزة، بالإضافة إلى بقايا ملفات التنزيل المؤقتة. */
     private fun prune() {
         val keep = state.keep()
         webRoot.listFiles()?.filter { it.isDirectory && it.absolutePath !in keep }?.forEach { it.deleteRecursively() }
+        val cutoff = System.currentTimeMillis() - 60 * 60_000L
+        File(context.cacheDir, "updates").listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach {
+            runCatching { it.delete() }
+        }
     }
 
-    private fun download(url: String, out: File, sha: String) {
+    private fun download(url: String, out: File, sha: String, maxBytes: Long = MAX_WEB_ZIP_BYTES) {
         val digest = MessageDigest.getInstance("SHA-256")
         http.newCall(Request.Builder().url(url).build()).execute().use { res ->
             require(res.isSuccessful) { "download HTTP ${res.code}" }
             val total = res.body.contentLength()
+            require(total <= maxBytes) { "download too large" }
             var received = 0L
             var lastEmit = 0L
             out.outputStream().use { sink ->
@@ -315,9 +332,13 @@ class AppUpdatePlugin : Plugin() {
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break
+                        received += n
+                        if (received > maxBytes) {
+                            runCatching { out.delete() }
+                            error("download exceeded size limit")
+                        }
                         sink.write(buf, 0, n)
                         digest.update(buf, 0, n)
-                        received += n
                         val now = System.currentTimeMillis()
                         if (now - lastEmit > 250) {
                             lastEmit = now
@@ -334,19 +355,32 @@ class AppUpdatePlugin : Plugin() {
         }
     }
 
-    /** فكٌّ بلا خروج من المجلد (zip-slip): اسمٌ يقفز خارج الهدف يرفض الحزمة كلها. */
+    /** فكٌّ بلا خروج من المجلد (zip-slip) وبسقف حجم وعدد ملفات ضد zip-bomb. */
     private fun unzip(zip: File, into: File) {
         val base = into.canonicalPath + File.separator
+        var entries = 0
+        var totalBytes = 0L
+        val buf = ByteArray(32 * 1024)
         ZipInputStream(zip.inputStream().buffered()).use { zin ->
             while (true) {
                 val entry = zin.nextEntry ?: break
+                entries += 1
+                require(entries <= MAX_ZIP_ENTRIES) { "too many zip entries" }
                 val file = File(into, entry.name)
                 require(file.canonicalPath.startsWith(base)) { "bad entry ${entry.name}" }
                 if (entry.isDirectory) {
                     file.mkdirs()
                 } else {
                     file.parentFile?.mkdirs()
-                    file.outputStream().use { zin.copyTo(it) }
+                    file.outputStream().use { out ->
+                        while (true) {
+                            val n = zin.read(buf)
+                            if (n < 0) break
+                            totalBytes += n
+                            require(totalBytes <= MAX_UNZIP_BYTES) { "unzip exceeded size limit" }
+                            out.write(buf, 0, n)
+                        }
+                    }
                 }
                 zin.closeEntry()
             }
@@ -354,6 +388,10 @@ class AppUpdatePlugin : Plugin() {
     }
 
     companion object {
+        private const val MAX_APK_BYTES = 250L * 1024 * 1024
+        private const val MAX_WEB_ZIP_BYTES = 50L * 1024 * 1024
+        private const val MAX_UNZIP_BYTES = 100L * 1024 * 1024
+        private const val MAX_ZIP_ENTRIES = 2_000
         /**
          * للبيانات القديمة فقط: نسخة 0.0.3 تعرض الـAPK حين يختلف هذا الرقم.
          * القرار الآن ببصمة `BuildConfig.VANTARA_NATIVE`، فلا يُرفع باليد.
@@ -364,6 +402,17 @@ class AppUpdatePlugin : Plugin() {
         private const val WATCHDOG_MS = 20_000L
         private const val PREFS = "VantaraWebUpdate"
         private const val CAP_PREFS = "CapWebViewSettings"
+        internal const val MAX_MANIFEST_BYTES = 2L * 1024 * 1024
+
+        internal fun readBoundedUtf8(body: okhttp3.ResponseBody, maxBytes: Long): String {
+            require(body.contentLength() <= maxBytes) { "manifest too large" }
+            val buf = okio.Buffer()
+            val src = body.source()
+            while (src.read(buf, minOf(8192L, maxBytes + 1L - buf.size)) != -1L) {
+                require(buf.size <= maxBytes) { "manifest exceeded size limit" }
+            }
+            return buf.readUtf8()
+        }
 
         @Suppress("DEPRECATION")
         private val SIGNING_FLAGS =

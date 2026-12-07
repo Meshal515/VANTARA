@@ -10,7 +10,7 @@
  */
 
 import { MAX_SAVED_SERVERS, listSavedServers, resolveServerMediaUrl, saveServer, serverIdForUrl } from '../lib/residency.js';
-import { deviceCredentialKeyFor, newDeviceCredential, credentialFor, siblingSafeDeviceId } from '../lib/session-store.js';
+import { deviceCredentialKeyFor, deviceIdFor, deviceIdKeyFor, newDeviceCredential, credentialFor } from '../lib/session-store.js';
 import { serverFetch } from '../lib/server-api.js';
 
 const el = (tag, cls, text) => {
@@ -36,14 +36,24 @@ export function parseServerInviteInput(raw) {
 
 const JOIN_ERRORS = {
   limit_reached: 'الخادم ممتلئ (10 حسابات).',
-  already_member: 'هذا الجهاز عضو في الخادم بالفعل.',
-  request_exists: 'يوجد طلب معلّق من هذا الجهاز بالفعل. انتظر قرار المالك.',
+  join_closed: 'صاحب هذا الخادم قافل الانضمام الآن. كلّمه يفتحه أو يرسل لك رابط دعوة.',
   too_many_pending_requests: 'طلبات الانضمام المعلّقة كثيرة الآن. حاول لاحقًا.',
 };
 
+/**
+ * المعرّف القديم المشترك، لخادم يعرفه الجهاز من قبل ولم يُثبَّت معرّفه بعد (session-store.js: deviceIdFor).
+ * الخادم الجديد على الجهاز يأخذ معرّفًا خاصًا به ولا يمر من هنا.
+ */
+async function defaultJoinDeviceId() {
+  const stored = localStorage.getItem('vantara.device.id');
+  if (stored) return stored;
+  const { nativeStableDeviceId } = await import('../lib/sync.js');
+  return (await nativeStableDeviceId().catch(() => null)) || crypto.randomUUID();
+}
+
 export function openJoinServer({
   mount = document.body,
-  getDeviceId = () => localStorage.getItem('vantara.device.id') || crypto.randomUUID(),
+  getDeviceId = defaultJoinDeviceId,
   defaultDisplayName = '',
   defaultAvatarUrl = '',
   initialUrl = '',
@@ -130,7 +140,12 @@ export function openJoinServer({
   actionBtn.type = 'button';
   actionBtn.disabled = true;
 
-  panel.append(head, linkField, previewBox, reqNameField, errorEl, actionBtn);
+  // مالك الخادم الذي مُسحت بيانات تطبيقه: «عضو بالفعل» ولا أحد يوافق على رجوعه غيره. يسترجعه بمفتاح Cloudflare.
+  // مالك أعاد التثبيت أو ضاعت كل أجهزته: لا أحد يقبل طلبه غيره، فالمخرج ظاهر مع كل خادم مؤسَّس
+  const ownerRecoveryBtn = el('button', 'gate__subbtn', 'هذا خادمي: استرجاع الملكية بمفتاح Cloudflare');
+  ownerRecoveryBtn.type = 'button';
+  ownerRecoveryBtn.hidden = true;
+  panel.append(head, linkField, previewBox, reqNameField, errorEl, ownerRecoveryBtn, actionBtn);
   root.append(panel);
   mount.append(root);
   requestAnimationFrame(() => root.classList.add('vacct--in'));
@@ -165,9 +180,31 @@ export function openJoinServer({
     errorEl.textContent = 'تعذّرت قراءة رمز QR من الصورة؛ الصق الرابط نصيًا.';
   };
 
+  function offerOwnerRecovery() {
+    const server = { id: serverIdForUrl(parsed.baseUrl, preview.serverId), url: parsed.baseUrl, name: preview.name || 'خادم VANTARA' };
+    ownerRecoveryBtn.hidden = false;
+    ownerRecoveryBtn.onclick = async () => {
+      const [{ openOwnerRecovery }, { deviceProofForServer }] = await Promise.all([
+        import('./cloudflare-wizard.js'),
+        import('../lib/sync.js'),
+      ]);
+      openOwnerRecovery({
+        mount,
+        server,
+        fetchImpl,
+        deviceProof: (target) => deviceProofForServer(target.serverId, target.url),
+        onRecovered: async () => {
+          dismiss();
+          await onJoinedActive?.(listSavedServers().find((s) => s.id === server.id) ?? server);
+        },
+      });
+    };
+  }
+
   async function inspectUrl() {
     parsed = parseServerInviteInput(urlInput.value);
     preview = null;
+    ownerRecoveryBtn.hidden = true;
     previewBox.hidden = true;
     reqNameField.hidden = true;
     errorEl.textContent = '';
@@ -239,7 +276,12 @@ export function openJoinServer({
       row.append(av, copy);
       previewBox.append(row);
 
-      if (!preview.legacy && preview.spotsLeft <= 0) {
+      if (!preview.legacy) offerOwnerRecovery();
+      if (!preview.legacy && preview.joinPolicy === 'closed') {
+        actionBtn.textContent = 'الانضمام مقفول';
+        actionBtn.disabled = true;
+        errorEl.textContent = JOIN_ERRORS.join_closed;
+      } else if (!preview.legacy && preview.spotsLeft <= 0) {
         actionBtn.textContent = 'الخادم ممتلئ';
         actionBtn.disabled = true;
       } else if (preview.legacy) {
@@ -269,6 +311,7 @@ export function openJoinServer({
     clearTimeout(debounceTimer);
     parsed = parseServerInviteInput(urlInput.value);
     preview = null;
+    ownerRecoveryBtn.hidden = true;
     previewBox.hidden = true;
     reqNameField.hidden = true;
     errorEl.textContent = '';
@@ -312,19 +355,19 @@ export function openJoinServer({
     actionBtn.textContent = 'نرسل الطلب…';
     errorEl.textContent = '';
     try {
-      const deviceId = await siblingSafeDeviceId(getDeviceId());
-      try { localStorage.setItem('vantara.device.id', deviceId); } catch {}
+      // معرّف الجهاز لهذا الخادم وحده: خادم جديد ← معرّف جديد، فلا «عضو بالفعل» بعد مسح البيانات ولا تصادم بين نسختين
+      const deviceId = await deviceIdFor(serverId, { known: Boolean(deviceCredential), legacyId: getDeviceId });
       if (!deviceCredential) {
         deviceCredential = newDeviceCredential();
         // بلا حفظ الاعتماد لا يستطيع الجهاز فتح حسابه بعد القبول، فلا نرسل طلبًا لن يُستعمل.
         localStorage.setItem(credentialKey, deviceCredential);
       }
-      const res = await serverFetch(parsed.baseUrl, `/v1/membership/request`, {
+      const ask = (id, credential) => serverFetch(parsed.baseUrl, `/v1/membership/request`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          deviceId,
-          deviceCredential,
+          deviceId: id,
+          deviceCredential: credential,
           displayName,
           ...(bio ? { bio } : {}),
           ...(message ? { message } : {}),
@@ -332,7 +375,18 @@ export function openJoinServer({
           inviteToken: parsed.inviteToken || undefined,
         }),
       }, fetchImpl);
-      const body = await res.json().catch(() => ({}));
+      let res = await ask(deviceId, deviceCredential);
+      let body = await res.json().catch(() => ({}));
+      // الخادم يعرف هذا المعرّف باعتماد غير اعتماد هذا الجهاز: اعتماده هنا لا يفتح شيئًا، فهو جهاز جديد يطلب كأي جهاز،
+      // والقرار للمالك. لا «تعذّر إرسال الطلب» بلا مخرج.
+      if (res.status === 409 && (body?.error === 'already_member' || body?.error === 'request_exists')) {
+        const freshId = `d-${crypto.randomUUID()}`;
+        deviceCredential = newDeviceCredential();
+        localStorage.setItem(deviceIdKeyFor(serverId), freshId);
+        localStorage.setItem(credentialKey, deviceCredential);
+        res = await ask(freshId, deviceCredential);
+        body = await res.json().catch(() => ({}));
+      }
       if (!res.ok) {
         throw new Error(JOIN_ERRORS[body?.error] ?? 'تعذّر إرسال الطلب.');
       }

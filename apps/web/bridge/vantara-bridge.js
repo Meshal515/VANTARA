@@ -558,7 +558,12 @@ async function handleFetch(request, env, cors, fetchImpl) {
       if (value && value.length < 512) out.set(`x-vf-h-${name}`, value);
     }
     const location = response.headers.get("location");
-    if (location && response.status >= 300 && response.status < 400) out.set("x-vf-location", new URL(location, finalUrl).toString());
+    if (location && response.status >= 300 && response.status < 400) {
+      try {
+        out.set("x-vf-location", new URL(location, finalUrl).toString());
+      } catch {
+      }
+    }
     if ([403, 429, 503].includes(response.status) && (response.headers.get("content-type") ?? "").includes("html")) {
       const text = await response.text();
       const challenge = challengeOf(response.status, text);
@@ -569,7 +574,12 @@ async function handleFetch(request, env, cors, fetchImpl) {
           out.set("x-vf-url", rendered.url);
           out.set("content-type", rendered.type || "text/html; charset=utf-8");
           out.delete("x-vf-set-cookie");
-          if (rendered.location) out.set("x-vf-location", new URL(rendered.location, rendered.url).toString());
+          if (rendered.location) {
+            try {
+              out.set("x-vf-location", new URL(rendered.location, rendered.url).toString());
+            } catch {
+            }
+          }
           return new Response(rendered.text, { status: 200, headers: out });
         }
       }
@@ -583,6 +593,30 @@ async function handleFetch(request, env, cors, fetchImpl) {
       return json(status, { error: error.code, detail: error.detail }, cors);
     }
     return json(502, { error: "upstream_error" }, cors);
+  }
+}
+async function readTextBounded(response, maxBytes) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder3 = new TextDecoder();
+  let total = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {
+        });
+        return null;
+      }
+      text += decoder3.decode(value, { stream: true });
+    }
+    text += decoder3.decode();
+    return text;
+  } finally {
+    reader.releaseLock();
   }
 }
 function safeHost(raw) {
@@ -609,7 +643,18 @@ async function handleMedia(request, env, cors, fetchImpl) {
   if (referer && /^https?:\/\//.test(referer)) headers.set("referer", referer);
   try {
     const { response, finalUrl } = await upstream(target, { method: "GET", headers, range: request.headers.get("range") }, ANY_PUBLIC_HOST, fetchImpl);
-    if (NOT_MEDIA.test(response.headers.get("content-type") ?? "") && !isPlaylist(response.headers.get("content-type"), finalUrl.toString())) {
+    const rawType = (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+    const isHtmlOrScript = rawType === "text/html" || rawType === "application/xhtml+xml" || rawType === "image/svg+xml" || rawType === "application/xml" || rawType === "text/xml" || rawType === "text/javascript" || rawType === "application/javascript" || rawType === "application/x-javascript";
+    if (isHtmlOrScript) {
+      void response.body?.cancel?.().catch(() => {
+      });
+      return json(415, { error: "not_media", status: response.status }, cors);
+    }
+    const playlist = isPlaylist(response.headers.get("content-type"), finalUrl.toString());
+    const allowedMedia = playlist || /^image\/(jpeg|jpg|png|webp|gif|avif|bmp|x-icon)$/.test(rawType) || rawType.startsWith("video/") || rawType.startsWith("audio/") || rawType === "application/octet-stream" || rawType === "binary/octet-stream" || rawType === "text/vtt" || rawType === "application/x-subrip" || rawType === "" && !NOT_MEDIA.test(response.headers.get("content-type") ?? "");
+    if (!allowedMedia) {
+      void response.body?.cancel?.().catch(() => {
+      });
       return json(415, { error: "not_media", status: response.status }, cors);
     }
     const out = new Headers(cors);
@@ -617,8 +662,21 @@ async function handleMedia(request, env, cors, fetchImpl) {
       const value = response.headers.get(name);
       if (value) out.set(name, value);
     }
-    if (isPlaylist(response.headers.get("content-type"), finalUrl.toString()) && response.ok) {
-      const text = await response.text();
+    out.set("x-content-type-options", "nosniff");
+    out.set("content-security-policy", "sandbox");
+    if (playlist && response.ok) {
+      const MAX_PLAYLIST_BYTES = 2 * 1024 * 1024;
+      const declaredLen = Number(response.headers.get("content-length") ?? "0");
+      if (declaredLen > MAX_PLAYLIST_BYTES) {
+        void response.body?.cancel?.().catch(() => {
+        });
+        return json(413, { error: "playlist_too_large" }, cors);
+      }
+      const text = await readTextBounded(response, MAX_PLAYLIST_BYTES);
+      if (text === null) return json(413, { error: "playlist_too_large" }, cors);
+      if (rawType === "text/plain" && !text.trimStart().startsWith("#EXTM3U")) {
+        return json(415, { error: "not_media", status: response.status }, cors);
+      }
       const self = new URL(request.url);
       const wrap = (absolute) => {
         const next = new URL("/v1/media", self.origin);
@@ -642,7 +700,10 @@ async function handleMedia(request, env, cors, fetchImpl) {
     return json(502, { error: "upstream_error" }, cors);
   }
 }
-async function handleHosts(request, cors, fetchImpl) {
+async function handleHosts(request, env, cors, fetchImpl) {
+  const user = await bearerUser(request, env);
+  if (!user) return json(401, { error: "unauthorized" }, cors);
+  if (overLimit(`hosts:${user}`)) return json(429, { error: "rate_limited" }, cors);
   const asked = (new URL(request.url).searchParams.get("h") ?? "").split(",").map((h) => h.trim()).filter(Boolean).slice(0, 12);
   const results = await Promise.all(
     asked.map(async (host) => {
@@ -665,11 +726,11 @@ function createHandler(fetchImpl = fetch) {
     const cors = corsHeaders(request, env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const { pathname } = new URL(request.url);
-    if (!env.VANTARA_IDENTITY_SECRET && !bridgeMode(env) && pathname.startsWith("/v1/")) return json(503, { error: "not_configured" }, cors);
+    if (!env.VANTARA_IDENTITY_SECRET && !bridgeMode(env) && (pathname.startsWith("/v1/") || pathname === "/health/hosts")) return json(503, { error: "not_configured" }, cors);
     if (pathname === "/v1/fetch" && request.method === "POST") return handleFetch(request, env, cors, fetchImpl);
     if (pathname === "/v1/grant" && request.method === "POST") return handleGrant(request, env, cors);
     if (pathname === "/v1/media" && request.method === "GET") return handleMedia(request, env, cors, fetchImpl);
-    if (pathname === "/health/hosts" && request.method === "GET") return handleHosts(request, cors, fetchImpl);
+    if (pathname === "/health/hosts" && request.method === "GET") return handleHosts(request, env, cors, fetchImpl);
     if (pathname === "/health") return json(200, { ok: true, hosts: ALLOW.hosts.length, bridge: bridgeMode(env) }, cors);
     return json(404, { error: "not_found" }, cors);
   };

@@ -37,6 +37,7 @@ import { createCinemaStorage } from './cinema/storage.js';
 import { createCinemaAccount } from './cinema/account.js';
 import { createCinemaWatched } from './cinema/watched.js';
 import { createCinemaStory } from './cinema/story.js';
+import { relativeAr } from '../lib/anime-meta.js';
 import { createCinemaBits } from './cinema/bits.js';
 import { createCinemaCards } from './cinema/cards.js';
 import { createCinemaHero } from './cinema/hero.js';
@@ -365,6 +366,8 @@ export function createCinema(deps) {
     return opener(c, m);
   }
 
+  // مثلث التشغيل الأبيض بفراغ على شكله (التصميم المعتمد، نفسه في بطاقة الأنمي)
+  const CN_PLAY_TRI = '<svg width="58" height="58" viewBox="-2.5 -2.5 29 29" aria-hidden="true"><path d="M6.20 7.92L6.20 16.08L6.24 16.53L6.36 16.97L6.55 17.38L6.81 17.76L7.13 18.08L7.50 18.34L7.91 18.53L8.35 18.64L8.81 18.68L9.26 18.64L9.70 18.52L10.11 18.33L17.13 14.25L17.50 13.99L17.82 13.67L18.08 13.30L18.27 12.89L18.39 12.45L18.43 12.00L18.39 11.55L18.27 11.11L18.08 10.70L17.82 10.33L17.50 10.01L17.13 9.75L10.11 5.67L9.70 5.48L9.26 5.36L8.81 5.32L8.35 5.36L7.91 5.47L7.50 5.66L7.13 5.92L6.81 6.24L6.55 6.62L6.36 7.03L6.24 7.47Z" fill="#f2f2f2" stroke="#000" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg>';
   /** «أكمل المشاهدة»: إطار عريض، شريط أحمر رفيع، وكم باقي. */
   function continueCard(w) {
     const e = w.episodes?.[`${w.season ?? 0}:${w.episode}`] ?? {};
@@ -388,6 +391,15 @@ export function createCinema(deps) {
     const name = el('span', 'cw-name');
     name.append(text('span', 'cn-wide-title', displayTitle(w)), moreButton(el, () => openContinueMenu(w), `خيارات ${displayTitle(w)}`));
     c.append(art, name, el('span', 'cn-wide-sub', [where, left].filter(Boolean).join(' · ')));
+    // بطاقة «آخر المشاهدات» المعتمدة في المكتبة (مثل الأنمي): الغلاف يسار وزر التشغيل يمين على حافة اللقطة،
+    // و«منذ متى» تحت. تظهر في شبكة المكتبة وحدها (cinema.css)؛ صف الرئيسية كما هو
+    const poster = el('span', 'cn-wide-poster');
+    if (w.poster) poster.append(image(w.poster));
+    const play = el('span', 'cn-wide-play');
+    play.innerHTML = CN_PLAY_TRI;
+    play.setAttribute('aria-hidden', 'true');
+    c.append(poster, play);
+    if (w.at) c.append(el('span', 'cn-wide-when', relativeAr(w.at)));
     return opener(c, w, { autoplay: false });
   }
 
@@ -1074,6 +1086,8 @@ export function createCinema(deps) {
       deps.closeSheet();
       const key = playKey(m, season);
       const eps = m.type === 'series' ? (m.seasons?.find((s) => s.n === season)?.episodes ?? []) : [];
+      const airedNow = Date.now();
+      const airedEps = eps.filter((e) => !(e.released && e.released > airedNow));
       const watched = watchAll()[m.id]?.episodes ?? {};
       const resume = {};
       for (const e of eps) {
@@ -1088,33 +1102,39 @@ export function createCinema(deps) {
       const title = m.type === 'series' ? `${displayTitle(m)} · الموسم ${season}` : displayTitle(m);
       deps.setWatching?.({ ref: `cinema:${key}`, title, episode: m.type === 'series' ? n : null });
       const presence = await (early ?? deps.playerPresence?.());
-      await engine.open({
-        marks,
-        session: sheet.session,
-        candidate,
-        prefer: code ?? null,
-        title,
-        animeId: key,
-        section: 'cinema',
-        subtitleIdentity: { canonicalId: m.canonicalId ?? `cinema:${m.id}`, kind: m.type, externalIds: m.externalIds ?? { imdb: /^tt\d+$/.test(m.id) ? m.id : null }, season, episode: n },
-        usageUserId: currentUser(),
-        episode: m.type === 'movie' ? 1 : n,
-        total: m.type === 'series' ? eps.length : 1,
-        position,
-        poster: m.poster ?? null,
-        backdrop: m.background ?? null,
-        logo: m.logo ?? null,
-        friends: [],
-        copies: sheet.warm?.copies ?? sheet.found.copies,
-        resume,
-        presenceEndpoint: presence?.endpoint ?? null,
-        presenceAuthorization: presence?.authorization ?? null,
-        presenceUserId: presence?.userId ?? null,
-        presenceDeviceId: presence?.deviceId ?? null,
-        presenceDeviceCredential: presence?.deviceCredential ?? null,
-        ...(globalThis.VantaraDesktop && hub ? { roomHub:hub } : {}),
-        ...(hub?.matches(togetherRef) ? { together: { ...hub.handOff(togetherRef), pick: candidate == null } } : {}),
-      });
+      try {
+        await engine.open({
+          marks,
+          session: sheet.session,
+          candidate,
+          prefer: code ?? null,
+          title,
+          animeId: key,
+          section: 'cinema',
+          subtitleIdentity: { canonicalId: m.canonicalId ?? `cinema:${m.id}`, kind: m.type, externalIds: m.externalIds ?? { imdb: /^tt\d+$/.test(m.id) ? m.id : null }, season, episode: n },
+          usageUserId: currentUser(),
+          episode: m.type === 'movie' ? 1 : n,
+          total: m.type === 'series' ? (airedEps.length || eps.length) : 1,
+          position,
+          poster: m.poster ?? null,
+          backdrop: m.background ?? null,
+          logo: m.logo ?? null,
+          friends: [],
+          copies: sheet.warm?.copies ?? sheet.found.copies,
+          resume,
+          presenceEndpoint: presence?.endpoint ?? null,
+          presenceAuthorization: presence?.authorization ?? null,
+          presenceUserId: presence?.userId ?? null,
+          presenceDeviceId: presence?.deviceId ?? null,
+          presenceDeviceCredential: presence?.deviceCredential ?? null,
+          ...(globalThis.VantaraDesktop && hub ? { roomHub:hub } : {}),
+          ...(hub?.matches(togetherRef) ? { together: { ...hub.handOff(togetherRef), pick: candidate == null } } : {}),
+        });
+      } catch (err) {
+        if (state.playing?.key === key) state.playing = null;
+        deps.setWatching?.(null);
+        toast(err?.message || 'تعذّر فتح المشغّل');
+      }
     }
   }
 
@@ -1132,7 +1152,7 @@ export function createCinema(deps) {
   }
   function completeOnce() { return cinemaPlaybackSection().completeOnce.apply(this, arguments); }
   function flushWatch() { return cinemaPlaybackSection().flushWatch.apply(this, arguments); }
-  engine.on('playback', (p) => {
+  const offPlayback = engine.on('playback', (p) => {
     const cur = state.playing;
     if (!cur || String(p.animeId ?? '') !== cur.key || cur.userId !== currentUser()) return;
     // ANX1: زمن التشغيل الفعلي لهذه الحلقة في الجلسة؛ الرفع لا يبدأ قبل 30 ث منه
@@ -1154,13 +1174,13 @@ export function createCinema(deps) {
     }
     const n = cur.m.type === 'series' && Number.isFinite(p.episode) && p.episode > 0 ? p.episode : cur.n;
     if (p.duration > 0) {
-      recordWatch(cur.m, cur.m.type === 'series' ? cur.season : 0, n, p.position, p.duration);
+      // «أنهى S02E03» / «أنهى فيلم» عند 80% تغطية فعلية (+ التخطي الرسمي) للأصدقاء (حسب خصوصيتك في الخادم)، مرة لكل حلقة
+      const ratio = Number.isFinite(p.watchedRatio) ? p.watchedRatio : 0;
+      recordWatch(cur.m, cur.m.type === 'series' ? cur.season : 0, n, p.position, p.duration, ratio);
       // الرقم وحده إلى حسابك: الجهاز الآخر يكمل من الدقيقة نفسها (ANX1)
       positions.record(`cinema:${cur.m.id}`, cinemaPositionKey(cur.m.id, cur.m.type === 'series' ? cur.season : 0, n), p.position, p.duration, { final: Boolean(p.final) });
       if (p.final) { positions.end(cinemaPositionKey(cur.m.id, cur.m.type === 'series' ? cur.season : 0, n)); cinemaStorageSection().positionClock.clear(); }
-      // «أنهى S02E03» / «أنهى فيلم» للأصدقاء (حسب خصوصيتك في الخادم)، مرة لكل حلقة
-      const ratio = p.watchedRatio ?? (nativeFollowTime() ? 0 : p.position / p.duration);
-      if (ratio >= 0.9) completeOnce(cur.m, cur.m.type === 'series' ? cur.season : null, n);
+      if (ratio >= 0.8) completeOnce(cur.m, cur.m.type === 'series' ? cur.season : null, n);
     }
     cur.n = n;
     if (p.final) {
@@ -1366,7 +1386,7 @@ export function createCinema(deps) {
       grid.id = 'cinemaDiscoverGrid';
       const nodes = [];
       if (!query && !activeFilterCount(f)) nodes.push(...discoverIdle(searchFor));
-      else if (activeFilterCount(f) && !query) nodes.push(filterSummary(f));
+      if (activeFilterCount(f)) nodes.push(filterSummary(f));
       if (!query && !activeFilterCount(f)) {
         const head = el('header', 'cn-rail-head');
         head.append(el('h2', null, d.type === 'series' ? 'المسلسلات الأشهر الآن' : 'الأفلام الأشهر الآن'));
@@ -1421,6 +1441,7 @@ export function createCinema(deps) {
   function destroy() {
     globalThis.removeEventListener?.('scroll', onHeaderScroll);
     clearTimeout(searchTimer);
+    try { offPlayback?.(); } catch {}
     for (const w of gridWatchers) w.io?.disconnect();
     gridWatchers.clear();
   }

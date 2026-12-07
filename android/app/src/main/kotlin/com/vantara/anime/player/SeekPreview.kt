@@ -209,7 +209,8 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
                 width = boxW; height = boxH; gravity = Gravity.TOP or Gravity.LEFT
             }
             view.visibility = View.VISIBLE
-        }
+            emerge()
+        } else if (hiding) emerge()
         val margin = dp(12).toFloat()
         view.translationX = (centerX - boxW / 2f).coerceIn(margin, max(margin, parentWidth - boxW - margin))
         view.translationY = top - boxH - dp(6)
@@ -222,8 +223,35 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
 
     fun hide() {
         dragging = false
-        view.visibility = View.GONE
         wantedMs = -1L
+        if (view.visibility != View.VISIBLE || hiding) return
+        // يرجع إلى المقبض الذي خرج منه: ينكمش ويتلاشى، ثم يُخفى
+        hiding = true
+        view.animate().cancel()
+        view.animate().scaleX(0.72f).scaleY(0.72f).alpha(0f).translationYBy(dp(6).toFloat())
+            .setDuration(170).setInterpolator(android.view.animation.PathInterpolator(0.4f, 0f, 1f, 1f))
+            .withEndAction { hiding = false; view.visibility = View.GONE }
+            .start()
+    }
+
+    private var hiding = false
+
+    /**
+     * دخول المعاينة (طلب المالك، 4 ديسمبر: «الصورة تطلع بسلاسة وتكبر»): تنمو من نقطة المقبض أسفلها، من 0.55 إلى حجمها
+     * بنابض خفيف يتجاوز قليلًا ثم يستقر، مع ظهور سريع. تقليل الحركة في النظام يجعلها فورية.
+     */
+    private fun emerge() {
+        hiding = false
+        view.animate().cancel()
+        view.pivotX = boxW / 2f
+        view.pivotY = boxH.toFloat()
+        val still = android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        if (still) { view.scaleX = 1f; view.scaleY = 1f; view.alpha = 1f; return }
+        if (view.alpha >= 1f && view.scaleX >= 1f) { view.scaleX = 0.55f; view.scaleY = 0.55f; view.alpha = 0f }
+        view.animate().scaleX(1f).scaleY(1f).alpha(1f)
+            .setDuration(320).setInterpolator(android.view.animation.OvershootInterpolator(1.1f))
+            .withEndAction(null)
+            .start()
     }
 
     private fun nearest(ms: Long): Bitmap? {

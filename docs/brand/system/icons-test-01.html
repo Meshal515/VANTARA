@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VANTARA — أيقونات: دفعة اختبار 01</title>
+<style>
+  @font-face { font-family: 'Ref Arabic'; src: url('../../../apps/web/fonts/NotoSansArabic.var.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Ref Latin'; src: url('../../../apps/web/fonts/Inter-Latin.var.woff2') format('woff2'); font-weight: 100 900; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #ededed; font: 15px/1.6 'Ref Arabic', 'Ref Latin', sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 44px 32px 72px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .lead { color: #9a9a9a; margin: 0 0 32px; max-width: 75ch; }
+  .row { display: grid; grid-template-columns: 150px repeat(11, 1fr); align-items: center; gap: 8px; padding: 18px 16px; border-top: 1px solid #1e1e1e; }
+  .row > b { font-size: 13px; font-weight: 700; }
+  .row > b small { display: block; color: #8a8a8a; font-weight: 400; }
+  .cell { display: grid; place-items: center; color: #f2f2f2; }
+  .names { color: #7a7a7a; font-size: 11px; text-align: center; }
+  .light { background: #f4f4f4; color: #111; border-radius: 14px; margin-top: 18px; }
+  .light .cell { color: #111; }
+  .light > b small { color: #666; }
+  .cur .cell { color: #6fb8ff; }
+  h2 { font-size: 18px; margin: 44px 0 6px; }
+  .zoom { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .zoom figure { margin: 0; background: #0c0c0c; border: 1px solid #222; border-radius: 14px; padding: 14px; color: #f2f2f2; }
+  .zoom figcaption { color: #8a8a8a; font-size: 12px; text-align: center; margin-top: 8px; }
+  .rule { color: #9a9a9a; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>أيقونات: دفعة اختبار 01</h1>
+  <p class="lead">القاعدة المقاسة من الشعار: <b>الأطراف الخارجية ناعمة، والزوايا الداخلية حادة</b>. قاع الـV ورأس الأذن مدوّران، والتقاء الذراعين حاد. الأزرق هو الحالي للمقارنة فقط.</p>
+
+  <div id="rows"></div>
+
+  <h2>تكبير على الشبكة</h2>
+  <p class="rule">الأحمر: المنطقة الحية 20×20. لاحظ أن انحناء العنصر الخارجي ناعم، والتقاء الخطوط من الداخل حاد كفرجة الـV.</p>
+  <div class="zoom" id="zoom"></div>
+</main>
+
+<script>
+const NAMES = ['home','discover','library','friends','search','bell','heart','play','back','menu','send'];
+const LABEL = { home:'الرئيسية', discover:'اكتشف', library:'المكتبة', friends:'الأصدقاء', search:'بحث', bell:'تنبيهات', heart:'مفضلة', play:'تشغيل', back:'رجوع', menu:'قائمة', send:'إرسال' };
+
+/* الحالي: من apps/web/v35/icons.js كما هو */
+const CURRENT = {
+  home:'<path d="M4 10.4 12 4l8 6.4V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1Z"/>',
+  discover:'<circle cx="12" cy="12" r="8.5"/><path d="m15.3 8.7-2.1 4.5-4.5 2.1 2.1-4.5Z"/>',
+  library:'<path d="M7 3.8h10a1 1 0 0 1 1 1v15.4l-6-3.9-6 3.9V4.8a1 1 0 0 1 1-1Z"/>',
+  friends:'<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.5-3.4 2.4-5.2 5.5-5.2s5 1.8 5.5 5.2"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17 14.5c2 .5 3.2 2.1 3.5 5"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+  bell:'<path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 4.6 1.9 6 1.9 6H4.6s1.9-1.4 1.9-6Z"/><path d="M10 19.3a2.2 2.2 0 0 0 4 0"/>',
+  heart:'<path d="M12 19.8 4.6 12.6a4.6 4.6 0 0 1 6.5-6.5l.9.9.9-.9a4.6 4.6 0 0 1 6.5 6.5Z"/>',
+  play:'<path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6Z"/>',
+  back:'<path d="m9 5.5 6.5 6.5L9 18.5"/>',
+  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  send:'<path d="M20.5 3.5 10.8 13.2M20.5 3.5l-6.2 17-3.5-7.3-7.3-3.5Z"/>',
+};
+
+/* فانتارا Outline: خط 1.75، أطراف ووصلات مدوّرة، والميول على θ = 32.5° */
+const OUTLINE = {
+  home:'<path d="M4.75 10.4 12 5.6l7.25 4.8v7.1a2 2 0 0 1-2 2h-3.5v-3a1.75 1.75 0 0 0-3.5 0v3h-3.5a2 2 0 0 1-2-2Z"/>',
+  discover:'<circle cx="12" cy="12" r="8.75"/><path d="M15.4 8.6 13.2 13.2 8.6 15.4 10.8 10.8Z"/>',
+  library:'<path d="M7.25 3.75h9.5A1.75 1.75 0 0 1 18.5 5.5v14.1L12 15.4l-6.5 4.2V5.5a1.75 1.75 0 0 1 1.75-1.75Z"/>',
+  friends:'<circle cx="9.25" cy="8.25" r="3.25"/><path d="M3.5 19.25c.4-3.5 2.6-5.5 5.75-5.5s5.35 2 5.75 5.5"/><path d="M15.4 5.15a3.25 3.25 0 0 1 0 6.2M17.1 14.15c1.9.6 3.05 2.4 3.4 5.1"/>',
+  search:'<circle cx="11" cy="11" r="6.25"/><path d="m15.6 15.6 3.9 3.9"/>',
+  bell:'<path d="M6.25 10.5a5.75 5.75 0 0 1 11.5 0c0 4 1.75 5.75 1.75 5.75H4.5s1.75-1.75 1.75-5.75Z"/><path d="M10 19.25a2.1 2.1 0 0 0 4 0"/>',
+  heart:'<path d="M12 19.25S4.75 15 4.75 9.85A3.85 3.85 0 0 1 12 8a3.85 3.85 0 0 1 7.25 1.85C19.25 15 12 19.25 12 19.25Z"/>',
+  play:'<path d="M8 6.6v10.8q0 1.6 1.35.74l8.3-5.28q1.35-.86 0-1.72l-8.3-5.28Q8 5 8 6.6Z"/>',
+  back:'<path d="M8.75 7.7 15.5 12l-6.75 4.3"/>',
+  menu:'<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>',
+  send:'<path d="M3.75 4.25 20.25 10.6l-6.65 2.7-2.75 6.7Z"/><path d="m13.6 13.3-4.2-4.2"/>',
+};
+
+/* فانتارا Solid: المسار نفسه بتعبئة وخط مدوّر. الخط المدوّر يليّن الأركان الخارجية وحدها،
+   ويترك الالتقاء الداخلي حادًا: هذه قاعدة الشعار نفسها. التفاصيل تُقطع فراغًا (mask). */
+let uid = 0;
+function solid(name) {
+  const id = 'm' + (++uid);
+  const F = (d, w = 2) => `<path d="${d}" fill="currentColor" stroke="currentColor" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const cut = (inner) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/>${inner}</mask>`;
+  switch (name) {
+    case 'home': return F('M4.75 10.4 12 5.6l7.25 4.8v7.1a2 2 0 0 1-2 2h-2.25v-2.25a2.75 2.75 0 0 0-5.5 0v2.25H6.75a2 2 0 0 1-2-2Z');
+    case 'library': return F('M7.25 3.75h9.5A1.75 1.75 0 0 1 18.5 5.5v14.1L12 15.4l-6.5 4.2V5.5a1.75 1.75 0 0 1 1.75-1.75Z');
+    case 'discover': return cut('<path d="M15.4 8.6 13.2 13.2 8.6 15.4 10.8 10.8Z" fill="#000" stroke="#000" stroke-width="1.1" stroke-linejoin="round"/>') +
+      `<circle cx="12" cy="12" r="9.6" fill="currentColor" mask="url(#${id})"/>`;
+    case 'friends': {
+      const p1 = '<circle cx="9.25" cy="8.1" r="3.6"/><path d="M3.25 19.5c.4-3.7 2.7-5.9 6-5.9s5.6 2.2 6 5.9Z"/>';
+      return cut(`<g fill="#000" stroke="#000" stroke-width="3" stroke-linejoin="round">${p1}</g>`) +
+        `<g fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" mask="url(#${id})"><circle cx="16.4" cy="7.9" r="2.8"/><path d="M13.6 19.5c.3-3.4 2-5.6 4.4-5.8 1.7.4 2.8 2.5 3.05 5.8Z"/></g>` +
+        `<g fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">${p1}</g>`;
+    }
+    case 'search': return '<circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="3.25"/><path d="m15.9 15.9 3.6 3.6" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>';
+    case 'bell': return cut('<path d="M14.7 7.45a3.9 3.9 0 0 1 1.35 2.35" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"/>') +
+      `<g mask="url(#${id})">${F('M6.25 10.5a5.75 5.75 0 0 1 11.5 0c0 4 1.75 5.75 1.75 5.75H4.5s1.75-1.75 1.75-5.75Z', 1.75)}</g>` + F('M9.9 18.8a2.1 2.1 0 0 0 4.2 0Z', 1.2);
+    case 'heart': return cut('<path d="M15.85 8.95a2.1 2.1 0 0 1 1.6 1.6" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"/>') +
+      `<g mask="url(#${id})">${F('M12 19.25S4.75 15 4.75 9.85A3.85 3.85 0 0 1 12 8a3.85 3.85 0 0 1 7.25 1.85C19.25 15 12 19.25 12 19.25Z', 1.75)}</g>`;
+    case 'play': return F('M8 6.6v10.8q0 1.6 1.35.74l8.3-5.28q1.35-.86 0-1.72l-8.3-5.28Q8 5 8 6.6Z', 1.5);
+    case 'back': return '<path d="M8.75 7.7 15.5 12l-6.75 4.3" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>';
+    case 'menu': return '<path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>';
+    case 'send': return cut('<path d="m13.6 13.3-4.6-4.6" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"/>') +
+      `<g mask="url(#${id})">${F('M3.75 4.25 20.25 10.6l-6.65 2.7-2.75 6.7Z', 1.5)}</g>`;
+  }
+}
+
+const svg = (body, size, stroke = true) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" ${stroke ? 'fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"' : ''} aria-hidden="true">${body}</svg>`;
+
+function row(label, sub, render, cls = '') {
+  return `<div class="row ${cls}"><b>${label}<small>${sub}</small></b>${NAMES.map((n) => `<div class="cell">${render(n)}</div>`).join('')}</div>`;
+}
+document.getElementById('rows').innerHTML =
+  `<div class="row"><b></b>${NAMES.map((n) => `<div class="names">${LABEL[n]}</div>`).join('')}</div>` +
+  row('الحالي', 'v35/icons.js · 32px', (n) => svg(CURRENT[n], 32), 'cur') +
+  row('فانتارا Outline', '32px', (n) => svg(OUTLINE[n], 32)) +
+  row('فانتارا Solid', '32px', (n) => svg(solid(n), 32, false)) +
+  row('Solid بحجم الشريط', '22px', (n) => svg(solid(n), 22, false)) +
+  row('Outline بحجم الشريط', '22px', (n) => svg(OUTLINE[n], 22)) +
+  `<div class="light">${row('على فاتح', 'Solid ثم Outline · 26px', (n) => svg(solid(n), 26, false) + svg(OUTLINE[n], 26))}</div>`;
+
+const grid = '<rect x="2" y="2" width="20" height="20" fill="none" stroke="#ff5a3c" stroke-width=".06" stroke-dasharray=".35 .25"/>' +
+  Array.from({ length: 23 }, (_, i) => `<path d="M${i + 1} 0V24M0 ${i + 1}H24" stroke="#1c1c1c" stroke-width=".03"/>`).join('');
+document.getElementById('zoom').innerHTML = ['library', 'back', 'heart', 'home'].map((n) =>
+  `<figure>${svg(grid + solid(n), '100%', false).replace('width="100%" height="100%"', 'style="width:100%;height:auto"')}<figcaption>${LABEL[n]} · Solid</figcaption></figure>`).join('');
+</script>
+</body>
+</html>

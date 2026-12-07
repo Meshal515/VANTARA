@@ -79,6 +79,14 @@ object SubtitleProviders {
         return emptyList()
     }
 
+    fun normalizeLang(raw: String?): String {
+        val v = raw?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+        if (v.isEmpty()) return "und"
+        if (v == "ar" || v == "ara" || v == "arb" || v == "arabic" || v.startsWith("ar-") || v.startsWith("ar_")) return "ar"
+        if (v == "en" || v == "eng" || v == "english" || v.startsWith("en-") || v.startsWith("en_")) return "en"
+        return v
+    }
+
     private fun discoverOne(client: RemoteAddonClient, provider: AddonSubtitleProvider, type: String, id: String, requestId: String, stream: com.vantara.anime.stream.Candidate?): List<AddonSubtitle> {
         val base = RemoteAddonClient.publicUrl(provider.manifestUrl)
         require(base.encodedPath.endsWith("/manifest.json"))
@@ -95,8 +103,8 @@ object SubtitleProviders {
         return raw.mapIndexedNotNull { i, element -> runCatching {
             val obj = element.jsonObject
             val url = RemoteAddonClient.publicUrl(obj.getValue("url").jsonPrimitive.content).toString()
-            val lang = obj["lang"]?.jsonPrimitive?.contentOrNull ?: "und"
-            AddonSubtitle("${provider.key}|$i", provider.name, if (lang == "ara") "ar" else if (lang == "eng") "en" else lang, url)
+            val lang = normalizeLang(obj["lang"]?.jsonPrimitive?.contentOrNull)
+            AddonSubtitle("${provider.key}|$i", provider.name, lang, url)
         }.getOrNull() }.sortedBy { if (it.lang == "ar") 0 else 1 }
     }
 }

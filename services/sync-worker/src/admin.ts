@@ -136,7 +136,31 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
     const on = body?.['on'] !== false;
     await env.DB.batch([
       env.DB.prepare('UPDATE accounts SET suspended_at = ? WHERE user_id = ?').bind(on ? now : null, t.userId),
-      ...(on ? [env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(t.userId)] : []),
+      ...(on
+        ? [
+            env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(t.userId),
+            env.DB.prepare(
+              `UPDATE server_memberships SET status = 'SUSPENDED'
+                WHERE status = 'ACTIVE'
+                  AND (user_id = ? OR device_id IN (
+                    SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL
+                    EXCEPT
+                    SELECT device_id FROM trusted_devices WHERE user_id != ? AND revoked_at IS NULL
+                  ))`,
+            ).bind(t.userId, t.userId, t.userId),
+          ]
+        : [
+            env.DB.prepare(
+              `UPDATE server_memberships SET status = 'ACTIVE'
+                WHERE status = 'SUSPENDED'
+                  AND EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND lifecycle IN ('ACTIVE', 'ARCHIVED'))
+                  AND (user_id = ? OR device_id IN (
+                    SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL
+                    EXCEPT
+                    SELECT device_id FROM trusted_devices WHERE user_id != ? AND revoked_at IS NULL
+                  ))`,
+            ).bind(t.userId, t.userId, t.userId, t.userId),
+          ]),
     ]);
     return reply({ ok: true, suspended: on });
   }
@@ -156,6 +180,15 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
         `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, delete_requested_by = ?, purge_after = ?, rev = ?
           WHERE user_id = ? AND lifecycle IN ('ACTIVE', 'ARCHIVED')`,
       ).bind(now, ownerId, purgeAfter, rev, t.userId),
+      env.DB.prepare(
+        `UPDATE server_memberships SET status = 'SUSPENDED'
+          WHERE status = 'ACTIVE'
+            AND (user_id = ? OR device_id IN (
+              SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL
+              EXCEPT
+              SELECT device_id FROM trusted_devices WHERE user_id != ? AND revoked_at IS NULL
+            ))`,
+      ).bind(t.userId, t.userId, t.userId),
       env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(t.userId),
     ]);
     return reply({ ok: true, state: 'PENDING_DELETE', purgeAfter });
@@ -169,6 +202,16 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
                 delete_requested_at = NULL, delete_requested_by = NULL, purge_after = NULL, rev = ?
           WHERE user_id = ? AND lifecycle = 'PENDING_DELETE' AND purge_after > ?`,
       ).bind(rev, t.userId, now),
+      env.DB.prepare(
+        `UPDATE server_memberships SET status = 'ACTIVE'
+          WHERE status = 'SUSPENDED'
+            AND EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND lifecycle IN ('ACTIVE', 'ARCHIVED') AND suspended_at IS NULL)
+            AND (user_id = ? OR device_id IN (
+              SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL
+              EXCEPT
+              SELECT device_id FROM trusted_devices WHERE user_id != ? AND revoked_at IS NULL
+            ))`,
+      ).bind(t.userId, t.userId, t.userId, t.userId),
     ]);
     const after = await lifecycleOf(env, t.userId);
     if (after?.lifecycle === 'PENDING_DELETE' || after?.lifecycle === 'DELETED') return reply({ error: 'grace_over', state: after.lifecycle }, 409);

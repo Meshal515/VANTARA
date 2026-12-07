@@ -93,13 +93,14 @@ export function addToAnimeList(m) {
 export function readWatch(userId = null) {
   return readJson(watchKey(userId), {});
 }
-/** يُنادى من المشغّل: يحفظ موضع الحلقة، ويعلّمها مُشاهدة عند 90%. */
-export function recordWatch(m, episode, position, duration, userId = null) {
+/** يُنادى من المشغّل: يحفظ موضع الحلقة، ويعلّمها مُشاهدة عند 80% من التغطية الفعلية (+ التخطي الرسمي). */
+export function recordWatch(m, episode, position, duration, userId = null, watchedRatio = null) {
   const all = readWatch(userId);
   const w = all[m.id] ?? { id: m.id, episodes: {} };
   Object.assign(w, { title: m.title, poster: m.poster ?? m.posterSmall, banner: m.banner, color: m.color, total: m.episodes ?? null, format: m.format ?? null });
   delete w._remoteOnly; // شُغّل هنا فعلًا: سجل جهاز كامل
-  const done = duration > 0 && position / duration >= 0.9;
+  const effectiveRatio = Number.isFinite(watchedRatio) ? watchedRatio : (duration > 0 ? position / duration : 0);
+  const done = duration > 0 && effectiveRatio >= 0.8;
   w.episodes[episode] = { position, duration, at: Date.now(), done: done || Boolean(w.episodes[episode]?.done) };
   w.episode = episode;
   w.at = Date.now();
@@ -121,10 +122,27 @@ export function createAnime(deps) {
   const account = deps.sync ? createAnimeAccount(deps.sync) : null;
   const currentUser = () => deps.sync?.user?.userId ?? null;
   // سجل الجهاز، وفوقه موضع التوقف الأحدث من أجهزتك الأخرى (ANX1). الكتابة دائمًا في سجل الجهاز نفسه.
-  const localWatch = () => overlayAllPositions(readWatch(currentUser()), deps.sync, 'anime');
+  /**
+   * سجل المشاهدة كان يُقرأ ويُحلَّل من التخزين ويُمسح كل مواضع التشغيل مع كل حلقة: epRecord يُستدعى لكل حلقة في
+   * رسم القائمة، فأنمي من 1100 حلقة = 1100 قراءة وتحليل في إطار واحد (تدقيق الأداء، 4 ديسمبر 2026). يُحسب الآن مرة
+   * لكل مهمة متزامنة ويُمسح بعدها (microtask) أو مع أي حفظ، فلا يُقرأ قديمًا أبدًا.
+   */
+  // مفتاح الذاكرة النص الخام في التخزين (قراءة بلا تحليل): كتابة مباشرة من المشغّل (recordWatch) أو غيره في المهمة
+  // نفسها تُحسب من جديد، لا تُعرض قديمة
+  let watchMemo = null;
+  let watchRaw = null;
+  const localWatch = () => {
+    let raw = null;
+    try { raw = globalThis.localStorage?.getItem(watchKey(currentUser())) ?? null; } catch { raw = null; }
+    if (watchMemo && raw === watchRaw) return watchMemo;
+    watchRaw = raw;
+    watchMemo = overlayAllPositions(readWatch(currentUser()), deps.sync, 'anime');
+    queueMicrotask(() => { watchMemo = null; });
+    return watchMemo;
+  };
   const positions = createPositionSync(deps.sync);
   const positionClock = new Map();
-  const saveWatch = (all) => writeJson(watchKey(currentUser()), all);
+  const saveWatch = (all) => { watchMemo = null; return writeJson(watchKey(currentUser()), all); };
   const signedIn = () => Boolean(account && deps.sync?.user?.userId);
   // Shelf order is refreshed on entry or a user action, never by background sync.
   const workListeners = new Set();
@@ -445,6 +463,9 @@ export function createAnime(deps) {
     // محذوف من التطبيق: لا يُفتح (ولا من رابط أو سجل قديم)، بلا ذكر لسبب
     if (removedAnime(m)) { deps.toast?.('هذا العمل غير متاح'); return; }
     const token = ++state.detailToken;
+    state.detailController?.abort();
+    const detailController = new AbortController();
+    state.detailController = detailController;
     // «على الجهاز»: الصفحة نفسها ببياناتها المحفوظة، والحلقات المحمّلة وحدها تُعرض وتُشغَّل من الملف
     state.local = local;
     state.detailLoad = null;
@@ -455,11 +476,11 @@ export function createAnime(deps) {
     if (state.art?.id !== m.id) state.art = null;
     // Start independent network work before synchronous DOM construction.
     const artworkLoading = local
-      ? Promise.resolve(loadAnimeArt(m.id)).catch(() => null).then((art) => (art ? { ...art, ...local.art } : local.art))
-      : loadAnimeArt(m.id);
+      ? Promise.resolve(loadAnimeArt(m.id, { signal: detailController.signal })).catch(() => null).then((art) => (art ? { ...art, ...local.art } : local.art))
+      : loadAnimeArt(m.id, { signal: detailController.signal });
     let detailLoading;
     try {
-      detailLoading = local ? Promise.resolve(m) : Promise.resolve(m._sourceCopy ? (m._officialIdentity ? fetchAnimeDetail(m.id).then((d) => (d ? { ...d, _sourceCopy: m._sourceCopy, _officialIdentity: true } : m), () => m) : m) : String(m.id).startsWith('addon-') ? deps.restoreSourceWork(`anime:${m.id}`, m) : fetchAnimeDetail(m.id));
+      detailLoading = local ? Promise.resolve(m) : Promise.resolve(m._sourceCopy ? (m._officialIdentity ? fetchAnimeDetail(m.id, { signal: detailController.signal }).then((d) => (d ? { ...d, _sourceCopy: m._sourceCopy, _officialIdentity: true } : m), () => m) : m) : String(m.id).startsWith('addon-') ? deps.restoreSourceWork(`anime:${m.id}`, m) : fetchAnimeDetail(m.id, { signal: detailController.signal }));
     } catch (error) { detailLoading = Promise.reject(error); }
     // The original promise remains rejected for the guarded UI handler below.
     void detailLoading.catch(() => {});
@@ -540,14 +561,20 @@ export function createAnime(deps) {
         if (target && focusEpisodes) target.scrollIntoView({ block: 'center' });
         else if (window.scrollY > 0 && !userScrolled) window.scrollTo?.({ top: 0, behavior: 'instant' });
       }
-      // عناوين الحلقات من MAL: تُكتب في صفوفها، لا تُعاد القائمة
-      if (!local) void fetchMalEpisodes(full.idMal)
-        .then(({ titles }) => {
-          if (token !== state.detailToken || !Object.keys(titles).length) return;
-          state.malTitles = titles;
-          patchTitles(full);
-        })
-        .catch(() => {});
+      // عناوين الحلقات من MAL: تُكتب في صفوفها، وتدعم الأعمال الطويلة (>100 حلقة) بجلب الصفحة المناسبة
+      const targetEp = episode || resumePoint(full)?.episode || 1;
+      const malPage = Math.max(1, Math.floor((targetEp - 1) / 100) + 1);
+      if (!local && full.idMal) {
+        const loadMalPage = (p) => fetchMalEpisodes(full.idMal, p, { signal: detailController.signal })
+          .then(({ titles }) => {
+            if (token !== state.detailToken || !Object.keys(titles).length) return;
+            state.malTitles = { ...state.malTitles, ...titles };
+            patchTitles(full);
+          })
+          .catch(() => {});
+        void loadMalPage(malPage);
+        if (malPage !== 1) void loadMalPage(1);
+      }
     } catch (error) {
       if (token !== state.detailToken) return;
       const eps = q('animeEpisodes');
@@ -1029,14 +1056,14 @@ export function createAnime(deps) {
     }
     const n = Number.isFinite(p.episode) && p.episode > 0 ? p.episode : cur.n;
     if (p.duration > 0) {
-      recordWatch(cur.m, n, p.position, p.duration, cur.userId);
+      // 80% تغطية فعلية (+ التخطي الرسمي للمقدمة والنهاية) = شوهدت، في حسابك (مرة واحدة)
+      const watchedRatio = Number.isFinite(p.watchedRatio) ? p.watchedRatio : (nativeFollowTime() ? 0 : 0);
+      recordWatch(cur.m, n, p.position, p.duration, cur.userId, watchedRatio);
       // الرقم وحده إلى حسابك: الجهاز الآخر يكمل من الدقيقة نفسها (ANX1)
       positions.record(`anime:${cur.m.id}`, animePositionKey(cur.m.id, n), p.position, p.duration, { final: Boolean(p.final) });
       if (p.final) { positions.end(animePositionKey(cur.m.id, n)); positionClock.clear(); }
       account?.recordView(cur.m, n);
-      // 90% = شوهدت، في حسابك (مرة واحدة)
-      const watchedRatio = p.watchedRatio ?? (nativeFollowTime() ? 0 : p.position / p.duration);
-      if (watchedRatio >= 0.9 && account) {
+      if (watchedRatio >= 0.8 && account) {
         if (!account.isSeen(cur.m.id, n)) account.markEpisode(cur.m, n, true);
         // «أنهى الحلقة N» من المشغّل وحده: تعليم العين يدويًّا لا يعلن شيئًا
         account.completeEpisode(cur.m, n);
@@ -1653,6 +1680,7 @@ export function createAnime(deps) {
    * شارة الحلقة ووقتها، زر «تابع» زجاجي، شريط التقدّم مضيئًا، والبوستر يطلّ من الزاوية.
    * اللقطة من ani.zip (مخبّأة) تحلّ محل البنر متى وصلت؛ بلا لقطة يبقى البنر أو الغلاف.
    */
+  const PLAY_TRI = '<svg width="58" height="58" viewBox="-2.5 -2.5 29 29" aria-hidden="true"><path d="M6.20 7.92L6.20 16.08L6.24 16.53L6.36 16.97L6.55 17.38L6.81 17.76L7.13 18.08L7.50 18.34L7.91 18.53L8.35 18.64L8.81 18.68L9.26 18.64L9.70 18.52L10.11 18.33L17.13 14.25L17.50 13.99L17.82 13.67L18.08 13.30L18.27 12.89L18.39 12.45L18.43 12.00L18.39 11.55L18.27 11.11L18.08 10.70L17.82 10.33L17.50 10.01L17.13 9.75L10.11 5.67L9.70 5.48L9.26 5.36L8.81 5.32L8.35 5.36L7.91 5.47L7.50 5.66L7.13 5.92L6.81 6.24L6.55 6.62L6.36 7.03L6.24 7.47Z" fill="#f2f2f2" stroke="#000" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg>';
   function historyCard(w) {
     if (removedAnime(w)) return hideIfRemoved(el('div', 'an-hc'), w);
     const e = w.episodes?.[w.episode] ?? {};
@@ -1669,12 +1697,15 @@ export function createAnime(deps) {
     if (!isMovie(w)) chip.append(el('b', null, String(w.episode)));
     const when = el('span', 'an-hc-when', relativeAr(w.at));
     const play = el('span', 'an-hc-play');
-    play.innerHTML = `${glyph('play', { size: 16, filled: true })}<span>${e.done ? isMovie(w) ? 'أعد المشاهدة' : 'التالية' : 'تابع'}</span>`;
+    // التصميم المعتمد (docs/brand/library، 3 ديسمبر): مثلث التشغيل الأبيض بفراغ على شكله، على حافة اللقطة يمينًا
+    // المثلث وحده ظاهر، وكلمة الحالة («تابع»، «التالية»، «أعد المشاهدة») لقارئ الشاشة
+    play.innerHTML = PLAY_TRI;
+    play.append(el('span', 'an-hc-sr', e.done ? isMovie(w) ? 'أعد المشاهدة' : 'التالية' : 'تابع'));
     const bar = el('span', 'an-hc-bar');
     const fill = el('i');
     fill.style.width = `${(ratio * 100).toFixed(1)}%`;
     bar.append(fill);
-    stage.append(chip, when, play, bar);
+    stage.append(bar);
 
     const foot = el('div', 'an-hc-foot');
     const poster = el('span', 'an-hc-poster');
@@ -1693,10 +1724,11 @@ export function createAnime(deps) {
     const name = el('span', 'cw-name');
     name.append(t, moreButton(el, () => openContinueMenu(w), `خيارات ${w.title}`));
     const meta = el('span', 'an-hc-meta');
-    meta.append(el('span', e.done ? 'an-hc-left done' : 'an-hc-left', e.done ? 'شوهدت كاملة' : minutesLeft(e) ?? unitLabel(w, w.episode)), el('span', 'an-hc-watched'));
-    info.append(name, meta);
+    // «الحلقة 7 • باقي 10 د» في سطر واحد واضح، ثم «قبل ساعة» تحته
+    meta.append(chip, el('i', 'an-hc-dot'), el('span', e.done ? 'an-hc-left done' : 'an-hc-left', e.done ? 'شوهدت كاملة' : minutesLeft(e) ?? unitLabel(w, w.episode)), el('span', 'an-hc-watched'));
+    info.append(name, meta, when);
     // البوستر في زاوية النهاية: بداية شريط التقدّم (جهة البداية) تبقى ظاهرة
-    foot.append(info, poster);
+    foot.append(info, poster, play);
     c.append(stage, foot);
     c.onclick = () => void openAnime({ id: w.id, title: w.title, format: w.format, poster: w.poster, posterSmall: w.poster, banner: w.banner, color: w.color }, { episode: w.episode });
 

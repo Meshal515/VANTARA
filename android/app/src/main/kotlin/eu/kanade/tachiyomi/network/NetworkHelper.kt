@@ -12,6 +12,9 @@ package eu.kanade.tachiyomi.network
 
 import android.content.Context
 import android.webkit.WebSettings
+import com.vantara.verification.ProfileIsolationException
+import com.vantara.verification.ScopeSnapshot
+import com.vantara.verification.VantaraProfiles
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.CloudflareBypassException
 import eu.kanade.tachiyomi.network.interceptor.BrowserVerificationInterceptor
@@ -19,19 +22,100 @@ import eu.kanade.tachiyomi.network.interceptor.BrowserVerificationException
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import okhttp3.Cache
+import okhttp3.CacheControl
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import java.io.IOException
 import java.io.File
+import java.lang.ref.WeakReference
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Application interceptor enforcing account-scope isolation for every OkHttp call:
+ * 1. Binds [AndroidCookieJar] to the request's initiating [ScopeSnapshot].
+ * 2. Rejects and closes any response whose account scope changed while in flight.
+ * 3. Rejects any OkHttp disk-cache hit whose stored `X-Vantara-Account-Scope` tag does not
+ *    match the active `(scope, epoch)` (eliminating evict-before-write cache poisoning races)
+ *    and transparently refetches with [CacheControl.FORCE_NETWORK].
+ */
+internal class AccountScopeInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val scopeSnapshot = VantaraProfiles.currentScopeSnapshot()
+        val expectedTag = scopeTag(scopeSnapshot)
+        val request = chain.request()
+        var response = AndroidCookieJar.withRequestScope(scopeSnapshot) {
+            chain.proceed(request)
+        }
+        if (!VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+            response.close()
+            throw IOException("Account scope changed during request")
+        }
+        if (response.cacheResponse != null && response.header(HEADER_CACHE_SCOPE) != expectedTag) {
+            response.close()
+            val forced = request.newBuilder().cacheControl(CacheControl.FORCE_NETWORK).build()
+            response = AndroidCookieJar.withRequestScope(scopeSnapshot) {
+                chain.proceed(forced)
+            }
+            if (!VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                response.close()
+                throw IOException("Account scope changed during cache-bypassed request")
+            }
+        }
+        return response
+    }
+
+    companion object {
+        const val HEADER_CACHE_SCOPE = "X-Vantara-Account-Scope"
+        fun scopeTag(snapshot: ScopeSnapshot): String = "${snapshot.scope}#${snapshot.epoch}"
+    }
+}
+
+/**
+ * Network interceptor that stamps every network response with the initiating `(scope, epoch)`
+ * before OkHttp's `CacheInterceptor` writes it to disk, and forces `Cache-Control: no-store`
+ * if the account switched while the network call was in flight.
+ */
+internal class ScopeCacheTagNetworkInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val snapshot = AndroidCookieJar.currentRequestScope() ?: VantaraProfiles.currentScopeSnapshot()
+        val response = chain.proceed(chain.request())
+        return if (VantaraProfiles.isScopeCurrent(snapshot)) {
+            response.newBuilder()
+                .header(AccountScopeInterceptor.HEADER_CACHE_SCOPE, AccountScopeInterceptor.scopeTag(snapshot))
+                .build()
+        } else {
+            response.newBuilder()
+                .header("Cache-Control", "no-store")
+                .removeHeader(AccountScopeInterceptor.HEADER_CACHE_SCOPE)
+                .build()
+        }
+    }
+}
 
 class NetworkHelper(context: Context) {
 
-    init {
-        com.vantara.verification.VantaraProfiles.hydrate(context)
-    }
-
     private val cacheDir = File(context.cacheDir, "network_cache")
     private val cacheSize = 5L * 1024 * 1024 // 5 MiB
+    private val httpCache = Cache(cacheDir, cacheSize)
+
+    init {
+        VantaraProfiles.hydrate(context)
+        val weakCache = WeakReference(httpCache)
+        val listenerRef = AtomicReference<((String, String) -> Unit)?>(null)
+        val listener: (String, String) -> Unit = { _, _ ->
+            val cache = weakCache.get()
+            if (cache != null) {
+                cacheEvictExecutor.execute { runCatching { cache.evictAll() } }
+            } else {
+                listenerRef.get()?.let { VantaraProfiles.removeScopeListener(it) }
+            }
+        }
+        listenerRef.set(listener)
+        VantaraProfiles.onScopeChanged(listener)
+    }
 
     val cookieJar = AndroidCookieJar()
 
@@ -68,12 +152,15 @@ class NetworkHelper(context: Context) {
      */
     val client: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)
-        .cache(Cache(cacheDir, cacheSize))
+        .cache(httpCache)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(2, TimeUnit.MINUTES)
         // محلّل الأسماء قابل للاستبدال (DNS عبر HTTPS لمضيفات محجوبة)؛ افتراضيًا النظام
         .dns(HostRouting)
+        // عزل نطاق الحساب على مستوى كل طلب OkHttp وكاش القرص
+        .addInterceptor(AccountScopeInterceptor())
+        .addNetworkInterceptor(ScopeCacheTagNetworkInterceptor())
         // الأول دائمًا: توجيه مضيفات مسجّلة (محرك الأنمي)؛ بلا تسجيل لا يفعل شيئًا
         .addInterceptor(HostRouting)
         // http لموقع خارجي يُرقّى إلى https: السياسة تمنع غير المشفّر، والمواقع تحوّل إليه أصلًا
@@ -86,19 +173,30 @@ class NetworkHelper(context: Context) {
         // Retry only idempotent methods; never replay POST/PUT blindly.
         .addInterceptor { chain ->
             val request = chain.request()
+            val scopeSnapshot = VantaraProfiles.currentScopeSnapshot()
             if (request.method != "GET" && request.method != "HEAD") {
                 chain.proceed(request)
             } else {
                 var last: IOException? = null
                 var response: okhttp3.Response? = null
                 repeat(3) { attempt ->
+                    if (chain.call().isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+                        throw IOException("Canceled or account scope changed")
+                    }
                     try {
                         response = chain.proceed(request)
                         return@addInterceptor response!!
                     } catch (io: IOException) {
-                        // إعادة الطلب بنفس البصمة لا تحل تحدي Cloudflare؛
-                        // الاعتراض نفسه يعرض التحقق المرئي عند الحاجة.
-                        if (io is CloudflareBypassException || io is BrowserVerificationException) throw io
+                        // إعادة الطلب بنفس البصمة لا تحل تحدي Cloudflare أو أخطاء العزل/الشهادة/الإلغاء/المهلة
+                        if (
+                            chain.call().isCanceled() ||
+                            !VantaraProfiles.isScopeCurrent(scopeSnapshot) ||
+                            io is ProfileIsolationException ||
+                            io is CloudflareBypassException ||
+                            io is BrowserVerificationException ||
+                            io is javax.net.ssl.SSLException ||
+                            io is java.io.InterruptedIOException
+                        ) throw io
                         last = io
                         if (attempt < 2) Thread.sleep(500L * (attempt + 1))
                     }
@@ -178,6 +276,9 @@ class NetworkHelper(context: Context) {
         get() = client
 
     companion object {
+        private val cacheEvictExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "vantara-http-cache-evict").apply { isDaemon = true }
+        }
         private const val MAX_JSON_SANITIZE_BYTES = 2L * 1024L * 1024L
         private val NULL_SLUG_HINT = Regex(""""slug"\s*:\s*null""")
         private const val FALLBACK_USER_AGENT =

@@ -119,7 +119,11 @@ export function createCinemaDiscover(ctx) {
         grid.replaceChildren(...(items.length ? items.map(card) : [emptyBox('search', 'لا نتائج', 'جرّب الاسم الإنجليزي للعمل.')]));
         stripIn([...grid.children].slice(0, 9));
       } catch {
-        if (alive()) grid.replaceChildren(emptyBox('offline', 'تعذّر البحث', 'تحقّق من الاتصال ثم أعد المحاولة.'));
+        if (alive()) {
+          const box = emptyBox('offline', 'تعذّر البحث', 'تحقّق من الاتصال ثم أعد المحاولة.');
+          box.append(ctx.button('cn-btn', 'أعد المحاولة', () => void loadDiscover(grid, { onOpen })));
+          grid.replaceChildren(box);
+        }
       }
       return;
     }
@@ -128,11 +132,13 @@ export function createCinemaDiscover(ctx) {
 
   /** شبكة تملأ نفسها مع التمرير من قائمة مصادر متتالية؛ لا تكرار، وتتوقف حين تنفد. */
   function infiniteGrid(grid, { streams, filter = (x) => x, alive, card = posterCard, type }) {
-    const run = { at: 0, skip: 0, seen: new Set(), busy: false, done: false, shown: 0 };
+    const run = { at: 0, skip: 0, seen: new Set(), busy: false, done: false, failed: false, shown: 0 };
     const sentinel = el('div', 'cn-more');
     const more = async () => {
       if (run.busy || run.done || !alive()) return;
       run.busy = true;
+      run.failed = false;
+      sentinel.replaceChildren();
       sentinel.classList.add('loading');
       let added = 0;
       let empties = 0;
@@ -164,8 +170,19 @@ export function createCinemaDiscover(ctx) {
         }
         if (!run.shown && (run.done || empties >= 6)) grid.replaceChildren(emptyBox('search', 'لا نتائج', 'خفّف الفلاتر أو جرّب نوعًا آخر.'));
       } catch {
-        if (alive() && !run.shown) grid.replaceChildren(emptyBox('offline', 'تعذّر الجلب', 'تحقّق من الاتصال ثم أعد المحاولة.'));
-        run.done = true;
+        run.failed = true;
+        if (alive()) {
+          if (!run.shown) {
+            const box = emptyBox('offline', 'تعذّر الجلب', 'تحقّق من الاتصال ثم أعد المحاولة.');
+            box.append(ctx.button('cn-btn', 'أعد المحاولة', () => {
+              grid.replaceChildren(...Array.from({ length: 9 }, () => el('div', 'cn-skel cn-skel-poster')));
+              void more();
+            }));
+            grid.replaceChildren(box);
+          } else {
+            sentinel.replaceChildren(ctx.button('cn-btn', 'تعذّر تحميل المزيد · أعد المحاولة', () => void more()));
+          }
+        }
       } finally {
         run.busy = false;
         sentinel.classList.remove('loading');
@@ -174,7 +191,7 @@ export function createCinemaDiscover(ctx) {
         sentinel.remove();
         io?.disconnect();
         ctx.gridWatchers.delete(watcher);
-      } else if (alive() && sentinel.getBoundingClientRect().top < innerHeight + 600) void more();
+      } else if (!run.failed && alive() && sentinel.getBoundingClientRect().top < innerHeight + 600) void more();
     };
     grid.after(sentinel);
     // شبكات استُبدلت قبل نفاد صفحاتها: مراقبها يُفصل الآن لا يبقى حتى «النضوب» الذي لا يأتي (#311 D-015)

@@ -173,7 +173,7 @@ export function getNativeAddonRuntime() {
         // Media3's existing descriptor treats [] as unrestricted. Project each
         // supported type without widening explicit empty Stremio rules.
         const groups = new Map();
-        for (const type of ["movie", "series"]) {
+        for (const type of ["movie", "series", "anime"]) {
           const rules = m.resources.filter(r => r.name === "subtitles" && r.types.includes(type));
           if (!rules.length) continue;
           const unrestricted = rules.some(r => r.idPrefixes == null || r.idPrefixes.includes(""));

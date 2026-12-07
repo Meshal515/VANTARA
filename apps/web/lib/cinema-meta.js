@@ -17,9 +17,27 @@ export const GENRES_AR = {
 export const TYPE_AR = { movie: 'فيلم', series: 'مسلسل' };
 
 async function getJson(url, fetchImpl = globalThis.fetch) {
-  const res = await fetchImpl(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const init = typeof AbortSignal?.timeout === 'function' ? { signal: AbortSignal.timeout(10_000) } : undefined;
+      const res = await (init ? fetchImpl(url, init) : fetchImpl(url));
+      if (!res.ok) {
+        const err = new Error(`HTTP ${res.status}`);
+        if (attempt === 0 && res.status >= 500) {
+          lastError = err;
+          continue;
+        }
+        err.noRetry = true;
+        throw err;
+      }
+      return res.json();
+    } catch (err) {
+      lastError = err;
+      if (attempt === 1 || err?.noRetry) throw err;
+    }
+  }
+  throw lastError;
 }
 
 const year = (m) => {
@@ -193,7 +211,19 @@ export const detailAnyType = (id, opts = {}) => resolveWork(id, opts);
 /** أسماء الأعمال تبقى كما هي (الإنجليزية)؛ القصة وحدها تُعرَّب. */
 export const displayTitle = (m) => m?.title || '';
 
-const castCache = new Map();
+const CAST_CACHES = new WeakMap();
+const FALLBACK_CAST_CACHE = new Map();
+const CAST_CACHE_MAX = 120;
+const CAST_CACHE_TTL_MS = 30 * 60_000;
+const castCacheFor = (fetchImpl) => {
+  if (typeof fetchImpl !== 'function') return FALLBACK_CAST_CACHE;
+  let map = CAST_CACHES.get(fetchImpl);
+  if (!map) {
+    map = new Map();
+    CAST_CACHES.set(fetchImpl, map);
+  }
+  return map;
+};
 const normName = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
 
 /**
@@ -202,11 +232,22 @@ const normName = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(
  * المتصفح. الصورة لاسم مطابق حرفيًا فقط (لا تخمين)، ومصغّرة من المصدر.
  * @returns {Promise<Map<string,{name:string,src:string}>>} اسم مطبَّع ← الاسم ورابط الصورة
  */
-export function castPhotos(imdb, { fetchImpl = globalThis.fetch } = {}) {
+export function castPhotos(imdb, { fetchImpl = globalThis.fetch, now = Date.now() } = {}) {
   if (!/^tt\d+$/.test(imdb ?? '')) return Promise.resolve(new Map());
-  if (!castCache.has(imdb)) {
+  const cache = castCacheFor(fetchImpl);
+  let entry = cache.get(imdb);
+  if (entry && entry.at != null && (now - entry.at < 0 || now - entry.at >= CAST_CACHE_TTL_MS)) {
+    cache.delete(imdb);
+    entry = null;
+  }
+  if (!entry) {
     const query = `SELECT ?name ?img WHERE { ?w wdt:P345 "${imdb}" . ?w wdt:P161 ?p . ?p wdt:P18 ?img . ?p rdfs:label ?name FILTER(lang(?name)="en") }`;
-    castCache.set(imdb, fetchImpl(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, { headers: { Accept: 'application/sparql-results+json' } })
+    const reqInit = {
+      headers: { Accept: 'application/sparql-results+json' },
+      ...(typeof AbortSignal?.timeout === 'function' ? { signal: AbortSignal.timeout(8_000) } : {}),
+    };
+    const record = { at: null, promise: null };
+    record.promise = fetchImpl(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, reqInit)
       // 429/503 فشل عابر لا «لا صور» (#311 D-012): كان null يُحفظ قائمة فارغة لا تُطلب ثانية طوال الجلسة
       .then((r) => { if (!r.ok) throw new Error(`wikidata_${r.status}`); return r.json(); })
       .then((d) => {
@@ -217,13 +258,20 @@ export function castPhotos(imdb, { fetchImpl = globalThis.fetch } = {}) {
           const src = String(b.img?.value ?? '').replace(/^http:/, 'https:');
           if (key && src && !out.has(key)) out.set(key, { name: b.name.value, src: `${src}?width=240` });
         }
+        record.at = now;
         return out;
       })
       .catch(() => {
-        castCache.delete(imdb);
+        if (cache.get(imdb) === record) cache.delete(imdb);
         return new Map();
-      }));
+      });
+    cache.set(imdb, record);
+    while (cache.size > CAST_CACHE_MAX) cache.delete(cache.keys().next().value);
+    entry = record;
+  } else {
+    cache.delete(imdb);
+    cache.set(imdb, entry);
   }
-  return castCache.get(imdb);
+  return entry.promise;
 }
 export const castKey = normName;

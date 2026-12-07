@@ -114,7 +114,7 @@ export async function pushThreads(store, send) {
  * يستعيد نسخة الحساب مرة لكل تثبيت (بعد الهجرة)، صفحة صفحة حتى آخرها: ما رفعته كل أجهزة الحساب مدموجًا بالمعرّف،
  * والصف القديم معه. مثبّتة ولا تغيّر وقت حدث موجود، وتمر ببوابة SAFE الإلزامية قبل الحفظ.
  */
-export async function restoreBackup(store, send, { allow = null } = {}) {
+export async function restoreBackup(store, send, { allow = null, onEvents = null } = {}) {
   if (await store.getMeta(RESTORED_KEY)) return { restored: 0, skipped: true };
   const all = new Map();
   let after = '';
@@ -132,7 +132,13 @@ export async function restoreBackup(store, send, { allow = null } = {}) {
     after = res.body.next;
   }
   const events = [...all.values()];
-  if (events.length) { await store.putEvents(events, { pinned: true, origin: 'backup' }); await raiseMarks(store, events); }
+  if (events.length) {
+    await store.putEvents(events, { pinned: true, origin: 'backup' });
+    await raiseMarks(store, events);
+    if (typeof onEvents === 'function') {
+      try { await onEvents(events); } catch {}
+    }
+  }
   // ما استُعيد يبقى في النسخة، ولا يُرفع من جديد (موجود عند الخادم)
   if (events.length) {
     const mine = (await store.getMeta(BACKUP_KEY)) ?? [];
@@ -148,32 +154,66 @@ export async function restoreBackup(store, send, { allow = null } = {}) {
  * يسحب إشارات الأصحاب الجديدة. تُقبل كلها ما دامت تمر على `allow(section, sourceId, title)` وبوابة SAFE، مثبتًا
  * كان مصدرها أو لا. ما يُقبل يصير حدثًا ويُعلَّم «طازجًا» فيتخطاه الكاشف إن كان المصدر مثبتًا هنا.
  */
-export async function pullSignals(store, send, { allow = () => true, now = Date.now() } = {}) {
+export async function pullSignals(store, send, { allow = () => true, now = Date.now(), onEvents = null } = {}) {
   let after = (await store.getMeta('signals.after')) ?? 0, accepted = 0, rejected = 0;
+  const delivered = [];
   for (let round = 0; round < 10; round++) {
     const res = await send(`/v1/latest/signals?after=${after}`);
     if (res?.status !== 200 || !Array.isArray(res.body?.signals)) break;
     const list = res.body.signals;
+    const VALID_SECTIONS = new Set(['manga', 'anime', 'cinema']);
+    const VALID_KINDS = new Set(['chapter', 'episode', 'movie']);
     const ok = list.filter((s) =>
-      !adultTitle(s?.title)
-      && !isBlockedKey(s?.work)
-      && !adultSource({ id: s?.sourceId })
+      s && typeof s === 'object'
+      && typeof s.eventId === 'string' && s.eventId.trim().length > 0
+      && typeof s.work === 'string' && s.work.trim().length > 0
+      && typeof s.title === 'string' && s.title.trim().length > 0
+      && typeof s.sourceId === 'string' && s.sourceId.trim().length > 0
+      && VALID_SECTIONS.has(s.section)
+      && VALID_KINDS.has(s.kind)
+      && (s.kind === 'movie' || (typeof s.number === 'number' && Number.isFinite(s.number) && s.number >= 0))
+      && !adultTitle(s.title)
+      && !isBlockedKey(s.work)
+      && !adultSource({ id: s.sourceId })
       && allow(s.section, s.sourceId, s.title),
     );
     rejected += list.length - ok.length;
     if (ok.length) {
-      const events = ok.map((s) => ({ id: s.eventId, work: s.work, section: s.section, kind: s.kind, season: s.season, number: s.number, title: s.title, at: Math.min(s.at, now), firstSeenAt: Math.min(s.at, now), sources: [{ s: s.sourceId }] }));
-      await store.putEvents(events, { pinned: true, origin: 'friend' });
-      await raiseMarks(store, events);
-      const fresh = (await store.getMeta('friend.fresh')) ?? {};
-      for (const s of ok) fresh[`${s.sourceId}\u0000${s.work}`] = now;
-      for (const k of Object.keys(fresh)) if (now - fresh[k] > FRIEND_FRESH_MS) delete fresh[k];
-      await store.setMeta('friend.fresh', fresh);
-      accepted += ok.length;
+      const events = ok.map((s) => {
+        const at = Math.min(Number(s.at) || now, now);
+        return sanitizeSafeEvent({
+          id: s.eventId.trim(),
+          work: s.work.trim(),
+          section: s.section,
+          kind: s.kind,
+          season: Number.isInteger(s.season) ? s.season : null,
+          number: s.kind === 'movie' ? 0 : s.number,
+          title: s.title.trim(),
+          at,
+          publishedAt: at,
+          firstSeenAt: now,
+          observedAdvance: true,
+          sources: [{ s: s.sourceId.trim() }],
+        });
+      }).filter(Boolean);
+      rejected += ok.length - events.length;
+      if (events.length) {
+        await store.putEvents(events, { pinned: true, origin: 'friend' });
+        await raiseMarks(store, events);
+        const fresh = (await store.getMeta('friend.fresh')) ?? {};
+        for (const e of events) fresh[`${e.sources[0].s}\u0000${e.work}`] = now;
+        for (const k of Object.keys(fresh)) if (now - fresh[k] > FRIEND_FRESH_MS) delete fresh[k];
+        await store.setMeta('friend.fresh', fresh);
+        accepted += events.length;
+        delivered.push(...events);
+      }
     }
     after = res.body.next ?? after;
     await store.setMeta('signals.after', after);
     if (list.length < 200) break;
+  }
+  if (delivered.length && typeof onEvents === 'function') {
+    try { await onEvents(delivered); } catch {}
   }
   return { accepted, rejected };
 }

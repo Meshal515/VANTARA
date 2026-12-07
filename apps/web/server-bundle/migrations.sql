@@ -1912,3 +1912,38 @@ CREATE INDEX IF NOT EXISTS security_events_open ON security_events (status, undo
 -- آخر التحديثات بين أجهزة الحساب الواحد: الإشارة تحمل الجهاز الذي كشفها، فتصل بقية أجهزة الحساب نفسه ولا ترجع إلى
 -- كاشفها. كانت تُستبعد لكل الحساب، فجهاز ثانٍ لصاحب الحساب لا يرى ما كشفه الأول إلا عند التثبيت. توسيع فقط.
 ALTER TABLE latest_signals ADD COLUMN sender_device TEXT;
+
+-- === 0066_notify_device_id.sql ===
+-- Bind phone-notification tokens to the device that registered them so revoking one device
+-- immediately silences its notifications without affecting the user's other devices.
+ALTER TABLE notify_devices ADD COLUMN device_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_notify_devices_user_device ON notify_devices (user_id, device_id);
+
+-- Track every member who uploaded a deduplicated media hash so voice messages cannot be
+-- silently lost on duplicate upload while still preventing spoofing another member's voice.
+CREATE TABLE IF NOT EXISTS media_owners (
+  hash TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  PRIMARY KEY (hash, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_media_owners_user ON media_owners (user_id);
+
+-- === 0067_privacy_policy.sql ===
+-- Unified per-account privacy policy state for server-side enforcement and friend-device revocation (BE-10).
+-- Pure expand migration (D1 rollout compatible); missing rows default to backwards-compatible visibility.
+CREATE TABLE IF NOT EXISTS privacy_state (
+  user_id TEXT PRIMARY KEY,
+  private_all INTEGER NOT NULL DEFAULT 0,
+  share_current INTEGER NOT NULL DEFAULT 1,
+  share_completions INTEGER NOT NULL DEFAULT 1,
+  show_recent_views INTEGER NOT NULL DEFAULT 1,
+  share_favorites INTEGER NOT NULL DEFAULT 1,
+  share_read_later INTEGER NOT NULL DEFAULT 1,
+  share_library INTEGER NOT NULL DEFAULT 1,
+  share_collections INTEGER NOT NULL DEFAULT 1,
+  share_top INTEGER NOT NULL DEFAULT 1,
+  share_activity INTEGER NOT NULL DEFAULT 1,
+  rev INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS privacy_state_rev ON privacy_state (rev);

@@ -278,14 +278,14 @@ html.desktop-overlay .pp-stage {
   /* z-index 0 وأول عنصر في الطبقة: كل ما بعده (الأدوات والحالة وزر الإعادة والقوائم) يُرسم فوقه */
   position: absolute; inset: 0; z-index: 0; pointer-events: none;
   display: grid; place-items: center; overflow: hidden;
-  background: transparent; opacity: 1; transition: opacity .24s ease .06s;
+  background: transparent; opacity: 1; transition: opacity 240ms ease .06s;
 }
 html.desktop-overlay .pp-stage[hidden] { display: none; }
 html.desktop-overlay .pp-stage--startup { background: #000; }
 html.desktop-overlay .pp-stage--out { opacity: 0; }
 html.desktop-overlay .pp-stage__bg {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top;
-  opacity: 0; transition: opacity .16s ease;
+  opacity: 0; transition: opacity 200ms ease;
 }
 html.desktop-overlay .pp-stage--startup.pp-stage--bg .pp-stage__bg { opacity: 1; }
 html.desktop-overlay .pp-stage--stalled .pp-stage__bg { display: none; }
@@ -301,7 +301,7 @@ html.desktop-overlay .pp-stage__logo {
 }
 /* الطبقة السفلية شفافة (imageAlpha 90 من 255 في الـAPK) */
 html.desktop-overlay .pp-stage__logo:not(.pp-stage__fill) { opacity: .35; }
-html.desktop-overlay .pp-stage__fill { transition: clip-path .25s linear; }
+html.desktop-overlay .pp-stage__fill { transition: clip-path 240ms linear; }
 html.desktop-overlay .pp-stage__name {
   position: relative; max-width: min(45vw, 720px); text-align: center; color: #fff;
   font-size: clamp(24px, 2.6vw, 40px); font-weight: 800; line-height: 1.25;
@@ -356,7 +356,7 @@ html.desktop-overlay .pp-metric--soft b { color: var(--text-2); font-size: 13.5p
 html.desktop-overlay .pp-metric--mute b { color: var(--text-3); }
 html.desktop-overlay .pwa-player .pp-sheet[data-kind="network"] .pp-row-item { margin-top: 10px; }
 /* شريحة القياس فوق الفيديو: تحت الشريط العلوي حين يظهر، وفي الزاوية حين يختفي */
-html.desktop-overlay .pp-netchip { position: absolute; z-index: 12; top: 68px; left: 20px; padding: 5px 10px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; transition: top .2s ease; }
+html.desktop-overlay .pp-netchip { position: absolute; z-index: 12; top: 68px; left: 20px; padding: 5px 10px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 75%, transparent); color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; transition: top 200ms ease; }
 html.desktop-overlay .pwa-player:not(.pp--shown) .pp-netchip { top: 18px; }
 html.desktop-overlay .pp-netchip[hidden] { display: none; }
 /* الجودة نص أبيض كالـAPK (qualityLabel: 12.5sp عريض بلا خلفية، تموّج دائري عند الضغط) لا كبسولة بيضاء */
@@ -369,7 +369,7 @@ html.desktop-overlay .pp-url input:focus { outline: none; border-color: var(--ac
 html.desktop-overlay .pp-url__go { flex: none; height: 38px; padding: 0 14px; border-radius: 10px; background: var(--accent); color: var(--on-accent, #fff); font-weight: 700; font-size: 13px; }
 html.desktop-overlay .pp-url__go:hover { filter: brightness(1.1); }
 /* قرار المالك (14 نوفمبر): صور الأصحاب وحالاتهم تظهر مع الأدوات وتختفي معها؛ أثناء المشاهدة فراغ كامل */
-html.desktop-overlay .pp-people { transition: opacity .22s ease; }
+html.desktop-overlay .pp-people { transition: opacity 200ms ease; }
 html.desktop-overlay .pwa-player:not(.pp--shown) .pp-people { opacity: 0; pointer-events: none; }
 /* بطاقة «الحلقة التالية» (onEnded في الـAPK: 240dp، سطح E6 بحدّ، أسفل البداية فوق الأدوات) */
 html.desktop-overlay .pp-next { position: absolute; z-index: 14; left: 28px; bottom: 150px; width: 260px; box-sizing: border-box; display: grid; gap: 4px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: 0 12px 40px rgba(0,0,0,.45); }
@@ -406,7 +406,7 @@ html.desktop-overlay .pwa-player .pp-play { width: 54px; height: 54px; }
 html.desktop-overlay .pwa-player .pp-titles strong { font-size: 18px; font-weight: 800; letter-spacing: -.1px; }
 html.desktop-overlay .pwa-player .pp-titles small { font-size: 13px; color: rgba(255,255,255,.68); }
 html.desktop-overlay .pwa-player .pp-times { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-html.desktop-overlay .pwa-player .pp-track { height: 4px; border-radius: 4px; transition: height .14s ease; }
+html.desktop-overlay .pwa-player .pp-track { height: 4px; border-radius: 4px; transition: height 120ms ease; }
 html.desktop-overlay .pwa-player .pp-bar:hover .pp-track { height: 6px; }
 html.desktop-overlay .pwa-player .pp-bar--drag .pp-track { height: 7px; }
 html.desktop-overlay .pwa-player .pp-thumb { width: 12px; height: 12px; margin: -6px 0 0 -6px; }
@@ -423,7 +423,7 @@ html.desktop-overlay .pwa-player .pp-hover { font-size: 12.5px; font-weight: 700
   html.desktop-overlay .pwa-player .pp-quality { font-size: 14px !important; }
 }
 /* الصورة المصغرة فوق شريط التقدم: تظهر بتلاشٍ وتكبير من 92% (ناعم لا فجأة)، 16:9 بعرض 220px، والوقت تحتها */
-html.desktop-overlay .pp-preview { position: absolute; bottom: calc(100% + 8px); left: 0; width: 220px; transform: translateX(-50%) translateY(6px) scale(.92); transform-origin: 50% 100%; opacity: 0; pointer-events: none; transition: opacity .16s ease, transform .2s cubic-bezier(.2,.8,.2,1); display: grid; justify-items: center; gap: 6px; z-index: 3; }
+html.desktop-overlay .pp-preview { position: absolute; bottom: calc(100% + 8px); left: 0; width: 220px; transform: translateX(-50%) translateY(6px) scale(.92); transform-origin: 50% 100%; opacity: 0; pointer-events: none; transition: opacity 200ms ease, transform 200ms cubic-bezier(0.16, 1, 0.3, 1); display: grid; justify-items: center; gap: 6px; z-index: 3; }
 html.desktop-overlay .pp-preview.is-on { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
 html.desktop-overlay .pp-preview__img { width: 220px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 2px solid rgba(255,255,255,.9); background: #0d111b; box-shadow: 0 10px 28px rgba(0,0,0,.55); display: none; }
 html.desktop-overlay .pp-preview.has-img .pp-preview__img { display: block; }
@@ -460,6 +460,18 @@ html.desktop-overlay .pp-room__tags em.is-warn { color: #f5b942; }
 html.desktop-overlay .pp-room__wait { font-size: 13px; color: #9aa3b2; }
 html.desktop-overlay .pp-room__offset { margin-top: 8px; }
 html.desktop-overlay .pp-room__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
-html.desktop-overlay .pp-room__btn { min-height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #fff; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; transition: background .15s ease; }
+html.desktop-overlay .pp-room__btn { min-height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #fff; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; transition: background 120ms ease; }
 html.desktop-overlay .pp-room__btn:hover { background: rgba(255,255,255,.11); }
 html.desktop-overlay .pp-room__btn.is-leave { color: #fca5a5; border-color: rgba(240,82,82,.35); }
+
+/* تحوّل زر التشغيل والإيقاف: الشكل ينتقل بخاصية d (Electron/Chromium)، 280ms بمنحنى ناعم */
+html.desktop-overlay .pwa-player .pp-play .pp-morph path { transition: d 240ms cubic-bezier(0.4, 0, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  html.desktop-overlay .pwa-player .pp-play .pp-morph path { transition: none; }
+}
+
+/* مشغّل ويندوز أبيض وأسود (قرار المالك، 4 ديسمبر 2026): شريط الوقت والتحديد والأزرار الأساسية بالأبيض بدل لون القسم */
+html.desktop-overlay .pwa-player, html.desktop-overlay .pwa-player[data-tone] {
+  --accent: #f2f2f2; --on-accent: #0a0a0a; --accent-text: #ffffff;
+  --accent-soft: rgba(242, 242, 242, .16); --accent-line: rgba(242, 242, 242, .42);
+}

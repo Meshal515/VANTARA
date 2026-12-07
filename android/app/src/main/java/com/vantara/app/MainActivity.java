@@ -5,6 +5,8 @@ import android.os.Bundle;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 import com.vantara.plugins.AppUpdatePlugin;
@@ -50,15 +52,51 @@ public class MainActivity extends BridgeActivity {
      * (1) أولوية المحرك «مهمة» ولا تسقط حين تختفي الواجهة: لا يكون أول ضحية والمشغّل فوقها.
      * (2) إن مات رغم ذلك: يُتولّى (true) ويُعاد بناء النشاط بـWebView جديد، والتطبيق والمشغّل باقيان.
      */
+    private static long lastRendererCrashAt = 0L;
+    private static int rendererCrashCount = 0;
+    private boolean lastImeVisible = false;
+    private int lastImeBottomDp = 0;
+
     private void keepRendererAlive() {
         if (getBridge() == null) return;
         WebView view = getBridge().getWebView();
         if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         }
+        if (view != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(view, (v, insets) -> {
+                boolean imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
+                int imePx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                float density = v.getResources().getDisplayMetrics().density;
+                int imeDp = density > 0f ? Math.round(imePx / density) : imePx;
+                if (imeVisible != lastImeVisible || imeDp != lastImeBottomDp) {
+                    lastImeVisible = imeVisible;
+                    lastImeBottomDp = imeDp;
+                    v.post(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            view.evaluateJavascript(
+                                "window.__vantaraIme&&window.__vantaraIme(" + imeVisible + "," + imeDp + ")",
+                                null
+                            );
+                        }
+                    });
+                }
+                return ViewCompat.onApplyWindowInsets(v, insets);
+            });
+        }
         getBridge().addWebViewListener(new WebViewListener() {
             @Override
             public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (now - lastRendererCrashAt > 30_000L) {
+                    rendererCrashCount = 0;
+                }
+                lastRendererCrashAt = now;
+                rendererCrashCount += 1;
+                if (rendererCrashCount > 2) {
+                    // منع حلقة انهيار لا نهائية في WebView
+                    return false;
+                }
                 // WebView الميت لا يُستعمل بعد الآن (توثيق أندرويد): يُبنى النشاط بجسر وWebView جديدين
                 runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) recreate(); });
                 return true;

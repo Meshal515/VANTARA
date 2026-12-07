@@ -167,7 +167,7 @@
 
   /* ── الماوس ولوحة المفاتيح: رفع هادئ للغلاف وإطار تركيز واضح، بلا مؤثرات استعراضية ── */
   .v35 :is(.an-card, .cn-poster) :is(.an-poster, .cn-img) {
-    transition: transform var(--dur, 0.18s) var(--ease-out, ease), box-shadow var(--dur, 0.18s) var(--ease-out, ease);
+    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .v35 :is(.an-card, .cn-poster):hover :is(.an-poster, .cn-img) {
     transform: translateY(-3px);
