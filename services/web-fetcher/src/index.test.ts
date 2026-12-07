@@ -352,4 +352,55 @@ describe('BE-31 web-fetcher security hardening', () => {
     expect(okJpg.headers.get('x-content-type-options')).toBe('nosniff');
     expect(okJpg.headers.get('content-security-policy')).toContain('sandbox');
   });
+
+  it('B6-2 aborts chunked oversized playlist mid-stream with 413 before exhausting memory', async () => {
+    let chunksPulled = 0;
+    const chunk = new Uint8Array(512 * 1024).fill(65); // 512 KiB
+    const stream = new ReadableStream({
+      pull(controller) {
+        chunksPulled += 1;
+        if (chunksPulled > 20) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(chunk);
+      },
+    });
+    const upstream = fakeUpstream({
+      'https://cdn.example.com/huge.m3u8': () => new Response(stream, {
+        status: 200,
+        headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+      }),
+    });
+    const handle = createHandler(upstream.impl);
+    const grantRes = await handle(
+      new Request('https://b.example/v1/grant', { method: 'POST', headers: { origin: ORIGIN, authorization: await bearer() } }),
+      env,
+    );
+    const { grant } = (await grantRes.json()) as { grant: string };
+    const res = await handle(new Request(`https://b.example/v1/media?u=${encodeURIComponent('https://cdn.example.com/huge.m3u8')}&g=${encodeURIComponent(grant)}`), env);
+    expect(res.status).toBe(413);
+    // Must abort shortly after exceeding 2 MiB (5 chunks = 2.5 MiB), NEVER pulling all 20 chunks (10 MiB)
+    expect(chunksPulled).toBeLessThan(10);
+  });
+
+  it('B6-3 malformed Location header on 302 with follow=false does not crash into 502', async () => {
+    const upstream = fakeUpstream({
+      'https://myseed.pics/jump': () => new Response('', { status: 302, headers: { location: 'http://[::1' } }),
+    });
+    const handle = createHandler(upstream.impl);
+    const res = await handle(fetchReq({ url: 'https://myseed.pics/jump', follow: false }, await bearer()), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-vf-status')).toBe('302');
+  });
+
+  it('B6-4 unconfigured /health/hosts returns 503 not_configured', async () => {
+    const handle = createHandler(fakeUpstream({}).impl);
+    const res = await handle(
+      new Request('https://b.example/health/hosts?h=myseed.pics', { headers: { origin: ORIGIN } }),
+      { VANTARA_IDENTITY_SECRET: '' },
+    );
+    expect(res.status).toBe(503);
+  });
 });
+

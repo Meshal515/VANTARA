@@ -94,8 +94,12 @@ export function mangaProviders({ engine, sources }) {
       // إذا تكدّست 4+ فصول في نفس الدقيقة (≤ 60 ثانية) فالتواريخ وهمية فتُسقط بدل عرضها «قبل دقيقة»
       const dated = raw.filter((u) => typeof u.publishedAt === 'number');
       if (dated.length >= 4) {
-        const times = dated.map((u) => u.publishedAt);
-        if (Math.max(...times) - Math.min(...times) <= 60_000) {
+        let min = Infinity, max = -Infinity;
+        for (const u of dated) {
+          if (u.publishedAt < min) min = u.publishedAt;
+          if (u.publishedAt > max) max = u.publishedAt;
+        }
+        if (max - min <= 60_000) {
           return raw.map(({ number, season }) => ({ number, season }));
         }
       }

@@ -23,19 +23,21 @@ function isPrivateHost(host) {
   const h = String(host ?? '').trim().toLowerCase().replace(/^\[|\]$/g, '');
   if (!h || h === 'localhost' || h === '0.0.0.0' || h === '::' || h === '::1') return true;
   if (/(?:^|\.)(localhost|local|internal|lan|home|arpa)$/i.test(h)) return true;
-  // IPv4 private / loopback / link-local / CGNAT
+  // IPv4 private / loopback / link-local / CGNAT / reserved
   const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
   if (ipv4) {
-    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-    if (a === 0 || a === 10 || a === 127) return true;
+    const [a, b, c] = [Number(ipv4[1]), Number(ipv4[2]), Number(ipv4[3])];
+    if (a === 0 || a === 10 || a === 127 || a >= 240) return true;
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
+    if (a === 192 && b === 0 && c === 0) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
     if (a === 100 && b >= 64 && b <= 127) return true;
   }
-  // IPv6 ULA (fc00::/7), link-local (fe80::/10), IPv4-mapped (::ffff:), NAT64 (64:ff9b::)
+  // IPv6 ULA (fc00::/7), link-local (fe80::/10), IPv4-mapped (::ffff:), IPv4-compatible (::a.b.c.d / ::xxxx:yyyy), NAT64 (64:ff9b::)
   if (h.includes(':')) {
-    if (/^(?:fc|fd|fe[89ab]|::ffff:|64:ff9b:|0*:0*:0*:0*:0*:0*:0*:0*1?$)/i.test(h)) return true;
+    if (/^(?:fc|fd|fe[89ab]|::ffff:|::[0-9a-f]{1,4}:[0-9a-f]{1,4}$|::\d+\.\d+\.\d+\.\d+$|64:ff9b:|0*:0*:0*:0*:0*:0*:0*:0*1?$)/i.test(h)) return true;
   }
   return false;
 }

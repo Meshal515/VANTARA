@@ -201,8 +201,9 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     // الشبكة الخارجية عبر Chromium (إعدادات الوكيل في النظام)؛ المحرك المحلي عبر fetch الخاص بـNode
     const fetchFor = (url, init) => loopback(url) ? globalThis.fetch(url, init) : net.fetch(url, init);
     const fetchBytes = async (url, limit) => {
-      if (!/^https:\/\//i.test(String(url))) throw new Error('رابط المستودع يجب أن يكون HTTPS');
+      assertPublicHttpsUrl(String(url));
       const response = await net.fetch(url, { redirect: 'follow' });
+      if (response.url) assertPublicHttpsUrl(response.url);
       if (!response.ok) throw new Error(`تعذر الوصول (HTTP ${response.status})`);
       const declared = Number(response.headers.get('content-length'));
       if (declared && declared > limit) throw new Error('الملف أكبر من الحد المسموح');

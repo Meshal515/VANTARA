@@ -44,3 +44,17 @@ test('BE-66: assertPublicHttpsUrl blocks loopback, private LAN, cloud metadata, 
   }
 });
 
+test('B6-1: assertPublicHttpsUrl blocks IPv4-compatible IPv6 and reserved IPv4 ranges', () => {
+  const { assertPublicHttpsUrl } = require('./security.cjs');
+  for (const bad of [
+    'https://[::127.0.0.1]/',
+    'https://[::10.0.0.1]/',
+    'https://198.18.0.1/',
+    'https://192.0.0.1/',
+    'https://240.0.0.1/',
+  ]) {
+    assert.throws(() => assertPublicHttpsUrl(bad), `should reject ${bad}`);
+  }
+});
+
+
