@@ -58,7 +58,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## android/app/src/main/kotlin/com/vantara/anime/hosts/
 - `Embeds.kt` ~400L — exports: Stream, Mirrors, EmbedResolver, OkRu, FourShared, GoogleDrive, Megamax, Vk
 - `Generic.kt` ~80L — exports: Packer, Generic
-- `WebViewSniffer.kt` ~150L — exports: WebViewSniffer
+- `WebViewSniffer.kt` ~200L — exports: WebViewSniffer
 - `Wrappers.kt` ~150L — exports: Videa, Yonaplay
 
 ## android/app/src/main/kotlin/com/vantara/anime/loader/
@@ -136,7 +136,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `DownloadJob.kt` ~150L — exports: DownloadJob, Sidecar, DownloadFailure, SavedSubtitle, JobStore, Signatures
 - `DownloadNotice.kt` ~70L — exports: NoticeItem, NoticeContent, DownloadNotice
 - `DownloadRunner.kt` ~250L — exports: DownloadRunner
-- `DownloadService.kt` ~400L — exports: DownloadService
+- `DownloadService.kt` ~450L — exports: DownloadService
 - `DownloadsPlugin.kt` ~350L — exports: DownloadsPlugin — tests: downloads.test.js
 - `HlsPlaylist.kt` ~200L — exports: HlsPlaylist
 - `Transfers.kt` ~200L — exports: Transfers
@@ -154,7 +154,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `ChapterNumbers.kt` ~10L — exports: ChapterNumbers
 - `CloudflareApiPlugin.kt` ~100L — exports: CloudflareApiPlugin
 - `CoverReferers.kt` ~60L — exports: CoverReferers
-- `CoverShrink.kt` ~50L — exports: CoverShrink
+- `CoverShrink.kt` ~60L — exports: CoverShrink
 - `DiagnosticVisibility.kt` ~20L — exports: DiagnosticVisibility
 - `ExtensionEnginePlugin.kt` ~1.8kL — exports: ExtensionEnginePlugin, EngineModule
 - `ExtensionFailure.kt` ~150L — exports: PageImageException, ExtensionFailure
@@ -224,7 +224,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `UsagePlugin.kt` ~100L — exports: UsagePlugin
 - `UsageStore.kt` ~10L — exports: UsageStore
 - `UsageWriter.kt` ~40L — exports: UsageWriter
-- `WatchedRanges.kt` ~50L — exports: WatchedRanges
+- `WatchedRanges.kt` ~60L — exports: WatchedRanges
 
 ## android/app/src/main/kotlin/com/vantara/verification/
 - `ForegroundOwner.kt` ~20L — exports: ForegroundOwner
@@ -386,7 +386,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `health.js` ~150L — صحة لكل إضافة/قدرة/runtime؛ manifest ناجح لا يعني سيرفر جاهز. — exports: createHealth — tests: health.test.js
 - `identity.js` ~70L — exports: normalizeWork, chapterIdentity — tests: identity.test.js
 - `import.js` ~60L — exports: IMPORT_LIMIT, IMPORT_ITEMS, manifestEndpoint, assertBoundedData, canonicalData, parseAddonImport — tests: import.test.js
-- `latest-providers.js` ~250L — محوّلات «الأحدث» لكل محرك (خطة 27 نوفمبر، المرحلة 4). عقد واحد لكل مصدر مثبت ومفعّل، بلا أسماء مواقع: — exports: pickLatestSection, isNonLatestSource, mangaProviders, animeProviders, officialAnimeUpdatesProvider, officialCinemaUpdatesProvider — tests: batch-c-stabilization.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js, latest-providers.test.js
+- `latest-providers.js` ~300L — محوّلات «الأحدث» لكل محرك (خطة 27 نوفمبر، المرحلة 4). عقد واحد لكل مصدر مثبت ومفعّل، بلا أسماء مواقع: — exports: pickLatestSection, isNonLatestSource, mangaProviders, animeProviders, officialAnimeUpdatesProvider, officialCinemaUpdatesProvider — tests: batch-c-stabilization.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js, latest-providers.test.js
 - `manifest.js` ~200L — exports: publicUrl, safeUrlLabel, validateManifest — tests: manifest.test.js, stremio-conformance.test.js, stremio-oct9-conformance.test.js, stremio.test.js
 - `media.js` ~20L — exports: addonMedia, candidatePaths — tests: media.test.js
 - `native-catalog.js` ~250L — Source-scoped bridge facade. Does not install, register, migrate, or assess playback health. — exports: diagnoseManagedAddon, createNativeCatalog — tests: great-stabilization.integration.test.js, native-catalog.test.js
@@ -411,7 +411,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `stremio.js` ~90L — exports: createStremioAdapter — tests: stremio-conformance.test.js, stremio-oct9-conformance.test.js, stremio.test.js
 
 ## apps/web/bridge/
-- `vantara-bridge.js` ~700L — جسر فانتارا الخاص — انشره في حسابك على Cloudflare Workers. — exports: APP_AGENT, FetchFailure, USER_AGENT, challengeOf, createHandler, default, overLimit, upstream +1
+- `vantara-bridge.js` ~750L — جسر فانتارا الخاص — انشره في حسابك على Cloudflare Workers. — exports: APP_AGENT, FetchFailure, USER_AGENT, challengeOf, createHandler, default, overLimit, upstream +1
 
 ## apps/web/desktop/
 - `app.js` ~100L — exports: createDesktopApp — tests: app.test.js, runtime-sharing.test.js
@@ -451,7 +451,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `catalog.js` ~950L — الكتالوج الموحّد: خمسة مصادر تُقرأ كمكتبة واحدة. — exports: decodeEntities, titleForms, normalizeTitle, titlesMatch, legacyChapterNumber, parseChapterNumber, fromFloat32, chapterNumberOf +19 — tests: catalog.test.js, edition-official.test.js, great-stabilization.integration.test.js, manga-identity-bench.test.js +12
 - `celebrate.js` ~70L — احتفال التحديث الكبير: شاشة واحدة، مرة واحدة لكل إصدار موسوم `celebrate` في lib/release.js، — exports: celebrationFor, markCelebrated, buildCelebration — tests: celebrate.test.js
 - `chapter-access.js` ~10L — Public reader availability; metadata and purchase dialogs are not chapter pages. — exports: teamxChapterLink, ikenChapterLocked — tests: chapter-access.test.js
-- `chapter-store.js` ~150L — فصول الأعمال محفوظةً على الجهاز. — exports: readWork, writeWork, prune, readKv, writeKv — tests: chapter-store.test.js, translate-pipeline-batch2-5.test.js, update-chapter-loading.test.js, work-detail-fallback.test.js +3
+- `chapter-store.js` ~150L — فصول الأعمال محفوظةً على الجهاز. — exports: readWork, writeWork, prune, readKv, writeKv — tests: batch7-engineering-loop.test.js, chapter-store.test.js, translate-pipeline-batch2-5.test.js, update-chapter-loading.test.js +4
 - `cinema-fast.js` ~400L — مسار السينما السريع — الهدف ليس أن ننتهي من فحص كل شيء بسرعة، بل أن يصل — exports: MEMORY_KEY, createMemory, createLocator, METRICS_KEY, createMetrics, summarize — tests: cinema-fast.test.js, cinema-identity.test.js
 - `cinema-identity.js` ~100L — هوية عمل السينما: معرّف IMDb ونوعه، لا اسمه. — exports: workKey, namesOf, mergeWork, seasonYears, namesakes, matchCriteria — tests: cinema-identity.test.js, cinema-meta.test.js
 - `cinema-match.js` ~300L — مطابقة عمل Cinemeta (عنوان إنجليزي + سنة + موسم) بنسخه في المصادر العربية. — exports: readTitle, copyKind, titleScore, namesScore, judgeCopy, pickCopies, explainCopies, queriesFor — tests: batch-c-stabilization.test.js, cinema-identity.test.js, cinema-match.test.js, phase2-engines.test.js +1
@@ -468,7 +468,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `extension-sync.js` ~200L — المرحلة 3 من «صفر مصادر مدمجة» (docs/audits/ZERO_BUILTIN_MIGRATION_PLAN.md): قائمة الإضافات في حسابك. — exports: REPO_PREFIX, EXT_PREFIX, fieldKey, readAccount, fieldFor, planSync, startExtensionSync — tests: extension-sync.test.js, great-stabilization.integration.test.js
 - `extensions-transfer.js` ~200L — «إضافاتي» في ملف واحد ينتقل بين أجهزتك ومنصاتك (طلب المالك، 20 نوفمبر 2026). — exports: FORMAT, VERSION, GROUPS, collectExtensions, serialize, parseExtensions, planImport, installItem +2 — tests: extensions-transfer.test.js
 - `follow-time.js` ~100L — Native time is journaled independently of the WebView, then handed off durably. — exports: nativeFollowTime, setReaderTime, listenFollowForeground, flushFollowTime, collectFollowTime — tests: follow-time.test.js
-- `force-update.js` ~350L — شاشة التحديث الإجباري — VANTARA (Android وWindows). — exports: LATEST_RELEASE_URL, showForceUpdate, isForceUpdateActive, _resetForceUpdateForTests — tests: force-update.test.js
+- `force-update.js` ~350L — شاشة التحديث الإجباري — VANTARA (Android وWindows). — exports: LATEST_RELEASE_URL, showForceUpdate, isForceUpdateActive, _resetForceUpdateForTests — tests: batch7-engineering-loop.test.js, force-update.test.js
 - `frame.js` ~100L — «فريم» في الواجهة — التقاط صفحات من القارئ، وبناء ما يُرسل، وفتحه عند الصديق. — exports: MAX_FRAME_PAGES, createFrameCapture, buildFramePayload, pageAtViewport, frameIdFromLink, resolveFramePages — tests: frame.test.js
 - `gate-policy.js` ~40L — قفل «من يتابع؟». — exports: gateEntry, rememberedGateAccount, rememberGateAccount — tests: gate-policy.test.js
 - `host-breaker.js` ~250L — قاطع دائرة لكل مضيف — نسخة الويب والويندوز (docs/addons/PERSISTENT_PLUGINS.md §3.4، قرار 13). — exports: BREAKER, hostWide, pathOf, HOST_COOLING, HostCoolingError, retryAfterMs, hostOf, createHostBreaker +3 — tests: host-breaker.test.js, persistent-addons.test.js, plugin-failure.test.js
@@ -476,11 +476,11 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `idb-store.js` ~400L — كاش البيانات للـPWA (IndexedDB): بيانات الأعمال، ردود المصادر، صحة المصادر. — exports: SPACES, createStore — tests: addon-storage.test.js, plugin-vault.test.js
 - `identity.js` ~90L — الهوية الأساسية للحسابات الثلاثة: الاسم والصورة قبل أن يغيّرها صاحبها. — exports: canManageDangerZone, DEFAULT_AVATARS, identityFor, withIdentity, accountWithIdentity — tests: identity.test.js
 - `kitsu-art.js` ~60L — فن العمل من Kitsu بهويته المؤكدة: ربط Kitsu برقم AniList نفسه (mappings)، لا بتشابه العنوان. مصدر رسمي — exports: kitsuArt, _resetKitsu — tests: kitsu-art.test.js
-- `latest-engine.js` ~1.4kL — VANTARA Latest-First Adaptive Engine — خطة VANTARA 600 (0 قراءات D1 للاكتشاف المحلي). — exports: SLOW_HOST_MS, MAX_CARRY, PLAN_600_DEFAULTS, ADAPTIVE_INTERVALS, LATEST_SLA, isLockedUnit, adaptiveIntervalFor, runPool +1 — tests: batch-c-stabilization.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js, latest-engine-adaptive.test.js +3
+- `latest-engine.js` ~1.4kL — VANTARA Latest-First Adaptive Engine — خطة VANTARA 600 (0 قراءات D1 للاكتشاف المحلي). — exports: SLOW_HOST_MS, MAX_CARRY, PLAN_600_DEFAULTS, ADAPTIVE_INTERVALS, LATEST_SLA, isLockedUnit, adaptiveIntervalFor, runPool +1 — tests: batch-c-stabilization.test.js, batch7-engineering-loop.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js +4
 - `latest-migrate.js` ~150L — هجرة «آخر التحديثات» إلى المخزن المحلي (خطة 27 نوفمبر، المرحلة 3). قرار المالك: **لا تصفير، حرفيًا**. — exports: MIGRATION_KEY, raiseMarks, migrateLatest, mirrorServer — tests: great-stabilization.integration.test.js, latest-migrate.test.js
 - `latest-runner.js` ~300L — تشغيل محرك «آخر التحديثات» المحلي (خطة VANTARA 600): — exports: REST_MS, BOOT_PREWARM_MS, SIGNALS_MS, latestIdentity, latestAllowed, installedProviders, startLatestRunner — tests: batch-c-stabilization.test.js, final-stabilization.test.js, great-stabilization.integration.test.js, latest-runner.test.js
 - `latest-store.js` ~200L — مخزن «آخر التحديثات» المحلي الدائم (خطة 27 نوفمبر، المرحلة 2). — exports: SCHEMA_VERSION, normalizeEvent, mergeEvent, createIndexedDbBackend, pickBackend, openLatestStore — tests: digest.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js, latest-engine-adaptive.test.js +6
-- `latest-threads.js` ~200L — الخيطان الرفيعان لآخر التحديثات المحلي (خطة 27 نوفمبر، المرحلة 7). الخادم لا يكشف ولا يقرر: — exports: FRIEND_FRESH_MS, sanitizeSafeEvent, recordLocalEvents, pushThreads, restoreBackup, pullSignals, friendFresh — tests: great-stabilization.integration.test.js, latest-threads.test.js
+- `latest-threads.js` ~250L — الخيطان الرفيعان لآخر التحديثات المحلي (خطة 27 نوفمبر، المرحلة 7). الخادم لا يكشف ولا يقرر: — exports: FRIEND_FRESH_MS, sanitizeSafeEvent, recordLocalEvents, pushThreads, restoreBackup, pullSignals, friendFresh — tests: batch7-engineering-loop.test.js, great-stabilization.integration.test.js, latest-threads.test.js
 - `local-media.js` ~200L — VANTARA Local Media Vault — تخزين دائم للصور والـGIF المتحركة في IndexedDB. — exports: LOCAL_MEDIA_PREFIX, isLocalMediaRef, putLocalMedia, getCachedLocalMediaUrl, resolveLocalMedia, bindLocalMediaSrc, preloadLocalMedia, deleteLocalMedia — tests: residency-ten-of-ten.test.js
 - `manga-alias-store.js` ~300L — ذاكرة الأسماء البديلة لأعمال المانجا: مفتاح العمل ← أسماؤه الأخرى. — exports: storageFailures, loadAliases, twinsAt, setTwinAliases, aliasMap, learnAliases, noteOfficialIds, officialIdMap +17 — tests: chapter-store.test.js, manga-alias-store.test.js, manga-one-card.test.js, manga-twins.test.js +6
 - `manga-aliases.js` ~60L — الأسماء البديلة لعمل مانجا كما يكتبها مصدره — أساس الهوية الواحدة. — exports: splitNames, aliasesFromText, aliasesFromDoc — tests: manga-identity.test.js
@@ -494,7 +494,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `migrations.js` ~50L — ترحيل البيانات المحلية بين الإصدارات (المنصتان). — exports: MIGRATIONS, runMigrations — tests: residency-ten-of-ten.test.js, update.test.js
 - `netpolicy.js` ~150L — كم يُسمح للتطبيق أن ينزّل خلفك، وعلى أي شبكة. — exports: PREFETCH_MODES, readNetwork, prefetchBudget, createNetworkPolicy — tests: netpolicy.test.js
 - `notifications.js` ~200L — قواعد الإشعارات عند العميل. — exports: NOTIFICATION_LABELS, NOTIFICATION_KINDS, stateOf, unreadCount, popupSettings, popupPatch, shouldToast, toastable +4 — tests: notifications-text.test.js, notifications.test.js
-- `optimistic.js` ~400L — أثر الكتابة قبل أن يردّ الخادم. — exports: PROJECTIONS, projectQueue — tests: library-model.test.js, manga-work.test.js, phase2-engines.test.js
+- `optimistic.js` ~400L — أثر الكتابة قبل أن يردّ الخادم. — exports: PROJECTIONS, projectQueue — tests: batch7-engineering-loop.test.js, library-model.test.js, manga-work.test.js, phase2-engines.test.js
 - `owner-setup.js` ~60L — اختيارات المالك في معالج إنشاء الخادم: صورة الخادم، وصورته، وكلمة سره، ورمزه. كانت تُطبَّق فقط إن نجح الدخو… — exports: createOwnerSetup — tests: owner-setup.test.js
 - `passport-file.js` ~90L — ملف VANTARA Passport إلى الجهاز: طريق واحد لكل الشاشات (الإعدادات، الخروج الآمن، نقل الحساب). — exports: savePassportFile, sharePassportFile, describeSave — tests: passport-file.test.js
 - `phone-notify.js` ~150L — إشعارات الجوال (Android) والتطبيق مغلق: الواجهة تأخذ من الخادم «رمز إشعارات» ضيقًا لهذا — exports: phoneWanted, createPhoneNotify, notificationLinkTarget — tests: phone-notify.test.js
@@ -1106,7 +1106,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `browser.ts` ~30L — Optional private browser fallback, restricted to the tested source and authenticated users. — exports: browserFallback — tests: browser.test.ts
 - `grant.ts` ~70L — إذن الصور والفيديو. — exports: GRANT_TTL_MS, mintGrant, verifyGrant — tests: index.test.ts
 - `hls.ts` ~40L — إعادة كتابة قائمة HLS لتمرّ مقاطعها من الجالب. — exports: isPlaylist, rewritePlaylist — tests: index.test.ts
-- `index.ts` ~450L — جالب الويب — للـPWA وحدها (docs/PWA.md). — exports: USER_AGENT, APP_AGENT, wantsAppAgent, overLimit, FetchFailure, upstream, challengeOf, createHandler +1 — tests: index.test.ts
+- `index.ts` ~500L — جالب الويب — للـPWA وحدها (docs/PWA.md). — exports: USER_AGENT, APP_AGENT, wantsAppAgent, overLimit, FetchFailure, upstream, challengeOf, createHandler +1 — tests: index.test.ts
 
 ## tools/agent/
 - `apply-recipe.mjs` ~70L — Apply a module-extraction recipe to the current checkout.

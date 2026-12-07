@@ -161,39 +161,52 @@ export async function pullSignals(store, send, { allow = () => true, now = Date.
     const res = await send(`/v1/latest/signals?after=${after}`);
     if (res?.status !== 200 || !Array.isArray(res.body?.signals)) break;
     const list = res.body.signals;
+    const VALID_SECTIONS = new Set(['manga', 'anime', 'cinema']);
+    const VALID_KINDS = new Set(['chapter', 'episode', 'movie']);
     const ok = list.filter((s) =>
-      !adultTitle(s?.title)
-      && !isBlockedKey(s?.work)
-      && !adultSource({ id: s?.sourceId })
+      s && typeof s === 'object'
+      && typeof s.eventId === 'string' && s.eventId.trim().length > 0
+      && typeof s.work === 'string' && s.work.trim().length > 0
+      && typeof s.title === 'string' && s.title.trim().length > 0
+      && typeof s.sourceId === 'string' && s.sourceId.trim().length > 0
+      && VALID_SECTIONS.has(s.section)
+      && VALID_KINDS.has(s.kind)
+      && (s.kind === 'movie' || (typeof s.number === 'number' && Number.isFinite(s.number) && s.number >= 0))
+      && !adultTitle(s.title)
+      && !isBlockedKey(s.work)
+      && !adultSource({ id: s.sourceId })
       && allow(s.section, s.sourceId, s.title),
     );
     rejected += list.length - ok.length;
     if (ok.length) {
       const events = ok.map((s) => {
         const at = Math.min(Number(s.at) || now, now);
-        return {
-          id: s.eventId,
-          work: s.work,
+        return sanitizeSafeEvent({
+          id: s.eventId.trim(),
+          work: s.work.trim(),
           section: s.section,
           kind: s.kind,
-          season: s.season ?? null,
-          number: s.number,
-          title: s.title,
+          season: Number.isInteger(s.season) ? s.season : null,
+          number: s.kind === 'movie' ? 0 : s.number,
+          title: s.title.trim(),
           at,
           publishedAt: at,
           firstSeenAt: now,
           observedAdvance: true,
-          sources: [{ s: s.sourceId }],
-        };
-      });
-      await store.putEvents(events, { pinned: true, origin: 'friend' });
-      await raiseMarks(store, events);
-      const fresh = (await store.getMeta('friend.fresh')) ?? {};
-      for (const s of ok) fresh[`${s.sourceId}\u0000${s.work}`] = now;
-      for (const k of Object.keys(fresh)) if (now - fresh[k] > FRIEND_FRESH_MS) delete fresh[k];
-      await store.setMeta('friend.fresh', fresh);
-      accepted += ok.length;
-      delivered.push(...events);
+          sources: [{ s: s.sourceId.trim() }],
+        });
+      }).filter(Boolean);
+      rejected += ok.length - events.length;
+      if (events.length) {
+        await store.putEvents(events, { pinned: true, origin: 'friend' });
+        await raiseMarks(store, events);
+        const fresh = (await store.getMeta('friend.fresh')) ?? {};
+        for (const e of events) fresh[`${e.sources[0].s}\u0000${e.work}`] = now;
+        for (const k of Object.keys(fresh)) if (now - fresh[k] > FRIEND_FRESH_MS) delete fresh[k];
+        await store.setMeta('friend.fresh', fresh);
+        accepted += events.length;
+        delivered.push(...events);
+      }
     }
     after = res.body.next ?? after;
     await store.setMeta('signals.after', after);

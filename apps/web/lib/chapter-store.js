@@ -83,15 +83,19 @@ function run(mode, fn, store = STORE) {
 
 /** @returns {Promise<{ editions: object[], detail: object|null, at: number, discoveredAt: number }|null>} */
 export async function readWork(id, { sourceTitle = '' } = {}) {
+  const normTitle = sourceTitle ? normalizeTitle(sourceTitle) : '';
   const [matches, indexed] = await Promise.all([
     Promise.all(refsOf(id).map((ref) => run('readonly', (s) => s.get(ref)).catch(() => null))),
-    sourceTitle ? run('readonly', (s) => s.index(SOURCE_TITLES).getAll(sourceTitle)) : null,
+    normTitle ? run('readonly', (s) => s.index(SOURCE_TITLES).getAll(normTitle)) : null,
   ]);
   const caches = matches.filter(Boolean);
   const localSourceEditions = (indexed ?? []).flatMap((work) => work.editions ?? [])
-    .filter((edition) => edition?.chapters?.length && normalizeTitle(edition.manga?.title) === sourceTitle);
+    .filter((edition) => edition?.chapters?.length && normalizeTitle(edition.manga?.title) === normTitle);
   if (caches.length < 2) {
-    return localSourceEditions.length ? { ...caches[0], localSourceEditions } : caches[0] ?? null;
+    if (!caches[0]) {
+      return localSourceEditions.length ? { editions: [], detail: null, at: 0, discoveredAt: 0, localSourceEditions } : null;
+    }
+    return localSourceEditions.length ? { ...caches[0], localSourceEditions } : caches[0];
   }
   const editions = new Map();
   for (const cached of caches) for (const edition of cached.editions ?? []) {

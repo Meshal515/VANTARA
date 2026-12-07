@@ -115,7 +115,9 @@ export const PROJECTIONS = {
     ];
   },
   'library.remove': (op, get, userId) => {
-    const key = `${userId}/${op.payload?.seriesRef}`;
+    const ref = op.payload?.seriesRef;
+    if (!ref) return [];
+    const key = `${userId}/${ref}`;
     const prev = get('library', key);
     return prev ? [{ table: 'library', key, row: { ...prev, removed: 1 } }] : [];
   },
@@ -135,11 +137,12 @@ export const PROJECTIONS = {
     const p = op.payload ?? {};
     const t = now();
     if (p.all && p.read === false) {
+      if (!p.seriesRef) return [];
       return Object.values(mirror?.chapter_marks ?? {})
         .filter((r) => r.user_id === userId && r.series_ref === p.seriesRef && r.read)
         .map((r) => ({ table: 'chapter_marks', key: `${userId}/${r.chapter_key}`, row: { ...r, read: 0, updated_at: t } }));
     }
-    return (p.keys ?? []).map((key) => ({
+    return (p.keys ?? []).filter((k) => typeof k === 'string' && k.length > 0).map((key) => ({
       table: 'chapter_marks',
       key: `${userId}/${key}`,
       row: { user_id: userId, chapter_key: key, series_ref: p.seriesRef, read: p.read ? 1 : 0, updated_at: t },
@@ -147,8 +150,10 @@ export const PROJECTIONS = {
   },
   'rating.set': (op, get, userId) => {
     const p = op.payload ?? {};
+    const score = Number(p.score);
+    if (!p.seriesRef || !Number.isFinite(score) || score < 0 || score > 10) return [];
     const key = `${userId}/${p.seriesRef}`;
-    return [{ table: 'ratings', key, row: { ...(get('ratings', key) ?? {}), user_id: userId, series_ref: p.seriesRef, score: p.score, updated_at: now() } }];
+    return [{ table: 'ratings', key, row: { ...(get('ratings', key) ?? {}), user_id: userId, series_ref: p.seriesRef, score, updated_at: now() } }];
   },
   'usage.add': (op, get, userId) => {
     const p = op.payload ?? {};
@@ -182,6 +187,7 @@ export const PROJECTIONS = {
   'episode.complete': (op, get, userId) => PROJECTIONS['chapter.complete'](op, get, userId),
   'majlis.react': (op, get, userId) => {
     const p = op.payload ?? {};
+    if (!p.targetKind || !p.targetId) return [];
     const key = `${p.targetKind}/${p.targetId}/${userId}`;
     return [
       {
@@ -193,6 +199,7 @@ export const PROJECTIONS = {
   },
   'majlis.receipt': (op, get, userId) => {
     const p = op.payload ?? {};
+    if (!p.targetKind || !p.targetId) return [];
     const key = `${p.targetKind}/${p.targetId}/${userId}`;
     const prev = get('majlis_receipts', key);
     const t = now();
@@ -235,7 +242,9 @@ export const PROJECTIONS = {
     ];
   },
   'view.remove': (op, get, userId) => {
-    const key = `${userId}/${op.payload?.seriesRef}`;
+    const ref = op.payload?.seriesRef;
+    if (!ref) return [];
+    const key = `${userId}/${ref}`;
     const prev = get('work_views', key);
     return prev ? [{ table: 'work_views', key, row: { ...prev, removed: 1 } }] : [];
   },

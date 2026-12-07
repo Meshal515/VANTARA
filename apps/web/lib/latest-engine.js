@@ -78,7 +78,8 @@ function defaultConcurrency() {
  * - بعد كل `slowAgingThreshold` (3) إرسالات سريعة، يُمنح أول مصدر بطيء منتظر الأولوية تلقائيًا.
  */
 export async function runPool(jobs, { concurrency = 6, perHost = 2, slowLimit = 1, slowAgingThreshold = 3 } = {}) {
-  const queue = [...jobs];
+  const queue = jobs.map((j, idx) => ({ ...j, _fallbackHost: `\u0000${j.key || idx}` }));
+  const hostKeyOf = (j) => (j.host ? String(j.host) : j._fallbackHost);
   const hosts = new Map();
   let active = 0;
   let activeSlow = 0;
@@ -86,18 +87,18 @@ export async function runPool(jobs, { concurrency = 6, perHost = 2, slowLimit = 
 
   return new Promise((resolve) => {
     const pickNextIndex = () => {
-      const hasWaitingSlow = queue.some((j) => j.slow && (hosts.get(j.host ?? '') ?? 0) < perHost);
-      const hasWaitingFast = queue.some((j) => !j.slow && (hosts.get(j.host ?? '') ?? 0) < perHost);
+      const hasWaitingSlow = queue.some((j) => j.slow && (hosts.get(hostKeyOf(j)) ?? 0) < perHost);
+      const hasWaitingFast = queue.some((j) => !j.slow && (hosts.get(hostKeyOf(j)) ?? 0) < perHost);
 
       // Anti-starvation: after N fast dispatches, guarantee a slot for a waiting slow job
       if (hasWaitingSlow && activeSlow < slowLimit && fastSinceSlow >= slowAgingThreshold) {
-        const idx = queue.findIndex((j) => j.slow && (hosts.get(j.host ?? '') ?? 0) < perHost);
+        const idx = queue.findIndex((j) => j.slow && (hosts.get(hostKeyOf(j)) ?? 0) < perHost);
         if (idx !== -1) return idx;
       }
 
       for (let i = 0; i < queue.length; i++) {
         const job = queue[i];
-        const h = job.host ?? `\u0000${i}${job.key ?? ''}`;
+        const h = hostKeyOf(job);
         if ((hosts.get(h) ?? 0) >= perHost) continue;
         if (job.slow && activeSlow >= slowLimit && hasWaitingFast) continue;
         return i;
@@ -111,7 +112,7 @@ export async function runPool(jobs, { concurrency = 6, perHost = 2, slowLimit = 
         const idx = pickNextIndex();
         if (idx === -1) break;
         const job = queue.splice(idx, 1)[0];
-        const h = job.host ?? `\u0000${job.key ?? ''}`;
+        const h = hostKeyOf(job);
         active++;
         if (job.slow) {
           activeSlow++;
@@ -123,7 +124,7 @@ export async function runPool(jobs, { concurrency = 6, perHost = 2, slowLimit = 
         Promise.resolve().then(job.run).catch(() => {}).finally(() => {
           active--;
           if (job.slow) activeSlow--;
-          hosts.set(h, (hosts.get(h) ?? 1) - 1);
+          hosts.set(h, Math.max(0, (hosts.get(h) ?? 1) - 1));
           pump();
         });
       }
@@ -1273,7 +1274,6 @@ export function createLatestEngine({
     }
     const orderedQueue = [...primaryWave, ...mirrorWave];
     const later = [];
-    let qIdx = 0;
     const activeHosts = new Map();
     let activeWorkers = 0;
     let activeSlowWorkers = 0;
@@ -1282,14 +1282,18 @@ export function createLatestEngine({
     // Dispatch against actual `stats.unitCalls < unitBudget` so deduped/skipped checks consume 0 budget
     await new Promise((resolve) => {
       const pending = [...orderedQueue];
+      let finished = false;
       const finish = () => {
+        if (finished) return;
+        finished = true;
         for (const rem of pending) later.push(rem);
         resolve();
       };
+      const waveHostOf = (c) => (c.p.host ? String(c.p.host) : `\u0000${c.p.key}`);
       const pick = () => {
         for (let i = 0; i < pending.length; i++) {
           const c = pending[i];
-          const h = c.p.host ?? `\u0000${c.p.key}`;
+          const h = waveHostOf(c);
           if ((activeHosts.get(h) ?? 0) >= perHost) continue;
           const isSlow = (profiles[c.p.key]?.ewmaMs ?? 0) >= SLOW_HOST_MS;
           if (isSlow && activeSlowWorkers >= slowCap && pending.some((x) => (profiles[x.p.key]?.ewmaMs ?? 0) < SLOW_HOST_MS)) continue;
@@ -1302,16 +1306,15 @@ export function createLatestEngine({
           if (!activeWorkers) finish();
           return;
         }
-        while (!aborted && activeWorkers < concurrency && pending.length && qIdx + streamedCount + activeWorkers < unitBudget) {
+        while (!aborted && activeWorkers < concurrency && pending.length && stats.unitCalls + activeWorkers < unitBudget) {
           const idx = pick();
           if (idx === -1) break;
           const c = pending.splice(idx, 1)[0];
-          const h = c.p.host ?? `\u0000${c.p.key}`;
+          const h = waveHostOf(c);
           const isSlow = (profiles[c.p.key]?.ewmaMs ?? 0) >= SLOW_HOST_MS;
           activeWorkers++;
           if (isSlow) activeSlowWorkers++;
           activeHosts.set(h, (activeHosts.get(h) ?? 0) + 1);
-          qIdx++;
           Promise.resolve()
             .then(() => check(c.p, c.item, ordered, stats, seen, affinity, { bootstrap: Boolean(c.bootstrap), inFlightWorks, failedWorkSources, priority: c.priority }))
             .catch(() => { stats.errors++; })

@@ -16,6 +16,17 @@ export const LATEST_RELEASE_URL = 'https://github.com/Meshal515/VANTARA/releases
 let activeOverlay = null;
 let activeObserver = null;
 let backListener = null;
+let activeResumeListener = null;
+let activeResumeDoc = null;
+let activeKeydownCleanup = null;
+
+function clearResumeListener() {
+  if (activeResumeListener && activeResumeDoc) {
+    try { activeResumeDoc.removeEventListener('visibilitychange', activeResumeListener); } catch { /* ignore */ }
+  }
+  activeResumeListener = null;
+  activeResumeDoc = null;
+}
 
 function setBackgroundInert(doc, overlay, inert) {
   for (const child of [...doc.body.children]) {
@@ -228,11 +239,14 @@ export function showForceUpdate({
             busy = false;
             setStatus('اسمح بالتثبيت ثم ارجع');
             resetButton('تحديث');
+            clearResumeListener();
             const resume = async () => {
               if (doc.visibilityState !== 'visible') return;
-              doc.removeEventListener('visibilitychange', resume);
+              clearResumeListener();
               if ((await canInstall()) && root.isConnected) btn.click();
             };
+            activeResumeListener = resume;
+            activeResumeDoc = doc;
             doc.addEventListener('visibilitychange', resume);
             return;
           }
@@ -265,11 +279,13 @@ export function showForceUpdate({
 
   // إغلاق المعاينة في Debug فقط — غير موجود نهائيًا في التحديث الإجباري الحقيقي
   const cleanup = () => {
+    clearResumeListener();
     activeObserver?.disconnect();
     activeObserver = null;
     backListener?.remove?.();
     backListener = null;
-    doc.removeEventListener('keydown', blockKeys, true);
+    activeKeydownCleanup?.();
+    activeKeydownCleanup = null;
     setBackgroundInert(doc, root, false);
     doc.documentElement.style.overflow = '';
     root.remove();
@@ -293,17 +309,24 @@ export function showForceUpdate({
     }
   };
 
+  activeOverlay = root;
   doc.documentElement.style.overflow = 'hidden';
   doc.body.append(root);
   setBackgroundInert(doc, root, true);
   doc.addEventListener('keydown', blockKeys, true);
+  activeKeydownCleanup = () => {
+    try { doc.removeEventListener('keydown', blockKeys, true); } catch { /* ignore */ }
+  };
 
   if (!preview) {
     // منع زر الرجوع في أندرويد (Capacitor App plugin)
     try {
       const capApp = globalThis.Capacitor?.Plugins?.App;
       if (capApp?.addListener) {
-        Promise.resolve(capApp.addListener('backButton', () => {})).then((h) => { backListener = h; }).catch(() => {});
+        Promise.resolve(capApp.addListener('backButton', () => {})).then((h) => {
+          if (activeOverlay === root) backListener = h;
+          else h?.remove?.();
+        }).catch(() => {});
       }
     } catch { /* ignore */ }
 
@@ -319,7 +342,6 @@ export function showForceUpdate({
     }
   }
 
-  activeOverlay = root;
   btn.focus?.();
   return root;
 }
@@ -330,10 +352,13 @@ export function isForceUpdateActive() {
 
 /** للاختبارات فقط. */
 export function _resetForceUpdateForTests() {
+  clearResumeListener();
   activeObserver?.disconnect();
   activeObserver = null;
   backListener?.remove?.();
   backListener = null;
+  activeKeydownCleanup?.();
+  activeKeydownCleanup = null;
   if (activeOverlay) {
     try {
       setBackgroundInert(activeOverlay.ownerDocument, activeOverlay, false);
