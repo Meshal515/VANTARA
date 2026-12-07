@@ -312,13 +312,6 @@ function isNearWordMatch(qw, nw) {
   return prefix >= 4 && dist <= 2 && dist / Math.max(qw.length, nw.length) <= 0.35;
 }
 
-const stemPossessive = (w) => (w.length >= 4 && w.endsWith('s') ? w.slice(0, -1) : w);
-const wordMatch = (qw, nw) => (
-  nw === qw
-  || (qw.length >= 2 && nw.startsWith(qw))
-  || stemPossessive(nw) === stemPossessive(qw)
-);
-
 export function searchScore(work, query) {
   const q = normalizeTitle(query);
   if (!q) return 0;
@@ -329,10 +322,12 @@ export function searchScore(work, query) {
   const names = new Set(
     (work?.editions ?? [])
       .flatMap((e) => [e?.manga?.title, ...(e?.manga?.altNames ?? []), slugName(e?.manga)])
-      .concat(work?.title, ...(work?.aliases ?? []), ...(work?.synonyms ?? []))
+      .concat(work?.title)
       .map((t) => normalizeTitle(t))
       .filter(Boolean),
   );
+  // A literal possessive may be omitted by a source. Only match the full normalized title, never arbitrary plural stems.
+  const withoutPossessive = /['’]s\b/i.test(String(query)) ? normalizeTitle(String(query).replace(/['’]s\b/gi, '')) : '';
   let best = 0;
   for (const n of names) {
     const nCompact = n.replace(/ /g, '');
@@ -342,24 +337,27 @@ export function searchScore(work, query) {
       s = 4;
     } else if (nCompact === qCompact) {
       s = 3;
+    } else if (withoutPossessive && n === withoutPossessive) {
+      s = 1;
     } else if (n.startsWith(q)) {
       s = 2;
     } else if (q.length === 1) {
       // Single-character progressive query ("L"): only match titles with a word starting with that letter
       s = nWords.some((w) => w.startsWith(q)) ? 1 : 0;
-    } else if (qCompact.length >= 3 && (nCompact.includes(qCompact) || qCompact.includes(nCompact) && nCompact.length >= 6)) {
+    } else if (qCompact.length >= 3 && nCompact.includes(qCompact)) {
       s = 1.5;
     } else {
-      // Multi-word progressive matching: exact, prefix, or possessive-stem match on meaningful words
-      const matched = coreWords.filter((qw) => nWords.some((nw) => wordMatch(qw, nw))).length;
-      const minNeed = coreWords.length >= 4 ? Math.ceil(coreWords.length * 0.5) : Math.ceil(coreWords.length * 0.6);
+      // Multi-word progressive matching: exact or prefix match on meaningful words (never match stop-words alone)
+      const matched = coreWords.filter((qw) =>
+        nWords.some((nw) => nw === qw || (qw.length >= 2 && nw.startsWith(qw))),
+      ).length;
       if (matched === coreWords.length) {
         s = 1;
-      } else if (coreWords.length >= 2 && matched >= minNeed) {
+      } else if (coreWords.length >= 2 && matched >= Math.ceil(coreWords.length * 0.6)) {
         s = matched / (coreWords.length + 1);
       } else {
         const fuzzyMatched = coreWords.filter((qw) =>
-          nWords.some((nw) => wordMatch(qw, nw) || isNearWordMatch(qw, nw)),
+          nWords.some((nw) => nw === qw || (qw.length >= 2 && nw.startsWith(qw)) || isNearWordMatch(qw, nw)),
         ).length;
         s = fuzzyMatched === coreWords.length ? 0.35 : 0;
       }
@@ -417,7 +415,7 @@ function listingPage(source, { kind = 'catalogue', page, query, genre }) {
     if (genre) return engine.genre(source.id, genre, page);
     if (query) {
       let last = null;
-      for (const variant of searchFallbacks(query).slice(0, 4)) {
+      for (const variant of searchVariants(query)) {
         last = await engine.search(source.id, variant, page);
         if (last?.mangas?.length) return last;
       }
@@ -910,6 +908,14 @@ export async function browse({ kind = 'catalogue', page = 1, query = '', genre =
     const more = await gather(list, (source) => listingPage(source, { kind, page, query: name, genre }));
     for (const { source, value } of more.ok) addPage(index, positions, source, await withMangaDexNames(source.id, value));
   }
+  if (query && !also.length && !index.list().length && /['’]s\b/i.test(query)) {
+    const ordinary = new Set(searchVariants(query));
+    for (const variant of searchFallbacks(query).filter((v) => !ordinary.has(v)).slice(0, 2)) {
+      const more = await gather(list, (source) => listingPage(source, { kind, page, query: variant, genre }));
+      for (const { source, value } of more.ok) addPage(index, positions, source, await withMangaDexNames(source.id, value));
+      if (bestScore(index, query) >= 1) break;
+    }
+  }
   // البحث: الأعمال الأجنبية تنتظر حكم AniList قبل أن تظهر (المجهول لا يُعرض)
   if (query) await verifyForeignWorks(index.list());
   return { items: ranked(index, positions, query || genre ? 'search' : kind, { keepWestern, query, also }).map(toV35Work), hasNextPage, page };
@@ -1183,6 +1189,20 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
       await Promise.all(Array.from({ length: maxWorkers }, aliasWorker));
       clearTimeout(timer);
       flush();
+    }
+  }
+  if (query && shouldContinue() && !also.length && !index.list().length && /['’]s\b/i.test(query)) {
+    const ordinary = new Set(searchVariants(query));
+    for (const variant of searchFallbacks(query).filter((v) => !ordinary.has(v)).slice(0, 2)) {
+      await gather(list, async (source) => {
+        if (!shouldContinue()) return null;
+        const value = await withMangaDexNames(source.id, await listingPage(source, { kind, page, query: variant, genre }));
+        if (shouldContinue()) addPage(index, positions, source, value);
+        return value;
+      });
+      if (!shouldContinue()) break;
+      flush();
+      if (bestScore(index, query) >= 1) break;
     }
   }
   // البحث: العربي ظهر فورًا، والأجنبي يظهر بعد حكم AniList بحد زمني واضح حتى لا يعلّق البحث عند 429

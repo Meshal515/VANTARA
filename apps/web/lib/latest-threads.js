@@ -150,7 +150,8 @@ export async function restoreBackup(store, send, { allow = null, onEvents = null
   return { restored: events.length, ok: true };
 }
 
-const BACKUP_SYNC_CURSOR_KEY = 'backup.sync.after';
+// v2 uses a server-write checkpoint; never reuse the old publication-date cursor.
+const BACKUP_SYNC_CURSOR_KEY = 'backup.sync.after.v2';
 /**
  * مزامنة تفاضلية لنسخة الحساب بين أجهزة الحساب نفسه (مثل Debug وStable على نفس الخادم):
  * `restoreBackup` يعمل مرة واحدة عند التثبيت، أما `syncBackup` فيجلب الأحداث الجديدة التي رفعها جهاز آخر
@@ -162,8 +163,10 @@ export async function syncBackup(store, send, { allow = null, onEvents = null } 
   const added = new Map();
   let lastCursor = after;
   for (let page = 0; page < 5; page++) {
-    const res = await send(`/v1/latest/backup${after ? `?after=${encodeURIComponent(after)}` : ''}`);
-    if (res?.status !== 200) return { synced: added.size, ok: false };
+    const res = await send(`/v1/latest/backup?delta=1${after ? `&after=${encodeURIComponent(after)}` : ''}`);
+    if (res?.status !== 200) return { synced: 0, ok: false };
+    // Older personal servers do not support write-order checkpoints. Never persist an unsafe event-time cursor.
+    if (typeof res.body?.checkpoint !== 'string') return { synced: 0, ok: false, needsServerUpdate: true };
     const list = Array.isArray(res.body?.payload?.events) ? res.body.payload.events : [];
     for (const raw of list) {
       if (!raw?.id) continue;
@@ -172,12 +175,10 @@ export async function syncBackup(store, send, { allow = null, onEvents = null } 
       if (typeof allow === 'function' && !allow(e)) continue;
       added.set(e.id, e);
     }
-    if (res.body?.next) {
-      after = String(res.body.next);
-      lastCursor = after;
-    } else {
-      break;
-    }
+    lastCursor = res.body.checkpoint;
+    if (!res.body.next) break;
+    if (res.body.next !== lastCursor || lastCursor === after) return { synced: 0, ok: false };
+    after = lastCursor;
   }
   const events = [...added.values()];
   if (events.length) {

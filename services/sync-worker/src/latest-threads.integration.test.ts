@@ -37,6 +37,22 @@ describe('نسخة الحساب', () => {
     const ids = (await call(env, A, '/v1/latest/backup')).body.payload.events.map((e: { id: string }) => e.id).sort();
     expect(ids).toEqual(['a1', 'a2', 'b1', 'old1']);
   });
+  it('delta reads late uploads and edits by server write order, including a short final page', async () => {
+    const { env } = testEnv();
+    await call(env, A, '/v1/latest/backup/events', 'POST', { events: [{ id: 'z-new', at: 1000 }] });
+    const first = await call(env, A, '/v1/latest/backup?delta=1');
+    expect(first.body.next).toBeNull();
+    expect(first.body.checkpoint).toEqual(expect.any(String));
+    await call(env, A, '/v1/latest/backup/events', 'POST', { events: [{ id: 'a-late', at: 1 }, { id: 'z-new', at: 1000, title: 'edited' }] });
+    const second = await call(env, A, '/v1/latest/backup?delta=1&after=' + encodeURIComponent(first.body.checkpoint));
+    expect(second.body.payload.events).toEqual([{ id: 'a-late', at: 1 }, { id: 'z-new', at: 1000, title: 'edited' }]);
+    expect(second.body.next).toBeNull();
+    expect(second.body.checkpoint).not.toBe(first.body.checkpoint);
+    const third = await call(env, A, '/v1/latest/backup?delta=1&after=' + encodeURIComponent(second.body.checkpoint));
+    expect(third.body.payload).toBeNull();
+    expect(third.body.checkpoint).toBe(second.body.checkpoint);
+    expect((await call(env, B, '/v1/latest/backup?delta=1')).body.payload).toBeNull();
+  });
   it('يرفض الكبير والروابط ولا يكتب شيئًا', async () => {
     const { env } = testEnv();
     expect((await call(env, A, '/v1/latest/backup', 'POST', { payload: { blob: 'x'.repeat(300 * 1024) } })).status).toBe(413);

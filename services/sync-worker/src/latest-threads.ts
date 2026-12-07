@@ -32,6 +32,7 @@ const safeJsonParse = <T>(raw: string | null | undefined, fallback: T): T => {
  * بالمعرّف، فالتكرار بين الاثنين لا يضر.
  */
 export async function handleBackupGet(env: ThreadsEnv, userId: string, url?: URL): Promise<Response> {
+  const delta = url?.searchParams.get('delta') === '1';
   const cursor = url?.searchParams.get('after') ?? '';
   let afterAt = -1;
   let afterId = '';
@@ -44,8 +45,10 @@ export async function handleBackupGet(env: ThreadsEnv, userId: string, url?: URL
     afterId = cursor.slice(sep + 1);
   }
   const legacy = cursor ? null : await env.DB.prepare('SELECT payload, updated_at FROM latest_backups WHERE user_id = ?').bind(userId).first<{ payload: string; updated_at: number }>();
-  const { results } = await env.DB.prepare(`SELECT event_id, payload, at FROM latest_backup_events WHERE user_id = ? AND (at, event_id) > (?, ?)
-    ORDER BY at ASC, event_id ASC LIMIT ?`).bind(userId, afterAt, afterId, PAGE).all<{ event_id: string; payload: string; at: number }>();
+  // Legacy restore keeps its publication-date ordering. Delta sync orders by a monotonic server write cursor.
+  const order = delta ? 'updated_at' : 'at';
+  const { results } = await env.DB.prepare(`SELECT event_id, payload, ${order} AS at FROM latest_backup_events WHERE user_id = ? AND (${order}, event_id) > (?, ?)
+    ORDER BY ${order} ASC, event_id ASC LIMIT ?`).bind(userId, afterAt, afterId, PAGE).all<{ event_id: string; payload: string; at: number }>();
   const rows = results ?? [];
   const legacyParsed = legacy ? safeJsonParse<{ events?: unknown[] } | null>(legacy.payload, null) : null;
   const legacyEvents = Array.isArray(legacyParsed?.events) ? legacyParsed.events : [];
@@ -56,6 +59,7 @@ export async function handleBackupGet(env: ThreadsEnv, userId: string, url?: URL
     payload: legacy || rows.length ? { v: 2, events } : null,
     updatedAt: legacy?.updated_at ?? null,
     next: rows.length === PAGE && last ? `${last.at}|${last.event_id}` : null,
+    ...(delta ? { checkpoint: last ? `${last.at}|${last.event_id}` : (cursor || '0|') } : {}),
   });
 }
 
@@ -119,8 +123,8 @@ async function upsertEvents(env: ThreadsEnv, userId: string, events: { id: strin
     const netNew = deduped.length - existingCount;
     if (currentTotal + netNew > MAX_BACKUP_EVENTS) return -1;
   }
-  await env.DB.batch(deduped.map((e) => env.DB.prepare(`INSERT INTO latest_backup_events (user_id, event_id, payload, at, updated_at) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(user_id, event_id) DO UPDATE SET payload = excluded.payload, at = excluded.at, updated_at = excluded.updated_at`).bind(userId, e.id, e.serial, e.at, now)));
+  await env.DB.batch(deduped.map((e) => env.DB.prepare(`INSERT INTO latest_backup_events (user_id, event_id, payload, at, updated_at) VALUES (?, ?, ?, ?, MAX(?, COALESCE((SELECT MAX(updated_at) FROM latest_backup_events WHERE user_id = ?), 0) + 1))
+    ON CONFLICT(user_id, event_id) DO UPDATE SET payload = excluded.payload, at = excluded.at, updated_at = excluded.updated_at`).bind(userId, e.id, e.serial, e.at, now, userId)));
   return deduped.length;
 }
 
