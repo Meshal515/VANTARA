@@ -656,9 +656,6 @@
   color: var(--text-3);
   cursor: pointer;
 }
-.v35 .cn-rail-more svg {
-  transform: scaleX(-1);
-}
 .v35 .cn-strip {
   display: flex;
   gap: 10px;

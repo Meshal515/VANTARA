@@ -170,4 +170,22 @@ describe('VANTARA ZERO-LAG (2026-12-07)', () => {
     unbind();
     vi.unstubAllGlobals();
   });
+
+  it('UI Fixes (2026-12-07): color swatches show --sw, Cinema All chevron is not inverted, and Unified tabs scroll independently', () => {
+    const expCss = readFileSync(new URL('./experience.css', import.meta.url), 'utf8');
+    const cnCss = readFileSync(new URL('./cinema.css', import.meta.url), 'utf8');
+    const uvCss = readFileSync(new URL('./unified-view.css', import.meta.url), 'utf8');
+
+    // 1. Style-picker pill .look-chip is scoped to .look-chips so color swatch <i class="look-chip"> keeps background: var(--sw)
+    expect(expCss).toContain('.v35 .look-chips .look-chip { all: unset;');
+    expect(expCss).not.toContain('.v35 .look-chip { all: unset;');
+
+    // 2. Cinema «الكل» chevron is NOT flipped backwards with scaleX(-1)
+    expect(cnCss).not.toContain('.v35 .cn-rail-more svg {\n  transform: scaleX(-1);');
+
+    // 3. Unified subpage locks horizontal overflow while .uv-tabs scrolls horizontally on its own
+    expect(uvCss).toContain('.v35 .uv-tabs,.uv-page .uv-tabs{');
+    expect(uvCss).toContain('overflow-x:auto;overflow-y:hidden;');
+    expect(uvCss).toContain('overflow-y:auto;overflow-x:hidden;');
+  });
 });

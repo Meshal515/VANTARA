@@ -59,10 +59,11 @@
 
 /* الفلتر: نص فقط */
 /* الفلتر يمرّ مع الصفحة: لا يلحق القارئ فوق المحتوى (قرار المالك) */
-.v35 .uv-tabs{position:static;display:flex;gap:26px;padding:0 var(--uv-g);height:50px;background:var(--bg,#09080c);box-shadow:0 1px 0 var(--uv-hair);margin-top:4px}
-.v35 .uv-tabs button{position:relative;font-size:15px;font-weight:700;color:var(--uv-t2)}
-.v35 .uv-tabs button.on{color:var(--text-1,#f2f1f5)}
-.v35 .uv-tabs button.on::after{content:"";position:absolute;inset-inline:0;bottom:-1px;height:2px;background:var(--text-1,#f2f1f5)}
+.v35 .uv-tabs,.uv-page .uv-tabs{position:static;display:flex;gap:26px;padding:0 var(--uv-g,20px);height:50px;max-width:100%;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;background:var(--bg,#09080c);box-shadow:0 1px 0 var(--uv-hair);margin-top:4px}
+.v35 .uv-tabs::-webkit-scrollbar,.uv-page .uv-tabs::-webkit-scrollbar{display:none}
+.v35 .uv-tabs button,.uv-page .uv-tabs button{position:relative;flex:none;white-space:nowrap;font-size:15px;font-weight:700;color:var(--uv-t2)}
+.v35 .uv-tabs button.on,.uv-page .uv-tabs button.on{color:var(--text-1,#f2f1f5)}
+.v35 .uv-tabs button.on::after,.uv-page .uv-tabs button.on::after{content:"";position:absolute;inset-inline:0;bottom:-1px;height:2px;background:var(--text-1,#f2f1f5)}
 
 /* الأقسام */
 .v35 .uv-sec{margin-top:40px}
@@ -105,7 +106,7 @@
 @media (prefers-reduced-motion:reduce){.v35 .uv-sk{animation:none}.v35 .uv-rc,.v35 .uv-hi{transition:opacity 200ms!important;transform:none!important}}
 
 /* الصفحات الفرعية: فوق الشاشة، بلا الشريط العلوي */
-.v35-page-host .uv-page,.uv-page{position:fixed;inset:0;z-index:80;overflow-y:auto;background:var(--bg,#09080c);color:var(--text-1,#f2f1f5);font-family:inherit;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 32px)}
+.v35-page-host .uv-page,.uv-page{position:fixed;inset:0;z-index:80;overflow-y:auto;overflow-x:hidden;background:var(--bg,#09080c);color:var(--text-1,#f2f1f5);font-family:inherit;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 32px)}
 /* .in علامة فتح فقط: الدخول والخروج من page-motion.js (layerIn/layerOut) بعقد الحركة الواحد */
 .uv-page button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .uv-ptop{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;height:calc(env(safe-area-inset-top,0px) + 60px);padding:env(safe-area-inset-top,0px) 8px 0;background:var(--bg,#09080c)}

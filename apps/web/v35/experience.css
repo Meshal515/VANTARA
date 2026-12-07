@@ -777,13 +777,13 @@ html[data-motion='off'] .v35 .look-fade{animation:none}
 @keyframes look-swap { from { opacity: 0; transform: scale(1.015); } }
 .v35 .look-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; scroll-snap-type: x proximity; }
 .v35 .look-chips::-webkit-scrollbar { display: none; }
-.v35 .look-chip { all: unset; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 18px; border-radius: 21px; background: #1a1a1a; color: #cfcfcf; font-size: 15px; font-weight: 700; cursor: pointer; scroll-snap-align: start; -webkit-tap-highlight-color: transparent; transition: background-color 200ms ease, color 200ms ease, transform 120ms ease; }
-.v35 .look-chip.is-on { background: #f2f2f2; color: #0a0a0a; }
-.v35 .look-chip .icon { width: 15px; height: 15px; }
-.v35 .look-chip.is-on .icon { color: #0a0a0a; }
-.v35 .look-chip:active:not(:disabled) { transform: scale(.96); }
-.v35 .look-chip:disabled { cursor: default; color: #6a6a6a; }
-.v35 .look-picker.is-locked .look-chip.is-on { background: #2a2a2a; color: #bdbdbd; }
+.v35 .look-chips .look-chip { all: unset; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 18px; border-radius: 21px; background: #1a1a1a; color: #cfcfcf; font-size: 15px; font-weight: 700; cursor: pointer; scroll-snap-align: start; -webkit-tap-highlight-color: transparent; transition: background-color 200ms ease, color 200ms ease, transform 120ms ease; }
+.v35 .look-chips .look-chip.is-on { background: #f2f2f2; color: #0a0a0a; }
+.v35 .look-chips .look-chip .icon { width: 15px; height: 15px; }
+.v35 .look-chips .look-chip.is-on .icon { color: #0a0a0a; }
+.v35 .look-chips .look-chip:active:not(:disabled) { transform: scale(.96); }
+.v35 .look-chips .look-chip:disabled { cursor: default; color: #6a6a6a; }
+.v35 .look-picker.is-locked .look-chips .look-chip.is-on { background: #2a2a2a; color: #bdbdbd; }
 @media (min-width: 1024px) {
   .v35 .look-stage { aspect-ratio: 1440 / 900; max-height: none; }
 }
