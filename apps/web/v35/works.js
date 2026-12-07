@@ -1505,8 +1505,11 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
   const failed = new Map();
   let last = null;
   let held = false;
+  let settledOnce = false;
+  let holdTimer = null;
   const emit = (settled = false) => {
-    if (held && !settled) return last;
+    if ((held && !settled) || (settledOnce && !settled)) return last;
+    if (settled) settledOnce = true;
     const withChapters = editions.filter((e) => e.chapters?.length);
     const full = assemble(v35work, withChapters.length ? withChapters : editions, detail, [...failed.values()]);
     // ردّ كل من يمكن أن يردّ ولا نبذة: نص فارغ («لا توجد نبذة من المصدر») لا undefined يُبقي القصة هيكلًا للأبد
@@ -1602,7 +1605,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
   const lonely = !cached && editions.length <= 1 && !pinnedSource;
   if (lonely) {
     held = true;
-    setTimeout(() => {
+    holdTimer = setTimeout(() => {
       held = false;
       emit();
     }, FIRST_OPEN_HOLD_MS);
@@ -1652,6 +1655,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
   // prevent searching other Arabic providers when that chapter is still absent.
   if(discover&&!due&&available()&&target!==null&&!hasTarget())await discoverMore({refresh:true,arabicOnly});
   if (!detail) await recoverDetail(editions.filter((e) => e.chapters?.length), await runnableSources());
+  clearTimeout(holdTimer);
   held = false;
   const full = emit(true);
   const discoveredNow = await discovery;

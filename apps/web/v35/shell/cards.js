@@ -409,8 +409,17 @@ export function createCards(ctx) {
   // التقييم والفن الرسمي من طلب AniList نفسه (ثمانية عناوين في استعلام): artFor لا يكلّف طلبًا إضافيًا
   const artPromises = new Map();
 
+  const MAX_MATCH_CACHE = 2000;
+
   function matchFor(title) {
     if (!ratingPromises.has(title)) {
+      if (ratingPromises.size >= MAX_MATCH_CACHE) {
+        const oldest = ratingPromises.keys().next().value;
+        if (oldest !== undefined) {
+          ratingPromises.delete(oldest);
+          artPromises.delete(oldest);
+        }
+      }
       let resolveArtOf;
       artPromises.set(title, new Promise((r) => { resolveArtOf = r; }));
       ratingPromises.set(title, new Promise((resolve) => {
@@ -421,11 +430,13 @@ export function createCards(ctx) {
   }
 
   function ratingFor(title) {
+    if (typeof title !== 'string' || !title.trim()) return Promise.resolve(null);
     matchFor(title);
     return ratingPromises.get(title);
   }
 
   function artFor(title) {
+    if (typeof title !== 'string' || !title.trim()) return Promise.resolve(null);
     matchFor(title);
     return artPromises.get(title);
   }

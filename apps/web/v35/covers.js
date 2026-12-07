@@ -22,7 +22,8 @@ const MAX_PARALLEL = 6;
 
 let index = (() => {
   try {
-    return JSON.parse(localStorage.getItem(INDEX_KEY) ?? '{}') ?? {};
+    const parsed = JSON.parse(localStorage.getItem(INDEX_KEY) ?? '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -66,9 +67,9 @@ export function coverPreview(url) {
   return m ? `${m[1]}thumbnail_${m[2]}` : null;
 }
 
-export const cachedCover = (url) => index[url] ?? null;
+export const cachedCover = (url) => (typeof url === 'string' && url && Object.hasOwn(index, url) ? index[url] ?? null : null);
 export function forgetCover(url) {
-  if (!(url in index)) return;
+  if (typeof url !== 'string' || !url || !Object.hasOwn(index, url)) return;
   delete index[url];
   save();
 }
@@ -103,8 +104,9 @@ const inflight = new Map();
  * ومفتاحها الرابط وحده، فرابط واحد من مصدرين بترويسات مختلفة يأخذ نتيجة الأول).
  */
 export function nativeCover(url, sourceId, { patient = false, timeoutMs = 0 } = {}) {
+  if (typeof url !== 'string' || !url || !/^https?:\/\//i.test(url)) return Promise.resolve(null);
   if (!engine.isAvailable()) return Promise.resolve(null);
-  if (index[url]) return Promise.resolve(index[url]);
+  if (Object.hasOwn(index, url) && index[url]) return Promise.resolve(index[url]);
   const key = `${patient ? 'patient|' : ''}${sourceId ?? ''}|${url}`;
   if (inflight.has(key)) return inflight.get(key);
   const t0 = Date.now();
@@ -144,15 +146,16 @@ export const _inflightCovers = () => inflight.size;
 const WORK_KEY = 'vantara.covers.work.v1';
 let byWork = (() => {
   try {
-    return JSON.parse(localStorage.getItem(WORK_KEY) ?? '{}') ?? {};
+    const parsed = JSON.parse(localStorage.getItem(WORK_KEY) ?? '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
 })();
 let workTimer = null;
-export const knownCover = (workId) => byWork[workId] ?? null;
+export const knownCover = (workId) => (typeof workId === 'string' && workId && Object.hasOwn(byWork, workId) ? byWork[workId] ?? null : null);
 export function rememberCover(workId, url) {
-  if (!workId || !url || byWork[workId] === url) return;
+  if (typeof workId !== 'string' || !workId || typeof url !== 'string' || !url || (Object.hasOwn(byWork, workId) && byWork[workId] === url)) return;
   byWork[workId] = url;
   clearTimeout(workTimer);
   workTimer = setTimeout(() => {

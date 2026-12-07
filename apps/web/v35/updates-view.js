@@ -331,7 +331,7 @@ export function mountTimeline(host, {
     return b;
   }
   function paint() {
-    const before = new Map([...list.children].map(n => [n.dataset.workKey, n]));
+    const before = new Map([...list.children].filter(n => n.dataset?.workKey).map(n => [n.dataset.workKey, n]));
     // include: لسان من قسم (المسلسلات أو الأفلام وحدها من خط السينما في الموحد)
     const next = groupEvents(state.events, canonical?.(state.events) ?? null).filter(include).map(g => {
       const node = before.get(groupKey(g));
@@ -341,7 +341,7 @@ export function mountTimeline(host, {
     const keep = new Set(next);
     next.forEach((node, i) => { if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null); });
     for (const node of [...list.children]) if (!keep.has(node)) node.remove();
-    if (!state.events.length && state.done) list.replaceChildren(empty());
+    if (!next.length && state.done && !state.bridgeNext) list.replaceChildren(empty());
   }
   function continueVisible() {
     clearTimeout(autoTimer);

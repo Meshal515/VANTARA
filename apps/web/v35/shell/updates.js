@@ -167,6 +167,7 @@ export function createUpdates(ctx) {
       }
       btn.hidden = !ctx.state.collection.hasNext;
     } catch {
+      if (requested !== ctx.state.collection) return;
       if (!ctx.state.collection.items.length) {
         emptyState(ctx.q('collectionGrid'), {
           icon: 'offline',
@@ -176,8 +177,10 @@ export function createUpdates(ctx) {
         });
       } else toast('تعذّر تحميل المزيد');
     } finally {
-      btn.disabled = false;
-      btn.textContent = 'تحميل المزيد';
+      if (requested === ctx.state.collection) {
+        btn.disabled = false;
+        btn.textContent = 'تحميل المزيد';
+      }
     }
   }
 

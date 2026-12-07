@@ -249,9 +249,10 @@ export function createWorkPage(ctx) {
         const sid = art.sid ?? w?._coverSource ?? w?._work?.editions?.[0]?.sourceId ?? null;
         const syncBackdrop = (workingCoverSrc) => {
           if (!live() || !workingCoverSrc) return;
+          const detailRoot = cover.closest('#detail') ?? document;
           cover.style.setProperty('--art-bg', `url("${String(workingCoverSrc).replace(/["\\\n]/g, encodeURIComponent)}")`);
-          for (const panel of document.querySelectorAll('#detail [data-wt-panel]')) panel.src = workingCoverSrc;
-          for (const g of document.querySelectorAll('#detail [id="detailGlow"]')) {
+          for (const panel of detailRoot.querySelectorAll('[data-wt-panel]')) panel.src = workingCoverSrc;
+          for (const g of detailRoot.querySelectorAll('[id="detailGlow"]')) {
             g.onload = () => g.classList.add('ready');
             g.onerror = () => g.classList.remove('ready');
             g.src = workingCoverSrc;
@@ -342,7 +343,7 @@ export function createWorkPage(ctx) {
     paintSimilarTab(w);
     renderInfo(w);
     const insightHost = ctx.q('detailInsights');
-    if (insightHost.dataset.ref !== String(w.id)) {
+    if (insightHost && insightHost.dataset.ref !== String(w.id)) {
       insightHost.dataset.ref = String(w.id);
       insightHost.replaceChildren();
       void paintWorkInsights(insightHost, { sync, ref: String(w.id), openProfile });
