@@ -162,10 +162,11 @@ export function createCards(ctx) {
     if (position) img.style.objectPosition = position;
     const revealImg = () => {
       if (!isCardCover) return;
+      const done = () => img.classList.add('loaded');
       if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => requestAnimationFrame(() => { if (img.isConnected) img.classList.add('loaded'); }));
+        requestAnimationFrame(() => requestAnimationFrame(done));
       } else {
-        img.classList.add('loaded');
+        done();
       }
     };
     // CV1/CV3: فشل الملف المحلي (قلّمه المحرّك) ← إعادة الجلب عبر nativeCover ثم الرابط الأصلي.
@@ -249,10 +250,11 @@ export function createCards(ctx) {
       if (isCardCover) img.classList.add('img-fade');
       container.replaceChildren(img);
       if (isCardCover) {
+        const done = () => img.classList.add('loaded');
         if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(() => requestAnimationFrame(() => { if (img.isConnected) img.classList.add('loaded'); }));
+          requestAnimationFrame(() => requestAnimationFrame(done));
         } else {
-          img.classList.add('loaded');
+          done();
         }
       }
       // بطاقات أخرى للعمل نفسه بقيت بحرفه (فشلت قبل أن يُعرف): تأخذه الآن
