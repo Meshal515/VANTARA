@@ -833,6 +833,7 @@ export function createLatestEngine({
       const inFlightWorks = new Map();
       const failedWorkSources = new Set();
       const before = prev ? new Map((prev.items ?? []).map((x, idx) => [x.url, idx])) : null;
+      const seedCap = p.family === 'official' ? 16 : Math.max(topK, 3);
       const targets = before
         ? items
             .map((item, i) => {
@@ -840,8 +841,8 @@ export function createLatestEngine({
               return { item, priority: was == null ? 0 : was > i ? 1 : i < topK ? 2 : null };
             })
             .filter((t) => t.priority != null)
-            .slice(0, 8)
-        : (needsInitialSeed ? items.slice(0, Math.max(topK, 3)).map((item) => ({ item, priority: 1 })) : []);
+            .slice(0, p.family === 'official' ? 16 : 8)
+        : (needsInitialSeed ? items.slice(0, seedCap).map((item) => ({ item, priority: 1 })) : []);
       for (const { item, priority } of targets) {
         if (aborted) break;
         await check(p, item, list, stats, seen, affinity, { bootstrap: needsInitialSeed, inFlightWorks, failedWorkSources, priority }).catch(() => { stats.errors++; });

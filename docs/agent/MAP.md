@@ -478,7 +478,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `kitsu-art.js` ~60L — فن العمل من Kitsu بهويته المؤكدة: ربط Kitsu برقم AniList نفسه (mappings)، لا بتشابه العنوان. مصدر رسمي — exports: kitsuArt, _resetKitsu — tests: kitsu-art.test.js
 - `latest-engine.js` ~1.4kL — VANTARA Latest-First Adaptive Engine — خطة VANTARA 600 (0 قراءات D1 للاكتشاف المحلي). — exports: SLOW_HOST_MS, MAX_CARRY, PLAN_600_DEFAULTS, ADAPTIVE_INTERVALS, LATEST_SLA, isLockedUnit, adaptiveIntervalFor, runPool +1 — tests: batch-c-stabilization.test.js, batch7-engineering-loop.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js +4
 - `latest-migrate.js` ~150L — هجرة «آخر التحديثات» إلى المخزن المحلي (خطة 27 نوفمبر، المرحلة 3). قرار المالك: **لا تصفير، حرفيًا**. — exports: MIGRATION_KEY, raiseMarks, migrateLatest, mirrorServer — tests: great-stabilization.integration.test.js, latest-migrate.test.js
-- `latest-runner.js` ~300L — تشغيل محرك «آخر التحديثات» المحلي (خطة VANTARA 600): — exports: REST_MS, BOOT_PREWARM_MS, SIGNALS_MS, latestIdentity, latestAllowed, installedProviders, startLatestRunner — tests: batch-c-stabilization.test.js, final-stabilization.test.js, great-stabilization.integration.test.js, latest-runner.test.js
+- `latest-runner.js` ~300L — تشغيل محرك «آخر التحديثات» المحلي (خطة VANTARA 600): — exports: REST_MS, BOOT_PREWARM_MS, SIGNALS_MS, latestIdentity, latestAllowed, installedProviders, startLatestRunner — tests: batch-c-stabilization.test.js, final-stabilization.test.js, great-stabilization.integration.test.js, latest-runner.test.js +1
 - `latest-store.js` ~200L — مخزن «آخر التحديثات» المحلي الدائم (خطة 27 نوفمبر، المرحلة 2). — exports: SCHEMA_VERSION, normalizeEvent, mergeEvent, createIndexedDbBackend, pickBackend, openLatestStore — tests: digest.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js, latest-engine-adaptive.test.js +6
 - `latest-threads.js` ~250L — الخيطان الرفيعان لآخر التحديثات المحلي (خطة 27 نوفمبر، المرحلة 7). الخادم لا يكشف ولا يقرر: — exports: FRIEND_FRESH_MS, sanitizeSafeEvent, recordLocalEvents, pushThreads, restoreBackup, pullSignals, friendFresh — tests: batch7-engineering-loop.test.js, great-stabilization.integration.test.js, latest-threads.test.js
 - `local-media.js` ~200L — VANTARA Local Media Vault — تخزين دائم للصور والـGIF المتحركة في IndexedDB. — exports: LOCAL_MEDIA_PREFIX, isLocalMediaRef, putLocalMedia, getCachedLocalMediaUrl, resolveLocalMedia, bindLocalMediaSrc, preloadLocalMedia, deleteLocalMedia — tests: residency-ten-of-ten.test.js
@@ -648,7 +648,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime-episode-controls.js` ~50L — The core episode header and actions, shared by every layout; cards remain independent. — exports: createEpisodeControls — tests: anime-episode-controls.test.js
 - `anime-episodes.css` ~10L — All work layouts reuse the core episode header and text tabs from anime.css.
 - `anime-episodes.js` ~150L — Pure episode selection shared by the work page and its four visual layouts. — exports: isSingleMovie, stillUpgrade, episodeCount, episodePage, normalizeEpisodeRange, resumeEpisode — tests: anime-episode-controls.test.js, anime-episodes.test.js, watch-position.test.js
-- `anime-today.js` ~500L — exports: airingStatus, lineupOrder, defaultPick, TODAY_KEY, readTodayMemory, writeTodayMemory, initialPick, createAnimeToday — tests: anime-today.test.js
+- `anime-today.js` ~500L — exports: airingStatus, lineupOrder, defaultPick, TODAY_KEY, readTodayMemory, writeTodayMemory, initialPick, createAnimeToday — tests: anime-today.test.js, owner-5issues-20261207.test.js
 - `anime.css` ~4.1kL — VANTARA ANIME — الهوية والتركيب. — tests: anime-hero-race.test.js, work-looks.test.js
 - `anime.js` ~1.9kL — exports: animeAddonIdentity, addToAnimeList, readWatch, recordWatch, createAnime — tests: anime-account.test.js, anime-episodes-art.test.js, anime-functional-parity.test.js, anime-hero-race.test.js +9
 - `appearance.js` ~400L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, stylesOf +21 — tests: accent-contrast.test.js, appearance.test.js, experience.test.js, look-previews.test.js +3
@@ -697,7 +697,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `profile-appearance.js` ~150L — exports: createProfileAppearance
 - `profile-color-picker.js` ~100L — exports: createProfileColorPicker
 - `profile-color.js` ~50L — exports: hexToRgb, rgbToHex, hexToHsv, hsvToHex, luminance, contrastRatio, readableColor, copyPalette — tests: profile-color.test.js, profile-theme.test.js
-- `profile-contrast.js` ~100L — exports: observeProfileContrast
+- `profile-contrast.js` ~100L — exports: observeProfileContrast — tests: profile-contrast.test.js
 - `profile-editor.js` ~550L — تعديل الملف الشخصي — على الملف نفسه لا في استمارة. — exports: openProfileEditor
 - `profile-theme.js` ~100L — Shared by the profile and editor. Only validated colors become CSS. — exports: THEME_FIELDS, DEFAULT_BACKGROUND, DEFAULT_CARD, normalizeColor, normalizeProfileTheme, profileThemePatch, reverseProfileGradient, matchedProfileTheme +3 — tests: profile-theme.test.js
 - `profile-top.js` ~20L — Keep explicit places before assigning legacy entries to free places. — exports: profileTopSlots — tests: profile-top.test.js
@@ -770,7 +770,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `cards.js` ~100L — (section of cinema.js createCinema) — exports: chart, genreGrid, openContinueMenu, rail
 - `discover.js` ~200L — (section of cinema.js createCinema) — exports: discoverIdle, filterSummary, loadDiscover, rememberSearch, showList — tests: batch-c-stabilization.test.js
 - `header-tools.js` ~700L — أدوات الترويسة (نفس نظام aw-tools/aw-menu في الأنمي) (section of cinema.js createCinema) — exports: renderDetail, similar
-- `hero.js` ~150L — الواجهة الكبرى (section of cinema.js createCinema) — exports: billboard
+- `hero.js` ~150L — الواجهة الكبرى (section of cinema.js createCinema) — exports: billboard — tests: owner-5issues-20261207.test.js
 - `home.js` ~100L — الرئيسية (section of cinema.js createCinema) — exports: fetchHome, loadUpdates, renderHome, renderSkeleton — tests: batch-c-stabilization.test.js
 - `playback.js` ~40L — (section of cinema.js createCinema) — exports: clock, completeOnce, flushWatch
 - `prewarm.js` ~200L — (section of cinema.js createCinema) — exports: dropWarm, warmUp
@@ -804,7 +804,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/v35/shell/
 - `account-security.js` ~150L — PIN وحذف الحساب (section of shell.js mountV35) — exports: MAIN_PAGES, askCurrentPin, padResult, pinFace, restoreScroll, scrollOf, showDeleting
-- `cards.js` ~700L — الصور والبطاقات (section of shell.js mountV35) — exports: DEX_TRIED_KEY, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy +9
+- `cards.js` ~750L — الصور والبطاقات (section of shell.js mountV35) — exports: DEX_TRIED_KEY, card, decideArt, deleteWork, emptyState, idOf, isFramedCoverHost, mountLegacy +9
 - `chapter-translation.js` ~600L — ترجمة الفصول مقدمًا (section of shell.js mountV35) — exports: chapterMessage, chapterNumberText, continueRow, jobCard, openSourcesSheet, openTranslateAhead, paintProgress, paintRanges +6
 - `collections.js` ~20L — المجموعات والاستكشاف والبحث (section of shell.js mountV35) — exports: COLLECTIONS
 - `drawer-nav.js` ~400L — الدرج والتنقّل (section of shell.js mountV35) — exports: RAIL_KEY, addonSourceError, buildDrawer, closeAddonSource, drawerNavigate, openAddonSource, openAddons, paintRail +1
@@ -812,7 +812,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `home.js` ~450L — الرئيسية (section of shell.js mountV35) — exports: globalPopular, homeSnapshots, latestFirstPage, loadHome, orderedSafeMangaSources, recentFromLatest, refreshFriendsHero, renderHome +1
 - `library-rating.js` ~150L — (section of shell.js mountV35) — exports: afterLibraryChange, chooseProfileTop, openTopPicker, removeFromTop, toggleTopCurrent, topSlots, topTitle
 - `library.js` ~250L — المكتبة (section of shell.js mountV35) — exports: ANIME_GENRES, CINEMA_GENRES, GENRE_PIN_KEY, genreArtCache, genreCover, genreHue, genreLabel, mixedTrending +9
-- `manga-banner.js` ~250L — البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية (section of shell.js mountV35) — exports: bindHero, heroCoverNode, heroPosition, restartHero
+- `manga-banner.js` ~250L — البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية (section of shell.js mountV35) — exports: bindHero, heroCoverNode, heroPosition, restartHero — tests: manga-banner-offscreen.test.js
 - `mark-chapters.js` ~300L — «علّم فصول»: وضع تحديد فوق القائمة أو الشبكة في الأنماط الأربعة (section of shell.js mountV35) — exports: chapterCell, chapterRow, enterMarkMode, exitMarkMode, openChapter, paintReleaseBeat, readTogetherCurrent
 - `notifications.js` ~100L — الإشعارات (section of shell.js mountV35) — exports: KIND_ICON, nameOf, notificationCopy, notificationsVisible, personOf
 - `owner-panel.js` ~500L — لوحة المالك (section of shell.js mountV35) — exports: confirmDanger, exportBackup, hostOf, makePasswordField, openAdminPanel, openProblemSheet, openSettingsPane, paintNotifyDots +2
@@ -822,10 +822,10 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `section-switcher.js` ~150L — (section of shell.js mountV35) — exports: HOMES, beginSection, dock, idle, renderSection, sectionLayers, sectionsOpen, setSectionsOpen +2
 - `sheets.js` ~30L — (section of shell.js mountV35) — exports: openTextActions
 - `social.js` ~300L — الاجتماع (section of shell.js mountV35) — exports: doubleConfirm, mySettings, renderSocial, renderTranslationSettings, setMySettings
-- `updates.js` ~450L — آخر التحديثات (Update Engine) (section of shell.js mountV35) — exports: SEARCHES_KEY, debouncedSearch, discoverSearch, genreCovers, loadMoreCollection, loadMoreDiscover, openGenre, openUpdates +4 — tests: batch-c-stabilization.test.js, batch8-engineering-loop.test.js
+- `updates.js` ~450L — آخر التحديثات (Update Engine) (section of shell.js mountV35) — exports: SEARCHES_KEY, debouncedSearch, discoverSearch, genreCovers, loadMoreCollection, loadMoreDiscover, openGenre, openUpdates +4 — tests: batch-c-stabilization.test.js, batch8-engineering-loop.test.js, owner-5issues-20261207.test.js
 - `work-bar.js` ~100L — (section of shell.js mountV35) — exports: openMangaDownload, toggleDetailMenu
 - `work-gallery.js` ~70L — (section of shell.js mountV35) — exports: paintSimilar, similarWorks
-- `work-page.js` ~400L — (section of shell.js mountV35) — exports: lookIs, mountDetail, openLocalManga, paintStats, refreshDetailMeta, renderDetail, renderTranslateToggle, statusOf +2
+- `work-page.js` ~400L — (section of shell.js mountV35) — exports: lookIs, mountDetail, openLocalManga, paintStats, refreshDetailMeta, renderDetail, renderTranslateToggle, statusOf +2 — tests: owner-5issues-20261207.test.js
 
 ## extensions/runtime-android/api/src/main/java/dev/vantara/runtime/api/
 - `RuntimeAccess.java` ~10L — exports: RuntimeAccess

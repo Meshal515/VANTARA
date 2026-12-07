@@ -98,9 +98,9 @@ export function createCinemaHome(ctx) {
 
   async function loadUpdates() {
     if (Date.now() - updatesAt < 120_000) return;
-    updatesAt = Date.now();
     const groups = await latestGroups('cinema').catch(() => null);
     if (!groups?.length) return;
+    updatesAt = Date.now();
     ctx.state.updates = groups;
     if (ctx.state.home && (deps.currentPage() !== 'home' || q('cinemaHome').hidden)) renderHome(ctx.state.home);
   }

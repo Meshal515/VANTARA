@@ -866,6 +866,7 @@ for (const path of [
   "apps/web/pwa/bridges/anime.js",
   "apps/web/pwa/player/subtitles.js",
   "apps/web/v35/batch8-engineering-loop.test.js",
+  "apps/web/v35/owner-5issues-20261207.test.js",
   "services/sync-worker/migrations/0066_notify_device_id.sql",
   "services/sync-worker/migrations/0067_privacy_policy.sql",
   "services/sync-worker/src/batch2-core-invariants.integration.test.ts",

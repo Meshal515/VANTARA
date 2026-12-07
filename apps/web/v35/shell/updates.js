@@ -26,8 +26,8 @@ export function createUpdates(ctx) {
     const isVisible = () => ctx.currentPage() === 'collection' && ctx.state.collection?.kind === 'updates' && ctx.root.dataset.section === section;
     // صفحة «آخر التحديثات» الأصلية من Stable (mountTimeline) مُغذّاة مباشرة من محرك VANTARA 600 + SQLite المحلي
     mountTimeline(ctx.q('collectionGrid'), timelineOptions(section, isVisible));
-    if (ctx.latestRunnerRef && !ctx.latestRunnerRef.running) {
-      if (section === 'manga') {
+    if (ctx.latestRunnerRef) {
+      if (section === 'manga' && !ctx.latestRunnerRef.running) {
         void orderedSafeMangaSources()
           .then((list) => {
             const top10 = list.slice(0, 10).map((s) => s.id);

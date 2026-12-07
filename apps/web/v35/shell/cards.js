@@ -153,12 +153,21 @@ export function createCards(ctx) {
     }
     const src = cachedCover(d.cover) ?? d.cover;
     const current = container.querySelector(':scope > img');
-    if (current?.getAttribute('src') === src) return d.cover;
+    if (current?.getAttribute('src') === src && current.complete && current.naturalWidth > 0) return d.cover;
+    const isCardCover = isFramedCoverHost(container) && !container.classList.contains('mw-cover');
     const img = new Image();
     img.alt = '';
-    img.decoding = fade ? 'async' : 'sync';
-    if (fade) img.classList.add('img-fade');
+    img.decoding = (fade || isCardCover) ? 'async' : 'sync';
+    if (fade || isCardCover) img.classList.add('img-fade');
     if (position) img.style.objectPosition = position;
+    const revealImg = () => {
+      if (!isCardCover) return;
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (img.isConnected) img.classList.add('loaded'); }));
+      } else {
+        img.classList.add('loaded');
+      }
+    };
     // CV1/CV3: فشل الملف المحلي (قلّمه المحرّك) ← إعادة الجلب عبر nativeCover ثم الرابط الأصلي.
     let retriedNative = false;
     img.onerror = () => {
@@ -178,9 +187,13 @@ export function createCards(ctx) {
       ctx.art.failed(String(work?.id ?? ''));
       onFail?.();
     };
-    img.onload = () => ctx.art.shown(String(work?.id ?? ''));
+    img.onload = () => {
+      ctx.art.shown(String(work?.id ?? ''));
+      revealImg();
+    };
     img.src = src;
     container.replaceChildren(img);
+    if (img.complete && img.naturalWidth > 0) revealImg();
     return d.cover;
   }
 
@@ -232,7 +245,16 @@ export function createCards(ctx) {
         sync.enqueue('work.cover.repair', { seriesRef: id, expectedCover: canonical, coverUrl: remote, sourceId });
       }
       if (opts.position) img.style.objectPosition = opts.position;
+      const isCardCover = fill && !container.classList.contains('mw-cover');
+      if (isCardCover) img.classList.add('img-fade');
       container.replaceChildren(img);
+      if (isCardCover) {
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => requestAnimationFrame(() => { if (img.isConnected) img.classList.add('loaded'); }));
+        } else {
+          img.classList.add('loaded');
+        }
+      }
       // بطاقات أخرى للعمل نفسه بقيت بحرفه (فشلت قبل أن يُعرف): تأخذه الآن
       for (const [other, waiting] of waitingCovers) {
         if (other === container || String(waiting.id) !== id) continue;

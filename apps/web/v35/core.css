@@ -660,6 +660,55 @@ html,
   /* A reused image must never fade again during source or sync updates. */
   animation: none;
 }
+.v35 .poster > img.img-fade,
+.v35 .up-art > img.img-fade,
+.v35 .mg-src__cover > img.img-fade,
+.v35 .uv-art > img.img-fade,
+.v35 .uv-rv-art > img.img-fade,
+.v35 .uv-door-cv > img.img-fade,
+.v35 .ul-art > img.img-fade,
+.v35 .ul-recent-art > img.img-fade,
+.v35 .us-art > img.img-fade {
+  opacity: 0;
+  transition: opacity var(--reveal-ms) var(--reveal-ease);
+}
+.v35 .poster > img.img-fade.loaded,
+.v35 .up-art > img.img-fade.loaded,
+.v35 .mg-src__cover > img.img-fade.loaded,
+.v35 .uv-art > img.img-fade.loaded,
+.v35 .uv-rv-art > img.img-fade.loaded,
+.v35 .uv-door-cv > img.img-fade.loaded,
+.v35 .ul-art > img.img-fade.loaded,
+.v35 .ul-recent-art > img.img-fade.loaded,
+.v35 .us-art > img.img-fade.loaded {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .v35 .poster > img.img-fade,
+  .v35 .up-art > img.img-fade,
+  .v35 .mg-src__cover > img.img-fade,
+  .v35 .uv-art > img.img-fade,
+  .v35 .uv-rv-art > img.img-fade,
+  .v35 .uv-door-cv > img.img-fade,
+  .v35 .ul-art > img.img-fade,
+  .v35 .ul-recent-art > img.img-fade,
+  .v35 .us-art > img.img-fade {
+    opacity: 1;
+    transition: none;
+  }
+}
+html[data-motion='off'] .v35 .poster > img.img-fade,
+html[data-motion='off'] .v35 .up-art > img.img-fade,
+html[data-motion='off'] .v35 .mg-src__cover > img.img-fade,
+html[data-motion='off'] .v35 .uv-art > img.img-fade,
+html[data-motion='off'] .v35 .uv-rv-art > img.img-fade,
+html[data-motion='off'] .v35 .uv-door-cv > img.img-fade,
+html[data-motion='off'] .v35 .ul-art > img.img-fade,
+html[data-motion='off'] .v35 .ul-recent-art > img.img-fade,
+html[data-motion='off'] .v35 .us-art > img.img-fade {
+  opacity: 1;
+  transition: none;
+}
 @keyframes v35-fade {
   from {
     opacity: 0;

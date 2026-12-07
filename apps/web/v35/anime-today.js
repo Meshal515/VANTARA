@@ -211,7 +211,11 @@ export function createAnimeToday(h) {
         old.forEach((n) => n.remove());
         return;
       }
-      requestAnimationFrame(() => layer.classList.add('in'));
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (layer === latest) layer.classList.add('in');
+        });
+      });
       // القديمة تبقى تحت الجديدة حتى تكتمل: لا لحظة سوداء بين الصورتين
       setTimeout(() => { for (const n of old) if (n !== latest) n.remove(); }, 380);
     }

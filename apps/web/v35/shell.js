@@ -472,8 +472,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       title: { english: title },
       genres: [],
       status: null,
-      coverImage: { large: thumbnailUrl, extraLarge: thumbnailUrl },
-      bannerImage: thumbnailUrl,
+      coverImage: { large: thumbnailUrl, extraLarge: cover || thumbnailUrl },
+      bannerImage: thumbnailUrl || cover || null,
       staff: { edges: [] },
       _work: base,
     };

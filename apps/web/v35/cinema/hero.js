@@ -30,18 +30,32 @@ export function createCinemaHero(ctx) {
     // للجهة الأخرى)، والكلام تحتها يخرج ويدخل بنفس الاتجاه. CSS لا GSAP: لا شيء يبدأ
     // مخفيًا ويعلق إن تعطّل محرك الحركة.
     const frame = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+    const warmed = new Set();
+    const warmSlide = (idx) => {
+      const item = items[idx];
+      const url = item?.background ?? item?.poster;
+      if (!url || warmed.has(url)) return;
+      warmed.add(url);
+      const pre = new Image();
+      pre.decoding = 'async';
+      pre.src = url;
+    };
     let swapTimer = null;
+    let paintSeq = 0;
     const paint = (i, first = false, from = -1) => {
+      const seq = ++paintSeq;
       const m = items[i];
       ctx.state.hero.index = i;
       const calm = first || reduced();
-      const img = image(m.background ?? m.poster, 'cn-img cn-bill-img', { eager: first || i < 2, hero: true, sharp: HERO_FULL_BLEED });
+      const img = image(m.background ?? m.poster, 'cn-img cn-bill-img', { eager: true, hero: true, sharp: HERO_FULL_BLEED });
       img.classList.add('cn-bill-enter');
       if (!calm) img.style.setProperty('--from', String(from));
       const previous = [...stage.querySelectorAll('.cn-bill-img')];
       stage.append(img);
-      const settle = () =>
+      const settle = () => {
+        if (seq !== paintSeq) { img.remove(); return; }
         frame(() => {
+          if (seq !== paintSeq) { img.remove(); return; }
           img.classList.add('loaded');
           img.classList.remove('cn-bill-enter');
           for (const old of previous) {
@@ -51,10 +65,16 @@ export function createCinemaHero(ctx) {
           // الصورة السابقة تبقى تحت حتى تكتمل الجديدة: لا وميض أسود بينهما
           setTimeout(() => previous.forEach((n) => n.remove()), 1300);
         });
+      };
       if (img.complete && img.naturalWidth) settle();
       else {
         img.addEventListener('load', settle, { once: true });
         img.addEventListener('error', settle, { once: true });
+      }
+      if (items.length > 1) {
+        warmSlide((i + 1) % items.length);
+        if (items.length > 2) warmSlide((i + 2) % items.length);
+        warmSlide((i - 1 + items.length) % items.length);
       }
 
       const top = el('div', 'cn-bill-top');

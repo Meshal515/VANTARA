@@ -50,6 +50,10 @@ export function latestAllowed(p, item) {
 
 export async function installedProviders({ plugins = globalThis.Capacitor?.Plugins, includeOfficialFeeds = false, fetchImpl = globalThis.fetch } = {}) {
   const out = [];
+  if (includeOfficialFeeds && typeof fetchImpl === 'function') {
+    out.push(officialAnimeUpdatesProvider({ fetchImpl }));
+    out.push(officialCinemaUpdatesProvider({ fetchImpl }));
+  }
   try {
     const sources = await manga.sources();
     noteSourceTiers(sources);
@@ -61,10 +65,6 @@ export async function installedProviders({ plugins = globalThis.Capacitor?.Plugi
     out.push(...mangaProviders({ engine: manga, sources: prioritized }));
   } catch { /* لا محرك مانجا هنا (الويب) */ }
   try { out.push(...await animeProviders({ plugin: plugins?.AnimeEngine })); } catch { /* لا محرك أنمي هنا */ }
-  if (includeOfficialFeeds && typeof fetchImpl === 'function') {
-    out.push(officialAnimeUpdatesProvider({ fetchImpl }));
-    out.push(officialCinemaUpdatesProvider({ fetchImpl }));
-  }
   return out;
 }
 

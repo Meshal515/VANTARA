@@ -275,55 +275,80 @@ export function createWorkPage(ctx) {
             if (banner.complete && banner.naturalWidth > 0) banner.classList.add('ready');
           }
         };
+        const fallbackToMount = () => {
+          ctx.artStore.failed(ref);
+          if (!live()) { workReady(); return; }
+          void Promise.resolve(mountImage(cover, w, { final: true })).then((recovered) => {
+            if (!live()) return;
+            const liveImg = cover.querySelector(':scope > img');
+            const working = (typeof recovered === 'string' && recovered) || (liveImg?.complete && liveImg.naturalWidth > 0 ? (liveImg.currentSrc || liveImg.src) : null);
+            if (working) syncBackdrop(working);
+          }).finally(() => workReady());
+        };
         const img = new Image();
         img.alt = '';
         img.decoding = 'async';
         img.classList.add('img-fade');
         if (fit) img.classList.add('mw-fit');
         let retriedNative = false;
+        let triedRaw = false;
+        const setCandidate = (nextUrl) => {
+          if (!nextUrl || nextUrl === img.getAttribute('src')) return false;
+          img.src = nextUrl;
+          return true;
+        };
         img.onerror = () => {
+          if (!live()) return;
+          const curSrc = img.getAttribute('src');
           // ملف محلي مقلّم ← إعادة الجلب عبر nativeCover بمحرّك المصدر قبل الرجوع للرابط الخام (Section 02)
-          if (img.getAttribute('src') !== art.cover && !isLocalArt(art.cover)) {
+          if (curSrc !== art.cover && !isLocalArt(art.cover)) {
             forgetCover(art.cover);
             if (!retriedNative && sid) {
               retriedNative = true;
               void nativeCover(art.cover, sid, { timeoutMs: 4000 }).then((fresh) => {
                 if (!live()) return;
-                img.src = fresh || art.cover;
+                if (fresh && setCandidate(fresh)) return;
+                if (!triedRaw) {
+                  triedRaw = true;
+                  if (setCandidate(art.cover)) return;
+                }
+                fallbackToMount();
               });
               return;
             }
-            img.src = art.cover;
+            if (!triedRaw) {
+              triedRaw = true;
+              if (setCandidate(art.cover)) return;
+            }
+            fallbackToMount();
             return;
           }
           if (!retriedNative && sid && !isLocalArt(art.cover)) {
             retriedNative = true;
             void nativeCover(art.cover, sid, { timeoutMs: 4000 }).then((fresh) => {
               if (!live()) return;
-              if (fresh) {
-                img.src = fresh;
-              } else {
-                ctx.artStore.failed(ref);
-                void mountImage(cover, w, { final: true });
-                workReady();
-              }
+              if (fresh && setCandidate(fresh)) return;
+              fallbackToMount();
             });
             return;
           }
-          ctx.artStore.failed(ref);
-          if (live()) void mountImage(cover, w, { final: true });
-          workReady();
+          fallbackToMount();
         };
         img.onload = () => {
           if (!live()) return;
+          if (!img.isConnected) cover.replaceChildren(img);
           syncBackdrop(img.currentSrc || img.src);
           workReady();
         };
         const initialSrc = cachedCover(art.cover) ?? art.cover;
+        if (initialSrc === art.cover) triedRaw = true;
+        if (!cover.querySelector(':scope > img')) cover.replaceChildren(imageLoadingNode());
         img.src = initialSrc;
-        cover.replaceChildren(img);
-        syncBackdrop(initialSrc);
-        if (img.complete && img.naturalWidth > 0) workReady();
+        if (img.complete && img.naturalWidth > 0) {
+          cover.replaceChildren(img);
+          syncBackdrop(img.currentSrc || img.src);
+          workReady();
+        }
       };
       // القرار نفسه الذي رسمته البطاقة (lib/art.js): محسوم غالبًا قبل الفتح، فيظهر فورًا بنسبته
       const known = ctx.art.get(ref);
