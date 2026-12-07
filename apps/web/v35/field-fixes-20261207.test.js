@@ -19,7 +19,7 @@ function memoryStore() {
     async putSnapshots(list) { for (const s of list) snaps.set(s.sourceId, s); },
     async getMarks(keys) { return keys.map((k) => marks.get(k)).filter(Boolean); },
     async putMarks(list) { for (const m of list) marks.set(m.work, m); },
-    async getSourceMarks(keys) { return keys.map((k) => sourceMarks.get(k)).filter(Boolean); },
+    async getSourceMarks(work) { return [...sourceMarks.values()].filter((m) => m.work === work); },
     async putSourceMarks(list) { for (const m of list) sourceMarks.set(`${m.sourceId}\0${m.work}`, m); },
     async putEvents(list) { for (const e of list) events.set(e.id, e); },
     async timeline() { return { events: [...events.values()], next: null }; },
@@ -30,6 +30,17 @@ describe('VANTARA Field-Verified Fixes (2026-12-07)', () => {
   it('01: latest-engine emits onListingCover even when friendFresh skips chapter fetch so Stable keeps source covers', async () => {
     const store = memoryStore();
     const covers = [];
+    const item = {
+      title: "The Northern Grand Duke's Mad Son-in-Law",
+      url: '/manga/northern-grand-duke',
+      cover: 'https://vortex.example/covers/duke.jpg',
+      ref: { url: '/manga/northern-grand-duke' },
+    };
+    // Stable already knows this source; a first-ever scan without seeding
+    // intentionally records only a snapshot and never reaches skipWork.
+    await store.putSnapshots([{ sourceId: 'latest:vortex.ar', payload: { items: [item] }, fetchedAt: Date.now() }]);
+    const units = vi.fn(async () => [{ number: 9 }]);
+    const skipWork = vi.fn(async () => true);
     const engine = createLatestEngine({
       store,
       providers: async () => [{
@@ -37,23 +48,20 @@ describe('VANTARA Field-Verified Fixes (2026-12-07)', () => {
         key: 'vortex.ar',
         name: 'Vortex Scans',
         latest: async () => ({
-          items: [{
-            title: "The Northern Grand Duke's Mad Son-in-Law",
-            url: '/manga/northern-grand-duke',
-            cover: 'https://vortex.example/covers/duke.jpg',
-            ref: { url: '/manga/northern-grand-duke' },
-          }],
+          items: [item],
           hasNext: false,
         }),
-        units: vi.fn(async () => [{ number: 9 }]),
+        units,
       }],
       identify: async (_p, item) => `ext:${item.title.toLowerCase()}`,
       allow: () => true,
-      skipWork: async () => true, // friendFresh is active on Stable!
+      skipWork, // friendFresh is active on Stable!
       onListingCover: (info) => covers.push(info),
     });
 
     await engine.runCycle({ mode: 'boot', dueOnly: false });
+    expect(skipWork).toHaveBeenCalledTimes(1);
+    expect(units).not.toHaveBeenCalled();
     expect(covers).toHaveLength(1);
     expect(covers[0].cover).toBe('https://vortex.example/covers/duke.jpg');
     expect(covers[0].sourceId).toBe('vortex.ar');
@@ -71,10 +79,10 @@ describe('VANTARA Field-Verified Fixes (2026-12-07)', () => {
               { id: 'ev2', work: 'ext:work-2', section: 'manga', kind: 'chapter', number: 5, title: 'Work 2', at: 2000, sources: [{ s: 'src.ar' }] },
             ],
           },
-          next: 'cur-2',
+          next: '2000|ev2',
         },
       },
-      'cur-2': {
+      '2000|ev2': {
         status: 200,
         body: { payload: { events: [] }, next: null },
       },
@@ -89,12 +97,27 @@ describe('VANTARA Field-Verified Fixes (2026-12-07)', () => {
     const r1 = await syncBackup(store, send, { onEvents: (evs) => delivered.push(...evs) });
     expect(r1.synced).toBe(2);
     expect(delivered.map((e) => e.id)).toEqual(['ev1', 'ev2']);
-    expect(await store.getMeta('backup.sync.after')).toBe('cur-2');
+    expect(await store.getMeta('backup.sync.after')).toBe('2000|ev2');
+    expect(await store.getSourceMarks('ext:work-1')).toEqual([expect.objectContaining({ sourceId: 'src.ar', number: 12 })]);
+    expect(store.events.size).toBe(2);
 
-    // Second sync starts at cur-2 and does not re-fetch page 1
+    // Second sync starts at 2000|ev2 and does not re-fetch page 1
     const r2 = await syncBackup(store, send);
     expect(r2.synced).toBe(0);
-    expect(send.mock.calls.at(-1)[0]).toContain('after=cur-2');
+    expect(send.mock.calls.at(-1)[0]).toContain('after=2000%7Cev2');
+  });
+
+  it('02b: a nonempty final backup page advances the cursor instead of replaying history', async () => {
+    const store = memoryStore();
+    const event = { id: 'ev1', work: 'ext:work-1', section: 'manga', kind: 'chapter', number: 12, title: 'Work 1', at: 1000, sources: [{ s: 'src.ar' }] };
+    // The real server returns next:null on a short page, even when it contains rows.
+    const send = vi.fn(async (url) => {
+      const after = new URL(url, 'https://sync.test').searchParams.get('after');
+      return { status: 200, body: { payload: { events: after === '1000|ev1' ? [] : [event] }, next: null } };
+    });
+    expect((await syncBackup(store, send)).synced).toBe(1);
+    expect(await store.getMeta('backup.sync.after')).toBe('1000|ev1');
+    expect((await syncBackup(store, send)).synced).toBe(0);
   });
 
   it('03: Manga search full title with apostrophe & hyphens generates possessive-stripped and core-keyword fallbacks and scores accurately', () => {
