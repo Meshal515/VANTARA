@@ -247,7 +247,7 @@ class PlayerActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val presenceClient = OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build()
     private var presenceJob: Job? = null
-    private var presenceAuthorization: String? = null
+    @Volatile private var presenceAuthorization: String? = null
     private var presenceActive = false
     private val presenceTick = object : Runnable {
         override fun run() {
@@ -270,10 +270,7 @@ class PlayerActivity : Activity() {
         presenceJob = scope.launch {
             withContext(Dispatchers.IO) {
                 runCatching {
-                    val request = Request.Builder().url("$endpoint/v1/presence")
-                        .header("Authorization", authorization)
-                        .post(body.toString().toRequestBody("application/json".toMediaType()))
-                        .build()
+                    val request = presenceRequest(endpoint, authorization, body)
                     val expired = presenceClient.newCall(request).execute().use { it.code == 401 }
                     if (expired) refreshPresenceToken(endpoint)?.let { fresh ->
                         presenceAuthorization = "Bearer $fresh"
@@ -289,12 +286,9 @@ class PlayerActivity : Activity() {
         val user = launch.presenceUserId ?: return null
         val device = launch.presenceDeviceId ?: return null
         val credential = launch.presenceDeviceCredential ?: return null
-        val body = JSONObject().put("userId", user).put("deviceId", device)
-            .put("deviceCredential", credential).toString()
-        val request = Request.Builder().url("$endpoint/v1/session")
-            .post(body.toRequestBody("application/json".toMediaType())).build()
+        val request = sessionRefreshRequest(endpoint, user, device, credential)
         return presenceClient.newCall(request).execute().use { response ->
-            if (response.isSuccessful) response.body?.string()?.let { JSONObject(it).optString("token").takeIf(String::isNotBlank) }
+            if (response.isSuccessful) response.body?.let { readBoundedUtf8(it, MAX_META_BYTES) }?.let { JSONObject(it).optString("token").takeIf(String::isNotBlank) }
             else null
         }
     }
@@ -378,18 +372,21 @@ class PlayerActivity : Activity() {
         if (openSheet == SheetKind.SUBTITLES) sheet.refresh()
         subtitleLoadJob = scope.launch {
             // الملف كله عندنا: نعرضه بأنفسنا، فلا يُعاد تحضير الفيديو (كان يعيد تحميله، والتورنت يعيد الاتصال)
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val raw = addonClient.request(
-                        track.url,
-                        "subtitle-$generation-file-$selection",
-                        fallbackCharset = if (track.lang == "ar") "windows-1256" else null,
-                    )
-                    SubtitleText.parse(raw)
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val raw = addonClient.request(
+                            track.url,
+                            "subtitle-$generation-file-$selection",
+                            fallbackCharset = if (track.lang == "ar") "windows-1256" else null,
+                        )
+                        SubtitleText.parse(raw)
+                    }
                 }
+            } finally {
+                if (auto) autoSubtitleBusy = false
+                if (loadingAddonSubtitleId == track.id) loadingAddonSubtitleId = null
             }
-            if (auto) autoSubtitleBusy = false
-            if (loadingAddonSubtitleId == track.id) loadingAddonSubtitleId = null
             if (!addonSubtitles.current(generation, selection) || current?.id != c.id) {
                 if (openSheet == SheetKind.SUBTITLES) sheet.refresh()
                 return@launch
@@ -445,27 +442,30 @@ class PlayerActivity : Activity() {
         sidecarLoading = true
         if (openSheet == SheetKind.SUBTITLES) sheet.refresh()
         scope.launch {
-            val cues = withContext(Dispatchers.IO) {
-                runCatching {
-                    // تنزيل (فيلم محمّل مع ترجمته من SubSource وغيره): الترجمة ملف في مجلد التطبيق نفسه
-                    if (track.url.startsWith("file:")) {
-                        val file = File(checkNotNull(android.net.Uri.parse(track.url).path)).canonicalFile
-                        val own = listOfNotNull(filesDir, cacheDir, getExternalFilesDir(null)).map { it.canonicalPath }
-                        check(own.any { file.path.startsWith(it + File.separator) }) { "ملف ترجمة خارج مجلد التطبيق" }
-                        check(file.length() <= 4L * 1024 * 1024)
-                        return@runCatching SubtitleText.parse(SidecarSubtitle.decode(file.readBytes(), null, SidecarSubtitle.isArabic(track.lang)))
-                    }
-                    val request = okhttp3.Request.Builder().url(track.url).get().apply { c.headers.forEach { (k, v) -> header(k, v) } }.build()
-                    sidecarClient.newCall(request).execute().use { response ->
-                        check(response.isSuccessful) { "HTTP ${response.code}" }
-                        val body = checkNotNull(response.body)
-                        check(body.contentLength() <= 4L * 1024 * 1024)
-                        val bytes = body.source().let { src -> src.request(4L * 1024 * 1024 + 1); check(src.buffer.size <= 4L * 1024 * 1024); src.readByteArray() }
-                        SubtitleText.parse(SidecarSubtitle.decode(bytes, body.contentType()?.charset(null), SidecarSubtitle.isArabic(track.lang)))
-                    }
-                }.getOrNull()
+            val cues = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        // تنزيل (فيلم محمّل مع ترجمته من SubSource وغيره): الترجمة ملف في مجلد التطبيق نفسه
+                        if (track.url.startsWith("file:")) {
+                            val file = File(checkNotNull(android.net.Uri.parse(track.url).path)).canonicalFile
+                            val own = listOfNotNull(filesDir, cacheDir, getExternalFilesDir(null)).map { it.canonicalPath }
+                            check(own.any { file.path.startsWith(it + File.separator) }) { "ملف ترجمة خارج مجلد التطبيق" }
+                            check(file.length() <= 4L * 1024 * 1024)
+                            return@runCatching SubtitleText.parse(SidecarSubtitle.decode(file.readBytes(), null, SidecarSubtitle.isArabic(track.lang)))
+                        }
+                        val request = okhttp3.Request.Builder().url(track.url).get().apply { c.headers.forEach { (k, v) -> header(k, v) } }.build()
+                        sidecarClient.newCall(request).execute().use { response ->
+                            check(response.isSuccessful) { "HTTP ${response.code}" }
+                            val body = checkNotNull(response.body)
+                            check(body.contentLength() <= 4L * 1024 * 1024)
+                            val bytes = body.source().let { src -> src.request(4L * 1024 * 1024 + 1); check(src.buffer.size <= 4L * 1024 * 1024); src.readByteArray() }
+                            SubtitleText.parse(SidecarSubtitle.decode(bytes, body.contentType()?.charset(null), SidecarSubtitle.isArabic(track.lang)))
+                        }
+                    }.getOrNull()
+                }
+            } finally {
+                sidecarLoading = false
             }
-            sidecarLoading = false
             if (current?.id != c.id || ownCues != null) return@launch
             if (cues.isNullOrEmpty()) {
                 message("تعذّر تقديم هذه الترجمة؛ تبقى بموعدها")
@@ -593,11 +593,17 @@ class PlayerActivity : Activity() {
         val saved = settings.getString(coverageKey(), null)
         coverage = WatchedRanges(saved?.let { runCatching { Json.decodeFromString<List<WatchedRange>>(it) }.getOrNull() }.orEmpty())
     }
+    private var lastSavedCoverageKey: String? = null
+    private var lastSavedCoverageJson: String? = null
     private fun persistCoverage() {
         val user = launch.usageUserId
         if (user.isNullOrBlank()) return
         val key = coverageKey()
-        val editor = settings.edit().putString(key, Json.encodeToString(coverage.snapshot()))
+        val encoded = Json.encodeToString(coverage.snapshot())
+        if (key == lastSavedCoverageKey && encoded == lastSavedCoverageJson) return
+        lastSavedCoverageKey = key
+        lastSavedCoverageJson = encoded
+        val editor = settings.edit().putString(key, encoded)
         val covKeys = settings.all.keys.filter { it.startsWith("coverage:") }
         if (covKeys.size > 200) {
             for (drop in covKeys.filter { it != key }.take(covKeys.size - 199)) editor.remove(drop)
@@ -2133,24 +2139,27 @@ class PlayerActivity : Activity() {
         val id = launch.animeId.toIntOrNull()?.takeIf { launch.section == "anime" && it > 0 } ?: return
         episodeArtLoading = true
         scope.launch {
-            val map = withContext(Dispatchers.IO) {
-                runCatching {
-                    network.client.newCall(Request.Builder().url("https://api.ani.zip/mappings?anilist_id=$id").build()).execute().use { res ->
-                        if (!res.isSuccessful) return@use null
-                        val eps = JSONObject(res.body.string()).optJSONObject("episodes") ?: return@use null
-                        val out = HashMap<Int, Pair<String?, String?>>()
-                        for (k in eps.keys()) {
-                            val n = k.toIntOrNull() ?: continue
-                            val e = eps.optJSONObject(k) ?: continue
-                            val t = e.optJSONObject("title")
-                            val title = t?.optString("ar")?.takeIf { it.isNotBlank() } ?: t?.optString("en")?.takeIf { it.isNotBlank() }
-                            out[n] = e.optString("image").takeIf { it.startsWith("https://") } to title
+            val map = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        network.client.newCall(Request.Builder().url("https://api.ani.zip/mappings?anilist_id=$id").build()).execute().use { res ->
+                            if (!res.isSuccessful) return@use null
+                            val eps = JSONObject(readBoundedUtf8(res.body, MAX_META_BYTES)).optJSONObject("episodes") ?: return@use null
+                            val out = HashMap<Int, Pair<String?, String?>>()
+                            for (k in eps.keys()) {
+                                val n = k.toIntOrNull() ?: continue
+                                val e = eps.optJSONObject(k) ?: continue
+                                val t = e.optJSONObject("title")
+                                val title = t?.optString("ar")?.takeIf { it.isNotBlank() } ?: t?.optString("en")?.takeIf { it.isNotBlank() }
+                                out[n] = e.optString("image").takeIf { it.startsWith("https://") } to title
+                            }
+                            out
                         }
-                        out
-                    }
-                }.getOrNull()
+                    }.getOrNull()
+                }
+            } finally {
+                episodeArtLoading = false
             }
-            episodeArtLoading = false
             episodeArt = map ?: emptyMap()
             if (openSheet == SheetKind.EPISODES) sheet.refresh()
         }
@@ -2169,8 +2178,11 @@ class PlayerActivity : Activity() {
         val id = launch.animeId.toIntOrNull()?.takeIf { launch.section == "anime" && it > 0 } ?: return
         seasonsLoading = true
         scope.launch {
-            val list = withContext(Dispatchers.IO) { runCatching { seasonChain(id) }.getOrNull() }
-            seasonsLoading = false
+            val list = try {
+                withContext(Dispatchers.IO) { runCatching { seasonChain(id) }.getOrNull() }
+            } finally {
+                seasonsLoading = false
+            }
             seasons = list ?: emptyList()
             if (openSheet == SheetKind.EPISODES) sheet.refresh()
         }
@@ -2180,7 +2192,7 @@ class PlayerActivity : Activity() {
         val q = "query(\$id:Int){Media(id:\$id,type:ANIME){id format episodes title{romaji english} relations{edges{relationType node{id type format}}}}}"
         val body = JSONObject().put("query", q).put("variables", JSONObject().put("id", id)).toString().toRequestBody("application/json".toMediaType())
         return network.client.newCall(Request.Builder().url("https://graphql.anilist.co").header("Accept", "application/json").post(body).build()).execute().use { res ->
-            if (!res.isSuccessful) null else JSONObject(res.body.string()).optJSONObject("data")?.optJSONObject("Media")
+            if (!res.isSuccessful) null else JSONObject(readBoundedUtf8(res.body, MAX_META_BYTES)).optJSONObject("data")?.optJSONObject("Media")
         }
     }
 
@@ -2981,7 +2993,7 @@ class PlayerActivity : Activity() {
         main.removeCallbacks(presenceTick)
         // الخروج للخلفية يوقف فيديوك وحدك، لا الغرفة كلها، والغرفة لا تعيد تشغيله في الخلفية (TG15)
         together?.onBackground()
-        setPlayingQuietly(false)
+        if (::player.isInitialized) setPlayingQuietly(false)
         if (::seekPreview.isInitialized) seekPreview.hide()
         startup.active(false)
         main.removeCallbacks(stallWatchdog)
@@ -2992,7 +3004,7 @@ class PlayerActivity : Activity() {
         super.onResume()
         usageForeground = true
         together?.onForeground()
-        startup.active(player.playWhenReady)
+        if (::player.isInitialized) startup.active(player.playWhenReady)
         watchStall()
         sampleUsage()
         presenceActive = true
@@ -3001,6 +3013,7 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (handoffFrom?.get() === this) handoffFrom = null
         startup.cancel()
         usageForeground = false
         sampleUsage()
@@ -3015,7 +3028,7 @@ class PlayerActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         report(final = true)
         if (::seekPreview.isInitialized) seekPreview.release()
-        player.release()
+        if (::player.isInitialized) player.release()
         engine.closeSession(sessionId)
         discardWarmup()
         // لا أثر على مساحة الجهاز: المقاطع المؤقتة وكاش البث يُحذفان مع المشغّل
@@ -3047,9 +3060,42 @@ class PlayerActivity : Activity() {
         const val WAIT_NEXT_MS = 60_000L
         /** مهلة تسليم الغرفة لمشغّل الموسم الجديد: إن لم يظهر يُغلق القديم فتظهر الواجهة بسببها. */
         const val HANDOFF_TIMEOUT_MS = 45_000L
+        internal const val MAX_META_BYTES = 2L * 1024 * 1024
         @Volatile private var handoffFrom: java.lang.ref.WeakReference<PlayerActivity>? = null
 
         private val json = Json { encodeDefaults = true }
+
+        internal fun presenceRequest(endpoint: String, authorization: String, body: JSONObject): Request =
+            Request.Builder()
+                .url("${endpoint.trimEnd('/')}/v1/presence")
+                .header("Authorization", authorization)
+                .header("x-vantara-version", BuildConfig.VERSION_NAME)
+                .header("x-vantara-channel", if (BuildConfig.DEBUG) "debug" else "stable")
+                .header("x-vantara-platform", "android")
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+
+        internal fun sessionRefreshRequest(endpoint: String, user: String, device: String, credential: String): Request {
+            val body = JSONObject().put("userId", user).put("deviceId", device)
+                .put("deviceCredential", credential).toString()
+            return Request.Builder()
+                .url("${endpoint.trimEnd('/')}/v1/session")
+                .header("x-vantara-version", BuildConfig.VERSION_NAME)
+                .header("x-vantara-channel", if (BuildConfig.DEBUG) "debug" else "stable")
+                .header("x-vantara-platform", "android")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+        }
+
+        internal fun readBoundedUtf8(body: okhttp3.ResponseBody, maxBytes: Long): String {
+            require(body.contentLength() <= maxBytes) { "metadata too large" }
+            val buf = okio.Buffer()
+            val src = body.source()
+            while (src.read(buf, minOf(8192L, maxBytes + 1L - buf.size)) != -1L) {
+                require(buf.size <= maxBytes) { "metadata exceeded size limit" }
+            }
+            return buf.readUtf8()
+        }
 
         fun intent(context: Context, launch: Launch): Intent =
             Intent(context, PlayerActivity::class.java)
