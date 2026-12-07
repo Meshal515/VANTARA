@@ -49,6 +49,9 @@ class AnimeEnginePlugin : Plugin() {
     private val http by lazy { uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client }
     private val repoClient by lazy { com.vantara.plugins.RepoClient(context, http) }
 
+    private var playbackListener: ((com.vantara.anime.player.PlaybackEvents.Progress) -> Unit)? = null
+    private var playbackEvents: ((String, org.json.JSONObject) -> Unit)? = null
+
     override fun load() {
         WebViewActivityHolder.set(activity)
         ensureEngineInjekt(context.applicationContext as Application)
@@ -56,7 +59,7 @@ class AnimeEnginePlugin : Plugin() {
         initializeAnimeUserSources(userStoreResult) { engine.setUserSources(it.extensions.flatMap { item -> item.entries() }) }
             ?.let { android.util.Log.w("AnimeEngine", "Installed extension state unavailable; bytes retained", it) }
         // تقدّم المشاهدة من المشغّل الأصلي إلى الواجهة (سجل المشاهدة/الاستئناف)
-        com.vantara.anime.player.PlaybackEvents.listener = { p ->
+        val listener: (com.vantara.anime.player.PlaybackEvents.Progress) -> Unit = { p ->
             notifyListeners(
                 "playback",
                 JSObject()
@@ -66,8 +69,12 @@ class AnimeEnginePlugin : Plugin() {
                     .put("watchedRatio", p.watchedRatio),
             )
         }
+        playbackListener = listener
+        com.vantara.anime.player.PlaybackEvents.listener = listener
         // تفضيل السيرفر، تبديل الحلقة، وصندوق اللحظات الصادر
-        com.vantara.anime.player.PlaybackEvents.events = { name, data -> notifyListeners(name, JSObject(data.toString())) }
+        val events: (String, org.json.JSONObject) -> Unit = { name, data -> notifyListeners(name, JSObject(data.toString())) }
+        playbackEvents = events
+        com.vantara.anime.player.PlaybackEvents.events = events
     }
 
     /**
@@ -325,8 +332,14 @@ class AnimeEnginePlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
-        com.vantara.anime.player.PlaybackEvents.listener = null
-        com.vantara.anime.player.PlaybackEvents.events = null
+        if (com.vantara.anime.player.PlaybackEvents.listener === playbackListener) {
+            com.vantara.anime.player.PlaybackEvents.listener = null
+        }
+        if (com.vantara.anime.player.PlaybackEvents.events === playbackEvents) {
+            com.vantara.anime.player.PlaybackEvents.events = null
+        }
+        playbackListener = null
+        playbackEvents = null
         WebViewActivityHolder.clear(activity)
         scope.cancel()
         engine.health.flush()

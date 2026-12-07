@@ -46,6 +46,7 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        appContext = applicationContext
         channels(this)
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vantara:downloads")
