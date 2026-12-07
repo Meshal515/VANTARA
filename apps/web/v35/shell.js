@@ -258,7 +258,16 @@ export function mountV35(deps, { page = 'home' } = {}) {
     latestDebugStore = store;
     const send = (path, opts) => (sync.localMode ? Promise.resolve(null) : sync.translation(path, opts));
     connectLocalTimeline({ store, ready: () => true, mirror: (section) => mirrorServer({ store, send, section }) });
-    const runner = startLatestRunner({ store, ready: () => true, send: sync.localMode ? null : send });
+    const runner = startLatestRunner({
+      store,
+      ready: () => true,
+      send: sync.localMode ? null : send,
+      onCoverFound: ({ work, cover }) => {
+        if (!work || !cover) return;
+        rememberCover(String(work), cover);
+        announceCover(String(work), cover);
+      },
+    });
     latestRunnerRef = runner;
     let latestRefreshTimer = null;
     const scheduleLatestHomeRefresh = () => {
@@ -2033,7 +2042,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     mount: (node) => root.append(node),
     engines: {
       anime: (term) => import('../lib/anime-meta.js').then(({ searchAnime }) => searchAnime({ search: term })).then((r) => r?.items ?? []),
-      manga: (term) => (available() ? browseLive({ query: term }, () => {}).then((r) => r?.items ?? []) : Promise.resolve([])),
+      manga: (term, { onPartial, isCurrent } = {}) => (
+        available()
+          ? browseLive({ query: term }, ({ items }) => { if (items?.length) onPartial?.(items); }, { shouldContinue: isCurrent ?? (() => true) }).then((r) => r?.items ?? [])
+          : Promise.resolve([])
+      ),
       cinema: (term) => import('../lib/cinema-meta.js').then(({ search }) => search(term)),
     },
     card: (it, group) => unifiedCard(it, group),
@@ -2129,9 +2142,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function timelineOptions() { return updatesSection().timelineOptions.apply(this, arguments); }
   /** عمل مانجا من حدث: من الحساب إن عُرف، وإلا من مصادر الحدث نفسها. */
   function workOfEvent(g) {
-    const base = withUpdateSources(workFromRef(g.work,g.title,g.cover),g);
+    const resolvedCover = g.cover || knownCover(String(g.work ?? '')) || null;
+    const base = withUpdateSources(workFromRef(g.work, g.title, resolvedCover), { ...g, cover: resolvedCover });
     // غلاف الحدث مرشّحٌ دائمًا بعد غلاف العمل: غلافٌ محفوظ قديم لا يُسقط البطاقة إلى حرف
-    if (g.cover && base.bannerImage !== g.cover && !coverCandidates(base).some((c) => c.url === g.cover)) base.bannerImage = g.cover;
+    if (resolvedCover && base.bannerImage !== resolvedCover && !coverCandidates(base).some((c) => c.url === resolvedCover)) base.bannerImage = resolvedCover;
     return { ...base, _coverSource: g.coverSource ?? base._coverSource ?? null, _latestChapter: { chapterNumber: g.high }, _updateAt: g.at, _updatePublishedAt: g.publishedAt, _newCount: g.events?.length ?? 1 };
   }
   // ‹2› shell/updates.js: declarations that were here moved with the section above

@@ -1,7 +1,7 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { glyph } from '../icons.js';
-import { available, browse, browseLive, isAdult, canonicalEventWorks, mergeWorkPages } from '../works.js';
+import { available, browse, browseLive, isAdult, canonicalEventWorks, mergeWorkPages, rankSearchWorks } from '../works.js';
 import { countLabel } from '../plural.js';
 import { acceptSearchResults, createFeedSnapshot } from '../feed-snapshot.js';
 import { stripIn } from '../motion.js';
@@ -27,13 +27,16 @@ export function createUpdates(ctx) {
     // صفحة «آخر التحديثات» الأصلية من Stable (mountTimeline) مُغذّاة مباشرة من محرك VANTARA 600 + SQLite المحلي
     mountTimeline(ctx.q('collectionGrid'), timelineOptions(section, isVisible));
     if (ctx.latestRunnerRef) {
-      if (section === 'manga' && !ctx.latestRunnerRef.running) {
-        void orderedSafeMangaSources()
-          .then((list) => {
-            const top10 = list.slice(0, 10).map((s) => s.id);
-            if (top10.length && !ctx.state.home.updates?.length) void ctx.latestRunnerRef.manualRefresh?.(top10);
-          })
-          .catch(() => {});
+      if (section === 'manga') {
+        void ctx.latestRunnerRef.pullNow?.().catch(() => {});
+        if (!ctx.latestRunnerRef.running) {
+          void orderedSafeMangaSources()
+            .then((list) => {
+              const top10 = list.slice(0, 10).map((s) => s.id);
+              if (top10.length && !ctx.state.home.updates?.length) void ctx.latestRunnerRef.manualRefresh?.(top10);
+            })
+            .catch(() => {});
+        }
       } else if (section === 'anime') {
         void ctx.latestRunnerRef.refreshSource?.('anilist').catch(() => {});
       } else if (section === 'cinema') {
@@ -285,21 +288,43 @@ export function createUpdates(ctx) {
       if (!alive()) return;
       renderGrid(grid, acceptSearchResults(snapshot, arabicOnly(items), { touched }));
     };
+    // بحث محلي فوري (<15ms) من الأعمال المعروفة على الجهاز أثناء تدفق نتائج المصادر
+    const localPool = [
+      ...(ctx.state.home?.updates ?? []),
+      ...(ctx.state.home?.trending ?? []),
+      ...(ctx.state.catalog ?? []),
+    ];
+    if (localPool.length) {
+      const localHits = rankSearchWorks(uniqueById(localPool), { query: term }).slice(0, 12);
+      if (localHits.length) paint(localHits);
+    }
     const started = performance.now();
     let early = null, earlyTimer = 0;
     try {
-      const { items } = await browseLive({ query: term }, ({ items: partial }) => {
+      const res = await browseLive({ query: term }, ({ items: partial }) => {
         if (!alive() || !partial.length) return;
         early = partial;
-        const wait = 600 - (performance.now() - started);
+        const wait = 180 - (performance.now() - started);
         if (wait <= 0) paint(partial);
         else earlyTimer ||= setTimeout(() => { earlyTimer = 0; if (early && alive()) paint(early); }, wait);
       }, { shouldContinue: alive });
+      const items = res?.items ?? [];
       clearTimeout(earlyTimer);
       if (!alive()) return 0;
-      if (items.length) paint(items);
-      else emptyState(grid, { icon: 'search', title: 'لا نتائج', text: 'جرّب اسمًا آخر، أو الاسم بالإنجليزي.' });
-      return items.length;
+      if (items.length) {
+        paint(items);
+      } else if ((res?.failedSources ?? 0) > 0 && (res?.okSources ?? 0) === 0 && !snapshot.items?.length) {
+        emptyState(grid, {
+          icon: 'offline',
+          error: true,
+          title: 'تعذّر البحث الآن',
+          text: 'تعذّر الوصول إلى المصادر حاليًا، حاول مرة ثانية.',
+          action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void runSearch(term, grid, stillWanted) },
+        });
+      } else if (!snapshot.items?.length) {
+        emptyState(grid, { icon: 'search', title: 'لا نتائج', text: 'جرّب اسمًا آخر، أو الاسم بالإنجليزي.' });
+      }
+      return items.length || snapshot.items?.length || 0;
     } catch {
       clearTimeout(earlyTimer);
       if (!alive()) return 0;

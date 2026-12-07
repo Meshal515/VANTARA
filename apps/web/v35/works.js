@@ -248,10 +248,27 @@ export function setSharedLatest(fetchShared) { sharedLatest = fetchShared; }
  */
 export function searchVariants(query) {
   const q = String(query ?? '').trim().replace(/\s+/g, ' ');
+  if (!q) return [];
   const straight = q.replace(/[\u2018\u2019\u201A\u201B\u2032\u00B4`]/g, "'").replace(/[\u201C\u201D\u201E\u2033]/g, '"');
   const bare = straight.replace(/['"]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
   // «SPY×FAMILY» يكتبه الموقع «Spy x Family» (titleForms)
   return [...new Set([q, straight, ...titleForms(straight).slice(1), bare].filter(Boolean))];
+}
+
+/**
+ * صيغ احتياطية عند فشل العنوان الكامل في محرك بحث موقع حرفي (مثل «The Northern Grand Duke’s Mad Son-in-Law»):
+ * إزالة صيغة الملكية ('s → "") ثم الكلمات الدالة الثلاث الأولى حتى يرجع العمل ويرتّبه searchScore أولًا.
+ */
+export function searchFallbacks(query) {
+  const base = searchVariants(query);
+  const q = String(query ?? '').trim().replace(/\s+/g, ' ');
+  if (!q) return [];
+  const straight = q.replace(/[\u2018\u2019\u201A\u201B\u2032\u00B4`]/g, "'").replace(/[\u201C\u201D\u201E\u2033]/g, '"');
+  const noPossessive = straight.replace(/'s\b/gi, '').replace(/['"]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const extra = [noPossessive];
+  const core = noPossessive.split(' ').filter((w) => w.length >= 2 && !SEARCH_STOPWORDS.has(w.toLowerCase()));
+  if (core.length >= 3) extra.push(core.slice(0, 3).join(' '));
+  return [...new Set([...base, ...extra].filter(Boolean))];
 }
 
 /**
@@ -295,6 +312,13 @@ function isNearWordMatch(qw, nw) {
   return prefix >= 4 && dist <= 2 && dist / Math.max(qw.length, nw.length) <= 0.35;
 }
 
+const stemPossessive = (w) => (w.length >= 4 && w.endsWith('s') ? w.slice(0, -1) : w);
+const wordMatch = (qw, nw) => (
+  nw === qw
+  || (qw.length >= 2 && nw.startsWith(qw))
+  || stemPossessive(nw) === stemPossessive(qw)
+);
+
 export function searchScore(work, query) {
   const q = normalizeTitle(query);
   if (!q) return 0;
@@ -305,7 +329,7 @@ export function searchScore(work, query) {
   const names = new Set(
     (work?.editions ?? [])
       .flatMap((e) => [e?.manga?.title, ...(e?.manga?.altNames ?? []), slugName(e?.manga)])
-      .concat(work?.title)
+      .concat(work?.title, ...(work?.aliases ?? []), ...(work?.synonyms ?? []))
       .map((t) => normalizeTitle(t))
       .filter(Boolean),
   );
@@ -323,20 +347,19 @@ export function searchScore(work, query) {
     } else if (q.length === 1) {
       // Single-character progressive query ("L"): only match titles with a word starting with that letter
       s = nWords.some((w) => w.startsWith(q)) ? 1 : 0;
-    } else if (qCompact.length >= 3 && nCompact.includes(qCompact)) {
+    } else if (qCompact.length >= 3 && (nCompact.includes(qCompact) || qCompact.includes(nCompact) && nCompact.length >= 6)) {
       s = 1.5;
     } else {
-      // Multi-word progressive matching: exact or prefix match on meaningful words (never match stop-words alone)
-      const matched = coreWords.filter((qw) =>
-        nWords.some((nw) => nw === qw || (qw.length >= 2 && nw.startsWith(qw))),
-      ).length;
+      // Multi-word progressive matching: exact, prefix, or possessive-stem match on meaningful words
+      const matched = coreWords.filter((qw) => nWords.some((nw) => wordMatch(qw, nw))).length;
+      const minNeed = coreWords.length >= 4 ? Math.ceil(coreWords.length * 0.5) : Math.ceil(coreWords.length * 0.6);
       if (matched === coreWords.length) {
         s = 1;
-      } else if (coreWords.length >= 2 && matched >= Math.ceil(coreWords.length * 0.6)) {
+      } else if (coreWords.length >= 2 && matched >= minNeed) {
         s = matched / (coreWords.length + 1);
       } else {
         const fuzzyMatched = coreWords.filter((qw) =>
-          nWords.some((nw) => nw === qw || (qw.length >= 2 && nw.startsWith(qw)) || isNearWordMatch(qw, nw)),
+          nWords.some((nw) => wordMatch(qw, nw) || isNearWordMatch(qw, nw)),
         ).length;
         s = fuzzyMatched === coreWords.length ? 0.35 : 0;
       }
@@ -394,7 +417,7 @@ function listingPage(source, { kind = 'catalogue', page, query, genre }) {
     if (genre) return engine.genre(source.id, genre, page);
     if (query) {
       let last = null;
-      for (const variant of searchVariants(query)) {
+      for (const variant of searchFallbacks(query).slice(0, 4)) {
         last = await engine.search(source.id, variant, page);
         if (last?.mangas?.length) return last;
       }
@@ -1074,25 +1097,37 @@ export function mergeWorkPages(items) {
  * يبقى العمل «عاشقيًّا» لأن العاشق ردّ أولًا.
  */
 export async function browseLive({ kind = 'catalogue', page = 1, query = '', genre = null } = {}, onUpdate = () => {}, {
-  concurrency = Infinity, shouldContinue = () => true,
+  concurrency = 6, shouldContinue = () => true,
 } = {}) {
-  await loadAliases(); // Streaming first paint must resolve canonical names too.
-  if (!shouldContinue()) return { items: [], hasNextPage: false, page };
-  const list = await listingSources({ query });
-  if (!shouldContinue()) return { items: [], hasNextPage: false, page };
+  const [, list] = await Promise.all([
+    loadAliases().catch(() => {}),
+    listingSources({ query }),
+  ]);
+  if (!shouldContinue()) return { items: [], hasNextPage: false, page, okSources: 0, failedSources: 0, totalSources: list.length };
   const index = workIndex();
   const positions = new Map();
   const mode = query || genre ? 'search' : kind === 'latestListing' ? 'latest' : kind;
   let hasNextPage = false;
   let timer = null;
   let showedFirst = false;
+  let okSources = 0;
+  let failedSources = 0;
+  let completedSources = 0;
+  let also = [];
+  let aliasPrefetch = null;
+  const startAliasPrefetch = () => {
+    if (!query || aliasPrefetch || !shouldContinue()) return;
+    if (bestScore(index, query) >= 3) return;
+    aliasPrefetch = queryNames(query).catch(() => []);
+  };
   const flush = () => {
     clearTimeout(timer);
     timer = null;
     if (!shouldContinue()) return;
     onUpdate({ items: ranked(index, positions, mode, { query, also }).map(toV35Work), hasNextPage, page });
   };
-  let also = [];
+  const earlyAliasTimer = query ? setTimeout(startAliasPrefetch, 1500) : null;
+  const maxWorkers = Math.max(1, Math.min(Number.isFinite(concurrency) ? concurrency : 6, list.length));
   let cursor = 0;
   const worker = async () => {
     while (cursor < list.length && shouldContinue()) {
@@ -1102,45 +1137,70 @@ export async function browseLive({ kind = 'catalogue', page = 1, query = '', gen
       try {
         const value = await withMangaDexNames(source.id, await listingPage(source, { kind, page, query, genre }));
         if (!shouldContinue()) return;
+        okSources += 1;
+        completedSources += 1;
         hasNextPage ||= Boolean(value?.hasNextPage);
         reportSource({ section: 'manga', sourceId: source.id, stage, outcome: value?.mangas?.length ? 'ok' : 'empty', ms: Date.now() - t0 });
         addPage(index, positions, source, value);
+        if (query && completedSources >= Math.min(3, list.length)) startAliasPrefetch();
         // أول مصدر يظهر مباشرة؛ الردود التالية المتلاحقة تُجمع في رسمة واحدة.
         if (!showedFirst && positions.size) {
           showedFirst = true;
           flush();
-        } else timer ??= setTimeout(flush, 250);
+        } else timer ??= setTimeout(flush, 180);
       } catch (error) {
+        failedSources += 1;
+        completedSources += 1;
+        if (query && completedSources >= Math.min(3, list.length)) startAliasPrefetch();
         // مصدر غير متاح لا يؤخر نتائج بقية المصادر (ويُقاس سببه)
         reportSource({ section: 'manga', sourceId: source.id, stage, outcome: outcomeOf(error), reason: error?.message, ms: Date.now() - t0 });
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
+  await Promise.all(Array.from({ length: maxWorkers }, worker));
+  clearTimeout(earlyAliasTimer);
   clearTimeout(timer);
-  if (!shouldContinue()) return { items: [], hasNextPage: false, page };
+  if (!shouldContinue()) return { items: [], hasNextPage: false, page, okSources, failedSources, totalSources: list.length };
   flush();
   // البحث بالياباني أو باسم بديل: جولة ثانية بأسماء العمل التي تعرفها المصادر (فقط إن لم يُوجد العمل بما كُتب)
   if (query && shouldContinue() && bestScore(index, query) < 3) {
-    also = await queryNames(query);
+    also = await (aliasPrefetch ?? queryNames(query).catch(() => []));
     for (const name of sourceQueryNames(also, query)) {
       if (!shouldContinue()) break;
-      await gather(list, async (source) => {
-        if (!shouldContinue()) return null;
-        const value = await withMangaDexNames(source.id, await listingPage(source, { kind, page, query: name, genre }));
-        if (!shouldContinue()) return null;
-        addPage(index, positions, source, value);
-        return value;
-      });
+      let aliasCursor = 0;
+      const aliasWorker = async () => {
+        while (aliasCursor < list.length && shouldContinue()) {
+          const source = list[aliasCursor++];
+          try {
+            const value = await withMangaDexNames(source.id, await listingPage(source, { kind, page, query: name, genre }));
+            if (!shouldContinue()) return;
+            okSources += 1;
+            addPage(index, positions, source, value);
+            timer ??= setTimeout(flush, 180);
+          } catch {}
+        }
+      };
+      await Promise.all(Array.from({ length: maxWorkers }, aliasWorker));
+      clearTimeout(timer);
       flush();
     }
   }
-  // البحث: العربي ظهر فورًا، والأجنبي يظهر بعد حكم AniList بنظافته (المجهول لا يُعرض)
+  // البحث: العربي ظهر فورًا، والأجنبي يظهر بعد حكم AniList بحد زمني واضح حتى لا يعلّق البحث عند 429
   if (query && shouldContinue()) {
-    await verifyForeignWorks(index.list());
+    await Promise.race([
+      verifyForeignWorks(index.list()).catch(() => {}),
+      new Promise((r) => setTimeout(r, 3500)),
+    ]);
     flush();
   }
-  return { items: shouldContinue() ? ranked(index, positions, mode, { query, also }).map(toV35Work) : [], hasNextPage, page };
+  return {
+    items: shouldContinue() ? ranked(index, positions, mode, { query, also }).map(toV35Work) : [],
+    hasNextPage,
+    page,
+    okSources,
+    failedSources,
+    totalSources: list.length,
+  };
 }
 
 /** التحقق من الفصول منفصل عن عرض قوائم latest، وبتوازي محدود. */

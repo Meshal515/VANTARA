@@ -150,6 +150,49 @@ export async function restoreBackup(store, send, { allow = null, onEvents = null
   return { restored: events.length, ok: true };
 }
 
+const BACKUP_SYNC_CURSOR_KEY = 'backup.sync.after';
+/**
+ * مزامنة تفاضلية لنسخة الحساب بين أجهزة الحساب نفسه (مثل Debug وStable على نفس الخادم):
+ * `restoreBackup` يعمل مرة واحدة عند التثبيت، أما `syncBackup` فيجلب الأحداث الجديدة التي رفعها جهاز آخر
+ * (حتى أحداث التأسيس/الاستلحاق التي لا تُبث كإشارات أصدقاء) دون إعادة سحب التاريخ كله.
+ */
+export async function syncBackup(store, send, { allow = null, onEvents = null } = {}) {
+  if (!send) return { synced: 0, ok: false };
+  let after = String((await store.getMeta(BACKUP_SYNC_CURSOR_KEY)) ?? '');
+  const added = new Map();
+  let lastCursor = after;
+  for (let page = 0; page < 5; page++) {
+    const res = await send(`/v1/latest/backup${after ? `?after=${encodeURIComponent(after)}` : ''}`);
+    if (res?.status !== 200) return { synced: added.size, ok: false };
+    const list = Array.isArray(res.body?.payload?.events) ? res.body.payload.events : [];
+    for (const raw of list) {
+      if (!raw?.id) continue;
+      const e = sanitizeSafeEvent(raw);
+      if (!e) continue;
+      if (typeof allow === 'function' && !allow(e)) continue;
+      added.set(e.id, e);
+    }
+    if (res.body?.next) {
+      after = String(res.body.next);
+      lastCursor = after;
+    } else {
+      break;
+    }
+  }
+  const events = [...added.values()];
+  if (events.length) {
+    await store.putEvents(events, { pinned: true, origin: 'backup' });
+    await raiseMarks(store, events);
+    if (typeof onEvents === 'function') {
+      try { await onEvents(events); } catch {}
+    }
+  }
+  if (lastCursor && lastCursor !== (await store.getMeta(BACKUP_SYNC_CURSOR_KEY))) {
+    await store.setMeta(BACKUP_SYNC_CURSOR_KEY, lastCursor);
+  }
+  return { synced: events.length, ok: true };
+}
+
 /**
  * يسحب إشارات الأصحاب الجديدة. تُقبل كلها ما دامت تمر على `allow(section, sourceId, title)` وبوابة SAFE، مثبتًا
  * كان مصدرها أو لا. ما يُقبل يصير حدثًا ويُعلَّم «طازجًا» فيتخطاه الكاشف إن كان المصدر مثبتًا هنا.

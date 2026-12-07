@@ -199,6 +199,7 @@ export function createLatestEngine({
   allow = () => true,
   now = () => Date.now(),
   skipWork = null,
+  onListingCover = null,
   onEvents = null,
   onSourceUpdate = null,
   onProgress = null,
@@ -709,6 +710,9 @@ export function createLatestEngine({
       stats.deduped++;
       if (stats.trace) stats.trace.dropReasons.deduped++;
       return;
+    }
+    if (item?.cover && typeof onListingCover === 'function') {
+      try { onListingCover({ work, cover: item.cover, sourceId: p.key, url: item.url ?? null, title: item.title ?? '' }); } catch {}
     }
     if (skipWork && await skipWork(p, work)) {
       stats.friendSkip++;

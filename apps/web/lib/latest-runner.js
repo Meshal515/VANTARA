@@ -12,7 +12,7 @@ import { isSafeItemForLatest, noteSourceTiers } from './source-policy.js';
 import * as manga from './extension-engine.js';
 import { animeProviders, mangaProviders, officialAnimeUpdatesProvider, officialCinemaUpdatesProvider } from '../addons/latest-providers.js';
 import { ADAPTIVE_INTERVALS, createLatestEngine } from './latest-engine.js';
-import { friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup } from './latest-threads.js';
+import { friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup, syncBackup } from './latest-threads.js';
 
 export const REST_MS = ADAPTIVE_INTERVALS.TICK_MS; // 5 دقائق — يفحص المستحق فقط (`dueOnly: true`)
 export const BOOT_PREWARM_MS = 800;
@@ -76,6 +76,7 @@ export function startLatestRunner({
   restMs = REST_MS,
   firstDelayMs = BOOT_PREWARM_MS,
   providers = null,
+  onCoverFound = null,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   signalsMs = SIGNALS_MS,
@@ -108,6 +109,11 @@ export function startLatestRunner({
     identify: async (p, i) => latestIdentity(p, i),
     allow: latestAllowed,
     skipWork: (p, work) => friendFresh(store, p.key, work),
+    onListingCover: (info) => {
+      if (info?.work && info?.cover && typeof onCoverFound === 'function') {
+        try { onCoverFound(info); } catch {}
+      }
+    },
     seedOnEmpty: true,
     onEvents: async (events) => {
       await recordLocalEvents(store, events).catch(() => {});
@@ -124,13 +130,17 @@ export function startLatestRunner({
     }
   };
   const allowSignal = (section, key, title) => latestAllowed({ section, key }, { title, ref: { title } });
+  const allowBackupEvent = (e) => allowSignal(e.section, e.sources?.[0]?.s ?? '', e.title);
 
   let pulling = null;
   const pullNow = async () => {
     if (!send || stopped || !ready()) return { accepted: 0, rejected: 0, events: [] };
     if (pulling) return pulling;
-    pulling = pullSignals(store, send, { allow: allowSignal, onEvents: emitThreadEvents })
-      .catch(() => ({ accepted: 0, rejected: 0, events: [] }))
+    pulling = Promise.all([
+      pullSignals(store, send, { allow: allowSignal, onEvents: emitThreadEvents }).catch(() => ({ accepted: 0, rejected: 0 })),
+      syncBackup(store, send, { allow: allowBackupEvent, onEvents: emitThreadEvents }).catch(() => ({ synced: 0 })),
+    ])
+      .then(([sig, bak]) => ({ accepted: (sig?.accepted ?? 0) + (bak?.synced ?? 0), rejected: sig?.rejected ?? 0 }))
       .finally(() => { pulling = null; });
     return pulling;
   };

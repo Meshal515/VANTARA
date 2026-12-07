@@ -25,11 +25,16 @@ const KIND = { anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' };
  * @param {Record<'anime'|'manga'|'cinema', (q: string) => Promise<any[]>>} engines
  */
 export function runSearch(query, engines, onGroup, isCurrent = () => true) {
-  return Promise.all(SEARCH_GROUPS.map(({ id }) =>
-    Promise.resolve()
-      .then(() => engines[id]?.(query) ?? [])
+  return Promise.all(SEARCH_GROUPS.map(({ id }) => {
+    const onPartial = (items) => {
+      if (!isCurrent() || !Array.isArray(items) || !items.length) return;
+      onGroup(id, { items, error: false, partial: true });
+    };
+    return Promise.resolve()
+      .then(() => engines[id]?.(query, { onPartial, isCurrent }) ?? [])
       .then((items) => ({ items: Array.isArray(items) ? items : [], error: false }), () => ({ items: [], error: true }))
-      .then((r) => { if (isCurrent()) onGroup(id, r); return [id, r]; })));
+      .then((r) => { if (isCurrent()) onGroup(id, r); return [id, r]; });
+  }));
 }
 
 /**
@@ -69,10 +74,10 @@ export function createUnifiedSearch({ el, glyph, engines, open, card, mount, deb
     const sec = el('section', 'us-sec'); sec.dataset.group = id;
     const h = el('header', 'us-sh');
     h.append(el('h2', null, meta.label));
-    if (st?.done && st.items.length) h.append(el('span', 'us-count', String(st.items.length)));
+    if (st?.items?.length) h.append(el('span', 'us-count', String(st.items.length)));
     sec.append(h);
-    if (!st?.done) { sec.append(skeleton()); return sec; }
-    if (!st.items.length) { sec.append(el('p', 'us-none', st.error ? 'تعذّر البحث هنا الآن' : 'لا نتائج')); return sec; }
+    if (!st?.done && !st?.items?.length) { sec.append(skeleton()); return sec; }
+    if (st?.done && !st.items.length) { sec.append(el('p', 'us-none', st.error ? 'تعذّر البحث هنا الآن' : 'لا نتائج')); return sec; }
     const g = el('div', 'us-grid');
     const list = st.expanded ? st.items : st.items.slice(0, PREVIEW);
     for (const it of list) g.append(posterOf(it, id));
@@ -164,7 +169,8 @@ export function createUnifiedSearch({ el, glyph, engines, open, card, mount, deb
     for (const g of SEARCH_GROUPS) groups.set(g.id, { items: [], error: false, done: false, expanded: false });
     paintResults();
     return runSearch(query, engines, (id, r) => {
-      groups.set(id, { ...r, done: true, expanded: false });
+      const prev = groups.get(id);
+      groups.set(id, { items: r.items, error: r.error, done: !r.partial, expanded: prev?.expanded ?? false });
       if (filter === 'all' || filter === id) paintGroup(id);
     }, () => mine === token);
   }
