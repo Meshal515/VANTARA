@@ -322,10 +322,18 @@ const mirrored = new Map();
 const MIRROR_MS = { manga: 5 * 60_000, anime: 15 * 60_000, cinema: 30 * 60_000 };
 const headCache = new Map();
 const HEAD_CACHE_MS = 60_000;
+// Isolated QA build: retain only error class and known source locations, never messages or account data.
+const qaTimeline = globalThis.__vantaraLatest600QA = Object.create(null);
+function qaTrace(section, stage, error) {
+  const name = ['TypeError','RangeError','SyntaxError','Error','AbortError','SecurityError','InvalidStateError'].includes(error?.name) ? error.name : 'UnknownError';
+  const frames = String(error?.stack ?? '').split('\n').flatMap(line => [...line.matchAll(/\b(?:update-engine|latest-store|latest-migrate|updates-view|works|catalog|adult-filter|removed-works|manga-alias-store|sync)\.js:\d+:\d+/g)].map(m => m[0])).slice(0,5);
+  qaTimeline[section] = { stage, name, frames };
+}
 
 /** الخط الزمني من ذاكرة VANTARA: الأحدث أولًا، بمؤشر ثابت للصفحات التالية. */
 export async function timeline(section, { before = null, limit = 40, force = false } = {}) {
   const now = Date.now();
+  delete qaTimeline[section];
   if (local?.ready?.()) {
     try {
       const gap = MIRROR_MS[section] ?? 15 * 60_000;
@@ -335,19 +343,25 @@ export async function timeline(section, { before = null, limit = 40, force = fal
       }
       const page = await local.store.timeline(section, { before, limit });
       return { ...page, snapshotAt: now, local: true };
-    } catch { /* المخزن المحلي غير متاح: الخادم كما كان */ }
+    } catch (error) { qaTrace(section, 'local-store-read', error); }
   }
   // Historical reads remain available while a device migrates or its local store fails.
   // This is read-only; it never reactivates any legacy collector or ingestion.
-  if (!transport || (collectorMode === 'exclusive' && !legacyUpdatesAllowed(section))) return null;
+  if (!transport || (collectorMode === 'exclusive' && !legacyUpdatesAllowed(section))) {
+    qaTimeline[section] ??= { stage: 'no-local-or-fallback', name: 'Unavailable', frames: [] };
+    return null;
+  }
   const cacheKey = `${section}|${limit}`;
   if (!before && !force) {
     const cached = headCache.get(cacheKey);
     if (cached && now - cached.at < HEAD_CACHE_MS) return cached.body;
   }
   const q = new URLSearchParams({ section, limit: String(limit), ...(before ? { before } : {}) });
-  const res = await transport(`/v1/updates?${q}`).catch(() => null);
-  if (res?.status !== 200) return null;
+  const res = await transport(`/v1/updates?${q}`).catch(error => { qaTrace(section, 'server-read', error); return null; });
+  if (res?.status !== 200) {
+    qaTimeline[section] ??= { stage: 'server-read', name: 'HTTP_' + (Number.isInteger(res?.status) ? res.status : 'NONE'), frames: [] };
+    return null;
+  }
   if (!before) headCache.set(cacheKey, { at: now, body: res.body });
   return res.body;
 }
