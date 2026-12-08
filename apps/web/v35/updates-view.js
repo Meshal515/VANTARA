@@ -291,10 +291,14 @@ export function mountTimeline(host, {
     status.textContent = text;
     noteTimer = setTimeout(() => { if (status.textContent === text) status.textContent = ''; }, 4000);
   }
-  function error() {
+  function error(stage = 'unknown', exception = null) {
     // المحاولة التلقائية التالية بعد مهلة من الفشل، لا في الاستطلاع التالي مباشرة (retryFirst)
     if (!state.polled) firstRetryAt = Date.now() + FIRST_RETRY_MS;
-    status.textContent = 'تعذّر جلب التحديثات. أعد المحاولة.';
+    const engine = globalThis.__vantaraLatest600QA?.[section];
+    const name = ['TypeError','RangeError','SyntaxError','Error','AbortError','SecurityError','InvalidStateError'].includes(exception?.name) ? exception.name : exception ? 'UnknownError' : 'NoException';
+    const frames = String(exception?.stack ?? '').split('\n').flatMap(line => [...line.matchAll(/\b(?:update-engine|latest-store|latest-migrate|updates-view|works|catalog|adult-filter|removed-works|manga-alias-store|sync)\.js:\d+:\d+/g)].map(m => m[0])).slice(0,5);
+    const trace = stage === 'read' && engine ? engine : { stage, name, frames };
+    status.textContent = `تعذّر جلب التحديثات. أعد المحاولة. [QA600 ${section} ${trace.stage} ${trace.name} rows=${state.events.length} polled=${Number(state.polled)} done=${Number(state.done)} ${trace.frames.join(' ')}]`;
     if (!state.events.length) list.replaceChildren(el('div', 'up-error', 'تعذّر جلب آخر التحديثات. اضغط تحديث لإعادة المحاولة.'));
   }
   function updateCard(b, g) {
@@ -362,14 +366,17 @@ export function mountTimeline(host, {
     state.loading = true; controls(); status.textContent = '';
     if (!state.events.length) list.replaceChildren(...Array.from({ length: 6 }, () => el('div', 'up-skel')));
     let success = false;
+    let stage = 'aliases';
     try {
       if (section === 'manga') await loadAliases();
       if (!active()) return false;
       const requestedCursor = state.bridgeNext ?? state.next;
+      stage = 'read';
       const page = await timeline(section, { before: requestedCursor, limit: 100 });
       if (!active()) return false;
-      if (!page || !Array.isArray(page.events)) { error(); return false; }
-      if (page.next && page.next === requestedCursor) { error(); return false; }
+      if (!page || !Array.isArray(page.events)) { error('read'); return false; }
+      if (page.next && page.next === requestedCursor) { error('cursor'); return false; }
+      stage = 'merge';
       const before = state.events.length;
       state.events = [...new Map([...state.events, ...page.events].map(e => [e.id, e])).values()];
       if (asked && state.events.length === before) note(page.next ? 'لا أقدم في هذه الصفحة، نكمل…' : 'وصلت لآخر التحديثات');
@@ -378,10 +385,11 @@ export function mountTimeline(host, {
         if (!page.next || page.events.some(e => state.bridgeKnown?.has(e.id))) { state.bridgeNext = null; state.bridgeKnown = null; }
         else state.bridgeNext = page.next;
       } else { state.next = page.next; state.done = !page.next; }
+      stage = 'render';
       paintWithScrollAnchor(list, paint);
       success = true;
       return true;
-    } catch { if (active()) error(); return false; }
+    } catch (exception) { if (active()) error(stage, exception); return false; }
     finally {
       if (active()) {
         state.loading = false;
@@ -463,13 +471,16 @@ export function mountTimeline(host, {
       if (!active() || state.loading || state.refreshing) return false;
       state.refreshing = true; controls(); status.textContent = '';
       const revision=++headRevision;
+      let stage = 'refresh';
       try {
         if (typeof onRefresh === 'function') await Promise.resolve(onRefresh()).catch(() => {});
         if (section === 'manga') await loadAliases();
         if (!active() || revision!==headRevision) return false;
+        stage = 'read';
         const page = await timeline(section, { limit: 100, force: true });
         if (!active() || revision!==headRevision) return false;
-        if (!page || !Array.isArray(page.events)) { error(); return false; }
+        if (!page || !Array.isArray(page.events)) { error('read'); return false; }
+        stage = 'merge';
         if (!state.events.length) { state.next = page.next; state.done = !page.next; }
         else if (!state.bridgeNext && page.next && !page.events.some(e => state.events.some(old => old.id === e.id))) {
           // More than 100 releases may have arrived since the retained pages.
@@ -481,9 +492,10 @@ export function mountTimeline(host, {
         const fresh = state.events.filter(e => !known.has(e.id)).length;
         if (known.size) note(fresh ? `وصل ${fresh} جديد` : 'لا جديد الآن — أنت على آخر تحديث');
         if (!state.polled) { state.enteredAt = page.snapshotAt ?? state.enteredAt; state.polled = true; }
+        stage = 'render';
         paintWithScrollAnchor(list, paint);
         return true;
-      } catch { if (active()) error(); return false; }
+      } catch (exception) { if (active()) error(stage, exception); return false; }
       finally { if (active()) { state.refreshing = false; controls(); } }
     },
   };
