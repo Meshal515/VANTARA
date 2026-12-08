@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 
@@ -198,4 +199,27 @@ it('no pull gesture with a mouse, and none while the list is scrolled down', asy
   touch('touchstart', 100); touch('touchmove', 420); touch('touchend', 420);
   expect(onRefresh).not.toHaveBeenCalled();
   expect(host.dataset.pull).toBeUndefined();
+});
+
+// QA600: real device trace reached mountCover with a restored event without a cover.
+it('renders restored manga events without a cover using the shell cover imports', async () => {
+  const shell = readFileSync(new URL('./shell.js', import.meta.url), 'utf8');
+  const imported = shell.match(/import\s*\{([^}]+)\}\s*from '\.\/covers\.js';/)?.[1].split(',').map(s => s.trim()) ?? [];
+  const coverModule = await import('./covers.js');
+  expect(imported).toContain('rememberCover');
+  const names = imported.filter(name => name in coverModule);
+  const begin = shell.indexOf('  function workOfEvent(g) {');
+  const end = shell.indexOf('\n  }', begin) + 4;
+  expect(begin).toBeGreaterThan(-1);
+  const workOfEvent = new Function(...names, 'workFromRef', 'withUpdateSources', shell.slice(begin, end) + '\nreturn workOfEvent;')(
+    ...names.map(name => coverModule[name]),
+    (ref, title, cover) => ({ id: ref, title, bannerImage: cover, _work: { editions: [] } }),
+    (base) => base,
+  );
+  const restored = { ...event('1', 'ext:qa600-restore'), cover: undefined, sources: [{ s: 'teamx' }] };
+  timeline.mockResolvedValue(page([restored]));
+  mount({ mountCover: (art, g) => { workOfEvent(g); art.append(el('img')); } });
+  await vi.waitFor(() => expect(host.querySelectorAll('.up-card')).toHaveLength(1));
+  expect(host.querySelectorAll('.up-skel')).toHaveLength(0);
+  expect(host.querySelector('.up-status').textContent).toBe('');
 });
