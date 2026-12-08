@@ -2109,6 +2109,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get mountImage() { return mountImage; },
       get workOfEvent() { return workOfEvent; },
       get workFromRef() { return workFromRef; },
+      get savedWorks() { return savedWorks; },
       get emptyState() { return emptyState; },
       get openAnimeRef() { return openAnimeRef; },
       get openCinemaRef() { return openCinemaRef; },
