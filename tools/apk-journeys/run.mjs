@@ -304,6 +304,36 @@ await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمب
   return { pulses: bySection, heroTurnedWhenBack: turned, heroCovers: items };
 });
 
+await journey('أغلفة آخر التحديثات على حساب خادم (8 ديسمبر): حدث مستعاد بلا غلاف ولا رابط يستعيد غلافه ونسخته من مصدره بعنوانه، ويُحفظ، ويظهر غلافه فعلًا (مفكوك، بحجم، وغير مغطّى)', async () => {
+  await device.shell(`am force-stop ${PKG}`);
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(async ({ visibleSrc }) => {
+    const visible = eval(visibleSrc);
+    const { default: engine } = await import('/lib/extension-engine.js');
+    const covers = await import('/v35/covers.js');
+    const svg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#5b3a8f"/></svg>');
+    const asked = [];
+    engine.isAvailable = () => true;
+    engine.search = async (sourceId, query) => { asked.push(sourceId + '|' + query); return { mangas: [{ url: 'https://example.invalid/m/crown', title: query, thumbnailUrl: svg }] }; };
+    const edition = await covers.backfillEdition({ work: 'ext:journey-crown', title: 'The Crown Prince Fiancée', sourceId: 'journey-source' });
+    const known = covers.knownCover('ext:journey-crown');
+    const img = new Image();
+    img.style.cssText = 'position:fixed;left:20px;top:20px;width:120px;height:180px;z-index:2147483647';
+    img.src = known || '';
+    document.body.append(img);
+    await img.decode().catch(() => {});
+    const seen = { editionUrl: edition?.manga?.url ?? null, cover: known, asked, decoded: img.complete && img.naturalWidth > 0, visible: visible(img) };
+    img.remove();
+    return seen;
+  }, { visibleSrc: VISIBLE_FN });
+  if (!out.editionUrl) throw new Error('لم تُستعد نسخة العمل من المصدر');
+  if (!out.cover) throw new Error('لم يُحفظ غلاف العمل على الجهاز');
+  if (!out.decoded || !out.visible) throw new Error('الغلاف المستعاد لا يظهر للمستخدم: ' + JSON.stringify(out));
+  return out;
+});
+
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} رحلة نجحت`);

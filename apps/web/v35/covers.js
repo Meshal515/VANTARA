@@ -15,6 +15,7 @@
 
 import engine from '../lib/extension-engine.js';
 import { outcomeOf, reportSource } from '../lib/source-report.js';
+import { normalizeTitle } from '../lib/catalog.js';
 
 const INDEX_KEY = 'vantara.covers.v1';
 const MAX_INDEX = 3000;
@@ -178,3 +179,123 @@ export function onCoverKnown(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
+
+// ── أي رابط غلاف يُطلب، وبأي مصدر: نقطة واحدة للبطاقات وصفحة العمل ──
+/**
+ * مرشّحو غلاف عمل مرتّبين، كلٌّ بالمصدر الذي نشره فعلًا (يُطلب بمحرّكه وترويساته لا بمحرّك مصدر آخر):
+ * غلاف الخادم الثابت (بمصدره `canonicalSource` من صفّ `works`)، ثم المعروف على الجهاز، ثم غلاف البطاقة،
+ * ثم أغلفة النسخ. كان القطع بعد اثنين يُسقط الصالح حين يكون الاثنان الأولان قديمين.
+ */
+export function coverSources(work, { canonical = null, canonicalSource = null, known = null, limit = 4 } = {}) {
+  const editions = work?._work?.editions ?? [];
+  const own = [work?.coverImage?.extraLarge, work?.coverImage?.large, work?._work?.thumbnailUrl];
+  const urls = [canonical, known, ...own, ...editions.map((e) => e.manga?.thumbnailUrl)];
+  const sourceOf = (url) => editions.find((e) => e.manga?.thumbnailUrl === url)?.sourceId
+    ?? (url === canonical ? canonicalSource : null)
+    ?? work?._coverSource ?? editions[0]?.sourceId ?? null;
+  const seen = new Set();
+  const out = [];
+  for (const url of urls) {
+    if (typeof url !== 'string' || !url || seen.has(url)) continue;
+    seen.add(url);
+    out.push({ url, sourceId: sourceOf(url) });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+// ── حدثٌ مستعاد من الخادم: بلا غلاف ولا رابط نسخة ──
+// نسخة «آخر التحديثات» الاحتياطية على الخادم تحفظ الهوية والوقت ومعرّف المصدر فقط (الخادم يرفض أي رابط:
+// `urls_not_allowed`)، فالحدث المستعاد أو المزامَن من جهاز آخر لا يحمل غلافًا ولا `manga.url`. هنا يُستعاد
+// لعمله غلافه ونسخته من مصادر حدثه بعنوانه، ثم يُحفظ على الجهاز (النسخة في الأعمال المحفوظة، والغلاف هنا)،
+// فلا يتكرر البحث بعد إغلاق التطبيق، ولا بين البطاقات وصفحة العمل.
+const BACKFILL_KEY = 'vantara.covers.backfill.v1';
+const BACKFILL_SOURCES = 3; // مصادر الحدث المجرَّبة على الأكثر لعمل واحد
+const BACKFILL_SEARCH_MS = 6000;
+const BACKFILL_BUDGET_MS = 14_000;
+const BACKFILL_NO_MATCH_MS = 24 * 3_600_000; // المصادر أجابت ولا عنوان مطابق: لا إعادة قبل يوم
+const BACKFILL_UNREACHED_MS = 30 * 60_000; // لم يُجب أحد (شبكة أو مهلة): محاولة بعد نصف ساعة
+const BACKFILL_MAX = 800;
+let attempts = (() => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BACKFILL_KEY) ?? '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+})();
+function noteAttempt(work, retryAfterMs) {
+  if (retryAfterMs == null) delete attempts[work];
+  else attempts[work] = Date.now() + retryAfterMs;
+  const keys = Object.keys(attempts);
+  if (keys.length > BACKFILL_MAX) for (const k of keys.slice(0, keys.length - BACKFILL_MAX)) delete attempts[k];
+  try {
+    localStorage.setItem(BACKFILL_KEY, JSON.stringify(attempts));
+  } catch {
+    // تسريع لا حقيقة
+  }
+}
+const backfilling = new Map();
+const backfillQueue = queue(3);
+
+async function installedAmong(ids) {
+  try {
+    const list = typeof engine.sources === 'function' ? await engine.sources() : null;
+    const have = new Set((Array.isArray(list) ? list : []).map((x) => x?.id));
+    // قائمة فارغة لا تُصدَّق (لم تكتمل بعد): تُجرَّب كلها
+    return have.size ? ids.filter((id) => have.has(id)) : ids;
+  } catch {
+    return ids;
+  }
+}
+
+/**
+ * نسخة العمل (`{ sourceId, label, manga }`) من أول مصدر لحدثه يجيب بعنوان مطابق، أو null. طلب واحد لكل عمل،
+ * ثلاثة مصادر على الأكثر بالتتابع، وميزانية زمنية واحدة. الفشل محفوظ على الجهاز بوقت إعادة المحاولة.
+ */
+export function backfillEdition({ work, title, sources }) {
+  if (typeof work !== 'string' || !work || typeof title !== 'string' || !title.trim() || !Array.isArray(sources)) return Promise.resolve(null);
+  const ids = [...new Set(sources.filter((id) => typeof id === 'string' && id))];
+  if (!ids.length || !engine.isAvailable()) return Promise.resolve(null);
+  if (backfilling.has(work)) return backfilling.get(work);
+  if (Date.now() < (attempts[work] ?? 0)) return Promise.resolve(null);
+  const wanted = normalizeTitle(title);
+  const promise = backfillQueue(async () => {
+    const started = Date.now();
+    let answered = false;
+    for (const sourceId of (await installedAmong(ids)).slice(0, BACKFILL_SOURCES)) {
+      const left = BACKFILL_BUDGET_MS - (Date.now() - started);
+      if (left < 500) break;
+      let page = null;
+      try {
+        page = await Promise.race([
+          engine.search(sourceId, title, 1),
+          new Promise((resolve) => setTimeout(() => resolve(null), Math.min(BACKFILL_SEARCH_MS, left))),
+        ]);
+      } catch (error) {
+        reportSource({ section: 'manga', sourceId, stage: 'cover_backfill', outcome: outcomeOf(error), reason: String(error?.message ?? error ?? '').slice(0, 80), ms: Date.now() - started });
+        continue;
+      }
+      if (!Array.isArray(page?.mangas)) continue;
+      answered = true;
+      // عنوانٌ مطابق بعد التطبيع فقط: غلاف عملٍ آخر أسوأ من الحرف
+      const hit = page.mangas.find((m) => m?.url && normalizeTitle(m.title) === wanted);
+      if (hit) return { sourceId, label: sourceId, manga: { url: hit.url, title: hit.title ?? title, thumbnailUrl: hit.thumbnailUrl ?? null, memo: '' } };
+    }
+    noteAttempt(work, answered ? BACKFILL_NO_MATCH_MS : BACKFILL_UNREACHED_MS);
+    return null;
+  })
+    .catch(() => null)
+    .then((edition) => {
+      if (edition) {
+        noteAttempt(work, null);
+        if (edition.manga.thumbnailUrl) rememberCover(work, edition.manga.thumbnailUrl);
+      }
+      return edition;
+    })
+    .finally(() => backfilling.delete(work));
+  backfilling.set(work, promise);
+  return promise;
+}
+/** الاستعلام الجاري لهذا العمل إن وُجد، وإلا null. */
+export const pendingBackfill = (work) => backfilling.get(work) ?? null;

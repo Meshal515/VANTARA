@@ -69,3 +69,31 @@ describe('a cover that failed in the first batch gets one patient retry (owner: 
     vi.doUnmock('../lib/extension-engine.js');
   });
 });
+
+describe('backfillEdition: restored server events carry no cover and no edition URL (owner: Stable on a server shows letters, opening a work waits 7s)', () => {
+  it('finds the work by its exact title in the event source, remembers the cover once, and never takes a different work', async () => {
+    vi.resetModules();
+    const search = vi.fn(async (_sid, query) => ({
+      mangas: [
+        { url: 'https://s/other', title: 'The Crown Prince', thumbnailUrl: 'https://s/wrong.jpg' },
+        { url: 'https://s/crown', title: query, thumbnailUrl: 'https://s/crown.jpg' },
+      ],
+    }));
+    vi.doMock('../lib/extension-engine.js', () => ({ default: { isAvailable: () => true, search, cover: vi.fn() } }));
+    const { backfillEdition, knownCover, pendingBackfill } = await import('./covers.js');
+    const asked = { work: 'ext:crown', title: "The Crown Prince's Fiancée", sources: ['teamx'] };
+    const [a, b] = await Promise.all([backfillEdition(asked), backfillEdition(asked)]);
+    expect(a.manga).toMatchObject({ url: 'https://s/crown', thumbnailUrl: 'https://s/crown.jpg' });
+    expect(b).toEqual(a);
+    expect(search).toHaveBeenCalledTimes(1); // طلب واحد لعمل واحد
+    expect(knownCover('ext:crown')).toBe('https://s/crown.jpg');
+    expect(pendingBackfill('ext:crown')).toBeNull();
+    // لا عنوان مطابق: لا غلاف مأخوذ من عمل آخر، ولا إعادة سؤال خلال عشر دقائق
+    search.mockResolvedValue({ mangas: [{ url: 'https://s/x', title: 'Something Else', thumbnailUrl: 'https://s/x.jpg' }] });
+    expect(await backfillEdition({ work: 'ext:none', title: 'Nothing Like It', sources: ['teamx'] })).toBeNull();
+    expect(knownCover('ext:none')).toBeNull();
+    await backfillEdition({ work: 'ext:none', title: 'Nothing Like It', sources: ['teamx'] });
+    expect(search).toHaveBeenCalledTimes(2);
+    vi.doUnmock('../lib/extension-engine.js');
+  });
+});

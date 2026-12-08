@@ -98,7 +98,7 @@ export function createArtStore({ storage = globalThis.localStorage ?? null, prob
       // origin (CV1): الرابط الأصلي حين يكون url ملفًا محليًا محفوظًا (غلاف المحرّك). القرار يُحفظ بالأصل، والملف كاش
       // فقط (covers.js): كان المسار المحلي هو القرار، فإذا قلّمه المحرّك (MAX_COVERS) ضاع الغلاف وحُسم غيره
       const cands = sources.map((c) => (typeof c === 'string' || typeof c?.then === 'function' ? { url: c, sid: null, origin: null } : { url: c?.url, sid: c?.sid ?? null, origin: c?.origin ?? null }))
-        .filter((c) => c.url && (typeof c.url !== 'string' || (!seen.has(c.url) && seen.add(c.url)))).slice(0, 4);
+        .filter((c) => c.url && (typeof c.url !== 'string' || (!seen.has(c.url) && seen.add(c.url)))).slice(0, 8);
       const measured = [];
       let winner = null;
       const save = (decision) => {

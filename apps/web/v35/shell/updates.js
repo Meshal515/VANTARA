@@ -8,6 +8,8 @@ import { stripIn } from '../motion.js';
 import { canonicalRefOf } from '../../lib/manga-alias-store.js';
 import { mountTimeline } from '../updates-view.js';
 import { haptic } from '../dock.js';
+import { backfillEdition, pendingBackfill } from '../covers.js';
+import { mergeEditions } from '../work-ref.js';
 
 export function createUpdates(ctx) {
   const { GENRES, el, emptyState, genreAr, globalPopular, latestFirstPage, mountImage, openAnimeRef, openCategories, openCinemaRef, openWork, orderedSafeMangaSources, renderGrid, showAddMangaSource, showPage, skeletonCards, titleOf, toast, uniqueById, workFromRef, workOfEvent, writeJson } = ctx;
@@ -72,7 +74,10 @@ export function createUpdates(ctx) {
       el,
       include,
       canonical: section === 'manga' ? canonicalEventWorks : null,
-      mountCover: (art, g) => void mountImage(art, g.section === 'manga' ? workOfEvent(g) : workFromRef(g.work, g.title, g.cover)),
+      mountCover: (art, g) => {
+        void mountImage(art, g.section === 'manga' ? workOfEvent(g) : workFromRef(g.work, g.title, g.cover));
+        if (g.section === 'manga') void restoreEventWork(g).then((found) => { if (found && art.isConnected) void mountImage(art, workOfEvent(g)); });
+      },
       visible,
       haptic,
       onRefresh: ctx.latestRunnerRef ? refreshSection : null,
@@ -129,11 +134,40 @@ export function createUpdates(ctx) {
   }
 
   // ‹2› stateful statements in between stay in shell.js
-  function openUpdate(g) {
+  /**
+   * حدث مستعاد من نسخة الخادم الاحتياطية يصل بلا غلاف ولا رابط نسخة (الخادم يرفض الروابط). عمله غير المعروف
+   * (لا غلاف ولا نسخة محفوظة ولا في `works`) يُسأل عنه مصدرٌ من مصادر الحدث بعنوانه (covers.backfillEdition:
+   * حتى ثلاثة مصادر، بميزانية واحدة)، فتُحفظ النسخة في الأعمال المحفوظة على الجهاز والغلاف في فهرس الأغلفة:
+   * كل بطاقة ترسمه وصفحة العمل تفتح بنسخته بلا بحث، وبعد إغلاق التطبيق. لا كتابة للخادم هنا.
+   * يرجع true إن وُجد جديد.
+   */
+  async function restoreEventWork(g) {
+    const ref = String(g.work ?? '');
+    const sources = (g.sources ?? []).map((s) => s?.s).filter(Boolean);
+    if (!ref || !sources.length) return false;
+    const known = workOfEvent(g);
+    if (known._work?.editions?.length && (g.cover || known.coverImage?.large)) return false;
+    const edition = await backfillEdition({ work: ref, title: g.title, sources });
+    if (!edition) return false;
+    const saved = ctx.savedWorks.get(ref);
+    ctx.savedWorks.put(ref, {
+      key: saved?.key ?? ref.replace(/^ext:/, ''),
+      title: saved?.title ?? g.title,
+      thumbnailUrl: saved?.thumbnailUrl ?? edition.manga.thumbnailUrl,
+      editions: mergeEditions(saved?.editions, [edition]),
+    });
+    return true;
+  }
+
+  async function openUpdate(g) {
     if (g.section === 'anime') return openAnimeRef(g.work, { title: g.title, cover: g.cover });
     if (g.section === 'cinema') return openCinemaRef(g.kind === 'movie' ? g.work : `${g.work}:${g.season ?? 1}`, { title: g.title, cover: g.cover });
     // Keep the familiar work screen; a cached row must never auto-open before
     // its current provider has responded. The target only forces fresh discovery.
+    // بيانات العمل متوفرة (نسخة محفوظة أو من الخادم): يُفتح فورًا بلا أي انتظار. وحدث مستعاد لم يُعرف رابطه
+    // وله استعلام جارٍ من رسم بطاقته: يُنتظر حتى ثانية وربع فقط بدل بحثٍ ثانٍ داخل صفحة العمل (التي تبحث 7 ث).
+    const waiting = workOfEvent(g)._work?.editions?.length ? null : pendingBackfill(String(g.work ?? ''));
+    if (waiting) await Promise.race([waiting, new Promise((r) => setTimeout(r, 1250))]);
     void openWork(workOfEvent(g),{expectedChapter:Number.isFinite(g.high)?g.high:null,readLanguage:'ar'});
   }
 

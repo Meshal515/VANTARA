@@ -3,7 +3,7 @@
 import { glyph } from '../icons.js';
 import { available, describe } from '../works.js';
 import { normalizeTitle } from '../../lib/catalog.js';
-import { announceCover, cachedCover, coverCandidates, coverPreview, forgetCover, knownCover, nativeCover, rememberCover } from '../covers.js';
+import { announceCover, cachedCover, coverCandidates, coverPreview, coverSources, forgetCover, knownCover, nativeCover, rememberCover } from '../covers.js';
 import { fetchAnimeDetail } from '../../lib/anime-meta.js';
 import { fetchMangaDexIdentity, fetchMangaMatches } from '../../lib/manga-meta.js';
 import { artRatio, isLocalArt } from '../../lib/art.js';
@@ -94,11 +94,9 @@ export function createCards(ctx) {
   /** مرشحو غلاف عمل: غلاف الخادم الثابت، ثم غلاف البطاقة، ثم أغلفة نسخه من المصادر (لا البنر). */
   function artSources(work) {
     const id = String(work?.id ?? '');
-    const canonical = id ? sync.rows('works', (x) => x.series_ref === id)[0]?.cover_url ?? null : null;
-    const editions = work?._work?.editions ?? [];
-    const urls = [canonical, knownCover(id), work?.coverImage?.extraLarge, work?.coverImage?.large, work?._work?.thumbnailUrl, ...editions.map((e) => e.manga?.thumbnailUrl)];
-    const sourceOf = (url) => editions.find((e) => e.manga?.thumbnailUrl === url)?.sourceId ?? editions[0]?.sourceId ?? null;
-    return [...new Set(urls.filter((u) => typeof u === 'string' && u))].map((url) => ({ url, sourceId: sourceOf(url) }));
+    const row = id ? sync.rows('works', (x) => x.series_ref === id)[0] ?? null : null;
+    // غلاف الخادم يُطلب بمصدره المسجّل في صفّ `works` (لا بأول نسخة محلية: قد تكون مصدرًا آخر فيُرفض الطلب)
+    return coverSources(work, { canonical: row?.cover_url ?? null, canonicalSource: row?.source_id ?? null, known: knownCover(id) });
   }
 
   /**
@@ -122,12 +120,17 @@ export function createCards(ctx) {
             const more = await Promise.race([kitsuArt(a.id), new Promise((r) => setTimeout(() => r(null), 1200))]);
             return more ? { ...a, more: [{ cover: more.cover?.url ?? null, banner: more.banner?.url ?? null }] } : a;
           }) : null;
-          const sources = artSources(work).slice(0, 2).map((c) => ({
-            url: nativeCover(c.url, c.sourceId, { timeoutMs: 3500 }).then((local) => local || c.url),
-            // القرار بالرابط الأصلي، والملف المحلي كاش يُقرأ بـcachedCover (CV1)
-            origin: c.url,
-            sid: c.sourceId,
-          }));
+          // لكل غلاف مرشّحان يتسابقان: الرابط الأصلي، وجلب المحرّك بترويسات مصدره. كان الجلب الذي تأخر عن 3.5 ث
+          // يُستبدل بالرابط الخام (يرفضه المصدر) فيضيع نجاحه المتأخر؛ الآن ينتظره القرار حتى ميزانيته.
+          const sources = artSources(work).flatMap((c) => [
+            ...(c.sourceId ? [{
+              url: nativeCover(c.url, c.sourceId, { timeoutMs: 10_000 }),
+              // القرار بالرابط الأصلي، والملف المحلي كاش يُقرأ بـcachedCover (CV1)
+              origin: c.url,
+              sid: c.sourceId,
+            }] : []),
+            { url: c.url, origin: null, sid: c.sourceId },
+          ]);
           const wideHint = work?.wideBanner || (work?.bannerImage && work.bannerImage !== work.coverImage?.large ? work.bannerImage : null);
           resolve(await ctx.art.decide(id, { official, sources, wideHint }));
         } catch { resolve(null); } finally {
