@@ -37,7 +37,7 @@ import { endWorkSession, translationOn } from './reader-translate.js';
 import engine from '../lib/extension-engine.js';
 import { chapterKeyOf, clearChapterMarks, isChapterRead, mainChapters, markChapters, startChapter } from './reading.js';
 import { countMainChapters } from '../lib/catalog.js';
-import { announceCover, coverCandidates, onCoverKnown } from './covers.js';
+import { announceCover, coverCandidates, knownCover, onCoverKnown, rememberCover } from './covers.js';
 import { setTranslationLocked, translationLocked } from '../lib/translate-settings.js';
 import { benchmarkEngines, benchmarkPage, diagnoseCleaning, jobFinished, jobProgress, jobStop } from '../lib/translation-native.js';
 import { clearPerf, engineLines, formatReport, readPerf, summarize, totalOf } from '../lib/translate-perf.js';
