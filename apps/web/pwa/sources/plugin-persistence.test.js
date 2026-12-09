@@ -280,7 +280,7 @@ describe('multiple removed or renamed sources in a single boot (Windows field re
     const r = make();
     await r.init([]);
     expect(r.list().map(d => d.id).sort()).toEqual(['src.manga', 'user.site.test']);
-    expect(r.def('src.manga').inRepository).toBe(false);
+    expect(r.list().find(d => d.id === 'src.manga').inRepository).toBe(false);
     expect(r.userSites().map(s => s.id)).toEqual(['user.site.test']);
     const again = make();
     await again.init([]);
