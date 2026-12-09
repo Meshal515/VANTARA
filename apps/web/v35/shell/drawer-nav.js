@@ -259,8 +259,11 @@ export function createDrawerNav(ctx) {
     ctx.q('utilityTitle').textContent = 'الإضافات';
     showPage('utility');
     ctx.q('utilityBody').replaceChildren(el('p', 'work-meta', 'جارٍ قراءة الإضافات…'));
+    let addonLoadPhase = 'runtime';
     try {
-      const addons = await getAddonRuntime(); await addons.ready; await addons.registry.setProfile(profile);
+      const addons = await getAddonRuntime();
+      addonLoadPhase = 'ready'; await addons.ready;
+      addonLoadPhase = 'profile'; await addons.registry.setProfile(profile);
       if(run!==ctx.addonViewGeneration || ctx.currentPage()!=='utility')return;
       // معاينة كل مصدر: آخر أعماله من لقطة «آخر التحديثات» المشتركة (بلا طلب جديد على المصدر)
       const shots = legacyUpdatesAllowed('manga') ? sync.latestSnapshots().then((d) => new Map((d?.sources ?? []).map((r) => [r.sourceId, r.value]))).catch(() => new Map()) : Promise.resolve(new Map());
@@ -281,12 +284,16 @@ export function createDrawerNav(ctx) {
         return out;
       };
       // UX06: كل انتظار قبل الرسم يعقبه فحص الجيل والصفحة والحساب، فلا تحل واجهة متأخرة مكان وجهة أحدث
+      addonLoadPhase = 'repositories';
       const cloudstreamRepos = await addons.cloudstreamRepositories?.();
       if(run!==ctx.addonViewGeneration || ctx.currentPage()!=='utility' || (sync.user?.userId??'local')!==profile)return;
+      addonLoadPhase = 'render';
       ctx.addonHubView = renderAddonsHub({ profile, initialState: ctx.addonHubState?.context===ctx.addonHubContext ? ctx.addonHubState.value : {}, registry: addons.registry, verification: ctx.sourceVerification, repositories: engine.repositories?.() ?? null, /* صفر مصادر مدمجة (قرار المالك 27 نوفمبر): لا «مصادر جاهزة» في أي منصة؛ التثبيت من المستودع في أندرويد وويندوز، والمتصفح للتتبع فقط */ readySources: null, animeRepositories: animeRepositories(), cloudstreamRepositories: cloudstreamRepos, sites: engine.sites?.() ?? null, onSourcesChanged: async ({preserveAddonsView=false}={}) => { if((sync.user?.userId??'local')!==profile)return; /* SRC2: المصدر المثبت يدخل البحث وصفحة العمل ولو غادرت صفحة الإضافات قبل الإشعار؛ إعادة فتحها فقط إن بقيت فيها */ resetSources(); await withPhaseDeadline(Promise.resolve().then(()=>addons.reloadSources?.()),15_000,'ADDON_RELOAD_TIMEOUT').catch(()=>{}); void ctx.mangaSourcesCtrl?.syncSources?.(); if(run!==ctx.addonViewGeneration || ctx.currentPage()!=='utility')return; if(run===ctx.addonViewGeneration && ctx.currentPage()==='utility' && (sync.user?.userId??'local')===profile && !preserveAddonsView)void openAddons(); }, filter: ['manga', 'anime', 'cinema'].includes(ctx.root.dataset.section) ? ctx.root.dataset.section : 'all', pulse: addons.pulse, latestOf, mountCover: (box, work) => mountImage(box, work), onProbe: (addon, options) => addons.diagnose(addon.key, options), onOpenSource: openAddonSource, onOpenNativeSource: openNativeAddonSource, onBack: goBack, onCheck: (addon, options) => diagnoseManagedAddon(addon, {runtime:addons,...options}), playbackHealth: (section) => sync.translation('/v1/diag/sources?days=7').then((r) => (r.status === 200 ? playbackHealth(r.body?.rows ?? [], { section }) : null)) });
       ctx.q('utilityBody').replaceChildren(ctx.addonHubView);
-    } catch {
+    } catch (error) {
       if(run!==ctx.addonViewGeneration || ctx.currentPage()!=='utility')return;
+      // لا تطبع رسالة الاستثناء أو روابط الإضافات (قد تحوي أسرارًا).
+      console.warn('[VANTARA addons] load failed', addonLoadPhase, ['TypeError', 'ReferenceError', 'SyntaxError', 'AbortError', 'TimeoutError', 'Error'].includes(error?.name) ? error.name : 'UnknownError');
       // UX10: الفشل له زر إعادة محاولة، لا نص وحده
       const box=el('div','addons-load-failed');
       const retry=el('button','v7-simple-btn','إعادة المحاولة');
