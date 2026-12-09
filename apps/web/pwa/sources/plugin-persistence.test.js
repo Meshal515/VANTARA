@@ -270,3 +270,37 @@ describe('invisible separation: the real bundled manga sources keep the same ids
     expect(offline.aliases()).toEqual({});
   });
 });
+
+describe('multiple removed or renamed sources in a single boot (Windows field regression)', () => {
+  it('retires multiple old video definitions and preserves manga and user sites', async () => {
+    const { make } = setup();
+    const first = make();
+    await first.init([def('src.videoa', 1, { content: 'anime' }), def('src.videob', 1, { content: 'cinema' }), def('src.manga')]);
+    await first.addUser(def('user.site.test'));
+    const r = make();
+    await r.init([]);
+    expect(r.list().map(d => d.id).sort()).toEqual(['src.manga', 'user.site.test']);
+    expect(r.list().find(d => d.id === 'src.manga').inRepository).toBe(false);
+    expect(r.userSites().map(s => s.id)).toEqual(['user.site.test']);
+    const again = make();
+    await again.init([]);
+    expect(again.list().map(d => d.id).sort()).toEqual(['src.manga', 'user.site.test']);
+  });
+  it('migrates two unique identities in one startup without dereferencing deleted state', async () => {
+    const { make } = setup();
+    await make().init([def('src.olda', 1, { label: 'A' }), def('src.oldb', 1, { label: 'B' })]);
+    const r = make();
+    await r.init([def('src.newa', 1, { label: 'A' }), def('src.newb', 1, { label: 'B' })]);
+    expect(r.aliases()).toEqual({ 'src.olda': 'src.newa', 'src.oldb': 'src.newb' });
+    expect(r.def('src.olda').id).toBe('src.newa');
+    expect(r.def('src.oldb').id).toBe('src.newb');
+  });
+  it('does not make an ambiguous migration unique by deleting an earlier rival', async () => {
+    const { make } = setup();
+    await make().init([def('src.olda', 1, { content: 'anime', label: 'Same' }), def('src.oldb', 1, { content: 'anime', label: 'Same' })]);
+    const r = make();
+    await r.init([def('src.newa', 1, { content: 'anime', label: 'Same' })]);
+    expect(r.aliases()).toEqual({});
+    expect(r.list().map(d => d.id)).toEqual(['src.newa']);
+  });
+});
