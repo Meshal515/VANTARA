@@ -181,7 +181,13 @@ class Glyph(private val kind: Kind, private var color: Int = Color.WHITE, privat
                 canvas.drawPath(arrow, stroke)
                 canvas.drawPath(arrow, fill)
                 text.textSize = 6.6f
-                canvas.drawText("10", if (fwd) SeekArrows.FORWARD_RING_X else SeekArrows.REWIND_RING_X, 15.4f, text)
+                val x = if (fwd) SeekArrows.FORWARD_RING_X else SeekArrows.REWIND_RING_X
+                // الرقم بالحد نفسه: أبيض على مشهد أصفر أو أبيض لا يُقرأ
+                val ink = text.color
+                text.style = Paint.Style.STROKE; text.strokeWidth = 1.6f; text.color = 0x8C000000.toInt()
+                canvas.drawText("10", x, 15.4f, text)
+                text.style = Paint.Style.FILL; text.color = ink
+                canvas.drawText("10", x, 15.4f, text)
             }
             Kind.CAMERA -> {
                 canvas.drawRoundRect(RectF(2.5f, 6.5f, 15.5f, 17.5f), 2.5f, 2.5f, stroke)

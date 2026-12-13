@@ -10,6 +10,10 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vantara.anime.AnimeEngine
+import com.vantara.anime.adapters.SourceAnime
+import com.vantara.anime.stream.Preferences
+import com.vantara.anime.stream.PreparedEpisode
+import com.vantara.anime.stream.Variant
 import com.vantara.anime.stream.Candidate
 import com.vantara.anime.stream.PlaybackSession
 import com.vantara.plugins.ensureEngineInjekt
@@ -48,9 +52,22 @@ class PlayerScreensDeviceTest {
         sessions["shots"] = PlaybackSession(listOf(candidate("c1", "WitAnime", "Mp4upload", 1080), candidate("c2", "OkAnime", "Streamtape", 720)), engine.health)
 
         val launch = PlayerActivity.Launch(session = "shots", title = "Frieren: Beyond Journey's End", episode = 3f, total = 28, candidate = "c1")
+        // شريط النظام «Viewing full screen» يغطي أعلى اللقطة
+        instrumentation.uiAutomation.executeShellCommand("settings put secure immersive_mode_confirmations confirmed").close()
         instrumentation.startActivitySync(PlayerActivity.intent(context, launch).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val activity = waitFor { resumed() as? PlayerActivity }
         Thread.sleep(4000) // أول إطار
+
+        // الجلسة المحقونة بلا تجهيز ولا نسخ: ورقتا السيرفرات والحلقات تحتاجانهما
+        val prepared = PreparedEpisode("shots", emptyList(), 3f, Preferences(1080, Variant.SUB), PlaybackSession(emptyList(), engine.health), engine.health)
+        prepared.adopt("WitAnime", listOf(candidate("c1", "WitAnime", "Mp4upload", 1080)))
+        prepared.adopt("OkAnime", listOf(candidate("c2", "OkAnime", "Streamtape", 720)))
+        fun field(name: String) = PlayerActivity::class.java.getDeclaredField(name).apply { isAccessible = true }
+        instrumentation.runOnMainSync {
+            field("prep").set(activity, prepared)
+            field("copies").set(activity, listOf(SourceAnime("WitAnime", "/shots", "Frieren")))
+        }
+        val sheet = field("sheet").get(activity) as VSheet
 
         fun call(name: String) = instrumentation.runOnMainSync {
             PlayerActivity::class.java.getDeclaredMethod(name).apply { isAccessible = true }.invoke(activity)
@@ -63,7 +80,14 @@ class PlayerScreensDeviceTest {
             val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
             File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
-        @Suppress("DEPRECATION") fun back() { instrumentation.runOnMainSync { activity.onBackPressed() }; Thread.sleep(500) }
+        // تغلق الورقة المفتوحة فقط: «رجوع» بلا ورقة يقفل المشغل ويُسقط ما بعده
+        fun back() {
+            instrumentation.runOnMainSync {
+                org.junit.Assert.assertTrue("الورقة لم تفتح", sheet.isOpen)
+                sheet.close()
+            }
+            Thread.sleep(500)
+        }
 
         instrumentation.runOnMainSync {
             val player = PlayerActivity::class.java.getDeclaredField("player").apply { isAccessible = true }.get(activity) as androidx.media3.exoplayer.ExoPlayer
