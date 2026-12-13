@@ -3263,12 +3263,19 @@ export function mountV35(deps, { page = 'home' } = {}) {
       body.append(el('p', 'settings-empty', 'الإشعارات تُضبط في تطبيق أندرويد وويندوز.'));
       return;
     }
-    // التحميلات والتخزين: مدخلان للأدوات الموجودة نفسها (downloads.js وstorage-view.js)، لا منطق جديد
+    // التحميلات والتخزين: في تطبيق أندرويد الصفحة المعتمدة كاملة (storage-view.js)، وغيره مدخل التحميلات
     if (on('storage')) {
+      if (storagePlugin()) {
+        void downloadsUI.mountStorage(body, {
+          videoDownloads: () => downloadsUI.open(),
+          translationModels: () => openSettingsPane('playback'),
+          extensions: () => openSettingsPane('addons'),
+        });
+        return;
+      }
       group('على جهازك', [
         row('downloads', 'التحميلات', 'الحلقات والأفلام والفصول المحمّلة', { run: () => downloadsUI.open() }),
-        storagePlugin() ? row('chart', 'إدارة المساحة', 'كم يأخذ VANTARA وما يُحذف منه بأمان', { run: () => void downloadsUI.openStorage() }) : null,
-      ], { note: storagePlugin() ? null : 'تفاصيل المساحة وحذف المؤقت في تطبيق أندرويد.' });
+      ], { note: 'تفاصيل المساحة وحذف المؤقت في تطبيق أندرويد.' });
       return;
     }
 

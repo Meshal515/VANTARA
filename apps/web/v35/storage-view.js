@@ -24,6 +24,24 @@ export function selectedBytes(kinds, ids) {
   return (kinds ?? []).filter((k) => ids.has(k.id) && k.deletable).reduce((n, k) => n + (Number(k.bytes) || 0), 0);
 }
 
+/** أقسام شريط المساحة في صفحة الإعدادات. المانجا المحمّلة داخل «بيانات التطبيق» عند المحرك، فتُطرح من «غيره». */
+export function breakdown({ kinds = [], appTotal = 0, manga = 0 } = {}) {
+  const of = (pick) => kinds.filter(pick).reduce((n, k) => n + (Number(k.bytes) || 0), 0);
+  const downloads = of((k) => k.id === 'videoDownloads') + (Number(manga) || 0);
+  const translation = of((k) => TRANSLATION.has(k.id));
+  const temp = of((k) => k.cache && k.deletable && !TRANSLATION.has(k.id));
+  const total = Math.max(Number(appTotal) || 0, downloads + translation + temp);
+  return { total, downloads, temp, translation, other: total - downloads - translation - temp };
+}
+
+/** المحدَّد مسبقًا في صفحة الإعدادات: الكاش، إلا صفحات الترجمة (إعادتها تحتاج ترجمة من جديد؛ كما في التصميم). */
+export function pageDefaults(kinds) {
+  return preselected((kinds ?? []).filter((k) => k.id !== 'translatedPages'));
+}
+
+const TRANSLATION = new Set(['translationModels', 'translatedPages']);
+const ICONS = { torrentStreams: 'play', playerCache: 'play', mangaPages: 'manga', webCache: 'palette', updates: 'refresh', translatedPages: 'manga', videoDownloads: 'downloads', covers: 'library', translationModels: 'manga', savedClips: 'bookmark', extensions: 'puzzle' };
+
 /**
  * @param {{ el: Function, openSheet: Function, closeSheet: Function, toast: Function,
  *   mangaBytes?: () => Promise<number>, openDownloads?: () => void }} deps
@@ -181,5 +199,134 @@ export function createStorageView(deps) {
     return row;
   }
 
-  return { open };
+  /**
+   * الصفحة داخل الإعدادات (التصميم المعتمد docs/brand/settings): المجموع بأقسامه، ثم المؤقت بدوائر اختيار، ثم
+   * المحفوظ. `manage`: ما يُفتح من صفوف المحفوظ. صفحات الترجمة لا تُحدَّد مسبقًا هنا (كما في التصميم).
+   */
+  async function mount(host, { manage = {} } = {}) {
+    const page = el('div', 'sp');
+    page.append(el('p', 'settings-note', 'يحسب المساحة…'));
+    host.append(page);
+    let data;
+    try {
+      data = await load();
+    } catch (e) {
+      page.replaceChildren(el('p', 'settings-note', `تعذّر قراءة المساحة: ${e?.message ?? e}`), keptList([], manage));
+      return;
+    }
+    if (!page.isConnected) return; // غادر الصفحة قبل أن يُحسب
+    const main = el('div', 'sp-main');
+    const side = el('div', 'sp-side');
+    main.append(totalCard(data), ...temporary(data, () => { page.remove(); void mount(host, { manage }); }));
+    side.append(heading('محفوظ لك'), keptList(data.kinds, manage, data.manga));
+    const grid = el('div', 'sp-grid');
+    grid.append(main, side);
+    page.replaceChildren(grid);
+  }
+
+  const heading = (text) => {
+    const head = el('div', 'settings-group-label settings-sublabel');
+    head.append(el('span', 'settings-title', text));
+    return head;
+  };
+
+  function totalCard(data) {
+    const b = breakdown(data);
+    const card = el('div', 'sp-total');
+    const big = ltr(formatBytes(b.total), 'sp-big');
+    const bar = el('div', 'sp-bar');
+    const legend = el('div', 'sp-legend');
+    bar.setAttribute('aria-hidden', 'true');
+    for (const [cls, label, bytes] of [['is-downloads', 'التحميلات', b.downloads], ['is-temp', 'مؤقت يُحذف', b.temp], ['is-translation', 'الترجمة', b.translation], ['is-other', 'غيره', b.other]]) {
+      const seg = el('i', cls);
+      seg.style.flexGrow = String(bytes);
+      if (bytes > 0) bar.append(seg);
+      const item = el('p', `sp-legend-item ${cls}`);
+      item.append(el('i'), el('span', null, label), ltr(formatBytes(bytes), 'sp-legend-size'));
+      legend.append(item);
+    }
+    card.append(big, el('small', null, 'يأخذها VANTARA من جوالك'), bar, legend);
+    return card;
+  }
+
+  function temporary(data, reload) {
+    const kinds = data.kinds.filter((k) => k.cache && k.deletable);
+    const ids = pageDefaults(kinds);
+    const list = el('div', 'settings-list');
+    const go = el('button', 'sp-cta');
+    go.type = 'button';
+    let armed = false;
+    const paint = () => {
+      armed = false;
+      const bytes = selectedBytes(kinds, ids);
+      go.disabled = !ids.size;
+      go.replaceChildren(el('span', null, 'احذف المحدد'));
+      if (bytes > 0) go.append(el('span', null, ' · '), ltr(formatBytes(bytes)));
+    };
+    for (const k of kinds) {
+      const row = el('label', `setting sp-row${k.busy ? ' is-busy' : ''}`);
+      row.dataset.kind = k.id;
+      row.innerHTML = glyph(ICONS[k.id] ?? 'info');
+      const text = el('div');
+      text.append(el('strong', null, k.label), el('small', null, k.busy ? 'المشغّل مفتوح الآن؛ أغلقه ثم احذف.' : k.effect));
+      const box = el('input', 'sp-check');
+      box.type = 'checkbox';
+      box.checked = ids.has(k.id);
+      box.disabled = Boolean(k.busy) || !(k.bytes > 0);
+      box.onchange = () => {
+        if (box.checked) ids.add(k.id); else ids.delete(k.id);
+        paint();
+      };
+      row.append(text, ltr(formatBytes(k.bytes) ?? '0 B', 'value'), box);
+      list.append(row);
+    }
+    go.onclick = async () => {
+      // ضغطتان كما في الورقة: الأولى تسأل في الزر نفسه، والثانية تحذف
+      if (!armed) {
+        armed = true;
+        go.replaceChildren(el('span', null, `اضغط مرة ثانية لتأكيد حذف ${ids.size === 1 ? 'فئة واحدة' : `${ids.size} فئات`}`));
+        return;
+      }
+      go.disabled = true;
+      try {
+        const r = await storagePlugin()?.clear({ ids: [...ids] });
+        const freed = formatBytes(r?.freed ?? 0);
+        const skipped = (r?.skipped ?? []).map((s) => s.reason).filter(Boolean);
+        toast(skipped.length ? `${freed ? `تحرر ${freed}. ` : ''}${skipped[0]}` : freed ? `تحرر ${freed}` : 'حُذف');
+        reload();
+      } catch (e) {
+        paint();
+        toast(`تعذّر الحذف: ${e?.message ?? e}`);
+      }
+    };
+    paint();
+    return [heading('مؤقت: يُحذف بأمان'), list, go];
+  }
+
+  function keptList(kinds, manage, manga = 0) {
+    const list = el('div', 'settings-list sp-kept');
+    const add = (id, title, sub, bytes, run) => {
+      const row = el(run ? 'button' : 'div', 'setting');
+      row.dataset.kind = id;
+      if (run) { row.type = 'button'; row.onclick = run; }
+      row.innerHTML = glyph(ICONS[id] ?? 'downloads');
+      const text = el('div');
+      text.append(el('strong', null, title), el('small', null, sub));
+      row.append(text);
+      if (bytes != null) row.append(ltr(formatBytes(bytes) ?? '0 B', 'value'));
+      if (run) row.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
+      list.append(row);
+    };
+    const size = (id) => kinds.find((k) => k.id === id)?.bytes ?? (kinds.length ? 0 : null);
+    add('videoDownloads', 'الحلقات والأفلام المحمّلة', 'تُدار من «التحميلات»', size('videoDownloads'), manage.videoDownloads);
+    if (manga > 0) add('mangaDownloads', 'فصول المانجا المحمّلة', 'تُدار من «التحميلات»', manga, manage.videoDownloads);
+    if (!kinds.length) return list;
+    add('covers', 'أغلفة المكتبة المحفوظة', 'تُعرض بها مكتبتك بلا إنترنت', size('covers'));
+    add('translationModels', 'نماذج الترجمة المحلية', 'تُدار من «التشغيل والقراءة»', size('translationModels'), manage.translationModels);
+    add('savedClips', 'المقاطع المحفوظة', 'مقاطع حفظتها من المشغّل', size('savedClips'));
+    add('extensions', 'الإضافات والمصادر', 'تُدار من «الإضافات»', size('extensions'), manage.extensions);
+    return list;
+  }
+
+  return { open, mount };
 }

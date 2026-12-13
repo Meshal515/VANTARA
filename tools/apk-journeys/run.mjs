@@ -154,6 +154,44 @@ await journey('القارئ في WebView الحقيقي (13 ديسمبر): تم�
   return out;
 });
 
+await journey('صفحة المساحة (13 ديسمبر): تقرأ المحرك الأصلي الحقيقي، ومجموعها وصفوفها ظاهرة، وصفحات الترجمة غير محددة، والضغطة الأولى لا تحذف', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(async ({ visibleSrc }) => {
+    const visible = eval(visibleSrc);
+    const { createStorageView, storagePlugin } = await import('/v35/storage-view.js');
+    const report = await storagePlugin().report();
+    const gates = [...document.querySelectorAll('.vwel')];
+    gates.forEach((n) => { n.style.display = 'none'; });
+    const host = document.createElement('div');
+    host.className = 'v35';
+    host.style.cssText = 'position:fixed;inset:0;z-index:850;overflow:auto;background:#000';
+    document.body.append(host);
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const view = createStorageView({ el, openSheet: () => {}, closeSheet: () => {}, toast: () => {} });
+    await view.mount(host);
+    const total = host.querySelector('.sp-total');
+    const rows = [...host.querySelectorAll('.sp-row')];
+    const cta = host.querySelector('.sp-cta');
+    const before = cta?.textContent;
+    if (cta && !cta.disabled) cta.click();
+    const result = {
+      totalShown: visible(total),
+      big: host.querySelector('.sp-big')?.textContent,
+      expected: (report.kinds ?? []).filter((k) => k.cache && k.deletable).map((k) => k.id),
+      rows: rows.map((r) => r.dataset.kind),
+      translatedChecked: host.querySelector('[data-kind="translatedPages"] .sp-check')?.checked ?? false,
+      armed: Boolean(cta && !cta.disabled && cta.textContent !== before),
+      disabled: cta?.disabled ?? null,
+    };
+    host.remove();
+    gates.forEach((n) => { n.style.display = ''; });
+    return result;
+  }, { visibleSrc: VISIBLE_FN });
+  if (!out.totalShown || !out.big || out.translatedChecked || JSON.stringify(out.rows) !== JSON.stringify(out.expected) || !(out.armed || out.disabled)) throw new Error('صفحة المساحة: ' + JSON.stringify(out));
+  return out;
+});
+
 await journey('إيقاع الطلبات (13 ديسمبر): الحزمة تحمل الملف الجديد، وسؤال عدة شاشات عن الحضور طلب واحد، والنبض يبطؤ بلا لمس', async () => {
   const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });

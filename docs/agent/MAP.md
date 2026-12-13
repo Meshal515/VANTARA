@@ -82,6 +82,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `ClipExporter.kt` ~200L — exports: ClipExporter
 - `ClipMath.kt` ~90L — exports: ClipRange, ClipMath
 - `ClipTimeline.kt` ~100L — exports: ClipTimeline
+- `EpisodeRanges.kt` ~20L — exports: EpisodeRanges
 - `Events.kt` ~70L — exports: PlaybackEvents, Outbox
 - `ExternalAudioFallbackPolicy.kt` ~30L — exports: ExternalAudioFallbackReason, ExternalAudioFallbackPolicy
 - `ExternalAudioPlan.kt` ~40L — exports: ExternalAudioKind, ExternalAudioRejection, ExternalAudioTrack, RejectedExternalAudio, ExternalAudioPlan
@@ -673,7 +674,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `downloads.js` ~1.1kL — «التحميلات»: مكتبة ما احتفظت به على جهازك، وطابور ما يُنزَّل الآن. — exports: createDownloadsUI — tests: downloads.test.js
 - `emoji.js` ~20L — كل الرموز لزرّ «+» في شريط التفاعل، مرتّبةً في أقسام. — exports: EMOJI_GROUPS
 - `episode-marks.js` ~200L — تعليم الحلقات كمشاهَدة — منطق واحد للأنمي والسينما، بلا شكل بيانات جديد. — exports: cinemaEpisodeKey, cinemaLocalKey, MARK_MODES, selectEpisodes, applyLocalMarks, changedKeys, syncOps, seenFrom +1 — tests: episode-marks.test.js
-- `experience.css` ~800L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ───── — tests: zero-lag-20261207.test.js
+- `experience.css` ~850L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ───── — tests: zero-lag-20261207.test.js
 - `experience.js` ~90L — نظام إعدادات التجربة المركزي: تطبيق واحد بطبقات منفصلة، لا ثلاث نسخ منه. — exports: SECTION_ORDER, MODES, defaultStructure, normalizeStructure, modeOf, readStructure, writeStructure, setUnifyContent +1 — tests: experience.test.js, library-model.test.js, settings-center.test.js, storage-quota.test.js
 - `feed-snapshot.js` ~30L — A feed keeps its entry snapshot; background data waits for user refresh. — exports: createFeedSnapshot, acceptSearchResults — tests: feed-snapshot.test.js
 - `frame-viewer.js` ~150L — عارض الفريم — الصفحات التي أرسلها صديقك وحدها، بترتيبه. — exports: openFrameViewer
@@ -733,7 +734,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `source-identity.js` ~200L — هوية العمل الرسمية لبطاقة من داخل مصدر (طلب المالك 13 نوفمبر 2026): — exports: identityKind, resolveSourceIdentity, knownSourceIdentity, withOfficialIdentity — tests: source-identity.test.js
 - `source-latest.js` ~60L — exports: createSourceLatest — tests: source-latest.test.js, work-identity-pipeline.test.js
 - `source-mode.js` ~700L — exports: SECTION_BRAND, dominantKind, declaredKind, sourceLogo, renderSourceMode — tests: native-catalog.test.js, source-mode.test.js
-- `storage-view.js` ~200L — إدارة المساحة: كم يأخذ VANTARA من الجوال، مقسومًا بفئات بأسمائها وأحجامها وما يحدث لو حُذفت كل واحدة. — exports: storagePlugin, preselected, selectedBytes, createStorageView — tests: storage-view.test.js
+- `storage-view.js` ~350L — إدارة المساحة: كم يأخذ VANTARA من الجوال، مقسومًا بفئات بأسمائها وأحجامها وما يحدث لو حُذفت كل واحدة. — exports: storagePlugin, preselected, selectedBytes, breakdown, pageDefaults, createStorageView — tests: storage-view.test.js
 - `tap-gesture.js` ~100L — لمسة القارئ: متى تكون «ضغطة» فعلًا، لا جزءًا من تمرير. — exports: TAP, createTapRecognizer, createScrollIntent — tests: tap-gesture.test.js
 - `text-actions.js` ~10L — النصوص العادية تُنسخ من قائمة VANTARA؛ حقول التحرير تحتفظ بتحديد Android. — exports: copyableText, editableText — tests: text-actions.test.js
 - `together.css` ~300L — VANTARA Together — الدعوة، البطاقة، الأفاتارات في الشريط، لوحة الغرفة

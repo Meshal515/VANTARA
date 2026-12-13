@@ -810,3 +810,29 @@ html .v35 :is(.ins-tabs button.on, .mw-tabs button[aria-selected='true'], .ss-ta
   html .v35 :is(.ins-tabs button, .mw-tabs button, .ss-tab, .ud-seg button, .us-seg button, .uv-tabs button, .addon-catalog-tabs .addon-filter,
     .cn-kind, .an-day, .ah-day, .aw-episode-controls .an-season, .aw-episode-controls .aw-range, .v7-tab, .social-tab, .sx-tab) { transition: none; }
 }
+/* ───── التحميلات والتخزين (التصميم المعتمد): المجموع، ثم المؤقت بدوائر اختيار، ثم المحفوظ ───── */
+.v35 .sp { container-type: inline-size; }
+.v35 .sp-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; column-gap: 18px; }
+@container (min-width: 720px) { .v35 .sp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .v35 .sp-side > .settings-group-label:first-child { margin-top: 0; } }
+.v35 .sp-total { padding: 18px; border-radius: 20px; background: #0f0f0f; display: grid; gap: 2px; justify-items: start; }
+.v35 .sp-big { font-size: 34px; font-weight: 800; color: #f2f2f2; line-height: 1.15; }
+.v35 .sp-total small { color: #7a7a7a; font-size: 13px; }
+.v35 .sp-bar { display: flex; gap: 3px; height: 12px; margin: 14px 0 12px; justify-self: stretch; }
+.v35 .sp-bar i { display: block; flex-basis: 0; min-width: 6px; border-radius: 4px; }
+.v35 .sp-legend { justify-self: stretch; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+.v35 .sp-legend-item { margin: 0; display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; color: #9a9a9a; }
+.v35 .sp-legend-item i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.v35 .sp-legend-size { color: #f2f2f2; font-weight: 700; white-space: nowrap; }
+.v35 .sp .is-downloads:not(p), .v35 .sp p.is-downloads i { background: #f2f2f2; }
+.v35 .sp .is-temp:not(p), .v35 .sp p.is-temp i { background: #8a8a8a; }
+.v35 .sp .is-translation:not(p), .v35 .sp p.is-translation i { background: #5a5a5a; }
+.v35 .sp .is-other:not(p), .v35 .sp p.is-other i { background: #333; }
+.v35 :is(#settingsBody, #settingsPaneBody) .sp .setting .value { color: #8a8a8a; font-size: 13px; max-width: none; }
+.v35 .sp-row.is-busy { opacity: 0.55; }
+.v35 .sp-check { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border-radius: 50%; border: 2px solid #3a3a3a; display: grid; place-items: center; cursor: pointer; }
+.v35 .sp-check:checked { background: #f2f2f2; border-color: #f2f2f2; }
+.v35 .sp-check:checked::after { content: ''; width: 6px; height: 11px; margin-top: -2px; border: solid #0a0a0a; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.v35 .sp-check:disabled { opacity: 0.35; cursor: default; }
+.v35 .sp-cta { width: 100%; min-height: 52px; margin-top: 12px; border: 0; border-radius: 16px; background: #f2f2f2; color: #0a0a0a; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.v35 .sp-cta:disabled { background: #1a1a1a; color: #6f6f6f; cursor: default; }
+@media (min-width: 1024px) { .v35 .sp-cta { width: auto; min-width: 200px; padding-inline: 28px; } }

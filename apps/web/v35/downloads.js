@@ -1042,6 +1042,7 @@ export function createDownloadsUI(deps) {
     openDownloadSheet,
     openSettings,
     openStorage: () => storage.open(),
+    mountStorage: (host, manage) => storage.mount(host, { manage }),
     isActive: (id) => ACTIVE_STATES.has(ctx?.manager.get(id)?.state),
     /** كم عنصرًا من هذا العمل على الجهاز (0 قبل أن يُقرأ البيان). */
     count: (ref) => (ctx ? ctx.manager.list().filter((i) => i.work.ref === ref && i.state === STATES.ready).length : 0),
