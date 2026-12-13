@@ -131,11 +131,13 @@ await journey('القارئ في WebView الحقيقي (13 ديسمبر): تم�
     scroll.scrollTop += 900; scroll.dispatchEvent(new Event('scroll'));
     await tap();
     const back = reader.root.querySelector('[data-act="exit"]');
-    const reachable = shown() && visible(back);
+    const shownAgain = shown();
+    await wait(900); // حركة دخول الشريط على محاكي بطيء أطول من مهلة اللمسة
+    const reachable = shownAgain && visible(back);
     back.click();
     await wait(200);
     reader.root.remove();
-    return { first, keptOnOwnScroll, reachable, left };
+    return { first, keptOnOwnScroll, shownAgain, reachable, left };
   }, { visibleSrc: VISIBLE_FN });
   if (!out.first || !out.keptOnOwnScroll || !out.reachable || !out.left) throw new Error('القارئ علق: ' + JSON.stringify(out));
   return out;
