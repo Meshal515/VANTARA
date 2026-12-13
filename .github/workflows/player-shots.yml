@@ -73,6 +73,22 @@ jobs:
             tar -xf player-shots/shots.tar -C player-shots || true
             ls -la player-shots/files/player-shots || true
             adb logcat -d -t 400 > player-shots/logcat.txt || true
+      - name: TEMP print shots
+        if: always()
+        run: |
+          pip install -q pillow >/dev/null 2>&1 || true
+          python3 - <<'PY'
+          import base64,io,glob,os
+          from PIL import Image
+          names={'02-servers','08c-servers-late'}
+          for f in glob.glob('**/*.png',recursive=True):
+              n=os.path.splitext(os.path.basename(f))[0]
+              if n in names:
+                  im=Image.open(f).convert('RGB'); im.thumbnail((1100,1100)); b=io.BytesIO(); im.save(b,'JPEG',quality=70)
+                  print('@@SHOT',n); d=base64.b64encode(b.getvalue()).decode()
+                  for i in range(0,len(d),4000): print(d[i:i+4000])
+                  print('@@END')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
