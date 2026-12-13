@@ -106,6 +106,10 @@ await journey('القارئ في WebView الحقيقي (13 ديسمبر): تم�
     const visible = eval(visibleSrc);
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const { openSmartReader } = await import('/v35/reader.js');
+    // التطبيق الجديد على المحاكي واقف على شاشة الترحيب (بوابة تغطي كل شيء، z-index 900)، والقارئ
+    // لا يُفتح من تحتها في الاستعمال الحقيقي: نخفيها مدة الرحلة ونرجعها.
+    const gates = [...document.querySelectorAll('.vwel')];
+    gates.forEach((n) => { n.style.display = 'none'; });
     const svg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="2400"><rect width="800" height="2400" fill="#222"/></svg>');
     const engine = { pages: async () => Array.from({ length: 6 }, (_, i) => ({ url: 'p' + i })), pageImage: async () => ({ src: svg }) };
     const rows = [{ number: 1, sourceId: 'journey', label: 'J', chapter: { url: '/1', name: 'Chapter 1', chapter_number: 1 } }];
@@ -143,6 +147,7 @@ await journey('القارئ في WebView الحقيقي (13 ديسمبر): تم�
     back.click();
     await wait(200);
     reader.root.remove();
+    gates.forEach((n) => { n.style.display = ''; });
     return { first, keptOnOwnScroll, shownAgain, reachable, left, why };
   }, { visibleSrc: VISIBLE_FN });
   if (!out.first || !out.keptOnOwnScroll || !out.reachable || !out.left) throw new Error('القارئ علق: ' + JSON.stringify(out));
