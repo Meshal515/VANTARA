@@ -563,6 +563,9 @@ for (const path of ["apps/web/lib/source-verification-ledger.test.js","apps/web/
 // Owner-approved Debug diagnostics: reviewed exact test and study paths; no additional runtime permission.
 seams.add("android/app/src/test/java/com/vantara/verification/MihonParityProbeTest.kt");
 seams.add("docs/audits/MIHON_NETWORK_PARITY_STUDY.md");
+// إصلاحات Debug وقراءات D1 (طلب المالك، 13 ديسمبر).
+for (const path of ["android/app/src/main/kotlin/com/vantara/anime/player/together/TogetherSync.kt", "android/app/src/test/java/com/vantara/anime/player/together/TogetherSyncTest.kt"]) seams.add(path);
+for (const path of ["apps/web/lib/back-exit.js", "apps/web/lib/back-exit.test.js", "apps/web/lib/request-pace.js", "apps/web/lib/request-pace.test.js", "apps/web/lib/together/sync.js", "apps/web/lib/together/sync.test.js", "apps/web/v35/drawer-settled.test.js", "apps/web/v35/reader-arrows.test.js", "apps/web/v35/reader-stuck-tools.test.js", "apps/web/v35/reader-hung-page.test.js", "apps/web/v35/tap-gesture.js", "services/sync-worker/migrations/0069_sync_rev_paths.sql"]) seams.add(path);
 const reviewedPrefixes=["docs/audit/ux-2026-11-12/", "docs/design/2026-11-12/", "tools/ui-qa/"];
 // Owner-authorized VANTARA ZERO client optimizations & Debug forced update, 29 November.
 for (const path of ['apps/web/lib/force-update.js','apps/web/lib/force-update.test.js','apps/web/lib/sync.js','apps/web/lib/source-policy-feed.test.js','apps/web/v35/latest-sweep.test.js','apps/web/v35/updates-view.js']) seams.add(path);

@@ -103,16 +103,21 @@ export function createTapRecognizer(opts) {
   };
 }
 
+/** صمت تمرير أطول من هذا ينهي تمرير المستخدم (الزخم بعد رفع الإصبع يرسل أحداثًا متتابعة قبله). */
+const USER_SCROLL_GAP_MS = 300;
+
 /**
  * هل التمرير الجاري من المستخدم؟ القارئ يمرّر بنفسه أيضًا (تثبيت الموضع، متابعة المضيف، صفحات تصل فوق)، وكان ذلك
- * يُعدّ تمريرًا منه: تختفي الأدوات وحدها، وتسقط كل لمسة تحاول إعادتها. محرك لا يعرف `scrollend` يبقى كما كان.
+ * يُعدّ تمريرًا منه: تختفي الأدوات وحدها، وتسقط كل لمسة تحاول إعادتها. لا يعتمد على `scrollend`: ‏WebView أقدم من
+ * كروم 114 لا يعرفه، فكان العطل يبقى فيه (رحلة المحاكي كشفته).
  */
 export function createScrollIntent(el) {
-  const knowsEnd = 'onscrollend' in el;
-  let user = false;
-  const mark = () => { user = true; };
+  let until = 0;
+  const mark = () => { until = Date.now() + USER_SCROLL_GAP_MS; };
+  const live = () => Date.now() < until;
   for (const type of ['touchmove', 'wheel', 'keydown']) el.addEventListener(type, mark, { passive: true });
   el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.target === el) mark(); }); // سحب شريط التمرير
-  el.addEventListener('scrollend', () => { user = false; });
-  return { mark, get user() { return !knowsEnd || user; } };
+  el.addEventListener('scroll', () => { if (live()) mark(); }, { passive: true });
+  el.addEventListener('scrollend', () => { until = 0; });
+  return { mark, get user() { return live(); } };
 }

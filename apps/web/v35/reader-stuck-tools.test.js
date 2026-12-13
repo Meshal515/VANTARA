@@ -5,7 +5,7 @@ vi.mock('./reader-translate.js', () => ({ createReaderTranslation: () => ({ atta
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 /** بلاغ المالك (13 ديسمبر): «زر الرجوع ما يرجع بعض الأحيان»، و«تختفي الأدوات وما أقدر أسوي شي». */
-async function openReader({ enqueue = () => {} } = {}) {
+async function openReader({ enqueue = () => {}, scrollEnd = true } = {}) {
   vi.useFakeTimers(); vi.resetModules();
   const { window, document } = parseHTML('<html><body></body></html>');
   document.visibilityState = 'visible';
@@ -16,7 +16,8 @@ async function openReader({ enqueue = () => {} } = {}) {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
   window.HTMLElement.prototype.scrollTo = function ({ top = 0 }) { this.scrollTop = top; };
   window.HTMLElement.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 1000, height: 1000 });
-  window.HTMLElement.prototype.onscrollend = null; // WebView وكروم يعرفان scrollend
+  if (scrollEnd) window.HTMLElement.prototype.onscrollend = null; // وWebView أقدم من كروم 114 بلا scrollend
+  else delete window.HTMLElement.prototype.onscrollend;
   vi.stubGlobal('requestAnimationFrame', (fn) => setTimeout(fn, 0)); vi.stubGlobal('cancelAnimationFrame', clearTimeout);
   const engine = {
     pages: async (sourceId, chapter) => Array.from({ length: 6 }, (_, i) => ({ url: `${sourceId}${chapter.url}/${i}` })),
@@ -42,8 +43,8 @@ it('back always leaves the reader, even when saving the reading position fails',
   expect(exit).toHaveBeenCalledTimes(1);
 });
 
-it('a scroll the reader makes itself neither hides the tools nor swallows the next tap', async () => {
-  const { reader, root, scroll, fire } = await openReader();
+it.each([true, false])('a scroll the reader makes itself neither hides the tools nor swallows the next tap (scrollend: %s)', async (scrollEnd) => {
+  const { reader, root, scroll, fire } = await openReader({ scrollEnd });
   const tap = async () => {
     const point = { pointerId: 1, clientX: 200, clientY: 400, isPrimary: true };
     fire(scroll, 'pointerdown', point); fire(scroll, 'pointerup', point);
