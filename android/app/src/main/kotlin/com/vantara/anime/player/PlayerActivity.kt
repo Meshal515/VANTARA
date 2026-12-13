@@ -2024,16 +2024,16 @@ class PlayerActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         names.forEachIndexed { i, name ->
             val on = i == selected
-            row.addView(label("\u2068$name\u2069", 13.5f, if (on) 0xFF0A0A0A.toInt() else 0xFFCFCFCF.toInt(), bold = true).apply {
+            row.addView(label("\u2068$name\u2069", 12.5f, if (on) 0xFF0A0A0A.toInt() else 0xFFCFCFCF.toInt(), bold = true).apply {
                 maxLines = 1
-                minHeight = dp(34)
+                minHeight = dp(30)
                 gravity = Gravity.CENTER
-                setPadding(dp(14), 0, dp(14), 0)
+                setPadding(dp(12), 0, dp(12), 0)
                 isSelected = on
                 contentDescription = "$caption: $name"
-                background = pressable(if (on) 0xFFF2F2F2.toInt() else 0xFF1A1A1A.toInt(), dp(17).toFloat())
+                background = pressable(if (on) 0xFFF2F2F2.toInt() else 0xFF1A1A1A.toInt(), dp(15).toFloat())
                 setOnClickListener { onPick(i) }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
         return android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -2051,7 +2051,7 @@ class PlayerActivity : Activity() {
         val sources = live.map { sourceOf(it) }.distinct()
         if (serverQuality != null && serverQuality !in qualities) serverQuality = null
         if (serverSource != null && serverSource !in sources) serverSource = null
-        fun line(view: View) = body.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        fun line(view: View) = body.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
         // اختيار تصفية يعيد الترتيب (فعل المستخدم)، ووصول السيرفرات لا يعيده
         if (qualities.size > 1) line(chips("q", "الجودة", listOf("كل الجودات") + qualities.map { "${it}p" }, serverQuality?.let { qualities.indexOf(it) + 1 } ?: 0) { i ->
             serverQuality = qualities.getOrNull(i - 1); serverOrder.clear(); sheet.refresh()
@@ -2068,7 +2068,8 @@ class PlayerActivity : Activity() {
         serverOrder.clear()
         chipScroll.clear()
         open(SheetKind.SERVERS, "السيرفرات", episodeLabel()) { body ->
-            val routes = serverFilters(body, p.routes())
+            val filters = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val routes = serverFilters(filters, p.routes())
             val currentRoute = current?.let { p.routeOf(it.id)?.id }
             val ready = routes.count { it.state == RouteState.READY }
             val status = when {
@@ -2084,11 +2085,11 @@ class PlayerActivity : Activity() {
             val go = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(56)
-                setPadding(dp(12), dp(9), dp(12), dp(9))
-                background = pressable(0xFFF2F2F2.toInt(), dp(16).toFloat())
+                minimumHeight = dp(48)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = pressable(0xFFF2F2F2.toInt(), dp(14).toFloat())
                 contentDescription = "شغّل الأفضل"
-                addView(label("▶", 14f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; background = rounded(0xFF0A0A0A.toInt(), dp(18).toFloat()) }, LinearLayout.LayoutParams(dp(36), dp(36)))
+                addView(label("▶", 14f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; background = rounded(0xFF0A0A0A.toInt(), dp(18).toFloat()) }, LinearLayout.LayoutParams(dp(32), dp(32)))
                 val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
                 texts.addView(label("شغّل الأفضل", 15.5f, 0xFF0A0A0A.toInt(), bold = true))
                 best?.let { c ->
@@ -2099,7 +2100,9 @@ class PlayerActivity : Activity() {
                 setOnClickListener { playBest() }
             }
             body.addView(go, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
-            body.addView(label(status, 12f, Tone.TEXT_3).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) })
+            body.addView(filters, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+            // سطر الحالة حين يقول شيئًا: ما زال يتجهّز أو لا شيء جاهز
+            if (!p.done || ready == 0) body.addView(label(status, 12f, Tone.TEXT_3).apply { setPadding(dp(4), 0, dp(4), dp(6)) })
             fun rank(r: Route) = when { r.id == currentRoute -> -1; r.state == RouteState.READY -> 0; r.state == RouteState.RESOLVING -> 1; else -> 2 }
             routes.filter { it.id !in serverOrder }
                 .sortedWith(compareBy<Route> { rank(it) }.thenByDescending { it.quality ?: 0 })
@@ -2107,7 +2110,7 @@ class PlayerActivity : Activity() {
             val (dead, live) = routes.sortedBy { serverOrder[it.id] }.partition { it.state == RouteState.UNAVAILABLE && it.id != currentRoute }
             fun add(r: Route) = body.addView(
                 routeRow(r, r.id == currentRoute, suggested = r.id == suggested, torrent = r.id in torrentIds).apply { tag = "route:${r.id}" },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) },
             )
             live.forEach(::add)
             if (dead.isNotEmpty()) {
@@ -2137,8 +2140,8 @@ class PlayerActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(64)
-            setPadding(dp(10), dp(10), dp(12), dp(10))
+            minimumHeight = dp(56)
+            setPadding(dp(8), dp(7), dp(12), dp(7))
             val fill = if (isCurrent) 0xFF1F1F1F.toInt() else 0xFF151515.toInt()
             val stroke = if (isCurrent) dp(1.5f) else 0
             background = if (playable) pressable(fill, dp(16).toFloat()) else rounded(fill, dp(16).toFloat(), stroke, 0xFFF2F2F2.toInt())
@@ -2151,17 +2154,19 @@ class PlayerActivity : Activity() {
                 val ink = if (isCurrent) 0xFF0A0A0A.toInt() else Color.WHITE
                 addView(label(quality?.toString() ?: "—", 14f, ink, bold = true).apply { gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR })
                 if (quality != null) addView(label(if (quality >= 2160) "4K" else if (quality >= 1080) "FHD" else if (quality >= 720) "HD" else "SD", 9.5f, if (isCurrent) 0x990A0A0A.toInt() else 0xFF8A8A8A.toInt(), bold = true).apply { gravity = Gravity.CENTER })
-            }, LinearLayout.LayoutParams(dp(46), dp(44)))
+            }, LinearLayout.LayoutParams(dp(44), dp(42)))
             val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             top.addView(label("\u2068$title\u2069", 15f, Color.WHITE, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val mark = when { r.variant == Variant.DUB -> "مدبلج"; isCurrent -> null; r.code == preferCode -> "آخر اختيار"; suggested -> "مقترح"; else -> null }
             if (mark != null) top.addView(chip(mark, Color.WHITE, 0xFF2A2A2A.toInt()), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6) })
             texts.addView(top)
-            val line = listOfNotNull(if (torrent) "تورنت" else "مباشر", detail.takeIf { it.isNotBlank() }).joinToString(" · ")
-            texts.addView(label(line, 12.5f, 0xFF8F8F8F.toInt()).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) })
-            // الحالة سطر ثالث حين تحتاج كلامًا؛ «جاهز» تكفيه النقطة
-            if (isCurrent || r.state != RouteState.READY) texts.addView(label(text, 12f, if (isCurrent) Tone.OK else color, bold = true).apply { setPadding(0, dp(3), 0, 0) })
+            // السطر الثاني: الحالة حين تحتاج كلامًا (ملوّنة) ثم الوصف؛ «جاهز» تكفيه النقطة. كل البطاقات سطران
+            val said = if (isCurrent || r.state != RouteState.READY) text else null
+            val line = listOfNotNull(said, if (torrent) "تورنت" else "مباشر", detail.takeIf { it.isNotBlank() }).joinToString(" · ")
+            val spanned = android.text.SpannableString(line)
+            if (said != null) spanned.setSpan(android.text.style.ForegroundColorSpan(if (isCurrent) Tone.OK else color), 0, said.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            texts.addView(label(line, 12f, 0xFF8F8F8F.toInt()).apply { setText(spanned); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(2), 0, 0) })
             addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
             if (seeds != null && !isCurrent && r.state == RouteState.READY) {
                 val state = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, 0, 0) }
