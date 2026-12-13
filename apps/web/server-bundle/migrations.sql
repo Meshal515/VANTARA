@@ -1951,3 +1951,12 @@ CREATE INDEX IF NOT EXISTS privacy_state_rev ON privacy_state (rev);
 -- === 0068_latest_backup_delta_cursor.sql ===
 -- Efficient, server-write-ordered backup delta reads; keep legacy publication-order index.
 CREATE INDEX IF NOT EXISTS latest_backup_events_delta ON latest_backup_events (user_id, updated_at, event_id);
+
+-- === 0069_sync_rev_paths.sql ===
+-- سحب الفروقات يقرأ الجديد وحده: هذه الجداول كانت تُقرأ بفهرس صاحب الصف فيمرّ كل سحب على تاريخه كله
+-- (كل الأعمال المشاهَدة، وكل أيام الاستخدام، وكل الإشعارات) كلما كتب أي حساب شيئًا.
+CREATE INDEX IF NOT EXISTS playback_positions_user_rev ON playback_positions (user_id, rev);
+CREATE INDEX IF NOT EXISTS usage_daily_user_rev ON usage_daily (user_id, rev);
+CREATE INDEX IF NOT EXISTS work_views_user_rev ON work_views (user_id, rev);
+CREATE INDEX IF NOT EXISTS notifications_user_rev ON notifications (user_id, rev);
+CREATE INDEX IF NOT EXISTS majlis_hidden_user_rev ON majlis_hidden (user_id, rev);

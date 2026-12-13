@@ -141,6 +141,21 @@ await journey('القارئ في WebView الحقيقي (13 ديسمبر): تم�
   return out;
 });
 
+await journey('إيقاع الطلبات (13 ديسمبر): الحزمة تحمل الملف الجديد، وسؤال عدة شاشات عن الحضور طلب واحد، والنبض يبطؤ بلا لمس', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(async () => {
+    const { createShortCache, pulseInterval } = await import('/lib/request-pace.js');
+    const read = createShortCache({ ttlMs: 4000 });
+    let requests = 0;
+    const load = async () => (requests += 1);
+    await Promise.all([read('me', load), read('me', load), read('me', load)]);
+    return { requests, active: pulseInterval({ hot: false, idleMs: 0 }), idle: pulseInterval({ hot: false, idleMs: 600000 }) };
+  });
+  if (out.requests !== 1 || out.active !== 15000 || out.idle !== 60000) throw new Error('إيقاع الطلبات: ' + JSON.stringify(out));
+  return out;
+});
+
 await journey('مفتاح التشغيل الموحّد: كل مفتاح بشكل «تفعيل الإضافة» داخل WebView الحقيقي', async () => {
   const webView = await device.webView({ pkg: PKG }, { timeout: 30_000 });
   const page = await webView.page();

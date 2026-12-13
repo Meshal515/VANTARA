@@ -11,6 +11,47 @@ const B = 'bedcf897-a6f0-4730-b757-402b14891ca5';
 const SECRET = 'd1-paths-secret-at-least-32-characters';
 
 describe('bounded D1 reads', () => {
+  it('an incremental pull seeks every delta table by revision, never through its whole history', async () => {
+    const { env, db } = sqliteEnv({
+      VANTARA_SESSION_SECRET: SECRET,
+      VANTARA_IDENTITY_SECRET: 'identity-secret-for-tests-only-32-chars',
+      VANTARA_DEVICE_PEPPER: 'device-pepper-for-tests-only-32-chars-x',
+    });
+    db.prepare('UPDATE sync_state SET rev = 50 WHERE id = 1').run();
+    const observed: Array<{ sql: string; values: unknown[] }> = [];
+    const prepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql: string) => {
+      const statement = prepare(sql);
+      if (/^SELECT .* FROM \w+ WHERE rev > \?/s.test(sql)) {
+        const bind = statement.bind;
+        statement.bind = (...values: unknown[]) => {
+          observed.push({ sql, values });
+          return bind(...values);
+        };
+      }
+      return statement;
+    };
+    const token = await mintToken(A, SECRET);
+    const response = await worker.fetch(new Request('https://sync.test/v1/sync?since=49', {
+      headers: { authorization: `Bearer ${token}` },
+    }), env, { waitUntil() {} });
+    expect(response.status).toBe(200);
+    // الأعضاء قلائل (accounts) والإعدادات صف واحد لصاحبها: مسحهما لا يكبر مع الوقت
+    const bounded = new Set(['accounts', 'settings']);
+    const walking: string[] = [];
+    let checked = 0;
+    for (const { sql, values } of observed) {
+      const table = /FROM (\w+) WHERE rev > \?/.exec(sql)![1]!;
+      if (bounded.has(table)) continue;
+      checked += 1;
+      const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...values as Array<string | number>).map((row) => String(row.detail));
+      const own = plan.find((detail) => new RegExp(`^(SEARCH|SCAN) ${table} `).test(detail)) ?? plan.join(' | ');
+      if (!/rev>\?/.test(own) || plan.some((detail) => detail === 'MULTI-INDEX OR')) walking.push(`${table}: ${own}`);
+    }
+    expect(checked).toBeGreaterThan(25);
+    expect(walking).toEqual([]);
+  });
+
   it('uses user-scoped delta paths and preserves the sender/recipient visibility', async () => {
     const { env, db } = sqliteEnv({
       VANTARA_SESSION_SECRET: SECRET,

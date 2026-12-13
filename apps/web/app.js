@@ -89,6 +89,7 @@ import { createSecurityNotice } from './screens/security-notice.js';
 import { REPORT_KINDS, REPORT_KIND_LABELS, submitReport } from './lib/report.js';
 import { assertChoiceContext, decide, readLocalChoices, setChoiceOwner, setChoiceWriter, setEntitlement, usedPackagesFrom, writeLocalChoices } from './lib/source-entitlement.js';
 import { startExtensionSync } from './lib/extension-sync.js';
+import { IDLE_AFTER_MS, pulseInterval } from './lib/request-pace.js';
 import {
   NOTIFICATION_LABELS,
   popupPatch,
@@ -279,7 +280,8 @@ function startHeartbeat() {
     // المشغّل الأصلي يرسل نبضته بنفسه؛ مؤقت WebView يتوقف في الخلفية.
     if (document.visibilityState !== 'visible') return;
     void sync.beat(presencePayload());
-    void refreshPresence();
+    // شريط الأصدقاء القديم وحده يرسم من هنا؛ بقية الشاشات تسأل بنفسها وهي ظاهرة
+    if (document.querySelector('[data-role="friends"]')) void refreshPresence();
     sinceFlush += BEAT_MS;
     if (sinceFlush >= USAGE_FLUSH_MS) {
       sinceFlush = 0;
@@ -3001,20 +3003,29 @@ function askNewPinAfterReset() {
   });
 }
 syncPhoneNotify();
+// النبض هو من يكتشف الجديد ويسحبه؛ هذا السحب شبكة أمان (استعادة نسخة على الخادم) لا أكثر
 setInterval(() => {
   if (!sync.localMode && document.visibilityState === 'visible') void sync.pull();
-}, 60_000);
-// نبض تكيّفي (VANTARA ZERO): 4 ثوانٍ داخل المجلس/Together، و15 ثانية في بقية الشاشات،
-// وصفر طلبات في الخلفية لتقليل قراءات D1 بأكثر من 75% دون أي تأخير في المحادثة
+}, 5 * 60_000);
+// نبض تكيّفي: 4 ثوانٍ داخل المجلس/Together، و15 ثانية في بقية الشاشات، ويبطؤ حين لا يلمس أحد الشاشة
+// (lib/request-pace.js)، وصفر طلبات في الخلفية
 let lastPulseAt = 0;
+let lastInputAt = Date.now();
+const noteInput = () => {
+  const wasIdle = Date.now() - lastInputAt >= IDLE_AFTER_MS;
+  lastInputAt = Date.now();
+  // عاد بعد غياب: الجديد يصله الآن لا في الدورة القادمة
+  if (wasIdle && !sync.localMode && document.visibilityState === 'visible') void sync.pulse();
+};
+for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(type, noteInput, { capture: true, passive: true });
 setInterval(() => {
   if (sync.localMode || document.visibilityState !== 'visible') return;
   const page = document.querySelector('#root [data-page]')?.getAttribute('data-page')
     || document.querySelector('#root')?.dataset?.page
     || '';
   const hot = page === 'majlis' || page === 'together' || Boolean(document.querySelector('.v35-majlis, .v35-together, .tg-room'));
-  const interval = hot ? 4_000 : 15_000;
   const now = Date.now();
+  const interval = pulseInterval({ hot, idleMs: now - lastInputAt });
   if (now - lastPulseAt < interval - 250) return;
   lastPulseAt = now;
   void sync.pulse();

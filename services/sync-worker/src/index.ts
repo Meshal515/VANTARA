@@ -540,7 +540,8 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       case 'public_work_views':
         return {
           sql:
-            " AND user_id <> ? AND social_at IS NULL" +
+            // `+` يمنع فهرس social_at من قيادة الاستعلام: كان يقرأ كل المشاهدات المنشورة في كل سحب، لا الجديد
+            " AND user_id <> ? AND +social_at IS NULL" +
             " AND COALESCE((SELECT visible FROM view_privacy WHERE view_privacy.user_id = public_work_views.user_id), 1) = 1" +
             " AND COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = public_work_views.user_id), 0) = 0" +
             " AND COALESCE((SELECT show_recent_views FROM privacy_state WHERE privacy_state.user_id = public_work_views.user_id), 1) = 1",
@@ -631,7 +632,8 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       case 'activity':
         return {
           sql:
-            " AND (actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND social_at IS NULL" +
+            // `+` يُبقي فهرس rev قائدًا: بلا ذلك يقرأ السحب سجل النشاط كله (MULTI-INDEX OR) في كل مرة
+            " AND (+actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND +social_at IS NULL" +
             " AND COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 0) = 0" +
             " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 1) = 1))",
           values: [userId, userId],

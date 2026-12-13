@@ -18,6 +18,7 @@
  *    للأعلى، وهذا وحده كفيل بأن يجعل التطبيق يبدو معطوبًا.
  */
 
+import { createShortCache } from './request-pace.js';
 import {
   classifyFailure,
   compactQueue,
@@ -1709,10 +1710,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     }
   }
 
+  // الرئيسية والمجلس والأصدقاء والمحادثة كلها تسأل عن الحضور بمؤقتاتها: طلب واحد يكفيها كلها
+  const presenceCache = createShortCache({ ttlMs: 4_000 });
+
   async function presence() {
     if (!token) return [];
     try {
-      return ((await request('/v1/presence'))?.content ?? []).map(accountWithIdentity);
+      const rows = await presenceCache(`${sessionGeneration}:${user?.userId ?? ''}`, async () => (await request('/v1/presence'))?.content ?? []);
+      return rows.map(accountWithIdentity);
     } catch {
       return [];
     }
