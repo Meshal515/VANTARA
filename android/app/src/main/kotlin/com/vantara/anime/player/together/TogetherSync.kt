@@ -37,7 +37,7 @@ object SyncRules {
     const val TAU_MS = 2500.0
     const val MIN_STEP = 0.01
     const val MAX_STEP = 0.08
-    const val SEEK_BUFFERED_MS = 400.0
+    const val SEEK_BUFFERED_MS = 1000.0
     const val SEEK_MS = 1500.0
     const val SEEK_NO_RATE_MS = 1000.0
     const val COOLDOWN_MS = 3000.0

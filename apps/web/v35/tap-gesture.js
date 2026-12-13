@@ -102,3 +102,17 @@ export function createTapRecognizer(opts) {
     },
   };
 }
+
+/**
+ * هل التمرير الجاري من المستخدم؟ القارئ يمرّر بنفسه أيضًا (تثبيت الموضع، متابعة المضيف، صفحات تصل فوق)، وكان ذلك
+ * يُعدّ تمريرًا منه: تختفي الأدوات وحدها، وتسقط كل لمسة تحاول إعادتها. محرك لا يعرف `scrollend` يبقى كما كان.
+ */
+export function createScrollIntent(el) {
+  const knowsEnd = 'onscrollend' in el;
+  let user = false;
+  const mark = () => { user = true; };
+  for (const type of ['touchmove', 'wheel', 'keydown']) el.addEventListener(type, mark, { passive: true });
+  el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.target === el) mark(); }); // سحب شريط التمرير
+  el.addEventListener('scrollend', () => { user = false; });
+  return { mark, get user() { return !knowsEnd || user; } };
+}

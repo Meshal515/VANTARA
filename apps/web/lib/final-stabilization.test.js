@@ -188,6 +188,52 @@ describe('Section 03: Navigation Bar — behavioral keyboard open/focusout/IME d
     expect(root.listenerCount('focusin')).toBe(0);
     expect(doc.listenerCount('visibilitychange')).toBe(0);
   });
+
+  function rig() {
+    const nav = { dataset: {} };
+    const root = fakeEventTarget();
+    const vv = Object.assign(fakeEventTarget(), { height: 844 });
+    const win = Object.assign(fakeEventTarget(), { innerWidth: 390, innerHeight: 844, visualViewport: vv, matchMedia: () => ({ matches: true }) });
+    const doc = Object.assign(fakeEventTarget(), { activeElement: null, hidden: false });
+    const input = { matches: (sel) => sel.includes('input') };
+    const ctrl = createKeyboardDockController({ getNav: () => nav, root, win, doc, revealDelayMs: 20 });
+    const resize = (h) => { win.innerHeight = h; vv.height = h; win.emit('resize'); };
+    const settle = () => new Promise((r) => setTimeout(r, 60));
+    ctrl.sync();
+    return { nav, root, win, doc, input, ctrl, resize, settle };
+  }
+
+  it('keeps the bar after an immersive screen: system bars returning shorten the page without any keyboard', async () => {
+    const r = rig();
+    r.resize(936); // القارئ أخفى أشرطة النظام
+    r.resize(844); // خرج منه
+    await r.settle();
+    expect(r.nav.dataset.kbHidden).toBeUndefined();
+    // وكيبورد يُفتح بعدها ويُغلق يعيد الشريط أيضًا
+    r.doc.activeElement = r.input; r.root.emit('focusin');
+    r.resize(520);
+    r.doc.activeElement = null; r.root.emit('focusout');
+    r.resize(844);
+    await r.settle();
+    expect(r.nav.dataset.kbHidden).toBeUndefined();
+    r.ctrl.destroy();
+  });
+
+  it('gives the bar back when Android Back closes the keyboard and the field keeps focus', async () => {
+    const r = rig();
+    r.doc.activeElement = r.input; r.root.emit('focusin');
+    r.win.__vantaraIme(true, 320); r.resize(520);
+    expect(r.nav.dataset.kbHidden).toBe('true');
+    r.win.__vantaraIme(false, 0);
+    await r.settle();
+    expect(r.nav.dataset.kbHidden).toBe('true'); // الشاشة لم تعد بعد
+    r.resize(844);
+    await r.settle();
+    expect(r.nav.dataset.kbHidden).toBeUndefined();
+    r.win.__vantaraIme(true, 320); // لمس الحقل نفسه من جديد
+    expect(r.nav.dataset.kbHidden).toBe('true');
+    r.ctrl.destroy();
+  });
 });
 
 describe('Section 04: Latest Threads — bidirectional Mishal <-> Dahmi sub-second delivery & server isolation', () => {

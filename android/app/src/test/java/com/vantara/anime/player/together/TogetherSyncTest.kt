@@ -64,6 +64,12 @@ class TogetherSyncTest {
         assertTrue((r.caughtAt ?: 1e9) <= 1000.0)
     }
 
+    @Test fun smallBufferedDriftIsClosedBySpeedNotByAJump() {
+        val r = simulate(-700.0, noise = 20.0)
+        assertEquals(0, r.seeks)
+        assertTrue(abs(r.finalError) < SyncRules.DEADBAND_MS)
+    }
+
     @Test fun aheadUsesProportionalRateWithoutFlips() {
         val r = simulate(1000.0, noise = 20.0)
         assertEquals(0, r.seeks)

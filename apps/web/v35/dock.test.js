@@ -121,7 +121,7 @@ describe('layer model', () => {
     for (const id of ['manga', 'anime', 'cinema']) expect(v[id].hasAttribute('aria-hidden')).toBe(false);
   });
 
-  it('fixed cinema header does not leak a 440px page scroll into --layer-top', () => {
+  it.each(['fixed', 'sticky'])('%s cinema header does not leak a 440px page scroll into --layer-top', (position) => {
     const host = document.getElementById('home'), v = views();
     const header = document.createElement('header');
     header.className = 'header';
@@ -132,7 +132,7 @@ describe('layer model', () => {
     const originalScrollTo = globalThis.scrollTo;
     const originalScrollY = globalThis.scrollY;
     const originalInnerHeight = globalThis.innerHeight;
-    globalThis.getComputedStyle = el => ({ position: el === header ? 'fixed' : 'static' });
+    globalThis.getComputedStyle = el => ({ position: el === header ? position : 'static' });
     globalThis.scrollY = 440;
     globalThis.innerHeight = 844;
     globalThis.scrollTo = ({ top }) => { globalThis.scrollY = top; };

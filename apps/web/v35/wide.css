@@ -815,6 +815,10 @@
   .v35 .drawer .drawer-brand .rail-toggle { display: grid; }
   .v35 .drawer .drawer-brand .drawer-mobile-close { display: none; }
   .v35 .drawer .drawer-scroll { order: 1; }
+  /* نافذة قصيرة: البنود المخفية تحت كانت بلا أي أثر يدل عليها. شريط تمرير رفيع يظهر حين يفيض المحتوى وحده */
+  .v35 .drawer .drawer-scroll { scrollbar-width: auto; }
+  .v35 .drawer .drawer-scroll::-webkit-scrollbar { display: block; width: 4px; }
+  .v35 .drawer .drawer-scroll::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
   .v35 .drawer .drawer-footer { order: 2; }
   .v35 .drawer .drawer-head { order: 3; }
   .v35.rail-collapsed .drawer .drawer-sections { flex-direction: column; gap: 2px; }

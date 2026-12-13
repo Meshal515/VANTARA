@@ -192,6 +192,8 @@ export function createDrawerNav(ctx) {
       footer.lastElementChild?.remove();
       ctx.q('drawerFooter').replaceChildren(footer);
     }
+    // حركة دخول البنود للفتح وحده: إعادة البناء والقائمة مفتوحة (تبديل القسم) كانت تعيدها من الشفافية فترمش
+    scroll.toggleAttribute('data-settled', Boolean(ctx.q('drawerBackdrop')?.classList.contains('open')));
     // صف الأقسام يبقى في مكانه؛ ما بعده وحده يُستبدل
     if (scroll.firstElementChild !== sections) scroll.replaceChildren(sections, ...renderedGroups);
     else {

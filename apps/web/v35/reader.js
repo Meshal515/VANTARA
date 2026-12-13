@@ -28,7 +28,7 @@ import { MAX_FRAME_PAGES } from '../lib/frame.js';
 import { createFollower } from '../lib/together/follow.js';
 import { clampPan, clampSides, isDoubleTap, zoomAround } from './reader-zoom.js';
 import { createReaderTranslation } from './reader-translate.js';
-import { createTapRecognizer } from './tap-gesture.js';
+import { createTapRecognizer, createScrollIntent } from './tap-gesture.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 import { createStallRecorder } from './reader-stalls.js';
 import { createReaderTogether } from './reader/together.js';
@@ -189,9 +189,10 @@ export function openSmartReader(deps, ctx) {
       <button class="btn btn-primary rd-frame-next" type="button" data-act="frameNext" id="rdFrameNext">التالي</button>
     </header>
     <footer class="rd-bottom" id="rdBottom">
-      ${iconButton('skipPrev', 'الفصل السابق', { act: 'prevChapter', cls: 'icon-btn rd-prev' })}
+      <!-- الرسمتان المعتمدتان بهندسة المشغل (يسار←يمين)، والقارئ عربي: «التالي» يسارًا فيأخذ السهم المتجه يسارًا -->
+      ${iconButton('skipNext', 'الفصل السابق', { act: 'prevChapter', cls: 'icon-btn rd-prev' })}
       <div class="rd-progress"><span id="rdPageLabel"></span><div class="progress-bar rd-scrub" id="rdScrub" role="slider" aria-label="الصفحة" tabindex="0"><i id="rdProgress"></i><b class="rd-knob" id="rdKnob"><em id="rdKnobLabel"></em></b></div></div>
-      ${iconButton('skipNext', 'الفصل التالي', { act: 'nextChapter', cls: 'icon-btn rd-next' })}
+      ${iconButton('skipPrev', 'الفصل التالي', { act: 'nextChapter', cls: 'icon-btn rd-next' })}
     </footer>
     <div class="rd-tray" id="rdTray" hidden><div class="rd-tray-strip" id="rdTrayStrip"></div><p id="rdTrayHint">المس الصفحات لتضيفها أو تشيلها</p></div>
     <div class="rd-zoom" id="rdZoom" hidden><img alt="" id="rdZoomImg"></div>
@@ -560,6 +561,7 @@ export function openSmartReader(deps, ctx) {
     }
   }
   function jumpTo(index, smooth = true) {
+    intent.mark(); // تقليب طلبه المستخدم
     scrollToFrame(readerTogetherSection().state.slots[index]?.frame, smooth);
   }
 
@@ -567,7 +569,9 @@ export function openSmartReader(deps, ctx) {
 
   // اللمسة: `tap-gesture.js` يقرر هل هي ضغطة فعلًا (قواعد Android/Mihon) —
   // لا تمرير، ولا لمسةٌ أوقفت تمريرًا، ولا إصبعان
-  const scrollPos = () => (settings.mode === 'paged' ? scroll.scrollLeft : scroll.scrollTop);
+  const intent = createScrollIntent(scroll);
+  // حركة يصنعها القارئ لا تُفسد لمسة: موضعها لا يُحسب تمريرًا
+  const scrollPos = () => (!intent.user ? 0 : settings.mode === 'paged' ? scroll.scrollLeft : scroll.scrollTop);
   const taps = createTapRecognizer({
     scrollPos,
     doubleTap: () => settings.doubleTapZoom,
@@ -591,7 +595,7 @@ export function openSmartReader(deps, ctx) {
   function onTap() { return readerTouchSection().onTap.apply(this, arguments); }
   function pointer() { return readerTouchSection().pointer.apply(this, arguments); }
   scroll.addEventListener('scroll', () => {
-    taps.scrolled(performance.now());
+    if (intent.user) taps.scrolled(performance.now());
     if (!nativeAnchoring) scrollActivity();
   }, { passive: true });
   if (!nativeAnchoring) {
@@ -624,7 +628,7 @@ export function openSmartReader(deps, ctx) {
       // التمرير يُخفي الشريط: القراءة لا تتوقف لتغلقه. إلا التمرير الذي يحدثه سحب دائرة شريط الصفحات (وما يصل
       // منه بعد رفع الإصبع): الأدوات تبقى ظاهرة حتى ينتهي السحب (ملاحظة المالك، 10 نوفمبر)
       if (scrubbing || performance.now() < scrubQuietUntil) { lastScrollY = y; return; }
-      if (readerTogetherSection().state.chrome && !readerTogetherSection().state.frameMode && Math.abs(y - lastScrollY) > 24) setChrome(false);
+      if (intent.user && readerTogetherSection().state.chrome && !readerTogetherSection().state.frameMode && Math.abs(y - lastScrollY) > 24) setChrome(false);
       lastScrollY = y;
     },
     { passive: true },
@@ -1014,9 +1018,10 @@ export function openSmartReader(deps, ctx) {
   function exit() {
     if (exited) return;
     exited = true;
-    tickActive();
-    flushProgress();
-    destroy();
+    // الخروج لا يتوقف على شيء: فشل حفظ أو تفكيك كان يترك القارئ معلّقًا وزر الرجوع ميتًا بعدها
+    for (const step of [tickActive, flushProgress, destroy]) {
+      try { step(); } catch (error) { console.warn('[reader] exit step failed', error?.message ?? error); }
+    }
     deps.exit();
   }
   // ‹3› reader/actions.js: declarations that were here moved with the section above

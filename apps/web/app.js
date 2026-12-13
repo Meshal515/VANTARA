@@ -84,6 +84,7 @@ import {
 } from './lib/updater.js';
 import { showForceUpdate } from './lib/force-update.js';
 import { showToast } from './lib/toast.js';
+import { createExitGuard } from './lib/back-exit.js';
 import { createSecurityNotice } from './screens/security-notice.js';
 import { REPORT_KINDS, REPORT_KIND_LABELS, submitReport } from './lib/report.js';
 import { assertChoiceContext, decide, readLocalChoices, setChoiceOwner, setChoiceWriter, setEntitlement, usedPackagesFrom, writeLocalChoices } from './lib/source-entitlement.js';
@@ -1846,12 +1847,15 @@ function stepBackInSwitchPath(routeName) {
 function attachBackButton() {
   const app = globalThis.Capacitor?.Plugins?.App;
   if (!app?.addListener) return;
+  const confirmExit = createExitGuard({
+    notify: (lifetimeMs) => showToast({ title: 'اضغط رجوع مرة ثانية للخروج', lifetimeMs }),
+  });
   app.addListener('backButton', () => {
     if (dismissOpenGateModal()) return;
     if (state.back?.()) return;
     const { name } = state.route ?? {};
     if (name === 'welcome' || name === 'home' || name === 'v35' || name === 'local') {
-      void app.exitApp?.();
+      if (confirmExit()) void app.exitApp?.();
       return;
     }
     if (GATE_ROUTE_NAMES.has(name)) {

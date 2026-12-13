@@ -774,3 +774,7 @@
 /* الكمبيوتر: الأوراق نافذة في الوسط بزوايا كاملة */
 @media (min-width: 1024px) { .v35.rd .sheet { border-radius: 24px; } }
 @media (min-width: 1024px) { .v35.rd .sheet-handle { display: none; } .v35.rd .sheet { padding-top: 18px; } }
+
+/* شاشة «نجهّز الفصل بالعربي» كانت تغطي زر الرجوع ولا تُظهر الأدوات: الشريط العلوي يبقى فوقها دائمًا */
+.v35 .rd-tl-gate { z-index: 4; }
+.v35:has(> .rd-tl-gate) > .rd-top { transform: none; opacity: 1; pointer-events: auto; }

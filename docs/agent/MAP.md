@@ -707,7 +707,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `quick-switcher.js` ~10L — مبدّل الحسابات المحفوظة يستخدم الآن واجهة «من يتابع؟» نفسها (`screenSavedAccountsGate`). — exports: screenSavedAccountsGate
 - `rafiq.css` ~850L — «رفيق» — محادثة التوصيات.
 - `rafiq.js` ~900L — «رفيق» — واجهة المحادثة. — exports: localSignals, fetchCatalog, readEvents, createRafiq — tests: rafiq.test.js
-- `reader-core.js` ~300L — منطق القارئ الذكي بلا DOM: ترتيب الفصول، طابور الصور بأولوياته، قرار — exports: chapterSequence, neighbors, chapterTitle, chapterLabel, chapterShort, readRatio, PRELOAD_FROM_RATIO, nextChapterPlan +10 — tests: active-time.test.js, manga-pipeline.test.js, reader-core.test.js, reader-next-skip.test.js
+- `reader-core.js` ~300L — منطق القارئ الذكي بلا DOM: ترتيب الفصول، طابور الصور بأولوياته، قرار — exports: chapterSequence, neighbors, chapterTitle, chapterLabel, chapterShort, readRatio, PRELOAD_FROM_RATIO, nextChapterPlan +11 — tests: active-time.test.js, manga-pipeline.test.js, reader-core.test.js, reader-next-skip.test.js
 - `reader-scroll.js` ~60L — Existing page index plus a fraction of its height: independent of viewport width. — exports: readingPosition, readingTop, createReadingFollower — tests: reader-scroll.test.js
 - `reader-stalls.js` ~100L — مسجّل وقفات التمرير في القارئ: Debug فقط، ومن «إظهار التشخيص» فقط (lib/diagnostics-ui.js). — exports: FRAME_GAP_MS, HOLD_FRAMES, LOOKBACK_MS, detectStall, createStallRecorder — tests: reader-stalls.test.js
 - `reader-translate.js` ~550L — الترجمة داخل القارئ: أي فصل، متى، وبأي ترتيب. — exports: speedOf, LEAD_PAGES, translationReady, createStallClock, needsTranslation, endWorkSession, translationOn, setTranslation +3 — tests: reader-partial.test.js, reader-swap.test.js, reader-v3.test.js, translate-pipeline-batch1.test.js +3
@@ -729,7 +729,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `source-latest.js` ~60L — exports: createSourceLatest — tests: source-latest.test.js, work-identity-pipeline.test.js
 - `source-mode.js` ~700L — exports: SECTION_BRAND, dominantKind, declaredKind, sourceLogo, renderSourceMode — tests: native-catalog.test.js, source-mode.test.js
 - `storage-view.js` ~200L — إدارة المساحة: كم يأخذ VANTARA من الجوال، مقسومًا بفئات بأسمائها وأحجامها وما يحدث لو حُذفت كل واحدة. — exports: storagePlugin, preselected, selectedBytes, createStorageView — tests: storage-view.test.js
-- `tap-gesture.js` ~100L — لمسة القارئ: متى تكون «ضغطة» فعلًا، لا جزءًا من تمرير. — exports: TAP, createTapRecognizer — tests: tap-gesture.test.js
+- `tap-gesture.js` ~100L — لمسة القارئ: متى تكون «ضغطة» فعلًا، لا جزءًا من تمرير. — exports: TAP, createTapRecognizer, createScrollIntent — tests: tap-gesture.test.js
 - `text-actions.js` ~10L — النصوص العادية تُنسخ من قائمة VANTARA؛ حقول التحرير تحتفظ بتحديد Android. — exports: copyableText, editableText — tests: text-actions.test.js
 - `together.css` ~300L — VANTARA Together — الدعوة، البطاقة، الأفاتارات في الشريط، لوحة الغرفة
 - `together.js` ~750L — VANTARA Together — الواجهة: الدعوة بالأفاتارات، بطاقة الشات، الأفاتارات داخل — exports: mediaFromRoom, kindLabel, stateLabel, LEFT_GRACE_MS, statusToast, positionLabel, stripPeople, createTogether +2 — tests: together-regression.test.js, together-room-fixes.test.js, together.test.js

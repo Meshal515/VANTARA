@@ -4641,6 +4641,7 @@ html[data-motion='off'] .v35 .dock.brand-dock > .dock-ind::before { transition: 
   .v35 .drawer-backdrop.open .drawer-scroll > :nth-child(n+5),
   .v35 .drawer-backdrop.open .drawer-footer,
   .v35 .drawer-backdrop.open .drawer-head { animation-delay: 120ms; }
+  .v35 .drawer-backdrop.open .drawer-scroll[data-settled] > * { animation: none; }
 }
 @keyframes drawer-item-in { from { opacity: 0; transform: translate3d(18px, 0, 0); } }
 @media (prefers-reduced-motion: reduce) {

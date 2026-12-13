@@ -90,6 +90,57 @@ await journey('تثبيت جديد: شاشة الترحيب تظهر للمست�
   return { visibleMs };
 });
 
+await journey('الرجوع من الشاشة الأولى: ضغطة واحدة لا تطرد المستخدم من التطبيق (13 ديسمبر)', async () => {
+  const front = async () => (await device.shell('dumpsys activity activities')).toString().split('\n').filter((l) => /topResumedActivity|mResumedActivity/.test(l)).join(' ');
+  await device.shell('input keyevent KEYCODE_BACK');
+  await new Promise((r) => setTimeout(r, 900));
+  const after = await front();
+  if (!after.includes(PKG)) throw new Error('خرج التطبيق من أول ضغطة رجوع: ' + after.slice(0, 160));
+  return { stayed: true };
+});
+
+await journey('القارئ في WebView الحقيقي (13 ديسمبر): تمرير القارئ نفسه لا يخفي الأدوات ولا يبلع اللمسة، والرجوع يخرج ولو فشل حفظ الموضع', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(async ({ visibleSrc }) => {
+    const visible = eval(visibleSrc);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const { openSmartReader } = await import('/v35/reader.js');
+    const svg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="2400"><rect width="800" height="2400" fill="#222"/></svg>');
+    const engine = { pages: async () => Array.from({ length: 6 }, (_, i) => ({ url: 'p' + i })), pageImage: async () => ({ src: svg }) };
+    const rows = [{ number: 1, sourceId: 'journey', label: 'J', chapter: { url: '/1', name: 'Chapter 1', chapter_number: 1 } }];
+    const sync = { user: null, rows: () => [], enqueue: () => { throw new Error('التخزين ممتلئ'); } };
+    let left = false;
+    const reader = openSmartReader({ sync, engine, mount: (n) => document.body.append(n), exit: () => { left = true; } },
+      { title: 'رحلة', seriesRef: 'ext:journey-reader', rows, row: rows[0], work: { id: 'journey-reader', _editions: [] } });
+    const scroll = reader.root.querySelector('.rd-scroll');
+    const shown = () => reader.root.classList.contains('rd--chrome');
+    const tap = async () => {
+      const at = { bubbles: true, pointerId: 7, isPrimary: true, pointerType: 'touch', clientX: innerWidth / 2, clientY: innerHeight / 2 };
+      scroll.dispatchEvent(new PointerEvent('pointerdown', at));
+      scroll.dispatchEvent(new PointerEvent('pointerup', at));
+      await wait(500);
+    };
+    await wait(2500);
+    if (shown()) await tap();
+    await tap();
+    const first = shown();
+    scroll.scrollTop += 900; await wait(600);
+    const keptOnOwnScroll = shown();
+    await tap();
+    scroll.scrollTop += 900; scroll.dispatchEvent(new Event('scroll'));
+    await tap();
+    const back = reader.root.querySelector('[data-act="exit"]');
+    const reachable = shown() && visible(back);
+    back.click();
+    await wait(200);
+    reader.root.remove();
+    return { first, keptOnOwnScroll, reachable, left };
+  }, { visibleSrc: VISIBLE_FN });
+  if (!out.first || !out.keptOnOwnScroll || !out.reachable || !out.left) throw new Error('القارئ علق: ' + JSON.stringify(out));
+  return out;
+});
+
 await journey('مفتاح التشغيل الموحّد: كل مفتاح بشكل «تفعيل الإضافة» داخل WebView الحقيقي', async () => {
   const webView = await device.webView({ pkg: PKG }, { timeout: 30_000 });
   const page = await webView.page();

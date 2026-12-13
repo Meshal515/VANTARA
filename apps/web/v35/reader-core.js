@@ -122,7 +122,7 @@ export const PRIORITY = Object.freeze({
  *   الطابور شيءٌ من الفصل الحالي: على شبكة بطيئة لا ينافس ما تقرؤه الآن.
  * - `cancel(pred)` يُسقط ما لم يبدأ بعد (عند مغادرة الفصل مثلًا).
  */
-export function createScheduler({ run, concurrency = 3, backgroundSlots = 1 }) {
+export function createScheduler({ run, concurrency = 3, backgroundSlots = 1, timeoutMs = PAGE_IMAGE_TIMEOUT_MS }) {
   const jobs = new Map();
   let active = 0;
   let activeBackground = 0;
@@ -149,7 +149,8 @@ export function createScheduler({ run, concurrency = 3, backgroundSlots = 1 }) {
     const background = job.priority >= PRIORITY.NEXT_CHAPTER;
     if (background) activeBackground += 1;
     Promise.resolve()
-      .then(() => run(job.key, job.payload))
+      // طلب لا يعود أبدًا كان يحجز خانته للأبد: ثلاثة منها ويقف القارئ كله حتى يُعاد تشغيل التطبيق
+      .then(() => withDeadline(run(job.key, job.payload), timeoutMs, 'المصدر تأخّر في إرسال الصفحة'))
       .then(job.resolve, (error) => {
         // الفشل لا يُحفظ: إعادة المحاولة تبدأ طلبًا جديدًا
         jobs.delete(job.key);
@@ -304,6 +305,8 @@ export function createActiveClock(now = () => performance.now()) {
 
 /** مهلة قائمة صفحات الفصل: بعدها يُجرَّب مصدر آخر أو يظهر «إعادة المحاولة» بدل «جارٍ فتح الفصل» للأبد. */
 export const PAGES_TIMEOUT_MS = 20_000;
+/** صورة صفحة واحدة: أوسع من قائمة الصفحات (صورة كبيرة على شبكة بطيئة). */
+export const PAGE_IMAGE_TIMEOUT_MS = 60_000;
 /** يرفض الوعد بعد `ms` بخطأ صريح (code: 'timeout'). الوعد الأصلي يكمل في الخلفية ولا يُستعمل. */
 export function withDeadline(promise, ms, message) {
   let timer;

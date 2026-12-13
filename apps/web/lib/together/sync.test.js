@@ -66,6 +66,12 @@ describe('Together drift controller', () => {
     expect(Math.abs(r.finalError)).toBeLessThan(SYNC.DEADBAND_MS);
   });
 
+  it('behind 0.7s with the target buffered: speed closes the gap, the picture never jumps', () => {
+    const r = simulate({ initialError: -700, noise: 20 });
+    expect(r.seeks).toBe(0);
+    expect(Math.abs(r.finalError)).toBeLessThan(SYNC.DEADBAND_MS);
+  });
+
   it('ahead 1.0s with nothing buffered behind: proportional rate, no jump, caught in < 20s', () => {
     const r = simulate({ initialError: 1_000, noise: 20, bufferedBehind: 0 });
     expect(r.seeks).toBe(0);

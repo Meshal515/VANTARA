@@ -5649,11 +5649,16 @@ export function mountV35(deps, { page = 'home' } = {}) {
  * Keyboard/IME dock visibility controller:
  * - Hides the bottom dock immediately (0ms) via `data-kb-hidden="true"` (transform+opacity only, no inherited CSS custom property writes).
  * - Never reveals on `focusout` while viewport height is still shrunk or native IME is still dismissing; waits for full restore + 90ms settle grace.
+ * - A shorter screen counts as a keyboard only inside a keyboard episode, measured from the height just before it
+ *   opened: leaving an immersive reader brings the system bars back and shrinks the page with no keyboard at all.
+ * - A keyboard dismissed while its field keeps focus (Android Back) gives the bar back.
  * - Cleans up all listeners, timers, and `window.__vantaraIme` on `destroy()`.
  */
 export function createKeyboardDockController({ getNav, root, win = globalThis, doc = document, revealDelayMs = 90 } = {}) {
-  let full = { w: 0, h: 0 };
+  let rest = { w: 0, h: 0 }; // الارتفاع قبل فتح الكيبورد؛ يتحدّث ما دامت لا توجد نوبة كيبورد
   let nativeImeVisible = false;
+  let dismissed = false; // أُغلق الكيبورد والحقل ما زال محددًا
+  let shrankWhileOpen = false;
   let revealTimer = 0;
   let focusOutTimer = 0;
   let lastHidden = null;
@@ -5679,11 +5684,16 @@ export function createKeyboardDockController({ getNav, root, win = globalThis, d
   const sync = () => {
     const w = win.innerWidth || 0;
     const h = visibleHeight();
-    if (w !== full.w || h > full.h) full = { w, h };
-    const delta = Math.max(0, full.h - h);
-    const shrunk = isCoarse() && delta > 80;
     const focused = isInputFocused();
-    const kbOpen = nativeImeVisible || shrunk || focused;
+    const episode = lastHidden === true || focused || nativeImeVisible;
+    if (w !== rest.w || h > rest.h || !episode) rest = { w, h };
+    const delta = Math.max(0, rest.h - h);
+    const shrunk = isCoarse() && delta > 80;
+    if (focused && shrunk) shrankWhileOpen = true;
+    // بلا إشارة أصلية: عاد الارتفاع كاملًا بعد أن قصر، فالكيبورد أُغلق
+    if (focused && shrankWhileOpen && delta <= 40 && !nativeImeVisible) dismissed = true;
+    if (shrunk) dismissed = false;
+    const kbOpen = nativeImeVisible || shrunk || (focused && !dismissed);
     if (kbOpen) {
       clearTimeout(revealTimer);
       revealTimer = 0;
@@ -5697,12 +5707,18 @@ export function createKeyboardDockController({ getNav, root, win = globalThis, d
     if (!revealTimer) {
       revealTimer = setTimeout(() => {
         revealTimer = 0;
-        const nowDelta = Math.max(0, full.h - visibleHeight());
-        if (!nativeImeVisible && !isInputFocused() && !(isCoarse() && nowDelta > 40)) {
+        const nowDelta = Math.max(0, rest.h - visibleHeight());
+        if (!nativeImeVisible && !(isInputFocused() && !dismissed) && !(isCoarse() && nowDelta > 40)) {
           applyKb(false);
+          shrankWhileOpen = false;
         }
       }, revealDelayMs);
     }
+  };
+  const onFocusIn = () => {
+    dismissed = false;
+    shrankWhileOpen = false;
+    sync();
   };
   const onFocusOut = () => {
     clearTimeout(focusOutTimer);
@@ -5710,7 +5726,7 @@ export function createKeyboardDockController({ getNav, root, win = globalThis, d
   };
   const onVisibility = () => {
     if (!doc?.hidden) {
-      const nowDelta = Math.max(0, full.h - visibleHeight());
+      const nowDelta = Math.max(0, rest.h - visibleHeight());
       if (!isInputFocused() && !(isCoarse() && nowDelta > 40)) {
         nativeImeVisible = false;
       }
@@ -5718,6 +5734,8 @@ export function createKeyboardDockController({ getNav, root, win = globalThis, d
     }
   };
   const imeHandler = (visible) => {
+    if (nativeImeVisible && !visible) dismissed = true;
+    if (visible) dismissed = false;
     nativeImeVisible = Boolean(visible);
     sync();
   };
@@ -5725,7 +5743,7 @@ export function createKeyboardDockController({ getNav, root, win = globalThis, d
   win.__vantaraIme = imeHandler;
   win.addEventListener?.('resize', sync, { passive: true });
   win.visualViewport?.addEventListener?.('resize', sync, { passive: true });
-  root?.addEventListener?.('focusin', sync);
+  root?.addEventListener?.('focusin', onFocusIn);
   root?.addEventListener?.('focusout', onFocusOut);
   doc?.addEventListener?.('visibilitychange', onVisibility);
 
@@ -5739,7 +5757,7 @@ export function createKeyboardDockController({ getNav, root, win = globalThis, d
       if (win.__vantaraIme === imeHandler) delete win.__vantaraIme;
       win.removeEventListener?.('resize', sync);
       win.visualViewport?.removeEventListener?.('resize', sync);
-      root?.removeEventListener?.('focusin', sync);
+      root?.removeEventListener?.('focusin', onFocusIn);
       root?.removeEventListener?.('focusout', onFocusOut);
       doc?.removeEventListener?.('visibilitychange', onVisibility);
     },

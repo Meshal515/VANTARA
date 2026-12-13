@@ -350,11 +350,12 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     const h = host.getBoundingClientRect?.();
     const r = (header ?? v).getBoundingClientRect?.();
     if (!r || !h || !(r.height || r.top || h.top)) return v.offsetTop || 0;
-    
-if (header && globalThis.getComputedStyle?.(header)?.position === 'fixed') {
-  return r.bottom;
-}
-return (header ? r.bottom : r.top) - h.top;
+    const position = header ? globalThis.getComputedStyle?.(header)?.position : null;
+    if (position === 'fixed') return r.bottom;
+    // اللاصقة (سينما الكمبيوتر بعد التمرير) تبقى أعلى الشاشة بينما يعلو المضيف: طرحه منها كان يضيف التمرير
+    // إلى الحشوة مرة ثانية فتقفز الصفحة الخارجة لأسفل بمقدار ما تمرّره صاحبها
+    if (position === 'sticky') return Math.min(r.bottom, r.bottom - h.top);
+    return (header ? r.bottom : r.top) - h.top;
 
   };
   const enterLayering = (to) => {
