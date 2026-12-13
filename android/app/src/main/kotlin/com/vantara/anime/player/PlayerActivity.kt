@@ -2028,7 +2028,7 @@ class PlayerActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(7), dp(14), dp(8))
             val open = serverMenu == key
-            background = pressable(if (open) Tone.SURFACE_3 else Tone.SURFACE_2, dp(12).toFloat(), dp(1), if (open) Tone.TEXT_3 else Tone.LINE)
+            background = pressable(if (open) 0xFF222222.toInt() else 0xFF171717.toInt(), dp(12).toFloat(), dp(1), if (open) Tone.TEXT_3 else 0x1FFFFFFF)
             alpha = if (enabled) 1f else 0.5f
             contentDescription = "$caption: $value"
             addView(label(caption, 11.5f, Tone.TEXT_3, bold = true))
@@ -2048,7 +2048,7 @@ class PlayerActivity : Activity() {
             val menu = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(6), dp(6), dp(6), dp(6))
-                background = rounded(Tone.SURFACE_3, dp(12).toFloat(), dp(1), Tone.LINE)
+                background = rounded(0xFF171717.toInt(), dp(12).toFloat(), dp(1), 0x1FFFFFFF)
             }
             for ((text, choose) in options) {
                 val on = text == selected
@@ -2284,7 +2284,7 @@ class PlayerActivity : Activity() {
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(7), dp(14), dp(8))
-            background = pressable(if (open) Tone.SURFACE_3 else Tone.SURFACE_2, dp(12).toFloat(), dp(1), if (open) Tone.TEXT_3 else Tone.LINE)
+            background = pressable(if (open) 0xFF222222.toInt() else 0xFF171717.toInt(), dp(12).toFloat(), dp(1), if (open) Tone.TEXT_3 else 0x1FFFFFFF)
             contentDescription = "الموسم: $value من ${list.size}"
             addView(label("الموسم · ${list.size} مواسم", 11.5f, Tone.TEXT_3, bold = true))
             addView(label("$value  ${if (open) "▴" else "▾"}", 14f, Tone.TEXT, bold = true))
@@ -2295,7 +2295,7 @@ class PlayerActivity : Activity() {
         val menu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(6), dp(6), dp(6), dp(6))
-            background = rounded(Tone.SURFACE_3, dp(12).toFloat(), dp(1), Tone.LINE)
+            background = rounded(0xFF171717.toInt(), dp(12).toFloat(), dp(1), 0x1FFFFFFF)
         }
         for ((i, season) in list.withIndex()) {
             val on = season.id == curId
@@ -2339,13 +2339,13 @@ class PlayerActivity : Activity() {
                 }
                 val thumb = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
-                    background = rounded(Tone.SURFACE_3, dp(9).toFloat())
+                    background = rounded(0xFF1F1F1F.toInt(), dp(9).toFloat())
                     clipToOutline = true
                 }
                 // الصور حول الحلقة الحالية فقط (لا عشرات الطلبات دفعة واحدة لعمل طويل)
                 if (kotlin.math.abs(n - cur) <= 30) art?.first?.let { url -> stageImages.load(url, dp(240)) { bmp -> if (bmp != null) thumb.setImageBitmap(bmp) } }
                 // صورة الحلقة 16:9، وللحالية شريط ما شوهد منها أسفلها
-                val still = FrameLayout(this).apply { background = rounded(Tone.SURFACE_3, dp(10).toFloat()); clipToOutline = true }
+                val still = FrameLayout(this).apply { background = rounded(0xFF1F1F1F.toInt(), dp(10).toFloat()); clipToOutline = true }
                 still.addView(thumb, match())
                 if (on && player.duration > 0) {
                     val seen = (position().toFloat() / player.duration).coerceIn(0f, 1f)
