@@ -343,6 +343,23 @@ class VSheet(private val host: FrameLayout) {
 
     fun scrollTo(y: Int) { scroller?.smoothScrollTo(0, y.coerceAtLeast(0)) }
 
+    /** يضع الصف ذا الوسم [tag] قرب أعلى الورقة قبل أول رسم: تُفتح على مكانها لا من فوق ثم تنزلق إليه. */
+    fun reveal(tag: String, above: Int = 0) = beforeDraw { sc, b ->
+        b.findViewWithTag<View>(tag)?.let { sc.scrollTo(0, (it.top - above).coerceAtLeast(0)) }
+    }
+
+    private fun beforeDraw(move: (ScrollView, LinearLayout) -> Unit) {
+        val sc = scroller ?: return
+        val b = body ?: return
+        sc.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                sc.viewTreeObserver.removeOnPreDrawListener(this)
+                if (scroller === sc) move(sc, b)
+                return true
+            }
+        })
+    }
+
     private var side = false
     private var fromLeft = false
 
@@ -351,7 +368,7 @@ class VSheet(private val host: FrameLayout) {
      * كل ضغطة (حجم الترجمة، توقيتها) يُرى فورًا. تنزلق 32dp وتظهر في 360ms، وعناصرها تتتابع (MOTION.ar.md).
      * [fit]: ارتفاعها بقدر محتواها. في العمودي ورقة سفلية كما كانت.
      */
-    fun open(title: String, subtitle: String? = null, maxWidthDp: Int = 560, left: Boolean = false, fit: Boolean = false, build: (LinearLayout) -> Unit) {
+    fun open(title: String, subtitle: String? = null, maxWidthDp: Int = 560, left: Boolean = false, fit: Boolean = false, split: Boolean = false, build: (LinearLayout) -> Unit) {
         close(animated = false)
         this.build = build
         val hostW = host.width.takeIf { it > 0 } ?: ctx.resources.displayMetrics.widthPixels
@@ -383,12 +400,13 @@ class VSheet(private val host: FrameLayout) {
         if (subtitle != null) head.addView(ctx.label(subtitle, 12.5f, Tone.TEXT_3).apply { setPadding(0, dp(5), 0, 0) })
         p.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         val b = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(ctx).apply {
+        // [split]: المحتوى يملأ الورقة وأعمدته تمرَّر كلٌّ وحده (لا تمرير واحد يحرّك الجميع)
+        val scroll = if (split) null else ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(b)
         }
-        p.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        p.addView(scroll ?: b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         body = b
         scroller = scroll
         build(b)
@@ -403,7 +421,7 @@ class VSheet(private val host: FrameLayout) {
                 setMargins(dp(10), dp(10), dp(10), dp(10))
             })
             // الارتفاع بقدر المحتوى: المنطقة الممرّرة تلتف حوله، ولا يتجاوز الشاشة
-            if (fit) scroll.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0f)
+            if (fit) scroll?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0f)
             scrim = s
             panel = p
             p.translationX = dp(32).toFloat() * if (fromLeft) -1 else 1
@@ -417,7 +435,8 @@ class VSheet(private val host: FrameLayout) {
         }
         host.addView(
             p,
-            FrameLayout.LayoutParams(minOf(w, ctx.dp(maxWidthDp)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL),
+            // الأعمدة تحتاج ارتفاعًا معلومًا تتقاسمه، لا ارتفاعًا بقدر محتواها
+            FrameLayout.LayoutParams(minOf(w, ctx.dp(maxWidthDp)), if (split) (h * 0.8f).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL),
         )
         // سقف الارتفاع: 88% من الشاشة، والباقي يُمرَّر
         p.post {
@@ -457,12 +476,17 @@ class VSheet(private val host: FrameLayout) {
         }
     }
 
-    /** يعيد بناء المحتوى (سيرفر جهز، حالة تغيّرت) بلا إغلاق ولا قفزة. */
+    /** يعيد بناء المحتوى (سيرفر جهز، حالة تغيّرت) بلا إغلاق ولا قفزة: أول صف ظاهر موسوم يبقى مكانه. */
     fun refresh() {
         val b = body ?: return
         val f = build ?: return
+        val y = scroller?.scrollY ?: 0
+        val anchor = if (y <= 0) null else (0 until b.childCount).map(b::getChildAt).firstOrNull { it.tag is String && it.bottom > y }
+        val key = anchor?.tag as? String
+        val offset = (anchor?.top ?: 0) - y
         b.removeAllViews()
         f(b)
+        if (key != null) beforeDraw { sc, now -> now.findViewWithTag<View>(key)?.let { sc.scrollTo(0, (it.top - offset).coerceAtLeast(0)) } }
     }
 
     fun close(animated: Boolean = true) {

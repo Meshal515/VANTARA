@@ -32,7 +32,7 @@ import java.io.File
 
 /**
  * لقطات حقيقية لغرفة «مشاهدة معًا» في مشغّل الـAPK (طلب المالك: صور التطبيق نفسه لا تصاميم):
- * الغرفة قبل اختيار السيرفر، وورقة السيرفرات بفلتري الجودة والمصدر (وقائمة مفتوحة)، وورقة الحلقات، والغرفة بعد التجهيز.
+ * الغرفة قبل اختيار السيرفر، وورقة السيرفرات بشرائح الجودة والمصدر، وورقة الحلقات، والغرفة بعد التجهيز.
  * كود المشغّل والغرفة كما هو؛ المحقون فقط: جلسة تجهيز بسيرفرات تشير إلى فيديو محلي مملوك، وخادم غرفة محلي يرسل
  * الترحيب. الفن (خلفية العمل والشعار وصورة الحلقة) من مصادره الحقيقية على الشبكة.
  * اختياري (-e roomShots 1) لأنه توثيق تصميم.
@@ -151,8 +151,8 @@ class TogetherRoomScreensDeviceTest {
         measuring = false
         File(out, "room-02-sheet-frames.txt").writeText("frames=${gaps.size} maxGapMs=${gaps.maxOrNull()} over50ms=${gaps.count { it > 50 }} gaps=${gaps.joinToString(",")}")
         shot("room-02-servers")
-        field("serverMenu", "q"); refreshSheet(); shot("room-03-servers-quality-menu")
-        field("serverMenu", null); field("serverSource", "Torrentio"); refreshSheet(); shot("room-04-servers-filtered")
+        field("serverQuality", 720); refreshSheet(); shot("room-03-servers-quality")
+        field("serverQuality", null); field("serverSource", "Torrentio"); refreshSheet(); shot("room-04-servers-filtered")
         field("serverSource", null); refreshSheet(); instrumentation.runOnMainSync { PlayerActivity::class.java.getDeclaredField("sheet").apply { isAccessible = true }.get(activity).let { it.javaClass.getDeclaredMethod("scrollTo", Int::class.javaPrimitiveType).apply { isAccessible = true }.invoke(it, 10_000) } }; shot("room-04b-servers-bottom")
         field("serverSource", null); back()
         call("showEpisodes"); shot("room-05-episodes", 6000); back() // ani.zip ثم الصور: وقت للشبكة قبل اللقطة

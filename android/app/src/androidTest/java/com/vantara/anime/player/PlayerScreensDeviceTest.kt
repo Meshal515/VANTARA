@@ -45,7 +45,9 @@ class PlayerScreensDeviceTest {
         val now = System.currentTimeMillis()
         // ترجمتان حقيقيتان بلغتين: ورقة الترجمة تُصوَّر بعموديها
         val vtt = File(context.filesDir, "player-shot.vtt").apply { writeText("WEBVTT\n\n00:00.000 --> 00:30.000\nسطر ترجمة للفحص\n") }
-        val subtitles = listOf(TrackRef(Uri.fromFile(vtt).toString(), "ar", "عربي ١"), TrackRef(Uri.fromFile(vtt).toString(), "ar", "عربي ٢"), TrackRef(Uri.fromFile(vtt).toString(), "en", "English"))
+        val subtitles = listOf(TrackRef(Uri.fromFile(vtt).toString(), "ar", "عربي ١"), TrackRef(Uri.fromFile(vtt).toString(), "ar", "عربي ٢"), TrackRef(Uri.fromFile(vtt).toString(), "en", "English")) +
+            // قائمة أطول من الورقة: لفحص أن النزول فيها لا يحرّك عمود اللغات
+            (3..14).map { TrackRef(Uri.fromFile(vtt).toString(), "ar", "عربي $it") }
         fun candidate(id: String, source: String, server: String, quality: Int) = Candidate(
             subtitles = subtitles, id = id, sourceId = source, sourceName = source, server = server, host = "local.fixture",
             url = Uri.fromFile(video).toString(), quality = quality, resolvedAt = now, expiresAt = now + 3_600_000,
@@ -102,6 +104,46 @@ class PlayerScreensDeviceTest {
             call(method); shot("%02d-%s".format(index + 2, method.removePrefix("show").lowercase())); back()
         }
         call("showAudio"); shot("08-audio"); back()
+
+        // سلوك الأوراق (طلب المالك 13 ديسمبر). 1) النزول في الترجمات لا يحرّك اللغات
+        call("showSubtitles")
+        Thread.sleep(700)
+        instrumentation.runOnMainSync {
+            val list = field("subtitleListScroll").get(activity) as android.widget.ScrollView
+            val langs = field("subtitleLangScroll").get(activity) as android.widget.ScrollView
+            org.junit.Assert.assertTrue("قائمة الترجمات أطول من الورقة", list.canScrollVertically(1))
+            list.scrollTo(0, 100_000)
+            org.junit.Assert.assertTrue("الترجمات نزلت", list.scrollY > 0)
+            org.junit.Assert.assertEquals("اللغات ثابتة", 0, langs.scrollY)
+            val kept = list.scrollY
+            VSheet::class.java.getDeclaredMethod("refresh").invoke(sheet)
+            org.junit.Assert.assertSame("منطقة التمرير نفسها تبقى مع التحديث", list, field("subtitleListScroll").get(activity))
+            org.junit.Assert.assertEquals("موضعها يبقى مع التحديث", kept, list.scrollY)
+        }
+        shot("08b-subtitles-scrolled"); back()
+
+        // 2) سيرفر يصل والورقة مفتوحة: يُضاف ولا يزيح ما قبله
+        call("showServers")
+        Thread.sleep(700)
+        fun rows(): List<String> {
+            val tags = mutableListOf<String>()
+            fun walk(v: android.view.View) {
+                (v.tag as? String)?.takeIf { it.startsWith("route:") }?.let(tags::add)
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            instrumentation.runOnMainSync { walk(activity.window.decorView) }
+            return tags
+        }
+        val before = rows()
+        instrumentation.runOnMainSync {
+            prepared.adopt("Late", listOf(candidate("late", "Late", "Late", 1080)))
+            VSheet::class.java.getDeclaredMethod("refresh").invoke(sheet)
+        }
+        Thread.sleep(400)
+        val after = rows()
+        org.junit.Assert.assertEquals("السيرفر الجديد أُضيف", before.size + 1, after.size)
+        org.junit.Assert.assertEquals("ترتيب ما كان ظاهرًا لم يتغيّر", before, after.take(before.size))
+        shot("08c-servers-late"); back()
         // تبويب «الضبط» بضغطة حقيقية على اسمه
         call("showSubtitles")
         Thread.sleep(600)

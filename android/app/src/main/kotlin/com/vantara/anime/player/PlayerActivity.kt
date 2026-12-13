@@ -28,6 +28,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.core.content.FileProvider
@@ -1998,23 +1999,51 @@ class PlayerActivity : Activity() {
 
     // ───────────── الأوراق ─────────────
 
-    private fun open(kind: SheetKind, title: String, subtitle: String? = null, build: (LinearLayout) -> Unit) {
+    private fun open(kind: SheetKind, title: String, subtitle: String? = null, split: Boolean = false, build: (LinearLayout) -> Unit) {
         main.removeCallbacks(hideControls)
         openSheet = kind
         // اللوحة من جهة زرها: أزرار اليمين (الجودة والترجمة والمسارات والسرعة) يمين، وأزرار اليسار يسار
         val left = kind == SheetKind.SERVERS || kind == SheetKind.EPISODES || kind == SheetKind.MORE || kind == SheetKind.SKIPS || kind == SheetKind.NETWORK || kind == SheetKind.FRIENDS
         val fit = kind == SheetKind.QUALITY || kind == SheetKind.AUDIO || kind == SheetKind.SPEED
-        sheet.open(title, subtitle, left = left, fit = fit, build = build)
+        sheet.open(title, subtitle, left = left, fit = fit, split = split, build = build)
         openSheet = kind
     }
 
     /** نفس نموذج ورقة الواجهة: رموز لا أسماء، مجمّعة بالجودة، بحالتها الآن. */
-    // ورقة السيرفرات (طلب المالك 15 نوفمبر): زرّان فقط — «الجودة» و«المصدر» — كلٌّ يفتح خياراته داخل الورقة نفسها
-    // (لا نافذة نظام). الاختيار والقائمة المفتوحة يبقيان مع كل تحديث: السيرفرات تصل تباعًا فتُعاد الورقة، ولا تُغلق وحدها.
+    // ورقة السيرفرات: «الجودة» و«المصدر» شرائح في سطر لكلٍّ (طلب المالك 15 نوفمبر: التصفيتان)، وبطاقة لكل سيرفر
+    // (طلب المالك 13 ديسمبر: تصميم عصري بلا لقلقة). ترتيب الصفوف يثبت ما دامت الورقة مفتوحة: ما يصل يُضاف في الآخر،
+    // وما تتغيّر حالته يتغيّر في مكانه. الاختيار يبقى مع كل تحديث.
     private var serverQuality: Int? = null
     private var serverSource: String? = null
-    private var serverMenu: String? = null
+    private val serverOrder = LinkedHashMap<String, Int>()
+    private val chipScroll = HashMap<String, Int>()
     private fun sourceOf(r: Route) = r.sourceName?.takeIf { it.isNotBlank() } ?: r.server.ifBlank { r.code }
+
+    /** سطر شرائح يُمرَّر أفقيًا: المختارة بيضاء. موضع تمريره يبقى مع التحديث. */
+    private fun chips(key: String, caption: String, names: List<String>, selected: Int, onPick: (Int) -> Unit): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        names.forEachIndexed { i, name ->
+            val on = i == selected
+            row.addView(label("\u2068$name\u2069", 13.5f, if (on) 0xFF0A0A0A.toInt() else 0xFFCFCFCF.toInt(), bold = true).apply {
+                maxLines = 1
+                minHeight = dp(34)
+                gravity = Gravity.CENTER
+                setPadding(dp(14), 0, dp(14), 0)
+                isSelected = on
+                contentDescription = "$caption: $name"
+                background = pressable(if (on) 0xFFF2F2F2.toInt() else 0xFF1A1A1A.toInt(), dp(17).toFloat())
+                setOnClickListener { onPick(i) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+        }
+        return android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(row)
+            val x = chipScroll[key] ?: 0
+            if (x != 0) post { scrollTo(x, 0) }
+            setOnScrollChangeListener { _, sx, _, _, _ -> chipScroll[key] = sx }
+        }
+    }
 
     private fun serverFilters(body: LinearLayout, routes: List<Route>): List<Route> {
         val live = routes.filter { it.state != RouteState.UNAVAILABLE }
@@ -2022,54 +2051,22 @@ class PlayerActivity : Activity() {
         val sources = live.map { sourceOf(it) }.distinct()
         if (serverQuality != null && serverQuality !in qualities) serverQuality = null
         if (serverSource != null && serverSource !in sources) serverSource = null
-        val qualityText = serverQuality?.let { "${it}p" } ?: "كل الجودات"
-        val sourceText = serverSource ?: "كل المصادر"
-        fun picker(key: String, caption: String, value: String, enabled: Boolean) = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(7), dp(14), dp(8))
-            val open = serverMenu == key
-            background = pressable(if (open) 0xFF222222.toInt() else 0xFF171717.toInt(), dp(12).toFloat(), dp(1), if (open) Tone.TEXT_3 else 0x1FFFFFFF)
-            alpha = if (enabled) 1f else 0.5f
-            contentDescription = "$caption: $value"
-            addView(label(caption, 11.5f, Tone.TEXT_3, bold = true))
-            addView(label("$value  ${if (open) "▴" else "▾"}", 14f, Tone.TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
-            setOnClickListener { if (enabled) { serverMenu = if (serverMenu == key) null else key; sheet.refresh() } }
-        }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(picker("q", "الجودة", qualityText, qualities.size > 1), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-        row.addView(picker("s", "المصدر", sourceText, sources.size > 1), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        body.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-        val menuKey = serverMenu
-        if (menuKey != null) {
-            val options: List<Pair<String, () -> Unit>> = if (menuKey == "q")
-                listOf<Pair<String, () -> Unit>>("كل الجودات" to { serverQuality = null }) + qualities.map { q -> "${q}p" to { serverQuality = q } }
-            else listOf<Pair<String, () -> Unit>>("كل المصادر" to { serverSource = null }) + sources.map { name -> name to { serverSource = name } }
-            val selected = if (menuKey == "q") qualityText else sourceText
-            val menu = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-                background = rounded(0xFF171717.toInt(), dp(12).toFloat(), dp(1), 0x1FFFFFFF)
-            }
-            for ((text, choose) in options) {
-                val on = text == selected
-                menu.addView(label(if (on) "✓  $text" else text, 14f, if (on) Tone.ACCENT_TEXT else Tone.TEXT, bold = true).apply {
-                    minHeight = dp(42)
-                    gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                    textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                    setPadding(dp(12), 0, dp(12), 0)
-                    background = pressable(Color.TRANSPARENT, dp(10).toFloat())
-                    setOnClickListener { choose(); serverMenu = null; sheet.refresh() }
-                })
-            }
-            body.addView(menu, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-        }
+        fun line(view: View) = body.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        // اختيار تصفية يعيد الترتيب (فعل المستخدم)، ووصول السيرفرات لا يعيده
+        if (qualities.size > 1) line(chips("q", "الجودة", listOf("كل الجودات") + qualities.map { "${it}p" }, serverQuality?.let { qualities.indexOf(it) + 1 } ?: 0) { i ->
+            serverQuality = qualities.getOrNull(i - 1); serverOrder.clear(); sheet.refresh()
+        })
+        if (sources.size > 1) line(chips("s", "المصدر", listOf("كل المصادر") + sources, serverSource?.let { sources.indexOf(it) + 1 } ?: 0) { i ->
+            serverSource = sources.getOrNull(i - 1); serverOrder.clear(); sheet.refresh()
+        })
         return routes.filter { r -> (serverQuality == null || RouteGroups.bucket(r.quality) == serverQuality) && (serverSource == null || sourceOf(r) == serverSource) }
     }
 
     private fun showServers() {
         val p = prep ?: return message("السيرفرات غير متاحة لهذه الجلسة")
         engine.completePreparation(sessionId)
-        serverMenu = null
+        serverOrder.clear()
+        chipScroll.clear()
         open(SheetKind.SERVERS, "السيرفرات", episodeLabel()) { body ->
             val routes = serverFilters(body, p.routes())
             val currentRoute = current?.let { p.routeOf(it.id)?.id }
@@ -2079,42 +2076,48 @@ class PlayerActivity : Activity() {
                 ready == 0 -> "لم يجهز أي سيرفر لهذه الحلقة"
                 else -> "$ready سيرفر جاهز"
             }
-            body.addView(label(status, 12f, Tone.TEXT_3).apply { setPadding(dp(4), 0, dp(4), dp(2)) })
-            fun rank(r: Route) = when (r.state) { RouteState.READY -> 0; RouteState.RESOLVING -> 1; RouteState.FAILED -> 2; else -> 3 }
             val torrentIds = routes.filter { r -> r.candidates.any { id -> p.candidate(id)?.url?.startsWith("vantara-torrent:") == true } }.map { it.id }.toSet()
             // «مقترح» على صف ما سيشغّله «شغّل الأفضل» (نفس علامة الكمبيوتر)
-            val suggested = p.best(preferCode)?.let { p.routeOf(it.id)?.id }
-            // «شغّل الأفضل» أولًا (تصميم المشغّل) ومعه ما سيشغّله فعلًا (الجودة والمصدر والحجم)
             val best = p.best(preferCode)
+            val suggested = best?.let { p.routeOf(it.id)?.id }
+            // «شغّل الأفضل» أولًا (تصميم المشغّل) ومعه ما سيشغّله فعلًا (الجودة والمصدر والحجم)
             val go = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                minimumHeight = dp(46)
-                setPadding(dp(14), dp(8), dp(14), dp(8))
-                background = pressable(0xFFF2F2F2.toInt(), dp(14).toFloat())
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(56)
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                background = pressable(0xFFF2F2F2.toInt(), dp(16).toFloat())
                 contentDescription = "شغّل الأفضل"
-                addView(label("▶  شغّل الأفضل", 15.5f, 0xFF0A0A0A.toInt(), bold = true).apply { gravity = Gravity.CENTER })
+                addView(label("▶", 14f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; background = rounded(0xFF0A0A0A.toInt(), dp(18).toFloat()) }, LinearLayout.LayoutParams(dp(36), dp(36)))
+                val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
+                texts.addView(label("شغّل الأفضل", 15.5f, 0xFF0A0A0A.toInt(), bold = true))
                 best?.let { c ->
                     val bits = listOfNotNull(c.quality?.takeIf { it > 0 }?.let { "${it}p" }, c.sourceName.takeIf { it.isNotBlank() }, c.videoSize?.takeIf { it > 0 }?.let { "${it / 1_048_576} MB" })
-                    if (bits.isNotEmpty()) addView(label("\u2068${bits.joinToString(" · ")}\u2069", 11.5f, 0xC20A0A0A.toInt(), bold = true).apply { gravity = Gravity.CENTER; maxLines = 1 })
+                    if (bits.isNotEmpty()) texts.addView(label("\u2068${bits.joinToString(" · ")}\u2069", 12f, 0xB30A0A0A.toInt(), bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
                 }
+                addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 setOnClickListener { playBest() }
             }
-            body.addView(go, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-            fun section(name: String, list: List<Route>) {
-                if (list.isEmpty()) return
-                body.addView(label("$name  ${list.size}", 13f, 0xFFF2F2F2.toInt(), bold = true).apply { setPadding(dp(6), dp(14), dp(6), dp(6)) })
-                list.sortedWith(compareBy<Route> { rank(it) }.thenByDescending { it.quality ?: 0 }).forEach { r ->
-                    body.addView(routeRow(r, r.id == currentRoute, suggested = r.id == suggested, torrent = r.id in torrentIds), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(2) })
-                }
+            body.addView(go, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+            body.addView(label(status, 12f, Tone.TEXT_3).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) })
+            fun rank(r: Route) = when { r.id == currentRoute -> -1; r.state == RouteState.READY -> 0; r.state == RouteState.RESOLVING -> 1; else -> 2 }
+            routes.filter { it.id !in serverOrder }
+                .sortedWith(compareBy<Route> { rank(it) }.thenByDescending { it.quality ?: 0 })
+                .forEach { serverOrder[it.id] = serverOrder.size }
+            val (dead, live) = routes.sortedBy { serverOrder[it.id] }.partition { it.state == RouteState.UNAVAILABLE && it.id != currentRoute }
+            fun add(r: Route) = body.addView(
+                routeRow(r, r.id == currentRoute, suggested = r.id == suggested, torrent = r.id in torrentIds).apply { tag = "route:${r.id}" },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) },
+            )
+            live.forEach(::add)
+            if (dead.isNotEmpty()) {
+                body.addView(label("غير متاح الآن  ${dead.size}", 13f, 0xFF8A8A8A.toInt(), bold = true).apply { setPadding(dp(4), dp(10), dp(4), dp(8)) })
+                dead.forEach(::add)
             }
-            section("جاهز", routes.filter { it.state == RouteState.READY || it.id == currentRoute })
-            section("يتجهّز", routes.filter { it.id != currentRoute && it.state != RouteState.READY && it.state != RouteState.FAILED && it.state != RouteState.UNAVAILABLE })
-            section("فشل التشغيل", routes.filter { it.id != currentRoute && it.state == RouteState.FAILED })
-            section("غير متاح الآن", routes.filter { it.id != currentRoute && it.state == RouteState.UNAVAILABLE })
         }
     }
 
+    /** بطاقة سيرفر: الجودة في مربعها، ثم الاسم وما يميّزه، ثم حالته. */
     private fun routeRow(r: Route, isCurrent: Boolean, suggested: Boolean = false, torrent: Boolean = false): View {
         val (text, color, pulse) = when {
             isCurrent -> Triple(if (reportedStart) "يعمل الآن" else "يبدأ…", Tone.OK, !reportedStart)
@@ -2134,34 +2137,40 @@ class PlayerActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(56)
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            val bg = if (isCurrent) 0xFF171717.toInt() else Color.TRANSPARENT
-            background = if (playable) pressable(bg, dp(12).toFloat()) else rounded(bg, dp(12).toFloat())
-            alpha = if (dim) 0.55f else 1f
-            addView(StatusDot(context, color, pulse))
+            minimumHeight = dp(64)
+            setPadding(dp(10), dp(10), dp(12), dp(10))
+            val fill = if (isCurrent) 0xFF1F1F1F.toInt() else 0xFF151515.toInt()
+            val stroke = if (isCurrent) dp(1.5f) else 0
+            background = if (playable) pressable(fill, dp(16).toFloat()) else rounded(fill, dp(16).toFloat(), stroke, 0xFFF2F2F2.toInt())
+            alpha = if (dim) 0.6f else 1f
+            val quality = r.quality?.takeIf { it > 0 }
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = rounded(if (isCurrent) 0xFFF2F2F2.toInt() else 0xFF232323.toInt(), dp(11).toFloat())
+                val ink = if (isCurrent) 0xFF0A0A0A.toInt() else Color.WHITE
+                addView(label(quality?.toString() ?: "—", 14f, ink, bold = true).apply { gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR })
+                if (quality != null) addView(label(if (quality >= 2160) "4K" else if (quality >= 1080) "FHD" else if (quality >= 720) "HD" else "SD", 9.5f, if (isCurrent) 0x990A0A0A.toInt() else 0xFF8A8A8A.toInt(), bold = true).apply { gravity = Gravity.CENTER })
+            }, LinearLayout.LayoutParams(dp(46), dp(44)))
             val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            top.addView(label("\u2068$title\u2069", 15.5f, Color.WHITE, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (r.variant == Variant.DUB) top.addView(chip("مدبلج", Color.WHITE, 0xFF262626.toInt()))
-            else if (r.code == preferCode && !isCurrent) top.addView(chip("آخر اختيار", Color.WHITE, 0xFF262626.toInt()))
-            else if (suggested && !isCurrent) top.addView(label("مقترح", 12.5f, Color.WHITE, bold = true).apply { setPadding(dp(8), 0, 0, 0) })
+            top.addView(label("\u2068$title\u2069", 15f, Color.WHITE, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val mark = when { r.variant == Variant.DUB -> "مدبلج"; isCurrent -> null; r.code == preferCode -> "آخر اختيار"; suggested -> "مقترح"; else -> null }
+            if (mark != null) top.addView(chip(mark, Color.WHITE, 0xFF2A2A2A.toInt()), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6) })
             texts.addView(top)
-            val line = listOfNotNull(
-                r.quality?.takeIf { it > 0 }?.let { "${it}p" },
-                if (torrent) "تورنت" else "مباشر",
-                text.takeIf { isCurrent || r.state != RouteState.READY },
-                detail.takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
-            texts.addView(label(line, 13f, if (r.state == RouteState.FAILED) Tone.BAD else 0xFF9A9A9A.toInt()).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) })
+            val line = listOfNotNull(if (torrent) "تورنت" else "مباشر", detail.takeIf { it.isNotBlank() }).joinToString(" · ")
+            texts.addView(label(line, 12.5f, 0xFF8F8F8F.toInt()).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) })
+            // الحالة سطر ثالث حين تحتاج كلامًا؛ «جاهز» تكفيه النقطة
+            if (isCurrent || r.state != RouteState.READY) texts.addView(label(text, 12f, if (isCurrent) Tone.OK else color, bold = true).apply { setPadding(0, dp(3), 0, 0) })
             addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
             if (seeds != null && !isCurrent && r.state == RouteState.READY) {
-                val state = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, 0, 0) }
+                val state = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, 0, 0) }
                 state.addView(SeedMeter(context, SeedMeter.bars(seeds), SeedMeter.color(seeds)))
                 state.addView(label(if (seeds >= 1000) "${"%.1f".format(seeds / 1000.0).removeSuffix(".0")}k" else "$seeds", 13f, Tone.TEXT, bold = true).apply { textDirection = View.TEXT_DIRECTION_LTR }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(7) })
                 addView(state)
+            } else {
+                addView(StatusDot(context, color, pulse), LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginStart = dp(10) })
             }
-            if (isCurrent) addView(check())
             contentDescription = "$title، $detail، $text"
             if (playable) setOnClickListener { switchTo(r) }
         }
@@ -2322,15 +2331,25 @@ class PlayerActivity : Activity() {
         // المواسم داخل الغرفة فقط: هناك تنقل الغرفة كلها (وحدك تُختار من صفحة الأنمي)
         if (together != null) fetchSeasons()
         seasonMenu = false
+        chipScroll.clear()
+        // الأعمال الطويلة على دفعات من مئة: ألف صف دفعة واحدة كان يعلّق الفتح وكل تحديث
+        val parts = EpisodeRanges.of(total)
+        var part = EpisodeRanges.indexOf(parts, episodeInt())
         open(SheetKind.EPISODES, "الحلقات") { body ->
             seasons?.takeIf { together != null && it.size > 1 }?.let { seasonPicker(body, it) }
             val cur = episodeInt()
-            for (n in 1..total) {
+            if (parts.size > 1) body.addView(
+                chips("eps", "الحلقات", parts.map { "${it.first}–${it.last}" }, part) { part = it; sheet.refresh() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) },
+            )
+            val shown = parts[part]
+            for (n in shown) {
                 val on = n == cur
                 val art = episodeArt?.get(n)
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
+                    tag = "ep:$n"
                     setPadding(dp(6), dp(6), dp(6), dp(6))
                     background = pressable(if (on) 0xFF171717.toInt() else Color.TRANSPARENT, dp(14).toFloat())
                     contentDescription = "الحلقة $n"
@@ -2342,8 +2361,8 @@ class PlayerActivity : Activity() {
                     background = rounded(0xFF1F1F1F.toInt(), dp(9).toFloat())
                     clipToOutline = true
                 }
-                // الصور حول الحلقة الحالية فقط (لا عشرات الطلبات دفعة واحدة لعمل طويل)
-                if (kotlin.math.abs(n - cur) <= 30) art?.first?.let { url -> stageImages.load(url, dp(240)) { bmp -> if (bmp != null) thumb.setImageBitmap(bmp) } }
+                // الصور حول الحلقة الحالية (أو أول الدفعة المفتوحة) فقط: لا عشرات الطلبات دفعة واحدة
+                if (kotlin.math.abs(n - cur) <= 30 || (cur !in shown && n - shown.first < 30)) art?.first?.let { url -> stageImages.load(url, dp(240)) { bmp -> if (bmp != null) thumb.setImageBitmap(bmp) } }
                 // صورة الحلقة 16:9، وللحالية شريط ما شوهد منها أسفلها
                 val still = FrameLayout(this).apply { background = rounded(0xFF1F1F1F.toInt(), dp(10).toFloat()); clipToOutline = true }
                 still.addView(thumb, match())
@@ -2362,8 +2381,8 @@ class PlayerActivity : Activity() {
                 body.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
             }
         }
-        // تمرير للحلقة الحالية (صف ≈ 79dp)
-        main.postDelayed({ sheet.scrollTo(((episodeInt() - 2).coerceAtLeast(0)) * dp(88) + if ((seasons?.size ?: 0) > 1 && together != null) dp(56) else 0) }, 380)
+        // تُفتح على الحلقة الحالية مباشرة (وفوقها سابقتها) بلا انزلاق بعد الفتح
+        sheet.reveal("ep:${episodeInt()}", above = dp(88))
     }
 
     private fun showQuality() {
@@ -2441,11 +2460,36 @@ class PlayerActivity : Activity() {
     /** لغة عمود «اختيار الترجمة» المعروضة؛ فارغة = لغة المختارة الآن. */
     private var subtitleLang: String? = null
 
+    // تمرير كل جزء يبقى له مع التحديث: اللغات وترجماتها وصفحة الضبط
+    private var subtitleLangScroll: ScrollView? = null
+    private var subtitleListScroll: ScrollView? = null
+    private var subtitleSettingsScroll: ScrollView? = null
+
+    /** يعيد استعمال منطقة التمرير نفسها بمحتوى جديد، فلا يقفز موضعها. */
+    private fun column(kept: ScrollView?, content: View): ScrollView {
+        val scroll = kept ?: ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        (scroll.parent as? ViewGroup)?.removeView(scroll)
+        scroll.removeAllViews()
+        scroll.addView(content)
+        return scroll
+    }
+
     private fun showSubtitles() {
         subtitleLang = null
-        open(SheetKind.SUBTITLES, "الترجمة") { body ->
+        subtitleLangScroll = null
+        subtitleListScroll = null
+        subtitleSettingsScroll = null
+        open(SheetKind.SUBTITLES, "الترجمة", split = true) { body ->
             body.addView(segments(listOf("اختيار الترجمة", "الضبط"), subtitleTab, big = true) { subtitleTab = it; sheet.refresh() })
-            if (subtitleTab == 1) subtitleSettings(body) else subtitleTracks(body)
+            if (subtitleTab == 1) {
+                val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                subtitleSettings(page)
+                val scroll = column(subtitleSettingsScroll, page).also { subtitleSettingsScroll = it }
+                body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            } else subtitleTracks(body)
         }
     }
 
@@ -2505,7 +2549,7 @@ class PlayerActivity : Activity() {
             if (count != null) addView(label("$count", 12f, if (on) 0xFF9A9A9A.toInt() else 0xFF4A4A4A.toInt(), bold = true))
             setOnClickListener { onClick() }
         }
-        for ((key, count) in languages) names.addView(entry(languageName(key), count, !disabled && key == shown) { subtitleLang = key; sheet.refresh() })
+        for ((key, count) in languages) names.addView(entry(languageName(key), count, !disabled && key == shown) { subtitleLang = key; subtitleListScroll?.scrollTo(0, 0); sheet.refresh() })
         if (languages.isNotEmpty()) names.addView(View(this).apply { setBackgroundColor(0xFF1C1C1C.toInt()) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = dp(6); bottomMargin = dp(6) })
         names.addView(entry("إيقاف", null, disabled || choices.isEmpty()) {
             subtitleUserChoice = true
@@ -2513,7 +2557,8 @@ class PlayerActivity : Activity() {
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             sheet.refresh()
         })
-        columns.addView(names, LinearLayout.LayoutParams(dp(104), ViewGroup.LayoutParams.WRAP_CONTENT))
+        val langs = column(subtitleLangScroll, names).also { subtitleLangScroll = it }
+        columns.addView(langs, LinearLayout.LayoutParams(dp(104), ViewGroup.LayoutParams.MATCH_PARENT))
         columns.addView(View(this).apply { setBackgroundColor(0xFF1C1C1C.toInt()) }, LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(8); marginEnd = dp(8) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         list.addView(sectionLabel("الترجمة"))
@@ -2521,8 +2566,9 @@ class PlayerActivity : Activity() {
         for (c in choices.filter { SubtitleLanguages.key(it.lang) == shown }) {
             list.addView(sheetRow(c.name, c.source, trailing = if (c.on) check() else null, selected = c.on || c.busy) { c.pick() })
         }
-        columns.addView(list, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        body.addView(columns, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val tracks = column(subtitleListScroll, list).also { subtitleListScroll = it }
+        columns.addView(tracks, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        body.addView(columns, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
     /** التوقيت والحجم والموضع والخلفية: كل ضغطة تظهر على الفيديو مباشرة واللوحة جانبية. */
