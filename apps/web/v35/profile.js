@@ -290,7 +290,7 @@ export function createProfile(ctx) {
     return d;
   }
   /** البطاقة تتبع قسمك: المانجا فصول، والأنمي حلقات. الضغط يعرض كل شيء معًا. */
-  function statsCard(numbers) {
+  function statsCard(numbers, own) {
     const card = el('button', 'pf-stats');
     card.type = 'button';
     card.setAttribute('aria-label', 'كل الأرقام');
@@ -303,7 +303,7 @@ export function createProfile(ctx) {
       );
     } else if (ctx.section?.() === 'cinema') {
       card.append(
-        statCell(v(numbers?.cinema?.followed), 'في قائمته'),
+        statCell(v(numbers?.cinema?.followed), own ? 'في قائمتك' : 'في قائمته'),
         statCell(numbers ? shortDuration(numbers.time?.cinema?.totalMs) : '—', 'مشاهدة'),
       );
     } else {
@@ -479,7 +479,7 @@ export function createProfile(ctx) {
       id.append(add);
     }
     const nowHost = el('div', 'pf-now-host');
-    let stats = statsCard(null);
+    let stats = statsCard(null, own);
     id.append(nowHost, stats);
     host.append(top, banner, id);
 
@@ -497,22 +497,22 @@ export function createProfile(ctx) {
     const reading = shelf('reading', 'manga');
     if (reading.length) body.append(section('في مكتبة المانجا', strip(reading), { meta: countLabel(reading.length, 'work') }));
     const watchingNow = shelf('reading', 'anime');
-    if (watchingNow.length) body.append(section('أنمي في قائمته', strip(watchingNow), { meta: `${fmt(watchingNow.length)} أنمي` }));
+    if (watchingNow.length) body.append(section(own ? 'أنمي في قائمتك' : 'أنمي في قائمته', strip(watchingNow), { meta: `${fmt(watchingNow.length)} أنمي` }));
     const cinemaList = shelf('reading', 'cinema');
-    if (cinemaList.length) body.append(section('سينما في قائمته', strip(cinemaList), { meta: `${fmt(cinemaList.length)} عمل` }));
+    if (cinemaList.length) body.append(section(own ? 'سينما في قائمتك' : 'سينما في قائمته', strip(cinemaList), { meta: `${fmt(cinemaList.length)} عمل` }));
     const animeViews = sync
       .rows('work_views', (r) => r.user_id === userId && !r.removed && isAnimeRef(r.series_ref))
       .sort((a, b) => (b.viewed_at ?? 0) - (a.viewed_at ?? 0));
     if (animeViews.length) {
       const items = animeViews.map((v) => ({ work: workOf(v.series_ref, v.series_title, v.cover_url), view: v }));
-      body.append(section('آخر ما شاهد', strip(items, { chapters: true }), { meta: `${fmt(animeViews.length)} أنمي` }));
+      body.append(section(own ? 'آخر ما شاهدت' : 'آخر ما شاهد', strip(items, { chapters: true }), { meta: `${fmt(animeViews.length)} أنمي` }));
     }
     const cinemaViews = sync
       .rows('work_views', (r) => r.user_id === userId && !r.removed && sectionOfRef(r.series_ref) === 'cinema')
       .sort((a, b) => (b.viewed_at ?? 0) - (a.viewed_at ?? 0));
     if (cinemaViews.length) {
       const items = cinemaViews.map((v) => ({ work: workOf(v.series_ref, v.series_title, v.cover_url), view: v }));
-      body.append(section('آخر ما شاهد في السينما', strip(items, { chapters: true }), { meta: `${fmt(cinemaViews.length)} عمل` }));
+      body.append(section(own ? 'آخر ما شاهدت في السينما' : 'آخر ما شاهد في السينما', strip(items, { chapters: true }), { meta: `${fmt(cinemaViews.length)} عمل` }));
     }
     const views = sync.rows('work_views', (r) => r.user_id === userId && !r.removed && !isMediaRef(r.series_ref));
     if (views.length) {
@@ -536,7 +536,7 @@ export function createProfile(ctx) {
     const done = shelf('completed', 'manga');
     if (done.length) body.append(section('المكتمل', strip(done), { meta: countLabel(done.length, 'work') }));
     const doneAnime = shelf('completed', 'anime');
-    if (doneAnime.length) body.append(section('أنمي أكمله', strip(doneAnime), { meta: `${fmt(doneAnime.length)} أنمي` }));
+    if (doneAnime.length) body.append(section(own ? 'أنمي أكملته' : 'أنمي أكمله', strip(doneAnime), { meta: `${fmt(doneAnime.length)} أنمي` }));
 
     const computeLocalStats = () => {
       try {
@@ -610,7 +610,7 @@ export function createProfile(ctx) {
     if (p?.status === 'READING' && p.seriesTitle) nowHost.append(nowCard(p, own));
 
     if (numbers) {
-      const next = statsCard(numbers);
+      const next = statsCard(numbers, own);
       next.onclick = () => openStatsSheet(numbers, name, own);
       stats.replaceWith(next);
       stats = next;
