@@ -2483,18 +2483,16 @@ class PlayerActivity : Activity() {
     private fun languageName(key: String) = if (key == "und") "أخرى" else java.util.Locale(key).getDisplayLanguage(java.util.Locale("ar"))
 
     private fun subtitleTracks(body: LinearLayout) {
+        // عمودان دائمًا (طلب المالك): اللغة، وبجنبها ترجماتها، حتى حين لا ترجمة
         val choices = subtitleChoices()
-        if (choices.isEmpty()) {
-            body.addView(sheetRow("لا توجد ترجمة منفصلة لهذا الفيديو", null, selected = true))
-            return
-        }
         val disabled = ownCues == null && player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
         val languages = SubtitleLanguages.ordered(choices.map { it.lang })
         val shown = subtitleLang?.takeIf { want -> languages.any { it.first == want } }
             ?: choices.firstOrNull { it.on }?.let { SubtitleLanguages.key(it.lang) }
-            ?: languages.first().first
+            ?: languages.firstOrNull()?.first
         val columns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        names.addView(sectionLabel("اللغة"))
         fun entry(name: String, count: Int?, on: Boolean, onClick: () -> Unit) = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2508,8 +2506,8 @@ class PlayerActivity : Activity() {
             setOnClickListener { onClick() }
         }
         for ((key, count) in languages) names.addView(entry(languageName(key), count, !disabled && key == shown) { subtitleLang = key; sheet.refresh() })
-        names.addView(View(this).apply { setBackgroundColor(0xFF1C1C1C.toInt()) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = dp(6); bottomMargin = dp(6) })
-        names.addView(entry("إيقاف", null, disabled) {
+        if (languages.isNotEmpty()) names.addView(View(this).apply { setBackgroundColor(0xFF1C1C1C.toInt()) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = dp(6); bottomMargin = dp(6) })
+        names.addView(entry("إيقاف", null, disabled || choices.isEmpty()) {
             subtitleUserChoice = true
             addonSubtitles.select(); selectedAddonSubtitle = null; stopOwnSubtitles()
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
@@ -2518,6 +2516,8 @@ class PlayerActivity : Activity() {
         columns.addView(names, LinearLayout.LayoutParams(dp(104), ViewGroup.LayoutParams.WRAP_CONTENT))
         columns.addView(View(this).apply { setBackgroundColor(0xFF1C1C1C.toInt()) }, LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(8); marginEnd = dp(8) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.addView(sectionLabel("الترجمة"))
+        if (choices.isEmpty()) list.addView(label("لا توجد ترجمة لهذا الفيديو", 14f, Tone.TEXT_3).apply { setPadding(dp(4), dp(10), dp(4), dp(10)) })
         for (c in choices.filter { SubtitleLanguages.key(it.lang) == shown }) {
             list.addView(sheetRow(c.name, c.source, trailing = if (c.on) check() else null, selected = c.on || c.busy) { c.pick() })
         }

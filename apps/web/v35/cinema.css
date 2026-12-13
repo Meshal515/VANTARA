@@ -480,6 +480,10 @@
   position: relative;
   margin-top: calc(-1 * (var(--top-h) + var(--safe-top)));
 }
+/* هيدر الكمبيوتر (wide.css ≥1024) 76px لا --top-h: بدونها شريط أسود 20px فوق البنر (كما صُلّح للأنمي) */
+@media (min-width: 1024px) {
+  .v35 .cn-hero-alt { margin-top: calc(-76px - var(--safe-top)); }
+}
 .v35 .cn-hero-alt > .cn-kinds {
   position: absolute;
   top: calc(var(--top-h) + var(--safe-top));

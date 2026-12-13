@@ -13,6 +13,7 @@ import com.vantara.anime.AnimeEngine
 import com.vantara.anime.adapters.SourceAnime
 import com.vantara.anime.stream.Preferences
 import com.vantara.anime.stream.PreparedEpisode
+import com.vantara.anime.stream.TrackRef
 import com.vantara.anime.stream.Variant
 import com.vantara.anime.stream.Candidate
 import com.vantara.anime.stream.PlaybackSession
@@ -42,8 +43,11 @@ class PlayerScreensDeviceTest {
         ensureEngineInjekt(context.applicationContext as Application)
         val engine = AnimeEngine.get(context)
         val now = System.currentTimeMillis()
+        // ترجمتان حقيقيتان بلغتين: ورقة الترجمة تُصوَّر بعموديها
+        val vtt = File(context.filesDir, "player-shot.vtt").apply { writeText("WEBVTT\n\n00:00.000 --> 00:30.000\nسطر ترجمة للفحص\n") }
+        val subtitles = listOf(TrackRef(Uri.fromFile(vtt).toString(), "ar", "عربي ١"), TrackRef(Uri.fromFile(vtt).toString(), "ar", "عربي ٢"), TrackRef(Uri.fromFile(vtt).toString(), "en", "English"))
         fun candidate(id: String, source: String, server: String, quality: Int) = Candidate(
-            id = id, sourceId = source, sourceName = source, server = server, host = "local.fixture",
+            subtitles = subtitles, id = id, sourceId = source, sourceName = source, server = server, host = "local.fixture",
             url = Uri.fromFile(video).toString(), quality = quality, resolvedAt = now, expiresAt = now + 3_600_000,
         )
         val sessionsField = AnimeEngine::class.java.getDeclaredField("sessions").apply { isAccessible = true }
