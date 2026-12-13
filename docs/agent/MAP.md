@@ -97,7 +97,10 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `PlaybackDiagnostics.kt` ~400L — exports: PlaybackDiagnostics
 - `PlaybackStartup.kt` ~50L — exports: PlaybackStartup
 - `PlaybackWork.kt` ~10L — exports: PlaybackWork
-- `PlayerActivity.kt` ~3.1kL — exports: PlayerActivity
+- `PlayerActivity.kt` ~3.2kL — exports: PlayerActivity
+- `PlayerPlan.kt` ~50L — exports: TimelineParts, SubtitleLanguages, SpeedSteps
+- `PlayerViews.kt` ~200L — exports: SkipPill, SpeedWheel
+- `PreviewPlan.kt` ~50L — exports: PreviewPlan
 - `RouteGroups.kt` ~30L — exports: RouteGroups
 - `SeekGuardPlayer.kt` ~20L — exports: SeekGuardPlayer
 - `SeekPreview.kt` ~400L — exports: SeekPreview
@@ -109,8 +112,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `StartupReveal.kt` ~20L — exports: StartupReveal
 - `SubtitleLabels.kt` ~40L — exports: SubtitleLabels
 - `SubtitleText.kt` ~150L — exports: TimedCue, SubtitleText
-- `TimeBar.kt` ~90L — exports: TimeBar
-- `Ui.kt` ~750L — exports: Tone, Glyph, VSheet, StatusDot, SeedMeter, Glass, GlassDrawable, GlassRim +1
+- `TimeBar.kt` ~100L — exports: TimeBar
+- `Ui.kt` ~800L — exports: Tone, Glyph, VSheet, StatusDot, SeedMeter, Glass, GlassDrawable, GlassRim +1
 
 ## android/app/src/main/kotlin/com/vantara/anime/player/together/
 - `LobbyDim.kt` ~20L — exports: LobbyDim
@@ -624,7 +627,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## apps/web/screens/
 - `accounts.js` ~1.2kL — VANTARA — واجهات «من يتابع؟» الأربع المبنية على المحرك المشترك الواحد (`gate-carousel.js`): — exports: unreachable, openOwnerRecoveryFor, screenAccounts, screenServersGate, screenLocalAccountsGate, screenSavedAccountsGate, addQuickAccount — tests: accounts-login.test.js, accounts-return.test.js, server-life.test.js
 - `add-account.js` ~650L — VANTARA — إنشاء حساب جديد (إعادة بناء تصميمية كاملة بهوية Obsidian & «من يتابع؟»). — exports: verifyLocalPin, openAddAccount, hashLocalPin — tests: add-account.test.js, residency-ten-of-ten.test.js
-- `cloudflare-wizard.js` ~1000L — VANTARA — معالج إنشاء الخادم الشخصي على Cloudflare Free Tier (UI + Engine). — exports: SERVER_CRONS, WIZARD_DRAFT_KEY, loadWizardDraft, saveWizardDraft, clearWizardDraft, splitSqlStatements, createLiveCloudflareClient, runCloudflareWizard +3 — tests: residency-ten-of-ten.test.js, server-life.test.js, server-ux-diagnosis.test.js, wizard-resume.test.js
+- `cloudflare-wizard.js` ~1.0kL — VANTARA — معالج إنشاء الخادم الشخصي على Cloudflare Free Tier (UI + Engine). — exports: SERVER_CRONS, WIZARD_DRAFT_KEY, loadWizardDraft, saveWizardDraft, clearWizardDraft, splitSqlStatements, createLiveCloudflareClient, runCloudflareWizard +3 — tests: residency-ten-of-ten.test.js, server-life.test.js, server-ux-diagnosis.test.js, wizard-resume.test.js
 - `gate-carousel.js` ~450L — VANTARA — المحرك المشترك الموحّد لواجهة «من يتابع؟» (Silk + 3D Physics Carousel). — exports: el, PLUS_SVG, PLUS_LARGE_SVG, BACK_RTL_SVG, LOCK_SVG, DEVICE_BADGE_SVG, readableSrc, immediatePalette +1
 - `join-server.js` ~400L — VANTARA — الانضمام المختصر إلى خادم (`openJoinServer`). — exports: parseServerInviteInput, openJoinServer — tests: join-server.test.js, journeys.test.js, server-life.test.js, server-ux-diagnosis.test.js
 - `pin-pad.js` ~350L — لوحة PIN بهوية VANTARA — زجاج داكن فوق ما خلفها، صورة الحساب، نقاط، وأزرار — exports: pinPad — tests: pin-forgot.test.js
