@@ -228,7 +228,7 @@ export async function runningServerVersion(url, fetchImpl = globalThis.fetch) {
  */
 export async function updatePersonalServer({ apiToken, server, cfClient, fetchImpl = globalThis.fetch, retryDelay }) {
   if (typeof apiToken !== 'string' || apiToken.trim().length < 16) throw Object.assign(new Error('مفتاح Cloudflare غير صالح.'), { code: 'invalid_api_token' });
-  const info = await cfClient.resolveAccount(apiToken);
+  const info = await cfClient.resolveAccount(apiToken, { serverUrl: server.url });
   const target = personalServerTarget(server.url, info.subdomain);
   if (!target) throw Object.assign(new Error('هذا المفتاح ليس لحساب Cloudflare الذي عليه هذا الخادم.'), { code: 'not_your_server' });
   const d1 = await cfClient.findD1(apiToken, info.accountId, target.d1Name);

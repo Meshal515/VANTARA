@@ -193,27 +193,45 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
   });
 
   return {
-    async resolveAccount(token) {
-      const accounts = await cfFetch(token, '/accounts?per_page=5', { context: 'accounts' });
-      const accountId = accounts?.[0]?.id;
-      if (!accountId) {
+    /**
+     * رمزٌ واحد قد يرى أكثر من حساب. `serverUrl` (تحديث خادم قائم أو استرجاع ملكيته): الحساب الذي نطاقه نطاق الخادم،
+     * ولا يُنشأ نطاق في أي حساب. بدونه (إنشاء): أول حساب عنده نطاق workers.dev، وإلا يُفعَّل النطاق في الأول.
+     */
+    async resolveAccount(token, { serverUrl = null } = {}) {
+      const accounts = await cfFetch(token, '/accounts?per_page=20', { context: 'accounts' });
+      const ids = (Array.isArray(accounts) ? accounts : []).map((a) => a?.id).filter(Boolean);
+      if (!ids.length) {
         throw Object.assign(new Error('لم يُعثر على حساب Cloudflare مرتبط بهذا الرمز. تأكد من صلاحية «Account Settings → Read».'), { code: 'no_cf_account' });
       }
+      let host = '';
+      try { host = new URL(serverUrl).hostname; } catch {}
+      let firstError = null;
+      let readable = 0;
+      for (const accountId of ids) {
+        try {
+          const sub = await cfFetch(token, `/accounts/${accountId}/workers/subdomain`, { context: 'workers' });
+          readable += 1;
+          const subdomain = sub?.subdomain ?? null;
+          if (subdomain && (!host || host.endsWith(`.${subdomain}.workers.dev`))) return { accountId, subdomain };
+        } catch (error) {
+          firstError ??= error;
+        }
+      }
+      if (host) {
+        if (!readable && firstError) throw firstError;
+        return { accountId: ids[0], subdomain: null };
+      }
+      const accountId = ids[0];
       let subdomain = null;
       try {
-        const sub = await cfFetch(token, `/accounts/${accountId}/workers/subdomain`, { context: 'workers' });
-        subdomain = sub?.subdomain ?? null;
-      } catch {
-        try {
-          const created = await cfFetch(token, `/accounts/${accountId}/workers/subdomain`, {
-            method: 'PUT',
-            body: JSON.stringify({ subdomain: `vantara-${accountId.slice(0, 8).toLowerCase()}` }),
-            context: 'subdomain',
-          });
-          subdomain = created?.subdomain ?? null;
-        } catch (err) {
-          throw Object.assign(new Error(friendlyCloudflareError(err?.status ?? 400, err?.rawMessage, 'subdomain')), { code: 'no_subdomain' });
-        }
+        const created = await cfFetch(token, `/accounts/${accountId}/workers/subdomain`, {
+          method: 'PUT',
+          body: JSON.stringify({ subdomain: `vantara-${accountId.slice(0, 8).toLowerCase()}` }),
+          context: 'subdomain',
+        });
+        subdomain = created?.subdomain ?? null;
+      } catch (err) {
+        throw Object.assign(new Error(friendlyCloudflareError(err?.status ?? 400, err?.rawMessage, 'subdomain')), { code: 'no_subdomain' });
       }
       if (!subdomain) {
         throw Object.assign(new Error(friendlyCloudflareError(404, '', 'subdomain')), { code: 'no_subdomain' });
@@ -585,7 +603,7 @@ export async function recoverServerOwnership({ apiToken, server, deviceProof, cf
   const fail = (code) => Object.assign(new Error(RECOVERY_ERRORS[code] ?? code), { code });
   let host = '';
   try { host = new URL(server.url).hostname; } catch { throw fail('not_your_server'); }
-  const info = await cfClient.resolveAccount(apiToken);
+  const info = await cfClient.resolveAccount(apiToken, { serverUrl: server.url });
   const suffix = `.${info.subdomain}.workers.dev`;
   const workerSlug = host.endsWith(suffix) ? host.slice(0, -suffix.length) : '';
   if (!workerSlug || workerSlug.includes('.')) throw fail('not_your_server');

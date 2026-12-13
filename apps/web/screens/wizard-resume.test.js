@@ -216,3 +216,41 @@ describe('the personal server is deployed like the original one', () => {
     expect(JSON.parse(schedule.body)).toEqual(original.map((cron) => ({ cron })));
   });
 });
+
+describe('a token that sees more than one Cloudflare account', () => {
+  const api = (subdomains, calls) => vi.fn(async (url, init = {}) => {
+    const path = String(url).replace('https://api.cloudflare.com/client/v4', '');
+    calls.push(`${init.method} ${path}`);
+    const ok = (result) => new Response(JSON.stringify({ success: true, result }), { status: 200 });
+    if (path.startsWith('/accounts?')) return ok(Object.keys(subdomains).map((id) => ({ id })));
+    const id = path.split('/')[2];
+    if (init.method === 'GET' && subdomains[id]) return ok({ subdomain: subdomains[id] });
+    if (init.method === 'PUT') return ok({ subdomain: 'made-up' });
+    return new Response(JSON.stringify({ success: false, errors: [{ message: 'no subdomain' }] }), { status: 404 });
+  });
+
+  it('updates the server through the account that owns its address, not the first one', async () => {
+    const { createLiveCloudflareClient } = await import('./cloudflare-wizard.js');
+    const calls = [];
+    const cf = createLiveCloudflareClient({ fetchImpl: api({ first: 'someone', second: 'mine' }, calls) });
+    await expect(cf.resolveAccount('token-at-least-16-chars', { serverUrl: 'https://vantara-sync-ab12.mine.workers.dev' }))
+      .resolves.toEqual({ accountId: 'second', subdomain: 'mine' });
+  });
+
+  it('never creates a workers.dev subdomain while looking for an existing server', async () => {
+    const { createLiveCloudflareClient } = await import('./cloudflare-wizard.js');
+    const calls = [];
+    const cf = createLiveCloudflareClient({ fetchImpl: api({ first: null, second: 'other' }, calls) });
+    await expect(cf.resolveAccount('token-at-least-16-chars', { serverUrl: 'https://vantara-sync-ab12.mine.workers.dev' }))
+      .resolves.toEqual({ accountId: 'first', subdomain: null });
+    expect(calls.filter((c) => c.startsWith('PUT'))).toEqual([]);
+  });
+
+  it('creates on the account that already has workers.dev', async () => {
+    const { createLiveCloudflareClient } = await import('./cloudflare-wizard.js');
+    const calls = [];
+    const cf = createLiveCloudflareClient({ fetchImpl: api({ first: null, second: 'mine' }, calls) });
+    await expect(cf.resolveAccount('token-at-least-16-chars')).resolves.toEqual({ accountId: 'second', subdomain: 'mine' });
+    expect(calls.filter((c) => c.startsWith('PUT'))).toEqual([]);
+  });
+});
