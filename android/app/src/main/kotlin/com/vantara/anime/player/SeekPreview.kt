@@ -371,7 +371,7 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
         val bmp = runCatching { probe.getBitmap(Bitmap.createBitmap(frameW, frameH, Bitmap.Config.ARGB_8888)) }.getOrNull()
         if (bmp != null && !blank(bmp)) {
             store(at, bmp)
-            storyboard.remove(at)
+            storyboard.removeAll { it.atMs == at }
             if (dragging) showStill(shownMs)
         } else bmp?.recycle()
         // راحة بين إطارات لوحة القصة: لا تزاحم المشاهدة (التورنت أطول)
