@@ -2152,8 +2152,8 @@ class PlayerActivity : Activity() {
                 gravity = Gravity.CENTER
                 background = rounded(if (isCurrent) 0xFFF2F2F2.toInt() else 0xFF232323.toInt(), dp(11).toFloat())
                 val ink = if (isCurrent) 0xFF0A0A0A.toInt() else Color.WHITE
-                addView(label(quality?.toString() ?: "—", 14f, ink, bold = true).apply { gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR })
-                if (quality != null) addView(label(if (quality >= 2160) "4K" else if (quality >= 1080) "FHD" else if (quality >= 720) "HD" else "SD", 9.5f, if (isCurrent) 0x990A0A0A.toInt() else 0xFF8A8A8A.toInt(), bold = true).apply { gravity = Gravity.CENTER })
+                addView(label(quality?.toString() ?: "—", 14f, ink, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; textDirection = View.TEXT_DIRECTION_LTR })
+                if (quality != null) addView(label(if (quality >= 2160) "4K" else if (quality >= 1080) "FHD" else if (quality >= 720) "HD" else "SD", 9.5f, if (isCurrent) 0x990A0A0A.toInt() else 0xFF8A8A8A.toInt(), bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
             }, LinearLayout.LayoutParams(dp(44), dp(42)))
             val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
