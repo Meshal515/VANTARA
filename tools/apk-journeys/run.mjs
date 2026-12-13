@@ -134,10 +134,16 @@ await journey('القارئ في WebView الحقيقي (13 ديسمبر): تم�
     const shownAgain = shown();
     await wait(900); // حركة دخول الشريط على محاكي بطيء أطول من مهلة اللمسة
     const reachable = shownAgain && visible(back);
+    let why = null; // ما الذي يغطي زر الرجوع أو أين صار، حين لا يُرى
+    if (!reachable && back) {
+      const r = back.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      why = { rect: [r.x, r.y, r.width, r.height].map(Math.round), screen: [innerWidth, innerHeight], top: top ? `${top.tagName}.${top.className}#${top.id}` : null, root: reader.root.className, opacity: getComputedStyle(back.closest('.rd-top') ?? back).opacity };
+    }
     back.click();
     await wait(200);
     reader.root.remove();
-    return { first, keptOnOwnScroll, shownAgain, reachable, left };
+    return { first, keptOnOwnScroll, shownAgain, reachable, left, why };
   }, { visibleSrc: VISIBLE_FN });
   if (!out.first || !out.keptOnOwnScroll || !out.reachable || !out.left) throw new Error('القارئ علق: ' + JSON.stringify(out));
   return out;
