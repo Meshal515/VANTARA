@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBDatabase, IDBFactory } from 'fake-indexeddb';
 import { createSync } from './sync.js';
 
 const USER = { userId: 'release-fixture-user', username: 'release_fixture', displayName: 'Test account', pinDigits: 4 };
@@ -136,3 +136,21 @@ it('rejects a late successful login after logout without resurrecting its persis
   const reopened = await open();
   expect(reopened.signedIn).toBe(false);
 });
+
+it('signs out, and stays signed out, when the browser database stops answering', async () => {
+  const { values, open } = fixture();
+  vi.stubGlobal('localStorage', {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key),
+  });
+  const first = await open();
+  await first.signIn(USER.userId, { pin: '2580' });
+  // معاملة لا تنتهي أبدًا: لا نجاح ولا خطأ
+  const stuck = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => ({ objectStore: () => ({ get: () => ({}), put: () => ({}), delete: () => ({}) }) }));
+  const outcome = await Promise.race([first.signOut(), new Promise(resolve => setTimeout(() => resolve('hung'), 4000))]);
+  stuck.mockRestore();
+  expect(outcome).toBe(true);
+  const reopened = await open();
+  expect(reopened.signedIn).toBe(false);
+}, 10_000);

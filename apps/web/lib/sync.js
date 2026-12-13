@@ -174,6 +174,9 @@ function readJson(key, fallback) {
   }
 }
 
+/** أقصى انتظار لنسخ الخروج الاحتياطية بعد كتابة شاهده. */
+const SIGN_OUT_WAIT_MS = 2500;
+
 function writeJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
@@ -1193,9 +1196,23 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     // record also reserves room for its small tombstone under string quota.
     localStorage.removeItem(sessionKey);
     clearLegacySession(localStorage, serverId);
+    // شاهد الخروج يُكتب هنا فورًا، قبل أي انتظار: أحدث تاريخًا من النسخة الاحتياطية فلا تُرجع الحساب
+    let tombstone = false;
+    if (!localMode) {
+      sessionClock = Math.max(Date.now(), sessionClock + 1, (currentSession?.savedAt ?? 0) + 1);
+      currentSession = { savedAt: sessionClock, signedOut: true };
+      tombstone = writeJson(sessionKey, currentSession);
+      mirrorLegacySignOut(localStorage, serverId, currentSession, SESSION_RECORD_KEY);
+    }
     detachData(null);
     emit(['session']);
-    return Promise.all([checkpoint, saveSessionRecord(true)]).then(([, saved]) => saved);
+    const durable = Promise.all([checkpoint, saveSessionRecord(true)]).then(([, saved]) => saved);
+    if (!tombstone) return durable;
+    // قاعدة المتصفح قد تعلق بلا رد (ويندوز): الخروج محفوظ، فلا يبقى الزر بلا أثر
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(true), SIGN_OUT_WAIT_MS);
+      durable.then(resolve, reject).finally(() => clearTimeout(timer));
+    });
   }
 
   async function logoutDevice() {
