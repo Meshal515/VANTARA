@@ -160,6 +160,7 @@ class PlayerActivity : Activity() {
     private var together: com.vantara.anime.player.together.TogetherPlayer? = null
     /** هذا المشغّل سلّم الغرفة لمشغّل موسم آخر يُفتح فوقه، ويُغلق حين يظهر. */
     @Volatile private var handingOff = false
+    private var previewArt: android.graphics.Bitmap? = null
     private lateinit var topBar: LinearLayout
     private lateinit var player: ExoPlayer
     private lateinit var video: PlayerView
@@ -175,7 +176,9 @@ class PlayerActivity : Activity() {
     private lateinit var playButton: ImageView
     private val playMorph = PlayPauseMorph(Color.WHITE)
     private lateinit var fitButton: ImageView
-    private lateinit var nextButton: ImageView
+    private lateinit var nextButton: View
+    private lateinit var centerRow: View
+    private lateinit var bottomCol: View
     private lateinit var qualityLabel: TextView
     private lateinit var spinner: ProgressBar
     private lateinit var stage: LoadingStage
@@ -188,8 +191,8 @@ class PlayerActivity : Activity() {
     private lateinit var levelIcon: ImageView
     private lateinit var seekLeft: TextView
     private lateinit var seekRight: TextView
-    private lateinit var unlockButton: ImageView
-    private lateinit var skipButton: TextView
+    private lateinit var unlockButton: View
+    private lateinit var skipButton: SkipPill
     private var errorCard: View? = null
     private var countdownCard: View? = null
     private var clip: ClipEditor? = null
@@ -647,12 +650,14 @@ class PlayerActivity : Activity() {
             if (::skipButton.isInitialized) {
                 val segment = IntroSkip.active(skipState.result?.timings ?: IntroSkip.Timings(), position())
                 val visible = segment != null && current != null && reportedStart && !locked && clip == null && openSheet == null
-                skipButton.visibility = if (visible) View.VISIBLE else View.GONE
                 if (visible) {
-                    val label = if (segment!!.opening) "تخطي المقدمة" else "تخطي النهاية"
-                    skipButton.text = "$label  »"
-                    skipButton.contentDescription = label
+                    val opening = segment!!.opening
+                    skipButton.text = if (opening) "تخطَّ المقدمة" else "تخطَّ النهاية"
+                    skipButton.contentDescription = if (opening) "تخطي المقدمة" else "تخطي النهاية"
+                    val span = (segment.interval.endMs - segment.interval.startMs).coerceAtLeast(1)
+                    skipButton.progress((position() - segment.interval.startMs).toFloat() / span)
                 }
+                skipButton.appear(visible)
             }
             main.postDelayed(this, 500)
         }
@@ -1411,7 +1416,7 @@ class PlayerActivity : Activity() {
             maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(2), 0, dp(10))
         })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
-        row.addView(pillButton("شغّل الآن", primary = true) { switchEpisode(next) })
+        row.addView(pillButton("شغّل الآن", primary = true) { switchEpisode(next) }.apply { setTextColor(0xFF0A0A0A.toInt()); background = pressable(0xFFF2F2F2.toInt(), dp(10).toFloat()) })
         row.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
         row.addView(pillButton("إلغاء", primary = false) { cancelCountdown() })
         text.addView(row)
@@ -1572,7 +1577,7 @@ class PlayerActivity : Activity() {
         root.addView(stage, match())
         val wide = resources.displayMetrics.widthPixels.coerceAtLeast(resources.displayMetrics.heightPixels)
         // الخلفية العريضة نفسها التي تعرضها صفحة العمل؛ الغلاف الطولي مكبّرًا لا يُستعمل بديلًا
-        stageImages.load(launch.backdrop, wide) { bmp -> if (bmp != null) stage.setBackdrop(bmp) }
+        stageImages.load(launch.backdrop, wide) { bmp -> if (bmp != null) { stage.setBackdrop(bmp); if (::seekPreview.isInitialized) seekPreview.fallbackArt = bmp else previewArt = bmp } }
         stageImages.load(launch.logo, dp(520)) { bmp -> if (bmp != null) stage.setLogo(bmp) }
 
         controls = FrameLayout(this)
@@ -1580,25 +1585,28 @@ class PlayerActivity : Activity() {
         buildBottom()
         root.addView(controls, match())
         seekPreview = SeekPreview(this, main)
+        seekPreview.fallbackArt = previewArt
         // سطح مشغّل المعاينة خلف الفيديو (لا يُرى، لكنه يُرسم فتُقرأ صوره)
         root.addView(seekPreview.probe, 0, seekPreview.probeSize)
         root.addView(seekPreview.view, FrameLayout.LayoutParams(dp(176), dp(99), Gravity.TOP or Gravity.LEFT))
 
-        skipButton = pillButton("تخطي المقدمة  »", primary = true) {
-            IntroSkip.active(skipState.result?.timings ?: IntroSkip.Timings(), position())?.let { seg ->
-                loadCoverage()
-                coverage.creditOfficialSkip(seg.interval.startMs, seg.interval.endMs)
-                persistCoverage()
-                player.seekTo(seg.interval.endMs)
-            }
-            skipButton.visibility = View.GONE
-        }.apply {
+        skipButton = SkipPill(this).apply {
+            text = "تخطَّ المقدمة"
             contentDescription = "تخطي المقدمة"
             visibility = View.GONE
+            setOnClickListener {
+                IntroSkip.active(skipState.result?.timings ?: IntroSkip.Timings(), position())?.let { seg ->
+                    loadCoverage()
+                    coverage.creditOfficialSkip(seg.interval.startMs, seg.interval.endMs)
+                    persistCoverage()
+                    player.seekTo(seg.interval.endMs)
+                }
+                visibility = View.GONE
+            }
         }
         root.addView(skipButton, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44), Gravity.RIGHT or Gravity.BOTTOM).apply {
-            rightMargin = dp(28)
-            bottomMargin = dp(142)
+            rightMargin = dp(22)
+            bottomMargin = dp(112)
         })
 
         pill = label("", 13.5f, Color.WHITE, bold = true).apply {
@@ -1610,8 +1618,8 @@ class PlayerActivity : Activity() {
         }
         root.addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(84) })
 
-        unlockButton = iconButton(Glyph.Kind.LOCK, iconDp = 22, boxDp = 52, bg = Tone.alpha(Tone.SURFACE, 0x99), desc = "إلغاء قفل الشاشة") { setLocked(false) }.apply { visibility = View.GONE; glassCircle() }
-        root.addView(unlockButton, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER_VERTICAL or Gravity.RIGHT).apply { rightMargin = dp(28) })
+        unlockButton = lockOverlay { setLocked(false) }.apply { visibility = View.GONE }
+        root.addView(unlockButton, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         netChip = label("", 11.5f, Color.WHITE, bold = true).apply {
             setPadding(dp(10), dp(5), dp(10), dp(5))
@@ -1645,8 +1653,8 @@ class PlayerActivity : Activity() {
             setPadding(dp(20), dp(14), dp(20), 0)
         }
         top.addView(iconButton(Glyph.Kind.BACK, desc = "رجوع") { if (together != null) confirmExitRoom() else finish() }.apply { glassCircle() })
-        titleView = label("", 16f, Color.WHITE, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_ANY_RTL }
-        episodeView = label("", 12.5f, Tone.TEXT_2).apply { setPadding(0, dp(4), 0, 0) }
+        titleView = label("", 18f, Color.WHITE, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_ANY_RTL }
+        episodeView = label("", 13.5f, 0xFFD6D6D6.toInt(), bold = true).apply { setPadding(0, dp(2), 0, 0) }
         top.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), 0, dp(8), 0)
@@ -1668,71 +1676,91 @@ class PlayerActivity : Activity() {
         val shade = View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xCC000000.toInt(), 0x00000000))
         }
-        controls.addView(shade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(190), Gravity.BOTTOM))
+        controls.addView(shade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170), Gravity.BOTTOM))
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), 0, dp(22), dp(10))
         }
-        val times = FrameLayout(this)
-        timeNow = label("0:00", 13f, Color.WHITE, bold = true)
-        timeTotal = label("0:00", 13f, Tone.TEXT_2, bold = true)
-        times.addView(timeNow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.LEFT))
-        times.addView(timeTotal, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.RIGHT))
-        col.addView(times, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8); rightMargin = dp(8) })
+        bottomCol = col
+        // شريط الوقت من اليسار لليمين: المنقضي يسارًا والمتبقي (سالبًا) يمينًا
+        val times = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        fun clockLabel() = label("0:00", 13f, 0xFFE6E6E6.toInt(), bold = true).apply {
+            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; textDirection = View.TEXT_DIRECTION_LTR; minWidth = dp(48)
+        }
+        timeNow = clockLabel()
+        timeTotal = clockLabel()
         bar = TimeBar(this).apply {
             // أثناء السحب لا تختفي الأدوات أبدًا (كان مؤقت آخر يخفيها فيبقى مربع المعاينة وحده وسط الشاشة)
-            onDragState = { dragging -> scrubbing = dragging; if (dragging) main.removeCallbacks(hideControls) else { seekPreview.hide(); scheduleHide() } }
+            onDragState = { dragging ->
+                scrubbing = dragging
+                // أزرار المنتصف تختفي أثناء السحب فتظهر المعاينة والصورة وحدهما
+                centerRow.animate().alpha(if (dragging) 0f else 1f).setDuration(120).start()
+                if (dragging) main.removeCallbacks(hideControls) else { seekPreview.hide(); scheduleHide() }
+            }
             onScrub = { ms -> timeNow.text = ClipMath.clock(ms); showSeekPreview(ms) }
             onSeek = { ms -> player.seekTo(ms) }
         }
-        col.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        times.addView(timeNow)
+        times.addView(bar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        times.addView(timeTotal)
+        col.addView(times, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // الصف السفلي كما في المرجع: التشغيل في الوسط، والأدوات على الطرفين
-        val row = FrameLayout(this)
-        val left = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        nextButton = iconButton(Glyph.Kind.NEXT, desc = "الحلقة التالية") { switchEpisode(episodeInt() + 1) }
-        left.addView(nextButton)
-        left.addView(iconButton(Glyph.Kind.EPISODES, desc = "الحلقات") { showEpisodes() })
-        left.addView(iconButton(Glyph.Kind.SERVERS, desc = "السيرفرات") { showServers() })
-        left.glassGroup()
-        row.addView(left, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.LEFT or Gravity.CENTER_VERTICAL))
-
+        // ±10 والتشغيل في منتصف الشاشة (قرار المالك، 14 نوفمبر)، بلا دوائر: الأيقونة بحدّ داكن يقرأها على أي مشهد
         val center = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        // قرار المالك (14 نوفمبر): دائرة التشغيل/الإيقاف وزرّا ±10 في منتصف الشاشة لا في الصف السفلي، وأكبر قليلًا
-        center.addView(iconButton(Glyph.Kind.REWIND10, iconDp = 32, boxDp = 60, desc = "رجوع 10 ثوانٍ") { seekBy(-1) }.apply { glassCircle(ring = true) })
-        playButton = iconButton(Glyph.Kind.PAUSE, iconDp = 30, boxDp = 72, desc = "إيقاف مؤقت") { togglePlay() }.apply {
+        centerRow = center
+        fun seekButton(dir: Int): ImageView {
+            var button: ImageView? = null
+            return iconButton(if (dir < 0) Glyph.Kind.REWIND10 else Glyph.Kind.FORWARD10, iconDp = 44, boxDp = 64, desc = if (dir < 0) "رجوع 10 ثوانٍ" else "تقديم 10 ثوانٍ") {
+                seekBy(dir)
+                flashSeek(dir, 10)
+                button?.let { b -> b.animate().rotation(dir * 90f).setDuration(140).withEndAction { b.animate().rotation(0f).setDuration(220).start() }.start() }
+            }.apply { glassCircle(ring = true) }.also { button = it }
+        }
+        center.addView(seekButton(-1))
+        playButton = iconButton(Glyph.Kind.PAUSE, iconDp = 56, boxDp = 80, desc = "إيقاف مؤقت") { togglePlay() }.apply {
             setImageDrawable(playMorph)
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x33FFFFFF),
-                GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), Color.WHITE); setColor(0x33000000) },
-                null,
-            )
             glassCircle(ring = true)
         }
-        center.addView(playButton, LinearLayout.LayoutParams(dp(72), dp(72)).apply { leftMargin = dp(40); rightMargin = dp(40) })
-        center.addView(iconButton(Glyph.Kind.FORWARD10, iconDp = 32, boxDp = 60, desc = "تقديم 10 ثوانٍ") { seekBy(1) }.apply { glassCircle(ring = true) })
+        center.addView(playButton, LinearLayout.LayoutParams(dp(80), dp(80)).apply { leftMargin = dp(44); rightMargin = dp(44) })
+        center.addView(seekButton(1))
         controls.addView(center, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
-        val right = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        qualityLabel = label("HD", 12.5f, Color.WHITE, bold = true).apply {
-            gravity = Gravity.CENTER
-            textAlignment = View.TEXT_ALIGNMENT_CENTER
-            minWidth = dp(48)
-            minHeight = dp(48)
-            setPadding(dp(8), 0, dp(8), 0)
-            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), null, rounded(Color.WHITE, dp(24).toFloat()))
-            contentDescription = "الجودة"
-            setOnClickListener { showQuality() }
+        // الصف السفلي بأسماء: أدوات الصورة يمينًا، والحلقات والسيرفرات يسارًا
+        val row = FrameLayout(this)
+        val names = resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) / it.density } >= 700
+        val right = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; gravity = Gravity.CENTER_VERTICAL }
+        qualityLabel = label("HD", 11f, 0xFF0A0A0A.toInt(), bold = true).apply {
+            background = rounded(0xFFF2F2F2.toInt(), dp(6).toFloat())
+            textDirection = View.TEXT_DIRECTION_LTR
+            setPadding(dp(6), dp(2), dp(6), dp(2))
         }
-        right.addView(qualityLabel)
-        right.addView(iconButton(Glyph.Kind.SUBTITLES, desc = "الترجمة") { showSubtitles() })
-        right.addView(iconButton(Glyph.Kind.AUDIO, desc = "المسارات الصوتية") { showAudio() })
-        right.addView(iconButton(Glyph.Kind.SPEED, desc = "السرعة") { showSpeed() })
-        right.addView(iconButton(Glyph.Kind.UNLOCK, desc = "قفل الشاشة") { setLocked(true) })
+        right.addView(actionItem(null, "الجودة", names, badge = qualityLabel) { showQuality() })
+        right.addView(actionItem(Glyph.Kind.SUBTITLES, "الترجمة", names) { showSubtitles() })
+        right.addView(actionItem(Glyph.Kind.AUDIO, "المسارات", names) { showAudio() })
+        right.addView(actionItem(Glyph.Kind.SPEED, "السرعة", names) { showSpeed() })
+        right.addView(actionItem(Glyph.Kind.LOCK, "القفل", names) { setLocked(true) })
         right.glassGroup()
+        val left = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; gravity = Gravity.CENTER_VERTICAL }
+        left.addView(actionItem(Glyph.Kind.SERVERS, "السيرفرات", names) { showServers() })
+        left.addView(actionItem(Glyph.Kind.EPISODES, "الحلقات", names) { showEpisodes() })
+        nextButton = actionItem(Glyph.Kind.NEXT, "التالية", names) { switchEpisode(episodeInt() + 1) }.apply { contentDescription = "الحلقة التالية" }
+        left.addView(nextButton)
+        left.glassGroup()
+        row.addView(left, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.LEFT or Gravity.CENTER_VERTICAL))
         row.addView(right, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.RIGHT or Gravity.CENTER_VERTICAL))
-        col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)))
+        col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         controls.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+    }
+
+    /** «+10 ث» بجانب الحافة التي قفزت إليها، وتتلاشى. */
+    private fun flashSeek(side: Int, seconds: Int) {
+        val badge = if (side > 0) seekRight else seekLeft
+        (if (side > 0) seekLeft else seekRight).visibility = View.GONE
+        badge.text = if (side > 0) "+$seconds ث" else "−$seconds ث"
+        badge.animate().cancel()
+        badge.visibility = View.VISIBLE
+        badge.alpha = 1f
+        badge.animate().alpha(0f).setStartDelay(STREAK_MS).setDuration(200).withEndAction { badge.visibility = View.GONE }.start()
     }
 
     private fun match() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -1761,7 +1789,9 @@ class PlayerActivity : Activity() {
         bar.positionMs = position()
         bar.bufferedMs = player.bufferedPosition
         timeNow.text = ClipMath.clock(position())
-        timeTotal.text = if (d > 0) ClipMath.clock(d) else "--:--"
+        timeTotal.text = if (d > 0) "-" + ClipMath.clock((d - position()).coerceAtLeast(0)) else "--:--"
+        val cuts = skipState.result?.timings
+        bar.marks = listOfNotNull(cuts?.opening?.startMs, cuts?.opening?.endMs, cuts?.ending?.startMs, cuts?.ending?.endMs)
         clip?.tick(position())
         if (::seekPreview.isInitialized) {
             val playing = player.isPlaying && firstFrameShown
@@ -1801,13 +1831,20 @@ class PlayerActivity : Activity() {
         main.removeCallbacks(hideControls)
         // الترجمة ترتفع فوق شريط التحكم حين يظهر فلا يغطيها
         if (::subsView.isInitialized) subsView.animate().translationY(if (show) -dp(78).toFloat() else 0f).setDuration(180).start()
+        // الأدوات تظهر 200ms، والأعلى والأسفل ينزلقان 8dp من حافتيهما (MOTION.ar.md)
+        val slide = dp(8).toFloat()
         if (show) {
+            if (!controlsShown()) { topBar.translationY = -slide; bottomCol.translationY = slide }
             controls.visibility = View.VISIBLE
-            controls.animate().alpha(1f).setDuration(160).start()
+            controls.animate().alpha(1f).setDuration(200).start()
+            topBar.animate().translationY(0f).setDuration(200).start()
+            bottomCol.animate().translationY(0f).setDuration(200).start()
             updateTime()
             scheduleHide()
         } else {
-            controls.animate().alpha(0f).setDuration(220).withEndAction { if (controls.alpha == 0f) controls.visibility = View.GONE }.start()
+            controls.animate().alpha(0f).setDuration(200).withEndAction { if (controls.alpha == 0f) controls.visibility = View.GONE }.start()
+            topBar.animate().translationY(-slide).setDuration(200).start()
+            bottomCol.animate().translationY(slide).setDuration(200).start()
         }
     }
 
@@ -1897,7 +1934,7 @@ class PlayerActivity : Activity() {
         if (on) {
             sheet.close(animated = false)
             controls.visibility = View.GONE
-            message("الشاشة مقفلة — المس للفتح")
+            flashUnlock()
         } else {
             unlockButton.visibility = View.GONE
             setControls(true)
@@ -1964,7 +2001,10 @@ class PlayerActivity : Activity() {
     private fun open(kind: SheetKind, title: String, subtitle: String? = null, build: (LinearLayout) -> Unit) {
         main.removeCallbacks(hideControls)
         openSheet = kind
-        sheet.open(title, subtitle, build = build)
+        // اللوحة من جهة زرها: أزرار اليمين (الجودة والترجمة والمسارات والسرعة) يمين، وأزرار اليسار يسار
+        val left = kind == SheetKind.SERVERS || kind == SheetKind.EPISODES || kind == SheetKind.MORE || kind == SheetKind.SKIPS || kind == SheetKind.NETWORK || kind == SheetKind.FRIENDS
+        val fit = kind == SheetKind.QUALITY || kind == SheetKind.AUDIO || kind == SheetKind.SPEED
+        sheet.open(title, subtitle, left = left, fit = fit, build = build)
         openSheet = kind
     }
 
@@ -2040,52 +2080,44 @@ class PlayerActivity : Activity() {
                 else -> "$ready سيرفر جاهز"
             }
             body.addView(label(status, 12f, Tone.TEXT_3).apply { setPadding(dp(4), 0, dp(4), dp(2)) })
-            // «تورنت» و«مباشر» بدل مجموعات الجودة (الجودة في الصف نفسه وفي فلترها)
             fun rank(r: Route) = when (r.state) { RouteState.READY -> 0; RouteState.RESOLVING -> 1; RouteState.FAILED -> 2; else -> 3 }
-            val usable = routes.filter { it.state != RouteState.UNAVAILABLE }
-            val (torrents, direct) = usable.partition { r -> r.candidates.any { id -> p.candidate(id)?.url?.startsWith("vantara-torrent:") == true } }
+            val torrentIds = routes.filter { r -> r.candidates.any { id -> p.candidate(id)?.url?.startsWith("vantara-torrent:") == true } }.map { it.id }.toSet()
             // «مقترح» على صف ما سيشغّله «شغّل الأفضل» (نفس علامة الكمبيوتر)
             val suggested = p.best(preferCode)?.let { p.routeOf(it.id)?.id }
-            val torrentIds = torrents.map { it.id }.toSet()
-            fun section(name: String, hint: String, list: List<Route>) {
-                if (list.isEmpty()) return
-                val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(14), dp(6), dp(6)) }
-                head.addView(label("$name  ${list.size}", 14f, Tone.TEXT, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                head.addView(label(hint, 12f, Tone.TEXT_3, bold = true))
-                body.addView(head)
-                list.sortedWith(compareBy<Route> { rank(it) }.thenByDescending { it.quality ?: 0 }).forEach { r ->
-                    body.addView(routeRow(r, r.id == currentRoute, suggested = r.id == suggested, torrent = r.id in torrentIds), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
-                }
-            }
-            section("تورنت", "جودة أعلى · يبدأ أبطأ", torrents)
-            section("مباشر", "يبدأ أسرع", direct)
-            val dead = routes.filter { it.state == RouteState.UNAVAILABLE }
-            if (dead.isNotEmpty()) {
-                body.addView(sectionLabel("غير متاح الآن (${dead.size})"))
-                dead.forEach { r -> body.addView(routeRow(r, false), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) }) }
-            }
-            // «شغّل الأفضل» في آخر الورقة ومعه ما سيشغّله فعلًا (الجودة والمصدر والحجم)
+            // «شغّل الأفضل» أولًا (تصميم المشغّل) ومعه ما سيشغّله فعلًا (الجودة والمصدر والحجم)
             val best = p.best(preferCode)
             val go = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-                background = pressable(Tone.ACCENT, dp(14).toFloat())
+                minimumHeight = dp(46)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = pressable(0xFFF2F2F2.toInt(), dp(14).toFloat())
                 contentDescription = "شغّل الأفضل"
-                addView(label("▶  شغّل الأفضل", 15.5f, Tone.ON_ACCENT, bold = true).apply { gravity = Gravity.CENTER })
+                addView(label("▶  شغّل الأفضل", 15.5f, 0xFF0A0A0A.toInt(), bold = true).apply { gravity = Gravity.CENTER })
                 best?.let { c ->
                     val bits = listOfNotNull(c.quality?.takeIf { it > 0 }?.let { "${it}p" }, c.sourceName.takeIf { it.isNotBlank() }, c.videoSize?.takeIf { it > 0 }?.let { "${it / 1_048_576} MB" })
-                    if (bits.isNotEmpty()) addView(label("\u2068${bits.joinToString(" · ")}\u2069", 11.5f, (Tone.ON_ACCENT and 0x00FFFFFF) or 0xD9000000.toInt(), bold = true).apply { gravity = Gravity.CENTER; maxLines = 1 })
+                    if (bits.isNotEmpty()) addView(label("\u2068${bits.joinToString(" · ")}\u2069", 11.5f, 0xC20A0A0A.toInt(), bold = true).apply { gravity = Gravity.CENTER; maxLines = 1 })
                 }
                 setOnClickListener { playBest() }
             }
-            body.addView(go, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            body.addView(go, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            fun section(name: String, list: List<Route>) {
+                if (list.isEmpty()) return
+                body.addView(label("$name  ${list.size}", 13f, 0xFFF2F2F2.toInt(), bold = true).apply { setPadding(dp(6), dp(14), dp(6), dp(6)) })
+                list.sortedWith(compareBy<Route> { rank(it) }.thenByDescending { it.quality ?: 0 }).forEach { r ->
+                    body.addView(routeRow(r, r.id == currentRoute, suggested = r.id == suggested, torrent = r.id in torrentIds), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(2) })
+                }
+            }
+            section("جاهز", routes.filter { it.state == RouteState.READY || it.id == currentRoute })
+            section("يتجهّز", routes.filter { it.id != currentRoute && it.state != RouteState.READY && it.state != RouteState.FAILED && it.state != RouteState.UNAVAILABLE })
+            section("فشل التشغيل", routes.filter { it.id != currentRoute && it.state == RouteState.FAILED })
+            section("غير متاح الآن", routes.filter { it.id != currentRoute && it.state == RouteState.UNAVAILABLE })
         }
     }
 
     private fun routeRow(r: Route, isCurrent: Boolean, suggested: Boolean = false, torrent: Boolean = false): View {
         val (text, color, pulse) = when {
-            isCurrent -> Triple(if (reportedStart) "يعمل الآن" else "يبدأ…", Tone.ACCENT, !reportedStart)
+            isCurrent -> Triple(if (reportedStart) "يعمل الآن" else "يبدأ…", Tone.OK, !reportedStart)
             r.state == RouteState.RESOLVING -> Triple("يتجهّز…", Tone.WARN, true)
             r.state == RouteState.READY -> Triple("جاهز", Tone.OK, false)
             r.state == RouteState.FAILED -> Triple("فشل التشغيل", Tone.BAD, false)
@@ -2102,30 +2134,34 @@ class PlayerActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(60)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            val bg = if (isCurrent) Tone.ACCENT_SOFT else Color.TRANSPARENT
-            background = if (playable) pressable(bg, dp(12).toFloat(), 0, Tone.LINE) else rounded(bg, dp(12).toFloat(), 0, Tone.LINE)
+            minimumHeight = dp(56)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            val bg = if (isCurrent) 0xFF171717.toInt() else Color.TRANSPARENT
+            background = if (playable) pressable(bg, dp(12).toFloat()) else rounded(bg, dp(12).toFloat())
             alpha = if (dim) 0.55f else 1f
+            addView(StatusDot(context, color, pulse))
             val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val heading = listOfNotNull(r.quality?.takeIf { it > 0 }?.let { "${it}p" }, title).joinToString(" ")
-            top.addView(label("\u2068$heading\u2069", 15f, if (isCurrent) Tone.ACCENT_TEXT else Tone.TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (r.variant == Variant.DUB) top.addView(chip("مدبلج", Tone.ACCENT_TEXT, Tone.ACCENT_SOFT))
-            else if (r.code == preferCode && !isCurrent) top.addView(chip("آخر اختيار", Tone.ACCENT_TEXT, Tone.ACCENT_SOFT))
-            else if (suggested && !isCurrent) top.addView(label("مقترح", 12.5f, Tone.ACCENT_TEXT, bold = true).apply { setPadding(dp(8), 0, 0, 0) })
+            top.addView(label("\u2068$title\u2069", 15.5f, Color.WHITE, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (r.variant == Variant.DUB) top.addView(chip("مدبلج", Color.WHITE, 0xFF262626.toInt()))
+            else if (r.code == preferCode && !isCurrent) top.addView(chip("آخر اختيار", Color.WHITE, 0xFF262626.toInt()))
+            else if (suggested && !isCurrent) top.addView(label("مقترح", 12.5f, Color.WHITE, bold = true).apply { setPadding(dp(8), 0, 0, 0) })
             texts.addView(top)
-            if (detail.isNotBlank()) texts.addView(label(detail, 12.5f, Tone.TEXT_2).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) })
-            addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            val state = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, 0, 0) }
+            val line = listOfNotNull(
+                r.quality?.takeIf { it > 0 }?.let { "${it}p" },
+                if (torrent) "تورنت" else "مباشر",
+                text.takeIf { isCurrent || r.state != RouteState.READY },
+                detail.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            texts.addView(label(line, 13f, if (r.state == RouteState.FAILED) Tone.BAD else 0xFF9A9A9A.toInt()).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) })
+            addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
             if (seeds != null && !isCurrent && r.state == RouteState.READY) {
+                val state = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, 0, 0) }
                 state.addView(SeedMeter(context, SeedMeter.bars(seeds), SeedMeter.color(seeds)))
                 state.addView(label(if (seeds >= 1000) "${"%.1f".format(seeds / 1000.0).removeSuffix(".0")}k" else "$seeds", 13f, Tone.TEXT, bold = true).apply { textDirection = View.TEXT_DIRECTION_LTR }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(7) })
-            } else {
-                state.addView(StatusDot(context, color, pulse))
-                state.addView(label(text, 12f, if (r.state == RouteState.FAILED) Tone.BAD else Tone.TEXT_2, bold = true), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(7) })
+                addView(state)
             }
-            addView(state)
+            if (isCurrent) addView(check())
             contentDescription = "$title، $detail، $text"
             if (playable) setOnClickListener { switchTo(r) }
         }
@@ -2231,6 +2267,19 @@ class PlayerActivity : Activity() {
         val curId = launch.animeId.toIntOrNull()
         val index = list.indexOfFirst { it.id == curId }
         val value = if (index >= 0) "الموسم ${index + 1}" else "الموسم"
+        fun go(i: Int, season: SeasonEntry) {
+            seasonMenu = false
+            when {
+                season.id == curId -> sheet.refresh()
+                // المضيف ينقل الغرفة كلها لأول حلقة في الموسم؛ الصديق يُبلَّغ أن المضيف يختار
+                together?.requestWork("anime:${season.id}", "${season.title.ifBlank { "الموسم ${i + 1}" }} — الحلقة 1") == true -> sheet.close()
+                else -> { message("الغرفة تتصل… جرّب بعد لحظة"); sheet.refresh() }
+            }
+        }
+        if (list.size <= 4) {
+            body.addView(segments(list.indices.map { "الموسم ${it + 1}" }, index, big = true) { go(it, list[it]) })
+            return
+        }
         val open = seasonMenu
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2260,15 +2309,7 @@ class PlayerActivity : Activity() {
                 addView(label(if (on) "✓  الموسم ${i + 1}" else "الموسم ${i + 1}", 14f, if (on) Tone.ACCENT_TEXT else Tone.TEXT, bold = true))
                 val sub = listOfNotNull(season.title.takeIf { it.isNotBlank() }?.let { "\u2068$it\u2069" }, season.episodes?.let { "$it حلقة" }).joinToString(" · ")
                 if (sub.isNotEmpty()) addView(label(sub, 12f, Tone.TEXT_3).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-                setOnClickListener {
-                    seasonMenu = false
-                    when {
-                        on -> sheet.refresh()
-                        // المضيف ينقل الغرفة كلها لأول حلقة في الموسم؛ الصديق يُبلَّغ أن المضيف يختار
-                        together?.requestWork("anime:${season.id}", "${season.title.ifBlank { "الموسم ${i + 1}" }} — الحلقة 1") == true -> sheet.close()
-                        else -> { message("الغرفة تتصل… جرّب بعد لحظة"); sheet.refresh() }
-                    }
-                }
+                setOnClickListener { go(i, season) }
             })
         }
         body.addView(menu, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
@@ -2281,7 +2322,7 @@ class PlayerActivity : Activity() {
         // المواسم داخل الغرفة فقط: هناك تنقل الغرفة كلها (وحدك تُختار من صفحة الأنمي)
         if (together != null) fetchSeasons()
         seasonMenu = false
-        open(SheetKind.EPISODES, "الحلقات", "$total حلقة") { body ->
+        open(SheetKind.EPISODES, "الحلقات") { body ->
             seasons?.takeIf { together != null && it.size > 1 }?.let { seasonPicker(body, it) }
             val cur = episodeInt()
             for (n in 1..total) {
@@ -2291,7 +2332,7 @@ class PlayerActivity : Activity() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(6), dp(6), dp(6), dp(6))
-                    background = pressable(if (on) Tone.ACCENT_SOFT else Color.TRANSPARENT, dp(12).toFloat(), if (on) dp(1) else 0, Tone.ACCENT_LINE)
+                    background = pressable(if (on) 0xFF171717.toInt() else Color.TRANSPARENT, dp(14).toFloat())
                     contentDescription = "الحلقة $n"
                     // داخل غرفة متزامنة: المضيف ينقل الغرفة كلها (أمر load)، والصديق يُبلَّغ أن المضيف يختار
                     setOnClickListener { if (n == cur) sheet.close() else if (together?.requestEpisode(n) == true) sheet.close() else switchEpisode(n) }
@@ -2303,18 +2344,26 @@ class PlayerActivity : Activity() {
                 }
                 // الصور حول الحلقة الحالية فقط (لا عشرات الطلبات دفعة واحدة لعمل طويل)
                 if (kotlin.math.abs(n - cur) <= 30) art?.first?.let { url -> stageImages.load(url, dp(240)) { bmp -> if (bmp != null) thumb.setImageBitmap(bmp) } }
-                row.addView(thumb, LinearLayout.LayoutParams(dp(112), dp(63)))
+                // صورة الحلقة 16:9، وللحالية شريط ما شوهد منها أسفلها
+                val still = FrameLayout(this).apply { background = rounded(Tone.SURFACE_3, dp(10).toFloat()); clipToOutline = true }
+                still.addView(thumb, match())
+                if (on && player.duration > 0) {
+                    val seen = (position().toFloat() / player.duration).coerceIn(0f, 1f)
+                    still.addView(View(this).apply { setBackgroundColor(0x80000000.toInt()) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3), Gravity.BOTTOM))
+                    still.addView(View(this).apply { setBackgroundColor(0xFFF2F2F2.toInt()) }, FrameLayout.LayoutParams((dp(128) * seen).toInt(), dp(3), Gravity.BOTTOM or Gravity.LEFT))
+                }
+                row.addView(still, LinearLayout.LayoutParams(dp(128), dp(72)))
                 val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
-                if (on) texts.addView(label("الآن", 11f, Color.WHITE, bold = true).apply { background = rounded(Tone.ACCENT, dp(6).toFloat()); setPadding(dp(7), dp(1), dp(7), dp(1)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(3) })
-                texts.addView(label("الحلقة $n", 14.5f, Tone.TEXT, bold = true))
-                art?.second?.let { texts.addView(label("\u2068$it\u2069", 12f, Tone.TEXT_2).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }) }
-                if (!on && resume.containsKey(n)) texts.addView(label("شاهدت جزءًا منها", 11f, Tone.TEXT_3))
+                texts.addView(label("الحلقة $n", 13f, 0xFF8A8A8A.toInt(), bold = true))
+                art?.second?.let { texts.addView(label("\u2068$it\u2069", 15f, Color.WHITE, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }) }
+                if (!on && resume.containsKey(n)) texts.addView(label("شاهدت جزءًا منها", 12.5f, 0xFF8A8A8A.toInt()))
+                if (on) texts.addView(label("يعمل الآن", 12f, Color.WHITE, bold = true))
                 row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 body.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
             }
         }
         // تمرير للحلقة الحالية (صف ≈ 79dp)
-        main.postDelayed({ sheet.scrollTo(((episodeInt() - 2).coerceAtLeast(0)) * dp(79) + if ((seasons?.size ?: 0) > 1 && together != null) dp(68) else 0) }, 280)
+        main.postDelayed({ sheet.scrollTo(((episodeInt() - 2).coerceAtLeast(0)) * dp(88) + if ((seasons?.size ?: 0) > 1 && together != null) dp(56) else 0) }, 380)
     }
 
     private fun showQuality() {
@@ -2363,7 +2412,7 @@ class PlayerActivity : Activity() {
 
     /** المسارات الصوتية المضمّنة في الملف (عربي/ياباني/إنجليزي…، دبلجة، تعليق المخرج). */
     private fun showAudio() {
-        open(SheetKind.AUDIO, "المسارات الصوتية") { body ->
+        open(SheetKind.AUDIO, "المسارات") { body ->
             val tracks = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
                 .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
             if (tracks.isEmpty()) {
@@ -2389,34 +2438,30 @@ class PlayerActivity : Activity() {
         }
     }
 
+    /** لغة عمود «اختيار الترجمة» المعروضة؛ فارغة = لغة المختارة الآن. */
+    private var subtitleLang: String? = null
+
     private fun showSubtitles() {
+        subtitleLang = null
         open(SheetKind.SUBTITLES, "الترجمة") { body ->
-            body.addView(tabs(listOf("المسارات", "الضبط"), subtitleTab) { subtitleTab = it; sheet.refresh() })
+            body.addView(segments(listOf("اختيار الترجمة", "الضبط"), subtitleTab, big = true) { subtitleTab = it; sheet.refresh() })
             if (subtitleTab == 1) subtitleSettings(body) else subtitleTracks(body)
         }
     }
 
-    private fun subtitleTracks(body: LinearLayout) {
+    private class SubtitleChoice(val lang: String?, val name: String, val source: String, val on: Boolean, val busy: Boolean, val pick: () -> Unit)
+
+    /** كل ترجمات الفيديو والإضافية بقائمة واحدة، لكلٍّ لغتها ومصدرها وفعلها. */
+    private fun subtitleChoices(): List<SubtitleChoice> {
+        val out = mutableListOf<SubtitleChoice>()
         val text = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT && (0 until it.length).any { i -> it.getTrackFormat(i).id?.startsWith("addon|") != true } }
-        if (text.isEmpty() && addonSubtitles.tracks.isEmpty()) {
-            body.addView(sheetRow("لا توجد ترجمة منفصلة لهذا الفيديو", null, selected = true))
-            return
-        }
-        val disabled = ownCues == null && player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
-        body.addView(sheetRow("إيقاف", null, trailing = if (disabled) check() else null, selected = disabled) {
-            subtitleUserChoice = true
-            addonSubtitles.select(); selectedAddonSubtitle = null; stopOwnSubtitles()
-            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-            sheet.refresh()
-        })
-        if (text.isNotEmpty()) body.addView(sectionLabel("الترجمة من الفيديو"))
         for (g in text) for (i in 0 until g.length) {
             val f = g.getTrackFormat(i)
             if (f.id?.startsWith("addon|") == true) continue
             val shownByUs = ownSidecar != null && ownSidecar == current?.let { SidecarSubtitle.of(it.subtitles, it.sourceName, f.label, f.language) }
             val on = shownByUs || (ownCues == null && !player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) && g.isTrackSelected(i))
             val name = f.label ?: f.language?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale("ar")) } ?: "ترجمة ${i + 1}"
-            body.addView(sheetRow(name, null, trailing = if (on) check() else null, selected = on) {
+            out += SubtitleChoice(f.language, name, "من الفيديو", on, false) {
                 subtitleUserChoice = true
                 addonSubtitles.select(); selectedAddonSubtitle = null; stopOwnSubtitles()
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -2424,23 +2469,70 @@ class PlayerActivity : Activity() {
                     .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
                     .build()
                 sheet.refresh()
-            })
+            }
         }
-        if (addonSubtitles.tracks.isNotEmpty()) body.addView(sectionLabel("ترجمات إضافية"))
         for (track in addonSubtitles.tracks) {
             val on = ownCues != null && selectedAddonSubtitle == track.id
             val busy = loadingAddonSubtitleId == track.id
-            val sub = if (busy) "${track.provider} · جارٍ التحميل…" else track.provider
-            body.addView(sheetRow(java.util.Locale(track.lang).getDisplayLanguage(java.util.Locale("ar")), sub, trailing = if (on) check() else null, selected = on || busy) { selectAddonSubtitle(track) })
+            val source = if (busy) "إضافية · ${track.provider} · جارٍ التحميل…" else "إضافية · ${track.provider}"
+            out += SubtitleChoice(track.lang, java.util.Locale(track.lang).getDisplayLanguage(java.util.Locale("ar")), source, on, busy) { selectAddonSubtitle(track) }
         }
+        return out
+    }
+
+    private fun languageName(key: String) = if (key == "und") "أخرى" else java.util.Locale(key).getDisplayLanguage(java.util.Locale("ar"))
+
+    private fun subtitleTracks(body: LinearLayout) {
+        val choices = subtitleChoices()
+        if (choices.isEmpty()) {
+            body.addView(sheetRow("لا توجد ترجمة منفصلة لهذا الفيديو", null, selected = true))
+            return
+        }
+        val disabled = ownCues == null && player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+        val languages = SubtitleLanguages.ordered(choices.map { it.lang })
+        val shown = subtitleLang?.takeIf { want -> languages.any { it.first == want } }
+            ?: choices.firstOrNull { it.on }?.let { SubtitleLanguages.key(it.lang) }
+            ?: languages.first().first
+        val columns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun entry(name: String, count: Int?, on: Boolean, onClick: () -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(44)
+            setPadding(dp(4), 0, dp(4), 0)
+            background = pressable(Color.TRANSPARENT, dp(8).toFloat())
+            isSelected = on
+            contentDescription = if (count != null) "$name، $count" else name
+            addView(label(name, if (on) 17f else 15f, if (on) Color.WHITE else 0xFF6A6A6A.toInt(), bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (count != null) addView(label("$count", 12f, if (on) 0xFF9A9A9A.toInt() else 0xFF4A4A4A.toInt(), bold = true))
+            setOnClickListener { onClick() }
+        }
+        for ((key, count) in languages) names.addView(entry(languageName(key), count, !disabled && key == shown) { subtitleLang = key; sheet.refresh() })
+        names.addView(View(this).apply { setBackgroundColor(0xFF1C1C1C.toInt()) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = dp(6); bottomMargin = dp(6) })
+        names.addView(entry("إيقاف", null, disabled) {
+            subtitleUserChoice = true
+            addonSubtitles.select(); selectedAddonSubtitle = null; stopOwnSubtitles()
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            sheet.refresh()
+        })
+        columns.addView(names, LinearLayout.LayoutParams(dp(104), ViewGroup.LayoutParams.WRAP_CONTENT))
+        columns.addView(View(this).apply { setBackgroundColor(0xFF1C1C1C.toInt()) }, LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(8); marginEnd = dp(8) })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for (c in choices.filter { SubtitleLanguages.key(it.lang) == shown }) {
+            list.addView(sheetRow(c.name, c.source, trailing = if (c.on) check() else null, selected = c.on || c.busy) { c.pick() })
+        }
+        columns.addView(list, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        body.addView(columns, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     /** التوقيت والحجم والموضع والخلفية: كل ضغطة تظهر على الفيديو مباشرة واللوحة جانبية. */
     private fun subtitleSettings(body: LinearLayout) {
+        fun word(text: String, color: Int, sp: Float, onClick: () -> Unit) = label(text, sp, color, bold = true).apply {
+            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = dp(44)
+            background = pressable(Color.TRANSPARENT, dp(8).toFloat())
+            setOnClickListener { onClick() }
+        }
         body.addView(sectionLabel("التوقيت"))
-        body.addView(label(SubtitleText.delayLabel(subtitleDelayMs), 22f, Tone.TEXT, bold = true).apply {
-            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(0, dp(2), 0, dp(8))
-        })
         val shift = { d: Long ->
             subtitleDelayMs = (subtitleDelayMs + d).coerceIn(-30_000, 30_000)
             main.removeCallbacksAndMessages(embeddedCues)
@@ -2448,49 +2540,27 @@ class PlayerActivity : Activity() {
             if (subtitleDelayMs < 0) takeOverSidecar()
             sheet.refresh()
         }
-        body.addView(choiceRow(listOf("أبكر 0.5", "أبكر 0.1", "أتأخر 0.1", "أتأخر 0.5"), -1) { i -> shift(listOf(-500L, -100L, 100L, 500L)[i]) })
-        body.addView(label("الترجمة تظهر بعد الكلام ← «أبكر». تسبقه ← «أتأخر».", 12f, Tone.TEXT_3).apply { setPadding(0, dp(8), 0, 0) })
+        val stepper = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        fun add(v: View) = stepper.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        add(word("أبكر 0.5", 0xFFBDBDBD.toInt(), 13.5f) { shift(-500L) })
+        add(word("أبكر 0.1", 0xFFBDBDBD.toInt(), 13.5f) { shift(-100L) })
+        stepper.addView(label(SubtitleText.delayLabel(subtitleDelayMs), 18f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; minWidth = dp(64) })
+        add(word("أتأخر 0.1", 0xFFBDBDBD.toInt(), 13.5f) { shift(100L) })
+        add(word("أتأخر 0.5", 0xFFBDBDBD.toInt(), 13.5f) { shift(500L) })
+        body.addView(stepper, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        body.addView(label("الترجمة تظهر بعد الكلام ← «أبكر». تسبقه ← «أتأخر».", 12f, Tone.TEXT_3).apply { setPadding(0, dp(4), 0, 0) })
         if (ownCues == null && subtitleDelayMs < 0) {
             val note = if (sidecarLoading) "نجهّز الترجمة لتقديمها…" else "ترجمة الفيديو المدمجة لا تُقدَّم قبل موعدها؛ التقديم يعمل مع الترجمات الإضافية."
             body.addView(label(note, 12f, if (sidecarLoading) Tone.TEXT_3 else Tone.WARN).apply { setPadding(0, dp(6), 0, 0) })
         }
-        if (subtitleDelayMs != 0L) body.addView(pillButton("تصفير التوقيت", primary = false) { subtitleDelayMs = 0; main.removeCallbacksAndMessages(embeddedCues); sheet.refresh() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        if (subtitleDelayMs != 0L) body.addView(word("تصفير التوقيت", 0xFF9A9A9A.toInt(), 13.5f) { subtitleDelayMs = 0; main.removeCallbacksAndMessages(embeddedCues); sheet.refresh() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         body.addView(sectionLabel("الحجم"))
-        body.addView(choiceRow(listOf("صغير", "متوسط", "كبير", "كبير جدًا"), settings.getInt("subSize", 1)) { i -> settings.edit().putInt("subSize", i).apply(); applySubtitleStyle(); sheet.refresh() })
+        body.addView(segments(listOf("صغير", "متوسط", "كبير", "كبير جدًا"), settings.getInt("subSize", 1)) { i -> settings.edit().putInt("subSize", i).apply(); applySubtitleStyle(); sheet.refresh() })
         body.addView(sectionLabel("الموضع"))
-        body.addView(choiceRow(listOf("أسفل", "أعلى قليلًا", "أعلى"), settings.getInt("subPos", 0)) { i -> settings.edit().putInt("subPos", i).apply(); applySubtitleStyle(); sheet.refresh() })
+        body.addView(segments(listOf("أسفل", "أعلى قليلًا", "أعلى"), settings.getInt("subPos", 0)) { i -> settings.edit().putInt("subPos", i).apply(); applySubtitleStyle(); sheet.refresh() })
         body.addView(sectionLabel("الخلفية"))
-        body.addView(choiceRow(listOf("ظل", "خلفية داكنة"), if (settings.getBoolean("subBox", false)) 1 else 0) { i -> settings.edit().putBoolean("subBox", i == 1).apply(); applySubtitleStyle(); sheet.refresh() })
-    }
-
-    /** تبويبات أعلى اللوحة. */
-    private fun tabs(names: List<String>, selected: Int, onPick: (Int) -> Unit): View = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        background = rounded(Tone.SURFACE_2, dp(14).toFloat())
-        setPadding(dp(4), dp(4), dp(4), dp(4))
-        names.forEachIndexed { i, name ->
-            addView(label(name, 13.5f, if (i == selected) Color.WHITE else Tone.TEXT_2, bold = true).apply {
-                gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = dp(38)
-                background = if (i == selected) pressable(Tone.ACCENT, dp(11).toFloat()) else pressable(0, dp(11).toFloat())
-                setOnClickListener { onPick(i) }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
-    }
-
-    /** صف خيارات متساوية (selected = -1 لأزرار فعل بلا حالة). */
-    private fun choiceRow(names: List<String>, selected: Int, onPick: (Int) -> Unit): View = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        names.forEachIndexed { i, name ->
-            val on = i == selected
-            addView(label(name, 12.5f, if (on) Color.WHITE else Tone.TEXT_2, bold = true).apply {
-                gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = dp(42)
-                setPadding(dp(4), 0, dp(4), 0)
-                background = pressable(if (on) Tone.ACCENT else Tone.SURFACE_2, dp(12).toFloat())
-                setOnClickListener { onPick(i) }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i < names.size - 1) marginEnd = dp(6) })
-        }
+        body.addView(segments(listOf("ظل", "خلفية داكنة"), if (settings.getBoolean("subBox", false)) 1 else 0) { i -> settings.edit().putBoolean("subBox", i == 1).apply(); applySubtitleStyle(); sheet.refresh() })
     }
 
     // ───────────── الشبكة ─────────────
@@ -2643,16 +2713,13 @@ class PlayerActivity : Activity() {
 
     private fun showSpeed() {
         open(SheetKind.SPEED, "السرعة") { body ->
-            val now = player.playbackParameters.speed
-            for (s in listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)) {
-                val on = abs(now - s) < 0.01f
-                val name = if (s == 1f) "عادية" else "${s}x".replace(".0x", "x")
-                body.addView(sheetRow(name, null, trailing = if (on) check() else null, selected = on) {
-                    player.playbackParameters = PlaybackParameters(s)
-                    sheet.close()
-                    if (s != 1f) message("السرعة ${s}x".replace(".0x", "x"))
-                })
-            }
+            body.addView(SpeedWheel(this, player.playbackParameters.speed) { s ->
+                if (abs(player.playbackParameters.speed - s) < 0.01f) return@SpeedWheel
+                player.playbackParameters = PlaybackParameters(s)
+                if (s != 1f) message("السرعة ${SpeedSteps.label(s)}x")
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            body.addView(label("اسحب للأعلى أو للأسفل", 12.5f, 0xFF6A6A6A.toInt()).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
         }
     }
 
@@ -2661,14 +2728,14 @@ class PlayerActivity : Activity() {
             body.addView(sheetRow("تخطي المقدمة والنهاية", skipStatusText(), leading = glyphView(Glyph.Kind.NEXT)) { showSkips() })
             body.addView(sheetRow("قفل الشاشة", "يمنع اللمس العارض أثناء المشاهدة", leading = glyphView(Glyph.Kind.LOCK)) { sheet.close(); setLocked(true) })
             val warmOn = settings.getBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, false)
-            body.addView(sheetRow("تسخين كامل على باقة الجوال", "قبل التشغيل: أول قطعة ونهاية الملف حتى 16MB لكل خيار. على Wi-Fi يعمل دائمًا", trailing = if (warmOn) check() else null, selected = warmOn) {
+            body.addView(sheetRow("تسخين كامل على باقة الجوال", "قبل التشغيل: أول قطعة ونهاية الملف حتى 16MB لكل خيار. على Wi-Fi يعمل دائمًا", leading = glyphView(Glyph.Kind.SAVE), trailing = if (warmOn) check() else null, selected = warmOn) {
                 settings.edit().putBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, !warmOn).apply()
                 sheet.refresh()
             })
             if (BuildConfig.DEBUG) {
                 // الخيار B: مفتاح Debug للرجوع إلى الوضع الموثق؛ Stable مفعّل مع التعافي عند فشل التحقق
                 val turboOn = settings.getBoolean(com.vantara.addons.torrent.TurboRead.PREF, true)
-                body.addView(sheetRow("أول صورة قبل اكتمال التحقق (تجريبي)", "تورنت: أول قطعة من كتلها المكتوبة قبل التحقق منها، وفشل التحقق يعيد التشغيل من بيانات موثقة", trailing = if (turboOn) check() else null, selected = turboOn) {
+                body.addView(sheetRow("أول صورة قبل اكتمال التحقق (تجريبي)", "تورنت: أول قطعة من كتلها المكتوبة قبل التحقق منها، وفشل التحقق يعيد التشغيل من بيانات موثقة", leading = glyphView(Glyph.Kind.SPARK), trailing = if (turboOn) check() else null, selected = turboOn) {
                     settings.edit().putBoolean(com.vantara.addons.torrent.TurboRead.PREF, !turboOn).apply()
                     sheet.refresh()
                 })
@@ -2682,21 +2749,11 @@ class PlayerActivity : Activity() {
             if (!isMovie()) {
                 body.addView(sectionLabel("الحلقة التالية تلقائيًا"))
                 val cur = settings.getInt("autoNext", 10)
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                for ((v, name) in listOf(0 to "إيقاف", 5 to "5 ث", 10 to "10 ث", 15 to "15 ث")) {
-                    val on = v == cur
-                    row.addView(label(name, 13.5f, if (on) Color.WHITE else Tone.TEXT_2, bold = true).apply {
-                        gravity = Gravity.CENTER
-                        textAlignment = View.TEXT_ALIGNMENT_CENTER
-                        minHeight = dp(44)
-                        background = pressable(if (on) Tone.ACCENT else Tone.SURFACE_2, dp(12).toFloat())
-                        setOnClickListener {
-                            settings.edit().putInt("autoNext", v).apply()
-                            sheet.refresh()
-                        }
-                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-                }
-                body.addView(row)
+                val delays = listOf(0, 5, 10, 15)
+                body.addView(segments(listOf("إيقاف", "5 ث", "10 ث", "15 ث"), delays.indexOf(cur)) { pick ->
+                    settings.edit().putInt("autoNext", delays[pick]).apply()
+                    sheet.refresh()
+                })
             }
         }
     }
@@ -2707,7 +2764,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun check() = ImageView(this).apply {
-        setImageDrawable(Glyph(Glyph.Kind.CHECK, Tone.ACCENT_TEXT, dp(20)))
+        setImageDrawable(Glyph(Glyph.Kind.CHECK, Color.WHITE, dp(20)))
         layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
     }
 
@@ -2841,7 +2898,8 @@ class PlayerActivity : Activity() {
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                if (locked || clip != null) return true
+                if (locked) { setLocked(false); return true }
+                if (clip != null) return true
                 val side = sideOf(e.x)
                 if (side == 0) togglePlay() else doubleSeek(side)
                 return true
@@ -2893,13 +2951,7 @@ class PlayerActivity : Activity() {
             streakSide = side
             streakAt = now
             seekBy(side)
-            val badge = if (side > 0) seekRight else seekLeft
-            (if (side > 0) seekLeft else seekRight).visibility = View.GONE
-            badge.text = if (side > 0) "+$streakTotal ث" else "−$streakTotal ث"
-            badge.visibility = View.VISIBLE
-            badge.alpha = 1f
-            badge.animate().cancel()
-            badge.animate().alpha(0f).setStartDelay(STREAK_MS).setDuration(200).withEndAction { badge.visibility = View.GONE }.start()
+            flashSeek(side, streakTotal)
         }
 
         override fun onTouch(v: View, e: MotionEvent): Boolean {

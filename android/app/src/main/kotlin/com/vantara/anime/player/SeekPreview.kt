@@ -34,13 +34,13 @@ import kotlin.math.max
  * وحدك أو في غرفة، ولما قدّامك لا لما مررت عليه فقط.
  *
  * مصادر الإطار، كلها في ذاكرة واحدة مرتبة بالوقت:
- *  1. «لوحة القصة»: مشغّل معاينة صامت (فيديو فقط، أقل جودة، أقرب إطار مفتاحي) يجهّز في الخلفية إطارًا كل دقيقتين على
- *     الأكثر (10 إطارات على الأقل للحلقة)، الأقرب لموضعك قدّامك أولًا. لا يعمل إلا والمشاهدة مستقرة ومخزونها كافٍ.
+ *  1. «لوحة القصة»: مشغّل معاينة صامت (فيديو فقط، أقل جودة، أقرب إطار مفتاحي) يجهّز في الخلفية ~24 إطارًا للحلقة
+ *     من المتباعد إلى المتقارب (التورنت: كل دقيقتين على الأكثر). لا يعمل إلا والمشاهدة مستقرة ومخزونها كافٍ.
  *     التورنت عبر قارئ معاينة لا يحرّك نافذة المشاهدة (TorrentEngine.previewDataSourceFactory).
  *  2. أثناء السحب: نفس المشغّل يقفز لموضع الإصبع، وكل إطار يصل يُحفظ.
  *  3. ما شاهدته: إطار من المشغّل نفسه كل ~12 ث (PixelCopy).
  * المشغّل يرسم في سطح مخفي خلف الفيديو (`probe`)، والمربع يعرض صورًا ثابتة فقط: لا سطح فيديو ثانٍ يظهر ويختفي.
- * إن لم يتوفر إطار قريب يبقى المربع ظاهرًا بالوقت، بلا اختفاء ولا قفز.
+ * لا مربع أسود أبدًا: إن لم يتوفر إطار قريب يُعرض أقرب إطار موجود (أو خلفية العمل) باهتًا مع دوّارة حتى يصل.
  */
 class SeekPreview(private val ctx: Context, private val main: Handler) {
     private fun dp(v: Number) = ctx.dp(v)
@@ -54,6 +54,13 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
     private val ring = View(ctx).apply {
         background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setStroke(dp(1.5f), 0x66FFFFFF) }
     }
+    private val wait = android.widget.ProgressBar(ctx).apply {
+        isIndeterminate = true
+        indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+        visibility = View.GONE
+    }
+    /** خلفية العمل: آخر احتياط قبل أول إطار، فلا يبقى المربع أسود. */
+    var fallbackArt: Bitmap? = null
     private val time = TextView(ctx).apply {
         setTextColor(Color.WHITE); textSize = 13f; typeface = android.graphics.Typeface.DEFAULT_BOLD
         background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(0xB3000000.toInt()) }
@@ -69,6 +76,7 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
         elevation = dp(10).toFloat()
         addView(still, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(ring, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(wait, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
         addView(time, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(6) })
         visibility = View.GONE
     }
@@ -108,10 +116,12 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
     private var seekStartedAt = 0L
     private var wantedMs = -1L
     private var dragging = false
-    private var storyboard = ArrayDeque<Long>()
+    private var storyboard = ArrayList<PreviewPlan.Slot>()
     private val attempts = HashMap<Long, Int>()
     private var restUntil = 0L
     private val giveUp = Runnable { if (seekingTo >= 0) { failed(seekingTo); seekingTo = -1; pump() } }
+    // الإصبع واقف على موضع جديد وقفزة قديمة ما زالت معلّقة: يُعاد الفحص بعد المهلة
+    private val recheck = Runnable { pump() }
 
     /** سيرفر جديد: إطارات ولوحة قصة جديدة. `torrent`: القفزات أبطأ (قطع تُنزَّل)، فالمهلة أطول والراحة بينها أطول. */
     fun bind(source: (() -> MediaSource)?, torrent: Boolean, localFile: String? = null) {
@@ -136,9 +146,6 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
         if (h != frameH) { frameH = h; probe.layoutParams = probe.layoutParams?.apply { this.height = h } }
     }
 
-    /** خطوة لوحة القصة: دقيقتان على الأكثر، و10 إطارات على الأقل للحلقة. */
-    private fun storyStep() = if (durationMs > 0) minOf(120_000L, durationMs / 10).coerceAtLeast(20_000L) else 120_000L
-
     /**
      * كل 500ms من المشغّل: يلتقط ما تشاهده، ويُكمل لوحة القصة إن كانت المشاهدة مستقرة (`healthy`: تعمل، وقدّامها مخزون).
      */
@@ -146,8 +153,7 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
         if (duration > 0 && duration != durationMs) {
             durationMs = duration
             watchBucketMs = max(12_000L, duration / 120)
-            val step = storyStep()
-            storyboard = ArrayDeque((0 until (duration / step).toInt().coerceAtLeast(1)).map { step / 2 + it * step }.filter { it < duration })
+            storyboard = ArrayList(PreviewPlan.slots(duration, torrent))
         }
         if (playing) capture(surface, positionMs)
         if (localFile == null && healthy && !dragging && seekingTo < 0 && SystemClock.uptimeMillis() >= restUntil) nextStory(positionMs)
@@ -155,11 +161,11 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
 
     private fun nextStory(positionMs: Long) {
         if (source == null || storyboard.isEmpty()) return
-        // الأقرب قدّامك أولًا، ثم ما خلفك؛ ما له إطار قريب من المشاهدة لا يُكرَّر
-        val near = max(15_000L, watchBucketMs)
-        storyboard.removeAll { t -> frameNear(t, near) || (attempts[t] ?: 0) >= 3 }
-        val next = storyboard.filter { it >= positionMs }.minOrNull() ?: storyboard.maxOrNull() ?: return
-        wantedMs = next
+        // ما له إطار قريب (من المشاهدة أو السحب) لا يُكرَّر
+        val near = if (torrent) max(15_000L, watchBucketMs) else PreviewPlan.step(durationMs, false) / 2
+        storyboard.removeAll { frameNear(it.atMs, near) || (attempts[it.atMs] ?: 0) >= 3 }
+        val next = PreviewPlan.next(storyboard, positionMs) ?: return
+        wantedMs = next.atMs
         pump()
     }
 
@@ -215,8 +221,8 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
         view.translationX = (centerX - boxW / 2f).coerceIn(margin, max(margin, parentWidth - boxW - margin))
         view.translationY = top - boxH - dp(6)
         time.text = ClipMath.clock(ms)
-        val near = nearest(ms)
-        if (near != null) { if (!isShowing(near)) still.setImageBitmap(near) } else still.setImageDrawable(null)
+        shownMs = ms
+        showStill(ms)
         // إطار دقيق للموضع إن لم يكن هناك إطار خلال ثانيتين منه
         if (!frameNear(ms, 2_000L)) { wantedMs = ms; pump() }
     }
@@ -224,6 +230,7 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
     fun hide() {
         dragging = false
         wantedMs = -1L
+        main.removeCallbacks(recheck)
         if (view.visibility != View.VISIBLE || hiding) return
         // يرجع إلى المقبض الذي خرج منه: ينكمش ويتلاشى، ثم يُخفى
         hiding = true
@@ -254,11 +261,15 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
             .start()
     }
 
-    private fun nearest(ms: Long): Bitmap? {
+    /** أقرب إطار مهما بَعُد (لا مربع أسود)؛ البعيد والبديل يبهتان وتدور الدوّارة. */
+    private fun showStill(ms: Long) {
         val lo = frames.floorEntry(ms); val hi = frames.ceilingEntry(ms)
-        val best = listOfNotNull(lo, hi).minByOrNull { abs(it.key - ms) } ?: return null
-        // لوحة القصة كل دقيقتين على الأكثر: أي موضع له إطار خلال دقيقة منه
-        return best.value.takeIf { abs(best.key - ms) <= max(30_000L, storyStep() / 2 + 5_000L) }
+        val best = listOfNotNull(lo, hi).minByOrNull { abs(it.key - ms) }
+        val exact = best != null && abs(best.key - ms) <= PreviewPlan.tolerance(durationMs, torrent)
+        val image = best?.value ?: fallbackArt
+        if (image == null) still.setImageDrawable(null) else if (!isShowing(image)) still.setImageBitmap(image)
+        still.alpha = if (exact) 1f else 0.45f
+        wait.visibility = if (exact) View.GONE else View.VISIBLE
     }
 
     private fun player(): ExoPlayer? {
@@ -291,7 +302,17 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
 
     /** قفزة واحدة في الطريق دائمًا: لا طابور خلف الإصبع، والسحب يسبق لوحة القصة. */
     private fun pump() {
-        if (released || localBusy || seekingTo >= 0 || wantedMs < 0) return
+        if (released || localBusy || wantedMs < 0) return
+        if (seekingTo >= 0) {
+            // التورنت ولوحة القصة ينتظران القفزة الجارية كما كان
+            if (!dragging || torrent) return
+            val inFlight = SystemClock.uptimeMillis() - seekStartedAt
+            if (!PreviewPlan.redirect(inFlight, seekingTo, wantedMs, torrent)) {
+                main.removeCallbacks(recheck)
+                main.postDelayed(recheck, (PreviewPlan.REDIRECT_AFTER_MS - inFlight).coerceAtLeast(200L))
+                return
+            }
+        }
         val path = localFile
         if (path != null) {
             decodeLocal(path)
@@ -330,7 +351,7 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
                     bitmap?.recycle()
                 } else if (bitmap != null) {
                     store(at, bitmap)
-                    if (dragging) nearest(currentShownMs())?.let { if (!isShowing(it)) still.setImageBitmap(it) }
+                    if (dragging) showStill(shownMs)
                 } else {
                     // حاوية يشغّلها Media3 ولا يستخرج إطارها نظام Android.
                     localFile = null
@@ -351,21 +372,20 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
         if (bmp != null && !blank(bmp)) {
             store(at, bmp)
             storyboard.remove(at)
-            if (dragging) nearest(currentShownMs())?.let { if (!isShowing(it)) still.setImageBitmap(it) }
+            if (dragging) showStill(shownMs)
         } else bmp?.recycle()
         // راحة بين إطارات لوحة القصة: لا تزاحم المشاهدة (التورنت أطول)
-        if (!dragging) restUntil = SystemClock.uptimeMillis() + if (torrent) 4_000L else 1_500L
+        if (!dragging) restUntil = SystemClock.uptimeMillis() + if (torrent) 4_000L else 400L
         pump()
     }
 
-    private fun currentShownMs(): Long = time.text?.toString()?.let { t ->
-        t.split(':').mapNotNull { it.toLongOrNull() }.fold(0L) { acc, v -> acc * 60 + v } * 1000
-    } ?: 0L
+    private var shownMs = 0L
 
     private fun failed(at: Long) { attempts[at] = (attempts[at] ?: 0) + 1 }
 
     private fun releasePlayer() {
         main.removeCallbacks(giveUp)
+        main.removeCallbacks(recheck)
         preview?.release()
         preview = null
         seekingTo = -1L

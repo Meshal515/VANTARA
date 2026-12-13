@@ -168,14 +168,18 @@ class Glyph(private val kind: Kind, private var color: Int = Color.WHITE, privat
         text.color = color
         val p = Path()
         when (kind) {
-            // الرجوع في واجهة عربية يشير لليمين
-            Kind.BACK -> { p.moveTo(5f, 12f); p.lineTo(19f, 12f); p.moveTo(13f, 6f); p.lineTo(19f, 12f); p.lineTo(13f, 18f); canvas.drawPath(p, stroke) }
+            // الرجوع في واجهة عربية يشير لليمين (رأس سهم واضح بلا ذيل، تصميم المشغّل)
+            Kind.BACK -> { stroke.strokeWidth = 2.6f; p.moveTo(9.5f, 6f); p.lineTo(15.5f, 12f); p.lineTo(9.5f, 18f); canvas.drawPath(p, stroke) }
             Kind.PLAY -> { p.moveTo(8f, 5.5f); p.lineTo(19f, 12f); p.lineTo(8f, 18.5f); p.close(); canvas.drawPath(p, fill) }
             Kind.PAUSE -> { canvas.drawRoundRect(RectF(6.5f, 5f, 10f, 19f), 1.2f, 1.2f, fill); canvas.drawRoundRect(RectF(14f, 5f, 17.5f, 19f), 1.2f, 1.2f, fill) }
             // رسمة الهوية «ب» معكوسة بطلب المالك (SeekArrows)، والرقم داخل الحلقة
             Kind.REWIND10, Kind.FORWARD10 -> {
                 val fwd = kind == Kind.FORWARD10
-                canvas.drawPath(if (fwd) seekForward else seekRewind, fill)
+                val arrow = if (fwd) seekForward else seekRewind
+                // حدّ داكن حول الشكل الأبيض: يُقرأ على المشاهد الفاتحة بلا دائرة خلفه
+                stroke.color = 0x8C000000.toInt(); stroke.strokeWidth = 2.4f
+                canvas.drawPath(arrow, stroke)
+                canvas.drawPath(arrow, fill)
                 text.textSize = 6.6f
                 canvas.drawText("10", if (fwd) SeekArrows.FORWARD_RING_X else SeekArrows.REWIND_RING_X, 15.4f, text)
             }
@@ -315,6 +319,10 @@ fun Context.iconButton(kind: Glyph.Kind, iconDp: Int = 24, boxDp: Int = 48, bg: 
  * يخرج من ملء الشاشة ولا يتوقف الفيديو خلفها.
  */
 class VSheet(private val host: FrameLayout) {
+    private companion object {
+        val PANEL = 0xFF0D0D0D.toInt()
+        val PANEL_EASE = android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
+    }
     private val ctx = host.context
     private fun dp(v: Number) = ctx.dp(v)
     private var scrim: View? = null
@@ -330,17 +338,20 @@ class VSheet(private val host: FrameLayout) {
     fun scrollTo(y: Int) { scroller?.smoothScrollTo(0, y.coerceAtLeast(0)) }
 
     private var side = false
+    private var fromLeft = false
 
     /**
-     * في الوضع الأفقي (المشاهدة) اللوحة شريط جانبي يمين الشاشة بعرض ~40%: الفيديو يبقى ظاهرًا
-     * وأثر كل ضغطة (حجم الترجمة، توقيتها) يُرى فورًا. في العمودي ورقة سفلية كما كانت.
+     * في الوضع الأفقي (المشاهدة) اللوحة جانبية من جهة زرها (يمين أو [left] يسار): الفيديو يبقى ظاهرًا وأثر
+     * كل ضغطة (حجم الترجمة، توقيتها) يُرى فورًا. تنزلق 32dp وتظهر في 360ms، وعناصرها تتتابع (MOTION.ar.md).
+     * [fit]: ارتفاعها بقدر محتواها. في العمودي ورقة سفلية كما كانت.
      */
-    fun open(title: String, subtitle: String? = null, maxWidthDp: Int = 560, build: (LinearLayout) -> Unit) {
+    fun open(title: String, subtitle: String? = null, maxWidthDp: Int = 560, left: Boolean = false, fit: Boolean = false, build: (LinearLayout) -> Unit) {
         close(animated = false)
         this.build = build
         val hostW = host.width.takeIf { it > 0 } ?: ctx.resources.displayMetrics.widthPixels
         val hostH = host.height.takeIf { it > 0 } ?: ctx.resources.displayMetrics.heightPixels
         side = hostW > hostH
+        fromLeft = left
         val s = View(ctx).apply {
             setBackgroundColor(if (side) 0x47000000 else Tone.SCRIM)
             alpha = 0f
@@ -350,12 +361,11 @@ class VSheet(private val host: FrameLayout) {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             background = GradientDrawable().apply {
-                setColor(Tone.SURFACE) // معتمة: نصوص الغرفة لا تظهر من خلف الورقة (ملاحظة المالك 15 نوفمبر)
-                val r = dp(22).toFloat()
+                setColor(PANEL) // معتمة: نصوص الغرفة لا تظهر من خلف الورقة (ملاحظة المالك 15 نوفمبر)
+                val r = dp(18).toFloat()
                 cornerRadii = if (side) floatArrayOf(r, r, r, r, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                setStroke(dp(1), Tone.LINE)
             }
-            if (Glass.on) { val r = dp(22).toFloat(); foreground = GlassRim(ctx, if (side) floatArrayOf(r, r, r, r, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)) }
+            if (Glass.on) { val r = dp(18).toFloat(); foreground = GlassRim(ctx, if (side) floatArrayOf(r, r, r, r, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)) }
             setPadding(dp(18), dp(if (side) 16 else 8), dp(18), dp(14))
             isClickable = true
             // لمسة داخل الورقة لا تصل للمشغّل تحتها
@@ -363,7 +373,7 @@ class VSheet(private val host: FrameLayout) {
         }
         if (!side) p.addView(View(ctx).apply { background = rounded(0x33FFFFFF, dp(3).toFloat()) }, LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(12) })
         val head = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        head.addView(ctx.label(title, 17f, Tone.TEXT, bold = true))
+        head.addView(ctx.label(title, 22f, Color.WHITE, bold = true))
         if (subtitle != null) head.addView(ctx.label(subtitle, 12.5f, Tone.TEXT_3).apply { setPadding(0, dp(5), 0, 0) })
         p.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         val b = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -381,17 +391,22 @@ class VSheet(private val host: FrameLayout) {
         val w = hostW
         host.addView(s, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         if (side) {
-            val width = (w * 0.40f).toInt().coerceIn(dp(300), dp(420)).coerceAtMost(w)
-            host.addView(p, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.RIGHT).apply {
-                topMargin = dp(12); bottomMargin = dp(12); rightMargin = dp(12)
+            val width = dp(370).coerceAtMost((w * 0.52f).toInt())
+            val edge = (if (fromLeft) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP
+            host.addView(p, FrameLayout.LayoutParams(width, if (fit) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT, edge).apply {
+                setMargins(dp(10), dp(10), dp(10), dp(10))
             })
+            // الارتفاع بقدر المحتوى: المنطقة الممرّرة تلتف حوله، ولا يتجاوز الشاشة
+            if (fit) scroll.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0f)
             scrim = s
             panel = p
-            p.translationX = width.toFloat() + dp(12)
-            settleAt = android.os.SystemClock.uptimeMillis() + 260
+            p.translationX = dp(32).toFloat() * if (fromLeft) -1 else 1
+            p.alpha = 0f
+            settleAt = android.os.SystemClock.uptimeMillis() + 380
             // طبقة GPU طوال الانزلاق: الورقة تُرسم مرة وتتحرك صورة، لا إعادة رسم لكل الصفوف في كل إطار
-            p.animate().translationX(0f).setDuration(240).setInterpolator(DecelerateInterpolator(2f)).withLayer().start()
+            p.animate().translationX(0f).alpha(1f).setDuration(360).setInterpolator(PANEL_EASE).withLayer().start()
             s.animate().alpha(1f).setDuration(200).start()
+            stagger(b)
             return
         }
         host.addView(
@@ -425,6 +440,17 @@ class VSheet(private val host: FrameLayout) {
         host.postDelayed(queuedRefresh, wait)
     }
 
+    /** أول ثمانية عناصر تظهر تباعًا 30ms (MOTION.ar.md). إعادة البناء بعدها بلا حركة. */
+    private fun stagger(b: LinearLayout) {
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) return
+        for (i in 0 until minOf(b.childCount, 8)) {
+            val v = b.getChildAt(i)
+            val end = v.alpha
+            v.alpha = 0f
+            v.animate().alpha(end).setStartDelay(60L + i * 30L).setDuration(200).start()
+        }
+    }
+
     /** يعيد بناء المحتوى (سيرفر جهز، حالة تغيّرت) بلا إغلاق ولا قفزة. */
     fun refresh() {
         val b = body ?: return
@@ -445,7 +471,7 @@ class VSheet(private val host: FrameLayout) {
         if (!animated) {
             host.removeView(p); s?.let(host::removeView)
         } else {
-            if (side) p.animate().translationX(p.width.toFloat() + dp(12)).setDuration(180).withLayer().withEndAction { host.removeView(p) }.start()
+            if (side) p.animate().translationX(dp(32).toFloat() * if (fromLeft) -1 else 1).alpha(0f).setDuration(260).setInterpolator(PANEL_EASE).withLayer().withEndAction { host.removeView(p) }.start()
             else p.animate().translationY(p.height.toFloat()).setDuration(200).withLayer().withEndAction { host.removeView(p) }.start()
             s?.animate()?.alpha(0f)?.setDuration(200)?.withEndAction { host.removeView(s) }?.start()
         }
@@ -467,11 +493,8 @@ fun Context.sheetRow(
     gravity = Gravity.CENTER_VERTICAL
     minimumHeight = dp(56)
     setPadding(dp(14), dp(10), dp(14), dp(10))
-    background = if (onClick != null && enabled) {
-        pressable(if (selected) Tone.ACCENT_SOFT else Tone.SURFACE_2, dp(14).toFloat(), if (selected) dp(1) else 0, Tone.ACCENT_LINE)
-    } else {
-        rounded(if (selected) Tone.ACCENT_SOFT else Tone.SURFACE_2, dp(14).toFloat())
-    }
+    val fill = if (selected) 0xFF171717.toInt() else Color.TRANSPARENT
+    background = if (onClick != null && enabled) pressable(fill, dp(12).toFloat()) else rounded(fill, dp(12).toFloat())
     alpha = if (enabled) 1f else 0.5f
     leading?.let {
         val w = it.layoutParams?.width ?: ViewGroup.LayoutParams.WRAP_CONTENT
@@ -480,8 +503,8 @@ fun Context.sheetRow(
     }
     val copy = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        addView(label(title.toString(), 15f, if (selected) Tone.ACCENT_TEXT else Tone.TEXT, bold = true).apply { text = title })
-        if (detail != null) addView(label(detail.toString(), 12f, Tone.TEXT_3).apply { text = detail; setPadding(0, dp(4), 0, 0) })
+        addView(label(title.toString(), 15.5f, Color.WHITE, bold = true).apply { text = title })
+        if (detail != null) addView(label(detail.toString(), 13f, 0xFF9A9A9A.toInt()).apply { text = detail; setPadding(0, dp(3), 0, 0) })
     }
     addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     trailing?.let {
@@ -490,7 +513,31 @@ fun Context.sheetRow(
         addView(it, LinearLayout.LayoutParams(w, h))
     }
     if (onClick != null && enabled) setOnClickListener { onClick() }
-    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(2) }
+}
+
+/** أسماء بلا أيقونات ولا صناديق: المختار أكبر وأبيض، والباقي رمادي (قاعدة المجموعات في التصميم). */
+fun Context.segments(names: List<String>, selected: Int, big: Boolean = false, onPick: (Int) -> Unit): View {
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+    names.forEachIndexed { i, name ->
+        val on = i == selected
+        val size = if (big) (if (on) 21f else 17f) else (if (on) 18f else 15.5f)
+        row.addView(label(name, size, if (on) Color.WHITE else 0xFF6A6A6A.toInt(), bold = true).apply {
+            minHeight = dp(40)
+            gravity = Gravity.CENTER_VERTICAL
+            isSelected = on
+            background = pressable(Color.TRANSPARENT, dp(8).toFloat())
+            setOnClickListener { onPick(i) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(if (big) 22 else 18) })
+    }
+    // أسماء كثيرة (مواسم) تُمرَّر أفقيًا بدل أن تُقصّ
+    return android.widget.HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        addView(row)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+    }
 }
 
 fun Context.sectionLabel(text: String): TextView = label(text, 12f, Tone.TEXT_3, bold = true).apply {

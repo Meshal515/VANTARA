@@ -36,6 +36,8 @@ internal object PlayPauseShape {
 
 class PlayPauseMorph(private var color: Int = Color.WHITE) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL_AND_STROKE; strokeJoin = Paint.Join.ROUND; strokeWidth = 1.4f }
+    // حدّ داكن تحت الأبيض: الزر يُقرأ على المشاهد الفاتحة بلا دائرة خلفه
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeWidth = 3.2f; color = 0x8C000000.toInt() }
     private val path = Path()
     private var progress = 1f // يبدأ «إيقاف» كما كان الزر يبدأ
     private var animator: ValueAnimator? = null
@@ -67,11 +69,12 @@ class PlayPauseMorph(private var color: Int = Color.WHITE) : Drawable() {
         for (q in PlayPauseShape.at(progress)) {
             path.moveTo(q[0], q[1]); path.lineTo(q[2], q[3]); path.lineTo(q[4], q[5]); path.lineTo(q[6], q[7]); path.close()
         }
+        canvas.drawPath(path, edge)
         canvas.drawPath(path, paint)
         canvas.restore()
     }
 
-    override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha; edge.alpha = alpha * 0x8C / 255; invalidateSelf() }
     override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = PixelFormat.TRANSLUCENT

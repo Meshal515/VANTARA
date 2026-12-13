@@ -73,7 +73,38 @@ class PlayerScreensDeviceTest {
         for ((index, method) in listOf("showServers", "showEpisodes", "showQuality", "showSubtitles", "showSpeed", "showMore").withIndex()) {
             call(method); shot("%02d-%s".format(index + 2, method.removePrefix("show").lowercase())); back()
         }
-        controls(false); shot("08-clean")
+        call("showAudio"); shot("08-audio"); back()
+        // تبويب «الضبط» بضغطة حقيقية على اسمه
+        call("showSubtitles")
+        Thread.sleep(600)
+        instrumentation.runOnMainSync {
+            val found = ArrayList<android.view.View>()
+            activity.window.decorView.findViewsWithText(found, "الضبط", android.view.View.FIND_VIEWS_WITH_TEXT)
+            found.first { it.isClickable }.performClick()
+        }
+        shot("09-subtitle-settings"); back()
+        // القفل: ضغطتان تفتحان (تصميم المشغّل)
+        controls(true)
+        instrumentation.runOnMainSync {
+            PlayerActivity::class.java.getDeclaredMethod("setLocked", Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(activity, true)
+        }
+        shot("10-locked")
+        val metrics = activity.resources.displayMetrics
+        val x = metrics.widthPixels * 0.25f; val y = metrics.heightPixels * 0.3f
+        repeat(2) {
+            val down = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val event = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action, x, y, 0)
+                event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+                instrumentation.uiAutomation.injectInputEvent(event, true); event.recycle()
+            }
+            Thread.sleep(80)
+        }
+        Thread.sleep(500)
+        var stillLocked = true
+        instrumentation.runOnMainSync { stillLocked = PlayerActivity::class.java.getDeclaredField("locked").apply { isAccessible = true }.getBoolean(activity) }
+        org.junit.Assert.assertFalse("ضغطتان تفتحان القفل", stillLocked)
+        controls(false); shot("11-clean")
         instrumentation.runOnMainSync { activity.finish() }
     }
 

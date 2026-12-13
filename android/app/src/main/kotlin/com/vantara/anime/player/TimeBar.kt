@@ -8,7 +8,8 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * شريط التقدّم: خط رفيع (3dp) بهدف لمس كبير (44dp)، والمقبض يكبر عند السحب.
+ * شريط التقدّم (تصميم المشغّل المعتمد): خط أبيض 4dp يكبر إلى 8dp عند السحب بهدف لمس كبير (44dp)،
+ * مقسوم بفراغات صغيرة عند المقدمة والنهاية.
  * اتجاهه يسار←يمين دائمًا مثل كل مشغّلات الفيديو، حتى في واجهة عربية.
  */
 class TimeBar(context: Context) : View(context) {
@@ -18,6 +19,11 @@ class TimeBar(context: Context) : View(context) {
         set(v) { if (!dragging) { field = v; invalidate() } }
     var bufferedMs = 0L
         set(v) { field = v; invalidate() }
+    /** حدود المقدمة والنهاية بالمللي ثانية. */
+    var marks: List<Long> = emptyList()
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private var thickness = 0f
+    private var grow: android.animation.ValueAnimator? = null
 
     /** أثناء السحب (للمعاينة)، وعند الإفلات (للقفز). */
     var onScrub: ((Long) -> Unit)? = null
@@ -26,11 +32,10 @@ class TimeBar(context: Context) : View(context) {
 
     private var dragging = false
     private var dragMs = 0L
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40FFFFFF }
-    private val buffered = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66FFFFFF }
-    private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Tone.ACCENT }
-    private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Tone.ACCENT }
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Tone.alpha(Tone.ACCENT, 0x40) }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x38FFFFFF }
+    private val buffered = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x61FFFFFF }
+    private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF2F2F2.toInt() }
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40FFFFFF }
 
     private val pad get() = dp(10).toFloat()
 
@@ -50,15 +55,34 @@ class TimeBar(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val cy = height / 2f
-        val h = dp(if (dragging) 4 else 3).toFloat()
+        val h = if (thickness > 0f) thickness else dp(4).toFloat()
         val r = h / 2
-        canvas.drawRoundRect(pad, cy - r, width - pad, cy + r, r, r, track)
-        canvas.drawRoundRect(pad, cy - r, xOf(bufferedMs), cy + r, r, r, buffered)
         val at = if (dragging) dragMs else positionMs
         val x = xOf(at)
-        canvas.drawRoundRect(pad, cy - r, x, cy + r, r, r, played)
-        if (dragging) canvas.drawCircle(x, cy, dp(14).toFloat(), halo)
-        canvas.drawCircle(x, cy, dp(if (dragging) 8 else 6).toFloat(), thumb)
+        val bx = xOf(bufferedMs)
+        val gap = dp(4) / 2f
+        val parts = TimelineParts.of(durationMs, marks)
+        for ((i, part) in parts.withIndex()) {
+            val from = xOf(part.first) + if (i > 0) gap else 0f
+            val to = (if (durationMs > 0) xOf(part.second) else width - pad) - if (i < parts.lastIndex) gap else 0f
+            if (to <= from) continue
+            canvas.drawRoundRect(from, cy - r, to, cy + r, r, r, track)
+            if (bx > from) canvas.drawRoundRect(from, cy - r, minOf(bx, to), cy + r, r, r, buffered)
+            if (x > from) canvas.drawRoundRect(from, cy - r, minOf(x, to), cy + r, r, r, played)
+        }
+        if (dragging) canvas.drawCircle(x, cy, dp(16).toFloat(), halo)
+        canvas.drawCircle(x, cy, dp(if (dragging) 9 else 7).toFloat(), played)
+    }
+
+    private fun thicken(on: Boolean) {
+        grow?.cancel()
+        val target = dp(if (on) 8 else 4).toFloat()
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) { thickness = target; invalidate(); return }
+        grow = android.animation.ValueAnimator.ofFloat(if (thickness > 0f) thickness else dp(4).toFloat(), target).apply {
+            duration = 160
+            addUpdateListener { thickness = it.animatedValue as Float; invalidate() }
+            start()
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -68,6 +92,7 @@ class TimeBar(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = true
+                thicken(true)
                 dragMs = msOf(e.x)
                 onDragState?.invoke(true)
                 onScrub?.invoke(dragMs)
@@ -80,6 +105,7 @@ class TimeBar(context: Context) : View(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 dragging = false
+                thicken(false)
                 positionMs = dragMs
                 onDragState?.invoke(false)
                 if (e.actionMasked == MotionEvent.ACTION_UP) onSeek?.invoke(dragMs)
