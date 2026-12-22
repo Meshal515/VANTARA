@@ -63,6 +63,12 @@ export const wantsAppAgent = (host: string): boolean =>
   /^(?:api|uploads)\.mangadex\.org$/i.test(host) || /\.mangadex\.network$/i.test(host);
 
 const UPSTREAM_TIMEOUT_MS = 25_000;
+/** ميزانية العملية كلها بتحويلاتها: ست قفزات بطيئة كانت تصل إلى قرابة ثلاث دقائق. */
+const UPSTREAM_TOTAL_MS = 45_000;
+/** الطلب كاملًا بالبايتات (body وترويسات وكوكيز)، يُقطع أثناء القراءة لا بعدها. */
+const MAX_REQUEST_BYTES = 256 * 1024;
+/** صفحة تحدٍّ تُقرأ لمعرفة نوعها. */
+const MAX_CHALLENGE_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 6;
 const MAX_BODY_FOR_POST = 64 * 1024;
 /** حدّ لطيف لكل مستخدم في الدقيقة داخل نفس النسخة؛ يمنع حلقة خاطئة من الاستنزاف. */
@@ -196,6 +202,7 @@ export async function upstream(target: URL, init: UpstreamInit, list: AllowList,
   let body = init.body;
   let cookies = init.cookies;
   const collected: string[] = [];
+  const deadline = Date.now() + UPSTREAM_TOTAL_MS;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     // كل قفزة تمرّ بحراسة SSRF (لا IP ولا localhost) حتى لو كانت القائمة «أي مضيف»
     if (!parseTarget(url.toString())) throw new FetchFailure(hop === 0 ? 'host_not_allowed' : 'foreign_redirect', url.hostname);
@@ -204,6 +211,8 @@ export async function upstream(target: URL, init: UpstreamInit, list: AllowList,
     const headers = new Headers(init.headers);
     if (!headers.has('user-agent')) headers.set('user-agent', wantsAppAgent(url.hostname) ? APP_AGENT : USER_AGENT);
     if (!headers.has('accept-language')) headers.set('accept-language', 'ar,en;q=0.8');
+    // رمز CSRF سر بين الصفحة وموقعها: لا يخرج مع تحويل إلى موقع آخر
+    if (url.origin !== target.origin) headers.delete('x-csrf-token');
     if (cookies) headers.set('cookie', cookies);
     if (init.range) headers.set('range', init.range);
     let response: Response;
@@ -213,7 +222,7 @@ export async function upstream(target: URL, init: UpstreamInit, list: AllowList,
         headers,
         body: method === 'POST' && body !== undefined ? body : null,
         redirect: 'manual',
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        signal: AbortSignal.timeout(Math.max(1, Math.min(UPSTREAM_TIMEOUT_MS, deadline - Date.now()))),
       });
     } catch (error) {
       const name = (error as { name?: string })?.name;
@@ -270,7 +279,10 @@ async function handleFetch(request: Request, env: Env, cors: Record<string, stri
     follow?: unknown;
   };
   try {
-    input = (await request.json()) as typeof input;
+    const raw = await readTextBounded(request, MAX_REQUEST_BYTES);
+    if (raw === null) return json(413, { error: 'body_too_large' }, cors);
+    input = JSON.parse(raw) as typeof input;
+    if (!input || typeof input !== 'object') return json(400, { error: 'bad_request' }, cors);
   } catch {
     return json(400, { error: 'bad_request' }, cors);
   }
@@ -281,11 +293,15 @@ async function handleFetch(request: Request, env: Env, cors: Record<string, stri
   if (body && body.length > MAX_BODY_FOR_POST) return json(413, { error: 'body_too_large' }, cors);
 
   const headers = new Headers();
+  try {
   if (input.headers && typeof input.headers === 'object') {
     for (const name of FORWARDED) {
       const value = (input.headers as Record<string, unknown>)[name];
       if (typeof value === 'string' && value.length < 2048) headers.set(name, value);
     }
+  }
+  } catch {
+    return json(400, { error: 'bad_header' }, cors); // قيمة لا تصلح ترويسة
   }
   const cookies = typeof input.cookies === 'string' && input.cookies.length < 8192 ? input.cookies : undefined;
 
@@ -294,6 +310,9 @@ async function handleFetch(request: Request, env: Env, cors: Record<string, stri
     const out = new Headers(cors);
     out.set('content-type', response.headers.get('content-type') ?? 'application/octet-stream');
     out.set('cache-control', 'no-store');
+    // صفحة موقع آخر لا تعمل كصفحة على نطاق الجالب
+    out.set('x-content-type-options', 'nosniff');
+    out.set('content-security-policy', 'sandbox');
     out.set('x-vf-status', String(response.status));
     out.set('x-vf-url', finalUrl.toString());
     if (setCookies.length) out.set('x-vf-set-cookie', encodeURIComponent(JSON.stringify(setCookies)));
@@ -308,7 +327,8 @@ async function handleFetch(request: Request, env: Env, cors: Record<string, stri
     }
     // صفحة تحدٍّ قصيرة: نقرؤها لنقول نوعها، والباقي يمرّ تيارًا بلا قراءة
     if ([403, 429, 503].includes(response.status) && (response.headers.get('content-type') ?? '').includes('html')) {
-      const text = await response.text();
+      const text = await readTextBounded(response, MAX_CHALLENGE_BYTES);
+      if (text === null) return json(502, { error: 'upstream_error', detail: 'challenge_too_large' }, cors);
       const challenge = challengeOf(response.status, text);
       if (challenge !== 'none') {
         const rendered = await browserFallback(env, userId, {url:target.toString(),method,body,headers,follow:input.follow !== false}, fetchImpl);
@@ -316,6 +336,7 @@ async function handleFetch(request: Request, env: Env, cors: Record<string, stri
           out.set('x-vf-status',String(rendered.status)); out.set('x-vf-url',rendered.url);
           out.set('content-type',rendered.type || 'text/html; charset=utf-8');
           out.delete('x-vf-set-cookie');
+          out.delete('x-vf-location'); // كان لرد التحدي لا للصفحة المسلَّمة
           if (rendered.location) {
             try { out.set('x-vf-location', new URL(rendered.location, rendered.url).toString()); } catch { /* malformed location */ }
           }
@@ -335,7 +356,7 @@ async function handleFetch(request: Request, env: Env, cors: Record<string, stri
   }
 }
 
-async function readTextBounded(response: Response, maxBytes: number): Promise<string | null> {
+async function readTextBounded(response: { body: ReadableStream<Uint8Array> | null }, maxBytes: number): Promise<string | null> {
   if (!response.body) return '';
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -432,7 +453,7 @@ async function handleMedia(request: Request, env: Env, cors: Record<string, stri
       }
       const text = await readTextBounded(response, MAX_PLAYLIST_BYTES);
       if (text === null) return json(413, { error: 'playlist_too_large' }, cors);
-      if (rawType === 'text/plain' && !text.trimStart().startsWith('#EXTM3U')) {
+      if (!text.trimStart().startsWith('#EXTM3U')) {
         return json(415, { error: 'not_media', status: response.status }, cors);
       }
       const self = new URL(request.url);
@@ -444,7 +465,8 @@ async function handleMedia(request: Request, env: Env, cors: Record<string, stri
         return next.toString();
       };
       out.set('content-type', 'application/vnd.apple.mpegurl');
-      out.delete('content-length');
+      // الجسم أُعيدت كتابته: وصف الأصل لا ينطبق عليه
+      for (const name of ['content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) out.delete(name);
       out.set('cache-control', 'no-store');
       return new Response(rewritePlaylist(text, finalUrl.toString(), wrap), { status: 200, headers: out });
     }
@@ -475,7 +497,7 @@ async function handleHosts(request: Request, env: Env, cors: Record<string, stri
       const started = Date.now();
       try {
         const { response, finalUrl } = await upstream(target, { method: 'GET', headers: new Headers({ accept: 'text/html' }) }, ALLOW, fetchImpl);
-        const text = (await response.text()).slice(0, 20_000);
+        const text = ((await readTextBounded(response, MAX_CHALLENGE_BYTES)) ?? '').slice(0, 20_000);
         return { host, status: response.status, finalHost: finalUrl.hostname, challenge: challengeOf(response.status, text), ms: Date.now() - started };
       } catch (error) {
         return { host, error: error instanceof FetchFailure ? error.code : 'upstream_error', detail: error instanceof FetchFailure ? error.detail : undefined, ms: Date.now() - started };
