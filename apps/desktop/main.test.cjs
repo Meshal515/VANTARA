@@ -97,3 +97,54 @@ test('نافذة Windows تقلع الواجهة الأصلية مع sandbox و�
   assert.ok(!JSON.stringify(report).includes('token=keep'));
   await fs.rm(reportDir,{recursive:true,force:true});
 });
+
+test('I5-D01: save-text-file يحفظ النسخة القديمة عند فشل مطابقة SHA-256 ويستبدل ذريًا عند النجاح فقط', async t => {
+  t.after(() => { delete require.cache[require.resolve('./main.cjs')]; });
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vantara-passport-atomic-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const targetPath = path.join(dir, 'passport.json');
+  await fs.writeFile(targetPath, '{"old":"valid-passport"}');
+
+  let finish, wc;
+  const loaded = new Promise(resolve => { finish = resolve; });
+  const handlers = new Map();
+  const electron = {
+    app: { setName() {}, requestSingleInstanceLock: () => true, on() {}, whenReady: async () => {}, getPath: () => dir, quit() {}, exit() {} },
+    protocol: { registerSchemesAsPrivileged() {}, handle() {} },
+    ipcMain: { handle(name, fn) { handlers.set(name, fn); } },
+    dialog: { showSaveDialog: async () => ({ canceled: false, filePath: targetPath }) },
+    net: {},
+    Menu: { buildFromTemplate: v => v, setApplicationMenu() {} },
+    BrowserWindow: class {
+      constructor() {
+        const mainFrame = { url: 'vantara://app/index.html' };
+        this.webContents = { mainFrame, setWindowOpenHandler() {}, on() {}, send() {} };
+        wc = this.webContents;
+      }
+      once() {}
+      async loadURL() { finish(); }
+    },
+  };
+  const previous = Module._load;
+  Module._load = function(id, ...args) { return id === 'electron' ? electron : previous.call(this, id, ...args); };
+  delete require.cache[require.resolve('./main.cjs')];
+  try { require('./main.cjs'); } finally { Module._load = previous; }
+  await loaded;
+
+  const save = handlers.get('vantara:save-text-file');
+  const event = { sender: wc, senderFrame: wc.mainFrame };
+  const bad = await save(event, { name: 'passport.json', text: '{"corrupt":true}', sha256: '0'.repeat(64) });
+  assert.equal(bad.status, 'failed');
+  assert.equal(bad.reason, 'verify_mismatch');
+  // النسخة الصالحة السابقة لا يجوز أن تُمحى أو تُستبدل عند فشل التحقق
+  assert.equal(await fs.readFile(targetPath, 'utf8'), '{"old":"valid-passport"}');
+  assert.deepEqual(await fs.readdir(dir), ['passport.json']);
+
+  const validText = '{"new":"verified-passport"}';
+  const validSha = require('node:crypto').createHash('sha256').update(validText).digest('hex');
+  const good = await save(event, { name: 'passport.json', text: validText, sha256: validSha });
+  assert.equal(good.status, 'saved');
+  assert.equal(good.sha256, validSha);
+  assert.equal(await fs.readFile(targetPath, 'utf8'), validText);
+  assert.deepEqual(await fs.readdir(dir), ['passport.json']);
+});

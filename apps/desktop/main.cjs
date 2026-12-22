@@ -230,11 +230,28 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     const safeName = String(name ?? 'vantara.json').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'vantara.json';
     const picked = await dialog.showSaveDialog(window, { defaultPath: path.join(app.getPath('documents'), safeName), filters: [{ name: 'VANTARA Passport', extensions: ['json'] }] });
     if (picked.canceled || !picked.filePath) return { status: 'cancelled' };
-    await fs.writeFile(picked.filePath, body);
-    const back = await fs.readFile(picked.filePath);
-    const digest = require('node:crypto').createHash('sha256').update(back).digest('hex');
-    if (back.length !== body.length || (sha256 && digest !== sha256)) return { status: 'failed', reason: 'verify_mismatch' };
-    return { status: 'saved', location: picked.filePath, bytes: back.length, sha256: digest };
+    const crypto = require('node:crypto');
+    const tmpPath = path.join(path.dirname(picked.filePath), `.${path.basename(picked.filePath)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+    try {
+      const fh = await fs.open(tmpPath, 'w');
+      try {
+        await fh.writeFile(body);
+        await fh.sync();
+      } finally {
+        await fh.close();
+      }
+      const back = await fs.readFile(tmpPath);
+      const digest = crypto.createHash('sha256').update(back).digest('hex');
+      if (back.length !== body.length || (sha256 && digest !== sha256)) {
+        await fs.rm(tmpPath, { force: true }).catch(() => {});
+        return { status: 'failed', reason: 'verify_mismatch' };
+      }
+      await fs.rename(tmpPath, picked.filePath);
+      return { status: 'saved', location: picked.filePath, bytes: back.length, sha256: digest };
+    } catch (error) {
+      await fs.rm(tmpPath, { force: true }).catch(() => {});
+      throw error;
+    }
   });
   // آخر التحديثات المحلي: SQLite في مجلد بيانات المستخدم (يبقى بعد التحديث)، قاعدة لكل حساب. يُفتح عند أول طلب.
   let latestStore = null;
