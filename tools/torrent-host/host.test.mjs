@@ -488,6 +488,78 @@ test('libtorrent host: early bytes arrive before their piece verifies, exact; a 
   assert.equal((await request(base, `/torrents/${id}/stats/v1`)).body.vantara.early_bytes, last.early_bytes, 'a new reader after the failure gets verified bytes only');
 });
 
+/** محرك جديد على نفس state-dir، كإغلاق التطبيق وفتحه: ملفات الجلسة تُحذف، والذاكرة تبقى. */
+async function restart(t, { engine, dir, cache }) {
+  const gone = new Promise(resolve => engine.once('exit', resolve));
+  engine.kill();
+  await gone;
+  await rm(cache, { recursive: true, force: true });
+  const apiPort = await port(); let listenPort = await peerPort(); while (listenPort === apiPort) listenPort = await peerPort();
+  const next = spawn(binary, [`--api-port=${apiPort}`, `--listen-port=${listenPort}`, `--dir=${cache}`, `--state-dir=${join(dir, 'state')}`, '--allow-private-peers', `--parent-pid=${process.pid}`],
+    { env: { ...process.env, RQBIT_HTTP_BASIC_AUTH_USERPASS: auth }, stdio: ['ignore', 'ignore', 'inherit'] });
+  t.after(() => next.kill());
+  const base = `http://127.0.0.1:${apiPort}`;
+  await waitReady(base, next);
+  return { base, engine: next };
+}
+const withoutPeer = magnet => magnet.replace(/&x\.pe=[^&]*/i, '');
+
+test('libtorrent host memory: after an app restart the same torrent opens from disk and reaches its peers without the magnet naming any', { skip, timeout: 120000 }, async t => {
+  // كان كل فتح بعد إعادة التشغيل يجمع بيانات الملف من السرب من الصفر. المغناطيس الثاني بلا مشارك، وDHT والمتتبعات
+  // غير متاحة في وضع الاختبار: لا بيانات ولا بايت يصل إلا من الذاكرة
+  const first = await fixture(t);
+  const added = await request(first.base, '/torrents?only_files=0', { method: 'POST', body: first.magnet, timeout: 30000 });
+  assert.notEqual(added.body.vantara?.remembered, true, "a first open is cold");
+  const head = await request(first.base, `/torrents/${added.body.id}/stream/0`, { headers: { Range: 'bytes=0-65535' }, raw: true, timeout: 30000 });
+  assert.ok(head.body.equals(first.data.subarray(0, 65536)));
+  assert.equal((await request(first.base, `/torrents/${added.body.id}/delete`, { method: 'POST', body: '' })).status, 200);
+  await sleep(1000);
+  const second = await restart(t, first);
+  const t0 = performance.now();
+  const again = await request(second.base, '/torrents?only_files=0', { method: 'POST', body: withoutPeer(first.magnet), timeout: 8000 });
+  const metadataMs = performance.now() - t0;
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.equal(again.body.vantara.remembered, true);
+  assert.deepEqual(again.body.details.files, added.body.details.files);
+  const at = Math.floor(first.data.length * 0.6);
+  const bytes = await request(second.base, `/torrents/${again.body.id}/stream/0`, { headers: { Range: `bytes=${at}-${at + 65535}` }, raw: true, timeout: 30000 });
+  assert.ok(bytes.body.equals(first.data.subarray(at, at + 65536)), 'exact bytes from a remembered peer');
+  t.diagnostic(`metadata after restart: ${Math.round(metadataMs)}ms, first bytes: ${Math.round(performance.now() - t0)}ms`);
+});
+
+test('libtorrent host memory: delete then immediate re-add never serves pieces whose files are being removed', { skip, timeout: 120000 }, async t => {
+  // الإضافة من الذاكرة فورية، فلا يجوز أن تسبق حذف ملفات الجلسة السابقة على القرص
+  const { base, magnet, data } = await fixture(t);
+  for (let round = 0; round < 6; round++) {
+    const added = await request(base, '/torrents?only_files=0', { method: 'POST', body: magnet, timeout: 30000 });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    const full = await request(base, `/torrents/${added.body.id}/stream/0`, { raw: true, timeout: 30000 });
+    assert.ok(full.body.equals(data), `round ${round}: exact bytes`);
+    assert.equal((await request(base, `/torrents/${added.body.id}/delete`, { method: 'POST', body: '' })).status, 200);
+  }
+});
+
+test('libtorrent host memory: a damaged memory file is ignored, not trusted', { skip, timeout: 120000 }, async t => {
+  const first = await fixture(t);
+  const added = await request(first.base, '/torrents?only_files=0', { method: 'POST', body: first.magnet, timeout: 30000 });
+  assert.equal(added.status, 200);
+  await sleep(1000);
+  const { readdir } = await import('node:fs/promises');
+  const folder = join(first.dir, 'state', 'torrents'), files = await readdir(folder);
+  assert.equal(files.length, 1, files.join());
+  const saved = await readFile(join(folder, files[0]));
+  // بايت واحد داخل بصمات القطع: البيانات تُقرأ لكنها لم تعد هذا التورنت
+  const pieces = saved.indexOf('6:pieces'); assert.ok(pieces > 0);
+  saved[pieces + 40] ^= 0xff;
+  const second = await restart(t, first);
+  await writeFile(join(folder, files[0]), saved);
+  const again = await request(second.base, '/torrents?only_files=0', { method: 'POST', body: first.magnet, timeout: 30000 });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.equal(again.body.vantara.remembered, false);
+  const head = await request(second.base, `/torrents/${again.body.id}/stream/0`, { headers: { Range: 'bytes=0-65535' }, raw: true, timeout: 30000 });
+  assert.ok(head.body.equals(first.data.subarray(0, 65536)));
+});
+
 test('libtorrent host exits when its parent process disappears (no orphaned engine)', { skip, timeout: 30000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'vantara-torrent-parent-'));
   const apiPort = await port(), listenPort = await port();
