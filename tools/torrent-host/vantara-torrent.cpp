@@ -264,6 +264,7 @@ struct Torrent {
     std::map<std::string, int64_t> marks;
     int trackerAnnounces = 0, trackerReplies = 0, trackerPeers = 0, trackerErrors = 0, dhtReplies = 0, dhtPeers = 0;
     int adds = 0;
+    bool remembered = false;     // بياناته من القرص (memory_) لا من السرب
     // كل انتظار لقطعة/كتلة فوق 50ms مقسومًا على أسبابه بحالة libtorrent الفعلية (عيّنة كل 200ms)، آخر 48
     // المدد بالميكروثانية: المقاطع تقسم الفترة كلها فمجموعها = المدة بالضبط (التقريب لكل مقطع كان يفرّق بينهما)
     struct WaitRecord { uint64_t request = 0; int piece = -1; int block = -1; bool early = false; int64_t startMs = 0, totalUs = 0; std::map<std::string, int64_t> byReasonUs; };
@@ -497,10 +498,12 @@ public:
             // قبل وصول البيانات لا نعرف الملفات: لا شيء يُنزَّل حتى نختار الملف (لا هدر بيانات)
             p.file_priorities.assign(std::max(onlyFile + 1, 65536), lt::dont_download);
             if (onlyFile >= 0) p.file_priorities[size_t(onlyFile)] = lt::default_priority;
+            awaitDeleted(hash);
+            bool const remembered = recall(hash, p);
             lt::torrent_handle h = ses_->add_torrent(std::move(p), ec);
             if (ec) return {500, "{\"error\":\"" + jsonEscape(ec.message()) + "\"}"};
             t = std::make_shared<Torrent>();
-            t->h = h; t->infoHash = hash;
+            t->h = h; t->infoHash = hash; t->remembered = remembered;
             std::lock_guard<std::mutex> lock(m_);
             t->id = nextId_++;
             byHash_[hash] = t; byId_[t->id] = t;
@@ -512,6 +515,7 @@ public:
         if (!waitMetadata(t, timeoutMs)) return {504, R"({"error":"metadata timeout"})"};
         auto ti = t->h.torrent_file();
         if (!ti) return {504, R"({"error":"metadata timeout"})"};
+        remember(*t);
         if (onlyFile >= ti->num_files()) return {400, R"({"error":"only_files out of range"})"};
         if (listOnly && !t->managed) keepInterested(*t, *ti);
         if (!listOnly && onlyFile >= 0) {
@@ -523,7 +527,7 @@ public:
         {
             // DeepTrace: كيف وصلت Metadata (أو أنها كانت موجودة: adds > 1 = تورنت مُعاد)، بلا عناوين ولا بصمة
             std::lock_guard<std::mutex> lock(m_);
-            if (!body.empty() && body.back() == '}') { body.pop_back(); body += ",\"vantara\":{\"timeline\":" + timelineJsonLocked(*t) + "}}"; }
+            if (!body.empty() && body.back() == '}') { body.pop_back(); body += ",\"vantara\":{\"remembered\":" + std::string(t->remembered ? "true" : "false") + ",\"timeline\":" + timelineJsonLocked(*t) + "}}"; }
         }
         return {200, body};
     }
@@ -676,9 +680,11 @@ public:
             if (was) { t->h.force_reannounce(); t->h.force_dht_announce(); }
         }
         else if (what == "delete" || what == "forget") {
+            remember(*t);  // قبل الإزالة: المشاركون الذين نزّل منهم فعلًا يخدمون الفتح القادم
             {
                 std::lock_guard<std::mutex> lock(m_);
                 byId_.erase(id); byHash_.erase(t->infoHash);
+                if (what == "delete") deleting_.insert(t->infoHash);
             }
             ses_->remove_torrent(t->h, what == "delete" ? lt::session::delete_files : lt::remove_flags_t{});
             cv_.notify_all();
@@ -1332,6 +1338,93 @@ private:
         } catch (...) {}
     }
 
+    // ── ذاكرة التورنت ──
+    // بيانات الملف (metadata) والمشاركون الصالحون لكل تورنت فُتح، في state-dir. بلاها كان كل فتح بعد إعادة تشغيل
+    // التطبيق، أو بعد دقيقة من الإغلاق (warmTorrentMs)، يجمع البيانات من السرب من الصفر قبل أول طلب قطعة؛ والـAPK
+    // يحفظها (metadata.torrent). لا تُحفظ حالة القطع أبدًا: ملفات الجلسة تُحذف، فوجودها يُفحص من القرص كما كان.
+    static constexpr std::size_t MAX_MEMORY_FILE = 8 * 1024 * 1024;
+    static constexpr std::size_t MAX_MEMORIES = 300;
+    static constexpr std::size_t MAX_MEMORY_PEERS = 100;
+
+    fs::path memoryDir() const { return fs::u8path(stateDir_) / "torrents"; }
+
+    /** يطلب من libtorrent حالة التورنت؛ تصل في save_resume_data_alert ويكتبها [writeMemory] (خيط التنبيهات). */
+    void remember(Torrent& t) {
+        if (stateDir_.empty()) return;
+        try { t.h.save_resume_data(lt::torrent_handle::save_info_dict); } catch (...) {}
+    }
+
+    void writeMemory(lt::add_torrent_params saved) {
+        if (stateDir_.empty() || !saved.ti) return;
+        try {
+            std::ostringstream name; name << saved.info_hashes.v1;
+            fs::create_directories(memoryDir());
+            auto const target = memoryDir() / (name.str() + ".resume");
+            // لا مشاركون الآن (أُوقف أو أُغلق للتو): قائمة سابقة أنفع من فراغ
+            if (saved.peers.empty()) { if (fs::exists(target)) return; }
+            lt::add_torrent_params keep;
+            keep.ti = saved.ti;
+            keep.info_hashes = saved.info_hashes;
+            keep.peers.assign(saved.peers.begin(), saved.peers.begin() + std::ptrdiff_t(std::min(saved.peers.size(), MAX_MEMORY_PEERS)));
+            auto const buf = lt::write_resume_data_buf(keep);
+            if (buf.size() > MAX_MEMORY_FILE) return;
+            auto tmp = target; tmp += ".tmp";
+            {
+                std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+                out.write(buf.data(), std::streamsize(buf.size()));
+                out.flush();
+                if (!out) { out.close(); fs::remove(tmp); return; }
+            }
+            fs::rename(tmp, target);
+            std::vector<std::pair<fs::file_time_type, fs::path>> all;
+            for (auto const& e : fs::directory_iterator(memoryDir())) if (e.path().extension() == ".resume") all.emplace_back(e.last_write_time(), e.path());
+            if (all.size() <= MAX_MEMORIES) return;
+            std::sort(all.begin(), all.end());
+            for (std::size_t i = 0; i < all.size() - MAX_MEMORIES; ++i) fs::remove(all[i].second);
+        } catch (...) {}
+    }
+
+    /** يملأ [p] من الذاكرة. libtorrent يطابق بصمة البيانات المحفوظة عند القراءة، ونطابقها بالمطلوب؛ أي خلل = كأنها غير موجودة. */
+    bool recall(std::string const& hash, lt::add_torrent_params& p) {
+        if (stateDir_.empty()) return false;
+        try {
+            auto const path = memoryDir() / (hash + ".resume");
+            std::error_code missing;
+            auto const size = fs::file_size(path, missing);
+            if (missing || size == 0 || size > MAX_MEMORY_FILE) return false;
+            std::ifstream in(path, std::ios::binary);
+            std::vector<char> buf((std::istreambuf_iterator<char>(in)), {});
+            lt::error_code ec;
+            lt::add_torrent_params saved = lt::read_resume_data(buf, ec);
+            if (ec || !saved.ti || saved.ti->info_hashes().v1 != p.info_hashes.v1) return false;
+            p.file_priorities.resize(std::size_t(saved.ti->num_files()), lt::dont_download);
+            p.ti = saved.ti;
+            p.peers.insert(p.peers.end(), saved.peers.begin(), saved.peers.end());
+            return true;
+        } catch (...) { return false; }
+    }
+
+    /**
+     * حذف سابق للتورنت نفسه لم يكتمل على القرص: إضافته الآن بملفات تُحذف تحته تعطي قطعًا «موجودة» بلا ملف. كان جمع
+     * البيانات من السرب يخفي هذا بطوله؛ من الذاكرة الإضافة فورية.
+     */
+    void awaitDeleted(std::string const& hash) {
+        std::unique_lock<std::mutex> lock(m_);
+        cv_.wait_for(lock, 5s, [&] { return stopping_ || !deleting_.count(hash); });
+        deleting_.erase(hash);
+    }
+    void deleted(lt::sha1_hash const& v1) {
+        std::ostringstream h; h << v1;
+        std::lock_guard<std::mutex> lock(m_);
+        deleting_.erase(h.str());
+    }
+
+    void rememberAll() {
+        std::vector<std::shared_ptr<Torrent>> all;
+        { std::lock_guard<std::mutex> lock(m_); for (auto const& [id, t] : byId_) if (!t->paused) all.push_back(t); }
+        for (auto const& t : all) if (t->h.torrent_file()) remember(*t);
+    }
+
     void alertLoop() {
         auto lastHotswap = clk::now(), lastSave = clk::now();
         while (!stopping_) {
@@ -1348,6 +1441,9 @@ private:
                 else if (auto* te = lt::alert_cast<lt::tracker_error_alert>(a)) { markHandle(te->handle, "tracker-error", [&](Torrent& t) { ++t.trackerErrors; }); continue; }
                 else if (auto* f = lt::alert_cast<lt::piece_finished_alert>(a)) { markHandle(f->handle, "first-piece"); pieceSettled(f->handle, int(static_cast<std::int32_t>(f->piece_index)), false); notify = true; continue; }
                 else if (auto* h = lt::alert_cast<lt::hash_failed_alert>(a)) { pieceSettled(h->handle, int(static_cast<std::int32_t>(h->piece_index)), true); notify = true; continue; }
+                else if (auto* sr = lt::alert_cast<lt::save_resume_data_alert>(a)) { writeMemory(sr->params); continue; }
+                else if (auto* td = lt::alert_cast<lt::torrent_deleted_alert>(a)) { deleted(td->info_hashes.v1); notify = true; }
+                else if (auto* tf = lt::alert_cast<lt::torrent_delete_failed_alert>(a)) { deleted(tf->info_hashes.v1); notify = true; }
                 else if (auto* mr = lt::alert_cast<lt::metadata_received_alert>(a)) { markHandle(mr->handle, "metadata"); notify = true; }
                 else if (lt::alert_cast<lt::piece_finished_alert>(a) || lt::alert_cast<lt::torrent_removed_alert>(a) || lt::alert_cast<lt::hash_failed_alert>(a)) notify = true;
                 else if (auto* e = lt::alert_cast<lt::torrent_error_alert>(a)) { std::cerr << "torrent error: " << e->message() << '\n'; notify = true; }
@@ -1356,7 +1452,7 @@ private:
             }
             if (notify) cv_.notify_all();
             if (clk::now() - lastHotswap >= 1s) { hotswap(); lastHotswap = clk::now(); }
-            if (clk::now() - lastSave >= 60s) { saveDht(); lastSave = clk::now(); }
+            if (clk::now() - lastSave >= 60s) { saveDht(); rememberAll(); lastSave = clk::now(); }
         }
     }
 
@@ -1368,6 +1464,7 @@ private:
     std::condition_variable cv_;
     std::map<int, std::shared_ptr<Torrent>> byId_;
     std::unordered_map<std::string, std::shared_ptr<Torrent>> byHash_;
+    std::set<std::string> deleting_;  // حُذفت وملفاتها لم تُزل من القرص بعد
     std::map<asio::ip::address, clk::time_point> banned_;
     int nextId_ = 0;
     std::atomic<uint64_t> readerSeq_{0};
