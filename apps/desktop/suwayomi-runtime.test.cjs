@@ -199,3 +199,87 @@ test('Cloudflare: with the local bridge the engine uses it as FlareSolverr; with
   const off = launchArgs({ dataDir: 'D', port: 1, password: 'p' });
   assert.ok(!off.some((a) => a.includes('flareSolverr')));
 });
+
+test('I5-S05: close() أثناء start() الجاري يوقف المحرك ولا يترك عملية Java يتيمة بعد الإغلاق', async () => {
+  const root = tmp();
+  let javaChild = null;
+  let healthCalls = 0;
+  let releaseHealth;
+  const healthWait = new Promise((r) => { releaseHealth = r; });
+  const spawn = (file, args) => {
+    if (String(file).endsWith('tar.exe')) {
+      return fakeChild((child) => {
+        const dir = path.join(args[args.indexOf('-C') + 1], pinned.folder);
+        fs.mkdirSync(path.join(dir, 'jre', 'bin'), { recursive: true });
+        fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'jre', 'bin', 'java.exe'), 'java');
+        fs.writeFileSync(path.join(dir, 'bin', 'Suwayomi-Server.jar'), 'jar');
+        child.emit('exit', 0);
+      });
+    }
+    javaChild = fakeChild(() => {});
+    return javaChild;
+  };
+  const fetch = async (url) => {
+    if (String(url) === pinned.url) return new Response(zipBytes, { headers: { 'content-length': String(zipBytes.length) } });
+    if (String(url).endsWith('/api/v1/settings/about')) {
+      healthCalls += 1;
+      if (healthCalls === 1) await healthWait;
+      return new Response('{}', { status: 200 });
+    }
+    return new Response('ok');
+  };
+  const runtime = createSuwayomiRuntime({ root, platform: 'win32', fetch, spawn, tar: 'C:\\Windows\\System32\\tar.exe', pinned, healthIntervalMs: 5, startTimeoutMs: 2000, idleStopMs: 0 });
+  const startPromise = runtime.start().catch((e) => e);
+  while (!javaChild) await new Promise((r) => setTimeout(r, 10));
+  const closePromise = runtime.close();
+  releaseHealth();
+  await Promise.all([startPromise, closePromise]);
+  assert.equal(runtime.state().running, false, 'يجب ألا يبقى المحرك يعمل بعد close()');
+  assert.equal(javaChild.killed, true, 'يجب قتل عملية Java التي كانت تقلع عند استدعاء close()');
+});
+
+test('I5-S08: convert() يرفض التحويل عند رمز خروج غير صفري حتى لو طبع التقرير ok:true', async () => {
+  const root = tmp();
+  const spawn = (file, args) => {
+    if (String(file).endsWith('tar.exe')) return fakeChild((child) => {
+      const dir = path.join(args[args.indexOf('-C') + 1], pinned.folder);
+      fs.mkdirSync(path.join(dir, 'jre', 'bin'), { recursive: true }); fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'jre', 'bin', 'java.exe'), 'java'); fs.writeFileSync(path.join(dir, 'bin', 'Suwayomi-Server.jar'), 'jar');
+      child.emit('exit', 0);
+    });
+    return fakeChild((child) => {
+      fs.writeFileSync(args.at(-1), 'partial-jar');
+      child.stdout.emit('data', '{"ok":true,"classes":1}\n');
+      child.emit('exit', 137);
+    });
+  };
+  const runtime = createSuwayomiRuntime({ root, platform: 'win32', fetch: async () => new Response(zipBytes), spawn, tar: 'C:\\Windows\\System32\\tar.exe', pinned });
+  await assert.rejects(runtime.convert(Buffer.from('signed-apk')), (e) => e.code === 'ENGINE_CONVERT');
+});
+
+test('I5-S02: download() يرفض خطأ ENOSPC على WriteStream أثناء backpressure دون تعليق', async () => {
+  const root = tmp();
+  const realCreateWriteStream = fs.createWriteStream;
+  const { EventEmitter } = require('node:events');
+  fs.createWriteStream = () => {
+    const fake = new EventEmitter();
+    fake.write = () => {
+      setImmediate(() => fake.emit('error', Object.assign(new Error('no space'), { code: 'ENOSPC' })));
+      return false; // backpressure!
+    };
+    fake.end = (cb) => cb?.();
+    fake.destroy = () => {};
+    return fake;
+  };
+  try {
+    const runtime = createSuwayomiRuntime({
+      root, platform: 'win32',
+      fetch: async () => new Response(zipBytes, { headers: { 'content-length': String(zipBytes.length) } }),
+      tar: 'C:\\Windows\\System32\\tar.exe', pinned,
+    });
+    await assert.rejects(runtime.install(), (e) => e.code === 'ENOSPC');
+  } finally {
+    fs.createWriteStream = realCreateWriteStream;
+  }
+});

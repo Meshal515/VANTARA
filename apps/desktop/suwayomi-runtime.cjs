@@ -72,7 +72,7 @@ function createSuwayomiRuntime({
   const engineDir = path.join(root, 'engine', pinned.version);
   const dataDir = path.join(root, 'data');
   const marker = path.join(engineDir, 'vantara-installed.json');
-  let installing = null, starting = null, live = null, lastUse = 0, idleTimer = null, downloading = null, output = '';
+  let installing = null, starting = null, live = null, lastUse = 0, idleTimer = null, downloading = null, output = '', closed = false;
 
   const supported = () => platform === 'win32';
   const installed = () => fs.existsSync(marker) && fs.existsSync(path.join(engineDir, 'jre', 'bin', 'java.exe')) && fs.existsSync(path.join(engineDir, 'bin', 'Suwayomi-Server.jar'));
@@ -84,17 +84,44 @@ function createSuwayomiRuntime({
     if (total && total > pinned.maxBytes) throw arabic('حجم محرك الإضافات أكبر من المتوقع؛ أُلغي التنزيل', 'ENGINE_SIZE');
     const hash = crypto.createHash('sha256');
     const out = fs.createWriteStream(file);
+    let streamError = null;
+    out.on('error', (err) => { streamError = err; });
+    const waitDrain = () => new Promise((resolve, reject) => {
+      if (streamError) return reject(streamError);
+      const cleanup = () => {
+        out.off('drain', onDrain);
+        out.off('error', onErr);
+        out.off('close', onClose);
+      };
+      const onDrain = () => { cleanup(); resolve(); };
+      const onErr = (err) => { cleanup(); reject(err); };
+      const onClose = () => { cleanup(); reject(streamError || arabic('انقطع حفظ ملف المحرك قبل اكتماله', 'ENGINE_DOWNLOAD')); };
+      out.once('drain', onDrain);
+      out.once('error', onErr);
+      out.once('close', onClose);
+    });
     let received = 0, said = 0;
     try {
       for await (const chunk of response.body) {
+        if (streamError) throw streamError;
         received += chunk.length;
         if (received > pinned.maxBytes) throw arabic('حجم محرك الإضافات أكبر من المتوقع؛ أُلغي التنزيل', 'ENGINE_SIZE');
         hash.update(chunk);
-        if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+        if (!out.write(chunk)) await waitDrain();
+        if (streamError) throw streamError;
         downloading = { received, total };
         if (received - said > 2 * 1024 * 1024 || received === total) { said = received; onProgress({ stage: 'download', received, total }); }
       }
-      await new Promise((resolve, reject) => out.end((error) => (error ? reject(error) : resolve())));
+      if (streamError) throw streamError;
+      await new Promise((resolve, reject) => {
+        const onErr = (err) => reject(err);
+        out.once('error', onErr);
+        out.end((error) => {
+          out.off('error', onErr);
+          if (error || streamError) reject(error || streamError);
+          else resolve();
+        });
+      });
     } catch (error) {
       out.destroy();
       if (error?.code === 'ENOSPC') throw arabic('لا مساحة كافية على القرص لمحرك الإضافات (يحتاج قرابة 700MB)', 'ENOSPC');
@@ -166,41 +193,53 @@ function createSuwayomiRuntime({
 
   /** يشغّل المحرك (ويثبّته أولًا إن لزم) ويعيد `{ base, auth }`. نداء واحد في كل مرة. */
   function start({ quiet = false } = {}) {
+    if (closed) return Promise.reject(arabic('أُغلق محرك الإضافات', 'ENGINE_CLOSED'));
     lastUse = now();
     if (live && live.child.exitCode == null && !live.child.killed) return Promise.resolve(live.endpoint);
     starting ??= (async () => {
       await install();
+      if (closed) throw arabic('أُغلق محرك الإضافات', 'ENGINE_CLOSED');
       // تسخين الخلفية لا يُظهر شيئًا؛ طلب ينتظره المستخدم يقول ما يحدث بدل انتظار صامت
       if (!quiet) onProgress({ stage: 'starting' });
       await fsp.mkdir(dataDir, { recursive: true });
       const port = await freePort();
+      if (closed) throw arabic('أُغلق محرك الإضافات', 'ENGINE_CLOSED');
       const password = `v${crypto.randomBytes(24).toString('hex')}`;
       // الجسر اختياري: فشله لا يمنع المحرك (المصادر بلا Cloudflare تعمل كما هي)
       const cloudflareUrl = cloudflare ? await Promise.resolve(cloudflare()).catch(() => null) : null;
+      if (closed) throw arabic('أُغلق محرك الإضافات', 'ENGINE_CLOSED');
       const logFile = path.join(root, 'engine.log');
       const prior = await fsp.stat(logFile).catch(() => null);
       if (prior && prior.size > LOG_LIMIT) await fsp.rm(logFile, { force: true }).catch(() => {});
       const log = fs.createWriteStream(logFile, { flags: 'a' });
+      let logClosed = false;
+      const closeLog = () => { if (!logClosed) { logClosed = true; log.end(); } };
       const child = spawn(path.join(engineDir, 'jre', 'bin', 'java.exe'), launchArgs({ dataDir, port, password, cloudflareUrl }), { cwd: engineDir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       let tail = '';
-      const keep = (d) => { tail = (tail + d).slice(-4000); output = (output + String(d).replaceAll(password, '***')).slice(-16000); log.write(String(d).replaceAll(password, '***')); };
+      const keep = (d) => { tail = (tail + d).slice(-4000); output = (output + String(d).replaceAll(password, '***')).slice(-16000); if (!logClosed) log.write(String(d).replaceAll(password, '***')); };
       child.stdout?.on('data', keep); child.stderr?.on('data', keep);
       let exited = null;
-      const exit = new Promise((resolve) => child.once('exit', (code) => { exited = code ?? -1; log.end(); resolve(); }));
-      child.once('error', (error) => { exited = -1; tail += String(error?.message ?? error); });
+      const exit = new Promise((resolve) => {
+        child.once('exit', (code) => { exited = code ?? -1; closeLog(); resolve(); });
+        child.once('error', (error) => { exited = -1; tail += String(error?.message ?? error); closeLog(); resolve(); });
+      });
       const endpoint = { base: `http://127.0.0.1:${port}`, auth: authHeader(password) };
       const deadline = now() + startTimeoutMs;
-      while (exited == null && now() < deadline) {
+      while (!closed && exited == null && now() < deadline) {
         if (await healthy(endpoint)) {
+          if (closed) break;
           live = { child, endpoint, exit };
           exit.then(() => { if (live?.child === child) live = null; });
           scheduleIdle();
           onProgress({ stage: 'running' });
           return endpoint;
         }
+        if (closed) break;
         await new Promise((r) => setTimeout(r, healthIntervalMs));
       }
       try { child.kill(); } catch { /* */ }
+      closeLog();
+      if (closed) throw arabic('أُغلق محرك الإضافات', 'ENGINE_CLOSED');
       const why = exited != null ? `توقف المحرك عند الإقلاع (${exited})` : 'المحرك لم يجهز في الوقت';
       throw arabic(`${why}. ${tail.replaceAll(password, '***').split('\n').filter(Boolean).slice(-3).join(' ').slice(0, 300)}`.trim(), 'ENGINE_START');
     })().finally(() => { starting = null; });
@@ -293,7 +332,13 @@ function createSuwayomiRuntime({
         const timer = setTimeout(() => { try { child.kill(); } catch { /* */ } reject(arabic('تحويل الإضافة تجاوز الوقت', 'ENGINE_CONVERT')); }, convertTimeoutMs);
         timer.unref?.();
         child.once('error', (error) => { clearTimeout(timer); reject(arabic(`تعذّر تشغيل أداة التحويل: ${error?.message ?? error}`, 'ENGINE_CONVERT')); });
-        child.once('exit', () => { clearTimeout(timer); resolve(out); });
+        child.once('exit', (code, signal) => {
+          clearTimeout(timer);
+          if (code !== 0 || signal) {
+            return reject(arabic(`تعذّر تحويل الإضافة (رمز الخروج ${code ?? signal})`, 'ENGINE_CONVERT'));
+          }
+          resolve(out);
+        });
       });
       const line = String(said).split(/\r?\n/).filter((l) => l.startsWith('{')).pop();
       let report = null;
@@ -312,7 +357,13 @@ function createSuwayomiRuntime({
     /** آخر ما كتبه المحرك (لتشخيص رفض إضافة؛ السر محجوب فيه). */
     recentOutput: () => output,
     state: () => ({ supported: supported(), installed: installed(), running: Boolean(live), starting: Boolean(starting), downloading, version: pinned.version }),
-    close: async () => { if (idleTimer) clearInterval(idleTimer); idleTimer = null; await stop(); },
+    close: async () => {
+      closed = true;
+      if (idleTimer) clearInterval(idleTimer);
+      idleTimer = null;
+      if (starting) await starting.catch(() => {});
+      await stop();
+    },
   };
 }
 
