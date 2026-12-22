@@ -148,3 +148,91 @@ test('I5-D01: save-text-file يحفظ النسخة القديمة عند فشل 
   assert.equal(await fs.readFile(targetPath, 'utf8'), validText);
   assert.deepEqual(await fs.readdir(dir), ['passport.json']);
 });
+
+test('I5-D02 & I5-D03: download-update يسلسل التنزيلات المتزامنة، وapply-update يعالج خطأ spawn دون إنهاء التطبيق أو نجاح زائف', async t => {
+  t.after(() => { delete require.cache[require.resolve('./main.cjs')]; });
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vantara-update-guard-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.mkdir(path.join(dir, 'updates'), { recursive: true });
+  const { EventEmitter } = require('node:events');
+
+  let finish, wc, downloadCalls = 0, resolveDownload, quitCalls = 0;
+  const loaded = new Promise(resolve => { finish = resolve; });
+  const handlers = new Map();
+  const realUpdater = require('./updater.cjs');
+  const fakeUpdater = {
+    ...realUpdater,
+    downloadUpdate: async ({ update }) => {
+      downloadCalls += 1;
+      return new Promise(resolve => {
+        resolveDownload = () => resolve(path.join(dir, 'updates', `VANTARA-${update.version}-Setup.exe`));
+      });
+    },
+  };
+  const realCp = require('node:child_process');
+  const fakeCp = {
+    ...realCp,
+    spawn: () => {
+      const child = new EventEmitter();
+      child.unref = () => {};
+      setImmediate(() => child.emit('error', Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })));
+      return child;
+    },
+  };
+  const electron = {
+    app: { isPackaged: false, setName() {}, setAppUserModelId() {}, requestSingleInstanceLock: () => true, on() {}, whenReady: async () => {}, getPath: name => name === 'exe' ? path.join(dir, 'VANTARA.exe') : dir, quit() { quitCalls += 1; }, exit() {} },
+    protocol: { registerSchemesAsPrivileged() {}, handle() {} },
+    ipcMain: { handle(name, fn) { handlers.set(name, fn); } },
+    net: {},
+    Menu: { buildFromTemplate: v => v, setApplicationMenu() {} },
+    BrowserWindow: class {
+      constructor() {
+        const mainFrame = { url: 'vantara://app/index.html' };
+        this.webContents = { mainFrame, setWindowOpenHandler() {}, on() {}, send() {} };
+        wc = this.webContents;
+      }
+      once() {}
+      async loadURL() { finish(); }
+    },
+  };
+  const previous = Module._load;
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  Module._load = function(id, ...args) {
+    if (id === 'electron') return electron;
+    if (id === './updater.cjs') return fakeUpdater;
+    if (id === 'node:child_process') return fakeCp;
+    return previous.call(this, id, ...args);
+  };
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  delete require.cache[require.resolve('./main.cjs')];
+  try { require('./main.cjs'); } finally { Module._load = previous; Object.defineProperty(process, 'platform', platform); }
+  await loaded;
+
+  const event = { sender: wc, senderFrame: wc.mainFrame };
+  const dl = handlers.get('vantara:download-update');
+  const apply = handlers.get('vantara:apply-update');
+
+  // تنزيلان متزامنان لنفس الإصدار يجب ألا يشغّلا downloadUpdate مرتين
+  const platform2 = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  const prevLoad2 = Module._load;
+  Module._load = function(id, ...args) { return id === 'node:child_process' ? fakeCp : prevLoad2.call(this, id, ...args); };
+  try {
+    const p1 = dl(event, { version: '9.9.9', sha256: 'a'.repeat(64), size: 10, url: 'https://github.com/Meshal515/VANTARA/releases/download/stable-9/VANTARA-9.9.9-Windows-x64-Setup.exe' });
+    const p2 = dl(event, { version: '9.9.9', sha256: 'a'.repeat(64), size: 10, url: 'https://github.com/Meshal515/VANTARA/releases/download/stable-9/VANTARA-9.9.9-Windows-x64-Setup.exe' });
+    await new Promise(r => setImmediate(r));
+    assert.equal(downloadCalls, 1, 'يجب تسلسل تنزيلات التحديث المتزامنة');
+    resolveDownload();
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.equal(r1.ready, true);
+    assert.equal(r2.ready, true);
+
+    // فشل spawn يجب ألا يُسقط العملية بحدث error غير مُعالَج وألا يغلق التطبيق أو يعلن النجاح
+    await assert.rejects(() => Promise.resolve(apply(event)));
+    await new Promise(r => setTimeout(r, 80));
+    assert.equal(quitCalls, 0, 'لا يجوز إغلاق التطبيق عند فشل تشغيل المثبّت');
+  } finally {
+    Module._load = prevLoad2;
+    Object.defineProperty(process, 'platform', platform2);
+  }
+});

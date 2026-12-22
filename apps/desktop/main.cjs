@@ -39,21 +39,56 @@ let playbackSession=null;
 let quitting = false;
 // تحديث نُزّل وتحقق: يُثبَّت بإعادة التشغيل الآن، أو بصمت عند الإغلاق إن أُجّل
 let pendingUpdate = null;
+let updateDownload = null;
 const appVersion = require('./package.json').version;
 const updatesDir = () => path.join(app.getPath('userData'), 'updates');
 const attemptFile = () => path.join(updatesDir(), 'attempt.json');
 function readAttempt() {
   try { return JSON.parse(require('node:fs').readFileSync(attemptFile(), 'utf8')); } catch { return null; }
 }
-function scheduleUpdateInstall(relaunch) {
-  if (!pendingUpdate || pendingUpdate.scheduled || process.platform !== 'win32') return false;
+function spawnUpdateInstaller(relaunch) {
+  if (!pendingUpdate || pendingUpdate.scheduled || process.platform !== 'win32') return null;
   // المحاولة الصامتة السابقة لهذا الإصدار لم تكتمل (ما زلنا على الإصدار الأقدم): المثبّت بواجهته هذه المرة
   const attempt = readAttempt();
   const interactive = attempt?.version === pendingUpdate.version && updater.attemptFailed(attempt, appVersion);
   const { file, args, options } = updater.installCommand({ installer: pendingUpdate.file, exe: app.getPath('exe'), relaunch, interactive });
   try { require('node:fs').writeFileSync(attemptFile(), JSON.stringify({ version: pendingUpdate.version, from: appVersion, at: Date.now(), interactive })); } catch {}
-  require('node:child_process').spawn(file, args, options).unref();
-  pendingUpdate.scheduled = true;
+  const target = pendingUpdate;
+  target.scheduled = true;
+  let child;
+  try {
+    child = require('node:child_process').spawn(file, args, options);
+  } catch (error) {
+    target.scheduled = false;
+    return { error };
+  }
+  return { child, target };
+}
+function scheduleUpdateInstall(relaunch) {
+  const launched = spawnUpdateInstaller(relaunch);
+  if (!launched || launched.error) return false;
+  launched.child.once('error', () => { launched.target.scheduled = false; });
+  launched.child.unref();
+  return true;
+}
+async function scheduleUpdateInstallConfirmed(relaunch) {
+  const launched = spawnUpdateInstaller(relaunch);
+  if (!launched) return false;
+  if (launched.error) throw launched.error;
+  await new Promise((resolve, reject) => {
+    const onSpawn = () => {
+      launched.child.off('error', onError);
+      resolve();
+    };
+    const onError = (error) => {
+      launched.child.off('spawn', onSpawn);
+      launched.target.scheduled = false;
+      reject(error);
+    };
+    launched.child.once('spawn', onSpawn);
+    launched.child.once('error', onError);
+  });
+  launched.child.unref();
   return true;
 }
 // بعد تحديث اكتمل: المثبّت وسجل المحاولة لا يبقيان على القرص
@@ -264,18 +299,30 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
   // النسخة المحمولة (ZIP) لا مثبّت لها: تبقى على فتح صفحة التنزيل
   register('download-update', async (update) => {
     if (portable || process.platform !== 'win32') return { ready: false, manual: true };
-    if (pendingUpdate?.version === update?.version) return { ready: true, version: pendingUpdate.version };
-    const file = await updater.downloadUpdate({
-      update, dir: path.join(app.getPath('userData'), 'updates'),
-      installed: { channel: channelInfo.channel, version: appVersion, build: channelInfo.build },
-      fetch: (url, options) => net.fetch(url, options),
-      onProgress: (p) => publish({ type: 'update/progress', ...p }),
+    if (pendingUpdate?.scheduled) throw new Error('التحديث قيد التثبيت بالفعل');
+    const version = String(update?.version ?? '');
+    if (pendingUpdate?.version === version) return { ready: true, version: pendingUpdate.version };
+    if (updateDownload) {
+      if (updateDownload.version === version) return updateDownload.promise;
+      throw new Error('تنزيل تحديث آخر قيد التنفيذ بالفعل');
+    }
+    const promise = (async () => {
+      const file = await updater.downloadUpdate({
+        update, dir: path.join(app.getPath('userData'), 'updates'),
+        installed: { channel: channelInfo.channel, version: appVersion, build: channelInfo.build },
+        fetch: (url, options) => net.fetch(url, options),
+        onProgress: (p) => publish({ type: 'update/progress', ...p }),
+      });
+      pendingUpdate = { version, file, scheduled: false };
+      return { ready: true, version: pendingUpdate.version };
+    })().finally(() => {
+      if (updateDownload?.promise === promise) updateDownload = null;
     });
-    pendingUpdate = { version: String(update.version), file, scheduled: false };
-    return { ready: true, version: pendingUpdate.version };
+    updateDownload = { version, promise };
+    return promise;
   });
-  register('apply-update', () => {
-    if (!scheduleUpdateInstall(true)) throw new Error('لا يوجد تحديث جاهز للتثبيت');
+  register('apply-update', async () => {
+    if (!(await scheduleUpdateInstallConfirmed(true))) throw new Error('لا يوجد تحديث جاهز للتثبيت');
     setTimeout(() => app.quit(), 50);
     return true;
   });
