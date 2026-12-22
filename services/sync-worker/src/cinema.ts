@@ -41,8 +41,9 @@ export async function handleCinemaOverviews(request: Request, env: CinemaEnv, us
   } catch {
     return reply({ error: 'bad_json' }, 400);
   }
-  const rawItems = (Array.isArray(body.items) ? body.items : [])
-    .map((x) => x as { key?: unknown; text?: unknown })
+  const rawItems = (Array.isArray(body?.items) ? body.items : [])
+    .map((x) => x as { key?: unknown; text?: unknown } | null)
+    .filter((x): x is { key?: unknown; text?: unknown } => x !== null && typeof x === 'object')
     .filter((x) => typeof x.key === 'string' && KEY.test(x.key) && typeof x.text === 'string' && x.text.trim().length >= 12)
     .map((x) => ({ key: x.key as string, text: (x.text as string).trim().slice(0, MAX_TEXT) }));
   // Deduplicate keys per request so one payload cannot amplify/overwrite the same key repeatedly

@@ -67,8 +67,9 @@ export async function handleBackupGet(env: ThreadsEnv, userId: string, url?: URL
 function backupEvent(raw: unknown): { id: string; at: number; serial: string } | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const e = raw as Record<string, unknown>;
-  const id = str(e.id, 300), at = num(e.at);
-  if (!id || at == null) return null;
+  const id = str(e.id, 301), at = num(e.at);
+  // معرّف يُقصّ يطابق غيره فيمحوه، ووقت سالب لا تصله الاستعادة: كلاهما يُرفض صراحة
+  if (!id || id.length > 300 || at == null || at < 0) return null;
   const serial = JSON.stringify(e);
   if (serial.length > MAX_EVENT_BYTES || /https?:\/\//i.test(serial)) return null;
   return { id, at, serial };
@@ -137,6 +138,7 @@ export async function handleSignalsPost(request: Request, env: ThreadsEnv, userI
   const list = (Array.isArray(body?.signals) ? body!.signals : []).slice(0, MAX_SIGNALS);
   const statements = [];
   for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
     const s = raw as Record<string, unknown>;
     const eventId = str(s.eventId, 300), work = str(s.work, 220), title = str(s.title, 300), sourceId = str(s.sourceId, 160), at = num(s.at);
     if (!eventId || !work || !title || !sourceId || at == null || !SECTIONS.has(String(s.section)) || !KINDS.has(String(s.kind))) continue;

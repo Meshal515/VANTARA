@@ -100,18 +100,20 @@ export async function checkPin(env: Env, userId: string, pin: unknown, now: numb
   // العدّاد يُحدَّث ذريًا داخل SQL (#323 U-22): القراءة ثم كتابة failed+1 من الذاكرة كانت تجعل عشر
   // محاولات متزامنة تُحسب واحدة، فلا يُقفل الحساب أبدًا بالطلبات المتوازية. وكل خطوة مشروطة بأن القفل
   // لم يُضرب في الأثناء، فتخمين صحيح وصل بعد القفل لا يمر.
+  // وكل خطوة مشروطة أيضًا بأن الرمز هو نفسه الذي فُحص: تغييره في الأثناء يعني أن هذه النتيجة لرمز لم يعد موجودًا.
   const locked = async (): Promise<PinCheck> => {
     const latest = await pinOf(env, userId);
+    if (!latest || latest.locked_until <= now) return { ok: false, error: 'pin_wrong', digits: latest?.digits ?? row.digits };
     return { ok: false, error: 'pin_locked', retryAt: latest?.locked_until ?? now, digits: row.digits };
   };
   if (validPin(given) && given.length === row.digits && sameHex(hash, row.pin_hash)) {
     if (row.failed || row.locked_until) {
-      const reset = await env.DB.prepare('UPDATE account_pins SET failed = 0, locked_until = 0 WHERE user_id = ? AND locked_until <= ?')
-        .bind(userId, now).run();
+      const reset = await env.DB.prepare('UPDATE account_pins SET failed = 0, locked_until = 0 WHERE user_id = ? AND locked_until <= ? AND pin_hash = ?')
+        .bind(userId, now, row.pin_hash).run();
       if (!reset.meta?.changes) return locked();
     } else {
       const still = await pinOf(env, userId);
-      if (still && still.locked_until > now) return locked();
+      if (still && (still.locked_until > now || still.pin_hash !== row.pin_hash)) return locked();
     }
     return { ok: true };
   }
@@ -119,9 +121,9 @@ export async function checkPin(env: Env, userId: string, pin: unknown, now: numb
   const counted = await env.DB.prepare(
     `UPDATE account_pins SET failed = failed + 1,
        locked_until = CASE WHEN (failed + 1) % 5 = 0 THEN ? + ${LOCK_STEP_SQL} ELSE locked_until END
-     WHERE user_id = ? AND locked_until <= ? RETURNING failed, locked_until`,
+     WHERE user_id = ? AND locked_until <= ? AND pin_hash = ? RETURNING failed, locked_until`,
   )
-    .bind(now, userId, now).first<{ failed: number; locked_until: number }>();
+    .bind(now, userId, now, row.pin_hash).first<{ failed: number; locked_until: number }>();
   if (!counted) return locked();
   if (counted.locked_until <= now) return { ok: false, error: 'pin_wrong', digits: row.digits };
   return { ok: false, error: 'pin_locked', retryAt: counted.locked_until, digits: row.digits };
@@ -130,7 +132,7 @@ export async function checkPin(env: Env, userId: string, pin: unknown, now: numb
 /** إذن الجهاز بعد PIN صحيح: يُرجع للعميل مرة، ويُخزَّن هنا مُجزّأً فقط. */
 export async function grantPin(env: Env, deviceId: string, userId: string): Promise<string> {
   const grant = randomToken();
-  await env.DB.prepare('UPDATE trusted_devices SET pin_grant_hash = ? WHERE device_id = ? AND user_id = ?')
+  await env.DB.prepare('UPDATE trusted_devices SET pin_grant_hash = ? WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL')
     .bind(await hmacHex(pepperOf(env), `grant:${grant}`), deviceId, userId)
     .run();
   return grant;
@@ -151,7 +153,11 @@ export type CreateResult =
   | { ok: true; account: { userId: string; username: string; displayName: string; avatarKey: string | null } }
   | { ok: false; status: number; error: 'bad_username' | 'bad_name' | 'username_taken' | 'limit_reached' };
 
-export async function createAccount(env: Env, now: number, input: Record<string, unknown> | null): Promise<CreateResult> {
+/** `extra`: عبارات تُنفَّذ مع الإنشاء في الدفعة نفسها (كاعتماد الجهاز)؛ شرطها `exists` يأخذ userId. */
+export async function createAccount(
+  env: Env, now: number, input: Record<string, unknown> | null,
+  extra: (userId: string, exists: string) => D1PreparedStatement[] = () => [],
+): Promise<CreateResult> {
   const username = normalizeUsername(input?.['username']);
   if (!username) return { ok: false, status: 400, error: 'bad_username' };
   const displayName = typeof input?.['displayName'] === 'string' ? input['displayName'].trim().replace(/\s+/g, ' ') : '';
@@ -176,6 +182,7 @@ export async function createAccount(env: Env, now: number, input: Record<string,
     ).bind(userId, displayName, avatarKey, rev, userId),
     env.DB.prepare(`INSERT INTO presence (user_id, status, beat_at) SELECT ?, 'OFFLINE', 0 WHERE ${exists}`).bind(userId, userId),
     env.DB.prepare(`INSERT INTO settings (user_id, data, field_revs, rev) SELECT ?, '{}', '{}', ? WHERE ${exists}`).bind(userId, rev, userId),
+    ...extra(userId, exists),
     // لا ثقة تُنسخ: الحساب الجديد يُفتح فقط من الجهاز الذي يُعتمد له صراحةً (القبول أو كلمة المرور)
   ]);
 
@@ -199,11 +206,14 @@ export async function updatePin(env: Env, now: number, userId: string, deviceId:
     const check = await checkPin(env, userId, input?.['currentPin'], now);
     if (!check.ok) return { ...check, ok: false, status: check.error === 'pin_locked' ? 429 : 401 };
   }
+  // الرمز تغيّر من طلب آخر بعد فحص القديم هنا: لا يُكتب فوقه
+  const changed = async (): Promise<PinResult> => ({ ok: false, status: 401, error: 'pin_wrong', digits: (await pinOf(env, userId))?.digits ?? existing?.digits ?? 4 });
   if (action === 'remove') {
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(userId),
-      env.DB.prepare('UPDATE trusted_devices SET pin_grant_hash = NULL WHERE user_id = ?').bind(userId),
+    const [removed] = await env.DB.batch([
+      env.DB.prepare('DELETE FROM account_pins WHERE user_id = ? AND pin_hash = ?').bind(userId, existing?.pin_hash ?? ''),
+      env.DB.prepare('UPDATE trusted_devices SET pin_grant_hash = NULL WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM account_pins WHERE user_id = ?)').bind(userId, userId),
     ]);
+    if (existing && !removed?.meta?.changes && (await pinOf(env, userId))) return changed();
     return { ok: true, enabled: false };
   }
   if (action !== 'set') return { ok: false, status: 400, error: 'bad_request' };
@@ -211,17 +221,23 @@ export async function updatePin(env: Env, now: number, userId: string, deviceId:
   if (!validPin(pin)) return { ok: false, status: 400, error: 'bad_pin' };
   const salt = randomToken(16);
   const hash = await hmacHex(pepperOf(env), `pin:${salt}:${pin}`);
-  await env.DB.batch([
+  const grant = randomToken();
+  const [written] = await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO account_pins (user_id, pin_hash, salt, digits, failed, locked_until, updated_at)
        VALUES (?, ?, ?, ?, 0, 0, ?)
        ON CONFLICT (user_id) DO UPDATE SET pin_hash = excluded.pin_hash, salt = excluded.salt,
-         digits = excluded.digits, failed = 0, locked_until = 0, updated_at = excluded.updated_at`,
-    ).bind(userId, hash, salt, pin.length, now),
+         digits = excluded.digits, failed = 0, locked_until = 0, updated_at = excluded.updated_at
+         WHERE account_pins.pin_hash = ?`,
+    ).bind(userId, hash, salt, pin.length, now, existing?.pin_hash ?? ''),
     // PIN جديد ⇒ كل جهاز آخر يُسأل من جديد
-    env.DB.prepare('UPDATE trusted_devices SET pin_grant_hash = NULL WHERE user_id = ?').bind(userId),
+    env.DB.prepare(
+      `UPDATE trusted_devices SET pin_grant_hash = CASE WHEN device_id = ? AND revoked_at IS NULL THEN ? END
+        WHERE user_id = ? AND EXISTS (SELECT 1 FROM account_pins WHERE user_id = ? AND pin_hash = ?)`,
+    ).bind(deviceId, await hmacHex(pepperOf(env), `grant:${grant}`), userId, userId, hash),
   ]);
-  return { ok: true, enabled: true, digits: pin.length, pinGrant: await grantPin(env, deviceId, userId) };
+  if (!written?.meta?.changes) return changed();
+  return { ok: true, enabled: true, digits: pin.length, pinGrant: grant };
 }
 
 // ───────────────────────── الحذف ─────────────────────────
@@ -327,7 +343,7 @@ export async function purgeAccount(env: Env, now: number, userId: string): Promi
   await commitAtNextRevision(env, now, [], (rev) => [
     env.DB.prepare(
       `UPDATE accounts SET lifecycle = 'DELETED', deleted_at = ?, username = '~' || user_id, badge = NULL,
-              delete_requested_at = NULL, purge_after = ?, rev = ?
+              delete_requested_at = NULL, delete_requested_by = NULL, purge_after = ?, rev = ?
         WHERE user_id = ? AND lifecycle = 'PENDING_DELETE' AND purge_after <= ?`,
     ).bind(now, now + DELETED_RESWEEP_AFTER_MS, rev, userId, now),
     ...wipeStatements(env, userId, gone),
@@ -360,7 +376,11 @@ export async function purgeExpired(env: Env, now: number): Promise<number> {
   )
     .bind(now)
     .all<{ user_id: string }>();
-  for (const { user_id } of results) await purgeAccount(env, now, user_id);
+  let purged = 0;
+  // حساب تعطّل مسحه لا يوقف مسح غيره؛ يُعاد في الدورة التالية
+  for (const { user_id } of results) {
+    try { if (await purgeAccount(env, now, user_id)) purged += 1; } catch (error) { console.error('purge_failed', String(error).slice(0, 200)); }
+  }
   const due = await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'DELETED' AND purge_after <= ?")
     .bind(now)
     .all<{ user_id: string }>();
@@ -370,7 +390,7 @@ export async function purgeExpired(env: Env, now: number): Promise<number> {
       env.DB.prepare("UPDATE accounts SET purge_after = NULL WHERE user_id = ? AND lifecycle = 'DELETED'").bind(user_id),
     ]);
   }
-  return results.length;
+  return purged;
 }
 
 /** المالك تعريف واحد لكل الخادم: شارة المالك على حساب نشط غير موقوف. */

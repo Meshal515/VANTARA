@@ -89,27 +89,31 @@ export async function createMemberAccount(request: Request, env: Env, now: numbe
   if ((reserved.meta.changes ?? 0) !== 1) return json({ error: 'account_allowance_used' }, { status: 403 });
 
   const username = typeof body?.['username'] === 'string' && body['username'] ? body['username'] : null;
+  const refund = () => env.DB.prepare('UPDATE server_memberships SET account_allowance = account_allowance + 1 WHERE device_id = ?').bind(member.deviceId).run();
   let created: Awaited<ReturnType<typeof createAccount>> | null = null;
   for (let attempt = 0; attempt < (username ? 1 : 3); attempt += 1) {
     created = await createAccount(env, now, {
       username: username ?? `m_${randomHex(5)}`,
       displayName: body?.['displayName'],
       avatarKey: sanitizeAvatarUrl(body?.['avatarKey']),
+    }, (userId, exists) => [
+      // في دفعة الإنشاء نفسها: لا يبقى حساب يأخذ مقعدًا ولا يفتحه أي جهاز
+      env.DB.prepare(
+        `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+         SELECT ?, ?, ?, ?, ?, NULL WHERE ${exists}`,
+      ).bind(member.deviceId, userId, member.credentialHash, now, now, userId),
+      env.DB.prepare(`UPDATE server_memberships SET user_id = ? WHERE device_id = ? AND ${exists}`).bind(userId, member.deviceId, userId),
+    ]).catch(async (error: unknown) => {
+      await refund();
+      throw error;
     });
     if (created.ok || created.error !== 'username_taken') break;
   }
   if (!created?.ok) {
-    await env.DB.prepare('UPDATE server_memberships SET account_allowance = account_allowance + 1 WHERE device_id = ?').bind(member.deviceId).run();
+    await refund();
     return json({ error: created?.error ?? 'create_failed' }, { status: created?.status ?? 409 });
   }
   const userId = created.account.userId;
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-       VALUES (?, ?, ?, ?, ?, NULL)`,
-    ).bind(member.deviceId, userId, member.credentialHash, now, now),
-    env.DB.prepare('UPDATE server_memberships SET user_id = ? WHERE device_id = ?').bind(userId, member.deviceId),
-  ]);
   await bumpInfoRev(env);
   return json({ ok: true, userId });
 }

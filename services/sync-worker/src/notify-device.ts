@@ -78,7 +78,7 @@ export async function forgetNotifyDevice(env: Env, hash: string): Promise<Respon
 function phoneSettings(raw: string | null | undefined) {
   let data: Record<string, unknown> = {};
   try {
-    data = JSON.parse(raw ?? '{}') as Record<string, unknown>;
+    data = (JSON.parse(raw ?? '{}') ?? {}) as Record<string, unknown>;
   } catch {
     data = {};
   }
@@ -99,10 +99,10 @@ export async function pendingNotifications(env: Env, userId: string, now: number
        FROM notifications n LEFT JOIN profiles p ON p.user_id = n.actor_id
       WHERE n.user_id = ? AND n.read = 0 AND n.seen = 0 AND n.created_at >= ?
         AND (n.actor_id IS NULL OR n.actor_id != ?)
+        AND n.kind NOT IN (SELECT value FROM json_each(?))
       ORDER BY n.created_at DESC LIMIT ${PENDING_LIMIT}`,
-  ).bind(userId, now - PENDING_WINDOW_MS, userId).all<Record<string, unknown>>();
+  ).bind(userId, now - PENDING_WINDOW_MS, userId, JSON.stringify([...settings.off])).all<Record<string, unknown>>();
   const items = (results ?? [])
-    .filter((r) => !settings.off.has(String(r['kind'])))
     .map((r) => {
       const actor = typeof r['display_name'] === 'string' && r['display_name'] ? (r['display_name'] as string) : 'صديق';
       const told = describeNotification(r, actor);

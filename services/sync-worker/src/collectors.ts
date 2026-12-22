@@ -39,9 +39,10 @@ export function teamxCards(html: string) {
     const href = /<a\b[^>]*href=["']([^"']*\/series\/[^"']+)["']/i.exec(block)?.[1];
     const src = /<img\b[^>]*src=["']([^"']+)["']/i.exec(block)?.[1];
     if (!title || !href) return null;
+    if (!URL.canParse(href, TEAMX)) return null;
     const url = new URL(href, TEAMX);
     if (url.origin !== TEAMX || !/^\/series\/[^/]+\/?$/.test(url.pathname)) return null;
-    return { title, url: url.href, cover: src ? new URL(src.replace('thumbnail_', ''), TEAMX).href : null };
+    return { title, url: url.href, cover: src && URL.canParse(src.replace('thumbnail_', ''), TEAMX) ? new URL(src.replace('thumbnail_', ''), TEAMX).href : null };
   }).filter((row): row is NonNullable<typeof row> => row !== null);
 }
 
@@ -142,7 +143,7 @@ async function teamx(env: Env, now: number, fetchImpl: Fetcher, cursor: number) 
       const html=await (await request(card.url, fetchImpl)).text();
       const rows=teamxRows(html,now),units=readableTeamxUnits(rows),work=`ext:${normalizeTitle(card.title)}`;
       const locked=rows.filter(row=>row.locked).map(row=>row.number).slice(0,60);
-      if(locked.length)corrections.push({work,locked,highestReadable:units.length?Math.max(...units.map(u=>u.number)):null});
+      if(locked.length)corrections.push({work,locked,highestReadable:rows.some(row=>row.readable)?Math.max(...rows.filter(row=>row.readable).map(row=>row.number)):null});
       if (units.length) reports.push({ work, section: 'manga', kind: 'chapter', title: card.title, cover: card.cover, source: { s: TEAMX_SOURCE, u: new URL(card.url).pathname, lockedMax:locked.length?Math.max(...locked):null }, units });
     } catch { failures++; }
   }));
@@ -229,6 +230,7 @@ async function animeFallback(env: Env, now: number, fetchImpl: Fetcher, cursor: 
 }
 
 async function anime(env: Env, now: number, fetchImpl: Fetcher, cursor: number) {
+  let reports: Observation[];
   try {
   const body = await (await request('https://graphql.anilist.co', fetchImpl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
     query: `query ($from: Int, $to: Int) { Page(perPage: 50) { airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME_DESC) { episode airingAt media { id title { english romaji } isAdult genres coverImage { large } } } } }`,
@@ -236,13 +238,14 @@ async function anime(env: Env, now: number, fetchImpl: Fetcher, cursor: number) 
   }) })).json() as { data?: { Page?: { airingSchedules?: Array<{ episode: number; airingAt: number; media?: { id: number; title?: { english?: string; romaji?: string }; isAdult?: boolean; genres?: string[]; coverImage?: { large?: string } } }> } } };
   const schedules = body.data?.Page?.airingSchedules;
   if (!Array.isArray(schedules)) throw new Error('invalid AniList schedule');
-  const reports: Observation[] = schedules.filter((s) => s.media && !s.media.isAdult && !adultGenre(s.media.genres) && s.airingAt * 1000 <= now).map((s) => ({
+  reports = schedules.filter((s) => s.media && !s.media.isAdult && !adultGenre(s.media.genres) && s.airingAt * 1000 <= now).map((s) => ({
     work: `anime:${s.media!.id}`, section: 'anime', kind: 'episode', title: s.media!.title?.english || s.media!.title?.romaji || String(s.media!.id), cover: s.media!.coverImage?.large ?? null,
     source: { s: 'anilist' }, units: [{ number: s.episode, publishedAt: s.airingAt * 1000 }],
   }));
+  } catch { return animeFallback(env, now, fetchImpl, cursor); }
+  // خارج catch: عطل التخزين عندنا ليس عطل AniList، فلا يُطلب مصدر بديل بسببه
   await observe(env, reports, now);
   return cursor;
-  } catch { return animeFallback(env, now, fetchImpl, cursor); }
 }
 
 async function cinema(env: Env, now: number, fetchImpl: Fetcher, cursor: number) {
@@ -311,17 +314,19 @@ export async function collectTimelines(env: Env, { now = Date.now(), fetchImpl =
   const planned = plannedCollectors(policy.mode, now, scheduled);
   const selected = jobs.filter(([source]) => planned.includes(source));
   await Promise.all(selected.map(async ([source, run]) => {
+    // الحجز نفسه هو الإثبات: دورة انتهى حجزها واستلمتها أخرى لا تكتب فوقها
+    const lease = now + 90_000;
     const claim = await env.DB.prepare(`INSERT INTO collector_state (source, lease_until, last_attempt_at) VALUES (?, ?, ?)
       ON CONFLICT(source) DO UPDATE SET lease_until = excluded.lease_until, last_attempt_at = excluded.last_attempt_at
-      WHERE collector_state.lease_until < ?`).bind(source, now + 90_000, now, now).run();
+      WHERE collector_state.lease_until < ?`).bind(source, lease, now, now).run();
     if (!claim.meta.changes) return;
     const row = await env.DB.prepare('SELECT cursor FROM collector_state WHERE source = ?').bind(source).first<{ cursor: number }>();
     try {
       const cursor = await run(env, now, fetchImpl, row?.cursor ?? 0);
-      await env.DB.prepare('UPDATE collector_state SET lease_until = 0, last_success_at = ?, last_error = NULL, cursor = ? WHERE source = ?').bind(now, cursor, source).run();
+      await env.DB.prepare('UPDATE collector_state SET lease_until = 0, last_success_at = ?, last_error = NULL, cursor = ? WHERE source = ? AND lease_until = ?').bind(now, cursor, source, lease).run();
     } catch (error) {
       const message = String(error instanceof Error ? error.message : error).slice(0, 200);
-      await env.DB.prepare('UPDATE collector_state SET lease_until = 0, last_error = ?, cursor = ? WHERE source = ?').bind(message, error instanceof PartialScan ? error.cursor : row?.cursor ?? 0, source).run();
+      await env.DB.prepare('UPDATE collector_state SET lease_until = 0, last_error = ?, cursor = ? WHERE source = ? AND lease_until = ?').bind(message, error instanceof PartialScan ? error.cursor : row?.cursor ?? 0, source, lease).run();
       console.error('timeline collector', source, message);
     }
   }));

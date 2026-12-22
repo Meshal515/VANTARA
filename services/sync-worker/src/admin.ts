@@ -50,14 +50,14 @@ export async function consumeResetKey(env: Env, userId: string, raw: unknown, no
   const key = normalizeResetKey(raw);
   if (!key) return false;
   const hash = await keyHash(env, userId, key);
-  const used = await env.DB.prepare('DELETE FROM pin_reset_keys WHERE user_id = ? AND key_hash = ? AND expires_at > ? RETURNING user_id')
-    .bind(userId, hash, now).first<{ user_id: string }>();
-  if (!used) return false;
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(userId),
-    env.DB.prepare('UPDATE trusted_devices SET pin_grant_hash = NULL WHERE user_id = ?').bind(userId),
+  // المفتاح يُستهلك آخرًا في الدفعة نفسها: عطل في إزالة الرمز لا يحرقه
+  const valid = 'EXISTS (SELECT 1 FROM pin_reset_keys WHERE user_id = ? AND key_hash = ? AND expires_at > ?)';
+  const results = await env.DB.batch([
+    env.DB.prepare(`DELETE FROM account_pins WHERE user_id = ? AND ${valid}`).bind(userId, userId, hash, now),
+    env.DB.prepare(`UPDATE trusted_devices SET pin_grant_hash = NULL WHERE user_id = ? AND ${valid}`).bind(userId, userId, hash, now),
+    env.DB.prepare('DELETE FROM pin_reset_keys WHERE user_id = ? AND key_hash = ? AND expires_at > ?').bind(userId, hash, now),
   ]);
-  return true;
+  return Boolean(results[2]?.meta?.changes);
 }
 
 export { isOwner };

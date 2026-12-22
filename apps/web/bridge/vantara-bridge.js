@@ -377,6 +377,9 @@ var USER_AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (K
 var APP_AGENT = "VANTARA/1.0 (+https://github.com/Meshal515/VANTARA)";
 var wantsAppAgent = (host) => /^(?:api|uploads)\.mangadex\.org$/i.test(host) || /\.mangadex\.network$/i.test(host);
 var UPSTREAM_TIMEOUT_MS = 25e3;
+var UPSTREAM_TOTAL_MS = 45e3;
+var MAX_REQUEST_BYTES = 256 * 1024;
+var MAX_CHALLENGE_BYTES = 2 * 1024 * 1024;
 var MAX_REDIRECTS = 6;
 var MAX_BODY_FOR_POST = 64 * 1024;
 var PER_MINUTE = 900;
@@ -470,6 +473,7 @@ async function upstream(target, init, list, fetchImpl = fetch) {
   let body = init.body;
   let cookies = init.cookies;
   const collected = [];
+  const deadline = Date.now() + UPSTREAM_TOTAL_MS;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     if (!parseTarget(url.toString())) throw new FetchFailure(hop === 0 ? "host_not_allowed" : "foreign_redirect", url.hostname);
     if (!list.any && !hostAllowed(url.hostname, list)) throw new FetchFailure(hop === 0 ? "host_not_allowed" : "foreign_redirect", url.hostname);
@@ -477,6 +481,7 @@ async function upstream(target, init, list, fetchImpl = fetch) {
     const headers = new Headers(init.headers);
     if (!headers.has("user-agent")) headers.set("user-agent", wantsAppAgent(url.hostname) ? APP_AGENT : USER_AGENT);
     if (!headers.has("accept-language")) headers.set("accept-language", "ar,en;q=0.8");
+    if (url.origin !== target.origin) headers.delete("x-csrf-token");
     if (cookies) headers.set("cookie", cookies);
     if (init.range) headers.set("range", init.range);
     let response;
@@ -486,7 +491,7 @@ async function upstream(target, init, list, fetchImpl = fetch) {
         headers,
         body: method === "POST" && body !== void 0 ? body : null,
         redirect: "manual",
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+        signal: AbortSignal.timeout(Math.max(1, Math.min(UPSTREAM_TIMEOUT_MS, deadline - Date.now())))
       });
     } catch (error) {
       const name = error?.name;
@@ -528,7 +533,10 @@ async function handleFetch(request, env, cors, fetchImpl) {
   if (overLimit(userId)) return json(429, { error: "rate_limited" }, cors);
   let input;
   try {
-    input = await request.json();
+    const raw = await readTextBounded(request, MAX_REQUEST_BYTES);
+    if (raw === null) return json(413, { error: "body_too_large" }, cors);
+    input = JSON.parse(raw);
+    if (!input || typeof input !== "object") return json(400, { error: "bad_request" }, cors);
   } catch {
     return json(400, { error: "bad_request" }, cors);
   }
@@ -538,11 +546,15 @@ async function handleFetch(request, env, cors, fetchImpl) {
   const body = typeof input.body === "string" ? input.body : void 0;
   if (body && body.length > MAX_BODY_FOR_POST) return json(413, { error: "body_too_large" }, cors);
   const headers = new Headers();
-  if (input.headers && typeof input.headers === "object") {
-    for (const name of FORWARDED) {
-      const value = input.headers[name];
-      if (typeof value === "string" && value.length < 2048) headers.set(name, value);
+  try {
+    if (input.headers && typeof input.headers === "object") {
+      for (const name of FORWARDED) {
+        const value = input.headers[name];
+        if (typeof value === "string" && value.length < 2048) headers.set(name, value);
+      }
     }
+  } catch {
+    return json(400, { error: "bad_header" }, cors);
   }
   const cookies = typeof input.cookies === "string" && input.cookies.length < 8192 ? input.cookies : void 0;
   try {
@@ -550,6 +562,8 @@ async function handleFetch(request, env, cors, fetchImpl) {
     const out = new Headers(cors);
     out.set("content-type", response.headers.get("content-type") ?? "application/octet-stream");
     out.set("cache-control", "no-store");
+    out.set("x-content-type-options", "nosniff");
+    out.set("content-security-policy", "sandbox");
     out.set("x-vf-status", String(response.status));
     out.set("x-vf-url", finalUrl.toString());
     if (setCookies.length) out.set("x-vf-set-cookie", encodeURIComponent(JSON.stringify(setCookies)));
@@ -565,7 +579,8 @@ async function handleFetch(request, env, cors, fetchImpl) {
       }
     }
     if ([403, 429, 503].includes(response.status) && (response.headers.get("content-type") ?? "").includes("html")) {
-      const text = await response.text();
+      const text = await readTextBounded(response, MAX_CHALLENGE_BYTES);
+      if (text === null) return json(502, { error: "upstream_error", detail: "challenge_too_large" }, cors);
       const challenge = challengeOf(response.status, text);
       if (challenge !== "none") {
         const rendered = await browserFallback(env, userId, { url: target.toString(), method, body, headers, follow: input.follow !== false }, fetchImpl);
@@ -574,6 +589,7 @@ async function handleFetch(request, env, cors, fetchImpl) {
           out.set("x-vf-url", rendered.url);
           out.set("content-type", rendered.type || "text/html; charset=utf-8");
           out.delete("x-vf-set-cookie");
+          out.delete("x-vf-location");
           if (rendered.location) {
             try {
               out.set("x-vf-location", new URL(rendered.location, rendered.url).toString());
@@ -674,7 +690,7 @@ async function handleMedia(request, env, cors, fetchImpl) {
       }
       const text = await readTextBounded(response, MAX_PLAYLIST_BYTES);
       if (text === null) return json(413, { error: "playlist_too_large" }, cors);
-      if (rawType === "text/plain" && !text.trimStart().startsWith("#EXTM3U")) {
+      if (!text.trimStart().startsWith("#EXTM3U")) {
         return json(415, { error: "not_media", status: response.status }, cors);
       }
       const self = new URL(request.url);
@@ -686,7 +702,7 @@ async function handleMedia(request, env, cors, fetchImpl) {
         return next.toString();
       };
       out.set("content-type", "application/vnd.apple.mpegurl");
-      out.delete("content-length");
+      for (const name of ["content-length", "content-range", "accept-ranges", "etag", "last-modified"]) out.delete(name);
       out.set("cache-control", "no-store");
       return new Response(rewritePlaylist(text, finalUrl.toString(), wrap), { status: 200, headers: out });
     }
@@ -712,7 +728,7 @@ async function handleHosts(request, env, cors, fetchImpl) {
       const started = Date.now();
       try {
         const { response, finalUrl } = await upstream(target, { method: "GET", headers: new Headers({ accept: "text/html" }) }, ALLOW, fetchImpl);
-        const text = (await response.text()).slice(0, 2e4);
+        const text = (await readTextBounded(response, MAX_CHALLENGE_BYTES) ?? "").slice(0, 2e4);
         return { host, status: response.status, finalHost: finalUrl.hostname, challenge: challengeOf(response.status, text), ms: Date.now() - started };
       } catch (error) {
         return { host, error: error instanceof FetchFailure ? error.code : "upstream_error", detail: error instanceof FetchFailure ? error.detail : void 0, ms: Date.now() - started };

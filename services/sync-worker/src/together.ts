@@ -58,6 +58,8 @@ interface Attachment {
 const PROTOCOL = 'vantara.together';
 /** كل كم يُعاد فحص جهاز الاتصال المفتوح مع رسائله (نفس شروط sessionGate). */
 export const REVALIDATE_MS = 5 * 60_000;
+/** أطول مدة يبقى فيها اتصال مفتوحًا والقاعدة لا تجيب: بعدها يُغلق إغلاقًا عاديًا فيعيد العميل المحاولة. */
+export const REVALIDATE_GRACE_MS = 30 * 60_000;
 /** إغلاق نهائي: الجهاز أُلغي أو الحساب أوقف/حُذف. العميل لا يعيد المحاولة. */
 export const CLOSE_REVOKED = 4007;
 interface GateDB {
@@ -191,7 +193,15 @@ export class TogetherRoom {
         WHERE a.user_id = ?`,
     ).bind(a.deviceId, a.userId).first<{ lifecycle: string; suspended_at: number | null; revoked_at: number | null; trusted: string | null }>()
       .catch(() => undefined);
-    if (gate === undefined) return true; // تعذّر الفحص الآن: لا يُطرد أحد بسبب عطل مؤقت، ويُعاد في الطلب التالي
+    if (gate === undefined) {
+      // تعذّر الفحص الآن: لا يُطرد أحد بسبب عطل مؤقت، ويُعاد في الطلب التالي. لكن ليس بلا نهاية
+      if (now - (this.checkedAt.get(a.conn) ?? a.joinedAt) < REVALIDATE_GRACE_MS) return true;
+      this.checkedAt.delete(a.conn);
+      this.sockets.delete(a.conn);
+      try { ws.close(1013, 'recheck'); } catch { /* مغلق أصلًا */ }
+      if (this.core) await this.apply(this.core.leave(a.conn, now));
+      return false;
+    }
     this.checkedAt.set(a.conn, now);
     const allowed = Boolean(gate && gate.lifecycle === 'ACTIVE' && gate.suspended_at == null && gate.trusted != null && gate.revoked_at == null);
     if (allowed) return true;
@@ -208,6 +218,7 @@ export class TogetherRoom {
     // اتصال أُغلق لأن نفس الحساب دخل من جديد: العضو باقٍ باتصاله الجديد
     if (this.sockets.get(a.conn) !== ws && this.sockets.has(a.conn)) return;
     this.sockets.delete(a.conn);
+    this.checkedAt.delete(a.conn);
     await this.apply(this.core.leave(a.conn, Date.now()));
   }
 
@@ -222,8 +233,10 @@ export class TogetherRoom {
 
   private async flush(): Promise<void> {
     if (!this.core?.dirty) return;
-    this.core.dirty = false;
-    await this.persist();
+    const core = this.core;
+    core.dirty = false;
+    // كتابة فشلت لا تُعدّ محفوظة: الرسالة أو المنبه التالي يعيدها
+    try { await this.persist(); } catch (error) { core.dirty = true; throw error; }
   }
 
   private async apply(out: Out[], soft = false): Promise<void> {
@@ -232,6 +245,7 @@ export class TogetherRoom {
       if ('close' in o) {
         const ws = this.sockets.get(o.close);
         this.sockets.delete(o.close);
+        this.checkedAt.delete(o.close);
         try { ws?.close(o.code, o.reason); } catch { /* مغلق أصلًا */ }
         continue;
       }
@@ -274,7 +288,7 @@ export class PersistThrottle {
   async request(soft: boolean): Promise<void> {
     const at = this.now();
     if (soft && at - this.last < this.gap) {
-      this.timer ??= setTimeout(() => { this.timer = null; void this.run(); }, Math.max(0, this.gap - (at - this.last)));
+      this.timer ??= setTimeout(() => { this.timer = null; this.run().catch((error) => console.error('together_persist', String(error).slice(0, 200))); }, Math.max(0, this.gap - (at - this.last)));
       return;
     }
     await this.run();

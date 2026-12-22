@@ -65,16 +65,18 @@ export async function completeSecurityEvents(env: Env, now: number, userId: stri
     `SELECT id, user_id, pending_revocations FROM security_events
       WHERE status = 'OPEN' AND undo_until <= ? ${userId ? 'AND user_id = ?' : ''} LIMIT 100`,
   ).bind(...(userId ? [now, userId] : [now])).all<{ id: string; user_id: string; pending_revocations: string | null }>();
+  // «لست أنا» قد تسبق بين القراءة والكتابة: كل إخراج مشروط بأن الحدث ما زال مفتوحًا
+  const open = "EXISTS (SELECT 1 FROM security_events WHERE id = ? AND status = 'OPEN')";
   for (const event of results ?? []) {
     const devices = parseList(event.pending_revocations);
     await env.DB.batch([
       ...devices.flatMap((deviceId) => [
         env.DB.prepare(
-          'UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL',
-        ).bind(now, event.user_id, deviceId),
-        env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ? AND device_id = ?').bind(event.user_id, deviceId),
+          `UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL AND ${open}`,
+        ).bind(now, event.user_id, deviceId, event.id),
+        env.DB.prepare(`DELETE FROM notify_devices WHERE user_id = ? AND device_id = ? AND ${open}`).bind(event.user_id, deviceId, event.id),
       ]),
-      env.DB.prepare(`UPDATE security_events SET status = 'DONE' WHERE id = ? AND status = 'OPEN'`).bind(event.id),
+      env.DB.prepare(`UPDATE security_events SET status = 'DONE', prior = NULL WHERE id = ? AND status = 'OPEN'`).bind(event.id),
     ]);
   }
 }
@@ -115,42 +117,55 @@ export async function undoSecurityEvent(request: Request, env: Env, now: number)
   if (!device) return jsonOut({ error: 'device_untrusted' }, 401);
   const eventId = typeof body?.['eventId'] === 'string' ? body['eventId'] : '';
   const event = await env.DB.prepare(
-    `SELECT id, actor_device_id, actor_added_at, prior, undo_until FROM security_events
+    `SELECT id, actor_device_id, actor_added_at, undo_until FROM security_events
       WHERE id = ? AND user_id = ? AND status = 'OPEN'`,
-  ).bind(eventId, device.userId).first<{ id: string; actor_device_id: string; actor_added_at: number; prior: string | null; undo_until: number }>();
+  ).bind(eventId, device.userId).first<{ id: string; actor_device_id: string; actor_added_at: number; undo_until: number }>();
   // الجهاز الأحدث لا يلغي تغيير جهاز أقدم منه، ولا يلغي أحد تغييره هو
   if (!event || event.undo_until <= now || event.actor_added_at <= device.addedAt || event.actor_device_id === device.deviceId) {
     return jsonOut({ error: 'not_undoable' }, 409);
   }
-  const prior = parsePrior(event.prior);
+  // ما يُرجَع هو ما قبل أول تغيير مفتوح من هذا الجهاز، أيًّا كان الحدث المضغوط: «ما قبل» تغييره الثاني هو رمزه الأول،
+  // و«جهاز جديد» لا يحمل شيئًا، فكان الإلغاء يترك رمز الدخيل ويحبس صاحب الحساب خارجه.
+  const first = await env.DB.prepare(
+    `SELECT prior FROM security_events WHERE user_id = ? AND actor_device_id = ? AND status = 'OPEN' AND prior IS NOT NULL
+      ORDER BY created_at ASC, rowid ASC LIMIT 1`,
+  ).bind(device.userId, event.actor_device_id).first<{ prior: string }>();
+  const prior = parsePrior(first?.prior ?? null);
+  const open = "EXISTS (SELECT 1 FROM security_events WHERE id = ? AND status = 'OPEN')";
+  // سر وضعه جهاز آخر بعد الدخيل يبقى: سر الدخيل وحده يحمل وقت أحد أحداثه (السر وحدثه يُكتبان بالوقت نفسه)
+  const notOwners = (table: string) => `NOT EXISTS (SELECT 1 FROM ${table} WHERE user_id = ? AND updated_at NOT IN (
+    SELECT created_at FROM security_events WHERE user_id = ? AND actor_device_id = ?))`;
+  const guard = [event.id, device.userId, device.userId, event.actor_device_id];
   const statements: D1PreparedStatement[] = [];
   if (prior) {
     statements.push(prior.password
       ? env.DB.prepare(
         `INSERT INTO account_passwords (user_id, password_hash, salt, iterations, failed, locked_until, updated_at)
-         VALUES (?, ?, ?, ?, 0, 0, ?)
+         SELECT ?, ?, ?, ?, 0, 0, ? WHERE ${open} AND ${notOwners('account_passwords')}
          ON CONFLICT(user_id) DO UPDATE SET password_hash = excluded.password_hash, salt = excluded.salt,
            iterations = excluded.iterations, failed = 0, locked_until = 0, updated_at = excluded.updated_at`,
-      ).bind(device.userId, prior.password['password_hash'], prior.password['salt'], prior.password['iterations'], prior.password['updated_at'])
-      : env.DB.prepare('DELETE FROM account_passwords WHERE user_id = ?').bind(device.userId));
+      ).bind(device.userId, prior.password['password_hash'], prior.password['salt'], prior.password['iterations'], prior.password['updated_at'], ...guard)
+      : env.DB.prepare(`DELETE FROM account_passwords WHERE user_id = ? AND ${open} AND ${notOwners('account_passwords')}`).bind(device.userId, ...guard));
     statements.push(prior.pin
       ? env.DB.prepare(
         `INSERT INTO account_pins (user_id, pin_hash, salt, digits, failed, locked_until, updated_at)
-         VALUES (?, ?, ?, ?, 0, 0, ?)
+         SELECT ?, ?, ?, ?, 0, 0, ? WHERE ${open} AND ${notOwners('account_pins')}
          ON CONFLICT(user_id) DO UPDATE SET pin_hash = excluded.pin_hash, salt = excluded.salt, digits = excluded.digits,
            failed = 0, locked_until = 0, updated_at = excluded.updated_at`,
-      ).bind(device.userId, prior.pin['pin_hash'], prior.pin['salt'], prior.pin['digits'], prior.pin['updated_at'])
-      : env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(device.userId));
+      ).bind(device.userId, prior.pin['pin_hash'], prior.pin['salt'], prior.pin['digits'], prior.pin['updated_at'], ...guard)
+      : env.DB.prepare(`DELETE FROM account_pins WHERE user_id = ? AND ${open} AND ${notOwners('account_pins')}`).bind(device.userId, ...guard));
   }
   statements.push(
-    env.DB.prepare('UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL')
-      .bind(now, device.userId, event.actor_device_id),
-    env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ? AND device_id = ?').bind(device.userId, event.actor_device_id),
-    // كل ما فتحه الجهاز نفسه من تغييرات يُغلق معه: لا يبقى له أثر مؤجل
-    env.DB.prepare(`UPDATE security_events SET status = 'UNDONE' WHERE user_id = ? AND actor_device_id = ? AND status = 'OPEN'`)
-      .bind(device.userId, event.actor_device_id),
+    env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL AND ${open}`)
+      .bind(now, device.userId, event.actor_device_id, event.id),
+    env.DB.prepare(`DELETE FROM notify_devices WHERE user_id = ? AND device_id = ? AND ${open}`).bind(device.userId, event.actor_device_id, event.id),
+    // كل ما فتحه الجهاز نفسه من تغييرات يُغلق معه: لا يبقى له أثر مؤجل، ولا تبقى بصمات الأسرار القديمة
+    env.DB.prepare(`UPDATE security_events SET status = 'UNDONE', prior = NULL WHERE user_id = ? AND actor_device_id = ? AND status = 'OPEN' AND ${open}`)
+      .bind(device.userId, event.actor_device_id, event.id),
   );
-  await env.DB.batch(statements);
+  const results = await env.DB.batch(statements);
+  // اكتمل الحدث أو أُلغي بين القراءة والكتابة: لم يتغير شيء
+  if (!results[results.length - 1]?.meta?.changes) return jsonOut({ error: 'not_undoable' }, 409);
   return jsonOut({ ok: true, undone: true });
 }
 
