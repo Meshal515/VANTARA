@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { createReaderScroll } from './reader/scroll-progress.js';
 
 // قارئ ويندوز: يفرّغ كل 5 ثوانٍ، وكل usage.work كتابات على الخادم لا تندمج
@@ -48,4 +48,34 @@ it('الطابور رفض الحفظ: المحاولة التالية بالمع
   r.view.flushProgress({ final: true });
   expect(new Set(ids).size).toBe(1);
   expect(total()).toBe(60_000);
+});
+
+// موضع القراءة: كل قلبة صفحة كانت طلبًا وكتابة على الخادم (كل المنصات)
+const reading = (pages = 60) => {
+  const seg = { id: 's', pages: Array(pages), slots: [], activeMs: 0, current: 0, furthest: 0, row: { number: 1 } };
+  const state = { seg };
+  const view = createReaderScroll(new Proxy({ keyOf: () => 'k', writePosition() {}, ctx: { title: 'W' }, ref: 'w', nativeTime: true, sync: { user: { userId: 'u' }, enqueue: (op, p) => sent.push({ op, page: p.page }) }, readerTogetherSection: () => ({ segs: [seg], state }) }, { get: (t, k) => t[k] }));
+  return { seg, view, turn: (page) => { seg.current = page; seg.furthest = Math.max(seg.furthest, page); view.flushProgress(); } };
+};
+
+it('خمس دقائق تقليب (صفحة كل 6 ث) = 6 إرسالات لا 50، وآخر صفحة تصل عند إغلاق الشاشة', () => {
+  vi.useFakeTimers();
+  try {
+    const r = reading();
+    for (let page = 0; page < 50; page += 1) { r.turn(page); vi.advanceTimersByTime(6000); }
+    expect(sent.length).toBeLessThanOrEqual(6);
+    expect(sent[0].page).toBe(0);
+    r.view.flushProgress({ final: true });
+    expect(sent.at(-1).page).toBe(49);
+  } finally { vi.useRealTimers(); }
+});
+
+it('ترك الفصل أو إنهاؤه يصل فورًا', () => {
+  const r = reading(10);
+  r.turn(0); r.turn(3);
+  expect(sent.map((s) => s.page)).toEqual([0]);
+  r.view.flushProgress({ leaving: true });
+  expect(sent.map((s) => s.page)).toEqual([0, 3]);
+  r.turn(9);
+  expect(sent.map((s) => s.page)).toEqual([0, 3, 9]);
 });

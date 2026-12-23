@@ -4,6 +4,9 @@ import { createReadingTime } from './reading-time.js';
 import { AUTO_READ_RATIO, HISTORY_READ_RATIO, markChapter, shouldAutoMark } from '../reading.js';
 import { PRIORITY, chapterLabel, neighbors, readRatio } from '../reader-core.js';
 
+/** أقل مدة بين موضعين متتاليين للفصل نفسه على الخادم. */
+export const SERVER_POSITION_MS = 60_000;
+
 export function createReaderScroll($ctx) {
   const { ctx, enterSegment, imageKey, jumpTo, loadSlot, reach, readerTogetherSection, ref, scheduler, segById, sync, tgPage, tickActive, writePosition } = $ctx;
   // live: keyOf, nativeTime, observer, q, root, scroll, scrubQuietUntil, scrubbing, tl
@@ -196,8 +199,11 @@ export function createReaderScroll($ctx) {
     return readingTime;
   };
 
-  /** `final`: خروج من القارئ أو ذهاب التطبيق للخلفية. تبديل الفصل ليس مغادرة: الزمن للعمل كله. */
-  function flushProgress({ final = false } = {}) {
+  /**
+   * `final`: خروج من القارئ أو ذهاب التطبيق للخلفية. `leaving`: مغادرة هذا الفصل (إلى غيره أو خروجًا)؛ الزمن للعمل
+   * كله فلا يُرسل بها.
+   */
+  function flushProgress({ final = false, leaving = final } = {}) {
     clearTimeout(readerTogetherSection().state.progressTimer);
     readerTogetherSection().state.progressTimer = null;
     let fresh = 0;
@@ -219,6 +225,11 @@ export function createReaderScroll($ctx) {
     const progress = { chapterKey: $ctx.keyOf(seg.row), seriesRef: ref, page: seg.current, ratio: readRatio(seg.furthest, seg.pages.length) };
     const sentSig = `${progress.chapterKey}|${progress.page}|${progress.ratio}`;
     if (seg.sentSig === sentSig) return;
+    // موضعك محفوظ على الجهاز مع كل صفحة (writePosition). الخادم لأجهزتك الأخرى: أول صفحة من الفصل، ثم مرة في الدقيقة،
+    // وفورًا حين تتركه أو تنهيه أو تغلق الشاشة. كانت كل قلبة صفحة طلبًا وكتابة، وسحبًا عند كل جهاز آخر مفتوح.
+    const finished = seg.furthest >= seg.pages.length - 1;
+    if (!leaving && !finished && seg.sentAt != null && Date.now() - seg.sentAt < SERVER_POSITION_MS) return;
+    seg.sentAt = Date.now();
     seg.sentSig = sentSig;
     sync.enqueue('progress.set', progress);
   }
