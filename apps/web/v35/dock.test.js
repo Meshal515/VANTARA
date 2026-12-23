@@ -465,6 +465,39 @@ describe('smoothness: compositor-only motion', () => {
       expect(layers.section).toBe('anime');
     } finally { delete proto.animate; }
   });
+  // رحلة المحاكي (23 ديسمبر): التحديد ابتعد 3.4px عن زره. جوال مشغول يبدأ الحركة متأخرة عن إنشائها، والمهلة كانت من الساعة
+  const late = (proto, delay, frozenAt = Infinity) => {
+    proto.animate = function () {
+      const born = clock; let end;
+      const a = { cancel() { a.dead = true; }, set onfinish(f) { end = f; }, get onfinish() { return end; },
+        get currentTime() { return Math.min(frozenAt, Math.max(0, clock - born - delay)); } };
+      return a;
+    };
+  };
+  it('حركة بدأت متأخرة تكمل إلى آخرها: المهلة الاحتياطية لا تقطعها في منتصفها', () => {
+    const v = views(), proto = Object.getPrototypeOf(v.manga);
+    late(proto, 300);
+    try {
+      const layers = createLayers({ views: v, host: document.getElementById('home'), current: 'manga' });
+      layers.go('anime');
+      tick(T.enter + 200);
+      expect(layers.moving).toBe(true); // بقي منها 100ms على الشاشة
+      tick(300);
+      expect(layers.moving).toBe(false);
+      expect(layers.section).toBe('anime');
+    } finally { delete proto.animate; }
+  });
+  it('مؤقت متوقف لا يترك حركة معلّقة', () => {
+    const v = views(), proto = Object.getPrototypeOf(v.manga);
+    late(proto, 0, 40);
+    try {
+      const layers = createLayers({ views: v, host: document.getElementById('home'), current: 'manga' });
+      layers.go('anime');
+      tick(2 * T.enter + 400);
+      expect(layers.moving).toBe(false);
+      expect(layers.section).toBe('anime');
+    } finally { delete proto.animate; }
+  });
   it('opening the switcher prepares the other sections laid out but invisible, and closing without a choice releases them', () => {
     const v = views();
     const layers = createLayers({ views: v, host: document.getElementById('home'), current: 'manga' });

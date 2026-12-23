@@ -223,6 +223,10 @@ describe('صفحة «إدارة الخادم»', () => {
     return renderSettings.mock.calls.length;
   };
 
+  it('صورة رفضها الخادم (400 invalid_avatar): يُقال إن الصورة هي السبب، لا «حاول مجددًا»', async () => {
+    const { manageError } = await import('./shell/server-manage.js');
+    expect(manageError({ ok: false, status: 400, data: { error: 'invalid_avatar' } }, 'تعذّر حفظ الاسم والصورة. حاول مجددًا')).toBe('الخادم لم يقبل هذه الصورة. اختر صورة أخرى');
+  });
   it('خبر من الخلفية (ترجمة، تشخيص) لا يمسح اسم خادم يُكتب، ويحدّث بقية الصفحات', () => {
     expect(refresh, 'refreshSettings موجودة').toContain('renderSettings()');
     expect(run({ settingsPane: 'serverManage' }, 'settingsPane')).toBe(0);

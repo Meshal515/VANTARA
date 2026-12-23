@@ -11,6 +11,7 @@ export const settle = (promise) => Promise.resolve(promise).then((out) => out ??
 export function manageError(out, fallback = 'تعذّر تنفيذ الإجراء. حاول مجددًا') {
   const code = out?.data?.error;
   if (code === 'limit_reached' || code === 'server_full') return 'الخادم مكتمل: 10 أعضاء. أرشف حسابًا خاملًا أولًا';
+  if (code === 'invalid_avatar') return 'الخادم لم يقبل هذه الصورة. اختر صورة أخرى'; // /v1/server/meta
   if (code === 'already_processed') return 'انتهى هذا الطلب من قبل';
   if (out?.status === 403) return 'متاح لمالك الخادم فقط';
   if (out?.status === 401) return 'انتهت الجلسة. ادخل حسابك من جديد';

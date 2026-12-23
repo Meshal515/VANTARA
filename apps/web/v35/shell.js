@@ -3487,7 +3487,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         optClosed.setAttribute('aria-pressed', String(currentPolicy === 'closed'));
         policyNote.textContent = {
           owner_only: 'كل طلب انضمام ينتظر موافقتك، ولو معه رابط دعوة.',
-          invite_auto: 'من معه رابط دعوة صالح يدخل مباشرة، وغيره ينتظر موافقتك.',
+          invite_auto: 'من معه رابط دعوة صالح يدخل مباشرة. غيره، ومن أوقفته أو أزلته، ينتظر موافقتك.',
           closed: 'لا ينضم أحد جديد. الأعضاء الحاليون كما هم.',
         }[currentPolicy];
       };

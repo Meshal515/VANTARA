@@ -66,7 +66,7 @@ export function dayLineup(week, offset, now = Date.now()) {
 export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, reducedMotion = () => false, now = () => Date.now() }) {
   const gen = (list) => (list ?? []).slice(0, 2).map(genreAr).join('، ');
   const st = { filter: readFilter(), hero: 0, day: 0, sub: null, subTab: 'all', upd: 'all', airDay: null, airScrolled: false };
-  let host = null, silk = null, silkWrap = null, timer = 0, overlay = null, suspended = false, suspendedScroll = 0;
+  let host = null, silk = null, silkWrap = null, timer = 0, held = null, overlay = null, suspended = false, suspendedScroll = 0;
   const savedBodies = new Map();
   const bodyKey = () => `${st.filter}:${st.filter === 'all' ? st.upd : ''}`;
   const trendIdentities = new WeakMap();
@@ -167,6 +167,9 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     const lift = (c) => { if (c) c.style.transform = c.style.opacity = c.style.visibility = ''; };
     drag(reel, {
       rtl: () => isRtl(reel),
+      // الإصبع على البنر يوقف التقليب التلقائي، والمهلة تبدأ من جديد بعد الرفع: كان يقلب تحت الإصبع فتقفز السحبة عملين
+      start: () => { held = reel; },
+      rest: () => { held = null; if (timer) start(); },
       move: (dx) => {
         if (cards.length < 2) return;
         reel.classList.add('dragging');
@@ -821,7 +824,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
   function start() {
     stop();
     timer = setInterval(() => {
-      const d = host?.ownerDocument; if (!host?.isConnected || d?.hidden || overlay || (d?.defaultView?.scrollY ?? 0) > 200) return;
+      const d = host?.ownerDocument; if (!host?.isConnected || held?.isConnected || d?.hidden || overlay || (d?.defaultView?.scrollY ?? 0) > 200) return;
       setHero(st.hero + 1, 1);
     }, 7000);
   }
