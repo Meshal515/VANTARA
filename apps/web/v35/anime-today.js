@@ -1,4 +1,5 @@
 import { tagWork } from '../lib/removed-works.js';
+import { drag } from './motion-system.js';
 /**
  * رئيسية الأنمي — التصميم المعتمد (2026-11): البنر من جدول اليوم، ثم «تابع المشاهدة»، ثم جدول البث.
  *
@@ -179,8 +180,10 @@ export function createAnimeToday(h) {
     // يُعلَّم «يجهز». الشعار المحمّل محفوظ (logoCache)، فالعودة لعمل سبق عرضه تُظهر شعاره مباشرة.
     let latest = null;
     let shown = null;
-    function paintArt(src, poster, { instant = false } = {}) {
+    function paintArt(src, poster, { instant = false, from = 0 } = {}) {
       const layer = el('div', `ah-art-layer${src ? '' : ' ah-art-layer--poster'}`);
+      // الصورة تدخل من جهة العمل في التشكيلة: التالي من اليسار، والسابق من اليمين
+      if (from) layer.dataset.from = from > 0 ? 'next' : 'prev';
       if (src) layer.append(Object.assign(new Image(), { src, alt: '', className: 'ah-art-img', decoding: 'async' }));
       else {
         // بلا صورة عريضة: ضوء من ألوان الغلاف، والغلاف نفسه واضحًا في الطرف
@@ -265,6 +268,7 @@ export function createAnimeToday(h) {
     }
     async function select(m, { fromUser = false, instant = false } = {}) {
       if (fromUser) userPicked = true;
+      const from = fromUser ? Math.sign(order.indexOf(m) - order.indexOf(selected)) : 0;
       selected = m;
       const run = ++token;
       for (const c of lineup.children) {
@@ -285,7 +289,7 @@ export function createAnimeToday(h) {
       if (!userPicked && ready.src) writeTodayMemory({ for: first?.id, id: m.id, src: ready.src, logo: ready.logo });
       if (same) return void neighbours(m);
       paintBody(bodyFor(m, ready.logo), instant || Boolean(body.querySelector('.ah-skel-logo')));
-      paintArt(ready.src, m.poster);
+      paintArt(ready.src, m.poster, { from });
       neighbours(m);
     }
     function neighbours(m) {
@@ -313,6 +317,18 @@ export function createAnimeToday(h) {
       c.onclick = () => void select(m, { fromUser: true });
       lineup.append(c);
     }
+    // سحب البنر يقلب تشكيلة اليوم بترتيبها: الكلام يمشي مع الإصبع، والغلاف المختار يأتي إلى الوسط
+    drag(stage, {
+      move: (dx) => { body.classList.add('dragging'); body.style.transform = `translateX(${(dx * 0.16).toFixed(1)}px)`; },
+      end: (step) => {
+        body.classList.remove('dragging');
+        body.style.transform = '';
+        const m = step && order[order.indexOf(selected) + step];
+        if (!m) return;
+        void select(m, { fromUser: true });
+        centerInStrip(lineup, [...lineup.children].find((c) => c._m === m));
+      },
+    });
     const first = defaultPick(order, now);
     // أول إطار: آخر بنر محسوم لنفس الافتراضي (صورته من كاش الصور وشعاره)، وإلا هيكل بمقاس البنر
     const start = initialPick(order, first, readTodayMemory());

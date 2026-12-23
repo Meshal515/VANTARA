@@ -38,6 +38,7 @@
 .v35 .uv-rc.on{opacity:1;visibility:visible;transform:none;transition:transform .6s cubic-bezier(0.16, 1, 0.3, 1),opacity .5s ease .08s,visibility 0s}
 .v35 .uv-rc.out{visibility:visible;opacity:0;transform:translateX(calc(var(--dir,1) * -70px)) scale(.92)}
 .v35 .uv-rc.from{transition:none;opacity:0;visibility:visible;transform:translateX(calc(var(--dir,1) * 70px)) scale(.94)}
+.v35 .uv-reel.dragging .uv-rc{transition:none}
 .v35 .uv-rcimg{width:100%;height:100%;object-fit:cover;pointer-events:none}
 .v35 .uv-rc-sk{position:absolute;top:0;left:50%;margin-left:-100px;border-radius:var(--uv-r)}
 .v35 .uv-hinfo{position:relative;height:186px;margin-top:24px}

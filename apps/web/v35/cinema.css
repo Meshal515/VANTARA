@@ -679,6 +679,8 @@
   display: grid;
   gap: 6px;
   /* بطاقات الصف تتمدد لأطولها: السطور تبقى من الأعلى فيبدأ كل اسم من نفس الخط */
+  /* والفائض للصف الأخير فيقف سطر السنة والتقييم على خط واحد */
+  grid-template-rows: auto auto 1fr;
   align-content: start;
   border: 0;
   padding: 0;
@@ -724,6 +726,7 @@
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+  align-self: end;
   margin-top: -3px;
   font-size: 11.5px;
   color: var(--text-3);
