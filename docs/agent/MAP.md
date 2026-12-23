@@ -45,6 +45,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `AnimeEnginePlugin.kt` ~900L — exports: AnimeEnginePlugin
 - `AniyomiCandidateMedia.kt` ~50L
 - `AniyomiUpdateGate.kt` ~60L — exports: AniyomiUpdateGate
+- `StreamSearches.kt` ~20L — exports: StreamSearches
 
 ## android/app/src/main/kotlin/com/vantara/anime/catalog/
 - `CatalogCrawler.kt` ~150L — exports: CatalogCursor, CatalogStore, CatalogCrawler
@@ -101,7 +102,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `PlaybackWork.kt` ~10L — exports: PlaybackWork
 - `PlayerActivity.kt` ~3.2kL — exports: PlayerActivity
 - `PlayerPlan.kt` ~50L — exports: TimelineParts, SubtitleLanguages, SpeedSteps
-- `PlayerRules.kt` ~40L — exports: TextTrackHold, SubtitlePick, NextCountdown
+- `PlayerRules.kt` ~50L — exports: TextTrackHold, SubtitlePick, NextCountdown, PlayerRules
 - `PlayerViews.kt` ~200L — exports: SkipPill, SpeedWheel
 - `PreviewPlan.kt` ~50L — exports: PreviewPlan
 - `RouteGroups.kt` ~30L — exports: RouteGroups
@@ -128,6 +129,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## android/app/src/main/kotlin/com/vantara/anime/registry/
 - `Manifest.kt` ~200L — exports: Manifest, SourceEntry, ExtensionRef, Domains, PageEmbeds, PageEpisodes, CatalogHint, CardSelectors +1
+- `SourceIdentity.kt` ~20L — exports: SourceIdentity
 - `UserAnime.kt` ~200L — exports: InstalledAnimeSource, UserAnimeExtension, UserAnimeState, UserAnimeStore
 
 ## android/app/src/main/kotlin/com/vantara/anime/stream/
@@ -141,6 +143,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## android/app/src/main/kotlin/com/vantara/downloads/
 - `DownloadJob.kt` ~150L — exports: DownloadJob, Sidecar, DownloadFailure, SavedSubtitle, JobStore, Signatures
 - `DownloadNotice.kt` ~70L — exports: NoticeItem, NoticeContent, DownloadNotice
+- `DownloadRules.kt` ~20L — exports: DownloadRules
 - `DownloadRunner.kt` ~250L — exports: DownloadRunner
 - `DownloadService.kt` ~450L — exports: DownloadService
 - `DownloadsPlugin.kt` ~350L — exports: DownloadsPlugin — tests: downloads.test.js
@@ -162,7 +165,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `CoverReferers.kt` ~60L — exports: CoverReferers
 - `CoverShrink.kt` ~60L — exports: CoverShrink
 - `DiagnosticVisibility.kt` ~20L — exports: DiagnosticVisibility
-- `ExtensionEnginePlugin.kt` ~1.8kL — exports: ExtensionEnginePlugin, EngineModule
+- `ExtensionEnginePlugin.kt` ~1.9kL — exports: ExtensionEnginePlugin, EngineModule
 - `ExtensionFailure.kt` ~150L — exports: PageImageException, ExtensionFailure
 - `ExtensionStateFile.kt` ~80L — exports: ExtensionStateFile
 - `FillerSources.kt` ~100L — exports: FillerSpec
@@ -222,6 +225,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## android/app/src/main/kotlin/com/vantara/plugins/update/
 - `ApkCheck.kt` ~40L — exports: ApkCheck
+- `BundleFiles.kt` ~20L — exports: BundleFiles
 - `WebBundleState.kt` ~200L — exports: WebBundleState
 
 ## android/app/src/main/kotlin/com/vantara/usage/
@@ -238,7 +242,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `VerificationAcceptance.kt` ~90L — exports: VerificationAcceptance
 - `VerificationActivity.kt` ~400L — exports: VerificationActivity
 - `VerificationCoordinator.kt` ~60L — exports: VerificationCoordinator
-- `VerificationPlugin.kt` ~200L — exports: VerificationPlugin
+- `VerificationPlugin.kt` ~250L — exports: VerificationPlugin
 - `VerificationPolicy.kt` ~200L — exports: VerificationPolicy, VerificationPending, VerificationLedger
 - `VerificationTrace.kt` ~90L — exports: VerificationTrace, DebugCrashLog, DebugVerificationLog
 - `VerificationTunnel.kt` ~150L — exports: VerificationTunnel

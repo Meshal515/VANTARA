@@ -173,7 +173,7 @@ class DownloadsPlugin : Plugin() {
     }
 
     private fun job(c: Candidate, id: String, sourceKey: String = "", title: String = "", label: String = "", section: String = "anime") = DownloadJob(
-        id = id, sourceKey = sourceKey, url = c.url, headers = c.headers,
+        id = id, sourceKey = sourceKey, url = c.url, headers = c.headers, accountScope = com.vantara.verification.VantaraProfiles.activeAccountScope(),
         kind = if (c.container == Container.HLS) "HLS" else "FILE", sourceId = c.sourceId, quality = c.quality,
         title = title, label = label, section = section,
         subtitles = c.subtitles.map { Sidecar(it.url, it.lang, label = it.label ?: c.sourceName) },
@@ -212,7 +212,7 @@ class DownloadsPlugin : Plugin() {
             // فيُنزَّل إصدار غير الذي اختاره المستخدم (200MB المختار ← 1.1GB السابق)
             fresh.kind == "TORRENT" && (previous.torrentHash != fresh.torrentHash || previous.torrentFile != fresh.torrentFile) -> { store.delete(id); fresh }
             // نفس السيرفر: الرابط والترويسات الجديدة، والتقدّم ومعرّفات الملف من السابق
-            else -> previous.copy(url = fresh.url, headers = fresh.headers, subtitles = previous.subtitles.ifEmpty { fresh.subtitles },
+            else -> previous.copy(url = fresh.url, headers = fresh.headers, accountScope = fresh.accountScope, subtitles = previous.subtitles.ifEmpty { fresh.subtitles },
                 subtitleIdentity = previous.subtitleIdentity ?: fresh.subtitleIdentity, subtitleProviders = previous.subtitleProviders ?: fresh.subtitleProviders,
                 audio = previous.audio.ifEmpty { fresh.audio }, state = "queued", error = null, message = null)
         }

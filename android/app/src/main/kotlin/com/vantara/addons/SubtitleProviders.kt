@@ -15,6 +15,8 @@ data class AddonSubtitle(val id: String, val provider: String, val lang: String,
 
 object SubtitleProviders {
     private val json = Json { ignoreUnknownKeys = true }
+    private const val REQUEST_TIMEOUT_MS = 15_000L
+    private const val DISCOVER_BUDGET_MS = 25_000L
     fun providers(raw: String?): List<AddonSubtitleProvider> = runCatching { json.decodeFromString<List<AddonSubtitleProvider>>(raw ?: "[]").take(100) }.getOrDefault(emptyList())
     fun videoId(raw: String?, episode: Float, preferImdb: Boolean = false): Pair<String, String>? =
         videoIds(raw, episode).firstOrNull { !preferImdb || !it.second.startsWith("kitsu:") }
@@ -61,7 +63,9 @@ object SubtitleProviders {
         out + addresses.map { (s, e) -> "series" to "$imdb:$s:$e" }
     }.getOrDefault(emptyList())
 
-    fun discover(client: RemoteAddonClient, provider: AddonSubtitleProvider, context: String?, episode: Float, requestId: String, stream: com.vantara.anime.stream.Candidate? = null): List<AddonSubtitle> {
+    fun discover(client: RemoteAddonClient, provider: AddonSubtitleProvider, context: String?, episode: Float, requestId: String, stream: com.vantara.anime.stream.Candidate? = null, budgetMs: Long = DISCOVER_BUDGET_MS): List<AddonSubtitle> {
+        // ميزانية واحدة للمعرّفات الثلاثة: إضافة بطيئة كانت تأخذ مهلة كاملة لكل معرّف
+        val deadline = System.nanoTime() + budgetMs * 1_000_000
         // معرّف يرجع فارغًا أو يفشل لا ينهي البحث: نجرّب التالي (Kitsu ← IMDb بموسم TVDB ← المطلق)
         val accepted = videoIds(context, episode).filter { (type, id) ->
             (provider.types.isEmpty() || type in provider.types) && (provider.idPrefixes.isEmpty() || provider.idPrefixes.any { id.startsWith(it) })
@@ -69,7 +73,10 @@ object SubtitleProviders {
         var failure: Throwable? = null
         var answered = false
         for ((type, id) in accepted) {
-            val found = runCatching { discoverOne(client, provider, type, id, requestId, stream) }
+            val left = (deadline - System.nanoTime()) / 1_000_000
+            // أقل من ثانية لا تكفي طلبًا (وهي أقل مهلة يقبلها RemoteAddonClient)
+            if (left < 1000) { failure = failure ?: java.io.InterruptedIOException("انتهت مهلة الإضافة"); break }
+            val found = runCatching { discoverOne(client, provider, type, id, requestId, stream, minOf(left, REQUEST_TIMEOUT_MS)) }
             val tracks = found.getOrNull()
             if (tracks == null) { failure = found.exceptionOrNull(); continue }
             if (tracks.isNotEmpty()) return tracks
@@ -87,7 +94,7 @@ object SubtitleProviders {
         return v
     }
 
-    private fun discoverOne(client: RemoteAddonClient, provider: AddonSubtitleProvider, type: String, id: String, requestId: String, stream: com.vantara.anime.stream.Candidate?): List<AddonSubtitle> {
+    private fun discoverOne(client: RemoteAddonClient, provider: AddonSubtitleProvider, type: String, id: String, requestId: String, stream: com.vantara.anime.stream.Candidate?, timeoutMs: Long): List<AddonSubtitle> {
         val base = RemoteAddonClient.publicUrl(provider.manifestUrl)
         require(base.encodedPath.endsWith("/manifest.json"))
         val extras = listOfNotNull(
@@ -98,7 +105,7 @@ object SubtitleProviders {
         val path = base.encodedPath.removeSuffix("/manifest.json") + "/subtitles/$type/" + java.net.URLEncoder.encode(id, "UTF-8") +
             (if (extras.isEmpty()) "" else "/$extras") + ".json"
         val endpoint = base.newBuilder().encodedPath(path).build()
-        val raw = json.parseToJsonElement(client.request(endpoint.toString(), requestId)).jsonObject["subtitles"]?.jsonArray ?: return emptyList()
+        val raw = json.parseToJsonElement(client.request(endpoint.toString(), requestId, timeoutMs = timeoutMs)).jsonObject["subtitles"]?.jsonArray ?: return emptyList()
         require(raw.size <= 1000)
         return raw.mapIndexedNotNull { i, element -> runCatching {
             val obj = element.jsonObject

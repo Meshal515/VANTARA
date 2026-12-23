@@ -27,6 +27,8 @@ class RemoteAddonClient(base: OkHttpClient) {
         require(limit in 1..2 * 1024 * 1024)
         var target = publicUrl(url)
         val clampedTimeout = timeoutMs.coerceIn(1000, 45000)
+        // المهلة للطلب كله لا لكل تحويل: أربع قفزات كانت تعطي أربعة أضعافها
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(clampedTimeout)
         var hops = 0
         while (true) {
             val call = client.newCall(
@@ -37,7 +39,9 @@ class RemoteAddonClient(base: OkHttpClient) {
                     .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36")
                     .build(),
             )
-            call.timeout().timeout(clampedTimeout, TimeUnit.MILLISECONDS)
+            val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+            if (left <= 0) throw java.io.InterruptedIOException("انتهت مهلة الإضافة")
+            call.timeout().timeout(left, TimeUnit.MILLISECONDS)
             synchronized(cancelled) {
                 require(calls.putIfAbsent(requestId, call) == null) { "طلب إضافة مكرر" }
                 if (cancelled.remove(requestId) == true) call.cancel()
@@ -120,29 +124,35 @@ class RemoteAddonClient(base: OkHttpClient) {
             var fallback: ByteArray? = null
             var entries = 0
             var total = 0
+            var skipped = 0L
+            val chunk = ByteArray(8192)
+            // المتخطّى يُفكّ أيضًا حين ننتقل لما بعده، فله سقفه: ملف صغير قد ينفخ جيجابايتات
+            fun skip() {
+                while (true) {
+                    val n = zis.read(chunk)
+                    if (n <= 0) break
+                    skipped += n
+                    check(skipped <= limit * 8L) { "حجم نتيجة الإضافة أكبر من الحد" }
+                }
+            }
             while (entries < 32) {
                 val entry = zis.nextEntry ?: break
                 entries += 1
-                try {
-                    if (entry.isDirectory) continue
-                    val name = entry.name.lowercase(java.util.Locale.ROOT)
-                    val preferred = exts.any { name.endsWith(it) }
-                    if (!preferred && fallback != null) continue
-                    val out = java.io.ByteArrayOutputStream()
-                    val chunk = ByteArray(8192)
-                    while (true) {
-                        val n = zis.read(chunk)
-                        if (n <= 0) break
-                        total += n
-                        check(total <= limit) { "حجم نتيجة الإضافة أكبر من الحد" }
-                        out.write(chunk, 0, n)
-                    }
-                    val data = out.toByteArray()
-                    if (preferred && data.isNotEmpty()) return data
-                    if (fallback == null && data.isNotEmpty()) fallback = data
-                } finally {
-                    runCatching { zis.closeEntry() }
+                if (entry.isDirectory) { skip(); continue }
+                val name = entry.name.lowercase(java.util.Locale.ROOT)
+                val preferred = exts.any { name.endsWith(it) }
+                if (!preferred && fallback != null) { skip(); continue }
+                val out = java.io.ByteArrayOutputStream()
+                while (true) {
+                    val n = zis.read(chunk)
+                    if (n <= 0) break
+                    total += n
+                    check(total <= limit) { "حجم نتيجة الإضافة أكبر من الحد" }
+                    out.write(chunk, 0, n)
                 }
+                val data = out.toByteArray()
+                if (preferred && data.isNotEmpty()) return data
+                if (fallback == null && data.isNotEmpty()) fallback = data
             }
             return checkNotNull(fallback) { "ملف الترجمة المضغوط فارغ" }
         }

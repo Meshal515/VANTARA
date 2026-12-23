@@ -2,6 +2,7 @@ package com.vantara.notify
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -22,8 +23,8 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /** ما يحفظه الجهاز للفحص الدوري: عنوان الخادم ورمز الإشعارات الضيق، وآخر ما عُرض. */
-class NotifyStore(context: Context) {
-    private val prefs = context.getSharedPreferences("vantara_notify", Context.MODE_PRIVATE)
+class NotifyStore internal constructor(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(context.getSharedPreferences("vantara_notify", Context.MODE_PRIVATE))
 
     var endpoint: String?
         get() = prefs.getString("endpoint", null)
@@ -53,6 +54,13 @@ class NotifyStore(context: Context) {
     }
 
     fun clear() = prefs.edit().clear().apply()
+
+    /** يمسح دخولًا رُفض رمزه، إن كان ما زال هو المحفوظ: رد متأخر على حساب سابق لا يطفئ إشعارات الحساب الحالي. */
+    fun clearIf(endpoint: String, token: String): Boolean {
+        if (this.endpoint != endpoint || this.token != token) return false
+        clear()
+        return true
+    }
 }
 
 /**
@@ -130,8 +138,7 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             ).execute().use { res ->
                 if (res.code == 401) {
                     // الرمز أُلغي (خروج، حذف الحساب، أو من لوحة المالك): يتوقف الفحص حتى يدخل من جديد
-                    store.clear()
-                    cancel(applicationContext)
+                    if (store.clearIf(endpoint, token)) cancel(applicationContext)
                     return@withContext Result.success()
                 }
                 if (!res.isSuccessful) return@withContext retryOrFail()

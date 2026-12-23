@@ -35,4 +35,9 @@ class PlayerRulesTest {
         assertTrue(countsAsWatching(visible = true, started = true, playWhenReady = true, readyOrBuffering = true))
         assertFalse(countsAsWatching(visible = false, started = true, playWhenReady = true, readyOrBuffering = true))
     }
+
+    @Test fun `a film and an anime with the same number keep separate watched ranges`() {
+        assertEquals("coverage:u:5:1.0", PlayerRules.coverageKey("u", "anime", "5", 1f))
+        assertEquals("coverage:u:cinema:5:1.0", PlayerRules.coverageKey("u", "cinema", "5", 1f))
+    }
 }

@@ -596,7 +596,7 @@ class PlayerActivity : Activity() {
     private var usageUnsaved = 0L
     private var coverageEpisode: Float? = null
     private var coverage = WatchedRanges()
-    private fun coverageKey() = "coverage:${launch.usageUserId.orEmpty()}:${launch.animeId}:$episode"
+    private fun coverageKey() = PlayerRules.coverageKey(launch.usageUserId.orEmpty(), launch.section, launch.animeId.toString(), episode)
     private fun loadCoverage() {
         if (coverageEpisode == episode) return
         coverageEpisode = episode

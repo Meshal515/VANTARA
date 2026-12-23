@@ -92,10 +92,11 @@ internal class SafDocumentSessionStore<U>(
             session.closed = true
             sessions.remove(token, session)
             try {
+                // يبقى مسجّلًا حتى يُغلق فعلًا: فشل flush (امتلأ التخزين) كان يترك الملف مفتوحًا
                 session.output?.let { out ->
-                    session.output = null
                     out.flush()
                     out.close()
+                    session.output = null
                 }
                 val digest = MessageDigest.getInstance("SHA-256")
                 var size = 0L
@@ -113,10 +114,8 @@ internal class SafDocumentSessionStore<U>(
                 val matchesSha = expectedSha256 == null || expectedSha256.equals(hex, ignoreCase = true)
                 val matchesExpectedBytes = expectedBytes == null || expectedBytes == size
                 val ok = matchesWritten && matchesSha && matchesExpectedBytes
-                if (!ok) {
-                    runCatching { deleteTarget(session.uri) }
-                }
-                return DocumentVerifyResult(ok = ok, bytes = size, sha256 = hex, deletedCorrupt = !ok)
+                val removed = !ok && runCatching { deleteTarget(session.uri) }.isSuccess
+                return DocumentVerifyResult(ok = ok, bytes = size, sha256 = hex, deletedCorrupt = removed)
             } catch (t: Throwable) {
                 runCatching { session.output?.close() }
                 session.output = null
@@ -204,7 +203,7 @@ class SystemUiPlugin : Plugin() {
             maxOpenSessions = MAX_OPEN_DOCUMENTS,
             openOutput = { uri -> context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("تعذّر فتح الملف للكتابة") },
             openInput = { uri -> context.contentResolver.openInputStream(uri) ?: throw IOException("تعذّر قراءة الملف بعد حفظه") },
-            deleteTarget = { uri -> android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) },
+            deleteTarget = { uri -> check(android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)) { "لم يُحذف الملف" } },
         )
     }
 

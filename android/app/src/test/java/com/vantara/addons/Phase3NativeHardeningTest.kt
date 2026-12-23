@@ -98,6 +98,13 @@ class Phase3NativeHardeningTest {
         val now = 1_000_000L
         breaker.record("blocked.example", 429, 60_000L, now)
         breaker.record("blocked.example", 500, null, now, "/manga/1")
+        // تبريد الصفحة وحده، بلا تبريد المضيف الذي يخفيه: كان الاختبار يسجل فشلًا واحدًا فلا يُفتح أصلًا
+        val page = eu.kanade.tachiyomi.network.interceptor.HostBreaker()
+        repeat(3) { page.record("blocked.example", 500, null, now, "/manga/1") }
+        assertNull(page.waitMs("blocked.example", now + 1000L))
+        assertEquals(true, page.waitMs("blocked.example", now + 1000L, "/manga/1") != null)
+        page.resetHost("blocked.example")
+        assertNull(page.waitMs("blocked.example", now + 1000L, "/manga/1"))
         assertEquals(true, breaker.waitMs("blocked.example", now + 1000L) != null)
         breaker.resetHost("blocked.example")
         assertNull(breaker.waitMs("blocked.example", now + 1000L))

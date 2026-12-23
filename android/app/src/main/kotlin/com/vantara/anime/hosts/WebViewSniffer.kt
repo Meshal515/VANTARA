@@ -9,6 +9,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
+import com.vantara.verification.ProfileIsolationException
+import com.vantara.verification.ScopeSnapshot
+import com.vantara.verification.VantaraProfiles
 import eu.kanade.tachiyomi.network.interceptor.WebViewActivityHolder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Semaphore
@@ -46,17 +50,19 @@ class WebViewSniffer(
 
     private suspend fun sniffNow(url: String, referer: String?): Stream? {
         if (!isAllowedUrl(url)) return null
-        val found = CompletableDeferred<Stream>()
+        val scope = VantaraProfiles.currentScopeSnapshot()
+        // `null` = المتصفح لم يُفتح أو سقط: السيرفر بلا نتيجة، لا إلغاء لبحث الحلقة كلها
+        val found = CompletableDeferred<Stream?>()
         var view: WebView? = null
         var pollRef: Runnable? = null
         main.post {
             if (!found.isCompleted) {
                 try {
-                    val (v, p) = open(url, referer, found)
+                    val (v, p) = open(url, referer, found, scope)
                     view = v
                     pollRef = p
                 } catch (_: Throwable) {
-                    found.cancel()
+                    found.complete(null)
                 }
             }
         }
@@ -76,11 +82,17 @@ class WebViewSniffer(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun open(url: String, referer: String?, found: CompletableDeferred<Stream>): Pair<WebView, Runnable> {
+    private fun open(url: String, referer: String?, found: CompletableDeferred<Stream?>, scope: ScopeSnapshot): Pair<WebView, Runnable> {
         require(isAllowedUrl(url)) { "unsupported sniffer url scheme" }
         val activity = WebViewActivityHolder.get()
         val ua = userAgent()
         val view = WebView(activity ?: context)
+        try {
+            bindProfile(view, scope)
+        } catch (t: Throwable) {
+            runCatching { view.destroy() }
+            throw t
+        }
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -114,7 +126,7 @@ class WebViewSniffer(
             }
 
             override fun onRenderProcessGone(v: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                found.cancel()
+                found.complete(null)
                 (v.parent as? ViewGroup)?.removeView(v)
                 runCatching { v.destroy() }
                 return true
@@ -156,6 +168,21 @@ class WebViewSniffer(
         view.loadUrl(url, referer?.let { mapOf("Referer" to it) }.orEmpty())
         main.postDelayed(poll, 1500)
         return view to poll
+    }
+
+    /**
+     * ملف الحساب الذي طلب التشغيل، لا ملف واجهة التطبيق: كوكيز صفحات السيرفرات تبقى معه، ومنه يقرؤها المشغّل
+     * (AndroidCookieJar). يفشل مغلقًا كبقية المتصفحات المخفية (CloudflareInterceptor).
+     */
+    private fun bindProfile(view: WebView, scope: ScopeSnapshot) {
+        val profile = VantaraProfiles.tachiyomiProfileName(scope.scope)
+        if (!VantaraProfiles.isScopeCurrent(scope)) throw ProfileIsolationException("Account scope changed before sniffing")
+        if (VantaraProfiles.multiProfileSupported()) {
+            WebViewCompat.setProfile(view, profile)
+            VantaraProfiles.verifyWebViewProfile(view, profile, scope.scope)
+        } else {
+            VantaraProfiles.tachiyomiCookieManager(scope.scope)
+        }
     }
 
     companion object {

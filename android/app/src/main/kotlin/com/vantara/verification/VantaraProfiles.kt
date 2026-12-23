@@ -153,12 +153,20 @@ object VantaraProfiles {
         scopeListeners.remove(listener)
     }
 
+    private val runtimeSyncLock = Any()
+
+    /** الحالي لحظة التنفيذ لا ما طلبه صاحب النداء: تبديلان متزامنان لا يتركان المحرك على الحساب الأول. */
+    private fun syncRuntimeHostToCurrent() = synchronized(runtimeSyncLock) { runtimeHostScopeSync(currentSnapshot.scope) }
+
     private fun syncRuntimeHostScope(scope: String) {
         runCatching {
             val hostClass = Class.forName("com.vantara.runtime.RuntimeHost")
             val companion = hostClass.getField("Companion").get(null)
             companion.javaClass.getMethod("setActiveAccountScope", String::class.java)
                 .invoke(companion, scope)
+        }.onFailure {
+            // محرك غير موجود في هذه النسخة طبيعي؛ غيره يعني أن المحرك بقي على حساب آخر
+            if (it !is ClassNotFoundException) runCatching { android.util.Log.e("VantaraProfiles", "RUNTIME_SCOPE_SYNC_FAILED ${it.javaClass.simpleName}") }
         }
     }
 
@@ -206,11 +214,14 @@ object VantaraProfiles {
             }
             resolvedScope = currentSnapshot.scope
         }
-        runtimeHostScopeSync(resolvedScope)
+        syncRuntimeHostToCurrent()
         prewarmProfile(tachiyomiProfileName(resolvedScope))
     }
 
     fun activeAccountScope(): String = currentSnapshot.scope
+
+    /** الواجهة حدّدت الحساب (ولو كان المحلي)، لا افتراض ما قبل الإقلاع. */
+    internal fun scopeConfirmed(): Boolean = scopeExplicitlyConfirmed
 
     fun currentScopeEpoch(): Long = currentSnapshot.epoch
 
@@ -336,7 +347,7 @@ object VantaraProfiles {
                 ?.putString(KEY_ACTIVE_SCOPE, normalized)
             if (changed) editor?.commit() else editor?.apply()
         }
-        runtimeHostScopeSync(normalized)
+        syncRuntimeHostToCurrent()
         prewarmProfile(tachiyomiProfileName(normalized))
         if (changed) {
             for (listener in scopeListeners) {
@@ -627,7 +638,7 @@ object PinGrantVault {
                     if (activeEntry?.scope == key) activeEntry = null
                     return@withScopeLock false
                 }
-                if (snapshot.scope != VantaraProfiles.DEFAULT_ACCOUNT_SCOPE && key != snapshot.scope) {
+                if (key != snapshot.scope && (snapshot.scope != VantaraProfiles.DEFAULT_ACCOUNT_SCOPE || VantaraProfiles.scopeConfirmed())) {
                     // Reject stale write targeting a different account than the active scope.
                     return@withScopeLock false
                 }

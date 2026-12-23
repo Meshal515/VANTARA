@@ -39,7 +39,11 @@ class VerificationPlugin : Plugin() {
         VantaraProfiles.hydrate(context)
         VantaraProfiles.onScopeChanged(onScopeChanged)
         eu.kanade.tachiyomi.network.interceptor.SourceVerificationRequests.reporter = reportChallenge
-        VerificationCoordinator.attach(this) { item, state, reason -> main.post { emit(item, state, reason) } }
+        VerificationCoordinator.attach(this) { item, state, reason ->
+            val scope = VantaraProfiles.currentScopeSnapshot()
+            // حدث من حساب سابق انتظر دوره على خيط الواجهة لا يُعرض للحساب الجديد
+            main.post { if (VantaraProfiles.isScopeCurrent(scope)) emit(item, state, reason) }
+        }
         VerificationCoordinator.pending().forEach { emit(it, it.state, null) }
     }
     override fun handleOnResume() { foreground = true }
@@ -93,6 +97,7 @@ class VerificationPlugin : Plugin() {
         val item = VerificationCoordinator.begin(host) ?: return@post call.reject("التحقق غير متاح أو توجد جلسة مفتوحة")
         active = item
         activeScopeSnapshot = scopeSnapshot
+        call.data.put(SESSION_TOKEN, item.token)
         try {
             startActivityForResult(call, Intent(context, VerificationActivity::class.java)
                 .putExtra("host", item.host).putExtra("origin", item.origin).putExtra("url", item.url)
@@ -112,6 +117,11 @@ class VerificationPlugin : Plugin() {
     @ActivityCallback private fun verified(call: PluginCall?, result: ActivityResult) { main.post {
         val item = active ?: VerificationCoordinator.pending().firstOrNull { it.state == "active" }
         val startedSnapshot = activeScopeSnapshot
+        // نتيجة شاشة قديمة (بُدّل الحساب ثم فُتح تحقق جديد): لا تُنهي الجلسة الحالية
+        if (item != null && isStaleResult(item.token, result.data?.getStringExtra("token") ?: call?.data?.optString(SESSION_TOKEN))) {
+            call?.resolve(JSObject().put("state", "cancelled").put("reason", "superseded"))
+            return@post
+        }
         active = null
         activeScopeSnapshot = null
         if (item == null) { call?.resolve(JSObject().put("state", "cancelled")); return@post }
@@ -202,6 +212,12 @@ class VerificationPlugin : Plugin() {
     }
 
     companion object {
+        private const val SESSION_TOKEN = "sessionToken"
+
+        /** `null`/فارغ = النظام لم يقل لأي جلسة النتيجة: تُعامل كنتيجة الجلسة الحالية كما كانت. */
+        internal fun isStaleResult(activeToken: String, resultToken: String?): Boolean =
+            !resultToken.isNullOrEmpty() && resultToken != activeToken
+
         internal fun applyPinGrantUpdate(
             scope: String,
             grant: String?,

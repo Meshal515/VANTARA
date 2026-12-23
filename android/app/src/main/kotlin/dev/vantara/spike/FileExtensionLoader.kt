@@ -96,7 +96,7 @@ class FileExtensionLoader(private val context: Context) {
         if (!PKG.matches(pkg)) return
         val wanted = keep.map { it.lowercase() }.toSet()
         File(dir, "vault/$pkg").listFiles()?.forEach { f ->
-            if (f.name.removeSuffix(".apk") !in wanted) { f.setWritable(true, true); f.delete() }
+            if (prunable(f.name, f.lastModified(), wanted, System.currentTimeMillis())) { f.setWritable(true, true); f.delete() }
         }
         File(dir, "$pkg.apk").let { if (it.exists()) { it.setWritable(true, true); it.delete() } }
     }
@@ -104,7 +104,7 @@ class FileExtensionLoader(private val context: Context) {
     /** يحذف كل إصدارات الحزمة من الجهاز (إزالة الإضافة بأمر المستخدم). */
     fun erase(pkg: String) {
         prune(pkg, emptySet())
-        File(dir, "vault/$pkg").delete()
+        File(dir, "vault/$pkg").deleteRecursively()
     }
 
     fun load(spec: SourceSpec, apkBytes: ByteArray): Result {
@@ -256,7 +256,11 @@ class FileExtensionLoader(private val context: Context) {
         MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
 
-    private companion object {
+    internal companion object {
+        /** ملف يُكتب الآن (`.part` حديث) لا يُحذف تحت كاتبه: تنظيف إصدار كان يُفشل تثبيتًا جاريًا للحزمة نفسها. */
+        internal fun prunable(name: String, modifiedAt: Long, keep: Set<String>, now: Long): Boolean =
+            if (name.endsWith(".part")) now - modifiedAt > 10 * 60_000L else name.removeSuffix(".apk") !in keep
+
         const val METADATA_CLASS = "tachiyomi.extension.class"
         const val METADATA_FACTORY = "tachiyomi.extension.factory"
         const val METADATA_LIB = "tachiyomix.extensionLib"

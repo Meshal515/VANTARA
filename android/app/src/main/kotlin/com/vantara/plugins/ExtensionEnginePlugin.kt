@@ -693,7 +693,7 @@ class ExtensionEnginePlugin : Plugin() {
                 val previous = user.previousSpec() ?: error("لا إصدار سابق محفوظ لهذه الإضافة")
                 loader.readVerifiedCache(previous) ?: error("نسخة الإصدار السابق لم تعد على الجهاز")
                 val back = user.rolledBack() ?: error("لا إصدار سابق محفوظ لهذه الإضافة")
-                userStore.update { st -> st.copy(extensions = st.extensions.map { if (it.pkg == pkg) back else it }) }
+                check(userStore.replaceVersion(user, back)) { "MANGA_PACKAGE_CHANGED" }
                 forget(pkg)
                 if (user.versionCode > 0) updateHolds.edit().putLong(pkg, user.versionCode).apply()
                 call.resolve(JSObject().put("version", back.versionName).put("from", user.versionName))
@@ -1356,9 +1356,24 @@ class ExtensionEnginePlugin : Plugin() {
             loaded[sourceId]?.let { return@withLock it }
             loadSlots.withPermit {
                 check(userStore.extension(pkg)?.enabled != false) { "SOURCE_DISABLED" }
-                load(sourceId)
+                loadCurrent(pkg, sourceId)
             }
         }
+    }
+
+    /**
+     * حُذفت الحزمة أو حُدّثت والتحميل يعمل: ما حُمّل نسخة قديمة، فلا يبقى منشورًا بعد الحذف. يُعاد على الحالي،
+     * والمحذوفة ترد «غير مثبّت».
+     */
+    private suspend fun loadCurrent(pkg: String, sourceId: String): CatalogueSource {
+        repeat(3) {
+            val before = userStore.extension(pkg)?.sha256 to builtinClosed(pkg)
+            val source = load(sourceId)
+            if (before == userStore.extension(pkg)?.sha256 to builtinClosed(pkg)) return source
+            packages.remove(pkg)
+            loaded.keys.removeAll { ownedBy(it, pkg) }
+        }
+        error("MANGA_PACKAGE_CHANGED")
     }
 
     /** مصادر الحزمة كلها بعد تحميلها مرة، لكل لغاتها. */
@@ -1473,7 +1488,7 @@ class ExtensionEnginePlugin : Plugin() {
         // ٢) آخر إصدار سليم من مخزن الجهاز فقط
         val lkg = if (user != null) user.previousSpec() else base?.let { builtinSpecs.previousOf(it) }
         if (lkg != null) attempt(lkg, loader.readVerifiedCache(lkg))?.let {
-            if (user != null) user.rolledBack()?.let { back -> userStore.update { st -> st.copy(extensions = st.extensions.map { e -> if (e.pkg == back.pkg) back else e }) } }
+            if (user != null) user.rolledBack()?.let { back -> userStore.replaceVersion(user, back) }
             else builtinSpecs.rollback(spec.pkg)
             return@withContext it
         }
@@ -1745,7 +1760,8 @@ class ExtensionEnginePlugin : Plugin() {
         val user = userStore.extension(pkg)
         val healed = if (user != null) {
             val back = user.rolledBack() ?: return false
-            userStore.update { st -> st.copy(extensions = st.extensions.map { if (it.pkg == pkg) back else it }) }
+            // حُدّثت أثناء الفشل: الجديد يُجرَّب كما هو
+            userStore.replaceVersion(user, back)
             true
         } else {
             val base = packageSpec(pkg) ?: return false
