@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '621c8392b8da67f84a895d8b5b9163e74926c1b88d0af9e66f9285031b654109';
+const SHELL_DIGEST = 'e175743dbcc29bd73e4cf1ff616c78393ff7fb25005f1531d2e187742fb29c16';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -417,6 +417,7 @@ const SHELL = [
   '/lib/anime-genre-art.js',
   '/lib/recent-searches.js',
   '/lib/cinema-meta.js',
+  '/lib/addon-rows.js',
   '/lib/cinema-match.js',
   '/lib/cinema-fast.js',
   '/lib/cinema-identity.js',
