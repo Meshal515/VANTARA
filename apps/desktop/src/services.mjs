@@ -16,6 +16,7 @@ import fs, { mkdir, rm } from 'node:fs/promises';
 import { join, basename, resolve, sep } from 'node:path';
 import { tmpdir, freemem } from 'node:os';
 import { selectTorrentCacheRoot, windowsFixedRoots, prepareTorrentCache, cacheFreeBytes, validateStreamingHeadroom } from './torrent-cache.mjs';
+import { createResumePoints, prewarmRanges, resumePoint } from './resume-points.mjs';
 import { planWindow, readNeedsRebuild, rangeStart, createHolePuncher, safeEvictionEnd } from './torrent-window.mjs';
 import { createUnblockingLookup, FragmentingAgent, looksLikeSniReset, describeNetError } from './net-unblock.mjs';
 
@@ -396,6 +397,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
   // تسخين متعدد على المحرك الدائم: «المقترح» (top) ومرور الفأرة (hover) والصفوف الظاهرة (background).
   // المرور لا يرمي «المقترح»، والخلفي أصغر وأقل عددًا. المفتاح: infoHash|fileIdx
   const prewarms=new Map();
+  const resumePoints=createResumePoints(join(userData,'engine-state','resume-points.json'));
   const isPrewarm=state=>{for(const p of prewarms.values())if(p.state===state)return true;return false;};
   /**
    * المحرك الدائم (مثل أندرويد وNuvio): عملية تورنت واحدة تعيش ما دام التطبيق مفتوحًا، لا عملية لكل تشغيل.
@@ -498,7 +500,9 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     state.trace?.stop();state.stopped=true;state.budget?.dispose();state.resolveReady?.(false);state.resolveCommands?.(false);state.controller.abort();clearInterval(state.statsTimer);clearInterval(state.windowTimer);clearTimeout(state.firstFrameWatchdog);
     for(const pending of state.pending.values()) {clearTimeout(pending.timer);pending.reject(cancelled());}state.pending.clear();
     state.socket?.destroy();
+    const watched=state.resumePoint&&state.win&&state.infoHash?resumePoints.remember({infoHash:state.infoHash,fileIdx:state.win.index},state.resumePoint):null;
     state.cleanup=(async()=>{
+      await watched;
       if(state.proxy){state.proxy.closeAllConnections();await new Promise(resolve=>state.proxy.close(resolve));}
       await state.engineTask?.catch(()=>{});
       await state.bootstrapTask?.catch(()=>{});
@@ -732,6 +736,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     assertSession(state);
     state.trace.record('magnet-metadata-complete');
     if(metadata.details?.info_hash?.toLowerCase()!==candidate.infoHash)throw new Error('هوية التورنت لا تطابق النتيجة');
+    state.infoHash=candidate.infoHash;
     const index=selectTorrentFile(metadata.details.files,candidate);
     state.trace.record('file-selected',{fileIdx:index,fileBytes:Number(metadata.details.files[index]?.length)});
     emit(state,{type:'playback/stage',stage:'file-selected',fileIdx:index,bytes:metadata.details.files[index]?.length});
@@ -970,6 +975,8 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
       if(state.ready&&state.socket&&!state.socket.destroyed){
         try{const cache=await ipcCommand(state,['get_property','demuxer-cache-state']);const fw=Number(cache?.['fw-bytes']);if(Number.isFinite(fw))forwardCacheBytes=fw;}catch{}
       }
+      // موضع المتابعة للتسخين القادم (resume-points.mjs)؛ أثناء القفز readPos وذاكرة المشغّل من موضعين مختلفين
+      if(state.seekTarget==null&&state.mediaBuffering!==true)state.resumePoint=resumePoint({readPos:w.readPos,forwardCacheBytes,positionMs:state.progress.position,durationMs:state.progress.duration,fileLength:w.fileLength})??state.resumePoint;
       const positionSeconds=Number.isFinite(state.progress.position)?state.progress.position/1000:null;
       const durationSeconds=Number.isFinite(state.progress.duration)?state.progress.duration/1000:null;
       let contiguousEnd=null;
@@ -1165,8 +1172,10 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
   /** يقرأ أول الملف وآخره عبر المحرك (فيعطيهما أولوية القارئ) ثم يوقف التنزيل إن لم يُتبنَّ التجهيز بعد. */
   async function prewarmEdges(state,spec=PREWARM_ROLES.top) {
     const w=state.win,size=w?.fileLength;if(!(size>0)||!state.streamUrl)return;
-    const head=Math.min(size,spec.head),tail=Math.min(spec.tail,Math.max(0,size-head));
-    const ranges=[`bytes=0-${head-1}`,...(tail?[`bytes=${size-tail}-${size-1}`]:[])];
+    // الخلفي (tail=0) يبقى صغيرًا: موضع المتابعة لما يُرجَّح تشغيله فقط
+    const point=spec.tail?await resumePoints.lookup({infoHash:state.infoHash,fileIdx:w.index}):null;
+    const {edges,resume}=prewarmRanges({size,head:spec.head,tail:spec.tail,point});
+    const header=({from,to})=>`bytes=${from}-${to}`;
     const read=range=>new Promise(resolve=>{
       const attempt=()=>{
         if(state.stopped||!state.prewarming)return resolve(false);
@@ -1180,8 +1189,10 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
       };
       attempt();
     });
-    const results=await Promise.all(ranges.map(read));
-    state.trace.record('prewarm-edges',{bytes:head+tail,complete:results.every(Boolean)});
+    // الموضع بعد الطرفين لا معهما: المشغّل يقرأ الترويسة والفهرس قبل أن يقفز إليه
+    const results=await Promise.all(edges.map(range=>read(header(range))));
+    if(resume)results.push(await read(header(resume)));
+    state.trace.record('prewarm-edges',{bytes:[...edges,...(resume?[resume]:[])].reduce((sum,{from,to})=>sum+to-from+1,0),complete:results.every(Boolean)});
     if(!state.prewarming||state.stopped||!w)return;
     // التشغيل ينتظر هذا الوعد قبل أن يقرر الاستئناف، فلا يبقى التورنت موقوفًا بعد تبنّيه
     state.prewarmPause=idleTorrent(state.api,state.torrentId,{auth:state.auth,signal:state.controller.signal,body:'',timeout:5000}).then(paused=>{w.paused=paused;},()=>{});
