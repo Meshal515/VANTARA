@@ -138,3 +138,32 @@ it('uses the active PWA episode for cached Kitsu copies and later extension',asy
  const second=await AnimeEngine.prepare({copies:[],episode:3});sessions.push(second.session);await AnimeEngine.extend({session:second.session,copies:[stale]});await vi.advanceTimersByTimeAsync(0);
  expect(used).toEqual(['kitsu:12:2','kitsu:12:3']);expect(state.play).not.toHaveBeenCalled();
 });
+
+describe('تجهيز الحلقة لا يعلق ولا يختلط (فحص 23 ديسمبر)', () => {
+  it('مصدر انفجر لا يترك السيرفر «يجهز» ولا يمنع اكتمال التجهيز', async () => {
+    src.servers = async () => [server('fast')];
+    src.streams = async () => [{ get url() { throw new Error('رد تالف'); }, type: 'mp4' }];
+    const session = await prepare();
+    await vi.advanceTimersByTimeAsync(10);
+    const snap = await AnimeEngine.routes({ session });
+    expect(snap.done).toBe(true);
+    expect(snap.routes.map((r) => r.state)).toEqual(['UNAVAILABLE']);
+  });
+  it('الموسم المكتوب صراحة يسبق حلقة بلا موسم', async () => {
+    const asked = [];
+    src.episodes = async () => [{ ...episode, url: '/none', name: 'مترجم' }, { ...episode, url: '/s2', season: 2 }];
+    src.servers = async (ep) => { asked.push(ep.url); return []; };
+    const s = await AnimeEngine.prepare({ copies: [{ ...copy, requestedSeason: 2 }], episode: 1 }); sessions.push(s.session);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(asked).toEqual(['/s2']);
+  });
+  it('إعادة التجهيز بالمعرّف نفسه توقف بحث القديمة', async () => {
+    const signals = [];
+    src.streams = async (_sv, _accept, { signal }) => { signals.push(signal); return new Promise(() => {}); };
+    src.servers = async () => [server('dead')];
+    const first = await prepare();
+    await AnimeEngine.prepare({ copies: [copy], episode: 1, session: first });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(signals.map((x) => x.aborted)).toEqual([true, false]);
+  });
+});

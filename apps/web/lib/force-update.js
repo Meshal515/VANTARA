@@ -14,6 +14,8 @@ import { APK_ERRORS, activateStaged, canInstall, findUpdate, installApk, stageWe
 export const LATEST_RELEASE_URL = 'https://github.com/Meshal515/VANTARA/releases/latest';
 
 let activeOverlay = null;
+/** رد 426 يفتح الشاشة بلا هدف، ثم يصل فحص التحديث بالهدف الفعلي أو بإصدار أحدث: الزر ينفّذ آخر ما عُرف. */
+let activeRetarget = null;
 let activeObserver = null;
 let backListener = null;
 let activeResumeListener = null;
@@ -66,6 +68,7 @@ export function showForceUpdate({
 } = {}) {
   if (!doc?.body) return null;
   if (activeOverlay?.isConnected) {
+    activeRetarget?.({ apk, desktop, updateUrl });
     if (version) {
       const pill = activeOverlay.querySelector('.vfu__ver');
       if (pill) { pill.textContent = version; pill.hidden = false; }
@@ -144,6 +147,11 @@ export function showForceUpdate({
     progressWrap.hidden = true;
   };
 
+  activeRetarget = (next) => {
+    apk = next.apk ?? apk;
+    desktop = next.desktop ?? desktop;
+    if (next.updateUrl && next.updateUrl !== LATEST_RELEASE_URL) updateUrl = next.updateUrl;
+  };
   let busy = false;
   btn.addEventListener('click', async () => {
     if (busy) return;

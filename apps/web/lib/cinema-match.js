@@ -99,9 +99,16 @@ export function copyKind(c) {
 const EPISODE_TAIL = /(?:^|\s)(?:الحلقة|حلقة)(?:\s+[^A-Za-z\s]+)*\s*$/;
 
 /** 0..1: تطابق الكلمات اللاتينية (أو العربية عند غياب اللاتينية) بلا السنة الزائدة ولا رقم الموسم ولا الحلقة. */
-export function titleScore(wanted, sourceTitle) {
+/**
+ * `year`: سنة إصدار المطلوب إن عُرفت. سنة في اسمه غيرها جزء من الاسم («Blade Runner 2049» 2017، «Wonder Woman 1984» 2020)،
+ * وسنة لم تأتِ بعد جزء من الاسم دائمًا. حذفها كان يساوي «Blade Runner 2049» بـ«Blade Runner».
+ */
+export function titleScore(wanted, sourceTitle, year = null) {
   const stripSeason = (words) => words.filter((w) => !/^s\d{1,2}(e\d+)?$/.test(w));
-  const stripYear = (words) => words.filter((w) => !/^(19|20)\d{2}$/.test(w));
+  const isYear = (w) => /^(19|20)\d{2}$/.test(w);
+  const future = new Date().getFullYear() + 2;
+  const named = new Set(latinWords(wanted).filter((w) => isYear(w) && (Number(w) > future || (year != null && Number(w) !== Number(year)))));
+  const stripYear = (words) => words.filter((w) => !isYear(w) || named.has(w) || Number(w) > future);
   const cleanedSource = String(sourceTitle ?? '').replace(EPISODE_TAIL, ' ');
   const rawA = stripSeason(latinWords(wanted));
   const rawB = stripSeason(latinWords(cleanedSource));
@@ -155,9 +162,9 @@ export function titleScore(wanted, sourceTitle) {
 }
 
 /** أفضل تطابق بين أسماء العمل (اسمه وأسماؤه البديلة) وعنوان المصدر. */
-export function namesScore(names, sourceTitle) {
+export function namesScore(names, sourceTitle, year = null) {
   let best = 0;
-  for (const n of names) if (n) best = Math.max(best, titleScore(n, sourceTitle));
+  for (const n of names) if (n) best = Math.max(best, titleScore(n, sourceTitle, year));
   return best;
 }
 
@@ -188,7 +195,9 @@ export function judgeCopy(c, criteria, minScore = 0.85) {
   // البنية دليل أقوى من غياب كلمة في العنوان: صفحة بمواسم ليست فيلمًا، وفيلم صريح ليس مسلسلًا
   const structural = copyKind(c);
   if (structural && structural !== type) return { ok: false, score: 0, reason: 'kind' };
-  let score = namesScore([title, ...aliases], c.title);
+  let score = namesScore([title, ...aliases], c.title, year);
+  // المصدر أسقط الرقم من الاسم وكتب سنة إصدارنا نفسها («Wonder Woman 2020»): هو العمل
+  if (score < minScore && year && info.year === year && namesScore([title, ...aliases], c.title) >= minScore) score = 0.99;
   // اسم ضعيف («Dune» من «Dune: Part One»): يُقبل فقط بنفس السنة مكتوبة في العنوان
   if (score < minScore && criteria.weakAliases?.length) {
     const weak = namesScore(criteria.weakAliases, c.title);

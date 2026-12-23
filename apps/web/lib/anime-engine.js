@@ -157,6 +157,7 @@ export async function verify(sourceId) {
  * حين يرد الجميع، أو null إن تعذّر البحث. محرك أقدم بلا البث يُغذّى من البحث
  * المجمّع (نفس الشكل، بزمن واحد للكل).
  */
+export const SEARCH_SILENCE_MS = 90_000;
 export function searchStream(query, content = 'anime', onHit = () => {}, { timeoutMs = null, signal = undefined, diagnostic = null, exclude = [] } = {}) {
   const plugin = bridge();
   if (!plugin) return { done: Promise.resolve(null), cancel() {} };
@@ -165,9 +166,13 @@ export function searchStream(query, content = 'anime', onHit = () => {}, { timeo
   let settle;
   let over = false;
   const done = new Promise((r) => (settle = r));
+  // جسر سقط قبل searchDone: بلا أي رد لهذه المدة ينتهي البحث بما وصل، لا انتظار بلا نهاية
+  let watchdog = null;
+  const alive = () => { clearTimeout(watchdog); if (!over) watchdog = setTimeout(() => { diagnostic?.record('bridge_search_silent', { query, searchId }); end(null); }, SEARCH_SILENCE_MS); };
   const end = (value) => {
     if (over) return;
     over = true;
+    clearTimeout(watchdog);
     signal?.removeEventListener('abort', cancel);
     for (const h of handles) void Promise.resolve(h).then((x) => x?.remove?.());
     handles = [];
@@ -182,6 +187,7 @@ export function searchStream(query, content = 'anime', onHit = () => {}, { timeo
   else signal?.addEventListener('abort', cancel, { once: true });
   void (async () => {
     if (over) return;
+    alive();
     await configure();
     if (over) return;
     if (typeof plugin.searchStream !== 'function') {
@@ -202,6 +208,7 @@ export function searchStream(query, content = 'anime', onHit = () => {}, { timeo
     };
     if (!await listen('searchHit', (e) => {
         if (over || e.searchId !== searchId) return;
+        alive();
         if (e.needsHuman) for (const fn of humanListeners) fn(e.sourceId);
         onHit(e);
       })) return;
@@ -210,6 +217,7 @@ export function searchStream(query, content = 'anime', onHit = () => {}, { timeo
       if (e.error) diagnostic?.record('bridge_search_failed', { query, searchId, error: e.error, diagnostic: e.diagnostic });
       end(e.error ? null : true);
     })) return;
+    alive();
     await plugin.searchStream({ query, content, searchId, ...(timeoutMs ? { timeoutMs } : {}), ...(exclude.length ? { exclude: [...exclude] } : {}) });
   })().catch(error => { diagnostic?.record('bridge_search_failed', { query, searchId, error }); end(null); });
   return {
@@ -593,6 +601,8 @@ export async function prepare({ copies, episode, quality = 1080, variant = 'SUB'
   return out ? { ...out, copies: out.copies ?? copies } : null;
   } catch (error) {
     if (addonDiscoverySessions.get(id) === context) addonDiscoverySessions.delete(id);
+    // ويندوز والويب: تجهيز تجاوز المهلة يبقى يبحث ويفتح روابط بلا أحد ينتظره
+    if (!native) { try { void Promise.resolve(plugin?.closeSession?.({ session: id })).catch(() => {}); } catch {} }
     if (native && nativeAddonSessions.get(id) === state) {
       cancelNativeAddons(id);
       // A timed-out bridge could have opened native resources before JS was notified.
@@ -613,9 +623,13 @@ export async function withAddonCopies(copies, identity) {
 }
 /** First confirmed copies can prepare while the other discovery path remains pending. */
 export async function firstAvailableCopies(locator, addons) {
-  const found = Promise.resolve(locator).then(x => x ?? { copies: [] });
+  // بحث المصادر فشل: الإضافات تكفي إن وجدت (كان الفشل يُسقط فتح السيرفرات كله). بلا نسخة من الطريقين يُقال السبب
+  let failure = null;
+  const found = Promise.resolve(locator).then(x => x ?? { copies: [] }, error => { failure = error; return { copies: [] }; });
   const extra = Promise.resolve(addons).then(copies => ({ copies }), () => ({ copies: [] }));
-  return Promise.race([found.then(x => x.copies.length ? x : extra.then(y => y.copies.length ? y : x)), extra.then(x => x.copies.length ? x : found)]);
+  const first = await Promise.race([found.then(x => x.copies.length ? x : extra.then(y => y.copies.length ? y : x)), extra.then(x => x.copies.length ? x : found)]);
+  if (!first.copies.length && failure) throw failure;
+  return first;
 }
 export async function hasAddonStreams(identity){try{return (await withAddonCopies([],identity)).length>0;}catch{return false;}}
 

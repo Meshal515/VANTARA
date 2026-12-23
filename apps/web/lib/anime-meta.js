@@ -306,6 +306,8 @@ export function _clearAnimeDetailCache() {
 
 export async function fetchAnimeDetail(id, opts = {}) {
   const key = Number(id);
+  // عمل حذفه المالك لا يعود من الذاكرة (كان يظهر في المعاينة والبطاقات حتى 10 دقائق)
+  if (isRemovedAny([`anime:${key}`, String(key)])) return null;
   const now = opts.now ?? Date.now();
   const cache = detailCacheFor(opts);
   const cached = !opts.force ? cache.get(key) : null;

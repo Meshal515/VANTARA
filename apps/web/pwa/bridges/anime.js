@@ -107,7 +107,9 @@ async function runCopy(r, s, copy, episode) {
     ? eps[0] ?? null
     : (() => {
       const numbered = eps.filter(e => Number(e.number) === Number(episode));
-      const matches = copy.requestedSeason == null ? numbered : numbered.filter(e => e.season == null || Number(e.season) === Number(copy.requestedSeason));
+      // الموسم المكتوب صراحة أولًا؛ حلقة بلا موسم تُقبل فقط حين لا يكتبه المصدر
+      const exact = copy.requestedSeason == null ? [] : numbered.filter(e => e.season != null && Number(e.season) === Number(copy.requestedSeason));
+      const matches = copy.requestedSeason == null ? numbered : exact.length ? exact : numbered.filter(e => e.season == null);
       if (matches.length <= 1) return matches[0] ?? null;
       const score = (e) => {
         const text = `${e.title ?? ''} ${e.name ?? ''} ${e.url ?? ''}`.toLowerCase();
@@ -208,7 +210,8 @@ async function runCopy(r, s, copy, episode) {
         if (!qualities.size) upsert(s, { ...route, state: 'UNAVAILABLE', reason: rejectedReason ?? 'RESOLVER_EMPTY: لم يُستخرج رابط فيديو' });
       } catch (error) {
         accepting = false;
-        await Promise.all(publications);
+        // المنشور قد يكون هو سبب الفشل: انتظاره بـall يرمي من هنا ويترك المسار «يجهز» للأبد
+        await Promise.allSettled(publications);
         if (!qualities.size) upsert(s, { ...route, state: 'UNAVAILABLE', reason: String(error?.message ?? error) });
         for (const qr of qualities.values()) {
           const old = s.routes.get(qr.id);
@@ -252,9 +255,11 @@ async function startCopies(r, s, copies) {
   const fresh = copies.filter((c) => c?.sourceId && !s.copies.has(`${c.sourceId}|${c.url}`));
   for (const c of fresh) { s.copies.add(`${c.sourceId}|${c.url}`); s.effectiveCopies.push(c); }
   s.running += 1;
-  await Promise.all([
-    ...fresh.filter(c => !c.sourceId.startsWith('addon|')).map(c => runCopy(r, s, c, s.episode)),
-    runProgressive(fresh.filter(c => c.sourceId.startsWith('addon|')).map(c => ({ origin: sourcesOf(r).def(c.sourceId)?.domain, run: () => runCopy(r, s, c, s.episode) })), { signal: s.controller.signal }),
+  // خطأ مصدر واحد لا يمنع «اكتمل التجهيز»: بلاه ينتظر المشغّل حتى مهلته
+  const attempt = (c) => runCopy(r, s, c, s.episode).catch((error) => { console.error('تعذّر تجهيز مصدر', c.sourceId, error); });
+  await Promise.allSettled([
+    ...fresh.filter(c => !c.sourceId.startsWith('addon|')).map(attempt),
+    runProgressive(fresh.filter(c => c.sourceId.startsWith('addon|')).map(c => ({ origin: sourcesOf(r).def(c.sourceId)?.domain, run: () => attempt(c) })), { signal: s.controller.signal }),
   ]);
   s.running -= 1;
   if (s.running === 0 && !s.closed) {
@@ -410,6 +415,8 @@ export const AnimeEngine = {
     const r = await rt();
     const id = session ?? rid('s');
     const s = { id, episode: Number(episode), quality, variant, probe: Boolean(probe), preferredSourceId, preferredServer, routes: new Map(), cands: new Map(), copies: new Set(), effectiveCopies: [], done: false, closed: false, running: 0, waiters: [], controller: new AbortController(), addonSnapshot: r.addons?.registry.snapshot() };
+    // إعادة التجهيز بالمعرّف نفسه: القديمة تُغلق، وإلا بقيت تبحث وتبث فوق الجديدة
+    if (sessions.has(id)) await AnimeEngine.closeSession({ session: id });
     sessions.set(id, s);
     const ordered = preferredSourceId ? [...copies].sort((a, b) => Number(b.sourceId === preferredSourceId) - Number(a.sourceId === preferredSourceId)) : copies;
     void startCopies(r, s, ordered ?? []);
