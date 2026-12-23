@@ -116,8 +116,18 @@ export function renderAddonsHub({
 
   // ── تفضيلات العرض المحفوظة على الجهاز (المفضّلة، ألقاب وصور المستودعات، اللغات) ──
   const PREF_KEY = `vantara.addons.hub.v1:${profile}`;
-  const pref = (() => { try { return JSON.parse(globalThis.localStorage?.getItem(PREF_KEY) || 'null') || {}; } catch { return {}; } })();
-  pref.provPins ??= []; pref.pins ??= {}; pref.order ??= {}; pref.repoMeta ??= {}; pref.langs ??= {};
+  // التفضيلات ليست بيانات المحرك: قيمة عرض قديمة أو تالفة لا يجوز أن تمنع فتح المدير.
+  // احتفظ بالقيم السليمة ولا تكتب أو تحذف شيئًا عند القراءة.
+  const objectPref = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const strings = (value) => Array.isArray(value) ? value.filter((v) => typeof v === 'string') : [];
+  const perProvider = (value) => Object.fromEntries(Object.keys(PROV).filter((p) => objectPref(value) && Array.isArray(value[p])).map((p) => [p, strings(value[p])]));
+  const pref = (() => {
+    let raw;
+    try { raw = JSON.parse(globalThis.localStorage?.getItem(PREF_KEY) || 'null'); } catch {}
+    if (!objectPref(raw)) raw = {};
+    return { ...raw, provPins: strings(raw.provPins), pins: perProvider(raw.pins), order: perProvider(raw.order),
+      langs: perProvider(raw.langs), repoMeta: objectPref(raw.repoMeta) ? Object.fromEntries(Object.entries(raw.repoMeta).filter(([, v]) => objectPref(v))) : {} };
+  })();
   const savePref = () => { try { globalThis.localStorage?.setItem(PREF_KEY, JSON.stringify(pref)); return true; } catch { return false; } };
 
   const S = {

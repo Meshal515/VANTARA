@@ -210,10 +210,13 @@ export function createRegistry({ engines, store, ctx, now = () => Date.now(), lo
         // معرّف مشحون سابقًا غاب: ترحيل بتطابق وحيد، وإلا يبقى من نسخته المحلية
         const missing = Object.keys(state).filter((id) => !state[id].user && !seen.has(id));
         const fresh_ = accepted.filter(({ def }) => !state[def.id]);
+        // Freeze identities before mutating state: deleted/migrated entries must still count
+        // as rivals, and must never be dereferenced after deletion.
+        const missingIdentities = new Map(missing.map((id) => [id, identityOf(state[id].stable.def)]));
         for (const id of missing) {
-          const key = identityOf(state[id].stable.def);
+          const key = missingIdentities.get(id);
           const targets = fresh_.filter(({ def }) => identityOf(def) === key);
-          const rivals = missing.filter((m) => identityOf(state[m].stable.def) === key);
+          const rivals = missing.filter((m) => missingIdentities.get(m) === key);
           if (targets.length === 1 && rivals.length === 1) {
             const to = targets[0].def.id;
             log(`رُحّل ${id} إلى ${to} (تطابق وحيد بالاسم واللغة)`);

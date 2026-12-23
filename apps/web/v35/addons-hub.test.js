@@ -291,3 +291,22 @@ it('renders a bounded available window and searches beyond it', async () => {
   expect(root.querySelector('.y-avail-row .y-nm').textContent).toBe('Extension 1153');
   root.close();
 });
+
+// Regression: a malformed view preference must never hide installed engines on Windows.
+it.each([
+  'true',
+  '{"provPins":{}}',
+  '{"langs":{"stremio":{}}}',
+  '{"pins":{"mihon":42},"order":{"mihon":"bad"},"repoMeta":false}',
+])('Windows: malformed saved display preferences do not block the addons hub (%s)', async (saved) => {
+  const { window, store } = setup();
+  window.innerWidth = 1366;
+  store.set('vantara.addons.hub.v1:t', saved);
+  const root = mount({ registry: { list: () => [] }, repositories: manga() });
+  await tick();
+  expect(root.querySelector('[data-y="prov"][data-id="stremio"]')).toBeTruthy();
+  expect(root.querySelector('[data-y="prov"][data-id="mihon"]')).toBeTruthy();
+  expect(root.textContent).not.toContain('لا محرك إضافات هنا');
+  expect(store.get('vantara.addons.hub.v1:t')).toBe(saved);
+  root.close();
+});
