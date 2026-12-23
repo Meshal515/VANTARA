@@ -9,10 +9,13 @@ import { mountDepth } from '../depth.js';
 import { workStyleOf } from '../appearance.js';
 import { buildMarkSheet } from '../episode-marks.js';
 import { workKind, workMenuEntries } from '../work-menu.js';
+import { createSeasonFirst, episodesAr } from './season-first.js';
 
 export function createCinemaHeaderTools(ctx) {
   const { SOURCE_NAMES, arabize, cachedOverview, cinemaStorageSection, deps, descriptor, el, epSeen, facts, image, inList, locateHandle, markEpisodes, me, paintSources, play, playKey, q, rail, refOf, remainingAr, rememberType, resumePoint, rows, runtimeAr, seasonSeen, seasonsAr, slim, startWarm, text, titleMark, toast, toggleList, watchAll } = ctx;
   // live: button, genreAr, state, sync, types
+
+  const seasonFirst = createSeasonFirst(ctx);
 
   // ───────────── أدوات الترويسة (نفس نظام aw-tools/aw-menu في الأنمي) ─────────────
   let toolsView = null;
@@ -450,7 +453,7 @@ export function createCinemaHeaderTools(ctx) {
       body.append(el('div', 'cn-skel cn-skel-btn'), el('div', 'cn-skel cn-skel-line'), el('div', 'cn-skel cn-skel-line short'));
     }
 
-    // «المسلسل أولًا»: المواسم والحلقات قبل القصة
+    // «الموسم أولًا»: المواسم والحلقات قبل القصة
     if (look === 'series' && m.type === 'series') {
       const about = body.querySelector('.cn-about'), eps = body.querySelector('#cinemaEpisodes');
       if (about && eps) eps.after(about);
@@ -523,17 +526,30 @@ export function createCinemaHeaderTools(ctx) {
       for (const s of m.seasons.filter((x) => x.episodes.length)) {
         const b = ctx.button(`cn-season-row${s.n === ctx.state.season ? ' active' : ''}`, '', () => {
           deps.closeSheet();
-          ctx.state.season = s.n;
-          renderEpisodes(host, m);
-          void arabize(m, s.n);
-          void paintSources(m, s.n);
+          openSeason(host, m, s.n);
         });
-        b.append(el('b', null, s.n === 0 ? 'إضافات' : `الموسم ${s.n}`), el('span', null, `${s.episodes.length} حلقة`));
+        b.append(el('b', null, s.n === 0 ? 'إضافات' : `الموسم ${s.n}`), el('span', null, episodesAr(s.episodes.length)));
         if (s.n === ctx.state.season) b.setAttribute('aria-current', 'true');
         list.append(b);
       }
       body.append(head, list);
     }, { tone: 'cinema' });
+  }
+
+  /** تبديل الموسم من القائمة أو من بطاقته: حلقاته وتعريبها ومصادره. */
+  function openSeason(host, m, n) {
+    if (n === ctx.state.season) return;
+    const order = (m.seasons ?? []).filter((s) => s.episodes.length).map((s) => s.n);
+    const dir = Math.sign(order.indexOf(n) - order.indexOf(ctx.state.season)) || 1;
+    ctx.state.season = n;
+    ctx.state.epQuery = '';
+    renderEpisodes(host, m);
+    if (host.querySelector('.cn-sf-head')) {
+      seasonFirst.center(host.querySelector('.cn-sf-rail'), true);
+      seasonFirst.enter(host.querySelector('.cn-eps'), dir);
+    }
+    void arabize(m, n);
+    void paintSources(m, n);
   }
 
   function renderEpisodes(host, m) {
@@ -558,7 +574,7 @@ export function createCinemaHeaderTools(ctx) {
     const aired = season.episodes.filter((e) => !(e.released && e.released > now)).length;
     const counter = el('p', 'cn-eps-count', `شاهدت ${seasonSeen(m, season)} من ${aired || season.episodes.length}`);
     const list = el('ol', 'cn-eps');
-    // «المسلسل أولًا»: البحث في الحلقات وترتيبها (مطلوبان في كل نمط جديد)
+    // «الموسم أولًا»: البحث في الحلقات وترتيبها (مطلوبان في كل نمط جديد)
     const query = seriesFirst ? (ctx.state.epQuery ?? '').trim().toLowerCase() : '';
     const ordered = seriesFirst && ctx.state.epNewestFirst ? [...season.episodes].reverse() : season.episodes;
     const shown = query ? ordered.filter((e) => String(e.n) === query || (e.title ?? '').toLowerCase().includes(query)) : ordered;
@@ -625,46 +641,18 @@ export function createCinemaHeaderTools(ctx) {
       if (fresh) { fresh.textContent = old.textContent; fresh.dir = old.dir; fresh.classList.remove('cn-pending'); }
     }
     if (seriesFirst) {
-      head.append(seriesTools(m, host));
       if (query && !shown.length) list.append(el('li', 'cn-note', 'لا حلقة بهذا الاسم أو الرقم في هذا الموسم.'));
-      host.replaceChildren(seasonRail(m, host, seasons, season), head, counter, list);
+      const rail = seasonFirst.rail(host, m, seasons, season, (n) => openSeason(host, m, n));
+      const top = seasonFirst.head(m, season, { seasons, pick: () => seasonPicker(m, host), tools: seriesTools(m, host), counter });
+      // الشريط نفسه يبقى في مكانه: إخراجه وإرجاعه يصفّر تمريره
+      if (rail && rail.parentElement === host) { while (rail.nextSibling) rail.nextSibling.remove(); host.append(top, list); }
+      else {
+        host.replaceChildren(...[rail, top, list].filter(Boolean));
+        requestAnimationFrame(() => seasonFirst.center(rail, false));
+      }
     } else host.replaceChildren(head, counter, list);
     host.dataset.painted = '1';
     if (first) stripIn([...list.children].slice(0, 6));
-  }
-
-  /**
-   * «المسلسل أولًا»: المواسم شريط لقطات حادة بتقدّم كل موسم، قبل الحلقات. لمسة الموسم تبدّل الحلقات تحته
-   * (نفس عمل قائمة المواسم: الحلقات، والتعريب، والمصادر).
-   */
-  function seasonRail(m, host, seasons, current) {
-    const wrap = el('section', 'cn-sf-seasons');
-    const total = seasons.reduce((n, x) => n + x.episodes.length, 0);
-    const title = el('header', 'cn-sf-head');
-    title.append(el('h2', null, 'المواسم'), el('span', null, `${seasons.filter((x) => x.n !== 0).length} مواسم · ${total} حلقة`));
-    const rail = el('div', 'cn-sf-rail');
-    for (const x of seasons) {
-      const seen = seasonSeen(m, x);
-      const ratio = x.episodes.length ? seen / x.episodes.length : 0;
-      const b = ctx.button(`cn-sf-season${x.n === current.n ? ' active' : ''}`, '', () => {
-        if (x.n === ctx.state.season) return;
-        ctx.state.season = x.n;
-        ctx.state.epQuery = '';
-        renderEpisodes(host, m);
-        void arabize(m, x.n);
-        void paintSources(m, x.n);
-      }, x.n === 0 ? 'إضافات' : `الموسم ${x.n}`);
-      const art = el('span', 'cn-sf-art');
-      const e1 = x.episodes[0];
-      art.append(image(e1?.thumbHd ?? e1?.thumb ?? m.background ?? m.poster, 'cn-img', { fallback: [m.background ?? m.poster].filter(Boolean) }));
-      const bar = el('span', 'cn-sf-bar'); const fill = el('i'); fill.style.width = `${(ratio * 100).toFixed(1)}%`; bar.append(fill); art.append(bar);
-      b.append(art, el('b', null, x.n === 0 ? 'إضافات' : `الموسم ${x.n}`), el('span', null, ratio >= 1 ? 'شاهدته' : seen ? `${seen} من ${x.episodes.length}` : `${x.episodes.length} حلقات`));
-      if (x.n === current.n) b.setAttribute('aria-current', 'true');
-      rail.append(b);
-    }
-    wrap.append(title, rail);
-    requestAnimationFrame(() => rail.querySelector('.active')?.scrollIntoView?.({ inline: 'center', block: 'nearest' }));
-    return wrap;
   }
 
   /** البحث (اسم الحلقة أو رقمها) والترتيب في رأس الحلقات. */

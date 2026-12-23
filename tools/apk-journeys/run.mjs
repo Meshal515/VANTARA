@@ -10,6 +10,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { boot } from '../ui-qa/rig.mjs';
+import { measureLayout, mountBanner, openSeasons, readBanner } from './design-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 
 const PKG = 'com.vantara.app.debug';
@@ -450,6 +451,30 @@ await journey('أغلفة آخر التحديثات على حساب خادم (8 
   if (!out.cover) throw new Error('لم يُحفظ غلاف العمل على الجهاز');
   if (!out.decoded || !out.visible) throw new Error('الغلاف المستعاد لا يظهر للمستخدم: ' + JSON.stringify(out));
   return out;
+});
+
+await journey('الواجهات (23 ديسمبر): بنر الموحدة يمشي مع إصبع حقيقي ويقلب ولا يفتح العمل، والبطاقات وصفحات العمل على خط واحد، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {
+  // المحاكي يوقف الحركات فيصير WebView في «تقليل الحركة» ولا يُتتبَّع الإصبع: تُعاد كما في رحلة نظام الحركة
+  for (const k of ['animator_duration_scale', 'transition_animation_scale', 'window_animation_scale']) await device.shell(`settings put global ${k} 1`);
+  await device.shell(`am force-stop ${PKG}`);
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const at = await page.evaluate(mountBanner);
+  const y = Math.round(at.y * at.dpr);
+  await device.input.drag({ x: Math.round((at.x - 50) * at.dpr), y }, { x: Math.round((at.x + 70) * at.dpr), y }, 30);
+  await new Promise((r) => setTimeout(r, 900));
+  await page.screenshot({ path: join(OUT, 'design-banner.png') }).catch(() => {});
+  const banner = await page.evaluate(readBanner);
+  if (banner.on !== 1 || banner.opened || banner.left || banner.followed < 20 || banner.peeked < 0.2) throw new Error('بنر الموحدة: ' + JSON.stringify(banner));
+  const layout = await page.evaluate(measureLayout);
+  if (layout.metaTops.length !== 1) throw new Error('السنة ليست على خط واحد: ' + JSON.stringify(layout));
+  if (layout.headingEdges.length !== 1) throw new Error('عناوين صفحة العمل ليست على حافة واحدة: ' + JSON.stringify(layout));
+  if (layout.lines.length !== 2 || layout.lines[0] >= layout.lines[1]) throw new Error('اسم الحلقة وعدد ما شوهد ليسا بسطرين: ' + JSON.stringify(layout));
+  if (layout.numberOverflow > 1) throw new Error('رقم الفصل العشري يخرج من عموده: ' + JSON.stringify(layout));
+  const seasons = await page.evaluate(openSeasons);
+  if (seasons.cards !== 3 || seasons.images !== 3 || seasons.ticks !== 4 || !seasons.same || !seasons.title?.includes('الموسم 3') || seasons.episodes !== 6 || !seasons.onScreen || seasons.overflowX > 0) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
+  return { banner, layout, seasons };
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));

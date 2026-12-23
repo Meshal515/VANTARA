@@ -499,7 +499,7 @@ html[data-material='glass'] .v35 :is(.aw, .cn-detail, #detail)[data-unified] :is
 html[data-material='glass'] .v35 :is(.aw, .cn-detail, #detail)[data-unified] :is(.aw-bar, .cn-detail-bar) .aw-tool {
   filter: none !important;
 }
-/* أزرار رأس الحلقات (البحث في الحلقات والترتيب) في «المسلسل أولًا»: دوائر م2 */
+/* أزرار رأس الحلقات (البحث في الحلقات والترتيب) في «الموسم أولًا»: دوائر م2 */
 html[data-material='glass'] .v35 .cn-eps-head .icon-btn {
   border-radius: 999px;
   background: var(--g-tint);
