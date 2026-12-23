@@ -121,8 +121,14 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function decodeFrames(file, type) {
   const decoder = new ImageDecoder({ data: await file.arrayBuffer(), type });
-  await decoder.tracks.ready;
-  await decoder.completed;
+  try {
+    await decoder.tracks.ready;
+    await decoder.completed;
+  } catch (error) {
+    // ملف متحرك تالف: موارد فك الصور تُحرَّر الآن، لا حين يقرر المتصفح
+    decoder.close();
+    throw error;
+  }
   const count = decoder.tracks.selectedTrack?.frameCount ?? 1;
   return { decoder, count: Math.min(count, MAX_FRAMES * 4) };
 }

@@ -471,6 +471,10 @@ export function mountMangaSourceSections(host, {
     // نداء أحدث بدأ: ترتيبه هو الصحيح، والأقدم لا يعيد القديم
     if (destroyed || seq !== syncSeq || !visible()) return;
     orderedSources = list;
+    // مصدر أُزيل أو أُوقف: لا تبقى بطاقته وأغلفته في الذاكرة
+    const kept = new Set(list.map((s) => s.id));
+    for (const id of [...sourceNodes.keys()]) if (!kept.has(id)) { sourceNodes.get(id).remove(); sourceNodes.delete(id); }
+    for (const id of [...sourceFeeds.keys()]) if (!kept.has(id)) sourceFeeds.delete(id);
     await hydrateFromCache();
     if (destroyed || seq !== syncSeq || !visible()) return;
     renderList();

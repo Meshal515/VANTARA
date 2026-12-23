@@ -1,7 +1,7 @@
 // Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import * as engine from '../../lib/anime-engine.js';
-import { createUsageLedger } from '../usage-ledger.js';
+import { usageLedgerOf } from '../usage-ledger.js';
 
 export function createAnimePlayback(ctx) {
   const { currentUser, deps, readJson, state, writeJson } = ctx;
@@ -32,11 +32,7 @@ export function createAnimePlayback(ctx) {
   // وقت المشاهدة لقسم الأنمي في ملفك: تقدّم الموضع الفعلي فقط (قفزة أو توقف لا تُحسب)
   const watchClock = { pos: null, at: null, acc: 0 };
 
-  let ledger = null;
-  const ledgerOf = () => {
-    if (!ledger) { ledger = createUsageLedger({ sync: deps.sync, account: currentUser(), scope: 'anime' }); ledger.recover(); }
-    return ledger;
-  };
+  const ledgerOf = usageLedgerOf({ sync: deps.sync ?? {}, account: currentUser, scope: 'anime' });
   /** `final`: أُغلق المشغّل أو بدأت حلقة أخرى، فيُرسل ما جُمع. */
   const flushWatch = ({ final = false } = {}) => {
     if (!deps.sync) return;
@@ -50,7 +46,7 @@ export function createAnimePlayback(ctx) {
       }, ms);
       watchClock.acc = 0;
     } else if (cur && cur.userId !== currentUser()) watchClock.acc = 0;
-    if (final) ledger?.leave();
+    if (final) ledgerOf.leave();
   };
 
   // ‹2› stateful statements in between stay in anime.js

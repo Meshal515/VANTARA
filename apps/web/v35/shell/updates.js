@@ -1,7 +1,7 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { glyph } from '../icons.js';
-import { available, browse, browseLive, isAdult, canonicalEventWorks, mergeWorkPages, rankSearchWorks } from '../works.js';
+import { available, browse, browseLive, isAdult, canonicalEventWorks, mergeWorkPages, rankSearchWorks, sourcesVersion } from '../works.js';
 import { countLabel } from '../plural.js';
 import { acceptSearchResults, createFeedSnapshot } from '../feed-snapshot.js';
 import { stripIn } from '../motion.js';
@@ -53,9 +53,12 @@ export function createUpdates(ctx) {
    */
   function timelineOptions(section, visible, include = undefined) {
     const refreshSection = async () => {
-      if (!ctx.latestRunnerRef) return;
+      const runner = ctx.latestRunnerRef;
+      if (!runner) return;
       if (section === 'manga') {
         const list = await orderedSafeMangaSources().catch(() => []);
+        // بُدّل الحساب أثناء الانتظار: مصادر الأول لا تُرسل لمحرك الثاني
+        if (runner !== ctx.latestRunnerRef) return;
         await ctx.latestRunnerRef.manualRefresh?.(list.slice(0, 10).map((s) => s.id));
         return;
       }
@@ -246,8 +249,15 @@ export function createUpdates(ctx) {
   }
 
   let discoverLoading = false;
+  let discoverVersion = null;
   async function loadMoreDiscover() {
     const btn = ctx.q('discoverMore');
+    // مصدر أُضيف أو أُزيل: الكتالوج من أوله، لا خليط من جيلين حتى إعادة تشغيل التطبيق
+    if (!discoverLoading && discoverVersion !== sourcesVersion()) {
+      if (discoverVersion !== null) Object.assign(ctx.state, { catalog: [], catalogPage: 0, catalogHasNext: true });
+      discoverVersion = sourcesVersion();
+    }
+    let stale = false;
     if (!available()) {
       emptyState(ctx.q('discoverGrid'), { icon: 'layers', title: 'المصادر داخل تطبيق أندرويد', text: 'الاستكشاف يقرأ كتالوج مصادرنا كاملًا من محرّك التطبيق.' });
       btn.hidden = true;
@@ -263,6 +273,8 @@ export function createUpdates(ctx) {
     }
     try {
       const r = await browse({ kind: 'catalogue', page: ctx.state.catalogPage + 1 });
+      stale = discoverVersion !== sourcesVersion();
+      if (stale) return;
       ctx.state.catalogPage = r.page;
       ctx.state.catalogHasNext = r.hasNextPage;
       ctx.state.catalog = mergeWorkPages([...ctx.state.catalog, ...r.items]);
@@ -282,6 +294,7 @@ export function createUpdates(ctx) {
       } else toast('تعذّر تحميل المزيد');
     } finally {
       discoverLoading = false;
+      if (stale) void loadMoreDiscover();
       btn.disabled = false;
       btn.textContent = 'أعمال أكثر';
     }

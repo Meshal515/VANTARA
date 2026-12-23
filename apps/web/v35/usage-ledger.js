@@ -54,3 +54,24 @@ export function createUsageLedger({ sync, account, scope, storage = globalThis.l
     leave() { for (const line of Object.keys(owed)) send(line); },
   };
 }
+
+/**
+ * دفتر الحساب الحالي على خادمه: تبديل الحساب والشاشة قائمة يفتح دفتره هو، وما بقي للأول محفوظ له حتى يعود، فلا
+ * يُرسل باسم غيره.
+ */
+export function usageLedgerOf({ sync, account, scope }) {
+  let ledger = null;
+  let owner = null;
+  const current = () => `${sync.serverId ?? ''}|${account() ?? ''}`;
+  const open = () => {
+    if (!ledger || owner !== current()) {
+      owner = current();
+      ledger = createUsageLedger({ sync, account: account(), scope });
+      ledger.recover();
+    }
+    return ledger;
+  };
+  /** إغلاق بلا زمن جديد لا يفتح دفترًا، ولا يُرسل دفتر حساب بُدّل. */
+  open.leave = () => { if (ledger && owner === current()) ledger.leave(); };
+  return open;
+}

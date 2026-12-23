@@ -1,5 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { drag } from '../motion-system.js';
 
 export function createMangaBanner(ctx) {
   const { STATUS_AR, el, genreAr, mountImage, openWork, titleOf } = ctx;
@@ -55,7 +56,6 @@ export function createMangaBanner(ctx) {
     c.setAttribute('aria-label', titleOf(w));
     void mountImage(c, w);
     c.onclick = () => {
-      if (Math.abs(ctx.state.heroDeltaX) >= 8) return;
       if (Number(c.dataset.pos) === 0) void openWork(w);
       else heroGoLogical(i);
     };
@@ -152,62 +152,21 @@ export function createMangaBanner(ctx) {
     if (hero.dataset.bound) return;
     hero.dataset.bound = '1';
     const stage = ctx.q('heroTrack');
-    let lastX = 0, lastT = 0, velocity = 0, frame = 0;
     const step = () => heroGeometry().x[1];
-    const start = (x) => {
-      if (!ctx.state.heroItems.length) return;
-      ctx.state.heroDragging = true;
-      ctx.state.heroStartX = lastX = x;
-      lastT = performance.now();
-      velocity = 0;
-      ctx.state.heroDeltaX = 0;
-      hero.classList.add('dragging');
-      clearInterval(ctx.state.heroTimer);
-    };
-    const move = (x) => {
-      if (!ctx.state.heroDragging) return;
-      const now = performance.now();
-      velocity = (x - lastX) / Math.max(1, now - lastT);
-      lastX = x;
-      lastT = now;
-      ctx.state.heroDeltaX = x - ctx.state.heroStartX;
-      // الأغلفة تتبع الإصبع نفسه: سحب مسافة غلاف يجلب الغلاف التالي إلى الوسط
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => layoutHero(ctx.state.heroDeltaX / step(), false));
-    };
-    const end = () => {
-      if (!ctx.state.heroDragging) return;
-      ctx.state.heroDragging = false;
-      cancelAnimationFrame(frame);
-      hero.classList.remove('dragging');
-      // المسافة تحدد كم غلافًا، والنفضة القصيرة السريعة غلافًا واحدًا فقط: لا تخطٍّ لم يقصده الإصبع
-      let shift = Math.round(ctx.state.heroDeltaX / step());
-      if (!shift && (Math.abs(velocity) > 0.35 || Math.abs(ctx.state.heroDeltaX) > 24)) shift = Math.sign(ctx.state.heroDeltaX || velocity);
-      shift = Math.max(-3, Math.min(3, shift));
-      ctx.state.heroIndex += shift;
-      if (shift) heroPosition(true);
-      else layoutHero(0, true);
-      setTimeout(() => (ctx.state.heroDeltaX = 0), 0);
-      restartHero();
-    };
-    stage.addEventListener('touchstart', (e) => start(e.touches[0].clientX), { passive: true });
-    stage.addEventListener('touchmove', (e) => move(e.touches[0].clientX), { passive: true });
-    stage.addEventListener('touchend', end);
-    stage.addEventListener('touchcancel', end);
-    stage.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'touch') start(e.clientX);
-    });
-    stage.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'touch') move(e.clientX);
-    });
-    stage.addEventListener('pointerup', (e) => {
-      if (e.pointerType !== 'touch') end();
-    });
-    stage.addEventListener('pointerleave', (e) => {
-      if (e.pointerType !== 'touch') end();
-    });
-    stage.addEventListener('pointercancel', (e) => {
-      if (e.pointerType !== 'touch') end();
+    // السحب بتنفيذ نظام الحركة، كبنرات الأقسام الأخرى. الأغلفة تتبع الإصبع نفسه: سحب مسافة غلاف يجلب التالي إلى الوسط
+    drag(stage, {
+      start: () => clearInterval(ctx.state.heroTimer),
+      move: (dx) => { hero.classList.add('dragging'); layoutHero(dx / step(), false); },
+      end: (turn, dx) => {
+        hero.classList.remove('dragging');
+        if (!ctx.state.heroItems.length) return;
+        // المسافة تحدد كم غلافًا، والنفضة القصيرة السريعة غلافًا واحدًا فقط: لا تخطٍّ لم يقصده الإصبع
+        const shift = turn && Math.max(-3, Math.min(3, Math.round(dx / step()) || turn));
+        ctx.state.heroIndex += shift;
+        if (shift) heroPosition(true);
+        else layoutHero(0, true);
+      },
+      rest: restartHero,
     });
     stage.addEventListener('dragstart', (e) => e.preventDefault());
     // PERF2: البانر خارج الشاشة (مرّرت تحته) لا يلفّ: كل لفة تعيد الأنماط وترتيب الطبقات إطارات متتالية

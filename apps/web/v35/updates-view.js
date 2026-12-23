@@ -305,10 +305,13 @@ export function mountTimeline(host, {
   function updateCard(b, g) {
     const previous = b._group;
     // New chapters change the event ID, but retain the work's actual DOM and image.
-    if (!previous || (!previous.cover && g.cover)) {
-      const art = b.querySelector('.up-art');
+    const art = b.querySelector('.up-art');
+    const shown = art.querySelector('img');
+    // غلاف ميت على البطاقة ووصل غيره: يُستبدل. والسليم الظاهر لا يُمس فلا يومض
+    const dead = Boolean(previous) && previous.cover !== g.cover && Boolean(shown?.complete) && !shown.naturalWidth;
+    if (!previous || (!previous.cover && g.cover) || (dead && g.cover)) {
       if (mountCover) mountCover(art, g);
-      else if (g.cover) art.append(image(g.cover));
+      else if (g.cover) art.replaceChildren(image(g.cover));
     }
     b.querySelector('.up-title').textContent = g.title;
     const unit = b.querySelector('.up-unit');
@@ -404,7 +407,8 @@ export function mountTimeline(host, {
   };
   const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
     inView = entries.some(e => e.isIntersecting);
-    if (inView) void load();
+    // قسم آخر أمامك أو التطبيق في الخلفية: لا صفحات تُجلب لقائمة لا تُرى
+    if (inView && visible() && !document.hidden) void load();
   }, { root: scrollRoot, rootMargin: '600px' });
   io?.observe(more);
   /**
@@ -418,7 +422,7 @@ export function mountTimeline(host, {
     firstRetryAt = Date.now() + FIRST_RETRY_MS;
     void load();
   };
-  const onWake = () => { if (!document.hidden) retryFirst(true); };
+  const onWake = () => { if (document.hidden) return; if (state.polled) continueVisible(); else retryFirst(true); };
   document.addEventListener?.('visibilitychange', onWake);
   view?.addEventListener?.('online', onWake);
   const pullHead = async ({ fromEngine = false } = {}) => {

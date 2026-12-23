@@ -103,12 +103,14 @@ const latinQuery = (raw) => String(raw)
   .replace(/[^\p{Script=Latin}\d\s:'&-]+/gu, " ")
   .replace(/\b(?:19|20)\d{2}\b/g, " ")
   .replace(/\s+/g, " ").trim();
+/** «1917» و«300»: العنوان نفسه رقم، فلا يُحذف كسنة. */
+const cinemaQuery = (raw) => latinQuery(raw) || (/^\s*(?:فيلم\s+)?(\d{2,4})(?=\s|$)/.exec(raw)?.[1] ?? '');
 const poster = (url) => (url ? url.replace(/(metahub\.space\/poster)\/small\//, "$1/medium/") : null);
 
 async function resolveCinema(item) {
   const raw = titleOf(item);
-  const query = latinQuery(raw);
-  if (!/[a-z]{2}/i.test(query)) return null;
+  const query = cinemaQuery(raw);
+  if (!/[a-z]{2}/i.test(query) && !/^\d{2,4}$/.test(query)) return null;
   const info = readTitle(raw);
   const wantType = item?.type === "movie" || item?.type === "series" ? item.type : info.kind === "movie" || info.kind === "series" ? info.kind : null;
   const results = await cinemaSlot(() => cinemaSearch(query));
