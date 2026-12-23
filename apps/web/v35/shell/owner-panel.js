@@ -12,6 +12,7 @@ import { describeSave, savePassportFile, sharePassportFile } from '../../lib/pas
 import { resolveServerMediaUrl } from '../../lib/residency.js';
 import { collectExtensions } from '../../lib/extensions-transfer.js';
 import { serverFetch } from '../../lib/server-api.js';
+import { manageError, settle, timeLeft } from './server-manage.js';
 
 export function createOwnerPanel(ctx) {
   const { deps, doubleConfirm, el, iAmOwner, openAddons, paintRail, renderSettings, showPage, sync, timeAgo, toast, unreadNotifications } = ctx;
@@ -37,150 +38,185 @@ export function createOwnerPanel(ctx) {
     return face;
   }
 
+  const MEMBER_LIMIT = 10;
+  /** يشغل مقعدًا من العشرة كما يعدّها الخادم (accounts.ts: SEAT_SQL). */
+  const takesSeat = (a) => a.lifecycle === 'ACTIVE' || (a.lifecycle === 'PENDING_DELETE' && !a.archivedAt);
+
   function adminStatus(a) {
-    if (a.owner) return 'المالك';
-    if (a.lifecycle === 'PENDING_DELETE') return 'يُحذف الآن';
-    const parts = [a.suspended ? 'موقوف' : `آخر ظهور ${ago(a.lastSeen)}`, `${a.devices} ${a.devices === 1 ? 'جهاز' : 'أجهزة'}`];
-    if (a.pin) parts.push('عليه PIN');
+    if (a.owner) return 'مالك الخادم';
+    if (a.lifecycle === 'PENDING_DELETE') return a.purgeAfter ? `يُحذف بعد ${timeLeft(a.purgeAfter)}` : 'يُحذف قريبًا';
+    if (a.lifecycle === 'ARCHIVED') return 'مؤرشف · خارج حد العشرة';
+    const parts = [a.suspended ? 'موقوف' : a.lastSeen ? `آخر ظهور ${ago(a.lastSeen)}` : ago(0), a.devices ? countLabel(a.devices, 'device') : 'بلا أجهزة'];
     if (a.keyExpires) parts.push('لديه مفتاح استعادة');
     return parts.join(' · ');
   }
 
-  async function openAdminPanel() {
+  /**
+   * «أعضاء الخادم»: قائمة واحدة، والعضو يُفتح داخل الورقة نفسها وله رجوع. بعد أي إجراء تُجلب الحال من الخادم، فلا
+   * يبقى على الشاشة وضع قديم. openId: يفتح على عضو بعينه (بعد تأكيد أغلق الورقة).
+   */
+  async function openAdminPanel({ openId = null } = {}) {
     if (!iAmOwner()) return;
     ctx.openSheet((body) => {
-      const paint = async () => {
-        const wrap = el('div', 'vs-sheet');
-        const head = el('div', 'vs-head');
-        head.append(el('h3', null, 'لوحة المالك'), el('p', null, 'جارٍ جلب حسابات الخادم…'));
-        wrap.append(head);
-        body.replaceChildren(wrap);
-        const out = await sync.adminCall('accounts').catch(() => null);
-        if (!out?.ok) {
-          head.lastChild.textContent = out?.status === 403 ? 'هذه اللوحة متاحة للمالك فقط.' : 'تعذّر الوصول للخادم. حاول مجددًا.';
+      let closed = false;
+      const wrap = el('div', 'vs-sheet');
+      body.append(wrap);
+
+      const load = async (memberId = null) => {
+        if (!wrap.childNodes.length) {
+          const head = el('div', 'vs-head');
+          head.append(el('h3', null, 'أعضاء الخادم'), el('p', null, 'نحمّل الأعضاء…'));
+          wrap.append(head);
+        }
+        const out = await settle(sync.adminCall('accounts'));
+        if (closed) return;
+        if (!out.ok || !Array.isArray(out.data?.accounts)) {
+          const head = el('div', 'vs-head');
+          head.append(el('h3', null, 'أعضاء الخادم'), el('p', null, out.status ? manageError(out, 'تعذّر تحميل الأعضاء من الخادم.') : 'لا يوجد اتصال بالخادم.'));
+          const retry = el('button', 'btn btn-secondary btn-block', 'حاول مجددًا');
+          retry.type = 'button';
+          retry.onclick = () => { retry.disabled = true; void load(memberId); };
+          wrap.replaceChildren(head, retry);
           return;
         }
-        head.lastChild.textContent = 'اختر حسابًا لإدارة أجهزته أو عضويته أو استعادة رمزه.';
+        const accounts = out.data.accounts;
+        const member = memberId && accounts.find((a) => a.userId === memberId && !a.owner);
+        if (member) paintMember(member);
+        else paintList(accounts);
+      };
+
+      function paintList(accounts) {
+        const head = el('div', 'vs-head');
+        head.append(el('h3', null, 'أعضاء الخادم'), el('p', null, `${accounts.filter(takesSeat).length} من ${MEMBER_LIMIT} أعضاء. اضغط العضو لإدارة أجهزته ورمزه وعضويته.`));
         const list = el('div', 'vs-list');
-        for (const a of out.data.accounts) {
-          const line = el('button', 'vs-row');
-          line.type = 'button';
+        for (const a of accounts) {
+          const line = el(a.owner ? 'div' : 'button', 'vs-row');
           const copy = el('div', 'vs-row-copy');
           const name = el('strong', null, a.displayName);
           name.dir = 'auto';
-          copy.append(name, el('small', null, `@${a.username} · ${adminStatus(a)}`));
+          copy.append(name, el('small', null, adminStatus(a)));
           line.append(adminFace(a), copy);
-          if (a.owner) {
-            line.append(el('span', 'vs-badge', 'المالك'));
-            line.disabled = true;
-          } else {
+          if (!a.owner) {
+            line.type = 'button';
             line.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
-            line.onclick = () => openAdminAccount(a, paint);
+            line.onclick = () => { paintMember(a); body.scrollTop = 0; };
           }
           list.append(line);
         }
-        wrap.append(list);
-      };
-      void paint();
-    }, { tone: 'manga' });
-  }
-
-  function openAdminAccount(a, refresh) {
-    const act = async (path, payload, done) => {
-      const out = await sync.adminCall(path, { userId: a.userId, ...payload }).catch(() => null);
-      if (!out?.ok) {
-        toast(out?.status === 403 ? 'للمالك فقط' : 'تعذّر تنفيذ الإجراء. حاول مجددًا');
-        return null;
+        wrap.replaceChildren(head, list);
+        if (accounts.every((a) => a.owner)) wrap.append(el('p', 'vs-empty', 'لا يوجد أعضاء آخرون بعد. أنشئ رابط دعوة من «الدعوات والانضمام».'));
       }
-      if (done) toast(done);
-      return out.data;
-    };
-    ctx.openSheet((body) => {
-      const wrap = el('div', 'vs-sheet');
-      const head = el('div', 'vs-admin-head');
-      const who = el('div', 'vs-row-copy');
-      const name = el('strong', null, a.displayName);
-      name.dir = 'auto';
-      who.append(name, el('small', null, `@${a.username} · ${adminStatus(a)}`));
-      head.append(adminFace(a, 50), who);
 
-      const keyBox = el('div');
-      const list = el('div', 'vs-list');
-      const item = (icon, title, sub, run, danger = false) => {
-        const b = el('button', `vs-row${danger ? ' vs-row--danger' : ''}`);
-        b.type = 'button';
-        b.innerHTML = glyph(icon);
-        const t = el('div', 'vs-row-copy');
-        t.append(el('strong', null, title), el('small', null, sub));
-        b.append(t);
-        b.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
-        b.onclick = run;
-        return b;
-      };
-      list.append(
-        item('lock', 'مفتاح استعادة الـPIN', 'مفتاح لمرة واحدة صالح 24 ساعة لإعادة تعيين الرمز', async () => {
-          const data = await act('pin-key', {});
-          if (!data?.key) return;
-          const card = el('div', 'vs-code-card vs-code-card--lg');
-          const code = el('code', null, data.key);
-          const copy = el('button', 'btn btn-primary btn-block', 'نسخ المفتاح');
-          copy.type = 'button';
-          copy.onclick = async () => {
-            try { await navigator.clipboard.writeText(data.key); toast('نُسخ المفتاح'); }
-            catch { toast('انسخ المفتاح يدويًا'); }
-          };
-          card.append(code, copy);
-          keyBox.replaceChildren(card, el('p', 'settings-note', 'صالح 24 ساعة ولمرة واحدة فقط. لا يظهر مجددًا بعد إغلاق الورقة.'));
-        }),
-        item(a.suspended ? 'check' : 'pause', a.suspended ? 'إرجاع الحساب' : 'إيقاف الحساب مؤقتًا', a.suspended ? 'يستعيد العضو قدرته على الدخول' : 'يمنع الدخول مع إبقاء البيانات محفوظة', async () => {
-          await act('suspend', { on: !a.suspended }, a.suspended ? 'أُعيد تفعيل الحساب' : 'أُوقف الحساب مؤقتًا');
-          ctx.closeSheet();
-          void openAdminPanel();
-        }),
-        item('logout', 'إخراج من كل الأجهزة', 'يُلغي جلسات أجهزته ويطلب اعتمادًا جديدًا', () => doubleConfirm({
-          title: `إخراج ${a.displayName} من كل أجهزته؟`,
-          text: 'ستُفصل جميع أجهزته الحالية ويحتاج إلى اعتماد جديد للدخول.',
-          step1Label: 'متابعة الإخراج',
-          finalTitle: 'تأكيد الإخراج من كل الأجهزة',
-          finalText: `سيُفصل ${a.displayName} فورًا من كافة الأجهزة الموثوقة.`,
-          finalLabel: 'إخراج الآن',
-          run: () => act('signout', {}, 'أُخرج من كل أجهزته'),
-          onDone: () => void openAdminPanel(),
-        })),
-        sync.endMemberMembership
-          ? item('shield', 'إنهاء العضوية (خروج آمن)', 'يفصل العضو من الخادم مع احتفاظه ببياناته للوضع المحلي أو خادم آخر', () => doubleConfirm({
-              title: `إنهاء عضوية ${a.displayName}؟`,
-              text: 'سيُفصل من هذا الخادم، وتظهر له شاشة الخروج الآمن للمتابعة محليًا أو الانتقال لخادم آخر.',
-              step1Label: 'متابعة إنهاء العضوية',
-              finalTitle: 'تأكيد نهائي لإنهاء العضوية',
-              finalText: `لن يتمكن ${a.displayName} من الوصول إلى هذا الخادم مجددًا إلا بدعوة جديدة.`,
-              finalLabel: 'إنهاء العضوية',
-              run: async () => {
-                let res = await sync.endMemberMembership(a.userId);
-                if (!res.ok && res.status === 404 && sync.adminCall) {
-                  await sync.adminCall('signout', { userId: a.userId }).catch(() => {});
-                  res = await sync.adminCall('suspend', { userId: a.userId, on: true }).catch(() => ({ ok: false }));
-                }
-                toast(res.ok ? `أُنهيت عضوية ${a.displayName}` : (res.status === 403 ? 'متاح لمالك الخادم فقط' : 'تعذّر إنهاء العضوية'));
-                if (res.ok) void sync.pull();
-              },
-              onDone: () => void openAdminPanel(),
-            }), true)
-          : null,
-        item('trash', 'حذف الحساب نهائيًا', 'يمسح الحساب وكل بياناته على الخادم بلا رجوع', () => doubleConfirm({
-          title: `حذف حساب ${a.displayName}؟`,
-          text: 'سيُمسح الحساب ومكتبته وتقدمه ورسائله من الخادم نهائيًا.',
-          step1Label: 'متابعة الحذف',
-          finalTitle: 'تأكيد نهائي — لا يمكن التراجع',
-          finalText: `سيُحذف حساب @${a.username} بالكامل ولن يمكن استرداده من الخادم.`,
-          finalLabel: 'احذف نهائيًا',
-          run: () => act('delete', {}, 'حُذف الحساب'),
-          onDone: () => void openAdminPanel(),
-        }), true),
-      );
-      wrap.append(head, list, keyBox);
-      body.append(wrap);
-      return () => refresh?.();
+      function paintMember(a) {
+        const back = el('button', 'vs-pill-btn vs-admin-back', 'كل الأعضاء');
+        back.type = 'button';
+        back.onclick = () => void load();
+        const head = el('div', 'vs-admin-head');
+        const who = el('div', 'vs-row-copy');
+        const name = el('strong', null, a.displayName);
+        name.dir = 'auto';
+        const handle = el('small');
+        handle.append(el('bdi', null, `@${a.username}`));
+        who.append(name, handle, el('small', null, adminStatus(a)));
+        head.append(adminFace(a, 50), who, back);
+        const keyBox = el('div');
+        const list = el('div', 'vs-list');
+
+        /** إجراء مباشر: القائمة تُقفل حتى يردّ الخادم، والنجاح وحده يُعلن. 409 = تغيّرت الحال من جهاز آخر. */
+        const act = async (call, done, fail) => {
+          for (const b of list.children) b.disabled = true;
+          const out = await settle(call());
+          for (const b of list.children) b.disabled = false;
+          if (out.ok) { if (done) toast(done); return out.data ?? {}; }
+          toast(fail?.(out) ?? (out.status === 409 ? 'تغيّرت حال هذا الحساب. حدّثناها لك' : manageError(out)));
+          if (out.status === 409 && !closed) await load(a.userId);
+          return null;
+        };
+        const admin = (path, payload = {}) => () => sync.adminCall(path, { userId: a.userId, ...payload });
+        /** إجراء بتأكيد مزدوج: التأكيد ورقة مستقلة، فبعده تُفتح القائمة بحالها الجديد. */
+        const confirmed = (copy, call, done, { stay = false } = {}) => () => doubleConfirm({
+          ...copy,
+          run: async () => {
+            const out = await settle(call());
+            toast(out.ok ? done : out.status === 409 ? 'تغيّرت حال هذا الحساب. حدّثناها لك' : manageError(out));
+            if (out.ok) void Promise.resolve(sync.pull?.()).catch(() => {});
+          },
+          onDone: () => void openAdminPanel({ openId: stay ? a.userId : null }),
+        });
+        const item = (icon, title, sub, run, danger = false) => {
+          const b = el('button', `vs-row${danger ? ' vs-row--danger' : ''}`);
+          b.type = 'button';
+          b.innerHTML = glyph(icon);
+          const t = el('div', 'vs-row-copy');
+          t.append(el('strong', null, title), el('small', null, sub));
+          b.append(t);
+          b.onclick = run;
+          list.append(b);
+        };
+
+        if (a.lifecycle === 'PENDING_DELETE') {
+          item('refresh', 'تراجع عن الحذف', `يرجع الحساب ببياناته كلها. ${adminStatus(a)}`, async () => {
+            const ok = await act(admin('undelete'), `رجع ${a.displayName} ✓`, (out) => (out.data?.error === 'grace_over' ? 'انتهت مهلة التراجع' : null));
+            if (ok) await load(a.userId);
+          });
+        } else {
+          item('lock', 'مفتاح استعادة الـPIN', 'لمرة واحدة، صالح 24 ساعة، يعيد به العضو تعيين رمزه', async () => {
+            const data = await act(admin('pin-key'));
+            if (!data?.key) return;
+            const card = el('div', 'vs-code-card vs-code-card--lg');
+            const code = el('code', null, data.key);
+            code.dir = 'ltr';
+            const copy = el('button', 'btn btn-primary btn-block', 'نسخ المفتاح');
+            copy.type = 'button';
+            copy.onclick = async () => {
+              try { await navigator.clipboard.writeText(data.key); toast('نُسخ المفتاح'); }
+              catch { toast('انسخ المفتاح يدويًا'); }
+            };
+            card.append(code, copy);
+            keyBox.replaceChildren(card, el('p', 'settings-note', 'انسخه الآن: لا يظهر مجددًا بعد إغلاق هذه الورقة.'));
+            // تحت قائمة الإجراءات: على الجوال كان يظهر أسفل الشاشة فلا يُرى
+            keyBox.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+          });
+          item(a.suspended ? 'check' : 'pause', a.suspended ? 'إرجاع الحساب' : 'إيقاف الحساب مؤقتًا', a.suspended ? 'يستعيد العضو قدرته على الدخول' : 'يمنع الدخول وتبقى بياناته محفوظة', async () => {
+            if (await act(admin('suspend', { on: !a.suspended }), a.suspended ? 'رجع الحساب ✓' : 'أُوقف الحساب مؤقتًا')) await load(a.userId);
+          });
+          if (a.lifecycle === 'ACTIVE') {
+            item('hourglass', 'أرشفة', 'لحساب لم يُستعمل منذ 30 يومًا: يخرج من حد العشرة وتبقى بياناته', async () => {
+              const ok = await act(() => sync.archiveAccount(a.userId), `أُرشف ${a.displayName} ✓`, (out) => (out.data?.error === 'recently_active'
+                ? `استُعمل مؤخرًا. تقدر تؤرشفه بعد ${timeLeft(out.data.archivableAt)}` : null));
+              if (ok) await load(a.userId);
+            });
+          }
+          item('logout', 'إخراج من كل الأجهزة', 'يلغي جلساته، ويحتاج اعتمادًا جديدًا ليدخل', confirmed({
+            title: `إخراج ${a.displayName} من كل أجهزته؟`,
+            text: 'ستُفصل جميع أجهزته الحالية ويحتاج إلى اعتماد جديد للدخول.',
+            step1Label: 'متابعة الإخراج',
+            finalTitle: 'تأكيد الإخراج من كل الأجهزة',
+            finalText: `سيُفصل ${a.displayName} فورًا من كافة الأجهزة الموثوقة.`,
+            finalLabel: 'إخراج الآن',
+          }, admin('signout'), 'أُخرج من كل أجهزته', { stay: true }));
+          item('shield', 'إنهاء العضوية', 'تُفصل أجهزته فورًا، ويُحذف حسابه بعد ساعة تقدر تتراجع فيها', confirmed({
+            title: `إنهاء عضوية ${a.displayName}؟`,
+            text: 'تُفصل أجهزته من الخادم فورًا، ويُحذف حسابه بعد ساعة تقدر تتراجع فيها من هذه القائمة.',
+            step1Label: 'متابعة الإنهاء',
+            finalTitle: 'تأكيد نهائي لإنهاء العضوية',
+            finalText: `لن يدخل ${a.displayName} هذا الخادم مجددًا إلا بموافقة جديدة.`,
+            finalLabel: 'إنهاء العضوية',
+          }, () => sync.endMemberMembership(a.userId), `أُنهيت عضوية ${a.displayName}`), true);
+          item('trash', 'حذف الحساب', 'يُحذف بكل بياناته بعد ساعة، وتقدر تتراجع خلالها', confirmed({
+            title: `حذف حساب ${a.displayName}؟`,
+            text: 'يُحذف الحساب ومكتبته وتقدمه ورسائله من الخادم بعد ساعة، وتقدر تتراجع خلالها من هذه القائمة.',
+            step1Label: 'متابعة الحذف',
+            finalTitle: 'تأكيد الحذف',
+            finalText: `يُحذف @${a.username} بعد ساعة إن لم تتراجع.`,
+            finalLabel: 'حذف بعد ساعة',
+          }, admin('delete'), `يُحذف ${a.displayName} بعد ساعة`), true);
+        }
+        wrap.replaceChildren(head, list, keyBox);
+      }
+
+      void load(openId);
+      return () => { closed = true; };
     }, { tone: 'manga' });
   }
 

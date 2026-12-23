@@ -119,7 +119,7 @@ export function openJoinServer({
   previewBox.hidden = true;
 
   // الطلب يحمل ما يعرّف صاحبه للمالك: الاسم والنبذة ورسالة اختيارية (والصورة إن وُجدت).
-  const reqNameField = el('div');
+  const reqNameField = el('div', 'vacct__fields');
   reqNameField.hidden = true;
   const field = (label, placeholder, maxLength, value = '') => {
     const wrap = el('label', 'vacct__field');
@@ -414,7 +414,7 @@ export function openJoinServer({
       busy = false;
       actionBtn.disabled = false;
       actionBtn.textContent = 'إعادة المحاولة';
-      errorEl.textContent = err?.message || 'تعذّر إكمال الانضمام للخادم.';
+      errorEl.textContent = /[\u0600-\u06FF]/.test(err?.message ?? '') ? err.message : 'لا يوجد اتصال بالخادم. طلبك لم يُرسل، حاول مجددًا.';
     }
   };
 

@@ -303,6 +303,9 @@ export function createSocial(ctx) {
           go.textContent = 'جارٍ التنفيذ…';
           try {
             await run?.();
+          } catch {
+            // إجراء رمى (انقطاع غالبًا): كانت الورقة تُغلق كأنه تم
+            toast('تعذّر تنفيذ الإجراء. تحقّق من الاتصال وحاول مجددًا');
           } finally {
             ctx.closeSheet();
             onDone?.();

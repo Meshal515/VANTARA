@@ -4703,6 +4703,14 @@ html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-moti
 .v35 .vs-code-card code { font-size: 15px; color: #fff; }
 .v35 .vs-empty { color: #7a7a7a; font-size: 14px; padding: 22px 4px; }
 .v35 .vs-admin-head { border-bottom: 0; padding-bottom: 14px; }
+.v35 .vs-admin-back { flex: none; min-height: 40px; }
+/* ثلاثة أصناف: لون الصف الأبيض أعلاه كان يمحو أحمر الحذف، فلا يتميز عن بقية الإجراءات */
+.v35 .vs-row.vs-row--danger strong, .v35 .vs-row.vs-row--danger > .icon { color: #ff6b6b; }
+.v35 .vs-row:disabled, .v35 .vs-pill-btn:disabled, .v35 .vs-seg button:disabled { opacity: .45; }
+.v35 .vs-row-actions .vs-pill-btn { min-height: 40px; }
+.v35 .vs-failed { display: grid; justify-items: center; gap: 4px; padding-bottom: 18px; }
+.v35 .vs-failed .vs-empty { padding-bottom: 10px; }
+.v35 .vs-policy-note { margin: 10px 0 0; }
 
 /* ───── VANTARA أبيض وأسود (قرار المالك، 4 ديسمبر 2026: «اقضِ على البنفسجي والأزرق والأحمر… هذي ماركته») ─────
  * الافتراضي أبيض (appearance.js: BRAND_DEFAULT)؛ وهنا ما كان مكتوبًا بلون قسم ثابت في CSS: نصوص مصبوغة، شارات الأنواع،

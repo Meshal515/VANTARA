@@ -691,6 +691,18 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
 // واجهة معالج إنشاء الخادم خطوة بخطوة (`openCreateServerWizard`)
 // ═════════════════════════════════════════════════════════════════════════════
 
+const WIZARD_ERRORS = {
+  invalid_api_token: 'رمز Cloudflare غير صالح. انسخه كاملًا ثم حاول مجددًا.',
+  bad_username: 'اسم المستخدم غير صالح. ارجع خطوة وعدّله.',
+  bad_name: 'اكتب اسمك الظاهر أولًا. ارجع خطوة وأضفه.',
+  server_limit_reached: 'خادمك جاهز، لكن هذا الجوال فيه 5 خوادم محفوظة. أزل واحدًا ثم اضغط «استئناف».',
+};
+/** ما يُعرض للمستخدم: لا رمز داخليًا («bootstrap_503») ولا نص متصفح إنجليزيًا. الإعداد محفوظ في كل الأحوال. */
+export function wizardErrorText(err) {
+  if (WIZARD_ERRORS[err?.code]) return WIZARD_ERRORS[err.code];
+  return /[\u0600-\u06FF]/.test(err?.message ?? '') ? err.message : 'لم يردّ الخادم الجديد بعد. ما أنجزناه محفوظ؛ انتظر دقيقة ثم أكمل من نفس النقطة.';
+}
+
 export function openCreateServerWizard({
   mount = document.body,
   getDeviceProof,
@@ -850,7 +862,7 @@ export function openCreateServerWizard({
           el('strong', null, `استكمال إعداد خادم «${existingDraft.serverName}»`),
           el('small', null, 'لا يُحفظ رمز Cloudflare على القرص؛ الصق الرمز المؤقت أدناه لاستكمال نفس الخادم دون تكرار قاعدة البيانات.'),
         );
-        const discardBtn = el('button', 'gate__subbtn gate__subbtn--danger', 'إلغاء المسودة والبدء من جديد');
+        const discardBtn = el('button', 'vacct__quiet', 'إلغاء المسودة والبدء من جديد');
         discardBtn.type = 'button';
         discardBtn.onclick = () => {
           clearWizardDraft();
@@ -887,7 +899,9 @@ export function openCreateServerWizard({
         '1) Account → <b>Account Settings</b> → <b>Read</b><br>' +
         '2) Account → <b>D1</b> → <b>Edit</b><br>' +
         '3) Account → <b>Workers Scripts</b> → <b>Edit</b>';
-      const permNote = el('div', 'vacct__perm-note', 'ثم اضغط Continue to summary ← Create Token ← Copy.');
+      // كل اسم إنجليزي معزول: بلا عزل ينقلب ترتيب الأزرار الثلاثة داخل السطر العربي
+      const permNote = el('div', 'vacct__perm-note');
+      permNote.append('ثم اضغط ', el('bdi', null, 'Continue to summary'), ' ← ', el('bdi', null, 'Create Token'), ' ← ', el('bdi', null, 'Copy'), '.');
       permBox.append(permTitle, permCode, permNote);
       const s2Btn = el('button', 'vacct__upload-pill', 'فتح صفحة إنشاء الرمز');
       s2Btn.type = 'button';
@@ -906,7 +920,7 @@ export function openCreateServerWizard({
       tokInput.dir = 'ltr';
       tokInput.autocomplete = 'off';
       tokInput.spellcheck = false;
-      tokInput.placeholder = 'الصق الرمز المنسوخ…';
+      tokInput.placeholder = '\u200Fالصق الرمز المنسوخ…\u200F';
       tokInput.value = apiToken;
       const eyeSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 12S6.2 5.8 12 5.8s9.2 6.2 9.2 6.2-3.4 6.2-9.2 6.2S2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.7"/></svg>';
       const eyeOffSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5l17 17"/><path d="M10.4 6.1A9.8 9.8 0 0 1 12 5.8c5.8 0 9.2 6.2 9.2 6.2a16.4 16.4 0 0 1-3.3 4.1"/><path d="M6.4 8A16.5 16.5 0 0 0 2.8 12s3.4 6.2 9.2 6.2c1.4 0 2.7-.3 3.9-.9"/></svg>';
@@ -923,7 +937,7 @@ export function openCreateServerWizard({
       tokField.append(tokWrap);
 
       const errEl = el('p', 'vacct__error', lastError);
-      const actions = el('div', 'vacct__fields');
+      const actions = el('div', 'vacct__foot');
       const startBtn = el('button', 'vacct__create', existingDraft ? 'استئناف الإعداد الآن' : 'إنشاء الخادم تلقائيًا');
       startBtn.type = 'button';
       startBtn.disabled = tokInput.value.trim().length < 16;
@@ -964,12 +978,12 @@ export function openCreateServerWizard({
         } catch (err) {
           running = false;
           step = 2;
-          lastError = err?.message || 'تعذّر إكمال الإعداد. يمكنك إعادة المحاولة بأمان من نفس النقطة.';
+          lastError = wizardErrorText(err);
           render();
         }
       };
 
-      const backBtn = el('button', 'vacct__btn-ghost', 'رجوع للخطوة السابقة');
+      const backBtn = el('button', 'vacct__btn-ghost', 'رجوع');
       backBtn.type = 'button';
       backBtn.onclick = () => {
         step = 1;
