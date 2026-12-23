@@ -652,7 +652,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `addons-view.js` ~550L — exports: configureInApp, configureLink, renderAddonDetails, renderAddons — tests: addons-view.test.js
 - `addons.css` ~1.2kL — Addon Fabric: scoped to the hub and its source browser.
 - `anime-account.js` ~100L — exports: animeRef, episodeKey, isAnimeRef, isMediaRef, sectionOfRef, createAnimeAccount — tests: anime-account.test.js, episode-marks.test.js
-- `anime-discover.js` ~650L — اكتشف الأنمي: البحث، الفلاتر، وصفحات «الكل». — exports: RECENT_KEY, collectionSpec, cycleGenre, anilistFailureText, createAnimeDiscover — tests: anime-discover.test.js, anime-work.test.js
+- `anime-discover.js` ~700L — اكتشف الأنمي: البحث، الفلاتر، وصفحات «الكل». — exports: RECENT_KEY, collectionSpec, cycleGenre, anilistFailureText, createAnimeDiscover — tests: anime-discover.test.js, anime-work.test.js
 - `anime-episode-controls.js` ~50L — The core episode header and actions, shared by every layout; cards remain independent. — exports: createEpisodeControls — tests: anime-episode-controls.test.js
 - `anime-episodes.css` ~10L — All work layouts reuse the core episode header and text tabs from anime.css.
 - `anime-episodes.js` ~150L — Pure episode selection shared by the work page and its four visual layouts. — exports: isSingleMovie, stillUpgrade, episodeCount, episodePage, normalizeEpisodeRange, resumeEpisode — tests: anime-episode-controls.test.js, anime-episodes.test.js, watch-position.test.js

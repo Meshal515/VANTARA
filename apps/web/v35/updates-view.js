@@ -216,8 +216,11 @@ function attachPullToRefresh({ host, scrollRoot, view, refresh, haptic }) {
     if (busy || !top() || e.touches?.length > 1) { startY = null; return; }
     startY = yOf(e); armed = false;
   };
+  // إشعار أخذ اللمسة، أو إصبع ثانٍ (تكبير): ليست سحبة تحديث
+  const onCancel = () => { if (startY == null) return; startY = null; armed = false; mark(null); };
   const onMove = (e) => {
     if (startY == null) return;
+    if (e.touches?.length > 1) return onCancel();
     const dy = yOf(e) - startY;
     if (dy <= 0 || !top()) { if (host.dataset.pull) mark(null); armed = false; return; }
     const d = pullDistance(dy);
@@ -238,12 +241,12 @@ function attachPullToRefresh({ host, scrollRoot, view, refresh, haptic }) {
   host.addEventListener('touchstart', onStart, opts);
   host.addEventListener('touchmove', onMove, opts);
   host.addEventListener('touchend', onEnd, opts);
-  host.addEventListener('touchcancel', onEnd, opts);
+  host.addEventListener('touchcancel', onCancel, opts);
   return () => {
     host.removeEventListener('touchstart', onStart, opts);
     host.removeEventListener('touchmove', onMove, opts);
     host.removeEventListener('touchend', onEnd, opts);
-    host.removeEventListener('touchcancel', onEnd, opts);
+    host.removeEventListener('touchcancel', onCancel, opts);
     mark(null);
   };
 }
@@ -491,7 +494,15 @@ export function mountTimeline(host, {
         paintWithScrollAnchor(list, paint);
         return true;
       } catch { if (active()) error(); return false; }
-      finally { if (active()) { state.refreshing = false; controls(); } }
+      finally {
+        if (active()) {
+          state.refreshing = false;
+          controls();
+          // ما بثّه المحرك أثناء التحديث اليدوي، والصفحة التالية إن كان آخر القائمة ظاهرًا
+          if (pendingEnginePull && visible()) { pendingEnginePull = false; void pullHead({ fromEngine: true }); }
+          else continueVisible();
+        }
+      }
     },
   };
   mounted.set(host, api);

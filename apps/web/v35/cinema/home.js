@@ -109,8 +109,9 @@ export function createCinemaHome(ctx) {
   async function loadUpdates() {
     if (Date.now() - updatesAt < 120_000) return;
     const groups = await latestGroups('cinema').catch(() => null);
-    if (!groups?.length) return;
-    updatesAt = Date.now();
+    // null فشل: يبقى المعروض. وقائمة فارغة صحيحة (أُخفي كل ما فيها) تُفرغ الصف
+    if (!groups || (!groups.length && !ctx.state.updates?.length)) return;
+    if (groups.length) updatesAt = Date.now();
     ctx.state.updates = groups;
     if (ctx.state.home && (deps.currentPage() !== 'home' || q('cinemaHome').hidden)) renderHome(ctx.state.home);
   }

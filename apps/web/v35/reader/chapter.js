@@ -339,6 +339,7 @@ export function createReaderChapter($ctx) {
   function loadSlot(seg, index, priority) {
     const slot = seg.slots[index];
     if (!slot || slot.loaded) return Promise.resolve();
+    slot.priority = Math.min(slot.priority ?? priority, priority);
     if (slot.loading) {
       scheduler.bump(imageKey(seg.row, index), priority);
       return slot.loading;
@@ -369,7 +370,7 @@ export function createReaderChapter($ctx) {
         slot.retried = true;
         await new Promise((r) => setTimeout(r, 900));
         if (token !== readerTogetherSection().state.token) return;
-        return fetchSlot(seg, index, PRIORITY.VISIBLE);
+        return fetchSlot(seg, index, slot.priority);
       }
       // الموقع يحدّ الطلبات أو ردّ بصفحة حجب بدل الصورة (القارئ يطلب عدة صفحات معًا، والتنزيل واحدة واحدة فينجح):
       // مهلة أطول مرة واحدة قبل الحكم بالفشل
@@ -377,7 +378,7 @@ export function createReaderChapter($ctx) {
         slot.retriedSlow = true;
         await new Promise((r) => setTimeout(r, 2500 + Math.random() * 1500));
         if (token !== readerTogetherSection().state.token) return;
-        return fetchSlot(seg, index, PRIORITY.VISIBLE);
+        return fetchSlot(seg, index, slot.priority);
       }
       // المصدر نفسه لا يعطي الصفحة (تحدّي Cloudflare على خادم صوره مثلًا): نفس الصفحة من مصدر ثانٍ
       // في مكانها. كان يُعاد فتح الفصل كله من المصدر الثاني: تُحذف الفصول السابقة ويرجع التمرير للأعلى،
@@ -401,9 +402,11 @@ export function createReaderChapter($ctx) {
         const pages = await pagesOf(alt);
         if (token !== readerTogetherSection().state.token) return false;
         if (pages.length !== seg.pages.length) continue;
-        const src = await scheduler.request(imageKey(alt, index), { sourceId: alt.sourceId, page: pages[index] }, PRIORITY.VISIBLE);
+        const src = await scheduler.request(imageKey(alt, index), { sourceId: alt.sourceId, page: pages[index] }, seg.slots[index].priority ?? PRIORITY.VISIBLE);
         if (token !== readerTogetherSection().state.token) return false;
         await placeImage(seg.slots[index], src);
+        // الترجمة تقرأ الصورة المعروضة نفسها، لا الصفحة التي فشلت من مصدرها
+        seg.slots[index].from = { row: alt, page: pages[index] };
         $ctx.tl.onImage(seg, index);
         return true;
       } catch (error) {
@@ -455,7 +458,6 @@ export function createReaderChapter($ctx) {
       scrollMoving = false;
       if (!$ctx.fingerDown) {
         for (const held of heldAbove.splice(0)) {
-          if (!held.frame?.isConnected) { held.resolve(); continue; }
           held.resolve(holdReadingPlace(held.frame, held.change));
         }
       }
@@ -463,7 +465,8 @@ export function createReaderChapter($ctx) {
   }
 
   function holdReadingPlace(frame, change) {
-    if (!frame?.isConnected) return;
+    // إطار خارج الصفحة (فصل قُلّم أو لم يُركّب بعد): توضع بلا حساب تمرير. كانت تُعدّ محمّلة وهي لم توضع
+    if (!frame?.isConnected) return change();
     if ($ctx.nativeAnchoring || settings.mode === 'paged') return change();
     const top = $ctx.scroll.getBoundingClientRect().top;
     const before = frame.getBoundingClientRect();

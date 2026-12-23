@@ -146,6 +146,8 @@ export function resolveSourceIdentity(item, addon) {
     })
     .catch(() => { memory.delete(key); return null; });
   memory.set(key, work);
+  // بطاقات كاملة: الأقدم يُنسى بعد 300 (القرص يحفظ هويته)
+  if (memory.size > 300) memory.delete(memory.keys().next().value);
   return work;
 }
 
