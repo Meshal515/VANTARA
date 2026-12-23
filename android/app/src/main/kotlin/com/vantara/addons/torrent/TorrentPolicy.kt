@@ -327,11 +327,17 @@ object TorrentPrefetch {
      * أول قطعة أولًا ولو كانت كبيرة (كان «الطرفان معًا ≤12MB» يُسقط ملفات القطع 8MB كلها)،
      * ثم الذيل (فهرس الحاوية) فيما تبقى. على شبكة محدودة (الجوال): لا قطع، بيانات واتصالات فقط.
      */
-    fun warmPieces(edges: List<Int>, pieceLength: Int, unmetered: Boolean, budget: Long = WARM_BUDGET): List<Int> {
+    fun warmPieces(edges: List<Int>, pieceLength: Int, unmetered: Boolean, budget: Long = WARM_BUDGET, resume: List<Int> = emptyList()): List<Int> {
         if (!unmetered || pieceLength <= 0 || edges.isEmpty() || pieceLength > budget) return emptyList()
         val out = mutableListOf(edges.first())
         var used = pieceLength.toLong()
         for (piece in edges.drop(1).reversed()) {
+            if (used + pieceLength > budget) break
+            out += piece; used += pieceLength
+        }
+        // متابعة من منتصف الحلقة: بعد الرأس والفهرس (يُقرآن قبل القفز) تأتي قطع الموضع نفسه
+        for (piece in resume) {
+            if (piece in out) continue
             if (used + pieceLength > budget) break
             out += piece; used += pieceLength
         }

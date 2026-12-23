@@ -2620,7 +2620,7 @@ class PlayerActivity : Activity() {
     private fun torrentWindow() {
         val url = current?.url?.takeIf { it.startsWith("vantara-torrent:") } ?: return
         val duration = player.duration.takeIf { it > 0 && it != androidx.media3.common.C.TIME_UNSET } ?: return
-        runCatching { com.vantara.addons.torrent.TorrentEngine.get(this).playback(android.net.Uri.parse(url), player.currentPosition, duration) }
+        runCatching { com.vantara.addons.torrent.TorrentEngine.get(this).playback(android.net.Uri.parse(url), player.currentPosition, duration, player.bufferedPosition) }
     }
 
     private fun torrentStats() = current?.url?.takeIf { it.startsWith("vantara-torrent:") }?.let {

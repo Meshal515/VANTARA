@@ -320,7 +320,7 @@ class TorrentEngine internal constructor(
         val pieces = if (!fetchEdges || directory.usableSpace < MIN_FREE_BYTES) emptyList()
             // الخلفي: أول قطعة فقط وبميزانية أصغر؛ الفهرس للمقترح وحده
             else if (bg) TorrentPrefetch.warmPieces(edges.take(1), info.pieceLength(), warmPiecesAllowed(), TorrentPrefetch.BACKGROUND_BUDGET)
-            else TorrentPrefetch.warmPieces(edges, info.pieceLength(), warmPiecesAllowed())
+            else TorrentPrefetch.warmPieces(edges, info.pieceLength(), warmPiecesAllowed(), resume = state.resumePieces(selected, info.pieceLength()))
         state.prefetched(selected, info, pieces)
     }
     private fun saveDhtState(force: Boolean) {
@@ -541,11 +541,14 @@ class TorrentEngine internal constructor(
      * موضع المشاهدة من المشغّل (كل بضع ثوانٍ): يحرّك النافذة على القرص — يفرّغ ما خلف آخر
      * 50 ثانية ويحدد كم يُنزَّل قدّام حسب المساحة الحرة.
      */
-    fun playback(uri: Uri, positionMs: Long, durationMs: Long) {
+    fun playback(uri: Uri, positionMs: Long, durationMs: Long, bufferedMs: Long = positionMs) {
         val hash = uri.host?.let(tickets::get)?.request?.infoHash ?: return
         val state = states[hash] ?: return
         // خارج خيط الواجهة: التفريغ قراءة/كتابة على القرص
-        if (!shutdown.get()) runCatching { pruner.execute { runCatching { state.playback(positionMs, durationMs) } } }
+        if (!shutdown.get()) runCatching { pruner.execute {
+            runCatching { state.playback(positionMs, durationMs) }
+            runCatching { state.rememberWatching(positionMs, bufferedMs, durationMs) }
+        } }
     }
 
     internal fun acquire(uri: Uri, cancelled: () -> Boolean): Lease {
@@ -981,7 +984,7 @@ class TorrentEngine internal constructor(
                     if (info != null) {
                         val known = info.trackers().map { it.url() }.toSet()
                         request.announce.filterNot { it in known }.forEach { info.addTracker(it) }
-                        manager.download(info, folder, null, Priority.array(Priority.IGNORE, info.numFiles()), null, TorrentFlags.STOP_WHEN_READY)
+                        manager.download(info, folder, null, Priority.array(Priority.IGNORE, info.numFiles()), rememberedPeers(), TorrentFlags.STOP_WHEN_READY)
                     } else manager.download(request.magnetUri(), folder, TorrentFlags.STOP_WHEN_READY)
                 }
             }
@@ -1090,6 +1093,50 @@ class TorrentEngine internal constructor(
             for (p in range) if (p !in aheadRange) handle.piecePriority(p, Priority.FOUR)
             aheadRange = range
         }
+
+        // ── ذاكرة المشاهدة (بجانب metadata.torrent، تبقى بعد حذف ملفات الفيديو) ──
+        private val peersFile get() = File(folder.parentFile, "peers.txt")
+        private val resumeFile get() = File(folder.parentFile, "resume.txt")
+        private val track = TorrentMemory.Track()
+        private var trackedFile = -1
+        private var rememberedAt = 0L
+
+        /** المشاركون الذين نزّلنا منهم آخر مرة: الفتح القادم يتصل بهم فورًا بدل انتظار المتتبعات وDHT. */
+        private fun rememberedPeers(): List<TcpEndpoint>? = runCatching {
+            TorrentMemory.decodePeers(peersFile.takeIf { it.isFile && it.length() <= TorrentMemory.MAX_FILE_BYTES }?.readText())
+                .mapNotNull { (ip, port) -> runCatching { TcpEndpoint(ip, port) }.getOrNull() }
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+        /** نبضة المشغّل (خيط التنظيف لا الواجهة): موضع المتابعة بالبايت، والمشاركون كل [TorrentMemory.SAVE_EVERY_MS]. */
+        fun rememberWatching(positionMs: Long, bufferedMs: Long, durationMs: Long) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val peers: List<TorrentMemory.Peer>
+            val resume: String?
+            synchronized(monitor) {
+                val file = file ?: return
+                val handle = torrent?.takeIf { it.isValid } ?: return
+                if (trackedFile != file.index) { track.clear(); trackedFile = file.index }
+                track.sample(bufferedMs, lastPosition)
+                if (now - rememberedAt < TorrentMemory.SAVE_EVERY_MS) return
+                rememberedAt = now
+                resume = TorrentMemory.point(track.byteAt(positionMs), positionMs, durationMs, file.size)?.let { TorrentMemory.encodeResume(file.index, it) }
+                val list = com.frostwire.jlibtorrent.swig.peer_info_vector()
+                handle.swig().get_peer_info(list)
+                peers = (0 until list.size).map { list.get(it) }.map { p -> TorrentMemory.Peer(p.getIp().address().to_string(), p.getIp().port(), p.getPayload_down_speed()) }
+            }
+            TorrentMemory.encodePeers(peers)?.let { replaceText(peersFile, it) }
+            resume?.let { replaceText(resumeFile, it) }
+        }
+        private fun replaceText(target: File, text: String) {
+            val temp = File(target.path + ".tmp")
+            temp.writeText(text)
+            if (!temp.renameTo(target)) temp.delete()
+        }
+        /** قطع موضع المتابعة لهذا الملف من آخر مشاهدة؛ فارغة لملف لم يُشاهد. */
+        fun resumePieces(file: TorrentFile, pieceLength: Int): List<Int> = runCatching {
+            TorrentMemory.decodeResume(resumeFile.takeIf { it.isFile && it.length() <= TorrentMemory.MAX_FILE_BYTES }?.readText(), file.index)
+                ?.let { TorrentMemory.resumePieces(it, file, pieceLength) }
+        }.getOrNull().orEmpty()
 
         fun playback(positionMs: Long, durationMs: Long) = synchronized(monitor) {
             val file = file ?: return@synchronized

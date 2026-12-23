@@ -15,7 +15,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.frostwire.jlibtorrent.SessionManager
+import com.frostwire.jlibtorrent.SessionParams
+import com.frostwire.jlibtorrent.SettingsPack
+import com.frostwire.jlibtorrent.Sha1Hash
+import com.frostwire.jlibtorrent.TorrentInfo
 import com.frostwire.jlibtorrent.swig.ip_filter
+import com.frostwire.jlibtorrent.swig.settings_pack
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -146,6 +152,44 @@ class TorrentPlaybackDeviceTest {
             assertTrue(failure.get() is java.io.InterruptedIOException)
             loader.join(2000)
         } finally { source.close(); engine.release(uri); engine.close() }
+    }
+    /** باذر BitTorrent حقيقي على loopback بلا متتبع ولا DHT ولا webseed: لا يُعرف إلا من peers.txt المحفوظ. */
+    @Test fun aReopenedTorrentReadsFromItsRememberedPeer() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val video = instrumentation.context.assets.open("addon-torrent-proof.mp4").use { it.readBytes() }
+        val info = mapOf<String, Any>("length" to video.size.toLong(), "name" to "remembered-peer.mp4", "piece length" to 32_768L,
+            "pieces" to video.asList().chunked(32_768).flatMap { MessageDigest.getInstance("SHA-1").digest(it.toByteArray()).asList() }.toByteArray())
+        val hash = MessageDigest.getInstance("SHA-1").digest(bencode(info)).joinToString("") { "%02x".format(it) }
+        val port = ServerSocket(0).use { it.localPort }
+        val seedFolder = File(context.cacheDir, "torrent-seed-proof").apply { deleteRecursively(); mkdirs() }
+        File(seedFolder, "remembered-peer.mp4").writeBytes(video)
+        val torrentFile = File(seedFolder, "proof.torrent").apply { writeBytes(bencode(mapOf("info" to info))) }
+        val folder = File(context.cacheDir, "torrent-streams/$hash").apply { deleteRecursively(); mkdirs() }
+        File(folder, "metadata.torrent").writeBytes(torrentFile.readBytes())
+        File(folder, "peers.txt").writeText("127.0.0.1 $port")
+        val seeder = SessionManager(false)
+        val engine = TorrentEngine(context) { ip_filter() }
+        val uri = engine.register(TorrentRequest(hash, 0))
+        val source = engine.dataSourceFactory(DefaultDataSource.Factory(context)).createDataSource()
+        try {
+            val settings = SettingsPack()
+            settings.setString(settings_pack.string_types.listen_interfaces.swigValue(), "127.0.0.1:$port")
+            settings.setBoolean(settings_pack.bool_types.enable_dht.swigValue(), false)
+            seeder.start(SessionParams(settings))
+            seeder.download(TorrentInfo(torrentFile), seedFolder)
+            val until = SystemClock.elapsedRealtime() + 20_000
+            while (seeder.find(Sha1Hash(hash))?.status()?.isSeeding != true) {
+                assertTrue("the fixture seeder never became a seed", SystemClock.elapsedRealtime() < until)
+                Thread.sleep(50)
+            }
+            val expected = video.copyOfRange(40_000, 90_000)
+            val actual = ByteArray(expected.size)
+            source.open(DataSpec.Builder().setUri(uri).setPosition(40_000).setLength(expected.size.toLong()).build())
+            var read = 0
+            while (read < actual.size) { val n = source.read(actual, read, actual.size - read); assertTrue(n > 0); read += n }
+            assertArrayEquals(expected, actual)
+        } finally { source.close(); engine.release(uri); engine.close(); seeder.stop(); seedFolder.deleteRecursively() }
     }
     private fun bencode(value: Any): ByteArray = ByteArrayOutputStream().apply {
         when (value) {
