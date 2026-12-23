@@ -93,6 +93,9 @@ const woke = await measure('سحب صديق بعد رفع وقت غيره', a, '
 rows.at(-1).useful = Object.values(woke.json?.changes ?? {}).flat().length;
 cursor = woke.json?.cursor ?? cursor;
 await measure('سحب بلا جديد', a, 'GET', `/v1/sync?since=${cursor}`);
+const time = (kind) => ({ opId: `meter-${++seq}`, kind, payload: { section: 'anime', seriesRef: 'anime:1', seriesTitle: 'T', day, activeMs: 30_000 } });
+await call(b, 'POST', '/v1/ops', { ops: [time('usage.work'), time('usage.watch')] });
+await measure('رفع وقت العمل', b, 'POST', '/v1/ops', { ops: [time('usage.work'), time('usage.watch')] });
 await measure('رفع تقدم فصل', b, 'POST', '/v1/ops', op('progress.set', { seriesRef: 's:1', chapterKey: 's:1:2', page: 3, ratio: 0.5 }));
 await measure('آخر التحديثات', a, 'GET', '/v1/updates?section=manga&limit=100');
 await measure('إشارات الأصحاب', a, 'GET', '/v1/latest/signals?after=0');
@@ -109,11 +112,11 @@ if (notify.json?.token) await measure('إشعارات الخلفية', a, 'GET',
 const cost = Object.fromEntries(rows.map((r) => [r.label, r]));
 const HOURS = MEMBERS * 3, IDLE = 1 / 3, TOGETHER = 4, PHONES = 25, CRON = 64;
 export const FREE = { requests: 100_000, read: 5_000_000, written: 100_000 }, SHARE = 0.4;
-export const OLD_PACE = { pulse: 240 * (1 - IDLE) + 60 * IDLE, beat: 144, usage: 30, safety: 12, friends: 720 * 0.1, notifyWrites: 2 };
-export const NEW_PACE = { pulse: (240 - 144) * (1 - IDLE) + 12 * IDLE, beat: 144 * (1 - IDLE) + 48 * IDLE, usage: 6, safety: 2, friends: 300 * 0.1, notifyWrites: 2 / 96 };
+export const OLD_PACE = { pulse: 240 * (1 - IDLE) + 60 * IDLE, beat: 144, usage: 30, work: 120, safety: 12, friends: 720 * 0.1, notifyWrites: 2 };
+export const NEW_PACE = { pulse: (240 - 144) * (1 - IDLE) + 12 * IDLE, beat: 144 * (1 - IDLE) + 48 * IDLE, usage: 6, work: 12, safety: 2, friends: 300 * 0.1, notifyWrites: 2 / 96 };
 export function daily(pace) {
-  const chapters = 20, wakes = (pace.usage + chapters) * (TOGETHER - 1), n = PHONES * 96;
-  const perHour = [['نبض', pace.pulse], ['حضور: إرسال', pace.beat], ['رفع وقت الاستخدام', pace.usage], ['رفع تقدم فصل', chapters], ['سحب صديق بعد رفع وقت غيره', wakes], ['سحب بلا جديد', pace.safety], ['حضور: قائمة', pace.friends], ['آخر التحديثات', 12], ['إشارات الأصحاب', 12], ['نسخة آخر التحديثات', 12]];
+  const chapters = 20, busy = 2 / 3, wakes = (pace.usage + pace.work * busy + chapters) * (TOGETHER - 1), n = PHONES * 96;
+  const perHour = [['نبض', pace.pulse], ['حضور: إرسال', pace.beat], ['رفع وقت الاستخدام', pace.usage], ['رفع وقت العمل', pace.work * busy], ['رفع تقدم فصل', chapters], ['سحب صديق بعد رفع وقت غيره', wakes], ['سحب بلا جديد', pace.safety], ['حضور: قائمة', pace.friends], ['آخر التحديثات', 12], ['إشارات الأصحاب', 12], ['نسخة آخر التحديثات', 12]];
   const sum = (key) => perHour.reduce((t, [label, count]) => t + count * (key ? cost[label][key] : 1), 0) * HOURS;
   return { requests: Math.round(sum() + n + CRON), read: Math.round(sum('read') + n * cost['إشعارات الخلفية'].read), written: Math.round(sum('written') + n * pace.notifyWrites) };
 }

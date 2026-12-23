@@ -54,33 +54,58 @@ export function listenFollowForeground(callback) {
 }
 
 const flights = new WeakMap();
+const owed = new WeakMap();
+
+/** سقف الخادم للعملية الواحدة (MAX_USAGE_OP_MS): ما فوقه يُقصّ هناك فيضيع. */
+const MAX_OP_MS = 15 * 60_000;
+/**
+ * الدفتر الأصلي يقطع الوقت دقيقة دقيقة. دقائق العمل نفسه في اليوم نفسه تُجمع حتى ربع ساعة: حلقة 45 دقيقة كانت 90 عملية
+ * على الخادم (كل واحدة عدة صفوف كتابة في D1)، وصارت 6. معرّف العملية من أول دقيقة فيها، فالإعادة لا تُحسب مرتين.
+ */
+export function mergeCredits(items) {
+  const out = [], open = new Map();
+  for (const item of items) {
+    const key = JSON.stringify([item.owner.section, item.owner.seriesRef, item.day]);
+    const last = open.get(key);
+    if (last && last.activeMs + item.activeMs <= MAX_OP_MS) { last.activeMs += item.activeMs; continue; }
+    const next = { id: item.id, owner: item.owner, day: item.day, activeMs: item.activeMs };
+    open.set(key, next); out.push(next);
+  }
+  return out;
+}
+
 export function flushFollowTime(sync) {
   const native = plugin();
   if (!native?.pending || !native?.acknowledge || !sync?.user?.userId) return Promise.resolve();
   if (flights.has(sync)) return flights.get(sync);
   const userId = sync.user.userId;
   const job = (async () => {
+    // إقرار انقطع بعد حفظ عملياته: يُعاد وحده أولًا. تجميع جديد يضم دقائق أُرسلت كان سيحسبها مرتين
+    const unacked = owed.get(sync);
+    if (unacked) {
+      await native.acknowledge(unacked);
+      owed.delete(sync);
+    }
     for (let batch = 0; batch < 20; batch++) {
       const { items = [] } = await native.pending({ userId });
       if (!items.length || sync.user?.userId !== userId) break;
-      const ids = [];
-      for (const item of items) {
-        if (sync.user?.userId !== userId) break;
-        const owner = item.owner;
-        if (owner?.userId !== userId || !item.id || !(item.activeMs > 0)) continue;
+      const mine = items.filter((item) => item.owner?.userId === userId && item.id && item.activeMs > 0);
+      if (!mine.length) break;
+      for (const { id, owner, day, activeMs } of mergeCredits(mine)) {
         sync.enqueue('usage.work', {
           section: owner.section, seriesRef: owner.seriesRef, seriesTitle: owner.title,
-          coverUrl: owner.coverUrl, activeMs: item.activeMs,
-        }, { opId: `${item.id}:work`, requireDurable: true });
+          coverUrl: owner.coverUrl, activeMs,
+        }, { opId: `${id}:work`, requireDurable: true });
         // وقت المشاهدة اليومي للقسم: كان للأنمي وحده، فمسلسلات وأفلام «السينما» من مشغّل الجوال لا تُضاف لوقت
         // مشاهدتك أبدًا (حلقة 40-60 دقيقة تُحسب للعمل ولا تُحسب لك). المشغّل الأصلي يقيسها بالدقيقة الفعلية.
         if (owner.section === 'anime' || owner.section === 'cinema') sync.enqueue('usage.watch', {
-          section: owner.section, day: item.day, activeMs: item.activeMs,
-        }, { opId: `${item.id}:watch`, requireDurable: true });
-        ids.push(item.id);
+          section: owner.section, day, activeMs,
+        }, { opId: `${id}:watch`, requireDurable: true });
       }
-      if (!ids.length) break;
-      await native.acknowledge({ userId, ids });
+      const ack = { userId, ids: mine.map((item) => item.id) };
+      owed.set(sync, ack);
+      await native.acknowledge(ack);
+      owed.delete(sync);
       if (items.length < 100) break;
     }
   })().finally(() => flights.delete(sync));
@@ -88,6 +113,7 @@ export function flushFollowTime(sync) {
   return job;
 }
 
+export const FLUSH_EVERY_MS = 5 * 60_000;
 /** One collector per mounted shell. A failed handoff remains in native storage. */
 export function collectFollowTime(sync) {
   const native = plugin();
@@ -103,7 +129,8 @@ export function collectFollowTime(sync) {
   const stopForeground = listenFollowForeground(onForeground);
 
   try {
-    timer = setInterval(flush, 30_000);
+    // الدفتر الأصلي يحفظ الوقت كل 5 ثوانٍ، فالإرسال لا يستعجل؛ وصفحات الوقت وإغلاق القارئ والمشغّل تُفرّغ بنفسها
+    timer = setInterval(flush, FLUSH_EVERY_MS);
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', flush);
     flush();
   } catch {

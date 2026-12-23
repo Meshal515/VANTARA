@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { collectFollowTime, flushFollowTime, listenFollowForeground } from './follow-time.js';
+import { collectFollowTime, flushFollowTime, listenFollowForeground, mergeCredits } from './follow-time.js';
 import { createSync } from './sync.js';
 
 let store;
@@ -146,4 +146,38 @@ it('a cinema series watched in the phone player counts toward daily watch time, 
   const kinds = queue.map((op) => [op.kind ?? op.type, op.payload?.section]);
   expect(kinds).toContainEqual(['usage.work', 'cinema']);
   expect(kinds).toContainEqual(['usage.watch', 'cinema']);
+});
+
+it('a 45-minute episode is three quarter-hour credits, not one server write per minute; nothing lost, nothing mixed', async () => {
+  let pending = [
+    ...Array.from({ length: 45 }, (_, i) => ({ ...item, id: `ep-${i}` })),
+    { ...item, id: 'other', owner: { ...item.owner, seriesRef: 'anime:2' }, activeMs: 20_000 },
+    { ...item, id: 'yesterday', day: '2026-01-01', activeMs: 30_000 },
+  ];
+  globalThis.Capacitor = { Plugins: { FollowTime: {
+    pending: async () => ({ items: pending }),
+    acknowledge: async ({ ids }) => { pending = pending.filter(x => !ids.includes(x.id)); },
+  } } };
+  await flushFollowTime(createSync({ baseUrl: 'https://sync.test' }));
+  expect(pending).toEqual([]);
+  const work = JSON.parse(store.get('vantara.queue:srv:ngm-main:u1')).filter(x => x.kind === 'usage.work').map(x => [x.payload.seriesRef, x.payload.activeMs]);
+  expect(work).toEqual([['anime:1', 900_000], ['anime:1', 900_000], ['anime:1', 900_000], ['anime:2', 20_000], ['anime:1', 30_000]]);
+  expect(Math.max(...mergeCredits(Array.from({ length: 50 }, (_, i) => ({ ...item, id: `${i}`, activeMs: 59_000 }))).map(x => x.activeMs))).toBeLessThanOrEqual(900_000);
+});
+
+it('after a lost acknowledgement, minutes watched since are counted once and the old ones are not counted again', async () => {
+  let reject = true;
+  let pending = [item];
+  globalThis.Capacitor = { Plugins: { FollowTime: {
+    pending: async () => ({ items: pending }),
+    acknowledge: async ({ ids }) => { if (reject) throw new Error('bridge interrupted'); pending = pending.filter(x => !ids.includes(x.id)); },
+  } } };
+  const sync = createSync({ baseUrl: 'https://sync.test' });
+  await expect(flushFollowTime(sync)).rejects.toThrow('bridge interrupted');
+  reject = false;
+  pending = [item, { ...item, id: 'later' }];
+  await flushFollowTime(sync);
+  const queue = JSON.parse(store.get('vantara.queue:srv:ngm-main:u1'));
+  expect(queue.filter(x => x.kind === 'usage.work').reduce((sum, x) => sum + x.payload.activeMs, 0)).toBe(120_000);
+  expect(pending).toEqual([]);
 });
