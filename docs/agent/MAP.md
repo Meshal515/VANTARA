@@ -101,6 +101,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `PlaybackWork.kt` ~10L — exports: PlaybackWork
 - `PlayerActivity.kt` ~3.2kL — exports: PlayerActivity
 - `PlayerPlan.kt` ~50L — exports: TimelineParts, SubtitleLanguages, SpeedSteps
+- `PlayerRules.kt` ~40L — exports: TextTrackHold, SubtitlePick, NextCountdown
 - `PlayerViews.kt` ~200L — exports: SkipPill, SpeedWheel
 - `PreviewPlan.kt` ~50L — exports: PreviewPlan
 - `RouteGroups.kt` ~30L — exports: RouteGroups

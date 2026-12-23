@@ -14,8 +14,11 @@
 
 /** مشاهدة فعلية في الجلسة قبل أول رفع: فتح المشغّل وإغلاقه لا يمس موضعك على أجهزتك الأخرى. */
 export const MIN_SESSION_MS = 30_000;
-/** أقل فاصل بين رفعين لنفس الحلقة أثناء المشاهدة. الإغلاق يرفع فورًا. */
-export const POSITION_EVERY_MS = 20_000;
+/**
+ * أقل فاصل بين رفعين لنفس الحلقة أثناء المشاهدة المتصلة (كل رفع نحو 16 صف كتابة في D1، وكان كل 20 ث). الإغلاق ومغادرة
+ * المشغّل للخلفية يرفعان فورًا: من أوقف على الجوال وفتح الكمبيوتر يكمل من ثانيته.
+ */
+export const POSITION_EVERY_MS = 120_000;
 export const FEATURE = 'position.set';
 
 export const animePositionKey = (id, n) => `anime:${id}#ep:${n}`;
@@ -35,14 +38,14 @@ export function createPositionSync(sync, { now = Date.now } = {}) {
       if (ms > 0 && ms <= 15_000) session.set(key, (session.get(key) ?? 0) + ms);
     },
     /** @returns {boolean} هل رُفع الآن. */
-    record(seriesRef, key, positionMs, durationMs, { final = false } = {}) {
+    record(seriesRef, key, positionMs, durationMs, { final = false, leaving = false } = {}) {
       if (!ready() || !(Number(durationMs) > 0) || !(Number(positionMs) >= 0)) return false;
       if ((session.get(key) ?? 0) < MIN_SESSION_MS) return false;
       const at = now();
       const second = Math.floor(Number(positionMs) / 1000);
       const prev = sent.get(key);
       if (prev && prev.second === second) return false;
-      if (!final && prev && at - prev.at < POSITION_EVERY_MS) return false;
+      if (!final && !leaving && prev && at - prev.at < POSITION_EVERY_MS) return false;
       sent.set(key, { at, second });
       sync.enqueue('position.set', { mediaKey: key, seriesRef, positionMs: Math.round(Number(positionMs)), durationMs: Math.round(Number(durationMs)), at });
       return true;

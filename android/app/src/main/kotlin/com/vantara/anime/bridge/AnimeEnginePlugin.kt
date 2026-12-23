@@ -66,7 +66,8 @@ class AnimeEnginePlugin : Plugin() {
                     .put("session", p.session).put("candidate", p.candidateId).put("sourceId", p.sourceId)
                     .put("position", p.positionMs).put("duration", p.durationMs).put("final", p.final)
                     .put("animeId", p.animeId).put("episode", p.episode.toDouble()).put("code", p.code)
-                    .put("watchedRatio", p.watchedRatio),
+                    .put("watchedRatio", p.watchedRatio)
+                    .put("leaving", p.leaving),
             )
         }
         playbackListener = listener

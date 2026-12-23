@@ -3056,7 +3056,7 @@ class PlayerActivity : Activity() {
     // ───────────── دورة الحياة ─────────────
 
     /** التقدّم للواجهة (سجل المشاهدة) — كل ١٠ ثوانٍ وعند كل تبديل وخروج. */
-    private fun report(final: Boolean) {
+    private fun report(final: Boolean, leaving: Boolean = false) {
         sampleUsage()
         val c = current
         if (c == null || !reportedStart) {
@@ -3079,6 +3079,7 @@ class PlayerActivity : Activity() {
                 final = final,
                 code = codeOf(c),
                 watchedRatio = coverage.ratio(d),
+                leaving = leaving,
             ),
         )
     }
@@ -3118,7 +3119,7 @@ class PlayerActivity : Activity() {
         if (::seekPreview.isInitialized) seekPreview.hide()
         startup.active(false)
         main.removeCallbacks(stallWatchdog)
-        report(final = false)
+        report(final = false, leaving = true)
         // نافذة مصغّرة: الفيديو ظاهر، فالمؤقتات تبقى
         if (!isInPictureInPictureMode) stopTicks()
     }

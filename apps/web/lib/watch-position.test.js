@@ -38,6 +38,19 @@ describe('watch position across devices', () => {
     expect(sync.enqueue.mock.calls.every(([kind]) => kind === 'position.set')).toBe(true); // لا جدول المانجا
   });
 
+  it('an hour of watching is about 30 uploads, and leaving the player sends the exact second at once', () => {
+    let t = 1_000;
+    const sync = syncOf();
+    const p = createPositionSync(sync, { now: () => t });
+    const key = animePositionKey(21, 3);
+    for (let s = 0; s < 3600; s += 10) { t += 10_000; p.played(key, 10_000); p.record('anime:21', key, s * 1000, 7_200_000); }
+    expect(sync.enqueue.mock.calls.length).toBeLessThanOrEqual(31);
+    t += 3_000;
+    expect(p.record('anime:21', key, 3_593_000, 7_200_000)).toBe(false);
+    expect(p.record('anime:21', key, 3_593_000, 7_200_000, { leaving: true })).toBe(true);
+    expect(sync.enqueue.mock.calls.at(-1)[1].positionMs).toBe(3_593_000);
+  });
+
   it('a restart from the beginning is sent after 30 s, so the start reaches the other devices', () => {
     const sync = syncOf();
     const p = createPositionSync(sync, { now: () => 5 });

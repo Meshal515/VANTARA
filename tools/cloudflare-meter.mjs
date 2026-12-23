@@ -97,6 +97,7 @@ const time = (kind) => ({ opId: `meter-${++seq}`, kind, payload: { section: 'ani
 await call(b, 'POST', '/v1/ops', { ops: [time('usage.work'), time('usage.watch')] });
 await measure('رفع وقت العمل', b, 'POST', '/v1/ops', { ops: [time('usage.work'), time('usage.watch')] });
 await measure('رفع تقدم فصل', b, 'POST', '/v1/ops', op('progress.set', { seriesRef: 's:1', chapterKey: 's:1:2', page: 3, ratio: 0.5 }));
+await measure('رفع موضع الحلقة', b, 'POST', '/v1/ops', op('position.set', { mediaKey: 'anime:1#ep:1', seriesRef: 'anime:1', positionMs: 60_000, durationMs: 1_400_000, at: Date.now() }));
 await measure('آخر التحديثات', a, 'GET', '/v1/updates?section=manga&limit=100');
 await measure('إشارات الأصحاب', a, 'GET', '/v1/latest/signals?after=0');
 await measure('نسخة آخر التحديثات', a, 'GET', '/v1/latest/backup');
@@ -106,17 +107,18 @@ if (notify.json?.token) await call(a, 'GET', '/v1/notify/pending', null, `Notify
 if (notify.json?.token) await measure('إشعارات الخلفية', a, 'GET', '/v1/notify/pending', null, `Notify ${notify.json.token}`);
 
 /**
+ * ثلث الوقت قراءة (120 صفحة في الساعة)، وثلثه مشاهدة، وثلثه تصفح.
  * الميزانية: 40% من المجاني (الهامش 60%). الأرقام اليومية لمجموعة 15 عضوًا، كل واحد 3 ساعات والتطبيق ظاهر (ساعة منها بلا
  * لمس)، و25 جوالًا يفحص الإشعارات كل ربع ساعة، و4 أجهزة مفتوحة معًا في المتوسط. الافتراضات هنا لتُغيَّر لا لتُصدَّق.
  */
 const cost = Object.fromEntries(rows.map((r) => [r.label, r]));
 const HOURS = MEMBERS * 3, IDLE = 1 / 3, TOGETHER = 4, PHONES = 25, CRON = 64;
 export const FREE = { requests: 100_000, read: 5_000_000, written: 100_000 }, SHARE = 0.4;
-export const OLD_PACE = { pulse: 240 * (1 - IDLE) + 60 * IDLE, beat: 144, usage: 30, work: 120, safety: 12, friends: 720 * 0.1, notifyWrites: 2 };
-export const NEW_PACE = { pulse: (240 - 144) * (1 - IDLE) + 12 * IDLE, beat: 144 * (1 - IDLE) + 48 * IDLE, usage: 6, work: 6, safety: 2, friends: 300 * 0.1, notifyWrites: 2 / 96 };
+export const OLD_PACE = { pulse: 240 * (1 - IDLE) + 60 * IDLE, beat: 144, usage: 30, work: 120, positions: 180, chapters: 120, safety: 12, friends: 720 * 0.1, notifyWrites: 2 };
+export const NEW_PACE = { pulse: (240 - 144) * (1 - IDLE) + 12 * IDLE, beat: 144 * (1 - IDLE) + 48 * IDLE, usage: 6, work: 6, positions: 30, chapters: 40, safety: 2, friends: 300 * 0.1, notifyWrites: 2 / 96 };
 export function daily(pace) {
-  const chapters = 20, busy = 2 / 3, wakes = (pace.usage + pace.work * busy + chapters) * (TOGETHER - 1), n = PHONES * 96;
-  const perHour = [['نبض', pace.pulse], ['حضور: إرسال', pace.beat], ['رفع وقت الاستخدام', pace.usage], ['رفع وقت العمل', pace.work * busy], ['رفع تقدم فصل', chapters], ['سحب صديق بعد رفع وقت غيره', wakes], ['سحب بلا جديد', pace.safety], ['حضور: قائمة', pace.friends], ['آخر التحديثات', 12], ['إشارات الأصحاب', 12], ['نسخة آخر التحديثات', 12]];
+  const chapters = pace.chapters / 3, watching = pace.positions / 3, busy = 2 / 3, wakes = (pace.usage + pace.work * busy + chapters + watching) * (TOGETHER - 1), n = PHONES * 96;
+  const perHour = [['نبض', pace.pulse], ['حضور: إرسال', pace.beat], ['رفع وقت الاستخدام', pace.usage], ['رفع وقت العمل', pace.work * busy], ['رفع تقدم فصل', chapters], ['رفع موضع الحلقة', watching], ['سحب صديق بعد رفع وقت غيره', wakes], ['سحب بلا جديد', pace.safety], ['حضور: قائمة', pace.friends], ['آخر التحديثات', 12], ['إشارات الأصحاب', 12], ['نسخة آخر التحديثات', 12]];
   const sum = (key) => perHour.reduce((t, [label, count]) => t + count * (key ? cost[label][key] : 1), 0) * HOURS;
   return { requests: Math.round(sum() + n + CRON), read: Math.round(sum('read') + n * cost['إشعارات الخلفية'].read), written: Math.round(sum('written') + n * pace.notifyWrites) };
 }

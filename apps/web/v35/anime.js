@@ -1060,7 +1060,7 @@ export function createAnime(deps) {
       const watchedRatio = Number.isFinite(p.watchedRatio) ? p.watchedRatio : (nativeFollowTime() ? 0 : 0);
       recordWatch(cur.m, n, p.position, p.duration, cur.userId, watchedRatio);
       // الرقم وحده إلى حسابك: الجهاز الآخر يكمل من الدقيقة نفسها (ANX1)
-      positions.record(`anime:${cur.m.id}`, animePositionKey(cur.m.id, n), p.position, p.duration, { final: Boolean(p.final) });
+      positions.record(`anime:${cur.m.id}`, animePositionKey(cur.m.id, n), p.position, p.duration, { final: Boolean(p.final), leaving: Boolean(p.leaving) });
       if (p.final) { positions.end(animePositionKey(cur.m.id, n)); positionClock.clear(); }
       account?.recordView(cur.m, n);
       if (watchedRatio >= 0.8 && account) {

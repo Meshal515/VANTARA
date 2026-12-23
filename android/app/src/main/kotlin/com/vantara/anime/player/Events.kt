@@ -18,6 +18,8 @@ object PlaybackEvents {
         /** رمز السيرفر الذي يعمل (HGC…): الواجهة تتذكّره لهذا الأنمي. */
         val code: String?,
         val watchedRatio: Double = 0.0,
+        /** المشغّل ذهب للخلفية: الموضع يُرفع الآن، فالجهاز الآخر يكمل من ثانيته. */
+        val leaving: Boolean = false,
     )
 
     @Volatile var listener: ((Progress) -> Unit)? = null

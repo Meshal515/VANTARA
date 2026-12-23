@@ -1178,7 +1178,7 @@ export function createCinema(deps) {
       const ratio = Number.isFinite(p.watchedRatio) ? p.watchedRatio : 0;
       recordWatch(cur.m, cur.m.type === 'series' ? cur.season : 0, n, p.position, p.duration, ratio);
       // الرقم وحده إلى حسابك: الجهاز الآخر يكمل من الدقيقة نفسها (ANX1)
-      positions.record(`cinema:${cur.m.id}`, cinemaPositionKey(cur.m.id, cur.m.type === 'series' ? cur.season : 0, n), p.position, p.duration, { final: Boolean(p.final) });
+      positions.record(`cinema:${cur.m.id}`, cinemaPositionKey(cur.m.id, cur.m.type === 'series' ? cur.season : 0, n), p.position, p.duration, { final: Boolean(p.final), leaving: Boolean(p.leaving) });
       if (p.final) { positions.end(cinemaPositionKey(cur.m.id, cur.m.type === 'series' ? cur.season : 0, n)); cinemaStorageSection().positionClock.clear(); }
       if (ratio >= 0.8) completeOnce(cur.m, cur.m.type === 'series' ? cur.season : null, n);
     }
