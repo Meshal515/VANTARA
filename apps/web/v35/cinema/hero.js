@@ -70,7 +70,8 @@ export function createCinemaHero(ctx) {
       if (img.complete && img.naturalWidth) settle();
       else {
         img.addEventListener('load', settle, { once: true });
-        img.addEventListener('error', settle, { once: true });
+        // الصورة تجرّب بديلها بعد الخطأ (bits.js): السابقة تبقى حتى تصل، أو تنتهي البدائل. كانت تُزال فيظهر سواد
+        img.addEventListener('error', () => setTimeout(() => { if (img.classList.contains('failed')) settle(); }, 0));
       }
       if (items.length > 1) {
         warmSlide((i + 1) % items.length);

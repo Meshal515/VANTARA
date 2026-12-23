@@ -199,3 +199,40 @@ it('المضيف ينقل الغرفة لموسم آخر: مرجع العمل ي
   expect(hub.session.code).toBe('ABCDEF');
   hub.leave();
 });
+
+it('جلسة ألغاها الخادم (4007) تُخرج من الغرفة وتقول السبب، لا غرفة ميتة صامتة', () => {
+  const room = roomOf(); const toast = vi.fn();
+  const hub = createTogether({ sync: {}, baseUrl: () => 'https://sync.test', joinRoomImpl: () => room, openMedia: vi.fn(), toast });
+  hub.joinByCode('ABCDEF', { media_json: JSON.stringify({ seriesRef: 'anime:42', kind: 'anime' }), mode: 'sync' });
+  room.emit('connection', 'revoked');
+  expect(hub.session).toBeNull();
+  expect(toast).toHaveBeenCalledWith(expect.stringContaining('انتهت جلستك'));
+});
+it('صديقان باسم واحد: دخول أحدهما لا يبتلع خروج الآخر', () => {
+  vi.useFakeTimers(); vi.stubGlobal('document', undefined);
+  const room = roomOf(); room.roster = []; const toast = vi.fn();
+  const hub = createTogether({ sync: {}, baseUrl: () => 'https://sync.test', joinRoomImpl: () => room, openMedia: vi.fn(), toast });
+  hub.joinByCode('ABCDEF', { media_json: JSON.stringify({ seriesRef: 'anime:42', kind: 'anime' }), mode: 'sync' });
+  room.emit('left', { userId: 'a', name: 'محمد' }); room.emit('joined', { userId: 'b', name: 'محمد' });
+  vi.advanceTimersByTime(9000);
+  expect(toast.mock.calls.map(([x]) => x)).toEqual(['محمد دخل', 'محمد طلع']);
+  hub.leave();
+});
+it('المضيف يبدأ الغرفة بأمر واحد مهما مرّر قبل وصول الرد', () => {
+  vi.useFakeTimers();
+  const room = roomOf(); room.isHost = true; room.me = 'host'; room.timeline = { ...room.timeline, started: false };
+  const bridge = readerBridge({ room, mode: 'sync' }, { seriesRef: 'solo', onFollow: vi.fn() });
+  for (let i = 0; i < 30; i++) { bridge.page({ chapter: 1, index: i / 10, pages: 50 }); vi.advanceTimersByTime(16); }
+  expect(room.command.mock.calls.filter(([op]) => op === 'play')).toHaveLength(1);
+  bridge.destroy();
+});
+it('فصل عند المضيف ليس عندك: تنبيه واحد لا سيل مع كل تمريرة', async () => {
+  const { createReaderTogether } = await import('./reader/together.js');
+  const room = roomOf(); const toast = vi.fn();
+  const strip = {};
+  const ctx = { q: () => strip, hub: { mountStrip: () => () => {} }, ref: 'solo', sequence: [], toast, enterSegment() {}, openChapter() {}, jumpTo() {}, settings: {}, tg: null };
+  createReaderTogether(ctx).attachTogether({ room, mode: 'sync', media: { kind: 'manga', seriesRef: 'solo' } });
+  for (let seq = 2; seq < 30; seq++) room.emit('state', { state: { seq, pos: seq, media: { kind: 'manga', key: 'manga:solo#77' } }, by: 'host' });
+  expect(toast).toHaveBeenCalledTimes(1);
+  ctx.tg.destroy();
+});

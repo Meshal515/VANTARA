@@ -39,4 +39,39 @@ describe('المجلس لا يعيد بناء نفسه بلا داعٍ', () => {
     expect(rebuilds).toBe(afterOpen + 1); // تغيّر وظاهر: مرة واحدة
     majlis.hide();
   });
+
+  const openMajlis = async (presence) => {
+    const { document } = parseHTML('<html><body><div id="host"></div></body></html>');
+    vi.stubGlobal('document', document);
+    vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} unobserve() {} });
+    vi.useFakeTimers();
+    const host = document.querySelector('#host');
+    const { createMajlis } = await import('./majlis.js');
+    const accounts = [{ user_id: 'me', username: 'أنا' }, { user_id: 'a', username: 'دحمي' }];
+    const majlis = createMajlis({ sync: { rows: (t, f) => (t === 'accounts' ? accounts.filter(f) : []), row: () => null, user: { userId: 'me' } }, host, presence, avatarNode: () => document.createElement('span'), mountImage: async () => {}, workFromRef: (id) => ({ id }), openProfile() {}, openShare() {}, preview() {} });
+    let rebuilds = 0;
+    const replace = host.replaceChildren.bind(host);
+    host.replaceChildren = (...n) => { rebuilds += 1; return replace(...n); };
+    majlis.show();
+    await vi.advanceTimersByTimeAsync(10);
+    return { majlis, host, built: () => rebuilds };
+  };
+
+  it('صديق متصل تتجدد نبضته كل سؤال: لا إعادة بناء ما دام ما يُرى هو نفسه', async () => {
+    const { majlis, host, built } = await openMajlis(async () => [{ userId: 'a', status: 'ONLINE', lastSeenAt: Date.now() }]);
+    const start = built();
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(built()).toBe(start);
+    expect(host.textContent).toContain('متصل');
+    majlis.hide();
+  });
+
+  it('انقطاع لحظي (رد فارغ) لا يقلب أصدقاءك «غير متصل»', async () => {
+    let online = true;
+    const { majlis, host } = await openMajlis(async () => (online ? [{ userId: 'a', status: 'ONLINE', lastSeenAt: Date.now() }] : []));
+    online = false;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(host.querySelectorAll('.mj-member--online')).toHaveLength(1);
+    majlis.hide();
+  });
 });

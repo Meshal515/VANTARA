@@ -1094,7 +1094,7 @@ export function createCinema(deps) {
         const rec = watched[`${season}:${e.n}`];
         if (rec && !rec.done && rec.position > 5000) resume[e.n] = rec.position;
       }
-      flushWatch();
+      flushWatch({ final: true });
       cinemaPlaybackSection().clock.pos = null;
       cinemaPlaybackSection().clock.at = null;
       state.playing = { key, m, season, n: m.type === 'movie' ? 1 : n, userId: currentUser() };
@@ -1170,7 +1170,7 @@ export function createCinema(deps) {
       if (d > 0 && d <= 15_000) cinemaPlaybackSection().clock.acc += Math.min(d, elapsed + 1000);
       cinemaPlaybackSection().clock.pos = p.position;
       cinemaPlaybackSection().clock.at = now;
-      if (cinemaPlaybackSection().clock.acc >= 60_000) flushWatch();
+      if (cinemaPlaybackSection().clock.acc >= 15_000) flushWatch();
     }
     const n = cur.m.type === 'series' && Number.isFinite(p.episode) && p.episode > 0 ? p.episode : cur.n;
     if (p.duration > 0) {
@@ -1185,7 +1185,7 @@ export function createCinema(deps) {
     cur.n = n;
     if (p.final) {
       void flushFollowTime(deps.sync).catch(() => {});
-      flushWatch();
+      flushWatch({ final: true });
       cinemaPlaybackSection().clock.pos = null;
       cinemaPlaybackSection().clock.at = null;
       state.playing = null;
@@ -1444,6 +1444,9 @@ export function createCinema(deps) {
     try { offPlayback?.(); } catch {}
     for (const w of gridWatchers) w.io?.disconnect();
     gridWatchers.clear();
+    cinemaHomeSection$?.stopAddonRows();
   }
-  return { show, loadHome, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, destroy };
+  /** تغيّر ما تعرضه الرئيسية من الإعدادات (صفوف الإضافات): تُرسم من بياناتها المحفوظة، بلا طلب جديد. */
+  function refreshHome() { if (state.home) renderHome(state.home); }
+  return { show, loadHome, refreshHome, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, destroy };
 }

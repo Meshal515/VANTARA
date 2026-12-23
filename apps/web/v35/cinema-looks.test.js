@@ -84,6 +84,42 @@ it('قبل وصول العربي يُقرأ الأصل (قصة العمل وحل
   expect(lines.map((line) => line.textContent)).toEqual(['Nine noble families.', 'A lord rides north.']);
 });
 
+it('«الموسم أولًا»: لكل موسم بطاقة بصورته ورقمه وتقدّمه، والاختيار يبدّل الحلقات ولا يعيد بناء البطاقات', async () => {
+  const eps = (s, count) => Array.from({ length: count }, (_, i) => ({ n: i + 1, title: `S${s}E${i + 1}`, released: 1, thumb: `s${s}e${i + 1}.jpg` }));
+  fetched = { ...series, id: 'tt0000002', seasons: [{ n: 1, episodes: eps(1, 2) }, { n: 2, episodes: eps(2, 11) }] };
+  const page = await open('series', fetched);
+  const host = page.querySelector('#cinemaEpisodes');
+  const cards = [...host.querySelectorAll('.cn-sf-season')];
+  expect(cards.map((c) => c.querySelector('.cn-sf-no').textContent)).toEqual(['1', '2']);
+  expect(cards.map((c) => c.querySelector('img').getAttribute('src'))).toEqual(['s1e1.jpg', 's2e1.jpg']);
+  expect(cards.map((c) => c.querySelector('.cn-sf-sub').textContent)).toEqual(['حلقتان', '11 حلقة']);
+  expect(host.querySelectorAll('.cn-sf-ticks i')).toHaveLength(2);
+  // الحلقات قبل القصة، وزر واحد باسم الموسم
+  const kids = [...page.querySelector('#cinemaBody').children];
+  expect(kids.indexOf(host)).toBeLessThan(kids.indexOf(page.querySelector('.cn-about')));
+  expect(host.querySelectorAll('.cn-season-btn')).toHaveLength(1);
+
+  host.querySelectorAll('.cn-ep-seen')[0].onclick();
+  expect(host.querySelector('.cn-sf-sub').textContent).toBe('1 من 2');
+  expect(host.querySelectorAll('.cn-sf-ticks i.seen')).toHaveLength(1);
+
+  cards[1].onclick();
+  expect([...host.querySelectorAll('.cn-sf-season')]).toEqual(cards);
+  expect(cards.map((c) => c.classList.contains('active'))).toEqual([false, true]);
+  expect(host.querySelector('.cn-season-btn').textContent).toContain('الموسم 2');
+  expect(host.querySelectorAll('.cn-ep')).toHaveLength(11);
+  // موسم غير موسم الزر الكبير: له زر يشغّله هو
+  expect(host.querySelector('.cn-sf-play').textContent).toBe('ابدأ الموسم');
+});
+
+it('«الموسم أولًا» بموسم واحد وبلا صور: لا شريط لبطاقة وحيدة، والحلقات ظاهرة', async () => {
+  fetched = { ...series, id: 'tt0000003', background: null, poster: null, seasons: [{ n: 1, episodes: [{ n: 1, title: 'A', released: 1 }] }] };
+  const page = await open('series', fetched);
+  expect(page.querySelector('.cn-sf-rail')).toBeNull();
+  expect(page.querySelector('.cn-season-btn').disabled).toBe(true);
+  expect(page.querySelectorAll('.cn-ep')).toHaveLength(1);
+});
+
 // بلاغ المالك (20 نوفمبر): صورة مكسورة أعلى صفحة فيلم محمّل حتى مع الإنترنت
 import { readFileSync as readCinemaSource } from 'node:fs';
 it('the remembered hero never keeps a temporary blob url, and a dead one falls back and is forgotten', () => {

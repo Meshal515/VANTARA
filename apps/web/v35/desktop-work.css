@@ -872,12 +872,12 @@
   .v35 .wl-card .wn img,
   .v35 .wl-card .wn.here img { width: min(100%, 200px) !important; }
 
-  /* السينما — المواسم في «المسلسل أولًا» شريط أفقي (flex + overflow-x): بثلاثة مواسم لا يظهر، بعشرة لف أفقي.
+  /* السينما — المواسم في «الموسم أولًا» شريط أفقي (flex + overflow-x): بثلاثة مواسم لا يظهر، بعشرة لف أفقي.
    * شبكة بلقطات أكبر بدل 150px */
   .v35 .cn-sf-rail {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-    gap: 18px 14px;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 176px));
+    gap: 20px 14px;
     overflow: visible;
     margin-inline: 0;
     padding: 2px 0 4px;

@@ -39,8 +39,10 @@ export function orderUserSources(sources, { profile = 'local', provider = 'mihon
   try {
     pref = JSON.parse(storage?.getItem(`vantara.addons.hub.v1:${profile}`) || 'null') || {};
   } catch { pref = {}; }
-  const pins = new Set(pref?.pins?.[provider] ?? []);
-  const savedOrder = pref?.order?.[provider] ?? [];
+  // تفضيل قديم بشكل آخر كان يرمي خطأ فتختفي أقسام المصادر كلها
+  const listOf = (v) => (Array.isArray(v) ? v : []);
+  const pins = new Set(listOf(pref?.pins?.[provider]));
+  const savedOrder = listOf(pref?.order?.[provider]);
   const orderMap = new Map(savedOrder.map((id, i) => [String(id), i]));
   const pkgOf = (s) => String(s?.pkg || String(s?.id || '').split('#')[0]);
   const isPinned = (s) => Boolean(s?.pinned || pins.has(s?.id) || pins.has(pkgOf(s)));
@@ -81,6 +83,8 @@ export function resolveSourceState(feed, { pendingVerification = false, cycleAct
   }
   if (raw === SOURCE_STATES.REVALIDATING && hasItems) return SOURCE_STATES.REVALIDATING;
   if (raw === SOURCE_STATES.CACHED_STALE && hasItems) return SOURCE_STATES.CACHED_STALE;
+  // آخر تحديث فشل وعنده أعمال محفوظة: تُعرض محفوظةً لا كأنها جديدة
+  if (raw === SOURCE_STATES.ERROR && hasItems) return SOURCE_STATES.CACHED_STALE;
   if (hasItems) return SOURCE_STATES.SUCCESS;
   if (raw === SOURCE_STATES.EMPTY) return SOURCE_STATES.EMPTY;
   if (raw === SOURCE_STATES.ERROR) return SOURCE_STATES.ERROR;
@@ -135,7 +139,7 @@ export function mountMangaSourceSections(host, {
   }
 
   function coverKeyOf(items) {
-    return (items ?? []).slice(0, 4).map((x) => `${x?.url || ''}|${x?.cover || ''}`).join('||');
+    return (items ?? []).slice(0, 4).map((x) => `${x?.url || ''}|${x?.cover || ''}|${x?.title || ''}`).join('||');
   }
 
   function paintSource(src, rank) {
@@ -252,11 +256,11 @@ export function mountMangaSourceSections(host, {
           }
           if (res?.ok || res?.state === 'verified') {
             await runner?.refreshSource?.(src.id);
-          } else {
-            btn.disabled = false;
-            btn.textContent = 'تحقق الآن';
           }
         } catch {
+          // الحالة من تحديث المصدر
+        } finally {
+          // نجح التحقق والحالة لم تتغير: الزر كان يبقى «جارٍ التحقق…» معطّلًا
           btn.disabled = false;
           btn.textContent = 'تحقق الآن';
         }
@@ -408,9 +412,7 @@ export function mountMangaSourceSections(host, {
       .slice(10)
       .filter((s) => !sourceFeeds.get(s.id)?.items?.length && sourceFeeds.get(s.id)?.status !== SOURCE_STATES.EMPTY)
       .map((s) => s.id);
-    if (runner && !runner.running && missingRest.length) {
-      void runner.manualRefresh?.(missingRest.slice(0, 10));
-    }
+    if (runner && !runner.running && missingRest.length) runCycle(missingRest.slice(0, 10));
   };
 
   if (runner?.onSourceUpdate) {
@@ -451,13 +453,26 @@ export function mountMangaSourceSections(host, {
     }));
   }
 
+  /** دورة تنتهي بلا بثّ (رُفضت أو لم تبدأ): الهياكل تُحسم بدل أن تنبض للأبد. */
+  function runCycle(ids) {
+    cycleActive = true;
+    void Promise.resolve().then(() => runner.manualRefresh?.(ids)).catch(() => null).then(() => {
+      if (destroyed || runner.running) return;
+      cycleActive = false;
+      if (visible()) renderList();
+    });
+  }
+
+  let syncSeq = 0;
   async function syncSources() {
     if (destroyed) return;
+    const seq = ++syncSeq;
     const list = await Promise.resolve(getSources()).catch(() => []);
-    if (destroyed || !visible()) return;
+    // نداء أحدث بدأ: ترتيبه هو الصحيح، والأقدم لا يعيد القديم
+    if (destroyed || seq !== syncSeq || !visible()) return;
     orderedSources = list;
     await hydrateFromCache();
-    if (destroyed || !visible()) return;
+    if (destroyed || seq !== syncSeq || !visible()) return;
     renderList();
     const missingTop10 = orderedSources
       .slice(0, 10)
@@ -467,9 +482,8 @@ export function mountMangaSourceSections(host, {
       })
       .map((s) => s.id);
     if (!destroyed && runner && !runner.running && missingTop10.length > 0) {
-      cycleActive = true;
+      runCycle(missingTop10);
       renderList();
-      void runner.manualRefresh?.(missingTop10);
     }
   }
 

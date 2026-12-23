@@ -19,6 +19,7 @@ import { countLabel } from './plural.js';
 import { displayTitle, refForTitle } from './work-ref.js';
 import { EMOJI_GROUPS } from './emoji.js';
 import { sectionOfRef } from './anime-account.js';
+import { createPresencePace } from './presence-pace.js';
 
 /** نفس القائمة المغلقة في الخادم (`MAJLIS_REACTIONS`). */
 export const REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👏'];
@@ -76,7 +77,7 @@ export function createMajlis(ctx) {
   const me = () => sync.user?.userId;
   let filter = 'all';
   let presence = [];
-  let timer = null;
+  const pace = createPresencePace({ every: 25_000, ask: () => refreshPresence() });
 
   const profile = (userId) => sync.rows('profiles', (p) => p.user_id === userId)[0];
   const nameOf = (userId) =>
@@ -736,14 +737,18 @@ export function createMajlis(ctx) {
    * تقطيع دوري وإعادة تحميل صور. الآن لا شيء في الخلفية، ولا إعادة بناء إلا إن تغيّر الحضور فعلًا.
    */
   let presenceKey = null;
+  const presenceOnline = (p) => ['READING', 'ONLINE', 'IDLE'].includes(p.status);
   async function refreshPresence({ force = false } = {}) {
     if (!force && globalThis.document?.hidden) return;
     try {
-      presence = (await ctx.presence()) ?? [];
+      const rows = await ctx.presence();
+      // قائمة فارغة = طلب تعذّر (أنت نفسك فيها دائمًا): كان انقطاع لحظي يقلب الجميع «غير متصل»
+      if (Array.isArray(rows) && rows.length) presence = rows;
     } catch {
       // الحضور تكميلي: المجلس يُعرض بدونه ولا يقول «خطأ»
     }
-    const key = JSON.stringify(presence);
+    // ما يُرى فقط: وقت آخر نبضة يتغيّر مع كل سؤال، فكان المجلس كله يُعاد بناؤه كل 25 ث والحال كما هي
+    const key = JSON.stringify(presence.map(({ lastSeenAt, ...seen }) => [seen, presenceOnline(seen) ? '' : lastSeen(lastSeenAt)]));
     if (!force && key === presenceKey) return;
     presenceKey = key;
     render();
@@ -755,12 +760,10 @@ export function createMajlis(ctx) {
       if (only && filters().some(([k]) => k === only)) filter = only;
       render();
       void refreshPresence({ force: true });
-      clearInterval(timer);
-      timer = setInterval(() => void refreshPresence(), 25_000);
+      pace.start();
     },
     hide() {
-      clearInterval(timer);
-      timer = null;
+      pace.stop();
       closeBar();
     },
     closeBar,

@@ -1046,11 +1046,11 @@ export function createAnime(deps) {
       if (d > 0 && d <= 15_000) animePlaybackSection().watchClock.acc += Math.min(d, elapsed + 1000);
       animePlaybackSection().watchClock.pos = p.position;
       animePlaybackSection().watchClock.at = now;
-      if (animePlaybackSection().watchClock.acc >= 60_000) flushWatch();
+      if (animePlaybackSection().watchClock.acc >= 15_000) flushWatch();
     }
     if (p.final) {
       void flushFollowTime(deps.sync).catch(() => {});
-      flushWatch();
+      flushWatch({ final: true });
       animePlaybackSection().watchClock.pos = null;
       animePlaybackSection().watchClock.at = null;
     }
@@ -1560,7 +1560,7 @@ export function createAnime(deps) {
       const watch = localWatch()[m.id]?.episodes ?? {};
       const resume = {};
       for (const [ep, e] of Object.entries(watch)) if (!e.done && e.position > 5000) resume[ep] = e.position;
-      flushWatch();
+      flushWatch({ final: true });
       animePlaybackSection().watchClock.pos = null;
       animePlaybackSection().watchClock.at = null;
       state.playing = { session, m, n, userId: currentUser() };
@@ -1885,6 +1885,6 @@ export function createAnime(deps) {
     idle(() => void warmToday());
   }
 
-  const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } };
+  const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } discover.destroy(); };
   return { show, loadHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, destroy };
 }

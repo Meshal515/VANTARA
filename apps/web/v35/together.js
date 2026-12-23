@@ -179,15 +179,18 @@ export function createTogether(deps) {
     const pendingLeft = new Map();
     s.offs.push(() => { for (const t of pendingLeft.values()) clearTimeout(t); pendingLeft.clear(); });
     s.offs.push(room.on('joined', (m) => {
-      const back = pendingLeft.get(m.name);
-      if (back) { clearTimeout(back); pendingLeft.delete(m.name); return; }
+      // بالمعرّف لا بالاسم: صديقان باسم واحد كان دخول أحدهما يبتلع خروج الآخر
+      const who = m.userId ?? m.name;
+      const back = pendingLeft.get(who);
+      if (back) { clearTimeout(back); pendingLeft.delete(who); return; }
       pop({ displayName: m.name, avatarKey: m.avatarKey ?? null }, `${m.name} دخل`, 'in');
     }));
     s.offs.push(room.on('left', (m) => {
       if (m.kicked) { pop(personByName(s, m.name), `المضيف أخرج ${m.name}`); return; }
-      clearTimeout(pendingLeft.get(m.name));
+      const who = m.userId ?? m.name;
+      clearTimeout(pendingLeft.get(who));
       const person = personByName(s, m.name);
-      pendingLeft.set(m.name, setTimeout(() => { pendingLeft.delete(m.name); if (session === s) pop(person, `${m.name} طلع`); }, LEFT_GRACE_MS));
+      pendingLeft.set(who, setTimeout(() => { pendingLeft.delete(who); if (session === s) pop(person, `${m.name} طلع`); }, LEFT_GRACE_MS));
     }));
     // «اشتغل الفيديو عند X» مرة لكل شخص في كل حلقة، لا مع كل استئناف أو تحميل (WT1)
     const announced = new Set();
@@ -209,7 +212,9 @@ export function createTogether(deps) {
       else if (c === 'uninvited') ui().toast('هالغرفة لأشخاص محددين');
       else if (c === 'replaced') ui().toast('دخلت الغرفة من جهاز ثاني');
       else if (c === 'kicked') ui().toast('المضيف أخرجك من الغرفة');
-      if (['full', 'gone', 'uninvited', 'replaced', 'kicked'].includes(c)) leave();
+      // الخادم ألغى الجلسة أو الجهاز (4007): كان يبقى داخل غرفة ميتة بلا كلمة
+      else if (c === 'revoked') ui().toast('انتهت جلستك على هذا الخادم. ادخل حسابك من جديد لتكمل معهم');
+      if (['full', 'gone', 'uninvited', 'replaced', 'kicked', 'revoked'].includes(c)) leave();
     }));
     s.offs.push(room.on('room', (r) => { s.mode = r.mode; paintStrips(); }));
     s.offs.push(room.on('roster', paintStrips));
@@ -711,8 +716,12 @@ export function readerBridge(session, { seriesRef, onFollow }) {
   const offMode = room.on('room', () => { if (synced()) { lastAppliedSeq = -1; apply(room.timeline, null); } });
 
   // القراءة لا غرفة انتظار لها: أول صفحة عند المضيف تبدأ الغرفة
+  // مرة في الثانية: التمرير ينادي كل إطار، والرد يحتاج لحظة، فكان الأمر نفسه يُرسل عشرات المرات
+  let startAsked = -Infinity;
   const ensureStarted = () => {
-    if (!destroyed && room.isHost && current && room.timeline && !room.timeline.started) room.command('play', { pos: current.index });
+    if (destroyed || !room.isHost || !current || !room.timeline || room.timeline.started || Date.now() - startAsked < 1000) return;
+    startAsked = Date.now();
+    room.command('play', { pos: current.index });
   };
   // المضيف يرسل موضعه كما هو الآن (يحمّل الفصل إن تغيّر)
   function push() {

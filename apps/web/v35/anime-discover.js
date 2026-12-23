@@ -162,7 +162,7 @@ export function createAnimeDiscover(deps) {
     clear.hidden = true;
     const funnel = button('icon-btn an-filter-btn', glyph('filter', { size: 21 }), () => openFilters(), 'الفلاتر');
     form.append(clear, funnel);
-    let timer = null;
+    clearTimeout(timer);
     // لمس الخانة وحده لا يغيّر شيئًا: لا بحث ولا إعادة رسم إلا إن تغيّرت الكلمة فعلًا
     input.addEventListener('input', () => {
       clear.hidden = !input.value;
@@ -282,7 +282,10 @@ export function createAnimeDiscover(deps) {
     deps.openAnime(m);
   }
 
+  let timer = null;
   function setQuery(raw) {
+    // مسح أو بحث محفوظ: ما كُتب قبله بلحظات لا ينطلق بعده
+    clearTimeout(timer);
     const query = String(raw ?? '').trim();
     if (query === state.query) return;
     state.query = query;
@@ -651,6 +654,15 @@ export function createAnimeDiscover(deps) {
         state.view.input.value = query;
         setQuery(query);
       }
+    },
+    /** تبديل الحساب أو إغلاق القشرة: لا مراقب ولا طلب يبقى بعدها. */
+    destroy() {
+      for (const io of watchers.values()) io.disconnect();
+      watchers.clear();
+      state.controller?.abort();
+      state.collection?.controller?.abort();
+      state.token += 1;
+      if (state.collection) state.collection.token += 1;
     },
     openCollection,
     genreStrip,

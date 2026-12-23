@@ -173,8 +173,10 @@ export function createUpdates(ctx) {
 
   // ‹3› stateful statements in between stay in shell.js
   async function loadMoreCollection() {
-    if (!ctx.state.collection.hasNext) return;
+    // طلب واحد لكل قائمة: الدخول والخروج السريع كان يطلب الصفحة نفسها مرتين
+    if (!ctx.state.collection.hasNext || ctx.state.collection.loading) return;
     const requested = ctx.state.collection;
+    requested.loading = true;
     const btn = ctx.q('collectionMore');
     btn.disabled = true;
     btn.textContent = 'جارٍ التحميل…';
@@ -214,6 +216,7 @@ export function createUpdates(ctx) {
         });
       } else toast('تعذّر تحميل المزيد');
     } finally {
+      requested.loading = false;
       if (requested === ctx.state.collection) {
         btn.disabled = false;
         btn.textContent = 'تحميل المزيد';
@@ -242,6 +245,7 @@ export function createUpdates(ctx) {
     await loadMoreCollection();
   }
 
+  let discoverLoading = false;
   async function loadMoreDiscover() {
     const btn = ctx.q('discoverMore');
     if (!available()) {
@@ -249,10 +253,11 @@ export function createUpdates(ctx) {
       btn.hidden = true;
       return;
     }
-    if (!ctx.state.catalogHasNext) return;
+    if (!ctx.state.catalogHasNext || discoverLoading) return;
+    discoverLoading = true;
     btn.disabled = true;
     btn.textContent = 'جارٍ التحميل…';
-    if (!ctx.state.catalog.length) {
+    if (!ctx.state.catalog.length && !ctx.state.discoverQuery) {
       btn.hidden = true;
       ctx.q('discoverGrid').replaceChildren(...skeletonCards(12));
     }
@@ -264,6 +269,8 @@ export function createUpdates(ctx) {
       if (!ctx.state.discoverQuery) renderGrid(ctx.q('discoverGrid'), ctx.state.catalog);
       btn.hidden = !ctx.state.catalogHasNext || !!ctx.state.discoverQuery;
     } catch {
+      // تبحث الآن: فشل الكتالوج لا يمسح نتائجك، ويُعاد حين تمسح البحث
+      if (ctx.state.discoverQuery) return;
       if (!ctx.state.catalog.length && await showAddMangaSource(ctx.q('discoverGrid'))) return;
       if (!ctx.state.catalog.length) {
         emptyState(ctx.q('discoverGrid'), {
@@ -274,24 +281,27 @@ export function createUpdates(ctx) {
         });
       } else toast('تعذّر تحميل المزيد');
     } finally {
+      discoverLoading = false;
       btn.disabled = false;
       btn.textContent = 'أعمال أكثر';
     }
   }
 
   /** البحث في الاستكشاف يسأل كل المصادر، لا ما حُمّل منها في الصفحة فقط. */
+  let discoverTimer = null;
   function discoverSearch(term) {
     ctx.state.discoverQuery = term.trim();
     ctx.root.querySelector('#discover .search-clear').hidden = !ctx.state.discoverQuery;
-    clearTimeout(ctx.state.searchTimer);
+    clearTimeout(discoverTimer);
     if (!ctx.state.discoverQuery) {
       renderGrid(ctx.q('discoverGrid'), ctx.state.catalog);
       ctx.q('discoverMore').hidden = !ctx.state.catalogHasNext;
+      if (!ctx.state.catalog.length) void loadMoreDiscover();
       return;
     }
     ctx.q('discoverMore').hidden = true;
     const term0 = ctx.state.discoverQuery;
-    ctx.state.searchTimer = setTimeout(() => void runSearch(term0, ctx.q('discoverGrid'), () => ctx.state.discoverQuery), 380);
+    discoverTimer = setTimeout(() => void runSearch(term0, ctx.q('discoverGrid'), () => ctx.state.discoverQuery), 380);
   }
 
   // ‹5› stateful statements in between stay in shell.js
@@ -301,11 +311,13 @@ export function createUpdates(ctx) {
    * الآن: القائمة تتبع الترتيب بالصلة ما لم تلمسها؛ بعد اللمس أو التمرير يُلحق الجديد في آخرها بلا قفز تحت الإصبع.
    * وأول رسمة تنتظر حتى 600ms كي لا تستقر على مصدر واحد.
    */
-  let activeSearchSeq = 0;
+  // لكل شبكة دورها: البحث في صفحة «البحث» كان يلغي بحث «الاستكشاف» ويترك شبكته هياكل للأبد
+  const searchSeq = new WeakMap();
 
   async function runSearch(term, grid, stillWanted) {
-    const seq = ++activeSearchSeq;
-    const alive = () => seq === activeSearchSeq && stillWanted() === term;
+    const seq = (searchSeq.get(grid) ?? 0) + 1;
+    searchSeq.set(grid, seq);
+    const alive = () => seq === searchSeq.get(grid) && stillWanted() === term;
     grid.replaceChildren(...skeletonCards(6));
     grid.parentNode?.querySelector('.search-refresh')?.remove();
     const snapshot = createFeedSnapshot({ key: (item) => canonicalRefOf(String(item.id)) });
@@ -342,7 +354,8 @@ export function createUpdates(ctx) {
         if (wait <= 0) paint(partial);
         else earlyTimer ||= setTimeout(() => { earlyTimer = 0; if (early && alive()) paint(early); }, wait);
       }, { shouldContinue: alive });
-      const items = res?.items ?? [];
+      // العدّاد و«لا نتائج» على ما يُعرض، لا على ما حُجب
+      const items = arabicOnly(res?.items ?? []);
       clearTimeout(earlyTimer);
       if (!alive()) return 0;
       if (items.length) {

@@ -53,7 +53,8 @@ export function identityKind(item, addon) {
 }
 
 const titleOf = (item) => String(item?.title ?? item?.name ?? "").trim();
-const keyOf = (kind, item) => `${kind}|${titleOf(item).toLowerCase()}`;
+// النوع والسنة من الهوية: فيلم ومسلسل باسم واحد (أو نسختان بسنتين) عملان، وكان الثاني يأخذ غلاف الأول
+const keyOf = (kind, item) => [kind, titleOf(item).toLowerCase(), item?.type, item?.format, item?.year].map((v) => v ?? '').join('|');
 
 // ───────── AniList: دفعات من 10 عناوين ─────────
 let animeQueue = [];
@@ -145,6 +146,8 @@ export function resolveSourceIdentity(item, addon) {
     })
     .catch(() => { memory.delete(key); return null; });
   memory.set(key, work);
+  // بطاقات كاملة: الأقدم يُنسى بعد 300 (القرص يحفظ هويته)
+  if (memory.size > 300) memory.delete(memory.keys().next().value);
   return work;
 }
 

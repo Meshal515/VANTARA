@@ -223,3 +223,37 @@ it('renders restored manga events without a cover using the shell cover imports'
   expect(host.querySelectorAll('.up-skel')).toHaveLength(0);
   expect(host.querySelector('.up-status').textContent).toBe('');
 });
+
+it('TL-01: a poll that answers after an older page was loaded never winds the gap cursor back', async () => {
+  let tick; vi.spyOn(globalThis, 'setInterval').mockImplementation((fn) => { tick = fn; return 0; });
+  const initial = event('1', 'old');
+  let answerPoll;
+  timeline.mockResolvedValueOnce(page([initial], 'old-page'))
+    .mockResolvedValueOnce(page([event('300')], 'gap-1'))
+    .mockImplementationOnce(() => new Promise((r) => { answerPoll = r; }))
+    .mockResolvedValueOnce(page([event('200'), initial], 'x'))
+    .mockResolvedValueOnce(page([event('0', 'oldest')], null));
+  mount();
+  await vi.waitFor(() => expect(host.querySelectorAll('.up-card')).toHaveLength(1));
+  await api.refresh();
+  const poll = tick();
+  await vi.waitFor(() => expect(answerPoll).toBeTypeOf('function'));
+  await api.loadMore(); // يغلق الفجوة
+  answerPoll(page([event('250')], 'gap-2'));
+  await poll;
+  await api.loadMore();
+  expect(timeline.mock.calls.at(-1)[1].before).toBe('old-page');
+});
+
+it('TL-02: releases inside a gap reached by the periodic poll are shown, not consumed silently', async () => {
+  let tick; vi.spyOn(globalThis, 'setInterval').mockImplementation((fn) => { tick = fn; return 0; });
+  const hours = Date.now() - 5 * 3600_000;
+  timeline.mockResolvedValueOnce(page([event('1', 'old')], 'old-page'))
+    .mockResolvedValueOnce(page([event('300')], 'gap'))
+    .mockResolvedValueOnce(page([{ ...event('150', 'missing'), at: hours, publishedAt: hours }, event('1', 'old')], null));
+  mount();
+  await vi.waitFor(() => expect(host.querySelectorAll('.up-card')).toHaveLength(1));
+  await api.refresh();
+  await tick();
+  expect(host.textContent).toContain('missing');
+});

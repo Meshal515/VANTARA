@@ -1,7 +1,11 @@
 // Extracted from reader.js (openSmartReader) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
+import { createUsageLedger } from '../usage-ledger.js';
 import { AUTO_READ_RATIO, HISTORY_READ_RATIO, markChapter, shouldAutoMark } from '../reading.js';
 import { PRIORITY, chapterLabel, neighbors, readRatio } from '../reader-core.js';
+
+/** أقل مدة بين موضعين متتاليين للفصل نفسه على الخادم. */
+export const SERVER_POSITION_MS = 60_000;
 
 export function createReaderScroll($ctx) {
   const { ctx, enterSegment, imageKey, jumpTo, loadSlot, reach, readerTogetherSection, ref, scheduler, segById, sync, tgPage, tickActive, writePosition } = $ctx;
@@ -183,29 +187,35 @@ export function createReaderScroll($ctx) {
       }
     }
     clearTimeout(readerTogetherSection().state.progressTimer);
-    readerTogetherSection().state.progressTimer = setTimeout(flushProgress, 1500);
+    readerTogetherSection().state.progressTimer = setTimeout(() => flushProgress(), 1500);
   }
 
-  function flushProgress() {
+  // زمن القراءة يُنسب إلى العمل نفسه ولا يُستنتج من وقت بقاء التطبيق مفتوحًا. تجميعه وإرساله في usage-ledger.js
+  let ledger = null;
+  const ledgerOf = () => {
+    if (!ledger) { ledger = createUsageLedger({ sync, account: sync.user?.userId, scope: 'manga' }); ledger.recover(); }
+    return ledger;
+  };
+
+  /**
+   * `final`: خروج من القارئ أو ذهاب التطبيق للخلفية. `leaving`: مغادرة هذا الفصل (إلى غيره أو خروجًا)؛ الزمن للعمل
+   * كله فلا يُرسل بها.
+   */
+  function flushProgress({ final = false, leaving = final } = {}) {
     clearTimeout(readerTogetherSection().state.progressTimer);
     readerTogetherSection().state.progressTimer = null;
-    // زمن القراءة يُنسب إلى العمل نفسه ولا يُستنتج من وقت بقاء التطبيق مفتوحًا.
+    let fresh = 0;
     for (const part of readerTogetherSection().segs) {
       writePosition(part);
-      if ($ctx.nativeTime) continue;
-      let credit = Math.floor(part.activeMs - (part.creditedMs ?? 0));
-      while (credit > 0) {
-        part.pendingCredit ??= { amount: Math.min(credit, 15 * 60_000), id: crypto.randomUUID() };
-        const { amount, id } = part.pendingCredit;
-        sync.enqueue('usage.work', {
-          seriesRef: ref, seriesTitle: ctx.title,
-          coverUrl: ctx.work?.coverImage?.large ?? part.row.manga?.thumbnailUrl ?? null,
-          section: 'manga', activeMs: amount,
-        }, { opId: id, requireDurable: true });
-        part.pendingCredit = null;
-        part.creditedMs = (part.creditedMs ?? 0) + amount;
-        credit -= amount;
-      }
+      const credit = Math.floor((part.activeMs ?? 0) - (part.creditedMs ?? 0));
+      if ($ctx.nativeTime || credit <= 0) continue;
+      part.creditedMs = (part.creditedMs ?? 0) + credit;
+      fresh += credit;
+    }
+    if (!$ctx.nativeTime) {
+      const coverUrl = ctx.work?.coverImage?.large ?? readerTogetherSection().segs[0]?.row.manga?.thumbnailUrl ?? null;
+      ledgerOf().add(ref, 'usage.work', { seriesRef: ref, seriesTitle: ctx.title, coverUrl, section: 'manga' }, fresh);
+      if (final) ledgerOf().leave();
     }
     const seg = readerTogetherSection().state.seg;
     if (!seg || !seg.pages.length) return;
@@ -214,6 +224,11 @@ export function createReaderScroll($ctx) {
     const progress = { chapterKey: $ctx.keyOf(seg.row), seriesRef: ref, page: seg.current, ratio: readRatio(seg.furthest, seg.pages.length) };
     const sentSig = `${progress.chapterKey}|${progress.page}|${progress.ratio}`;
     if (seg.sentSig === sentSig) return;
+    // موضعك محفوظ على الجهاز مع كل صفحة (writePosition). الخادم لأجهزتك الأخرى: أول صفحة من الفصل، ثم مرة في الدقيقة،
+    // وفورًا حين تتركه أو تنهيه أو تغلق الشاشة. كانت كل قلبة صفحة طلبًا وكتابة، وسحبًا عند كل جهاز آخر مفتوح.
+    const finished = seg.furthest >= seg.pages.length - 1;
+    if (!leaving && !finished && seg.sentAt != null && Date.now() - seg.sentAt < SERVER_POSITION_MS) return;
+    seg.sentAt = Date.now();
     seg.sentSig = sentSig;
     sync.enqueue('progress.set', progress);
   }

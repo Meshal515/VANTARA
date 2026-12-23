@@ -104,3 +104,15 @@ describe('DS1: an AniList rate limit is said as such, not as a lost connection',
     expect(anilistFailureText(new Error('boom'))).not.toContain('الاتصال');
   });
 });
+
+it('AD-06: destroy leaves no observer alive, and a late page draws nothing', async () => {
+  let answer;
+  const { discover, made, observers } = setup({ fetchImpl: () => new Promise((r) => { answer = r; }) });
+  discover.openCollection({ kind: 'genre', genre: 'Action' });
+  await settle();
+  discover.destroy();
+  expect(observers.live).toBe(0);
+  answer({ ok: true, json: async () => ({ data: { Page: { pageInfo: { hasNextPage: false }, media: [{ id: 1, title: { english: 'Late' }, coverImage: { large: 'x' } }] } } }) });
+  await settle();
+  expect(made).not.toContain('Late');
+});

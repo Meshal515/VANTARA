@@ -117,7 +117,7 @@ export const CINEMA_WORK_STYLES = Object.freeze([
   { id: 'premiere', name: 'العرض الأول', note: 'الخلفية شاشة كاملة والتشغيل عليها' },
   { id: 'poster', name: 'الملصق', note: 'ملصق العمل في أجواء خلفيته' },
   { id: 'marquee', name: 'الشريط العريض', note: 'البنر كاملًا بلا قص وكريدت العمل' },
-  { id: 'series', name: 'المسلسل أولًا', note: 'المواسم بلقطاتها وتقدّم كل موسم قبل القصة' },
+  { id: 'series', name: 'الموسم أولًا', note: 'كل موسم بصورته ورقمه وتقدّم حلقاته' },
 ]);
 
 const STYLE_SETS = { manga: MANGA_WORK_STYLES, anime: WORK_STYLES, cinema: CINEMA_WORK_STYLES };

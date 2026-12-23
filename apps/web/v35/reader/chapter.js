@@ -332,7 +332,24 @@ export function createReaderChapter($ctx) {
     return text.slice(0, 140) || 'خطأ من المصدر.';
   }
 
-  async function loadSlot(seg, index, priority) {
+  /**
+   * صفحة واحدة = تحميل واحد: التمرير والفصل التالي والمراقب يطلبونها معًا. كان كل نداء يفكّها ويضعها وحده، وفشلٌ
+   * متأخر من أحدها يستبدل صفحة عُرضت ببطاقة خطأ. النداء الثاني يرفع أولويتها فقط وينتظر الأول.
+   */
+  function loadSlot(seg, index, priority) {
+    const slot = seg.slots[index];
+    if (!slot || slot.loaded) return Promise.resolve();
+    slot.priority = Math.min(slot.priority ?? priority, priority);
+    if (slot.loading) {
+      scheduler.bump(imageKey(seg.row, index), priority);
+      return slot.loading;
+    }
+    const mine = fetchSlot(seg, index, priority).finally(() => { if (slot.loading === mine) slot.loading = null; });
+    slot.loading = mine;
+    return mine;
+  }
+
+  async function fetchSlot(seg, index, priority) {
     const slot = seg.slots[index];
     if (!slot || slot.loaded) return;
     const row = seg.row;
@@ -353,7 +370,7 @@ export function createReaderChapter($ctx) {
         slot.retried = true;
         await new Promise((r) => setTimeout(r, 900));
         if (token !== readerTogetherSection().state.token) return;
-        return loadSlot(seg, index, PRIORITY.VISIBLE);
+        return fetchSlot(seg, index, slot.priority);
       }
       // الموقع يحدّ الطلبات أو ردّ بصفحة حجب بدل الصورة (القارئ يطلب عدة صفحات معًا، والتنزيل واحدة واحدة فينجح):
       // مهلة أطول مرة واحدة قبل الحكم بالفشل
@@ -361,7 +378,7 @@ export function createReaderChapter($ctx) {
         slot.retriedSlow = true;
         await new Promise((r) => setTimeout(r, 2500 + Math.random() * 1500));
         if (token !== readerTogetherSection().state.token) return;
-        return loadSlot(seg, index, PRIORITY.VISIBLE);
+        return fetchSlot(seg, index, slot.priority);
       }
       // المصدر نفسه لا يعطي الصفحة (تحدّي Cloudflare على خادم صوره مثلًا): نفس الصفحة من مصدر ثانٍ
       // في مكانها. كان يُعاد فتح الفصل كله من المصدر الثاني: تُحذف الفصول السابقة ويرجع التمرير للأعلى،
@@ -385,9 +402,11 @@ export function createReaderChapter($ctx) {
         const pages = await pagesOf(alt);
         if (token !== readerTogetherSection().state.token) return false;
         if (pages.length !== seg.pages.length) continue;
-        const src = await scheduler.request(imageKey(alt, index), { sourceId: alt.sourceId, page: pages[index] }, PRIORITY.VISIBLE);
+        const src = await scheduler.request(imageKey(alt, index), { sourceId: alt.sourceId, page: pages[index] }, seg.slots[index].priority ?? PRIORITY.VISIBLE);
         if (token !== readerTogetherSection().state.token) return false;
         await placeImage(seg.slots[index], src);
+        // الترجمة تقرأ الصورة المعروضة نفسها، لا الصفحة التي فشلت من مصدرها
+        seg.slots[index].from = { row: alt, page: pages[index] };
         $ctx.tl.onImage(seg, index);
         return true;
       } catch (error) {
@@ -439,7 +458,6 @@ export function createReaderChapter($ctx) {
       scrollMoving = false;
       if (!$ctx.fingerDown) {
         for (const held of heldAbove.splice(0)) {
-          if (!held.frame?.isConnected) { held.resolve(); continue; }
           held.resolve(holdReadingPlace(held.frame, held.change));
         }
       }
@@ -447,7 +465,8 @@ export function createReaderChapter($ctx) {
   }
 
   function holdReadingPlace(frame, change) {
-    if (!frame?.isConnected) return;
+    // إطار خارج الصفحة (فصل قُلّم أو لم يُركّب بعد): توضع بلا حساب تمرير. كانت تُعدّ محمّلة وهي لم توضع
+    if (!frame?.isConnected) return change();
     if ($ctx.nativeAnchoring || settings.mode === 'paged') return change();
     const top = $ctx.scroll.getBoundingClientRect().top;
     const before = frame.getBoundingClientRect();
@@ -472,6 +491,11 @@ export function createReaderChapter($ctx) {
       // فكٌّ فاشل لصورة سليمة يحدث مع بعض الصيغ؛ onerror هو الحكم
       await new Promise((resolve, reject) => {
         if (img.complete && img.naturalWidth) return resolve();
+        // اكتملت بلا مقاس: تالفة، وحدث الخطأ فات قبل أن نستمع له. كانت الصفحة تنتظره للأبد بلا رسالة ولا إعادة
+        if (img.complete) return reject(new Error('الصورة تالفة'));
+        // ولا حدث إطلاقًا (محرك صور معلّق): لا انتظار بلا نهاية
+        const late = setTimeout(() => reject(new Error('timeout: الصورة لم تُعرض')), 20_000);
+        img.addEventListener?.('load', () => clearTimeout(late), { once: true });
         img.onload = resolve;
         img.onerror = () => reject(new Error('الصورة تالفة'));
       });

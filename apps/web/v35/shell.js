@@ -3288,6 +3288,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         // اختيار نمط أو لون لمسة خفيفة بدل إعادة بناء الرئيسية الموحدة كل مرة
         apply: (kind) => (kind === 'structure' ? applyExperience() : applySection(root.dataset.section)),
         rerender: () => renderSettings(),
+        addonRows: { account: sync.user?.userId ?? null, getRuntime: getAddonRuntime, onChange: () => cinema.refreshHome() },
       });
       return;
     }

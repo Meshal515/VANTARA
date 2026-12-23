@@ -131,11 +131,13 @@ export function drag(stage, { move, end, rtl = () => true } = {}) {
     const dx = (e.type === 'pointerup' ? e.clientX : x) - x0;
     // توقّف الإصبع قبل الرفع: ليست نفضة
     const fast = e.timeStamp - t < 80 && Math.abs(speed) > SWIPE.flick && Math.abs(dx) > SWIPE.slop;
+    // جهاز متعثّر يسلّم النزول والرفع بلا حركة بينهما: المسافة وحدها تكفي ليكون سحبًا، وإلا عُدّ ضغطة تفتح ما تحته
+    if (e.type !== 'pointercancel' && Math.abs(dx) >= SWIPE.slop) moved = true;
     x0 = null;
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
     const turn = e.type !== 'pointercancel' && (Math.abs(dx) > SWIPE.distance || fast);
-    // ضغطة الماوس بعد السحب تُبتلع مرة، ثم تعود الضغطات لحالها
-    if (moved) setTimeout(() => { moved = false; }, 50);
+    // الضغطة التي تلي السحب تُبتلع مرة. خيط مشغول يوصلها متأخرة؛ واللمسة التالية تصفّرها بنزولها فلا تُبتلع
+    if (moved) setTimeout(() => { if (x0 === null) moved = false; }, 300);
     if (moved) end?.(turn ? (dx > 0) === rtl() ? 1 : -1 : 0);
   };
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) stage.addEventListener(type, release);

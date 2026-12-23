@@ -6,6 +6,7 @@
 import { ACCENTS, BRAND_DEFAULT, glassAvailable, preferenceSaved, readAppearance, sectionNavColor, shellOLED, stylesOf, workStyleOf } from './appearance.js';
 import { modeOf, readStructure, SECTION_ORDER, setUnifyContent, writeStructure } from './experience.js';
 import { homePreview, previewPicture, workPreview } from './look-previews.js';
+import { renderAddonRowsSetting } from './cinema/addon-rows-view.js';
 
 /**
  * الفئات بترتيب المالك (اعتماد 4 ديسمبر 2026، docs/brand/DECISIONS.ar.md): تجربتك، المحتوى، أنت، ثم المساعدة والمتقدم.
@@ -288,6 +289,14 @@ export function renderAppearancePane(body, ctx) {
     frame.append(previewPicture(doc, (vp) => homePreview('unified', vp), 'الرئيسية الموحدة'));
     fig.append(frame, el('figcaption', null, 'الرئيسية الموحدة'));
     body.append(fig);
+  }
+
+  // ── صفوف كتالوجات الإضافات تحت أقسام رئيسية السينما (قرار المالك، 23 ديسمبر 2026): مطفأة، والأقسام وترتيبها ثابتة ──
+  if (ctx.addonRows) {
+    head('ADDON ROWS', 'صفوف الإضافات', 'كتالوجات إضافاتك صفوفًا في آخر رئيسية السينما. الأقسام الحالية تبقى كما هي.');
+    const host = el('div');
+    body.append(host);
+    void renderAddonRowsSetting(host, { ...ctx.addonRows, el, toast: ctx.toast, toggle: (title, sub, on, change) => toggleRow(ctx, 'puzzle', title, sub, on, change) });
   }
 }
 
