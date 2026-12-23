@@ -310,6 +310,8 @@ class PlayerActivity : Activity() {
     private var selectedAddonSubtitle: String? = null
     /** اختار المستخدم ترجمة (أو أطفأها) بنفسه: لا اختيار تلقائي بعدها في هذا المشغل. */
     private var subtitleUserChoice = false
+    private val textTrackHold = TextTrackHold()
+    private val subtitlePick = SubtitlePick()
     private val autoSubtitleTried = mutableSetOf<String>()
     private var autoSubtitleBusy = false
     private var loadingAddonSubtitleId: String? = null
@@ -366,6 +368,7 @@ class PlayerActivity : Activity() {
     private fun selectAddonSubtitle(track: AddonSubtitle, auto: Boolean = false) {
         val c = current ?: return
         if (!auto) subtitleUserChoice = true
+        subtitlePick.changed()
         val generation = addonSubtitles.generation
         val selection = addonSubtitles.select()
         // إلغاء أي تحميل ترجمة سابق فورًا لمنع تراكم الطلبات عند الضغط المتكرر
@@ -409,6 +412,7 @@ class PlayerActivity : Activity() {
             }
             if (auto && subtitleUserChoice) return@launch
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            textTrackHold.hold()
             main.removeCallbacksAndMessages(embeddedCues)
             selectedAddonSubtitle = track.id
             ownSidecar = null
@@ -443,6 +447,7 @@ class PlayerActivity : Activity() {
         if (ownCues != null || sidecarLoading || subtitleDelayMs >= 0) return
         val c = current ?: return
         val track = selectedSidecar() ?: return
+        val pick = subtitlePick.ticket()
         sidecarLoading = true
         if (openSheet == SheetKind.SUBTITLES) sheet.refresh()
         scope.launch {
@@ -470,13 +475,14 @@ class PlayerActivity : Activity() {
             } finally {
                 sidecarLoading = false
             }
-            if (current?.id != c.id || ownCues != null) return@launch
+            if (current?.id != c.id || ownCues != null || !subtitlePick.current(pick)) return@launch
             if (cues.isNullOrEmpty()) {
                 message("تعذّر تقديم هذه الترجمة؛ تبقى بموعدها")
                 if (openSheet == SheetKind.SUBTITLES) sheet.refresh()
                 return@launch
             }
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            textTrackHold.hold()
             main.removeCallbacksAndMessages(embeddedCues)
             ownSidecar = track
             ownCues = cues
@@ -487,7 +493,7 @@ class PlayerActivity : Activity() {
 
     private fun stopOwnSubtitles() {
         // كنا نعرض ملفًا مرفقًا بدل مسار Media3 (عطّلناه): يعود المسار مفعّلًا، فالحلقة التالية لا تفقد ترجمتها
-        if (ownSidecar != null) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        if (textTrackHold.release()) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
         ownSidecar = null
         ownCues = null
         main.removeCallbacks(subsTick)
@@ -616,8 +622,8 @@ class PlayerActivity : Activity() {
     }
     private fun sampleUsage() {
         if (!::player.isInitialized || !::launch.isInitialized) return
-        val active = usageForeground && !isInPictureInPictureMode && usageStarted &&
-            player.playbackState in listOf(Player.STATE_READY, Player.STATE_BUFFERING)
+        val active = countsAsWatching(usageForeground && !isInPictureInPictureMode, usageStarted, player.playWhenReady,
+            player.playbackState in listOf(Player.STATE_READY, Player.STATE_BUFFERING))
         usageUnsaved += usageClock.sample(active)
         val user = launch.usageUserId
         if (!user.isNullOrBlank() && usageUnsaved > 0) {
@@ -662,6 +668,17 @@ class PlayerActivity : Activity() {
             }
             main.postDelayed(this, 500)
         }
+    }
+
+    /** المؤقتات الدورية بدأت (المشغّل جاهز): تقف في الخلفية وتعود معه، فلا توقظ الجهاز نصف ثانية بنصف ثانية بلا شاشة. */
+    private var ticking = false
+    private fun stopTicks() { for (tick in listOf(usageTick, progressTick, clockTick)) main.removeCallbacks(tick) }
+    private fun startTicks() {
+        if (!ticking) return
+        stopTicks()
+        main.post(usageTick)
+        main.postDelayed(progressTick, PROGRESS_EVERY_MS)
+        main.post(clockTick)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -781,9 +798,8 @@ class PlayerActivity : Activity() {
         } else {
             s.next()?.let { start(it, startAt) } ?: run { attemptEnd("error", "no_servers"); showError("لا توجد سيرفرات متاحة لهذه الحلقة") }
         }
-        main.post(usageTick)
-        main.postDelayed(progressTick, PROGRESS_EVERY_MS)
-        main.post(clockTick)
+        ticking = true
+        startTicks()
         startTogether()
     }
 
@@ -1436,13 +1452,13 @@ class PlayerActivity : Activity() {
         card.alpha = 0f; card.translationY = dp(14).toFloat()
         card.animate().alpha(1f).translationY(0f).setDuration(380).setInterpolator(android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)).start()
         countdownCard = card
-        var left = seconds
+        val countdown = NextCountdown(seconds)
         val tick = object : Runnable {
             override fun run() {
                 if (countdownCard !== card) return
-                if (left <= 0) return switchEpisode(next)
+                val left = countdown.left
+                if (countdown.tick(usageForeground || isInPictureInPictureMode)) return switchEpisode(next)
                 count.text = "الحلقة التالية خلال $left"
-                left--
                 main.postDelayed(this, 1000)
             }
         }
@@ -1909,8 +1925,10 @@ class PlayerActivity : Activity() {
     }
 
     private fun togglePlay() {
-        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-        player.playWhenReady = !player.playWhenReady
+        // يعيد هذه الحلقة: العدّاد لا ينقله إلى التالية وهو يشاهد
+        // وبعد النهاية يبقى playWhenReady مرفوعًا، فقلبه كان يرجع للبداية ثم يقف
+        if (player.playbackState == Player.STATE_ENDED) { cancelCountdown(); player.seekTo(0); player.playWhenReady = true }
+        else player.playWhenReady = !player.playWhenReady
         setControls(true)
     }
 
@@ -1983,7 +2001,7 @@ class PlayerActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         if (prep != null) row.addView(pillButton("السيرفرات", primary = true) { showServers() })
         row.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
-        if (copies.isNotEmpty()) row.addView(pillButton("إعادة المحاولة", primary = false) { switchEpisode(episodeInt()) })
+        if (copies.isNotEmpty() || engine.addonProviders(sessionId).isNotEmpty()) row.addView(pillButton("إعادة المحاولة", primary = false) { switchEpisode(episodeInt()) })
         row.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
         row.addView(pillButton("رجوع", primary = false) { finish() })
         card.addView(row)
@@ -2511,7 +2529,7 @@ class PlayerActivity : Activity() {
             val on = shownByUs || (ownCues == null && !player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) && g.isTrackSelected(i))
             val name = f.label ?: f.language?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale("ar")) } ?: "ترجمة ${i + 1}"
             out += SubtitleChoice(f.language, name, "من الفيديو", on, false) {
-                subtitleUserChoice = true
+                subtitleUserChoice = true; subtitlePick.changed()
                 addonSubtitles.select(); selectedAddonSubtitle = null; stopOwnSubtitles()
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
@@ -2557,7 +2575,7 @@ class PlayerActivity : Activity() {
         for ((key, count) in languages) names.addView(entry(languageName(key), count, !disabled && key == shown) { subtitleLang = key; subtitleListScroll?.scrollTo(0, 0); sheet.refresh() })
         if (languages.isNotEmpty()) names.addView(View(this).apply { setBackgroundColor(0xFF1C1C1C.toInt()) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = dp(6); bottomMargin = dp(6) })
         names.addView(entry("إيقاف", null, disabled || choices.isEmpty()) {
-            subtitleUserChoice = true
+            subtitleUserChoice = true; subtitlePick.changed()
             addonSubtitles.select(); selectedAddonSubtitle = null; stopOwnSubtitles()
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             sheet.refresh()
@@ -3101,6 +3119,8 @@ class PlayerActivity : Activity() {
         startup.active(false)
         main.removeCallbacks(stallWatchdog)
         report(final = false)
+        // نافذة مصغّرة: الفيديو ظاهر، فالمؤقتات تبقى
+        if (!isInPictureInPictureMode) stopTicks()
     }
 
     override fun onResume() {
@@ -3113,6 +3133,7 @@ class PlayerActivity : Activity() {
         presenceActive = true
         main.removeCallbacks(presenceTick)
         main.post(presenceTick)
+        startTicks()
     }
 
     override fun onDestroy() {
