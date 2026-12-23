@@ -224,6 +224,12 @@ class Unit1EngineeringLoopTest {
         val htmlForImage = "data:text/html;base64," + Base64.getEncoder().encodeToString("<html>blocked</html>".toByteArray())
         assertNull(validateWebViewByteFetch(htmlForImage, isImageRequest = true, maxBytes = 1024, decoder = jvmDecoder))
 
+        // نفس الصفحة بنوع «صورة»: النوع المعلن لا يكفي، والبايتات هي الحكم
+        for (text in listOf("<html>blocked</html>", "\n  <!DOCTYPE html>", "\uFEFF<html>", "{\"error\":1}")) {
+            val disguised = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(text.toByteArray())
+            assertNull(text, validateWebViewByteFetch(disguised, isImageRequest = true, maxBytes = 1024, decoder = jvmDecoder))
+        }
+
         // Verification shell HTML returned for a document request MUST be rejected!
         val shellHtml = "<title>One moment, please...</title>Please wait while your request is being verified"
         val shellDataUrl = "data:text/html;base64," + Base64.getEncoder().encodeToString(shellHtml.toByteArray())
@@ -780,5 +786,42 @@ class Unit1EngineeringLoopTest {
         assertEquals("no-store", res.header("Cache-Control"))
         assertNull(res.header(eu.kanade.tachiyomi.network.AccountScopeInterceptor.HEADER_CACHE_SCOPE))
         res.close()
+    }
+
+    @Test
+    fun documentOutputIsClosedWhenFlushFailsAndAFailedDeleteIsNotReportedAsDeleted() {
+        var closed = 0
+        val full = SafDocumentSessionStore<String>(
+            maxFileBytes = 1024L,
+            openOutput = { object : OutputStream() {
+                override fun write(b: Int) = Unit
+                override fun flush() = throw java.io.IOException("ENOSPC")
+                override fun close() { closed++ }
+            } },
+            openInput = { ByteArrayInputStream(ByteArray(0)) },
+            deleteTarget = {},
+        )
+        val token = full.register("doc://full")
+        full.write(token, byteArrayOf(1))
+        assertTrue(runCatching { full.finish(token, null, null) }.isFailure)
+        assertEquals(1, closed)
+
+        val stuck = SafDocumentSessionStore<String>(
+            maxFileBytes = 1024L,
+            openOutput = { ByteArrayOutputStream() },
+            openInput = { ByteArrayInputStream(ByteArray(0)) },
+            deleteTarget = { error("provider refused") },
+        )
+        val other = stuck.register("doc://stuck")
+        stuck.write(other, byteArrayOf(1))
+        val result = stuck.finish(other, null, null)
+        assertFalse(result.ok)
+        assertFalse(result.deletedCorrupt)
+    }
+
+    @Test
+    fun aConfirmedLocalAccountDoesNotStoreAnotherAccountsPinGrant() {
+        VantaraProfiles.setActiveAccountScope(VantaraProfiles.DEFAULT_ACCOUNT_SCOPE)
+        assertFalse(PinGrantVault.put("srv:alice", "grant-alice-123"))
     }
 }

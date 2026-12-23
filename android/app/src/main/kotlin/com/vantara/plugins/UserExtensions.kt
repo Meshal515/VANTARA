@@ -512,6 +512,16 @@ class UserExtensionStore(private val file: File) {
         }
     }
 
+    /** تبديل الإصدار (رجوع للسابق) إن كان [from] ما زال المثبّت: تحديث أو حذف سبقه لا يُكتب فوقه. */
+    fun replaceVersion(from: UserExtension, to: UserExtension): Boolean = synchronized(shared) {
+        shared.refresh()
+        val current = state.extensions.singleOrNull { it.pkg == from.pkg }
+        if (current == null || current.sha256 != from.sha256) return@synchronized false
+        update { st -> st.copy(extensions = st.extensions.map { if (it.pkg == from.pkg) to.copy(enabled = current.enabled) else it }) }
+        shared.packageRevisions[from.pkg] = (shared.packageRevisions[from.pkg] ?: 0) + 1
+        true
+    }
+
     fun extension(pkg: String): UserExtension? = state.extensions.firstOrNull { it.pkg == pkg }
 
     fun unlinkRepository(url: String) = update { it.copy(repos = it.repos.filterNot { repo -> repo.url == url }) }

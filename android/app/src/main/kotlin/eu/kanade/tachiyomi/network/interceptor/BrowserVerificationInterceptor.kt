@@ -228,6 +228,31 @@ class BrowserVerificationInterceptor(
         if (call.isCanceled() || !VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
             return BrowserVerifyState.TRANSIENT_ERROR
         }
+        // مواقع كثيرة تطلب التحقق معًا (بحث في كل المصادر): متصفحان على الأكثر، والباقي ينتظر دوره
+        if (!acquireSlot(call, scopeSnapshot, deadlineMs)) return BrowserVerifyState.TRANSIENT_ERROR
+        try {
+            return solveWithSlot(request, scopeSnapshot, call, deadlineMs)
+        } finally {
+            webViewSlots.release()
+        }
+    }
+
+    private fun acquireSlot(call: Call, scopeSnapshot: ScopeSnapshot, deadlineMs: Long): Boolean {
+        while (!call.isCanceled() && VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
+            val left = deadlineMs - System.currentTimeMillis()
+            if (left <= 0) return false
+            if (webViewSlots.tryAcquire(minOf(left, LOCK_POLL_MS), java.util.concurrent.TimeUnit.MILLISECONDS)) return true
+        }
+        return false
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun solveWithSlot(
+        request: Request,
+        scopeSnapshot: ScopeSnapshot,
+        call: Call,
+        deadlineMs: Long,
+    ): BrowserVerifyState {
         val latch = CountDownLatch(1)
         val lastDomState = AtomicReference("")
         val rendererGone = AtomicBoolean(false)
@@ -449,6 +474,7 @@ class BrowserVerificationInterceptor(
         private const val LOCK_POLL_MS = 150L
         private const val RECENT_SOLVE_MS = 60_000L
         private const val MAX_HOST_ENTRIES = 128
+        private val webViewSlots = java.util.concurrent.Semaphore(2, true)
 
         private val scopeListenerRegistered = AtomicBoolean(false)
         private val solvedAtByHost = BoundedHostMap<Long>(MAX_HOST_ENTRIES)

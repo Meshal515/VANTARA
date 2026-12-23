@@ -150,4 +150,28 @@ class MangaRepositoryLifecycleTest {
         assertArrayEquals(before, file.readBytes())
         assertEquals(extension(), store.state.extensions.single())
     }
+
+    @Test fun aRollbackNeverOverwritesANewerInstallOrRevivesAnUninstall() = temporary { file ->
+        val store = store(file)
+        val before = store.extension(extension().pkg)!!
+        val updated = extension('c').copy(enabled = false)
+        store.update { it.copy(extensions = listOf(updated)) }
+        assertFalse(store.replaceVersion(before, extension('a')))
+        assertEquals('c', store.extension(before.pkg)!!.sha256.first())
+        assertTrue(store.replaceVersion(updated, extension('a')))
+        assertEquals('a', store.extension(before.pkg)!!.sha256.first())
+        assertFalse(store.extension(before.pkg)!!.enabled)
+        store.uninstall(before.pkg, publication, {}, {})
+        assertFalse(store.replaceVersion(before, extension('a')))
+        assertTrue(store.state.extensions.isEmpty())
+    }
+
+    @Test fun cleanupLeavesAFileThatIsStillBeingWritten() {
+        val now = 100_000_000L
+        val keep = setOf("aa")
+        assertFalse(dev.vantara.spike.FileExtensionLoader.prunable("aa.apk", 0, keep, now))
+        assertTrue(dev.vantara.spike.FileExtensionLoader.prunable("bb.apk", now, keep, now))
+        assertFalse(dev.vantara.spike.FileExtensionLoader.prunable("bb.apk.123.part", now - 5_000, keep, now))
+        assertTrue(dev.vantara.spike.FileExtensionLoader.prunable("bb.apk.123.part", now - 3_600_000, keep, now))
+    }
 }

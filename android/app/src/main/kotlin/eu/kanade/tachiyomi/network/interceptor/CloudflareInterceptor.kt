@@ -83,6 +83,12 @@ internal fun classifyCloudflareCooldownAction(
         CloudflareCooldownAction.TRY_SILENT
 }
 
+private fun startsLikeText(bytes: ByteArray): Boolean {
+    val bom = bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()
+    val first = bytes.drop(if (bom) 3 else 0).take(256).firstOrNull { it.toInt() !in setOf(0x20, 0x09, 0x0A, 0x0D) }
+    return first == '<'.code.toByte() || first == '{'.code.toByte()
+}
+
 internal data class ValidatedByteFetch(val mime: String, val bytes: ByteArray)
 
 /**
@@ -114,6 +120,8 @@ internal fun validateWebViewByteFetch(
         return null
     }
     if (bytes.isEmpty() || bytes.size > maxBytes) return null
+    // صفحة خطأ أو حجب بنوع «صورة»: لا صيغة صورة تبدأ بـ«<» (SVG مرفوض أعلاه) أو «{»
+    if (isImageRequest && startsLikeText(bytes)) return null
     if (mime.contains("text/html")) {
         val sample = String(bytes, 0, minOf(bytes.size, 32 * 1024), Charsets.UTF_8)
         if (looksLikeBrowserVerification(mime, sample)) return null

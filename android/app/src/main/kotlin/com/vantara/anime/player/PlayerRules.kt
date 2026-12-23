@@ -36,3 +36,12 @@ internal class NextCountdown(seconds: Int) {
 /** وقت المشاهدة: يعمل أو يخزّن وهو مطلوب التشغيل. الإيقاف المؤقت ليس مشاهدة. */
 internal fun countsAsWatching(visible: Boolean, started: Boolean, playWhenReady: Boolean, readyOrBuffering: Boolean): Boolean =
     visible && started && playWhenReady && readyOrBuffering
+
+internal object PlayerRules {
+    /**
+     * مفتاح ما شوهد من الحلقة. السينما والأنمي أرقامهما من مصدرين وقد تتساوى فيختلط عملان؛ مفتاح الأنمي كما كان
+     * فلا يضيع المحفوظ.
+     */
+    fun coverageKey(user: String, section: String, workId: String, episode: Float): String =
+        if (section == "anime") "coverage:$user:$workId:$episode" else "coverage:$user:$section:$workId:$episode"
+}
