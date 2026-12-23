@@ -110,12 +110,15 @@ export const SWIPE = Object.freeze({ distance: 40, flick: 0.35, slop: 8 });
 /**
  * سحب أفقي على بنر. move(dx) مرة في الإطار على الأكثر، وend(step) بخطوة القراءة العربية: سحب يمينًا = التالي (+1)،
  * يسارًا = السابق (-1)، وإلا 0 (رجوع، أو أخذ التمرير الرأسي الإصبع). الضغطة بلا سحب تبقى ضغطة، والسحبة لا تفتح ما تحتها.
+ * start عند النزول وrest عند كل رفع (ضغطةً كان أو سحبًا): لإيقاف التقليب التلقائي ما دام الإصبع على البنر.
+ * وend(step, dx): المسافة لمن يقلب أكثر من واحد في السحبة.
  */
-export function drag(stage, { move, end, rtl = () => true } = {}) {
+export function drag(stage, { start, move, end, rest, rtl = () => true } = {}) {
   let x0 = null, x = 0, t = 0, speed = 0, frame = 0, moved = false;
   stage.addEventListener('pointerdown', (e) => {
     if (e.button) return;
     x0 = x = e.clientX; t = e.timeStamp; speed = 0; moved = false;
+    start?.();
   }, { passive: true });
   stage.addEventListener('pointermove', (e) => {
     if (x0 === null) return;
@@ -138,7 +141,8 @@ export function drag(stage, { move, end, rtl = () => true } = {}) {
     const turn = e.type !== 'pointercancel' && (Math.abs(dx) > SWIPE.distance || fast);
     // الضغطة التي تلي السحب تُبتلع مرة. خيط مشغول يوصلها متأخرة؛ واللمسة التالية تصفّرها بنزولها فلا تُبتلع
     if (moved) setTimeout(() => { if (x0 === null) moved = false; }, 300);
-    if (moved) end?.(turn ? (dx > 0) === rtl() ? 1 : -1 : 0);
+    if (moved) end?.(turn ? (dx > 0) === rtl() ? 1 : -1 : 0, dx);
+    rest?.();
   };
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) stage.addEventListener(type, release);
   stage.addEventListener('click', (e) => { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);

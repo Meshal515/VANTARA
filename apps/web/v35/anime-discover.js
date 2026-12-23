@@ -193,6 +193,13 @@ export function createAnimeDiscover(deps) {
     state.built = true;
     paintIdle();
     watchMore(more, () => void loadPage());
+    // شاشة أُعيد بناؤها وفيها بحث سابق: تعرضه، لا خمولًا يتجاهل كتابة الكلمة نفسها
+    if (state.query || activeFilterCount(state.filters) || state.filters.sort) {
+      input.value = state.query;
+      clear.hidden = !state.query;
+      state.loading = false;
+      refresh();
+    }
     return state.view;
   }
 
@@ -334,7 +341,8 @@ export function createAnimeDiscover(deps) {
       if (token !== state.token) return;
       state.page = page;
       state.hasNext = hasNext;
-      const cards = items.map((m) => deps.posterCard(m, { onOpen: openResult }));
+      if (page === 1) state.seen = new Set();
+      const cards = items.filter((m) => !state.seen.has(m.id) && state.seen.add(m.id)).map((m) => deps.posterCard(m, { onOpen: openResult }));
       if (page === 1) v.grid.replaceChildren(...cards);
       else v.grid.append(...cards);
       stripIn(cards.slice(0, 9));
@@ -506,14 +514,14 @@ export function createAnimeDiscover(deps) {
   const shelf = new Map();
   const SHELF_TTL = 5 * 60_000;
   const SHELF_MAX = 12;
-  const shelfKey = (c) => JSON.stringify([c.spec.kind, c.spec.genre ?? '', c.spec.title, c.format, c.sort]);
+  const shelfKey = (c) => JSON.stringify([c.spec.filters, c.spec.kind, c.spec.genre ?? '', c.spec.title, c.format, c.sort]);
   function keepShelf(c) {
     if (!c?.grid || !c.page) return;
-    const cards = [...c.grid.children].filter((n) => !n.classList?.contains('an-skel'));
+    const cards = [...c.grid.children].filter((n) => !n.classList?.contains('an-skel') && !n.classList?.contains('an-note'));
     if (!cards.length) return;
     const key = shelfKey(c);
     shelf.delete(key);
-    shelf.set(key, { cards, page: c.page, hasNext: c.hasNext, at: Date.now() });
+    shelf.set(key, { cards, page: c.page, hasNext: c.hasNext, seen: c.seen, at: c.loadedAt ?? Date.now() });
     while (shelf.size > SHELF_MAX) shelf.delete(shelf.keys().next().value);
   }
   function openCollection(input) {
@@ -569,6 +577,9 @@ export function createAnimeDiscover(deps) {
       grid.append(...kept.cards);
       c.page = kept.page;
       c.hasNext = kept.hasNext;
+      // عمرها من تحميلها لا من آخر خروج: وإلا لا تنتهي أبدًا مع التنقل
+      c.loadedAt = kept.at;
+      c.seen = kept.seen;
     } else {
       if (kept) shelf.delete(shelfKey(c));
       grid.append(...Array.from({ length: 9 }, () => el('div', 'an-skel an-skel-poster')));
@@ -598,7 +609,12 @@ export function createAnimeDiscover(deps) {
       if (token !== c.token || state.collection !== c) return;
       c.page = page;
       c.hasNext = hasNext;
-      const cards = items.map((m, i) => deps.posterCard(m, c.spec.kind === 'season' && !c.format ? { rankInline: (page - 1) * 30 + i + 1 } : {}));
+      if (page === 1) { c.loadedAt = Date.now(); c.seen = new Set(); }
+      c.seen ??= new Set();
+      // ترتيب AniList يتغير بين صفحتين: عمل ظهر لا يُعاد
+      const before = c.seen.size;
+      const cards = items.filter((m) => !c.seen.has(m.id) && c.seen.add(m.id))
+        .map((m, i) => deps.posterCard(m, c.spec.kind === 'season' && !c.format ? { rankInline: before + i + 1 } : {}));
       if (page === 1) c.grid.replaceChildren(...cards);
       else c.grid.append(...cards);
       stripIn(cards.slice(0, 9));

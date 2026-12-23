@@ -383,8 +383,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `reader.js` ~400L — القارئ. — exports: createTapDetector, zoneOf, createPageLoader, observePages, createProgressSaver — tests: reader.test.js
 - `styles.css` ~1.1kL — لا تظليل أزرق عند اللمس في أي شاشة، القديمة منها أيضًا
 - `sw.js` ~850L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
-- `sw.js` ~850L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
-- `sw.js` ~850L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
 - `v35.css` ~1.0kL — طبقة الأصدقاء والمجلس والملف من نموذج v35. الأساس (الألوان، الترويسة،
 
 ## apps/web/addons/
@@ -670,8 +668,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `card-reconcile.js` ~20L — Keep card/image nodes for the same work across sync and source refreshes. — exports: reconcileCardNodes — tests: card-reconcile.test.js
 - `cards.css` ~300L — ═════════════ نظام تصميم البطاقات — VANTARA (قرار المالك، 9 نوفمبر) ═════════════
 - `cinema.css` ~2.2kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js, zero-lag-20261207.test.js
-- `cinema.css` ~2.2kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js, zero-lag-20261207.test.js
-- `cinema.css` ~2.2kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js, zero-lag-20261207.test.js
 - `cinema.js` ~1.5kL — exports: HERO_FULL_BLEED, routeSourceLabel, routeSelectable, routePending, routeDisplayName, playKey, runtimeAr, remainingAr +11 — tests: batch-c-stabilization.test.js, cinema-continue-menu.test.js, cinema-home-layout.test.js, cinema-looks.test.js +5
 - `collapse-hero.js` ~200L — بطل صفحة العمل وهو ينطوي مع التمرير (الأنمي والسينما). — exports: collapseProgress, heroFrame, lerp, rangeProgress, flingHoldRisk, bindCollapsingHero — tests: collapse-hero.test.js, depth.test.js, zero-lag-20261207.test.js
 - `core.css` ~4.7kL — ───── رموز نظام الحركة (VANTARA Motion System، docs/brand/motion/SYSTEM.ar.md) ───── — tests: cinema-home-layout.test.js, dock-compact-motion.test.js, drawer-settled.test.js, image-loading.test.js +2
@@ -707,8 +703,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `manga.css` ~2.2kL — VANTARA MANGA — الهوية: «حبر وورق». — tests: card-reconcile.test.js, manga-banner.test.js, manga-depth.test.js
 - `markup.js` ~400L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js
 - `media-encode.js` ~250L — تجهيز صورة الملف قبل الرفع: أي صيغة يفتحها الجهاز، مقصوصة ومضغوطة. — exports: MAX_UPLOAD, TARGETS, MediaError, sniffAnimated, drawCrop, encodeStatic, encodeAnimated, isSvgFile +1 — tests: media-encode.test.js, phase2-engines.test.js
-- `motion-system.js` ~250L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, reveal +8 — tests: home-banners.test.js, motion-guard.test.js, motion-system.test.js, motion.test.js
-- `motion-system.js` ~250L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, reveal +8 — tests: home-banners.test.js, motion-guard.test.js, motion-system.test.js, motion.test.js
 - `motion-system.js` ~250L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, reveal +8 — tests: home-banners.test.js, motion-guard.test.js, motion-system.test.js, motion.test.js
 - `motion.js` ~40L — واجهة الحركة القديمة للشاشات، فوق نظام الحركة المركزي (motion-system.js) — بلا GSAP. — exports: reduced, pop, revealIn, stripIn, progressFill, swapViews — tests: motion.test.js
 - `page-motion.js` ~350L — عقد الحركة الواحد في VANTARA (قرار المالك، 12 نوفمبر): تلاشٍ مع اندفاع للداخل عند الدخول وللخارج — exports: MOTION, motionReduced, motionActive, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS, readyGate +13 — tests: glass.test.js, motion-guard.test.js, page-motion.test.js, zero-lag-20261207.test.js
@@ -762,8 +756,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `unified-search.js` ~250L — البحث الموحد (توحيد المحتوى): حقل واحد يبحث في الأنواع الثلاثة معًا، والنتائج مجمّعة بالنوع. — exports: SEARCH_GROUPS, runSearch, createUnifiedSearch — tests: field-fixes-20261207.test.js, unified-search.test.js
 - `unified-view.css` ~250L — الرئيسية الموحدة: بلا حاويات، الهرمية بالطباعة والفراغ، المقاسات محجوزة من أول إطار. — tests: zero-lag-20261207.test.js
 - `unified-view.js` ~850L — الرئيسية الموحدة (التصميم المعتمد من المالك): بلا حاويات، بلا ألوان أنواع، كل قسم في مكانه. — exports: UNIFIED_FILTERS, readFilter, passes, heroOrder, until, ago, dayLineup, createUnifiedView — tests: home-banners.test.js, unified-view.test.js
-- `updates-view.js` ~500L — «آخر التحديثات» — الخط الزمني من ذاكرة VANTARA (`Update Engine`). — exports: mergeTimelineEvents, reconcileTimelineRefresh, paintWithScrollAnchor, agoAr, dayOf, canonicalEvent, groupEvents, unitLabel +5 — tests: adult-filter.test.js, batch8-engineering-loop.test.js, final-stabilization.test.js, great-stabilization.integration.test.js +7
-- `usage-ledger.js` ~60L — دفتر زمن القراءة والمشاهدة حيث لا عدّاد أصلي (ويندوز). كل إرسال كتابات على الخادم (باقة Cloudflare المجانية — exports: SEND_EVERY_MS, createUsageLedger
+- `updates-view.js` ~550L — «آخر التحديثات» — الخط الزمني من ذاكرة VANTARA (`Update Engine`). — exports: mergeTimelineEvents, reconcileTimelineRefresh, paintWithScrollAnchor, agoAr, dayOf, canonicalEvent, groupEvents, unitLabel +5 — tests: adult-filter.test.js, batch8-engineering-loop.test.js, final-stabilization.test.js, great-stabilization.integration.test.js +7
+- `usage-ledger.js` ~80L — دفتر زمن القراءة والمشاهدة حيث لا عدّاد أصلي (ويندوز). كل إرسال كتابات على الخادم (باقة Cloudflare المجانية — exports: SEND_EVERY_MS, createUsageLedger, usageLedgerOf
 - `voice.js` ~200L — رسائل المجلس الصوتية: تسجيل وتشغيل. — exports: MIN_VOICE_MS, MAX_VOICE_MS, WAVE_BARS, toWaveform, formatDuration, startRecording, toggleVoice, setVoiceSpeed +3 — tests: friends.test.js
 - `watch-menu.js` ~70L — ⋮ بطاقات «آخر المشاهدات» في الأنمي والسينما: زر صغير بجانب الاسم يفتح ورقة — exports: watchMenuItems, openWatchMenu, moreButton, asButton — tests: watch-menu.test.js
 - `wide.css` ~850L — VANTARA على الشاشات الكبيرة — آيباد وكمبيوتر وتابلت أندرويد. — tests: drawer-settled.test.js
@@ -772,7 +766,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `work-looks.js` ~400L — exports: episodeRange, LOOK_IDS, heroPlan, renderLook, lookMotion, bindLookExtras, bindRails — tests: anime-hero-race.test.js, work-looks.test.js, work-page-tidy.test.js
 - `work-menu.js` ~60L — قائمة ⋮ في صفحة العمل: ترتيب واحد وأسماء واحدة للأقسام الثلاثة (قرار المالك، 9 نوفمبر). — exports: workKind, libraryLabel, previousLabel, markLabel, workMenuEntries, workOptionEntries — tests: work-menu.test.js
 - `work-ref.js` ~90L — هوية العمل الواحدة: مرجعه، واسمه المعروض، ونسخه في المصادر. — exports: isInternalRef, refForTitle, titleFromRef, displayTitle, compactEditions, serverEditions, mergeEditions, describesMore — tests: work-local-editions.test.js
-- `works.js` ~2.3kL — أعمال مصادرنا بشكل v35. — exports: STATUS_BY_SMANGA, MAX_SAVED_WORKS, createSavedWorks, seriesRefOf, editionKeyOf, canonicalEventWorks, toV35Work, detailFields +53 — tests: batch8-engineering-loop.test.js, field-fixes-20261207.test.js, filler-search.test.js, final-stabilization.test.js +19
+- `works.js` ~2.3kL — أعمال مصادرنا بشكل v35. — exports: STATUS_BY_SMANGA, MAX_SAVED_WORKS, createSavedWorks, seriesRefOf, editionKeyOf, canonicalEventWorks, toV35Work, detailFields +54 — tests: batch8-engineering-loop.test.js, field-fixes-20261207.test.js, filler-search.test.js, final-stabilization.test.js +19
 
 ## apps/web/v35/anime/
 - `bits.js` ~70L — (section of anime.js createAnime) — exports: progress, rail, seasonNumber, swapWhenReady, tint
@@ -835,7 +829,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `home.js` ~450L — الرئيسية (section of shell.js mountV35) — exports: globalPopular, homeSnapshots, latestFirstPage, loadHome, orderedSafeMangaSources, recentFromLatest, refreshFriendsHero, renderHome +1 — tests: zero-lag-20261207.test.js
 - `library-rating.js` ~150L — (section of shell.js mountV35) — exports: afterLibraryChange, chooseProfileTop, openTopPicker, removeFromTop, toggleTopCurrent, topSlots, topTitle
 - `library.js` ~250L — المكتبة (section of shell.js mountV35) — exports: ANIME_GENRES, CINEMA_GENRES, GENRE_PIN_KEY, genreArtCache, genreCover, genreHue, genreLabel, mixedTrending +9
-- `manga-banner.js` ~250L — البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية (section of shell.js mountV35) — exports: bindHero, heroCoverNode, heroPosition, restartHero — tests: manga-banner-offscreen.test.js
+- `manga-banner.js` ~200L — البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية (section of shell.js mountV35) — exports: bindHero, heroCoverNode, heroPosition, restartHero — tests: manga-banner-offscreen.test.js
 - `mark-chapters.js` ~300L — «علّم فصول»: وضع تحديد فوق القائمة أو الشبكة في الأنماط الأربعة (section of shell.js mountV35) — exports: chapterCell, chapterRow, enterMarkMode, exitMarkMode, openChapter, paintReleaseBeat, readTogetherCurrent — tests: work-page-tidy.test.js
 - `notifications.js` ~100L — الإشعارات (section of shell.js mountV35) — exports: KIND_ICON, nameOf, notificationCopy, notificationsVisible, personOf
 - `owner-panel.js` ~500L — لوحة المالك (section of shell.js mountV35) — exports: confirmDanger, exportBackup, hostOf, makePasswordField, openAdminPanel, openProblemSheet, openSettingsPane, paintNotifyDots +2

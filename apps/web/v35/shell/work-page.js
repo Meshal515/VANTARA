@@ -91,6 +91,8 @@ export function createWorkPage(ctx) {
     input.oninput = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
+        // فُتح عمل آخر خلال المهلة: خانته غير هذه، وكلمتها لا تفلتر فصوله
+        if (!input.isConnected) return;
         ctx.state.chapterQuery = input.value;
         if (ctx.state.current?._chapters) renderChapters(ctx.state.current);
       }, 120);
@@ -277,13 +279,14 @@ export function createWorkPage(ctx) {
         };
         const fallbackToMount = () => {
           ctx.artStore.failed(ref);
-          if (!live()) { workReady(); return; }
+          // غلاف عمل غادرته لا يفتح بوابة انتقال العمل الجديد
+          if (!live()) return;
           void Promise.resolve(mountImage(cover, w, { final: true })).then((recovered) => {
             if (!live()) return;
             const liveImg = cover.querySelector(':scope > img');
             const working = (typeof recovered === 'string' && recovered) || (liveImg?.complete && liveImg.naturalWidth > 0 ? (liveImg.currentSrc || liveImg.src) : null);
             if (working) syncBackdrop(working);
-          }).finally(() => workReady());
+          }).finally(() => { if (live()) workReady(); });
         };
         const img = new Image();
         img.alt = '';

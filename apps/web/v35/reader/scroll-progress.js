@@ -1,6 +1,6 @@
 // Extracted from reader.js (openSmartReader) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
-import { createUsageLedger } from '../usage-ledger.js';
+import { usageLedgerOf } from '../usage-ledger.js';
 import { AUTO_READ_RATIO, HISTORY_READ_RATIO, markChapter, shouldAutoMark } from '../reading.js';
 import { PRIORITY, chapterLabel, neighbors, readRatio } from '../reader-core.js';
 
@@ -191,11 +191,8 @@ export function createReaderScroll($ctx) {
   }
 
   // زمن القراءة يُنسب إلى العمل نفسه ولا يُستنتج من وقت بقاء التطبيق مفتوحًا. تجميعه وإرساله في usage-ledger.js
-  let ledger = null;
-  const ledgerOf = () => {
-    if (!ledger) { ledger = createUsageLedger({ sync, account: sync.user?.userId, scope: 'manga' }); ledger.recover(); }
-    return ledger;
-  };
+  const ledgerOf = usageLedgerOf({ sync, account: () => sync.user?.userId, scope: 'manga' });
+  const reader = sync.user?.userId;
 
   /**
    * `final`: خروج من القارئ أو ذهاب التطبيق للخلفية. `leaving`: مغادرة هذا الفصل (إلى غيره أو خروجًا)؛ الزمن للعمل
@@ -212,7 +209,8 @@ export function createReaderScroll($ctx) {
       part.creditedMs = (part.creditedMs ?? 0) + credit;
       fresh += credit;
     }
-    if (!$ctx.nativeTime) {
+    // بُدّل الحساب والقارئ مفتوح: ما قُرئ للأول لا يُحسب للثاني
+    if (!$ctx.nativeTime && sync.user?.userId === reader) {
       const coverUrl = ctx.work?.coverImage?.large ?? readerTogetherSection().segs[0]?.row.manga?.thumbnailUrl ?? null;
       ledgerOf().add(ref, 'usage.work', { seriesRef: ref, seriesTitle: ctx.title, coverUrl, section: 'manga' }, fresh);
       if (final) ledgerOf().leave();

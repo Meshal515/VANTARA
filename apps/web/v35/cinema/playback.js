@@ -1,7 +1,7 @@
 // Extracted from cinema.js (createCinema) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { displayTitle } from '../../lib/cinema-meta.js';
-import { createUsageLedger } from '../usage-ledger.js';
+import { usageLedgerOf } from '../usage-ledger.js';
 
 export function createCinemaPlayback(ctx) {
   const { currentUser, deps, descriptor, me } = ctx;
@@ -19,11 +19,7 @@ export function createCinemaPlayback(ctx) {
   // الوقت: المشغّل الأصلي الحديث يحتسبه بنفسه للسينما؛ وإلا نحتسبه هنا من التقدّم
   const clock = { pos: null, at: null, acc: 0 };
 
-  let ledger = null;
-  const ledgerOf = () => {
-    if (!ledger) { ledger = createUsageLedger({ sync: deps.sync, account: currentUser(), scope: 'cinema' }); ledger.recover(); }
-    return ledger;
-  };
+  const ledgerOf = usageLedgerOf({ sync: deps.sync ?? {}, account: currentUser, scope: 'cinema' });
   /** `final`: أُغلق المشغّل أو بدأ غيره، فيُرسل ما جُمع. */
   function flushWatch({ final = false } = {}) {
     if (!deps.sync) return;
@@ -36,7 +32,7 @@ export function createCinemaPlayback(ctx) {
       ledgerOf().add(seriesRef, 'usage.work', { section: 'cinema', seriesRef, seriesTitle: displayTitle(cur.m), coverUrl: cur.m.poster ?? null }, ms);
       clock.acc = 0;
     } else if (cur && cur.userId !== currentUser()) clock.acc = 0;
-    if (final) ledger?.leave();
+    if (final) ledgerOf.leave();
   }
 
   return { clock, completeOnce, flushWatch };

@@ -37,6 +37,50 @@ export async function mountBanner() {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, dpr: devicePixelRatio };
 }
 
+/** بنر المانجا وحده، بوحدته وأساليبه. يسجّل أبعد مسافة مشاها الغلاف الأوسط مع الإصبع، وكم مرة فُتح عمل. */
+export async function mountMangaBanner() {
+  const { createMangaBanner } = await import('/v35/shell/manga-banner.js');
+  const art = (h) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="hsl(${h} 50% 40%)"/></svg>`);
+  const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
+  const stage = el('div', 'v35');
+  stage.id = 'designStage';
+  stage.dataset.section = 'manga';
+  stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
+  stage.innerHTML = '<section class="mg-hero" data-k="hero"><div class="mg-amb" data-k="heroAmb"></div><div class="mg-stage" data-k="heroTrack"></div><div class="mg-copy" data-k="heroCopy"></div></section>';
+  document.body.append(stage);
+  const q = (k) => stage.querySelector(`[data-k="${k}"]`);
+  const state = { heroIndex: 0, heroTimer: null, heroItems: [0, 1, 2, 3, 4].map((i) => ({ id: i + 1, title: `W${i}`, genres: [], cover: art(i * 70) })) };
+  const seen = (window.__manga = { opened: 0, followed: 0, state });
+  const banner = createMangaBanner({ STATUS_AR: {}, el, genreAr: (g) => g, titleOf: (w) => w.title, openWork: () => { seen.opened += 1; }, currentPage: () => 'home', q, root: stage, state,
+    mountImage: async (host, w) => { const img = el('img'); img.src = w.cover; host.append(img); return w.cover; } });
+  q('heroTrack').append(...state.heroItems.map((w, i) => banner.heroCoverNode(w, i)));
+  banner.bindHero();
+  banner.heroPosition(false);
+  const watch = () => {
+    if (!stage.isConnected) return;
+    if (q('hero').classList.contains('dragging')) seen.followed = Math.max(seen.followed, Math.abs(new DOMMatrix(getComputedStyle(q('heroTrack').querySelector('[data-pos="0"]')).transform).m41 + 103));
+    requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
+  await new Promise((r) => setTimeout(r, 500));
+  const r = q('heroTrack').getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, dpr: devicePixelRatio };
+}
+
+/** الأوسط على الشاشة فعلًا: ما تحت وسط البنر هو الغلاف الذي يقوله العدّاد. */
+export function readMangaBanner() {
+  const { opened, followed, state } = window.__manga;
+  const r = document.querySelector('#designStage .mg-stage').getBoundingClientRect();
+  const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.mg-cover');
+  return { on: state.heroIndex, middle: Number(top?.dataset.i ?? -1), opened, followed, dragging: !!document.querySelector('#designStage .dragging') };
+}
+
+export function closeMangaBanner() {
+  clearInterval(window.__manga.state.heroTimer);
+  clearTimeout(window.__manga.state.heroCopyTimer);
+  document.getElementById('designStage').remove();
+}
+
 /** إقلاع التطبيق انتهى: 30 إطارًا متتاليًا بلا تعثر (حتى 20 ث). يرجع كم انتظر. */
 export async function quietPage() {
   const start = performance.now();

@@ -118,14 +118,15 @@ export function createReaderChapter($ctx) {
     const sig = `${seg.current}|${readRatio(seg.furthest, seg.pages.length)}|${seg.pages.length}`;
     const now = Date.now();
     if (seg.positionSig === sig && now - (seg.positionAt ?? 0) < POSITION_REFRESH_MS) return;
-    seg.positionSig = sig;
-    seg.positionAt = now;
     try {
       const all = readPositions();
       all[$ctx.keyOf(seg.row)] = { sourceId: seg.row.sourceId, pages: seg.pages.length, page: seg.current, ratio: readRatio(seg.furthest, seg.pages.length), pageMs: seg.pageMs, at: Date.now() };
       const keys = Object.keys(all);
       if (keys.length > 400) for (const k of keys.sort((a, b) => (all[a].at ?? 0) - (all[b].at ?? 0)).slice(0, keys.length - 400)) delete all[k];
       localStorage.setItem($ctx.POS_KEY, JSON.stringify(all));
+      // بعد الحفظ: تخزين رفض مرة يُعاد بعد ثوانٍ، لا بعد نصف دقيقة
+      seg.positionSig = sig;
+      seg.positionAt = now;
     } catch {
       // تفضيل لا حقيقة
     }
@@ -360,6 +361,8 @@ export function createReaderChapter($ctx) {
       if (token !== readerTogetherSection().state.token) return;
       slot.waitMs = performance.now() - asked;
       await placeImage(slot, src);
+      // فُتح فصل آخر أثناء فك الصورة: لا ترجمة لما غادرته
+      if (token !== readerTogetherSection().state.token) return;
       $ctx.tl.onImage(seg, index);
     } catch (error) {
       if (error?.cancelled || token !== readerTogetherSection().state.token) return;

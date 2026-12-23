@@ -158,8 +158,7 @@ export function createCinemaDiscover(ctx) {
             continue;
           }
           run.skip += page.length;
-          const fresh = filter(page.filter((m) => !run.seen.has(m.id)));
-          for (const m of fresh) run.seen.add(m.id);
+          const fresh = filter(page.filter((m) => !run.seen.has(m.id) && run.seen.add(m.id)));
           if (!fresh.length) empties += 1;
           if (run.shown === 0 && fresh.length) grid.replaceChildren();
           const cards = fresh.map(card);

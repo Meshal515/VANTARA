@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { boot } from '../ui-qa/rig.mjs';
-import { addonRows, measureLayout, closeBanner, mountBanner, openSeasons, quietPage, readBanner } from './design-stage.mjs';
+import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readMangaBanner } from './design-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 
 const PKG = 'com.vantara.app.debug';
@@ -480,6 +480,32 @@ await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع �
   const banner = swipes.at(-1);
   if (banner.followed < 20 || banner.peeked < 0.2) throw new Error('بنر الموحدة لا يتبع الإصبع: ' + JSON.stringify(swipes));
   return { swipes };
+});
+
+await journey('بنر المانجا (23 ديسمبر): على السحب نفسه: يمشي مع إصبع حقيقي ويقلب غلافًا، ولا يفتح العمل، واللمسة تفتحه', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const at = await page.evaluate(mountMangaBanner);
+  const px = (v) => Math.round(v * at.dpr);
+  const swipes = [];
+  for (const ms of [400, 900, 1600]) {
+    await page.evaluate(quietPage);
+    // التقليب التلقائي كل 5.2 ث قد يسبق السحبة: يُقرأ الموضع قبلها، وتُنهى قبل اللفة التالية
+    const { on } = await page.evaluate(readMangaBanner);
+    await device.shell(`input swipe ${px(at.x - 50)} ${px(at.y)} ${px(at.x + 70)} ${px(at.y)} ${ms}`);
+    await new Promise((r) => setTimeout(r, 1200));
+    const seen = await page.evaluate(readMangaBanner);
+    swipes.push({ ms, from: on, ...seen });
+    if (seen.on === on || seen.middle !== seen.on || seen.opened || seen.dragging) throw new Error('بنر المانجا: ' + JSON.stringify(swipes));
+    if (seen.followed >= 20) break;
+  }
+  await page.screenshot({ path: join(OUT, 'design-manga-banner.png') }).catch(() => {});
+  await device.shell(`input tap ${px(at.x)} ${px(at.y)}`);
+  await new Promise((r) => setTimeout(r, 1200));
+  const { opened } = await page.evaluate(readMangaBanner);
+  await page.evaluate(closeMangaBanner);
+  if (swipes.at(-1).followed < 20) throw new Error('بنر المانجا لا يتبع الإصبع: ' + JSON.stringify(swipes));
+  if (opened !== 1) throw new Error(`لمسة الغلاف الأوسط فتحت ${opened} عملًا لا واحدًا`);
+  return { swipes, opened };
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {

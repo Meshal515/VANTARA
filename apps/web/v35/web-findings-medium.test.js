@@ -3,7 +3,7 @@ import { parseHTML } from 'linkedom';
 
 // بنود v35 المتوسطة بعد إثباتها من الكود (23 ديسمبر 2026)
 const works = vi.hoisted(() => ({ browse: null, live: null }));
-vi.mock('./works.js', () => ({ available: () => true, browse: (a) => works.browse(a), browseLive: (a, b, c) => works.live(a, b, c), isAdult: (w) => Boolean(w.adult), canonicalEventWorks: () => null, mergeWorkPages: (x) => x, rankSearchWorks: () => [] }));
+vi.mock('./works.js', () => ({ available: () => true, sourcesVersion: () => 0, browse: (a) => works.browse(a), browseLive: (a, b, c) => works.live(a, b, c), isAdult: (w) => Boolean(w.adult), canonicalEventWorks: () => null, mergeWorkPages: (x) => x, rankSearchWorks: () => [] }));
 vi.mock('./motion.js', () => ({ stripIn() {}, pop() {}, progressFill: () => ({ kill() {} }), reduced: () => true, revealIn() {} }));
 vi.mock('../lib/update-engine.js', () => ({ timeline: vi.fn() }));
 vi.mock('../lib/manga-alias-store.js', async (original) => ({ ...await original(), loadAliases: async () => {} }));

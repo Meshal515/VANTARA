@@ -227,7 +227,11 @@ async function runnableSources() {
 }
 
 /** قائمة المصادر تُعاد من المحرّك (بعد تثبيت إضافة أو إزالتها، وفي الاختبارات). */
+let sourcesEpoch = 0;
+/** جيل المصادر: ما جُمع من جيل أقدم فيه أعمال مصادر أُزيلت، وينقصه ما أُضيف. */
+export const sourcesVersion = () => sourcesEpoch;
 export function resetSources() {
+  sourcesEpoch += 1;
   sourcesPromise = null;
   discovered.clear();
 }
