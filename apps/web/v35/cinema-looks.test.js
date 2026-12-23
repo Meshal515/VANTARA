@@ -7,13 +7,15 @@ const series = {
   id: 'tt0944947', type: 'series', title: 'Game of Thrones', year: 2011, rating: 9.2, description: 'Nine noble families.', poster: 'p.jpg', background: 'b.jpg', genres: ['Drama'],
   seasons: [1, 2, 3].map((n) => ({ n, episodes: [1, 2].map((e) => ({ n: e, title: `S${n}E${e}`, released: 1 })) })),
 };
+let fetched = series;
 vi.mock('./motion.js', () => ({ pop() {}, progressFill() {}, reduced: () => true, revealIn() {}, stripIn() {} }));
-vi.mock('../lib/cinema-meta.js', async (original) => ({ ...await original(), detail: async () => series, resolveWork: async () => ({ work: series, certain: true }), search: async () => [], castPhotos: async () => new Map(), catalog: async () => [] }));
+vi.mock('../lib/cinema-meta.js', async (original) => ({ ...await original(), detail: async () => series, resolveWork: async () => ({ work: fetched, certain: true }), search: async () => [], castPhotos: async () => new Map(), catalog: async () => [] }));
 vi.mock('../lib/anime-engine.js', async (original) => ({ ...await original(), available: () => false, sources: async () => [], onNeedsHuman() {}, on: () => () => {} }));
 const { createCinema } = await import('./cinema.js');
 
 let store;
 beforeEach(() => {
+  fetched = series;
   vi.useFakeTimers();
   const { window, document } = parseHTML('<html><body><main id="cinema"></main><div id="sheet"></div></body></html>');
   vi.stubGlobal('window', window); vi.stubGlobal('document', document);
@@ -24,10 +26,10 @@ beforeEach(() => {
 });
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-async function open(style, work = series) {
+async function open(style, work = series, extra = {}) {
   store.set('vantara.appearance.v1', JSON.stringify({ style: { cinema: style }, accent: {} }));
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const deps = { q: (id) => document.getElementById(id), el, toast: vi.fn(), showPage() {}, currentPage: () => 'cinema', openSheet() {}, closeSheet() {} };
+  const deps = { q: (id) => document.getElementById(id), el, toast: vi.fn(), showPage() {}, currentPage: () => 'cinema', openSheet() {}, closeSheet() {}, ...extra };
   const cinema = createCinema(deps);
   await cinema.openWork(work);
   await vi.advanceTimersByTimeAsync(1);
@@ -71,6 +73,15 @@ it('الملصق يضع ملصق العمل، والشريط العريض كري
   const m = await open('marquee', movie);
   expect([...m.querySelectorAll('.cn-look-credits dt')].map((d) => d.textContent)).toEqual(['السنة', 'المدة']);
   expect(m.querySelector('.cn-seasons')).toBeNull();
+});
+
+it('قبل وصول العربي يُقرأ الأصل (قصة العمل وحلقاته) لا مربعات رمادية', async () => {
+  fetched = { ...series, id: 'tt0000001', seasons: [{ n: 1, episodes: [{ n: 1, title: 'Winter', released: 1, overview: 'A lord rides north.' }] }] };
+  // الخادم لم يردّ بعد
+  const sync = { user: null, rows: () => [], row: () => null, enqueue() {}, translation: () => new Promise(() => {}) };
+  const page = await open('current', fetched, { sync });
+  const lines = [...page.querySelectorAll('[data-overview]')];
+  expect(lines.map((line) => line.textContent)).toEqual(['Nine noble families.', 'A lord rides north.']);
 });
 
 // بلاغ المالك (20 نوفمبر): صورة مكسورة أعلى صفحة فيلم محمّل حتى مع الإنترنت

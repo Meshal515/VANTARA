@@ -693,7 +693,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `majlis-chat.js` ~1.2kL — المجلس — محادثة الأصدقاء. — exports: timeline, messageReaders, itemReaders, actionPosition, createRoom — tests: friends.test.js
 - `majlis.css` ~800L — المجلس. خطّ زمني هادئ لا كومة بطاقات: الفريم والترشيح وحدهما في بطاقة،
 - `majlis.js` ~800L — المجلس — أصدقاؤك وما يصير بينكم. — exports: REACTIONS, createMajlis — tests: majlis-refresh.test.js
-- `manga-work.js` ~250L — أنماط صفحة عمل المانجا (إعدادات ← المظهر)، بقرارات المالك: — exports: MANGA_LOOKS, TABBED_LOOKS, mangaLook, isWideMangaArtwork, rowsForMark, chapterGroups, groupIndexOf, rowsInGroup +5 — tests: manga-banner.test.js, manga-depth.test.js, manga-work.test.js
+- `manga-work.js` ~300L — أنماط صفحة عمل المانجا (إعدادات ← المظهر)، بقرارات المالك: — exports: MANGA_LOOKS, TABBED_LOOKS, mangaLook, genreNames, chapterFact, teamName, isWideMangaArtwork, rowsForMark +8 — tests: manga-banner.test.js, manga-depth.test.js, manga-work.test.js
 - `manga.css` ~2.2kL — VANTARA MANGA — الهوية: «حبر وورق». — tests: card-reconcile.test.js, manga-banner.test.js, manga-depth.test.js
 - `markup.js` ~400L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js
 - `media-encode.js` ~250L — تجهيز صورة الملف قبل الرفع: أي صيغة يفتحها الجهاز، مقصوصة ومضغوطة. — exports: MAX_UPLOAD, TARGETS, MediaError, sniffAnimated, drawCrop, encodeStatic, encodeAnimated, isSvgFile +1 — tests: media-encode.test.js, phase2-engines.test.js
@@ -754,8 +754,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `watch-menu.js` ~70L — ⋮ بطاقات «آخر المشاهدات» في الأنمي والسينما: زر صغير بجانب الاسم يفتح ورقة — exports: watchMenuItems, openWatchMenu, moreButton, asButton — tests: watch-menu.test.js
 - `wide.css` ~850L — VANTARA على الشاشات الكبيرة — آيباد وكمبيوتر وتابلت أندرويد. — tests: drawer-settled.test.js
 - `work-dom.js` ~100L — Keyed updates retain image elements, focused controls and compositor animation nodes. — exports: patchWorkDom — tests: work-dom.test.js
-- `work-insights.js` ~50L — exports: paintWorkInsights
-- `work-looks.js` ~350L — exports: episodeRange, LOOK_IDS, heroPlan, renderLook, lookMotion, bindLookExtras, bindRails — tests: anime-hero-race.test.js, work-looks.test.js
+- `work-insights.js` ~50L — exports: timeText, paintWorkInsights
+- `work-looks.js` ~400L — exports: episodeRange, LOOK_IDS, heroPlan, renderLook, lookMotion, bindLookExtras, bindRails — tests: anime-hero-race.test.js, work-looks.test.js
 - `work-menu.js` ~60L — قائمة ⋮ في صفحة العمل: ترتيب واحد وأسماء واحدة للأقسام الثلاثة (قرار المالك، 9 نوفمبر). — exports: workKind, libraryLabel, previousLabel, markLabel, workMenuEntries, workOptionEntries — tests: work-menu.test.js
 - `work-ref.js` ~90L — هوية العمل الواحدة: مرجعه، واسمه المعروض، ونسخه في المصادر. — exports: isInternalRef, refForTitle, titleFromRef, displayTitle, compactEditions, serverEditions, mergeEditions, describesMore — tests: work-local-editions.test.js
 - `works.js` ~2.3kL — أعمال مصادرنا بشكل v35. — exports: STATUS_BY_SMANGA, MAX_SAVED_WORKS, createSavedWorks, seriesRefOf, editionKeyOf, canonicalEventWorks, toV35Work, detailFields +53 — tests: batch8-engineering-loop.test.js, field-fixes-20261207.test.js, filler-search.test.js, final-stabilization.test.js +19

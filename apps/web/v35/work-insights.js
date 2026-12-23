@@ -8,6 +8,10 @@ const element = (tag, cls, text) => {
   return node;
 };
 
+/** «قرأت هنا 1 د» لك، و«قراءة 1 د» بعد اسم صديقك؛ رقم بجانب ساعة وحده لا يُفهم. */
+export const timeText = (section, mine, ms) =>
+  `${section === 'anime' ? (mine ? 'شاهدت هنا' : 'مشاهدة') : mine ? 'قرأت هنا' : 'قراءة'} ${duration(ms)}`;
+
 /** سطر صغير داخل صفحة العمل فقط. نتيجة كل صديق تأتي من endpoint مفوّض. */
 export async function paintWorkInsights(host, { sync, ref, openProfile, mediaUrl }) {
   const owner = sync.user?.userId;
@@ -33,7 +37,7 @@ export async function paintWorkInsights(host, { sync, ref, openProfile, mediaUrl
     if (data.timeShared && item.activeMs) {
       const s = element('span');
       s.innerHTML = glyph('clock', { size: 16 });
-      s.append(element('bdi', null, duration(item.activeMs)));
+      s.append(element('bdi', null, timeText(item.section, user.user_id === owner, item.activeMs)));
       line.append(s);
     }
     if (data.progressShared && item.completed) {

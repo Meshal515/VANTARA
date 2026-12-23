@@ -1,6 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
-import { chapterGroups, groupIndexOf, TABBED_LOOKS } from '../manga-work.js';
+import { chapterGroups, groupIndexOf, TABBED_LOOKS, teamName } from '../manga-work.js';
 import { glyph } from '../icons.js';
 import { displayName, editionRows, resetSources } from '../works.js';
 import { setTranslation, translationOn } from '../reader-translate.js';
@@ -373,7 +373,7 @@ export function createChapterTranslation(ctx) {
     else {
       label.textContent = resume ? (started ? 'تابع الآن' : 'ابدأ الآن') : started ? 'تابع القراءة' : 'ابدأ القراءة';
       const name = next.chapter?.name || '';
-      const from = next.chapter?.scanlator || (ctx.state.current?._sources ?? []).find((x) => x.sourceId === next.sourceId)?.label || '';
+      const from = teamName(next.chapter?.scanlator) || (ctx.state.current?._sources ?? []).find((x) => x.sourceId === next.sourceId)?.label || '';
       // الزر قصير وواضح: «الفصل N · المصدر» دائمًا متى عُرف الرقم؛ اسم الفصل الكامل مكانه قائمة الفصول (بلاغ المالك)
       const known = Number.isFinite(next.number) && next.number >= 0;
       sub.textContent = [known || plainChapterName(name) ? `الفصل ${chapterNumberText(next)}` : name, from].filter(Boolean).join(' · ');

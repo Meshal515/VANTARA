@@ -27,7 +27,7 @@ import { getAddonRuntime } from '../addons/runtime.js';
 import { supportedCapabilities } from '../addons/assessment.js';
 import { entitlement } from '../lib/source-entitlement.js';
 import { restoreSourceWork } from '../addons/work-view.js';
-import { matchChapters, monthOf, rowsInGroup } from './manga-work.js';
+import { chapterFact, genreNames, matchChapters, monthOf, rowsInGroup } from './manga-work.js';
 import { glyph } from './icons.js';
 import { CHECK_STEPS, available, browse, browseLive, cachedSpan, chapterSpan, checkAllSources, displayName, editionRows, loadWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow } from './works.js';
 import { readKv, writeKv } from '../lib/chapter-store.js';
@@ -1288,9 +1288,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       ['المؤلف', role('story')],
       ['الرسام', role('art')],
       ['الحالة', STATUS_AR[statusOf(w)]],
-      ['الفصول', w._chapters ? String(w._chapters.length) : null],
+      ['الفصول', w._chapters ? chapterFact(w._chapters.length, countMainChapters(w._chapters)) : null],
       ['المصادر', (w._sources ?? w._work?.editions ?? []).map((s) => s.label).join('، ')],
-      ['التصنيفات', (w.genres || []).map(genreAr).join('، ')],
+      ['التصنيفات', genreNames((w.genres || []).map(genreAr)).join('، ')],
     ].filter(([, v]) => v);
     const grid = q('infoGrid');
     grid.replaceChildren(
@@ -1656,8 +1656,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-expanded', String(q('detailMenu')?.classList.contains('open') ?? false));
     more.onclick = () => toggleDetailMenu();
-    // المانجا وحدها فيها الأصدقاء في الشريط: القراءة الجماعية تبدأ من صفحة العمل (الأنمي من داخل الحلقة)
-    tools.replaceChildren(heart, tool('send', 'رشّح', 'shareCurrent'), tool('users', 'اقرأ مع أصدقائك', 'readTogetherCurrent'), more);
+    // القراءة الجماعية تبدأ من صفحة العمل. زرّها مرة واحدة: بجانب «تابع القراءة»، وفي الشريط للنمط الذي ليس فيه («الملف»)
+    const together = q('togetherBtn') ? [] : [tool('users', 'اقرأ مع أصدقائك', 'readTogetherCurrent')];
+    tools.replaceChildren(heart, tool('send', 'رشّح', 'shareCurrent'), ...together, more);
     paintDetailMenu();
   }
   /**

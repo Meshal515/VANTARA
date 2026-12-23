@@ -1,6 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
-import { detailMarkup, mangaLook, TABBED_LOOKS } from '../manga-work.js';
+import { detailMarkup, genreNames, mangaLook, TABBED_LOOKS } from '../manga-work.js';
 import { mountDepth } from '../depth.js';
 import { glyph, iconButton } from '../icons.js';
 import { endWorkSession, setTranslation, translationOn } from '../reader-translate.js';
@@ -181,7 +181,7 @@ export function createWorkPage(ctx) {
   function kickerOf(w) {
     const kind = { KR: 'مانهوا', JP: 'مانجا', CN: 'مانها' }[w.countryOfOrigin] ?? null;
     const parts = [kind, STATUS_AR[statusOf(w)]].filter(Boolean);
-    return parts.length ? parts.join(' · ') : (w.genres || []).slice(0, 1).map(genreAr).join('');
+    return parts.length ? parts.join(' · ') : genreNames((w.genres || []).map(genreAr)).slice(0, 1).join('');
   }
 
   /** القصة: هيكل ثلاثة أسطر حتى تصل النبذة، ثم النص في المساحة نفسها (لا إزاحة). */
@@ -223,7 +223,7 @@ export function createWorkPage(ctx) {
     const who = ctx.q('detailWho');
     if (who) who.textContent = unique((w.staff?.edges || []).map((e) => e.node?.name?.full).filter(Boolean)).join(' · ');
     paintStats(w);
-    ctx.q('detailGenres').replaceChildren(...(w.genres || []).slice(0, 4).map((x) => el('span', 'mw-chip', genreAr(x))));
+    ctx.q('detailGenres').replaceChildren(...genreNames((w.genres || []).map(genreAr)).slice(0, 4).map((name) => el('span', 'mw-chip', name)));
 
     const cover = ctx.q('detailCover');
     if (cover.dataset.for !== String(w.id)) {
