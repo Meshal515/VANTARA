@@ -113,7 +113,7 @@ export function flushFollowTime(sync) {
   return job;
 }
 
-export const FLUSH_EVERY_MS = 5 * 60_000;
+export const FLUSH_EVERY_MS = 10 * 60_000;
 /** One collector per mounted shell. A failed handoff remains in native storage. */
 export function collectFollowTime(sync) {
   const native = plugin();
