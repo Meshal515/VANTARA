@@ -208,6 +208,16 @@ export async function bundledServerVersion(fetchImpl = globalThis.fetch) {
   return (await bundleManifest(fetchImpl))?.version ?? null;
 }
 
+/**
+ * نسخة الخادم الآن مقابل حزمة هذا التطبيق: current | outdated (نعرف أنها سبقتها) | newer (لا نعرفها: رفعها تطبيق أحدث).
+ * خادم قبل ميزة النسخ (null) أقدم دائمًا. حزمة بلا سجل نسخ (بناء قديم): كل اختلاف أقدم، كما كان.
+ */
+export function bundleRelation(manifest, running) {
+  if (running === manifest.version) return 'current';
+  if (running == null || !Array.isArray(manifest.previous)) return 'outdated';
+  return manifest.previous.includes(running) ? 'outdated' : 'newer';
+}
+
 /** إعدادات الخادم (plain_text) كما في الخادم الأصلي، ومعها نسخة الحزمة. */
 export function serverVarBindings(manifest) {
   const vars = { ...(manifest?.vars ?? {}), ...(manifest?.version ? { VANTARA_BUNDLE_VERSION: manifest.version } : {}) };
@@ -233,8 +243,11 @@ export async function updatePersonalServer({ apiToken, server, cfClient, fetchIm
   if (!target) throw Object.assign(new Error('هذا المفتاح ليس لحساب Cloudflare الذي عليه هذا الخادم.'), { code: 'not_your_server' });
   const d1 = await cfClient.findD1(apiToken, info.accountId, target.d1Name);
   if (!d1?.id) throw Object.assign(new Error('لم نجد قاعدة بيانات هذا الخادم في حساب Cloudflare.'), { code: 'd1_missing' });
-  const [sqlRes, version] = await Promise.all([fetchImpl('/server-bundle/migrations.sql').catch(() => null), bundledServerVersion(fetchImpl)]);
+  const [sqlRes, manifest, running] = await Promise.all([fetchImpl('/server-bundle/migrations.sql').catch(() => null), bundleManifest(fetchImpl), runningServerVersion(server.url, fetchImpl)]);
+  const version = manifest?.version;
   if (!sqlRes?.ok || !version) throw Object.assign(new Error('حزمة الخادم غير متوفرة في هذا البناء.'), { code: 'bundle_missing' });
+  // قبل أي هجرة أو رفع: الرجوع بالكود فوق قاعدة أحدث منه يعطل الخادم
+  if (running !== undefined && bundleRelation(manifest, running) === 'newer') throw Object.assign(new Error('خادمك على نسخة أحدث من هذا التطبيق. حدّث التطبيق أولًا.'), { code: 'newer_server' });
   const files = splitBundleMigrations(await sqlRes.text());
   const query = (sql) => cfClient.d1Query(apiToken, info.accountId, d1.id, sql);
   const migrated = await applyMissingMigrations(files, query);

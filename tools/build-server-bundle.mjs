@@ -58,7 +58,13 @@ const version = createHash('sha256')
 const toml = fs.readFileSync(path.join(ROOT, 'services/sync-worker/wrangler.toml'), 'utf8');
 const varsBlock = toml.split(/^\[vars\]\s*$/m)[1]?.split(/^\[/m)[0] ?? '';
 const vars = Object.fromEntries([...varsBlock.matchAll(/^([A-Z][A-Z0-9_]*)\s*=\s*"([^"]*)"\s*$/gm)].map(([, k, v]) => [k, v]));
-fs.writeFileSync(path.join(OUT_DIR, 'version.json'), `${JSON.stringify({ version, migrations: sqlFiles, vars })}\n`, 'utf8');
+// 4) النسخ التي سبقت هذه (الأحدث أولًا). البصمة بلا ترتيب، فتطبيق أقدم كان يرى خادمًا أحدث منه «مختلفًا» فيحدّثه تلقائيًا
+// إلى كوده القديم. الآن يحدّث ما يعرف أنه أقدم منه فقط (lib/server-update.js: bundleRelation)
+const versionFile = path.join(OUT_DIR, 'version.json');
+let last = {};
+try { last = JSON.parse(fs.readFileSync(versionFile, 'utf8')); } catch { /* أول بناء */ }
+const previous = [...new Set([last.version, ...(last.previous ?? [])])].filter((v) => v && v !== version);
+fs.writeFileSync(versionFile, `${JSON.stringify({ version, previous, migrations: sqlFiles, vars })}\n`, 'utf8');
 
 const workerSize = fs.statSync(path.join(OUT_DIR, 'worker.mjs')).size;
 const sqlSize = fs.statSync(path.join(OUT_DIR, 'migrations.sql')).size;

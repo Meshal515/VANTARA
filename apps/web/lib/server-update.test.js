@@ -95,6 +95,26 @@ describe('the owner updates a personal server from the app', () => {
     expect(w.db.db.prepare("SELECT username FROM accounts WHERE user_id = 'u-1'").get()?.username).toBe('sara');
   });
 
+  it('a server a newer app updated is never taken back by an older app, automatically or by hand', async () => {
+    // Stable وDebug على جوال واحد، والمفتاح محفوظ: الأقدم كان يرى «مختلف» = «قديم» ويرفع كوده فوق الأحدث
+    const w = await world();
+    w.t.env.VANTARA_BUNDLE_VERSION = 'f00dfeedf00dfeed';
+    const store = new Map([[`vantara.server.update-token:${w.server.id}`, 'cf-token-of-the-owner-1']]);
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    const { autoUpdateServer } = await import('../screens/server-update.js');
+    expect((await autoUpdateServer(w.server, { cfClient: w.cfClient, fetchImpl: w.fetchImpl, now: 1_000_000 })).state).toBe('newer');
+    await expect(updatePersonalServer({ apiToken: 'cf-token-of-the-owner-1', server: w.server, cfClient: w.cfClient, fetchImpl: w.fetchImpl, retryDelay: async () => {} }))
+      .rejects.toMatchObject({ code: 'newer_server' });
+    expect(w.uploads).toEqual([]);
+    expect(store.has(`vantara.server.update-token:${w.server.id}`)).toBe(true);
+    // نسخة نعرف أنها سبقتنا تُحدَّث كالمعتاد
+    const known = JSON.parse(MIGRATIONS).previous.at(-1);
+    expect(known).toMatch(/^[0-9a-f]{16}$/);
+    w.t.env.VANTARA_BUNDLE_VERSION = known;
+    expect((await autoUpdateServer(w.server, { cfClient: w.cfClient, fetchImpl: w.fetchImpl, now: 1_000_000 + 7 * 3_600_000 })).state).toBe('updated');
+    delete globalThis.localStorage;
+  });
+
   it('another Cloudflare account cannot update it, and nothing is touched', async () => {
     const w = await world();
     w.cfClient.resolveAccount = async () => ({ accountId: 'other', subdomain: 'someone-else' });

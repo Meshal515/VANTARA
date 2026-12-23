@@ -3,7 +3,7 @@
  * على هذا الجهاز تحدّث الخادم بعدها تلقائيًا كلما فُتح التطبيق بنسخة أحدث، بلا شاشة ولا توقف (lib/server-update.js).
  */
 import { createLiveCloudflareClient } from './cloudflare-wizard.js';
-import { bundledServerVersion, personalServerLink, runningServerVersion, updatePersonalServer } from '../lib/server-update.js';
+import { bundleManifest, bundleRelation, personalServerLink, runningServerVersion, updatePersonalServer } from '../lib/server-update.js';
 
 const TOKEN_KEY = (serverId) => `vantara.server.update-token:${serverId}`;
 const LAST_AUTO_KEY = (serverId) => `vantara.server.update-auto:${serverId}`;
@@ -18,12 +18,12 @@ const el = (tag, cls, text) => {
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* لا تخزين: يبقى يدويًا */ } };
 
-/** حالة الخادم: current | outdated | unknown (لا يرد) | not_personal (الأصلي ينشره CI). */
+/** حالة الخادم: current | outdated | newer (حدّثه تطبيق أحدث من هذا) | unknown (لا يرد) | not_personal (الأصلي ينشره CI). */
 export async function serverUpdateStatus(server, { fetchImpl = globalThis.fetch } = {}) {
   if (!personalServerLink(server?.url)) return { state: 'not_personal' };
-  const [mine, running] = await Promise.all([bundledServerVersion(fetchImpl), runningServerVersion(server.url, fetchImpl)]);
-  if (!mine || running === undefined) return { state: 'unknown' };
-  return { state: running === mine ? 'current' : 'outdated', running, latest: mine };
+  const [manifest, running] = await Promise.all([bundleManifest(fetchImpl), runningServerVersion(server.url, fetchImpl)]);
+  if (!manifest?.version || running === undefined) return { state: 'unknown' };
+  return { state: bundleRelation(manifest, running), running, latest: manifest.version };
 }
 
 /**
@@ -83,8 +83,10 @@ export function openServerUpdate({ mount = document.body, server, cfClient = cre
   const dismiss = () => root.remove();
   close.onclick = dismiss;
   void serverUpdateStatus(server, { fetchImpl }).then((s) => {
+    if (s.state === 'newer') for (const node of [hint, field, remember, submit]) node.remove();
     status.textContent = s.state === 'current' ? 'خادمك على آخر نسخة.'
       : s.state === 'outdated' ? 'خادمك على نسخة أقدم من التطبيق. حدّثه ليأخذ آخر الإصلاحات.'
+        : s.state === 'newer' ? 'خادمك على نسخة أحدث من هذا التطبيق. لا يحتاج شيئًا؛ حدّث التطبيق.'
         : 'تعذّر معرفة نسخة الخادم الآن. يمكنك التحديث على أي حال.';
   });
   submit.onclick = async () => {
