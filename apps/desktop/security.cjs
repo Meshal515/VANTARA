@@ -35,9 +35,9 @@ function isPrivateHost(host) {
     if (a === 198 && (b === 18 || b === 19)) return true;
     if (a === 100 && b >= 64 && b <= 127) return true;
   }
-  // IPv6 ULA (fc00::/7), link-local (fe80::/10), IPv4-mapped (::ffff:), IPv4-compatible (::a.b.c.d / ::xxxx:yyyy), NAT64 (64:ff9b::)
+  // IPv6 ULA (fc00::/7), link-local وsite-local القديم (fe80::/9)، multicast (ff00::/8)، discard (100::/64)، توثيق (2001:db8::/32)، IPv4-mapped (::ffff:), IPv4-compatible (::a.b.c.d / ::xxxx:yyyy), NAT64 (64:ff9b::)
   if (h.includes(':')) {
-    if (/^(?:fc|fd|fe[89ab]|::ffff:|::[0-9a-f]{1,4}:[0-9a-f]{1,4}$|::\d+\.\d+\.\d+\.\d+$|64:ff9b:|0*:0*:0*:0*:0*:0*:0*:0*1?$)/i.test(h)) return true;
+    if (/^(?:fc|fd|fe[89a-f]|ff|100::|2001:0?db8:|::ffff:|::[0-9a-f]{1,4}:[0-9a-f]{1,4}$|::\d+\.\d+\.\d+\.\d+$|64:ff9b:|0*:0*:0*:0*:0*:0*:0*:0*1?$)/i.test(h)) return true;
   }
   return false;
 }
@@ -58,4 +58,4 @@ function configuredAddonUrl(value) {
   return u.href;
 }
 
-module.exports = { assetPath, isAppFrame, configuredAddonUrl, assertPublicHttpsUrl };
+module.exports = { assetPath, isAppFrame, configuredAddonUrl, assertPublicHttpsUrl, isPrivateHost };

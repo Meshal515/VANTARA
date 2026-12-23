@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 const { assetPath, isAppFrame, configuredAddonUrl, assertPublicHttpsUrl } = require('./security.cjs');
+const { fetchPublicBytes } = require('./public-fetch.cjs');
 const { firstPartyRequest, cloudflareApiRequest, serverOrigin, ORIGIN: FIRST_PARTY_ORIGIN } = require('./first-party.cjs');
 const { migratePortableProfile } = require('./profile.cjs');
 const { createVideoHost } = require('./video-host.cjs');
@@ -235,17 +236,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     const loopback = url => /^http:\/\/127\.0\.0\.1:\d+\//.test(String(url));
     // الشبكة الخارجية عبر Chromium (إعدادات الوكيل في النظام)؛ المحرك المحلي عبر fetch الخاص بـNode
     const fetchFor = (url, init) => loopback(url) ? globalThis.fetch(url, init) : net.fetch(url, init);
-    const fetchBytes = async (url, limit) => {
-      assertPublicHttpsUrl(String(url));
-      const response = await net.fetch(url, { redirect: 'follow' });
-      if (response.url) assertPublicHttpsUrl(response.url);
-      if (!response.ok) throw new Error(`تعذر الوصول (HTTP ${response.status})`);
-      const declared = Number(response.headers.get('content-length'));
-      if (declared && declared > limit) throw new Error('الملف أكبر من الحد المسموح');
-      const parts = []; let size = 0;
-      for await (const chunk of response.body) { size += chunk.length; if (size > limit) throw new Error('الملف أكبر من الحد المسموح'); parts.push(Buffer.from(chunk)); }
-      return Buffer.concat(parts);
-    };
+    const fetchBytes = (url, limit) => fetchPublicBytes(url, limit, { net });
     mangaRuntime = createSuwayomiRuntime({ root: mangaRoot, fetch: fetchFor, cloudflare: cloudflareBridge ? () => cloudflareBridge.start() : null, onProgress: p => publish({ type: 'manga-engine/progress', ...p }) });
     mangaEngine = createSuwayomiEngine({ root: mangaRoot, runtime: mangaRuntime, fetchBytes, convert: (bytes) => mangaRuntime.convert(bytes), onEvent: publish });
     protocol.handle('vantara-engine', request => mangaEngine.media(request.url));

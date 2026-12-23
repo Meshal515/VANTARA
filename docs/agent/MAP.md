@@ -339,7 +339,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `first-party.cjs` ~70L
 - `fullscreen.cjs` ~20L — Electron owns fullscreen for the app, native video and transparent controls.
 - `latest-store.cjs` ~100L
-- `main.cjs` ~400L
+- `main.cjs` ~450L
 - `manga-repo.cjs` ~250L
 - `overlay-preload.cjs` ~20L — جسر طبقة المشغل: عرض فقط. يستقبل الحالة ويرسل أوامر تمر بتحقق العملية الرئيسية؛ لا شبكة ولا ملفات.
 - `player-overlay.cjs` ~100L — طبقة أدوات المشغل فوق الفيديو، بتصميم الـAPK.
@@ -349,7 +349,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `source-browser.cjs` ~250L
 - `source-smoke.cjs` ~40L
 - `suwayomi-engine.cjs` ~600L
-- `suwayomi-runtime.cjs` ~300L
+- `suwayomi-runtime.cjs` ~400L
 - `suwayomi-smoke.cjs` ~100L
 - `torrent-smoke.cjs` ~80L — وضع إثبات صريح (سطر أوامر فقط): تشغيل تورنت حقيقي داخل VANTARA المثبّت نفسه — Electron الحقيقي
 - `update-smoke.cjs` ~80L

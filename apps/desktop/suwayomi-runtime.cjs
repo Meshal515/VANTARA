@@ -73,12 +73,14 @@ function createSuwayomiRuntime({
   const dataDir = path.join(root, 'data');
   const marker = path.join(engineDir, 'vantara-installed.json');
   let installing = null, starting = null, live = null, lastUse = 0, idleTimer = null, downloading = null, output = '', closed = false;
+  // الإغلاق لا ينتظر تنزيل مئات الميغابايت ولا فكها: يُلغيهما
+  const closing = new AbortController();
 
   const supported = () => platform === 'win32';
   const installed = () => fs.existsSync(marker) && fs.existsSync(path.join(engineDir, 'jre', 'bin', 'java.exe')) && fs.existsSync(path.join(engineDir, 'bin', 'Suwayomi-Server.jar'));
 
   async function download(file) {
-    const response = await fetch(pinned.url, { redirect: 'follow' });
+    const response = await fetch(pinned.url, { redirect: 'follow', signal: closing.signal });
     if (!response.ok || !response.body) throw arabic(`تعذّر تنزيل محرك الإضافات (HTTP ${response.status})`, 'ENGINE_DOWNLOAD');
     const total = Number(response.headers.get('content-length')) || null;
     if (total && total > pinned.maxBytes) throw arabic('حجم محرك الإضافات أكبر من المتوقع؛ أُلغي التنزيل', 'ENGINE_SIZE');
@@ -103,6 +105,7 @@ function createSuwayomiRuntime({
     let received = 0, said = 0;
     try {
       for await (const chunk of response.body) {
+        if (closed) throw arabic('أُغلق محرك الإضافات', 'ENGINE_CLOSED');
         if (streamError) throw streamError;
         received += chunk.length;
         if (received > pinned.maxBytes) throw arabic('حجم محرك الإضافات أكبر من المتوقع؛ أُلغي التنزيل', 'ENGINE_SIZE');
@@ -136,6 +139,10 @@ function createSuwayomiRuntime({
       const child = spawn(tar, ['-xf', zip, '-C', into, `${pinned.folder}/jre`, `${pinned.folder}/bin`], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
       let err = '';
       child.stderr?.on('data', (d) => { err = (err + d).slice(-2000); });
+      const stopped = () => { try { child.kill(); } catch { /* */ } reject(arabic('أُغلق محرك الإضافات', 'ENGINE_CLOSED')); };
+      if (closing.signal.aborted) return stopped();
+      closing.signal.addEventListener('abort', stopped, { once: true });
+      child.once('exit', () => closing.signal.removeEventListener('abort', stopped));
       child.on('error', reject);
       child.on('exit', (code) => (code === 0 ? resolve() : reject(arabic(`تعذّر فك محرك الإضافات (${code}) ${err.trim().slice(0, 200)}`, 'ENGINE_EXTRACT'))));
     });
@@ -324,7 +331,7 @@ function createSuwayomiRuntime({
       await fsp.writeFile(input, apkBytes);
       const classpath = [path.join(engineDir, 'bin', 'Suwayomi-Server.jar'), toolJar].join(path.delimiter);
       const args = ['-Xmx512m', '-Djava.awt.headless=true', '-Dfile.encoding=UTF-8', `-Djava.io.tmpdir=${work}`, '-cp', classpath, 'VantaraExtensionJar', input, output];
-      const said = await new Promise((resolve, reject) => {
+      const { said, failure } = await new Promise((resolve, reject) => {
         const child = spawn(path.join(engineDir, 'jre', 'bin', 'java.exe'), args, { cwd: work, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
         let out = '';
         const keep = (d) => { out = (out + d).slice(-16000); };
@@ -334,16 +341,15 @@ function createSuwayomiRuntime({
         child.once('error', (error) => { clearTimeout(timer); reject(arabic(`تعذّر تشغيل أداة التحويل: ${error?.message ?? error}`, 'ENGINE_CONVERT')); });
         child.once('exit', (code, signal) => {
           clearTimeout(timer);
-          if (code !== 0 || signal) {
-            return reject(arabic(`تعذّر تحويل الإضافة (رمز الخروج ${code ?? signal})`, 'ENGINE_CONVERT'));
-          }
-          resolve(out);
+          // الأداة تكتب سبب الفشل في تقريرها ثم تخرج برمز 2: السبب يُقرأ أولًا، والرمز يرفض تقريرًا قال «نجح»
+          resolve({ said: out, failure: code !== 0 || signal ? `رمز الخروج ${code ?? signal}` : null });
         });
       });
       const line = String(said).split(/\r?\n/).filter((l) => l.startsWith('{')).pop();
       let report = null;
       try { report = JSON.parse(line); } catch { /* */ }
       if (!report?.ok) throw arabic(`تعذّر تحويل الإضافة: ${String(report?.error ?? said.split(/\r?\n/).filter(Boolean).pop() ?? 'بلا رد').slice(0, 300)}`, 'ENGINE_CONVERT');
+      if (failure) throw arabic(`تعذّر تحويل الإضافة (${failure})`, 'ENGINE_CONVERT');
       const stat = await fsp.stat(output);
       if (stat.size > CONVERT_OUTPUT_LIMIT) throw arabic('ناتج التحويل أكبر من المعقول', 'ENGINE_CONVERT');
       return { jar: await fsp.readFile(output), report };
@@ -359,9 +365,11 @@ function createSuwayomiRuntime({
     state: () => ({ supported: supported(), installed: installed(), running: Boolean(live), starting: Boolean(starting), downloading, version: pinned.version }),
     close: async () => {
       closed = true;
+      closing.abort();
       if (idleTimer) clearInterval(idleTimer);
       idleTimer = null;
       if (starting) await starting.catch(() => {});
+      if (installing) await installing.catch(() => {});
       await stop();
     },
   };

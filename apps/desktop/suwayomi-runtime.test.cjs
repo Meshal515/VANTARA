@@ -283,3 +283,39 @@ test('I5-S02: download() يرفض خطأ ENOSPC على WriteStream أثناء ba
     fs.createWriteStream = realCreateWriteStream;
   }
 });
+
+test('إغلاق التطبيق أثناء تنزيل المحرك يُلغي التنزيل فورًا ولا ينتظر اكتماله', async () => {
+  const root = tmp();
+  let started;
+  const downloading = new Promise((resolve) => { started = resolve; });
+  // خادم يرسل قطعة ثم يصمت؛ كـfetch الحقيقي: الإلغاء يقطع القراءة
+  const fetch = async (_url, { signal } = {}) => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1, 2, 3])); started();
+      signal?.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+    },
+  }));
+  const runtime = createSuwayomiRuntime({ root, platform: 'win32', fetch, pinned, tar: 'tar.exe' });
+  const starting = runtime.start().catch((error) => error);
+  await downloading;
+  let timer;
+  await Promise.race([runtime.close(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('close() ينتظر التنزيل')), 3000); })]);
+  clearTimeout(timer);
+  assert.ok(await starting instanceof Error);
+  assert.equal(runtime.installed(), false);
+});
+
+test('سبب فشل التحويل من تقرير الأداة يصل، لا رمز الخروج وحده', async () => {
+  const root = tmp();
+  const spawn = (file, args) => {
+    if (String(file).endsWith('tar.exe')) return fakeChild((child) => {
+      const dir = path.join(args[args.indexOf('-C') + 1], pinned.folder);
+      fs.mkdirSync(path.join(dir, 'jre', 'bin'), { recursive: true }); fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'jre', 'bin', 'java.exe'), 'java'); fs.writeFileSync(path.join(dir, 'bin', 'Suwayomi-Server.jar'), 'jar');
+      child.emit('exit', 0);
+    });
+    return fakeChild((child) => { child.stdout.emit('data', '{"ok":false,"error":"no dex in apk"}\n'); child.emit('exit', 2); });
+  };
+  const runtime = createSuwayomiRuntime({ root, platform: 'win32', fetch: async () => new Response(zipBytes), spawn, tar: 'C:\\Windows\\System32\\tar.exe', pinned });
+  await assert.rejects(runtime.convert(Buffer.from('signed-apk')), /no dex in apk/);
+});
