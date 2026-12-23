@@ -806,7 +806,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `chapter.js` ~600L — (section of reader.js openSmartReader) — exports: announce, appendNext, chapterError, goNext, loadSlot, loadingBlock, makeSegment, nav +13 — tests: reader-page-once.test.js, web-findings-medium.test.js
 - `frame.js` ~200L — فريم (section of reader.js openSmartReader) — exports: enterFrameMode, exitFrameMode, openFrameSend, paintFrame
 - `menu.js` ~200L — قائمة ⋮ (section of reader.js openSmartReader) — exports: openMenu, openTogetherInvite, workNow
-- `reading-time.js` ~60L — زمن القراءة حيث لا عدّاد أصلي (ويندوز). كل إرسال كتابات على الخادم (باقة Cloudflare المجانية محدودة)، والعملية — exports: SEND_EVERY_MS, createReadingTime
 - `scroll-progress.js` ~250L — (section of reader.js openSmartReader) — exports: afterProgress, bindScrub, flushProgress, observePages, updateProgress — tests: reader-usage-pace.test.js
 - `scroll-stalls.js` ~30L — (section of reader.js openSmartReader) — exports: openStalls
 - `together.js` ~150L — (section of reader.js openSmartReader) — exports: attachTogether, followActive, followMotion, followScroll, following, placeAt, reportScroll, segs +2 — tests: together-regression.test.js

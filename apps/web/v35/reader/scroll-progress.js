@@ -1,6 +1,6 @@
 // Extracted from reader.js (openSmartReader) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
-import { createReadingTime } from './reading-time.js';
+import { createUsageLedger } from '../usage-ledger.js';
 import { AUTO_READ_RATIO, HISTORY_READ_RATIO, markChapter, shouldAutoMark } from '../reading.js';
 import { PRIORITY, chapterLabel, neighbors, readRatio } from '../reader-core.js';
 
@@ -190,13 +190,11 @@ export function createReaderScroll($ctx) {
     readerTogetherSection().state.progressTimer = setTimeout(() => flushProgress(), 1500);
   }
 
-  // زمن القراءة يُنسب إلى العمل نفسه ولا يُستنتج من وقت بقاء التطبيق مفتوحًا. تجميعه وإرساله في reading-time.js
-  let readingTime = null;
-  const timeOf = () => {
-    if (readingTime) return readingTime;
-    readingTime = createReadingTime({ sync, account: sync.user?.userId, work: () => ({ ref, title: ctx.title, cover: ctx.work?.coverImage?.large ?? readerTogetherSection().segs[0]?.row.manga?.thumbnailUrl ?? null }) });
-    readingTime.recover();
-    return readingTime;
+  // زمن القراءة يُنسب إلى العمل نفسه ولا يُستنتج من وقت بقاء التطبيق مفتوحًا. تجميعه وإرساله في usage-ledger.js
+  let ledger = null;
+  const ledgerOf = () => {
+    if (!ledger) { ledger = createUsageLedger({ sync, account: sync.user?.userId, scope: 'manga' }); ledger.recover(); }
+    return ledger;
   };
 
   /**
@@ -215,8 +213,9 @@ export function createReaderScroll($ctx) {
       fresh += credit;
     }
     if (!$ctx.nativeTime) {
-      timeOf().add(fresh);
-      if (final) timeOf().leave();
+      const coverUrl = ctx.work?.coverImage?.large ?? readerTogetherSection().segs[0]?.row.manga?.thumbnailUrl ?? null;
+      ledgerOf().add(ref, 'usage.work', { seriesRef: ref, seriesTitle: ctx.title, coverUrl, section: 'manga' }, fresh);
+      if (final) ledgerOf().leave();
     }
     const seg = readerTogetherSection().state.seg;
     if (!seg || !seg.pages.length) return;

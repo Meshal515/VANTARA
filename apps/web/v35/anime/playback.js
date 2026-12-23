@@ -1,6 +1,7 @@
 // Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import * as engine from '../../lib/anime-engine.js';
+import { createUsageLedger } from '../usage-ledger.js';
 
 export function createAnimePlayback(ctx) {
   const { currentUser, deps, readJson, state, writeJson } = ctx;
@@ -31,17 +32,25 @@ export function createAnimePlayback(ctx) {
   // وقت المشاهدة لقسم الأنمي في ملفك: تقدّم الموضع الفعلي فقط (قفزة أو توقف لا تُحسب)
   const watchClock = { pos: null, at: null, acc: 0 };
 
-  const flushWatch = () => {
-    if (watchClock.acc < 1000 || !deps.sync) return;
+  let ledger = null;
+  const ledgerOf = () => {
+    if (!ledger) { ledger = createUsageLedger({ sync: deps.sync, account: currentUser(), scope: 'anime' }); ledger.recover(); }
+    return ledger;
+  };
+  /** `final`: أُغلق المشغّل أو بدأت حلقة أخرى، فيُرسل ما جُمع. */
+  const flushWatch = ({ final = false } = {}) => {
+    if (!deps.sync) return;
     const cur = state.playing;
-    if (!cur || cur.userId !== currentUser()) { watchClock.acc = 0; return; }
-    const ms = Math.round(watchClock.acc);
-    deps.sync.enqueue('usage.watch', { section: 'anime', day: new Date().toISOString().slice(0, 10), activeMs: ms });
-    deps.sync.enqueue('usage.work', {
-      section: 'anime', seriesRef: `anime:${cur.m.id}`, seriesTitle: cur.m.title,
-      coverUrl: cur.m.posterSmall ?? cur.m.poster ?? null, activeMs: ms,
-    });
-    watchClock.acc = 0;
+    if (cur && cur.userId === currentUser() && watchClock.acc >= 1000) {
+      const ms = Math.round(watchClock.acc);
+      const day = new Date().toISOString().slice(0, 10);
+      ledgerOf().add(`day:${day}`, 'usage.watch', { section: 'anime', day }, ms);
+      ledgerOf().add(`anime:${cur.m.id}`, 'usage.work', {
+        section: 'anime', seriesRef: `anime:${cur.m.id}`, seriesTitle: cur.m.title, coverUrl: cur.m.posterSmall ?? cur.m.poster ?? null,
+      }, ms);
+      watchClock.acc = 0;
+    } else if (cur && cur.userId !== currentUser()) watchClock.acc = 0;
+    if (final) ledger?.leave();
   };
 
   // ‹2› stateful statements in between stay in anime.js
