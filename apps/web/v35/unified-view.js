@@ -9,6 +9,7 @@
  * العرض فقط: لا يكتب في المكتبة ولا التقدم. البيانات تأتي من `data` (القشرة تملكها).
  */
 import { layerIn, layerOut } from './page-motion.js';
+import { drag } from './motion-system.js';
 import { createSilk } from '../lib/silk.js';
 import { paletteFromAccent } from '../lib/silk-palette.js';
 import { agoAr } from './updates-view.js';
@@ -158,14 +159,33 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
       const d = el('button', k === st.hero ? 'on' : ''); d.type = 'button'; d.setAttribute('aria-label', `${k + 1} من ${list.length}`); d.append(el('i')); d.onclick = () => setHero(k);
       idx.append(d);
     });
-    let sx = null;
-    reel.addEventListener('pointerdown', (e) => { sx = e.clientX; });
     // RTL (قرار المالك): السحب يمينًا يأتي بالتالي من اليسار، والخطوط تتقدّم من اليمين لليسار. كان بمنطق الإنجليزية
-    reel.addEventListener('pointerup', (e) => {
-      if (sx == null) return; const dx = e.clientX - sx; sx = null;
-      if (Math.abs(dx) <= 40) return;
-      const forward = isRtl(reel) ? dx > 0 : dx < 0;
-      setHero(st.hero + (forward ? 1 : -1), forward ? 1 : -1);
+    // الغلاف يمشي مع الإصبع، والذي يليه يطل من جهته بقدر السحب؛ الإفلات يكمل من حيث وصلا
+    const cards = [...reel.children];
+    const near = (step) => cards[(st.hero + step + cards.length) % cards.length];
+    let peek = null;
+    const lift = (c) => { if (c) c.style.transform = c.style.opacity = c.style.visibility = ''; };
+    drag(reel, {
+      rtl: () => isRtl(reel),
+      move: (dx) => {
+        if (cards.length < 2) return;
+        reel.classList.add('dragging');
+        const p = Math.min(1, Math.abs(dx) / 160), side = Math.sign(dx);
+        const next = near((dx > 0) === isRtl(reel) ? 1 : -1);
+        if (peek !== next) { lift(peek); peek = next; }
+        cards[st.hero].style.transform = `translateX(${(dx * 0.6).toFixed(1)}px) scale(${(1 - p * 0.06).toFixed(3)})`;
+        cards[st.hero].style.opacity = (1 - p * 0.5).toFixed(3);
+        next.style.visibility = 'visible';
+        next.style.opacity = (p * 0.8).toFixed(3);
+        next.style.transform = `translateX(${(-side * (150 - p * 60)).toFixed(1)}px) scale(${(0.86 + p * 0.08).toFixed(3)})`;
+      },
+      end: (step) => {
+        reel.classList.remove('dragging');
+        const seen = Boolean(peek);
+        if (step) setHero(st.hero + step, step, seen);
+        cards.forEach(lift);
+        peek = null;
+      },
     });
     sec.append(reel, info, idx);
     sec._list = list;
@@ -173,7 +193,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     return sec;
   }
   const isRtl = (node) => (node?.ownerDocument?.defaultView?.getComputedStyle?.(node)?.direction ?? 'rtl') === 'rtl';
-  function setHero(n, dir) {
+  function setHero(n, dir, dragged = false) {
     const h = host?.querySelector('.uv-hero'); const list = h?._list; if (!list?.length) return;
     const prev = st.hero, next = ((n % list.length) + list.length) % list.length; if (prev === next) return;
     dir ??= next > prev ? 1 : -1;
@@ -183,8 +203,10 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     // اتجاه الحركة على الشاشة: التالي يدخل من جهة القراءة التالية (اليسار في العربية)
     const vis = isRtl(h) ? -dir : dir;
     rc[prev].style.setProperty('--dir', vis); rc[prev].classList.add('out');
-    rc[next].style.setProperty('--dir', vis); rc[next].classList.add('from');
-    void rc[next].offsetWidth; rc[next].classList.remove('from'); rc[next].classList.add('on');
+    rc[next].style.setProperty('--dir', vis); 
+    // المسحوب ظاهر في مكانه: يكمل منه، لا يقفز إلى نقطة البداية
+    if (!dragged) { rc[next].classList.add('from'); void rc[next].offsetWidth; rc[next].classList.remove('from'); }
+    rc[next].classList.add('on');
     hi.forEach((e, k) => e.classList.toggle('on', k === next));
     dots.forEach((e, k) => e.classList.toggle('on', k === next));
     tint(list[next]);

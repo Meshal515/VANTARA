@@ -2,6 +2,7 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { glyph } from '../icons.js';
 import { pop, progressFill, reduced } from '../motion.js';
+import { drag } from '../motion-system.js';
 
 export function createCinemaHero(ctx) {
   const { HERO_FULL_BLEED, HERO_SECONDS, deps, el, facts, image, inList, openWork, opener, q, titleMark, toast, toggleList } = ctx;
@@ -135,36 +136,15 @@ export function createCinemaHero(ctx) {
     };
 
     // سحب أفقي على الصورة: تتبع الإصبع قليلًا (تعرف أنك تقلّب)، ثم تقلّب أو ترجع بهدوء
-    let x0 = null;
-    let dragged = 0;
-    const current = () => stage.querySelector('.cn-bill-img:last-child');
     const follow = (dx) => {
-      const top = current();
-      if (top) top.style.setProperty('--drag', `${dx * 0.18}px`);
+      stage.querySelector('.cn-bill-img:last-child')?.style.setProperty('--drag', `${dx * 0.18}px`);
       info.style.setProperty('--drag', `${dx * 0.12}px`);
     };
-    stage.addEventListener('pointerdown', (e) => {
-      x0 = e.clientX;
-      dragged = 0;
-      box.classList.add('dragging');
-    }, { passive: true });
-    stage.addEventListener('pointermove', (e) => {
-      if (x0 === null || reduced()) return;
-      dragged = e.clientX - x0;
-      follow(dragged);
-    }, { passive: true });
-    const release = (e) => {
-      if (x0 === null) return;
-      const dx = (e?.clientX ?? x0) - x0;
-      x0 = null;
-      box.classList.remove('dragging');
-      follow(0);
-      if (Math.abs(dx) > 40) next(dx > 0 ? 1 : -1);
-      else if (e?.type === 'pointerup' && Math.abs(dragged) < 8) void openWork(items[ctx.state.hero.index]);
-    };
-    stage.addEventListener('pointerup', release);
-    stage.addEventListener('pointercancel', release);
-    stage.addEventListener('pointerleave', (e) => x0 !== null && release(e));
+    drag(stage, {
+      move: (dx) => { box.classList.add('dragging'); follow(dx); },
+      end: (step) => { box.classList.remove('dragging'); follow(0); if (step) next(step); },
+    });
+    stage.addEventListener('click', () => void openWork(items[ctx.state.hero.index]));
     paint(0, true);
     return box;
   }

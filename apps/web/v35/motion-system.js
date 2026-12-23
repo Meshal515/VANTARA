@@ -104,6 +104,44 @@ export function fill(bar, ms, onDone) {
   return { kill: () => { a.onfinish = null; a.cancel(); }, pause: () => a.pause(), resume: () => a.play() };
 }
 
+// ───── M08 السحب: بنر يمشي مع الإصبع ثم يقلب أو يرجع ─────
+/** السحبة تقلب إن طالت، أو قصرت وكانت نفضة سريعة (px/ms). */
+export const SWIPE = Object.freeze({ distance: 40, flick: 0.35, slop: 8 });
+/**
+ * سحب أفقي على بنر. move(dx) مرة في الإطار على الأكثر، وend(step) بخطوة القراءة العربية: سحب يمينًا = التالي (+1)،
+ * يسارًا = السابق (-1)، وإلا 0 (رجوع، أو أخذ التمرير الرأسي الإصبع). الضغطة بلا سحب تبقى ضغطة، والسحبة لا تفتح ما تحتها.
+ */
+export function drag(stage, { move, end, rtl = () => true } = {}) {
+  let x0 = null, x = 0, t = 0, speed = 0, frame = 0, moved = false;
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    x0 = x = e.clientX; t = e.timeStamp; speed = 0; moved = false;
+  }, { passive: true });
+  stage.addEventListener('pointermove', (e) => {
+    if (x0 === null) return;
+    speed = (e.clientX - x) / Math.max(1, e.timeStamp - t);
+    x = e.clientX; t = e.timeStamp;
+    if (!moved && Math.abs(x - x0) < SWIPE.slop) return;
+    moved = true;
+    if (reduced() || frame) return;
+    frame = requestAnimationFrame(() => { frame = 0; if (x0 !== null) move?.(x - x0); });
+  }, { passive: true });
+  const release = (e) => {
+    if (x0 === null) return;
+    const dx = (e.type === 'pointerup' ? e.clientX : x) - x0;
+    // توقّف الإصبع قبل الرفع: ليست نفضة
+    const fast = e.timeStamp - t < 80 && Math.abs(speed) > SWIPE.flick && Math.abs(dx) > SWIPE.slop;
+    x0 = null;
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    const turn = e.type !== 'pointercancel' && (Math.abs(dx) > SWIPE.distance || fast);
+    // ضغطة الماوس بعد السحب تُبتلع مرة، ثم تعود الضغطات لحالها
+    if (moved) setTimeout(() => { moved = false; }, 50);
+    if (moved) end?.(turn ? (dx > 0) === rtl() ? 1 : -1 : 0);
+  };
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) stage.addEventListener(type, release);
+  stage.addEventListener('click', (e) => { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+}
+
 // ───── M02/M05 التنقل الفرعي: مفتاح واحد لكل أنواع التبويب ─────
 /** كل أنواع التبويب في التطبيق. نوع جديد يُضاف هنا مرة (أو يحمل role="tab") فيأخذ الحركة كاملة. */
 export const TAB_SELECTOR = [
