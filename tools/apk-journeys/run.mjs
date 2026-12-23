@@ -462,7 +462,9 @@ await journey('الواجهات (23 ديسمبر): بنر الموحدة يمش�
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const at = await page.evaluate(mountBanner);
   const y = Math.round(at.y * at.dpr);
-  await device.input.drag({ x: Math.round((at.x - 50) * at.dpr), y }, { x: Math.round((at.x + 70) * at.dpr), y }, 30);
+  // لمس النظام نفسه (بلا سائق Playwright): 120px في 350ms، سحبة لا ضغطة ولا نفضة
+  const from = Math.round((at.x - 50) * at.dpr), to = Math.round((at.x + 70) * at.dpr);
+  await device.shell(`input swipe ${from} ${y} ${to} ${y} 350`);
   await new Promise((r) => setTimeout(r, 900));
   await page.screenshot({ path: join(OUT, 'design-banner.png') }).catch(() => {});
   const banner = await page.evaluate(readBanner);
