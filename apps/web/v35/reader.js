@@ -419,7 +419,7 @@ export function openSmartReader(deps, ctx) {
     readerTogetherSection().followMotion.suspend();
     loadingChapter = Number(row.number);
     tickActive();
-    flushProgress();
+    flushProgress({ final: true });
     readerTogetherSection().state.token += 1;
     const token = readerTogetherSection().state.token;
     // كل ما لم يبدأ من الفصول المعروضة لا يزاحم ما ستقرؤه الآن
@@ -479,7 +479,7 @@ export function openSmartReader(deps, ctx) {
     if (readerTogetherSection().state.seg === seg) return;
     if (readerTogetherSection().state.seg) {
       tickActive();
-      flushProgress();
+      flushProgress({ final: true });
     }
     readerTogetherSection().state.seg = seg;
     stallRecorder?.note('chapter', `دخول ${chapterLabel(seg.row)}`);
@@ -969,7 +969,7 @@ export function openSmartReader(deps, ctx) {
   try { scroll.focus({ preventScroll: true }); } catch { /* بيئة بلا تركيز */ }
   const onVisibility = () => {
     tickActive();
-    if (document.visibilityState === 'hidden') { flushProgress(); readerTogetherSection().followMotion.suspend(); }
+    if (document.visibilityState === 'hidden') { flushProgress({ final: true }); readerTogetherSection().followMotion.suspend(); }
     else if (followAnchor && following()) readerTogetherSection().followMotion.update(true);
   };
   document.addEventListener('visibilitychange', onVisibility);
@@ -1002,7 +1002,7 @@ export function openSmartReader(deps, ctx) {
   stopNativeLifecycle = listenFollowForeground((e) => {
     nativeForeground = e?.active !== false;
     tickActive();
-    if (e?.active === false) { flushProgress(); readerTogetherSection().followMotion.suspend(); }
+    if (e?.active === false) { flushProgress({ final: true }); readerTogetherSection().followMotion.suspend(); }
     else if (followAnchor && following()) readerTogetherSection().followMotion.update(true);
   });
   const followReportTimer = setInterval(() => { if (tg && following() && readerTogetherSection().state.seg && document.visibilityState !== 'hidden') tgPage(readerTogetherSection().state.seg, readerTogetherSection().state.seg.current ?? 0); }, 1000);
@@ -1021,7 +1021,7 @@ export function openSmartReader(deps, ctx) {
     if (exited) return;
     exited = true;
     // الخروج لا يتوقف على شيء: فشل حفظ أو تفكيك كان يترك القارئ معلّقًا وزر الرجوع ميتًا بعدها
-    for (const step of [tickActive, flushProgress, destroy]) {
+    for (const step of [tickActive, () => flushProgress({ final: true }), destroy]) {
       try { step(); } catch (error) { console.warn('[reader] exit step failed', error?.message ?? error); }
     }
     deps.exit();

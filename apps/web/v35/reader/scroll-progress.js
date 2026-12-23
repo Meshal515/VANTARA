@@ -183,10 +183,14 @@ export function createReaderScroll($ctx) {
       }
     }
     clearTimeout(readerTogetherSection().state.progressTimer);
-    readerTogetherSection().state.progressTimer = setTimeout(flushProgress, 1500);
+    readerTogetherSection().state.progressTimer = setTimeout(() => flushProgress(), 1500);
   }
 
-  function flushProgress() {
+  /**
+   * `final`: مغادرة (خروج، فصل آخر، التطبيق للخلفية). زمن القراءة تراكمي ولا يندمج في الطابور، فكل إرسال كتابة على
+   * الخادم: كان يُرسل كل 5 ث (720 في الساعة). الآن دقيقة كاملة في المرة، وما بقي عند المغادرة.
+   */
+  function flushProgress({ final = false } = {}) {
     clearTimeout(readerTogetherSection().state.progressTimer);
     readerTogetherSection().state.progressTimer = null;
     // زمن القراءة يُنسب إلى العمل نفسه ولا يُستنتج من وقت بقاء التطبيق مفتوحًا.
@@ -194,6 +198,7 @@ export function createReaderScroll($ctx) {
       writePosition(part);
       if ($ctx.nativeTime) continue;
       let credit = Math.floor(part.activeMs - (part.creditedMs ?? 0));
+      if (!final && credit < 60_000 && !part.pendingCredit) continue;
       while (credit > 0) {
         part.pendingCredit ??= { amount: Math.min(credit, 15 * 60_000), id: crypto.randomUUID() };
         const { amount, id } = part.pendingCredit;
