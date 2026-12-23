@@ -456,7 +456,7 @@ class TogetherPlayer(
 
     override fun onHost(userId: String) { if (userId == client.me) hooks.message("صرت المضيف"); paintLobby() }
     override fun onClosed(reason: String) {
-        hooks.message(when (reason) { "full" -> "الغرفة ممتلئة"; "gone" -> "انتهت الغرفة"; "uninvited" -> "هالغرفة لأشخاص محددين"; "replaced" -> "دخلت الغرفة من جهاز ثاني"; "kicked" -> "المضيف أخرجك من الغرفة"; else -> "انقطعت الغرفة" })
+        hooks.message(when (reason) { "full" -> "الغرفة ممتلئة"; "gone" -> "انتهت الغرفة"; "uninvited" -> "هالغرفة لأشخاص محددين"; "revoked" -> "انتهت جلستك على هذا الخادم. ادخل حسابك من جديد لتكمل معهم"; "replaced" -> "دخلت الغرفة من جهاز ثاني"; "kicked" -> "المضيف أخرجك من الغرفة"; else -> "انقطعت الغرفة" })
         hideLobby()
         mute(false)
         strip?.visibility = View.GONE

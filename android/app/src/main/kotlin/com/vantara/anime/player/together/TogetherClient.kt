@@ -168,7 +168,7 @@ class TogetherClient(
         ws = null
         setLive(false)
         if (closed) return
-        val final = when (code) { 4003 -> "full"; 4001 -> "replaced"; 4004 -> "gone"; 4005 -> "uninvited"; 4006 -> "kicked"; else -> null }
+        val final = closeReason(code)
         if (final != null) { finish(final); return }
         val wait = BACKOFF[minOf(attempt, BACKOFF.size - 1)]
         attempt++
@@ -231,7 +231,8 @@ class TogetherClient(
         hostUserId = r.optString("hostUserId", hostUserId ?: "")
         mode = r.optString("mode", mode)
         control = r.optString("control", control)
-        r.optJSONArray("invited")?.let { a -> invited = (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotEmpty) } }
+        // "*" = الكل: قائمة قديمة كانت تبقى بعد أن يفتح المضيف غرفته للجميع
+        if (r.has("invited")) invited = r.optJSONArray("invited")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotEmpty) } }
     }
 
     fun send(o: JSONObject): Boolean = ws?.send(o.toString()) ?: false
@@ -315,4 +316,12 @@ class TogetherClient(
             }
         }
     }
+}
+
+/**
+ * رموز الإغلاق النهائية كما في الخادم والويب (lib/together/room.js)؛ null = انقطاع عابر يُعاد بعده الاتصال.
+ * 4007 (الجلسة أو الجهاز أُلغي) كان ناقصًا هنا: الجوال يعيد الاتصال بلا نهاية، وكل محاولة طلب على الخادم.
+ */
+internal fun closeReason(code: Int): String? = when (code) {
+    4001 -> "replaced"; 4003 -> "full"; 4004 -> "gone"; 4005 -> "uninvited"; 4006 -> "kicked"; 4007 -> "revoked"; else -> null
 }

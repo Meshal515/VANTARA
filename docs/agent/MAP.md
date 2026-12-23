@@ -120,7 +120,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## android/app/src/main/kotlin/com/vantara/anime/player/together/
 - `LobbyDim.kt` ~20L — exports: LobbyDim
-- `TogetherClient.kt` ~300L — exports: Member, ConnectionWatch, TogetherClient
+- `TogetherClient.kt` ~350L — exports: Member, ConnectionWatch, TogetherClient
 - `TogetherImages.kt` ~90L — exports: TogetherImages
 - `TogetherPlayer.kt` ~1.4kL — exports: TogetherLaunch, Invitee, TogetherPlayer
 - `TogetherStart.kt` ~50L — exports: TogetherStart
