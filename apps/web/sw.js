@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '003fb5177b1c72b4514c1aaa3a76fab6664be4368980c7778cc64ec3cf19118f';
+const SHELL_DIGEST = 'ac6bf3c03f68423ddb8b995a3a062f48cc6b90c4d0d281bf95793c9576d6a5f5';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -162,6 +162,7 @@ const SHELL = [
   '/lib/unified-identity.js',
   '/lib/manga-twins.js',
   '/lib/adult-filter.js',
+  '/lib/addon-rows.js',
   '/lib/source-policy.js',
   '/lib/manga-verdict.js',
   '/lib/removed-works.js',

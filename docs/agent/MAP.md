@@ -25,7 +25,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `NativeReadHint.kt` ~30L — exports: NativeReadHint
 - `ReadChunk.kt` ~50L — exports: ReadChunk
 - `TorrentDataSource.kt` ~90L — exports: TorrentDataSource
-- `TorrentEngine.kt` ~1.4kL — exports: TurboAsk, TorrentEngine
+- `TorrentEngine.kt` ~1.5kL — exports: TurboAsk, TorrentEngine
 - `TorrentPolicy.kt` ~600L — exports: TorrentRequest, TorrentFile, TorrentStats, ReadWait, TorrentFacts, PieceRead, TorrentPolicy, TorrentPrefetch +5
 
 ## android/app/src/main/kotlin/com/vantara/anime/
@@ -364,6 +364,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `mp4-bootstrap.mjs` ~30L — Container hints only: reads may be incomplete/unverified rqbit storage. — exports: inspectMp4Index — tests: mp4-bootstrap.test.mjs
 - `net-unblock.mjs` ~200L — تجاوز الحجب في ويندوز بنفس سلوك الـAPK (AnimeDns + SniFragment + AnimeHostRouter.describe). — exports: DOH_RESOLVERS, SPLIT_OFFSET, isSinkhole, dohQuery, createUnblockingLookup, looksLikeSniReset, fragmentingStream, FragmentingAgent +1 — tests: net-unblock.test.mjs, services.test.mjs
 - `playback-budget.mjs` ~20L — APK PlaybackBudgets parity. Starts before engine/metadata; progress cannot renew startup. — exports: createPlaybackBudget — tests: playback-budget.test.mjs
+- `resume-points.mjs` ~70L — exports: resumePoint, prewarmRanges, createResumePoints — tests: resume-points.test.mjs
 - `services.mjs` ~1.5kL — exports: engineArgs, libtorrentArgs, engineOrder, selectTorrentFile, validateResourceRequest, resolvePublicURL, validateCandidate, PUBLIC_TRACKERS +17 — tests: playback-budget.test.mjs, resource.test.mjs, services.integration.test.mjs, services.test.mjs +2
 - `startup-trace.mjs` ~20L — exports: createStartupTrace — tests: startup-trace.test.mjs
 - `torrent-cache.mjs` ~80L — exports: MiB, TORRENT_FREE_RESERVE, windowsFixedRoots, cacheNamespace, cacheFreeBytes, selectTorrentCacheRoot, prepareTorrentCache, validateStreamingHeadroom — tests: services.test.mjs, torrent-cache.test.mjs, torrent-replay-cache.test.mjs
@@ -1069,16 +1070,16 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `reconcile.mjs` ~70L — Run after the tested Worker is deployed; never as a pre-deploy migration.
 
 ## services/sync-worker/src/
-- `accounts.ts` ~400L — دورة حياة الحساب: إضافة حساب، رمز PIN اختياري، وحذف بتراجع. — exports: MAX_ACCOUNTS, SEAT_SQL, DELETE_GRACE_MS, DELETE_NETWORK_ALLOWANCE_MS, OWNER_DELETE_GRACE_MS, normalizeUsername, validPin, pinOf +13 — tests: accounts.integration.test.ts, authz-matrix.integration.test.ts, identity-invariants.test.ts, journeys.test.js
-- `admin.ts` ~200L — لوحة المالك داخل VANTARA (قرار المالك، 16 نوفمبر 2026). كل عملية هنا تتحقق من شارة — exports: normalizeResetKey, consumeResetKey, isOwner, isSuspended, adminRoute — tests: admin.integration.test.ts, identity-invariants.test.ts
-- `cinema.ts` ~100L — VANTARA CINEMA — قصة العمل بالعربية. — exports: DAILY_NEW, handleCinemaOverviews — tests: cinema.integration.test.ts
-- `collector-policy.ts` ~30L — exports: COLLECTOR_MODES, isCollectorMode, collectorPolicy, setCollectorPolicy, plannedCollectors — tests: collector-policy.test.ts, collectors.integration.test.ts, manga-sites.test.ts
-- `collectors.ts` ~350L — Server-side release collectors. Publication dates come from providers, never the scan clock. — exports: COLLECTOR_AGENT, teamxCards, teamxChapters, collectTimelines — tests: collectors.integration.test.ts, manga-sites.test.ts
+- `accounts.ts` ~400L — دورة حياة الحساب: إضافة حساب، رمز PIN اختياري، وحذف بتراجع. — exports: MAX_ACCOUNTS, SEAT_SQL, DELETE_GRACE_MS, DELETE_NETWORK_ALLOWANCE_MS, OWNER_DELETE_GRACE_MS, normalizeUsername, validPin, pinOf +13 — tests: accounts.integration.test.ts, audit-20261222.integration.test.ts, authz-matrix.integration.test.ts, identity-invariants.test.ts +1
+- `admin.ts` ~200L — لوحة المالك داخل VANTARA (قرار المالك، 16 نوفمبر 2026). كل عملية هنا تتحقق من شارة — exports: normalizeResetKey, consumeResetKey, isOwner, isSuspended, adminRoute — tests: admin.integration.test.ts, audit-20261222.integration.test.ts, identity-invariants.test.ts
+- `cinema.ts` ~100L — VANTARA CINEMA — قصة العمل بالعربية. — exports: DAILY_NEW, handleCinemaOverviews — tests: audit-20261222.integration.test.ts, cinema.integration.test.ts
+- `collector-policy.ts` ~30L — exports: COLLECTOR_MODES, isCollectorMode, collectorPolicy, setCollectorPolicy, plannedCollectors — tests: audit-20261222.integration.test.ts, collector-policy.test.ts, collectors.integration.test.ts, manga-sites.test.ts
+- `collectors.ts` ~350L — Server-side release collectors. Publication dates come from providers, never the scan clock. — exports: COLLECTOR_AGENT, teamxCards, teamxChapters, collectTimelines — tests: audit-20261222.integration.test.ts, collectors.integration.test.ts, manga-sites.test.ts
 - `index.ts` ~3.7kL — exports: commitAtNextRevision, privacyFrom, SOCIAL_GRACE_MS, publishDue, ensureOwnerBadge, OBSERVE_DAILY_EVENTS, isInternalRef, MAX_WORK_EDITIONS +6 — tests: activity-integrity.integration.test.ts, atomic-sync.integration.test.ts, authorization.test.ts, collectors.integration.test.ts +25
-- `latest-threads.ts` ~150L — الخيطان الرفيعان لآخر التحديثات المحلي (خطة 27 نوفمبر، المرحلة 7). الخادم لا يكشف ولا يقرر: — exports: handleBackupGet, handleBackupPut, handleBackupEventsPost, INTERNAL_DEVICE_HEADER, handleSignalsPost, handleSignalsGet — tests: d1-read-paths.test.ts
+- `latest-threads.ts` ~150L — الخيطان الرفيعان لآخر التحديثات المحلي (خطة 27 نوفمبر، المرحلة 7). الخادم لا يكشف ولا يقرر: — exports: handleBackupGet, handleBackupPut, handleBackupEventsPost, INTERNAL_DEVICE_HEADER, handleSignalsPost, handleSignalsGet — tests: audit-20261222.integration.test.ts, d1-read-paths.test.ts
 - `manga-sites.ts` ~150L — «آخر التحديثات» للمانجا من الخادم نفسه: كانت المواقع العربية (عدا TeamX وMangaDex) — exports: MANGA_SITES, madaraCards, ikenWorks, swatWorks, readSite, siteReport — tests: manga-sites.test.ts
 - `member-return.ts` ~150L — بعد قبول الانضمام (قرار المالك، 5 ديسمبر 2026): «أنشئ حسابك» فوق، وتحته حسابات الخادم. — exports: ARCHIVE_IDLE_MS, returnableAccounts, createMemberAccount, restoreArchived, lastActiveAt, archiveAccount
-- `notify-device.ts` ~150L — إشعارات الجوال والتطبيق مغلق (الفحص الدوري كل 15 دقيقة، بلا FCM ولا خدمة خارجية). — exports: notifyOwner, registerNotifyDevice, forgetNotifyDevice, pendingNotifications, markNotifySeen
+- `notify-device.ts` ~150L — إشعارات الجوال والتطبيق مغلق (الفحص الدوري كل 15 دقيقة، بلا FCM ولا خدمة خارجية). — exports: notifyOwner, registerNotifyDevice, forgetNotifyDevice, pendingNotifications, markNotifySeen — tests: audit-20261222.integration.test.ts
 - `privacy-policy.ts` ~200L — السياسة المركزية للخصوصية في VANTARA (BE-10). — exports: PRIVACY_SETTING_KEYS, parseSettingsJson, effectivePrivacy, canViewCollection, SQL_UPSERT_PRIVACY_STATE, SQL_UPSERT_VIEW_PRIVACY_FROM_SETTINGS
 - `rafiq-anilist.ts` ~300L — «رفيق» — كتالوج البيانات من AniList. — exports: ANILIST, GENRES, TAGS, FIELDS, cleanSynopsis, toMeta, gql, metaKeyForAnime +7
 - `rafiq-llm.ts` ~250L — «رفيق» — عميل DeepSeek (صيغة OpenAI Chat Completions). — exports: LlmError, budgetOf, budgetLeft, chatJson, partialString, chatStream — tests: rafiq.integration.test.ts
@@ -1089,13 +1090,13 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `rafiq-tools.ts` ~200L — «رفيق» — سجل الأدوات. — exports: workProfile, rankingQuery, TOOL_SCHEMAS
 - `rafiq.ts` ~1.3kL — «رفيق» — مساعد توصيات شخصي داخل VANTARA. — exports: rafiqAllowed, INTENT_PROMPT, cleanIntent, gatherCandidates, ANSWER_PROMPT, statsAnswer, handleRafiqState, handleRafiqFeedback +7 — tests: d1-read-paths.test.ts, rafiq-retrieval.test.ts, rafiq-skills.test.ts, rafiq.integration.test.ts
 - `residency.ts` ~1.2kL — VANTARA — Personal Server Bootstrap (Anti-Takeover), Server Snapshot (ETag), — exports: json, randomHex, hmacHex, validSecret, sanitizeAvatarUrl, serverMediaRef, readServerIdentity, bootstrapServer +24 — tests: identity-invariants.test.ts
-- `secure-index.ts` ~900L — B2 security gate around the legacy sync worker. — exports: TogetherRoom, hashDeviceSecret, default — tests: accounts.integration.test.ts, admin.integration.test.ts, authz-matrix.integration.test.ts, batch2-core-invariants.integration.test.ts +13
-- `security-events.ts` ~200L — «لست أنا» (قرار المالك، 4 ديسمبر 2026): تغيير أمني (كلمة المرور، الرمز، إخراج جهاز) من جهاز أُضيف حديثًا إلى — exports: NEW_DEVICE_MS, UNDO_WINDOW_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, completeSecurityEvents, listSecurityEvents, undoSecurityEvent — tests: journeys.test.js
+- `secure-index.ts` ~900L — B2 security gate around the legacy sync worker. — exports: TogetherRoom, hashDeviceSecret, default — tests: accounts.integration.test.ts, admin.integration.test.ts, audit-20261222.integration.test.ts, authz-matrix.integration.test.ts +14
+- `security-events.ts` ~200L — «لست أنا» (قرار المالك، 4 ديسمبر 2026): تغيير أمني (كلمة المرور، الرمز، إخراج جهاز) من جهاز أُضيف حديثًا إلى — exports: NEW_DEVICE_MS, UNDO_WINDOW_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, completeSecurityEvents, listSecurityEvents, undoSecurityEvent — tests: audit-20261222.integration.test.ts, journeys.test.js
 - `session.ts` ~90L — Legacy sync-handler token. — exports: mintToken, verifyToken, bearerFrom — tests: activity-integrity.integration.test.ts, atomic-sync.integration.test.ts, d1-read-paths.test.ts, delta-pagination.integration.test.ts +19
 - `source-reports.ts` ~80L — صحة المصادر من الأجهزة الحقيقية: `/v1/diag/sources`. — exports: cleanReason, handleSourceReportPost, handleSourceReportGet — tests: source-reports.integration.test.ts
-- `test-d1.ts` ~100L — exports: sqliteEnv — tests: accounts.integration.test.ts, activity-integrity.integration.test.ts, admin.integration.test.ts, atomic-sync.integration.test.ts +46
+- `test-d1.ts` ~100L — exports: sqliteEnv — tests: accounts.integration.test.ts, activity-integrity.integration.test.ts, admin.integration.test.ts, atomic-sync.integration.test.ts +47
 - `together-core.ts` ~550L — VANTARA Together — منطق الغرفة الصافي، بلا Cloudflare ولا شبكة. — exports: PROTOCOL_VERSION, PRESS_WINDOW_MS, MAX_CAP, HOST_GRACE_MS, EMPTY_TTL_MS, ROSTER_EVERY_MS, SAME_VERSION_MS, parseMedia +9 — tests: together-core.test.ts, together-reading.test.ts
-- `together.ts` ~350L — VANTARA Together على Cloudflare: غرفة واحدة = Durable Object واحد. — exports: REVALIDATE_MS, REVALIDATE_GRACE_MS, CLOSE_REVOKED, TogetherRoom, softMessage, SOFT_PERSIST_MS, PersistThrottle, togetherToken +1 — tests: together-persist.test.ts, together-route.test.ts
+- `together.ts` ~350L — VANTARA Together على Cloudflare: غرفة واحدة = Durable Object واحد. — exports: REVALIDATE_MS, REVALIDATE_GRACE_MS, CLOSE_REVOKED, TogetherRoom, softMessage, SOFT_PERSIST_MS, PersistThrottle, togetherToken +1 — tests: audit-20261222.integration.test.ts, together-persist.test.ts, together-route.test.ts
 - `translate.ts` ~1.2kL — محرّك الترجمة — جانب الخادم. — exports: PROMPT_VERSION, DEFAULT_MODEL, KINDS, costOf, monthOf, quotaState, RESERVE_USD, admit +26 — tests: d1-read-paths.test.ts, translate-learn.integration.test.ts, translate-text.integration.test.ts, translate.integration.test.ts +1
 - `translation-batch.ts` ~200L — exports: LUNA_BATCH_LIMITS, handleTranslateTextBatch — tests: translation-batch.integration.test.ts
 - `translation-lettering.ts` ~60L — Closed model contract. No font paths, arbitrary scales or substring shaping. — exports: LETTERING_ROLES, LETTERING_INKS, LETTERING_INTENSITIES, normalizeLettering, validateGodTranslation, safeGodTranslation, LETTERING_SCHEMA — tests: translation-lettering.test.ts
@@ -1111,9 +1112,9 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## services/web-fetcher/src/
 - `allow.ts` ~70L — من يحق للجالب أن يطلبه. — exports: parseTarget, normalizeHost, hostAllowed, targetAllowed, redirectAllowed — tests: index.test.ts
 - `browser.ts` ~30L — Optional private browser fallback, restricted to the tested source and authenticated users. — exports: browserFallback — tests: browser.test.ts
-- `grant.ts` ~70L — إذن الصور والفيديو. — exports: GRANT_TTL_MS, mintGrant, verifyGrant — tests: index.test.ts
+- `grant.ts` ~70L — إذن الصور والفيديو. — exports: GRANT_TTL_MS, mintGrant, verifyGrant — tests: audit-20261222.test.ts, index.test.ts
 - `hls.ts` ~40L — إعادة كتابة قائمة HLS لتمرّ مقاطعها من الجالب. — exports: isPlaylist, rewritePlaylist — tests: index.test.ts
-- `index.ts` ~550L — جالب الويب — للـPWA وحدها (docs/PWA.md). — exports: USER_AGENT, APP_AGENT, wantsAppAgent, overLimit, FetchFailure, upstream, challengeOf, createHandler +1 — tests: index.test.ts
+- `index.ts` ~550L — جالب الويب — للـPWA وحدها (docs/PWA.md). — exports: USER_AGENT, APP_AGENT, wantsAppAgent, overLimit, FetchFailure, upstream, challengeOf, createHandler +1 — tests: audit-20261222.test.ts, index.test.ts
 
 ## tools/agent/
 - `apply-recipe.mjs` ~70L — Apply a module-extraction recipe to the current checkout.
