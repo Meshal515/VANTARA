@@ -1960,3 +1960,9 @@ CREATE INDEX IF NOT EXISTS usage_daily_user_rev ON usage_daily (user_id, rev);
 CREATE INDEX IF NOT EXISTS work_views_user_rev ON work_views (user_id, rev);
 CREATE INDEX IF NOT EXISTS notifications_user_rev ON notifications (user_id, rev);
 CREATE INDEX IF NOT EXISTS majlis_hidden_user_rev ON majlis_hidden (user_id, rev);
+
+-- === 0070_drop_unused_op_indexes.sql ===
+-- كل عملية مزامنة كانت تكتب صفين زائدين لفهرسين لا يقرؤهما أي استعلام (D1 تعدّ كتابة الفهرس صفًا، والمجاني 100 ألف
+-- يوميًا). البحث كله بـop_id (المفتاح الأساسي) أو بالحساب (applied_ops_user). لا تُحذف بيانات.
+DROP INDEX IF EXISTS applied_ops_applied_at;
+DROP INDEX IF EXISTS idx_op_claims_claimed_at;
