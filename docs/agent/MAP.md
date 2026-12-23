@@ -45,6 +45,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `AnimeEnginePlugin.kt` ~900L — exports: AnimeEnginePlugin
 - `AniyomiCandidateMedia.kt` ~50L
 - `AniyomiUpdateGate.kt` ~60L — exports: AniyomiUpdateGate
+- `StreamSearches.kt` ~20L — exports: StreamSearches
 
 ## android/app/src/main/kotlin/com/vantara/anime/catalog/
 - `CatalogCrawler.kt` ~150L — exports: CatalogCursor, CatalogStore, CatalogCrawler
@@ -101,7 +102,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `PlaybackWork.kt` ~10L — exports: PlaybackWork
 - `PlayerActivity.kt` ~3.2kL — exports: PlayerActivity
 - `PlayerPlan.kt` ~50L — exports: TimelineParts, SubtitleLanguages, SpeedSteps
-- `PlayerRules.kt` ~40L — exports: TextTrackHold, SubtitlePick, NextCountdown
+- `PlayerRules.kt` ~50L — exports: TextTrackHold, SubtitlePick, NextCountdown, PlayerRules
 - `PlayerViews.kt` ~200L — exports: SkipPill, SpeedWheel
 - `PreviewPlan.kt` ~50L — exports: PreviewPlan
 - `RouteGroups.kt` ~30L — exports: RouteGroups
@@ -128,6 +129,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## android/app/src/main/kotlin/com/vantara/anime/registry/
 - `Manifest.kt` ~200L — exports: Manifest, SourceEntry, ExtensionRef, Domains, PageEmbeds, PageEpisodes, CatalogHint, CardSelectors +1
+- `SourceIdentity.kt` ~20L — exports: SourceIdentity
 - `UserAnime.kt` ~200L — exports: InstalledAnimeSource, UserAnimeExtension, UserAnimeState, UserAnimeStore
 
 ## android/app/src/main/kotlin/com/vantara/anime/stream/
@@ -141,6 +143,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## android/app/src/main/kotlin/com/vantara/downloads/
 - `DownloadJob.kt` ~150L — exports: DownloadJob, Sidecar, DownloadFailure, SavedSubtitle, JobStore, Signatures
 - `DownloadNotice.kt` ~70L — exports: NoticeItem, NoticeContent, DownloadNotice
+- `DownloadRules.kt` ~20L — exports: DownloadRules
 - `DownloadRunner.kt` ~250L — exports: DownloadRunner
 - `DownloadService.kt` ~450L — exports: DownloadService
 - `DownloadsPlugin.kt` ~350L — exports: DownloadsPlugin — tests: downloads.test.js
@@ -162,7 +165,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `CoverReferers.kt` ~60L — exports: CoverReferers
 - `CoverShrink.kt` ~60L — exports: CoverShrink
 - `DiagnosticVisibility.kt` ~20L — exports: DiagnosticVisibility
-- `ExtensionEnginePlugin.kt` ~1.8kL — exports: ExtensionEnginePlugin, EngineModule
+- `ExtensionEnginePlugin.kt` ~1.9kL — exports: ExtensionEnginePlugin, EngineModule
 - `ExtensionFailure.kt` ~150L — exports: PageImageException, ExtensionFailure
 - `ExtensionStateFile.kt` ~80L — exports: ExtensionStateFile
 - `FillerSources.kt` ~100L — exports: FillerSpec
@@ -222,6 +225,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## android/app/src/main/kotlin/com/vantara/plugins/update/
 - `ApkCheck.kt` ~40L — exports: ApkCheck
+- `BundleFiles.kt` ~20L — exports: BundleFiles
 - `WebBundleState.kt` ~200L — exports: WebBundleState
 
 ## android/app/src/main/kotlin/com/vantara/usage/
@@ -238,7 +242,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `VerificationAcceptance.kt` ~90L — exports: VerificationAcceptance
 - `VerificationActivity.kt` ~400L — exports: VerificationActivity
 - `VerificationCoordinator.kt` ~60L — exports: VerificationCoordinator
-- `VerificationPlugin.kt` ~200L — exports: VerificationPlugin
+- `VerificationPlugin.kt` ~250L — exports: VerificationPlugin
 - `VerificationPolicy.kt` ~200L — exports: VerificationPolicy, VerificationPending, VerificationLedger
 - `VerificationTrace.kt` ~90L — exports: VerificationTrace, DebugCrashLog, DebugVerificationLog
 - `VerificationTunnel.kt` ~150L — exports: VerificationTunnel
@@ -382,8 +386,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `index.html` ~100L
 - `reader.js` ~400L — القارئ. — exports: createTapDetector, zoneOf, createPageLoader, observePages, createProgressSaver — tests: reader.test.js
 - `styles.css` ~1.1kL — لا تظليل أزرق عند اللمس في أي شاشة، القديمة منها أيضًا
-- `sw.js` ~850L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
-- `sw.js` ~850L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
 - `sw.js` ~850L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
 - `v35.css` ~1.0kL — طبقة الأصدقاء والمجلس والملف من نموذج v35. الأساس (الألوان، الترويسة،
 
@@ -670,8 +672,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `card-reconcile.js` ~20L — Keep card/image nodes for the same work across sync and source refreshes. — exports: reconcileCardNodes — tests: card-reconcile.test.js
 - `cards.css` ~300L — ═════════════ نظام تصميم البطاقات — VANTARA (قرار المالك، 9 نوفمبر) ═════════════
 - `cinema.css` ~2.2kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js, zero-lag-20261207.test.js
-- `cinema.css` ~2.2kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js, zero-lag-20261207.test.js
-- `cinema.css` ~2.2kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js, zero-lag-20261207.test.js
 - `cinema.js` ~1.5kL — exports: HERO_FULL_BLEED, routeSourceLabel, routeSelectable, routePending, routeDisplayName, playKey, runtimeAr, remainingAr +11 — tests: batch-c-stabilization.test.js, cinema-continue-menu.test.js, cinema-home-layout.test.js, cinema-looks.test.js +5
 - `collapse-hero.js` ~200L — بطل صفحة العمل وهو ينطوي مع التمرير (الأنمي والسينما). — exports: collapseProgress, heroFrame, lerp, rangeProgress, flingHoldRisk, bindCollapsingHero — tests: collapse-hero.test.js, depth.test.js, zero-lag-20261207.test.js
 - `core.css` ~4.7kL — ───── رموز نظام الحركة (VANTARA Motion System، docs/brand/motion/SYSTEM.ar.md) ───── — tests: cinema-home-layout.test.js, dock-compact-motion.test.js, drawer-settled.test.js, image-loading.test.js +2
@@ -707,8 +707,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `manga.css` ~2.2kL — VANTARA MANGA — الهوية: «حبر وورق». — tests: card-reconcile.test.js, manga-banner.test.js, manga-depth.test.js
 - `markup.js` ~400L — هيكل الواجهة — الصفحات والدرج والأوراق. — exports: SHELL_HTML — tests: addons-v7.test.js, dock.test.js, sheet-lifecycle.test.js
 - `media-encode.js` ~250L — تجهيز صورة الملف قبل الرفع: أي صيغة يفتحها الجهاز، مقصوصة ومضغوطة. — exports: MAX_UPLOAD, TARGETS, MediaError, sniffAnimated, drawCrop, encodeStatic, encodeAnimated, isSvgFile +1 — tests: media-encode.test.js, phase2-engines.test.js
-- `motion-system.js` ~250L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, reveal +8 — tests: home-banners.test.js, motion-guard.test.js, motion-system.test.js, motion.test.js
-- `motion-system.js` ~250L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, reveal +8 — tests: home-banners.test.js, motion-guard.test.js, motion-system.test.js, motion.test.js
 - `motion-system.js` ~250L — VANTARA Motion System — المرجع الوحيد للحركة في التطبيق (docs/brand/motion/SYSTEM.ar.md). — exports: DUR, EASE, SHIFT, reduced, tier, run, cancel, reveal +8 — tests: home-banners.test.js, motion-guard.test.js, motion-system.test.js, motion.test.js
 - `motion.js` ~40L — واجهة الحركة القديمة للشاشات، فوق نظام الحركة المركزي (motion-system.js) — بلا GSAP. — exports: reduced, pop, revealIn, stripIn, progressFill, swapViews — tests: motion.test.js
 - `page-motion.js` ~350L — عقد الحركة الواحد في VANTARA (قرار المالك، 12 نوفمبر): تلاشٍ مع اندفاع للداخل عند الدخول وللخارج — exports: MOTION, motionReduced, motionActive, afterMotion, finishPageMotion, pageMotionState, WORK_READY_MS, readyGate +13 — tests: glass.test.js, motion-guard.test.js, page-motion.test.js, zero-lag-20261207.test.js
