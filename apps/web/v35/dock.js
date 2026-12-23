@@ -206,15 +206,20 @@ const SAMPLES = 7;
  * محرّك حركة واحد بلغة الإطارات: `frameAt(e)` يعيد لكل عنصر خصائصه (transform وopacity فقط)
  * عند تقدّم e. حيث تتوفر Web Animations تُبنى الحركة إطارات مفتاحية تُسلَّم للمركّب (GPU):
  * تجري بمعدّل الشاشة (120Hz) ولا تتأثر بانشغال الخيط الرئيسي برسم قسم أو صفحة.
- * وحيث لا تتوفر (اختبارات) تُرسم بالمؤقت. التقدّم الحالي يُحسب بالزمن والمنحنى نفسيهما،
- * فالمقاطعة تبدأ من الموضع الفعلي بلا قراءة من الشاشة.
+ * وحيث لا تتوفر (اختبارات) تُرسم بالمؤقت. التقدّم الحالي يُحسب من زمن الحركة نفسها والمنحنى نفسه،
+ * فالمقاطعة تبدأ من الموضع الفعلي بلا قراءة من الشاشة. لا من الساعة: جوال مشغول يبدأ الحركة متأخرة عن إنشائها،
+ * فالساعة تسبق الظاهر.
  */
 function drive({ frameAt, e0 = 0, e1 = 1, duration, ease = easeOut, easing = cssEase.out, done, samples = SAMPLES }) {
   const els = [...frameAt(e0).keys()];
   const waapi = els.length > 0 && els.every((el) => typeof el.animate === 'function');
   const t0 = clockNow();
   let live = true, anims = [], fallback = null, guard = null;
-  const at = () => e0 + (e1 - e0) * ease(clamp(duration > 0 ? (clockNow() - t0) / duration : 1));
+  const elapsed = () => {
+    if (!anims[0] || !('currentTime' in anims[0])) return clockNow() - t0;
+    return typeof anims[0].currentTime === 'number' ? anims[0].currentTime : 0; // null: لم تبدأ بعد
+  };
+  const at = () => e0 + (e1 - e0) * ease(clamp(duration > 0 ? elapsed() / duration : 1));
   const apply = (frame) => {
     for (const [el, style] of frame) for (const [k, v] of Object.entries(style)) el.style[k] = v;
   };
@@ -245,7 +250,16 @@ function drive({ frameAt, e0 = 0, e1 = 1, duration, ease = easeOut, easing = css
       anims.push(el.animate(keys, { duration, easing, fill: 'both' }));
     }
     if (anims.length) anims[0].onfinish = finish;
-    guard = setTimeout(finish, duration + 150); // إن توقف المؤقت في WebView لا تبقى حركة معلّقة
+    // إن توقف مؤقت الحركة في WebView لا تبقى معلّقة. وإن كانت تجري لكنها بدأت متأخرة تُترك تكمل: إنهاؤها من الساعة
+    // كان يقطعها في منتصفها، فيقفز الشريط ويبتعد التحديد عن زره (حتى 6px على جوال مشغول)
+    let seen = -1;
+    const watch = () => {
+      const now = elapsed();
+      if (now >= duration || now <= seen) return finish();
+      seen = now;
+      guard = setTimeout(watch, duration - now + 150);
+    };
+    guard = setTimeout(watch, duration + 150);
     if (!anims.length) finish();
   } else {
     fallback = tween({ duration, ease, update: (k) => live && apply(frameAt(e0 + (e1 - e0) * k)), done: finish });
@@ -902,7 +916,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     if (!t || t === 'none' || typeof globalThis.DOMMatrix !== 'function') return stateOf(bar).x;
     return new globalThis.DOMMatrix(t).m41 + IND / 2;
   };
-  const flipCaps = (mutate, { duration = FLIP_MS, easing = FLIP_EASE, withInd = true } = {}) => {
+  const flipCaps = (mutate, { duration = FLIP_MS, easing = FLIP_EASE, withInd = true, onNav = false } = {}) => {
     const syncInd = withInd && brandDock && barInd && activePage && stateOf(bar).shown;
     if (!brandDock || still() || typeof globalThis.Element?.prototype?.animate !== 'function') {
       mutate();
@@ -911,7 +925,9 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     }
     // من الموضع الظاهر الآن (يشمل حركة جارية إن قوطعت)
     const before = navs.map((n) => n.getBoundingClientRect());
-    const indFrom = syncInd ? visualIndX() : null;
+    // onNav: التحديد راكب على زره (نهاية المبدّل)، فيبدأ من موضع الزر الظاهر ولو بقيت للزر حركة لم تنتهِ
+    const riding = onNav ? navs.find((n) => n.dataset.page === activePage) : null;
+    const indFrom = syncInd ? (riding ? barCenter(riding) : visualIndX()) : null;
     for (const a of navFlips.values()) a.cancel();
     navFlips.clear();
     indFlip?.cancel();
@@ -987,7 +1003,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
           bar.classList.remove('open');
           scrim.hidden = true;
           scrim.style.opacity = '';
-        });
+        }, { onNav: true });
         for (const el of [...opts, sw, ...caps.map((c) => c.querySelector('.cap-body'))]) {
           el.style.transform = '';
           el.style.opacity = '';

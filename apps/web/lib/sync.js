@@ -1963,12 +1963,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return data;
   }
 
-  async function pendingMembershipRequests() {
+  /** strict: الفشل يُرمى بدل قائمة فارغة، فشاشة المالك لا تقول «لا توجد طلبات» وهي لم تصل للخادم. */
+  async function pendingMembershipRequests({ strict = false } = {}) {
     if (localMode || !token) return [];
     try {
       const out = await request('/v1/membership/pending');
       return Array.isArray(out?.requests) ? out.requests : [];
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       return [];
     }
   }
@@ -2053,12 +2055,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return accountCall('/v1/server/meta', patch);
   }
 
-  async function listServerInvites() {
+  async function listServerInvites({ strict = false } = {}) {
     if (localMode || !token) return [];
     try {
       const out = await request('/v1/server/invites');
       return Array.isArray(out?.invites) ? out.invites : [];
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       return [];
     }
   }

@@ -119,6 +119,7 @@ import { createNotifications } from './shell/notifications.js';
 import { createDrawerNav } from './shell/drawer-nav.js';
 import { createAccountSecurity } from './shell/account-security.js';
 import { createSocial } from './shell/social.js';
+import { createServerManage, manageError, settle } from './shell/server-manage.js';
 import { createOwnerPanel } from './shell/owner-panel.js';
 import { createSectionSwitcher } from './shell/section-switcher.js';
 import { createExperience } from './shell/experience.js';
@@ -528,7 +529,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
     jobSheetRefresh?.();
     if (state.current) renderTranslateToggle(state.current);
-    if (onSettings()) renderSettings();
+    refreshSettings();
   });
   // بعد الدخول: ما كان شغّالًا يكمل من حيث وقف (الحساب يحتاج لحظة ليجهز)
   (function resumeJobsWhenSignedIn(tries = 0) {
@@ -2969,7 +2970,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // مطويًّا، وما قد يفصل التطبيق عن الخادم في «منطقة الخطر» بتأكيد صريح.
   // الشاشة القديمة تبقى لحالة واحدة: لا حساب بعد (أول إقلاع)، ولا واجهة أصلًا.
   diagnosticsUi.subscribe(() => {
-    if (onSettings()) renderSettings();
+    refreshSettings();
     if (!diagnosticsUi.visible() && root.querySelector('[data-diagnostic-sheet]')) closeSheet();
   });
   let apkVersion = null;
@@ -3082,6 +3083,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
     q('settingsBody')?.querySelector('.settings-wide-main')?.scrollTo?.({ top: 0 });
     return true;
   }
+  /**
+   * تحديث من الخلفية (تقدم ترجمة، تشخيص، رقم نسخة): لا يعيد رسم «إدارة الخادم»، ففيها اسم يُكتب وصورة تُختار، وإعادة
+   * الرسم كانت تمسحهما وتغلق لوحة المفاتيح. ولا شيء من هذه الأخبار يخصها.
+   */
+  function refreshSettings() {
+    if (!onSettings()) return;
+    if ((wideSettings() ? state.settingsWide : currentPage() === 'settingsPane' && state.settingsPane) === 'serverManage') return;
+    renderSettings();
+  }
   function renderSettings() {
     if (!wideSettings()) return renderSettingsInto(currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null, null);
     const host = q('settingsBody');
@@ -3140,7 +3150,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         .apkVersion()
         .then((version) => {
           apkVersion = version;
-          if (version && version !== deps.version) renderSettings();
+          if (version && version !== deps.version) refreshSettings();
         })
         .catch(() => {});
     }
@@ -3162,6 +3172,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
       }
       if (run) d.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev' }));
       return d;
+    };
+    // «طلبات الانضمام» ومعه عدد المنتظرين متى ردّ الخادم: المالك يعرف بلا أن يفتحها
+    const requestsRow = (sub) => {
+      const line = row('users', 'طلبات الانضمام', sub, { value: ' ', tone: 'ok', run: () => serverManageSection().openMembershipRequestsSheet({ onChange: show }) });
+      const count = line.querySelector('.value');
+      function show(n) { count.textContent = n ? String(n) : ''; count.hidden = !n; }
+      show(0);
+      void serverManageSection().pendingCount().then(show);
+      return line;
     };
     const toggle = (icon, title, sub, checked, onChange) => {
       const d = el('label', 'setting');
@@ -3346,9 +3365,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
               })
             : null,
           isOwnerNow && sync.pendingMembershipRequests
-            ? row('users', 'طلبات الانضمام', 'مراجعة وقبول أو رفض الأعضاء الجدد', {
-                run: openMembershipRequestsSheet,
-              })
+            ? requestsRow('مراجعة وقبول أو رفض الأعضاء الجدد')
             : null,
         ]);
       }
@@ -3468,15 +3485,34 @@ export function mountV35(deps, { page = 'home' } = {}) {
         optOwner.setAttribute('aria-pressed', String(currentPolicy === 'owner_only'));
         optAuto.setAttribute('aria-pressed', String(currentPolicy === 'invite_auto'));
         optClosed.setAttribute('aria-pressed', String(currentPolicy === 'closed'));
+        policyNote.textContent = {
+          owner_only: 'كل طلب انضمام ينتظر موافقتك، ولو معه رابط دعوة.',
+          invite_auto: 'من معه رابط دعوة صالح يدخل مباشرة. غيره، ومن أوقفته أو أزلته، ينتظر موافقتك.',
+          closed: 'لا ينضم أحد جديد. الأعضاء الحاليون كما هم.',
+        }[currentPolicy];
       };
-      optOwner.onclick = () => { currentPolicy = 'owner_only'; syncSeg(); };
-      optAuto.onclick = () => { currentPolicy = 'invite_auto'; syncSeg(); };
-      optClosed.onclick = () => { currentPolicy = 'closed'; syncSeg(); };
-      syncSeg();
+      // يُحفظ بالضغطة نفسها: كان ينتظر «حفظ التعديلات»، فمن اختار «مقفول» وخرج ظنّ خادمه مقفولًا وهو مفتوح
+      const pickPolicy = async (next) => {
+        if (next === currentPolicy) return;
+        const before = currentPolicy;
+        currentPolicy = next;
+        syncSeg();
+        for (const b of seg.children) b.disabled = true;
+        const out = await settle(sync.updateServerMeta({ joinPolicy: next }));
+        for (const b of seg.children) b.disabled = false;
+        if (out.ok) saveServer({ id: activeServerId, url: srvUrl, joinPolicy: next });
+        else { currentPolicy = before; syncSeg(); }
+        toast(out.ok ? 'حُفظت سياسة الانضمام ✓' : out.status === 404 ? 'تغيير سياسة الانضمام يحتاج تحديث الخادم' : manageError(out, 'تعذّر حفظ سياسة الانضمام'));
+      };
+      optOwner.onclick = () => void pickPolicy('owner_only');
+      optAuto.onclick = () => void pickPolicy('invite_auto');
+      optClosed.onclick = () => void pickPolicy('closed');
       seg.append(optOwner, optAuto, optClosed);
-      policyWrap.append(seg);
+      const policyNote = el('p', 'settings-note vs-policy-note');
+      policyWrap.append(seg, policyNote);
+      syncSeg();
 
-      const saveBtn = el('button', 'btn btn-primary btn-block', 'حفظ التعديلات');
+      const saveBtn = el('button', 'btn btn-primary btn-block', 'حفظ الاسم والصورة');
       saveBtn.type = 'button';
       saveBtn.onclick = async () => {
         const cleanName = nameInput.value.trim();
@@ -3488,7 +3524,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
           let uploadedHash;
           if (chosenAvatarFile) {
             const prepared = await prepareRoomAvatar(chosenAvatarFile);
-            const up = await sync.uploadMedia(prepared);
+            const up = await sync.uploadMedia(prepared).catch((error) => ({ status: error?.status }));
             if (!up?.url) {
               const st = up?.status;
               if (st === 413) throw new Error('حجم الصورة أكبر من الحد المسموح');
@@ -3498,29 +3534,19 @@ export function mountV35(deps, { page = 'home' } = {}) {
             uploadedAvatar = up.url;
             uploadedHash = up.hash;
           }
-          const out = await sync.updateServerMeta({
+          const out = await settle(sync.updateServerMeta({
             name: cleanName,
-            joinPolicy: currentPolicy,
             ...(uploadedAvatar !== undefined ? { avatarKey: uploadedAvatar } : {}),
-          });
-          let finalAvatarKey = out.data?.avatarKey ?? uploadedAvatar ?? savedSrv?.avatarKey ?? null;
-          let legacyFallback = false;
+          }));
+          const finalAvatarKey = out.data?.avatarKey ?? uploadedAvatar ?? savedSrv?.avatarKey ?? null;
           if (!out.ok) {
-            if (out.status === 404) {
-              // خادم قديم قبل نشر /v1/server/meta: نحدّث هوية المجلس عبر المزامنة ثم ندفع فورًا بـsync.push
-              legacyFallback = true;
-              sync.enqueue('majlis.meta', {
-                name: cleanName,
-                ...(uploadedHash ? { avatarKey: uploadedHash } : {}),
-              });
-              await sync.push({ force: true }).catch(() => {});
-            } else if (out.status === 403) {
-              throw new Error('متاح لمالك الخادم فقط');
-            } else if (out.status === 401) {
-              throw new Error('انتهت الجلسة — أعد تسجيل الدخول');
-            } else {
-              throw new Error(out.data?.error ? `رفض الخادم التحديث (${out.data.error})` : 'تعذّر الوصول للخادم — تحقّق من الاتصال');
-            }
+            if (out.status !== 404) throw new Error(manageError(out, 'تعذّر حفظ الاسم والصورة. حاول مجددًا'));
+            // خادم قديم قبل نشر /v1/server/meta: نحدّث هوية المجلس عبر المزامنة ثم ندفع فورًا بـsync.push
+            sync.enqueue('majlis.meta', {
+              name: cleanName,
+              ...(uploadedHash ? { avatarKey: uploadedHash } : {}),
+            });
+            await sync.push({ force: true }).catch(() => {});
           }
           const resolvedAv = resolveServerMediaUrl(finalAvatarKey, srvUrl);
           saveServer({
@@ -3528,19 +3554,19 @@ export function mountV35(deps, { page = 'home' } = {}) {
             url: srvUrl,
             name: cleanName,
             avatarKey: resolvedAv,
-            joinPolicy: legacyFallback ? (savedSrv?.joinPolicy || 'owner_only') : currentPolicy,
+            joinPolicy: currentPolicy,
             membershipStatus: 'ACTIVE',
           });
           chosenAvatarFile = null;
           if (previewObjUrl) { URL.revokeObjectURL(previewObjUrl); previewObjUrl = null; }
-          const policyChangedOnLegacy = legacyFallback && currentPolicy !== (savedSrv?.joinPolicy || 'owner_only');
-          toast(policyChangedOnLegacy ? 'حُفظ اسم وصورة الخادم ✓ (تغيير سياسة الانضمام يتطلب خادمًا محدّثًا)' : 'حُفظت تعديلات الخادم ✓');
+          toast('حُفظ اسم الخادم وصورته ✓');
           void sync.pull();
         } catch (err) {
-          toast(err?.message || 'تعذّر حفظ التعديلات. تحقّق من الاتصال.');
+          // رسائل المتصفح الإنجليزية («Failed to fetch») لا تُعرض
+          toast(/[\u0600-\u06FF]/.test(err?.message ?? '') ? err.message : 'تعذّر حفظ الاسم والصورة. حاول مجددًا');
         } finally {
           saveBtn.disabled = false;
-          saveBtn.textContent = 'حفظ التعديلات';
+          saveBtn.textContent = 'حفظ الاسم والصورة';
         }
       };
 
@@ -3549,15 +3575,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
 
       const membersCount = sync.rows('accounts', (a) => a.user_id !== me() && a.lifecycle === 'ACTIVE').length;
       group('الدعوات والانضمام', [
-        row('share', 'روابط الدعوة والمشاركة', 'إنشاء ونسخ وإلغاء روابط الدعوة', { run: openServerInvitesSheet }),
+        row('share', 'روابط الدعوة والمشاركة', 'إنشاء ونسخ وإلغاء روابط الدعوة', { run: () => serverManageSection().openServerInvitesSheet() }),
         sync.pendingMembershipRequests
-          ? row('users', 'طلبات الانضمام', 'قبول أو رفض الأعضاء المنتظرين', { run: openMembershipRequestsSheet })
+          ? requestsRow('قبول أو رفض الأعضاء المنتظرين')
           : null,
       ]);
 
       group('الأعضاء والملكية', [
-        row('users', 'أعضاء الخادم', 'استعراض الأعضاء وإنهاء العضوية', { value: String(membersCount), run: openServerMembersSheet }),
-        row('shield', 'لوحة المالك', 'الأجهزة الموثوقة ومفاتيح الاستعادة', { run: () => void openAdminPanel() }),
+        // قائمة واحدة للأعضاء وكل إجراءاتهم: كانتا شاشتين بنصّين متعارضين عن الحذف
+        row('users', 'أعضاء الخادم', 'الأجهزة والإيقاف واستعادة الرمز والأرشفة والحذف', { value: String(membersCount), run: () => void openAdminPanel() }),
       ]);
 
       // الخادم الشخصي يُحدَّث من هنا (الأصلي ينشره CI): screens/server-update.js
@@ -3978,7 +4004,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
           if (!result?.ok || !applyCollectorPolicy(result.data)) { toast('تعذّر تأكيد وضع الخادم؛ لم يُعرض كتغيير ناجح'); return; }
           toast('تم تأكيد وضع الخادم: ' + labels[collectorMode]);
         } catch { toast('تعذّر الاتصال بالخادم'); }
-        finally { collectorBusy = false; if (onSettings()) renderSettings(); }
+        finally { collectorBusy = false; refreshSettings(); }
       };
       const confirmMode = mode => openSheet(body => {
         body.append(el('h3', null, '94% انخفاض — ' + labels[mode]), el('p', null, 'هذا يغيّر مجمّعات الخادم المشترك لجميع الحسابات. السجل التاريخي والخيطان والمزامنة يبقون. في الوضع الحصري قد تنقص تغطية الأنمي والسينما.'));
@@ -4487,250 +4513,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   // ‹4› shell/owner-panel.js: declarations that were here moved with the section above
 
-  function openServerInvitesSheet() {
-    if (!canManageDangerZone(sync)) return;
-    const activeServerId = sync.serverId || 'ngm-main';
-    const savedSrv = getSavedServer(activeServerId);
-    const srvUrl = (savedSrv?.url || sync.baseUrl || '').replace(/\/+$/, '');
-
-    openSheet((body) => {
-      const wrap = el('div', 'vs-sheet');
-      const head = el('div', 'vs-head');
-      head.append(
-        el('h3', null, 'روابط الدعوة والمشاركة'),
-        el('p', null, 'شارك عنوان الخادم أو أنشئ رابط دعوة مؤقتًا للأعضاء الجدد.'),
-      );
-
-      const actions = el('div', 'sheet-actions');
-      const copyBaseBtn = el('button', 'btn btn-secondary', 'نسخ رابط الخادم');
-      copyBaseBtn.type = 'button';
-      copyBaseBtn.onclick = async () => {
-        try { await navigator.clipboard.writeText(srvUrl); toast('نُسخ رابط الخادم ✓'); }
-        catch { toast(srvUrl); }
-      };
-      const newInviteBtn = el('button', 'btn btn-primary', 'إنشاء رابط دعوة');
-      newInviteBtn.type = 'button';
-      actions.append(copyBaseBtn, newInviteBtn);
-
-      const outBox = el('div');
-      const list = el('div', 'vs-list');
-      list.append(el('p', 'vs-empty', 'نجلب الروابط النشطة…'));
-
-      const loadInvites = async () => {
-        const items = await sync.listServerInvites().catch(() => []);
-        list.replaceChildren();
-        if (!items.length) {
-          list.append(el('p', 'vs-empty', 'لا توجد روابط دعوة نشطة حاليًا.'));
-          return;
-        }
-        for (const inv of items) {
-          const item = el('div', 'vs-row');
-          const copy = el('div', 'vs-row-copy');
-          const hrs = Math.max(1, Math.round((inv.expires_at - Date.now()) / 3_600_000));
-          copy.append(
-            el('strong', null, `دعوة (${inv.uses}/${inv.max_uses} استخدام)`),
-            el('small', null, `تنتهي خلال ${hrs} ساعة`),
-          );
-          const revBtn = el('button', 'vs-pill-btn vs-pill-btn--danger', 'إلغاء');
-          revBtn.type = 'button';
-          revBtn.onclick = () => doubleConfirm({
-            title: 'إلغاء رابط الدعوة؟',
-            text: 'سيتوقف هذا الرابط فورًا ولن يتمكن أحد من الانضمام عبره.',
-            step1Label: 'متابعة',
-            finalTitle: 'تأكيد إلغاء الدعوة',
-            finalText: 'لا يؤثر الإلغاء على الأعضاء الذين انضموا مسبقًا.',
-            finalLabel: 'ألغِ الرابط',
-            run: async () => {
-              await sync.revokeServerInvite(inv.invite_id);
-              toast('أُلغيت الدعوة');
-            },
-            onDone: () => openServerInvitesSheet(),
-          });
-          item.append(copy, revBtn);
-          list.append(item);
-        }
-      };
-
-      newInviteBtn.onclick = async () => {
-        newInviteBtn.disabled = true;
-        newInviteBtn.textContent = 'جارٍ الإنشاء…';
-        try {
-          const out = await sync.createServerInvite({ maxUses: 5, expiresInHours: 168 });
-          if (!out.ok || !out.data?.token) {
-            if (out.status === 404) toast('روابط الدعوة المؤقتة تتطلب خادمًا محدّثًا — يمكنك نسخ رابط الخادم مباشرة');
-            else if (out.status === 403) toast('إنشاء الدعوات متاح لمالك الخادم فقط');
-            else toast('تعذّر إنشاء الدعوة — تحقّق من الاتصال');
-            return;
-          }
-          const fullLink = `${srvUrl}/?invite=${out.data.token}`;
-          const card = el('div', 'vs-code-card');
-          card.append(el('code', null, fullLink));
-          outBox.replaceChildren(card);
-          try { await navigator.clipboard.writeText(fullLink); toast('أُنشئ رابط الدعوة ونُسخ ✓'); }
-          catch { toast('أُنشئ رابط الدعوة ✓'); }
-          await loadInvites();
-        } finally {
-          newInviteBtn.disabled = false;
-          newInviteBtn.textContent = 'إنشاء رابط دعوة';
-        }
-      };
-
-      wrap.append(head, actions, outBox, list);
-      body.append(wrap);
-      void loadInvites();
-    });
+  // روابط الدعوة وطلبات الانضمام: shell/server-manage.js. الأعضاء: openAdminPanel (shell/owner-panel.js)
+  var serverManageSection$;
+  function serverManageSection() {
+    return (serverManageSection$ ??= createServerManage({
+      avatarNode, doubleConfirm, el, openSheet, sync, toast,
+      canManage: () => canManageDangerZone(sync),
+      serverUrl: () => (getSavedServer(sync.serverId || 'ngm-main')?.url || sync.baseUrl || '').replace(/\/+$/, ''),
+    }));
   }
-
-  function openServerMembersSheet() {
-    if (!canManageDangerZone(sync)) return;
-    openSheet((body) => {
-      const wrap = el('div', 'vs-sheet');
-      const head = el('div', 'vs-head');
-      head.append(
-        el('h3', null, 'أعضاء الخادم'),
-        el('p', null, 'الأرشفة تُخرج حسابًا خاملًا 30 يومًا من حد العشرة وتبقي بياناته. الحذف وإنهاء العضوية يُنفَّذان بعد ساعة تقدر تتراجع فيها.'),
-      );
-      const list = el('div', 'vs-list');
-      list.append(el('p', 'vs-empty', 'نحمّل الأعضاء…'));
-      wrap.append(head, list);
-      body.append(wrap);
-
-      const pill = (label, cls, run) => {
-        const b = el('button', `vs-pill-btn${cls ? ` ${cls}` : ''}`, label);
-        b.type = 'button';
-        b.onclick = run;
-        return b;
-      };
-      const minutesLeft = (at) => Math.max(1, Math.ceil((at - Date.now()) / 60_000));
-
-      const load = async () => {
-        const out = await sync.adminCall('accounts').catch(() => ({ ok: false }));
-        list.replaceChildren();
-        if (!out.ok) {
-          list.append(el('p', 'vs-empty', out.status === 403 ? 'متاح لمالك الخادم فقط.' : 'تعذّر تحميل الأعضاء. حاول مرة ثانية.'));
-          return;
-        }
-        const members = (out.data?.accounts ?? []).filter((m) => !m.owner && m.userId !== me());
-        if (!members.length) {
-          list.append(el('p', 'vs-empty', 'لا يوجد أعضاء آخرون في هذا الخادم بعد.'));
-          return;
-        }
-        for (const m of members) {
-          const mName = m.displayName || m.username;
-          const item = el('div', 'vs-row');
-          const copy = el('div', 'vs-row-copy');
-          const state = m.lifecycle === 'PENDING_DELETE'
-            ? `يُحذف بعد ${minutesLeft(m.purgeAfter ?? Date.now())} دقيقة`
-            : m.lifecycle === 'ARCHIVED' ? 'مؤرشف · خارج حد العشرة' : `@${m.username}`;
-          copy.append(el('strong', null, mName), el('small', null, state));
-          const btns = el('div', 'vs-row-actions');
-          if (m.lifecycle === 'PENDING_DELETE') {
-            btns.append(pill('تراجع', 'vs-pill-btn--primary', async () => {
-              const res = await sync.adminCall('undelete', { userId: m.userId }).catch(() => ({ ok: false }));
-              toast(res.ok ? `رجع ${mName} ✓` : res.data?.error === 'grace_over' ? 'انتهت مهلة التراجع' : 'تعذّر التراجع');
-              await load();
-            }));
-          } else {
-            if (m.lifecycle === 'ACTIVE') {
-              btns.append(pill('أرشفة', '', async () => {
-                const res = await sync.archiveAccount(m.userId).catch(() => ({ ok: false }));
-                const at = res.data?.archivableAt;
-                toast(res.ok ? `أُرشف ${mName} ✓`
-                  : res.data?.error === 'recently_active' && at ? `استُعمل مؤخرًا. تقدر تؤرشفه بعد ${new Date(at).toLocaleDateString('ar-SA')}`
-                    : 'تعذّرت الأرشفة');
-                await load();
-              }));
-            }
-            btns.append(pill('حذف', 'vs-pill-btn--danger', () => doubleConfirm({
-              title: `حذف حساب ${mName}؟`,
-              text: 'يُحذف الحساب وبياناته من الخادم بعد ساعة، وتقدر تتراجع خلالها من هذه الشاشة.',
-              step1Label: 'متابعة الحذف',
-              finalTitle: 'تأكيد الحذف',
-              finalText: `يُحذف @${m.username} بعد ساعة إن لم تتراجع.`,
-              finalLabel: 'حذف بعد ساعة',
-              run: async () => {
-                const res = await sync.adminCall('delete', { userId: m.userId }).catch(() => ({ ok: false }));
-                toast(res.ok ? `يُحذف ${mName} بعد ساعة` : 'تعذّر الحذف');
-                await load();
-              },
-            })));
-            btns.append(pill('إنهاء العضوية', 'vs-pill-btn--danger', () => doubleConfirm({
-              title: `إنهاء عضوية ${mName}؟`,
-              text: 'تُفصل أجهزته من الخادم فورًا، ويُحذف حسابه بعد ساعة تقدر تتراجع فيها.',
-              step1Label: 'متابعة الإنهاء',
-              finalTitle: 'تأكيد نهائي — إنهاء العضوية',
-              finalText: `سيُفصل @${m.username} من الخادم فورًا وتُنهى جلساته النشطة.`,
-              finalLabel: 'إنهاء العضوية',
-              run: async () => {
-                const res = await sync.endMemberMembership(m.userId);
-                toast(res.ok ? `تم إنهاء عضوية ${mName}` : (res.status === 403 ? 'متاح لمالك الخادم فقط' : 'تعذّر إنهاء العضوية'));
-                if (res.ok) void sync.pull();
-                await load();
-              },
-            })));
-          }
-          item.append(avatarNode({ avatarKey: m.avatarKey, displayName: mName }, 40), copy, btns);
-          list.append(item);
-        }
-      };
-      void load();
-    });
-  }
-
-  function openMembershipRequestsSheet() {
-    openSheet((body) => {
-      const wrap = el('div', 'vs-sheet');
-      const head = el('div', 'vs-head');
-      head.append(
-        el('h3', null, 'طلبات الانضمام'),
-        el('p', null, 'راجع طلبات الأعضاء الجدد واقبلها أو ارفضها.'),
-      );
-      const host = el('div');
-      host.append(el('p', 'vs-empty', 'نفحص الطلبات المعلّقة…'));
-      wrap.append(head, host);
-      body.append(wrap);
-
-      const load = async () => {
-        const reqs = await sync.pendingMembershipRequests().catch(() => []);
-        host.replaceChildren();
-        if (!reqs.length) {
-          host.append(el('p', 'vs-empty', 'لا توجد طلبات معلّقة حاليًا.'));
-          return;
-        }
-        const list = el('div', 'vs-list');
-        // القبول يُدخل الجهاز للخادم؛ صاحبه بعده ينشئ حسابه أو يدخل حسابه (بأقوى رمز عليه، وبلا رمز مباشرة).
-        for (const r of reqs) {
-          const item = el('div', 'vs-row');
-          const copy = el('div', 'vs-row-copy');
-          copy.append(el('strong', null, r.display_name), el('small', null, r.bio || 'بانتظار موافقة المالك'));
-          if (r.message) copy.append(el('small', null, `«${r.message}»`));
-          const btns = el('div', 'vs-row-actions');
-          const okBtn = el('button', 'vs-pill-btn vs-pill-btn--primary', 'قبول');
-          okBtn.type = 'button';
-          okBtn.onclick = async () => {
-            okBtn.disabled = true;
-            const out = await sync.decideMembershipRequest(r.request_id, 'approve');
-            toast(out.ok ? `قُبل ${r.display_name} في الخادم ✓` : 'تعذّر القبول. حاول مرة ثانية');
-            await load();
-          };
-          const noBtn = el('button', 'vs-pill-btn', 'رفض');
-          noBtn.type = 'button';
-          noBtn.onclick = async () => {
-            noBtn.disabled = true;
-            await sync.decideMembershipRequest(r.request_id, 'reject');
-            toast('رُفض الطلب');
-            await load();
-          };
-          btns.append(okBtn, noBtn);
-          item.append(avatarNode({ displayName: r.display_name }, 38), copy, btns);
-          list.append(item);
-        }
-        host.append(list);
-      };
-      void load();
-    });
-  }
-
   function openBridgeSheet() {
     const current = bridgeConfig();
     openSheet((body) => {
@@ -5282,7 +5073,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         if (res.status === 200 && typeof res.body?.allowed === 'boolean') setTranslationLocked(!res.body.allowed);
         else if (res.status === 403 && res.body?.error === 'translation_locked') setTranslationLocked(true);
         else return;
-        if (onSettings()) renderSettings();
+        refreshSettings();
       })
       .catch(() => {});
   setTimeout(checkTranslationAccess, 1500);

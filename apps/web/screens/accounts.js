@@ -852,8 +852,12 @@ export function screenServersGate({
     items: servers,
     startAt,
     emptyTitle: 'لا توجد خوادم محفوظة',
-    emptySubtitle: 'اضغط على + للانضمام إلى خادم أو إنشاء خادمك الشخصي',
+    emptySubtitle: 'انضم إلى خادم صديقك، أو أنشئ خادمك المجاني',
     onEmptyPlus: triggerAdd,
+    emptyActions: [
+      { label: 'الانضمام لخادم', run: () => onJoinServer?.() },
+      { label: 'إنشاء خادم', run: () => onCreateServer?.() },
+    ],
     onAdd: canAddMore ? triggerAdd : null,
     addLabel: 'إضافة خادم',
     onBack,

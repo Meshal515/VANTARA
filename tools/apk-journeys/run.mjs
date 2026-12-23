@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { boot } from '../ui-qa/rig.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readMangaBanner } from './design-stage.mjs';
+import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 
 const PKG = 'com.vantara.app.debug';
@@ -98,6 +99,43 @@ await journey('الرجوع من الشاشة الأولى: ضغطة واحدة 
   const after = await front();
   if (!after.includes(PKG)) throw new Error('خرج التطبيق من أول ضغطة رجوع: ' + after.slice(0, 160));
   return { stayed: true };
+});
+
+await journey('الترحيب وخوادم فارغة (23 ديسمبر): البطاقات مرسومة وفي متناول الإبهام، والانضمام والإنشاء زران ظاهران بالاسم', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const cards = await page.evaluate(readButtons, '.vwel .vwel__card');
+  const bad = (b) => !b.seen || !b.painted || b.height < 44;
+  if (cards.length < 2 || cards.some(bad) || cards[0].top < cards[0].screen * 0.45) throw new Error('بطاقات الترحيب: ' + JSON.stringify(cards));
+  await page.evaluate(mountEmptyServers);
+  const choices = await page.evaluate(readButtons, '#serverStage .gate__choices button');
+  await page.screenshot({ path: join(OUT, 'servers-empty.png') }).catch(() => {});
+  await page.evaluate(closeServerStage);
+  if (choices.map((b) => b.text).join() !== 'الانضمام لخادم,إنشاء خادم' || choices.some(bad)) throw new Error('خوادم فارغة: ' + JSON.stringify(choices));
+  return { cards, choices };
+});
+
+await journey('إدارة أعضاء الخادم (23 ديسمبر): عشرة أعضاء في ورقة تُمرَّر، والعضو يُفتح داخلها، والإيقاف بلمسة حقيقية يبدّل زره', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.evaluate(mountMembers);
+  const dpr = await page.evaluate(() => devicePixelRatio);
+  const tap = async (b) => {
+    const x = await page.evaluate(() => innerWidth / 2);
+    await device.shell(`input tap ${Math.round(x * dpr)} ${Math.round(((b.top + b.bottom) / 2) * dpr)}`);
+    await new Promise((r) => setTimeout(r, 900));
+  };
+  const rows = await page.evaluate(readButtons, '#serverStage button.vs-row');
+  await page.screenshot({ path: join(OUT, 'server-members.png') }).catch(() => {});
+  if (rows.length !== 9 || !rows[0].seen || rows.some((r) => r.height < 44)) throw new Error('قائمة الأعضاء: ' + JSON.stringify(rows));
+  await tap(rows[0]);
+  const actions = await page.evaluate(readButtons, '#serverStage button.vs-row');
+  await page.screenshot({ path: join(OUT, 'server-member.png') }).catch(() => {});
+  const stop = actions.find((b) => b.text.startsWith('إيقاف الحساب'));
+  if (actions.length !== 6 || !stop?.seen) throw new Error('إجراءات العضو: ' + JSON.stringify(actions));
+  await tap(stop);
+  const after = await page.evaluate(readButtons, '#serverStage button.vs-row');
+  await page.evaluate(closeServerStage);
+  if (!after.some((b) => b.text.startsWith('إرجاع الحساب') && b.seen)) throw new Error('بعد الإيقاف: ' + JSON.stringify(after));
+  return { members: rows.length, actions: actions.map((b) => b.text) };
 });
 
 await journey('القارئ في WebView الحقيقي (13 ديسمبر): تمرير القارئ نفسه لا يخفي الأدوات ولا يبلع اللمسة، والرجوع يخرج ولو فشل حفظ الموضع', async () => {

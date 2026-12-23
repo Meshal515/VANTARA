@@ -78,7 +78,7 @@ function ensureStyles() {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 44px;
+      gap: 28px;
       padding: calc(env(safe-area-inset-top, 0px) + 28px) 22px calc(env(safe-area-inset-bottom, 0px) + 26px);
       background:
         radial-gradient(125% 58% at 50% -10%, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.028) 38%, rgba(7, 7, 10, 0) 72%),
@@ -87,7 +87,9 @@ function ensureStyles() {
       font-family: 'Vantara Sans', system-ui, sans-serif;
       overflow-y: auto;
     }
+    /* الشعار يتوسط ما فوق الأزرار، والأزرار في متناول الإبهام */
     .vwel__hero {
+      flex: 1 0 auto;
       width: 100%;
       max-width: 400px;
       display: flex;
@@ -216,7 +218,8 @@ function ensureStyles() {
       flex-direction: column;
       gap: 12px;
     }
-    .vwel__card {
+    /* صنفان لا واحد: قاعدة الأزرار العامة (styles.css) أقوى من صنف واحد وكانت تمسح خلفية البطاقة وإطارها */
+    .vwel .vwel__card {
       width: 100%;
       display: flex;
       align-items: center;
@@ -240,7 +243,7 @@ function ensureStyles() {
         background 160ms ease,
         border-color 160ms ease;
     }
-    .vwel__card--primary {
+    .vwel .vwel__card--primary {
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.058) 100%);
       border-color: rgba(255, 255, 255, 0.22);
       box-shadow:
@@ -257,11 +260,13 @@ function ensureStyles() {
       transform: none;
       transition-delay: 130ms;
     }
-    .vwel__card:hover {
-      background: rgba(255, 255, 255, 0.11);
-      border-color: rgba(255, 255, 255, 0.28);
+    @media (hover: hover) and (pointer: fine) {
+      .vwel .vwel__card:hover { background: rgba(255, 255, 255, 0.11); border-color: rgba(255, 255, 255, 0.28); }
+      .vwel__card:hover .vwel__chev { color: #f5f5f7; transform: translateX(-2px); }
+      .vwel .vwel__restore:hover { color: #f5f5f7; background: rgba(255, 255, 255, 0.06); }
     }
-    .vwel__card:active { transform: scale(0.986); }
+    .vwel .vwel__card:active { transform: scale(0.986); transition-delay: 0ms; }
+    .vwel button:focus-visible { outline: 2px solid #f5f5f7; outline-offset: 3px; }
 
     .vwel__icon {
       flex: none;
@@ -314,36 +319,29 @@ function ensureStyles() {
       place-items: center;
       transition: transform 160ms ease, color 160ms ease;
     }
-    .vwel__card:hover .vwel__chev {
-      color: #f5f5f7;
-      transform: translateX(-2px);
-    }
 
-    .vwel__restore {
+    .vwel .vwel__restore {
       margin-top: 6px;
       border: 0;
       background: none;
-      padding: 9px 16px;
+      min-height: 44px;
+      padding: 0 16px;
       border-radius: 999px;
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      color: rgba(245, 245, 247, 0.54);
+      color: rgba(245, 245, 247, 0.66);
       font: inherit;
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       opacity: 0;
       transition: opacity 420ms ease 220ms, color 160ms ease, background 160ms ease;
     }
     .vwel--ready .vwel__restore { opacity: 1; }
-    .vwel__restore:hover {
-      color: #f5f5f7;
-      background: rgba(255, 255, 255, 0.06);
-    }
 
     @media (max-width: 350px) {
-      .vwel__card { padding: 14px 13px; gap: 10px; }
+      .vwel .vwel__card { padding: 14px 13px; gap: 10px; }
       .vwel__card-head { gap: 6px; }
       .vwel__card-head strong { font-size: 14.5px; white-space: nowrap; }
       .vwel__badge { font-size: 10px; padding: 2px 7px; }
@@ -366,7 +364,7 @@ function ensureStyles() {
       .vwel__mark { transform: translateY(0) scale(0.76) !important; }
       .vwel__mark-flat { opacity: 0 !important; }
       .vwel__mark-folded { opacity: 1 !important; }
-      .vwel__eyebrow, .vwel__wordmark-wrap, .vwel__wm-l, .vwel__card, .vwel__restore {
+      .vwel__eyebrow, .vwel__wordmark-wrap, .vwel__wm-l, .vwel .vwel__card, .vwel .vwel__restore {
         opacity: 1 !important;
         transform: none !important;
       }

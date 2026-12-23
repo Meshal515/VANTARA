@@ -79,6 +79,25 @@ it('الموحدة: سحبة قصيرة بطيئة ترجع مكانها، وا�
   view.destroy();
 });
 
+// كشفتها رحلة المحاكي (23 ديسمبر): السحبة البطيئة قلبها المؤقّت تحت الإصبع، فقفزت عملين
+it('الموحدة: التقليب التلقائي يقف والإصبع على البنر، والمهلة تبدأ من جديد بعد الرفع', async () => {
+  const { view, reel, cards } = unified();
+  const on = () => cards().findIndex((c) => c.classList.contains('on'));
+  await vi.advanceTimersByTimeAsync(6900);
+  await point(reel, 'pointerdown', 200, 0);
+  await point(reel, 'pointermove', 250, 400);
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(on()).toBe(0);
+  await point(reel, 'pointermove', 300, 400);
+  await point(reel, 'pointerup', 300, 400);
+  expect(on()).toBe(1);
+  await vi.advanceTimersByTimeAsync(6500);
+  expect(on()).toBe(1);
+  await vi.advanceTimersByTimeAsync(600);
+  expect(on()).toBe(2);
+  view.destroy();
+});
+
 // كشفتها رحلة المحاكي (23 ديسمبر): سحبة بلا أي حدث حركة عُدّت ضغطة ففتحت العمل
 it('جهاز متعثّر يسلّم النزول والرفع فقط: المسافة تكفي ليقلب', async () => {
   const { view, cards } = unified();

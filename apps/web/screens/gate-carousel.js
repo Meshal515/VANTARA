@@ -68,6 +68,7 @@ export function mountGateCarousel({
   emptyTitle = '',
   emptySubtitle = '',
   onEmptyPlus = null,
+  emptyActions = [],
   onAdd = null,
   addLabel = 'إضافة',
   onBack = null,
@@ -200,6 +201,16 @@ export function mountGateCarousel({
     statusEl.textContent = emptySubtitle;
     enter.hidden = true;
     hint.hidden = true;
+    if (emptyActions.length) {
+      const row = el('div', 'gate__choices');
+      for (const [i, act] of emptyActions.entries()) {
+        const b = el('button', `gate__enter${i ? ' gate__enter--quiet' : ''}`, act.label);
+        b.type = 'button';
+        b.onclick = () => act.run?.();
+        row.append(b);
+      }
+      caption.after(row);
+    }
     return {
       gate,
       enter,
