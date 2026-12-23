@@ -85,15 +85,20 @@ export function aniZipArt(anilistId, { fetchImpl = globalThis.fetch, now = Date.
   const key = `az4-${anilistId}`;
   const hit = cached(key, now);
   if (hit) return Promise.resolve(hit);
-  let entry = inflight.get(key);
-  if (entry?.ctrl.signal.aborted) { inflight.delete(key); entry = null; }
+  // جلب من داخل جلب لا ينضم لمشترك: عملان كل منهما «بديل» للآخر (ALTERNATIVE) كانا ينتظران بعضهما حتى المهلة
+  const slot = _budget ? Symbol(key) : key;
+  let entry = inflight.get(slot);
+  if (entry?.ctrl.signal.aborted) { inflight.delete(slot); entry = null; }
   if (!entry) {
     // Requests share results, but each consumer owns only its subscription.
     // A parent cancellation must not cancel an independent room/detail consumer.
     const ctrl = new AbortController();
     const deadline = _budget?.deadline ?? Date.now() + timeoutMs;
     const rawFetch = _budget?.fetchImpl ?? fetchImpl;
-    const budget = { signal: ctrl.signal, deadline, fetchImpl: rawFetch };
+    // كل عمل مرة واحدة في شجرة الجلب: الدورة تنتهي بدل أن تدور
+    const visited = _budget?.visited ?? new Set();
+    visited.add(String(anilistId));
+    const budget = { signal: ctrl.signal, deadline, fetchImpl: rawFetch, visited };
     entry = { ctrl, subscribers: new Set(), done: false, promise: null };
     const task = entry;
     const timer = setTimeout(() => ctrl.abort(), Math.max(0, deadline - Date.now()));
@@ -110,13 +115,13 @@ export function aniZipArt(anilistId, { fetchImpl = globalThis.fetch, now = Date.
       aniZip(anilistId, boundedFetch, now, depth, budget), stopped,
     ]).finally(() => {
       task.done = true;
-      if (inflight.get(key) === task) inflight.delete(key);
+      if (inflight.get(slot) === task) inflight.delete(slot);
       clearTimeout(timer);
       ctrl.signal.removeEventListener('abort', onAbort);
       // Release speculative children. Their independent subscribers stay alive.
       ctrl.abort();
     });
-    inflight.set(key, task);
+    inflight.set(slot, task);
   }
   return new Promise((resolve, reject) => {
     const subscriber = {};
@@ -168,13 +173,13 @@ async function aniZip(anilistId, fetchImpl, now, depth, budget) {
   let settled = !aniZipTransient;
   if (!imdb) {
     // اسم العمل وسنته وعلاقاته من AniList (طلب واحد)، حتى لو لم يعرفه ani.zip
-    const info = await anilistInfo(anilistId, fetchImpl, budget.signal).catch(() => undefined);
+    const info = await anilistInfo(anilistId, fetchImpl, budget.signal, budget.fetchImpl === globalThis.fetch).catch(() => undefined);
     if (info === undefined) settled = false;
     // جديد بلا IMDb في ani.zip: Cinemeta (مصدر Stremio) يعرفه بالاسم والسنة.
     // موسم/جزء/فيلم تكميلي («Gachiakuta Season 2»): فن السلسلة نفسها من الجزء السابق أو
     // العمل الأم في علاقات AniList — ربط مؤكد بالسلسلة لا تخمين بالاسم.
     // الطريقان معًا لا بالتتابع؛ نتيجة Cinemeta تُقدَّم كما كانت
-    const ups = !(depth < 4 && info) ? [] : info.ups.map((id) => aniZipArt(id, { fetchImpl, now, depth: depth + 1, _budget: budget }).catch(() => undefined));
+    const ups = !(depth < 4 && info) ? [] : info.ups.filter((id) => !budget.visited.has(String(id))).map((id) => aniZipArt(id, { fetchImpl, now, depth: depth + 1, _budget: budget }).catch(() => undefined));
     imdb = await imdbFromCinemeta(searchSpec(d, info), fetchImpl).catch(() => { settled = false; return null; });
     for (const up of imdb ? [] : ups) {
       const z = await up;
@@ -192,9 +197,9 @@ async function aniZip(anilistId, fetchImpl, now, depth, budget) {
 }
 
 /** اسم العمل وسنته ونوعه، وأجزاؤه الأعلى (العمل الأم ثم السابق) من AniList. */
-async function anilistInfo(anilistId, fetchImpl, signal = null) {
+async function anilistInfo(anilistId, fetchImpl, signal = null, shared = fetchImpl === globalThis.fetch) {
   // الطلب الحقيقي يمر من البوابة المشتركة (الاختبارات تمرّر fetchImpl خاصًا)
-  const r = await (fetchImpl === globalThis.fetch ? anilistFetch : fetchImpl)('https://graphql.anilist.co', {
+  const r = await (shared ? anilistFetch : fetchImpl)('https://graphql.anilist.co', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     ...(signal ? { signal } : {}),

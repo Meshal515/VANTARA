@@ -96,10 +96,12 @@ export function startLatestRunner({
     clearTimer(pushTimer);
     pushTimer = setTimer(() => {
       pushTimer = null;
-      pushing = (pushing ?? Promise.resolve())
+      const mine = (pushing ?? Promise.resolve())
         .then(() => pushThreads(store, send))
         .catch(() => {})
-        .finally(() => { pushing = null; });
+        // رفع انتهى لا يمسح رفعًا انتظم خلفه: كان الثالث يبدأ مع الثاني على الطابور نفسه
+        .finally(() => { if (pushing === mine) pushing = null; });
+      pushing = mine;
     }, ms);
   };
 

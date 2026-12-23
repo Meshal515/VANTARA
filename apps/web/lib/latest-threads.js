@@ -131,6 +131,8 @@ export async function restoreBackup(store, send, { allow = null, onEvents = null
     if (!res.body?.next) break;
     after = res.body.next;
   }
+  // جهاز كشف أحداثًا بإصدار قبل الرفع التفاضلي: ما ليس عند الخادم يُعلَّم للرفع (كان يُعلَّم «لا شيء» فلا يُرفع أبدًا)
+  const unsent = ((await store.getMeta(BACKUP_KEY)) ?? []).map((e) => e.id).filter((id) => !all.has(id));
   const events = [...all.values()];
   if (events.length) {
     await store.putEvents(events, { pinned: true, origin: 'backup' });
@@ -145,7 +147,7 @@ export async function restoreBackup(store, send, { allow = null, onEvents = null
     const merged = new Map([...events.map((e) => [e.id, e]), ...mine.map((e) => [e.id, e])]);
     await store.setMeta(BACKUP_KEY, [...merged.values()].sort((a, b) => b.at - a.at));
   }
-  if ((await store.getMeta(PENDING_KEY)) == null) await store.setMeta(PENDING_KEY, []);
+  if ((await store.getMeta(PENDING_KEY)) == null) await store.setMeta(PENDING_KEY, unsent);
   await store.setMeta(RESTORED_KEY, { at: Date.now(), count: events.length });
   return { restored: events.length, ok: true };
 }

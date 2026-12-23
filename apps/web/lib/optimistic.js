@@ -27,7 +27,9 @@ function collection(kind) {
         table: 'collections',
         key,
         row: {
-          ...(prev ?? { user_id: userId, kind, series_ref: p.seriesRef, position: p.position ?? null }),
+          ...(prev ?? { user_id: userId, kind, series_ref: p.seriesRef }),
+          // كالخادم: COALESCE(الموضع الجديد، السابق)
+          position: Number.isFinite(p.position) ? p.position : prev?.position ?? null,
           member: p.member === false ? 0 : 1,
           updated_at: now(),
         },
@@ -133,12 +135,13 @@ export const PROJECTIONS = {
       },
     ];
   },
-  'chapter.markMany': (op, get, userId, mirror) => {
+  'chapter.markMany': (op, get, userId, table) => {
     const p = op.payload ?? {};
     const t = now();
     if (p.all && p.read === false) {
       if (!p.seriesRef) return [];
-      return Object.values(mirror?.chapter_marks ?? {})
+      // المرآة وما قبله في الطابور: فصول عُلّمت قبل قليل ولم تُرسل بعد يشملها «ألغِ الكل»
+      return Object.values(table('chapter_marks'))
         .filter((r) => r.user_id === userId && r.series_ref === p.seriesRef && r.read)
         .map((r) => ({ table: 'chapter_marks', key: `${userId}/${r.chapter_key}`, row: { ...r, read: 0, updated_at: t } }));
     }
@@ -374,12 +377,13 @@ export function projectQueue(queue, mirror, userId) {
   const overlay = {};
   if (!userId) return overlay;
   const get = (table, key) => (key == null ? null : overlay[table]?.[key] ?? mirror[table]?.[key] ?? null);
+  const table = (name) => ({ ...(mirror?.[name] ?? {}), ...(overlay[name] ?? {}) });
   for (const op of queue) {
     const project = PROJECTIONS[op?.kind];
     if (!project) continue;
     let changes = [];
     try {
-      changes = project(op, get, userId, mirror) ?? [];
+      changes = project(op, get, userId, table) ?? [];
     } catch {
       changes = [];
     }
