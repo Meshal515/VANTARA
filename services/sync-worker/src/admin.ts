@@ -13,6 +13,7 @@
 
 import { commitAtNextRevision } from './index.ts';
 import { DELETE_NETWORK_ALLOWANCE_MS, isOwner, lifecycleOf, OWNER_DELETE_GRACE_MS } from './accounts.ts';
+import { keepOwnerDevice } from './residency.ts';
 import type { Env } from './types.ts';
 import { collectorPolicy, isCollectorMode, setCollectorPolicy } from './collector-policy.ts';
 
@@ -76,7 +77,7 @@ async function target(env: Env, body: Record<string, unknown> | null, ownerId: s
   return { userId, state };
 }
 
-export async function adminRoute(path: string, request: Request, env: Env, now: number, ownerId: string): Promise<Response | null> {
+export async function adminRoute(path: string, request: Request, env: Env, now: number, ownerId: string, ownerDeviceId = ''): Promise<Response | null> {
   if (!path.startsWith('/v1/admin/')) return null;
   if (!(await isOwner(env, ownerId))) return reply({ error: 'owner_only' }, 403);
 
@@ -135,6 +136,8 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
   if (path === '/v1/admin/suspend') {
     const on = body?.['on'] !== false;
     await env.DB.batch([
+      keepOwnerDevice(env, ownerId, ownerDeviceId, t.userId),
+      env.DB.prepare('UPDATE server_bootstrap SET info_rev = info_rev + 1 WHERE id = 1'),
       env.DB.prepare('UPDATE accounts SET suspended_at = ? WHERE user_id = ?').bind(on ? now : null, t.userId),
       ...(on
         ? [
@@ -166,6 +169,15 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
   }
   if (path === '/v1/admin/signout') {
     await env.DB.batch([
+      keepOwnerDevice(env, ownerId, ownerDeviceId, t.userId),
+      // «يحتاج إلى اعتماد جديد للدخول»: عضوية أجهزته تنتهي معها فيطلب من جديد. كانت تبقى سارية، فلا يُقبل طلب
+      // جديد ولا يُفتح الحساب، وعضو بلا رمز ينحبس عن حسابه على جهازه للأبد. جهاز عليه حساب عضو آخر يبقى له.
+      env.DB.prepare(
+        `UPDATE server_memberships SET status = 'ENDED', ended_at = ?
+          WHERE status = 'ACTIVE'
+            AND device_id IN (SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL)
+            AND device_id NOT IN (SELECT device_id FROM trusted_devices WHERE user_id != ? AND revoked_at IS NULL)`,
+      ).bind(now, t.userId, t.userId),
       env.DB.prepare('UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND revoked_at IS NULL').bind(now, t.userId),
       env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(t.userId),
     ]);
@@ -176,6 +188,7 @@ export async function adminRoute(path: string, request: Request, env: Env, now: 
     if (t.state.lifecycle !== 'ACTIVE' && t.state.lifecycle !== 'ARCHIVED') return reply({ error: 'not_active', state: t.state.lifecycle }, 409);
     const purgeAfter = now + OWNER_DELETE_GRACE_MS + DELETE_NETWORK_ALLOWANCE_MS;
     await commitAtNextRevision(env, now, [], (rev) => [
+      keepOwnerDevice(env, ownerId, ownerDeviceId, t.userId),
       env.DB.prepare(
         `UPDATE accounts SET lifecycle = 'PENDING_DELETE', delete_requested_at = ?, delete_requested_by = ?, purge_after = ?, rev = ?
           WHERE user_id = ? AND lifecycle IN ('ACTIVE', 'ARCHIVED')`,

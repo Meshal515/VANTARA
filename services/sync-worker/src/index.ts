@@ -127,12 +127,18 @@ class DuplicateOpConflict extends Error {
 }
 
 /**
- * يثبت revision + حجز op_id + الأثر في معاملة D1 واحدة.
+ * يثبت revision + op_id + الأثر في معاملة D1 واحدة.
  *
- * نقرأ الرقم المتوقع خارج المعاملة، ثم CAS داخل batch. إن سبقنا كاتب آخر،
- * CHECK مسمّى يفجّر الدفعة كلها ونحاول من جديد. لذلك لا يمكن لـpull أن يرى
- * revision قبل الصفوف التابعة له، ولا يمكن لطلبين متزامنين بنفس op_id أن
- * يطبقا الأثر مرتين.
+ * نقرأ الرقم المتوقع خارج المعاملة، ثم يتحقق الحارس داخل batch أنه ما زال كما
+ * قرأناه وأن لا عملية من هذه طُبّقت. إن اختل شرط يكتب الحارس صفًا مرفوضًا فيفجّر
+ * CHECK الدفعة كلها، ونحاول من جديد. لذلك لا يمكن لـpull أن يرى revision قبل
+ * الصفوف التابعة له، ولا يمكن لطلبين متزامنين بنفس op_id أن يطبقا الأثر مرتين.
+ *
+ * الحارس لا يكتب شيئًا حين ينجح: كان كل حفظ يكتب 8 صفوف حراسة (صف يُحذف، ورمز كاتب
+ * يُمحى، وسجل op_claims الذي يكرر applied_ops) من حصة الكتابة اليومية. D1 ينفّذ الدفعة
+ * معاملة واحدة متسلسلة، فلا كاتب بين الحارس وتقديم الرقم.
+ *
+ * كل من يمرّر opIds يجب أن يُدخلها في applied_ops ضمن الأثر.
  */
 export async function commitAtNextRevision(
   env: Env,
@@ -140,30 +146,21 @@ export async function commitAtNextRevision(
   opIds: readonly string[],
   buildEffects: (rev: number) => D1PreparedStatement[],
 ): Promise<number> {
+  const ids = JSON.stringify(opIds);
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const expected = await currentRev(env);
     const rev = expected + 1;
-    const writer = crypto.randomUUID();
     const effects = buildEffects(rev);
 
     const statements: D1PreparedStatement[] = [
       env.DB.prepare(
-        'UPDATE sync_state SET rev = ?, writer_token = ? WHERE id = 1 AND rev = ? AND writer_token IS NULL',
-      ).bind(rev, writer, expected),
-      env.DB.prepare(
         `INSERT INTO sync_tx_guard (token, ok)
-         SELECT ?, CASE WHEN EXISTS (
-           SELECT 1 FROM sync_state WHERE id = 1 AND rev = ? AND writer_token = ?
-         ) THEN 1 ELSE 0 END`,
-      ).bind(writer, rev, writer),
-      ...opIds.map((opId) =>
-        env.DB.prepare('INSERT INTO op_claims (op_id, claimed_at) VALUES (?, ?)').bind(opId, now),
-      ),
+         SELECT ?, 0
+          WHERE NOT EXISTS (SELECT 1 FROM sync_state WHERE id = 1 AND rev = ?)
+             OR EXISTS (SELECT 1 FROM applied_ops WHERE op_id IN (SELECT value FROM json_each(?)))`,
+      ).bind(crypto.randomUUID(), expected, ids),
+      env.DB.prepare('UPDATE sync_state SET rev = ? WHERE id = 1 AND rev = ?').bind(rev, expected),
       ...effects,
-      env.DB.prepare('DELETE FROM sync_tx_guard WHERE token = ?').bind(writer),
-      env.DB.prepare(
-        'UPDATE sync_state SET writer_token = NULL WHERE id = 1 AND writer_token = ?',
-      ).bind(writer),
     ];
 
     try {
@@ -171,9 +168,11 @@ export async function commitAtNextRevision(
       return rev;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (message.includes('sync_tx_guard_ok')) continue;
-      if (message.includes('op_claims.op_id')) throw new DuplicateOpConflict();
-      throw error;
+      if (!message.includes('sync_tx_guard_ok')) throw error;
+      const applied = opIds.length
+        ? await env.DB.prepare('SELECT 1 AS hit FROM applied_ops WHERE op_id IN (SELECT value FROM json_each(?)) LIMIT 1').bind(ids).first()
+        : null;
+      if (applied) throw new DuplicateOpConflict();
     }
   }
   throw new Error('sync_revision_contention');
@@ -3008,6 +3007,12 @@ async function handleOps(request: Request, env: Env, userId: string, now: number
 // ───────────────────────────── الحضور ─────────────────────────────
 
 /**
+ * نبضة مطابقة للمخزون لا تُكتب قبل هذه المدة: كل نبضة كانت صفًا مكتوبًا، وهي أكثر ما يكتبه الخادم.
+ * النبضة كل 25 ثانية، فتُكتب واحدة من كل اثنتين ويبقى عمر المخزون نحو 50 ثانية، تحت حد «خامل» (60 ث).
+ */
+const PRESENCE_REWRITE_MS = 40_000;
+
+/**
  * نبضة حضور.
  *
  * لا ترفع rev: نبضة كل 25 ثانية × 3 مستخدمين تُبقي كل عميل يسحب فروقات إلى
@@ -3029,7 +3034,12 @@ async function handlePresenceBeat(
        status = excluded.status, screen = excluded.screen,
        series_ref = excluded.series_ref, series_title = excluded.series_title,
        chapter_ref = excluded.chapter_ref, chapter_label = excluded.chapter_label,
-       chapter_number = excluded.chapter_number, beat_at = excluded.beat_at`,
+       chapter_number = excluded.chapter_number, beat_at = excluded.beat_at
+     WHERE presence.beat_at <= excluded.beat_at - ${PRESENCE_REWRITE_MS} OR presence.beat_at > excluded.beat_at
+        OR presence.status IS NOT excluded.status OR presence.screen IS NOT excluded.screen
+        OR presence.series_ref IS NOT excluded.series_ref OR presence.series_title IS NOT excluded.series_title
+        OR presence.chapter_ref IS NOT excluded.chapter_ref OR presence.chapter_label IS NOT excluded.chapter_label
+        OR presence.chapter_number IS NOT excluded.chapter_number`,
   )
     .bind(
       userId,

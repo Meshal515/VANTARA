@@ -86,6 +86,7 @@ await call(a, 'GET', '/v1/pulse');
 await call(b, 'POST', '/v1/ops', op('usage.add', { activeMs: 60_000, day }));
 await measure('نبض', a, 'GET', '/v1/pulse');
 await measure('حضور: إرسال', a, 'POST', '/v1/presence', { status: 'ONLINE', screen: 'HOME' });
+await measure('حضور: إرسال بلا تغيير', a, 'POST', '/v1/presence', { status: 'ONLINE', screen: 'HOME' });
 for (const p of people) await call(p, 'POST', '/v1/presence', { status: 'ONLINE', screen: 'HOME' });
 await measure('حضور: قائمة', a, 'GET', '/v1/presence');
 await measure('رفع وقت الاستخدام', b, 'POST', '/v1/ops', op('usage.add', { activeMs: 60_000, day }));
@@ -112,17 +113,25 @@ if (notify.json?.token) await measure('إشعارات الخلفية', a, 'GET',
  * لمس)، و25 جوالًا يفحص الإشعارات كل ربع ساعة، و4 أجهزة مفتوحة معًا في المتوسط. الافتراضات هنا لتُغيَّر لا لتُصدَّق.
  */
 const cost = Object.fromEntries(rows.map((r) => [r.label, r]));
-const HOURS = MEMBERS * 3, IDLE = 1 / 3, TOGETHER = 4, PHONES = 25, CRON = 64;
+const CRON = 64;
+/** `hours`: لكل عضو. `idle`: حصة الوقت بلا لمس. `together`: المفتوحة معًا. الأثقل: كل العشرة معًا يلمسون الشاشة طوال الوقت. */
+export const USUAL = { members: MEMBERS, hours: 3, idle: 1 / 3, together: 4, phones: 25 };
+export const TEN = { members: 10, hours: 3, idle: 1 / 3, together: 4, phones: 15 };
+export const TEN_HEAVY = { members: 10, hours: 6, idle: 0, together: 10, phones: 15 };
+export const TEN_EXTREME = { members: 10, hours: 10, idle: 0, together: 10, phones: 15 };
 export const FREE = { requests: 100_000, read: 5_000_000, written: 100_000 }, SHARE = 0.4;
-export const OLD_PACE = { pulse: 240 * (1 - IDLE) + 60 * IDLE, beat: 144, usage: 30, work: 120, positions: 180, chapters: 120, safety: 12, friends: 720 * 0.1, notifyWrites: 2 };
-export const NEW_PACE = { pulse: (240 - 144) * (1 - IDLE) + 12 * IDLE, beat: 144 * (1 - IDLE) + 48 * IDLE, usage: 6, work: 6, positions: 30, chapters: 40, safety: 2, friends: 300 * 0.1, notifyWrites: 2 / 96 };
-export function daily(pace) {
-  const chapters = pace.chapters / 3, watching = pace.positions / 3, busy = 2 / 3, wakes = (pace.usage + pace.work * busy + chapters + watching) * (TOGETHER - 1), n = PHONES * 96;
-  const perHour = [['نبض', pace.pulse], ['حضور: إرسال', pace.beat], ['رفع وقت الاستخدام', pace.usage], ['رفع وقت العمل', pace.work * busy], ['رفع تقدم فصل', chapters], ['رفع موضع الحلقة', watching], ['سحب صديق بعد رفع وقت غيره', wakes], ['سحب بلا جديد', pace.safety], ['حضور: قائمة', pace.friends], ['آخر التحديثات', 12], ['إشارات الأصحاب', 12], ['نسخة آخر التحديثات', 12]];
+export const OLD_PACE = (IDLE) => ({ pulse: 240 * (1 - IDLE) + 60 * IDLE, beat: 144, usage: 30, work: 120, positions: 180, chapters: 120, safety: 12, friends: 720 * 0.1, notifyWrites: 2, sameBeats: 0 });
+export const NEW_PACE = (IDLE) => ({ pulse: (240 - 144) * (1 - IDLE) + 12 * IDLE, beat: 144 * (1 - IDLE) + 48 * IDLE, usage: 6, work: 6, positions: 30, chapters: 40, safety: 2, friends: 300 * 0.1, notifyWrites: 2 / 96, sameBeats: 72 * (1 - IDLE) });
+export function daily(paceOf, use = USUAL) {
+  const pace = paceOf(use.idle), HOURS = use.members * use.hours;
+  const chapters = pace.chapters / 3, watching = pace.positions / 3, busy = 2 / 3, n = use.phones * 96;
+  // ما كتبه غيره بين نبضتين يُسحب مرة واحدة، فلا يزيد السحب عن عدد النبضات
+  const asks = pace.pulse + pace.beat, wakes = asks * (1 - Math.exp(-(pace.usage + pace.work * busy + chapters + watching) * (use.together - 1) / asks));
+  const perHour = [['نبض', pace.pulse], ['حضور: إرسال', pace.beat - pace.sameBeats], ['حضور: إرسال بلا تغيير', pace.sameBeats], ['رفع وقت الاستخدام', pace.usage], ['رفع وقت العمل', pace.work * busy], ['رفع تقدم فصل', chapters], ['رفع موضع الحلقة', watching], ['سحب صديق بعد رفع وقت غيره', wakes], ['سحب بلا جديد', pace.safety], ['حضور: قائمة', pace.friends], ['آخر التحديثات', 12], ['إشارات الأصحاب', 12], ['نسخة آخر التحديثات', 12]];
   const sum = (key) => perHour.reduce((t, [label, count]) => t + count * (key ? cost[label][key] : 1), 0) * HOURS;
   return { requests: Math.round(sum() + n + CRON), read: Math.round(sum('read') + n * cost['إشعارات الخلفية'].read), written: Math.round(sum('written') + n * pace.notifyWrites) };
 }
-const budget = { قبل: daily(OLD_PACE), بعد: daily(NEW_PACE) };
+const budget = { قبل: daily(OLD_PACE), بعد: daily(NEW_PACE), 'عشرة × 3 ساعات': daily(NEW_PACE, TEN), 'عشرة × 6 ساعات لمس معًا': daily(NEW_PACE, TEN_HEAVY), 'عشرة × 10 ساعات لمس معًا': daily(NEW_PACE, TEN_EXTREME) };
 if (process.argv.includes('--json')) console.log(JSON.stringify(rows, null, 1));
 else for (const r of rows) console.log(`${r.status}  q=${String(r.queries).padStart(3)}  read=${String(r.read).padStart(6)}  write=${String(r.written).padStart(3)}  bytes=${String(r.bytes).padStart(6)}  ${r.label}${r.useful != null ? ` [صفوف مفيدة: ${r.useful}]` : ''}${r.scans.length ? `  SCAN ${r.scans.join(' ')}` : ''}`);
 if (!process.argv.includes('--json')) for (const [name, day] of Object.entries(budget)) {

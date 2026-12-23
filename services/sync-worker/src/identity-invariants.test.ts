@@ -954,3 +954,122 @@ describe('BE-06, BE-07, BE-08: notify device revocation, null credential_hash gu
     expect(((await cleared.json()) as { migratedToUrl: string | null }).migratedToUrl).toBeNull();
   });
 });
+
+// ───────────── إدارة الخادم: ما يفعله المالك لا يحبس أحدًا ولا يُخرج غير المقصود ─────────────
+
+describe('owner actions on members', () => {
+  const guest = { deviceId: 'guest-device-00001', deviceCredential: 'guest-credential-0000000000001' };
+  async function withMember() {
+    const s = await bootServer();
+    const m = await admit(s.t, s.owner);
+    const { userId } = (await (await newAccount(s.t.env, m)).json()) as { userId: string };
+    return { ...s, m, userId };
+  }
+  const enterAs = async (env: TestEnv['env'], userId: string, who = joiner) => {
+    const res = await session(env, userId, who.deviceId, who.deviceCredential);
+    return res.status === 200 ? null : ((await res.json()) as { error: string }).error;
+  };
+  const snapshot = (env: TestEnv['env'], header: Record<string, string>, etag?: string) =>
+    call(env, 'GET', '/v1/server/snapshot', undefined, { ...header, ...(etag ? { 'if-none-match': etag } : {}) });
+
+  it('signing a no-code member out of every device needs a new approval, and that approval lets them back in', async () => {
+    const { t, owner, userId } = await withMember();
+    expect((await call(t.env, 'POST', '/v1/admin/signout', { userId }, owner)).status).toBe(200);
+    expect(await enterAs(t.env, userId)).toBe('membership_ended');
+    await admit(t, owner);
+    expect(await enterAs(t.env, userId)).toBeNull();
+  });
+
+  it('a member removed by mistake, restored and approved again gets their account back on the same phone', async () => {
+    const { t, owner, userId } = await withMember();
+    expect((await call(t.env, 'POST', '/v1/admin/end-membership', { userId }, owner)).status).toBe(200);
+    expect((await call(t.env, 'POST', '/v1/admin/undelete', { userId }, owner)).status).toBe(200);
+    expect(await enterAs(t.env, userId)).toBe('membership_ended');
+    await admit(t, owner);
+    expect(await enterAs(t.env, userId)).toBeNull();
+  });
+
+  it('a phone put out by the account holder («لست أنا») stays out while its old approval stands', async () => {
+    const { t, owner, userId } = await withMember();
+    await admit(t, owner, guest);
+    expect(await enterAs(t.env, userId, guest)).toBeNull();
+    t.db.prepare('UPDATE trusted_devices SET revoked_at = ? WHERE device_id = ? AND user_id = ?').run(Date.now() + 1, guest.deviceId, userId);
+    expect(await enterAs(t.env, userId, guest)).toBe('device_revoked');
+  });
+
+  it('a member account opened once on another phone does not take that phone with it when removed', async () => {
+    const { t, ownerId, owner, userId } = await withMember();
+    const g = await admit(t, owner, guest);
+    const made = (await (await newAccount(t.env, g, guest, { displayName: 'Guest' })).json()) as { userId: string };
+    expect(await enterAs(t.env, userId, guest)).toBeNull();
+    expect((await call(t.env, 'POST', '/v1/session', { userId, deviceId: 'owner-device-0001', deviceCredential: 'owner-credential-0000000000001' })).status).toBe(200);
+    // خادم قائم سُجّل فيه جهاز المالك باسم العضو قبل هذا الإصلاح
+    t.db.prepare('UPDATE server_memberships SET user_id = ? WHERE device_id = ?').run(userId, 'owner-device-0001');
+    expect((await call(t.env, 'POST', '/v1/admin/end-membership', { userId }, owner)).status).toBe(200);
+    expect(await enterAs(t.env, made.userId, guest)).toBeNull();
+    expect(t.db.prepare('SELECT device_id, user_id, status FROM server_memberships ORDER BY device_id').all().map((r) => ({ ...r }))).toEqual([
+      { device_id: guest.deviceId, user_id: made.userId, status: 'ACTIVE' },
+      { device_id: joiner.deviceId, user_id: userId, status: 'ENDED' },
+      { device_id: 'owner-device-0001', user_id: ownerId, status: 'ACTIVE' },
+    ]);
+  });
+
+  it('a suspended or removed phone does not walk back in through an instant invite link', async () => {
+    for (const path of ['/v1/admin/suspend', '/v1/admin/end-membership']) {
+      const { t, owner, userId } = await withMember();
+      await call(t.env, 'POST', '/v1/server/meta', { joinPolicy: 'invite_auto' }, owner);
+      const { token } = (await (await call(t.env, 'POST', '/v1/server/invites', { maxUses: 5 }, owner)).json()) as { token: string };
+      expect((await call(t.env, 'POST', path, { userId, on: true }, owner)).status).toBe(200);
+      expect(((await (await ask(t.env, joiner, { inviteToken: token })).json()) as { status: string }).status).toBe('PENDING');
+      // الرابط لم يُستهلك، وغيره يدخل به
+      expect(((await (await ask(t.env, guest, { inviteToken: token })).json()) as { status: string }).status).toBe('APPROVED');
+    }
+  });
+
+  it('an approval that fails midway leaves the request waiting for the owner, not lost', async () => {
+    const { t, owner } = await bootServer();
+    const req = (await (await ask(t.env)).json()) as { requestId: string; requestSecret: string };
+    t.db.exec("CREATE TRIGGER broken BEFORE INSERT ON server_memberships BEGIN SELECT RAISE(ABORT, 'disk'); END");
+    expect((await call(t.env, 'POST', '/v1/membership/decide', { requestId: req.requestId, decision: 'approve' }, owner)).status).toBe(500);
+    t.db.exec('DROP TRIGGER broken');
+    const pending = (await (await call(t.env, 'GET', '/v1/membership/pending', undefined, owner)).json()) as { requests: unknown[] };
+    expect(pending.requests).toHaveLength(1);
+    expect((await call(t.env, 'POST', '/v1/membership/decide', { requestId: req.requestId, decision: 'approve' }, owner)).status).toBe(200);
+    expect(((await (await status(t.env, req.requestId, req.requestSecret)).json()) as { memberToken: string }).memberToken).toMatch(/^[0-9a-f]{48}$/);
+  });
+
+  it('members see the roster change after a delete, an undo, a suspension and a rename; otherwise 304', async () => {
+    const { t, ownerId, owner, userId } = await withMember();
+    const g = await admit(t, owner, guest);
+    let etag = '';
+    const names = async () => {
+      const res = await snapshot(t.env, g.header, etag);
+      if (res.status === 304) return 'same';
+      etag = res.headers.get('etag')!;
+      return ((await res.json()) as { members: Array<{ userId: string }> }).members.map((x) => x.userId);
+    };
+    await names();
+    expect(await names()).toBe('same');
+    await call(t.env, 'POST', '/v1/admin/delete', { userId }, owner);
+    expect(await names()).not.toContain(userId);
+    await call(t.env, 'POST', '/v1/admin/undelete', { userId }, owner);
+    expect(await names()).toContain(userId);
+    await call(t.env, 'POST', '/v1/admin/suspend', { userId, on: true }, owner);
+    expect(await names()).not.toContain(userId);
+    t.db.prepare("UPDATE profiles SET display_name = 'New name', rev = (SELECT rev + 1 FROM sync_state) WHERE user_id = ?").run(ownerId);
+    expect(await names()).not.toBe('same');
+    expect(await names()).toBe('same');
+  });
+
+  it('an unusable server picture is refused and the current one stays; clearing it is explicit', async () => {
+    const { t, owner } = await bootServer();
+    const picture = 'https://img.example/server.png';
+    const meta = (body: unknown) => call(t.env, 'POST', '/v1/server/meta', body, owner);
+    const shown = async () => ((await (await call(t.env, 'GET', '/v1/server/prejoin')).json()) as { avatarKey: string | null }).avatarKey;
+    expect((await meta({ avatarKey: picture })).status).toBe(200);
+    expect((await meta({ avatarKey: 'http://img.example/other.png' })).status).toBe(400);
+    expect(await shown()).toBe(picture);
+    expect((await meta({ avatarKey: null })).status).toBe(200);
+    expect(await shown()).toBeNull();
+  });
+});

@@ -444,13 +444,16 @@ test('libtorrent host: written blocks are tracked from libtorrent before a piece
   const body = (await read).body;
   assert.ok(body.equals(data.subarray(0, 8 * 1024 * 1024)), 'exact bytes');
   // طوال التنزيل وبعده: لا قطعة تحققت وبقيت في السجل (تُمحى عند piece_finished)، ولا فشل
-  let worst = 0, last = null;
+  // libtorrent تعلن القطعة موجودة قبل أن يصل تنبيه piece_finished إلى خيطنا: عيّنة واحدة بينهما ليست بقاءً (run 51300598655:
+  // stale 1 ثم 0). القارئ يفحص have_piece قبل السجل فلا يتأثر. البقاء = متحققة في السجل ثانية متصلة، والتسرب يبقى للأبد
+  let staleSince = 0, stayed = 0, last = null;
   for (const until = Date.now() + 4000; Date.now() < until; await sleep(150)) {
     last = (await request(base, `/torrents/${added.body.id}/diag`, { timeout: 5000 })).body.early;
-    worst = Math.max(worst, last.stale);
+    if (!last.stale) staleSince = 0;
+    else { staleSince ||= Date.now(); stayed = Math.max(stayed, Date.now() - staleSince); }
   }
-  t.diagnostic(`after the read: ${JSON.stringify(last)}, worst stale ${worst}`);
-  assert.equal(worst, 0, 'a verified piece never stays in the written-blocks record');
+  t.diagnostic(`after the read: ${JSON.stringify(last)}, longest stale ${stayed}ms`);
+  assert.ok(stayed < 1000, `a verified piece never stays in the written-blocks record (${stayed}ms)`);
   assert.equal(last.failures, 0);
 });
 

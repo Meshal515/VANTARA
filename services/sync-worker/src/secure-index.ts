@@ -206,8 +206,11 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
         proven = pinVerified = true;
       } else if (account && memberProven) {
         // صاحب الحساب أخرج هذا الجهاز منه («لست أنا» أو «أجهزتي»): لا يرجع إليه بلا رمز
-        const putOut = await env.DB.prepare('SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND user_id = ? AND revoked_at IS NOT NULL')
-          .bind(deviceId, userId).first<{ ok: number }>();
+        // إلا إن قَبِل المالك الجهاز من جديد بعد إخراجه: قبوله الجديد كقبول جهاز جديد، وإلا انحبس من أُخرج ثم رجع
+        const putOut = await env.DB.prepare(
+          `SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND user_id = ? AND revoked_at IS NOT NULL
+             AND revoked_at > COALESCE((SELECT MAX(decided_at) FROM membership_requests WHERE device_id = ? AND status = 'APPROVED' AND credential_hash = ?), 0)`,
+        ).bind(deviceId, userId, deviceId, credentialHash).first<{ ok: number }>();
         if (putOut) return json({ error: 'device_revoked' }, { status: 403 });
         // حساب بلا كلمة مرور ولا PIN: الجهاز المقبول في الخادم يدخله مباشرة (قرار المالك، 5 ديسمبر 2026).
         // صاحب الحساب يرى «انفتح حسابك من جهاز جديد» على أجهزته، ويُخرجه بـ«لست أنا» (security-events.ts).
@@ -856,7 +859,7 @@ export default {
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
 
-      const admin = await adminRoute(path, request, env, now, claims.userId);
+      const admin = await adminRoute(path, request, env, now, claims.userId, claims.deviceId);
       if (admin) return new Response(admin.body, { status: admin.status, headers: { ...JSON_HEADERS, ...cors } });
 
       // Temporary B2 adapter: old sync handlers receive a legacy token generated
