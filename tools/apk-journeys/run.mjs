@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { boot } from '../ui-qa/rig.mjs';
-import { addonRows, measureLayout, mountBanner, openSeasons, readBanner } from './design-stage.mjs';
+import { addonRows, measureLayout, closeBanner, mountBanner, openSeasons, quietPage, readBanner } from './design-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 
 const PKG = 'com.vantara.app.debug';
@@ -453,7 +453,7 @@ await journey('أغلفة آخر التحديثات على حساب خادم (8 
   return out;
 });
 
-await journey('الواجهات (23 ديسمبر): بنر الموحدة يمشي مع إصبع حقيقي ويقلب ولا يفتح العمل، والبطاقات وصفحات العمل على خط واحد، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {
+await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع حقيقي ويقلب، والسحبة لا تفتح العمل ولو كان الجهاز متعثّرًا', async () => {
   // المحاكي يوقف الحركات فيصير WebView في «تقليل الحركة» ولا يُتتبَّع الإصبع: تُعاد كما في رحلة نظام الحركة
   for (const k of ['animator_duration_scale', 'transition_animation_scale', 'window_animation_scale']) await device.shell(`settings put global ${k} 1`);
   await device.shell(`am force-stop ${PKG}`);
@@ -462,13 +462,29 @@ await journey('الواجهات (23 ديسمبر): بنر الموحدة يمش�
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const at = await page.evaluate(mountBanner);
   const y = Math.round(at.y * at.dpr);
-  // لمس النظام نفسه (بلا سائق Playwright): 120px في 350ms، سحبة لا ضغطة ولا نفضة
   const from = Math.round((at.x - 50) * at.dpr), to = Math.round((at.x + 70) * at.dpr);
-  await device.shell(`input swipe ${from} ${y} ${to} ${y} 350`);
-  await new Promise((r) => setTimeout(r, 900));
+  // لمس النظام نفسه (بلا سائق Playwright)، 120px. المحاكي البطيء قد يسلّم النزول والرفع بلا حركة بينهما، فلا يُرى
+  // التتبع: يُعاد أبطأ حتى يُقاس. لكن كل سحبة، بحركة أو بدونها، يجب أن تقلب واحدًا ولا تفتح العمل.
+  const swipes = [];
+  for (const ms of [400, 900, 1600]) {
+    await page.evaluate(quietPage);
+    await device.shell(`input swipe ${from} ${y} ${to} ${y} ${ms}`);
+    await new Promise((r) => setTimeout(r, 1200));
+    const seen = await page.evaluate(readBanner);
+    swipes.push({ ms, ...seen });
+    if (seen.on !== swipes.length % 3 || seen.opened || seen.left) throw new Error('بنر الموحدة: ' + JSON.stringify(swipes));
+    if (seen.followed >= 20 && seen.peeked >= 0.2) break;
+  }
   await page.screenshot({ path: join(OUT, 'design-banner.png') }).catch(() => {});
-  const banner = await page.evaluate(readBanner);
-  if (banner.on !== 1 || banner.opened || banner.left || banner.followed < 20 || banner.peeked < 0.2) throw new Error('بنر الموحدة: ' + JSON.stringify(banner));
+  await page.evaluate(closeBanner);
+  const banner = swipes.at(-1);
+  if (banner.followed < 20 || banner.peeked < 0.2) throw new Error('بنر الموحدة لا يتبع الإصبع: ' + JSON.stringify(swipes));
+  return { swipes };
+});
+
+await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const layout = await page.evaluate(measureLayout);
   if (layout.metaTops.length !== 1) throw new Error('السنة ليست على خط واحد: ' + JSON.stringify(layout));
   if (layout.headingEdges.length !== 1) throw new Error('عناوين صفحة العمل ليست على حافة واحدة: ' + JSON.stringify(layout));
@@ -476,7 +492,7 @@ await journey('الواجهات (23 ديسمبر): بنر الموحدة يمش�
   if (layout.numberOverflow > 1) throw new Error('رقم الفصل العشري يخرج من عموده: ' + JSON.stringify(layout));
   const seasons = await page.evaluate(openSeasons);
   if (seasons.cards !== 3 || seasons.images !== 3 || seasons.ticks !== 4 || !seasons.same || !seasons.title?.includes('الموسم 3') || seasons.episodes !== 6 || !seasons.onScreen || seasons.wide.length) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
-  return { banner, layout, seasons };
+  return { layout, seasons };
 });
 
 await journey('صفوف كتالوجات الإضافات (23 ديسمبر): بلا اختيار لا يُضاف للرئيسية شيء ولا تُسأل إضافة، والمختار يظهر بعد كل الأقسام', async () => {

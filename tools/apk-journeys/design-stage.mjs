@@ -37,13 +37,29 @@ export async function mountBanner() {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, dpr: devicePixelRatio };
 }
 
+/** إقلاع التطبيق انتهى: 30 إطارًا متتاليًا بلا تعثر (حتى 20 ث). يرجع كم انتظر. */
+export async function quietPage() {
+  const start = performance.now();
+  let last = start, calm = 0;
+  while (calm < 30 && performance.now() - start < 20_000) {
+    await new Promise((r) => requestAnimationFrame(r));
+    const now = performance.now();
+    calm = now - last < 60 ? calm + 1 : 0;
+    last = now;
+  }
+  return Math.round(performance.now() - start);
+}
+
 export function readBanner() {
-  const { opened, peeked, followed, view } = window.__banner;
+  const { opened, peeked, followed } = window.__banner;
   const on = [...document.querySelectorAll('#designStage .uv-rc')].findIndex((c) => c.classList.contains('on'));
   const left = [...document.querySelectorAll('#designStage .uv-rc')].filter((c) => c.style.transform || c.style.opacity).length;
-  view.destroy();
-  document.getElementById('designStage').remove();
   return { on, opened, peeked, followed, left };
+}
+
+export function closeBanner() {
+  window.__banner.view.destroy();
+  document.getElementById('designStage').remove();
 }
 
 /** بطاقات الأنمي في صف واحد بأسماء مختلفة الطول، وسطر «تابع» باسم إنجليزي، و«إذا عجبك هذا»، وصف فصل عشري. */

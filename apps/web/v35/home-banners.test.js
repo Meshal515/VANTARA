@@ -79,6 +79,29 @@ it('الموحدة: سحبة قصيرة بطيئة ترجع مكانها، وا�
   view.destroy();
 });
 
+// كشفتها رحلة المحاكي (23 ديسمبر): سحبة بلا أي حدث حركة عُدّت ضغطة ففتحت العمل
+it('جهاز متعثّر يسلّم النزول والرفع فقط: المسافة تكفي ليقلب', async () => {
+  const { view, cards } = unified();
+  await point(cards()[0], 'pointerdown', 200, 0);
+  await point(cards()[0], 'pointerup', 320, 350);
+  expect(cards().map((c) => c.classList.contains('on'))).toEqual([false, true, false]);
+  view.destroy();
+});
+
+it('الضغطة التي تصل متأخرة بعد السحب (خيط مشغول) لا تفتح العمل، واللمسة التالية تُقبل', async () => {
+  const { drag } = await import('./motion-system.js');
+  const stage = el('div'); document.body.append(stage);
+  drag(stage, { end() {} });
+  const click = () => { const e = document.createEvent('Event'); e.initEvent('click', true, true); stage.dispatchEvent(e); return e.defaultPrevented; };
+  await point(stage, 'pointerdown', 200, 0);
+  await point(stage, 'pointerup', 320, 350);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(click()).toBe(true);
+  await point(stage, 'pointerdown', 200, 30);
+  await point(stage, 'pointerup', 201, 60);
+  expect(click()).toBe(false);
+});
+
 it('الأنمي: سحب البنر يمينًا يختار التالي في تشكيلة اليوم، وصورته تدخل من جهته', async () => {
   const now = 1_700_000_000_000;
   const show = (id, h) => ({ id, title: `A${id}`, airingAt: now + h * 3600_000, episode: 1, poster: `${id}.jpg`, banner: `${id}w.jpg`, genres: [] });
