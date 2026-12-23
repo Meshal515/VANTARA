@@ -17,6 +17,7 @@
 import { createFeedSnapshot } from './feed-snapshot.js';
 import { tagWork } from '../lib/removed-works.js';
 import { glyph } from './icons.js';
+import { createPresencePace } from './presence-pace.js';
 import { displayTitle, refForTitle } from './work-ref.js';
 import { actionList, dayLabel, el, motion, nameNode, onLongPress, parse, people, presenceState, pressable, roomInitial, shortAgo } from './social-kit.js';
 
@@ -87,7 +88,6 @@ export function createFriends(ctx) {
   const kit = people(sync);
   const me = kit.me;
   let presence = [];
-  let timer = null;
   let presenceRequest = null;
   let presenceKey = null;
   let filter = 'all';
@@ -544,6 +544,8 @@ export function createFriends(ctx) {
     return presenceRequest;
   }
 
+  const pace = createPresencePace({ every: 5_000, ask: () => (ctx.visible() && !document.hidden ? refreshPresence() : null) });
+
   function onVisibilityChange() {
     if (!document.hidden && ctx.visible()) void refreshPresence();
   }
@@ -555,16 +557,12 @@ export function createFriends(ctx) {
       entered = false;
       render();
       void refreshPresence();
-      clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       document.addEventListener('visibilitychange', onVisibilityChange);
-      timer = setInterval(() => {
-        if (ctx.visible() && !document.hidden) void refreshPresence();
-      }, 5_000);
+      pace.start();
     },
     hide() {
-      clearInterval(timer);
-      timer = null;
+      pace.stop();
       document.removeEventListener('visibilitychange', onVisibilityChange);
     },
     onChange(tables) {

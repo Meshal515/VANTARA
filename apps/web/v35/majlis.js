@@ -19,6 +19,7 @@ import { countLabel } from './plural.js';
 import { displayTitle, refForTitle } from './work-ref.js';
 import { EMOJI_GROUPS } from './emoji.js';
 import { sectionOfRef } from './anime-account.js';
+import { createPresencePace } from './presence-pace.js';
 
 /** نفس القائمة المغلقة في الخادم (`MAJLIS_REACTIONS`). */
 export const REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👏'];
@@ -76,7 +77,7 @@ export function createMajlis(ctx) {
   const me = () => sync.user?.userId;
   let filter = 'all';
   let presence = [];
-  let timer = null;
+  const pace = createPresencePace({ every: 25_000, ask: () => refreshPresence() });
 
   const profile = (userId) => sync.rows('profiles', (p) => p.user_id === userId)[0];
   const nameOf = (userId) =>
@@ -755,12 +756,10 @@ export function createMajlis(ctx) {
       if (only && filters().some(([k]) => k === only)) filter = only;
       render();
       void refreshPresence({ force: true });
-      clearInterval(timer);
-      timer = setInterval(() => void refreshPresence(), 25_000);
+      pace.start();
     },
     hide() {
-      clearInterval(timer);
-      timer = null;
+      pace.stop();
       closeBar();
     },
     closeBar,

@@ -652,6 +652,15 @@ export function createAnimeDiscover(deps) {
         setQuery(query);
       }
     },
+    /** تبديل الحساب أو إغلاق القشرة: لا مراقب ولا طلب يبقى بعدها. */
+    destroy() {
+      for (const io of watchers.values()) io.disconnect();
+      watchers.clear();
+      state.controller?.abort();
+      state.collection?.controller?.abort();
+      state.token += 1;
+      if (state.collection) state.collection.token += 1;
+    },
     openCollection,
     genreStrip,
     genreCard,

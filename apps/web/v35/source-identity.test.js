@@ -53,3 +53,10 @@ describe('هوية العمل الرسمية من داخل مصدر', () => {
     expect(series._officialIdentity).toBeUndefined();
   });
 });
+
+it('I6-23: فيلم ومسلسل باسم واحد، أو سنتان، لا يتشاركان هوية محفوظة', async () => {
+  const addon = { contentTypes: ['movie', 'series'] };
+  expect((await resolveSourceIdentity({ title: 'Heartland', type: 'movie', year: 2025 }, addon))?.id).toBe('tt39448001');
+  expect(await resolveSourceIdentity({ title: 'Heartland', type: 'series', year: 2007 }, addon)).toBe(null);
+  expect(await resolveSourceIdentity({ title: 'Heartland', type: 'movie', year: 1979 }, addon)).toBe(null);
+});

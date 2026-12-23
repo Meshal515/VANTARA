@@ -1885,6 +1885,6 @@ export function createAnime(deps) {
     idle(() => void warmToday());
   }
 
-  const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } };
+  const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } discover.destroy(); };
   return { show, loadHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, destroy };
 }

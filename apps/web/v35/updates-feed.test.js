@@ -37,3 +37,13 @@ it('keeps loading pages until the grid has many works, even when one work floods
   expect(asked.length).toBeGreaterThan(1);
   api.dispose();
 });
+
+it('TL-07: عمل محجوب بمفتاحه الرسمي لا يظهر من حدث باسمه البديل', async () => {
+  const { blockKey } = await import('../lib/adult-filter.js');
+  const { groupEvents: group } = await import('./updates-view.js');
+  blockKey('official-blocked-work');
+  const e = { id: '1', work: 'alias-of-it', section: 'manga', title: 'Alias', kind: 'chapter', number: 3, at: 1, sources: [{ s: '3asq' }] };
+  const visible = group([e]);
+  expect(visible).toHaveLength(1); // الحدث نفسه صالح للعرض لولا الحجب
+  expect(group([e], new Map([['alias-of-it', 'official-blocked-work']]))).toEqual([]);
+});

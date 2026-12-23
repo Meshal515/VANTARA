@@ -144,6 +144,8 @@ export function groupEvents(events, canonical = null) {
     // نفس العمل بأسماء مختلفة («Magic Emperor» و«Demonic Emperor»): مفتاح الهوية الواحدة
     const same = canonical?.get(e.work);
     if (same && same !== e.work) e = { ...e, work: same };
+    // المحجوب يُحفظ بمفتاحه الرسمي: حدث باسمه البديل كان يمرّ من الفحص الأول أعلاه
+    if (same && e.section === 'manga' && isBlockedKey(e.work)) continue;
     const key = `${e.section ?? ''}|${e.work}`;
     const g = byWork.get(key);
     if (!g) {
@@ -359,6 +361,8 @@ export function mountTimeline(host, {
   const load = async ({ asked = false } = {}) => {
     if (asked && state.done && !state.bridgeNext && !state.loading) { note('وصلت لآخر التحديثات'); return false; }
     if (!active() || state.loading || state.refreshing || (state.done && !state.bridgeNext)) return false;
+    // استطلاع جارٍ بدأ بموضع قديم: ردّه بعد هذه الصفحة كان يعيد مؤشر الفجوة إلى الخلف، فيُهمل
+    headRevision += 1;
     state.loading = true; controls(); status.textContent = '';
     if (!state.events.length) list.replaceChildren(...Array.from({ length: 6 }, () => el('div', 'up-skel')));
     let success = false;
@@ -425,6 +429,8 @@ export function mountTimeline(host, {
       if (section === 'manga') await loadAliases();
       const requestedCursor = state.bridgeNext;
       const page = await timeline(section, { limit: 100, ...(requestedCursor ? { before: requestedCursor } : {}) });
+      // سبقته صفحة أقدم أو تحديث: ردّه يُهمل، ونبضة المحرك تُعاد بعدهما فلا يضيع جديدها
+      if (fromEngine && active() && revision !== headRevision) pendingEnginePull = true;
       if (!active() || revision !== headRevision || !page || !Array.isArray(page.events)) return;
       if (requestedCursor && page.next === requestedCursor) return;
       const previous = new Set(state.events.map(e => e.id));
@@ -437,7 +443,8 @@ export function mountTimeline(host, {
       } else if (previous.size && page.next && !page.events.some(e => previous.has(e.id))) {
         state.bridgeKnown = previous; state.bridgeNext = page.next;
       }
-      const refreshAll = !previous.size || Boolean(page.local);
+      // صفحة من فجوة (أكثر من 100 حدث بين جلستين): أحداثها كلها تُعرض. مؤشرها تقدّم، فما يسقط هنا لا يُطلب ثانية
+      const refreshAll = !previous.size || Boolean(page.local) || Boolean(requestedCursor);
       state.events = mergeTimelineEvents(requestedCursor ? state.events : retainOutsideHead(state.events, page.events), page.events, { enteredAt: state.enteredAt, now: page.snapshotAt ?? Date.now(), refresh: refreshAll });
       paintWithScrollAnchor(list, paint);
       controls();
