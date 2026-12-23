@@ -1675,7 +1675,8 @@
 
 /* قبل وصول العربي: الأصل بإنجليزيته، أخفت قليلًا، لا مربعات رمادية */
 .v35 .cn-pending { opacity: 0.72; }
-.v35 :is(.cn-synopsis, .cn-ep-over):dir(ltr) { text-align: left; }
+/* لاتيني يمين كبقية الصف، و«…» بحاشيتها (انظر .an-card-title في anime.css) */
+.v35 :is(.cn-synopsis, .cn-ep-over):dir(ltr) { text-align: right; padding-right: 4px; }
 
 /* لم يُعثر عليه: بلا سطر حالة (قرار المالك)؛ تظهر النتائج القريبة وفحص المطوّر فقط، وإلا يختفي السطر وخطّاه */
 .v35 .cn-sources[data-state='none']:not(:empty) {
@@ -2179,7 +2180,7 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 
 /* «الموسم أولًا»: بطاقات طولية بصورة الموسم ورقمه الكبير وخط تقدّمه، ثم الموسم المفتوح بخط فيه شرطة لكل حلقة */
 .v35 .cn-detail[data-style='series'] .cn-episodes { margin-top: 26px; }
-.v35 .cn-sf-rail { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--cn-gutter, 16px)); padding: 3px var(--cn-gutter, 16px) 4px; overscroll-behavior-x: contain; }
+.v35 .cn-sf-rail { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--cn-gutter, 16px)); padding: 6px var(--cn-gutter, 16px); overscroll-behavior-x: contain; }
 .v35 .cn-sf-rail::-webkit-scrollbar { display: none; }
 .v35 .cn-sf-season { flex: none; width: 118px; padding: 0; border: 0; background: none; color: var(--text-1); font: inherit; text-align: start; cursor: pointer; }
 .v35 .cn-sf-art { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: linear-gradient(160deg, var(--surface-2), var(--surface-1)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
@@ -2194,7 +2195,7 @@ html[data-motion='off'] .v35 #home > .header .icon-btn .icon { transition: none;
 .v35 .cn-sf-season.active .cn-sf-art { outline: 2px solid var(--accent); outline-offset: 2px; }
 .v35 .cn-sf-season.active .cn-sf-name { color: var(--text-1); }
 .v35 .cn-sf-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin: 22px 0 14px; }
-.v35 .cn-sf-title { justify-self: start; min-height: 44px; padding: 0; background: none; box-shadow: none; font-size: 21px; font-weight: 800; }
+.v35 .cn-detail[data-style='series'] .cn-sf-title { justify-self: start; min-height: 44px; padding: 0; background: none; box-shadow: none; font-size: 21px; font-weight: 800; }
 .v35 .cn-sf-line { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
 .v35 .cn-sf-line .cn-eps-count { margin: 0; }
 .v35 .cn-sf-play { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }

@@ -473,7 +473,7 @@ await journey('الواجهات (23 ديسمبر): بنر الموحدة يمش�
   if (layout.lines.length !== 2 || layout.lines[0] >= layout.lines[1]) throw new Error('اسم الحلقة وعدد ما شوهد ليسا بسطرين: ' + JSON.stringify(layout));
   if (layout.numberOverflow > 1) throw new Error('رقم الفصل العشري يخرج من عموده: ' + JSON.stringify(layout));
   const seasons = await page.evaluate(openSeasons);
-  if (seasons.cards !== 3 || seasons.images !== 3 || seasons.ticks !== 4 || !seasons.same || !seasons.title?.includes('الموسم 3') || seasons.episodes !== 6 || !seasons.onScreen || seasons.overflowX > 0) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
+  if (seasons.cards !== 3 || seasons.images !== 3 || seasons.ticks !== 4 || !seasons.same || !seasons.title?.includes('الموسم 3') || seasons.episodes !== 6 || !seasons.onScreen || seasons.wide.length) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
   return { banner, layout, seasons };
 });
 

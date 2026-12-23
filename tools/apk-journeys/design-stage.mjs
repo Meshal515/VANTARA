@@ -89,8 +89,8 @@ export async function openSeasons() {
     const art = (h) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="hsl(${h} 50% 40%)"/></svg>`);
     host.className = 'v35';
     host.dataset.section = 'cinema';
-    host.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
-    host.innerHTML = '<main data-stage="cinema"></main>';
+    host.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;scrollbar-width:none;background:#000';
+    host.innerHTML = '<main class="cinema-page" data-stage="cinema"></main>';
     document.body.append(host);
     const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
     const inside = { cinema: '[data-stage="cinema"]', cinemaBody: '#cinemaBody', cinemaEpisodes: '#cinemaEpisodes', cinemaSources: '#cinemaSources', cinemaSimilar: '#cinemaSimilar', cinemaPlay: '#cinemaPlay' };
@@ -104,7 +104,7 @@ export async function openSeasons() {
     cards[2].click();
     await wait(900);
     const r = cards[2].getBoundingClientRect();
-    return { ...before, same: cards.every((c) => c.isConnected), title: host.querySelector('.cn-season-btn')?.textContent.trim(), episodes: host.querySelectorAll('.cn-ep').length, onScreen: r.left >= 0 && r.right <= innerWidth, overflowX: host.scrollWidth - host.clientWidth };
+    return { ...before, same: cards.every((c) => c.isConnected), title: host.querySelector('.cn-season-btn')?.textContent.trim(), episodes: host.querySelectorAll('.cn-ep').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.parentElement.closest('.cn-sf-rail, .cn-strip'); }).map((n) => String(n.className)).slice(0, 5) };
   } finally {
     host.remove();
     if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved);
