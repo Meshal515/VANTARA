@@ -19,12 +19,15 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.vantara.app.BuildConfig
 import com.vantara.plugins.update.ApkCheck
+import com.vantara.plugins.update.BundleFiles
 import com.vantara.plugins.update.WebBundleState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -56,6 +59,8 @@ class AppUpdatePlugin : Plugin() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
+    /** تنزيل حزمة وتنظيف المجلدات لا يجتمعان: كان التنظيف يحذف حزمة تُفك الآن، وإصداران يتزاحمان على «الجاهزة». */
+    private val webWork = Mutex()
     private val inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val http by lazy {
         OkHttpClient.Builder()
@@ -77,7 +82,7 @@ class AppUpdatePlugin : Plugin() {
         // ثم loadWebView)، فالرجوع أو الترقية يسريان على هذا الإقلاع نفسه
         lastBoot = state.onBoot()
         (lastBoot as? WebBundleState.Boot.Trial)?.let { watch(it.version) }
-        scope.launch { prune() }
+        scope.launch { webWork.withLock { prune() } }
     }
 
     override fun handleOnDestroy() {
@@ -143,7 +148,7 @@ class AppUpdatePlugin : Plugin() {
     fun healthy(call: PluginCall) {
         val version = call.getString("version") ?: ""
         val confirmed = state.healthy(version)
-        if (confirmed) scope.launch { prune() }
+        if (confirmed) scope.launch { webWork.withLock { prune() } }
         val rolledBack = (lastBoot as? WebBundleState.Boot.RolledBack)?.version
         call.resolve(JSObject().put("confirmed", confirmed).put("rolledBack", rolledBack))
     }
@@ -163,7 +168,7 @@ class AppUpdatePlugin : Plugin() {
         if (!inFlight.add(lockKey)) return call.reject("download already in progress")
         scope.launch {
             val staging = File(webRoot, "$version.partial")
-            try {
+            try { webWork.withLock {
                 val zip = File(context.cacheDir, "updates/web-$version.zip").apply { parentFile?.mkdirs() }
                 download(url, zip, sha)
                 staging.deleteRecursively()
@@ -175,12 +180,11 @@ class AppUpdatePlugin : Plugin() {
                 require(meta.optString("version") == version) { "bundle version mismatch" }
                 require(meta.optString("native") == BuildConfig.VANTARA_NATIVE) { "bundle built for other native code" }
                 val target = File(webRoot, version)
-                target.deleteRecursively()
-                require(staging.renameTo(target)) { "could not place bundle" }
+                require(BundleFiles.place(staging, target)) { "could not place bundle" }
                 require(state.stage(target.absolutePath, version, meta.optString("native"), call.getBoolean("userInitiated", false) == true)) { "not staged" }
                 prune()
                 call.resolve(JSObject().put("staged", version))
-            } catch (t: Throwable) {
+            } } catch (t: Throwable) {
                 staging.deleteRecursively()
                 call.reject(t.message ?: "web update failed")
             } finally {
@@ -206,7 +210,7 @@ class AppUpdatePlugin : Plugin() {
         state.reset()
         call.resolve()
         main.post { bridge.setServerAssetPath("public") }
-        scope.launch { prune() }
+        scope.launch { webWork.withLock { prune() } }
     }
 
     /**
@@ -259,7 +263,7 @@ class AppUpdatePlugin : Plugin() {
             }
         }
         val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
+        try { installer.openSession(id).use { session ->
             session.openWrite("base.apk", 0, apk.length()).use { out ->
                 apk.inputStream().use { it.copyTo(out, 256 * 1024) }
                 session.fsync(out)
@@ -269,6 +273,10 @@ class AppUpdatePlugin : Plugin() {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
             session.commit(PendingIntent.getBroadcast(context, id, result, flags).intentSender)
+        } } catch (t: Throwable) {
+            // جلسة لم تُسلَّم تبقى في النظام بحجم الـAPK كله
+            runCatching { installer.abandonSession(id) }
+            throw t
         }
     }
 

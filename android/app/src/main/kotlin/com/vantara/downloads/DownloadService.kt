@@ -106,6 +106,18 @@ class DownloadService : Service() {
         return !(wifiOnly && cm.isActiveNetworkMetered)
     }
 
+    /** الجاري على Wi-Fi وصارت الشبكة بيانات الجوال: يرجع إلى الطابور بما نزل منه، ويكمل عند عودة Wi-Fi. */
+    private fun yieldMetered() {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val connected = cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        if (DownloadRules.mustYield(wifiOnly, connected, cm.isActiveNetworkMetered)) requeueRunning()
+    }
+
+    private fun requeueRunning() {
+        // ما أوقفه المستخدم قبلنا يبقى على قراره
+        for (it in running.values) if (!it.cancelled) { it.reason = DownloadRules.REQUEUE; it.cancelled = true; it.transfers.cancel() }
+    }
+
     private fun promote() {
         val n = notification(this)
         if (!foreground) {
@@ -117,6 +129,7 @@ class DownloadService : Service() {
 
     /** يملأ خانات التوازي من رأس طابور الجهاز؛ الباقي يُعلن «في الانتظار» فتعرف الواجهة أنه سُلِّم. */
     @Synchronized private fun drainPending() {
+        yieldMetered()
         while (running.size < maxParallel && networkAllows()) {
             val job = pending.poll() ?: break
             if (running.containsKey(job.id)) continue
@@ -159,7 +172,8 @@ class DownloadService : Service() {
         val runner = DownloadRunner(store, transfers, torrent = { j, dest, onProgress -> torrentDownload(j, dest, handle, onProgress) },
             addonSubtitles = { j -> addonSubtitles(j) })
         running[job.id] = handle
-        handle.job = scope.launch {
+        val work = scope.launch {
+            var again: DownloadJob? = null
             try {
                 if (job.state == "ready" && job.verified && !job.resourcesComplete)
                     runner.retrySidecars(job) { emit(it) }
@@ -171,9 +185,10 @@ class DownloadService : Service() {
                     emit(job.copy(state = "canceled"))
                 } else {
                     val saved = store.read(job.id) ?: job
-                    val paused = saved.copy(state = "paused", bytes = File(store.dir(job.id), "video.part").takeIf { it.isFile }?.length() ?: saved.bytes)
+                    val paused = saved.copy(state = DownloadRules.stoppedState(saved, reason), bytes = File(store.dir(job.id), "video.part").takeIf { it.isFile }?.length() ?: saved.bytes)
                     store.write(paused)
                     emit(paused)
+                    if (reason == DownloadRules.REQUEUE) again = paused
                 }
             } catch (e: DownloadFailure) {
                 val old = store.read(job.id) ?: job
@@ -187,12 +202,17 @@ class DownloadService : Service() {
                 runCatching { store.write(saved) }
                 emit(saved)
             } finally {
-                running.remove(job.id)
+                // خدمة أُغلقت وحلّت محلها أخرى: لا تزيل عمل الجديدة ولا تشغّل الطابور بنفسها
+                running.remove(job.id, handle)
+                again?.let { enqueue(it) }
                 // التالي في طابور الجهاز يبدأ هنا، لا عند فتح التطبيق
-                drainPending()
+                instance?.drainPending()
                 if (running.isNotEmpty() || pending.isNotEmpty()) updateNotification()
             }
         }
+        handle.job = work
+        // أُغلقت الخدمة قبل أن يبدأ أصلًا: لا يبقى «جاريًا» إلى الأبد
+        work.invokeOnCompletion { running.remove(job.id, handle) }
     }
 
     /** تنزيل تورنت دائم بمحرك التطبيق نفسه، وإيقافه بإشارة الإلغاء نفسها. */
@@ -232,14 +252,16 @@ class DownloadService : Service() {
         // مهلة كلية: الترجمات إضافة على حلقة اكتملت، فلا تُبقيها «تتحقق» دقائق بسبب إضافة بطيئة
         val deadline = System.currentTimeMillis() + SUBTITLE_BUDGET_MS
         val found = providers.flatMap { p ->
-            if (System.currentTimeMillis() > deadline) emptyList()
-            else runCatching { com.vantara.addons.SubtitleProviders.discover(client, p, job.subtitleIdentity, job.episode, "download-${job.id}-${p.key}") }.getOrDefault(emptyList())
+            val left = deadline - System.currentTimeMillis()
+            if (left < 1000) emptyList()
+            else runCatching { com.vantara.addons.SubtitleProviders.discover(client, p, job.subtitleIdentity, job.episode, "download-${job.id}-${p.key}", budgetMs = left) }.getOrDefault(emptyList())
         }
         // العربية وحدها (قرار المالك): إضافة واحدة قد ترجع مئات الترجمات بكل اللغات؛ نحفظ حتى 20 عربية فقط
         val chosen = found.filter { it.lang == "ar" }.distinctBy { it.url }.take(20)
         return chosen.mapIndexedNotNull { i, t ->
-            if (System.currentTimeMillis() > deadline) return@mapIndexedNotNull null
-            val text = runCatching { client.request(t.url, "download-${job.id}-sub-$i", fallbackCharset = if (t.lang == "ar") "windows-1256" else null) }.getOrNull()
+            val left = deadline - System.currentTimeMillis()
+            if (left < 1000) return@mapIndexedNotNull null
+            val text = runCatching { client.request(t.url, "download-${job.id}-sub-$i", timeoutMs = minOf(left, 15_000L), fallbackCharset = if (t.lang == "ar") "windows-1256" else null) }.getOrNull()
             if (text.isNullOrBlank()) return@mapIndexedNotNull null
             val head = text.trimStart().take(40)
             val ext = when {
@@ -276,7 +298,9 @@ class DownloadService : Service() {
         main.removeCallbacks(lingerStop)
         networkCallback?.let { cb -> runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(cb) } }
         if (instance === this) instance = null
-        running.values.forEach { it.reason = "pause"; it.cancelled = true; it.transfers.cancel() }
+        foreground = false
+        // النظام أغلق الخدمة لا المستخدم: يرجع الجاري إلى الطابور فيكمل وحده (كان يُحفظ «متوقفًا»)
+        requeueRunning()
         scope.cancel()
         wakeLock?.takeIf { it.isHeld }?.release()
         super.onDestroy()
@@ -327,7 +351,10 @@ class DownloadService : Service() {
 
         /** نفس عميل المشغّل للمصدر نفسه: سياسة الشبكة وحجب العناوين الداخلية كما في التشغيل. */
         fun clientFor(job: DownloadJob, url: String, headers: Map<String, String>): OkHttpClient {
-            val base = Injekt.get<NetworkHelper>().client
+            var base = Injekt.get<NetworkHelper>().client
+            // بُدّل الحساب والتنزيل يعمل: يكمل بلا جلسات أحد، لا بجلسة الحساب الجديد
+            if (!DownloadRules.mayUseSession(job.accountScope, com.vantara.verification.VantaraProfiles.activeAccountScope()))
+                base = base.newBuilder().cookieJar(okhttp3.CookieJar.NO_COOKIES).build()
             return if (job.sourceId.startsWith("addon|")) com.vantara.addons.nativeAddonMediaClient(base, url, headers,
                 plainMedia = job.sourceId.startsWith(com.vantara.anime.AnimeEngine.RUNTIME_SOURCE_PREFIX)) else base
         }

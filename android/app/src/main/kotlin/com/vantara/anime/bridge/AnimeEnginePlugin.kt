@@ -596,13 +596,11 @@ class AnimeEnginePlugin : Plugin() {
                 // A legacy primary with no raw source ID must be matched unambiguously:
                 // never silently reassign a library's old ID to a different website.
                 val matched = previous?.let { old ->
-                    publisherSources.firstOrNull { it.id == old.primarySourceId }
-                        ?: publisherSources.firstOrNull {
-                            old.sourceName != null && it.name == old.sourceName && it.baseUrl == old.baseUrl
-                        }
-                        ?: publisherSources.singleOrNull { it.baseUrl == old.baseUrl && it.lang == old.sourceLang }
-                }
-                require(previous == null || matched != null || publisherSources.size == 1) {
+                    com.vantara.anime.registry.SourceIdentity.match(old, publisherSources.map {
+                        com.vantara.anime.registry.SourceIdentity.Published(it.id, it.name, it.lang, it.baseUrl)
+                    })
+                }?.let { hit -> publisherSources.first { it.id == hit.id } }
+                require(previous == null || matched != null) {
                     "SOURCE_IDENTITY_UNRESOLVED: لا يمكن ترحيل المصدر الأساسي بأمان"
                 }
                 val primary = matched ?: publisherSources.firstOrNull { it.lang.equals("ar", ignoreCase = true) }
@@ -730,7 +728,7 @@ class AnimeEnginePlugin : Plugin() {
         JSObject().put("steps", steps, ListSerializer(AnimeEngine.Step.serializer()))
     }
 
-    private val searches = ConcurrentHashMap<String, Job>()
+    private val searches = StreamSearches()
 
     /**
      * بحث متدفق: يرجع فورًا، وكل مصدر يصل بحدث `searchHit` لحظة يرد
@@ -746,12 +744,12 @@ class AnimeEnginePlugin : Plugin() {
         val loadTimeout = (call.getInt("loadTimeoutMs") ?: AnimeEngine.STREAM_LOAD_TIMEOUT_MS.toInt()).toLong()
         val maxPages = call.getInt("maxPages") ?: com.vantara.anime.SearchPages.GENERAL_SEARCH_PAGES
         val exclude = call.getArray("exclude")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet() } ?: emptySet()
-        searches.remove(id)?.cancel()
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var failure: Throwable? = null
+            val me = coroutineContext[Job]
             try {
                 engine.searchEach(query, content, timeoutMs = timeout, loadTimeoutMs = loadTimeout, maxPages = maxPages, exclude = exclude) { hit ->
-                    notifyListeners(
+                    if (searches.owns(id, me)) notifyListeners(
                         "searchHit",
                         JSObject().put("searchId", id).put("sourceId", hit.sourceId).put("ms", hit.ms)
                             .put("error", hit.error).put("skipped", hit.skipped).put("needsHuman", hit.needsHuman)
@@ -764,8 +762,7 @@ class AnimeEnginePlugin : Plugin() {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 failure = t
             } finally {
-                coroutineContext[Job]?.let { searches.remove(id, it) }
-                notifyListeners("searchDone", JSObject().put("searchId", id).apply {
+                if (searches.finish(id, me)) notifyListeners("searchDone", JSObject().put("searchId", id).apply {
                     failure?.let { error ->
                         put("error", error.javaClass.simpleName)
                         if (com.vantara.app.BuildConfig.DEBUG) put("diagnostic", com.vantara.anime.DiscoveryFailure.describe(error))
@@ -773,14 +770,14 @@ class AnimeEnginePlugin : Plugin() {
                 })
             }
         }
-        searches[id] = job
+        searches.begin(id, job)
         job.start()
         call.resolve(JSObject().put("searchId", id))
     }
 
     @PluginMethod
     fun cancelSearch(call: PluginCall) {
-        searches.remove(call.getString("searchId") ?: "")?.cancel()
+        searches.cancel(call.getString("searchId") ?: "")
         call.resolve()
     }
 

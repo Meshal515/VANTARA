@@ -14,10 +14,14 @@ object CoverShrink {
     const val TARGET_WIDTH = 600
     const val LIMIT_BYTES = 300_000
 
-    /** أكبر قوة لاثنين تُبقي العرض ≥ [target]. 1 = بلا تصغير. */
-    fun sampleFor(width: Int, target: Int = TARGET_WIDTH): Int {
+    /** شريط بعرض صغير وطول هائل (600×30000) يحجز 72MB إن فُكّ كاملًا؛ السقف 16MB لأي صورة. */
+    private const val MAX_PIXELS = 4_000_000L
+
+    /** أكبر قوة لاثنين تُبقي العرض ≥ [target]، وتزيد حتى لا يتجاوز المفكوك [MAX_PIXELS]. 1 = بلا تصغير. */
+    fun sampleFor(width: Int, height: Int = 0, target: Int = TARGET_WIDTH): Int {
         var sample = 1
         while (width / (sample * 2) >= target) sample *= 2
+        while ((width / sample).toLong() * (height / sample) > MAX_PIXELS) sample *= 2
         return sample
     }
 
@@ -35,7 +39,7 @@ object CoverShrink {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val sample = sampleFor(bounds.outWidth)
+        val sample = sampleFor(bounds.outWidth, bounds.outHeight)
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
         val scaled = if (decoded.width > TARGET_WIDTH * 3 / 2) {
             Bitmap.createScaledBitmap(decoded, TARGET_WIDTH, targetHeight(decoded.width, decoded.height), true).also { if (it !== decoded) decoded.recycle() }

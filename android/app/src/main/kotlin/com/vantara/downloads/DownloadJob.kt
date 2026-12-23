@@ -55,6 +55,8 @@ data class DownloadJob(
     val resourcesComplete: Boolean = true,
     val resourcesRetryAt: Long = 0L,
     val resourcesRetryCount: Int = 0,
+    /** حساب من أضاف التنزيل: جلسات المصادر له وحده. فارغ = تنزيل من نسخة قديمة. */
+    val accountScope: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val finishedAt: Long? = null,
 )
