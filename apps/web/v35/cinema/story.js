@@ -42,7 +42,7 @@ export function createCinemaStory(ctx) {
       const ar = found[key] ?? cachedOverview(key, texts.get(key) ?? '');
       node.classList.remove('cn-pending');
       node.textContent = ar ?? texts.get(key) ?? '';
-      if (!ar) node.dir = 'ltr';
+      node.dir = ar ? 'rtl' : 'ltr';
     }
   }
 

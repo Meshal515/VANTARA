@@ -1,6 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
-import { isNewChapter, releaseBeat, rowsForMark } from '../manga-work.js';
+import { isNewChapter, releaseBeat, rowsForMark, teamName } from '../manga-work.js';
 import { glyph } from '../icons.js';
 import { editionRows } from '../works.js';
 import { chapterKeyOf, isChapterRead, mainChapters, markChapter } from '../reading.js';
@@ -153,12 +153,13 @@ export function createMarkChapters(ctx) {
     open.type = 'button';
     const num = el('span', 'n', chapterNumberText(r));
     num.dir = 'ltr';
+    num.classList.toggle('long', num.textContent.length > 5);
     const name = r.chapter.name || '';
     const when = dateLabel(r.chapter.dateUpload);
     const t = el('span', 't');
     const b = el('b', null, plainChapterName(name) ? `الفصل ${chapterNumberText(r)}` : name);
     b.dir = 'auto';
-    t.append(b, el('span', null, [r.langLabel, when, r.chapter.scanlator].filter(Boolean).join(' · ')));
+    t.append(b, el('span', null, [r.langLabel, when, teamName(r.chapter.scanlator)].filter(Boolean).join(' · ')));
     open.append(num, t);
     const picked = Boolean(ctx.state.marking?.picked.has(chapterKeyOf(String(w.id), r)));
     if (ctx.state.marking) {

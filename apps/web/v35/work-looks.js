@@ -24,6 +24,9 @@ export function episodeRange(total, current, chosen = null, size = 25) {
 /** خط متقطع يبدأ وينتهي بشرطة كاملة مهما كان طوله. */
 const dashLine = (n = 4) => `<svg class="wl-dash" preserveAspectRatio="none" viewBox="0 0 100 2" aria-hidden="true"><line x1="0" y1="1" x2="100" y2="1" pathLength="${2 * n - 1}" stroke-dasharray="1 1"/></svg>`;
 
+/** اسم الحلقة (إنجليزي غالبًا) وما بعده بالعربية: كلٌّ معزول، فلا يقلب الاسمُ اتجاه السطر كله. */
+const isolated = (items, join = '') => items.filter(Boolean).map((x) => `<bdi>${esc(x)}</bdi>`).join(join);
+
 function parts(c) {
   const { m, glyph } = c;
   // فيلم واحد لا عمل MOVIE بعدة قصص (#323 U-02: الأنماط كانت تخفي حلقات «17-26» الثماني)
@@ -104,13 +107,13 @@ const LOOKS = {
       <div class="wl-grid">
         <aside class="wl-aside">
           <div class="wl-plate"><div class="wl-cover">${img(c.m.poster ?? c.m.posterSmall, '', 'center 20%', {eager:true})}</div><div class="wl-facts">${p.facts}</div></div>
-          <button type="button" class="wl-cta" data-ep="${p.cur}"><span class="dot">${p.play}</span><span>${esc(c.label)}<small dir="auto">${esc([p.curTitle, c.left ? `باقي ${c.left} د` : null].filter(Boolean).join(' · '))}</small></span></button>
+          <button type="button" class="wl-cta" data-ep="${p.cur}"><span class="dot">${p.play}</span><span>${esc(c.label)}<small class="wl-lines">${isolated([p.curTitle, c.left ? `باقي ${c.left} د` : null])}</small></span></button>
           <div class="wl-pg" style="--w:${c.seenRatio * 100}%"><i></i><span>${esc(c.progressText)}</span></div>
           ${p.next}${p.social}
         </aside>
         <main class="wl-main">${p.desc}${p.section('الحلقات', p.ranges + p.epRows(), 'eps')}${p.section('الشخصيات', p.chars('wl-chars', 10), 'chars')}${p.section('من نفس العالم', world.length ? `<div class="wl-world">${world.map((w) => `<button type="button" class="wn${w.here ? ' here' : ''}" ${openAttr(w)}>${img(w.posterSmall ?? w.poster)}<b dir="auto">${esc(w.title)}</b><span>${esc(worldLabel(w))}</span></button>`).join('')}</div>` : '', 'world')}${p.section('إذا عجبك هذا', p.recs('wl-recs'), 'recs')}</main>
       </div>
-      <div class="wl-dock" data-motion-fixed><span class="wl-dock-cover">${img(c.m.posterSmall ?? c.m.poster, '', 'center 20%')}</span><span class="wl-dock-text" style="--w:${c.seenRatio * 100}%"><b>${esc(c.label)}</b><small dir="auto">${esc([p.curTitle, c.progressText].filter(Boolean).join(' · '))}</small><i></i></span><button type="button" class="dot" data-ep="${p.cur}" aria-label="${esc(c.label)}">${p.play}</button></div>`;
+      <div class="wl-dock" data-motion-fixed><span class="wl-dock-cover">${img(c.m.posterSmall ?? c.m.poster, '', 'center 20%')}</span><span class="wl-dock-text" style="--w:${c.seenRatio * 100}%"><b>${esc(c.label)}</b><small>${isolated([p.curTitle, c.progressText], ' · ')}</small><i></i></span><button type="button" class="dot" data-ep="${p.cur}" aria-label="${esc(c.label)}">${p.play}</button></div>`;
   },
 
   /* ── البطاقة الطائرة ── */
@@ -133,7 +136,7 @@ const LOOKS = {
       <div class="wl-top">
         <div class="wl-cover">${img(c.m.poster ?? c.m.posterSmall, '', 'center 20%', {eager:true})}</div>
         <div class="wl-mid">${p.logo}<div class="wl-meta">${p.meta}</div><div class="wl-genres">${p.genres}</div>${p.next}</div>
-        <button type="button" class="wl-go" data-ep="${p.cur}"><span class="dot">${p.play}</span><span><b>${esc(c.label)}</b><small dir="auto">${esc([p.curTitle, c.progressText].filter(Boolean).join(' · '))}</small></span></button>
+        <button type="button" class="wl-go" data-ep="${p.cur}"><span class="dot">${p.play}</span><span><b>${esc(c.label)}</b><small class="wl-lines">${isolated([p.curTitle, c.progressText])}</small></span></button>
       </div>
       <div class="wl-body">${p.social}${p.desc}${p.section('الحلقات', p.ranges + `<div class="wl-line" style="--done:${c.lineDone}">${p.epRows()}</div>`)}${p.section('الشخصيات', p.chars('wl-ring', 9))}${p.section('من نفس العالم', world.length ? `<div class="wl-world">${world.map((w, i) => `<button type="button" class="wn${w.here ? ' here' : ''}${w.banner ? ' banner' : ''}" ${openAttr(w)}>${w.banner ? img(w.banner, 'bn') : ''}${img(w.posterSmall ?? w.poster, 'cv')}<i>${i + 1}</i><span class="t"><b dir="auto">${esc(w.title)}</b><span>${esc(worldLabel(w))}</span></span></button>`).join('')}</div>` : '')}${p.section('معلومات', p.factsBox, 'facts')}${p.section('إذا عجبك هذا', p.recs('wl-recs'), 'recs')}</div>`;
   },

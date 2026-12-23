@@ -19,6 +19,36 @@ export const TABBED_LOOKS = Object.freeze(['gallery', 'webtoon']);
 /** أي قيمة غير معروفة (ومنها نمط حُذف، أو «core» قبل أن تعرف الإعدادات أنماط المانجا) = «كلاسيكي». */
 export const mangaLook = (id) => (MANGA_LOOKS.includes(id) ? id : 'page');
 
+/** التصنيف بإملاء التطبيق: المصادر تكتبه «اكشن» و«المدرسيه» و«كوميدى». ما لا نعرفه يبقى كما جاء. */
+const GENRE_SPELLINGS = {
+  أكشن: ['اكشن'],
+  مغامرة: ['مغامره', 'مغامرات'],
+  فانتازيا: ['فانتازيا', 'فنتازيا'],
+  رومانسي: ['رومانسي', 'رومانسيه', 'رومانس'],
+  كوميديا: ['كوميديا', 'كوميدي'],
+  نفسي: ['نفسي', 'نفسيه'],
+  'قوى خارقة': ['قوي خارقه', 'خارق للطبيعه', 'خوارق'],
+  إثارة: ['اثاره', 'تشويق'],
+  رياضة: ['رياضه', 'رياضي'],
+  'حياة يومية': ['حياه يوميه', 'شريحه من حياه'],
+  إيسيكاي: ['ايسيكاي', 'عالم اخر'],
+  'فنون قتالية': ['فنون قتاليه', 'فنون قتال', 'قتاليه', 'قتال'],
+  تاريخي: ['تاريخي', 'تاريخ'],
+  مدرسي: ['مدرسي', 'مدرسيه', 'حياه مدرسيه', 'مدرسه'],
+};
+const genreKey = (text) =>
+  String(text).trim().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .split(/\s+/).map((word) => word.replace(/^ال(?=..)/, '')).join(' ');
+const GENRE_BY_KEY = new Map(Object.entries(GENRE_SPELLINGS).flatMap(([name, keys]) => keys.map((key) => [key, name])));
+/** بلا تكرار: «مدرسي» و«الحياة المدرسية» تصنيف واحد. */
+export const genreNames = (genres) => [...new Set((genres ?? []).filter(Boolean).map((g) => GENRE_BY_KEY.get(genreKey(g)) ?? String(g).trim()))];
+
+/** «الفصول» في المعلومات بنفس عدّ الرأس: الصحيحة، والجانبية (128.1) بجانبها لا فوقها. */
+export const chapterFact = (total, main) => (main < total ? `${main} + ${total - main} جانبي` : String(total));
+
+/** «official» ليست فريق ترجمة: لا تُكتب في سطر الفصل. */
+export const teamName = (scanlator) => (/^\s*official\s*$/i.test(scanlator ?? '') ? '' : scanlator ?? '');
+
 /** Distinguish a genuine wide banner from a portrait/square metadata image. */
 export const isWideMangaArtwork = (width, height) =>
   Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0 && width / height >= 1.2;

@@ -381,12 +381,12 @@ export function createCinemaHeaderTools(ctx) {
       body.append(sources);
 
       if (m.description) {
-        // القصة بالعربية: المحفوظ فورًا، وإلا هيكل خفيف حتى تصل من الخادم (والإنجليزي إن تعذّرت)
+        // القصة بالعربية: المحفوظ فورًا، وإلا الأصل يُقرأ حتى تصل من الخادم
         const about = el('section', 'cn-about');
         const ar = cachedOverview(m.id, m.description);
-        const p = el('p', `cn-synopsis clamped${ar ? '' : ' cn-pending'}`, ar ?? '');
+        const p = el('p', `cn-synopsis clamped${ar ? '' : ' cn-pending'}`, ar ?? m.description);
         p.dataset.overview = m.id;
-        p.dir = 'rtl';
+        p.dir = ar ? 'rtl' : 'ltr';
         const more = ctx.button('cn-link', 'المزيد', () => {
           const closed = p.classList.toggle('clamped');
           more.textContent = closed ? 'المزيد' : 'أقل';
@@ -596,9 +596,9 @@ export function createCinemaHeaderTools(ctx) {
       if (e.overview) {
         const key = `${m.id}:${season.n}:${e.n}`;
         const ar = cachedOverview(key, e.overview);
-        const over = el('span', `cn-ep-over${ar ? '' : ' cn-pending'}`, ar ?? '');
+        const over = el('span', `cn-ep-over${ar ? '' : ' cn-pending'}`, ar ?? e.overview);
         over.dataset.overview = key;
-        over.dir = 'rtl';
+        over.dir = ar ? 'rtl' : 'ltr';
         copy.append(over);
       }
       row.append(art, copy);
@@ -622,7 +622,7 @@ export function createCinemaHeaderTools(ctx) {
     // إعادة الرسم (بعد تعليم حلقة) تحتفظ بالقصص المعرّبة التي وصلت (لا ترجع هياكل)
     for (const old of host.querySelectorAll('.cn-ep-over[data-overview]:not(.cn-pending)')) {
       const fresh = list.querySelector(`.cn-ep-over.cn-pending[data-overview="${CSS.escape(old.dataset.overview)}"]`);
-      if (fresh) { fresh.textContent = old.textContent; fresh.classList.remove('cn-pending'); }
+      if (fresh) { fresh.textContent = old.textContent; fresh.dir = old.dir; fresh.classList.remove('cn-pending'); }
     }
     if (seriesFirst) {
       head.append(seriesTools(m, host));

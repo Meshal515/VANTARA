@@ -3233,6 +3233,9 @@ html[dir='rtl'] .v35 .aw-menu::before {
 }
 /* عناصر الأساسي المخفية تحت الأنماط: [hidden] يغلب display الخاص بها */
 .v35 .aw > [hidden] { display: none !important; }
+.v35 .wl :is(.wl-go, .wl-cta) > span:last-child { min-width: 0; max-width: 100%; }
+.v35 .wl small.wl-lines { display: grid; grid-template-columns: minmax(0, 1fr); }
+.v35 .wl small.wl-lines > bdi { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: -webkit-match-parent; }
 /* محتوى الأنماط لا يتجاوز عموده: نص الحلقة الطويل كان يمدّ العمود خارج الشاشة */
 .v35 .wl-main > *, .v35 .wl-body > *, .v35 .wl-left > *, .v35 .wl-right > *, .v35 .wl-sec { min-width: 0; }
 .v35 .wl .er { width: 100%; min-width: 0; }
@@ -3309,7 +3312,7 @@ html[dir='rtl'] .v35 .aw-menu::before {
 .v35 .wl .wl-recs::-webkit-scrollbar { display: none; }
 .v35 .wl .wl-recs .rc { display: block !important; flex: 0 0 116px; width: 116px; scroll-snap-align: start; }
 .v35 .wl .wl-recs .rc img { width: 116px; height: 174px; aspect-ratio: auto; border-radius: 10px; }
-.v35 .wl-card .wl-body > .wl-sec.wl-s-recs, .v35 .wl-screen .wl-body > .wl-s-recs { padding-inline: var(--wl-g); }
+.v35 .wl-card .wl-body > .wl-sec.wl-s-recs { padding-inline: var(--wl-g); }
 
 /* «من نفس العالم» في البطاقة الطائرة: شريط يُسحب، كل البطاقات بمقاس واحد، و«أنت هنا» بإطار لا بحجم أكبر؛
    تميل قليلًا ثم تعتدل بهدوء حين تصلها */
