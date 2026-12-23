@@ -740,7 +740,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `tap-gesture.js` ~100L — لمسة القارئ: متى تكون «ضغطة» فعلًا، لا جزءًا من تمرير. — exports: TAP, createTapRecognizer, createScrollIntent — tests: tap-gesture.test.js
 - `text-actions.js` ~10L — النصوص العادية تُنسخ من قائمة VANTARA؛ حقول التحرير تحتفظ بتحديد Android. — exports: copyableText, editableText — tests: text-actions.test.js
 - `together.css` ~300L — VANTARA Together — الدعوة، البطاقة، الأفاتارات في الشريط، لوحة الغرفة
-- `together.js` ~750L — VANTARA Together — الواجهة: الدعوة بالأفاتارات، بطاقة الشات، الأفاتارات داخل — exports: mediaFromRoom, kindLabel, stateLabel, LEFT_GRACE_MS, statusToast, positionLabel, stripPeople, createTogether +2 — tests: together-regression.test.js, together-room-fixes.test.js, together.test.js
+- `together.js` ~800L — VANTARA Together — الواجهة: الدعوة بالأفاتارات، بطاقة الشات، الأفاتارات داخل — exports: mediaFromRoom, kindLabel, stateLabel, LEFT_GRACE_MS, statusToast, positionLabel, stripPeople, createTogether +2 — tests: together-regression.test.js, together-room-fixes.test.js, together.test.js
 - `unified-discover.css` ~40L — «اكتشف» الموحد: بلا حاويات حول الأقسام، حافة يمنى واحدة 20px، وإيقاع 28px بين الأقسام
 - `unified-discover.js` ~350L — «اكتشف» الموحد (توحيد المحتوى): كان شريط «اكتشف» يفتح اكتشاف المانجا وحده، و«التصنيفات» و«كل الأعمال» — exports: DISCOVER_TYPES, createCinemaPager, createUnifiedDiscover — tests: unified-view.test.js
 - `unified-home.js` ~150L — الرئيسية المشتركة (توحيد المحتوى): أعمالك من الأقسام الثلاثة في مكان واحد، كل عمل بوسم نوعه. — exports: KINDS, KIND_TAG, describeRef, collectItems, dedupeByIds, loadIdentity, unifiedFeed, filterItems +1 — tests: unified-home.test.js
@@ -806,9 +806,10 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `chapter.js` ~600L — (section of reader.js openSmartReader) — exports: announce, appendNext, chapterError, goNext, loadSlot, loadingBlock, makeSegment, nav +13 — tests: reader-page-once.test.js, web-findings-medium.test.js
 - `frame.js` ~200L — فريم (section of reader.js openSmartReader) — exports: enterFrameMode, exitFrameMode, openFrameSend, paintFrame
 - `menu.js` ~200L — قائمة ⋮ (section of reader.js openSmartReader) — exports: openMenu, openTogetherInvite, workNow
+- `reading-time.js` ~60L — زمن القراءة حيث لا عدّاد أصلي (ويندوز). كل إرسال كتابات على الخادم (باقة Cloudflare المجانية محدودة)، والعملية — exports: SEND_EVERY_MS, createReadingTime
 - `scroll-progress.js` ~250L — (section of reader.js openSmartReader) — exports: afterProgress, bindScrub, flushProgress, observePages, updateProgress — tests: reader-usage-pace.test.js
 - `scroll-stalls.js` ~30L — (section of reader.js openSmartReader) — exports: openStalls
-- `together.js` ~150L — (section of reader.js openSmartReader) — exports: attachTogether, followActive, followMotion, followScroll, following, placeAt, reportScroll, segs +2
+- `together.js` ~150L — (section of reader.js openSmartReader) — exports: attachTogether, followActive, followMotion, followScroll, following, placeAt, reportScroll, segs +2 — tests: together-regression.test.js
 - `toolbar.js` ~50L — الشريط والإعدادات (section of reader.js openSmartReader) — exports: applySettings, setChrome, sheetItem
 - `touch.js` ~30L — (section of reader.js openSmartReader) — exports: onTap, pointer
 - `zoom.js` ~60L — التكبير (من الإعدادات فقط) (section of reader.js openSmartReader) — exports: closeZoom, dist, layerPoint, midOf, openZoom, paintZoom, zoom

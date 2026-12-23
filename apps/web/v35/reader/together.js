@@ -72,6 +72,7 @@ export function createReaderTogether($ctx) {
 
   function attachTogether(session) {
     if ($ctx.tg || !session || session.media?.kind !== 'manga' || session.media.seriesRef !== ref) return;
+    let missing = null;
     $ctx.tg = readerBridge(session, {
       seriesRef: ref,
       onFollow: ({ chapter, index, at }) => {
@@ -81,7 +82,8 @@ export function createReaderTogether($ctx) {
         else if ($ctx.loadingChapter !== chapter) {
           const row = sequence.find((r) => Number(r.number) === chapter);
           if (row) void openChapter(row, { startAt: index });
-          else toast(`المضيف في الفصل ${chapter}، وما لقيناه عندك`);
+          // مرة لكل فصل: كل تمريرة من المضيف كانت تعيد التنبيه نفسه 12 مرة في الثانية
+          else if (missing !== chapter) { missing = chapter; toast(`المضيف في الفصل ${chapter}، وما لقيناه عندك`); }
         }
       },
     });
