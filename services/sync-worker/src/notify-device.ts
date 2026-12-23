@@ -40,16 +40,17 @@ export async function notifyOwner(env: Env, request: Request, now: number): Prom
   if (!token) return null;
   const hash = await tokenHash(env, token);
   const row = await env.DB.prepare(
-    `SELECT d.user_id FROM notify_devices d
+    `SELECT d.user_id, d.last_used_at FROM notify_devices d
        JOIN accounts a ON a.user_id = d.user_id AND a.lifecycle = 'ACTIVE' AND a.suspended_at IS NULL
       WHERE d.token_hash = ?
         AND (d.device_id IS NULL OR EXISTS (
           SELECT 1 FROM trusted_devices td
            WHERE td.user_id = d.user_id AND td.device_id = d.device_id AND td.revoked_at IS NULL
         ))`,
-  ).bind(hash).first<{ user_id: string }>();
+  ).bind(hash).first<{ user_id: string; last_used_at: number | null }>();
   if (!row) return null;
-  await env.DB.prepare('UPDATE notify_devices SET last_used_at = ? WHERE token_hash = ?').bind(now, hash).run();
+  // مرة في اليوم: كل جهاز يفحص 96 مرة يوميًا، والكتابة في كل فحص كانت أكبر كتابة ثابتة والتطبيق مغلق
+  if (now - Number(row.last_used_at ?? 0) >= 86_400_000) await env.DB.prepare('UPDATE notify_devices SET last_used_at = ? WHERE token_hash = ?').bind(now, hash).run();
   return { userId: row.user_id, hash };
 }
 

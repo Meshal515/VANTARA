@@ -15,6 +15,14 @@ export function pulseInterval({ hot, idleMs }) {
   return idleMs >= IDLE_AFTER_MS ? IDLE_PULSE_MS : PULSE_MS;
 }
 
+export const BEAT_MS = 25_000;
+export const IDLE_BEAT_MS = 60_000;
+
+/** نبضة الحضور (كتابة في D1): جوال مفتوح بلا لمس يكفيه كل دقيقة، ويبقى تحت مهلة «غير متصل» (90 ث). */
+export function beatInterval({ idleMs, reading = false }) {
+  return !reading && idleMs >= IDLE_AFTER_MS ? IDLE_BEAT_MS : BEAT_MS;
+}
+
 /**
  * ذاكرة قصيرة لنداء يطلبه أكثر من شاشة: الطلبات المتزامنة تشترك في ردّ واحد، وما عمره أقل من `ttlMs` يُعاد كما هو.
  * `key` يتغير بتغير الحساب فلا يُقرأ رد حساب لآخر، والفشل لا يُحفظ.

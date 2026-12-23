@@ -3043,7 +3043,9 @@ async function handlePresenceBeat(
       now,
     )
     .run();
-  return json({ ok: true });
+  // رقم المزامنة مع الرد: الجهاز يستغني به عن نبضة /v1/pulse مستقلة
+  await publishDue(env, now);
+  return json({ ok: true, rev: await currentRev(env) });
 }
 
 /**

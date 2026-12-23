@@ -89,7 +89,8 @@ import { createSecurityNotice } from './screens/security-notice.js';
 import { REPORT_KINDS, REPORT_KIND_LABELS, submitReport } from './lib/report.js';
 import { assertChoiceContext, decide, readLocalChoices, setChoiceOwner, setChoiceWriter, setEntitlement, usedPackagesFrom, writeLocalChoices } from './lib/source-entitlement.js';
 import { startExtensionSync } from './lib/extension-sync.js';
-import { IDLE_AFTER_MS, pulseInterval } from './lib/request-pace.js';
+import { BEAT_MS, beatInterval, IDLE_AFTER_MS, pulseInterval } from './lib/request-pace.js';
+import { createUsageMeter } from './lib/usage-meter.js';
 import {
   NOTIFICATION_LABELS,
   popupPatch,
@@ -213,12 +214,13 @@ const identityHeader = () => sync.authorizationHeader ?? null;
 
 // ───────────────────────────── الحضور ووقت الاستخدام ─────────────────────────────
 
-const BEAT_MS = 25_000;
-/** الوقت المتراكم يُرسل كل دقيقتين: عملية لكل نبضة إهدار بلا فائدة. */
-const USAGE_FLUSH_MS = 120_000;
 
 let beatTimer = null;
-let usageMs = 0;
+const usageMeter = createUsageMeter({
+  enqueue: (usage) => sync.enqueue('usage.add', usage),
+  scope: () => (sync?.user?.userId ? `${sync.serverId ?? ''}:${sync.user.userId}` : null),
+});
+let lastBeatAt = 0;
 let lastTick = Date.now();
 
 function tickUsage() {
@@ -228,15 +230,12 @@ function tickUsage() {
   // الخلفية والشاشة المقفلة لا تُحتسب: النبضة لا تصل أصلًا وهو مخفي، والفجوة
   // مسقوفة حتى لا تُسجّل فترة نوم الجهاز كاستخدام
   if (document.visibilityState === 'visible' && delta > 0) {
-    usageMs += Math.min(delta, BEAT_MS * 2);
+    usageMeter.add(Math.min(delta, BEAT_MS * 2));
   }
 }
 
 function flushUsage() {
-  if (usageMs < 1000) return;
-  const day = new Date().toISOString().slice(0, 10);
-  sync.enqueue('usage.add', { activeMs: Math.floor(usageMs), day });
-  usageMs = 0;
+  usageMeter.flush();
 }
 
 function presencePayload() {
@@ -274,19 +273,17 @@ function startHeartbeat() {
   if (beatTimer) return;
   beatSoon();
   lastTick = Date.now();
-  let sinceFlush = 0;
   beatTimer = setInterval(() => {
     tickUsage();
     // المشغّل الأصلي يرسل نبضته بنفسه؛ مؤقت WebView يتوقف في الخلفية.
     if (document.visibilityState !== 'visible') return;
-    void sync.beat(presencePayload());
+    const now = Date.now();
+    if (now - lastBeatAt >= beatInterval({ idleMs: now - lastInputAt, reading: Boolean(state.reading) }) - 250) {
+      lastBeatAt = now;
+      void sync.beat(presencePayload());
+    }
     // شريط الأصدقاء القديم وحده يرسم من هنا؛ بقية الشاشات تسأل بنفسها وهي ظاهرة
     if (document.querySelector('[data-role="friends"]')) void refreshPresence();
-    sinceFlush += BEAT_MS;
-    if (sinceFlush >= USAGE_FLUSH_MS) {
-      sinceFlush = 0;
-      flushUsage();
-    }
   }, BEAT_MS);
 
   document.addEventListener('visibilitychange', () => {
@@ -3003,10 +3000,10 @@ function askNewPinAfterReset() {
   });
 }
 syncPhoneNotify();
-// النبض هو من يكتشف الجديد ويسحبه؛ هذا السحب شبكة أمان (استعادة نسخة على الخادم) لا أكثر
+// النبض هو من يكتشف الجديد (ومعه استعادة نسخة على الخادم: رقم أقل) ويسحبه؛ هذا السحب شبكة أمان لا أكثر
 setInterval(() => {
   if (!sync.localMode && document.visibilityState === 'visible') void sync.pull();
-}, 5 * 60_000);
+}, 30 * 60_000);
 // نبض تكيّفي: 4 ثوانٍ داخل المجلس/Together، و15 ثانية في بقية الشاشات، ويبطؤ حين لا يلمس أحد الشاشة
 // (lib/request-pace.js)، وصفر طلبات في الخلفية
 let lastPulseAt = 0;
@@ -3026,7 +3023,8 @@ setInterval(() => {
   const hot = page === 'majlis' || page === 'together' || Boolean(document.querySelector('.v35-majlis, .v35-together, .tg-room'));
   const now = Date.now();
   const interval = pulseInterval({ hot, idleMs: now - lastInputAt });
-  if (now - lastPulseAt < interval - 250) return;
+  // نبضة حضور أعادت رقم المزامنة للتو تكفي عن هذه
+  if (now - Math.max(lastPulseAt, sync.pulsedAt ?? 0) < interval - 250) return;
   lastPulseAt = now;
   void sync.pulse();
 }, 4_000);

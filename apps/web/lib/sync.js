@@ -1721,7 +1721,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   async function beat(body) {
     if (localMode || !token) return;
     try {
-      await request('/v1/presence', { method: 'POST', body });
+      const out = await request('/v1/presence', { method: 'POST', body });
+      // خادم حديث يعيد رقم المزامنة مع الحضور: نبضة الحضور تغني عن نبضة الجديد (request-pace.js)
+      if (Number.isFinite(out?.rev)) { pulsedAt = Date.now(); await noticeRev(out.rev); }
     } catch {
       // نبضة فائتة لا تستحق خطأً مرئيًا
     }
@@ -2192,11 +2194,17 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
    * هل عند الخادم جديد؟ رقم واحد لا فروقات: رخيص بما يكفي ليُسأل كل ثوانٍ
    * والتطبيق مفتوح، فتصل رسالة صديقك وإيصاله في ثوانٍ.
    */
+  let pulsedAt = 0;
+  /** أعلى = جديد. أقل = الخادم استُعيد من نسخة أقدم، والسحب يعيد البناء (needsFullResync). */
+  async function noticeRev(rev) {
+    if (Number.isFinite(rev) && rev !== cursor && !pulling) await pull();
+  }
   async function pulse() {
     if (localMode || !token || pulling) return;
     try {
       const out = await request('/v1/pulse');
-      if (Number(out?.rev) > cursor) await pull();
+      pulsedAt = Date.now();
+      await noticeRev(Number(out?.rev));
     } catch {
       // نبضة فائتة؛ السحب الدوري يلتقط ما فات
     }
@@ -2295,6 +2303,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     },
     get user() {
       return user;
+    },
+    /** آخر مرة قال فيها الخادم رقم المزامنة (نبضة أو حضور). */
+    get pulsedAt() {
+      return pulsedAt;
     },
     get signedIn() {
       return Boolean(token);
