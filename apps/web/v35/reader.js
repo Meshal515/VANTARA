@@ -419,7 +419,7 @@ export function openSmartReader(deps, ctx) {
     readerTogetherSection().followMotion.suspend();
     loadingChapter = Number(row.number);
     tickActive();
-    flushProgress({ final: true });
+    flushProgress();
     readerTogetherSection().state.token += 1;
     const token = readerTogetherSection().state.token;
     // كل ما لم يبدأ من الفصول المعروضة لا يزاحم ما ستقرؤه الآن
@@ -479,7 +479,7 @@ export function openSmartReader(deps, ctx) {
     if (readerTogetherSection().state.seg === seg) return;
     if (readerTogetherSection().state.seg) {
       tickActive();
-      flushProgress({ final: true });
+      flushProgress();
     }
     readerTogetherSection().state.seg = seg;
     stallRecorder?.note('chapter', `دخول ${chapterLabel(seg.row)}`);

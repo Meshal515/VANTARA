@@ -1,5 +1,6 @@
 // Extracted from reader.js (openSmartReader) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
+import { createReadingTime } from './reading-time.js';
 import { AUTO_READ_RATIO, HISTORY_READ_RATIO, markChapter, shouldAutoMark } from '../reading.js';
 import { PRIORITY, chapterLabel, neighbors, readRatio } from '../reader-core.js';
 
@@ -186,31 +187,30 @@ export function createReaderScroll($ctx) {
     readerTogetherSection().state.progressTimer = setTimeout(() => flushProgress(), 1500);
   }
 
-  /**
-   * `final`: مغادرة (خروج، فصل آخر، التطبيق للخلفية). زمن القراءة تراكمي ولا يندمج في الطابور، فكل إرسال كتابة على
-   * الخادم: كان يُرسل كل 5 ث (720 في الساعة). الآن دقيقة كاملة في المرة، وما بقي عند المغادرة.
-   */
+  // زمن القراءة يُنسب إلى العمل نفسه ولا يُستنتج من وقت بقاء التطبيق مفتوحًا. تجميعه وإرساله في reading-time.js
+  let readingTime = null;
+  const timeOf = () => {
+    if (readingTime) return readingTime;
+    readingTime = createReadingTime({ sync, account: sync.user?.userId, work: () => ({ ref, title: ctx.title, cover: ctx.work?.coverImage?.large ?? readerTogetherSection().segs[0]?.row.manga?.thumbnailUrl ?? null }) });
+    readingTime.recover();
+    return readingTime;
+  };
+
+  /** `final`: خروج من القارئ أو ذهاب التطبيق للخلفية. تبديل الفصل ليس مغادرة: الزمن للعمل كله. */
   function flushProgress({ final = false } = {}) {
     clearTimeout(readerTogetherSection().state.progressTimer);
     readerTogetherSection().state.progressTimer = null;
-    // زمن القراءة يُنسب إلى العمل نفسه ولا يُستنتج من وقت بقاء التطبيق مفتوحًا.
+    let fresh = 0;
     for (const part of readerTogetherSection().segs) {
       writePosition(part);
-      if ($ctx.nativeTime) continue;
-      let credit = Math.floor(part.activeMs - (part.creditedMs ?? 0));
-      if (!final && credit < 60_000 && !part.pendingCredit) continue;
-      while (credit > 0) {
-        part.pendingCredit ??= { amount: Math.min(credit, 15 * 60_000), id: crypto.randomUUID() };
-        const { amount, id } = part.pendingCredit;
-        sync.enqueue('usage.work', {
-          seriesRef: ref, seriesTitle: ctx.title,
-          coverUrl: ctx.work?.coverImage?.large ?? part.row.manga?.thumbnailUrl ?? null,
-          section: 'manga', activeMs: amount,
-        }, { opId: id, requireDurable: true });
-        part.pendingCredit = null;
-        part.creditedMs = (part.creditedMs ?? 0) + amount;
-        credit -= amount;
-      }
+      const credit = Math.floor((part.activeMs ?? 0) - (part.creditedMs ?? 0));
+      if ($ctx.nativeTime || credit <= 0) continue;
+      part.creditedMs = (part.creditedMs ?? 0) + credit;
+      fresh += credit;
+    }
+    if (!$ctx.nativeTime) {
+      timeOf().add(fresh);
+      if (final) timeOf().leave();
     }
     const seg = readerTogetherSection().state.seg;
     if (!seg || !seg.pages.length) return;
