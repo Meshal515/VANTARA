@@ -110,3 +110,38 @@ export async function openSeasons() {
     if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved);
   }
 }
+
+/** صفوف الإضافات في رئيسية السينما: بلا اختيار لا يُضاف شيء، والمختار يُرى بعد كل الأقسام. إضافة بديلة، والتخزين حقيقي. */
+export async function addonRows() {
+  const { createCinemaHome } = await import('/v35/cinema/home.js');
+  const { catalogKey, writeAddonRows } = await import('/lib/addon-rows.js');
+  const account = 'design-journey';
+  const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
+  const stage = el('div', 'v35');
+  stage.dataset.section = 'cinema';
+  stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
+  const host = el('div', 'cinema-page');
+  stage.append(host);
+  document.body.append(stage);
+  let asked = 0;
+  const addon = { key: 'journey', name: 'Journey', protocol: 'stremio', enabled: true, catalogs: [{ type: 'movie', id: 'top', name: 'Journey Movies' }] };
+  const runtime = { ready: Promise.resolve(), registry: { list: () => [addon] }, adapter: () => ({ catalog: async () => { asked += 1; return [1, 2, 3].map((n) => ({ id: `tt000000${n}`, type: 'movie', name: `Movie ${n}` })); } }) };
+  const rail = (title, items, card) => { const s = el('section', 'cn-rail'); const strip = el('div', 'cn-strip'); strip.append(...items.map((m) => card(m))); s.append(el('h2', null, title), strip); return s; };
+  const view = createCinemaHome({ HERO_FULL_BLEED: false, billboard: () => el('div'), chart: () => el('div'), continueCard: () => el('i'), continuing: () => [], deps: { sync: { user: { userId: account } }, currentPage: () => 'home', addonRuntime: async () => runtime }, el, genreGrid: () => el('div', 'journey-genres'), homeLists: () => ({}), openDiscover() {}, openLibrary() {}, openList() {}, posterCard: (m) => el('button', 'cn-poster', m.title), q: () => host, rail, shelf: () => [], slim: (x) => x, button: (c, t) => el('button', c, t), state: { kind: 'all', hero: {}, updates: [] } });
+  try {
+    writeAddonRows(account, []);
+    const off = view.renderHome({ movies: [], series: [] });
+    const without = { rows: off.querySelectorAll('.cn-addon-rows').length, asked };
+    const saved = writeAddonRows(account, [catalogKey('journey', 'movie', 'top')]);
+    const on = view.renderHome({ movies: [], series: [] });
+    await new Promise((r) => setTimeout(r, 1200));
+    const cards = [...on.querySelectorAll('.cn-addon-row .cn-poster')];
+    const r = cards[0]?.getBoundingClientRect();
+    return { without, saved, order: [...on.children].slice(-3).map((n) => n.className), cards: cards.length, title: on.querySelector('.cn-addon-row h2')?.textContent, shown: Boolean(r && r.width > 20 && r.height > 5), asked };
+  } finally {
+    view.stopAddonRows();
+    writeAddonRows(account, []);
+    localStorage.removeItem(`vantara.cinema.addonRows.v1:${account}`);
+    stage.remove();
+  }
+}

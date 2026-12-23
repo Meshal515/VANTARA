@@ -2,10 +2,17 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { catalog } from '../../lib/cinema-meta.js';
 import { agoAr, latestGroups, unitLabel } from '../updates-view.js';
+import { getAddonRuntime } from '../../addons/runtime.js';
+import { createAddonRowsHome } from './addon-rows-view.js';
 
 export function createCinemaHome(ctx) {
   const { HERO_FULL_BLEED, billboard, chart, continueCard, continuing, deps, el, genreGrid, homeLists, openDiscover, openLibrary, openList, posterCard, q, rail, shelf, slim } = ctx;
   // live: button, state
+
+  const addonRows = createAddonRowsHome({
+    account: () => deps.sync?.user?.userId ?? null, el, getRuntime: deps.addonRuntime ?? getAddonRuntime, posterCard, rail,
+    get button() { return ctx.button; },
+  });
 
   // ───────────── الرئيسية ─────────────
 
@@ -52,6 +59,9 @@ export function createCinemaHome(ctx) {
     if (wants('series') && data.topSeries?.length) page.append(chart('أعلى المسلسلات تقييمًا', data.topSeries, all('topSeries')));
     const genreLists = [data.movies, data.series, data.topMovies, data.topSeries, data.fresh].map((l) => l ?? []);
     page.append(genreGrid((g) => openDiscover({ genre: g, type: k === 'series' ? 'series' : 'movie' }), genreLists, k === 'series' ? 'series' : 'movie'));
+    // ما اختاره المستخدم من كتالوجات إضافاته: بعد كل الأقسام، وبلا اختيار لا شيء
+    const extra = addonRows.mount(wants);
+    if (extra) page.append(extra);
     page.append(el('p', 'cn-credit', 'بيانات الأعمال من Cinemeta · القصص معرّبة · التشغيل من المصادر العربية'));
     q('cinemaHome').replaceChildren(page);
     return page;
@@ -117,5 +127,5 @@ export function createCinemaHome(ctx) {
     return c;
   }
 
-  return { fetchHome, loadUpdates, renderHome, renderSkeleton };
+  return { fetchHome, loadUpdates, renderHome, renderSkeleton, stopAddonRows: addonRows.stop };
 }

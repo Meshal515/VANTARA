@@ -244,6 +244,9 @@
 .v35 .cn-empty .cn-btn {
   margin-top: 12px;
 }
+/* صفوف كتالوجات الإضافات: سطر السبب مكان الأعمال حين لا تُعرض */
+.v35 .cn-addon-row > .cn-note { margin: 0 var(--cn-gutter); text-align: start; }
+.v35 .cn-addon-row > .cn-skel-line { margin-inline: var(--cn-gutter); }
 .v35 .cn-note,
 .v35 .cn-credit {
   margin: 24px var(--cn-gutter) 8px;

@@ -1444,6 +1444,9 @@ export function createCinema(deps) {
     try { offPlayback?.(); } catch {}
     for (const w of gridWatchers) w.io?.disconnect();
     gridWatchers.clear();
+    cinemaHomeSection$?.stopAddonRows();
   }
-  return { show, loadHome, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, destroy };
+  /** تغيّر ما تعرضه الرئيسية من الإعدادات (صفوف الإضافات): تُرسم من بياناتها المحفوظة، بلا طلب جديد. */
+  function refreshHome() { if (state.home) renderHome(state.home); }
+  return { show, loadHome, refreshHome, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, destroy };
 }
