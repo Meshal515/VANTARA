@@ -26,6 +26,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `ReadChunk.kt` ~50L — exports: ReadChunk
 - `TorrentDataSource.kt` ~90L — exports: TorrentDataSource
 - `TorrentEngine.kt` ~1.5kL — exports: TurboAsk, TorrentEngine
+- `TorrentMemory.kt` ~80L — exports: TorrentMemory
 - `TorrentPolicy.kt` ~600L — exports: TorrentRequest, TorrentFile, TorrentStats, ReadWait, TorrentFacts, PieceRead, TorrentPolicy, TorrentPrefetch +5
 
 ## android/app/src/main/kotlin/com/vantara/anime/
@@ -423,7 +424,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `boot.js` ~200L — exports: renderInstallPreview, createDesktopVerification, bridgeLegacySources, installDesktopBridges — tests: boot.test.js, integration.test.js, runtime-sharing.test.js
 - `default-addons.js` ~150L — exports: DESKTOP_DEFAULT_ADDONS_VERSION, DESKTOP_DEFAULT_ADDONS, startDesktopDefaultAddons — tests: default-addons.test.js
 - `desktop.css` ~10L
-- `engine.js` ~500L — exports: createDesktopEngine — tests: engine.test.js
+- `engine.js` ~550L — exports: createDesktopEngine — tests: engine.test.js
 - `first-party.js` ~70L — exports: installFirstPartyTransport — tests: first-party.test.js
 - `full-boot.js` ~10L — القشرة تستبدل مدخل /index.html بهذا حتى تسبق الجسور قراءة app.js.
 - `index.html` ~10L
@@ -442,6 +443,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/lib/
 - `account-store.js` ~150L — Account recovery copies never share localStorage's small string quota. — exports: createAccountStore — tests: account-store.test.js, sync-session-owner-race.test.js, sync-session-ownership.test.js, sync.test.js
+- `addon-rows.js` ~100L — exports: MAX_ADDON_ROWS, catalogKey, catalogChoices, readAddonRows, writeAddonRows, loadAddonRows — tests: addon-rows.test.js
 - `adult-filter.js` ~150L — exports: adultGenre, adultTitle, adultSource, ecchiGenre, dirtyEcchiGenre, adultManga, ecchiManga, isBlockedKey +6 — tests: adult-filter.test.js, great-stabilization.integration.test.js
 - `anilist.js` ~350L — بوابة واحدة لكل طلبات AniList في التطبيق. — exports: AnilistBusyError, createAnilistGate, anilistFetch, anilistUserFetch, anilistState — tests: anilist.test.js, final-stabilization.test.js, phase2-engines.test.js, unit2-engineering-loop.test.js
 - `anime-art.js` ~150L — فن صفحة الأنمي كالمسلسلات: صورة لكل حلقة (لقطة منها) وشعار العنوان بدل النص. — exports: anilistIdOf, episodeStill, loadHdStills, episodeTitleOf, animeLogoOf, loadAnimeArt — tests: anime-art.test.js, anime-hero-scheduler.test.js, hero-pick.test.js, unit2-engineering-loop.test.js

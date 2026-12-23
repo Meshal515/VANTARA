@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDesktopEngine } from './engine.js';
 import { createDesktopRuntime } from './runtime.js';
 
@@ -470,4 +470,85 @@ it('«رشّح الحلقة لصديق» من مشغّل ويندوز يمر ب�
   expect(items).toMatchObject([{ type: 'episode', animeId: '52991', title: 'Frieren', episode: 1, toId: 'u2', userId: 'me' }]);
   expect((await f.engine.outbox({ userId: 'me' })).items).toEqual([]);
   await f.engine.closeSession({ session: 's' });
+});
+
+describe('الحلقة التالية في ويندوز', () => {
+  /** مصدران: مصدر التشغيل سريع، والثاني لا يرد أبدًا للحلقة 2. */
+  function series({ warmed = true } = {}) {
+    const f = fixture(), warm = [], asked = [], order = [];
+    const stream = (n) => ({ ...f.stream, infoHash: String(n).repeat(40) });
+    const make = (id) => ({
+      episodes: async () => [1, 2, 3].map((number) => ({ number, url: `${id}:${number}`, type: 'series' })),
+      servers: async (ep) => { asked.push(`${id}:${ep.number}`); order.push(`ask:${ep.number}`); if (id === 'slow' && ep.number > 1) return new Promise(() => {}); return [{ name: id, url: ep.url, n: ep.number }]; },
+      streams: async (server) => [stream(server.n)],
+    });
+    const sources = { fast: make('fast'), slow: make('slow') };
+    const addons = { ready: Promise.resolve(), registry: { snapshot: () => ({ release() {} }), list: () => [] }, sources: { source: (id) => sources[id], def: (id) => ({ label: id }), list: () => [] } };
+    let event;
+    const starts = [];
+    const bridge = { ...f.bridge, startPlayback: async (a) => { starts.push(a); order.push('start'); return { started: true }; }, stopPlayback: async () => { order.push('stop'); }, playbackCommand: async () => {}, onEvent: (fn) => { event = fn; return () => {}; }, prewarmTorrent: async (a) => { warm.push(a); return { prewarmed: warmed }; } };
+    const engine = createDesktopEngine({ bridge, getRuntime: () => ({ addons, ready: Promise.resolve() }) });
+    return { engine, starts, warm, asked, order, emit: (e) => event(e) };
+  }
+  async function playing(f, copies) {
+    const done = new Promise((resolve) => f.engine.addListener('prepared', resolve));
+    await f.engine.prepare({ session: 's', copies: copies.map((sourceId) => ({ sourceId, id: 'w' })), episode: 1 });
+    await done;
+    const routes = (await f.engine.routes({ session: 's' })).routes;
+    await f.engine.play({ session: 's', candidate: routes.find((r) => r.sourceId === 'fast').id, title: 'عمل' });
+    f.emit({ type: 'playback/ready', session: 's' });
+  }
+  const at = (f, left) => f.emit({ type: 'playback/progress', session: 's', position: 1_400_000 - left, duration: 1_400_000 });
+
+  it('قبل النهاية بثلاث دقائق تُجهَّز وتُسخَّن بصمت، ولا شيء قبلها', async () => {
+    const f = series(), shown = [];
+    await playing(f, ['fast']);
+    for (const name of ['route', 'prepared', 'sessionClosed']) f.engine.addListener(name, (e) => shown.push(e.session));
+    f.warm.length = 0;
+    at(f, 600_000);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(f.asked).toEqual(['fast:1']);
+    at(f, 170_000);
+    await vi.waitFor(() => expect(f.asked).toEqual(['fast:1', 'fast:2']));
+    await new Promise((r) => setTimeout(r, 20));
+    at(f, 169_000); at(f, 168_000);
+    await vi.waitFor(() => expect(f.warm).toHaveLength(1));
+    expect(f.warm[0]).toMatchObject({ role: 'next', candidate: { infoHash: '2'.repeat(40) } });
+    expect(shown).toEqual([]);
+    expect(f.starts).toHaveLength(1);
+    await f.engine.closeSession({ session: 's' });
+  });
+
+  it('الانتقال يشغّل ما جُهّز بلا سؤال المصدر من جديد', async () => {
+    const f = series();
+    await playing(f, ['fast']);
+    at(f, 100_000);
+    await vi.waitFor(() => expect(f.asked).toContain('fast:2'));
+    await new Promise((r) => setTimeout(r, 20));
+    f.order.length = 0;
+    await f.engine.changeEpisode({ session: 's', episode: 2 });
+    expect(f.order).toEqual(['stop', 'start']);
+    expect(f.starts[1]).toMatchObject({ position: 0, candidate: { infoHash: '2'.repeat(40) } });
+    await f.engine.closeSession({ session: 's' });
+  });
+
+  it('مصدر لا يرد لا يؤخر الحلقة: مصدر الحلقة الحالية يكفي', async () => {
+    const f = series();
+    await playing(f, ['slow', 'fast']);
+    const moved = f.engine.changeEpisode({ session: 's', episode: 2 });
+    await Promise.race([moved, new Promise((_, reject) => setTimeout(() => reject(new Error('انتظر المصدر المعلّق')), 2000))]);
+    expect(f.starts[1].candidate.infoHash).toBe('2'.repeat(40));
+    await f.engine.closeSession({ session: 's' });
+  });
+
+  it('إغلاق المشغّل يلغي تجهيز التالية', async () => {
+    const f = series();
+    await playing(f, ['fast']);
+    at(f, 100_000);
+    await f.engine.closeSession({ session: 's' });
+    f.warm.length = 0;
+    at(f, 50_000);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(f.warm).toEqual([]);
+  });
 });

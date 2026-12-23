@@ -368,6 +368,8 @@ export const PREWARM_ROLES=Object.freeze({
   top:Object.freeze({rank:3,limit:1,head:8*1024*1024,tail:2*1024*1024}),
   hover:Object.freeze({rank:2,limit:1,head:8*1024*1024,tail:2*1024*1024}),
   background:Object.freeze({rank:1,limit:2,head:2*1024*1024,tail:0}),
+  // الحلقة التالية أثناء مشاهدة الحالية: وحده يعمل مع تشغيل قائم، وبعد أن يكتمل تنزيل الحالية حتى آخرها
+  next:Object.freeze({rank:3,limit:1,head:8*1024*1024,tail:2*1024*1024}),
 });
 export function createDesktopServices({userData,binaries,onEvent=()=>{},platform=process.platform,videoHost=null,inputConf=null,firstFrameRecoveryMs=45000,firstFrameFailureMs=60000,windowTickMs=2000,windowLimits,holePuncher=null,dnsOverHttps=true,torrentMetadataStrategy='direct-index',torrentWarmup='container',replayCache=true,prewarmTtlMs=4*60*1000,torrentTestPeer=null,browserFetch=null,sourceUserAgent=SOURCE_USER_AGENT,warmTorrentMs=60000}) {
   if (typeof userData!=='string'||!(binaries?.rqbit||binaries?.libtorrent)||!binaries?.mpv) throw new Error('إعداد البرامج المرفقة غير صالح');
@@ -988,6 +990,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
       if(state.stopped||state.rebuilding||state.seekTarget!=null)return;
       const plan=planWindow({fileLength:w.fileLength,fileOffset:w.fileOffset,pieceLength:w.pieceLength,durationSeconds,positionSeconds,
         readPos:w.readPos,forwardCacheBytes,contiguousEnd,evictedTo:w.evictedTo,freeBytes,paused:w.paused,buffering:state.mediaBuffering===true,limits:windowLimits});
+      state.reachedEnd=Number.isFinite(contiguousEnd)&&contiguousEnd>=w.fileLength;
       if(plan.evictTo!=null&&w.filePath){
         // Publish the barrier before awaiting disk I/O. A new Range must see
         // the committed eviction boundary before using rqbit's old have bits.
@@ -1149,7 +1152,9 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     if(have&&have.state.stopped)prewarms.delete(key);
     else if(have&&have.spec.rank>=spec.rank)return {prewarmed:true};
     // لا ننافس تورنتًا يُشاهَد الآن على عرض النطاق
-    if(current&&!current.stopped&&current.win)return {prewarmed:false};
+    // التالية: بعد اكتمال الحالية حتى نهايتها فقط. التورنت نفسه (حزمة موسم) لا يُلمس: إضافته لملف آخر تعيد ضبط أولويات
+    // الملف الذي يُشاهَد، ومشاركوه متصلون أصلًا
+    if(current&&!current.stopped&&current.win&&(role!=='next'||!current.reachedEnd||current.infoHash===candidate.infoHash))return {prewarmed:false};
     if(have)await dropPrewarm(have.state);
     // كل دور له حد: «مقترح» واحد (الجديد يحل محل القديم)، ومرور واحد، وخلفيان
     const same=[...prewarms.values()].filter(p=>p.role===role);

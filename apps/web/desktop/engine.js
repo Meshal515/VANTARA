@@ -27,6 +27,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
   const routeUpdate = (s, route) => {
     if (!current(s)) return;
     s.routes.set(route.id, route);
+    if (s.quiet) return;
     emit('route', { session: s.id, route: { ...route }, retryAt: 0 });
   };
   const live = c => !Number.isFinite(c.expiresAt) || c.expiresAt > Date.now();
@@ -34,7 +35,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
   // فيبدأ العرض من القرص (services.prewarmTorrent). مهلة قصيرة حتى يستقر ترتيب المرشحين.
   const schedulePrewarm = s => {
     // الورقة أعلنت «المقترح» (warm): هو ما يُسخَّن، لا أول ترتيب المحرك هنا (كان يختلف عنه فيُرمى التسخين)
-    if (!bridge?.prewarmTorrent || s.playing || s.sheetTop) return;
+    if (!bridge?.prewarmTorrent || s.playing || s.sheetTop || s.quiet) return;
     // مؤقت جارٍ يختار الأفضل لحظة انطلاقه: إعادة عدّه مع كل مرشح يصل كانت تؤجله ما دامت المرشحات تتوالى
     if (s.prewarmTimer) return;
     s.prewarmTimer = setTimeout(() => {
@@ -64,7 +65,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
   };
   async function finish(s, { stop = false } = {}) {
     if (!current(s)) return;
-    s.closed = true; clearTimeout(s.prewarmTimer); s.controller.abort(); s.subtitleController?.abort(); sessions.delete(s.id);
+    s.closed = true; dropNext(s); clearTimeout(s.prewarmTimer); s.controller.abort(); s.subtitleController?.abort(); sessions.delete(s.id);
     s.together?.close();emit('desktopTogether',{session:s.id,closed:true});
     s.snapshot?.release();
     if (s.playing) emit('playback', { ...s.context, session: s.id, ...s.progress, final: true });
@@ -87,6 +88,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       if(Number.isFinite(event.position))s.progress.position=event.position;
       if(Number.isFinite(event.duration))s.progress.duration=event.duration;
       emit('playback', { ...s.context, ...s.progress, session: s.id, final: false });
+      prepareNext(s);
     } else if (event.type === 'playback/error') {
       if (s.recovering || s.starting) return;
       const failed = s.candidates.get(s.playArgs?.candidate);
@@ -198,13 +200,14 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
         } catch (error) {
           if (valid()) routeUpdate(s, { ...base, state: 'UNAVAILABLE', reason: String(error?.message ?? error) });
         }
+        if (valid()) { (s.finished ??= new Set()).add(key); s.onFinished?.(); }
       })());
     }
     s.running += jobs.length;
     await Promise.all(jobs);
     if (!valid()) return jobs.length;
     s.running -= jobs.length;
-    if (s.running === 0) { s.done = true; emit('prepared', { session: s.id, ...snapshot(s) }); }
+    if (s.running === 0) { s.done = true; if (!s.quiet) emit('prepared', { session: s.id, ...snapshot(s) }); }
     return jobs.length;
   }
   async function startSubtitles(s, candidate, identity, generation) {
@@ -228,18 +231,62 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
         } });
     } catch { /* تعطل مزود الترجمة لا يوقف الفيديو */ }
   }
+  // ── الحلقة التالية ──
+  // كان الانتقال يوقف الفيديو أولًا، ثم يسأل كل المصادر وينتظر أبطأها، ثم يفتح التورنت باردًا. الآن قبل النهاية بثلاث
+  // دقائق تُجهَّز روابطها في جلسة صامتة (لا أحداث للواجهة)، ويُسخَّن تورنتها حين لا يحتاج التشغيل الحالي السرعة
+  // (services.prewarmTorrent بدور next يرفض وإلا، فنعيد المحاولة). فشل التجهيز صامت: الانتقال يعمل كما كان.
+  const NEXT_BEFORE_MS = 180_000, NEXT_RETRY_MS = 20_000, NEXT_SOURCES = 3;
+  const episodeCopies = (s, n) => (s.episodeCopies ??= [...s.copies.values()]).map(copy => ({ ...copy, episode: n, identity: copy.identity ? { ...copy.identity, episode: n } : copy.identity }));
+  /** أفضل خيار من مصدر الحلقة الحالية، بعد أن يعطي هذا المصدر كل خياراته (لا أول ما يصل منه). */
+  const sameSource = (s, sourceId) => [...s.finished ?? []].some(key => key.startsWith(`${sourceId}|`)) ? choices(s).find(c => c.sourceId === sourceId) : undefined;
+  function dropNext(s) {
+    const next = s.next; if (!next) return;
+    s.next = null; next.closed = true; next.controller.abort(); sessions.delete(next.id);
+  }
+  function prepareNext(s) {
+    const { position, duration } = s.progress, playing = s.candidates.get(s.playArgs?.candidate);
+    if (!(s.episode > 0) || !playing || s.episodeTransitioning || !(duration > 0) || !(position > 0) || duration - position > NEXT_BEFORE_MS) return;
+    const n = s.episode + 1, total = Number(s.playArgs.total) || 0;
+    if (total && n > total) return;
+    if (s.next?.episode !== n) {
+      dropNext(s);
+      const next = s.next = { id: `${s.id}|next:${n}`, episode: n, quality: s.quality, variant: s.variant, quiet: true, copies: new Map(), routes: new Map(), candidates: new Map(), done: false, closed: false, playing: false, running: 0, controller: new AbortController(), progress: {}, warmAt: 0 };
+      sessions.set(next.id, next);
+      const copies = episodeCopies(s, n).sort((a, b) => Number(b.sourceId === playing.sourceId) - Number(a.sourceId === playing.sourceId)).slice(0, NEXT_SOURCES);
+      void startCopies(next, copies).catch(() => {}).finally(() => { next.done = true; });
+    }
+    const next = s.next, pick = sameSource(next, playing.sourceId) ?? (next.done ? choices(next)[0] : undefined);
+    if (!pick?.infoHash || !bridge?.prewarmTorrent || Date.now() - next.warmAt < NEXT_RETRY_MS) return;
+    next.warmAt = Date.now();
+    void Promise.resolve(bridge.prewarmTorrent({ candidate: pick, role: 'next' })).catch(() => {});
+  }
+  /** ينقل ما جُهّز إلى الجلسة: المصادر المكتملة فقط، والباقي يُسأل من جديد في مكانه. */
+  function adoptNext(s, next) {
+    for (const key of next.finished ?? []) {
+      s.copies.set(key, next.copies.get(key)); (s.finished ??= new Set()).add(key);
+      const own = id => id.startsWith(`${key}|episode:`);
+      for (const [id, candidate] of next.candidates) if (own(id)) s.candidates.set(id, candidate);
+      for (const [id, route] of next.routes) if (own(id)) routeUpdate(s, route);
+    }
+    s.episodeAnchor = next.episodeAnchor ?? s.episodeAnchor;
+  }
   async function transitionEpisode(s,n) {
     const args=s.playArgs,c=s.candidates.get(args.candidate),coordinator=s.together,together=args.together;
     const transition=s.transitionGeneration=(s.transitionGeneration??0)+1;
     s.episodeTransitioning=true;
     const owned=()=>current(s)&&s.together===coordinator&&s.transitionGeneration===transition;
-    s.episodeCopies??=[...s.copies.values()];
-    const copies=s.episodeCopies.map(copy=>({...copy,episode:n,identity:copy.identity?{...copy.identity,episode:n}:copy.identity}));
+    const copies=episodeCopies(s,n),ahead=s.next?.episode===n?s.next:null;
     s.prepareGeneration=(s.prepareGeneration??0)+1;s.controller.abort();s.controller=new AbortController();s.running=0;
     try{
       s.subtitleController?.abort();s.ignorePreviousClose=true;await bridge.stopPlayback({session:s.id});if(!owned())return;
-      s.episode=n;s.copies.clear();s.routes.clear();s.candidates.clear();s.done=false;await startCopies(s,copies);
-      if(!owned())return;const next=choices(s).find(next=>next.sourceId===c?.sourceId)??choices(s)[0];
+      s.episode=n;s.copies.clear();s.routes.clear();s.candidates.clear();s.finished=new Set();s.done=false;
+      if(ahead)adoptNext(s,ahead);
+      dropNext(s);
+      // مصدر الحلقة الحالية يكفي للبدء؛ بقية المصادر تكمل وصولها إلى الورقة أثناء التشغيل
+      const ready=new Promise(resolve=>{s.onFinished=()=>{if(sameSource(s,c?.sourceId))resolve();};});
+      const rest=startCopies(s,copies);rest.catch(()=>{});
+      if(!sameSource(s,c?.sourceId))await Promise.race([ready,rest]);
+      if(!owned())return;const next=sameSource(s,c?.sourceId)??choices(s)[0];
       if(!next)throw new Error('لا يوجد مصدر للحلقة الجديدة؛ اختر مصدرًا من التطبيق');
       await engine.play({...args,together,candidate:next.id,episode:n,position:0,subtitleIdentity:args.subtitleIdentity?{...args.subtitleIdentity,episode:n}:null});
     }catch(error){if(owned()){coordinator?.failed();emit('desktopNotice',{session:s.id,message:error.message});}throw error;}
