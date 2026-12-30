@@ -54,6 +54,19 @@ await journey('حساب محلي بلا مصادر: صفحة العمل تقول
   expect(/أضف مصدرًا/.test(await text(p, '#chapterPanel')), `لوحة الفصول: ${await text(p, '#chapterPanel')}`);
 });
 
+await journey('مصدر يطلب تحققًا: لا يُفتح شيء بلا ضغطة، وبعد التحقق تنضم فصوله وحده', {}, async (p) => {
+  await p.evaluate(() => { window.__native.challenge = { 'fx.beta': 'beta.example' }; });
+  await p.click('#bottomNav [data-arg="search"]'); await sleep(500); await p.fill('#searchInput', 'Work 15'); await sleep(1800);
+  await p.locator('#searchGrid > *').first().click(); await sleep(3500);
+  expect(await p.evaluate(() => !window.__native.calls.some((c) => c.name === 'verify')), 'فُتح التحقق بلا ضغطة');
+  await p.evaluate(() => document.querySelector('.source-chip--all').click()); await sleep(700);
+  const n = await p.evaluate(() => { window.__native.calls.length = 0; const b = [...document.querySelectorAll('#sheetBody button')].find((x) => /تحقّق/.test(x.textContent)); b?.click(); return Boolean(b); });
+  expect(n, `لا زر تحقق في ورقة المصادر: ${await text(p, '#sheetBody')}`); await sleep(2500);
+  const asked = await p.evaluate(() => window.__native.calls.filter((c) => c.sourceId).map((c) => c.sourceId));
+  expect(asked.length > 0 && asked.every((id) => id === 'fx.beta'), `سُئلت: ${asked.join(',')}`);
+  expect(/Beta Scans/.test(await text(p, '#sourceRow')), `المصادر بعد التحقق: ${await text(p, '#sourceRow')}`);
+});
+
 await journey('زر الرجوع يغلق لوحة الرمز والصفحة تحتها كما هي', {}, async (p) => {
   await settings(p, 'الخصوصية'); await p.evaluate(() => document.querySelector('.sec-card__btn').click()); await sleep(900);
   expect(await p.evaluate(() => document.querySelectorAll('.vpin').length) === 1, 'لم تفتح لوحة الرمز');

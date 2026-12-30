@@ -21,6 +21,7 @@ import { coverCandidates, pickCover } from '../lib/manga-cover.js';
 import { aliasesFromText } from '../lib/manga-aliases.js';
 import { knownEmpty, noteEditionChapters, withMangaDexNames } from '../lib/manga-evidence.js';
 import { outcomeOf, reportSource } from '../lib/source-report.js';
+import { isSourceChallenge } from '../lib/source-verification.js';
 import { readKv, readWork, writeKv, writeWork } from '../lib/chapter-store.js';
 import { noteListed, topChapters } from '../lib/update-engine.js';
 import { adultManga, adultSource, blockKey, ecchiManga, isBlockedKey } from '../lib/adult-filter.js';
@@ -1266,6 +1267,10 @@ export function safeAlternates(row, candidates = []) {
 /** خطأ المحرك → حالة التشخيص وسبب قصير يُعرض بدل «ما ردّ». */
 export function failureOf(error) {
   const message = String(error?.message ?? error ?? '').trim();
+  // موقعه يطلب تحققًا بيد المستخدم (lib/source-verification.js): زر «تحقّق»، والمضيف يقول أي صفحة تُفتح. لا يُحكم بنص الرسالة
+  if (isSourceChallenge(error)) return { state: 'SOURCE_CHALLENGE', reason: 'يطلب تحققًا', needsVerification: true, verificationHost: error?.data?.verificationHost ?? error?.verificationHost ?? null };
+  // أكمل التحقق والموقع ما زال يرفض: لا زر معه
+  if (error?.code === 'SITE_PROTECTED') return { state: 'SOURCE_ERROR', reason: 'الموقع يرفض الوصول حتى بعد التحقق' };
   const timeout = /timeout|timed out|لم يرد|مهلة/i.test(message);
   const status = /\b(4\d\d|5\d\d)\b/.exec(message)?.[1] ?? null;
   return {
@@ -1545,9 +1550,10 @@ function matchLocalSourceEditions(v35work, list, runnable, title) {
  *
  * `onUpdate(full, { settled })` يُنادى بكل صورة أكمل من التي قبلها — ولا
  * تصغر أبدًا: فصلٌ عرفناه لا يختفي لأن مصدره تأخّر اليوم.
+ * `only`: مصادر بعينها تُسأل من جديد (تحقق المستخدم من موقعها الآن)، والبقية كما هي في `v35work` المعروض بلا أي طلب.
  * @returns {Promise<object>} العمل بعد أن ردّ كل ما يمكن أن يردّ
  */
-export async function loadWork(v35work, { onUpdate = () => {}, discover = true, requestedChapter = null, arabicOnly = false, pinnedSource = null, fresh = false } = {}) {
+export async function loadWork(v35work, { onUpdate = () => {}, discover = true, requestedChapter = null, arabicOnly = false, pinnedSource = null, fresh = false, only = null } = {}) {
   // WB1: فتح صريح من المستخدم يطلب قائمة الفصول طازجة (الويب وويندوز)، لا من كاش قد يعود لنصف ساعة
   const listOpts = fresh ? [{ fresh: true }] : [];
   const id = String(v35work.id);
@@ -1586,7 +1592,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
     }
   }
   let detail = cached?.detail ?? null;
-  const failed = new Map();
+  const failed = new Map(only ? (v35work._failedSources ?? []).filter((f) => !only.has(String(f.sourceId))).map((f) => [f.sourceId, f]) : []);
   let last = null;
   let held = false;
   let settledOnce = false;
@@ -1686,7 +1692,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
   // عملٌ لا نعرف له إلا نسخة واحدة ولا شيء محفوظ: فصولها وحدها ليست الحقيقة
   // (36 من العاشق وعند غيره 600). نسأل الباقين معها، ولا نعرض شيئًا حتى يردّوا
   // أو تمضي لحظة — الهيكل يبقى بلا رسالة «نبحث».
-  const lonely = !cached && editions.length <= 1 && !pinnedSource;
+  const lonely = !cached && editions.length <= 1 && !pinnedSource && !only;
   if (lonely) {
     held = true;
     holdTimer = setTimeout(() => {
@@ -1709,8 +1715,8 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
   // إعادة تقييم النتائج السلبية القديمة مرة واحدة عند فتح البطاقة العامة بعد تصحيح قواعد البحث.
   const oldSearchPolicy = fresh && requestedChapter == null && cached?.discoveryVersion !== DISCOVERY_VERSION;
   const legacyRecord = Boolean(cached) && (!('discoveryRetryAt' in cached) || oldSearchPolicy);
-  const interval = !cached || legacyRecord || now - (cached?.discoveredAt ?? 0) > REDISCOVER_MS;
-  const pending = sourceIds.filter((sid) => !askedBefore.has(sid) && !knownIds.includes(sid) && (retryAt[sid] ?? 0) <= now);
+  const interval = !only && (!cached || legacyRecord || now - (cached?.discoveredAt ?? 0) > REDISCOVER_MS);
+  const pending = sourceIds.filter((sid) => !knownIds.includes(sid) && (only ? only.has(sid) : !askedBefore.has(sid) && (retryAt[sid] ?? 0) <= now));
   const due = discover && available() && (interval || pending.length > 0);
   const target=Number.isFinite(requestedChapter)&&requestedChapter>=0?requestedChapter:null;
   const hasTarget=()=>target!==null&&editions.some(e=>(!arabicOnly||arabicSource(e.sourceId))&&(e.chapters??[]).some(c=>chapterNumberOf(c)===target));
@@ -1723,6 +1729,7 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
     };
     try {
       const out = await discoverEditions(assemble(v35work, editions, detail), { ...options, moreNames: () => detailNames(detail), firstDetails: () => firstDetails, onFound });
+      for (const c of out.challenged ?? []) if (!isFiller(c.sourceId)) failed.set(c.sourceId, c);
       return { answered: out.answered ?? [], unanswered: out.unanswered ?? [] };
     } catch {
       // الاكتشاف تكميلي: ما عندنا يبقى
@@ -1732,13 +1739,13 @@ export async function loadWork(v35work, { onUpdate = () => {}, discover = true, 
     }
   };
   // موعد الإعادة الدورية: الكل. وإلا: الجديد ومن لم يرد فقط، لا كل المصادر مع كل إضافة تُثبَّت
-  const discovery = due ? discoverMore({ refresh: target!==null&&!hasTarget(), ...(interval ? {} : { only: new Set(pending) }) }) : Promise.resolve(null);
+  const discovery = due ? discoverMore({ refresh: Boolean(only)||target!==null&&!hasTarget(), ...(interval ? {} : { only: new Set(pending) }) }) : Promise.resolve(null);
 
-  await Promise.all([refresh(editions), discovery]);
+  await Promise.all([refresh(only ? editions.filter((e) => only.has(String(e.sourceId))) : editions), discovery]);
   // An update names a particular chapter. A recent broad discovery must not
   // prevent searching other Arabic providers when that chapter is still absent.
   if(discover&&!due&&available()&&target!==null&&!hasTarget())await discoverMore({refresh:true,arabicOnly});
-  if (!detail) await recoverDetail(editions.filter((e) => e.chapters?.length), await runnableSources());
+  if (!detail && !only) await recoverDetail(editions.filter((e) => e.chapters?.length), await runnableSources());
   clearTimeout(holdTimer);
   held = false;
   const full = emit(true);
@@ -2082,6 +2089,7 @@ export function discoverEditions(v35work, { refresh = false, arabicOnly = false,
     const first = await gather(others, ask);
     // جولة ثانية فورًا لمن لم يرد: أول بحث في إضافة لم تُحمَّل بعد يفوت مهلته وهو يفك حزمتها، أما الحظر/Cloudflare/429 فلا يُضاعَف
     const isBlockedErr = (err) => {
+      if (isSourceChallenge(err)) return true;
       const msg = String(err?.message ?? err ?? '');
       return err?.code === 'challenge' || /\b(?:403|429|503)\b|cloudflare|challenge|تحقق/i.test(msg);
     };
@@ -2096,6 +2104,8 @@ export function discoverEditions(v35work, { refresh = false, arabicOnly = false,
     return Object.defineProperties(found, {
       answered: { value: ok.map((r) => String(r.source.id)) },
       unanswered: { value: failed.map((r) => String(r.source.id)) },
+      // من طلب تحققًا يُذكر للصفحة: له زر، وبقية من لم يرد تُسأل في الفتحة التالية بصمت
+      challenged: { value: failed.filter((r) => isSourceChallenge(r.error)).map((r) => ({ sourceId: r.source.id, label: r.source.label, ...failureOf(r.error) })) },
     });
   })();
   // الذاكرة تجمع النداءات الجارية فقط. إبقاء جواب «لا نتائج» فيها كان يلغي إعادة السؤال بعد 12 ساعة.

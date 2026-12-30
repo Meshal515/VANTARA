@@ -18,7 +18,7 @@ const NATIVE = ({ installed, sourceDelay }) => {
   const st = JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? { repos: [], installed: installed ? ['fx.alpha', 'fx.beta'] : [] };
   const save = () => localStorage.setItem(KEY, JSON.stringify(st));
   save();
-  const calls = (window.__native = { calls: [], offline: false, fail: {}, delay: sourceDelay });
+  const calls = (window.__native = { calls: [], offline: false, fail: {}, challenge: {}, delay: sourceDelay });
   const SOURCES = [{ pkg: 'fx.alpha', id: 'fx.alpha', label: 'مصدر ألف', lang: 'ar', warning: 'SAFE' }, { pkg: 'fx.beta', id: 'fx.beta', label: 'Beta Scans', lang: 'en', warning: 'SAFE' }];
   const manga = (n) => ({ url: `/m/${n}`, title: `Fixture Work ${n}`, thumbnailUrl: `${o}/__art/cover-${n}.svg`, author: 'Writer A', description: 'A fixture synopsis used by the app rig. '.repeat(5), genre: 'Action, Fantasy', status: 1, memo: '' });
   const list = (from, count = 20) => Array.from({ length: count }, (_, i) => manga(from + i));
@@ -27,6 +27,8 @@ const NATIVE = ({ installed, sourceDelay }) => {
     calls.calls.push({ name, at: performance.now(), sourceId: args.sourceId ?? null });
     await wait(calls.delay);
     if (calls.offline) throw Object.assign(new Error('Unable to resolve host "fixture"'), { code: 'NETWORK' });
+    // موقع يطلب تحققًا: كما يرميه المحرك الأصلي، ويبقى مسجّلًا حتى تنجح صفحة التحقق
+    if (calls.challenge[args.sourceId]) throw Object.assign(new Error('الموقع يطلب تحققًا'), { code: 'VERIFICATION_REQUIRED', data: { verificationHost: calls.challenge[args.sourceId] } });
     if (calls.fail[name]) throw Object.assign(new Error(calls.fail[name]), { code: 'SOURCE' });
     return fn(args);
   };
@@ -94,6 +96,11 @@ const NATIVE = ({ installed, sourceDelay }) => {
         addListener: async () => ({ remove: async () => {} }), pending: async () => ({ items: [] }), acknowledge: async () => ({}), reader: async () => ({}),
         watched: async ({ userId }) => ({ items: JSON.parse(localStorage.getItem('__fake.watched') ?? '[]').filter((x) => x.userId === userId) }),
         watchedDone: async ({ ids }) => { localStorage.setItem('__fake.watched', JSON.stringify(JSON.parse(localStorage.getItem('__fake.watched') ?? '[]').filter((x) => !ids.includes(x.id)))); },
+      },
+      Verification: {
+        addListener: async () => ({ remove: async () => {} }),
+        pending: async () => ({ pending: Object.entries(calls.challenge).map(([sourceId, host]) => ({ host, sourceId, state: 'required' })) }),
+        begin: async ({ host }) => { calls.calls.push({ name: 'verify', at: performance.now(), host }); for (const [id, h] of Object.entries(calls.challenge)) if (h === host) delete calls.challenge[id]; return { host, state: 'verified' }; },
       },
       Haptics: { impact: async () => ({}), selectionChanged: async () => ({}) },
     },

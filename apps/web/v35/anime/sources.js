@@ -4,10 +4,11 @@ import { diagnosticsUi } from '../../lib/diagnostics-ui.js';
 import { animeTitle } from '../../lib/anime-title.js';
 import * as engine from '../../lib/anime-engine.js';
 import { sourceLabel } from '../server-sheet.js';
+import { createHumanSources, searchOnly } from '../human-sources.js';
 import { discoveryDiagnostics, summarizeDiscovery } from '../../lib/discovery-diagnostics.js';
 
 export function createAnimeSources(ctx) {
-  const { FOUND_TTL, button, deps, el, locateWork, readJson, state, toast, writeJson } = ctx;
+  const { FOUND_TTL, button, deps, el, readJson, state, toast, writeJson } = ctx;
 
   // ───────────── المصادر العربية والتشغيل ─────────────
 
@@ -86,20 +87,26 @@ export function createAnimeSources(ctx) {
   }
 
   // ‹5› stateful statements in between stay in anime.js
-  // Background needsHuman events remain diagnostic state. Verification is
-  // managed explicitly by the Add-ons queue; this view must not append an overlay.
-  /** يفتح صفحة التحقق، وبعد نجاحه يعيد البحث عن الأنمي المفتوح ليضم المصدر. */
+  /** مصادر تحققت الآن تُسأل وحدها عن الأنمي المفتوح، وما وجدته ينضم لورقته. لا يُعاد البحث في بقية المصادر. */
+  async function askVerified(ids) {
+    const m = state.detail;
+    const asked = state.workSearch;
+    if (!m || !asked || asked.id !== m.id || !sameWork(m)) return;
+    const { titles, queries } = await asked.names;
+    await searchOnly(engine, {
+      queries: engine.searchQueries([...titles, ...queries]), content: 'anime', ids, onHuman: (id) => human.note(id),
+      take: (items) => { const work = engine.pickCopies(items, titles, { year: m.year ?? null, format: m.format ?? null }); if (work) asked.adopt(work); return Boolean(work); },
+    });
+  }
+  // حدث الخلفية لا يفتح شيئًا ولا يرسم تنبيهًا: يُذكر في ورقة السيرفرات زرًا، ولا تُفتح صفحة التحقق إلا بضغطته
+  const human = createHumanSources({ engine, el, button, linkClass: 'aw-link', toast, nameOf: (id) => sourceName(id), ask: askVerified });
+  const offHuman = engine.onNeedsHuman((id) => { if (state.workFor != null && deps.currentPage?.() === 'anime') human.note(id); });
+
+  /** زر «تحقّق» في شاشة صحة المصادر. */
   async function verifySource(id) {
     toast(`نفتح تحقق ${sourceName(id)}…`);
-    const out = await engine.verify(id);
-    if (!out?.ok) return toast(`لم يكتمل التحقق: ${out?.error ?? 'تعذّر'}`);
-    toast(`تم التحقق من ${sourceName(id)}`);
-    const m = state.detail;
-    if (m && sameWork(m)) {
-      state.workFor = null;
-      state.work = null;
-      void locateWork(m);
-    }
+    human.note(id);
+    if (await human.press(id)) toast(`تم التحقق من ${sourceName(id)}`);
   }
 
   const SOURCE_NAMES = {};
@@ -114,5 +121,5 @@ export function createAnimeSources(ctx) {
     for (const s of list ?? []) { SOURCE_NAMES[s.id] = s.name; if (s.iconUrl) SOURCE_ICONS[s.id] = s.iconUrl; }
   }).catch(() => {});
 
-  return { SOURCE_ICONS, SOURCE_NAMES, discoveryButton, keepWork, knownWork, onePerSource, refreshSourceNames, sameWork, seasonOf, sourceName, verifySource, workScope };
+  return { SOURCE_ICONS, SOURCE_NAMES, human, releaseHuman: () => { offHuman?.(); human.destroy(); }, discoveryButton, keepWork, knownWork, onePerSource, refreshSourceNames, sameWork, seasonOf, sourceName, verifySource, workScope };
 }

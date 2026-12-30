@@ -20,6 +20,7 @@ import { collectWatched } from '../lib/watch-recovery.js';
 
 import { createNativeCatalog } from '../addons/native-catalog.js';
 import { createSourceVerification } from '../lib/source-verification.js';
+import { createWorkVerify } from './shell/work-verify.js';
 import { SHELL_HTML } from './markup.js';
 import { createSheetController } from './sheet-lifecycle.js';
 import { createDownloadsUI } from './downloads.js';
@@ -687,6 +688,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const dexTried = (() => { try { return JSON.parse(localStorage.getItem(cardsSection().DEX_TRIED_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
   // ‹6› shell/cards.js: declarations that were here moved with the section above
 
+  const workVerify = createWorkVerify({
+    emptyState, openWork, q, refreshDetailMeta, rememberWork, renderChapters, renderSources, setStoredCta, sourceVerification, state, toast,
+    get currentPage() { return currentPage; },
+  });
+  teardown.push(workVerify.destroy);
   /**
    * عدد المصادر التي تشغّل أو تقرأ في هذا القسم لحسابك، أو null إن لم يُعرف بعد (فلا نقول «أضف مصدرًا»
    * لحساب موجود لم يصل صفّه من المزامنة). نموذج Stremio: الكتالوج يعرض كل عمل، والمشاهدة/القراءة من
@@ -935,42 +941,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (!isCurrentWork()) return;
       // ما عُرف من نسخ وغلاف يُحفظ للبطاقات وللأجهزة الأخرى
       rememberWork(full);
-      if (!full._chapters?.length) {
-        // مصدرٌ ردّ بلا فصول ليس مصدرًا صامتًا: نقول ما حدث فعلًا ولكل مصدر سببه
-        const failed = full._failedSources ?? [];
-        // مصدر يطلب تحققًا بيد إنسان (صفحة تحقق بقيت بعد المتصفح المخفي): زر يفتح صفحة التحقق ثم يعيد الجلب،
-        // كما في الـAPK. «أعد المحاولة» وحدها لا تفيد: الموقع سيرد بالصفحة نفسها
-        const allBlocked = failed.some((f) => /تحقق|Cloudflare/i.test(String(f.reason ?? ''))) ? sourceVerification.list() : [];
-        const failedIds = new Set(failed.map((f) => String(f.sourceId ?? '').toLowerCase()).filter(Boolean));
-        const failedLabels = failed.map((f) => String(f.label ?? '').toLowerCase()).filter(Boolean);
-        const matched = allBlocked.filter((x) => {
-          const h = String(x.host ?? '').toLowerCase();
-          const s = String(x.sourceId ?? '').toLowerCase();
-          return (s && failedIds.has(s)) || (h && (failedLabels.some((l) => l.includes(h) || h.includes(l)) || [...failedIds].some((id) => id.includes(h))));
-        });
-        const blocked = (matched.length ? matched : allBlocked).map((x) => x.host);
-        emptyState(q('chapterPanel'), {
-          icon: 'offline',
-          error: true,
-          title: 'تعذّر جلب الفصول',
-          text: failed.length
-            ? failed.map((f) => `${displayName(f.label, f.sourceId)}: ${f.reason ?? 'لم يرد في الوقت'}`).join(' · ')
-            : 'ردّت المصادر، ولا فصول فيها لهذا العمل الآن.',
-          action: blocked.length
-            ? { label: 'تحقق من المصدر', icon: 'refresh', run: async () => {
-              for (const host of blocked) {
-                const out = await sourceVerification.begin(host);
-                if (!out?.ok && out?.error) toast(out.error);
-              }
-              if (state.current?.id === work.id) void openWork(work);
-            } }
-            : { label: 'أعد المحاولة', icon: 'refresh', run: () => void openWork(work) },
-        });
-        setStoredCta(work, { verify: blocked.length ? async () => {
-          for (const host of blocked) { const out = await sourceVerification.begin(host); if (!out?.ok && out?.error) toast(out.error); }
-          if (state.current?.id === work.id) void openWork(work);
-        } : null });
-      }
+      if (!full._chapters?.length) workVerify.paintNoChapters(work, full);
     } catch {
       if (state.current?.id !== work.id) return;
       emptyState(q('chapterPanel'), {
@@ -1063,6 +1034,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get openWork() { return openWork; },
       get workFromRef() { return workFromRef; },
       get renderChapters() { return renderChapters; },
+      get workVerify() { return workVerify; },
     }));
   }
   function chapterMessage() { return chapterTranslationSection().chapterMessage.apply(this, arguments); }

@@ -551,6 +551,10 @@ export function createCinema(deps) {
       get state() { return state; },
       get metrics() { return metrics; },
       get senseMovie() { return senseMovie; },
+      get SOURCE_NAMES() { return SOURCE_NAMES; },
+      get button() { return button; },
+      get el() { return el; },
+      get toast() { return toast; },
     }));
   }
   function locate() { return cinemaSourcesSection().locate.apply(this, arguments); }
@@ -926,6 +930,10 @@ export function createCinema(deps) {
         }, 'شاهد مع أصدقائك');
         extraFoot.push(withFriends);
       }
+      const verifySlot = cinemaSourcesSection().human.mount();
+      extraFoot.push(verifySlot.host);
+      const reopen = () => { deps.closeSheet(); dropWarm(); play(m, season, n, position); };
+      state.reopenSheet = reopen;
 
       const playRoute = async (r, meta) => {
         if (sheet.closed || sheet.busy || !sheet.session) return;
@@ -985,7 +993,7 @@ export function createCinema(deps) {
         onTop: (r) => { if (sheet.session && !sheet.closed) tops.top(sheet.session, r.id); },
         onWarmRows: (ids) => { if (sheet.session && !sheet.closed) tops.rows(sheet.session, ids); },
         onHover: (r) => { if (sheet.session && !sheet.closed) tops.hover(sheet.session, r.id); },
-        onRetry: () => { deps.closeSheet(); dropWarm(); play(m, season, n, position); },
+        onRetry: reopen,
         onUnavailable: (r) => toast(validity(r).reason ?? routeFailureMessage(r.reason), 5000),
         noSourcesTitle: 'أضف مصدرًا لتشاهد',
         ...(deps.addSource ? { onAddSource: () => { deps.closeSheet(); deps.addSource('cinema'); } } : {}),
@@ -1061,6 +1069,8 @@ export function createCinema(deps) {
         sheet.closed = true;
         if (body.dataset.vantaraPlaybackSession === sheet.session) delete body.dataset.vantaraPlaybackSession;
         controller.abort();
+        verifySlot.release();
+        if (state.reopenSheet === reopen) state.reopenSheet = null;
         if (paintFrame != null) globalThis.cancelAnimationFrame?.(paintFrame);
         ui.destroy();
         for (const f of off) f();
@@ -1445,6 +1455,7 @@ export function createCinema(deps) {
   function destroy() {
     globalThis.removeEventListener?.('scroll', onHeaderScroll);
     offDiagnostics?.();
+    cinemaSourcesSection$?.human.destroy();
     clearTimeout(searchTimer);
     try { offPlayback?.(); } catch {}
     for (const w of gridWatchers) w.io?.disconnect();

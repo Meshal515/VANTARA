@@ -872,7 +872,6 @@ export function createAnime(deps) {
       get deps() { return deps; },
       get el() { return el; },
       get toast() { return toast; },
-      get locateWork() { return locateWork; },
     }));
   }
   function discoveryButton() { return animeSourcesSection().discoveryButton.apply(this, arguments); }
@@ -911,6 +910,7 @@ export function createAnime(deps) {
     state.workError = false;
     state.workFor = m.id;
     state.workScope = workScope(m);
+    animeSourcesSection().human.clear();
     state.workTrace = beginDiscovery({ workId: m.id, title: m.title, format: m.format, entry: m._sourceCopy ? 'explicit_source' : 'general_card', sourceId: m._sourceCopy?.sourceId });
     const trace = state.workTrace;
     trace.record('discovery_started');
@@ -930,6 +930,8 @@ export function createAnime(deps) {
       paintSources(m, 'found');
       for (const listener of workListeners) listener(m.id, state.work);
     };
+    // ما يحتاجه سؤال مصدر واحد لاحقًا (بعد تحققه): الأسماء نفسها، والضم نفسه (anime/sources.js: askVerified)
+    state.workSearch = { id: m.id, adopt, names: aliases.then((a) => ({ titles: [...titles, ...a.titles], queries: a.queries })) };
     if (m._sourceCopy) { trace.record('explicit_source_selected', { sourceId: m._sourceCopy.sourceId }); const work = { title: m.title, copies: [m._sourceCopy] }; adopt(work); return work; }
     const remembered = knownWork(m.id);
     if (remembered) {
@@ -1127,7 +1129,7 @@ export function createAnime(deps) {
   };
   document.addEventListener('visibilitychange', onVisible);
   animePlaybackSection().unlisten.push(() => document.removeEventListener('visibilitychange', onVisible));
-  animePlaybackSection().unlisten.push(offDiagnostics);
+  animePlaybackSection().unlisten.push(offDiagnostics, () => animeSourcesSection$?.releaseHuman());
   const firstFlush = setTimeout(() => void flushOutbox(), 2500);
   animePlaybackSection().unlisten.push(() => clearTimeout(firstFlush));
 
@@ -1238,6 +1240,8 @@ export function createAnime(deps) {
         }, 'شاهد مع أصدقائك');
         extraFoot.push(withFriends);
       }
+      const verifySlot = animeSourcesSection().human.mount();
+      extraFoot.push(verifySlot.host);
 
       // انتهى التجهيز بلا أي سيرفر جاهز: الزر يعيد المحاولة بدل أن يبقى معطّلًا
       const exhausted = () => sheet.done && !sheet.routes.some(isValid);
@@ -1556,6 +1560,7 @@ export function createAnime(deps) {
         controller.abort();
         preparation.abort();
         ui.destroy?.();
+        verifySlot.release();
         for (const unsubscribe of off) unsubscribe();
         off = [];
         buffered.length = 0;
