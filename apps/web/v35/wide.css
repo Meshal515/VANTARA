@@ -803,10 +803,10 @@
 ::view-transition-old(vantara-rail) { animation: none; opacity: 1; mix-blend-mode: normal; }
 ::view-transition-new(root) {
   mix-blend-mode: normal;
-  animation: rail-content var(--motion-enter) var(--ease-enter) both;
+  animation: rail-content 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 /* وهو يتسع يبقى من القديمة طرف أيسر حتى تصله الجديدة: يخفت فورًا فلا يظهر جرس وبحث مرتين */
-html[data-rail='opening']::view-transition-old(root) { animation: rail-gone var(--motion-tap) linear both; }
+html[data-rail='opening']::view-transition-old(root) { animation: rail-gone 120ms linear both; }
 @keyframes rail-gone { to { opacity: 0; } }
 @keyframes rail-content { from { transform: translate3d(var(--rail-shift, 0px), 0, 0); } }
 ::view-transition-group(vantara-rail) { overflow: hidden; overflow: clip; background: #000; }
@@ -817,8 +817,8 @@ html[data-rail='opening']::view-transition-old(root) { animation: rail-gone var(
   object-position: right top;
 }
 /* الأسماء تدخل مع اتساعه، وحين يضيق يبقى شكله حتى يكتمل ثم تحل الأيقونات */
-::view-transition-new(vantara-rail) { mix-blend-mode: normal; animation: rail-names var(--motion-small) var(--ease-move) both; }
-html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: var(--motion-tap); }
+::view-transition-new(vantara-rail) { mix-blend-mode: normal; animation: rail-names 200ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+html[data-rail='closing']::view-transition-new(vantara-rail) { animation-delay: 120ms; }
 @keyframes rail-names { from { opacity: 0; } }
 
 /* Reference rail: identical order in both layouts, controls pinned below the scroller. */
