@@ -36,6 +36,11 @@ const libraryTop = () =>
   `<span class="dl-entry-ring" aria-hidden="true"></span>${glyph('downloads', { size: 20 })}<span>التحميلات</span></button>` +
   `</div>`;
 
+/** ترويسة الأصدقاء بلغة مكتبتي. بلا جرس: «الإشعارات» قسم في الصفحة نفسها. */
+const friendsTop = () =>
+  `<div class="page-top lib-top ms-top"><h1>الأصدقاء</h1>` +
+  `<button class="ms-new" type="button" hidden aria-label="محادثة جديدة" title="محادثة جديدة">${glyph('edit', { size: 23 })}</button></div>`;
+
 /** ترويسة صفحة فرعية: رجوع في البداية. */
 const subTop = (title, { id, back = 'goBack', end = '' } = {}) =>
   `<div class="page-top">` +
@@ -190,7 +195,7 @@ export const SHELL_HTML = `<div class="app">
   </section>
 
   <section class="page" id="majlis">
-    ${mainTop('الأصدقاء')}
+    ${friendsTop()}
     <div class="social-tabs" id="socialTabs" role="tablist" aria-label="أقسام الأصدقاء"></div>
     <div class="page-body social-friends" id="friendsBody"></div>
     <div class="page-body mj-body" id="majlisBody" hidden></div>

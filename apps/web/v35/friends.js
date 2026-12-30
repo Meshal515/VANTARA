@@ -37,10 +37,10 @@ const COMPLETION = new Set(['CHAPTER_DONE', 'EPISODE_DONE']);
  * المصافي: واحدة للجميع (قرار المالك، 9 نوفمبر): الأصدقاء مساحة واحدة مهما كان القسم أو التوحيد.
  * المعامل الأول باقٍ للتوافق مع المستدعين القدامى ولا يغيّر شيئًا.
  */
-export function feedFilters(_section, readingHidden = false) {
+export function feedFilters(_section, readingHidden = false, { chat = true } = {}) {
   return [
     ['all', 'الكل'],
-    ['chat', 'الشات'],
+    ...(chat ? [['chat', 'الشات']] : []),
     ['recs', 'الترشيحات'],
     ...(readingHidden ? [] : [['reading', 'النشاط']]),
   ];
@@ -81,6 +81,7 @@ export function feedEvents(sync, { filter, me, readingHidden = false, limit = 80
  *   markSeen: (kind: string, id: string) => void,
  *   openSheet: Function, closeSheet: Function, toast: (t: string) => void,
  *   visible: () => boolean, mediaUrl: (key: string) => string,
+ *   feedOnly?: boolean — «النشاط» وحده: المحادثات لها قائمتها (messages/hub.js)، فلا تتكرر هنا
  * }} ctx
  */
 export function createFriends(ctx) {
@@ -345,8 +346,9 @@ export function createFriends(ctx) {
     const bar = el('div', 'sx-tabs');
     bar.setAttribute('role', 'tablist');
     const line = el('span', 'sx-tabs-line');
-    for (const [k, label] of feedFilters(null, readingHidden())) {
-      const t = el('button', `sx-tab${k === filter ? ' is-on' : ''}`, label);
+    for (const [k, label] of feedFilters(null, readingHidden(), { chat: !ctx.feedOnly })) {
+      // داخل قسم اسمه «النشاط» لا تتكرر الكلمة مصفاةً فيه
+      const t = el('button', `sx-tab${k === filter ? ' is-on' : ''}`, ctx.feedOnly && k === 'reading' ? 'المتابعة' : label);
       t.type = 'button';
       t.setAttribute('role', 'tab');
       t.setAttribute('aria-selected', String(k === filter));
@@ -382,7 +384,8 @@ export function createFriends(ctx) {
     const key = `${filter}|${readingHidden()}`;
     if (!feedSnapshots.has(key)) feedSnapshots.set(key, createFeedSnapshot({ key: e => `${e.kind}:${e.id}` }));
     const snapshot = feedSnapshots.get(key);
-    const events = snapshot.accept(feedEvents(sync, { filter, me: me(), readingHidden: readingHidden() }), { prune: true });
+    const all = feedEvents(sync, { filter, me: me(), readingHidden: readingHidden() });
+    const events = snapshot.accept(ctx.feedOnly ? all.filter((e) => e.kind === 'rec' || e.kind === 'activity') : all, { prune: true });
     if (!events.length) {
       const empty = el('p', 'sx-empty', filter === 'recs' ? 'أول ترشيح بيظهر هنا' : filter === 'chat' ? 'المجلس هادي. قل شي' : 'لسه ما صار شي هنا');
       list.append(empty);
@@ -451,28 +454,30 @@ export function createFriends(ctx) {
   function render() {
     const keepScroll = host.querySelector('.sx-strip')?.scrollLeft ?? 0;
     const parts = [];
-    const currentIds = kit.friendIds();
-    friendOrder ??= currentIds.sort((a, b) => rank(a) - rank(b) || kit.nameOf(a).localeCompare(kit.nameOf(b), 'ar'));
-    const ids = friendOrder.filter(id => currentIds.includes(id));
+    if (!ctx.feedOnly) {
+      const currentIds = kit.friendIds();
+      friendOrder ??= currentIds.sort((a, b) => rank(a) - rank(b) || kit.nameOf(a).localeCompare(kit.nameOf(b), 'ar'));
+      const ids = friendOrder.filter(id => currentIds.includes(id));
 
-    const friends = el('section', 'sx-section sx-friends');
-    const live = ids.filter((id) => rank(id) < 3).length;
-    friends.append(heading('الأصدقاء', el('span', 'sx-heading-meta', live ? `${live} الآن` : '')));
-    if (ids.length) {
-      const strip = el('div', 'sx-strip');
-      strip.append(...ids.map(face));
-      friends.append(strip);
-      const now = nowRows();
-      if (now) friends.append(now);
-    } else friends.append(el('p', 'sx-empty', 'أصدقاؤك يظهرون هنا أول ما يدخلون'));
-    parts.push(friends);
+      const friends = el('section', 'sx-section sx-friends');
+      const live = ids.filter((id) => rank(id) < 3).length;
+      friends.append(heading('الأصدقاء', el('span', 'sx-heading-meta', live ? `${live} الآن` : '')));
+      if (ids.length) {
+        const strip = el('div', 'sx-strip');
+        strip.append(...ids.map(face));
+        friends.append(strip);
+        const now = nowRows();
+        if (now) friends.append(now);
+      } else friends.append(el('p', 'sx-empty', 'أصدقاؤك يظهرون هنا أول ما يدخلون'));
+      parts.push(friends);
 
-    const room = el('section', 'sx-section sx-room');
-    room.append(door());
-    parts.push(room);
+      const room = el('section', 'sx-section sx-room');
+      room.append(door());
+      parts.push(room);
+    }
 
     const feed = el('section', 'sx-section sx-feed-section');
-    if (!feedFilters(null, readingHidden()).some(([k]) => k === filter)) filter = 'all';
+    if (!feedFilters(null, readingHidden(), { chat: !ctx.feedOnly }).some(([k]) => k === filter)) filter = 'all';
     let list = feedList();
     const bar = tabs(() => {
       const next = feedList();
@@ -481,7 +486,7 @@ export function createFriends(ctx) {
       list = next;
       reveal([...next.children].slice(0, 14), 0);
     });
-    feed.append(heading('آخر ما صار'), bar, list);
+    feed.append(...(ctx.feedOnly ? [] : [heading('آخر ما صار')]), bar, list);
     parts.push(feed);
 
     // حضور صديق يصل بعد فتح الاجتماع بثوانٍ: حافظ على الأقسام التي لم تتغير
@@ -551,7 +556,8 @@ export function createFriends(ctx) {
   }
 
   return {
-    show() {
+    show(only) {
+      if (only) filter = only;
       feedSnapshots.clear();
       friendOrder = null;
       entered = false;

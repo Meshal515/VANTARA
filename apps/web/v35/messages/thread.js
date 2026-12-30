@@ -1,0 +1,801 @@
+/**
+ * المحادثة: خاصة أو مجموعة، والمكوّن نفسه على الجوال (شاشة كاملة) وعلى الكمبيوتر (العمود الأوسط).
+ *
+ * كلامه على السواد مباشرة وكلامك في كبسولة هادئة، والعمل مشهد لا سطر. القراءة وجه واحد يقف عند آخر ما قرأه
+ * صاحبه، لا وجوه تحت كل رسالة. إعادة الرسم تعيد استعمال كل رسالة لم تتغير (بصمتها)، فلا تتقطع قائمة ولا يُغلق
+ * شيء تحت الإصبع.
+ */
+import { EMOJI_GROUPS } from '../emoji.js';
+import { actionPosition } from '../majlis-chat.js';
+import { REACTIONS } from '../majlis.js';
+import { DUR, EASE, SHIFT, press, reduced, run } from '../motion-system.js';
+import { clockTime, dayLabel, el, onLongPress } from '../social-kit.js';
+import { formatDuration, isPlaying, nextSpeed, seekVoice, setVoiceSpeed, startRecording, toggleVoice } from '../voice.js';
+import { button } from './bits.js';
+import { sectionOf, summary } from './store.js';
+
+const GROUP_GAP_MS = 5 * 60_000;
+const fine = () => globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false;
+/** رمز أو ثلاثة وحدها: تظهر كبيرة. */
+const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modifier}|\p{Extended_Pictographic})*\s*){1,3}$/u;
+
+/** التجميع: نفس المرسل خلال خمس دقائق في اليوم نفسه كلام واحد. */
+export function grouped(messages) {
+  const same = (a, b) => a && b && a.type !== 'system' && b.type !== 'system' && a.from === b.from && Math.abs(b.at - a.at) < GROUP_GAP_MS && dayLabel(a.at) === dayLabel(b.at);
+  return messages.map((m, i) => ({ m, first: !same(messages[i - 1], m), last: !same(m, messages[i + 1]) }));
+}
+
+/** سطر الحدث: لك بصيغة المخاطب، ولغيرك بالاسم ثم ما حدث (بلا تذكير ولا تأنيث لا نعرفه). */
+export const systemText = (m, me, nameOf) => (m.from === me ? { join: 'انضممت إلى المجموعة', leave: 'خرجت من المجموعة' } : { join: `${nameOf(m.from)}: دخول إلى المجموعة`, leave: `${nameOf(m.from)}: خروج من المجموعة` })[m.event] ?? m.body ?? '';
+
+/** آخر رسالة قرأها كل شخص: معرّف الرسالة ← أصحابها. صاحب الرسالة قارئها. */
+export function readMarks(messages, readersOf, me) {
+  const at = new Map();
+  for (const m of messages) {
+    if (m.type === 'system' || m.pending) continue;
+    // من كتب بعدها قرأها: كلامه يكفي، ولا وجه له تحته
+    if (m.from !== me) at.set(m.from, null);
+    for (const r of readersOf(m)) if (r.seen && r.id !== me) at.set(r.id, m.id);
+  }
+  const out = new Map();
+  for (const [who, id] of at) if (id) out.set(id, [...(out.get(id) ?? []), who]);
+  return out;
+}
+
+/**
+ * @param {{
+ *   ctx: object, store: object, kit: object, bits: object, host: HTMLElement, overlay: boolean,
+ *   onBack: () => void, onInfo: () => void, onForward: (m: object) => void, onPickWork: (note: string, done: () => void) => void,
+ *   drafts: Map<string, string>,
+ * }} o
+ */
+export function createThread(o) {
+  const { ctx, store, kit, bits, host } = o;
+  const me = kit.me;
+  let id = null;
+  let node = null;
+  let head = null;
+  let scroller = null;
+  let list = null;
+  let foot = null;
+  let field = null;
+  let action = null;
+  let replyBar = null;
+  let bar = null;
+  let recBar = null;
+  let jump = null;
+  let layer = null;
+  let layerKey = null;
+  let replyTo = null;
+  let recording = null;
+  let failedVoice = null;
+  let ownScrollAt = 0;
+  let lastRead = 0;
+  let quiet = false;
+  let typingTimer = null;
+  const cache = new Map();
+  const dayNodes = new Map();
+  const shown = new Set();
+  const speeds = new Map();
+
+  const conv = () => store.conversations().find((c) => c.id === id) ?? null;
+  const direct = () => conv()?.kind === 'direct';
+  const messages = () => (id ? store.messages(id) : []);
+  const byId = (key) => messages().find((m) => m.id === key) ?? null;
+
+  // ───────────────────────── الرأس ─────────────────────────
+
+  function headSig(c) {
+    const p = c.kind === 'direct' ? bits.presenceOf(c.with) : null;
+    return JSON.stringify([c.id, bits.convName(c), c.avatarKey, c.memberIds.length, p && [p.status, p.seriesTitle, p.workHidden], onlineCount(c)]);
+  }
+  const onlineCount = (c) => c.memberIds.filter((u) => u !== me() && bits.stateOf(u).tone !== 'off').length;
+  function paintHead() {
+    const c = conv();
+    if (!c || !head) return;
+    const sig = headSig(c);
+    if (head.dataset.sig === sig) return;
+    head.dataset.sig = sig;
+    const who = button('mt-who', '', 'معلومات المحادثة', o.onInfo);
+    const copy = el('span', 'mt-who-copy');
+    copy.append(el('b', null, bits.convName(c)));
+    const on = onlineCount(c);
+    copy.append(c.kind === 'direct' ? bits.stateNode(c.with, 'mt-who-line') : el('span', 'mt-who-line', [`${c.memberIds.length} أعضاء`, on ? `${on} متصل` : ''].filter(Boolean).join(' · ')));
+    who.append(bits.convFace(c, 44), copy);
+    head.replaceChildren(...(o.overlay ? [button('mt-icon', bits.icon('back', { size: 24 }), 'رجوع', o.onBack)] : []), who,
+      // الجوال: الاسم نفسه يفتح المعلومات. العمود الثالث على الكمبيوتر له زر يطويه
+      ...(o.overlay ? [] : [button('mt-icon mt-info-btn', bits.icon('info', { size: 23 }), 'معلومات المحادثة', o.onInfo)]));
+    paintAura(c);
+  }
+  /** عمل صديقك الآن ضوء خافت خلف رأس محادثته: يدخل مرة ولا يتحرك. */
+  function paintAura(c) {
+    const work = c.kind === 'direct' ? bits.liveWork(c.with) : null;
+    const key = work?.ref ?? '';
+    const old = node.querySelector('.mt-aura');
+    if ((old?.dataset.key ?? '') === key) return;
+    old?.remove();
+    if (!work) return;
+    const aura = el('div', 'mt-aura');
+    aura.dataset.key = key;
+    aura.setAttribute('aria-hidden', 'true');
+    aura.append(bits.scene(work));
+    node.prepend(aura);
+    run(aura, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.move, fill: 'backwards' });
+  }
+
+  // ───────────────────────── الرسالة ─────────────────────────
+
+  function quote(key) {
+    const m = byId(key);
+    const s = summary(m);
+    const q = button('mt-quote');
+    if (m) q.append(bits.name(m.from, 'mt-quote-name', true));
+    const t = el('span', 'mt-quote-text');
+    if (s.icon) t.innerHTML = bits.icon(s.icon, { size: 14 });
+    t.append(el('bdi', null, s.text));
+    q.append(t);
+    if (!m) q.disabled = true;
+    else q.onclick = (e) => { e.stopPropagation(); jumpTo(key); };
+    return q;
+  }
+
+  function voice(m) {
+    const wave = m.media?.waveform?.length ? m.media.waveform : Array(32).fill(0.2);
+    const total = m.media?.durationMs ?? 0;
+    const box = el('div', 'mt-voice');
+    box.dataset.voice = m.id;
+    const play = button('mt-voice-play', bits.icon(isPlaying(m.id) ? 'pause' : 'play', { size: 19, filled: true }), 'شغّل');
+    const bars = el('div', 'mt-voice-bars');
+    for (const v of wave) { const b = el('i'); b.style.setProperty('--v', String(Math.max(0.14, Math.min(1, v)))); bars.append(b); }
+    const time = el('span', 'mt-voice-time', formatDuration(total));
+    const speed = button('mt-voice-speed', '', 'سرعة الصوت');
+    speed.textContent = `${speeds.get(m.id) ?? 1}x`;
+    speed.onclick = (e) => { e.stopPropagation(); const s = nextSpeed(speeds.get(m.id) ?? 1); speeds.set(m.id, s); speed.textContent = `${s}x`; setVoiceSpeed(m.id, s); };
+    // من DOM الحي بالمعرّف: إعادة الرسم أثناء التشغيل لا تقطعه
+    const paint = (ms, playing) => {
+      const w = list?.querySelector(`[data-voice="${CSS.escape(m.id)}"]`);
+      if (!w) return;
+      const all = w.querySelectorAll('.mt-voice-bars i');
+      const upto = Math.round((total ? Math.min(1, ms / total) : 0) * all.length);
+      all.forEach((b, i) => b.classList.toggle('on', i < upto));
+      w.querySelector('.mt-voice-time').textContent = formatDuration(playing || ms > 0 ? ms : total);
+      w.querySelector('.mt-voice-play').innerHTML = bits.icon(playing ? 'pause' : 'play', { size: 19, filled: true });
+    };
+    let at = 0;
+    play.onclick = (e) => {
+      e.stopPropagation();
+      if (!m.media?.key) return;
+      toggleVoice({
+        id: m.id, src: bits.mediaUrl(m.media.key), speed: speeds.get(m.id) ?? 1,
+        onTime: (ms) => { at = ms; paint(ms, true); }, onEnd: () => { at = 0; paint(0, false); }, onPause: () => paint(at, false), onPlay: () => paint(at, true),
+      });
+    };
+    bars.onclick = (e) => { e.stopPropagation(); const r = bars.getBoundingClientRect(); seekVoice(m.id, Math.min(1, Math.max(0, (r.right - e.clientX) / r.width))); };
+    box.append(play, bars, time, speed);
+    return box;
+  }
+
+  function photo(m) {
+    const { width = 4, height = 3, gif } = m.media ?? {};
+    const box = button('mt-photo', '', gif ? 'صورة متحركة' : 'صورة', () => openPhoto(m));
+    box.style.aspectRatio = `${width} / ${height}`;
+    box.style.setProperty('--ratio', String(width / height));
+    const img = new Image();
+    img.alt = '';
+    img.decoding = 'async';
+    img.src = bits.mediaUrl(m.media.key);
+    box.append(img);
+    if (gif) box.append(el('span', 'mt-badge', 'GIF'));
+    return box;
+  }
+  /** الصورة ملء الشاشة: لمسة تفتح ولمسة تغلق. */
+  function openPhoto(m) {
+    closeLayer();
+    layer = button('mt-viewer', '', 'إغلاق الصورة', closeLayer);
+    const img = new Image();
+    img.alt = '';
+    img.src = bits.mediaUrl(m.media.key);
+    layer.append(img);
+    ctx.mount.append(layer);
+    run(layer, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.small, easing: EASE.move });
+    run(img, [{ transform: 'scale(0.96)' }, { transform: 'none' }], { duration: DUR.enter, easing: EASE.enter });
+    layer.focus({ preventScroll: true });
+  }
+
+  function frame(m) {
+    const r = m.raw.row;
+    const box = button('mt-frame', '', `لقطة من ${m.work.title}`, () => { ctx.markSeen('frame', r.id); ctx.openFrame(r.id); });
+    const shot = el('span', 'mt-frame-shot');
+    void Promise.resolve(ctx.mountImage(shot, bits.asWork(m.work))).then(() => firstPage(shot, r, m.pages ?? []));
+    if (m.pages?.length > 1) shot.append(el('span', 'mt-badge', `${m.pages.length} صفحات`));
+    const cap = el('span', 'mt-work-copy');
+    cap.append(el('bdi', 'mt-work-title', m.work.title));
+    if (m.work.at?.label) cap.append(el('span', 'mt-work-line', m.work.at.label));
+    box.append(shot, cap);
+    return box;
+  }
+  function firstPage(shot, r, pages) {
+    if (!ctx.pageImage || !pages.length) return;
+    ctx.pageImage(r.source_id, pages[0]).then((src) => {
+      const img = new Image();
+      img.onload = () => { shot.querySelector(':scope > img')?.remove(); shot.prepend(img); };
+      img.src = src;
+    }).catch(() => {});
+  }
+
+  function content(m) {
+    const out = [];
+    const text = (value, cls = '') => { const t = el('p', `mt-text${cls}`, value); t.dir = 'auto'; return t; };
+    if (m.deleted) {
+      const t = el('p', 'mt-text mt-gone');
+      t.innerHTML = bits.icon('trash', { size: 15 });
+      t.append(el('span', null, m.deleted === 2 ? 'حذفها المالك' : 'حُذفت هذه الرسالة'));
+      return [t];
+    }
+    if (m.forwarded) { const f = el('span', 'mt-forwarded'); f.innerHTML = bits.icon('share', { size: 14 }); f.append(el('span', null, 'محوّلة')); out.push(f); }
+    if (m.replyTo) out.push(quote(m.replyTo));
+    if (m.type === 'text') out.push(text(m.body, EMOJI_ONLY.test(m.body) ? ' is-emoji' : ''));
+    else if (m.type === 'voice') out.push(voice(m));
+    else if (m.type === 'image') { out.push(photo(m)); if (m.body) out.push(text(m.body)); }
+    else if (m.type === 'work') {
+      // الترشيح الموجّه يراه المجلس كله على خادم اليوم: يُقال لمن هو
+      if (m.to) out.push(el('span', 'mt-to', m.to === me() ? 'إليك' : `إلى ${kit.nameOf(m.to)}`));
+      out.push(bits.workCard(m.work));
+      if (m.body) out.push(text(m.body));
+    } else if (m.type === 'frame') { out.push(frame(m)); if (m.body) out.push(text(m.body)); }
+    else if (m.type === 'together') {
+      const box = el('div', `mt-together mt-work--${sectionOf(m.work?.ref)}`);
+      const stage = el('span', 'mt-stage');
+      stage.append(bits.scene(m.work));
+      box.append(stage);
+      const row = m.raw?.row ?? m.invite;
+      box.append(ctx.together && row ? ctx.together.card(row) : text(summary(m).text));
+      out.push(box);
+    }
+    return out;
+  }
+
+  function reactionRow(m) {
+    if (!m.reactions?.length) return null;
+    const groups = new Map();
+    for (const r of m.reactions) groups.set(r.emoji, [...(groups.get(r.emoji) ?? []), r.userId]);
+    const row = el('div', 'mt-reacts');
+    for (const [emoji, users] of groups) {
+      const mine = users.includes(me());
+      const chip = button(`mt-react${mine ? ' is-mine' : ''}`, '', `${emoji} من ${users.map((u) => (u === me() ? 'أنت' : kit.nameOf(u))).join('، ')}`, (e) => { e.stopPropagation(); react(m, mine ? null : emoji); });
+      chip.setAttribute('aria-pressed', String(mine));
+      chip.append(el('span', 'mt-react-emoji', emoji));
+      if (!direct()) { const faces = el('span', 'mt-react-faces'); for (const u of users.slice(0, 3)) faces.append(bits.face(u, 18)); chip.append(faces); }
+      if (users.length > 3) chip.append(el('span', 'mt-react-more', `+${users.length - 3}`));
+      row.append(chip);
+    }
+    return row;
+  }
+  function react(m, emoji) {
+    store.react(id, m, emoji);
+    navigator.vibrate?.(8);
+  }
+
+  function itemNode({ m, first, last }) {
+    if (m.type === 'system') { const s = el('div', 'mt-system'); s.dataset.key = m.id; s.textContent = systemText(m, me(), kit.nameOf); return s; }
+    const mine = m.from === me();
+    const item = el('article', `mt-item ${mine ? 'is-mine' : 'is-theirs'}${first ? ' is-first' : ''}${last ? ' is-last' : ''}${m.pending ? ' is-pending' : ''}`);
+    item.dataset.key = m.id;
+    const group = !direct();
+    if (!mine && group && first) { const n = button('mt-name', '', '', () => ctx.openProfile(m.from)); n.append(bits.name(m.from, 'mt-name-text')); item.append(n); }
+    const line = el('div', 'mt-line');
+    if (!mine && group) { const f = el('span', 'mt-face'); if (first) f.append(bits.face(m.from, 34)); line.append(f); }
+    const body = el('div', `mt-body mt-body--${m.deleted ? 'gone' : m.type}`);
+    body.append(...content(m));
+    const cue = el('span', 'mt-cue');
+    cue.innerHTML = bits.icon('reply', { size: 20 });
+    line.append(cue, body);
+    item.append(line);
+    if (!m.deleted && m.type !== 'together') item.append(tools(m));
+    const reacts = reactionRow(m);
+    if (reacts) item.append(reacts);
+    const tail = el('div', 'mt-tail');
+    if (last || m.pending) {
+      const t = el('span', 'mt-time');
+      if (m.pending) t.innerHTML = bits.icon('clock', { size: 13 });
+      t.append(el('time', null, m.pending ? 'تُرسل' : clockTime(m.at)));
+      tail.append(t);
+    }
+    item.append(tail);
+    if (!m.deleted) gestures(body, cue, m, mine);
+    return item;
+  }
+
+  /** أدوات الفأرة: في الطرف الفارغ من سطر الرسالة، فلا تغطي كلامها ولا تُفتح قائمة لأبسط شيء. */
+  function tools(m) {
+    const box = el('span', 'mt-tools');
+    if (store.canReact(m)) box.append(button('mt-tool', bits.icon('heart', { size: 18 }), 'تفاعل', (e) => openActions(m, e.currentTarget.closest('.mt-item'), true)));
+    box.append(button('mt-tool', bits.icon('reply', { size: 18 }), 'رد', () => setReply(m.id)));
+    if (store.can.forward) box.append(button('mt-tool', bits.icon('share', { size: 18 }), 'تحويل', () => o.onForward(m)));
+    box.append(button('mt-tool', bits.icon('more', { size: 18 }), 'المزيد', (e) => openActions(m, e.currentTarget.closest('.mt-item'), true)));
+    return box;
+  }
+
+  function sig({ m, first, last }) {
+    const { raw, ...plain } = m;
+    return JSON.stringify([plain, first, last, m.replyTo ? summary(byId(m.replyTo)).text : 0, direct(), raw?.row?.rev ?? 0]);
+  }
+
+  // ───────────────────────── الإيماءات ─────────────────────────
+
+  /** السحب للرد والضغط المطوّل إيماءة واحدة، فلا تتسابقان. */
+  function gestures(body, cue, m, mine) {
+    let start = null;
+    let moved = false;
+    const direction = mine ? 1 : -1;
+    const reset = () => { body.style.removeProperty('transform'); cue.style.removeProperty('opacity'); start = null; moved = false; };
+    body.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !e.target.closest('.mt-voice-bars')) start = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+    body.addEventListener('pointermove', (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      const dx = (e.clientX - start.x) * direction;
+      const dy = Math.abs(e.clientY - start.y);
+      if (!moved && dy > 10 && dy > Math.abs(dx)) return reset();
+      if (dx <= 8) return;
+      moved = true;
+      const offset = Math.min(64, dx);
+      body.style.transform = `translate3d(${offset * direction}px, 0, 0)`;
+      cue.style.opacity = String(Math.min(1, offset / 52));
+    });
+    body.addEventListener('pointerup', (e) => {
+      const done = moved && (e.clientX - start.x) * direction >= 52;
+      const from = body.style.transform;
+      const was = moved;
+      reset();
+      if (was) run(body, [{ transform: from }, { transform: 'none' }], { duration: DUR.small, easing: EASE.enter });
+      if (!done) return;
+      navigator.vibrate?.(12);
+      setReply(m.id);
+    });
+    body.addEventListener('pointercancel', reset);
+    // قائمة الرسالة بعد رفع الإصبع: لا تُنشأ أزرارها تحته
+    onLongPress(body, () => setTimeout(() => { if (body.isConnected && node) openActions(m, body.closest('.mt-item')); }, 80));
+  }
+
+  // ───────────────────────── أفعال الرسالة ─────────────────────────
+
+  function closeLayer() {
+    if (!layer) return false;
+    const old = layer;
+    layer = null;
+    layerKey = null;
+    old.style.pointerEvents = 'none';
+    // الشفافية النهائية مكتوبة قبل الحركة: انتهاؤها قبل الإزالة بإطار لا يومض الطبقة كاملة
+    old.style.opacity = '0';
+    list?.querySelector('.is-lifted')?.classList.remove('is-lifted');
+    run(old, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.exit, easing: EASE.exit });
+    setTimeout(() => old.remove(), reduced() ? 0 : DUR.exit);
+    return true;
+  }
+
+  /** الرسالة تبقى مضيئة في مكانها وما حولها يخفت، والرموز فوقها والأفعال تحتها. */
+  function openActions(m, item, compact = false) {
+    closeLayer();
+    if (!item || m.type === 'together') return;
+    layerKey = m.id;
+    // بقية تمرير سبق الضغطة لا تغلق ما فُتح للتو
+    ownScrollAt = Date.now();
+    layer = el('div', `mt-layer${compact ? ' is-compact' : ''}`);
+    layer.append(button('mt-layer-dismiss', '', 'إغلاق خيارات الرسالة', closeLayer));
+    const menu = el('div', 'mt-menu');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'خيارات الرسالة');
+    if (store.canReact(m)) {
+      const mine = m.reactions.find((r) => r.userId === me())?.emoji ?? null;
+      const row = el('div', 'mt-menu-emojis');
+      for (const emoji of REACTIONS) row.append(button(`mt-menu-emoji${emoji === mine ? ' is-on' : ''}`, emoji, `تفاعل ${emoji}`, () => { closeLayer(); react(m, emoji === mine ? null : emoji); }));
+      row.append(button('mt-menu-emoji', bits.icon('plus', { size: 20 }), 'كل الرموز', () => { closeLayer(); allEmojis(m); }));
+      menu.append(row);
+    }
+    const items = el('div', 'mt-menu-items');
+    const add = (icon, label, fn, danger = false) => { const b = button(`mt-menu-item${danger ? ' is-danger' : ''}`, bits.icon(icon, { size: 20 }), '', () => { closeLayer(); fn(); }); b.setAttribute('role', 'menuitem'); b.append(el('span', null, label)); items.append(b); };
+    if (!m.deleted) add('reply', 'رد', () => setReply(m.id));
+    if (store.can.forward && !m.deleted) add('share', 'تحويل', () => o.onForward(m));
+    if (m.type === 'text' && !m.deleted) add('copy', 'نسخ', () => navigator.clipboard?.writeText(m.body).then(() => ctx.toast('نُسخت'), () => ctx.toast('تعذّر النسخ')));
+    add('eyeOff', 'إخفاء عندي', () => store.remove(id, m, 'me'));
+    if (store.canDelete(m) && !m.deleted) add('trash', 'حذف للجميع', () => store.remove(id, m, 'everyone'), true);
+    menu.append(items);
+    const origin = node.getBoundingClientRect();
+    const target = item.querySelector('.mt-body');
+    const box = target.getBoundingClientRect();
+    if (!compact) {
+      const lift = target.cloneNode(true);
+      lift.classList.add('mt-lift');
+      lift.style.cssText = `left:${box.left - origin.left}px;top:${Math.max(70, box.top - origin.top)}px;width:${box.width}px`;
+      lift.inert = true;
+      layer.append(lift);
+    }
+    layer.append(menu);
+    node.append(layer);
+    const anchor = compact ? item.querySelector('.mt-tools').getBoundingClientRect() : box;
+    const p = actionPosition({ left: anchor.left - origin.left, top: anchor.top - origin.top, width: anchor.width, height: anchor.height }, origin, { width: menu.offsetWidth, height: menu.offsetHeight });
+    menu.style.left = `${p.left}px`;
+    menu.style.top = `${p.top}px`;
+    run(layer, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.small, easing: EASE.move });
+    run(menu, [{ transform: 'translate3d(0, 8px, 0) scale(0.96)' }, { transform: 'none' }], { duration: DUR.enter, easing: EASE.enter });
+    if (compact) menu.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  function allEmojis(m) {
+    ctx.openSheet((body) => {
+      body.classList.add('ms-sheet');
+      body.append(el('h3', null, 'تفاعل'));
+      const box = el('div', 'ms-emoji-all');
+      for (const [label, emojis] of EMOJI_GROUPS) {
+        box.append(el('h4', null, label));
+        const grid = el('div', 'ms-emoji-grid');
+        for (const emoji of emojis) grid.append(button('ms-emoji', emoji, emoji, () => { ctx.closeSheet(); react(m, emoji); }));
+        box.append(grid);
+      }
+      body.append(box);
+    });
+  }
+
+  function jumpTo(key) {
+    const target = list?.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    if (!target) return ctx.toast('الرسالة الأصلية لم تعد موجودة');
+    target.scrollIntoView({ block: 'center', behavior: reduced() ? 'instant' : 'smooth' });
+    run(target, [{ opacity: 1 }, { opacity: 0.35, offset: 0.35 }, { opacity: 1 }], { duration: DUR.big * 2, easing: EASE.move, delay: DUR.small, fill: 'none' });
+  }
+
+  // ───────────────────────── الرسم ─────────────────────────
+
+  function startNode(c) {
+    const box = el('div', 'mt-start');
+    box.dataset.key = 'start';
+    box.append(bits.convFace(c, 84), el('b', null, bits.convName(c)));
+    const others = c.memberIds.length;
+    const line = c.startsAt ? 'المحادثة تبدأ عندك من يوم انضمامك. ما قبله لا يظهر.' : c.kind === 'direct' ? 'محادثة خاصة بينكما.' : c.kind === 'server' ? `مجموعة الخادم العامة. فيها كل أعضائه، ${others} الآن.` : 'مجموعة يدخلها أي عضو في الخادم.';
+    box.append(el('p', null, line));
+    return box;
+  }
+
+  function paint() {
+    if (!list) return;
+    const c = conv();
+    if (!c) return;
+    paintHead();
+    const fromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    const rows = grouped(messages());
+    const nodes = [];
+    const startKey = `start:${c.startsAt}:${c.memberIds.length}:${bits.convName(c)}`;
+    if (!dayNodes.has(startKey)) dayNodes.set(startKey, startNode(c));
+    nodes.push(dayNodes.get(startKey));
+    let day = null;
+    for (const row of rows) {
+      const d = dayLabel(row.m.at ?? 0);
+      if (d !== day) { day = d; if (!dayNodes.has(d)) dayNodes.set(d, el('div', 'mt-day', d)); nodes.push(dayNodes.get(d)); }
+      const s = sig(row);
+      const old = cache.get(row.m.id);
+      const n = old?.sig === s ? old.node : itemNode(row);
+      if (old?.node !== n) cache.set(row.m.id, { sig: s, node: n });
+      nodes.push(n);
+    }
+    const live = new Set(rows.map((r) => r.m.id));
+    for (const key of cache.keys()) if (!live.has(key)) cache.delete(key);
+    if (layer && layerKey && !live.has(layerKey)) closeLayer();
+    const typists = store.typing(id);
+    if (typists.length) nodes.push(typingNode(typists));
+    nodes.forEach((n, i) => { if (list.children[i] !== n) list.insertBefore(n, list.children[i] ?? null); });
+    while (list.children.length > nodes.length) list.lastElementChild.remove();
+    paintReads(rows.map((r) => r.m));
+
+    const fresh = rows.map((r) => r.m).filter((m) => !shown.has(m.id));
+    const firstPaint = shown.size === 0;
+    for (const m of fresh) shown.add(m.id);
+    ownScrollAt = Date.now();
+    const mineFresh = fresh.some((m) => m.from === me());
+    if (firstPaint || fromBottom < 160 || mineFresh) { toEnd(); jump.hidden = true; }
+    else { scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - fromBottom; if (fresh.length) jump.hidden = false; }
+    if (!firstPaint) for (const m of fresh.slice(-4)) {
+      const n = cache.get(m.id)?.node;
+      // رسالتك تصعد من حقل الكتابة، وما يصلك يظهر في مكانه
+      if (n) run(n, [{ opacity: 0, transform: `translate3d(0, ${m.from === me() ? 36 : SHIFT.swap}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
+    }
+    markRead();
+  }
+  const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; };
+
+  let typing = null;
+  function typingNode(users) {
+    const key = users.join();
+    if (typing?.dataset.who === key) return typing;
+    typing = el('div', 'mt-typing');
+    typing.dataset.who = key;
+    typing.setAttribute('role', 'status');
+    const dots = el('span', 'mt-dots');
+    dots.append(el('i'), el('i'), el('i'));
+    typing.append(bits.face(users[0], 28), dots, el('span', 'mt-typing-text', users.length === 1 ? `${kit.nameOf(users[0])} يكتب` : `${users.length} يكتبون`));
+    run(typing, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
+    return typing;
+  }
+
+  /** وجه كل صديق عند آخر رسالة قرأها. وجهه ينزل معه، فلا يتكرر تحت كل رسالة. */
+  function paintReads(all) {
+    const marks = readMarks(all, (m) => store.readers(id, m), me());
+    for (const [key, { node: n }] of cache) {
+      const users = marks.get(key) ?? [];
+      const old = n.querySelector('.mt-seen');
+      if ((old?.dataset.who ?? '') === users.join()) continue;
+      old?.remove();
+      if (!users.length || n.classList.contains('mt-system')) continue;
+      const m = all.find((x) => x.id === key);
+      const box = button('mt-seen', '', `وصلها ${users.map(kit.nameOf).join('، ')}`, () => openReaders(m));
+      box.dataset.who = users.join();
+      for (const u of users.slice(0, 6)) box.append(bits.face(u, 18));
+      if (users.length > 6) box.append(el('span', null, `+${users.length - 6}`));
+      n.querySelector('.mt-tail').append(box);
+    }
+  }
+  function openReaders(m) {
+    ctx.openSheet((body) => {
+      body.classList.add('ms-sheet');
+      body.append(el('h3', null, 'من قرأها'));
+      for (const r of store.readers(id, m)) {
+        const row = el('div', 'ms-person');
+        const copy = el('span', 'ms-person-copy');
+        const when = r.seenAt ? new Intl.DateTimeFormat('ar-SA', { calendar: 'gregory', numberingSystem: 'latn', dateStyle: 'medium', timeStyle: 'short' }).format(r.seenAt) : r.seen ? 'قرأها' : 'لم يقرأها بعد';
+        copy.append(el('bdi', 'ms-person-name', kit.nameOf(r.id)), el('span', 'ms-person-line', when));
+        row.append(bits.face(r.id, 44), copy);
+        body.append(row);
+      }
+    });
+  }
+
+  function markRead() {
+    // محادثة فتحها الكمبيوتر بنفسه لا تُعد مقروءة حتى تلمسها
+    if (!scroller || quiet || document.hidden || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 120) return;
+    const all = messages();
+    const newest = all.filter((m) => m.from !== me() && m.type !== 'system').at(-1);
+    if (!newest || newest.at <= lastRead) return;
+    lastRead = newest.at;
+    store.markRead(id, newest.at);
+    for (const m of all) if (m.raw && m.from !== me() && (m.type === 'work' || m.type === 'frame')) ctx.markSeen(m.raw.type, m.raw.row.id);
+  }
+
+  // ───────────────────────── الكتابة ─────────────────────────
+
+  function setReply(key) {
+    replyTo = key;
+    const m = key ? byId(key) : null;
+    replyBar.replaceChildren();
+    replyBar.hidden = !m;
+    if (!m) return;
+    const s = summary(m);
+    const text = el('span', 'mt-replying-text');
+    const who = el('span', 'mt-replying-who', 'رد على ');
+    who.append(bits.name(m.from, 'mt-replying-name', true));
+    text.append(who, el('bdi', 'mt-replying-snip', s.text));
+    replyBar.append(text, button('mt-icon', bits.icon('close', { size: 19 }), 'إلغاء الرد', () => setReply(null)));
+    run(replyBar, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.swap}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter });
+    field.focus();
+  }
+  function paintAction() {
+    const send = field.value.trim().length > 0;
+    const want = send ? 'send' : 'mic';
+    if (action.dataset.mode === want) return;
+    const first = !action.dataset.mode;
+    action.dataset.mode = want;
+    action.setAttribute('aria-label', send ? 'أرسل' : 'سجّل رسالة صوتية');
+    action.title = action.getAttribute('aria-label');
+    action.classList.toggle('is-send', send);
+    action.innerHTML = bits.icon(want, { size: 22 });
+    if (!first) press(action);
+  }
+  const grow = () => { field.style.height = 'auto'; field.style.height = `${Math.min(field.scrollHeight, 148)}px`; };
+  function clearField() { field.value = ''; o.drafts.delete(id); grow(); setReply(null); paintAction(); store.setTyping(id, false); }
+  function sendText() {
+    const body = field.value.trim();
+    if (!body) return;
+    const reply = replyTo;
+    clearField();
+    store.send(id, { type: 'text', body, ...(reply ? { replyTo: reply } : {}) });
+  }
+  function noteTyping() {
+    if (!store.can.typing) return;
+    const to = id;
+    store.setTyping(to, field.value.trim().length > 0);
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => store.setTyping(to, false), 5_000);
+  }
+
+  async function startVoice() {
+    if (recording) return;
+    const levels = el('div', 'mt-rec-levels');
+    const clock = el('time', 'mt-rec-time', '0:00');
+    try {
+      recording = await startRecording({
+        onLevel: (lv) => { const b = el('i'); b.style.setProperty('--v', String(Math.max(0.12, lv))); levels.append(b); if (levels.children.length > 44) levels.firstChild.remove(); clock.textContent = formatDuration(recording?.elapsed() ?? 0); },
+        onLimit: () => void finishVoice(),
+      });
+    } catch (e) {
+      recording = null;
+      return ctx.toast(e?.code === 'denied' ? 'اسمح لـVANTARA بالميكروفون من إعدادات الجهاز' : 'التسجيل غير متاح على هذا الجهاز');
+    }
+    navigator.vibrate?.(12);
+    recBar.replaceChildren(
+      button('mt-icon', bits.icon('trash', { size: 21 }), 'احذف التسجيل', () => { recording?.cancel(); recording = null; showBar(); }),
+      el('i', 'mt-rec-dot'), clock, levels,
+      button('mt-act is-send', bits.icon('send', { size: 22 }), 'أرسل الصوت', () => void finishVoice()),
+    );
+    bar.hidden = true;
+    recBar.hidden = false;
+  }
+  function showBar() { recBar.hidden = true; bar.hidden = false; }
+  async function finishVoice() {
+    const rec = recording;
+    const to = id;
+    recording = null;
+    showBar();
+    if (!rec) return;
+    const out = await rec.stop();
+    if (!out) return ctx.toast('التسجيل قصير، لم يُرسل');
+    const reply = replyTo;
+    setReply(null);
+    await sendVoice(to, out, reply);
+  }
+  /** الرفع ثم الرسالة. فشل الرفع لا يضيّع الصوت: يبقى في مكانه حتى تعيده أو تحذفه. */
+  async function sendVoice(to, out, reply) {
+    try {
+      const up = await store.uploadMedia(out.blob);
+      store.send(to, { type: 'voice', media: { key: up.hash, durationMs: out.durationMs, waveform: out.waveform }, ...(reply ? { replyTo: reply } : {}) });
+      failedVoice = null;
+    } catch { failedVoice = { to, out, reply }; ctx.toast('لم يُرسل الصوت. أعد الإرسال من الأسفل'); }
+    paintFailed();
+  }
+  function paintFailed() {
+    foot?.querySelector('.mt-failed')?.remove();
+    if (!failedVoice || failedVoice.to !== id || !foot) return;
+    const box = el('div', 'mt-failed');
+    const retry = button('mt-failed-go', '', '', () => void sendVoice(failedVoice.to, failedVoice.out, failedVoice.reply));
+    retry.textContent = 'أعد الإرسال';
+    const drop = button('mt-failed-drop', '', '', () => { failedVoice = null; paintFailed(); });
+    drop.textContent = 'احذف';
+    box.append(el('span', null, `رسالة صوتية لم تُرسل (${formatDuration(failedVoice.out.durationMs)})`), retry, drop);
+    foot.prepend(box);
+  }
+
+  async function sendPhotos(files) {
+    const to = id;
+    for (const f of [...files].slice(0, 6)) {
+      try {
+        const up = await store.uploadMedia(f);
+        const size = await new Promise((done) => { const img = new Image(); img.onload = () => done({ width: img.naturalWidth, height: img.naturalHeight }); img.onerror = () => done({}); img.src = URL.createObjectURL(f); });
+        store.send(to, { type: 'image', media: { key: up.hash, gif: f.type === 'image/gif', ...size } });
+      } catch { ctx.toast('لم تُرسل الصورة. تحقق من الاتصال وأعد المحاولة'); }
+    }
+  }
+  function openPlus() {
+    const pickWork = () => o.onPickWork(field.value.trim(), clearField);
+    if (!store.can.image) return pickWork();
+    const file = el('input');
+    file.type = 'file';
+    file.accept = 'image/*';
+    file.multiple = true;
+    file.onchange = () => void sendPhotos(file.files ?? []);
+    ctx.openSheet((body) => {
+      body.classList.add('ms-sheet');
+      const add = (icon, title, text, fn) => { const b = button('ms-choice', bits.icon(icon, { size: 24 }), '', () => { ctx.closeSheet(); fn(); }); const c = el('span', 'ms-person-copy'); c.append(el('b', 'ms-person-name', title), el('span', 'ms-person-line', text)); b.append(c); body.append(b); };
+      body.append(el('h3', null, 'أرسل'));
+      add('library', 'عمل من مكتبتك', 'يصل بمكانك فيه، فيكمل من حيث وقفت', pickWork);
+      add('image', 'صورة أو GIF', 'من جهازك، والمتحركة تبقى متحركة', () => file.click());
+    });
+  }
+
+  function composer() {
+    foot = el('footer', 'mt-compose');
+    replyBar = el('div', 'mt-replying');
+    replyBar.hidden = true;
+    bar = el('div', 'mt-bar');
+    const wrap = el('div', 'mt-field');
+    field = el('textarea');
+    field.rows = 1;
+    field.placeholder = 'اكتب رسالة';
+    field.dir = 'auto';
+    field.setAttribute('aria-label', 'اكتب رسالة');
+    field.oninput = () => { grow(); paintAction(); o.drafts.set(id, field.value); noteTyping(); };
+    field.onkeydown = (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      // الكمبيوتر: Enter يرسل وShift+Enter سطر جديد. الجوال: Enter سطر جديد
+      if (e.ctrlKey || e.metaKey || (fine() && !e.shiftKey)) { e.preventDefault(); sendText(); }
+    };
+    field.onpaste = (e) => { const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/')); if (files.length && store.can.image) { e.preventDefault(); void sendPhotos(files); } };
+    wrap.append(field);
+    action = button('mt-act');
+    action.onclick = () => (field.value.trim() ? sendText() : void startVoice());
+    bar.append(button('mt-icon mt-plus', bits.icon('plus', { size: 24 }), store.can.image ? 'أرسل صورة أو عملًا' : 'أرسل عملًا', openPlus), wrap, action);
+    recBar = el('div', 'mt-bar mt-bar--rec');
+    recBar.hidden = true;
+    foot.append(replyBar, bar, recBar);
+    return foot;
+  }
+
+  // ───────────────────────── فتح وإغلاق ─────────────────────────
+
+  /** الكيبورد: الشاشة تتبع الجزء الظاهر فعلًا، فلا يختفي حقل الكتابة تحته. */
+  const onViewport = () => {
+    if (!node || !o.overlay) return;
+    const vv = window.visualViewport;
+    const atEnd = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+    node.style.height = vv ? `${vv.height}px` : '';
+    node.style.top = vv ? `${vv.offsetTop}px` : '';
+    if (atEnd) toEnd();
+  };
+
+  function build() {
+    node = el('section', `mt${o.overlay ? ' mt--overlay' : ''}`);
+    head = el('header', 'mt-head');
+    scroller = el('div', 'mt-scroll');
+    list = el('div', 'mt-list');
+    list.setAttribute('role', 'log');
+    scroller.append(list);
+    jump = button('mt-jump', `<span>رسائل جديدة</span>${bits.icon('chevronDown', { size: 17 })}`, '', () => { scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduced() ? 'instant' : 'smooth' }); jump.hidden = true; });
+    jump.hidden = true;
+    scroller.addEventListener('scroll', () => {
+      if (layer && !layer.classList.contains('mt-viewer') && Date.now() - ownScrollAt > 150) closeLayer();
+      if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80) { jump.hidden = true; markRead(); }
+    }, { passive: true });
+    // صورة تكتمل بعد الرسم تزيد الطول: من كان في آخر المحادثة يبقى في آخرها
+    scroller.addEventListener('load', () => { if (Date.now() - ownScrollAt < 2_000) toEnd(); }, true);
+    node.append(head, scroller, jump, composer());
+    node.addEventListener('pointerdown', () => { if (quiet) { quiet = false; markRead(); } }, true);
+    host.append(node);
+    if (o.overlay) { window.visualViewport?.addEventListener('resize', onViewport); window.visualViewport?.addEventListener('scroll', onViewport); }
+  }
+
+  function open(convId, focus, { quiet: silent = false } = {}) {
+    if (id === convId && node) { quiet = false; markRead(); if (focus) jumpTo(focus); return; }
+    quiet = silent;
+    if (recording) { recording.cancel(); recording = null; }
+    const swap = Boolean(node);
+    closeLayer();
+    cache.clear();
+    dayNodes.clear();
+    shown.clear();
+    lastRead = 0;
+    id = convId;
+    if (!node) build();
+    list.replaceChildren();
+    showBar();
+    setReply(null);
+    field.value = o.drafts.get(id) ?? '';
+    grow();
+    paintAction();
+    node.setAttribute('aria-label', bits.convName(conv() ?? { kind: 'group', name: 'محادثة', memberIds: [] }));
+    onViewport();
+    paint();
+    paintFailed();
+    if (swap) run(list, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
+    if (focus) requestAnimationFrame(() => jumpTo(focus));
+  }
+
+  function destroy() {
+    clearTimeout(typingTimer);
+    layer?.remove();
+    layer = null;
+    recording?.cancel();
+    recording = null;
+    if (id) store.setTyping(id, false);
+    window.visualViewport?.removeEventListener('resize', onViewport);
+    window.visualViewport?.removeEventListener('scroll', onViewport);
+    cache.clear();
+    dayNodes.clear();
+    const old = node;
+    node = list = scroller = head = foot = null;
+    id = null;
+    return old;
+  }
+
+  return {
+    open, paint, paintHead, closeLayer, destroy,
+    forgetPeople() { cache.clear(); dayNodes.clear(); if (head) delete head.dataset.sig; },
+    get id() { return id; },
+    get node() { return node; },
+    get face() { return head?.querySelector('.ms-face') ?? null; },
+    focus: () => field?.focus({ preventScroll: true }),
+  };
+}

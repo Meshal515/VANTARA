@@ -49,7 +49,7 @@ import { cachedPage } from '../lib/translate.js';
 import { countLabel } from './plural.js';
 import { createMajlis } from './majlis.js';
 import { createFriends } from './friends.js';
-import { createRoom } from './majlis-chat.js';
+import { createMessages } from './messages/hub.js';
 import { prepareRoomAvatar } from './media-encode.js';
 import { appVersion, endpoints } from '../lib/config.js';
 import { deviceKey } from '../lib/translate-key.js';
@@ -2793,7 +2793,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       majlis.hide();
       friends.hide();
       // صفحة أخرى فُتحت (إشعار، رابط): المحادثة لا تبقى معلّقة فوقها
-      room.close();
+      room.hide();
     }
     if (id !== 'profile') profile?.hide();
     paintRail();
@@ -2888,6 +2888,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get el() { return el; },
       get majlis() { return majlis; },
       get friends() { return friends; },
+      get room() { return room; },
       get renderNotifications() { return renderNotifications; },
       get renderSettings() { return renderSettings; },
       get usageAsked() { return usageAsked; }, set usageAsked(v) { usageAsked = v; },
@@ -4973,11 +4974,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
   });
   // ‹4› shell/experience.js: declarations that were here moved with the section above
 
-  const friendsHost = q('friendsBody');
+  // «النشاط»: ترشيحات أصدقائك وما أنهوه. الحضور والمجلس صارا في المحادثات (messages/hub.js)
+  const friendsHost = q('majlisBody');
   friendsHost.classList.add('fr-host');
   const friends = createFriends({
     sync,
     host: friendsHost,
+    feedOnly: true,
     section: () => root.dataset.section ?? 'manga',
     presence: () => deps.presence?.() ?? Promise.resolve([]),
     avatarNode,
@@ -4992,12 +4995,27 @@ export function mountV35(deps, { page = 'home' } = {}) {
     closeSheet,
     toast,
     mediaUrl,
-    visible: () => currentPage() === 'majlis' && state.socialTab === 'friends' && !room.isOpen(),
+    visible: () => currentPage() === 'majlis' && state.socialTab === 'activity' && !room.isOpen(),
   });
-  const room = createRoom({
+  const room = createMessages({
     sync,
+    store: deps.messages,
+    host: q('friendsBody'),
+    page: q('majlis'),
     together,
     mount: root,
+    // المحادثة المفتوحة بجانب القائمة تبقى حية على الكمبيوتر وأنت في «النشاط» أو «الإشعارات»
+    active: () => currentPage() === 'majlis' && (state.socialTab === 'friends' || room.wide()),
+    openAt: (w, work) => {
+      const at = w.at;
+      const ref = String(w.ref ?? '');
+      if (ref.startsWith('anime:')) return openAnimeRef(ref, { title: w.title, cover: w.cover, chapter: at ? { number: at.number, label: at.clock ? `· ${at.clock} –` : at.label } : null, play: Boolean(at) });
+      if (ref.startsWith('cinema:')) return openCinemaRef(ref, { title: w.title, cover: w.cover, playAt: at?.playAt ?? null });
+      return void openWork(work, Number.isFinite(at?.number) ? { readNumber: at.number } : {});
+    },
+    wideArt: (w) => { const a = art.get(String(w.ref)); return (a?.wide ? a.banner : null) ?? (/^cinema:tt\d+/.test(String(w.ref)) ? `https://images.metahub.space/background/medium/${String(w.ref).split(':')[1]}/img` : null); },
+    knownWork: (ref) => { const w = sync.rows('works', (x) => x.series_ref === ref)[0]; return w ? { title: w.title, cover: w.cover_url } : null; },
+    placeOf: (ref) => { const v = viewRows().find((x) => x.series_ref === ref); return v?.chapter_label || v?.chapter_number != null ? { label: v.chapter_label || `${ref.startsWith('anime:') ? 'الحلقة' : 'الفصل'} ${v.chapter_number}`, number: v.chapter_number ?? null } : null; },
     avatarNode,
     mountImage,
     workFromRef,
@@ -5013,9 +5031,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
     markSeen: (kind, id) => majlis.markSeen(kind, id),
     library: roomLibrary,
     encodeAvatar,
-    onClose: () => {
-      if (currentPage() === 'majlis' && state.socialTab === 'friends') friends.render();
-    },
   });
   /** رابط ملف في خادم الوسائط (صورة المجلس، الرسائل الصوتية). */
   function mediaUrl(hash) {

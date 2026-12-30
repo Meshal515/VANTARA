@@ -1,0 +1,107 @@
+/**
+ * طبقة بيانات المحادثات: الواجهة (hub.js وthread.js) لا تعرف خادمًا ولا جداول، تعرف هذه الدوال وحدها.
+ *
+ * العقد (الشرح الكامل في وثيقة MESSAGES-UI.md):
+ *
+ *   can            ما يستطيعه المصدر الآن. الواجهة لا ترسم زرًا لما هو false: لا وعد بلا خادم.
+ *   conversations  كل محادثاتك، الأحدث أولًا، ومجموعة الخادم مثبتة.
+ *   messages       رسائل محادثة من الأقدم للأحدث. ما قبل انضمامك لا يصل من المصدر أصلًا.
+ *   members        [{ userId, role, joinedAt }]
+ *   subscribe      يُنادى بعد أي تغيّر؛ الواجهة تعيد القراءة وترسم ما تغيّر وحده. محوّل الخادم بلا اشتراك: القشرة
+ *                  تنادي onChange بأسماء الجداول، و`relevant` يقول ما يعنينا منها (فلا مستمع يبقى بعد تبديل الحساب).
+ *
+ * هنا محوّل الخادم الحالي (`createSyncStore`): المجلس مجموعة الخادم، ولا غيرها. الخاص والمجموعات والصور والتحويل
+ * والتفاعل على رسالة نصية لا يعرفها الخادم اليوم، فتبقى `can` عندها false. والبديل المحلي الكامل: local-store.js.
+ */
+import { itemReaders, timeline } from '../majlis-chat.js';
+import { parse, people } from '../social-kit.js';
+import { refForTitle } from '../work-ref.js';
+
+export const SERVER_ROOM = 'server';
+const TABLES = ['majlis_messages', 'majlis_hidden', 'recommendations', 'frames', 'together_invites', 'majlis_reactions', 'majlis_message_receipts', 'majlis_receipts', 'majlis_reads', 'majlis_meta', 'profiles', 'accounts', 'works'];
+
+/** نص الرسالة كما يظهر في صف المحادثة وفي الرد: سطر واحد يقول ما هي. */
+export function summary(m) {
+  if (!m) return { text: 'رسالة غير متاحة' };
+  if (m.deleted) return { text: 'رسالة محذوفة' };
+  const work = m.work?.title || 'عمل';
+  switch (m.type) {
+    case 'voice': return { icon: 'mic', text: 'رسالة صوتية' };
+    case 'image': return { icon: 'image', text: m.body || (m.media?.gif ? 'صورة متحركة' : 'صورة') };
+    case 'work': return { icon: sectionOf(m.work?.ref) === 'manga' ? 'book' : 'play', text: m.body || work };
+    case 'frame': return { icon: 'crop', text: `لقطة من ${work}` };
+    case 'together': return { icon: 'users', text: `${m.work?.manga ? 'قراءة' : 'مشاهدة'} معًا` };
+    default: return { text: m.body ?? '' };
+  }
+}
+export const sectionOf = (ref) => (/^cinema:/.test(String(ref ?? '')) ? 'cinema' : /^anime:/.test(String(ref ?? '')) ? 'anime' : 'manga');
+
+export function createSyncStore(sync) {
+  const kit = people(sync);
+  const me = kit.me;
+  const meta = () => sync.rows('majlis_meta', (m) => m.id === 'main')[0] ?? null;
+  const known = (ref, title, cover) => {
+    const id = ref ?? refForTitle(title) ?? null;
+    const w = id ? sync.rows('works', (x) => x.series_ref === id)[0] : null;
+    return { ref: id, title: w?.title ?? title ?? 'عمل', cover: w?.cover_url ?? cover ?? null };
+  };
+  const place = (r) => (r.chapter_label ? { label: r.chapter_label, number: r.chapter_number ?? null } : null);
+  const reactions = (kind, id) => sync.rows('majlis_reactions', (x) => x.target_kind === kind && x.target_id === id && x.emoji).map((x) => ({ userId: x.user_id, emoji: x.emoji }));
+
+  function shape(it) {
+    const r = it.row;
+    const base = { id: it.key, conv: SERVER_ROOM, from: it.from, at: it.at, pending: Boolean(r._pending), deleted: r.deleted ?? 0, reactions: [], raw: it };
+    if (it.type === 'msg') {
+      const m = parse(r.meta_json, {});
+      return r.kind === 'voice'
+        ? { ...base, type: 'voice', replyTo: r.reply_to ?? null, media: { key: r.media_key, durationMs: m.durationMs ?? 0, waveform: m.waveform ?? [] } }
+        : { ...base, type: 'text', body: r.body ?? '', replyTo: r.reply_to ?? null };
+    }
+    if (it.type === 'rec') return { ...base, type: 'work', to: r.to_id ?? null, body: r.message ?? '', work: { ...known(r.series_ref, r.series_title, r.cover_url), at: place(r) }, reactions: reactions('rec', r.id) };
+    if (it.type === 'frame') return { ...base, type: 'frame', body: r.message ?? '', work: { ...known(null, r.series_title, r.cover_url), at: place(r) }, pages: parse(r.pages_json, []), reactions: reactions('frame', r.id) };
+    const media = parse(r.media_json, {});
+    return { ...base, type: 'together', work: { ref: media.seriesRef ?? null, title: media.title ?? media.label ?? 'عمل', cover: media.cover ?? null, manga: media.kind === 'manga' } };
+  }
+  const messages = () => timeline(sync, me()).map(shape);
+  const readAt = () => sync.rows('majlis_reads', (r) => r.user_id === me())[0]?.read_at ?? 0;
+
+  return {
+    can: { direct: false, groups: false, forward: false, image: false, typing: false, reactText: false, joinDates: false },
+    conversations() {
+      const all = messages();
+      const at = readAt();
+      const last = all.filter((m) => !m.deleted).at(-1) ?? null;
+      return [{
+        id: SERVER_ROOM, kind: 'server', name: meta()?.name || 'المجلس', avatarKey: meta()?.avatar_key ?? null, with: null,
+        memberIds: kit.memberIds(), last, unread: all.filter((m) => m.from !== me() && !m.deleted && (m.at ?? 0) > at).length, startsAt: null,
+        editable: kit.isOwner(me()),
+      }];
+    },
+    joinable: () => [],
+    messages: () => messages(),
+    members: () => kit.memberIds().map((userId) => ({ userId, role: kit.isOwner(userId) ? 'owner' : 'member', joinedAt: null })),
+    readers: (_conv, m) => (m?.raw ? itemReaders(sync, m.raw, kit.memberIds()) : []),
+    typing: () => [],
+    send(_conv, draft) {
+      if (draft.type === 'work') return sync.enqueue('recommendation.send', { seriesRef: draft.work.ref, seriesTitle: draft.work.title, coverUrl: draft.work.cover, ...(draft.body ? { message: draft.body } : {}) });
+      return sync.enqueue('majlis.send', {
+        ...(draft.type === 'voice' ? { kind: 'voice', mediaKey: draft.media.key, meta: { durationMs: draft.media.durationMs, waveform: draft.media.waveform } } : { kind: 'text', body: draft.body }),
+        ...(draft.replyTo ? { replyTo: draft.replyTo } : {}),
+      });
+    },
+    react(_conv, m, emoji) {
+      const [kind, ...rest] = m.id.split(':');
+      return sync.enqueue('majlis.react', { targetKind: kind, targetId: rest.join(':'), emoji });
+    },
+    canReact: (m) => m.type === 'work' || m.type === 'frame',
+    canDelete: (m) => (m.from === me() || kit.isOwner(me())) && m.type !== 'together',
+    remove: (_conv, m, scope) => sync.enqueue('majlis.delete', { target: m.id, scope }),
+    markRead(_conv, at) {
+      if (at > readAt()) sync.enqueue('majlis.read', { at });
+    },
+    setTyping() {},
+    updateGroup: (_conv, patch) => sync.enqueue('majlis.meta', patch),
+    uploadMedia: (blob) => sync.uploadMedia(blob),
+    relevant: (tables) => tables.some((t) => TABLES.includes(t)),
+  };
+}
