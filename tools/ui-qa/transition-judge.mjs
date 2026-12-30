@@ -15,9 +15,9 @@ import { SCENES } from './judge-scenes.mjs';
 const VIEW = { phone: { width: 390, height: 844 }, pc: { width: 1280, height: 720 } };
 
 /** تطبيق مفتوح بأعمال المعاينة وساعة تُبطّأ عند الطلب. */
-export async function openApp({ size = 'phone', section = 'cinema', appearance = {}, unified = false, settle = 3600, scale = 1, slow = Number(process.env.SLOW ?? 5) } = {}) {
+export async function openApp({ size = 'phone', section = 'cinema', appearance = {}, unified = false, settle = 3600, scale = 1, rows = {}, syncExtra = {}, slow = Number(process.env.SLOW ?? 5) } = {}) {
   const view = VIEW[size];
-  const h = await launch({ section, unified, viewport: view, mobile: size === 'phone', scale, appearance: { pureBlack: true, ...appearance }, demo: true, init: EYE,
+  const h = await launch({ section, unified, viewport: view, mobile: size === 'phone', scale, rows, syncExtra, appearance: { pureBlack: true, ...appearance }, demo: true, init: EYE,
     // لقطات الحلقات في أعمال المعاينة هي صور أعمال أخرى: تُعلَّم كي لا تُحسب «اسم عمل فوق صورة عمل آخر»
     rewrites: { '/v35/live-preview/demo-works.js': [['map((w) => w.wide);', "map((w) => `${w.wide}#still`);"]] } });
   const { page } = h;

@@ -179,8 +179,24 @@ function threads(frames) {
   return all;
 }
 
+/**
+ * نسختان من المحتوى نفسه في المكان نفسه (تلاشٍ متقاطع بين صفحتين، أو غلاف يتسلّم من أخيه) شيء واحد عند العين: وضوحهما معًا.
+ */
+function together(items) {
+  const by = new Map(), out = [];
+  for (const it of items) {
+    const key = it.k + it.f, same = by.get(key)?.find((x) => iou(x.b, it.b) > 0.75);
+    if (!same) { const one = { ...it }; out.push(one); by.set(key, [...(by.get(key) ?? []), one]); continue; }
+    // ما تحجبه نسخته نفسها ليس محجوبًا
+    const o = 1 - (1 - same.o) * (1 - it.o), front = it.o * it.t > same.o * same.t ? it : same;
+    Object.assign(same, { u: front.u, b: front.b, s: front.s, p: front.p, t: Math.max(same.t, it.t), o: +o.toFixed(3) });
+  }
+  return out;
+}
+
 /** @returns {{ kind: string, t: number, end: number, what: string[], count: number, area: number, note: string, at: number[] }[]} */
-export function judge({ frames, names = {} }, { view = { width: 390, height: 844 }, titles = {}, scroll = false } = {}) {
+export function judge({ frames: seenFrames, names = {} }, { view = { width: 390, height: 844 }, titles = {}, scroll = false } = {}) {
+  const frames = seenFrames.map((f) => ({ ...f, i: together(f.i) }));
   const raw = [];
   const add = (kind, n, it, note, end = n, weight = size(it.s)) => raw.push({ kind, n, end, it, note, weight });
   const screen = view.width * view.height;
@@ -256,7 +272,8 @@ export function judge({ frames, names = {} }, { view = { width: 390, height: 844
   for (let n = 1; n < frames.length; n += 1) {
     const A = frames[n - 1].i.filter((x) => x.k === 'i' && seen(x) >= 0.5 && size(x.s) > 1500), B = frames[n].i.filter((x) => x.k === 'i' && seen(x) >= 0.5 && size(x.s) > 1500);
     for (const b of B) {
-      if (A.some((a) => a.f === b.f && iou(a.b, b.b) > 0.5)) continue;
+      // غلاف يمرّ فوق غلاف لم يُبدَّل به: كان على الشاشة قبل إطار
+      if (frames[n - 1].i.some((a) => a.f === b.f && (a.u === b.u || iou(a.b, b.b) > 0.5))) continue;
       const a = A.find((x) => x.f !== b.f && iou(x.b, b.b) > 0.7 && !B.some((y) => y.f === x.f && iou(y.b, x.b) > 0.5));
       if (a) add('swap', n, b, `${a.f.split('/').pop()} ← ${b.f.split('/').pop()}`);
     }
@@ -267,9 +284,10 @@ export function judge({ frames, names = {} }, { view = { width: 390, height: 844
   for (const th of all) {
     const it0 = th[0].it, end = th.at(-1);
     if (it0.k !== 'i' || end.n !== last || size(end.it.s) < 900 || peeking(end.it)) continue;
-    const first = th.find((x) => seen(x.it) >= 0.5), from = opened.get(it0.p);
+    // نسبةً إلى أوضح ما بلغته: غلاف جانبي بشفافية 0.55 يدخل مع صفحته لا بعدها
+    const best = Math.max(...th.map((x) => seen(x.it))), first = best >= 0.3 && th.find((x) => seen(x.it) >= best * 0.3), from = opened.get(it0.p);
     if (!first || !(from > 0) || first.n === 0) continue;
-    if ((th[0].n <= from + 1 && th[0].it.o >= 0.5) || th.some((x) => x.n >= first.n - 2 && x.n < first.n && x.it.t < 0.3)) continue; // كانت حاضرة وتحت طبقة أخرى فانكشفت: لم تتأخر
+    if ((th[0].n <= from + 1 && th[0].it.o >= best * 0.3) || th.some((x) => x.n >= first.n - 2 && x.n < first.n && x.it.t < 0.3)) continue; // كانت حاضرة وتحت طبقة أخرى فانكشفت: لم تتأخر
     const wait = frames[first.n].t - frames[from].t;
     if (wait > 150 && !frames[first.n].i.some((x) => x.k === 'i' && x.f !== it0.f && iou(x.b, first.it.b) > 0.7)) add('late', first.n, first.it, `بعد ظهور صفحتها بـ${Math.round(wait)}ms`);
   }

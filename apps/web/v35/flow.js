@@ -44,17 +44,22 @@ export function createFlow({ layers, onRest = null }) {
   const stack = (all, at) => { for (const l of all) if (l.z) l.node.style.zIndex = String(l.z(at)); };
   const fade = (node, p, k) => (solid.has(node) ? p : { ...p, o: p.o * k });
 
-  /** أوقف الحركة حيث تراها العين. العمل الذي كانت ذاهبة إليه صار هو الحالي، وما بقي من غيره يذوب مع ما بعدها. */
+  /**
+   * أوقف الحركة حيث تراها العين. العمل الذي كانت ذاهبة إليه صار هو الحالي، وما بقي من غيره يذوب مع ما بعدها.
+   * ترجع ما أُمسك `{ from, to, side, t, on }` (‏on: كانت ذاهبة إلى to) لمن يكمل الزوج نفسه: ‎`pose(to, side, t, from)`.
+   */
   function take() {
     grip = null;
-    if (!run) return;
-    const { sets, t1, anims } = run, p = anims[0].effect?.getComputedTiming?.().progress ?? 1;
+    if (!run) return null;
+    const { sets, t0, t1, anims } = run, p = anims[0].effect?.getComputedTiming?.().progress ?? 1;
+    const was = b === null ? null : { from: a, to: b, side, t: lerp(t0, t1, p), on: t1 === 1 };
     run = null;
     const k = Math.min(STEPS - 1, Math.floor(p * STEPS)), f = p * STEPS - k;
     for (const { node, set } of sets) put(node, each(set[k], set[k + 1], (x, y) => lerp(x, y, f)));
     for (const x of anims) { x.onfinish = null; x.cancel(); }
     if (t1 === 1) a = b;
     b = null; t = 0;
+    return was;
   }
 
   function rest() {
@@ -77,7 +82,7 @@ export function createFlow({ layers, onRest = null }) {
     for (const { node, set } of sets) put(node, set.at(-1));
     if (reduced() || !sets[0]?.node.animate) { t = t1; return rest(); }
     const anims = sets.map(({ node, set }) => node.animate(set.map((p) => css(p, bases.get(node))), { duration, easing, fill: 'both' }));
-    const me = (run = { sets, t1, anims }), t0 = t, clock = anims[0].effect;
+    const t0 = t, me = (run = { sets, t0, t1, anims }), clock = anims[0].effect;
     if (mine.some((l) => l.z)) (function watch() {
       if (run !== me) return;
       const at = lerp(t0, t1, clock?.getComputedTiming?.().progress ?? 1);

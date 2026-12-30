@@ -3722,6 +3722,10 @@ html[data-motion='off'] .v35 .dock-scrim {
   z-index: 6;
 }
 
+/* الوصل (motion-system.js: hold): ما خرج يخفت في موضعه، بلا أثر على تخطيط ما دخل. آباؤه هنا أُطر لأسلوبه لا تُرى */
+.v35 .motion-ghosts { position: absolute; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+.v35 .motion-ghosts .motion-ghost-frame { all: unset !important; }
+
 /* تلميح للمؤلِّف أثناء التنقل فقط. الشفافية وحدها: transform أو contain أو will-change: transform على الصفحة
  * يجعلها مرجع أشرطتها الثابتة بدل الشاشة فتقفز (page-motion.js: motionUnits). */
 .v35 .page.page-in, .v35 .page.page-out { will-change: opacity; }

@@ -78,7 +78,7 @@ import { imageLoadingNode } from './image-loading.js';
 import { copyableText, editableText } from './text-actions.js';
 import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
-import { DUR, SHIFT, releaseMotion, run } from './motion-system.js';
+import { DUR, SHIFT, releaseMotion, run, weave } from './motion-system.js';
 import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
@@ -957,10 +957,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
       state.current = full;
       // غلافٌ عرفته التفاصيل تجرّبه البطاقات التي بقيت بلا غلاف، حالًا لا بعد الرجوع
       if (full._work?.thumbnailUrl) announceCover(String(full.id), full._work.thumbnailUrl);
-      if (first || full._work?.thumbnailUrl !== work._work?.thumbnailUrl) renderDetail(full);
-      else refreshDetailMeta(full);
-      renderSources(full);
-      renderChapters(full);
+      // المؤلف والقصة والفصول تصل معًا فتزيح ما تحتها: موصولة (كان العنوان والأقسام تقفز 21–59px في إطار)
+      weave(page, () => {
+        if (first || full._work?.thumbnailUrl !== work._work?.thumbnailUrl) renderDetail(full);
+        else refreshDetailMeta(full);
+        renderSources(full);
+        renderChapters(full);
+      });
       tryWanted(full, settled);
       // «اقرأ الآن» من الرئيسية: ما يفعله زر القراءة هنا تمامًا (تابع من حيث وقفت، أو ابدأ)، مرة واحدة
       if (autoRead && state.nextRow && currentPage() === 'detail') { autoRead = false; readNow(); }
@@ -4693,6 +4696,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function sectionsOpen() { return sectionSwitcherSection().sectionsOpen.apply(this, arguments); }
   function setSectionsOpen() { return sectionSwitcherSection().setSectionsOpen.apply(this, arguments); }
   function showHome() { return sectionSwitcherSection().showHome.apply(this, arguments); }
+  function warmFirstScreen() { return sectionSwitcherSection().warmFirstScreen.apply(this, arguments); }
   // لوحة المفاتيح: إخفاء فوري وسلس للشريط السفلي عبر data-kb-hidden دون ظهوره ولو لإطار واحد فوق اللوحة عند الفتح أو الإغلاق
   const kbDockCtrl = createKeyboardDockController({
     getNav: () => q('bottomNav'),
@@ -5030,7 +5034,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (unifiedView.back()) return true;
     if (sectionsOpen()) return setSectionsOpen(false) ?? true;
     // الورقة فوق المحادثة تُغلق أولًا، ثم المحادثة نفسها (لبابها في الأصدقاء)
-    if (closeSheet() || closeDrawer() || room.close()) return true;
+    if (closeSheet() || closeDrawer() || room.close() || profile?.closeNote()) return true;
     // صفحة العمل: قائمة «المزيد» ثم وضع «علّم فصول» يُغلقان قبل الرجوع
     if (currentPage() === 'detail' && q('detailMenu')?.classList.contains('open')) return closeDetailMenu() ?? true;
     if (currentPage() === 'detail' && state.marking) return exitMarkMode() ?? true;
@@ -5190,6 +5194,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     chooseTop: (position) => chooseProfileTop(position),
     topSlots: () => topSlots().map((r) => (r ? workFromRef(r.series_ref, topTitle(r)) : null)),
     toast: (text) => toast(text),
+    settings: mySettings, setSettings: setMySettings, openPrivacy: () => openSettingsPane('privacy'),
+    // أغلفة القسم المجاور تُطلب قبل أن يدخل
+    warm: (view) => idle(() => warmFirstScreen(view)),
     removeFromTop: (ref) => removeFromTop(ref),
     openHistory: () => {
       state.libraryFilter = 'history';

@@ -146,5 +146,5 @@ export function createSectionSwitcher(ctx) {
     }
   }
 
-  return { HOMES, beginSection, dock, idle, renderSection, sectionLayers, sectionsOpen, setSectionsOpen, showHome, warmed };
+  return { HOMES, beginSection, dock, idle, renderSection, sectionLayers, sectionsOpen, setSectionsOpen, showHome, warmFirstScreen, warmed };
 }

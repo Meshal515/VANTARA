@@ -10,6 +10,15 @@ async function pick(a, id, name, ms = 760, opts) {
   return a.see(name, (x) => x.tap(`#secOpt-${id}`), ms, opts);
 }
 const W = 390;
+/** ملف فيه أعمال مشتركة بين أقسامه: مفضلة من المكتبة والسجل، ولاحقًا من المكتبة. */
+const list = (user, kind, refs) => refs.map(([ref, title, art], i) => ({ user_id: user, kind, series_ref: ref, series_title: title, cover_url: `/v35/demo/${art}-cover.webp`, member: 1, position: i, updated_at: 100 - i }));
+const FAVORITES = [['anime:9820002', 'سمر مع تنين', 'anime2'], ['cinema:tt9830001', 'برج الغروب', 'cinema1'], ['ext:رماد', 'رماد', 'manga3'], ['anime:9820005', 'الطلب الأخير', 'anime5'], ['cinema:tt9830006', 'منار', 'cinema6']];
+const LATER = [['anime:9820006', 'حديقة هيبيكي', 'anime6'], ['ext:درب السنابل', 'درب السنابل', 'manga4'], ['cinema:tt9830004', 'صدى الغابة', 'cinema4']];
+const PEOPLE = { accounts: [{ user_id: 'qa', username: 'qa', display_name: 'QA', created_at: 1 }, { user_id: 'fr', username: 'layan', display_name: 'ليان', created_at: 2 }], profiles: [{ user_id: 'fr', display_name: 'ليان' }], collections: [...list('qa', 'favorite', FAVORITES), ...list('qa', 'read_later', LATER), ...list('fr', 'favorite', FAVORITES), ...list('fr', 'read_later', LATER)] };
+const openMine = async (a) => { await a.run(() => window.__shell.openProfile('qa')); await a.wait(1700); };
+const toShelves = async (a, y = 150) => { await a.run((v) => scrollTo({ top: scrollY + document.querySelector('.pf-tabs').getBoundingClientRect().top - v, behavior: 'instant' }), y); await a.wait(500); };
+const showTab = (x, id) => x.run((k) => { const t = document.querySelector(`.pf-tab[data-kind="${k}"]`), b = t.closest('.pf-tabs'); b.scrollBy({ left: t.getBoundingClientRect().left - b.getBoundingClientRect().left - 60, behavior: 'instant' }); }, id);
+const shelfTab = (id) => (x) => x.tap(`.pf-tab[data-kind="${id}"]`);
 
 export const SCENES = {
   // ── ما يثبت القاضي نفسه: لا يصرخ على ساكنة ولا على تمرير، ويمسك عيب «المتوسّع» المعروف في 507e6921 ──
@@ -67,6 +76,20 @@ export const SCENES = {
     await x.swipe('#sectionSwitch', -200, 0, { ms: 380 }); await x.wait(800);
     await x.swipe('#sectionSwitch', 200, 0, { ms: 380 }); await x.wait(500);
   }, 300)] },
+
+  filmProfile: { group: 'film', app: { section: 'anime', slow: 6, rows: PEOPLE }, run: async (a) => {
+    await openMine(a); await toShelves(a, a.size === 'pc' ? 90 : 120);
+    return [await a.see('رحلة الملف الشخصي', async (x) => {
+      const tap = async (id) => { await shelfTab(id)(x); await x.wait(910); };
+      for (const id of ['list', 'favorite', 'list', 'recent']) await tap(id);
+      if (x.size === 'phone') for (const dx of [165, 165, -165, -165]) { await x.swipe([195, 460], dx, 0, { ms: 380 }); await x.wait(620); }
+      if (await x.run(() => Boolean(document.querySelector('.pf-tab-box .pf-seal')))) {
+        await x.tap('.pf-tab-box:first-child .pf-seal'); await x.wait(700);
+        await x.tap('.pf-seal-act'); await x.wait(1100); await x.tap('.pf-seal-act'); await x.wait(900);
+        await x.run(() => window.__shell.handleBack());
+      }
+    }, 500)];
+  } },
 
   // ── تبويبات الشريط ──
   tabs: { group: 'tabs', app: { section: 'cinema' }, only: 'phone', run: async (a) => {
@@ -137,6 +160,42 @@ export const SCENES = {
     await goTo('search')(a); await a.wait(1300);
     const type = await a.see('كتابة بحث', async (x) => { await x.tap('#search input, #discover input'); await x.wait(120); await x.page.keyboard.type('سيف', { delay: 60 * x.slow }); }, 1300);
     return [type, await a.see('مسح البحث', (x) => x.run(() => { const i = document.activeElement; i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); }), 900)];
+  } },
+  // ── الملف الشخصي ──
+  profile: { group: 'profile', app: { section: 'anime', rows: PEOPLE }, run: async (a) => {
+    await openMine(a); await toShelves(a);
+    const out = [];
+    for (const [id, name] of [['list', 'ملفي: آخر المشاهدات إلى مكتبتي'], ['favorite', 'ملفي: مكتبتي إلى المفضلة'], ['recent', 'ملفي: المفضلة إلى آخر المشاهدات']]) { await showTab(a, id); await a.wait(200); out.push(await a.see(name, shelfTab(id), 700)); await a.wait(400); }
+    await showTab(a, 'list'); await a.wait(200);
+    out.push(await a.see('ملفي: اختيار ثانٍ في منتصف الأول', async (x) => { await shelfTab('list')(x); await x.wait(90); await shelfTab('favorite')(x); }, 800));
+    if (a.size === 'phone') { await a.wait(400); await showTab(a, 'list'); await a.wait(200); out.push(await a.see('ملفي: لمسة تمسك الحركة ثم ترتفع', async (x) => { await shelfTab('list')(x); await x.wait(60); await x.swipe([200, 500], 0, 0, { ms: 60 }); }, 700)); }
+    return out;
+  } },
+  profileSwipe: { group: 'profile', app: { section: 'anime', rows: PEOPLE }, only: 'phone', run: async (a) => {
+    await openMine(a); await toShelves(a);
+    const from = [200, 420], one = await a.see('ملفي سحبًا: التالي', (x) => x.swipe(from, 190, 0, { ms: 300 }), 700);
+    await a.wait(400);
+    const two = await a.see('ملفي سحبًا: السابق', (x) => x.swipe(from, -190, 0, { ms: 300 }), 700);
+    await a.wait(400);
+    const three = await a.see('ملفي: سحبة قصيرة ترجع', (x) => x.swipe(from, 60, 0, { ms: 260, hold: 140 }), 700);
+    await a.wait(300); await toShelves(a, -260);
+    return [one, two, three, await a.see('ملفي نازلًا: سحب إلى التالي', (x) => x.swipe([200, 500], 190, 0, { ms: 300 }), 800)];
+  } },
+  profileVisitor: { group: 'profile', app: { section: 'cinema', rows: PEOPLE }, run: async (a) => {
+    await a.run(() => window.__shell.openProfile('fr')); await a.wait(1700); await toShelves(a);
+    await showTab(a, 'later'); await a.wait(200);
+    return [await a.see('ملف صديق: المفضلة إلى لاحقًا', shelfTab('later'), 700)];
+  } },
+  profileSeal: { group: 'profile', app: { section: 'anime', rows: PEOPLE }, run: async (a) => {
+    await openMine(a); await toShelves(a, 220);
+    const one = await a.see('العين: الشرح في مكانه', (x) => x.tap('.pf-tab-box:first-child .pf-seal'), 500);
+    const two = await a.see('العين تصير قفلًا', (x) => x.tap('.pf-seal-act'), 700);
+    return [one, two, await a.see('إغلاق الشرح', (x) => x.run(() => window.__shell.handleBack()), 400)];
+  } },
+  profileOpen: { group: 'profile', app: { section: 'anime', rows: PEOPLE }, run: async (a) => {
+    const one = await a.see('فتح ملفي', (x) => x.run(() => window.__shell.openProfile('qa')), 1500);
+    await a.wait(400); await back(a); await a.wait(900);
+    return [one, await a.see('فتحه ثانية', (x) => x.run(() => window.__shell.openProfile('qa')), 1200)];
   } },
   people: { group: 'people', app: { section: 'cinema' }, run: async (a) => {
     const go = async (key) => { if (a.size === 'phone') { await a.tap('.page.active [data-act="openDrawer"]'); await a.wait(700); } };

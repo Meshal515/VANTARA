@@ -172,10 +172,20 @@ export async function boot(page, { unified = false, section = 'manga', rows = {}
       rows: (t, p) => (tables[t] ?? []).filter(p || (() => true)),
       row: (t, id) => (tables[t] ?? []).find((r) => r.id === id || r.user_id === id) ?? null,
       onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-      enqueue: (kind, payload) => { ops.push({ kind, payload, at: Date.now() }); return Promise.resolve(); },
+      enqueue: (kind, payload) => {
+        ops.push({ kind, payload, at: Date.now() });
+        // الإعدادات تظهر حالًا كما في المزامنة الحقيقية (الصف المتفائل)
+        if (kind === 'settings.patch') {
+          let row = tables.settings.find((r) => r.user_id === 'qa');
+          if (!row) tables.settings.push((row = { user_id: 'qa', data: '{}' }));
+          row.data = JSON.stringify({ ...JSON.parse(row.data), ...payload.fields });
+          queueMicrotask(() => emit(['settings']));
+        }
+        return Promise.resolve();
+      },
       translation: async (path) => { const m = demo && /^\/v1\/updates\?.*section=(\w+)/.exec(String(path)); return m ? { status: 200, body: window.__demo.demoTimeline(m[1]) } : { status: 200, body: { rows: [], groups: [] } }; },
       latestSnapshots: async () => ({ sources: [] }), presence: async () => [], stats: async () => ({}), insights: async () => ({}),
-      topWorks: async () => [], pendingDevices: async () => [], privacyCapability: async () => ({}), authorizationHeader: null,
+      topWorks: async () => [], pendingDevices: async () => [], privacyCapability: async () => ({ recentViewsRevocable: true }), authorizationHeader: null,
       refreshSession: async () => {}, attachNativeLinkBridge: () => {},
       // دوال لا تعبر بين Node والصفحة: '__ok' دالة تنجح، و'__list' دالة تعيد قائمة فارغة
       ...Object.fromEntries(Object.entries(syncExtra).map(([k, v]) => [k, v === '__ok' ? async () => ({ ok: true, data: {} }) : v === '__list' ? async () => [] : v])),
