@@ -55,7 +55,15 @@ export async function measureCovers(page, { selector = 'img', timeoutMs = 20_000
 
 const results = [];
 /** `JOURNEYS`: نمط يختار رحلات بأسمائها، لتشخيص واحدة بلا انتظار البقية. فارغ = كلها، وهو وحده ما يُحسب نجاحًا. */
-const ONLY = process.env.JOURNEYS ? new RegExp(process.env.JOURNEYS) : null;
+// «نمط@تجربة» (تشخيص): التجربة تُطفئ شيئًا واحدًا في الرسم لمعرفة ما يُسقط المحاكي
+const [ONLY_TEXT, LAB = ''] = (process.env.JOURNEYS ?? '').split('@');
+const LAB_CSS = {
+  noblur: '.hs-amb img{filter:none!important}',
+  nodrift: '.hs-art img{animation:none!important}',
+  noscene: '.hs-scene,.hs-lead-box,.hs-art,.hs-amb{display:none!important}',
+};
+const step = (text) => LAB && console.log(`  ${LAB}: ${text}`);
+const ONLY = ONLY_TEXT ? new RegExp(ONLY_TEXT) : null;
 async function journey(name, run) {
   if (ONLY && !ONLY.test(name)) return;
   const started = Date.now();
@@ -349,20 +357,24 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   // القشرة الحقيقية (mountV35) بمزامنة بديلة فوق WebView الحقيقي: الحركة والرسم والتركيب كلها لأندرويد
   await boot(page, { section: 'manga' });
   await page.evaluate(PROBES);
+  if (LAB_CSS[LAB]) await page.evaluate((css) => { const s = document.createElement('style'); s.textContent = css; document.head.append(s); }, LAB_CSS[LAB]);
+  step('أقلع');
   if (await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) throw new Error('WebView يرى «تقليل الحركة»: الاختبار لن يقيس حركة');
   await new Promise((r) => setTimeout(r, 4000));
   // تسجيل شاشة المحاكي الحقيقية (ما يراه المستخدم إطارًا بإطار) لتبديلات من الأعلى، ومن موضع تمرير، ومن صفحة فرعية
-  const recording = device.shell('screenrecord --time-limit 28 --bit-rate 8000000 /sdcard/motion-switch.mp4').catch(() => null);
+  const recording = LAB === 'norecord' ? null : device.shell('screenrecord --time-limit 28 --bit-rate 8000000 /sdcard/motion-switch.mp4').catch(() => null);
   await new Promise((r) => setTimeout(r, 800));
   const switchTo = async (n) => { await page.evaluate(() => document.getElementById('sectionSwitch').click()); await new Promise((r) => setTimeout(r, 700)); await page.evaluate((x) => document.querySelector(`#secOpt-${x}`)?.click(), n); await new Promise((r) => setTimeout(r, 2200)); };
-  await switchTo('anime');
-  await switchTo('cinema');
+  await switchTo('anime'); step('أنمي');
+  await switchTo('cinema'); step('سينما');
   await page.evaluate(() => scrollTo({ top: 900, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
-  await switchTo('manga');
+  await switchTo('manga'); step('مانجا');
   await page.evaluate(() => document.querySelector('#bottomNav [data-arg="library"]')?.click()); await new Promise((r) => setTimeout(r, 1500));
   await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
   await switchTo('anime');
+  step('قبل نهاية التسجيل');
   await recording;
+  step('انتهى التسجيل');
   // الملف يُسحب بـadb في سير العمل بعد الرحلات (apk-journeys.yml): مشغّل Playwright لأندرويد لا يسحب ملفات
   await page.evaluate(() => document.querySelector('#bottomNav [data-arg="home"]')?.click());
   await new Promise((r) => setTimeout(r, 1500));
@@ -370,6 +382,7 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   const perMotion = [];
   for (let i = 0; i < 20; i += 1) {
     const to = order[i % 3];
+    step(`تبديل ${i + 1} إلى ${to}`);
     const stop = await page.evaluateHandle(() => window.__frames());
     await page.evaluate(() => document.getElementById('sectionSwitch').click());
     await new Promise((r) => setTimeout(r, 450));
