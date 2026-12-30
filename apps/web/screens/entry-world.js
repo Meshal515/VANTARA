@@ -93,6 +93,7 @@ function createWorld({ network }) {
   node.append(camera, dim, shade);
   let state = 'welcome';
   let shadeAt = null;
+  const marks = {};
   let drift = [];
   let plane = null;
   let dead = false;
@@ -167,14 +168,15 @@ function createWorld({ network }) {
       node.dataset.state = next;
       place(camera, 'transform', `scale(${at.scale})`, moving);
       place(dim, 'opacity', String(at.dim), moving);
-      darken(at.shade, moving);
+      darken(marks[next] ?? at.shade, moving);
     },
     /** `y`: أعلى سطر في الشاشة الحالية، بالبكسل. الفن حر فوقه، والكلام يُقرأ من عنده. */
-    horizon(y, { instant = false } = {}) {
+    horizon(y, { instant = false, of = state } = {}) {
       const height = globalThis.innerHeight;
       if (!height) return;
       const next = Math.max(-60, Math.min(60, Math.round((y / height) * 100) - HORIZON));
-      if (Math.abs(next - shadeAt) >= 2) darken(next, !instant);
+      marks[of] = next; // شاشة تحت صفحة مفتوحة: يُحفظ لها حتى ترجع، ولا يُعتم الفن فوق الورقة
+      if (of === state && Math.abs(next - shadeAt) >= 2) darken(next, !instant);
     },
     /** الدخول من الشعار: الفن بعيد ثم يستقر تحت من دخل. */
     dolly() { run(camera, [{ transform: 'scale(1.55)' }, { transform: `scale(${CAMERA[state].scale})` }], { duration: 2000, easing: EASE.enter, fill: 'backwards' }); },

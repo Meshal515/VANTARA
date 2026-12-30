@@ -132,7 +132,7 @@ export function mountGateCarousel({
   if (world && typeof ResizeObserver === 'function') {
     const watch = new ResizeObserver(() => {
       if (!gate.isConnected) return watch.disconnect();
-      world.horizon(topIn(brand.firstElementChild, gate));
+      world.horizon(topIn(brand.firstElementChild, gate), { of: 'gate' });
     });
     watch.observe(caption);
     watch.observe(gate);

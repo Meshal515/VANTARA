@@ -135,7 +135,7 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
   const came = world?.state;
   world?.to('welcome');
   /** الفن حر حتى أول سطر، ثم يذوب في الأسود تحت الكلام: على كل مقاس. */
-  const settle = (instant) => { if (root.isConnected) world?.horizon(topIn(brand, root), { instant }); };
+  const settle = (instant) => { if (root.isConnected) world?.horizon(topIn(brand, root), { instant, of: 'welcome' }); };
 
   // العرض مرة واحدة عند الإقلاع البارد. بلا حركة، أو لمن رجع، كل شيء في مكانه من CSS: لا شيء ينتظر مؤقتًا ليظهر
   const intro = !welcomeIntroPlayed && !activeSession && !faces.length && !reduced() && Boolean(world) && typeof body.animate === 'function';

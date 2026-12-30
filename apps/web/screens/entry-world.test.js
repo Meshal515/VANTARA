@@ -48,6 +48,22 @@ describe('عالم الدخول', () => {
     hold.release();
   });
 
+  it('الشاشة تحت صفحة مفتوحة لا تُعتم الفن فوق الورقة، وظلّها يرجع معها حين تُغلق', () => {
+    const { world, release } = holdWorld('gate');
+    const shade = () => document.querySelector('.eworld__shade').getAttribute('style');
+    world.horizon(200, { of: 'gate' });
+    const own = shade();
+    const back = coverWorld();
+    const page = shade();
+    expect(page).not.toBe(own);
+    world.horizon(230, { of: 'gate' });
+    expect(shade()).toBe(page);
+    world.horizon(200, { of: 'gate' });
+    back();
+    expect(shade()).toBe(own);
+    release();
+  });
+
   it('من داخل التطبيق: الصفحة تأتي بفنها فوق الرئيسية، بلا طلب شبكة، ولا تترك شيئًا بعدها', () => {
     const fetched = vi.fn(() => Promise.reject(new Error('network')));
     vi.stubGlobal('fetch', fetched);
