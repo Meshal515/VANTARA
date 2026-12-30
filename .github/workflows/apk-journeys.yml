@@ -80,7 +80,8 @@ jobs:
         # swangle (ANGLE فوق Vulkan): عارض swiftshader_indirect القديم يُسقط عملية المحاكي نفسها أثناء تبديل الأقسام
         with:
           api-level: ${{ inputs.api || '34' }}
-          arch: x86_64
+          # api 30 صورة x86: جهاز 32 بت فعلًا (يترجم armeabi-v7a وحدها)، فتثبت الرحلة القديمة أن النسخة تُثبَّت وتعمل عليه
+          arch: ${{ inputs.api == '30' && 'x86' || 'x86_64' }}
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu ${{ endsWith(inputs.only, '@swiftshader') && 'swiftshader_indirect' || 'swangle_indirect' }} -no-snapshot -noaudio -no-boot-anim -camera-back none
