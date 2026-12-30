@@ -79,7 +79,7 @@ export const EYE = () => {
       const alpha = alphaOf(cs.backgroundColor);
       if (alpha) bg.set(n, alpha);
       // ستار لا يستقبل اللمس لا يراه elementsFromPoint: يُفتح له أثناء القياس وحده
-      if (alpha > 0.05 && cs.pointerEvents === 'none' && !n.firstElementChild && box && area(box) > 20000) veils.push([n, n.style.pointerEvents]);
+      if (alpha > 0.05 && cs.pointerEvents === 'none' && box && area(box) > 20000) veils.push([n, n.style.pointerEvents]);
       if (shown && box) {
         const tag = n.tagName;
         if (tag === 'IMG') { if (n.complete && n.naturalWidth) push(n, 'i', (n.currentSrc || n.src).replace(location.origin, ''), box, clip, o, { p: c.page, w: work(n.currentSrc || n.src) }); }
@@ -222,9 +222,11 @@ export function judge({ frames, names = {} }, { view = { width: 390, height: 844
     const beat = [];
     for (const x of th) if (!beat.length || frames[x.n].t - frames[beat.at(-1).n].t >= 15.5) beat.push(x);
     const gapped = (i) => beat[i].n - beat[i - 1].n > 1 && th.filter((x) => x.n > beat[i - 1].n && x.n < beat[i].n).length < beat[i].n - beat[i - 1].n - 1;
+    // منحنى حاد يمر بقيم بينهما؛ والقفزة تقع كلها بين عيّنتين
+    const abrupt = (from, to, d) => { let worst = 0, was = null; for (const x of th) { if (x.n < from || x.n > to) continue; const v = lit(x.it); if (v === null) continue; if (was !== null) worst = Math.max(worst, Math.abs(v - was)); was = v; } return worst >= d * 0.7; };
     for (let i = 1; i < beat.length; i += 1) {
       const [a, b] = [beat[i - 1], beat[i]], d = lit(b.it) - lit(a.it), dt = frames[b.n].t - frames[a.n].t;
-      if (lit(a.it) !== null && lit(b.it) !== null && (Math.abs(d) * 16.7) / Math.max(16.7, dt) >= 0.35 && dt <= 60 && !gapped(i) && Math.max(a.it.t, b.it.t) >= 0.4) add('step', b.n, b.it, `${lit(a.it).toFixed(2)} ← ${lit(b.it).toFixed(2)} في ${dt.toFixed(0)}ms`);
+      if (lit(a.it) !== null && lit(b.it) !== null && (Math.abs(d) * 16.7) / Math.max(16.7, dt) >= 0.35 && dt <= 60 && !gapped(i) && Math.max(a.it.t, b.it.t) >= 0.4 && abrupt(a.n, b.n, Math.abs(d))) add('step', b.n, b.it, `${lit(a.it).toFixed(2)} ← ${lit(b.it).toFixed(2)} في ${dt.toFixed(0)}ms`);
     }
     if (it0.k === 's') continue;
     // ── خفت ثم رجع ── 

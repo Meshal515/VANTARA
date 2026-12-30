@@ -92,7 +92,7 @@ async function pictures(r, dir) {
   if (process.env.STRIP) for (const [n, d] of r.found.entries()) {
     const near = r.shots.map((s, i) => ({ i, t: s.t })).filter((s) => s.t > d.t - 45 && s.t < d.end + 45);
     const pick = near.length <= 10 ? near : Array.from({ length: 10 }, (_, i) => near[Math.round((i * (near.length - 1)) / 9)]);
-    if (!pick.length) continue;
+    if (pick.length < 2) continue;
     execFileSync('ffmpeg', ['-v', 'error', '-y', ...pick.flatMap((s) => ['-i', path.join(tmp, `${String(s.i).padStart(4, '0')}.jpg`)]), '-filter_complex', `${pick.map((_, i) => `[${i}]scale=240:-2[v${i}]`).join(';')};${pick.map((_, i) => `[v${i}]`).join('')}hstack=inputs=${pick.length}`, '-frames:v', '1', path.join(dir, `${slug}-${n}-${d.kind}-${d.t}.jpg`)]);
   }
   await rm(tmp, { recursive: true, force: true });
