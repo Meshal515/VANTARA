@@ -72,7 +72,7 @@ export function createCinemaBits(ctx) {
 
   /** شعار العنوان الرسمي إن وُجد، وإلا العنوان نصًا. */
   function titleMark(m, cls) {
-    const box = el('div', `cn-mark ${cls}`);
+    const box = el('div', `cn-mark ${cls}${displayTitle(m).length > 26 ? ' cn-mark--long' : ''}`);
     const name = text('h2', 'cn-mark-text', displayTitle(m));
     box.append(name);
     if (m.logo) {

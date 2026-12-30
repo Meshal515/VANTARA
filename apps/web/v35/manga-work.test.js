@@ -19,7 +19,7 @@ describe('أنماط صفحة عمل المانجا', () => {
     for (const look of MANGA_LOOKS) {
       const html = detailMarkup(look, { glyph, iconButton });
       expect(html.match(/<button[^>]*id="readCta"[\s\S]*?<\/button>/)?.[0], look).toContain('data-g="book"');
-      for (const id of ['detailTop', 'detailTools', 'detailMenu', 'detailScrim', 'detailCover', 'detailTitle', 'readCta', 'readCtaLabel', 'readCtaSub', 'libraryBtn', 'sourceRow', 'chapterPanel', 'chapterCount', 'chapterSort', 'description', 'moreToggle', 'infoGrid', 'detailStats', 'detailGenres', 'detailInsights']) {
+      for (const id of ['detailTop', 'detailTools', 'detailMenu', 'detailScrim', 'detailCover', 'detailTitle', 'readCta', 'readCtaLabel', 'readCtaSub', 'libraryBtn', 'sourceRow', 'chapterPanel', 'chapterCount', 'chapterSort', 'description', 'moreToggle', 'infoGrid', 'detailStats', 'detailGenres', 'detailInsights', 'similarGrid']) {
         expect(html.split(`id="${id}"`).length - 1, `${look}: ${id}`).toBe(1);
       }
     }
@@ -27,10 +27,16 @@ describe('أنماط صفحة عمل المانجا', () => {
     expect(detailMarkup('profile', { glyph, iconButton })).toContain('id="detailBanner"');
     expect(detailMarkup('gallery', { glyph, iconButton })).toContain('role="tablist"');
     expect(detailMarkup('page', { glyph, iconButton })).toContain('id="togetherBtn"');
-    // «كلاسيكي» = تخطيط Stable كما هو: الغلاف بجانب الاسم، والزر العريض، وثلاثة أزرار، وكتل STORY/CHAPTERS/DETAILS
+    // «كلاسيكي» = تخطيط Stable كما هو: الغلاف بجانب الاسم، والزر العريض، وثلاثة أزرار، وكتل القصة والفصول والمعلومات. عناوينها عربية (المالك، 30 ديسمبر)
     const classic = detailMarkup('page', { glyph, iconButton });
-    for (const part of ['class="detail-head"', 'class="detail-quick"', 'STORY', 'CHAPTERS', 'DETAILS']) expect(classic).toContain(part);
-    expect(classic).not.toMatch(/mw-hero|depth/);
+    for (const part of ['class="detail-head"', 'class="detail-quick"', '>القصة</h2>', '<h2>الفصول<', '<h2>معلومات</h2>']) expect(classic).toContain(part);
+    expect(classic).not.toMatch(/mw-hero|depth|STORY|CHAPTERS|DETAILS/);
+    // المصادر مع الفصول التي تغيّرها، لا قبل القصة
+    expect(classic.indexOf('id="description"')).toBeLessThan(classic.indexOf('id="sourceRow"'));
+    // «النمط الموحد»: زر واحد كالأنمي والسينما؛ «مع أصدقائك» ينتقل للشريط لأنه ليس في الصفحة
+    const unified = detailMarkup('gallery', { glyph, iconButton, unified: true });
+    expect(unified).not.toContain('mw-square');
+    expect(unified).toContain('id="readCta"');
   });
 
   it('النطاقات كل 50، والبقية القصيرة تُضم لما قبلها (151–201)', () => {

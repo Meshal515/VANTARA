@@ -13,32 +13,33 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 /**
  * مقاسات اللوحات لعرض متاح. `full` عرض المفتوحة، و`slim` عرض الشريحة، و`edge` هامش الطرف.
- * الجوال: المفتوحة بعرض الشاشة تقريبًا والجاران يطلان من الطرفين. الأوسع: كل اللوحات ظاهرة معًا.
+ * الجوال: المفتوحة بعرض الشاشة تقريبًا والجاران يطلان من الطرفين. الأوسع: المفتوحة وثلاث شرائح.
  */
 export function expandLayout(width, viewHeight, count) {
   if (width < 660) {
     const full = width - 56;
     return { peek: true, gap: 8, slim: 20, edge: 16, full, height: Math.round(full / 1.6), width };
   }
-  const gap = 10, minSlim = 44, rest = Math.max(0, count - 1);
-  let height = Math.round(Math.min(width < 1000 ? 340 : 480, viewHeight * 0.52));
-  let full = Math.round((height * 16) / 9);
-  const room = width - rest * (minSlim + gap);
-  if (full > room) { full = room; height = Math.round((full * 9) / 16); }
-  const slim = rest ? Math.min(120, (width - full - rest * gap) / rest) : 0;
-  // عملان أو ثلاثة: الشرائح لا تتضخم، والزائد للمفتوحة
-  full = width - rest * (slim + gap);
-  return { peek: false, gap, slim, edge: 0, full, height, width };
+  // الحجم من الشاشة وحدها لا من عدد الأعمال (المالك، 30 ديسمبر: «خل حجم ثابت، عادي لو 50 حلقة نزلت»): ثلاث شرائح
+  // ظاهرة على الأكثر بجانب المفتوحة، وما زاد خلف الطرفين يدخل وأنت تقلّب. كانت كل الأعمال تُحشر في العرض فيصغر البنر
+  const gap = 10, seen = Math.min(width < 900 ? 2 : 3, Math.max(0, count - 1)), slim = Math.round(Math.min(96, Math.max(48, width * 0.06)));
+  const full = width - seen * (slim + gap);
+  const height = Math.round(Math.min((width * 0.8 * 9) / 16, viewHeight * 0.62, 640));
+  return { peek: false, gap, slim, edge: 0, full, height, width, seen };
 }
 
 /** موضع كل لوحة وعرض نافذتها حين تكون `open` هي المفتوحة. right: من يمين البنر (اتجاه القراءة). */
 export function expandState(layout, count, open) {
-  const { peek, gap, slim, edge, full, width } = layout;
+  const { peek, gap, slim, edge, full, width, seen } = layout;
   const size = (i) => (i === open ? full : slim);
-  let start = 0;
+  let start;
   if (peek) {
     const right = open === 0 ? edge : open === count - 1 ? width - edge - full : (width - full) / 2;
     start = right - open * (slim + gap);
+  } else {
+    // كم شريحة على يمين المفتوحة: واحدة، إلا عند الطرفين فتُملأ من الجهة التي فيها أعمال
+    const before = Math.min(open, Math.max(1, seen - (count - 1 - open)));
+    start = (before - open) * (slim + gap);
   }
   const out = [];
   let right = start;
@@ -100,6 +101,9 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     }).catch(() => { p.asked = false; });
   }
 
+  /** صور ما يظهر حول المفتوح وما يليه، لا خمسون صورة دفعة واحدة. */
+  const near = (i) => { for (let k = 0; k <= 4; k += 1) { show(i + k); show(i - k); } };
+
   const each = (fn) => panels.forEach((p, i) => { for (const [n, key] of [[p.panel, 'panel'], [p.end, 'end'], [p.start, 'start'], [p.art, 'art'], [p.picture, 'picture'], [p.dim, 'dim']]) if (n) fn(n, key, i); });
   const prop = (key) => (key === 'dim' ? 'opacity' : 'transform');
   const paint = () => each((n, key, i) => { n.style[prop(key)] = panelFrame(state[i], layout)[key]; });
@@ -120,7 +124,9 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     paint();
     if (!animate || reduced() || !stage.animate) return;
     const all = [];
+    const hidden = (s) => s.right + s.win < 0 || s.right > layout.width;
     each((n, key, i) => {
+      if (hidden(from[i]) && hidden(to[i])) return; // خلف الطرفين قبل الحركة وبعدها
       const [a, b] = [panelFrame(from[i], layout)[key], panelFrame(to[i], layout)[key]];
       if (a !== b) all.push(n.animate([{ [prop(key)]: a }, { [prop(key)]: b }], { duration: DUR.expand, easing: EASE.enter }));
     });
@@ -185,7 +191,7 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     const side = Math.sign(i - index);
     index = i;
     mark();
-    for (const k of [i, i + 1, i - 1]) show(k);
+    near(i);
     if (layout) settle(i, true);
     flow.go(i, side, { duration: DUR.expand });
     onSelect?.(i, byUser);
@@ -235,7 +241,7 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
   mark();
   // المفتوح وجاراه أولًا، والبقية بعد أن يهدأ أول رسم: لا خمس صور كبيرة دفعة واحدة
   for (const k of [index, index + 1, index - 1]) show(k);
-  setTimeout(() => items.forEach((_, i) => show(i)), 1200);
+  setTimeout(() => near(index), 1200);
   flow.set(index);
   return { node, select, measure, get index() { return index; }, destroy: () => { halt(); watch?.disconnect(); } };
 }

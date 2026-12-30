@@ -1,3 +1,4 @@
+import { sameFrame } from '../lib/same-frame.js';
 /** Pure episode selection shared by the work page and its four visual layouts. */
 const digits = value => String(value ?? '').replace(/[٠-٩۰-۹]/g, digit => {
   const code = digit.charCodeAt(0);
@@ -16,16 +17,15 @@ export const isSingleMovie = (m) => m?.format === 'MOVIE' && !(Number(m?.episode
 
 /**
  * هل تحل صورة الحلقة الجديدة محل الظاهرة؟ (#323 U-14) لقطة ظاهرة لا تُبدَّل إلا بالإطار نفسه بدقة أعلى
- * (metahub w780 ← original من المسار نفسه)؛ لقطة مصدر آخر إطار آخر فتبدو الصفحة كأنها لم تستقر. الغلاف
+ * (lib/same-frame.js)؛ لقطة مصدر آخر إطار آخر فتبدو الصفحة كأنها لم تستقر. الغلاف
  * يفسح للقطة، واللقطة لا تفسح لغلاف.
  */
-const frameOf = (src) => String(src ?? '').replace(/\/(?:w\d+|original)\.jpg$/, '');
 export function stillUpgrade(shown, next) {
   if (!next?.src) return false;
   if (!shown?.src) return true;
   if (!shown.still) return true;
   if (!next.still) return false;
-  return shown.src !== next.src && frameOf(shown.src) === frameOf(next.src);
+  return shown.src !== next.src && sameFrame(shown.src, next.src);
 }
 
 /** Available episodes, distinct from an announced future season length. Movies have no list. */

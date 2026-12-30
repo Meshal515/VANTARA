@@ -318,7 +318,6 @@ export function createDownloadsUI(deps) {
         await Promise.all(s.episodes.map(async (e) => {
           const thumb = await artUrl(c.store, ref, `still-s${s.n}e${e.n}`);
           e.thumb = thumb ?? (online ? e.thumb : null);
-          e.thumbHd = thumb ?? (online ? e.thumbHd : null);
         }));
       }));
       snapshot = { ...(base ?? { id, type: movie ? 'movie' : 'series', title: w.title, name: w.title, year: w.year }),

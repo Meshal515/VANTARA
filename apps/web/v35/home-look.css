@@ -152,7 +152,8 @@
   .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-text { text-align: center; }
   /* الغلاف يحمل اسمه في أسفله غالبًا: التلاشي يغطيه وشعار العمل الواضح فوقه */
   .v35[data-home-style='cinematic'] .cn-bill.is-cover .cn-bill-img { object-position: 50% 0; }
-  .v35[data-home-style='cinematic'] .cn-bill.is-cover::after { height: 400px; background: linear-gradient(to top, var(--hl-bg) 32%, transparent 86%), linear-gradient(to top, var(--hl-bg) 38%, transparent 84%); }
+  .v35[data-home-style='cinematic'] .ah-hero.is-cover .ah-art-img { object-position: 50% 0; }
+  .v35[data-home-style='cinematic'] :is(.cn-bill.is-cover, .ah-hero.is-cover .ah-stage)::after { height: 400px; background: linear-gradient(to top, var(--hl-bg) 32%, transparent 86%), linear-gradient(to top, var(--hl-bg) 38%, transparent 84%); }
 
   /* النقاط (قرار المالك: في السينمائي، ومن لا يريدها فالهادي) */
   .v35[data-home-style='cinematic'] .hl-dots { display: block; position: relative; height: 6px; margin: 14px auto 0; }

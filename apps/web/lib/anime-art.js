@@ -7,6 +7,7 @@
  * الطلب نفسه مخبّأ في `together/art.js` فلا يتكرّر بين الصفحة والغرفة.
  * لا لقطة؟ غلاف العمل. لا شعار؟ الاسم نصًا — لا تخمين.
  */
+import { sharpNow } from './same-frame.js';
 import { aniZipArt, logoOfImdb } from './together/art.js';
 
 /** معرّف AniList رقمي فقط؛ أعمال الإضافات (`addon-…`) لا تُربط. */
@@ -128,7 +129,8 @@ export async function loadHdStills(art, { fetchImpl = globalThis.fetch, timeoutM
     }
     const mid = typeof v?.thumbnail === 'string' && /^https:\/\/episodes\.metahub\.space\//.test(v.thumbnail) ? v.thumbnail : null;
     if (!mid) continue;
-    out[n] = { src: mid.replace(/\/w\d+\.jpg$/, '/original.jpg'), mid };
+    // الأصل من اللقطة نفسها حين يُعرف (lib/same-frame.js): تخمين رابطه كان يأتي بلقطة أخرى
+    out[n] = { get src() { return sharpNow(mid); }, mid };
   }
   return out;
 }

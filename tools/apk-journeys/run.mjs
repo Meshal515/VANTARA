@@ -556,6 +556,8 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
   const { opened } = await page.evaluate(readMangaBanner);
   await page.evaluate(closeMangaBanner);
   if (swipes.at(-1).followed < 20) throw new Error('بنر المانجا لا يتبع الإصبع: ' + JSON.stringify(swipes));
+  // لا وميض: القديم لا يرجع بعد أن بدأ يخفت، والأزرار لا تخفت أبدًا
+  if (swipes.some((s) => s.flash > 0.12 || s.buttons < 0.9)) throw new Error('بنر المانجا يومض: ' + JSON.stringify(swipes));
   if (opened !== 1) throw new Error(`لمسة الغلاف الأوسط فتحت ${opened} عملًا لا واحدًا`);
   return { swipes, opened };
 });
@@ -689,7 +691,7 @@ await journey('البطاقات وصفحات العمل (23 ديسمبر): ال�
   if (layout.lines.length !== 2 || layout.lines[0] >= layout.lines[1]) throw new Error('اسم الحلقة وعدد ما شوهد ليسا بسطرين: ' + JSON.stringify(layout));
   if (layout.numberOverflow > 1) throw new Error('رقم الفصل العشري يخرج من عموده: ' + JSON.stringify(layout));
   const seasons = await page.evaluate(openSeasons);
-  if (seasons.cards !== 3 || seasons.images !== 3 || seasons.ticks !== 4 || !seasons.same || !seasons.title?.includes('الموسم 3') || seasons.episodes !== 6 || !seasons.onScreen || seasons.wide.length) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
+  if (seasons.cards !== 3 || seasons.images !== 3 || seasons.ticks !== 4 || !seasons.same || !seasons.title?.includes('الموسم 3') || seasons.action !== 'ابدأ الموسم' || !seasons.scene || seasons.gate || seasons.drag.joined !== 2 || seasons.drag.stayed !== 'الموسم 3' || seasons.drag.landed !== 'الموسم 2' || seasons.drag.plates !== 1 || seasons.episodes !== 6 || !seasons.onScreen || seasons.wide.length) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
   return { layout, seasons };
 });
 

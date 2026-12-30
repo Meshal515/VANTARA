@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '90a16a405a056e5da062f126e4e336266de296de109e445ce3739a9d04329dd1';
+const SHELL_DIGEST = 'c3e2d4c970ea5ae8ed0c1bff2c3f3da9033575a313acaeec6a94081094d4325c';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -190,6 +190,7 @@ const SHELL = [
   '/v35/home-rows.js',
   '/v35/hero-expand.js',
   '/v35/flow.js',
+  '/v35/join.js',
   '/v35/insights.js',
   '/v35/work-insights.js',
   '/v35.css',
@@ -332,6 +333,8 @@ const SHELL = [
   '/v35/cinema.css',
   '/v35/home-look.css',
   '/v35/home-stage.css',
+  '/v35/work-polish.css',
+  '/v35/season-world.css',
   '/v35/home-rows.css',
   '/v35/settings-look.css',
   '/v35/server-sheet.css',
@@ -460,6 +463,7 @@ const SHELL = [
   '/lib/anime-imdb.js',
   '/lib/anime-art.js',
   '/lib/official-art.js',
+  '/lib/same-frame.js',
   '/lib/watched-ranges.js',
   '/lib/start-memory.js',
   '/lib/anime-genre-art.js',

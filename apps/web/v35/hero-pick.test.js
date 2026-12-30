@@ -4,13 +4,14 @@ import { parseHTML } from 'linkedom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { episodeStill } from '../lib/anime-art.js';
 import { officialBackdrops } from '../lib/official-art.js';
+import { sameFrame, sharpFrame, sharpNow } from '../lib/same-frame.js';
 
 // بطل صفحة عمل الأنمي: يُحسم المصدر النهائي قبل العرض (لا أولي ثم ثانٍ ثم نهائي)، وتلاشٍ واحد على الأكثر.
 // نفس طريقة anime-hero-scheduler.test.js: تشغيل paintHero الحقيقي على حدود الصور والـDOM.
 const source = featureSource(new URL('./anime.js', import.meta.url));
 const a = source.indexOf('  function paintHero(');
 const b = source.indexOf('  async function seriesBackdrop(', a);
-const make = (...deps) => new Function('officialBackdrops', 'state', 'artOf', 'resumePoint', 'heroPlan', 'episodeStill', 'heroMemory', 'seriesBackdrop', 'paintLook', 'settleWork', `${source.slice(a, b)}; return paintHero;`)(officialBackdrops, ...deps);
+const make = (...deps) => new Function('officialBackdrops', 'sameFrame', 'sharpFrame', 'sharpNow', 'state', 'artOf', 'resumePoint', 'heroPlan', 'episodeStill', 'heroMemory', 'seriesBackdrop', 'paintLook', 'settleWork', `${source.slice(a, b)}; return paintHero;`)(officialBackdrops, sameFrame, sharpFrame, sharpNow, ...deps);
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 function setup({ look = 'core', banner = 'https://img/banner.jpg', poster = 'https://img/poster.jpg', remembered = null } = {}) {

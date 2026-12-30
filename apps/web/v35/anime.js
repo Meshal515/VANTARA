@@ -523,15 +523,22 @@ export function createAnime(deps) {
       paintLogo(state.detail);
       patchStills(state.detail);
       paintSide(state.detail);
-      // لقطات 1920×1080 حين تُطابَق الحلقات بالتاريخ: تحل محل لقطات TVDB الصغيرة بعد تحميلها
-      void loadHdStills(art).then((hd) => {
-        if (token !== state.detailToken || state.art?.id !== m.id || !Object.keys(hd).length) return;
-        state.art = { ...state.art, hd };
-        upgradeStills(state.detail);
-        paintSide(state.detail);
-        // الحلقة أولًا: إن بقي البطل على الغلاف (لا لقطة قبل وصول الدقة العالية) يُرقّى للقطة الآن
+      // لقطات أوضح حين تُطابَق الحلقات بالتاريخ. ما ظهر في صف لا يُستبدل بلقطة أخرى، و«الحلقة أولًا» ينتظرها لحظة قبل أن يعرض
+      const view = state.view;
+      if (view && art.imdb) view.hdWait = true;
+      const arrived = (hd) => {
+        if (view) view.hdWait = false;
+        if (token !== state.detailToken || state.art?.id !== m.id) return;
+        if (hd && Object.keys(hd).length) {
+          state.art = { ...state.art, hd };
+          upgradeStills(state.detail);
+          paintSide(state.detail);
+        }
+        // الحلقة أولًا: يحسم صورته الآن، من لقطة أوضح أو مما جهز
         if (state.view?.look === 'episode') paintHero(state.detail);
-      });
+      };
+      const patience = setTimeout(arrived, 600, null);
+      void loadHdStills(art).then((hd) => { clearTimeout(patience); arrived(hd); });
       // وصل بعد المهلة والغلاف ظاهر: يُرقّى للخلفية الدعائية (لا يمسّ صورة عريضة)
       paintHero(state.detail);
       return art;

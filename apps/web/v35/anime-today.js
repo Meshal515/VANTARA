@@ -1,5 +1,5 @@
 import { createExpandBanner } from './hero-expand.js';
-import { expandingHero, heroDots } from './home-look.js';
+import { expandingHero, heroDots, portraitHero } from './home-look.js';
 import { tagWork } from '../lib/removed-works.js';
 import { officialArt, officialBackdrops } from '../lib/official-art.js';
 import { createWorkFlow } from './flow.js';
@@ -133,6 +133,13 @@ export function createAnimeToday(h) {
 
   /** ما يحتاجه بنر العمل جاهزًا ومفكوكًا: { src, logo } (logo null = لا شعار له، أو لم يصل في وقته). */
   async function prepare(m) {
+    // السينمائي على الجوال: الغلاف الطولي يملأ الشاشة كما في السينما (المالك، 30 ديسمبر: «المفروض غلاف هنا وليس بنر»)،
+    // وهو غلاف العمل نفسه الذي تراه في التشكيلة تحته
+    if (portraitHero() && m.poster) {
+      const wait = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+      const [logo] = await Promise.all([wait(artFor(m).then((a) => logoFor(a?.logo)), 6000), wait(decoded(m.poster), 6000)]);
+      return { src: m.poster, logo, cover: true };
+    }
     // بيانات العمل (ومنها معرّف IMDb الذي يأتي منه الشعار والخلفية) قد تتأخر ثواني: كانت المهلة 1.5 ثانية
     // فيُعرض الغلاف والاسم بديلًا نهائيًا لعمل له بنر وشعار. الآن 6 ثوانٍ، والبنر الحالي ثابت حتى يجهز
     // الجديد كله (والغلاف المختار ينبض). بعدها فقط البديل: الغلاف، أو الاسم.
@@ -272,7 +279,8 @@ export function createAnimeToday(h) {
     const todays = week.filter((m) => meccaDay(m.airingAt) === today);
     const order = chosen ?? lineupOrder(withUpcoming(week, todays, now), now);
     if (!order.length) return null;
-    const s = el('section', 'ah-hero');
+    const cover = portraitHero();
+    const s = el('section', `ah-hero${cover ? ' is-cover' : ''}`);
     const art = el('div', 'ah-art');
     art.append(el('div', 'ah-art-shade'));
     const lines = el('div', 'flow-lines');
@@ -372,7 +380,9 @@ export function createAnimeToday(h) {
     lineup.append(...lineup$);
     const first = chosen ? order[0] : defaultPick(todays.length ? lineupOrder(todays, now) : order, now);
     // أول إطار: آخر بنر محسوم لنفس الافتراضي (صورته من كاش الصور وشعاره)، وإلا هيكل بمقاس البنر
-    const start = initialPick(order, first, readTodayMemory());
+    // المحفوظ من شكل آخر (بنر عريض والآن غلاف، أو العكس) لا يُستعمل
+    const kept = readTodayMemory(), fits = kept && order.some((m) => String(m.id) === String(kept.id) && (m.poster === kept.src) === cover);
+    const start = initialPick(order, first, fits ? kept : null);
     if (start.memory) {
       const i = order.indexOf(start.m);
       prepared.set(i, { src: start.memory.src, logo: start.memory.logo ?? null });
@@ -387,7 +397,7 @@ export function createAnimeToday(h) {
     void select(start.m);
     // الافتراضي بلا صورة عريضة: أقرب ثلاثة قادمة تُفحص فقط، وأقربها بصورة يأخذ مكانه ما لم يختر المستخدم
     void artFor(first).then((a0) => {
-      if (start.memory || wideOf(first, a0)) return;
+      if (cover || start.memory || wideOf(first, a0)) return;
       const next = order.filter((m) => m.airingAt > now).sort((a, b) => a.airingAt - b.airingAt).slice(0, 4);
       return Promise.all(next.map(async (m) => [m, wideOf(m, await artFor(m))])).then((pairs) => {
         const best = pairs.find(([, src]) => src)?.[0];

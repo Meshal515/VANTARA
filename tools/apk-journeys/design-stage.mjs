@@ -26,7 +26,8 @@ export async function mountBanner() {
     if (!stage.isConnected) return;
     const x = (n) => new DOMMatrix(getComputedStyle(n).transform).m41;
     const on = host.querySelector('.uv-rc.on');
-    if (on && host.querySelector('.uv-reel').classList.contains('dragging')) {
+    // الإصبع على البنر: الطبقات تتحرك بلا حركة مبرمجة
+    if (on && host.querySelector('.uv-hinfo').classList.contains('flowing') && !on.getAnimations().length) {
       seen.followed = Math.max(seen.followed, Math.abs(x(on)));
       seen.peeked = Math.max(seen.peeked, ...cards().filter((c) => c !== on && getComputedStyle(c).visibility === 'visible').map((c) => Number(getComputedStyle(c).opacity)));
     }
@@ -61,7 +62,17 @@ export async function mountMangaBanner() {
   banner.heroPosition(false);
   const watch = () => {
     if (!stage.isConnected) return;
-    if (q('hero').classList.contains('dragging')) seen.followed = Math.max(seen.followed, Math.abs(new DOMMatrix(getComputedStyle(q('heroTrack').querySelector('[data-pos="0"]')).transform).m41 + 103));
+    const middle = q('heroTrack').querySelector('[data-pos="0"]'), flowing = q('heroCopy').classList.contains('flowing');
+    // بلاغ المالك (30 ديسمبر): اسم العمل القديم كان يخفت مع الإصبع ثم يرجع كاملًا لحظة الرفع، والأزرار تختفي وترجع
+    if (flowing) {
+      const name = (n) => Number(getComputedStyle(n.querySelector('.hero-name')).opacity), rows = [...q('heroCopy').children];
+      seen.fading ??= rows.find((n) => !n.inert);
+      const now = name(seen.fading);
+      seen.low = Math.min(seen.low ?? 1, now);
+      seen.flash = Math.max(seen.flash ?? 0, now - seen.low);
+      seen.buttons = Math.min(seen.buttons ?? 1, rows.reduce((sum, n) => sum + Number(getComputedStyle(n.querySelector('.mg-acts')).opacity), 0));
+    } else seen.fading = null, seen.low = 1;
+    if (flowing && !middle.getAnimations().length) seen.followed = Math.max(seen.followed, Math.abs(new DOMMatrix(getComputedStyle(middle).transform).m41 + 103));
     requestAnimationFrame(watch);
   };
   requestAnimationFrame(watch);
@@ -72,10 +83,10 @@ export async function mountMangaBanner() {
 
 /** الأوسط على الشاشة فعلًا: ما تحت وسط البنر هو الغلاف الذي يقوله العدّاد. */
 export function readMangaBanner() {
-  const { opened, followed, state } = window.__manga;
+  const { opened, followed, state, flash = 0, buttons = 1 } = window.__manga;
   const r = document.querySelector('#designStage .mg-stage').getBoundingClientRect();
   const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.mg-cover');
-  return { on: state.heroIndex, middle: Number(top?.dataset.i ?? -1), opened, followed, dragging: !!document.querySelector('#designStage .dragging') };
+  return { on: state.heroIndex, middle: Number(top?.dataset.i ?? -1), opened, followed, flash, buttons, dragging: !!document.querySelector('#designStage .flowing') };
 }
 
 export function closeMangaBanner() {
@@ -162,17 +173,35 @@ export async function openSeasons() {
     const cinema = createCinema({ q: (id) => host.querySelector(inside[id] ?? `#${id}`), el, toast() {}, showPage() {}, currentPage: () => 'cinema', openSheet() {}, closeSheet() {} });
     // المحاكي المزدحم أبطأ من مهلة ثابتة: ننتظر النتيجة نفسها، وما لم يحدث خلال 15 ث عطل حقيقي
     const until = async (done) => { const end = performance.now() + 15_000; while (!done() && performance.now() < end) await wait(100); };
-    const shown = (c) => { const i = c.querySelector('img'); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5); };
+    // رقم الموسم نافذة على صورته: تُرى حين تُفك (lit) وخلفية الرقم هي الصورة. المفتوح رقمه أبيض وصورته المشهد
+    const shown = (c) => { const n = c.querySelector('.cn-sf-no'), s = n && getComputedStyle(n); return Boolean(n?.classList.contains('lit') && (c.classList.contains('active') || /^url/.test(s.backgroundImage)) && Number(s.opacity) > 0.5); };
     await cinema.openWork(work);
     await until(() => { const all = [...host.querySelectorAll('.cn-sf-season')]; return all.length === 3 && all.every(shown); });
     const cards = [...host.querySelectorAll('.cn-sf-season')];
-    const before = { cards: cards.length, images: cards.filter(shown).length, art: cards.map((c) => { const i = c.querySelector('img'); return i ? `${i.complete}/${i.naturalWidth}/${getComputedStyle(i).opacity}/${i.loading}` : 'none'; }), ticks: host.querySelectorAll('.cn-sf-ticks i').length };
+    const before = { cards: cards.length, images: cards.filter(shown).length, art: cards.map((c) => c.querySelector('.cn-sf-no')?.className ?? 'none'), ticks: host.querySelectorAll('.cn-sf-ticks i').length };
     cards[2].click();
     const visible = () => { const b = cards[2].getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; };
     await until(() => visible() && host.querySelectorAll('.cn-ep').length === 6);
-    await wait(300);
+    // الدخول يكتمل: لا ستار باقيًا، والمشهد ظاهر
+    await until(() => !host.querySelector('.jw') && host.querySelector('.cn-sw-name')?.textContent === 'الموسم 3');
+    await wait(600);
     const r = cards[2].getBoundingClientRect();
-    return { ...before, same: cards.every((c) => c.isConnected), title: host.querySelector('.cn-season-btn')?.textContent.trim(), episodes: host.querySelectorAll('.cn-ep').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.parentElement.closest('.cn-sf-rail, .cn-strip'); }).map((n) => String(n.className)).slice(0, 5) };
+    // سحب المشهد: الموسم المجاور ملتصق بحافته، يتبع الإصبع، ويصير هو الصفحة حين يُترك بعد الثلث. سحبة قصيرة ترجع
+    const touch = host.querySelector('.cn-sw-touch'), w = innerWidth;
+    const send = (type, x) => touch.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 71, pointerType: 'touch', isPrimary: true, button: type === 'pointerdown' ? 0 : -1, clientX: x, clientY: 200 }));
+    const swipe = async (to) => { send('pointerdown', w * 0.8); let joined = 0; for (let i = 1; i <= 8; i += 1) { send('pointermove', w * 0.8 - w * to * (i / 8)); joined = Math.max(joined, host.querySelectorAll('.cn-sw-plate').length); await wait(30); } await wait(200); send('pointerup', w * 0.8 - w * to); return joined; };
+    const name = () => host.querySelector('.cn-sw-name')?.textContent.trim();
+    const third = { title: name(), action: host.querySelector('#cinemaPlay span')?.textContent, episodes: host.querySelectorAll('.cn-ep').length };
+    const joined = await swipe(0.12);
+    await until(() => host.querySelectorAll('.cn-sw-plate').length === 1);
+    const stayed = name();
+    await swipe(0.6);
+    await until(() => name() === 'الموسم 2' && host.querySelectorAll('.cn-sw-plate').length === 1);
+    const drag = { joined, stayed, landed: name(), plates: host.querySelectorAll('.cn-sw-plate').length };
+    // الكلام يصل مكانه قبل أن يُقاس عرض الصفحة
+    await until(() => !host.querySelector('#cinemaSeason').getAnimations().length);
+    await wait(200);
+    return { ...before, drag, ...third, same: cards.every((c) => c.isConnected), scene: (() => { const i = host.querySelector('.cn-sw-plate .cn-img'); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5); })(), gate: host.querySelectorAll('.jw').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.closest('.cn-sf-rail, .cn-strip, .cn-sw-onward'); }).map((n) => String(n.className)).slice(0, 5) };
   } finally {
     host.remove();
     if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved);
@@ -225,7 +254,7 @@ export function readHome() {
   return {
     section, style: root.dataset.homeStyle, scrollY: Math.round(scrollY), dpr: devicePixelRatio, height: innerHeight, width: innerWidth,
     hero: hero ? Math.round(hero.getBoundingClientRect().height) : 0, scene: look(scene), front: look(front),
-    cover: Boolean(document.querySelector('.cn-bill.is-cover .cn-bill-img.loaded')),
+    cover: Boolean(document.querySelector('.cn-bill.is-cover .cn-bill-art:not(.flow-off) .cn-bill-img.loaded')),
     title: section === 'manga' ? document.querySelector('.mg-copy .hero-name')?.textContent ?? null : null,
     inset: Math.max(0, screen.height - innerHeight),
     acts: acts.length ? { left: Math.round(Math.min(...acts.map((r) => r.left))), right: Math.round(Math.max(...acts.map((r) => r.right))) } : null,

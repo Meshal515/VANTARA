@@ -5,15 +5,26 @@ import { createExpandBanner, expandLayout, expandState, panelFrame } from './her
 const at = (s) => Number(/translate3d\((-?[\d.]+)px/.exec(s)[1]);
 
 describe('هندسة البنر المتوسّع', () => {
-  it('الشاشة الواسعة: كل الأعمال ظاهرة وتملأ العرض تمامًا، أيًا كان المفتوح', () => {
-    for (const [w, h] of [[1116, 900], [788, 1180], [1844, 1080]]) for (const n of [2, 3, 5]) {
+  it('الشاشة الواسعة: ما يظهر يملأ العرض تمامًا بلا فراغ ولا شريحة مبتورة، أيًا كان المفتوح', () => {
+    for (const [w, h] of [[1116, 900], [788, 1180], [1844, 1080], [926, 720]]) for (const n of [2, 3, 5, 12, 50]) {
       const layout = expandLayout(w, h, n);
       for (let open = 0; open < n; open++) {
-        const s = expandState(layout, n, open);
-        expect(s[0].right).toBe(0);
-        expect(s[n - 1].right + s[n - 1].win).toBeCloseTo(w, 3);
+        const s = expandState(layout, n, open).filter((x) => x.right + x.win > 0.01 && x.right < w - 0.01);
+        expect(s[0].right).toBeCloseTo(0, 3);
+        expect(s.at(-1).right + s.at(-1).win).toBeCloseTo(w, 3);
         expect(s.filter((x) => x.win === layout.full)).toHaveLength(1);
       }
+    }
+  });
+
+  // بلاغ المالك (30 ديسمبر 2026): «مرة صغير في البي سي… خل حجم ثابت، عادي لو 50 حلقة نزلت في نفس اليوم»
+  it('حجم البنر من الشاشة لا من عدد الحلقات: خمس أو خمسون سواء، وكبير', () => {
+    for (const [w, h] of [[926, 720], [1116, 900], [1518, 1080]]) {
+      const five = expandLayout(w, h, 5);
+      expect(expandLayout(w, h, 50)).toEqual(five);
+      expect(expandLayout(w, h, 2).height).toBe(five.height);
+      expect(five.full / w).toBeGreaterThan(0.75);
+      expect(five.height / h).toBeGreaterThan(0.5);
     }
   });
 
