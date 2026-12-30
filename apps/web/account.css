@@ -1282,8 +1282,6 @@
 .vchoose__opt i { position: absolute; inset: auto 0 0; height: 4px; background: #fff; transform: scaleX(0); transform-origin: 100% 50%; }
 .vchoose .vchoose__opt:active { transform: scale(0.98); }
 .vchoose .vchoose__opt:focus-visible, .vchoose .vchoose__skip:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.vchoose .vchoose__credit { margin: 0; color: #a9a9af; font-size: 12px; line-height: 1.7; }
-.vchoose__credit a { margin-inline-end: 6px; color: inherit; text-decoration: none; }
 .vchoose__top { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 40px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.75), transparent); }
 .vchoose__steps { display: flex; gap: 6px; }
 .vchoose__steps span { width: 26px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.34); }

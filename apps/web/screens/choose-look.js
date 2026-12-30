@@ -71,7 +71,7 @@ const save = (look) => patchAppearance((now) => ({
  */
 export async function chooseLook({ section, mount = document.body, open = null }) {
   settleChoice();
-  const [preview, { ART_CREDIT }] = await Promise.all([open ? { openPreview: open } : import('../v35/live-preview/index.js'), import('../v35/live-preview/demo-works.js')]);
+  const preview = open ? { openPreview: open } : await import('../v35/live-preview/index.js');
   const { openPreview } = preview;
   return new Promise((resolve) => {
     const root = el('section', 'vchoose');
@@ -96,10 +96,7 @@ export async function chooseLook({ section, mount = document.body, open = null }
     head.append(question, el('p', 'vchoose__note', 'اضغط الذي يعجبك. تغيّره متى شئت من الإعدادات.'));
     const pair = el('div', 'vchoose__pair');
     pair.setAttribute('role', 'radiogroup');
-    // بين أعمال المالك رسوم مفتوحة الرخصة: شرطها أن يُذكر رسامها حيث تُعرض
-    const credit = el('p', 'vchoose__credit', ART_CREDIT.text);
-    for (const [name, href] of ART_CREDIT.links) { const a = el('a', null, name); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.dir = 'ltr'; credit.append(' ', a); }
-    panel.append(head, pair, credit);
+    panel.append(head, pair);
     root.append(stage, top, panel);
     mount.append(root);
     document.documentElement?.setAttribute('data-entry-choose', ''); // شاشة الدخول لا تُرى من تحته وهو يظهر

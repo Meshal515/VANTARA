@@ -229,6 +229,9 @@ html,
   outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
+/* حقل الكتابة: المؤشر الوامض يقول أين تكتب. إطار مستطيل حول الحقل داخل كبسولته كان يُرى مربعًا حادًا (المالك، 30 ديسمبر).
+ * والمتصفح يعدّ لمس الحقل تركيز لوحة مفاتيح، فكان يظهر لكل من يلمسه. */
+.v35 :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea):focus-visible { outline: none; }
 .v35 ::selection {
   background: var(--accent-soft);
 }

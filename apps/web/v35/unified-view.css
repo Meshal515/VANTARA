@@ -28,7 +28,7 @@
 
 
 /* البنر */
-.v35 .uv-hero{position:relative;isolation:isolate;padding-top:12px;overflow:hidden}
+.v35 .uv-hero{cursor:pointer;position:relative;isolation:isolate;padding-top:12px;overflow:hidden}
 .v35 .uv-silk{position:absolute;inset:0;z-index:-2;background:#02010a;-webkit-mask-image:linear-gradient(180deg,#000 62%,transparent);mask-image:linear-gradient(180deg,#000 62%,transparent)}
 .v35 .uv-silk canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .v35 .uv-hero::after{content:"";position:absolute;inset:0 0 -1px;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.03),rgba(0,0,0,.01) 40%,rgba(0,0,0,.18) 62%,var(--bg,#09080c))}

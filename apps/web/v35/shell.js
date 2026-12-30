@@ -40,7 +40,7 @@ import { readerEngine } from '../lib/reader-engine.js';
 import { endWorkSession, translationOn } from './reader-translate.js';
 import engine from '../lib/extension-engine.js';
 import { chapterKeyOf, clearChapterMarks, isChapterRead, mainChapters, markChapters, startChapter } from './reading.js';
-import { countMainChapters } from '../lib/catalog.js';
+import { countMainChapters, normalizeTitle } from '../lib/catalog.js';
 import { announceCover, coverCandidates, knownCover, onCoverKnown, rememberCover } from './covers.js';
 import { readTranslateSettings, setTranslationLocked, translationLocked } from '../lib/translate-settings.js';
 import { diagnoseCleaning, jobFinished, jobProgress, jobStop } from '../lib/translation-native.js';
@@ -5177,8 +5177,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const seen = new Set();
     const out = [];
     const add = (w) => {
-      if (!w.ref || seen.has(w.ref)) return;
+      // العمل نفسه بمرجعين (من مصدرين، أو قبل الدمج وبعده) بطاقة واحدة: كان يظهر مرتين متجاورًا
+      const title = normalizeTitle(w.title ?? '');
+      const name = title ? `${w.anime ? 'anime' : String(w.ref).startsWith('cinema:') ? 'cinema' : 'manga'}|${title}` : null;
+      if (!w.ref || seen.has(w.ref) || seen.has(name)) return;
       seen.add(w.ref);
+      if (name) seen.add(name);
       out.push(w);
     };
     for (const w of libraryWorks('all')) add({ ref: String(w.id), title: titleOf(w), cover: w.coverImage?.large ?? null, anime: false });

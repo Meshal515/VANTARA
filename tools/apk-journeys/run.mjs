@@ -571,10 +571,9 @@ await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع �
   for (const ms of [400, 900, 1600]) {
     await page.evaluate(quietPage);
     // البنر يلفّ وحده أثناء انتظار هدوء الجهاز: تُقاس السحبة من حيث وقف، كرحلة بنر المانجا
-    const { on: before } = await page.evaluate(readBanner);
     await device.shell(`input swipe ${from} ${y} ${to} ${y} ${ms}`);
     await new Promise((r) => setTimeout(r, 1200));
-    const seen = await page.evaluate(readBanner);
+    const seen = await page.evaluate(readBanner), before = seen.at;
     swipes.push({ ms, from: before, ...seen });
     if (seen.on !== (before + 1) % 3 || seen.opened || seen.left) throw new Error('بنر الموحدة: ' + JSON.stringify(swipes));
     if (seen.followed >= 20 && seen.peeked >= 0.2) break;
@@ -897,6 +896,9 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   if (look.names.length < 3 || !look.credit.includes('David Revoy')) throw new Error('الأنماط أو نسبة الرسوم غير ظاهرة: ' + JSON.stringify(look));
   if (after.frames) throw new Error('إطار معاينة بقي بعد المغادرة: ' + JSON.stringify(after));
   const saved = await page.evaluate(arrangeHome);
+  // كما يفعل المستخدم: يخرج للشاشة الرئيسية ثم يُغلق. WebView يكتب التخزين حين يغيب التطبيق لا لحظة الضغط
+  await device.shell('input keyevent HOME');
+  await new Promise((r) => setTimeout(r, 2500));
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   page = await appPage(device, PKG, 60_000);
