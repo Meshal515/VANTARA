@@ -3081,7 +3081,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function hostOf() { return ownerPanelSection().hostOf.apply(this, arguments); }
   function makePasswordField() { return ownerPanelSection().makePasswordField.apply(this, arguments); }
   function openAdminPanel() { return ownerPanelSection().openAdminPanel.apply(this, arguments); }
-  function openProblemSheet() { return ownerPanelSection().openProblemSheet.apply(this, arguments); }
   function openSettingsPane() { return ownerPanelSection().openSettingsPane.apply(this, arguments); }
   function paintNotifyDots() { return ownerPanelSection().paintNotifyDots.apply(this, arguments); }
   function passwordStrength() { return ownerPanelSection().passwordStrength.apply(this, arguments); }
@@ -3987,7 +3986,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       // الأرشيف للمالك وحده (ومن بقي عنده إخفاء محلي قديم): غيره لا يعرف أن أعمالًا حُذفت
       const archived = (iAmOwner() ? sync.rows('removed_works', (r) => Number(r.active) === 1).length : 0) + hiddenWorks().length;
       if (on('sync') && ((!sync.localMode && iAmOwner()) || hiddenWorks().length)) group('المحتوى', [row('trash', 'أرشيف الأعمال المحذوفة', 'المحذوف من التطبيق — أعده متى شئت', { value: archived ? String(archived) : null, run: openHiddenArchive })]);
-      if (on('about')) group('المساعدة', [row('flag', 'بلّغ عن مشكلة', 'قل لنا وش صار', { run: () => openProblemSheet() })]);
     }
 
     if (on('playback') && !(api && supports('translation'))) {

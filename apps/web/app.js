@@ -17,11 +17,9 @@ import './pwa/boot.js';
 import { runMigrations } from './lib/migrations.js';
 import { supports } from './lib/capabilities.js';
 import { RELEASE, releaseNotesFor } from './lib/release.js';
-import { createPageLoader, createProgressSaver, createTapDetector, zoneOf } from './reader.js';
 import { createSync, deviceProofForServer } from './lib/sync.js';
 import { createOwnerSetup } from './lib/owner-setup.js';
 import { siblingSafeDeviceId } from './lib/session-store.js';
-import { requestContent } from './lib/content-api.js';
 import { appVersion, endpoints, setEndpoints, syncConfigured } from './lib/config.js';
 import {
   screenAccounts,
@@ -86,7 +84,6 @@ import { showForceUpdate } from './lib/force-update.js';
 import { showToast } from './lib/toast.js';
 import { createExitGuard } from './lib/back-exit.js';
 import { createSecurityNotice } from './screens/security-notice.js';
-import { REPORT_KINDS, REPORT_KIND_LABELS, submitReport } from './lib/report.js';
 import { assertChoiceContext, decide, readLocalChoices, setChoiceOwner, setChoiceWriter, setEntitlement, usedPackagesFrom, writeLocalChoices } from './lib/source-entitlement.js';
 import { startExtensionSync } from './lib/extension-sync.js';
 import { BEAT_MS, beatInterval, IDLE_AFTER_MS, pulseInterval } from './lib/request-pace.js';
@@ -174,8 +171,6 @@ const state = {
   route: { name: 'gate' },
   /** يُستدعى قبل استبدال الشاشة: مراقبات وخلفيات WebGL تُفكّ هنا. */
   teardown: null,
-  library: [],
-  sources: new Map(),
   presence: [],
   screen: 'GATE',
   reading: null,
@@ -190,27 +185,6 @@ function mount(node) {
   state.teardown = null;
   root.replaceChildren(node);
 }
-
-/**
- * كل نداء JSON لخادم المحتوى يمرّ من هنا.
- *
- * النقل في `lib/content-api.js`: الهوية في ترويسة `Authorization` لا في كوكي
- * عبر الأصول، وتجديد واحد عند 401. والكوكي يبقى fallback للويب حيث الأصل
- * مشترك. كان هذا النداء يعتمد على الكوكي وحده، فعلى الـAPK يرجع 401 صامتًا
- * لكل شيء.
- */
-async function api(path, options = {}) {
-  return requestContent({ baseUrl: config.api, sync, path, options });
-}
-
-/**
- * ترويسة الهوية للمسارات التي لا تمرّ من `api()`.
- *
- * حفظ التقدم وتوقيع الصور يحتاجان `keepalive` وشكلًا خاصًّا، فيتجاوزان النداء
- * المشترك — ويفقدان معه الهوية. تُمرَّر كدالة لا كقيمة: التوكن عمره خمس عشرة
- * دقيقة، فقيمة مُحتجزة عند الإقلاع تصبح منتهية بلا أن يلاحظ أحد.
- */
-const identityHeader = () => sync.authorizationHeader ?? null;
 
 // ───────────────────────────── الحضور ووقت الاستخدام ─────────────────────────────
 
@@ -312,21 +286,6 @@ function avatarNode(person, className = 'avatar') {
   const node = el('div', `${className} ${className}--letter`);
   node.textContent = [...String(person?.displayName ?? '؟')][0] ?? '؟';
   return node;
-}
-
-function activityLine(person) {
-  if (person.status === 'READING' && person.seriesTitle) {
-    const chapter = person.chapterNumber ? ` · الفصل ${person.chapterNumber}` : '';
-    return `يقرأ الآن · ${person.seriesTitle}${chapter}`;
-  }
-  if (person.status === 'ONLINE') return 'يتصفح التطبيق';
-  if (person.status === 'IDLE') return 'خامل';
-  if (!person.lastSeenAt) return 'غير متصل';
-  const minutes = Math.floor((Date.now() - person.lastSeenAt) / 60_000);
-  if (minutes < 60) return `آخر ظهور قبل ${minutes} دقيقة`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `آخر ظهور قبل ${hours} ساعة`;
-  return `آخر ظهور قبل ${Math.floor(hours / 24)} يوم`;
 }
 
 function topbar({ title = 'VANTARA', back = null } = {}) {
@@ -512,296 +471,13 @@ function openSidebar() {
   requestAnimationFrame(() => drawer.classList.add('drawer--open'));
 }
 
-// ───────────────────────────── الرئيسية ─────────────────────────────
-
-function coverFor(work) {
-  if (work.coverUrl) return work.coverUrl;
-  return `${config.api}/v1/img/series-thumb/${encodeURIComponent(work.id ?? work.series_ref)}?maxWidth=360`;
-}
-
-function workCard(work, onOpen) {
-  const card = el('button', 'tile');
-  card.type = 'button';
-  const shot = el('div', 'tile__shot');
-  const cover = el('img', 'tile__cover');
-  cover.loading = 'lazy';
-  cover.decoding = 'async';
-  cover.alt = '';
-  cover.src = coverFor(work);
-  cover.addEventListener('error', () => shot.classList.add('tile__shot--blank'), { once: true });
-  shot.append(cover);
-  if ((work.unread ?? 0) > 0) shot.append(el('span', 'tile__badge', String(work.unread)));
-  card.append(shot);
-  card.append(el('div', 'tile__title', work.title ?? work.series_title ?? '—'));
-  const meta = work.chapters ? `${work.chapters} فصل` : '';
-  if (meta) card.append(el('div', 'tile__meta', meta));
-  card.addEventListener('click', () => onOpen(work));
-  return card;
-}
-
-function rail(title, works, { onMore } = {}) {
-  const section = el('section', 'rail');
-  const head = el('div', 'rail__head');
-  head.append(el('h2', 'rail__title', title));
-  if (onMore) {
-    const more = el('button', 'rail__more', 'عرض الكل');
-    more.type = 'button';
-    more.addEventListener('click', onMore);
-    head.append(more);
-  }
-  section.append(head);
-  const strip = el('div', 'rail__strip');
-  for (const work of works) strip.append(workCard(work, (chosen) => go({ name: 'series', id: chosen.id })));
-  section.append(strip);
-  return section;
-}
-
-function friendsStrip() {
-  const section = el('section', 'rail');
-  const head = el('div', 'rail__head');
-  head.append(el('h2', 'rail__title', 'الأصدقاء الآن'));
-  const more = el('button', 'rail__more', 'عرض الكل');
-  more.type = 'button';
-  more.addEventListener('click', () => void go({ name: 'friends' }));
-  head.append(more);
-  section.append(head);
-
-  const strip = el('div', 'friends');
-  strip.dataset.role = 'friends';
-  section.append(strip);
-  paintFriends(strip);
-  return section;
-}
-
-/**
- * يرقّع شرائح الأصدقاء في مكانها.
- *
- * لا `replaceChildren` هنا: النبضة كل 25 ثانية تعني إعادة تحميل الصور وفقدان
- * التمرير الأفقي في كل مرة. العنصر يُنشأ مرة ويُحدَّث نصه بعد ذلك.
- */
-function paintFriends(strip) {
-  const list = friends();
-  if (list.length === 0) {
-    if (!strip.dataset.empty) {
-      strip.replaceChildren(el('p', 'state', 'لا أحد متصل الآن.'));
-      strip.dataset.empty = '1';
-    }
-    return;
-  }
-  // الحالة الفارغة تُزال صراحةً: حذف العلامة وحدها يُبقي النص جوار الشرائح
-  if (strip.dataset.empty) {
-    strip.replaceChildren();
-    delete strip.dataset.empty;
-  }
-
-  const seen = new Set();
-  for (const person of list) {
-    seen.add(person.userId);
-    let chip = strip.querySelector(`[data-user="${person.userId}"]`);
-    if (!chip) {
-      chip = el('button', 'friend');
-      chip.type = 'button';
-      chip.dataset.user = person.userId;
-      const face = el('div', 'friend__face');
-      face.append(avatarNode(person, 'avatar avatar--md'), el('span', 'dot'));
-      const body = el('div', 'friend__body');
-      body.append(el('div', 'friend__name'), el('div', 'friend__what'));
-      chip.append(face, body);
-      chip.addEventListener('click', () => void go({ name: 'friend', id: person.userId }));
-      strip.append(chip);
-    }
-    // النص وحده يُحدَّث: الصورة تبقى كما هي فلا ترتعش
-    chip.querySelector('.friend__name').textContent = person.displayName;
-    chip.querySelector('.friend__what').textContent = activityLine(person);
-    chip.querySelector('.dot').className = `dot dot--${String(person.status).toLowerCase()}`;
-  }
-  for (const chip of [...strip.querySelectorAll('[data-user]')]) {
-    if (!seen.has(chip.dataset.user)) chip.remove();
-  }
-}
-
-function refreshPresenceInPlace() {
-  for (const strip of document.querySelectorAll('[data-role="friends"]')) paintFriends(strip);
-}
 
 async function refreshPresence() {
   const list = await sync.presence();
   if (list.length === 0) return;
   state.presence = list;
-  refreshPresenceInPlace();
 }
 
-async function screenHome() {
-  state.screen = 'HOME';
-  const wrap = el('main', 'page');
-  wrap.append(topbar());
-
-  const body = el('div', 'page__body');
-
-  const hero = el('section', 'hero');
-  const heroArt = el('div', 'hero__art');
-  hero.append(heroArt);
-  const heroText = el('div', 'hero__text');
-  heroText.append(el('h1', 'hero__title', 'وش ودك تقرأ؟'));
-  heroText.append(el('p', 'hero__sub', 'ابحث في المصادر العربية كلها. النتائج تنضم لمكتبتك بلمسة.'));
-  hero.append(heroText);
-
-  const form = el('form', 'search');
-  const input = el('input', 'search__input');
-  input.type = 'search';
-  input.placeholder = 'اسم مانجا أو مانهوا…';
-  input.autocomplete = 'off';
-  const submit = el('button', 'search__go', 'بحث');
-  submit.type = 'submit';
-  form.append(input, submit);
-  hero.append(form);
-  body.append(hero);
-
-  const searchSection = el('section', 'rail hidden');
-  const searchHost = el('div', 'results');
-  searchSection.append(el('h2', 'rail__title', 'نتائج البحث'), searchHost);
-  body.append(searchSection);
-
-  body.append(friendsStrip());
-
-  const libraryHost = el('div');
-  body.append(libraryHost);
-
-  wrap.append(body, bottomNav('home'));
-
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const q = input.value.trim();
-    if (q.length < 2) return;
-    searchSection.classList.remove('hidden');
-    await renderSearch(searchHost, q);
-  });
-
-  mount(wrap);
-
-  // من المرآة أولًا: الشاشة تظهر مأهولة قبل أي طلب
-  if (state.library.length > 0) {
-    libraryHost.replaceChildren(rail('مكتبتي', state.library, { onMore: () => go({ name: 'library' }) }));
-  } else {
-    const skeleton = el('div', 'rail__strip');
-    for (let i = 0; i < 6; i += 1) skeleton.append(el('div', 'tile tile--ghost'));
-    libraryHost.replaceChildren(skeleton);
-  }
-
-  const library = await api('/v1/library').catch(() => null);
-  if (library) {
-    state.library = library.content ?? [];
-    libraryHost.replaceChildren(
-      state.library.length > 0
-        ? rail('مكتبتي', state.library, { onMore: () => go({ name: 'library' }) })
-        : el('p', 'state', 'ابحث فوق وأضف أول عمل.'),
-    );
-  } else if (state.library.length === 0) {
-    libraryHost.replaceChildren(
-      el('p', 'state', 'خادم المحتوى غير متصل. الأصدقاء والنشاط يعملان.'),
-    );
-  }
-
-  void refreshPresence();
-}
-
-// ───────────────────────────── البحث ─────────────────────────────
-
-async function loadSourceMap() {
-  if (state.sources.size > 0) return state.sources;
-  try {
-    const { content = [] } = await api('/v1/sources');
-    for (const source of content) state.sources.set(source.id, source);
-  } catch {
-    // بلا خريطة مصادر: الترتيب يفقد تفضيل العربي ويبقى البحث عاملًا
-  }
-  return state.sources;
-}
-
-function normalizeTitle(value) {
-  return String(value ?? '').trim().toLocaleLowerCase('ar').replace(/\s+/g, ' ');
-}
-
-async function renderSearch(host, q) {
-  host.replaceChildren(el('div', 'state', 'جارٍ البحث في المصادر…'));
-  try {
-    await loadSourceMap();
-    const result = await api(`/v1/search?q=${encodeURIComponent(q)}`);
-    const groups = [...(result.content ?? [])];
-
-    host.replaceChildren();
-    if (groups.length === 0) {
-      host.append(el('div', 'state', 'ما لقيت نتيجة من المصادر السليمة.'));
-      return;
-    }
-
-    for (const group of groups.slice(0, 40)) {
-      const box = el('article', 'result');
-      const head = el('div', 'result__head');
-      head.append(el('h3', 'result__title', group.title));
-      if (group.inLibrary) head.append(el('span', 'pill pill--accent', 'في مكتبتك'));
-      box.append(head);
-
-      const providers = el('div', 'result__providers');
-      for (const provider of group.providers.slice(0, 8)) {
-        const source = state.sources.get(provider.source);
-        const lang = source?.language ?? '';
-        const row = el('button', 'provider');
-        row.type = 'button';
-        const label = el('span', null, provider.name || source?.name || 'مصدر');
-        row.append(label);
-        if (lang === 'ar') row.append(el('span', 'pill pill--accent', 'عربي'));
-        else if (lang) row.append(el('span', 'pill', lang.toUpperCase()));
-        row.addEventListener('click', async () => {
-          if (row.disabled) return;
-          row.disabled = true;
-          label.textContent = group.inLibrary ? 'جارٍ الفتح…' : 'جارٍ الإضافة…';
-          try {
-            if (!group.inLibrary) {
-              await api('/v1/library/source', {
-                method: 'POST',
-                body: { source: provider.source, sourceId: provider.sourceId },
-              });
-            }
-            const library = await api('/v1/library');
-            state.library = library.content ?? [];
-            const wanted = normalizeTitle(group.title);
-            const match =
-              state.library.find((work) => normalizeTitle(work.title) === wanted) ??
-              state.library.find(
-                (work) =>
-                  normalizeTitle(work.title).includes(wanted) ||
-                  wanted.includes(normalizeTitle(work.title)),
-              );
-            if (match) {
-              // المكتبة تُزامن كي تظهر عند الأصدقاء وفي بقية الأجهزة
-              sync.enqueue('library.add', {
-                seriesRef: match.id,
-                seriesTitle: match.title,
-                coverUrl: match.coverUrl ?? null,
-                sourceId: provider.sourceId,
-              });
-              sync.enqueue('activity.add', {
-                verb: 'LIBRARY_ADD',
-                seriesRef: match.id,
-                payload: { title: match.title },
-              });
-              await go({ name: 'series', id: match.id });
-            } else await go({ name: 'home' });
-          } catch {
-            label.textContent = provider.name || 'تعذّرت الإضافة';
-            row.disabled = false;
-          }
-        });
-        providers.append(row);
-      }
-      box.append(providers);
-      host.append(box);
-    }
-  } catch {
-    host.replaceChildren(el('div', 'state state--error', 'تعذّر البحث الآن.'));
-  }
-}
 
 // ───────────────────────────── الأصدقاء ─────────────────────────────
 
@@ -840,570 +516,6 @@ async function screenPlaceholder(title, note) {
   mount(wrap);
 }
 
-
-// ───────────────────────────── العمل ─────────────────────────────
-
-async function screenSeries(id) {
-  state.screen = 'SERIES';
-  const known = state.library.find((work) => work.id === id);
-  const wrap = el('main', 'page');
-  wrap.append(topbar({ title: known?.title ?? 'العمل', back: () => go({ name: 'home' }) }));
-  const body = el('div', 'page__body');
-
-  const head = el('section', 'work');
-  const cover = el('img', 'work__cover');
-  cover.alt = '';
-  cover.decoding = 'async';
-  if (known) cover.src = coverFor(known);
-  const meta = el('div', 'work__meta');
-  meta.append(el('h1', 'work__title', known?.title ?? '—'));
-  const actions = el('div', 'work__actions');
-  // الوصف يرافق كل عضوية: بلا العنوان والغلاف تعرض شاشة المفضلة معرّفًا خامًا،
-  // لأن `collections` تحمل المرجع وحده
-  //
-  // `coverUrl` هو رابط المصدر إن وُجد، لا رابط البروكسي عندنا: `coverFor` يبني
-  // رابط البروكسي من `config.api`، وتخزينه في D1 يخبز عنوان الـAPI في بيانات
-  // مُزامَنة — فتُكسَر كل الأغلفة عند تغيير العنوان. المرجع يكفي لبنائه وقت العرض.
-  const descriptor = () => ({
-    seriesRef: id,
-    seriesTitle: known?.title ?? null,
-    coverUrl: known?.coverUrl ?? null,
-  });
-
-  const follow = el('button', 'btn', 'متابعة');
-  follow.type = 'button';
-  follow.addEventListener('click', () => {
-    sync.enqueue('favorite.set', { ...descriptor(), member: true });
-    sync.enqueue('activity.add', { verb: 'FAVORITED', seriesRef: id });
-    follow.textContent = 'في المفضلة';
-    follow.disabled = true;
-  });
-  const share = el('button', 'btn btn--ghost', 'مشاركة');
-  share.type = 'button';
-  share.addEventListener('click', () => openShare(id, known?.title));
-  const later = el('button', 'btn btn--ghost', 'أقرأ لاحقًا');
-  later.type = 'button';
-  later.addEventListener('click', () => {
-    sync.enqueue('readLater.set', { ...descriptor(), member: true });
-    later.textContent = 'محفوظ';
-    later.disabled = true;
-  });
-  actions.append(follow, share, later);
-  meta.append(actions);
-  head.append(cover, meta);
-  body.append(head);
-
-  const list = el('ul', 'chapters');
-  body.append(list);
-  wrap.append(body, bottomNav('library'));
-  mount(wrap);
-
-  list.append(el('li', 'state', 'جارٍ تحميل الفصول…'));
-
-  let payload;
-  try {
-    payload = await api(`/v1/series/${encodeURIComponent(id)}/chapters`);
-  } catch (error) {
-    list.replaceChildren(
-      el('li', 'state', error.status === 404 ? 'العمل غير موجود.' : 'تعذّر تحميل الفصول.'),
-    );
-    return;
-  }
-
-  // الأحدث أولًا في القائمة، والفهرس نفسه تصاعدي للقارئ
-  const chapters = [...(payload.content ?? [])].sort((a, b) => b.number - a.number);
-  const coverage = payload.coverage ?? null;
-
-  list.replaceChildren();
-  if (chapters.length === 0) {
-    list.append(el('li', 'state', 'المصدر لا يعرض فصولًا لهذا العمل.'));
-    return;
-  }
-
-  // الفراغ يُقال لا يُخفى: أرقام لم يعرضها أي مصدر تُذكر صراحةً، وإلا بدا
-  // العمل ناقصًا بلا تفسير
-  if (coverage && !coverage.complete) {
-    const gap = coverage.missing.length;
-    list.append(
-      el(
-        'li',
-        'state',
-        `${coverage.first}–${coverage.last} · ${gap} فصلًا غير متاح حاليًا`,
-      ),
-    );
-  }
-
-  for (const chapter of chapters) {
-    const item = el('li');
-    const button = el('button', 'chapter');
-    button.type = 'button';
-    const label = chapter.title ?? `الفصل ${chapter.number}`;
-    button.append(el('span', 'chapter__name', label));
-
-    // المستخدم يرى قرارًا بسيطًا فقط؛ سبب المصدر والفشل يبقى داخل الخادم.
-    const actionLabel = chapter.read ? 'مقروء' : chapter.readable ? 'اقرأ' : 'غير متاح';
-    const badge = el('span', 'pill', actionLabel);
-    if (chapter.bookId) badge.className = 'pill pill--accent';
-    button.append(badge);
-
-    if (!chapter.readable) button.disabled = true;
-
-    button.addEventListener('click', async () => {
-      if (button.disabled) return;
-      button.disabled = true;
-      try {
-        let bookId = chapter.bookId;
-        if (!bookId) {
-          badge.textContent = 'جارٍ التجهيز…';
-          // fallback والتحقق من الجاهزية كلاهما داخل الخادم؛ العميل يطلب مرة واحدة.
-          const result = await api(
-            `/v1/series/${encodeURIComponent(id)}/chapters/${chapter.number}/fetch`,
-            { method: 'POST', body: {} },
-          );
-          bookId = result?.bookId ?? null;
-        }
-        if (!bookId) throw new Error('missing book id');
-        await go({
-          name: 'reader',
-          bookId,
-          seriesId: id,
-          title: label,
-          seriesTitle: known?.title ?? label,
-        });
-      } catch {
-        badge.textContent = 'أعد المحاولة';
-        button.disabled = false;
-      }
-    });
-    item.append(button);
-    list.append(item);
-  }
-}
-
-function openShare(seriesRef, seriesTitle) {
-  const sheet = el('div', 'sheet');
-  const panel = el('div', 'sheet__panel');
-  panel.append(el('h2', 'sheet__title', 'مشاركة مع'));
-
-  const note = el('input', 'form__input');
-  note.placeholder = 'اكتب كلمة (اختياري)';
-
-  const people = el('div', 'sheet__people');
-  for (const person of friends()) {
-    const button = el('button', 'sheet__person');
-    button.type = 'button';
-    button.append(avatarNode(person, 'avatar avatar--md'), el('span', null, person.displayName));
-    button.addEventListener('click', () => {
-      sync.enqueue('recommendation.send', {
-        toId: person.userId,
-        seriesRef,
-        seriesTitle,
-        message: note.value.trim() || null,
-      });
-      sheet.remove();
-    });
-    people.append(button);
-  }
-  if (friends().length === 0) people.append(el('p', 'state', 'لا أصدقاء بعد.'));
-
-  panel.append(note, people);
-  const cancel = el('button', 'btn btn--ghost', 'إلغاء');
-  cancel.type = 'button';
-  cancel.addEventListener('click', () => sheet.remove());
-  panel.append(cancel);
-  sheet.append(panel);
-  sheet.addEventListener('click', (event) => {
-    if (event.target === sheet) sheet.remove();
-  });
-  document.body.append(sheet);
-}
-
-// ───────────────────────────── القارئ ─────────────────────────────
-
-async function screenReader({ bookId, seriesId, title, seriesTitle }) {
-  state.screen = 'READER';
-  const shell = el('main', 'reader');
-  const hud = el('div', 'reader__hud reader__hud--hidden');
-  const back = el('button', 'reader__back');
-  back.type = 'button';
-  back.append(icon('back', 20));
-  back.addEventListener('click', () => go({ name: 'series', id: seriesId }));
-  const hudTitle = el('div', 'reader__title', title ?? 'القارئ');
-  const hudPage = el('div', 'reader__page', '');
-  hud.append(back, hudTitle, hudPage);
-  const flow = el('div', 'reader__flow');
-  shell.append(hud, flow);
-  mount(shell);
-
-  const cleanupFns = [];
-  const savers = new Map();
-  const loaders = new Map();
-  const chapterNodes = new Map();
-  /** بداية القراءة لكل فصل، لفرض أرضية الوقت على «قراءة مكتملة». */
-  const enteredAt = new Map();
-  const counted = new Set();
-  let catalogue = [];
-  let cursor = 0;
-  let loadingNext = false;
-  let endObserver = null;
-  let pageObserver = null;
-  let currentBookId = bookId;
-
-  const chapterLabel = (chapter) => chapter.title ?? `الفصل ${chapter.number ?? ''}`;
-
-  /**
-   * الفهرس من الخادم: دمج واحد مُختبر بدل دمج في كل عميل.
-   *
-   * `readable === false` تعني رقمًا لا يُفتح بأي نسخة، فيُسقط من تدفّق القراءة:
-   * القارئ المتصل لا يجوز أن يتوقف عند فصل لا يستطيع فتحه.
-   */
-  const refreshCatalogue = async () => {
-    const payload = await api(`/v1/series/${encodeURIComponent(seriesId)}/chapters`);
-    catalogue = (payload.content ?? []).filter((entry) => entry.readable);
-    const byId = catalogue.findIndex((entry) => entry.bookId === currentBookId);
-    cursor = Math.max(0, byId);
-  };
-
-  /**
-   * يضمن أن الفصل على القرص وجاهز للقراءة. إذا لم يكن محليًا يطلبه مرة واحدة؛
-   * الخادم وحده يجرّب النسخ البديلة وينتظر حتى يثبت وجود bookId قابل للفتح.
-   */
-  const ensureLocal = async (entry) => {
-    if (entry.bookId) return entry;
-
-    const result = await api(
-      `/v1/series/${encodeURIComponent(seriesId)}/chapters/${entry.number}/fetch`,
-      { method: 'POST', body: {} },
-    );
-    const fetchedBookId = result?.bookId ?? null;
-    if (!fetchedBookId) throw new Error('chapter_not_fetched');
-
-    const found = { ...entry, bookId: fetchedBookId, state: 'ON_DISK', readable: true };
-    const index = catalogue.findIndex((row) => row.number === entry.number);
-    if (index >= 0) catalogue[index] = found;
-    return found;
-  };
-
-  const getSaver = (id) => {
-    if (!savers.has(id)) {
-      savers.set(
-        id,
-        createProgressSaver({
-          bookId: id,
-          baseUrl: config.api,
-          // هذا المسار يتجاوز `api()`، فالهوية تُمرَّر إليه صراحةً
-          authorization: identityHeader,
-          // الإقرار بعد قبول المالك فقط: بلا هذا تبقى كل صفوف المرآة معلّقة
-          // فيصرّفها الإقلاع القادم بلا داعٍ، ومع الوقت يصير الصندوق بلا معنى
-          onSaved: (page) => sync.enqueue('progress.confirm', { chapterKey: id, page }),
-        }),
-      );
-    }
-    return savers.get(id);
-  };
-
-  /**
-   * يُسجّل تقدم الفصل ويحتسبه مقروءًا عند استحقاقه.
-   *
-   * الشرطان معًا: نسبة كافية ووقت فعلي. التمرير السريع إلى آخر صفحة يبلغ 100%
-   * في ثانيتين، وذلك ليس قراءة. و`counted` يمنع إرسال العملية مرتين لنفس
-   * الفصل في نفس الجلسة.
-   */
-  const trackProgress = (chapter, page, total) => {
-    const ratio = total > 0 ? page / total : 0;
-    sync.enqueue('progress.set', {
-      chapterKey: chapter.bookId,
-      seriesRef: seriesId,
-      page,
-      ratio,
-    });
-    if (ratio < 0.9 || counted.has(chapter.bookId)) return;
-    const activeMs = Date.now() - (enteredAt.get(chapter.bookId) ?? Date.now());
-    if (activeMs < 5000) return;
-    counted.add(chapter.bookId);
-    sync.enqueue('chapter.complete', {
-      chapterKey: chapter.bookId,
-      seriesRef: seriesId,
-      chapterNumber: chapter.number,
-      ratio,
-      activeMs,
-    });
-    sync.enqueue('activity.add', {
-      verb: 'CHAPTER_DONE',
-      seriesRef: seriesId,
-      payload: { chapter: chapter.number },
-    });
-  };
-
-  const watchPages = () => {
-    pageObserver?.disconnect();
-    pageObserver = new IntersectionObserver(
-      (entries) => {
-        let best = null;
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          if (!best || entry.intersectionRatio > best.intersectionRatio) best = entry;
-        }
-        if (!best) return;
-        const image = best.target;
-        const id = image.dataset.bookId;
-        const page = Number(image.dataset.page);
-        if (!id || !Number.isFinite(page)) return;
-        currentBookId = id;
-        getSaver(id).update(page);
-        loaders.get(id)?.warmAfter(page);
-        const section = image.closest('.reader-chapter');
-        if (section?.dataset.chapterTitle) hudTitle.textContent = section.dataset.chapterTitle;
-        hudPage.textContent = `${page}`;
-
-        const chapter = catalogue.find((c) => c.bookId === id);
-        if (chapter) {
-          state.reading = {
-            seriesId,
-            seriesTitle: seriesTitle ?? title,
-            chapterId: id,
-            chapterLabel: chapterLabel(chapter),
-            chapterNumber: chapter.number,
-          };
-          trackProgress(chapter, page, Number(section?.dataset.pageCount ?? 0));
-        }
-      },
-      { threshold: [0.45, 0.65] },
-    );
-    for (const image of flow.querySelectorAll('.reader__image')) pageObserver.observe(image);
-  };
-
-  /**
-   * صورة فشلت: جرّب رابطًا مختلفًا مرة واحدة قبل إعلان الخطأ.
-   *
-   * الصور تُحمَّل بـ`lazy`، فصفحات فصل طويل تُطلب بعد دقائق من بناء الفصل —
-   * وقد انتهى رابطها الموقَّع. الفشل هنا ليس خطأ شبكة ولا جلسة ساقطة: تجديد
-   * واحد يكفيه. وإن لم يتغيّر الرابط فالعلّة في الصفحة نفسها لا في التوقيع.
-   */
-  const retryImage = async (image, loader, frame) => {
-    if (image.dataset.retried === '1') {
-      frame.classList.add('reader__frame--error');
-      return;
-    }
-    image.dataset.retried = '1';
-
-    const before = image.src;
-    await loader.renew();
-    const next = loader.urlFor(Number(image.dataset.page));
-    if (!next || new URL(next, location.href).href === before) {
-      frame.classList.add('reader__frame--error');
-      return;
-    }
-
-    image.addEventListener('load', () => frame.classList.remove('skeleton'), { once: true });
-    image.addEventListener(
-      'error',
-      () => frame.classList.add('reader__frame--error'),
-      { once: true },
-    );
-    image.src = next;
-  };
-
-  const appendChapter = async (rawChapter, { dividerFrom = null, restore = false } = {}) => {
-    const chapter = await ensureLocal(rawChapter);
-    if (chapterNodes.has(chapter.bookId)) return chapter;
-    const pages = await api(`/v1/books/${encodeURIComponent(chapter.bookId)}/pages`);
-    const pageNumbers = (pages.content ?? []).map((p) => p.number);
-    const loader = createPageLoader({
-      bookId: chapter.bookId,
-      pageNumbers,
-      prefetch: 2,
-      maxWidth: 1100,
-      baseUrl: config.api,
-      authorization: identityHeader,
-    });
-    loaders.set(chapter.bookId, loader);
-    enteredAt.set(chapter.bookId, Date.now());
-    // التوقيع قبل بناء الصور: `<img src>` لا يحمل ترويسة، وكوكي الجلسة لا يعبر
-    // الأصول — فمسار الصور المحمي بجلسة يرجع 401 لكل صفحة على الـAPK
-    await loader.prepare();
-
-    if (dividerFrom) {
-      const divider = el('div', 'divider');
-      divider.append(el('div', 'divider__done', `انتهى الفصل ${dividerFrom.number ?? ''}`));
-      divider.append(el('div', 'divider__next', chapterLabel(chapter)));
-      flow.append(divider);
-      if (dividerFrom.bookId) {
-        void api(`/v1/books/${encodeURIComponent(dividerFrom.bookId)}/progress`, {
-          method: 'PUT',
-          body: { completed: true },
-        }).catch(() => {});
-      }
-    }
-
-    const section = el('section', 'reader-chapter');
-    section.dataset.bookId = chapter.bookId;
-    section.dataset.chapterTitle = chapterLabel(chapter);
-    section.dataset.pageCount = String((pages.content ?? []).length);
-    for (const page of pages.content ?? []) {
-      const frame = el('div', 'reader__frame skeleton');
-      if (page.width && page.height) frame.style.aspectRatio = `${page.width} / ${page.height}`;
-      const image = el('img', 'reader__image');
-      image.alt = '';
-      image.decoding = 'async';
-      image.loading = 'lazy';
-      image.dataset.page = String(page.number);
-      image.dataset.bookId = chapter.bookId;
-      image.src = loader.urlFor(page.number);
-      image.addEventListener('load', () => frame.classList.remove('skeleton'), { once: true });
-      image.addEventListener('error', () => void retryImage(image, loader, frame), { once: true });
-      frame.append(image);
-      section.append(frame);
-    }
-    flow.append(section);
-    chapterNodes.set(chapter.bookId, section);
-    watchPages();
-    // التالي يُسخَّن الآن لا عند النهاية: بلا هذا يُحسّ توقّف عند كل حدّ فصل
-    void prefetchNext();
-
-    if (restore && pages.resumeAt) {
-      requestAnimationFrame(() => {
-        section.querySelector(`[data-page="${pages.resumeAt}"]`)?.scrollIntoView({ block: 'start' });
-      });
-    }
-    return chapter;
-  };
-
-  /**
-   * يسخّن الفصل التالي قبل الوصول إليه.
-   *
-   * قائمة صفحاته وأول صورتين فقط: الهدف إخفاء زمن الشبكة عند حدّ الفصل، لا
-   * تنزيل فصل كامل لم يُطلب — وذلك يخنق اتصالًا منزليًا ويستهلك بيانات الجوال.
-   *
-   * لا يجلب من المصدر: التسخين لما هو على القرص أصلًا. الفصل غير المنزّل
-   * يُجلب عند بلوغه، وجلبه مسبقًا يعني تنزيل عمل كامل بلا طلب.
-   */
-  const prefetchNext = async () => {
-    const next = catalogue[cursor + 1];
-    if (!next?.bookId || loaders.has(next.bookId)) return;
-    try {
-      const pages = await api(`/v1/books/${encodeURIComponent(next.bookId)}/pages`);
-      const pageNumbers = (pages.content ?? []).map((page) => page.number);
-      const loader = createPageLoader({
-        bookId: next.bookId,
-        pageNumbers,
-        prefetch: 2,
-        maxWidth: 1100,
-        baseUrl: config.api,
-        authorization: identityHeader,
-      });
-      loaders.set(next.bookId, loader);
-      // التسخين برابط موقَّع أيضًا: صورة تُسخَّن برابط 401 تُكاش كفشل
-      await loader.prepare();
-
-      // الصفحة الأولى صراحةً: `warmAfter` يسخّن ما *بعد* الرقم المُعطى، وهي
-      // بالضبط الصورة التي تظهر عند حدّ الفصل
-      const first = pageNumbers[0];
-      if (first !== undefined) {
-        const image = new Image();
-        image.decoding = 'async';
-        image.src = loader.urlFor(first);
-        loader.warmAfter(first);
-      }
-    } catch {
-      // التسخين تحسين: فشله لا يُرى، والإضافة الفعلية تعيد المحاولة
-    }
-  };
-
-  const setEndTrigger = () => {
-    endObserver?.disconnect();
-    flow.querySelector('.reader__sentinel')?.remove();
-    const sentinel = el('div', 'reader__sentinel');
-    flow.append(sentinel);
-    endObserver = new IntersectionObserver(
-      async (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting) || loadingNext) return;
-        loadingNext = true;
-        const previous = catalogue[cursor];
-        const next = catalogue[cursor + 1];
-        if (!next) {
-          sentinel.className = 'reader__end';
-          sentinel.textContent = 'وصلت إلى آخر فصل متاح';
-          endObserver.disconnect();
-          loadingNext = false;
-          return;
-        }
-        sentinel.className = 'reader__sentinel reader__sentinel--loading';
-        sentinel.textContent = `جارٍ تجهيز ${chapterLabel(next)}…`;
-        try {
-          const appended = await appendChapter(next, { dividerFrom: previous });
-          cursor += 1;
-          currentBookId = appended.bookId;
-          setEndTrigger();
-        } catch {
-          sentinel.className = 'reader__retry';
-          sentinel.replaceChildren(el('span', null, 'تعذّر تجهيز الفصل التالي'));
-          const retry = el('button', 'btn btn--small', 'أعد المحاولة');
-          retry.type = 'button';
-          retry.addEventListener('click', () => {
-            loadingNext = false;
-            setEndTrigger();
-          });
-          sentinel.append(retry);
-        } finally {
-          loadingNext = false;
-        }
-      },
-      { rootMargin: '1800px 0px 1800px 0px', threshold: 0 },
-    );
-    endObserver.observe(sentinel);
-  };
-
-  try {
-    await refreshCatalogue();
-    let start = catalogue[cursor];
-    if (!start || start.bookId !== bookId) {
-      const series = await api(`/v1/series/${encodeURIComponent(seriesId)}/chapters`);
-      const direct = (series.content ?? []).find((c) => c.bookId === bookId);
-      start = direct ?? start;
-      if (direct && !catalogue.some((c) => c.bookId === direct.bookId)) {
-        catalogue.push(direct);
-        catalogue.sort((a, b) => a.number - b.number);
-        cursor = catalogue.findIndex((c) => c.bookId === direct.bookId);
-      }
-    }
-    if (!start) throw new Error('missing_start_chapter');
-    const appended = await appendChapter(start, { restore: true });
-    currentBookId = appended.bookId;
-    hudTitle.textContent = chapterLabel(appended);
-    setEndTrigger();
-  } catch {
-    flow.replaceChildren(el('div', 'reader__end', 'تعذّر تحميل الفصل.'));
-  }
-
-  const detector = createTapDetector({
-    onTap: ({ y }) => {
-      const zone = zoneOf(y, window.innerHeight);
-      if (zone === 'chrome') hud.classList.toggle('reader__hud--hidden');
-      else {
-        window.scrollBy({
-          top: zone === 'next' ? window.innerHeight * 0.82 : -window.innerHeight * 0.82,
-          behavior: 'smooth',
-        });
-      }
-    },
-  });
-  cleanupFns.push(detector.attach(shell));
-
-  const onHidden = () => {
-    if (document.visibilityState === 'hidden') for (const saver of savers.values()) saver.flush(true);
-  };
-  document.addEventListener('visibilitychange', onHidden);
-  cleanupFns.push(() => document.removeEventListener('visibilitychange', onHidden));
-
-  state.teardown = () => {
-    for (const saver of savers.values()) saver.flush(true);
-    pageObserver?.disconnect();
-    endObserver?.disconnect();
-    for (const fn of cleanupFns) fn();
-    state.reading = null;
-  };
-}
 
 // ───────────────────────────── التوجيه ─────────────────────────────
 
@@ -1632,7 +744,6 @@ function screenV35(page) {
         },
         playerPresence: async () => ({ endpoint: endpoints().sync, ...(await sync.playerPresence()) }),
         pageImage: async (sourceId, page) => (await engine.pageImage(sourceId, page)).src,
-        report: (input) => submitReport({ api, ...input, context: { screen: 'SERIES' } }),
         openReader: (target) => screenSmartReader(target),
         settings: {
           health: () => sync.health(),
@@ -1658,24 +769,6 @@ function screenV35(page) {
           labels: NOTIFICATION_LABELS,
           endpoints: () => endpoints(),
           setEndpoints: (next) => setEndpoints(next),
-          reportKinds: REPORT_KINDS.map((k) => [k, REPORT_KIND_LABELS[k] ?? k]),
-          reportProblem: (kind, description) => {
-            const health = sync.health();
-            return submitReport({
-              api,
-              kind,
-              description,
-              context: {
-                appVersion: appVersion(),
-                screen: 'settings',
-                health,
-                lastError: health.lastError,
-                online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
-                viewport: `${window.innerWidth}x${window.innerHeight}`,
-                endpoint: endpoints().api,
-              },
-            });
-          },
         },
         switchAccount: () => void switchToAccountGate(),
         openServerAccountsGate: () => {
@@ -1711,13 +804,11 @@ function screenSmartReader(target) {
     {
       sync,
       engine: target.engine ?? readerEngine,
-      api,
       mount,
       exit: () => void go({ name: 'v35' }),
       friends: () => frameCapability().friends(),
       together: v35?.together ?? null,
       sendFrame: (payload) => sync.enqueue('frame.send', payload),
-      report: (input) => submitReport({ api, ...input, context: { screen: 'READER' } }),
       setReading: (info) => {
         state.reading = info ? { ...info, seriesId: target.seriesRef, chapterId: null } : null;
         beatSoon();
@@ -2275,26 +1366,23 @@ async function go(route) {
       screenV35(null);
       v35.openProfile(sync.user?.userId);
       return;
-    case 'series':
-      return screenSeries(route.id);
-    case 'reader':
-      return screenReader(route);
     case 'recommendations':
       screenV35(null);
       v35.openMajlis('recs');
       return;
     case 'favorites':
-      return screenPlaceholder('المفضلة', 'لا مفضلة بعد.');
     case 'readLater':
-      return screenPlaceholder('أقرأ لاحقًا', 'القائمة فارغة.');
+      return screenV35('library');
     case 'downloads':
-      return screenPlaceholder('التنزيلات', 'لا تنزيلات بعد.');
+      screenV35(null);
+      v35.openDownloads();
+      return;
     case 'settings':
       // بلا حساب (أول إقلاع أو عنوان خادم خاطئ) لا واجهة بعد: الشاشة البسيطة
       if (!sync.user) return screenSettings();
       return screenV35('settings');
     default:
-      return screenHome();
+      return screenV35('home');
   }
 }
 
@@ -2456,132 +1544,8 @@ async function screenSettings() {
   });
   body.append(force);
 
-  // ── أبلغ عن مشكلة ──
-  //
-  // بيته هنا بقصد: هذه الشاشة تعرض أصلًا نفس حقائق التشخيص التي يحملها
-  // البلاغ، فمن يرى «المزامنة عالقة» يبلّغ من مكانه بلا شرحٍ يكتبه.
-  //
-  // وما يُرفق **قائمة سماح** في `clientSnapshot`: لا توكن، ولا اعتماد جهاز،
-  // ولا رابطًا بمعاملاته — رابط الصفحة موقَّع ويفتحها بلا جلسة.
-  const problem = el('section', 'settings__block');
-  problem.append(el('h2', 'settings__title', 'أبلغ عن مشكلة'));
-  problem.append(
-    el('p', 'settings__hint', 'يُرفق حالة التطبيق وحدها: لا توكنات ولا روابط موقَّعة.'),
-  );
-
-  const problemForm = el('form', 'form');
-  const kindRow = el('label', 'form__row');
-  kindRow.append(el('span', 'form__label', 'نوع المشكلة'));
-  const kindSelect = el('select', 'form__input');
-  for (const kind of REPORT_KINDS) {
-    const option = el('option', null, REPORT_KIND_LABELS[kind] ?? kind);
-    option.value = kind;
-    kindSelect.append(option);
-  }
-  kindRow.append(kindSelect);
-
-  const noteRow = el('label', 'form__row');
-  noteRow.append(el('span', 'form__label', 'وش صار؟ (اختياري)'));
-  const noteInput = el('textarea', 'form__input');
-  noteInput.rows = 3;
-  noteInput.maxLength = 2000;
-  noteRow.append(noteInput);
-
-  const send = el('button', 'btn btn--ghost', 'إرسال البلاغ');
-  send.type = 'submit';
-  problemForm.append(kindRow, noteRow, send);
-
-  problemForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    send.disabled = true;
-    send.textContent = 'جارٍ الإرسال…';
-    try {
-      await submitReport({
-        api,
-        kind: kindSelect.value,
-        description: noteInput.value.trim(),
-        context: {
-          appVersion: version,
-          screen: 'settings',
-          health: state,
-          lastError: health.lastError,
-          online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
-          viewport: `${window.innerWidth}x${window.innerHeight}`,
-          endpoint: current.api,
-        },
-      });
-      send.textContent = 'وصل البلاغ ✅';
-      noteInput.value = '';
-    } catch (error) {
-      // الفشل يُقال: بلاغٌ يبدو مُرسلًا ولم يصل أسوأ من زرٍّ لا يعمل
-      send.disabled = false;
-      send.textContent = 'إرسال البلاغ';
-      showToast(
-        error?.status === 0 || error?.code === 'unknown_kind'
-          ? 'تعذّر الإرسال. حاول بعد قليل.'
-          : `تعذّر الإرسال (${error?.code ?? error?.status ?? 'خطأ'})`,
-      );
-    }
-  });
-  problem.append(problemForm);
-  body.append(problem);
-
   wrap.append(body, bottomNav('home'));
   mount(wrap);
-}
-
-// ─────────────────── تصريف صندوق تقدم القراءة ───────────────────
-
-/** أكثر ما يُصرَّف في إقلاع واحد. الباقي يُصرَّف في الإقلاع القادم. */
-const DRAIN_LIMIT = 25;
-
-/**
- * يدفع التقدم الذي لم يستلمه مالكه بعد.
- *
- * مالك التقدم هو Uchiyomi، ومرآته في D1 صندوق صادر. كتابة القارئ تصل المرآة
- * أولًا لأنها عملية طابور، ثم تُكتب عند المالك؛ فإذا فشلت الثانية — شبكة، أو
- * الـAPI ساقط، أو جلسة محتوى منتهية — بقي التقدم في المرآة بلا إقرار. بلا هذا
- * التصريف يفتح القارئ الفصل من الصفحة الأولى بينما الصفحة 30 محفوظة عندنا،
- * والإحصائيات تقول إن الفصل قُرئ.
- *
- * الدفع لا يُرجع المالك للخلف أبدًا: نقرأ قيمته أولًا ولا نكتب إلا ما هو أعلى
- * منها — نفس قاعدة `reconcileProgress` في طبقة المجال.
- */
-async function drainProgressOutbox() {
-  const pending = await sync.pendingProgress().catch(() => null);
-  const rows = (pending?.content ?? []).slice(0, DRAIN_LIMIT);
-
-  for (const row of rows) {
-    if (!row?.chapterKey) continue;
-    const key = encodeURIComponent(row.chapterKey);
-    const mirrorPage = Number(row.page ?? 0);
-
-    const owner = await api(`/v1/books/${key}/progress`).catch((error) => error);
-    if (owner instanceof Error) {
-      // 404 يعني أن المالك لا يعرف هذا الفصل أصلًا — حُذف أو تغيّر معرّفه. إبقاؤه
-      // معلّقًا إلى الأبد يعني طلبًا ضائعًا في كل إقلاع بلا أمل، فنُخرجه من
-      // الصندوق بقيمته كما هي. غير ذلك عطل مؤقت: يبقى معلّقًا ويُعاد لاحقًا.
-      if (owner.status === 404) sync.enqueue('progress.confirm', { chapterKey: row.chapterKey, page: mirrorPage });
-      continue;
-    }
-    const ownerPage = Number(owner.page ?? 0);
-
-    if (mirrorPage > ownerPage) {
-      const written = await api(`/v1/books/${key}/progress`, {
-        method: 'PUT',
-        body: { page: mirrorPage },
-      })
-        .then(() => true)
-        .catch(() => false);
-      if (!written) continue;
-    }
-
-    // الإقرار بأعلى القيمتين: إن كان المالك أبعد فهو المرجع، والمرآة تتبعه
-    sync.enqueue('progress.confirm', {
-      chapterKey: row.chapterKey,
-      page: Math.max(mirrorPage, ownerPage),
-    });
-  }
 }
 
 // ───────────────────────────── التحديث ─────────────────────────────
@@ -2967,7 +1931,6 @@ function handleSyncChange(tables) {
   // PIN أُضيف من جهاز آخر وانتهت الجلسة: قفل فوق الشاشة الحالية لا طرد منها
   if (tables.includes('session') && sync.locked && state.screen !== 'GATE') showLock();
   if (tables.includes('accounts')) followAccountState();
-  if (tables.includes('profiles') || tables.includes('presence')) refreshPresenceInPlace();
   if (tables.includes('notifications')) toastNewNotifications();
   if (tables.some((table) => table === 'session' || table === 'settings' || table === 'accounts')) syncPhoneNotify();
   if (tables.includes('session')) setTimeout(askNewPinAfterReset, 900);
@@ -3254,7 +2217,6 @@ async function boot() {
       void go({ name: 'home' });
       void sync.pull();
       void refreshPresence();
-      void drainProgressOutbox();
       void snapshotManager.refreshServers();
     });
     void startUpdates();
@@ -3273,7 +2235,6 @@ async function boot() {
     }
     void refreshPresence();
     void startUpdates();
-    void drainProgressOutbox();
     void snapshotManager.refreshServers();
     return;
   }

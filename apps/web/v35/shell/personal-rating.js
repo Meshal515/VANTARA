@@ -90,7 +90,6 @@ export function createPersonalRating(ctx) {
           toast(member ? 'في «المكتمل»' : 'أزيل من «المكتمل»');
           target?.onChange?.();
         },
-        report: () => { ctx.closeSheet(); openReport(w); },
         // الأنمي والسينما (target): الحذف بمرجعها نفسه (`anime:<id>` / `cinema:<id>`)، والمانجا بمفاتيح العمل
         delete: () => {
           ctx.closeSheet();
@@ -103,7 +102,7 @@ export function createPersonalRating(ctx) {
           goBack();
         },
       };
-      for (const x of workOptionEntries({ rating: ratingOf(ref), completed: inCollection('completed', ref), canReport: Boolean(deps.report), canDelete: iAmOwner() })) {
+      for (const x of workOptionEntries({ rating: ratingOf(ref), completed: inCollection('completed', ref), canDelete: iAmOwner() })) {
         body.append(sheetItem(x.icon, x.label, run[x.id], { pressed: x.pressed, danger: x.danger }));
       }
     });
@@ -175,32 +174,6 @@ export function createPersonalRating(ctx) {
     s.innerHTML = glyph('users', { size: Math.round(size * 0.42) });
     s.style.cssText = `width:${size}px;height:${size}px;border-radius:99px;flex:none`;
     return s;
-  }
-
-  const REPORT_CHOICES = [
-    ['DUPLICATE_WORK', 'العمل مكرر'],
-    ['WRONG_CHAPTER_NUMBER', 'أرقام الفصول خطأ'],
-    ['LOW_QUALITY', 'جودة الصور ضعيفة'],
-    ['OTHER', 'شيء ثاني'],
-  ];
-
-  function openReport(w) {
-    ctx.openSheet((body) => {
-      body.append(el('h3', null, 'وش المشكلة؟'));
-      for (const [kind, label] of REPORT_CHOICES) {
-        body.append(
-          sheetItem('flag', label, async () => {
-            ctx.closeSheet();
-            try {
-              await deps.report({ kind, seriesRef: String(w.id), sourceId: w._work?.editions?.[0]?.sourceId ?? null });
-              toast('وصل البلاغ، شكرًا');
-            } catch {
-              toast('ما قدرنا نرسل البلاغ الآن');
-            }
-          }),
-        );
-      }
-    });
   }
 
   return { everyoneFace, openChapterRange, openShare, openWorkOptions, ratingOf, renderRating };

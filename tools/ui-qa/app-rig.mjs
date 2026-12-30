@@ -154,7 +154,9 @@ export async function launchApp({ viewport = { width: 390, height: 844 }, instal
         res.setHeader('Content-Type', 'image/svg+xml'); res.setHeader('Cache-Control', 'max-age=3600'); res.setHeader('Access-Control-Allow-Origin', '*');
         return res.end(art(w, h, [...p].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7), m[2].replaceAll('-', ' ')));
       }
-      const file = p === '/' ? '/index.html' : p;
+      // خادم Capacitor المحلي (WebViewLocalServer، html5mode) يعيد index.html بـ200 لأي مسار بلا امتداد، وبأي طريقة: نداء نسبي
+      // لخادم غير موجود يبدو ناجحًا داخل الـAPK، فيُقاس هنا كما هو هناك
+      const file = p.split('/').at(-1).includes('.') ? p : '/index.html';
       const body = await readFile(path.join(WEB, file));
       res.setHeader('Content-Type', TYPES[path.extname(file)] ?? 'application/octet-stream');
       res.end(body);
