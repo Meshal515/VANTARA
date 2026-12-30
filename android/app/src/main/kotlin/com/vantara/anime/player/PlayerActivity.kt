@@ -3122,7 +3122,7 @@ class PlayerActivity : Activity() {
         // الخروج للخلفية يوقف فيديوك وحدك، لا الغرفة كلها، والغرفة لا تعيد تشغيله في الخلفية (TG15)
         together?.onBackground()
         if (::player.isInitialized) setPlayingQuietly(false)
-        if (::seekPreview.isInitialized) seekPreview.hide()
+        if (::seekPreview.isInitialized) seekPreview.background()
         startup.active(false)
         main.removeCallbacks(stallWatchdog)
         report(final = false, leaving = true)
