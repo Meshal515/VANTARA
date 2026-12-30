@@ -69,7 +69,8 @@ test('إقلاع الإثبات يقبل شاشة الدخول كما يقبل �
   const ready = (selectors, bridge = true) => new Function('window', 'document', `return ${BOOT_READY_JS}`)(
     bridge ? { VantaraDesktopUpdates: {} } : {},
     { querySelector: (s) => (s.split(',').map((x) => x.trim()).some((x) => selectors.includes(x)) ? {} : null) });
-  assert.equal(ready(['#root .gate']), true, 'login gate on a fresh install');
+  assert.equal(ready(['.vwel .vwel__card']), true, 'welcome screen on a fresh install (no built-in server)');
+  assert.equal(ready(['#root .gate']), true, 'account gate of a saved server');
   assert.equal(ready(['#root .v35']), true, 'signed-in shell');
   assert.equal(ready([]), false, 'nothing rendered yet');
   assert.equal(ready(['#root .gate'], false), false, 'update bridge missing');

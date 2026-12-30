@@ -40,7 +40,8 @@ $boot=Get-Content $bootReport -Raw | ConvertFrom-Json
 $definitions=Get-Content (Join-Path $target 'resources\app\web\pwa\sources\defs.json') -Raw | ConvertFrom-Json
 if($definitions.sources -isnot [array]){throw 'Invalid sources array in defs.json'}
 $bundledSources=$definitions.sources.Count
-if(-not $boot.hasBridge -or $boot.desktop -ne 'windows' -or (-not $boot.gate -and -not $boot.canonical)){throw "Canonical desktop application did not boot (gate=$($boot.gate), canonical=$($boot.canonical))"}
+# تثبيت جديد بلا خادم مدمج يفتح على الترحيب ببطاقتيه (3 ديسمبر)، لا على «من يتابع؟»
+if(-not $boot.hasBridge -or $boot.desktop -ne 'windows' -or (-not $boot.gate -and -not $boot.canonical -and -not $boot.welcome)){throw "Canonical desktop application did not boot (gate=$($boot.gate), canonical=$($boot.canonical), welcome=$($boot.welcome))"}
 if($null -eq $boot.sourceCount -or ($bundledSources -eq 0 -and $boot.sourceCount -ne 0) -or $boot.sourceCount -lt $bundledSources){throw "Desktop source registry disagrees with the package (sources $($boot.sourceCount)/$bundledSources)"}
 if($boot.assetFailures.Count -or $boot.failedLoads.Count -or $boot.rendererExits.Count){throw 'Application load failure'}
 # تشغيل تورنت حقيقي داخل التطبيق المثبت: libtorrent المرفق + mpv المدمج، لكل fixture (1080p/2K/4K)
