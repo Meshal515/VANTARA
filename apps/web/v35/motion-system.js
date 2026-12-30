@@ -107,10 +107,16 @@ export function reveal(nodes, { stagger = SHIFT.stagger, delay = 0 } = {}) {
   for (const n of list) revealed.add(n);
   if (!list.length || reduced()) return;
   const lite = tier() === 'lite';
-  (lite ? list.slice(0, LITE.reveal) : list).forEach((n, i) => run(n, [
-    { opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` },
-    { opacity: 1, transform: 'none' },
-  ], { duration: DUR.enter, easing: EASE.enter, delay: delay + (lite ? 0 : Math.min(i, SHIFT.staggerMax) * stagger), fill: 'backwards' }));
+  // من الآن لا من أول إطار: تطبيق يفتح ويقلع معًا يتأخر إطاره، فكانت الحركة تنتظره عند شفافية صفر والمحتوى الجاهز مخفي
+  // حتى ثانية. بزمن بدء صريح يأتي الإطار المتأخر وقد مضت الحركة، فيظهر المحتوى كاملًا؛ والإطارات السريعة تراها كما هي
+  const now = globalThis.document?.timeline?.currentTime;
+  (lite ? list.slice(0, LITE.reveal) : list).forEach((n, i) => {
+    const a = run(n, [
+      { opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` },
+      { opacity: 1, transform: 'none' },
+    ], { duration: DUR.enter, easing: EASE.enter, delay: delay + (lite ? 0 : Math.min(i, SHIFT.staggerMax) * stagger), fill: 'backwards' });
+    if (a && typeof now === 'number') a.startTime = now;
+  });
 }
 
 // ───── M10 الضغط ─────
