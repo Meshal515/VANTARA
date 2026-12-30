@@ -27,7 +27,14 @@ internal object QuickReader {
         val holders = dets.filter { it.label == "bubble" && it.score >= 0.30f }
         fun make(d: Detection, others: List<Box>): Draft {
             val holder = holders.filter { it.box.contains(d.box) >= 0.8f }.minByOrNull { it.box.area }
-            val ink = QuickInk.of(img, d.box, window(d.box, holder?.box), others, holder != null || d.label == "text_bubble")
+            var ink = QuickInk.of(img, d.box, window(d.box, holder?.box), others, holder != null || d.label == "text_bubble")
+            if (holder == null && ink.paper == null) {
+                val whole = QuickInk.reach(img, d.box, ink, others)
+                if (whole.area > d.box.area * 1.08f) {
+                    val more = QuickInk.of(img, whole, window(whole, null), others, d.label == "text_bubble")
+                    if (more.lines.size >= ink.lines.size) return Draft(d.copy(box = if (more.tone != null) more.lines.reduce { a, b -> a.union(b) } else whole), null, more)
+                }
+            }
             // فوق المتدرّج لا ورق يحدّ العربي: مكانه الأسطر نفسها، لا صندوق كاشف قد يخرج عن الفقاعة
             return Draft(if (ink.tone != null) d.copy(box = ink.lines.reduce { a, b -> a.union(b) }) else d, holder, ink)
         }
@@ -210,7 +217,9 @@ internal object QuickReader {
 
     /** [dy]: موضع الشريحة في الصفحة. المعرّف من موضع الصندوق في الصفحة كلها. */
     fun regions(img: RgbImage, pageHash: String, pageW: Int, pageH: Int, drafts: List<Draft>, reads: List<Read>, dy: Int = 0): List<QuickRegion> {
-        val verdicts = drafts.indices.map { i -> val k = drafts[i].ink; QuickEyes.judge(reads[i].lines, k.paper != null && QuickInk.onlyDots(k.ink), drafts[i].holder != null) }
+        val verdicts = drafts.indices.map { i -> val k = drafts[i].ink
+            if (k.paper == null && k.tone == null && QuickEyes.partial(k.lines, drafts[i].det.box)) QuickEyes.Verdict.EYES
+            else QuickEyes.judge(reads[i].lines, k.paper != null && QuickInk.onlyDots(k.ink), drafts[i].holder != null) }
         val layouts = drafts.indices.map { i -> if (verdicts[i] == QuickEyes.Verdict.EYES) drafts[i].ink.let { QuickEyes.layout(it.ink, it.x0, it.y0, it.glyphHeight) } else null }
         val styles = styles(img, drafts, reads, verdicts, layouts)
         return drafts.indices.map { i ->
@@ -240,7 +249,7 @@ internal object QuickReader {
     /** الأسلوب زينة: خلل في قياسه لا يُسقط قراءة الصفحة. ما لا يُقرأ لا يُقاس. */
     private fun styles(img: RgbImage, drafts: List<Draft>, reads: List<Read>, verdicts: List<QuickEyes.Verdict>, layouts: List<QuickEyes.Layout?>): Map<String, BubbleStyle> = runCatching {
         PageLettering.styles(img, drafts.indices.filter { verdicts[it] == QuickEyes.Verdict.ENGLISH || layouts[it] != null }.map { i ->
-            val d = drafts[i]; val k = d.ink; val lines = layouts[i]?.lines ?: k.lines
+            val d = drafts[i]; val k = d.ink; val lines = layouts[i]?.rows(k.lines) ?: k.lines
             // نص لم يُقرأ: طوله من مساحته. مقطع كوري أو صيني بمربعه يقابل نحو حرفين عربيين
             val text = layouts[i]?.let { l -> "ㅁ".repeat((l.lines.sumOf { b -> (if (l.vertical) b.h else b.w).toDouble() } / maxOf(1, l.glyph) * 1.8).toInt().coerceIn(2, 400)) } ?: reads[i].text
             PageLettering.Item(i.toString(), kind(d), text, d.det.box, lines, LetterStyleProbe.of(img, k.ink, k.x0, k.y0, lines, k.paper))
@@ -313,6 +322,63 @@ internal object QuickReader {
         if (drafts.isEmpty()) return null
         val reads = perf.time("quickOcr") { Ort.reading { read(img, drafts, ocr) } }
         return QuickSeam.join(above, below, regions(img, above.pageHash, w, img.height, drafts, reads), up.height, apart)
+    }
+
+    /**
+     * مناطق تُعرض على Luna بطلب القارئ: [ids] من الصفحة بأي حالة، و[at] ما تحت الإصبع. لا كشف ولا نموذج هنا. الضغطة على
+     * نص لم يُكشف تُنشئ منطقته من البكسلات بمعرّف من موضع النص، فالضغط عليه ثانية هو هو. يرجع الصفحة بمناطقها والمطلوب منها.
+     */
+    fun eyes(px: PagePixels, page: QuickPage, ids: Set<String>, at: Pair<Int, Int>?): Pair<QuickPage, List<QuickRegion>> {
+        val wanted = page.regions.filter { it.id in ids }.toMutableList()
+        var found: QuickRegion? = null
+        if (at != null) {
+            val (x, y) = at
+            fun has(b: Box?) = b != null && x >= b.x1 && x < b.x2 && y >= b.y1 && y < b.y2
+            // أضيق ما يحوي الإصبع: النص، ثم فقاعته
+            val known = page.regions.filter { has(it.box) }.minByOrNull { it.box.area } ?: page.regions.filter { it.paper != null && has(it.holder) }.minByOrNull { it.holder!!.area }
+            if (known != null) { if (known !in wanted) wanted.add(known) } else found = touch(px, page, x, y)
+        }
+        val seen = wanted.associate { r -> r.id to (if (r.needsEyes) r else r.eyed(px)) }
+        val regions = page.regions.map { seen[it.id] ?: it } + listOfNotNull(found?.takeIf { f -> page.regions.none { it.id == f.id } })
+        return QuickPage(page.pageHash, page.width, page.height, regions.sortedWith(compareBy({ it.box.y1 / 60 }, { -it.box.x1 })), page.detections, regions.sumOf { it.unclaimed }) to (seen.values + listOfNotNull(found))
+    }
+
+    /** منطقة محفوظة ومعها مقصوصتها من بكسلات الصفحة. */
+    private fun QuickRegion.eyed(px: PagePixels): QuickRegion {
+        val pad = 32 + glyphHeight
+        val w = Box(maxOf(0, box.x1 - pad), maxOf(0, box.y1 - pad), minOf(px.width, box.x2 + pad), minOf(px.height, box.y2 + pad))
+        val img = px.window(w); val mask = ink.into(ByteMask(w.w, w.h), w.x1, w.y1)
+        val lay = QuickEyes.layout(mask, 0, 0, glyphHeight)
+        val local = QuickInk.Result(0, 0, mask, null, paper, lines.map { QuickRegions.local(it, w) }, glyphHeight, 0, inkLight)
+        return QuickRegion(id, detected, label, box, holder, score, kind, "", confidence, 0, retriedLines, "pending", (paper != null || cover != null) && unclaimed == 0, area, ellipse, paper, inkColor, inkLight, glyphHeight,
+            lineReads.map { OcrLine(it.box, "", 0f) }, unclaimed, note, ink, bubble, style, shared, QuickEyes.crop(img, local, QuickRegions.local(box, w), lay), cover, coverBox)
+    }
+
+    /** نص تحت الإصبع لم يُكشف: الحبر حوله بأسطره. null = لا حبر منتظم هناك. */
+    private fun touch(px: PagePixels, page: QuickPage, x: Int, y: Int): QuickRegion? {
+        val w = px.width; val y0 = maxOf(0, y - w * 2 / 5); val y1 = minOf(px.height, y + w * 2 / 5)
+        val img = px.window(Box(0, y0, w, y1)); val fy = y - y0
+        val others = page.regions.map { QuickRegions.local(it.box, Box(0, y0, w, y1)) }.filter { it.y2 > 0 && it.y1 < img.height }
+        for (part in intArrayOf(22, 12, 7)) {
+            val rx = w / part; val ry = rx * 2 / 3
+            var t = Box(maxOf(0, x - rx), maxOf(0, fy - ry), minOf(w, x + rx), minOf(img.height, fy + ry)); var ink: QuickInk.Result? = null
+            for (pass in 0 until 4) {
+                val r = QuickInk.of(img, t, window(t, null), others, true)
+                if (r.lines.isEmpty() || !r.ink.any()) { ink = null; break }
+                val all = r.lines.reduce { a, b -> a.union(b) }
+                val next = if (r.paper != null) all else QuickInk.reach(img, all, r, others)
+                ink = r
+                if (t.contains(next) >= 0.999f && next.contains(t) >= 0.7f) break
+                t = next
+            }
+            val r = ink ?: continue; val gh = r.glyphHeight
+            // الإصبع على النص نفسه، وأكثر من قطعة حبر واحدة: خط في الرسم ليس كلامًا
+            if (gh !in 6..w / 4 || r.lines.none { l -> x >= l.x1 - gh && x < l.x2 + gh && fy >= l.y1 - gh && fy < l.y2 + gh } || QuickInk.components(r.ink, true).second.count { it.h >= gh / 3 } < 2) continue
+            val box = r.lines.reduce { a, b -> a.union(b) }
+            val draft = Draft(Detection(box, Regions.MIN_SCORE, if (r.paper != null) "text_bubble" else "text_free"), null, r)
+            return regions(img, page.pageHash, w, px.height, listOf(draft), listOf(Read(emptyList(), 0f, 0, 0)), y0).single().takeIf { it.needsEyes }
+        }
+        return null
     }
 
     /** النص الواقع في تداخل شريحتين يُرى مرتين: تبقى الرؤية الكاملة، وتسقط المقطوعة عند حد شريحتها. */

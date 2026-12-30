@@ -180,6 +180,16 @@ class QuickReaderTest {
         assertTrue(j.getJSONObject("cover").getString("image").startsWith("data:image/jpeg;base64,"))
     }
 
+    /** p01: حد الرسم والبياض يمر في وسط الحروف. لون ما فوقه كان ينزل تحته لطخة رمادية. */
+    @Test fun `a hard edge behind the letters stays an edge`() {
+        // حروف كبيرة متلاصقة: لا خلفية معلومة بينها، كما في p01
+        val s = Scene(700, 500).apply { rect(0, 0, 700, 250, 120); rect(0, 250, 700, 500, 252)
+            for (y in intArrayOf(120, 220, 320)) { for (i in 0 until 9) rect(180 + i * 38 - 4, y - 4, 180 + i * 38 + 32, y + 84, 255); for (i in 0 until 9) rect(180 + i * 38, y, 180 + i * 38 + 28, y + 80, 0) } }
+        val r = deepPage(s, bubble(Box(20, 20, 680, 480)), text(Box(165, 105, 530, 415))).regions.single()
+        assertTrue(r.note, r.flat); val v = Veil(r.cover!!, r.coverBox!!)
+        for (x in 185 until 500 step 9) { assertTrue("above the edge at $x: ${v.at(x, 240, 0)}", v.at(x, 240, 0) <= 150); assertTrue("below the edge at $x: ${v.at(x, 262, 0)}", v.at(x, 262, 0) >= 235) }
+    }
+
     @Test fun `the final page erases a see-through bubble exactly as the overlay showed it, with no model`() {
         val s = glass(); val page = deepPage(s, bubble(Box(20, 20, 380, 280)), text(Box(130, 80, 268, 216)))
         val g = QuickRegions.windows(page, setOf(page.regions[0].id)).single(); val r = QuickRegions.regions(g, emptyMap()).single(); r.status = "translated"
@@ -214,6 +224,54 @@ class QuickReaderTest {
         assertEquals(listOf("text_free"), Detector.agree(listOf(d("text_free", .25f), d("text_bubble", .20f), d("bubble", .2f)), .3f).map { it.label })
         assertTrue("one weak guess is still a guess", Detector.agree(listOf(d("text_free", .28f), d("text_bubble", .2f, Box(10, 10, 90, 60))), .3f).isEmpty())
         assertEquals("a known text is not doubled", 1, Detector.agree(listOf(d("text_free", .9f), d("text_free", .2f), d("text_bubble", .2f)), .3f).size)
+    }
+
+    /** رسم هادئ: تدرّج بطيء، ونص أبيض بحدّ أسود بلا فقاعة. */
+    private fun sky(noise: Int = 0): Scene = Scene(600, 400).apply { val rnd = java.util.Random(2)
+        for (y in 0 until 400) for (x in 0 until 600) for (k in 0..2) data[(y * 600 + x) * 3 + k] = (70 + y / 5 + x / 12).toByte()
+        if (noise > 0) for (y in 0 until 400 step 6) for (x in 0 until 600 step 6) rect(x, y, x + 6, y + 6, 60 + rnd.nextInt(noise)) }
+    private fun Scene.outlined(x: Int, y: Int, n: Int) { for (i in 0 until n) rect(x + i * 30 - 5, y - 5, x + i * 30 + 19, y + 45, 10); for (i in 0 until n) rect(x + i * 30, y, x + i * 30 + 14, y + 40, 255) }
+
+    @Test fun `speech without a bubble over calm art is covered at once, outline and all`() {
+        val s = sky().apply { outlined(150, 150, 12); outlined(170, 215, 10) }
+        val r = deepPage(s, text(Box(140, 140, 504, 265), "text_free")).regions.single()
+        assertTrue(r.note, r.flat); val v = Veil(r.cover!!, r.coverBox!!)
+        for (l in r.lines) for (y in l.y1 until l.y2 step 5) for (x in l.x1 until l.x2 step 5) assertTrue("outline left at $x,$y: ${v.at(x, y, 0)}", v.at(x, y, 0) in 85..220)
+    }
+
+    @Test fun `speech over busy art waits for the final page and is never dropped`() {
+        val s = sky(noise = 140).apply { outlined(150, 150, 12) }
+        val r = deepPage(s, text(Box(140, 140, 504, 200), "text_free")).regions.single()
+        assertFalse(r.note, r.flat); assertEquals("pending", r.status)
+    }
+
+    /** «SO / WHAT / NOW?»: الكاشف رأى «WHAT» وحدها، وقُرئت بثقة 1.0. */
+    @Test fun `a caption seen by one of its lines is taken whole`() {
+        val s = sky().apply { outlined(200, 90, 4); outlined(170, 150, 7); outlined(180, 210, 6) }
+        val d = QuickReader.drafts(s.img, listOf(text(Box(164, 144, 370, 196), "text_free"))).single()
+        assertEquals(3, d.ink.lines.size); assertTrue("${d.det.box}", d.det.box.y1 <= 90 && d.det.box.y2 >= 250)
+        val alone = sky().apply { outlined(170, 150, 7); outlined(180, 330, 6) }
+        assertEquals("a far caption is another text", 1, QuickReader.drafts(alone.img, listOf(text(Box(164, 144, 370, 196), "text_free"))).single().ink.lines.size)
+    }
+
+    /** ضغطة على نص لم يره الكاشف: منطقة واحدة مهما كان موضع الإصبع منه، وبلا نموذج. */
+    @Test fun `a press on unseen text makes one region with one id`() {
+        val b = Box(20, 20, 580, 380); val s = Scene(600, 400).apply { oval(b); line(200, 150, 14); line(220, 182, 11) }
+        val empty = QuickPage("h", 600, 400, emptyList(), emptyList(), 0)
+        val (page, asked) = QuickReader.eyes(pixels(s), empty, emptySet(), 230 to 160); val r = asked.single()
+        assertEquals(2, r.lines.size); assertEquals(Box(200, 150, 377, 202), r.box); assertTrue(r.flat); assertNotNull(r.crop); assertNotNull(r.style); assertEquals(listOf(r.id), page.regions.map { it.id })
+        assertEquals(r.id, QuickReader.eyes(pixels(s), empty, emptySet(), 340 to 192).second.single().id)
+        assertEquals("pressing it again adds nothing", 1, QuickReader.eyes(pixels(s), page, emptySet(), 230 to 160).first.regions.size)
+        assertTrue("nothing written there", QuickReader.eyes(pixels(s), empty, emptySet(), 300 to 320).second.isEmpty())
+    }
+
+    @Test fun `any known region can be shown to luna and drawn, whatever the phone thought of it`() {
+        val b = Box(20, 20, 380, 280); val s = Scene(400, 300).apply { oval(b); line(140, 122, 9) }
+        val page = deepPage(s, bubble(b), text(Box(136, 118, 262, 146))); val r = page.regions.single()
+        val was = QuickPage("h", 400, 300, listOf(QuickRegion(r.id, r.detected, r.label, r.box, r.holder, r.score, r.kind, "50%", .99f, 0, 0, "skipped:no_text", false, r.area, r.ellipse, r.paper, r.inkColor, r.inkLight, r.glyphHeight, r.lineReads, 0, r.note, r.ink, r.bubble, r.style)), emptyList(), 0)
+        for (asked in listOf(QuickReader.eyes(pixels(s), was, setOf(r.id), null), QuickReader.eyes(pixels(s), was, emptySet(), 200 to 60))) {
+            val e = asked.second.single(); assertEquals(r.id, e.id); assertTrue(e.needsEyes && e.flat); assertEquals("pending", e.status); assertEquals("", e.source); assertEquals(1, QuickEyes.sheet(asked.second)!!.numbers[r.id])
+        }
     }
 
     @Test fun `far texts on one paper stay two regions, each with its own ink`() {
