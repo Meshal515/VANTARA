@@ -3,11 +3,10 @@ name: Web Debug
 # نسخة ويب تجريبية من فرع Debug للتجربة على الكمبيوتر، بأمر المالك. نشر معاينة فقط بفرع ثابت
 # web-debug في مشروع Pages نفسه (رابط ثابت web-debug.<subdomain>)، ولا يلمس production أبدًا:
 # لا يغيّر production_branch ولا إعدادات المشروع، ولا ينشر Workers ولا يمس D1.
-# فرع محرك إضافات الويب (claude/web-plugin-engine) ينشر بفرع معاينة ثابت آخر web-engine، فيجرّبه
-# المالك قبل أن يصل إلى Debug. لا فرع غيرهما ينشر، ولا production أبدًا.
+# الدفع إلى فرع Debug وحده يشغّله. فرع محرك إضافات الويب القديم (web-engine) يدوي فقط، ولا production أبدًا.
 on:
   push:
-    branches: [feat/addons-v7-native-manager-20261027, claude/web-plugin-engine]
+    branches: [feat/addons-v7-native-manager-20261027]
   workflow_dispatch:
 
 permissions:

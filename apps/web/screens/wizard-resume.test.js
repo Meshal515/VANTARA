@@ -203,17 +203,35 @@ describe('the personal server is deployed like the original one', () => {
     const { readFileSync } = await import('node:fs');
     const toml = readFileSync(new URL('../../../services/sync-worker/wrangler.toml', import.meta.url), 'utf8');
     const original = JSON.parse(toml.match(/crons\s*=\s*(\[[^\]]*\])/)[1]);
-    expect(SERVER_CRONS).toEqual(original);
+    // موعد واحد (حد الحساب المجاني خمسة) يصيب كل دقيقة تعمل فيها مواعيد الأصلي؛ وما يعمل فيها يقرره الخادم من الوقت نفسه
+    const minutes = (crons) => new Set(crons.flatMap((c) => c.split(' ')[0].split(',').map(Number)));
+    expect(SERVER_CRONS).toHaveLength(1);
+    expect(SERVER_CRONS[0]).toMatch(/^[\d,]+ \* \* \* \*$/);
+    expect(minutes(SERVER_CRONS)).toEqual(minutes(original));
     const calls = [];
     const fetchImpl = vi.fn(async (url, init = {}) => {
       if (String(url) === '/server-bundle/worker.mjs') return new Response('export default {}; export class TogetherRoom {}');
       calls.push({ url: String(url), method: init.method, body: typeof init.body === 'string' ? init.body : null });
       return new Response(JSON.stringify({ success: true, result: {} }), { status: 200 });
     });
-    await createLiveCloudflareClient({ fetchImpl }).deployWorker('token-at-least-16-chars', { accountId: 'a', workerSlug: 'vantara-sync-ab12', d1Id: 'd1', secrets: {} });
+    const deployed = await createLiveCloudflareClient({ fetchImpl }).deployWorker('token-at-least-16-chars', { accountId: 'a', workerSlug: 'vantara-sync-ab12', d1Id: 'd1', secrets: {} });
+    expect(deployed.scheduled).toBe(true);
     const schedule = calls.find((c) => c.url.endsWith('/accounts/a/workers/scripts/vantara-sync-ab12/schedules'));
     expect(schedule?.method).toBe('PUT');
-    expect(JSON.parse(schedule.body)).toEqual(original.map((cron) => ({ cron })));
+    expect(JSON.parse(schedule.body)).toEqual(SERVER_CRONS.map((cron) => ({ cron })));
+  });
+
+  it('a schedule Cloudflare refuses (account limit) is said, and does not fail the server', async () => {
+    const { createLiveCloudflareClient } = await import('./cloudflare-wizard.js');
+    const fetchImpl = vi.fn(async (url) => {
+      if (String(url) === '/server-bundle/worker.mjs') return new Response('export default {}; export class TogetherRoom {}');
+      if (String(url).endsWith('/schedules')) return new Response(JSON.stringify({ success: false, errors: [{ code: 10072, message: 'You have exceeded the limit of 5 cron triggers' }] }), { status: 400 });
+      return new Response(JSON.stringify({ success: true, result: {} }), { status: 200 });
+    });
+    const target = { accountId: 'a', workerSlug: 'vantara-sync-ab12', d1Id: 'd1' };
+    const client = createLiveCloudflareClient({ fetchImpl });
+    expect(await client.deployWorker('token-at-least-16-chars', { ...target, secrets: {} })).toMatchObject({ scheduled: false });
+    expect(await client.updateWorker('token-at-least-16-chars', target)).toEqual({ scheduled: false });
   });
 });
 

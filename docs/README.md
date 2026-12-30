@@ -15,7 +15,7 @@
 | ما قيود الويب؟ | [PWA](PWA.md) | [مراجعة وسيط جلب الويب](addons/rebuild/PWA-SERVER-FEEDBACK.md) |
 | كيف ينشئ المستخدم خادمه الشخصي؟ | [الاستضافة الذاتية والتحديثات](SELF_HOSTING_AND_UPDATES.md) | [الرؤية](PRODUCT_VISION.md) |
 | كيف يصدر التطبيق؟ | [التحديثات الموحدة](UNIFIED_UPDATES.md) | [سجل الإصدارات الفعلي](https://github.com/Meshal515/VANTARA/releases) |
-| كيف أنشر خدمة محددة؟ | [مكدس المحتوى المستضاف ذاتيًا](DEPLOY.md) | [التحديثات الموحدة](UNIFIED_UPDATES.md) |
+| أين خادم المحتوى وخدمة الترجمة بـPython؟ | [خدمات مؤرشفة](ARCHIVED_SERVICES.md) | — |
 | كيف تعمل الغرف والمزامنة؟ | [تصميم Together](VANTARA_TOGETHER.md) | [حالة التحقق](FEATURE_STATUS.md)، [النظام الاجتماعي](VANTARA_SOCIAL_SYSTEM.md) |
 | أين الخطة؟ | [رؤية المنتج](PRODUCT_VISION.md)، [سياسة المصادر](SOURCES_TRANSITION.md) | [الخارطة](VANTARA_ROADMAP.md)، [الخطة التاريخية الكبرى](VANTARA_MASTER_PLAN.md) |
 | كيف نتأكد من سلامة المستودع؟ | [فحص المستودع الأولي](REPOSITORY_REVIEW.md) | [سياسة الأمان](../SECURITY.md) |

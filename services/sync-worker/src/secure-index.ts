@@ -17,7 +17,7 @@ import {
 import legacyWorker from './index.ts';
 import { INTERNAL_DEVICE_HEADER } from './latest-threads.ts';
 import { collectTimelines } from './collectors.ts';
-import { collectorPolicy } from './collector-policy.ts';
+import { collectorPolicy, collectorStatus } from './collector-policy.ts';
 import { togetherRoute } from './together.ts';
 export { TogetherRoom } from './together.ts';
 import { bearerFrom, mintToken } from './session.ts';
@@ -763,7 +763,7 @@ export default {
       if (blocked) return new Response(blocked.body, { status: blocked.status, headers: { ...JSON_HEADERS, ...cors } });
 
       if (path === '/v1/latest/collector-policy' && request.method === 'GET') {
-        return json(await collectorPolicy(env), {}, cors);
+        return json(await collectorStatus(env, now), {}, cors);
       }
       // Exclusive test blocks the obsolete ingestion path even for older clients.
       // Keep historical GETs, account maintenance and both latest threads intact.

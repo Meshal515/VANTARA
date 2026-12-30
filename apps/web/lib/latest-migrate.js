@@ -63,9 +63,15 @@ export async function raiseMarks(store, events, now = Date.now()) {
     .map((m) => ({ ...m, baselineAt: have.get(m.work)?.baselineAt ?? now, updatedAt: now }));
   if (marks.length) await store.putMarks(marks);
   const srcMarks = [];
-  for (const work of new Set([...sources.values()].map((x) => x.work))) {
-    const old = new Map(((await store.getSourceMarks(work)) ?? []).filter((m) => m && m.sourceId).map((m) => [m.sourceId, m]));
-    for (const m of sources.values()) if (m.work === work && (!old.has(m.sourceId) || above(m, old.get(m.sourceId)) > 0)) srcMarks.push({ ...m, updatedAt: now });
+  // كل نداء للمخزن يعبر جسر أندرويد أو ويندوز: دفعات متوازية، لا عمل بعد عمل
+  const byWork = new Map();
+  for (const m of sources.values()) byWork.set(m.work, [...(byWork.get(m.work) ?? []), m]);
+  const list = [...byWork];
+  for (let i = 0; i < list.length; i += 40) {
+    await Promise.all(list.slice(i, i + 40).map(async ([work, mine]) => {
+      const old = new Map(((await store.getSourceMarks(work)) ?? []).filter((m) => m && m.sourceId).map((m) => [m.sourceId, m]));
+      for (const m of mine) if (!old.has(m.sourceId) || above(m, old.get(m.sourceId)) > 0) srcMarks.push({ ...m, updatedAt: now });
+    }));
   }
   if (srcMarks.length) await store.putSourceMarks(srcMarks);
   return { marks: marks.length, sourceMarks: srcMarks.length };
@@ -75,7 +81,7 @@ export async function raiseMarks(store, events, now = Date.now()) {
  * `send(path)` → `{status, body}` (نفس `sync.translation`). ترجع حالة الهجرة المحفوظة.
  * `maxPages` حد للصفحات في الجلسة الواحدة؛ ما بقي يكمل في التشغيل التالي من نقطة الاستئناف.
  */
-export async function migrateLatest({ store, send, pageLimit = 100, maxPages = 400, now = () => Date.now() }) {
+export async function migrateLatest({ store, send, pageLimit = 100, maxPages = 400, now = () => Date.now(), onEvents = null }) {
   const state = (await store.getMeta(MIGRATION_KEY)) ?? { version: 1, startedAt: now(), sections: {}, snapshots: false, done: false };
   if (state.done) return { ...state, skipped: true };
   let pages = 0;
@@ -88,7 +94,7 @@ export async function migrateLatest({ store, send, pageLimit = 100, maxPages = 4
       const events = filterMigratedSafe(res.body.events);
       const put = events.length ? await store.putEvents(events, { pinned: true, origin: 'migrated' }) : { rejected: 0 };
       if (put.rejected) throw Object.assign(new Error('تعذّر حفظ بعض أحداث السجل؛ لم تُقدّم نقطة الاستئناف'), { code: 'MIGRATION_REJECTED' });
-      if (events.length) await raiseMarks(store, events, now());
+      if (events.length) { try { onEvents?.(events); } catch { /* الشاشة لا توقف الهجرة */ } await raiseMarks(store, events, now()); }
       s.events += events.length; s.rejected += put.rejected ?? 0; s.pages++; pages++;
       s.cursor = res.body.next ?? null; s.done = !s.cursor;
       // نقطة الاستئناف بعد كل صفحة مكتوبة
@@ -111,21 +117,39 @@ export async function migrateLatest({ store, send, pageLimit = 100, maxPages = 4
 }
 
 /**
- * مرآة متزايدة للخادم أثناء فترة المقارنة (المرحلة 6): ما يكتشفه الخادم بعد الهجرة يصل للمخزن المحلي أيضًا، فلا يصير
- * العرض المحلي أفقر من اليوم. يجلب من رأس الخط الزمني ويتوقف عند أول صفحة كل أحداثها معروفة. مثبّت كالمهاجَر.
+ * مرآة متزايدة لما يجمعه الخادم من القواعد الرسمية (الأنمي والسينما): من رأس الخط الزمني حتى أول حدث معروف، مثبّت
+ * كالمهاجَر. غياب أطول من `maxPages` صفحة يترك فجوة محفوظة تُكمل في المرة التالية، فلا يبقى ما بينها ناقصًا للأبد.
  */
-export async function mirrorServer({ store, send, section, maxPages = 5, pageLimit = 100 }) {
-  let before = null, added = 0;
-  for (let i = 0; i < maxPages; i++) {
-    const q = new URLSearchParams({ section, limit: String(pageLimit), ...(before ? { before } : {}) });
-    const res = await send(`/v1/updates?${q}`);
-    if (res?.status !== 200 || !Array.isArray(res.body?.events)) return { added, ok: false };
-    const events = filterMigratedSafe(res.body.events);
-    const known = await Promise.all(events.map((e) => store.getEvent(e.id)));
-    const fresh = events.filter((_, k) => !known[k]);
-    if (fresh.length) { await store.putEvents(fresh, { pinned: true, origin: 'server' }); await raiseMarks(store, fresh); added += fresh.length; }
-    if (!res.body.next || fresh.length < events.length) break;
-    before = res.body.next;
-  }
-  return { added, ok: true };
+export async function mirrorServer({ store, send, section, maxPages = 5, pageLimit = 100, onEvents = null }) {
+  const GAP = `mirror.gap.${section}`;
+  let added = 0, pages = 0;
+  /** يرجع موضع الاستئناف، أو null إن وصل المعروف أو النهاية. */
+  const walk = async (before) => {
+    while (pages < maxPages) {
+      pages++;
+      const q = new URLSearchParams({ section, limit: String(pageLimit), ...(before ? { before } : {}) });
+      const res = await send(`/v1/updates?${q}`);
+      if (res?.status !== 200 || !Array.isArray(res.body?.events)) throw new Error('mirror_unavailable');
+      const events = filterMigratedSafe(res.body.events);
+      const known = await Promise.all(events.map((e) => store.getEvent(e.id)));
+      const fresh = events.filter((_, k) => !known[k]);
+      if (fresh.length) {
+        await store.putEvents(fresh, { pinned: true, origin: 'server' });
+        try { onEvents?.(fresh); } catch { /* الشاشة لا توقف المرآة */ }
+        await raiseMarks(store, fresh);
+        added += fresh.length;
+      }
+      if (!res.body.next || fresh.length < events.length) return null;
+      before = res.body.next;
+    }
+    return before;
+  };
+  try {
+    const gap = await store.getMeta(GAP);
+    const left = await walk(null);
+    // فجوة جديدة تشمل القديمة: ما دونها يُكمل حتى أول معروف
+    if (left) await store.setMeta(GAP, left);
+    else if (gap) await store.setMeta(GAP, pages < maxPages ? await walk(gap) : gap);
+    return { added, ok: true };
+  } catch { return { added, ok: false }; }
 }

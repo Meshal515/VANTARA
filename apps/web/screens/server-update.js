@@ -99,9 +99,10 @@ export function openServerUpdate({ mount = document.body, server, cfClient = cre
       write(TOKEN_KEY(server.id), box.checked ? token : null);
       input.value = '';
       status.textContent = 'تحدّث خادمك ✓';
+      if (!out.scheduled) hint.textContent = 'رفض Cloudflare موعد المهام المجدولة (الحساب المجاني له خمسة مواعيد لكل خوادمه). خادمك يعمل، لكن إتمام حذف حساب بعد مهلته قد يتأخر. احذف موعدًا من خادم لا تستعمله ثم حدّث مرة أخرى.';
       submit.textContent = 'تم';
       onUpdated?.(out);
-      setTimeout(dismiss, 900);
+      if (out.scheduled) setTimeout(dismiss, 900);
     } catch (err) {
       submit.disabled = false;
       submit.textContent = 'إعادة المحاولة';

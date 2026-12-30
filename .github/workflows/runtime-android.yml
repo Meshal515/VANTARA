@@ -1,12 +1,5 @@
 name: VANTARA Runtime isolated Android execution (authored and pinned CS3 DEX)
 on:
-  push:
-    branches: [feat/repository-compat-runtime-20261028, feat/runtime-debug-integration-20261028, codex/vantara-video-repo-debug-20261101]
-    paths:
-      - 'extensions/runtime-android/**'
-      - '.github/workflows/runtime-android.yml'
-      - 'tools/repository-compat/run_android_lab.sh'
-      - 'tools/repository-compat/prepare_execution_fixtures.py'
   pull_request:
     paths:
       - 'extensions/runtime-android/**'

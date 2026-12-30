@@ -515,10 +515,22 @@ export function mountTimeline(host, {
   return api;
 }
 
-/** أول N تحديثات (لشريط الرئيسية)، مجمّعة. */
+/**
+ * أول N تحديثات (لشريط الرئيسية)، مجمّعة. المخزن يحمل أيضًا أحداثًا لا تُعرض على هذا الجهاز (مصدر غير مثبت)، فصفحة أولى
+ * كلها منها لا تعني «لا تحديثات»: يُكمل إلى صفحات أقدم حتى يمتلئ الشريط.
+ */
 export async function latestGroups(section, n = 14, canonical = null) {
   if (section === 'manga') await loadAliases();
-  // 40 حدثًا قد تكون عملين أو ثلاثة: الشريط يأخذ صفحة كاملة ليمتلئ
-  const page = await timeline(section, { limit: 100 });
-  return page ? groupEvents(page.events, canonical?.(page.events) ?? null).slice(0, n) : null;
+  const events = [];
+  let groups = null, before = null;
+  for (let i = 0; i < 6; i++) {
+    // 40 حدثًا قد تكون عملين أو ثلاثة: الشريط يأخذ صفحة كاملة ليمتلئ
+    const page = await timeline(section, { limit: 100, ...(before ? { before } : {}) });
+    if (!page) break;
+    events.push(...page.events);
+    groups = groupEvents(events, canonical?.(events) ?? null);
+    if (groups.length >= n || !page.next || !page.local) break;
+    before = page.next;
+  }
+  return groups?.slice(0, n) ?? null;
 }

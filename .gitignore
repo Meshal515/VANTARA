@@ -31,7 +31,7 @@ node_modules/
 .ruff_cache/
 .DS_Store
 
-# فصل اختبار القارئ: يُولَّد بـservices/translation-worker
+# فصل اختبار القارئ (كانت تولّده خدمة الترجمة المؤرشفة)
 spike/library/
 *.cbz
 
