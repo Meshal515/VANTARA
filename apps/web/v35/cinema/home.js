@@ -56,7 +56,7 @@ export function createCinemaHome(ctx) {
       return node;
     }
     if (shape === 'wide') {
-      const node = rail(title, items, (m) => wideCard({ el, title: m.title, art: m.background ?? m.poster, meta: [m.year, m.rating ? `★ ${m.rating.toFixed(1)}` : null], open: () => ctx.openWork(m) }), opts);
+      const node = rail(title, items, (m) => wideCard({ el, title: m.title, art: m.background ?? m.poster, life: { ref: `cinema:${m.id}`, work: m }, meta: [m.year, m.rating ? `★ ${m.rating.toFixed(1)}` : null], open: () => ctx.openWork(m) }), { ...opts, shelf: 'wide' });
       node.classList.add('hr-rail--wide');
       return node;
     }
@@ -82,7 +82,7 @@ export function createCinemaHome(ctx) {
     const list = (id, title, items, opts) => { if (items?.length && plan.shows(id)) rows.push([id, shaped(plan.shape(id), plan.title(id, title), items, opts)]); };
     const cont = continuing().filter((w) => wants(w.type));
     if (cont.length) {
-      const resume = rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 13), continueCard, { more: () => openLibrary('continue') });
+      const resume = rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 13), continueCard, { more: () => openLibrary('continue'), shelf: 'wide' });
       rows.push(['continue', stage.lead(resume, resume.querySelector('.cn-strip'), { title: displayTitle(cont[0]), logo: logoOf(cont[0].id) })]);
     }
     const later = shelf('later').filter((x) => !x.type || wants(x.type));
@@ -130,6 +130,7 @@ export function createCinemaHome(ctx) {
     page.classList.toggle('cn-hero-alt', HERO_FULL_BLEED);
     for (let r = 0; r < 2; r++) {
       const strip = el('div', 'cn-strip');
+      strip.dataset.shelf = 'cover';
       for (let i = 0; i < 4; i++) strip.append(el('div', 'cn-skel cn-skel-poster'));
       page.append(strip);
     }

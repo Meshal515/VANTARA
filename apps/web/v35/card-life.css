@@ -1,0 +1,290 @@
+/* ═════════════ البطاقات على الكمبيوتر والآيباد (card-life.js، card-window.js، card-paths.js) ═════════════
+ * تعريف واحد لكل بطاقة في كل قسم: صفوفها، وحالاتها، وميلها، ونافذتها. الجوال (أضيق من 700px) خارج هذا الملف كله.
+ *
+ *  الصف:   شريط أعمدته أعداد صحيحة من عرض القسم نفسه. يمتلئ من 1024 إلى 3440 بلا نصف بطاقة، ويُقلَّب بسهميه أو باللمس،
+ *          ويقف عند حد بطاقة. العجلة العمودية تبقى للصفحة. وصف قليل الأعمال تتحول بطاقاته إلى عرضية تملأ السطر.
+ *  الاسم:  سطر أو سطران، والمعلومة تحتها على خط واحد لكل الصف (subgrid): اسم طويل لا يكسر جيرانه.
+ *  العوالم: الأنمي ناعم (16)، المانجا كتاب (10)، السينما شبه حادة (6)، حيث ما ظهرت البطاقة.
+ *
+ *  `:is(.v35, #cl #cl)`: المعرّف داخل :is يرفع الأولوية فوق قواعد كل قسم لصفوفه، والعنصر نفسه هو .v35. هذا الملف يُحمَّل أخيرًا وكلمته الأخيرة في
+ *  البطاقات العريضة، فلا يحتاج القسم الجديد قاعدة خاصة به.
+ */
+@media (min-width: 700px) {
+  .v35 { --card-title-size: 14px; --card-title-line: 20px; --card-sub-size: 12.5px; --card-sub-line: 18px; }
+  .v35 [data-world='anime'] { --card-r: 16px; }
+  .v35 [data-world='manga'] { --card-r: 10px; }
+  .v35 [data-world='cinema'] { --card-r: 6px; }
+
+  /* ───── الصف ───── */
+  .v35 :is(.an-rail, .cn-rail, .uv-sec, .ul-sec, .dw-because, .hr-rail--wide, #homeSections .section),
+  .v35 :is(div, section):has(> .an-strip, > .cn-strip, > .card-strip) { container-type: inline-size; position: relative; }
+  :is(.v35, #cl #cl) [data-shelf] {
+    --gap: 20px;
+    --lift: 16px;
+    /* القليل: قيم فارغة تفعّلها --few حين لا تملأ البطاقات سطرها (أسفل)، وبدونها تسقط كلها إلى ما بعد الفاصلة */
+    --thumb: var(--few) var(--thumb-w, 104px);
+    --few-art: var(--few) absolute;
+    --few-at: var(--few) 14px;
+    --few-in: var(--few) 0 calc(var(--thumb-w, 104px) + 32px) 0 16px;
+    --few-min: var(--few) calc(var(--thumb-w, 104px) * var(--thumb-r, 1.5) + 28px);
+    --few-as: var(--few) flex;
+    --few-bg: var(--few) var(--surface-1);
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-template-rows: repeat(4, auto);
+    grid-auto-columns: minmax(calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)), 1fr);
+    gap: 0 var(--gap);
+    width: auto;
+    max-width: none;
+    /* حافة الصف حافة العنوان. الحشوة مكان للميل والظل، وأضيق من الفاصل: لا يظهر طرف بطاقة تالية */
+    margin: calc(-1 * var(--lift)) calc(var(--gutter) - var(--lift)) calc(-1 * var(--lift));
+    padding: var(--lift) var(--lift) calc(var(--lift) + 2px);
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--lift);
+    scrollbar-width: none;
+  }
+  :is(.v35, #cl #cl) [data-shelf='wide'] { --thumb-w: 280px; --thumb-r: 0.5625; }
+  :is(.v35, #cl #cl) [data-shelf]::-webkit-scrollbar { display: none; }
+  :is(.v35, #cl #cl) [data-shelf] > * {
+    position: relative;
+    display: var(--few-as, grid);
+    flex-direction: column;
+    justify-content: center;
+    grid-row: 1 / span 4;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    align-items: stretch;
+    gap: 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    min-height: var(--few-min, 0);
+    margin: 0;
+    padding: var(--few-in, 0);
+    border-radius: calc(var(--card-r) + 4px);
+    background: var(--few-bg, none);
+    scroll-snap-align: start;
+  }
+  @container (max-width: 899px) { .v35 [data-shelf='cover'] { --cols: 4; } .v35 [data-shelf='cover']:not(:has(> :nth-child(3))) { --few: ; } }
+  @container (min-width: 900px) and (max-width: 1179px) { .v35 [data-shelf='cover'] { --cols: 5; } .v35 [data-shelf='cover']:not(:has(> :nth-child(4))) { --few: ; } }
+  @container (min-width: 1180px) and (max-width: 1439px) { .v35 [data-shelf='cover'] { --cols: 6; } .v35 [data-shelf='cover']:not(:has(> :nth-child(5))) { --few: ; } }
+  @container (min-width: 1440px) and (max-width: 1699px) { .v35 [data-shelf='cover'] { --cols: 7; } .v35 [data-shelf='cover']:not(:has(> :nth-child(6))) { --few: ; } }
+  @container (min-width: 1700px) and (max-width: 1979px) { .v35 [data-shelf='cover'] { --cols: 8; } .v35 [data-shelf='cover']:not(:has(> :nth-child(6))) { --few: ; } }
+  @container (min-width: 1980px) and (max-width: 2259px) { .v35 [data-shelf='cover'] { --cols: 9; } .v35 [data-shelf='cover']:not(:has(> :nth-child(7))) { --few: ; } }
+  @container (min-width: 2260px) and (max-width: 2539px) { .v35 [data-shelf='cover'] { --cols: 10; } .v35 [data-shelf='cover']:not(:has(> :nth-child(8))) { --few: ; } }
+  @container (min-width: 2540px) and (max-width: 2819px) { .v35 [data-shelf='cover'] { --cols: 11; } .v35 [data-shelf='cover']:not(:has(> :nth-child(9))) { --few: ; } }
+  @container (min-width: 2820px) and (max-width: 3099px) { .v35 [data-shelf='cover'] { --cols: 12; } .v35 [data-shelf='cover']:not(:has(> :nth-child(9))) { --few: ; } }
+  @container (min-width: 3100px) { .v35 [data-shelf='cover'] { --cols: 13; } .v35 [data-shelf='cover']:not(:has(> :nth-child(10))) { --few: ; } }
+  @container (max-width: 899px) { .v35 [data-shelf='wide'] { --cols: 3; } .v35 [data-shelf='wide']:not(:has(> :nth-child(2))) { --few: ; } }
+  @container (min-width: 900px) and (max-width: 1439px) { .v35 [data-shelf='wide'] { --cols: 3; } .v35 [data-shelf='wide']:not(:has(> :nth-child(2))) { --few: ; } }
+  @container (min-width: 1440px) and (max-width: 1879px) { .v35 [data-shelf='wide'] { --cols: 4; } .v35 [data-shelf='wide']:not(:has(> :nth-child(3))) { --few: ; } }
+  @container (min-width: 1880px) and (max-width: 2259px) { .v35 [data-shelf='wide'] { --cols: 5; } .v35 [data-shelf='wide']:not(:has(> :nth-child(4))) { --few: ; } }
+  @container (min-width: 2260px) and (max-width: 2699px) { .v35 [data-shelf='wide'] { --cols: 6; } .v35 [data-shelf='wide']:not(:has(> :nth-child(4))) { --few: ; } }
+  @container (min-width: 2700px) and (max-width: 3099px) { .v35 [data-shelf='wide'] { --cols: 7; } .v35 [data-shelf='wide']:not(:has(> :nth-child(5))) { --few: ; } }
+  @container (min-width: 3100px) { .v35 [data-shelf='wide'] { --cols: 8; } .v35 [data-shelf='wide']:not(:has(> :nth-child(6))) { --few: ; } }
+  @container (max-width: 899px) { .v35 [data-shelf='rank'] { --cols: 4; } .v35 [data-shelf='rank']:not(:has(> :nth-child(3))) { --few: ; } }
+  @container (min-width: 900px) and (max-width: 1179px) { .v35 [data-shelf='rank'] { --cols: 4; } .v35 [data-shelf='rank']:not(:has(> :nth-child(3))) { --few: ; } }
+  @container (min-width: 1180px) and (max-width: 1439px) { .v35 [data-shelf='rank'] { --cols: 5; } .v35 [data-shelf='rank']:not(:has(> :nth-child(4))) { --few: ; } }
+  @container (min-width: 1440px) and (max-width: 1699px) { .v35 [data-shelf='rank'] { --cols: 6; } .v35 [data-shelf='rank']:not(:has(> :nth-child(5))) { --few: ; } }
+  @container (min-width: 1700px) and (max-width: 2259px) { .v35 [data-shelf='rank'] { --cols: 7; } .v35 [data-shelf='rank']:not(:has(> :nth-child(6))) { --few: ; } }
+  @container (min-width: 2260px) { .v35 [data-shelf='rank'] { --cols: 9; } .v35 [data-shelf='rank']:not(:has(> :nth-child(7))) { --few: ; } }
+
+  /* إطار الصورة: بنسبته دائمًا، وفي الصف القليل مصغّرة عند بداية البطاقة */
+  :is(.v35, #cl #cl) [data-shelf] > * > :is(.work-card-frame, .an-poster, .cn-poster-art, .uv-art, .uv-rv-art, .ul-recent-art, .dw-art2, .cn-wide-art, .ah-cw-img, .hr-wide-art, .uv-slot-art) {
+    position: var(--few-art, relative);
+    top: var(--few-at, auto);
+    right: var(--few-at, auto);
+    width: var(--thumb, 100%);
+    align-self: start;
+    height: auto;
+    margin: 0;
+  }
+  :is(.v35, #cl #cl) [data-shelf] > * > :is(.an-poster, .cn-poster-art, .uv-art, .uv-rv-art, .ul-recent-art, .dw-art2) { aspect-ratio: 2 / 3; }
+  :is(.v35, #cl #cl) [data-shelf] > * > :is(.cn-wide-art, .ah-cw-img, .hr-wide-art, .uv-slot-art) { aspect-ratio: 16 / 9; }
+
+  /* ───── الأسماء ───── */
+  .v35.v35 :is(.work-title, .an-card-title, .cn-poster-title, .uv-t1, .ul-title, .uv-rv-t, .dw-t, .uv-slot-title, .hr-wide strong, .pf-card-title) { text-wrap: pretty; }
+  :is(.v35, #cl #cl) [data-shelf] > * > :is(.work-title, .an-card-title, .cn-poster-title, .uv-t1, .ul-title, .uv-rv-t, .dw-t, .uv-slot-title) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    height: auto;
+    min-height: 0;
+    margin: 11px 0 0;
+    padding: 0;
+    font-size: var(--card-title-size);
+    line-height: var(--card-title-line);
+    font-weight: 700;
+    white-space: normal;
+    text-align: right;
+    overflow: hidden;
+  }
+  :is(.v35, #cl #cl) [data-shelf] > * > :is(.work-meta, .an-card-meta, .cn-poster-meta, .uv-t2, .uv-rv-s, .dw-sub, .ul-eyebrow) { height: auto; margin: 3px 0 0; font-size: var(--card-sub-size); line-height: var(--card-sub-line); color: var(--text-3); }
+  :is(.v35, #cl #cl) [data-shelf] > * > .work-facts { margin-top: 2px; }
+  :is(.v35, #cl #cl) [data-shelf] > * > .work-facts:empty, :is(.v35, #cl #cl) [data-shelf] > * > .work-meta:empty { display: none; }
+  /* العمل نفسه مرقّمًا: الرقم بجانب غلافه، والاسم تحتهما */
+  :is(.v35, #cl #cl) [data-shelf='rank'] > .an-card--ranked > .an-ranked-row { align-items: flex-end; height: auto; }
+  :is(.v35, #cl #cl) [data-shelf='rank'] > .an-card--ranked .an-poster { flex: 1 1 auto; width: auto; height: auto; aspect-ratio: 2 / 3; min-width: 0; }
+
+  /* «تابع»: المشهد الكبير ومعه مربعان في مربعين على الكمبيوتر. ليس صفًا يُقلَّب */
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+    :is(.v35, #cl #cl) .hs-resume > [data-shelf] {
+      --few: initial;
+      grid-auto-flow: row;
+      grid-template-columns: repeat(var(--side, 2), minmax(0, 1fr));
+      grid-template-rows: none;
+      grid-auto-rows: 1fr;
+      grid-auto-columns: auto;
+      gap: 22px 18px;
+      margin: 0;
+      padding: 0;
+      overflow: visible;
+    }
+    :is(.v35, #cl #cl) .hs-resume > [data-shelf] > * { display: flex; grid-row: auto; }
+    /* الصورة تأخذ ما بقي من ارتفاع المشهد بجانبها: الصفّان ينتهيان حيث ينتهي */
+    :is(.v35, #cl #cl) .hs-resume > [data-shelf] > * > :is(.ah-cw-img, .cn-wide-art) { flex: 1 1 0; min-height: 96px; aspect-ratio: auto; align-self: stretch; }
+    :is(.v35, #cl #cl) .hs-resume > [data-shelf] > :nth-child(n + 5) { display: none; }
+  }
+
+  /* مصادر المانجا: مصدران أو أكثر جنبًا إلى جنب بأربعة أغلفة لكل واحد. كان المصدر يأخذ السطر ونصفه فارغ */
+  .v35 .mg-sources__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 32px 40px; }
+  .v35 .mg-src__covers { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; max-width: 1040px; }
+
+  /* الصفحات التي تملؤها البطاقات تأخذ الشاشة كلها: كانت تقف عند 1880 وحولها سواد نصف الشاشة في 3440 */
+  .v35 :is(#home, #library, #search, #discover, #discoverList, #discoverNews, #collection, #animeCollection) { --wide-max: 3200px; }
+
+  /* ───── الحالات: كلمة أو رمز صغير فوق الغلاف، ويختفي حين تحيا البطاقة ───── */
+  .v35 .cl-mark {
+    position: absolute;
+    z-index: 1;
+    top: 8px;
+    left: 8px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.78);
+    color: #fff;
+    pointer-events: none;
+    transition: opacity 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .v35 .cl-on > .cl-mark { opacity: 0; }
+
+  /* ───── الميل: الصورة وضوؤها وظلها، للبطاقة الحية وحدها ───── */
+  .v35 .cl-on { z-index: 3; isolation: isolate; }
+  .v35.v35 .cl-art { transition: none; backface-visibility: hidden; }
+  .v35 .cl-light, .v35 .cl-glow { position: absolute; display: block; pointer-events: none; opacity: 0; }
+  .v35 .cl-light { z-index: 2; inset: -45%; background: radial-gradient(circle closest-side, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.14) 42%, transparent); }
+  .v35 .cl-glow { z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--cl-tone, #fff) 46%, transparent), transparent); scale: 1.24 1.16; }
+}
+
+/* ───── النافذة ───── */
+.v35 .cl-air, .uv-page .cl-air { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 56; direction: rtl; --cl-r: 14px; }
+.cl-air--anime { --cl-r: 20px; }
+.cl-air--cinema { --cl-r: 8px; }
+.cl-air > * { position: absolute; }
+.cl-air.is-closing { pointer-events: none; }
+.cl-air .jt { cursor: pointer; transform-origin: 50% 50%; }
+.cl-air .jt-clip { background: var(--surface-2, #18161f); }
+.cl-air .jt-shadow { box-shadow: 0 34px 80px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.cl-air .cl-bare { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
+.cl-veil {
+  pointer-events: none;
+  border-radius: var(--cl-r);
+  background:
+    linear-gradient(to top, #0e0e0e 0, rgba(12, 12, 12, 0.9) 30%, rgba(8, 8, 8, 0.44) 56%, transparent 80%),
+    linear-gradient(to left, rgba(0, 0, 0, 0.62), transparent 58%);
+}
+/* الصفحة المفتوحة: سطح بلون العمل على أسود، ومشهده أعلاها إن وُجد، وظل عند الطيّة */
+.cl-page {
+  overflow: hidden;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--cl-tone, #2a2a2a) 20%, #0b0b0b);
+  box-shadow: 0 34px 80px rgba(0, 0, 0, 0.82), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+[data-side='left'] > .cl-page { transform-origin: 100% 50%; border-radius: var(--cl-r) 0 0 var(--cl-r); }
+[data-side='right'] > .cl-page { transform-origin: 0 50%; border-radius: 0 var(--cl-r) var(--cl-r) 0; }
+[data-side='left'] > .jt .jt-clip, [data-side='left'] > .jt .jt-shadow { border-radius: 0 var(--cl-r) var(--cl-r) 0; }
+[data-side='right'] > .jt .jt-clip, [data-side='right'] > .jt .jt-shadow { border-radius: var(--cl-r) 0 0 var(--cl-r); }
+.cl-back { position: absolute; inset: 0; width: 100%; height: 72%; object-fit: cover; object-position: 50% 25%; }
+.cl-back + .cl-fold { background: linear-gradient(to top, #0b0b0b 28%, rgba(11, 11, 11, 0.86) 52%, rgba(11, 11, 11, 0.3)); }
+.cl-fold { position: absolute; inset: 0; }
+.cl-fold::after { content: ''; position: absolute; inset-block: 0; width: 34px; background: linear-gradient(to left, rgba(0, 0, 0, 0.6), transparent); }
+[data-side='left'] > .cl-page .cl-fold::after { right: 0; }
+[data-side='right'] > .cl-page .cl-fold::after { left: 0; transform: scaleX(-1); }
+
+.cl-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 9px; padding: 20px 22px; cursor: pointer; text-align: right; color: var(--text-1, #f3f4f8); }
+.cl-copy > * { max-width: 100%; margin: 0; }
+.cl-logo { display: block; max-width: 68%; max-height: 78px; object-fit: contain; object-position: right bottom; filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.6)); }
+.cl-logo.is-dark { filter: brightness(0) invert(1); }
+.cl-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 25px; line-height: 1.24; font-weight: 800; text-align: right; text-wrap: balance; }
+.cl-name--long { font-size: 20px; line-height: 1.32; }
+.cl-name--under { font-size: 14px; line-height: 20px; font-weight: 700; -webkit-line-clamp: 2; }
+.cl-facts { min-height: 20px; display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-2, #cdc9d8); font-variant-numeric: tabular-nums; }
+.cl-facts > * + *::before { content: ''; display: inline-block; width: 3px; height: 3px; margin-inline: 8px; border-radius: 50%; background: currentColor; opacity: 0.6; vertical-align: middle; }
+.cl-score { display: inline-flex; align-items: center; gap: 4px; color: var(--text-1, #f3f4f8); }
+.cl-air .cl-score .icon { width: 14px; height: 14px; color: var(--gold, #ffbd55); }
+.cl-where { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; align-self: stretch; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-1, #f3f4f8); }
+.cl-bar { position: relative; flex: 1 1 60px; max-width: 150px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, 0.26); }
+.cl-bar > i { position: absolute; inset: 0; background: #fff; transform-origin: 100% 50%; }
+.cl-state { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2, #cdc9d8); }
+.cl-acts { display: flex; align-items: center; gap: 10px; padding-top: 5px; }
+.cl-acts button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 22px; font: inherit; cursor: pointer; transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 120ms cubic-bezier(0.16, 1, 0.3, 1); }
+.cl-acts .cl-go { min-width: 124px; padding-inline: 20px 24px; background: #fff; color: #000; font-size: 15px; font-weight: 800; white-space: nowrap; }
+.cl-acts .cl-ic { width: 44px; background: rgba(255, 255, 255, 0.16); color: #fff; }
+.cl-air--cinema .cl-acts button { border-radius: 6px; }
+.cl-acts button:active { transform: scale(0.95); }
+@media (hover: hover) {
+  .cl-acts .cl-go:hover { background: #e4e4e4; }
+  .cl-acts .cl-ic:hover { background: rgba(255, 255, 255, 0.28); }
+}
+
+/* ───── سهما الصف، ورمز الحالة: ليسا على الجوال ───── */
+.cl-turn { display: none; }
+@media (max-width: 699px) { .cl-mark { display: none; } }
+@media (min-width: 700px) {
+  .v35 .cl-turning > .cl-turn {
+    position: absolute;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 76px;
+    margin: -38px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: rgba(12, 12, 12, 0.86);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 10px 30px rgba(0, 0, 0, 0.5);
+    color: #fff;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .v35 .cl-turn--next { transform: translate3d(8px, 0, 0); }
+  .v35 .cl-turn--prev { transform: translate3d(-8px, 0, 0); }
+  .v35 .cl-turning > .cl-turn.is-on { opacity: 1; pointer-events: auto; transform: none; }
+  .v35 .cl-turn--prev .icon { transform: scaleX(-1); }
+  .v35 .cl-turning > .cl-turn:hover { background: #fff; color: #000; }
+  .v35 .cl-turning > .cl-turn:active { transform: scale(0.94); }
+}
+
+/* ───── التركيز بلوحة المفاتيح ويد التحكم: إطار أبيض حول الغلاف نفسه ───── */
+@media (min-width: 700px) {
+  .v35.v35 :is(.work-card, .an-card, .ah-cw, .ah-row, .an-hc, .cn-poster, .cn-wide, .cn-chart-row, .uv-po, .uv-rv, .uv-slot, .ul-card, .ul-recent, .up-card, .us-po, .dw-po, .dw-wide, .hr-wide, .pf-card, .mg-src__cover):focus-visible,
+  .v35.v35[data-keys] :is(.work-card, .an-card, .ah-cw, .ah-row, .an-hc, .cn-poster, .cn-wide, .cn-chart-row, .uv-po, .uv-rv, .uv-slot, .ul-card, .ul-recent, .up-card, .us-po, .dw-po, .dw-wide, .hr-wide, .pf-card, .mg-src__cover):focus { outline: 0; }
+  .v35.v35 :is(.work-card, .an-card, .ah-cw, .ah-row, .an-hc, .cn-poster, .cn-wide, .cn-chart-row, .uv-po, .uv-rv, .uv-slot, .ul-card, .ul-recent, .up-card, .us-po, .dw-po, .hr-wide, .pf-card):is(:focus-visible, [data-keys] :focus)
+    :is(.poster, .an-poster, .ah-cw-img, .ah-row-th, .an-hc-stage, .cn-poster-art, .cn-wide-art, .cn-chart-art, .uv-art, .uv-rv-art, .uv-slot-art, .ul-art, .ul-recent-art, .up-art, .us-art, .dw-art2, .hr-wide-art, .pf-card-frame),
+  .v35.v35 :is(.dw-wide, .mg-src__cover):is(:focus-visible, [data-keys] :focus) { outline: 3px solid #fff; outline-offset: 3px; }
+  .cl-acts button:focus-visible, [data-keys] .cl-acts button:focus { outline: 3px solid #fff; outline-offset: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-acts button, .v35 .cl-turning > .cl-turn, .v35 .cl-mark { transition: none; }
+}

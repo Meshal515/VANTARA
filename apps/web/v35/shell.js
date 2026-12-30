@@ -123,6 +123,9 @@ import { createUnifiedLibrary } from './unified-library.js';
 import { createUnifiedSearch } from './unified-search.js';
 import { createCinemaPager, createUnifiedDiscover } from './unified-discover.js';
 import { createDiscoverShell } from './shell/discover.js';
+import { createCardFacts } from './shell/card-facts.js';
+import { installCardLife, setCardMarks } from './card-life.js';
+import { installCardPaths } from './card-paths.js';
 import { trimArtCache } from '../lib/together/art.js';
 import { createSheets } from './shell/sheets.js';
 import { createSavedWorksSection } from './shell/saved-works.js';
@@ -5349,6 +5352,20 @@ export function mountV35(deps, { page = 'home' } = {}) {
     setWatching: (info) => deps.setWatching?.(info),
     playerPresence: () => deps.playerPresence?.(),
   });
+  // حياة البطاقات على الكمبيوتر والآيباد (card-life.js): الميل والنافذة لكل بطاقة في كل قسم، بتفويض واحد على الجذر
+  const cardFacts = createCardFacts({
+    el, glyph, sync, toast, titleOf, genreAr, descriptorOf, workFromRef, ratingFor, artFor, me: () => me(),
+    get anime() { return anime; }, get cinema() { return cinema; },
+    openWork: (w, o) => { if (root.dataset.content === 'unified') suspendUnifiedOrigin(); if (root.dataset.section !== 'manga') { writeSection('manga'); applySection('manga'); } return openWork(w, o); },
+    playAnime: (ref, o) => { if (root.dataset.content === 'unified') suspendUnifiedOrigin(); return openAnimeRef(ref, o); },
+    playCinema: (ref, o) => { if (root.dataset.content === 'unified') suspendUnifiedOrigin(); return openCinemaRef(ref, o); },
+    options: (_who, card) => (card._work ? () => cardsSection().openCardActions(card._work) : null),
+    count: (ref) => downloadsUI.count(ref),
+  });
+  setCardMarks(cardFacts.mark);
+  const cardLife = installCardLife(root, { describe: cardFacts.describe, el, glyph, bounds: () => root.querySelector('.app').getBoundingClientRect() });
+  const cardPaths = installCardPaths(root, { el, glyph, life: cardLife, back: () => handleBack() });
+  teardown.push(() => { cardPaths.destroy(); cardLife.destroy(); });
   // المزايا المضافة (extras/): كل واحدة ملف ومفتاح في الإعدادات، ولا يعرفها شيء غير هذا السطر
   teardown.push(mountExtras({ root, works: { anime: () => anime.openNow(), cinema: () => cinema.openNow() } }));
   // ما شوهد والواجهة ميتة خلف المشغّل الأصلي: يُسترجع عند الإقلاع والرجوع ومع كل حساب

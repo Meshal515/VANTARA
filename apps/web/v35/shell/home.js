@@ -72,6 +72,7 @@ export function createHome(ctx) {
       h.append(b);
     }
     const strip = el('div', `card-strip card-strip--${spec.layout}`);
+    if (spec.layout === 'covers') strip.dataset.shelf = 'cover';
     // قسم «آخر التحديثات» في رئيسية المانجا يعرض 5 أعمال فقط دائمًا بنفس تصميمه الأصلي
     strip.dataset.limit = String(layoutKind === 'recent' ? 5 : (spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit));
     s.append(h, strip);
@@ -83,8 +84,9 @@ export function createHome(ctx) {
   function fillStrip(strip, items) {
     if (!strip.classList.contains('card-strip--wide')) return void renderStrip(strip, items);
     strip.className = 'card-strip--wide hr-strip';
+    strip.dataset.shelf = 'wide';
     strip.replaceChildren(...items.slice(0, 12).map((w) => wideCard({
-      el, title: titleOf(w), art: w.wideBanner, mount: w.wideBanner ? null : (frame) => void mountImage(frame, w),
+      el, title: titleOf(w), life: { ref: String(w.id), work: w }, art: w.wideBanner, mount: w.wideBanner ? null : (frame) => void mountImage(frame, w),
       meta: [w.chapters ? countLabel(w.chapters, 'chapter') : null, (w.genres || []).slice(0, 2).map(genreAr).join('، ')], open: () => void openWork(w),
     })));
   }
@@ -448,6 +450,7 @@ export function createHome(ctx) {
         const h = el('div', 'section-head');
         h.append(el('h2', null, title));
         const strip = el('div', 'card-strip');
+        strip.dataset.shelf = 'cover';
         strip.append(...skeletonCards(5));
         s.append(h, strip);
         return s;

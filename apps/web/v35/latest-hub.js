@@ -13,6 +13,7 @@
 import { normalizeTitle } from '../lib/catalog.js';
 import { ARABIC, isLatestSafeSource, sourceTier } from '../lib/source-policy.js';
 import { imageLoadingNode } from './image-loading.js';
+import { cardWork } from './card-life.js';
 import { onSourceVerified, verificationCovers } from '../lib/source-verification.js';
 
 export const SOURCE_STATES = Object.freeze({
@@ -358,6 +359,7 @@ export function mountMangaSourceSections(host, {
       btn.type = 'button';
       btn.setAttribute('aria-label', item.title || '');
       const workRef = item.work || `ext:${normKey(item.title) || item.url}`;
+      cardWork(btn, { ref: workRef, work: { title: item.title, poster: item.cover ?? null } });
       const eventItem = {
         work: workRef,
         section,

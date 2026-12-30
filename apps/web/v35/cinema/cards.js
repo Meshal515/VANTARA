@@ -3,6 +3,7 @@
 import { glyph } from '../icons.js';
 import { catalog, displayTitle } from '../../lib/cinema-meta.js';
 import { openWatchMenu, watchMenuItems } from '../watch-menu.js';
+import { cardWork } from '../card-life.js';
 
 export function createCinemaCards(ctx) {
   const { GENRES, chartLines, continuing, currentUser, deps, el, genreCovers, image, inList, me, opener, posterCard, refOf, renderLibrary, text, toast, toggleList, userKey, watchAll, writeJson } = ctx;
@@ -43,7 +44,7 @@ export function createCinemaCards(ctx) {
     });
   }
 
-  function rail(title, items, card = posterCard, { more, sub } = {}) {
+  function rail(title, items, card = posterCard, { more, sub, shelf = 'cover' } = {}) {
     const s = el('section', 'cn-rail');
     s.dataset.reveal = '';
     const head = el('header', 'cn-rail-head');
@@ -52,6 +53,7 @@ export function createCinemaCards(ctx) {
     if (sub) head.append(el('span', 'cn-rail-sub', sub));
     if (more) head.append(ctx.button('cn-rail-more', `الكل${glyph('chevron', { size: 14 })}`, more));
     const strip = el('div', 'cn-strip');
+    strip.dataset.shelf = shelf; // صف البطاقات: card-life.css وcard-paths.js
     strip.append(...items.map((m) => card(m)));
     s.append(head, strip);
     return s;
@@ -71,6 +73,7 @@ export function createCinemaCards(ctx) {
       const li = el('li');
       const row = el('button', 'cn-chart-row');
       row.type = 'button';
+      cardWork(row, { ref: refOf(m.id), work: m });
       const art = el('span', 'cn-chart-art');
       art.append(image(m.poster));
       const copy = el('span', 'cn-chart-copy');

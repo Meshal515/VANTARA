@@ -15,6 +15,7 @@ import { isLatestSafeSource } from '../lib/source-policy.js';
 /** مصدر يبني «آخر التحديثات» العامة: عربي SAFE أولًا أو إنجليزي SAFE فقط (MIXED وBLOCKED ممنوعان). */
 const publicMangaSource = (id) => isLatestSafeSource(id) && !adultSource({ id });
 import { tagWork } from '../lib/removed-works.js';
+import { cardWork } from './card-life.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -328,6 +329,7 @@ export function mountTimeline(host, {
     b.dataset.eventId = g.id;
     b.dataset.workKey = groupKey(g);
     tagWork(b, g.work, groupKey(g));
+    cardWork(b, { ref: String(g.work ?? ''), work: { title: g.title, poster: g.cover, ...(g.section === 'cinema' ? { type: g.kind === 'movie' ? 'movie' : 'series' } : {}) }, fresh: g.events.length });
   }
   function row(g) {
     const b = el('button', 'up-card'); b.type = 'button';

@@ -1,4 +1,4 @@
-/* الشكل «العريض» لصفوف الرئيسية (رئيسيتي). الجوال والآيباد شريط يُسحب، والكمبيوتر شبكة بلا تمرير أفقي. */
+/* الشكل «العريض» لصفوف الرئيسية (رئيسيتي). الجوال شريط يُسحب، والعريض صف التطبيق (card-life.css). */
 .v35 .hr-wide { flex: 0 0 auto; width: 272px; display: grid; gap: 4px; padding: 0; border: 0; background: none; color: var(--text-1); font-family: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v35 .hr-wide-art { display: block; aspect-ratio: 16 / 9; margin-bottom: 5px; border-radius: 16px; overflow: hidden; background: var(--surface-2); }
 .v35 .cinema-home .hr-wide-art { border-radius: 6px; }
@@ -6,14 +6,8 @@
 .v35 .hr-wide strong { font-size: 15px; font-weight: 700; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
 .v35 .hr-wide small { font-size: 13px; font-weight: 500; color: var(--text-3); }
 .v35 .hr-strip { display: flex; gap: 12px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
-@media (min-width: 1024px) and (pointer: fine) {
-  .v35 .hr-wide { width: auto; min-width: 0; }
-  .v35 .hr-rail--wide > :is(.an-strip, .cn-strip), .v35 .hr-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr)); gap: 26px 18px; overflow: visible; }
-  .v35 :is(.hr-rail--wide > :is(.an-strip, .cn-strip), .hr-strip) > :nth-child(n + 9) { display: none; }
-}
 /* الموحدة: العريض شريط، والمرقّم رقم فوق الغلاف كقوائم الأقسام */
 .v35 .uv-ranked .uv-po { position: relative; }
 .v35 .uv-rank { display: block; margin-bottom: 6px; font-size: 26px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-1); }
 .v35 .uv-sec.cn-addon-row > .cn-note { margin: 0 var(--uv-g); }
 .v35 :is(.an-home, .uv) .cn-addon-row > :is(.cn-note, .cn-skel-line) { margin-inline: var(--uv-g, var(--gutter)); text-align: start; }
-@media (min-width: 1024px) and (pointer: fine) { .v35 .hr-uv-wide .hr-wide { width: 268px; } }

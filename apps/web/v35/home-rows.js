@@ -1,6 +1,7 @@
+import { cardWork } from './card-life.js';
 /** بطاقة الصف «العريض» في الأقسام الثلاثة (رئيسيتي): صورة 16:9 بلا إطار، والاسم وسطر واحد تحتها. الشكل في home-rows.css. */
-export function wideCard({ el, title, art, meta = [], open, mount = null }) {
-  const b = el('button', 'hr-wide');
+export function wideCard({ el, title, art, meta = [], open, mount = null, life = null }) {
+  const b = cardWork(el('button', 'hr-wide'), life);
   b.type = 'button';
   b.setAttribute('aria-label', title);
   const frame = el('span', 'hr-wide-art');

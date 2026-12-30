@@ -190,7 +190,8 @@ export async function fetchMangaMatches(titles, { fetchImpl = anilistFetch, time
     if (!body?.data) throw new Error('anilist_no_data');
     names.forEach((title, i) => {
       const media = body.data[`p${i}`]?.media;
-      output.set(title, { rating: matchMangaRating(title, media), art: matchMangaArt(title, media), identity: matchMangaIdentity(title, media), ambiguous: mangaNameAmbiguous(title, media), verdict: mangaContentVerdict(title, media) });
+      const art = matchMangaArt(title, media);
+      output.set(title, { rating: matchMangaRating(title, media), art, genres: (art && media?.find((m) => m.id === art.id)?.genres) ?? [], identity: matchMangaIdentity(title, media), ambiguous: mangaNameAmbiguous(title, media), verdict: mangaContentVerdict(title, media) });
     });
     return output;
   } finally {

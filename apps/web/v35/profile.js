@@ -20,6 +20,7 @@ import { applyProfileTheme } from './profile-theme.js';
 import { profileTopSlots } from './profile-top.js';
 import { observeProfileContrast } from './profile-contrast.js';
 import { tagWork } from '../lib/removed-works.js';
+import { cardWork } from './card-life.js';
 import { shortTitle } from './messages/bits.js';
 
 const el = (tag, cls, text) => {
@@ -406,7 +407,7 @@ export function createProfile(ctx) {
       const items = tabs.find(([k]) => k === shelfTab)[2];
       for (const t of bar.children) { const on = t.dataset.kind === shelfTab; t.classList.toggle('is-on', on); t.setAttribute('aria-selected', String(on)); }
       grid.replaceChildren(...items.slice(0, limit).map(({ work, view }) => {
-        const b = tagWork(el('button', `pf-card pf-card--${sectionOfRef(String(work.id))}`), work.id);
+        const b = cardWork(tagWork(el('button', `pf-card pf-card--${sectionOfRef(String(work.id))}`), work.id), { ref: String(work.id), work });
         b.type = 'button';
         const f = el('span', 'pf-card-frame');
         f.append(poster(work, ''));

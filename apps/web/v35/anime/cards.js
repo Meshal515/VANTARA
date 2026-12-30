@@ -3,6 +3,7 @@
 import { isRemovedAny, tagWork } from '../../lib/removed-works.js';
 import { glyph } from '../icons.js';
 import { FORMAT_AR } from '../../lib/anime-meta.js';
+import { cardWork } from '../card-life.js';
 
 export function createAnimeCards($ctx) {
   const { button, el, image, isMovie, openAnime, tint } = $ctx;
@@ -37,6 +38,7 @@ export function createAnimeCards($ctx) {
     if (removedAnime(m)) return hideIfRemoved(el('button', 'an-card'), m);
     const c = tagWork(el('button', `an-card${rank ? ' an-card--ranked' : ''}`), `anime:${m.id}`);
     c.type = 'button';
+    cardWork(c, { ref: `anime:${m.id}`, work: m });
     c.setAttribute('aria-label', rank ? `${rank}. ${m.title}` : m.title);
     tint(c, m.color);
     const art = el('span', 'an-poster');
