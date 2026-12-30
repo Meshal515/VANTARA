@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
-import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readMangaBanner } from './design-stage.mjs';
+import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
@@ -599,6 +599,20 @@ await journey('بنر الرئيسية (30 ديسمبر): السينمائي ي�
   await page.screenshot({ path: join(OUT, 'home-manga.png') }).catch(() => {});
   if (!first || first !== later) fail(`المانجا لفّت وحدها: ${first} ثم ${later}`);
   return { hero: top.hero, height: top.height, down: down.scene, drawer: seen.drawer, manga: first };
+});
+
+await journey('الرئيسية تحت البنر (30 ديسمبر): أزرار القشرة بخط فانتارا، والسطر الثاني يلي الاسم بلا فراغ، و«تابع القراءة» بكتابها، ولا نافذة «أكبر تحديث»', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await boot(page, { section: 'manga' });
+  await new Promise((r) => setTimeout(r, 2500)); // كانت النافذة تظهر بعد 1.2 ث من الدخول
+  const seen = await page.evaluate(readHomeRows);
+  await page.screenshot({ path: join(OUT, 'home-rows.png') }).catch(() => {});
+  await page.evaluate(() => document.getElementById('designStage')?.remove());
+  if (seen.celebration) throw new Error('نافذة «أكبر تحديث» ظهرت');
+  if (seen.wrongFont.length) throw new Error('أزرار بخط غير خط فانتارا: ' + JSON.stringify(seen.wrongFont));
+  if (seen.gap < 0 || seen.gap > 6) throw new Error('فراغ بين الاسم والسطر الثاني: ' + JSON.stringify(seen));
+  if (!seen.book) throw new Error('«تابع القراءة» بلا كتاب ظاهر: ' + JSON.stringify(seen));
+  return seen;
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {
