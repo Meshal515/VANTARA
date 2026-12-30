@@ -197,13 +197,13 @@ it('pages that failed while the phone was offline are translated when the connec
     const seg = segment(4, 1);
     tl.attach(seg);
     tl.focus(seg, 0, [seg]);
-    // أطول من كل المحاولات الأربع (3+10+30+90 ث)
-    for (let i = 0; i < 60; i++) await vi.advanceTimersByTimeAsync(10_000);
+    // المؤقتات وهمية والتخزين والبصمة بالوقت الحقيقي: ننتظر الحالة نفسها لا عدد خطوات
+    const pass = async (check) => { const end = Date.now() + 4000; while (!check() && Date.now() < end) { await vi.advanceTimersByTimeAsync(1_000); await new Promise((r) => setImmediate(r)); } return check(); };
+    expect(await pass(() => seg.tl.failed.has(0))).toBe(true); // استنفدت محاولاتها كلها
     expect(arabic(seg, 0)).toBe(false);
     online = true;
     for (const fn of listeners.get('online') ?? []) fn();
-    for (let i = 0; i < 60 && !arabic(seg, 0); i++) await vi.advanceTimersByTimeAsync(1_000);
-    expect(arabic(seg, 0)).toBe(true);
+    expect(await pass(() => arabic(seg, 0))).toBe(true);
     tl.destroy();
     expect(listeners.get('online')?.size ?? 0).toBe(0);
   } finally { vi.useRealTimers(); }
