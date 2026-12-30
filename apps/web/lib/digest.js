@@ -66,7 +66,7 @@ export function buildDigest({ favorites = [], events = [], since = 0, now = Date
 }
 
 /** يقرأ أحداث النافذة من المخزن المحلي (كل الأقسام) ويبني الموجز منذ آخر فتح. */
-export async function readDigest({ store, favorites, now = Date.now(), canonical, sections = SECTIONS } = {}) {
+export async function readDigest({ store, favorites, now = Date.now(), canonical, sections = SECTIONS, shown = () => true } = {}) {
   const since = Number(await store.getMeta(SEEN_KEY).catch(() => 0)) || 0;
   const floor = now - DIGEST_WINDOW_MS;
   const events = [];
@@ -75,7 +75,7 @@ export async function readDigest({ store, favorites, now = Date.now(), canonical
     for (let page = 0; page < MAX_PAGES; page++) {
       const res = await store.timeline(section, { before, limit: PAGE }).catch(() => null);
       const list = res?.events ?? [];
-      events.push(...list);
+      events.push(...list.filter(shown));
       if (!res?.next || !list.length || (Number(list.at(-1).at) || 0) < floor) break;
       before = res.next;
     }

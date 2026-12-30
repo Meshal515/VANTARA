@@ -12,12 +12,14 @@ import { isSafeItemForLatest, noteSourceTiers } from './source-policy.js';
 import * as manga from './extension-engine.js';
 import { animeProviders, mangaProviders, officialAnimeUpdatesProvider, officialCinemaUpdatesProvider } from '../addons/latest-providers.js';
 import { ADAPTIVE_INTERVALS, createLatestEngine } from './latest-engine.js';
-import { friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup, syncBackup } from './latest-threads.js';
+import { forgetUnsent, friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup, shownHere, syncBackup } from './latest-threads.js';
 
 export const REST_MS = ADAPTIVE_INTERVALS.TICK_MS; // 5 دقائق — يفحص المستحق فقط (`dueOnly: true`)
 export const BOOT_PREWARM_MS = 800;
 export const SIGNALS_MS = 5 * 60_000;
 const PUSH_DEBOUNCE_MS = 2_000;
+/** سحب فشل (شبكة تصحو مع الجهاز) يُعاد بعد ثوانٍ لا بعد خمس دقائق؛ بعدها الإيقاع العادي. */
+const PULL_RETRY_MS = [2_000, 8_000, 30_000];
 
 export function latestIdentity(p, item) {
   if (p?.section === 'manga') {
@@ -48,11 +50,41 @@ export function latestAllowed(p, item) {
   return isSafeItemForLatest(p.key, item, key ? `ext:${key}` : null);
 }
 
+const COLLECTORS_KEY = 'collectors.status';
+const COLLECTORS_CHECK_MS = 60 * 60_000;
+/** خادم لم يُحدَّث لا يقول إن كانت مجمّعاته تعمل: يُستدل من آخر ما رصده هو. */
+const COLLECTED_RECENTLY_MS = 48 * 3_600_000;
+
+/**
+ * الأقسام الرسمية (الأنمي من AniList، والسينما من Cinemeta) التي يكتشفها هذا الجهاز بنفسه: كلها بلا خادم، ومع خادم ما
+ * لا يجمعه الخادم فعلًا. خادم شخصي بلا مهام مجدولة كان يترك القسمين فارغين لأعضائه. السؤال مرة كل ساعة، وتعذّره يعني
+ * الاكتشاف هنا: المعرّفات واحدة، فلا يتكرر حدث.
+ */
+export async function sectionsToDiscover(store, send, now = Date.now()) {
+  if (!send) return { anime: true, cinema: true };
+  const known = await store.getMeta(COLLECTORS_KEY).catch(() => null);
+  if (known && now - known.at < COLLECTORS_CHECK_MS) return known.discover;
+  const res = await send('/v1/latest/collector-policy').catch(() => null);
+  if (res?.status !== 200) return known?.discover ?? { anime: true, cinema: true };
+  let active = res.body?.active;
+  if (!active) {
+    const collects = async (section) => {
+      if (res.body?.mode === 'exclusive') return false;
+      const head = await send(`/v1/updates?section=${section}&limit=1`).catch(() => null);
+      return now - (Number(head?.body?.events?.[0]?.firstSeenAt) || 0) <= COLLECTED_RECENTLY_MS;
+    };
+    active = { anime: await collects('anime'), cinema: await collects('cinema') };
+  }
+  const discover = { anime: !active.anime, cinema: !active.cinema };
+  await store.setMeta(COLLECTORS_KEY, { at: now, discover }).catch(() => {});
+  return discover;
+}
+
 export async function installedProviders({ plugins = globalThis.Capacitor?.Plugins, includeOfficialFeeds = false, fetchImpl = globalThis.fetch } = {}) {
   const out = [];
   if (includeOfficialFeeds && typeof fetchImpl === 'function') {
-    out.push(officialAnimeUpdatesProvider({ fetchImpl }));
-    out.push(officialCinemaUpdatesProvider({ fetchImpl }));
+    if (includeOfficialFeeds === true || includeOfficialFeeds.anime) out.push(officialAnimeUpdatesProvider({ fetchImpl }));
+    if (includeOfficialFeeds === true || includeOfficialFeeds.cinema) out.push(officialCinemaUpdatesProvider({ fetchImpl }));
   }
   try {
     const sources = await manga.sources();
@@ -81,7 +113,7 @@ export function startLatestRunner({
   clearTimer = clearTimeout,
   signalsMs = SIGNALS_MS,
 }) {
-  const loadProviders = providers ?? (() => installedProviders({ includeOfficialFeeds: !send }));
+  const loadProviders = providers ?? (async () => installedProviders({ includeOfficialFeeds: await sectionsToDiscover(store, send) }));
   let current = [];
   let stopped = false;
   let booted = false;
@@ -117,7 +149,9 @@ export function startLatestRunner({
       }
     },
     seedOnEmpty: true,
+    shown: shownHere,
     onEvents: async (events) => {
+      if (!send) return; // بلا خادم: الخط الزمني نفسه هو السجل، ولا أحد يرفع ما ينتظر
       await recordLocalEvents(store, events).catch(() => {});
       kick();
     },
@@ -131,21 +165,31 @@ export function startLatestRunner({
       try { fn(events); } catch {}
     }
   };
-  const allowSignal = (section, key, title) => latestAllowed({ section, key }, { title, ref: { title } });
-  const allowBackupEvent = (e) => allowSignal(e.section, e.sources?.[0]?.s ?? '', e.title);
-
-  let pulling = null;
+  const threadOptions = { onEvents: emitThreadEvents, visible: shownHere };
+  let pulling = null, retryTimer = null, failures = 0;
+  /** الخيطان معًا: السجل المشترك، ونسخة الحساب (استعادة في أول تشغيل ثم الجديد فقط). الشاشة تُبلَّغ مع كل صفحة تصل. */
   const pullNow = async () => {
     if (!send || stopped || !ready()) return { accepted: 0, rejected: 0, events: [] };
     if (pulling) return pulling;
+    clearTimer(retryTimer);
     pulling = Promise.all([
-      pullSignals(store, send, { allow: allowSignal, onEvents: emitThreadEvents }).catch(() => ({ accepted: 0, rejected: 0 })),
-      syncBackup(store, send, { allow: allowBackupEvent, onEvents: emitThreadEvents }).catch(() => ({ synced: 0 })),
+      pullSignals(store, send, threadOptions).catch(() => ({ accepted: 0, rejected: 0, ok: false })),
+      restoreBackup(store, send, threadOptions)
+        .then((r) => (r.ok === false ? { synced: r.restored, ok: false } : syncBackup(store, send, threadOptions)))
+        .catch(() => ({ synced: 0, ok: false })),
     ])
-      .then(([sig, bak]) => ({ accepted: (sig?.accepted ?? 0) + (bak?.synced ?? 0), rejected: sig?.rejected ?? 0 }))
+      .then(([sig, bak]) => {
+        const failed = sig.ok === false || (bak.ok === false && !bak.needsServerUpdate);
+        failures = failed ? failures + 1 : 0;
+        const wait = PULL_RETRY_MS[failures - 1];
+        if (failed && wait && !stopped) retryTimer = setTimer(() => { if (!stopped && visible()) void pullNow(); }, wait);
+        return { accepted: sig.accepted + (bak.synced ?? 0), rejected: sig.rejected };
+      })
       .finally(() => { pulling = null; });
     return pulling;
   };
+  const onOnline = () => { failures = 0; void pullNow(); };
+  globalThis.addEventListener?.('online', onOnline);
 
   const signalsLoop = () => {
     clearTimer(signalsTimer);
@@ -161,6 +205,8 @@ export function startLatestRunner({
   const onVisible = () => {
     if (!visible()) {
       hiddenSince = Date.now();
+      // ما كُشف قبل لحظات يصل الأعضاء الآن، لا حين يُفتح هذا الجهاز بعد أيام
+      kick(0);
       return;
     }
     const awayMs = hiddenSince ? Date.now() - hiddenSince : 0;
@@ -175,11 +221,7 @@ export function startLatestRunner({
   let initialThreads = null;
   async function threadsBefore() {
     if (!send || stopped) return;
-    // سحب إشارات الأصدقاء أولًا وبالتوازي مع استعادة النسخة: تظهر اكتشافات الأصدقاء خلال أجزاء من الثانية قبل محرك 600
-    await Promise.allSettled([
-      pullNow(),
-      restoreBackup(store, send, { onEvents: emitThreadEvents }).catch(() => {}),
-    ]);
+    await pullNow();
   }
 
   let timer = null;
@@ -288,6 +330,7 @@ export function startLatestRunner({
   if (send && ready()) {
     initialThreads = Promise.resolve().then(() => (stopped ? null : threadsBefore()));
   }
+  if (!send) void forgetUnsent(store).catch(() => {});
   signalsLoop();
   kick(5_000);
   schedule(firstDelayMs);
@@ -300,6 +343,8 @@ export function startLatestRunner({
       clearTimer(timer);
       clearTimer(pushTimer);
       clearTimer(signalsTimer);
+      clearTimer(retryTimer);
+      globalThis.removeEventListener?.('online', onOnline);
       doc?.removeEventListener?.('visibilitychange', onVisible);
     },
     runNow: async (opts) => { if (stopped) return null; current = await loadProviders(); return engine.runCycle(opts); },
@@ -317,6 +362,8 @@ export function startLatestRunner({
         threadEventListeners.delete(fn);
       };
     },
+    /** أحداث وصلت بطريق آخر (مرآة الخادم، الهجرة): الشاشات تُبلَّغ بها كما تُبلَّغ بالخيطين. */
+    announce: emitThreadEvents,
     onProgress: engine.onProgress,
     lastTrace: () => engine.lastTrace?.() ?? null,
     get running() { return engine.running; },

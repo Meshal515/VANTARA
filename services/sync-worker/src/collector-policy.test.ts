@@ -23,3 +23,11 @@ describe('94% global collector scheduling', () => {
     expect(plannedCollectors('manga-local',0,false)).toEqual(['anilist','cinemeta-series','cinemeta-movies']);
   });
 });
+
+it('the single hourly schedule of a personal server runs the same jobs as the three schedules of the original', () => {
+  const start = Date.UTC(2026, 11, 30);
+  const jobs = (fires: (minute: number) => boolean) => Array.from({ length: 24 * 60 }, (_, minute) => (fires(minute) ? plannedCollectors('manga-local', start + minute * 60_000).map((job) => `${minute}:${job}`) : [])).flat();
+  const original = (m: number) => [2, 32].includes(m % 60) || (m % 60 === 6 && Math.floor(m / 60) % 2 === 0) || (m % 60 === 10 && Math.floor(m / 60) % 6 === 0);
+  expect(jobs((m) => [2, 6, 10, 32].includes(m % 60))).toEqual(jobs(original));
+  expect(jobs(original).length).toBe(48 + 12 + 4);
+});

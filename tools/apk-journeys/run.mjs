@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { boot } from '../ui-qa/rig.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readMangaBanner } from './design-stage.mjs';
+import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 
@@ -564,6 +565,21 @@ await journey('صفوف كتالوجات الإضافات (23 ديسمبر): ب�
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(addonRows);
   if (out.without.rows || out.without.asked || !out.saved || out.cards !== 3 || !out.shown || out.title !== 'Journey Movies' || out.order.join() !== 'journey-genres,cn-addon-rows,cn-credit') throw new Error('صفوف الإضافات: ' + JSON.stringify(out));
+  return out;
+});
+
+await journey('رجوع بعد غياب 5 أيام (30 ديسمبر): المحفوظ فورًا، ثم أحدث ما كشفه الأعضاء على شاشة الرئيسية خلال ثانيتين، بلا مصادر على الجهاز وبلا ضغطة، والمتراكم كله يُحفظ في SQLite', async () => {
+  await device.shell(`am force-stop ${PKG}`);
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(returnAfterAbsence, { visibleSrc: VISIBLE_FN });
+  await page.screenshot({ path: join(OUT, 'return-after-absence.png') }).catch(() => {});
+  await page.evaluate(endReturn);
+  if (out.oldMs == null) throw new Error('المحفوظ على الجهاز لم يظهر: ' + JSON.stringify(out));
+  if (out.newestMs == null || out.newestMs > 2000) throw new Error('أحدث ما كشفه الأعضاء لم يظهر خلال ثانيتين: ' + JSON.stringify(out));
+  if (!/قبل 5 دقائق|قبل 6 دقائق/.test(out.when) || !out.page?.includes('Journey Work 1')) throw new Error('الوقت أو شاشة «آخر التحديثات»: ' + JSON.stringify(out));
+  if (out.stored !== 1540) throw new Error('المتراكم ناقص في مخزن الجهاز: ' + JSON.stringify(out));
   return out;
 });
 
