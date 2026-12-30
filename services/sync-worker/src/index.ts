@@ -760,25 +760,23 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
   let delivered = 0;
   for (let round = 0; round < CATCH_UP_ROUNDS && serverRev - lower > span; round += 1) {
     const upper = lower + span;
-    const window = await readWindow(lower, upper);
-    const cut = window.pages.filter((p) => p.truncated).map((p) => p.maxRev);
-    const reached = cut.length ? Math.min(...cut) : upper;
-    delivered += deliver(window.tables, reached);
+    const { tables, pages, count } = await readWindow(lower, upper);
+    // المؤشر بعد قطعٍ هو أصغر ما بلغه جدولٌ مقطوع، لا أعلى rev في الدفعة: `nextDeltaCursor` تحمل القاعدة واختبارها.
+    const reached = nextDeltaCursor(pages, { cursor: lower, serverRev: upper });
+    delivered += deliver(tables, reached.cursor);
     // قُطع جدول: ما بعد القطع يُعاد، فالنافذة التالية بقدر ما اتسع له
-    span = cut.length
-      ? Math.max(1, reached - lower)
-      : Math.floor(span * Math.min(8, Math.max(1, CATCH_UP_ROWS / 4 / Math.max(1, window.count))));
-    lower = reached;
+    span = reached.more
+      ? Math.max(1, reached.cursor - lower)
+      : Math.floor(span * Math.min(8, Math.max(1, CATCH_UP_ROWS / 4 / Math.max(1, count))));
+    lower = reached.cursor;
     if (delivered >= CATCH_UP_ROWS) break;
   }
   // توقف النوافذ عند سقف الجولات أو ما يكفي من الصفوف: الباقي في الطلب التالي
   if (delivered >= CATCH_UP_ROWS || serverRev - lower > span) return page(lower, lower < serverRev);
 
-  const tail = await readWindow(lower, null);
-  // المؤشر بعد قطعٍ هو أصغر ما بلغه جدولٌ مقطوع، لا أعلى rev في الدفعة:
-  // السقف لكل جدول والمؤشر واحد. `nextDeltaCursor` تحمل القاعدة واختبارها.
-  const next = nextDeltaCursor(tail.pages, { cursor: Math.max(cursor, lower), serverRev });
-  deliver(tail.tables, next.more ? next.cursor : Infinity);
+  const { tables, pages } = await readWindow(lower, null);
+  const next = nextDeltaCursor(pages, { cursor: Math.max(cursor, lower), serverRev });
+  deliver(tables, next.more ? next.cursor : Infinity);
   return page(next.cursor, next.more);
 }
 
