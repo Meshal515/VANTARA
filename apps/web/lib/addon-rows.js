@@ -16,7 +16,7 @@ const ROW_ITEMS = 20;
 const ROW_TIMEOUT_MS = 12_000;
 const TYPES = new Set(['movie', 'series']);
 
-const storageKey = (account) => `${KEY}:${account || 'local'}`;
+export const addonRowsKey = (account) => `${KEY}:${account || 'local'}`;
 export const catalogKey = (addonKey, type, id) => JSON.stringify([addonKey, type, id]);
 
 /** إضافات كثيرة تلزم `genre` وتعطي خياراته: أول خيار هو القائمة العامة عندها. بلا خيار معلن لا يُعرض الكتالوج. */
@@ -49,7 +49,7 @@ export function catalogChoices(addons) {
 /** مفاتيح ما اختاره هذا الحساب، بترتيب الاختيار. */
 export function readAddonRows(account, storage = globalThis.localStorage) {
   try {
-    const saved = JSON.parse(storage?.getItem(storageKey(account)) ?? '[]');
+    const saved = JSON.parse(storage?.getItem(addonRowsKey(account)) ?? '[]');
     return Array.isArray(saved) ? [...new Set(saved.filter((k) => typeof k === 'string'))].slice(0, MAX_ADDON_ROWS) : [];
   } catch { return []; }
 }
@@ -57,7 +57,7 @@ export function readAddonRows(account, storage = globalThis.localStorage) {
 /** يعيد false إن رفض الجهاز الحفظ، فتقوله الشاشة بدل أن تُظهر اختيارًا يضيع. */
 export function writeAddonRows(account, keys, storage = globalThis.localStorage) {
   try {
-    storage.setItem(storageKey(account), JSON.stringify([...new Set(keys)].slice(0, MAX_ADDON_ROWS)));
+    storage.setItem(addonRowsKey(account), JSON.stringify([...new Set(keys)].slice(0, MAX_ADDON_ROWS)));
     return true;
   } catch { return false; }
 }
@@ -80,10 +80,10 @@ async function withDeadline(run, ms, outer) {
 /**
  * الصفوف المختارة بترتيبها. كل صف مستقل: إضافة بطيئة أو معطلة لا تؤخر غيرها ولا تُسقطه.
  * `state`: ‏ready فيه أعمال، empty الإضافة ردّت فارغة، unsupported أعمالها بلا رقم IMDb فلا تُفتح صفحتها، failed تعذّر.
- * `onRow(row)` يُستدعى لكل صف فور وصوله.
+ * `onRow(row)` يُستدعى لكل صف فور وصوله. `keys`: كتالوجات بعينها بدل المختار (بنر من كتالوج إضافة).
  */
-export async function loadAddonRows({ runtime, account, signal, onRow, storage = globalThis.localStorage, timeoutMs = ROW_TIMEOUT_MS }) {
-  const chosen = readAddonRows(account, storage);
+export async function loadAddonRows({ runtime, account, signal, onRow, storage = globalThis.localStorage, timeoutMs = ROW_TIMEOUT_MS, keys = null }) {
+  const chosen = keys ?? readAddonRows(account, storage);
   if (!chosen.length) return [];
   await runtime.ready;
   const available = new Map(catalogChoices(runtime.registry.list()).map((c) => [c.key, c]));

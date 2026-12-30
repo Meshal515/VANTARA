@@ -1912,5 +1912,7 @@ export function createAnime(deps) {
   }
 
   const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } discover.destroy(); };
-  return { show, loadHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
+  /** ترتيب «رئيسيتي» تغيّر: الرئيسية المرسومة تُبنى من بياناتها نفسها. */
+  function refreshHome() { if (state.home) renderHome(state.home); }
+  return { show, loadHome, refreshHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }

@@ -1,0 +1,123 @@
+/**
+ * المعاينة الحية: إطار واحد فيه التطبيق نفسه بأعمال فانتارا التجريبية (demo-works.js)، يتغير مع كل اختيار.
+ * إطار لا عنصر داخل الصفحة: مقاسات الشاشة (الجوال والكمبيوتر) وارتفاعها من أبعاد المعاينة نفسها، فتعمل قواعد الشكل كما
+ * تعمل في التطبيق. واحد حي في الشاشة دائمًا، ويُهدم حين يُغادَر مكانه، فلا يبقى في الذاكرة.
+ */
+import { DUR, run } from '../motion-system.js';
+
+const PHONE_MAX = 700;
+let current = null;
+
+/**
+ * مقاس الشاشة المرسومة داخل الإطار. `whole`: شاشة الجهاز كاملة بارتفاعها (المظهر: البنر يُحكم عليه بالشاشة كلها)، وإلا
+ * بعرض المساحة وارتفاعها ما يظهر منها (رئيسيتي: الصفوف أوضح).
+ */
+export function stageSize({ width, height, screenWidth, screenHeight, whole = false }) {
+  const device = screenWidth < 1024;
+  const w = device ? Math.min(screenWidth, screenWidth < PHONE_MAX ? 430 : 900) : Math.max(1100, Math.min(screenWidth - 240, 1360));
+  const full = Math.max(640, Math.min(screenHeight, device ? 1200 : 960));
+  const scale = whole && device ? Math.min(width / w, height / full) : width / w;
+  const seen = Math.max(320, Math.round(height / scale));
+  // ارتفاع الشاشة نفسها دائمًا على الجوال، ولو ظهر بعضها: البنر يأخذ مقاسه منها
+  return { w, h: device ? Math.max(Math.round(full), seen) : seen, seen, scale };
+}
+
+function writeDocument(frame) {
+  const doc = frame.contentDocument;
+  if (!doc) return; // بيئة بلا إطارات (اختبار): الاختيارات تعمل بلا معاينة
+  const heads = [...document.querySelectorAll('link[rel="stylesheet"], head > style:not([id])')].map((n) => n.outerHTML).join('');
+  doc.open();
+  // لا اتصال ولا إطار داخل الإطار: كل ما تعرضه المعاينة من ملفات التطبيق نفسها
+  doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">${heads}<style>.lp-no-dock #bottomNav{opacity:0!important}html{scrollbar-width:none}html::-webkit-scrollbar{display:none}@media(min-width:1024px){.v35{--rail-w:0px!important}.v35 .drawer{display:none!important}}</style></head><body><div id="root"></div><script type="module" src="/v35/live-preview/realm.js"></script></body></html>`);
+  doc.close();
+}
+
+/**
+ * @param {HTMLElement} host عنصر المعاينة (له عرض وارتفاع من CSS)
+ * @param {{ label?: string, state: object }} o
+ */
+export function createLivePreview(host, { label = 'معاينة حية بعمل تجريبي', state, whole = false }) {
+  current?.destroy();
+  const frame = document.createElement('iframe');
+  frame.className = 'lp-frame';
+  frame.title = label;
+  frame.tabIndex = -1;
+  frame.setAttribute('scrolling', 'yes');
+  const cover = document.createElement('div');
+  cover.className = 'lp-wait';
+  host.classList.add('lp-host');
+  host.replaceChildren(frame, cover);
+  let latest = state;
+  let api = null;
+  let dead = false;
+  let queued = 0;
+  let swap = false;
+  let seen = 0;
+
+  const fit = () => {
+    const area = host.parentElement;
+    if (!area?.clientWidth || !host.clientHeight) return;
+    const s = stageSize({ width: area.clientWidth, height: host.clientHeight, screenWidth: innerWidth, screenHeight: innerHeight, whole });
+    host.style.width = `${Math.round(s.w * s.scale)}px`;
+    frame.style.width = `${s.w}px`;
+    frame.style.height = `${s.h}px`;
+    frame.style.transform = `scale(${s.scale})`;
+    seen = s.seen;
+    api?.frame(seen);
+  };
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+  observer?.observe(host.parentElement);
+
+  const onReady = (e) => {
+    if (dead || e.source !== frame.contentWindow || e.data?.vantaraPreview !== 'ready') return;
+    api = frame.contentWindow.__vantaraPreview;
+    api.frame(seen);
+    api.set(latest);
+    // أول رسم يستقر ثم يُكشف: لا هيكل ولا صفحة بيضاء أمام العين
+    setTimeout(() => { if (!dead && !whole) api.focus('hero'); if (!dead) run(cover, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.page, onDone: () => { cover.hidden = true; } }); }, DUR.page);
+  };
+  globalThis.addEventListener?.('message', onReady);
+  fit();
+  writeDocument(frame);
+
+  const controller = {
+    node: host,
+    update(next) {
+      const before = latest;
+      latest = { ...latest, ...next };
+      if (!api) return;
+      // شاشة أخرى (قسم أو صفحة أو نمط) تدخل بتلاشٍ؛ لون أو ترتيب يتبدل في مكانه
+      swap ||= ['section', 'view', 'unified'].some((k) => before[k] !== latest[k]) || JSON.stringify(before.appearance?.style) !== JSON.stringify(latest.appearance?.style) || before.appearance?.unifiedLook !== latest.appearance?.unifiedLook;
+      if (queued) return;
+      queued = requestAnimationFrame(() => {
+        queued = 0;
+        if (dead) return;
+        if (swap) run(frame, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, delay: DUR.tap, fill: 'backwards' });
+        swap = false;
+        api.set(latest);
+      });
+    },
+    focus: (id) => { if (!api) return; requestAnimationFrame(() => requestAnimationFrame(() => { if (!dead) api?.focus(id); })); },
+    scroll: (y) => api?.scroll(y),
+    demo: () => { if (!api) return; requestAnimationFrame(() => requestAnimationFrame(() => { if (!dead) api?.demo(); })); },
+    get ready() { return Boolean(api); },
+    destroy() {
+      if (dead) return;
+      dead = true;
+      if (queued) cancelAnimationFrame(queued);
+      globalThis.removeEventListener?.('message', onReady);
+      observer?.disconnect();
+      try { api?.destroy(); } catch { /* الإطار ذهب قبلنا */ }
+      api = null; // عالم الإطار كله معلّق بهذا المرجع
+      frame.remove();
+      cover.remove();
+      if (current === controller) current = null;
+    },
+  };
+  current = controller;
+  return controller;
+}
+
+/** يُنادى عند مغادرة الإعدادات: لا إطار حي خلف صفحة أخرى. */
+export const releaseLivePreview = () => current?.destroy();
+export const livePreview = () => current;

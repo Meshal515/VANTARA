@@ -4,6 +4,8 @@ import { catalog } from '../../lib/cinema-meta.js';
 import { agoAr, latestGroups, unitLabel } from '../updates-view.js';
 import { getAddonRuntime } from '../../addons/runtime.js';
 import { createAddonRowsHome } from './addon-rows-view.js';
+import { homePlan } from '../../lib/home-layout.js';
+import { wideCard } from '../home-rows.js';
 
 export function createCinemaHome(ctx) {
   const { HERO_FULL_BLEED, billboard, chart, continueCard, continuing, deps, el, genreGrid, homeLists, openDiscover, openLibrary, openList, posterCard, q, rail, shelf, slim } = ctx;
@@ -11,10 +13,28 @@ export function createCinemaHome(ctx) {
 
   const addonRows = createAddonRowsHome({
     account: () => deps.sync?.user?.userId ?? null, el, getRuntime: deps.addonRuntime ?? getAddonRuntime, posterCard, rail,
+    shaped: (...args) => shaped(...args),
     get button() { return ctx.button; },
   });
 
   // ───────────── الرئيسية ─────────────
+
+  /** صف بالشكل الذي اختاره المستخدم في «رئيسيتي»: أغلفة أو عريض أو مرقّم. */
+  function shaped(shape, title, items, opts = {}) {
+    if (shape === 'ranked') {
+      const node = chart(title, items, opts);
+      const sub = node.querySelector('.cn-rail-sub');
+      if (opts.sub && sub) sub.textContent = opts.sub;
+      else if (!opts.imdb) sub?.remove();
+      return node;
+    }
+    if (shape === 'wide') {
+      const node = rail(title, items, (m) => wideCard({ el, title: m.title, art: m.background ?? m.poster, meta: [m.year, m.rating ? `★ ${m.rating.toFixed(1)}` : null], open: () => ctx.openWork(m) }), opts);
+      node.classList.add('hr-rail--wide');
+      return node;
+    }
+    return rail(title, items, posterCard, opts);
+  }
 
   function kindTabs() {
     const tabs = el('nav', 'cn-kinds');
@@ -36,32 +56,41 @@ export function createCinemaHome(ctx) {
     const page = el('div', 'cn-home');
     const k = ctx.state.kind;
     const wants = (t) => k === 'all' || k === t;
-    const heroItems = (k === 'series' ? data.series : k === 'movie' ? data.movies : [data.movies?.[0], data.series?.[0], data.movies?.[1], data.series?.[1], data.movies?.[2]])
+    const plan = homePlan('cinema', deps.sync?.user?.userId ?? null);
+    const lists = { movies: data.movies, series: data.series, topMovies: data.topMovies, fresh: data.fresh, topSeries: data.topSeries };
+    // البنر من الكتالوج الذي اختاره المستخدم؛ ولو لم يصل أو لم يكن فيه ما يناسب التبويب فالمصمّم
+    const picked = plan.hero ? (lists[plan.hero] ?? addonRows.heroItems(plan.hero, () => { if (ctx.state.home) renderHome(ctx.state.home); }) ?? []).filter((m) => m && wants(m.type)) : [];
+    const heroItems = (picked.length ? picked : k === 'series' ? data.series : k === 'movie' ? data.movies : [data.movies?.[0], data.series?.[0], data.movies?.[1], data.series?.[1], data.movies?.[2]])
       .filter((m) => m && (m.background || m.poster))
       .slice(0, 5);
     page.append(kindTabs());
     if (heroItems.length) page.append(billboard(heroItems));
     page.classList.toggle('cn-hero-alt', HERO_FULL_BLEED && heroItems.length > 0);
+    const rows = [];
+    const list = (id, title, items, opts) => { if (items?.length && plan.shows(id)) rows.push([id, shaped(plan.shape(id), plan.title(id, title), items, opts)]); };
     const cont = continuing().filter((w) => wants(w.type));
-    if (cont.length) page.append(rail('أكمل المشاهدة', cont.slice(0, 12), continueCard, { more: () => openLibrary('continue') }));
-    const later = shelf('later').filter((x) => !x.type || wants(x.type));
-    if (later.length) page.append(rail('أتابعها', later.slice(0, 16), posterCard, { more: () => openLibrary('later') }));
+    if (cont.length) rows.push(['continue', rail(plan.title('continue', 'أكمل المشاهدة'), cont.slice(0, 12), continueCard, { more: () => openLibrary('continue') })]);
+    list('later', 'أتابعها', shelf('later').filter((x) => !x.type || wants(x.type)).slice(0, 16), { more: () => openLibrary('later') });
     const fresh = (ctx.state.updates ?? []).filter((g) => wants(g.kind === 'movie' ? 'movie' : 'series'));
-    if (fresh.length) page.append(rail('آخر التحديثات', fresh, updateCard, { more: deps.openUpdates ? () => deps.openUpdates('cinema') : undefined }));
+    if (fresh.length) rows.push(['updates', rail(plan.title('updates', 'آخر التحديثات'), fresh, updateCard, { more: deps.openUpdates ? () => deps.openUpdates('cinema') : undefined })]);
     const skip = new Set(heroItems.map((m) => m.id));
-    const rest = (list) => (list ?? []).filter((m) => !skip.has(m.id));
+    const rest = (all) => (all ?? []).filter((m) => !skip.has(m.id));
     // «الكل» يفتح نفس قائمة الصف من Cinemeta كاملة (homeLists)
     const all = (key) => ({ more: () => openList(homeLists()[key]) });
-    if (wants('movie') && data.movies?.length) page.append(rail('أفلام رائجة الآن', rest(data.movies), posterCard, all('movies')));
-    if (wants('series') && data.series?.length) page.append(rail('مسلسلات يتابعها الجميع', rest(data.series), posterCard, all('series')));
-    if (wants('movie') && data.topMovies?.length) page.append(chart('أعلى الأفلام تقييمًا', data.topMovies, all('topMovies')));
-    if (wants('movie') && data.fresh?.length) page.append(rail(`جديد ${new Date().getFullYear()}`, data.fresh, posterCard, { sub: 'صدرت هذه السنة', ...all('fresh') }));
-    if (wants('series') && data.topSeries?.length) page.append(chart('أعلى المسلسلات تقييمًا', data.topSeries, all('topSeries')));
-    const genreLists = [data.movies, data.series, data.topMovies, data.topSeries, data.fresh].map((l) => l ?? []);
-    page.append(genreGrid((g) => openDiscover({ genre: g, type: k === 'series' ? 'series' : 'movie' }), genreLists, k === 'series' ? 'series' : 'movie'));
-    // ما اختاره المستخدم من كتالوجات إضافاته: بعد كل الأقسام، وبلا اختيار لا شيء
-    const extra = addonRows.mount(wants);
-    if (extra) page.append(extra);
+    if (wants('movie')) list('movies', 'أفلام رائجة الآن', data.movies?.length ? rest(data.movies) : [], all('movies'));
+    if (wants('series')) list('series', 'مسلسلات يتابعها الجميع', data.series?.length ? rest(data.series) : [], all('series'));
+    if (wants('movie')) list('topMovies', 'أعلى الأفلام تقييمًا', data.topMovies, { imdb: true, ...all('topMovies') });
+    if (wants('movie')) list('fresh', `جديد ${new Date().getFullYear()}`, data.fresh, { sub: 'صدرت هذه السنة', ...all('fresh') });
+    if (wants('series')) list('topSeries', 'أعلى المسلسلات تقييمًا', data.topSeries, { imdb: true, ...all('topSeries') });
+    if (plan.shows('genres')) {
+      const genreLists = [data.movies, data.series, data.topMovies, data.topSeries, data.fresh].map((l) => l ?? []);
+      rows.push(['genres', genreGrid((g) => openDiscover({ genre: g, type: k === 'series' ? 'series' : 'movie' }), genreLists, k === 'series' ? 'series' : 'movie')]);
+    }
+    // ما اختاره المستخدم من كتالوجات إضافاته: بعد كل الأقسام، أو حيث رتّبها في «رئيسيتي». وبلا اختيار لا شيء
+    const extra = addonRows.mount(wants, { layout: plan, split: plan.ordered });
+    if (plan.ordered) rows.push(...(extra ?? []));
+    page.append(...plan.arrange(rows));
+    if (extra && !plan.ordered) page.append(extra);
     page.append(el('p', 'cn-credit', 'بيانات الأعمال من Cinemeta · القصص معرّبة · التشغيل من المصادر العربية'));
     q('cinemaHome').replaceChildren(page);
     return page;
