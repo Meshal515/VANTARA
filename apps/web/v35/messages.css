@@ -178,7 +178,7 @@ html .v35 #majlis > .social-tabs > .social-tab.active { color: var(--text-1) !im
 /* الصورة والفريم والصوت */
 .v35 .mt-photo { position: relative; display: block; width: min(300px, 74vw, calc(360px * var(--ratio))); padding: 0; border: 0; border-radius: 18px; overflow: hidden; background: var(--surface-2); cursor: zoom-in; }
 .v35 .mt-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.v35 .mt-badge { position: absolute; inset-inline-end: 10px; bottom: 10px; padding: 3px 9px; border-radius: 9px; background: rgba(0, 0, 0, 0.78); color: #fff; font-size: 12px; font-weight: 800; }
+.v35 .mt-badge { position: absolute; inset-inline-end: 10px; bottom: 10px; padding: 3px 9px; border-radius: 9px; background: var(--shade-4); color: var(--text-1); font-size: 12px; font-weight: 800; }
 /* الفريم بطاقة في المحادثة لا صفحة: الصفحة كاملة تفتح بلمسة. كان يغطي الشاشة (المالك، 30 ديسمبر) */
 .v35 .mt-frame { display: grid; gap: 8px; width: min(190px, 52vw); padding: 0; border: 0; background: none; font: inherit; text-align: start; cursor: pointer; }
 .v35 .mt-frame-shot { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 16px; background: var(--surface-2); }

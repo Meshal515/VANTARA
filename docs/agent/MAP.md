@@ -185,6 +185,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `MangaSelfUpdate.kt` ~40L — exports: MangaSelfUpdate
 - `NativeExtensionIcons.kt` ~250L — exports: NativeExtensionIcons, NativeIconBounds, NativeIconArchive, NativeIconPngStore
 - `NativeIconCache.kt` ~20L — exports: NativeIconCache
+- `SecretStorePlugin.kt` ~100L — exports: SecretFiles, KeystoreBox, SecretStorePlugin
 - `SitePageRequests.kt` ~20L — exports: SitePageRequests
 - `StoragePlugin.kt` ~150L — exports: StoragePlugin
 - `SystemUiPlugin.kt` ~400L — exports: DocumentVerifyResult, SafDocumentSessionStore, SystemUiPlugin
@@ -372,6 +373,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `preload.cjs` ~60L
 - `profile.cjs` ~10L
 - `public-fetch.cjs` ~70L
+- `secret-store.cjs` ~50L — أسرار قليلة تخص هذا الجهاز على ويندوز (رمز Cloudflare للمالك): مشفّرة بـsafeStorage (DPAPI لحساب ويندوز نفسه).
 - `security.cjs` ~60L
 - `source-browser.cjs` ~250L
 - `source-smoke.cjs` ~40L
@@ -569,6 +571,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `route-validity.js` ~200L — صلاحية رابط المشاهدة وترتيب «شغّل الأفضل» — مصدر الحقيقة الواحد للأنمي والسينما والويندوز. — exports: VALIDITY, VALIDITY_AR, measuredSeeds, validity, isValid, isChecking, isUnavailable, FAILURES +6 — tests: host-breaker.test.js, route-validity.test.js, watching.test.js
 - `runtime-capacity.js` ~250L — exports: S23_SAFE_OPERATING_ENVELOPE, createRuntimeCapacityController, runtimeCapacity — tests: runtime-capacity.test.js
 - `same-frame.js` ~40L — النسخة الواضحة من لقطة حلقة: اللقطة نفسها، لا لقطة أخرى (بلاغ المالك، 30 ديسمبر 2026: «فجأة تغيّرت صورته»). — exports: sharpNow, sharpFrame, sameFrame — tests: anime-art.test.js, anime-episodes.test.js, anime-hero-scheduler.test.js, hero-pick.test.js +1
+- `secret-store.js` ~50L — سر يخص هذا الجهاز وحده (رمز Cloudflare للمالك): مشفّر بمفتاح الجهاز نفسه، لا نصًا في تخزين الصفحة. — exports: available, putSecret, getSecret, dropSecret, adoptPlain — tests: secret-store.test.js
 - `server-api.js` ~20L — طبقة الاتصال الوحيدة بخوادم VANTARA. كل نداء لخادم (`/v1/…`) يمر من هنا، فيحمل نسخة العميل وقناته ومنصته دا… — exports: serverFetch — tests: join-server.test.js
 - `server-snapshot.js` ~250L — VANTARA — Hourly Server Snapshot Manager for every saved server (identity, membership), plus the join waiti… — exports: SNAPSHOT_INTERVAL_MS, createServerSnapshotManager — tests: journeys.test.js, residency-ten-of-ten.test.js, server-life.test.js, server-snapshot.test.js +1
 - `server-storage.js` ~150L — تخزين الخوادم: بنية واحدة لكل خادم، بلا استثناء. جلسة كل خادم وسجل حماية جلسته ومنحة PIN وطابوره ومرآته — exports: LEGACY_SERVER_ID, LEGACY_SERVER_URL, serverIdOf, readScoped, legacyKeyFor, mirrorLegacySignOut, legacyCacheOwner, legacySessionRecord +7
@@ -727,13 +730,13 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime-today.js` ~550L — exports: airingStatus, lineupOrder, LINEUP_MIN, withUpcoming, todayRow, defaultPick, TODAY_KEY, readTodayMemory +3 — tests: anime-today.test.js, home-banners.test.js, home-rows.test.js, owner-5issues-20261207.test.js
 - `anime.css` ~4.0kL — VANTARA ANIME — الهوية والتركيب. — tests: anime-hero-race.test.js, work-looks.test.js
 - `anime.js` ~2.0kL — exports: animeAddonIdentity, addToAnimeList, readWatch, recordWatch, createAnime — tests: anime-account.test.js, anime-episodes-art.test.js, anime-functional-parity.test.js, anime-hero-no-art.test.js +13
-- `appearance.js` ~400L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, HOME_STYLES +24 — tests: accent-contrast.test.js, appearance.test.js, choose-look.test.js, contrast.test.js +6
+- `appearance.js` ~400L — المظهر: نمط صفحة العمل ولون كل قسم والخلفية. يُحفظ على هذا الجهاز فقط. — exports: readPreference, writePreference, preferenceSaved, WORK_STYLES, MANGA_WORK_STYLES, RETIRED_STYLES, CINEMA_WORK_STYLES, HOME_STYLES +24 — tests: accent-contrast.test.js, appearance.test.js, choose-look.test.js, experience.test.js +5
 - `card-reconcile.js` ~20L — Keep card/image nodes for the same work across sync and source refreshes. — exports: reconcileCardNodes — tests: card-reconcile.test.js
 - `cards.css` ~300L — ═════════════ نظام تصميم البطاقات — VANTARA (قرار المالك، 9 نوفمبر) ═════════════
 - `cinema.css` ~2.1kL — VANTARA CINEMA — الهوية. — tests: cinema-home-layout.test.js, zero-lag-20261207.test.js
 - `cinema.js` ~1.5kL — exports: HERO_FULL_BLEED, routeSourceLabel, routeSelectable, routePending, routeDisplayName, playKey, runtimeAr, remainingAr +11 — tests: batch-c-stabilization.test.js, cinema-continue-menu.test.js, cinema-home-layout.test.js, cinema-looks.test.js +6
 - `collapse-hero.js` ~200L — بطل صفحة العمل وهو ينطوي مع التمرير (الأنمي والسينما). — exports: collapseProgress, heroFrame, lerp, rangeProgress, flingHoldRisk, bindCollapsingHero — tests: collapse-hero.test.js, depth.test.js, zero-lag-20261207.test.js
-- `core.css` ~4.4kL — ───── رموز نظام الحركة (VANTARA Motion System، docs/brand/motion/SYSTEM.ar.md) ───── — tests: cinema-home-layout.test.js, dock-compact-motion.test.js, drawer-settled.test.js, image-loading.test.js +3
+- `core.css` ~4.3kL — ───── رموز نظام الحركة (VANTARA Motion System، docs/brand/motion/SYSTEM.ar.md) ───── — tests: cinema-home-layout.test.js, dock-compact-motion.test.js, drawer-settled.test.js, image-loading.test.js +3
 - `covers.js` ~300L — الأغلفة: من أين تُجلب، وأين تُحفظ. — exports: coverCandidates, coverPreview, cachedCover, forgetCover, PATIENT_BUDGET_MS, nativeCover, _inflightCovers, knownCover +6 — tests: batch8-engineering-loop.test.js, cover-backfill.test.js, covers.test.js, own-cover.test.js +2
 - `depth.js` ~200L — العمق مع التمرير — ملف واحد لكل الأنماط في كل الأقسام (قرار المالك، 12 نوفمبر). — exports: DEPTH_SPECS, DESKTOP_DEPTH_SPECS, DESKTOP_DEPTH_QUERY, depthSpecOf, layerValue, depthMotion, lookMotion, mountDepth — tests: depth.test.js, home-look.test.js, manga-depth.test.js
 - `desktop-browse.css` ~300L — التصفح على الكمبيوتر (ويندوز والمتصفح بالماوس): شبكات عمودية بدل الشرائط الأفقية.
@@ -822,6 +825,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `text-actions.js` ~10L — النصوص العادية تُنسخ من قائمة VANTARA؛ حقول التحرير تحتفظ بتحديد Android. — exports: copyableText, editableText — tests: text-actions.test.js
 - `together.css` ~300L — VANTARA Together — الدعوة، البطاقة، الأفاتارات في الشريط، لوحة الغرفة
 - `together.js` ~850L — VANTARA Together — الواجهة: الدعوة بالأفاتارات، بطاقة الشات، الأفاتارات داخل — exports: mediaFromRoom, kindLabel, stateLabel, LEFT_GRACE_MS, statusToast, positionLabel, stripPeople, ROOM_LIFE_MS +3 — tests: together-regression.test.js, together-room-fixes.test.js, together.test.js
+- `tokens.css` ~100L — لغة فانتارا: كل رمز شكل في التطبيق من هنا وحده (أمر المالك، 31 ديسمبر 2026: «لغة خاصة فينا، ما هي متشتتة»). — tests: appearance.test.js
 - `unified-discover.css` ~40L — «اكتشف» الموحد: بلا حاويات حول الأقسام، حافة يمنى واحدة 20px، وإيقاع 28px بين الأقسام
 - `unified-discover.js` ~350L — «اكتشف» الموحد (توحيد المحتوى): كان شريط «اكتشف» يفتح اكتشاف المانجا وحده، و«التصنيفات» و«كل الأعمال» — exports: DISCOVER_TYPES, createCinemaPager, createUnifiedDiscover — tests: unified-view.test.js
 - `unified-home.js` ~150L — الرئيسية المشتركة (توحيد المحتوى): أعمالك من الأقسام الثلاثة في مكان واحد، كل عمل بوسم نوعه. — exports: KINDS, KIND_TAG, describeRef, collectItems, dedupeByIds, loadIdentity, unifiedFeed, filterItems +1 — tests: unified-home.test.js
@@ -972,7 +976,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `experience.js` ~300L — بنية التجربة (experience.js) (section of shell.js mountV35) — exports: applyExperience, browseSection, downloadsDeps, editProfile, loadUnifiedData, openRecentMenu, openTogetherMedia, openUnified +5
 - `home.js` ~550L — الرئيسية (section of shell.js mountV35) — exports: globalPopular, homeSnapshots, latestFirstPage, loadHome, orderedSafeMangaSources, recentFromLatest, refreshFriendsHero, renderHome +1 — tests: home-rows.test.js, zero-lag-20261207.test.js
 - `library-rating.js` ~150L — (section of shell.js mountV35) — exports: afterLibraryChange, chooseProfileTop, openTopPicker, removeFromTop, toggleTopCurrent, topSlots, topTitle
-- `library.js` ~250L — المكتبة (section of shell.js mountV35) — exports: ANIME_GENRES, CINEMA_GENRES, GENRE_PIN_KEY, genreArtCache, genreCover, genreHue, genreLabel, mixedTrending +9
+- `library.js` ~250L — المكتبة (section of shell.js mountV35) — exports: ANIME_GENRES, CINEMA_GENRES, GENRE_PIN_KEY, genreArtCache, genreCover, genreLabel, mixedTrending, openUnifiedResult +8
 - `manga-banner.js` ~250L — البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية (section of shell.js mountV35) — exports: bindHero, destroy, heroCoverNode, heroPosition, restartHero — tests: manga-banner-offscreen.test.js, web-findings-rest.test.js
 - `mark-chapters.js` ~300L — «علّم فصول»: وضع تحديد فوق القائمة أو الشبكة في الأنماط الأربعة (section of shell.js mountV35) — exports: chapterCell, chapterRow, enterMarkMode, exitMarkMode, openChapter, paintReleaseBeat, readTogetherCurrent — tests: honest-states.test.js, work-page-tidy.test.js
 - `notifications.js` ~100L — الإشعارات (section of shell.js mountV35) — exports: KIND_ICON, nameOf, notificationCopy, notificationsVisible, personOf
@@ -1268,6 +1272,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## tools/agent/
 - `apply-recipe.mjs` ~70L — Apply a module-extraction recipe to the current checkout.
 - `dead-code.mjs` ~150L — Provably dead code inside modules, found with TypeScript scope resolution.
+- `design-language.mjs` ~400L — لغة التصميم الواحدة: يحوّل القيمة المكتوبة بيدها إلى رمزها في apps/web/v35/tokens.css، ويمنع الزيادة. — exports: EXEMPT, declarations, parseColor, hueOf, isPurple, colorToken, shadowTokens, transformCss +8 — tests: repository-safety.test.mjs
 - `map.mjs` ~100L — Generated repository map for agents: docs/agent/MAP.md.
 - `module-split.mjs` ~750L — Mechanical, behavior-preserving module extraction for ES modules. — exports: analyze, extract, factory, hoist
 - `shell-sync.mjs` ~80L — Register new web modules everywhere the repository requires, then refresh the shell digest.

@@ -7,7 +7,10 @@ import * as dockModule from './dock.js';
 import { createSectionSwitcher } from './shell/section-switcher.js';
 
 const { T, createCrossfade, createDock, createLayers } = dockModule;
-const SCRIM = dockModule.SCRIM ?? 0.45;
+    // القيمة رمز من لغة التصميم (tokens.css): تُقرأ من مصدرها
+    const tokens = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
+    const token = /\.v35 \.dock-scrim \{[^}]*background: var\((--[\w-]+)\)/.exec(css)[1];
+    expect(Number(new RegExp(`${token}: rgb\\(var\\(--ink\\) / ([\\d.]+)\\)`).exec(tokens)[1])).toBe(dockModule.SCRIM);
 const css = readFileSync(new URL('./core.css', import.meta.url), 'utf8');
 let clock, frames, timers;
 const saved = {};
@@ -101,7 +104,7 @@ describe('الشريط يسلّم ستاره', () => {
     expect(Number(scrim.style.opacity)).toBeLessThan(1);
   });
   it('عتمة الستار في الكود هي عتمته في core.css', () => {
-    expect(Number(/\.v35 \.dock-scrim \{[^}]*rgba\([^)]*,\s*([\d.]+)\)/.exec(css)[1])).toBe(dockModule.SCRIM);
+    expect(Number(/\.v35 \.dock-scrim \{[^}]*rgba?\([^)]*[,/]\s*([\d.]+)\)/.exec(css)[1])).toBe(dockModule.SCRIM);
   });
 });
 

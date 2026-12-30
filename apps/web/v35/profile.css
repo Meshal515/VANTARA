@@ -154,12 +154,12 @@
 .v35 .pf-seal[data-state='shut'] .pf-seal-mark svg:last-child { opacity: 0; transform: scaleY(0.1); }
 .v35 .pf-seal:active .pf-seal-mark { transform: scale(0.9); }
 .v35 .pf-seal[aria-expanded='true'] { color: var(--text-1); }
-.v35 .pf-seal:focus-visible { outline: 2px solid #f2f2f2; outline-offset: -4px; border-radius: 12px; }
-.v35 .pf-seal-note { position: absolute; z-index: 12; box-sizing: border-box; width: max-content; max-width: min(300px, calc(100% - 24px)); padding: 14px 16px; border-radius: 16px; background: #242424; color: #f2f2f2; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); text-align: start; }
-.v35 .pf-seal-note::before { content: ''; position: absolute; top: -5px; left: calc(var(--tip, 50%) - 6px); width: 12px; height: 12px; border-radius: 3px; background: #242424; transform: rotate(45deg); }
+.v35 .pf-seal:focus-visible { outline: 2px solid var(--paint); outline-offset: -4px; border-radius: 12px; }
+.v35 .pf-seal-note { position: absolute; z-index: 12; box-sizing: border-box; width: max-content; max-width: min(300px, calc(100% - 24px)); padding: 14px 16px; border-radius: 16px; background: var(--surface-3); color: var(--text-1); box-shadow: var(--shadow-2); text-align: start; }
+.v35 .pf-seal-note::before { content: ''; position: absolute; top: -5px; left: calc(var(--tip, 50%) - 6px); width: 12px; height: 12px; border-radius: 3px; background: var(--surface-3); transform: rotate(45deg); }
 .v35 .pf-seal-body { position: relative; display: grid; gap: 10px; }
 .v35 .pf-seal-line { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.6; }
-.v35 .pf-seal-act { justify-self: start; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #f2f2f2; color: #0a0a0a; font: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; }
+.v35 .pf-seal-act { justify-self: start; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--paint); color: var(--on-paint); font: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; }
 .v35 .pf-seal-act:disabled { opacity: 0.5; }
 .v35 .pf-stats-box { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .v35 .pf-stats-box > .pf-stats { flex: 1; min-width: 0; }
