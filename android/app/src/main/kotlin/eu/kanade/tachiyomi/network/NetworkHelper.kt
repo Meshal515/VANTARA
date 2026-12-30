@@ -160,6 +160,7 @@ class NetworkHelper(context: Context) {
         .dns(HostRouting)
         // عزل نطاق الحساب على مستوى كل طلب OkHttp وكاش القرص
         .addInterceptor(AccountScopeInterceptor())
+        .addInterceptor(eu.kanade.tachiyomi.network.interceptor.TextResponseLimit())
         .addNetworkInterceptor(ScopeCacheTagNetworkInterceptor())
         // الأول دائمًا: توجيه مضيفات مسجّلة (محرك الأنمي)؛ بلا تسجيل لا يفعل شيئًا
         .addInterceptor(HostRouting)
