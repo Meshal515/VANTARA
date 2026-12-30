@@ -77,6 +77,14 @@ export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs =
   let painted = '';
   const text = (n) => n?.textContent.replace(/\s+/g, ' ').trim() ?? '';
   const looking = () => (offline ? out.oldMs == null : out.newestMs == null);
+  // رُسمت ولا تُرى: ما الذي يخفيها؟ يُكتب في السجل كلما تغيّر
+  let hiddenBy = '';
+  const whyHidden = (node) => {
+    const name = (n) => `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ''}.${String(n.className?.baseVal ?? n.className).split(' ').slice(0, 2).join('.')}`;
+    for (let n = node; n && n.nodeType === 1; n = n.parentElement) { const c = getComputedStyle(n); if (c.display === 'none' || c.visibility === 'hidden' || Number(c.opacity) < 0.05) return `${name(n)} ${c.display === 'none' ? 'display' : c.visibility === 'hidden' ? 'visibility' : `opacity ${c.opacity}`} (${n.getAnimations().map((x) => `${x.playState}@${Math.round(x.currentTime ?? -1)}`).join() || 'بلا حركة'})`; }
+    const r = node.getBoundingClientRect(); if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= innerHeight) return `خارج الشاشة ${Math.round(r.top)}..${Math.round(r.bottom)} من ${innerHeight}`;
+    const top = document.elementFromPoint(r.left + r.width / 2, Math.min(r.top + r.height / 2, innerHeight - 1)); return top ? `تحت ${name(top)}` : 'لا شيء عند مركزها';
+  };
   while (performance.now() - start < timeoutMs && looking()) {
     const card = strip()?.querySelector('.card-strip')?.firstElementChild;
     if (text(card) !== painted) { painted = text(card); mark(`رسم «${painted.slice(0, 24)}»`); }
@@ -84,6 +92,8 @@ export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs =
       // القسم يُرفع لأعلى الشاشة بإخفاء ما فوقه، لا بالتمرير: التمرير يُحسب يدًا على الشاشة فيؤجل الرسم عمدًا، ومن فتح
       // للتو لم يلمس شيئًا
       if (!visible(card)) for (let n = strip(); n && n !== host; n = n.parentElement) for (let p = n.previousElementSibling; p; p = p.previousElementSibling) if (p.tagName !== 'STYLE') p.style.display = 'none';
+      const why = visible(card) ? '' : whyHidden(card);
+      if (why !== hiddenBy) { hiddenBy = why; mark(why ? `مخفية: ${why}` : 'ظهرت'); }
       if (visible(card)) {
         const at = Math.round(performance.now() - start) - readyMs;
         out.firstMs ??= at;

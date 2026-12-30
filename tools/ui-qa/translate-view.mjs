@@ -4,7 +4,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { openRig } from './translate-chapter.mjs';
-import { openTranslatedChapter, translateJourney } from '../apk-journeys/translate-stage.mjs';
+import { cutBubble, openTranslatedChapter, translateJourney } from '../apk-journeys/translate-stage.mjs';
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
 const cpu = Number(arg('cpu', 4));
@@ -43,6 +43,28 @@ const offset = (scope) => page.evaluate((scope) => {
   }
   return { worst: Math.round(worst), seen, outside };
 }, scope);
+/** إطار كل فقاعة ظاهرة في لقطة الشاشة: نقطة منه فاتحة = غطاء قطعه. */
+async function outline() {
+  const data = (await page.screenshot()).toString('base64');
+  return page.evaluate(async (data) => {
+    const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d', { willReadFrequently: true }); c.drawImage(bmp, 0, 0);
+    const s = bmp.width / innerWidth;
+    const spec = globalThis.__tl.pages[0], r = globalThis.__tl.frames()[0].querySelector('img').getBoundingClientRect();
+    const k = Math.min(r.width / spec.width, r.height / spec.height), left = r.left + (r.width - spec.width * k) / 2, top = r.top + (r.height - spec.height * k) / 2;
+    const light = (x, y, by) => { let min = 255; for (let dy = -by; dy <= by; dy++) for (let dx = -by; dx <= by; dx++) { const [a, b, d] = c.getImageData(Math.round((left + x * k) * s) + dx, Math.round((top + y * k) * s) + dy, 1, 1).data; min = Math.min(min, (a + b + d) / 3); } return min; };
+    const bar = [...document.querySelectorAll('.rd-top, .rd-bottom, .rd-bar')].map((n) => n.getBoundingClientRect()).filter((b) => b.height && b.bottom > 0 && b.top < innerHeight);
+    const clear = (x, y) => { const [px, py] = [left + x * k, top + y * k]; return px > 2 && py > 2 && px < innerWidth - 2 && py < innerHeight - 2 && document.elementsFromPoint(px, py).includes(globalThis.__tl.frames()[0]) && !bar.some((b) => px >= b.left && px <= b.right && py >= b.top - 8 && py <= b.bottom + 8); };
+    const out = { points: 0, broken: 0 };
+    for (const { oval: [cx, cy, rx, ry], flat } of spec.regions.filter((x) => x.flat !== false)) for (let a = 0; a < 360; a += 6) {
+      const [x, y] = [cx + rx * Math.cos(a * Math.PI / 180), cy + ry * Math.sin(a * Math.PI / 180)];
+      if (!clear(x, y)) continue;
+      out.points += 1;
+      if (light(x, y, 1) > 120) out.broken += 1;
+    }
+    return out;
+  }, data);
+}
 /** بوحدات الصورة (عرضها 800): سطر العربي أعلى أو أخفض قليلًا من مركز صندوقه بطبيعة الحروف. */
 const placed = (at) => at?.seen === 7 && at.worst <= 22 && !at.outside;
 
@@ -57,6 +79,8 @@ if (!only || only === 'place') {
     const mode = await page.evaluate(() => `${globalThis.__tl.reader.root.dataset.mode}/${globalThis.__tl.reader.root.dataset.fit}`);
     check(`${name} (${mode}): كل فقاعة في مكانها`, ready && placed(at), JSON.stringify(at));
     await shot(`mode-${name}`);
+    const ring = await outline();
+    check(`${name}: إطار الفقاعات لم يُمس`, ring.points > 100 && ring.broken === 0, JSON.stringify(ring));
     await page.setViewportSize({ width: 412, height: 860 });
     await sleep(250);
     const after = await offset();
@@ -89,6 +113,14 @@ if (!only || only === 'place') {
   check('العربي يكبر مع الصفحة في مكانه', zoomed && placed(zoomAt), JSON.stringify({ zoomed, zoomAt }));
   await shot('zoom');
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await close();
+}
+
+if (!only || only === 'cut') {
+  await open({ count: 3, bubbles: 3, cut: true, settings: { mode: 'vertical' }, timing: { quickMs: 60, lunaFirstMs: 80, lunaRegionMs: 5, renderMs: 60_000 } });
+  const cut = await page.evaluate(cutBubble);
+  await shot('cut');
+  check('فقاعة على حد صورتين: جملة واحدة تلتقي على الحد، ولا نصف منها', cut.ready && cut.both && cut.apart <= 1.5 && !cut.halves && cut.asked === 3, JSON.stringify(cut));
   await close();
 }
 

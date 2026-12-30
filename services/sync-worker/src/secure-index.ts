@@ -56,6 +56,7 @@ import { completeSecurityEvents, listSecurityEvents, NEW_DEVICE_MS, newDeviceGua
 import { archiveAccount, createMemberAccount, restoreArchived, returnableAccounts } from './member-return.ts';
 import { ifMissing, unavailableResponse } from './db-errors.ts';
 import { ownerProofGate, PROVE_OWNER, proveOwner } from './owner-proof.ts';
+import { ownerReturn } from './owner-return.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -641,6 +642,17 @@ export default {
         // الاسترجاع يظهر على أجهزة المالك الأخرى، ومنها يُلغى بـ«لست أنا» لو لم يكن هو
         if (recovered?.user?.userId && typeof asked?.deviceId === 'string') {
           await recordSecurityEvent(env, { userId: recovered.user.userId, kind: 'owner_recovered', actorDeviceId: asked.deviceId.trim(), actorAddedAt: now, prior: recovered.user.userId === ownerBefore ? prior : null, pendingRevocations: [], now });
+        }
+        return new Response(text, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if (path === '/v1/server/owner-return' && request.method === 'POST') {
+        const asked = (await request.clone().json().catch(() => null)) as { deviceId?: unknown } | null;
+        const response = await ownerReturn(request, env, now);
+        const text = await response.text();
+        const back = response.ok ? (JSON.parse(text) as { user?: { userId?: string } }) : null;
+        // مثل الاسترجاع: يظهر على أجهزة المالك الأخرى، ومنها «لست أنا»
+        if (back?.user?.userId && typeof asked?.deviceId === 'string') {
+          await recordSecurityEvent(env, { userId: back.user.userId, kind: 'owner_recovered', actorDeviceId: asked.deviceId.trim(), actorAddedAt: now, prior: null, pendingRevocations: [], now });
         }
         return new Response(text, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }

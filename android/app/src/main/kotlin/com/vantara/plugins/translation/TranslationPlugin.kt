@@ -51,7 +51,7 @@ class TranslationPlugin : Plugin() {
     /** أطول ضلع لصفحة نقبل أسلوبها من JS. */
     private val MAX_SIDE = 60_000
     /** يتغير مع شكل الحبر، فلا تُعرض لحظة رسمها إصدار أقدم. */
-    private val INK_VERSION = 4
+    private val INK_VERSION = 6
 
     /** «high»: الصفحة أمام القارئ. غيرها (الترجمة المقدّمة، الإكمال) بعدها. */
     private fun high(call: PluginCall) = call.getString("priority", "high") != "low"

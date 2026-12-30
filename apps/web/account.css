@@ -1396,3 +1396,6 @@
 }
 .gate button:focus-visible,
 .vacct button:focus-visible { outline: 2px solid #f5f5f7; outline-offset: 2px; }
+
+/* نافذة رجوع المالك تخفي أحد طريقيها: أنماط العرض هنا كانت تغلب hidden */
+.vacct__panel > [hidden] { display: none; }

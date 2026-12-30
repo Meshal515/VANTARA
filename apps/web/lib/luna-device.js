@@ -5,7 +5,8 @@
  * `createDeviceStream` ترجع دالة بشكل `sync.stream` نفسه وترد NDJSON العقد 1، فالطابور والقارئ لا يعرفان الفرق.
  * الترجمة كلها من النواة المشتركة (`luna-core.js`)؛ هنا ما كان يفعله الخادم: ذاكرة العمل، طابعه، والصرف، محليًا.
  */
-import { buildLunaProfile, harmonizeRegions, LOOKS_IDLE_LIMIT, LUNA_MODEL, lunaTierOf, matchSaved, mergeLooks, MOMENTS_PER_CHAPTER, pagesWorthALook, readLunaLooks, runLunaGroup, sameName, settlePresence } from './luna-core.js';
+import { DIALOGUE_FACES } from './lettering-packs.js';
+import { BOOK_VERSION, bookDue, buildLunaBook, growBook, harmonizeRegions, LOOKS_IDLE_LIMIT, LUNA_MODEL, lunaTierOf, matchSaved, mergeLooks, MOMENTS_PER_CHAPTER, pagesWorthALook, pickFace, placeOf, readLunaLooks, runLunaGroup, sameName, settlePresence } from './luna-core.js';
 
 const CALL_TIMEOUT_MS = 100_000;
 const PROFILE_MIN_LINES = 6;
@@ -17,6 +18,10 @@ const OWN_KEY_ERRORS = { translation_not_configured: 'key_rejected', no_credit: 
 const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const monthOf = (now) => new Date(now).toISOString().slice(0, 7);
 export const deviceSpendKey = 'luna:spend';
+/** خطوط آخر الأعمال على هذا الجهاز. */
+const FACES_KEY = 'luna:faces';
+const bookOf = (work) => (work.profile?.book?.v === BOOK_VERSION ? work.profile.book : null);
+const profileOf = (work) => (work.profile ??= { genre: null, notes: null, pages: 0, builtAt: null, building: 0 });
 
 /** قطع تصل بأحداث الجسر → تكرار غير متزامن، ينتهي أو ينقطع مع وعد النداء. */
 function chunkQueue() {
@@ -76,7 +81,7 @@ export function createDeviceStream({ deviceTranslate, storage, promptVersion = 4
   function memoryOf(work, chapterKey, firstPage) {
     const chapter = Object.entries(work.chapters[chapterKey] ?? {}).map(([i, p]) => [Number(i), p]).filter(([i]) => i < firstPage).sort((a, b) => a[0] - b[0]).slice(-3).map(([, p]) => p);
     return {
-      terms: work.terms, profile: work.profile?.notes ?? null, looks: work.looks, quiet: work.profile?.quiet === true, style: null,
+      terms: work.terms, profile: work.profile?.notes ?? null, book: bookOf(work), looks: work.looks, quiet: work.profile?.quiet === true, style: null,
       characters: work.characters.map((c) => ({ voice: null, ...c, late: c.chapter === chapterKey && c.page >= firstPage })),
       summaries: chapter.map((p) => p.summary).filter(Boolean), recent: chapter.at(-1)?.lines ?? [],
     };
@@ -120,13 +125,13 @@ export function createDeviceStream({ deviceTranslate, storage, promptVersion = 4
     const fast = first.speed === 'fast';
     const engine = `${LUNA_MODEL}:s1:t${promptVersion}${fast ? ':fast' : ''}`;
     const work = await inTurn(() => readWork(first.seriesRef));
-    const genre = work.profile?.genre ?? null;
-    const finish = (page, status, reply) => send({ t: 'page', pageHash: page.pageHash, pageIndex: page.pageIndex, status, body: status === 200 ? { ...reply, work: { genre, looks: work.looks, quiet: work.profile?.quiet === true } } : reply });
+    const memory = memoryOf(work, first.chapterKey, Math.min(...pages.map((p) => p.pageIndex)));
+    const finish = (page, status, reply) => send({ t: 'page', pageHash: page.pageHash, pageIndex: page.pageIndex, status, body: status === 200 ? { ...reply, work: { genre: memory.book?.genre ?? work.profile?.genre ?? null, looks: work.looks, quiet: memory.quiet === true, face: memory.book?.face ?? null } } : reply });
     const asked = [];
     for (const page of pages) {
-      const regions = (page.regions ?? []).filter((r) => r.source?.trim());
+      const regions = (page.regions ?? []).filter((r) => r.source?.trim() || (r.crop && page.sheet?.data)).map((r) => ({ ...r, at: placeOf(r.box, page.image?.width, page.image?.height) }));
       const { regions: saved, rest } = matchSaved(regions, held.get(`${engine}|${page.pageHash}`));
-      for (const r of saved) send({ t: 'region', pageHash: page.pageHash, id: r.id, arabic: r.arabic, kind: r.kind, mood: r.mood ?? 'calm', emphasis: r.emphasis ?? [] });
+      for (const r of saved) send({ t: 'region', pageHash: page.pageHash, id: r.id, arabic: r.arabic, kind: r.kind, mood: r.mood ?? 'calm', emphasis: r.emphasis ?? [], ...(r.lang ? { source: r.source, lang: r.lang } : {}) });
       const answered = new Set(saved.filter((r) => r.arabic !== null || SILENT.has(r.kind)).map((r) => r.id));
       if (regions.every((r) => answered.has(r.id))) finish(page, 200, { engine, cached: Boolean(saved.length), regions: saved, summary: null });
       else asked.push({ page, regions: regions.map((r) => ({ ...r, conf: r.confidence })), saved, rest });
@@ -135,19 +140,21 @@ export function createDeviceStream({ deviceTranslate, storage, promptVersion = 4
     asked.sort((a, b) => a.page.pageIndex - b.page.pageIndex);
     const tier = lunaTierOf({ urgent: body.urgent === true, background: body.background === true });
     const lead = asked[0].page;
+    const sources = asked.flatMap(({ regions }) => regions.filter((r) => /\p{L}{2}/u.test(r.source ?? '')).map((r) => ({ source: r.source })));
+    const book = memory.book ? null : writeBook(first, sources, memory, body.background === true ? tier : null).catch(() => {});
     const result = await runLunaGroup({
       pages: asked.map(({ page, regions, saved }) => ({
         key: page.pageHash, number: page.pageIndex + 1, regions, ...(saved.length ? { saved } : {}),
         ...(page.image?.data ? { image: `data:${page.image.mediaType};base64,${page.image.data}` } : {}),
+        ...(page.sheet?.data ? { sheet: `data:${page.sheet.mediaType};base64,${page.sheet.data}` } : {}),
       })),
       context: { seriesTitle: first.seriesTitle ?? null, chapterNumber: first.chapterNumber ?? null, sourceLang: first.sourceLang ?? 'auto', before: lead.before ?? [] },
-      memory: memoryOf(work, first.chapterKey, lead.pageIndex),
-      effort: 'none', review: !fast, tier, call, ...(sleep ? { sleep } : {}), ...(clock ? { clock } : {}),
+      memory, effort: 'none', review: !fast, polish: body.urgent !== true, ready: book, tier, call, ...(sleep ? { sleep } : {}), ...(clock ? { clock } : {}),
       onRegion: (pageHash, region) => send({ t: 'region', pageHash, ...region }),
     });
 
     const done = [];
-    const build = await inTurn(async () => {
+    await inTurn(async () => {
       const fresh = await readWork(first.seriesRef);
       const pairs = keepNames(fresh, result, first.chapterKey, lead.pageIndex);
       for (const p of result.presences) { const c = fresh.characters.find((x) => sameName(x.name, p.name)); if (c) c.presence = settlePresence(c.presence, p.presence); }
@@ -156,12 +163,12 @@ export function createDeviceStream({ deviceTranslate, storage, promptVersion = 4
       const slot = result.moment?.fx ? 'fx' : 'colour';
       const allowed = Boolean(result.moment) && spent[slot] < MOMENTS_PER_CHAPTER;
       if (allowed) spent[slot] += 1;
-      for (const { page, rest } of asked) {
+      for (const { page, regions: seen, rest } of asked) {
         const out = result.pages.get(page.pageHash);
         if (out.error) continue;
         const regions = harmonizeRegions(out.regions, pairs).map(({ recipe, ...plain }) => (recipe && allowed ? { ...plain, recipe } : plain));
         done.push({ page, regions, summary: out.summary });
-        held.set(`${engine}|${page.pageHash}`, [...rest, ...regions]);
+        held.set(`${engine}|${page.pageHash}`, [...rest, ...regions.map((r) => ({ ...r, at: seen.find((x) => x.id === r.id)?.at ?? null }))]);
         chapter[page.pageIndex] = { summary: out.summary, lines: regions.filter((r) => r.arabic).slice(-8).map((r) => ({ speaker: r.speaker, arabic: r.arabic })) };
       }
       while (held.size > MAX_PAGES_HELD) held.delete(held.keys().next().value);
@@ -170,31 +177,50 @@ export function createDeviceStream({ deviceTranslate, storage, promptVersion = 4
       for (const key of chapters.slice(0, Math.max(0, chapters.length - 4))) if (key !== first.chapterKey) { delete fresh.chapters[key]; delete fresh.moments[key]; }
       const faces = fresh.lookChapter !== first.chapterKey && fresh.lookIdle < LOOKS_IDLE_LIMIT ? pagesWorthALook(done.map((d) => ({ key: d.page.pageHash, regions: d.regions })), fresh.characters) : [];
       if (faces.length) { fresh.lookChapter = first.chapterKey; send({ t: 'want', look: faces }); }
-      const profile = (fresh.profile ??= { genre: null, notes: null, pages: 0, builtAt: null, building: 0 });
-      profile.pages += done.length;
-      const lines = done.flatMap((d) => d.regions.filter((r) => r.arabic && r.kind !== 'sign').map((r) => ({ source: r.source, arabic: r.arabic })));
-      const due = lines.length >= PROFILE_MIN_LINES && now() - profile.building > 180_000 && (!profile.builtAt || profile.pages >= profile.builtAt * 10);
-      if (due) profile.building = now();
+      profileOf(fresh).pages += done.length;
       await storage.set(workKey(first.seriesRef), fresh);
       await charge(result.usd, done.length);
-      return due ? { lines, earlier: profile.notes, characters: fresh.characters } : null;
     });
     for (const d of done) finish(d.page, 200, { engine, cached: false, regions: d.regions, summary: d.summary, model: result.model ?? LUNA_MODEL, perf: { ...result.perf, batchWaitMs: 0 } });
     for (const { page } of asked) {
       const out = result.pages.get(page.pageHash);
       if (out.error) finish(page, out.status, { error: OWN_KEY_ERRORS[out.error] ?? out.error });
     }
-    return build && (() => learnCharacter(first, build, body.background === true ? tier : null));
+    // دفتر لم يُبنَ مع الدفعة (كلامها كان في مقصوصات) أو حان أن يكبر: بعد أن اكتمل الرد
+    const lines = done.flatMap((d) => d.regions.filter((r) => r.arabic && r.kind !== 'sign').map((r) => ({ source: r.source, arabic: r.arabic })));
+    return async () => { await book; await writeBook(first, lines, memory, body.background === true ? tier : null); };
   }
 
-  async function learnCharacter(first, { lines, earlier, characters }, tier) {
-    const built = await buildLunaProfile({ title: first.seriesTitle ?? null, lines, earlier, characters: characters.slice(0, 20), tier, call });
+  /**
+   * دفتر العمل، كما في الخادم: مع أول دفعة فيها كلام كافٍ، ثم يكبر. `memory` تتغير في مكانها فيقرأ بها محرّر الدفعة. والجيران
+   * أعمال هذا الجهاز الأخيرة: لا يأخذ عملان متجاوران الخط نفسه.
+   */
+  async function writeBook(first, lines, memory, tier) {
+    if (lines.length < PROFILE_MIN_LINES) return;
+    const old = await inTurn(async () => {
+      const work = await readWork(first.seriesRef);
+      const profile = profileOf(work);
+      if (now() - profile.building < 180_000 || !bookDue({ book: bookOf(work), pages: profile.pages, builtAt: profile.builtAt })) return undefined;
+      profile.building = now();
+      await storage.set(workKey(first.seriesRef), work);
+      return bookOf(work);
+    });
+    if (old === undefined) return;
+    const { usd, book: found } = await buildLunaBook({ title: first.seriesTitle ?? null, lines, earlier: old, characters: memory.characters.slice(0, 24), faces: DIALOGUE_FACES, tier: tier ?? (old ? null : 'fast'), call }).catch(() => ({ usd: 0 }));
     await inTurn(async () => {
       const work = await readWork(first.seriesRef);
-      work.profile = { ...work.profile, building: 0, ...(built.notes ? { genre: built.genre ?? null, notes: built.notes, quiet: built.quiet === true, builtAt: work.profile?.pages ?? 0 } : {}) };
-      for (const v of built.voices ?? []) { const c = work.characters.find((x) => x.name === v.name); if (c) { c.voice ??= v.voice; c.presence = settlePresence(c.presence, v.presence); } }
+      const profile = profileOf(work);
+      profile.building = 0;
+      if (found) {
+        const book = growBook(old, found);
+        const faces = (await storage.get(FACES_KEY).catch(() => null)) ?? [];
+        book.face ??= pickFace(book.faces, faces.filter((f) => f.ref !== first.seriesRef).map((f) => f.face));
+        Object.assign(profile, { genre: book.genre, notes: book.hand, quiet: book.quiet, book, builtAt: profile.pages });
+        Object.assign(memory, { book, quiet: book.quiet });
+        if (book.face) await storage.set(FACES_KEY, [...faces.filter((f) => f.ref !== first.seriesRef), { ref: first.seriesRef, face: book.face }].slice(-8));
+      }
       await storage.set(workKey(first.seriesRef), work);
-      await charge(built.usd, 0);
+      await charge(usd, 0);
     });
   }
 

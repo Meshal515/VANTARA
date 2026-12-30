@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLunaProfile, sameName, steadyVoices, mergeLooks, pagesWorthALook, createItemScanner, createSseReader, harmonizeRegions, LUNA_STREAM_SCHEMA, lunaCostOf, lunaRequestBody, readableCase, relevantMemory, splitEmphasis, tidyArabic } from './luna-core.js';
+import { bookDue, buildLunaBook, cryArabic, growBook, langOf, matchSaved, pickFace, relevantMemory, sameName, steadyVoices, mergeLooks, pagesWorthALook, createItemScanner, createSseReader, harmonizeRegions, LUNA_STREAM_SCHEMA, lunaCostOf, lunaRequestBody, readableCase, relevantMemory, splitEmphasis, tidyArabic } from './luna-core.js';
 
 describe('incremental parsing', () => {
   const doc = JSON.stringify({ lines: [{ i: 1, arabic: 'قال: "نعم" {هنا} \\ [لا]' }, { i: 2, arabic: null }], details: [], summaries: [{ page: 1, text: 'x' }], plain: ['a|"b"', 'c'] });
@@ -101,10 +101,12 @@ describe('who wears which colour', () => {
 });
 
 it('voices come back under the name the work is stored by, even when the model answers in Arabic', async () => {
-  const reply = { genre: 'murim', world: 'عالم.', narrator: 'هادئ.', register: 'رسمي.', quiet: false, voices: [{ name: 'غواك تشيون', voice: 'هادئ مستفز', presence: 'lord' }, { name: 'Hollow King', voice: 'بصيغة الجمع', presence: 'inhuman' }] };
+  const reply = { genre: 'murim', quiet: false, school: 'old', hand: 'يد هادئة.', narrator: 'هادئ.', manners: 'رسمي.', names: '', avoid: [], daily: [], salt: [], phrases: [{ source: 'God', arabic: 'الله' }], samples: [], faces: ['x'], voices: [{ name: 'غواك تشيون', voice: 'هادئ مستفز', presence: 'lord' }, { name: 'Hollow King', voice: 'بصيغة الجمع', presence: 'inhuman' }] };
   const wire = `event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: JSON.stringify(reply) })}\n\n`;
-  const out = await buildLunaProfile({ title: 'x', lines: [{ source: 'A', arabic: 'أ' }], characters: [{ name: 'Gwak Cheon', arabic: 'غواك تشيون', gender: 'male' }, { name: 'The Hollow King', arabic: 'الملك الأجوف', gender: null }], call: async () => ({ status: 200, chunks: (async function* one() { yield wire; })() }) });
-  expect(out.voices).toEqual([{ name: 'Gwak Cheon', voice: 'هادئ مستفز', presence: 'lord' }, { name: 'The Hollow King', voice: 'بصيغة الجمع', presence: 'inhuman' }]);
+  const out = await buildLunaBook({ title: 'x', lines: [{ source: 'A', arabic: 'أ' }], characters: [{ name: 'Gwak Cheon', arabic: 'غواك تشيون', gender: 'male' }, { name: 'The Hollow King', arabic: 'الملك الأجوف', gender: null }], call: async () => ({ status: 200, chunks: (async function* one() { yield wire; })() }) });
+  expect(out.book.voices).toEqual([{ name: 'Gwak Cheon', voice: 'هادئ مستفز', habit: null, presence: 'lord' }, { name: 'The Hollow King', voice: 'بصيغة الجمع', habit: null, presence: 'inhuman' }]);
+  // خط من خارج المكتبة، وعبارة تخالف قاعدة God: لا يدخلان
+  expect([out.book.faces, out.book.phrases]).toEqual([[], []]);
   expect([sameName('Gwak', 'Gwak Cheon'), sameName('Gwa', 'Gwak Cheon'), sameName('The', 'The Hollow King')]).toEqual([true, false, false]);
 });
 
@@ -132,5 +134,52 @@ describe('one voice for one person', () => {
   it('a quiet work never changes face', () => {
     const out = steadyVoices([r('shout', { recipe: { why: 'x' }, emphasis: ['نص'] }), r('system')], { quiet: true });
     expect(out.map((x) => [x.mood, x.emphasis, 'recipe' in x])).toEqual([['calm', [], false], ['system', [], false]]);
+  });
+});
+
+describe('what a throat does, whatever the alphabet', () => {
+  it.each([['GAHHH!!', 'آآآه!!'], ['HEH.', 'هه.'], ['HAA... HAA...', 'هاه… هاه…'], ['TSK.', 'تشه.'], ['HMPH!', 'همف!'], ['UGH...', 'أفف…'], ['COUGH! COUGH!', 'كح! كح!'], ['HUH?!', 'هاه؟!'], ['으아아악!', 'آآه!'], ['흥', 'همف']])('%s → %s', (source, arabic) => { expect(cryArabic(source)).toBe(arabic); });
+  it('longer cries are longer, and a real word is never mistaken for a cry', () => {
+    expect(cryArabic('AAAAAAAAH!').length).toBeGreaterThan(cryArabic('AAH!').length);
+    for (const word of ['YUTA.', 'HE.', 'HAND', 'MAY', 'A', 'NO!', 'HANA', 'HAHN', 'GAG', 'HUG', 'HAA, YOU CAME?', '...']) expect(cryArabic(word)).toBeNull();
+  });
+});
+
+describe('the book of a work', () => {
+  it.each([[{}, true], [{ genre: 'murim' }, false], [{ school: 'noir' }, false], [{ voices: [{ name: 'Gwak', voice: 'هادئ مستفز', habit: null, presence: 'lord' }] }, false]])('one face for the whole work only when nothing in it says otherwise: %j', async (over, quiet) => {
+    const reply = { genre: 'modern', quiet: true, school: 'bare', hand: 'يد هادئة.', narrator: '', manners: '', names: '', avoid: [], daily: [], salt: [], voices: [], phrases: [], samples: [], ...over };
+    const wire = `event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: JSON.stringify(reply) })}\n\n`;
+    expect((await buildLunaBook({ title: null, lines: [{ source: 'A' }], call: async () => ({ status: 200, chunks: (async function* one() { yield wire; })() }) })).book.quiet).toBe(quiet);
+  });
+  const book = (over = {}) => ({ v: 1, seed: 'x', genre: 'crime', quiet: false, school: 'noir', hand: 'يد باردة.', narrator: null, manners: null, names: null, avoid: [], daily: { yes: 'نعم' }, salt: [], voices: [{ name: 'Tak', voice: 'مقتضب', habit: null, presence: null }], phrases: [], samples: [{ source: 'Bodies?', arabic: 'والجثث؟' }], faces: ['heist', 'street'], ...over });
+  it('the second reading may correct the hand; after that the hand is fixed, and only new people and phrases are added', () => {
+    const first = growBook(null, book());
+    const second = growBook({ ...first, face: 'heist' }, book({ hand: 'يد أدق.', quiet: true, voices: [{ name: 'TAK', voice: 'آخر', habit: null, presence: null }, { name: 'Bae', voice: 'مهذب', habit: null, presence: 'lord' }], faces: ['novel'] }));
+    const third = growBook(second, book({ hand: 'يد ثالثة.', quiet: false, daily: { yes: 'أجل' } }));
+    expect([second.hand, second.quiet, third.hand, third.quiet, third.daily.yes]).toEqual(['يد أدق.', true, 'يد أدق.', true, 'نعم']);
+    expect(third.voices.map((v) => [v.name, v.voice])).toEqual([['Tak', 'مقتضب'], ['Bae', 'مهذب']]);
+    expect([third.face, third.faces]).toEqual(['heist', ['heist', 'street']]);
+  });
+  it('is due at once for a new work, then after a chapter, then rarely', () => {
+    const at = (pages, builtAt, b = book()) => bookDue({ book: b, pages, builtAt });
+    expect([at(0, null, null), at(6, 0), at(24, 0), at(60, 24), at(96, 24), at(1, 0, book({ v: 0 }))]).toEqual([true, false, true, false, true, true]);
+  });
+  it('picks the first suiting face no neighbour wears, else the least worn', () => {
+    expect([pickFace(['a', 'b'], []), pickFace(['a', 'b'], ['a']), pickFace(['a', 'b'], ['a', 'a', 'b']), pickFace([], ['a'])]).toEqual(['a', 'b', 'b', null]);
+  });
+});
+
+describe('one work, several languages', () => {
+  it('knows a language by its script, and a kanji line by its page', () => {
+    expect([langOf('가자'), langOf('行くぞ'), langOf('快逃'), langOf('魔法', 'ja'), langOf('Vite !', 'fr'), langOf('RUN'), langOf('Беги')]).toEqual(['ko', 'ja', 'zh', 'ja', 'fr', 'en', 'ru']);
+  });
+  it('finds a Korean name glued to its particle, and carries every fixed name into a chapter in another script', () => {
+    const memory = { terms: [{ term: '유나', arabic: 'يونا', kind: 'name' }, { term: '무림맹', arabic: 'تحالف الموريم', kind: 'organization' }], characters: [] };
+    expect(relevantMemory(memory, ['유나는 어디 있어?']).terms.map((t) => t.arabic)).toEqual(['يونا']);
+    expect(relevantMemory(memory, ['Where is Yuna?']).terms).toHaveLength(2);
+  });
+  it('an unread crop is never answered by guesswork from a page saved before it', () => {
+    const saved = [{ id: 'a', source: 'HELLO', kind: 'speech', arabic: 'مرحبًا', at: [0, 0, 100, 100] }];
+    expect(matchSaved([{ id: 'a', source: 'HELLO', kind: 'speech' }, { id: 'k', source: '', crop: 1, kind: 'speech', at: [500, 500, 700, 700] }], saved).regions.map((r) => r.id)).toEqual(['a']);
   });
 });

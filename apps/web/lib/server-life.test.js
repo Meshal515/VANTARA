@@ -80,7 +80,7 @@ async function joinScreen(dev, url, { send = true, name = 'ضيف' } = {}) {
     error: dialog.querySelector('.vacct__error')?.textContent ?? '',
     action: action.textContent,
     actionDisabled: action.disabled,
-    recover: [...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('استرجاع الملكية') && !b.hidden) ? 'shown' : 'hidden',
+    recover: [...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('هذا خادمي') && !b.hidden) ? 'shown' : 'hidden',
   });
   const preview = seen();
   if (!send || action.disabled) return { preview, saved: null };

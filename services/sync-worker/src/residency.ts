@@ -4,10 +4,10 @@
  */
 
 import { mintIdentityToken } from '@vantara/domain';
-import { checkPin, createAccount, DELETE_NETWORK_ALLOWANCE_MS, isOwner, MAX_ACCOUNTS, normalizeUsername, OWNER_DELETE_GRACE_MS, pinOf, SEAT_SQL } from './accounts.ts';
+import { checkPin, createAccount, DELETE_NETWORK_ALLOWANCE_MS, isOwner, MAX_ACCOUNTS, normalizeUsername, OWNER_DELETE_GRACE_MS, pinOf, SEAT_SQL, reopenOwnerReturn } from './accounts.ts';
 import { ifMissing } from './db-errors.ts';
 import { commitAtNextRevision } from './index.ts';
-import type { Env } from './types.ts';
+import type { D1PreparedStatement, Env } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
 const REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -307,6 +307,32 @@ async function replaceDeletedOwner(env: Env, now: number, deletedOwnerId: string
   }
 }
 
+/** هذا الجهاز يُعتمد لحساب المالك ويصير عضوًا باعتماده. من يناديها أثبت الملكية قبلها. */
+export async function ownerDeviceStatements(
+  env: Env,
+  { ownerId, deviceId, deviceCredential, memberToken, approvedBy, proofDue, now }: { ownerId: string; deviceId: string; deviceCredential: string; memberToken: string; approvedBy: string; proofDue: boolean; now: number },
+): Promise<D1PreparedStatement[]> {
+  const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
+  const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
+  const due = proofDue ? 1 : null;
+  return [
+    env.DB.prepare(
+      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at, owner_proof_due)
+       VALUES (?, ?, ?, ?, ?, NULL, ?)
+       ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
+         pin_grant_hash = NULL, owner_proof_due = excluded.owner_proof_due`,
+    ).bind(deviceId, ownerId, credentialHash, now, now, due),
+    env.DB.prepare(
+      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
+       VALUES (?, ?, ?, 'ACTIVE', ?, ?, NULL, ?)
+       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash, status = 'ACTIVE',
+         approved_by = excluded.approved_by, ended_at = NULL, credential_hash = excluded.credential_hash`,
+    ).bind(deviceId, ownerId, memberTokenHash, approvedBy, now, credentialHash),
+    env.DB.prepare(`UPDATE account_claims SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
+    env.DB.prepare(`UPDATE membership_requests SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
+  ];
+}
+
 /**
  * استرجاع ملكية الخادم على هذا الجهاز، لصاحب حساب Cloudflare وحده: المالك الوحيد بلا رمز، أو بجهاز أضاع اعتماده،
  * لا يرجع بطلب (هو من يوافق على الطلبات). التطبيق يضع سرًا عشوائيًا جديدًا في VANTARA_BOOTSTRAP_SECRET بمفتاح
@@ -332,27 +358,13 @@ export async function recoverOwner(request: Request, env: Env, now: number): Pro
     owner = await readOwner(env);
     if (!owner?.username) return json({ error: 'owner_unavailable' }, { status: 409 });
   }
-  const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
   const memberToken = randomHex(24);
-  const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
   await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-       VALUES (?, ?, ?, ?, ?, NULL)
-       ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
-         pin_grant_hash = NULL, owner_proof_due = NULL`,
-    ).bind(deviceId, owner.user_id, credentialHash, now, now),
-    env.DB.prepare(
-      `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
-       VALUES (?, ?, ?, 'ACTIVE', 'owner_recovery', ?, NULL, ?)
-       ON CONFLICT(device_id) DO UPDATE SET user_id = excluded.user_id, member_token_hash = excluded.member_token_hash, status = 'ACTIVE',
-         approved_by = excluded.approved_by, ended_at = NULL, credential_hash = excluded.credential_hash`,
-    ).bind(deviceId, owner.user_id, memberTokenHash, now, credentialHash),
-    env.DB.prepare(`UPDATE account_claims SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
-    env.DB.prepare(`UPDATE membership_requests SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
+    ...(await ownerDeviceStatements(env, { ownerId: owner.user_id, deviceId, deviceCredential, memberToken, approvedBy: 'owner_recovery', proofDue: false, now })),
     // والرمز وكلمة المرور يسقطان، منسيين كانا أو وضعهما دخيل: المالك يضع غيرهما. يرجعان بـ«لست أنا» من جهاز أقدم
     env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(owner.user_id),
     env.DB.prepare('DELETE FROM account_passwords WHERE user_id = ?').bind(owner.user_id),
+    reopenOwnerReturn(env, owner.user_id),
     // ومن بدأ حذف حسابه ثم استرد خادمه قبل المسح: الاسترداد يلغي الحذف
     env.DB.prepare(
       `UPDATE accounts SET lifecycle = 'ACTIVE', archived_at = NULL, archived_by = NULL, delete_requested_at = NULL, delete_requested_by = NULL, purge_after = NULL
@@ -897,6 +909,13 @@ export async function verifyPassword(
   return counted.locked_until > now ? { ok: false, error: 'password_locked', retryAt: counted.locked_until } : { ok: false, error: 'password_wrong' };
 }
 
+/** المقارنة وحدها بلا عدّاد الحساب، لمن يحدّ محاولاته بنفسه (owner-return.ts). */
+export async function matchesPassword(env: Env, userId: string, password: string): Promise<boolean> {
+  const row = await env.DB.prepare('SELECT password_hash, salt, iterations FROM account_passwords WHERE user_id = ?')
+    .bind(userId).first<{ password_hash: string; salt: string; iterations: number }>();
+  return Boolean(row) && sameConstantTime(await pbkdf2Hex(password, row!.salt, env.VANTARA_DEVICE_PEPPER, row!.iterations), row!.password_hash);
+}
+
 /**
  * كلمة السر تثبت صاحب الحساب على جهاز جديد، وPIN قفل شاشة اختيار الحساب:
  * - وضعها أو تغييرها لا يُخرج أحدًا (قرار المالك، 30 ديسمبر 2026: لا يخرج جهاز إلا بقرار صريح). `signOutOthers: true`
@@ -910,7 +929,12 @@ export async function updatePassword(
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const action = body?.['action'];
   const existing = await hasPassword(env, userId);
-  const forgotWithPin = existing && action === 'set' && body?.['currentPassword'] === undefined && body?.['pin'] !== undefined && (await pinOf(env, userId));
+  // جهاز المالك الذي لم يثبت كلمة المرور لا يبدّلها بالـPIN: كان يصير بها مديرًا، فلا يبقى لكلمة المرور معنى
+  const unproven = Boolean(await env.DB.prepare(
+    `SELECT 1 AS ok FROM trusted_devices t JOIN accounts a ON a.user_id = t.user_id AND a.badge = 'owner'
+      WHERE t.device_id = ? AND t.user_id = ? AND t.owner_proof_due IS NOT NULL`,
+  ).bind(claims.deviceId, userId).first<{ ok: number }>());
+  const forgotWithPin = existing && !unproven && action === 'set' && body?.['currentPassword'] === undefined && body?.['pin'] !== undefined && (await pinOf(env, userId));
   if (forgotWithPin) {
     const pinCheck = await checkPin(env, userId, body?.['pin'], now);
     if (!pinCheck.ok) return json(pinCheck, { status: pinCheck.error === 'pin_locked' ? 429 : 401 });
@@ -949,6 +973,7 @@ export async function updatePassword(
     // من وضعها أثبتها (owner-proof.ts). والتغيير لا يسأل من أثبت من قبل؛ أول كلمة مرور تسأل البقية مرة عند الإدارة
     env.DB.prepare('UPDATE trusted_devices SET owner_proof_due = CASE WHEN device_id = ? THEN NULL WHEN ? = 1 THEN owner_proof_due ELSE 1 END WHERE user_id = ?')
       .bind(claims.deviceId, existing ? 1 : 0, userId),
+    reopenOwnerReturn(env, userId),
   ]);
   return json({ ok: true, hasPassword: true, signedOutDevices: revoked[1]?.meta?.changes ?? 0, signOutOthers });
 }

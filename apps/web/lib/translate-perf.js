@@ -4,11 +4,11 @@
  * (بمراحله: الكشف، الحروف، الفقاعات، OCR، تحميل النماذج…)، Luna والشبكة،
  * الرسم (التخطيط، المسح، LaMa، الترميز، الكتابة) وحفظ النتيجة.
  *
- * آخر 400 صفحة في localStorage. ملخّص للإعدادات وتقرير نصي يُنسخ.
+ * آخر 600 سطر في localStorage. ملخّص للإعدادات وتقرير نصي يُنسخ.
  */
 
 const KEY = 'vantara.translate.perf';
-export const PERF_LIMIT = 400;
+export const PERF_LIMIT = 600; // سطران لكل صفحة: نصها ثم صورتها
 /** آخر ما يبقى معه تتبّع الطابور وNative (تفصيل التقرير لكل صفحة). */
 const TRACED = 60;
 
@@ -25,7 +25,7 @@ export function readPerf(storage) {
 }
 
 /**
- * السجل كله (400 صفحة) يُقرأ ويُكتب مع كل إضافة، وصفحات الخط السريع تصل مرة أو مرتين في الثانية والقارئ يمرّر: تُجمع
+ * السجل كله يُقرأ ويُكتب مع كل إضافة، وصفحات الخط السريع تصل مرة أو مرتين في الثانية والقارئ يمرّر: تُجمع
  * الإضافات وتُكتب معًا بعد هدوء قصير، وفورًا عند القراءة أو مغادرة الصفحة.
  */
 const FLUSH_MS = 3_000;
@@ -56,7 +56,7 @@ function writePerf(add, storage) {
   if (!Array.isArray(list)) list = [];
   list.push(...add);
   const kept = list.slice(-PERF_LIMIT);
-  // التقرير يعرض تتبّع آخر 12 صفحة حوار فقط. كان محفوظًا للأربعمئة كلها: 1.8 مليون حرف (ثلث حصة localStorage التي
+  // التقرير يعرض تتبّع آخر 12 صفحة حوار فقط. كان محفوظًا للسجل كله: 1.8 مليون حرف (ثلث حصة localStorage التي
   // يعيش فيها طابور المزامنة) تُقرأ وتُكتب كاملة مع كل صفحة على خيط الواجهة.
   // (queueTrace وnativeTrace من سجل نسخ أقدم)
   for (let i = 0; i < kept.length - TRACED; i++) { const { queueTrace, nativeTrace, capacity, ...rest } = kept[i]; kept[i] = rest; }
@@ -126,7 +126,6 @@ function stageMeans(entries) {
   };
   for (const e of entries) {
     add('', e.stages);
-    add('route.', e.native?.route?.stages);
     add('analyze.', e.native?.analyze?.stages);
     add('render.', e.native?.render?.stages);
   }
@@ -218,39 +217,6 @@ export function summarize(entries) {
 
 const sec = (ms) => (ms === null || ms === undefined ? '—' : `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} ث`);
 
-export function roiRouting(entries = []) {
-  const totals = { fastRoi: 0, ctdRoi: 0, bubbleRoi: 0, rescueRoi: 0 };
-  const rejectionReasons = {};
-  const backgroundDetail = {};
-  for (const e of entries) {
-    const counts = e?.native?.analyze?.counts;
-    if (!counts) continue;
-    for (const k of Object.keys(totals)) totals[k] += Number(counts[k] ?? 0) || 0;
-    for (const [k, v] of Object.entries(counts)) {
-      if (k.startsWith('fastBackground:')) {
-        const detail = k.slice('fastBackground:'.length) || 'unknown';
-        backgroundDetail[detail] = (backgroundDetail[detail] ?? 0) + (Number(v) || 0);
-        continue;
-      }
-      if (!k.startsWith('fastReject:')) continue;
-      const reason = k.slice('fastReject:'.length) || 'unknown';
-      rejectionReasons[reason] = (rejectionReasons[reason] ?? 0) + (Number(v) || 0);
-    }
-  }
-  const primaryRois = totals.fastRoi + totals.ctdRoi;
-  const pct = (n) => primaryRois ? Math.round(100 * n / primaryRois) : 0;
-  return {
-    primaryRois,
-    ...totals,
-    fastPct: pct(totals.fastRoi),
-    ctdPct: pct(totals.ctdRoi),
-    bubblePct: pct(totals.bubbleRoi),
-    rescuePct: pct(totals.rescueRoi),
-    rejectionReasons,
-    backgroundDetail,
-  };
-}
-
 /**
  * Reader stall: time spent on a page that needs translation while it was still
  * English (`from: 'stall'` entries from the reader). Page-size independent.
@@ -292,28 +258,6 @@ export function quickText(entries = []) {
   };
 }
 
-/** عمل الجهاز المنسوب للصفحة: القراءة السريعة، والثانية إن احتيجت، والرسم. */
-const deviceWorkOf = e => ['quick', 'analyze', 'render'].reduce((sum, k) => sum + (Number(e?.stages?.[k]) || 0), 0);
-
-/**
- * «الصفحة» ليست وحدة عادلة (شريط بمئة فقاعة مقابل صورة صغيرة أو فارغة): زمن الفصل
- * الفعلي وعمل الجهاز مقسومين على مناطق النص وعلى الميغابكسلات.
- */
-export function sizeIndependent(fresh = [], chapters = []) {
-  const regions = fresh.reduce((a, e) => a + (Number(e?.regions) || 0), 0);
-  const pixels = fresh.reduce((a, e) => a + (Number(e?.native?.pagePixels) || 0), 0);
-  const wall = chapters.reduce((a, c) => a + (Number(c.wallMs) || 0), 0);
-  const work = fresh.reduce((a, e) => a + deviceWorkOf(e), 0);
-  if (!regions && !pixels) return null;
-  const mp = pixels / 1e6;
-  const parts = [`${regions} منطقة نص`, mp ? `${mp.toFixed(1)} ميغابكسل` : null];
-  if (wall && regions) parts.push(`زمن الفصل ${sec(wall * 1000 / regions)}/1000 منطقة (${sec(wall / regions)}/فقاعة)`);
-  if (wall && mp) parts.push(`${sec(wall / mp)}/ميغابكسل`);
-  if (work && regions) parts.push(`عمل الجهاز ${sec(work / regions)}/فقاعة`);
-  if (work && mp) parts.push(`${sec(work / mp)}/ميغابكسل`);
-  return `مقاييس مستقلة عن حجم الصفحة: ${parts.filter(Boolean).join(' · ')}`;
-}
-
 /** Sum of the reasons that made each partial page partial (see `incompleteReasonsOf`). */
 export function incompleteReasonTotals(entries = []) {
   const out = {};
@@ -324,233 +268,100 @@ export function incompleteReasonTotals(entries = []) {
   return out;
 }
 
-/**
- * v3 throughput evidence line: CTD calls per text page (atlas packs all ROIs of a
- * page into one 1024² call), atlas occupancy, BubbleSeg native-size calls and
- * how often the image-less Luna probe was skipped. Null when nothing measured.
- */
-export function v3Throughput(entries = []) {
-  const analyzed = entries.filter(e => e?.native?.analyze?.counts && !e.textless);
-  if (!analyzed.length) return null;
-  const c = k => analyzed.reduce((a, e) => a + (Number(e.native.analyze.counts[k] ?? 0) || 0), 0);
-  const ctdPages = analyzed.filter(e => (e.native.analyze.counts.ctdCalls ?? 0) > 0).length;
-  const atlasPages = c('ctdAtlas');
-  const occupancy = atlasPages ? Math.round(c('ctdAtlasOccupancyPermille') / atlasPages / 10) : null;
-  const probes = analyzed.filter(e => e.stages?.cacheProbe != null).length;
-  const skipped = analyzed.filter(e => e.native?.probeSkipped).length;
-  const parts = [
-    `CTD calls/صفحة نص ${(c('ctdCalls') / analyzed.length).toFixed(2)}`,
-    ctdPages ? `CTD calls/صفحة فيها CTD ${(c('ctdCalls') / ctdPages).toFixed(2)}` : null,
-    atlasPages ? `أطلس ${atlasPages}/${ctdPages} صفحة · امتلاء ${occupancy}%` : 'أطلس غير مفعّل في هذا APK',
-    c('ctdTightCalls') ? `CTD بمقاس المنطقة ${c('ctdTightCalls')} نداء` : null,
-    c('ctdTensorPixels') ? `CTD موتّر ${(c('ctdTensorPixels') / 1e6).toFixed(2)}M بكسل` : null,
-    c('bubbleNativeRoi') ? `BubbleSeg بمقاس ROI ${c('bubbleNativeRoi')} نداء · ${(c('bubbleInputPixels') / 1e6).toFixed(2)}M بكسل موتّر` : null,
-    probes || skipped ? `فحص كاش Luna بلا صورة ${probes} · تُخطّي ${skipped}` : null,
-  ].filter(Boolean);
-  return `v3: ${parts.join(' · ')}`;
-}
-
-/**
- * S23 Ultra local service-demand model from the current measured ranges:
- * Fast 0.13s; CTD midpoint 2.75s; BubbleSeg midpoint 7.95s additional.
- * Rescue does not add another heavy inference here: coverage rescue reuses the
- * CTD/Bubble outputs already paid for. This estimates model demand, not wall time.
- */
-export function roiServiceDemand(routing, costs = { fastMs: 130, ctdMs: 2750, bubbleExtraMs: 7950 }) {
-  const primary = routing?.primaryRois ?? 0;
-  if (!primary) return { totalServiceMs: 0, meanPrimaryRoiMs: 0, heavyEquivalentMs: 0, savedVsHeavyPct: 0 };
-  const totalServiceMs =
-    (routing.fastRoi ?? 0) * costs.fastMs +
-    (routing.ctdRoi ?? 0) * costs.ctdMs +
-    (routing.bubbleRoi ?? 0) * costs.bubbleExtraMs;
-  const heavyEquivalentMs = primary * (costs.ctdMs + costs.bubbleExtraMs);
+/** أول عربي وكل عربي الصفحة، وأين ذهب الوقت: تنزيل، دور الجهاز، كشف، طابورنا، OpenAI. وسيط صفحات النص. */
+function pageRoad(entries) {
+  const of = (pick) => median(entries.map(pick).filter(Number.isFinite));
   return {
-    totalServiceMs: Math.round(totalServiceMs),
-    meanPrimaryRoiMs: Math.round(totalServiceMs / primary),
-    heavyEquivalentMs: Math.round(heavyEquivalentMs),
-    savedVsHeavyPct: heavyEquivalentMs ? Math.round(100 * (1 - totalServiceMs / heavyEquivalentMs)) : 0,
+    image: of((e) => e.stages?.image), turn: of((e) => e.stages?.turn), quick: of((e) => e.stages?.quick),
+    queue: of((e) => e.native?.luna?.clientBatchWaitMs), first: of((e) => e.native?.luna?.firstRegionMs), reply: of((e) => e.native?.luna?.roundTripMs),
+    calls: of((e) => e.native?.luna?.inFlight), group: of((e) => e.native?.luna?.pagesPerBatch),
   };
 }
 
-/** لا نسمي الصفحة «سريعة» لمجرد أن فيها Region سريع إذا شغلت CTD/BubbleSeg أيضًا. */
-export function localRoute(counts = {}) {
-  const fast = (counts.fastFlatRegions ?? 0) > 0 || (counts.fastFlatHit ?? 0) > 0;
-  const heavy = (counts.heavyRegions ?? 0) > 0 || (counts.glyphTiles ?? 0) > 0 || (counts.bubbleTiles ?? 0) > 0;
-  if (fast && heavy) return 'mixed';
-  if (fast) return 'fast';
-  if (heavy) return 'heavy';
-  return 'light';
-}
+const HEAT = ['بارد', 'خفيف', 'دافئ', 'ساخن', 'ساخن جدًا', 'حرج', 'إيقاف'];
+const listed = (counts) => Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, v]) => `${k}×${v}`).join(' · ');
 
-/** تقرير نصي يُنسخ ويُرسل كما هو. */
-export function formatReport(entries, cleaning = null) {
+/** تقرير نصي يُنسخ ويُرسل كما هو. `about`: `{ version, key }` النسخة وأين المفتاح، و`now` لحظة النسخ. */
+export function formatReport(entries, cleaning = null, { version = null, key = null, now = Date.now() } = {}) {
   const s = summarize(entries);
   const scoped = latestRunEntries(entries);
   const initialFresh = uniqueFreshPages(scoped.filter((e) => !e.error && (e.from === 'model' || e.from === 'friends')));
   const repairs = uniqueFreshPages(scoped.filter((e) => e.from === 'repair'));
   const fresh = overlayAcceptedRepairs(initialFresh, repairs);
-  const lines = [`أداء الترجمة — ${s.complete} مكتملة، ${s.partial} جزئية، ${s.cached} من المحفوظ، ${s.errors} فشل، ${s.repairs} إصلاح`];
+  const read = uniqueFreshPages(scoped.filter((e) => e.from === 'quick'));
+  const opened = [...scoped].reverse().find((e) => e.from === 'open') ?? null;
+  const lines = [`أداء الترجمة${version ? ` · النسخة ${version}` : ''}${key ? ` · المفتاح: ${key === 'device' ? 'هذا الجهاز' : 'الخادم'}` : ''}`];
+  if (opened) lines.push(`نُسخ بعد ${sec(now - opened.at)} من فتح الفصل (${opened.pages} صفحة، بدأت من ${opened.pageIndex + 1})`);
+
+  const front = opened && read.find((e) => e.chapterKey === opened.chapterKey && e.pageIndex === opened.pageIndex);
+  if (front && Number.isFinite(front.firstAt)) lines.push(`الصفحة التي فتحت عليها: أول عربي بعد ${sec(front.firstAt - opened.at)}`);
   const stall = readerStall(scoped);
   if (stall.views > 0) lines.push(`انتظار القارئ (المعيار الأول، الهدف صفر): ${sec(stall.totalMs)} إجمالًا · ${stall.views} مرة وقفتَ على صفحة لم تجهز · أطول ${sec(stall.maxMs)} · وسيط ${sec(stall.medianMs)}${stall.failed ? ` · فشل ${stall.failed}` : ''}`);
-  else if (scoped.some(e => e.from === 'stall')) lines.push('انتظار القارئ: 0 ث');
+  else if (scoped.some((e) => e.from === 'stall')) lines.push('انتظار القارئ: 0 ث');
+
+  // ── النص ──
   const quick = quickText(scoped);
   if (quick) {
-    lines.push(`العربي فوق الصفحة: أول فقاعة ${sec(quick.firstMs)} · كل الفقاعات ${sec(quick.allMs)} (وسيط من طلب الصفحة، ${quick.pages} صفحة) · الجهاز ${sec(quick.deviceMs)} · Luna ${sec(quick.lunaMs)}`);
-    lines.push(`نص الفصل كله: ${sec(quick.chapterMs)} لـ${quick.chapterPages} صفحة · ${quick.bubbles} فقاعة من ${quick.regions} ظهرت قبل الرسم، و${quick.waitForFinal} فوق رسم تنتظره`);
+    lines.push(`النص: ${quick.pages} صفحة فيها كلام · ${quick.bubbles} فقاعة من ${quick.regions} تُقرأ من الطبقة، و${quick.waitForFinal} فوق رسم تنتظر صورتها`);
+    lines.push(`نص الفصل كله: ${sec(quick.chapterMs)} لـ${quick.chapterPages} صفحة`);
+    const road = pageRoad(read);
+    lines.push(`طريق الصفحة (وسيط): تنزيل ${sec(road.image)} · دور الجهاز ${sec(road.turn)} · كشف وقراءة ${sec(road.quick)} · طابورنا إلى Luna ${sec(road.queue)} · OpenAI حتى أول فقاعة ${sec(road.first)} · وحتى اكتمال الرد ${sec(road.reply)}`);
+    if (road.group !== null) lines.push(`Luna: ${road.group} صفحات في النداء · ${road.calls} نداءات معًا`);
   }
-  const size = sizeIndependent(fresh, s.chapters);
-  if (size) lines.push(size);
+
+  // ── الصورة النهائية ──
+  const text = fresh.filter((e) => !e.textless);
+  const drawn = text.filter((e) => !e.incomplete && e.translated > 0);
+  const done = new Set(fresh.filter((e) => !e.incomplete).map((e) => `${e.chapterKey}#${e.pageIndex}`));
+  const waiting = read.filter((e) => !done.has(`${e.chapterKey}#${e.pageIndex}`)).length;
+  const broken = {};
+  for (const e of scoped.filter((x) => x.from === 'draw')) { const why = `${e.step}:${e.error}`; broken[why] = (broken[why] ?? 0) + 1; }
+  lines.push(`الصورة النهائية: ${drawn.length} رُسمت · ${waiting} تُقرأ من طبقتها وتُرسم حين تقترب · ${s.textless.pages} بلا نص${s.partial ? ` · ${s.partial} ناقصة` : ''}${s.cached ? ` · ${s.cached} من المحفوظ` : ''}`);
+  if (Object.keys(broken).length) lines.push(`محاولات رسم فشلت: ${listed(broken)}`);
   const why = incompleteReasonTotals(fresh);
-  if (Object.keys(why).length) lines.push(`أسباب الجزئية: ${Object.entries(why).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, v]) => `${k}×${v}`).join(' · ')}`);
-  if (Object.keys(s.errorCodes).length) lines.push(`الأخطاء: ${Object.entries(s.errorCodes).map(([k, v]) => `${k}×${v}`).join(' · ')}`);
-  const modelPages = initialFresh.filter((e) => e.from === 'model' && !e.textless);
-  const serverCachedPages = initialFresh.filter((e) => e.from === 'friends' && !e.textless);
-  if (serverCachedPages.length && modelPages.length === 0) {
-    lines.push(`اللغة في هذه الجولة: ${serverCachedPages.length} صفحة من كاش الخادم؛ لا يوجد نداء Luna جديد في السجل.`);
-  } else if (serverCachedPages.length || modelPages.length) {
-    lines.push(`اللغة في هذه الجولة: Luna جديد ${modelPages.length} · كاش الخادم ${serverCachedPages.length}.`);
-  }
-  const lunaMeasured=modelPages.filter(e => Number.isFinite(e.native?.luna?.pagesPerBatch));
-  if (lunaMeasured.length) {
-    const m=(key) => median(lunaMeasured.map(e => Number(e.native.luna[key])).filter(Number.isFinite));
-    const effective=lunaMeasured.map(e => {
-      const pages=Math.max(1,Number(e.native.luna.pagesPerBatch)||1);
-      const provider=Number.isFinite(e.native.luna.providerNetworkMs)
-        ? Number(e.native.luna.providerNetworkMs)
-        : Number(e.stages?.['luna.provider/network']);
-      return Number.isFinite(provider) ? provider/pages : null;
-    }).filter(Number.isFinite);
-    lines.push(
-      `Luna batching: effective provider/page ${sec(median(effective))} · pages/batch ${m('pagesPerBatch') ?? '—'} · regions/batch ${m('regionsPerBatch') ?? '—'} · chars/batch ${m('charsPerBatch') ?? '—'} · tokens/batch ${m('tokensPerBatch') ?? '—'} · inFlight ${m('inFlight') ?? '—'}.`,
-    );
-  }
+  if (Object.keys(why).length) lines.push(`أسباب الناقصة: ${listed(why)}`);
+  const unread = fresh.filter((e) => e.unread);
+  if (unread.length) lines.push(`نص لم يقرأه الجهاز وبقي أصله: ${unread.reduce((n, e) => n + e.unread, 0)} في صفحات ${unread.map((e) => e.pageIndex + 1).join('، ')}`);
+  if (s.errors) lines.push(`صفحات فشلت: ${s.errors} · ${listed(s.errorCodes)}`);
+
+  // ── الجهاز ──
+  const spent = (k) => [...read, ...fresh.filter((e) => k !== 'quick' || !read.some((r) => r.chapterKey === e.chapterKey && r.pageIndex === e.pageIndex))].reduce((n, e) => n + (Number(e.stages?.[k]) || 0), 0);
+  const work = { quick: spent('quick'), analyze: spent('analyze'), render: spent('render') };
+  if (work.quick || work.analyze || work.render) lines.push(`عمل الجهاز: كشف وقراءة ${sec(work.quick)} · قراءة ثانية ${sec(work.analyze)} · رسم ${sec(work.render)} · المجموع ${sec(work.quick + work.analyze + work.render)}`);
+  const last = [...scoped].reverse().map((e) => e.native?.render ?? e.native?.analyze ?? e.native?.quick).find((x) => Number.isFinite(x?.thermal));
+  if (last) lines.push(`الجوال: ${HEAT[last.thermal] ?? '؟'} (${last.thermal})${Number.isFinite(last.heapMb) ? ` · ذاكرة ${last.heapMb}MB` : ''}${last.lowMemory ? ' · الذاكرة ضيقة' : ''}`);
 
   // الدليل الأهم للتبييض: هل قناع المسح غيّر بكسلات فعلًا؟
-  const analyzed = fresh.filter((e) => e.native?.analyze?.counts && !e.textless);
-  const fastPages = analyzed.filter((e) => localRoute(e.native.analyze.counts) === 'fast').length;
-  const mixedPages = analyzed.filter((e) => localRoute(e.native.analyze.counts) === 'mixed').length;
-  const heavyPages = analyzed.filter((e) => localRoute(e.native.analyze.counts) === 'heavy').length;
-  if (fastPages || mixedPages || heavyPages) {
-    lines.push(`المسار المحلي: سريع بالكامل ${fastPages} صفحة · مختلط ${mixedPages} صفحة · ثقيل بالكامل ${heavyPages} صفحة.`);
-  }
-  const roi = roiRouting(fresh);
-  if (roi.primaryRois > 0) {
-    lines.push(`ROI routing: FastROI ${roi.fastPct}% (${roi.fastRoi}/${roi.primaryRois}) · CTDROI ${roi.ctdPct}% (${roi.ctdRoi}/${roi.primaryRois}) · BubbleROI ${roi.bubblePct}% (${roi.bubbleRoi}/${roi.primaryRois}) · RescueROI ${roi.rescuePct}% (${roi.rescueRoi}/${roi.primaryRois}).`);
-    const rejects = Object.entries(roi.rejectionReasons).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]));
-    if (rejects.length) lines.push(`رفض Fast: ${rejects.map(([k,v]) => `${k}×${v}`).join(' · ')}`);
-    const demand = roiServiceDemand(roi);
-    lines.push(`طلب الخدمة المحلي التقديري ${(demand.meanPrimaryRoiMs / 1000).toFixed(2)} ث/ROI · أقل ${demand.savedVsHeavyPct}% من افتراض CTD+Bubble لكل ROI (نموذج تكلفة S23، وليس wall time).`);
-    const bg = Object.entries(roi.backgroundDetail).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]));
-    if (bg.length) lines.push(`تفصيل رفض background: ${bg.map(([k,v]) => `${k}×${v}`).join(' · ')}`);
-  }
-  const v3 = v3Throughput(fresh);
-  if (v3) lines.push(v3);
-  const barrierPages = analyzed.filter((e) => (e.native.analyze.counts?.renderBarrierWait ?? 0) > 0).length;
-  if (barrierPages) lines.push(`أولوية العرض: ${barrierPages} صفحة انتظرت Render الجاهز بدل بدء Analyze ثقيل جديد.`);
-
   const rendered = fresh.filter((e) => e.native?.render?.counts);
   const sumRender = (k) => rendered.reduce((a, e) => a + (e.native.render.counts?.[k] ?? 0), 0);
   const eraseMask = sumRender('eraseMaskPixels');
-  const eraseChanged = sumRender('eraseChangedPixels');
   if (eraseMask > 0) {
-    const pct = Math.round((eraseChanged / eraseMask) * 100);
-    const lamaPixels = sumRender('inpaintMaskPixels');
-    const lamaPct = Math.round((lamaPixels / eraseMask) * 100);
-    const eraseRegions = sumRender('eraseRegions');
-    const eraseMs = rendered.reduce((a, e) => a + (e.native.render.stages?.erase ?? 0) + (e.native.render.stages?.eraseRepair ?? 0), 0);
-    const msPerRoi = eraseRegions > 0 ? eraseMs / eraseRegions : null;
-    lines.push(`التبييض الفعلي: قناع ${eraseMask} بكسل · تغيّر ${eraseChanged} (${pct}%) · E1 تعبئة ${sumRender('fillChangedPixels')} · E2 إعادة بناء ${sumRender('reconstructChangedPixels')} · E2b غشاء ${sumRender('smoothChangedPixels')} · E3 LaMa ${sumRender('inpaintChangedPixels')} (${lamaPixels} بكسل / ${lamaPct}% من القناع) · no-op ${sumRender('eraseNoOpRegions')}`);
-    lines.push(`طبقات المسح: E0 ${sumRender('eraseE0')} · E1 ${sumRender('eraseE1')} · E2 ${sumRender('eraseE2')} · E2b ${sumRender('eraseE2b')} · E3 ${sumRender('eraseE3')} · LaMa calls ${sumRender('lamaInvocations')} · erase/ROI ${sec(msPerRoi)} · تغيّر خارج القناع ${sumRender('outsideMaskChanges')}`);
-    if (sumRender('outsideMaskChanges') > 0) lines.push('⚠️ رُصد تغيّر قبل الاستعادة خارج قناع المسح/حدود العربي؛ الناتج النهائي أُعيد للأصل هناك لكن يلزم التحقيق.');
+    const pct = (n) => Math.round((n / eraseMask) * 100);
+    lines.push(`التبييض: قناع ${eraseMask} بكسل · تغيّر ${pct(sumRender('eraseChangedPixels'))}% · LaMa ${sumRender('lamaInvocations')} نداء على ${pct(sumRender('inpaintMaskPixels'))}% من القناع · بلا أثر ${sumRender('eraseNoOpRegions')}`);
+    if (sumRender('outsideMaskChanges') > 0) lines.push(`⚠️ تغيّر ${sumRender('outsideMaskChanges')} بكسل خارج قناع المسح قبل الاستعادة: يلزم التحقيق.`);
     if (sumRender('inpaint') > 0 && sumRender('inpaintChangedPixels') === 0) lines.push('⚠️ LaMa استُدعي لكن لم يغيّر أي بكسل في السجل.');
-    if (sumRender('reconstruct') > 0 && sumRender('reconstructChangedPixels') === 0) lines.push('⚠️ E2 استُدعي لكنه لم يغيّر أي بكسل.');
-    if (sumRender('fill') > 0 && sumRender('fillChangedPixels') === 0) lines.push('⚠️ مسار التعبئة استُدعي لكن لم يغيّر أي بكسل في السجل.');
-    const notes = {};
-    for (const e of rendered) for (const [k, v] of Object.entries(e.native.render.counts ?? {})) {
-      if (k.startsWith('eraseNote:')) notes[k.slice('eraseNote:'.length)] = (notes[k.slice('eraseNote:'.length)] ?? 0) + (Number(v) || 0);
-    }
-    const noteList = Object.entries(notes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    if (noteList.length) lines.push(`لماذا لم يكفِ مسح أرخص من LaMa: ${noteList.map(([k, v]) => `${k}×${v}`).join(' · ')}`);
-  }
-  // الترجمة المقدّمة مقابل القارئ: ما بقي من كل صفحة بلا عربي، ولماذا
-  for (const via of ['reader', 'job']) {
-    const mine = fresh.filter((e) => e.via === via && e.native?.render);
-    if (!mine.length) continue;
-    const sum = (k) => mine.reduce((a, e) => a + (e.native.render.counts?.[k] ?? 0), 0);
-    lines.push(`${via === 'job' ? 'المقدّمة' : 'القارئ'}: ${mine.length} صفحة · مرسوم ${sum('translated')} · لم يدخل ${sum('noFit')} · لم يظهر ${sum('invisible')} · فقاعة أُبقيت ${sum('bubbleKept')} · لون قُلب ${sum('inkFlipped')}`);
-  }
-  // المعالج مشغول فعلًا أم الصفحات تنتظر بعضها؟ من آخر صفحة قاسها الجهاز
-  const last = [...scoped].reverse().find((e) => e.native?.render?.laneBusy || e.native?.analyze?.laneBusy || Number.isFinite(e.native?.render?.busyPct ?? e.native?.analyze?.busyPct));
-  const lanes = last?.native?.render?.laneBusy ?? last?.native?.analyze?.laneBusy;
-  if (lanes) lines.push(`إشغال المسارات: كشف ${lanes.detect}%${Number.isFinite(lanes.analyze) ? ` · تحليل ${lanes.analyze}%` : ''} · رسم ${lanes.render}% (ليس نسبة CPU للنظام)`);
-  else if (last) lines.push(`مسار النماذج المحلي كان مشغولًا ${last.native.render?.busyPct ?? last.native.analyze.busyPct}% من الوقت منذ أول صفحة (هذا إشغال بوابة الترجمة، وليس نسبة CPU للنظام)`);
-  for (const [label, g] of [['بلا نص', s.textless], ['بنص', s.text]]) {
-    lines.push('', `${label}: ${g.pages} صفحة · الوسيط ${sec(g.median)}`);
-    for (const [k, v] of Object.entries(g.stages).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))) lines.push(`  ${k}: ${sec(v)}`);
-  }
-  if (fresh.some(e => e.native?.route?.stages || e.native?.analyze?.stages)) {
-    lines.push('  ملاحظة القياس: route.* و analyze.* تفاصيل داخل النداءات الأصلية؛ تُعرض للتشخيص ولا تُضاف مرة ثانية إلى total.');
-  }
-  // آخر الصفحات واحدةً واحدة: الملخّص السابق كان يخفي فرق «الأولى لا تظهر والثانية تظهر».
-  // هذا السطر يجعل الدور والعمل والشبكة مرئية لكل صفحة بدل وسيط واحد.
-  const recentText = fresh.filter((e) => !e.textless).slice(-12);
-  if (recentText.length) {
-    lines.push('', 'آخر صفحات الحوار (كل صفحة وحدها):');
-    for (const e of recentText) {
-      const a = e.native?.analyze?.stages ?? {};
-      const ac = e.native?.analyze?.counts ?? {};
-      const r = e.native?.render?.stages ?? {};
-      const probe = e.native?.route?.stages ?? {};
-      const queue = (a.queue ?? 0) + (r.queue ?? 0) + (probe.queue ?? 0);
-      const splitLuna=['luna.batchWait','luna.request','luna.provider/network'].some(k=>Number.isFinite(e.stages?.[k]));
-      const luna=e.native?.luna ?? {};
-      const packing=[
-        Number.isFinite(luna.pagesPerBatch) ? `pages/batch ${luna.pagesPerBatch}` : null,
-        Number.isFinite(luna.regionsPerBatch) ? `regions/batch ${luna.regionsPerBatch}` : null,
-        Number.isFinite(luna.charsPerBatch) ? `chars/batch ${luna.charsPerBatch}` : null,
-        Number.isFinite(luna.tokensPerBatch) ? `tokens/batch ${luna.tokensPerBatch}` : null,
-        Number.isFinite(luna.inFlight) ? `inFlight ${luna.inFlight}` : null,
-      ].filter(Boolean).join(' · ');
-      const network = splitLuna
-        ? `Luna batchWait ${sec(e.stages?.['luna.batchWait'] ?? 0)} · request ${sec(e.stages?.['luna.request'] ?? 0)} · provider/network ${sec(e.stages?.['luna.provider/network'] ?? 0)}${packing ? ` · ${packing}` : ''}`
-        : e.stages?.luna != null
-          ? `Luna ${sec(e.stages.luna)}`
-          : e.stages?.cacheProbe != null ? `كاش الخادم ${sec(e.stages.cacheProbe)}` : 'بلا نداء لغة';
-      const route = ({ fast: 'سريع بالكامل', mixed: 'مختلط', heavy: 'ثقيل بالكامل', light: 'خفيف' })[localRoute(ac)];
-      const telemetry = [
-        Number.isFinite(ac.detectTiles) ? `detectTiles ${ac.detectTiles}` : null,
-        Number.isFinite(ac.heavyRoiCrops) ? `ROI ${ac.heavyRoiCrops}` : null,
-        Number.isFinite(ac.glyphTiles) ? `CTDtiles ${ac.glyphTiles}` : null,
-        Number.isFinite(ac.ctdCalls) ? `CTDcalls ${ac.ctdCalls}` : null,
-        Number.isFinite(ac.ctdTensorPixels) ? `CTDpx ${(ac.ctdTensorPixels / 1e6).toFixed(2)}M` : null,
-        Number.isFinite(ac.ctdSourcePixels) ? `CTDsrc ${Math.round(ac.ctdSourcePixels / 1000)}k` : null,
-        Number.isFinite(ac.ctdOverlapPixels) && ac.ctdOverlapPixels > 0 ? `CTDoverlap ${Math.round(ac.ctdOverlapPixels / 1000)}k` : null,
-        Number.isFinite(a.ctdPerRoi) ? `CTD/ROI ${sec(a.ctdPerRoi)}` : null,
-        Number.isFinite(ac.ctdCacheHit) && ac.ctdCacheHit > 0 ? `CTDcache ${ac.ctdCacheHit}` : null,
-        Number.isFinite(ac.ctdCoverageFailures) ? `CTDcovFail ${ac.ctdCoverageFailures}` : null,
-        Number.isFinite(ac.bubbleTiles) ? `BubbleTiles ${ac.bubbleTiles}` : null,
-        Number.isFinite(e.native?.analyze?.thermal) ? `حرارة ${e.native.analyze.thermal}` : null,
-        Number.isFinite(e.native?.analyze?.heapMb) ? `heap ${e.native.analyze.heapMb}MB` : null,
-      ].filter(Boolean).join(' · ');
-      lines.push(`  صفحة ${Number.isFinite(e.pageIndex) ? e.pageIndex + 1 : '?'}: ${sec(e.total)} · ${e.incomplete ? 'جزئية' : 'مكتملة'} · مسار ${route} · دور ${sec(queue)} · RT-DETR ${sec(a.detect ?? probe.detect)} · Fast ${sec(a.fastFlat)} · CTD ${sec(a.glyphs)} · فقاعات ${sec(a.bubbles)} · OCR ${sec(a.fastOcr ?? a.ocr)} · fullRes ${sec(r.fullRes)} · تبييض ${sec(r.erase)} · ${network} · مرسوم ${e.translated ?? 0}${telemetry ? ` · ${telemetry}` : ''}`);
-    }
   }
 
-  if (s.chapters.length) {
-    lines.push('', 'الفصول (الزمن الفعلي من أول صفحة لآخرها):');
-    for (const c of s.chapters.slice(-10)) lines.push(`  ${c.chapterKey}: ${c.pages} صفحة · ${sec(c.wallMs)}${c.pages > 0 ? ` · ${sec(c.wallMs / c.pages)}/صفحة مستدام` : ''}`);
+  // كل صفحة وحدها: ما الذي وصلت إليه وأين ذهب وقتها
+  const pages = new Map();
+  for (const e of [...read, ...text]) { const k = `${e.chapterKey}#${e.pageIndex}`; pages.set(k, { ...pages.get(k), [e.from === 'quick' ? 'read' : 'final']: e }); }
+  const recent = [...pages.values()].slice(-16);
+  if (recent.length) lines.push('', 'آخر الصفحات:');
+  for (const { read: r, final: f } of recent) {
+    const e = r ?? f;
+    const state = !f ? 'تُقرأ من طبقتها' : f.incomplete ? 'ناقصة' : f.translated > 0 ? `رُسمت ${f.translated}` : 'بقيت بأصلها';
+    lines.push(`  صفحة ${Number.isFinite(e.pageIndex) ? e.pageIndex + 1 : '?'}: ${state}${r ? ` · أول فقاعة ${sec(r.firstBubbleMs)} · كلها ${sec(r.allBubblesMs)}` : ''}${Object.entries({ كشف: r?.stages?.quick ?? f?.stages?.quick, 'قراءة ثانية': f?.stages?.analyze, 'سؤال ثانٍ': f?.stages?.lunaPatch, رسم: f?.stages?.render }).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => ` · ${k} ${sec(v)}`).join('')}${f?.incompleteReasons ? ` · ${listed(f.incompleteReasons)}` : ''}`);
+  }
+  if (s.chapters.length > 1) {
+    lines.push('', 'الفصول:');
+    for (const c of s.chapters.slice(-10)) lines.push(`  ${c.chapterKey}: ${c.pages} صفحة اكتملت`);
   }
   if (cleaning?.perf) {
     const counts = cleaning.perf.counts ?? {};
     const stages = cleaning.perf.stages ?? {};
     const mask = counts.eraseMaskPixels ?? 0;
-    const changed = counts.eraseChangedPixels ?? 0;
-    const lamaMask = counts.inpaintMaskPixels ?? 0;
-    const lamaPct = mask ? Math.round((lamaMask / mask) * 100) : 0;
-    lines.push('', `اختبار التبييض المحلي: ${cleaning.cleanedRegions ?? 0} منطقة · قناع ${mask} · تغيّر ${changed} · E1 ${counts.fillChangedPixels ?? 0} · E2 ${counts.reconstructChangedPixels ?? 0} · E3 LaMa ${counts.inpaintChangedPixels ?? 0} (${lamaMask}/${lamaPct}%) · خارج القناع ${counts.outsideMaskChanges ?? 0} · no-op ${counts.eraseNoOpRegions ?? 0} · SHA النماذج: مجتاز`);
-    for (const k of ['detect', 'glyphs', 'bubbles', 'ocr', 'plan', 'lamaLockWait', 'load:lama', 'erase', 'encode', 'write']) {
-      if (typeof stages[k] === 'number') lines.push(`  probe.${k}: ${sec(stages[k])}`);
-    }
+    lines.push('', `اختبار التبييض المحلي: ${cleaning.cleanedRegions ?? 0} منطقة · قناع ${mask} · تغيّر ${counts.eraseChangedPixels ?? 0} · تعبئة ${counts.fillChangedPixels ?? 0} · إعادة بناء ${counts.reconstructChangedPixels ?? 0} · LaMa ${counts.inpaintChangedPixels ?? 0} · خارج القناع ${counts.outsideMaskChanges ?? 0} · بلا أثر ${counts.eraseNoOpRegions ?? 0} · SHA النماذج: مجتاز`);
+    for (const k of ['detect', 'glyphs', 'ocr', 'plan', 'load:lama', 'erase', 'encode', 'write']) if (typeof stages[k] === 'number') lines.push(`  ${k}: ${sec(stages[k])}`);
   }
   return lines.join('\n');
 }
