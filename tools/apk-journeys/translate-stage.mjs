@@ -28,7 +28,7 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
       const half = Math.max(c.measureText(one).width, c.measureText(two).width) / 2;
       const id = `r${b + 1}`;
       regions.push({ id, source: `${one} ${two}`.trim(), kind: 'speech', status: 'pending', box: [cx - half, cy - (two ? 28 : 13), cx + half, cy + (two ? 32 : 13)].map(Math.round), area: [cx - rx * 0.86, cy - ry * 0.86, cx + rx * 0.86, cy + ry * 0.86].map(Math.round), // أعرض من الكلام حتى إطار الفقاعة: الغطاء يُحسب من البكسلات ولا يصدّقها
-        lines: [[cx - rx, cy - 34, cx + rx, cy + 34]].map((l) => l.map(Math.round)), oval: [cx, cy, rx, ry], shape: 'ellipse', flat, fill: '#ffffff', ink: '#111111', glyphHeight: 19 });
+        lines: [[cx - rx, cy - 34, cx + rx, cy + 34]].map((l) => l.map(Math.round)), words: [one, two].map((w, i) => { const x = c.measureText(w).width / 2; const y = two ? cy - 28 + i * 34 : cy - 13; return w && [cx - x, y, cx + x, y + 26].map(Math.round); }).filter(Boolean), oval: [cx, cy, rx, ry], shape: 'ellipse', flat, fill: '#ffffff', ink: '#111111', glyphHeight: 19 });
       arabic[id] = ar; onArt[id] = !flat;
     }
     // `cut`: فقاعة يقطعها الحد بين كل صفحتين، ووسط سطرها الأول عليه. القراءة المنفردة ترى نصفي جملة، والموصولة ترى الجملة
@@ -61,7 +61,7 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
   }));
 
   // ── الجهاز البديل: قفل حساب واحد، السريع يسبق الثقيل عند حدود النداء ──
-  const calls = { quick: 0, analyze: 0, render: 0, luna: 0, lunaPages: [], images: 0 };
+  const calls = { quick: 0, analyze: 0, render: 0, luna: 0, lunaPages: [], touches: 0, images: 0 };
   const queue = []; let computing = false;
   const pump = async () => {
     if (computing) return; computing = true;
@@ -91,7 +91,7 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
       const under = ({ area: [x1, y1, x2, y2] }) => at[0] >= x1 && at[0] <= x2 && at[1] >= y1 && at[1] <= y2;
       const found = ids ? page.regions.filter((r) => ids.includes(r.id)) : [...page.regions, ...(page.unseen ? [page.unseen] : [])].filter(under);
       if (at && page.unseen && found.includes(page.unseen)) { page.regions = [...page.regions, page.unseen]; page.unseen = null; }
-      return { regions: found.map((r, i) => ({ ...r, needsEyes: true, crop: i + 1, source: '' })), sheet: { mediaType: 'image/jpeg', data: 'AAAA', width: 10, height: 10 } };
+      return { regions: found.map((r, i) => ({ ...r, lines: r.words, needsEyes: true, crop: i + 1, source: '' })), sheet: { mediaType: 'image/jpeg', data: 'AAAA', width: 10, height: 10 } };
     } } : {}),
     quickSeam: async ({ above, below }) => {
       const [up, down] = [pageOf(above.path), pageOf(below.path)];
@@ -100,7 +100,7 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
       return { changed: true, above: join(up, 'bottom'), below: join(down, 'top'), shared: [down.regions.find((r) => r.shared && up.regions.some((x) => x.id === r.id)).id] };
     },
     analyzePage: async ({ path }) => { calls.analyze += 1; const page = pageOf(path); await compute(3, T.analyzeMs); return { width: page.width, height: page.height, thumbnail: 'AAAA', regions: page.regions, perf: { stages: { detect: T.analyzeMs }, counts: {} } }; },
-    renderPage: async ({ path, regions }) => { calls.render += 1; const page = pageOf(path); await compute(2, T.renderMs); const out = `/stage-final/${calls.render}`; files.set(out, await drawFinal(page, regions)); return { path: out, translated: regions.length, perf: { stages: { inpaint: T.renderMs }, counts: {} } }; },
+    renderPage: async ({ path, regions }) => { calls.render += 1; const page = pageOf(path); (calls.drawn ??= {})[pages.indexOf(page)] = regions.length; await compute(2, T.renderMs); const out = `/stage-final/${calls.render}`; files.set(out, await drawFinal(page, regions)); return { path: out, translated: regions.length, perf: { stages: { inpaint: T.renderMs }, counts: {} } }; },
   };
   const cap = globalThis.Capacitor;
   const realPlugins = cap?.Plugins ?? {}, realConvert = cap?.convertFileSrc;
@@ -112,6 +112,7 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
 
   // ── الخادم البديل: عقد /v1/translate/text-batch، بالبث أو بلا بث ──
   const store = new Map();
+  const touches = (list) => list.filter((p) => p.regions.some((r) => r.reread === 'touch')).length;
   const pageAsked = (p) => pages[(Math.max(1, Number(p.chapterNumber) || 1) - 1) * count + p.pageIndex];
   const answer = (p) => ({ pageHash: p.pageHash, pageIndex: p.pageIndex, status: 200, body: { engine: 'stage:t9', cached: store.has(p.pageHash), summary: null, regions: p.regions.flatMap((r) => { const page = pageAsked(p); const drop = r.reread ? null : page?.regions.find((x) => x.id === r.id)?.drop; if (drop === 'none') return []; const hit = drop === 'blank' ? null : drop === 'latin' ? 'YUTA' : page?.arabic[r.id] ?? null; return { id: r.id, source: r.source, kind: 'speech', speaker: null, ...(hit && typeof hit === 'object' ? hit : { arabic: hit }) }; }) } });
   const slow = (list) => T.lunaFirstMs + list.reduce((n, p) => n + p.regions.length, 0) * T.lunaRegionMs;
@@ -124,7 +125,7 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
     if (state.refuse) return { status: 503, body: { error: state.refuse } };
     const list = body.pages ?? [body];
     if (!list[0].image?.data && !body.stream) return { status: 409, body: { error: 'need_image' } };
-    calls.luna += 1; calls.lunaPages.push(...list.map((p) => p.pageIndex));
+    calls.luna += 1; calls.lunaPages.push(...list.map((p) => p.pageIndex)); calls.touches += touches(list);
     await wait(slow(list));
     if (!state.online) return { status: 0, body: { error: 'offline' } };
     const out = list.map(answer);
@@ -134,7 +135,7 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
   const streamCall = async (path, body, { signal } = {}) => {
     if (!state.online) return { status: 0, error: 'offline' };
     if (state.refuse) return { status: 503, error: state.refuse };
-    calls.luna += 1; calls.lunaPages.push(...body.pages.map((p) => p.pageIndex));
+    calls.luna += 1; calls.lunaPages.push(...body.pages.map((p) => p.pageIndex)); calls.touches += touches(body.pages);
     const text = new TextEncoder();
     const out = new ReadableStream({ async start(c) {
       const send = (e) => { try { c.enqueue(text.encode(`${JSON.stringify(e)}\n`)); } catch { /* أغلقه العميل */ } };
@@ -241,30 +242,66 @@ export async function translateJourney(page, { shot = async () => {}, press = nu
   // ما سقط يُراجع وحده، وما لم يره الجهاز بضغطة مطوّلة. `press(x, y)`: إصبع حقيقي على الشاشة، بوحدات CSS
   await page.evaluate(openTranslatedChapter, { count: 6, bubbles: 7, drops: true, work: `${work}-left`, settings: { mode: 'vertical' }, timing: { ...timing, renderMs: 800 } });
   const left = await page.evaluate(reviewedAlone);
-  let touched = null;
+  if (!left.final || !left.arabic || left.analyze || !(left.drawnFirst < 6)) throw new Error('الصورة انتظرت المراجعة، أو كلام بقي أجنبيًا: ' + JSON.stringify(left));
+  let touch = null;
   if (press) {
     const at = await page.evaluate(unseenBubble);
-    await press(at.x, at.y);
-    touched = await page.evaluate(() => globalThis.__tl.until((s) => Boolean(s.frames()[0].querySelector(':scope > .rd-tl-layer [data-id="r7"] text')?.textContent.trim()), 15_000));
+    const held = async (ms) => { await page.evaluate(watchMark); await press(at.x, at.y, ms); return page.evaluate(markSeen); };
+    // رُفع الإصبع قبل ثانية ونصف: ظهر التحديد ثم اختفى، ولا شيء غيره
+    const short = await held(1200);
+    touch = { short, long: null, tries: 0 };
+    await shot('translate-press-short');
+    if (!short.seen || !short.tight || short.left || short.asked || short.arabic) throw new Error('ضغطة 1.2 ث يجب أن تحدد النص ولا تفعل غير ذلك: ' + JSON.stringify(short));
+    // المحاكي قد يؤخر بداية اللمسة عن نهايتها مئة مللي ثانية: تُعاد، ولا يُقبل أقل من ثانية ونصف
+    while (touch.tries < 3 && !touch.long?.arabic) { touch.tries += 1; touch.long = await held(1600); }
     await shot('translate-press');
+    if (!touch.long.seen || !touch.long.arabic || touch.long.left || touch.long.asked !== 1) throw new Error('ضغطة 1.6 ث لم تترجم ما تحتها: ' + JSON.stringify(touch));
   }
   await page.evaluate(() => globalThis.__tl.close());
-  if (!left.arabic || !left.final || left.analyze || (press && !touched)) throw new Error('كلام بقي أجنبيًا، أو الضغطة المطوّلة لم تترجمه: ' + JSON.stringify({ ...left, touched }));
   // حد صورتين يقطع فقاعة: جملة واحدة على الصورتين
   await page.evaluate(openTranslatedChapter, { count: 3, bubbles: 3, cut: true, work: `${work}-cut`, settings: { mode: 'vertical' }, timing: { ...timing, renderMs: 60_000 } });
   const cut = await page.evaluate(cutBubble);
   await shot('translate-cut');
   await page.evaluate(() => globalThis.__tl.close());
   if (!cut.ready || !cut.both || cut.apart > 1.5 || cut.halves || cut.asked !== 3) throw new Error('فقاعة على حد صورتين لم تُكتب جملة واحدة عليهما: ' + JSON.stringify(cut));
-  return { first: first.at, chapterTextMs: chapter.last, finalMs: swap.done, back, cut, left, touched };
+  return { first: first.at, chapterTextMs: chapter.last, finalMs: swap.done, back, cut, left, touch };
 }
 
-/** بلا أي لمسة: كل ما كشفه الجهاز على الصفحة التي تقف عليها صار عربيًا، ثم رُسمت. */
+/** بلا أي لمسة: الصورة تُرسم بما وصل ولا تنتظر، ثم يُضاف ما فات فوقها: كل ما كشفه الجهاز صار عربيًا. */
 export async function reviewedAlone() {
   const s = globalThis.__tl;
-  const arabic = await s.until((x) => { const p = x.read(0); return p.final || p.shown === 6; }, 30_000);
+  const from = performance.now();
   const final = await s.until((x) => x.read(0).final, 30_000);
-  return { arabic, final, asked: s.calls.lunaPages.length, analyze: s.calls.analyze };
+  const finalMs = Math.round(performance.now() - from);
+  const drawnFirst = s.calls.drawn?.[0];
+  const arabic = await s.until((x) => x.read(0).final && (x.read(0).shown === 6 - drawnFirst || x.read(0).shown === 5 || x.calls.drawn[0] === 6), 30_000);
+  return { arabic, final, finalMs, addedMs: Math.round(performance.now() - from), drawnFirst, asked: s.calls.lunaPages.length, analyze: s.calls.analyze };
+}
+/** يراقب كل إطار: هل ظهر التحديد فعلًا، وهل هو على النص لا على فقاعته كلها؟ */
+export function watchMark() {
+  const s = globalThis.__tl;
+  const log = (s.mark = { on: true, seen: false, tight: false, asked: s.calls.touches });
+  const bubble = s.frames()[0].querySelector(':scope > img').getBoundingClientRect().width * (370 / 800);
+  const tick = () => {
+    const node = s.frames()[0]?.querySelector(':scope > .rd-tl-mark');
+    if (node && Number(getComputedStyle(node).opacity) > 0.9) {
+      const r = node.querySelector('.rd-tl-mark-fill').getBoundingClientRect();
+      log.seen = r.width > 20 && r.height > 8 && r.bottom > 0 && r.top < innerHeight;
+      log.tight = r.width < bubble;
+    }
+    if (log.on) requestAnimationFrame(tick);
+  };
+  tick();
+}
+/** بعد رفع الإصبع: ما ظهر، وما بقي، وكم سؤالًا زاد. */
+export async function markSeen() {
+  const s = globalThis.__tl;
+  const arabic = () => s.calls.drawn?.[0] === 7 || Boolean(s.frames()[0].querySelector(':scope > .rd-tl-layer [data-id="r7"] text')?.textContent.trim());
+  await s.until(() => s.mark.asked < s.calls.touches, 1500);
+  if (s.mark.asked < s.calls.touches) await s.until(arabic, 15_000);
+  await new Promise((r) => setTimeout(r, 500));
+  s.mark.on = false;
+  return { seen: s.mark.seen, tight: s.mark.tight, left: Boolean(document.querySelector('.rd-tl-mark')), asked: s.calls.touches - s.mark.asked, arabic: arabic() };
 }
 /** موضع الفقاعة السابعة على الشاشة، التي لم يكشفها الجهاز. */
 export async function unseenBubble() {

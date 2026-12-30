@@ -157,6 +157,10 @@ export function createSocial(ctx) {
       }
       speedRow.append(st, speedSeg);
       rows.push(speedRow);
+      rows.push(toggle('translateReview', 'يراجع ما فاته', 'حين يفرغ الجوال يترجم الكلام اللي فاته في صفحتك، وقد يزيد الكلفة قليلًا', s.review, (review) => {
+        writeTranslateSettings({ review });
+        renderSettings();
+      }));
     }
     if (s.enabled) {
       // الصرف الفعلي (من توكنات كل ردّ) وحصتك هذا الأسبوع: للمراقبة

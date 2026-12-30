@@ -12,7 +12,7 @@ function harness({ doubleTap = false } = {}) {
   const r = createTapRecognizer({
     onTap: (p) => taps.push(p),
     onDoubleTap: (p) => doubles.push(p),
-    onHold: (p) => holds.push(p),
+    onHold: (step, p) => holds.push(p ? [step, p.x, p.y] : [step]),
     doubleTap: () => doubleTap,
     scrollPos: () => scroll,
     setTimer: (fn, ms) => {
@@ -133,39 +133,56 @@ describe('reader taps: only a deliberate tap shows the bars (Android GestureDete
 });
 
 describe('reader long press: a still finger, and nothing else', () => {
-  it('fires once at the finger while it is still down, and lifting it is not a tap', () => {
+  it('looks at 0.4s, marks at 1s, and is a long press only at 1.5s; lifting it then is not a tap', () => {
     const h = harness({ doubleTap: true });
-    h.tap(200, 400, TAP.HOLD);
-    expect(h.holds).toEqual([expect.objectContaining({ x: 200, y: 400 })]);
+    h.r.down({ id: 1, x: 200, y: 400, t: 0 });
+    const at = (ms) => { h.advance(ms); return h.holds.map(([step]) => step); };
+    expect([at(390), at(20), at(580), at(20), at(480), at(20)]).toEqual([[], ['look'], ['look'], ['look', 'show'], ['look', 'show'], ['look', 'show', 'done']]);
+    expect(h.holds[2]).toEqual(['done', 200, 400]);
+    h.r.up({ id: 1, x: 200, y: 400, t: 1510 });
     h.advance(TAP.CONFIRM + 1);
-    expect([h.holds.length, h.taps.length, h.doubles.length]).toEqual([1, 0, 0]);
+    expect([h.holds.length, h.taps.length, h.doubles.length]).toEqual([3, 0, 0]);
     h.tap();
     h.advance(TAP.CONFIRM + 1);
     expect(h.taps).toHaveLength(1);
   });
 
-  it('a finger that scrolls, a second finger, a lifted finger or a page still moving is not a long press', () => {
+  it('lifted, moved or cancelled before 1.5s: nothing happened, and it is told to clear', () => {
+    const lifted = harness();
+    lifted.tap(200, 400, 1200);
+    const moved = harness();
+    moved.r.down({ id: 1, x: 200, y: 400, t: 0 });
+    moved.advance(1100);
+    moved.r.move({ id: 1, x: 200, y: 400 + TAP.SLOP + 1 });
+    const slid = harness();
+    slid.r.down({ id: 1, x: 200, y: 400, t: 0 });
+    slid.advance(1100);
+    slid.scrollTo(300);
+    for (const h of [lifted, moved, slid]) { h.advance(3000); expect(h.holds.map(([step]) => step).at(-1)).toBe('drop'); expect(h.holds.some(([step]) => step === 'done')).toBe(false); expect(h.taps).toHaveLength(0); }
+  });
+
+  it('a passing touch, a scroll, a second finger or a page still moving never even looks', () => {
     const moved = harness();
     moved.r.down({ id: 1, x: 200, y: 400, t: 0 });
     moved.r.move({ id: 1, x: 200, y: 400 + TAP.SLOP + 1, t: 50 });
-    moved.advance(TAP.HOLD * 2);
+    moved.advance(3000);
     const pinched = harness();
     pinched.r.down({ id: 1, x: 200, y: 400, t: 0 });
     pinched.advance(200);
     pinched.r.down({ id: 2, x: 260, y: 460, t: 200 });
-    pinched.advance(TAP.HOLD * 2);
+    pinched.advance(3000);
     const quick = harness();
     quick.tap();
-    quick.advance(TAP.HOLD * 2);
+    quick.advance(3000);
     const fling = harness();
     fling.scrollTo(500);
     fling.advance(120);
-    fling.tap(200, 400, TAP.HOLD * 2);
+    fling.tap(200, 400, 3000);
     const slid = harness();
     slid.r.down({ id: 1, x: 200, y: 400, t: 0 });
     slid.advance(100);
     slid.scrollTo(300);
-    slid.advance(TAP.HOLD * 2);
+    slid.advance(3000);
     expect([moved, pinched, quick, fling, slid].map((h) => h.holds.length)).toEqual([0, 0, 0, 0, 0]);
   });
 });

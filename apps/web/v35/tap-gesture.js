@@ -16,7 +16,7 @@
 export const TAP = Object.freeze({
   SLOP: 10, // بكسل CSS (≈ dp)
   MAX_PRESS: 300, // أطول ضغطة؛ أطول منها ضغطٌ مطوّل لا ضغطة
-  HOLD: 500, // إصبع ثابت هذه المدة = ضغطة مطوّلة (مهلة Android نفسها)
+  HOLD: Object.freeze([['look', 400], ['show', 1000], ['done', 1500]]), // إصبع ثابت: يُبحث عما تحته، ثم يُحدَّد، ثم ضغطة مطوّلة (المالك: ثانية ونصف)
   CONFIRM: 280, // مهلة الضغطة المزدوجة قبل اعتماد المفردة
   FLING_GUARD: 350, // لمسةٌ بعد تمرير بأقل من هذا توقفه ولا تُحسب
   DOUBLE_REACH: 90, // الضغطة الثانية قريبة من الأولى
@@ -26,7 +26,7 @@ export const TAP = Object.freeze({
 /**
  * @param {{ onTap: (p: {x:number,y:number,target:any}) => void,
  *   onDoubleTap?: (p: {x:number,y:number,target:any}) => void,
- *   onHold?: (p: {x:number,y:number,target:any}) => void,
+ *   onHold?: (step: 'look'|'show'|'done'|'drop', p: {x:number,y:number,target:any}|null) => void,
  *   scrollPos: () => number, doubleTap?: () => boolean,
  *   setTimer?: typeof setTimeout, clearTimer?: typeof clearTimeout }} opts
  */
@@ -38,11 +38,14 @@ export function createTapRecognizer(opts) {
   let lastScrollAt = -Infinity;
   let pending = null; // ضغطة مفردة تنتظر التأكيد
   let lastUp = null; // لضغطةٍ مزدوجة
-  let holding = null; // إصبع ثابت ينتظر أن يصير ضغطة مطوّلة
+  let holding = null; // إصبع ثابت ينتظر أن يصير ضغطة مطوّلة: { timer, begun }
 
   function dropHold() {
-    if (holding) clearTimer(holding);
+    const was = holding;
     holding = null;
+    if (!was) return;
+    clearTimer(was.timer);
+    if (was.begun) opts.onHold('drop', null);
   }
 
   function dropPending() {
@@ -70,14 +73,18 @@ export function createTapRecognizer(opts) {
       press = { id, x, y, t, target, scroll: opts.scrollPos(), dead: t - lastScrollAt < TAP.FLING_GUARD };
       if (!opts.onHold || press.dead) return;
       const held = press;
-      holding = setTimer(() => {
-        holding = null;
-        // المحتوى تحرك تحت الإصبع: تمرير، لا ضغطة على هذا المكان
-        if (press !== held || held.dead || Math.abs(opts.scrollPos() - held.scroll) > TAP.SCROLL_EPS) return;
-        press = null; // رفع الإصبع بعدها ليس لمسة
-        dropPending();
-        opts.onHold({ x: held.x, y: held.y, target: held.target });
-      }, TAP.HOLD);
+      const point = { x, y, target };
+      const wait = (n, from) => {
+        const [step, at] = TAP.HOLD[n];
+        holding = { begun: n > 0, timer: setTimer(() => {
+          // المحتوى تحرك تحت الإصبع: تمرير، لا ضغطة على هذا المكان
+          if (press !== held || held.dead || Math.abs(opts.scrollPos() - held.scroll) > TAP.SCROLL_EPS) return dropHold();
+          if (step === 'done') { holding = null; press = null; dropPending(); } // رفع الإصبع بعدها ليس لمسة
+          else wait(n + 1, at);
+          opts.onHold(step, point);
+        }, at - from) };
+      };
+      wait(0, 0);
     },
     move({ id, x, y }) {
       if (!press || press.id !== id) return;
