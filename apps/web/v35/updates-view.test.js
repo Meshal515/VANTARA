@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { agoAr, groupEvents, mergeTimelineEvents, unitLabel, reconcileTimelineRefresh, paintWithScrollAnchor } from './updates-view.js';
-import { trustDates } from '../lib/update-engine.js';
+import { trustedDates } from '../addons/latest-providers.js';
 
 /** الخط الزمني: وقت نسبي صادق، ودفعات الفصول بطاقة واحدة بلا خلط أعمال. */
 const NOW = new Date(2026, 9, 1, 15, 0).getTime();
@@ -35,10 +35,10 @@ describe('آخر التحديثات', () => {
     expect(mergeTimelineEvents(base, incoming, { enteredAt: NOW, now: NOW + 3000 }).map(e => e.id)).toEqual(['advance', 'old']);
   });
   it('retains genuine dated batches, but rejects synthetic timestamps over an entire long backlog', () => {
-    const batch = [627, 626, 625, 624].map((number) => ({ number, publishedAt: NOW }));
-    expect(trustDates(batch)).toEqual(batch);
+    const batch = [627, 626, 625].map((number) => ({ number, publishedAt: NOW }));
+    expect(trustedDates(batch)).toEqual(batch);
     const backlog = Array.from({ length: 30 }, (_, i) => ({ number: i + 1, publishedAt: NOW }));
-    expect(trustDates(backlog).every((u) => !u.publishedAt)).toBe(true);
+    expect(trustedDates(backlog).every((u) => !u.publishedAt)).toBe(true);
   });
   it('relative time in natural Arabic', () => {
     expect(agoAr(NOW - 20_000, NOW)).toBe('الآن');
@@ -81,9 +81,9 @@ describe('آخر التحديثات', () => {
 
   it('drops upload dates a source stamps identically on every chapter', () => {
     const same = Array.from({ length: 30 }, (_, i) => ({ number: i + 1, publishedAt: NOW + i }));
-    expect(trustDates(same).every((u) => !('publishedAt' in u))).toBe(true);
+    expect(trustedDates(same).every((u) => !('publishedAt' in u))).toBe(true);
     const real = [{ number: 3, publishedAt: NOW }, { number: 2, publishedAt: NOW - 7 * 24 * H }, { number: 1, publishedAt: NOW - 14 * 24 * H }];
-    expect(trustDates(real)).toEqual(real);
+    expect(trustedDates(real)).toEqual(real);
   });
 });
 

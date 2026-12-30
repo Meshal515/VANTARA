@@ -7,7 +7,7 @@
  * كاتب التعليق.
  */
 import { describe, expect, it } from 'vitest';
-import { commentVeiled, fanoutBody, isSpoiler } from './spoilers.ts';
+import { fanoutBody, isSpoiler } from './spoilers.ts';
 
 describe('a spoiler is what its author marked', () => {
   it('reads the flag D1 actually returns', () => {
@@ -39,21 +39,5 @@ describe('text that may travel to a surface with no reveal control', () => {
   it('withholds it whatever the flag arrived as', () => {
     // الحارس هنا هو الفرق بين إشعارٍ آمن وإشعارٍ يحرق
     expect(fanoutBody({ body: 'x', spoiler: isSpoiler(1) })).toBeNull();
-  });
-});
-
-describe('what the reader sees before consenting', () => {
-  it('veils a spoiler until this reader reveals it', () => {
-    expect(commentVeiled({ spoiler: true, revealed: false })).toBe(true);
-    expect(commentVeiled({ spoiler: true, revealed: true })).toBe(false);
-  });
-
-  it('never veils a comment its author did not mark', () => {
-    expect(commentVeiled({ spoiler: false, revealed: false })).toBe(false);
-  });
-
-  it('ignores a reveal for something that was never a spoiler', () => {
-    // كشفٌ قديم محفوظ محليًّا لا يجوز أن يغيّر شيئًا في تعليق عادي
-    expect(commentVeiled({ spoiler: false, revealed: true })).toBe(false);
   });
 });

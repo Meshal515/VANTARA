@@ -211,10 +211,14 @@ describe('cumulative ops', () => {
     expect(statement?.sql).toContain('WHERE NOT EXISTS (SELECT 1 FROM applied_ops WHERE op_id = ?)');
   });
 
-  it('rejects malformed and future usage days instead of poisoning weekly totals', () => {
+  it('rejects malformed usage days, and counts a day that has not come yet as today instead of poisoning weekly totals', () => {
     expect(translate('usage.add', { activeMs: 5_000, day: 'zzzzzzzzzz' })).toEqual([]);
     expect(translate('usage.add', { activeMs: 5_000, day: '2026-02-31' })).toEqual([]);
-    expect(translate('usage.add', { activeMs: 5_000, day: '2026-09-21' })).toEqual([]);
+    for (const [kind, extra] of [['usage.add', {}], ['usage.watch', { section: 'anime' }]] as const) {
+      const [ahead] = translate(kind, { activeMs: 5_000, day: '2026-09-21', ...extra });
+      expect(JSON.stringify(ahead)).toContain('2026-09-20');
+      expect(JSON.stringify(ahead)).not.toContain('2026-09-21');
+    }
     expect(translate('usage.add', { activeMs: 5_000, day: '2026-09-20' })).not.toEqual([]);
   });
 });

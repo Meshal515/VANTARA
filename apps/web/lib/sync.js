@@ -26,6 +26,7 @@ import {
   nextAttemptDelay,
   rejectsContent,
   shouldQuarantine,
+  stateKeyOf,
   syncHealth,
   trimQueue,
 } from './queue.js';
@@ -479,10 +480,40 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
    */
   const scopedKey = (key, ownerId = dataOwner) => { const k = storeKeyFor(ownerId); return k ? `${key}:${k}` : null; };
   const writeLocalCache = (key, value) => { const k = scopedKey(key); return k ? writeJson(k, value) : false; };
-  const writeDurableQueue = (ops) => writeLocalCache(QUEUE_KEY, ops);
+  /** نص الطابور المحفوظ كما عرفته هذه النافذة آخر مرة وعملياته، وكل عملية مرّت بها: ما عداها كتبته نافذة أخرى للحساب نفسه. */
+  let queueText = null, queueStored = new Set();
+  const queuedHere = new Set();
+  const queueTextNow = (ownerId) => { try { return localStorage.getItem(scopedKey(QUEUE_KEY, ownerId)); } catch { return null; } };
+  const writeDurableQueue = (ops) => {
+    const saved = writeLocalCache(QUEUE_KEY, ops);
+    if (saved) { queueText = queueTextNow(); queueStored = new Set(ops.map((op) => op.opId)); }
+    for (const op of ops) queuedHere.add(op.opId);
+    return saved;
+  };
+  /**
+   * نافذتا ويب لحساب واحد: ما كتبته الأخرى يُضم قبل أن نكتب فوقه، وإرساله من النافذتين لا يُحسب مرتين (`opId`). وحالةٌ
+   * أخرجتها الأخرى (وصلت، أو حلّت محلها أحدث منها) تخرج هنا، فلا تُرسل القديمة بعد الجديدة.
+   */
+  const adoptOtherWindow = () => {
+    const key = scopedKey(QUEUE_KEY);
+    const text = key ? queueTextNow() : null;
+    if (!text || text === queueText) return;
+    queueText = text;
+    const ops = readJson(key, null);
+    if (!Array.isArray(ops)) return;
+    const stored = new Set(ops.map((op) => op?.opId));
+    const added = ops.filter((op) => op?.opId && !queuedHere.has(op.opId));
+    for (const op of added) queuedHere.add(op.opId);
+    queue = queue.filter((op) => stored.has(op.opId) || !queueStored.has(op.opId) || stateKeyOf(op) === null);
+    queueStored = stored;
+    if (added.length) queue = [...queue, ...added].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  };
   /** نسخ localStorage المقصورة على حساب: الطابور والعزل دائمًا، والمرآة ومؤشرها إن لم تُحفظ في IndexedDB بعد. */
   const readLocalCopies = (ownerId) => {
     const ops = readJson(scopedKey(QUEUE_KEY, ownerId), null);
+    queueText = queueTextNow(ownerId);
+    queueStored = new Set((Array.isArray(ops) ? ops : []).map((op) => op?.opId));
+    for (const id of queueStored) queuedHere.add(id);
     const isolated = readJson(scopedKey(QUARANTINE_KEY, ownerId), null);
     const fallback = readJson(scopedKey(MIRROR_KEY, ownerId), null);
     const fallbackCursor = Number(readJson(scopedKey(CURSOR_KEY, ownerId), 0));
@@ -571,6 +602,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     cursor = 0;
     mirror = {};
     queue = [];
+    queueText = null;
+    queueStored = new Set();
+    queuedHere.clear();
     quarantine = [];
     landing = [];
     attemptsOf.clear();
@@ -699,6 +733,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   // may be unavailable and a newer cursor does not prove history is recoverable.
   let queueSaveVersion = 0;
   const persistQueue = (alreadySavedLocally = false) => {
+    adoptOtherWindow();
     refreshOverlay();
     const localSaved = alreadySavedLocally || writeDurableQueue(queue);
     durable = localSaved;
@@ -1523,6 +1558,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
    */
   function enqueue(kind, payload = {}, { opId = crypto.randomUUID(), requireDurable = false } = {}) {
     if (user?.userId && dataOwner !== user.userId) throw Object.assign(new Error('stale_session'), { stale: true });
+    adoptOtherWindow();
     const existing = queue.find((op) => op.opId === opId);
     if (existing) {
       if (requireDurable && !writeDurableQueue(queue)) {
@@ -1635,6 +1671,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   async function push({ force = false } = {}) {
     if (localMode) { await commitLocal(); return; }
     await recovered;
+    adoptOtherWindow();
     if (!token || queue.length === 0 || dataOwner !== user?.userId) return;
     if (pushing) {
       // طلب أثناء إرسال جارٍ لا يُهمل: الدفعة الحالية قد لا تحمل آخر عملية

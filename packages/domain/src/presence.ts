@@ -1,8 +1,5 @@
 /**
- * قواعد الحضور واحتساب وقت القراءة.
- *
- * القاعدة الحاكمة: التبويب المفتوح ليس قراءة. الوقت يُحتسب فقط عندما تصل نبضة
- * تقول إن القارئ ظاهر وهناك تفاعل، وبفارق زمني معقول عن النبضة السابقة.
+ * قواعد الحضور: الحالة المعروضة وما يراه الآخرون.
  */
 
 /** الفاصل المتوقع بين النبضات. العميل يرسل كل 25 ثانية. */
@@ -20,28 +17,6 @@ export const IDLE_AFTER_MS = 60_000;
 export const OFFLINE_AFTER_MS = 90_000;
 
 export type PresenceStatus = 'READING' | 'ONLINE' | 'IDLE' | 'OFFLINE';
-
-export interface Heartbeat {
-  /** هل القارئ ظاهر على الشاشة فعلًا (document.visibilityState). */
-  visible: boolean;
-  /** تفاعلات منذ النبضة السابقة: تمرير، نقرة، تغيير صفحة. */
-  interactions: number;
-  progress?: number | undefined;
-  pagesSeen?: number | undefined;
-}
-
-/**
- * الوقت الذي تستحقه هذه النبضة.
- *
- * صفر إذا: القارئ غير ظاهر، أو لا تفاعل، أو النبضة مكرّرة/رجعية.
- * مسقوف بـMAX_BEAT_CREDIT_MS حتى لا تُسجّل فجوة النوم كقراءة.
- */
-export function creditForBeat(beat: Heartbeat, sinceLastBeatMs: number): number {
-  if (!beat.visible) return 0;
-  if (beat.interactions <= 0) return 0;
-  if (sinceLastBeatMs <= 0) return 0;
-  return Math.min(sinceLastBeatMs, MAX_BEAT_CREDIT_MS);
-}
 
 /** الحالة المعروضة، مشتقة من آخر نبضة. */
 export function statusFor(

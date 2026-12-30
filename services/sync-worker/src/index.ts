@@ -976,6 +976,15 @@ function isIsoDay(value: string): boolean {
   return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === value;
 }
 
+/** يوم الاستخدام. جهاز ساعته متقدمة قرأ فعلًا: وقته يُحسب ليوم الخادم، ولا يُرمى ولا يُكتب في يوم لم يأتِ. */
+function usageDay(supplied: unknown, now: number): string | null {
+  const today = new Date(now).toISOString().slice(0, 10);
+  if (supplied == null) return today;
+  const day = asString(supplied, 10);
+  if (!day || !isIsoDay(day)) return null;
+  return day > today ? today : day;
+}
+
 /**
  * يترجم عملية واحدة إلى جُمل D1.
  *
@@ -1461,12 +1470,8 @@ export function statementsFor(
     case 'usage.add': {
       const ms = clampUsageCredit(asNumber(p['activeMs']) ?? 0);
       if (ms <= 0) return null;
-      const suppliedDay = p['day'];
-      const day = suppliedDay == null
-        ? new Date(now).toISOString().slice(0, 10)
-        : asString(suppliedDay, 10);
-      const today = new Date(now).toISOString().slice(0, 10);
-      if (!day || !isIsoDay(day) || day > today) return null;
+      const day = usageDay(p['day'], now);
+      if (!day) return null;
       return [
         db
           .prepare(
@@ -1486,9 +1491,8 @@ export function statementsFor(
       const ms = clampUsageCredit(asNumber(p['activeMs']) ?? 0);
       const section = p['section'];
       if (ms <= 0 || (section !== 'anime' && section !== 'cinema')) return null;
-      const today = new Date(now).toISOString().slice(0, 10);
-      const day = asString(p['day'], 10) ?? today;
-      if (!isIsoDay(day) || day > today) return null;
+      const day = usageDay(p['day'], now);
+      if (!day) return null;
       return [
         db
           .prepare(

@@ -29,9 +29,6 @@ export function isCollectionKind(value: unknown): value is CollectionKind {
   return typeof value === 'string' && (COLLECTION_KINDS as readonly string[]).includes(value);
 }
 
-/** سقف العضوية لكل نوع. الحدّ حماية للمزامنة لا قرار منتج. */
-export const MAX_COLLECTION_ITEMS = 500;
-
 /** صف العضوية كما يصل من D1. */
 export interface CollectionRow {
   series_ref: string;
@@ -105,75 +102,4 @@ export function collectionView(input: {
   });
 
   return typeof input.limit === 'number' ? items.slice(0, input.limit) : items;
-}
-
-/** الأعمال المعروضة بلا وصف. تشخيص صريح بدل شاشة فيها بطاقات فارغة. */
-export function missingDescriptors(input: {
-  rows: readonly CollectionRow[];
-  works?: readonly WorkDescriptor[];
-  kind: CollectionKind;
-}): string[] {
-  return collectionView({ ...input })
-    .filter((item) => item.needsDescriptor)
-    .map((item) => item.seriesRef);
-}
-
-/** الموضع التالي في النهاية. */
-export function nextPosition(rows: readonly CollectionRow[], kind: CollectionKind): number {
-  const positions = rows
-    .filter((row) => row.kind === kind && isMember(row) && typeof row.position === 'number')
-    .map((row) => row.position as number);
-  return positions.length === 0 ? 0 : Math.max(...positions) + 1;
-}
-
-/**
- * ترتيب جديد بعد سحب عنصر إلى موضع.
- *
- * يُعيد مواضع **كل** العناصر مُعادة الترقيم 0..n-1: المواضع المتفرقة تبدو أرخص
- * لكنها تتشابك بين جهازين، وإعادة الترقيم الكاملة عملية واحدة مفهومة.
- */
-export function reorderCollection(input: {
-  rows: readonly CollectionRow[];
-  kind: CollectionKind;
-  seriesRef: string;
-  toIndex: number;
-}): { seriesRef: string; position: number }[] {
-  const current = collectionView({ rows: input.rows, kind: input.kind }).map((item) => item.seriesRef);
-  const from = current.indexOf(input.seriesRef);
-  if (from === -1) return [];
-
-  const target = Math.min(Math.max(0, Math.floor(input.toIndex)), current.length - 1);
-  const ordered = [...current];
-  ordered.splice(from, 1);
-  ordered.splice(target, 0, input.seriesRef);
-
-  return ordered.map((seriesRef, position) => ({ seriesRef, position }));
-}
-
-/**
- * دمج وصف عمل.
- *
- * الأحدث يفوز حقلًا بحقل، والقيمة الفارغة لا تمحو قيمة قائمة: مصدر يرجع بلا
- * غلاف لا يجوز أن يمحو غلافًا وصلنا من مصدر آخر.
- */
-export function mergeWork(
-  existing: WorkDescriptor | null,
-  incoming: WorkDescriptor,
-): WorkDescriptor {
-  if (!existing) return { ...incoming };
-  const newer = Number(incoming.updated_at ?? 0) >= Number(existing.updated_at ?? 0);
-  /** القيمة الفارغة لا تمحو قيمة قائمة، و`undefined` لا تظهر في المخرجات. */
-  const pick = (key: 'title' | 'cover_url' | 'source_id'): string | null => {
-    const candidate = incoming[key];
-    const held = existing[key] ?? null;
-    if (candidate === null || candidate === undefined || candidate === '') return held;
-    return newer ? candidate : (held ?? candidate);
-  };
-  return {
-    series_ref: existing.series_ref,
-    title: pick('title'),
-    cover_url: pick('cover_url'),
-    source_id: pick('source_id'),
-    updated_at: Math.max(Number(existing.updated_at ?? 0), Number(incoming.updated_at ?? 0)),
-  };
 }

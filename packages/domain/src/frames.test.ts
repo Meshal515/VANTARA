@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_FRAME_PAGES, frameLinkFor, normalizeFramePages } from './frames.ts';
-import { isNotificationKind } from './notifications.ts';
+import { NOTIFICATION_KINDS } from './notifications.ts';
 
 /**
  * «فريم»: صفحات من فصل تُرسل لصديق فيفتحها في قارئ صغير.
@@ -63,6 +63,6 @@ describe('frame pages', () => {
   });
 
   it('is a notification kind the user can switch off', () => {
-    expect(isNotificationKind('FRAME')).toBe(true);
+    expect(NOTIFICATION_KINDS).toContain('FRAME');
   });
 });
