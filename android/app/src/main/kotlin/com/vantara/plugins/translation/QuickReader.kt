@@ -211,7 +211,7 @@ internal object QuickReader {
     /** [dy]: موضع الشريحة في الصفحة. المعرّف من موضع الصندوق في الصفحة كلها. */
     fun regions(img: RgbImage, pageHash: String, pageW: Int, pageH: Int, drafts: List<Draft>, reads: List<Read>, dy: Int = 0): List<QuickRegion> {
         val verdicts = drafts.indices.map { i -> val k = drafts[i].ink; QuickEyes.judge(reads[i].lines, k.paper != null && QuickInk.onlyDots(k.ink), drafts[i].holder != null) }
-        val layouts = drafts.indices.map { i -> if (verdicts[i] == QuickEyes.Verdict.EYES) drafts[i].ink.let { QuickEyes.layout(it.ink, it.x0, it.y0) } else null }
+        val layouts = drafts.indices.map { i -> if (verdicts[i] == QuickEyes.Verdict.EYES) drafts[i].ink.let { QuickEyes.layout(it.ink, it.x0, it.y0, it.glyphHeight) } else null }
         val styles = styles(img, drafts, reads, verdicts, layouts)
         return drafts.indices.map { i ->
         val d = drafts[i]; val read = reads[i]; val ink = d.ink; val lay = layouts[i]

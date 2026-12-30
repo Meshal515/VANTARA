@@ -272,7 +272,7 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
 
     /** قناع CTD لنصوص الرسم في النافذة: حروف صغيرة أو بلا تباين كافٍ يفوت بعضها عزل الحبر بالإضاءة وحدها. */
     private fun artGlyphs(img: RgbImage, group: QuickRegions.Window, wanted: Set<String>, pageWidth: Int, perf: Perf): Map<String, ByteMask> {
-        val art = group.regions.filter { it.paper == null && it.cover == null && it.id in wanted && it.status == "pending" }
+        val art = group.regions.filter { it.paper == null && !it.veiled && it.id in wanted && it.status == "pending" }
         if (art.isEmpty()) return emptyMap()
         val boxes = art.map { r -> Detection(QuickRegions.local(r.box, group.window), r.score, r.label) }
         val masks = glyphMask(img, boxes, pageWidth, perf)

@@ -139,6 +139,13 @@ class QuickReaderTest {
         assertFalse(d.ink.has(40, 150)); assertFalse(d.ink.has(200, 41))
     }
 
+    /** فقاعة من فصّين: الرسم خلفها يدخل من خصرها عند سطر. ليس حرفًا، ومسحه يثقب الرسم. */
+    @Test fun `art reaching into the waist of a two-lobed bubble is not a letter`() {
+        val s = Scene(400, 300).apply { rect(60, 30, 340, 270, 255); for (i in 0 until 16) { rect(60, 134 + i, 60 + 2 * i, 135 + i, 30); rect(60, 166 - i, 60 + 2 * i, 167 - i, 30) }; line(110, 140, 13) }
+        val d = QuickReader.drafts(s.img, listOf(bubble(Box(55, 25, 345, 275)), text(Box(80, 130, 290, 170)))).single()
+        assertNotNull(d.ink.paper); assertEquals(110, d.ink.lines.single().x1); assertFalse(d.ink.has(64, 150))
+    }
+
     /** فاصلة عليا في نص صغير صارت سطرًا وحدها لا يُقرأ، فسقطت الفقاعة كلها. */
     @Test fun `an apostrophe is part of its line, not a line of its own`() {
         val c = (0 until 9).map { QuickInk.Comp(it + 1, 10 + it * 9, 20, 17 + it * 9, 30, 50) } + QuickInk.Comp(20, 60, 12, 63, 19, 18)
@@ -182,6 +189,13 @@ class QuickReaderTest {
         for (y in 0 until img.height) for (x in 0 until img.width) assertTrue("ink left at $x,$y", img.r(x, y) > 60)
     }
 
+    /** «한 / 청장님.»: سطر من مقطع واحد فوق فقاعة متدرّجة. */
+    @Test fun `a one-letter line over a gradient is covered with the rest`() {
+        val s = Scene(400, 300).apply { for (y in 0 until 300) rect(0, y, 400, y + 1, 120 + y / 4); line(190, 90, 1); line(150, 122, 7) }
+        val r = deepPage(s, bubble(Box(20, 20, 380, 280)), text(Box(146, 84, 244, 146))).regions.single()
+        assertTrue(r.note, r.flat); assertEquals(2, r.lines.size); assertTrue(r.ink.unpack()[194 - r.ink.x0, 100 - r.ink.y0].toInt() != 0)
+    }
+
     /** نقش بلون الحبر بين الحروف: لا نعرف أين النص، فلا نغطي. */
     @Test fun `busy art between the letters still waits for the final page`() {
         val r = java.util.Random(4); val s = Scene(400, 300).apply { for (y in 0 until 300 step 4) for (x in 0 until 400 step 4) rect(x, y, x + 4, y + 4, r.nextInt(255)); line(140, 122, 9) }
@@ -193,6 +207,13 @@ class QuickReaderTest {
         assertEquals(listOf(Box(500, 107, 907, 214)), QuickReader.halves(listOf(a, b)).map { it.box })
         assertEquals(2, QuickReader.halves(listOf(text(Box(100, 100, 300, 200)), text(Box(110, 190, 290, 300)))).size)
         assertEquals(2, QuickReader.halves(listOf(text(Box(100, 100, 300, 200)), text(Box(310, 100, 500, 200)))).size)
+    }
+
+    @Test fun `evidence split between the two text classes is one text`() {
+        val b = Box(301, 974, 864, 1167); fun d(l: String, s: Float, x: Box = b) = Detection(x, s, l)
+        assertEquals(listOf("text_free"), Detector.agree(listOf(d("text_free", .25f), d("text_bubble", .20f), d("bubble", .2f)), .3f).map { it.label })
+        assertTrue("one weak guess is still a guess", Detector.agree(listOf(d("text_free", .28f), d("text_bubble", .2f, Box(10, 10, 90, 60))), .3f).isEmpty())
+        assertEquals("a known text is not doubled", 1, Detector.agree(listOf(d("text_free", .9f), d("text_free", .2f), d("text_bubble", .2f)), .3f).size)
     }
 
     @Test fun `far texts on one paper stay two regions, each with its own ink`() {

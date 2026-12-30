@@ -93,6 +93,8 @@ internal class QuickRegion(
     val coverBox: Box? = null,
 ) {
     val needsEyes get() = crop != null
+    /** الصورة النهائية تمسح بـ[cover] نفسه. نص بهالة أو حدّ فوق رسم: ما حول حروفه لوح تحت العربي يكفي الطبقة، والنهائية تزيله بمسارها الكامل. */
+    val veiled get() = cover != null && (holder != null || style?.glow == null && style?.stroke == null)
     val lines get() = lineReads.map { it.box }
     val fillHex get() = (paper ?: cover?.let { c -> val i = (c.height / 2 * c.width + c.width / 2) * 3; IntArray(3) { q -> c.data[i + q].toInt() and 0xff } })?.let { hex(it) }
     val inkHex get() = hex(inkColor)
