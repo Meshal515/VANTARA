@@ -6,6 +6,7 @@
  *              'manual' = تضغط «ترجم» في القارئ، ويستمر للعمل حتى تخرج من بطاقته.
  *   speed    : 'smart' (افتراضي) = Luna بتفكير: أدق. 'fast' = Luna بلا تفكير: أسرع وأحيانًا تغلط.
  *              القارئ يسألك عند «ترجم»، وهذا ما يكون مختارًا مسبقًا وما يستعمله «تلقائي».
+ *   review   : مفعّلة افتراضيًا. حين يفرغ الجوال تُراجع الصفحة التي تقف عندها، ويُترجم ما فاتها. مطفأة = لا نداء ولا عمل.
  *
  * الترجمات المكتملة تُحفظ على الجهاز (`lib/translate.js`) فلا تُعاد، والنماذج
  * تُنزَّل مرة (`translation-native.js`). الدوال خالصة قدر الإمكان لتُختبر.
@@ -14,7 +15,7 @@
 import { packFor, packId, packs } from './lettering.js';
 
 const KEY = 'vantara.translate.settings';
-const DEFAULTS = Object.freeze({ enabled: false, mode: 'auto', speed: 'smart' });
+const DEFAULTS = Object.freeze({ enabled: false, mode: 'auto', speed: 'smart', review: true });
 const listeners = new Set();
 
 const LOCK_KEY = 'vantara.translate.locked';
@@ -54,7 +55,7 @@ export function readTranslateSettings(storage = globalThis.localStorage) {
 
 export function normalize(value) {
   const v = value && typeof value === 'object' ? value : {};
-  return { enabled: v.enabled === true, mode: v.mode === 'manual' ? 'manual' : 'auto', speed: v.speed === 'fast' ? 'fast' : 'smart' };
+  return { enabled: v.enabled === true, mode: v.mode === 'manual' ? 'manual' : 'auto', speed: v.speed === 'fast' ? 'fast' : 'smart', review: v.review !== false };
 }
 
 export function writeTranslateSettings(patch, storage = globalThis.localStorage) {

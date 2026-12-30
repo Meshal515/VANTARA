@@ -612,7 +612,7 @@ await journey('ترجمة فصل (30 ديسمبر): يُقرأ بالعربي ف
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const dpr = await page.evaluate(() => devicePixelRatio);
-  const press = (x, y) => device.shell(`input swipe ${Math.round(x * dpr)} ${Math.round(y * dpr)} ${Math.round(x * dpr)} ${Math.round(y * dpr)} 900`);
+  const press = (x, y, ms) => device.shell(`input swipe ${Math.round(x * dpr)} ${Math.round(y * dpr)} ${Math.round(x * dpr)} ${Math.round(y * dpr)} ${ms}`);
   return translateJourney(page, { press, shot: (name) => page.screenshot({ path: join(OUT, `${name}.png`) }).catch(() => {}) });
 });
 
