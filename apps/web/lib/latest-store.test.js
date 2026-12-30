@@ -44,6 +44,39 @@ for (const [name, make] of [['IndexedDB', () => createIndexedDbBackend(indexedDB
       expect((await s.getEvent('m')).at).toBe(400);
     });
 
+    it('أول صفحة ترى ما يُكتب الآن بلا انتظار الجسر، وبالترتيب والدمج والمؤشر الذي يرجعه المخزن بعد الحفظ', async () => {
+      const real = make(), gate = { reads: 0, hold: null };
+      const backend = { ...real, putEvents: async (a) => { await gate.hold; return real.putEvents(a); }, timeline: async (a) => { gate.reads++; return real.timeline(a); } };
+      const s = openLatestStore({ account: `a-${name}-own`, backend });
+      await s.putEvents([ev({ id: 'w1', at: 100 }), ev({ id: 'w2', at: 300 }), ev({ id: 'w3', at: 200, sources: [{ s: 'a' }] })]);
+      await s.timeline('manga', { limit: 2 });
+      let open; gate.hold = new Promise((r) => { open = r; }); gate.reads = 0;
+      const saving = s.putEvents([ev({ id: 'w9', at: 900 }), ev({ id: 'w3', at: 150, sources: [{ s: 'b' }] }), ev({ id: 'w0', at: 50 }), ev({ id: 'other', at: 950, section: 'anime', kind: 'episode' })]);
+      const during = await s.timeline('manga', { limit: 2 });
+      expect(gate.reads).toBe(0);
+      expect(during.events.map((e) => e.id)).toEqual(['w9', 'w2']);
+      open(); await saving;
+      expect(await s.timeline('manga', { limit: 2 })).toEqual(during);
+      const rest = await s.timeline('manga', { limit: 2, before: during.next });
+      expect(rest.events.map((e) => [e.id, e.at, e.sources.map((x) => x.s).join()])).toEqual([['w3', 150, 'a,b'], ['w1', 100, 'src.a']]);
+    });
+
+    it('كتابة تنتهي أثناء قراءة بدأت قبلها لا تسقط من الصفحة، وكتابة فشلت لا تبقى معروضة', async () => {
+      const real = make(); let late = null, fail = false;
+      const backend = { ...real, putEvents: (a) => (fail ? Promise.reject(new Error('القرص ممتلئ')) : real.putEvents(a)), timeline: async (a) => { const rows = await real.timeline(a); await late; return rows; } };
+      const s = openLatestStore({ account: `a-${name}-race`, backend });
+      await s.putEvents([ev({ id: 'r1', at: 100 })]);
+      let open; late = new Promise((r) => { open = r; });
+      const reading = s.timeline('manga', { limit: 5 });
+      await new Promise((r) => setTimeout(r, 20));
+      await s.putEvents([ev({ id: 'r2', at: 200 })]);
+      open(); late = null;
+      expect((await reading).events.map((e) => e.id)).toEqual(['r2', 'r1']);
+      fail = true;
+      await expect(s.putEvents([ev({ id: 'r3', at: 300 })])).rejects.toThrow('القرص ممتلئ');
+      expect((await s.timeline('manga', { limit: 5 })).events.map((e) => e.id)).toEqual(['r2', 'r1']);
+    });
+
     it('كل حساب في قاعدة منفصلة', async () => {
       const b = make();
       const one = openLatestStore({ account: `p-${name}`, backend: b }), two = openLatestStore({ account: `q-${name}`, backend: b });

@@ -12,10 +12,15 @@ on:
       - 'tools/ui-qa/seen.mjs'
       - '.github/workflows/apk-journeys.yml'
   workflow_dispatch:
+    inputs:
+      probe:
+        description: 'مجسّ أول الإطارات (تشخيص) بدل الرحلات'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: apk-journeys-${{ github.ref }}
+  group: apk-journeys-${{ github.ref }}-${{ inputs.probe }}
   cancel-in-progress: true
 jobs:
   journeys:
@@ -58,13 +63,14 @@ jobs:
         env:
           VANTARA_PLAYWRIGHT_MODULE: ${{ runner.temp }}/journeys/node_modules/playwright/index.mjs
           APK_JOURNEYS_OUT: apk-journeys-evidence
+          JOURNEY_SCRIPT: ${{ inputs.probe && 'frame-probe.mjs' || 'run.mjs' }}
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1) node tools/apk-journeys/run.mjs; status=$?; adb pull /sdcard/motion-switch.mp4 apk-journeys-evidence/motion-switch.mp4 || true; exit $status
+          script: APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1) node tools/apk-journeys/$JOURNEY_SCRIPT; status=$?; adb pull /sdcard/motion-switch.mp4 apk-journeys-evidence/motion-switch.mp4 || true; exit $status
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true

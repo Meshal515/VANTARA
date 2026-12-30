@@ -164,8 +164,13 @@ async function keep(store, events, origin, { onEvents = null, visible = () => tr
     return true;
   }));
   const first = events.filter((e) => screen.has(e)), rest = events.filter((e) => !screen.has(e));
-  if (first.length) await store.putEvents(first, { pinned: true, origin });
-  await tell(first);
+  if (first.length) {
+    const saving = store.putEvents(first, { pinned: true, origin });
+    saving.catch(() => {});
+    if (store.readsOwnWrites) await tell(first); // المخزن يقرؤها من الآن: الشاشة لا تنتظر الجسر
+    const saved = await saving;
+    if (!store.readsOwnWrites || saved?.updated) await tell(first); // محفوظ من قبل بوقت أقدم أو بمصدر آخر: الدمج قرار المخزن
+  }
   for (let i = 0; i < rest.length; i += WRITE_BATCH) await store.putEvents(rest.slice(i, i + WRITE_BATCH), { pinned: true, origin });
   await tell(rest);
   await raiseMarks(store, events.filter(visible));

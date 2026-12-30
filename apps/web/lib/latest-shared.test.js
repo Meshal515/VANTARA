@@ -151,6 +151,32 @@ describe('السجل المشترك', () => {
     again.close(); finder.close();
   });
 
+  it('2د: خيط الواجهة في أندرويد مشغول، فكل نداء للجسر يأخذ نصف ثانية: الجديد يُرسم مع وصوله من الشبكة لا بعد كتابته وقراءته', async () => {
+    const server = await realServer();
+    const who = await member(server, 'reader');
+    const reader = await who.open();
+    await reader.runner.pullNow();
+    expect(await reader.groups('manga')).toEqual([]);
+    const finder = await (await member(server, 'finder')).open({ start: false });
+    const list = Array.from({ length: 30 }, (_, i) => release('manga', i + 1, Date.now() - (30 - i) * 60_000));
+    await discover(finder, list);
+    const { latestStore } = who.dev.bridge;
+    let saved = false;
+    who.dev.bridge.latestStore = async (request) => {
+      await new Promise((r) => setTimeout(r, 500));
+      const out = await latestStore(request);
+      if (request.method === 'putEvents') saved = true;
+      return out;
+    };
+    const pulling = reader.runner.pullNow();
+    expect(await until(async () => (await reader.groups('manga'))?.[0]?.id === list.at(-1).id)).toBeLessThan(5000);
+    expect(saved).toBe(false);
+    await pulling;
+    who.dev.bridge.latestStore = latestStore;
+    expect((await reader.store.stats()).events).toBe(30);
+    reader.close(); finder.close();
+  });
+
   it('3: عضو جديد يصله السجل المشترك كله، القديم منه أيضًا', async () => {
     const server = await realServer();
     const finder = await (await member(server, 'finder')).open({ start: false });

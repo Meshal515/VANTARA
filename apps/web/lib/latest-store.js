@@ -154,26 +154,60 @@ export function pickBackend({ desktop = globalThis.VantaraDesktop, plugins = glo
   return createIndexedDbBackend(idb);
 }
 
-/** واجهة المخزن لحساب واحد. كل ما يدخل يُطبَّع، وما يخرج بشكل `/v1/updates` نفسه. */
+const newestFirst = (a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+/** صفوف أول صفحة وقد دخلتها `added` كما يدخلها المخزن. ما هو أقدم من آخر الصفحة مكانه الصفحة التالية. */
+function lay(rows, added, n) {
+  const last = rows.length > n ? rows.at(-1) : null;
+  const byId = new Map(rows.map((e) => [e.id, e]));
+  for (const e of added) if (byId.has(e.id) || !last || newestFirst(e, last) < 0) byId.set(e.id, mergeEvent(byId.get(e.id), e));
+  return [...byId.values()].sort(newestFirst).slice(0, n + 1);
+}
+
+/**
+ * واجهة المخزن لحساب واحد. كل ما يدخل يُطبَّع، وما يخرج بشكل `/v1/updates` نفسه.
+ *
+ * أول صفحة ترى ما سُلِّم لـ`putEvents` من لحظته: نداء الجسر في أندرويد ينتظر خيط الواجهة، وهو مشغول بأول إطارات بعد الإقلاع،
+ * فكان الجديد يصل من الشبكة ثم ينتظر رحلتين (كتابة ثم قراءة) قبل أن يُرسم. أثناء الكتابة تُقرأ من الذاكرة، وبعدها من المخزن.
+ */
 export function openLatestStore({ account, backend = pickBackend() } = {}) {
   const acc = String(account ?? '').slice(0, 160);
   if (!acc) throw new Error('الحساب مطلوب لمخزن آخر التحديثات');
   // الويب: اطلب ألا يُطرد التخزين تحت الضغط (أفضل المتاح في المتصفح)
   if (backend.kind === 'indexeddb') void globalThis.navigator?.storage?.persist?.().catch?.(() => {});
+  /** كتابات لم تنتهِ، وما انتهى منها أثناء كل قراءة جارية، وصفوف أول صفحة لكل قسم كما هي في المخزن الآن. */
+  const writing = new Set(), reading = new Set(), heads = new Map();
+  const unsaved = (section) => [...writing].flat().filter((e) => e.section === section);
+  const pageOf = (rows, n) => {
+    const page = rows.slice(0, n), last = page[page.length - 1];
+    return { events: page.map(({ pinned, origin, updatedAt, ...e }) => e), next: rows.length > n && last ? cursorOf(last) : null };
+  };
   return {
-    account: acc, kind: backend.kind,
+    account: acc, kind: backend.kind, readsOwnWrites: true,
     async putEvents(events, opts = {}) {
       const rows = (events ?? []).map((e) => normalizeEvent(e, opts)).filter(Boolean);
       if (!rows.length) return { inserted: 0, updated: 0, rejected: (events ?? []).length };
-      const out = await backend.putEvents({ account: acc, events: rows });
+      writing.add(rows);
+      let out;
+      try {
+        out = await backend.putEvents({ account: acc, events: rows });
+        for (const seen of reading) seen.push(...rows);
+        for (const [section, head] of heads) head.rows = lay(head.rows, rows.filter((e) => e.section === section), head.n);
+      } finally { writing.delete(rows); }
       return { ...out, rejected: (events ?? []).length - rows.length };
     },
     async timeline(section, { before = null, limit = 40, work = null } = {}) {
       if (!SECTIONS.has(section)) throw new Error('قسم غير معروف');
       const n = Math.min(100, Math.max(1, Number(limit) || 40));
-      const rows = await backend.timeline({ account: acc, section, before, limit: n, work });
-      const page = rows.slice(0, n), last = page[page.length - 1];
-      return { events: page.map(({ pinned, origin, updatedAt, ...e }) => e), next: rows.length > n && last ? cursorOf(last) : null };
+      if (before || work) return pageOf(await backend.timeline({ account: acc, section, before, limit: n, work }), n);
+      const head = heads.get(section), fresh = unsaved(section);
+      if (fresh.length && head?.n >= n) return pageOf(lay(head.rows, fresh, head.n), n);
+      const seen = [];
+      reading.add(seen);
+      try {
+        const rows = lay(await backend.timeline({ account: acc, section, before, limit: n, work }), seen.filter((e) => e.section === section), n);
+        if (!(heads.get(section)?.n > n)) heads.set(section, { rows, n });
+        return pageOf(lay(rows, unsaved(section), n), n);
+      } finally { reading.delete(seen); }
     },
     getEvent: (id) => backend.getEvent({ account: acc, id }),
     getMarks: (works) => backend.getMarks({ account: acc, works: [...new Set(works)] }),
