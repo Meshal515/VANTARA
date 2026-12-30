@@ -190,6 +190,9 @@ export function createMoments(o) {
     put(e.id, patch);
   });
 
+  // ويندوز: نافذة الفيديو تأخذ الضغطة بدل البطاقة تحتها. نفس معناها عليها: تكبر، وEsc يوقفها
+  const offTap = o.engine.on('momentTap', (e) => { if (cur?.m.id !== e.id || get(e.id).phase !== 'playing') return; if (e.action === 'pause') pause(cur.m); else void grow(cur.m); });
+
   /** تشغيل بدأ في مكان آخر، أو غاب التطبيق، أو أُغلقت المحادثة: لا شيء يبقى يعمل. */
   function rest() {
     if (cur) drop();
@@ -205,6 +208,6 @@ export function createMoments(o) {
     get, offer, withdraw, gone: (m) => o.removed(m.ref), tap, play, pause, again, grow, rest, resume,
     current: () => cur?.m.id ?? null,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    destroy() { rest(); off?.(); listeners.clear(); offered.clear(); },
+    destroy() { rest(); off?.(); offTap?.(); listeners.clear(); offered.clear(); },
   };
 }

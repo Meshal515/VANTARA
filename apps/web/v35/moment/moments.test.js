@@ -11,10 +11,10 @@ const route = { id: 'r1', code: 'LCL', state: 'READY' };
 function rig({ network = { online: true, kind: 'unmetered' }, inline = true, sources = 1, visible = true, cellular = false } = {}) {
   const calls = [], preps = [], opened = [];
   const world = { network, visible, playing: false, cellular, removed: new Set(), sources };
-  let onMoment = null;
+  let onMoment = null, onTap = null;
   const box = createMoments({
     engine: {
-      available: () => true, inline: () => inline, on: (_n, f) => { onMoment = f; return () => { onMoment = null; }; },
+      available: () => true, inline: () => inline, on: (n, f) => { if (n === 'moment') onMoment = f; else onTap = f; return () => {}; },
       pick: vi.fn(async (_s, id) => `candidate-${id}`), best: vi.fn(async () => ({ candidate: 'candidate-best', code: 'BST' })),
       moment: vi.fn(async (name, args) => { calls.push([name, args]); return true; }),
     },
@@ -27,7 +27,8 @@ function rig({ network = { online: true, kind: 'unmetered' }, inline = true, sou
   const found = async (p, extra = {}) => { p.update({ sheet: { session: 's1', done: true, routes: [route], ...extra }, top: route, prefer: 'LCL', launch: p.launch }); await tick(1); };
   const emit = (state, extra = {}) => onMoment({ id: preps.at(-1).m.id, state, position: 60_000, ...extra });
   const ready = async (id = 'a', at = 1) => { box.offer(moment(id, at), { seen: true }); await tick(); await found(preps.at(-1)); emit('ready'); };
-  return { box, world, calls, preps, opened, tick, names, found, emit, ready, phase: (id) => box.get(id).phase };
+  const press = (action) => onTap({ id: preps.at(-1).m.id, action });
+  return { press, box, world, calls, preps, opened, tick, names, found, emit, ready, phase: (id) => box.get(id).phase };
 }
 
 describe('التجهّز قبل الضغط', () => {
@@ -139,6 +140,20 @@ describe('الضغطة', () => {
     await r.tick(1);
     expect(r.preps[0].launch).toHaveBeenCalledExactlyOnceWith('candidate-r1', 'LCL', { moment: { position: 64_500, fromMoment: 'a' } });
     expect(r.names()).toEqual(['Load', 'Play']); // المشغّل يتسلّم الطبقة نفسها: لا إيقاف
+  });
+
+  it('ويندوز: الضغطة على نافذة الفيديو نفسها تكبّره، وEsc يوقفه، ولا أثر لها قبل أن يعمل', async () => {
+    const r = rig();
+    await r.ready();
+    r.press('grow');
+    expect(r.preps[0].launch).not.toHaveBeenCalled();
+    r.box.tap(moment('a'));
+    r.emit('playing', { position: 61_000 });
+    r.press('pause');
+    expect(r.names().at(-1)).toBe('Pause');
+    r.press('grow');
+    await r.tick(1);
+    expect(r.preps[0].launch).toHaveBeenCalledTimes(1);
   });
 
   it('وهو يتجهز: يبدأ وحده أول ما يجهز', async () => {

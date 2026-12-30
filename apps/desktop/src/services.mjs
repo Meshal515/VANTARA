@@ -1047,6 +1047,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
         const end=buffer.indexOf('\n'),line=buffer.slice(0,end);buffer=buffer.slice(end+1);let event;try{event=JSON.parse(line);}catch{continue;}
         if(event.request_id!=null){const pending=state.pending.get(event.request_id);if(pending){state.pending.delete(event.request_id);clearTimeout(pending.timer);event.error==='success'?pending.resolve(event.data):pending.reject(new Error('رفض المشغل الأمر'));}}
         if(event.event==='client-message'&&['vantara-fullscreen','vantara-back'].includes(event.args?.[0]))emit(state,{type:'playback/action',action:event.args[0]==='vantara-fullscreen'?'fullscreen':'close'});
+        if(event.event==='client-message'&&event.args?.[0]==='vantara-tap')emit(state,{type:'playback/action',action:'tap'});
         if(event.event==='seek'){state.seekRevision=(state.seekRevision??0)+1;state.stableSince=performance.now();}
         if(event.event==='file-loaded')state.trace.once('container-metadata-ready');
         if(event.event==='playback-restart'&&state.ready&&state.seekRevision!==state.publishedSeekRevision) {
@@ -1108,6 +1109,8 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     // 0.4.90: 0.15 ث وأول إطار مفكوك 10.30 ث). أول إطار مفكوك = playback/ready (playback-restart وأبعاد الفيديو)
     state.trace.once('player-ipc-ready');
     emit(state,{type:'playback/stage',stage:'player-ipc-ready'});
+    // «اللحظة» وهي بطاقة: لا طبقة أدوات فوقها، فالضغطة على نافذة الفيديو نفسها تصل منها (تُرفع حين تكبر)
+    if(state.clip)void ipcCommand(state,['keybind','MBTN_LEFT','script-message vantara-tap']).catch(()=>{});
     await ipcCommand(state,['loadfile',url]);assertSession(state);
     state.resolveCommands(true);
     // تمنع بقاء شاشة سوداء إلى الأبد عندما لا يُنتج المصدر إطارًا.
@@ -1401,7 +1404,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     // «اللحظة»: نهاية المقطع (null = الحلقة كاملة)، و`full` يعيد مخزن المشاهدة كاملًا بلا إعادة تحميل
     else if(command==='moment'&&plain(value)&&(value.end===null||Number.isFinite(value.end)&&value.end>0)) {
       await ipcCommand(state,['set_property','end',value.end===null?'none':String(value.end/1000)]);
-      if(value.full===true){state.clip=null;await ipcCommand(state,['set_property','demuxer-max-bytes',state.fullCache?.bytes??'256MiB']);await ipcCommand(state,['set_property','cache-secs',3600]);}
+      if(value.full===true){state.clip=null;void ipcCommand(state,['keybind','MBTN_LEFT','ignore']).catch(()=>{});await ipcCommand(state,['set_property','demuxer-max-bytes',state.fullCache?.bytes??'256MiB']);await ipcCommand(state,['set_property','cache-secs',3600]);}
     }
     // استوديو اللحظة: المقطع المختار يدور داخل mpv نفسه (null = لا دوران)
     else if(command==='loop'&&(value===null||plain(value)&&Number.isFinite(value.start)&&Number.isFinite(value.end)&&value.start>=0&&value.end>value.start)){

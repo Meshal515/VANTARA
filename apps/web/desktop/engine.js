@@ -96,7 +96,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       const next = event.paused ? (m.state === 'ready' ? 'ready' : 'paused') : 'playing';
       if (next !== m.state) { m.state = next; tellMoment(s, next); if (next === 'paused') void momentStill(s); }
     } else if (event.type === 'playback/ended') { if (event.ended === true && m.end > m.start) { m.state = 'ended'; m.position = m.end; tellMoment(s, 'ended'); void momentStill(s); } }
-    else if (event.type === 'playback/action' && event.action === 'fullscreen') emit('momentTap', { id: m.id });
+    else if (event.type === 'playback/action') emit('momentTap', { id: m.id, action: event.action === 'close' ? 'pause' : 'grow' });
     else if (event.type === 'playback/error' || event.type === 'playback/closed') { emit('moment', { id: m.id, state: 'failed' }); s.moment = null; s.playing = false; void finish(s); }
   }
   bridge?.onEvent?.(event => {
