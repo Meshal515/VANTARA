@@ -639,12 +639,14 @@ export default {
       }
       if (path === '/v1/server/recover-owner' && request.method === 'POST') {
         const asked = (await request.clone().json().catch(() => null)) as { deviceId?: unknown } | null;
+        const ownerBefore = (await env.DB.prepare('SELECT owner_user_id FROM server_bootstrap WHERE id = 1').first<{ owner_user_id: string }>().catch(() => null))?.owner_user_id;
+        const prior = ownerBefore ? await priorSecrets(env, ownerBefore) : null;
         const response = await recoverOwner(request, env, now);
         const text = await response.text();
         const recovered = response.ok ? (JSON.parse(text) as { user?: { userId?: string } }) : null;
         // الاسترجاع يظهر على أجهزة المالك الأخرى، ومنها يُلغى بـ«لست أنا» لو لم يكن هو
         if (recovered?.user?.userId && typeof asked?.deviceId === 'string') {
-          await recordSecurityEvent(env, { userId: recovered.user.userId, kind: 'owner_recovered', actorDeviceId: asked.deviceId.trim(), actorAddedAt: now, prior: null, pendingRevocations: [], now });
+          await recordSecurityEvent(env, { userId: recovered.user.userId, kind: 'owner_recovered', actorDeviceId: asked.deviceId.trim(), actorAddedAt: now, prior: recovered.user.userId === ownerBefore ? prior : null, pendingRevocations: [], now });
         }
         return new Response(text, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }

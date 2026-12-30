@@ -338,6 +338,8 @@ export async function recoverOwner(request: Request, env: Env, now: number): Pro
     ).bind(deviceId, owner.user_id, memberTokenHash, now, credentialHash),
     env.DB.prepare(`UPDATE account_claims SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
     env.DB.prepare(`UPDATE membership_requests SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
+    // والرمز المنسي لا يحبسه: من نسيه ونسي كلمة المرور يضع رمزًا جديدًا ثم به كلمة مرور جديدة. يرجعان بـ«لست أنا»
+    env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(owner.user_id),
     // ومن بدأ حذف حسابه ثم استرد خادمه قبل المسح: الاسترداد يلغي الحذف
     env.DB.prepare(
       `UPDATE accounts SET lifecycle = 'ACTIVE', archived_at = NULL, archived_by = NULL, delete_requested_at = NULL, delete_requested_by = NULL, purge_after = NULL

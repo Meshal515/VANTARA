@@ -97,3 +97,23 @@ it('the owner key already used by a dropped connection: the PIN is gone, so the 
   await vi.runAllTimersAsync();
   expect(onSignedIn).toHaveBeenCalledWith({ userId: 'old-1' });
 });
+
+it('forgot the PIN of an account that has a password: the password gets its owner in, right where the PIN is asked', async () => {
+  vi.useFakeTimers();
+  const signIn = vi.fn(async (_id, creds = {}) => {
+    if (creds.forgotPin && creds.password === 'my-own-password') return { userId: 'old-1' };
+    if (creds.forgotPin) throw Object.assign(new Error('password_wrong'), { code: 'password_wrong', status: 401 });
+    throw Object.assign(new Error('pin_required'), { code: 'pin_required', digits: 4 });
+  });
+  const { document, onSignedIn } = await memberGate({ accounts: async () => [{ userId: 'old-1', displayName: 'سارة', pinDigits: 4, hasPassword: true }], signIn });
+  document.querySelector('.gate__enter').click();
+  await vi.runAllTimersAsync();
+  document.querySelector('.vpin__forgot').click();
+  expect(document.querySelector('.vpin__keyhelp').textContent).toContain('كلمة مرورك');
+  const typed = document.querySelector('.vpin__keyinput');
+  const send = async (value) => { typed.value = value; document.querySelector('.vpin__keybtn:not(.vpin__keybtn--ghost)').click(); await vi.runAllTimersAsync(); };
+  await send('not-my-password');
+  expect(document.querySelector('.vpin__note').textContent).toContain('كلمة المرور');
+  await send('my-own-password');
+  expect(onSignedIn).toHaveBeenCalledWith({ userId: 'old-1' });
+});

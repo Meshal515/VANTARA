@@ -659,8 +659,14 @@ export async function screenAccounts({
           return { ok: true };
         }
       },
+      forgotPassword: Boolean(account.hasPassword),
       forgot: async (key) => {
         try {
+          // مفتاح المالك (VNTR) ورمز الصديق (XXXXX-XXXXX) لهما شكلهما؛ ما سواهما كلمة مرور الحساب
+          if (account.hasPassword && !/^\s*vntr/i.test(key) && !/^[a-z2-9]{5}-[a-z2-9]{5}$/i.test(key)) {
+            signed = await sync.signIn(account.userId, { forgotPin: true, password: key });
+            return { ok: true };
+          }
           if (typeof sync.recoverWithTrust === 'function' && key.includes('-') && key.replace(/-/g, '').length === 10) {
             const out = await sync.recoverWithTrust({ username: account.username, code: key });
             signed = out.user;
@@ -674,6 +680,8 @@ export async function screenAccounts({
             signed = await sync.signIn(account.userId).catch(() => null);
             return signed ? { ok: true } : { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
           }
+          if (error?.code === 'password_wrong') return { message: 'كلمة المرور غير صحيحة' };
+          if (error?.code === 'password_locked') return { message: 'محاولات كثيرة. انتظر قليلًا ثم حاول' };
           if (error?.code === 'not_member') return { message: NOT_MEMBER_YET };
           if (error?.code === 'account_suspended') return { message: 'هذا الحساب موقوف. كلّم المالك' };
           if (networkFailure(error)) return { message: 'ما فيه اتصال. حاول مرة ثانية' };
