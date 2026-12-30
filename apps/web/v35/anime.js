@@ -1613,6 +1613,7 @@ export function createAnime(deps) {
         prefer: code ?? prefer,
         title: m.title,
         animeId: String(m.id),
+        country: m.country ?? null,
         subtitleIdentity: { ...animeAddonIdentity(m, n), externalIds: { ...animeAddonIdentity(m, n).externalIds, ...(sheet.copies?.find(c => c.identity?.externalIds?.kitsu)?.identity?.externalIds ?? {}) } },
         usageUserId: currentUser(),
         episode: n,

@@ -1,5 +1,7 @@
 import http from 'node:http';
 import { engineArgs, libtorrentArgs, engineOrder, selectTorrentFile } from './torrent-policy.mjs';
+import { autoSubtitles, chooseAudio, speaks } from './track-choice.mjs';
+import { mpvLanguages, readTune } from './player-tune.mjs';
 export { engineArgs, libtorrentArgs, engineOrder, selectTorrentFile } from './torrent-policy.mjs';
 import { createPlaybackBudget } from './playback-budget.mjs';
 import { createStartupTrace } from './startup-trace.mjs';
@@ -358,6 +360,8 @@ async function connectIPC(state, path) {
  * الحركة عند 1.5/0.7MB/s؛ 0.5 ث ← 0.84/1.40 ث. نبدأ بنصف ثانية، وبعد أول توقف في المشاهدة نرفعها إلى 3 ث.
  */
 export const START_CACHE_WAIT_SECONDS = 0.5;
+/** ما تنتظره ترجمة إضافات بلغة ليست الأولى في قائمة الشخص. */
+const SUBTITLE_GRACE_MS = 8_000;
 export const REBUFFER_CACHE_WAIT_SECONDS = 3;
 /**
  * أدوار التسخين على ويندوز. «المقترح» والمرور يجلبان أول 8MB (الرأس ومرفقات MKV المعتادة وأول مشهد) وآخر 2MB
@@ -499,7 +503,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
   function assertSession(state) { if (state.stopped||(current!==state&&!isPrewarm(state))||closed) throw cancelled(); }
   async function cleanup(state) {
     if (state.cleanup) return state.cleanup;
-    state.trace?.stop();state.stopped=true;state.budget?.dispose();state.resolveReady?.(false);state.resolveCommands?.(false);state.controller.abort();clearInterval(state.statsTimer);clearInterval(state.windowTimer);clearTimeout(state.firstFrameWatchdog);
+    state.trace?.stop();state.stopped=true;state.budget?.dispose();state.resolveReady?.(false);state.resolveCommands?.(false);state.controller.abort();clearInterval(state.statsTimer);clearInterval(state.windowTimer);clearTimeout(state.firstFrameWatchdog);clearTimeout(state.subtitleGrace);
     for(const pending of state.pending.values()) {clearTimeout(pending.timer);pending.reject(cancelled());}state.pending.clear();
     state.socket?.destroy();
     const watched=state.resumePoint&&state.win&&state.infoHash?resumePoints.remember({infoHash:state.infoHash,fileIdx:state.win.index},state.resumePoint):null;
@@ -1028,7 +1032,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     const freeMemory=freemem();
     const aheadMiB=freeMemory<2*1024**3?128:freeMemory<6*1024**3?256:512;
     const behindMiB=freeMemory<2*1024**3?32:freeMemory<6*1024**3?64:128;
-    const args=['--no-config','--idle=yes','--terminal=no','--force-window=yes','--keep-open=yes','--cache=yes','--cache-on-disk=no',`--cache-pause-wait=${START_CACHE_WAIT_SECONDS}`,`--demuxer-max-bytes=${aheadMiB}MiB`,`--demuxer-max-back-bytes=${behindMiB}MiB`,'--hwdec=auto-safe','--input-default-bindings=yes','--sub-auto=no','--slang=ar,ara,arabic,en,eng',`--input-ipc-server=${state.ipc}`,`--title=${String(title??'VANTARA').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,300)}`,`--start=${position/1000}`,`--pause=${pause?'yes':'no'}`];
+    const args=['--no-config','--idle=yes','--terminal=no','--force-window=yes','--keep-open=yes','--cache=yes','--cache-on-disk=no',`--cache-pause-wait=${START_CACHE_WAIT_SECONDS}`,`--demuxer-max-bytes=${aheadMiB}MiB`,`--demuxer-max-back-bytes=${behindMiB}MiB`,'--hwdec=auto-safe','--input-default-bindings=yes','--sub-auto=no',...mpvLanguages(state.tune),`--input-ipc-server=${state.ipc}`,`--title=${String(title??'VANTARA').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,300)}`,`--start=${position/1000}`,`--pause=${pause?'yes':'no'}`];
     if(state.videoSurface)args.push(`--wid=${state.videoSurface.windowId}`,'--osc=no','--input-cursor=no');
     if(state.clip)args.push('--demuxer-max-bytes=48MiB',`--cache-secs=${state.clip.cacheSeconds}`,...(state.clip.end>position?[`--end=${state.clip.end/1000}`]:[]));
     state.fullCache={bytes:`${aheadMiB}MiB`};
@@ -1072,18 +1076,21 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
           if(event.name==='track-list'&&Array.isArray(event.data)) {
             state.audioTracks=event.data.filter(t=>t.type==='audio'&&Number.isSafeInteger(t.id)&&t.id>=0).slice(0,100)
               .map(t=>({id:t.id,lang:subtitleLanguage(t.lang),label:subtitleLabel(t.title??t.lang??'صوت'),selected:t.selected===true}));
-            emit(state,{type:'playback/audio',tracks:state.audioTracks});
+            // أول ما في الملف من قائمة الشخص. الموسوم اختاره mpv عند الفتح (--alang)، وهذا لما لا وسم له
+            if(state.audioTracks.length&&!state.audioWhy){
+              const pick=chooseAudio(event.data.filter(t=>t.type==='audio'&&Number.isSafeInteger(t.id)).map(t=>({id:t.id,lang:t.lang,name:t.title,isDefault:t.default===true})),state.tune.audio);
+              state.audioWhy=pick.why;
+              if(!state.audioTracks.some(t=>t.id===pick.id&&t.selected))ipcCommand(state,['set_property','aid',pick.id]).catch(()=>{});
+            }
+            emit(state,{type:'playback/audio',tracks:state.audioTracks,why:state.audioWhy??null});
             state.subtitleTracks=event.data.filter(t=>t.type==='sub'&&Number.isSafeInteger(t.id)&&t.id>=0).slice(0,200)
               .map(t=>({id:t.id,lang:subtitleLanguage(t.lang)==='und'&&/arab|عرب/i.test(t.title??'')?'ar':subtitleLanguage(t.lang),label:subtitleLabel(t.title??t.lang??'ترجمة'),selected:t.selected===true}));
             const selected=state.subtitleTracks.find(t=>t.selected),selectedId=selected?.id??null;
             const expected=state.subtitleExpectedSelection;
-            if(expected&&selected?.lang===expected.lang&&selected?.label===expected.label)state.subtitleExpectedSelection=null;
+            if(expected&&(expected.none?!selected:selected?.lang===expected.lang&&selected?.label===expected.label))state.subtitleExpectedSelection=null;
             else if(!expected&&state.lastSubtitleSelection!=null&&state.lastSubtitleSelection!==selectedId)state.subtitleManual=true;
             state.lastSubtitleSelection=selectedId;
-            // مسار عربي مضمّن بلا وسم لغة (عنوانه Arabic/عربي) لا يلتقطه --slang
-            const untagged=!state.subtitleManual&&!state.embeddedArabicChosen&&!(selected?.lang==='ar')&&state.subtitleTracks.find(t=>t.lang==='ar'&&event.data.some(x=>x.id===t.id&&x.type==='sub'&&!x.external));
-            if(untagged){state.embeddedArabicChosen=true;state.subtitleExpectedSelection={lang:untagged.lang,label:untagged.label};ipcCommand(state,['set_property','sid',untagged.id]).catch(()=>{});}
-            emitSubtitleTracks(state);autoArabic(state);
+            emitSubtitleTracks(state);autoSubtitle(state);
           }
           // قياس المشغل للوحة «الشبكة» (كالـAPK): الجاهز أمامك، وسرعة ما يصل للمشغل، ومعدل الفيديو. تُرفق بتقدم الوقت التالي.
           // نهاية الحلقة (keep-open): المشغل يبقى على آخر إطار كالـAPK ليعرض «الحلقة التالية» بعدّ تنازلي؛
@@ -1223,7 +1230,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
   async function dropPrewarms() {
     await Promise.all([...prewarms.values()].map(p=>dropPrewarm(p.state)));
   }
-  async function startPlayback({session,candidate,title,position=0,pause=false,ownerId='guest',clipEnd=null}={}) {
+  async function startPlayback({session,candidate,title,position=0,pause=false,ownerId='guest',clipEnd=null,tune=null}={}) {
     if(closed)throw new Error('أغلقت الخدمات');
     if(typeof session!=='string'||!session||session.length>200||!Number.isFinite(position)||position<0||typeof pause!=='boolean')throw new Error('جلسة أو موضع تشغيل غير صالح');
     if(clipEnd!=null&&(!Number.isFinite(clipEnd)||clipEnd<position||clipEnd-position>120000))throw new Error('مدى المقطع غير صالح');
@@ -1233,7 +1240,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     // ما بقي من التسخين ينافس التشغيل على المشاركين والسرعة: يُترك (المحرك الدائم يبقيه دافئًا 60 ث)
     void dropPrewarms();
     const old=current,state=adopted??{session,controller:new AbortController(),children:new Set(),pending:new Map(),requestId:0,progress:{},stopped:false};
-    state.session=session;
+    state.session=session;state.tune=readTune(tune);state.audioWhy=null;state.subtitleGraceOver=false;
     // «اللحظة»: المدى وحده ينزل (لا نصف جيجا أمامه)، ويقف mpv عند آخره. يُرفع الحدّان حين تكبر إلى المشغّل (أمر moment)
     state.clip=clipEnd!=null?{end:clipEnd,cacheSeconds:Math.ceil((clipEnd-position)/1000)+4}:null;
     state.subtitleTracks=[];state.subtitleFiles=new Map();state.subtitleJobs=new Map();state.subtitleQueue=Promise.resolve();state.subtitleCatalog=new Map();state.subtitleSequence=0;state.subtitleAutoTried=new Set();state.subtitleAuto=null;
@@ -1275,6 +1282,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
         assertSession(state);url=await makeProxy(state,null,{},true);
       }else url=await makeProxy(state,candidate.url,candidate.headers);
       assertSession(state);await player(state,url,title,position,pause);assertSession(state);
+      clearTimeout(state.subtitleGrace);state.subtitleGrace=setTimeout(()=>{state.subtitleGraceOver=true;autoSubtitle(state);},SUBTITLE_GRACE_MS);state.subtitleGrace.unref?.();
       const embedded=(Array.isArray(candidate.subtitles)?candidate.subtitles:[]).slice(0,100).sort((a,b)=>Number(subtitleLanguage(b?.lang)==='ar')-Number(subtitleLanguage(a?.lang)==='ar'));
       for(const subtitle of embedded)void loadSubtitle(state,subtitle).catch(()=>{});
       return {started:true};
@@ -1328,19 +1336,31 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     if(!state.subtitleCatalog.has(url)){
       if(state.subtitleCatalog.size>=500)throw new Error('عدد نتائج الترجمة أكبر من الحد');
       state.subtitleCatalog.set(url,{id:--state.subtitleSequence,url,lang:subtitleLanguage(value.lang),label:subtitleLabel(value.label??value.lang??'ترجمة')});
-      emitSubtitleTracks(state);autoArabic(state);
+      emitSubtitleTracks(state);autoSubtitle(state);
     }
   }
-  // العربية تلقائيًا: أول نتيجة عربية من الإضافات تُحمّل وتُختار ما لم يختر المستخدم بنفسه
-  // وما لم يكن في الملف مسار عربي مختار. الفاشلة تُتجاوز إلى التالية بصمت (3 محاولات).
-  function autoArabic(state) {
-    if(state.stopped||current!==state||state.subtitleManual||state.subtitleAuto||state.subtitleAutoTried.size>=3)return;
-    if(state.subtitleTracks.some(t=>t.selected&&t.lang==='ar')||[...state.subtitleFiles.values()].some(f=>f.lang==='ar'))return;
-    const next=[...state.subtitleCatalog.values()].find(t=>t.lang==='ar'&&!state.subtitleFiles.has(t.url)&&!state.subtitleAutoTried.has(t.url));
-    if(!next)return;
-    state.subtitleAutoTried.add(next.url);
-    state.subtitleAuto=loadSubtitle(state,{url:next.url,lang:next.lang,label:next.label},{quiet:true}).catch(()=>{})
-      .finally(()=>{state.subtitleAuto=null;autoArabic(state);});
+  // الترجمة بلغات الشخص وترتيبها: من الفيديو نفسه، ثم من الإضافات. ما لم يختر بنفسه، فأول لغة في قائمته تجهز تظهر،
+  // وتحل محلها لغة أعلى متى وصلت. ملف الإضافة الفاشل يُتجاوز بصمت (3 محاولات).
+  const wantedSubtitles=state=>{const a=state.audioTracks?.find(t=>t.selected);return autoSubtitles(a?{lang:a.lang,name:a.label}:null,state.tune.subs);};
+  const subtitleRank=(wanted,t)=>{const i=wanted.findIndex(w=>speaks({lang:t.lang,name:t.label},w));return i<0?Infinity:i;};
+  function autoSubtitle(state) {
+    if(state.stopped||current!==state||state.subtitleManual||state.subtitleAuto||state.subtitleExpectedSelection)return;
+    const wanted=wantedSubtitles(state),shown=state.subtitleTracks.find(t=>t.selected);
+    if(!wanted.length){if(shown){state.subtitleExpectedSelection={none:true};void ipcCommand(state,['set_property','sid','no']).catch(()=>{state.subtitleExpectedSelection=null;});}return;}
+    const now=shown?subtitleRank(wanted,shown):Infinity;
+    for(let rank=0;rank<wanted.length&&rank<now;rank++){
+      const here=state.subtitleTracks.find(t=>subtitleRank(wanted,t)===rank);
+      if(here){state.subtitleExpectedSelection={lang:here.lang,label:here.label};void ipcCommand(state,['set_property','sid',here.id]).catch(()=>{state.subtitleExpectedSelection=null;});return;}
+      // لغة ليست الأولى لا تُنزَّل قبل أن تأخذ الأولى وقتها: لا ترجمة إنجليزية تظهر ثم تبدلها العربية
+      if(rank>0&&!state.subtitleGraceOver)return;
+      const next=[...state.subtitleCatalog.values()].find(t=>subtitleRank(wanted,t)===rank&&!state.subtitleFiles.has(t.url)&&!state.subtitleAutoTried.has(t.url));
+      if(!next)continue;
+      if(state.subtitleAutoTried.size>=3)return;
+      state.subtitleAutoTried.add(next.url);
+      state.subtitleAuto=loadSubtitle(state,{url:next.url,lang:next.lang,label:next.label},{quiet:true}).catch(()=>{})
+        .finally(()=>{state.subtitleAuto=null;autoSubtitle(state);});
+      return;
+    }
   }
   function chooseSubtitle(state,url) {
     state.subtitleManual=true;state.subtitleWanted=url;
@@ -1375,7 +1395,8 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
           await ipcCommand(state,['sub-remove',old.id]);state.subtitleFiles.delete(old.url);await rm(old.path,{force:true});
         }
         const selected=state.subtitleTracks.find(t=>t.selected);
-        const automatic=!state.subtitleManual&&(!selected||subtitle.lang==='ar'&&selected.lang!=='ar');
+        // بلا قائمة لغات تنطبق عليه يظهر حين لا شيء غيره، وإلا فبرتبته في قائمة الشخص
+        const wanted=wantedSubtitles(state),automatic=!state.subtitleManual&&wanted.length>0&&(!selected?state.tune.given!==true||subtitleRank(wanted,subtitle)<Infinity:subtitleRank(wanted,subtitle)<subtitleRank(wanted,selected));
         const select=state.subtitleManual?state.subtitleWanted===url:subtitle.select===true||subtitle.select!==false&&automatic;
         if(select)state.subtitleExpectedSelection={lang:subtitle.lang,label:subtitle.label};
         await ipcCommand(state,['sub-add',path,select?'select':'auto',subtitle.label,subtitle.lang]);assertSession(state);

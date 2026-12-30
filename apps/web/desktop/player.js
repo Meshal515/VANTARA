@@ -15,6 +15,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
   const doc=g.document;
   let panel,video,status,seek,time,pause,subtitles,audio,source,timing,releaseRoomSurface=null,roomModal=null,roomModalCleanup=null,session=null,position=0,duration=0,paused=false,ready=false,fullscreen=false,observer,previousFocus,revision=0,sourceRevision=0,lobbyUi=null,roomState=null,settings=null,serverSheet=null,entryView=null,playerInfo=null,nextEpisode=null,episodeSelect=null,speed=null,skipButton=null,skipResult=null,skipKey=null,skipController=null,skipPending=false,ended=false,thumbInfo=null,serverBusy=false;
   // طبقة أدوات الـAPK فوق الفيديو (overlay.js): ما تعرضه يُحفظ هنا ويُرسل إليها
+  let askAudio=false,askedFor=null;
   let seekDone=0,link=null,overlayServers=false,overlayRoutes=null,overlayRoutesDone=false,subtitleTrackList=[],audioTrackList=[],speedValue=1,fitValue='fit',volumeValue=100,subDelay=0,subSize=40,subPos=100,subBg='shadow',netInfo=null,skipLabel=null,buffering=false,failed=false,titleText='VANTARA',subtitleCommandRevision=0,loadProgress=0,loadEpoch=0,lastVolume=100;
   // مراحل المحرك الفعلية ← نسبة امتلاء شعار شاشة التحميل (كما يقيس الـAPK البيانات التي وصلت لا وقتًا وهميًا)
   const STAGE_PROGRESS={'engine-start':.06,'cache-selected':.1,'metadata':.16,'engine-ready':.22,'file-selected':.3,'downloading':.4,'player-start':.7,'player-ipc-ready':.8};
@@ -111,7 +112,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
     return {title:info.title??titleText,subtitle:movie?'فيلم':`الحلقة ${info.episode??''}`,
       tone:info.section==='cinema'||info.media?.kind==='cinema'?'cinema':'anime',position,duration,paused,ready,buffering,seekDone,
       status:{text:status?.textContent??'',error:status?.dataset.error==='true'},total:Number(info.total)||0,episode:Number(info.episode)||1,movie,canChangeEpisode:info.canChangeEpisode!==false,
-      sources:info.sources??[],candidate:info.candidate??null,art:{backdrop:httpsArt(info.backdrop)??httpsArt(info.media?.banner),logo:httpsArt(info.logo)??httpsArt(info.media?.logo)},loadProgress,loadEpoch,quality:q,serverCode:code,subtitles:subtitleTrackList,audio:audioTrackList,speed:speedValue,fit:fitValue,volume:volumeValue,fullscreen,
+      sources:info.sources??[],candidate:info.candidate??null,art:{backdrop:httpsArt(info.backdrop)??httpsArt(info.media?.banner),logo:httpsArt(info.logo)??httpsArt(info.media?.logo)},loadProgress,loadEpoch,quality:q,serverCode:code,subtitles:subtitleTrackList,audio:audioTrackList,askAudio,tuneWork:Boolean(info.tune?.work),speed:speedValue,fit:fitValue,volume:volumeValue,fullscreen,
       thumb:thumbInfo,ended,clip:info.clip??null,canRecommend:info.canRecommend===true,canMoment:info.canMoment===true&&!info.together,season:info.season??null,friends:Array.isArray(info.friends)?info.friends:[],skip:skipLabel,skipStatus:playerInfo?.section==='cinema'?null:skipStatusText(skipResult,skipPending,sec=>{const s=Math.max(0,Math.floor(sec));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;}),skipPending,net:netInfo,bufferedMs:Number.isFinite(netInfo?.aheadMs)?position+netInfo.aheadMs:null,diskMs:Number.isFinite(netInfo?.diskAheadMs)?position+netInfo.diskAheadMs:null,people:overlayPeople(),room:overlayRoom(),synced:!!info.synced,subtitleDelay:subDelay,subtitleSize:subSize,subtitlePosition:subPos,subtitleBackground:subBg,together:!!info.together,videoOffsetMs:Number(info.videoOffsetMs)||0,...(overlayServers?{routes:overlayRoutes??[],routesDone:overlayRoutesDone}:{})};
   };
   const switchTo=async(id,find)=>{const rev=revision,choice=++sourceRevision;try{const selected=await find();if(session===id&&revision===rev&&sourceRevision===choice&&selected?.candidate)await engine.switchSource({session:id,candidate:selected.candidate,position});}catch(error){if(session===id&&revision===rev&&sourceRevision===choice)tell(error.message,true);}};
@@ -180,13 +181,15 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
       case 'best':void switchTo(id,()=>engine.best({session:id}));break;
       case 'servers-open':overlayServers=true;void refreshServers();break;
       case 'servers-close':overlayServers=false;break;
-      case 'subtitle-select':if(Number.isSafeInteger(value))void command('subtitle-select',value);break;
-      case 'subtitle-off':void command('subtitle-off');break;
+      case 'subtitle-select':{const at=value?.id??value,track=subtitleTrackList.find(t=>t.id===at);if(Number.isSafeInteger(at))void command('subtitle-select',at);if(track)engine.keepTune?.({session:id,kind:'subs',lang:track.lang,scope:value?.scope});break;}
+      case 'subtitle-off':void command('subtitle-off');engine.keepTune?.({session:id,kind:'subs',off:true,scope:value?.scope});break;
       case 'subtitle-delay':if(Number.isFinite(value)&&Math.abs(value)<=60000){subDelay=value;void command('subtitle-delay',value);link?.push(true);}break;
       case 'subtitle-size':if(Number.isFinite(value)){subSize=Math.max(20,Math.min(80,value));void command('subtitle-size',subSize);link?.push(true);}break;
       case 'subtitle-background':if(value==='shadow'||value==='box'){subBg=value;void command('subtitle-background',value);link?.push(true);}break;
       case 'subtitle-position':if(Number.isFinite(value)&&value>=0&&value<=100){subPos=value;void command('subtitle-position',value);link?.push(true);}break;
-      case 'audio-select':if(Number.isSafeInteger(value))void command('audio-select',value);break;
+      case 'audio-select':{const at=value?.id??value,track=audioTrackList.find(t=>t.id===at);if(Number.isSafeInteger(at))void command('audio-select',at);if(track)engine.keepTune?.({session:id,kind:'audio',lang:track.lang,scope:value?.scope,last:askAudio});break;}
+      // سُئل عن الصوت فاختار أو أغلق القائمة: الفيديو يكمل
+      case 'audio-asked':if(askAudio){askAudio=false;void command('pause',false);link?.push(true);}break;
       case 'skip':skipButton?.click();break;
       case 'clip-again':if(playerInfo?.clip){ended=false;void command('seek',playerInfo.clip.start);void command('pause',false);link?.push(true);}break;
       case 'clip-on':ended=false;void Promise.resolve(engine.endClip?.({session:id})).then(()=>sources()).catch(error=>tell(error.message,true));link?.push(true);break;
@@ -318,6 +321,8 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
     if(event.type==='playback/seek'){seekDone++;link?.push(true);}
     if(event.type==='playback/retrying')return;
     if(event.type==='playback/subtitles'){subtitleTrackList=(event.tracks??[]).map(({id,label,lang,selected})=>({id,label,lang,selected}));link?.push(true);tracks(subtitles,event.tracks??[],true);if(event.message)tell(event.message,true);}
+    // ليس في الملف صوت من قائمته: يقف الفيديو وتُعرض أصواته مرة. في الغرفة لا يوقف أحد الجميع
+    if(event.type==='playback/audio'&&event.why==='outside'&&playerInfo?.tune?.ask&&!playerInfo.together&&!playerInfo.clip&&askedFor!==event.session+(playerInfo.candidate??'')){askedFor=event.session+(playerInfo.candidate??'');askAudio=true;void command('pause',true);}
     if(event.type==='playback/audio'){audioTrackList=(event.tracks??[]).map(({id,label,lang,selected})=>({id,label,lang,selected}));link?.push(true);tracks(audio,event.tracks??[]);}
     if(event.type==='playback/error'){ready=false;failed=true;tell(event.message,true);viewport();update();}
     if(event.type==='playback/closed'){if(failed||roomState?.visible&&roomState.failed){viewport();return;}viewport(true);dismiss();if(fullscreen){fullscreen=false;void bridge.playerFullscreen({enabled:false});}}

@@ -526,6 +526,7 @@ fun Context.sheetRow(
     val fill = if (selected) 0xFF171717.toInt() else Color.TRANSPARENT
     background = if (onClick != null && enabled) pressable(fill, dp(12).toFloat()) else rounded(fill, dp(12).toFloat())
     alpha = if (enabled) 1f else 0.5f
+    isSelected = selected // يقولها قارئ الشاشة، لا اللون وحده
     leading?.let {
         val w = it.layoutParams?.width ?: ViewGroup.LayoutParams.WRAP_CONTENT
         val h = it.layoutParams?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT

@@ -37,7 +37,7 @@ const HOME_QUERY = `query ($season: MediaSeason, $year: Int, $from: Int, $to: In
 
 const DETAIL_QUERY = `query ($id: Int) {
   Media(id: $id, type: ANIME) {
-    ${CARD} description(asHtml: false) source startDate { year month day } synonyms favourites rankings { rank type allTime context }
+    ${CARD} countryOfOrigin description(asHtml: false) source startDate { year month day } synonyms favourites rankings { rank type allTime context }
     streamingEpisodes { title thumbnail }
     relations { edges { relationType node { ${CARD} type } } }
     recommendations(perPage: 12, sort: RATING_DESC) { nodes { mediaRecommendation { ${CARD} } } }
@@ -94,6 +94,7 @@ export function normalize(m) {
     banner: officialArt(m.bannerImage),
     color: m.coverImage?.color || null,
     genres: m.genres ?? [],
+    country: m.countryOfOrigin ?? null,
     score: m.averageScore ? m.averageScore / 10 : null,
     popularity: m.popularity ?? 0,
     episodes: m.episodes ?? null,

@@ -119,6 +119,7 @@ export function normalize(m) {
     endYear: type === 'series' ? endYear(m) : null,
     rating: Number.isFinite(rating) && rating > 0 ? rating : null,
     genres: m.genres ?? m.genre ?? [],
+    country: m.country ?? null,
     description: m.description || null,
     runtime: m.runtime || null,
     director: m.director ?? [],
