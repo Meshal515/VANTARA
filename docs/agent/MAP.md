@@ -388,7 +388,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/
 - `account.css` ~1.4kL — الحسابات: لوحة PIN، «حساب جديد»، زر «+» الزجاجي، وحذف الحساب بتراجع.
-- `app.js` ~2.3kL — VANTARA — القشرة والتوجيه. — tests: back-exit.test.js, manual-updates.test.js, server-ux-diagnosis.test.js
+- `app.js` ~2.3kL — VANTARA — القشرة والتوجيه. — tests: back-exit.test.js, manual-updates.test.js, server-creation-notice.test.js, server-ux-diagnosis.test.js
 - `index.html` ~100L
 - `styles.css` ~1.1kL — لا تظليل أزرق عند اللمس في أي شاشة، القديمة منها أيضًا
 - `sw.js` ~850L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
@@ -458,7 +458,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `adult-filter.js` ~150L — exports: adultGenre, adultTitle, adultSource, ecchiGenre, dirtyEcchiGenre, adultManga, ecchiManga, isBlockedKey +6 — tests: adult-filter.test.js, great-stabilization.integration.test.js, updates-feed.test.js
 - `anilist.js` ~350L — بوابة واحدة لكل طلبات AniList في التطبيق. — exports: AnilistBusyError, createAnilistGate, anilistFetch, anilistUserFetch, anilistState — tests: anilist.test.js, final-stabilization.test.js, phase2-engines.test.js, unit2-engineering-loop.test.js
 - `anime-art.js` ~150L — فن صفحة الأنمي كالمسلسلات: صورة لكل حلقة (لقطة منها) وشعار العنوان بدل النص. — exports: anilistIdOf, episodeStill, loadHdStills, episodeTitleOf, animeLogoOf, loadAnimeArt — tests: anime-art.test.js, anime-hero-scheduler.test.js, hero-pick.test.js, unit2-engineering-loop.test.js
-- `anime-engine.js` ~950L — جسر محرك الأنمي الأصلي (`AnimeEngine` في أندرويد). — exports: available, withPhaseDeadline, warmArt, configure, search, onNeedsHuman, verify, SEARCH_SILENCE_MS +46 — tests: addon-preparation.test.js, anime-engine-native-addons.test.js, anime-engine-source-scope.test.js, anime-engine.test.js +5
+- `anime-engine.js` ~950L — جسر محرك الأنمي الأصلي (`AnimeEngine` في أندرويد). — exports: available, withPhaseDeadline, warmArt, configure, search, onNeedsHuman, verify, SEARCH_SILENCE_MS +46 — tests: addon-preparation.test.js, anime-engine-addons-down.test.js, anime-engine-native-addons.test.js, anime-engine-source-scope.test.js +6
 - `anime-genre-art.js` ~80L — وجه لكل نوع في الأنمي: أشهر شخصية من أشهر عمل في النوع (من AniList). — exports: genreArtQuery, pickGenreArt, loadGenreArt, cachedGenreArt — tests: anime-genre-art.test.js
 - `anime-imdb.js` ~90L — ترجمات الإضافات للأنمي: إضافات الترجمة (OpenSubtitles وأشباهها) لا تعرف الحلقة — exports: parseAniZip, withImdbEpisode, _resetAnimeImdb — tests: anime-imdb.test.js
 - `anime-meta.js` ~600L — exports: seasonOf, SEASON_AR, FORMAT_AR, STATUS_AR, WORLD_AR, RELATION_AR, animeTitle, airedEpisodes +26 — tests: anime-meta.test.js, phase3-stabilization.test.js, removed-works.test.js, unit2-engineering-loop.test.js +1
@@ -533,7 +533,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `server-api.js` ~20L — طبقة الاتصال الوحيدة بخوادم VANTARA. كل نداء لخادم (`/v1/…`) يمر من هنا، فيحمل نسخة العميل وقناته ومنصته دا… — exports: serverFetch — tests: join-server.test.js
 - `server-snapshot.js` ~250L — VANTARA — Hourly Server Snapshot Manager for every saved server (identity, membership), plus the join waiti… — exports: SNAPSHOT_INTERVAL_MS, createServerSnapshotManager — tests: journeys.test.js, residency-ten-of-ten.test.js, server-life.test.js, server-snapshot.test.js +1
 - `server-storage.js` ~150L — تخزين الخوادم: بنية واحدة لكل خادم، بلا استثناء. جلسة كل خادم وسجل حماية جلسته ومنحة PIN وطابوره ومرآته — exports: LEGACY_SERVER_ID, LEGACY_SERVER_URL, serverIdOf, readScoped, legacyKeyFor, mirrorLegacySignOut, legacyCacheOwner, legacySessionRecord +7
-- `server-update.js` ~250L — تحديث الخادم الشخصي من التطبيق (قرار المالك، 5 ديسمبر 2026: كل إصلاح يصل كل الخوادم، بلا «جاري تحديث الخادم»). — exports: splitBundleMigrations, appliedPrefix, sqlStatements, applyMissingMigrations, recordMigrations, personalServerTarget, personalServerLink, bundleManifest +5 — tests: server-update.test.js, server-upgrade.integration.test.ts
+- `server-update.js` ~250L — تحديث الخادم الشخصي من التطبيق (قرار المالك، 5 ديسمبر 2026: كل إصلاح يصل كل الخوادم، بلا «جاري تحديث الخادم»). — exports: SCHEDULE_REFUSED, splitBundleMigrations, appliedPrefix, sqlStatements, applyMissingMigrations, recordMigrations, personalServerTarget, personalServerLink +6 — tests: server-creation-notice.test.js, server-update.test.js, server-upgrade.integration.test.ts
 - `session-store.js` ~300L — Small atomic session record, independent of localStorage's string quota. — exports: SESSION_RECORD_KEY, sessionRecordKeyFor, DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, LEGACY_ORIGINS_KEY, originOf, legacyOrigins, freezeLegacyOrigins +18 — tests: join-server.test.js, residency-ten-of-ten.test.js, sync-accounts.test.js, sync-session-ownership.test.js
 - `silk-palette.js` ~150L — ألوان خلفية «من يتابع؟» — من v35 كما هي، بلا WebGL. — exports: DEFAULT_SILK, hexToRgb01, rgb01ToHex, nameAccent, paletteFromAccent, paletteFromPixels, silkPaletteFor, logoColorFromPalette — tests: silk-palette.test.js
 - `silk.js` ~650L — خلفية الحرير في «من يتابع؟» — شادر v35 كما هو. — exports: createSilk, cachedSilkPalette, silkPaletteForSrc, followImage — tests: silk-palette.test.js, silk-store.test.js
@@ -686,7 +686,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `desktop-work.css` ~1.1kL — قانون الكمبيوتر لصفحات العمل: لا لف أفقي لتصفح المجموعات.
 - `dock.js` ~1.3kL — exports: ORDER, T, SHIFT, DIM, bezier, easeOut, easeInOut, easeSwap +15 — tests: cinema-home-layout.test.js, dock.test.js, glass.test.js
 - `downloads.css` ~400L — «التحميلات» — امتداد هادئ لمكتبتي، لا نظام تصميم جديد.
-- `downloads.js` ~1.1kL — «التحميلات»: مكتبة ما احتفظت به على جهازك، وطابور ما يُنزَّل الآن. — exports: createDownloadsUI — tests: downloads.test.js
+- `downloads.js` ~1.1kL — «التحميلات»: مكتبة ما احتفظت به على جهازك، وطابور ما يُنزَّل الآن. — exports: createDownloadsUI — tests: account-switch-teardown.test.js, downloads.test.js
 - `emoji.js` ~20L — كل الرموز لزرّ «+» في شريط التفاعل، مرتّبةً في أقسام. — exports: EMOJI_GROUPS
 - `episode-marks.js` ~200L — تعليم الحلقات كمشاهَدة — منطق واحد للأنمي والسينما، بلا شكل بيانات جديد. — exports: cinemaEpisodeKey, cinemaLocalKey, MARK_MODES, selectEpisodes, applyLocalMarks, changedKeys, syncOps, seenFrom +1 — tests: episode-marks.test.js
 - `experience.css` ~850L — ───── مركز الإعدادات، والمظهر والتخصيص، وبنية التجربة (settings-center.js / experience.js) ───── — tests: zero-lag-20261207.test.js
@@ -727,7 +727,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `profile-theme.js` ~100L — Shared by the profile and editor. Only validated colors become CSS. — exports: THEME_FIELDS, DEFAULT_BACKGROUND, DEFAULT_CARD, normalizeColor, normalizeProfileTheme, profileThemePatch, reverseProfileGradient, matchedProfileTheme +3 — tests: profile-theme.test.js
 - `profile-top.js` ~20L — Keep explicit places before assigning legacy entries to free places. — exports: profileTopSlots — tests: profile-top.test.js
 - `profile.css` ~1.2kL — الملف الشخصي. بانرٌ حريري بلون الصورة، والصورة على حافته بحلقة من نفس
-- `profile.js` ~700L — الملف الشخصي — لك ولأصدقائك. — exports: createProfile
+- `profile.js` ~700L — الملف الشخصي — لك ولأصدقائك. — exports: createProfile — tests: account-switch-teardown.test.js
 - `quick-switcher.js` ~10L — مبدّل الحسابات المحفوظة يستخدم الآن واجهة «من يتابع؟» نفسها (`screenSavedAccountsGate`). — exports: screenSavedAccountsGate
 - `rafiq.css` ~850L — «رفيق» — محادثة التوصيات.
 - `rafiq.js` ~900L — «رفيق» — واجهة المحادثة. — exports: localSignals, fetchCatalog, readEvents, createRafiq — tests: rafiq.test.js
