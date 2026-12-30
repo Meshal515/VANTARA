@@ -627,10 +627,9 @@ class PlayerActivity : Activity() {
         usageUnsaved += usageClock.sample(active)
         val user = launch.usageUserId
         if (!user.isNullOrBlank() && usageUnsaved > 0) {
-            try {
-                UsageStore.get(this).credit(UsageOwner(user, launch.section, launch.ref(), launch.title, launch.poster), usageUnsaved, System.currentTimeMillis())
-                usageUnsaved = 0
-            } catch (_: Exception) { /* Keep the credit in memory and retry on the next tick. */ }
+            // الكتابة (fsync) على خيط السجل لا الرئيسي؛ ما فشل يبقى في طابوره لصاحبه (UsageWriter)
+            UsageStore.writer(this).write(UsageOwner(user, launch.section, launch.ref(), launch.title, launch.poster), usageUnsaved, System.currentTimeMillis())
+            usageUnsaved = 0
         }
         loadCoverage()
         coverage.sample(position(), player.isPlaying && usageForeground)
@@ -756,7 +755,7 @@ class PlayerActivity : Activity() {
                 // P0 (المالك، 27 نوفمبر): بدأ بلا فهرس، فأول قفزة كانت تنتظر Cues من آخر الملف (11 ث، والمدة --:--). أول صورة
                 // ظهرت: الفهرس يُجلب الآن في الخلفية فتكون إعادة التجهيز عند القفزة من كتل مكتوبة
                 if (first && cuesDeferred) current?.url?.takeIf { it.startsWith("vantara-torrent:") }?.let { url ->
-                    runCatching { com.vantara.addons.torrent.TorrentEngine.get(this@PlayerActivity).fetchCues(android.net.Uri.parse(url)) }
+                    runCatching { com.vantara.addons.torrent.TorrentEngine.get(this@PlayerActivity).fetchCuesSoon(android.net.Uri.parse(url)) }
                 }
             }
             override fun onAudioPositionAdvancing(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) {
@@ -866,11 +865,12 @@ class PlayerActivity : Activity() {
                 if (current == null) return 0f
                 if (firstFrameShown) return 1f
                 val ahead = player.bufferedPosition - player.currentPosition
+                val torrent = current?.url?.startsWith("vantara-torrent:") == true
                 val t = torrentStats()
                 return when {
                     ahead > 1500 || (t != null && t.warmedAt > 0) -> 0.7f
                     t != null && t.firstPieceAt > 0 -> 0.4f
-                    t == null && player.playbackState == Player.STATE_BUFFERING -> 0.4f
+                    !torrent && player.playbackState == Player.STATE_BUFFERING -> 0.4f
                     t != null && t.metadataAt > 0 -> 0.16f
                     else -> 0.06f
                 }
@@ -2642,7 +2642,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun torrentStats() = current?.url?.takeIf { it.startsWith("vantara-torrent:") }?.let {
-        runCatching { com.vantara.addons.torrent.TorrentEngine.get(this).stats(android.net.Uri.parse(it)) }.getOrNull()
+        runCatching { com.vantara.addons.torrent.TorrentEngine.get(this).latestStats(android.net.Uri.parse(it)) }.getOrNull()
     }
 
     /** «قطعة +2.1 · بايت +2.2 · جاهز +3.0 · إطار +3.1 ث» من لحظة فتح المصدر؛ «—» لما لم يحدث بعد. */
@@ -3067,6 +3067,12 @@ class PlayerActivity : Activity() {
         val d = player.duration.takeIf { it > 0 } ?: 0
         val at = position()
         if (d > 0 && !coverage.isCompleted(d)) resume[episodeInt()] = at else resume.remove(episodeInt())
+        // الواجهة قد تكون ماتت خلف المشغّل: الموضع على القرص حتى تقرّه (WatchJournal). اللقطة المشارَكة ليست مشاهدة
+        launch.usageUserId?.takeIf { it.isNotBlank() && clipWatch == null }?.let { user ->
+            val point = com.vantara.usage.WatchPoint(user, launch.section, launch.animeId, launch.title, launch.poster, episode, at, d, coverage.ratio(d), System.currentTimeMillis())
+            val app = applicationContext
+            UsageStore.io.execute { runCatching { UsageStore.watch(app).put(point) } }
+        }
         PlaybackEvents.emit(
             PlaybackEvents.Progress(
                 session = sessionId,
@@ -3120,6 +3126,8 @@ class PlayerActivity : Activity() {
         startup.active(false)
         main.removeCallbacks(stallWatchdog)
         report(final = false, leaving = true)
+        // قد تُقتل العملية في الخلفية: الوقت على القرص قبل المغادرة
+        UsageStore.writer(this).drain(1_000)
         // نافذة مصغّرة: الفيديو ظاهر، فالمؤقتات تبقى
         if (!isInPictureInPictureMode) stopTicks()
     }
