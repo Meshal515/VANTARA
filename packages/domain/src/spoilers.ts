@@ -39,19 +39,3 @@ export function isSpoiler(value: unknown): boolean {
 export function fanoutBody(comment: SpoilerComment): string | null {
   return comment.spoiler ? null : comment.body;
 }
-
-/**
- * هل يُعرض التعليق محجوبًا لهذا القارئ الآن؟
- *
- * الكشف اختيار محلّي لكل جهاز، فلا يُزامَن ولا يُخزَّن على الخادم: ما يوافق
- * عليه أحدهم على جواله لا يُلزم غيره، ولا يُلزمه على جهازٍ ثانٍ.
- */
-export function commentVeiled({
-  spoiler,
-  revealed,
-}: {
-  spoiler: boolean;
-  revealed: boolean;
-}): boolean {
-  return spoiler && !revealed;
-}

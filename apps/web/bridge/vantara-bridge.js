@@ -7,29 +7,6 @@
 var HEARTBEAT_INTERVAL_MS = 25e3;
 var MAX_BEAT_CREDIT_MS = HEARTBEAT_INTERVAL_MS * 2;
 
-// packages/domain/src/media-token.ts
-var MAX_MEDIA_TOKEN_TTL_MS = 10 * 6e4;
-var DEFAULT_MEDIA_TOKEN_TTL_MS = 5 * 6e4;
-
-// packages/domain/src/downloads.ts
-var DEFAULT_MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024;
-
-// packages/domain/src/diagnostics.ts
-var REDACTED = "[redacted]";
-var SECRET_IN_TEXT = [
-  [/\buy_[A-Za-z0-9._-]{8,}/g, REDACTED],
-  [/\beyJ[A-Za-z0-9._-]{16,}/g, REDACTED],
-  [/\bBearer\s+[A-Za-z0-9._-]{8,}/gi, REDACTED],
-  [/\b[A-Za-z0-9_-]{24,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, REDACTED],
-  // توقيع رابط الصفحة: `?t=<hmac>`.
-  //
-  // هذا الرابط يفتح الصفحة بلا جلسة ولا ترويسة — هذا قصده. ومفتاحه `t` لا
-  // يُشبه سرًّا، وقيمته سداسية بلا نقاط فلا يمسكها نمط JWT. وبلاغ «صفحة
-  // ناقصة» يحمل رابط الصفحة بطبيعته، فكانت قدرةُ الفتح تُخزَّن في جدول
-  // البلاغات. القيمة وحدها تُشطب ويبقى المفتاح والمسار، وهو ما يفيد التشخيص.
-  [/([?&](?:t|sig|signature|token)=)[A-Za-z0-9._%-]{16,}/gi, `$1${REDACTED}`]
-];
-
 // packages/domain/src/sync.ts
 var MAX_USAGE_OP_MS = 15 * 6e4;
 

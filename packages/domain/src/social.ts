@@ -24,45 +24,6 @@ export function isRecommendationIntent(value: unknown): value is RecommendationI
   );
 }
 
-export interface ActivityReceiptRow {
-  deliveredAt?: number | null;
-  seenAt?: number | null;
-}
-
-export type ActivityReceiptState = 'none' | 'delivered' | 'seen';
-
-export function receiptState(row: ActivityReceiptRow): ActivityReceiptState {
-  if (typeof row.seenAt === 'number') return 'seen';
-  if (typeof row.deliveredAt === 'number') return 'delivered';
-  return 'none';
-}
-
-/**
- * إيصال أحادي الاتجاه.
- *
- * - seen يضمن delivered.
- * - إعادة تسليم متأخرة لا تُرجع seen إلى delivered.
- * - أول timestamp ناجح يبقى ثابتًا بدل أن يتحرك مع retries.
- */
-export function advanceReceipt(
-  current: ActivityReceiptRow,
-  next: 'delivered' | 'seen',
-  at: number,
-): { deliveredAt: number | null; seenAt: number | null } {
-  const deliveredAt = typeof current.deliveredAt === 'number' ? current.deliveredAt : null;
-  const seenAt = typeof current.seenAt === 'number' ? current.seenAt : null;
-
-  if (next === 'delivered') {
-    if (seenAt !== null) return { deliveredAt: deliveredAt ?? seenAt, seenAt };
-    return { deliveredAt: deliveredAt ?? at, seenAt: null };
-  }
-
-  return {
-    deliveredAt: deliveredAt ?? at,
-    seenAt: seenAt ?? at,
-  };
-}
-
 export type SocialLinkInput =
   | { kind: 'work'; seriesRef: string }
   | { kind: 'recommendation'; seriesRef: string }
