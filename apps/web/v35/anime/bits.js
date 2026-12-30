@@ -1,6 +1,7 @@
 // Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
 import { glyph } from '../icons.js';
+import { swapImage } from '../motion-system.js';
 
 export function createAnimeBits($ctx) {
   const { button, el, image } = $ctx;
@@ -17,7 +18,7 @@ export function createAnimeBits($ctx) {
     const done = () => {
       if (!cur.isConnected || cur.dataset.want !== src) return;
       next.classList.add('loaded');
-      cur.replaceWith(next);
+      swapImage(cur, next);
       onSwap?.(next);
     };
     next.addEventListener('load', () => void (next.decode?.() ?? Promise.resolve()).then(done, done), { once: true });
