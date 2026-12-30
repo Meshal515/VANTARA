@@ -53,6 +53,7 @@ import {
 import { evaluateVersionGate, normalizeChannel, normalizePlatform } from './version-gate.ts';
 import { completeSecurityEvents, listSecurityEvents, NEW_DEVICE_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, undoSecurityEvent } from './security-events.ts';
 import { archiveAccount, createMemberAccount, restoreArchived, returnableAccounts } from './member-return.ts';
+import { ifMissing, unavailableResponse } from './db-errors.ts';
 import { ownerProofGate, PROVE_OWNER, proveOwner } from './owner-proof.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
@@ -150,10 +151,10 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     const membershipRow = await env.DB.prepare(`SELECT status, credential_hash FROM server_memberships WHERE device_id = ?`)
       .bind(deviceId)
       .first<{ status: string; credential_hash: string | null }>()
-      .catch(() => null);
+      .catch(ifMissing);
     const bootstrapped = await env.DB.prepare('SELECT 1 AS ok FROM server_bootstrap WHERE id = 1')
       .first<{ ok: number }>()
-      .catch(() => null);
+      .catch(ifMissing);
     const activeMember = membershipRow?.status === 'ACTIVE';
     // العضوية مربوطة ببرهان الجهاز المقبول: معرّف جهاز عضو وحده لا يفتح محاولة رمز من جهاز آخر
     let memberProven = Boolean(activeMember && membershipRow?.credential_hash != null && membershipRow.credential_hash === credentialHash);
@@ -173,7 +174,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
       const carried = await env.DB.prepare(
         `UPDATE trusted_devices SET credential_hash = ?, last_used_at = ?, pin_grant_hash = NULL
           WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL AND credential_hash <> ?`,
-      ).bind(credentialHash, now, deviceId, userId, credentialHash).run().catch(() => null);
+      ).bind(credentialHash, now, deviceId, userId, credentialHash).run().catch(ifMissing);
       if ((carried?.meta?.changes ?? 0) === 1) trusted = { ok: 1 };
     }
 
@@ -183,8 +184,8 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
       )
         .bind(userId)
         .first<{ lifecycle: string }>()
-        .catch(() => null);
-      const passwordEnabled = account ? await hasPassword(env, userId).catch(() => false) : false;
+        .catch(ifMissing);
+      const passwordEnabled = account ? await hasPassword(env, userId) : false;
       const accountPin = account && memberProven && !passwordEnabled ? await pinOf(env, userId) : null;
       let proven = false;
       if (passwordEnabled) {
@@ -237,7 +238,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
   if (!trusted) {
     // جهاز أنهى المالك عضويته: سبب واضح بدل «جهاز غير معتمد»
     const ended = await env.DB.prepare(`SELECT 1 AS ok FROM server_memberships WHERE device_id = ? AND status = 'ENDED'`)
-      .bind(deviceId).first<{ ok: number }>().catch(() => null);
+      .bind(deviceId).first<{ ok: number }>().catch(ifMissing);
     if (ended) return json({ error: 'membership_ended' }, { status: 403 });
     return json({ error: 'device_untrusted' }, { status: 401 });
   }
@@ -311,7 +312,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     env.VANTARA_IDENTITY_SECRET,
     now,
   );
-  const pwSet = await hasPassword(env, account.user_id).catch(() => false);
+  const pwSet = await hasPassword(env, account.user_id);
   return json({
     token,
     user: {
@@ -327,7 +328,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
 }
 
 async function isBootstrapped(env: Env): Promise<boolean> {
-  const row = await env.DB.prepare('SELECT 1 AS ok FROM server_bootstrap WHERE id = 1').first<{ ok: number }>().catch(() => null);
+  const row = await env.DB.prepare('SELECT 1 AS ok FROM server_bootstrap WHERE id = 1').first<{ ok: number }>().catch(ifMissing);
   return Boolean(row);
 }
 
@@ -383,7 +384,7 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
   if (path === '/v1/accounts/delete') {
     const guard = await newDeviceGuard(env, claims, now);
     if (guard) return json({ error: 'new_device_restricted', retryAt: guard.addedAt + NEW_DEVICE_MS }, { status: 403 });
-    if (await hasPassword(env, claims.userId).catch(() => false)) {
+    if (await hasPassword(env, claims.userId)) {
       const pwCheck = await verifyPassword(env, claims.userId, body?.['password'], now);
       if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
     }
@@ -883,6 +884,8 @@ export default {
         correlationId,
         error instanceof Error ? error.message : error,
       );
+      const unavailable = unavailableResponse(error, now, { ...cors, [CORRELATION_HEADER]: correlationId });
+      if (unavailable) return unavailable;
       return json({ error: 'internal', correlationId }, { status: 500 }, {
         ...cors,
         [CORRELATION_HEADER]: correlationId,

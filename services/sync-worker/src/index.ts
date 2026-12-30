@@ -67,6 +67,7 @@ import type { CollectionRow, WorkDescriptor } from '@vantara/domain';
 
 import type { D1PreparedStatement, Env, ExecutionContext } from './types.ts';
 import { handleRafiqConversations, handleRafiqExternal, handleRafiqFeedback, handleRafiqUsage, handleRafiqMessage, handleRafiqNew, handleRafiqPrefs, handleRafiqState, type RafiqEnv } from './rafiq.ts';
+import { ifMissing, unavailableResponse } from './db-errors.ts';
 import { bearerFrom, verifyToken } from './session.ts';
 import { forgetNotifyDevice, markNotifySeen, notifyOwner, pendingNotifications, registerNotifyDevice } from './notify-device.ts';
 
@@ -459,7 +460,7 @@ export async function ensureOwnerBadge(env: Env, now: number, { force = false } 
   // خادم شخصي: مالكه من سجل تأسيسه وحده، لا من إعداد عام أو قيمة في الكود
   const boot = await env.DB.prepare('SELECT owner_user_id FROM server_bootstrap WHERE id = 1')
     .first<{ owner_user_id: string }>()
-    .catch(() => null);
+    .catch(ifMissing);
   // خادم أُنشئ قبل التأسيس ولم يُتبنَّ بعد ولا إعداد له: لا تُلمس الشارات (لا مالك يُفترض من الكود).
   const ownersKey = boot?.owner_user_id || env.VANTARA_OWNERS || '';
   if (!ownersKey) return;
@@ -3723,6 +3724,8 @@ export default {
       // قابلًا للربط بهذا السطر بالذات.
       const correlationId = correlationIdFrom(request.headers.get(CORRELATION_HEADER));
       console.error('sync-worker', correlationId, error instanceof Error ? error.message : error);
+      const unavailable = unavailableResponse(error, now, { ...cors, [CORRELATION_HEADER]: correlationId });
+      if (unavailable) return unavailable;
       return json({ error: 'internal', correlationId }, { status: 500 }, {
         ...cors,
         [CORRELATION_HEADER]: correlationId,

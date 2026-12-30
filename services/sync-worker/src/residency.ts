@@ -5,6 +5,7 @@
 
 import { mintIdentityToken } from '@vantara/domain';
 import { checkPin, createAccount, DELETE_NETWORK_ALLOWANCE_MS, isOwner, MAX_ACCOUNTS, normalizeUsername, OWNER_DELETE_GRACE_MS, pinOf, SEAT_SQL } from './accounts.ts';
+import { ifMissing } from './db-errors.ts';
 import { commitAtNextRevision } from './index.ts';
 import type { Env } from './types.ts';
 
@@ -98,10 +99,10 @@ export function serverMediaRef(raw: string | null | undefined): string | null {
 export async function readServerIdentity(env: Env): Promise<{ name: string | null; avatarKey: string | null }> {
   const own = await env.DB.prepare('SELECT name, avatar_key FROM server_profile WHERE id = 1')
     .first<{ name: string | null; avatar_key: string | null }>()
-    .catch(() => null);
+    .catch(ifMissing);
   const row = own ?? (await env.DB.prepare(`SELECT name, avatar_key FROM majlis_meta WHERE id = 'main'`)
     .first<{ name: string | null; avatar_key: string | null }>()
-    .catch(() => null));
+    .catch(ifMissing));
   return { name: row?.name ?? null, avatarKey: serverMediaRef(row?.avatar_key ?? null) };
 }
 
@@ -367,7 +368,7 @@ export async function serverPrejoin(request: Request, env: Env, now: number): Pr
   const invite = url.searchParams.get('invite') ?? '';
   const [meta, boot, countRow] = await Promise.all([
     readServerIdentity(env),
-    env.DB.prepare('SELECT server_id, join_policy FROM server_bootstrap WHERE id = 1').first<{ server_id: string; join_policy: string }>().catch(() => null),
+    env.DB.prepare('SELECT server_id, join_policy FROM server_bootstrap WHERE id = 1').first<{ server_id: string; join_policy: string }>().catch(ifMissing),
     env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE ${SEAT_SQL}`).first<{ cnt: number }>(),
   ]);
 
@@ -385,7 +386,7 @@ export async function serverPrejoin(request: Request, env: Env, now: number): Pr
   const accountsCount = Number(countRow?.cnt ?? 0);
   const migRow = await env.DB.prepare('SELECT migrated_to_url FROM server_bootstrap WHERE id = 1')
     .first<{ migrated_to_url: string | null }>()
-    .catch(() => null);
+    .catch(ifMissing);
   return json({
     serverId: boot?.server_id ?? 'ngm-main',
     name: meta?.name ?? 'خادم VANTARA',
@@ -458,12 +459,12 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
   // before loading the roster or majlis_meta; a member's 304 also reads the newest account/profile rev (one short table).
   const [membershipStatus, boot] = await Promise.all([
     resolveMembershipStatus(request, env, claimsUserId),
-    env.DB.prepare('SELECT server_id, info_rev, join_policy FROM server_bootstrap WHERE id = 1').first<{ server_id: string; info_rev: number; join_policy: string }>().catch(() => null),
+    env.DB.prepare('SELECT server_id, info_rev, join_policy FROM server_bootstrap WHERE id = 1').first<{ server_id: string; info_rev: number; join_policy: string }>().catch(ifMissing),
   ]);
 
   const infoRev = Number(boot?.info_rev ?? 1);
   // خادم قديم بلا server_bootstrap (لا info_rev يتغير): وقت تعديل هوية الخادم يدخل الوسم، وإلا لا يرى الأعضاء الاسم والصورة الجديدين أبدًا
-  const identityStamp = boot ? '' : `:${(await env.DB.prepare('SELECT updated_at FROM server_profile WHERE id = 1').first<{ updated_at: number }>().catch(() => null))?.updated_at ?? 0}`;
+  const identityStamp = boot ? '' : `:${(await env.DB.prepare('SELECT updated_at FROM server_profile WHERE id = 1').first<{ updated_at: number }>().catch(ifMissing))?.updated_at ?? 0}`;
   // قائمة الأعضاء وعددهم للعضو وحده: حذف حساب أو رجوعه أو تغيير اسم وصورة يرفع rev لا info_rev، فكان يبقى القديم معروضًا بـ304
   const roster = membershipStatus === 'ACTIVE'
     ? await env.DB.prepare('SELECT (SELECT MAX(rev) FROM accounts) AS a, (SELECT MAX(rev) FROM profiles) AS p').first<{ a: number | null; p: number | null }>()
@@ -478,7 +479,7 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
   const [meta, countRow, migRow] = await Promise.all([
     readServerIdentity(env),
     env.DB.prepare(`SELECT COUNT(*) AS cnt FROM accounts WHERE ${SEAT_SQL}`).first<{ cnt: number }>(),
-    env.DB.prepare('SELECT migrated_to_url FROM server_bootstrap WHERE id = 1').first<{ migrated_to_url: string | null }>().catch(() => null),
+    env.DB.prepare('SELECT migrated_to_url FROM server_bootstrap WHERE id = 1').first<{ migrated_to_url: string | null }>().catch(ifMissing),
   ]);
   const memberCount = Number(countRow?.cnt ?? 0);
 
@@ -536,7 +537,7 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
   const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
 
   const [boot, member, existing] = await Promise.all([
-    env.DB.prepare('SELECT join_policy FROM server_bootstrap WHERE id = 1').first<{ join_policy: string }>().catch(() => null),
+    env.DB.prepare('SELECT join_policy FROM server_bootstrap WHERE id = 1').first<{ join_policy: string }>().catch(ifMissing),
     env.DB.prepare(`SELECT status, credential_hash FROM server_memberships WHERE device_id = ?`).bind(deviceId).first<{ status: string; credential_hash: string | null }>(),
     env.DB.prepare(`SELECT request_id, credential_hash FROM membership_requests WHERE device_id = ? AND status = 'PENDING' AND expires_at > ?`)
       .bind(deviceId, now)
@@ -1165,7 +1166,7 @@ export async function updateServerMeta(request: Request, env: Env, userId: strin
   const currentMeta = await readServerIdentity(env);
   const currentBoot = await env.DB.prepare(`SELECT join_policy FROM server_bootstrap WHERE id = 1`)
     .first<{ join_policy: string }>()
-    .catch(() => null);
+    .catch(ifMissing);
 
   const nextName = typeof body['name'] === 'string' && body['name'].trim().length >= 1
     ? [...body['name'].trim()].slice(0, 40).join('')
