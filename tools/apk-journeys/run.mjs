@@ -19,6 +19,7 @@ import { judgeReport, reportFromSettings, reportToServer } from './report-stage.
 import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
+import { arrangeHome, forgetArranged, leaveLook, openLook, readArranged } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 import { VISIBLE_FN } from './visible.mjs';
@@ -628,6 +629,26 @@ await journey('البطاقات وصفحات العمل (23 ديسمبر): ال�
   const seasons = await page.evaluate(openSeasons);
   if (seasons.cards !== 3 || seasons.images !== 3 || seasons.ticks !== 4 || !seasons.same || !seasons.title?.includes('الموسم 3') || seasons.episodes !== 6 || !seasons.onScreen || seasons.wide.length) throw new Error('«الموسم أولًا»: ' + JSON.stringify(seasons));
   return { layout, seasons };
+});
+
+await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة الحية تظهر بفنها داخل WebView ولا يبقى منها إطار ولا ذاكرة بعد المغادرة، وترتيب الرئيسية يبقى بعد إعادة تشغيل التطبيق', async () => {
+  let page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const look = await page.evaluate(openLook, { visibleSrc: VISIBLE_FN, shotMs: 600 });
+  await page.screenshot({ path: join(OUT, 'settings-look.png') }).catch(() => {});
+  const after = await page.evaluate(leaveLook);
+  if (look.ms == null || !look.art) throw new Error('المعاينة لم تظهر بفنها: ' + JSON.stringify(look));
+  if (look.names.length < 3 || !look.credit.includes('David Revoy')) throw new Error('الأنماط أو نسبة الرسوم غير ظاهرة: ' + JSON.stringify(look));
+  if (after.frames) throw new Error('إطار معاينة بقي بعد المغادرة: ' + JSON.stringify(after));
+  const saved = await page.evaluate(arrangeHome);
+  await device.shell(`am force-stop ${PKG}`);
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const read = await page.evaluate(readArranged);
+  await page.evaluate(forgetArranged);
+  if (read.hero !== 'top' || read.genres || !read.top || read.scope !== 'account') throw new Error('ترتيب الرئيسية لم يبق بعد إعادة التشغيل: ' + JSON.stringify({ saved, read }));
+  return { look, after, read };
 });
 
 await journey('صفوف كتالوجات الإضافات (23 ديسمبر): بلا اختيار لا يُضاف للرئيسية شيء ولا تُسأل إضافة، والمختار يظهر بعد كل الأقسام', async () => {
