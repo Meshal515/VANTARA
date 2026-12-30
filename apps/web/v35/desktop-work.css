@@ -536,7 +536,7 @@
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   /* البنر: نسبة الصورة (16:9 لخلفيات TMDB) بحد «الشاشة ناقص سطر المعلومات»، والتركيز أعلى الصورة.
    * قيس قبل: 680px ثابتة فظهر 73% فقط على 1920 من خلفية «الأساسي». */
-  .v35 .cn-detail:not([data-style='poster']):not([data-style='series']):not([data-unified]) .cn-detail-art {
+  .v35 .cn-detail:not([data-style='poster']):not([data-unified]) .cn-detail-art {
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 9;
@@ -556,7 +556,7 @@
   .v35 .cn-detail:not([data-style='current']) .cn-detail-body {
     max-width: min(1180px, 100%);
   }
-  .v35 .cn-detail:is([data-style='poster'], [data-style='marquee'], [data-style='series']) .cn-detail-body > :is(.cn-detail-mark, .cn-facts, .cn-genre-line, .cn-btn--play, .cn-sources) {
+  .v35 .cn-detail:is([data-style='poster'], [data-style='marquee']) .cn-detail-body > :is(.cn-detail-mark, .cn-facts, .cn-genre-line, .cn-btn--play, .cn-sources) {
     max-width: 580px;
     margin-inline: auto;
   }
@@ -872,18 +872,6 @@
   .v35 .wl-card .wn img,
   .v35 .wl-card .wn.here img { width: min(100%, 200px) !important; }
 
-  /* السينما — المواسم في «الموسم أولًا» شريط أفقي (flex + overflow-x): بثلاثة مواسم لا يظهر، بعشرة لف أفقي.
-   * شبكة بلقطات أكبر بدل 150px */
-  .v35 .cn-sf-rail {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 176px));
-    gap: 20px 14px;
-    overflow: visible;
-    margin-inline: 0;
-    padding: 2px 0 4px;
-    scroll-snap-type: none;
-  }
-  .v35 .cn-sf-season { width: auto; min-width: 0; }
   /* الحلقات: صف بعرض الصفحة (1038px) وصورة 132×74 ووصف بسطر طويل؛ عمودان بصور أكبر */
   .v35 .cn-detail:not([data-unified]) .cn-eps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1001,7 +989,7 @@
   /* زر التشغيل العريض: 580–750px شريط بعرض العمود كاملًا؛ بعرض مريح بمحاذاة بداية الهوية (في الأنماط التي هويتها
    * بالجانب) أو وسطها (الملصق والشريط والمسلسل) */
   .v35 .cn-detail[data-style='current'] .cn-detail-body > .cn-btn--play { max-width: 420px; justify-self: start; }
-  .v35 .cn-detail:is([data-style='poster'], [data-style='marquee'], [data-style='series']) .cn-detail-body > .cn-btn--play { max-width: 420px; }
+  .v35 .cn-detail:is([data-style='poster'], [data-style='marquee']) .cn-detail-body > .cn-btn--play { max-width: 420px; }
 }
 
 /* ═══ المانجا — بعد المراجعة بالعين في أربعة مقاسات (15 نوفمبر) ═══
@@ -1011,20 +999,6 @@
   .v35 #detail[data-look='gallery']:not([data-unified]) .mw-acts .mw-row { max-width: 640px; margin-inline: auto; }
   .v35 #detail[data-look='resume']:not([data-unified]) .mw-resume .mw-cta { max-width: 460px; justify-self: start; margin-inline-end: auto; }
   .v35 #detail[data-look='resume']:not([data-unified]) .mw-quick { max-width: 720px; }
-}
-
-/* «المسلسل» على الكمبيوتر (بلاغ المالك 14 نوفمبر: البنر مقصوص وعلى يساره شريط أسود). قيس (1920): wide.css يعطي
- * .cn-detail-art ارتفاعًا ثابتًا min(76vh, 680px) ونمط المسلسل نسبة 16:9، فيُشتق العرض من الارتفاع (631×16/9 = 1123px)
- * داخل صفحة 1205px، فيلتصق يمينًا ويبقى يساره فارغًا. الآن العرض كامل والارتفاع منه بسقف الشاشة، والصورة من أعلاها
- * (الوجوه والعناوين لا تُقص؛ ما زاد يُقص من الأسفل الذي يتلاشى بالقناع أصلًا). المواسم والحلقات كما هي. */
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .v35 .cn-detail[data-style='series']:not([data-unified]) .cn-detail-art {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 16 / 9;
-    max-height: max(420px, calc(100svh - 230px));
-  }
-  .v35 .cn-detail[data-style='series']:not([data-unified]) .cn-detail-art > .cn-img { object-fit: cover; object-position: center top; }
 }
 
 /* ═══ «الملف» على الكمبيوتر بلا صورة عريضة (VD2) ═══

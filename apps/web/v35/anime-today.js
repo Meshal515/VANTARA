@@ -1,8 +1,9 @@
 import { createExpandBanner } from './hero-expand.js';
-import { expandingHero, heroDots } from './home-look.js';
+import { expandingHero, heroDots, portraitHero } from './home-look.js';
 import { tagWork } from '../lib/removed-works.js';
 import { officialArt, officialBackdrops } from '../lib/official-art.js';
-import { drag } from './motion-system.js';
+import { createWorkFlow } from './flow.js';
+import { DUR, EASE, reduced, run } from './motion-system.js';
 /**
  * رئيسية الأنمي — التصميم المعتمد (2026-11): البنر من جدول اليوم، ثم «تابع المشاهدة»، ثم جدول البث.
  *
@@ -82,7 +83,6 @@ export function initialPick(order, first, memory) {
 
 export function createAnimeToday(h) {
   const { el, image, glyph, unitLabel, isMovie, openAnime, loadAnimeArt, episodeStill, clock12, meccaDay, dayLabel, minutesLeft, moreButton, openContinueMenu, genreAr, centerInStrip, heroMemory = null, side = null, onHero = null, seriesBackdrop = null } = h;
-  const motionOff = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) || document.documentElement.dataset.motion === 'off';
   const artCache = new Map();
   const artFor = (m) => {
     if (!artCache.has(m.id)) artCache.set(m.id, loadAnimeArt(m.id).catch(() => null));
@@ -133,6 +133,13 @@ export function createAnimeToday(h) {
 
   /** ما يحتاجه بنر العمل جاهزًا ومفكوكًا: { src, logo } (logo null = لا شعار له، أو لم يصل في وقته). */
   async function prepare(m) {
+    // السينمائي على الجوال: الغلاف الطولي يملأ الشاشة كما في السينما (المالك، 30 ديسمبر: «المفروض غلاف هنا وليس بنر»)،
+    // وهو غلاف العمل نفسه الذي تراه في التشكيلة تحته
+    if (portraitHero() && m.poster) {
+      const wait = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+      const [logo] = await Promise.all([wait(artFor(m).then((a) => logoFor(a?.logo)), 6000), wait(decoded(m.poster), 6000)]);
+      return { src: m.poster, logo, cover: true };
+    }
     // بيانات العمل (ومنها معرّف IMDb الذي يأتي منه الشعار والخلفية) قد تتأخر ثواني: كانت المهلة 1.5 ثانية
     // فيُعرض الغلاف والاسم بديلًا نهائيًا لعمل له بنر وشعار. الآن 6 ثوانٍ، والبنر الحالي ثابت حتى يجهز
     // الجديد كله (والغلاف المختار ينبض). بعدها فقط البديل: الغلاف، أو الاسم.
@@ -208,7 +215,9 @@ export function createAnimeToday(h) {
       c.setAttribute('role', 'option');
       c.setAttribute('aria-label', [m.title, when, st.text].filter(Boolean).join(' — '));
       const im = el('span', 'ah-cover-img');
-      im.append(image(m.posterSmall ?? m.poster));
+      const cover = image(m.posterSmall ?? m.poster);
+      cover.loading = 'eager'; // الشريط يمشي إلى أي عمل منها وأنت تقلّب البنر: لا مربع فارغ
+      im.append(cover);
       const t = el('b', null, when);
       const sub = el('span', 'ah-cover-st');
       if (st.kind === 'now') sub.append(el('i', 'ah-dot'));
@@ -240,7 +249,7 @@ export function createAnimeToday(h) {
         info: async () => bodyFor(m, (await prepare(m)).logo),
         open: () => void openAnime(m),
       })),
-      onSelect: (i) => { mark(items[i]); const c = [...lineup.children].find((x) => x._m === items[i]); if (c) centerInStrip(lineup, c); },
+      onSelect: (i) => { mark(items[i]); const c = [...lineup.children].find((x) => x._m === items[i]); if (c) centerInStrip(lineup, c, 'center', reduced() ? 'instant' : 'smooth'); },
     });
     s.append(banner.node);
     if (order.length) {
@@ -270,70 +279,38 @@ export function createAnimeToday(h) {
     const todays = week.filter((m) => meccaDay(m.airingAt) === today);
     const order = chosen ?? lineupOrder(withUpcoming(week, todays, now), now);
     if (!order.length) return null;
-    const s = el('section', 'ah-hero');
+    const cover = portraitHero();
+    const s = el('section', `ah-hero${cover ? ' is-cover' : ''}`);
     const art = el('div', 'ah-art');
     art.append(el('div', 'ah-art-shade'));
-    const body = el('div', 'ah-body');
+    const lines = el('div', 'flow-lines');
     const lineup = el('div', 'ah-lineup');
     lineup.setAttribute('role', 'listbox');
     lineup.setAttribute('aria-label', chosen ? 'أعمال البنر' : 'حلقات اليوم');
     const stage = el('div', 'ah-stage');
     const lift = el('div', 'ah-lift');
-    lift.append(body);
+    lift.append(lines);
     stage.append(art, lift);
-    const dots = heroDots(el);
+    const dots = heroDots(el, order.length);
     lift.append(dots.node);
     s.append(stage, lineup);
     let selected = null;
     let token = 0;
     let userPicked = false;
 
-    // البنر يتبدل بلقطة واحدة: الصورة العريضة والشعار يُجهَّزان (يُفكّان) معًا ثم يُعرضان معًا، فلا اسم عمل فوق
-    // صورة آخر، ولا نص يتحول شعارًا أمام العين. ما لم يجهز بعد يبقى البنر الحالي ثابتًا والغلاف المختار
-    // يُعلَّم «يجهز». الشعار المحمّل محفوظ (logoCache)، فالعودة لعمل سبق عرضه تُظهر شعاره مباشرة.
-    let latest = null;
-    let shown = null;
-    function paintArt(src, poster, { instant = false, from = 0 } = {}) {
+    // ما جهز من كل عمل (صورته العريضة وشعاره مفكوكين): لا يظهر عمل قبل أن يجهز كله، فلا اسم فوق صورة آخر ولا نص يتحول
+    // شعارًا أمام العين. ما لم يجهز يبقى البنر الحالي ثابتًا والغلاف المختار يُعلَّم «يجهز».
+    const prepared = new Map();
+    const img = (src, cls) => Object.assign(new Image(), { src, alt: '', className: cls, decoding: 'async' });
+    function build(i) {
+      const m = order[i], { src, logo } = prepared.get(i);
       const layer = el('div', `ah-art-layer${src ? '' : ' ah-art-layer--poster'}`);
-      // الصورة تدخل من جهة العمل في التشكيلة: التالي من اليسار، والسابق من اليمين
-      if (from) layer.dataset.from = from > 0 ? 'next' : 'prev';
-      if (src) layer.append(Object.assign(new Image(), { src, alt: '', className: 'ah-art-img', decoding: 'async' }));
-      else {
-        // بلا صورة عريضة: ضوء من ألوان الغلاف، والغلاف نفسه واضحًا في الطرف
-        layer.append(Object.assign(new Image(), { src: poster, alt: '', className: 'ah-art-amb', decoding: 'async' }));
-        layer.append(Object.assign(new Image(), { src: poster, alt: '', className: 'ah-art-poster', decoding: 'async' }));
-      }
-      art.insertBefore(layer, art.lastElementChild);
-      latest = layer;
-      // محفوظ ومفكوك سابقًا (من كاش الصور): يظهر في أول إطار بلا تلاشٍ ولا لحظة سوداء
-      if (instant) {
-        layer.classList.add('in', 'ah-art-layer--now');
-        art.classList.remove('ah-art--wait');
-        return;
-      }
-      // صور الطبقة نفسها تُفك قبل أن تظهر: كانت صورة الغلاف المضببة تُرسم بعد إطار، فيظهر البنر السابق من
-      // خلال الطبقة الشفافة ثم يتضبب فوقه (بلاغ المالك). الطبقة معتمة (CSS) فلا يظهر ما تحتها أبدًا.
-      latest = layer;
-      const imgs = [...layer.querySelectorAll('img')];
-      void Promise.all(imgs.map((im) => im.decode?.().catch(() => {}))).then(() => reveal(layer));
-    }
-    function reveal(layer) {
-      // اختيار أحدث سبقها: هذه الطبقة لا تظهر أبدًا (الأحدث يتولى)
-      if (layer !== latest) return layer.remove();
-      art.classList.remove('ah-art--wait');
-      const old = [...art.querySelectorAll('.ah-art-layer')].filter((n) => n !== layer);
-      if (motionOff() || !old.length) {
-        layer.classList.add('in');
-        old.forEach((n) => n.remove());
-        return;
-      }
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (layer === latest) layer.classList.add('in');
-        });
-      });
-      // القديمة تبقى تحت الجديدة حتى تكتمل: لا لحظة سوداء بين الصورتين
-      setTimeout(() => { for (const n of old) if (n !== latest) n.remove(); }, 380);
+      // بلا صورة عريضة: ضوء من ألوان الغلاف، والغلاف نفسه واضحًا في الطرف
+      layer.append(...(src ? [img(src, 'ah-art-img')] : [img(m.poster, 'ah-art-amb'), img(m.poster, 'ah-art-poster')]));
+      const root = el('div', 'ah-body');
+      const all = bodyFor(m, logo);
+      root.append(...all);
+      return { art: layer, root, copy: all.slice(0, -1), steady: all.slice(-1), shown: Promise.all([...layer.querySelectorAll('img')].map((n) => n.decode?.().catch(() => {}))) };
     }
     /** هيكل المعلومات بنفس صناديقها المحجوزة (الشعار 72، السطر، الزر): لا تتحرك التشكيلة حين تصل. */
     function bodySkeleton() {
@@ -347,87 +324,80 @@ export function createAnimeToday(h) {
       row.append(act);
       return [mark, meta, row];
     }
-    function paintBody(lines, instant) {
-      clearTimeout(body._t);
-      if (instant || motionOff() || !body.childElementCount) {
-        body.classList.remove('swapping');
-        body.replaceChildren(...lines);
-        return;
-      }
-      body.classList.add('swapping');
-      body._t = setTimeout(() => {
-        body.replaceChildren(...lines);
-        body.classList.remove('swapping');
-      }, 120);
-    }
-    async function select(m, { fromUser = false, instant = false } = {}) {
-      if (fromUser) userPicked = true;
-      const from = fromUser ? Math.sign(order.indexOf(m) - order.indexOf(selected)) : 0;
-      selected = m;
-      dots.set(order.indexOf(m), order.length);
-      const run = ++token;
+    function mark(i) {
+      selected = order[i];
       for (const c of lineup.children) {
-        const on = c._m === m;
+        const on = c._m === selected;
         c.classList.toggle('sel', on);
         c.classList.remove('loading');
         c.setAttribute('aria-selected', String(on));
       }
-      const cover = [...lineup.children].find((c) => c._m === m);
-      const slow = setTimeout(() => { if (run === token) cover?.classList.add('loading'); }, 160);
+    }
+    const coverAt = (i) => [...lineup.children].find((c) => c._m === order[i]);
+    const flow = createWorkFlow({
+      stage, pictures: art, lines, build, dots,
+      // سحب البنر يقلب تشكيلة اليوم بترتيبها ثم يعود من أولها كبنري المانجا والسينما، والغلاف المختار يأتي إلى الوسط
+      next: (i, side) => (order.length > 1 ? (i + side + order.length) % order.length : null),
+      ready: (i) => prepared.has(i),
+      onGrab: () => { userPicked = true; },
+      onAim: (i) => { token += 1; mark(i); centerInStrip(lineup, coverAt(i), 'center', reduced() ? 'instant' : 'smooth'); },
+      onLate: (i) => void select(order[i], { fromUser: true }),
+      onRest: (i) => void neighbours(i),
+    });
+    /** أول ظهور: يحل محل الهيكل بتلاشٍ واحد. */
+    function open(i) {
+      const skeleton = [...lines.children];
+      flow.set(i);
+      skeleton.forEach((n) => n.remove());
+      if (skeleton.length) for (const n of [art.querySelector('.ah-art-layer'), ...lines.querySelectorAll('.ah-body > *')]) if (n && !n.closest('.flow-off')) run(n, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.enter, easing: EASE.move });
+      art.classList.remove('ah-art--wait');
+    }
+    async function select(m, { fromUser = false } = {}) {
+      if (fromUser) userPicked = true;
+      const i = order.indexOf(m), mine = ++token;
+      mark(i);
+      const slow = setTimeout(() => { if (mine === token) coverAt(i)?.classList.add('loading'); }, 160);
       const ready = await prepare(m);
       clearTimeout(slow);
-      cover?.classList.remove('loading');
-      if (run !== token || !s.isConnected) return;
-      // المحفوظ ظهر في أول إطار وهو نفسه المحسوم الآن: لا تبديل (انتقال واحد على الأكثر)
-      const same = shown && shown.id === m.id && shown.src === (ready.src ?? null) && shown.logo === (ready.logo ?? null);
-      shown = { id: m.id, src: ready.src ?? null, logo: ready.logo ?? null };
+      if (mine !== token || !s.isConnected) return;
+      coverAt(i)?.classList.remove('loading');
       if (!userPicked && ready.src) writeTodayMemory({ for: first?.id, id: m.id, src: ready.src, logo: ready.logo });
-      if (same) return void neighbours(m);
-      paintBody(bodyFor(m, ready.logo), instant || Boolean(body.querySelector('.ah-skel-logo')));
-      paintArt(ready.src, m.poster, { from });
-      neighbours(m);
+      // ما ظهر لهذا العمل من المحفوظ يبقى كما هو: المحسوم الآن للمرة القادمة، ولا تتبدل صورته أمام العين
+      if (!prepared.has(i)) prepared.set(i, ready);
+      if (flow.at === null) open(i);
+      else if (flow.at !== i || flow.moving) flow.go(i, Math.sign(i - flow.at) || 1, { duration: DUR.expand });
+      else neighbours(i);
     }
-    function neighbours(m) {
+    function neighbours(i) {
       // الجاران في التشكيلة يُجهَّزان الآن، فالانتقال إليهما فوري. لا أكثر: لا تحميل كل اليوم دفعة
       if (!s.isConnected) return;
-      const i = order.indexOf(m);
-      for (const n of [order[i - 1], order[i + 1]]) if (n) void prepare(n);
+      for (const k of [i - 1, i + 1].map((n) => (n + order.length) % order.length)) {
+        if (k === i || prepared.has(k)) continue;
+        void prepare(order[k]).then((got) => { if (!prepared.has(k)) prepared.set(k, got); if (!flow.moving && flow.at === i && s.isConnected) flow.warm(k); });
+      }
     }
     const lineup$ = coversFor(order, now, (m) => void select(m, { fromUser: true }));
     lineup.append(...lineup$);
-    // سحب البنر يقلب تشكيلة اليوم بترتيبها: الكلام يمشي مع الإصبع، والغلاف المختار يأتي إلى الوسط
-    drag(stage, {
-      move: (dx) => { body.classList.add('dragging'); body.style.transform = `translateX(${(dx * 0.16).toFixed(1)}px)`; },
-      end: (step) => {
-        body.classList.remove('dragging');
-        body.style.transform = '';
-        const m = step && order[order.indexOf(selected) + step];
-        if (!m) return;
-        void select(m, { fromUser: true });
-        centerInStrip(lineup, [...lineup.children].find((c) => c._m === m));
-      },
-    });
     const first = chosen ? order[0] : defaultPick(todays.length ? lineupOrder(todays, now) : order, now);
     // أول إطار: آخر بنر محسوم لنفس الافتراضي (صورته من كاش الصور وشعاره)، وإلا هيكل بمقاس البنر
-    const start = initialPick(order, first, readTodayMemory());
+    // المحفوظ من شكل آخر (بنر عريض والآن غلاف، أو العكس) لا يُستعمل
+    const kept = readTodayMemory(), fits = kept && order.some((m) => String(m.id) === String(kept.id) && (m.poster === kept.src) === cover);
+    const start = initialPick(order, first, fits ? kept : null);
     if (start.memory) {
-      selected = start.m;
-      shown = { id: start.m.id, src: start.memory.src, logo: start.memory.logo ?? null };
-      for (const c of lineup.children) {
-        const on = c._m === start.m;
-        c.classList.toggle('sel', on);
-        c.setAttribute('aria-selected', String(on));
-      }
-      body.replaceChildren(...bodyFor(start.m, start.memory.logo ?? null));
-      paintArt(start.memory.src, start.m.poster, { instant: true });
+      const i = order.indexOf(start.m);
+      prepared.set(i, { src: start.memory.src, logo: start.memory.logo ?? null });
+      mark(i);
+      flow.set(i);
     } else {
       art.classList.add('ah-art--wait');
-      body.replaceChildren(...bodySkeleton());
+      const skeleton = el('div', 'ah-body');
+      skeleton.append(...bodySkeleton());
+      lines.append(skeleton);
     }
-    void select(start.m, { instant: true });
+    void select(start.m);
     // الافتراضي بلا صورة عريضة: أقرب ثلاثة قادمة تُفحص فقط، وأقربها بصورة يأخذ مكانه ما لم يختر المستخدم
     void artFor(first).then((a0) => {
-      if (start.memory || wideOf(first, a0)) return;
+      if (cover || start.memory || wideOf(first, a0)) return;
       const next = order.filter((m) => m.airingAt > now).sort((a, b) => a.airingAt - b.airingAt).slice(0, 4);
       return Promise.all(next.map(async (m) => [m, wideOf(m, await artFor(m))])).then((pairs) => {
         const best = pairs.find(([, src]) => src)?.[0];

@@ -1,3 +1,4 @@
+import { sharpFrame } from './same-frame.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { anilistIdOf, animeLogoOf, episodeStill, episodeTitleOf, loadAnimeArt } from './anime-art.js';
 import { logoOfImdb } from './together/art.js';
@@ -70,12 +71,13 @@ describe('لقطات الحلقات بدقة 1920×1080', () => {
     { season: 2, episode: 5, released: '2023-01-01T00:00:00.000Z', thumbnail: 'https://episodes.metahub.space/tt1/2/5/w780.jpg' },
   ];
   const fetchImpl = async () => ({ ok: true, json: async () => ({ meta: { videos } }) });
-  it('تُعتمد الأصلية حين يطابق الموسم والرقم والتاريخ، ومعها 780 ثم TVDB بدائل', async () => {
+  it('تُعتمد لقطة 780 حين يطابق الموسم والرقم والتاريخ، ثم TVDB، وأصلها من اللقطة نفسها حين يُعرف اسمها', async () => {
     const art = { imdb: 'tt1', episodes: { 1: { season: 1, number: 1, airDate: '2022-09-13', image: 'https://tvdb/1.jpg' } } };
     const hd = await loadHdStills(art, { fetchImpl });
-    expect(hd['1']).toEqual({ src: 'https://episodes.metahub.space/tt1/1/1/original.jpg', mid: 'https://episodes.metahub.space/tt1/1/1/w780.jpg' });
-    const shot = episodeStill({}, 1, { ...art, hd }, { full: true });
-    expect(shot).toEqual({ src: hd['1'].src, still: true, fallbacks: [hd['1'].mid, 'https://tvdb/1.jpg'] });
+    expect(hd['1']).toEqual({ src: null, mid: 'https://episodes.metahub.space/tt1/1/1/w780.jpg' });
+    expect(episodeStill({}, 1, { ...art, hd }, { full: true })).toEqual({ src: hd['1'].mid, still: true, fallbacks: ['https://tvdb/1.jpg'] });
+    await sharpFrame(hd['1'].mid, async () => ({ url: 'https://image.tmdb.org/t/p/w780/frame1.jpg' }));
+    expect(episodeStill({}, 1, { ...art, hd }, { full: true })).toEqual({ src: 'https://image.tmdb.org/t/p/original/frame1.jpg', still: true, fallbacks: [hd['1'].mid, 'https://tvdb/1.jpg'] });
     // صفوف الحلقات: 780 لا 1920
     expect(episodeStill({}, 1, { ...art, hd })).toEqual({ src: hd['1'].mid, still: true, fallbacks: ['https://tvdb/1.jpg'] });
   });
@@ -85,7 +87,7 @@ describe('لقطات الحلقات بدقة 1920×1080', () => {
     const sameDay = { imdb: 'tt1', episodes: { 7: { season: 17, number: 7, airDate: '2022-09-13' } } };
     expect(await loadHdStills(sameDay, { fetchImpl })).toEqual({});
     const uniqueDay = { imdb: 'tt1', episodes: { 9: { season: 17, number: 9, airDate: '2023-01-01' } } };
-    expect((await loadHdStills(uniqueDay, { fetchImpl }))['9'].src).toBe('https://episodes.metahub.space/tt1/2/5/original.jpg');
+    expect((await loadHdStills(uniqueDay, { fetchImpl }))['9'].mid).toBe('https://episodes.metahub.space/tt1/2/5/w780.jpg');
   });
 });
 

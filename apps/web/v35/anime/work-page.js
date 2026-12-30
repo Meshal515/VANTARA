@@ -1,5 +1,6 @@
 // Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
+import { sameFrame, sharpFrame, sharpNow } from '../../lib/same-frame.js';
 import { ACTION_ICON } from '../messages/bits.js';
 import { episodeCount, normalizeEpisodeRange, resumeEpisode, stillUpgrade } from '../anime-episodes.js';
 import { isDurableArtUrl } from '../../lib/art.js';
@@ -12,6 +13,7 @@ import { sourceLabel } from '../server-sheet.js';
 import { episodeStill, episodeTitleOf } from '../../lib/anime-art.js';
 import { workStyleOf } from '../appearance.js';
 import { bindLookExtras, heroPlan, renderLook } from '../work-looks.js';
+import { joinStill } from '../join.js';
 import { mountDepth } from '../depth.js';
 import { applyLocalMarks } from '../episode-marks.js';
 import { workKind, workMenuEntries } from '../work-menu.js';
@@ -151,6 +153,7 @@ export function createAnimeWorkPage($ctx) {
     const spanOf = () => (lw ? hero.offsetHeight || 300 : Math.max(1, hero.offsetHeight - bar.offsetHeight) || 300);
     const unDepth = unified ? mountDepth('anime', 'unified', { hero, bar, scope: '.v35 .aw[data-style][data-unified]', styleId: 'wl-motion', spanOf: () => hero.offsetHeight || 300, active: live }) : mountDepth('anime', look, { hero, bar, scope: `.v35 .aw[data-style='${look}']`, styleId: 'wl-motion', spanOf, active: live });
     const unExtras = lw ? bindLookExtras(look, lw, { active: live }) : () => {};
+    joinStill(wrap, '[data-ep], .an-er-main, .aw-still');
     state.view.unbind = () => {
       unDepth();
       unExtras();
@@ -325,9 +328,11 @@ export function createAnimeWorkPage($ctx) {
     const shownRank = load.shown?.target === target ? load.shown.rank : Infinity;
     // ما ظهر لا يُستبدل بصورة أخرى أمام العين (قرار المالك). الاستثناء: دقة أعلى للقطة الحلقة نفسها
     const locked = load.shown?.target === target && load.shown.kind !== 'still';
-    const usable = c => !locked && c.rank < shownRank && !load.tried.has(c.src) && (!load.shown || load.shown.target !== target || c.kind === 'still');
+    const usable = c => !locked && c.rank < shownRank && !load.tried.has(c.src) && (!load.shown || load.shown.target !== target || (c.kind === 'still' && sameFrame(load.shown.src, c.src)));
     const alive = () => state.view === v && v.heroLoad === load && !load.disposed && load.target === target && targetOf(current()) === target;
     const refresh = () => { if (state.view === v && !load.disposed) paintHero(current()); };
+    const mid = plan.episodeStill ? art?.hd?.[String(ep)]?.mid : null;
+    if (mid && !sharpNow(mid)) void sharpFrame(mid).then((sharp) => { if (sharp) refresh(); });
 
     /** حُسم: لا مصدر أفضل منه ما زال ممكنًا، والفن معروف (أو مضت المهلة)، أو هو المحفوظ لهذا العمل. */
     const decided = (pick) => {
@@ -335,7 +340,10 @@ export function createAnimeWorkPage($ctx) {
       if (pick.src === known) return true;
       // الفن (IMDb/fanart) لم يصل بعد: قد تأتي منه خلفية أفضل. المرشحون من آخر رسم (لا من رسم بدأ التحميل)
       if (!load.artKnown && !plan.episodeStill) return false;
-      return !load.candidates.some(c => c.rank < pick.rank && !load.failed.has(c.src) && c.src !== load.ready?.pick.src);
+      // لقطات الحلقات الأوضح في الطريق: تُنتظر لحظة، فلا تظهر لقطة ثم تُستبدل بأخرى أمام العين
+      if (v.hdWait && pick.kind === 'still' && pick.rank > -3.8) return false;
+      // نسخة أوضح من اللقطة نفسها لا تؤخّرها: تحل محلها بعد ظهورها بلا فرق يُرى
+      return !load.candidates.some(c => c.rank < pick.rank && !load.failed.has(c.src) && c.src !== load.ready?.pick.src && !sameFrame(c.src, pick.src));
     };
     function display(pick, img) {
       load.ready = null;
@@ -451,7 +459,9 @@ export function createAnimeWorkPage($ctx) {
 
     // At most one preferred source and one immediately available fallback compete.
     // Newly arrived better metadata can replace a worse pending request in a full queue.
-    const best = candidates.find(c => c.rank < shownRank && (!load.tried.has(c.src) || load.active.has(c.src)));
+    // خلفية أفضل بعد أن ظهرت أخرى تُحمَّل وتُحفظ للفتحة القادمة. أما لقطة أخرى للحلقة نفسها فلا تُطلب: لن تُعرض
+    const another = c => c.kind === 'still' && load.shown?.target === target && !sameFrame(load.shown.src, c.src);
+    const best = candidates.find(c => c.rank < shownRank && !another(c) && (!load.tried.has(c.src) || load.active.has(c.src)));
     if (best && load.active.size >= 2 && !load.active.has(best.src)) {
       const worst = [...load.active.values()].sort((a, b) => b.rank - a.rank)[0];
       if (best.rank < worst.rank) {
@@ -662,8 +672,8 @@ export function createAnimeWorkPage($ctx) {
       ratio,
       left,
       seenRatio: total ? Math.min(1, seen / total) : 0,
-      progressText: isMovie(m) ? (seen ? 'شاهدت الفيلم' : point.record?.position ? 'تقدّم المشاهدة' : 'لم يُشاهد بعد') : `شاهدت ${seen} من ${m.episodes || aired || '؟'}`,
-      lineDone: Math.min(100, ((Math.min(seen, shown) + 0.5) / shown) * 100).toFixed(1),
+      progressText: isMovie(m) ? (seen ? 'شاهدت الفيلم' : point.record?.position ? 'تقدّم المشاهدة' : 'لم يُشاهد بعد') : seen ? `شاهدت ${seen} من ${m.episodes || aired || '؟'}` : '',
+      lineDone: seen ? Math.min(100, ((Math.min(seen, shown) + 0.5) / shown) * 100).toFixed(1) : '0',
       characters: m.characters ?? [],
       // القصة لم تصل بعد: النمط يحجز أسطرها هيكلًا بمقاسها (لا تظهر فجأة فتدفع ما تحتها)
       descPending: !m.description && !v.filled,
@@ -767,7 +777,7 @@ export function createAnimeWorkPage($ctx) {
     let text = '';
     if (rec?.duration && rec.position > 0) {
       ratio = Math.min(1, rec.position / rec.duration);
-      text = [minutesLeft(rec), isMovie(m) ? (seen ? 'شاهدت الفيلم' : null) : aired ? `شاهدت ${seen} من ${aired}` : null].filter(Boolean).join(' · ');
+      text = [minutesLeft(rec), isMovie(m) ? (seen ? 'شاهدت الفيلم' : null) : aired && seen ? `شاهدت ${seen} من ${aired}` : null].filter(Boolean).join(' · ');
     } else if (seen && aired) {
       ratio = Math.min(1, seen / aired);
       text = isMovie(m) ? 'شاهدت الفيلم' : seen >= aired ? `شاهدت كل الحلقات المعروضة (${aired})` : `شاهدت ${seen} من ${aired}`;

@@ -4,40 +4,42 @@
  * العمل المختار مفتوح عريضًا وبقية الأعمال شرائح نحيفة بجانبه؛ الضغط على شريحة أو السحب يفتحها وتنكمش السابقة معها.
  * الاتساع بلا تغيير عرض ولا قص متحرك: كل لوحة بعرضها الكامل، ونافذتان (overflow) تنزلقان عكس ما بداخلهما بالمنحنى
  * نفسه، فلا يتحرك إلا transform وopacity ولا يعاد تخطيط شيء. وكل إزاحة خطية في عرض النافذة وموضعها، فإطاران يكفيان
- * من أي حالة إلى أي حالة، ومن منتصف حركة قُوطعت.
+ * من أي حالة إلى أي حالة، ومن منتصف حركة قُوطعت. والكلام والأزرار بالتقدّم نفسه (flow.js).
  */
-import { DUR, EASE, drag, reduced } from './motion-system.js';
+import { createFlow, steadyLayers } from './flow.js';
+import { DUR, EASE, SWIPE, drag, reduced, run } from './motion-system.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /**
  * مقاسات اللوحات لعرض متاح. `full` عرض المفتوحة، و`slim` عرض الشريحة، و`edge` هامش الطرف.
- * الجوال: المفتوحة بعرض الشاشة تقريبًا والجاران يطلان من الطرفين. الأوسع: كل اللوحات ظاهرة معًا.
+ * الجوال: المفتوحة بعرض الشاشة تقريبًا والجاران يطلان من الطرفين. الأوسع: المفتوحة وثلاث شرائح.
  */
 export function expandLayout(width, viewHeight, count) {
   if (width < 660) {
     const full = width - 56;
     return { peek: true, gap: 8, slim: 20, edge: 16, full, height: Math.round(full / 1.6), width };
   }
-  const gap = 10, minSlim = 44, rest = Math.max(0, count - 1);
-  let height = Math.round(Math.min(width < 1000 ? 340 : 480, viewHeight * 0.52));
-  let full = Math.round((height * 16) / 9);
-  const room = width - rest * (minSlim + gap);
-  if (full > room) { full = room; height = Math.round((full * 9) / 16); }
-  const slim = rest ? Math.min(120, (width - full - rest * gap) / rest) : 0;
-  // عملان أو ثلاثة: الشرائح لا تتضخم، والزائد للمفتوحة
-  full = width - rest * (slim + gap);
-  return { peek: false, gap, slim, edge: 0, full, height, width };
+  // الحجم من الشاشة وحدها لا من عدد الأعمال (المالك، 30 ديسمبر: «خل حجم ثابت، عادي لو 50 حلقة نزلت»): ثلاث شرائح
+  // ظاهرة على الأكثر بجانب المفتوحة، وما زاد خلف الطرفين يدخل وأنت تقلّب. كانت كل الأعمال تُحشر في العرض فيصغر البنر
+  const gap = 10, seen = Math.min(width < 900 ? 2 : 3, Math.max(0, count - 1)), slim = Math.round(Math.min(96, Math.max(48, width * 0.06)));
+  const full = width - seen * (slim + gap);
+  const height = Math.round(Math.min((width * 0.8 * 9) / 16, viewHeight * 0.62, 640));
+  return { peek: false, gap, slim, edge: 0, full, height, width, seen };
 }
 
 /** موضع كل لوحة وعرض نافذتها حين تكون `open` هي المفتوحة. right: من يمين البنر (اتجاه القراءة). */
 export function expandState(layout, count, open) {
-  const { peek, gap, slim, edge, full, width } = layout;
+  const { peek, gap, slim, edge, full, width, seen } = layout;
   const size = (i) => (i === open ? full : slim);
-  let start = 0;
+  let start;
   if (peek) {
     const right = open === 0 ? edge : open === count - 1 ? width - edge - full : (width - full) / 2;
     start = right - open * (slim + gap);
+  } else {
+    // كم شريحة على يمين المفتوحة: واحدة، إلا عند الطرفين فتُملأ من الجهة التي فيها أعمال
+    const before = Math.min(open, Math.max(1, seen - (count - 1 - open)));
+    start = (before - open) * (slim + gap);
   }
   const out = [];
   let right = start;
@@ -63,10 +65,10 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
   const stage = el('div', 'xb-stage');
   stage.setAttribute('role', 'listbox');
   stage.setAttribute('aria-label', label);
-  const info = el('div', 'xb-info');
+  const info = el('div', 'xb-info flow-lines');
   node.append(stage, info);
   let index = Math.max(0, Math.min(first, items.length - 1));
-  let layout = null, state = null, moving = null, paintedInfo = 0;
+  let layout = null, state = null, moving = null;
 
   const panels = items.map((item, i) => {
     const panel = el('button', 'xb-panel');
@@ -99,6 +101,9 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     }).catch(() => { p.asked = false; });
   }
 
+  /** صور ما يظهر حول المفتوح وما يليه، لا خمسون صورة دفعة واحدة. */
+  const near = (i) => { for (let k = 0; k <= 4; k += 1) { show(i + k); show(i - k); } };
+
   const each = (fn) => panels.forEach((p, i) => { for (const [n, key] of [[p.panel, 'panel'], [p.end, 'end'], [p.start, 'start'], [p.art, 'art'], [p.picture, 'picture'], [p.dim, 'dim']]) if (n) fn(n, key, i); });
   const prop = (key) => (key === 'dim' ? 'opacity' : 'transform');
   const paint = () => each((n, key, i) => { n.style[prop(key)] = panelFrame(state[i], layout)[key]; });
@@ -119,41 +124,76 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     paint();
     if (!animate || reduced() || !stage.animate) return;
     const all = [];
+    const hidden = (s) => s.right + s.win < 0 || s.right > layout.width;
     each((n, key, i) => {
+      if (hidden(from[i]) && hidden(to[i])) return; // خلف الطرفين قبل الحركة وبعدها
       const [a, b] = [panelFrame(from[i], layout)[key], panelFrame(to[i], layout)[key]];
       if (a !== b) all.push(n.animate([{ [prop(key)]: a }, { [prop(key)]: b }], { duration: DUR.expand, easing: EASE.enter }));
     });
     if (!all.length) return;
-    const run = (moving = { from, to, all });
-    all[0].onfinish = () => { if (moving === run) moving = null; };
+    const mine = (moving = { from, to, all });
+    all[0].onfinish = () => { if (moving === mine) moving = null; };
   }
 
-  /** معلومات المختار: القديمة تخفت مكانها والجديدة تدخل بعدها. طلب أحدث يسبق. */
-  async function paintInfo(animate) {
-    const turn = ++paintedInfo;
-    const lines = await items[index].info();
-    if (turn !== paintedInfo) return;
-    const next = el('div', 'xb-lines');
-    next.append(...lines);
-    place(next);
-    const old = [...info.children];
-    info.append(next);
-    if (!animate || reduced() || !next.animate) return void old.forEach((n) => n.remove());
-    for (const n of old) { n.inert = true; const a = n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DUR.tap, easing: EASE.exit, fill: 'both' }); a.onfinish = a.oncancel = () => n.remove(); }
-    next.animate([{ opacity: 0, transform: 'translate3d(0,14px,0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, delay: DUR.tap, easing: EASE.enter, fill: 'backwards' });
+  // كلام كل عمل يُبنى مرة ويبقى: الحالي وجاراه. القديم والجديد معًا بتقدّم اللوحات نفسه، والأزرار في مكانها
+  const works = new Map();
+  function lines(i) {
+    let w = works.get(i);
+    if (!w) {
+      const root = el('div', 'xb-lines'), copy = el('div', 'xb-copy'), acts = el('div', 'xb-acts');
+      root.append(copy, acts);
+      w = { root, copy, acts };
+      works.set(i, w);
+      w.filled = Promise.resolve(items[i].info()).then((all) => {
+        copy.append(...all.slice(0, -1)); acts.append(all.at(-1));
+        // وصل بعد أن ظهر مكانه (بيانات بطيئة): يدخل بتلاشٍ لا فجأة
+        if (w.waited) for (const n of [...copy.children, ...acts.children]) run(n, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.enter, easing: EASE.move });
+      }, () => works.delete(i));
+      off(w, true);
+      place(w.root, i);
+    }
+    if (!w.root.isConnected) info.append(w.root);
+    return w;
   }
+  const off = (w, hide) => { for (const n of [w.copy, w.acts]) n.classList.toggle('flow-off', hide); w.root.inert = hide; };
+  const flow = createFlow({
+    // الكلام مثبت في لوحة عمله: ينزاح معها وهي تتسع أو تضيق، فلا يقف شعار فوق صورة عمل آخر
+    layers: (a, b, side) => {
+      const out = lines(a), into = b === null ? null : lines(b), rightOf = (i, open) => (layout ? expandState(layout, items.length, open)[i].right : 0);
+      const gone = into ? rightOf(a, a) - rightOf(a, b) : side * -16, far = into ? rightOf(b, b) - rightOf(b, a) : 0;
+      info.classList.add('flowing');
+      return [
+        { node: out.copy, at: (t) => ({ x: gone * t, o: into ? Math.max(0, 1 - t * 1.6) : 1 }) },
+        ...(into ? [{ node: into.copy, at: (t) => ({ x: far * (1 - t), o: Math.max(0, (t - 0.375) * 1.6) }) }] : []),
+        // الجوال: أزرار العملين في مكان واحد فلا تتحرك. الواسع: لكل لوحة أزرارها، فتمشي معها
+        ...(layout?.peek ?? true ? steadyLayers(into ? [out.acts] : [], into ? [into.acts] : []) : [
+          { node: out.acts, at: (t) => ({ x: gone * t, o: into ? Math.max(0, 1 - t * 1.6) : 1 }) },
+          ...(into ? [{ node: into.acts, at: (t) => ({ x: far * (1 - t), o: Math.max(0, (t - 0.375) * 1.6) }) }] : []),
+        ]),
+      ];
+    },
+    onRest: (i) => {
+      info.classList.remove('flowing');
+      for (const [k, w] of works) { off(w, k !== i); if (Math.abs(k - i) > 1) { w.root.remove(); works.delete(k); } }
+      const now = lines(i);
+      off(now, false);
+      now.waited = !now.copy.childElementCount;
+      for (const k of [i - 1, i + 1]) if (k in items) lines(k);
+    },
+  });
   /** فوق اللوحة المفتوحة في الشاشات الواسعة: من يمينها هي. */
-  function place(lines) {
-    lines.style.insetInlineStart = layout && !layout.peek ? `${expandState(layout, items.length, index)[index].right}px` : '';
+  function place(node, i) {
+    node.style.insetInlineStart = layout && !layout.peek ? `${expandState(layout, items.length, i)[i].right}px` : '';
   }
 
   function select(i, byUser = false) {
-    if (i < 0 || i >= items.length || i === index) return void (layout && settle(index, true));
+    if (i < 0 || i >= items.length || i === index) { flow.back({ duration: DUR.expand }); return void (layout && settle(index, true)); }
+    const side = Math.sign(i - index);
     index = i;
     mark();
-    for (const k of [i, i + 1, i - 1]) show(k);
+    near(i);
     if (layout) settle(i, true);
-    void paintInfo(true);
+    flow.go(i, side, { duration: DUR.expand });
     onSelect?.(i, byUser);
   }
   const mark = () => panels.forEach((p, i) => p.panel.setAttribute('aria-selected', String(i === index)));
@@ -168,28 +208,25 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
     node.style.setProperty('--xb-h', `${layout.height}px`);
     state = expandState(layout, items.length, index);
     paint();
-    for (const n of info.children) place(n);
+    for (const [i, w] of works) place(w.root, i);
   }
 
-  // السحب يمينًا يفتح التالي (اتجاه القراءة)، والاتساع يتبع الإصبع نفسه
-  drag(stage, {
-    start: halt,
+  // السحب يمينًا يفتح التالي (اتجاه القراءة)، والاتساع والكلام يتبعان الإصبع نفسه، من حيث تراهما العين ولو كانا يتحركان
+  let origin = null, slop = 0;
+  drag(node, {
+    start: () => { halt(); flow.take(); origin = state; slop = 0; },
     move: (dx) => {
       if (!layout) return;
-      const to = index + Math.sign(dx);
-      const t = Math.min(1, Math.abs(dx) / (layout.full * 0.8));
-      const rest = expandState(layout, items.length, index);
+      slop ||= Math.sign(dx) * SWIPE.slop;
+      const gone = dx - slop, side = Math.sign(gone) || 1, to = index + side, t = Math.min(1, Math.abs(gone) / (layout.full * 0.8));
       // لا عمل بعد الطرف: يلين قليلًا ثم يرجع
-      state = to in items ? mix(rest, expandState(layout, items.length, to), t) : rest.map((s) => ({ ...s, right: s.right - dx * 0.12 }));
+      state = to in items ? mix(origin, expandState(layout, items.length, to), t) : origin.map((s) => ({ ...s, right: s.right - gone * 0.12 }));
       paint();
-      info.style.opacity = String(Math.max(0, 1 - t * 2.4));
+      if (to in items) flow.pose(to, side, t); else flow.pose(null, side, t * 0.2);
     },
-    end: (step) => {
-      info.style.opacity = '';
-      if (!layout) return;
-      if (step && index + step in items) select(index + step, true);
-      else settle(index, true);
-    },
+    end: (step) => select(step && index + step in items ? index + step : index, true),
+    // مُسك وهو يتحرك ثم رُفع بلا سحب: يكمل إلى مكانه
+    rest: () => { if (layout && state === origin && !moving) select(index); },
   });
   stage.addEventListener('keydown', (e) => {
     const step = e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowRight' ? -1 : 0;
@@ -204,7 +241,7 @@ export function createExpandBanner({ el, items, first = 0, label, onSelect = nul
   mark();
   // المفتوح وجاراه أولًا، والبقية بعد أن يهدأ أول رسم: لا خمس صور كبيرة دفعة واحدة
   for (const k of [index, index + 1, index - 1]) show(k);
-  setTimeout(() => items.forEach((_, i) => show(i)), 1200);
-  void paintInfo(false);
-  return { node, select, measure, get index() { return index; }, refreshInfo: () => paintInfo(false), destroy: () => { halt(); watch?.disconnect(); } };
+  setTimeout(() => near(index), 1200);
+  flow.set(index);
+  return { node, select, measure, get index() { return index; }, destroy: () => { halt(); watch?.disconnect(); } };
 }

@@ -9,6 +9,19 @@
 /* لون الصفحة نفسها: --bg داخل رئيسية القسم أسود دائمًا، والصفحة رمادية حين يُطفأ «الأسود الصافي» */
 .v35 { --hl-bg: var(--bg); }
 
+/* وصل عملين في بنر (flow.js): الحالي وجاراه مبنيون فوق بعض في مكان واحد، ويُرى الحالي وحده. */
+.v35 .flow-lines { display: grid; align-items: end; isolation: isolate; }
+.v35 .flow-lines > * { grid-area: 1 / 1; min-width: 0; }
+.v35 .flow-off { opacity: 0; pointer-events: none; }
+.v35 :is(.cn-bill, .xb, .mg-hero, .uv-hero) { touch-action: pan-y; }
+.v35 .cn-bill-stage, .v35 .ah-art { isolation: isolate; }
+.v35 .cn-bill-art { position: absolute; inset: 0; display: block; }
+.v35 .cn-bill-art, .v35 .ah-art-layer { will-change: transform, opacity; }
+/* طبقات الكلام في سياق واحد، والأزرار تُجمع جمعًا: ما تشابه منها بين العملين لا يتغير فيه بكسل وأنت تقلّب */
+.v35 .cn-hero-alt .flow-lines > .cn-bill-info, .v35 .flow-lines > .ah-body { z-index: auto; }
+.v35 .flowing :is(.hl-acts, .cn-bill-actions, .mg-acts, .uv-hacts) { mix-blend-mode: plus-lighter; }
+.v35 .flowing .xb-acts { mix-blend-mode: plus-lighter; }
+
 /* الأزرار: الأساسي، ثم «قائمتي» و«التفاصيل» */
 .v35 .hl-acts,
 .v35 .mg-hero .mg-acts,
@@ -83,7 +96,7 @@
   .v35 .mg-amb::after { background: linear-gradient(to top, var(--hl-bg), transparent 70%); }
   .v35 .mg-amb { opacity: 1; }
   .v35 .mg-amb-layer.in { opacity: 0.45; }
-  .v35 .mg-copy { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .v35 :is(.mg-copy:not(.flow-lines), .mg-lines) { display: flex; flex-direction: column; align-items: center; gap: 6px; }
   .v35 .mg-hero .mg-copy .hero-name { order: -1; margin: 0; font-size: 26px; }
   .v35 .mg-copy .hero-kicker { font-size: 13.5px; font-weight: 600; color: rgba(255, 255, 255, 0.76); }
   .v35 .mg-hero .mg-acts { margin-top: 10px; }
@@ -139,17 +152,13 @@
   .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-text { text-align: center; }
   /* الغلاف يحمل اسمه في أسفله غالبًا: التلاشي يغطيه وشعار العمل الواضح فوقه */
   .v35[data-home-style='cinematic'] .cn-bill.is-cover .cn-bill-img { object-position: 50% 0; }
-  .v35[data-home-style='cinematic'] .cn-bill.is-cover::after { height: 400px; background: linear-gradient(to top, var(--hl-bg) 32%, transparent 86%), linear-gradient(to top, var(--hl-bg) 38%, transparent 84%); }
+  .v35[data-home-style='cinematic'] .ah-hero.is-cover .ah-art-img { object-position: 50% 0; }
+  .v35[data-home-style='cinematic'] :is(.cn-bill.is-cover, .ah-hero.is-cover .ah-stage)::after { height: 400px; background: linear-gradient(to top, var(--hl-bg) 32%, transparent 86%), linear-gradient(to top, var(--hl-bg) 38%, transparent 84%); }
 
   /* النقاط (قرار المالك: في السينمائي، ومن لا يريدها فالهادي) */
-  .v35[data-home-style='cinematic'] .hl-dots,
-  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-ticks { display: flex; justify-content: center; gap: 6px; height: 6px; padding: 0; margin-top: 14px; }
-  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-ticks { position: absolute; inset: auto 0 6px; margin: 0; }
-  .v35[data-home-style='cinematic'] .hl-dots > i,
-  .v35[data-home-style='cinematic'] .cn-bill .cn-tick { flex: 0 0 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.3); }
-  .v35[data-home-style='cinematic'] .hl-dots > i.on,
-  .v35[data-home-style='cinematic'] .cn-bill .cn-tick.on { flex-basis: 20px; background: #fff; }
-  .v35[data-home-style='cinematic'] .cn-tick i { visibility: hidden; }
+  .v35[data-home-style='cinematic'] .hl-dots { display: block; position: relative; height: 6px; margin: 14px auto 0; }
+  .v35[data-home-style='cinematic'] .cn-bill > .hl-dots { position: absolute; z-index: 2; inset: auto 0 6px; margin: 0 auto; }
+  .v35[data-home-style='cinematic'] .hl-dots > i { position: absolute; top: 0; right: 0; width: 20px; height: 6px; background: #fff; }
 
 
   /* «أفلام» و«مسلسلات» تُقرأ فوق أي صورة */
@@ -166,7 +175,7 @@
   .v35 .hl-side, .v35 .cn-bill .cn-bill-actions .cn-btn--ghost, .v35 .cn-bill .cn-bill-actions .cn-btn--icon { flex-basis: 54px; width: 54px; height: 54px; min-height: 54px; }
   .v35 .hl-side { border-radius: 27px; }
   .v35 .ah-hero .ah-meta, .v35 .cn-bill .cn-facts { height: 24px; font-size: 16px; }
-  .v35 .mg-copy { display: flex; flex-direction: column; align-items: center; }
+  .v35 :is(.mg-copy:not(.flow-lines), .mg-lines) { display: flex; flex-direction: column; align-items: center; }
   .v35 .mg-hero .mg-copy .hero-name { order: -1; font-size: 34px; }
   .v35 .mg-copy .hero-kicker { font-size: 15.5px; font-weight: 600; color: rgba(255, 255, 255, 0.8); margin-top: 6px; }
 
@@ -203,14 +212,10 @@
   .v35[data-home-style='cinematic'] .ah-mark .ah-logo,
   .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-logo { max-height: 140px; max-width: 460px; }
   .v35[data-home-style='cinematic'] .ah-hero .ah-name { font-size: 42px; }
-  .v35[data-home-style='cinematic'] .hl-dots { display: flex; gap: 7px; height: 7px; margin-top: 22px; }
-  .v35[data-home-style='cinematic'] .mg-hero .hl-dots { justify-content: center; }
-  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-ticks { position: absolute; z-index: 2; inset: auto var(--hl-pad) 24px auto; display: flex; gap: 7px; width: auto; height: 7px; padding: 0; }
-  .v35[data-home-style='cinematic'] .hl-dots > i,
-  .v35[data-home-style='cinematic'] .cn-bill .cn-tick { flex: 0 0 7px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.32); }
-  .v35[data-home-style='cinematic'] .hl-dots > i.on,
-  .v35[data-home-style='cinematic'] .cn-bill .cn-tick.on { flex-basis: 24px; background: #fff; }
-  .v35[data-home-style='cinematic'] .cn-bill .cn-tick i { visibility: hidden; }
+  .v35[data-home-style='cinematic'] .hl-dots { display: block; position: relative; height: 7px; margin-top: 22px; }
+  .v35[data-home-style='cinematic'] .mg-hero .hl-dots { margin-inline: auto; }
+  .v35[data-home-style='cinematic'] .cn-bill > .hl-dots { position: absolute; z-index: 2; inset: auto var(--hl-pad) 24px auto; margin: 0; }
+  .v35[data-home-style='cinematic'] .hl-dots > i { position: absolute; top: 0; right: 0; width: 24px; height: 7px; background: #fff; }
   .v35[data-home-style='cinematic'] .ah-lineup { padding-top: 16px; }
   /* عناوين «تصفّح» في الآيباد كانت «ا…»: الصورة فوق الكلام لا بجانبه حين تضيق البطاقة */
   .v35 #mangaHome .shortcut { min-width: 0; }

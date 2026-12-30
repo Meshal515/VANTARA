@@ -4,13 +4,14 @@ import { parseHTML } from 'linkedom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { episodeStill } from '../lib/anime-art.js';
 import { officialBackdrops } from '../lib/official-art.js';
+import { sameFrame, sharpFrame, sharpNow } from '../lib/same-frame.js';
 
 // Execute the production closure against image/network and DOM boundaries. HERO_IMPL
 // lets the independently supplied replacement run before root integrates anime.js.
 const source = featureSource(process.env.HERO_IMPL ?? new URL('./anime.js', import.meta.url));
 const a = source.indexOf('  function paintHero(');
 const b = source.indexOf('  async function seriesBackdrop(', a);
-const make = (...deps) => new Function('officialBackdrops', 'state', 'artOf', 'resumePoint', 'heroPlan', 'episodeStill', 'heroMemory', 'seriesBackdrop', 'paintLook', 'settleWork', `${source.slice(a, b)}; return paintHero;`)(officialBackdrops, ...deps);
+const make = (...deps) => new Function('officialBackdrops', 'sameFrame', 'sharpFrame', 'sharpNow', 'state', 'artOf', 'resumePoint', 'heroPlan', 'episodeStill', 'heroMemory', 'seriesBackdrop', 'paintLook', 'settleWork', `${source.slice(a, b)}; return paintHero;`)(officialBackdrops, sameFrame, sharpFrame, sharpNow, ...deps);
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 function setup({ look = 'episode', banner = 'https://img/banner.jpg', poster = 'https://img/poster.jpg', art = null } = {}) {
@@ -73,16 +74,29 @@ it('a delayed worse image cannot cover a decoded preferred image', async () => {
   expect(t.shown()).toEqual([preferred.src]);
 });
 
-it('upgrades the same episode to HD after decode while keeping the old still visible', async () => {
-  const t = setup({ banner: null, art: low }); t.paint(); t.made[0].onload(); await tick();
-  const shown = t.made[0].src;
-  t.art({ ...low, hd: { 1: { src: 'https://episodes.metahub.space/tt0388629/1/1/original.jpg', mid: 'https://episodes.metahub.space/tt0388629/1/1/w780.jpg' } } }); t.paint();
-  const hd = t.made.find(i => i.src.endsWith('original.jpg'));
-  expect(hd).toBeTruthy();
-  let decoded; hd.decode = () => new Promise(r => { decoded = r; }); hd.onload(); await tick();
-  expect(t.shown()).toEqual([shown]);
+// بلاغ المالك (30 ديسمبر 2026): «فجأة تغيّرت صورته». metahub يعطي لقطة أخرى بمقاس آخر من الحلقة نفسها
+const MID = 'https://episodes.metahub.space/tt0388629/1/1/w780.jpg', SHARP = 'https://image.tmdb.org/t/p/original/sameFrame.jpg';
+const hdStills = { 1: { mid: MID, get src() { return sharpNow(MID); } } };
+it('a shown still is replaced only by the same frame made sharper, after decode', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ url: 'https://image.tmdb.org/t/p/w780/sameFrame.jpg' })));
+  const t = setup({ banner: null, art: { ...low, hd: hdStills } }); t.paint(); t.made[0].onload(); await tick();
+  expect(t.shown()).toEqual([MID]);
+  const sharp = t.made.find(i => i.src === SHARP);
+  expect(sharp).toBeTruthy();
+  let decoded; sharp.decode = () => new Promise(r => { decoded = r; }); sharp.onload(); await tick();
+  expect(t.shown()).toEqual([MID]);
   decoded(); await tick(700);
-  expect(t.shown()).toEqual([hd.src]);
+  expect(t.shown()).toEqual([SHARP]);
+});
+
+it('another picture of the same episode that arrives later never replaces the one on screen', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+  const t = setup({ banner: null, art: low }); t.paint(); t.made[0].onload(); await tick(700);
+  const shown = t.shown();
+  t.art({ ...low, hd: { 1: { mid: 'https://episodes.metahub.space/tt0388629/1/9/w780.jpg', src: null } } }); t.paint();
+  for (const i of t.made.slice(1)) i.onload?.();
+  await tick(700);
+  expect(t.shown()).toEqual(shown);
 });
 
 it('an episode target change replaces the former episode instead of comparing its old quality rank', async () => {

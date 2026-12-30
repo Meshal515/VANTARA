@@ -64,6 +64,8 @@ export const DEPTH_SPECS = Object.freeze({
     premiere: [{ sel: '.cn-detail-art > .cn-img', span: true, y: [0, 0.5], s: [1, 1.12] }],
     marquee: [{ sel: '.cn-detail-art > .cn-img', span: true, y: [0, 0.5], s: [1, 1.12] }],
     // «الملصق» بشخصيته (قرار المالك): خلفية هادئة تتحرك 24px وتكبر ×1.03 فقط، بدل 240px و×1.12
+    // «الموسم أولًا»: مشهد الموسم يغوص، وكلامه يسبقه ويخفت كأنك تنزل داخله
+    series: [{ sel: '.cn-detail-art > .cn-sw-scene', span: true, y: [0, 0.42], s: [1, 1.14] }],
     poster: [{ sel: '.cn-detail-art > .cn-img', span: true, px: true, y: [0, 24], s: [1, 1.03] }],
   }),
   // المانجا (قرار المالك، 12 نوفمبر): لكل نمط شخصيته مع التمرير، بالمحرك نفسه. الطبقات حاويات لا تحمل

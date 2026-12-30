@@ -2,7 +2,8 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { heroDots, heroSideButtons, mountHomeDepth, releaseHomeLooks } from '../home-look.js';
 import { glyph } from '../icons.js';
-import { drag } from '../motion-system.js';
+import { copyLayers, createFlow, steadyLayers } from '../flow.js';
+import { DUR, SWIPE, drag } from '../motion-system.js';
 
 export function createMangaBanner(ctx) {
   const { STATUS_AR, el, genreAr, descriptorOf, libraryEntry, mountImage, openWork, sync, titleOf, toast } = ctx;
@@ -33,22 +34,18 @@ export function createMangaBanner(ctx) {
     return arr[k] + (arr[k + 1] - arr[k]) * (Math.min(t, arr.length - 1) - k);
   };
 
-  /** يضع الغلاف عند موضع متصل p؛ التالي (p>0) على اليسار كاتجاه القراءة. */
-  function placeCover(c, p, animate) {
-    const g = heroGeometry();
-    const a = Math.min(Math.abs(p), 3);
-    const x = -Math.sign(p) * lerpAt(g.x, a);
-    const prev = Number(c.dataset.p ?? p);
-    c.dataset.p = String(p);
-    // الذي يلفّ من طرف إلى طرف يمرّ وهو خارج الشاشة: بلا حركة، فلا يطير عرضها
-    const jump = Math.abs(prev - p) > 2.5;
-    c.style.transition = animate && !jump ? '' : 'none';
-    c.style.transform = `translate(-50%, -50%) translateX(${x.toFixed(1)}px) scale(${lerpAt(g.s, a).toFixed(4)})`;
-    c.style.opacity = lerpAt(g.o, a).toFixed(3);
-    c.style.zIndex = String(10 - Math.round(a * 2));
-    c.style.pointerEvents = a > 2.2 ? 'none' : '';
-    if (jump && animate) { void c.offsetWidth; c.style.transition = ''; }
-  }
+  /** وضع الغلاف عند موضع متصل p؛ التالي (p>0) على اليسار كاتجاه القراءة. */
+  const coverPose = (p) => {
+    const g = heroGeometry(), a = Math.min(Math.abs(p), 3);
+    return { x: -Math.sign(p) * lerpAt(g.x, a), s: lerpAt(g.s, a), o: lerpAt(g.o, a) };
+  };
+  const BASE = 'translate(-50%, -50%)';
+  /** موضع كل غلاف من المختار، من نصف الدائرة إلى نصفها. */
+  const placeOf = (i, at) => {
+    const n = ctx.state.heroItems.length, d = (((i - at) % n) + n) % n;
+    return d > n / 2 ? d - n : d;
+  };
+  const covers = () => [...ctx.q('heroTrack').children].filter((c) => c.dataset.i);
 
   function heroCoverNode(w, i) {
     const c = el('button', 'mg-cover');
@@ -73,8 +70,12 @@ export function createMangaBanner(ctx) {
     toast(had ? 'أزيل من مكتبتك' : 'أضيف إلى مكتبتك');
   }
 
-  function paintHeroCopy(w, animate) {
-    const copy = ctx.q('heroCopy');
+  /** كلام عمل وأزراره: يُبنى مرة ويبقى للحالي وجاريه، والقديم والجديد يمشيان معًا مع الأغلفة. */
+  const copies = new Map();
+  function copyOf(i) {
+    const w = ctx.state.heroItems[i], kept = copies.get(i);
+    if (kept?.w === w && kept.root.isConnected) return kept;
+    kept?.root.remove();
     const kicker = [(w.genres || []).slice(0, 2).map(genreAr).join('، '), STATUS_AR[w.status]].filter(Boolean).join(' · ');
     const name = el('h3', 'hero-name', titleOf(w));
     name.dir = 'auto';
@@ -87,17 +88,15 @@ export function createMangaBanner(ctx) {
     read.innerHTML = `${glyph('manga', { size: 18, solid: true })}<span>اقرأ الآن</span>`;
     read.onclick = () => void openWork(w, { autoRead: true });
     acts.append(read, ...heroSideButtons({ el, glyph, name: 'مكتبتي', isOn: () => libraryEntry(String(w.id))?.row, toggle: () => toggleLibrary(w), details: () => void openWork(w) }));
-    const lines = [kicker ? el('div', 'hero-kicker', kicker) : null, name, acts].filter(Boolean);
-    const swap = () => {
-      copy.replaceChildren(...lines);
-      copy.classList.remove('mg-swapping');
-    };
-    clearTimeout(ctx.state.heroCopyTimer);
-    if (!animate || !copy.childElementCount) return swap();
-    // الكلام يتلاشى ثم يظهر الجديد مكانه: لا قفزة نص ولا سطور تتطاير
-    copy.classList.add('mg-swapping');
-    ctx.state.heroCopyTimer = setTimeout(swap, 140);
+    const root = el('div', 'mg-lines'), copy = [kicker ? el('div', 'hero-kicker', kicker) : null, name].filter(Boolean);
+    root.append(...copy, acts);
+    const made = { w, root, copy, steady: [acts] };
+    copies.set(i, made);
+    hide(made, true);
+    ctx.q('heroCopy').append(root);
+    return made;
   }
+  const hide = (c, off) => { for (const n of [...c.copy, ...c.steady]) n.classList.toggle('flow-off', off); c.root.inert = off; };
 
   function paintHeroAmbient(w) {
     const amb = ctx.q('heroAmb');
@@ -123,18 +122,43 @@ export function createMangaBanner(ctx) {
   }
 
   // ‹2› stateful statements in between stay in shell.js
-  /** المواضع حول المختار مع إزاحة السحب الجارية (offset بوحدة «غلاف واحد»). */
-  function layoutHero(offset, animate) {
-    const n = ctx.state.heroItems.length;
-    if (!n) return;
-    for (const c of ctx.q('heroTrack').children) {
-      if (!c.dataset.i) continue;
-      let d = (Number(c.dataset.i) - ctx.state.heroIndex + n) % n;
-      if (d > n / 2) d -= n;
+  const flow = createFlow({
+    layers: (a, b, side) => {
+      const to = b ?? a, out = copyOf(a), into = b === null ? null : copyOf(b);
+      ctx.q('heroCopy').classList.add('flowing');
+      const move = covers().flatMap((c) => {
+        const from = placeOf(Number(c.dataset.i), a), end = placeOf(Number(c.dataset.i), to), straight = from - (b === null ? 0 : side);
+        const z = (t) => 10 - Math.round(Math.min(Math.abs(t < 0.5 ? from : end), 3) * 2);
+        const gone = coverPose(from).o < 0.01 && coverPose(end).o < 0.01;
+        // الذي يلفّ من طرف إلى طرف: يخفت في طرفه ثم يظهر في الآخر، فلا يطير عرض الشاشة
+        const at = end === straight || b === null ? (t) => coverPose(from + (end - from) * t)
+          : (t) => (t < 0.5 ? { ...coverPose(from - side * t), o: coverPose(from).o * (1 - 2 * t) } : { ...coverPose(end + side * (1 - t)), o: coverPose(end).o * (2 * t - 1) });
+        return gone ? [] : [{ node: c, base: BASE, at, z }];
+      });
+      const width = globalThis.innerWidth ?? 390;
+      return [...move, ...copyLayers(out.copy, into?.copy ?? [], side, Math.min(width, 900)), ...steadyLayers(into ? out.steady : [], into?.steady ?? []), ...dots.layers(a, to)];
+    },
+    onRest: (i) => {
+      ctx.q('heroCopy').classList.remove('flowing');
+      settleCovers();
+      dots.set(i);
+      const n = ctx.state.heroItems.length, keep = new Set([i, (i + 1) % n, (i - 1 + n) % n]);
+      for (const k of keep) copyOf(k);
+      for (const [k, c] of copies) { hide(c, k !== i); if (!keep.has(k)) { c.root.remove(); copies.delete(k); } }
+    },
+  });
+
+  /** الأغلفة في مواضعها الثابتة حول المختار. */
+  function settleCovers() {
+    for (const c of covers()) {
+      const d = placeOf(Number(c.dataset.i), ctx.state.heroIndex), p = coverPose(d);
       c.dataset.pos = String(d);
       c.tabIndex = d === 0 ? 0 : -1;
       c.setAttribute('aria-hidden', String(Math.abs(d) > 1));
-      placeCover(c, d - offset, animate);
+      c.style.transform = `${BASE} translateX(${p.x.toFixed(1)}px) scale(${p.s.toFixed(4)})`;
+      c.style.opacity = p.o.toFixed(3);
+      c.style.zIndex = String(10 - Math.round(Math.min(Math.abs(d), 3) * 2));
+      c.style.pointerEvents = Math.abs(d) > 2.2 ? 'none' : '';
     }
   }
 
@@ -144,11 +168,18 @@ export function createMangaBanner(ctx) {
     const items = ctx.state.heroItems;
     const n = items.length;
     if (!n) return;
-    ctx.state.heroIndex = ((ctx.state.heroIndex % n) + n) % n;
-    layoutHero(0, anim);
-    dots.set(ctx.state.heroIndex, n);
-    paintHeroCopy(items[ctx.state.heroIndex], anim);
-    paintHeroAmbient(items[ctx.state.heroIndex]);
+    const i = ctx.state.heroIndex = ((ctx.state.heroIndex % n) + n) % n;
+    if (anim && flow.at !== null && flow.at < n) {
+      flow.go(i, Math.sign(placeOf(i, flow.at)) || 1, { duration: DUR.big });
+    } else {
+      // الهيكل أو قائمة سابقة تركت كلامًا غير كلامنا: لا يبقى تحت الجديد
+      copies.clear();
+      dots.resize(n);
+      ctx.q('heroCopy').replaceChildren();
+      ctx.q('heroCopy').classList.add('flow-lines');
+      flow.set(i);
+    }
+    paintHeroAmbient(items[i]);
   }
 
   function heroNext() {
@@ -169,29 +200,34 @@ export function createMangaBanner(ctx) {
     hero.dataset.bound = '1';
     const stage = ctx.q('heroTrack');
     const step = () => heroGeometry().x[1];
-    // السحب بتنفيذ نظام الحركة، كبنرات الأقسام الأخرى. الأغلفة تتبع الإصبع نفسه: سحب مسافة غلاف يجلب التالي إلى الوسط
-    drag(stage, {
-      start: () => clearInterval(ctx.state.heroTimer),
-      move: (dx) => { hero.classList.add('dragging'); layoutHero(dx / step(), false); },
+    // السحب بتنفيذ نظام الحركة، كبنرات الأقسام الأخرى. الأغلفة وكلامها تتبع الإصبع نفسه: سحب مسافة غلاف يجلب التالي إلى الوسط
+    let slop = 0;
+    drag(hero, {
+      start: () => { clearInterval(ctx.state.heroTimer); slop = 0; if (ctx.state.heroItems.length) flow.take(); },
+      move: (dx) => {
+        const n = ctx.state.heroItems.length;
+        if (n < 2) return;
+        slop ||= Math.sign(dx) * SWIPE.slop;
+        const p = (dx - slop) / step(), side = Math.sign(p) || 1, whole = Math.min(3, Math.floor(Math.abs(p)));
+        const from = (((ctx.state.heroIndex + side * whole) % n) + n) % n;
+        flow.pose((from + side + n) % n, side, Math.min(1, Math.abs(p) - whole), from);
+      },
       end: (turn, dx) => {
-        hero.classList.remove('dragging');
         if (!ctx.state.heroItems.length) return;
         // المسافة تحدد كم غلافًا، والنفضة القصيرة السريعة غلافًا واحدًا فقط: لا تخطٍّ لم يقصده الإصبع
         const shift = turn && Math.max(-3, Math.min(3, Math.round(dx / step()) || turn));
         ctx.state.heroIndex += shift;
-        if (shift) heroPosition(true);
-        else layoutHero(0, true);
+        heroPosition(true);
       },
-      rest: restartHero,
+      rest: () => { if (!flow.moving && ctx.state.heroItems.length) flow.back(); restartHero(); },
     });
-    stage.addEventListener('dragstart', (e) => e.preventDefault());
     ctx.q('heroDots')?.replaceWith?.(dots.node);
     // تغيّر عرض الشاشة يغيّر المسافات: تُعاد المواضع بلا حركة
     globalThis.addEventListener?.('resize', onResize, { passive: true });
     mountHomeDepth('manga', hero, () => ctx.currentPage() === 'home' && ctx.q('mangaHome')?.hidden === false);
   }
 
-  const onResize = () => layoutHero(0, false);
+  const onResize = () => { if (ctx.state.heroItems.length && !flow.moving) settleCovers(); };
   /** القشرة تُدمَّر: مستمع المقاس يمسك البانر القديم. */
   function destroy() {
     globalThis.removeEventListener?.('resize', onResize);

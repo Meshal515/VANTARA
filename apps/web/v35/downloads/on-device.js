@@ -20,7 +20,7 @@ export function createDownloadsOnDevice($ctx) {
       const episodes = (s.episodes ?? []).filter((e) => keys.has(`s${s.n}e${e.n}`));
       if (!episodes.length) continue;
       if (s.poster) images[`season-s${s.n}`] = s.poster;
-      for (const e of episodes) if (e.thumb ?? e.thumbHd) images[`still-s${s.n}e${e.n}`] = e.thumb ?? e.thumbHd;
+      for (const e of episodes) if (e.thumb) images[`still-s${s.n}e${e.n}`] = e.thumb;
     }
     return images;
   }

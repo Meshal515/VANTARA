@@ -113,7 +113,7 @@ export function createMarkChapters(ctx) {
           ? '<span class="mw-here">وصلت هنا</span>'
           : isNewChapter(r, on)
             ? '<span class="mw-new">جديد</span>'
-            : glyph('eye', { size: 18 });
+            : '<i class="mw-ring"></i>';
       const label = on ? 'مقروء — المس لإلغاء التعليم' : 'علّمه مقروءًا';
       eye.setAttribute('aria-label', label);
       eye.title = label;
@@ -159,6 +159,8 @@ export function createMarkChapters(ctx) {
     const t = el('span', 't');
     const b = el('b', null, plainChapterName(name) ? `الفصل ${chapterNumberText(r)}` : name);
     b.dir = 'auto';
+    // بلا عنوان: الرقم الكبير هو الاسم، فيُرى معه التاريخ والفريق وحدهما (الاسم يبقى للقارئ الآلي)
+    row.classList.toggle('plain', plainChapterName(name));
     t.append(b, el('span', null, [r.langLabel, when, teamName(r.chapter.scanlator)].filter(Boolean).join(' · ')));
     open.append(num, t);
     const picked = Boolean(ctx.state.marking?.picked.has(chapterKeyOf(String(w.id), r)));

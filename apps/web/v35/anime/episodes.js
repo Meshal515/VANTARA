@@ -189,10 +189,10 @@ export function createAnimeEpisodes(ctx) {
       const epNum = Number(row.dataset.ep);
       const shot = episodeStill(m, epNum, workArt, { width: 176, dpr: globalThis.devicePixelRatio || 1 });
       if (!img || !shot.still || img.src === shot.src) continue;
-      // منع التبديل الجانبي المتكرر للقطة الحلقة: الترقية فقط من الغلاف إلى لقطة، أو من لقطة عادية إلى HD موثّق
+      // لقطة ظهرت لا تُستبدل بلقطة أخرى أمام العين (بلاغ المالك، 30 ديسمبر): الترقية من الغلاف إلى لقطة، أو قبل أن تظهر
       const isHd = Boolean(workArt?.hd?.[String(epNum)]);
       const hasStill = !art.classList.contains('an-er-art--cover');
-      if (hasStill && (!isHd || img.dataset.stillTier === 'hd')) continue;
+      if (hasStill && (!isHd || img.dataset.stillTier === 'hd' || img.classList.contains('loaded'))) continue;
       upgradeRowImage(row, img, m, shot, isHd);
     }
   }

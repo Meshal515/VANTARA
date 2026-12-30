@@ -10,7 +10,8 @@
  */
 import { officialBackdrops } from '../lib/official-art.js';
 import { layerIn, layerOut } from './page-motion.js';
-import { drag } from './motion-system.js';
+import { copyLayers, createFlow, steadyLayers } from './flow.js';
+import { DUR, SWIPE, drag } from './motion-system.js';
 import { createSilk } from '../lib/silk.js';
 import { paletteFromAccent } from '../lib/silk-palette.js';
 import { agoAr } from './updates-view.js';
@@ -173,7 +174,7 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     }
     st.hero %= list.length;
     const reel = el('div', 'uv-reel');
-    const info = el('div', 'uv-hinfo');
+    const info = el('div', 'uv-hinfo flow-lines');
     const idx = el('div', 'uv-hidx');
     list.forEach((x, k) => {
       const c = el('button', `uv-rc${k === st.hero ? ' on' : ''}`); c.type = 'button'; c.setAttribute('aria-label', x.title);
@@ -184,35 +185,42 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
       idx.append(d);
     });
     // RTL (قرار المالك): السحب يمينًا يأتي بالتالي من اليسار، والخطوط تتقدّم من اليمين لليسار. كان بمنطق الإنجليزية
-    // الغلاف يمشي مع الإصبع، والذي يليه يطل من جهته بقدر السحب؛ الإفلات يكمل من حيث وصلا
-    const cards = [...reel.children];
-    const near = (step) => cards[(st.hero + step + cards.length) % cards.length];
-    let peek = null;
-    const lift = (c) => { if (c) c.style.transform = c.style.opacity = c.style.visibility = ''; };
-    drag(reel, {
+    // الغلاف وكلامه يمشيان مع الإصبع، والذي يليه يطل من جهته بقدر السحب؛ الإفلات يكمل من حيث وصلا (flow.js)
+    const cards = [...reel.children], infos = [...info.children];
+    const dirOf = (side) => (isRtl(reel) ? side : -side);
+    const showing = (k, on) => { for (const n of [cards[k], infos[k]]) n.style.visibility = on ? 'visible' : ''; };
+    const copyOf = (k) => [...infos[k].children].slice(0, -1), actsOf = (k) => [...infos[k].children].slice(-1);
+    const near = (step) => (st.hero + step + cards.length) % cards.length;
+    const flow = createFlow({
+      layers: (a, b, side) => {
+        const dir = dirOf(side), two = b !== null, W = reel.clientWidth || 360;
+        for (const k of [a, b]) if (k !== null) showing(k, true);
+        cards[a].style.zIndex = '0';
+        if (two) cards[b].style.zIndex = '1';
+        info.classList.add('flowing');
+        return [
+          { node: cards[a], at: (t) => ({ x: dir * W * 0.42 * t, s: 1 - 0.12 * t, o: 1 - t }) },
+          ...(two ? [{ node: cards[b], at: (t) => ({ x: -dir * W * 0.42 * (1 - t), s: 0.88 + 0.12 * t, o: t }) }] : []),
+          ...copyLayers(copyOf(a), two ? copyOf(b) : [], dir, W), ...steadyLayers(two ? actsOf(a) : [], two ? actsOf(b) : []),
+        ];
+      },
+      onRest: () => { info.classList.remove('flowing'); cards.forEach((c, k) => { c.style.zIndex = ''; showing(k, false); }); },
+    });
+    flow.set(st.hero);
+    sec._flow = flow;
+    let slop = 0;
+    drag(sec, {
       rtl: () => isRtl(reel),
       // الإصبع على البنر يوقف التقليب التلقائي، والمهلة تبدأ من جديد بعد الرفع: كان يقلب تحت الإصبع فتقفز السحبة عملين
-      start: () => { held = reel; },
-      rest: () => { held = null; if (timer) start(); },
+      start: () => { held = reel; slop = 0; flow.take(); },
+      rest: () => { held = null; if (!flow.moving) flow.back(); if (timer) start(); },
       move: (dx) => {
         if (cards.length < 2) return;
-        reel.classList.add('dragging');
-        const p = Math.min(1, Math.abs(dx) / 160), side = Math.sign(dx);
-        const next = near((dx > 0) === isRtl(reel) ? 1 : -1);
-        if (peek !== next) { lift(peek); peek = next; }
-        cards[st.hero].style.transform = `translateX(${(dx * 0.6).toFixed(1)}px) scale(${(1 - p * 0.06).toFixed(3)})`;
-        cards[st.hero].style.opacity = (1 - p * 0.5).toFixed(3);
-        next.style.visibility = 'visible';
-        next.style.opacity = (p * 0.8).toFixed(3);
-        next.style.transform = `translateX(${(-side * (150 - p * 60)).toFixed(1)}px) scale(${(0.86 + p * 0.08).toFixed(3)})`;
+        slop ||= Math.sign(dx) * SWIPE.slop;
+        const gone = dx - slop, side = (gone > 0) === isRtl(reel) ? 1 : -1;
+        flow.pose(near(side), side, Math.abs(gone) / ((reel.clientWidth || 360) * 0.6));
       },
-      end: (step) => {
-        reel.classList.remove('dragging');
-        const seen = Boolean(peek);
-        if (step) setHero(st.hero + step, step, seen);
-        cards.forEach(lift);
-        peek = null;
-      },
+      end: (step) => { if (step && cards.length > 1) setHero(st.hero + step, step); else flow.back(); },
     });
     sec.append(reel, info, idx);
     sec._list = list;
@@ -220,22 +228,12 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     return sec;
   }
   const isRtl = (node) => (node?.ownerDocument?.defaultView?.getComputedStyle?.(node)?.direction ?? 'rtl') === 'rtl';
-  function setHero(n, dir, dragged = false) {
+  function setHero(n, dir) {
     const h = host?.querySelector('.uv-hero'); const list = h?._list; if (!list?.length) return;
     const prev = st.hero, next = ((n % list.length) + list.length) % list.length; if (prev === next) return;
-    dir ??= next > prev ? 1 : -1;
     st.hero = next;
-    const rc = h.querySelectorAll('.uv-rc'), hi = h.querySelectorAll('.uv-hi'), dots = h.querySelectorAll('.uv-hidx button');
-    rc.forEach((e) => { e.classList.remove('on', 'out', 'from'); });
-    // اتجاه الحركة على الشاشة: التالي يدخل من جهة القراءة التالية (اليسار في العربية)
-    const vis = isRtl(h) ? -dir : dir;
-    rc[prev].style.setProperty('--dir', vis); rc[prev].classList.add('out');
-    rc[next].style.setProperty('--dir', vis); 
-    // المسحوب ظاهر في مكانه: يكمل منه، لا يقفز إلى نقطة البداية
-    if (!dragged) { rc[next].classList.add('from'); void rc[next].offsetWidth; rc[next].classList.remove('from'); }
-    rc[next].classList.add('on');
-    hi.forEach((e, k) => e.classList.toggle('on', k === next));
-    dots.forEach((e, k) => e.classList.toggle('on', k === next));
+    for (const cls of ['.uv-rc', '.uv-hi', '.uv-hidx button']) h.querySelectorAll(cls).forEach((e, k) => e.classList.toggle('on', k === next));
+    h._flow.go(next, dir ?? (next > prev ? 1 : -1), { duration: DUR.big });
     tint(list[next]);
   }
 

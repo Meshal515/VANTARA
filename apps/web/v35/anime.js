@@ -235,13 +235,13 @@ export function createAnime(deps) {
    * بـ block: 'nearest' كان يحرّك الصفحة كلها للأسفل حين يكون الشريط تحت الشاشة،
    * فتفتح صفحة الأنمي منزلقةً إلى الحلقات بدل أعلاها.)
    */
-  const centerInStrip = (strip, node, align = 'center') => {
+  const centerInStrip = (strip, node, align = 'center', behavior = 'instant') => {
     if (!strip || !node) return;
     const s = strip.getBoundingClientRect();
     const n = node.getBoundingClientRect();
     // البداية بعد حشوة الشريط: كان المختار يلتصق بحافة الشاشة ويُقصّ
     const delta = align === 'start' ? n.right - s.right + (Number.parseFloat(getComputedStyle(strip).paddingInlineStart) || 0) : n.left + n.width / 2 - (s.left + s.width / 2);
-    if (Math.abs(delta) > 1) strip.scrollBy?.({ left: delta, behavior: 'instant' });
+    if (Math.abs(delta) > 1) strip.scrollBy?.({ left: delta, behavior });
   };
   // ‹3› anime/bits.js: declarations that were here moved with the section above
   const minutesLeft = (e) => {
@@ -523,15 +523,22 @@ export function createAnime(deps) {
       paintLogo(state.detail);
       patchStills(state.detail);
       paintSide(state.detail);
-      // لقطات 1920×1080 حين تُطابَق الحلقات بالتاريخ: تحل محل لقطات TVDB الصغيرة بعد تحميلها
-      void loadHdStills(art).then((hd) => {
-        if (token !== state.detailToken || state.art?.id !== m.id || !Object.keys(hd).length) return;
-        state.art = { ...state.art, hd };
-        upgradeStills(state.detail);
-        paintSide(state.detail);
-        // الحلقة أولًا: إن بقي البطل على الغلاف (لا لقطة قبل وصول الدقة العالية) يُرقّى للقطة الآن
+      // لقطات أوضح حين تُطابَق الحلقات بالتاريخ. ما ظهر في صف لا يُستبدل بلقطة أخرى، و«الحلقة أولًا» ينتظرها لحظة قبل أن يعرض
+      const view = state.view;
+      if (view && art.imdb) view.hdWait = true;
+      const arrived = (hd) => {
+        if (view) view.hdWait = false;
+        if (token !== state.detailToken || state.art?.id !== m.id) return;
+        if (hd && Object.keys(hd).length) {
+          state.art = { ...state.art, hd };
+          upgradeStills(state.detail);
+          paintSide(state.detail);
+        }
+        // الحلقة أولًا: يحسم صورته الآن، من لقطة أوضح أو مما جهز
         if (state.view?.look === 'episode') paintHero(state.detail);
-      });
+      };
+      const patience = setTimeout(arrived, 600, null);
+      void loadHdStills(art).then((hd) => { clearTimeout(patience); arrived(hd); });
       // وصل بعد المهلة والغلاف ظاهر: يُرقّى للخلفية الدعائية (لا يمسّ صورة عريضة)
       paintHero(state.detail);
       return art;

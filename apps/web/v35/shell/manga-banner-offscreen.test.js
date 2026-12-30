@@ -26,7 +26,7 @@ describe('manga hero rotation', () => {
     const nodes = { hero: node(), heroTrack: node(), heroCopy: node(), heroAmb: node() };
     const state = { heroItems: [{ id: 1 }, { id: 2 }, { id: 3 }], heroIndex: 0, heroTimer: null };
     const banner = createMangaBanner({
-      STATUS_AR: {}, el: () => ({ dataset: {}, append() {}, setAttribute() {}, querySelector: () => null, remove() {}, classList: { add() {} } }), genreAr: (g) => g, libraryEntry: () => null, mountImage: () => Promise.resolve(null), openWork() {}, titleOf: () => '',
+      STATUS_AR: {}, el: () => ({ dataset: {}, style: {}, append() {}, replaceChildren() {}, setAttribute() {}, querySelector: () => null, remove() {}, classList: { add() {} } }), genreAr: (g) => g, libraryEntry: () => null, mountImage: () => Promise.resolve(null), openWork() {}, titleOf: () => '',
       currentPage: () => 'home', q: (id) => nodes[id], root: { dataset: { section: 'manga' } }, state,
     });
     banner.bindHero();

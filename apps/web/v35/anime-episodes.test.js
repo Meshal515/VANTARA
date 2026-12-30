@@ -1,3 +1,4 @@
+import { sharpFrame } from '../lib/same-frame.js';
 import { describe, expect, it } from 'vitest';
 import { episodeCount, episodePage, normalizeEpisodeRange, resumeEpisode } from './anime-episodes.js';
 
@@ -147,8 +148,11 @@ describe('a shown episode still is only replaced by the same frame', () => {
   it('a still from another source does not replace the still on screen', () => {
     expect(stillUpgrade({ src: cr, still: true }, { src: original, still: true })).toBe(false);
   });
-  it('the same frame at a higher resolution does', () => {
-    expect(stillUpgrade({ src: mid, still: true }, { src: original, still: true })).toBe(true);
+  it('the same frame at a higher resolution does; another size of the same path may be another frame and does not', async () => {
+    const sharp = await sharpFrame(mid, async () => ({ url: 'https://image.tmdb.org/t/p/w780/abcDEF1.jpg' }));
+    expect(sharp).toBe('https://image.tmdb.org/t/p/original/abcDEF1.jpg');
+    expect(stillUpgrade({ src: mid, still: true }, { src: sharp, still: true })).toBe(true);
+    expect(stillUpgrade({ src: mid, still: true }, { src: original, still: true })).toBe(false);
   });
   it('a cover gives way to a still; a still never gives way to a cover', () => {
     expect(stillUpgrade({ src: 'https://img/cover.jpg', still: false }, { src: cr, still: true })).toBe(true);

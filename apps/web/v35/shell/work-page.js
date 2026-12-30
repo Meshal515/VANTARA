@@ -18,7 +18,7 @@ import { unifiedLookOn, workStyleOf } from '../appearance.js';
 import { sideDock } from '../side-dock.js';
 
 export function createWorkPage(ctx) {
-  const { CHAPTER_BATCH, STATUS_AR, bindDetailTabs, clean, closeDetailMenu, decideArt, el, genreAr, mountImage, openProfile, paintDetailMenu, paintDetailTools, paintSimilarTab, ratingFor, refreshLibraryDetail, renderChapters, renderInfo, renderSources, showPage, sync, titleOf, toast, unique, workReady } = ctx;
+  const { CHAPTER_BATCH, STATUS_AR, artFor, bindDetailTabs, clean, closeDetailMenu, decideArt, el, genreAr, mountImage, openProfile, paintDetailMenu, paintDetailTools, paintSimilarTab, ratingFor, refreshLibraryDetail, renderChapters, renderInfo, renderSources, showPage, sync, titleOf, toast, unique, workReady } = ctx;
   // live: art, artStore, currentPage, desktopPointer, q, state, unbindMangaDepth, workShown
 
   /** صفحة عمل المانجا من الجهاز: لا بحث ولا مصادر؛ الفصول المحمّلة بأرقامها الأصلية. */
@@ -63,7 +63,7 @@ export function createWorkPage(ctx) {
     else delete page.dataset.base;
     classicDock?.destroy();
     classicDock = null;
-    page.innerHTML = detailMarkup(look, { glyph, iconButton });
+    page.innerHTML = detailMarkup(look, { glyph, iconButton, unified });
     ctx.state.detailLook = look;
     // «كلاسيكي» هو صفحة Stable كما هي، وعلى الكمبيوتر كانت عمودين: الغلاف وأفعاله عمود يلتصق بالشاشة بجانب
     // الاسم والفصول (side-dock.js). سقط الاستدعاء مع الأنماط فصار الغلاف بنصف الشاشة وما حوله فارغ؛ يُعاد له
@@ -107,11 +107,11 @@ export function createWorkPage(ctx) {
     const n = w._chapters ? countMainChapters(w._chapters) : Number(w.chapters) || 0;
     // «كلاسيكي»: عدد الفصول الصحيحة كبيرًا كرقم صفحة (Stable)
     const folio = ctx.q('detailFolio');
-    if (folio) folio.replaceChildren(el('b', null, n ? String(n) : '—'), ...(n ? [el('span', null, n === 1 ? 'فصل' : n === 2 ? 'فصلان' : n <= 10 ? 'فصول' : 'فصلًا')] : []));
+    if (folio) folio.replaceChildren(...(n ? [el('b', null, String(n))] : []), ...(n ? [el('span', null, n === 1 ? 'فصل' : n === 2 ? 'فصلان' : n <= 10 ? 'فصول' : 'فصلًا')] : []));
     const year = w.startDate?.year ?? null;
     const ref = String(w.id);
     // حقائق من عدة مصادر (lib/manga-facts.js): الحالة بالتصويت، والتقييم من AniList أو MAL؛ وما لا تقييم له
-    // يأخذ تقييم السيرفر من 5 (متوسط مستخدمي VANTARA، يبدأ 0) — لا شرطة أبدًا (قرار المالك، 9 نوفمبر)
+    // يأخذ تقييم السيرفر من 5 (متوسط مستخدمي VANTARA) متى قيّمه أحد. بلا تقييم من أحد: لا نجمة ولا «0.0» (المالك، 30 ديسمبر 2026)
     const facts = ctx.state.detailFacts?.ref === ref ? ctx.state.detailFacts : null;
     if (!facts) {
       ctx.state.detailFacts = { ref, status: null, score: null, server: null };
@@ -128,7 +128,7 @@ export function createWorkPage(ctx) {
     const status = facts?.status ?? w.status;
     const fromSources = Number(w.averageScore) > 0 ? Number(w.averageScore) / 10 : ctx.state.detailScore?.ref === ref ? ctx.state.detailScore.score : null;
     const known = fromSources ?? facts?.score ?? null;
-    const server = known == null && facts?.server != null ? facts.server : null;
+    const server = known == null && facts?.server > 0 ? facts.server : null;
     // التقييم يُسأل عنه مرة: «جارٍ» يحجز مكانه فلا يدفع ما بجانبه حين يصل
     const pending = !(Number(w.averageScore) > 0) && !(ctx.state.detailScore?.ref === ref && ctx.state.detailScore.done);
     const chaptersWord = n === 1 ? 'فصل' : n === 2 ? 'فصلان' : n <= 10 ? 'فصول' : 'فصلًا';
@@ -137,7 +137,7 @@ export function createWorkPage(ctx) {
       return node;
     };
     if (lookIs('profile')) {
-      // ثلاث خانات ثابتة دائمًا: ما لم يُعرف بعد شرطة في مكانه
+      // خانة لما يُعرف وحده: عمل بلا تقييم خانتان واسعتان، لا صفر بنجمة. أثناء السؤال يُحجز مكان التقييم
       const cell = (value, label, star = false) => {
         const d = el('div');
         const b = el('b');
@@ -147,22 +147,25 @@ export function createWorkPage(ctx) {
         return d;
       };
       host.replaceChildren(
-        cell(known ? known.toFixed(1) : (server ?? 0).toFixed(1), known ? 'التقييم' : 'تقييم VANTARA من 5', true),
-        cell(n || '—', n ? chaptersWord : 'فصلًا'),
-        cell(STATUS_AR[status] ?? '—', year ? String(year) : 'الحالة'),
+        ...(known || server != null ? [cell((known ?? server).toFixed(1), known ? 'التقييم' : 'تقييم VANTARA من 5', true)] : pending || !facts ? [reserve(cell('0.0', 'التقييم', true))] : []),
+        ...(n ? [cell(n, chaptersWord)] : facts ? [] : [reserve(cell('00', 'فصلًا'))]),
+        ...(STATUS_AR[status] ? [cell(STATUS_AR[status], year ? String(year) : 'الحالة')] : facts ? [] : [reserve(cell('مستمر', 'الحالة'))]),
       );
+      host.hidden = !host.childElementCount;
     } else {
       const parts = [];
       {
         const s = el('span');
         s.innerHTML = '<span class="mw-star">★</span> ';
-        s.append(el('b', null, known ? known.toFixed(1) : (server ?? 0).toFixed(1)));
+        s.append(el('b', null, (known ?? server ?? 0).toFixed(1)));
         if (!known && server != null) s.append(' من 5');
-        parts.push(known || server != null || !pending ? s : reserve(s));
+        if (known || server != null) parts.push(s);
+        else if (pending) parts.push(reserve(s));
       }
       const c = el('span');
       c.append(el('b', null, n ? String(n) : '000'), ` ${n ? chaptersWord : 'فصلًا'}`);
-      parts.push(n ? c : reserve(c));
+      // «كلاسيكي»: العدد هو الرقم الكبير بجانب الغلاف، فلا يُكتب مرة أخرى في السطر
+      if (!lookIs('page')) parts.push(n ? c : reserve(c));
       if (year) parts.push(el('span', null, String(year)));
       host.replaceChildren(...parts);
     }
@@ -183,8 +186,9 @@ export function createWorkPage(ctx) {
 
   function kickerOf(w) {
     const kind = { KR: 'مانهوا', JP: 'مانجا', CN: 'مانها' }[w.countryOfOrigin] ?? null;
-    const parts = [kind, STATUS_AR[statusOf(w)]].filter(Boolean);
-    return parts.length ? parts.join(' · ') : genreNames((w.genres || []).map(genreAr)).slice(0, 1).join('');
+    // «الملف»: الحالة خانة كاملة تحت الاسم، فلا تُكتب مرتين
+    const parts = [kind, lookIs('profile') && kind ? null : lookIs('profile') ? w.startDate?.year : STATUS_AR[statusOf(w)]].filter(Boolean);
+    return parts.length || lookIs('profile') ? parts.join(' · ') : genreNames((w.genres || []).map(genreAr)).slice(0, 1).join('');
   }
 
   /** القصة: هيكل ثلاثة أسطر حتى تصل النبذة، ثم النص في المساحة نفسها (لا إزاحة). */
@@ -199,6 +203,8 @@ export function createWorkPage(ctx) {
       more.classList.add('mw-hold');
       return;
     }
+    const block = ctx.q('summaryBlock');
+    if (block) block.hidden = false;
     d.textContent = text || 'لا توجد نبذة من المصدر.';
     d.classList.add('clamped');
     more.textContent = 'المزيد';
@@ -275,6 +281,21 @@ export function createWorkPage(ctx) {
               }
             };
             banner.src = wantBanner;
+            // «الملف» هويته صورة عريضة: قرار الفن لا يطلبها حين فاز غلاف المصدر، فتُسأل هنا (الدفعة نفسها التي جلبت
+            // التقييم) وتظهر فوق ضوء الغلاف حين تُفك. الغلاف لا يتبدل
+            if (!(art.wide && art.banner) && lookIs('profile')) {
+              void Promise.resolve(artFor?.(w._work?.title || w.title?.english || titleOf(w))).then((found) => {
+                if (!found?.banner || !live()) return;
+                const wide = new Image();
+                wide.decoding = 'async';
+                wide.onload = () => {
+                  if (!live() || wide.naturalWidth / wide.naturalHeight < 1.6) return;
+                  bannerBox?.classList.replace('mw-ban--cover', 'mw-ban--art');
+                  banner.src = wide.src;
+                };
+                wide.src = found.banner;
+              }).catch(() => {});
+            }
             if (banner.complete && banner.naturalWidth > 0) banner.classList.add('ready');
           }
         };

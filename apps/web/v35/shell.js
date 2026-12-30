@@ -1,3 +1,4 @@
+import { joinTabs } from './join.js';
 import { createAddonNavigation } from './addon-navigation.js';
 export { createAddonNavigation, promptSourceWorkType } from './addon-navigation.js';
 import { diagnosticsUi } from '../lib/diagnostics-ui.js';
@@ -631,6 +632,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }));
   }
   function card() { return cardsSection().card.apply(this, arguments); }
+  function artFor() { return cardsSection().artFor.apply(this, arguments); }
   function decideArt() { return cardsSection().decideArt.apply(this, arguments); }
   function deleteWork() { return cardsSection().deleteWork.apply(this, arguments); }
   function emptyState() { return cardsSection().emptyState.apply(this, arguments); }
@@ -847,6 +849,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     q('heroAmb').replaceChildren();
     delete q('heroAmb').dataset.key;
     const copy = q('heroCopy');
+    copy.classList.remove('flow-lines');
     copy.replaceChildren(el('div', 'hero-kicker', 'مانجا · مانهوا · مانها'), el('h3', 'hero-name', 'VANTARA'));
     q('heroDots')?.replaceChildren();
   }
@@ -995,6 +998,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get unbindMangaDepth() { return unbindMangaDepth; }, set unbindMangaDepth(v) { unbindMangaDepth = v; },
       get closeDetailMenu() { return closeDetailMenu; },
       get desktopPointer() { return desktopPointer; },
+      get artFor() { return artFor; },
       get bindDetailTabs() { return bindDetailTabs; },
       get paintDetailTools() { return paintDetailTools; },
       get el() { return el; },
@@ -1402,8 +1406,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
         }
         const row = chapterRow(w, r, read(r), chapterKeyOf(ref, r) === nextKey);
         if (timeline && Date.now() - Number(r.chapter?.dateUpload) < 14 * 86_400_000) {
+          // «جديد» مرة واحدة: علامة الصف نفسها، وهنا نقطة الخط الزمني المضيئة
           row.classList.add('wt-new');
-          row.querySelector('.t > b')?.append(el('span', 'wt-tag', 'جديد'));
         }
         fragment.append(row);
       }
@@ -1722,6 +1726,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       for (const p of q('detail').querySelectorAll('.mw-tab')) p.hidden = p.dataset.panel !== tab.dataset.tab;
       if (tab.dataset.tab === 'similar') paintSimilar();
     });
+    // الألواح موصولة (join.js): تُسحب بالإصبع، و«مشابهة» تُملأ قبل أن تدخل
+    bar.addEventListener('join:fill', () => paintSimilar());
+    joinTabs(bar.parentElement);
   }
   // Moved to shell/work-gallery.js (4 declarations; 2 stateful statements stay here in order). Created lazily.
   var workGallerySection$;
@@ -1737,8 +1744,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function paintSimilar() { return workGallerySection().paintSimilar.apply(this, arguments); }
   function similarWorks() { return workGallerySection().similarWorks.apply(this, arguments); }
   function paintSimilarTab(w) {
-    const tab = q('similarTab');
+    const tab = q('similarTab'), section = q('similarSection');
     if (tab) tab.hidden = !similarWorks(w).length;
+    if (section && String(state.current?.id) === String(w.id)) { section.hidden = !similarWorks(w).length; if (!section.hidden) paintSimilar(); }
   }
 
   // Moved to shell/personal-rating.js (11 declarations; 9 stateful statements stay here in order). Created lazily.

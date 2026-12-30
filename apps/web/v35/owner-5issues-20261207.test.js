@@ -186,8 +186,10 @@ describe('Owner 5 Issues (7 Dec 2026) — RED -> GREEN verification', () => {
       document.body.append(box);
 
       // Adjacent slides (bg2, bg3) must be preloaded immediately when painting slide 0!
-      expect(preloadedUrls).toContain('https://img.test/bg2.jpg');
-      expect(preloadedUrls).toContain('https://img.test/bg3.jpg');
+      // الجاران (التالي والسابق بعد الدوران) مبنيان بصورتيهما في الصفحة، لا محمّلان في الخلفية فقط
+      const built = [...box.querySelectorAll('.cn-bill-img')].map((n) => n.getAttribute('src'));
+      expect(built).toContain('https://img.test/bg2.jpg');
+      expect(built).toContain('https://img.test/bg4.jpg');
     } finally {
       globalThis.document = prevDoc;
       globalThis.Image = prevImg;
@@ -195,7 +197,7 @@ describe('Owner 5 Issues (7 Dec 2026) — RED -> GREEN verification', () => {
     }
   });
 
-  it('Issue 3: anime-today todayHero uses double-rAF before adding .in so cached swaps always crossfade smoothly', async () => {
+  it('Issue 3: anime-today todayHero swaps two real layers, never one that is rebuilt', async () => {
     const { document, el } = makeDom();
     const prevDoc = globalThis.document;
     const prevImg = globalThis.Image;
@@ -265,19 +267,10 @@ describe('Owner 5 Issues (7 Dec 2026) — RED -> GREEN verification', () => {
       buttons[0].click(); // order puts further-future first (Anime B is index 0, Anime A is index 1)
       await new Promise((r) => setTimeout(r, 20));
 
-      const layers = [...hero.querySelectorAll('.ah-art-layer')];
-      const newest = layers[layers.length - 1];
-      expect(newest.classList.contains('in')).toBe(false);
-
-      // Flush FIRST rAF only: with double-rAF, .in must NOT be added on the very first rAF!
-      const firstBatch = rafQueue.splice(0, rafQueue.length);
-      firstBatch.forEach((fn) => fn());
-      expect(newest.classList.contains('in')).toBe(false);
-
-      // Flush SECOND rAF: NOW .in MUST be added!
-      const secondBatch = rafQueue.splice(0, rafQueue.length);
-      secondBatch.forEach((fn) => fn());
-      expect(newest.classList.contains('in')).toBe(true);
+      // قرار 30 ديسمبر (flow.js): التبديل كله بتقدّم واحد. المختار وحده ظاهر، والآخر باقٍ مخفيًا لا يُعاد بناؤه
+      const shown = [...hero.querySelectorAll('.ah-art-layer:not(.flow-off) img')].map((n) => n.src ?? n.getAttribute('src'));
+      expect(shown).toEqual(['https://img.test/b-wide.jpg']);
+      expect(hero.querySelectorAll('.ah-art-layer')).toHaveLength(2);
     } finally {
       globalThis.document = prevDoc;
       globalThis.Image = prevImg;

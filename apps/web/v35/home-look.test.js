@@ -58,10 +58,23 @@ it('زر «قائمتي» يقول حاله بعد كل ضغطة', () => {
 
 it('النقاط: المختار واحد دائمًا، وسبع على الأكثر، وعمل واحد بلا نقاط', () => {
   const dots = heroDots(el);
-  const at = () => [dots.node.children.length, [...dots.node.children].findIndex((n) => n.className === 'on')];
-  dots.set(2, 5); expect(at()).toEqual([5, 2]);
-  dots.set(19, 20); expect(at()).toEqual([7, 6]);
-  dots.set(0, 1); expect(dots.node.children.length).toBe(0);
+  const at = (index, total) => { dots.resize(total); dots.set(index); return [dots.node.children.length, [...dots.node.children].findIndex((n) => n.className === 'on')]; };
+  expect(at(2, 5)).toEqual([5, 2]);
+  expect(at(19, 20)).toEqual([7, 6]);
+  expect(at(0, 1)[0]).toBe(0);
+});
+
+it('النقاط تمشي مع الإصبع: الطول ينتقل من نقطة إلى التي تليها، والصف لا يتغير عرضه', () => {
+  const dots = heroDots(el, 5), at = (t) => dots.layers(1, 2).map((l) => l.at(t));
+  const long = (p) => 20 - 2 * p.w;
+  for (const t of [0, 0.25, 0.5, 1]) {
+    const all = at(t);
+    expect(long(all[1]) + long(all[2])).toBeCloseTo(26, 6);
+    expect(all.reduce((sum, p) => sum + long(p), 0)).toBeCloseTo(44, 6);
+    // الفراغ بين كل نقطتين ثابت (6)
+    const edges = all.map((p) => ({ right: -p.x + p.w, left: -p.x + 20 - p.w }));
+    for (let i = 1; i < 5; i += 1) expect(edges[i].right - edges[i - 1].left).toBeCloseTo(6, 6);
+  }
 });
 
 it('الغلاف الطولي للسينمائي على الجوال وحده', () => {

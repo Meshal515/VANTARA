@@ -370,6 +370,9 @@ export function createChapterTranslation(ctx) {
       sub.append(bar);
     } else if (next === null) {
       label.textContent = 'لا فصول متاحة';
+      // لا فصول ولا نبذة وصلت: هيكل القصة يبقى يلمع بلا نهاية، فيُطوى حتى تصل
+      const story = ctx.q('summaryBlock');
+      if (story && ctx.state.current?.description === undefined) story.hidden = true;
       if (ctx.q('sourceRow')?.querySelector('.skeleton-inline')) ctx.q('sourcesBlock').hidden = true;
       if (ctx.q('chapterRanges')?.querySelector('.skeleton-inline')) ctx.q('chapterRanges').hidden = true;
     }
@@ -524,7 +527,10 @@ export function createChapterTranslation(ctx) {
   function paintProgress(w, readCount, total) {
     const box = ctx.q('detailProgress');
     if (!box) return;
-    box.hidden = false;
+    // لم يبدأ بعد: خط فارغ وجملة «لم تبدأ بعد» لا يقولان شيئًا لا يقوله الزر. «من حيث وقفت» تقدمه جزء من بطاقته
+    box.hidden = !readCount && !lookIs('resume');
+    ctx.q('readCta')?.style.setProperty('--read', (readCount / total).toFixed(4));
+    ctx.q('readCta')?.classList.toggle('has-read', readCount > 0);
     ctx.q('progressFill').style.width = `${Math.round((readCount / total) * 100)}%`;
     const left = total - readCount;
     const did = readCount ? `قرأت ${readCount} من ${total}` : 'لم تبدأ بعد';
