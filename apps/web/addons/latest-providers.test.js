@@ -49,6 +49,15 @@ describe('محوّلات Aniyomi وCloudStream عبر محرك الأنمي', ()
     expect(plugin.page).toHaveBeenLastCalledWith({ sourceId: 'addon|cs3|cs3_Akwam', listing: 'section:1', page: 1 });
     expect(await list[0].units({ url: '/a' })).toEqual([{ number: 12, season: null, publishedAt: 99 }, { number: 11, season: null }]);
   });
+  it('حلقات كل تواريخها «الآن» تصل بلا تاريخ، والتاريخ بالثواني يصل بالملي ثانية', async () => {
+    const now = Date.UTC(2026, 11, 30, 12);
+    const only = async (episodes) => (await animeProviders({ plugin: { ...plugin, episodes: async () => ({ episodes }) } }))[0].units({ url: '/a' });
+    expect((await only([1, 2, 3, 4, 5].map((number) => ({ number, date: now + number })))).some((u) => 'publishedAt' in u)).toBe(false);
+    expect(await only([{ number: 7, date: now / 1000 }])).toEqual([{ number: 7, season: null, publishedAt: now }]);
+    // تواريخ حقيقية متباعدة تبقى كما هي
+    const real = [1, 2, 3, 4].map((number) => ({ number, date: now - number * 864e5 }));
+    expect((await only(real)).map((u) => u.publishedAt)).toEqual(real.map((e) => e.date));
+  });
   it('بلا محرك أنمي (ويندوز أو الويب): لا محوّلات بلا خطأ', async () => {
     expect(await animeProviders({ plugin: null })).toEqual([]);
   });

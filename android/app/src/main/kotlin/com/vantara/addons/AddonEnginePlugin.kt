@@ -27,7 +27,14 @@ class AddonEnginePlugin : Plugin() {
         val id = call.getString("requestId") ?: return call.reject("معرف الطلب مطلوب")
         scope.launch {
             try { val text = client.request(url, id, call.getInt("limit") ?: 2 * 1024 * 1024, (call.getInt("timeout") ?: 15000).toLong()); call.resolve(JSObject().put("text", text)) }
-            catch (_: Exception) { call.reject("تعذّر طلب الإضافة أو انتهت مهلته؛ لم يتغير مصدر الفيديو") }
+            catch (error: Exception) {
+                val message = "تعذّر طلب الإضافة أو انتهت مهلته؛ لم يتغير مصدر الفيديو"
+                when (error) {
+                    is AddonHttpException -> call.reject(message, "ADDON_HTTP", JSObject().put("status", error.status).put("retryAfter", error.retryAfter))
+                    is java.io.InterruptedIOException -> call.reject(message, "ADDON_TIMEOUT")
+                    else -> call.reject(message)
+                }
+            }
         }
     }
     @PluginMethod fun cancel(call: PluginCall) { call.getString("requestId")?.let(client::cancel); call.resolve() }
