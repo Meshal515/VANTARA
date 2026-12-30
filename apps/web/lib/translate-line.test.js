@@ -346,6 +346,26 @@ describe('what cannot be translated is said, and what was shown stays', () => {
     } finally { full = false; }
   });
 
+  it('a drawing that fails is in the log with its reason, and the page stays readable from its bubbles', async () => {
+    const log = [];
+    device.render = () => Promise.reject(new Error('webp write failed'));
+    const line = newLine({ record: (e) => log.push(e) });
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => seen.text)).toBeTruthy();
+    expect(seen.text.ready).toBe(true);
+    expect(log.filter((e) => e.from === 'draw')).toEqual(Array(3).fill(expect.objectContaining({ step: 'render', error: 'webp write failed', pageIndex: 0 })));
+  });
+
+  it('text neither reading understands stays as drawn: the page is finished, not failed, and nobody is asked to try again', async () => {
+    device.regions = () => [region('a', { status: 'skipped:unreadable', source: '' })];
+    const line = newLine();
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => seen.final)).toMatchObject({ image: null, incomplete: false, unread: 1 });
+    expect([calls.analyze.length, calls.ask.length, seen.fail]).toEqual([1, 0, null]);
+  });
+
   it('missing models are reported as such', async () => {
     device.quick = () => Promise.reject(new Error('models_missing'));
     const seen = page(newLine(), 0);

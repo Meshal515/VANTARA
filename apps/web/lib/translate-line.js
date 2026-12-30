@@ -207,6 +207,7 @@ export function createPageLine({
 
   async function load(page) {
     const { meta, early } = page;
+    const from = now();
     const src = await within(page.load(), timeouts.load);
     const path = filePathFromSrc(src) ?? await stagedPathFromSrc(src);
     if (!page.alive) return;
@@ -227,7 +228,8 @@ export function createPageLine({
     const id = `${hash}|${meta.speed === 'fast' ? 'fast' : 'smart'}`;
     let work = works.get(id);
     if (!work) {
-      work = { ...(paused.get(id) ?? { id, hash, arabic: {}, step: 'quick', finalTries: 0 }), src, path, meta, sync: page.sync, subs: new Set(), busy: false, since: page.since, clock: stopwatch(), native: {} };
+      work = { ...(paused.get(id) ?? { id, hash, arabic: {}, step: 'quick', finalTries: 0 }), src, path, meta, sync: page.sync, subs: new Set(), busy: false, since: page.since, readyAt: now(), clock: stopwatch(), native: {} };
+      work.clock.stages.image = now() - from;
       paused.delete(id);
       if (refresh) Object.assign(work, { refresh: true, local, step: 'quick', reply: null });
       else if (!work.reply) {
@@ -289,6 +291,7 @@ export function createPageLine({
     async quick(work) {
       const from = now();
       expectLuna(work.hash, work.meta);
+      work.clock.stages.turn ??= from - work.readyAt;
       const out = await engine.quickPage({ path: work.path, pageHash: work.hash, chapterKey: work.meta.chapterKey, pageIndex: work.meta.pageIndex, priority: orderOf(work) <= 1 ? 'high' : 'low', thumbnail: Boolean(work.needImage) });
       work.clock.stages.quick = (work.clock.stages.quick ?? 0) + (now() - from);
       quickMs += 0.2 * (now() - from - quickMs);
@@ -365,7 +368,7 @@ export function createPageLine({
       if (!work.refresh) {
         record({ at: now(), from: 'quick', via: viaOf(work), runId: work.meta.runId ?? null, chapterKey: work.meta.chapterKey ?? null, pageIndex: work.meta.pageIndex ?? null, hash: work.hash,
           regions: readable.length, bubbles: readable.filter((r) => bubbleShown(r, work.arabic[r.id])).length, waitForFinal: readable.filter((r) => r.flat === false).length,
-          firstBubbleMs: (work.firstAt ?? now()) - work.since, allBubblesMs: (work.readAt ?? work.allAt ?? now()) - work.since, stages: { ...work.clock.stages }, native: work.native });
+          firstBubbleMs: (work.firstAt ?? now()) - work.since, allBubblesMs: (work.readAt ?? work.allAt ?? now()) - work.since, firstAt: work.firstAt ?? null, stages: { ...work.clock.stages }, native: work.native });
       }
       afterText(work);
     },
@@ -380,7 +383,8 @@ export function createPageLine({
       const unknown = Number(work.analysis?.coverageUnknown ?? work.analysis?.perf?.counts?.coverageUnknown ?? 0);
       if (!readable.length) {
         const textless = !regions.length && unknown === 0;
-        return done(work, { image: null, regions, translated: 0, engine: 'device', incomplete: !textless, textless, native: work.native, incompleteReasons: incompleteReasonsOf({ textless, coverageUnknown: unknown, readable: 0, regions }) });
+        // القراءتان لم تفهما ما فيها (خط مرسوم، خربشة): محاولة ثالثة تعطي النتيجة نفسها، فتبقى بأصلها ولا يُطلب منك «أعد»
+        return done(work, { image: null, regions, translated: 0, engine: 'device', incomplete: false, textless, unread: textless ? 0 : Math.max(1, regions.length), native: work.native });
       }
       // ما رأته القراءة الثانية ولم تره السريعة (أو صفحة بلا سريعة): يُسأل عنه، والخادم يسأل Luna عن الناقص وحده
       work.step = work.reply && !unansweredIds(readable, work.reply).length ? 'render' : 'patch';
@@ -555,7 +559,7 @@ export function createPageLine({
       logPage({ via: 'repair', runId: meta.runId, imagePath: work.path }, meta, hash, work.clock, { from: 'repair', accepted: false, error: null, incomplete: Boolean(result.incomplete), translated: result.translated ?? 0, regions: (result.regions ?? []).length, native: result.native });
       return end(work);
     }
-    const log = { textless: Boolean(result.textless), regions: (result.regions ?? []).length, translated: result.incomplete ? 0 : result.translated, incomplete: Boolean(result.incomplete), incompleteReasons: result.incompleteReasons ?? null, engine: result.engine ?? null, native: result.native };
+    const log = { textless: Boolean(result.textless), regions: (result.regions ?? []).length, translated: result.incomplete ? 0 : result.translated, incomplete: Boolean(result.incomplete), incompleteReasons: result.incompleteReasons ?? null, engine: result.engine ?? null, ...(result.unread ? { unread: result.unread } : {}), native: result.native };
     const deps = { via: viaOf(work), runId: meta.runId, imagePath: work.path };
     if (result.incomplete) {
       // لا تُنشر صورة فيها إنجليزي باقٍ: الفقاعات تبقى، والرسم يُعاد مرات معدودة بعد كل ما ينتظر
@@ -566,7 +570,7 @@ export function createPageLine({
       if (work.noQuick) { keep(work); return end(work, 'fail', 'incomplete'); }
       return end(work, 'text', paint(work));
     }
-    const value = { image: result.image ?? null, regions: result.regions ?? [], translated: result.translated ?? 0, engine: result.engine ?? null, incomplete: false, at: now(), tries: 0, pack: packFixed(work) };
+    const value = { image: result.image ?? null, regions: result.regions ?? [], translated: result.translated ?? 0, engine: result.engine ?? null, incomplete: false, ...(result.unread ? { unread: result.unread } : {}), at: now(), tries: 0, pack: packFixed(work) };
     const written = writePageCache(hash, meta, value);
     const persisted = (await written.written).every((k) => typeof k === 'string');
     logPage(deps, meta, hash, work.clock, { from: result.cached ? 'friends' : 'model', cacheKey: written.cacheKey, ...log, saved: persisted });
@@ -582,6 +586,8 @@ export function createPageLine({
     Promise.resolve().then(() => within(steps[step](work), timeouts[{ patch: 'ask', text: 'quick' }[step] ?? step])).catch((error) => {
       if (works.get(work.id) !== work) return;
       const message = String(error?.message ?? '');
+      // كان يُبتلع: تقرير يقول «0 فشل» ورسم يفشل صفحة بعد صفحة
+      if (['quick', 'analyze', 'patch', 'render'].includes(step)) record({ at: now(), from: 'draw', step, error: String(error?.code ?? message).slice(0, 80) || 'unknown', via: viaOf(work), runId: work.meta.runId ?? null, chapterKey: work.meta.chapterKey ?? null, pageIndex: work.meta.pageIndex ?? null });
       if (message.includes('models')) return fail(work, 'models_missing');
       // السريعة تعثّرت لصفحة: التحليل الكامل طريقها، لا صفحة ميتة
       if (step === 'quick') { work.noQuick = true; work.step = 'analyze'; return; }

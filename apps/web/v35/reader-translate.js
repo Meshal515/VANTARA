@@ -412,6 +412,7 @@ export function createReaderTranslation(deps) {
     if (seg.tl && !disabledReason) stall.view({ chapterKey: keyOf(seg.row), pageIndex: at, runId, ready: pageReady(seg, at) || seg.tl.failed.has(at) });
     if (!ensureModelsOrOffer()) return;
     startLesson();
+    if (seg.tl && !seg.tl.opened) { seg.tl.opened = true; recordPerf({ at: Date.now(), from: 'open', runId, chapterKey: keyOf(seg.row), pageIndex: at, pages: seg.slots.length }); }
     enqueue(seg);
     if (segs[i + 1]) enqueue(segs[i + 1]);
   }

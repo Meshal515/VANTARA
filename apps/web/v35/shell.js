@@ -51,7 +51,8 @@ import { createMajlis } from './majlis.js';
 import { createFriends } from './friends.js';
 import { createRoom } from './majlis-chat.js';
 import { prepareRoomAvatar } from './media-encode.js';
-import { endpoints } from '../lib/config.js';
+import { appVersion, endpoints } from '../lib/config.js';
+import { deviceKey } from '../lib/translate-key.js';
 import { displayTitle, mergeEditions, serverEditions } from './work-ref.js';
 import { createProfile } from './profile.js';
 import { openShareSheet } from './share.js';
@@ -1167,7 +1168,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       copy.innerHTML = `${glyph('share')}<span>انسخ التقرير</span>`;
       copy.onclick = async () => {
         try {
-          await navigator.clipboard.writeText(formatReport(readPerf(), cleaning));
+          await navigator.clipboard.writeText(formatReport(readPerf(), cleaning, { version: appVersion(), key: (await deviceKey())?.set ? 'device' : 'server' }));
           toast('انسخ. ألصقه لي');
         } catch {
           toast('ما قدرت أنسخ');
