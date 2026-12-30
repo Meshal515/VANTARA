@@ -182,7 +182,7 @@ export function createSocial(ctx) {
       }
       const perf = summarize(readPerf());
       if (diagnosticsUi.visible()) rows.push(
-        row('activity', 'أداء الترجمة', 'زمن كل مرحلة على جوالك، لكل صفحة وفصل، وقياس القديم مقابل الجديد', {
+        row('activity', 'أداء الترجمة', 'زمن كل مرحلة على جوالك، لكل صفحة وفصل، ونسخ التقرير', {
           value: perf.text.median ? `${(perf.text.median / 1000).toFixed(1)} ث/صفحة` : null,
           run: openPerfSheet,
         }),
