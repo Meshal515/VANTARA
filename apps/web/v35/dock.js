@@ -1044,8 +1044,11 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     if (focus && viaKeys) (open ? opts.find((o) => o.dataset.arg === section) : sw)?.focus?.({ preventScroll: true });
   };
   let viaKeys = false;
-  globalThis.document?.addEventListener?.('keydown', () => (viaKeys = true), true);
-  globalThis.document?.addEventListener?.('pointerdown', () => (viaKeys = false), true);
+  const onKeys = () => { viaKeys = true; };
+  const onPointer = () => { viaKeys = false; };
+  const page = globalThis.document;
+  page?.addEventListener?.('keydown', onKeys, true);
+  page?.addEventListener?.('pointerdown', onPointer, true);
 
   // لوحة المفاتيح بين الأقسام المفتوحة (يمين = السابق في RTL)
   bar.addEventListener('keydown', (e) => {
@@ -1205,14 +1208,16 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
   };
   globalThis.addEventListener?.('resize', reseat);
   let barWidth = 0;
+  let barResize = null;
   if (typeof globalThis.ResizeObserver === 'function') {
-    new globalThis.ResizeObserver(([entry]) => {
+    barResize = new globalThis.ResizeObserver(([entry]) => {
       const w = Math.round(entry?.contentRect?.width ?? 0);
       if (!w || w === barWidth) return;
       const first = !barWidth;
       barWidth = w;
       if (!first && !open) reseat();
-    }).observe(bar);
+    });
+    barResize.observe(bar);
   }
   mark();
 
@@ -1260,6 +1265,15 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     refreshMaterial,
     /** تمرير الصفحة (من مستمع shell الوحيد): Glass يصغر عند العدسة (85%)، والحالي يشف هنا 50% بحجمه. */
     scrolled: (y) => (lens ? lens.scrolled(y) : plainScrolled(y)),
+    /** القشرة تُدمَّر (تبديل حساب): ما سُجّل على النافذة والمستند يُفكّ، وإلا بقي الشريط القديم كله حيًّا. */
+    destroy() {
+      page?.removeEventListener?.('keydown', onKeys, true);
+      page?.removeEventListener?.('pointerdown', onPointer, true);
+      globalThis.removeEventListener?.('resize', reseat);
+      barResize?.disconnect();
+      lens?.destroy();
+      lens = null;
+    },
     isOpen: () => open,
     toggle: () => setOpen(!open),
     open: () => setOpen(true),

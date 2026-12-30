@@ -323,6 +323,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // أجهزة امتلأ تخزينها بكاش الصور (قبل سقفه) تتحرر من أول إقلاع، فتُحفظ الإعدادات من جديد
   try { trimArtCache(); } catch { /* اختياري */ }
   migrateAppearance();
+  // ما سُجّل خارج جذر القشرة (النافذة، المستند، نواقل الوحدات) يُفكّ في destroy: مستمع واحد باقٍ يمسك القشرة القديمة كلها
+  // في الذاكرة بعد تبديل الحساب ويبقى يعمل عليها
+  const teardown = [];
+  const listen = (target, type, fn, options) => { target?.addEventListener?.(type, fn, options); teardown.push(() => target?.removeEventListener?.(type, fn, options)); };
+  // مؤقتات القشرة: عمل مؤجّل (تجهيز الأقسام، التسخين، المسح) لا يعمل على قشرة خرج منها الحساب
+  const pendingTimers = new Set();
+  let destroyed = false;
+  const later = (fn, ms) => { if (destroyed) return 0; const t = setTimeout(() => { pendingTimers.delete(t); fn(); }, ms); pendingTimers.add(t); return t; };
+  teardown.push(() => { destroyed = true; for (const t of pendingTimers) clearTimeout(t); pendingTimers.clear(); });
   const root = el('div', 'v35');
   bindTabMotion(root);
   if (globalThis.Capacitor?.getPlatform?.() === 'android') root.classList.add('native-android');
@@ -511,13 +520,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // «حذف العمل» من التطبيق كله: بصمات الأعمال المحذوفة (بلا أسماء) من المزامنة، تُخفي العمل في كل مكان
   setRemovedSource(() => sync.rows('removed_work_tokens', () => true));
   // قاعدة الحذف الواحدة: أي بطاقة لعمل محذوف تُشال من أي شاشة (إلا الأرشيف)، الآن وفي كل رسم لاحق
-  installRemovedGate(root);
+  teardown.push(installRemovedGate(root));
   // ‹3› shell/saved-works.js: declarations that were here moved with the section above
 
   // ترجمة الفصول مقدمًا: الطابور المحفوظ (lib/translate-jobs.js)، يُنشأ مبكرًا فكل من يسأله يجده
   const translationJobs = createJobRunner({ sync, engine, translatePage, readerQuiet, concurrency:24, lookahead:40, prepareConcurrency:2, native: { jobProgress, jobFinished, jobStop } });
   const jobStatus = new Map(translationJobs.jobs().map((j) => [j.id, j.status]));
   let jobSheetRefresh = null;
+  teardown.push(() => translationJobs.dispose());
   translationJobs.subscribe((list) => {
     for (const j of list) {
       const was = jobStatus.get(j.id);
@@ -659,7 +669,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     return mountLegacy(container, work, opts, token, canonical);
   }
   // ‹4› shell/cards.js: declarations that were here moved with the section above
-  onCoverKnown((workId, url) => {
+  const stopCoverKnown = onCoverKnown((workId, url) => {
     for (const [container, work] of cardsSection().waitingCovers) {
       if (!container.isConnected) {
         cardsSection().waitingCovers.delete(container);
@@ -670,6 +680,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       void mountImage(container, { ...work, coverImage: { ...(work.coverImage ?? {}), extraLarge: url, large: url } });
     }
   });
+  teardown.push(stopCoverKnown, () => nearObserver?.disconnect());
   // ‹5› shell/cards.js: declarations that were here moved with the section above
   const DEX_RETRY_MS = 14 * 86_400_000;
   const dexTried = (() => { try { return JSON.parse(localStorage.getItem(cardsSection().DEX_TRIED_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
@@ -758,10 +769,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
   let handsAt = 0;
   let handsDown = 0;
   const noteHands = () => { handsAt = Date.now(); };
-  document.addEventListener('pointerdown', () => { handsDown += 1; noteHands(); }, { passive: true, capture: true });
-  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => { handsDown = Math.max(0, handsDown - 1); noteHands(); }, { passive: true, capture: true });
-  document.addEventListener('scroll', noteHands, { passive: true, capture: true });
-  document.addEventListener('wheel', noteHands, { passive: true, capture: true });
+  listen(document, 'pointerdown', () => { handsDown += 1; noteHands(); }, { passive: true, capture: true });
+  for (const type of ['pointerup', 'pointercancel']) listen(document, type, () => { handsDown = Math.max(0, handsDown - 1); noteHands(); }, { passive: true, capture: true });
+  listen(document, 'scroll', noteHands, { passive: true, capture: true });
+  listen(document, 'wheel', noteHands, { passive: true, capture: true });
   // ‹4› shell/home.js: declarations that were here moved with the section above
   // Moved to shell/manga-banner.js (13 declarations; 2 stateful statements stay here in order). Created lazily.
   var mangaBannerSection$;
@@ -2425,7 +2436,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (root.classList.contains('rail-collapsed')) return toggleRail();
     navTo('home');
   }
-  wideScreen?.addEventListener?.('change', () => {
+  listen(wideScreen, 'change', () => {
     closeDrawer();
     paintRail();
   });
@@ -2969,10 +2980,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // الإعدادات لكل واحد من العيال: ما يفهمه أي أحد فوق، والتقني تحت «النظام»
   // مطويًّا، وما قد يفصل التطبيق عن الخادم في «منطقة الخطر» بتأكيد صريح.
   // الشاشة القديمة تبقى لحالة واحدة: لا حساب بعد (أول إقلاع)، ولا واجهة أصلًا.
-  diagnosticsUi.subscribe(() => {
+  teardown.push(diagnosticsUi.subscribe(() => {
     refreshSettings();
     if (!diagnosticsUi.visible() && root.querySelector('[data-diagnostic-sheet]')) closeSheet();
-  });
+  }));
   let apkVersion = null;
   let apkVersionAsked = false;
   // ‹3› shell/social.js: declarations that were here moved with the section above
@@ -4906,7 +4917,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     dockCtl?.scrolled?.(window.scrollY);
   };
   // مراقب الأداء أنزل مستوى الزجاج على هذا الجهاز: الشريط يتبع (قد يرجع للحالي)
-  window.addEventListener('vantara:glass-tier', () => dockCtl?.refreshMaterial?.());
+  listen(window, 'vantara:glass-tier', () => dockCtl?.refreshMaterial?.());
   window.addEventListener('scroll', onScroll, { passive: true });
 
   const onKey = (e) => {
@@ -5076,21 +5087,21 @@ export function mountV35(deps, { page = 'home' } = {}) {
         refreshSettings();
       })
       .catch(() => {});
-  setTimeout(checkTranslationAccess, 1500);
+  later(checkTranslationAccess, 1500);
   // ما وصل هذا الجهاز قبل فتح الشاشة: المرسل يرى «وصله» الآن لا عند أول مجلس
-  setTimeout(() => {
+  later(() => {
     majlis.acknowledgeDelivered();
   }, 0);
   // التسخين مؤجل إلى سكون الرئيسية، ولا يزاحم البحث.
-  setTimeout(() => {
-    const idle = () => !document.hidden && currentPage() === 'home' && root.dataset.section === 'manga';
+  later(() => {
+    const idle = () => !destroyed && !document.hidden && currentPage() === 'home' && root.dataset.section === 'manga';
     if (!available() || !idle()) return;
     const seen = new Set();
     const works = [...libraryWorks('all'), ...historyWorks().slice(0, 12)].filter((w) => !seen.has(w.id) && seen.add(w.id));
     void prewarm(works, { onDone: (full) => rememberWork(full), shouldContinue: idle });
   }, 30_000);
   // ‹5› shell/experience.js: declarations that were here moved with the section above
-  setTimeout(() => void sweepLatest(), 15_000);
+  later(() => void sweepLatest(), 15_000);
   // لا مؤقت ثانٍ هنا (PF3): نبضة refreshChapters الواحدة تشغّل المسح بعد تحديث الرئيسية أو وحده.
 
   const profile = createProfile({
@@ -5304,7 +5315,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   });
   // ‹8› shell/experience.js: declarations that were here moved with the section above
   // الـPWA بلا رفيق (قرار المالك): لا سؤال للخادم ولا أثر في القائمة
-  if (supports('rafiq')) setTimeout(() => void rafiq.check(), 2500);
+  if (supports('rafiq')) later(() => void rafiq.check(), 2500);
 
   const startSection = readSection();
   applySection(startSection);
@@ -5325,27 +5336,29 @@ export function mountV35(deps, { page = 'home' } = {}) {
   );
   const prewarmQueue = ['manga', 'anime', 'cinema'].filter((id) => !sectionSwitcherSection().warmed.has(id));
   const runNextPrewarm = () => {
+    if (destroyed) return;
     if (root.dataset.content === 'unified') return;
     if (!prewarmQuiet()) {
-      setTimeout(() => idle(runNextPrewarm), 1200);
+      later(() => idle(runNextPrewarm), 1200);
       return;
     }
     const nextId = prewarmQueue.shift();
     if (nextId) {
       if (!sectionSwitcherSection().warmed.has(nextId)) renderSection(nextId);
-      setTimeout(() => idle(runNextPrewarm), 250);
+      later(() => idle(runNextPrewarm), 250);
       return;
     }
     // Built is not laid out: a hidden section gets its first style and layout in a quiet idle slot
     // so the first switch stays smooth without interrupting active scrolling or transitions.
     idle(() => {
-      if (!prewarmQuiet()) { setTimeout(() => idle(runNextPrewarm), 1200); return; }
+      if (destroyed) return;
+      if (!prewarmQuiet()) { later(() => idle(runNextPrewarm), 1200); return; }
       const motion = sectionLayers();
       motion.prepare();
       void q('home')?.offsetHeight;
     });
   };
-  setTimeout(() => idle(runNextPrewarm), 2500);
+  later(() => idle(runNextPrewarm), 2500);
   if (root.dataset.content !== 'unified') {
     if (startSection === 'anime') anime.show();
     if (startSection === 'cinema') cinema.show();
@@ -5431,6 +5444,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
       clearInterval(chapterRefreshTimer);
       sheetController.destroy();
       kbDockCtrl.destroy();
+      dockCtl?.destroy?.();
+      mangaBannerSection$?.destroy();
+      profile.destroy?.();
+      downloadsUI.destroy?.();
+      for (const off of teardown.splice(0)) { try { off?.(); } catch { /* فكّ واحد لا يمنع الباقي */ } }
       document.removeEventListener('visibilitychange', refreshChapters);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll);

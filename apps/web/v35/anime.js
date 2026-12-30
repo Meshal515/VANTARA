@@ -961,7 +961,7 @@ export function createAnime(deps) {
   }
 
   /** المصادر سطرًا هادئًا واحدًا: نقطة حالة، ومن أين تشاهد. لا شرائح بإطارات. */
-  diagnosticsUi.subscribe(() => {
+  const offDiagnostics = diagnosticsUi.subscribe(() => {
     const health = document.querySelector('.an-health');
     if (health) void renderSourcesHealth(health);
     const m = state.detail;
@@ -1026,7 +1026,9 @@ export function createAnime(deps) {
   function preferredCode() { return animePlaybackSection().preferredCode.apply(this, arguments); }
   function rememberCode() { return animePlaybackSection().rememberCode.apply(this, arguments); }
   function workingServer() { return animePlaybackSection().workingServer.apply(this, arguments); }
-  engine.on('playback', (p) => {
+  // كل مستمع لأحداث المحرك يُفكّ في destroy: كان خمسة منها يبقى بعد تبديل الحساب ويمسك الأنمي والقشرة القديمين
+  const onEngine = (event, handler) => animePlaybackSection().unlisten.push(engine.on(event, handler));
+  onEngine('playback', (p) => {
     const cur = state.playing;
     if (!cur || (p.animeId ? String(p.animeId) !== String(cur.m.id) : p.session !== cur.session)) return;
     // An old native player must never credit playback to the account now signed in.
@@ -1082,14 +1084,14 @@ export function createAnime(deps) {
     }
   });
   // موسم آخر اختاره مضيف الغرفة من المشغّل الأصلي: غرفة الموسم الجديد تُفتح للجميع
-  engine.on('togetherWork', (e) => { deps.together?.()?.switchWork?.(e?.code, e?.key, e?.label ?? '', e?.mode ?? 'sync'); });
-  engine.on('episode', (e) => {
+  onEngine('togetherWork', (e) => { deps.together?.()?.switchWork?.(e?.code, e?.key, e?.label ?? '', e?.mode ?? 'sync'); });
+  onEngine('episode', (e) => {
     const cur = state.playing;
     if (!cur || String(e.animeId) !== String(cur.m.id)) return;
     cur.session = e.session;
     cur.n = e.episode;
   });
-  engine.on('server', (e) => {
+  onEngine('server', (e) => {
     if (e?.animeId && e.code) {
       rememberCode(e.animeId, e.code);
       if (e.sourceId && e.server) {
@@ -1102,7 +1104,7 @@ export function createAnime(deps) {
     }
   });
   // ‹2› anime/playback.js: declarations that were here moved with the section above
-  animePlaybackSection().unlisten.push(engine.on('outbox', () => void flushOutbox()));
+  onEngine('outbox', () => void flushOutbox());
   // قياس «تعذّر» من المشغّل الأصلي (أنمي وسينما): محاولة الحلقة وكل سيرفر، عدّادات بلا هوية
   animePlaybackSection().unlisten.push(engine.on('playstat', (e) => {
     reportSource(e);
@@ -1114,6 +1116,7 @@ export function createAnime(deps) {
   };
   document.addEventListener('visibilitychange', onVisible);
   animePlaybackSection().unlisten.push(() => document.removeEventListener('visibilitychange', onVisible));
+  animePlaybackSection().unlisten.push(offDiagnostics);
   const firstFlush = setTimeout(() => void flushOutbox(), 2500);
   animePlaybackSection().unlisten.push(() => clearTimeout(firstFlush));
 
@@ -1856,7 +1859,7 @@ export function createAnime(deps) {
   // ‹2› anime/library.js: declarations that were here moved with the section above
 
   // تقدّم الحلب يحدّث شاشة الصحة إن كانت مفتوحة
-  engine.on('catalog', () => {
+  onEngine('catalog', () => {
     const box = document.querySelector('.an-health');
     if (box?.isConnected) void renderSourcesHealth(box);
   });

@@ -217,7 +217,7 @@ export function createCinema(deps) {
       host.append(button('cn-link cn-diag-open', 'افحص المصادر', () => diagnoseSheet(state.detail)));
     }
   };
-  diagnosticsUi.subscribe(paintDiagnosticEntry);
+  const offDiagnostics = diagnosticsUi.subscribe(paintDiagnosticEntry);
 
   // Moved to cinema/storage.js (5 declarations; 1 stateful statements stay here in order). Created lazily.
   var cinemaStorageSection$;
@@ -1440,6 +1440,7 @@ export function createCinema(deps) {
 
   function destroy() {
     globalThis.removeEventListener?.('scroll', onHeaderScroll);
+    offDiagnostics?.();
     clearTimeout(searchTimer);
     try { offPlayback?.(); } catch {}
     for (const w of gridWatchers) w.io?.disconnect();
