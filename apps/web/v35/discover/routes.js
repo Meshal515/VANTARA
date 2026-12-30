@@ -5,7 +5,7 @@
  * القشرة تنادي `leaving` قبل تبديل الصفحة و`arrived` بعده. من بدأ الطريق سجّله بـ`go(to, …)`؛ وصفحة لا طريق إليها
  * تأخذ حركة الصفحات المعتادة كما هي.
  */
-import { createFlight, rectIn, textPose, track } from '../join.js';
+import { createFlight, rectIn, textPose, track } from '../shared-element.js';
 import { reduced } from '../motion-system.js';
 
 /** فن صفحة العمل الذي يستقبل الغلاف، بالترتيب. صفحة بتصميم آخر تعلن عنصرها بـ`data-join-hero`. */

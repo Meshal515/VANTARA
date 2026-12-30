@@ -88,7 +88,7 @@
 .v35 .dw-amb { filter: blur(34px) saturate(1.25); transform: scale(1.25); }
 .v35 .dw-amb { position: absolute; inset: 0; }
 .v35 .dw-amb.in { opacity: 0.6; transition: none; }
-/* النافذة (join.js): مشهد يملأ، أو كتاب واقف. الميل والظل من scene.js لأنهما جزء من الحركة */
+/* النافذة (shared-element.js): مشهد يملأ، أو كتاب واقف. الميل والظل من scene.js لأنهما جزء من الحركة */
 .v35 .jt { position: absolute; display: block; transform-origin: 50% 50%; }
 .v35 .jt-clip { position: absolute; inset: 0; overflow: hidden; }
 .v35 .jt-plate { position: absolute; inset: 0; transform-origin: 0 0; }

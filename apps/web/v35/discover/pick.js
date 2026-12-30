@@ -4,7 +4,7 @@
  */
 import { loadAnimeArt } from '../../lib/anime-art.js';
 import { unique, worldOf } from '../../lib/discover-feed.js';
-import { createJoint, knownRatio, ratioOf, rectIn, track } from '../join.js';
+import { createJoint, knownRatio, ratioOf, rectIn, track } from '../shared-element.js';
 import { DUR, EASE, SHIFT, press, reduced, run } from '../motion-system.js';
 import { WORLDS } from './parts.js';
 

@@ -2,7 +2,7 @@
  * أجزاء «اكتشف» المشتركة: الصورة، والبطاقة، وسطر المعلومات، والاسم أو الشعار. كل صفحاته تبني منها، فالعمل يبدو
  * نفسه في المشهد والنتائج والتصنيف والاختيار.
  */
-import { flipKeyed, track } from '../join.js';
+import { flipKeyed, track } from '../shared-element.js';
 import { DUR, EASE, SHIFT, reduced, run } from '../motion-system.js';
 
 export const WORLDS = Object.freeze([['all', 'الكل'], ['anime', 'أنمي'], ['manga', 'مانجا'], ['cinema', 'سينما']]);
@@ -116,7 +116,7 @@ export function createParts({ el, glyph, genreAr }) {
     if (!old.length) return;
     run(next, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.move, onDone: () => old.forEach((n) => n.remove()) });
   }
-  // ───── الوصل: ما تتشاركه صفحات «اكتشف» فوق join.js ─────
+  // ───── الوصل: ما تتشاركه صفحات «اكتشف» فوق shared-element.js ─────
   /** ضوء الغلاف خلف كل شيء: لا ينقطع بين عمل والذي يليه. */
   function glow() {
     const node = el('div', 'dw-glow');

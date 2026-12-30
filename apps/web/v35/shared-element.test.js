@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { bezier, boxTransform, coverSize, createFlight, createJoint, flipKeyed, flipPath, foldPath, plateTransform, pose, track, uprightTransform } from './join.js';
+import { bezier, boxTransform, coverSize, createFlight, createJoint, flipKeyed, flipPath, foldPath, plateTransform, pose, track, uprightTransform } from './shared-element.js';
 import { DUR, EASE } from './motion-system.js';
 
 /** يطبّق transform النافذة ثم اللوح على نقاط الصورة، بلا ميل: أين تقع حواف الصورة على الشاشة فعلًا. */

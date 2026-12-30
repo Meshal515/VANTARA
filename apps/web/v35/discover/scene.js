@@ -2,11 +2,11 @@
  * مشهد «اكتشف» الافتتاحي: عمل واحد يملأ الشاشة، وتقلّبه أنت (سحب، أو الشريط المصوّر على الكمبيوتر، أو الأسهم).
  * لا يلف وحده (قرار المالك). الأنمي والسينما مشهد عريض، والمانجا كتاب واقف أمام ضوئه: لكل قسم شخصيته.
  *
- * البنر نافذة واحدة (join.js) لا صورًا تُبدَّل: المشهد ينطوي حتى يصير الكتاب، والكتاب يُفتح حتى يملأ الشاشة، والكتاب
+ * البنر نافذة واحدة (shared-element.js) لا صورًا تُبدَّل: المشهد ينطوي حتى يصير الكتاب، والكتاب يُفتح حتى يملأ الشاشة، والكتاب
  * يُقلب على الذي يليه، والمصغّرة المضغوطة هي التي تكبر إلى البنر. والسحب يمسك التحوّل نفسه بالإصبع.
  */
 import { loadAnimeArt } from '../../lib/anime-art.js';
-import { createJoint, knownRatio, ratioOf, rectIn, track } from '../join.js';
+import { createJoint, knownRatio, ratioOf, rectIn, track } from '../shared-element.js';
 import { DUR, drag, reduced } from '../motion-system.js';
 import { KIND } from './parts.js';
 

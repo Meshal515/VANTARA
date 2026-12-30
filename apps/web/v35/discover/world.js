@@ -7,7 +7,7 @@
 import { catalogKey, catalogChoices, loadAddonCatalog, readAddonRows } from '../../lib/addon-rows.js';
 import { GENRES, catalogsOf, faceOf, fresh, fromCinema, loadFeed, related, savedFeed, unique, worldOf } from '../../lib/discover-feed.js';
 import { mountDepth } from '../depth.js';
-import { ratioOf, knownRatio, track } from '../join.js';
+import { ratioOf, knownRatio, track } from '../shared-element.js';
 import { DUR, SHIFT, reduced, reveal } from '../motion-system.js';
 import { agoAr } from '../updates-view.js';
 import { createBrowse } from './browse.js';

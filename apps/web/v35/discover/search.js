@@ -3,7 +3,7 @@
  * غير البحث»). قبل الكتابة: ما بحثت عنه والرائج أسماءً. وبعدها: أقرب نتيجة مشهدًا، ثم كل عالم بشبكته حين يصل.
  */
 import { bestMatch, loadFeed, savedFeed, searchAll, unique, worldOf } from '../../lib/discover-feed.js';
-import { createJoint, knownRatio, ratioOf } from '../join.js';
+import { createJoint, knownRatio, ratioOf } from '../shared-element.js';
 import { KIND, WORLDS, createParts } from './parts.js';
 
 export function createSearchPage(ctx) {

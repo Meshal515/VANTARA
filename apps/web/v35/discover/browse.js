@@ -3,7 +3,7 @@
  * صفوف. التصنيف نفسه في عالم آخر بلمسة، بلا مغادرة الصفحة.
  */
 import { GENRES, browse, faceOf, unique } from '../../lib/discover-feed.js';
-import { createJoint, knownRatio, ratioOf } from '../join.js';
+import { createJoint, knownRatio, ratioOf } from '../shared-element.js';
 import { reveal } from '../motion-system.js';
 import { WORLDS } from './parts.js';
 

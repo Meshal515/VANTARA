@@ -2,7 +2,7 @@
  * القمة: منصة واحدة وقائمة أسماء. المنصة نافذة لا تُستبدل: حين تختار اسمًا تنقلب إليه من جهته (أعلى أو أسفل)، والكتاب
  * يُفتح إلى مشهد والمشهد ينطوي إلى كتاب. وتبديل العالم يُبقيها في مكانها وتتحوّل هي نفسها.
  */
-import { createJoint, knownRatio, ratioOf } from '../join.js';
+import { createJoint, knownRatio, ratioOf } from '../shared-element.js';
 
 const BOOK = { r: 9, ry: 12, p: 900, shadow: 1, gloss: 1 };
 const FULL = { r: 0, bleed: 30 };
