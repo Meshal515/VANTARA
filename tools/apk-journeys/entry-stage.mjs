@@ -34,11 +34,21 @@ export async function runChooser() {
   const kept = [localStorage.getItem(KEY), localStorage.getItem(ONCE)];
   const seen = (n) => { const r = n?.getBoundingClientRect(); if (!r?.width) return false; const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return Boolean(hit && (n === hit || n.contains(hit))); };
   const { chooseLook } = await import('/screens/choose-look.js');
-  const began = performance.now();
-  const done = chooseLook({ section: 'manga' });
-  const out = { steps: [] };
-  out.live = await until(() => document.querySelector('.vchoose.is-live'), 15_000).then(Boolean);
-  out.readyMs = Math.round(performance.now() - began);
+  const out = { steps: [], tries: 0 };
+  let done = null;
+  // جهاز لم يجهّز المعاينة في ست ثوانٍ يذهب إلى الرئيسية بلا أثر (READY_MS): هذا مقبول في أول مرة على محاكٍ بارد، لا دائمًا
+  while (!out.live && out.tries < 3) {
+    out.tries += 1;
+    const began = performance.now();
+    done = chooseLook({ section: 'manga' });
+    let ended = false;
+    void done.then(() => { ended = true; });
+    await until(() => document.querySelector('.vchoose.is-live') || ended, 12_000);
+    out.live = Boolean(document.querySelector('.vchoose.is-live'));
+    out.readyMs = Math.round(performance.now() - began);
+    if (!out.live && ended) (await done)?.leave();
+    if (!out.live) await wait(1500);
+  }
   for (const pick of [0, 1, 0]) {
     if (!out.live) break;
     await wait(1100);

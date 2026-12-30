@@ -113,7 +113,7 @@ export function createStorageView(deps) {
         // ضغطتان: الأولى تعرض ما سيُحذف في الزر نفسه، والثانية تحذف
         if (!armed) {
           armed = true;
-          go.replaceChildren(el('span', null, `اضغط مرة ثانية لتأكيد حذف ${ids.size === 1 ? 'فئة واحدة' : `${ids.size} فئات`}`));
+          go.replaceChildren(el('span', null, `اضغط مرة أخرى لتأكيد حذف ${ids.size === 1 ? 'فئة واحدة' : `${ids.size} فئات`}`));
           return;
         }
         go.disabled = true;
@@ -284,7 +284,7 @@ export function createStorageView(deps) {
       // ضغطتان كما في الورقة: الأولى تسأل في الزر نفسه، والثانية تحذف
       if (!armed) {
         armed = true;
-        go.replaceChildren(el('span', null, `اضغط مرة ثانية لتأكيد حذف ${ids.size === 1 ? 'فئة واحدة' : `${ids.size} فئات`}`));
+        go.replaceChildren(el('span', null, `اضغط مرة أخرى لتأكيد حذف ${ids.size === 1 ? 'فئة واحدة' : `${ids.size} فئات`}`));
         return;
       }
       go.disabled = true;

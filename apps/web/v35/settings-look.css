@@ -172,8 +172,8 @@
 .v35 .hs-chev { flex: none; color: var(--text-4); transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1); }
 .v35 .is-open .hs-chev { transform: rotate(180deg); }
 .v35 .hs-edit { display: grid; gap: 14px; padding: 4px 0 20px; padding-inline-start: 32px; }
-.v35 .hs-name { all: unset; box-sizing: border-box; width: 100%; height: 48px; padding: 0 16px; border-radius: 14px; background: var(--surface-2); color: var(--text-1); font-size: 16px; font-weight: 600; }
-.v35 .hs-name::placeholder { color: var(--text-3); }
+.v35 input.hs-name { all: unset; box-sizing: border-box; width: 100%; height: 48px; padding: 0 16px; border-radius: 14px; background: var(--surface-2); color: var(--text-1); font-size: 16px; font-weight: 600; }
+.v35 input.hs-name::placeholder { color: var(--text-3); }
 .v35 .hs-hero-mark { display: grid; place-items: center; flex: none; width: 44px; height: 48px; color: var(--text-1); }
 .v35 .hs-sources { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 2px 18px; }
 .v35 .hs-source { all: unset; box-sizing: border-box; max-width: 100%; min-height: 44px; padding: 10px 16px; border-radius: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--surface-2); color: var(--text-1); font-size: 14.5px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -432,4 +432,70 @@
   .v35 #settingsPaneBody { max-width: 860px; padding-inline: 48px; margin-inline: 0; }
   .v35 .settings-wide-content :is(.setting, .vs-row):is(button, label) { border-radius: 14px; transition: background-color 200ms ease; }
   .v35 .settings-wide-content .sp-big { font-size: 64px; }
+}
+
+/* ───── صفحات الضبط (settings/tune.js): قائمة بترتيبك، والأول أكبر ───── */
+.v35 .tn { display: grid; gap: 22px; padding-bottom: 40px; color: var(--text-1); }
+.v35 .tn-side { display: grid; gap: 30px; min-width: 0; }
+.v35 .tn-section { display: grid; gap: 30px; min-width: 0; }
+.v35 .tn :is(h2, h3) { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.2px; color: var(--text-1); }
+.v35 .tn-head { display: grid; gap: 3px; }
+.v35 .tn-head p { margin: 0; font-size: 13.5px; font-weight: 500; line-height: 1.6; color: var(--text-3); }
+.v35 .tn-text { flex: 1; min-width: 0; display: grid; gap: 1px; text-align: start; }
+.v35 .tn-text strong { font-size: 16.5px; font-weight: 700; line-height: 1.45; color: var(--text-1); overflow-wrap: anywhere; }
+.v35 .tn-text small { font-size: 13.5px; font-weight: 500; line-height: 1.5; color: var(--text-3); }
+.v35 .tn-list { display: grid; margin-top: 8px; }
+.v35 .tn-item { position: relative; display: flex; align-items: center; min-height: 60px; background: var(--bg); }
+.v35 .tn-item:not(.tn-work) .tn-text strong { color: var(--text-2); }
+.v35 .tn-item:first-child:not(.tn-work) .tn-text strong { font-size: 21px; font-weight: 800; color: var(--text-1); }
+.v35 .tn-list.is-sorting .tn-item:not(.is-drag) { transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+.v35 .tn-item.is-drag { z-index: 2; border-radius: 18px; background: var(--surface-2); }
+.v35 .tn-item.is-drag .hs-grip { cursor: grabbing; }
+.v35 .tn-off { all: unset; flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-inline-end: -12px; border-radius: 50%; color: var(--text-4); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v35 .tn-add { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 6px; padding: 0 20px 0 24px; border-radius: 24px; background: var(--surface-2); color: var(--text-1); font-size: 15px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 120ms ease-out; }
+.v35 .tn-empty { margin: 8px 0; font-size: 14.5px; font-weight: 500; line-height: 1.6; color: var(--text-3); }
+.v35 .tn-picks { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.v35 .tn-pick { all: unset; box-sizing: border-box; min-height: 46px; padding: 0 18px; display: inline-grid; place-items: center; border-radius: 23px; background: var(--surface-2); color: var(--text-2); font-size: 15px; font-weight: 700; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 120ms ease-out; }
+.v35 .tn-pick.is-on { background: #f3f3f3; color: #0a0a0a; }
+.v35 :is(.tn-pick, .tn-add, .tn-lang):active { transform: scale(0.97); }
+.v35 .tn-toggle { display: flex; align-items: center; gap: 16px; min-height: 62px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v35 .tn-toggle .tn-text strong { font-size: 17px; font-weight: 800; }
+.v35 .tn-more { all: unset; display: flex; align-items: center; justify-content: space-between; min-height: 52px; font-size: 17px; font-weight: 800; color: var(--text-2); cursor: pointer; }
+.v35 .tn-more .icon { transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+.v35 .tn-more[aria-expanded='true'] .icon { transform: rotate(180deg); }
+.v35 .tn-works { display: grid; gap: 6px; }
+.v35 .tn-reset { all: unset; justify-self: start; min-height: 44px; display: inline-flex; align-items: center; font-size: 15px; font-weight: 700; color: var(--text-2); cursor: pointer; }
+.v35 :is(.tn-off, .tn-add, .tn-pick, .tn-more, .tn-reset, .tn-lang):focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+/* معاينة اللغات: مشهد، وما في ملفه، وما يعمل منه */
+.v35 .tn-scene { position: relative; display: grid; align-content: space-between; aspect-ratio: 358 / 216; border-radius: 22px; overflow: hidden; background: var(--surface-2); }
+.v35 .tn-pic { position: absolute; inset: 0; }
+.v35 .tn-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.12) 52%, rgba(0, 0, 0, 0.66)); }
+.v35 .tn-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
+.v35 .tn-file { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 14px 18px 0; }
+.v35 .tn-file small { flex: 0 0 100%; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.78); }
+.v35 .tn-file span { font-size: 15px; font-weight: 700; color: rgba(255, 255, 255, 0.66); }
+.v35 .tn-file .is-on { font-size: 23px; font-weight: 800; color: #fff; }
+.v35 .tn-line { position: relative; margin: 0; padding: 0 18px 18px; font-size: 19px; font-weight: 700; line-height: 1.5; text-align: center; color: #fff; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, 0.6); }
+
+/* ورقة اللغات */
+.v35 .tn-sheet, .tn-sheet { display: grid; gap: 14px; padding: 4px 2px 0; }
+.tn-sheet h2 { margin: 0; font-size: 22px; font-weight: 800; color: var(--text-1); }
+.tn-langs { display: grid; align-content: start; height: min(56vh, 520px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.tn-langs::-webkit-scrollbar { display: none; }
+.tn-lang { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 4px 2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tn-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--text-1); font-size: 15px; font-weight: 800; }
+.tn-lang[aria-pressed='true'] .tn-mark { background: #f3f3f3; color: #0a0a0a; }
+
+@media (min-width: 1024px) {
+  .v35 .tn--wide { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: start; }
+  .v35 .tn--wide .tn-side { order: 0; }
+  .v35 .tn--wide .tn-view { order: 1; position: sticky; top: 92px; }
+  .v35 .tn--wide .tn-scene { aspect-ratio: 1 / 1; }
+  .v35 .tn--wide .tn-line { font-size: 21px; padding-bottom: 30px; }
+  .v35 .settings-wide-content:has(> .tn--wide) { max-width: none; }
+  /* القائمة أطول من الشاشة: طرفها يبهت، فيُعرف أن تحته بقية */
+  .v35 #settingsBody.settings-wide .settings-wide-side { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); scrollbar-width: none; }
+  .v35 .sg--wide .sg-main { gap: 14px; }
+  .v35 .sg--wide .sg-row { min-height: 37px; }
 }

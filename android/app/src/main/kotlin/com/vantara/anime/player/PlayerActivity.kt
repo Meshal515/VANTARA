@@ -150,6 +150,8 @@ class PlayerActivity : Activity() {
         val fromMoment: String? = null,
         /** VANTARA Together (JSON: TogetherLaunch): المشغّل داخل غرفة مع الأصدقاء. */
         val together: String? = null,
+        /** ما ضبطه الشخص في الإعدادات ولهذا العمل (JSON: [PlayerTune]). */
+        val tune: String? = null,
         /** تقرير الذهب: ضغطة السيرفر الحقيقية ورجوع pick ونداء play من الواجهة (elapsedRealtime؛ 0 = لم تُقس). */
         val tappedAt: Long = 0L,
         val pickedAt: Long = 0L,
@@ -166,6 +168,7 @@ class PlayerActivity : Activity() {
     private var previewArt: android.graphics.Bitmap? = null
     private lateinit var topBar: LinearLayout
     private lateinit var player: ExoPlayer
+    private lateinit var languages: PlayerLanguages
     private lateinit var video: PlayerView
     private lateinit var root: FrameLayout
     private lateinit var controls: FrameLayout
@@ -350,7 +353,7 @@ class PlayerActivity : Activity() {
                 }
                 if (current?.id == c.id && addonSubtitles.accept(generation, tracks)) {
                     if (openSheet == SheetKind.SUBTITLES) sheet.refresh()
-                    autoArabicSubtitle()
+                    autoSubtitle()
                 }
                 } finally { gate.release() }
             }
@@ -358,17 +361,30 @@ class PlayerActivity : Activity() {
     }
 
     /**
-     * العربية تلقائيًا من إضافات الترجمة: بعد معرفة مسارات الفيديو، إن لم يكن فيه مسار عربي مختار
-     * ولم يختر المستخدم شيئًا، تُحمَّل أول نتيجة عربية؛ الفاشلة تُتجاوز بصمت (حتى 3 محاولات).
+     * الترجمة بلغات الشخص وترتيبها: من الفيديو نفسه، ثم من الإضافات. ما لم يختر بنفسه في هذه الجلسة، فأول لغة في قائمته
+     * تجهز تظهر، وتحل محلها لغة أعلى متى وصلت. ملف الإضافة الفاشل يُتجاوز بصمت (حتى 3 محاولات).
      */
-    private fun autoArabicSubtitle() {
-        if (subtitleUserChoice || autoSubtitleBusy || ownCues != null || autoSubtitleTried.size >= 3) return
+    private fun autoSubtitle() {
+        if (subtitleUserChoice || autoSubtitleBusy || ownSidecar != null) return
         if (player.playbackState == Player.STATE_IDLE || player.currentTracks.isEmpty) return
-        val embeddedArabic = player.currentTracks.groups.any { g -> g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { i -> g.isTrackSelected(i) && g.getTrackFormat(i).language?.startsWith("ar", true) == true } }
-        if (embeddedArabic) return
-        val next = addonSubtitles.tracks.firstOrNull { it.lang == "ar" && it.url !in autoSubtitleTried } ?: return
-        autoSubtitleTried += next.url
-        selectAddonSubtitle(next, auto = true)
+        val wanted = languages.wanted()
+        languages.allowText(wanted.isNotEmpty())
+        if (wanted.isEmpty()) return
+        val text = languages.text()
+        fun rankOf(t: AddonSubtitle) = languages.rank(wanted, TrackChoice.Track(t.lang))
+        // ما يظهر الآن ورتبته في قائمته: لا يُبدَّل إلا بأعلى منه
+        val now = if (ownCues != null) addonSubtitles.tracks.firstOrNull { it.id == selectedAddonSubtitle }?.let(::rankOf) ?: 0
+            else text.firstOrNull { it.selected }?.let { languages.rank(wanted, it.track) } ?: Int.MAX_VALUE
+        for (rank in wanted.indices) {
+            if (rank >= now) return
+            text.firstOrNull { languages.rank(wanted, it.track) == rank }?.let { return languages.select(it, C.TRACK_TYPE_TEXT) }
+            val next = addonSubtitles.tracks.firstOrNull { rankOf(it) == rank && it.url !in autoSubtitleTried } ?: continue
+            if (autoSubtitleTried.size >= 3) return
+            autoSubtitleTried += next.url
+            return selectAddonSubtitle(next, auto = true)
+        }
+        // لا شيء بلغاته، وفي الفيديو ترجمة لا تقول لغتها وجعلها صانعه الأولى
+        if (now == Int.MAX_VALUE && text.none { it.selected }) text.firstOrNull { it.track.isDefault && TrackChoice.known(it.track.lang) == null }?.let { languages.select(it, C.TRACK_TYPE_TEXT) }
     }
 
     private fun selectAddonSubtitle(track: AddonSubtitle, auto: Boolean = false) {
@@ -407,7 +423,7 @@ class PlayerActivity : Activity() {
             val cues = result.getOrNull()
             if (cues.isNullOrEmpty()) {
                 if (auto) {
-                    autoArabicSubtitle()
+                    autoSubtitle()
                 } else {
                     val err = result.exceptionOrNull()?.message?.take(60)
                     val why = if (!err.isNullOrBlank()) " ($err)" else " (ملف فارغ أو غير مدعوم)"
@@ -739,8 +755,7 @@ class PlayerActivity : Activity() {
             .setSeekBackIncrementMs(SEEK_MS)
             .setSeekForwardIncrementMs(SEEK_MS)
             .build()).let { inner -> SeekGuardPlayer(inner) { to -> noteSeek(inner, to); seekNeedsCues(to) } }
-        // العربية المضمّنة في الملف تُختار تلقائيًا (Media3 لا يفعّل الترجمة بلا لغة مفضلة)
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredTextLanguage("ar").build()
+        languages = PlayerLanguages(player, PlayerTune.parse(launch.tune)).apply { prefer() }
         player.addListener(listener)
         runCatching { com.vantara.addons.torrent.TorrentEngine.get(this).addTurboListener(turboFailed) }
         player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
@@ -824,7 +839,7 @@ class PlayerActivity : Activity() {
 
     /** زر الرجوع وأنت في غرفة: سؤال واحد بدل خروج صامت من الغرفة (TG16). */
     private fun confirmExitRoom() {
-        open(SheetKind.LEAVE, "تطلع من الغرفة؟", "أصدقاؤك يكملون المشاهدة بدونك") { body ->
+        open(SheetKind.LEAVE, "أتخرج من الغرفة؟", "أصدقاؤك يكملون المشاهدة بدونك") { body ->
             body.addView(pillButton("كمّل الفيديو بدون الغرفة", primary = true) { leaveTogether() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
             body.addView(pillButton("اطلع من المشغّل", primary = false) { sheet.close(); finish() },
@@ -1025,7 +1040,8 @@ class PlayerActivity : Activity() {
                 recordStartupOutput()
             }
             updateQualityLabel()
-            autoArabicSubtitle()
+            if (player.currentMediaItem?.mediaId == activeMediaId && languages.chooseAudio(activeMediaId) == TrackChoice.Why.OUTSIDE) askAudio()
+            autoSubtitle()
             // التقديم المضبوط يبقى: مسار مرفق جديد (حلقة تالية أو تبديل مسار) يُعرض بأنفسنا كذلك
             if (subtitleDelayMs < 0) takeOverSidecar()
             val selected = selectedAddonSubtitle ?: return
@@ -1128,6 +1144,9 @@ class PlayerActivity : Activity() {
         hideError()
         clearSkipTimings()
         val subtitleGeneration = clearAddonSubtitles()
+        // ما اختاره في هذه الجلسة صار في [PlayerLanguages.tune]، فالحلقة التالية والسيرفر الآخر يتبعانه
+        subtitleUserChoice = false
+        languages.prefer()
         current = c
         retriedWithoutAudio = withoutExternalAudio
         reportedStart = false
@@ -1665,6 +1684,8 @@ class PlayerActivity : Activity() {
         sheet = VSheet(root)
         sheet.onClose = {
             if (openSheet == SheetKind.TOGETHER) together?.panelClosed()
+            // سُئل عن الصوت فاختار أو أغلق الورقة: الفيديو يكمل
+            if (askingAudio && openSheet == SheetKind.AUDIO) { askingAudio = false; setPlayingQuietly(true) }
             openSheet = null
             if (player.isPlaying) scheduleHide()
         }
@@ -1768,7 +1789,7 @@ class PlayerActivity : Activity() {
         }
         right.addView(actionItem(null, "الجودة", names, badge = qualityLabel) { showQuality() })
         right.addView(actionItem(Glyph.Kind.SUBTITLES, "الترجمة", names) { showSubtitles() })
-        right.addView(actionItem(Glyph.Kind.AUDIO, "المسارات", names) { showAudio() })
+        right.addView(actionItem(Glyph.Kind.AUDIO, "الصوت", names) { showAudio() })
         right.addView(actionItem(Glyph.Kind.SPEED, "السرعة", names) { showSpeed() })
         right.addView(actionItem(Glyph.Kind.LOCK, "القفل", names) { setLocked(true) })
         right.glassGroup()
@@ -1922,7 +1943,7 @@ class PlayerActivity : Activity() {
             SkipRepository.Status.NOT_FOUND -> "لم يُسجّل توقيت لهذه الحلقة بعد"
             SkipRepository.Status.UNMATCHED -> "التوقيت الموجود لا يطابق نسخة الفيديو"
             SkipRepository.Status.MISSING_ID -> "تعذّر مطابقة معرّف الأنمي"
-            SkipRepository.Status.FAILED -> "تعذّر الاتصال بخدمة التوقيت؛ تقدر تعيد الجلب"
+            SkipRepository.Status.FAILED -> "تعذّر الاتصال بخدمة التوقيت. يمكنك إعادة المحاولة"
             SkipRepository.Status.SPECIAL -> "هذه الحلقة الخاصة تحتاج توقيتًا مستقلًا"
         }
     }
@@ -2466,31 +2487,67 @@ class PlayerActivity : Activity() {
         }
     }
 
-    /** المسارات الصوتية المضمّنة في الملف (عربي/ياباني/إنجليزي…، دبلجة، تعليق المخرج). */
+    /** «لهذا العمل» (0) أو «دائمًا» (1): أين يُحفظ ما يُختار من قائمتي الصوت والترجمة. القيمة نفسها التي في الإعدادات. */
+    private var tuneScope = 0
+    private fun scopeBar(body: LinearLayout) {
+        if (languages.tune.work == null) return
+        body.addView(segments(listOf("لهذا العمل", "دائمًا"), tuneScope) { tuneScope = it; sheet.refresh() })
+    }
+    private fun keepTune(kind: String, wish: PlayerTune.Wish?, last: Boolean = false) {
+        val tune = languages.tune
+        languages.tune = when {
+            kind == "audio" && wish != null -> tune.audioFirst(wish, last)
+            kind == "subs" && wish != null -> tune.subsFirst(wish)
+            kind == "subs" -> tune.withoutSubs()
+            else -> return
+        }
+        if (tune.work == null) return
+        PlaybackEvents.emit("tune", JSONObject().put("kind", kind).put("lang", wish?.id ?: JSONObject.NULL).put("off", wish == null).put("last", last)
+            .put("scope", if (tuneScope == 1 && !last) "always" else "work").put("work", tune.work).put("section", tune.section).put("title", launch.title))
+    }
+
+    /** ليس في الملف صوت من قائمته: يقف الفيديو وتُعرض أصواته. في الغرفة لا يوقف أحد الجميع. */
+    private var askingAudio = false
+    private fun askAudio() {
+        if (!languages.tune.audio.ask || together != null || clipWatch != null || clip != null) return
+        askingAudio = true
+        setPlayingQuietly(false)
+        showAudio()
+    }
+
+    private fun languageLabel(tag: String?) = tag?.takeIf { TrackChoice.known(it) != null }?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale("ar")) }
+
+    /** أصوات الملف (دبلجات، والأصل، وتعليق المخرج). */
     private fun showAudio() {
-        open(SheetKind.AUDIO, "المسارات") { body ->
-            val tracks = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-                .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
+        val asking = askingAudio
+        open(SheetKind.AUDIO, if (asking) "لا صوت من قائمتك هنا" else "الصوت", if (asking) "اختر ما يعمل لهذا العمل، أو جرّب سيرفرًا آخر" else null) { body ->
+            val tracks = languages.audio()
             if (tracks.isEmpty()) {
-                body.addView(sheetRow("لا توجد مسارات صوتية بعد", "تظهر بعد أن يبدأ الفيديو"))
+                body.addView(sheetRow("لا توجد أصوات بعد", "تظهر بعد أن يبدأ الفيديو"))
                 return@open
             }
-            for ((index, pair) in tracks.withIndex()) {
-                val (g, i) = pair
-                val f = g.getTrackFormat(i)
-                val lang = f.language?.takeIf { it.isNotBlank() && it != "und" }?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale("ar")) }
-                val name = listOfNotNull(f.label?.takeIf { it.isNotBlank() }, lang).distinct().joinToString(" · ").ifEmpty { "مسار ${index + 1}" }
+            if (!asking && tracks.size > 1) scopeBar(body)
+            for ((index, item) in tracks.withIndex()) {
+                val f = item.format
+                val lang = languageLabel(f.language)
+                val name = listOfNotNull(lang, f.label?.takeIf { it.isNotBlank() }).distinct().joinToString(" · ").ifEmpty { "صوت ${index + 1}" }
                 val channels = when (f.channelCount) { 1 -> "أحادي"; 2 -> "ستيريو"; 6 -> "5.1"; 8 -> "7.1"; else -> null }
                 val codec = f.sampleMimeType?.substringAfter('/')?.uppercase()?.replace("MP4A-LATM", "AAC")
-                val on = g.isTrackSelected(i)
-                body.addView(sheetRow(name, listOfNotNull(channels, codec).joinToString(" · ").ifEmpty { null }, trailing = if (on) check() else null, selected = on) {
-                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                        .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
-                        .build()
+                body.addView(sheetRow(name, listOfNotNull(channels, codec).joinToString(" · ").ifEmpty { null }, trailing = if (item.selected) check() else null, selected = item.selected) {
+                    languages.select(item, C.TRACK_TYPE_AUDIO)
+                    val wish = PlayerLanguages.wishOf(f.language)
+                    if (wish != null) keepTune("audio", wish, last = asking)
+                    val always = tuneScope == 1 && !asking
+                    message(when {
+                        wish == null -> "$name · لهذه الحلقة"
+                        languages.tune.work == null -> name
+                        always -> "$lang أولًا في كل ${if (languages.tune.section == "cinema") "السينما" else "الأنمي"}"
+                        else -> "$lang لهذا العمل"
+                    })
                     sheet.close()
-                    message(name)
                 })
             }
+            if (asking) body.addView(sheetRow("سيرفر آخر", "قد يكون فيه صوتك") { sheet.close(); showServers() })
         }
     }
 
@@ -2526,7 +2583,7 @@ class PlayerActivity : Activity() {
                 subtitleSettings(page)
                 val scroll = column(subtitleSettingsScroll, page).also { subtitleSettingsScroll = it }
                 body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            } else subtitleTracks(body)
+            } else { scopeBar(body); subtitleTracks(body) }
         }
     }
 
@@ -2545,10 +2602,8 @@ class PlayerActivity : Activity() {
             out += SubtitleChoice(f.language, name, "من الفيديو", on, false) {
                 subtitleUserChoice = true; subtitlePick.changed()
                 addonSubtitles.select(); selectedAddonSubtitle = null; stopOwnSubtitles()
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                    .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
-                    .build()
+                languages.select(PlayerLanguages.Item(g, i), C.TRACK_TYPE_TEXT)
+                PlayerLanguages.wishOf(f.language)?.let { keepTune("subs", it) }
                 sheet.refresh()
             }
         }
@@ -2556,7 +2611,7 @@ class PlayerActivity : Activity() {
             val on = ownCues != null && selectedAddonSubtitle == track.id
             val busy = loadingAddonSubtitleId == track.id
             val source = if (busy) "إضافية · ${track.provider} · جارٍ التحميل…" else "إضافية · ${track.provider}"
-            out += SubtitleChoice(track.lang, java.util.Locale(track.lang).getDisplayLanguage(java.util.Locale("ar")), source, on, busy) { selectAddonSubtitle(track) }
+            out += SubtitleChoice(track.lang, java.util.Locale(track.lang).getDisplayLanguage(java.util.Locale("ar")), source, on, busy) { selectAddonSubtitle(track); PlayerLanguages.wishOf(track.lang)?.let { keepTune("subs", it) } }
         }
         return out
     }
@@ -2592,6 +2647,7 @@ class PlayerActivity : Activity() {
             subtitleUserChoice = true; subtitlePick.changed()
             addonSubtitles.select(); selectedAddonSubtitle = null; stopOwnSubtitles()
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            keepTune("subs", null)
             sheet.refresh()
         })
         val langs = column(subtitleLangScroll, names).also { subtitleLangScroll = it }

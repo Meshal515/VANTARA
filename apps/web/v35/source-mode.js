@@ -644,7 +644,7 @@ export function renderSourceMode({
                 verify.disabled = false;
                 if (!append) grid.replaceChildren(box);
                 else if (!box.isConnected) grid.after(box);
-                note.textContent = out?.error || "لم يكتمل التحقق. تقدر تحاول مرة ثانية.";
+                note.textContent = out?.error || "لم يكتمل التحقق. يمكنك المحاولة من جديد.";
                 // محجوب على هذه الشبكة: التحقق لا يُفتح مهما ضُغط؛ بعد تغيير الشبكة يعود الطلب نفسه
                 if (out?.reason === "network_blocked") verify.replaceWith(btn("أعد المحاولة", () => {
                   state.page = requestedPage;

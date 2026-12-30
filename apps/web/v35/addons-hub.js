@@ -723,7 +723,7 @@ export function renderAddonsHub({
       const result = await (at < 0 ? verification.begin(host) : verification.begin(host, { sourceId: id.slice(at + 1) }));
       if (!alive) return;
       if (result?.ok === true) toast('تم التحقق واستجاب المصدر');
-      else toast(result?.error || (result?.state ? verificationMessage(result) : 'لم يكتمل التحقق. تقدر تحاول مرة ثانية.'));
+      else toast(result?.error || (result?.state ? verificationMessage(result) : 'لم يكتمل التحقق. يمكنك المحاولة من جديد.'));
     } catch (e) { if (alive) toast(fmtErr(e)); }
     finally { if (btn?.isConnected) { btn.disabled = false; btn.textContent = 'تحقق'; } paintGuardSheet(); render(); }
   }

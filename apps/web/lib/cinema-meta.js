@@ -119,6 +119,7 @@ export function normalize(m) {
     endYear: type === 'series' ? endYear(m) : null,
     rating: Number.isFinite(rating) && rating > 0 ? rating : null,
     genres: m.genres ?? m.genre ?? [],
+    country: m.country ?? null,
     description: m.description || null,
     runtime: m.runtime || null,
     director: m.director ?? [],
@@ -148,12 +149,15 @@ export async function catalog(type, id = 'top', { genre = '', skip = 0, fetchImp
   return (data.metas ?? []).map(normalize).filter(Boolean);
 }
 
-export async function search(query, { fetchImpl } = {}) {
+/** `strict`: تعطّل الطلبان معًا يُرمى، فتقول الشاشة «ما وصلنا» لا «ما لقينا» وأنت بلا إنترنت. */
+export async function search(query, { fetchImpl, strict = false } = {}) {
   const q = encodeURIComponent(query.trim());
   if (!q) return [];
+  const failed = [];
   const [movies, series] = await Promise.all(
-    ['movie', 'series'].map((t) => getJson(`${CINEMETA}/catalog/${t}/top/search=${q}.json`, fetchImpl).then((d) => d.metas ?? []).catch(() => [])),
+    ['movie', 'series'].map((t) => getJson(`${CINEMETA}/catalog/${t}/top/search=${q}.json`, fetchImpl).then((d) => d.metas ?? []).catch((error) => { failed.push(error); return []; })),
   );
+  if (strict && failed.length === 2) throw failed[0];
   // بالتناوب: أفضل فيلم ثم أفضل مسلسل…، لا كل الأفلام قبل أي مسلسل
   const out = [];
   for (let i = 0; i < Math.max(movies.length, series.length); i++) out.push(movies[i], series[i]);

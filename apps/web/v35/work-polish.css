@@ -43,7 +43,8 @@
 .v35 #detail .mw-src .source-chip b { opacity: 1; font-size: 12.5px; }
 .v35 #detail .mw-src .source-chip[aria-checked='true'],
 .v35 #detail .mw-ranges button.on { background: none; color: var(--text-1); font-size: 15.5px; font-weight: 800; }
-.v35 #detail .mw-ch-open { grid-template-columns: 58px minmax(0, 1fr); padding: 13px 0; }
+/* 66px: يتسع لـ«262.5» بمقاسه؛ كان يخرج من عموده 8px (رحلة المحاكي) */
+.v35 #detail .mw-ch-open { grid-template-columns: 66px minmax(0, 1fr); padding: 13px 0; }
 .v35 #detail .mw-ch .n { font-family: Inter, 'Vantara Sans', system-ui, sans-serif; font-size: 24px; letter-spacing: -0.5px; text-align: start; }
 .v35 #detail .mw-ch .n.long { font-size: 16px; }
 .v35 #detail .mw-ch .t b { font-size: 15px; }

@@ -4,6 +4,7 @@ import { syncGlass } from '../v35/glass.js';
 import { glyph } from '../v35/icons.js';
 import { createMomentStudio } from './overlay-moment.js';
 import { DUR, EASE } from '../v35/motion-system.js';
+import { languageName, languageOf } from '../lib/languages.js';
 
 // Glass (خيار المظهر): نافذة الأدوات صفحة مستقلة، فتقرأ الاختيار نفسه وتتبعه إن تغيّر من النافذة الرئيسية.
 // لا قراءة لخلفية هنا (الفيديو في نافذة mpv)، فالقواعد في player.css «مظهر زجاجي» بلا backdrop-filter.
@@ -225,7 +226,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   const qualityBtn = el('button', 'pp-quality', 'HD'); qualityBtn.type = 'button'; qualityBtn.setAttribute('aria-label', 'الجودة');
   qualityBtn.onclick = (e) => { e.stopPropagation(); showQuality(); };
   // كما في الـAPK وStremio: موجة صوت بجانب الترجمة (أيقونة مكبر الصوت كانت تُقرأ «مستوى الصوت»)
-  const audioBtn = iconButton('audio', 'المسارات الصوتية', () => showAudio(), 'pp-desk'); audioBtn.hidden = true;
+  const audioBtn = iconButton('audio', 'الصوت', () => showAudio(), 'pp-desk'); audioBtn.hidden = true;
   const fullBottom = iconButton('full', 'ملء الشاشة (F أو F11)', () => cmd('fullscreen'), 'pp-desk');
   right.append(qualityBtn, iconButton('subtitles', 'الترجمة (C)', () => showSubtitles(), 'pp-desk'), audioBtn, iconButton('speed', 'السرعة', () => showSpeed()), fullBottom);
   row.append(left, center, right);
@@ -382,6 +383,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   }
   function closeSheet() {
     if (openKind === 'servers') cmd('servers-close');
+    if (openKind === 'audio' && state.askAudio) cmd('audio-asked');
     anchorButton?.setAttribute('aria-expanded', 'false');
     const restoreFocus = anchorButton; anchorButton = null;
     openKind = null; serverUi = null; offsetOut = null; networkBody = null; roomBody = null;
@@ -501,6 +503,9 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
     }
     return row;
   };
+  /** «لهذا العمل» أو «دائمًا»: أين يُحفظ ما يُختار هنا. القيمة نفسها التي في الإعدادات › اللغات. */
+  let tuneScope = 'work';
+  const scopeChips = (repaint) => chips([['لهذا العمل', tuneScope === 'work', 'work'], ['دائمًا', tuneScope === 'always', 'always']], (v) => { tuneScope = v; repaint(); });
   function showSubtitles() {
     const paint = (body) => {
       const focusIndex = [...body.querySelectorAll('button')].indexOf(doc.activeElement);
@@ -509,9 +514,10 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
       body.append(chips([['المسارات', subtitleTab === 'tracks', 'tracks'], ['الضبط', subtitleTab === 'adjust', 'adjust']], (t) => { subtitleTab = t; paint(body); }));
       if (subtitleTab === 'tracks') {
         const tracks = state.subtitles ?? [];
-        body.append(sheetRow('إيقاف', null, { on: !tracks.some((t) => t.selected), onClick: () => cmd('subtitle-off') }));
+        if (state.tuneWork) body.append(scopeChips(() => paint(body)));
+        body.append(sheetRow('إيقاف', null, { on: !tracks.some((t) => t.selected), onClick: () => cmd('subtitle-off', { scope: tuneScope }) }));
         if (tracks.length) body.append(sectionLabel('الترجمة من الفيديو'));
-        for (const t of tracks) body.append(sheetRow(t.label, t.lang && t.lang !== 'und' ? t.lang : null, { on: !!t.selected, onClick: () => cmd('subtitle-select', t.id) }));
+        for (const t of tracks) body.append(sheetRow(t.label, languageName(languageOf(t.lang)), { on: !!t.selected, onClick: () => cmd('subtitle-select', { id: t.id, scope: tuneScope }) }));
         if (!tracks.length) body.append(el('p', 'pp-note', 'نبحث عن ترجمات لهذه الحلقة… تظهر هنا فور وصولها.'));
         // «ترجمات إضافية» كالـAPK: ملف ترجمة برابط HTTPS (كان في «الإعدادات المتقدمة» المحذوفة)
         body.append(sectionLabel('ترجمات إضافية'));
@@ -544,20 +550,18 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
     subtitlesPaint = paint;
   }
   let subtitlesBody = null, subtitlesPaint = null, offsetOut = null;
-  const audioNames = (() => { try { return new Intl.DisplayNames(['ar'], { type: 'language' }); } catch { return null; } })();
-  /** «jpn» ← «اليابانية»؛ الرمز كما هو إن تعذّر. */
-  function audioLanguage(code) {
-    if (!code || code === 'und') return null;
-    try { return audioNames?.of(code) ?? code; } catch { return code; }
-  }
   function showAudio() {
-    openSheet('audio', 'المسارات الصوتية', null, body => {
-      for(const t of state.audio??[]) {
-        const lang = audioLanguage(t.lang);
-        body.append(sheetRow(t.label && t.label !== t.lang ? t.label : lang ?? t.label, t.label && t.label !== t.lang ? lang : null,
-          {on:!!t.selected,onClick:()=>{closeSheet();cmd('audio-select',t.id);}}));
+    const asking = state.askAudio === true;
+    const paint = (body) => {
+      body.replaceChildren();
+      if (!asking && state.tuneWork && (state.audio ?? []).length > 1) body.append(scopeChips(() => paint(body)));
+      for (const t of state.audio ?? []) {
+        const lang = languageName(languageOf(t.lang)), own = t.label && t.label !== t.lang ? t.label : null;
+        body.append(sheetRow(lang ?? own ?? 'صوت', lang ? own : null, { on: !!t.selected, onClick: () => { cmd('audio-select', { id: t.id, scope: tuneScope }); closeSheet(); } }));
       }
-    });
+      if (asking) body.append(sheetRow('سيرفر آخر', 'قد يكون فيه صوتك', { onClick: () => { closeSheet(); showServers(); } }));
+    };
+    openSheet('audio', asking ? 'لا صوت من قائمتك هنا' : 'الصوت', asking ? 'اختر ما يعمل لهذا العمل، أو جرّب سيرفرًا آخر' : null, paint);
   }
   function showSpeed() {
     openSheet('speed', 'السرعة', state.synced ? 'السرعة تتبع مزامنة الغرفة' : null, (body) => {
@@ -663,7 +667,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
         row.prepend(face);
         body.append(row);
       }
-      if (!(state.friends ?? []).length) body.append(el('p', 'pp-note', 'ما عندك أصدقاء بعد؛ «الجميع» يوصلها للمجلس.'));
+      if (!(state.friends ?? []).length) body.append(el('p', 'pp-note', 'لا أصدقاء لك بعد. «الجميع» يرسلها إلى المجلس.'));
     });
   }
   // رسالة قصيرة فوق الأدوات (Toast كالـAPK message())
@@ -934,6 +938,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
     const ended = Boolean(state.ready && state.ended && state.clip && Math.abs((state.position ?? 0) - state.clip.end) < 2000);
     if (ended !== !clipEnd.hidden) { clipEnd.hidden = !ended; clipOn.textContent = state.movie ? 'أكمل الفيلم' : 'أكمل الحلقة'; if (ended) { hideControls(); clipEnd.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move }); } }
     audioBtn.hidden=!(state.audio??[]).length;
+    if (state.askAudio && !previous.askAudio) showAudio();
     nextBtn.hidden = state.movie || !(Number(state.total) > Number(state.episode));
     nextBtn.disabled = state.canChangeEpisode === false;
     qualityBtn.textContent = state.qualityLabel || badgeOf(state.quality);

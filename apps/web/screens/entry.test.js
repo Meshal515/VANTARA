@@ -106,7 +106,7 @@ describe('الانضمام', () => {
     expect(document.querySelector('.vacct__input').value).toBe('https://a.example');
     // الطريق الأخير نص صغير بعد الزر الأساسي لا فوقه، ويقول لمن هو
     const foot = [...document.querySelectorAll('.vacct__foot button')].map((b) => b.textContent);
-    expect(foot).toEqual(['أرسل الطلب', 'هذا خادمي وما عندي جهاز داخله']);
+    expect(foot).toEqual(['أرسل الطلب', 'هذا خادمي، ولا جهاز لي داخله']);
   });
 
   it('الدعوة تُرسل لمن هو جديد: يبدأ بها، والفورية تُدخل مباشرة', async () => {

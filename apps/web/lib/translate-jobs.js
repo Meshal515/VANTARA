@@ -115,8 +115,8 @@ export function finishedText(job) {
   const chapters = n === 1 ? 'فصل واحد' : n === 2 ? 'فصلين' : `${n} فصول`;
   if (!p.failed && !p.unreachable) return `تمت ترجمة ${chapters}. افتحها وتقرأ على طول.`;
   const parts = [`اكتمل ${chapters} من ${p.chaptersTotal}`];
-  if (p.failed) parts.push(`${p.failed} صفحة ما تُرجمت (يعيدها القارئ حين تصلها)`);
-  if (p.unreachable) parts.push(`${p.unreachable === 1 ? 'فصل' : `${p.unreachable} فصول`} ما وصلت صفحاته`);
+  if (p.failed) parts.push(`${p.failed} صفحة لم تُترجم (يعيدها القارئ حين تصلها)`);
+  if (p.unreachable) parts.push(`${p.unreachable === 1 ? 'فصل' : `${p.unreachable} فصول`} لم تصل صفحاته`);
   return parts.join('، ') + '.';
 }
 
@@ -537,14 +537,14 @@ export function createJobRunner(deps) {
 
 export const BLOCK_TEXT = {
   storage_failed: 'تعذر حفظ الصفحات على الجهاز. أفرغ مساحة ثم استأنف من نفس الصفحة.',
-  models_missing: 'ملفات الترجمة مو منزّلة. حمّلها من الإعدادات ← الترجمة',
-  translation_locked: 'مالك الخادم ما فتح لك الترجمة',
-  translation_not_configured: 'ما فيه مفتاح ترجمة. ضعه من الإعدادات، قسم الترجمة، ثم استأنف',
+  models_missing: 'ملفات الترجمة غير محمّلة. حمّلها من الإعدادات ← الترجمة',
+  translation_locked: 'لم يفتح لك مالك الخادم الترجمة',
+  translation_not_configured: 'لا مفتاح ترجمة. ضعه من الإعدادات، قسم الترجمة، ثم استأنف',
   member_budget: 'وصلت سقفك لهالشهر على هالخادم. يكمل أول الشهر الجاي من نفس الصفحة',
   key_rejected: 'OpenAI رفض مفتاح الترجمة. استبدله من الإعدادات ثم استأنف من نفس الصفحة',
   key_no_credit: 'رصيد مفتاح الترجمة منتهٍ. اشحنه ثم استأنف من نفس الصفحة',
   key_unreadable: 'مفتاح الترجمة يحتاج إعادة إدخال من الإعدادات',
-  weekly_limit: 'خلصت حصة الترجمة لهالأسبوع. تتجدد الخميس ٥ العصر، ويكمل من نفس الصفحة',
+  weekly_limit: 'انتهت حصة الترجمة لهذا الأسبوع. تتجدد الخميس ٥ عصرًا، ويكمل من الصفحة نفسها',
   monthly_budget: 'وصلت الترجمة لسقف الشهر. يكمل أول الشهر الجاي من نفس الصفحة',
   no_credit: 'خلص رصيد الترجمة',
 };

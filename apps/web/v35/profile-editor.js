@@ -193,7 +193,7 @@ export function openProfileEditor(ctx) {
         </label>
         <label class="pe-field">
           <span class="pe-label"><span>النبذة</span> <em id="peBioCount"></em></span>
-          <textarea class="pe-bio" id="peBio" maxlength="${BIO_MAX}" rows="3" dir="auto" placeholder="سطر أو سطرين عنك وعن اللي تقرأه"></textarea>
+          <textarea class="pe-bio" id="peBio" maxlength="${BIO_MAX}" rows="3" dir="auto" placeholder="سطر أو سطران عنك وعما تقرؤه"></textarea>
         </label>
         <div class="pe-appearance-host"></div>
         <p class="pe-error" id="peError" role="alert" hidden></p>
@@ -354,7 +354,7 @@ export function openProfileEditor(ctx) {
     const file = q('peFile').files?.[0];
     const kind = pendingKind;
     if (!file || !kind) return;
-    if (file.type && !file.type.startsWith('image/')) return void showError('هذا الملف مو صورة.');
+    if (file.type && !file.type.startsWith('image/')) return void showError('هذا الملف ليس صورة.');
     showError('');
     const animated = await sniffAnimated(file).catch(() => null);
     cropping = true;
@@ -376,7 +376,7 @@ export function openProfileEditor(ctx) {
       showError(
         error instanceof MediaError && error.code === 'too_large'
           ? 'الصورة كبيرة حتى بعد الضغط. جرّب مقطعًا أقصر أو صورة أصغر.'
-          : 'ما قدرنا نجهّز الصورة. جرّب صورة ثانية.',
+          : 'تعذّر تجهيز الصورة. جرّب صورة أخرى.',
       );
       return;
     } finally {
@@ -434,10 +434,10 @@ export function openProfileEditor(ctx) {
         status === 413
           ? 'الصورة أكبر من المسموح. جرّب صورة أصغر.'
           : status === 415
-            ? 'هذا الملف مو صورة.'
+            ? 'هذا الملف ليس صورة.'
             : status === 401
-              ? 'انتهت الجلسة. ادخل حسابك مرة ثانية.'
-              : 'ما قدرنا نرفع الصورة. تأكد من الاتصال وجرّب ثانية.',
+              ? 'انتهت الجلسة. ادخل حسابك من جديد.'
+              : 'تعذّر رفع الصورة. تأكد من الاتصال وجرّب من جديد.',
       );
       btn.textContent = 'حفظ';
       saving = false;
@@ -452,7 +452,7 @@ export function openProfileEditor(ctx) {
     if (!dirty()) return close(false);
     ctx.openSheet((body) => {
       body.append(el('h3', null, 'تتجاهل التعديلات؟'));
-      body.append(el('p', null, 'اللي غيّرته ما انحفظ.'));
+      body.append(el('p', null, 'ما غيّرته لم يُحفظ.'));
       const row = el('div', 'sheet-actions');
       const keep = el('button', 'btn btn-secondary', 'كمّل التعديل');
       keep.type = 'button';

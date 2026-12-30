@@ -31,7 +31,7 @@ const ADDED = { id: 'e1', kind: 'device_added', at: Date.now(), undoUntil: Date.
 it('the account owner sees that their account opened on a new device, and «not me» puts that device out', async () => {
   const w = world([ADDED]);
   await w.notice.check();
-  expect(w.document.querySelector('.vacct__title').textContent).toBe('انفتح حسابك من جهاز جديد');
+  expect(w.document.querySelector('.vacct__title').textContent).toBe('فُتح حسابك من جهاز جديد');
   w.button('لست أنا').click();
   await vi.waitFor(() => expect(w.sync.undoSecurityEvent).toHaveBeenCalledWith('e1'));
   await vi.waitFor(() => expect(w.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'أُخرج الجهاز من حسابك ✓' })));

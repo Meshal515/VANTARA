@@ -123,7 +123,7 @@ export const CINEMA_WORK_STYLES = Object.freeze([
 /** شكل بنر الرئيسية (اعتماد المالك، 30 ديسمبر 2026): «السينمائي» الأساس، و«المتوسّع» خيار (معرّفه المحفوظ calm). */
 export const HOME_STYLES = Object.freeze([
   { id: 'cinematic', name: 'السينمائي', note: 'الصورة تملأ الشاشة وتغوص وأنت تنزل' },
-  { id: 'calm', name: 'المتوسّع', note: 'بنر عريض ينفتح، وبقية الأعمال بجانبه' },
+  { id: 'calm', name: 'المتوسّع', note: 'بنر عريض يتسع، وبقية الأعمال بجانبه' },
 ]);
 export const homeStyleOf = (a = readAppearance()) => (a?.home === 'calm' ? 'calm' : 'cinematic');
 

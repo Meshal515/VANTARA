@@ -113,7 +113,7 @@ class MomentPlayer(private val activity: Activity, private val client: () -> OkH
         texture.layoutParams = FrameLayout.LayoutParams(w.toInt(), (w / ratio).toInt(), Gravity.CENTER)
     }
 
-    fun load(id: String, c: Candidate, startMs: Long, endMs: Long) {
+    fun load(id: String, c: Candidate, startMs: Long, endMs: Long, tune: PlayerTune = PlayerTune()) {
         stop()
         this.id = id; candidate = c; this.startMs = startMs; this.endMs = maxOf(startMs, endMs)
         MediaCache.acquire(activity); cached = true
@@ -126,7 +126,8 @@ class MomentPlayer(private val activity: Activity, private val client: () -> OkH
             .setLoadControl(control)
             .build()
         player = p
-        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setPreferredTextLanguage("ar").build()
+        val languages = PlayerLanguages(p, tune).apply { prefer() }
+        p.addListener(object : Player.Listener { override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { languages.chooseAudio(mediaId) } })
         p.addListener(listener)
         if (box.parent == null) { host.addView(veil, match()); host.addView(box, FrameLayout.LayoutParams((320 * density).toInt(), (180 * density).toInt(), Gravity.TOP or Gravity.LEFT)) }
         box.alpha = 0f; frame.visibility = View.GONE

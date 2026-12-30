@@ -1199,7 +1199,7 @@ export function openPlayer(args) {
   /** ديلاي فيديوك في الغرفة: لك وحدك، يتطبّق فورًا وتشوف الفرق وأنت تعدّل. */
   function showOffset() {
     if (!tg) return;
-    openSheet('ديلاي فيديوك', 'لك وحدك · ما يتغيّر شيء عند الباقين', (body) => {
+    openSheet('ديلاي فيديوك', 'لك وحدك · لا يتغيّر شيء عند الباقين', (body) => {
       const value = el('output', 'pp-offset__value');
       value.setAttribute('aria-live', 'polite');
       const paint = () => {
@@ -1245,7 +1245,7 @@ export function openPlayer(args) {
         body.append(sheetRow('صورة داخل صورة', 'تابع المشاهدة فوق التطبيقات الأخرى', {
           onClick: () => {
             closeSheet();
-            if (video.requestPictureInPicture) video.requestPictureInPicture().catch(() => message('ما قدرنا نفتح صورة داخل صورة'));
+            if (video.requestPictureInPicture) video.requestPictureInPicture().catch(() => message('تعذّر فتح النافذة العائمة'));
             else video.webkitSetPresentationMode?.('picture-in-picture');
           },
         }));
@@ -1499,7 +1499,7 @@ export function openPlayer(args) {
         if (state.closed || generation !== state.mediaGeneration) return;
         next = pool()[0] ?? (out?.candidate && !state.tried.has(out.candidate) ? s.cands.get(out.candidate) : null);
       }
-      if (!next) return showError('ما اشتغل أي سيرفر لهذي الحلقة');
+      if (!next) return showError('لم يعمل أي سيرفر لهذه الحلقة');
       if (state.current && state.started === false) message(`${state.current.code}: ${state.failed.get(state.current.route) ?? 'فشل'} — نجرّب التالي`, 2500);
       if (await playCandidate(next, { seek, generation })) return;
     }

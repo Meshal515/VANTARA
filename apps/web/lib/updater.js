@@ -163,11 +163,11 @@ export async function resetWeb() {
 
 /** أسباب رفض الـAPK من الكود الأصلي (`ApkCheck.Verdict`) بكلام مفهوم. */
 export const APK_ERRORS = {
-  INSTALLED_DIFFERENT_KEY: 'النسخة اللي عندك تجريبية بمفتاح مختلف. احذفها مرة وحدة وثبّت VANTARA الرسمي',
-  NOT_OFFICIAL: 'الملف ليس إصدار VANTARA الرسمي، ما ثبّتناه',
-  WRONG_PACKAGE: 'الملف ليس VANTARA، ما ثبّتناه',
+  INSTALLED_DIFFERENT_KEY: 'نسختك تجريبية بمفتاح مختلف. احذفها مرة واحدة وثبّت VANTARA الرسمي',
+  NOT_OFFICIAL: 'الملف ليس إصدار VANTARA الرسمي، فلم نثبّته',
+  WRONG_PACKAGE: 'الملف ليس VANTARA، فلم نثبّته',
   NOT_NEWER: 'عندك نفس الإصدار أو أحدث',
-  UNREADABLE: 'الملف وصل تالف. جرّب مرة ثانية',
+  UNREADABLE: 'وصل الملف تالفًا. جرّب من جديد',
 };
 
 /**

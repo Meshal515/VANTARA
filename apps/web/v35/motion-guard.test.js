@@ -33,7 +33,6 @@ const KNOWN_LAYOUT = new Set([
   'v35/manga.css|.v35 .hero-dot|width',
   'v35/manga.css|.v35 #detail .mw-line i|width',
   "v35/manga.css|.v35 #detail[data-look='page'] .progress-bar > i|width",
-  'v35/unified-view.css|.v35 .uv-hidx i|width',
   'v35/wide.css|.v35 .app|margin',
   'v35/wide.css|.v35 .drawer-backdrop|width',
   'v35/wide.css|.v35 .aw-bar|right',

@@ -130,7 +130,8 @@ it('desktop provides audio track menu and advanced settings instead of hiding ex
   const sheet=view.root.querySelector('.pp-sheet');
   expect(sheet.dataset.kind).toBe('audio');
   [...sheet.querySelectorAll('button')].find(b=>b.textContent.includes('الإنجليزية')).click();
-  expect(send).toHaveBeenCalledWith({name:'audio-select',value:2});
+  // ومعها أين تُحفظ: «لهذا العمل» ما لم يختر «دائمًا»
+  expect(send).toHaveBeenCalledWith({name:'audio-select',value:{id:2,scope:'work'}});
   // مسار واحد يبقى ظاهرًا (يُعرف به لغة الصوت) ولا يتكرر في «المزيد»
   view.update({audio:[{id:1,label:'jpn',lang:'jpn'}]});
   expect(audio.hidden).toBe(false);

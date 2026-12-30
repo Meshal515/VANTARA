@@ -2274,7 +2274,7 @@ export async function checkSource(source, onStep = () => {}) {
   await step('search', async () => {
     const word = String(manga.title ?? '').split(/\s+/).find((w) => w.length > 2) ?? manga.title;
     const res = await engine.search(source.id, word, 1);
-    if (!res?.mangas?.length) throw new Error(`ما رجع شي لـ«${word}»`);
+    if (!res?.mangas?.length) throw new Error(`لا نتائج لـ«${word}»`);
     return `${res.mangas.length} نتيجة`;
   });
   if (
@@ -2305,7 +2305,7 @@ export async function checkSource(source, onStep = () => {}) {
     }
   }
   if (manga.thumbnailUrl) await step('cover', async () => (await engine.cover(source.id, manga.thumbnailUrl), 'وصل'));
-  else out.cover = { ok: false, ms: 0, error: 'المصدر ما يعطي غلاف' };
+  else out.cover = { ok: false, ms: 0, error: 'المصدر لا يعطي غلافًا' };
   return out;
 }
 

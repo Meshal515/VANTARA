@@ -50,8 +50,8 @@ export function renderRepositories({ repositories, onSourcesChanged = () => {} }
   head.append(
     node("h3", null, kind === "anime" ? "مستودعات الأنمي والأفلام" : "مستودعات المانجا"),
     node("p", "addon-muted", kind === "anime"
-      ? "أضف رابط مستودع إضافات Aniyomi (مثل Yūzōnō). ثبّت أي إضافة في الأنمي أو في الأفلام، وتشتغل كأنها مدمجة."
-      : "أضف رابط مستودع إضافات مانجا (مثل Keiyoushi). تظهر مصادره هنا وتثبّت منها ما تريد، وتشتغل كأنها مدمجة."),
+      ? "أضف رابط مستودع إضافات Aniyomi (مثل Yūzōnō). ثبّت أي إضافة في الأنمي أو في الأفلام، وتعمل كأنها مدمجة."
+      : "أضف رابط مستودع إضافات مانجا (مثل Keiyoushi). تظهر مصادره هنا وتثبّت منها ما تريد، وتعمل كأنها مدمجة."),
   );
   const form = node("form", "addon-repos-form");
   const input = node("input", "addon-input");
@@ -73,7 +73,7 @@ export function renderRepositories({ repositories, onSourcesChanged = () => {} }
     // أول مرة: تحذير الثقة وزر تأكيد، لا إضافة صامتة
     if (confirming !== url) {
       confirming = url;
-      status.textContent = "إضافات المستودع كود يعمل داخل التطبيق. أضفه فقط إن كنت تثق بمن ينشره. اضغط «أضف المستودع» مرة ثانية للتأكيد.";
+      status.textContent = "إضافات المستودع كود يعمل داخل التطبيق. أضفه فقط إن كنت تثق بمن ينشره. اضغط «أضف المستودع» مرة أخرى للتأكيد.";
       add.textContent = "أثق به، أضفه";
       return;
     }

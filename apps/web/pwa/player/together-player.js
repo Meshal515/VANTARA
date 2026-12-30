@@ -180,7 +180,7 @@ export function createTogetherPlayer({ room, mode, mediaPrefix, video, episode, 
       if (!live()) { message('انتظر عودة الاتصال بالغرفة'); return true; }
       // أول بدء من غرفة الانتظار: عدّ 3-2-1 مشترك عند الجميع
       if (room.canControl && prepared) {
-        if (!room.timeline?.started && playing) { const wait = guestsNotReady(room.roster, { me: room.me, roomKey: room.timeline?.media?.key }); if (wait.length) message(`ما نقدر نبدأ: بانتظار ${wait.map((r) => r.name).slice(0, 3).join(' و')} ${wait.length > 1 ? 'يجهزون' : 'يجهز'}`); else if (!room.command('play', { pos: 0, countdownMs: 3000 })) message('ما وصل أمر البدء — الاتصال انقطع، جرّب بعد لحظة'); }
+        if (!room.timeline?.started && playing) { const wait = guestsNotReady(room.roster, { me: room.me, roomKey: room.timeline?.media?.key }); if (wait.length) message(`لا يمكن البدء: بانتظار ${wait.map((r) => r.name).slice(0, 3).join(' و')} ${wait.length > 1 ? 'يجهزون' : 'يجهز'}`); else if (!room.command('play', { pos: 0, countdownMs: 3000 })) message('لم يصل أمر البدء: انقطع الاتصال، جرّب بعد لحظة'); }
         else if (room.instant) { hostCommand(playing ? 'play' : 'pause', position()); if (playing) play(); else if (!video.paused) video.pause(); }
         else room.command(playing ? 'play' : 'pause', { pos: position() }); // خادم قديم: ننتظر بثّه
       } else message(prepared ? 'بانتظار المضيف يبدأ…' : 'جاري تجهيز الفيديو…');

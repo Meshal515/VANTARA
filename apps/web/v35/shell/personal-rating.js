@@ -98,7 +98,7 @@ export function createPersonalRating(ctx) {
             const kind = String(target.ref).startsWith('cinema:') ? 'cinema' : String(target.ref).startsWith('anime:') ? 'anime' : 'manga';
             const id = String(target.ref).split(':').slice(1).join(':');
             if (!iAmOwner() || !removeWorkEverywhere(sync, { key: target.ref, kind, keys: [target.ref, id].filter(Boolean), title: target.title ?? null, cover: target.cover ?? null })) return;
-            toast('حُذف العمل من التطبيق — تلقاه في الإعدادات › أرشيف الأعمال المحذوفة');
+            toast('حُذف العمل من التطبيق. تجده في الإعدادات ← أرشيف الأعمال المحذوفة');
           } else deleteWork(w);
           goBack();
         },
@@ -142,13 +142,13 @@ export function createPersonalRating(ctx) {
         }
         const rows = (w._chapters ?? []).filter((row) => Number.isFinite(row.number) && row.number >= start && row.number <= end);
         if (!rows.length) {
-          toast('ما لقينا فصولًا داخل هذا النطاق');
+          toast('لم نجد فصولًا داخل هذا النطاق');
           return;
         }
         const historyRow = rows.reduce((best, row) => (!best || row.number > best.number ? row : best), null);
         ctx.closeSheet();
         const n = markRows(w, rows, read, historyRow);
-        toast(n ? `${read ? 'علّمت' : 'ألغيت تعليم'} ${countLabel(n, 'chapter')}` : read ? 'كلها مقروءة من قبل' : 'ما فيها فصل معلّم');
+        toast(n ? `${read ? 'علّمت' : 'ألغيت تعليم'} ${countLabel(n, 'chapter')}` : read ? 'كلها مقروءة من قبل' : 'لا فصل معلّم فيها');
       };
       body.append(from.f, to.f, save);
       requestAnimationFrame(() => from.input.focus());

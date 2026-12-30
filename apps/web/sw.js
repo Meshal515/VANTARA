@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = 'dbf7d0e2784af13e6e85af10e54b7d6999114901b831811959ce2d3226495599';
+const SHELL_DIGEST = '5148a28434a325047a967cf6846210d06c812f65679cf2369d5aa13a93d70aa6';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -266,6 +266,7 @@ const SHELL = [
   '/v35/shell/cards.js',
   '/v35/shell/saved-works.js',
   '/v35/shell/sheets.js',
+  '/v35/shell/tune.js',
   '/v35/addon-navigation.js',
   '/v35/sheet-lifecycle.js',
   '/v35/markup.js',
@@ -404,6 +405,10 @@ const SHELL = [
   '/v35/settings/heads.js',
   '/v35/settings/sketch.js',
   '/v35/settings/kit.js',
+  '/v35/settings/language-picker.js',
+  '/v35/settings/languages-view.js',
+  '/v35/settings/sortable.js',
+  '/v35/settings/tune.js',
   '/v35/unified-home.js',
   '/v35/work-looks.js',
   '/v35/manga-work.js',
@@ -477,6 +482,11 @@ const SHELL = [
   '/v35/discover/news.js',
   '/v35/discover/browse.js',
   '/v35/shared-element.js',
+  '/v35/extras/filler.js',
+  '/v35/extras/index.js',
+  '/v35/extras/left.js',
+  '/v35/extras/pages.js',
+  '/v35/extras/shield.js',
   '/lib/anime-meta.js',
   '/lib/anime-engine.js',
   '/lib/moment-time.js',
@@ -539,6 +549,14 @@ const SHELL = [
   '/pwa/cache/images.js',
   '/pwa/cache/store.js',
   '/lib/idb-store.js',
+  '/lib/account-prefs.js',
+  '/lib/languages.js',
+  '/lib/prefs.js',
+  '/lib/track-choice.js',
+  '/lib/tune/index.js',
+  '/lib/tune/languages.js',
+  '/lib/tune/player.js',
+  '/lib/tune/extras.js',
   '/pwa/net/endpoint.js',
   '/pwa/net/fetcher.js',
   '/pwa/platform.js',

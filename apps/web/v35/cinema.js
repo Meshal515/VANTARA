@@ -1145,6 +1145,7 @@ export function createCinema(deps) {
           title,
           animeId: key,
           section: 'cinema',
+          country: m.country ?? null,
           subtitleIdentity: { canonicalId: m.canonicalId ?? `cinema:${m.id}`, kind: m.type, externalIds: m.externalIds ?? { imdb: /^tt\d+$/.test(m.id) ? m.id : null }, season, episode: n },
           usageUserId: currentUser(),
           episode: m.type === 'movie' ? 1 : n,
@@ -1503,5 +1504,14 @@ export function createCinema(deps) {
     })();
     return () => { stopped = true; host.closeSheet(); };
   }
-  return { show, loadHome, refreshHome, homeData: () => state.home, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  /** المسلسل المفتوح لمن يكتب على صفحته من خارجها (extras/): الموسم الظاهر وما لم يُشاهد منه. */
+  const openNow = () => {
+    const m = state.detail, season = (m?.seasons ?? []).find((s) => s.n === state.season) ?? m?.seasons?.find((s) => s.episodes?.length);
+    if (!season?.episodes?.length) return null;
+    return { left: () => {
+      const now = Date.now(), aired = season.episodes.filter((e) => !(e.released && e.released > now)), seen = aired.filter((e) => epSeen(m, season.n, e.n)).length;
+      return { unseen: aired.length - seen, minutes: Number.parseInt(m.runtime, 10) || null, started: seen > 0 };
+    } };
+  };
+  return { show, loadHome, refreshHome, homeData: () => state.home, openNow, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }

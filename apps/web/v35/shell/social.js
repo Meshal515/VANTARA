@@ -113,12 +113,12 @@ export function createSocial(ctx) {
       locked.innerHTML = glyph('lock');
       const t = el('div');
       t.append(el('strong', null, 'الترجمة العربية'));
-      t.append(el('small', null, 'مالك الخادم ما فتحها لك. تقدر تطلبها منه'));
+      t.append(el('small', null, 'لم يفتحها لك مالك الخادم. يمكنك طلبها منه'));
       locked.append(t);
       return group('الترجمة', [locked, keyRow(row)].filter(Boolean), { scope: 'device' });
     }
     const rows = [
-      toggle('translateAr', 'الترجمة العربية', 'تترجم الفصول اللي مو عربية، من أي لغة، إلى العربية', s.enabled, (enabled) => {
+      toggle('translateAr', 'الترجمة العربية', 'تترجم الفصول غير العربية، من أي لغة، إلى العربية', s.enabled, (enabled) => {
         writeTranslateSettings({ enabled });
         renderSettings();
       }),
@@ -128,7 +128,7 @@ export function createSocial(ctx) {
       modeRow.innerHTML = glyph('sliders');
       const t = el('div');
       t.append(el('strong', null, 'متى تُترجم'));
-      t.append(el('small', null, s.mode === 'auto' ? 'تلقائيًا حين تفتح فصلًا مو عربي' : 'حين تضغط «ترجم» في القارئ، وتستمر حتى تخرج من العمل'));
+      t.append(el('small', null, s.mode === 'auto' ? 'تلقائيًا حين تفتح فصلًا غير عربي' : 'حين تضغط «ترجم» في القارئ، وتستمر حتى تخرج من العمل'));
       const seg = el('div', 'segmented');
       for (const [value, label] of [['auto', 'تلقائي'], ['manual', 'عند الطلب']]) {
         const b = el('button', null, label);
@@ -147,7 +147,7 @@ export function createSocial(ctx) {
       speedRow.innerHTML = glyph('spark');
       const st = el('div');
       st.append(el('strong', null, 'نوع الترجمة'));
-      st.append(el('small', null, s.speed === 'fast' ? 'سريعة: أسرع، وأحيانًا تغلط أو تخلط مين يتكلم' : 'ذكية: الأدق، تاخذ ثواني أكثر لكل صفحة'));
+      st.append(el('small', null, s.speed === 'fast' ? 'سريعة: أسرع، وأحيانًا تغلط أو تخلط مين يتكلم' : 'ذكية: الأدق، وتأخذ ثواني أكثر لكل صفحة'));
       const speedSeg = el('div', 'segmented');
       for (const [value, label] of [['smart', 'ذكية'], ['fast', 'سريعة']]) {
         const b = el('button', null, label);
@@ -161,7 +161,7 @@ export function createSocial(ctx) {
       }
       speedRow.append(st, speedSeg);
       rows.push(speedRow);
-      rows.push(toggle('translateReview', 'يراجع ما فاته', 'حين يفرغ الجوال يترجم الكلام اللي فاته في صفحتك، وقد يزيد الكلفة قليلًا', s.review, (review) => {
+      rows.push(toggle('translateReview', 'يراجع ما فاته', 'حين يفرغ الجوال يترجم الكلام الذي فاته في صفحتك، وقد يزيد الكلفة قليلًا', s.review, (review) => {
         writeTranslateSettings({ review });
         renderSettings();
       }));
@@ -184,7 +184,7 @@ export function createSocial(ctx) {
       if (translateUsage?.budgetUsd) {
         const sar = (usd) => (usd * 3.75).toFixed(usd * 3.75 < 10 ? 1 : 0);
         extra.push(
-          row('activity', 'صرف الترجمة هالشهر', `للتطبيق كله من السقف ${sar(translateUsage.budgetUsd)} ريال. حصتك هالأسبوع: ${translateUsage.used} صفحة و${translateUsage.chapters ?? 0} فصل`, {
+          row('activity', 'صرف الترجمة هالشهر', `للتطبيق كله من السقف ${sar(translateUsage.budgetUsd)} ريال. حصتك هذا الأسبوع: ${translateUsage.used} صفحة و${translateUsage.chapters ?? 0} فصل`, {
             value: `${sar(translateUsage.spentUsd ?? 0)} ريال`,
             tone: (translateUsage.spentUsd ?? 0) >= translateUsage.budgetUsd * 0.8 ? 'warn' : undefined,
           }),
@@ -200,7 +200,7 @@ export function createSocial(ctx) {
       const all = ctx.translationJobs.jobs();
       const runningCount = all.filter((j) => j.status === 'running').length;
       extra.push(
-        row('download', 'قائمة الترجمة', 'الفصول اللي تُترجم مقدمًا: إيقاف، استئناف، إلغاء', {
+        row('download', 'قائمة الترجمة', 'الفصول التي تُترجم مقدمًا: إيقاف، استئناف، إلغاء', {
           value: runningCount ? `${runningCount} شغّالة` : all.length ? String(all.length) : null,
           tone: runningCount ? 'ok' : undefined,
           run: openJobsSheet,
@@ -208,7 +208,7 @@ export function createSocial(ctx) {
       );
     }
     if (s.enabled) { const key = keyRow(row); if (key) extra.push(key); }
-    const note = s.enabled ? 'الصفحات المترجمة تُحفظ عندك: ما تُرجم مرة ما يُعاد تحميله ولا ترجمته. زر «ترجم» في القارئ يسألك ذكية أو سريعة، وهذا الاختيار يكون محددًا مسبقًا. تجهيز فصول مقدمًا من زر الترجمة في صفحة العمل.' : null;
+    const note = s.enabled ? 'الصفحات المترجمة تُحفظ عندك: ما تُرجم مرة لا يُعاد تحميله ولا ترجمته. زر «ترجم» في القارئ يسألك ذكية أو سريعة، وهذا الاختيار يكون محددًا مسبقًا. تجهيز فصول مقدمًا من زر الترجمة في صفحة العمل.' : null;
     group('الترجمة', rows, { note, scope: 'device' });
     group('المفتاح والصرف', extra);
 
@@ -231,7 +231,7 @@ export function createSocial(ctx) {
       list.push(row('download', 'جارٍ تحميل ملفات الترجمة', `${formatBytes(modelsBusy.received)} من ${formatBytes(modelsBusy.total)}`, {}));
     } else if (!m.installed) {
       list.push(
-        row('download', 'تحميل ملفات الترجمة', `مرة واحدة، ${formatBytes(m.expectedBytes)}. بعدها الترجمة تشتغل على الجهاز بلا خادم.`, {
+        row('download', 'تحميل ملفات الترجمة', `مرة واحدة، ${formatBytes(m.expectedBytes)}. بعدها تعمل الترجمة على الجهاز بلا خادم.`, {
           run: () => void runModelsDownload(),
         }),
       );
@@ -266,7 +266,7 @@ export function createSocial(ctx) {
       });
       toast('ملفات الترجمة جاهزة');
     } catch {
-      toast('ما اكتمل التحميل — جرّب مرة ثانية');
+      toast('لم يكتمل التحميل. جرّب من جديد');
     } finally {
       modelsBusy = null;
       modelsInfo = null;

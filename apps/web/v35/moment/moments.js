@@ -77,7 +77,7 @@ export function createMoments(o) {
       c.loaded = true;
       put(c.m.id, { phase: 'loading', buffered: 0 });
       expire(c, LIMITS.loadMs, 'failed');
-      await o.engine.moment('Load', { id: c.m.id, session: c.session, candidate: c.candidate, start: c.m.startMs, end: Math.max(c.m.endMs, c.m.startMs), frame: c.m.kind === 'frame', auto: c.auto });
+      await o.engine.moment('Load', { work: c.m.ref, id: c.m.id, session: c.session, candidate: c.candidate, start: c.m.startMs, end: Math.max(c.m.endMs, c.m.startMs), frame: c.m.kind === 'frame', auto: c.auto });
     } catch (error) {
       // السبب للتشخيص؛ البطاقة تقول «ما اشتغل» وتعرض المحاولة ثانية
       console.warn('moment', String(error?.message ?? error).slice(0, 200));

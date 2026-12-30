@@ -1,0 +1,20 @@
+[
+  { "name": "ملف أنمي أوله روسي: اليابانية من القائمة", "order": ["ja", "en"], "tracks": [{ "lang": "rus", "isDefault": true }, { "lang": "jpn" }, { "lang": "eng" }], "id": 1, "why": "order" },
+  { "name": "بدّل ترتيبه: الإنجليزية أولًا", "order": ["en", "ja"], "tracks": [{ "lang": "rus", "isDefault": true }, { "lang": "jpn" }, { "lang": "eng" }], "id": 2, "why": "order" },
+  { "name": "يريد الروسية: تعمل الروسية", "order": ["ru"], "tracks": [{ "lang": "jpn", "isDefault": true }, { "lang": "ru" }], "id": 1, "why": "order" },
+  { "name": "الأولى غائبة: الثانية من القائمة", "order": ["ja", "en"], "tracks": [{ "lang": "ru", "isDefault": true }, { "lang": "en" }], "id": 1, "why": "order" },
+  { "name": "وسم بمنطقة: ja-JP وen-US", "order": ["ja"], "tracks": [{ "lang": "en-US", "isDefault": true }, { "lang": "ja-JP" }], "id": 1, "why": "order" },
+  { "name": "بلا وسم: اللغة في الاسم بالإنجليزية أو بلغتها", "order": ["ja"], "tracks": [{ "lang": "und", "name": "AniLibria", "isDefault": true }, { "lang": "", "name": "Japanese 2.0" }], "id": 1, "why": "order" },
+  { "name": "بلا وسم: 日本語 داخل اسم طويل", "order": ["ja"], "tracks": [{ "name": "Dub", "isDefault": true }, { "name": "日本語音声" }], "id": 1, "why": "order" },
+  { "name": "وسم مكتوب بالكلام: عربي", "order": ["ar"], "tracks": [{ "lang": "ru", "isDefault": true }, { "lang": "عربي" }, { "lang": "Arabic" }], "id": 1, "why": "order" },
+  { "name": "الاسم لا يغلب الوسم", "order": ["ja"], "tracks": [{ "lang": "ru", "name": "Japanese style dub", "isDefault": true }, { "lang": "ja", "name": "Stereo" }], "id": 1, "why": "order" },
+  { "name": "تعليق المخرج بلغته لا يسبق الحوار", "order": ["en"], "tracks": [{ "lang": "eng", "name": "Director's Commentary", "isDefault": true }, { "lang": "eng", "name": "Surround" }], "id": 1, "why": "order" },
+  { "name": "مساران بلغته: الموسوم افتراضيًا", "order": ["ja"], "tracks": [{ "lang": "ja", "name": "5.1" }, { "lang": "ja", "name": "2.0", "isDefault": true }], "id": 1, "why": "order" },
+  { "name": "صوت الملف كما هو", "order": ["file"], "tracks": [{ "lang": "ja" }, { "lang": "ru", "isDefault": true }], "id": 1, "why": "file" },
+  { "name": "لغته ثم الملف كما هو", "order": ["ko", "file"], "tracks": [{ "lang": "ja" }, { "lang": "ru", "isDefault": true }], "id": 1, "why": "file" },
+  { "name": "لغة العمل ولو لم تكن في قائمته", "order": ["en"], "original": "ko", "tracks": [{ "lang": "ru", "isDefault": true }, { "lang": "kor" }], "id": 1, "why": "original" },
+  { "name": "مسار كُتب عليه أصلي", "order": ["en"], "original": "ja", "tracks": [{ "name": "Дубляж", "isDefault": true }, { "name": "Оригинал" }], "id": 1, "why": "original" },
+  { "name": "مسار واحد لا يقول لغته: يعمل بلا سؤال", "order": ["ja", "en"], "tracks": [{ "lang": null, "name": null }], "id": 0, "why": "unknown" },
+  { "name": "كل ما فيه خارج قائمته", "order": ["ja", "en"], "tracks": [{ "lang": "ru", "isDefault": true }, { "lang": "uk" }], "id": 0, "why": "outside" },
+  { "name": "بلا قائمة: أول ما جعله الملف", "order": [], "tracks": [{ "lang": "ru" }, { "lang": "ja", "isDefault": true }], "id": 1, "why": "outside" }
+]

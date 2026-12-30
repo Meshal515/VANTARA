@@ -82,6 +82,14 @@ describe('«اكتشف»: بيانات العالم', () => {
     expect(bestMatch('solo', { cinema: [unknown], anime: out.anime }).title).toBe('Solo Leveling');
     expect(bestMatch('zzz', out)).toBeNull();
   });
+  it('بلا إنترنت: السينما كذلك «ما وصلنا» لا «ما لقينا»؛ وطلب واحد يكفي ليُقال ما وُجد', async () => {
+    const out = {};
+    const run = async (fetch) => { vi.stubGlobal('fetch', fetch); try { await searchAll('solo', { onWorld: (w, l) => { out[w] = l; }, fetchImpl: fetch }); } finally { vi.unstubAllGlobals(); } };
+    await run(async () => { throw new TypeError('Failed to fetch'); });
+    expect(out).toEqual({ anime: null, manga: null, cinema: null });
+    await run(async (u) => { if (/series/.test(u)) throw new TypeError('Failed to fetch'); return { ok: true, status: 200, json: async () => ({ metas: [] }) }; });
+    expect(out.cinema).toEqual([]);
+  });
   it('نتائج العالم: المقصود المشهور قبل سميّه القديم، لا ترتيب AniList الحرفي', () => {
     const x = (title, popularity) => ({ ref: title, title, popularity, wide: 'w' });
     expect(rankResults('attack', [x('Attack No.1', 3000), x('Attack on Skytree', 900), x('Attack on Titan', 900000)])[0].title).toBe('Attack on Titan');

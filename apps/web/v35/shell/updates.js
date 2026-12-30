@@ -201,8 +201,8 @@ export function createUpdates(ctx) {
       if (!ctx.state.collection.items.length) {
         emptyState(ctx.q('collectionGrid'), {
           icon: 'search',
-          title: 'ما فيه نتائج',
-          text: ctx.state.collection.genre ? `ما لقينا مصدرًا فيه تصنيف «${ctx.state.collection.genre.ar}».` : 'المصادر ما رجّعت أعمالًا هنا.',
+          title: 'لا نتائج',
+          text: ctx.state.collection.genre ? `لم نجد مصدرًا فيه تصنيف «${ctx.state.collection.genre.ar}».` : 'لم تعد المصادر بأعمال هنا.',
         });
       } else {
         renderGrid(ctx.q('collectionGrid'), ctx.state.collection.items);
@@ -379,7 +379,7 @@ export function createUpdates(ctx) {
           icon: 'offline',
           error: true,
           title: 'تعذّر البحث الآن',
-          text: 'تعذّر الوصول إلى المصادر حاليًا، حاول مرة ثانية.',
+          text: 'تعذّر الوصول إلى المصادر حاليًا، حاول من جديد.',
           action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void runSearch(term, grid, stillWanted) },
         });
       } else if (!snapshot.items?.length) {

@@ -16,7 +16,8 @@ import { closeFriends, mountFriends, readFriends } from './friends-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
-import { armDiscover, closeDiscover, mountDiscover, readDiscover } from './discover-stage.mjs';
+import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages } from './tune-stage.mjs';
+import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
@@ -570,10 +571,9 @@ await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع �
   for (const ms of [400, 900, 1600]) {
     await page.evaluate(quietPage);
     // البنر يلفّ وحده أثناء انتظار هدوء الجهاز: تُقاس السحبة من حيث وقف، كرحلة بنر المانجا
-    const { on: before } = await page.evaluate(readBanner);
     await device.shell(`input swipe ${from} ${y} ${to} ${y} ${ms}`);
     await new Promise((r) => setTimeout(r, 1200));
-    const seen = await page.evaluate(readBanner);
+    const seen = await page.evaluate(readBanner), before = seen.at;
     swipes.push({ ms, from: before, ...seen });
     if (seen.on !== (before + 1) % 3 || seen.opened || seen.left) throw new Error('بنر الموحدة: ' + JSON.stringify(swipes));
     if (seen.followed >= 20 && seen.peeked >= 0.2) break;
@@ -637,6 +637,16 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   if (!seen.next.others || seen.next.moved < 0.05) fail('التحوّل لم يُرَ: بدّل بلا حركة');
   if (seen.next.windows !== 1 || seen.next.plates !== 1 || seen.next.texts !== 1 || seen.next.opened) fail('بقي أثر بعد الحركة');
   await page.evaluate(closeDiscover);
+  return seen;
+});
+
+await journey('البحث بلا إنترنت (30 ديسمبر): يقول «ما وصلنا» والكلمة باقية وزر الإعادة يُلمس، لا «ما لقينا»', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await boot(page, { section: 'manga' });
+  await new Promise((r) => setTimeout(r, 1500));
+  const seen = await page.evaluate(searchWithoutNet);
+  await page.screenshot({ path: join(OUT, 'search-offline.png') }).catch(() => {});
+  if (!/ما وصلنا للبحث/.test(seen.text ?? '') || seen.kept !== 'solo leveling' || !seen.retry || seen.height < 44) throw new Error('البحث بلا إنترنت: ' + JSON.stringify(seen));
   return seen;
 });
 
@@ -822,6 +832,47 @@ await journey('«اللحظة» (30 ديسمبر): مقطع من صديق يتج
   } finally { await page.evaluate(closeMoment).catch(() => {}); }
 });
 
+await journey('«اللغات» (30 ديسمبر): الترتيب في الإعدادات هو ما يعمل في المشغّل من ملف أوله روسي، والاختيار من داخله يُحفظ للعمل وحده أو دائمًا', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'meshal515/VANTARA'}/${process.env.GITHUB_SHA ?? 'main'}/tools/fixtures/languages.mkv`;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), steps = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps).slice(0, 1500)}`); };
+  const screen = async () => { await device.shell('uiautomator dump /sdcard/tune.xml'); return nodes((await device.shell('cat /sdcard/tune.xml')).toString()); };
+  const size = /(\d+)x(\d+)/.exec((await device.shell('wm size')).toString()).slice(1).map(Number).sort((a, b) => b - a);
+  const press = async (text) => { for (let i = 0; i < 6; i++) { const n = (await screen()).find((x) => x.text === text); if (n) { await device.shell(`input tap ${Math.round(n.x)} ${Math.round(n.y)}`); await wait(700); return; } await device.shell(`input tap ${Math.round(size[0] / 2)} ${Math.round(size[1] * 0.3)}`); await wait(700); } steps.tree = (await screen()).map((x) => x.text).filter(Boolean); fail(`«${text}» غير ظاهر`); };
+  const resumed = async () => (await device.shell('dumpsys activity activities | grep -m1 ResumedActivity')).toString();
+  /** يفتح المشغّل ويرجع الصوت المختار كما تقوله قائمته. */
+  const plays = async (episode, shot) => {
+    await page.evaluate(playLanguages, { video, episode });
+    const end = Date.now() + 15_000; while (!/PlayerActivity/.test(await resumed())) { if (Date.now() > end) fail('المشغّل لم يفتح'); await wait(200); }
+    await wait(5_000);
+    await press('الصوت');
+    const list = await screen(), names = ['الروسية', 'اليابانية', 'الإنجليزية'];
+    await device.screenshot({ path: join(OUT, `${shot}.png`) });
+    if (names.some((n) => !list.some((x) => x.text === n))) { steps.list = list.map((x) => x.text).filter(Boolean); fail('أصوات الملف ليست كلها في القائمة'); }
+    return list.find((x) => names.includes(x.text) && x.selected)?.text ?? null;
+  };
+  const leave = async () => { for (let i = 0; i < 4 && /PlayerActivity/.test(await resumed()); i++) { await device.shell('input keyevent 4'); await wait(900); } };
+  try {
+    await page.evaluate(forgetLanguages); await page.reload(); await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+    await page.evaluate(openLanguages);
+    steps.settings = await page.evaluate(readLanguages, { visibleSrc: VISIBLE_FN });
+    await page.screenshot({ path: join(OUT, 'tune-languages.png') }).catch(() => {});
+    if (steps.settings.order.join() !== 'ja,en' || !steps.settings.shown || steps.settings.says !== 'اليابانية') fail('صفحة اللغات ليست كما يجب');
+    if ((steps.first = await plays(1, 'tune-player-japanese')) !== 'اليابانية') fail('ملف أوله روسي لم يعمل باليابانية');
+    await leave();
+    await page.evaluate(raiseLanguage, 'en');
+    steps.changed = await page.evaluate(readLanguages, { visibleSrc: VISIBLE_FN });
+    if ((steps.second = await plays(2, 'tune-player-english')) !== 'الإنجليزية') fail('تغيير الترتيب في الإعدادات لم يصل المشغّل');
+    // «لهذا العمل» من داخل المشغّل: الروسية، ولا تمس غيره
+    await press('لهذا العمل'); await press('الروسية'); await leave(); await wait(800);
+    steps.saved = await page.evaluate(savedLanguages);
+    if (steps.saved.work[0] !== 'ru' || steps.saved.always[0] !== 'en' || steps.saved.other[0] !== 'en') fail('اختيار المشغّل لم يُحفظ لهذا العمل وحده');
+    if ((steps.third = await plays(3, 'tune-player-work')) !== 'الروسية') fail('الحلقة التالية نسيت اختيار العمل');
+    return { first: steps.first, second: steps.second, third: steps.third };
+  } finally { await leave(); await page.evaluate(closeLanguages).catch(() => {}); await page.evaluate(forgetLanguages).catch(() => {}); }
+});
+
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
@@ -845,6 +896,9 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   if (look.names.length < 3 || !look.credit.includes('David Revoy')) throw new Error('الأنماط أو نسبة الرسوم غير ظاهرة: ' + JSON.stringify(look));
   if (after.frames) throw new Error('إطار معاينة بقي بعد المغادرة: ' + JSON.stringify(after));
   const saved = await page.evaluate(arrangeHome);
+  // كما يفعل المستخدم: يخرج للشاشة الرئيسية ثم يُغلق. WebView يكتب التخزين حين يغيب التطبيق لا لحظة الضغط
+  await device.shell('input keyevent HOME');
+  await new Promise((r) => setTimeout(r, 2500));
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   page = await appPage(device, PKG, 60_000);

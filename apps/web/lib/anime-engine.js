@@ -19,6 +19,7 @@ import { isNativeRuntimeCopy } from '../addons/cloudstream-runtime.js';
 import { nativeAddonPreparation } from '../addons/native-preparation.js';
 import { isNative, webPlugin, desktopPlugin } from '../pwa/platform.js';
 import { withImdbEpisode } from './anime-imdb.js';
+import { playerTune } from './tune/player.js';
 import { animeTitle } from './anime-title.js';
 import { beginDiscovery, isDiscoveryDebug, setDiscoveryDebug } from './discovery-diagnostics.js';
 
@@ -812,8 +813,9 @@ export async function open(args) {
   const plugin = bridge();
   if (!plugin) return null;
   // علامات الضغطة (تقرير الذهب): ساعة الواجهة، يحوّلها المشغّل لساعته
-  const { marks, ...rest } = args;
-  args = rest;
+  const { marks, country = null, ...rest } = args;
+  // ما ضبطه الشخص (اللغات وغيرها)، ومعه ما اختاره لهذا العمل وحده
+  args = { ...rest, tune: playerTune({ section: rest.section, animeId: rest.animeId, country }) };
   const identity = addonDiscoverySessions.get(args.session)?.identity;
   if (identity && identity.canonicalId === args.subtitleIdentity?.canonicalId && identity.kind === args.subtitleIdentity?.kind) args = { ...args, subtitleIdentity: { ...args.subtitleIdentity, externalIds: { ...args.subtitleIdentity.externalIds, ...identity.externalIds } } };
   // معًا لا واحدًا بعد الآخر: ربط IMDb (شبكة حتى 4 ث في أول مرة)، وتهيئة الإضافات، ووحدتا اللون كانت تنتظر بالتتابع قبل
@@ -856,7 +858,9 @@ export function momentReady() {
   const plugin = bridge();
   return typeof plugin?.momentLoad === 'function' && plugin.momentSupported !== false;
 }
-export const moment = (name, args = {}) => Promise.resolve().then(() => bridge()?.[`moment${name}`]?.(args) ?? null).catch((error) => { if (name === 'Load') throw error; return null; });
+/** «اللحظة» بلغة الشخص أيضًا: `work` مرجع العمل، ولا يصل الجسر. */
+export const moment = (name, { work = null, ...args } = {}) => bridgeMoment(name, name === 'Load' ? { ...args, tune: playerTune({ section: String(work ?? '').split(':')[0], animeId: String(work ?? '').split(':')[1] }) } : args);
+const bridgeMoment = (name, args) => Promise.resolve().then(() => bridge()?.[`moment${name}`]?.(args) ?? null).catch((error) => { if (name === 'Load') throw error; return null; });
 
 export const closeSession = (session) => { cancelNativeAddons(session); return call('closeSession', { session }); };
 

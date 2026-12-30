@@ -557,9 +557,10 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
   top: calc(env(safe-area-inset-top, 0) + 8px);
   left: 50%; transform: translateX(-50%);
   width: min(420px, calc(100% - 24px));
-  display: grid; gap: 8px;
+  display: grid;
   pointer-events: none;
 }
+.toasts:not(.v35 *) > .toast { grid-area: 1 / 1; align-self: start; }
 
 /* بطاقة محايدة لا وهج بنفسجي: التنبيه إشارة تُقرأ بطرف العين وتذهب */
 .toast:not(.v35 *) {

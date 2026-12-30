@@ -78,7 +78,7 @@ export const RELEASE = Object.freeze({
         { kind: 'new', platforms: ['shared'], icon: 'downloads', title: 'التحميلات', text: 'تحميل ذكي أو يدوي للمانجا والأنمي والسينما، يكمل في الخلفية، والمانجا تقرأها بلا إنترنت' },
         { kind: 'new', platforms: ['shared'], icon: 'users', title: 'شاهدوا معًا', text: 'غرفة واحدة، المضيف يبدأ والكل يتابع بنفس اللحظة والحلقة' },
         { kind: 'new', platforms: ['apk'], icon: 'puzzle', title: 'الإضافات', text: 'مدير إضافات جديد يشغّل CloudStream وAniyomi داخل التطبيق' },
-        { kind: 'improve', platforms: ['shared'], icon: 'palette', title: 'ألوانك', text: 'كل قسم بلونه اللي تختاره، والنص فوقه يضبط نفسه فيبقى واضحًا' },
+        { kind: 'improve', platforms: ['shared'], icon: 'palette', title: 'ألوانك', text: 'كل قسم بلونه الذي تختاره، والنص فوقه يبقى واضحًا' },
         { kind: 'improve', platforms: ['pwa'], icon: 'grid', title: 'الكمبيوتر', text: 'تصميم كامل للشاشات الكبيرة: صفحات غنية، بلا تمرير جانبي' },
       ],
     },
@@ -142,7 +142,7 @@ export const RELEASE = Object.freeze({
       date: '2026-10-02',
       items: [
         { kind: 'new', platforms: ['pwa'], text: 'VANTARA في المتصفح: آيفون وآيباد وكمبيوتر، بنفس حسابك ومكتبتك' },
-        { kind: 'new', platforms: ['pwa'], text: 'المانجا والأنمي والسينما تشتغل من المتصفح مباشرة' },
+        { kind: 'new', platforms: ['pwa'], text: 'المانجا والأنمي والسينما تعمل من المتصفح مباشرة' },
         { kind: 'new', platforms: ['shared'], text: 'شاهد أنمي مصدر أنمي ثانٍ، وAnime4up بأدنى أولوية' },
         { kind: 'improve', platforms: ['shared'], text: 'تصميم جديد للإعدادات، وإحصائيات المتابعة في القائمة الجانبية' },
         { kind: 'fix', platforms: ['apk'], text: 'سيرفرات أسرع: مرايا StreamHG بطلب عادي بدل المتصفح المخفي' },
