@@ -4,7 +4,7 @@
  * وتُحفظ webp صغيرة في `apps/web/v35/looks/`. اختبار look-previews.test.js يفشل إن غابت لقطة لنمط معرّف.
  */
 
-import { stylesOf } from './appearance.js';
+import { HOME_STYLES, stylesOf } from './appearance.js';
 
 export const PREVIEW_DIR = '/v35/looks';
 export const VIEWPORTS = Object.freeze([
@@ -19,6 +19,9 @@ export const workPreview = (section, style, vp) => `${PREVIEW_DIR}/work-${sectio
 /** لقطة رئيسية القسم (ألوان الأقسام، وقوالب الشاشة، ومعاينة الاستقلال). */
 export const homePreview = (section, vp) => `${PREVIEW_DIR}/home-${section}-${vp}.webp`;
 
+/** لقطة بنر الرئيسية على الجوال بشكل معيّن (المظهر): الشكل للجوال وحده، فمقاس واحد. */
+export const homeStylePreview = (style) => `${PREVIEW_DIR}/home-style-${style}-phone.webp`;
+
 /** كل لقطة يحتاجها الإعداد: لكل نمط معرّف في كل قسم، ولكل رئيسية، بالمقاسات الثلاثة. */
 export function requiredPreviews() {
   const out = [];
@@ -28,6 +31,7 @@ export function requiredPreviews() {
       for (const s of stylesOf(section)) out.push(workPreview(section, s.id, vp.id));
     }
   }
+  for (const s of HOME_STYLES) out.push(homeStylePreview(s.id));
   // الرئيسية الموحدة (تصميم واحد للتوحيد، تُولَّد من التطبيق نفسه)
   for (const vp of VIEWPORTS) out.push(homePreview('unified', vp.id));
   return out;

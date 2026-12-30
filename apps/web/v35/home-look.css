@@ -1,0 +1,262 @@
+/* شكل بنر الرئيسية على الجوال (اعتماد المالك، 30 ديسمبر 2026). «السينمائي» الأساس و«الهادي» خيار في المظهر.
+ * زر أساسي واحد وسطر معلومات واحد في الأقسام الثلاثة، ولكل قسم شخصيته: المانجا مسرح أغلفة، والأنمي ناعم،
+ * والسينما زواياها شبه حادة (قرار المالك). الشاشة العريضة كما كانت: كل ما هنا للجوال وحده.
+ * العمق وأنت تنزل في depth.js (DEPTH_SPECS.home). لا transform هنا على طبقات العمق. */
+.v35 .hl-dots { display: none; }
+
+:root, .v35 { --hl-r: 25px; }
+.v35 .cn-bill { --hl-r: var(--cn-r); }
+/* لون الصفحة نفسها: --bg داخل رئيسية القسم أسود دائمًا، والصفحة رمادية حين يُطفأ «الأسود الصافي» */
+.v35 { --hl-bg: var(--bg); }
+
+/* الأزرار: الأساسي، ثم «قائمتي» و«التفاصيل» */
+.v35 .hl-acts,
+.v35 .mg-hero .mg-acts,
+.v35 .cn-bill .cn-bill-actions { display: flex; align-items: center; gap: 10px; height: 50px; margin-top: 16px; }
+.v35 .hl-acts > .ah-act,
+.v35 .mg-hero .mg-acts .mg-read,
+.v35 .cn-bill .cn-bill-actions .cn-btn--play {
+  flex: 0 0 auto;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 184px;
+  height: 50px;
+  min-height: 50px;
+  margin: 0;
+  padding: 0 24px;
+  border-radius: var(--hl-r);
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+.v35 .hl-acts > .ah-act--quiet { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.v35 .mg-hero .mg-acts .mg-read svg { position: static; width: 20px; height: 20px; margin: 0; }
+.v35 .mg-hero .mg-acts .mg-read:active { opacity: 1; background: var(--accent-press, var(--accent)); }
+.v35 .hl-side,
+.v35 .cn-bill .cn-bill-actions .cn-btn--ghost,
+.v35 .cn-bill .cn-bill-actions .cn-btn--icon {
+  flex: 0 0 50px;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  min-height: 50px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--hl-r);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 120ms ease-out;
+}
+.v35 .hl-side:active { transform: scale(0.94); }
+.v35 .cn-bill .cn-bill-actions .cn-btn--ghost > span,
+.v35 .cn-bill .cn-bill-actions .cn-btn--icon > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.v35 .cn-bill .cn-bill-actions :is(.cn-btn--ghost, .cn-btn--icon) svg { width: 22px; height: 22px; }
+
+/* سطر المعلومات: واحد، بنقاط فاصلة */
+.v35 .ah-hero .ah-meta,
+.v35 .cn-bill .cn-facts { gap: 0; margin-top: 0; font-size: 13.5px; font-weight: 600; color: rgba(255, 255, 255, 0.76); }
+.v35 .ah-hero .ah-meta > span + span::before,
+.v35 .cn-bill .cn-facts > span + span::before { content: '·'; margin-inline: 8px; color: rgba(255, 255, 255, 0.45); }
+.v35 .ah-hero .ah-st { color: #fff; font-weight: 800; }
+/* التقييم أول السطر: فاصلته على يساره لأن شارته من اليسار لليمين */
+.v35 .cn-bill .cn-facts > .cn-imdb { order: -1; }
+.v35 .cn-bill-genres { display: none; }
+
+
+@media (max-width: 699px) {
+  .v35 {
+    /* البنر يترك مكانًا لما تحته فوق الشريط السفلي مهما كان طول الشاشة */
+    --hl-h: clamp(430px, calc(100vh - 286px), 640px);
+    --hl-h: clamp(430px, calc(100svh - 286px), 640px);
+  }
+  /* ── المانجا: مسرح الأغلفة كما هو، والاسم أولًا ── */
+  .v35 #mangaHome .mg-amb { height: auto; bottom: 0; }
+  .v35 .mg-amb::after { background: linear-gradient(to top, var(--hl-bg), transparent 70%); }
+  .v35 .mg-amb { opacity: 1; }
+  .v35 .mg-amb-layer.in { opacity: 0.45; }
+  .v35 .mg-copy { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .v35 .mg-hero .mg-copy .hero-name { order: -1; margin: 0; font-size: 26px; }
+  .v35 .mg-copy .hero-kicker { font-size: 13.5px; font-weight: 600; color: rgba(255, 255, 255, 0.76); }
+  .v35 .mg-hero .mg-acts { margin-top: 10px; }
+
+  /* الشعار */
+  .v35 .ah-hero .ah-name { font-size: 26px; }
+  .v35 .ah-hero .ah-name--long { font-size: 20px; }
+  .v35 .ah-hero .ah-mark { margin-bottom: 12px; }
+  .v35 .ah-hero .ah-act { box-sizing: border-box; }
+
+  /* النافذة تملك تلاشيها: ستار ثابت على البنر، والمشهد يتحرك خلفه بلا خط حاد عند حده */
+  .v35 .ah-hero,
+  .v35 .cn-bill { position: relative; overflow: hidden; overflow: clip; }
+  .v35 .ah-stage { overflow: hidden; overflow: clip; }
+  .v35 .ah-lift, .v35 .mg-lift, .v35 .cn-bill-lift, .v35 .cn-bill-ticks { position: relative; z-index: 2; }
+
+  /* ── السينمائي ── */
+  .v35[data-home-style='cinematic'] .ah-stage { position: relative; height: var(--hl-h); }
+  .v35[data-home-style='cinematic'] .ah-art { position: absolute; inset: 0; aspect-ratio: auto; height: auto; transform-origin: 50% 100%; }
+  .v35[data-home-style='cinematic'] .ah-art-img { object-position: 50% 30%; }
+  .v35[data-home-style='cinematic'] .ah-art-shade { background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0) 150px); }
+  .v35[data-home-style='cinematic'] .ah-stage::after,
+  .v35[data-home-style='cinematic'] .cn-bill::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    z-index: 1;
+    height: 330px;
+    pointer-events: none;
+    background: linear-gradient(to top, var(--hl-bg) 4%, transparent), linear-gradient(to top, var(--hl-bg), transparent 62%);
+  }
+  .v35[data-home-style='cinematic'] .ah-stage::after { bottom: 0; }
+  .v35[data-home-style='cinematic'] .ah-lift { position: absolute; inset: auto 0 8px; }
+  .v35[data-home-style='cinematic'] .ah-body { display: flex; flex-direction: column; align-items: center; margin: 0; }
+  .v35[data-home-style='cinematic'] .ah-mark { height: 84px; justify-content: center; }
+  .v35[data-home-style='cinematic'] .ah-mark .ah-logo { max-height: 84px; object-position: center bottom; }
+  .v35[data-home-style='cinematic'] .ah-name { text-align: center; }
+  .v35[data-home-style='cinematic'] .ah-meta { max-width: 100%; justify-content: center; }
+  .v35[data-home-style='cinematic'] .ah-lineup { padding-top: 12px; }
+  /* بلا صورة عريضة: الغلاف نفسه في منتصف المشهد فوق ضوئه */
+  .v35[data-home-style='cinematic'] .ah-art-poster { inset-inline: 0; margin-inline: auto; top: calc(var(--top-h) + var(--safe-top) + 10px); width: auto; height: calc(var(--hl-h) - 300px); }
+
+  .v35[data-home-style='cinematic'] .cn-bill { height: calc(var(--hl-h) + 24px); }
+  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage { position: absolute; inset: 0 0 24px; aspect-ratio: auto; height: auto; transform-origin: 50% 100%; background: var(--hl-bg); }
+  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::after { content: none; }
+  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::before { height: 170px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0)); }
+  .v35[data-home-style='cinematic'] .cn-bill::after { bottom: 0; }
+  .v35[data-home-style='cinematic'] .cn-bill-lift { position: absolute; inset: auto 0 30px; }
+  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-info { margin: 0; height: auto; padding-top: 0; gap: 0; justify-items: center; }
+  .v35[data-home-style='cinematic'] .cn-bill-top { justify-items: center; gap: 12px; max-width: 100%; }
+  .v35[data-home-style='cinematic'] .cn-bill-mark { height: 84px; justify-content: center; }
+  .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-logo { object-position: center bottom; }
+  .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-text { text-align: center; }
+  /* الغلاف يحمل اسمه في أسفله غالبًا: التلاشي يغطيه وشعار العمل الواضح فوقه */
+  .v35[data-home-style='cinematic'] .cn-bill.is-cover .cn-bill-img { object-position: 50% 0; }
+  .v35[data-home-style='cinematic'] .cn-bill.is-cover::after { height: 400px; background: linear-gradient(to top, var(--hl-bg) 32%, transparent 86%), linear-gradient(to top, var(--hl-bg) 38%, transparent 84%); }
+
+  /* النقاط (قرار المالك: في السينمائي، ومن لا يريدها فالهادي) */
+  .v35[data-home-style='cinematic'] .hl-dots,
+  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-ticks { display: flex; justify-content: center; gap: 6px; height: 6px; padding: 0; margin-top: 14px; }
+  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-ticks { position: absolute; inset: auto 0 6px; margin: 0; }
+  .v35[data-home-style='cinematic'] .hl-dots > i,
+  .v35[data-home-style='cinematic'] .cn-bill .cn-tick { flex: 0 0 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.3); }
+  .v35[data-home-style='cinematic'] .hl-dots > i.on,
+  .v35[data-home-style='cinematic'] .cn-bill .cn-tick.on { flex-basis: 20px; background: #fff; }
+  .v35[data-home-style='cinematic'] .cn-tick i { visibility: hidden; }
+
+
+  /* «أفلام» و«مسلسلات» تُقرأ فوق أي صورة */
+  .v35 .cn-hero-alt > .cn-kinds .cn-kind { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75); }
+  .v35 .cn-hero-alt > .cn-kinds .cn-kind:not(.active) { color: rgba(255, 255, 255, 0.86); }
+}
+
+/* ── الآيباد والكمبيوتر ── الشكل نفسه بلغة الشاشة العريضة: المشهد بعرض الصفحة، والكلام فوق طرفه الأيمن. */
+@media (min-width: 700px) {
+  .v35 { --hl-h: clamp(440px, calc(100svh - 270px), 760px); --hl-pad: 40px; }
+  .v35 .hl-acts, .v35 .mg-hero .mg-acts, .v35 .cn-bill .cn-bill-actions { height: 54px; gap: 12px; margin-top: 22px; }
+  .v35 .hl-acts > .ah-act, .v35 .mg-hero .mg-acts .mg-read, .v35 .cn-bill .cn-bill-actions .cn-btn--play { height: 54px; min-width: 208px; font-size: 17px; --hl-r: 27px; }
+  .v35 .cn-bill .cn-bill-actions .cn-btn--play { --hl-r: var(--cn-r); }
+  .v35 .hl-side, .v35 .cn-bill .cn-bill-actions .cn-btn--ghost, .v35 .cn-bill .cn-bill-actions .cn-btn--icon { flex-basis: 54px; width: 54px; height: 54px; min-height: 54px; }
+  .v35 .hl-side { border-radius: 27px; }
+  .v35 .ah-hero .ah-meta, .v35 .cn-bill .cn-facts { height: 24px; font-size: 16px; }
+  .v35 .mg-copy { display: flex; flex-direction: column; align-items: center; }
+  .v35 .mg-hero .mg-copy .hero-name { order: -1; font-size: 34px; }
+  .v35 .mg-copy .hero-kicker { font-size: 15.5px; font-weight: 600; color: rgba(255, 255, 255, 0.8); margin-top: 6px; }
+
+  .v35 .ah-hero, .v35 .cn-bill { position: relative; overflow: hidden; overflow: clip; }
+  .v35[data-home-style='cinematic'] .ah-stage { position: relative; height: var(--hl-h); overflow: hidden; overflow: clip; }
+  .v35[data-home-style='cinematic'] .cn-bill { height: var(--hl-h); margin-bottom: 0; }
+  .v35[data-home-style='cinematic'] .ah-art,
+  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage { position: absolute; inset: 0; width: auto; height: auto; max-height: none; aspect-ratio: auto; transform-origin: 50% 100%; background: var(--hl-bg); }
+  .v35[data-home-style='cinematic'] .ah-art-img,
+  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
+  .v35[data-home-style='cinematic'] .ah-art-shade { background: none; }
+  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::before,
+  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-stage::after { content: none; }
+  .v35[data-home-style='cinematic'] .ah-stage::after,
+  .v35[data-home-style='cinematic'] .cn-bill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      linear-gradient(to top, var(--hl-bg) 1%, transparent 46%),
+      linear-gradient(to left, rgba(0, 0, 0, 0.86), rgba(0, 0, 0, 0.42) 32%, transparent 60%),
+      linear-gradient(to bottom, rgba(0, 0, 0, 0.66), transparent 120px);
+  }
+  .v35[data-home-style='cinematic'] .ah-lift,
+  .v35[data-home-style='cinematic'] .cn-bill-lift { position: absolute; z-index: 2; inset: auto var(--hl-pad) 52px auto; width: min(560px, calc(100% - 2 * var(--hl-pad))); }
+  .v35[data-home-style='cinematic'] .ah-body,
+  .v35[data-home-style='cinematic'] .cn-hero-alt .cn-bill-info { position: static; display: flex; flex-direction: column; align-items: flex-start; gap: 0; height: auto; max-width: none; margin: 0; padding: 0; }
+  .v35[data-home-style='cinematic'] .cn-bill-top { gap: 18px; }
+  .v35[data-home-style='cinematic'] .ah-mark,
+  .v35[data-home-style='cinematic'] .cn-bill-mark { height: 140px; max-width: 460px; }
+  .v35[data-home-style='cinematic'] .ah-mark { margin-bottom: 18px; }
+  .v35[data-home-style='cinematic'] .ah-mark .ah-logo,
+  .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-logo { max-height: 140px; max-width: 460px; }
+  .v35[data-home-style='cinematic'] .ah-hero .ah-name { font-size: 42px; }
+  .v35[data-home-style='cinematic'] .hl-dots { display: flex; gap: 7px; height: 7px; margin-top: 22px; }
+  .v35[data-home-style='cinematic'] .mg-hero .hl-dots { justify-content: center; }
+  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-ticks { position: absolute; z-index: 2; inset: auto var(--hl-pad) 24px auto; display: flex; gap: 7px; width: auto; height: 7px; padding: 0; }
+  .v35[data-home-style='cinematic'] .hl-dots > i,
+  .v35[data-home-style='cinematic'] .cn-bill .cn-tick { flex: 0 0 7px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.32); }
+  .v35[data-home-style='cinematic'] .hl-dots > i.on,
+  .v35[data-home-style='cinematic'] .cn-bill .cn-tick.on { flex-basis: 24px; background: #fff; }
+  .v35[data-home-style='cinematic'] .cn-bill .cn-tick i { visibility: hidden; }
+  .v35[data-home-style='cinematic'] .ah-lineup { padding-top: 16px; }
+  /* عناوين «تصفّح» في الآيباد كانت «ا…»: الصورة فوق الكلام لا بجانبه حين تضيق البطاقة */
+  .v35 #mangaHome .shortcut { min-width: 0; }
+}
+@media (min-width: 700px) and (max-width: 1023px) {
+  .v35 #mangaHome .shortcuts { grid-template-columns: 1fr 1fr; }
+}
+
+/* ── المتوسّع (hero-expand.js) ── العرض والارتفاع من المقاس الفعلي (--xb-w و--xb-h)، والحركة كلها transform وopacity */
+.v35 .ah-hero--expand, .v35 .cn-bill--expand { overflow: visible; height: auto; }
+.v35 .cn-hero-alt > .cn-bill--expand { margin-bottom: 0; }
+.v35 .ah-hero--expand .xb { --xb-r: 20px; padding-top: calc(var(--top-h) + var(--safe-top) + 4px); }
+.v35 .cn-bill--expand .xb { --xb-r: 8px; padding-top: calc(var(--top-h) + var(--safe-top) + 46px); }
+.v35 .xb { position: relative; }
+.v35 .xb-stage { position: relative; height: var(--xb-h, 210px); overflow: hidden; overflow: clip; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.v35 .xb-panel, .v35 .xb-end, .v35 .xb-start, .v35 .xb-art { position: absolute; top: 0; left: 0; display: block; width: var(--xb-w, 100%); height: var(--xb-h, 210px); }
+.v35 .xb-panel { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; pointer-events: none; -webkit-tap-highlight-color: transparent; }
+.v35 .xb-end, .v35 .xb-start { overflow: hidden; border-radius: var(--xb-r); }
+/* اللمس للجزء الظاهر من اللوحة وحده */
+.v35 .xb-start { pointer-events: auto; background: var(--surface-1); }
+.v35 .xb-picture { width: 100%; height: 100%; object-fit: cover; object-position: 50% 24%; display: block; opacity: 0; transition: opacity var(--dur-slow) var(--ease, ease); pointer-events: none; }
+.v35 .xb-picture.in { opacity: 1; }
+.v35 .xb-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.28) 38%, transparent 62%); }
+.v35 .xb-dim { position: absolute; inset: 0; background: #000; }
+.v35 .xb-panel:focus-visible .xb-start { outline: 3px solid #fff; outline-offset: -3px; }
+.v35 .xb-info { position: relative; }
+.v35 .xb-lines .ah-mark, .v35 .xb-lines .cn-bill-mark { justify-content: flex-start; margin: 0; }
+.v35 .xb-lines .cn-bill-top { display: block; }
+
+/* الجوال: الشعار على طرف البنر، والسطر والأزرار تحته */
+.v35 .xb--peek .xb-info { height: 104px; margin: 16px var(--gutter, 16px) 0; }
+.v35 .xb--peek .xb-lines { position: absolute; inset: 0; }
+.v35 .xb--peek .xb-lines :is(.ah-mark, .cn-bill-mark) { position: absolute; top: -86px; inset-inline-start: 26px; height: 58px; max-width: 190px; }
+.v35 .xb--peek .xb-lines :is(.ah-logo, .cn-mark-logo) { max-height: 58px; max-width: 190px; }
+.v35 .xb--peek .xb-lines .ah-name, .v35 .xb--peek .xb-lines .cn-mark-text { font-size: 20px; }
+
+/* الأوسع: كل شيء فوق اللوحة المفتوحة */
+.v35 .xb:not(.xb--peek) { margin-inline: var(--xb-side, 32px); }
+.v35 .cn-bill--expand .xb:not(.xb--peek) { --xb-side: var(--cn-gutter); }
+.v35 .xb:not(.xb--peek) .xb-info { position: absolute; inset: auto 0 0; height: 0; }
+.v35 .xb:not(.xb--peek) .xb-lines { position: absolute; bottom: 28px; width: 460px; padding-inline-start: 30px; }
+.v35 .xb:not(.xb--peek) .xb-lines :is(.ah-mark, .cn-bill-mark) { height: 104px; max-width: 320px; margin-bottom: 14px; }
+.v35 .xb:not(.xb--peek) .xb-lines :is(.ah-logo, .cn-mark-logo) { max-height: 104px; max-width: 320px; }
+@media (min-width: 1024px) {
+  /* ترويسة الكمبيوتر 76px وفيها البحث */
+  .v35 .ah-hero--expand .xb { padding-top: calc(var(--safe-top) + 88px); }
+  .v35 .cn-bill--expand .xb { padding-top: calc(var(--safe-top) + 112px); }
+}
+@media (min-width: 1100px) { .v35 .ah-hero--expand .xb { --xb-side: 56px; } }
+@media (hover: hover) and (pointer: fine) { .v35 .xb-panel[aria-selected='false']:hover .xb-dim { opacity: 0.12 !important; } }

@@ -120,6 +120,13 @@ export const CINEMA_WORK_STYLES = Object.freeze([
   { id: 'series', name: 'الموسم أولًا', note: 'كل موسم بصورته ورقمه وتقدّم حلقاته' },
 ]);
 
+/** شكل بنر الرئيسية (اعتماد المالك، 30 ديسمبر 2026): «السينمائي» الأساس، و«المتوسّع» خيار (معرّفه المحفوظ calm). */
+export const HOME_STYLES = Object.freeze([
+  { id: 'cinematic', name: 'السينمائي', note: 'الصورة تملأ الشاشة وتغوص وأنت تنزل' },
+  { id: 'calm', name: 'المتوسّع', note: 'بنر عريض ينفتح، وبقية الأعمال بجانبه' },
+]);
+export const homeStyleOf = (a = readAppearance()) => (a?.home === 'calm' ? 'calm' : 'cinematic');
+
 const STYLE_SETS = { manga: MANGA_WORK_STYLES, anime: WORK_STYLES, cinema: CINEMA_WORK_STYLES };
 
 /** أنماط صفحة العمل المتاحة لقسم (الأنمي لأي قسم غير معروف، كما كان). */
@@ -174,6 +181,8 @@ export function readAppearance(storage = globalThis.localStorage) {
       unifiedLook: v.unifiedLook === true,
       // المادة (قرار المالك، 21 نوفمبر): «الحالي» الافتراضي، وGlass خيار مستقل (docs/audits/GLASS_UI_PLACEMENT.md)
       material: v.material === 'glass' ? 'glass' : 'current',
+      // السينمائي هو الأساس، فلا يُكتب إلا الاختيار الآخر
+      ...(homeStyleOf(v) === 'calm' ? { home: 'calm' } : {}),
     };
   } catch {
     return blank();
@@ -280,7 +289,7 @@ export function applyShellAppearance(nodes, pureBlack = shellOLED()) {
     '--bg': pureBlack ? '#000000' : '#101010', '--bg-raised': pureBlack ? '#0a0a0a' : '#161616',
     '--surface-1': '#181818', '--surface-2': '#222222', '--surface-3': '#2b2b2b',
     '--line': 'rgba(255,255,255,.065)', '--line-strong': 'rgba(255,255,255,.12)',
-    '--text-1': '#f3f3f3', '--text-2': '#b8b8b8', '--text-3': '#858585', '--text-4': '#646464',
+    '--text-1': '#f3f3f3', '--text-2': '#cfcfcf', '--text-3': '#a8a8a8', '--text-4': '#919191',
   };
   for (const node of nodes) if (node?.style) for (const [k,v] of Object.entries(vars)) node.style.setProperty(k,v);
   return vars['--bg'];
@@ -319,7 +328,7 @@ export function onAccent(hex) {
 /** أسطح ونصوص VANTARA المحايدة: أسود صافٍ ورماديات بلا صبغة. */
 export const NEUTRAL = Object.freeze({
   '--bg': '#000', '--bg-raised': '#0a0a0a', '--surface-1': '#0f0f0f', '--surface-2': '#161616', '--surface-3': '#1f1f1f',
-  '--line': 'transparent', '--line-strong': '#1c1c1c', '--text-2': '#bdbdbd', '--text-3': '#8a8a8a', '--text-4': '#5e5e5e',
+  '--line': 'transparent', '--line-strong': '#1c1c1c', '--text-2': '#cfcfcf', '--text-3': '#a8a8a8', '--text-4': '#919191',
 });
 
 export function paletteVars(hex, { pureBlack = false } = {}) {

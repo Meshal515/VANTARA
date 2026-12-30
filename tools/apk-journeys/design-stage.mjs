@@ -44,6 +44,7 @@ export async function mountMangaBanner() {
   const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
   const stage = el('div', 'v35');
   stage.id = 'designStage';
+  stage.dataset.homeStyle = 'cinematic';
   stage.dataset.section = 'manga';
   stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
   stage.innerHTML = '<section class="mg-hero" data-k="hero"><div class="mg-amb" data-k="heroAmb"></div><div class="mg-stage" data-k="heroTrack"></div><div class="mg-copy" data-k="heroCopy"></div></section>';
@@ -51,7 +52,7 @@ export async function mountMangaBanner() {
   const q = (k) => stage.querySelector(`[data-k="${k}"]`);
   const state = { heroIndex: 0, heroTimer: null, heroItems: [0, 1, 2, 3, 4].map((i) => ({ id: i + 1, title: `W${i}`, genres: [], cover: art(i * 70) })) };
   const seen = (window.__manga = { opened: 0, followed: 0, state });
-  const banner = createMangaBanner({ STATUS_AR: {}, el, genreAr: (g) => g, titleOf: (w) => w.title, openWork: () => { seen.opened += 1; }, currentPage: () => 'home', q, root: stage, state,
+  const banner = createMangaBanner({ STATUS_AR: {}, el, genreAr: (g) => g, titleOf: (w) => w.title, openWork: () => { seen.opened += 1; }, currentPage: () => 'home', q, root: stage, state, libraryEntry: () => null, descriptorOf: (w) => ({ seriesRef: String(w.id) }), sync: { enqueue() {} }, toast() {},
     mountImage: async (host, w) => { const img = el('img'); img.src = w.cover; host.append(img); return w.cover; } });
   q('heroTrack').append(...state.heroItems.map((w, i) => banner.heroCoverNode(w, i)));
   banner.bindHero();
@@ -209,4 +210,21 @@ export async function addonRows() {
     localStorage.removeItem(`vantara.cinema.addonRows.v1:${account}`);
     stage.remove();
   }
+}
+
+/** بنر الرئيسية الحقيقي في القشرة: ما يراه المستخدم منه ومن الترويسة الآن. */
+export function readHome() {
+  const root = document.querySelector('.v35'), section = root.dataset.section;
+  const [hero, scene, front] = { manga: ['.mg-hero', '.mg-stage', '.mg-lift'], anime: ['.ah-hero', '.ah-art', '.ah-lift'], cinema: ['.cn-bill', '.cn-bill-stage', '.cn-bill-lift'] }[section].map((s) => document.querySelector(s));
+  const header = document.querySelector('#home > .header'), menu = header.querySelector('.header-start .icon-btn'), box = menu.getBoundingClientRect();
+  const look = (n) => { const c = n && getComputedStyle(n); return c ? { opacity: Number(c.opacity), transform: c.transform } : null; };
+  const x = box.left + box.width / 2, y = box.top + box.height / 2;
+  return {
+    section, style: root.dataset.homeStyle, scrollY: Math.round(scrollY), dpr: devicePixelRatio, height: innerHeight, width: innerWidth,
+    hero: hero ? Math.round(hero.getBoundingClientRect().height) : 0, scene: look(scene), front: look(front),
+    cover: Boolean(document.querySelector('.cn-bill.is-cover .cn-bill-img.loaded')),
+    title: section === 'manga' ? document.querySelector('.mg-copy .hero-name')?.textContent ?? null : null,
+    header: { bottom: Math.round(header.getBoundingClientRect().bottom), background: getComputedStyle(header).backgroundColor, button: getComputedStyle(menu).backgroundColor },
+    menu: { x, y, reachable: Boolean(document.elementFromPoint(x, y)?.closest('button') === menu) },
+  };
 }

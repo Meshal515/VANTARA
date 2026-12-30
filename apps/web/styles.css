@@ -30,7 +30,7 @@ html, body, * { -webkit-tap-highlight-color: transparent; }
 
   --text: #f6f6fa;
   --text-dim: #a2a2ae;
-  --muted: #74747f;
+  --muted: #9a9aa6;
 
   --accent: #8b5cf6;
   --accent-soft: rgba(139, 92, 246, 0.14);

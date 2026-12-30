@@ -33,7 +33,8 @@ const WEB = join(ROOT, 'apps/web');
 const OUT = join(WEB, 'v35/looks');
 const pw = process.env.VANTARA_PLAYWRIGHT_MODULE || join(execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim(), 'playwright/index.mjs');
 const { chromium } = await import(pw);
-const { VIEWPORTS, homePreview, workPreview } = await import(join(WEB, 'v35/look-previews.js'));
+const { HOME_STYLES } = await import(join(WEB, 'v35/appearance.js'));
+const { VIEWPORTS, homePreview, homeStylePreview, workPreview } = await import(join(WEB, 'v35/look-previews.js'));
 const { CINEMA_WORK_STYLES, MANGA_WORK_STYLES, WORK_STYLES } = await import(join(WEB, 'v35/appearance.js'));
 const D = JSON.parse(await readFile(join(HERE, 'fixture.json'), 'utf8'));
 const only = process.env.ONLY || '';
@@ -97,16 +98,16 @@ async function save(png, out, file) {
   console.log('saved', file, Math.round((data.length * 3) / 4 / 1024), 'KB');
 }
 
-async function appShot(vp, file, { section, style = {}, open = null }) {
+async function appShot(vp, file, { section, style = {}, home = 'cinematic', pureBlack = false, open = null }) {
   if (only && !file.includes(only)) return;
   const touch = vp.id !== 'pc';
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 2, isMobile: touch, hasTouch: touch, locale: 'ar' });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(({ section, style }) => {
+  await page.addInitScript(({ section, style, home, pureBlack }) => {
     localStorage.setItem('vantara.section', section);
-    localStorage.setItem('vantara.appearance.v1', JSON.stringify({ style, accent: {}, pureBlack: false }));
-  }, { section, style });
+    localStorage.setItem('vantara.appearance.v1', JSON.stringify({ style, accent: {}, pureBlack, home }));
+  }, { section, style, home, pureBlack });
   await page.goto(`${base}/__ui`);
   await page.evaluate(async ({ latest, views }) => {
     globalThis.__latest = latest;
@@ -139,6 +140,8 @@ async function siteShot(vp, file, v) {
 }
 
 const anime = D.trending[0];
+// شكلا بنر الرئيسية (للجوال وحده)
+for (const s of HOME_STYLES) await appShot(VIEWPORTS[0], homeStylePreview(s.id), { section: 'anime', home: s.id, pureBlack: true });
 for (const vp of VIEWPORTS) {
   for (const section of ['manga', 'anime', 'cinema']) await appShot(vp, homePreview(section, vp.id), { section });
   for (const s of WORK_STYLES) {

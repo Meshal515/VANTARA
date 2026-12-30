@@ -1,9 +1,11 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { heroDots, heroSideButtons, mountHomeDepth, releaseHomeLooks } from '../home-look.js';
+import { glyph } from '../icons.js';
 import { drag } from '../motion-system.js';
 
 export function createMangaBanner(ctx) {
-  const { STATUS_AR, el, genreAr, mountImage, openWork, titleOf } = ctx;
+  const { STATUS_AR, el, genreAr, descriptorOf, libraryEntry, mountImage, openWork, sync, titleOf, toast } = ctx;
   // live: currentPage, q, root, state
 
   // ── البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية ──
@@ -62,18 +64,29 @@ export function createMangaBanner(ctx) {
     return c;
   }
 
+  /** «مكتبتي» من البنر: نفس فعل صفحة العمل وورقة البطاقة. */
+  function toggleLibrary(w) {
+    const d = descriptorOf(w);
+    const had = Boolean(libraryEntry(d.seriesRef)?.row);
+    if (had) sync.enqueue('library.remove', { seriesRef: d.seriesRef });
+    else sync.enqueue('library.add', d);
+    toast(had ? 'أزيل من مكتبتك' : 'أضيف إلى مكتبتك');
+  }
+
   function paintHeroCopy(w, animate) {
     const copy = ctx.q('heroCopy');
     const kicker = [(w.genres || []).slice(0, 2).map(genreAr).join('، '), STATUS_AR[w.status]].filter(Boolean).join(' · ');
     const name = el('h3', 'hero-name', titleOf(w));
     name.dir = 'auto';
     const acts = el('div', 'mg-acts');
-    // بقرار المالك: «اقرأ الآن» وحدها نصًا تفاعليًا بلا حاوية (التفاصيل بلمس الغلاف نفسه)
+    // الجوال: زر واحد بشكل الأقسام الثلاثة ومعه «مكتبتي» و«التفاصيل» (اعتماد المالك، 30 ديسمبر، يحل محل قرار النص بلا
+    // حاوية). الشاشة العريضة كما كانت: «اقرأ الآن» نص وحده
     const read = el('button', 'mg-read');
     read.type = 'button';
-    read.innerHTML = '<span>اقرأ الآن</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6.5v11c0 .9.98 1.45 1.74.98l8.7-5.5a1.15 1.15 0 0 0 0-1.96l-8.7-5.5A1.15 1.15 0 0 0 8 6.5z"/></svg>';
+    // قاعدة المالك (30 ديسمبر 2026): أيقونة المانجا قراءة، والتشغيل للأنمي والسينما وحدهما
+    read.innerHTML = `${glyph('manga', { size: 18, solid: true })}<span>اقرأ الآن</span>`;
     read.onclick = () => void openWork(w, { autoRead: true });
-    acts.append(read);
+    acts.append(read, ...heroSideButtons({ el, glyph, name: 'مكتبتي', isOn: () => libraryEntry(String(w.id))?.row, toggle: () => toggleLibrary(w), details: () => void openWork(w) }));
     const lines = [kicker ? el('div', 'hero-kicker', kicker) : null, name, acts].filter(Boolean);
     const swap = () => {
       copy.replaceChildren(...lines);
@@ -125,12 +138,15 @@ export function createMangaBanner(ctx) {
     }
   }
 
+  const dots = heroDots(el);
+
   function heroPosition(anim = true) {
     const items = ctx.state.heroItems;
     const n = items.length;
     if (!n) return;
     ctx.state.heroIndex = ((ctx.state.heroIndex % n) + n) % n;
     layoutHero(0, anim);
+    dots.set(ctx.state.heroIndex, n);
     paintHeroCopy(items[ctx.state.heroIndex], anim);
     paintHeroAmbient(items[ctx.state.heroIndex]);
   }
@@ -169,30 +185,24 @@ export function createMangaBanner(ctx) {
       rest: restartHero,
     });
     stage.addEventListener('dragstart', (e) => e.preventDefault());
-    // PERF2: البانر خارج الشاشة (مرّرت تحته) لا يلفّ: كل لفة تعيد الأنماط وترتيب الطبقات إطارات متتالية
-    // أثناء تمريرك، ولا أحد يراها. يرجع يلفّ حين يظهر.
-    if (typeof IntersectionObserver === 'function') {
-      heroWatch = new IntersectionObserver((entries) => { for (const e of entries) ctx.state.heroOffscreen = !e.isIntersecting; });
-      heroWatch.observe(hero);
-    }
+    ctx.q('heroDots')?.replaceWith?.(dots.node);
     // تغيّر عرض الشاشة يغيّر المسافات: تُعاد المواضع بلا حركة
     globalThis.addEventListener?.('resize', onResize, { passive: true });
+    mountHomeDepth('manga', hero, () => ctx.currentPage() === 'home' && ctx.q('mangaHome')?.hidden === false);
   }
 
-  let heroWatch = null;
   const onResize = () => layoutHero(0, false);
-  /** القشرة تُدمَّر: المراقب ومستمع المقاس يمسكان البانر القديم. */
+  /** القشرة تُدمَّر: مستمع المقاس يمسك البانر القديم. */
   function destroy() {
-    heroWatch?.disconnect();
-    heroWatch = null;
     globalThis.removeEventListener?.('resize', onResize);
     clearInterval(ctx.state.heroTimer);
+    releaseHomeLooks();
   }
 
+  /** قرار المالك (30 ديسمبر 2026): الأغلفة لا تلف وحدها أبدًا (كانت تلف وأنت تنزل)، تلف بلمستك فقط. */
   function restartHero() {
     clearInterval(ctx.state.heroTimer);
-    // يلفّ والرئيسية أمامك فقط: لا حركة في صفحة مخفية ولا والتطبيق في الخلفية
-    if (ctx.state.heroItems.length > 1) ctx.state.heroTimer = setInterval(() => ctx.currentPage() === 'home' && ctx.root.dataset.section === 'manga' && !document.hidden && !ctx.state.heroOffscreen && heroNext(), 5200);
+    ctx.state.heroTimer = null;
   }
 
   return { bindHero, destroy, heroCoverNode, heroPosition, restartHero };

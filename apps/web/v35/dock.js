@@ -1,5 +1,6 @@
 import { createGlassLens } from './glass-lens.js';
 import { liveAccent, sectionNavColor } from './appearance.js';
+import { holdDepth, readDepth } from './page-motion.js';
 /**
  * الشريط العائم: أربع وجهات ومبدّل الأقسام في قلبه، وانتقال الأقسام كطبقات.
  *
@@ -355,6 +356,11 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
    * ويُستعاد للصفحة إن رجع للقسم نفسه.
    */
   let savedScroll = 0;
+  // عمق بنر الرئيسية مربوط بتمرير الصفحة، والتبديل يعيد الصفحة لأعلاها: بلا تثبيت يعود البنر الخارج مضيئًا
+  // فجأة، والداخل يقفز إلى عمقه بعد الحركة. لكل قسم شكل بنره كما تركه القارئ.
+  const depths = {};
+  let released = [];
+  const hold = (id) => { if (!pageViews && depths[id]?.length) released.push(holdDepth(depths[id])); };
   const scrolls = {}; // موضع القارئ في كل قسم
   // موضع الصفحة بدقة كسرية: offsetTop يقرّب لعدد صحيح، والترويسة بالمساحة الآمنة كسرية (بكسل أو اثنان)
   // ويُقاس من أسفل الترويسة لا من موضع الصفحة الحالية: هامش أول عنصر في صفحة (6px في المانجا) يتسرّب
@@ -387,7 +393,9 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     host.style.setProperty('--layer-top', `${top}px`);
     host.classList.add('layering');
     offsets = {};
+    depths[section] = scrollY > 0 ? readDepth(views[section]) : null;
     if (scrollY > 0) {
+      hold(section);
       globalThis.scrollTo?.({ top: 0, behavior: 'instant' });
       views[section].scrollTop = scrollY; // الحشوة بارتفاع الترويسة: المحتوى في موضعه نفسه على الشاشة
     }
@@ -429,6 +437,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     // رجع للقسم نفسه (سحب أُلغي أو اختيار عُكس): يعود القارئ لموضعه
     const back = shown === from ? savedScroll : scrolls[shown] ?? 0;
     if (back > 0) globalThis.scrollTo?.({ top: back, behavior: 'instant' });
+    for (const undo of released.splice(0).reverse()) undo();
     savedScroll = 0;
     onSettle?.(shown, from);
     const next = queued;
@@ -459,6 +468,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     }
     words = { from: shownWord, to, e: 0 };
     cover = admit(cover, to);
+    if (to !== section && (scrolls[to] ?? 0) > 0) hold(to);
     mount(to);
     order();
     start = { ...cover };

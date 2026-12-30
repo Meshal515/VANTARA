@@ -95,7 +95,8 @@ import { bridgeConfig, clearBridge, setBridge, testBridge } from '../pwa/platfor
 import { parsePassport, restorePassport, summary as backupSummary } from '../lib/backup.js';
 import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
-import { applyAppearance, applyShellAppearance, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
+import { refreshHomeLooks } from './home-look.js';
+import { applyAppearance, applyShellAppearance, homeStyleOf, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
 import { categoryOf, renderAppearancePane, visibleCategories } from './settings-center.js';
 import { storagePlugin } from './storage-view.js';
 import { collectItems, loadIdentity, unifiedFeed } from './unified-home.js';
@@ -796,6 +797,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var mangaBannerSection$;
   function mangaBannerSection() {
     return (mangaBannerSection$ ??= createMangaBanner({
+      get descriptorOf() { return descriptorOf; },
+      get libraryEntry() { return libraryEntry; },
+      get sync() { return sync; },
+      get toast() { return toast; },
       get el() { return el; },
       get titleOf() { return titleOf; },
       get mountImage() { return mountImage; },
@@ -817,7 +822,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!items.length) return renderHeroFallback();
     q('hero').classList.remove('mg-hero--empty');
     q('heroTrack').replaceChildren(...items.map((w, i) => heroCoverNode(w, i)));
-    q('heroDots').replaceChildren();
+    q('heroDots')?.replaceChildren();
     state.heroIndex = Math.min(state.heroIndex ?? 0, items.length - 1);
     heroPosition(false);
     bindHero();
@@ -831,7 +836,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     delete q('heroAmb').dataset.key;
     const copy = q('heroCopy');
     copy.replaceChildren(el('div', 'hero-kicker', 'مانجا · مانهوا · مانها'), el('h3', 'hero-name', 'VANTARA'));
-    q('heroDots').replaceChildren();
+    q('heroDots')?.replaceChildren();
   }
   // ‹2› shell/manga-banner.js: declarations that were here moved with the section above
 
@@ -4641,6 +4646,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!keepLabel || !layers?.moving) q('brandSectionName').textContent = root.dataset.content === 'unified' ? 'ALL' : s.word;
     // لون القسم المختار (أو المصمّم) وصبغة خلفيته على الجذر و<html> معًا
     const black = applyShellAppearance([root, document.documentElement]);
+    // شكل بنر الرئيسية على الجوال (home-look.css): الصفوف تُركَّب من جديد حين يتغيّر وحده
+    const homeStyle = homeStyleOf();
+    if (root.dataset.homeStyle !== homeStyle) { root.dataset.homeStyle = homeStyle; refreshHomeLooks(); }
     // المادة: «الحالي» بلا أي سمة، وGlass سمة على <html> بمستوى الجهاز (glass.js). الشريط ينشئ عدسته أو يزيلها
     syncGlass({ doc: document });
     dockCtl?.refreshMaterial?.();

@@ -3,9 +3,9 @@
  * الصفحات نفسه). الخيارات القديمة كلها باقية بمفاتيحها؛ هنا ترتيبها فقط، و«المظهر والتخصيص» كاملة.
  */
 
-import { ACCENTS, BRAND_DEFAULT, glassAvailable, preferenceSaved, readAppearance, sectionNavColor, shellOLED, stylesOf, workStyleOf } from './appearance.js';
+import { ACCENTS, BRAND_DEFAULT, HOME_STYLES, glassAvailable, homeStyleOf, preferenceSaved, readAppearance, sectionNavColor, shellOLED, stylesOf, workStyleOf } from './appearance.js';
 import { modeOf, readStructure, SECTION_ORDER, setUnifyContent, writeStructure } from './experience.js';
-import { homePreview, previewPicture, workPreview } from './look-previews.js';
+import { homePreview, homeStylePreview, previewPicture, workPreview } from './look-previews.js';
 import { renderAddonRowsSetting } from './cinema/addon-rows-view.js';
 
 /**
@@ -193,6 +193,18 @@ export function renderAppearancePane(body, ctx) {
   paintStyles();
   picker.append(tabsRow, stage, chips, cards);
   body.append(picker);
+
+  // ── بنر الرئيسية (اعتماد المالك، 30 ديسمبر 2026): السينمائي الأساس، والمتوسّع خيار ──
+  head('HOME', 'بنر الرئيسية', 'شكل أعلى الرئيسية في الأقسام الثلاثة.');
+  const homeTiles = tiles('look-tiles--home');
+  for (const s of HOME_STYLES) {
+    const on = homeStyleOf(look) === s.id;
+    homeTiles.append(tile({
+      pathOf: () => homeStylePreview(s.id), alt: `الرئيسية بالشكل ${s.name}`, title: s.name, sub: s.note, pressed: on,
+      onClick: () => { if (!on) saveLook(() => ({ home: s.id })); },
+    }));
+  }
+  body.append(homeTiles);
 
   // ── ألوان الأقسام: لقطة رئيسية كل قسم، ولونه المختار ──
   head('COLORS', 'ألوان الأقسام', 'اللون يظهر في الأزرار والتحديد ومؤشر التنقل؛ أسطح الشريط تبقى فحمية.');

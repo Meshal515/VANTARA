@@ -46,7 +46,7 @@ describe('بنر المانجا على سحب نظام الحركة', () => {
     const openWork = vi.fn();
     const state = { heroItems: [1, 2, 3, 4, 5].map((id) => ({ id, genres: [], title: `W${id}` })), heroIndex: 0, heroTimer: null };
     const q = (id) => document.getElementById(id);
-    const banner = createMangaBanner({ STATUS_AR: {}, el, genreAr: (g) => g, mountImage: async () => null, openWork, titleOf: (w) => w.title, currentPage: () => 'home', q, root: { dataset: { section: 'manga' } }, state });
+    const banner = createMangaBanner({ STATUS_AR: {}, el, genreAr: (g) => g, libraryEntry: () => null, mountImage: async () => null, openWork, titleOf: (w) => w.title, currentPage: () => 'home', q, root: { dataset: { section: 'manga' } }, state });
     q('heroTrack').append(...state.heroItems.map((w, i) => banner.heroCoverNode(w, i)));
     banner.bindHero(); banner.heroPosition(false);
     const fire = (type, x, wait) => { const e = document.createEvent('Event'); e.initEvent(type, true, true); Object.defineProperties(e, { clientX: { value: x }, timeStamp: { value: (clock += wait) } }); q('heroTrack').dispatchEvent(e); };
@@ -71,15 +71,12 @@ describe('بنر المانجا على سحب نظام الحركة', () => {
     b.end();
   });
 
-  it('الإصبع على البنر يوقف التقليب التلقائي، ورفعه يعيده', () => {
+  it('لا يلف وحده بعد لمسة لم تقلبه: اللف بلمستك فقط (قرار المالك، 30 ديسمبر 2026)', () => {
     vi.useFakeTimers();
     const b = make();
-    b.fire('pointerdown', 200, 0);
-    vi.advanceTimersByTime(20_000);
+    b.fire('pointerdown', 200, 0); b.fire('pointerup', 200, 100);
+    vi.advanceTimersByTime(60_000);
     expect(b.state.heroIndex).toBe(0);
-    b.fire('pointerup', 200, 100);
-    vi.advanceTimersByTime(5300);
-    expect(b.state.heroIndex).toBe(1);
     b.end();
   });
 });

@@ -7,6 +7,7 @@ import { report as reportUpdate } from '../../lib/update-engine.js';
 import { episodeStill, loadAnimeArt } from '../../lib/anime-art.js';
 import { moreButton } from '../watch-menu.js';
 import { createAnimeToday } from '../anime-today.js';
+import { heroSideButtons, mountHomeDepth } from '../home-look.js';
 
 export function createAnimeHome($ctx) {
   const { button, centerInStrip, clock12, currentUser, dayLabel, deps, el, emptyBox, episodeCard, genreAr, genreRail, heroMemory, image, isMovie, localWatch, minutesLeft, openAnime, openContinueMenu, openLibrary, posterCard, q, rail, seriesBackdrop, signedIn, unitLabel } = $ctx;
@@ -38,14 +39,18 @@ export function createAnimeHome($ctx) {
 
   const HOME_HISTORY = 10;
 
+  const listName = () => (signedIn() ? 'أتابعها' : 'قائمتي');
+
   let todayKit = null;
 
-  const today = () => (todayKit ??= createAnimeToday({ el, image, glyph, unitLabel, isMovie, openAnime, loadAnimeArt, episodeStill, clock12, meccaDay, dayLabel, minutesLeft, moreButton, openContinueMenu, genreAr, centerInStrip, heroMemory, seriesBackdrop }));
+  const today = () => (todayKit ??= createAnimeToday({ el, image, glyph, unitLabel, isMovie, openAnime, loadAnimeArt, episodeStill, clock12, meccaDay, dayLabel, minutesLeft, moreButton, openContinueMenu, genreAr, centerInStrip, heroMemory, seriesBackdrop,
+    side: (m) => heroSideButtons({ el, glyph, name: listName(), isOn: () => $ctx.inList(m.id), details: () => void openAnime(m), toggle: () => { const on = $ctx.toggleList(m); $ctx.toast(on ? `أُضيف إلى ${listName()}: ${m.title}` : `أُزيل من ${listName()}`); } }),
+    onHero: (hero, again) => mountHomeDepth('anime', hero, () => deps.currentPage() === 'home' && !q('animeHome').hidden, again) }));
 
   function renderHome(data) {
     const blocks = el('div', 'an-home');
     // التصميم المعتمد: البنر من جدول اليوم، ثم تابع المشاهدة، ثم جدول الأسبوع (anime-today.js)
-    const hero = data.week?.length ? today().todayHero(data.week) : null;
+    const hero = data.week?.length ? today().todayHero(data.week, Date.now(), { fill: data.season ?? [] }) : null;
     if (hero) blocks.append(hero);
     const air = data.week?.length ? today().schedule(data.week, Date.now(), { more: deps.openUpdates ? () => deps.openUpdates('anime') : null }) : null;
     if (!air && data.trending?.length) blocks.append(rail('رائج الآن', { items: data.trending.slice(0, 12), card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'trending' }) }));

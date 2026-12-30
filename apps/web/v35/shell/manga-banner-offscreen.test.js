@@ -26,7 +26,7 @@ describe('manga hero rotation', () => {
     const nodes = { hero: node(), heroTrack: node(), heroCopy: node(), heroAmb: node() };
     const state = { heroItems: [{ id: 1 }, { id: 2 }, { id: 3 }], heroIndex: 0, heroTimer: null };
     const banner = createMangaBanner({
-      STATUS_AR: {}, el: () => ({ dataset: {}, append() {}, querySelector: () => null, remove() {}, classList: { add() {} } }), genreAr: (g) => g, mountImage: () => Promise.resolve(null), openWork() {}, titleOf: () => '',
+      STATUS_AR: {}, el: () => ({ dataset: {}, append() {}, setAttribute() {}, querySelector: () => null, remove() {}, classList: { add() {} } }), genreAr: (g) => g, libraryEntry: () => null, mountImage: () => Promise.resolve(null), openWork() {}, titleOf: () => '',
       currentPage: () => 'home', q: (id) => nodes[id], root: { dataset: { section: 'manga' } }, state,
     });
     banner.bindHero();
@@ -34,33 +34,24 @@ describe('manga hero rotation', () => {
     return Object.assign(state, { banner });
   };
 
-  it('does not turn while the hero is scrolled off screen', () => {
+  // قرار المالك (30 ديسمبر 2026): «خلى اللف كويس بس عبر الضغط». كان يلف كل خمس ثوانٍ، ولو وأنت تنزل
+  it('never turns by itself, on screen or off it', () => {
     const state = make();
-    io([{ isIntersecting: false }]);
-    vi.advanceTimersByTime(5200 * 3);
-    expect(state.heroIndex).toBe(0);
+    vi.advanceTimersByTime(5200 * 6);
+    expect([state.heroIndex, state.heroTimer]).toEqual([0, null]);
   });
 
-  it('turns again once the hero is back on screen', () => {
-    const state = make();
-    io([{ isIntersecting: false }]);
-    vi.advanceTimersByTime(5200);
-    io([{ isIntersecting: true }]);
-    vi.advanceTimersByTime(5200);
-    expect(state.heroIndex).toBe(1);
-  });
-
-  it('destroy stops the timer, the observer and the window listener', () => {
+  it('destroy removes the window listener', () => {
     const live = new Set();
     const prevOn = globalThis.addEventListener, prevOff = globalThis.removeEventListener;
     globalThis.addEventListener = (type, fn) => live.add(fn);
     globalThis.removeEventListener = (type, fn) => live.delete(fn);
     try {
       const state = make();
-      expect([live.size, watching]).toEqual([1, 1]);
+      expect(live.size).toBe(1);
       state.banner.destroy();
       vi.advanceTimersByTime(5200 * 2);
-      expect([live.size, watching, state.heroIndex]).toEqual([0, 0, 0]);
+      expect([live.size, state.heroIndex]).toEqual([0, 0]);
     } finally { globalThis.addEventListener = prevOn; globalThis.removeEventListener = prevOff; }
   });
 });
