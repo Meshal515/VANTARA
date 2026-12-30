@@ -19,6 +19,6 @@ describe('نص الأزرار بلون القسم يُحسب بالتباين (�
     expect(rule(css('./cinema.css'), '.v35 .cn-btn--play')).toContain('var(--on-accent');
     expect(rule(css('./core.css'), '.v35 .btn-primary')).toContain('var(--on-accent');
     expect(rule(css('../pwa/player/player.css'), '.pwa-player .pp-pill-btn--primary')).toContain('var(--on-accent');
-    expect(css('../pwa/player/player.css')).toContain('.pwa-player .pl-start.is-primary { background: var(--pl-accent); border-color: var(--pl-accent); color: var(--pl-on-accent, #fff); }');
+    expect(css('../pwa/player/player.css')).toContain('.pwa-player .pl-start.is-primary { background: var(--pl-accent); border-color: var(--pl-accent); color: var(--pl-on-accent, var(--text-1)); }');
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENTS, MANGA_WORK_STYLES, RETIRED_STYLES, WORK_STYLES, migrateAppearance, patchAppearance, accentOf, brandOf, stylesOf, applyAppearance, onAccent, paletteVars, readAppearance, toneCss, unifiedLookOn, workStyleOf, writeAppearance } from './appearance.js';
+import { readFileSync } from 'node:fs';
+import { ACCENTS, PAGE_BG, applyShellAppearance, MANGA_WORK_STYLES, RETIRED_STYLES, WORK_STYLES, migrateAppearance, patchAppearance, accentOf, brandOf, stylesOf, applyAppearance, onAccent, paletteVars, readAppearance, toneCss, unifiedLookOn, workStyleOf, writeAppearance } from './appearance.js';
 
 const memory = () => {
   const m = new Map();
@@ -93,7 +94,7 @@ describe('المظهر', () => {
     expect(workStyleOf('anime', a)).toBe('core');
     expect(accentOf('anime', a)).toBeNull();
     const root = node();
-    expect(applyAppearance('anime', [root], a)).toBeNull();
+    applyAppearance('anime', [root], a);
     expect(root.props.get('--accent')).toBe('#f2f2f2');
   });
 
@@ -114,7 +115,8 @@ describe('المظهر', () => {
     applyAppearance('anime', [root, html], { style: {}, accent: { anime: 'teal' }, pureBlack: false });
     for (const n of [root, html]) {
       expect(n.props.get('--accent')).toBe('#169c9a');
-      expect(n.props.get('--bg')).toBe('#000'); // الأسطح محايدة سوداء لا يصبغها لون القسم (قرار المالك)
+      // الأسطح محايدة لا يصبغها لون القسم (قرار المالك): لا تُكتب على القسم أصلًا، ومصدرها tokens.css وحده
+      expect([...n.props.keys()].filter((k) => /^--(bg|surface|text|line|ink)/.test(k))).toEqual([]);
     }
     // قسم آخر بلا اختيار: لا يبقى لون الأنمي عالقًا عليه
     applyAppearance('cinema', [root, html], { style: {}, accent: { anime: 'teal' }, pureBlack: false });
@@ -123,23 +125,41 @@ describe('المظهر', () => {
   });
 
   it('أسود صافي: خلفية سوداء تمامًا مع لون القسم المصمّم أو المختار، وشريط النظام أسود', () => {
-    expect(paletteVars(null, { pureBlack: true })).toEqual({ '--bg': '#000', '--bg-raised': '#000', '--surface-1': '#0a0a0b' });
-    const root = node();
-    expect(applyAppearance('manga', [root], { style: {}, accent: { manga: 'rose' }, pureBlack: true })).toBe('#000000');
-    expect(root.props.get('--bg')).toBe('#000');
-    expect(root.props.get('--accent')).toBe('#cf5f95');
+    expect(paletteVars(null)).toEqual({});
+    const root = { ...node(), dataset: {} }; const page = node();
+    expect(applyShellAppearance([root], true)).toBe('#000000');
+    applyAppearance('manga', [page], { style: {}, accent: { manga: 'rose' }, pureBlack: true });
+    expect(root.dataset.black).toBe('on');
+    expect(page.props.get('--accent')).toBe('#cf5f95');
+  });
+
+  it('إطفاء «أسود صافٍ»: سطح واحد من مصدر واحد، لا جذر رمادي وصفحات سوداء (بلاغ المالك بصورته، 31 ديسمبر)', () => {
+    const root = { ...node(), dataset: {} }; const pages = [node(), node(), node(), node()];
+    expect(applyShellAppearance([root], false)).toBe('#101010');
+    expect(root.dataset.black).toBe('off');
+    ['manga', 'anime', 'cinema', 'unified'].forEach((id, i) => applyAppearance(id, [pages[i]], { style: {}, accent: { anime: 'gold' }, pureBlack: false }));
+    const surface = /^--(bg|surface|text|line|ink)/;
+    for (const n of [root, ...pages]) expect([...n.props.keys()].filter((k) => surface.test(k))).toEqual([]);
+    expect(toneCss({ style: {}, accent: {}, pureBlack: false })).not.toMatch(/--(bg|surface|text-\d|line)/);
+    // والمجموعتان في tokens.css بالأسماء نفسها، وقيمة JS نفسها (شريط النظام)
+    const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
+    const set = (sel) => Object.fromEntries([...css.slice(css.indexOf(sel)).match(/\{([^}]*)\}/)[1].matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+    const on = set("[data-black='on']"), off = set("[data-black='off'] {");
+    expect(Object.keys(off).sort()).toEqual(Object.keys(on).sort());
+    expect([on['--bg'], off['--bg']]).toEqual(['#000', PAGE_BG.off]);
+    expect(off['--ink']).toBe([1, 3, 5].map((i) => parseInt(PAGE_BG.off.slice(i, i + 2), 16)).join(' '));
   });
 
   it('النص فوق اللون المختار يُحسب من تباينه: أسود فوق الأبيض والفاتح، وأبيض فوق الداكن', () => {
-    expect(onAccent('#e6e6ec')).toBe('#0b0b0f');
-    expect(onAccent('#c9a227')).toBe('#0b0b0f');
-    expect(onAccent('#9fb03c')).toBe('#0b0b0f');
+    expect(onAccent('#e6e6ec')).toBe('#0a0a0a');
+    expect(onAccent('#c9a227')).toBe('#0a0a0a');
+    expect(onAccent('#9fb03c')).toBe('#0a0a0a');
     expect(onAccent('#c1121f')).toBe('#ffffff');
     expect(onAccent('#5260d2')).toBe('#ffffff');
-    expect(paletteVars('#e6e6ec')['--on-accent']).toBe('#0b0b0f');
+    expect(paletteVars('#e6e6ec')['--on-accent']).toBe('#0a0a0a');
     // الألوان المتوسطة (حتى البنفسجي والأزرق): اللون الداكن أوضح للنص الصغير
-    expect(onAccent('#8f5cff')).toBe('#0b0b0f');
-    expect(onAccent('#3b82f6')).toBe('#0b0b0f');
+    expect(onAccent('#8f5cff')).toBe('#0a0a0a');
+    expect(onAccent('#3b82f6')).toBe('#0a0a0a');
   });
 
   it('كل ألوان الأقسام العشرين تقرأ عليها النصوص الصغيرة بنسبة تباين 4.5:1 أو أعلى', () => {
@@ -164,7 +184,7 @@ describe('المظهر', () => {
     const css = toneCss({ style: {}, accent: { anime: 'gold' }, pureBlack: false });
     expect(css).toContain(".v35 [data-tone='anime']{");
     expect(css).toContain('--accent:#c9a227');
-    expect(css).toContain('--on-accent:#0b0b0f');
+    expect(css).toContain('--on-accent:#0a0a0a');
     expect(css).toContain("[data-tone='cinema']{--accent:#f2f2f2");
   });
 });
@@ -220,12 +240,12 @@ describe('approved neutral navigation shell', () => {
     expect(shellOLED(storage)).toBe(true);
     writeAppearance({ accent: { anime: 'emerald' }, pureBlack: false }, storage);
     expect(shellOLED(storage)).toBe(false);
-    const root = node(), home = node();
+    const root = { ...node(), dataset: {} }, home = node();
     const look = readAppearance(storage);
     applyShellAppearance([root], shellOLED(storage));
     applyAppearance('anime', [home], look);
-    expect(root.props.get('--accent')).toBe('#ffffff');
-    expect(root.props.get('--bg')).toBe('#101010');
+    expect(root.props.get('--accent')).toBe('#f2f2f2'); // أبيض فانتارا الواحد، كان هنا أبيض ثانٍ (#fff)
+    expect(root.dataset.black).toBe('off');
     expect(home.props.get('--accent')).toBe('#22966a');
     expect(sectionNavColor('anime', look)).toBe('#22966a');
     expect(sectionNavColor('cinema', look)).toBe('#f2f2f2');
@@ -255,7 +275,7 @@ describe('switching sections does not repaint colours that did not change (Motio
     expect(view.writes.length).toBeGreaterThan(0);
     expect(view.writes.every(([op]) => op === 'set')).toBe(true);
     expect(view.props.get('--accent')).not.toBe(first.get('--accent'));
-    expect(view.props.get('--bg')).toBe(first.get('--bg'));
+    expect(view.props.has('--bg')).toBe(false);
   });
   it('a style wiped from outside is written again', () => {
     const view = live();

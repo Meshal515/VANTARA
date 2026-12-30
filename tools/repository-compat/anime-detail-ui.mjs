@@ -24,7 +24,7 @@ const contentTypes={'.js':'text/javascript','.css':'text/css','.woff2':'font/wof
 
 function html(phase,style,dir){
  const prefix='/'+phase;
- const css=['styles.css','v35/core.css','v35.css','v35/anime.css',...(phase==='after'?['v35/anime-episodes.css']:[]),'v35/server-sheet.css','v35/wide.css'];
+ const css=['v35/tokens.css','styles.css','v35/core.css','v35.css','v35/anime.css',...(phase==='after'?['v35/anime-episodes.css']:[]),'v35/server-sheet.css','v35/wide.css'];
  return `<!doctype html><html lang="ar" dir="${dir}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  ${css.map(file=>`<link rel="stylesheet" href="${prefix}/${file}">`).join('')}
  <style>@font-face{font-family:'Vantara Sans';src:url('/after/fonts/Inter-Latin.var.woff2') format('woff2');font-weight:100 900;unicode-range:U+0000-024F}@font-face{font-family:'Vantara Sans';src:url('/after/fonts/NotoSansArabic.var.woff2') format('woff2');font-weight:100 900;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF}body{margin:0}.qa-sheet{position:fixed;inset:20% 10% auto;max-height:70vh;overflow:auto;background:#18161f;z-index:1000;padding:20px;border-radius:20px}.qa-sheet:empty{display:none}</style>

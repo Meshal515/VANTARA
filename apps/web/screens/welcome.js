@@ -29,8 +29,8 @@ const VANTARA_WORDMARK_SVG = `
   <defs>
     <linearGradient id="vwel-wm-grad" x1="182" y1="4" x2="182" y2="52" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="62%" stop-color="#F2F2F4"/>
-      <stop offset="100%" stop-color="#C2C2C6"/>
+      <stop offset="62%" stop-color="#F2F2F2"/>
+      <stop offset="100%" stop-color="#C4C4C4"/>
     </linearGradient>
   </defs>
   <g fill="url(#vwel-wm-grad)">

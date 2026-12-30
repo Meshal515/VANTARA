@@ -1,4 +1,4 @@
-import { liveAccent, onAccent, unifiedLookOn } from '../../v35/appearance.js';
+import { BRAND_DEFAULT, liveAccent, onAccent, unifiedLookOn } from '../../v35/appearance.js';
 /**
  * شاشة الغرفة («مشاهدة معًا» قبل البدء) داخل المشغّل — للكمبيوتر والجوال.
  *
@@ -386,5 +386,5 @@ export function renderLobby(host, m, a) {
 /** لون الغرفة: لون القسم كما اختاره المستخدم في المظهر (لا ألوان ثابتة). */
 export function sectionAccent(kind) {
   const section = kind === 'cinema' ? 'cinema' : kind === 'manga' ? 'manga' : 'anime';
-  try { return liveAccent(section, { unified: unifiedLookOn() }); } catch { return '#8f5cff'; }
+  try { return liveAccent(section, { unified: unifiedLookOn() }); } catch { return BRAND_DEFAULT; }
 }

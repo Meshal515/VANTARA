@@ -44,7 +44,7 @@ export function copyPalette(colors) {
     secondary: readableColor(dark ? '#292929' : '#dedede', backgrounds),
     muted: readableColor(dark ? '#3b3b3b' : '#cecece', backgrounds),
     success: readableColor('#5fd49a', backgrounds),
-    accent: readableColor('#bba2ff', backgrounds),
+    accent: readableColor('#f2f2f2', backgrounds),
     warning: readableColor('#f2b75b', backgrounds),
     guard,
   };

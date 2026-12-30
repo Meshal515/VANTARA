@@ -95,7 +95,9 @@
 .v35 .ls-section { min-height: 42px; padding: 0; color: var(--text-4); font-size: 17px; }
 .v35 .ls-section.active { color: var(--text-1); font-size: 24px; font-weight: 800; }
 .v35 .ls-stage { position: relative; min-width: 0; min-height: 0; }
-.v35 .ls-screen { width: 100%; height: 100%; margin-inline: auto; border-radius: 26px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.13); }
+.v35 .ls-screen { width: 100%; height: 100%; margin-inline: auto; }
+/* زوايا المعاينة تُرسم فوق الإطار بلون الصفحة، لا بقص مستدير: القص فوق إطار مصغّر يترك زاوية سوداء حين يُطفأ «أسود صافٍ» */
+.v35 .ls-screen::after { content: ''; position: absolute; inset: 0; border-radius: 26px; box-shadow: inset 0 0 0 1px var(--line-strong), 0 0 0 40px var(--bg); pointer-events: none; }
 .v35 .ls-credit { margin: 14px 2px 0; font-size: 12.5px; line-height: 1.7; color: var(--text-4); }
 .v35 .ls-credit a { display: inline-block; margin-inline-end: 8px; color: var(--text-3); text-underline-offset: 3px; }
 .v35 .ls-caption { margin: 14px 2px 0; font-size: 14px; font-weight: 500; line-height: 1.6; color: var(--text-3); }
@@ -209,7 +211,7 @@
   .v35 .ls-opt { width: 104px; }
   .v35 .ls-sketch { width: 84px; border-radius: 13px; }
   .v35 .ls-opts, .v35 .ls-colors { justify-content: center; }
-  .v35 .ls-screen { border-radius: 30px; }
+  .v35 .ls-screen::after { border-radius: 30px; }
 }
 
 /* ───── الكمبيوتر: عمودان. القائمة والمحتوى، أو الاختيارات والمعاينة ───── */
@@ -262,7 +264,7 @@
   .v35 .ls--wide .ls-side > :is(.ls-bar, .ls-sections) { position: sticky; top: 0; z-index: 3; background: var(--bg); }
   .v35 .ls--wide .ls-section.active { font-size: 26px; }
   .v35 .ls--wide .ls-stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; padding: 4px 0 26px; }
-  .v35 .ls--wide .ls-screen { border-radius: 24px; }
+  .v35 .ls--wide .ls-screen::after { border-radius: 24px; }
   .v35 .ls--wide .hs-item { scroll-margin: 70px 0 24px; }
   .v35 .ls--wide .ls-panel { display: grid; gap: 2px; padding-top: 10px; }
   .v35 .ls-group-head { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 14px; min-height: 52px; font-size: 16.5px; font-weight: 700; color: var(--text-2); cursor: pointer; }

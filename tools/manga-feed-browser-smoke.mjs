@@ -9,7 +9,7 @@ const require = createRequire(process.env.BROWSER_MODULE_ROOT ? `${process.env.B
 const { chromium } = require('playwright');
 const output = resolve(process.env.TEST_OUTPUT ?? '/tmp/vantara-feed-browser');
 await mkdir(output, { recursive: true });
-const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v35/core.css"><style>
+const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v35/tokens.css"><link rel="stylesheet" href="/v35/core.css"><style>
 body{margin:0;background:#09080d;color:#eee;font-family:Arial,sans-serif}.v35{--text:#eee;--text-3:#aaa;--surface-2:#201c2c;--accent-text:#b79bea;padding:12px}.feed-scroll{height:620px;max-height:75vh;overflow-y:auto;overflow-anchor:none;padding:10px;border:1px solid #383044}.up-art img{width:100%;height:100%;object-fit:cover}.link{background:none;border:0;color:#b79bea;padding:12px;font:inherit}[hidden]{display:none!important}
 </style></head><body><main class="v35"><h2>آخر التحديثات — اختبار التمرير</h2><section class="feed-scroll"><div id="feed"></div></section></main><script type="module">
 import {connectUpdates} from '/lib/update-engine.js';

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = await import(process.env.VANTARA_PLAYWRIGHT_MODULE || 'playwright');
 const root = fileURLToPath(new URL('../../apps/web', import.meta.url));
 const LOOKS = ['page', 'gallery', 'profile', 'resume'];
-const css = ['styles.css', 'v35/core.css', 'v35.css', 'v35/anime.css', 'v35/server-sheet.css', 'v35/manga.css', 'v35/wide.css'];
+const css = ['v35/tokens.css','styles.css', 'v35/core.css', 'v35.css', 'v35/anime.css', 'v35/server-sheet.css', 'v35/manga.css', 'v35/wide.css'];
 const cover = '<svg xmlns="http://www.w3.org/2000/svg" width="460" height="690"><rect width="460" height="690" fill="#5b3a8f"/><circle cx="230" cy="300" r="120" fill="#d9a"/></svg>';
 const banner = '<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="400"><rect width="1900" height="400" fill="#2a3550"/></svg>';
 const fake = `export async function loadWork(v, { onUpdate = () => {} } = {}) {

@@ -7,7 +7,7 @@
  * منفصلة عن `silk.js` لتُختبر بلا متصفح: الرياضيات هنا، والرسم هناك.
  */
 
-export const DEFAULT_SILK = ['#02010A', '#04052E', '#3D2C8D', '#916BBF'];
+export const DEFAULT_SILK = ['#050505', '#141414', '#3d3d3d', '#9a9a9a'];
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 

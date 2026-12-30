@@ -4733,7 +4733,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // أثناء الانتقال يتبدّل الاسم مع الحركة (createCrossfade)، لا قبلها
     if (!keepLabel || !layers?.moving) q('brandSectionName').textContent = root.dataset.content === 'unified' ? 'ALL' : s.word;
     // لون القسم المختار (أو المصمّم) وصبغة خلفيته على الجذر و<html> معًا
-    const black = applyShellAppearance([root, document.documentElement]);
+    const pageBg = applyShellAppearance([root, document.documentElement]);
     // شكل بنر الرئيسية على الجوال (home-look.css): الصفوف تُركَّب من جديد حين يتغيّر وحده
     const motionWas = document.documentElement.dataset.motion;
     applyMotion();
@@ -4755,8 +4755,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // النص نفسه لا يُعاد كتابته: إعادة كتابة ورقة أسلوب تبطل أسلوب كل عنصر في الصفحة (نظام الحركة M01)
     const tones = toneCss(undefined, { unified: root.dataset.content === 'unified' });
     if (toneTag.textContent !== tones) toneTag.textContent = tones;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', black ?? s.theme);
-    document.documentElement.style.background = black ?? 'var(--bg)';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', pageBg);
+    document.documentElement.style.background = 'var(--bg)';
     paintRail();
   }
   const pickSection = (_e, t) => selectSection(t.dataset.arg);
