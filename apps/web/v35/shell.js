@@ -4674,6 +4674,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get selectSection() { return selectSection; },
       get writeSection() { return writeSection; },
       get renderAllHome() { return renderAllHome; },
+      get nearWaiters() { return cardsSection().nearWaiters; },
     }));
   }
   function beginSection() { return sectionSwitcherSection().beginSection.apply(this, arguments); }
@@ -4744,12 +4745,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // (أطول على الجوال)، فيبدو أن الاختيار لم يُسجَّل (بلاغ المالك)
     dockCtl?.setSection(id);
     writeSection(id);
+    const dim = dockCtl?.takeScrim() ?? 0; // عتمة المبدّل تغادر مع القسم الخارج
     if (currentPage() !== 'home') {
       const leave = root.querySelector('.page.active');
       const y = window.scrollY;
       setSectionsOpen(false);
       layers?.finish();
-      beginSection(id, motion => motion.go(id, { outgoing: leave, scrollY: y }));
+      beginSection(id, (motion) => motion.go(id, { outgoing: leave, scrollY: y, dim }));
       showHome(id);
       showPage('home', { sectionSwitch: true, sourceScroll: y });
       // Freeze the destination header/hero layout before the first rendered frame.
@@ -4759,7 +4761,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return;
     }
     // الطبقات تبدأ أولًا، والشريط يُغلق معها لا قبلها
-    beginSection(id, (motion) => motion.go(id));
+    beginSection(id, (motion) => motion.go(id, { dim }));
     setSectionsOpen(false);
     haptic();
   }

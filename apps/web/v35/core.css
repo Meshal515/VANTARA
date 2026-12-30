@@ -4301,8 +4301,9 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .dock.brand-dock.d-compact .nav-label { opacity: 0; transform: translateY(-8px); transition: opacity 200ms ease, transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .brand-dock .dock-switch { flex-direction: column; gap: 6px; }
 .v35 .brand-dock .dock-section-glyphs { display: grid; place-items: center; width: 42px; height: 34px; }
-.v35 .brand-dock .dock-section-icon { color: var(--tone); display: grid; place-items: center; }
-.v35 .brand-dock .dock-section-icon[hidden] { display: none; }
+/* رموز الأقسام في خانة واحدة: القديم والجديد معًا أثناء التبديل، لا رمز يختفي وآخر يظهر مكانه في إطار */
+.v35 .brand-dock .dock-section-icon { grid-area: 1 / 1; color: var(--tone); display: grid; place-items: center; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+.v35 .brand-dock .dock-section-icon[hidden] { display: grid !important; opacity: 0; }
 .v35 .brand-dock .dock-section-glyphs { transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .brand-dock .dock-section-lines { display: flex; gap: 3px; transition: opacity 240ms .08s; max-height: 4px; }
 .v35 .brand-dock .dock-sq { width: 6px; height: 3px; border: 0; border-radius: 2px; background: #4a4a4a; }
