@@ -1635,10 +1635,12 @@ export function createAnime(deps) {
     openSheet: deps.openSheet,
     closeSheet: deps.closeSheet,
     showPage: deps.showPage,
+    openWorld: deps.openWorld,
     genres: ANIME_GENRES,
     trending: () => state.home?.trending ?? [],
   });
-  const openDiscover = (opts) => discover.open(opts);
+  // «اكتشف» الواحد: القشرة تأخذ ما يفتح تصنيفًا أو قائمة؛ وما لا تأخذه يبقى لصفحات القسم
+  const openDiscover = (opts) => deps.openWorld?.('anime', opts) || discover.open(opts);
   const openCollection = (spec) => discover.openCollection(spec);
   const showDiscover = () => discover.show();
 

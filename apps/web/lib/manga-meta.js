@@ -8,7 +8,7 @@ const MANGA_GENRES = new Set(['Action','Adventure','Comedy','Drama','Ecchi','Fan
 const MANGA_TAGS = { Isekai: 'Isekai', 'Martial Arts': 'Martial Arts', Historical: 'Historical', 'School Life': 'School' };
 
 /** An AniList catalogue item keeps the same identity as the manga home. Actual chapters still use installed sources. */
-function mangaMetadata(m) {
+export function mangaMetadata(m) {
   const title = m.title?.english || m.title?.romaji || m.title?.native;
   const key = normalizeTitle(title);
   if (!title || !key) return null;

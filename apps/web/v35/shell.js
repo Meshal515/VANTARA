@@ -106,6 +106,7 @@ import { libraryShelves } from './library-model.js';
 import { createUnifiedLibrary } from './unified-library.js';
 import { createUnifiedSearch } from './unified-search.js';
 import { createCinemaPager, createUnifiedDiscover } from './unified-discover.js';
+import { createDiscoverShell } from './shell/discover.js';
 import { trimArtCache } from '../lib/together/art.js';
 import { createSheets } from './shell/sheets.js';
 import { createSavedWorksSection } from './shell/saved-works.js';
@@ -1957,6 +1958,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return entry.promise;
     }
   }
+  // «اكتشف» الواحد (shell/discover.js). null حين يُطلب الشكل السابق للمقارنة: الشاشات القديمة باقية بكودها
+  var discoverShell$;
+  function discoverShell() {
+    return (discoverShell$ ??= createDiscoverShell({
+      get el() { return el; }, get glyph() { return glyph; }, get q() { return q; }, get root() { return root; }, get sync() { return sync; }, get me() { return me; },
+      get showPage() { return showPage; }, get currentPage() { return currentPage; }, get goBack() { return goBack; }, get openSheet() { return openSheet; }, get closeSheet() { return closeSheet; },
+      get openAnimeRef() { return openAnimeRef; }, get openCinemaRef() { return openCinemaRef; }, get openWork() { return openWork; }, get timelineOptions() { return timelineOptions; }, get latestRunnerRef() { return latestRunnerRef; },
+      get writeSection() { return writeSection; }, get applySection() { return applySection; }, get titleOf() { return titleOf; }, get genreLabel() { return librarySection().genreLabel; }, get state() { return state; },
+      get unifiedData() { return experienceSection().unifiedData; }, get refreshMovieUpdates() { return refreshMovieUpdates; }, get toast() { return toast; },
+    }));
+  }
   let cinemaPager = null;
   const unifiedDiscover = createUnifiedDiscover({
     el, glyph,
@@ -2093,6 +2105,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get titleOf() { return titleOf; },
       get genreAr() { return genreAr; },
       get searchTerm() { return searchTerm; }, set searchTerm(v) { searchTerm = v; },
+      get discoverShell() { return discoverShell; },
     }));
   }
   function debouncedSearch() { return updatesSection().debouncedSearch.apply(this, arguments); }
@@ -2141,6 +2154,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   }
   // ‹3› shell/updates.js: declarations that were here moved with the section above
   function openCategories() {
+    if (discoverShell()) return discoverShell().enter('manga');
     showPage('categories');
     const used = new Set();
     q('categoryGrid').replaceChildren(
@@ -2177,6 +2191,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // focus: false من زر «بحث» في الشريط السفلي: لا تفتح لوحة المفاتيح تلقائيًا (قرار المالك)؛ زر البحث في الرأس يكتب فورًا
   function openSearch({ focus = true } = {}) {
     // توحيد المحتوى: بحث واحد في الأنواع الثلاثة (unified-search.js)
+    if (discoverShell()) return discoverShell().search({ focus });
     if (root.dataset.content === 'unified') return unifiedSearch.open('', { focus });
     if (root.dataset.section === 'anime' || root.dataset.section === 'cinema') {
       const host = root.dataset.section === 'anime' ? 'animeDiscover' : 'cinemaDiscover';
@@ -2714,7 +2729,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (id !== 'home') layers?.finish();
     dockCtl?.repaint();
     root.querySelectorAll('.nav').forEach((n) => {
-      const on = n.dataset.page === (id === 'discover' ? 'search' : id);
+      const on = n.dataset.page === (id === 'discover' && root.dataset.discover !== 'world' ? 'search' : id);
       n.classList.toggle('active', on);
       if (on) n.setAttribute('aria-current', 'page');
       else n.removeAttribute('aria-current');
@@ -2746,6 +2761,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     };
     if (id === 'library') afterDock(renderActiveLibrary);
     if (id === 'discover') afterDock(() => {
+      if (discoverShell()) return discoverShell().show();
       if (root.dataset.content === 'unified') return unifiedDiscover.render(q('unifiedDiscover'));
       if (inAnime) anime.showDiscover();
       // رجوع إلى قائمة السينما: تبقى كما تُركت (كان showList يعيد بناء الشبكة من الصفر فتضيع العناصر والموضع)
@@ -5164,7 +5180,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   });
   // ‹7› shell/experience.js: declarations that were here moved with the section above
   const animeAccount = createAnimeAccount(sync);
+  discoverShell(); // يعلّم الجذر أن «اكتشف» واحد من أول رسم (المداخل المكررة تختفي)، ولا يقرأ ولا يطلب شيئًا
   const anime = createAnime({
+    openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps,
     root, q, el, toast, openSheet, closeSheet, showPage, workReady, workShown, settleIn, motionActive, afterMotion, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
     playableSources, addSource,
@@ -5204,6 +5222,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   });
   // السينما: نفس هيكل الأنمي، ببياناتها ومصادرها
   const cinema = createCinema({
+    openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps,
     root, q, el, toast, openSheet, closeSheet, showPage, workReady, workShown, settleIn, motionActive, afterMotion, unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
     playableSources, addSource,
@@ -5433,6 +5452,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       clearInterval(state.heroTimer);
       clearInterval(chapterRefreshTimer);
       sheetController.destroy();
+      if (discoverShell$) discoverShell$.destroy();
       kbDockCtrl.destroy();
       dockCtl?.destroy?.();
       mangaBannerSection$?.destroy();

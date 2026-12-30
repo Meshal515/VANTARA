@@ -525,6 +525,7 @@ export function createAnimeDiscover(deps) {
     while (shelf.size > SHELF_MAX) shelf.delete(shelf.keys().next().value);
   }
   function openCollection(input) {
+    if (deps.openWorld?.('anime', input)) return;
     state.collection?.controller?.abort();
     keepShelf(state.collection);
     const spec = collectionSpec(input, genreAr);
