@@ -26,6 +26,7 @@ const PUBLIC: Record<string, string> = {
   '/v1/session': 'إصدار الجلسة ببرهان الجهاز',
   '/v1/server/bootstrap': 'سر التأسيس',
   '/v1/server/recover-owner': 'سر يضعه صاحب حساب Cloudflare',
+  '/v1/server/owner-return': 'كلمة مرور المالك أو PIN، بعشر محاولات بالإجمال',
   '/v1/server/prejoin': 'معاينة الخادم قبل الانضمام',
   '/v1/server/snapshot': 'لقطة الخادم لأعضائه ومعاينته (اسم وصورة)',
   '/v1/membership/request': 'طلب انضمام ببرهان الجهاز',
