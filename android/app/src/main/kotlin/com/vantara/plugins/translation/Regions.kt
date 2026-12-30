@@ -24,6 +24,8 @@ class Region(
     var source: String = ""
     var arabic: String? = null
     var status: String = "pending"
+    /** نصف منطقة تعبر حد صورتين: قد لا يقع في هذه الصورة حرف من عربيها، وهو ظاهر في جارتها. */
+    var shared: Boolean = false
     var eraseMask: ByteMask? = null
     var cleanMode: String? = null
     var fillColor: IntArray? = null
