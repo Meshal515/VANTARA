@@ -116,40 +116,52 @@ export async function migrateLatest({ store, send, pageLimit = 100, maxPages = 4
   return state;
 }
 
+/** ما يتأخر جامع الخادم في إدراجه بوقت نشر أقدم: يُعاد قراءته ولا يُفترض أنه وصل. */
+const LATE_MS = 60 * 60_000;
+
 /**
- * مرآة متزايدة لما يجمعه الخادم من القواعد الرسمية (الأنمي والسينما): من رأس الخط الزمني حتى أول حدث معروف، مثبّت
- * كالمهاجَر. غياب أطول من `maxPages` صفحة يترك فجوة محفوظة تُكمل في المرة التالية، فلا يبقى ما بينها ناقصًا للأبد.
+ * مرآة متزايدة لما يجمعه الخادم من القواعد الرسمية (الأنمي والسينما)، مثبّتة كالمهاجَرة. تمشي من الرأس حتى **وقت** آخر
+ * رأس اكتملت قراءته، لا حتى أول حدث معروف: الحدث قد يعرفه الجهاز من كشفه هو، أو من سحب قُطع بعد حفظ صفحته، ولا يعني
+ * أن ما تحته وصل. ما لم يُقرأ بعد فجوات محفوظة تُكمل هنا أو في المرة التالية. الموضع يُحفظ بعد أحداث صفحته، فقطع في
+ * أي لحظة يعيد الصفحة ولا يتخطاها. ما قبل بدء هجرة مكتملة نسخته الهجرة.
  */
-export async function mirrorServer({ store, send, section, maxPages = 5, pageLimit = 100, onEvents = null }) {
-  const GAP = `mirror.gap.${section}`;
+export async function mirrorServer({ store, send, section, maxPages = 5, pageLimit = 100, onEvents = null, now = Date.now() }) {
+  const KEY = `mirror.state.${section}`;
   let added = 0, pages = 0;
-  /** يرجع موضع الاستئناف، أو null إن وصل المعروف أو النهاية. */
-  const walk = async (before) => {
-    while (pages < maxPages) {
-      pages++;
-      const q = new URLSearchParams({ section, limit: String(pageLimit), ...(before ? { before } : {}) });
-      const res = await send(`/v1/updates?${q}`);
-      if (res?.status !== 200 || !Array.isArray(res.body?.events)) throw new Error('mirror_unavailable');
-      const events = filterMigratedSafe(res.body.events);
-      const known = await Promise.all(events.map((e) => store.getEvent(e.id)));
-      const fresh = events.filter((_, k) => !known[k]);
-      if (fresh.length) {
-        await store.putEvents(fresh, { pinned: true, origin: 'server' });
-        try { onEvents?.(fresh); } catch { /* الشاشة لا توقف المرآة */ }
-        await raiseMarks(store, fresh);
-        added += fresh.length;
-      }
-      if (!res.body.next || fresh.length < events.length) return null;
-      before = res.body.next;
+  /** يحفظ صفحة ويرجع موضع ما بعدها، أو null إن انتهى ما يلزم. */
+  const take = async ({ before = null, until }) => {
+    pages++;
+    const q = new URLSearchParams({ section, limit: String(pageLimit), ...(before ? { before } : {}) });
+    const res = await send(`/v1/updates?${q}`);
+    const list = res?.body?.events;
+    if (res?.status !== 200 || !Array.isArray(list)) throw new Error('mirror_unavailable');
+    const events = filterMigratedSafe(list);
+    const known = await Promise.all(events.map((e) => store.getEvent(e.id)));
+    const fresh = events.filter((_, k) => !known[k]);
+    if (fresh.length) {
+      await store.putEvents(fresh, { pinned: true, origin: 'server' });
+      try { onEvents?.(fresh); } catch { /* الشاشة لا توقف المرآة */ }
+      await raiseMarks(store, fresh);
+      added += fresh.length;
     }
-    return before;
+    return { newest: Number(list[0]?.at) || 0, next: res.body.next && !(list.at(-1)?.at < until) ? res.body.next : null };
   };
   try {
-    const gap = await store.getMeta(GAP);
-    const left = await walk(null);
-    // فجوة جديدة تشمل القديمة: ما دونها يُكمل حتى أول معروف
-    if (left) await store.setMeta(GAP, left);
-    else if (gap) await store.setMeta(GAP, pages < maxPages ? await walk(gap) : gap);
+    const migration = await store.getMeta(MIGRATION_KEY);
+    const copied = migration?.sections?.[section]?.done ? Number(migration.startedAt) - LATE_MS : 0;
+    const saved = await store.getMeta(KEY);
+    let state = saved ?? { top: 0, gaps: [] };
+    const until = Math.max(state.top - LATE_MS, copied, 0);
+    const head = await take({ until });
+    state = { top: Math.max(state.top, Math.min(head.newest, now)), gaps: [...(head.next ? [{ before: head.next, until }] : []), ...state.gaps] };
+    if (JSON.stringify(state) !== JSON.stringify(saved)) await store.setMeta(KEY, state);
+    while (state.gaps.length && pages < maxPages) {
+      const [gap, ...rest] = state.gaps;
+      const end = Math.max(gap.until, copied);
+      const { next } = Number.parseInt(gap.before, 10) < end ? { next: null } : await take({ before: gap.before, until: end });
+      state = { ...state, gaps: next ? [{ ...gap, before: next }, ...rest] : rest };
+      await store.setMeta(KEY, state);
+    }
     return { added, ok: true };
   } catch { return { added, ok: false }; }
 }

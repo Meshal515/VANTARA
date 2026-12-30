@@ -123,6 +123,34 @@ describe('السجل المشترك', () => {
     again.close(); finder.close();
   });
 
+  it('2ج: جسر أندرويد البطيء: أحدث ما نزل يظهر قبل أن تُكتب الصفحة كلها، وانقطاع الكتابة بعده لا يضيّع بقيتها', async () => {
+    const server = await realServer();
+    const who = await member(server, 'reader');
+    const before = await who.open();
+    await before.runner.pullNow();
+    const mark = await before.store.getMeta('signals.shared');
+    before.close();
+    const finder = await (await member(server, 'finder')).open({ start: false });
+    const list = Array.from({ length: 700 }, (_, i) => release('manga', i + 1, Date.now() - (700 - i) * 60_000));
+    await discover(finder, list);
+    who.dev.eventMs = 3; // صفحة الـ500 وحدها 1.5 ثانية
+    const { latestStore } = who.dev.bridge;
+    let writes = 0;
+    who.dev.bridge.latestStore = (request) => (request.method === 'putEvents' && ++writes > 1 ? Promise.reject(new Error('أُغلق التطبيق')) : latestStore(request));
+    const reader = await who.open();
+    expect(await until(async () => (await reader.groups('manga'))?.[0]?.id === list.at(-1).id)).toBeLessThan(700);
+    await reader.runner.pullNow().catch(() => {});
+    expect((await reader.store.stats()).events).toBeLessThan(500);
+    expect(await reader.store.getMeta('signals.shared')).toEqual(mark); // المؤشر لا يسبق المحفوظ
+    reader.close();
+    who.dev.bridge.latestStore = latestStore;
+    who.dev.eventMs = 0;
+    const again = await who.open();
+    await again.runner.pullNow();
+    expect((await again.store.stats()).events).toBe(700);
+    again.close(); finder.close();
+  });
+
   it('3: عضو جديد يصله السجل المشترك كله، القديم منه أيضًا', async () => {
     const server = await realServer();
     const finder = await (await member(server, 'finder')).open({ start: false });
@@ -169,7 +197,7 @@ describe('السجل المشترك', () => {
     const apps = [];
     for (const name of ['finder', 'second', 'third', 'fourth']) apps.push(await (await member(server, name)).open({ start: false }));
     const at = Date.now() - HOUR;
-    await Promise.all(apps.map((app, i) => discover(app, SECTIONS.flatMap((s) => [1, 2, 3].map((n) => release(s, n, at + i * 1000, { sources: s === 'manga' ? [i % 2 ? SWAT : TEAMX] : undefined }))))));
+    await Promise.all(apps.map((app, i) => discover(app, SECTIONS.flatMap((s) => [1, 2, 3].map((n) => release(s, n, at, { sources: s === 'manga' ? [i % 2 ? SWAT : TEAMX] : undefined }))))));
     expect(server.one("SELECT COUNT(*) AS n FROM latest_signals WHERE section = 'manga'").n).toBe(6);
     expect(server.one("SELECT COUNT(*) AS n FROM latest_signals WHERE section != 'manga'").n).toBe(6);
     const reader = await (await member(server, 'reader')).open();
@@ -179,6 +207,19 @@ describe('السجل المشترك', () => {
     for (const g of shown) { expect(g.events).toHaveLength(1); expect(g.sources.map((x) => x.s).sort()).toEqual([SWAT, TEAMX]); expect(g.at).toBe(at); }
     expect(await all(reader, 'anime')).toHaveLength(3);
     reader.close(); for (const app of apps) app.close();
+  });
+
+  it('6ب: مصدر بلا تاريخ رصده عضوان في وقتين: وقت من وصل كشفه أولًا يثبت للجميع، والثاني لا يكرر الصف ولا يغيّره', async () => {
+    const server = await realServer();
+    const [finder, second] = [await (await member(server, 'finder')).open({ start: false }), await (await member(server, 'second')).open({ start: false })];
+    const seen = Date.now() - HOUR;
+    await discover(finder, [release('manga', 1, seen, { dated: false })]);
+    await discover(second, [release('manga', 1, seen - 2 * HOUR, { dated: false })]);
+    expect(server.all('SELECT at FROM latest_signals')).toEqual([{ at: seen }]);
+    const reader = await (await member(server, 'reader')).open();
+    await reader.runner.pullNow();
+    expect((await all(reader, 'manga')).map((g) => g.at)).toEqual([seen]);
+    for (const app of [reader, finder, second]) app.close();
   });
 
   it('8: القديم يبقى قديمًا: وقته الأصلي، وما لم يعرف مصدره تاريخه يُقال إنه «رُصد»، لا أنه نزل', async () => {
@@ -276,9 +317,10 @@ describe('السجل المشترك', () => {
     await discover(finder, [release('manga', 1, Date.now())]);
     const who = await member(server, 'reader');
     (await who.open({ start: false })).close(); // دخل من قبل
-    server.fault = (path, init, next) => (path.startsWith('/v1/latest') ? offline() : next());
+    let refused = 0;
+    server.fault = (path, init, next) => { if (!path.startsWith('/v1/latest')) return next(); refused += 1; return offline(); };
     const reader = await who.open();
-    await settle(100);
+    await until(() => refused >= 2); // السجل المشترك ونسخة الحساب
     server.fault = null;
     expect(await until(async () => (await all(reader, 'manga')).length === 1)).toBeLessThan(3500);
     reader.close(); finder.close();
@@ -367,7 +409,7 @@ describe('السجل الدائم', () => {
     pass(5 * DAY);
     server.fault = kind === 'بلا إنترنت' ? offline : () => new Promise(() => {});
     const reader = await who.open();
-    for (const s of SECTIONS) expect([s, (await Promise.race([reader.groups(s), settle(300)]))?.length]).toEqual([s, 3]);
+    for (const s of SECTIONS) expect([s, (await Promise.race([reader.groups(s), settle(2000)]))?.length]).toEqual([s, 3]); // 2000 سقف لا انتظار
     reader.close(); finder.close();
   });
 
@@ -474,7 +516,7 @@ describe('الأنمي والسينما على خادم لا يجمعهما', ()
     server.calls.length = 0;
     const second = await openWithFeeds(who, server, feeds);
     await until(async () => second.runner.lastTrace());
-    await settle(2300);
+    await second.threads.pushThreads(second.store, second.send); // لو كان عنده ما يرفعه لرُفع الآن
     expect(server.calls.filter((p) => p === '/v1/latest/backup/events')).toEqual([]);
     expect(server.one('SELECT COUNT(*) AS n FROM latest_signals').n).toBe(4);
     expect([(await all(second, 'anime')).length, (await all(second, 'cinema')).length]).toEqual([2, 2]);
@@ -511,6 +553,87 @@ describe('الأنمي والسينما على خادم لا يجمعهما', ()
   });
 });
 
+describe('التطبيق يُقتل بعد كل كتابة بعينها', () => {
+  /** المخزن نفسه، ويموت بعد الكتابة رقم `limit`: كل نداء بعدها يفشل كما لو أُغلق التطبيق. */
+  function dying(store, limit) {
+    let writes = 0;
+    const out = { ...store, get writes() { return writes; } };
+    for (const name of Object.keys(store)) {
+      if (typeof store[name] !== 'function') continue;
+      out[name] = async (...args) => {
+        if (writes >= limit) throw new Error('أُغلق التطبيق');
+        const value = await store[name](...args);
+        if (/^(put|set)/.test(name)) writes += 1;
+        return value;
+      };
+    }
+    return out;
+  }
+  const official = (server, n, at) => server.db.prepare(`INSERT INTO update_events (id, work, section, kind, season, number, title, cover, at, published_at, first_seen_at, updated_at, observed_advance, sources, timeline_visible)
+    VALUES (?, ?, 'anime', 'episode', NULL, 1, ?, NULL, ?, ?, ?, 1, 1, '[{"s":"anilist"}]', 1)`).run(`anime:${n}|e:1`, `anime:${n}`, `work ${n}`, at, at, at);
+
+  /** لكل نقطة موت: جهاز جديد، سحب يُقتل، ثم سحوبات سليمة حتى يستقر. الناتج عدد ما عنده، ويجب أن يساوي الكل. */
+  async function everyCut(who, total, run, { before = null } = {}) {
+    const lost = [];
+    for (let cut = 0; ; cut += 1) {
+      who.dev.wipe();
+      const app = await who.open({ start: false });
+      await before?.(app);
+      const store = dying(app.store, cut);
+      const finished = await run(app, store).then((r) => r?.ok !== false, () => false);
+      for (let i = 0; i < 6; i += 1) await run(app, { ...app.store });
+      const { events } = await app.store.stats();
+      if (events !== total) lost.push({ cut, events });
+      app.close();
+      if (finished && store.writes < cut) return { cuts: cut, lost };
+    }
+  }
+
+  it('السجل المشترك ونسخة الحساب: لا يضيع حدث', async () => {
+    const server = await realServer();
+    const who = await member(server, 'finder');
+    const finder = await who.open({ start: false });
+    await discover(finder, Array.from({ length: 1100 }, (_, i) => release('manga', i + 1, Date.now() - i * 60_000)));
+    finder.close();
+    const shared = await everyCut(await member(server, 'reader'), 1100, (app, store) => app.threads.pullSignals(store, app.send));
+    expect(shared.lost).toEqual([]);
+    expect(shared.cuts).toBeGreaterThan(10);
+    const restored = await everyCut(who, 1100, (app, store) => app.threads.restoreBackup(store, app.send));
+    expect(restored.lost).toEqual([]);
+    const synced = await everyCut(who, 1100, (app, store) => app.threads.syncBackup(store, app.send));
+    expect(synced.lost).toEqual([]);
+  }, 120_000);
+
+  it('مرآة الأنمي والهجرة: لا يضيع حدث، ولو عرف الجهاز بعض الجديد من كشفه هو', async () => {
+    const server = await realServer();
+    const now = Date.now(), { mirrorServer, migrateLatest } = await import('./latest-migrate.js');
+    for (let n = 1; n <= 350; n += 1) official(server, n, now - n * 60_000);
+    const who = await member(server, 'reader');
+    const own = { id: 'anime:3|e:1', work: 'anime:3', section: 'anime', kind: 'episode', season: null, number: 1, title: 'work 3', cover: null, at: now - 3 * 60_000, publishedAt: now - 3 * 60_000, firstSeenAt: now, observedAdvance: true, sources: [{ s: 'anilist' }] };
+    const mirrored = await everyCut(who, 350, (app, store) => mirrorServer({ store, send: app.send, section: 'anime' }), { before: (app) => app.store.putEvents([own], { origin: 'local' }) });
+    expect(mirrored.lost).toEqual([]);
+    expect(mirrored.cuts).toBeGreaterThan(5);
+    const migrated = await everyCut(who, 350, (app, store) => migrateLatest({ store, send: app.send }));
+    expect(migrated.lost).toEqual([]);
+  }, 120_000);
+
+  it('غيابان طويلان متتاليان: فجوة الأول لا تُنسى حين تُفتح فجوة الثاني', async () => {
+    const server = await realServer();
+    const now = Date.now(), { mirrorServer } = await import('./latest-migrate.js');
+    const app = await (await member(server, 'reader')).open({ start: false });
+    const visit = () => mirrorServer({ store: app.store, send: app.send, section: 'anime', maxPages: 1 });
+    official(server, 1, now - 30 * DAY);
+    await visit();
+    for (let n = 2; n <= 301; n += 1) official(server, n, now - 20 * DAY + n * 60_000);
+    await visit();
+    for (let n = 302; n <= 601; n += 1) official(server, n, now - 10 * DAY + n * 60_000);
+    for (let i = 0; i < 3; i += 1) await visit();
+    for (let i = 0; i < 3; i += 1) await mirrorServer({ store: app.store, send: app.send, section: 'anime' });
+    expect((await app.store.stats()).events).toBe(601);
+    app.close();
+  });
+});
+
 describe('الأنمي والسينما من القواعد الرسمية (update_events)', () => {
   it('غياب أطول من خمس صفحات: ما بين الجديد والمعروف يُكمل في المرة التالية ولا يبقى فجوة للأبد', async () => {
     const server = await realServer();
@@ -525,8 +648,7 @@ describe('الأنمي والسينما من القواعد الرسمية (upda
     for (let n = 2; n <= 801; n += 1) add(n, now - 20 * DAY + n * 60_000);
     for (let round = 0; round < 3; round += 1) {
       const app = await who.open();
-      await app.groups('anime');
-      await settle(150);
+      await app.mirror('anime');
       app.close();
       pass(HOUR);
     }

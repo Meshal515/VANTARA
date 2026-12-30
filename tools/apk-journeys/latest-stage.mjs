@@ -49,16 +49,38 @@ export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs =
   const host = document.createElement('div');
   document.body.append(host);
   const { mountV35 } = await import('/v35/shell.js');
-  const start = performance.now();
+  // علامات الزمن: كل نداء للمخزن (مدته على الجسر وما كتبه)، وكل طلب، وكل انشغال طويل للخيط، وملف الأسماء، وكل رسم للقسم
+  const trace = [];
+  let start = performance.now();
+  const mark = (what, from) => { if (trace.length < 80) trace.push(`${Math.round((from ?? performance.now()) - start)} ${what}${from == null ? '' : ` ${Math.round(performance.now() - from)}ms`}`); };
+  const plugins = globalThis.Capacitor?.Plugins, native = plugins?.LatestStore;
+  if (native) {
+    const wrapped = { call: async (request) => {
+      const from = performance.now(), a = request.args ?? {};
+      const size = (a.events ?? a.marks ?? a.works ?? a.rows)?.length;
+      try { return await native.call(request); } finally { mark(`${request.method}${a.key ? `(${a.key})` : ''}${a.section ? `(${a.section})` : ''}${size == null ? '' : `×${size}`}`, from); }
+    } };
+    globalThis.Capacitor.Plugins = new Proxy(plugins, { get: (t, k) => (k === 'LatestStore' ? wrapped : t[k]) });
+  }
+  sync.translation = async (path) => { const from = performance.now(); try { return await translation(path); } finally { mark(`طلب ${path.split('&')[0]}`, from); } };
+  const fetched = globalThis.fetch;
+  globalThis.fetch = async (...args) => { const from = performance.now(); try { return await fetched.apply(globalThis, args); } finally { mark(`ملف ${String(args[0]?.url ?? args[0]).split('?')[0].slice(-40)}`, from); } };
+  const busy = globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask') ? new PerformanceObserver((list) => { for (const e of list.getEntries()) if (e.duration >= 80 && trace.length < 80) trace.push(`${Math.round(e.startTime - start)} الخيط مشغول ${Math.round(e.duration)}ms`); }) : null;
+  busy?.observe({ type: 'longtask' });
+  start = performance.now();
   const shell = mountV35({ sync, mount: (n) => host.replaceChildren(n), go: async () => {}, friends: () => [], presence: async () => [], version: 'journey', switchAccount() {}, openReader() {} }, { page: 'home' });
   const readyMs = Math.round(performance.now() - start);
   const out = { readyMs, oldMs: null, newestMs: null, latestRequests: null, when: null };
   const strip = () => host.querySelector('section[data-kind="recent"]');
+  let painted = '';
   const text = (n) => n?.textContent.replace(/\s+/g, ' ').trim() ?? '';
   while (performance.now() - start < timeoutMs && out.newestMs == null) {
     const card = strip()?.querySelector('.card-strip')?.firstElementChild;
+    if (text(card) !== painted) { painted = text(card); mark(`رسم «${painted.slice(0, 24)}»`); }
     if (card) {
-      if (!visible(card)) strip().scrollIntoView({ block: 'start' });
+      // القسم يُرفع لأعلى الشاشة بإخفاء ما فوقه، لا بالتمرير: التمرير يُحسب يدًا على الشاشة فيؤجل الرسم عمدًا، ومن فتح
+      // للتو لم يلمس شيئًا
+      if (!visible(card)) for (let n = strip(); n && n !== host; n = n.parentElement) for (let p = n.previousElementSibling; p; p = p.previousElementSibling) if (p.tagName !== 'STYLE') p.style.display = 'none';
       if (visible(card)) {
         const at = Math.round(performance.now() - start) - readyMs;
         if (out.oldMs == null && /old work/i.test(text(card))) out.oldMs = at;
@@ -68,6 +90,8 @@ export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs =
     }
     await wait(30);
   }
+  busy?.disconnect();
+  out.trace = trace.splice(0).sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
   // شاشة «آخر التحديثات» نفسها
   const open = strip()?.querySelector('.section-head button');
   out.page = null;
@@ -78,7 +102,7 @@ export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs =
   for (let i = 0; i < 200 && (await store.stats()).events < count + 40; i += 1) await wait(50);
   out.stored = (await store.stats()).events;
   out.latestRequests = server.latest;
-  window.__latestStage = { end() { shell.destroy?.(); host.remove(); hidden.forEach((n) => { n.style.display = n.dataset.stageDisplay ?? ''; delete n.dataset.stageDisplay; }); } };
+  window.__latestStage = { end() { globalThis.fetch = fetched; if (native) globalThis.Capacitor.Plugins = plugins; shell.destroy?.(); host.remove(); hidden.forEach((n) => { n.style.display = n.dataset.stageDisplay ?? ''; delete n.dataset.stageDisplay; }); } };
   return out;
 }
 export const endReturn = () => { window.__latestStage?.end(); delete window.__latestStage; };

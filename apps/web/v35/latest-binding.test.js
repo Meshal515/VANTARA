@@ -10,7 +10,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const slice = (text, from, to) => { const a = text.indexOf(from), b = text.indexOf(to, a); if (a < 0 || b < 0) throw new Error(`moved: ${from}`); return text.slice(a, b); };
 const BINDING = slice(read('./shell.js'), '  let latestRunnerRef = null;', '  onChapters(observeMangaChapters);');
 
-function bind({ signedIn = true } = {}) {
+function bind({ signedIn = true, pull = async () => {} } = {}) {
   const runners = [];
   let changed = () => {}, mirror = null;
   const migrations = [];
@@ -19,7 +19,7 @@ function bind({ signedIn = true } = {}) {
     openLatestStore: ({ account }) => ({ account }),
     startLatestRunner: () => {
       const listeners = new Set();
-      const runner = { onEvents: (fn) => listeners.add(fn), onProgress() {}, stop: vi.fn(), pullNow: vi.fn(async () => {}), observe: vi.fn(), announce: (events) => { for (const fn of listeners) fn(events); } };
+      const runner = { onEvents: (fn) => listeners.add(fn), onProgress() {}, stop: vi.fn(), pullNow: vi.fn(pull), observe: vi.fn(), announce: (events) => { for (const fn of listeners) fn(events); } };
       runners.push(runner);
       return runner;
     },
@@ -80,6 +80,16 @@ it('تبديل الحساب: محرك الأول يقف، وما يبلّغه ب
   app.runners[0].announce([{}]);
   await vi.advanceTimersByTimeAsync(2000);
   expect(app.refreshHomeUpdates).not.toHaveBeenCalled();
+});
+
+it('جديد الأعضاء قبل نسخ تاريخ الخادم: الهجرة لا تزاحمه على جسر الجهاز', async () => {
+  let arrived;
+  const app = bind({ pull: () => new Promise((resolve) => { arrived = resolve; }) });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(app.migrations).toHaveLength(0);
+  arrived();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(app.migrations).toHaveLength(1);
 });
 
 it('ما تجلبه مرآة الأنمي والسينما والهجرة يحدّث الشاشة أيضًا', async () => {

@@ -143,14 +143,31 @@ export function shownHere(e) {
   return !adultTitle(e.title) && !isBlockedKey(e.work) && (e.sources ?? []).some((x) => isLatestSafeSource(x?.s) && !adultSource({ id: x.s }));
 }
 
+/** ما يملأ الشاشة من كل قسم، وحجم الدفعة بعده: كتابة قصيرة تترك للقراءة دورًا بين دفعة وأخرى. */
+const SCREENFUL = 20;
+const WRITE_BATCH = 100;
+
 /**
- * يحفظ دفعة وصلت، ويبلّغ الشاشة فورًا، ثم يرفع خطوط الأساس. `visible` (في التطبيق `shownHere`): حدث لا يُعرض هنا لا يرفع
- * خط العمل، وإلا حجب فصل 110 الإنجليزي المخفي فصل 101 العربي حين يكشفه محرك هذا الجهاز.
+ * يحفظ دفعة وصلت: أحدث ما يملأ الشاشة أولًا ثم تُبلَّغ، ثم الباقي على دفعات، ثم خطوط الأساس. كتابة 500 حدث عبر جسر
+ * أندرويد ثوانٍ، وكانت الشاشة تنتظرها كلها. المستدعي يقدّم مؤشره بعد انتهاء هذه الدالة وحدها، فقطع في المنتصف يعيد
+ * الصفحة ولا يُنقصها. `visible` (في التطبيق `shownHere`): حدث لا يُعرض هنا لا يرفع خط العمل، وإلا حجب فصل 110
+ * الإنجليزي المخفي فصل 101 العربي حين يكشفه محرك هذا الجهاز.
  */
 async function keep(store, events, origin, { onEvents = null, visible = () => true }) {
   if (!events.length) return;
-  await store.putEvents(events, { pinned: true, origin });
-  if (typeof onEvents === 'function') { try { await onEvents(events); } catch { /* مستمع معطوب لا يوقف الحفظ */ } }
+  const tell = async (list) => { if (typeof onEvents === 'function' && list.length) { try { await onEvents(list); } catch { /* مستمع معطوب لا يوقف الحفظ */ } } };
+  const room = new Map();
+  const screen = new Set([...events].sort((x, y) => y.at - x.at).filter((e) => {
+    const taken = room.get(e.section) ?? 0;
+    if (taken >= SCREENFUL || !visible(e)) return false;
+    room.set(e.section, taken + 1);
+    return true;
+  }));
+  const first = events.filter((e) => screen.has(e)), rest = events.filter((e) => !screen.has(e));
+  if (first.length) await store.putEvents(first, { pinned: true, origin });
+  await tell(first);
+  for (let i = 0; i < rest.length; i += WRITE_BATCH) await store.putEvents(rest.slice(i, i + WRITE_BATCH), { pinned: true, origin });
+  await tell(rest);
   await raiseMarks(store, events.filter(visible));
 }
 

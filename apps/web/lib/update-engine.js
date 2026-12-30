@@ -317,7 +317,12 @@ export async function topChapters() {
  * محلي: الخادم كما كان.
  */
 let local = null;
-export function connectLocalTimeline(source) { local = source; mirrored.clear(); }
+export function connectLocalTimeline(source) {
+  local = source;
+  mirrored.clear();
+  // المحفوظ يُطلب من المخزن قبل أي عمل آخر على الجسر (استعادة، سحب، هجرة): أول قراءة للشاشة تجده جاهزًا
+  if (local?.first) { local.head = { section: local.first, at: Date.now(), page: Promise.resolve().then(() => source.store.timeline(source.first, { before: null, limit: 100 })) }; local.head.page.catch(() => {}); }
+}
 const mirrored = new Map();
 const MIRROR_MS = { manga: 5 * 60_000, anime: 15 * 60_000, cinema: 30 * 60_000 };
 const headCache = new Map();
@@ -340,7 +345,9 @@ export async function timeline(section, { before = null, limit = 40, force = fal
     try {
       const { store } = local;
       if (force && !before) await refreshMirror(section, true);
-      let page = await store.timeline(section, { before, limit });
+      const head = !before && !force && limit === 100 && local.head?.section === section && now - local.head.at < 3000 ? local.head.page : null; // أقدم من ذلك قد يكون كُتب بعده جديد
+      local.head = null;
+      let page = await (head ?? store.timeline(section, { before, limit }));
       if (!before && !force) {
         const mirroring = refreshMirror(section, false);
         if (!page.events.length) { await mirroring; page = await store.timeline(section, { before, limit }); }

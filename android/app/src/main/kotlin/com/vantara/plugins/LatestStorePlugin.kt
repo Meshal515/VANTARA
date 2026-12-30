@@ -29,6 +29,7 @@ import java.security.MessageDigest
 @CapacitorPlugin(name = "LatestStore")
 class LatestStorePlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** القفل لفتح القواعد وحده. الكتابة تتسلسل بقفل قاعدتها، والقراءة لا تنتظرها (WAL): كان استعلام الشاشة يقف خلف كل دفعة. */
     private val dbs = HashMap<String, SQLiteDatabase>()
 
     @PluginMethod
@@ -38,7 +39,8 @@ class LatestStorePlugin : Plugin() {
         val args = call.getObject("args") ?: JSObject()
         scope.launch {
             try {
-                val value = synchronized(dbs) { dispatch(method, args) }
+                val db = synchronized(dbs) { db(LatestRules.optStr(args, "account").orEmpty()) }
+                val value = if (method in LatestRules.READS) dispatch(db, method, args) else synchronized(db) { dispatch(db, method, args) }
                 call.resolve(JSObject().put("value", value ?: JSONObject.NULL))
             } catch (e: Exception) {
                 call.reject(e.message ?: "تعذّر الوصول إلى مخزن آخر التحديثات")
@@ -55,8 +57,7 @@ class LatestStorePlugin : Plugin() {
         return dbs.getOrPut(account) { open(context, account) }
     }
 
-    private fun dispatch(method: String, a: JSONObject): Any? {
-        val d = db(LatestRules.optStr(a, "account").orEmpty())
+    private fun dispatch(d: SQLiteDatabase, method: String, a: JSONObject): Any? {
         return when (method) {
             "putEvents" -> putEvents(d, a.getJSONArray("events"))
             "timeline" -> timeline(d, a.getString("section"), LatestRules.optStr(a, "before"), a.optInt("limit", 40), LatestRules.optStr(a, "work"))
@@ -101,7 +102,7 @@ class LatestStorePlugin : Plugin() {
         return JSONArray(query(d, "SELECT * FROM events WHERE ${where.joinToString(" AND ")} ORDER BY at DESC, id DESC LIMIT $n", binds.toTypedArray()) { eventOf(it) })
     }
 
-    private fun <T> tx(d: SQLiteDatabase, body: () -> T): T { d.beginTransaction(); try { val out = body(); d.setTransactionSuccessful(); return out } finally { d.endTransaction() } }
+    private fun <T> tx(d: SQLiteDatabase, body: () -> T): T { d.beginTransactionNonExclusive(); try { val out = body(); d.setTransactionSuccessful(); return out } finally { d.endTransaction() } }
     private fun <T> query(d: SQLiteDatabase, sql: String, args: Array<String>, map: (Cursor) -> T): List<T> = d.rawQuery(sql, args).use { c -> buildList { while (c.moveToNext()) add(map(c)) } }
     private fun count(d: SQLiteDatabase, sql: String) = d.rawQuery(sql, null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
     private fun Cursor.str(col: String): String? = getColumnIndex(col).takeIf { it >= 0 && !isNull(it) }?.let { getString(it) }
@@ -141,6 +142,8 @@ object LatestRules {
   WHERE COALESCE(excluded.season, 0) > COALESCE(source_marks.season, 0) OR (COALESCE(excluded.season, 0) = COALESCE(source_marks.season, 0) AND excluded.number > source_marks.number)"""
     fun nul(v: Any?): Any? = if (v == null || v == JSONObject.NULL) null else v
     val METHODS = setOf("putEvents", "timeline", "getEvent", "getMarks", "putMarks", "getSourceMarks", "putSourceMarks", "putSnapshots", "getSnapshot", "getMeta", "setMeta", "stats")
+    /** ما لا يكتب: لا ينتظر كتابة جارية ويرى آخر ما اكتمل. */
+    val READS = setOf("timeline", "getEvent", "getMarks", "getSourceMarks", "getSnapshot", "getMeta", "stats")
     // نص المخطط نفسه في apps/desktop/latest-store.cjs؛ latest-store.test.js يقارن النصين
     val SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (

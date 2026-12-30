@@ -580,6 +580,7 @@ await journey('رجوع بعد غياب 5 أيام (30 ديسمبر): المحف
   const out = await page.evaluate(returnAfterAbsence, { visibleSrc: VISIBLE_FN });
   await page.screenshot({ path: join(OUT, 'return-after-absence.png') }).catch(() => {});
   await page.evaluate(endReturn);
+  console.log(`زمن كل مرحلة (من التركيب):\n  ${out.trace.join('\n  ')}`);
   if (out.oldMs == null) throw new Error('المحفوظ على الجهاز لم يظهر: ' + JSON.stringify(out));
   if (out.newestMs == null || out.newestMs > 2000) throw new Error('أحدث ما كشفه الأعضاء لم يظهر خلال ثانيتين: ' + JSON.stringify(out));
   if (!/قبل 5 دقائق|قبل 6 دقائق/.test(out.when) || !out.page?.includes('Journey Work 1')) throw new Error('الوقت أو شاشة «آخر التحديثات»: ' + JSON.stringify(out));
