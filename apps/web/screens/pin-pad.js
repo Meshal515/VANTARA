@@ -81,7 +81,7 @@ export function pinPad(opts) {
 
   const keys = [];
   // الحذف يسار الصفر تحت الـ7 (المالك، 31 ديسمبر 2026)
-  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', ''])) {
+  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', '']) {
     if (!k) { pad.append(el('span')); continue; }
     const b = el('button', 'vpin__key');
     b.type = 'button';
