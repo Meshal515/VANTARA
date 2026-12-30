@@ -5,7 +5,7 @@ export function wideCard({ el, title, art, meta = [], open, mount = null }) {
   b.setAttribute('aria-label', title);
   const frame = el('span', 'hr-wide-art');
   if (mount) mount(frame);
-  else if (art) frame.append(Object.assign(new Image(), { alt: '', loading: 'lazy', decoding: 'async', src: art }));
+  else if (art) frame.append(Object.assign(el('img'), { alt: '', loading: 'lazy', decoding: 'async', src: art }));
   const name = el('strong', null, title);
   name.dir = 'auto';
   b.append(frame, name);

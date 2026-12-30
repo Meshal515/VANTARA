@@ -211,7 +211,7 @@ export function demoTimeline(section, now = Date.now()) {
 export function demoAddonRuntime(choices = []) {
   const addons = new Map();
   for (const c of choices) {
-    if (!addons.has(c.addonKey)) addons.set(c.addonKey, { key: c.addonKey, name: c.addonName, protocol: 'stremio', enabled: true, catalogs: [] });
+    if (!addons.has(c.addonKey)) addons.set(c.addonKey, { key: c.addonKey, name: c.addonName, protocol: 'stremio', enabled: true, idPrefixes: ['kitsu:'], catalogs: [] });
     addons.get(c.addonKey).catalogs.push({ type: c.type, id: c.id, name: c.title, extra: [] });
   }
   return { ready: Promise.resolve(), registry: { list: () => [...addons.values()] }, adapter: (key) => ({ catalog: async ({ type, id }) => {

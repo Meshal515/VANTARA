@@ -184,7 +184,7 @@ export function createAnimeToday(h) {
     }
     const meta = el('div', 'ah-meta');
     if (st) meta.append(el('span', `ah-st ah-st--${st.kind}`, st.kind === 'aired' ? `نزلت اليوم ${clock12(m.airingAt)}` : st.kind === 'now' ? 'ينزل الآن' : `التالية اليوم · ${st.text}`));
-    else meta.append(el('span', 'ah-st', 'من أفضل الموسم'));
+    else if (m._why !== '') meta.append(el('span', 'ah-st', m._why ?? 'من أفضل الموسم'));
     if (st && !isMovie(m)) meta.append(el('span', null, unitLabel(m, m.episode)));
     const g = genresLine(m);
     if (g) meta.append(el('span', null, g));
@@ -201,15 +201,17 @@ export function createAnimeToday(h) {
   /** أغلفة تشكيلة اليوم بأوقاتها. */
   function coversFor(order, now, pick) {
     return order.map((m) => {
-      const st = airingStatus(m.airingAt, now);
+      // عمل اختير لبنره لا لموعده: سنته وتقييمه مكان الوقت
+      const st = m.airingAt ? airingStatus(m.airingAt, now) : { kind: 'pick', text: m.score ? `★ ${Number(m.score).toFixed(1)}` : '' };
+      const when = m.airingAt ? clock12(m.airingAt) : String(m.year ?? '');
       const c = el('button', `ah-cover ah-cover--${st.kind}`);
       c.type = 'button';
       c._m = m;
       c.setAttribute('role', 'option');
-      c.setAttribute('aria-label', `${m.title} — ${clock12(m.airingAt)} — ${st.text}`);
+      c.setAttribute('aria-label', [m.title, when, st.text].filter(Boolean).join(' — '));
       const im = el('span', 'ah-cover-img');
       im.append(image(m.posterSmall ?? m.poster));
-      const t = el('b', null, clock12(m.airingAt));
+      const t = el('b', null, when);
       const sub = el('span', 'ah-cover-st');
       if (st.kind === 'now') sub.append(el('i', 'ah-dot'));
       // تحت الغلاف سطر قصير بعرضه: «بعد 10 س»، والوصف الكامل في البنر
@@ -221,17 +223,17 @@ export function createAnimeToday(h) {
   }
 
   /** «المتوسّع»: حلقات اليوم بترتيبها ثم أفضل الموسم، والتشكيلة تحته تختار منه. */
-  function expandingToday(week, now, fill) {
+  function expandingToday(week, now, fill, chosen) {
     const today = meccaDay(now);
     const todays = lineupOrder(week.filter((m) => meccaDay(m.airingAt) === today), now);
-    const order = lineupOrder(withUpcoming(week, todays, now), now);
+    const order = chosen ?? lineupOrder(withUpcoming(week, todays, now), now);
     const known = new Set(order.map((m) => String(m.id)));
-    const items = [...order, ...fill.filter((m) => !known.has(String(m.id)) && !m.airingAt)].slice(0, Math.max(order.length, 5));
-    if (items.length < 2) return cinematicToday(week, now);
+    const items = chosen ?? [...order, ...fill.filter((m) => !known.has(String(m.id)) && !m.airingAt)].slice(0, Math.max(order.length, 5));
+    if (items.length < 2) return cinematicToday(week, now, chosen);
     const s = el('section', 'ah-hero ah-hero--expand');
     const lineup = el('div', 'ah-lineup');
     const mark = (m) => { for (const c of lineup.children) { const on = c._m === m; c.classList.toggle('sel', on); c.setAttribute('aria-selected', String(on)); } };
-    const first = Math.max(0, items.indexOf(defaultPick(todays.length ? todays : order, now)));
+    const first = chosen ? 0 : Math.max(0, items.indexOf(defaultPick(todays.length ? todays : order, now)));
     const banner = createExpandBanner({
       el, first, label: 'أعمال اليوم',
       items: items.map((m) => ({
@@ -253,18 +255,22 @@ export function createAnimeToday(h) {
     return s;
   }
 
-  /** بنر اليوم بشكله المختار في المظهر. `fill`: من أفضل الموسم، يكمل المتوسّع حين تقل حلقات اليوم. */
-  function todayHero(week, now = Date.now(), { fill = [] } = {}) {
-    const again = () => { if (hero?.isConnected) hero.replaceWith(todayHero(week, Date.now(), { fill }) ?? ''); };
-    const hero = expandingHero() ? expandingToday(week, now, fill) : cinematicToday(week, now);
+  /**
+   * بنر اليوم بشكله المختار في المظهر. `fill`: من أفضل الموسم، يكمل المتوسّع حين تقل حلقات اليوم. `chosen`: أعمال الصف الذي
+   * اختاره المستخدم مصدرًا للبنر مكان جدول اليوم، و`why` سبب ظهورها.
+   */
+  function todayHero(week, now = Date.now(), { fill = [], chosen = [], why = null } = {}) {
+    const picked = chosen.length ? chosen.map((m) => ({ ...m, airingAt: null, _why: why })) : null;
+    const again = () => { if (hero?.isConnected) hero.replaceWith(todayHero(week, Date.now(), { fill, chosen, why }) ?? ''); };
+    const hero = expandingHero() ? expandingToday(week, now, fill, picked) : cinematicToday(week, now, picked);
     if (hero) onHero?.(hero, again);
     return hero;
   }
 
-  function cinematicToday(week, now) {
+  function cinematicToday(week, now, chosen = null) {
     const today = meccaDay(now);
     const todays = week.filter((m) => meccaDay(m.airingAt) === today);
-    const order = lineupOrder(withUpcoming(week, todays, now), now);
+    const order = chosen ?? lineupOrder(withUpcoming(week, todays, now), now);
     if (!order.length) return null;
     const s = el('section', 'ah-hero');
     const art = el('div', 'ah-art');
@@ -272,7 +278,7 @@ export function createAnimeToday(h) {
     const body = el('div', 'ah-body');
     const lineup = el('div', 'ah-lineup');
     lineup.setAttribute('role', 'listbox');
-    lineup.setAttribute('aria-label', 'حلقات اليوم');
+    lineup.setAttribute('aria-label', chosen ? 'أعمال البنر' : 'حلقات اليوم');
     const stage = el('div', 'ah-stage');
     const lift = el('div', 'ah-lift');
     lift.append(body);
@@ -403,7 +409,7 @@ export function createAnimeToday(h) {
         centerInStrip(lineup, [...lineup.children].find((c) => c._m === m));
       },
     });
-    const first = defaultPick(todays.length ? lineupOrder(todays, now) : order, now);
+    const first = chosen ? order[0] : defaultPick(todays.length ? lineupOrder(todays, now) : order, now);
     // أول إطار: آخر بنر محسوم لنفس الافتراضي (صورته من كاش الصور وشعاره)، وإلا هيكل بمقاس البنر
     const start = initialPick(order, first, readTodayMemory());
     if (start.memory) {

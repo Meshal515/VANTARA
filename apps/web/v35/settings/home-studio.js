@@ -2,24 +2,28 @@
  * «رئيسيتي»: كل صف في رئيسية كل قسم، المدمج وكتالوجات الإضافات معًا. يُسحب ليترتب، ويُخفى، ويُسمى، ويُختار شكله، ويصير مصدر
  * البنر. المعاينة الحية بجانب القائمة ترسم الرئيسية نفسها بهذا الترتيب، وتنزل إلى الصف الذي تلمسه.
  */
-import { SHAPE_NAMES, homeRows, layoutChanged, patchHomeLayout, readHomeLayout, resetHomeLayout, setRowVisible } from '../../lib/home-layout.js';
+import { HERO_BASE, SHAPE_NAMES, homeRows, layoutChanged, patchHomeLayout, readHomeLayout, resetHomeLayout, setRowVisible } from '../../lib/home-layout.js';
 import { MAX_ADDON_ROWS, catalogChoices, readAddonRows } from '../../lib/addon-rows.js';
 import { DUR, EASE, reduced, run } from '../motion-system.js';
-import { openSection, previewState, sectionTabs, setOpenSection, stage } from './kit.js';
+import { readStructure } from '../experience.js';
+import { SECTIONS, openSection, previewState, sectionTabs, setOpenSection, stage } from './kit.js';
 
-const KIND = { movie: 'أفلام', series: 'مسلسلات' };
+const KIND = { movie: 'أفلام', series: 'مسلسلات', anime: 'أنمي' };
 
 /** @param {{ el, glyph, toast, storage, section, account, getRuntime, onChange, wide }} ctx */
 export function renderHomeStudio(body, ctx) {
   const { el, glyph, wide = false, account = null } = ctx;
   const storage = ctx.storage ?? globalThis.localStorage;
-  let section = openSection(ctx.section);
+  // «توحيد المحتوى» مفعّل: رئيسيته هي التي تُرى، فتُرتَّب أولًا. وترتيب كل قسم يبقى لمن يرجع إليه
+  const unified = readStructure(storage).unifyContent;
+  let section = unified ? 'unified' : openSection(ctx.section);
+  let addons = [];
   let choices = [];
   let expanded = null;
   // المعاينة هنا للترتيب: عمق التمرير يعتّم البنر وهو يغادر، فيُطفأ فيها وحدها ويبقى النزول إلى الصف ناعمًا
-  const state = () => ({ ...previewState({ section, view: 'home', account, choices, storage }), motion: false, glide: !reduced(), works: ctx.works?.() ?? {} });
+  const state = () => ({ ...previewState({ section: section === 'unified' ? 'manga' : section, view: 'home', account, choices, storage }), unified: section === 'unified', motion: false, glide: !reduced(), works: ctx.works?.() ?? {} });
   /** رئيسية قسم لم يُفتح في هذه الجلسة تُحمَّل كما لو فُتحت، فالمعاينة بأعماله لا بمواضع فارغة. */
-  const fill = (id) => { if (!ctx.works?.()[id]?.length) void Promise.resolve(ctx.loadWorks?.(id)).catch(() => {}).then(() => { if (root.isConnected && section === id) view.live?.update(state()); }); };
+  const fill = (id) => { const lacks = id === 'unified' ? SECTIONS.map(([s]) => s).filter((s) => !ctx.works?.()[s]?.length) : ctx.works?.()[id]?.length ? [] : [id]; if (lacks.length) void Promise.all(lacks.map((s) => ctx.loadWorks?.(s))).catch(() => {}).then(() => { if (root.isConnected && section === id) view.live?.update(state()); }); };
   const root = el('div', `ls ls--home${wide ? ' ls--wide' : ''}`);
   const view = stage({ el, state: state(), label: 'معاينة حية لرئيسيتك' });
   const list = el('div', 'hs-list');
@@ -36,7 +40,7 @@ export function renderHomeStudio(body, ctx) {
   const patch = (change, focus) => commit(patchHomeLayout(section, account, change, storage), focus);
 
   function show(row, visible) {
-    if (row.addon && visible && readAddonRows(account, storage).length >= MAX_ADDON_ROWS) return ctx.toast(`الحد ${MAX_ADDON_ROWS} صفًا من الإضافات. أخفِ واحدًا لتضيف غيره.`);
+    if (row.addon && visible && readAddonRows(account, storage, section).length >= MAX_ADDON_ROWS) return ctx.toast(`الحد ${MAX_ADDON_ROWS} صفًا من الإضافات. أخفِ واحدًا لتضيف غيره.`);
     if (!visible) expanded = null;
     commit(setRowVisible(section, account, row.id, visible, storage), visible ? row.id : null);
   }
@@ -192,6 +196,45 @@ export function renderHomeStudio(body, ctx) {
     return li;
   }
 
+  /** البنر أول القائمة لأنه أول الصفحة: من أين أعماله. الأساس المصمّم، أو أي صف قائمة أعمال، ومنها كتالوجات الإضافات. */
+  function heroItem(rows) {
+    const sources = rows.filter((r) => r.hero && !(r.addon && r.hidden));
+    const now = sources.find((r) => r.isHero);
+    const open = expanded === 'hero';
+    const li = el('div', `hs-item hs-item--hero${open ? ' is-open' : ''}`);
+    const line = el('div', 'hs-line');
+    const mark = el('span', 'hs-hero-mark');
+    mark.innerHTML = glyph('image', { size: 22 });
+    const main = el('button', 'hs-main');
+    main.type = 'button';
+    main.setAttribute('aria-expanded', String(open));
+    const text = el('span', 'hs-text');
+    const from = el('small', null, now ? `من «${now.name}»` : HERO_BASE[section]);
+    from.dir = 'auto';
+    text.append(el('strong', null, 'البنر'), from);
+    main.append(text);
+    main.insertAdjacentHTML('beforeend', glyph('chevronDown', { cls: 'icon hs-chev', size: 18 }));
+    main.onclick = () => { expanded = open ? null : 'hero'; view.live?.focus('hero'); paint(); };
+    line.append(mark, main);
+    li.append(line);
+    if (open) {
+      const box = el('div', 'hs-sources');
+      box.setAttribute('role', 'radiogroup');
+      box.setAttribute('aria-label', 'من أين أعمال البنر');
+      for (const r of [{ id: null, name: HERO_BASE[section], isHero: !now }, ...sources]) {
+        const b = el('button', `hs-source${r.isHero ? ' is-on' : ''}`, r.name);
+        b.type = 'button';
+        b.dir = 'auto';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', String(Boolean(r.isHero)));
+        b.onclick = () => { if (!r.isHero) patch(() => ({ hero: r.id }), 'hero'); };
+        box.append(b);
+      }
+      li.append(box);
+    }
+    return li;
+  }
+
   /** ما ليس في الرئيسية الآن: صف أُخفي، أو كتالوج في إضافة لم يُختر. لمسة واحدة تضيفه. */
   function offer(r) {
     const b = el('button', 'hs-offer');
@@ -216,7 +259,7 @@ export function renderHomeStudio(body, ctx) {
     const row = el('div', 'hs-scope-row');
     row.setAttribute('role', 'radiogroup');
     row.setAttribute('aria-label', 'أين يسري ترتيبك');
-    for (const [id, title, note] of [['device', 'هذا الجهاز', 'لكل جهاز رئيسيته'], ['account', 'كل أجهزتي', 'يتبع حسابك']]) {
+    for (const [id, title, note] of [['account', 'كل أجهزتي', 'يتبع حسابك'], ['device', 'هذا الجهاز وحده', 'له ترتيبه المستقل']]) {
       const b = el('button', `hs-scope-opt${now === id ? ' is-on' : ''}`);
       b.type = 'button';
       b.setAttribute('role', 'radio');
@@ -247,16 +290,17 @@ export function renderHomeStudio(body, ctx) {
       b.onclick = () => { expanded = null; commit(resetHomeLayout(section, account, storage), 'hero'); };
       head.append(b);
     }
-    const nodes = [head, ...on.filter((r) => !r.quiet).map(item)];
+    const nodes = [head, heroItem(rows), ...on.filter((r) => !r.quiet).map(item)];
     if (off.length) nodes.push(Object.assign(el('div', 'hs-head'), {}), ...off.map(offer));
-    if (off.length) nodes[nodes.length - off.length - 1].append(el('h3', null, section === 'cinema' && off.some((r) => r.addon) ? 'أضف إلى رئيسيتك' : 'مخفي'));
-    if (section === 'cinema' && !choices.length) nodes.push(el('p', 'hs-hint', 'ثبّت إضافة Stremio فيها كتالوجات أفلام أو مسلسلات، فتظهر كتالوجاتها هنا لتضيفها صفوفًا.'));
-    if (section !== 'cinema') nodes.push(el('p', 'hs-hint', 'كتالوجات الإضافات (أفلام ومسلسلات) تُرتَّب في رئيسية السينما.'));
+    if (off.length) nodes[nodes.length - off.length - 1].append(el('h3', null, off.some((r) => r.addon) ? 'أضف إلى رئيسيتك' : 'مخفي'));
+    const need = { cinema: 'أفلام أو مسلسلات', anime: 'أنمي', unified: 'أفلام أو مسلسلات أو أنمي' }[section];
+    if (need && !choices.length) nodes.push(el('p', 'hs-hint', `ثبّت إضافة Stremio فيها كتالوجات ${need}، فتظهر كتالوجاتها هنا لتضيفها صفوفًا.`));
+    if (section === 'manga') nodes.push(el('p', 'hs-hint', 'مصادر المانجا التي تضيفها لكل منها قسمه في صف «مصادرك».'));
     if (ctx.scope) nodes.push(scopeChoice());
     list.replaceChildren(...nodes);
   }
 
-  const tabs = sectionTabs({ el, current: section, onPick: (id) => { if (id === section) return; section = id; expanded = null; setOpenSection(id); view.live?.update(state()); setTimeout(() => view.live?.focus('hero'), DUR.page); paint(); fill(id); } });
+  const tabs = sectionTabs({ el, current: section, sections: unified ? [['unified', 'الموحدة'], ...SECTIONS] : SECTIONS, onPick: (id) => { if (id === section) return; section = id; expanded = null; choices = catalogChoices(addons, id); if (id !== 'unified') setOpenSection(id); view.live?.update(state()); setTimeout(() => view.live?.focus('hero'), DUR.page); paint(); fill(id); } });
   paint();
   if (wide) {
     const side = el('div', 'ls-side');
@@ -274,7 +318,8 @@ export function renderHomeStudio(body, ctx) {
     try {
       const runtime = await ctx.getRuntime();
       await runtime.ready;
-      choices = catalogChoices(runtime.registry.list());
+      addons = runtime.registry.list();
+      choices = catalogChoices(addons, section);
     } catch { return; /* بلا محرك إضافات (المتصفح): الصفوف المدمجة وحدها */ }
     if (!choices.length || !root.isConnected) return;
     view.live?.update(state());
@@ -287,8 +332,9 @@ export function renderHomeStudio(body, ctx) {
 export function offerCatalogs({ el, glyph, openSheet, closeSheet, toast, account, choices, onChange, openStudio, storage = globalThis.localStorage }) {
   openSheet((body) => {
     const name = choices[0].addonName;
-    body.append(el('h3', null, `${name} فيها ${choices.length === 1 ? 'كتالوج' : 'كتالوجات'}`), el('p', null, 'اختر ما تريده صفًا في رئيسية السينما. تغيّره متى شئت من «رئيسيتي».'));
+    body.append(el('h3', null, `${name} فيها ${choices.length === 1 ? 'كتالوج' : 'كتالوجات'}`), el('p', null, 'اختر ما تريده صفًا في رئيسيتك: الأنمي في رئيسية الأنمي، والأفلام والمسلسلات في السينما. تغيّره متى شئت من «رئيسيتي».'));
     const picked = new Set();
+    const sectionOf = new Map(choices.map((c) => [c.key, c.section ?? 'cinema']));
     const box = el('div', 'hs-picks');
     for (const c of choices) {
       const b = el('button', 'hs-pick');
@@ -303,7 +349,7 @@ export function offerCatalogs({ el, glyph, openSheet, closeSheet, toast, account
       b.append(text, mark);
       b.onclick = () => {
         const on = !picked.has(c.key);
-        if (on && readAddonRows(account, storage).length + picked.size >= MAX_ADDON_ROWS) return toast(`الحد ${MAX_ADDON_ROWS} صفًا من الإضافات.`);
+        if (on && readAddonRows(account, storage, c.section ?? 'cinema').length + [...picked].filter((k) => (sectionOf.get(k) ?? 'cinema') === (c.section ?? 'cinema')).length >= MAX_ADDON_ROWS) return toast(`الحد ${MAX_ADDON_ROWS} صفًا من الإضافات.`);
         picked[on ? 'add' : 'delete'](c.key);
         b.setAttribute('aria-pressed', String(on));
         mark.innerHTML = glyph(on ? 'check' : 'plus', { size: 20 });
@@ -320,11 +366,12 @@ export function offerCatalogs({ el, glyph, openSheet, closeSheet, toast, account
     go.disabled = true;
     go.onclick = () => {
       let ok = true;
-      for (const key of picked) ok = setRowVisible('cinema', account, key, true, storage) && ok;
+      for (const key of picked) ok = setRowVisible(sectionOf.get(key), account, key, true, storage) && ok;
       closeSheet();
       if (!ok) return toast('الجهاز رفض الحفظ، فما تغيّر شيء.');
-      onChange('cinema');
-      setOpenSection('cinema');
+      const first = sectionOf.get([...picked][0]);
+      onChange(first);
+      setOpenSection(first);
       openStudio();
     };
     acts.append(later, go);

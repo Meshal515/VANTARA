@@ -1,5 +1,6 @@
 // Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { homePlan } from '../../lib/home-layout.js';
 import { diagnosticsUi } from '../../lib/diagnostics-ui.js';
 import { fetchAnimeHome, relativeAr } from '../../lib/anime-meta.js';
 import { stripIn } from '../motion.js';
@@ -130,7 +131,8 @@ export function createAnimeLibrary(ctx) {
           void deps.writeKv(HOME_KEY, data);
         } catch { /* بلا شبكة: المحفوظ يكفي */ }
       }
-      if (data?.week?.length) await today().prewarm(data.week);
+      // بنر اختار المستخدم مصدره: لا يُجهَّز بنر اليوم الذي لن يراه
+      if (data?.week?.length && !homePlan('anime', deps.sync?.user?.userId ?? null).hero) await today().prewarm(data.week);
     } catch { /* تجهيز اختياري: لا يُفشل شيئًا */ }
   }
 

@@ -1,4 +1,4 @@
-import { addonRowsKey, readAddonRows, writeAddonRows } from './addon-rows.js';
+import { ADDON_SECTIONS, MAX_ADDON_ROWS, addonRowsKey, readAddonRows, writeAddonRows } from './addon-rows.js';
 
 /**
  * «رئيسيتي»: ترتيب صفوف الرئيسية وإخفاؤها وأسماؤها وأشكالها، ومصدر البنر، لكل قسم ولكل حساب على الجهاز.
@@ -33,12 +33,12 @@ export const HOME_ROWS = Object.freeze({
     { id: 'continue', title: 'تابع المشاهدة', note: 'من حيث وقفت' },
     { id: 'schedule', title: 'جدول البث', note: 'حلقات الأسبوع بأوقاتها' },
     { id: 'latest', title: 'حلقات جديدة', note: 'حين لا يصل جدول الأسبوع', quiet: true },
-    { id: 'season', title: 'الأفضل هذا الموسم', note: 'أعلى أعمال الموسم', shape: 'ranked' },
+    { id: 'season', title: 'الأفضل هذا الموسم', note: 'أعلى أعمال الموسم', shape: 'ranked', hero: true },
     { id: 'genres', title: 'التصنيفات', note: 'أبواب الأنواع' },
-    { id: 'trending', title: 'رائج هذا الأسبوع', note: 'ما يشاهده الجميع', shape: 'covers' },
+    { id: 'trending', title: 'رائج هذا الأسبوع', note: 'ما يشاهده الجميع', shape: 'covers', hero: true },
     { id: 'daily', title: 'اختيار اليوم من الأعلى تقييمًا', note: 'عمل واحد يتغير كل يوم' },
-    { id: 'popular', title: 'الأشهر على الإطلاق', note: 'كل الأوقات', shape: 'covers' },
-    { id: 'top', title: 'الأعلى تقييمًا', note: 'كل الأوقات', shape: 'covers' },
+    { id: 'popular', title: 'الأشهر على الإطلاق', note: 'كل الأوقات', shape: 'covers', hero: true },
+    { id: 'top', title: 'الأعلى تقييمًا', note: 'كل الأوقات', shape: 'covers', hero: true },
   ],
   cinema: [
     { id: 'continue', title: 'أكمل المشاهدة', note: 'من حيث وقفت' },
@@ -52,7 +52,20 @@ export const HOME_ROWS = Object.freeze({
     { id: 'topSeries', title: 'أعلى المسلسلات تقييمًا', note: 'قائمة IMDb', shape: 'ranked', hero: true },
     { id: 'genres', title: 'التصنيفات', note: 'أبواب الأنواع' },
   ],
+  /** الرئيسية الموحدة (توحيد المحتوى): صفوفها هي، ومعها كتالوجات الإضافات التي اختيرت في السينما والأنمي. */
+  unified: [
+    { id: 'browse', title: 'تصفّح', note: 'أربعة أبواب للأنواع الثلاثة' },
+    { id: 'recent', title: 'آخر المشاهدات', note: 'من حيث وقفت في كل الأقسام' },
+    { id: 'schedule', title: 'جدول البث', note: 'حلقات الأسبوع بأوقاتها' },
+    { id: 'updates', title: 'آخر التحديثات', note: 'فصول وحلقات وأفلام نزلت' },
+    { id: 'anime', title: 'الأنمي الرائج', note: 'الأشهر الآن', shape: 'covers', hero: true },
+    { id: 'manga', title: 'المانجا الرائجة', note: 'الأكثر قراءة', shape: 'covers', hero: true },
+    { id: 'series', title: 'مسلسلات', note: 'الأشهر اليوم', shape: 'covers', hero: true },
+    { id: 'movie', title: 'أفلام', note: 'الأشهر اليوم', shape: 'covers', hero: true },
+  ],
 });
+/** من أين البنر حين لا يختار المستخدم صفًا. */
+export const HERO_BASE = Object.freeze({ manga: 'ما يقرؤه أصدقاؤك', anime: 'حلقات اليوم', cinema: 'الأشهر اليوم', unified: 'الرائج من الأقسام الثلاثة' });
 export const LAYOUT_SECTIONS = Object.freeze(Object.keys(HOME_ROWS));
 
 const blank = () => ({ order: [], hidden: [], names: {}, shapes: {}, hero: null });
@@ -110,13 +123,14 @@ export function orderIds(ids, saved) {
 
 /**
  * كل صفوف قسم كما يعرضها «رئيسيتي»: بترتيب المستخدم وأسمائه وأشكاله. `choices` كتالوجات إضافاته (catalogChoices)؛ مكانها
- * رئيسية السينما، والمختار منها بترتيب اختياره بعد الصفوف المدمجة ما لم يُرتَّب.
+ * رئيسية السينما والأنمي والموحدة، والمختار منها بترتيب اختياره بعد الصفوف المدمجة ما لم يُرتَّب.
  */
 export function homeRows(section, account, { choices = [], storage = globalThis.localStorage } = {}) {
   const layout = readHomeLayout(section, account, storage);
-  const chosen = section === 'cinema' ? readAddonRows(account, storage) : [];
+  const takes = ADDON_SECTIONS.includes(section);
+  const chosen = takes ? readAddonRows(account, storage, section) : [];
   const known = new Map(choices.map((c) => [c.key, c]));
-  const addon = section === 'cinema' ? [...chosen.filter((k) => known.has(k)), ...choices.map((c) => c.key).filter((k) => !chosen.includes(k))] : [];
+  const addon = takes ? [...chosen.filter((k) => known.has(k)), ...choices.map((c) => c.key).filter((k) => !chosen.includes(k))] : [];
   const rows = new Map([
     ...HOME_ROWS[section].map((r) => [r.id, { ...r, hidden: layout.hidden.includes(r.id) }]),
     ...addon.map((k) => { const c = known.get(k); return [k, { id: k, title: c.title, note: c.addonName, kind: c.type, addon: true, shape: 'covers', hero: true, hidden: !chosen.includes(k) }]; }),
@@ -130,8 +144,8 @@ export function homeRows(section, account, { choices = [], storage = globalThis.
 /** يُظهر صفًا أو يخفيه: المدمج في الترتيب، وكتالوج الإضافة في اختياره القديم. */
 export function setRowVisible(section, account, id, visible, storage = globalThis.localStorage) {
   if (!HOME_ROWS[section].some((r) => r.id === id)) {
-    const now = readAddonRows(account, storage);
-    return writeAddonRows(account, visible ? [...now, id] : now.filter((k) => k !== id), storage);
+    const now = readAddonRows(account, storage, section);
+    return writeAddonRows(account, visible ? [...now, id] : now.filter((k) => k !== id), storage, section);
   }
   return patchHomeLayout(section, account, (l) => ({ hidden: visible ? l.hidden.filter((x) => x !== id) : [...l.hidden, id] }), storage);
 }
@@ -153,31 +167,47 @@ export function homePlan(section, account, storage = globalThis.localStorage) {
   };
 }
 
-// ───── هذا الجهاز أو كل أجهزتي ─────
+// ───── كل أجهزتي أو هذا الجهاز ─────
 const SCOPE = 'vantara.homeLayout.scope.v1';
-/** `device`: ترتيبك هنا وحده (الأساس). `account`: يتبع حسابك لكل جهاز اختار المثل. */
+const JOINED = 'vantara.homeLayout.joined.v1';
+/** `account` (الأساس، قرار المالك 30 ديسمبر 2026): ترتيبك يتبع حسابك. `device`: لهذا الجهاز ترتيبه وحده. */
 export function layoutScope(account, storage = globalThis.localStorage) {
-  try { return storage?.getItem(`${SCOPE}:${account || 'local'}`) === 'account' ? 'account' : 'device'; } catch { return 'device'; }
+  try { return storage?.getItem(`${SCOPE}:${account || 'local'}`) === 'device' ? 'device' : 'account'; } catch { return 'account'; }
 }
 export function setLayoutScope(account, scope, storage = globalThis.localStorage) {
-  const key = `${SCOPE}:${account || 'local'}`;
-  try { if (scope === 'account') storage.setItem(key, 'account'); else storage.removeItem(key); return true; } catch { return false; }
+  try { storage.setItem(`${SCOPE}:${account || 'local'}`, scope === 'device' ? 'device' : 'account'); return true; } catch { return false; }
 }
+const savedRows = (account, storage) => Object.fromEntries(ADDON_SECTIONS.filter((s) => { try { return storage?.getItem(addonRowsKey(account, s)) != null; } catch { return false; } }).map((s) => [s, readAddonRows(account, storage, s)]));
 /** ما يُرسل مع الحساب: الترتيب واختيار كتالوجات الإضافات معًا، فالصف ومكانه لا يفترقان. */
-export const layoutPayload = (account, storage = globalThis.localStorage) => ({ v: VERSION, sections: readAll(account, storage).sections ?? {}, addonRows: readAddonRows(account, storage) });
+export const layoutPayload = (account, storage = globalThis.localStorage) => ({ v: VERSION, sections: readAll(account, storage).sections ?? {}, rows: savedRows(account, storage) });
+/** هل على هذا الجهاز اختيار يستحق أن يُرسل؟ جهاز لم يُخصَّص لا يرسل فراغًا يمسح ترتيب غيره. */
+export const layoutTouched = (account, storage = globalThis.localStorage) => LAYOUT_SECTIONS.some((s) => layoutChanged(readHomeLayout(s, account, storage))) || Object.values(savedRows(account, storage)).some((r) => r.length);
 /**
- * يأخذ ترتيب الحساب من المزامنة على جهاز اختار «كل أجهزتي». كتالوج إضافته غير مثبّتة هنا يُحفظ ولا يُطلب.
- * @returns {boolean} هل تغيّر شيء
+ * يأخذ ترتيب الحساب من المزامنة، إلا على جهاز اختار «هذا الجهاز». أول لقاء بين جهاز فيه كتالوجات اختيرت قبل هذا التحديث
+ * وترتيب الحساب يجمعهما: لا يضيع اختيار سابق. كتالوج إضافته غير مثبّتة هنا يُحفظ ولا يُطلب.
+ * @returns {{ changed: boolean, push: boolean }} تغيّر شيء هنا؟ وهل يُرسل الناتج لبقية الأجهزة؟
  */
 export function adoptLayout(account, remote, storage = globalThis.localStorage) {
-  if (layoutScope(account, storage) !== 'account' || !remote?.sections || typeof remote.sections !== 'object') return false;
-  const rows = Array.isArray(remote.addonRows) ? remote.addonRows : [];
-  const now = layoutPayload(account, storage);
-  if (JSON.stringify([now.sections, now.addonRows]) === JSON.stringify([remote.sections, rows])) return false;
-  try { storage.setItem(layoutKey(account), JSON.stringify({ ...readAll(account, storage), v: VERSION, sections: remote.sections })); } catch { return false; }
-  writeAddonRows(account, rows, storage);
-  return true;
+  const none = { changed: false, push: false };
+  if (layoutScope(account, storage) !== 'account' || !remote?.sections || typeof remote.sections !== 'object') return none;
+  const mark = `${JOINED}:${account || 'local'}`;
+  let first = false;
+  try { first = storage?.getItem(mark) == null; } catch { return none; }
+  const mine = savedRows(account, storage);
+  const theirs = Object.fromEntries(ADDON_SECTIONS.filter((s) => Array.isArray(remote.rows?.[s])).map((s) => [s, strings(remote.rows[s])]));
+  const rows = first ? Object.fromEntries([...new Set([...Object.keys(theirs), ...Object.keys(mine)])].map((s) => [s, [...new Set([...(theirs[s] ?? []), ...(mine[s] ?? [])])].slice(0, MAX_ADDON_ROWS)])) : theirs;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const fit = (r) => ADDON_SECTIONS.map((s) => r[s] ?? null);
+  const changed = !same(readAll(account, storage).sections ?? {}, remote.sections) || !same(fit(mine), fit(rows));
+  try {
+    if (changed) storage.setItem(layoutKey(account), JSON.stringify({ ...readAll(account, storage), v: VERSION, sections: remote.sections }));
+    if (first) storage.setItem(mark, '1');
+  } catch { return none; }
+  if (changed) for (const [s, keys] of Object.entries(rows)) writeAddonRows(account, keys, storage, s);
+  return { changed, push: first && !same(fit(theirs), fit(rows)) };
 }
+/** أرسل هذا الجهاز ترتيبه للحساب: ما يأتي بعده منه تبديل، لا لقاء أول. */
+export function markJoined(account, storage = globalThis.localStorage) { try { storage?.setItem(`${JOINED}:${account || 'local'}`, '1'); } catch { /* يُجمع مرة أخرى لا أكثر */ } }
 
 const SEEN = 'vantara.homeLayout.seenAddons.v1';
 /**

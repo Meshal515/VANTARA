@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { createUnifiedView } from './unified-view.js';
 import { createUnifiedDiscover } from './unified-discover.js';
+import { homePlan } from '../lib/home-layout.js';
 
 // Node/linkedom has no requestAnimationFrame; production WebView provides it.
 globalThis.requestAnimationFrame ??= (callback) => setTimeout(callback, 0);
@@ -645,5 +646,36 @@ describe('#323 unified discover keeps its page and fills trending when data arri
     view.render(host);
     expect(host.firstChild).toBe(page);
     expect(host.querySelector('.us-rank-row .us-t1').textContent).toBe('Dandadan');
+  });
+});
+
+describe('الموحدة تتبع «رئيسيتي»', () => {
+  const setup = (layout) => {
+    const { document } = parseHTML('<html><body><div class="v35"><div id="allHome"></div></div></body></html>');
+    const el = (tag, cls, value) => { const n = document.createElement(tag); if (cls) n.className = cls; if (value != null) n.textContent = value; return n; };
+    const anime = [{ id: 1, title: 'أنمي', poster: 'a.jpg', banner: 'aw.jpg', genres: [] }, { id: 2, title: 'ثاني', poster: 'b.jpg', genres: [] }];
+    const film = { id: 'tt1', type: 'movie', title: 'فيلم', poster: 'f.jpg', rating: 8, genres: [] };
+    const storage = { getItem: (k) => (k.startsWith('vantara.homeLayout.v1') ? JSON.stringify({ v: 1, sections: { unified: layout } }) : null) };
+    const view = createUnifiedView({ el, glyph: () => '', data: { plan: () => homePlan('unified', 'me', storage), continue: () => [], animeHome: () => ({ trending: anime }), cinema: () => ({ movie: [film], series: [] }), mangaPopular: () => [{ id: 'm', title: 'مانجا', cover: 'm.jpg' }] }, open: {}, reducedMotion: () => true });
+    const home = document.getElementById('allHome');
+    view.mount(home);
+    return { home, view, rows: () => [...home.querySelectorAll('.uv-body > [data-row]')].map((n) => n.dataset.row) };
+  };
+  it('بلا اختيار: كما صُمّمت، و«تصفّح» فوق الفلتر', () => {
+    const { home, view, rows } = setup({});
+    expect(rows()).toEqual(['schedule', 'updates', 'anime', 'manga', 'series', 'movie']);
+    expect(home.querySelector('.uv').children[1].className).toBe('uv-browse');
+    view.destroy();
+  });
+  it('الترتيب والإخفاء والاسم والشكل ومصدر البنر', () => {
+    const { home, view, rows } = setup({ order: ['movie', 'browse', 'anime'], hidden: ['schedule', 'updates'], names: { movie: 'سهرة' }, shapes: { anime: 'wide', movie: 'ranked' }, hero: 'movie' });
+    expect(rows()).toEqual(['movie', 'browse', 'anime', 'manga', 'series']);
+    expect(home.querySelector('[data-row="movie"] h2').textContent).toBe('سهرة');
+    expect(home.querySelector('[data-row="movie"] .uv-rank').textContent).toBe('1');
+    expect(home.querySelectorAll('[data-row="anime"] .hr-wide')).toHaveLength(2);
+    expect([...home.querySelectorAll('.uv-rc')].map((n) => n.getAttribute('aria-label'))).toEqual(['فيلم']);
+    view.refreshUpdates(); // تحديث حي لا يُظهر صفًا أخفاه المستخدم
+    expect(rows()).toEqual(['movie', 'browse', 'anime', 'manga', 'series']);
+    view.destroy();
   });
 });

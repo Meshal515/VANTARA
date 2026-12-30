@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { adoptLayout, homeRows, layoutPayload, layoutScope, patchHomeLayout, setLayoutScope } from '../../lib/home-layout.js';
+import { adoptLayout, homeRows, layoutPayload, layoutScope, layoutTouched, patchHomeLayout, readHomeLayout, setLayoutScope } from '../../lib/home-layout.js';
 import { readAddonRows, writeAddonRows } from '../../lib/addon-rows.js';
 import { popupPatch, popupSettings } from '../../lib/notifications.js';
 import { patchAppearance } from '../appearance.js';
@@ -54,22 +54,54 @@ it('جهازان على حساب واحد: الكمبيوتر المُطفأ ل�
   expect(devicePresenceOn(phone.storage)).toBe(true);
 });
 
-it('«رئيسيتي»: الجهاز الذي اختار «كل أجهزتي» يأخذ ترتيب الحساب، ومن بقي على «هذا الجهاز» لا يتغير', () => {
-  const [phone, pc, tablet] = [memory(), memory(), memory()];
+it('«رئيسيتي»: ترتيبك يتبع حسابك بلا أن تختار، والجهاز الذي اختار «هذا الجهاز» لا يتغير', () => {
+  const [phone, pc, tv] = [memory(), memory(), memory()];
   const K = '["k","movie","a"]';
-  setLayoutScope('me', 'account', phone);
   patchHomeLayout('cinema', 'me', () => ({ order: ['topMovies', K], names: { [K]: 'سهرة' }, hero: K }), phone);
   writeAddonRows('me', [K], phone);
   const sent = JSON.parse(JSON.stringify(layoutPayload('me', phone)));
-  expect(adoptLayout('me', sent, pc)).toBe(false);
-  expect(pc.m.size).toBe(0);
-  setLayoutScope('me', 'account', tablet);
-  expect(adoptLayout('me', sent, tablet)).toBe(true);
-  expect(readAddonRows('me', tablet)).toEqual([K]);
+  setLayoutScope('me', 'device', tv);
+  const before = [...tv.m];
+  expect(adoptLayout('me', sent, tv)).toEqual({ changed: false, push: false });
+  expect([...tv.m]).toEqual(before);
+  expect(layoutScope('me', pc)).toBe('account');
+  expect(adoptLayout('me', sent, pc)).toEqual({ changed: true, push: false });
+  expect(readAddonRows('me', pc)).toEqual([K]);
   const choices = [{ key: K, addonKey: 'k', addonName: 'Atlas', type: 'movie', id: 'a', title: 'أ' }];
-  expect(homeRows('cinema', 'me', { choices, storage: tablet }).map((r) => r.name)).toEqual(homeRows('cinema', 'me', { choices, storage: phone }).map((r) => r.name));
+  expect(homeRows('cinema', 'me', { choices, storage: pc }).map((r) => r.name)).toEqual(homeRows('cinema', 'me', { choices, storage: phone }).map((r) => r.name));
   // نفسه مرة ثانية لا يعيد رسم شيء، ومحفوظ غريب لا يمسح ترتيبًا
-  expect(adoptLayout('me', sent, tablet)).toBe(false);
-  expect(adoptLayout('me', { sections: 'x' }, tablet)).toBe(false);
-  expect(layoutScope('other', tablet)).toBe('device');
+  expect(adoptLayout('me', sent, pc).changed).toBe(false);
+  expect(adoptLayout('me', { sections: 'x' }, pc).changed).toBe(false);
+});
+
+it('جهاز اختار كتالوجاته قبل هذا التحديث: أول لقاء بحسابه يجمع الاختيارين، وبعده الحذف حذف', () => {
+  const old = memory();
+  const [A, B] = ['["k","movie","a"]', '["k","movie","b"]'];
+  writeAddonRows('me', [A], old);
+  expect(layoutTouched('me', old)).toBe(true);
+  expect(layoutTouched('me', memory())).toBe(false);
+  expect(adoptLayout('me', { sections: {}, rows: { cinema: [B] } }, old)).toEqual({ changed: true, push: true });
+  expect(readAddonRows('me', old)).toEqual([B, A]);
+  expect(adoptLayout('me', { sections: {}, rows: { cinema: [B] } }, old)).toEqual({ changed: true, push: false });
+  expect(readAddonRows('me', old)).toEqual([B]);
+});
+
+it('ترتيب الجوال يصل الكمبيوتر عبر الخادم الحقيقي، ويبقى بعد إغلاق التطبيق وفتحه، ولا يراه صديق', async () => {
+  const server = await realServer();
+  const [sara, noura] = [await server.account('sara'), await server.account('noura')];
+  const phoneDevice = await device(server, 'device-phone-0001', [sara]);
+  const pcDevice = await device(server, 'device-pc-000001', [sara]);
+  const phone = await phoneDevice.launch();
+  const pc = await pcDevice.launch();
+  const friend = await (await device(server, 'device-friend-001', [noura])).launch();
+  await phone.sync.signIn(sara); await pc.sync.signIn(sara); await friend.sync.signIn(noura);
+  patchHomeLayout('anime', sara, () => ({ order: ['top', 'season'], hero: 'top' }), phone.storage);
+  await phone.sync.enqueue('settings.patch', { fields: { homeLayout: layoutPayload(sara, phone.storage) } });
+  await phone.sync.push(); await pc.sync.pull(); await friend.sync.pull();
+  const seen = JSON.parse(pc.sync.row('settings', sara)?.data ?? '{}').homeLayout;
+  expect(adoptLayout(sara, seen, pc.storage).changed).toBe(true);
+  expect(readHomeLayout('anime', sara, pc.storage)).toMatchObject({ order: ['top', 'season'], hero: 'top' });
+  const again = await pcDevice.launch();
+  expect(readHomeLayout('anime', sara, again.storage).hero).toBe('top');
+  expect(JSON.stringify(friend.sync.rows('settings'))).not.toContain('homeLayout');
 });

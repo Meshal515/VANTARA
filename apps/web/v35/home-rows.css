@@ -11,3 +11,9 @@
   .v35 .hr-rail--wide > :is(.an-strip, .cn-strip), .v35 .hr-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr)); gap: 26px 18px; overflow: visible; }
   .v35 :is(.hr-rail--wide > :is(.an-strip, .cn-strip), .hr-strip) > :nth-child(n + 9) { display: none; }
 }
+/* الموحدة: العريض شريط، والمرقّم رقم فوق الغلاف كقوائم الأقسام */
+.v35 .uv-ranked .uv-po { position: relative; }
+.v35 .uv-rank { display: block; margin-bottom: 6px; font-size: 26px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-1); }
+.v35 .uv-sec.cn-addon-row > .cn-note { margin: 0 var(--uv-g); }
+.v35 :is(.an-home, .uv) .cn-addon-row > :is(.cn-note, .cn-skel-line) { margin-inline: var(--uv-g, var(--gutter)); text-align: start; }
+@media (min-width: 1024px) and (pointer: fine) { .v35 .hr-uv-wide .hr-wide { width: 268px; } }

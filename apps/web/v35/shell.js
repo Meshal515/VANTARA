@@ -106,7 +106,8 @@ import { devicePresenceOn, setDevicePresence } from '../lib/device-presence.js';
 import { offerCatalogs } from './settings/home-studio.js';
 import { releaseLivePreview } from './live-preview/index.js';
 import { catalogChoices } from '../lib/addon-rows.js';
-import { adoptLayout, layoutPayload, layoutScope, setLayoutScope } from '../lib/home-layout.js';
+import { adoptLayout, homePlan, layoutPayload, layoutScope, layoutTouched, markJoined, setLayoutScope } from '../lib/home-layout.js';
+import { anilistIdOf } from '../lib/addon-anime.js';
 import { storagePlugin } from './storage-view.js';
 import { collectItems, loadIdentity, unifiedFeed } from './unified-home.js';
 import { createUnifiedView } from './unified-view.js';
@@ -2142,7 +2143,20 @@ export function mountV35(deps, { page = 'home' } = {}) {
   /** «رئيسيتي» على «كل أجهزتي»: ما تغيّر هنا يُرسل مع الحساب، ولا شيء حين يكون لهذا الجهاز وحده. */
   function pushHomeLayout() {
     const account = sync.user?.userId ?? null;
-    if (!sync.localMode && layoutScope(account) === 'account') setMySettings({ homeLayout: layoutPayload(account) });
+    if (sync.localMode || !account || layoutScope(account) !== 'account') return;
+    markJoined(account);
+    setMySettings({ homeLayout: layoutPayload(account) });
+  }
+  /** ترتيب الحساب يصل هذا الجهاز؛ وحساب بلا ترتيب يأخذ ترتيب أول جهاز خصّصه. لا شيء على جهاز اختار «هذا الجهاز». */
+  function followHomeLayout() {
+    const account = sync.user?.userId ?? null;
+    if (sync.localMode || !account) return;
+    const row = sync.rows('settings', (r) => r.user_id === account)[0];
+    const remote = mySettings().homeLayout;
+    if (!remote) { if (row && layoutTouched(account)) pushHomeLayout(); return; }
+    const { changed, push } = adoptLayout(account, remote);
+    if (changed) refreshHomeRows();
+    if (push) pushHomeLayout();
   }
   /** ترتيب «رئيسيتي» أو أسماؤه أو أشكاله تغيّرت: رئيسية كل قسم رُسم تُرتَّب من جديد. */
   function refreshHomeRows() {
@@ -2150,6 +2164,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     renderHome();
     anime.refreshHome();
     cinema.refreshHome();
+    if (root.dataset.content === 'unified') unifiedView.refresh();
   }
   async function refreshHomeUpdates({ force = false } = {}) {
     if (adoptSavedUpdates() && currentPage() === 'home' && root.dataset.content !== 'unified' && root.dataset.section === 'manga') renderHome();
@@ -3232,7 +3247,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const onAddonInstalled = (e) => {
     void (async () => {
       const runtime = await getAddonRuntime();
-      const choices = catalogChoices(runtime.registry.list()).filter((c) => c.addonKey === e.detail?.key);
+      // كتالوج الأنمي لرئيسية الأنمي، والباقي للسينما: لا يُعرض مرتين
+      const list = runtime.registry.list();
+      const anime = catalogChoices(list, 'anime').map((c) => ({ ...c, section: 'anime' }));
+      const known = new Set(anime.map((c) => c.key));
+      const choices = [...anime, ...catalogChoices(list).filter((c) => !known.has(c.key))].filter((c) => c.addonKey === e.detail?.key);
       if (!choices.length || !root.isConnected) return;
       offerCatalogs({ el, glyph, openSheet, closeSheet, toast, account: sync.user?.userId ?? null, choices, onChange: () => { refreshHomeRows(); pushHomeLayout(); }, openStudio: () => openSettingsPane('myHome') });
     })().catch(() => {});
@@ -3373,9 +3392,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
             if (next !== 'account') return { ok: true };
             // للحساب ترتيب من جهاز آخر: يُؤخذ. وإلا فترتيب هذا الجهاز هو ترتيب الحساب
             const remote = mySettings().homeLayout;
-            const adopted = adoptLayout(account, remote);
-            if (adopted) refreshHomeRows(); else if (!remote) pushHomeLayout();
-            return { ok: true, adopted };
+            markJoined(account);
+            const { changed } = adoptLayout(account, remote);
+            if (changed) refreshHomeRows(); else if (!remote) pushHomeLayout();
+            return { ok: true, adopted: changed };
           },
         },
       });
@@ -4880,6 +4900,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     el, glyph, genreAr: (g) => AR_GENRE[g] ?? g,
     reducedMotion: () => document.documentElement.dataset.motion === 'off' || matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     data: {
+      plan: () => homePlan('unified', sync.user?.userId ?? null),
+      addons: { account: () => sync.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime },
       continue: () => unifiedFeed(collectItems((t, pick) => sync.rows(t, pick), { userId: me(), cinemaTypes: readJson('vantara.cinema.types.v2', {}) })),
       animeHome: () => experienceSection().unifiedData.anime,
       cinema: () => experienceSection().unifiedData.cinema,
@@ -4912,6 +4934,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       manga: openManga,
       anime: (x) => { suspendUnifiedOrigin(); return openAnimeRef(`anime:${x.id}`, { title: x.title, cover: x.poster }); },
       cinema: (x) => { suspendUnifiedOrigin(); return openCinemaRef(`cinema:${x.id}`, { title: x.title, cover: x.poster, type: x.type ?? null }); },
+      // عمل من إضافة أنمي: صفحته بمعرّف AniList حين يُربط
+      addon: async (x) => { const id = await anilistIdOf(x); if (!id) return toast('ما لقينا صفحة هذا العمل. جرّب البحث باسمه.'); suspendUnifiedOrigin(); return openAnimeRef(`anime:${id}`, { title: x.title, cover: x.poster }); },
       browse: (id) => browseSection(id),
       // «عرض الكل» لآخر المشاهدات: السجل كاملًا في المكتبة الموحدة
       recent: () => { unifiedLibrary.state.tab = 'recent'; navTo('library'); },
@@ -5022,7 +5046,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const unsubscribe = sync.onChange?.((tables) => {
     // DL2: وصول حذف (أو إعادة) من جهاز آخر يُطبَّق على كل الشاشات الظاهرة فورًا
     if (tables?.includes?.('removed_work_tokens') || tables?.has?.('removed_work_tokens')) removedChanged();
-    if (tables.includes('settings') && adoptLayout(sync.user?.userId ?? null, mySettings().homeLayout)) refreshHomeRows();
+    if (tables.includes('settings')) followHomeLayout();
     if (tables.includes('work_views') || tables.includes('progress')) {
       // RB2: قراءة صديق (work_views) لا تعيد رسم الرئيسية في الحال والإصبع عليها: تُجمع في رسم واحد بعد سكون اللمس
       if (currentPage() === 'home' && tables.includes('work_views')) repaintHomeWhenIdle();
@@ -5279,6 +5303,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
     warmToday: true,
     openUpdates: (section) => openUpdates(section),
+    addonRuntime: deps.addonRuntime,
+    // عمل برقم IMDb في كتالوج أنمي: صفحته في السينما
+    openCinema: (m) => openCinemaRef(`cinema:${m.id}`, { title: m.title, cover: m.poster, type: m.type ?? null }),
     sync,
     openWorkMenu: openMediaWorkMenu,
     openWorkOptions: (target) => openWorkOptions(target),
@@ -5482,6 +5509,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   document.addEventListener('visibilitychange', refreshChapters);
   railReady = true;
   showPage(page);
+  followHomeLayout();
 
   // الرجوع من القارئ أو الأصدقاء يعيد الصفحة كما تُركت، بتمريرها
   let savedScroll = 0;

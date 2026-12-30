@@ -54,7 +54,7 @@ function store(s) {
   memory.set('vantara.experience.v1', JSON.stringify({ v: 2, unifyContent: Boolean(s.unified) }));
   memory.set('vantara.section', s.section);
   memory.set(layoutKey('demo'), JSON.stringify(s.layout ?? {}));
-  memory.set(addonRowsKey('demo'), JSON.stringify(s.addonRows ?? []));
+  for (const [section, keys] of Object.entries(s.addonRows ?? {})) memory.set(addonRowsKey('demo', section), JSON.stringify(keys));
   document.documentElement.classList.toggle('lp-no-dock', !s.dock);
   // الإطفاء من الاختيار نفسه (appearance.motion) يصل الوحدات كما يصلها في التطبيق؛ و`motion:false` وحدها لمعاينة الترتيب
   if (s.motion === false && s.appearance?.motion !== false) document.documentElement.dataset.motion = 'off';
@@ -102,7 +102,7 @@ globalThis.__vantaraPreview = {
   /** يمرّر حتى يصير صف الرئيسية في وسط المعاينة. */
   focus(id) {
     const row = id && id !== 'hero' && document.querySelector(`[data-row="${CSS.escape(id)}"]`);
-    const hero = !row && document.querySelector('.home-view:not([hidden]) :is(.mg-hero, .ah-hero, .cn-bill)');
+    const hero = !row && document.querySelector('.home-view:not([hidden]) :is(.mg-hero, .ah-hero, .cn-bill, .uv-hero)');
     const y = row ? row.getBoundingClientRect().top + scrollY - Math.max(66, (seen - Math.min(row.offsetHeight, seen)) / 2)
       : hero ? hero.getBoundingClientRect().bottom + scrollY - seen + 14 : 0;
     scrollTo({ top: Math.max(0, y), behavior: last.glide || document.documentElement.dataset.motion !== 'off' ? 'smooth' : 'instant' });

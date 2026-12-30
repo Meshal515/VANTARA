@@ -172,6 +172,11 @@
 .v35 .hs-edit { display: grid; gap: 14px; padding: 4px 0 20px; padding-inline-start: 32px; }
 .v35 .hs-name { all: unset; box-sizing: border-box; width: 100%; height: 48px; padding: 0 16px; border-radius: 14px; background: var(--surface-2); color: var(--text-1); font-size: 16px; font-weight: 600; }
 .v35 .hs-name::placeholder { color: var(--text-3); }
+.v35 .hs-hero-mark { display: grid; place-items: center; flex: none; width: 44px; height: 48px; color: var(--text-1); }
+.v35 .hs-sources { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 2px 18px; }
+.v35 .hs-source { all: unset; box-sizing: border-box; max-width: 100%; min-height: 44px; padding: 10px 16px; border-radius: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--surface-2); color: var(--text-1); font-size: 14.5px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v35 .hs-source.is-on { background: #f3f3f3; color: #0a0a0a; }
+.v35 .hs-source:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .v35 .hs-shapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .v35 .hs-shape { all: unset; display: grid; justify-items: center; gap: 8px; padding: 12px 0 10px; border-radius: 14px; background: var(--surface-1); color: var(--text-3); font-size: 13.5px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v35 .hs-shape.is-on { background: #f3f3f3; color: #0a0a0a; }

@@ -1,4 +1,4 @@
-// صفوف كتالوجات الإضافات في رئيسية السينما: بعد كل الأقسام، أو حيث رتّبها المستخدم. اختيارها وترتيبها في «رئيسيتي»
+// صفوف كتالوجات الإضافات في رئيسيات السينما والأنمي والموحدة: بعد كل الأقسام، أو حيث رتّبها المستخدم. اختيارها وترتيبها في «رئيسيتي»
 // (settings/home-studio.js). البيانات والحفظ في
 // lib/addon-rows.js. مطفأة افتراضيًا: بلا اختيار لا يُضاف عنصر للرئيسية ولا يُطلب شيء من أي إضافة.
 import { loadAddonRows, readAddonRows } from '../../lib/addon-rows.js';
@@ -6,7 +6,7 @@ import { loadAddonRows, readAddonRows } from '../../lib/addon-rows.js';
 const FRESH_MS = 30 * 60_000;
 const NOTES = {
   empty: 'الإضافة ما أرسلت أعمالًا لهذا الكتالوج.',
-  unsupported: 'أعمال هذا الكتالوج بلا رقم IMDb، فما تنفتح صفحاتها هنا.',
+  unsupported: 'أعمال هذا الكتالوج بلا رقم نعرفه، فما تنفتح صفحاتها هنا.',
   failed: 'تعذّر الوصول إلى الإضافة.',
 };
 
@@ -14,7 +14,7 @@ const NOTES = {
 const kindOf = (key) => { try { return JSON.parse(key)[1]; } catch { return null; } };
 
 export function createAddonRowsHome(ctx) {
-  const { account, el, getRuntime, posterCard, rail, shaped = null } = ctx;
+  const { account, el, getRuntime, posterCard, rail, shaped = null, section = 'cinema', stripClass = 'cn-strip' } = ctx;
   // live: button
   let cache = { key: '', at: 0, rows: new Map() };
   let controller = null;
@@ -47,7 +47,7 @@ export function createAddonRowsHome(ctx) {
     if (row.state !== 'ready') {
       const note = el('p', 'cn-note', NOTES[row.state] ?? NOTES.failed);
       if (row.state === 'failed') note.append(' ', ctx.button('cn-link', 'أعد المحاولة', retry));
-      node.querySelector('.cn-strip').replaceWith(note);
+      node.querySelector(`.${stripClass}`).replaceWith(note);
     }
     return node;
   }
@@ -60,7 +60,7 @@ export function createAddonRowsHome(ctx) {
     stop();
     plan = layout;
     const who = account();
-    const chosen = readAddonRows(who);
+    const chosen = readAddonRows(who, undefined, section);
     if (!chosen.length) return null;
     const keys = chosen.filter((k) => wants(kindOf(k)));
     if (!keys.length) return null;
@@ -80,7 +80,7 @@ export function createAddonRowsHome(ctx) {
       const own = (controller = new AbortController());
       try {
         const runtime = await getRuntime();
-        const rows = await loadAddonRows({ runtime, account: who, signal: own.signal, onRow: (row) => { mine.rows.set(row.key, row); paint(row); } });
+        const rows = await loadAddonRows({ runtime, account: who, section, signal: own.signal, onRow: (row) => { mine.rows.set(row.key, row); paint(row); } });
         if (own.signal.aborted) return;
         // إضافة أُزيلت أو أُوقفت: صفّها يختفي، واختياره محفوظ حتى تعود
         const got = new Set(rows.map((r) => r.key));
@@ -108,14 +108,15 @@ export function createAddonRowsHome(ctx) {
   const heroes = new Map();
   /** أعمال البنر حين يختار المستخدم كتالوج إضافة مصدرًا له: المحفوظ فورًا، وإلا يُطلب مرة ثم `redraw`. */
   function heroItems(key, redraw) {
-    const known = cache.rows.get(key) ?? heroes.get(key);
+    const known = heroes.get(key) ?? (ctx.heroReady ? null : cache.rows.get(key));
     if (known?.items?.length) return known.items;
     if (heroes.has(key)) return null;
     heroes.set(key, null);
     void (async () => {
       try {
-        const [row] = await loadAddonRows({ runtime: await getRuntime(), account: account(), keys: [key] });
-        if (row?.items?.length) { heroes.set(key, row); redraw(); }
+        const [row] = await loadAddonRows({ runtime: await getRuntime(), account: account(), section, keys: [key] });
+        const items = row?.items?.length ? await (ctx.heroReady?.(row.items) ?? row.items) : [];
+        if (items.length) { heroes.set(key, { ...row, items }); redraw(); }
       } catch { /* الإضافة لم ترد: البنر المصمّم يبقى */ }
     })();
     return null;

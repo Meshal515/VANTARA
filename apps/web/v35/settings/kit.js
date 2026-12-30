@@ -3,7 +3,7 @@ import { createLivePreview } from '../live-preview/index.js';
 import { readStructure } from '../experience.js';
 import { readAppearance, shellOLED } from '../appearance.js';
 import { layoutKey } from '../../lib/home-layout.js';
-import { readAddonRows } from '../../lib/addon-rows.js';
+import { ADDON_SECTIONS, readAddonRows } from '../../lib/addon-rows.js';
 
 export const SECTIONS = Object.freeze([['manga', 'المانجا'], ['anime', 'الأنمي'], ['cinema', 'السينما']]);
 export const SECTION_LABEL = Object.freeze(Object.fromEntries(SECTIONS));
@@ -14,13 +14,13 @@ export const openSection = (fallback) => (open ??= SECTION_LABEL[fallback] ? fal
 export const setOpenSection = (id) => { open = id; };
 
 /** أسماء الأقسام بلغة «مكتبتي»: بلا حاوية، والمختار أكبر. */
-export function sectionTabs({ el, current, onPick }) {
+export function sectionTabs({ el, current, onPick, sections = SECTIONS }) {
   const bar = el('div', 'ls-sections');
   bar.setAttribute('role', 'tablist');
   bar.setAttribute('aria-label', 'القسم');
   bar.dataset.tabMotion = 'self';
   const paint = (id) => { for (const b of bar.children) { const on = b.dataset.arg === id; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); } };
-  for (const [id, name] of SECTIONS) {
+  for (const [id, name] of sections) {
     const b = el('button', 'library-tab ls-section', name);
     b.type = 'button';
     b.dataset.arg = id;
@@ -38,7 +38,7 @@ export function previewState({ section, view, account, choices = [], storage = g
   const appearance = readAppearance(storage);
   return {
     section, view, unified: readStructure(storage).unifyContent,
-    appearance: { ...appearance, pureBlack: shellOLED(storage) }, layout: rawLayout(account, storage), addonRows: readAddonRows(account, storage),
+    appearance: { ...appearance, pureBlack: shellOLED(storage) }, layout: rawLayout(account, storage), addonRows: Object.fromEntries(ADDON_SECTIONS.map((s) => [s, readAddonRows(account, storage, s)])),
     addonChoices: choices.map(({ key, addonKey, addonName, type, id, title }) => ({ key, addonKey, addonName, type, id, title })),
   };
 }

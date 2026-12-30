@@ -179,3 +179,18 @@ it('بطاقات الرئيسية: الاسم اللاتيني يمين، وال
   expect(css('manga')).toContain(".work-meta:empty::before { content: '\\a0'; }");
   expect(rule(css('anime'), '.v35 .an-card--ranked .an-card-title')).not.toContain('nowrap');
 });
+
+it('الأنمي: بنر من الصف الذي اختاره المستخدم يعرض أعماله وسببه، ولا يقول عن عمل إنه نزل اليوم', async () => {
+  const now = 1_700_000_000_000;
+  const work = (id) => ({ id, title: `T${id}`, year: 2024, score: 8.7, poster: `${id}.jpg`, banner: `${id}w.jpg`, genres: [], airingAt: now - 3600_000, episode: 4 });
+  const today = createAnimeToday({ el, image: (src) => Object.assign(el('img'), { src }), glyph: () => '', unitLabel: () => 'الحلقة 4', isMovie: () => false, openAnime() {}, loadAnimeArt: async () => null, episodeStill: () => ({}), clock12: () => '1:00', meccaDay: () => 'd', dayLabel: () => '', minutesLeft: () => 0, moreButton: () => el('button'), openContinueMenu() {}, genreAr: (g) => g, centerInStrip() {} });
+  const week = [{ ...work(9), title: 'حلقة اليوم' }];
+  const hero = today.todayHero(week, now, { chosen: [work(1), work(2)], why: 'من الأعلى تقييمًا' });
+  document.body.append(hero);
+  await vi.advanceTimersByTimeAsync(7000);
+  expect([...hero.querySelectorAll('.ah-cover')].map((c) => c.getAttribute('aria-label'))).toEqual(['T1 — 2024 — ★ 8.7', 'T2 — 2024 — ★ 8.7']);
+  expect(hero.querySelector('.ah-body').textContent).toContain('من الأعلى تقييمًا');
+  expect(hero.textContent).not.toMatch(/نزلت|حلقة اليوم/);
+  // لم يصل الصف بعد: بنر اليوم كما صُمّم
+  expect(today.todayHero(week, now, { chosen: [] }).textContent).toContain('نزلت');
+});
