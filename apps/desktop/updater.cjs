@@ -16,6 +16,13 @@ const OFFICIAL_PATHS = {
   debug: /^\/Meshal515\/VANTARA\/releases\/download\/windows-debug-(\d+)\/VANTARA-Debug-\d+\.\d+\.(\d+)-Windows-x64-Setup\.exe$/,
 };
 const MAX_SIZE = 1024 * 1024 * 1024;
+/** اتصال بلا أي بايت هذه المدة = انقطع. بلا حد كان زر التحديث يبقى «قيد التنزيل» ويرفض أي محاولة حتى إعادة التشغيل. */
+const IDLE_MS = 60_000;
+function withinIdle(promise, ms) {
+  let timer;
+  const idle = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('انقطع تنزيل التحديث؛ تحقق من الاتصال وحاول مجددًا')), ms); });
+  return Promise.race([promise, idle]).finally(() => clearTimeout(timer));
+}
 
 function officialInstallerUrl(value, channel = 'stable') {
   let u;
@@ -70,7 +77,7 @@ function hashFile(file) {
  * ينزّل المثبّت إلى `dir` ويعيد مساره بعد التحقق. ملف سابق مطابق يُعاد بلا تنزيل.
  * `fetch` هو net.fetch في Electron (يتبع تحويل GitHub إلى خادم الملفات).
  */
-async function downloadUpdate({ update, dir, fetch, onProgress = () => {}, installed = null }) {
+async function downloadUpdate({ update, dir, fetch, onProgress = () => {}, installed = null, idleMs = IDLE_MS }) {
   const u = installed ? acceptableUpdate(update, installed) : validUpdate(update);
   await fs.promises.mkdir(dir, { recursive: true });
   const target = path.join(dir, `VANTARA-${u.version}-Setup.exe`);
@@ -78,31 +85,37 @@ async function downloadUpdate({ update, dir, fetch, onProgress = () => {}, insta
   if (stat?.size === u.size && (await hashFile(target)) === u.sha256) return target;
   // ملفات تحديث قديمة أو ناقصة لا تبقى تأكل المساحة
   for (const name of await fs.promises.readdir(dir).catch(() => [])) if (name !== 'attempt.json') await fs.promises.rm(path.join(dir, name), { force: true }).catch(() => {});
-  const res = await fetch(u.url, { redirect: 'follow' });
-  if (!res?.ok || !res.body) throw new Error(`تعذر تنزيل التحديث (${res?.status ?? 'لا اتصال'})`);
   const partial = `${target}.part`;
   const hash = crypto.createHash('sha256');
-  const out = fs.createWriteStream(partial);
-  let received = 0, lastReport = 0;
+  let received = 0, lastReport = 0, reader = null, out = null;
   try {
-    const reader = res.body.getReader();
+    const res = await withinIdle(fetch(u.url, { redirect: 'follow' }), idleMs);
+    if (!res?.ok || !res.body) throw new Error(`تعذر تنزيل التحديث (${res?.status ?? 'لا اتصال'})`);
+    reader = res.body.getReader();
+    // مقبض ملف لا تيار: فشل الكتابة (قرص ممتلئ) يرجع هنا خطأ. مع createWriteStream كان حدث error بلا مستمع يُسقط
+    // العملية الرئيسية كلها، وانتظار drain بعده لا ينتهي.
+    out = await fs.promises.open(partial, 'w');
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await withinIdle(reader.read(), idleMs);
       if (done) break;
       received += value.byteLength;
       if (received > u.size) throw new Error('حجم التحديث أكبر من المعلن');
       hash.update(value);
-      if (!out.write(value)) await new Promise((resolve) => out.once('drain', resolve));
+      for (let at = 0; at < value.byteLength;) at += (await out.write(value, at, value.byteLength - at)).bytesWritten;
       if (received - lastReport >= 1024 * 1024 || received === u.size) { lastReport = received; onProgress({ received, total: u.size }); }
     }
-    await new Promise((resolve, reject) => out.end((error) => (error ? reject(error) : resolve())));
     if (received !== u.size) throw new Error('التحديث وصل ناقصًا');
     if (hash.digest('hex') !== u.sha256) throw new Error('بصمة التحديث لا تطابق المنشور');
+    await out.sync();
+    await out.close();
+    out = null;
     await fs.promises.rename(partial, target);
     return target;
   } catch (error) {
-    out.destroy();
+    await reader?.cancel().catch(() => {});
+    await out?.close().catch(() => {});
     await fs.promises.rm(partial, { force: true }).catch(() => {});
+    if (error?.code === 'ENOSPC') throw new Error(`المساحة لا تكفي لتنزيل التحديث (${Math.ceil(u.size / 1048576)} ميغابايت)؛ حرر مساحة ثم حاول مجددًا`);
     throw error;
   }
 }

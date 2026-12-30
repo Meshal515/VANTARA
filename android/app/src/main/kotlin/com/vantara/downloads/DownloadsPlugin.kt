@@ -60,6 +60,8 @@ class DownloadsPlugin : Plugin() {
 
     override fun handleOnDestroy() {
         DownloadService.listeners.remove(forward)
+        // تنزيل المانجا في الواجهة مات معها: مسكته على الخدمة لا يتركها أحد بعده (إشعار دائم وقفل معالج)
+        DownloadService.releaseAll()
         networkCallback?.let { cb -> runCatching { (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(cb) } }
         scope.cancel()
     }
@@ -231,8 +233,11 @@ class DownloadsPlugin : Plugin() {
     fun cancel(call: PluginCall) {
         val id = call.getString("id") ?: return call.reject("id مطلوب")
         if (DownloadService.isRunning(id) || DownloadService.isQueued(id)) DownloadService.stop(id, "cancel")
-        runCatching { if (!DownloadService.isRunning(id)) DownloadService.store(context).delete(id) }
-        call.resolve()
+        // حذف مجلد HLS آلاف الملفات: خارج خيط الجسر، فلا ينتظره pick وplay
+        scope.launch {
+            runCatching { if (!DownloadService.isRunning(id)) DownloadService.store(context).delete(id) }
+            call.resolve()
+        }
     }
 
     /** حذف ما على الجهاز بطلب المستخدم: مجلد العنصر وحده. */
@@ -240,10 +245,12 @@ class DownloadsPlugin : Plugin() {
     fun remove(call: PluginCall) {
         val id = call.getString("id") ?: return call.reject("id مطلوب")
         DownloadService.stop(id, "cancel")
-        val store = DownloadService.store(context)
-        val freed = runCatching { store.sizeOnDisk(id) }.getOrDefault(0L)
-        runCatching { store.delete(id) }
-        call.resolve(JSObject().put("freed", freed))
+        scope.launch {
+            val store = DownloadService.store(context)
+            val freed = runCatching { store.sizeOnDisk(id) }.getOrDefault(0L)
+            runCatching { store.delete(id) }
+            call.resolve(JSObject().put("freed", freed))
+        }
     }
 
     @PluginMethod

@@ -1,0 +1,68 @@
+VANTARA 0005: count a verified piece once when its priority changes before its last block is flushed.
+
+Backport of the set_piece_priority() fix in libtorrent 2.0.13 ("fixed piece-picker accounting issue for
+filtered pieces"), to the pinned 2.0.12. In 2.0.12 a piece whose hash passed but whose last write was still
+queued was added to m_num_filtered although m_num_have already counted it. Each such piece made
+is_finished() true one wanted piece early: the torrent reported finished, dropped interest in every peer and
+the reader waited for ever. Proof: tools/libtorrent-patches/priority-probe.cpp.
+--- a/src/piece_picker.cpp
++++ b/src/piece_picker.cpp
+@@ -1807,12 +1807,21 @@
+ 		int const prev_priority = p.priority(this);
+ 		TORRENT_ASSERT(m_dirty || prev_priority < int(m_priority_boundaries.size()));
+ 
++		// a downloading piece that has passed its hash check counts as
++		// "had" for the filtered/have-filtered accounting (see how the
++		// invariant in check_invariant() classifies it). This matters when
++		// the hasher completes ahead of the last write completion, leaving
++		// the piece in m_downloads with passed_hash_check set but p.flushed()
++		// still false. Use have_piece() so the counter we increment here
++		// matches what the invariant computes.
++		bool const had = have_piece(index);
++
+ 		bool ret = false;
+ 		if (new_piece_priority == dont_download
+ 			&& p.piece_priority != piece_pos::filter_priority)
+ 		{
+ 			// the piece just got filtered
+-			if (p.have())
++			if (had)
+ 			{
+ 				m_have_filtered_pad_bytes += pad_bytes_in_piece(index);
+ 				++m_num_have_filtered;
+@@ -1821,8 +1830,14 @@
+ 			{
+ 				m_filtered_pad_bytes += pad_bytes_in_piece(index);
+ 				++m_num_filtered;
++			}
+ 
+-				// update m_cursor
++			// the cursor is only advanced past a piece by piece_flushed(),
++			// so it may still point at this piece in the transient
++			// passed_hash_check state. Update it whenever p.flushed() is
++			// false.
++			if (!p.have())
++			{
+ 				if (m_cursor == prev(m_reverse_cursor) && m_cursor == index)
+ 				{
+ 					m_cursor = m_piece_map.end_index();
+@@ -1851,7 +1866,7 @@
+ 			&& p.piece_priority == piece_pos::filter_priority)
+ 		{
+ 			// the piece just got unfiltered
+-			if (p.have())
++			if (had)
+ 			{
+ 				TORRENT_ASSERT(m_have_filtered_pad_bytes >= pad_bytes_in_piece(index));
+ 				m_have_filtered_pad_bytes -= pad_bytes_in_piece(index);
+@@ -1864,6 +1879,10 @@
+ 				m_filtered_pad_bytes -= pad_bytes_in_piece(index);
+ 				TORRENT_ASSERT(m_num_filtered > 0);
+ 				--m_num_filtered;
++			}
++
++			if (!p.have())
++			{
+ 				// update cursors
+ 				if (index < m_cursor) m_cursor = index;
+ 				if (index >= m_reverse_cursor) m_reverse_cursor = next(index);

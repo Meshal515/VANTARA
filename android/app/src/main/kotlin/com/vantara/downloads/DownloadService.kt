@@ -93,7 +93,7 @@ class DownloadService : Service() {
     private fun watchNetwork() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) { drainPending() }
+            override fun onAvailable(network: android.net.Network) { reconnectNow() }
             override fun onCapabilitiesChanged(network: android.net.Network, caps: NetworkCapabilities) { drainPending() }
         }
         runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { networkCallback = cb }
@@ -137,7 +137,7 @@ class DownloadService : Service() {
         }
         for (job in pending) if (progress[job.id]?.state != "queued") emit(job.copy(state = "queued"))
         syncWakeLock()
-        if (running.isEmpty() && pending.isEmpty() && holds.isEmpty()) idle()
+        if (running.isEmpty() && pending.isEmpty() && holds.isEmpty() && reconnecting.isEmpty()) idle()
         else if (holds.isNotEmpty()) runCatching { promote() }
     }
 
@@ -157,7 +157,7 @@ class DownloadService : Service() {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val lingerStop = Runnable {
         synchronized(this@DownloadService) {
-            if (!foreground || running.isNotEmpty() || pending.isNotEmpty() || holds.isNotEmpty()) return@Runnable
+            if (!foreground || running.isNotEmpty() || pending.isNotEmpty() || holds.isNotEmpty() || reconnecting.isNotEmpty()) return@Runnable
             stopForeground(STOP_FOREGROUND_REMOVE)
             foreground = false
             stopSelf()
@@ -192,6 +192,9 @@ class DownloadService : Service() {
                 }
             } catch (e: DownloadFailure) {
                 val old = store.read(job.id) ?: job
+                val progressed = maxOf(old.bytes, File(store.dir(job.id), "video.part").takeIf { it.isFile }?.length() ?: 0L)
+                val wait = if (job.state == "ready" || handle.cancelled) null else retries.next(job.id, e.code, progressed)
+                if (wait != null) { reconnect(old.copy(state = "reconnecting", error = e.code, message = e.message, bytes = progressed), wait); return@launch }
                 val saved = if (job.state == "ready" && job.verified)
                     old.copy(state = "ready", resourcesComplete = false, resourcesRetryAt = System.currentTimeMillis() + 30 * 60_000L, message = "تعذّر استئناف الموارد الخارجية")
                 else old.copy(state = if (e.code == "EXPIRED") "expired" else "failed", error = e.code, message = e.message)
@@ -213,6 +216,23 @@ class DownloadService : Service() {
         handle.job = work
         // أُغلقت الخدمة قبل أن يبدأ أصلًا: لا يبقى «جاريًا» إلى الأبد
         work.invokeOnCompletion { running.remove(job.id, handle) }
+    }
+
+    /** انقطعت الشبكة: ينتظر مهلته (أو عودة الاتصال، [watchNetwork]) ثم يكمل من الجزئي نفسه. خانته لغيره أثناء الانتظار. */
+    private fun reconnect(job: DownloadJob, waitMs: Long) {
+        runCatching { store(this).write(job) }
+        reconnecting[job.id] = job
+        emit(job)
+        scope.launch {
+            kotlinx.coroutines.delay(waitMs)
+            if (reconnecting.remove(job.id, job)) { enqueue(job.copy(state = "queued")); drainPending() }
+        }
+    }
+
+    /** الاتصال عاد: من ينتظر مهلته يكمل الآن. */
+    private fun reconnectNow() {
+        for ((id, job) in reconnecting) if (reconnecting.remove(id, job)) enqueue(job.copy(state = "queued"))
+        drainPending()
     }
 
     /** تنزيل تورنت دائم بمحرك التطبيق نفسه، وإيقافه بإشارة الإلغاء نفسها. */
@@ -299,6 +319,8 @@ class DownloadService : Service() {
         networkCallback?.let { cb -> runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(cb) } }
         if (instance === this) instance = null
         foreground = false
+        // من ينتظر مهلته محفوظ «يعيد الاتصال» على القرص: الخدمة التالية تكمله (restoreQueue)
+        reconnecting.clear()
         // النظام أغلق الخدمة لا المستخدم: يرجع الجاري إلى الطابور فيكمل وحده (كان يُحفظ «متوقفًا»)
         requeueRunning()
         scope.cancel()
@@ -322,6 +344,9 @@ class DownloadService : Service() {
         private val running = ConcurrentHashMap<String, Running>()
         private val pending = java.util.concurrent.ConcurrentLinkedQueue<DownloadJob>()
         private val progress = ConcurrentHashMap<String, DownloadJob>()
+        /** انقطعت شبكتها وتنتظر مهلتها ([DownloadRetries]) خارج الخانات. */
+        private val reconnecting = ConcurrentHashMap<String, DownloadJob>()
+        private val retries = DownloadRetries()
         /** مسكات الواجهة (تنزيل المانجا): المفتاح ← سطر الإشعار. الخدمة لا تتوقف ما بقيت مسكة. */
         private val holds = ConcurrentHashMap<String, String>()
 
@@ -334,8 +359,16 @@ class DownloadService : Service() {
             else runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
         }
 
+        internal fun held(): Boolean = holds.isNotEmpty()
+
         fun release(key: String) {
             if (holds.remove(key) != null) instance?.drainPending()
+        }
+        /** الواجهة أُغلقت: كل مسكاتها معها. طابور الجهاز يكمل كما هو. */
+        fun releaseAll() {
+            if (holds.isEmpty()) return
+            holds.clear()
+            instance?.drainPending()
         }
         /** التوازي و«Wi-Fi فقط» من إعدادات الواجهة (manager.js)، يصلان مع كل تسليم. */
         @Volatile var maxParallel = 2
@@ -366,13 +399,15 @@ class DownloadService : Service() {
 
         private fun enqueue(job: DownloadJob) {
             if (running.containsKey(job.id) || pending.any { it.id == job.id }) return
+            reconnecting.remove(job.id)
             pending.add(job)
         }
 
-        fun isQueued(id: String) = pending.any { it.id == id }
+        fun isQueued(id: String) = reconnecting.containsKey(id) || pending.any { it.id == id }
 
         fun start(context: Context, job: DownloadJob) {
             appContext = context.applicationContext
+            retries.forget(job.id)
             store(context).write(job)
             enqueue(job)
             val service = instance
@@ -406,7 +441,7 @@ class DownloadService : Service() {
         /** إيقاف مؤقت (يبقى الجزئي) أو إلغاء (يُحذف). */
         fun stop(id: String, reason: String) {
             // في طابور الجهاز ولم يبدأ: يُكتب متوقفًا، وإلا أعاده restoreQueue بعد إعادة تشغيل العملية
-            pending.firstOrNull { it.id == id }?.let { queued ->
+            (reconnecting.remove(id) ?: pending.firstOrNull { it.id == id })?.let { queued ->
                 pending.removeAll { it.id == id }
                 val ctx = instance ?: appContext
                 if (ctx != null) {

@@ -236,3 +236,67 @@ test('I5-D02 & I5-D03: download-update يسلسل التنزيلات المتز�
     Object.defineProperty(process, 'platform', platform2);
   }
 });
+
+/** يقلع main الحقيقي بحدود Electron فقط، ويعيد أحداث التطبيق والنافذة والجلسات التي سجّلها. */
+async function bootMain(t, { stubs = {} } = {}) {
+  t.after(() => { delete require.cache[require.resolve('./main.cjs')]; });
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vantara-main-life-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  let finish;
+  const loaded = new Promise(resolve => { finish = resolve; });
+  const appEvents = new Map(), windowEvents = new Map(), calls = { quit: 0, exit: [] }, sessions = new Map();
+  const ses = name => { if (!sessions.has(name)) sessions.set(name, { setPermissionRequestHandler(fn) { this.request = fn; }, setPermissionCheckHandler(fn) { this.check = fn; }, setUserAgent() {}, on() {}, cookies: {} }); return sessions.get(name); };
+  const electron = {
+    app: { setName() {}, requestSingleInstanceLock: () => true, on(name, fn) { appEvents.set(name, fn); }, whenReady: async () => {}, getPath: () => dir, quit() { calls.quit += 1; }, exit(code) { calls.exit.push(code); } },
+    protocol: { registerSchemesAsPrivileged() {}, handle() {} }, ipcMain: { handle() {} }, net: {},
+    session: { fromPartition: ses, defaultSession: ses('default') },
+    Menu: { buildFromTemplate: v => v, setApplicationMenu() {} },
+    BrowserWindow: class {
+      constructor() { this.webContents = { setWindowOpenHandler() {}, on() {}, send() {} }; }
+      on(name, fn) { windowEvents.set(name, fn); }
+      once() {}
+      async loadURL() { finish(); }
+    },
+  };
+  const previous = Module._load;
+  Module._load = function(id, ...args) { return id === 'electron' ? electron : stubs[id] ?? previous.call(this, id, ...args); };
+  t.after(() => { Module._load = previous; });
+  delete require.cache[require.resolve('./main.cjs')];
+  require('./main.cjs');
+  await loaded;
+  return { appEvents, windowEvents, calls, sessions };
+}
+
+test('إغلاق النافذة الرئيسية ينهي التطبيق ولو بقيت نافذة تحقق مخفية', async t => {
+  const { windowEvents, calls } = await bootMain(t);
+  assert.ok(windowEvents.has('closed'), 'main window close is handled');
+  windowEvents.get('closed')();
+  assert.equal(calls.quit, 1);
+});
+
+test('محرك لا يستجيب عند الإغلاق لا يُبقي عملية بلا نافذة', async t => {
+  let closing = 0;
+  const stuck = { createSuwayomiRuntime: () => ({ close: () => { closing += 1; return new Promise(() => {}); }, convert() {} }) };
+  const { appEvents, calls } = await bootMain(t, { stubs: { './suwayomi-runtime.cjs': stuck } });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  appEvents.get('before-quit')({ preventDefault() {} });
+  assert.equal(closing, 1);
+  assert.deepEqual(calls.exit, []);
+  t.mock.timers.tick(20_000);
+  assert.deepEqual(calls.exit, [0]);
+});
+
+test('صفحات إعداد الإضافات بلا أذونات جهاز، وواجهة VANTARA كما كانت', async t => {
+  const { sessions } = await bootMain(t);
+  const settings = sessions.get('persist:vantara-addon-settings');
+  const ask = (target, permission, details = {}, contents = {}) => { let answer; target.request(contents, permission, value => { answer = value; }, details); return answer; };
+  for (const permission of ['media', 'geolocation', 'notifications', 'midi', 'display-capture', 'openExternal']) {
+    assert.equal(ask(settings, permission), false, permission);
+    assert.equal(settings.check({}, permission, 'https://addon.example'), false, permission);
+  }
+  assert.equal(ask(settings, 'clipboard-sanitized-write'), true, 'copy buttons keep working');
+  const main = sessions.get('default');
+  assert.equal(ask(main, 'notifications', { requestingUrl: 'vantara://app/index.html' }), true);
+  assert.equal(ask(main, 'media', { requestingUrl: 'https://embedded.example/' }), false);
+  assert.equal(main.check({}, 'media', 'https://embedded.example/', {}), false);
+});

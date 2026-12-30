@@ -155,4 +155,11 @@ class TorrentPolicyTest {
         assertEquals(64, TurboRead.piecesPerOpen(16 * 1024))
         assertEquals(2, TurboRead.piecesPerOpen(0))
     }
+
+    @Test fun leavingTheWindowNeverTouchesPiecesAlreadyDownloaded() {
+        // القارئ انتقل من 4 إلى 7: القطع 4 و5 عندنا (وقد لا تكون آخر كتلها وصلت القرص)، و6 ناقصة
+        val have = setOf(4, 5)
+        assertEquals(listOf(6), TorrentPolicy.toIgnore(listOf(4, 5, 6)) { it in have })
+        assertEquals(listOf(4, 5, 6), TorrentPolicy.toIgnore(listOf(4, 5, 6)) { false })
+    }
 }

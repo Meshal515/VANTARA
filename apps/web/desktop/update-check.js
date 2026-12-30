@@ -163,7 +163,12 @@ export function startDesktopUpdateWatch({bridge=globalThis.VantaraDesktop,doc=gl
     downloading=Promise.resolve(bridge.downloadUpdate(update)).then(result=>{
       if(result?.ready)ready(update);
       else manual(update);
-    }).catch(()=>manual(update,'تعذر تنزيل التحديث من داخل التطبيق. حمّل المثبت يدويًا.')).finally(()=>{downloading=null;});
+    }).catch(error=>{
+      // السبب الذي بيد المستخدم (مساحة، اتصال) يظهر كما قالته العملية الرئيسية، ومعه إعادة المحاولة
+      const reason=/(?:المساحة لا تكفي|انقطع تنزيل التحديث)[^\n]*/.exec(String(error?.message??''))?.[0];
+      if(!reason)return manual(update,'تعذر تنزيل التحديث من داخل التطبيق. حمّل المثبت يدويًا.');
+      render('لم يكتمل تنزيل '+label(update),reason,[['حاول مجددًا',()=>void download(update)],['لاحقًا',()=>{settled=update.version;remove();}]]);
+    }).finally(()=>{downloading=null;});
     return downloading;
   };
   const offer=update=>{

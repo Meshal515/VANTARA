@@ -195,7 +195,7 @@ class TorrentEngine internal constructor(
     /** Process/test shutdown on a worker thread. Ordinary player close releases only its reader. */
     override fun close() {
         if (!shutdown.compareAndSet(false, true)) return
-        pruner.shutdownNow(); prefetcher.shutdownNow(); backgroundPool.shutdownNow(); tickets.clear()
+        pruner.shutdownNow(); prefetcher.shutdownNow(); backgroundPool.shutdownNow(); statsPool.shutdownNow(); tickets.clear()
         synchronized(warming) { warming.clear() }
         runCatching { saveDhtState(true) }
         val active = synchronized(states) { states.values.toList().also { states.clear() } }
@@ -350,6 +350,8 @@ class TorrentEngine internal constructor(
      * PlayerActivity) تقرؤه من كتل مكتوبة بدل انتظاره (11 ث بقطع 16MB، المالك 27 نوفمبر). موضعه من SeekHead ([MkvHead.cuesAt])،
      * وتلميح القراءة عنده فتُطلب كتله أولًا (0004)؛ بلا موضع معروف: قطعتا الذيل كما كان قبل التأجيل.
      */
+    /** [fetchCues] من خيط الواجهة: خارجه، فهو ينتظر قفل الحالة (القارئ يمسكه أثناء ترتيب القطع وإعادة البناء). */
+    fun fetchCuesSoon(uri: Uri) { runCatching { pruner.execute { runCatching { fetchCues(uri) } } } }
     fun fetchCues(uri: Uri): Boolean {
         val hash = uri.host?.let(tickets::get)?.request?.infoHash ?: return false
         tailDeferred.remove(hash)
@@ -416,8 +418,12 @@ class TorrentEngine internal constructor(
         }
         dest.mkdirs()
         manager.download(request.magnetUri(), dest, com.frostwire.jlibtorrent.swig.torrent_flags_t())
-        val h = waitFor(cancelled, METADATA_TIMEOUT_MS, "Torrent session unavailable") {
-            manager.find(Sha1Hash(hash))?.takeIf { it.isValid }
+        val h = try {
+            waitFor(cancelled, METADATA_TIMEOUT_MS, "Torrent session unavailable") { manager.find(Sha1Hash(hash))?.takeIf { it.isValid } }
+        } catch (error: Throwable) {
+            // أُلغي قبل أن يظهر المقبض: التورنت أُضيف فعلًا وكل ملفاته مطلوبة، ولا مقبض هنا يوقفه أو يزيله بعدها
+            runCatching { pruner.schedule({ runCatching { manager.find(Sha1Hash(hash))?.takeIf { it.isValid && hash !in permanentActive && !states.containsKey(hash) }?.let(manager::remove) } }, 2, TimeUnit.SECONDS) }
+            throw error
         }
         try {
             // كمسار التشغيل (21–45 مشاركًا في الاختبار الحي): بلا حد اتصالات للتورنت، ومتتبّعات الإضافة والقائمة العامة
@@ -493,6 +499,13 @@ class TorrentEngine internal constructor(
         val status = runCatching { handle.status() }.getOrNull() ?: return null
         return TorrentFacts(info.pieceLength(), maxOf(status.numComplete(), status.listSeeds()), status.numPeers(), states[hash]?.warmReady(handle) == true)
     }
+    private val statsPool = Executors.newSingleThreadExecutor { task -> Thread(task, "VantaraTorrentStats").apply { isDaemon = true } }
+    private val sampled = LatestSample<Uri, TorrentStats>(statsPool, STATS_EVERY_MS, android.os.SystemClock::elapsedRealtime, ::stats)
+    /**
+     * آخر [stats] معروفة لخيط الواجهة: لا تنتظر المحرك أبدًا، وتطلب عيّنة أحدث في الخلفية. شاشة التحميل تسأل خمس مرات في
+     * الثانية، و[stats] نفسها عدة نداءات متزامنة على خيط شبكة libtorrent وقفل الحالة، وهما أشغل ما يكونان لحظة البدء.
+     */
+    fun latestStats(uri: Uri): TorrentStats? = sampled.get(uri)
     fun stats(uri: Uri): TorrentStats? {
         val hash = uri.host?.let(tickets::get)?.request?.infoHash ?: return null
         if (!managerHolder.isInitialized()) return null
@@ -1047,7 +1060,7 @@ class TorrentEngine internal constructor(
             val critical = if (PATCHED) next.take(CRITICAL_PIECES) else next
             val wanted = TorrentPolicy.deadlines(critical, pending)
             if (!diffDeadlines) {
-                window.filterNot { it in next }.forEach { handle.piecePriority(it, Priority.IGNORE) }
+                ignore(handle, window.filterNot { it in next })
                 handle.clearPieceDeadlines()
                 for ((piece, deadline) in wanted) {
                     handle.piecePriority(piece, if (deadline == 0) Priority.SEVEN else Priority.SIX)
@@ -1059,7 +1072,7 @@ class TorrentEngine internal constructor(
                 // إلغاء الموعد أولًا: libtorrent يعيد أولوية القطعة إلى 1 عند إلغائه، فالتجاهل يأتي بعده وإلا
                 // بقيت القطع خلف المشغّل تُنزَّل بأولوية منخفضة
                 for (piece in diff.reset) handle.resetPieceDeadline(piece)
-                window.filterNot { it in next || it in diff.keep }.forEach { handle.piecePriority(it, Priority.IGNORE) }
+                ignore(handle, window.filterNot { it in next || it in diff.keep })
                 for ((piece, deadline) in diff.set) {
                     handle.piecePriority(piece, if (deadline == 0) Priority.SEVEN else Priority.SIX)
                     handle.setPieceDeadline(piece, deadline)
@@ -1067,7 +1080,7 @@ class TorrentEngine internal constructor(
                 deadlined = HashSet(diff.keep)
                 for (piece in next) if (piece !in diff.keep) handle.piecePriority(piece, Priority.SIX)
             }
-            if (focus) { for (p in aheadRange) if (p !in next) handle.piecePriority(p, Priority.IGNORE); aheadRange = IntRange.EMPTY }
+            if (focus) { ignore(handle, aheadRange.filter { it !in next }); aheadRange = IntRange.EMPTY }
             else extendAhead(handle, file, pieceLength, next)
             // بلا فهرس: الذيل يبقى مطلوبًا بأولوية أقل لأول قفزة (إلغاء النافذة القديمة لا يمسّه)
             if (tailWaits) for (piece in TorrentPolicy.edges(file, pieceLength).drop(1)) if (piece !in next && !handle.havePiece(piece)) handle.piecePriority(piece, Priority.FOUR)
@@ -1075,6 +1088,17 @@ class TorrentEngine internal constructor(
             if (!focus) for (piece in earlyPieces) if (piece !in next && !handle.havePiece(piece)) handle.piecePriority(piece, Priority.NORMAL)
             window = next
             focused = focus
+        }
+
+        /**
+         * ما خرج من النافذة لا يُنزَّل. القطعة التي عندنا لا تُلمس: تجاهلها لا يوفر شيئًا، ولو كانت آخر كتلها لم تصل القرص
+         * بعد لعدّها libtorrent 2.0.12 مرتين، فيعلن اكتمال التورنت وقطعة منتظرة ناقصة ويقف التنزيل
+         * (tools/libtorrent-patches/priority-probe.cpp).
+         */
+        private fun ignore(handle: TorrentHandle, leaving: List<Int>) {
+            if (leaving.isEmpty()) return
+            val have = runCatching { handle.status(TorrentHandle.QUERY_PIECES).pieces() }.getOrNull()
+            for (piece in TorrentPolicy.toIgnore(leaving) { have != null && it < have.size() && have.getBit(it) }) handle.piecePriority(piece, Priority.IGNORE)
         }
 
         /** القطعة المنتظرة في التركيز اكتملت: تُفتح النافذة كاملة قبل أن يطلب المشغّل ما بعدها. */
@@ -1089,7 +1113,7 @@ class TorrentEngine internal constructor(
             if (next.isEmpty()) return
             val last = ((file.offset + file.size - 1) / pieceLength).toInt()
             val range = (next.last() + 1) until minOf(last + 1, next.first() + maxOf(ahead, next.size))
-            for (p in aheadRange) if (p !in range && p !in next) handle.piecePriority(p, Priority.IGNORE)
+            ignore(handle, aheadRange.filter { it !in range && it !in next })
             for (p in range) if (p !in aheadRange) handle.piecePriority(p, Priority.FOUR)
             aheadRange = range
         }
@@ -1350,6 +1374,7 @@ class TorrentEngine internal constructor(
         private const val IDLE_TTL_MS = 60_000L
         private const val METADATA_TIMEOUT_MS = 45_000L
         private const val PIECE_STALL_MS = 30_000L
+        private const val STATS_EVERY_MS = 200L
         private const val PIECE_MAX_WAIT_MS = 180_000L
         /** مهلة قطعة معاينة الشريط: إطار لا يصل خلالها يُترك ويُعاد لاحقًا، والمشاهدة لا تنتظره. */
         private const val PREVIEW_WAIT_MS = 25_000L

@@ -38,6 +38,7 @@ let windowZoom=null; // window-zoom.cjs: حجم الواجهة من عرض ال�
 let fullscreenController;
 let playbackSession=null;
 let quitting = false;
+const QUIT_DEADLINE_MS = 15_000;
 // تحديث نُزّل وتحقق: يُثبَّت بإعادة التشغيل الآن، أو بصمت عند الإغلاق إن أُجّل
 let pendingUpdate = null;
 let updateDownload = null;
@@ -99,6 +100,18 @@ function clearFinishedUpdate() {
   require('node:fs').promises.rm(updatesDir(), { recursive: true, force: true }).catch(() => {});
 }
 const settingsWindows = new Set();
+/** أذونات كل جلسة صريحة: واجهة VANTARA كما كانت، وصفحات إعداد الإضافات لا تحتاج إلا النسخ وملء الشاشة. */
+const SETTINGS_PARTITION = 'persist:vantara-addon-settings';
+const SETTINGS_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen']);
+function restrictPermissions() {
+  const settings = session?.fromPartition?.(SETTINGS_PARTITION);
+  settings?.setPermissionRequestHandler?.((_contents, permission, callback) => callback(SETTINGS_PERMISSIONS.has(permission)));
+  settings?.setPermissionCheckHandler?.((_contents, permission) => SETTINGS_PERMISSIONS.has(permission));
+  // الجلسة الافتراضية لواجهة VANTARA وحدها
+  const own = (contents, details, origin) => isAppFrame(details?.requestingUrl || origin || contents?.getURL?.());
+  session?.defaultSession?.setPermissionRequestHandler?.((contents, _permission, callback, details) => callback(own(contents, details)));
+  session?.defaultSession?.setPermissionCheckHandler?.((contents, _permission, origin, details) => own(contents, details, origin));
+}
 const assets = path.join(__dirname, 'web');
 const windowIcon = channelInfo.channel === 'debug'
   ? path.join(__dirname, process.platform === 'win32' ? 'assets/vantara-debug.ico' : 'assets/vantara-debug.png')
@@ -137,7 +150,7 @@ function openSettings(url) {
   const popup = new BrowserWindow({
     title: 'إعداد الإضافة · VANTARA', width: 1000, height: 800, parent: window,
     backgroundColor: '#08080a', autoHideMenuBar: true, icon: windowIcon,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'persist:vantara-addon-settings' },
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: SETTINGS_PARTITION },
   });
   settingsWindows.add(popup);
   popup.on('closed', () => settingsWindows.delete(popup));
@@ -173,6 +186,7 @@ function register(channel, handler) {
 
 Promise.all([app.whenReady(),profileReady]).then(async () => {
   clearFinishedUpdate();
+  restrictPermissions();
   protocol.handle('vantara', async request => {
     try {
       const file = assetPath(assets, request.url);
@@ -346,6 +360,8 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     backgroundColor: '#08080a', show: false, icon: windowIcon, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: require('./channel.cjs').rendererArguments(channelInfo, appVersion), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true },
   });
+  // إغلاق النافذة الرئيسية ينهي التطبيق: صفحة تحقق مخفية (source-browser) كانت تُبقيه حيًا بلا نافذة ومحركاته تعمل
+  window.on?.('closed',()=>app.quit());
   window.on?.('resize',()=>{videoHost?.resize();overlay?.place();});
   window.on?.('move',()=>{videoHost?.resize();overlay?.place();});
   window.on?.('minimize',()=>{videoHost?.hide();overlay?.place();});
@@ -450,5 +466,7 @@ app.on('before-quit', event => {
   event.preventDefault(); quitting = true;
   for (const popup of settingsWindows) popup.destroy();
   overlay?.destroy();
-  Promise.allSettled([services.close(), mangaRuntime?.close()]).finally(() => app.quit());
+  // محرك لا يستجيب لا يحبس الإغلاق: عملية بلا نافذة كانت تبقى تمنع فتح التطبيق من جديد (قفل النسخة الواحدة) وتثبيت التحديث
+  const forced = setTimeout(() => app.exit(0), QUIT_DEADLINE_MS);
+  Promise.allSettled([services.close(), mangaRuntime?.close()]).finally(() => { clearTimeout(forced); app.quit(); });
 });

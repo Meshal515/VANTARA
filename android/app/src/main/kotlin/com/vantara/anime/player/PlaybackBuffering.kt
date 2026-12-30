@@ -25,4 +25,15 @@ internal object PlaybackBuffering {
             .setBackBuffer(backMs, true)
             .build()
     }
+
+    /**
+     * مشغّل معاينة الشريط يحتاج إطارًا واحدًا لكل قفزة. بمخزن Media3 الافتراضي (50 ث) كان كل موضع من لوحة القصة (~24 للحلقة)
+     * ينزّل بكل سرعة الشبكة حتى القفزة التالية، ثم يملأ خمسين ثانية بعد آخرها: عشرات الميجابايت من باقة الجوال في كل حلقة.
+     */
+    fun preview(): DefaultLoadControl = DefaultLoadControl.Builder()
+        .setBufferDurationsMs(PREVIEW_MS, PREVIEW_MS, 500, 500)
+        .setTargetBufferBytes((8 * MIB).toInt())
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
+    private const val PREVIEW_MS = 2_000
 }
