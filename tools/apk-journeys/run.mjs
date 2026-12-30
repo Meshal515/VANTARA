@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
+import { armDiscover, closeDiscover, mountDiscover, readDiscover } from './discover-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
 import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
@@ -556,6 +557,34 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
   if (swipes.at(-1).followed < 20) throw new Error('بنر المانجا لا يتبع الإصبع: ' + JSON.stringify(swipes));
   if (opened !== 1) throw new Error(`لمسة الغلاف الأوسط فتحت ${opened} عملًا لا واحدًا`);
   return { swipes, opened };
+});
+
+await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع حقيقي، وإن رجع إلى بدايته لا يومض العمل التالي، والسحبة الكاملة تطوي المشهد كتابًا', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const at = await page.evaluate(mountDiscover);
+  const px = (v) => Math.round(v * at.dpr), y = px(at.y);
+  const seen = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(seen)}`); };
+  seen.start = await page.evaluate(readDiscover);
+  if (seen.start.on !== 'cinema:1' || seen.start.windows !== 1) fail('بنر اكتشف لم يُرسم');
+  // يمشي بإصبعه ثم يعود إلى نقطته تمامًا ويفلت
+  await page.evaluate(armDiscover);
+  const path = [0, 12, 26, 42, 60, 42, 26, 12, 0].map((d) => px(at.x + d));
+  await device.shell([`input motionevent DOWN ${path[0]} ${y}`, ...path.slice(1).map((x) => `input motionevent MOVE ${x} ${y}`), `input motionevent UP ${path[0]} ${y}`].join(' && '));
+  await new Promise((r) => setTimeout(r, 1200));
+  seen.back = await page.evaluate(readDiscover);
+  if (seen.back.on !== 'cinema:1' || seen.back.others || seen.back.opened) fail('سحب رجع إلى بدايته أظهر عملًا آخر');
+  // سحبة كاملة: المشهد ينطوي كتابًا، ولا تبقى نافذة ولا صورة زائدة
+  await page.evaluate(armDiscover);
+  await device.shell(`input swipe ${px(at.x - 60)} ${y} ${px(at.x + 110)} ${y} 500`);
+  await new Promise((r) => setTimeout(r, 1600));
+  seen.next = await page.evaluate(readDiscover);
+  await page.screenshot({ path: join(OUT, 'discover-book.png') }).catch(() => {});
+  if (seen.next.on !== 'manga:2' || !seen.next.book || seen.next.width > 80) fail('السحبة لم تطوِ المشهد كتابًا');
+  if (!seen.next.others || seen.next.moved < 0.05) fail('التحوّل لم يُرَ: بدّل بلا حركة');
+  if (seen.next.windows !== 1 || seen.next.plates !== 1 || seen.next.texts !== 1 || seen.next.opened) fail('بقي أثر بعد الحركة');
+  await page.evaluate(closeDiscover);
+  return seen;
 });
 
 await journey('بنر الرئيسية (30 ديسمبر): السينمائي يملأ الشاشة، ويغوص بعمق مع إصبع حقيقي ويعود، والمانجا لا يلف وحده، وترويسة السينما كأخواتها وزرها يُلمس فوق البنر', async () => {
