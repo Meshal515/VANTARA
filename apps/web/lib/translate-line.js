@@ -7,6 +7,9 @@
  * مواقع المانهوا تقطع الشريط صورًا، فيقع الحد في وسط فقاعة. `quickSeam` يقرؤها موصولة من الصورتين، فتُسأل عنها Luna مرة مع
  * الصفحة السفلى، وعربيها للاثنتين. لا تنتظر الجارة إلا الفقاعة المقطوعة، ومهلة قصيرة إن كنت أمامها (`SEAM_WAIT_MS`).
  *
+ * نص بكتابة لا يقرؤها الجهاز، أو شكّ فيه (`needsEyes`): مقصوصته تذهب إلى Luna في طلب ثانٍ مع طلب الصفحة، فتقرؤه وتترجمه معًا.
+ * سطور الصفحة المقروءة لا تنتظره، والصفحة لا تكتمل بدونه.
+ *
  * `analyzePage` قراءة ثانية لحالتين: صفحة تعثرت سريعتها، ورسم لم يكتمل من أول مرة.
  *
  * مجدول واحد يرى كل الصفحات وكل المراحل ويختار التالي بقاعدة واحدة (`pump`):
@@ -74,7 +77,7 @@ const LEFT_AS_IS = new Set(['unreadable', 'coverageUnknown']);
 const quickKey = (hash) => QUICK_PREFIX + hash;
 const quickPageKey = (meta) => pageCacheKey(meta)?.replace(/^tl-page-v1:/, QUICK_PAGE_PREFIX) ?? null;
 const hasArabic = (hit) => typeof hit?.arabic === 'string' && Boolean(hit.arabic.trim());
-export const readableRegions = (regions = []) => regions.filter((r) => (r.status ?? 'pending') === 'pending' && r.source);
+export const readableRegions = (regions = []) => regions.filter((r) => (r.status ?? 'pending') === 'pending' && (r.source || r.needsEyes));
 
 /** ما يُعرض فوق الصفحة: منطقة مسطحة لها عربي، وليست مؤثرًا ولا حقوقًا (تلك تبقى أصلها). */
 export const bubbleShown = (region, hit) => region.flat !== false && hasArabic(hit) && !['sfx', 'credit'].includes(hit.kind);
@@ -104,7 +107,7 @@ export function createPageLine({
   const works = new Map();
   /** عمل توقف في منتصفه (فشل شبكة، خروج): كشفه وما وصل من عربيه، فالإعادة تكمل ولا تبدأ. */
   const paused = new Map();
-  const busy = { peek: 0, load: 0, quick: 0, ask: 0, seam: 0, text: 0, patch: 0, analyze: 0, render: 0 };
+  const busy = { peek: 0, load: 0, quick: 0, ask: 0, look: 0, seam: 0, text: 0, patch: 0, analyze: 0, render: 0 };
   let quickParallel = 1;
   let focusKey = null;
   let focusIndex = 0;
@@ -150,7 +153,7 @@ export function createPageLine({
 
   const saveQuick = (work) => {
     const { width, height } = work.quick;
-    const regions = work.quick.regions.map(({ id, kind, source, box, area, lines, shape, flat, fill, ink, glyphHeight, status, style, shared, edge }) => ({ id, ...(shared ? { shared } : {}), ...(edge ? { edge } : {}), kind, source, box, area, shape, flat, fill, ink, glyphHeight, status, ...(lines ? { lines } : {}), ...(style ? { style } : {}) }));
+    const regions = work.quick.regions.map(({ id, kind, source, box, area, lines, shape, flat, fill, ink, glyphHeight, status, style, shared, edge, needsEyes, eye, print }) => ({ id, ...(needsEyes ? { needsEyes, eye } : {}), ...(print ? { print } : {}), ...(shared ? { shared } : {}), ...(edge ? { edge } : {}), kind, source, box, area, shape, flat, fill, ink, glyphHeight, status, ...(lines ? { lines } : {}), ...(style ? { style } : {}) }));
     const value = { hash: work.hash, width, height, ...(work.quick.edges ? { edges: work.quick.edges } : {}), regions, reply: { engine: work.reply.engine ?? null, regions: work.reply.regions ?? [] }, ...(unsent(work).length ? { partial: true } : {}), pack: packFixed(work), finalTries: work.finalTries ?? 0, at: now() };
     const alias = quickPageKey(work.meta);
     return Promise.all([writeKv(quickKey(work.hash), value), ...(alias ? [writeKv(alias, { hash: work.hash, ...pageIdentity(work.meta) })] : [])]).then((keys) => keys.every((k) => typeof k === 'string'));
@@ -257,7 +260,8 @@ export function createPageLine({
     work.arabic = arabicOf(record_.reply);
     work.pack = work.meta.pack ?? record_.pack ?? null;
     work.finalTries = record_.finalTries ?? 0;
-    work.step = record_.partial ? 'ask' : 'render';
+    // ورقة المقصوصات لا تُحفظ: تُقص من جديد لما بقي منها
+    work.step = record_.partial ? (record_.regions.some((r) => r.needsEyes) ? 'quick' : 'ask') : 'render';
     work.restored = true;
   }
   const close = (page) => { page.alive = false; if (pages.get(page.key) === page) pages.delete(page.key); };
@@ -312,7 +316,7 @@ export function createPageLine({
 
     async ask(work) {
       const { quick } = work;
-      const readable = sendable(work);
+      const readable = byText(work);
       // ما دُفع قبل هذا الخط يُعرض الآن، ولا يُسأل عنه
       const kept = work.paid ? keptArabic(readable, work.paid.regions) : [];
       if (kept.length && !work.hold) { work.arabic = { ...work.arabic, ...arabicOf({ regions: kept }) }; work.firstAt ??= now(); tell(work.subs, 'bubbles', paint(work)); }
@@ -479,6 +483,40 @@ export function createPageLine({
     const held = new Set(waits(work).map(([side]) => side));
     return unsent(work).filter((r) => !held.has(r.edge) && !fromBelow(work, r.id));
   }
+  const byText = (work) => sendable(work).filter((r) => !r.needsEyes);
+  const byEyes = (work) => (work.looking ? [] : sendable(work).filter((r) => r.needsEyes));
+
+  /** مقصوصات الصفحة في ورقة واحدة مرقّمة (`quick.eyes`): تقرؤها Luna وتترجمها، وتقول ما قرأت. */
+  function look(work) {
+    const regions = byEyes(work);
+    const at = orderOf(work);
+    work.looking = true;
+    busy.look += 1;
+    const from = now();
+    void within(Promise.resolve().then(() => ask(work.sync, { ...bodyOf(work, work.quick, regions), eyes: work.quick.eyes }, {
+      interactive: at <= 1, soon: nearest(work) <= LEAD, background: paceOf(work) !== null,
+      onRegion: (hit) => {
+        if (!work.looking || !hit?.id) return;
+        work.arabic = { ...work.arabic, [hit.id]: hitOf(hit) };
+        share(work);
+        if (!work.refresh && !work.hold) { if (hasArabic(hit)) work.firstAt ??= now(); tell(work.subs, 'bubbles', paint(work)); }
+      },
+    })), timeouts.ask).then(async (res) => {
+      if (res.status !== 200) { const code = res.body?.error ?? `http_${res.status}`; throw Object.assign(new Error(code), { code }); }
+      work.clock.stages.look = now() - from;
+      const asked = new Set(regions.map((r) => r.id));
+      const read = new Map((res.body.regions ?? []).map((r) => [r.id, r]));
+      for (const id of asked) (work.sent ??= new Set()).add(id);
+      // ما قرأته Luna هو نص المنطقة من الآن: به تُعرف لو عادت بمعرّف آخر
+      work.quick = { ...work.quick, regions: work.quick.regions.map((r) => (asked.has(r.id) ? (read.get(r.id)?.source ? { ...r, source: read.get(r.id).source, needsEyes: false } : r) : r)) };
+      answered(work, { ...res.body, regions: [...read.values()] });
+      share(work);
+      if (!work.refresh) { await saveQuick(work); tell(work.subs, 'bubbles', paint(work)); }
+    }).catch((error) => {
+      record({ at: now(), from: 'draw', step: 'look', error: String(error?.code ?? error?.message ?? 'unknown').slice(0, 80), via: viaOf(work), runId: work.meta.runId ?? null, chapterKey: work.meta.chapterKey ?? null, pageIndex: work.meta.pageIndex ?? null });
+      work.lookFailed = error?.code ?? (error?.message === 'timeout' ? 'timeout' : classifyTranslationError(error));
+    }).finally(() => { work.looking = false; busy.look -= 1; schedule(); });
+  }
   /** عربي الفقاعة العابرة يُنسخ للصفحة العليا لحظة وصوله للسفلى. */
   function share(work) {
     const page = placeOf(work);
@@ -536,7 +574,7 @@ export function createPageLine({
   const bodyOf = (work, from, readable) => ({
     ...wireMeta(work.meta), pageHash: work.hash,
     image: { mediaType: 'image/jpeg', data: from.thumbnail ?? '', width: from.width, height: from.height },
-    regions: readable.map((r) => ({ id: r.id, source: r.source, kind: r.kind, box: r.box, ...(Number.isFinite(r.confidence) ? { confidence: r.confidence } : {}) })),
+    regions: readable.map((r) => ({ id: r.id, source: r.source, kind: r.kind, box: r.box, ...(r.needsEyes ? { needsEyes: true, eye: r.eye, ...(r.print ? { print: r.print } : {}) } : {}), ...(Number.isFinite(r.confidence) ? { confidence: r.confidence } : {}) })),
   });
 
   /** النص اكتمل. للمقدّمة هذا يكفي إن كانت الفقاعات تغطي كل النص: الرسم النهائي حين تُفتح الصفحة، لا بطارية لما قد لا يُقرأ. */
@@ -688,6 +726,10 @@ export function createPageLine({
     // 3) Luna: ما قُرئ يُرسل. الصفحة أمامك وما بعدها لا تنتظر السقف
     joinSeams();
     for (const work of waiting('ask')) {
+      if (byEyes(work).length && !work.lookFailed) look(work);
+      if (work.looking) continue;
+      // سطورها المقروءة تصل أولًا، ثم يُقال إن مقصوصاتها لم تُقرأ
+      if (work.lookFailed && !byText(work).length) { const code = work.lookFailed; work.lookFailed = null; fail(work, code); continue; }
       if (!waits(work).length && !unsent(work).length) work.step = 'text';
       else if (!sendable(work).length) giveUp(work);
     }
@@ -695,7 +737,7 @@ export function createPageLine({
     // الصفحة السفلى تنتظر قراءة حدها (ثلث ثانية) فتُسأل مرة واحدة لا مرتين
     const joining = (w) => ['ready', 'wait'].includes(sideOf(w, SIDES[0])) && Boolean(neighbour(placeOf(w), -1)?.work?.quick);
     for (const step of ['ask', 'patch']) for (const work of waiting(step).sort((a, b) => penalty(a) - penalty(b))) {
-      if (step === 'ask' && (joining(work) || !sendable(work).length)) continue;
+      if (step === 'ask' && (joining(work) || !byText(work).length)) continue;
       if (busy.ask + busy.patch >= asking && orderOf(work) > LEAD) break;
       start(work, step);
     }

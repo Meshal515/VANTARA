@@ -36,7 +36,7 @@ afterEach(async () => { for (const l of lines) l.drop(() => true); lines = []; a
 
 const newLine = (over = {}) => { const l = createPageLine({
   engine: {
-    quickPage: async (args) => { calls.quick.push(args.path); await device.quick(args.path); const regions = device.regions(args.path); return { pageHash: args.pageHash, width: 100, height: 200, textless: !regions.length, regions, ...(device.edges(args.path) ? { edges: device.edges(args.path) } : {}), thumbnail: args.thumbnail ? 'AAAA' : '', perf: { stages: {}, counts: {} } }; },
+    quickPage: async (args) => { calls.quick.push(args.path); await device.quick(args.path); const regions = device.regions(args.path); return { pageHash: args.pageHash, width: 100, height: 200, textless: !regions.length, regions, ...(device.eyes ? { eyes: device.eyes } : {}), ...(device.edges(args.path) ? { edges: device.edges(args.path) } : {}), thumbnail: args.thumbnail ? 'AAAA' : '', perf: { stages: {}, counts: {} } }; },
     quickSeam: async ({ above, below, apart }) => { calls.seams.push([name(above.path), name(below.path), apart]); return device.seam?.(above, below) ?? { changed: false }; },
     renderPage: (args) => globalThis.Capacitor.Plugins.Translation.renderPage(args),
     analyzePage: async ({ path }) => { calls.analyze.push(path); await device.analyze(path); return { width: 100, height: 200, thumbnail: 'AAAA', regions: (device.final ?? device.regions)(path), perf: { stages: {}, counts: {} } }; },
@@ -470,5 +470,76 @@ describe('a bubble the site cut between two pictures', () => {
     const [up] = [0, 1].map((i) => page(line, i, { apart: () => true }));
     expect(await until(() => up.final)).toBeTruthy();
     expect(calls.seams).toEqual([[0, 1, true]]);
+  });
+});
+
+describe('text the phone cannot read is read by Luna from its picture', () => {
+  const sheet = { mediaType: 'image/jpeg', data: 'SHEET', width: 300, height: 200 };
+  beforeEach(() => {
+    device.eyes = sheet;
+    device.regions = () => [region('a'), region('kr', { needsEyes: true, eye: 1, source: '' })];
+    luna = async (p) => ({ status: 200, body: { engine: 'luna:t4', regions: p.regions.map((r) => ({ id: r.id, source: r.needsEyes ? '입학을 축하한다' : r.source, kind: 'speech', arabic: `عربي ${r.id}` })) } });
+  });
+
+  it('goes on its own, together with the readable lines, and delays none of them', async () => {
+    let read;
+    const answer = luna;
+    luna = async (p) => { if (p.eyes) await new Promise((r) => { read = r; }); return answer(p); };
+    const line = newLine();
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => shown(seen.bubbles.at(-1)) === 1 && read)).toBeTruthy();
+    expect(calls.ask.map((p) => [p.regions.map((r) => r.id), Boolean(p.eyes)]).sort()).toEqual([[['a'], false], [['kr'], true]]);
+    expect(seen.bubbles.at(-1).ready).toBe(false); // لا تُقال مكتملة وفيها نص لم يُقرأ
+    expect(seen.final).toBe(null);
+    read();
+    expect(await until(() => seen.final)).toBeTruthy();
+    expect(seen.final.regions.find((r) => r.id === 'kr')).toMatchObject({ source: '입학을 축하한다', arabic: 'عربي kr' });
+  });
+
+  it('a whole page in another language needs one request, and coming back needs none', async () => {
+    device.regions = () => [region('k1', { needsEyes: true, eye: 1, source: '' }), region('k2', { needsEyes: true, eye: 2, source: '' })];
+    device.render = () => new Promise(() => {});
+    const line = newLine();
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => seen.bubbles.at(-1)?.ready)).toBe(true);
+    expect(calls.ask).toHaveLength(1);
+    expect(calls.ask[0]).toMatchObject({ eyes: sheet, regions: [{ id: 'k1', needsEyes: true, eye: 1 }, { id: 'k2', needsEyes: true, eye: 2 }] });
+    await tick(20);
+    line.drop(() => true);
+    const again = page(newLine(), 0);
+    expect(await until(() => shown(again.bubbles.at(-1)) === 2)).toBe(true);
+    expect(calls.ask).toHaveLength(1);
+  });
+
+  it('closing before Luna read the picture: the lines paid for stay, and only the picture is asked for', async () => {
+    const answer = luna;
+    luna = (p) => (p.eyes ? new Promise(() => {}) : answer(p));
+    const first = newLine();
+    const before = page(first, 0);
+    expect(await until(() => shown(before.bubbles.at(-1)) === 1 && calls.ask.length === 2)).toBe(true);
+    await tick(20);
+    luna = answer;
+    calls.ask.length = 0;
+    const after = page(newLine(), 0);
+    expect(await until(() => after.final)).toBeTruthy();
+    expect(calls.ask.map((p) => [p.regions.map((r) => r.id), p.eyes])).toEqual([[['kr'], sheet]]);
+  });
+
+  it('when Luna refuses the picture the read lines stay, and the retry asks for the picture alone', async () => {
+    let refuse = true;
+    const answer = luna;
+    luna = async (p) => (p.eyes && refuse ? { status: 503, body: { error: 'busy' } } : answer(p));
+    const line = newLine();
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => seen.fail)).toBe('busy');
+    expect(shown(seen.bubbles.at(-1))).toBe(1);
+    refuse = false;
+    calls.ask.length = 0;
+    const again = page(line, 0);
+    expect(await until(() => again.final)).toBeTruthy();
+    expect(calls.ask.map((p) => p.regions.map((r) => r.id))).toEqual([['kr']]);
   });
 });
