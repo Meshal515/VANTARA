@@ -84,6 +84,14 @@ export function releaseMotion(root) {
   }
 }
 
+/** ينادي [fn] مرة حين تنتهي الحركة أو تُلغى. بديل `finished`: WebView 113 وأقدم لا يحرر بعده حركة أُلغيت، ومعها شجرتها كلها. */
+export function whenDone(animation, fn) {
+  if (!animation) return void fn();
+  const done = () => { animation.onfinish = null; animation.oncancel = null; fn(); };
+  animation.onfinish = done;
+  animation.oncancel = done;
+}
+
 // ───── M07 ظهور المحتوى: مرة لكل عنصر ─────
 const revealed = new WeakSet();
 export function reveal(nodes, { stagger = SHIFT.stagger, delay = 0 } = {}) {

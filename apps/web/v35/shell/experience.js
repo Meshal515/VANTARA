@@ -42,7 +42,7 @@ export function createExperience(ctx) {
     const glass = glassDockLayers(nav, 0.35, 1, timing);
     const a = nav.animate(glass ? [{ scale: '0.94' }, { scale: '1' }] : [{ opacity: 0.35, scale: '0.94' }, { opacity: 1, scale: '1' }], timing);
     // بعد الحركة: الدائرة تُوضع من جديد على مركز وجهتها بلا حركة (الشريط تغيّر عرضه)
-    a?.finished?.then(() => ctx.dockCtl?.repaint?.(true)).catch(() => {});
+    if (a) a.onfinish = () => ctx.dockCtl?.repaint?.(true);
   }
 
   function applyExperience() {

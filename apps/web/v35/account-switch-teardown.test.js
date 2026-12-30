@@ -57,3 +57,12 @@ it('الحركة: قشرة تُفك لا تبقى فيها حركة تمسكها
   for (const a of alive) { expect(a.cancel).toHaveBeenCalledTimes(1); expect([a.onfinish, a.oncancel]).toEqual([null, null]); }
   expect(() => { releaseMotion(null); releaseMotion({}); }).not.toThrow();
 });
+
+it('لا كود يطلب `finished` من حركة: WebView 113 وأقدم لا يحرر بعده حركة أُلغيت، فتبقى الصفحة والقشرة في الذاكرة', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const web = join(import.meta.dirname, '..');
+  const files = readdirSync(web, { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !/test|node_modules|server-bundle|vendor/.test(f));
+  const asks = files.filter((f) => /\.finished\s*(\?\.|\.)\s*(then|catch|finally)/.test(readFileSync(join(web, f), 'utf8').replace(/startViewTransition\([^)]*\)\.finished/g, '')));
+  expect(asks).toEqual([]);
+});

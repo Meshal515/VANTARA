@@ -14,6 +14,7 @@ import { pulseView } from '../addons/source-pulse.js';
 import { adultSource } from '../lib/adult-filter.js';
 import { verificationMessage } from '../lib/source-verification.js';
 import { GROUPS as TRANSFER_GROUPS, collectExtensions, extensionsFromFile, fileName as transferFileName, installItem, planImport, serialize } from '../lib/extensions-transfer.js';
+import { whenDone } from './motion-system.js';
 
 // نظام الحركة المعتمد (حد أعلى 270ms): منحنى خروج واحد للدخول، ومنحنى دخول للمغادرة
 const M = { enter: 260, leave: 110, sheetIn: 260, sheetOut: 160, press: 160, tab: 160, ind: 240, flip: 260, toast: 200 };
@@ -675,7 +676,7 @@ export function renderAddonsHub({
     toastEl?.remove(); clearTimeout(toastT);
     toastEl = doc.createElement('div'); toastEl.className = 'y-toast'; toastEl.textContent = t; toastEl.setAttribute('role', 'status'); layer.append(toastEl);
     if (!RM && toastEl.animate) toastEl.animate([{ opacity: 0, transform: 'translate(-50%,12px) scale(.96)' }, { opacity: 1, transform: 'translate(-50%,0)' }], { duration: M.toast, easing: EASE });
-    toastT = setTimeout(() => { const e = toastEl; if (!e) return; if (RM || !e.animate) { e.remove(); return; } e.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%,6px)' }], { duration: M.sheetOut, easing: EIN, fill: 'forwards' }).finished.then(() => e.remove()).catch(() => e.remove()); }, 2400);
+    toastT = setTimeout(() => { const e = toastEl; if (!e) return; if (RM || !e.animate) { e.remove(); return; } whenDone(e.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%,6px)' }], { duration: M.sheetOut, easing: EIN, fill: 'forwards' }), () => e.remove()); }, 2400);
   }
   let viewportRAF = 0;
   function syncSheetViewport() { if (!sheetEl) return; const v = win.visualViewport; const h = v?.height || win.innerHeight || 800, t = v?.offsetTop || 0; sheetEl.style.setProperty('--visible-h', `${Math.round(h)}px`); sheetEl.style.setProperty('--visible-top', `${Math.round(t)}px`); sheetEl.classList.toggle('y-compact-sheet', h < 520 && !sheetEl.classList.contains('y-ra-sheet')); }
@@ -1293,7 +1294,7 @@ export function renderAddonsHub({
   function grabMove(e) { if (!grabD || e.pointerId !== grabD.id) return; grabD.dy = Math.max(0, e.clientY - grabD.y); grabD.pan.style.transform = `translateY(${grabD.dy}px)`; }
   function grabEnd(e) {
     if (!grabD || e.pointerId !== grabD.id) return; const g0 = grabD; grabD = null; const v = g0.dy / Math.max(1, performance.now() - g0.t);
-    if (g0.dy > 90 || v > 0.6) { const el = sheetEl; if (el) el.dataset.dragged = '1'; g0.pan.animate([{ transform: `translateY(${g0.dy}px)` }, { transform: 'translateY(100%)' }], { duration: M.sheetOut, easing: EIN, fill: 'forwards' }); el?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: M.sheetOut, fill: 'forwards' }).finished.then(() => dismiss()).catch(() => dismiss()); }
+    if (g0.dy > 90 || v > 0.6) { const el = sheetEl; if (el) el.dataset.dragged = '1'; g0.pan.animate([{ transform: `translateY(${g0.dy}px)` }, { transform: 'translateY(100%)' }], { duration: M.sheetOut, easing: EIN, fill: 'forwards' }); if (el) whenDone(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: M.sheetOut, fill: 'forwards' }), () => dismiss()); }
     else { g0.pan.animate([{ transform: `translateY(${g0.dy}px)` }, { transform: 'none' }], { duration: M.enter, easing: SPRING }); g0.pan.style.transform = ''; }
   }
   function onKey(e) {

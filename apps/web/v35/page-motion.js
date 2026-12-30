@@ -65,7 +65,7 @@ function track(page, animations, restore, gate = null, later = null) {
     if (active.get(page) === stop) active.delete(page);
     pushes.delete(page);
     playing.delete(page);
-    for (const a of animations) a.cancel();
+    for (const a of animations) { a.onfinish = null; a.oncancel = null; a.cancel(); }
     restore();
     const queued = waiters.get(page);
     if (queued && !motionActive(page)) { waiters.delete(page); for (const fn of queued) queueMicrotask(() => afterMotion(page, fn)); }
@@ -79,7 +79,9 @@ function track(page, animations, restore, gate = null, later = null) {
     playing.add(page);
     for (const a of animations) a.play?.();
     guard = setTimeout(stop, MS + 150);
-    animations[0].finished?.then(stop, stop);
+    // لا `finished`: WebView 113 وأقدم يُبقي للأبد كل حركة أُلغيت بعد طلبه، ومعها صفحتها والقشرة كلها
+    animations[0].onfinish = stop;
+    animations[0].oncancel = stop;
   };
   if (!gate) return go();
   // مجهّزة ومتوقفة على إطارها الأول: المغادرة معتمة كما هي والداخلة شفافة، إلى أن تجهز الداخلة
