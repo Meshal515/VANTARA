@@ -21,7 +21,7 @@ for (const sec of sections) {
     // مراقب كل إطار
     await h.page.evaluate((pid) => {
       const p = document.getElementById(pid);
-      const sel = '.mw-stage .mw-cover,.mw-ban,.mw-resume,.detail-head > .detail-cover,.aw-cover,.aw-bg,.wl-stage3d > .wl-card,.cn-detail-art > .cn-img';
+      const sel = '.mw-stage .mw-cover,.mw-ban,.mw-resume,.detail-head > .detail-cover,.aw-cover,.aw-bg,.wl-stage3d > .wl-card,.cn-detail-art > .cn-img,.cn-sw-scene';
       window.__rows = []; window.__ev = [];
       for (const t of ['touchstart', 'touchend']) addEventListener(t, () => window.__ev.push([t, performance.now()]), { passive: true });
       const tick = () => {

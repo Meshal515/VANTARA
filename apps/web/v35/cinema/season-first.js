@@ -236,8 +236,8 @@ export function createSeasonFirst(ctx) {
     if (!next) return null;
     const b = ctx.button('cn-sw-onward', '', () => choose(next.n, b.querySelector('.cn-sw-onward-no')), `ادخل ${seasonName(next.n)}`);
     const pic = el('span', 'cn-sw-onward-art');
-    const [src, ...fallback] = seasonArt(m, next);
-    if (src) pic.append(image(next.episodes.find((e) => e.thumb === src)?.thumbHd ?? src, 'cn-img', { fallback: [src, ...fallback] }));
+    const { src, sharp, rest } = artOf(m, next);
+    if (src) pic.append(image(sharp ?? src, 'cn-img', { fallback: [src, ...rest] }));
     const words = el('span', 'cn-sw-onward-copy');
     words.append(el('small', null, 'التالي'), el('b', null, seasonName(next.n)), el('span', null, [yearOf(next), episodesAr(next.episodes.length)].filter(Boolean).join(' · ')));
     const no = el('span', 'cn-sw-onward-no', String(next.n));
@@ -271,19 +271,21 @@ export function createSeasonFirst(ctx) {
     gate.dataset.motionFixed = '';
     gate.setAttribute('aria-hidden', 'true');
     const dark = el('i', 'cn-sw-gate-dark'), full = el('i', 'cn-sw-gate-full'), big = el('b', `cn-sf-no lit${no.classList.contains('cn-sf-no--word') ? ' cn-sf-no--word' : ''}`, no.textContent);
-    big.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px;font-size:${getComputedStyle(no).fontSize};background-image:url("${no.dataset.src}")`;
     full.style.cssText = `left:${hero.left}px;width:${hero.width}px;height:${hero.height}px;background-image:url("${no.dataset.src}")`;
     gate.append(dark, full, big);
     page.append(gate);
     const x = hero.left + hero.width / 2 - (a.left + a.width / 2), y = hero.height * 0.42 - (a.top + a.height / 2);
     const grow = Math.max(3, (hero.width / Math.max(a.width, 60)) * 1.9);
+    // يُرسم كبيرًا من البداية ويُصغَّر إلى مكانه: تكبير نص صغير يظهر مغبّشًا في منتصف الطريق
+    const k = Math.min(4, grow), cs = getComputedStyle(no);
+    big.style.cssText = `left:${a.left + a.width / 2 - (a.width * k) / 2}px;top:${a.top + a.height / 2 - (a.height * k) / 2}px;width:${a.width * k}px;height:${a.height * k}px;font-size:${parseFloat(cs.fontSize) * k}px;-webkit-text-stroke-width:${1.5 * k}px;background-image:url("${no.dataset.src}")`;
     let swapped = false, ended = false;
     const change = () => { if (swapped) return; swapped = true; swap(); };
     const end = () => { if (ended) return; ended = true; change(); gate.remove(); };
     gate._end = end;
     run(dark, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move, onDone: change });
     dark.style.opacity = '1';
-    run(big, [{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.55 }, { transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${grow.toFixed(2)})`, opacity: 0 }], { duration: DUR.expand, easing: EASE.move, onDone: () => { big.remove(); } });
+    run(big, [{ transform: `translate3d(0px, 0px, 0) scale(${(1 / k).toFixed(4)})`, opacity: 1 }, { opacity: 1, offset: 0.55 }, { transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${(grow / k).toFixed(3)})`, opacity: 0 }], { duration: DUR.expand, easing: EASE.move, onDone: () => { big.remove(); } });
     run(full, [{ opacity: 0, transform: 'scale(1.12)' }, { opacity: 0, transform: 'scale(1.1)', offset: 0.3 }, { opacity: 1, transform: 'none' }], { duration: DUR.expand, easing: EASE.move, onDone: () => run(gate, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.move, onDone: end }) });
     full.style.opacity = '1';
     // صفحة أُخفيت أثناء الدخول لا تُنهي حركاتها: الستار لا يبقى فوقها

@@ -175,7 +175,19 @@ export async function openSeasons() {
     await until(() => !host.querySelector('.cn-sw-gate') && host.querySelector('.cn-sw-name')?.textContent === 'الموسم 3');
     await wait(600);
     const r = cards[2].getBoundingClientRect();
-    return { ...before, same: cards.every((c) => c.isConnected), title: host.querySelector('.cn-sw-name')?.textContent.trim(), action: host.querySelector('#cinemaPlay span')?.textContent, scene: (() => { const i = host.querySelector('.cn-sw-plate .cn-img'); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5); })(), gate: host.querySelectorAll('.cn-sw-gate').length, episodes: host.querySelectorAll('.cn-ep').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.parentElement.closest('.cn-sf-rail, .cn-strip, .cn-sw-onward') && !n.closest('.cn-sf-rail, .cn-sw-onward'); }).map((n) => String(n.className)).slice(0, 5) };
+    // سحب المشهد: الموسم المجاور ملتصق بحافته، يتبع الإصبع، ويصير هو الصفحة حين يُترك بعد الثلث. سحبة قصيرة ترجع
+    const touch = host.querySelector('.cn-sw-touch'), w = innerWidth;
+    const send = (type, x) => touch.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 71, pointerType: 'touch', isPrimary: true, button: type === 'pointerdown' ? 0 : -1, clientX: x, clientY: 200 }));
+    const swipe = async (to) => { send('pointerdown', w * 0.8); let joined = 0; for (let i = 1; i <= 8; i += 1) { send('pointermove', w * 0.8 - w * to * (i / 8)); joined = Math.max(joined, host.querySelectorAll('.cn-sw-plate').length); await wait(30); } await wait(200); send('pointerup', w * 0.8 - w * to); return joined; };
+    const name = () => host.querySelector('.cn-sw-name')?.textContent.trim();
+    const third = { title: name(), action: host.querySelector('#cinemaPlay span')?.textContent, episodes: host.querySelectorAll('.cn-ep').length };
+    const joined = await swipe(0.12);
+    await until(() => host.querySelectorAll('.cn-sw-plate').length === 1);
+    const stayed = name();
+    await swipe(0.6);
+    await until(() => name() === 'الموسم 2' && host.querySelectorAll('.cn-sw-plate').length === 1);
+    const drag = { joined, stayed, landed: name(), plates: host.querySelectorAll('.cn-sw-plate').length };
+    return { ...before, drag, ...third, same: cards.every((c) => c.isConnected), scene: (() => { const i = host.querySelector('.cn-sw-plate .cn-img'); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5); })(), gate: host.querySelectorAll('.cn-sw-gate').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.closest('.cn-sf-rail, .cn-strip, .cn-sw-onward'); }).map((n) => String(n.className)).slice(0, 5) };
   } finally {
     host.remove();
     if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved);

@@ -142,6 +142,8 @@
 /* ═══════════ الأنمي ═══════════ */
 /* عنوان الحلقة سطران قبل أن يُقص */
 .v35 .aw .an-er-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; font-size: 15px; line-height: 1.35; }
+.v35 .aw .an-er-title:dir(ltr), .v35 .wl-card .sp > b:dir(ltr) { padding-right: 1em; margin-right: -1em; }
+.v35 .aw .an-er-copy { overflow: visible; }
 .v35 .aw :is(.an-er-sub, .an-er-meta) { font-size: 13px; color: var(--text-2); }
 .v35 .wl .tx > b { font-size: 15px; line-height: 1.35; }
 .v35 .wl .tx > p { font-size: 13px; color: var(--text-3); }
@@ -154,7 +156,8 @@
 .v35.v35 .wl-screen .er::before { top: 45px; }
 /* «معلومات»: القيمة بجانب اسمها، لا في طرف الشاشة الآخر */
 .v35 .wl .wl-facts > div { justify-content: flex-start; gap: 0; }
-.v35 .wl .wl-facts > div > small { flex: 0 0 92px; color: var(--text-3); font-size: 13.5px; }
+/* عرض لا أساس مرونة: على الكمبيوتر الخانة عمودية، والأساس يصير ارتفاعًا فارغًا بين الاسم وقيمته */
+.v35 .wl .wl-facts > div > small { flex: none; min-width: 92px; color: var(--text-3); font-size: 13.5px; }
 .v35 .wl .wl-facts > div > b { text-align: right; font-size: 13.5px; font-weight: 600; color: var(--text-1); }
 .v35 .wl-episode .wl-facts { padding: 0; background: none; }
 /* الشخصيات: الاسم في وسط وجهه، سطران */
@@ -204,6 +207,9 @@
 .v35 .cn-detail:not(.cn-sw) .cn-ep-sub { color: var(--text-2); }
 .v35 .cn-detail:not(.cn-sw) .cn-synopsis { font-size: 15px; line-height: 1.8; }
 .v35 .cn-detail:not(.cn-sw) :is(.cn-detail-body > .cn-facts, .cn-genre-line) { font-size: 13.5px; color: var(--text-2); }
+/* اسم الممثل كاملًا: عمود 74px كان يقص «McConaughey» من آخره */
+.v35 .cn-cast:not(.cn-cast--names) .cn-cast-strip { gap: 8px; }
+.v35 .cn-cast:not(.cn-cast--names) .cn-person { flex-basis: 86px; }
 /* «شوهدت» على اللقطة: لا تنافس زر التشغيل، وتضيء حين تُعلَّم */
 .v35 .cn-detail:not(.cn-sw) .cn-ep-seen { background: rgba(0, 0, 0, 0.45); box-shadow: none; }
 .v35 .cn-detail:not(.cn-sw) .cn-ep-seen[aria-pressed='true'] { background: var(--accent); }
@@ -226,6 +232,7 @@
   .v35 #detail .mw-like > .mw-similar { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 18px; overflow: visible; margin-inline: 0; padding-inline: 0; }
 }
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .v35.v35 .cn-detail[data-style='premiere']:not([data-unified]) .cn-eps { gap: 36px 26px; }
   /* «العرض الأول»: ما بقي من الحلقة على لقطتها، لا خط معلّق في وسط الصفحة */
   .v35 .cn-detail[data-style='premiere'] .cn-detail-body > .cn-resume { grid-area: play; align-self: end; z-index: 2; width: auto; max-width: none; margin: 0 16px 9px; font-size: 12.5px; color: var(--text-1); pointer-events: none; }
   .v35 .cn-detail[data-style='premiere'] .cn-look-still { padding-bottom: 34px; }

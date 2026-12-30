@@ -579,7 +579,10 @@ export function createCinemaHeaderTools(ctx) {
     if (!page?.querySelector('#cinemaSeason')) return change();
     // وصل بالسحب: لوح الموسم صار مكان الأول، فلا دخول من الرقم ولا رفع للصفحة
     if (joined) { change(); seasonFirst.center(host.querySelector('.cn-sf-rail'), true); return; }
+    // غادر الصفحة والرقم ما زال يكبر: لا يتبدل شيء، ولا تُرفع صفحة أخرى إلى أولها
+    const still = () => page.isConnected && deps.currentPage() === 'cinema' && ctx.state.detail?.id === m.id;
     seasonFirst.enter(page, from, () => {
+      if (!still()) return;
       change();
       globalThis.window?.scrollTo?.(0, 0);
       seasonFirst.center(host.querySelector('.cn-sf-rail'), false);

@@ -97,7 +97,7 @@ export function joinSwipe({ surface, current, neighbour, follow = null, commit, 
       if (Math.abs(dx) < SLOP) return;
       g.on = true;
       g.x += Math.sign(dx) * SLOP;
-      surface.setPointerCapture?.(e.pointerId);
+      try { surface.setPointerCapture?.(e.pointerId); } catch { /* مؤشر انتهى بين الحدثين */ }
     }
     const dt = e.timeStamp - g.last[1];
     if (dt > 0) g.v = (e.clientX - g.last[0]) / dt;
@@ -196,7 +196,7 @@ const safeTop = () => globalThis.document.querySelector('.mw-bar')?.getBoundingC
 const visible = (r) => r && r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < (globalThis.innerHeight || 0);
 
 /** نسخة من الصورة تطير من مستطيل إلى آخر بلا تشويه، وتذوب في الهدف عند وصولها. */
-function fly(src, from, to, { radius = 0, onDone } = {}) {
+function fly(src, from, to, { radius = 0, over = null, onDone } = {}) {
   const doc = globalThis.document;
   const img = doc.createElement('img');
   img.className = 'join-still';
@@ -207,6 +207,8 @@ function fly(src, from, to, { radius = 0, onDone } = {}) {
   doc.body.append(img);
   const s = Math.max(from.width / to.width, from.height / to.height);
   const x = from.left + from.width / 2 - (to.left + to.width / 2), y = from.top + from.height / 2 - (to.top + to.height / 2);
+  // الأصل تحتها لا يُرى حتى تصل: صورة واحدة تنتقل، لا اثنتان
+  if (over) run(over, [{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.linear });
   run(img, [{ transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0px) scale(${s.toFixed(4)})`, opacity: 1 }, { opacity: 1, offset: 0.8 }, { transform: 'translate3d(0px, 0px, 0px) scale(1)', opacity: 0 }], { duration: DUR.big, easing: EASE.move, onDone: () => { img.remove(); onDone?.(); } });
   return img;
 }
@@ -230,13 +232,13 @@ export function joinStill(root, selector) {
       const shift = new DOMMatrix(getComputedStyle(card.closest('.sheet') ?? card).transform).m42 || 0;
       const r = card.getBoundingClientRect();
       const to = { left: r.left, top: r.top - shift, width: r.width, height: r.height };
-      fly(src, from, to);
+      fly(src, from, to, { over: card });
       const back = new MutationObserver(() => {
         if (sheet.classList.contains('show') && sheet.isConnected) return;
         back.disconnect();
         const home = img.isConnected ? img.getBoundingClientRect() : null;
         const card2 = card.isConnected ? card.getBoundingClientRect() : null;
-        if (visible(home) && card2?.width) fly(src, card2, home);
+        if (visible(home) && card2?.width) fly(src, card2, home, { over: img });
       });
       setTimeout(() => { if (sheet.classList.contains('show')) back.observe(sheet, { attributes: true, attributeFilter: ['class'] }); }, DUR.tap);
     });
