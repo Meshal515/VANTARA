@@ -31,14 +31,20 @@ it('the Android back button closes the PIN pad on top, and never lifts an accoun
   vi.useFakeTimers();
   try {
     const { pinPad } = await import('../screens/pin-pad.js');
+    const { backFromUpdatePanel, openUpdatePanel } = await import('./update-panel.js');
     const source = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
     const part = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
     const back = vi.fn(() => true), exitApp = vi.fn(); let press;
     const plugin = { addListener: (_name, fn) => { press = fn; }, exitApp };
-    new Function('document', 'KeyboardEvent', 'globalThis', 'createExitGuard', 'showToast', 'state', 'GATE_ROUTE_NAMES', 'stepBackInSwitchPath', 'go',
+    new Function('document', 'KeyboardEvent', 'globalThis', 'createExitGuard', 'showToast', 'state', 'GATE_ROUTE_NAMES', 'stepBackInSwitchPath', 'go', 'backFromUpdatePanel',
       `${part('function dismissOpenGateModal()', '/**\n * الخطوة الواحدة للخلف')}\n${part('function attachBackButton()', 'async function enterLocalAccountAndGoHome')}\nattachBackButton();`)(
-      window.document, globalThis.KeyboardEvent, { Capacitor: { Plugins: { App: plugin } } }, createExitGuard, () => {}, { back, route: { name: 'home' } }, new Set(), () => false, () => {});
+      window.document, globalThis.KeyboardEvent, { Capacitor: { Plugins: { App: plugin } } }, createExitGuard, () => {}, { back, route: { name: 'home' } }, new Set(), () => false, () => {}, backFromUpdatePanel);
     const pads = () => window.document.querySelectorAll('.vpin').length;
+
+    // بانل التحديث فوق كل شيء: الرجوع يغلقه وحده ولا يحرّك ما تحته
+    openUpdatePanel({ version: '9', start: () => {}, doc: window.document }); vi.advanceTimersByTime(400);
+    press(); vi.advanceTimersByTime(400);
+    expect([window.document.querySelectorAll('.vup').length, back.mock.calls.length, exitApp.mock.calls.length]).toEqual([0, 0, 0]);
 
     const onCancel = vi.fn();
     pinPad({ mode: 'create', title: 'رمز', submit: async () => ({ ok: true }), onCancel });

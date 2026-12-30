@@ -1,3 +1,4 @@
+import { progressFacts, speedMeter } from '../lib/update-panel.js';
 /**
  * تحديث ويندوز اليدوي: لا فحص ولا إشعار ولا تنزيل إلا حين يضغط المستخدم «البحث عن تحديثات» في
  * الإعدادات. كل قناة لها بيانها:
@@ -98,25 +99,30 @@ export function describeInstalled(bridge) {
   return parts.join(' · ');
 }
 
-const STYLE = `[data-vantara-desktop-update]{position:fixed;inset-block-end:20px;inset-inline-start:20px;z-index:10050;direction:rtl;width:min(420px,calc(100vw - 40px));
-padding:18px 20px 16px;border-radius:16px;background:#141219f2;color:#f4f2f8;border:1px solid #ffffff14;box-shadow:0 18px 48px #000a;font:14px/1.5 inherit;
-backdrop-filter:blur(18px);animation:vdu-in .22s cubic-bezier(.2,.8,.2,1)}
-@keyframes vdu-in{from{opacity:0;transform:translateY(8px)}}
+// شكل البانل نفسه في الأندرويد (update-panel.css): نافذة في الوسط، أسود وأبيض، وزر أبيض واحد
+const STYLE = `[data-vantara-desktop-update]{position:fixed;inset:0;margin:auto;z-index:10050;direction:rtl;box-sizing:border-box;width:min(460px,calc(100vw - 40px));height:fit-content;max-height:86vh;overflow-y:auto;
+padding:30px 30px 20px;border-radius:26px;background:#0f0f0f;color:#f4f4f4;box-shadow:0 0 0 100vmax rgba(0,0,0,.62);font:15px/1.6 'Vantara Sans',system-ui,sans-serif;animation:vdu-in 360ms cubic-bezier(.16,1,.3,1)}
+@keyframes vdu-in{from{opacity:0;transform:translateY(24px) scale(.96)}}
 @media (prefers-reduced-motion:reduce){[data-vantara-desktop-update]{animation:none}}
-[data-vantara-desktop-update] strong{display:block;font-size:15px;font-weight:700}
-[data-vantara-desktop-update] p{margin:4px 0 0;color:#b9b4c6}
-[data-vantara-desktop-update] ul{margin:8px 0 0;padding-inline-start:18px;color:#d6d2e0}
-[data-vantara-desktop-update] progress{display:block;width:100%;height:4px;margin-top:10px;appearance:none;border:0;border-radius:4px;background:#ffffff1a;overflow:hidden}
-[data-vantara-desktop-update] progress::-webkit-progress-bar{background:#ffffff1a}
-[data-vantara-desktop-update] progress::-webkit-progress-value{background:#8b5cf6}
-[data-vantara-desktop-update] [data-update-actions]{display:flex;gap:8px;margin-top:14px}
-[data-vantara-desktop-update] button{border:0;border-radius:10px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;background:#ffffff14;color:inherit}
-[data-vantara-desktop-update] button:first-child{background:#f4f2f8;color:#141219}
-[data-vantara-desktop-update] button:hover{filter:brightness(1.1)}
-[data-vantara-desktop-update] button:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}`;
+[data-vantara-desktop-update] strong{display:block;font-size:22px;line-height:1.35;font-weight:800}
+[data-vantara-desktop-update] p{margin:6px 0 0;font-size:14px;color:#c4c4c4}
+[data-vantara-desktop-update] ul{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:12px}
+[data-vantara-desktop-update] li{position:relative;padding-inline-start:16px;font-size:15px;font-weight:600}
+[data-vantara-desktop-update] li::before{content:'';position:absolute;inset-inline-start:0;top:9px;width:6px;height:6px;border-radius:50%;background:#fff}
+[data-vantara-desktop-update] dl{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:12px;margin:22px 0 0}
+[data-vantara-desktop-update] dt{font-size:13px;color:#b9b9b9}
+[data-vantara-desktop-update] dd{margin:2px 0 0;font-size:17px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+[data-vantara-desktop-update] progress{display:block;width:100%;height:6px;margin-top:18px;appearance:none;border:0;border-radius:6px;background:#2b2b2b;overflow:hidden}
+[data-vantara-desktop-update] progress::-webkit-progress-bar{background:#2b2b2b}
+[data-vantara-desktop-update] progress::-webkit-progress-value{background:#fff}
+[data-vantara-desktop-update] [data-update-actions]{display:grid;gap:6px;margin-top:24px}
+[data-vantara-desktop-update] button{height:48px;border:0;border-radius:26px;font:inherit;font-weight:700;cursor:pointer;background:none;color:#d6d6d6}
+[data-vantara-desktop-update] button:first-child{height:54px;font-size:17px;font-weight:800;background:#fff;color:#000}
+[data-vantara-desktop-update] button:focus-visible{outline:2px solid #fff;outline-offset:3px}`;
 
 export function startDesktopUpdateWatch({bridge=globalThis.VantaraDesktop,doc=globalThis.document} = {}) {
   if(!bridge?.requestResource||!bridge?.openUpdatePage||!doc?.body)return null;
+  let meter=speedMeter();
   let checking=null,disposed=false,downloading=null,offProgress=null,settled=null;
   const product = bridge.channel === 'debug' ? 'VANTARA Debug' : 'VANTARA';
   const mb=n=>`${Math.round(n/1048576)}MB`;
@@ -140,7 +146,12 @@ export function startDesktopUpdateWatch({bridge=globalThis.VantaraDesktop,doc=gl
     el.querySelector('[data-update-description]').textContent=description;
     const extra=[];
     if(notes.length){const list=doc.createElement('ul');for(const line of notes){const li=doc.createElement('li');li.textContent=line;list.append(li);}extra.push(list);}
-    if(progress){const bar=doc.createElement('progress');bar.max=progress.total;bar.value=progress.received;extra.push(bar);}
+    if(progress){
+      const f=progressFacts(progress.received,progress.total,meter(progress.received));
+      const dl=doc.createElement('dl');
+      for(const [name,value] of [['التقدم',`${Math.floor(100*progress.received/Math.max(1,progress.total))}٪`],['نزل',f.size],['السرعة',f.speed??'…'],['الوقت',f.left??'…']]){const box=doc.createElement('div'),dt=doc.createElement('dt'),dd=doc.createElement('dd');dt.textContent=name;dd.textContent=value;box.append(dt,dd);dl.append(box);}
+      const bar=doc.createElement('progress');bar.max=progress.total;bar.value=progress.received;extra.push(dl,bar);
+    }
     el.querySelector('[data-update-extra]').replaceChildren(...extra);
     el.querySelector('[data-update-actions]').replaceChildren(...buttons.map(([label,run])=>{const b=doc.createElement('button');b.type='button';b.textContent=label;b.onclick=run;return b;}));
   };
@@ -158,6 +169,7 @@ export function startDesktopUpdateWatch({bridge=globalThis.VantaraDesktop,doc=gl
   const download=update=>{
     if(!bridge.downloadUpdate)return manual(update);
     if(downloading)return downloading;
+    meter=speedMeter();
     render('يُنزَّل '+label(update),`0 / ${mb(update.size)}`,[],{progress:{received:0,total:update.size}});
     offProgress??=bridge.onEvent?.(e=>{if(e?.type==='update/progress'&&downloading)render('يُنزَّل '+label(update),`${mb(e.received)} / ${mb(e.total)}`,[],{progress:e});})??null;
     downloading=Promise.resolve(bridge.downloadUpdate(update)).then(result=>{

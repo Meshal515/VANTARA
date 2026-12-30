@@ -394,10 +394,11 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## apps/web/
 - `account.css` ~1.4kL — الحسابات: لوحة PIN، «حساب جديد»، زر «+» الزجاجي، وحذف الحساب بتراجع.
-- `app.js` ~2.3kL — VANTARA — القشرة والتوجيه. — tests: back-exit.test.js, manual-updates.test.js, server-creation-notice.test.js, server-ux-diagnosis.test.js
+- `app.js` ~2.2kL — VANTARA — القشرة والتوجيه. — tests: back-exit.test.js, manual-updates.test.js, server-creation-notice.test.js, server-ux-diagnosis.test.js
 - `index.html` ~100L
 - `styles.css` ~1.1kL — لا تظليل أزرق عند اللمس في أي شاشة، القديمة منها أيضًا
 - `sw.js` ~850L — Service worker — قشرة التطبيق فقط. — tests: image-cache-lru.test.js, image-direct-route.test.js, shell-cache.test.js
+- `update-panel.css` ~50L — بانل التحديث (lib/update-panel.js): ورقة من الأسفل على الجوال، ونافذة في الوسط على الشاشة الواسعة. أسود وأبيض.
 - `v35.css` ~1000L — طبقة الأصدقاء والمجلس والملف من نموذج v35. الأساس (الألوان، الترويسة،
 
 ## apps/web/addons/
@@ -455,7 +456,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `runtime.js` ~150L — exports: migrateDesktopAddons, createDesktopStore, createDesktopTransport, createDesktopRuntime, getRuntime — tests: addon-storage.test.js, default-addons.test.js, engine.test.js, runtime-sharing.test.js +1
 - `source-fetcher.js` ~50L — exports: desktopChallenges, createDesktopFetcher — tests: boot.test.js, source-runtime.test.js
 - `together-player.js` ~200L — exports: createDesktopTogetherPlayer — tests: together-player.test.js
-- `update-check.js` ~200L — تحديث ويندوز اليدوي: لا فحص ولا إشعار ولا تنزيل إلا حين يضغط المستخدم «البحث عن تحديثات» في — exports: MANIFEST_URLS, MANIFEST_URL, manifestUrlFor, newerVersion, desktopUpdateFromManifest, checkDesktopUpdate, describeInstalled, startDesktopUpdateWatch — tests: force-update.test.js, update-check.test.js
+- `update-check.js` ~200L — exports: MANIFEST_URLS, MANIFEST_URL, manifestUrlFor, newerVersion, desktopUpdateFromManifest, checkDesktopUpdate, describeInstalled, startDesktopUpdateWatch — tests: force-update.test.js, update-check.test.js
 - `video-smoke.html` ~40L
 
 ## apps/web/lib/
@@ -573,7 +574,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `unified-identity.js` ~150L — الهوية الموحدة عبر الأقسام: دالة تجميع نقية لـ«توحيد المحتوى» (الرئيسية المشتركة). — exports: animeCinemaKey, unifyWorks, unifyFeed — tests: unified-identity-bench.test.js, unified-identity.test.js
 - `update-decision.js` ~60L — عقل قرار «آخر التحديثات» المشترك (المرحلة 1 من docs/plans/2026-11-26-local-latest-updates.ar.md): الخادم — exports: JUMP, eventId, isAbove, decide — tests: latest-engine-rootcause.test.js, latest-engine.test.js, update-decision.test.js
 - `update-engine.js` ~350L — مجسّات Update Engine على الجهاز. — exports: legacyUpdatesAllowed, setLegacyUpdateMode, updateReportStatus, connectUpdates, flush, report, noteListed, connectLocalMangaObserver +4 — tests: great-stabilization.integration.test.js, latest-atomic-pipeline.test.js, latest-sweep.test.js, source-policy-feed.test.js +7
-- `updater.js` ~200L — تحديث Android: فحص وتنزيل من الإعدادات، مع التحقق من البصمة والتوافق. — exports: MANIFEST_URL, DEBUG_MANIFEST_URL, manifestForChannel, isNewer, decideUpdate, dismissedRecently, dismiss, deviceInfo +9 — tests: updater.test.js
+- `update-panel.js` ~150L — بانل التحديث الواحد: أندرويد والويب وويندوز (المالك، 30 ديسمبر: «بانل احترافي فيه التحديث وش فيه، فيه زر تح… — exports: speedMeter, progressFacts, noteParts, backFromUpdatePanel, openUpdatePanel — tests: back-exit.test.js, update-panel.test.js
+- `updater.js` ~200L — تحديث Android: فحص وتنزيل من الإعدادات، مع التحقق من البصمة والتوافق. — exports: MANIFEST_URL, DEBUG_MANIFEST_URL, manifestForChannel, isNewer, decideUpdate, dismissedRecently, dismiss, deviceInfo +9 — tests: update-panel.test.js, updater.test.js
 - `usage-meter.js` ~50L — وقت الاستخدام: يُجمع هنا ويُرسل عملية واحدة كل عشر دقائق وعند مغادرة التطبيق. — exports: USAGE_FLUSH_MS, createUsageMeter — tests: usage-meter.test.js
 - `watch-position.js` ~100L — موضع التوقف داخل الحلقة أو الفيلم بين أجهزتك (ANX1). — exports: MIN_SESSION_MS, POSITION_EVERY_MS, FEATURE, animePositionKey, cinemaPositionKey, createPositionSync, animeLocalKey, cinemaLocalKey +2 — tests: watch-position.test.js
 - `watch-recovery.js` ~90L — مواضع مشاهدة فاتت الواجهة: محرك رسم الـWebView قد يموت والمشغّل الأصلي فوقه، فتقوم الواجهة ولا تعرف ما كان … — exports: recoverWatched, collectWatched — tests: watch-recovery.test.js

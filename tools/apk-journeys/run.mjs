@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
 import { closeFriends, mountFriends, readFriends } from './friends-stage.mjs';
+import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
@@ -602,6 +603,37 @@ await journey('بنر الرئيسية (30 ديسمبر): السينمائي ي�
   await page.screenshot({ path: join(OUT, 'home-manga.png') }).catch(() => {});
   if (!first || first !== later) fail(`المانجا لفّت وحدها: ${first} ثم ${later}`);
   return { hero: top.hero, height: top.height, down: down.scene, drawer: seen.drawer, manga: first };
+});
+
+await journey('بانل التحديث (30 ديسمبر): وش الجديد وزر تحديث وإلغاء، والتنزيل بنسبته وسرعته وباقيه، وزر الرجوع يخفيه ثم يغلقه بلا خروج', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.evaluate(mountUpdate);
+  const steps = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps)}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const back = async () => { await device.shell('input keyevent KEYCODE_BACK'); await wait(800); return page.evaluate(readUpdate); };
+  const offer = steps.offer = await page.evaluate(readUpdate);
+  await page.screenshot({ path: join(OUT, 'update-offer.png') }).catch(() => {});
+  if (!offer.open || offer.notes !== 3 || !offer.goSeen || !offer.laterSeen || offer.go.height < 44 || offer.later.height < 44 || offer.later.bottom > offer.height) fail('العرض ناقص أو خارج الشاشة');
+  if (offer.started || offer.laterText !== 'إلغاء') fail('بدأ التنزيل بلا ضغطة أو لا إلغاء');
+  await device.shell(`input tap ${Math.round(offer.go.x * offer.dpr)} ${Math.round((offer.go.y + offer.inset) * offer.dpr)}`);
+  await wait(700);
+  if ((await page.evaluate(readUpdate)).started !== 1) fail('الضغطة لم تبدأ التنزيل مرة واحدة');
+  await page.evaluate(downloadHalf);
+  const half = steps.half = await page.evaluate(readUpdate);
+  await page.screenshot({ path: join(OUT, 'update-download.png') }).catch(() => {});
+  if (half.label !== '50٪' || half.stats[0] !== '30 من 60 ميجا' || !/ميجا\/ث$/.test(half.stats[1] ?? '') || !/^باقي/.test(half.stats[2] ?? '')) fail('النسبة أو الحجم أو السرعة أو الباقي غير ظاهر');
+  const hidden = steps.hidden = await back();
+  if (hidden.open || hidden.postponed) fail('الرجوع أثناء التنزيل لم يخفِ البانل أو أجّل التحديث');
+  await page.evaluate(failDownload);
+  await wait(700);
+  const failed = steps.failed = await page.evaluate(readUpdate);
+  if (!failed.open || failed.say !== 'انقطع النت' || !failed.goSeen) fail('الفشل لم يرجع البانل بسببه وزر المحاولة');
+  const closed = steps.closed = await back();
+  if (closed.open || closed.postponed !== 1) fail('الرجوع لم يغلق البانل');
+  const front = (await device.shell('dumpsys activity activities')).toString().split('\n').filter((l) => /topResumedActivity|mResumedActivity/.test(l)).join(' ');
+  if (!front.includes(PKG)) fail('الرجوع أخرج المستخدم من التطبيق');
+  return steps;
 });
 
 await journey('الأصدقاء (30 ديسمبر): المجلس يُفتح بلمسة حقيقية على آخر رسالة، ولوحة مفاتيح الجهاز لا تغطي الكتابة ولا آخر رسالة، والرسالة تُرسل مرة', async () => {

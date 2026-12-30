@@ -809,23 +809,17 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
   display: flex; align-items: center; gap: 12px;
   padding: 12px 12px 12px 14px;
   border-radius: 18px;
-  background: rgba(18, 14, 30, 0.97);
-  box-shadow: inset 0 0 0 1px rgba(143, 92, 255, 0.45), 0 18px 40px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(14px);
+  background: #0f0f0f;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
 }
 .vupdate__copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .vupdate__copy strong { font-size: 15px; font-weight: 750; }
-.vupdate__copy span { font-size: 12.5px; color: #bab6c6; }
-.vupdate__notes { margin: 6px 0 0; padding-inline-start: 16px; font-size: 12.5px; color: #d9d5e4; line-height: 1.5; }
+.vupdate__copy span { font-size: 12.5px; color: #c4c4c4; }
+.vupdate__notes { margin: 6px 0 0; padding-inline-start: 16px; font-size: 12.5px; color: #d6d6d6; line-height: 1.5; }
 .vupdate__notes li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vupdate .vupdate__go {
-  flex: none; min-width: 84px; height: 42px; padding: 0 18px;
-  border: 0; border-radius: 99px; background: #8f5cff; color: #fff; font-weight: 750; font-size: 14px;
-}
-.vupdate .vupdate__go:disabled { opacity: 0.8; }
 .vupdate .vupdate__later {
   flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%;
-  background: transparent; color: #85809a; font-size: 22px; line-height: 1;
+  background: transparent; color: #b9b9b9; font-size: 22px; line-height: 1;
 }
 /* سؤال مستودع الإضافات (extension-consent.js): بطاقة التحديث نفسها، بصف لكل مستودع */
 .vask {
@@ -850,15 +844,6 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
 .vask .vask__yes { background: #8f5cff; }
 .vask .vask__no { background: rgba(255, 255, 255, 0.1); }
 .vask button:disabled { opacity: 0.6; }
-/* إجباري: يغطي التطبيق حتى يُثبَّت. لا × ولا رجوع */
-.vupdate--required {
-  inset: 0; bottom: 0; z-index: 400;
-  display: grid; place-items: center; padding: 24px;
-  background: rgba(5, 4, 10, 0.92);
-}
-.vupdate--required .vupdate__card { flex-direction: column; align-items: stretch; text-align: center; width: min(360px, 100%); padding: 22px; gap: 16px; }
-.vupdate--required .vupdate__notes { text-align: start; }
-
 /* ───── شاشة التحديث الإجباري (force-update.js) — تصميم أوبسيديان أحادي اللون ───── */
 .vfu {
   position: fixed;
