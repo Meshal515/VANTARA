@@ -124,6 +124,9 @@ data class PieceRead(val piece: Int, val offset: Int, val length: Int)
 
 /** Pure bounds/selection rules, shared by native loader and regression tests. */
 object TorrentPolicy {
+    /** القطع الخارجة من النافذة التي تُجعل «لا تُنزَّل»: الناقصة وحدها. */
+    fun toIgnore(leaving: List<Int>, have: (Int) -> Boolean): List<Int> = leaving.filterNot(have)
+
     /**
      * متتبّعات عامة معروفة وثابتة (مجالات عامة لا عناوين رقمية): تمرّ بفلتر الشبكة نفسه
      * (apply_ip_filter_to_trackers + ssrf_mitigation) مثل أي متتبّع من الإضافة.

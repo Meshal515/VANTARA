@@ -7,7 +7,6 @@
 - **Node.js 22+** و**pnpm 10.33.0** (مذكوران في `package.json`).
 - أدوات Android SDK وJDK/Gradle لبناء التطبيق الأصلي.
 - بيئة Windows مناسبة لبناء/اختبار مثبت Electron ومشغّل mpv ومحركي libtorrent وrqbit؛ اختبارات Linux لا تثبت وحدها جودة الفيديو على Windows.
-- Docker وقاعدة البيانات فقط عند العمل على خدمات `apps/api` والمكدس المستضاف ذاتيًا.
 
 ## البداية السريعة
 
@@ -29,7 +28,7 @@ pnpm lint
 pnpm test
 ```
 
-**ملاحظة:** `pnpm dev` في الجذر يبدأ `@vantara/api`، وليس خادم واجهة المتصفح. لا تعتبر فتح `index.html` مباشرة بديلًا عن بيئة HTTP المناسبة للـPWA والمزامنة.
+**ملاحظة:** لا تعتبر فتح `index.html` مباشرة بديلًا عن بيئة HTTP المناسبة للـPWA والمزامنة.
 
 ## تشغيل واختبار كل منصة
 
@@ -40,7 +39,6 @@ pnpm test
 | Android debug | `npx cap sync android` ثم `cd android && ./gradlew :app:assembleDebug` | build مناسب للمعمارية + تجربة جهاز أو محاكي |
 | Windows Desktop | `apps/desktop/`، `tools/build-windows.mjs` | اختبارات Desktop + تطبيق فعلي مع ملفات mpv ومحرك التورنت المقرر |
 | خدمات الحسابات | `services/sync-worker/` | اختبارات العقود والهوية + صلاحيات D1 والتحقق من النشر |
-| خادم المحتوى الاختياري | `apps/api/` و`infra/` | Migrations + اختبارات قواعد البيانات + شروط التشغيل |
 
 للتفاصيل المثبتة والخطوات الخاصة بكل بيئة راجع الملفات المتخصصة بدل اختراع أمر بناء واحد لجميع المنصات.
 
@@ -86,4 +84,4 @@ pnpm test
 - قد تظهر حزمة Android قبل انتهاء بناء Windows؛ راجع **ملفات الإصدار نفسه** للتأكد.
 - تأكد من أصل الثنائيات وبصمات SHA256 عند توزيع حزم Windows/APK.
 - الشرح المعتمد لمسار التحديث: [UNIFIED_UPDATES](UNIFIED_UPDATES.md)، والتاريخ الفعلي: [GitHub Releases](https://github.com/Meshal515/VANTARA/releases).
-- `docs/DEPLOY.md` يختص بمكدس المحتوى الذاتي؛ **ليس دليل نشر شاملًا لكل خدمات VANTARA**.
+- خادم المحتوى الذاتي وخدمة الترجمة بـPython أُرشفا: [ARCHIVED_SERVICES](ARCHIVED_SERVICES.md).

@@ -154,6 +154,10 @@ describe('chapter dates', () => {
     expect(parseDate('2 hours ago', now)).toBe(now - 2 * 36e5);
     expect(parseDate('اليوم', now)).toBe(Date.UTC(2026, 9, 2));
     expect(parseDate('2026-09-14', now)).toBe(Date.UTC(2026, 8, 14));
+    // طابع كامل يحفظ ساعته، والموقع الذي يكتب الشهر أولًا لا يصير تاريخًا في سنة لاحقة
+    expect(parseDate('2026-09-14T21:40:00+03:00', now)).toBe(Date.UTC(2026, 8, 14, 18, 40));
+    expect(parseDate('09/25/2026', now)).toBe(Date.UTC(2026, 8, 25));
+    expect(parseDate('25/09/2026', now)).toBe(Date.UTC(2026, 8, 25));
     expect(parseDate('١٤ سبتمبر، ٢٠٢٦', now)).toBe(Date.UTC(2026, 8, 14));
     expect(parseDate('September 14, 2026', now)).toBe(Date.UTC(2026, 8, 14));
     expect(parseDate('14 أيلول 2026', now)).toBe(Date.UTC(2026, 8, 14));

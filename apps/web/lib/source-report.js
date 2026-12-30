@@ -27,12 +27,31 @@ function schedule() {
   if (!timer && transport) timer = setTimeout(() => void flushSourceReports(), FLUSH_MS);
 }
 
+/**
+ * رموز المحركات (ExtensionFailure.kt، suwayomi-engine.cjs، pwa/net/fetcher.js) تقول النوع بلا تخمين. الرسالة وحدها لا
+ * تكفي: طلب التحقق يصل بالعربية («الموقع يطلب تحققًا») فكان يُعدّ «خطأ»، وعمود الحماية في تقرير الصحة صفرًا دائمًا.
+ */
+const CHALLENGE_CODES = new Set(['VERIFICATION_REQUIRED', 'SITE_VERIFICATION', 'VERIFY', 'challenge']);
+const TIMEOUT_CODES = new Set(['SITE_TIMEOUT', 'OPERATION_TIMEOUT', 'TIMEOUT', 'timeout']);
+
 /** نتيجة خطأ → outcome للعقد: مهلة، حماية، أو خطأ. */
 export function outcomeOf(error) {
+  const code = String(error?.code ?? '');
+  if (CHALLENGE_CODES.has(code)) return 'challenge';
+  if (TIMEOUT_CODES.has(code) || error?.name === 'TimeoutError') return 'timeout';
   const m = String(error?.message ?? error ?? '');
   if (/timeout|timed out|لم يرد|مهلة/i.test(m)) return 'timeout';
   if (/challenge|cloudflare|captcha|just a moment/i.test(m)) return 'challenge';
   return 'error';
+}
+
+/**
+ * سبب قصير للتقرير: `fallback` (الخطوة)، ومعه رمز المحرك الثابت إن وُجد (`search_failed:SITE_HTTP_403`). بدونه كان
+ * التقرير يقول «فشل البحث» لكل الأسباب، فلا يُعرف هل رفض الموقع أم تعطلت الإضافة أم انقطع الاتصال. رمز فقط: لا رسالة ولا رابط.
+ */
+export function reasonOf(error, fallback = 'failed') {
+  const code = String(error?.code ?? '');
+  return /^[A-Za-z][A-Za-z0-9_]{2,48}$/.test(code) ? `${fallback}:${code}` : fallback;
 }
 
 /**

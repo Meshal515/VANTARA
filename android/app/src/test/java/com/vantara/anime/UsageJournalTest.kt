@@ -39,4 +39,14 @@ class UsageJournalTest {
         assertEquals(9_360_000L, total)
         file.parentFile.deleteRecursively()
     }
+
+    @Test fun `an unreadable journal is set aside and time counts again`() {
+        val file = Files.createTempDirectory("usage-test").resolve("usage.json").toFile()
+        file.writeText("{\"ready\":[{\"id\"")
+        val owner = UsageOwner("u1", "anime", "anime:1", "One", null)
+        UsageJournal(file).credit(owner, 5_000, 1_800_000_000_000)
+        assertEquals(5_000L, UsageJournal(file).peek("u1").single().activeMs)
+        assertTrue("kept for diagnosis", java.io.File(file.path + ".bad").isFile)
+        file.parentFile.deleteRecursively()
+    }
 }

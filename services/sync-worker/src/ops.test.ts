@@ -597,12 +597,10 @@ describe('B8 server-derived activity', () => {
     expect(notification?.values).toContain('mansour');
   });
 
-  it('creates one pending receipt row for each other account on a social event', () => {
+  it('writes one activity row per social event, not one receipt per member', () => {
+    // إيصالات النشاط لم يملأها عميل ولم تعرضها شاشة، وكانت صفًا وأربعة فهارس لكل عضو في كل نشاط
     const out = translate('rating.set', { seriesRef: 's1', score: 9 });
-    const receipts = out
-      .filter((entry) => entry.sql.includes('INSERT INTO activity_receipts'))
-      .map((entry) => entry.values[1]);
-    expect(receipts).toEqual(['mansour', 'ngm']);
+    expect(out.filter((entry) => entry.sql.includes('INSERT INTO activity')).map((entry) => entry.sql.includes('activity_receipts'))).toEqual([false]);
   });
 });
 

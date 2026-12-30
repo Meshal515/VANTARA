@@ -27,6 +27,9 @@ const sourceFailure = (message) => (/VerifyError|IncompatibleClassChangeError|No
   : /HTTP error 409\b|CloudflareBypassException|Cloudflare bypass/.test(String(message))
     ? arabic('المصدر يطلب تحققًا من المتصفح: افتح الإضافات واضغط «تحقق» ثم أعد المحاولة', 'challenge')
     : arabic(cleanError(message) || 'تعذّر الطلب من المصدر', 'SOURCE_ERROR'));
+/** عطل لحظي من الموقع أو الشبكة أو المحرك، لا قدرة غائبة في المصدر. */
+const transientFailure = (error) => ['challenge', 'ENGINE_HTTP', 'ENGINE_START'].includes(error?.code) || ['TimeoutError', 'AbortError'].includes(error?.name)
+  || /HTTP error (?:403|408|425|429|5\d\d)\b|timed? ?out|timeout|UnknownHost|Connection (?:reset|refused)|Failed to connect|unexpected end of stream|fetch failed|لم يرد/i.test(String(error?.message ?? ''));
 const gqlString = (value) => JSON.stringify(String(value ?? ''));
 const cleanError = (message) => String(message ?? '').replace(/(?:https?:\/\/)\S+/gi, '[رابط]').replace(/^(?:[\w.]+(?:Exception|Error):\s*)+/, '').slice(0, 220);
 
@@ -205,7 +208,8 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
     const out = data?.fetchSourceManga;
     // فشل المصدر لا يُعرض قائمة فارغة صامتة (ويندوز حقيقي: Team X «فارغ» في 93ms كان VerifyError مخفيًا)
     if (!out && errors.length) throw sourceFailure(errors[0]?.message);
-    const mangas = (out?.mangas ?? []).map((m) => { mangaIds.set(`${source}\n${m.url}`, m.id); return toManga(m); });
+    // صف بلا رابط أو بلا عنوان لا يُفتح ولا يُطابَق: يُترك وحده (كالـAPK) بدل أن يُرفض به ردّ المصدر كله
+    const mangas = (out?.mangas ?? []).filter((m) => m?.url && String(m.title ?? '').trim()).map((m) => { mangaIds.set(`${source}\n${m.url}`, m.id); return toManga(m); });
     return { mangas, hasNextPage: Boolean(out?.hasNextPage), page: Number(page) || 1 };
   }
   async function paged(args, type) {
@@ -218,7 +222,9 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
     const known = listings.get(id);
     if (known) return fetchPage(id, known, page);
     // مثل الـAPK: البحث الفارغ بفلاتر المصدر الافتراضية هو الكتالوج الكامل، وإلا الرائج
-    const all = await fetchPage(id, 'SEARCH', 1, '').catch(() => null);
+    // فشل عابر (شبكة، مهلة، 429، 5xx، تحقق) ليس «هذا المصدر بلا بحث فارغ»: يصعد ولا يُحفظ المسار. كان يُثبَّت الرائج
+    // لبقية التشغيل، فيظهر كتالوج مصدر من آلاف الأعمال كأنه قائمة ترتيبه القصيرة
+    const all = await fetchPage(id, 'SEARCH', 1, '').catch((error) => { if (transientFailure(error)) throw error; return null; });
     if (all?.mangas?.length) { listings.set(id, 'SEARCH'); return page === 1 ? all : fetchPage(id, 'SEARCH', page); }
     listings.set(id, 'POPULAR');
     return fetchPage(id, 'POPULAR', page);

@@ -162,12 +162,12 @@ Patch B2. جداولها تعيش اليوم في PostgreSQL، وملكيتها 
 
 ## 7. الحرس
 
-ثلاثة مستويات، كلها في CI:
+مستويان، كلاهما في CI:
 
 1. `assertSingleOwner()` في `packages/domain/src/ownership.test.ts` — يفشل على نوع
    بمالكين، أو مخزن مالك ومرآة لنفس النوع، أو جدول واحد تحت نوعين، أو جدول حيّ
    ومتقاعد معًا.
 2. `no code writes or reads a retired table` في `tools/repository-safety.test.mjs` —
    يقرأ قائمة المتقاعد من المصفوفة نفسها ويمسح كل ملفات المستودع.
-3. `data ownership freeze` في `apps/api/src/app.test.ts` — يثبت أن كل مسار مُلغى
-   يرجع 404 فعلًا على تطبيق حقيقي.
+
+الثالث كان يفحص مسارات خادم المحتوى، وأُرشف معه: [ARCHIVED_SERVICES](ARCHIVED_SERVICES.md).

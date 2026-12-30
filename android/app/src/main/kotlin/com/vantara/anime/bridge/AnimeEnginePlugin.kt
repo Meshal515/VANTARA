@@ -661,6 +661,8 @@ class AnimeEnginePlugin : Plugin() {
                 userStore.commitInstall(token, user) { next ->
                     engine.setUserSources(next.extensions.flatMap { it.entries() })
                 }
+                // تنظيف اختياري بعد التفعيل: فشله لا يقلب تثبيتًا نجح
+                runCatching { inspector.prune(pkg, setOfNotNull(user.sha256, previous?.sha256)) }
                 call.resolve(JSObject().put("id", user.id).put("ids", JSArray(entries.map { it.id }))
                     .put("sourceCount", entries.size))
             } catch (t: Throwable) { failure(call, t) }

@@ -31,6 +31,8 @@ object ExtensionFailure {
         chain.firstNotNullOfOrNull { it as? HostCoolingException }?.let {
             return Verdict(Owner.SITE, "HOST_COOLING", it.message ?: "الموقع يطلب التمهّل؛ أعد المحاولة بعد قليل")
         }
+        if (chain.any { it is dev.vantara.spike.PayloadTooLargeException })
+            return Verdict(Owner.SITE, "SITE_RESPONSE_TOO_LARGE", "ردّ الموقع أكبر من المعقول فأُوقف؛ الخلل من الموقع")
         chain.firstNotNullOfOrNull { it as? PageImageException }?.let {
             return if (it.noImageUrl) Verdict(Owner.EXTENSION, "PAGE_NO_IMAGE", "الإضافة لم تُرجع رابط صورة لهذه الصفحة")
             else Verdict(Owner.SITE, "SITE_NOT_IMAGE", "الموقع ردّ بصفحة بدل الصورة (حماية أو كثرة طلبات)؛ أعد المحاولة بعد لحظة")

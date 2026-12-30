@@ -105,7 +105,10 @@ describe('B8 op context loading', () => {
       payload: { commentId: 'comment-0', emoji: '❤️', active: true },
     });
 
-    const ctx = await loadOpContext(reactions, env);
+    // التفاعل وحده لا يحتاج قائمة الأعضاء، والرسالة تُبلَّغ بها كلهم
+    expect((await loadOpContext(reactions, env)).accounts).toEqual([]);
+    queries.length = 0;
+    const ctx = await loadOpContext([...reactions, { opId: 'op-message', kind: 'majlis.send', payload: { kind: 'text', body: 'x' } }], env);
 
     expect(ctx.accounts).toEqual(['dahmi', 'mansour', 'ngm']);
     expect(Object.keys(ctx.comments ?? {})).toHaveLength(95);

@@ -140,3 +140,23 @@ describe('تشخيص فشل تحديث الـAPK', () => {
     delete globalThis.Capacitor;
   });
 });
+
+describe('فحص التحديث الذي طلبه المستخدم', () => {
+  const withPlugin = async (plugin, run) => {
+    const previous = globalThis.Capacitor;
+    globalThis.Capacitor = { Plugins: { AppUpdate: plugin } };
+    try { return await run(await import('./updater.js')); } finally { globalThis.Capacitor = previous; }
+  };
+  const offline = { info: async () => device(), manifest: async () => { throw new Error('Unable to resolve host'); } };
+
+  it('بلا اتصال يفشل الفحص، ولا يُقال «عندك آخر نسخة»', async () => {
+    await withPlugin(offline, ({ findUpdate }) => expect(findUpdate({ force: true })).rejects.toThrow(/resolve host/));
+    await withPlugin({ ...offline, manifest: async () => ({ json: '<html>' }) }, ({ findUpdate }) => expect(findUpdate({ force: true })).rejects.toThrow());
+  });
+
+  it('الفحص الخلفي يبقى صامتًا، والجهاز المحدّث يصل بلا تحديث', async () => {
+    await withPlugin(offline, async ({ findUpdate }) => expect(await findUpdate()).toBeNull());
+    const current = { info: async () => device({ versionCode: 9, staged: manifest().versionName }), manifest: async () => ({ json: JSON.stringify(manifest()) }) };
+    await withPlugin(current, async ({ findUpdate }) => expect(await findUpdate({ force: true })).toMatchObject({ web: null, apk: null }));
+  });
+});

@@ -141,4 +141,12 @@ class RemoteAddonTest {
         }
     }
 
+    @Test fun aRefusalKeepsItsStatusAndRequestedPause() {
+        val base = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(429).message("busy").header("Retry-After", "120").body("".toResponseBody()).build()
+        }.build()
+        val failure = org.junit.Assert.assertThrows(AddonHttpException::class.java) { RemoteAddonClient(base).request("https://addon.test/manifest.json", "r1") }
+        org.junit.Assert.assertEquals(429, failure.status)
+        org.junit.Assert.assertEquals("120", failure.retryAfter)
+    }
 }

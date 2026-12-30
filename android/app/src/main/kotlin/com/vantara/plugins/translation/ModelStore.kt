@@ -51,6 +51,9 @@ class ModelStore(context: Context) {
         )
         val EXPECTED_BYTES: Long = SPECS.sumOf { it.bytes }
 
+        /** يبقى للنظام بعد التنزيل. */
+        private const val SPACE_MARGIN = 200L * 1024 * 1024
+
         fun sha256Hex(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
@@ -178,37 +181,21 @@ class ModelStore(context: Context) {
             val target = File(dir, spec.file)
             if (present(spec, hashNow = true)) continue
             val tmp = File(dir, "${spec.file}.part")
-            val digest = MessageDigest.getInstance("SHA-256")
-            client.newCall(Request.Builder().url(spec.url).header("User-Agent", "vantara-android").build()).execute().use { res ->
-                require(res.isSuccessful) { "download HTTP ${res.code} ← ${spec.file}" }
-                var lastEmit = 0L
-                tmp.outputStream().use { sink ->
-                    res.body.byteStream().use { input ->
-                        val buf = ByteArray(256 * 1024)
-                        while (true) {
-                            if (cancelled.get()) {
-                                tmp.delete()
-                                error("cancelled")
-                            }
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            sink.write(buf, 0, n)
-                            digest.update(buf, 0, n)
-                            done += n
-                            val now = System.currentTimeMillis()
-                            if (now - lastEmit > 300) {
-                                lastEmit = now
-                                onProgress(done, total, spec.file)
-                            }
-                        }
-                    }
-                }
+            val before = done
+            // المتبقي وحده: ما وصل من محاولة سابقة محسوب على القرص أصلًا
+            val left = spec.bytes - tmp.length().coerceAtMost(spec.bytes)
+            if (dir.usableSpace in 1 until left + SPACE_MARGIN) throw java.io.IOException("NO_SPACE: ${(left + SPACE_MARGIN) / (1024 * 1024)}MB needed for ${spec.file}")
+            var lastEmit = 0L
+            val actual = ModelDownload.fetch(client, spec.url, tmp, spec.bytes, { cancelled.get() }) { have ->
+                done = before + have
+                val now = System.currentTimeMillis()
+                if (now - lastEmit > 300) { lastEmit = now; onProgress(done, total, spec.file) }
             }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
             if (actual != spec.sha256 || tmp.length() != spec.bytes) {
                 tmp.delete()
                 error("sha256 mismatch for ${spec.file}")
             }
+            done = before + spec.bytes
             if (!tmp.renameTo(target)) {
                 tmp.delete()
                 error("cannot place ${spec.file}")
@@ -237,5 +224,48 @@ class ModelStore(context: Context) {
      */
     fun requireInstalled() {
         if (!verifyAll()) error("models_missing")
+    }
+}
+
+/**
+ * نقل ملف نموذج واحد. الملفات حتى 206MB: انقطاع عند 95% كان يعيدها من الصفر، فعلى شبكة جوال متقطعة لا تكتمل أبدًا.
+ * الجزئي يبقى بعد الانقطاع ويُكمل بـRange، وبصمة الملف كاملًا تُطابق في النهاية كما كانت (المنادي)، فجزئي تالف لا يُعتمد.
+ */
+internal object ModelDownload {
+    /** ينزّل [url] إلى [part] مكملًا ما فيه، ويرجع بصمة الملف كله. [onBytes]: ما على القرص الآن. */
+    fun fetch(client: OkHttpClient, url: String, part: File, bytes: Long, cancelled: () -> Boolean, onBytes: (Long) -> Unit): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(256 * 1024)
+        var have = part.length().takeIf { it in 1 until bytes } ?: 0L
+        val request = Request.Builder().url(url).header("User-Agent", "vantara-android").apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+        client.newCall(request).execute().use { res ->
+            if (!res.isSuccessful) {
+                if (res.code == 416) part.delete()
+                throw java.io.IOException("download HTTP ${res.code}")
+            }
+            // المصدر تجاهل الاستئناف، أو رد من موضع آخر: من الصفر، لا لصق
+            if (have > 0 && (res.code != 206 || res.header("Content-Range")?.startsWith("bytes $have-") != true)) {
+                if (res.code == 206) { part.delete(); throw java.io.IOException("unexpected range") }
+                have = 0L
+            }
+            if (have > 0) part.inputStream().use { input ->
+                while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
+            }
+            java.io.FileOutputStream(part, have > 0).use { sink ->
+                res.body.byteStream().use { input ->
+                    while (true) {
+                        if (cancelled()) { part.delete(); error("cancelled") }
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        have += n
+                        if (have > bytes) { part.delete(); throw java.io.IOException("larger than expected") }
+                        sink.write(buf, 0, n)
+                        digest.update(buf, 0, n)
+                        onBytes(have)
+                    }
+                }
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

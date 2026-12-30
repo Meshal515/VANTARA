@@ -12,8 +12,11 @@ function applyUpdate(worker) {
   worker.postMessage('skip-waiting');
 }
 
-/** فحص المستخدم للـPWA: لا يدّعي أن النسخة حديثة عند فشل الشبكة. */
-export async function checkForUpdates(registration, { onReady = () => {} } = {}) {
+/**
+ * فحص المستخدم للـPWA: لا يدّعي أن النسخة حديثة عند فشل الشبكة.
+ * `onFailed`: بدأ التنزيل ولم يكتمل (انقطع، أو لا مساحة): المتصفح يرمي العامل الجديد بلا استثناء، والنسخة الحالية تبقى كما هي.
+ */
+export async function checkForUpdates(registration, { onReady = () => {}, onFailed = () => {} } = {}) {
   if (!registration) throw new Error('تعذّر الوصول لنظام تحديث PWA');
   await registration.update();
   if (registration.waiting) {
@@ -26,13 +29,14 @@ export async function checkForUpdates(registration, { onReady = () => {} } = {})
   // تابع فقط التنزيل الذي طلبه المستخدم، دون الاشتراك في تحديثات لاحقة.
   if (!manualDownloads.has(worker)) {
     const installed = () => {
-      if (worker.state !== 'installed') return;
+      if (worker.state !== 'installed' && worker.state !== 'redundant') return;
       worker.removeEventListener?.('statechange', installed);
-      const ready = manualDownloads.get(worker);
+      const request = manualDownloads.get(worker);
       manualDownloads.delete(worker);
-      ready?.(() => applyUpdate(worker));
+      if (worker.state === 'redundant') request?.onFailed();
+      else request?.onReady(() => applyUpdate(worker));
     };
-    manualDownloads.set(worker, onReady);
+    manualDownloads.set(worker, { onReady, onFailed });
     worker.addEventListener('statechange', installed);
     installed();
   }

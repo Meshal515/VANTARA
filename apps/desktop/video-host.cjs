@@ -42,6 +42,8 @@ function createVideoHost({getWindow,executable,scaleFactor=()=>1,spawn=spawnProc
       const window=getWindow();if(!window||window.isDestroyed())throw new Error('نافذة الفيديو غير متاحة');
       const state={session,windowId:null,closed:false,exited:false};active=state;
       const child=state.child=spawn(executable,[nativeWindowId(window.getNativeWindowHandle()),String(process.pid)],{stdio:['pipe','pipe','pipe'],windowsHide:true,shell:false});
+      // عملية انهارت: الكتابة قبل وصول حدث خروجها تعطي EPIPE، وبلا مستمع يُسقط العملية الرئيسية كلها. التعافي من exit أدناه
+      child.stdin.on('error',()=>{});
       let diagnostic='';child.stderr?.on('data',chunk=>{diagnostic=(diagnostic+chunk.toString('utf8')).slice(-1024);});
       try {
         state.windowId=await new Promise((resolve,reject)=>{

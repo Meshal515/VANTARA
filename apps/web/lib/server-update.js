@@ -154,6 +154,14 @@ export async function applyMissingMigrations(files, query) {
     const prefix = appliedPrefix(files, await readSchema(query));
     done = new Set(files.slice(0, prefix).map((f) => f.name));
     await recordMigrations([...done], query);
+  } else if (files.some((f) => !done.has(f.name))) {
+    // سجل توقف قبل ما طُبّق فعلًا (نسخة أقدم انقطعت أثناء كتابته): آخر هجرة تظهر كل جداولها وفهارسها في القاعدة تثبت أن
+    // ما قبلها اكتمل، فالهجرات بالترتيب. هي نفسها تُعاد: قد تكون توقفت قبل آخر جملها.
+    const seen = new Set((await query(`SELECT type, name FROM sqlite_master WHERE type IN ('table', 'index', 'trigger', 'view')`))
+      .map((r) => `${r.type === 'table' ? 'table' : 'object'}:${ident(r.name)}`));
+    const missed = files.slice(0, Math.max(0, appliedPrefix(files, seen) - 1)).map((f) => f.name).filter((name) => !done.has(name));
+    await recordMigrations(missed, query);
+    for (const name of missed) done.add(name);
   }
   const applied = [];
   for (const file of files) {
@@ -171,13 +179,14 @@ export async function applyMissingMigrations(files, query) {
   return applied;
 }
 
-/** يسجّل هجرات طُبّقت (عند الإنشاء كلها، وعند التحديث ما طُبّق). */
+/**
+ * يسجّل هجرات طُبّقت (عند الإنشاء كلها، وعند التحديث ما طُبّق). جملة واحدة: السجل يُكتب كله أو لا يُكتب. كان على دفعات
+ * من 40، فانقطاع بينها يترك سجلًا ناقصًا يعيد التحديث التالي هجراته، ومنها تحويلات بيانات.
+ */
 export async function recordMigrations(names, query) {
+  if (!names.length) return;
   const now = Date.now();
-  for (let i = 0; i < names.length; i += 40) {
-    const chunk = names.slice(i, i + 40);
-    await query(`INSERT OR IGNORE INTO ${MIGRATIONS_TABLE} (name, applied_at) VALUES ${chunk.map((n) => `('${String(n).replace(/'/g, "''")}', ${now})`).join(', ')}`);
-  }
+  await query(`INSERT OR IGNORE INTO ${MIGRATIONS_TABLE} (name, applied_at) VALUES ${names.map((n) => `('${String(n).replace(/'/g, "''")}', ${now})`).join(', ')}`);
 }
 
 /** ‹slug›.‹subdomain›.workers.dev ← رابط الخادم؛ والمعرّف القصير يعطي اسم قاعدته (cloudflare-wizard: vantara-‹id›). */

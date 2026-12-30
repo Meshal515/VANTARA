@@ -115,6 +115,27 @@ test('a portable copy or a failed download falls back to the manual installer li
   watch.close();
 });
 
+test('a full disk or a dropped connection says why and lets the person try again',async()=>{
+  const {parseHTML}=await import('linkedom');
+  const {document}=parseHTML('<html><head></head><body></body></html>');
+  let attempts=0;
+  const bridge={version:'0.4.12',channel:'debug',build:12,requestResource:async()=>({status:200,text:JSON.stringify(debugRelease(13))}),openUpdatePage:async()=>true,
+    downloadUpdate:async()=>{if(attempts++===0)throw new Error("Error invoking remote method 'vantara:download-update': Error: المساحة لا تكفي لتنزيل التحديث (220 ميغابايت)؛ حرر مساحة ثم حاول مجددًا");return {ready:true};}};
+  const watch=startDesktopUpdateWatch({bridge,doc:document});
+  await watch.check({force:true});
+  document.querySelector('[data-vantara-desktop-update] button').onclick();
+  await new Promise(r=>setTimeout(r,0));
+  const bar=document.querySelector('[data-vantara-desktop-update]');
+  assert.match(bar.textContent,/المساحة لا تكفي لتنزيل التحديث \(220 ميغابايت\)/);
+  assert.doesNotMatch(bar.textContent,/invoking|Error/);
+  const again=bar.querySelector('button');
+  assert.equal(again.textContent,'حاول مجددًا');
+  again.onclick();
+  await new Promise(r=>setTimeout(r,0));
+  assert.match(document.querySelector('[data-vantara-desktop-update]').textContent,/التحديث جاهز/);
+  watch.close();
+});
+
 test('Windows boot and resume never check, download or show an update', async () => {
   vi.useFakeTimers();
   const {parseHTML}=await import('linkedom');
