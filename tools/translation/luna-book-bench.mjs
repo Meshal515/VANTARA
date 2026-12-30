@@ -11,8 +11,9 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CRIES, HELD, KOREAN, PASSAGE, PASSAGE_HELD, SCENES, WORKS } from './luna-books.mjs';
 import { lintArabic } from './luna-exam.mjs';
+import { DIALOGUE_FACES } from '../../apps/web/lib/lettering-packs.js';
 
-const { values: opt, positionals: [modes = 'works', ...rest] } = parseArgs({ allowPositionals: true, options: { core: { type: 'string' }, out: { type: 'string' }, effort: { type: 'string', default: 'low' }, reps: { type: 'string', default: '1' }, review: { type: 'string', default: 'on' }, passage: { type: 'string', default: 'passage' }, polish: { type: 'boolean' }, show: { type: 'boolean' }, only: { type: 'string', default: 'murim,film,comedy' }, untitled: { type: 'boolean' } } });
+const { values: opt, positionals: [modes = 'works', ...rest] } = parseArgs({ allowPositionals: true, options: { core: { type: 'string' }, out: { type: 'string' }, reps: { type: 'string', default: '1' }, review: { type: 'string', default: 'on' }, passage: { type: 'string', default: 'passage' }, polish: { type: 'boolean' }, show: { type: 'boolean' }, only: { type: 'string', default: 'murim,film,comedy' }, untitled: { type: 'boolean' } } });
 const core = await import(opt.core ? pathToFileURL(opt.core).href : '../../apps/web/lib/luna-core.js');
 const send = (await import(process.env.LUNA_FETCH)).paidFetch({ who: 'المترجم', why: `book ${modes}` });
 const decode = async function* (body) { const d = new TextDecoder(); for await (const c of body) yield d.decode(c, { stream: true }); };
@@ -29,7 +30,7 @@ async function translate(pages, { title, memory, lang = 'en', chapter = 1, first
 async function profileOf(work, memory, lines) {
   const at = Date.now();
   const characters = memory.characters;
-  const built = core.buildLunaBook ? await core.buildLunaBook({ title: work.title, lines, characters, effort: opt.effort, call }) : await core.buildLunaProfile({ title: work.title, lines, characters, call });
+  const built = core.buildLunaBook ? await core.buildLunaBook({ title: work.title, lines, characters, faces: DIALOGUE_FACES, call }) : await core.buildLunaProfile({ title: work.title, lines, characters, call });
   usd += built.usd;
   if (built.book) Object.assign(memory, { book: core.growBook(null, built.book), quiet: built.book.quiet });
   else Object.assign(memory, { profile: built.notes ?? null, quiet: built.quiet === true });

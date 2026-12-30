@@ -5,7 +5,7 @@ import { TEXT_PROMPT_VERSION } from './translate.js';
 
 /** مفتاح الجهاز من طرف لطرف: الطابور الحقيقي فوق طبقة أصلية بديلة تبث كما يبث جسر أندرويد. */
 const page = (i, sources, over = {}) => ({ pageHash: `h${i}`, seriesRef: 's', seriesTitle: 'Work', chapterKey: 'c', pageIndex: i, sourceLang: 'en', image: { mediaType: 'image/jpeg', data: '', width: 1, height: 1 }, regions: sources.map((source, n) => ({ id: `r${n}`, source, kind: 'speech', box: [0, n, 1, n] })), ...over });
-const PROFILE = { genre: 'murim', world: 'عالم قاسٍ.', narrator: 'سرد مقتضب.', register: 'رسمي.', voices: [] };
+const PROFILE = { genre: 'murim', quiet: false, school: 'old', hand: 'يد جزلة.', narrator: 'سرد مقتضب.', manners: 'رسمي.', names: '', avoid: [], daily: [], salt: [], voices: [], phrases: [], samples: [], faces: ['legend'] };
 
 function device(answer, { reply = null } = {}) {
   const bodies = [];
@@ -19,7 +19,7 @@ function device(answer, { reply = null } = {}) {
       const user = body.input.at(-1).content.map((c) => c.text ?? '').join('\n');
       const asked = [...user.matchAll(/^(\d+) \[[^\]]*\] @\d+,\d+: ("(?:[^"\\]|\\.)*")/gm)].map((m) => ({ i: m[1], source: JSON.parse(m[2]) }));
       const review = user.includes('Review the regions above');
-      const json = body.text.format.name === 'work_character' ? PROFILE
+      const json = body.text.format.name === 'work_book' ? PROFILE
         : { lines: review ? [] : asked.map((a) => `${a.i}|${a.source.split(' ').at(-1)}|xx|speech|calm|${answer(a.source)}`), details: [], new_terms: [], characters: review ? [] : (answer.characters?.(asked) ?? []), summaries: [] };
       const wire = `event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: JSON.stringify(json) })}\n\nevent: response.completed\ndata: ${JSON.stringify({ type: 'response.completed', response: { usage: { input_tokens: 1000, output_tokens: 100 } } })}\n\n`;
       for (let at = 0; at < wire.length; at += 40) { onChunk(wire.slice(at, at + 40)); await null; }
@@ -39,7 +39,7 @@ describe('translation with the key on this device', () => {
     const seen = [];
     const out = await d.batcher.enqueueTextPage(page(1, ['HELLO THERE']), { interactive: true, onRegion: (r) => seen.push(r.arabic) });
     expect(seen).toEqual(['ترجمة Hello there']);
-    expect(out).toMatchObject({ status: 200, body: { cached: false, engine: `gpt-6-luna:s1:t${TEXT_PROMPT_VERSION}`, regions: [{ id: 'r0', arabic: 'ترجمة Hello there', mood: 'calm' }], work: { genre: null } } });
+    expect(out).toMatchObject({ status: 200, body: { cached: false, engine: `gpt-6-luna:s1:t${TEXT_PROMPT_VERSION}`, regions: [{ id: 'r0', arabic: 'ترجمة Hello there', mood: 'calm' }], work: { genre: null, face: null } } });
     expect(d.bodies[0]).toMatchObject({ model: 'gpt-6-luna', store: false, stream: true, service_tier: 'fast' });
     expect(d.bodies.every((b) => !b.tools && b.max_output_tokens <= 24000)).toBe(true);
     expect(JSON.stringify([d.bodies, [...d.kv]])).not.toMatch(/sk-|bearer|authorization/i);
@@ -83,10 +83,12 @@ describe('translation with the key on this device', () => {
     const kept = d.kv.get('luna:work:s').characters[0].arabic;
     for (const out of [a, b]) expect(new Set(out.body.regions.map((r) => r.arabic))).toEqual(new Set([`جاء ${kept} الآن`]));
     await settle();
-    expect(d.bodies.filter((x) => x.text.format.name === 'work_character')).toHaveLength(1);
+    expect(d.bodies.filter((x) => x.text.format.name === 'work_book')).toHaveLength(1);
     const later = await d.batcher.enqueueTextPage(page(3, ['KANG IS BACK 0.']), { interactive: true });
-    expect(later.body.work).toEqual({ genre: 'murim', looks: [], quiet: false });
+    expect(later.body.work).toEqual({ genre: 'murim', looks: [], quiet: false, face: 'legend' });
     expect(JSON.stringify(d.bodies.at(-2).input)).toContain('سرد مقتضب');
+    // والخط الذي أخذه العمل محفوظ لجيرانه
+    expect(d.kv.get('luna:faces')).toEqual([{ ref: 's', face: 'legend' }]);
   });
 
   it.each([

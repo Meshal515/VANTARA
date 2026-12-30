@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { sqliteEnv } from './test-d1.ts';
 import { handleTranslateText, streamEngineOf, textEngineOf } from './translate.ts';
 import { handleTranslateTextBatch } from './translation-batch.ts';
@@ -30,17 +30,17 @@ const plain = (asked: Asked[]): Answer => ({ lines: asked.map((a) => row(a.i, `�
 const USAGE = { input_tokens: 1000, output_tokens: 200, input_tokens_details: { cached_tokens: 500, cache_write_tokens: 100 } };
 const USD = (400 * 0.1 + 100 * 0.125 + 500 * 0.01 + 200 * 0.5) / 1e6;
 
-const PROFILE = { genre: 'murim', world: 'عالم فنون قتال قاسٍ.', narrator: 'سرد ملحمي مقتضب.', register: 'خطاب رسمي بين الطوائف.', voices: [{ name: 'Min', voice: 'وقور يزن كلامه' }] };
+const PROFILE = { genre: 'murim', quiet: false, school: 'old', hand: 'يدٌ جزلة قليلة الكلام.', narrator: 'سرد ملحمي مقتضب.', manners: 'خطاب رسمي بين الطوائف.', names: 'تُترجم أسماء الطوائف.', avoid: ['يا صاح'], daily: ['أجل', 'كلا'], salt: ['هيهات', 'ما توقعتك تجي'], voices: [{ name: 'Min', voice: 'وقور يزن كلامه', habit: 'اسمع يا بني', presence: 'plain' }], phrases: [{ source: 'Heaven Gate', arabic: 'بوابة السماء' }], samples: [{ source: 'Who goes there?', arabic: 'من القادم؟' }], faces: ['legend', 'royal', 'no-such-face'] };
 const LOOKS = { looks: [{ name: 'Baek', kind: 'family', color: '#b3202a', accent: null, look: 'أردية قرمزية', basis: 'art', sure: 9 }, { name: 'Ghost', kind: 'person', color: '#ffffff', accent: null, look: 'شبح', basis: 'art', sure: 3 }] };
-interface Options { cut?: (call: number) => number | null; gate?: Promise<void>; status?: (call: number) => Response | null }
+interface Options { cut?: (call: number) => number | null; gate?: Promise<void>; status?: (call: number) => Response | null; book?: (n: number) => object; bookGate?: Promise<void> }
 /** `cut`: نسبة ما يُبث من النص قبل أن ينقطع المزوّد. `gate`: يوقف البث بعد أول فقاعة حتى يُفتح. */
 function luna(answer: (asked: Asked[], call: number) => Answer, options: Options = {}) {
   const calls: Body[] = [];
   const profiles: Body[] = [];
   const fetcher = (async (_url: unknown, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as Body;
-    // طابع العمل نداء خلفي مستقل عن نداءات الترجمة
-    const side = { work_character: PROFILE, work_looks: LOOKS }[(body.text as { format: { name: string } }).format.name];
+    // دفتر العمل نداء خلفي مستقل عن نداءات الترجمة
+    const side = { work_book: options.book?.(profiles.length + 1) ?? PROFILE, work_looks: LOOKS }[(body.text as { format: { name: string } }).format.name];
     const character = Boolean(side);
     (character ? profiles : calls).push(body);
     const call = calls.length;
@@ -59,6 +59,7 @@ function luna(answer: (asked: Asked[], call: number) => Answer, options: Options
           c.enqueue(bytes.slice(33));
         };
         event('response.created', { response: { status: 'in_progress' } });
+        if (character && options.bookGate) await options.bookGate;
         for (let i = 0; i < text.length; i += 7) {
           event('response.output_text.delta', { delta: text.slice(i, i + 7) });
           if (i > full.indexOf('","') && options.gate) await options.gate;
@@ -73,7 +74,7 @@ function luna(answer: (asked: Asked[], call: number) => Answer, options: Options
 }
 
 interface Region { recipe?: Record<string, unknown>; id: string; arabic: string | null; kind: string; source?: string; speaker?: string | null }
-interface Event { look?: string[]; t: string; pageHash?: string; id?: string; arabic?: string | null; kind?: string; status?: number; body?: { cached?: boolean; engine?: string; error?: string; regions?: Region[]; summary?: string | null } }
+interface Event { mood?: string; look?: string[]; t: string; pageHash?: string; id?: string; arabic?: string | null; kind?: string; status?: number; body?: { cached?: boolean; engine?: string; error?: string; regions?: Region[]; summary?: string | null } }
 const read = async (response: Response) => (await response.text()).trim().split('\n').map((line) => JSON.parse(line) as Event);
 const pagesOf = (events: Event[]) => events.filter((e) => e.t === 'page');
 const regionsOf = (events: Event[]) => events.filter((e) => e.t === 'region');
@@ -154,14 +155,17 @@ describe('streamed page batches', () => {
       details: [{ i: 1, speaker: 'Jin', source: 'STOP NOW!' }],
       summaries: [{ page: 1, text: 'جين يوقفهم.' }],
     }));
-    const events = await run(env, [page(0, ['ST0P NOW!', 'BOOM'])], gpt.fetch);
+    // المؤثر على الرسم نفسه (free): يبقى كما رُسم
+    const mixed = page(0, ['ST0P NOW!', 'BOOM']);
+    mixed.regions[1]!.kind = 'free';
+    const events = await run(env, [mixed], gpt.fetch);
     expect(regionsOf(events).map((e) => [e.id, e.arabic, e.kind])).toEqual([['r0', 'توقف الآن!', 'speech'], ['r1', null, 'sfx']]);
     const body = pagesOf(events)[0]!.body!;
     expect(body.summary).toBe('جين يوقفهم.');
     // بلا lettering: الأسلوب من الجهاز ولا ينتظر الرد
     expect(body.regions).toEqual([
-      { id: 'r0', source: 'STOP NOW!', kind: 'speech', arabic: 'توقف الآن!', speaker: 'Jin', mood: 'shout', emphasis: ['الآن'] },
-      { id: 'r1', source: 'BOOM', kind: 'sfx', arabic: null, speaker: null, mood: 'calm', emphasis: [] },
+      { id: 'r0', source: 'STOP NOW!', kind: 'speech', arabic: 'توقف الآن!', lang: 'en', speaker: 'Jin', mood: 'shout', emphasis: ['الآن'] },
+      { id: 'r1', source: 'BOOM', kind: 'sfx', arabic: null, lang: 'en', speaker: null, mood: 'calm', emphasis: [] },
     ]);
   });
 });
@@ -387,21 +391,23 @@ it('the page being read pays for speed, pre-translation takes the half-price lan
 
 describe('each work has its own character', () => {
   const eight = (n: number) => page(n, Array.from({ length: 4 }, (_, i) => `ELDER MIN SPEAKS ${n} ${i}.`));
-  it('is learned once from the first pages, after the reply is closed, and enters every later prompt', async () => {
+  it('gets its own translator\'s book with its very first batch, once, and every later prompt is written in that hand', async () => {
     const { env, db } = setup();
     const gpt = luna((asked) => ({ ...plain(asked), characters: [{ name: 'Min', arabic: 'مين', gender: 'male' }] }));
     const first = await run(env, [eight(0), eight(1)], gpt.fetch);
     expect(first.at(-1)?.t).toBe('done');
-    expect(pagesOf(first)[0]?.body).toMatchObject({ work: { genre: null } });
+    // من أول رد: عالمه وخط حواره، لا من الفصل الثاني
+    expect(pagesOf(first)[0]?.body).toMatchObject({ work: { genre: 'murim', quiet: false, face: 'legend' } });
     expect(gpt.profiles).toHaveLength(1);
     const second = await run(env, [eight(2), eight(3)], gpt.fetch);
     expect(gpt.profiles).toHaveLength(1);
-    expect(promptOf(gpt.calls[0]!)).not.toContain('Character of this work');
-    expect(promptOf(gpt.calls[1]!)).toContain('سرد ملحمي مقتضب');
-    expect(promptOf(gpt.calls[1]!)).toContain('Min → مين, male, speaks: وقور يزن كلامه');
-    expect(pagesOf(second)[0]?.body).toMatchObject({ work: { genre: 'murim' } });
+    expect(promptOf(gpt.calls[0]!)).not.toContain('The book you work from');
+    for (const part of ['يدٌ جزلة قليلة الكلام', 'سرد ملحمي مقتضب', 'Min → مين, male', 'Min: وقور يزن كلامه، ولازمته «اسمع يا بني»', '"Who goes there?" → من القادم؟', 'هيهات']) expect(promptOf(gpt.calls[1]!)).toContain(part);
+    // عبارة العمل حين تظهر وحدها، والعامية لا تدخل الدفتر
+    for (const part of ['بوابة السماء', 'توقعتك']) expect(promptOf(gpt.calls[1]!)).not.toContain(part);
+    expect(pagesOf(second)[0]?.body).toMatchObject({ work: { genre: 'murim', face: 'legend' } });
     // كلفته مسجّلة كغيره، ولا تُحسب صفحة
-    expect(one(db, 'SELECT usd FROM translation_spend')?.usd).toBeCloseTo(USD * 3, 12);
+    expect(one(db, 'SELECT usd FROM translation_spend')?.usd).toBeCloseTo(USD * 3, 12); // ترجمتان ودفتر واحد
     expect(one(db, 'SELECT pages FROM translation_usage')?.pages).toBe(4);
     clean(db);
   });
@@ -410,12 +416,158 @@ describe('each work has its own character', () => {
     const gpt = luna(plain);
     await run(env, [page(8, ['HI.'])], gpt.fetch);
     expect(gpt.profiles).toHaveLength(0);
-    const broken = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => (String(init?.body).includes('work_character') ? new Response('{}', { status: 500 }) : gpt.fetch(url, init))) as typeof fetch;
+    const broken = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => (String(init?.body).includes('work_book') ? new Response('{}', { status: 500 }) : gpt.fetch(url, init))) as typeof fetch;
     await run(env, [eight(0), eight(1)], broken);
     expect(one(db, 'SELECT COUNT(notes) AS n FROM translation_profiles')?.n).toBe(0);
     await Promise.all([run(env, [eight(2), eight(3)], gpt.fetch), run(env, [eight(4), eight(5)], gpt.fetch)]);
     expect(gpt.profiles).toHaveLength(1);
     clean(db);
+  });
+  it('no bubble waits for the book, and a book that never comes does not hold the page', async () => {
+    const { env } = setup();
+    let open = () => {};
+    const gpt = luna(plain, { bookGate: new Promise((r) => { open = r; }) });
+    const kept: Array<Promise<unknown>> = [];
+    const response = await handleTranslateTextBatch(req([eight(0), eight(1)]), env, user, now, { fetch: gpt.fetch, sleep: async () => {}, waitUntil: (p) => kept.push(p) });
+    // الدفتر معلّق: كل الفقاعات والصفحتان و`done` تصل قبله
+    const events = await read(response);
+    expect([regionsOf(events).length, pagesOf(events).map((e) => e.status), events.at(-1)?.t]).toEqual([8, [200, 200], 'done']);
+    open();
+    await Promise.all(kept);
+    // ويُحفظ للصفحات بعدها
+    expect(pagesOf(await run(env, [eight(2)], gpt.fetch))[0]!.body).toMatchObject({ work: { genre: 'murim', face: 'legend' } });
+  });
+  it('grows after about a chapter and never changes what the reader already knows', async () => {
+    const { env, db } = setup();
+    const gpt = luna(plain, { book: (n) => (n === 1 ? PROFILE : { ...PROFILE, genre: 'royal', hand: 'يدٌ أخرى.', voices: [{ name: 'Min', voice: 'صوت مختلف', habit: null, presence: 'plain' }, { name: 'Sua', voice: 'سريعة ساخرة', habit: null, presence: 'plain' }], phrases: [{ source: 'heaven gate', arabic: 'باب الجنة' }, { source: 'Iron Oath', arabic: 'قسم الحديد' }], faces: ['novel'] }) });
+    const own = (n: number) => ({ ...eight(n), pageHash: (n + 16).toString(16).padStart(64, 'a') });
+    for (let n = 0; n < 24; n += 2) await run(env, [own(n), own(n + 1)], gpt.fetch);
+    await run(env, [own(24)], gpt.fetch);
+    expect(gpt.profiles).toHaveLength(2);
+    // الثاني يرى صفحات الفصل لا دفعته، والدفتر الأول أمامه
+    expect(promptOf(gpt.profiles[1]!)).toContain('يدٌ جزلة قليلة الكلام');
+    expect((promptOf(gpt.profiles[1]!).match(/⇒/g) ?? []).length).toBeGreaterThan(20);
+    const book = JSON.parse(String(one(db, 'SELECT book FROM translation_profiles')?.book)) as { voices: Array<{ name: string; voice: string }>; phrases: Array<{ arabic: string }>; face: string; school: string };
+    expect(book.voices.map((v) => [v.name, v.voice])).toEqual([['Min', 'وقور يزن كلامه'], ['Sua', 'سريعة ساخرة']]);
+    expect(book.phrases.map((p) => p.arabic)).toEqual(['بوابة السماء', 'قسم الحديد']);
+    expect([book.face, book.school]).toEqual(['legend', 'old']);
+  });
+  it('two works side by side do not wear the same dialogue face while another suits', async () => {
+    const { env } = setup();
+    const gpt = luna(plain);
+    const faces = [];
+    for (const n of [0, 1, 2]) faces.push((pagesOf(await run(env, [page(n, Array.from({ length: 6 }, (_, i) => `LINE NUMBER ${i} HERE.`), { seriesRef: `ext:work${n}`, chapterKey: `work${n}#1` })], gpt.fetch))[0]!.body as { work: { face: string } }).work.face);
+    expect(faces.slice(0, 2)).toEqual(['legend', 'royal']);
+    expect(['legend', 'royal']).toContain(faces[2]);
+  });
+});
+
+describe('nothing foreign stays in a bubble', () => {
+  it('a scream the model calls an effect is still said in Arabic, and a page saved before that is healed without a call', async () => {
+    const { env } = setup();
+    const gpt = luna((asked) => ({ lines: asked.map((a) => row(a.i, '', last(a.source), 'sfx', 'scream')) }));
+    const cries = page(0, ['GAHHH!!', 'HIC... UHN...']);
+    const events = await run(env, [cries], gpt.fetch);
+    expect(regionsOf(events).map((e) => [e.kind, e.arabic])).toEqual([['speech', 'آآآه!!'], ['speech', 'هِئ… آه…']]);
+    expect(gpt.calls).toHaveLength(1);
+    const { env: older } = setup();
+    await older.DB.prepare("INSERT INTO translation_pages (page_hash, engine, series_ref, chapter_key, page_index, source_lang, width, height, regions_json, summary, created_by, created_at) VALUES (?, ?, 'ext:work', 'work#1', 0, 'en', 800, 1200, ?, NULL, ?, 0)")
+      .bind(cries.pageHash, textEngineOf(older), JSON.stringify([{ id: 'r0', source: 'GAHHH!!', kind: 'sfx', arabic: null, speaker: null }, { id: 'r1', source: 'HIC... UHN...', kind: 'sfx', arabic: null, speaker: null }]), user).run();
+    const silent = luna(plain);
+    expect(pagesOf(await run(older, [cries], silent.fetch))[0]!.body!.regions!.map((r) => r.arabic)).toEqual(['آآآه!!', 'هِئ… آه…']);
+    expect(silent.calls).toHaveLength(0);
+  });
+  it('a word that is no cry is asked again, and an answer in the original language is not an answer', async () => {
+    const { env } = setup();
+    const gpt = luna((asked, call) => ({ lines: asked.map((a) => row(a.i, call === 1 ? (a.source === '쳇, 가자.' ? '快逃！' : '') : `عربي ${a.i}`, last(a.source), a.source === 'Yuta.' && call === 1 ? 'sign' : 'speech')) }));
+    const events = await run(env, [page(0, ['YUTA.', '쳇, 가자.'])], gpt.fetch);
+    expect(pagesOf(events)[0]!.body!.regions!.map((r) => [r.kind, r.arabic])).toEqual([['speech', 'عربي 1'], ['speech', 'عربي 2']]);
+    expect(gpt.calls).toHaveLength(2);
+  });
+  it('a father telling a guest about the past is talking: remembrance keeps its face for whoever is alone', async () => {
+    const { env } = setup();
+    const gpt = luna((asked) => ({ lines: asked.map((a) => row(a.i, 'نص', last(a.source), a.i === 2 ? 'narration' : 'speech', a.i === 3 ? 'epic' : 'memory')) }));
+    expect(regionsOf(await run(env, [page(0, ['I SAW HIM SUFFER.', 'SHE WAS KIND.', 'I REMEMBER IT.'])], gpt.fetch)).map((e) => e.mood)).toEqual(['calm', 'memory', 'calm']);
+  });
+  it('tells the model how much room a bubble has, only when the original threatens to overflow it', async () => {
+    const { env } = setup();
+    const gpt = luna(plain);
+    const tight = page(0, ['THIS SENTENCE IS FAR TOO LONG FOR ITS LITTLE BUBBLE.', 'FINE.']);
+    tight.regions.forEach((r) => Object.assign(r, { room: 30 }));
+    await run(env, [tight], gpt.fetch);
+    expect(promptOf(gpt.calls[0]!)).toMatch(/^1 \[bubble ≤30\]/m);
+    expect(promptOf(gpt.calls[0]!)).toMatch(/^2 \[bubble\]/m);
+  });
+});
+
+describe('any language: what the device cannot read, Luna reads', () => {
+  const SHEET = { mediaType: 'image/jpeg', data: 'U0hFRVQ=', width: 300, height: 400 };
+  const crop = (id: string, n: number, y: number) => ({ id, source: '', crop: n, kind: 'speech', box: [10, y, 210, y + 100] });
+  /** يقرأ المقصوصات بأرقامها المطبوعة: 1 كوري، و2 بلا كتابة. */
+  const reader = () => luna(plain);
+  const eyes = (gpt: ReturnType<typeof luna>, read: Record<number, string>) => (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as Body;
+    if (!promptOf(body).includes('picture on the sheet') || (body.text as { format: { name: string } }).format.name !== 'chapter_stream') return gpt.fetch(url, init);
+    const numbers = [...promptOf(body).matchAll(/^(\d+) \[[^\]]*\] @\d+,\d+: picture on the sheet/gm)].map((m) => Number(m[1]));
+    const inner = luna(() => ({ lines: numbers.map((n) => (read[n] ? row(n, `عربي ${read[n]!.length}`, read[n]) : row(n, '', '', 'sign'))), summaries: [{ page: 1, text: 'م', lang: 'ko' }] }));
+    const res = await inner.fetch(url, init);
+    seen.push(body);
+    return res;
+  }) as typeof fetch;
+  let seen: Body[] = [];
+  beforeEach(() => { seen = []; });
+
+  it('read lines and unread crops go in one request; the read ones do not wait for the picture, and every answer lands in its own bubble', async () => {
+    const { env, db } = setup();
+    const gpt = reader();
+    const mixed = page(0, ['HELLO THERE.'], { sheet: SHEET });
+    mixed.regions.push(...([crop('k2', 2, 400), crop('k1', 1, 600)] as unknown as typeof mixed.regions));
+    const events = await run(env, [mixed], eyes(gpt, { 1: '야! 그냥 도망가!' }));
+    const body = pagesOf(events)[0]!.body!;
+    expect(body.regions!.map((r) => [r.id, r.arabic, r.source, (r as { lang?: string }).lang])).toEqual([['r0', 'ترجمة Hello there.', 'HELLO THERE.', 'en'], ['k2', null, '', 'en'], ['k1', 'عربي 10', '야! 그냥 도망가!', 'ko']]);
+    expect(regionsOf(events).find((e) => e.id === 'k1')).toMatchObject({ source: '야! 그냥 도망가!', lang: 'ko' });
+    // طلب النص بلا صورة، وطلب المقصوصات فيه الورقة وحدها
+    expect(JSON.stringify(gpt.calls)).not.toContain('input_image');
+    expect(seen).toHaveLength(1);
+    expect(JSON.stringify(seen[0]).match(/input_image/g)).toHaveLength(1);
+    // والورقة لا تُحفظ
+    expect(JSON.stringify(db.prepare('SELECT * FROM translation_pages').all())).not.toContain(SHEET.data);
+  });
+
+  it('another device that names the crop differently finds it by its place; the same words elsewhere on the page do not', async () => {
+    const { env } = setup();
+    const gpt = reader();
+    const read = eyes(gpt, { 1: '가자.' });
+    await run(env, [page(0, [], { sheet: SHEET, regions: [crop('old1', 1, 600)] })], read);
+    const again = await run(env, [page(0, [], { sheet: SHEET, regions: [crop('new1', 1, 604)] })], read, {}, other);
+    expect(pagesOf(again)[0]!.body).toMatchObject({ cached: true, regions: [{ id: 'new1', arabic: 'عربي 3', source: '가자.' }] });
+    expect(seen).toHaveLength(1);
+    await run(env, [page(0, [], { sheet: SHEET, regions: [crop('new2', 1, 100)] })], read);
+    expect(seen).toHaveLength(2);
+  });
+
+  it('two requests for one page with different bubbles at once: neither erases the other, and nothing is paid for twice', async () => {
+    const { env } = setup();
+    const gpt = reader();
+    const read = eyes(gpt, { 1: '가자.' });
+    const lines = page(0, ['HELLO THERE.', 'GOOD NIGHT.']);
+    const eyesOnly = page(0, [], { sheet: SHEET, regions: [crop('k1', 1, 900)] });
+    const [, second] = await Promise.all([run(env, [lines], read), run(env, [eyesOnly], read)]);
+    if (pagesOf(second)[0]!.status !== 200) await run(env, [eyesOnly], read);
+    const whole = page(0, ['HELLO THERE.', 'GOOD NIGHT.'], { sheet: SHEET });
+    whole.regions.push(crop('k1', 1, 900) as unknown as (typeof whole.regions)[number]);
+    expect(pagesOf(await run(env, [whole], read))[0]!.body).toMatchObject({ cached: true, regions: [{ id: 'r0' }, { id: 'r1' }, { id: 'k1', arabic: 'عربي 3' }] });
+    expect([gpt.calls.length, seen.length]).toEqual([1, 1]);
+  });
+
+  it('a crop without its sheet, or an oversized sheet, is left out and never sent as an empty question', async () => {
+    const { env } = setup();
+    const gpt = reader();
+    for (const [n, sheet] of [undefined, { ...SHEET, data: 'A'.repeat(1_700_000) }, { ...SHEET, mediaType: 'text/html' }].entries()) {
+      const events = await run(env, [page(n, [], { ...(sheet ? { sheet } : {}), regions: [crop('k1', 1, 600)] })], eyes(gpt, { 1: 'x' }));
+      expect(pagesOf(events)[0]).toMatchObject({ status: 200, body: { regions: [] } });
+    }
+    expect([gpt.calls.length, seen.length]).toEqual([0, 0]);
   });
 });
 

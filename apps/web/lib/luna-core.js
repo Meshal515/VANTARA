@@ -339,7 +339,7 @@ function contextOf({ seriesTitle, chapterNumber, sourceLang, memory, before }, s
   if (sources.some((x) => /[\p{sc=Hira}\p{sc=Kana}]/u.test(x)) || unread) lines.push(JAPANESE_NOTES);
   if (memory.style) lines.push(`Style of the Arabic team that translated the earlier chapters (match it):\n${memory.style}`);
   if (memory.terms.length) lines.push(`Glossary (use exactly):\n${memory.terms.map((t) => `- ${t.term} → ${t.arabic}${t.kind ? ` [${t.kind}]` : ''}${t.note ? ` (${t.note})` : ''}`).join('\n')}`);
-  if (memory.characters.length) lines.push(`Characters:\n${memory.characters.map((c) => `- ${c.name} → ${c.arabic}${c.gender && c.gender !== 'unknown' ? `, ${c.gender}` : ''}${c.voice ? `, speaks: ${c.voice}` : ''}${c.presence ? `, always lettered ${c.presence}` : ''}`).join('\n')}`);
+  if (memory.characters.length) lines.push(`Characters:\n${memory.characters.map((c) => `- ${c.name} → ${c.arabic}${c.gender && c.gender !== 'unknown' ? `, ${c.gender}` : ''}${c.voice && !memory.book?.voices.some((v) => sameName(v.name, c.name)) ? `, speaks: ${c.voice}` : ''}${c.presence ? `, always lettered ${c.presence}` : ''}`).join('\n')}`);
   if (memory.summaries.length) lines.push(`Story so far in this chapter:\n${memory.summaries.map((s) => `- ${s}`).join('\n')}`);
   if (memory.recent.length) lines.push(`Last translated lines (keep continuity):\n${memory.recent.map((r) => `- ${r.speaker ?? '?'}: ${r.arabic}`).join('\n')}`);
   if (before?.length) lines.push(`Original lines just before the first page below (context only, do not translate):\n${before.map((s) => `- ${JSON.stringify(readableCase(s))}`).join('\n')}`);
@@ -632,7 +632,7 @@ export function lunaError(status, body) {
  *
  * يرجع `{ pages: Map(key → { regions, summary } | { status, error }), terms, characters, usd, model, perf }`.
  */
-export async function runLunaGroup({ pages, context, memory, effort, tier, model = LUNA_MODEL, review = false, polish = false, call, onRegion = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = () => Date.now() }) {
+export async function runLunaGroup({ pages, context, memory, effort, tier, model = LUNA_MODEL, review = false, polish = false, ready = null, call, onRegion = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = () => Date.now() }) {
   const began = clock();
   const all = [];
   for (const page of pages) {
@@ -813,6 +813,8 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
       for (const a of missing()) if (blank.has(a.i)) splitFromLead(a);
     }
     const drafted = all.filter((a) => answers.get(a.i)?.arabic);
+    // أول صفحات العمل تُترجم ودفتره يُكتب معها: المحرّر ينتظره قليلًا فيقرأ به. العربي معروض أصلًا
+    if (review && polish && ready && drafted.length) await Promise.race([ready, sleep(5000)]);
     if (review && !failed && drafted.length) await ask(drafted, { replace: true, drafts: new Map(answers) });
     return failed;
   }
@@ -840,6 +842,7 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
     }
   }
 
+  if (ready) await Promise.race([ready, sleep(2500)]);
   /** النص قد يتغير بعد الوصفة (تصحيح God): الكلمة الضاربة تبقى إن بقيت في النص. */
   const recipeOf = (i, arabic) => {
     const recipe = moment?.lines.get(i);
@@ -944,7 +947,7 @@ Work inside out: hear how an Arab novelist of exactly this kind of story would w
 - genre: the closest world.
 - quiet: true for a realistic, restrained story whose weight is in ordinary people's words (family, illness, grief, first love, slow life, an intimate film-like drama), even when it holds tears, a quarrel, a joke or one strange turn. false when battles, powers, horror, gags or spectacle are what people come for.
 - hand: two or three short Arabic sentences: who this translator is on the page. Height of the language, length and shape of sentences, connectors kept or dropped, how a question is asked, where the warmth or the bite lives.
-- narrator: one Arabic sentence: the narration's own voice, person, tense and rhythm.
+- narrator: one Arabic sentence: the narration's own temper and rhythm. Not its person or tense: those always follow the line itself.
 - manners: one Arabic sentence: how people address each other here, what happens to titles and honorifics, how insults and oaths sound.
 - names: one Arabic sentence: what is transliterated and what is translated here (places, techniques, organisations, food, school or army terms).
 - avoid: up to five Arabic words or turns that would betray another kind of story in this one.
@@ -1053,6 +1056,9 @@ export function growBook(old, found) {
 /** متى يُبنى ومتى يكبر: مع أول كلام يكفي، ثم بعد نحو فصل، ثم كلما تضاعف المقروء أربع مرات. */
 export const bookDue = ({ book, pages, builtAt }) => !book || book.v !== BOOK_VERSION || pages >= Math.max(24, (builtAt ?? 0) * 4);
 
+/** صوت شخصية كما يُحفظ معها ويُقرأ في سياق كل نداء. */
+export const voiceLine = (v) => `${v.voice}${v.habit ? `، ولازمته «${v.habit}»` : ''}`.slice(0, 220);
+
 /** خط الحوار للعمل: أول اختيارات الدفتر غير المستعمل في الأعمال القريبة، وإلا أقلها استعمالًا. */
 export function pickFace(faces, taken = []) {
   const uses = (id) => taken.filter((t) => t === id).length;
@@ -1066,11 +1072,12 @@ function bookText(book, sources) {
   return [
     `This work has its own translator, and on these pages you are that person. The book you work from:`,
     `- Hand: ${book.hand}`,
-    book.narrator ? `- Narration: ${book.narrator}` : null, book.manners ? `- Manners: ${book.manners}` : null, book.names ? `- Names: ${book.names}` : null,
+    book.narrator ? `- Narration (whoever says "I" in the original says أنا in Arabic): ${book.narrator}` : null, book.manners ? `- Manners: ${book.manners}` : null, book.names ? `- Names: ${book.names}` : null,
     book.avoid?.length ? `- Never here: ${book.avoid.join('، ')}` : null,
     Object.keys(book.daily ?? {}).length ? `- Everyday words in this work's mouth (bend them to the speaker's sex, number and mood): ${Object.entries(book.daily).map(([en, ar]) => `${en} → ${ar}`).join(' | ')}` : null,
     turns.length ? `- Turns of this hand. Whenever a line calls for the first shape, build it in the second (same meaning, bent to who speaks to whom), unless it would sound forced in that mouth: ${turns.map(([a, ours]) => `«${a}» → «${ours}»`).join(' | ')}` : null,
-    book.salt?.length ? `- Its salt, in about one line of four, where the original's tone has room for it; never as an added fact, and never bending a statement into a question or a doubt: ${book.salt.join('، ')}` : null,
+    book.salt?.length ? `- Its salt, a grain or two on a whole page and none on most lines, only where the original already has that attitude; never as an added fact, and never bending a statement into a question or a doubt: ${book.salt.join('، ')}` : null,
+    book.voices?.length ? `- How they speak, each unlike the other: ${book.voices.map((v) => `${v.name}: ${voiceLine(v)}${v.presence ? ` (always lettered ${v.presence})` : ''}`).join(' | ')}` : null,
     phrases.length ? `- Always the same: ${phrases.map((p) => `${JSON.stringify(p.source)} → ${p.arabic}`).join(' | ')}` : null,
     `- Lines already in this hand. Hear them before you write: they outrank the team's reference translations, and on a line no list covers they show how far from the neutral sentence this hand stands, with the meaning intact:\n${[...forksOf(book.school), ...(book.samples ?? [])].map((p) => `  ${JSON.stringify(p.source)} → ${p.arabic}`).join('\n')}`,
   ].filter(Boolean).join('\n');
@@ -1194,6 +1201,16 @@ function samePlace(a, b, arabic) {
  * ما دُفع لهذه الصفحة، لمن يسمّي فقاعاتها بمعرّفات أخرى. المعرّف أولًا (موضع الفقاعة في الصورة نفسها)، ثم نصها، الأقرب
  * أولًا وبترتيب الصفحة. كل محفوظة لفقاعة واحدة. يرجع `regions` بمعرّفات الطلب وترتيبه، و`rest` ما لم يطلبه هذا الجهاز.
  */
+const overlap = (a, b) => {
+  if (!Array.isArray(a) || !Array.isArray(b)) return 0;
+  const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+  const h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  const area = (r) => (r[2] - r[0]) * (r[3] - r[1]);
+  return w > 0 && h > 0 ? (w * h) / (area(a) + area(b) - w * h) : 0;
+};
+/** موضع المنطقة بالألف من صفحتها: يُحفظ مع عربيها، فلا يهم بأي مقاس صُغّرت الصورة. */
+export const placeOf = (box, width, height) => (Array.isArray(box) && width && height ? box.map((v, i) => Math.round((1000 * v) / (i % 2 ? height : width))) : null);
+
 export function matchSaved(asked, saved) {
   const said = (r) => (typeof r?.arabic === 'string' && r.arabic.trim() !== '') || (r?.arabic === null && SILENT.includes(r.kind));
   const left = new Set((saved ?? []).filter((r) => r && typeof r === 'object'));
@@ -1202,6 +1219,18 @@ export function matchSaved(asked, saved) {
   for (const region of asked) {
     const hit = byId.get(region.id);
     if (hit && samePlace(utterance(region.source), utterance(hit.source), hit.arabic) && left.delete(hit)) found.set(region.id, hit);
+    else if (!region.source?.trim() && region.at) {
+      // مقصوصة لا نص لها عند الجهاز: موضعها على الصورة نفسها يكفي
+      const near = [...left].filter((r) => said(r) && overlap(r.at, region.at) > 0.5).sort((a, b) => overlap(b.at, region.at) - overlap(a.at, region.at))[0];
+      if (near && left.delete(near)) found.set(region.id, { ...near, id: region.id });
+    }
+  }
+  // «GAHHH!!» حُفظت مؤثرًا قبل أن تُنطق: عربيها معروف بلا نداء، وما ليس صوتًا معروفًا يُسأل عنه
+  for (const region of asked) {
+    const hit = found.get(region.id);
+    if (!isBalloon(region) || hit?.kind !== 'sfx' || hit.arabic) continue;
+    const cry = cryArabic(region.source || hit.source);
+    if (cry) found.set(region.id, { ...hit, kind: 'speech', arabic: cry }); else found.delete(region.id);
   }
   const open = asked.filter((r) => !said(found.get(r.id))).map((region) => ({ region, text: utterance(region.source) }));
   const spare = [...left].filter(said).map((old) => ({ old, text: utterance(old.source) }));
@@ -1218,7 +1247,7 @@ export function matchSaved(asked, saved) {
     }
   }
   // «…» بلا كلام: لا جواب لها يُنتظر، فلا تُبقي صفحة محفوظة ناقصة
-  if (found.size) for (const { region, text } of open) if (!text.words.length && !found.has(region.id)) found.set(region.id, { id: region.id, source: region.source, kind: 'sign', arabic: null, speaker: null });
+  if (found.size) for (const { region, text } of open) if (!text.words.length && !Number.isInteger(region.crop) && !found.has(region.id)) found.set(region.id, { id: region.id, source: region.source, kind: 'sign', arabic: null, speaker: null });
   return { regions: asked.flatMap((r) => found.get(r.id) ?? []), rest: spare.filter((s) => s.text.words.length && left.has(s.old)).map((s) => s.old) };
 }
 
@@ -1244,7 +1273,7 @@ const UNDER_PRESENCE = new Set(['calm', 'menace', 'epic', 'playful', 'lord']);
  */
 export function steadyVoices(regions, memory, cast = []) {
   // ما ثبت في العمل يسبق ما سُمع في هذه الصفحات
-  const lasting = [...(memory?.characters ?? []).filter((c) => c.presence), ...cast];
+  const lasting = [...(memory?.characters ?? []).filter((c) => c.presence), ...(memory?.book?.voices ?? []).filter((v) => v.presence), ...cast];
   const tally = new Map();
   for (const r of regions) if (r.kind === 'speech' && r.speaker && ['calm', 'lord'].includes(r.mood)) tally.set(r.speaker, (tally.get(r.speaker) ?? 0) + (r.mood === 'lord' ? 1 : -1));
   const out = regions.map((r) => {
@@ -1263,7 +1292,8 @@ export function steadyVoices(regions, memory, cast = []) {
     out[n] = { ...b, kind: a.kind, mood };
   }
   if (!memory?.quiet) return out;
-  return out.map(({ recipe: _none, ...r }) => ({ ...r, mood: ['system', 'title'].includes(r.mood) ? r.mood : 'calm', emphasis: r.mood === 'title' ? r.emphasis : [] }));
+  // خط واحد للعمل كله: حتى حديث النفس
+  return out.map(({ recipe: _none, ...r }) => ({ ...r, kind: r.kind === 'thought' ? 'speech' : r.kind, mood: ['system', 'title'].includes(r.mood) ? r.mood : 'calm', emphasis: r.mood === 'title' ? r.emphasis : [] }));
 }
 
 /** دليلان على صوت المتكلم: حكم المحرّر عليه، وسطوره نفسها (اثنان فأكثر بصوت واحد ولا سطر عادي بينها). */
