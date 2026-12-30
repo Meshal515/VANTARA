@@ -8,6 +8,7 @@
  */
 
 import { adminRoute, consumeResetKey, isOwner, isSuspended } from './admin.ts';
+import { handleTranslationKey, TRANSLATION_KEY_PATH } from './translation-key.ts';
 import {
   CORRELATION_HEADER,
   correlationIdFrom,
@@ -866,6 +867,10 @@ export default {
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
 
+      if (path === TRANSLATION_KEY_PATH) {
+        const response = await handleTranslationKey(request, env, claims.userId, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, 'cache-control': 'no-store', ...cors } });
+      }
       const admin = await adminRoute(path, request, env, now, claims.userId, claims.deviceId);
       if (admin) return new Response(admin.body, { status: admin.status, headers: { ...JSON_HEADERS, ...cors } });
 

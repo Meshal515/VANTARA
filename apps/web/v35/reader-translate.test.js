@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseHTML } from 'linkedom';
 
 // الترجمة داخل القارئ كما يراها المستخدم: الكاش على الجهاز بذاكرة، والإضافة الأصلية وخادم الترجمة بديلان يعدّان ما طُلب منهما
 const kv = new Map();
@@ -22,27 +23,27 @@ const node = () => ({
   classList: { set: new Set(), add(...c) { c.forEach((x) => this.set.add(x)); }, remove(...c) { c.forEach((x) => this.set.delete(x)); }, toggle(c, on) { if (on) this.set.add(c); else this.set.delete(c); }, contains(c) { return this.set.has(c); } },
   setAttribute() {}, append(...n) { this.children.push(...n); }, remove() { this.isConnected = false; },
 });
-const picture = (src) => Object.assign(node(), { src, naturalHeight: 0 });
+const { document: dom } = parseHTML('<html><body></body></html>');
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 const until = async (check, ms = 3000) => { const end = Date.now() + ms; while (!check() && Date.now() < end) await tick(); return check(); };
 
 let calls;
 let online;
 let answer;
-let gates;
 const listeners = new Map();
 let n = 0;
 beforeEach(() => {
   n += 1;
   kv.clear();
   listeners.clear();
-  calls = { luna: [], analyzed: [], images: [] };
-  gates = [];
+  calls = { luna: [], images: [] };
   online = true;
   answer = async (body) => ({ status: 200, body: { engine: body.speed === 'fast' ? 'luna:t4:fast' : 'luna:t4', regions: [{ id: 'r1', kind: 'speech', arabic: 'مرحبًا' }] } });
   vi.stubGlobal('localStorage', memory());
   vi.stubGlobal('navigator', { get onLine() { return online; } });
-  vi.stubGlobal('document', { createElement: () => node() });
+  vi.stubGlobal('document', { fonts: { add() {} }, createElement: (tag) => (tag === 'canvas' ? { getContext: () => ({ measureText: (w) => ({ width: w.length * 50 }) }) } : dom.createElement(tag)), createElementNS: (...a) => dom.createElementNS(...a) });
+  vi.stubGlobal('FontFace', class { load() { return Promise.resolve(this); } });
+  vi.stubGlobal('Image', class { decode() { return Promise.resolve(); } });
   vi.stubGlobal('addEventListener', (type, fn) => listeners.set(type, (listeners.get(type) ?? new Set()).add(fn)));
   vi.stubGlobal('removeEventListener', (type, fn) => listeners.get(type)?.delete(fn));
   // بايتات كل صفحة من رابطها: رابط آخر = صورة أخرى
@@ -52,10 +53,7 @@ beforeEach(() => {
     Plugins: { Translation: {
       models: async () => ({ installed: true }),
       focusPage: async () => {},
-      analyzePage: async ({ path }) => {
-        calls.analyzed.push(path);
-        return { width: 800, height: 1200, thumbnail: 'AAAA', regions: [{ id: 'r1', box: [1, 2, 3, 4], kind: 'speech', source: `HI ${path}`, status: 'pending' }], perf: { stages: {}, counts: {} } };
-      },
+      quickPage: async ({ path, pageHash }) => ({ pageHash, width: 800, height: 1200, textless: false, thumbnail: 'AAAA', regions: [{ id: 'r1', box: [1, 2, 300, 40], area: [0, 0, 310, 50], shape: 'rect', flat: true, fill: '#ffffff', ink: '#000000', glyphHeight: 12, kind: 'speech', source: `HI ${path}`, status: 'pending' }], perf: { stages: {}, counts: {} } }),
       renderPage: async ({ path }) => ({ path: `/files/translated-pages${path}`, translated: 1, perf: { stages: {}, counts: {} } }),
     } },
   });
@@ -72,8 +70,12 @@ const sync = { translation: async (path, { body }) => path !== '/v1/translate/te
   : { status: 200, body: { pages: await Promise.all(body.pages.map(async (p) => ({ pageHash: p.pageHash, pageIndex: p.pageIndex, ...(await ask(p)) }))) } } };
 const segment = (number, pages, { sourceId = 'src', dir = `c${number}`, url = `/${dir}` } = {}) => {
   const slots = Array.from({ length: pages }, (_, i) => {
-    const img = picture(`${FILE}/${n}/${dir}/${i}.jpg`);
-    return { img, frame: { querySelector: () => img } };
+    const frame = dom.createElement('div');
+    const img = dom.createElement('img');
+    img.src = `${FILE}/${n}/${dir}/${i}.jpg`;
+    Object.assign(img, { naturalWidth: 800, naturalHeight: 1200, complete: true });
+    frame.append(img);
+    return { img, frame };
   });
   return { row: { lang: 'en', sourceId, number, chapter: { url } }, slots, current: 0 };
 };
@@ -222,4 +224,96 @@ it('turning translation on in the middle of a chapter waits for the pages in fro
   expect(await until(() => [20, 21, 22].every((i) => arabic(seg, i)))).toBe(true);
   expect(card()).toHaveLength(0);
   tl.destroy();
+});
+
+describe('bubbles first', () => {
+  /** خط بديل بعقد translate-line.js: الاختبار يقرر متى يصل ماذا. */
+  const fakeLine = (saved = null) => {
+    const pages = new Map();
+    return { pages, add: (p) => pages.set(p.index, p), drop: (only) => { for (const [i, p] of pages) if (only(p.key)) pages.delete(i); }, focus() {}, saved: async (meta) => saved?.(meta) ?? null };
+  };
+  const state = (over = {}) => ({ hash: 'h', pack: 'murim', width: 800, height: 1200, regions: [{ id: 'a', source: 'HI', status: 'pending', flat: true, box: [10, 10, 200, 60], area: [0, 0, 220, 80], shape: 'rect' }], arabic: { a: { arabic: 'أهلًا', kind: 'speech' } }, answered: true, ready: true, ...over });
+  const layer = (seg, i) => seg.slots[i].frame.querySelector('.rd-tl-layer');
+
+  it('no waiting screen: Arabic is over the page as it arrives, then the final image takes its place', async () => {
+    const line = fakeLine();
+    const { tl, root } = reader({ line });
+    const seg = segment(1, 3);
+    tl.attach(seg);
+    tl.focus(seg, 0, [seg]);
+    expect(await until(() => line.pages.size === 3)).toBe(true);
+    expect(root.children).toHaveLength(0);
+    line.pages.get(0).on.bubbles(state());
+    expect(await until(() => layer(seg, 0)?.textContent.includes('أهلًا'))).toBe(true);
+    line.pages.get(0).on.final({ image: 'final-0.webp', translated: 1, hash: 'h' });
+    expect(await until(() => seg.slots[0].img.src.includes('final-0') && !layer(seg, 0))).toBe(true);
+    tl.destroy();
+    expect(line.pages.size).toBe(0);
+  });
+
+  it('a page that ran out of retries says so on the page, and its button tries again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const line = fakeLine();
+      const { tl } = reader({ line });
+      const seg = segment(2, 1);
+      tl.attach(seg);
+      tl.focus(seg, 0, [seg]);
+      await vi.advanceTimersByTimeAsync(50);
+      let asked = 0;
+      while (!seg.slots[0].frame.querySelector('.rd-tl-retry') && asked < 20) { const p = line.pages.get(0); if (p) { asked += 1; line.pages.delete(0); p.on.fail('timeout'); } await vi.advanceTimersByTimeAsync(100_000); }
+      const button = seg.slots[0].frame.querySelector('.rd-tl-retry');
+      expect(asked).toBe(5);
+      expect(button.textContent).toContain('أعد');
+      button.onclick({ stopPropagation() {} });
+      expect(line.pages.get(0).retry).toBe(true);
+      expect(seg.slots[0].frame.querySelector('.rd-tl-retry')).toBe(null);
+      tl.destroy();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a phone that cannot say whether its files are there still translates, and is not left silent', async () => {
+    globalThis.Capacitor.Plugins.Translation.models = async () => { throw new Error('busy'); };
+    const line = fakeLine();
+    const { tl } = reader({ line });
+    const seg = segment(9, 2);
+    tl.attach(seg);
+    tl.focus(seg, 0, [seg]);
+    expect(await until(() => line.pages.size === 2)).toBe(true);
+    tl.destroy();
+  });
+
+  it('no credit: one message, nothing more is asked, and pages saved before still show their Arabic', async () => {
+    const line = fakeLine((meta) => (meta.pageIndex === 2 ? { bubbles: state() } : null));
+    const { tl, toasts } = reader({ line });
+    const seg = segment(3, 4);
+    tl.attach(seg);
+    tl.focus(seg, 0, [seg]);
+    await until(() => line.pages.size === 4);
+    line.pages.get(0).on.fail('no_credit');
+    expect(await until(() => layer(seg, 2)?.textContent.includes('أهلًا'))).toBe(true);
+    expect(line.pages.size).toBe(0);
+    expect(toasts).toHaveLength(1);
+    tl.focus(seg, 1, [seg]);
+    await tick(30);
+    expect(line.pages.size).toBe(0);
+    tl.destroy();
+  });
+
+  it('one page whose file the engine cannot read does not stop the chapter: the others are translated, and it says so itself', async () => {
+    const { createPageLine } = await import('../lib/translate-line.js');
+    const line = createPageLine({ capacity: null, record: () => {},
+      engine: { quickPage: async ({ pageHash }) => ({ pageHash, ...state(), perf: {} }), analyzePage: async () => { throw new Error('no'); }, renderPage: async ({ regions }) => ({ path: '/f.webp', translated: regions.length, perf: { stages: {}, counts: {} } }) },
+      ask: async (_s, page) => ({ status: 200, body: { engine: 'luna:t4', regions: page.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: 'أهلًا' })) } }) });
+    const { tl, toasts } = reader({ line });
+    const seg = segment(8, 3);
+    seg.slots[1].img.src = 'https://site.example/2.jpg'; // لا ملف لها على الجهاز، وكتابته تعذّرت
+    tl.attach(seg);
+    tl.focus(seg, 0, [seg]);
+    expect(await until(() => [0, 2].every((i) => seg.tl.results.get(i)?.image || seg.tl.bubbles.get(i)?.ready))).toBe(true);
+    await tick(60);
+    expect(toasts).toEqual([]);
+    expect(seg.tl.tries.get(1)).toBe(1); // تُعاد وحدها
+    tl.destroy();
+  });
 });

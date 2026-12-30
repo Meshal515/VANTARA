@@ -60,56 +60,6 @@ class GlyphSegmenter(file: File, private val engine: Ort.Engine? = null) : AutoC
         }
     }
 
-    /** يرجع احتمال «حرف» لكل بكسل. */
-    /**
-     * `rows`: صفوف النص (من الكاشف موسّعة). قطعة لا تمسّ أي صف لا تُشغَّل: كل بكسل في
-     * تلك الصفوف يأخذ القطع نفسها التي كان يأخذها، فقيمته هي نفسها بتًّا بتًّا.
-     */
-    fun probabilities(img: RgbImage, rows: List<IntRange>? = null, singleTile:Boolean=false): FloatArray {
-        val acc=FloatArray(img.width*img.height)
-        val cnt=FloatArray(img.width*img.height)
-        val tileH=img.width
-        val overlap=(img.width*.12).toInt()
-        val spans=if(singleTile) listOf(0 to img.height) else verticalTiles(img.height,tileH,overlap)
-        val needed=if(rows==null) spans else spans.filter {(y0,y1)->rows.any {it.first<y1 && it.last>=y0}}
-        tiles=needed.size
-        for((y0,y1) in needed) {
-            val crop=img.crop(0,y0,img.width,y1)
-            val local=inferMapped(crop)
-            var k=0
-            for(y in y0 until y1) for(x in 0 until img.width) {
-                val i=y*img.width+x
-                acc[i]+=local[k++]
-                cnt[i]+=1f
-            }
-        }
-        for(i in acc.indices) if(cnt[i]>0) acc[i]/=cnt[i]
-        return acc
-    }
-
-    /** Legacy/diagnostic ROI probabilities; production consumes [maskRoi]. */
-    fun probabilitiesRoi(img: RgbImage, crops: List<Box>): FloatArray {
-        val blended=RoiProbabilities(img.width,img.height)
-        for(box in crops) {
-            val crop=img.crop(box.x1,box.y1,box.x2,box.y2)
-            blended.add(box,inferMapped(crop))
-        }
-        tiles=crops.size
-        return blended.finish()
-    }
-
-    /**
-     * Production ROI path: identical per-crop CTD inference and overlap averaging,
-     * but only ROI-local float buffers are allocated. The page-sized result is the
-     * final ByteMask downstream already needs.
-     */
-    fun maskRoi(img:RgbImage,crops:List<Box>,threshold:Float=.3f):ByteMask {
-        val local=ArrayList<FloatArray>(crops.size)
-        for(box in crops)
-            local.add(inferMapped(img.crop(box.x1,box.y1,box.x2,box.y2)))
-        tiles=crops.size
-        return RoiMaskComposer.threshold(img.width,img.height,crops,local,threshold)
-    }
 
     /** Fraction of the last atlas tensors that carried crop pixels (telemetry). */
     var lastOccupancy = 0f
@@ -125,8 +75,8 @@ class GlyphSegmenter(file: File, private val engine: Ort.Engine? = null) : AutoC
      * full-width stripes than canvases takes the stripes instead: same cost or less,
      * and exactly the reference geometry. Same threshold/averaging downstream.
      */
-    fun maskAtlas(img: RgbImage, crops: List<Box>, threshold: Float = .3f, mode: Mode = Mode.AUTO): ByteMask {
-        val scale = RoiAtlas.referenceScale(img.width, size)
+    fun maskAtlas(img: RgbImage, crops: List<Box>, threshold: Float = .3f, pageWidth: Int = img.width, mode: Mode = Mode.AUTO): ByteMask {
+        val scale = RoiAtlas.referenceScale(pageWidth, size)
         val plan = RoiAtlas.plan(crops, size, scale = scale)
         val spans = RoiAtlas.stripes(img.width, img.height, crops)
         val tight = if (dynamic) RoiAtlas.tight(crops, scale, size) else emptyList()
@@ -135,8 +85,9 @@ class GlyphSegmenter(file: File, private val engine: Ort.Engine? = null) : AutoC
         val chosen = when {
             mode != Mode.AUTO -> if (mode == Mode.TIGHT && !dynamic) Mode.ATLAS else mode
             // The CPU pool is slower per pixel than XNNPACK; take tight only with a clear margin.
-            dynamic && tight.isNotEmpty() && tightPixels * TIGHT_MARGIN < minOf(stripePixels, plan.atlases.toLong() * size * size) -> Mode.TIGHT
-            spans.size <= plan.atlases -> Mode.STRIPES
+            dynamic && tight.isNotEmpty() && tightPixels * TIGHT_MARGIN < minOf(if (pageWidth == img.width) stripePixels else Long.MAX_VALUE, plan.atlases.toLong() * size * size) -> Mode.TIGHT
+            // الشرائح بعرض الصورة: مقياسها هو المرجع فقط حين تكون الصورة بعرض الصفحة
+            pageWidth == img.width && spans.size <= plan.atlases -> Mode.STRIPES
             else -> Mode.ATLAS
         }
         val local = when (chosen) {
@@ -149,7 +100,7 @@ class GlyphSegmenter(file: File, private val engine: Ort.Engine? = null) : AutoC
             }
             Mode.TIGHT -> {
                 val dyn = dynamicSession()
-                    ?: return maskAtlas(img, crops, threshold, if (spans.size <= plan.atlases) Mode.STRIPES else Mode.ATLAS)
+                    ?: return maskAtlas(img, crops, threshold, pageWidth, if (pageWidth == img.width && spans.size <= plan.atlases) Mode.STRIPES else Mode.ATLAS)
                 lastMode = "tight"
                 tiles = tight.size
                 lastTensorPixels = tightPixels

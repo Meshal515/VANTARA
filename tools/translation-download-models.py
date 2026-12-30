@@ -12,7 +12,7 @@ root = pathlib.Path(sys.argv[1])
 root.mkdir(parents=True, exist_ok=True)
 source = (repo / 'android/app/src/main/kotlin/com/vantara/plugins/translation/ModelStore.kt').read_text()
 models = re.findall(r'Spec\("([^\"]+)", "([^\"]+)",\s*"([a-f0-9]{64})", "([^\"]+)", ([0-9_]+)', source)
-assert len(models) == 6, 'Pinned model schema changed: review the verification downloader'
+assert len(models) == 5, 'Pinned model schema changed: review the verification downloader'
 
 
 def download(item):

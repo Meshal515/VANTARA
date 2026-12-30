@@ -3569,6 +3569,9 @@ html[data-motion='off'] .v35 .dock-scrim {
 .v35 .tl-ahead__summary small { color: var(--text-3); line-height: 1.6; }
 .v35 .tl-ahead__summary .tl-ahead__warn { color: var(--danger); }
 
+.v35 .vs-sheet p.tl-key-problem { margin: 8px 0 0; color: var(--danger); font-size: var(--fs-meta); line-height: 1.6; }
+.v35 .vs-sheet p.tl-key-problem[hidden] { display: none; }
+
 /* أزرار الاختيار داخل .segmented (وضع الترجمة، مصدرها): بمظهر شرائح المكتبة */
 .v35 .segmented > button[aria-pressed] {
   flex: none;

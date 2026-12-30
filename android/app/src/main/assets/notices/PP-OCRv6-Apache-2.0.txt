@@ -1,0 +1,6 @@
+PP-OCRv6_tiny_rec (text recognition), PaddlePaddle / PaddleOCR
+https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx
+Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
+
+Modified for VANTARA: the final classification layer keeps only Latin letters, digits and punctuation
+(tools/translation/ppocrv6_latin.py). No weight was retrained.

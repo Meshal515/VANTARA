@@ -3,9 +3,11 @@
  * تقوم وتقرّه. تُزرع نقطة في السجل الحقيقي (نسخة Debug: run-as) كما يكتبها WatchJournal.kt، ويُعاد تشغيل التطبيق، ثم يُحكم
  * بما حُفظ في الواجهة وبالملف نفسه بعد الإقرار. لا تثبت قتل محرك الرسم نفسه أثناء فيديو حقيقي.
  */
+import { appPage } from './webview.mjs';
+
 export async function recoverWatchJourney({ device, pkg }) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const start = async () => { await device.shell(`am start -W -n ${pkg}/com.vantara.app.MainActivity`); const page = await (await device.webView({ pkg }, { timeout: 60_000 })).page(); await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 }); return page; };
+  const start = async () => { await device.shell(`am start -W -n ${pkg}/com.vantara.app.MainActivity`); const page = await appPage(device, pkg, 60_000); await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 }); return page; };
   let page = await start();
   const userId = await page.evaluate(async () => {
     const { createLocalAccount, setResidency, RESIDENCY_MODES } = await import('/lib/residency.js');

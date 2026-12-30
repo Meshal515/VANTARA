@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '6ba5b77ad70565ee2b953b3bdd01f62ed8760962710791aa1dacd4e77e082adf';
+const SHELL_DIGEST = '5bc2d09714f2cca587a02dd97f256d826a8505c2109f973dab71172c854adb26';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -113,6 +113,8 @@ const SHELL = [
   '/lib/translate-settings.js',
   '/lib/translate-learn.js',
   '/lib/translate-jobs.js',
+  '/lib/translate-key.js',
+  '/lib/translate-line.js',
   '/lib/translate-perf.js',
   '/lib/translation-native.js',
   '/lib/chapter-store.js',
@@ -227,6 +229,7 @@ const SHELL = [
   '/v35/shell/drawer-nav.js',
   '/v35/shell/notifications.js',
   '/v35/shell/updates.js',
+  '/v35/shell/translation-key.js',
   '/v35/shell/saved-updates.js',
   '/v35/shell/collections.js',
   '/v35/shell/library.js',
@@ -270,6 +273,7 @@ const SHELL = [
   '/v35/tap-gesture.js',
   '/v35/reader-core.js',
   '/v35/reader-translate.js',
+  '/v35/reader-bubbles.js',
   '/v35/reader.css',
   '/v35/majlis.js',
   '/v35/friends.js',
@@ -433,6 +437,10 @@ const SHELL = [
   '/lib/update-engine.js',
   '/lib/update-decision.js',
   '/lib/latest-store.js',
+  '/lib/lettering-packs.js',
+  '/lib/lettering.js',
+  '/lib/luna-core.js',
+  '/lib/luna-device.js',
   '/lib/digest.js',
   '/lib/latest-migrate.js',
   '/lib/latest-engine.js',

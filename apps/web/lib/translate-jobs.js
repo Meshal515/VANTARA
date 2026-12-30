@@ -6,25 +6,22 @@
  * بيدك، يكمل من الصفحة التي وقف عندها، بلا إعادة ترجمة ولا رصيد إضافي (كل
  * صفحة مترجمة محفوظة ببصمتها أصلًا، على الجهاز وفي الخادم للعائلة كلها).
  *
- * الترجمة نفسها طريق القارئ ذاته (`translatePage`)، فما يُجهَّز هنا يجده القارئ
- * جاهزًا. خدمة أندرويد الأمامية تُبقي التطبيق حيًّا والشاشة مطفأة وتعرض التقدّم.
+ * الترجمة نفسها طريق القارئ ذاته (`translate-line.js`)، فما يُجهَّز هنا يجده القارئ جاهزًا: عدة صفحات في الطريق معًا،
+ * وصفحات القارئ تسبقها دائمًا. الصفحة منجزة حين يُحفظ عربيها ويغطي كل نصها؛ وما فيه نص فوق رسم يُرسم كاملًا. خدمة
+ * أندرويد الأمامية تُبقي التطبيق حيًّا والشاشة مطفأة وتعرض التقدّم.
  */
 
-import {createQueue,prepareTranslation} from './translate.js';
+import { pageLine } from './translate-line.js';
 import { chapterBenchmark } from './translate-perf.js';
-import { runtimeCapacity } from './runtime-capacity.js';
 
 const JOBS_KEY = 'vantara.translate.jobs';
 const PACE_KEY = 'vantara.translate.pace';
-/**
- * صفحة واحدة فقط لكل عمل. تشغيل 4 صفحات معًا كان يكدّس CTD/BubbleSeg خلف
- * نفس قفل ONNX ويحوّل ثواني الاستدلال إلى دقائق انتظار.
- */
-export const JOB_CONCURRENCY = 1;
+/** صفحات في الطريق معًا (واحدة في الكشف، والباقي عند Luna في دفعات). الجهاز نفسه لا يعمل أكثر من صفحة. */
+export const LINE_LOOKAHEAD = 18;
 /** أخطاء لا تُحل بالانتظار: توقف الطابور وتنتظرك. */
-export const BLOCKING = new Set(['translation_locked', 'models_missing', 'device_only', 'translation_not_configured', 'weekly_limit', 'monthly_budget', 'no_credit', 'storage_failed']);
+export const BLOCKING = new Set(['translation_locked', 'models_missing', 'translation_not_configured', 'weekly_limit', 'monthly_budget', 'no_credit', 'member_budget', 'key_rejected', 'key_no_credit', 'key_unreadable', 'storage_failed']);
 /** أخطاء عابرة: تُعاد بعد مهلة. */
-const TRANSIENT = new Set(['offline', 'busy', 'upstream', 'unauthorized', 'http_0', 'http_401', 'http_502', 'http_503', 'too_long', 'bad_output', 'device_failed']);
+const TRANSIENT = new Set(['offline', 'busy', 'upstream', 'unauthorized', 'http_0', 'http_401', 'http_502', 'http_503', 'too_long', 'bad_output', 'device_failed', 'image_fetch_failed', 'network_failed', 'timeout', 'native_bridge_failed']);
 const MAX_PAGE_TRIES = 4;
 
 // ─────────────────────────── النموذج (خالص) ───────────────────────────
@@ -72,7 +69,8 @@ export function createJob({ ref, title, sourceId, sourceLabel, mode = 'quality',
     mode: mode === 'fast' ? 'fast' : 'quality',
     chapters: rows.map((row) => {
       const key = keyOf(row);
-      return { key, number: row.number, row, pages: Number.isFinite(pageCounts[key]) ? pageCounts[key] : null, done: [], failed: [] };
+      // ما يلزم لجلب الصفحات فقط: آلاف الفصول تُحفظ على الجهاز، ومعلومات العمل مكررة في كل صف
+      return { key, number: row.number, row: { sourceId: row.sourceId, lang: row.lang, number: row.number, chapter: row.chapter }, pages: Number.isFinite(pageCounts[key]) ? pageCounts[key] : null, done: [], failed: [] };
     }),
     status: 'running',
     reason: null,
@@ -127,6 +125,7 @@ export function nextWork(job, busy = new Set()) {
     const ch = job.chapters[c];
     if (ch.unreachable) continue;
     if (ch.pages === null) return { chapter: c, page: null };
+    if (ch.done.length + ch.failed.length >= ch.pages) continue; // فصل منتهٍ: لا تُفتَّش صفحاته في كل دورة
     for (let p = 0; p < ch.pages; p++) {
       if (ch.done.includes(p) || ch.failed.includes(p) || busy.has(`${c}:${p}`)) continue;
       return { chapter: c, page: p };
@@ -145,20 +144,60 @@ export function estimateMinutes(pages, msPerPage) {
 
 // ─────────────────────────── الحفظ ───────────────────────────
 
+/**
+ * على القرص: الفصل المكتمل رقم وعدد صفحات لا قائمة صفحاته، وقياس آخر الفصول وحدها. و«آخر تقدّم» مفتاح صغير وحده
+ * (`PROGRESS_KEY`)، فطابور بآلاف الفصول لا يُكتب كاملًا كل ثانيتين على خيط الواجهة.
+ */
+const PROGRESS_KEY = `${JOBS_KEY}.progress`;
+const REFS_KEY = `${JOBS_KEY}.refs`;
+const isWhole = (ch) => ch.pages > 0 && ch.done.length >= ch.pages;
+const packChapter = (ch, measured) => {
+  const { done, failed, row, pageResults, benchmark, startedAt, ...rest } = ch;
+  if (isWhole(ch)) return { ...rest, whole: 1, ...(measured && benchmark ? { benchmark } : {}) };
+  return { ...rest, row, done, failed, ...(startedAt ? { startedAt } : {}), ...(pageResults ? { pageResults } : {}) };
+};
+const unpackChapter = ({ whole, ...ch }) => (whole ? { ...ch, done: Array.from({ length: ch.pages }, (_, i) => i), failed: [] } : { ...ch, done: ch.done ?? [], failed: ch.failed ?? [] });
+const packJob = (job) => {
+  const last = new Set(job.chapters.filter(isWhole).slice(-5));
+  return { ...job, chapters: job.chapters.map((ch) => packChapter(ch, last.has(ch))) };
+};
+
 export function readJobs(storage = globalThis.localStorage) {
   try {
     const list = JSON.parse(storage?.getItem(JOBS_KEY) ?? '[]');
-    return Array.isArray(list) ? list : [];
+    if (!Array.isArray(list)) return [];
+    const jobs = list.map((job) => ({ ...job, chapters: (job.chapters ?? []).map(unpackChapter) }));
+    const progress = JSON.parse(storage?.getItem(PROGRESS_KEY) ?? 'null');
+    const job = progress && jobs.find((j) => j.id === progress.id);
+    if (job && progress.at >= (job.updatedAt ?? 0)) {
+      job.updatedAt = progress.at;
+      for (const [i, ch] of progress.chapters) if (job.chapters[i]) job.chapters[i] = { row: job.chapters[i].row, ...unpackChapter(ch) };
+    }
+    return jobs;
   } catch {
     return [];
   }
 }
 
+/** يرجع false إن لم يتسع التخزين: الطابور يعمل في الذاكرة، وما تُرجم محفوظ ببصمته أصلًا. */
 export function writeJobs(jobs, storage = globalThis.localStorage) {
   try {
-    storage?.setItem(JOBS_KEY, JSON.stringify(jobs));
+    storage?.setItem(JOBS_KEY, JSON.stringify(jobs.map(packJob)));
+    storage?.setItem(PROGRESS_KEY, 'null');
+    storage?.setItem(REFS_KEY, JSON.stringify([...new Set(jobs.map((j) => j.ref))]));
+    return true;
   } catch {
-    // مساحة ممتلئة: الطابور يعمل في الذاكرة، وما تُرجم محفوظ ببصمته أصلًا
+    return false;
+  }
+}
+
+/** لهذا العمل فصول مجهّزة أو تُجهَّز؟ يُسأل كثيرًا (كل صفحة في القارئ)، فلا يُقرأ الطابور كله. */
+export function hasJob(ref, storage = globalThis.localStorage) {
+  try {
+    const refs = JSON.parse(storage?.getItem(REFS_KEY) ?? 'null');
+    return Array.isArray(refs) ? refs.includes(ref) : readJobs(storage).some((j) => j.ref === ref);
+  } catch {
+    return false;
   }
 }
 
@@ -190,19 +229,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const offline = () => globalThis.navigator?.onLine === false;
 
 /**
- * `deps`: `{ sync, engine, keyOf, translatePage, native: { jobProgress, jobFinished, jobStop }, storage?, now? }`
+ * `deps`: `{ sync, engine, keyOf, line?, native: { jobProgress, jobFinished, jobStop }, storage?, now? }`
  * يُنشأ مرة في القشرة. `subscribe(fn)` يُخبر الواجهة بكل تغيير.
  */
 export function createJobRunner(deps) {
-  const { sync, engine, translatePage, native } = deps;
-  // ثابت عمدًا: كل عمل يترجم صفحة واحدة ثم التي بعدها. لا override يعيد
-  // convoy القديم (عدة CTD/BubbleSeg تنتظر نفس CPU).
-  const concurrency=JOB_CONCURRENCY;
-  const lookahead=1;
-  const lanes=createQueue({concurrency,prepareConcurrency:deps.prepareConcurrency ?? 1,maxPrepared:2,bypassConcurrency:0,capacity:deps.capacity ?? runtimeCapacity,lane:'job'});
-  const preparePage=deps.prepareTranslation ?? prepareTranslation;
-  // الصفحة أمامك في القارئ أولًا على النت أيضًا: لا تبدأ المقدّمة صفحة جديدة وهو يترجم
-  const readerQuiet = deps.readerQuiet ?? (async () => {});
+  const { sync, engine, native } = deps;
+  const line = () => deps.line ?? pageLine();
   const storage = deps.storage ?? globalThis.localStorage;
   const now = deps.now ?? (() => Date.now());
   let jobs = readJobs(storage);
@@ -210,6 +242,7 @@ export function createJobRunner(deps) {
   // القشرة دُمّرت (تبديل حساب): قشرة جديدة تكمل الطابور نفسه من التخزين، فلا يترجم اثنان الصفحات نفسها ولا يكتب القديم فوق الجديد
   let disposed = false;
   const listeners = new Set();
+  /** صفحات الفصول الجارية. الفصل المكتمل يخرج. */
   const pageLists = new Map();
   const tries = new Map();
 
@@ -220,13 +253,29 @@ export function createJobRunner(deps) {
   let lastWrite = -Infinity;
   let writeTimer = null;
   const writeNow = () => { clearTimeout(writeTimer); writeTimer = null; lastWrite = now(); writeJobs(jobs, storage); };
-  const save = () => {
+  /** ما تغيّر منذ آخر كتابة كاملة: فصول العمل الجاري وحدها. تكاثرت (أو تغيّر عمل آخر) = كتابة كاملة. */
+  const touched = new Set();
+  let touchedJob = null;
+  let whole = true;
+  const MAX_TOUCHED = 25;
+  const flush = () => {
+    if (whole || touched.size > MAX_TOUCHED || !touchedJob) { writeNow(); touched.clear(); whole = false; return; }
+    clearTimeout(writeTimer); writeTimer = null; lastWrite = now();
+    const { id, chapters } = touchedJob;
+    try { storage?.setItem(PROGRESS_KEY, JSON.stringify({ id, at: Math.max(now(), touchedJob.updatedAt ?? 0), chapters: [...touched].map((i) => { const { row, ...ch } = packChapter(chapters[i], false); return [i, ch]; }) })); } catch { whole = true; }
+  };
+  /** `page`: تقدّم صفحة في عمل جارٍ. غيره (إضافة، إيقاف، اكتمال) يُكتب كاملًا وفورًا. */
+  const save = (page = null) => {
     if (disposed) return;
-    if (!jobs.some((j) => j.status === 'running') || now() - lastWrite >= SAVE_EVERY_MS) writeNow();
-    else writeTimer ??= setTimeout(writeNow, Math.max(0, SAVE_EVERY_MS - (now() - lastWrite)));
+    if (page) {
+      if (touchedJob !== page.job) { if (touched.size) whole = true; touchedJob = page.job; }
+      touched.add(page.chapter);
+    } else whole = true;
+    if (!jobs.some((j) => j.status === 'running') || now() - lastWrite >= SAVE_EVERY_MS) flush();
+    else writeTimer ??= setTimeout(flush, Math.max(0, SAVE_EVERY_MS - (now() - lastWrite)));
     for (const fn of listeners) fn(jobs);
   };
-  const onPageHide = () => { if (writeTimer) writeNow(); };
+  const onPageHide = () => { if (writeTimer) flush(); };
   globalThis.addEventListener?.('pagehide', onPageHide);
   const find = (id) => jobs.find((j) => j.id === id);
   const live = (job) => !disposed && job.status === 'running';
@@ -256,9 +305,33 @@ export function createJobRunner(deps) {
       ch.pages = list.length;
       ch.done = ch.done.filter((i) => i < list.length);
       ch.failed = ch.failed.filter((i) => i < list.length);
-      save();
+      save({ job, chapter: c });
     }
     return list;
+  }
+
+  /** صفحات في الخط الآن وكيف تُنهى: إيقاف العمل يخرجها من الخط ويحرر من ينتظرها. */
+  const inLine = new Map();
+  let lastDoneAt = 0;
+  function throughLine(job, ch, p, image, meta) {
+    const key = `job:${job.id}:${ch.key}:${p}`;
+    return new Promise((resolve) => {
+      const finish = (result) => { inLine.delete(key); resolve(result); };
+      inLine.set(key, { job, finish });
+      line().add({
+        key, chapterKey: ch.key, index: p, meta, sync, via: 'job',
+        load: async () => (await image()).src,
+        on: {
+          final: (r) => finish(r),
+          text: (state) => finish({ hash: state.hash, from: 'model', saved: true, incomplete: !state.ready }),
+          bubbles: (state) => { if (state.saved && state.ready) finish({ hash: state.hash, from: 'device', saved: true }); },
+          fail: (code) => finish({ error: code }),
+        },
+      });
+    });
+  }
+  function clearLine() {
+    for (const [key, { job, finish }] of [...inLine]) if (!live(job)) { line().drop((k) => k === key); finish({ error: 'paused' }); }
   }
 
   /** صفحة واحدة. يرجع رمز خطأ حاجز إن وُجد، وإلا null. */
@@ -269,17 +342,9 @@ export function createJobRunner(deps) {
     const list = await pagesOf(job, c);
     const meta={seriesRef:job.ref,seriesTitle:job.title,sourceId:ch.row.sourceId,chapterKey:ch.key,
       chapterNumber:Number.isFinite(ch.number) && ch.number>=0?ch.number:null,pageIndex:p,pageCount:list.length,edition:ch.row.chapter?.url ? String(ch.row.chapter.url) : null,sourceLang:ch.row.lang ?? 'en',...(job.mode==='fast'?{speed:'fast'}:{})};
-    const result=await lanes.add({key:`${job.id}:${c}:${p}`,chapterKey:ch.key,index:p,
-      prepare:async()=> {
-        if(!live(job)) return {bypass:true,paused:true};
-        const image=await engine.pageImage(ch.row.sourceId,list[p]);
-        return {...await preparePage(image.src,meta,{via:'job',interactive:false}),image};
-      },
-      run:async({prepared,waitedMs,prepareMs,queuedAt})=> {
-        if(prepared?.paused || !live(job)) return {error:'paused'};
-        return translatePage({sync,imagePath:prepared.image.path,prepareMs,waitMs:waitedMs,prepared,route:prepared.route,routeQueuedAt:queuedAt,via:'job'},prepared.image.src,meta);
-      },
-    });
+    let picture = null;
+    const image = () => (picture ??= engine.pageImage(ch.row.sourceId, list[p]).catch((error) => { picture = null; throw error; }));
+    const result = await throughLine(job, ch, p, image, meta);
     if (result?.error) return result.error;
     if (!result || result.incomplete) return 'incomplete';
     if (result.saved === false) return 'storage_failed';
@@ -288,8 +353,10 @@ export function createJobRunner(deps) {
     ch.benchmark = chapterBenchmark({ startedAt: ch.startedAt, endedAt: now(), expectedPages: ch.pages, pageResults: Object.values(ch.pageResults), device: deps.device, environment: deps.environment });
     if (!ch.done.includes(p)) ch.done.push(p);
     // اكتمل الفصل: خلاصته (benchmark) تكفي. سجل كل صفحة كان يبقى في localStorage مع الطابور إلى أن تُزيله بيدك
-    if (ch.done.length >= ch.pages) delete ch.pageResults;
-    if (result.from !== 'device') recordPace(job.mode, now() - started, storage);
+    if (ch.done.length >= ch.pages) { delete ch.pageResults; pageLists.delete(ch.key); }
+    // عدة صفحات في الطريق معًا: سرعتك الفعلية هي ما بين اكتمال صفحة والتي بعدها، لا عمر الصفحة كله
+    if (result.from !== 'device') recordPace(job.mode, now() - Math.max(started, lastDoneAt), storage);
+    lastDoneAt = now();
     return null;
   }
 
@@ -302,6 +369,7 @@ export function createJobRunner(deps) {
         const busy = new Set();
         let blocked = null;
         let transient = false;
+        let listing = Promise.resolve(); // قائمة صفحات الفصل التالي: تصل فيبدأ الجميع، لا بعد مهلة
         const worker = async () => {
           while (live(job) && !blocked) {
             if (offline()) { await sleep(20_000); continue; }
@@ -311,12 +379,12 @@ export function createJobRunner(deps) {
             if (next.page === null) {
               const tag = `${next.chapter}:list`;
               if (busy.has(tag)) {
-                await sleep(300);
+                await Promise.race([listing, sleep(300)]);
                 continue;
               }
               busy.add(tag);
               try {
-                await pagesOf(job, next.chapter);
+                await (listing = pagesOf(job, next.chapter).then(() => {}));
               } catch {
                 if (offline()) continue;
                 // فصل لا تصل صفحاته: يُعدّ منجزًا فاشلًا بدل أن يعلق الطابور
@@ -338,7 +406,6 @@ export function createJobRunner(deps) {
             }
             const tag = `${next.chapter}:${next.page}`;
             busy.add(tag);
-            await readerQuiet();
             let code = null;
             try {
               code = await translateOne(job, next.chapter, next.page);
@@ -349,7 +416,7 @@ export function createJobRunner(deps) {
             if(disposed || (code==='paused' && job.status!=='running')) return;
             if (!code) {
               job.updatedAt = now();
-              save();
+              save({ job, chapter: next.chapter });
               notify(job);
               continue;
             }
@@ -369,7 +436,7 @@ export function createJobRunner(deps) {
             save();
           }
         };
-        await Promise.all(Array.from({ length: lookahead }, worker));
+        await Promise.all(Array.from({ length: LINE_LOOKAHEAD }, worker));
         if (disposed) return;
 
         if (blocked) {
@@ -415,6 +482,7 @@ export function createJobRunner(deps) {
       onPageHide();
       const working = Boolean(active());
       disposed = true;
+      clearLine();
       if (working) void native.jobStop();
       listeners.clear();
       globalThis.removeEventListener?.('pagehide', onPageHide);
@@ -434,6 +502,7 @@ export function createJobRunner(deps) {
       if (!job || job.status !== 'running') return;
       job.status = 'paused';
       job.reason = null;
+      clearLine();
       save();
       if (!active()) void native.jobStop();
     },
@@ -449,6 +518,7 @@ export function createJobRunner(deps) {
       const job = find(id);
       if (job) job.status = 'canceled';
       jobs = jobs.filter((j) => j.id !== id);
+      clearLine();
       save();
       if (!active()) void native.jobStop();
     },
@@ -467,9 +537,12 @@ export function createJobRunner(deps) {
 export const BLOCK_TEXT = {
   storage_failed: 'تعذر حفظ الصفحات على الجهاز. أفرغ مساحة ثم استأنف من نفس الصفحة.',
   models_missing: 'ملفات الترجمة مو منزّلة. حمّلها من الإعدادات ← الترجمة',
-  device_only: 'الترجمة تشتغل في تطبيق أندرويد فقط',
   translation_locked: 'الترجمة قيد التطوير',
-  translation_not_configured: 'الترجمة مو مفعّلة على الخادم',
+  translation_not_configured: 'ما فيه مفتاح ترجمة. ضعه من الإعدادات، قسم الترجمة، ثم استأنف',
+  member_budget: 'وصلت سقفك لهالشهر على هالخادم. يكمل أول الشهر الجاي من نفس الصفحة',
+  key_rejected: 'OpenAI رفض مفتاح الترجمة. استبدله من الإعدادات ثم استأنف من نفس الصفحة',
+  key_no_credit: 'رصيد مفتاح الترجمة منتهٍ. اشحنه ثم استأنف من نفس الصفحة',
+  key_unreadable: 'مفتاح الترجمة يحتاج إعادة إدخال من الإعدادات',
   weekly_limit: 'خلصت حصة الترجمة لهالأسبوع. تتجدد الخميس ٥ العصر، ويكمل من نفس الصفحة',
   monthly_budget: 'وصلت الترجمة لسقف الشهر. يكمل أول الشهر الجاي من نفس الصفحة',
   no_credit: 'خلص رصيد الترجمة',

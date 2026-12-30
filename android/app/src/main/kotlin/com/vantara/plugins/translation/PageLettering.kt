@@ -1,0 +1,210 @@
+package com.vantara.plugins.translation
+
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * المساحة التي يعيش فيها النص: محور رأسي واحد [cx]، ومنتصف [cy]، ونصف العرض الآمن عند كل صف
+ * (كل [step] بكسل من [top]). الأسطر كلها على محور واحد، والعرض متماثل حوله: هكذا يُنضّد الخطّاط
+ * داخل البيضاوي والمستطيل والغيمة بلا معرفة أيها هو. [jag]: كم تتكسر حافة الفقاعة (0 ملساء).
+ */
+class TextArea(val cx: Float, val cy: Float, val top: Int, val step: Int, val half: IntArray, val jag: Float = 0f) {
+    val bottom get() = top + step * half.size
+}
+
+/** أسلوب فقاعة كامل من الأصل: يُحسب مرة واحدة، ترسمه الطبقة السريعة والصورة النهائية معًا (العقد 5). */
+class BubbleStyle(
+    val role: String, val size: Float, val fill: Int, val stroke: LetterInk.Edge?, val glow: LetterInk.Edge?,
+    val slant: Float, val rotate: Float, val weight: Int, val paper: Int, val flat: Boolean, val area: TextArea,
+) {
+    fun json(): JSONObject = JSONObject().put("role", role).put("size", round(size)).put("fill", hex(fill))
+        .put("stroke", stroke?.let { JSONObject().put("color", hex(it.color)).put("width", round(it.width)) } ?: JSONObject.NULL)
+        .put("glow", glow?.let { JSONObject().put("color", hex(it.color)).put("size", round(it.width)) } ?: JSONObject.NULL)
+        .put("slant", round(slant)).put("rotate", round(rotate)).put("weight", weight).put("align", "center")
+        .put("paper", hex(paper)).put("flat", flat)
+        .put("rows", JSONObject().put("cx", round(area.cx)).put("cy", round(area.cy)).put("top", area.top).put("step", area.step).put("half", JSONArray(area.half.toList())))
+
+    /** الأسلوب نفسه بإحداثيات نافذة أو شريحة مزاحة. */
+    fun shift(dx: Int, dy: Int) = if (dx == 0 && dy == 0) this else BubbleStyle(role, size, fill, stroke, glow, slant, rotate, weight, paper, flat, TextArea(area.cx + dx, area.cy + dy, area.top + dy, area.step, area.half, area.jag))
+
+    companion object {
+        val ROLES = listOf("speech", "thought", "narration", "shout", "whisper", "sign")
+        private fun round(v: Float) = (v * 100).roundToInt() / 100.0
+        fun hex(c: Int) = "#%06x".format(c and 0xFFFFFF)
+        private fun color(s: String): Int { require(Regex("#[0-9a-fA-F]{6}").matches(s)); return s.substring(1).toInt(16) }
+
+        /** ما عاد من JS بيانات لا أوامر: أي قيمة خارج مداها تُسقط الأسلوب كله، فيُقاس من جديد. */
+        fun from(o: JSONObject?, width: Int, height: Int): BubbleStyle? = runCatching {
+            if (o == null) return null
+            fun num(j: JSONObject, k: String, lo: Double, hi: Double): Float { val v = j.getDouble(k); require(v in lo..hi); return v.toFloat() }
+            fun edge(k: String, w: String, hi: Double) = o.optJSONObject(k)?.let { LetterInk.Edge(color(it.getString("color")), num(it, w, 0.0, hi)) }
+            val r = o.getJSONObject("rows"); val halves = r.getJSONArray("half"); require(halves.length() in 1..600)
+            BubbleStyle(o.getString("role").also { require(it in ROLES) }, num(o, "size", 6.0, 600.0), color(o.getString("fill")),
+                edge("stroke", "width", 0.5), edge("glow", "size", 1.0), num(o, "slant", -30.0, 30.0), num(o, "rotate", -45.0, 45.0),
+                o.getInt("weight").also { require(it in 100..900) }, color(o.getString("paper")), o.getBoolean("flat"),
+                TextArea(num(r, "cx", 0.0, width.toDouble()), num(r, "cy", 0.0, height.toDouble()), r.getInt("top").also { require(it in -height..height) },
+                    r.getInt("step").also { require(it in 1..height) }, IntArray(halves.length()) { halves.getInt(it).also { v -> require(v in 0..width) } }))
+        }.getOrNull()
+    }
+}
+
+/**
+ * الصفحة كلها بعين خطّاط واحد: حجم متن واحد من وسيط حروف الأصل وسعة الفقاعات، ثم ما خالفه الأصل عمدًا
+ * (كلمة أكبر، حرف أثقل، سطر مائل) يخالفه العربي بالقدر نفسه. لا ينتظر الترجمة ولا يتغير بوصولها.
+ */
+object PageLettering {
+    class Item(val id: String, val kind: String, val source: String, val box: Box, val lines: List<Box>, val ink: LetterInk) {
+        val x1 = lines.minOfOrNull { it.x1 } ?: box.x1; val x2 = lines.maxOfOrNull { it.x2 } ?: box.x2
+        val y1 = lines.minOfOrNull { it.y1 } ?: box.y1; val y2 = lines.maxOfOrNull { it.y2 } ?: box.y2
+    }
+
+    fun styles(img: RgbImage, items: List<Item>): Map<String, BubbleStyle> {
+        if (items.isEmpty()) return emptyMap()
+        val talk = items.filter { it.source.count(Char::isLetter) >= 2 }.ifEmpty { items }
+        val cap = median(talk.map { it.ink.cap.toFloat() })
+        val heft = median(talk.map { it.ink.heft })
+        val lean = median(talk.map { it.ink.slant })
+        val areas = items.associate { it.id to area(img, it, items) }
+        // المتن: حجم يتسع له معظم الفقاعات، بين مرة ونصف من حرف الأصل ومرتين وثلاثة أرباع، ومقروء على شاشة 360
+        val rooms = talk.map { min(room(it, areas[it.id]!!), it.ink.cap * 2.75f) }.sorted()
+        val body = rooms[(rooms.size - 1) * 2 / 5].coerceIn(cap * 1.5f, cap * 2.75f)
+            .coerceIn(min(img.width * 0.031f, cap * 3f), max(img.width * 0.056f, cap * 1.25f))
+        return items.associate { it.id to style(it, areas[it.id]!!, body, cap, heft, lean) }
+    }
+
+    /** المسار الذي لا يعرف إلا قناع الحروف: الأسطر من القناع، والباقي كما في المرحلة السريعة. */
+    internal fun of(img: RgbImage, regions: List<Region>): Map<String, BubbleStyle> = styles(img, regions.filter { it.glyphPixels > 0 }.map { r ->
+        val lines = linesOf(r.glyph, r.box); Item(r.id, r.kind, r.source, r.box, lines, LetterStyleProbe.of(img, r.glyph, 0, 0, lines)) })
+
+    private fun style(it: Item, area: TextArea, body: Float, cap: Float, heft: Float, lean: Float): BubbleStyle {
+        val i = it.ink
+        val rel = i.cap / cap; val heavy = i.heft / max(0.01f, heft)
+        val role = role(it, rel, heavy, area.jag)
+        val size = body * (if (rel >= 1.28f) min(rel, 2.2f).pow(0.9f) else if (rel <= 0.74f) max(rel, 0.74f) else 1f)
+        val fill = LetterStyleProbe.readable(i.fill, i.stroke?.color ?: i.glow?.color ?: i.paper)
+        // فوق الرسم بلا حدّ في الأصل: حدّ رفيع بلون مضاد حتى لا يضيع حرف في خط رسم
+        val against = LetterStyleProbe.against(fill)
+        val stroke = i.stroke?.let { s -> LetterInk.Edge(s.color, (s.width * 1.05f).coerceIn(0.09f, 0.24f)) }
+            ?: if (!i.flat && i.glow == null) LetterInk.Edge(against, 0.11f) else null
+        val glow = i.glow?.let { g -> LetterInk.Edge(g.color, (g.width * 1.05f).coerceIn(0.24f, 0.60f)) }
+        // ميل يخالف ميل الصفحة وحده مقصود؛ خط كله مائل طابعُه لا نبرته
+        val slant = if (i.slant - lean >= 8f) 8f else 0f
+        val weight = if (role == "shout" || heavy >= 1.3f) 900 else if (heavy <= 0.70f || role == "whisper") 500 else 700
+        return BubbleStyle(role, size, fill, stroke, glow, slant, i.rotate, weight, i.paper, i.flat, area)
+    }
+
+    /** الدور من الأصل لا من الظن: نوع المنطقة وعلاماتها، ثم كِبر حرفها وثقله وحافة فقاعتها. */
+    internal fun role(it: Item, rel: Float, heavy: Float, jag: Float): String {
+        val s = it.source.trim(); val end = s.trimEnd('"', '”', '’', '\'', ')')
+        val loud = end.endsWith("!") || end.endsWith("！") || end.endsWith("!?")
+        return when {
+            it.kind == "sign" -> "sign"
+            it.kind == "thought" || (s.startsWith("(") && s.endsWith(")")) -> "thought"
+            Regex("[!！?？]*[!！][!！?？]+$").containsMatchIn(end) -> "shout"
+            loud && (rel >= 1.18f || heavy >= 1.22f || jag >= 0.12f) -> "shout"
+            rel <= 0.74f -> "whisper"
+            it.kind == "narration" || it.kind == "free" -> "narration"
+            else -> "speech"
+        }
+    }
+
+    /** الحجم الذي تتسع له الفقاعة تقديرًا: العربي أقصر من الإنجليزي بنحو السُّبع. */
+    private fun room(it: Item, a: TextArea): Float {
+        val n = max(5f, it.source.count { c -> !c.isWhitespace() } * 0.86f + 2f)
+        val surface = a.half.sumOf { h -> 2.0 * h * a.step }
+        return sqrt(surface * 0.60 / (n * 0.44 * 1.42)).toFloat()
+    }
+
+    /**
+     * حدود الورق حول النص من البكسلات نفسها: من طرفي كل سطر إلى أول ما ليس ورقًا، ثم إلى أعلى وأسفل ما بقي
+     * المحور على الورق. تُقصّ بهامش، وعند منتصف المسافة من الفقاعة الشقيقة. فوق الرسم: مستطيل الأصل نفسه.
+     */
+    internal fun area(img: RgbImage, it: Item, all: List<Item>): TextArea {
+        val x1 = it.x1; val x2 = it.x2; val y1 = it.y1; val y2 = it.y2
+        val cap = it.ink.cap; val textW = x2 - x1; val textH = y2 - y1
+        val mid = (x1 + x2) / 2f; val margin = max(6, img.width / 60); val step = max(2, cap / 5)
+        if (!it.ink.flat) {
+            val half = min(textW / 2f * 1.12f + cap * 0.5f, min(mid, img.width - mid) - margin).toInt()
+            val top = max(margin, y1 - cap); val rows = max(1, (min(img.height - margin, y2 + cap) - top) / step)
+            return TextArea(mid, (y1 + y2) / 2f, top, step, IntArray(rows) { max(half, cap) })
+        }
+        val paper = it.ink.paper
+        fun paperAt(x: Int, y: Int): Boolean = LetterStyleProbe.far(img, x, y, paper) <= 44
+        // نقطة شبك أو غبار لا توقف الصف: يوقفه بكسلان متتاليان ليسا ورقًا
+        fun reach(from: Int, dir: Int, y: Int, stop: Int): Int { var x = from; var miss = 0
+            while (x != stop) { if (paperAt(x, y)) miss = 0 else if (++miss >= 2) return x - dir; x += dir }; return x }
+        val reachX = (textW * 0.35f + cap * 1.8f).toInt(); val reachY = (textH * 0.5f + cap * 2f).toInt()
+        val x0 = max(0, x1 - reachX); val x9 = min(img.width - 1, x2 + reachX); val y0 = max(0, y1 - reachY); val y9 = min(img.height, y2 + reachY)
+        val n = max(1, (y9 - y0) / step); val left = IntArray(n) { -1 }; val right = IntArray(n) { -1 }
+        val hub0 = mid.toInt(); val near = cap / 3
+        fun scan(k: Int): Boolean {
+            val y = y0 + k * step + step / 2; if (y >= img.height) return false
+            // صف من صفوف الأصل: ما بين طرفي أقرب سطر نص مؤكد. وفوقه وتحته يبدأ من المحور ما دام ورقًا متصلًا حتى الصف الذي
+            // قبله: خط الفقاعة أرفع من خطوة الصفوف فلا يُقفز فوقه، ورأس حرف مموّه يلاصق السطر ليس خطًا
+            val line = if (y in y1 - near..y2 + near) it.lines.minByOrNull { l -> if (y < l.y1) l.y1 - y else if (y > l.y2) y - l.y2 else 0 } else null
+            if (line == null) { val back = if (y < y1) y + step else y - step; for (v in min(y, back)..max(y, back)) if ((v < y1 - near || v > y2 + near) && (v >= img.height || !paperAt(hub0, v))) return false }
+            left[k] = reach(max(x0 + 1, min(hub0, (line?.x1 ?: hub0) - 2)), -1, y, x0)
+            right[k] = reach(min(x9 - 1, max(hub0, (line?.x2 ?: hub0) + 2)), 1, y, x9)
+            return right[k] > left[k]
+        }
+        val start = (((y1 + y2) / 2 - y0) / step).coerceIn(0, n - 1); var a = start; var b = start
+        for (k in start downTo 0) if (scan(k)) a = k else break
+        for (k in start + 1 until n) if (scan(k)) b = k else break
+        if (left[start] < 0) { left[start] = x1; right[start] = x2 }
+        // الشقيقة في الفقاعة نفسها أو الملاصقة: فوقنا أو تحتنا، الحد منتصف المسافة. وبجانبنا، منتصف ما بين الطرفين
+        for (o in all) if (o !== it && o.x1 < x9 + reachX && o.x2 > x0 - reachX && o.y1 < y9 + reachY && o.y2 > y0 - reachY) {
+            if (min(o.y2, y2) - max(o.y1, y1) < min(o.y2 - o.y1, textH) / 2) {
+                if (o.y1 + o.y2 > y1 + y2) b = min(b, max(start, (max(y2, (y2 + o.y1) / 2) - y0) / step - 1)) else a = max(a, min(start, (min(y1, (o.y2 + y1) / 2) - y0) / step + 1))
+            } else for (k in a..b) { if (o.x1 + o.x2 > x1 + x2) right[k] = min(right[k], max(x2, (x2 + o.x1) / 2)) else left[k] = max(left[k], min(x1, (o.x2 + x1) / 2)) }
+        }
+        val wide = (a..b).maxOf { k -> right[k] - left[k] }
+        // حافة مسننة: الوتر يقفز ذهابًا وإيابًا بين الصفوف، والبيضاوي يتغير باتجاه واحد
+        var jump = 0; var move = 0
+        for (k in a + 2..b) { val p = right[k - 1] - right[k - 2]; val q = right[k] - right[k - 1]; val r = left[k - 1] - left[k - 2]; val s = left[k] - left[k - 1]
+            if (abs(p) + abs(q) < reachX && p * q < 0) jump += min(abs(p), abs(q)); if (abs(r) + abs(s) < reachX && r * s < 0) jump += min(abs(r), abs(s)); move++ }
+        val jag = if (move < 6) 0f else jump.toFloat() / wide
+        // محور الفقاعة إن كان قريبًا من محور النص، وإلا محور النص: نص الأصل المزاح مزاح عمدًا
+        val hub = median((a..b).filter { k -> right[k] - left[k] > wide * 0.6f }.map { k -> (left[k] + right[k]) / 2f })
+        val cx = if (abs(hub - mid) <= wide * 0.14f) hub else mid
+        val inset = max(4, (cap * 0.42f).roundToInt()); val shift = max(1, inset / step)
+        val cut = IntArray(b - a + 1) { k -> max(0, min(cx - left[a + k], right[a + k] - cx).toInt()) }
+        // صف أو صفان انقطعا وحدهما (رأس حرف، خيط مطر) ليسا حافة: ما حولهما أعرض منهما
+        val raw = IntArray(cut.size) { k -> val up = max(cut.getOrElse(k - 1) { 0 }, cut.getOrElse(k - 2) { 0 }); val down = max(cut.getOrElse(k + 1) { 0 }, cut.getOrElse(k + 2) { 0 }); max(cut[k], min(up, down)) }
+        val safe = IntArray(raw.size) { k -> var m = Int.MAX_VALUE; for (j in k - shift..k + shift) m = min(m, if (j in raw.indices) raw[j] else 0); max(0, m - inset) }
+        val peak = safe.maxOrNull() ?: 0; val hubRow = safe.indices.maxByOrNull { safe[it] } ?: 0; var s = hubRow; var e = hubRow
+        while (s > 0 && safe[s - 1] >= peak * 0.30f) s--
+        while (e < safe.size - 1 && safe[e + 1] >= peak * 0.30f) e++
+        // فقاعة ضاقت علينا: مكان الأصل نفسه
+        if (peak < cap || (e - s + 1) * step < cap) return TextArea(mid, (y1 + y2) / 2f, y1, step, IntArray(max(1, textH / step)) { textW / 2 }, jag)
+        val top = y0 + (a + s) * step; val rows = safe.copyOfRange(s, e + 1)
+        var mass = 0.0; var at = 0.0; for (k in rows.indices) { mass += rows[k]; at += rows[k] * (top + (k + 0.5) * step) }
+        val centre = (at / mass).toFloat(); val textY = (y1 + y2) / 2f
+        return TextArea(cx, if (abs(centre - textY) <= rows.size * step * 0.18f) centre else textY, top, step, rows, jag)
+    }
+
+    /** أسطر الحبر من القناع، لمن ليس عنده صناديقها (المسار النهائي يعرف القناع وحده). */
+    fun linesOf(ink: ByteMask, box: Box): List<Box> {
+        val out = ArrayList<Box>(); var from = -1; val xa = max(0, box.x1); val xb = min(ink.width, box.x2)
+        val counts = IntArray(max(0, box.h)) { y -> var n = 0; val yy = box.y1 + y; if (yy in 0 until ink.height) for (x in xa until xb) if (ink[x, yy].toInt() != 0) n++; n }
+        val floor = max(1, (counts.maxOrNull() ?: 0) / 14)
+        fun close(to: Int) {
+            if (from < 0) return
+            var a = Int.MAX_VALUE; var b = -1
+            for (y in from until to) for (x in xa until xb) if (ink[x, box.y1 + y].toInt() != 0) { if (x < a) a = x; if (x > b) b = x }
+            if (b >= a) out.add(Box(a, box.y1 + from, b + 1, box.y1 + to)); from = -1
+        }
+        for (y in counts.indices) if (counts[y] >= floor) { if (from < 0) from = y } else close(y)
+        close(counts.size)
+        // فتات بين الأسطر (نقطة، ذيل فاصلة) ليس سطرًا
+        val tall = out.map { it.h }.sorted().getOrNull(out.size / 2) ?: return listOf(box)
+        return out.filter { it.h * 2 >= tall }
+    }
+
+    private fun median(v: List<Float>): Float = if (v.isEmpty()) 0f else v.sorted()[v.size / 2]
+}

@@ -3,6 +3,7 @@
  * ظهور البطاقة وأطول إطار يقول ما الذي يثقل الإطار، ومكدّس خيط أندرويد الرئيسي (MainThreadWatch) يقول ما الذي كان ينتظره.
  * التشغيل: workflow «APK journeys» يدويًا مع `probe`.
  */
+import { appPage } from './webview.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { VISIBLE_FN } from './visible.mjs';
@@ -31,7 +32,7 @@ await device.shell(`pm clear ${PKG}`);
 const launch = async () => {
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete' && Boolean(globalThis.Capacitor?.Plugins?.SystemUi), null, { timeout: 45_000 });
   return page;
 };

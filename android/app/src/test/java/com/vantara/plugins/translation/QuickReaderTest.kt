@@ -1,0 +1,196 @@
+package com.vantara.plugins.translation
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class QuickReaderTest {
+    private fun ink(bubble: ByteMask?, gh: Int = 20) = QuickInk.Result(0, 0, ByteMask(400, 300), bubble, if (bubble == null) null else intArrayOf(255, 255, 255), emptyList(), gh, 0, false)
+    private fun draft(text: Box, bubble: ByteMask?, holder: Box? = null) = QuickReader.Draft(Detection(text, .9f, "text_bubble"), holder?.let { Detection(it, .9f, "bubble") }, ink(bubble))
+    private fun allPaper(b: Box, m: ByteMask) = (b.y1 until b.y2).all { y -> (b.x1 until b.x2).all { x -> m[x, y].toInt() != 0 } }
+
+    @Test fun `area drops the tail and keeps an oval body`() {
+        val m = ByteMask(400, 300)
+        for (y in 0 until 200) for (x in 0 until 400) { val a = (x - 200) / 150.0; val b = (y - 100) / 90.0; if (a * a + b * b <= 1) m[x, y] = 1 }
+        m.fillRect(195, 185, 203, 290) // ذيل
+        val (area, oval) = QuickReader.area(draft(Box(120, 70, 280, 130), m, Box(40, 5, 360, 295)), emptyList())
+        assertTrue(oval)
+        assertTrue("tail leaked into the text area: $area", area.y2 <= 192)
+        assertTrue(area.w >= 280)
+    }
+
+    @Test fun `open paper without a holder stays beside its text`() {
+        val m = ByteMask(400, 300).apply { fill(1) } // بياض لا حدود له
+        val text = Box(150, 120, 250, 180)
+        val (area, oval) = QuickReader.area(draft(text, m), emptyList())
+        assertFalse(oval)
+        assertTrue("$area", area.x1 >= 138 && area.x2 <= 262 && area.y1 >= 108 && area.y2 <= 192)
+    }
+
+    @Test fun `irregular bubble gives a rectangle made of paper only`() {
+        val m = ByteMask(400, 300).apply { fillRect(100, 40, 300, 260); fillRect(300, 200, 390, 260); fillRect(20, 40, 100, 90) }
+        val (area, oval) = QuickReader.area(draft(Box(130, 100, 270, 190), m, Box(10, 30, 395, 270)), emptyList())
+        assertFalse(oval)
+        assertTrue("$area", allPaper(area, m))
+        assertEquals(1f, area.contains(Box(130, 100, 270, 190)), 0f)
+    }
+
+    @Test fun `two texts on one paper split the space between them`() {
+        val m = ByteMask(400, 300).apply { fillRect(50, 20, 350, 280) }
+        val top = QuickReader.area(draft(Box(120, 40, 280, 100), m, Box(50, 20, 350, 280)), listOf(Box(120, 180, 280, 260))).first
+        val bottom = QuickReader.area(draft(Box(120, 180, 280, 260), m, Box(50, 20, 350, 280)), listOf(Box(120, 40, 280, 100))).first
+        assertTrue(top.y2 <= bottom.y1)
+    }
+
+    private fun region(box: Box, text: String, status: String = "pending") = QuickRegion("r${box.y1}", box, "text_bubble", box, null, .9f, "speech", text, .9f, 0, 0, status, true, box, false,
+        intArrayOf(255, 255, 255), intArrayOf(0, 0, 0), false, 20, emptyList(), 0, "flat", MaskBlob.of(ByteMask(4, 4), box.x1, box.y1), null, null)
+
+    /** شريط ويبتون: فقاعة في تداخل شريحتين تُرى مقطوعة في الأولى وكاملة في الثانية. */
+    @Test fun `a bubble cut by a slice edge is kept once and whole`() {
+        val spans = listOf(0 to 1760, 1480 to 3240)
+        val cut = region(Box(100, 1700, 300, 1759), "THIS IS"); val whole = region(Box(100, 1700, 300, 1840), "THIS IS THE END")
+        val far = region(Box(100, 300, 300, 400), "HELLO THERE")
+        val kept = QuickReader.seamless(listOf(0 to far, 0 to cut, 1 to whole), spans)
+        assertEquals(setOf("HELLO THERE", "THIS IS THE END"), kept.map { it.source }.toSet())
+        assertEquals(2, kept.size)
+    }
+
+    private fun page(vararg r: QuickRegion) = QuickPage("h", 800, 3000, r.toList(), emptyList(), 0)
+
+    @Test fun `only regions with arabic open a final window`() {
+        val a = region(Box(100, 100, 300, 200), "HELLO"); val sfx = region(Box(100, 900, 300, 1000), "STEP")
+        val w = QuickRegions.windows(page(a, sfx), setOf(a.id))
+        assertEquals(listOf(listOf(a.id)), w.map { g -> g.regions.map { it.id } })
+        assertTrue("window is not the page", w.single().window.h < 300)
+    }
+
+    @Test fun `an untranslated neighbour on the same paper comes along so its bubble is not half erased`() {
+        val a = region(Box(100, 100, 300, 200), "HELLO"); val b = region(Box(250, 180, 420, 260), "THERE")
+        assertEquals(2, QuickRegions.windows(page(a, b), setOf(a.id)).single().regions.size)
+    }
+
+    @Test fun `region pixels land on the same page pixels inside its window`() {
+        val m = ByteMask(30, 10).apply { fill(1) }
+        val q = QuickRegion("r", Box(500, 2000, 530, 2010), "text_free", Box(500, 2000, 530, 2010), null, .9f, "free", "HI", .9f, 0, 0, "pending", false, Box(500, 2000, 530, 2010), false,
+            null, intArrayOf(0, 0, 0), false, 10, emptyList(), 0, "share", MaskBlob.of(m, 500, 2000), null, null)
+        val w = QuickRegions.windows(page(q), setOf("r")).single().window
+        val r = QuickRegions.regions(QuickRegions.Window(w, listOf(q)), emptyMap()).single()
+        val b = r.glyph.bounds()!!
+        assertEquals(500, b[0] + w.x1); assertEquals(2000, b[1] + w.y1); assertEquals(300, r.glyphPixels)
+    }
+
+    /** الطبقة تغطي الأسطر وحدها: حبر خارجها يبقى إنجليزيًا ظاهرًا تحت العربي. */
+    @Test fun `contract lines are page pixels and cover every letter of the region`() {
+        val data = ByteArray(400 * 300 * 3) { -1 }
+        fun rect(x0: Int, y0: Int, x1: Int, y1: Int) { for (y in y0 until y1) for (x in x0 until x1) for (k in 0..2) data[(y * 400 + x) * 3 + k] = 0 }
+        for (l in 0..1) { for (i in 0 until 9) rect(140 + i * 13, 105 + l * 33, 148 + i * 13, 125 + l * 33); rect(258, 121 + l * 33, 262, 125 + l * 33) }
+        val img = RgbImage(400, 300, data); val det = Detection(Box(136, 100, 266, 162), .9f, "text_bubble")
+        val ink = QuickInk.of(img, det.box, Box(60, 60, 340, 240), emptyList())
+        val read = QuickReader.Read(ink.lines.map { OcrLine(it, "HELLO", .9f) }, .9f, 0, 0)
+        val r = QuickReader.regions(img, "h", 400, 3000, listOf(QuickReader.Draft(det, null, ink)), listOf(read), 1000).single()
+        val a = r.json().getJSONArray("lines"); val lines = (0 until a.length()).map { i -> a.getJSONArray(i).let { Box(it.getInt(0), it.getInt(1), it.getInt(2), it.getInt(3)) } }
+        assertEquals(2, lines.size)
+        assertEquals(1105, lines[0].y1)
+        val m = r.ink.unpack(); var left = 0
+        for (y in 0 until m.height) for (x in 0 until m.width) if (m[x, y].toInt() != 0 && lines.none { r.ink.x0 + x in it.x1 until it.x2 && r.ink.y0 + y in it.y1 until it.y2 }) left++
+        assertEquals(0, left)
+    }
+
+    // ── من سلوك التحليل القديم المحذوف: صار على المسار الوحيد ──
+
+    /** ورق بيضاوي على خلفية رمادية، وأسطر حروف 8×20 بينها 5. */
+    private class Scene(val w: Int, val h: Int) {
+        val data = ByteArray(w * h * 3) { 90 }
+        fun rect(x0: Int, y0: Int, x1: Int, y1: Int, v: Int) { for (y in maxOf(0, y0) until minOf(h, y1)) for (x in maxOf(0, x0) until minOf(w, x1)) for (k in 0..2) data[(y * w + x) * 3 + k] = v.toByte() }
+        fun oval(b: Box) { val cx = (b.x1 + b.x2) / 2.0; val cy = (b.y1 + b.y2) / 2.0; for (y in b.y1 until b.y2) for (x in b.x1 until b.x2) { val p = (x - cx) / (b.w / 2.0); val q = (y - cy) / (b.h / 2.0); if (p * p + q * q <= 1) rect(x, y, x + 1, y + 1, 255) } }
+        fun line(x: Int, y: Int, n: Int) { for (i in 0 until n) rect(x + i * 13, y, x + i * 13 + 8, y + 20, 0) }
+        val img get() = RgbImage(w, h, data)
+    }
+    private fun text(b: Box, label: String = "text_bubble") = Detection(b, .9f, label)
+    private fun bubble(b: Box) = Detection(b, .95f, "bubble")
+    private fun QuickInk.Result.has(x: Int, y: Int) = ink[x - x0, y - y0].toInt() != 0
+
+    @Test fun `a sentence split in two boxes with a missed line between them is one region with all its ink`() {
+        val b = Box(20, 20, 380, 280); val s = Scene(400, 300).apply { oval(b); line(140, 90, 9); line(140, 122, 9); line(140, 154, 9) }
+        val d = QuickReader.drafts(s.img, listOf(bubble(b), text(Box(136, 86, 262, 114)), text(Box(136, 118, 262, 146))))
+        assertEquals(1, d.size)
+        assertEquals(3, d.single().ink.lines.size)
+        assertTrue(d.single().ink.has(141, 160))
+    }
+
+    @Test fun `far texts on one paper stay two regions, each with its own ink`() {
+        val b = Box(10, 10, 390, 590); val s = Scene(400, 600).apply { oval(b); line(140, 120, 9); line(140, 460, 9) }
+        val d = QuickReader.drafts(s.img, listOf(bubble(b), text(Box(136, 116, 262, 144)), text(Box(136, 456, 262, 484))))
+        assertEquals(2, d.size)
+        assertTrue(d.all { it.ink.lines.size == 1 })
+    }
+
+    @Test fun `text over art does not cost its flat neighbour the overlay`() {
+        val b = Box(20, 20, 260, 180); val s = Scene(600, 400).apply { oval(b); line(90, 90, 7)
+            val r = java.util.Random(3); for (y in 200 until 400 step 3) for (x in 300 until 600 step 3) rect(x, y, x + 3, y + 3, 30 + r.nextInt(150)); line(380, 290, 8) }
+        val d = QuickReader.drafts(s.img, listOf(bubble(b), text(Box(86, 86, 180, 114)), text(Box(374, 284, 490, 316), "text_free")))
+        assertNotNull(d.single { it.det.label == "text_bubble" }.ink.paper)
+        assertNull(d.single { it.det.label == "text_free" }.ink.paper)
+    }
+
+    private fun deepPage(s: Scene, vararg dets: Detection): QuickPage {
+        val d = QuickReader.drafts(s.img, dets.toList())
+        val reads = d.map { x -> QuickReader.Read(x.ink.lines.map { OcrLine(it, "HELLO", .9f) }, .9f, 0, 0) }
+        val r = QuickReader.regions(s.img, "h", s.w, s.h, d, reads)
+        return QuickPage("h", s.w, s.h, r, dets.toList(), r.sumOf { it.unclaimed })
+    }
+    private fun pixels(s: Scene) = object : PagePixels { override val width = s.w; override val height = s.h; override fun window(b: Box) = s.img.crop(b.x1, b.y1, b.x2, b.y2) }
+    /** CTD مثالي للاختبار: كل بكسل أسود. */
+    private val black = { img: RgbImage, boxes: List<Detection> -> boxes.map { (b) -> ByteMask(img.width, img.height).also { m -> for (y in b.y1 until b.y2) for (x in b.x1 until b.x2) if (img.r(x, y) < 40) m[x, y] = 1 } } }
+    private fun says(vararg t: String) = { _: RgbImage, lines: List<Box> -> OcrResult(lines.indices.joinToString(" ") { t.getOrElse(it) { "?" } }, .9f, lines.mapIndexed { i, b -> OcrLine(b, t.getOrElse(i) { "?" }, .9f) }) }
+
+    /** سطر بعيد في فقاعة كبيرة لم يره الكاشف: لا طبقة فوق نصف جملة، والقراءة الثانية تضمه وتطلب ترجمة الجملة كاملة. */
+    @Test fun `a far missed line blocks the overlay, then the second read owns it under a new id`() {
+        val b = Box(10, 10, 390, 590); val s = Scene(400, 600).apply { oval(b); line(140, 120, 9); line(140, 460, 9) }
+        val page = deepPage(s, bubble(b), text(Box(136, 116, 262, 144)))
+        val first = page.regions.single()
+        assertFalse(first.flat); assertTrue(page.coverageUnknown > 0)
+        val deep = QuickReader.deepen(pixels(s), page, emptyMap(), says("HELLO", "DO NOT GO"), black, Perf())
+        val r = deep.regions.single()
+        assertEquals("HELLO DO NOT GO", r.source); assertEquals("pending", r.status)
+        assertNotEquals("the old arabic is half the sentence", first.id, r.id)
+        assertEquals(0, deep.coverageUnknown); assertTrue(r.box.y2 >= 480)
+        val m = r.ink.unpack(); assertTrue("the missed line would survive the erase", m[141 - r.ink.x0, 470 - r.ink.y0].toInt() != 0)
+    }
+
+    @Test fun `what the second read cannot read stays reported, not declared clean`() {
+        val b = Box(10, 10, 390, 590); val s = Scene(400, 600).apply { oval(b); line(140, 120, 9); line(140, 460, 9) }
+        val page = deepPage(s, bubble(b), text(Box(136, 116, 262, 144)))
+        val deep = QuickReader.deepen(pixels(s), page, emptyMap(), { _, l -> OcrResult("", 0f, emptyList(), l.size) }, black, Perf())
+        assertTrue(deep.coverageUnknown > 0); assertFalse(deep.regions.single().flat)
+    }
+
+    @Test fun `a region whose erase left a trace is retried on its own with the same id`() {
+        val b = Box(20, 20, 380, 280); val s = Scene(400, 300).apply { oval(b); line(140, 122, 9) }
+        val page = deepPage(s, bubble(b), text(Box(136, 118, 262, 146))); val r = page.regions.single()
+        assertSame("nothing is wrong: nothing changes", r, QuickReader.deepen(pixels(s), page, emptyMap(), says("HELLO"), black, Perf()).regions.single())
+        val again = QuickReader.deepen(pixels(s), page, mapOf(r.id to "skipped:residual"), says("HELLO"), black, Perf()).regions.single()
+        assertEquals(r.id, again.id); assertEquals("pending", again.status); assertEquals("HELLO", again.source)
+        assertNull("the paper fill already failed", again.paper)
+        assertSame("no room for the arabic is not a reading problem", r, QuickReader.deepen(pixels(s), page, mapOf(r.id to "skipped:no_fit"), says("HELLO"), black, Perf()).regions.single())
+    }
+
+    @Test fun `a reading slip keeps the id and a longer sentence does not`() {
+        assertTrue(QuickReader.alike("THE MIRIM WOULD LET YOU OFF?", "THE MURIM WOULD LET YOU OFF?"))
+        assertFalse(QuickReader.alike("LEAVES YOU BEHIND", "NOW IF HE GOES OFF AND LEAVES YOU BEHIND"))
+    }
+
+    /** الفقاعة كلها أو لا شيء، ولا يُمسح نص الجار: منطقتان في فقاعة واحدة تعرفان أنهما كذلك. */
+    @Test fun `two texts in one bubble are siblings, and erasing one leaves the other's letters`() {
+        val b = Box(10, 10, 390, 590); val s = Scene(400, 600).apply { oval(b); line(140, 160, 9); line(140, 330, 9) }
+        val page = deepPage(s, bubble(b), text(Box(136, 156, 262, 184)), text(Box(136, 326, 262, 354)))
+        assertEquals(2, page.regions.size)
+        val g = QuickRegions.windows(page, setOf(page.regions[0].id)).single(); val rs = QuickRegions.regions(g, emptyMap())
+        assertSame(rs[0].bubble, rs[1].bubble)
+        val sibs = Regions.siblings(rs); assertEquals(1, sibs.getValue(rs[0].id).size)
+        val top = rs.minByOrNull { it.box.y1 }!!; val low = rs.first { it !== top }
+        Cleaner.planErase(s.img.crop(g.window.x1, g.window.y1, g.window.x2, g.window.y2), top, sibs[top.id])
+        for (i in low.glyph.data.indices) if (low.glyph.data[i].toInt() != 0) assertEquals(0, top.eraseMask!!.data[i].toInt())
+        val drawn = top.also { it.status = "translated" }; low.status = "skipped:untranslated"
+        RenderSafety.keepWholeBubbles(rs, sibs, emptySet(), Perf()); assertEquals("skipped:sibling", drawn.status)
+    }
+}

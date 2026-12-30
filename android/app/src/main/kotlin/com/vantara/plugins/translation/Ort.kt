@@ -36,17 +36,30 @@ object Ort {
      * runnable worker count is the same as before.
      */
     val DYNAMIC = Engine("dynamic-cpu", 4, 0, spin = false)
+    /** قراءة سطر في المرحلة السريعة: خيط واحد للجلسة، والتوازي بين الأسطر ([QuickReader.PARALLEL]). */
+    val QUICK_LINE = Engine("quick-line", 1, 0, spin = false)
     private val lanes = InferenceLanes()
+
+    /** دور القراءة لمجموعة نداءات صغيرة معًا (أسطر صفحة واحدة): دور واحد بأولوية الصفحة بدل دور لكل سطر. */
+    fun <T> reading(block: () -> T): T = lanes.run(InferenceWork.READ, budget.get(), block)
 
     fun open(file: File, threads: Int = 4, engine: Engine? = null): OrtSession {
         val e = engine ?: if (threads >= 4) CURRENT else Engine("default", threads, threads, spin = false)
+        return open(e) { opts -> env.createSession(file.absolutePath, opts) }
+    }
+
+    fun open(model: ByteArray, engine: Engine): OrtSession = open(engine) { opts -> env.createSession(model, opts) }
+
+    private fun open(e: Engine, create: (OrtSession.SessionOptions) -> OrtSession): OrtSession {
         return OrtSession.SessionOptions().use { opts ->
         opts.setIntraOpNumThreads(e.ortThreads)
         opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        // أرقام دون الطبيعية: كبّلت CTD على صفحات أبيض وأسود ×28 على x86 (60 ث ← 2.1 ث، والناتج نفسه). على ARM لم يُقس.
+        opts.addConfigEntry("session.set_denormal_as_zero", "1")
         if (!e.spin) opts.addConfigEntry("session.intra_op.allow_spinning", "0")
         if (e.nnapi) opts.addNnapi()
         if (!e.nnapi && e.xnnThreads > 0) runCatching { opts.addXnnpack(mapOf("intra_op_num_threads" to e.xnnThreads.toString())) }
-        env.createSession(file.absolutePath, opts)
+        create(opts)
         }
     }
 
@@ -61,7 +74,7 @@ object Ort {
     }
 
     /** Own input tensors even on run failure; Result remains owned by the caller's use block. */
-    fun run(session: OrtSession, inputs: Map<String, OnnxTensor>, heavy: Boolean = true, work:InferenceWork = if(heavy) InferenceWork.HEAVY else InferenceWork.DETECT): OrtSession.Result {
+    fun run(session: OrtSession, inputs: Map<String, OnnxTensor>, heavy: Boolean = true, work:InferenceWork = if(heavy) InferenceWork.HEAVY else InferenceWork.DETECT, timed: ((Long) -> Unit)? = null): OrtSession.Result {
         var options: OrtSession.RunOptions? = null
         var registration: AutoCloseable? = null
         var timer: java.util.concurrent.ScheduledFuture<*>? = null
@@ -73,7 +86,12 @@ object Ort {
                 registration = owner.attach { active.setTerminate(true) }
                 timer = deadlines.schedule({ owner.cancel() }, owner.remainingMs(), TimeUnit.MILLISECONDS)
             }
-            return lanes.run(work,owner) { checkBudget(); session.run(inputs, active) }
+            return lanes.run(work,owner) {
+                checkBudget()
+                // زمن النموذج وحده بلا انتظار الدور
+                val began = System.nanoTime()
+                session.run(inputs, active).also { timed?.invoke(System.nanoTime() - began) }
+            }
         } finally {
             timer?.cancel(false)
             registration?.close()

@@ -23,15 +23,6 @@ class HeavyRoiTest {
         assertTrue(plan.single().contains(dets[0].box)>.99f)
         assertTrue(plan.single().contains(dets[1].box)>.99f)
     }
-    @Test fun `free art text needs no bubble inference but unresolved speech does`() {
-        val free=Detection(Box(50,60,100,80),.9f,"text_free")
-        val speech=free.copy(label="text_bubble")
-        assertTrue(HeavyRoi.bubbleNeeded(listOf(free),emptyList()).isEmpty())
-        assertEquals(listOf(speech),HeavyRoi.bubbleNeeded(listOf(speech),emptyList()))
-        val mask=ByteMask(200,200)
-        for(y in 30..120) for(x in 20..140) mask[x,y]=1
-        assertTrue(HeavyRoi.bubbleNeeded(listOf(speech),listOf(Bubble(Box(20,30,141,121),.9f,mask))).isEmpty())
-    }
     @Test fun `oversized holders and chains never turn small text ROIs into a whole page`() {
         val texts=(0..5).map {Detection(Box(50+it*250,50,110+it*250,90),.9f,"text_free")}
         val huge=Detection(Box(0,0,2000,2000),.9f,"bubble")

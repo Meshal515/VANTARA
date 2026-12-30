@@ -599,8 +599,38 @@
   font-size: var(--fs-caption);
 }
 
-/* ── الترجمة العربية: الصفحة المترجمة صورة من عامل الترجمة، تبدّل الأصل ──
-   لا طبقة فوق الصفحة ولا رسم على الجوال (انظر reader-translate.js) */
+/* ── الترجمة العربية: فقاعاتها طبقة فوق الصفحة وهي تصل (reader-bubbles.js)، ثم الصورة النهائية تبدّل الأصل ──
+   الطبقة بمقاس الصورة وقاعدتها نفسها (عرض كامل، ارتفاع بنسبتها، احتواء)، فتتبعها في كل وضع بلا حساب */
+.v35 .rd-page > .rd-tl-layer {
+  position: absolute;
+  inset: 0 0 auto;
+  display: block;
+  width: 100%;
+  min-height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.v35.rd[data-mode='paged']:not([data-fit='width']) .rd-page > .rd-tl-layer { height: 100%; }
+.v35.rd-tl-off .rd-tl-layer { display: none; }
+.v35 .rd-zoom > .rd-tl-layer { position: absolute; transform-origin: 0 0; pointer-events: none; }
+.v35 .rd-tl-retry {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: #161616;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+.v35.rd-tl-off .rd-tl-retry { display: none; }
 .v35 .rd-page > img.rd-page--translated { transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 
 /* «نجهّز الفصل بالعربي»: فوق الصفحات، لا يحجب الشريط */

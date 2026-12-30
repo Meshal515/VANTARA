@@ -11,6 +11,8 @@
  * تُنزَّل مرة (`translation-native.js`). الدوال خالصة قدر الإمكان لتُختبر.
  */
 
+import { packFor, packs } from './lettering.js';
+
 const KEY = 'vantara.translate.settings';
 const DEFAULTS = Object.freeze({ enabled: false, mode: 'auto', speed: 'smart' });
 const listeners = new Set();
@@ -74,3 +76,29 @@ export function onTranslateSettings(fn) {
 export const translateEnabled = () => readTranslateSettings().enabled;
 export const translateMode = () => readTranslateSettings().mode;
 export const translateSpeed = () => readTranslateSettings().speed;
+
+/**
+ * حزمة خطوط العمل: ما اخترته له أنت، وإلا ما يناسب طابعه كما عرفته Luna من صفحاته (`{ [ref]: { pack?, genre?, quiet? } }`).
+ * اختيارك يعيد رسم صفحاته بخطه بلا ترجمة جديدة؛ والطابع وحده لا يغيّر صفحة رُسمت.
+ */
+const LOOK_KEY = 'vantara.translate.looks';
+const MAX_LOOKS = 400;
+const readLooks = (storage) => { try { const v = JSON.parse(storage?.getItem(LOOK_KEY) ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+function writeLook(ref, change, storage) {
+  if (!ref) return;
+  const { [ref]: old, ...rest } = readLooks(storage);
+  const entries = [...Object.entries(rest), [ref, { ...old, ...change }]].slice(-MAX_LOOKS);
+  try { storage?.setItem(LOOK_KEY, JSON.stringify(Object.fromEntries(entries))); } catch { /* تفضيل لا حقيقة */ }
+}
+export function chosenPack(ref, storage = globalThis.localStorage) { const id = readLooks(storage)[ref]?.pack; return packs.some((p) => p.id === id) ? id : null; }
+export const choosePack = (ref, pack, storage = globalThis.localStorage) => writeLook(ref, { pack }, storage);
+export function packOf(ref, storage = globalThis.localStorage) {
+  const look = readLooks(storage)[ref];
+  return chosenPack(ref, storage) ?? packFor(look?.genre, { quiet: look?.quiet === true });
+}
+/** طابع العمل كما وصل مع صفحة (`body.work`): عالمه، وهل هو واقعي هادئ. رد بلا أحدهما لا يمحو ما عُرف. */
+export function rememberWork(ref, work, storage = globalThis.localStorage) {
+  const known = readLooks(storage)[ref];
+  const change = { ...(work?.genre ? { genre: work.genre } : {}), ...(typeof work?.quiet === 'boolean' ? { quiet: work.quiet } : {}) };
+  if (Object.entries(change).some(([k, v]) => known?.[k] !== v)) writeLook(ref, change, storage);
+}

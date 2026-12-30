@@ -166,6 +166,8 @@ export async function archiveAccount(request: Request, env: Env, actorId: string
     ).bind(now, actorId, rev, userId),
     // لا إشعارات لحساب خارج الخادم؛ الأجهزة المعتمدة تبقى ليرجع منها صاحبها
     env.DB.prepare('DELETE FROM notify_devices WHERE user_id = ?').bind(userId),
+    // ومن قائمة مفتاح الترجمة: رجوعه لاحقًا لا يعيدها له بصمت، يختاره المالك من جديد
+    env.DB.prepare('DELETE FROM translation_key_members WHERE user_id = ?').bind(userId),
   ]);
   await bumpInfoRev(env);
   return json({ ok: true, state: 'ARCHIVED' });

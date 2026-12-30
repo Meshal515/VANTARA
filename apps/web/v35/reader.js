@@ -133,7 +133,7 @@ export function warmChapter(engine, row, images = 3) {
  * @param {{ work: any, seriesRef: string, title: string, rows: any[], row: any }} ctx
  */
 export function openSmartReader(deps, ctx) {
-  const { sync, engine, api } = deps;
+  const { sync, engine } = deps;
   const scheduler = ensureScheduler(engine);
 
   const settings = loadSettings();
@@ -394,7 +394,6 @@ export function openSmartReader(deps, ctx) {
 
   // الترجمة العربية للفصول غير العربية (التكملة الإنجليزية): طابورها يتبع موضعك
   const tl = createReaderTranslation({
-    api,
     sync,
     ref,
     title: ctx.title,
@@ -460,8 +459,6 @@ export function openSmartReader(deps, ctx) {
     seg.current = start;
     seg.furthest = start;
     enterSegment(seg);
-    // فصلٌ يحتاج ترجمة: ننتظر أقل جاهز يكفي من حيث يبدأ القارئ، أو «اقرأ الآن»
-    tl.openGate(seg, start);
     if (following() && latest != null) {
       followScroll(requested, true, pendingFollow?.chapter === Number(row.number) ? pendingFollow.at : null, Number(row.number));
     } else if (start > 0) {

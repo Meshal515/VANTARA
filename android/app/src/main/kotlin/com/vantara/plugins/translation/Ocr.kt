@@ -1,5 +1,6 @@
 package com.vantara.plugins.translation
 
+import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtSession
 import java.io.File
 import kotlin.math.ceil
@@ -7,13 +8,23 @@ import kotlin.math.ceil
 data class OcrLine(val box: Box, val text: String, val confidence: Float)
 data class OcrResult(val text: String, val confidence: Float, val lines: List<OcrLine>, val failedLines: Int = 0, val retriedLines: Int = 0)
 
+/** [weakest]: أضعف حرف في السطر. الخطأ عادةً في حرف واحد لا يُنزل المتوسط (MURIM ← MIRIM بمتوسط 0.96). */
+data class LineRead(val text: String, val confidence: Float, val weakest: Float)
+
 /**
  * قراءة النص اللاتيني سطرًا سطرًا: PP-OCRv5 mobile rec (CTC).
  * الأسطر تُشتق من الإسقاط الأفقي لقناع الحروف داخل صندوق النص.
  */
-class LatinOcr(model: File, dict: File, private val work:InferenceWork=InferenceWork.HEAVY) {
-    private val session: OrtSession = Ort.open(model, threads = 2, engine=if(work==InferenceWork.CONFIRM) Ort.Engine("confirm-lane",1,2,spin=false) else null)
-    private val chars: List<String> = dict.readLines(Charsets.UTF_8)
+class LatinOcr private constructor(private val session: OrtSession, private val chars: List<String>, private val work: InferenceWork) {
+    constructor(model: File, dict: File, work:InferenceWork=InferenceWork.HEAVY, quick:Boolean=false) : this(
+        Ort.open(model, threads = 2, engine=if(quick) Ort.QUICK_LINE else if(work==InferenceWork.CONFIRM) Ort.Engine("confirm-lane",1,2,spin=false) else null),
+        dict.readLines(Charsets.UTF_8), work)
+
+    /** نموذج مرفق في الـAPK: القارئ الصغير ([QuickReader.Readers.fast]). */
+    constructor(model: ByteArray, dict: List<String>) : this(Ort.open(model, Ort.QUICK_LINE), dict, InferenceWork.HEAVY)
+
+    private val plain = listOf("") + chars
+    private val withSpace = plain + " "
     private val inputName = session.inputNames.first()
     private val height = 48
 
@@ -48,51 +59,59 @@ class LatinOcr(model: File, dict: File, private val work:InferenceWork=Inference
     }
 
     /** يقرأ سطرًا واحدًا (قطعة RGB). يرجع النص ومتوسط ثقة الحروف. */
-    fun recognize(line: RgbImage): Pair<String, Float> {
-        if (line.width < 4 || line.height < 4) return "" to 0f
+    fun recognize(line: RgbImage): Pair<String, Float> = recognize(line) { Ort.run(session, it, work = work) }.let { it.text to it.confidence }
+
+    /** كما [recognize] بلا قفل الحساب لكل سطر: المنادي ([QuickReader]) يملك القفل للصفحة كلها ويقرأ أسطرها معًا. */
+    fun recognizeRaw(line: RgbImage): LineRead = recognize(line) { inputs ->
+        try { session.run(inputs) } finally { inputs.values.forEach { it.close() } }
+    }
+
+    private inline fun recognize(line: RgbImage, run: (Map<String, OnnxTensor>) -> OrtSession.Result): LineRead {
+        if (line.width < 4 || line.height < 4) return LineRead("", 0f, 0f)
         val w = maxOf(16, ceil(height * line.width.toFloat() / line.height).toInt())
         val small = line.resize(w, height)
         // BGR وتطبيع إلى [-1,1]: النموذج مدرَّب على ترتيب OpenCV
         val plane = w * height
         val x = FloatArray(3 * plane)
         for (i in 0 until plane) {
-            val r = (small.data[i * 3].toInt() and 0xff) / 255f
-            val g = (small.data[i * 3 + 1].toInt() and 0xff) / 255f
-            val b = (small.data[i * 3 + 2].toInt() and 0xff) / 255f
-            x[i] = (b - 0.5f) / 0.5f; x[plane + i] = (g - 0.5f) / 0.5f; x[2 * plane + i] = (r - 0.5f) / 0.5f
+            x[i] = (small.data[i * 3 + 2].toInt() and 0xff) / 127.5f - 1f
+            x[plane + i] = (small.data[i * 3 + 1].toInt() and 0xff) / 127.5f - 1f
+            x[2 * plane + i] = (small.data[i * 3].toInt() and 0xff) / 127.5f - 1f
         }
-        val input = Ort.tensor(x, 1, 3, height.toLong(), w.toLong())
-        val sb = StringBuilder()
-        val confs = ArrayList<Float>()
-        Ort.run(session, mapOf(inputName to input),work=work).use { res ->
-            @Suppress("UNCHECKED_CAST")
-            val logits = (res[0].value as Array<Array<FloatArray>>)[0] // T × C
-            val c = logits[0].size
-            val vocab = if (c == chars.size + 2) listOf("") + chars + listOf(" ") else listOf("") + chars
-            var last = -1
-            for (t in logits.indices) {
-                val row = logits[t]
-                var best = 0; var bestV = row[0]
-                for (i in 1 until row.size) if (row[i] > bestV) { bestV = row[i]; best = i }
-                if (best != 0 && best != last && best < vocab.size) {
-                    // softmax للثقة إن كانت لوغاريتمية
-                    var maxV = row[0]; for (v in row) if (v > maxV) maxV = v
-                    var sum = 0.0; for (v in row) sum += Math.exp((v - maxV).toDouble())
-                    val p = if (row.any { it > 1f || it < 0f }) (Math.exp((bestV - maxV).toDouble()) / sum).toFloat() else bestV
-                    sb.append(vocab[best]); confs.add(p)
-                }
-                last = best
-            }
+        return run(mapOf(inputName to Ort.tensor(x, 1, 3, height.toLong(), w.toLong()))).use { res ->
+            // المخزن مباشرة: `.value` كان ينسخ T×C إلى صفوف Java لكل سطر
+            val out = res[0] as OnnxTensor
+            val steps = out.info.shape[1].toInt(); val c = out.info.shape[2].toInt()
+            decode(FloatArray(steps * c).also { out.floatBuffer.get(it) }, steps, c)
         }
-
-        return sb.toString().trim() to (if (confs.isEmpty()) 0f else confs.average().toFloat())
     }
 
-    fun read(img: RgbImage, glyph: ByteMask, box: Box, pad: Int = 4): OcrResult =
-        OcrRecovery.read(splitLines(glyph, box), pad) { line, margin ->
-            recognize(img.crop(maxOf(0, line.x1 - margin), maxOf(0, line.y1 - margin),
-                minOf(img.width, line.x2 + margin), minOf(img.height, line.y2 + margin)))
+    /** CTC: أعلى صنف لكل خطوة بلا تكرار ولا فراغ. الخرج احتمالات أو لوغاريتمية. */
+    private fun decode(flat: FloatArray, steps: Int, c: Int): LineRead {
+        val vocab = if (c == chars.size + 2) withSpace else plain
+        val sb = StringBuilder(); var sum = 0.0; var n = 0; var last = -1; var weakest = 1.0
+        for (t in 0 until steps) {
+            val o = t * c
+            var best = 0; var bestV = flat[o]; var low = bestV
+            for (i in 1 until c) { val v = flat[o + i]; if (v > bestV) { bestV = v; best = i }; if (v < low) low = v }
+            if (best != 0 && best != last && best < vocab.size) {
+                val p = if (low < 0f || bestV > 1f) {
+                    var e = 0.0; for (i in 0 until c) e += Math.exp((flat[o + i] - bestV).toDouble()); 1.0 / e
+                } else bestV.toDouble()
+                sum += p; if (p < weakest) weakest = p
+                sb.append(vocab[best]); n++
+            }
+            last = best
         }
+        return if (n == 0) LineRead("", 0f, 0f) else LineRead(sb.toString().trim(), (sum / n).toFloat(), weakest.toFloat())
+    }
+
+    /** أسطر معروفة الأماكن، بإعادة محدودة لما ضعف ([OcrRecovery]). */
+    fun read(img: RgbImage, lines: List<Box>, pad: Int = 4): OcrResult = OcrRecovery.read(lines, pad) { line, margin ->
+        recognize(img.crop(maxOf(0, line.x1 - margin), maxOf(0, line.y1 - margin), minOf(img.width, line.x2 + margin), minOf(img.height, line.y2 + margin)))
+    }
+
+    fun read(img: RgbImage, glyph: ByteMask, box: Box, pad: Int = 4): OcrResult = read(img, splitLines(glyph, box), pad)
 
     fun close() = session.close()
 }

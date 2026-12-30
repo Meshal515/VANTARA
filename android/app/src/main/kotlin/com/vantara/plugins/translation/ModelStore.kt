@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * ملفات الترجمة على الجهاز.
  *
- * ليست داخل الـAPK (نصف جيجابايت): تُنزَّل مرة حين يفعّل المستخدم الترجمة،
+ * ليست داخل الـAPK (نحو 300 ميجابايت): تُنزَّل مرة حين يفعّل المستخدم الترجمة،
  * إلى `files/translation-models/`، وكل ملف يُتحقق ببصمة sha256 قبل أن يُعتمد.
  * السجل هنا هو نفسه سجل `services/translation-worker/vantara_worker/models.py`
  * (نفس الروابط والبصمات)، فالجوال والخادم يشغّلان الأوزان نفسها.
@@ -40,8 +40,6 @@ class ModelStore(context: Context) {
             Spec("ctd", "https://github.com/Meshal515/VANTARA/releases/download/models-ctd-seg-1/comictextdetector-seg.onnx",
                 "143f5aedd9d2f1362449852bf5d58718836ff16b87f3681b52ebd0bc7c8464d4", "comictextdetector-seg.onnx", 65_568_440,
                 legacy = Legacy("comictextdetector.onnx", 94_669_756, "1a86ace74961413cbd650002e7bb4dcec4980ffa21b2f19b86933372071d718f")),
-            Spec("bubbleseg", "$HF/kitsumed/yolov8m_seg-speech-bubble/resolve/main/model_dynamic.onnx",
-                "36c26bdefe150226acd9669772e9ff5a011fa0dd4622469b49d3d5e359f3251c", "yolov8m-seg-speech-bubble.onnx", 108_982_949),
             Spec("lama", "$HF/ogkalu/lama-manga-onnx-dynamic/resolve/main/lama-manga-dynamic.onnx",
                 "de31ffa5ba26916b8ea35319f6c12151ff9654d4261bccf0583a69bb095315f9", "lama-manga-dynamic.onnx", 206_291_843),
             Spec("ppocr_en_rec", "$HF/ogkalu/ppocr-v5-onnx/resolve/main/en_PP-OCRv5_rec_mobile_infer.onnx",
@@ -49,6 +47,8 @@ class ModelStore(context: Context) {
             Spec("ppocr_en_dict", "$HF/ogkalu/ppocr-v5-onnx/resolve/main/ppocrv5_en_dict.txt",
                 "e025a66d31f327ba0c232e03f407ae8d105e1e709e7ccb3f408aa778c24e70d6", "ppocrv5-en-dict.txt", 1_416),
         )
+        /** نماذج لم يعد شيء يقرؤها: تُحذف من جوال نزّلها (YOLO-seg للفقاعات، 109MB؛ الورق يُعزل من لونه). */
+        private val RETIRED = listOf("yolov8m-seg-speech-bubble.onnx")
         val EXPECTED_BYTES: Long = SPECS.sumOf { it.bytes }
 
         /** يبقى للنظام بعد التنزيل. */
@@ -155,6 +155,7 @@ class ModelStore(context: Context) {
      */
     @Synchronized
     fun verifyAll(): Boolean {
+        for (name in RETIRED) for (f in listOf(File(dir, name), File(dir, "$name.part"))) if (f.exists()) { f.delete(); loadVerified(); if (verified.remove(name) != null) saveVerified() }
         var ok = true
         for (spec in SPECS) {
             if (present(spec, hashNow = true) || legacyFile(spec, hashNow = true) != null) continue

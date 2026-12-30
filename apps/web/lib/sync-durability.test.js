@@ -262,7 +262,11 @@ describe('two phones at once', () => {
     two.sync.enqueue(...read(1));
     one.sync.enqueue('library.add', { seriesRef: 'ext:a', seriesTitle: 'A' });
     two.sync.enqueue('library.add', { seriesRef: 'ext:b', seriesTitle: 'B' });
+    const sent = [];
+    server.fault = (path, init, next) => { if (path === '/v1/ops') sent.push(...JSON.parse(init.body).ops.map((op) => op.opId)); return next(); };
     await Promise.all([one.sync.push({ force: true }), two.sync.push({ force: true })]);
+    expect(new Set(sent).size).toBe(sent.length); // كل جوال يرسل كتاباته هو وحدها
+    expect(sent).toHaveLength(6);
     await one.sync.pull();
     await two.sync.pull();
     for (const { sync } of [one, two]) {

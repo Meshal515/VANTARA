@@ -25,9 +25,11 @@ import java.util.concurrent.TimeUnit
  * الترجمة على الجوال — الجسر إلى JavaScript (`lib/translation-native.js`).
  *
  *   models / downloadModels (+ أحداث modelsProgress) / cancelDownload / removeModels
- *   analyzePage({ path, sourceLang }) → { pageHash, width, height, thumbnail, regions, perf }
- *   renderPage({ path, regions: [{ id, arabic }] }) → { path, translated, perf }
- *   benchmarkPage({ path, regions }) → { legacy: perf, current: perf, identical }
+ *   quickPage({ path, thumbnail? }) → { pageHash, width, height, textless, coverageUnknown, regions, thumbnail, perf }  كشف وقراءة فقط
+ *   translationKey() / saveTranslationKey({ key }) / removeTranslationKey()  مفتاح هذا الجهاز؛ لا دالة ترجعه
+ *   deviceTranslate({ streamId, body }) + أحداث lunaChunk / cancelDeviceTranslate({ streamId })
+ *   analyzePage({ path }) → كشكل quickPage: قراءة ثانية لما تعثر أو بقي أثره، بالمعرّفات نفسها
+ *   renderPage({ path, regions: [{ id, arabic, style? }], leave?, pack? }) → { path, translated, failed: [{ id, status }], perf }
  *   perf = { stages: {مرحلة: ms}, counts, ctd, thermal, thermalWaitMs, lowMemory, heapMb }
  *
  *   jobProgress({ title, text, done, total }) / jobFinished({ title, text }) / jobStop()
@@ -38,55 +40,16 @@ import java.util.concurrent.TimeUnit
 @CapacitorPlugin(name = "Translation")
 class TranslationPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val gate = PriorityGate()
-    private val detectGate = PriorityGate()
     private val renderGate = PriorityGate()
-    private val routedPages = object:LinkedHashMap<String,Pipeline.Routed>(32,.75f,true) { override fun removeEldestEntry(e:MutableMap.MutableEntry<String,Pipeline.Routed>?)=size>24 }
-    private val snapshots = AnalysisHandoff<Pipeline.Analysis>(24) {it.revision}
+    /** صفحتان سريعتان معًا: كشف هذه بجانب قراءة تلك. القفل بين النماذج نفسها في [InferenceLanes]. */
+    private val quickGate = PriorityGate(QUICK_PARALLEL)
     // Render OCR is confirmation only; it must not queue behind CTD/BubbleSeg.
     // JS admission already prevents two foreground native stages from overlapping.
-    private val renderPipeline by lazy {Pipeline(context,store,InferenceWork.CONFIRM,renderOnly=true)}
-    private data class Refinement(val path: String, val byId: Map<String, String>, val leave: Set<String>, val page: PriorityGate.Page?, val output: File, val version: Long, val lettering: Map<String, LetteringStyle>)
-    private val pendingRefinement = java.util.concurrent.atomic.AtomicReference<Refinement?>()
-    private val renderVersion = java.util.concurrent.atomic.AtomicLong()
-    private val activeRefinement = java.util.concurrent.atomic.AtomicReference<InferenceBudget?>()
-    private val refinementRunning = java.util.concurrent.atomic.AtomicBoolean()
-
-    /** At most one active + one pending request; never retain 100 decoded pages or publish stale work. */
-    private fun refine(request: Refinement) {
-        pendingRefinement.set(request)
-        if (!refinementRunning.compareAndSet(false, true)) return
-        scope.launch {
-            try {
-                while (true) {
-                    val next = pendingRefinement.getAndSet(null) ?: break
-                    val budget = InferenceBudget(2000)
-                    activeRefinement.set(budget)
-                    try {
-                        val perf = Perf()
-                        renderGate.run(PriorityGate.BACKGROUND, perf, next.page) {
-                            if (renderVersion.get() != next.version) return@run
-                            Ort.withBudget(budget) {
-                                val tempDir = File(context.cacheDir, "translation-refinement")
-                                val (refined, count) = renderPipeline.render(File(next.path), next.byId, tempDir, perf, next.leave, refinement = true, lettering = next.lettering)
-                                budget.check()
-                                if (count == next.byId.size && renderVersion.get() == next.version) {
-                                    // Same filesystem, atomic replacement; failure never downgrades the accepted preview.
-                                    val destination=File(outDir,refined.name)
-                                    java.nio.file.Files.move(refined.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
-                                    notifyListeners("refinementReady", JSObject().put("path", destination.absolutePath).put("previewPath",next.output.absolutePath).put("perf", perfJs(perf, 0)))
-                                } else refined.delete()
-                            }
-                        }
-                    } catch (_: Throwable) { /* The visible accepted page remains. */ }
-                    finally { activeRefinement.compareAndSet(budget, null) }
-                }
-            } finally {
-                refinementRunning.set(false)
-                pendingRefinement.getAndSet(null)?.let { refine(it) }
-            }
-        }
-    }
+    private val renderPipeline by lazy {Pipeline(context,store,InferenceWork.CONFIRM)}
+    /** أطول ضلع لصفحة نقبل أسلوبها من JS. */
+    private val MAX_SIDE = 60_000
+    /** يتغير مع شكل الحبر، فلا تُعرض لحظة رسمها إصدار أقدم. */
+    private val INK_VERSION = 4
 
     /** «high»: الصفحة أمام القارئ. غيرها (الترجمة المقدّمة، الإكمال) بعدها. */
     private fun high(call: PluginCall) = call.getString("priority", "high") != "low"
@@ -128,22 +91,14 @@ class TranslationPlugin : Plugin() {
     fun focusPage(call: PluginCall) {
         val chapter = call.getString("chapterKey")
         val index = call.getInt("pageIndex")
-        activeRefinement.get()?.cancel()
         val page=if (chapter != null && index != null) PriorityGate.Page(chapter,index) else null
         val count = call.getInt("pageCount")
-        gate.focus(page,count); detectGate.focus(page,count); renderGate.focus(page,count)
+        quickGate.focus(page,count); renderGate.focus(page,count)
         call.resolve()
     }
 
-    /** Luna لم تُنتج Render لهذه الصفحة؛ حرّر حجزها حتى لا يتوقف Analyze التالي. */
-    @PluginMethod
-    fun releasePageReservation(call: PluginCall) {
-        gate.cancelExpectedRender(pageOf(call))
-        call.resolve()
-    }
     private val http by lazy { OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build() }
     private val store by lazy { ModelStore(context) }
-    private val pipeline by lazy { Pipeline(context, store) }
     /** Separate probe pipeline/session; ORT DETECT still shares the global compute lane with HEAVY. */
     private val probePipeline by lazy { Pipeline(context, store,InferenceWork.CONFIRM) }
     // في مجلد الملفات لا الكاش: «تحسين الجهاز» في سامسونج يفرغ الكاش، فتعود الصفحات إنجليزية
@@ -173,9 +128,7 @@ class TranslationPlugin : Plugin() {
      */
     override fun handleOnDestroy() {
         TranslationJobService.stop(context)
-        pendingRefinement.set(null)
-        renderVersion.incrementAndGet()
-        activeRefinement.get()?.cancel()
+        deviceLuna.cancelAll()
         scope.launch { unloadAll() }
         super.handleOnDestroy()
     }
@@ -183,11 +136,9 @@ class TranslationPlugin : Plugin() {
     /** كل خط يُغلق في دور ممره وحده: إغلاق جلسة ONNX وهي تعمل يُسقط العملية. */
     private suspend fun unloadAll() {
         val perf = Perf()
-        gate.run(PriorityGate.BACKGROUND, perf) { pipeline.unload() }
-        detectGate.run(PriorityGate.BACKGROUND, perf) { probePipeline.unload() }
+        // دوران معًا: لا صفحة سريعة تعمل حين تُغلق جلساتها
+        quickGate.exclusive { probePipeline.unload() }
         renderGate.run(PriorityGate.BACKGROUND, perf) { renderPipeline.unload() }
-        synchronized(routedPages) { routedPages.clear() }
-        snapshots.clear()
     }
 
     @PluginMethod
@@ -223,25 +174,39 @@ class TranslationPlugin : Plugin() {
         }
     }
 
+    /**
+     * المرحلة السريعة: كشف وقراءة، ومعها مكان العربي ولونه وأسلوبه. تُفك الصفحة قبل دور المعالج، فصفحتان معًا
+     * ([QUICK_PARALLEL]) تُبقيان النموذج مشغولًا بلا تزاحم. النتيجة تبقى هنا ليبني عليها renderPage.
+     */
     @PluginMethod
-    fun routePage(call:PluginCall) {
-        activeRefinement.get()?.cancel()
-        val path=call.getString("path") ?: return call.reject("path required")
+    fun quickPage(call: PluginCall) {
+        val path = call.getString("path") ?: return call.reject("path required")
         scope.launch {
             try {
-                val perf=Perf()
-                val a=detectGate.run(PriorityGate.DETECT,perf,pageOf(call)) {probePipeline.route(File(path),perf)}
-                synchronized(routedPages) {routedPages[a.pageHash]=a}
-                call.resolve(JSObject().put("pageHash",a.pageHash).put("width",a.width).put("height",a.height).put("textless",a.textless).put("perf",perfJs(perf,0)))
-            } catch(t:Throwable) {call.reject(t.message ?: "route failed")}
+                val file = File(path)
+                require(file.exists()) { "page file missing" }
+                val perf = Perf()
+                val thermalWait = coolDown(perf)
+                val page = quickly(file, perf, pageOf(call))
+                val thumb = if (call.getBoolean("thumbnail", true) == true && !page.textless) perf.time("thumbnail") { probePipeline.thumbnail(file) } else ""
+                call.resolve(JSObject.fromJSONObject(page.json()).put("thumbnail", thumb).put("perf", perfJs(perf, thermalWait).put("quickParallel", QUICK_PARALLEL)))
+            } catch (t: Throwable) {
+                call.reject(t.message ?: "quick failed", t.javaClass.simpleName)
+            }
         }
     }
 
+    private suspend fun quickly(file: File, perf: Perf, page: PriorityGate.Page?): QuickPage {
+        val opened = probePipeline.open(file, perf)
+        return opened.cached ?: quickGate.run(PriorityGate.DETECT, perf, page) { probePipeline.quick(opened, perf) }
+    }
+
+    /**
+     * القراءة الثانية لصفحة تعثرت سريعتها أو لم يكتمل رسمها ([Pipeline.deepen]). الشكل والمعرّفات كما في [quickPage]،
+     * ونتيجتها تحل محلها فيبني عليها renderPage التالي.
+     */
     @PluginMethod
     fun analyzePage(call: PluginCall) {
-        // Refinement is optional background quality work. Any new translation
-        // stage owns the compute budget first, including staged low-priority pages.
-        activeRefinement.get()?.cancel()
         val path = call.getString("path") ?: return call.reject("path required")
         scope.launch {
             try {
@@ -250,50 +215,46 @@ class TranslationPlugin : Plugin() {
                 val perf = Perf()
                 val thermalWait = coolDown(perf)
                 val page = pageOf(call)
-
-                val supplied=call.getString("routeHash")?.let { synchronized(routedPages) {routedPages.remove(it)} }
-                    ?.takeIf { it.pageHash==perf.time("routeHash") {ModelStore.sha256Hex(file.readBytes())} }
-                val routed=supplied ?: detectGate.run(PriorityGate.DETECT,perf,page) {probePipeline.route(file,perf)}
-                perf.count(if(supplied!=null) "detectReused" else "detectLane")
-                val (a,thumb)=if(routed.textless) {
-                    perf.count("textless")
-                    Pipeline.Analysis(routed.pageHash,routed.width,routed.height,emptyList(),emptyList()) to ""
-                } else gate.run(if(high(call)) PriorityGate.ANALYZE_READER else PriorityGate.ANALYZE_JOB,perf,page) {
-                    synchronized(snapshots) {snapshots[routed.pageHash]}?.let {pipeline.acceptAnalysis(it)}
-                    pipeline.finishForLuna(file,perf,routed)
-                }
-                // Snapshot is compressed/immutable; rendering has its own owner and model sessions.
-                synchronized(snapshots) {snapshots[a.pageHash]=a}
-                val regions = JSArray()
-                for (r in a.regions) {
-                    regions.put(
-                        JSObject()
-                            .put("id", r.id)
-                            .put("box", JSArray().put(r.box.x1).put(r.box.y1).put(r.box.x2).put(r.box.y2))
-                            .put("score", r.score.toDouble())
-                            .put("kind", r.kind)
-                            .put("source", r.source)
-                            .put("status", r.status)
-                            .put("ocrConfidence", (r.ocr?.confidence ?: 0f).toDouble())
-                            .put("ocrFailedLines", r.ocr?.failedLines ?: 0)
-                            .put("ocrRetriedLines", r.ocr?.retriedLines ?: 0)
-                            .put("inkLight", r.inkLight),
-                    )
-                }
-                // Batch 2.5 keeps preparing later pages while Luna waits. Do not
-                // warm LaMa here: model loading would overlap the next RT-DETR/
-                // CTD stage outside JS admission and can erase the scheduler win.
-                call.resolve(
-                    JSObject()
-                        .put("pageHash", a.pageHash)
-                        .put("width", a.width)
-                        .put("height", a.height)
-                        .put("thumbnail", thumb)
-                        .put("regions", regions)
-                        .put("perf", perfJs(perf, thermalWait)),
-                )
+                val quick = quickly(file, perf, page)
+                val deep = renderGate.run(if (high(call)) PriorityGate.ANALYZE_READER else PriorityGate.ANALYZE_JOB, perf, page) { renderPipeline.deepen(file, quick, perf) }
+                probePipeline.keep(deep)
+                val thumb = if (deep.textless) "" else perf.time("thumbnail") { probePipeline.thumbnail(file) }
+                call.resolve(JSObject.fromJSONObject(deep.json()).put("thumbnail", thumb).put("perf", perfJs(perf, thermalWait)))
             } catch (t: Throwable) {
                 call.reject(t.message ?: "analyze failed", t.javaClass.simpleName)
+            }
+        }
+    }
+
+    /** خطوط الطبقة وحدها: لا تنتظر صفحة تُرسم على خطوط الرسم النهائي، ولا تنتظرها. */
+    private val overlayFonts by lazy { FontCatalog(context.assets) }
+
+    /**
+     * حبر لحظة نادرة للطبقة السريعة (العقد 6): الفقاعة نفسها كما سترسمها الصورة النهائية، صورةً شفافة بوحدات الصفحة.
+     * `image: null` = الأثر أضر بالقراءة فسقط. الملف يُسمّى ببصمة مدخلاته، فالصفحة التي تُفتح ثانية لا تُرسم لحظتها ثانية.
+     */
+    @PluginMethod
+    fun letterArt(call: PluginCall) {
+        val arabic = call.getString("arabic")?.take(600) ?: return call.reject("arabic required")
+        val style = BubbleStyle.from(call.getObject("style"), MAX_SIDE, MAX_SIDE) ?: return call.reject("style required")
+        val recipe = Recipe.from(call.getObject("recipe"))?.takeIf { it.pressed } ?: return call.resolve(JSObject().put("image", org.json.JSONObject.NULL))
+        val pull = call.getArray("emphasis"); val width = (call.getInt("pageWidth") ?: 1080).coerceIn(64, MAX_SIDE)
+        val tone = Tone(call.getString("mood"), if (pull == null) emptyList() else (0 until minOf(2, pull.length())).map { pull.optString(it).take(60) }.filter { it.isNotBlank() }, recipe, call.getString("kind")); val pack = call.getString("pack")
+        scope.launch {
+            try {
+                val key = ModelStore.sha256Hex(listOf(style.json(), arabic, tone.mood, tone.emphasis, call.getObject("recipe"), tone.kind, pack, width, INK_VERSION).joinToString("\u0001").toByteArray()).take(32)
+                val dir = File(context.cacheDir, "letter-art").apply { mkdirs() }; val file = File(dir, "$key.webp"); val note = File(dir, "$key.txt")
+                val place = if (file.exists() && note.exists()) note.readText() else synchronized(overlayFonts) {
+                    val art = overlayFonts.fit(Letters(style, tone, pack, width), arabic)?.let { overlayFonts.pressed(it) }
+                    if (art == null) "" else {
+                        val part = File(dir, "$key.part"); part.outputStream().use { art.image.compress(if (android.os.Build.VERSION.SDK_INT >= 30) android.graphics.Bitmap.CompressFormat.WEBP_LOSSLESS else @Suppress("DEPRECATION") android.graphics.Bitmap.CompressFormat.WEBP, if (android.os.Build.VERSION.SDK_INT >= 30) 10 else 100, it) }
+                        check(part.renameTo(file)) { "letter art not saved" }
+                        "${art.x},${art.y},${art.width},${art.height}".also { note.writeText(it) } } }
+                dir.listFiles()?.takeIf { it.size > 160 }?.sortedBy { it.lastModified() }?.take(60)?.forEach { it.delete() }
+                val at = place.split(",").mapNotNull { it.toFloatOrNull() }
+                call.resolve(if (at.size != 4) JSObject().put("image", org.json.JSONObject.NULL) else JSObject().put("image", file.absolutePath).put("x", at[0].toDouble()).put("y", at[1].toDouble()).put("width", at[2].toDouble()).put("height", at[3].toDouble()))
+            } catch (t: Throwable) {
+                call.reject(t.message ?: "letter art failed", t.javaClass.simpleName)
             }
         }
     }
@@ -302,44 +263,37 @@ class TranslationPlugin : Plugin() {
     fun renderPage(call: PluginCall) {
         val path = call.getString("path") ?: return call.reject("path required")
         val regions = call.getArray("regions") ?: return call.reject("regions required")
-        val version = renderVersion.incrementAndGet()
-        activeRefinement.get()?.cancel()
         scope.launch {
             try {
                 val byId = HashMap<String, String>()
-                val lettering = HashMap<String, LetteringStyle>()
+                val styles = HashMap<String, BubbleStyle>(); val tones = HashMap<String, Tone>()
                 for (i in 0 until regions.length()) {
                     val o = regions.getJSONObject(i)
                     val id = o.optString("id", "")
                     val ar = o.optString("arabic", "")
                     if (id.isNotEmpty() && ar.isNotEmpty()) {
                         byId[id] = ar
-                        val style = o.optJSONObject("lettering")
-                        val spans = style?.optJSONArray("emphasis")
-                        lettering[id] = LetteringStyle.normalize(style?.optString("role"),style?.optString("ink"),style?.optString("intensity"),
-                            if (spans == null) emptyList() else (0 until minOf(3,spans.length())).map { spans.optString(it) },ar)
+                        // كما خرج من quickPage؛ أي قيمة خارج مداها تُسقطه فيُقاس من الصفحة. ونبرة المشهد مع العربي
+                        BubbleStyle.from(o.optJSONObject("style"), MAX_SIDE, MAX_SIDE)?.let { styles[id] = it }
+                        val pull = o.optJSONArray("emphasis")
+                        tones[id] = Tone(o.optString("mood").takeIf { it.isNotEmpty() }, if (pull == null) emptyList() else (0 until minOf(2, pull.length())).map { pull.optString(it).take(60) }.filter { it.isNotBlank() }, Recipe.from(o.optJSONObject("recipe")), o.optString("kind").takeIf { it.isNotEmpty() })
                     }
                 }
+                val lettering = Lettering(call.getString("pack"), styles, tones)
                 // ما قالت Luna إنه مؤثر أو حقوق أو لافتة: يبقى أصله عمدًا، وليس نقصًا في فقاعته
                 val leave = HashSet<String>()
                 call.getArray("leave")?.let { for (i in 0 until it.length()) leave.add(it.getString(i)) }
                 val perf = Perf()
                 val thermalWait = coolDown(perf)
                 val file=File(path)
-                val hash=perf.time("handoffHash") {ModelStore.sha256Hex(file.readBytes())}
-                // Pin this compressed snapshot while awaiting render. Cache eviction never starts CTD in the renderer.
-                val snapshot=snapshots[hash] ?: gate.run(if(high(call)) PriorityGate.ANALYZE_READER else PriorityGate.ANALYZE_JOB,perf,pageOf(call)) {
-                    pipeline.finishForLuna(file,perf).first
+                // الذاكرة أُفرغت أو الصفحة من ترجمة محفوظة: القراءة السريعة تُعاد هنا بالمعرّفات نفسها
+                val quick = quickly(file, perf, pageOf(call))
+                val done = renderGate.run(if (high(call)) PriorityGate.RENDER_READER else PriorityGate.RENDER_JOB, perf, pageOf(call)) {
+                    renderPipeline.finish(file, quick, byId, outDir, perf, leave, lettering)
                 }
-                val (out, translated) = renderGate.run(if (high(call)) PriorityGate.RENDER_READER else PriorityGate.RENDER_JOB, perf, pageOf(call)) {
-                    renderPipeline.acceptAnalysis(snapshot)
-                    val result=renderPipeline.render(file, byId, outDir, perf, leave, lettering = lettering)
-                    // Heavy residual promotion must survive the next retry and owner handoff.
-                    renderPipeline.analysisSnapshot(hash)?.let { synchronized(snapshots) {snapshots[hash]=it} }
-                    result
-                }
-                call.resolve(JSObject().put("path", out.absolutePath).put("translated", translated).put("perf", perfJs(perf, thermalWait)))
-                if ((perf.counts["refinementPending"] ?: 0) > 0) refine(Refinement(path, byId.toMap(), leave.toSet(), pageOf(call), out, version, lettering.toMap()))
+                val failed = JSArray()
+                for ((id, status) in done.failed) failed.put(JSObject().put("id", id).put("status", status))
+                call.resolve(JSObject().put("path", done.file.absolutePath).put("translated", done.translated).put("failed", failed).put("perf", perfJs(perf, thermalWait)))
             } catch (t: Throwable) {
                 call.reject(t.message ?: "render failed", t.javaClass.simpleName)
             }
@@ -369,18 +323,14 @@ class TranslationPlugin : Plugin() {
                 call.getArray("leave")?.let { for (i in 0 until it.length()) leave.add(it.getString(i)) }
                 val perf = Perf()
                 val thermalWait = coolDown(perf)
-                val probe = gate.run(PriorityGate.BACKGROUND, perf, pageOf(call)) {
-                    pipeline.diagnoseCleaning(file, byId, diagnosticDir, perf, leave)
+                val quick = quickly(file, perf, pageOf(call))
+                val probe = renderGate.run(PriorityGate.BACKGROUND, perf, pageOf(call)) {
+                    renderPipeline.finish(file, quick, byId, diagnosticDir, perf, leave, Lettering(), cleanOnly = true)
                 }
+                diagnosticDir.listFiles()?.forEach { if (it.name != probe.file.name) it.delete() }
                 call.resolve(
-                    JSObject()
-                        .put("path", probe.file.absolutePath)
-                        .put("width", probe.width)
-                        .put("height", probe.height)
-                        .put("fullWidth", probe.fullWidth)
-                        .put("fullHeight", probe.fullHeight)
-                        .put("cleanedRegions", probe.cleanedRegions)
-                        .put("perf", perfJs(perf, thermalWait)),
+                    JSObject().put("path", probe.file.absolutePath).put("width", quick.width).put("height", quick.height)
+                        .put("fullWidth", quick.width).put("fullHeight", quick.height).put("cleanedRegions", probe.translated).put("perf", perfJs(perf, thermalWait)),
                 )
             } catch (t: Throwable) {
                 call.reject(t.message ?: "cleaning diagnostic failed", t.javaClass.simpleName)
@@ -388,54 +338,51 @@ class TranslationPlugin : Plugin() {
         }
     }
 
-    /**
-     * القديم مقابل الجديد على هذا الجوال: الصفحة نفسها بالطريقين من الصفر، زمن كل
-     * مرحلة لكلٍّ منهما، وهل الناتج متطابق بكسلًا بكسلًا.
-     */
+    // ── مفتاح هذا الجهاز (العقد 4) ──
+
+    private val deviceKey by lazy { DeviceKey(context) }
+    private val deviceLuna by lazy { DeviceLuna({ deviceKey.reveal() }) }
+
+    private fun keyJs(s: DeviceKey.Status) = JSObject().put("set", s.set).apply { if (s.set) { put("last4", s.last4); put("savedAt", s.savedAt) } }
+
     @PluginMethod
-    fun benchmarkPage(call: PluginCall) {
-        val path = call.getString("path") ?: return call.reject("path required")
-        val regions = call.getArray("regions") ?: JSArray()
-        scope.launch {
+    fun translationKey(call: PluginCall) { scope.launch(Dispatchers.IO) { call.resolve(keyJs(deviceKey.status())) } }
+
+    /** يُفحص عند OpenAI ثم يُحفظ مشفّرًا. الرسالة رمز ثابت دائمًا: لا المفتاح ولا نص خطأ يحمل جزءًا منه. */
+    @PluginMethod
+    fun saveTranslationKey(call: PluginCall) {
+        val key = DeviceKey.clean(call.getString("key")) ?: return call.reject("key_format", "key_format")
+        scope.launch(Dispatchers.IO) {
             try {
-                val file = File(path)
-                require(file.exists()) { "page file missing" }
-                val byId = HashMap<String, String>()
-                for (i in 0 until regions.length()) {
-                    val o = regions.getJSONObject(i)
-                    val id = o.optString("id", "")
-                    val ar = o.optString("arabic", "")
-                    if (id.isNotEmpty() && ar.isNotEmpty()) byId[id] = ar
-                }
-                val b = gate.run(PriorityGate.BACKGROUND, Perf()) { pipeline.benchmark(file, byId) }
-                call.resolve(JSObject().put("legacy", perfJs(b.legacy, 0)).put("current", perfJs(b.current, 0)).put("identical", b.identical))
-            } catch (t: Throwable) {
-                call.reject(t.message ?: "benchmark failed", t.javaClass.simpleName)
-            }
+                deviceLuna.check(key)
+                call.resolve(keyJs(deviceKey.save(key)))
+            } catch (e: DeviceLuna.Rejected) { call.reject(e.code, e.code) }
+              catch (_: Throwable) { call.reject("key_store_failed", "key_store_failed") }
         }
     }
 
-    /** إعدادات المحرك على هذا الجوال: الزمن ومطابقة الناتج لكل إعداد (انظر [Pipeline.engineBenchmark]). */
     @PluginMethod
-    fun benchmarkEngines(call: PluginCall) {
-        val path = call.getString("path") ?: return call.reject("path required")
-        scope.launch {
+    fun removeTranslationKey(call: PluginCall) {
+        scope.launch(Dispatchers.IO) { deviceLuna.cancelAll(); deviceKey.remove(); call.resolve(JSObject().put("set", false)) }
+    }
+
+    @PluginMethod
+    fun deviceTranslate(call: PluginCall) {
+        val id = call.getString("streamId")?.takeIf { it.isNotEmpty() && it.length <= 120 } ?: return call.reject("streamId required")
+        val body = call.getObject("body") ?: return call.reject("body required")
+        scope.launch(Dispatchers.IO) {
             try {
-                val file = File(path)
-                require(file.exists()) { "page file missing" }
-                val results = gate.run(PriorityGate.BACKGROUND, Perf()) { pipeline.engineBenchmark(file) }
-                val arr = JSArray()
-                for (r in results) {
-                    arr.put(
-                        JSObject().put("name", r.name).put("loadMs", r.loadMs).put("glyphsMs", r.glyphsMs).put("bubblesMs", r.bubblesMs)
-                            .put("glyphDiff", r.glyphDiff).put("glyphPixels", r.glyphPixels).put("bubblesSame", r.bubblesSame).put("bubbles", r.bubbles).put("error", r.error),
-                    )
-                }
-                call.resolve(JSObject().put("engines", arr).put("cores", Runtime.getRuntime().availableProcessors()).put("thermal", thermal()))
-            } catch (t: Throwable) {
-                call.reject(t.message ?: "benchmark failed", t.javaClass.simpleName)
-            }
+                val out = deviceLuna.translate(id, body) { text -> notifyListeners("lunaChunk", JSObject().put("streamId", id).put("text", text)) }
+                call.resolve(JSObject().put("status", out.status).apply { out.error?.let { put("error", it) } })
+            } catch (e: DeviceLuna.Rejected) { call.reject(e.code, e.code) }
+              catch (t: Throwable) { call.reject("device_translate_failed", t.javaClass.simpleName) }
         }
+    }
+
+    @PluginMethod
+    fun cancelDeviceTranslate(call: PluginCall) {
+        call.getString("streamId")?.let { deviceLuna.cancel(it) }
+        call.resolve()
     }
 
     /** حرارة الجوال (0 لا شيء … 6 إيقاف). */
@@ -473,11 +420,11 @@ class TranslationPlugin : Plugin() {
         return JSObject()
             .put("stages", stages)
             .put("counts", counts)
-            .put("ctd", runCatching { pipeline.ctdVariant() }.getOrDefault("?"))
+            .put("ctd", runCatching { renderPipeline.ctdVariant() }.getOrDefault("?"))
             .put("thermal", thermal())
             .put("thermalWaitMs", thermalWait)
-            .put("busyPct", gate.busyPercent())
-            .put("laneBusy",JSObject().put("detect",detectGate.busyPercent()).put("analyze",gate.busyPercent()).put("render",renderGate.busyPercent()))
+            .put("busyPct", renderGate.busyPercent())
+            .put("laneBusy",JSObject().put("detect",quickGate.busyPercent()).put("render",renderGate.busyPercent()))
             .put("lowMemory", mem.lowMemory)
             .put("availMemMb", mem.availMem / (1024 * 1024))
             .put("totalMemMb", mem.totalMem / (1024 * 1024))
@@ -524,3 +471,5 @@ class TranslationPlugin : Plugin() {
 private val modelWork = kotlinx.coroutines.sync.Mutex()
 private const val STAGE_MAX_BYTES = 40 * 1024 * 1024
 private const val STAGE_KEEP = 240
+/** صفحتان: واحدة على النموذج وأخرى تُقرأ وتُفك. */
+private const val QUICK_PARALLEL = 2

@@ -1,0 +1,70 @@
+name: Translation on the emulator (real native engine)
+# محرك الترجمة الأصلي على أندرويد حقيقي: يقرأ صفحة، يمسح إنجليزيتها، يرسم العربي بكل حزمة ونبرة، ويقفل المفتاح في Keystore.
+# بلا أي نداء لنموذج لغة ولا مفتاح حقيقي. الأزمنة هنا لا تمثل جوالًا.
+on:
+  push:
+    branches: [main, feat/addons-v7-native-manager-20261027, 'claude/**']
+    paths:
+      - 'android/app/src/main/kotlin/com/vantara/plugins/translation/**'
+      - 'android/app/src/main/assets/**'
+      - 'android/app/src/androidTest/java/com/vantara/plugins/translation/**'
+      - 'tools/translation-runtime-check.sh'
+      - 'tools/translation-models-fetch.mjs'
+      - '.github/workflows/translation-device.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: translation-device-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/translation-models
+          key: translation-models-${{ hashFiles('android/app/src/main/kotlin/com/vantara/plugins/translation/ModelStore.kt') }}
+      - name: Fetch the pinned models the app itself downloads
+        run: test -n "$(ls -A "$RUNNER_TEMP/translation-models" 2>/dev/null)" || node tools/translation-models-fetch.mjs "$RUNNER_TEMP/translation-models"
+      - name: Build the debug APK and its device tests
+        run: |
+          set -euo pipefail
+          npx cap sync android
+          cd android && chmod +x ./gradlew && ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable emulator KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Read, erase and letter real pages on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash tools/translation-runtime-check.sh "$RUNNER_TEMP/translation-models" translation-device-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: translation-device-evidence
+          retention-days: 7
+          path: translation-device-evidence/

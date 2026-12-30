@@ -1,4 +1,5 @@
-import { handleTranslateText, TEXT_OUTPUT_SCHEMA, type TranslationEnv, type TranslateDeps } from './translate.ts';
+import { handleTranslateText, TEXT_OUTPUT_SCHEMA, type TranslationEnv } from './translate.ts';
+import { handleTranslateTextStream, type StreamDeps } from './translation-stream.ts';
 import type { D1PreparedStatement } from './types.ts';
 
 const response = (body: unknown, status=200) => Response.json(body,{status});
@@ -39,7 +40,7 @@ function timedResponse(source: Response, providerNetworkMs: number, batchWaitMs:
 }
 
 /** Reference single-page handler still owns cache, claims, quotas, correction and persistence. */
-export async function handleTranslateTextBatch(request: Request, env: TranslationEnv, userId: string, now: number, deps: TranslateDeps = {}): Promise<Response> {
+export async function handleTranslateTextBatch(request: Request, env: TranslationEnv, userId: string, now: number, deps: StreamDeps = {}): Promise<Response> {
   const encoded=await request.text();
   if (encoded.length>LUNA_BATCH_LIMITS.maxEncodedBytes) return response({error:'batch_too_large'},413);
   let raw: unknown;
@@ -63,6 +64,9 @@ export async function handleTranslateTextBatch(request: Request, env: Translatio
   if (regions>LUNA_BATCH_LIMITS.maxRegions) return response({error:'batch_too_many_regions'},400);
   if (sourceChars>LUNA_BATCH_LIMITS.maxSourceChars) return response({error:'batch_too_many_source_chars'},400);
   if (sourceTokens>LUNA_BATCH_LIMITS.maxSourceTokens) return response({error:'batch_too_many_source_tokens'},400);
+
+  // العقد 1: نفس الجسم مع `stream: true` يرد بثًا، وبلا صورة إن شاء العميل
+  if (raw.stream===true) return handleTranslateTextStream(pages,{background:raw.background===true,urgent:raw.urgent===true},env,userId,now,deps);
 
   const upstream=deps.fetch ?? fetch;
   type Pending={

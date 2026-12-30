@@ -42,10 +42,10 @@ import { chapterKeyOf, clearChapterMarks, isChapterRead, mainChapters, markChapt
 import { countMainChapters } from '../lib/catalog.js';
 import { announceCover, coverCandidates, knownCover, onCoverKnown, rememberCover } from './covers.js';
 import { setTranslationLocked, translationLocked } from '../lib/translate-settings.js';
-import { benchmarkEngines, benchmarkPage, diagnoseCleaning, jobFinished, jobProgress, jobStop } from '../lib/translation-native.js';
-import { clearPerf, engineLines, formatReport, readPerf, summarize, totalOf } from '../lib/translate-perf.js';
+import { diagnoseCleaning, jobFinished, jobProgress, jobStop } from '../lib/translation-native.js';
+import { clearPerf, formatReport, readPerf, summarize } from '../lib/translate-perf.js';
 import { BLOCK_TEXT, createJobRunner } from '../lib/translate-jobs.js';
-import { cachedPage, readerQuiet, translatePage } from '../lib/translate.js';
+import { cachedPage } from '../lib/translate.js';
 import { countLabel } from './plural.js';
 import { createMajlis } from './majlis.js';
 import { createFriends } from './friends.js';
@@ -534,7 +534,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // ‹3› shell/saved-works.js: declarations that were here moved with the section above
 
   // ترجمة الفصول مقدمًا: الطابور المحفوظ (lib/translate-jobs.js)، يُنشأ مبكرًا فكل من يسأله يجده
-  const translationJobs = createJobRunner({ sync, engine, translatePage, readerQuiet, concurrency:24, lookahead:40, prepareConcurrency:2, native: { jobProgress, jobFinished, jobStop } });
+  const translationJobs = createJobRunner({ sync, engine, native: { jobProgress, jobFinished, jobStop } });
   const jobStatus = new Map(translationJobs.jobs().map((j) => [j.id, j.status]));
   let jobSheetRefresh = null;
   teardown.push(() => translationJobs.dispose());
@@ -1096,13 +1096,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
 
   /**
    * الإعدادات ← أداء الترجمة: من سجل جوالك (لا تقديرات): الوسيط لصفحة بلا نص
-   * وبنص، وأثقل المراحل، والفصول الأخيرة؛ و«قِس القديم مقابل الجديد» على صفحات
-   * ترجمتها؛ ونسخ التقرير كاملًا.
+   * وبنص، وأثقل المراحل، والفصول الأخيرة؛ وفحص التبييض
+   * على صفحة ترجمتها؛ ونسخ التقرير كاملًا.
    */
   function openPerfSheet() {
     if (!diagnosticsUi.visible()) return;
-    let benchmarks = [];
-    let engines = null;
     let cleaning = null;
     const sec = (ms) => (ms === null || ms === undefined ? '—' : `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} ث`);
     const build = (body) => {
@@ -1146,9 +1144,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
           if (cleaning.width !== cleaning.fullWidth || cleaning.height !== cleaning.fullHeight) body.append(el('p', null, `ملاحظة: التشخيص على دقة التحليل ${cleaning.width}×${cleaning.height}، والأصل ${cleaning.fullWidth}×${cleaning.fullHeight}.`));
         }
       }
-      for (const b of benchmarks) {
-        body.append(el('p', null, `القديم ${sec(totalOf(b.legacy))} ← الجديد ${sec(totalOf(b.current))} · ${b.identical ? 'الناتج متطابق بكسلًا بكسلًا' : 'الناتج مختلف!'}`));
-      }
       const cleanProbe = el('button', 'btn btn-secondary btn-block', 'اختبر التبييض فعليًا');
       cleanProbe.type = 'button';
       cleanProbe.onclick = async () => {
@@ -1167,49 +1162,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       };
       body.append(cleanProbe);
       body.append(el('p', null, 'الفحص أعلاه يعيد تشغيل نماذج أندرويد المحلية ويوقف الصورة بعد المسح وقبل العربي؛ هذا هو الاختبار المباشر للتبييض.'));
-      const bench = el('button', 'btn btn-secondary btn-block', 'قِس المسار القديم مقابل الجديد');
-      bench.type = 'button';
-      bench.onclick = async () => {
-        const pages = readPerf()
-          .filter((e) => e.path && e.hash && e.translated > 0)
-          .slice(-3);
-        if (!pages.length) return toast('ترجم صفحة فيها حوار أولًا');
-        bench.disabled = true;
-        bench.textContent = 'نقيس… (دقيقة تقريبًا)';
-        benchmarks = [];
-        for (const e of pages) {
-          const saved = await cachedPage(e.hash, e.cacheKey);
-          const regions = (saved?.regions ?? []).filter((r) => typeof r.arabic === 'string' && r.arabic).map((r) => ({ id: r.id, arabic: r.arabic }));
-          const res = await benchmarkPage({ path: e.path, regions }).catch(() => null);
-          if (res) benchmarks.push({ page: `${e.chapterKey?.split('#').pop() ?? ''}#${e.pageIndex}`, ...res });
-        }
-        if (!benchmarks.length) toast('القياس يحتاج تحديث التطبيق، أو ملفات الصفحات انمسحت');
-        refresh();
-      };
-      body.append(bench);
-      for (const line of engineLines(engines)) body.append(el('p', null, line));
-      const tune = el('button', 'btn btn-secondary btn-block', 'قِس CTD والفقاعات');
-      tune.type = 'button';
-      tune.onclick = async () => {
-        // أطول صفحة فيها حوار ترجمتها (فيها أكثر مربعات، والفرق يظهر أوضح)
-        const page = readPerf()
-          .filter((e) => e.path && e.translated > 0)
-          .slice(-20)
-          .sort((a, b) => (b.native?.analyze?.counts?.glyphTiles ?? 0) - (a.native?.analyze?.counts?.glyphTiles ?? 0))[0];
-        if (!page) return toast('ترجم صفحة فيها حوار أولًا');
-        tune.disabled = true;
-        tune.textContent = 'نقيس CTD والفقاعات… (دقيقتان تقريبًا)';
-        engines = await benchmarkEngines({ path: page.path }).catch(() => null);
-        if (!engines) toast('القياس يحتاج تحديث التطبيق، أو ملف الصفحة انمسح');
-        refresh();
-      };
-      body.append(tune);
       const copy = el('button', 'btn btn-secondary btn-block');
       copy.type = 'button';
       copy.innerHTML = `${glyph('share')}<span>انسخ التقرير</span>`;
       copy.onclick = async () => {
         try {
-          await navigator.clipboard.writeText(formatReport(readPerf(), benchmarks, engines, cleaning));
+          await navigator.clipboard.writeText(formatReport(readPerf(), cleaning));
           toast('انسخ. ألصقه لي');
         } catch {
           toast('ما قدرت أنسخ');
@@ -1220,8 +1178,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       clear.type = 'button';
       clear.onclick = () => {
         clearPerf();
-        benchmarks = [];
-        engines = null;
         cleaning = null;
         refresh();
       };

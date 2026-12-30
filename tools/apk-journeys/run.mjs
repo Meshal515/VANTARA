@@ -7,6 +7,7 @@
  *
  * يكتب الأدلة (لقطات، أزمنة، أخطاء) في APK_JOURNEYS_OUT ويخرج برمز غير صفري عند أي فشل.
  */
+import { appPage } from './webview.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -16,6 +17,7 @@ import { recoverWatchJourney } from './watch-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
 import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
+import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
@@ -79,12 +81,16 @@ const [device] = await android.devices();
 if (!device) throw new Error('لا محاكي متصل');
 if (process.env.APK) await device.installApk(process.env.APK);
 await device.shell(`pm clear ${PKG}`);
+// رحلة «التثبيت الجديد» هي من يفتح التطبيق للبقية: فلتر لا يشملها يفتحه بنفسه ويصل لشاشة الترحيب مثلها
+if (ONLY && !ONLY.test('تثبيت جديد')) {
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  await (await appPage(device, PKG, 60_000)).waitForFunction(`(${VISIBLE_FN})(document.querySelector('.vwel__eyebrow'))`, null, { timeout: 45_000 });
+}
 
 await journey('تثبيت جديد: شاشة الترحيب تظهر للمستخدم بلا أخطاء، والتطبيق بلا خادم مدمج', async () => {
   const launchedAt = Date.now();
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  const webView = await device.webView({ pkg: PKG }, { timeout: 60_000 });
-  const page = await webView.page();
+  const page = await appPage(device, PKG, 60_000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e?.message ?? e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -109,7 +115,7 @@ await journey('الرجوع من الشاشة الأولى: ضغطة واحدة 
 });
 
 await journey('الترحيب وخوادم فارغة (23 ديسمبر): البطاقات مرسومة وفي متناول الإبهام، والانضمام والإنشاء زران ظاهران بالاسم', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   const cards = await page.evaluate(readButtons, '.vwel .vwel__card');
   const bad = (b) => !b.seen || !b.painted || b.height < 44;
   if (cards.length < 2 || cards.some(bad) || cards[0].top < cards[0].screen * 0.45) throw new Error('بطاقات الترحيب: ' + JSON.stringify(cards));
@@ -122,7 +128,7 @@ await journey('الترحيب وخوادم فارغة (23 ديسمبر): الب�
 });
 
 await journey('إدارة أعضاء الخادم (23 ديسمبر): عشرة أعضاء في ورقة تُمرَّر، والعضو يُفتح داخلها، والإيقاف بلمسة حقيقية يبدّل زره', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.evaluate(mountMembers);
   const dpr = await page.evaluate(() => devicePixelRatio);
   const tap = async (b) => {
@@ -146,7 +152,7 @@ await journey('إدارة أعضاء الخادم (23 ديسمبر): عشرة أ
 });
 
 await journey('القارئ في WebView الحقيقي (13 ديسمبر): تمرير القارئ نفسه لا يخفي الأدوات ولا يبلع اللمسة، والرجوع يخرج ولو فشل حفظ الموضع', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(async ({ visibleSrc }) => {
     const visible = eval(visibleSrc);
@@ -201,7 +207,7 @@ await journey('القارئ في WebView الحقيقي (13 ديسمبر): تم�
 });
 
 await journey('صفحة المساحة (13 ديسمبر): تقرأ المحرك الأصلي الحقيقي، ومجموعها وصفوفها ظاهرة، وصفحات الترجمة غير محددة، والضغطة الأولى لا تحذف', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(async ({ visibleSrc }) => {
     const visible = eval(visibleSrc);
@@ -239,7 +245,7 @@ await journey('صفحة المساحة (13 ديسمبر): تقرأ المحرك 
 });
 
 await journey('إيقاع الطلبات (13 ديسمبر): الحزمة تحمل الملف الجديد، وسؤال عدة شاشات عن الحضور طلب واحد، والنبض يبطؤ بلا لمس', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(async () => {
     const { createShortCache, pulseInterval } = await import('/lib/request-pace.js');
@@ -254,8 +260,7 @@ await journey('إيقاع الطلبات (13 ديسمبر): الحزمة تحم�
 });
 
 await journey('مفتاح التشغيل الموحّد: كل مفتاح بشكل «تفعيل الإضافة» داخل WebView الحقيقي', async () => {
-  const webView = await device.webView({ pkg: PKG }, { timeout: 30_000 });
-  const page = await webView.page();
+  const page = await appPage(device, PKG, 30_000);
   const look = await page.evaluate(() => {
     const host = document.createElement('div'); host.className = 'v35'; document.body.append(host);
     const make = (checked) => { const i = document.createElement('input'); i.type = 'checkbox'; i.className = 'switch-input'; i.checked = checked; host.append(i); return i; };
@@ -274,7 +279,7 @@ await journey('مفتاح التشغيل الموحّد: كل مفتاح بشك�
 await journey('إنشاء خادم: برهان المالك الذي يُرسل للخادم الجديد هو نفسه ما يدخل به التطبيق بعدها (معرّف خاص بالخادم واعتماده)', async () => {
   // بلاغ 5 ديسمبر 2026: المعالج كان يرسل الاعتماد المشترك القديم والتطبيق يدخل باعتماد الخادم: كل خادم جديد يحبس مالكه.
   // وقرار المالك (5 ديسمبر): خادم جديد على الجهاز يأخذ معرّفًا خاصًا به d-<uuid> لا معرّف أندرويد
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 30_000 })).page();
+  const page = await appPage(device, PKG, 30_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(async () => {
     const sync = await import('/lib/sync.js');
@@ -308,7 +313,7 @@ await journey('إنشاء خادم: برهان المالك الذي يُرسل 
 });
 
 await journey('ترحيل: خادم انضم إليه الجوال بنسخة قديمة يبقى على معرّفه القديم واعتماده، فعضويته وثقة حساباته كما هي', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 30_000 })).page();
+  const page = await appPage(device, PKG, 30_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(async () => {
     const sync = await import('/lib/sync.js');
@@ -336,7 +341,7 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   for (const k of ['animator_duration_scale', 'transition_animation_scale', 'window_animation_scale']) await device.shell(`settings put global ${k} 1`);
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   // القشرة الحقيقية (mountV35) بمزامنة بديلة فوق WebView الحقيقي: الحركة والرسم والتركيب كلها لأندرويد
   await boot(page, { section: 'manga' });
@@ -424,7 +429,7 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
 await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمبر): لا هيكل غلاف ينبض خارج الشاشة، وبانر المانجا لا يلفّ وهو خارج الشاشة', async () => {
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const pulses = async () => page.evaluate(() => {
     const out = { onscreen: 0, offscreenRunning: 0, offscreenPaused: 0 };
@@ -470,7 +475,7 @@ await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمب
 await journey('أغلفة آخر التحديثات على حساب خادم (8 ديسمبر): حدث مستعاد بلا غلاف ولا رابط يستعيد غلافه ونسخته من مصدره بعنوانه، ويُحفظ، ويظهر غلافه فعلًا (مفكوك، بحجم، وغير مغطّى)', async () => {
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(async ({ visibleSrc }) => {
     const visible = eval(visibleSrc);
@@ -503,7 +508,7 @@ await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع �
   for (const k of ['animator_duration_scale', 'transition_animation_scale', 'window_animation_scale']) await device.shell(`settings put global ${k} 1`);
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const at = await page.evaluate(mountBanner);
   const y = Math.round(at.y * at.dpr);
@@ -528,7 +533,7 @@ await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع �
 });
 
 await journey('بنر المانجا (23 ديسمبر): على السحب نفسه: يمشي مع إصبع حقيقي ويقلب غلافًا، ولا يفتح العمل، واللمسة تفتحه', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   const at = await page.evaluate(mountMangaBanner);
   const px = (v) => Math.round(v * at.dpr);
   const swipes = [];
@@ -554,7 +559,7 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const layout = await page.evaluate(measureLayout);
   if (layout.metaTops.length !== 1) throw new Error('السنة ليست على خط واحد: ' + JSON.stringify(layout));
@@ -567,7 +572,7 @@ await journey('البطاقات وصفحات العمل (23 ديسمبر): ال�
 });
 
 await journey('صفوف كتالوجات الإضافات (23 ديسمبر): بلا اختيار لا يُضاف للرئيسية شيء ولا تُسأل إضافة، والمختار يظهر بعد كل الأقسام', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(addonRows);
   if (out.without.rows || out.without.asked || !out.saved || out.cards !== 3 || !out.shown || out.title !== 'Journey Movies' || out.order.join() !== 'journey-genres,cn-addon-rows,cn-credit') throw new Error('صفوف الإضافات: ' + JSON.stringify(out));
@@ -578,7 +583,7 @@ await journey('رجوع بعد غياب 5 أيام (30 ديسمبر): المحف
   const start = async () => {
     await device.shell(`am force-stop ${PKG}`);
     await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-    const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+    const page = await appPage(device, PKG, 60_000);
     await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
     return page;
   };
@@ -601,8 +606,27 @@ await journey('رجوع بعد غياب 5 أيام (30 ديسمبر): المحف
   return { ...out, offlineMs: alone.oldMs };
 });
 
+// الجهاز وLuna بديلان بتوقيت ثابت: لا نماذج على المحاكي ولا مفتاح. يثبت القارئ والخط والطبقة والمخزن في WebView الحقيقي، لا سرعة Kotlin
+await journey('ترجمة فصل (30 ديسمبر): يُقرأ بالعربي فوق الصفحة قبل صورتها، ثم تحل الصورة محله، والصفحات التالية تسبق القارئ، والعودة بلا شبكة تعرض المحفوظ', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  return translateJourney(page, { shot: (name) => page.screenshot({ path: join(OUT, `${name}.png`) }).catch(() => {}) });
+});
+
+await journey('مفتاح الترجمة (30 ديسمبر): الورقة ظاهرة، والمفتاح المرفوض لا يُحفظ ولا يبقى في الصفحة ولا في سجل الجهاز', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete' && globalThis.Capacitor?.Plugins?.Translation, null, { timeout: 45_000 });
+  const key = `sk-proj-journey${Date.now()}NotARealKeyNotARealKey`;
+  const out = await page.evaluate(pasteWrongKey, { key, visibleSrc: VISIBLE_FN });
+  await page.screenshot({ path: join(OUT, 'translation-key.png') }).catch(() => {});
+  const log = (await device.shell('logcat -d -t 4000')).toString();
+  await page.evaluate(() => document.querySelector('#journeyKey')?.remove());
+  if (!out.field || !out.said || out.left || out.set || log.includes(key)) throw new Error('المفتاح: ' + JSON.stringify({ ...out, inLog: log.includes(key) }));
+  return out;
+});
+
 await journey('مستودع إضافات جديد في الحساب (30 ديسمبر): لا يُضاف شيء قبل ضغطة حقيقية، و«لا» تبقى بعد إعادة التشغيل، و«أضف» تجلب إضافاته، والمحرك الأصلي يرفض بصمة لا تطابق', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const dpr = await page.evaluate(() => devicePixelRatio);
   const press = async (selector) => {
@@ -637,7 +661,7 @@ await journey('مستودع إضافات جديد في الحساب (30 ديسم
 });
 
 await journey('موقع يطلب التحقق (30 ديسمبر): الإلغاء لا يعيد فتحه، وتحقق واحد يعيد كل صفحات الموقع وحدها، ولا يمس موقعًا آخر', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   await page.evaluate(mountSiteCheck);
   const dpr = await page.evaluate(() => devicePixelRatio);
@@ -668,7 +692,7 @@ await journey('تحديث إضافة مانجا معطوب (30 ديسمبر): ا
   const pkg = 'eu.kanade.tachiyomi.extension.ar.manga3asq';
   const state = 'files/extensions/user-repos.json';
   const open = async () => {
-    const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+    const page = await appPage(device, PKG, 60_000);
     await page.waitForFunction(() => document.readyState === 'complete' && globalThis.Capacitor?.Plugins?.ExtensionEngine, null, { timeout: 45_000 });
     return page;
   };
@@ -691,7 +715,7 @@ await journey('تحديث إضافة مانجا معطوب (30 ديسمبر): ا
 });
 
 await journey('إضافة Stremio أُزيلت من موقعها (30 ديسمبر): النقل الأصلي يوصل رقم الخطأ نفسه للواجهة لا «تعذّر» عامة', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(askRemovedAddon);
   if (out.status !== 404) throw new Error('رقم الخطأ لم يصل: ' + JSON.stringify(out));
@@ -702,7 +726,7 @@ await journey('إضافة Stremio أُزيلت من موقعها (30 ديسمب�
 await journey('مشاهدة ماتت الواجهة خلفها (30 ديسمبر): الموضع المحفوظ في أندرويد يعود للواجهة عند الإقلاع ويُقرّ', () => recoverWatchJourney({ device, pkg: PKG }));
 
 await journey('أبلغ عن مشكلة (30 ديسمبر): ورقة بخانة واحدة، والمسودة تبقى، و«أُرسل» بعد إقرار الخادم فقط', async () => {
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
   const local = await page.evaluate(reportFromSettings);
   const server = await page.evaluate(reportToServer);
@@ -714,7 +738,7 @@ await journey('تبديل الحساب عشر مرات (30 ديسمبر): الو
   // الرحلة السابقة تترك الإعدادات مفتوحة: يبدأ من إقلاع، ومن «من يشاهد؟» إن سأل
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.querySelector('#home.active, .gate__enter'), null, { timeout: 45_000 });
   await page.evaluate(() => { if (!document.querySelector('#home.active')) document.querySelector('.gate__enter').click(); });
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { JOB_CONCURRENCY, createJob, createJobRunner, englishSources, estimateMinutes, finishedText, nextWork, pickChapters, progressOf, readJobs } from './translate-jobs.js';
+import { LINE_LOOKAHEAD, createJob, createJobRunner, englishSources, estimateMinutes, finishedText, hasJob, nextWork, pickChapters, progressOf, readJobs } from './translate-jobs.js';
 
 const row = (number, sourceId = 'weeb', lang = 'en') => ({ number, sourceId, lang, sourceLabel: 'Weeb Central', chapter: { url: `${sourceId}/${number}` } });
 const keyOf = (r) => `ext:x#${r.sourceId}#${r.number}`;
@@ -53,9 +53,22 @@ function fakeDeps(over = {}) {
       pages: async (_s, chapter) => Array.from({ length: over.pagesPer ?? 3 }, (_, i) => ({ i, chapter: chapter.url })),
       pageImage: async (_s, page) => ({ src: `file://${page.chapter}/${page.i}`, path: `/p/${page.chapter}/${page.i}` }),
     },
-    translatePage: async (d, src, meta) => {
-      calls.push({ src, meta, imagePath: d.imagePath });
-      return over.translate ? over.translate(src, meta, calls.length) : { translated: 1, from: 'model' };
+    // خط بديل بعقد translate-line.js: `translate` يقرر كيف تنتهي كل صفحة
+    line: {
+      add(page) {
+        void (async () => {
+          let result;
+          try {
+            const src = await page.load();
+            calls.push({ src, meta: page.meta, via: page.via });
+            result = over.translate ? await over.translate(src, page.meta, calls.length) : { translated: 1, from: 'model' };
+          } catch { result = { error: 'network_failed' }; }
+          if (result.error) page.on.fail(result.error);
+          else if (result.incomplete) page.on.text({ hash: result.hash, ready: false });
+          else page.on.final(result);
+        })();
+      },
+      drop() {},
     },
     native: {
       jobProgress: async (a) => notes.push(['progress', a]),
@@ -78,7 +91,7 @@ describe('the runner', () => {
     await until(() => runner.jobs()[0]?.status === 'done');
     expect(calls).toHaveLength(6);
     expect(calls[0].meta).toMatchObject({ seriesRef: 'ext:x', chapterNumber: 10, speed: 'fast', sourceLang: 'en' });
-    expect(calls[0].imagePath).toMatch(/^\/p\//);
+    expect(new Set(calls.map((c) => c.via))).toEqual(new Set(['job'])); // صفحات القارئ تسبقها في الخط
     expect(readJobs(storage)[0]).toMatchObject({ id: job.id, status: 'done' });
     expect(notes.find(([k]) => k === 'finished')[1].text).toContain('فصلين');
     expect(notes.at(-1)).toEqual(['stop']);
@@ -109,20 +122,6 @@ describe('the runner', () => {
     expect(finished).toEqual([true, false]);
     expect(notes.filter(([k]) => k === 'stop')).toHaveLength(1);
     expect(notes.at(-1)).toEqual(['stop']);
-  });
-
-  it('marks preparation as job work so native route never borrows reader priority', async () => {
-    const { deps } = fakeDeps({ pagesPer: 1 });
-    const seen = [];
-    deps.prepareTranslation = async (src, meta, options) => {
-      seen.push(options);
-      return { src };
-    };
-    const runner = createJobRunner(deps);
-    runner.add(createJob({ ref: 'ext:x', sourceId: 'weeb', rows: [row(1)], keyOf }));
-    await until(() => runner.jobs()[0]?.status === 'done');
-
-    expect(seen).toEqual([{ via: 'job', interactive: false }]);
   });
 
   it('a quality job never asks for the fast engine', async () => {
@@ -161,15 +160,14 @@ describe('the runner', () => {
   it('pause stops taking new pages; resumeAll continues only running jobs', async () => {
     let release;
     const gate = new Promise((r) => (release = r));
-    const { deps, calls, storage } = fakeDeps({ translate: async () => (await gate, { translated: 1, from: 'model' }) });
+    const { deps, calls, storage } = fakeDeps({ pagesPer: 40, translate: async () => (await gate, { translated: 1, from: 'model' }) });
     const runner = createJobRunner(deps);
     const job = runner.add(createJob({ ref: 'ext:x', sourceId: 'weeb', rows: [row(1), row(2)], keyOf }));
-    await until(() => calls.length === JOB_CONCURRENCY);
+    await until(() => calls.length === LINE_LOOKAHEAD);
     runner.pause(job.id);
     release();
-    await until(() => readJobs(storage)[0].chapters[0].done.length === JOB_CONCURRENCY);
-    await new Promise((r) => setTimeout(r, 30));
-    expect(calls).toHaveLength(JOB_CONCURRENCY);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(calls).toHaveLength(LINE_LOOKAHEAD);
     expect(readJobs(storage)[0].status).toBe('paused');
 
     const { deps: fresh, calls: freshCalls } = fakeDeps();
@@ -224,23 +222,9 @@ it('partial pages never announce complete and retries preserve successful pages'
   expect(runner.jobs()[0].chapters[0].benchmark.target).toBe('incomplete');
 });
 
-it('advance translation never skips ahead of the first unfinished page',async()=> {
- let release;const waiting=new Promise(r=>{release=r});
- const {deps,storage,calls}=fakeDeps({pagesPer:5,translate:async(src)=>src.endsWith('/4')?{translated:0,textless:true,from:'device',saved:true}: (await waiting,{translated:1,from:'model',saved:true})});
- deps.prepareTranslation=async(src,meta)=>({src,bypass:meta.pageIndex===4});
- const runner=createJobRunner(deps);runner.add(createJob({ref:'ext:x',sourceId:'weeb',rows:[row(1)],keyOf}));
- await until(()=>calls.length===1);
- await new Promise(r=>setTimeout(r,30));
- expect(calls.map(c=>c.meta.pageIndex)).toEqual([0]);
- expect(readJobs(storage)[0]?.chapters[0].done).toEqual([]);
- release();
- await until(()=>runner.jobs()[0]?.status==='done');
- expect(calls.map(c=>c.meta.pageIndex)).toEqual([0,1,2,3,4]);
-});
-
 it('a runner whose shell was torn down stops, and never writes over the queue the next shell continues', async () => {
   const gates = [];
-  const { deps, storage, calls } = fakeDeps({ pagesPer: 3, translate: () => new Promise((r) => gates.push(() => r({ translated: 1, from: 'model', saved: true }))) });
+  const { deps, storage, calls } = fakeDeps({ pagesPer: 1, translate: () => new Promise((r) => gates.push(() => r({ translated: 1, from: 'model', saved: true }))) });
   const old = createJobRunner(deps);
   const job = old.add(createJob({ ref: 'ext:x', sourceId: 'weeb', rows: [row(1)], keyOf }));
   await until(() => calls.length === 1);
@@ -253,6 +237,22 @@ it('a runner whose shell was torn down stops, and never writes over the queue th
   await new Promise((r) => setTimeout(r, 30));
   expect(calls).toHaveLength(1);
   expect(readJobs(storage)).toEqual([]);
+});
+
+it('a page whose picture did not arrive is tried again by itself, without stopping the others or marking it failed', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    let bad = 2;
+    const { deps, calls } = fakeDeps({ pagesPer: 4, translate: (_src, meta) => (meta.pageIndex === 1 && bad-- > 0 ? { error: 'image_fetch_failed' } : { translated: 1, from: 'model' }) });
+    const runner = createJobRunner(deps);
+    runner.add(createJob({ ref: 'ext:x', sourceId: 'weeb', rows: [row(1)], keyOf }));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(progressOf(runner.jobs()[0])).toMatchObject({ done: 3, failed: 0 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runner.jobs()[0].status).toBe('done');
+    expect(progressOf(runner.jobs()[0])).toMatchObject({ done: 4, failed: 0, chaptersDone: 1 });
+    expect(calls.map((c) => c.meta.pageIndex).sort()).toEqual([0, 1, 1, 1, 2, 3]);
+  } finally { vi.useRealTimers(); }
 });
 
 describe('a long queue on a real phone', () => {
@@ -288,5 +288,85 @@ describe('a long queue on a real phone', () => {
     const text = storage.getItem('vantara.translate.jobs');
     expect(text.length).toBeLessThan(200 * 60);
     expect(runner.jobs()[0].chapters[0].benchmark.completed).toBe(40);
+  });
+});
+
+describe('a whole work, prepared ahead through the same line as the reader', () => {
+  /** خط بديل بعقد translate-line.js: كل صفحة تنتهي بعد مهلة، والاختبار يرى كم صفحة في الطريق معًا. */
+  const fakeLine = (over = {}) => {
+    const seen = { added: [], dropped: [], most: 0 };
+    let open = 0;
+    const live = new Map();
+    return { seen, add(page) {
+      seen.added.push(page.key); open += 1; seen.most = Math.max(seen.most, open); live.set(page.key, page);
+      setTimeout(async () => {
+        await page.load();
+        if (!live.has(page.key)) return;
+        live.delete(page.key); open -= 1;
+        (over.finish ?? ((p) => p.on.text({ hash: 'h', ready: true })))(page);
+      }, over.ms ?? 2);
+    }, drop(only) { for (const k of [...live.keys()]) if (only(k)) { live.delete(k); open -= 1; seen.dropped.push(k); } } };
+  };
+
+  it('many pages are on their way together, in reading order, and bubbles that cover the text finish a page', async () => {
+    const { deps } = fakeDeps({ pagesPer: 10 });
+    const line = fakeLine();
+    const runner = createJobRunner({ ...deps, line });
+    runner.add(createJob({ ref: 'ext:x', title: 'X', sourceId: 'weeb', rows: [row(1), row(2), row(3)], keyOf }));
+    await until(() => runner.jobs()[0]?.status === 'done');
+    expect(progressOf(runner.jobs()[0])).toMatchObject({ done: 30, total: 30, chaptersDone: 3 });
+    expect(line.seen.most).toBeGreaterThan(8);
+    expect(line.seen.added.slice(0, 10).every((k) => k.includes('#1:'))).toBe(true);
+  });
+
+  it('pausing takes its pages out of the line at once, and resuming does not repeat finished ones', async () => {
+    const { deps } = fakeDeps({ pagesPer: 40 });
+    const line = fakeLine({ ms: 15 });
+    const runner = createJobRunner({ ...deps, line });
+    const job = runner.add(createJob({ ref: 'ext:x', title: 'X', sourceId: 'weeb', rows: [row(1)], keyOf }));
+    await until(() => (runner.jobs()[0].chapters[0].done.length ?? 0) > 5);
+    runner.pause(job.id);
+    const done = runner.jobs()[0].chapters[0].done.length;
+    expect(line.seen.dropped.length).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(runner.jobs()[0].chapters[0].done.length).toBe(done);
+    line.seen.added.length = 0;
+    runner.resume(job.id);
+    await until(() => runner.jobs()[0]?.status === 'done');
+    expect(line.seen.added).toHaveLength(40 - done);
+  });
+
+  it('a page whose text could not all be translated is not counted as translated', async () => {
+    const { deps } = fakeDeps({ pagesPer: 2 });
+    const runner = createJobRunner({ ...deps, line: fakeLine({ finish: (p) => p.on.text({ hash: 'h', ready: p.index === 0 }) }) });
+    runner.add(createJob({ ref: 'ext:x', title: 'X', sourceId: 'weeb', rows: [row(1)], keyOf }));
+    await until(() => runner.jobs()[0]?.status === 'done');
+    expect(progressOf(runner.jobs()[0])).toMatchObject({ done: 1, failed: 1, chaptersDone: 0 });
+  });
+
+  it('three thousand chapters: the phone storage holds the queue, a page writes little, and a restart continues', async () => {
+    const storage = memoryStorage();
+    const written = [];
+    const set = storage.setItem;
+    storage.setItem = (k, v) => { written.push([k, v.length]); return set(k, v); };
+    const rows = Array.from({ length: 3000 }, (_, i) => ({ ...row(i + 1), chapter: { url: `/manga/some-long-work-name/chapter-${i + 1}`, name: `Chapter ${i + 1}`, chapterNumber: i + 1, dateUpload: 1_700_000_000_000, scanlator: '' }, manga: { description: 'x'.repeat(900) } }));
+    let clock = 0;
+    const { deps } = fakeDeps({ pagesPer: 20 });
+    const runner = createJobRunner({ ...deps, storage, line: fakeLine(), now: () => (clock += 400) });
+    const job = runner.add(createJob({ ref: 'ext:x', title: 'X', sourceId: 'weeb', rows, keyOf, now: 1 }));
+    expect(storage.getItem('vantara.translate.jobs').length).toBeLessThan(900_000);
+    written.length = 0;
+    await until(() => progressOf(runner.jobs()[0]).done > 60);
+    const pages = written.filter(([k]) => k.endsWith('.progress'));
+    expect(pages.length).toBeGreaterThan(3);
+    expect(written.filter(([k, n]) => k === 'vantara.translate.jobs' && n > 1000).length).toBeLessThan(2);
+    expect(Math.max(...pages.map(([, n]) => n))).toBeLessThan(4000);
+    runner.dispose();
+    const saved = readJobs(storage)[0];
+    expect(saved.id).toBe(job.id);
+    expect(progressOf(saved).done).toBeGreaterThan(55);
+    expect(nextWork(saved).chapter).toBeGreaterThan(0);
+    expect(hasJob('ext:x', storage)).toBe(true);
+    expect(hasJob('ext:y', storage)).toBe(false);
   });
 });

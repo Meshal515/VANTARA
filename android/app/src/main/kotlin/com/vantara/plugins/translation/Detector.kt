@@ -42,8 +42,20 @@ fun nms(boxes: List<Box>, scores: FloatArray, iouThr: Float): List<Int> {
  * ثلاث فئات: bubble / text_bubble / text_free. الصفحة الطويلة تُقسَّم شرائح
  * بنسبة ≤ 2.2 مع تداخل، لأن النموذج يرى 640×640 مشوَّهة.
  */
-class Detector(file: File) {
-    private val session: OrtSession = Ort.open(file, engine=Ort.Engine("detector-lane",2,2,spin=false))
+class Detector(private val file: File) {
+    private val tuner = EngineTuner.detector(file)
+    // بلا XNNPACK: التفافاته الـ91 كلها ConvInteger وضربه MatMulInteger، ولا يدعمهما؛ ما كان يأخذه Softmax وResize فقط
+    private fun open(threads: Int) = Ort.open(file, engine = Ort.Engine("detector-$threads", threads, 0, spin = false))
+    var threads = tuner.next()
+        private set
+    private var session: OrtSession = open(threads)
+
+    /** جلسة العدد المطلوب الآن؛ تُبدَّل بين صفحتين فقط أثناء التعلّم. */
+    private fun session(): OrtSession {
+        val want = tuner.next()
+        if (want != threads) { val fresh = open(want); session.close(); session = fresh; threads = want }
+        return session
+    }
     private val labels = mapOf(0L to "bubble", 1L to "text_bubble", 2L to "text_free")
     var conf = 0.3f
 
@@ -52,7 +64,11 @@ class Detector(file: File) {
         val input = Ort.tensor(small.toChw(), 1, 3, 640, 640)
         val sizes = Ort.tensor(longArrayOf(img.width.toLong(), img.height.toLong()), 1, 2)
         val out = ArrayList<Detection>()
-        Ort.run(session, mapOf("images" to input, "orig_target_sizes" to sizes), heavy=false).use { res ->
+        // صفحتان قد تُكشفان من خيطين: الجلسة لا تُغلق والأخرى تعمل عليها
+        synchronized(this) {
+            val used = session(); val with = threads
+            Ort.run(used, mapOf("images" to input, "orig_target_sizes" to sizes), heavy=false, timed={ tuner.record(with, it) })
+        }.use { res ->
             @Suppress("UNCHECKED_CAST")
             val lab = (res[0].value as Array<LongArray>)[0]
             @Suppress("UNCHECKED_CAST")
@@ -98,7 +114,7 @@ class Detector(file: File) {
         return merged
     }
 
-    fun close() = session.close()
+    @Synchronized fun close() = session.close()
 }
 
 /** شرائح رأسية متداخلة؛ الأخيرة تُسحب لأعلى لتبقى كاملة. */

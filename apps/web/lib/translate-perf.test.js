@@ -68,12 +68,9 @@ describe('translation performance log (on the phone)', () => {
     expect(even.text.median).toBe(2000);
     const report = formatReport(
       entries,
-      [{ page: 'p1', identical: true, legacy: { stages: { glyphs: 2000 } }, current: { stages: { glyphs: 1000 } } }],
-      null,
       { cleanedRegions: 1, perf: { stages: { erase: 12, 'load:lama': 50 }, counts: { eraseMaskPixels: 100, eraseChangedPixels: 45, fillChangedPixels: 25, reconstructChangedPixels: 10, inpaintMaskPixels: 20, inpaintChangedPixels: 10, outsideMaskChanges: 0 } } },
     );
     expect(report).toContain('بلا نص');
-    expect(report).toContain('متطابق');
     expect(report).toContain('التبييض الفعلي');
     expect(report).toContain('E2 إعادة بناء 10');
     expect(report).toContain('E3 LaMa 10 (20 بكسل / 20% من القناع)');
@@ -82,22 +79,6 @@ describe('translation performance log (on the phone)', () => {
     expect(report).toContain('تغيّر خارج القناع 0');
     expect(report).toContain('اختبار التبييض المحلي');
     expect(report).toContain('offline×1');
-  });
-
-  it('reports textless route-to-done as a derived latency without adding it to page total', () => {
-    const entry = {
-      at: 1000, chapterKey: 'c', pageIndex: 0, from: 'model', textless: true,
-      total: 420, routeToDoneMs: 330, routeDispatchToDoneMs: 120,
-      stages: { wait: 40, 'prepare.hash': 20, 'prepare.cacheRead': 10, 'prepare.route': 350 },
-      native: { route: { stages: { queue: 15, detect: 250, missingSweep: 60 } } },
-    };
-    const s = summarize([entry]);
-    expect(s.textless.routeToDoneMedian).toBe(330);
-    expect(s.textless.routeDispatchToDoneMedian).toBe(120);
-    expect(s.textless.median).toBe(420);
-    const report = formatReport([entry]);
-    expect(report).toContain('route→done 0.33 ث');
-    expect(report).toContain('dispatch→done 0.12 ث');
   });
 
 });
@@ -122,29 +103,6 @@ it('reports split Luna latency, packing budgets and amortized provider demand', 
   expect(report).toContain('tokens/batch 220');
   expect(report).toContain('inFlight 3');
   expect(report).toContain('Luna batchWait 0.04 ث · request 0.31 ث · provider/network 8.00 ث');
-});
-
-describe('engine settings measured on the phone', () => {
-  it('lists each setting with its times and whether the output matches the current one', async () => {
-    const { engineLines, formatReport } = await import('./translate-perf.js');
-    const run = {
-      cores: 8,
-      thermal: 0,
-      engines: [
-        { name: 'current', loadMs: 900, glyphsMs: 9700, bubblesMs: 7800, glyphDiff: 0, glyphPixels: 5000, bubblesSame: true, bubbles: 3 },
-        { name: 'split', loadMs: 800, glyphsMs: 6100, bubblesMs: 5200, glyphDiff: 0, glyphPixels: 5000, bubblesSame: true, bubbles: 3 },
-        { name: 'cpu-4', loadMs: 700, glyphsMs: 12000, bubblesMs: 9000, glyphDiff: 14, glyphPixels: 5010, bubblesSame: false, bubbles: 3 },
-      ],
-    };
-    const lines = engineLines(run);
-    expect(lines[0]).toContain('8 أنوية');
-    expect(lines[2]).toContain('split');
-    expect(lines[2]).toContain('مطابق');
-    expect(lines[3]).toContain('مختلف: 14 بكسل');
-    expect(lines[3]).toContain('فقاعات مختلفة');
-    expect(formatReport([], [], run)).toContain('إعدادات CTD والفقاعات');
-    expect(engineLines(null)).toEqual([]);
-  });
 });
 
 describe('whole chapter acceptance', () => {
@@ -323,4 +281,15 @@ it('the log of old pages keeps its timings without the per-page traces, so it ne
   expect(list[0]).toMatchObject({ total: 1000, stages: { hash: 3 } });
   expect(list.at(-1).nativeTrace).toHaveLength(16);
   expect([...m.values()][0].length).toBeLessThan(400_000);
+});
+
+it('the report says how soon Arabic was over the page, and how long the text of the whole chapter took', async () => {
+  const { quickText } = await import('./translate-perf.js');
+  const at = 1_000_000;
+  const entries = Array.from({ length: 10 }, (_, i) => ({ at: at + (i + 1) * 700, from: 'quick', runId: 'r', chapterKey: 'c1', pageIndex: i, regions: 7, bubbles: 6, waitForFinal: 1, firstBubbleMs: 1500 + i, allBubblesMs: (i + 1) * 700, stages: { quick: 500, luna: 900 } }));
+  expect(quickText(entries)).toMatchObject({ pages: 10, regions: 70, bubbles: 60, waitForFinal: 10, deviceMs: 500, chapterPages: 10, chapterMs: 7000 });
+  expect(quickText([])).toBe(null);
+  const text = formatReport(entries);
+  expect(text).toContain('أول فقاعة 1.5');
+  expect(text).toContain('نص الفصل كله: 7.00 ث لـ10 صفحة');
 });

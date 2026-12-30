@@ -1,0 +1,72 @@
+[
+ {"name": "p1_magician", "work": "tower", "title": "Wizardly Tower", "index": 0, "width": 1080, "height": 2316, "regions": [
+  {"id": "re6cdc5bb", "source": "ONLY OUR MAGICIAN KNOWS THE TRUTH.", "kind": "speech", "box": [174, 612, 509, 763], "conf": 0.97, "reference": "ساحرنا وحده يعرف الحقيقة."}
+ ]},
+ {"name": "p2_skeleton", "work": "tower", "title": "Wizardly Tower", "index": 1, "width": 1080, "height": 2316, "regions": [
+  {"id": "r1062fd43", "source": "IF YOU ENJOYED THE SHOW...", "kind": "speech", "box": [113, 642, 387, 798], "conf": 0.98, "truth": "IF YOU ENJOYED THE SHOW..", "reference": "إن أعجبكم العرض…"},
+  {"id": "r8a69cde9", "source": "EVEN THE SMALLEST COIN WILL BE A BIG HELP, HAHA!", "kind": "speech", "box": [348, 948, 659, 1149], "conf": 0.99, "reference": "فحتى أصغر قطعة نقدية ستساعدنا كثيرًا، هاها!"}
+ ]},
+ {"name": "p3_village", "work": "tower", "title": "Wizardly Tower", "index": 2, "width": 1080, "height": 2316, "regions": [
+  {"id": "rc63be3e6", "source": "THIS IS THE VILLAGE WHERE YURIA LIVES.", "kind": "speech", "box": [206, 840, 527, 1004], "conf": 0.98, "reference": "هذه هي القرية التي تعيش فيها يوريا."},
+  {"id": "r3bc4a96b", "source": "GOSH, I COULDN'T RUN ANOTHER FOOT EVEN IF YOU THREATENED TO KILL ME.", "kind": "speech", "box": [527, 1105, 934, 1357], "conf": 0.98, "reference": "يا إلهي، لن أستطيع الركض خطوة أخرى حتى لو هددتني بالقتل."}
+ ]},
+ {"name": "p4_stamina", "work": "tower", "title": "Wizardly Tower", "index": 3, "width": 1080, "height": 2316, "regions": [
+  {"id": "racc8cb5d", "source": "I SWEAR, WHY IS YOUR STAMINA SO BAD?", "kind": "speech", "box": [306, 687, 652, 845], "conf": 0.96, "reference": "أقسم، لماذا لياقتك بهذا السوء؟"},
+  {"id": "rc59e47ec", "source": "YOU REALLY NEED TO WORK ON THAT.", "kind": "speech", "box": [478, 946, 787, 1098], "conf": 0.97, "reference": "عليك حقًا أن تحسّنها."},
+  {"id": "rc0720697", "source": "STEP", "kind": "free", "box": [146, 1129, 368, 1231], "conf": 1.0},
+  {"id": "r53841e75", "source": "EP", "kind": "free", "box": [911, 2002, 1050, 2111], "conf": 0.99},
+  {"id": "rcac8a5e5", "source": "ES FOR HAVING DETTEK STAMINA THAN ME DESPITE BEING", "kind": "narration", "box": [297, 2163, 860, 2316], "conf": 0.96, "truth": "...FOR HAVING BETTER STAMINA THAN ME DESPITE BEING"}
+ ]},
+ {"name": "p5_rain", "work": "war", "title": "The World After the War", "index": 0, "width": 1080, "height": 2316, "regions": [
+  {"id": "r4213a8fd", "source": "THE WAR THAT BEGAN TOGETHER WITH THE WORLD HAD CONTINUED ON", "kind": "narration", "box": [175, 1036, 909, 1190], "conf": 1.0, "truth": "THE WAR THAT BEGAN TOGETHER WITH THE WORLD HAD CONTINUED ON,", "reference": "الحرب التي بدأت مع بداية العالم ظلّت مستمرة،"}
+ ]},
+ {"name": "p6_smoke", "work": "war", "title": "The World After the War", "index": 1, "width": 1080, "height": 2316, "regions": [
+  {"id": "r2b105e5f", "source": "THE MAJORITY OF BLOOD SPILLED ON THE BATTLEFIELD WAS THAT OF HUMANS", "kind": "narration", "box": [214, 1367, 869, 1585], "conf": 0.98, "truth": "THE MAJORITY OF BLOOD SPILLED ON THE BATTLEFIELD WAS THAT OF HUMANS.", "reference": "ومعظم الدماء التي سُفكت في ساحة المعركة كانت دماء البشر."}
+ ]},
+ {"name": "p7_captions", "work": "war", "title": "The World After the War", "index": 2, "width": 1080, "height": 2316, "regions": [
+  {"id": "r3d8bb874", "source": "THE WARRIORS", "kind": "speech", "box": [71, 286, 247, 388], "conf": 1.0, "reference": "المحاربون"},
+  {"id": "r4b073651", "source": "AND HEROES", "kind": "speech", "box": [326, 717, 476, 827], "conf": 1.0, "reference": "والأبطال"},
+  {"id": "r953e9e11", "source": "OF COUNTLESS", "kind": "speech", "box": [560, 1206, 784, 1272], "conf": 0.99, "reference": "في معارك"},
+  {"id": "rd1b8a8be", "source": "BATTLES,", "kind": "speech", "box": [827, 1634, 1015, 1712], "conf": 1, "reference": "لا تُحصى،"}
+ ]},
+ {"name": "p8_darklord", "work": "war", "title": "The World After the War", "index": 3, "width": 1080, "height": 2316, "regions": [
+  {"id": "rce263d88", "source": "WITHOUT REACHING THE DARK LORD EVEN ONCE", "kind": "narration", "box": [161, 953, 917, 1162], "conf": 0.98, "truth": "WITHOUT REACHING THE DARK LORD EVEN ONCE,", "reference": "دون أن يبلغوا سيد الظلام ولو مرة واحدة،"}
+ ]},
+ {"name": "p9_sfx", "work": "war", "title": "The World After the War", "index": 4, "width": 1080, "height": 2316, "regions": [
+  {"id": "r77743d1e", "source": "HAD JUST.. FADED AWAY, AS IT WERE.", "kind": "speech", "box": [156, 1907, 922, 2164], "conf": 0.99, "truth": "HAD JUST... FADED AWAY, AS IT WERE.", "reference": "قد تلاشوا… ببساطة، كأن لم يكونوا."}
+ ]},
+ {"name": "p10_breaker1", "work": "breaker", "title": "The Breaker: New Waves", "index": 0, "width": 1080, "height": 2316, "regions": [
+  {"id": "r93f0fca4", "source": "BRAAAAP~", "kind": "speech", "box": [845, 224, 1004, 267], "conf": 1.0, "reference": "بررراااع~"},
+  {"id": "r4df66a8c", "source": "OY~ YOU SURE YOU DON'T WANT ONE?", "kind": "speech", "box": [840, 450, 997, 561], "conf": 0.95, "reference": "أوي~ أمتأكد أنك لا تريد واحدة؟"},
+  {"id": "r703f8fdf", "source": "NO, I DON'T WANT ONE!!", "kind": "speech", "box": [438, 435, 551, 535], "conf": 0.97, "truth": "NO, I DONT WANT ONE!!", "reference": "لا، لا أريد!!"},
+  {"id": "r3d714be7", "source": "THIS BEER'S REALLY G000", "kind": "free", "box": [596, 509, 695, 561], "conf": 0.87, "truth": "THIS BEER'S REALLY GOOD..."},
+  {"id": "rc3d191fb", "source": "AND WHO Brings beer WHILE VISITiNG A MINOR IN THP HO9ITALL", "kind": "free", "box": [333, 533, 425, 599], "conf": 0.8, "truth": "AND WHO BRINGS BEER WHILE VISITING A MINOR IN THE HOSPITAL!", "reference": "ومن يجلب الجعة وهو يزور قاصرًا في المستشفى!"},
+  {"id": "r80b8c6b7", "source": "Chillk", "kind": "free", "box": [651, 659, 740, 691], "conf": 0.96},
+  {"id": "r9102d3b9", "source": "WHAT HAPPENED THAT DAY...", "kind": "speech", "box": [907, 730, 1031, 806], "conf": 0.99, "reference": "ما حدث ذلك اليوم…"},
+  {"id": "rcfd51348", "source": "GOOMOON- RYONG PROBABLY DID IT FOR YOUR SAKE.", "kind": "speech", "box": [73, 739, 249, 865], "conf": 0.99, "reference": "غومون ريونغ فعله على الأرجح من أجلك."},
+  {"id": "r61a6ffd0", "source": "NOW, IF HE GOES OFF AND LEAVES YOU BEHIND,", "kind": "speech", "box": [236, 956, 410, 1059], "conf": 0.99, "reference": "والآن، إن رحل وتركك خلفه،"},
+  {"id": "rdeeabd3b", "source": "HUH?", "kind": "speech", "box": [955, 973, 1033, 1010], "conf": 0.98, "reference": "ماذا؟"},
+  {"id": "ra23a2851", "source": "DO YOU THINK THE MURIM WOULD LET YOU OFF? NO, THEY WOULD COME AFTER YOU, THE DISCIPLE, IN ORDER TO AVENGE THEIR DEFEAT.", "kind": "speech", "box": [39, 1058, 289, 1249], "conf": 0.97, "reference": "أتظن أن الموريم سيتركونك وشأنك؟ لا، سيلاحقونك أنت، التلميذ، لينتقموا لهزيمتهم."},
+  {"id": "r06b9573b", "source": "THINK FOR A SEC.", "kind": "speech", "box": [932, 1189, 1046, 1242], "conf": 1.0, "reference": "فكّر لحظة."},
+  {"id": "r06560b65", "source": "AH... COME TO THINK OF IT...", "kind": "speech", "box": [431, 1300, 542, 1394], "conf": 0.91, "truth": "AH... COME TO THINK OF Il...", "reference": "آه… حين أفكر في الأمر…"},
+  {"id": "r4a95f3a2", "source": "GOOMOON- RYONG AND YOU, HIS DISCIPLE, INVADED THE MARTIAL ARTS ALLIANCE THAT DAY.", "kind": "speech", "box": [738, 1321, 894, 1494], "conf": 0.98, "reference": "غومون ريونغ وأنت، تلميذه، اقتحمتما تحالف الفنون القتالية ذلك اليوم."},
+  {"id": "r7d2e1b95", "source": "EVEN YESTERDAY...", "kind": "speech", "box": [74, 1598, 200, 1648], "conf": 0.95, "reference": "حتى البارحة…"},
+  {"id": "r92a3927e", "source": "ULTIMATELY, GOOMOONRYONG PUSHED YOU OUT OF THE MURIM, IN ORDER TO SAVE YOU.", "kind": "speech", "box": [853, 1785, 1033, 1917], "conf": 0.97, "reference": "في النهاية، أخرجك غومون ريونغ من الموريم لينقذك."},
+  {"id": "r944cd238", "source": "'CUZ THE MURIM'S RULES APPLY ONLY TO THOSE WHO BELONG IN THE MIRIM.", "kind": "speech", "box": [307, 2009, 490, 2155], "conf": 0.99, "truth": "'CUZ THE MURIM'S RULES APPLY ONLY TO THOSE WHO BELONG IN THE MURIM.", "reference": "لأن قواعد الموريم لا تسري إلا على من ينتمي إليه."}
+ ]},
+ {"name": "p11_breaker2", "work": "breaker", "title": "The Breaker: New Waves", "index": 1, "width": 1080, "height": 2316, "regions": [
+  {"id": "r8e102cc5", "source": "THAT'S RIGHT. AND SO HE HAS BECOME THE PERFECT DESTROYER OF THIS MURIM.", "kind": "speech", "box": [329, 354, 514, 514], "conf": 0.97, "reference": "صحيح. وهكذا صار المدمّر الأمثل لهذا الموريم."},
+  {"id": "r1e36aeb0", "source": "IN THE END, GOOMOONRYONG'S REVENGE SUCCEEDED SPECTACULARLY.", "kind": "speech", "box": [836, 370, 1042, 466], "conf": 0.99, "reference": "في النهاية، نجح انتقام غومون ريونغ نجاحًا باهرًا."},
+  {"id": "rfc55c16b", "source": "HE HAS DESTROYED THE HEART OF THE MURIM. NAMELY ITS PRIDE AND DIGNITY, AS GUARDED BY THE ALLIANCE. IT WILL NOT BE EASY TO RECOVER FROM THOSE LOSSES.", "kind": "speech", "box": [828, 656, 1040, 848], "conf": 0.98, "truth": "HE HAS DESTROYED THE HEART OF THE MURIM. NAMELY ITS PRIDE AND DIGNITY, AS GUARDED BY THE ALLIANCE. IT WILL NOT BE EASY TO RECOVER FROM THOSE LOSSES. 1", "reference": "لقد حطّم قلب الموريم: كبرياءه وكرامته اللذين كان التحالف يحرسهما. ولن يكون تعويض تلك الخسائر سهلًا."},
+  {"id": "rbfa5a714", "source": "••", "kind": "speech", "box": [691, 641, 739, 674], "conf": 0.69, "truth": "..."},
+  {"id": "rf51914b9", "source": "THE ALLIANCE CHIEF'S POSITION MIGHT HAVE GONE TO KANGSUNG, BUT GOOMOONRYONG'S ASCENT AS THE STRONGEST AMONG THE MURIM MASTERS MEANS THAT NO ONE ELSE'S AUTHORITY WILL EASILY BE ACCEPTED.", "kind": "speech", "box": [293, 653, 506, 901], "conf": 0.98, "reference": "قد يكون منصب زعيم التحالف آل إلى كانغسونغ، لكن صعود غومون ريونغ كأقوى أسياد الموريم يعني أن سلطة أي أحد غيره لن تُقبل بسهولة."},
+  {"id": "r4750cb98", "source": "AFTER BEING SHATTERED TO PIECES, THE MURIM WILL FACE A TIME FRAUGHT WITH GREATER DANGER AND MORE TURBULENCE THAN EVER BEFORE.", "kind": "speech", "box": [30, 845, 257, 1017], "conf": 0.98, "reference": "بعد أن تحطّم إلى أشلاء، سيواجه الموريم زمنًا أشد خطرًا واضطرابًا من أي وقت مضى."},
+  {"id": "r10dc6353", "source": "THEN, WAS THE DECISION TO ACCEPT THAT BOY IN PREPARATION FOR THE HARD TIMES AHEAD?", "kind": "speech", "box": [813, 1159, 1001, 1292], "conf": 0.99, "reference": "إذن، هل كان قبول ذلك الفتى استعدادًا للأيام العصيبة القادمة؟"},
+  {"id": "recc68a6a", "source": "BUT, ELDER KWON. THERE IS A RUMOR GOING AROUND THAT THE BOY IS UNABLE TO LEARN ANY MARTIAL ARTS, DUE TO HIS KI-CENTER'S DESTRUCTION.", "kind": "speech", "box": [186, 1373, 337, 1578], "conf": 0.98, "reference": "لكن يا شيخ كوون، ثمة شائعة تقول إن الفتى عاجز عن تعلّم أي فن قتالي بسبب تدمير مركز الكي لديه."},
+  {"id": "r1e302343", "source": "ELDER MIN! THAT BOY HAS THE MANDATE TO BECOME THE SUNWOO CLAN'S SUCCESSOR.", "kind": "speech", "box": [702, 1391, 843, 1566], "conf": 0.98, "reference": "يا شيخ مين! ذلك الفتى يحمل تفويض خلافة عشيرة سونوو."},
+  {"id": "r60c2634c", "source": "DID YOU KNOW ABOUT THAT?", "kind": "speech", "box": [189, 1649, 330, 1722], "conf": 0.99, "reference": "هل كنت تعلم بذلك؟"},
+  {"id": "r49114a52", "source": "ISN'T THAT THE ONLY IMPORTANT THINGS FOR US, AS ELDERS OF THE SUNWOO CLAN?", "kind": "speech", "box": [374, 1717, 543, 1868], "conf": 0.99, "reference": "أليس هذا وحده ما يهمّنا نحن شيوخ عشيرة سونوو؟"},
+  {"id": "rb0f75f94", "source": "BUT WOULDN'T THAT MAKE HIM MORE VALUABLE TO US?", "kind": "speech", "box": [839, 2015, 1007, 2109], "conf": 0.98, "reference": "لكن ألا يجعله ذلك أثمن لنا؟"},
+  {"id": "rfc81a4e4", "source": "WHAT WE, THE SUNWOO CLAN, NEED RIGHT NOW IS NOT A HOPPING MAD DRAGON, BUT AN OBEDIENT PARROT THAT WILL SIT QUIETLY IN ITS CAGE.", "kind": "speech", "box": [43, 2050, 361, 2249], "conf": 0.96, "reference": "ما تحتاجه عشيرة سونوو الآن ليس تنينًا هائجًا، بل ببغاء مطيعًا يجلس بهدوء في قفصه."}
+ ]}
+]

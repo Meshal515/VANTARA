@@ -13,7 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
  *  - ملكية Native تنتهي بانتهاء النداء نفسه. Luna لا تملك ولا تحجز هذه البوابة.
  *  - ترتيب Render/Detect/Analyze يطبق فقط عند handoff بين نداءات Native الجاهزة.
  */
-class PriorityGate {
+class PriorityGate(private val permits: Int = 1) {
     companion object {
         const val DETECT = 0
         const val RENDER_READER = 1
@@ -30,7 +30,8 @@ class PriorityGate {
     }
 
     private val queue = ArrayList<Waiter>()
-    private var busy = false
+    private var running = 0
+    private val busy get() = running >= permits
     private var seq = 0L
     private var busyNanos = 0L
     private var firstUse = 0L
@@ -116,7 +117,7 @@ class PriorityGate {
             if (firstUse == 0L) firstUse = started
             val candidate = Waiter(rank, seq++, page)
             if (!busy) {
-                busy = true
+                running++
                 null
             } else {
                 queue.add(candidate)
@@ -147,6 +148,23 @@ class PriorityGate {
         }
     }
 
+    /** يأخذ كل الأدوار ثم يعمل وحده (إغلاق الجلسات). يستدعيه مالك واحد في الوقت نفسه. */
+    suspend fun <T> exclusive(block: () -> T): T {
+        var taken = 0
+        try {
+            repeat(permits) { acquire(); taken++ }
+            return block()
+        } finally { repeat(taken) { release() } }
+    }
+
+    private suspend fun acquire() {
+        val waiter = synchronized(this) { if (!busy) { running++; null } else Waiter(BACKGROUND, seq++, null).also { queue.add(it) } } ?: return
+        try { waiter.go.await() } catch (e: CancellationException) {
+            if (synchronized(this) { !queue.remove(waiter) }) release()
+            throw e
+        }
+    }
+
     /** يختار أول عمل مسموح به حاليًا؛ المحجوب يبقى في الطابور. */
     private fun grantNextLocked(): Waiter? {
         var best: Waiter? = null
@@ -155,19 +173,19 @@ class PriorityGate {
         }
         if (best == null) return null
         queue.remove(best)
-        busy = true
+        running++
         return best
     }
 
     private fun release() {
         val next = synchronized(this) {
-            busy = false
+            running--
             grantNextLocked()
         }
         next?.go?.complete(Unit)
     }
 
-    fun isBusy(): Boolean = synchronized(this) { busy }
+    fun isBusy(): Boolean = synchronized(this) { running > 0 }
 
     fun busyPercent(): Int = synchronized(this) {
         val wall = System.nanoTime() - firstUse

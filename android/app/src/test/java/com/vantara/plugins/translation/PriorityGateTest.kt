@@ -3,7 +3,9 @@ package com.vantara.plugins.translation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -135,5 +137,19 @@ class PriorityGateTest {
         hold.complete(Unit)
         work.await()
         assertFalse(gate.isBusy())
+    }
+
+    @Test
+    fun `two permits run two pages at once and exclusive waits for both`() = runBlocking {
+        val gate = PriorityGate(2)
+        val go = java.util.concurrent.CountDownLatch(1); val inside = java.util.concurrent.CountDownLatch(2)
+        val order = java.util.Collections.synchronizedList(ArrayList<String>())
+        val pages = (0 until 2).map { launch(Dispatchers.IO) { gate.run(PriorityGate.DETECT, Perf()) { inside.countDown(); go.await(); order.add("page") } } }
+        assertTrue(inside.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        val close = launch(Dispatchers.IO) { gate.exclusive { order.add("close") } }
+        kotlinx.coroutines.delay(50); go.countDown(); pages.forEach { it.join() }; close.join()
+        assertEquals(listOf("page", "page", "close"), order)
+        gate.run(PriorityGate.DETECT, Perf()) { order.add("after") }
+        assertEquals("after", order.last())
     }
 }

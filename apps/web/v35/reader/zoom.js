@@ -21,12 +21,16 @@ export function createReaderZoom($ctx) {
     const z = $ctx.q('rdZoom');
     const zi = $ctx.q('rdZoomImg');
     zi.src = img.src;
+    // عربي الصفحة طبقة فوق صورتها إلى أن تجهز الصورة النهائية: يكبر معها
+    z.querySelector('.rd-tl-layer')?.remove();
+    const bubbles = frame.querySelector(':scope > .rd-tl-layer')?.cloneNode(true) ?? null;
+    if (bubbles) z.append(bubbles);
     z.hidden = false;
     const layer = z.getBoundingClientRect();
     const r = img.getBoundingClientRect();
     zoom.base = { left: r.left - layer.left, top: r.top - layer.top, width: r.width, height: r.height };
     zoom.view = { left: 0, top: 0, width: layer.width, height: layer.height };
-    Object.assign(zi.style, { left: `${zoom.base.left}px`, top: `${zoom.base.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    for (const n of bubbles ? [zi, bubbles] : [zi]) Object.assign(n.style, { left: `${zoom.base.left}px`, top: `${zoom.base.top}px`, width: `${r.width}px`, height: `${r.height}px` });
     zoom.scale = 1;
     zoom.t = { x: 0, y: 0 };
     if (scale !== 1) {
@@ -41,6 +45,7 @@ export function createReaderZoom($ctx) {
     const z = $ctx.q('rdZoom');
     if (z.hidden) return false;
     z.hidden = true;
+    z.querySelector('.rd-tl-layer')?.remove();
     zoom.scale = 1;
     zoom.pinch = null;
     zoom.pan = null;
@@ -50,7 +55,7 @@ export function createReaderZoom($ctx) {
   }
 
   function paintZoom() {
-    $ctx.q('rdZoomImg').style.transform = `translate(${zoom.t.x}px, ${zoom.t.y}px) scale(${zoom.scale})`;
+    for (const n of $ctx.q('rdZoom').children) n.style.transform = `translate(${zoom.t.x}px, ${zoom.t.y}px) scale(${zoom.scale})`;
   }
 
   const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);

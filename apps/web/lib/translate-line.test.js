@@ -1,0 +1,350 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// خط الصفحة كما يراه القارئ: مخزن الجهاز بذاكرة، والجهاز وLuna بديلان يُمسك الاختبار بزمامهما ويعدّ ما طُلب منهما
+const kv = new Map();
+let full = false; // تخزين الجهاز لا يقبل كتابة
+vi.mock('./chapter-store.js', () => ({
+  readKv: async (key) => (kv.has(key) ? structuredClone(kv.get(key)) : null),
+  writeKv: async (key, value) => { if (full) return null; kv.set(key, structuredClone({ value, at: Date.now() })); return key; },
+}));
+
+const { createPageLine, LEAD } = await import('./translate-line.js');
+
+const FILE = 'http://localhost/_capacitor_file_';
+const tick = (ms = 4) => new Promise((r) => setTimeout(r, ms));
+const until = async (check, ms = 2500) => { const end = Date.now() + ms; while (!check() && Date.now() < end) await tick(); return check(); };
+const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) }; };
+const region = (id, over = {}) => ({ id, source: `TEXT ${id}`, kind: 'speech', status: 'pending', box: [10, 10, 90, 40], area: [5, 5, 95, 45], shape: 'rect', flat: true, fill: '#ffffff', ink: '#000000', glyphHeight: 12, ...over });
+
+let calls;
+let device;
+let luna;
+beforeEach(() => {
+  kv.clear();
+  calls = { quick: [], analyze: [], render: [], ask: [], images: [] };
+  device = { regions: () => [region('a'), region('b')], final: null, quick: async () => {}, analyze: async () => {}, render: async () => {} };
+  luna = async (page) => ({ status: 200, body: { engine: 'luna:t4', regions: page.regions.map((r) => ({ id: r.id, source: r.source, kind: 'speech', arabic: `عربي ${r.id}` })) } });
+  vi.stubGlobal('localStorage', memory());
+  vi.stubGlobal('fetch', async (src) => new Response(new TextEncoder().encode(String(src))));
+  vi.stubGlobal('Capacitor', { convertFileSrc: (p) => `${FILE}${p}`, Plugins: { Translation: {
+    renderPage: async ({ path, regions }) => { calls.render.push(path); const { failed = [], ...counts } = (await device.render(path)) ?? {}; return { path: `/final${path}`, translated: regions.length - failed.length, failed, perf: { stages: { encode: 80 }, counts } }; },
+  } } });
+});
+// خطوط اختبار سابق لا تكمل صفحاتها داخل عدّاد الذي بعده
+let lines = [];
+afterEach(async () => { for (const l of lines) l.drop(() => true); lines = []; await tick(20); vi.unstubAllGlobals(); });
+
+const newLine = (over = {}) => { const l = createPageLine({
+  engine: {
+    quickPage: async (args) => { calls.quick.push(args.path); await device.quick(args.path); const regions = device.regions(args.path); return { pageHash: args.pageHash, width: 100, height: 200, textless: !regions.length, regions, thumbnail: args.thumbnail ? 'AAAA' : '', perf: { stages: {}, counts: {} } }; },
+    renderPage: (args) => globalThis.Capacitor.Plugins.Translation.renderPage(args),
+    analyzePage: async ({ path }) => { calls.analyze.push(path); await device.analyze(path); return { width: 100, height: 200, thumbnail: 'AAAA', regions: (device.final ?? device.regions)(path), perf: { stages: {}, counts: {} } }; },
+  },
+  ask: async (_sync, page, options) => { calls.ask.push(page); return luna(page, options); },
+  capacity: null,
+  record: () => {},
+  ...over,
+}); lines.push(l); return l; };
+const page = (line, i, over = {}) => {
+  const seen = { bubbles: [], final: null, text: null, fail: null };
+  const { chapter = 'c1', meta = {}, ...rest } = over;
+  line.add({
+    key: `${chapter}#${i}`, chapterKey: chapter, index: i, sync: {},
+    meta: { seriesRef: 'ext:w', sourceId: 's', chapterKey: chapter, pageIndex: i, pageCount: 100, sourceLang: 'en', ...meta },
+    load: async () => { calls.images.push(i); return `${FILE}/${chapter}/${i}.jpg`; },
+    on: { bubbles: (s) => seen.bubbles.push(s), final: (r) => { seen.final = r; }, text: (s) => { seen.text = s; }, fail: (c) => { seen.fail = c; } },
+    ...rest,
+  });
+  return seen;
+};
+const shown = (state) => Object.values(state?.arabic ?? {}).filter((h) => h.arabic).length;
+const name = (path) => Number(/(\d+)\.jpg/.exec(path)[1]);
+
+describe('a page is readable before it is finished', () => {
+  it('each bubble is on the page as soon as its Arabic arrives, long before the final image', async () => {
+    let send;
+    let finish;
+    luna = (p, { onRegion }) => new Promise((resolve) => { send = onRegion; finish = () => resolve({ status: 200, body: { engine: 'luna:t4', regions: p.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: `نهائي ${r.id}` })) } }); });
+    const line = newLine();
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => Boolean(send))).toBe(true);
+    send({ id: 'a', arabic: 'أهلًا', kind: 'speech' });
+    expect(shown(seen.bubbles.at(-1))).toBe(1);
+    expect(seen.bubbles.at(-1).ready).toBe(false);
+    send({ id: 'b', arabic: 'وسهلًا', kind: 'speech' });
+    expect(seen.bubbles.at(-1)).toMatchObject({ ready: true, answered: false }); // تُقرأ قبل الرد النهائي
+    expect(seen.final).toBe(null);
+    finish();
+    expect(await until(() => seen.bubbles.at(-1).answered)).toBe(true);
+    expect(seen.bubbles.at(-1).arabic.a.arabic).toBe('نهائي a'); // الرد النهائي هو الحقيقة
+    expect(await until(() => seen.final?.image)).toContain('/final/c1/0.jpg');
+  });
+
+  it('a page without text ends with its quick look: no Luna, no heavy work', async () => {
+    device.regions = () => [];
+    const line = newLine();
+    const seen = page(line, 0);
+    expect(await until(() => Boolean(seen.final))).toBe(true);
+    expect(seen.final).toMatchObject({ image: null, incomplete: false });
+    expect([calls.ask.length, calls.analyze.length, calls.render.length]).toEqual([0, 0, 0]);
+  });
+
+  it('text of the whole chapter comes before any final drawing, except the page in front of you when its text lies on art', async () => {
+    device.regions = (path) => [region('a'), region('b', { flat: name(path) !== 0 })];
+    device.quick = () => tick(8);
+    const readBefore = new Map();
+    device.render = async (path) => { readBefore.set(name(path), calls.quick.length); };
+    const line = newLine();
+    line.focus('c1', 0);
+    const all = Array.from({ length: 20 }, (_, i) => page(line, i));
+    expect(await until(() => all.every((s) => s.final?.image), 6000)).toBe(true);
+    expect(readBefore.get(0)).toBeLessThan(6);
+    readBefore.delete(0);
+    expect([...readBefore.values()].every((n) => n === 20)).toBe(true);
+    expect(calls.analyze).toHaveLength(0); // السريعة تكفي الرسم: لا كشف ولا قراءة مرة ثانية
+  });
+});
+
+describe('the order follows the reader', () => {
+  it('a near page whose text lies on art is drawn before a page that already reads fully from its bubbles', async () => {
+    device.regions = (path) => [region('a', { flat: name(path) !== 3 })];
+    const line = newLine();
+    line.focus('c1', 0);
+    const all = [0, 1, 2, 3, 4].map((i) => page(line, i));
+    device.quick = () => tick(6);
+    expect(await until(() => all.every((s) => s.final))).toBe(true);
+    expect(calls.render.map(name)[0]).toBe(3);
+  });
+
+  it('the page in front of you, then the ones after it, then the rest', async () => {
+    const line = newLine();
+    line.focus('c1', 40);
+    let open;
+    const gate = new Promise((r) => { open = r; });
+    device.quick = () => gate;
+    for (let i = 0; i < 100; i++) page(line, i);
+    await until(() => calls.images.length >= LEAD + 1);
+    await tick(20);
+    open();
+    await until(() => calls.quick.length > 12);
+    // أول من وصلت صورته يأخذ الجهاز الفارغ؛ وما بعده بالترتيب
+    const [first, ...rest] = calls.quick.map(name).slice(0, LEAD + 1);
+    expect([40, 41, 42, 43, 44, 45, 46].filter((n) => n !== first)).toEqual(rest);
+  });
+
+  it('a jump changes the very next page, and a chapter you left starts nothing new', async () => {
+    const line = newLine();
+    device.quick = () => tick(15);
+    line.focus('c1', 0);
+    for (let i = 0; i < 60; i++) page(line, i);
+    await until(() => calls.quick.length === 3);
+    line.focus('c2', 5, { c2: 0 });
+    line.drop((key) => key.startsWith('c1#'));
+    await tick(0); // ما أُعطي دوره قبل القفزة بلحظة يبدأ
+    const before = calls.quick.length;
+    const opened = page(line, 5, { chapter: 'c2' });
+    expect(await until(() => Boolean(opened.final))).toBe(true);
+    await tick(60);
+    expect(calls.quick.slice(before).every((p) => p.includes('/c2/'))).toBe(true);
+    expect(line.size().pages).toBe(0);
+  });
+
+  it('pages prepared ahead wait for the reader, and the same page wanted by both is translated once', async () => {
+    const line = newLine();
+    line.focus('c1', 0);
+    device.quick = () => tick(10);
+    const job = [0, 1, 2].map((i) => page(line, i, { chapter: 'c9', via: 'job' }));
+    const same = page(line, 0, { via: 'job', key: 'job:c1:0' });
+    const mine = [0, 1, 2].map((i) => page(line, i));
+    expect(await until(() => [...job, same, ...mine].every((s) => s.final || s.text), 5000)).toBe(true);
+    const first = calls.quick.findIndex((p) => p.includes('/c9/'));
+    expect(calls.quick.filter((p) => p.includes('/c1/')).length).toBe(3);
+    expect(first).toBeGreaterThan(calls.quick.findLastIndex((p) => p.includes('/c1/')) - 1);
+  });
+});
+
+describe('nothing is paid or computed twice', () => {
+  it('coming back shows the saved bubbles without the image, the phone engine or Luna', async () => {
+    device.render = () => new Promise(() => {}); // الرسم النهائي لم يكتمل قبل الخروج
+    const first = newLine();
+    const before = page(first, 0);
+    expect(await until(() => before.bubbles.at(-1)?.answered)).toBe(true);
+    await tick(20);
+    calls = { quick: [], analyze: [], render: [], ask: [], images: [] };
+    const back = newLine();
+    const seen = page(back, 0, { load: () => new Promise(() => {}) });
+    expect(await until(() => shown(seen.bubbles.at(-1)) === 2)).toBe(true);
+    expect([calls.quick.length, calls.ask.length]).toEqual([0, 0]);
+  });
+
+  it('the final image is drawn from the saved Arabic, without another request', async () => {
+    let block = true;
+    device.render = () => (block ? Promise.reject(new Error('stopped')) : undefined);
+    const first = newLine();
+    const before = page(first, 0);
+    expect(await until(() => Boolean(before.text))).toBe(true); // ثلاث محاولات رسم، والفقاعات بقيت
+    block = false;
+    calls.ask = [];
+    const seen = page(newLine(), 0, { retry: true });
+    expect(await until(() => Boolean(seen.final?.image))).toBe(true);
+    expect(calls.ask).toHaveLength(0);
+  });
+
+  it('a page prepared ahead is done when its bubbles cover all its text; one with text on art is drawn too', async () => {
+    device.regions = (path) => [region('a', { flat: name(path) === 0 })];
+    const line = newLine();
+    const flat = page(line, 0, { via: 'job' });
+    const art = page(line, 1, { via: 'job' });
+    expect(await until(() => flat.text?.ready && art.final?.image)).toBeTruthy();
+    expect(calls.render.map(name)).toEqual([1]);
+  });
+
+  it('a first drawing that still shows English is redone from a full analysis; what only it sees is asked for once', async () => {
+    device.render = async () => (calls.render.length === 1 ? { residualLatin: 1 } : {});
+    device.final = () => [region('a'), region('b'), region('late', { box: [10, 100, 90, 140] })];
+    const line = newLine();
+    const seen = page(line, 0);
+    expect(await until(() => Boolean(seen.final?.image))).toBe(true);
+    expect(calls.ask).toHaveLength(2);
+    expect(seen.final.regions.find((r) => r.id === 'late').arabic).toBe('عربي late');
+  });
+
+  it('a page you left while Luna was answering is saved when the answer comes', async () => {
+    let finish;
+    luna = (p) => new Promise((resolve) => { finish = () => resolve({ status: 200, body: { engine: 'luna:t4', regions: p.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: 'نص' })) } }); });
+    const line = newLine();
+    page(line, 0);
+    await until(() => Boolean(finish));
+    line.drop(() => true);
+    finish();
+    expect(await until(() => [...kv.keys()].some((k) => k.startsWith('tl-quick-v1:')))).toBe(true);
+    await tick(20);
+    expect(calls.analyze).toHaveLength(0);
+  });
+});
+
+it('the page picture goes to Luna only when a reading is doubtful, or when the server insists', async () => {
+  device.regions = (path) => [region('a', { confidence: name(path) === 1 ? 0.6 : 0.99 })];
+  const line = newLine();
+  const [sure, doubt] = [page(line, 0), page(line, 1)];
+  expect(await until(() => sure.final && doubt.final)).toBeTruthy();
+  const sent = Object.fromEntries(calls.ask.map((p) => [p.pageIndex, p.image.data]));
+  expect(sent).toEqual({ 0: '', 1: 'AAAA' });
+  expect(calls.ask[0].regions[0].confidence).toBeGreaterThan(0);
+  const good = luna;
+  luna = async (p) => (p.image.data ? good(p) : { status: 409, body: { error: 'need_image' } });
+  const old = page(line, 2);
+  expect(await until(() => Boolean(old.final))).toBe(true);
+});
+
+it('mood, emphasis and the recipe of a rare moment reach the layer, the final drawing, and the next visit', async () => {
+  const recipe = { why: 'تحدي وريث العائلة', ink: ['#c1121f'], fx: [{ k: 'drip', amt: 0.4 }] };
+  luna = async (p) => ({ status: 200, body: { engine: 'luna:t4', work: { genre: 'murim', looks: [] }, regions: p.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: 'عائلتي', ...(r.id === 'a' ? { mood: 'vow', emphasis: ['عائلتي'], recipe } : {}) })) } });
+  const drawn = [];
+  const render = globalThis.Capacitor.Plugins.Translation.renderPage;
+  globalThis.Capacitor.Plugins.Translation.renderPage = (args) => { drawn.push(args); return render(args); };
+  const seen = page(newLine(), 0);
+  expect(await until(() => Boolean(seen.final?.image))).toBe(true);
+  const want = { mood: 'vow', emphasis: ['عائلتي'], recipe };
+  expect(seen.bubbles.at(-1).arabic.a).toMatchObject(want);
+  expect(drawn[0].regions.find((r) => r.id === 'a')).toMatchObject(want);
+  expect(drawn[0].pack).toBe(seen.bubbles.at(-1).pack);
+  const back = await newLine().saved({ seriesRef: 'ext:w', sourceId: 's', chapterKey: 'other', pageIndex: 0 }, `${FILE}/c1/0.jpg`);
+  expect(back.final?.regions.find((r) => r.id === 'a')).toMatchObject(want);
+});
+
+describe('what cannot be translated is said, and what was shown stays', () => {
+  it('a refused request fails the page with its reason, and the retry continues from the quick look', async () => {
+    const good = luna;
+    luna = async () => ({ status: 0, body: { error: 'offline' } });
+    const line = newLine();
+    const seen = page(line, 0);
+    expect(await until(() => seen.fail)).toBe('offline');
+    luna = good;
+    const again = page(line, 0);
+    expect(await until(() => Boolean(again.final?.image))).toBe(true);
+    expect(calls.quick).toHaveLength(1); // الكشف لم يُعد
+  });
+
+  it('an engine that never answers ends with a timeout instead of waiting forever', async () => {
+    device.quick = () => new Promise(() => {});
+    device.analyze = () => new Promise(() => {});
+    const line = newLine({ timeouts: { load: 500, quick: 30, ask: 500, analyze: 30, render: 30 } });
+    const seen = page(line, 0);
+    expect(await until(() => seen.fail)).toBe('timeout');
+  });
+
+  it('a final image that lost a bubble you were reading never replaces the bubbles', async () => {
+    device.regions = () => [region('a'), region('b', { box: [10, 100, 90, 140] })];
+    device.final = () => [region('a')];
+    device.render = async () => (calls.render.length === 1 ? { residualLatin: 1 } : {});
+    const line = newLine();
+    const seen = page(line, 0);
+    expect(await until(() => Boolean(seen.text), 4000)).toBe(true);
+    expect(seen.final).toBe(null);
+    expect(shown(seen.bubbles.at(-1))).toBe(2);
+    expect(calls.render).toHaveLength(3); // محاولات معدودة، لا دوران
+  });
+
+  it('text the phone could not read stays as drawn, and does not keep the finished page away', async () => {
+    device.regions = () => [region('a'), region('x', { status: 'skipped:unreadable', source: '' })];
+    const seen = page(newLine(), 0);
+    expect(await until(() => Boolean(seen.final?.image))).toBe(true);
+    expect(calls.render).toHaveLength(1);
+    expect(calls.ask[0].regions.map((r) => r.id)).toEqual(['a']);
+  });
+
+  it('a page the quick look cannot handle still goes through the full analysis', async () => {
+    device.quick = () => Promise.reject(new Error('boom'));
+    const seen = page(newLine(), 0);
+    expect(await until(() => Boolean(seen.final?.image))).toBe(true);
+  });
+
+  it('a page where no Arabic was drawn keeps its own picture, never a cleaned one', async () => {
+    device.render = async () => ({ failed: [{ id: 'a', status: 'noFit' }, { id: 'b', status: 'noFit' }] });
+    const line = newLine();
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => seen.text)).toBeTruthy();
+    expect(seen.final).toBe(null);
+    expect([...kv.values()].some((e) => e.value?.image)).toBe(false);
+    expect(shown(seen.bubbles.at(-1))).toBe(2); // وعربيها يبقى معروضًا في طبقته
+  });
+
+  it('a phone with no room left: the reader still shows the page, and a page prepared ahead is not counted as saved', async () => {
+    full = true;
+    try {
+      const line = newLine();
+      line.focus('c1', 0);
+      const read = page(line, 0);
+      const ahead = page(line, 5, { via: 'job', chapter: 'c9' });
+      expect(await until(() => ahead.fail)).toBe('storage_failed');
+      expect(await until(() => read.final)).toBeTruthy();
+    } finally { full = false; }
+  });
+
+  it('missing models are reported as such', async () => {
+    device.quick = () => Promise.reject(new Error('models_missing'));
+    const seen = page(newLine(), 0);
+    expect(await until(() => seen.fail)).toBe('models_missing');
+  });
+});
+
+it('smart after fast: the complete fast page stays until the smart one is complete', async () => {
+  device.render = () => new Promise(() => {});
+  luna = async (p) => ({ status: 200, body: { engine: p.speed === 'fast' ? 'luna:t4:fast' : 'luna:t4', regions: p.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: 'سريع' })) } });
+  const fast = page(newLine(), 0, { meta: { speed: 'fast' } });
+  expect(await until(() => fast.bubbles.at(-1)?.answered)).toBe(true);
+  await tick(20);
+  let send;
+  let finish;
+  luna = (p, { onRegion }) => new Promise((resolve) => { send = onRegion; finish = () => resolve({ status: 200, body: { engine: 'luna:t4', regions: p.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: 'ذكي' })) } }); });
+  const smart = page(newLine(), 0);
+  await until(() => Boolean(send));
+  send({ id: 'a', arabic: 'ذكي', kind: 'speech' });
+  expect(shown(smart.bubbles.at(-1))).toBe(2);
+  expect(smart.bubbles.at(-1).arabic.a.arabic).toBe('سريع');
+  finish();
+  expect(await until(() => smart.bubbles.at(-1).arabic.a.arabic === 'ذكي')).toBe(true);
+});

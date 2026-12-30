@@ -2,6 +2,7 @@
  * أجهزة حقيقية على خادم حقيقي بلا شبكة: createSync نفسه يكلّم secure-index.ts على SQLite بكل الترحيلات، ولكل جهاز
  * localStorage وIndexedDB خاصان به، وشبكة تُعطَّل في النقطة المطلوبة، و«قتل بالقوة» يوقف كل كتابة لاحقة للتشغيلة.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,6 +21,28 @@ const VERSION_HEADERS = { 'x-vantara-channel': 'stable', 'x-vantara-platform': '
 
 export const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 export const offline = () => { throw new TypeError('Failed to fetch'); };
+
+/**
+ * لكل تشغيلة localStorage وIndexedDB وشبكة لا تراها غيرها، ولو كان جهازان يعملان معًا: ما يبدأ من نداء على تطبيق يبقى
+ * (بمؤقتاته ووعوده) على تخزينه هو. كان آخر من أُطلق يعطي تخزينه للاثنين، فيرسل كل جهاز طابور الآخر.
+ */
+const running = new AsyncLocalStorage();
+function ownGlobals(own) {
+  for (const name of Object.keys(own)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    if (before?.get?.perDevice) { globalThis[name] = own[name]; continue; }
+    let shared = own[name];
+    const get = () => { const mine = running.getStore(); return mine ? mine[name] : shared; };
+    get.perDevice = true;
+    Object.defineProperty(globalThis, name, { configurable: true, enumerable: true, get, set: (value) => { shared = value; } });
+  }
+}
+const on = (own, target) => new Proxy(target, {
+  get(object, name) {
+    const value = Reflect.get(object, name, object);
+    return typeof value === 'function' ? (...args) => running.run(own, () => value.apply(object, args)) : value;
+  },
+});
 
 /** خادم حقيقي. `fault(path, init, next)` يُستدعى لكل طلب إن وُضع: يرجع ردًّا، أو يرمي، أو ينادي `next()` ليمر. */
 export async function realServer(overrides = {}) {
@@ -127,15 +150,17 @@ export async function device(server, deviceId, userIds) {
       };
       vi.resetModules();
       vi.doMock('../lib/config.js', async (orig) => ({ ...(await orig()), clientVersionHeaders: () => ({ ...VERSION_HEADERS }) }));
-      globalThis.localStorage = storage;
-      globalThis.indexedDB = factory;
-      globalThis.fetch = async (...args) => { busy += 1; try { return await server.fetch(...args); } finally { busy -= 1; } };
+      const own = { localStorage: storage, indexedDB: factory, fetch: async (...args) => { busy += 1; try { return await server.fetch(...args); } finally { busy -= 1; } } };
+      ownGlobals(own);
       delete globalThis.Capacitor;
       delete globalThis.document;
-      const { createSync } = await import('../lib/sync.js');
-      const sync = localMode ? createSync({ baseUrl: '', serverId: null, localMode: true }) : createSync({ baseUrl: BASE, serverId });
-      await sync.ready;
-      return {
+      const sync = await running.run(own, async () => {
+        const { createSync } = await import('../lib/sync.js');
+        const made = localMode ? createSync({ baseUrl: '', serverId: null, localMode: true }) : createSync({ baseUrl: BASE, serverId });
+        await made.ready;
+        return on(own, made);
+      });
+      return on(own, {
         sync, storage,
         /** ينتظر حتى لا يبقى طلب في الطريق ولا كتابة مفتوحة (يُقاس بدورات الحلقة لا بالزمن، فالجهاز المحمّل لا يغيّره). */
         async idle() { for (let quiet = 0; quiet < 10; quiet = busy ? 0 : quiet + 1) await new Promise((resolve) => { setImmediate(resolve); }); },
@@ -160,7 +185,7 @@ export async function device(server, deviceId, userIds) {
           runner = start ? runnerModule.startLatestRunner({ store, send: localMode ? null : send, providers, ...options }) : null;
           return { store, send, runner, threads, mirror, groups: (section, n = 14) => view.latestGroups(section, n), stop: () => runner?.stop() };
         },
-      };
+      });
     },
   };
   return dev;

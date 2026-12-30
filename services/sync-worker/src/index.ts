@@ -15,7 +15,9 @@ import { handleSourceReportGet, handleSourceReportPost } from './source-reports.
 import { handleCinemaOverviews, type CinemaEnv } from './cinema.ts';
 import { handleUpdatesList, handleUpdatesObserve, handleUpdatesTwins, type UpdatesEnv } from './updates.ts';
 import { handleBackupGet, handleBackupPut, handleBackupEventsPost, handleSignalsGet, handleSignalsPost, INTERNAL_DEVICE_HEADER } from './latest-threads.ts';
-import { handleTranslateCached, handleTranslateGlossary, handleTranslateLearn, handleTranslateUsage, handleTranslatePage, handleTranslateText, translationAllowed, type TranslationEnv } from './translate.ts';
+import { handleTranslateCached, handleTranslateGlossary, handleTranslateLearn, handleTranslateUsage, handleTranslatePage, handleTranslateText } from './translate.ts';
+import { translationAccess } from './translation-key.ts';
+import { handleTranslateLook } from './translation-stream.ts';
 import {
   PRIVACY_SETTING_KEYS,
   SQL_UPSERT_PRIVACY_STATE,
@@ -3712,33 +3714,29 @@ export default {
         response = await handleMediaUpload(request, env, userId, url, now);
       }
       // الترجمة قيد التطوير: مقفلة إلا لمن فُتحت له (الحصة وحدها تجيب، لتقول للجهاز «مقفلة»)
-      else if (path.startsWith('/v1/translate/') && path !== '/v1/translate/usage' && !(await translationAllowed(env as TranslationEnv, userId))) {
-        response = json({ error: 'translation_locked' }, { status: 403 });
-      }
-      // الترجمة: المحفوظ لأي حساب، وما لم يُترجم يمرّ بالنموذج (المفتاح هنا وحده)
-      else if (path === '/v1/translate/page' && request.method === 'POST') {
-        response = await handleTranslatePage(request, env as TranslationEnv, userId, now);
-      }
-      // خط الرؤية: عامل جهاز البيت يرسل النصوص بمعرّفاتها، وLuna تردّ بالمعرّف
-      else if (path === '/v1/translate/text-batch' && request.method === 'POST') {
-        response = await handleTranslateTextBatch(request, env as TranslationEnv, userId, now);
-      }
-      else if (path === '/v1/translate/text' && request.method === 'POST') {
-        response = await handleTranslateText(request, env as TranslationEnv, userId, now);
-      }
-      // حصة الأسبوع: لحاسبة الترجمة المقدّمة
-      else if (path === '/v1/translate/usage' && request.method === 'GET') {
-        response = await handleTranslateUsage(env as TranslationEnv, userId, now);
-      }
-      // التعلّم من الفصول العربية الموجودة لنفس العمل: القاموس والأسلوب مرة لكل عمل
-      else if (path === '/v1/translate/learn' && request.method === 'POST') {
-        response = await handleTranslateLearn(request, env as TranslationEnv, userId, now);
-      }
-      else if (path === '/v1/translate/cached' && request.method === 'GET') {
-        response = await handleTranslateCached(url, env as TranslationEnv);
-      }
-      else if (path === '/v1/translate/glossary' && request.method === 'GET') {
-        response = await handleTranslateGlossary(url, env as TranslationEnv);
+      else if (path.startsWith('/v1/translate/')) {
+        // مفتاح المالك من لوحته، أو OPENAI_API_KEY القديم حتى يضعه. المعالجات لا ترى المفتاح: `access.fetch` يضيفه
+        const access = await translationAccess(env, userId);
+        const deps = { fetch: access.fetch, waitUntil: (p: Promise<unknown>) => ctx?.waitUntil?.(p) };
+        const post = request.method === 'POST';
+        // حصة الأسبوع لحاسبة المقدّمة، و«هل هي متاحة لي؟»: تجيب المقفل عليه أيضًا
+        if (path === '/v1/translate/usage' && !post) response = await handleTranslateUsage(access.env, userId, now, access);
+        else if (!access.allowed) response = json({ error: 'translation_locked' }, { status: 403 });
+        // المحفوظ لأي حساب، وما لم يُترجم يمرّ بالنموذج
+        else if (path === '/v1/translate/page' && post) response = await handleTranslatePage(request, access.env, userId, now, deps);
+        // خط الرؤية: النصوص بمعرّفاتها من الجهاز، وLuna تردّ بالمعرّف
+        else if (path === '/v1/translate/text-batch' && post) response = await handleTranslateTextBatch(request, access.env, userId, now, deps);
+        else if (path === '/v1/translate/text' && post) response = await handleTranslateText(request, access.env, userId, now, deps);
+        // التعلّم من الفصول العربية الموجودة لنفس العمل: القاموس والأسلوب مرة لكل عمل
+        else if (path === '/v1/translate/learn' && post) response = await handleTranslateLearn(request, access.env, userId, now, deps);
+        // مصغّرات طلبها البث ليعرف ألوان الشخصيات
+        else if (path === '/v1/translate/look' && post) response = await handleTranslateLook(request, access.env, userId, now, deps);
+        else if (path === '/v1/translate/cached' && !post) response = await handleTranslateCached(url, access.env);
+        else if (path === '/v1/translate/glossary' && !post) response = await handleTranslateGlossary(url, access.env);
+        // البث يخرج بترويسته هو، لا بترويسة JSON
+        if (response?.headers.get('content-type')?.startsWith('application/x-ndjson')) {
+          return new Response(response.body, { status: response.status, headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': response.headers.get('cache-control') ?? 'no-cache', ...cors } });
+        }
       }
       // «رفيق»: الرسالة بث SSE يخرج كما هو (لا يُلفّ بترويسة JSON)
       else if (path === '/v1/rafiq/message' && request.method === 'POST') {

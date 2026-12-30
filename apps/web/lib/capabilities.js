@@ -33,13 +33,15 @@ function flagOn(flag, platform) {
 /**
  * ميزات تحتاج مفتاحًا مدفوعًا على الخادم (الترجمة ورفيق). قرار المالك (5 ديسمبر 2026): لا تظهر في Stable إطلاقًا، وفي
  * Debug على خادمه الأصلي وحده (مفاتيحه من GitHub). «نشوف لها حلًا بعدين».
+ * الحل للترجمة (قرار المالك، 30 ديسمبر 2026): كل شخص يضع مفتاحه من التطبيق، على جهازه أو على خادمه (lib/translate-key.js)،
+ * فلم تعد لخادم بعينه: في Debug تظهر على أي خادم وبلا خادم، ومن لا مفتاح له يُقال له ذلك. رفيق وStable كما هما.
  */
 export const KEYED_FEATURES = new Set(['translation', 'rafiq']);
 const debugBuild = () => buildChannel() === 'debug' || globalThis.VantaraDesktop?.channel === 'debug';
 const onKeyedServer = () => getResidency().serverId === 'ngm-main';
 
 export function supports(name, { platform = currentPlatform(), release = RELEASE, debug = debugBuild(), keyedServer = onKeyedServer() } = {}) {
-  if (KEYED_FEATURES.has(name) && !(debug && keyedServer)) return false;
+  if (KEYED_FEATURES.has(name) && !(debug && (keyedServer || name === 'translation'))) return false;
   const feature = release.features[name];
   const flag = release.flags[name];
   if (!feature && !flag) return false;

@@ -1,0 +1,522 @@
+{
+ "sources": {
+  "zain-regular": {
+   "family": "Zain",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/Zain-Regular.ttf",
+   "sha256": "2a2b8af3804039c7f500c43f581a4145012728bc3109ef15d48371700f5e1f63",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/OFL.txt",
+    "sha256": "ccbcfbce2bc74fe58aa2d4fa0cf32c8f7facd95decc2a8f72cd49653a0d039da"
+   }
+  },
+  "zain-extrabold": {
+   "family": "Zain",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/Zain-ExtraBold.ttf",
+   "sha256": "1f28878c4fd73456c1b2fc0fe334767f397c51cd227376b30dc9412732e74abf",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/OFL.txt",
+    "sha256": "ccbcfbce2bc74fe58aa2d4fa0cf32c8f7facd95decc2a8f72cd49653a0d039da"
+   }
+  },
+  "zain-bold": {
+   "family": "Zain",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/Zain-Bold.ttf",
+   "sha256": "4dc98e7b1a9cac93bde1907271472ba9cf43ae5212e942cafe59a6d341f052e3",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/OFL.txt",
+    "sha256": "ccbcfbce2bc74fe58aa2d4fa0cf32c8f7facd95decc2a8f72cd49653a0d039da"
+   }
+  },
+  "zain-black": {
+   "family": "Zain",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/Zain-Black.ttf",
+   "sha256": "fb9146db13654b0e75003e8db55508167782d70bb64d85c0b4a0e689f016939f",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/OFL.txt",
+    "sha256": "ccbcfbce2bc74fe58aa2d4fa0cf32c8f7facd95decc2a8f72cd49653a0d039da"
+   }
+  },
+  "marhey": {
+   "family": "Marhey",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/marhey/Marhey%5Bwght%5D.ttf",
+   "sha256": "19c30686157ec965797fae8c8feb7bb142b082217227562d1a809c067df447e9",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/marhey/OFL.txt",
+    "sha256": "096744f008d418398e0b72ce8d4c46f195c036600a7a48df256ac95e026a79dc"
+   }
+  },
+  "mirza-medium": {
+   "family": "Mirza",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/mirza/Mirza-Medium.ttf",
+   "sha256": "423532407cc832ef84cc8f08a3359f26b50e721c8aa0e00221e4215cc83440b3",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/mirza/OFL.txt",
+    "sha256": "6849425e0d6d9d32e95d5de6c2c453d8d430a20d9a25ae340984aa1fab9bb0ad"
+   }
+  },
+  "mirza-bold": {
+   "family": "Mirza",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/mirza/Mirza-Bold.ttf",
+   "sha256": "306b412a39d9f93ca840c13ca62300eb5c7712e2afa94bd7ef2272b51131be6d",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/mirza/OFL.txt",
+    "sha256": "6849425e0d6d9d32e95d5de6c2c453d8d430a20d9a25ae340984aa1fab9bb0ad"
+   }
+  },
+  "estedad": {
+   "family": "Estedad",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/estedad/Estedad%5Bwght%5D.ttf",
+   "sha256": "6e745beeeb0cae5eea7f38d3132597089548a622d87997b58944e5b1edfec5a1",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/estedad/OFL.txt",
+    "sha256": "0417da48fc44780476e074f02f8400028ee704b3e222be5855fa6d960b9200ca"
+   }
+  },
+  "fustat": {
+   "family": "Fustat",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/fustat/Fustat%5Bwght%5D.ttf",
+   "sha256": "ba09d90e6180e79334aadd42ea1ed0e97a405fadcd34412c1d02a6b8f679d402",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/fustat/OFL.txt",
+    "sha256": "197945947b2b8a0b9fc5622d9136d5f83c423f7f2e900c10bfb8b8cde8a45c47"
+   }
+  },
+  "lalezar": {
+   "family": "Lalezar",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/lalezar/Lalezar-Regular.ttf",
+   "sha256": "7b80807bc831f141de0f7dcf6816412bf0c548968d548c5156ca388733390ea9",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/lalezar/OFL.txt",
+    "sha256": "327bac41d89cf9f32e0efe353228018e1661cff458a5d4905714958514df7bd5"
+   }
+  },
+  "changa": {
+   "family": "Changa",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/changa/Changa%5Bwght%5D.ttf",
+   "sha256": "7c4f7a14d4b70ac8816ea8df3a0b127aee4c5f5af7239aca2afecc84ddc7f4d3",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/changa/OFL.txt",
+    "sha256": "6b12c8d417bb766fa017d1161c7ca050392817a7eecbf3110fc2a8616564b956"
+   }
+  },
+  "firjar": {
+   "family": "Firjar",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/firjar/Firjar%5Bwdth%2Cwght%5D.ttf",
+   "sha256": "77a23cca553d3d4f992ffe46dfb9687e54261cc82b5e7a4963ad026e64f561be",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/firjar/OFL.txt",
+    "sha256": "e2a4888acd4f2b442eb692b754644d7600cda0eefe2fbab0118a9273cbc709c4"
+   }
+  },
+  "baloo": {
+   "family": "Baloo Bhaijaan 2",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/baloobhaijaan2/BalooBhaijaan2%5Bwght%5D.ttf",
+   "sha256": "3e9f07fbc796c0ddcb3e6e0aa26f9c86741d9f5b7f5cb72f4ed3c06e55a19336",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/baloobhaijaan2/OFL.txt",
+    "sha256": "ad09b05dc8bc678c9daf7c4c5f7ef1f55e5726127f4330b2e98e40b9dffcb860"
+   }
+  },
+  "plex-regular": {
+   "family": "IBM Plex Sans Arabic",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/IBMPlexSansArabic-Regular.ttf",
+   "sha256": "6f611412270a132bbac838da9259d4c68569b4175f3b3b8fa3fa36a30b56dab9",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/OFL.txt",
+    "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+   }
+  },
+  "plex-medium": {
+   "family": "IBM Plex Sans Arabic",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/IBMPlexSansArabic-Medium.ttf",
+   "sha256": "b8363ab9f733dfa4f8e96b8b2102c24b5cf4110fb96d1d3d9a9412f6fb49cf74",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/OFL.txt",
+    "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+   }
+  },
+  "plex-bold": {
+   "family": "IBM Plex Sans Arabic",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/IBMPlexSansArabic-Bold.ttf",
+   "sha256": "691e0c891a38637ae6bbdb69700f8042cb0724a137bee615068ffdb92244f61f",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/OFL.txt",
+    "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+   }
+  },
+  "reemkufi": {
+   "family": "Reem Kufi",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/reemkufi/ReemKufi%5Bwght%5D.ttf",
+   "sha256": "33ead1986cd48c138c4d906c9e5a6341877268461f97623409a2014de1cd4aa4",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/reemkufi/OFL.txt",
+    "sha256": "3e1dea8822e6e4008fe0ebd2f65f88579683cfee198c0089407fa197535dbe65"
+   }
+  },
+  "amiri": {
+   "family": "Amiri",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/amiri/Amiri-Bold.ttf",
+   "sha256": "cfccb794268e7d573d857e6d6a67f89cf8a053e8ffd85dfa0c8ec1bb36fc4827",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/amiri/OFL.txt",
+    "sha256": "72de68e5954f4fdd24702292ef5a32f003ca960ec9330dc86e5eefb5dffb9b22"
+   }
+  },
+  "rakkas": {
+   "family": "Rakkas",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/rakkas/Rakkas-Regular.ttf",
+   "sha256": "54278882e4774c14d50c3b555f127d0fe586366d5b787316ebbcbd8108829e60",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/rakkas/OFL.txt",
+    "sha256": "5c36e7ec460b285185ea23847aa1f508708d9ce15d5c055279defd022972f836"
+   }
+  },
+  "lemonada": {
+   "family": "Lemonada",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/lemonada/Lemonada%5Bwght%5D.ttf",
+   "sha256": "84134e9e1da7d593839073157980a4d38296d2be10b61469a8f3169204959ad9",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/lemonada/OFL.txt",
+    "sha256": "d8a8801a55cbc8eeaab7dc9396c4491d60cc7e4ecb2501c6f8282754d743fc2a"
+   }
+  },
+  "ruqaa": {
+   "family": "Aref Ruqaa",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/arefruqaa/ArefRuqaa-Regular.ttf",
+   "sha256": "ceb786d83ba92f35e96efcd8623c2858d288e0c543c8761ba35b1020989464f9",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/arefruqaa/OFL.txt",
+    "sha256": "41ac14451a624c69490e24b9aaaaa1f65dc9dc17c3f6f38172fc43d5ba654a1b"
+   }
+  },
+  "gulzar": {
+   "family": "Gulzar",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/gulzar/Gulzar-Regular.ttf",
+   "sha256": "246337973ac64e8b70fe611405dcf32a395a8885c4497dc45dbc4975d3ac0831",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/gulzar/OFL.txt",
+    "sha256": "42d665be2bd66ea6445e0a37cb6f80eb4ac10d56cd0503efa0c6d6d6ebe86de2"
+   }
+  },
+  "arefruqaa": {
+   "family": "Aref Ruqaa",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/arefruqaa/ArefRuqaa-Bold.ttf",
+   "sha256": "247071015b7eefd63f94d6e47949c5d10294ed31bd432f809ba9a219d93f91bb",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/arefruqaa/OFL.txt",
+    "sha256": "41ac14451a624c69490e24b9aaaaa1f65dc9dc17c3f6f38172fc43d5ba654a1b"
+   }
+  }
+ },
+ "faces": {
+  "zain-light": {
+   "source": "zain-regular",
+   "bold": "zain-heavy"
+  },
+  "zain": {
+   "source": "zain-extrabold",
+   "bold": "zain-heavy"
+  },
+  "zain-heavy": {
+   "source": "zain-black"
+  },
+  "marhey-light": {
+   "source": "marhey",
+   "axes": {
+    "wght": 420
+   },
+   "bold": "marhey-heavy"
+  },
+  "marhey": {
+   "source": "marhey",
+   "axes": {
+    "wght": 540
+   },
+   "bold": "marhey-heavy"
+  },
+  "marhey-heavy": {
+   "source": "marhey",
+   "axes": {
+    "wght": 700
+   }
+  },
+  "mirza-light": {
+   "source": "mirza-medium",
+   "bold": "mirza"
+  },
+  "mirza": {
+   "source": "mirza-bold"
+  },
+  "estedad-light": {
+   "source": "estedad",
+   "axes": {
+    "wght": 450
+   },
+   "bold": "estedad-heavy"
+  },
+  "estedad": {
+   "source": "estedad",
+   "axes": {
+    "wght": 680
+   },
+   "bold": "estedad-heavy"
+  },
+  "estedad-heavy": {
+   "source": "estedad",
+   "axes": {
+    "wght": 900
+   }
+  },
+  "fustat-light": {
+   "source": "fustat",
+   "axes": {
+    "wght": 480
+   },
+   "bold": "fustat-heavy"
+  },
+  "fustat": {
+   "source": "fustat",
+   "axes": {
+    "wght": 700
+   },
+   "bold": "fustat-heavy"
+  },
+  "fustat-heavy": {
+   "source": "fustat",
+   "axes": {
+    "wght": 800
+   }
+  },
+  "baloo-light": {
+   "source": "baloo",
+   "axes": {
+    "wght": 450
+   },
+   "bold": "baloo-heavy"
+  },
+  "baloo": {
+   "source": "baloo",
+   "axes": {
+    "wght": 620
+   },
+   "bold": "baloo-heavy"
+  },
+  "baloo-heavy": {
+   "source": "baloo",
+   "axes": {
+    "wght": 800
+   }
+  },
+  "plex-light": {
+   "source": "plex-regular",
+   "bold": "plex-heavy"
+  },
+  "plex": {
+   "source": "plex-medium",
+   "bold": "plex-heavy"
+  },
+  "plex-heavy": {
+   "source": "plex-bold"
+  },
+  "lalezar": {
+   "source": "lalezar"
+  },
+  "rage": {
+   "source": "changa",
+   "axes": {
+    "wght": 800
+   }
+  },
+  "creature": {
+   "source": "rakkas",
+   "kashida": false
+  },
+  "lord": {
+   "source": "reemkufi",
+   "axes": {
+    "wght": 700
+   },
+   "gap": 1.4
+  },
+  "memory": {
+   "source": "amiri"
+  },
+  "thought": {
+   "source": "ruqaa",
+   "kashida": false,
+   "gap": 0.62,
+   "bold": "epic"
+  },
+  "playful": {
+   "source": "lemonada",
+   "axes": {
+    "wght": 600
+   }
+  },
+  "system": {
+   "source": "firjar",
+   "axes": {
+    "wght": 680
+   }
+  },
+  "honor": {
+   "source": "gulzar",
+   "kashida": false,
+   "arabicOnly": true
+  },
+  "epic": {
+   "source": "arefruqaa",
+   "kashida": false,
+   "gap": 0.62
+  }
+ },
+ "packs": {
+  "murim": {
+   "name": "موريم",
+   "hint": "هندسي مستدير هادئ",
+   "light": "zain-light",
+   "speech": "zain",
+   "heavy": "zain-heavy",
+   "narration": "zain",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "zain"
+  },
+  "hunter": {
+   "name": "صيّادون",
+   "hint": "ودود وواثق",
+   "light": "marhey-light",
+   "speech": "marhey",
+   "heavy": "marhey-heavy",
+   "narration": "marhey",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "marhey"
+  },
+  "royal": {
+   "name": "ملكي",
+   "hint": "نسخ كلاسيكي",
+   "light": "mirza-light",
+   "speech": "mirza",
+   "heavy": "mirza",
+   "narration": "mirza",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "epic"
+  },
+  "drama": {
+   "name": "دراما",
+   "hint": "نظيف وعصري",
+   "light": "estedad-light",
+   "speech": "estedad",
+   "heavy": "estedad-heavy",
+   "narration": "estedad",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "estedad"
+  },
+  "horror": {
+   "name": "رعب",
+   "hint": "كوفي بارد",
+   "light": "fustat-light",
+   "speech": "fustat",
+   "heavy": "fustat-heavy",
+   "narration": "fustat",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "fustat"
+  },
+  "school": {
+   "name": "مرح",
+   "hint": "مستدير ودود",
+   "light": "baloo-light",
+   "speech": "baloo",
+   "heavy": "baloo-heavy",
+   "narration": "baloo",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "baloo"
+  },
+  "quiet": {
+   "name": "واقعي",
+   "hint": "بسيط بلا زينة",
+   "light": "plex-light",
+   "speech": "plex",
+   "heavy": "plex-heavy",
+   "narration": "plex",
+   "shout": "plex-heavy",
+   "scream": "lalezar",
+   "rage": "plex-heavy",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "plex",
+   "system": "system",
+   "honor": "honor",
+   "epic": "plex"
+  }
+ },
+ "genres": {
+  "murim": "murim",
+  "hunter": "hunter",
+  "fantasy": "hunter",
+  "royal": "royal",
+  "horror": "horror",
+  "school": "school",
+  "romance": "school",
+  "comedy": "school",
+  "crime": "drama",
+  "scifi": "drama",
+  "modern": "drama"
+ },
+ "fallback": "hunter"
+}

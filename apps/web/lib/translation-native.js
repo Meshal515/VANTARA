@@ -2,7 +2,7 @@
  * الترجمة على الجوال: الجسر إلى الإضافة الأصلية `Translation` (Kotlin + ONNX Runtime).
  *
  * الرؤية (الفقاعات، الحروف، OCR)، والتبييض، والرسم العربي كلها داخل الجهاز؛
- * Luna وحدها عبر sync-worker. النماذج (~400MB) ليست في الـAPK: تُنزَّل مرة
+ * Luna وحدها عبر sync-worker. النماذج (~300MB) ليست في الـAPK: تُنزَّل مرة
  * حين تفعّل الترجمة أول مرة، وتُحذف أو تُحدَّث من الإعدادات.
  *
  * العقد مع الطبقة الأصلية (`TranslationPlugin.kt`):
@@ -10,12 +10,10 @@
  *   downloadModels()      → يبدأ التنزيل؛ أحداث 'modelsProgress' { received, total, file } ثم يعود { installed: true }
  *   cancelDownload()
  *   removeModels()        → { installed: false }
- *   analyzePage({ path, sourceLang, priority })          → { pageHash, width, height, thumbnail, regions: [...], perf }   (كشف + حروف + فقاعات + OCR)
- *   releasePageReservation({ chapterKey, pageIndex })    → توافق مع APK أقدم كان يحجز Native عبر Luna؛ الحالي no-op
- *   renderPage({ path, regions: [{id, arabic}], leave: [id] }) → { path, translated, perf }  (تبييض + عربي؛ ملف WebP بلا فقد باسم جديد)
- *   benchmarkPage({ path, regions }) → { legacy, current, identical }  (القديم مقابل الجديد)
+ *   quickPage({ path, pageHash, priority }) → { width, height, textless, regions: [...], perf }  (كشف وقراءة، العقد 2)
+ *   analyzePage({ path, priority })         → الشكل نفسه: قراءة ثانية لصفحة تعثرت سريعتها أو نقص رسمها
+ *   renderPage({ path, regions: [{id, arabic}], leave: [id] }) → { path, translated, failed: [{id, status}], perf }  (تبييض + عربي؛ ملف WebP بلا فقد باسم جديد)
  *   diagnoseCleaning({ path, regions, leave }) → صورة بعد التبييض وقبل العربي + قياس البكسلات
- *   benchmarkEngines({ path }) → { engines: [{ name, loadMs, glyphsMs, bubblesMs, glyphDiff, glyphPixels, bubblesSame, bubbles }], cores, thermal }
  *   jobProgress({ title, text, done, total }) / jobFinished({ title, text }) / jobStop()  (خدمة الترجمة المقدّمة)
  *   notificationPermission() → { granted }
  *
@@ -45,7 +43,7 @@ export function nativePathFromSrc(src) {
 
 /**
  * صفحة لا مسار لها على الجهاز (فصل منزّل يُعرض بروابط blob: من IndexedDB): تُكتب ملفًا مؤقتًا في الإضافة فتُترجم
- * على الجهاز كأي صفحة، لا عبر الخادم (MG5). null إن لم يدعمها الـAPK أو فشلت: يبقى المسار القديم.
+ * على الجهاز كأي صفحة (MG5). null إن فشلت: الصفحة تُعاد وحدها.
  */
 const staged = new Map();
 export async function stagedPathFromSrc(src) {
@@ -117,36 +115,37 @@ export async function removeModels() {
   return p.removeModels();
 }
 
-/** الهندسة وOCR على الجهاز. `path` مسار ملف الصفحة كما أعطته الإضافة `ExtensionEngine.image`. */
-/** Router is lightweight; Batch 2.5 JS admission still serializes it with Heavy to protect RT-DETR. */
-export async function routePage({path, chapterKey=null, pageIndex=null}) {
-  const p=plugin();
-  if (!p || typeof p.routePage !== 'function') return null;
-  try { return await p.routePage({path,...where(chapterKey,pageIndex)}); }
-  catch { return null; } // Older APK: preserve its working analyze path.
-}
-
-export async function analyzePage({ path, sourceLang = 'auto', priority = 'high', chapterKey = null, pageIndex = null, routeHash = null }) {
-  const p = plugin();
-  if (!p) throw new Error('native_unavailable');
-  return p.analyzePage({ path, sourceLang, priority, routeHash, ...where(chapterKey, pageIndex) });
+/** الصفحة السريعة (العقد 2 في مكتب الترجمة): كشف وقراءة فقط، ومعها موضع العربي ولونه لكل منطقة. */
+export const quickPageAvailable = () => typeof plugin()?.quickPage === 'function';
+/** null = لا إضافة هنا. الفشل يُرمى، و«models» في رسالته = نماذج ناقصة. */
+export async function quickPage({ path, pageHash = null, chapterKey = null, pageIndex = null, priority = 'high', thumbnail = true }) {
+  if (!quickPageAvailable()) return null;
+  return plugin().quickPage({ path, pageHash, priority, thumbnail, ...where(chapterKey, pageIndex) });
 }
 
 /**
- * توافق رجعي فقط: الـAPK الحالي لا يحتفظ بملكية Native أثناء Luna.
- * APK أقدم قد يحتاج تحرير حجزه على error/no-plan؛ وإن لم يملك الدالة تمر بصمت.
+ * حبر اللحظة النادرة (العقد 6: دم، حافة جافة، تشقق) من شكل الحرف نفسه، كما سيُرسم في الصورة النهائية. موضعه بوحدات الصفحة.
+ * null = إضافة لا تملكه أو تعذّر: النص الملوّن في الطبقة يبقى كما هو.
  */
-export async function releasePageReservation(chapterKey, pageIndex) {
+export async function letterArt(input) {
   const p = plugin();
-  if (!p?.releasePageReservation) return;
-  await p.releasePageReservation(where(chapterKey, pageIndex));
+  if (typeof p?.letterArt !== 'function') return null;
+  const art = await p.letterArt(input).catch(() => null);
+  return art?.image ? { src: nativeFileSrc(art.image), x: art.x, y: art.y, width: art.width, height: art.height } : null;
+}
+
+/** قراءة ثانية للصفحة نفسها على الجهاز، بشكل `quickPage` ومعرّفاتها. */
+export async function analyzePage({ path, priority = 'high', chapterKey = null, pageIndex = null }) {
+  const p = plugin();
+  if (!p) throw new Error('native_unavailable');
+  return p.analyzePage({ path, priority, ...where(chapterKey, pageIndex) });
 }
 
 /** التبييض والرسم على الجهاز. يرجع مسار الصورة المترجمة. */
-export async function renderPage({ path, regions, leave = [], priority = 'high', chapterKey = null, pageIndex = null }) {
+export async function renderPage({ path, regions, leave = [], priority = 'high', chapterKey = null, pageIndex = null, pack = null }) {
   const p = plugin();
   if (!p) throw new Error('native_unavailable');
-  return p.renderPage({ path, regions, leave, priority, ...where(chapterKey, pageIndex) });
+  return p.renderPage({ path, regions, leave, priority, ...(pack ? { pack } : {}), ...where(chapterKey, pageIndex) });
 }
 
 /** موضع الصفحة في فصلها: الجهاز يقدّم الأقرب لصفحتك في دور المعالج. */
@@ -162,29 +161,68 @@ export function focusPage(chapterKey, pageIndex, pageCount = null) {
   void Promise.resolve(p.focusPage({ ...where(chapterKey, pageIndex), ...(Number.isInteger(pageCount) && pageCount > 0 ? { pageCount } : {}) })).catch(() => {});
 }
 
-/**
- * القديم مقابل الجديد على هذا الجوال: الصفحة نفسها بالطريقين من الصفر.
- * يرجع `{ legacy, current, identical }` (زمن كل مرحلة، وهل الناتج متطابق بكسلًا).
- * APK أقدم بلا هذه الدالة: null.
- */
-/** إعدادات المحرك على هذا الجوال: زمن قناع الحروف والفقاعات ومطابقة ناتجها لكل إعداد. */
-export async function benchmarkEngines({ path }) {
-  const p = plugin();
-  if (!p?.benchmarkEngines) return null;
-  return p.benchmarkEngines({ path });
-}
-
-export async function benchmarkPage({ path, regions }) {
-  const p = plugin();
-  if (!p?.benchmarkPage) return null;
-  return p.benchmarkPage({ path, regions });
-}
-
 /** تشخيص محلي: نفس Cleaner/LaMa الفعليين، لكن الناتج قبل رسم العربي. */
 export async function diagnoseCleaning({ path, regions, leave = [], chapterKey = null, pageIndex = null }) {
   const p = plugin();
   if (!p?.diagnoseCleaning) return null;
   return p.diagnoseCleaning({ path, regions, leave, ...where(chapterKey, pageIndex) });
+}
+
+// ── مفتاح «هذا الجهاز فقط» (العقد 4): يدخل الطبقة الأصلية مرة ولا يعود منها ──
+
+export const deviceKeyAvailable = () => typeof plugin()?.saveTranslationKey === 'function';
+/** { set, last4?, savedAt? } */
+export async function deviceKeyStatus() {
+  return deviceKeyAvailable() ? plugin().translationKey() : { set: false };
+}
+/**
+ * يُفحص عند OpenAI ثم يُحفظ مشفّرًا في الجهاز. الخطأ رمز: key_format / key_rejected / key_no_credit / key_check_failed.
+ * نسخة Debug تطبع وسائط كل نداء إضافة في سجل الجهاز (`logToNative` في Capacitor): يُطفأ حول هذا النداء وحده،
+ * والنداء يعبر الجسر متزامنًا، فلا يظهر المفتاح في logcat.
+ */
+export async function saveDeviceKey(key) {
+  if (!deviceKeyAvailable()) throw new Error('native_unavailable');
+  const cap = globalThis.Capacitor;
+  const logging = cap?.isLoggingEnabled;
+  let pending;
+  try {
+    if (logging) cap.isLoggingEnabled = false;
+    pending = plugin().saveTranslationKey({ key });
+  } finally {
+    if (logging) cap.isLoggingEnabled = logging;
+  }
+  return pending;
+}
+export async function removeDeviceKey() {
+  return deviceKeyAvailable() ? plugin().removeTranslationKey() : { set: false };
+}
+
+let lunaListener = null;
+const lunaStreams = new Map();
+/**
+ * نداء Luna بمفتاح الجهاز من الطبقة الأصلية. `onChunk(text)`: SSE خام كما وصل، بترتيبه. يرجع { status, error? }؛
+ * status 0 = انقطع في وسطه. `signal` يلغي النداء نفسه لا انتظاره.
+ */
+export async function deviceTranslate(body, { onChunk, signal } = {}) {
+  const p = plugin();
+  if (typeof p?.deviceTranslate !== 'function') throw new Error('native_unavailable');
+  signal?.throwIfAborted();
+  const streamId = `luna-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const abort = () => { void Promise.resolve(p.cancelDeviceTranslate?.({ streamId })).catch(() => {}); };
+  lunaStreams.set(streamId, onChunk ?? (() => {}));
+  try {
+    // مستمع واحد للإضافة كلها: مستمع لكل نداء يتراكم في الجسر
+    lunaListener ??= Promise.resolve(p.addListener('lunaChunk', (e) => lunaStreams.get(e?.streamId)?.(e.text))).catch((e) => { lunaListener = null; throw e; });
+    await lunaListener;
+    signal?.throwIfAborted();
+    signal?.addEventListener('abort', abort, { once: true });
+    const out = await p.deviceTranslate({ streamId, body });
+    signal?.throwIfAborted();
+    return out;
+  } finally {
+    signal?.removeEventListener('abort', abort);
+    lunaStreams.delete(streamId);
+  }
 }
 
 /** «٤١٢ ميجابايت» وما شابه، للإعدادات. */
@@ -219,22 +257,4 @@ export function formatBytes(bytes) {
   if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} ميجابايت`;
   if (n >= 1024) return `${Math.round(n / 1024)} كيلوبايت`;
   return `${n} بايت`;
-}
-
-
-const refinementListeners = new WeakMap();
-/** One listener per native plugin, shared across pages; older APKs safely omit this event. */
-export async function observeRefinements(callback) {
-  const p = plugin();
-  if (!p?.addListener) return;
-  let entry = refinementListeners.get(p);
-  if (!entry) {
-    entry = { callbacks: new Set(), attached: null };
-    refinementListeners.set(p,entry);
-    entry.attached = Promise.resolve(p.addListener('refinementReady',event => {
-      for (const cb of entry.callbacks) void Promise.resolve(cb(event)).catch(() => {});
-    })).catch(() => { refinementListeners.delete(p); });
-  }
-  entry.callbacks.add(callback);
-  await entry.attached;
 }

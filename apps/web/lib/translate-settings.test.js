@@ -73,3 +73,20 @@ describe('translation locked for accounts it is not open to', () => {
     off();
   });
 });
+
+it('the lettering of a work follows its world and whether it is quiet; your choice wins, and a reply without them erases nothing', async () => {
+  const { choosePack, packOf, rememberWork } = await import('./translate-settings.js');
+  const { packFor } = await import('./lettering.js');
+  const m = new Map();
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)) };
+  expect(packOf('w', storage)).toBe(packFor(undefined));
+  rememberWork('w', { genre: 'royal', quiet: false }, storage);
+  expect(packOf('w', storage)).toBe(packFor('royal'));
+  rememberWork('w', { genre: 'royal', quiet: true }, storage);
+  rememberWork('w', { genre: null, looks: [] }, storage);
+  rememberWork('w', undefined, storage);
+  expect(packOf('w', storage)).toBe(packFor('royal', { quiet: true }));
+  expect(packOf('w', storage)).not.toBe(packFor('royal'));
+  choosePack('w', 'murim', storage);
+  expect(packOf('w', storage)).toBe('murim');
+});

@@ -292,6 +292,7 @@ const PERSONAL: ReadonlyArray<readonly [string, string]> = [
   ['pairing_tokens', 'user_id'], ['frames', 'from_id'], ['frames', 'to_id'], ['chapter_marks', 'user_id'], ['playback_positions', 'user_id'],
   ['media', 'owner_id'], ['media_owners', 'user_id'], ['majlis_reactions', 'user_id'], ['majlis_receipts', 'user_id'], ['work_views', 'user_id'],
   ['public_work_views', 'user_id'], ['completions', 'user_id'], ['translation_usage', 'user_id'],
+  ['translation_keys', 'saved_by'], ['translation_key_members', 'user_id'], ['translation_member_spend', 'user_id'],
   ['translation_usage_chapters', 'user_id'], ['translation_creator_totals', 'created_by'],
   ['rafiq_messages', 'user_id'], ['rafiq_conversations', 'user_id'],
   ['rafiq_prefs', 'user_id'], ['rafiq_recs', 'user_id'], ['rafiq_profile', 'user_id'], ['rafiq_usage', 'user_id'],

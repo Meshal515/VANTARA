@@ -1200,3 +1200,7 @@ test('the web fetcher deploy is CI-gated, main-only and never ships the APK secr
   assert.match(workflow, /conclusion == 'success' && github\.event\.workflow_run\.head_branch == 'main'/);
   assert.doesNotMatch(workflow, /VANTARA_DEVICE_PEPPER|VANTARA_SESSION_SECRET|OPENAI|DEEPSEEK/);
 });
+
+test('no channel prints the arguments of plugin calls (keys, credentials) to the device log', () => {
+  assert.match(read('capacitor.config.ts'), /^\s*loggingBehavior: 'none',$/m);
+});

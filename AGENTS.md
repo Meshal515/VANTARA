@@ -49,6 +49,10 @@ Task-to-area routing: [docs/agent/ROUTING.md](docs/agent/ROUTING.md). UI tasks: 
 | Passport «saved» but no file in Files; restore «done» with writes pending | Export wrote a cache file and opened the share sheet; restore judged success by queue size | `lib/passport-file.js` (SAF / save dialog, read back + SHA-256), `sync.opState` per write, mandatory IndexedDB safety copy |
 | Restored items all dated «today» | Restore sent `viewedAt` where the server reads `at`; library/progress had no original-time field | `at` on every restored write, clamped by `pastOrNow` on the server and in `optimistic.js` |
 | Personal servers miss security fixes (open) | The bundle is deployed once at creation and never updated | In-app server update (planned) |
+| Old Android WebView (Chromium ≤113) grows heavier with use | A detached lazy image never completes and keeps its whole card alive; a cancelled animation whose `.finished` was read does too; removed Capacitor listeners stay referenced | `lib/detached-images.js`, `whenDone`/`releaseMotion` in `motion-system.js`, `lib/native-listeners.js` |
+| A secret passed to a native plugin appears in the Debug device log | Capacitor prints every plugin call's arguments from Java, so switching off the JavaScript log is not enough | `loggingBehavior: 'none'` in `capacitor.config.ts` |
+| English left under the Arabic translation | Pages not finished at once went to a second, older native engine | One native path; the finished page is read again and no English word may remain |
+| A «two phones» test loses progress now and then | Both phones shared one `localStorage` in the test process | Per-device globals in `test-support/real-sync.js` |
 | D1 reads far over the free tier | Polling and scans on hot paths | D1 read audit workflow and read-path tests |
 
 Guard: `apps/web/lib/journeys.test.js` runs the real client against the real Worker (SQLite, version gate on) and fails on every row above; extend it when a new journey breaks.

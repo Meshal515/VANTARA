@@ -47,6 +47,10 @@ export interface Env {
   /** اختياري: النموذج (الافتراضي gpt-6-luna)، ومستوى التفكير، وحد الصفحات الأسبوعي لكل حساب. */
   TRANSLATE_MODEL?: string;
   TRANSLATE_EFFORT?: string;
+  /** اختياري: طبقة OpenAI للصفحة المفتوحة (الافتراضي fast) وللمقدّمة (الافتراضي flex)؛ `default` = العادية. و`TRANSLATE_REVIEW=off` يوقف نظرة المحرّر. */
+  TRANSLATE_SERVICE_TIER?: string;
+  TRANSLATE_BACKGROUND_TIER?: string;
+  TRANSLATE_REVIEW?: string;
   TRANSLATE_WEEKLY_PAGES?: string;
   /**
    * من تُفتح له الترجمة (أسماء مستخدمين أو معرّفات، بفواصل). غير مضبوط: الحساب الذي
@@ -55,6 +59,8 @@ export interface Env {
   TRANSLATE_USERS?: string;
   TRANSLATE_WEEKLY_CHAPTERS?: string;
   TRANSLATE_MONTHLY_BUDGET_USD?: string;
+  /** سقف العضو الواحد في الشهر، من لوحة المالك (`translation-key.ts`) لا من أسرار العامل. */
+  TRANSLATE_MEMBER_BUDGET_USD?: string;
   /** اختياري: «رفيق» على DeepSeek. غياب المفتاح = «رفيق غير مهيّأ». */
   DEEPSEEK_API_KEY?: string;
   DEEPSEEK_BASE_URL?: string;

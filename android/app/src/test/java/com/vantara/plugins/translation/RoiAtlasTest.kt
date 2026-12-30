@@ -106,12 +106,4 @@ class RoiAtlasTest {
         assertEquals(1, spans.size)
         assertEquals(0, spans[0].first)
     }
-
-    @Test fun `bubble ROI input follows the crop instead of a fixed 1024 upscale`() {
-        assertEquals(512, BubbleSegmenter.roiInputSize(300, 200))
-        assertEquals(704, BubbleSegmenter.roiInputSize(690, 400))
-        assertEquals(1024, BubbleSegmenter.roiInputSize(1024, 300))
-        assertEquals(1024, BubbleSegmenter.roiInputSize(1500, 300))
-        for (s in listOf(BubbleSegmenter.roiInputSize(533, 77), BubbleSegmenter.roiInputSize(97, 801))) assertEquals(0, s % 32)
-    }
 }

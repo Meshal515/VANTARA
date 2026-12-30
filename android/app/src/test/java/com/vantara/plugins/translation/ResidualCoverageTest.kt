@@ -13,10 +13,6 @@ class ResidualCoverageTest {
         assertEquals(1,mask[20,20].toInt())
         assertFalse(r.glyph.any())
     }
-    @Test fun `rescue retains every failed region rather than the first only`() {
-        val regions=listOf(region("a",Box(10,10,30,30)),region("b",Box(50,50,70,70)))
-        assertEquals(regions.map {it.box},ResidualLatin.rescueBoxes(regions))
-    }
     @Test fun `art inspection includes the dark Otsu boundary`() {
         val img=RgbImage(100,100,ByteArray(30000){255.toByte()})
         val r=region("art",Box(20,20,60,60))
@@ -46,12 +42,5 @@ class ResidualCoverageTest {
         r.fillColor=intArrayOf(255,255,255)
         for(y in 60 until 72) for(x in 72 until 92) for(ch in 0..2) img.data[(y*120+x)*3+ch]=0
         assertTrue(ResidualLatin.candidate(img,r))
-    }
-
-    @Test fun `residual rescue expands a speech region to its whole bubble`() {
-        val glyph=ByteMask(120,100).apply { fillRect(25,30,30,45) }
-        val bubble=Box(10,10,110,90)
-        val r=Region("bubble",Box(20,20,55,55),.95f,"speech",null,bubble,glyph,glyph.count(),false)
-        assertEquals(listOf(bubble),ResidualLatin.rescueBoxes(listOf(r)))
     }
 }

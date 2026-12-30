@@ -5,10 +5,14 @@ import { isChapterRead, positionFor, progressFor } from '../reading.js';
 import { sourceRank } from '../works.js';
 import { PRIORITY, chapterLabel, chapterShort, neighbors, nextChapterPlan, readRatio } from '../reader-core.js';
 import { readNetwork } from '../../lib/netpolicy.js';
+import { packs } from '../../lib/lettering.js';
 
 export function createReaderChapter($ctx) {
   const { MAX_CACHED_IMAGES, chapterId, closeSheet, ctx, deps, el, engine, exit, imageKey, labelOf, nextOf, openChapter, openSheet, openSourceSheet, otherSources, reach, readerTogetherSection, ref, reportScroll, scheduler, scrollToFrame, sequence, settings, sharedPages, sheetItem, sync, tickActive, toast } = $ctx;
   // live: POS_KEY, autoAlternates, fingerDown, followResize, keyOf, nativeAnchoring, observer, q, root, scroll, segSeq, settleTimer, stallRecorder, tl
+
+  /** اسم الحزمة كما يسميها الخطّاط. */
+  const packLabel = (p) => (p ? `${p.name}: ${p.hint}` : '');
 
   const nav = () => neighbors(reach(readerTogetherSection().state.row), readerTogetherSection().state.row);
 
@@ -223,6 +227,16 @@ export function createReaderChapter($ctx) {
       };
       body.append(sheetItem('spark', 'ذكية', pick('smart'), { pressed: on ? speed === 'smart' : undefined, trail: 'الأدق، تاخذ ثواني أكثر' }));
       body.append(sheetItem('flame', 'سريعة', pick('fast'), { pressed: on ? speed === 'fast' : undefined, trail: 'أسرع، وأحيانًا تغلط' }));
+      // خطوط العمل: ما اخترته له، وإلا ما يناسب طابعه. التغيير يعيد رسم المترجَم ولا يعيد ترجمته
+      if (on) {
+        const now = $ctx.tl.pack();
+        body.append(sheetItem('edit', 'خط الترجمة', () => {
+          openSheet((list) => {
+            list.append(el('h3', null, 'خط الترجمة لهذا العمل'));
+            for (const p of packs) list.append(sheetItem('edit', packLabel(p), () => { closeSheet(); $ctx.tl.setPack(readerTogetherSection().segs, readerTogetherSection().state.seg, p.id); }, { pressed: p.id === now }));
+          });
+        }, { trail: packLabel(packs.find((p) => p.id === now)) }));
+      }
       if (on) {
         body.append(
           sheetItem('eye', 'اعرض الأصل', () => {

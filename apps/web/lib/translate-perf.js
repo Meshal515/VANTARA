@@ -15,6 +15,7 @@ const TRACED = 60;
 const safe = (storage) => storage ?? globalThis.localStorage;
 
 export function readPerf(storage) {
+  if (!storage) flushPerf();
   try {
     const list = JSON.parse(safe(storage)?.getItem(KEY) ?? '[]');
     return Array.isArray(list) ? list : [];
@@ -23,13 +24,41 @@ export function readPerf(storage) {
   }
 }
 
+/**
+ * السجل كله (400 صفحة) يُقرأ ويُكتب مع كل إضافة، وصفحات الخط السريع تصل مرة أو مرتين في الثانية والقارئ يمرّر: تُجمع
+ * الإضافات وتُكتب معًا بعد هدوء قصير، وفورًا عند القراءة أو مغادرة الصفحة.
+ */
+const FLUSH_MS = 3_000;
+let waiting = [];
+let flushTimer = null;
+let target = null; // التخزين الذي سُجّلت له
+function flushPerf() {
+  clearTimeout(flushTimer);
+  flushTimer = null;
+  const add = waiting;
+  waiting = [];
+  if (add.length) writePerf(add, target);
+}
+globalThis.addEventListener?.('pagehide', flushPerf);
+
 export function recordPerf(entry, storage) {
   if (!entry) return;
-  const list = readPerf(storage);
-  list.push(entry);
+  if (storage) return writePerf([entry], storage);
+  if (target !== safe()) { flushPerf(); target = safe(); }
+  waiting.push(entry);
+  flushTimer ??= setTimeout(flushPerf, FLUSH_MS);
+  flushTimer?.unref?.();
+}
+
+function writePerf(add, storage) {
+  let list;
+  try { list = JSON.parse(safe(storage)?.getItem(KEY) ?? '[]'); } catch { list = []; }
+  if (!Array.isArray(list)) list = [];
+  list.push(...add);
   const kept = list.slice(-PERF_LIMIT);
   // التقرير يعرض تتبّع آخر 12 صفحة حوار فقط. كان محفوظًا للأربعمئة كلها: 1.8 مليون حرف (ثلث حصة localStorage التي
   // يعيش فيها طابور المزامنة) تُقرأ وتُكتب كاملة مع كل صفحة على خيط الواجهة.
+  // (queueTrace وnativeTrace من سجل نسخ أقدم)
   for (let i = 0; i < kept.length - TRACED; i++) { const { queueTrace, nativeTrace, capacity, ...rest } = kept[i]; kept[i] = rest; }
   try {
     safe(storage)?.setItem(KEY, JSON.stringify(kept));
@@ -39,6 +68,7 @@ export function recordPerf(entry, storage) {
 }
 
 export function clearPerf(storage) {
+  if (!storage) waiting = [];
   try {
     safe(storage)?.removeItem(KEY);
   } catch {
@@ -101,18 +131,6 @@ function stageMeans(entries) {
     add('render.', e.native?.render?.stages);
   }
   return Object.fromEntries(Object.entries(acc).map(([k, v]) => [k, mean(v)]));
-}
-
-/** Canonical `wait` is already in stages. These are non-additive diagnostics only. */
-function queueWaitMeans(entries) {
-  const admission = entries.map(e => e.queueWait?.admission).filter(Number.isFinite);
-  const continuation = entries.map(e => e.queueWait?.continuation).filter(Number.isFinite);
-  const prepared = entries.map(e => e.queueWait?.prepared).filter(Number.isFinite);
-  return {
-    admission: mean(admission),
-    continuation: mean(continuation),
-    prepared: mean(prepared),
-  };
 }
 
 function latestRunEntries(entries) {
@@ -191,8 +209,6 @@ export function summarize(entries) {
     textless: {
       pages: textless.length,
       median: median(textless.map((e) => e.total)),
-      routeToDoneMedian: median(textless.map((e) => e.routeToDoneMs).filter(Number.isFinite)),
-      routeDispatchToDoneMedian: median(textless.map((e) => e.routeDispatchToDoneMs).filter(Number.isFinite)),
       stages: stageMeans(textless),
     },
     text: { pages: text.length, median: median(text.map((e) => e.total)), stages: stageMeans(text) },
@@ -251,9 +267,33 @@ export function readerStall(entries = []) {
   };
 }
 
-/** Device work actually attributed to one page (route + analyze + render), ms. */
-const deviceWorkOf = e => (Number(e?.stages?.['prepare.route']) || 0) +
-  (Number(e?.stages?.analyze ?? e?.stages?.['prepare.analyze']) || 0) + (Number(e?.stages?.render) || 0);
+/**
+ * الفقاعات السريعة (`from: 'quick'` من translate-line.js): من طلب الصفحة إلى أول عربي وإلى كل عربيها، وزمن كشفها على
+ * الجهاز، وزمن نص الفصل كله على الساعة. null إن لم تمر صفحة من الخط السريع.
+ */
+export function quickText(entries = []) {
+  const xs = uniqueFreshPages(entries.filter(e => e?.from === 'quick'));
+  if (!xs.length) return null;
+  const chapters = new Map();
+  for (const e of xs) {
+    const c = chapters.get(e.chapterKey) ?? { from: Infinity, to: 0, pages: 0 };
+    c.pages += 1; c.from = Math.min(c.from, e.at - e.allBubblesMs); c.to = Math.max(c.to, e.at);
+    chapters.set(e.chapterKey, c);
+  }
+  const biggest = [...chapters.values()].sort((a, b) => b.pages - a.pages)[0];
+  const regions = xs.reduce((n, e) => n + (e.regions ?? 0), 0);
+  return {
+    pages: xs.length, regions,
+    bubbles: xs.reduce((n, e) => n + (e.bubbles ?? 0), 0),
+    waitForFinal: xs.reduce((n, e) => n + (e.waitForFinal ?? 0), 0),
+    firstMs: median(xs.map(e => e.firstBubbleMs)), allMs: median(xs.map(e => e.allBubblesMs)),
+    deviceMs: median(xs.map(e => e.stages?.quick).filter(Number.isFinite)), lunaMs: median(xs.map(e => e.stages?.luna).filter(Number.isFinite)),
+    chapterPages: biggest.pages, chapterMs: Math.max(0, biggest.to - biggest.from),
+  };
+}
+
+/** عمل الجهاز المنسوب للصفحة: القراءة السريعة، والثانية إن احتيجت، والرسم. */
+const deviceWorkOf = e => ['quick', 'analyze', 'render'].reduce((sum, k) => sum + (Number(e?.stages?.[k]) || 0), 0);
 
 /**
  * «الصفحة» ليست وحدة عادلة (شريط بمئة فقاعة مقابل صورة صغيرة أو فارغة): زمن الفصل
@@ -343,19 +383,7 @@ export function localRoute(counts = {}) {
 }
 
 /** تقرير نصي يُنسخ ويُرسل كما هو. */
-/** سطر لكل إعداد محرك: زمن الحروف والفقاعات، ومطابقة ناتجه للإعداد الحالي. */
-export function engineLines(run) {
-  if (!run?.engines?.length) return [];
-  const lines = [`إعدادات CTD والفقاعات (${run.cores} أنوية، حرارة ${run.thermal}):`];
-  for (const e of run.engines) {
-    if (e.error) { lines.push(`  ${e.name}: تعذر القياس (${e.error})؛ المحرك الحالي محفوظ`); continue; }
-    const same = e.glyphDiff === 0 && e.bubblesSame ? 'مطابق' : `مختلف: ${e.glyphDiff} بكسل حروف من ${e.glyphPixels}${e.bubblesSame ? '' : '، فقاعات مختلفة'}`;
-    lines.push(`  ${e.name}: حروف ${sec(e.glyphsMs)} · فقاعات ${sec(e.bubblesMs)} · تحميل ${sec(e.loadMs)} · ${same}`);
-  }
-  return lines;
-}
-
-export function formatReport(entries, benchmarks = [], engines = null, cleaning = null) {
+export function formatReport(entries, cleaning = null) {
   const s = summarize(entries);
   const scoped = latestRunEntries(entries);
   const initialFresh = uniqueFreshPages(scoped.filter((e) => !e.error && (e.from === 'model' || e.from === 'friends')));
@@ -365,6 +393,11 @@ export function formatReport(entries, benchmarks = [], engines = null, cleaning 
   const stall = readerStall(scoped);
   if (stall.views > 0) lines.push(`انتظار القارئ (المعيار الأول، الهدف صفر): ${sec(stall.totalMs)} إجمالًا · ${stall.views} مرة وقفتَ على صفحة لم تجهز · أطول ${sec(stall.maxMs)} · وسيط ${sec(stall.medianMs)}${stall.failed ? ` · فشل ${stall.failed}` : ''}`);
   else if (scoped.some(e => e.from === 'stall')) lines.push('انتظار القارئ: 0 ث');
+  const quick = quickText(scoped);
+  if (quick) {
+    lines.push(`العربي فوق الصفحة: أول فقاعة ${sec(quick.firstMs)} · كل الفقاعات ${sec(quick.allMs)} (وسيط من طلب الصفحة، ${quick.pages} صفحة) · الجهاز ${sec(quick.deviceMs)} · Luna ${sec(quick.lunaMs)}`);
+    lines.push(`نص الفصل كله: ${sec(quick.chapterMs)} لـ${quick.chapterPages} صفحة · ${quick.bubbles} فقاعة من ${quick.regions} ظهرت قبل الرسم، و${quick.waitForFinal} فوق رسم تنتظره`);
+  }
   const size = sizeIndependent(fresh, s.chapters);
   if (size) lines.push(size);
   const why = incompleteReasonTotals(fresh);
@@ -449,20 +482,11 @@ export function formatReport(entries, benchmarks = [], engines = null, cleaning 
   // المعالج مشغول فعلًا أم الصفحات تنتظر بعضها؟ من آخر صفحة قاسها الجهاز
   const last = [...scoped].reverse().find((e) => e.native?.render?.laneBusy || e.native?.analyze?.laneBusy || Number.isFinite(e.native?.render?.busyPct ?? e.native?.analyze?.busyPct));
   const lanes = last?.native?.render?.laneBusy ?? last?.native?.analyze?.laneBusy;
-  if (lanes) lines.push(`إشغال المسارات: كشف ${lanes.detect}% · تحليل ${lanes.analyze}% · رسم ${lanes.render}% (ليس نسبة CPU للنظام)`);
+  if (lanes) lines.push(`إشغال المسارات: كشف ${lanes.detect}%${Number.isFinite(lanes.analyze) ? ` · تحليل ${lanes.analyze}%` : ''} · رسم ${lanes.render}% (ليس نسبة CPU للنظام)`);
   else if (last) lines.push(`مسار النماذج المحلي كان مشغولًا ${last.native.render?.busyPct ?? last.native.analyze.busyPct}% من الوقت منذ أول صفحة (هذا إشغال بوابة الترجمة، وليس نسبة CPU للنظام)`);
-  for (const [label, g, groupEntries] of [
-    ['بلا نص', s.textless, fresh.filter(e => e.textless)],
-    ['بنص', s.text, fresh.filter(e => !e.textless)],
-  ]) {
-    const routeDone = label === 'بلا نص' && g.routeToDoneMedian != null ? ` · route→done ${sec(g.routeToDoneMedian)}` : '';
-    const dispatchDone = label === 'بلا نص' && g.routeDispatchToDoneMedian != null ? ` · dispatch→done ${sec(g.routeDispatchToDoneMedian)}` : '';
-    lines.push('', `${label}: ${g.pages} صفحة · الوسيط ${sec(g.median)}${routeDone}${dispatchDone}`);
+  for (const [label, g] of [['بلا نص', s.textless], ['بنص', s.text]]) {
+    lines.push('', `${label}: ${g.pages} صفحة · الوسيط ${sec(g.median)}`);
     for (const [k, v] of Object.entries(g.stages).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))) lines.push(`  ${k}: ${sec(v)}`);
-    const q = queueWaitMeans(groupEntries);
-    if (q.admission !== null || q.continuation !== null || q.prepared !== null) {
-      lines.push(`  تفصيل wait (تشخيصي؛ لا يُجمع مرة ثانية): admission ${sec(q.admission)} · route→analyze ${sec(q.continuation)} · prepared→run ${sec(q.prepared)}`);
-    }
   }
   if (fresh.some(e => e.native?.route?.stages || e.native?.analyze?.stages)) {
     lines.push('  ملاحظة القياس: route.* و analyze.* تفاصيل داخل النداءات الأصلية؛ تُعرض للتشخيص ولا تُضاف مرة ثانية إلى total.');
@@ -508,23 +532,7 @@ export function formatReport(entries, benchmarks = [], engines = null, cleaning 
         Number.isFinite(e.native?.analyze?.thermal) ? `حرارة ${e.native.analyze.thermal}` : null,
         Number.isFinite(e.native?.analyze?.heapMb) ? `heap ${e.native.analyze.heapMb}MB` : null,
       ].filter(Boolean).join(' · ');
-      const outer = e.queueWait
-        ? ` · outer admission ${sec(e.queueWait.admission)} · route→analyze ${sec(e.queueWait.continuation)} · prepared→run ${sec(e.queueWait.prepared)}`
-        : '';
-      lines.push(`  صفحة ${Number.isFinite(e.pageIndex) ? e.pageIndex + 1 : '?'}: ${sec(e.total)} · ${e.incomplete ? 'جزئية' : 'مكتملة'} · مسار ${route} · دور ${sec(queue)} · RT-DETR ${sec(a.detect ?? probe.detect)} · Fast ${sec(a.fastFlat)} · CTD ${sec(a.glyphs)} · فقاعات ${sec(a.bubbles)} · OCR ${sec(a.fastOcr ?? a.ocr)} · fullRes ${sec(r.fullRes)} · تبييض ${sec(r.erase)} · ${network} · مرسوم ${e.translated ?? 0}${outer}${telemetry ? ` · ${telemetry}` : ''}`);
-      for (const event of (e.queueTrace?.events ?? []).slice(-12)) {
-        const detail = event.event === 'continuation-blocked'
-          ? ` · ${event.reason} · المالك ${(event.owners ?? []).join(',') || '—'} · استكمال ${event.continuing}/${event.continuationCap} · محفوظ ${event.resident}/${event.maxInFlight ?? '∞'} · حرارة ${event.capacity?.thermal ?? '?'} · ذاكرة ${event.capacity?.heapMb ?? '?'}MB`
-          : event.focused == null ? '' : ` · ظاهر ${event.focused ? 'نعم' : 'لا'}`;
-        lines.push(`    طابور @${event.at}: ${event.event}${detail}`);
-      }
-      for (const event of (e.nativeTrace ?? []).slice(-16)) {
-        const owner = event.owner ? `${event.owner.chapterKey}#${event.owner.pageIndex}` : '—';
-        const detail = event.event === 'native-blocker'
-          ? ` · المالك ${owner} · ${event.ownerStage} · ${sec(Math.max(0,event.endedAt-event.startedAt))}`
-          : event.event === 'native-enqueued' ? ` · المالك ${owner} · ${event.ownerStage ?? 'خامل'}` : '';
-        lines.push(`    Native @${event.at}: ${event.event} · ${event.stage}${detail}`);
-      }
+      lines.push(`  صفحة ${Number.isFinite(e.pageIndex) ? e.pageIndex + 1 : '?'}: ${sec(e.total)} · ${e.incomplete ? 'جزئية' : 'مكتملة'} · مسار ${route} · دور ${sec(queue)} · RT-DETR ${sec(a.detect ?? probe.detect)} · Fast ${sec(a.fastFlat)} · CTD ${sec(a.glyphs)} · فقاعات ${sec(a.bubbles)} · OCR ${sec(a.fastOcr ?? a.ocr)} · fullRes ${sec(r.fullRes)} · تبييض ${sec(r.erase)} · ${network} · مرسوم ${e.translated ?? 0}${telemetry ? ` · ${telemetry}` : ''}`);
     }
   }
 
@@ -532,14 +540,6 @@ export function formatReport(entries, benchmarks = [], engines = null, cleaning 
     lines.push('', 'الفصول (الزمن الفعلي من أول صفحة لآخرها):');
     for (const c of s.chapters.slice(-10)) lines.push(`  ${c.chapterKey}: ${c.pages} صفحة · ${sec(c.wallMs)}${c.pages > 0 ? ` · ${sec(c.wallMs / c.pages)}/صفحة مستدام` : ''}`);
   }
-  for (const b of benchmarks) {
-    lines.push('', `القديم مقابل الجديد (${b.page}): ${b.identical ? 'الناتج متطابق بكسلًا بكسلًا' : 'الناتج مختلف!'}`);
-    const keys = new Set([...Object.keys(b.legacy?.stages ?? {}), ...Object.keys(b.current?.stages ?? {})]);
-    for (const k of keys) lines.push(`  ${k}: ${sec(b.legacy?.stages?.[k] ?? 0)} ← ${sec(b.current?.stages?.[k] ?? 0)}`);
-    lines.push(`  المجموع: ${sec(totalOf(b.legacy))} ← ${sec(totalOf(b.current))}`);
-  }
-  const eng = engineLines(engines);
-  if (eng.length) lines.push('', ...eng);
   if (cleaning?.perf) {
     const counts = cleaning.perf.counts ?? {};
     const stages = cleaning.perf.stages ?? {};

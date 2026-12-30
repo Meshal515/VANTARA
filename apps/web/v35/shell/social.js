@@ -2,9 +2,11 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { diagnosticsUi } from '../../lib/diagnostics-ui.js';
 import { glyph } from '../icons.js';
-import { readTranslateSettings, translationLocked, writeTranslateSettings } from '../../lib/translate-settings.js';
+import { readTranslateSettings, setTranslationLocked, translationLocked, writeTranslateSettings } from '../../lib/translate-settings.js';
 import { downloadModels, formatBytes, modelsStatus, nativeTranslationAvailable, removeModels } from '../../lib/translation-native.js';
 import { readPerf, summarize } from '../../lib/translate-perf.js';
+import { deviceKey, deviceKeySet } from '../../lib/translate-key.js';
+import { createTranslationKey } from './translation-key.js';
 
 export function createSocial(ctx) {
   const { el, emptyState, openJobsSheet, openPerfSheet, renderNotifications, renderSettings, sync, toast, unreadNotifications } = ctx;
@@ -84,6 +86,21 @@ export function createSocial(ctx) {
 
   let translateUsage = null;
 
+  /** مفتاح الترجمة: ورقته، وصفّه في الإعدادات. تغيّره يفتح ما أقفله غيابه ويسأل الخادم من جديد. */
+  const translationKey = createTranslationKey({ el, sync, toast, get openSheet() { return ctx.openSheet; }, onChange: () => {
+    setTranslationLocked(false);
+    ctx.usageAsked = false;
+    translateUsage = null;
+    if (ctx.onSettings()) renderSettings();
+  } });
+  let keyAsked = false;
+  function keyRow(row) {
+    if (!translationKey.available()) return null;
+    if (!keyAsked) { keyAsked = true; void deviceKey().then((k) => { if (k?.set && ctx.onSettings()) renderSettings(); }); }
+    const where = deviceKeySet() ? 'هذا الجهاز' : translateUsage?.mine ? 'خادمك' : null;
+    return row('lock', 'مفتاح الترجمة', where ? 'مكانه، ومن يستخدمه، وكم صُرف' : 'الصق مفتاح OpenAI لتعمل الترجمة', { value: where, tone: where ? 'ok' : undefined, run: translationKey.open });
+  }
+
   // ‹4› stateful statements in between stay in shell.js
   function renderTranslationSettings(group, row, toggle) {
     const s = readTranslateSettings();
@@ -94,7 +111,7 @@ export function createSocial(ctx) {
       t.append(el('strong', null, 'الترجمة العربية'));
       t.append(el('small', null, 'قيد التطوير — تنفتح لك قريبًا'));
       locked.append(t);
-      return group('الترجمة', [locked]);
+      return group('الترجمة', [locked, keyRow(row)].filter(Boolean));
     }
     const rows = [
       toggle('translateAr', 'الترجمة العربية', 'تترجم فصول التكملة الإنجليزية إلى العربية', s.enabled, (enabled) => {
@@ -180,6 +197,7 @@ export function createSocial(ctx) {
         }),
       );
     }
+    if (s.enabled) { const key = keyRow(row); if (key) rows.push(key); }
     const note = s.enabled ? 'الصفحات المترجمة تُحفظ عندك: ما تُرجم مرة ما يُعاد تحميله ولا ترجمته. زر «ترجم» في القارئ يسألك ذكية أو سريعة، وهذا الاختيار يكون محددًا مسبقًا. تجهيز فصول مقدمًا من زر الترجمة في صفحة العمل.' : null;
     group('الترجمة', rows, { note });
 

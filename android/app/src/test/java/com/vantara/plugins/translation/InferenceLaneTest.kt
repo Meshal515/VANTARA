@@ -26,4 +26,24 @@ class InferenceLaneTest {
    release.countDown();heavy.get(1,java.util.concurrent.TimeUnit.SECONDS)
   } finally {release.countDown();pool.shutdownNow()}
  }
+ @Test fun `one page is read while the next is detected, and heavy work never joins them`() {
+  val lanes=InferenceLanes();val pool=java.util.concurrent.Executors.newCachedThreadPool()
+  val release=CountDownLatch(1);val both=CountDownLatch(2);val heavy=CountDownLatch(1)
+  try {
+   pool.submit {lanes.run(InferenceWork.DETECT) {both.countDown();release.await()}}
+   pool.submit {lanes.run(InferenceWork.READ) {both.countDown();release.await()}}
+   assertTrue("read waited for another page's detector",both.await(1,TimeUnit.SECONDS))
+   pool.submit {lanes.run(InferenceWork.HEAVY) {heavy.countDown()}}
+   assertFalse(heavy.await(100,TimeUnit.MILLISECONDS))
+   release.countDown();assertTrue(heavy.await(1,TimeUnit.SECONDS))
+  } finally {release.countDown();pool.shutdownNow()}
+ }
+ @Test fun `two readers or a reader beside heavy work would oversubscribe the cores`() {
+  val lanes=InferenceLanes();val active=java.util.concurrent.atomic.AtomicInteger();val worst=java.util.concurrent.atomic.AtomicInteger()
+  val pool=java.util.concurrent.Executors.newCachedThreadPool()
+  val jobs=(0 until 60).map {i->pool.submit {lanes.run(if(i%2==0) InferenceWork.READ else InferenceWork.HEAVY) {
+   worst.accumulateAndGet(active.incrementAndGet(),Math::max);Thread.sleep(1);active.decrementAndGet()
+  }}}
+  try {jobs.forEach {it.get(5,TimeUnit.SECONDS)};assertEquals(1,worst.get())} finally {pool.shutdownNow()}
+ }
 }

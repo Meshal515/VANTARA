@@ -76,6 +76,38 @@ const reaches = (budget, limits) =>
  * batch leaves on the next pump (`poke`).
  */
 export const MAX_CHUNK_WAIT_MS = 4000;
+/** صفحات بلا صورة خفيفة: فصل كامل ينتظر دوره هنا بدل أن يُردّ «مشغول». */
+const MAX_PENDING = 24;
+const MAX_PENDING_TEXT = 400;
+/** بث صامت هذه المدة = خط ميت. أطول من انتظار الخادم صفحة يترجمها غيره (25 ث). */
+export const STREAM_IDLE_MS = 45_000;
+
+/** يقرأ NDJSON من الخادم (العقد 1) ويبلّغ عن كل حدث. سطر تالف يُتجاهل، والصمت الطويل يرمي. */
+export async function readTranslationEvents(response, onEvent, { idleMs = STREAM_IDLE_MS } = {}) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const line = text => {
+    if (!text.trim()) return;
+    let event = null;
+    try { event = JSON.parse(text); } catch { return; }
+    onEvent(event);
+  };
+  for (;;) {
+    let timer;
+    const idle = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('stream_idle')), idleMs); });
+    let step;
+    try { step = await Promise.race([reader.read(), idle]); }
+    catch (error) { void reader.cancel().catch(() => {}); throw error; }
+    finally { clearTimeout(timer); }
+    if (step.done) break;
+    buffer += decoder.decode(step.value, { stream: true });
+    let from = 0;
+    for (let nl = buffer.indexOf('\n'); nl >= 0; nl = buffer.indexOf('\n', from)) { line(buffer.slice(from, nl)); from = nl + 1; }
+    buffer = buffer.slice(from);
+  }
+  line(buffer);
+}
 
 export function createTextBatcher(request, {
   waitMs = 40,
@@ -84,6 +116,9 @@ export function createTextBatcher(request, {
   limits: configuredLimits = {},
   chunkWaitMs = 0,
   expectMore = null,
+  streamRequest = null,
+  thumbnailOf = null,
+  idleMs = STREAM_IDLE_MS,
 } = {}) {
   const limits = {
     maxPages: finite(configuredLimits.maxPages, DEFAULT_TEXT_BATCH_LIMITS.maxPages),
@@ -98,12 +133,13 @@ export function createTextBatcher(request, {
     if (!chunkMs || typeof expectMore !== 'function') return 0;
     try { return Math.max(0, Number(expectMore(page)) || 0); } catch { return 0; }
   };
-  const deadlineOf = entry => expecting(entry.page) > 0 ? Math.max(assemblyMs, chunkMs) : assemblyMs;
+  const deadlineOf = entry => entry.background ? MAX_CHUNK_WAIT_MS : expecting(entry.page) > 0 ? Math.max(assemblyMs, chunkMs) : assemblyMs;
   const pending = [];
   let active = 0;
   let directActive = 0;
   let timer = null;
-  let window = adaptive ? Math.min(3, maxInFlight) : maxInFlight;
+  // البث نصٌّ خفيف وحد المزوّد 5000 نداء في الدقيقة (أدنى طبقة): يبدأ بستة، ويتراجع للنصف مع أول 429
+  let window = adaptive ? Math.min(streamRequest ? 6 : 3, maxInFlight) : maxInFlight;
   let cooldownUntil = 0, good = 0, throttles = 0;
 
   const abortError = () => Object.assign(new Error('Translation cancelled'), { name: 'AbortError' });
@@ -183,7 +219,145 @@ export function createTextBatcher(request, {
     }
   }
 
+  // ───────── البث ─────────
+  // صفحة واحدة = رحلة واحدة مهما طلبها من طلب (القارئ والفصل معًا): كل طالب يُعاد له ما وصل ثم يكمل.
+  const flights = new Map();
+  const heard = new Map();
+  const flightKey = page => `${page.pageHash}|${semanticMode(page)}`;
+  const idsOf = page => (page.regions ?? []).map(r => r.id);
+
+  /** آخر سطور الصفحتين السابقتين بلغتهما الأصلية: دفعات متوازية لا ترى ترجمة ما قبلها، فترى نصه. */
+  function linesBefore(page) {
+    const chapter = heard.get(page.chapterKey);
+    return [2, 1].flatMap(n => chapter?.get(page.pageIndex - n) ?? []).slice(-8);
+  }
+  function remember(page) {
+    if (!page.chapterKey) return;
+    if (!heard.has(page.chapterKey)) {
+      heard.set(page.chapterKey, new Map());
+      if (heard.size > 6) heard.delete(heard.keys().next().value);
+    }
+    heard.get(page.chapterKey).set(page.pageIndex, (page.regions ?? []).map(r => String(r.source ?? '').slice(0, 300)).filter(Boolean).slice(-5));
+  }
+
+  function subscribe(flight, { signal, onRegion }) {
+    return new Promise((resolve, reject) => {
+      const sub = { resolve, onRegion };
+      flight.subs.add(sub);
+      for (const region of flight.regions.values()) onRegion?.(region);
+      // الإلغاء لما لم يُرسل بعد فقط: ما أُرسل مدفوع، فيكتمل وعده ويُحفظ
+      signal?.addEventListener('abort', () => {
+        if (flight.sent || !flight.subs.delete(sub)) return;
+        reject(abortError());
+        if (flight.subs.size) return;
+        const at = pending.indexOf(flight);
+        if (at >= 0) pending.splice(at, 1);
+        flights.delete(flight.key);
+        flight.over();
+        pump();
+      }, { once: true });
+    });
+  }
+  function settle(flight, result) {
+    if (flights.get(flight.key) === flight) flights.delete(flight.key);
+    for (const sub of flight.subs) sub.resolve(result);
+    flight.over();
+  }
+
+  async function sendStream(group, budget, direct = false) {
+    if (direct) directActive++; else active++;
+    const inFlight = active + directActive;
+    const dispatchedAt = Date.now();
+    for (const flight of group) flight.sent = true;
+    const byHash = new Map(group.map(flight => [flight.page.pageHash, flight]));
+    const perfOf = (flight, result) => withLunaPerf(flight, result, { dispatchedAt, requestRoundTripMs: Date.now() - dispatchedAt, budget, inFlight });
+    const statuses = [];
+    const deliver = page => {
+      const flight = byHash.get(page.pageHash);
+      if (!flight) return;
+      byHash.delete(page.pageHash);
+      statuses.push({ status: page.status });
+      const result = perfOf(flight, { status: page.status, body: page.body });
+      settle(flight, { ...result, lunaPerf: { ...result.lunaPerf, firstRegionMs: flight.firstRegionMs } });
+    };
+    const region = event => {
+      const flight = byHash.get(event.pageHash);
+      if (!flight) return;
+      const value = { id: event.id, arabic: event.arabic ?? null, kind: event.kind, mood: event.mood ?? 'calm', emphasis: event.emphasis ?? [] };
+      const known = flight.regions.get(value.id);
+      if (known && known.arabic === value.arabic) return;
+      flight.firstRegionMs ??= Date.now() - dispatchedAt;
+      flight.regions.set(value.id, value);
+      for (const sub of flight.subs) { try { sub.onRegion?.(value); } catch { /* عرضٌ تعثّر لا يوقف البث */ } }
+    };
+    let failure = { status: 0, body: { error: 'offline' } };
+    try {
+      const before = linesBefore(group[0].page);
+      const pages = group.map((flight, i) => i === 0 && before.length ? { ...flight.page, before } : flight.page);
+      const line = new AbortController();
+      const silent = setTimeout(() => line.abort(), idleMs);
+      const answer = await streamRequest('/v1/translate/text-batch', { pages, stream: true, ...(group[0].background ? { background: true } : direct ? { urgent: true } : {}) }, { signal: line.signal })
+        .finally(() => clearTimeout(silent));
+      if (answer.status === 404 || answer.status === 405) {
+        // خادم أقدم من الدفعات: كل صفحة وحدها بالمسار القديم
+        await Promise.all(group.map(async flight => deliver({ pageHash: flight.page.pageHash, ...(await request('/v1/translate/text', flight.page)) })));
+      } else if (answer.status !== 200) {
+        failure = { status: answer.status, body: { error: answer.error ?? `http_${answer.status}` } };
+      } else if (/ndjson/.test(answer.response.headers.get('content-type') ?? '')) {
+        await readTranslationEvents(answer.response, event => { if (event.t === 'region') region(event); else if (event.t === 'page') deliver(event); else if (event.t === 'want') void showFaces(event.look, group[0].page); }, { idleMs });
+      } else {
+        // خادم بلا بث تجاهل `stream` ورد كعادته
+        const body = await answer.response.json();
+        for (const page of body?.pages ?? []) deliver(page);
+        failure = { status: 502, body: { error: 'bad_output' } };
+      }
+    } catch { /* انقطاع: ما لم تصل نهايته يرجع offline، والمحفوظ على الخادم يرجع بلا دفع */ }
+    for (const flight of [...byHash.values()]) deliver({ pageHash: flight.page.pageHash, ...failure });
+    observeResult({ status: 200, body: { pages: statuses } }, Date.now() - dispatchedAt);
+    if (direct) directActive--; else active--;
+    pump();
+  }
+
+  /** الخادم يسأل أحيانًا أن يرى أصحاب الكلام: مصغّرات قليلة إن كانت جاهزة، في الخلفية وبلا أثر إن تعذّر. */
+  async function showFaces(hashes, page) {
+    if (typeof thumbnailOf !== 'function' || !Array.isArray(hashes)) return;
+    try {
+      const images = await Promise.all(hashes.slice(0, 4).map(async pageHash => ({ pageHash, image: await thumbnailOf(pageHash) })));
+      const pages = images.filter(p => p.image?.data);
+      if (pages.length) await streamRequest('/v1/translate/look', { seriesRef: page.seriesRef, seriesTitle: page.seriesTitle ?? null, chapterKey: page.chapterKey, pages }, {});
+    } catch { /* الألوان زينة: غيابها لا يمس الترجمة */ }
+  }
+
+  function enqueueStream(page, options) {
+    const { interactive = false, signal, background = false } = options;
+    if (signal?.aborted) return Promise.reject(abortError());
+    remember(page);
+    const key = flightKey(page);
+    const open = flights.get(key);
+    if (open) {
+      const covered = new Set(idsOf(open.page));
+      // مناطق لم تكن في الرحلة (تحليل أدق وجد فقاعة): بعدها، والخادم يسأل عن الناقص وحده
+      if (!idsOf(page).every(id => covered.has(id))) return open.done.then(() => enqueueStream(page, options));
+      const promise = subscribe(open, options);
+      if (interactive && !open.sent) {
+        const at = pending.indexOf(open);
+        if (at >= 0) pending.splice(at, 1);
+        void sendStream([open], pageBudget(open.page), true);
+      } else if (!background) open.background = false;
+      return promise;
+    }
+    if (!interactive && pending.length >= (page.image?.data ? MAX_PENDING : MAX_PENDING_TEXT)) return Promise.resolve({ status: 503, body: { error: 'busy' } });
+    const flight = { key, page, background, queuedAt: Date.now(), sent: false, subs: new Set(), regions: new Map(), firstRegionMs: null };
+    flight.done = new Promise(resolve => { flight.over = resolve; });
+    flights.set(key, flight);
+    const promise = subscribe(flight, options);
+    if (interactive) void sendStream([flight], pageBudget(page), true);
+    else { pending.push(flight); pump(); }
+    return promise;
+  }
+
   async function send(group, budget) {
+    if (streamRequest) return sendStream(group, budget);
     active++;
     const inFlight = active + directActive;
     const dispatchedAt = Date.now();
@@ -252,7 +426,7 @@ export function createTextBatcher(request, {
   function planAt(start) {
     const first = pending[start];
     if (!first) return null;
-    const key = identity(first.page);
+    const key = identity(first.page) + Boolean(first.background);
     const indexes = [start];
     let budget = pageBudget(first.page);
     if (exceeds(budget, limits)) return { indexes, budget, ready: true };
@@ -260,7 +434,7 @@ export function createTextBatcher(request, {
     let ready = reaches(budget, limits);
     for (let i = start + 1; i < pending.length && !ready; i++) {
       const next = pending[i];
-      if (identity(next.page) !== key) continue;
+      if (identity(next.page) + Boolean(next.background) !== key) continue;
       const combined = addBudget(budget, pageBudget(next.page));
       if (exceeds(combined, limits)) {
         // The next compatible page proves this batch cannot grow further, so
@@ -277,8 +451,14 @@ export function createTextBatcher(request, {
   }
 
   function nextReadyPlan() {
+    // ما يُقرأ قبل ما يُترجم مقدّمًا، والمقدّمة تترك مكانًا له دائمًا
+    return readyPlan(false) ?? (active < Math.max(1, window - 1) ? readyPlan(true) : null);
+  }
+
+  function readyPlan(background) {
     const seen = new Set();
     for (let i = 0; i < pending.length; i++) {
+      if (Boolean(pending[i].background) !== background) continue;
       const key = identity(pending[i].page);
       if (seen.has(key)) continue;
       seen.add(key);
@@ -322,7 +502,12 @@ export function createTextBatcher(request, {
   return {
     /** Re-evaluate chunk deadlines now (an expected page finished without Luna work). */
     poke() { pump(); },
-    enqueueTextPage(page, { interactive = false, signal } = {}) {
+    /**
+     * `onRegion({ id, arabic, kind })` لكل فقاعة لحظة وصولها (مع `streamRequest` وخادم يبث)، والوعد هو
+     * الحقيقة النهائية وقد يصحّح ما بُثّ. `background`: ترجمة مقدّمة، دفعات أكبر وبعد كل ما يُقرأ.
+     */
+    enqueueTextPage(page, { interactive = false, signal, onRegion, background = false } = {}) {
+      if (streamRequest) return enqueueStream(page, { interactive, signal, onRegion, background });
       if (signal?.aborted) return Promise.reject(abortError());
 
       if (interactive) {
@@ -342,7 +527,7 @@ export function createTextBatcher(request, {
         });
       }
 
-      if (pending.length >= 24) return Promise.resolve({ status: 503, body: { error: 'busy' } });
+      if (pending.length >= MAX_PENDING) return Promise.resolve({ status: 503, body: { error: 'busy' } });
       return new Promise((resolve, reject) => {
         const entry = { page, signal, resolve, reject, queuedAt: Date.now(), cancelled: false, abort: null };
         entry.abort = () => {

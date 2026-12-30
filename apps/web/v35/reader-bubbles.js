@@ -1,0 +1,106 @@
+/**
+ * طبقة العربي فوق الصفحة: كل فقاعة في مكانها لحظة وصول عربيها، قبل أن تجهز الصورة النهائية (العقد 3).
+ *
+ * الطبقة SVG بمقاس الصورة الأصلية (`viewBox`) وبقاعدة `object-fit: contain` نفسها، فتتبع الصورة في الشريط والصفحات
+ * والتكبير وتغيّر المقاس بلا حساب ولا إعادة تخطيط: المتصفح يكبّرها كما يكبّر الصورة. شكل النص وأسطره ولونه للخطّاط
+ * (`lib/lettering.js`)، وهنا الطبقة ومكانها وتغطية النص الأصلي (`box`) وتبديلها. ما لا يدخل بحجم يُقرأ لا يُرسم:
+ * يبقى أصله حتى الصورة النهائية، فلا تبييض بلا عربي ولا عربي بلا تبييض.
+ */
+
+import { bubbleShown } from '../lib/translate-line.js';
+import { letterArt } from '../lib/translation-native.js';
+import { letterBubble, letterSvg, lettersReady, moodReady } from '../lib/lettering.js';
+
+const NS = 'http://www.w3.org/2000/svg';
+/** متن الحزمة لم يصل: لا يُقاس نص بخط ويُرسم بآخر. وبعد هذه المهلة يُرسم بخط التطبيق: لا نص يختفي بسبب ملف خط. */
+const FONT_WAIT_MS = 1500;
+const settled = new Set();
+const waiting = new Map();
+/** الخط `key` جاهز؟ وإلا يُطلب مرة واحدة، و`again` تُنادى حين يصل. */
+function fontReady(key, load, again) {
+  if (settled.has(key)) return true;
+  if (!waiting.has(key)) {
+    const done = () => { settled.add(key); const all = waiting.get(key) ?? []; waiting.delete(key); for (const fn of all) fn(); };
+    waiting.set(key, new Set());
+    void Promise.race([load(), new Promise((r) => setTimeout(r, FONT_WAIT_MS))]).then(done, done);
+  }
+  waiting.get(key).add(again);
+  return false;
+}
+const packReady = (pack, again) => fontReady(pack, () => lettersReady(pack), again);
+/** وجه نبرة بعينها (غضب، صراخ): تُعرض الفقاعة بمتن الحزمة حتى يصل، ثم تأخذه. */
+const BASE_VOICES = new Set(['speech', 'narration']); // وجهاهما مع متن الحزمة
+const faceReady = (pack, { mood, kind }, again) => (!mood && (!kind || BASE_VOICES.has(kind))) || fontReady(`${pack}|${mood ?? ''}|${kind ?? ''}`, () => moodReady(pack, mood, kind), again);
+/** خطوط الحزمة تُطلب مع فتح الفصل، قبل أول عربي. */
+export const warmLetters = (pack) => void packReady(pack, () => {});
+
+const svg = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, typeof v === 'number' ? String(Math.round(v * 10) / 10) : v); return n; };
+
+/**
+ * ما يغطي الإنجليزي: كل سطر وحده بهامشه، فلا تأكل زاوية المستطيل حد الفقاعة البيضاوية. منطقة بلا أسطر (محرك أقدم): صندوقها،
+ * وزواياه مدوّرة أكثر في البيضاوي، حيث أول سطر وآخر سطر أقصر من وسطه.
+ */
+function coverOf({ box, lines, shape, fill }, glyph) {
+  const paint = { fill: fill ?? '#ffffff' };
+  if (lines?.length) {
+    const pad = Math.max(3, glyph * 0.2);
+    const n = svg('path', paint);
+    n.setAttribute('d', lines.map(([x1, y1, x2, y2]) => `M${Math.round(x1 - pad)} ${Math.round(y1 - pad)}H${Math.round(x2 + pad)}V${Math.round(y2 + pad)}H${Math.round(x1 - pad)}Z`).join(''));
+    return n;
+  }
+  const pad = Math.max(3, glyph * 0.3);
+  const [x, y, width, height] = [box[0] - pad, box[1] - pad, box[2] - box[0] + pad * 2, box[3] - box[1] + pad * 2];
+  return svg('rect', { x, y, width, height, rx: shape === 'ellipse' && height > glyph * 2.8 ? Math.min(width, height) * 0.3 : pad * 1.6, ...paint });
+}
+
+export const layerOf = (frame) => frame?.querySelector?.(':scope > .rd-tl-layer') ?? null;
+export const removeLayer = (frame) => layerOf(frame)?.remove();
+
+/**
+ * يرسم ما وصل من فقاعات الصفحة ويحدّث ما تغيّر وحده. الطبقة موسومة ببصمة صفحتها ولا تُوضع إلا على صورة بأبعادها:
+ * إطار تبدّلت صورته (مصدر آخر) لا يأخذ عربي غيرها. `again` تُنادى حين يصل خط تنتظره فقاعة. يرجع عدد المعروضة.
+ */
+export function paintLayer(frame, img, state, again = () => {}) {
+  const { width, height, hash, pack } = state;
+  if (img.naturalWidth > 0 && Math.abs(img.naturalWidth / img.naturalHeight - width / height) > 0.02 * (width / height)) { removeLayer(frame); return 0; }
+  let layer = layerOf(frame);
+  if (layer && (layer.dataset.page !== hash || layer.dataset.pack !== pack)) { layer.remove(); layer = null; }
+  if (!layer) {
+    layer = svg('svg', { class: 'rd-tl-layer', viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'xMidYMid meet', role: 'group', 'aria-label': 'الترجمة العربية', lang: 'ar' });
+    layer.dataset.page = hash;
+    layer.dataset.pack = pack;
+    layer.style.aspectRatio = `${width} / ${height}`;
+    // التغطية كلها تحت النصوص كلها: فقاعتان متلاصقتان لا تمسح إحداهما كلام الأخرى
+    layer.append(svg('g', { class: 'rd-tl-covers' }), svg('g', { class: 'rd-tl-texts' }));
+    layer.drawn = new Map();
+    img.after(layer);
+  }
+  const [covers, texts] = layer.children;
+  for (const region of state.regions) {
+    const hit = state.arabic[region.id];
+    const arabic = bubbleShown(region, hit) ? hit.arabic.trim() : null;
+    // النص نفسه قد يعود بنبرة أو وصفة (نظرة المحرّر): الفقاعة تأخذها
+    const said = arabic && JSON.stringify([arabic, hit.kind, hit.mood, hit.emphasis, hit.recipe]);
+    const old = layer.drawn.get(region.id);
+    if ((old && old.said === said && !(old.plain && faceReady(pack, hit, again))) || (!old && !arabic)) continue;
+    old?.nodes.forEach((n) => n.remove());
+    layer.drawn.delete(region.id);
+    if (!arabic) continue;
+    if (!packReady(pack, again)) continue;
+    const plain = !faceReady(pack, hit, again);
+    const plan = letterBubble(region, arabic, { pageWidth: width, pack, kind: plain ? undefined : hit.kind, mood: plain ? 'calm' : hit.mood, emphasis: hit.emphasis, recipe: hit.recipe });
+    if (!plan) { layer.drawn.set(region.id, { said, nodes: [], shown: false }); continue; }
+    const cover = coverOf(region, Number(region.glyphHeight) || plan.size * 0.5);
+    // لون وميل: من الطبقة وحدها. حافة أو أثر (`plan.art`): الحبر يُضغط على الجهاز ويصل في مكانه، والنص الملوّن معروض قبله
+    const press = plan.art ? () => letterArt({ style: region.style, arabic, kind: hit.kind, mood: hit.mood, emphasis: hit.emphasis, recipe: hit.recipe, pack, pageWidth: width }) : null;
+    const text = letterSvg(plan, `${hash.slice(0, 8)}-${region.id}`, press ? { press } : {});
+    text.dataset.id = region.id;
+    // الخطّاط يضع الكلمات واحدة واحدة: قارئ الشاشة يقرأ الجملة كما هي
+    text.setAttribute('role', 'img');
+    text.setAttribute('aria-label', arabic);
+    covers.append(cover);
+    texts.append(text);
+    layer.drawn.set(region.id, { said, nodes: [cover, text], shown: true, plain });
+  }
+  return [...layer.drawn.values()].filter((d) => d.shown).length;
+}

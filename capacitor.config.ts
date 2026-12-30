@@ -14,6 +14,9 @@ const config: CapacitorConfig = {
   appId: 'com.vantara.app',
   appName: 'VANTARA',
   webDir: 'apps/web',
+  // Capacitor في نسخة Debug يطبع وسائط كل نداء إضافة في سجل الجهاز، من JavaScript ومن Java: مفاتيح واعتمادات ونصوص صفحات.
+  // إطفاؤه هنا هو الوحيد الذي يوقف الاثنين (رحلة «مفتاح الترجمة» تثبته على الجهاز).
+  loggingBehavior: 'none',
   android: {
     // لا محتوى مختلط: خادم المحتوى يُوصل عبر Cloudflare Tunnel وهو https.
     // الاستثناء الوحيد للشبكة المحلية مضبوط في network_security_config.xml.

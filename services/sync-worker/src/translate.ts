@@ -15,6 +15,7 @@
  */
 
 import { LETTERING_SCHEMA, normalizeLettering, validateGodTranslation, safeGodTranslation, type LetteringStyle } from './translation-lettering.ts';
+import { LUNA_EXAMPLES, LUNA_STYLE_RULES, lunaCostOf, matchSaved, type LunaUsage } from '../../../apps/web/lib/luna-core.js';
 import type { D1Database, D1PreparedStatement, Env } from './types.ts';
 
 /** يُرفع حين تتغير التعليمات تغييرًا يستحق ترجمة جديدة. */
@@ -26,9 +27,7 @@ const DEFAULT_WEEKLY_PAGES = 5000;
 /** فصل 300 صفحة يُنهي 5000 صفحة في 16 فصلًا: فالحد يُبلغ فقط حين تتجاوز الصفحات **والفصول** معًا. */
 const DEFAULT_WEEKLY_CHAPTERS = 100;
 /** سقف ما يُصرف شهريًا للتطبيق كله: ≈ 50 ريالًا. */
-const DEFAULT_MONTHLY_BUDGET_USD = 13.3;
-/** أسعار Luna لكل مليون توكن (سبتمبر 2026): إدخال، إدخال محفوظ، إخراج (التفكير ضمنه). */
-const PRICE_PER_M = { input: 0.1, cached: 0.01, output: 0.5 };
+export const DEFAULT_MONTHLY_BUDGET_USD = 13.3;
 /** ~3.4MB بعد فكّ base64؛ الجوال يصغّر الصفحة قبل الإرسال أصلًا. */
 const MAX_IMAGE_BASE64 = 4_500_000;
 const MAX_IMAGE_EDGE = 2576;
@@ -51,11 +50,7 @@ export interface Region {
 }
 
 /** ما نقرؤه من ردّ `/v1/responses` لا أكثر. */
-interface OpenAIUsage {
-  input_tokens?: number;
-  output_tokens?: number;
-  input_tokens_details?: { cached_tokens?: number };
-}
+type OpenAIUsage = LunaUsage;
 interface OpenAIResponse {
   model?: string;
   usage?: OpenAIUsage;
@@ -73,13 +68,7 @@ export interface TranslateDeps {
 }
 
 /** تكلفة ردّ واحد بالدولار من توكناته الفعلية. */
-export function costOf(usage: OpenAIUsage | undefined): number {
-  if (!usage) return 0;
-  const input = Math.max(0, usage.input_tokens ?? 0);
-  const cached = Math.min(input, Math.max(0, usage.input_tokens_details?.cached_tokens ?? 0));
-  const output = Math.max(0, usage.output_tokens ?? 0);
-  return ((input - cached) * PRICE_PER_M.input + cached * PRICE_PER_M.cached + output * PRICE_PER_M.output) / 1_000_000;
-}
+export const costOf = (usage: OpenAIUsage | undefined, tier: string | null = null): number => lunaCostOf(usage, tier);
 
 /** الشهر بتوقيت مكة: «m:2026-09». */
 export const monthOf = (now: number) => `m:${new Date(now + 3 * 3600_000).toISOString().slice(0, 7)}`;
@@ -110,6 +99,12 @@ export async function quotaState(env: TranslationEnv, userId: string, now: numbe
   };
 }
 
+/** كلفة وقعت بلا حجز سابق (نداء انقطع بعد أن دُفع، طابع العمل): على الشهر وعلى صاحبها. */
+export const chargeStatements = (env: TranslationEnv, userId: string, now: number, usd: number): D1PreparedStatement[] => [
+  env.DB.prepare('UPDATE translation_spend SET usd = usd + ?, updated_at = ? WHERE month = ?').bind(usd, now, monthOf(now)),
+  env.DB.prepare('UPDATE translation_member_spend SET usd = usd + ? WHERE month = ? AND user_id = ?').bind(usd, monthOf(now), userId),
+];
+
 /** المبلغ المحجوز لكل نداء قبل معرفة تكلفته (أعلى من صفحة عادية بكثير). */
 export const RESERVE_USD = 0.02;
 
@@ -118,7 +113,8 @@ export const RESERVE_USD = 0.02;
  * تُستدعى دائمًا بعده: تُرجع الحجز إن لم يُسوَّ (فشل، رفض، انقطاع)، ولا شيء إن سُوّي.
  */
 export interface Admission {
-  settle(usd: number): D1PreparedStatement[];
+  /** `unused`: صفحات حُجزت من الحصة ولم تأخذ ترجمة، فتُرجع مع التسوية. */
+  settle(usd: number, unused?: number): D1PreparedStatement[];
   committed(): void;
   refund(incurredUsd?: number): Promise<void>;
 }
@@ -128,25 +124,43 @@ export interface Admission {
  * والفصل من حصة الأسبوع. كل شرط يُفحص بعد الحجز نفسه، فطلبات متزامنة لا تعبر
  * السقف أو الحصة معًا. الأسبوع يُبلغ حين تتجاوز الصفحات حدها **و** الفصول حدها،
  * والفصل الذي بدأ قبلُ يكمل دائمًا. الإكمال (`countPage: false`) يحجز من سقف
- * الشهر وحده ولا يُحسب صفحة.
+ * الشهر وحده ولا يُحسب صفحة. مجموعة صفحات من فصل واحد تُحجز مرة: عدد صفحاتها ومبلغها.
  */
-export async function admit(env: TranslationEnv, userId: string, now: number, chapterKey: string | null, countPage = true): Promise<Response | Admission> {
+export async function admit(env: TranslationEnv, userId: string, now: number, chapterKey: string | null, countPage: boolean | number = true, reserveUsd = RESERVE_USD): Promise<Response | Admission> {
+  const count = Number(countPage);
   const month = monthOf(now);
   const budget = Number(env.TRANSLATE_MONTHLY_BUDGET_USD) || DEFAULT_MONTHLY_BUDGET_USD;
-  const [, reserved] = await env.DB.batch([
+  // سقف الشهر وسقف العضو معًا أو لا شيء: التذكرة تُكتب إن مرّ الاثنان، ولا يُحجز من الشهر إلا بها
+  const memberBudget = Number(env.TRANSLATE_MEMBER_BUDGET_USD) || null;
+  const token = crypto.randomUUID();
+  const [, , mine, reserved] = await env.DB.batch([
     env.DB.prepare('INSERT INTO translation_spend (month, usd, reserved, updated_at) VALUES (?, 0, 0, ?) ON CONFLICT (month) DO NOTHING').bind(month, now),
-    env.DB.prepare('UPDATE translation_spend SET reserved = reserved + ?, updated_at = ? WHERE month = ? AND usd + reserved < ?').bind(RESERVE_USD, now, month, budget),
+    env.DB.prepare('INSERT INTO translation_member_spend (month, user_id) VALUES (?, ?) ON CONFLICT (month, user_id) DO NOTHING').bind(month, userId),
+    env.DB.prepare(
+      `UPDATE translation_member_spend SET reserved = reserved + ?1, ticket = ?2 WHERE month = ?3 AND user_id = ?4 AND (?5 IS NULL OR usd + reserved < ?5)
+          AND EXISTS (SELECT 1 FROM translation_spend s WHERE s.month = ?3 AND s.usd + s.reserved < ?6)`,
+    ).bind(reserveUsd, token, month, userId, memberBudget, budget),
+    env.DB.prepare(
+      `UPDATE translation_spend SET reserved = reserved + ?1, updated_at = ?2 WHERE month = ?3
+          AND EXISTS (SELECT 1 FROM translation_member_spend m WHERE m.month = ?3 AND m.user_id = ?4 AND m.ticket = ?5)`,
+    ).bind(reserveUsd, now, month, userId, token),
   ]);
-  if (!Number(reserved?.meta?.changes ?? 0)) return reply({ error: 'monthly_budget', budgetUsd: budget }, 429);
-  const release = () => env.DB.prepare('UPDATE translation_spend SET reserved = MAX(0, reserved - ?) WHERE month = ?').bind(RESERVE_USD, month);
+  if (!Number(mine?.meta?.changes ?? 0) || !Number(reserved?.meta?.changes ?? 0)) {
+    const full = memberBudget !== null && (await env.DB.prepare('SELECT 1 AS ok FROM translation_spend WHERE month = ? AND usd + reserved < ?').bind(month, budget).first<{ ok: number }>());
+    return reply(full ? { error: 'member_budget' } : { error: 'monthly_budget', budgetUsd: budget }, 429);
+  }
+  const release = () => [
+    env.DB.prepare('UPDATE translation_spend SET reserved = MAX(0, reserved - ?) WHERE month = ?').bind(reserveUsd, month),
+    env.DB.prepare('UPDATE translation_member_spend SET reserved = MAX(0, reserved - ?) WHERE month = ? AND user_id = ?').bind(reserveUsd, month, userId),
+  ];
 
   const day = weekOf(now);
   let newChapter = false;
-  const unpage = () => [
-    env.DB.prepare('UPDATE translation_usage SET pages = MAX(0, pages - 1) WHERE user_id = ? AND day = ?').bind(userId, day),
-    ...(newChapter && chapterKey ? [env.DB.prepare('DELETE FROM translation_usage_chapters WHERE user_id = ? AND day = ? AND chapter_key = ?').bind(userId, day, chapterKey)] : []),
+  const unpage = (pages = count) => [
+    env.DB.prepare('UPDATE translation_usage SET pages = MAX(0, pages - ?) WHERE user_id = ? AND day = ?').bind(pages, userId, day),
+    ...(newChapter && chapterKey && pages >= count ? [env.DB.prepare('DELETE FROM translation_usage_chapters WHERE user_id = ? AND day = ? AND chapter_key = ?').bind(userId, day, chapterKey)] : []),
   ];
-  if (countPage) {
+  if (count) {
     const pageLimit = Number(env.TRANSLATE_WEEKLY_PAGES) || DEFAULT_WEEKLY_PAGES;
     const chapterLimit = Number(env.TRANSLATE_WEEKLY_CHAPTERS) || DEFAULT_WEEKLY_CHAPTERS;
     // دفعة واحدة = معاملة واحدة: الفحص والحجز معًا. ما زال تحت الحد (صفحاتٍ أو فصولًا)؟
@@ -160,28 +174,33 @@ export async function admit(env: TranslationEnv, userId: string, now: number, ch
             env.DB.prepare(`INSERT OR IGNORE INTO translation_usage_chapters (user_id, day, chapter_key) SELECT ?1, ?2, ?5 WHERE ${under}`).bind(userId, day, pageLimit, chapterLimit, chapterKey),
             // والصفحة تُحسب إن كان فصلها مفتوحًا (بدأ قبلُ أو فُتح الآن)
             env.DB.prepare(
-              'UPDATE translation_usage SET pages = pages + 1 WHERE user_id = ?1 AND day = ?2 AND EXISTS (SELECT 1 FROM translation_usage_chapters WHERE user_id = ?1 AND day = ?2 AND chapter_key = ?3)',
-            ).bind(userId, day, chapterKey),
+              'UPDATE translation_usage SET pages = pages + ?4 WHERE user_id = ?1 AND day = ?2 AND EXISTS (SELECT 1 FROM translation_usage_chapters WHERE user_id = ?1 AND day = ?2 AND chapter_key = ?3)',
+            ).bind(userId, day, chapterKey, count),
           ]
-        : [env.DB.prepare(`UPDATE translation_usage SET pages = pages + 1 WHERE user_id = ?1 AND day = ?2 AND ${under}`).bind(userId, day, pageLimit, chapterLimit)]),
+        : [env.DB.prepare(`UPDATE translation_usage SET pages = pages + ?5 WHERE user_id = ?1 AND day = ?2 AND ${under}`).bind(userId, day, pageLimit, chapterLimit, count)]),
     ]);
     const counted = Number(results[results.length - 1]?.meta?.changes ?? 0) > 0;
     newChapter = Boolean(chapterKey) && Number(results[1]?.meta?.changes ?? 0) > 0;
     if (!counted) {
-      await env.DB.batch([release()]);
+      await env.DB.batch(release());
       return reply({ error: 'weekly_limit', limit: pageLimit, chapterLimit }, 429);
     }
   }
   let settled = false;
   return {
     committed: () => { settled = true; },
-    settle: (usd: number) => {
-      return [env.DB.prepare('UPDATE translation_spend SET usd = usd + ?, reserved = MAX(0, reserved - ?), updated_at = ? WHERE month = ?').bind(usd, RESERVE_USD, now, month)];
+    settle: (usd: number, unused = 0) => {
+      return [
+        env.DB.prepare('UPDATE translation_spend SET usd = usd + ?1, reserved = MAX(0, reserved - ?2), updated_at = ?3 WHERE month = ?4').bind(usd, reserveUsd, now, month),
+        env.DB.prepare('UPDATE translation_member_spend SET usd = usd + ?1, reserved = MAX(0, reserved - ?2), pages = pages + ?3 WHERE month = ?4 AND user_id = ?5')
+          .bind(usd, reserveUsd, Math.max(0, count - unused), month, userId),
+        ...(count && unused > 0 ? unpage(Math.min(unused, count)) : []),
+      ];
     },
     refund: async (incurredUsd = 0) => {
       if (settled) return;
       settled = true;
-      await env.DB.batch([...(countPage ? unpage() : []), release(), ...(incurredUsd > 0 ? [env.DB.prepare('UPDATE translation_spend SET usd = usd + ?, updated_at = ? WHERE month = ?').bind(incurredUsd,now,month)] : [])]);
+      await env.DB.batch([...(count ? unpage() : []), ...release(), ...(incurredUsd > 0 ? chargeStatements(env, userId, now, incurredUsd) : [])]);
     },
   };
 }
@@ -573,22 +592,22 @@ export async function handleTranslatePage(request: Request, env: TranslationEnv,
 //    بتلميح sfx لتقرر Luna (لا يُسقط قبلها). يطابق TEXT_PROMPT_VERSION في apps/web/lib/translate.js.
 export const TEXT_PROMPT_VERSION = 4;
 export const textEngineOf = (env: TranslationEnv) => `${env.TRANSLATE_MODEL || DEFAULT_MODEL}:t${TEXT_PROMPT_VERSION}`;
+/**
+ * محرّك البث (`translation-stream.ts`): برومبته يعمل بلا صورة، وجودته لم تُقَس بعد مقابل
+ * المسار القديم، فيُحفظ باسمه: يُقرأ كغيره، ويُستبدل أو يُحذف وحده إن لزم.
+ */
+export const streamEngineOf = (env: TranslationEnv) => `${env.TRANSLATE_MODEL || DEFAULT_MODEL}:s1:t${TEXT_PROMPT_VERSION}`;
+/** ما يُقبل محفوظًا لهذه السرعة، الأفضل أولًا. */
+export const enginesFor = (env: TranslationEnv, fast: boolean) => [
+  textEngineOf(env), streamEngineOf(env),
+  ...(fast ? [`${textEngineOf(env)}:fast`, `${streamEngineOf(env)}:fast`] : []),
+];
+/** حجز الصفحة واحد للمسارين: طلب قديم وبث للصفحة نفسها لا يدفعان معًا. */
+export const claimKeyOf = (engine: string) => engine.replace(':s1:t', ':t');
 const MAX_TEXT_REGIONS = 60;
 const REGION_ID = /^[a-z0-9_-]{1,32}$/;
 
-export const TEXT_SYSTEM_PROMPT = `You are the lead translator of VANTARA's Arabic team: a fan-translation group that has followed this work from its first chapter and knows its characters, running jokes and terminology by heart. You translate one comic page at a time (manga, manhwa, manhua, webtoon strips) into Arabic that reads as if it had been written in Arabic.
-
-How you translate:
-- Translate meaning, intent and tone, never word for word. Rebuild idioms, jokes, insults and wordplay with natural Arabic equivalents so they still land.
-- Register: always clear, light Modern Standard Arabic (فصحى سلسة) of the kind professional Arabic scanlation teams use, the same on every page. Never use dialect words (no قدام، وش، ليش، راح، مو، هيك، ايش); express a character's tone through word choice and rhythm in فصحى instead. Keep each character's voice consistent: a thug is blunt and short, a noble is formal, a child is simple.
-- Rebuild each sentence in the order an Arabic speaker would say it, never the English clause order. Examples: "Wait for me, I told you!" → «قلتُ لك انتظرني!»; "You're late, you know." → «لقد تأخرت.»; "It's over, isn't it?" → «انتهى الأمر، أليس كذلك؟».
-- Keep it short enough to fit the original bubble: Arabic is often longer, so tighten wording rather than pad it.
-- Get Arabic grammar right for the speaker and addressee: gender and number agreement. Use the character list for genders; when unknown, infer from the art and context.
-- Names and terms: use the glossary exactly as given, every time. For a new proper noun or term, choose one rendering as a careful team would (transliterate personal names; translate techniques, skills, titles and organisations when the meaning matters) and report it in new_terms so it stays fixed. Report every newly identified character in characters.
-- Honorifics: drop or adapt them naturally.
-- Arabic punctuation (، ؛ ؟) with ! and … kept where they carry emotion. No diacritics except to prevent a real misreading. Western digits stay as they are.
-
-What you receive: the page image, and a list of text regions the detector found, each with an id, a draft OCR reading (may contain small mistakes), a geometry guess and a box. What you return, one entry per region id, ids exactly as given, never invented, never merged:
+export const TEXT_SYSTEM_PROMPT = `${LUNA_STYLE_RULES}What you receive: the page image, and a list of text regions the detector found, each with an id, a draft OCR reading (may contain small mistakes), a geometry guess and a box. What you return, one entry per region id, ids exactly as given, never invented, never merged:
 - id: the region id.
 - source: the original text exactly as written on the page (fix the OCR draft by reading the image).
 - kind: speech, thought, narration (caption boxes, and also box-less captions lettered over the art or a black background, like "FROM THE WORTHLESS SCOUNDRELS" or "THERE'S A RULE IN THE UNDERWORLD": the narrator's voice is always narration), sign (only text that physically exists inside the scene: shop signs, papers, screens), sfx (sound effects and onomatopoeia drawn into the art: BOOM, CLANG, 쾅, ドン), credit (scanlator credits, watermarks, site names, page numbers, ads).
@@ -599,33 +618,7 @@ Every speech, thought and narration region gets its own Arabic; null is only for
 
 Also return summary: one or two Arabic sentences on what happens on this page, used as context for the next pages. Return empty arrays when there is nothing new.
 
-Reference translations from the team's style sheet. Match this register, rhythm and brevity (English → Arabic):
-- "Get out of my way!" → «ابتعد عن طريقي!»
-- "You're... still alive?" → «أما زلت… حيًّا؟»
-- "Don't make me laugh. You? Beat him?" → «لا تُضحكني. أنت؟ تهزمه؟»
-- "I'll handle this. Take the others and go." → «سأتولى الأمر. خذ الآخرين وارحل.»
-- "Tch. Whatever." → «تش. لا يهم.»
-- "Master, please reconsider!" → «سيدي، أرجوك أعد النظر!»
-- "So this is the power of a Grandmaster..." → «إذن هذه قوة السيد الأعظم…»
-- "It's not that I want to fight. It's that I have to." → «ليس لأني أريد القتال، بل لأني مضطر.»
-- "Hey, kid. You lost?" → «أنت يا فتى، أضعت طريقك؟»
-- "That day, everything changed." (narration) → «في ذلك اليوم، تغيّر كل شيء.»
-- "Can it be...? No. Impossible." (thought) → «أيُعقل…؟ لا. مستحيل.»
-- "Big brother, wait for me!" → «أخي الكبير، انتظرني!»
-- "You dare raise your hand against the Clan?!" → «أتجرؤ على رفع يدك في وجه العشيرة؟!»
-- "Heh. Not bad, for a rookie." → «هه. ليس سيئًا لمبتدئ.»
-- "Sorry... I'm sorry..." → «آسف… أنا آسف…»
-- "Boss, we've got a problem." → «زعيم، لدينا مشكلة.»
-- "Run! Don't look back!" → «اركض! ولا تنظر خلفك!»
-- "Is that all you've got?" → «أهذا كل ما لديك؟»
-- "Lord Kang, the elders await." → «سيد كانغ، الشيوخ في انتظارك.»
-- "Ugh... my head..." → «آه… رأسي…»
-- "We meet again, Jin. It's been ten years." → «نلتقي مجددًا يا جين. مرّت عشر سنوات.»
-- "Just try it. I dare you." → «جرّب فحسب. أتحداك.»
-- "If you enjoyed the show, even the smallest coin helps." → «إن أعجبكم العرض، فحتى أصغر قطعة نقدية تُعيننا.»
-God rule: Whenever the source contains the English word God (any case or possessive), translate it ONLY as حاكم or ملك. Gods ONLY as حكام or ملوك. Never use إله, الإله, رب, الرب, آلهة, الآلهة or possessive forms for these words. Do not apply this to Godfather, good or unrelated text.
-
-Lettering: return a lettering object per region: role, ink, intensity, and up to three emphasis strings that are exact whole words/phrases in your Arabic. Follow the source image's actual typography first: its font character, weight, size changes and ink colour. Choose from the declared enums only. Neutral/auto/normal with no emphasis is the default. Blood/crimson and imposing roles are rare, deliberate choices for a key moment; never decorate every line. Do not invent style to compensate for uncertain OCR. Geometry, fit and Arabic shaping are handled by the native renderer.
+${LUNA_EXAMPLES}Lettering: return a lettering object per region: role, ink, intensity, and up to three emphasis strings that are exact whole words/phrases in your Arabic. Follow the source image's actual typography first: its font character, weight, size changes and ink colour. Choose from the declared enums only. Neutral/auto/normal with no emphasis is the default. Blood/crimson and imposing roles are rare, deliberate choices for a key moment; never decorate every line. Do not invent style to compensate for uncertain OCR. Geometry, fit and Arabic shaping are handled by the native renderer.
 
 Do not copy these sentences; copy their voice: short, natural فصحى, Arabic word order, emotion carried by rhythm and punctuation rather than by extra words.`;
 
@@ -661,6 +654,8 @@ export interface TextRegionIn {
   source: string;
   kind: string;
   box: [number, number, number, number];
+  /** ثقة OCR (0 إلى 1) إن أرسلها الجهاز: قراءة مشكوك فيها لا يُخمَّن معناها. */
+  conf?: number;
 }
 export interface TextRegionOut {
   id: string;
@@ -682,7 +677,7 @@ export function cleanTextRegionsIn(raw: unknown, width: number, height: number):
     seen.add(id);
     // كل إحداثي على محوره: x بعرض الصورة، y بارتفاعها
     const box = Array.isArray(r.box) && r.box.length === 4 ? (r.box.map((v, i) => clampInt(v, 0, i % 2 === 0 ? width : height)) as [number, number, number, number]) : ([0, 0, 0, 0] as [number, number, number, number]);
-    out.push({ id, source: typeof r.source === 'string' ? r.source.trim().slice(0, 2000) : '', kind: typeof r.kind === 'string' ? r.kind.slice(0, 20) : 'speech', box });
+    out.push({ id, source: typeof r.source === 'string' ? r.source.trim().slice(0, 2000) : '', kind: typeof r.kind === 'string' ? r.kind.slice(0, 20) : 'speech', box, ...(typeof r.confidence === 'number' && r.confidence >= 0 && r.confidence <= 1 ? { conf: r.confidence } : {}) });
   }
   return out;
 }
@@ -707,6 +702,25 @@ export function textContext(input: { seriesTitle: string | null; chapterNumber: 
   const base = contextText(input).replace(/\n\nTranslate this page\.$/, '');
   const list = input.regions.map((r) => `- ${r.id} [${r.kind}] box=${r.box.join(',')}: ${JSON.stringify(r.source)}`).join('\n');
   return `${base}\n\nRegions found on this page (id, geometry guess, box x1,y1,x2,y2, draft OCR):\n${list}\n\nTranslate this page.`;
+}
+
+export interface SavedPage {
+  engine: string;
+  regions_json: string;
+  summary: string | null;
+}
+/** المحفوظ لهذه البصمات بأفضل محرّك من القائمة، بقراءة واحدة. */
+export async function savedPages(env: TranslationEnv, hashes: string[], engines: string[]): Promise<Map<string, SavedPage>> {
+  const marks = (list: string[]) => list.map(() => '?').join(',');
+  const rows = await env.DB.prepare(`SELECT page_hash, engine, regions_json, summary FROM translation_pages WHERE page_hash IN (${marks(hashes)}) AND engine IN (${marks(engines)})`)
+    .bind(...hashes, ...engines)
+    .all<SavedPage & { page_hash: string }>();
+  const best = new Map<string, SavedPage>();
+  for (const row of rows.results ?? []) {
+    const held = best.get(row.page_hash);
+    if (!held || engines.indexOf(row.engine) < engines.indexOf(held.engine)) best.set(row.page_hash, row);
+  }
+  return best;
 }
 
 /**
@@ -742,21 +756,12 @@ export async function handleTranslateText(request: Request, env: TranslationEnv,
   // والطلب السريع يأخذ ترجمة الجودة إن وُجدت (أفضل وبلا تكلفة).
   const fast = body.speed === 'fast';
   const qualityEngine = textEngineOf(env);
-  const engines = fast ? [qualityEngine, `${qualityEngine}:fast`] : [qualityEngine];
-  let engine = engines[engines.length - 1]!;
-  let cached: { regions_json: string; summary: string | null } | null = null;
-  for (const e of engines) {
-    cached = await env.DB.prepare('SELECT regions_json, summary FROM translation_pages WHERE page_hash = ? AND engine = ?')
-      .bind(pageHash, e)
-      .first<{ regions_json: string; summary: string | null }>();
-    if (cached) {
-      engine = e;
-      break;
-    }
-  }
-  const known = new Set(regionsIn.map((r) => r.id));
-  const saved = cached ? (JSON.parse(cached.regions_json) as TextRegionOut[]).filter((r) => known.has(r.id)) : [];
-  // المحفوظ صالح ما دامت المعرّفات نفسها (نفس الصورة = نفس الكشف = نفس المعرّفات).
+  const engines = enginesFor(env, fast);
+  let engine = fast ? `${qualityEngine}:fast` : qualityEngine;
+  const cached = (await savedPages(env, [pageHash], engines)).get(pageHash) ?? null;
+  if (cached) engine = cached.engine;
+  // قارئ أحدث يسمّي الفقاعات نفسها بمعرّفات أخرى: تُعرف بنصها فلا تُدفع ثانية
+  const { regions: saved, rest } = matchSaved(regionsIn, cached ? (JSON.parse(cached.regions_json) as TextRegionOut[]) : []);
   // فقاعة سقطت من ردّ سابق لا تبقى ساقطة للأبد: تُسأل Luna عنها وحدها.
   if (cached && saved.length && !unanswered(regionsIn, saved).length) {
     return reply({ engine, cached: true, regions: saved, summary: cached.summary });
@@ -769,16 +774,15 @@ export async function handleTranslateText(request: Request, env: TranslationEnv,
   }
   // صفحة واحدة لا تُدفع مرتين: طلب متزامن لنفس البصمة (القارئ والترجمة المقدّمة معًا،
   // أو جوّالان) ينتظر ما يحفظه الأول بدل نداء ثانٍ
-  if (!(await claimPage(env, pageHash, engine, now))) {
+  const claimKey = claimKeyOf(engine);
+  if (!(await claimPage(env, pageHash, claimKey, now))) {
     const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     for (let i = 0; i < 25; i++) {
       await sleep(1000);
-      const row = await env.DB.prepare('SELECT regions_json, summary FROM translation_pages WHERE page_hash = ? AND engine = ?')
-        .bind(pageHash, engine)
-        .first<{ regions_json: string; summary: string | null }>();
-      const got = row ? (JSON.parse(row.regions_json) as TextRegionOut[]).filter((r) => known.has(r.id)) : [];
-      if (row && got.length && !unanswered(regionsIn, got).length) return reply({ engine, cached: true, regions: got, summary: row.summary });
-      const still = await env.DB.prepare('SELECT 1 AS ok FROM translation_inflight WHERE page_hash = ? AND engine = ?').bind(pageHash, engine).first<{ ok: number }>();
+      const row = (await savedPages(env, [pageHash], engines)).get(pageHash);
+      const got = row ? matchSaved(regionsIn, JSON.parse(row.regions_json) as TextRegionOut[]).regions : [];
+      if (row && got.length && !unanswered(regionsIn, got).length) return reply({ engine: row.engine, cached: true, regions: got, summary: row.summary });
+      const still = await env.DB.prepare('SELECT 1 AS ok FROM translation_inflight WHERE page_hash = ? AND engine = ?').bind(pageHash, claimKey).first<{ ok: number }>();
       if (!still) break;
     }
     return reply({ error: 'busy' }, 503);
@@ -864,7 +868,7 @@ export async function handleTranslateText(request: Request, env: TranslationEnv,
             `INSERT INTO translation_pages (page_hash, engine, series_ref, chapter_key, page_index, source_lang, width, height, regions_json, summary, created_by, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (page_hash, engine) DO UPDATE SET regions_json = excluded.regions_json, summary = COALESCE(translation_pages.summary, excluded.summary)`,
-          ).bind(pageHash, engine, seriesRef, chapterKey, pageIndex, sourceLang, width, height, JSON.stringify(merged), summary, userId, now),
+          ).bind(pageHash, engine, seriesRef, chapterKey, pageIndex, sourceLang, width, height, JSON.stringify(withRest(rest, merged)), summary, userId, now),
           // الإصلاح لا يُحسب صفحة (لم يُحجز منها)، لكن تكلفته تُسجَّل في سقف الشهر
           ...ticket.settle(incurredUsd),
           ...(repairing || deps.deferMemory ? [] : memoryStatements(env.DB, seriesRef, parsed, now, chapterKey, pageIndex)),
@@ -888,7 +892,7 @@ export async function handleTranslateText(request: Request, env: TranslationEnv,
       await ticket.refund(incurredUsd);
     }
   } finally {
-    await releasePage(env, pageHash, engine).run();
+    await releasePage(env, pageHash, claimKey).run();
   }
 }
 
@@ -919,8 +923,9 @@ export async function translationAllowed(env: TranslationEnv, userId: string): P
   return !top || top.created_by === userId;
 }
 
-export async function handleTranslateUsage(env: TranslationEnv, userId: string, now: number): Promise<Response> {
-  if (!(await translationAllowed(env, userId))) return reply({ allowed: false, configured: Boolean(env.OPENAI_API_KEY) });
+export async function handleTranslateUsage(env: TranslationEnv, userId: string, now: number, access?: { allowed: boolean; mine: boolean; managed: boolean; owner: boolean }): Promise<Response> {
+  const key = access ? { mine: access.mine } : {};
+  if (!(access?.allowed ?? (await translationAllowed(env, userId)))) return reply({ allowed: false, configured: Boolean(env.OPENAI_API_KEY), ...key });
   const q = await quotaState(env, userId, now);
   const start = Date.parse(`${weekOf(now).slice(2)}T14:00:00Z`);
   return reply({
@@ -928,13 +933,17 @@ export async function handleTranslateUsage(env: TranslationEnv, userId: string, 
     limit: q.pageLimit,
     chapters: q.chapters,
     chapterLimit: q.chapterLimit,
-    spentUsd: Math.round(q.spentUsd * 1000) / 1000,
-    budgetUsd: q.budgetUsd,
+    // صرف مفتاح المالك وسقفه له وحده: العضو يعرف أن الترجمة متاحة لا أكثر
+    ...(access?.managed && !access.owner ? {} : { spentUsd: Math.round(q.spentUsd * 1000) / 1000, budgetUsd: q.budgetUsd }),
+    ...key,
     resetsAt: start + 7 * 24 * 3600_000,
     configured: Boolean(env.OPENAI_API_KEY),
     allowed: true,
   });
 }
+
+/** ما يُحفظ للصفحة: ما دُفع لجهاز يقرؤها بمحرك آخر يبقى له، قبل الجديد (ذاكرة العمل تأخذ من الآخر)، وبحد. */
+export const withRest = <T>(rest: T[], regions: T[]): T[] => [...rest.slice(-MAX_TEXT_REGIONS), ...regions];
 
 /** مناطق طُلبت ولم تأخذ جوابًا: غائبة من الرد، أو كلام بلا عربي. اللافتة والمؤثر والحقوق بلا عربي جواب صحيح. */
 export function unanswered(asked: TextRegionIn[], got: TextRegionOut[]): TextRegionIn[] {

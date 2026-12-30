@@ -1,28 +1,22 @@
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number(n) || 0));
 const ewma = (prev, next, alpha = 0.22) => next > 0 ? (prev > 0 ? prev * (1 - alpha) + next * alpha : next) : prev;
-const ewmaObserved = (prev, next, alpha = 0.22) => prev > 0 ? prev * (1 - alpha) + Math.max(0, next) * alpha : Math.max(0, next);
 const hasNumber = value => value !== null && value !== undefined && Number.isFinite(Number(value));
 
 export const S23_SAFE_OPERATING_ENVELOPE = Object.freeze({
   thermal: Object.freeze({ coolMax: 1, warm: 2, severe: 3, critical: 4 }),
   heap: Object.freeze({ softFallbackMb: 160, hardFallbackMb: 220, softRatio: 0.55, hardRatio: 0.72 }),
-  reader: Object.freeze({ concurrencyMax: 12, prepareMax: 3, preparedMax: 14, bypassMax: 6 }),
   networkMax: 6,
-  renderReadySoft: 3,
-  renderReadyHard: 6,
 });
 
 export function createRuntimeCapacityController({ now = () => Date.now(), envelope = S23_SAFE_OPERATING_ENVELOPE } = {}) {
   const listeners = new Set();
   const networkWaiters = [];
-  const queueState = new Map();
   const heapSamples = [];
   const decisions = [];
   const state = {
     thermal: 0, heapMb: 0, heapLimitMb: 0, nativeHeapMb: 0, availMemMb: 0, totalMemMb: 0, lowMemoryThresholdMb: 0, lowMemory: false,
     gcCount: 0, gcTimeMs: 0, blockingGcCount: 0, blockingGcTimeMs: 0, blockingGcDelta: 0, blockingGcTimeDeltaMs: 0,
-    lunaMs: 12_700, analyzeMs: 4_000, renderMs: 5_100, analyzeWaitMs: 0, renderWaitMs: 0,
-    renderReady: 0, networkActive: 0, networkPending: 0,
+    lunaMs: 12_700, analyzeMs: 4_000, renderMs: 5_100, networkActive: 0, networkPending: 0,
     grade: 0, healthySamples: 0, lastGradeChange: now(), sequence: 0,
     reason: 'startup', limits: null,
   };
@@ -41,8 +35,8 @@ export function createRuntimeCapacityController({ now = () => Date.now(), envelo
     const ramRatio = state.totalMemMb > 0 ? state.availMemMb / state.totalMemMb : 1;
     const thresholdRatio = state.lowMemoryThresholdMb > 0 ? state.availMemMb / state.lowMemoryThresholdMb : Infinity;
     let grade = 0;
-    if (state.thermal >= envelope.thermal.warm || state.heapMb >= soft || state.renderReady >= envelope.renderReadySoft || thresholdRatio <= 1.5 || ramRatio < 0.08 || state.blockingGcDelta >= 2 || state.blockingGcTimeDeltaMs >= 100) grade = 1;
-    if (state.thermal >= envelope.thermal.severe || state.heapMb >= hard * 0.9 || state.renderReady >= envelope.renderReadyHard || thresholdRatio <= 1.15 || ramRatio < 0.04) grade = 2;
+    if (state.thermal >= envelope.thermal.warm || state.heapMb >= soft || thresholdRatio <= 1.5 || ramRatio < 0.08 || state.blockingGcDelta >= 2 || state.blockingGcTimeDeltaMs >= 100) grade = 1;
+    if (state.thermal >= envelope.thermal.severe || state.heapMb >= hard * 0.9 || thresholdRatio <= 1.15 || ramRatio < 0.04) grade = 2;
     if (state.thermal >= envelope.thermal.critical || state.lowMemory || state.heapMb >= hard) grade = 3;
     if (heapSlope() >= 6 && state.heapMb >= soft * 0.8) grade = Math.max(grade, 1);
     return grade;
@@ -56,7 +50,6 @@ export function createRuntimeCapacityController({ now = () => Date.now(), envelo
     if (state.heapMb >= hard) reasons.push(`heap-hard:${Math.round(state.heapMb)}MB`);
     else if (state.heapMb >= soft) reasons.push(`heap-soft:${Math.round(state.heapMb)}MB`);
     if (heapSlope() >= 6) reasons.push(`heap-rise:${heapSlope().toFixed(1)}MB/sample`);
-    if (state.renderReady >= envelope.renderReadySoft) reasons.push(`render-ready:${state.renderReady}`);
     const ramRatio = state.totalMemMb > 0 ? state.availMemMb / state.totalMemMb : 1;
     const thresholdRatio = state.lowMemoryThresholdMb > 0 ? state.availMemMb / state.lowMemoryThresholdMb : Infinity;
     if (thresholdRatio <= 1.5) reasons.push(`ram-threshold:${thresholdRatio.toFixed(2)}x`);
@@ -66,21 +59,8 @@ export function createRuntimeCapacityController({ now = () => Date.now(), envelo
     return reasons.length ? reasons.join(',') : (grade ? `pressure:${grade}` : 'green');
   }
 
-  function policyFor(grade = state.grade) {
-    const slowLunaPrepared = clamp(Math.ceil(state.lunaMs / 2_500) + 2, 6, envelope.reader.preparedMax);
-    const base = grade === 0
-      ? { concurrency: 12, prepareConcurrency: state.lunaMs >= 15_000 ? 3 : 2, maxPrepared: slowLunaPrepared, bypassConcurrency: 6, network: 6 }
-      : grade === 1
-        ? { concurrency: 9, prepareConcurrency: 2, maxPrepared: 8, bypassConcurrency: 4, network: 5 }
-        : grade === 2
-          ? { concurrency: 6, prepareConcurrency: 1, maxPrepared: 5, bypassConcurrency: 3, network: 3 }
-          : { concurrency: 3, prepareConcurrency: 1, maxPrepared: 3, bypassConcurrency: 2, network: 2 };
-    if (state.thermal >= 5) return { ...base, concurrency: 2, prepareConcurrency: 1, maxPrepared: 2, bypassConcurrency: 1, network: 1 };
-    if (state.renderReady >= envelope.renderReadyHard) {
-      return { ...base, prepareConcurrency: Math.min(base.prepareConcurrency, 1), maxPrepared: Math.min(base.maxPrepared, 4), network: Math.min(base.network, 3) };
-    }
-    return base;
-  }
+  /** نداءات Luna معًا حسب ضغط الجهاز. ترتيب الصفحات نفسه في translate-line.js. */
+  const policyFor = () => ({ network: state.thermal >= 5 ? 1 : [envelope.networkMax, 5, 3, 2][state.grade] });
 
   function emitDecision(force = false) {
     const limits = policyFor();
@@ -140,18 +120,6 @@ export function createRuntimeCapacityController({ now = () => Date.now(), envelo
     updateGrade({ healthyObservation: true });
   }
 
-  function observeStages(stages = {}) {
-    if (Object.prototype.hasOwnProperty.call(stages, 'nativeWait.analyze')) {
-      const a = Number(stages['nativeWait.analyze']);
-      if (a >= 0) state.analyzeWaitMs = ewmaObserved(state.analyzeWaitMs, a, 0.28);
-    }
-    if (Object.prototype.hasOwnProperty.call(stages, 'nativeWait.render')) {
-      const r = Number(stages['nativeWait.render']);
-      if (r >= 0) state.renderWaitMs = ewmaObserved(state.renderWaitMs, r, 0.28);
-    }
-    updateGrade({ healthyObservation: true });
-  }
-
   function observeLuna({ latencyMs = 0, status = 200 } = {}) {
     if (latencyMs > 0 && status !== 409) state.lunaMs = ewma(state.lunaMs, latencyMs, 0.25);
     if (status === 429 || status === 503) {
@@ -162,27 +130,8 @@ export function createRuntimeCapacityController({ now = () => Date.now(), envelo
     updateGrade({ healthyObservation: status >= 200 && status < 400 });
   }
 
-  function renderReady(delta) {
-    state.renderReady = Math.max(0, state.renderReady + Number(delta || 0));
-    updateGrade({ healthyObservation: delta < 0 });
-  }
-
-  function observeQueue(snapshot = {}) {
-    const lane = snapshot.lane ?? 'generic';
-    queueState.set(lane, { ...snapshot, at: now() });
-  }
-
-  function queueLimits(snapshot = {}) {
-    observeQueue(snapshot);
-    const p = policyFor();
-    if (snapshot.lane === 'job') {
-      const pauseBackground = state.grade >= 2 || state.thermal >= 3 || state.lowMemory;
-      return pauseBackground
-        ? { concurrency: 0, prepareConcurrency: 0, maxPrepared: 0, bypassConcurrency: 0 }
-        : { concurrency: 1, prepareConcurrency: 1, maxPrepared: state.grade ? 1 : 2, bypassConcurrency: 0 };
-    }
-    return { concurrency: p.concurrency, prepareConcurrency: p.prepareConcurrency, maxPrepared: p.maxPrepared, bypassConcurrency: p.bypassConcurrency };
-  }
+  /** حرارة أو ذاكرة ضاغطة: ما يُجهَّز مقدمًا ينتظر، وصفحات القارئ تكمل. */
+  const backgroundPaused = () => state.grade >= 2 || state.thermal >= 3 || state.lowMemory;
 
   function networkLimit() { return policyFor().network; }
 
@@ -248,13 +197,9 @@ export function createRuntimeCapacityController({ now = () => Date.now(), envelo
       lunaMs: Math.round(state.lunaMs),
       analyzeMs: Math.round(state.analyzeMs),
       renderMs: Math.round(state.renderMs),
-      analyzeWaitMs: Math.round(state.analyzeWaitMs),
-      renderWaitMs: Math.round(state.renderWaitMs),
-      renderReady: state.renderReady,
       networkActive: state.networkActive,
       networkPending: state.networkPending,
       limits: { ...policyFor() },
-      queues: Object.fromEntries([...queueState.entries()].map(([k, v]) => [k, { ...v }])),
       recentDecisions: decisions.slice(-8).map(({ key, ...d }) => d),
     };
   }
@@ -270,15 +215,14 @@ export function createRuntimeCapacityController({ now = () => Date.now(), envelo
       blockingGcCount: t.blockingGcCount, blockingGcTimeMs: t.blockingGcTimeMs,
       blockingGcDelta: t.blockingGcDelta, blockingGcTimeDeltaMs: t.blockingGcTimeDeltaMs,
       lunaMs: t.lunaMs, analyzeMs: t.analyzeMs, renderMs: t.renderMs,
-      analyzeWaitMs: t.analyzeWaitMs, renderWaitMs: t.renderWaitMs,
-      renderReady: t.renderReady, networkActive: t.networkActive, networkPending: t.networkPending,
-      limits: t.limits, queues: t.queues,
+      networkActive: t.networkActive, networkPending: t.networkPending,
+      limits: t.limits,
     };
   }
 
   function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
   emitDecision(true);
-  return { queueLimits, observeQueue, observePerf, observeStages, observeLuna, renderReady, withNetworkAdmission, networkLimit, telemetry, compactTelemetry, subscribe };
+  return { backgroundPaused, observePerf, observeLuna, withNetworkAdmission, networkLimit, telemetry, compactTelemetry, subscribe };
 }
 
 export const runtimeCapacity = createRuntimeCapacityController();

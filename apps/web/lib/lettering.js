@@ -1,0 +1,588 @@
+/**
+ * الخطّاط على الشاشة (العقد 5): من أسلوب الأصل (`region.style` من بكسلاته)، ونبرة المشهد (`mood`)، وحزمة العمل
+ * (`pack`) إلى حروف في أماكنها. الحساب نفسه في `Typesetter.kt` للصورة النهائية، بالخط نفسه وبالأعداد نفسها،
+ * فلا يقفز النص عند التبديل بينهما. لا DOM في التخطيط: قياس كلمة على canvas مرة واحدة، والباقي حساب.
+ *
+ * كل اختيار هنا له سببه في دليل الخطّاط (STYLE-LETTERING): العادي عادي، والقوة في الندرة.
+ */
+
+import { FACES, PACKS, GENRES, FALLBACK } from './lettering-packs.js';
+import { DUR, EASE, run } from '../v35/motion-system.js';
+
+/** ما يأتي من نموذج أو تخزين مفتاحًا لا يصل إلى خصائص موروثة. */
+const own = (table, key) => (Object.hasOwn(table, key ?? '') ? table[key] : undefined);
+
+export const packs = Object.entries(PACKS).map(([id, p]) => ({ id, name: p.name, hint: p.hint }));
+/** حزمة العمل من طابعه (`quiet`: عمل واقعي هادئ، الهدوء نفسه اختيار)؛ ما لا نعرفه يأخذ الافتراضية ولا يكسر شيئًا. */
+export const packFor = (genre, { quiet = false } = {}) => (quiet ? 'quiet' : own(GENRES, genre) ?? FALLBACK);
+export const MOODS = ['calm', 'tender', 'playful', 'broken', 'angry', 'rage', 'vow', 'menace', 'shout', 'scream', 'whisper', 'inhuman', 'system', 'title', 'epic', 'lord', 'memory'];
+
+const family = (face) => `VT-${face}`;
+const STACK = "'Vantara Sans', system-ui, sans-serif";
+
+// ── النص ──
+
+/** علامات عربية ملتصقة بما قبلها، ونقاط ثلاث حرف واحد، ولا كشيدة من خارجنا. */
+export function polish(text) {
+  return String(text ?? '')
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\u0640+/g, '')
+    .replace(/\.{2,}|…+(?:\s*…+)*/g, '…')
+    .replace(/,/g, (c, i, s) => (/\d/.test(s[i - 1] ?? '') && /\d/.test(s[i + 1] ?? '') ? c : '،'))
+    .replace(/;/g, '؛').replace(/\?/g, '؟').replace(/!+؟+|؟+!+(?:؟*!*)*/g, '؟!')
+    .replace(/[^\S\n]+([،؛؟!…:.»)\]])/g, '$1').replace(/([«([])[^\S\n]+/g, '$1')
+    .replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
+}
+
+/** كلمات لا تنتهي بها السطور: حرف جر أو نداء أو نفي ينتظر ما بعده. */
+const STICKY = new Set('في من إلى على عن مع يا لا لم لن ما أن إن أو ثم هل قد كي بل حتى كل أي غير بين هذا هذه ذلك تلك أيها أيتها سوف لكن إذا إلا'.split(' '));
+const sticky = (word) => { const w = bare(word); return !/[،.؛:!؟…]$/.test(word) && (STICKY.has(w) || (/^[وف]/.test(w) && STICKY.has(w.slice(1)))); };
+const bare = (word) => word.replace(/[\u064b-\u0652\u0670]/g, '').replace(/^[«"(\[]+|[»")\],،.؛:!؟…]+$/g, '');
+
+// ── الكشيدة ──
+
+const JOINS = 'بتثجحخسشصضطظعغفقكلمنهيئـ';
+const MARK = /[\u064b-\u0652\u0670]/;
+/**
+ * أين تُمد الكلمة: قبل آخر حرف متصل، وبعد السين والصاد أولى، وقبل التاء المربوطة والراء والدال والياء والنون.
+ * لا تُمد كلمة أقصر من أربعة أحرف ولا لفظ الجلالة ولا الكلمة التي تقف بها الجملة، ولا يُمد بعد لام قبل ألف، ولا داخل كلمة فيها لاتيني.
+ * يرجع موضع الإدخال ودرجته، أو null.
+ */
+export function kashidaAt(word, shortest = 4) {
+  const core = bare(word);
+  if (/[^\u0621-\u064a]/.test(core) || core.length < shortest || /[،.؛:!؟…]$/.test(word) || /الله|لله/.test(core)) return null;
+  const letters = [];
+  for (let i = 0; i < word.length; i++) if (/[\u0621-\u064a]/.test(word[i])) letters.push(i);
+  let best = null;
+  for (let k = 0; k < letters.length - 1; k++) {
+    const a = word[letters[k]]; const b = word[letters[k + 1]];
+    if (!JOINS.includes(a) || b === 'ء' || (a === 'ل' && 'اأإآ'.includes(b))) continue;
+    // «ال» التعريف لا تُفك، وأول الكلمة آخر ما يُمد
+    if (k < 2 && core.startsWith('ال')) continue;
+    const last = k === letters.length - 2;
+    let score = last ? 3 : 0;
+    if ('سشصض'.includes(a)) score += 4;
+    if (last && 'ةردين'.includes(b)) score += 2;
+    if ('مهجحخعغ'.includes(b) && !last) score -= 2;
+    if (k === 0) score -= 3;
+    if (!best || score > best.score) { let at = letters[k] + 1; while (MARK.test(word[at] ?? '')) at++; best = { at, score }; }
+  }
+  return best && best.score >= 3 ? best : null;
+}
+
+// ── القياس ──
+
+let context = null;
+const widths = new Map();
+/**
+ * الكلمة عند حجم 1: عرضها، وكم يصعد حبرها فوق السطر وينزل تحته. الصعود من الحبر نفسه لا من طول الألف: في الرقعة والفارسي
+ * تبدأ «بالمجيء» من فوق السطر بحرف ونصف، والحركات فوق الهمزة تزيد. وعرض السطر مجموع كلماته ومسافاته.
+ */
+export function measureWord(word, face) {
+  const key = face + '|' + word;
+  let w = widths.get(key);
+  if (w === undefined) {
+    context ??= document.createElement('canvas').getContext('2d');
+    context.direction = 'rtl'; // كما يُرسم: علامة في آخر الكلمة تتبع اتجاهها وتباعدها
+    context.font = `100px ${family(face)}, ${STACK}`;
+    const m = context.measureText(word);
+    w = { w: m.width / 100, up: Math.max(0, m.actualBoundingBoxAscent / 100) || 0, down: Math.max(0, m.actualBoundingBoxDescent / 100) || 0 };
+    if (widths.size > 6000) widths.clear();
+    widths.set(key, w);
+  }
+  return w;
+}
+
+// ── النبرة: ما يفعله كل وسم، ولا شيء غيره ──
+
+/**
+ * `face` وجه من الحزمة، `k` معامل الحجم، `slant` ميل بالدرجات، والبقية تأثير واحد لا أكثر.
+ * ما لا وسم له يُقرأ من الأصل وحده (`role` و`weight`).
+ */
+const LOOKS = {
+  tender: { face: 'light' },
+  playful: { face: 'playful' },
+  broken: { face: 'light', k: 0.92 },
+  angry: { face: 'heavy', k: 1.06 },
+  rage: { face: 'rage', k: 1.12 },
+  vow: { face: 'speech', k: 1.12, slant: 10, gradient: true },
+  menace: { face: 'heavy', k: 0.96 },
+  shout: { face: 'shout', k: 1.14 },
+  scream: { face: 'scream', k: 1.42, slant: 9 },
+  whisper: { face: 'light', k: 0.84 },
+  inhuman: { face: 'inhuman', k: 1.12 },
+  system: { face: 'system', shadow: true },
+  title: { face: 'system' },
+  epic: { face: 'epic', k: 1.08 },
+  lord: { face: 'lord', k: 1.3 },
+  memory: { face: 'memory', k: 1.08, haze: true },
+};
+const ROLE_LOOKS = { shout: LOOKS.shout, whisper: { face: 'light' }, thought: { face: 'thought', k: 1.24 }, narration: { face: 'narration' }, sign: { face: 'heavy' }, speech: { face: 'speech' } };
+/** نبرات هادئة لا تنزع من التأمل خطه: `thought` يُعرف من نوع الفقاعة، والأقوى منها يغلبه. */
+const INWARD = new Set(['calm', 'tender', 'broken']);
+
+export function lookOf(style, mood, pack, kind) {
+  const book = own(PACKS, pack) ?? PACKS[FALLBACK];
+  // التأمل يعرفه المترجم من المشهد (`kind`) أو الأصل من قوسيه
+  const role = kind === 'thought' ? 'thought' : style.role;
+  const told = role === 'thought' && (!mood || INWARD.has(mood)) ? undefined : own(LOOKS, mood);
+  // calm من المترجم تكسر ظن الشكل: علامة تعجب في فقاعة هادئة ليست صراخًا إلا إن كبّرها الأصل أو ثقّلها
+  const base = told ?? (mood === 'calm' && role === 'shout' && style.weight < 900 ? ROLE_LOOKS.speech : own(ROLE_LOOKS, role) ?? ROLE_LOOKS.speech);
+  let face = base.face;
+  if (!told && face === 'speech' && style.weight >= 900) face = 'heavy';
+  if (!told && face === 'speech' && style.weight <= 500) face = 'light';
+  const id = book[face] ?? book.speech;
+  // فقاعة واحدة عائلة واحدة: الكلمة المشدودة بأثقل ما في خط الصوت نفسه
+  return { ...base, face: id, heavy: FACES[id].bold ?? id, slant: Math.max(base.slant ?? 0, style.slant ?? 0) };
+}
+
+// ── وصفة المخرج (العقد 6): لحظة نادرة تقررها لونا من القصة ──
+
+const EDGES = new Set(['worn']);
+const EFFECTS = new Set(['drip', 'splatter', 'crack', 'frost', 'flame', 'lightning', 'smoke', 'glow']);
+const hex = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null);
+const within = (v, lo, hi, or) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
+/** الوصفة بيانات: ما خرج عن مداه يُقصّ، وما لا نعرفه يسقط وحده، والفارغة null. نظيرها `Recipe.from` في أندرويد. */
+export function recipeOf(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const ink = (Array.isArray(raw.ink) ? raw.ink : []).map(hex).filter(Boolean).slice(0, 2);
+  const fx = [];
+  for (const f of Array.isArray(raw.fx) ? raw.fx : []) if (f && EFFECTS.has(f.k) && fx.length < 2 && !fx.some((g) => g.k === f.k)) { const amt = within(f.amt, 0, 1, 0.4); if (amt > 0.02) fx.push({ k: f.k, amt, color: hex(f.color) }); }
+  // أثر واحد قوي ونظيف: أولها، ويسقط ما معه والحافة. التوهج وحده يرافق غيره لأنه نور لا مادة
+  const mark = fx.find((f) => f.k !== 'glow');
+  const kept = fx.filter((f) => f === mark || f.k === 'glow');
+  const grow = Array.isArray(raw.grow) && raw.grow.length === 2 ? raw.grow.map((v) => within(v, 0.8, 1.5, 1)) : null;
+  const out = { ink, flow: raw.flow === 'down' ? 'down' : 'across', edge: !mark && EDGES.has(raw.edge) ? raw.edge : 'clean', fx: kept, grow: grow && grow[0] !== grow[1] ? grow : null, hit: typeof raw.hit === 'string' && raw.hit.trim() ? polish(raw.hit) : null, lean: within(raw.lean, -12, 12, 0), rise: within(raw.rise, -8, 8, 0) };
+  return ink.length || kept.length || out.edge !== 'clean' || out.grow || out.hit || out.lean || out.rise ? out : null;
+}
+
+// ── التنضيد ──
+
+/** نصف العرض الآمن بين صفّين: أضيق ما بينهما. */
+function halfBetween(rows, from, to) {
+  const a = Math.floor((from - rows.top) / rows.step);
+  const b = Math.floor((to - rows.top - 0.01) / rows.step);
+  if (a < 0 || b >= rows.half.length) return 0;
+  let m = Infinity;
+  for (let i = a; i <= b; i++) if (rows.half[i] < m) m = rows.half[i];
+  return m;
+}
+
+/** أفضل توزيع للكلمات على `n` سطر: امتلاء متساوٍ لكل سطر من عرضه المتاح، ولا سطر ينتهي بكلمة تنتظر ما بعدها. */
+function breakInto(words, space, size, n, room) {
+  const count = words.length;
+  let total = 0;
+  for (const w of words) total += w.w * size;
+  total += space * size * (count - n);
+  let sum = 0;
+  for (const r of room) sum += r;
+  const fill = total / sum;
+  if (!(fill <= 1)) return null;
+  let row = new Float64Array(count + 1).fill(Infinity);
+  row[0] = 0;
+  const from = [];
+  for (let l = 0; l < n; l++) {
+    const next = new Float64Array(count + 1).fill(Infinity);
+    const back = new Int16Array(count + 1).fill(-1);
+    for (let j = l + 1; j <= count - (n - 1 - l); j++) {
+      let w = -space * size;
+      for (let i = j - 1; i >= l; i--) {
+        w += (words[i].w + space) * size;
+        if (w > room[l]) break;
+        if (row[i] === Infinity) continue;
+        const gap = w / room[l] - fill;
+        let cost = row[i] + gap * gap;
+        if (j < count) { if (words[j - 1].sticky) cost += 0.09; cost -= words[j - 1].pause; }
+        if (count > 3 && j - i === 1 && w < room[l] * 0.55) cost += j === count ? 0.06 : 0.03;
+        if (cost < next[j]) { next[j] = cost; back[j] = i; }
+      }
+    }
+    row = next;
+    from.push(back);
+  }
+  if (row[count] === Infinity) return null;
+  const cuts = [];
+  for (let l = n - 1, j = count; l >= 0; l--) { const i = from[l][j]; cuts.unshift([i, j]); j = i; }
+  return { cost: row[count] / n, cuts };
+}
+
+/** فراغ الأمان حول المساحة (من هامش القياس نفسه): حرف أو حركة قد تدخله، ولا تتجاوزه إلى إطار الفقاعة. */
+const EASE_IN = 0.10;
+/** كل كلمة في سطرها: من يمينها إلى يسارها حول المحور. */
+const spansOf = (words, [i, j], space, size) => {
+  let w = -space;
+  for (let k = i; k < j; k++) w += words[k].w + space;
+  let right = (w * size) / 2;
+  const out = [];
+  for (let k = i; k < j; k++) { out.push({ right, left: right - words[k].w * size, up: words[k].up * size, down: words[k].down * size }); right -= (words[k].w + space) * size; }
+  return out;
+};
+/** المسافة التي لا يلمس فيها سطر الذي تحته: من كلمتين متقابلتين فعلًا، لا من أطول حرف في الخط. */
+function crowd(lines) {
+  let need = 0;
+  for (let l = 1; l < lines.length; l++) for (const a of lines[l - 1]) for (const b of lines[l]) if (a.left < b.right && b.left < a.right) need = Math.max(need, (a.down + b.up) * 0.85);
+  return need;
+}
+/** يُجلس الكتلة بحبرها كله داخل المساحة: يزيحها قليلًا إن ضاق أعلاها أو أسفلها، أو null إن خرج حبر. */
+function seat(lines, first, lead, size, rows, lean) {
+  const ease = EASE_IN * size;
+  const top = rows.top - ease;
+  const bottom = rows.top + rows.half.length * rows.step + ease;
+  let high = Infinity;
+  let low = -Infinity;
+  lines.forEach((line, l) => { for (const w of line) { high = Math.min(high, first + l * lead - w.up); low = Math.max(low, first + l * lead + w.down); } });
+  if (low - high > bottom - top) return null;
+  const shift = high < top ? top - high : low > bottom ? bottom - low : 0;
+  for (let l = 0; l < lines.length; l++) for (const w of lines[l]) {
+    const base = first + shift + l * lead;
+    const from = Math.max(rows.top, base - w.up);
+    const to = Math.min(bottom - ease, base + w.down);
+    const reach = Math.max(w.right, -w.left) + lean * Math.max(Math.abs(base - w.up - rows.cy), Math.abs(base + w.down - rows.cy));
+    if (to > from && halfBetween(rows, from, to) + ease < reach) return null;
+  }
+  return first + shift;
+}
+
+/** يضع النص في المساحة بحجم واحد: يجرّب كل عدد أسطر ويختار ما يشبه شكل الفقاعة. */
+function setAt(words, space, size, face, rows, tight, lean = 0) {
+  const open = face.lead * size * tight;
+  const tall = rows.half.length * rows.step;
+  const rise = face.asc * size;
+  const drop = face.desc * size;
+  let best = null;
+  const most = Math.min(words.length, Math.floor((tall - rise - drop * 0.5) / open) + 1);
+  for (let n = 1; n <= most; n++) {
+    let lead = open;
+    let first = 0;
+    let lines = null;
+    let spans = null;
+    const room = [];
+    for (let pass = 0; pass < 2; pass++) {
+      // الكتلة المرئية من رأس ألف السطر الأول إلى بطن آخر سطر، ومنتصفها منتصف المساحة
+      first = rows.cy - ((n - 1) * lead + rise + drop * 0.35) / 2 + rise;
+      room.length = 0;
+      for (let l = 0; l < n; l++) { const base = first + l * lead; room.push(2 * (halfBetween(rows, base - rise * 0.92, base + drop * 0.30) - lean * Math.abs(base - rise / 2 - rows.cy))); }
+      lines = room.some((r) => r < size * 0.6) ? null : breakInto(words, space, size, n, room);
+      if (!lines) break;
+      spans = lines.cuts.map((cut) => spansOf(words, cut, space, size));
+      const need = crowd(spans);
+      if (need <= lead + 1e-9) break;
+      lead = need;
+      if (pass) { lines = null; break; }
+    }
+    if (!lines) continue;
+    first = seat(spans, first, lead, size, rows, lean);
+    if (first === null) continue;
+    let wide = 0;
+    for (const [i, j] of lines.cuts) { let w = -space; for (let k = i; k < j; k++) w += words[k].w + space; if (w * size > wide) wide = w * size; }
+    const across = wide / (2 * Math.max(...rows.half));
+    const down = ((n - 1) * lead + rise + drop * 0.35) / tall;
+    // كتلة نسبتها كنسبة الفقاعة: لا شريط يلامس الجانبين ولا عمود يلامس السقف
+    const cost = lines.cost + 0.10 * (across - down) ** 2 + (across > 0.94 ? 0.02 : 0) + (down > FULL ? 0.03 : 0) + 0.004 * n;
+    if (!best || cost < best.cost) best = { cost, cuts: lines.cuts, room: spans.map((line, l) => { const base = first + l * lead; return Math.min(room[l], 2 * halfBetween(rows, Math.max(rows.top, base - Math.max(...line.map((w) => w.up))), Math.min(rows.top + tall, base + Math.max(...line.map((w) => w.down))))); }), first, lead, full: down > FULL };
+  }
+  return best;
+}
+
+const flawed = (words, cuts) => cuts.some(([i, j]) => (j < words.length && words[j - 1].sticky) || (words.length > 3 && j - i === 1));
+
+/**
+ * كشيدة واحدة على الأكثر، حين يقصر سطر عن جاريه بوضوح. أول كلمة في الجملة وكلمة تشد وحدها تُمد طويلًا إن خدمها المد
+ * («لقـــــد سئمتُ»)، وغيرهما بقدر قليل. لا في النظام ولا البطاقة ولا الهمس ولا في خط لا يقبلها.
+ */
+function stretch(lines, room, look, size, measure) {
+  if (!FACES[look.face].tatweel || lines.length < 3) return;
+  let pick = null;
+  lines.forEach((line, i) => {
+    const beside = Math.min(lines[i - 1]?.w ?? Infinity, lines[i + 1]?.w ?? Infinity);
+    const gap = (Math.min(beside * 0.96, room[i] * 0.92) - line.w) / size;
+    if (gap < 1.1) return;
+    line.words.forEach((word, k) => {
+      // الكلمة المشدودة وجهها غير وجه السطر: مدّتها بمقاس خطها هي، وخط لا يقبل المد لا يُمد
+      const own = word.heavy ? look.heavy : look.face;
+      const unit = FACES[own].tatweel * word.scale;
+      if (!unit) return;
+      const lead = word.i === 0 || word.heavy;
+      const at = kashidaAt(word.text, lead ? 3 : 4);
+      if (!at) return;
+      const score = at.score + gap * 2 + (k === line.words.length - 1 ? 1 : 0) + (lead ? 3 : 0) - (sticky(word.text) && !lead ? 2 : 0);
+      if (!pick || score > pick.score) pick = { score, line, k, at: at.at, own, unit, gap, most: lead ? 1.9 : 1.2 };
+    });
+  });
+  if (!pick) return;
+  const n = Math.floor(Math.min(pick.gap, pick.most) / pick.unit);
+  if (n < 1) return;
+  const word = pick.line.words[pick.k];
+  const text = word.text.slice(0, pick.at) + 'ـ'.repeat(n) + word.text.slice(pick.at);
+  const m = measure(text, pick.own);
+  pick.line.words[pick.k] = { ...word, text, w: m.w * word.scale, up: m.up * word.scale, down: m.down * word.scale };
+  pick.line.w += (m.w * word.scale - word.w) * size;
+}
+
+/** الكلمة التي تشد وحدها: أثقل وأكبر بشعرة. */
+const PULL = 1.12;
+/** وحين لا أثقل في عائلة الصوت تكبر الكلمة أكثر قليلًا، ليُقرأ الشدّ قرارًا. */
+const SWELL = 1.2;
+/** كلمة الضربة في لحظة نادرة: تملأ مكانها. */
+const HIT = 1.3;
+const RIGID = new Set(['system', 'title', 'whisper', 'scream', 'broken']);
+/** كتلة تملأ أكثر من هذا من ارتفاع المساحة تبدو محشورة. */
+const FULL = 0.92;
+const STEPS = [1, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46];
+/** أصغر حجم بصري يُقرأ على شاشة عرضها 360: نحو 7 بكسل. */
+const SMALLEST = 0.0195;
+/** وما دون 9.4 بكسل على الشاشة نفسها يخفّ وزنه. */
+const SMALL = 0.026;
+
+/** أسلوب لمنطقة جاءت بلا قياس (محرك أقدم): من مساحتها ولونها وارتفاع حرفها. */
+export function styleFrom(region, pageWidth) {
+  const [x1, y1, x2, y2] = region.area ?? region.box;
+  const step = Math.max(2, Math.round((y2 - y1) / 40));
+  const n = Math.max(1, Math.floor((y2 - y1) / step));
+  const half = Array.from({ length: n }, (_, i) => {
+    const t = Math.abs(((i + 0.5) / n) * 2 - 1);
+    return Math.max(0, Math.round(((x2 - x1) / 2) * (region.shape === 'ellipse' ? Math.sqrt(1 - t * t) : 1)));
+  });
+  const glyph = Number(region.glyphHeight) || pageWidth * 0.017;
+  return { role: region.kind === 'narration' ? 'narration' : 'speech', size: Math.min(pageWidth * 0.056, Math.max(glyph * 1.9, pageWidth * 0.031)), fill: region.ink ?? '#111111', stroke: null, glow: null, slant: 0, rotate: 0, weight: 700, paper: region.fill ?? '#ffffff', flat: true, rows: { cx: (x1 + x2) / 2, cy: (y1 + y2) / 2, top: y1, step, half } };
+}
+
+const heavySet = (text, emphasis) => {
+  const marked = new Set();
+  for (const part of emphasis ?? []) for (const w of polish(part).split(/\s+/)) if (w) marked.add(bare(w));
+  return text.split(' ').map((w) => marked.size > 0 && marked.has(bare(w)));
+};
+
+/**
+ * تخطيط فقاعة بوحدات الصورة، أو null إن لم يدخل النص بحجم يُقرأ (تبقى المنطقة أصلها).
+ * `measure(word, face)` عرض الكلمة عند حجم 1؛ يُحقن في الاختبار.
+ */
+export function letterBubble(region, arabic, { pageWidth, pack, mood, emphasis, kind, recipe: raw } = {}, measure = measureWord) {
+  const text = polish(arabic);
+  if (!text) return null;
+  const style = region.style ?? styleFrom(region, pageWidth);
+  const recipe = recipeOf(raw);
+  const look = lookOf(style, mood, pack, kind);
+  if (recipe?.lean) look.slant = recipe.lean;
+  const plan = place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measure);
+  // حرف صغير وثقيل معًا كتلة سوداء: حين يصغر الحجم يخفّ الوزن درجة
+  const book = own(PACKS, pack) ?? PACKS[FALLBACK];
+  const lighter = look.face === book.heavy ? book.speech : look.face === book.speech ? book.light : null;
+  if (!plan || !lighter || mood === 'title' || plan.size / FACES[look.face].scale >= pageWidth * SMALL) return plan;
+  return place(text, style, { ...look, face: lighter, heavy: look.face }, pageWidth, pack, mood, emphasis, recipe, measure) ?? plan;
+}
+
+function place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measure) {
+  if (mood === 'title' && text.includes('\n')) return card(text.split('\n'), emphasis, style, look, pack, pageWidth, recipe, measure);
+  const plain = text.replace(/\n/g, ' ');
+  const heavy = heavySet(plain, emphasis);
+  const struck = heavySet(plain, recipe?.hit ? [recipe.hit] : null);
+  const list = plain.split(' ');
+  let big = 1;
+  const words = list.map((w, i) => {
+    const pull = heavy[i] || struck[i];
+    const swell = (recipe?.grow ? recipe.grow[0] + (recipe.grow[1] - recipe.grow[0]) * (list.length > 1 ? i / (list.length - 1) : 1) : 1) * (struck[i] ? HIT : heavy[i] ? (look.heavy === look.face ? SWELL : PULL) : 1);
+    if (swell > big) big = swell;
+    const scale = swell * (pull ? FACES[look.heavy].scale / FACES[look.face].scale : 1);
+    const m = measure(w, pull ? look.heavy : look.face);
+    return { text: w, i, heavy: pull, scale, w: m.w * scale, up: m.up * scale, down: m.down * scale, sticky: sticky(w), pause: /[.!؟…]$/.test(w) ? 0.035 : /[،؛:]$/.test(w) ? 0.012 : 0 };
+  });
+  // كلمة كبرت في الجملة ترفع سطرها: الارتفاع والمسافة من أكبر كلمة
+  const face = { ...FACES[look.face], asc: FACES[look.face].asc * big, lead: FACES[look.face].lead * (1 + (big - 1) * 0.75) };
+  const space = measure('\u00a0', look.face).w * face.gap;
+  const target = style.size * (look.k ?? 1) * face.scale;
+  const legible = Math.min(target, pageWidth * SMALLEST * face.scale);
+  const rows = style.rows;
+  const lean = Math.abs(Math.tan((look.slant * Math.PI) / 180)) + Math.abs(Math.tan(((recipe?.rise ?? 0) * Math.PI) / 180)) * 0.5;
+  let set = null;
+  let size = target;
+  // محاولة أخيرة لهامشٍ كتبه الأصل نفسه أصغر من حدّنا: يصغر بقدره، فلا يُحجب عربي عن إنجليزي بصغره
+  const tries = [[1, legible], [0.9, legible], ...(style.size < pageWidth * 0.026 ? [[0.9, legible * 0.7]] : [])];
+  for (const [tight, floor] of tries) {
+    // درجة أو اثنتان أصغر تُقبلان إن أنقذتا سطرًا ينتهي بحرف جر أو كلمة يتيمة أو كتلة تلامس حافتي الفقاعة، لا لغير ذلك
+    let spare = 0;
+    for (const s of STEPS) {
+      const at = Math.max(floor, target * s);
+      const next = setAt(words, space, at, face, rows, tight, lean);
+      if (next && (!set || next.cost + 0.02 * spare < set.cost)) { set = next; size = at; }
+      if (set && ((!set.full && !flawed(words, set.cuts)) || ++spare > 2)) break;
+      if (at === floor) break;
+    }
+    if (set) break;
+  }
+  if (!set) return null;
+  const lines = set.cuts.map(([i, j]) => { const own = words.slice(i, j); return { words: own, w: own.reduce((a, w) => a + w.w + space, -space) * size }; });
+  if (!recipe?.grow && !RIGID.has(mood)) stretch(lines, set.room, look, size, measure);
+  return dress(lines.map((line, i) => ({ ...line, size, face: look.face, y: set.first + i * set.lead })), style, look, rows, size, space, recipe);
+}
+
+/** بطاقة تعريف: لقب آلي، ثم اسم يُكرَّم بخطه وأكبر، ثم صلة أصغر. كتلة واحدة على محور واحد. */
+function card(parts, emphasis, style, look, pack, pageWidth, recipe, measure) {
+  const book = own(PACKS, pack) ?? PACKS[FALLBACK];
+  const marked = (emphasis ?? []).map(polish);
+  let name = parts.findIndex((p) => marked.includes(p));
+  if (name < 0) name = parts.length > 2 ? 1 : 0;
+  const { rows } = style;
+  const tall = rows.half.length * rows.step;
+  const layers = parts.filter(Boolean).map((text, i) => ({ text, id: i === name ? book.honor : look.face, k: i === name ? 1.45 : i < name ? 0.92 : 0.78 }));
+  for (const s of STEPS) {
+    const placed = [];
+    let y = 0;
+    for (const layer of layers) {
+      const face = FACES[layer.id];
+      const size = style.size * layer.k * face.scale * s;
+      if (size < pageWidth * SMALLEST * face.scale * 0.9) return null;
+      const space = measure('\u00a0', layer.id).w * face.gap;
+      const words = layer.text.split(' ').map((text, i) => ({ text, i, scale: 1, pause: 0, ...measure(text, layer.id) }));
+      const all = words.reduce((a, w) => a + w.w + space, -space) * size;
+      const wide = 2 * Math.max(...rows.half) * 0.94;
+      const cut = all <= wide ? [[0, words.length]] : breakInto(words, space, size, 2, [wide, wide])?.cuts;
+      if (!cut) { y = Infinity; break; }
+      for (const [i, j] of cut) {
+        const own = words.slice(i, j);
+        const up = Math.max(...own.map((w) => w.up)) * size;
+        const down = Math.max(...own.map((w) => w.down)) * size;
+        if (placed.length) y += up + style.size * s * 0.14;
+        placed.push({ words: own, w: own.reduce((a, w) => a + w.w + space, -space) * size, size, space, face: layer.id, y, rise: up, drop: down });
+        y += down;
+      }
+    }
+    if (!(y < Infinity)) continue;
+    const rise = placed[0].rise;
+    if (y + rise > tall) continue;
+    const first = rows.cy - (y + rise) / 2 + rise;
+    for (const l of placed) l.y += first;
+    if (placed.every((l) => l.w <= 2 * halfBetween(rows, l.y - l.rise, l.y + l.drop - 0.01) + 2 * EASE_IN * l.size)) return dress(placed, style, look, rows, placed[0].size, 0, recipe);
+  }
+  return null;
+}
+
+const channel = (c, k) => parseInt(c.slice(1 + k * 2, 3 + k * 2), 16);
+const light = (c) => (0.299 * channel(c, 0) + 0.587 * channel(c, 1) + 0.114 * channel(c, 2)) > 140;
+const neutral = (c) => Math.max(channel(c, 0), channel(c, 1), channel(c, 2)) - Math.min(channel(c, 0), channel(c, 1), channel(c, 2)) <= 38;
+
+const linear = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const luminance = (c) => 0.2126 * linear(channel(c, 0)) + 0.7152 * linear(channel(c, 1)) + 0.0722 * linear(channel(c, 2));
+export const contrast = (a, b) => { const x = luminance(a); const y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+/** يغمّق اللون أو يفتّحه بصبغته حتى يُقرأ على خلفيته. نظير `LetterStyleProbe.readable`. */
+export function readable(fill, on) {
+  if (contrast(fill, on) >= 4.5) return fill;
+  const end = contrast('#111111', on) >= contrast('#ffffff', on) ? '#111111' : '#ffffff';
+  for (let k = 1; k <= 10; k++) { const c = '#' + [0, 1, 2].map((i) => Math.trunc(channel(fill, i) + (channel(end, i) - channel(fill, i)) * (k / 10)).toString(16).padStart(2, '0')).join(''); if (contrast(c, on) >= 4.5) return c; }
+  return end;
+}
+
+/**
+ * كلمات السطر على خط واحد مستقيم، كما صممها مصمم الخط. كل كلمة تُرسم في مكانها لا السطر كله: بعض الخطوط (الرقعة) يقرّب
+ * الكلمات عبر المسافة، وأندرويد يشكّل كلمة كلمة، فكان السطر نفسه يخرج بعرضين.
+ */
+function settle(line, rows, gap) {
+  let right = rows.cx + line.w / 2;
+  return line.words.map((word) => { const w = word.w * line.size; const x = right - w / 2; right -= w + gap * line.size; return { text: word.text, heavy: !!word.heavy, x, y: line.y, size: line.size * word.scale }; });
+}
+
+/** التلوين والتأثير: لون الأصل وحدّه وتوهجه كما قيست، ثم تأثير النبرة الواحد أو وصفة المخرج. */
+function dress(lines, style, look, rows, size, space, recipe) {
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  const out = lines.map((line) => {
+    box[0] = Math.min(box[0], rows.cx - line.w / 2); box[2] = Math.max(box[2], rows.cx + line.w / 2);
+    for (const w of line.words) { box[1] = Math.min(box[1], line.y - w.up * line.size); box[3] = Math.max(box[3], line.y + w.down * line.size); }
+    const words = settle(line, rows, line.space ?? space).map(({ heavy, ...w }) => ({ ...w, family: family(heavy ? look.heavy : line.face) }));
+    return { text: line.words.map((w) => w.text).join(' '), x: rows.cx, y: line.y, width: line.w, size: line.size, family: family(line.face), words };
+  });
+  // اللون للرسام أولًا: حرف لوّنه الأصل يبقى بلونه، مهما كانت النبرة أو الوصفة
+  const ground = style.stroke?.color ?? style.glow?.color ?? style.paper ?? '#ffffff';
+  const free = neutral(style.fill);
+  let fill = style.fill;
+  let gradient = null;
+  if (free && recipe?.ink.length) { const c = recipe.ink.map((i) => readable(i, ground)); if (c.length > 1) gradient = { from: c[0], to: c[1], flow: recipe.flow }; else [fill] = c; }
+  else if (free && look.gradient) gradient = light(style.fill) ? { from: '#ff5a4d', to: '#b3121a', flow: 'across' } : { from: '#d80a12', to: '#1c0204', flow: 'across' };
+  // البرق نور: على ورق فاتح خيط باهت يعبر الحروف، فيصير توهجًا بلونه. وعلى السواد صاعقة
+  const shines = (f) => f.k === 'glow' || (f.k === 'lightning' && light(ground));
+  const halo = recipe?.fx.find(shines);
+  const art = recipe && (recipe.edge !== 'clean' || recipe.fx.some((f) => !shines(f)));
+  return {
+    family: out[0].family, weight: 400, size, fill, gradient,
+    stroke: style.stroke ? { color: style.stroke.color, width: style.stroke.width * size * 2 } : null,
+    glow: style.glow ? { color: style.glow.color, size: style.glow.size * size * 2 } : halo ? { color: halo.color ?? recipe.ink[0] ?? '#ffffff', size: (0.09 + 0.18 * halo.amt) * size * 2, strength: 0.55 } : look.haze && !light(fill) ? { color: '#000000', size: 0.30 * size * 2, strength: 0.07, dy: 0.10 * size } : null,
+    shadow: look.shadow && light(fill) ? { dy: 0.05 * size, color: '#000000', opacity: 0.35 } : null,
+    slant: look.slant, rotate: (style.rotate ?? 0) - (recipe?.rise ?? 0), center: [rows.cx, (box[1] + box[3]) / 2], box, lines: out, art: !!art,
+  };
+}
+
+// ── الرسم ──
+
+/** توهج يذوب إلى الصفر: حدود متداخلة شفافية كل منها تكمل ما تحتها إلى منحنى ناعم. */
+export const GLOW = [[1, 0.05], [0.88, 0.08], [0.76, 0.12], [0.64, 0.17], [0.52, 0.24], [0.4, 0.33], [0.28, 0.45], [0.16, 0.6]];
+const NS = 'http://www.w3.org/2000/svg';
+const r1 = (v) => String(Math.round(v * 10) / 10);
+const node = (tag, attrs, kids = []) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, typeof attrs[k] === 'number' ? r1(attrs[k]) : attrs[k]); n.append(...kids); return n; };
+
+/**
+ * عنصر SVG كامل للفقاعة. لا filter: الضبابية نسخ شفافة، والتوهج حدود متراكبة، فلا كلفة على التمرير.
+ *
+ * `press(plan)` لحظة نادرة (`plan.art`): الأصلي يضغط الحبر من شكل الحروف ويرجع `{ src, x, y, width, height }` بوحدات
+ * الصورة، أو null فيبقى النص بلونه. النص ظاهر من أول لحظة، ثم يستيقظ حبره في مكانه: الحروف نفسها، فلا قفزة.
+ */
+export function letterSvg(plan, id, { press = null } = {}) {
+  // علامة اتجاه في أول كل قطعة: ما يبدأ برقم أو لاتيني يبقى عربي الاتجاه
+  const texts = () => plan.lines.flatMap((line) => line.words.map((w) => { const t = node('text', { x: w.x, y: w.y, 'font-size': w.size, 'font-family': `${w.family}, ${STACK}` }); t.textContent = '\u200f' + w.text; return t; }));
+  const layer = (attrs) => node('g', attrs, texts());
+  const turn = [];
+  const [cx, cy] = plan.center;
+  if (plan.rotate) turn.push(`rotate(${r1(plan.rotate)} ${r1(cx)} ${r1(cy)})`);
+  if (plan.slant) turn.push(`translate(${r1(cx)} ${r1(cy)}) skewX(${r1(-plan.slant)}) translate(${r1(-cx)} ${r1(-cy)})`);
+  const g = node('g', { 'text-anchor': 'middle', direction: 'rtl', 'font-weight': '400', 'stroke-linejoin': 'round', ...(turn.length ? { transform: turn.join(' ') } : {}) });
+  let fill = plan.fill;
+  if (plan.gradient) {
+    const key = `vt-${id}`;
+    const { from, to, flow } = plan.gradient;
+    const [x1, y1, x2, y2] = plan.box;
+    const line = flow === 'down' ? { x1: 0, x2: 0, y1, y2 } : { x1: x2, x2: x1, y1: 0, y2: 0 };
+    g.append(node('defs', {}, [node('linearGradient', { id: key, gradientUnits: 'userSpaceOnUse', ...line }, [node('stop', { offset: '0', 'stop-color': from }), node('stop', { offset: '0.9', 'stop-color': to })])]));
+    fill = `url(#${key})`;
+  }
+  if (plan.glow) for (const [k, o] of GLOW) g.append(node('g', { opacity: String(Math.round(o * (plan.glow.strength ?? 1) * 1000) / 1000), ...(plan.glow.dy ? { transform: `translate(0 ${r1(plan.glow.dy)})` } : {}) }, [layer({ fill: 'none', stroke: plan.glow.color, 'stroke-width': plan.glow.size * k })]));
+  if (plan.shadow) g.append(node('g', { transform: `translate(0 ${r1(plan.shadow.dy)})`, opacity: String(plan.shadow.opacity) }, [layer({ fill: plan.shadow.color })]));
+  if (plan.stroke) g.append(layer({ fill: 'none', stroke: plan.stroke.color, 'stroke-width': plan.stroke.width }));
+  const body = layer({ fill });
+  g.append(body);
+  if (!plan.art || !press) return g;
+  // الصورة خارج الميل والدوران: رُسمت بهما
+  const stage = node('g', {}, [g]);
+  Promise.resolve().then(() => press(plan)).then((art) => {
+    if (!art?.src) return;
+    const image = node('image', { href: art.src, x: art.x, y: art.y, width: art.width, height: art.height, opacity: '0' });
+    const wake = () => { if (!stage.isConnected) return; image.setAttribute('opacity', '1'); run(image, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.move }); run(body, [{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration: DUR.big, easing: EASE.move, onDone: () => body.remove() }); };
+    image.addEventListener('load', wake, { once: true });
+    stage.append(image);
+  }).catch(() => { /* الأثر زينة: النص باقٍ كما هو */ });
+  return stage;
+}
+
+// ── الخطوط ──
+
+const loading = new Map();
+const BASE = new URL('../fonts/lettering/', import.meta.url);
+function load(face) {
+  if (!loading.has(face)) {
+    const font = new FontFace(family(face), `url(${new URL(face + '.woff2', BASE)}) format('woff2')`);
+    loading.set(face, font.load().then((f) => { document.fonts.add(f); for (const key of widths.keys()) if (key.startsWith(face + '|')) widths.delete(key); return true; }, () => { loading.delete(face); return false; }));
+  }
+  return loading.get(face);
+}
+/** خطوط الحزمة قبل أول قياس، فلا قياس بخط ورسم بآخر ولا وميض: المتن أولًا، ووجوه النبرات تلحق في الخلفية. */
+export function lettersReady(pack) {
+  const book = own(PACKS, pack) ?? PACKS[FALLBACK];
+  const need = [...new Set([book.speech, book.light, book.heavy, book.narration, book.shout])];
+  return Promise.all(need.map(load)).then((all) => {
+    for (const f of new Set([book.rage, book.system, book.scream, book.inhuman, book.playful, book.epic, book.honor, book.lord, book.memory, book.thought])) load(f);
+    return all.every(Boolean);
+  });
+}
+/** وجه النبرة بعينها: يُنتظر قبل رسم فقاعتها فقط. */
+export function moodReady(pack, mood, kind) {
+  const book = own(PACKS, pack) ?? PACKS[FALLBACK];
+  const faces = [book[own(LOOKS, mood)?.face ?? 'speech'], ...(kind === 'thought' ? [book.thought] : []), ...(mood === 'title' ? [book.honor] : [])];
+  return Promise.all([...new Set(faces.flatMap((f) => [f, FACES[f].bold ?? f]))].map(load)).then((all) => all.every(Boolean));
+}

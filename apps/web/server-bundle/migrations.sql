@@ -1973,3 +1973,68 @@ CREATE INDEX IF NOT EXISTS latest_signals_event ON latest_signals (event_id, sou
 ALTER TABLE trusted_devices ADD COLUMN owner_proof_due INTEGER;
 -- بصمة شبكة طالب الانضمام: حد للطلبات المعلّقة من شبكة واحدة
 ALTER TABLE membership_requests ADD COLUMN source_hash TEXT;
+
+-- === 0072_translation_character.sql ===
+-- طابع كل عمل كما تقرؤه Luna من صفحاته الأولى: عالمه ونبرة راويه ومستواه اللغوي. قصير ويدخل سياق كل نداء.
+-- pages: كم صفحة بُني عليها ومتى يستحق تحديثًا. توسيع فقط.
+CREATE TABLE IF NOT EXISTS translation_profiles (
+  series_ref TEXT PRIMARY KEY,
+  genre      TEXT,
+  notes      TEXT,
+  pages      INTEGER NOT NULL DEFAULT 0,
+  built_at_pages INTEGER,
+  building_at INTEGER,
+  updated_at INTEGER NOT NULL
+);
+
+-- === 0073_translation_key.sql ===
+-- مفتاح الترجمة الذي يضعه المالك من التطبيق (العقد 4). الصف واحد، والمفتاح مشفّر دائمًا (AES-GCM) بسر من أسرار
+-- العامل لا من هذه القاعدة: نسخة منها وحدها لا تفتحه. توسيع فقط.
+CREATE TABLE IF NOT EXISTS translation_keys (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  ciphertext  TEXT NOT NULL,
+  iv          TEXT NOT NULL,
+  last4       TEXT NOT NULL,
+  saved_at    INTEGER NOT NULL,
+  saved_by    TEXT NOT NULL,
+  rejected    TEXT,
+  who         TEXT NOT NULL DEFAULT 'me' CHECK (who IN ('me', 'members', 'all')),
+  monthly_usd REAL NOT NULL,
+  member_usd  REAL
+);
+CREATE TABLE IF NOT EXISTS translation_key_members (
+  user_id  TEXT PRIMARY KEY,
+  added_at INTEGER NOT NULL
+);
+-- صرف كل حساب في الشهر: للسقف الاختياري، وليرى المالك من صرف كم
+CREATE TABLE IF NOT EXISTS translation_member_spend (
+  month    TEXT NOT NULL,
+  user_id  TEXT NOT NULL,
+  usd      REAL NOT NULL DEFAULT 0,
+  reserved REAL NOT NULL DEFAULT 0,
+  pages    INTEGER NOT NULL DEFAULT 0,
+  ticket   TEXT,
+  PRIMARY KEY (month, user_id)
+);
+
+-- === 0074_translation_direction.sql ===
+-- المخرج الفني (العقد 6): ألوان شخصيات العمل كما رُسمت، ولحظات كل فصل بميزانية. توسيع فقط.
+-- looks: JSON للهويات الثابتة. look_chapter: آخر فصل طُلبت أو قُرئت صفحاته لها. look_idle: فصول متتالية لم تُضف شيئًا.
+ALTER TABLE translation_profiles ADD COLUMN looks TEXT;
+ALTER TABLE translation_profiles ADD COLUMN look_chapter TEXT;
+ALTER TABLE translation_profiles ADD COLUMN look_idle INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS translation_moments (
+  series_ref  TEXT NOT NULL,
+  chapter_key TEXT NOT NULL,
+  page_index  INTEGER NOT NULL,
+  fx          INTEGER NOT NULL,
+  weight      INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL,
+  PRIMARY KEY (series_ref, chapter_key, page_index)
+);
+
+-- === 0075_translation_presence.sql ===
+-- صوت الشخصية الثابت في العمل كله: lord (شرير أو صاحب هيبة) أو inhuman. أول ما يثبت يبقى. توسيع فقط.
+ALTER TABLE translation_characters ADD COLUMN presence TEXT;
+-- عمل هادئ لا يتغير خطه أصلًا
+ALTER TABLE translation_profiles ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;

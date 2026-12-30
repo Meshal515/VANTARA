@@ -45,7 +45,7 @@ describe('capabilities', () => {
   });
 });
 
-describe('translation and Rafiq (paid keys): Debug on the original server only (owner, 5 Dec 2026)', () => {
+describe('translation and Rafiq (paid keys): Debug only (owner, 5 Dec 2026)', () => {
   const release = { features: { translation: ['apk', 'pwa', 'desktop'], rafiq: ['apk', 'pwa', 'desktop'] }, flags: {} };
   it('never in Stable, on any server', () => {
     for (const name of ['translation', 'rafiq']) {
@@ -53,10 +53,12 @@ describe('translation and Rafiq (paid keys): Debug on the original server only (
       expect(supports(name, { platform: 'apk', release, debug: false, keyedServer: false })).toBe(false);
     }
   });
-  it('in Debug, only on the server that holds the keys', () => {
-    for (const name of ['translation', 'rafiq']) {
-      expect(supports(name, { platform: 'apk', release, debug: true, keyedServer: true })).toBe(true);
-      expect(supports(name, { platform: 'apk', release, debug: true, keyedServer: false })).toBe(false);
-    }
+  it('in Debug, Rafiq only on the server that holds its key', () => {
+    expect(supports('rafiq', { platform: 'apk', release, debug: true, keyedServer: true })).toBe(true);
+    expect(supports('rafiq', { platform: 'apk', release, debug: true, keyedServer: false })).toBe(false);
+  });
+  // قرار أحدث (المالك، 30 ديسمبر 2026): المفتاح يضعه الشخص من التطبيق على جهازه أو خادمه، فلا خادم بعينه للترجمة
+  it('in Debug, translation on any server: the person brings the key', () => {
+    for (const keyedServer of [true, false]) expect(supports('translation', { platform: 'apk', release, debug: true, keyedServer })).toBe(true);
   });
 });
