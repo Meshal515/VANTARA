@@ -1,6 +1,7 @@
 // فصل كامل بساعة وهمية: خط الصفحة (translate-line.js) وطابور Luna (translate-batch.js) حقيقيان، والصور والجهاز وOpenAI بدائل
 // بأزمنة مقيسة. يجيب في ثوانٍ عن «ماذا يفعل هذا الحد بفصل من 200 صفحة على جواله؟» بلا متصفح ولا مفتاح ولا كلفة.
-//   node tools/ui-qa/translate-sim.mjs [--pages 100] [--window 6] [--asking 24] [--chunk 2500] [--copy 62.7] [--read 1.6] [--limit 12] [--heat 1] [--leave 30] [--job]
+//   node tools/ui-qa/translate-sim.mjs [--pages 100] [--window 6] [--asking 24] [--chunk 2500] [--copy 62.7] [--read 1.6] [--limit 12] [--heat 1] [--leave 30] [--job] [--drops 0.2]
+// `--drops`: نسبة صفحات النص التي سقطت فيها خمس فقاعات لخمسة أسباب. يعدّ نداءات المراجعة الذاتية وما بقي أجنبيًا، ويقدّر كلفتها.
 // الأزمنة: الكشف من تقرير S23 (30 ديسمبر 2026: 1.00 ث لصفحة نص و0.69 بلا نص، اثنتان معًا)، وLuna من 3 فصول حقيقية من حاسوب
 // (أول سطر 0.75 ث، ثم 165مث للفقاعة، ثم نظرة المحرّر 5.5-6.8 ث وهي بعد ظهور العربي)، و180مث بين نداء وآخر لأن ممر الكشف كان مشغولًا 87%).
 // الرسم (0.8 ث، و3 ث لصفحة فيها نص فوق رسم) وتنزيل الصورة فرضان لم يُقاسا على جوال. `device` = ثواني عمل الممرين.
@@ -48,7 +49,7 @@ export const S23 = Object.freeze({
  * `limit`: نداءات في الدقيقة قبل 429 (null = بلا حد). `read`: ثوانٍ لكل صفحة يقرؤها القارئ (null = واقف على الأولى).
  * يرجع زمن كل حدث لكل صفحة من فتح الفصل، بالثواني.
  */
-export async function simulate({ pages = 100, window = undefined, asking = undefined, chunk = undefined, copy = null, read = null, limit = null, bubbles = 5.5, blank = 0.31, art = 0.1, heat = 0, via = 'reader', leave = null, times = {}, clock = virtualClock() } = {}) {
+export async function simulate({ pages = 100, window = undefined, asking = undefined, chunk = undefined, copy = null, read = null, limit = null, bubbles = 5.5, blank = 0.31, art = 0.1, heat = 0, via = 'reader', leave = null, drops = 0, times = {}, clock = virtualClock() } = {}) {
   const T = { ...S23, ...times };
   const [{ createPageLine }, { createTextBatcher }, translate] = await Promise.all(['translate-line.js', 'translate-batch.js', 'translate.js'].map((f) => import(new URL(`../../apps/web/lib/${f}`, import.meta.url))));
   const began = clock.now();
@@ -58,7 +59,10 @@ export async function simulate({ pages = 100, window = undefined, asking = undef
     const n = roll(i, 1) < blank ? 0 : Math.max(1, Math.round((bubbles / (1 - 0.31)) * (0.4 + 1.2 * roll(i, 2)) * 0.69));
     return Array.from({ length: n }, (_x, r) => ({ id: `r${r}`, source: `LINE NUMBER ${r} OF PAGE ${i} SAID ALOUD.`, status: 'pending', kind: 'speech', box: [0, r * 20, 90, r * 20 + 15], confidence: 0.95, flat: !(r === n - 1 && roll(i, 3) < art) }));
   });
+  const WHY = ['none', 'blank', 'latin', 'late', 'rule'];
+  if (drops) book.forEach((regions, i) => { if (regions.length && roll(i, 5) < drops) WHY.forEach((drop, k) => regions.push({ id: `d${k}`, source: `DROPPED LINE ${k} OF PAGE ${i}.`, status: 'pending', kind: 'speech', box: [0, 500 + k * 20, 90, 515 + k * 20], confidence: 0.95, flat: true, drop, ...(drop === 'late' ? { needsEyes: true, source: '' } : drop === 'rule' ? { status: 'skipped:no_text', source: '!', confidence: 0.84 } : {}) })); });
   const seen = book.map(() => ({ first: null, text: null, ready: null, final: null, fail: null }));
+  const reviews = [];
   const stats = { calls: 0, throttled: 0, most: 0, renders: 0, quick: 0 };
   // الجهاز: الكشف (اثنتان معًا) والرسم ممران، ويبطئ كل منهما الآخر حين يعملان معًا
   const device = { quick: 0, render: 0 };
@@ -66,6 +70,8 @@ export async function simulate({ pages = 100, window = undefined, asking = undef
   const work = async (lane, ms) => { device[lane] += 1; const other = lane === 'quick' ? 'render' : 'quick'; const took = ms * (device[other] ? 1 + T.contention : 1); spent[lane] += took / 1000; await clock.wait(took); device[lane] -= 1; };
   const records = [];
   const engine = {
+    get eyes() { return drops > 0; },
+    quickEyes: async ({ path, ids }) => { await clock.wait(120); return { regions: book[Number(path.slice(1))].filter((r) => ids.includes(r.id)).map((r, k) => ({ ...r, source: '', needsEyes: true, crop: k + 1 })), sheet: { mediaType: 'image/jpeg', data: '', width: 1024, height: 600 } }; },
     quickPage: async ({ path, pageHash }) => { stats.quick += 1; const regions = book[Number(path.slice(1))]; await work('quick', regions.length ? T.quickText : T.quickBlank); await clock.wait(T.overhead); return { pageHash, width: 100, height: 1000, textless: !regions.length, regions, perf: { quickParallel: 2, thermal: 2, stages: {}, counts: {} } }; },
     analyzePage: async ({ path }) => { await work('render', 900); return { width: 100, height: 1000, regions: book[Number(path.slice(1))], perf: {} }; },
     renderPage: async ({ path, regions }) => { stats.renders += 1; await work('render', book[Number(path.slice(1))].some((r) => !r.flat) ? T.renderArt : T.render); return { path: '/x.webp', translated: regions.length, failed: [], perf: { stages: {}, counts: {} } }; },
@@ -74,6 +80,7 @@ export async function simulate({ pages = 100, window = undefined, asking = undef
   const minute = [];
   const streamRequest = async (_path, body) => {
     stats.calls += 1;
+    if (body.pages.some((p) => p.regions.some((r) => r.reread))) reviews.push(body.pages);
     while (minute.length && minute[0] < clock.now() - 60_000) minute.shift();
     if (limit && minute.length >= limit) { stats.throttled += 1; await clock.wait(200); return { status: 429, error: 'busy' }; }
     minute.push(clock.now());
@@ -84,8 +91,8 @@ export async function simulate({ pages = 100, window = undefined, asking = undef
       await clock.wait(T.first);
       for (const p of body.pages) for (const r of p.regions) { await clock.wait(T.region); send({ t: 'region', pageHash: p.pageHash, id: r.id, arabic: 'عربي', kind: 'speech' }); }
       send({ t: 'lines' });
-      await clock.wait(T.tail);
-      for (const p of body.pages) send({ t: 'page', pageHash: p.pageHash, status: 200, body: { engine: 'sim:t4', regions: p.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: 'عربي' })) } });
+      await clock.wait(body.pages.every((p) => p.regions.every((r) => r.reread)) ? 0 : T.tail); // قراءة ثانية لا تمر على المحرّر
+      for (const p of body.pages) send({ t: 'page', pageHash: p.pageHash, status: 200, body: { engine: 'sim:t4', regions: p.regions.flatMap((r) => { const drop = r.reread ? null : book[p.pageIndex ?? Number(String(p.pageHash).split('/').pop())]?.find((x) => x.id === r.id)?.drop; return drop === 'none' ? [] : [{ id: r.id, kind: 'speech', arabic: drop === 'blank' ? null : drop === 'latin' ? 'YUTA' : 'عربي' }]; }) } });
       send({ t: 'done' }); active -= 1; c.close();
     } });
     return { status: 200, response: new Response(out, { headers: { 'content-type': 'application/x-ndjson' } }) };
@@ -99,7 +106,7 @@ export async function simulate({ pages = 100, window = undefined, asking = undef
   book.forEach((regions, i) => line.add({ key: `${name}${i}`, chapterKey: name, index: i, sync: {}, via,
     meta: { chapterKey: name, pageIndex: i, pageCount: pages, sourceLang: 'en' },
     load: async () => { await clock.wait(T.image * (0.6 + 0.8 * roll(i, 4))); return `http://localhost/_capacitor_file_/${i}`.replace('/_capacitor_file_//', '/_capacitor_file_/'); },
-    on: { bubbles: (s) => { if (Object.values(s.arabic).some((h) => h.arabic)) seen[i].first ??= at(); if (s.answered) seen[i].text ??= at(); if (s.ready) seen[i].ready ??= at(); }, final: (r) => { seen[i].final ??= at(); seen[i].text ??= at(); seen[i].ready ??= at(); seen[i].image = Boolean(r.image); }, text: () => { seen[i].ready ??= at(); }, fail: (code) => { seen[i].fail = code; } } }));
+    on: { bubbles: (s) => { if (Object.values(s.arabic).some((h) => h.arabic)) seen[i].first ??= at(); if (s.answered) seen[i].text ??= at(); if (s.ready) seen[i].ready ??= at(); }, final: (r) => { seen[i].final ??= at(); seen[i].text ??= at(); seen[i].ready ??= at(); seen[i].image = Boolean(r.image); seen[i].foreign = (r.regions ?? []).filter((x) => x.drop && x.arabic !== 'عربي').length; }, text: () => { seen[i].ready ??= at(); }, fail: (code) => { seen[i].fail = code; } } }));
   let reading = 0;
   let left = false;
   // `leave`: يخرج من الفصل بعد هذه الصفحة
@@ -116,11 +123,11 @@ export async function simulate({ pages = 100, window = undefined, asking = undef
   const mid = (xs) => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
   const round = (x) => (x == null ? null : Math.round(x * 100) / 100);
   return { chapter: round(chapter), firstPage: round(seen.find((s) => s.first != null)?.first), firstBubble: round(mid(seen.map((s) => s.first))), luna: round(mid(quick.map((r) => r.stages.luna)) / 1000), queue: round(mid(quick.map((r) => r.native?.luna?.clientBatchWaitMs)) / 1000), finalsBeforeText: early, allFinal: round(Math.max(...seen.map((s) => s.final ?? 0))),
-    stalls: stops.map((s, i) => [i, round(s)]).filter(([, s]) => s > 0.06), stallTotal: round(stops.reduce((a, b) => a + b, 0)), stallMax: round(Math.max(0, ...stops)), copied, ...stats, device: { quick: Math.round(spent.quick), render: Math.round(spent.render) }, deviceAtText, records };
+    stalls: stops.map((s, i) => [i, round(s)]).filter(([, s]) => s > 0.06), stallTotal: round(stops.reduce((a, b) => a + b, 0)), stallMax: round(Math.max(0, ...stops)), copied, ...stats, device: { quick: Math.round(spent.quick), render: Math.round(spent.render) }, deviceAtText, ...(drops ? { dropped: book.flat().filter((r) => r.drop).length, stillForeign: seen.reduce((n, s) => n + (s.foreign ?? 0), 0), reviewCalls: reviews.length, reviewed: reviews.flat().reduce((n, p) => n + p.regions.length, 0) } : {}), reviews, seen, stops, records };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : Number(process.argv[i + 1]); };
-  const { records, ...out } = await simulate({ pages: arg('pages'), window: arg('window'), asking: arg('asking'), chunk: arg('chunk'), copy: arg('copy') ?? null, read: arg('read') ?? null, limit: arg('limit') ?? null, heat: arg('heat') ?? 0, leave: arg('leave') ?? null, via: process.argv.includes('--job') ? 'job' : 'reader', times: Object.fromEntries(['image', 'quickText', 'renderArt', 'quickBlank', 'render', 'tail', 'region'].filter((k) => arg(k) !== undefined).map((k) => [k, arg(k)])) });
+  const { records, reviews, seen: _seen, stops: _stops, ...out } = await simulate({ pages: arg('pages'), window: arg('window'), asking: arg('asking'), chunk: arg('chunk'), copy: arg('copy') ?? null, read: arg('read') ?? null, limit: arg('limit') ?? null, heat: arg('heat') ?? 0, leave: arg('leave') ?? null, drops: arg('drops') ?? 0, via: process.argv.includes('--job') ? 'job' : 'reader', times: Object.fromEntries(['image', 'quickText', 'renderArt', 'quickBlank', 'render', 'tail', 'region'].filter((k) => arg(k) !== undefined).map((k) => [k, arg(k)])) });
   console.log(JSON.stringify(out));
 }

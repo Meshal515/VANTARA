@@ -144,6 +144,8 @@ export async function quickSeam({ above, below, apart = false, chapterKey = null
   return p.quickSeam({ above, below, apart, priority, ...where(chapterKey, pageIndex) });
 }
 
+/** هذا الإصدار من التطبيق يملك `quickEyes`: بدونه لا مراجعة ولا ضغطة، والصفحة كما كانت. */
+export const quickEyesAvailable = () => typeof plugin()?.quickEyes === 'function';
 /**
  * مقصوصات مناطق بعينها لـLuna بلا كشف ثانٍ: `ids` من الصفحة بأي حالة، و`at` = [x, y] بإحداثياتها لما تحت الإصبع.
  * يرجع { regions, sheet }، و`regions` فارغة إن لم يكن هناك نص. null = الإضافة لا تملكها.

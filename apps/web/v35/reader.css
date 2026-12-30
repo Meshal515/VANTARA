@@ -631,6 +631,7 @@
   cursor: pointer;
 }
 .v35.rd-tl-off .rd-tl-retry { display: none; }
+.v35 .rd-page > .rd-tl-press { position: absolute; margin: -12px 0 0 -12px; z-index: 3; pointer-events: none; filter: drop-shadow(0 0 3px #000); }
 .v35 .rd-page > img.rd-page--translated { transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 
 /* «نجهّز الفصل بالعربي»: فوق الصفحات، لا يحجب الشريط */

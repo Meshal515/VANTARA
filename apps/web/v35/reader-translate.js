@@ -20,7 +20,7 @@ import { choosePack, chosenPack, onTranslateSettings, packOf, readTranslateSetti
 import { supports } from '../lib/capabilities.js';
 import { hasJob } from '../lib/translate-jobs.js';
 import { pageLine } from '../lib/translate-line.js';
-import { downloadModels, focusPage, formatBytes, modelsStatus, nativeTranslationAvailable } from '../lib/translation-native.js';
+import { downloadModels, focusPage, formatBytes, modelsStatus, nativeTranslationAvailable, quickEyesAvailable } from '../lib/translation-native.js';
 import { hiddenIn, layerOf, paintLayer, removeLayer, warmLetters } from './reader-bubbles.js';
 import { askedLang, isForeignRow, learnOnce } from '../lib/translate-learn.js';
 import { recordPerf } from '../lib/translate-perf.js';
@@ -203,7 +203,7 @@ export function createReaderTranslation(deps) {
 
   function attach(seg) {
     if (!needsTranslation(seg.row)) return;
-    seg.tl = { results: new Map(), bubbles: new Map(), hidden: new Set(), queued: false, failed: new Set(), tries: new Map() };
+    seg.tl = { results: new Map(), bubbles: new Map(), hidden: new Set(), extra: new Map(), queued: false, failed: new Set(), tries: new Map() };
   }
 
   /** تُقرأ بالعربي الآن: الصورة النهائية، أو الفقاعات وقد غطّت كل نصها. */
@@ -227,6 +227,9 @@ export function createReaderTranslation(deps) {
       else if (!seg.tl.hidden.has(index)) { seg.tl.hidden.add(index); line.needsFinal?.(state.hash); }
       return;
     }
+    // ما تُرجم بعد اكتمال الصفحة: فوق صورتها النهائية وحده، إلى أن تُرسم صورتها الجديدة
+    const extra = seg.tl.extra.get(index);
+    if (extra && img.complete && isOn()) return void paintLayer(slot.frame, img, extra, () => paintSoon(seg, index));
     const swap = () => {
       swapPageImage(img, result, isOn(), () => {
         seg.tl?.results.delete(index);
@@ -340,6 +343,11 @@ export function createReaderTranslation(deps) {
   /** صفحة في خط الصفحة السريعة: عربيها يُعرض وهو يصل، والصورة النهائية تتبعه. */
   function enqueuePage(seg, index, { again = false, retry = false } = {}) {
     if (!seg.tl || seg.tl.left || stopped || disabledReason || !isOn() || translationReady(seg.tl.results.get(index))) return;
+    line.add({ ...specOf(seg, index), again, retry });
+  }
+
+  /** الصفحة كما يعرفها الخط: مكانها وصورتها وما يُفعل بما يصل منها. */
+  function specOf(seg, index) {
     const chapterKey = keyOf(seg.row);
     const settle = () => {
       if (!pageReady(seg, index)) return;
@@ -348,12 +356,20 @@ export function createReaderTranslation(deps) {
       stall.settled({ chapterKey, pageIndex: index });
     };
     const live = (fn) => (value) => { if (!stopped && !seg.tl.left) fn(value); };
-    line.add({
-      key: `${queuePrefix(seg)}${index}`, chapterKey, index, meta: metaOf(seg, index), sync, via: 'reader', again, retry,
+    return {
+      key: `${queuePrefix(seg)}${index}`, chapterKey, index, meta: metaOf(seg, index), sync, via: 'reader',
       apart: () => root.dataset?.mode === 'paged',
       load: () => getImage(seg, index),
       on: {
-        bubbles: live((state) => { seg.tl.bubbles.set(index, state); if (!seg.tl.results.has(index)) paintSoon(seg, index); settle(); }),
+        bubbles: live((state) => {
+          seg.tl.bubbles.set(index, state);
+          if (state.touched && seg.tl.results.has(index)) {
+            const ids = new Set([...(seg.tl.extra.get(index)?.regions ?? []).map((r) => r.id), ...state.touched]);
+            seg.tl.extra.set(index, { ...state, regions: state.regions.filter((r) => ids.has(r.id)) });
+            paintSoon(seg, index);
+          } else if (!seg.tl.results.has(index)) paintSoon(seg, index);
+          settle();
+        }),
         // النص اكتمل والرسم النهائي لم يكتمل بعد محاولاته: الفقاعات هي ما يُعرض
         text: live((state) => {
           seg.tl.bubbles.set(index, state);
@@ -365,6 +381,7 @@ export function createReaderTranslation(deps) {
         }),
         final: live((result) => {
           seg.tl.results.set(index, result);
+          seg.tl.extra.delete(index);
           seg.tl.failed.delete(index);
           clearFailed(seg, index);
           paint(seg, index);
@@ -372,7 +389,36 @@ export function createReaderTranslation(deps) {
         }),
         fail: live((code) => failed(seg, index, code)),
       },
-    });
+    };
+  }
+
+  /**
+   * ضغطة مطوّلة: ما تحت الإصبع يُترجم حالًا، أيًا كان. بلا زر على الشاشة: دائرة صغيرة عند الإصبع حتى يصل الجواب، وكلمة إن لم
+   * يكن هناك ما يُترجم.
+   */
+  async function touch(seg, index, x, y) {
+    const frame = seg?.slots[index]?.frame;
+    const img = frame?.querySelector(':scope > img');
+    if (stopped || !seg?.tl || !img?.naturalWidth || !isOn() || !quickEyesAvailable() || frame.querySelector(':scope > .rd-tl-press')) return;
+    if (disabledReason) return void toast(TRANSLATE_ERRORS[disabledReason]);
+    // الصورة داخل إطارها بقاعدة الاحتواء: في الصفحات قد يكون على جانبيها فراغ
+    const box = img.getBoundingClientRect();
+    const k = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+    const at = [((x - box.left - box.width / 2) / k) / img.naturalWidth + 0.5, ((y - box.top - box.height / 2) / k) / img.naturalHeight + 0.5];
+    if (at.some((v) => !(v >= 0 && v < 1))) return;
+    globalThis.navigator?.vibrate?.(12);
+    const mark = el('i', 'rd-spinner rd-spinner--sm rd-tl-press');
+    const page = frame.getBoundingClientRect();
+    mark.style.left = `${x - page.left}px`;
+    mark.style.top = `${y - page.top}px`;
+    frame.append(mark);
+    const out = await line.touch(specOf(seg, index), at);
+    // نص فوق رسم لا تكتبه الطبقة: الدائرة تبقى حتى تصل صورته
+    if (out.found && !out.known && out.flat === false) { const end = Date.now() + 15_000; while (!stopped && mark.isConnected && !seg.tl.results.get(index)?.regions?.some((r) => r.arabic === out.arabic) && Date.now() < end) await new Promise((r) => setTimeout(r, 120)); }
+    mark.remove();
+    if (stopped || seg.tl.left) return;
+    if (out.known) toast(out.arabic);
+    else if (!out.found) toast(TRANSLATE_ERRORS[out.code] ?? 'ما لقيت كلام هنا');
   }
 
   function failed(seg, index, code) {
@@ -579,6 +625,7 @@ export function createReaderTranslation(deps) {
       if (!seg.tl) continue;
       unqueue(seg);
       seg.tl.results.clear();
+      seg.tl.extra.clear();
       seg.tl.bubbles.clear();
       seg.tl.queued = false;
     }
@@ -596,5 +643,5 @@ export function createReaderTranslation(deps) {
     // التفعيل واختيار ذكية/سريعة يبقيان حتى تخرج من صفحة العمل (`endWorkSession`)، لا من الفصل
   }
 
-  return { attach, onImage, enqueue, focus, toggle, start, speed: () => speedOf(ref), pack: () => packId(packOf(ref)), setPack, destroy, needs: needsTranslation, isOn, enabled };
+  return { attach, onImage, enqueue, focus, touch, toggle, start, speed: () => speedOf(ref), pack: () => packId(packOf(ref)), setPack, destroy, needs: needsTranslation, isOn, enabled };
 }
