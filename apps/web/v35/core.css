@@ -1267,17 +1267,6 @@ html[data-motion='off'] .v35 .dock {
   z-index: 40; 
 }
 
-.v35 #home > .header .header-start,
-.v35 #home > .header .header-end {
-  transition: opacity 200ms ease;
-}
-
-.v35 #home.layering.header-scroll-fade > .header .header-start,
-.v35 #home.layering.header-scroll-fade > .header .header-end {
-  opacity: 0;
-  pointer-events: none;
-  transition-duration: 120ms;
-}
  /* الترويسة فوق الطبقات المتحركة */
 
 .v35 #home > .home-view.layer-standby,

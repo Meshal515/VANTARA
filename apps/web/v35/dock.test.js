@@ -184,99 +184,36 @@ describe('layer model', () => {
     }
   });
 
-  it('keeps the old header for top/top, but fades when either source or destination is scrolled', () => {
+  // بلاغ المالك (30 ديسمبر 2026): «تطلع كلمة فانتارا فوق جزء من الثانية وأنا نازل… أبي تبديل سلس مهما كان نازل قسم ومرتفع قسم»
+  it('الترويسة مع صفحتها وحدها: ثابتة حين يكون القسمان في الأعلى، ولا تومض أبدًا وأنت نازل', () => {
     const host = document.getElementById('home'), v = views();
     const header = document.createElement('header'); header.className = 'header';
-    const brand = document.createElement('div'); brand.className = 'brand-lockup';
-    header.append(brand); host.prepend(header);
+    host.prepend(header);
     const originalScrollTo = globalThis.scrollTo, originalScrollY = globalThis.scrollY;
     globalThis.scrollTo = ({ top }) => { globalThis.scrollY = top; };
     globalThis.scrollY = 0;
+    /** ظهور الترويسة في كل إطار من التبديل. */
+    const during = (id) => { layers.go(id); const seen = [header.style.opacity]; for (let i = 0; i < 30 && layers.moving; i++) { tick(16); seen.push(header.style.opacity); } tick(200); return seen.filter((x) => x !== '').map(Number); };
+    let layers;
     try {
-      const layers = createLayers({ views: v, host, current: 'manga' });
-      // Both at the top: no fading of the brand or header action buttons.
-      layers.go('anime');
-      expect(host.classList.contains('header-scroll-fade')).toBe(false);
-      tick(170);
-      expect(brand.style.opacity).toBe('');
-      tick(440);
-      expect(layers.section).toBe('anime');
-
-      // Source scrolled, target at top: hide then show.
+      layers = createLayers({ views: v, host, current: 'manga' });
+      expect(Math.min(...during('anime'))).toBe(1); // أعلى إلى أعلى: لا تخفت لحظة
       globalThis.scrollY = 310;
-      layers.go('manga');
-      expect(host.classList.contains('header-scroll-fade')).toBe(true);
-      tick(95);
-      expect(Number(brand.style.opacity)).toBeLessThan(1);
-      tick(440);
-      expect(layers.section).toBe('manga');
-      expect(brand.style.opacity).toBe('');
-
-      // Source at top, destination remembers 310px: still fade.
-      expect(globalThis.scrollY).toBe(0);
-      layers.go('anime');
-      expect(host.classList.contains('header-scroll-fade')).toBe(true);
-      tick(110);
-      expect(Number(brand.style.opacity)).toBeLessThan(1);
-      tick(440);
-      expect(layers.section).toBe('anime');
+      const enter = during('manga'); // نازل إلى أعلى: مخفية من أول إطار ثم تدخل مرة واحدة
+      expect(enter[0]).toBe(0);
+      expect(enter).toEqual([...enter].sort((a, b) => a - b));
+      const leave = during('anime'); // أعلى إلى نازل: تخرج مرة واحدة ولا تعود
+      expect(leave[0]).toBe(1);
+      expect(leave).toEqual([...leave].sort((a, b) => b - a));
+      expect(leave.at(-1)).toBe(0);
       expect(globalThis.scrollY).toBe(310);
-
-      // Scrolled source -> top destination.
-      layers.go('cinema');
-      expect(host.classList.contains('header-scroll-fade')).toBe(true);
-      tick(590);
-      expect(layers.section).toBe('cinema');
-      expect(globalThis.scrollY).toBe(0);
-
-      // Both at the top again: old smooth section-label transition without header blink.
-      layers.go('manga');
-      expect(host.classList.contains('header-scroll-fade')).toBe(false);
-      tick(570);
-      expect(layers.section).toBe('manga');
-
-      // Scrolled destination and scrolled source together.
-      layers.go('cinema');tick(570);
-      globalThis.scrollY = 250;
-      layers.go('anime');
-      expect(host.classList.contains('header-scroll-fade')).toBe(true);
-      tick(600);
-      expect(layers.section).toBe('anime');
+      during('cinema'); globalThis.scrollY = 250;
+      expect(Math.max(...during('anime'))).toBe(0); // نازل إلى نازل: لا تظهر في أي إطار
       expect(globalThis.scrollY).toBe(310);
-      expect(host.classList.contains('header-scroll-fade')).toBe(false);
-      expect(brand.style.opacity).toBe('');
+      expect([header.style.opacity, header.style.transform]).toEqual(['', '']);
     } finally {
-      if (originalScrollTo === undefined) delete globalThis.scrollTo;
-      else globalThis.scrollTo = originalScrollTo;
-      if (originalScrollY === undefined) delete globalThis.scrollY;
-      else globalThis.scrollY = originalScrollY;
-    }
-  });
-
-  it('rechecks the fade condition when a switch is redirected before settling', () => {
-    const host=document.getElementById('home'),v=views();
-    const header=document.createElement('header');header.className='header';
-    const brand=document.createElement('div');brand.className='brand-lockup';
-    header.append(brand);host.prepend(header);
-    const originalScroll=globalThis.scrollTo,originalY=globalThis.scrollY;
-    globalThis.scrollTo=({top})=>{globalThis.scrollY=top;};
-    globalThis.scrollY=0;
-    try {
-      const layers=createLayers({views:v,host,current:'manga'});
-      globalThis.scrollY=250;
-      layers.go('anime');tick(570); // store manga 250, arrive anime at top
-      layers.go('manga');tick(65); // source top -> scrolled manga: fade
-      expect(host.classList.contains('header-scroll-fade')).toBe(true);
-      layers.go('cinema'); // source top -> unscrolled cinema: old header again
-      expect(host.classList.contains('header-scroll-fade')).toBe(false);
-      tick(650);
-      expect(brand.style.opacity).toBe('');
-      expect(layers.section).toBe('cinema');
-    } finally {
-      if(originalScroll===undefined) delete globalThis.scrollTo;
-      else globalThis.scrollTo=originalScroll;
-      if(originalY===undefined) delete globalThis.scrollY;
-      else globalThis.scrollY=originalY;
+      if (originalScrollTo === undefined) delete globalThis.scrollTo; else globalThis.scrollTo = originalScrollTo;
+      if (originalScrollY === undefined) delete globalThis.scrollY; else globalThis.scrollY = originalScrollY;
     }
   });
 

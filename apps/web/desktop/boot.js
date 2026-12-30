@@ -172,7 +172,6 @@ export function installDesktopBridges(g = globalThis) {
   };
   engine.addListener('playerError', error => show(`تعذر التشغيل: ${message(error)}`, true));
   engine.addListener('desktopNotice',event=>show(message(event.message),true));
-  let engineSlow = 0;
   g.VantaraDesktop.onEvent(event => {
     if (event.type === 'playback/preparing') { activeSession = event.session; ready = false; show('يبدأ المحرك ويجهّز بيانات الفيديو…'); }
     if (event.session === activeSession) {
@@ -187,15 +186,8 @@ export function installDesktopBridges(g = globalThis) {
       }
       if (event.type === 'playback/closed' && status) { status.hidden = true; activeSession = null; }
     }
-    // محرك إضافات المانجا يُجهَّز مرة (تنزيل موثّق ~330MB ثم فك ثم تشغيل): يُقال ما يحدث بدل انتظار صامت
-    if (event.type === 'manga-engine/progress') {
-      const mb = n => Math.round((Number(n) || 0) / 1048576);
-      if (event.stage === 'download') show(event.total ? `يجهّز محرك إضافات المانجا لأول مرة… ${mb(event.received)} من ${mb(event.total)}MB` : 'يجهّز محرك إضافات المانجا لأول مرة…');
-      else if (event.stage === 'extract') show('يفك محرك إضافات المانجا…');
-      // التشغيل المعتاد عند كل فتح للتطبيق يتم بهدوء (بلاغ المالك 27 نوفمبر): الرسالة فقط إن طال فعلًا (>4ث)
-      else if (event.stage === 'installed' || event.stage === 'starting') { clearTimeout(engineSlow); engineSlow = setTimeout(() => show('يشغّل محرك إضافات المانجا…'), 4000); }
-      else if (event.stage === 'running') { clearTimeout(engineSlow); if (status) status.hidden = true; }
-    }
+    // تجهيز محرك إضافات المانجا وتشغيله صامتان (المالك، 30 ديسمبر 2026: «ما حد يحتاج يشوف الإشعار»): كانت الرسالة تظهر
+    // مع كل فتح للتطبيق. ما يفشل يظهر حيث طُلب (القارئ والبحث)، لا هنا.
     if (event.type === 'manga-extensions/changed') g.document?.dispatchEvent?.(new CustomEvent('vantara:addons-changed'));
     // إضافة Mihon طلب موقعها تحققًا بيد إنسان (جسر Cloudflare في المحرك): «تحتاج تحقق» وزر «تحقق» كالمصادر المدمجة
     if (event.type === 'source-verification/required' && typeof event.host === 'string') desktopChallenges.report(event.host);

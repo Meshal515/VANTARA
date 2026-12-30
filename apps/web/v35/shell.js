@@ -2397,12 +2397,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const html = document.documentElement, rail = q('drawerBackdrop');
       const before = rail.getBoundingClientRect().width;
       html.dataset.rail = collapsed ? 'closing' : 'opening';
-      const turn = document.startViewTransition(() => {
+      const turn = () => {
         swap();
         // كم تحركت حافة المحتوى: الصفحة الجديدة تبدأ من مكان القديمة (الشريط يمين، فالاتساع يدفعها يسارًا)
         html.style.setProperty('--rail-shift', `${Math.round(rail.getBoundingClientRect().width - before)}px`);
-      });
-      turn.finished.finally(() => { root.classList.remove('rail-moving'); delete html.dataset.rail; html.style.removeProperty('--rail-shift'); });
+      };
+      document.startViewTransition(turn).finished.finally(() => { root.classList.remove('rail-moving'); delete html.dataset.rail; html.style.removeProperty('--rail-shift'); });
     } else swap();
     try {
       localStorage.setItem(drawerNavSection().RAIL_KEY, collapsed ? '1' : '0');
