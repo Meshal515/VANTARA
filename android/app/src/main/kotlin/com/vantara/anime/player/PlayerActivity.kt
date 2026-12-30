@@ -1191,6 +1191,7 @@ class PlayerActivity : Activity() {
                 source = { CandidateMediaSources.create(c, playbackDataSourceFactory(c, measured = false, preview = true), false, "${c.id}|preview").mediaSource },
                 torrent = c.url.startsWith("vantara-torrent:"),
                 localFile = file,
+                identity = { duration -> if (clip != null) null else PreviewShelf.key(launch.section, launch.ref(), null, "$episode|${launch.subtitleIdentity.orEmpty()}", duration) },
             )
         }
         externalAudioUrls = media.externalAudioUrls
