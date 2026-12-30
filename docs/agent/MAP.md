@@ -207,7 +207,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `Ocr.kt` ~100L — exports: OcrLine, OcrResult, LineRead, LatinOcr
 - `OcrRecovery.kt` ~30L — exports: OcrRecovery
 - `Ort.kt` ~250L — exports: Ort, RgbImage
-- `PageLettering.kt` ~200L — exports: TextArea, BubbleStyle, PageLettering
+- `PageLettering.kt` ~250L — exports: TextArea, BubbleStyle, PageLettering
 - `PagePublisher.kt` ~30L — exports: PagePublisher
 - `Perf.kt` ~30L — exports: Perf
 - `Pipeline.kt` ~500L — exports: Pipeline, NoPixels, BitmapPixels, RegionPixels
@@ -225,7 +225,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `SmoothFill.kt` ~300L — exports: SmoothFill
 - `TranslationJobService.kt` ~150L — exports: TranslationJobService
 - `TranslationPlugin.kt` ~500L — exports: TranslationPlugin
-- `Typesetter.kt` ~350L — exports: Tone, Recipe, Face, LetterPlan, Typesetter
+- `Typesetter.kt` ~400L — exports: Tone, Recipe, Face, LetterPlan, Typesetter
 - `Visibility.kt` ~60L — exports: Visibility
 - `WhiteningRepair.kt` ~10L — exports: WhiteningRepair
 
@@ -505,8 +505,8 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `latest-runner.js` ~350L — تشغيل محرك «آخر التحديثات» المحلي (خطة VANTARA 600): — exports: REST_MS, BOOT_PREWARM_MS, SIGNALS_MS, latestIdentity, latestAllowed, sectionsToDiscover, installedProviders, startLatestRunner — tests: audit-sync-20261223.test.js, batch-c-stabilization.test.js, final-stabilization.test.js, great-stabilization.integration.test.js +2
 - `latest-store.js` ~250L — مخزن «آخر التحديثات» المحلي الدائم (خطة 27 نوفمبر، المرحلة 2). — exports: SCHEMA_VERSION, normalizeEvent, mergeEvent, createIndexedDbBackend, pickBackend, openLatestStore — tests: audit-sync-20261223.test.js, digest.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js +7
 - `latest-threads.js` ~400L — الخيطان الرفيعان لآخر التحديثات المحلي (خطة 27 نوفمبر، المرحلة 7). الخادم لا يكشف ولا يقرر: — exports: FRIEND_FRESH_MS, sanitizeSafeEvent, shownHere, recordLocalEvents, forgetUnsent, pushThreads, restoreBackup, syncBackup +2 — tests: audit-sync-20261223.test.js, batch7-engineering-loop.test.js, field-fixes-20261207.test.js, great-stabilization.integration.test.js +1
-- `lettering-packs.js` ~10L — مولَّد من tools/translation/fonts/packs.json بأداة build.py: لا يُحرَّر باليد. النسخة نفسها في manifest.jso… — exports: FACES, PACKS, GENRES, FALLBACK — tests: lettering.test.js, reader-bubbles.test.js
-- `lettering.js` ~600L — الخطّاط على الشاشة (العقد 5): من أسلوب الأصل (`region.style` من بكسلاته)، ونبرة المشهد (`mood`)، وحزمة العمل — exports: packs, packFor, MOODS, polish, kashidaAt, measureWord, lookOf, recipeOf +8 — tests: lettering.test.js, translate-settings.test.js
+- `lettering-packs.js` ~10L — مولَّد من tools/translation/fonts/packs.json بأداة build.py: لا يُحرَّر باليد. النسخة نفسها في manifest.jso… — exports: FACES, PACKS, GENRES, CALM, FALLBACK, DIALOGUE_FACES — tests: lettering.test.js, reader-bubbles.test.js
+- `lettering.js` ~650L — الخطّاط على الشاشة (العقد 5): من أسلوب الأصل (`region.style` من بكسلاته)، ونبرة المشهد (`mood`)، وحزمة العمل — exports: packs, packFor, packId, MOODS, polish, kashidaAt, measureWord, lookOf +10 — tests: lettering.test.js, translate-settings.test.js
 - `local-media.js` ~200L — VANTARA Local Media Vault — تخزين دائم للصور والـGIF المتحركة في IndexedDB. — exports: LOCAL_MEDIA_PREFIX, isLocalMediaRef, putLocalMedia, getCachedLocalMediaUrl, resolveLocalMedia, bindLocalMediaSrc, preloadLocalMedia, deleteLocalMedia — tests: residency-ten-of-ten.test.js
 - `luna-core.js` ~1.0kL — نواة Luna المشتركة: البرومبت، المخطط، محلّل البث، وقواعد التصحيح. يعمل بها الخادم — exports: LUNA_MODEL, LUNA_RESPONSES_URL, LUNA_PRICE_PER_M, LUNA_EFFORTS, LUNA_KINDS, LUNA_MOODS, LUNA_TERM_KINDS, LUNA_STYLE_RULES +40 — tests: luna-core.test.js
 - `luna-device.js` ~250L — الترجمة بمفتاح «هذا الجهاز» (العقد 4): النداء من الطبقة الأصلية إلى OpenAI مباشرة، ولا يمر على أي خادم — exports: deviceSpendKey, createDeviceStream — tests: luna-device.test.js
