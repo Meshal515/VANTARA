@@ -62,18 +62,16 @@ export function createSocial(ctx) {
     ctx.q('majlisBody').hidden = tab !== 'activity';
     ctx.q('socialNotifs').hidden = tab !== 'notifications';
     if (tab === 'friends') {
-      ctx.friends.hide();
       ctx.room.show();
       if (!ctx.q('friendsBody').childElementCount) throw new Error('Friends screen rendered empty');
     } else if (tab === 'notifications') {
-      ctx.friends.hide();
       if (ctx.room.wide()) ctx.room.show();
       else ctx.room.hide();
       renderNotifications();
     } else {
       if (ctx.room.wide()) ctx.room.show();
       else ctx.room.hide();
-      ctx.friends.show(recs ? 'recs' : undefined);
+      ctx.room.activity.show(recs ? 'recs' : undefined);
     }
   }
 

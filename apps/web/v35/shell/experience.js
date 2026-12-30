@@ -229,9 +229,10 @@ export function createExperience(ctx) {
   }
 
   // ‹6› stateful statements in between stay in shell.js
-  function editProfile() {
+  function editProfile(start = null) {
     if (ctx.editor?.open) return;
     ctx.editor = openProfileEditor({
+      start,
       sync,
       profile: ctx.profile.editable(),
       previewWorks: libraryWorks('all').slice(0, 2).map((w) => ({ title: titleOf(w), cover: w.coverImage?.large || null })),

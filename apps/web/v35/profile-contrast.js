@@ -1,8 +1,8 @@
 import { copyPalette } from './profile-color.js';
 import { normalizeProfileTheme, sampleProfileBackground, DEFAULT_BACKGROUND } from './profile-theme.js';
 
-const COPY = '.pf-name,.pf-bio,.pf-handle,.pf-live,.pf-bio-add,.section-head h2,.pf-meta,.pf-card-title,.pf-card-meta,.pf-log-more,.pf-arrange,.pe-label > span,.pe-label > em,.pe-name,.pe-bio,.pe-preview-name,.pe-preview-bio,.pe-preview-shelf';
-const CARD = '.pf-first,.pf-stats,.pf-now,.pf-log,.rv-list,.pe-preview-card';
+const COPY = '.pf-name,.pf-bio,.pf-handle,.pf-live,.pf-bio-add,.section-head h2,.pf-meta,.pf-card-title,.pf-card-meta,.pf-tab,.pf-now-label,.pf-first-title,.pf-first-meta,.mt-work-title,.mt-work-line,.pf-log-more,.pf-arrange,.pe-label > span,.pe-label > em,.pe-name,.pe-bio,.pe-preview-name,.pe-preview-bio,.pe-preview-shelf';
+const CARD = '.pf-stats,.pf-log,.rv-list,.pe-preview-card';
 const KEYS = ['--text-1','--text-2','--text-3','--text-4','--success','--accent-text','--warning','--line','--line-strong'];
 
 /** Text follows its own position; selected gradient colors remain untouched. */

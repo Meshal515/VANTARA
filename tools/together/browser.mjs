@@ -45,7 +45,7 @@ await host.screenshot({ path: OUT + '1-picker-empty.png' });
 await host.click('.tg-person[data-user="' + U.dahmi + '"]');
 await host.click('.tg-mode[data-mode="sync"]');
 await host.screenshot({ path: OUT + '2-picker-picked.png' });
-check('زر الإرسال يقول «أرسل (1)»', (await host.textContent('.tg-send')).includes('أرسل (1)'));
+check('الزر يقول من يُدعى', (await host.textContent('.tg-send')).includes('شخص واحد'));
 await host.click('.tg-send');
 await host.waitForFunction(() => window.tg.enqueued.length === 1);
 const inv = await host.evaluate(() => window.tg.enqueued[0]);

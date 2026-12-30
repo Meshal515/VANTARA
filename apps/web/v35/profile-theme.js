@@ -3,8 +3,8 @@ import { rgb01ToHex } from '../lib/silk-palette.js';
 import { copyPalette, hexToRgb, rgbToHex } from './profile-color.js';
 
 export const THEME_FIELDS = ['backgroundColor', 'backgroundGradient', 'backgroundAngle', 'cardColor'];
-export const DEFAULT_BACKGROUND = '#08070c';
-export const DEFAULT_CARD = '#121019';
+export const DEFAULT_BACKGROUND = '#000000';
+export const DEFAULT_CARD = '#161616';
 export const normalizeColor = (value) => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value.toLowerCase() : null;
 
 export function normalizeProfileTheme(theme = {}) {

@@ -13,7 +13,7 @@
  * هنا محوّل الخادم الحالي (`createSyncStore`): المجلس مجموعة الخادم، ولا غيرها. الخاص والمجموعات والصور والتحويل
  * والتفاعل على رسالة نصية لا يعرفها الخادم اليوم، فتبقى `can` عندها false. والبديل المحلي الكامل: local-store.js.
  */
-import { itemReaders, timeline } from '../majlis-chat.js';
+import { itemReaders, timeline } from './timeline.js';
 import { parse, people } from '../social-kit.js';
 import { refForTitle } from '../work-ref.js';
 
@@ -30,7 +30,7 @@ export function summary(m) {
     case 'image': return { icon: 'image', text: m.body || (m.media?.gif ? 'صورة متحركة' : 'صورة') };
     case 'work': return { icon: sectionOf(m.work?.ref) === 'manga' ? 'book' : 'play', text: m.body || work };
     case 'frame': return { icon: 'crop', text: `لقطة من ${work}` };
-    case 'together': return { icon: 'users', text: `${m.work?.manga ? 'قراءة' : 'مشاهدة'} معًا` };
+    case 'together': return { icon: 'room', text: 'غرفة' };
     default: return { text: m.body ?? '' };
   }
 }
@@ -48,6 +48,13 @@ export function createSyncStore(sync) {
   const place = (r) => (r.chapter_label ? { label: r.chapter_label, number: r.chapter_number ?? null } : null);
   const reactions = (kind, id) => sync.rows('majlis_reactions', (x) => x.target_kind === kind && x.target_id === id && x.emoji).map((x) => ({ userId: x.user_id, emoji: x.emoji }));
 
+  // ترشيح لشخص أُخفي عن كل من عداه وقت إرساله (recommend أسفل): بين اثنين
+  const privateRec = (r) => { const hidden = new Set(parse(r.hidden_json, [])); return kit.memberIds().every((u) => u === r.from_id || u === r.to_id || hidden.has(u)); };
+  const recommendOp = (work, body, extra = {}) => sync.enqueue('recommendation.send', {
+    seriesRef: work.ref, seriesTitle: work.title, coverUrl: work.cover ?? null, ...(body ? { message: body } : {}),
+    ...(work.at?.label ? { chapterLabel: work.at.label, chapterNumber: work.at.number ?? null } : {}), ...extra,
+  });
+
   function shape(it) {
     const r = it.row;
     const base = { id: it.key, conv: SERVER_ROOM, from: it.from, at: it.at, pending: Boolean(r._pending), deleted: r.deleted ?? 0, reactions: [], raw: it };
@@ -57,16 +64,16 @@ export function createSyncStore(sync) {
         ? { ...base, type: 'voice', replyTo: r.reply_to ?? null, media: { key: r.media_key, durationMs: m.durationMs ?? 0, waveform: m.waveform ?? [] } }
         : { ...base, type: 'text', body: r.body ?? '', replyTo: r.reply_to ?? null };
     }
-    if (it.type === 'rec') return { ...base, type: 'work', to: r.to_id ?? null, body: r.message ?? '', work: { ...known(r.series_ref, r.series_title, r.cover_url), at: place(r) }, reactions: reactions('rec', r.id) };
+    if (it.type === 'rec') return { ...base, type: 'work', to: r.to_id ?? null, onlyUs: Boolean(r.to_id) && privateRec(r), body: r.message ?? '', work: { ...known(r.series_ref, r.series_title, r.cover_url), at: place(r) }, reactions: reactions('rec', r.id) };
     if (it.type === 'frame') return { ...base, type: 'frame', body: r.message ?? '', work: { ...known(null, r.series_title, r.cover_url), at: place(r) }, pages: parse(r.pages_json, []), reactions: reactions('frame', r.id) };
     const media = parse(r.media_json, {});
-    return { ...base, type: 'together', work: { ref: media.seriesRef ?? null, title: media.title ?? media.label ?? 'عمل', cover: media.cover ?? null, manga: media.kind === 'manga' } };
+    return { ...base, type: 'together', work: { ref: media.seriesRef ?? null, title: media.title ?? media.label ?? 'عمل', cover: media.cover ?? null, wide: media.backdrop ?? media.banner ?? null, manga: media.kind === 'manga' }, invite: it.row };
   }
   const messages = () => timeline(sync, me()).map(shape);
   const readAt = () => sync.rows('majlis_reads', (r) => r.user_id === me())[0]?.read_at ?? 0;
 
   return {
-    can: { direct: false, groups: false, forward: false, image: false, typing: false, reactText: false, joinDates: false },
+    can: { direct: false, groups: false, forward: false, image: false, typing: false, reactText: false, joinDates: false, rooms: false, privateRec: true },
     conversations() {
       const all = messages();
       const at = readAt();
@@ -83,12 +90,18 @@ export function createSyncStore(sync) {
     readers: (_conv, m) => (m?.raw ? itemReaders(sync, m.raw, kit.memberIds()) : []),
     typing: () => [],
     send(_conv, draft) {
-      if (draft.type === 'work') return sync.enqueue('recommendation.send', { seriesRef: draft.work.ref, seriesTitle: draft.work.title, coverUrl: draft.work.cover, ...(draft.body ? { message: draft.body } : {}) });
+      if (draft.type === 'work') return recommendOp(draft.work, draft.body);
       return sync.enqueue('majlis.send', {
         ...(draft.type === 'voice' ? { kind: 'voice', mediaKey: draft.media.key, meta: { durationMs: draft.media.durationMs, waveform: draft.media.waveform } } : { kind: 'text', body: draft.body }),
         ...(draft.replyTo ? { replyTo: draft.replyTo } : {}),
       });
     },
+    /** لشخص: مخفي عن كل من عداه، فلا يراه المجلس. لمجموعة الخادم: للكل. */
+    recommend({ userIds = null }, { work, body = '' }) {
+      if (!userIds) return recommendOp(work, body);
+      for (const toId of userIds) recommendOp(work, body, { toId, hiddenFrom: kit.friendIds().filter((u) => u !== toId) });
+    },
+    rooms: () => messages().filter((m) => m.type === 'together'),
     react(_conv, m, emoji) {
       const [kind, ...rest] = m.id.split(':');
       return sync.enqueue('majlis.react', { targetKind: kind, targetId: rest.join(':'), emoji });

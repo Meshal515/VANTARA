@@ -16,6 +16,8 @@ import { identityFor } from '../lib/identity.js';
 import { createRoom, joinRoom, roomInfo } from '../lib/together/room.js';
 import { clockLabel, memberPosition } from '../lib/together/sync.js';
 import { isNative, desktopPlugin } from '../pwa/platform.js';
+import { ACTION_ICON, shortTitle, toPeople } from './messages/bits.js';
+import { countLabel } from './plural.js';
 import { mediaKind, resolveArt } from '../lib/together/art.js';
 import { tagWork } from '../lib/removed-works.js';
 
@@ -263,17 +265,39 @@ export function createTogether(deps) {
   // ───────────── الدعوة: اضغط على الأفاتارات ثم «أرسل» ─────────────
 
   // roomFirst=false: الدعوة من داخل مشغّل يعمل أصلًا (ويندوز)، فالغرفة تُربط به كما هو بلا شاشة غرفة قبل السيرفر
-  function openInvite(media, { onStarted = null, roomFirst = true } = {}) {
-    const picked = new Set();
-    let everyone = false;
+  // invited/invitedLabel: الغرفة فُتحت من محادثة، فمدعووها معروفون. adjust: الحلقة تُغيَّر من الورقة (فُتحت بلا صفحة العمل)
+  function openInvite(media, { onStarted = null, roomFirst = true, invited = null, invitedLabel = '', everyone: all = false, adjust = false, scene = null, onInvited = null } = {}) {
+    const picked = new Set(invited ?? []);
+    let everyone = all;
     let mode = 'sync';
     ui().openSheet((body) => {
       body.classList.add('tg-sheet');
+      const reading = media.kind === 'manga';
       const head = el('div', 'tg-head');
-      head.append(el('h3', null, media.kind === 'manga' ? 'اقرأ مع أصدقائك' : 'شاهد مع أصدقائك'));
-      const what = el('p', null, media.label);
-      what.dir = 'auto';
-      head.append(what);
+      head.append(el('h3', null, reading ? 'غرفة قراءة معًا' : 'غرفة مشاهدة معًا'), el('p', null, 'جلسة تبدأ الآن، وتنتهي حين تخرجون.'));
+      const art = tagWork(el('div', `tg-stage${media.kind === 'cinema' ? ' tg-stage--cinema' : ''}`), media.seriesRef);
+      const wide = media.backdrop ?? media.banner ?? null;
+      const shot = el('span', `tg-stage-art${wide ? '' : ' is-cover'}`);
+      if (scene) { shot.classList.remove('is-cover'); shot.append(scene); }
+      else if (wide || media.cover) { const img = new Image(); img.alt = ''; img.onerror = () => { if (media.cover && img.src !== media.cover) { shot.classList.add('is-cover'); img.src = media.cover; } else img.remove(); }; img.src = wide ?? media.cover; shot.append(img); }
+      const what = el('div', 'tg-stage-copy');
+      const title = el('bdi', 'tg-stage-title', shortTitle(media.title ?? media.label));
+      const unit = el('span', 'tg-stage-unit', media.episodeTitle ? [media.unit, media.episodeTitle].filter(Boolean).join(' · ') : media.unit ?? (media.label ?? '').split(' — ').slice(1).join(' — '));
+      what.append(title, unit);
+      art.append(shot, what);
+      // فُتحت بلا صفحة العمل: الرقم من آخر مكانك، ويُصحَّح هنا
+      if (adjust && media.format !== 'movie') {
+        const step = (by) => {
+          const key = reading ? 'chapter' : 'episode';
+          const n = Math.max(1, Number(media[key] ?? 1) + by);
+          media = { ...media, [key]: n, key: media.key.replace(/#[^#]*$/, `#${n}`), unit: reading ? `الفصل ${n}` : media.season ? `الموسم ${media.season} · الحلقة ${n}` : `الحلقة ${n}` };
+          media.label = `${media.title} — ${media.unit}`;
+          unit.textContent = media.unit;
+        };
+        const steps = el('div', 'tg-steps');
+        steps.append(button('tg-step', glyph('plus', { size: 20 }), () => step(1), 'التالي'), button('tg-step', '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>', () => step(-1), 'السابق'));
+        art.append(steps);
+      }
 
       const grid = el('div', 'tg-people');
       const faces = [];
@@ -311,31 +335,31 @@ export function createTogether(deps) {
         b.onclick = () => { mode = value; paint(); };
         return b;
       };
-      const reading = media.kind === 'manga';
       modes.append(
-        modeBtn('sync', 'متزامنة', reading ? 'الكل على صفحة المضيف' : 'الكل مع المضيف: تشغيل وإيقاف وتقديم'),
-        modeBtn('free', 'منفصلة', reading ? 'كل واحد بسرعته وتشوف وين وصلوا' : 'كل واحد بوقته وتشوف وين وصلوا'),
+        modeBtn('sync', 'متزامنة', reading ? 'كلكم على صفحة واحدة' : 'تشغيل وإيقاف واحد للجميع'),
+        modeBtn('free', 'منفصلة', 'كل واحد بوقته، وترون أين وصلتم'),
       );
 
       const send = el('button', 'btn btn-primary btn-block tg-send');
       send.type = 'button';
       send.onclick = async () => {
+        // المدعوون من محادثة هم أعضاؤها بأسمائهم: «*» تفتح الغرفة لكل من في الخادم
         const invitees = everyone ? '*' : [...picked];
         if (!everyone && !picked.size) return;
         send.disabled = true;
         try {
           const code = await create({ baseUrl: deps.baseUrl(), token: token(), invite: invitees, mode, media });
           deps.sync.enqueue('together.invite', { code, invitees, mode, media });
+          onInvited?.({ code, invitees, mode, media });
           ui().closeSheet();
-          const n = everyone ? 'الكل' : picked.size === 1 ? deps.friends().find((f) => picked.has(f.userId))?.displayName : `${picked.size} أشخاص`;
-          ui().toast(`انرسلت الدعوة لـ${n}`);
+          ui().toast(`فُتحت الغرفة. الدعوة عند ${invitedLabel || (everyone ? 'الجميع' : picked.size === 1 ? deps.friends().find((f) => picked.has(f.userId))?.displayName : countLabel(picked.size, 'person'))}`);
           start(code, media, mode, everyone ? deps.friends().map(f => f.userId) : invitees);
           // ويندوز: من صفحة العمل → شاشة الغرفة قبل السيرفر. من داخل المشغّل (سيرفر شغّال أصلًا) → يكمل كما هو.
           if (onStarted && !roomFirst) onStarted(session);
           else if (!presentDesktopRoom(session, media)) { if (onStarted) onStarted(session); else deps.openMedia(media, session); }
         } catch (error) {
           send.disabled = false;
-          ui().toast(error?.status === 401 ? 'سجّل دخولك من جديد' : 'ما قدرنا ننشئ الغرفة، جرّب بعد لحظة');
+          ui().toast(error?.status === 401 ? 'انتهت جلستك. سجّل دخولك من جديد' : 'لم تُفتح الغرفة. تحقق من الاتصال وأعد المحاولة');
         }
       };
 
@@ -345,10 +369,18 @@ export function createTogether(deps) {
         for (const b of modes.children) b.classList.toggle('is-on', b.dataset.mode === mode);
         const count = everyone ? deps.friends().length : picked.size;
         send.disabled = count === 0;
-        send.innerHTML = `${glyph('send')}<span>${count ? `أرسل (${everyone ? 'الكل' : count})` : 'اختر من تدعو'}</span>`;
+        send.innerHTML = `${ACTION_ICON.room}<span>${count ? `افتح الغرفة مع ${everyone ? 'الجميع' : toPeople(count)}` : 'اختر من تدعو'}</span>`;
       };
-      body.append(head, grid, modes, send);
-      if (!deps.friends().length) body.append(el('p', 'tg-empty', 'ما فيه أحد غيرك في التطبيق بعد.'));
+      const guests = el('div', 'tg-guests');
+      if (invited) {
+        const faces3 = el('span', 'tg-guest-faces');
+        for (const u of invited.slice(0, 4)) faces3.append(deps.avatarNode(personById(u), 40));
+        guests.append(faces3, el('span', null, `تُدعى ${invitedLabel}${invited.length > 1 ? ` · ${countLabel(invited.length, 'person')}` : ''}`));
+      } else guests.append(el('h4', 'tg-label', 'من تدعو؟'), grid);
+      const foot = el('div', 'tg-foot');
+      foot.append(send);
+      body.append(head, art, guests, el('h4', 'tg-label', 'كيف؟'), modes, foot);
+      if (!deps.friends().length) guests.append(el('p', 'tg-empty', 'لا أحد في خادمك غيرك بعد.'));
       paint();
     });
   }
@@ -601,6 +633,8 @@ export function createTogether(deps) {
     /** صديق بمعرّفه (للمدعوين الذين لم يدخلوا بعد). */
     person: personById,
     openInvite,
+    /** حالة غرفة برمزها: بياناتها إن كانت حية، وnull إن انتهت. */
+    status: (code) => cachedInfo({ baseUrl: deps.baseUrl(), token: token(), code }),
     card,
     mountStrip,
     openPanel,
@@ -672,7 +706,7 @@ export function createTogether(deps) {
         media = mediaFromRoom(r);
         mode = r.mode ?? r.room?.mode ?? 'sync';
       }
-      if (!media) return ui().toast('ما لقينا الدعوة، افتحها من المجلس');
+      if (!media) return ui().toast('لم نجد الدعوة. افتحها من محادثتها');
       const joined = start(code, media, mode ?? 'sync');
       if (!presentDesktopRoom(joined, media)) deps.openMedia(media, joined);
     },

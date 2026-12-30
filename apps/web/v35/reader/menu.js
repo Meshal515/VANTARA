@@ -3,7 +3,6 @@
 import { glyph } from '../icons.js';
 import { isChapterRead } from '../reading.js';
 import { chapterLabel, saveSettings } from '../reader-core.js';
-import { openShareSheet } from '../share.js';
 import { openReport } from '../problem-report.js';
 
 export function createReaderMenu($ctx) {
@@ -30,7 +29,7 @@ export function createReaderMenu($ctx) {
         );
       }
       body.append(sheetItem('layers', 'المصدر', openSourceSheet, { trail: readerTogetherSection().state.row.label ?? '' }));
-      if (deps.friends) body.append(sheetItem('share', 'رشّح هذا الفصل', openShareChapter));
+      if (deps.recommend) body.append(sheetItem('send', 'رشّح هذا الفصل', openShareChapter));
       if ($ctx.hub && !$ctx.tg) body.append(sheetItem('users', 'اقرأ مع أصدقائك', openTogetherInvite));
       if ($ctx.tg) body.append(sheetItem('users', 'غرفة القراءة', () => { closeSheet(); $ctx.hub.openPanel(); }));
       body.append(sheetItem('flag', 'أبلغ عن مشكلة', () => openReport({ sync, openSheet, closeSheet, el, toast, screen: `القارئ: ${[ctx.title, chapterLabel(readerTogetherSection().state.row)].filter(Boolean).join(' · ')}` })));
@@ -159,20 +158,13 @@ export function createReaderMenu($ctx) {
     }, { onStarted: (session) => attachTogether(session) });
   }
 
+  /** من القارئ: الفصل الذي أمامك هو المكان. الورقة نفسها من صفحة العمل، على سطح القارئ. */
   function openShareChapter() {
-    openShareSheet({
-      sync,
-      friends: deps.friends?.() ?? [],
-      openSheet,
-      closeSheet,
-      sheetBody: () => $ctx.q('rdSheetBody'),
-      toast,
-      work: { ref, title: ctx.title, cover: ctx.work?.coverImage?.large ?? readerTogetherSection().state.row.manga?.thumbnailUrl ?? null },
-      chapter: {
-        label: chapterLabel(readerTogetherSection().state.row),
-        number: Number.isFinite(readerTogetherSection().state.row.number) && readerTogetherSection().state.row.number >= 0 ? readerTogetherSection().state.row.number : null,
-      },
-    });
+    const row = readerTogetherSection().state.row;
+    deps.recommend({
+      ref, title: ctx.title, cover: ctx.work?.coverImage?.large ?? row.manga?.thumbnailUrl ?? null,
+      at: { label: chapterLabel(row), number: Number.isFinite(row.number) && row.number >= 0 ? row.number : null },
+    }, { openSheet, closeSheet, toast });
   }
 
   return { openMenu, openTogetherInvite, workNow };

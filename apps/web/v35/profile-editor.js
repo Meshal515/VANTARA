@@ -151,7 +151,7 @@ function openCropper(file, kind, { animated = false } = {}) {
 
 /**
  * @param {{
- *   sync: any,
+ *   start?: 'banner', sync: any,
  *   profile: { displayName: string, bio: string|null, avatarKey: string|null, defaultAvatar?: string|null, bannerKey: string|null },
  *   openSheet: (build: (body: HTMLElement) => (void|(() => void))) => void,
  *   closeSheet: () => boolean,
@@ -245,10 +245,13 @@ export function openProfileEditor(ctx) {
   function paintImages() {
     const banner = root.querySelector('.pe-banner-img');
     const bannerSrc = draft.bannerBlob ? preview(draft.bannerBlob) : draft.bannerKey;
-    banner.style.backgroundImage = bannerSrc ? `url("${bannerSrc}")` : '';
-    banner.classList.toggle('pe-banner-img--empty', !bannerSrc);
     const face = root.querySelector('.pe-face-img');
     const faceSrc = draft.avatarBlob ? preview(draft.avatarBlob) : draft.avatarKey || draft.defaultAvatar;
+    // بلا بانر: لون صورتك كما يراه من يزورك
+    banner.style.backgroundImage = bannerSrc || faceSrc ? `url("${bannerSrc || faceSrc}")` : '';
+    banner.classList.toggle('is-soft', !bannerSrc && Boolean(faceSrc));
+    banner.classList.toggle('pe-banner-img--empty', !bannerSrc && !faceSrc);
+    root.querySelector('.pe-cam--banner > span').textContent = bannerSrc ? 'غيّر البانر' : 'أضف بانرًا';
     face.replaceChildren();
     if (faceSrc) {
       const img = el('img');
@@ -507,6 +510,8 @@ export function openProfileEditor(ctx) {
 
   paintImages();
   refresh();
+  // من زر البانر في الملف نفسه: منتقي الصورة مباشرة
+  if (ctx.start === 'banner') pick('banner');
 
   return {
     /** رجوع أندرويد: القصّ ثم الورقة ثم «تتجاهل؟». */

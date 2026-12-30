@@ -1,34 +1,26 @@
 /**
- * الملف الشخصي — لك ولأصدقائك.
+ * الملف الشخصي — لك ولأصدقائك: صفحة شخص لا لوحة أرقام.
  *
- * صفحة شخص لا لوحة أرقام. البانر الحريري يأخذ ألوانه من صورتك (ويتبعها
- * إطارًا بإطار إن كانت متحركة)، والصورة تجلس على حافته بحلقة من نفس اللون.
- * ثم الاسم والحالة والنبذة، وما يقرؤه الآن إن كان يقرأ، ثم الأرقام الثلاثة
- * في بطاقة واحدة تُفتح بلمسة على تعريفها.
+ * بانره مشهد الصفحة ووجهه يطل منه (وبلا بانر لون صورته، يتحرك معها إن كانت متحركة). ثم ما يفعله زائره: يراسله،
+ * يرشّح له، يفتح معه غرفة. ثم ما يتابعه الآن، وأرقامه، وأفضل خمسة، وأعماله من الأقسام الثلاثة بأسماء أقسامها.
  *
- * «أفضل 5» تُعرض كاملة بلا تمرير: الأول بطاقة كبيرة وحده، والأربعة بعده
- * صفٌّ واحد. ثم «آخر المشاهدات» والرفوف. لا سجلّ فصول: آخر المشاهدات تكفي،
- * والتقدم نفسه (الاستئناف والأرقام والمكتمل) باقٍ في الحساب كما هو.
- *
- * الأرقام من الخادم (`/v1/stats`) وتعريفاتها منفصلة عمدًا:
- *   - الأعمال المتابعة: ما في مكتبته الآن (العدد وحده؛ المكتبة خاصة).
- *   - الفصول الفريدة: الفصل يُحسب أول مرة يُقرأ فيها كاملًا فقط.
- *   - القراءات: كل قراءة كاملة، والإعادة منها.
- * «مقروء» = خُمس الفصل ووقتٌ فعلي، والخادم يتحقق — فتح فصلٍ عشرين مرة
- * لا يزيد شيئًا.
+ * الأرقام من الخادم (`/v1/stats`) وتعريفاتها منفصلة عمدًا: الأعمال المتابعة ما في مكتبته الآن، والفصل الفريد يُحسب
+ * أول مرة يُقرأ كاملًا، والقراءات كل قراءة كاملة. «مقروء» = خُمس الفصل ووقت فعلي، والخادم يتحقق.
  */
 
-import { isAnimeRef, isMediaRef, sectionOfRef } from './anime-account.js';
+import { sectionOfRef } from './anime-account.js';
+import { DUR, EASE, SHIFT, run } from './motion-system.js';
 import { glyph, iconButton } from './icons.js';
 import { countLabel } from './plural.js';
 import { createSilk, followImage, silkPaletteForSrc } from '../lib/silk.js';
-import { DEFAULT_SILK, hexToRgb01, rgb01ToHex } from '../lib/silk-palette.js';
+import { DEFAULT_SILK, hexToRgb01 } from '../lib/silk-palette.js';
 import { withIdentity } from '../lib/identity.js';
 import { displayTitle, refForTitle } from './work-ref.js';
 import { applyProfileTheme } from './profile-theme.js';
 import { profileTopSlots } from './profile-top.js';
 import { observeProfileContrast } from './profile-contrast.js';
 import { tagWork } from '../lib/removed-works.js';
+import { shortTitle } from './messages/bits.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -36,6 +28,8 @@ const el = (tag, cls, text) => {
   if (text !== undefined) n.textContent = text;
   return n;
 };
+const PAGE = 18;
+const KIND_WORD = { manga: 'مانجا', anime: 'أنمي', cinema: 'سينما' };
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US');
 
 /** للبطاقة: «12س» أو «40د». */
@@ -88,6 +82,7 @@ export function createProfile(ctx) {
   let token = 0;
   let shelfTimer = null;
   let shownShelves = '';
+  let shelfTab = 'recent';
   const shelfSig = (userId) =>
     JSON.stringify([
       sync.rows('library', (r) => r.user_id === userId && !r.removed).map((r) => r.series_ref).sort(),
@@ -208,12 +203,6 @@ export function createProfile(ctx) {
 
   // ───────────────────────── الرأس ─────────────────────────
 
-  /** اللون الشخصي: أفتح طبقة في الحرير. يلوّن حلقة الصورة ولمعة الرأس لا غير. */
-  function tint(palette) {
-    if (palette?.[3]) host.style.setProperty('--pf-tint', rgb01ToHex(palette[3]));
-    if (palette?.[2]) host.style.setProperty('--pf-tint-deep', rgb01ToHex(palette[2]));
-  }
-
   function avatar(profile, name) {
     const face = el('div', 'pf-face');
     const src = profile?.avatar_key;
@@ -245,43 +234,28 @@ export function createProfile(ctx) {
       img.onerror = () => img.remove();
       banner.append(img);
     } else {
+      // لون صورته تحت الحرير: ما دام الحرير لم يُرسم (أو لا يُرسم) لا يبقى فراغ
+      if (avatarSrc) { const soft = el('img', 'pf-banner-soft'); soft.alt = ''; soft.src = avatarSrc; banner.append(soft); }
       const canvas = el('canvas', 'pf-silk');
       banner.append(canvas);
       silk = createSilk(canvas, DEFAULT_SILK.map(hexToRgb01));
     }
-    banner.append(el('div', 'pf-shade'));
     const palette = avatarSrc ? await silkPaletteForSrc(avatarSrc) : null;
-    if (palette) {
-      silk?.setPalette(palette);
-      tint(palette);
-    }
-    // صورة متحركة: الحرير والحلقة يتبعانها إطارًا بإطار
+    if (palette) silk?.setPalette(palette);
+    // صورة متحركة: الحرير يتبعها إطارًا بإطار
     if (faceImg?.crossOrigin && faceImg.isConnected) {
-      stopFollow = followImage(faceImg, (p) => {
-        silk?.setPalette(p);
-        tint(p);
-      });
+      stopFollow = followImage(faceImg, (p) => silk?.setPalette(p));
     }
   }
 
+  /** ما يتابعه الآن: بطاقة العمل نفسها التي في محادثته. */
   function nowCard(p, own) {
     const work = workOf(p.seriesRef ?? refForTitle(p.seriesTitle) ?? 'ext:عمل', p.seriesTitle);
-    const card = tagWork(el('button', 'pf-now'), work?.id, p.seriesRef);
-    card.type = 'button';
-    const cover = el('span', 'pf-now-cover');
-    void ctx.mountImage(cover, work);
-    const copy = el('span', 'pf-now-copy');
-    const label = el('span', 'pf-now-label');
-    const nowSection = String(p.seriesRef ?? '').startsWith('cinema:') ? 'cinema' : p.screen === 'ANIME' || String(p.seriesRef ?? '').startsWith('anime:') ? 'anime' : null;
-    const watching = Boolean(nowSection);
-    if (nowSection) card.dataset.tone = nowSection;
-    label.append(el('i', 'pf-pulse'), document.createTextNode(watching ? (own ? 'تشاهد الآن' : 'يشاهد الآن') : own ? 'تقرأ الآن' : 'يقرأ الآن'));
-    copy.append(label, el('bdi', 'pf-now-title', p.seriesTitle));
-    if (p.chapterLabel) copy.append(el('span', 'pf-now-chapter', p.chapterLabel));
-    card.append(cover, copy);
-    card.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon pf-chev' }));
-    card.onclick = () => ctx.openWork(work);
-    return card;
+    const watching = p.screen === 'ANIME' || /^(anime|cinema):/.test(String(p.seriesRef ?? ''));
+    const box = tagWork(el('section', 'pf-now'), work?.id, p.seriesRef);
+    box.append(el('h2', 'pf-now-label', `${watching ? (own ? 'تشاهد' : 'يشاهد') : own ? 'تقرأ' : 'يقرأ'} الآن`),
+      ctx.workCard({ ref: p.seriesRef ?? work.id, title: titleOf(work) || p.seriesTitle, cover: work.coverImage?.large ?? null, at: p.chapterLabel ? { label: p.chapterLabel, number: p.chapterNumber ?? null } : null }));
+    return box;
   }
 
   function statCell(value, label) {
@@ -350,11 +324,11 @@ export function createProfile(ctx) {
       frame.append(el('span', `pf-rank${i === 0 ? ' pf-rank--gold' : ''}`, String(i + 1)));
       if (i === 0) {
         const copy = el('span', 'pf-first-copy');
-        copy.append(el('bdi', 'pf-first-title', work ? titleOf(work) : own ? 'اختر عملك الأول' : 'المركز الأول فارغ'));
+        copy.append(el('bdi', 'pf-first-title', work ? shortTitle(titleOf(work)) : own ? 'اختر عملك الأول' : 'المركز الأول فارغ'));
         copy.append(el('span', 'pf-first-meta', work ? own ? 'الأول عندك' : `الأول عند ${name}` : own ? 'اضغط لاختيار عمل' : 'لم يُحدّد بعد'));
         open.append(frame, copy);
       } else {
-        open.append(frame, el('bdi', `pf-card-title${work ? '' : ' pf-slot-hint'}`, work ? titleOf(work) : own ? 'اختر عملًا' : 'فارغة'));
+        open.append(frame, el('bdi', `pf-card-title${work ? '' : ' pf-slot-hint'}`, work ? shortTitle(titleOf(work)) : own ? 'اختر عملًا' : 'فارغة'));
       }
       if (work) open.onclick = () => wrap.dataset.arranging === 'true' ? ctx.chooseTop?.(i + 1) : ctx.openWork(work);
       else if (own) open.onclick = () => ctx.chooseTop?.(i + 1);
@@ -404,21 +378,63 @@ export function createProfile(ctx) {
       .sort((a, b) => (b.view?.viewed_at ?? 0) - (a.view?.viewed_at ?? 0))
       .map(({ ref, view }) => ({ work: workOf(ref, view?.series_title), view }));
   }
-  function strip(items, { chapters = false } = {}) {
-    const row = el('div', 'card-strip pf-strip');
-    for (const { work, view } of items.slice(0, 20)) {
-      const b = el('button', 'pf-card');
-      b.type = 'button';
-      const f = el('span', 'pf-card-frame');
-      f.append(poster(work, ''));
-      b.append(f, el('bdi', 'pf-card-title', titleOf(work)));
-      if (chapters && (view?.chapter_label || view?.chapter_number != null)) {
-        b.append(el('span', 'pf-card-meta', view.chapter_label || `الفصل ${view.chapter_number}`));
-      }
-      b.onclick = () => ctx.openWork(work);
-      row.append(b);
+  /** أعماله من الأقسام الثلاثة معًا، بأسمائها أقسامًا: كانت عشرة رفوف بأسماء متشابهة تحت بعضها. */
+  function works(userId, own) {
+    const views = sync.rows('work_views', (r) => r.user_id === userId && !r.removed)
+      .sort((x, y) => (y.viewed_at ?? 0) - (x.viewed_at ?? 0))
+      .map((v) => ({ work: workOf(v.series_ref, v.series_title, v.cover_url), view: v }));
+    const tabs = [
+      ['recent', own ? 'آخر مشاهداتك' : 'آخر مشاهداته', views],
+      ['list', own ? 'مكتبتك' : 'مكتبته', shelfOf(userId, 'reading')],
+      ['favorite', 'المفضلة', shelfOf(userId, 'favorite')],
+      ['later', 'لاحقًا', shelfOf(userId, 'read_later')],
+      ['done', own ? 'أكملتها' : 'أكملها', shelfOf(userId, 'completed')],
+    ].filter(([, , items]) => items.length);
+    const box = el('section', 'pf-section pf-works');
+    if (!tabs.length) {
+      const empty = el('div', 'pf-empty');
+      empty.append(el('span', null, own ? 'ما تبدأه وتضيفه يظهر هنا لأصدقائك، وأنت تختار ما يرونه من الإعدادات.' : 'لا أعمال هنا بعد، أو أن صاحب الملف لا يشاركها.'));
+      box.append(empty);
+      return box;
     }
-    return row;
+    if (!tabs.some(([k]) => k === shelfTab)) shelfTab = tabs[0][0];
+    const bar = el('div', 'pf-tabs');
+    bar.setAttribute('role', 'tablist');
+    bar.dataset.tabMotion = 'self';
+    const grid = el('div', 'pf-grid');
+    const paint = (limit = PAGE) => {
+      const items = tabs.find(([k]) => k === shelfTab)[2];
+      for (const t of bar.children) { const on = t.dataset.kind === shelfTab; t.classList.toggle('is-on', on); t.setAttribute('aria-selected', String(on)); }
+      grid.replaceChildren(...items.slice(0, limit).map(({ work, view }) => {
+        const b = tagWork(el('button', `pf-card pf-card--${sectionOfRef(String(work.id))}`), work.id);
+        b.type = 'button';
+        const f = el('span', 'pf-card-frame');
+        f.append(poster(work, ''));
+        b.append(f, el('bdi', 'pf-card-title', shortTitle(titleOf(work))));
+        const place = view?.chapter_label || (view?.chapter_number != null ? `${sectionOfRef(String(work.id)) === 'manga' ? 'الفصل' : 'الحلقة'} ${view.chapter_number}` : null);
+        b.append(el('span', 'pf-card-meta', place ?? KIND_WORD[sectionOfRef(String(work.id))]));
+        b.onclick = () => ctx.openWork(work);
+        return b;
+      }));
+      if (items.length > limit) {
+        const more = el('button', 'pf-log-more', `عرض ${countLabel(items.length, 'work')}`);
+        more.type = 'button';
+        more.onclick = () => (own && shelfTab === 'recent' ? ctx.openHistory() : paint(Infinity));
+        grid.append(more);
+      }
+    };
+    for (const [k, label, items] of tabs) {
+      const t = el('button', 'pf-tab');
+      t.type = 'button';
+      t.dataset.kind = k;
+      t.setAttribute('role', 'tab');
+      t.append(el('span', null, label), el('sup', null, fmt(items.length)));
+      t.onclick = () => { if (shelfTab === k) return; shelfTab = k; paint(); run(grid, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter }); contrast.update(themeOf(profileOf(userId))); };
+      bar.append(t);
+    }
+    paint();
+    box.append(bar, grid);
+    return box;
   }
 
   // ───────────────────────── الصفحة ─────────────────────────
@@ -432,8 +448,6 @@ export function createProfile(ctx) {
     const profile = profileOf(userId);
     const name = profile?.display_name || usernameOf(userId) || 'صديق';
     host.replaceChildren();
-    host.style.removeProperty('--pf-tint');
-    host.style.removeProperty('--pf-tint-deep');
     applyProfileTheme(host, themeOf(profile));
     contrast.update(themeOf(profile));
     host.closest('#profile')?.classList.toggle('pf-page-themed', host.classList.contains('pf-themed'));
@@ -449,12 +463,24 @@ export function createProfile(ctx) {
     const dot = el('span', 'pf-dot');
     face.append(dot);
     row.append(face);
+    const acts = el('div', 'pf-acts');
+    const act = (cls, icon, label, fn) => { const b = el('button', `pf-act ${cls}`); b.type = 'button'; b.innerHTML = icon; b.append(el('span', null, label)); b.onclick = fn; acts.append(b); };
     if (own) {
-      const edit = el('button', 'btn btn-secondary pf-edit');
-      edit.type = 'button';
-      edit.innerHTML = `${glyph('edit', { size: 18 })}<span>تعديل الملف</span>`;
-      edit.onclick = ctx.edit;
-      row.append(edit);
+      act('pf-act--main pf-edit', glyph('edit', { size: 20 }), 'تعديل الملف', () => ctx.edit());
+    } else if (!sync.localMode) {
+      if (ctx.canMessage?.()) act('pf-act--main', ctx.icons.message, 'راسله', () => ctx.message(userId));
+      act('', ctx.icons.person, 'رشّح له', () => ctx.recommendTo(userId));
+      act('', ctx.icons.room, 'غرفة معًا', () => ctx.roomWith(userId));
+    }
+    if (own) {
+      // البانر يُضاف من مكانه: زر عليه لا خطوة داخل «تعديل الملف» لا يعرفها أحد
+      const has = Boolean(profile?.banner_key);
+      const b = el('button', `pf-banner-edit${has ? '' : ' is-empty'}`);
+      b.type = 'button';
+      b.innerHTML = glyph(has ? 'camera' : 'image', { size: 20 });
+      b.append(el('span', null, has ? 'غيّر البانر' : 'أضف بانرًا'));
+      b.onclick = () => ctx.edit('banner');
+      top.append(b);
     }
     const nameEl = el('h1', 'pf-name', name);
     nameEl.dir = 'auto';
@@ -466,21 +492,28 @@ export function createProfile(ctx) {
     }
     const live = el('span', 'pf-live');
     sub.append(live);
-    id.append(row, nameEl, sub);
+    const copy = el('div', 'pf-copy');
+    copy.append(nameEl, sub);
+    row.append(copy, acts);
+    id.append(row);
+    const about = el('div', 'pf-about');
     if (profile?.bio) {
       const bio = el('p', 'pf-bio', profile.bio);
       bio.dir = 'auto';
-      id.append(bio);
+      about.append(bio);
     } else if (own) {
       const add = el('button', 'pf-bio-add');
       add.type = 'button';
       add.innerHTML = `${glyph('plus', { size: 16 })}<span>أضف نبذة قصيرة عنك</span>`;
-      add.onclick = ctx.edit;
-      id.append(add);
+      add.onclick = () => ctx.edit();
+      about.append(add);
     }
     const nowHost = el('div', 'pf-now-host');
     let stats = statsCard(null, own);
-    id.append(nowHost, stats);
+    about.append(stats);
+    const facts = el('div', 'pf-facts');
+    facts.append(about, nowHost);
+    id.append(facts);
     host.append(top, banner, id);
 
     void paintBanner(banner, profile, face.querySelector('img'));
@@ -491,52 +524,8 @@ export function createProfile(ctx) {
     let topHost = topSkeleton();
     body.append(section('أفضل 5', topHost, { meta: own ? null : `اختيارات ${name}` }));
 
-    // مكتبة صاحب الملف كما هي عنده: نفس الصفوف التي تقرؤها مكتبته وسجلّه، لا نسخة
-    // كل شيء في مكان واحد: المانجا والأنمي كلٌّ برفوفه (الأنمي بمرجع `anime:<id>`)
-    const shelf = (kind, media = 'all') => shelfOf(userId, kind, media);
-    const reading = shelf('reading', 'manga');
-    if (reading.length) body.append(section('في مكتبة المانجا', strip(reading), { meta: countLabel(reading.length, 'work') }));
-    const watchingNow = shelf('reading', 'anime');
-    if (watchingNow.length) body.append(section(own ? 'أنمي في قائمتك' : 'أنمي في قائمته', strip(watchingNow), { meta: `${fmt(watchingNow.length)} أنمي` }));
-    const cinemaList = shelf('reading', 'cinema');
-    if (cinemaList.length) body.append(section(own ? 'سينما في قائمتك' : 'سينما في قائمته', strip(cinemaList), { meta: `${fmt(cinemaList.length)} عمل` }));
-    const animeViews = sync
-      .rows('work_views', (r) => r.user_id === userId && !r.removed && isAnimeRef(r.series_ref))
-      .sort((a, b) => (b.viewed_at ?? 0) - (a.viewed_at ?? 0));
-    if (animeViews.length) {
-      const items = animeViews.map((v) => ({ work: workOf(v.series_ref, v.series_title, v.cover_url), view: v }));
-      body.append(section(own ? 'آخر ما شاهدت' : 'آخر ما شاهد', strip(items, { chapters: true }), { meta: `${fmt(animeViews.length)} أنمي` }));
-    }
-    const cinemaViews = sync
-      .rows('work_views', (r) => r.user_id === userId && !r.removed && sectionOfRef(r.series_ref) === 'cinema')
-      .sort((a, b) => (b.viewed_at ?? 0) - (a.viewed_at ?? 0));
-    if (cinemaViews.length) {
-      const items = cinemaViews.map((v) => ({ work: workOf(v.series_ref, v.series_title, v.cover_url), view: v }));
-      body.append(section(own ? 'آخر ما شاهدت في السينما' : 'آخر ما شاهد في السينما', strip(items, { chapters: true }), { meta: `${fmt(cinemaViews.length)} عمل` }));
-    }
-    const views = sync.rows('work_views', (r) => r.user_id === userId && !r.removed && !isMediaRef(r.series_ref));
-    if (views.length) {
-      const hist = el('div');
-      ctx.historyList(hist, { userId, own, limit: 5, profile: true });
-      const sec = section('آخر المشاهدات', hist, { meta: countLabel(views.length, 'work') });
-      if (views.length > 5) {
-        const more = el('button', 'pf-log-more', own ? 'كل آخر المشاهدات' : `كل مشاهدات ${name}`);
-        more.type = 'button';
-        more.onclick = () => (own ? ctx.openHistory() : (more.remove(), ctx.historyList(hist, { userId, own, limit: 60, profile: true })));
-        sec.append(more);
-      }
-      body.append(sec);
-    }
-    const later = shelf('read_later', 'manga');
-    if (later.length) body.append(section('أقرأ لاحقًا', strip(later), { meta: countLabel(later.length, 'work') }));
-    const watchLater = shelf('read_later', 'anime');
-    if (watchLater.length) body.append(section('شاهد لاحقًا', strip(watchLater), { meta: `${fmt(watchLater.length)} أنمي` }));
-    const favorite = shelf('favorite');
-    if (favorite.length) body.append(section('المفضلة', strip(favorite), { meta: countLabel(favorite.length, 'work') }));
-    const done = shelf('completed', 'manga');
-    if (done.length) body.append(section('المكتمل', strip(done), { meta: countLabel(done.length, 'work') }));
-    const doneAnime = shelf('completed', 'anime');
-    if (doneAnime.length) body.append(section(own ? 'أنمي أكملته' : 'أنمي أكمله', strip(doneAnime), { meta: `${fmt(doneAnime.length)} أنمي` }));
+    // مكتبة صاحب الملف كما هي عنده وكما شاركها: الصفوف نفسها التي تقرؤها مكتبته وسجله
+    body.append(works(userId, own));
 
     const computeLocalStats = () => {
       try {

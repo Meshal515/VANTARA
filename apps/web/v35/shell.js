@@ -47,16 +47,15 @@ import { clearPerf, formatReport, readPerf, summarize } from '../lib/translate-p
 import { BLOCK_TEXT, createJobRunner } from '../lib/translate-jobs.js';
 import { cachedPage } from '../lib/translate.js';
 import { countLabel } from './plural.js';
-import { createMajlis } from './majlis.js';
-import { createFriends } from './friends.js';
 import { createMessages } from './messages/hub.js';
+import { createReceipts } from './messages/receipts.js';
+import { resolveArt } from '../lib/together/art.js';
 import { prepareRoomAvatar } from './media-encode.js';
 import { appVersion, endpoints } from '../lib/config.js';
 import { deviceKey } from '../lib/translate-key.js';
 import { WHY, clearLeft, leftReport, readLeft } from '../lib/translate-review.js';
 import { displayTitle, mergeEditions, serverEditions } from './work-ref.js';
 import { createProfile } from './profile.js';
-import { openShareSheet } from './share.js';
 import { createTogether } from './together.js';
 import { SECTIONS, readSection, writeSection as storeSection } from './sections.js';
 import { addToAnimeList, createAnime, readWatch } from './anime.js';
@@ -1753,9 +1752,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get sheetItem() { return sheetItem; },
       get markRows() { return markRows; },
       get q() { return q; },
+      get recommend() { return recommendWork; },
     }));
   }
-  function everyoneFace() { return personalRatingSection().everyoneFace.apply(this, arguments); }
   function openChapterRange() { return personalRatingSection().openChapterRange.apply(this, arguments); }
   function openShare() { return personalRatingSection().openShare.apply(this, arguments); }
   function openWorkOptions() { return personalRatingSection().openWorkOptions.apply(this, arguments); }
@@ -2203,8 +2202,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get deps() { return deps; },
       get openWork() { return openWork; },
       get workFromRef() { return workFromRef; },
-      get majlis() { return majlis; },
-      get showPage() { return showPage; },
+      get room() { return room; },
       get together() { return together; },
       get currentPage() { return currentPage; },
       get state() { return state; },
@@ -2229,82 +2227,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (days < 7) return days === 2 ? 'قبل يومين' : `قبل ${days} أيام`;
     return new Date(ms).toLocaleDateString('ar', { day: 'numeric', month: 'long', numberingSystem: 'latn' });
   }
-  function notificationRow(row) {
-    const copy = notificationCopy(row);
-    // جديدُ هذه الزيارة يبقى مميّزًا حتى تغادر، ولو صار مقروءًا في الخادم
-    if (!row.read) (state.notifFresh ??= new Set()).add(row.id);
-    const fresh = !row.read || state.notifFresh?.has(row.id);
-    const b = el('button', `notif${fresh ? ' notif--unread' : ''}`);
-    b.type = 'button';
-    const face = el('span', 'notif-face');
-    if (copy.face) {
-      const img = el('img', 'notif-face-art');
-      img.src = copy.face;
-      img.alt = '';
-      img.onerror = () => img.replaceWith(everyoneFace(44));
-      face.append(img);
-    } else face.append(copy.system ? everyoneFace(44) : avatarNode(personOf(row.actor_id), 44));
-    const badge = el('span', `notif-kind notif-kind--${(row.kind || '').toLowerCase()}`);
-    badge.innerHTML = glyph(notificationsSection().KIND_ICON[row.kind] ?? 'bell', { size: 12 });
-    face.append(badge);
-    const text = el('span', 'notif-text');
-    const line = el('span', 'notif-line');
-    // الاسم والعنوان معزولان: عنوان لاتيني لا يبتلع ما بعده في سطر عربي
-    if (!copy.system) line.append(el('bdi', 'notif-name', nameOf(row.actor_id)), document.createTextNode(' '));
-    line.append(document.createTextNode(copy.text));
-    if (copy.title) line.append(document.createTextNode(' '), el('bdi', 'notif-title', copy.title));
-    text.append(line, el('time', null, timeAgo(row.created_at ?? Date.now())));
-    b.append(face, text);
-    if (copy.cover) {
-      const c = el('span', 'notif-cover');
-      const img = el('img');
-      img.src = copy.cover;
-      img.alt = '';
-      img.onerror = () => c.remove();
-      c.append(img);
-      b.append(c);
-    }
-    b.onclick = () => {
-      if (!row.read) sync.enqueue('notification.read', { id: row.id });
-      copy.open?.();
-    };
-    return b;
-  }
   // ‹2› shell/notifications.js: declarations that were here moved with the section above
+  /** الإشعارات في قسمها من الأصدقاء، وفي صفحتها المستقلة: المكوّن نفسه (messages/notices.js). */
   function renderNotifications() {
-    const inHub = currentPage() === 'majlis';
-    const body = inHub ? q('socialNotifs') : q('notificationsBody');
-    const rows = sync
-      .rows('notifications', (r) => r.user_id === me())
-      .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
-    root.querySelector('[data-act="readAllNotifications"]').hidden = !rows.some((r) => !r.read);
-    if (!rows.length) {
-      emptyState(body, { icon: 'bell', title: 'ما فيه إشعارات', text: 'لما يرسل لك صديق فريمًا أو يرشّح لك عملًا، يوصلك هنا.' });
-      return;
-    }
-    const startOfDay = new Date().setHours(0, 0, 0, 0);
-    const groups = [
-      ['اليوم', (t) => t >= startOfDay],
-      ['هذا الأسبوع', (t) => t < startOfDay && t >= startOfDay - 6 * 86_400_000],
-      ['أقدم', (t) => t < startOfDay - 6 * 86_400_000],
-    ];
-    const parts = [];
-    for (const [label, test] of groups) {
-      const inGroup = rows.filter((r) => test(r.created_at ?? 0));
-      if (!inGroup.length) continue;
-      parts.push(el('div', 'settings-group-label', label));
-      const list = el('div', 'notif-list');
-      list.append(...inGroup.map(notificationRow));
-      parts.push(list);
-    }
-    body.replaceChildren(...parts);
-    // رأيتها في القائمة = قرأتها: النقطة تختفي الآن وعلى كل أجهزتك، والجديد
-    // يبقى مميّزًا في هذه الزيارة وحدها لتعرف ما وصل
-    clearTimeout(state.notifReadTimer);
-    state.notifReadTimer = setTimeout(() => {
-      if (!notificationsVisible()) return;
-      for (const r of rows) if (!r.read) sync.enqueue('notification.read', { id: r.id });
-    }, 900);
+    const unread = room.notices.render(currentPage() === 'majlis' ? q('socialNotifs') : q('notificationsBody'));
+    root.querySelector('[data-act="readAllNotifications"]').hidden = !unread;
   }
   function readAllNotifications() {
     for (const r of sync.rows('notifications', (x) => x.user_id === me() && !x.read)) sync.enqueue('notification.read', { id: r.id });
@@ -2774,7 +2701,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }
     if (id === 'insights') void insights.show();
 
-    if (id !== 'majlis' || state.socialTab !== 'notifications') state.notifFresh = null;
+    if (id !== 'notifications' && (id !== 'majlis' || state.socialTab !== 'notifications')) room.notices.leave();
     if (id === 'majlis') {
       try {
         renderSocial();
@@ -2790,8 +2717,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
         sync.enqueue('notification.read', { id: n.id });
       }
     } else {
-      majlis.hide();
-      friends.hide();
       // صفحة أخرى فُتحت (إشعار، رابط): المحادثة لا تبقى معلّقة فوقها
       room.hide();
     }
@@ -2886,8 +2811,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get state() { return state; },
       get unreadNotifications() { return unreadNotifications; },
       get el() { return el; },
-      get majlis() { return majlis; },
-      get friends() { return friends; },
       get room() { return room; },
       get renderNotifications() { return renderNotifications; },
       get renderSettings() { return renderSettings; },
@@ -4935,7 +4858,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (rate) renderRating(rate, rate._target ?? null);
     }
     if (tables.includes('chapter_marks') && currentPage() === 'detail' && state.current?._chapters) patchChapterMarks(state.current);
-    majlis.onChange(tables, { visible: currentPage() === 'majlis' && state.socialTab === 'recs' });
+    receipts.onChange(tables);
     room.onChange(tables);
     profile.onChange(tables);
     if (tables.includes('profiles')) syncLocalBottomNav();
@@ -4943,7 +4866,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       paintNotifyDots();
       if (notificationsVisible()) renderNotifications();
     }
-    friends.onChange(tables);
   });
 
   /** زرّ الرجوع (أندرويد وEsc): الورقة ثم الدرج ثم الصفحة السابقة. */
@@ -4954,7 +4876,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (unifiedView.back()) return true;
     if (sectionsOpen()) return setSectionsOpen(false) ?? true;
     // الورقة فوق المحادثة تُغلق أولًا، ثم المحادثة نفسها (لبابها في الأصدقاء)
-    if (majlis.closeBar() || closeSheet() || closeDrawer() || room.close()) return true;
+    if (closeSheet() || closeDrawer() || room.close()) return true;
     // صفحة العمل: قائمة «المزيد» ثم وضع «علّم فصول» يُغلقان قبل الرجوع
     if (currentPage() === 'detail' && q('detailMenu')?.classList.contains('open')) return closeDetailMenu() ?? true;
     if (currentPage() === 'detail' && state.marking) return exitMarkMode() ?? true;
@@ -4974,34 +4896,29 @@ export function mountV35(deps, { page = 'home' } = {}) {
   });
   // ‹4› shell/experience.js: declarations that were here moved with the section above
 
-  // «النشاط»: ترشيحات أصدقائك وما أنهوه. الحضور والمجلس صارا في المحادثات (messages/hub.js)
-  const friendsHost = q('majlisBody');
-  friendsHost.classList.add('fr-host');
-  const friends = createFriends({
-    sync,
-    host: friendsHost,
-    feedOnly: true,
-    section: () => root.dataset.section ?? 'manga',
-    presence: () => deps.presence?.() ?? Promise.resolve([]),
-    avatarNode,
-    mountImage,
-    workFromRef,
-    preview: (w, opts) => previewWork(w, opts),
-    openFrame: (id) => void deps.go({ name: 'frame', id }),
-    openProfile: (userId) => openProfile(userId),
-    openRoom: (focus) => room.open(focus),
-    markSeen: (kind, id) => majlis.markSeen(kind, id),
-    openSheet,
-    closeSheet,
-    toast,
-    mediaUrl,
-    visible: () => currentPage() === 'majlis' && state.socialTab === 'activity' && !room.isOpen(),
-  });
+  const receipts = createReceipts({ sync });
+  const animeScenes = new Map();
   const room = createMessages({
     sync,
     store: deps.messages,
     host: q('friendsBody'),
     page: q('majlis'),
+    activityHost: q('majlisBody'),
+    goChats: () => { if (currentPage() !== 'majlis' || state.socialTab !== 'friends') openSocial('friends'); },
+    tab: () => (currentPage() === 'majlis' ? state.socialTab : null),
+    resolveMedia: (key) => resolveServerMediaUrl(key, sync.baseUrl),
+    roomStatus: (code) => together.status(code),
+    joinRoom: (row) => together.joinByCode(row.code, row),
+    describeNotice: notificationCopy,
+    noticeIcon: (kind) => notificationsSection().KIND_ICON[kind] ?? 'bell',
+    noticesVisible: () => notificationsVisible(),
+    get invite() { return iAmOwner() ? () => openSettingsPane('serverManage') : null; },
+    // ما صار بترشيحك: صفوف مشاهدة صديقك ومكتبته بعد وقت الترشيح، كما شاركها هو
+    outcome: (ref, users, since) => users.map((userId) => {
+      const started = sync.rows('work_views', (v) => v.user_id === userId && v.series_ref === ref && !v.removed && (v.viewed_at ?? 0) > since).length > 0;
+      const added = sync.rows('library', (l) => l.user_id === userId && l.series_ref === ref && !l.removed && (l.added_at ?? l.updated_at ?? 0) > since).length > 0;
+      return started || added ? { userId, started } : null;
+    }).filter(Boolean),
     together,
     mount: root,
     // المحادثة المفتوحة بجانب القائمة تبقى حية على الكمبيوتر وأنت في «النشاط» أو «الإشعارات»
@@ -5013,9 +4930,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (ref.startsWith('cinema:')) return openCinemaRef(ref, { title: w.title, cover: w.cover, playAt: at?.playAt ?? null });
       return void openWork(work, Number.isFinite(at?.number) ? { readNumber: at.number } : {});
     },
-    wideArt: (w) => { const a = art.get(String(w.ref)); return (a?.wide ? a.banner : null) ?? (/^cinema:tt\d+/.test(String(w.ref)) ? `https://images.metahub.space/background/medium/${String(w.ref).split(':')[1]}/img` : null); },
+// المشهد العريض: ما حسمته صور التطبيق، وخلفية السينما بمعرّفها، ومشهد الأنمي من مصدر شاشة الغرف (يُسأل مرة)
+    wideArt: (w) => {
+      const ref = String(w.ref ?? '');
+      const a = art.get(ref);
+      if (a?.wide) return a.banner;
+      if (/^cinema:tt\d+/.test(ref)) return `https://images.metahub.space/background/medium/${ref.split(':')[1]}/img`;
+      if (!/^anime:\d+$/.test(ref)) return null;
+      return () => { if (!animeScenes.has(ref)) animeScenes.set(ref, resolveArt({ kind: 'anime', seriesRef: ref, title: w.title, episode: 1 }).then((x) => x?.banner ?? null).catch(() => null)); return animeScenes.get(ref); };
+    },
     knownWork: (ref) => { const w = sync.rows('works', (x) => x.series_ref === ref)[0]; return w ? { title: w.title, cover: w.cover_url } : null; },
-    placeOf: (ref) => { const v = viewRows().find((x) => x.series_ref === ref); return v?.chapter_label || v?.chapter_number != null ? { label: v.chapter_label || `${ref.startsWith('anime:') ? 'الحلقة' : 'الفصل'} ${v.chapter_number}`, number: v.chapter_number ?? null } : null; },
+    placeOf: (ref) => { const v = sync.rows('work_views', (x) => x.user_id === me() && x.series_ref === ref && !x.removed)[0]; return v?.chapter_label || v?.chapter_number != null ? { label: v.chapter_label || `${ref.startsWith('anime:') ? 'الحلقة' : 'الفصل'} ${v.chapter_number}`, number: v.chapter_number ?? null } : null; },
     avatarNode,
     mountImage,
     workFromRef,
@@ -5028,10 +4953,16 @@ export function mountV35(deps, { page = 'home' } = {}) {
     presence: () => deps.presence?.() ?? Promise.resolve([]),
     mediaUrl,
     pageImage: available() ? deps.pageImage : null,
-    markSeen: (kind, id) => majlis.markSeen(kind, id),
+    markSeen: receipts.markSeen,
     library: roomLibrary,
     encodeAvatar,
   });
+  /** «رشّح» من أي مكان: صفحات العمل الثلاث والقارئ. معه مكانك فيه إن كنت بدأته. */
+  function recommendWork(work, surface) {
+    const at = work.at ?? room.placeOf(work.ref);
+    const wide = art.get(String(work.ref));
+    room.recommend({ wide: wide?.wide ? wide.banner : null, ...work, at }, surface ? { surface } : {});
+  }
   /** رابط ملف في خادم الوسائط (صورة المجلس، الرسائل الصوتية). */
   function mediaUrl(hash) {
     return `${endpoints().sync}/v1/media/${hash}`;
@@ -5059,25 +4990,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   async function encodeAvatar(file) {
     return prepareRoomAvatar(file);
   }
-  const majlis = createMajlis({
-    sync,
-    host: q('majlisBody'),
-    // مجلسان منفصلان: الأنمي في قسمه والمانجا في قسمها
-    section: () => root.dataset.section ?? 'manga',
-    presence: () => deps.presence?.() ?? Promise.resolve([]),
-    avatarNode,
-    mountImage,
-    workFromRef,
-    openWork: (w) => void openWork(w),
-    preview: (w, opts) => previewWork(w, opts),
-    openAnime: (ref, opts) => openAnimeRef(ref, opts),
-    openFrame: (id) => void deps.go({ name: 'frame', id }),
-    openProfile: (userId) => openProfile(userId),
-    openShare: () => navTo('discover'),
-    pageImage: available() ? deps.pageImage : null,
-    openSheet,
-    closeSheet,
-  });
   // الترجمة لمن فُتحت له وحده (قيد التطوير للبقية): الخادم يقول، والجهاز يخفي كل أزرارها
   const checkTranslationAccess = () =>
     sync
@@ -5092,7 +5004,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   later(checkTranslationAccess, 1500);
   // ما وصل هذا الجهاز قبل فتح الشاشة: المرسل يرى «وصله» الآن لا عند أول مجلس
   later(() => {
-    majlis.acknowledgeDelivered();
+    receipts.delivered();
   }, 0);
   // التسخين مؤجل إلى سكون الرئيسية، ولا يزاحم البحث.
   later(() => {
@@ -5118,9 +5030,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     openWork: (w) => previewWork(w),
     openSheet,
     back: () => goBack(),
-    edit: () => editProfile(),
+    edit: (start) => editProfile(start),
+    icons: room.icons, workCard: room.workCard, canMessage: room.canDirect, message: (id) => room.openWith(id), recommendTo: (id) => room.recommendTo(id), roomWith: (id) => room.roomWith(id),
     libraryWorks,
-    historyList: (target, opts) => renderHistoryList(target, opts),
     chooseTop: (position) => chooseProfileTop(position),
     topSlots: () => topSlots().map((r) => (r ? workFromRef(r.series_ref, topTitle(r)) : null)),
     toast: (text) => toast(text),
@@ -5206,16 +5118,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     setWatching: (info) => deps.setWatching?.(info),
     playerPresence: () => deps.playerPresence?.(),
     // ترشيح الأنمي: نفس ورقة المانجا، بمرجع `anime:<id>` يفتحه المجلس في قسم الأنمي
-    share: (work) =>
-      openShareSheet({
-        sync,
-        friends: deps.friends?.() ?? [],
-        openSheet: (build) => openSheet(build, { tone: 'anime' }),
-        closeSheet,
-        sheetBody: () => q('sheetBody'),
-        toast,
-        work,
-      }),
+    share: (work) => recommendWork(work),
+    room: sync.localMode ? null : (work) => room.openRoom({ ...work, at: work.at ?? room.placeOf(work.ref) }),
   });
   // السينما: نفس هيكل الأنمي، ببياناتها ومصادرها
   const cinema = createCinema({
@@ -5228,16 +5132,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     restoreSourceWork: restoreAddonWork,
     together: () => together,
     // ترشيح فيلم أو مسلسل: نفس ورقة المانجا والأنمي، بمرجع `cinema:` يفتحه المجلس في قسمه
-    share: (work) =>
-      openShareSheet({
-        sync,
-        friends: deps.friends?.() ?? [],
-        openSheet: (build) => openSheet(build, { tone: 'cinema' }),
-        closeSheet,
-        sheetBody: () => q('sheetBody'),
-        toast,
-        work,
-      }),
+    share: (work) => recommendWork(work),
+    room: sync.localMode ? null : (work) => room.openRoom({ ...work, at: work.at ?? room.placeOf(work.ref) }),
     openUpdates: (section) => openUpdates(section),
     setWatching: (info) => deps.setWatching?.(info),
     playerPresence: () => deps.playerPresence?.(),
@@ -5403,6 +5299,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     openAnimeRef,
     openCinemaRef,
     openMajlis,
+    recommend: recommendWork,
     openProfile,
     /** «على جهازي»: صفحة التحميلات مباشرة (الدخول بلا إنترنت من البوابة). */
     openDownloads: (tab) => downloadsUI.open(tab),
@@ -5410,7 +5307,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     pause() {
       scrollRestore++; scrollRestoreCleanup?.();
       savedScroll = window.scrollY;
-      majlis.hide();
+      room.hide();
       clearInterval(state.heroTimer);
       closeDrawer();
       closeSheet();
@@ -5444,7 +5341,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       addonViewGeneration++;closeAddonSource();
       followTimeClosed = true;
       try { stopFollowTime(); } catch {}
-      majlis.hide();
+      room.hide();
       clearInterval(state.heroTimer);
       clearInterval(chapterRefreshTimer);
       sheetController.destroy();

@@ -1,10 +1,8 @@
 /**
- * قطع الاجتماع المشتركة: الأصدقاء والمجلس يرسمان الأشخاص والأوقات بنفس اليد.
+ * قطع الأصدقاء المشتركة: الأشخاص والأوقات والضغط المطوّل، بيد واحدة في كل شاشاتها.
  *
  * صلاحية المالك تأتي من الخادم (`accounts.badge`) دون عرض شارة في الأسماء.
  */
-
-import { cancel, run, DUR, EASE, SHIFT, reduced as motionReduced } from './motion-system.js';
 
 export const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -19,47 +17,6 @@ export const parse = (text, fallback) => {
     return fallback;
   }
 };
-/**
- * حركة الاجتماع عبر نظام الحركة المركزي (motion-system.js) بلا GSAP. نفس الأسماء التي تستدعيها الشاشات
- * (fromTo / to / timeline / killTweensOf)، والمدد والمنحنيات من النظام لا من الشاشة: صعود الدخول، ضغط الزر،
- * تبديل الرمز، وانزلاق المؤشر. `null` = الحالة النهائية فورًا (تقليل الحركة).
- */
-const list = (t) => (t == null ? [] : (typeof t.length === 'number' && !t.tagName ? [...t] : [t])).filter(Boolean);
-const compat = Object.freeze({
-  fromTo(targets, from) {
-    const y = Number(from?.y) || SHIFT.reveal;
-    list(targets).slice(0, 40).forEach((el, i) => run(el, [{ transform: `translate3d(0, ${y}px, 0)` }, { transform: 'none' }],
-      { duration: DUR.enter, easing: EASE.enter, delay: Math.min(i, SHIFT.staggerMax) * SHIFT.stagger, fill: 'backwards' }));
-    return compat;
-  },
-  to(targets, vars = {}) {
-    for (const el of list(targets)) {
-      if (vars.x !== undefined || vars.width !== undefined) {
-        // المؤشر: العرض يُكتب فورًا والانتقال بـtransform وحده (لا حركة على width)
-        if (vars.width !== undefined) el.style.width = `${vars.width}px`;
-        const x = vars.x ?? 0;
-        run(el, [{}, { transform: `translateX(${x}px)` }], { duration: DUR.enter, easing: EASE.enter, fill: 'forwards', onDone: () => { el.style.transform = `translateX(${x}px)`; } });
-      } else if (vars.scale !== undefined) {
-        const s = Number(vars.scale);
-        run(el, [{}, { transform: s === 1 ? 'none' : `scale(${s})` }], { duration: s < 1 ? DUR.tap : DUR.small, easing: s < 1 ? EASE.exit : EASE.spring, fill: s === 1 ? 'none' : 'forwards', onDone: vars.onComplete });
-      } else vars.onComplete?.();
-    }
-    return compat;
-  },
-  /** تسلسل: تصغير ← (onComplete) ← رجوع. */
-  timeline() {
-    const steps = [];
-    const chain = {
-      to(el, vars) { steps.push([el, vars]); if (steps.length === 1) queueMicrotask(next); return chain; },
-    };
-    const next = () => { const step = steps.shift(); if (!step) return; const [el, vars] = step; compat.to(el, { ...vars, onComplete: () => { vars.onComplete?.(); next(); } }); };
-    return chain;
-  },
-  killTweensOf(targets) { for (const el of list(targets)) cancel(el); return compat; },
-  set() { return compat; },
-});
-export const motion = () => (motionReduced() ? null : compat);
-
 /** الأشخاص من المرآة: الاسم، الصورة، وصلاحية المالك. */
 export function people(sync) {
   const me = () => sync.user?.userId;
@@ -81,7 +38,7 @@ export function people(sync) {
 }
 
 /** الاسم فقط. `you`: «أنت» مكان اسمك. */
-export function nameNode(kit, id, { cls = 'sx-name', you = false } = {}) {
+export function nameNode(kit, id, { cls, you = false }) {
   const wrap = el('span', `${cls}-wrap`);
   wrap.append(el('bdi', cls, you && id === kit.me() ? 'أنت' : kit.nameOf(id)));
   return wrap;
@@ -108,14 +65,6 @@ export function dayLabel(at, now = Date.now()) {
   return new Date(at).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long', numberingSystem: 'latn' });
 }
 
-/** قسم ما يتابعه الشخص الآن: من مرجع عمله، وإلا من شاشته. */
-export function presenceSection(p) {
-  const ref = String(p?.seriesRef ?? '');
-  if (ref.startsWith('cinema:')) return 'cinema';
-  if (ref.startsWith('anime:') || p?.screen === 'ANIME') return 'anime';
-  return 'manga';
-}
-
 /** حالة الحضور بكلمة: يقرأ/يشاهد/متصل/خامل/منذ. */
 export function presenceState(p) {
   const status = p?.status ?? 'OFFLINE';
@@ -124,16 +73,6 @@ export function presenceState(p) {
   if (status === 'ONLINE') return { tone: 'on', verb: 'متصل' };
   if (status === 'IDLE') return { tone: 'idle', verb: 'خامل' };
   return { tone: 'off', verb: p?.lastSeenAt ? shortAgo(p.lastSeenAt) : '' };
-}
-
-/** لمسة: انكماش قصير ورجوع بلا ارتداد مبالغ. */
-export function pressable(node, scale = 0.97) {
-  node.addEventListener('pointerdown', () => motion()?.to(node, { scale, duration: 0.1, ease: 'power2.out' }));
-  const up = () => motion()?.to(node, { scale: 1, duration: 0.28, ease: 'power3.out' });
-  node.addEventListener('pointerup', up);
-  node.addEventListener('pointercancel', up);
-  node.addEventListener('pointerleave', up);
-  return node;
 }
 
 /**
@@ -179,24 +118,6 @@ export function onLongPress(node, run, ms = 420) {
     },
     true,
   );
-}
-
-/** ورقة إجراءات حديثة: صفوف كبيرة، والخطِر أحمر وفي الآخر. */
-export function actionList(items, close) {
-  const list = el('div', 'sx-actions');
-  for (const it of items.filter(Boolean)) {
-    const b = el('button', `sx-action${it.danger ? ' sx-action--danger' : ''}`);
-    b.type = 'button';
-    b.innerHTML = it.icon;
-    b.append(el('span', null, it.label));
-    b.onclick = () => {
-      close();
-      it.run();
-    };
-    list.append(b);
-  }
-  motion()?.fromTo(list.children, { y: 6 }, { y: 0, duration: 0.24, ease: 'power2.out', stagger: 0.03, clearProps: 'all' });
-  return list;
 }
 
 /** حرف المجلس حين لا صورة له: أول حرف من اسمه بلا «ال». */

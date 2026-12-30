@@ -58,6 +58,20 @@ describe('طبقة المحادثات: ما يراه العضو', () => {
     expect(JSON.stringify(card)).not.toContain('"a"');
     expect(note.body).toBe('شوفوه');
   });
+  it('ترشيح لأكثر من شخص رسالة مستقلة في خاص كل واحد، ولمجموعة رسالة واحدة', () => {
+    const s = createLocalStore(seed());
+    const work = { ref: 'anime:1', title: 'Frieren' };
+    const ids = s.recommend({ userIds: ['a', 'b'] }, { work, body: 'لك' });
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) { expect(s.messages(id).at(-1)).toMatchObject({ type: 'work', body: 'لك' }); expect(s.conversations().find((c) => c.id === id).kind).toBe('direct'); }
+    s.recommend({ conv: 'server' }, { work });
+    expect(s.messages('server').at(-1)).toMatchObject({ type: 'work', from: 'me' });
+  });
+  it('الغرفة رسالة حية في محادثتها، بحقول الدعوة التي تقرؤها بطاقتها', () => {
+    const s = createLocalStore(seed());
+    s.postRoom(['dm'], { code: 'AB2CD3', mode: 'sync', media: { seriesRef: 'anime:1', title: 'Frieren', kind: 'anime' } });
+    expect(s.rooms().at(-1)).toMatchObject({ conv: 'dm', type: 'together', invite: { code: 'AB2CD3', host_id: 'me', mode: 'sync' } });
+  });
   it('القراءة تصفّر غير المقروء ولا ترجع للخلف', () => {
     const s = createLocalStore(seed());
     s.markRead('server', T + 50);
@@ -82,7 +96,9 @@ describe('الخادم الحالي: المجلس مجموعة الخادم، و
     expect(s.messages(SERVER_ROOM)[1]).toMatchObject({ to: 'a', work: { at: { label: 'الفصل 9', number: 9 } } });
   });
   it('لا يَعِد بخاص ولا مجموعات ولا تحويل ولا صور', () => {
-    expect(Object.values(s.can).some(Boolean)).toBe(false);
+    const { privateRec, ...can } = s.can;
+    expect(Object.values(can).some(Boolean)).toBe(false);
+    expect(privateRec).toBe(true); // ترشيح لشخص يصله وحده اليوم أيضًا
     expect(s.canReact({ type: 'text' })).toBe(false);
   });
   it('الإرسال والرد بعمليات الخادم نفسها', () => {

@@ -1,5 +1,8 @@
 /** قطع المحادثات المشتركة بين القائمة والمحادثة والأوراق: الوجوه، وبطاقة العمل، وعلامة الحضور. */
+import { tagWork } from '../../lib/removed-works.js';
 import { glyph } from '../icons.js';
+import { DUR, EASE, run } from '../motion-system.js';
+import { countLabel } from '../plural.js';
 import { el, nameNode, presenceState } from '../social-kit.js';
 import { sectionOf } from './store.js';
 
@@ -10,6 +13,12 @@ export function shortTitle(title) {
   return t.length > 22 && head.length >= 4 ? head : t;
 }
 
+const waiting = new WeakMap();
+const near = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) { near.unobserve(e.target); waiting.get(e.target)?.(); waiting.delete(e.target); }
+}, { rootMargin: '300px' });
+const whenNear = (node, fn) => { if (!near) return fn(); waiting.set(node, fn); near.observe(node); };
+
 /** «قبل 3 ساعات» و«قبل يومين»: كلام كامل، لا «3 س». */
 export function agoWords(at, now = Date.now()) {
   const rtf = new Intl.RelativeTimeFormat('ar-u-nu-latn', { numeric: 'auto' });
@@ -19,6 +28,11 @@ export function agoWords(at, now = Date.now()) {
   return rtf.format(-Math.round(m / 1440), 'day');
 }
 
+/** اللام على الاسم كما تُكتب: «لنواف»، «للمجلس»، «لـAbdulrahman». */
+export const li = (name) => (!/^[\u0600-\u06FF]/.test(name) ? `لـ${name}` : name.startsWith('ال') ? `لل${name.slice(2)}` : `ل${name}`);
+/** بعد حرف جر: «مع شخصين» لا «مع شخصان». */
+export const toPeople = (n) => countLabel(n, 'person').replace('شخصان', 'شخصين');
+
 export const button = (cls, html = '', label = '', run = null) => {
   const b = el('button', cls);
   b.type = 'button';
@@ -27,6 +41,27 @@ export const button = (cls, html = '', label = '', run = null) => {
   if (run) b.onclick = run;
   return b;
 };
+
+/**
+ * أيقونة لكل فعل، ولا يستعير فعل أيقونة غيره: الطائرة لشخص، ومكبر الصوت لمجموعة، والشاشة الحية لغرفة، والوجوه
+ * لمجموعة جديدة (محادثة)، والمشاركة للتحويل.
+ */
+const solid = (d) => `<svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${d}</svg>`;
+export const ACTION_ICON = Object.freeze({
+  person: glyph('send', { size: 22 }),
+  group: solid('<path d="M4.3 9h3.8l8.2-4.6a1 1 0 0 1 1.5.9v13.4a1 1 0 0 1-1.5.9L8.1 15H4.3A1.3 1.3 0 0 1 3 13.7v-3.4A1.3 1.3 0 0 1 4.3 9Z"/><path d="M6.4 16.4h3l1 3.2a1 1 0 0 1-.9 1.3H8.1a1 1 0 0 1-1-.8Z"/><path d="M20 9.2a4.2 4.2 0 0 1 0 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+  room: solid('<path fill-rule="evenodd" d="M6 5.4h8.6a4.1 4.1 0 0 0 6.2 3.3c.1.3.2.6.2.9v7.6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8.4a3 3 0 0 1 3-3Zm3.9 4.9v5.4a.7.7 0 0 0 1.1.6l4.3-2.7a.7.7 0 0 0 0-1.2L11 9.7a.7.7 0 0 0-1.1.6Z"/><circle cx="18.7" cy="5.1" r="2.7"/>'),
+  chat: glyph('users', { size: 22 }),
+  message: solid('<path d="M6 4h12a3 3 0 0 1 3 3v7.2a3 3 0 0 1-3 3h-6.2l-4.5 3.4a.8.8 0 0 1-1.3-.6v-2.8a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/>'),
+});
+
+/** تنبيه من الخادم أو للكل: لا وجه له. */
+export function everyone(size) {
+  const s = el('span', 'avatar-letter ms-everyone');
+  s.style.setProperty('--s', `${size}px`);
+  s.innerHTML = glyph('users', { size: Math.round(size * 0.44) });
+  return s;
+}
 
 /** المثلث الأبيض بفراغ على شكله، يقف على حافة المشهد (بطاقة «آخر المشاهدات» المعتمدة). والمانجا كتاب لا مثلث. */
 export function goMark(ref) {
@@ -69,21 +104,55 @@ export function createBits({ ctx, kit, presence }) {
     }
     // ثابتة: صورة المجموعة لا تتبدل مع كل من يتكلم
     const people = c.memberIds.filter((id) => id !== kit.me()).slice(0, 2);
+    if (!people.length) { box.append(everyone(size)); return box; }
     box.classList.add('is-pair');
     for (const id of people) box.append(ctx.avatarNode(kit.personOf(id), Math.round(size * 0.66)));
     return box;
   }
+  const profileOf = (id) => ctx.sync.rows('profiles', (p) => p.user_id === id)[0] ?? null;
+  /** بانر الشخص، وبلا بانر لون صورته نفسها. لا فراغ في الحالين. */
+  function banner(id, cls = 'ms-banner') {
+    const box = el('span', cls);
+    const p = profileOf(id);
+    const add = (key, soft) => {
+      const src = key ? ctx.resolveMedia?.(key) ?? mediaUrl(key) : null;
+      if (!src) return false;
+      const img = new Image();
+      img.alt = '';
+      img.onerror = () => { img.remove(); if (!soft) soften(); };
+      img.src = src;
+      box.append(img);
+      box.classList.toggle('is-soft', soft);
+      return true;
+    };
+    const soften = () => { if (!add(p?.avatar_key, true)) box.classList.add('is-plain'); };
+    if (!add(p?.banner_key, false)) soften();
+    return box;
+  }
+  const hasBanner = (id) => Boolean(profileOf(id)?.banner_key);
   const convName = (c) => (c.kind === 'direct' ? kit.nameOf(c.with) : c.name || 'مجموعة');
 
   /** المشهد العريض: ما يحمله العمل، ثم ما حسمته صور التطبيق، ثم غلافه مقصوصًا من أعلاه. */
   function scene(work) {
-    const box = el('span', 'mt-scene');
-    const wide = work.wide ?? ctx.wideArt?.(work) ?? null;
+    const box = tagWork(el('span', 'mt-scene'), work.ref);
+    const known = work.wide ?? ctx.wideArt?.(work) ?? null;
+    const wide = typeof known === 'string' ? known : null;
     const cover = () => {
       box.classList.add('is-cover');
       if (work.cover) { const img = new Image(); img.alt = ''; img.src = work.cover; box.replaceChildren(img); } else void ctx.mountImage(box, asWork(work));
     };
-    if (!wide) { cover(); return box; }
+    if (!wide) {
+      cover();
+      // مشهد يُسأل عنه أول ما يقترب من الشاشة: يحل محل الغلاف حين يجهز، بلا فراغ قبله
+      if (typeof known === 'function') whenNear(box, () => void known().then((src) => {
+        if (!src || !box.isConnected) return;
+        const img = new Image();
+        img.alt = '';
+        img.onload = () => { if (!box.isConnected) return; box.classList.remove('is-cover'); box.replaceChildren(img); run(img, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.enter, easing: EASE.move, fill: 'backwards' }); };
+        img.src = src;
+      }));
+      return box;
+    }
     const img = new Image();
     img.alt = '';
     img.onerror = cover;
@@ -93,7 +162,7 @@ export function createBits({ ctx, kit, presence }) {
   }
   const asWork = (work) => ctx.workFromRef(work.ref ?? 'ext:عمل', work.title, work.cover);
   function cover(work, cls) {
-    const box = el('span', cls);
+    const box = tagWork(el('span', cls), work.ref);
     void ctx.mountImage(box, asWork(work));
     return box;
   }
@@ -104,7 +173,7 @@ export function createBits({ ctx, kit, presence }) {
    */
   function workCard(work) {
     const section = sectionOf(work.ref);
-    const card = el('div', `mt-work mt-work--${section}`);
+    const card = tagWork(el('div', `mt-work mt-work--${section}`), work.ref);
     const verb = section === 'manga' ? 'اقرأ' : 'شاهد';
     const stage = button('mt-stage', '', `${verb} ${work.title}${work.at?.label ? `، ${work.at.label}` : ''}`, () => ctx.openAt(work, asWork(work)));
     stage.append(scene(work));
@@ -152,5 +221,5 @@ export function createBits({ ctx, kit, presence }) {
     return { ref: p.seriesRef, title: known?.title ?? p.seriesTitle, cover: known?.cover ?? null, wide: known?.wide ?? null, at: p.chapterLabel ? { label: p.chapterLabel, number: p.chapterNumber ?? null } : null };
   };
 
-  return { stateNode, face, convFace, convName, workCard, scene, cover, name, stateLine, stateOf, presenceOf, liveWork, mediaUrl, asWork, icon: glyph };
+  return { banner, hasBanner, stateNode, face, convFace, convName, workCard, scene, cover, name, stateLine, stateOf, presenceOf, liveWork, mediaUrl, asWork, icon: glyph };
 }

@@ -41,7 +41,7 @@ export function createLocalStore({ me, conversations = [], messages = [], hidden
   const system = (c, event, from) => log.push({ id: uid('sys'), conv: c.id, type: 'system', from, at: now(), event, reactions: [], deleted: 0 });
 
   const store = {
-    can: { direct: true, groups: true, forward: true, image: true, typing: true, reactText: true, joinDates: true },
+    can: { direct: true, groups: true, forward: true, image: true, typing: true, reactText: true, joinDates: true, rooms: true, privateRec: true },
     conversations: () => [...convs.values()].filter((c) => membership(c)).map(view)
       .sort((a, b) => Number(b.kind === 'server') - Number(a.kind === 'server') || (b.last?.at ?? 0) - (a.last?.at ?? 0)),
     joinable: () => [...convs.values()].filter((c) => c.kind === 'group' && !membership(c)).map((c) => ({ id: c.id, kind: c.kind, name: c.name, avatarKey: c.avatarKey ?? null, about: c.about ?? null, memberIds: c.members.map((m) => m.userId) })),
@@ -97,6 +97,17 @@ export function createLocalStore({ me, conversations = [], messages = [], hidden
       emit();
       return m.id;
     },
+    /** ترشيح: رسالة مستقلة في خاص كل شخص، أو رسالة واحدة في المجموعة. */
+    recommend({ userIds = null, conv: to = null }, { work, body = '' }) {
+      const ids = userIds ? userIds.map((u) => store.direct(u)) : [to];
+      for (const id of ids) store.send(id, { type: 'work', work, body });
+      return ids;
+    },
+    /** دعوة الغرفة رسالة في كل محادثة فُتحت لها. */
+    postRoom(ids, { code, media, mode }) {
+      for (const id of ids) store.send(id, { type: 'together', work: { ref: media.seriesRef, title: media.title, cover: media.cover ?? null, wide: media.backdrop ?? media.banner ?? null, manga: media.kind === 'manga' }, invite: { code, host_id: me, mode, media_json: JSON.stringify(media) } });
+    },
+    rooms: () => [...convs.values()].flatMap(visible).filter((m) => m.type === 'together' && !m.deleted),
     /** التحويل نسخة جديدة في كل وجهة: بلا الرد ولا التفاعلات ولا اسم صاحبها الأصلي. */
     forward(message, targets, note = '') {
       for (const id of targets) {

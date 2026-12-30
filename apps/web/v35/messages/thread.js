@@ -6,12 +6,12 @@
  * شيء تحت الإصبع.
  */
 import { EMOJI_GROUPS } from '../emoji.js';
-import { actionPosition } from '../majlis-chat.js';
-import { REACTIONS } from '../majlis.js';
+import { REACTIONS, actionPosition } from './timeline.js';
 import { DUR, EASE, SHIFT, press, reduced, run } from '../motion-system.js';
 import { clockTime, dayLabel, el, onLongPress } from '../social-kit.js';
 import { formatDuration, isPlaying, nextSpeed, seekVoice, setVoiceSpeed, startRecording, toggleVoice } from '../voice.js';
-import { button } from './bits.js';
+import { countLabel } from '../plural.js';
+import { ACTION_ICON, button, li, toPeople } from './bits.js';
 import { sectionOf, summary } from './store.js';
 
 const GROUP_GAP_MS = 5 * 60_000;
@@ -45,7 +45,8 @@ export function readMarks(messages, readersOf, me) {
 /**
  * @param {{
  *   ctx: object, store: object, kit: object, bits: object, host: HTMLElement, overlay: boolean,
- *   onBack: () => void, onInfo: () => void, onForward: (m: object) => void, onPickWork: (note: string, done: () => void) => void,
+ *   onBack: () => void, onInfo: () => void, onForward: (m: object) => void,
+ *   onRecommend: (note: string, done: () => void) => void, onRoom: () => void,
  *   drafts: Map<string, string>,
  * }} o
  */
@@ -98,27 +99,30 @@ export function createThread(o) {
     head.dataset.sig = sig;
     const who = button('mt-who', '', 'معلومات المحادثة', o.onInfo);
     const copy = el('span', 'mt-who-copy');
-    copy.append(el('b', null, bits.convName(c)));
+    const title = el('b', null, bits.convName(c));
+    title.dir = 'auto';
+    copy.append(title);
     const on = onlineCount(c);
-    copy.append(c.kind === 'direct' ? bits.stateNode(c.with, 'mt-who-line') : el('span', 'mt-who-line', [`${c.memberIds.length} أعضاء`, on ? `${on} متصل` : ''].filter(Boolean).join(' · ')));
+    copy.append(c.kind === 'direct' ? bits.stateNode(c.with, 'mt-who-line') : el('span', 'mt-who-line', [countLabel(c.memberIds.length, 'member'), on ? `${on} متصل` : ''].filter(Boolean).join(' · ')));
     who.append(bits.convFace(c, 44), copy);
     head.replaceChildren(...(o.overlay ? [button('mt-icon', bits.icon('back', { size: 24 }), 'رجوع', o.onBack)] : []), who,
       // الجوال: الاسم نفسه يفتح المعلومات. العمود الثالث على الكمبيوتر له زر يطويه
       ...(o.overlay ? [] : [button('mt-icon mt-info-btn', bits.icon('info', { size: 23 }), 'معلومات المحادثة', o.onInfo)]));
     paintAura(c);
   }
-  /** عمل صديقك الآن ضوء خافت خلف رأس محادثته: يدخل مرة ولا يتحرك. */
+  /** ضوء خافت خلف رأس المحادثة: عمل صديقك الآن، وإلا بانره. يدخل مرة ولا يتحرك. */
   function paintAura(c) {
     const work = c.kind === 'direct' ? bits.liveWork(c.with) : null;
-    const key = work?.ref ?? '';
+    const art = work ? () => bits.scene(work) : c.kind === 'direct' && bits.hasBanner(c.with) ? () => bits.banner(c.with, 'mt-scene') : null;
+    const key = work?.ref ?? (art ? `banner:${c.with}` : '');
     const old = node.querySelector('.mt-aura');
     if ((old?.dataset.key ?? '') === key) return;
     old?.remove();
-    if (!work) return;
+    if (!art) return;
     const aura = el('div', 'mt-aura');
     aura.dataset.key = key;
     aura.setAttribute('aria-hidden', 'true');
-    aura.append(bits.scene(work));
+    aura.append(art());
     node.prepend(aura);
     run(aura, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.move, fill: 'backwards' });
   }
@@ -131,7 +135,7 @@ export function createThread(o) {
     const q = button('mt-quote');
     if (m) q.append(bits.name(m.from, 'mt-quote-name', true));
     const t = el('span', 'mt-quote-text');
-    if (s.icon) t.innerHTML = bits.icon(s.icon, { size: 14 });
+    if (s.icon) t.innerHTML = s.icon === 'room' ? ACTION_ICON.room : bits.icon(s.icon, { size: 14 });
     t.append(el('bdi', null, s.text));
     q.append(t);
     if (!m) q.disabled = true;
@@ -238,9 +242,10 @@ export function createThread(o) {
     else if (m.type === 'voice') out.push(voice(m));
     else if (m.type === 'image') { out.push(photo(m)); if (m.body) out.push(text(m.body)); }
     else if (m.type === 'work') {
-      // الترشيح الموجّه يراه المجلس كله على خادم اليوم: يُقال لمن هو
-      if (m.to) out.push(el('span', 'mt-to', m.to === me() ? 'إليك' : `إلى ${kit.nameOf(m.to)}`));
+      if (!m.forwarded) out.push(kicker(m));
       out.push(bits.workCard(m.work));
+      const done = outcome(m);
+      if (done) out.push(done);
       if (m.body) out.push(text(m.body));
     } else if (m.type === 'frame') { out.push(frame(m)); if (m.body) out.push(text(m.body)); }
     else if (m.type === 'together') {
@@ -253,6 +258,30 @@ export function createThread(o) {
       out.push(box);
     }
     return out;
+  }
+
+  /** ترشيح لشخص أو لمجموعة: بالكلمة والأيقونة، فوق البطاقة نفسها. */
+  function kicker(m) {
+    const mine = m.from === me();
+    const group = !direct() && !m.to;
+    const to = m.to ?? (direct() ? (mine ? conv()?.with : me()) : null);
+    const k = el('span', `mt-kicker${group ? ' is-group' : ''}`);
+    k.innerHTML = group ? ACTION_ICON.group : ACTION_ICON.person;
+    k.append(el('span', null, group ? 'ترشيح للمجموعة' : `${mine ? `رشّحته ${li(kit.nameOf(to))}` : to === me() ? 'رشّحه لك' : `رشّحه ${li(kit.nameOf(to))}`}${m.onlyUs ? ' · بينكما' : ''}`));
+    return k;
+  }
+  /** ما صار بترشيحك: من أضافه أو بدأه بعده. من صفوف المزامنة نفسها، لا وعد. */
+  function outcome(m) {
+    if (m.from !== me()) return null;
+    const users = m.to ? [m.to] : (conv()?.memberIds ?? []).filter((u) => u !== me());
+    const got = ctx.outcome?.(m.work.ref, users, m.at) ?? [];
+    if (!got.length) return null;
+    const box = el('span', 'mt-outcome');
+    const started = got.filter((g) => g.started);
+    const who = (started.length ? started : got).map((g) => g.userId);
+    for (const u of who.slice(0, 3)) box.append(bits.face(u, 20));
+    box.append(el('span', null, who.length > 2 ? `${countLabel(who.length, 'person')} ${started.length ? 'بدأوه' : 'أضافوه'}` : `${who.map(kit.nameOf).join(' و')} ${who.length === 1 ? (started.length ? 'بدأه' : 'أضافه') : started.length ? 'بدآه' : 'أضافاه'}`));
+    return box;
   }
 
   function reactionRow(m) {
@@ -318,7 +347,7 @@ export function createThread(o) {
 
   function sig({ m, first, last }) {
     const { raw, ...plain } = m;
-    return JSON.stringify([plain, first, last, m.replyTo ? summary(byId(m.replyTo)).text : 0, direct(), raw?.row?.rev ?? 0]);
+    return JSON.stringify([plain, first, last, m.replyTo ? summary(byId(m.replyTo)).text : 0, direct(), m.type === 'work' && m.from === me() ? ctx.outcome?.(m.work.ref, m.to ? [m.to] : conv()?.memberIds ?? [], m.at) : 0, raw?.row?.rev ?? 0]);
   }
 
   // ───────────────────────── الإيماءات ─────────────────────────
@@ -448,9 +477,19 @@ export function createThread(o) {
     const box = el('div', 'mt-start');
     box.dataset.key = 'start';
     box.append(bits.convFace(c, 84), el('b', null, bits.convName(c)));
-    const others = c.memberIds.length;
-    const line = c.startsAt ? 'المحادثة تبدأ عندك من يوم انضمامك. ما قبله لا يظهر.' : c.kind === 'direct' ? 'محادثة خاصة بينكما.' : c.kind === 'server' ? `مجموعة الخادم العامة. فيها كل أعضائه، ${others} الآن.` : 'مجموعة يدخلها أي عضو في الخادم.';
+    const line = c.startsAt ? 'المحادثة تبدأ عندك من يوم انضمامك. ما قبله لا يظهر.' : c.kind === 'direct' ? 'محادثة خاصة بينكما.' : c.kind === 'server' ? 'مجموعة الخادم. كل من يدخله يصير فيها.' : 'مجموعة يدخلها أي عضو في الخادم.';
     box.append(el('p', null, line));
+    return box;
+  }
+
+  /** محادثة بلا كلام بعد: الفعلان اللذان يبدآنها، بكلمتيهما. */
+  function hello(c) {
+    const box = el('div', 'mt-hello');
+    const rec = button('mt-hello-act', c.kind === 'direct' ? ACTION_ICON.person : ACTION_ICON.group, '', () => o.onRecommend('', () => {}));
+    rec.append(el('span', null, 'رشّح عملًا'));
+    const room = button('mt-hello-act', ACTION_ICON.room, '', () => o.onRoom());
+    room.append(el('span', null, 'افتح غرفة'));
+    box.append(rec, room);
     return box;
   }
 
@@ -479,6 +518,7 @@ export function createThread(o) {
     for (const key of cache.keys()) if (!live.has(key)) cache.delete(key);
     if (layer && layerKey && !live.has(layerKey)) closeLayer();
     const typists = store.typing(id);
+    if (!rows.length) { if (!dayNodes.has('hello')) dayNodes.set('hello', hello(c)); nodes.push(dayNodes.get('hello')); }
     if (typists.length) nodes.push(typingNode(typists));
     nodes.forEach((n, i) => { if (list.children[i] !== n) list.insertBefore(n, list.children[i] ?? null); });
     while (list.children.length > nodes.length) list.lastElementChild.remove();
@@ -670,8 +710,6 @@ export function createThread(o) {
     }
   }
   function openPlus() {
-    const pickWork = () => o.onPickWork(field.value.trim(), clearField);
-    if (!store.can.image) return pickWork();
     const file = el('input');
     file.type = 'file';
     file.accept = 'image/*';
@@ -679,10 +717,15 @@ export function createThread(o) {
     file.onchange = () => void sendPhotos(file.files ?? []);
     ctx.openSheet((body) => {
       body.classList.add('ms-sheet');
-      const add = (icon, title, text, fn) => { const b = button('ms-choice', bits.icon(icon, { size: 24 }), '', () => { ctx.closeSheet(); fn(); }); const c = el('span', 'ms-person-copy'); c.append(el('b', 'ms-person-name', title), el('span', 'ms-person-line', text)); b.append(c); body.append(b); };
-      body.append(el('h3', null, 'أرسل'));
-      add('library', 'عمل من مكتبتك', 'يصل بمكانك فيه، فيكمل من حيث وقفت', pickWork);
-      add('image', 'صورة أو GIF', 'من جهازك، والمتحركة تبقى متحركة', () => file.click());
+      const add = (icon, title, text, fn) => { const b = button('ms-choice', icon, '', () => { ctx.closeSheet(); fn(); }); const c = el('span', 'ms-person-copy'); c.append(el('b', 'ms-person-name', title), el('span', 'ms-person-line', text)); b.append(c); body.append(b); };
+      const c = conv();
+      const name = bits.convName(c);
+      const others = countLabel(c.memberIds.length - 1, 'person');
+      body.append(el('h3', null, name));
+      if (direct()) add(ACTION_ICON.person, `رشّح ${li(name)} عملًا`, 'يصل محادثتكما وحدها، ومعه مكانك فيه', () => o.onRecommend(field.value.trim(), clearField));
+      else add(ACTION_ICON.group, 'رشّح عملًا للمجموعة', `يراه ${others}`, () => o.onRecommend(field.value.trim(), clearField));
+      add(ACTION_ICON.room, 'افتح غرفة معًا', `جلسة تبدأ الآن مع ${direct() ? name : toPeople(c.memberIds.length - 1)}`, () => o.onRoom());
+      if (store.can.image) add(bits.icon('image', { size: 22 }), 'صورة أو GIF', 'من جهازك، والمتحركة تبقى متحركة', () => file.click());
     });
   }
 
@@ -707,7 +750,7 @@ export function createThread(o) {
     wrap.append(field);
     action = button('mt-act');
     action.onclick = () => (field.value.trim() ? sendText() : void startVoice());
-    bar.append(button('mt-icon mt-plus', bits.icon('plus', { size: 24 }), store.can.image ? 'أرسل صورة أو عملًا' : 'أرسل عملًا', openPlus), wrap, action);
+    bar.append(button('mt-icon mt-plus', bits.icon('plus', { size: 24 }), 'رشّح، أو افتح غرفة، أو أرسل صورة', openPlus), wrap, action);
     recBar = el('div', 'mt-bar mt-bar--rec');
     recBar.hidden = true;
     foot.append(replyBar, bar, recBar);

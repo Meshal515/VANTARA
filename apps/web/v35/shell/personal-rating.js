@@ -2,7 +2,6 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { glyph } from '../icons.js';
 import { countLabel } from '../plural.js';
-import { openShareSheet } from '../share.js';
 import { removeWorkEverywhere } from '../../lib/removed-works.js';
 import { refsOf } from '../../lib/manga-alias-store.js';
 import { workOptionEntries } from '../work-menu.js';
@@ -157,26 +156,10 @@ export function createPersonalRating(ctx) {
   }
 
   // ‹4› stateful statements in between stay in shell.js
-  /** مشاركة العمل (أو فصلٍ منه): الورقة المشتركة مع القارئ في `share.js`. */
+  /** ترشيح العمل (أو فصل منه) لشخص أو لمجموعة: messages/send.js. */
   function openShare(w, chapter = null) {
-    openShareSheet({
-      sync,
-      friends: deps.friends?.() ?? [],
-      openSheet: ctx.openSheet,
-      closeSheet: ctx.closeSheet,
-      sheetBody: () => ctx.q('sheetBody'),
-      toast,
-      work: { ref: String(w.id), title: titleOf(w), cover: w.coverImage?.large ?? null },
-      chapter,
-    });
+    ctx.recommend({ ref: String(w.id), title: titleOf(w), cover: w.coverImage?.large ?? null, ...(chapter ? { at: chapter } : {}) });
   }
 
-  function everyoneFace(size = 58) {
-    const s = el('span', 'avatar-letter share-everyone');
-    s.innerHTML = glyph('users', { size: Math.round(size * 0.42) });
-    s.style.cssText = `width:${size}px;height:${size}px;border-radius:99px;flex:none`;
-    return s;
-  }
-
-  return { everyoneFace, openChapterRange, openShare, openWorkOptions, ratingOf, renderRating };
+  return { openChapterRange, openShare, openWorkOptions, ratingOf, renderRating };
 }

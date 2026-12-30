@@ -8,8 +8,12 @@
 import { createPresencePace } from '../presence-pace.js';
 import { DUR, EASE, reduced, reveal, run } from '../motion-system.js';
 import { dayLabel, clockTime, el, people, shortAgo } from '../social-kit.js';
-import { button, createBits, goMark, shortTitle } from './bits.js';
-import { createPickers } from './pickers.js';
+import { ACTION_ICON, button, createBits, goMark, shortTitle } from './bits.js';
+import { countLabel } from '../plural.js';
+import { createActivity } from './activity.js';
+import { createInfo } from './info.js';
+import { createNotices } from './notices.js';
+import { createSend } from './send.js';
 import { SERVER_ROOM, createSyncStore, summary } from './store.js';
 import { createThread } from './thread.js';
 
@@ -41,17 +45,52 @@ export function createMessages(ctx) {
   const rowCache = new Map();
   const drafts = new Map();
   const bits = createBits({ ctx, kit, presence: () => presence });
-  const pick = createPickers({ ctx, store, kit, bits, openConversation: (id) => select(id) });
+  const send = createSend({ ctx, store, kit, bits, openConversation: (id) => select(id) });
+  const { info, openInfo } = createInfo({ ctx, store, kit, bits, person: send.person });
+  const activity = createActivity({ ctx, kit, bits, host: ctx.activityHost, active: () => ctx.tab() === 'activity' });
+  const notices = createNotices({ ctx, kit, bits });
+  /** غرف مفتوحة دُعيت إليها: رمز الغرفة ← حالتها (null انتهت، غير موجود لم يُعرف بعد). */
+  const rooms = new Map();
+  const ROOM_LIFE = 12 * 3_600_000;
+  function refreshRooms() {
+    for (const m of store.rooms().filter((x) => x.invite && Date.now() - x.at < ROOM_LIFE)) {
+      void ctx.roomStatus(m.invite.code).then((info) => {
+        const sig = JSON.stringify(info && [info.people?.map((p) => p.name), info.state?.started]);
+        if (rooms.has(m.invite.code) && rooms.get(m.invite.code).sig === sig) return;
+        rooms.set(m.invite.code, { sig, info });
+        if (ctx.active()) render();
+      }).catch(() => {});
+    }
+  }
+  const liveRooms = () => [...new Map(store.rooms().filter((m) => rooms.get(m.invite?.code)?.info).map((m) => [m.invite.code, m])).values()];
   const wide = () => wideMq.matches;
 
   // ───────────────────────── القائمة ─────────────────────────
 
   /** ما يشاهده ويقرؤه أصدقاؤك الآن: المشهد نفسه، ووجه صاحبه يطل منه. */
+  function roomCard(m) {
+    const { info: state } = rooms.get(m.invite.code);
+    const people = (state.people ?? []).map((p) => p.name);
+    const card = button('ms-now-card ms-now-card--room', '', `ادخل غرفة ${m.work.title}`, () => ctx.joinRoom(m.invite));
+    const stage = el('span', 'ms-now-stage');
+    stage.append(bits.scene(m.work), el('span', 'ms-live', state.state?.started ? 'مباشر' : 'يتجهّزون'));
+    const foot = el('span', 'ms-now-foot');
+    const copy = el('span', 'ms-person-copy');
+    copy.append(el('bdi', 'ms-now-title', shortTitle(m.work.title)), el('span', 'ms-now-line', people.length ? `غرفة · ${people.slice(0, 2).join(' و')}${people.length > 2 ? ` و${people.length - 2} معهم` : ''}` : `غرفة ${kit.nameOf(m.from)}`));
+    const icon = el('span', 'ms-now-join');
+    icon.innerHTML = ACTION_ICON.room;
+    stage.append(icon);
+    foot.append(bits.face(m.from, 48), copy);
+    card.append(stage, foot);
+    return card;
+  }
   function nowRail() {
+    const open = liveRooms();
     const live = presence.filter((p) => p.userId !== kit.me() && p.status === 'READING').map((p) => [p, bits.liveWork(p.userId)]).filter(([, w]) => w);
-    if (!live.length) return null;
-    const rail = el('div', `ms-now${live.length === 1 ? ' is-one' : ''}`);
+    if (!live.length && !open.length) return null;
+    const rail = el('div', `ms-now${live.length + open.length === 1 ? ' is-one' : ''}`);
     rail.setAttribute('aria-label', 'الآن');
+    rail.append(...open.map(roomCard));
     for (const [p, w] of live) {
       const card = button('ms-now-card', '', `${kit.nameOf(p.userId)} ${bits.stateOf(p.userId).verb} ${w.title}`, () => ctx.preview(bits.asWork(w), w.at ? { chapter: { label: w.at.label, number: w.at.number } } : {}));
       const stage = el('span', 'ms-now-stage');
@@ -89,10 +128,12 @@ export function createMessages(ctx) {
       const s = summary(c.last);
       const mine = c.last.from === kit.me();
       if (mine || c.kind !== 'direct') line.append(el('span', 'ms-row-who', `${mine ? 'أنت' : kit.nameOf(c.last.from)}:`));
-      if (s.icon) line.insertAdjacentHTML('beforeend', bits.icon(s.icon, { size: 15 }));
-      line.append(el('bdi', null, s.text));
-    } else line.textContent = c.kind === 'direct' ? 'ابدأ الكلام' : `${c.memberIds.length} أعضاء`;
+      if (s.icon) line.insertAdjacentHTML('beforeend', s.icon === 'room' ? ACTION_ICON.room : bits.icon(s.icon, { size: 15 }));
+      // غرفة حية: «مباشر» بجانبها تقولها، فلا كلمة ثانية تُقص
+      if (!(c.last.type === 'together' && roomIn(c.id))) line.append(el('bdi', null, s.text));
+    } else line.textContent = c.kind === 'direct' ? 'ابدأ الكلام' : countLabel(c.memberIds.length, 'member');
     bottom.append(line);
+    if (roomIn(c.id)) bottom.append(el('span', 'ms-live-tag', 'مباشر'));
     if (c.unread) { const n = el('span', 'ms-unread', c.unread > 99 ? '99+' : String(c.unread)); n.setAttribute('aria-label', `${c.unread} غير مقروءة`); bottom.append(n); }
     copy.append(top, bottom);
     b.append(bits.convFace(c, 56), copy);
@@ -100,7 +141,8 @@ export function createMessages(ctx) {
     if (c.last?.work && !typists.length) b.append(bits.cover(c.last.work, `ms-row-art ms-row-art--${/^cinema:/.test(c.last.work.ref ?? '') ? 'cinema' : 'soft'}`));
     return b;
   }
-  const rowSig = (c) => JSON.stringify([bits.convName(c), c.avatarKey, c.unread, c.last?.id, c.last?.body, c.last?.deleted, c.last && when(c.last.at), store.typing(c.id), c.id === current && wide(), c.id !== current && drafts.get(c.id), c.kind === 'direct' ? bits.stateOf(c.with).tone : c.memberIds.length]);
+  const roomIn = (id) => liveRooms().some((m) => m.conv === id);
+  const rowSig = (c) => JSON.stringify([roomIn(c.id), bits.convName(c), c.avatarKey, c.unread, c.last?.id, c.last?.body, c.last?.deleted, c.last && when(c.last.at), store.typing(c.id), c.id === current && wide(), c.id !== current && drafts.get(c.id), c.kind === 'direct' ? bits.stateOf(c.with).tone : c.memberIds.length]);
 
   function cached(key, sig, make) {
     const old = rowCache.get(key);
@@ -126,24 +168,33 @@ export function createMessages(ctx) {
     host.replaceChildren(root);
     built = { root, side, stage, info };
     const start = ctx.page?.querySelector('.ms-new');
-    if (start) { start.hidden = !store.can.direct; start.onclick = () => pick.start(); }
+    if (start) { start.hidden = false; start.onclick = () => send.start(); }
+  }
+
+  function state(title, text, act = null) {
+    const box = el('div', 'ms-empty');
+    box.append(el('b', null, title), el('p', null, text));
+    if (act) { const b = button('ms-primary', '', '', act[1]); b.textContent = act[0]; box.append(b); }
+    return box;
   }
 
   function renderSide() {
     const list = store.conversations();
     const nodes = [];
-    const rail = cached('now', JSON.stringify(presence.filter((p) => p.status === 'READING').map((p) => [p.userId, p.seriesRef, p.seriesTitle, p.chapterLabel, p.workHidden, kit.nameOf(p.userId)])), () => nowRail() ?? el('div', 'ms-now-none'));
+    const rail = cached('now', JSON.stringify(presence.filter((p) => p.status === 'READING').map((p) => [p.userId, p.seriesRef, p.seriesTitle, p.chapterLabel, p.workHidden, kit.nameOf(p.userId)]).concat(liveRooms().map((m) => [m.invite.code, rooms.get(m.invite.code).sig]))), () => nowRail() ?? el('div', 'ms-now-none'));
     nodes.push(rail);
+    if (navigator.onLine === false) nodes.unshift(cached('offline', '1', () => { const p = el('p', 'ms-offline', 'لا اتصال. ما تكتبه يُحفظ ويُرسل حين يعود.'); p.setAttribute('role', 'status'); return p; }));
     for (const c of list) nodes.push(cached(c.id, rowSig(c), () => row(c)));
-    if (list.length < 2 && !store.can.direct) nodes.push(cached('soon', '1', () => el('p', 'ms-none', 'المحادثات الخاصة والمجموعات تحتاج تحديث الخادم.')));
+    if (!kit.friendIds().length) nodes.push(cached('alone', '1', () => state('لا أصدقاء هنا بعد', 'أرسل رابط خادمك لمن تحب. أول ما يدخل يظهر هنا، وتقدر تكلّمه وترشّح له.', ctx.invite ? ['شارك رابط الخادم', () => ctx.invite()] : null)));
+    else if (!store.can.direct) nodes.push(cached('old', '1', () => state('الخاص والمجموعات تحتاج تحديث خادمك', 'وإلى أن يُحدّث: رشّح لصديق من ملفه أو من صفحة أي عمل، ويصله وحده.')));
     const open = store.joinable();
     if (open.length) {
       nodes.push(cached('open-head', '1', () => el('h2', 'ms-side-head', 'مجموعات تقدر تدخلها')));
-      for (const g of open) nodes.push(cached(g.id, JSON.stringify([g.name, g.memberIds.length, 'open']), () => {
+      for (const g of open) nodes.push(cached(g.id, JSON.stringify([g.name, g.memberIds.length, g.about, 'open']), () => {
         const box = el('div', 'ms-row ms-row--open');
         const copy = el('span', 'ms-row-copy');
         const line = el('span', 'ms-row-line');
-        line.append(el('bdi', null, g.about || `${g.memberIds.length} أعضاء`));
+        line.append(el('bdi', null, g.about || countLabel(g.memberIds.length, 'member')));
         copy.append(el('bdi', 'ms-row-name', g.name), line);
         const join = button('ms-join', '', `ادخل ${g.name}`, () => { store.join(g.id); select(g.id); });
         join.textContent = 'ادخل';
@@ -154,6 +205,7 @@ export function createMessages(ctx) {
     place(built.side, nodes);
   }
 
+  const profileSig = (id) => { const p = sync.rows('profiles', (x) => x.user_id === id)[0]; return [p?.banner_key, p?.avatar_key, p?.bio]; };
   function renderInfo() {
     const c = store.conversations().find((x) => x.id === current);
     const show = Boolean(c && wide() && infoMq.matches && infoOpen);
@@ -161,17 +213,17 @@ export function createMessages(ctx) {
     ctx.page?.classList.toggle('has-info', show);
     built.info.hidden = !show;
     if (!show) return built.info.replaceChildren();
-    const sig = JSON.stringify([c.id, bits.convName(c), c.avatarKey, c.memberIds, c.last?.work?.ref, c.kind === 'direct' ? bits.stateLine(c.with) : c.memberIds.map((u) => bits.stateOf(u).tone)]);
+    const sig = JSON.stringify([c.id, bits.convName(c), c.avatarKey, c.memberIds, c.last?.work?.ref, c.kind === 'direct' ? [bits.stateLine(c.with), profileSig(c.with)] : c.memberIds.map((u) => bits.stateOf(u).tone)]);
     if (built.info.dataset.sig === sig) return;
     const swap = built.info.dataset.conv && built.info.dataset.conv !== c.id;
     built.info.dataset.sig = sig;
     built.info.dataset.conv = c.id;
-    const body = pick.info(c);
+    const body = info(c);
     built.info.replaceChildren(body);
     if (swap) run(body, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.enter, easing: EASE.enter });
   }
   function toggleInfo() {
-    if (!wide() || !infoMq.matches) { const c = store.conversations().find((x) => x.id === current); if (c) pick.openInfo(c); return; }
+    if (!wide() || !infoMq.matches) { const c = store.conversations().find((x) => x.id === current); if (c) openInfo(c); return; }
     infoOpen = !infoOpen;
     renderInfo();
     if (infoOpen) run(built.info.firstElementChild, [{ opacity: 0, transform: 'translate3d(-16px, 0, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter });
@@ -179,6 +231,8 @@ export function createMessages(ctx) {
 
   function render() {
     build();
+    // خرجت من المجموعة (من هنا أو من جهاز آخر) أو أُزلت منها: محادثتها لا تبقى مفتوحة
+    if (current && !store.conversations().some((c) => c.id === current)) { thread?.destroy()?.remove(); thread = null; current = null; }
     // الكمبيوتر لا يبدأ بعمود فارغ: أول محادثة مفتوحة
     if (wide() && !current && ctx.active()) { const first = store.conversations()[0]; if (first) return select(first.id, { quiet: true }); }
     renderSide();
@@ -192,8 +246,8 @@ export function createMessages(ctx) {
     const overlay = !wide();
     thread = createThread({
       ctx, store, kit, bits, drafts, overlay, host: overlay ? ctx.mount : built.stage,
-      onBack: () => close(), onInfo: toggleInfo, onForward: (m) => pick.forward(m),
-      onPickWork: (note, done) => pick.work(current, note, done),
+      onBack: () => close(), onInfo: toggleInfo, onForward: (m) => send.forward(m),
+      onRecommend: (note, done) => send.pickWork(current, { note, done }), onRoom: () => send.pickWork(current, { room: true }),
     });
   }
   const parts = (node) => node.querySelectorAll('.mt-list, .mt-compose, .mt-who-copy');
@@ -274,7 +328,8 @@ export function createMessages(ctx) {
     return request;
   }
   const pace = createPresencePace({ every: 5_000, ask: () => (ctx.active() && !document.hidden ? refreshPresence() : null) });
-  const onVisibility = () => { if (!document.hidden && ctx.active()) void refreshPresence(); };
+  const onVisibility = () => { if (!document.hidden && ctx.active()) { void refreshPresence(); refreshRooms(); } };
+  const onNet = () => { if (ctx.active()) render(); };
   let unsubscribe = null;
   let entered = false;
 
@@ -284,11 +339,14 @@ export function createMessages(ctx) {
       render();
       if (!entered && !thread) { entered = true; reveal(built.side.children); }
       void refreshPresence();
+      refreshRooms();
       document.removeEventListener('visibilitychange', onVisibility);
       document.addEventListener('visibilitychange', onVisibility);
       wideMq.addEventListener?.('change', onWide);
       infoMq.addEventListener?.('change', onInfoWidth);
-      unsubscribe ??= store.subscribe?.(() => { if (ctx.active()) render(); }) ?? null;
+      globalThis.addEventListener?.('online', onNet);
+      globalThis.addEventListener?.('offline', onNet);
+      unsubscribe ??= store.subscribe?.(() => { refreshRooms(); if (ctx.active()) render(); }) ?? null;
       pace.start();
     },
     hide() {
@@ -296,6 +354,8 @@ export function createMessages(ctx) {
       document.removeEventListener('visibilitychange', onVisibility);
       wideMq.removeEventListener?.('change', onWide);
       infoMq.removeEventListener?.('change', onInfoWidth);
+      globalThis.removeEventListener?.('online', onNet);
+      globalThis.removeEventListener?.('offline', onNet);
       unsubscribe?.();
       unsubscribe = null;
       // صفحة أخرى فُتحت فوق محادثة الجوال: لا تبقى معلقة فوقها
@@ -303,13 +363,23 @@ export function createMessages(ctx) {
     },
     /** المجلس أو رسالة بعينها (إشعار، رابط، «آخر ما صار»). */
     open: (focus) => select(SERVER_ROOM, { focus }),
+    /** من إشعار: القسم الصحيح ثم الرسالة بعينها. */
+    openAtMessage(focus, conv = SERVER_ROOM) { ctx.goChats(); select(conv, { focus }); },
     /** محادثة صديق من ملفه. */
-    openWith: (userId) => (store.can.direct ? select(store.direct(userId)) : null),
+    openWith(userId) { if (!store.can.direct) return; ctx.goChats(); select(store.direct(userId)); },
+    recommendTo(userId) { if (store.can.direct) { this.openWith(userId); send.pickWork(store.direct(userId)); } else send.pickWork(null, { user: userId }); },
+    roomWith(userId) { if (store.can.direct) { this.openWith(userId); send.pickWork(store.direct(userId), { room: true }); } else send.pickWork(null, { user: userId, room: true }); },
     canDirect: () => store.can.direct,
+    recommend: send.recommend,
+    placeOf: (ref) => ctx.placeOf?.(ref) ?? null,
+    openRoom: send.openRoom,
+    activity, notices, icons: ACTION_ICON, workCard: bits.workCard,
     close,
     isOpen: () => Boolean(thread && !wide()),
     wide,
     onChange(tables) {
+      activity.onChange(tables);
+      if (tables.includes('together_invites')) refreshRooms();
       if (store.relevant && !store.relevant(tables)) return;
       // الاسم والصورة نادرًا ما يتغيران: كل العقد تُبنى من جديد
       if (tables.includes('profiles') || tables.includes('accounts')) { rowCache.clear(); thread?.forgetPeople(); if (built) delete built.info.dataset.sig; }
