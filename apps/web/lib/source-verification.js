@@ -248,7 +248,7 @@ export async function verifySourceDomains({domains,sourceId=null,sourceName,retr
     const result=match.kind==='cloudstream'
       ? await (runtimePlugin?.verify?.({host:match.host,...(match.sourceId?{sourceId:match.sourceId}:{})}) ?? Promise.reject(new Error('Private verification unavailable')))
       : await plugin.begin({host:match.host});
-    if(result?.host!==match.host||result?.state!=='verified')return {ok:false,error:verificationMessage(result?.host===match.host?result:{})};
+    if(result?.host!==match.host||result?.state!=='verified')return {ok:false,...(result?.host===match.host&&result?.reason==='network_blocked'?{reason:result.reason}:{}),error:verificationMessage(result?.host===match.host?result:{})};
     announceVerified(match);
     return match.kind!=='cloudstream'&&typeof retry==='function'?await retry():{ok:true};
   }catch{return {ok:false,error:`تعذّر التحقق من ${sourceName||'المصدر'}`};}
