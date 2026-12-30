@@ -39,7 +39,7 @@ async function realServer() {
   });
   const refused = [];
   const ctx = { waitUntil: () => {} };
-  const state = { rotateDown: 0 };
+  const state = { rotateDown: 0, loseReply: null };
   const fetchImpl = async (url, init = {}) => {
     const path = new URL(String(url)).pathname;
     if (path === '/v1/device/rotate' && state.rotateDown > 0) { state.rotateDown--; throw new TypeError('network down'); }
@@ -48,6 +48,8 @@ async function realServer() {
     if (!req.headers.get('x-vantara-version')) refused.push(`${init.method ?? 'GET'} ${path} (no version headers)`);
     const res = await worker.fetch(req, t.env, ctx);
     if (res.status === 426) refused.push(`${init.method ?? 'GET'} ${path}`);
+    // انقطاع في منتصف الخطوة: الخادم نفّذها، وردّه لم يصل
+    if (state.loseReply === path) { state.loseReply = null; throw new TypeError('connection lost'); }
     return res;
   };
   const api = (method, path, body, headers = {}) => worker.fetch(new Request(`${BASE}${path}`, {
@@ -291,34 +293,42 @@ describe('real journeys against the real server', () => {
     expect(server.refused).toEqual([]);
   }, 60_000);
 
-  it('setting a password signs every other device out: each enters it once, then its PIN; a trusted device with its PIN resets a forgotten one', async () => {
+  // تغيّر مقصود (قرار المالك، 30 ديسمبر 2026: «من دخل الخادم مرة فهو فيه»): وضع كلمة المرور كان يُخرج كل جهاز آخر
+  it('setting or changing a password puts nobody out; a new device types it once, and its PIN is only for the account picker', async () => {
     const server = await realServer();
     const userId = await memberAccount(server, 'pw_member');
     const phoneA = phoneApp('android-phone-a-0001');
     const phoneB = phoneApp('android-phone-b-0002');
     const serverId = await returnToAccount(server, phoneA, userId);
-    expect(await returnToAccount(server, phoneB, userId)).toBe(serverId);
-
-    // الجوال A يضع كلمة سر (بـPIN، لا كلمة سر قبلها)
+    await returnToAccount(server, phoneB, userId);
     const set = await phoneA.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('first-password-1', null, '2468'));
     expect(set.ok).toBe(true);
-    // A وضعها فيبقى داخلًا بـPIN وحده؛ B خرج: PIN وحده لا يكفي، ولا كلمة السر وحدها
-    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
-    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBe('password_required');
-    expect(await phoneB.signIn(server, serverId, userId, null, 'first-password-1')).toBe('pin_required');
-    expect(await phoneB.signIn(server, serverId, userId, '2468', 'first-password-1')).toBeNull();
-    // بعد المرة الأولى: PIN وحده على B
-    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
-
-    // نسي كلمة السر: من جهاز موثوق، PIN يكفي لكلمة جديدة. B أحدث على الحساب من A، فإخراج A يتأجل لمهلة «لست أنا»
-    const reset = await phoneB.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('second-password-2', null, '2468'));
-    expect(reset.ok).toBe(true);
-    expect(reset.data?.undoUntil).toBeGreaterThan(Date.now());
-    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
+    // الجهازان الداخلان كما كانا: لا كلمة مرور تُطلب من أيهما، الآن ولا بعد مهلة «لست أنا»
     const { completeSecurityEvents, UNDO_WINDOW_MS } = await import('../../../services/sync-worker/src/security-events.ts');
     await completeSecurityEvents(server.t.env, Date.now() + UNDO_WINDOW_MS + 1000);
-    expect(await phoneA.signIn(server, serverId, userId, '2468', 'first-password-1')).toBe('password_wrong');
-    expect(await phoneA.signIn(server, serverId, userId, '2468', 'second-password-2')).toBeNull();
+    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
+    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
+
+    const phoneC = phoneApp('android-phone-c-0003');
+    const joined = await phoneC.requestToJoin(server);
+    await server.approveAll();
+    await phoneC.checkPending(server, joined.id);
+    expect(await phoneC.signIn(server, serverId, userId, '2468')).toBe('password_required');
+    expect(await phoneC.signIn(server, serverId, userId, null, 'first-password-1')).toBeNull();
+    expect(await phoneC.signIn(server, serverId, userId, '2468')).toBeNull();
+
+    // نسي كلمة السر: من جهاز داخل، PIN يكفي لكلمة جديدة، والبقية داخلون
+    const reset = await phoneB.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('second-password-2', null, '2468'));
+    expect(reset.ok).toBe(true);
+    await completeSecurityEvents(server.t.env, Date.now() + 2 * UNDO_WINDOW_MS);
+    for (const phone of [phoneA, phoneB, phoneC]) expect(await phone.signIn(server, serverId, userId, '2468')).toBeNull();
+
+    // اختار صاحب الحساب إخراج البقية: يُقال لهم ما يلزم (كلمة المرور)، لا «لست في هذا الخادم»
+    await phoneB.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('third-password-3', 'second-password-2', null, { signOutOthers: true }));
+    await completeSecurityEvents(server.t.env, Date.now() + 4 * UNDO_WINDOW_MS);
+    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
+    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBe('password_required');
+    expect(await phoneA.signIn(server, serverId, userId, null, 'third-password-3')).toBeNull();
     expect(server.refused).toEqual([]);
   });
 
@@ -415,22 +425,181 @@ describe('real journeys against the real server', () => {
     expect(server.refused).toEqual([]);
   });
 
-  it('a password set from a device new to the account signs the older devices out only when the «not me» window ends', async () => {
+  it('a phone whose member token was replaced (the reply never arrived) still opens «who is watching», with no join request to the owner', async () => {
     const server = await realServer();
-    const userId = await memberAccount(server, 'not_me_pw');
-    const older = phoneApp('android-older-pw-01');
-    const newer = phoneApp('android-newer-pw-01');
-    const serverId = await returnToAccount(server, older, userId);
-    await returnToAccount(server, newer, userId);
-    const set = await newer.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('newer-password-1', null, '2468'));
-    expect(set.ok).toBe(true);
-    // داخل المهلة: الجهاز الأقدم ما زال داخلًا برمزه
-    expect(await older.signIn(server, serverId, userId, '2468')).toBeNull();
-    const { completeSecurityEvents, UNDO_WINDOW_MS } = await import('../../../services/sync-worker/src/security-events.ts');
-    await completeSecurityEvents(server.t.env, Date.now() + UNDO_WINDOW_MS + 1000);
-    // بعدها: يكتب كلمة المرور مرة كأي جهاز
-    expect(await older.signIn(server, serverId, userId, '2468')).toBe('password_required');
-    expect(await older.signIn(server, serverId, userId, '2468', 'newer-password-1')).toBeNull();
+    const userId = await memberAccount(server, 'stale_token_member');
+    const app = phoneApp({ identifier: ANDROID_ID });
+    const serverId = await returnToAccount(server, app, userId);
+    const pendingRows = () => server.t.db.prepare("SELECT COUNT(*) AS n FROM membership_requests WHERE status = 'PENDING'").get().n;
+    // بدّل الحساب: خرج منه، فلا يبقى معه إلا رمز العضوية، والخادم يعرف رمزًا أحدث منه
+    const servers = JSON.parse(app.storage.getItem('vantara.servers.v1'));
+    const stale = 'ab'.repeat(24);
+    app.storage.setItem('vantara.servers.v1', JSON.stringify(servers.map((s) => ({ ...s, memberToken: stale }))));
+    const list = await app.withApp(server, serverId, async (sync) => { await sync.signOut(); return sync.accounts(); });
+    expect(list.map((a) => a.userId)).toContain(userId);
+    expect(JSON.parse(app.storage.getItem('vantara.servers.v1'))[0].memberToken).not.toBe(stale);
+    expect(pendingRows()).toBe(0);
+
+    // عطل عابر أثناء الاستعادة: ليس «لست في هذا الخادم»
+    app.storage.setItem('vantara.servers.v1', JSON.stringify(servers.map((s) => ({ ...s, memberToken: stale }))));
+    server.state.loseReply = '/v1/membership/request';
+    const cut = await app.withApp(server, serverId, (sync) => sync.accounts().then(() => null, (e) => e));
+    expect(cut.message).not.toBe('http_401');
+
+    // من أنهى المالك عضويته: السبب الحقيقي، ولا يُفتح عنه طلب بلا علمه
+    server.t.db.prepare("UPDATE server_memberships SET status = 'ENDED' WHERE device_id = ?").run(app.deviceId(serverId));
+    const ended = await app.withApp(server, serverId, (sync) => sync.accounts().then(() => null, (e) => [e.message, e.code]));
+    expect(ended).toEqual(['http_401', 'membership_ended']);
+    expect(pendingRows()).toBe(0);
+    expect(server.refused).toEqual([]);
+  });
+
+  it('calls together at launch while the device storage is slow: one credential, the saved one; storage that will not open creates none', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'slow_storage_member');
+    const app = phoneApp({ identifier: ANDROID_ID });
+    const serverId = await returnToAccount(server, app, userId);
+    const key = `vantara.device.credential:${serverId}`;
+    const credential = app.storage.getItem(key);
+    const { deviceProofForServer } = await import('./sync.js');
+    const idb = (open) => ({ open: () => { const request = { onsuccess: null, onerror: null }; setTimeout(() => open(request), 20); return request; } });
+    const record = { deviceId: app.deviceId(serverId), deviceCredential: credential };
+    const db = { transaction: () => { const tx = { objectStore: () => ({ get: () => { setTimeout(() => tx.oncomplete(), 20); return { result: record }; }, put: () => { setTimeout(() => tx.oncomplete(), 20); return {}; } }) }; return tx; } };
+    try {
+      app.storage.removeItem(key);
+      globalThis.indexedDB = idb((request) => { request.result = db; request.onsuccess(); });
+      const together = await Promise.all([1, 2, 3].map(() => deviceProofForServer(serverId, BASE)));
+      expect(together.map((p) => p.deviceCredential)).toEqual([credential, credential, credential]);
+
+      app.storage.removeItem(key);
+      globalThis.indexedDB = idb((request) => request.onerror());
+      await expect(deviceProofForServer(serverId, BASE)).rejects.toMatchObject({ code: 'device_storage_unavailable' });
+      expect(app.storage.getItem(key)).toBeNull();
+      // فتح بعدها: الاعتماد نفسه، والحساب يفتح
+      globalThis.indexedDB = idb((request) => { request.result = db; request.onsuccess(); });
+      expect((await deviceProofForServer(serverId, BASE)).deviceCredential).toBe(credential);
+      // جهاز جديد بلا نسخة: نداءان معًا يولّدان اعتمادًا واحدًا، لا اثنين يعتمد الخادم أحدهما ويحفظ الجهاز الآخر
+      const empty = { transaction: () => { const tx = { objectStore: () => ({ get: () => { setTimeout(() => tx.oncomplete(), 20); return { result: null }; }, put: () => { setTimeout(() => tx.oncomplete(), 20); return {}; } }) }; return tx; } };
+      globalThis.indexedDB = idb((request) => { request.result = empty; request.onsuccess(); });
+      const fresh = await Promise.all([1, 2, 3].map(() => deviceProofForServer('srv-new-one', 'https://new.test')));
+      expect(new Set(fresh.map((p) => p.deviceCredential)).size).toBe(1);
+      expect(app.storage.getItem('vantara.device.credential:srv-new-one')).toBe(fresh[0].deviceCredential);
+    } finally { delete globalThis.indexedDB; }
+  });
+
+  it('the owner on two phones: nothing is asked without a password; once one is set, the phone that was already in types it once to manage', async () => {
+    const server = await realServer();
+    const ownerId = server.t.db.prepare("SELECT user_id FROM accounts WHERE badge = 'owner'").get().user_id;
+    const first = phoneApp('android-owner-first-01');
+    first.storage.setItem('vantara.device.id:srv-main', 'owner-device-000001');
+    first.storage.setItem('vantara.device.credential:srv-main', 'owner-credential-at-least-32-chars-01');
+    const second = phoneApp('android-owner-second-1');
+    const saved = await second.requestToJoin(server);
+    await server.approveAll();
+    await second.checkPending(server, saved.id);
+    const asked = [];
+    const manage = (app, answers = []) => app.withSession(server, saved.id, ownerId, null, async (sync) => {
+      sync.setOwnerPrompt(async (verify) => {
+        for (const answer of answers) { asked.push(answer); if ((await verify(answer)).ok) return true; }
+        asked.push('closed');
+        return false;
+      });
+      // قائمتان وإجراء معًا: خانة واحدة لا ثلاث
+      const [panel, requests, meta] = await Promise.all([sync.adminCall('accounts'), sync.pendingMembershipRequests({ strict: true }).then(() => 200, (e) => e.status), sync.updateServerMeta({ name: 'العيال' })]);
+      return [panel.status, requests, meta.status];
+    });
+    expect(await manage(second)).toEqual([200, 200, 200]);
+    expect(await manage(first)).toEqual([200, 200, 200]);
+    expect(asked).toEqual([]);
+
+    await first.withSession(server, saved.id, ownerId, null, (sync) => sync.setPassword('owner-password-1'));
+    expect(await manage(first)).toEqual([200, 200, 200]);
+    expect(asked).toEqual([]);
+    expect(await manage(second)).toEqual([403, 403, 403]); // أغلق الخانة: حسابه يعمل والإدارة تنتظر
+    expect(asked).toEqual(['closed']);
+    // إدارة من المجلس نفسه: تُطلب كلمة المرور ثم تكمل العملية وحدها
+    const majlisName = () => server.t.db.prepare("SELECT name FROM majlis_meta WHERE id = 'main'").get()?.name;
+    server.t.db.prepare("UPDATE trusted_devices SET owner_proof_due = 1 WHERE device_id = ?").run(second.deviceId(saved.id));
+    await second.withSession(server, saved.id, ownerId, null, async (sync) => {
+      sync.setOwnerPrompt(async (verify) => (await verify('owner-password-1')).ok);
+      sync.enqueue('majlis.meta', { name: 'مجلس العيال' });
+      await sync.push({ force: true });
+      await vi.waitFor(async () => { await sync.push({ force: true }); expect(majlisName()).toBe('مجلس العيال'); });
+    });
+    server.t.db.prepare("UPDATE trusted_devices SET owner_proof_due = 1 WHERE device_id = ?").run(second.deviceId(saved.id));
+    expect(await manage(second, ['wrong-one', 'owner-password-1'])).toEqual([200, 200, 200]);
+    expect(await manage(second)).toEqual([200, 200, 200]);
+    expect(asked).toEqual(['closed', 'wrong-one', 'owner-password-1']);
+    expect(server.refused).toEqual([]);
+  });
+
+  describe('the network drops after the server did the step, before its answer arrives: doing the step again finishes it', () => {
+    const lostOnce = async (server, path, run) => {
+      server.state.loseReply = path;
+      const first = await run();
+      expect(server.state.loseReply, `${path} لم يُستدعَ`).toBeNull();
+      return first;
+    };
+
+    it('asking to join, seeing the approval, creating the account, entering it, setting a PIN and a password', async () => {
+      const server = await realServer();
+      const app = phoneApp('android-dropping-net-1');
+      const pending = () => server.t.db.prepare("SELECT COUNT(*) AS n FROM membership_requests WHERE status = 'PENDING'").get().n;
+      await lostOnce(server, '/v1/membership/request', () => app.requestToJoin(server));
+      const saved = await app.requestToJoin(server);
+      expect(saved.membershipStatus).toBe('PENDING');
+      expect(pending()).toBe(1); // طلب واحد عند المالك لا اثنان
+      await server.approveAll();
+      await lostOnce(server, '/v1/membership/status', () => app.checkPending(server, saved.id));
+      expect((await app.checkPending(server, saved.id)).membershipStatus).toBe('ACTIVE');
+
+      const make = () => app.withApp(server, saved.id, (sync) => sync.createMemberAccount({ username: 'dropping', displayName: 'منقطع' }));
+      expect((await lostOnce(server, '/v1/membership/account', make)).ok).toBe(false);
+      const again = await make();
+      expect(again.data.error).toBe('account_allowance_used'); // «أنشأت حسابك من هذا القبول من قبل. اختره من الشاشة»
+      const userId = server.t.db.prepare("SELECT user_id FROM accounts WHERE username = 'dropping'").get().user_id;
+      const seen = await app.withApp(server, saved.id, async (sync) => [(await sync.memberAccounts()).me.userId, (await sync.accounts()).some((a) => a.userId === userId)]);
+      expect(seen).toEqual([userId, true]);
+
+      expect(await lostOnce(server, '/v1/session', () => app.signIn(server, saved.id, userId))).not.toBeNull();
+      expect(await app.signIn(server, saved.id, userId)).toBeNull();
+      await lostOnce(server, '/v1/pin', () => app.withSession(server, saved.id, userId, null, (sync) => sync.setPin('2468').catch(() => null)));
+      expect(await app.signIn(server, saved.id, userId, '2468')).toBeNull();
+      await lostOnce(server, '/v1/account/password', () => app.withSession(server, saved.id, userId, '2468', (sync) => sync.setPassword('dropping-password-1', null, '2468').catch(() => null)));
+      expect(await app.signIn(server, saved.id, userId, '2468')).toBeNull(); // الجهاز الذي وضعها يبقى داخلًا
+      const second = phoneApp('android-dropping-net-2');
+      const joined = await second.requestToJoin(server);
+      await server.approveAll();
+      await second.checkPending(server, joined.id);
+      expect(await lostOnce(server, '/v1/session', () => second.signIn(server, joined.id, userId, '2468', 'dropping-password-1'))).not.toBeNull();
+      expect(await second.signIn(server, joined.id, userId, '2468')).toBeNull();
+      expect(server.refused).toEqual([]);
+    });
+
+    it('forgot the PIN with the owner key, and coming back with a friend’s code', async () => {
+      const server = await realServer();
+      const userId = await memberAccount(server, 'forgetful');
+      const app = phoneApp('android-forgetful-0001');
+      const serverId = await returnToAccount(server, app, userId);
+      const { key } = await (await server.api('POST', '/v1/admin/pin-key', { userId }, server.ownerAuth)).json();
+      await lostOnce(server, '/v1/session', () => app.signInWith(server, serverId, userId, { resetKey: key }));
+      // المفتاح لمرة واحدة، والرمز زال فعلًا: الشاشة تدخله بلا رمز بدل «المفتاح غير صحيح» (accounts-return.test.js)
+      expect(await app.signInWith(server, serverId, userId, { resetKey: key })).toBe('reset_key_wrong');
+      expect(await app.signIn(server, serverId, userId)).toBeNull();
+
+      await app.withSession(server, serverId, userId, null, (sync) => sync.setPassword('forgotten-password-1'));
+      const ownerId = server.t.db.prepare("SELECT user_id FROM accounts WHERE badge = 'owner'").get().user_id;
+      await app.withSession(server, serverId, userId, null, (sync) => sync.addTrustedMember({ trustedUserId: ownerId, password: 'forgotten-password-1' }));
+      const { code } = await (await server.api('POST', '/v1/trust/issue-code', { ownerUserId: userId }, server.ownerAuth)).json();
+      const fresh = phoneApp('android-forgetful-0002');
+      const joined = await fresh.requestToJoin(server);
+      await server.approveAll();
+      await fresh.checkPending(server, joined.id);
+      const recover = () => fresh.withApp(server, joined.id, (sync) => sync.recoverWithTrust({ username: 'forgetful', code }).then(() => null, (e) => e.code ?? e.message));
+      expect(await lostOnce(server, '/v1/trust/recover', recover)).not.toBeNull();
+      expect(await fresh.signIn(server, joined.id, userId)).toBeNull(); // الحساب انفتح له: يدخله من الشاشة
+      expect(server.refused).toEqual([]);
+    });
   });
 
   it('a member phone whose saved member token was lost (approved on an old build) still sees the accounts and opens one without a code', async () => {

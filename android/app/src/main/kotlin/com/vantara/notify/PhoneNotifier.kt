@@ -18,6 +18,8 @@ import androidx.core.app.NotificationManagerCompat
 import com.vantara.app.R
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
+import okio.Buffer
 import java.util.concurrent.TimeUnit
 
 /** إشعار جاهز من الخادم (نصه بصياغة التطبيق نفسها: apps/web/lib/notifications.js). */
@@ -42,6 +44,16 @@ class PhoneNotifier(private val context: Context) {
     companion object {
         const val BRAND = 0xFF8F5CFF.toInt()
         private const val TAG = "vantara"
+        private const val MAX_ART_BYTES = 3_000_000L
+
+        /** جسم الرد إن كان ضمن الحد، وإلا null بلا قراءة بقيته: عنوان الصورة يأتي من الإشعار، وطولها من خادمها. */
+        internal fun readBounded(body: ResponseBody, max: Long): ByteArray? {
+            if (body.contentLength() > max) return null
+            val buffer = Buffer()
+            val source = body.source()
+            while (source.read(buffer, minOf(8192L, max + 1L - buffer.size)) != -1L) if (buffer.size > max) return null
+            return buffer.readByteArray()
+        }
         private val CHANNELS = listOf(
             Triple("messages", "رسائل المجلس", NotificationManager.IMPORTANCE_HIGH),
             Triple("favorites", "جديد المفضلة", NotificationManager.IMPORTANCE_DEFAULT),
@@ -174,8 +186,7 @@ class PhoneNotifier(private val context: Context) {
         return try {
             http.newCall(Request.Builder().url(src).build()).execute().use { res ->
                 if (!res.isSuccessful) return null
-                val bytes = res.body.bytes()
-                if (bytes.size > 3_000_000) return null
+                val bytes = readBounded(res.body, MAX_ART_BYTES) ?: return null
                 val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
                 var sample = 1

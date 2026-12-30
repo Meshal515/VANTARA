@@ -6,7 +6,7 @@
  * 4) `screenSavedAccountsGate` — «تبديل بين حساباتي» (السحابية عبر الخوادم + المحلية برمز الجهاز)
  */
 
-import { gateEntry, rememberGateAccount, rememberedGateAccount } from '../lib/gate-policy.js';
+import { rememberGateAccount, rememberedGateAccount } from '../lib/gate-policy.js';
 import {
   MAX_LOCAL_ACCOUNTS,
   MAX_QUICK_SWITCH_ACCOUNTS,
@@ -362,6 +362,36 @@ export async function screenAccounts({
   activeSession = null,
   onResumeActive = null,
 }) {
+  /** يعيد رسم الشاشة نفسها بعد أن دخل الجهاز الخادم. */
+  function notInServer(server, reason) {
+    let teardown = () => {};
+    const reopen = async () => {
+      teardown();
+      teardown = (await screenAccounts({ sync, mount, onSignedIn, onLocal, onBack, onExitServer, activeSession, onResumeActive })) ?? (() => {});
+    };
+    teardown = mountGateCarousel({
+      mount,
+      question: 'من يتابع؟',
+      items: [],
+      emptyTitle: reason === 'membership_ended' ? 'مالك الخادم أنهى عضوية هذا الجهاز' : 'هذا الجهاز ليس داخل هذا الخادم',
+      emptySubtitle: 'اطلب الانضمام، وبعد قبول المالك ادخل حسابك. ما على جهازك محفوظ.',
+      emptyActions: [
+        {
+          label: 'اطلب الانضمام',
+          run: async () => {
+            const { openJoinServer } = await import('./join-server.js');
+            openJoinServer({ initialUrl: server.url, onJoinedActive: reopen, onSavedPending: () => onBack?.() });
+          },
+        },
+        { label: 'أنا مالك الخادم', run: () => openOwnerRecoveryFor(server, reopen) },
+      ],
+      onBack,
+      activeSession,
+      onResumeActive,
+    }).teardown;
+    return () => teardown();
+  }
+
   // جلب القائمة أولًا؛ عند عدم الاتصال نعرض رسالة هادئة مع خيار محلي أو رجوع
   let accounts = [];
   try {
@@ -371,6 +401,9 @@ export async function screenAccounts({
       void onLocal();
       return () => {};
     }
+    // الخادم يعمل ولا يعرف هذا الجهاز (أُخرج، أو ضاع رمز عضويته): ليس انقطاعًا، وله بابان للرجوع
+    const server = error?.message === 'http_401' ? listSavedServers().find((s) => s.id === sync.serverId) : null;
+    if (server) return notInServer(server, error.code);
     const fallback = mountGateCarousel({
       mount,
       question: 'من يتابع؟',
@@ -467,18 +500,15 @@ export async function screenAccounts({
       }
     },
     renderSelected(account, ui) {
-      const { locked } = gateEntry(account, remembered);
       ui.nameEl.textContent = account.displayName;
       ui.statusEl.textContent = statusLine(account);
       ui.statusEl.classList.toggle('gate__status--live', Boolean(account.active));
-      ui.enter.disabled = locked || busy;
-      ui.enter.classList.toggle('gate__enter--locked', locked);
-      ui.enter.innerHTML = locked
-        ? `<span class="gate__enter-lock">${LOCK_SVG}</span><span>متابعة</span>`
-        : '<span>متابعة</span>';
-      ui.enter.setAttribute('aria-label', locked ? `حساب ${account.displayName} مستخدم الآن` : `متابعة بحساب ${account.displayName}`);
+      ui.enter.disabled = busy;
+      ui.enter.innerHTML = '<span>متابعة</span>';
+      ui.enter.setAttribute('aria-label', `متابعة بحساب ${account.displayName}`);
       ui.message.classList.remove('gate__message--error');
-      ui.message.textContent = locked ? 'مستخدم الآن على جهاز آخر.' : '';
+      // معلومة لا قفل (قرار المالك، 5 ديسمبر 2026): الحساب نفسه يُفتح على جهازين معًا
+      ui.message.textContent = account.active && account.userId !== remembered ? 'مستخدم الآن على جهاز آخر.' : '';
     },
     onChoose: (account) => chooseAccount(account),
   });
@@ -505,7 +535,7 @@ export async function screenAccounts({
   }
 
   async function chooseAccount(account) {
-    if (!account || busy || gateEntry(account, remembered).locked) return;
+    if (!account || busy) return;
     busy = true;
     carousel.enter.disabled = true;
     carousel.message.classList.remove('gate__message--error');
@@ -626,8 +656,14 @@ export async function screenAccounts({
           return { ok: true };
         }
       },
+      forgotPassword: Boolean(account.hasPassword),
       forgot: async (key) => {
         try {
+          // مفتاح المالك (VNTR) ورمز الصديق (XXXXX-XXXXX) لهما شكلهما؛ ما سواهما كلمة مرور الحساب
+          if (account.hasPassword && !/^\s*vntr/i.test(key) && !/^[a-z2-9]{5}-[a-z2-9]{5}$/i.test(key)) {
+            signed = await sync.signIn(account.userId, { forgotPin: true, password: key });
+            return { ok: true };
+          }
           if (typeof sync.recoverWithTrust === 'function' && key.includes('-') && key.replace(/-/g, '').length === 10) {
             const out = await sync.recoverWithTrust({ username: account.username, code: key });
             signed = out.user;
@@ -636,7 +672,13 @@ export async function screenAccounts({
           signed = await sync.signIn(account.userId, { resetKey: key });
           return { ok: true };
         } catch (error) {
-          if (error?.code === 'reset_key_wrong' || error?.code === 'recovery_invalid') return { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
+          if (error?.code === 'reset_key_wrong' || error?.code === 'recovery_invalid') {
+            // استُعمل في محاولة انقطع ردّها: الرمز زال فعلًا فيدخل. وإن كان الرمز باقيًا فالمفتاح خاطئ
+            signed = await sync.signIn(account.userId).catch(() => null);
+            return signed ? { ok: true } : { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
+          }
+          if (error?.code === 'password_wrong') return { message: 'كلمة المرور غير صحيحة' };
+          if (error?.code === 'password_locked') return { message: 'محاولات كثيرة. انتظر قليلًا ثم حاول' };
           if (error?.code === 'not_member') return { message: NOT_MEMBER_YET };
           if (error?.code === 'account_suspended') return { message: 'هذا الحساب موقوف. كلّم المالك' };
           if (networkFailure(error)) return { message: 'ما فيه اتصال. حاول مرة ثانية' };
@@ -901,8 +943,8 @@ export function screenServersGate({
         migBtn.onclick = () => void onFollowMigration(srv);
         ui.extraCaptionEl.append(migBtn);
       }
-      // طلب لم يُقبل: طلب جديد بالرابط نفسه، والقرار للمالك من جديد
-      if (outcome && onJoinServer) {
+      // طلب لم يُقبل أو عضوية انتهت: طلب جديد بالعنوان نفسه، والقرار للمالك من جديد
+      if (srv.membershipStatus === 'ENDED' && onJoinServer) {
         const again = el('button', 'gate__subbtn', 'أرسل طلبًا جديدًا');
         again.type = 'button';
         again.onclick = () => onJoinServer(srv.url);

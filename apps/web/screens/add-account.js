@@ -12,6 +12,7 @@
 
 import { encodeStatic, prepareRoomAvatar, TARGETS } from '../v35/media-encode.js';
 import { createLocalAccount } from '../lib/residency.js';
+import { applySecrets } from '../lib/owner-setup.js';
 import { putLocalMedia } from '../lib/local-media.js';
 
 const el = (tag, cls, text) => {
@@ -531,6 +532,8 @@ export function openAddAccount({
     }
   }
 
+  let goIn = null;
+
   async function submitCreate() {
     create.disabled = true;
     create.textContent = 'نجهّز حسابك…';
@@ -622,11 +625,18 @@ export function openAddAccount({
       }
 
       // تطبيق وسائل الحماية الاختيارية إن فعّلها المستخدم
-      if (wantPassword && pwInput.value.length >= 6 && typeof sync.setPassword === 'function') {
-        await sync.setPassword(pwInput.value).catch(() => {});
-      }
-      if (wantPin && pinInput.value.length === pinDigits && typeof sync.setPin === 'function') {
-        await sync.setPin(pinInput.value).catch(() => {});
+      const failed = await applySecrets(sync, {
+        password: wantPassword && pwInput.value.length >= 6 ? pwInput.value : null,
+        pin: wantPin && pinInput.value.length === pinDigits ? pinInput.value : null,
+      });
+      if (failed.length) {
+        // الحساب يعمل بلا الحماية التي اختارها: يعرف قبل أن يدخل، لا بعد أن يظنه محميًا
+        goIn = async () => { dismiss(); await onCreated(user); };
+        busy = false;
+        create.disabled = false;
+        create.textContent = 'متابعة';
+        error.textContent = `أُنشئ حسابك، وتعذّر ضبط: ${failed.join('، ')}. اضبطها بعد الدخول من الإعدادات.`;
+        return;
       }
 
       dismiss();
@@ -642,6 +652,7 @@ export function openAddAccount({
 
   panel.onsubmit = async (e) => {
     e.preventDefault();
+    if (goIn) return void await goIn();
     if (!validate() || busy) return;
     busy = true;
     await submitCreate();

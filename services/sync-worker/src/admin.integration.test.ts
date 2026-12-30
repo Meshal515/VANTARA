@@ -85,7 +85,8 @@ describe('owner admin panel', () => {
     await call('/v1/admin/suspend', { userId: FRIEND, on: false }, auth);
     expect((await session(FRIEND)).status).toBe(200);
     await call('/v1/admin/signout', { userId: FRIEND }, auth);
-    expect(await session(FRIEND)).toMatchObject({ status: 401, body: { error: 'device_untrusted' } });
+    // السبب الحقيقي (قرار المالك، 30 ديسمبر 2026): كان device_untrusted، أي «هذا الجهاز ليس داخل هذا الخادم»
+    expect(await session(FRIEND)).toMatchObject({ status: 401, body: { error: 'device_revoked' } });
   });
 
   it('delete needs no PIN of the person and follows the same grace before the purge', async () => {

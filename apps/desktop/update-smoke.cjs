@@ -9,10 +9,10 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const MARKER_KEY = 'vantara.updateSmoke.marker';
-// جاهزية الإقلاع: جسر التحديث وأي شاشة من القشرة. تثبيت جديد بلا حساب يعرض شاشة الدخول (#root .gate) لا الواجهة
+// جاهزية الإقلاع: جسر التحديث وأي شاشة من القشرة. تثبيت جديد بلا حساب يعرض شاشة الدخول (.vwel، وقبل 3 ديسمبر #root .gate) لا الواجهة
 // (#root .v35)؛ «البحث عن تحديثات» لا يحتاج حسابًا. انتظار الواجهة وحدها أفشل الإثبات في تشغيل #9 (فحص الإقلاع
 // العادي في main.cjs يقبل الحالتين أصلًا).
-const BOOT_READY_JS = '!!window.VantaraDesktopUpdates && !!document.querySelector("#root .v35, #root .gate")';
+const BOOT_READY_JS = '!!window.VantaraDesktopUpdates && !!document.querySelector("#root .v35, #root .gate, .vwel .vwel__card")';
 async function until(fn, timeout, label) {
   const end = Date.now() + timeout;
   while (Date.now() < end) { const value = await fn(); if (value) return value; await new Promise((r) => setTimeout(r, 250)); }

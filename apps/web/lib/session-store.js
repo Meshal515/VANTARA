@@ -142,6 +142,8 @@ export function forgetServerCredentials(serverId = null, url = null) {
     const witness = { signedOut: true, savedAt: Date.now() };
     localStorage.setItem(sessionRecordKeyFor(serverId), JSON.stringify(witness));
     mirrorLegacySignOut(localStorage, serverId, witness, SESSION_RECORD_KEY);
+    // مفتاح Cloudflare الذي تذكّره المالك لتحديث هذا الخادم (screens/server-update.js): جهاز أُزيل منه الخادم لا يحمله
+    localStorage.removeItem(`vantara.server.update-token:${serverIdOf(serverId)}`);
   } catch { /* التخزين غير متاح */ }
   abandonRotation(originOf(url));
   if (typeof indexedDB === 'undefined') return Promise.resolve(false);
@@ -234,8 +236,8 @@ export function createSessionStore(serverId = null) {
       const request = indexedDB.open('vantara-session', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('session');
       request.onsuccess = () => resolve(request.result);
-      request.onerror = request.onblocked = () => resolve(null);
-    } catch { resolve(null); }
+      request.onerror = request.onblocked = () => { opening = null; resolve(null); };
+    } catch { opening = null; resolve(null); }
   });
   // التبنّي مرة واحدة فقط (أول قراءة بعد التحديث): بعدها خروج لم يُكتب في IndexedDB لا يُحيي الجلسة القديمة منها
   const adoptedMark = `vantara.session.adopted.v1:${id}`;
@@ -285,7 +287,11 @@ export function createSessionStore(serverId = null) {
       writes = saved.catch(() => false);
       return saved;
     },
-    readDevice: () => writes.then(() => accessKey(deviceKey)).then(deviceRecord),
+    /** نسخة اعتماد الجهاز، أو null إن لم تُحفظ قط. تعذّر فتح التخزين ليس «لا يوجد»: يُرمى. */
+    readDevice: () => writes.then(async () => {
+      if (globalThis.indexedDB && !(await database())) throw Object.assign(new Error('device_storage_unavailable'), { code: 'device_storage_unavailable' });
+      return deviceRecord(await accessKey(deviceKey));
+    }),
     writeDevice(value) {
       const captured = deviceRecord(value);
       if (!captured) return Promise.resolve(false);

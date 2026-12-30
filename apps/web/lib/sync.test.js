@@ -356,7 +356,35 @@ describe('retry and backoff', () => {
     // الجلسة انتهت لا العملية فسدت: لا عزل، والكتابة تنتظر جلسة جديدة
     expect(sync.quarantined).toBe(0);
     expect(sync.pendingWrites).toBe(1);
-    expect(sync.signedIn).toBe(false);
+    // تغيّر مقصود (قرار المالك، 30 ديسمبر 2026: لا يخرج أحد إلا بقرار صريح): «unauthorized» بلا سبب ليس قرارًا، فالجلسة باقية
+    expect(sync.signedIn).toBe(true);
+  });
+});
+
+describe('the server database is down for hours (daily quota)', () => {
+  it('keeps every write in the queue without quarantine, and sends them once it is back', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      let down = true;
+      const sent = [];
+      const fetchImpl = vi.fn(async (url, options = {}) => {
+        if (down) return jsonResponse({ error: 'server_unavailable', reason: 'quota' }, 503);
+        if (String(url).includes('/v1/ops')) {
+          const ops = JSON.parse(String(options.body)).ops;
+          sent.push(...ops.map((op) => op.payload.chapterKey));
+          return jsonResponse({ applied: ops.map((op) => op.opId), skipped: [], cursor: 2 });
+        }
+        return jsonResponse({ reset: false, cursor: 2, changes: {} });
+      });
+      const sync = await loadSync({ storage, fetchImpl });
+      for (const chapterKey of ['c1', 'c2']) sync.enqueue('chapter.complete', { chapterKey, seriesRef: 's', ratio: 1, activeMs: 9000 });
+      for (let i = 0; i < 30; i += 1) { await sync.push(); vi.setSystemTime(Date.now() + 10 * 60_000); }
+      expect([sync.quarantined, sync.pendingWrites, sync.signedIn]).toEqual([0, 2, true]);
+      down = false;
+      await sync.push();
+      expect(sent).toEqual(['c1', 'c2']);
+      expect([sync.quarantined, sync.pendingWrites]).toEqual([0, 0]);
+    } finally { vi.useRealTimers(); }
   });
 });
 

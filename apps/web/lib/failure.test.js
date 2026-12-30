@@ -200,11 +200,14 @@ describe('session expires in the middle', () => {
     network.mode = '401';
     await sync.push({ force: true });
 
-    expect(sync.signedIn).toBe(false);
+    // تغيّر مقصود (قرار المالك، 30 ديسمبر 2026): رفض بلا قرار صريح لا يُنهي الجلسة
+    expect(sync.signedIn).toBe(true);
     expect(sync.pendingWrites).toBe(2);
     expect(sync.quarantined).toBe(0);
     expect(server.state.appliedCount).toBe(0);
 
+    // أُغلق التطبيق وفُتح: جلسته باقية، فلا يبقى مؤقته يرسل في الاختبار التالي
+    sync.dispose();
     // جلسة جديدة على نفس الجهاز: نفس الطابور، نفس المعرّفات
     const resumed = await loadSync(storage, network.fetch);
     network.mode = 'ok';

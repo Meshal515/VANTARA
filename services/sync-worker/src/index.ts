@@ -67,6 +67,8 @@ import type { CollectionRow, WorkDescriptor } from '@vantara/domain';
 
 import type { D1PreparedStatement, Env, ExecutionContext } from './types.ts';
 import { handleRafiqConversations, handleRafiqExternal, handleRafiqFeedback, handleRafiqUsage, handleRafiqMessage, handleRafiqNew, handleRafiqPrefs, handleRafiqState, type RafiqEnv } from './rafiq.ts';
+import { ifMissing, unavailableResponse } from './db-errors.ts';
+import { ownerOpsAwaitingPassword } from './owner-proof.ts';
 import { bearerFrom, verifyToken } from './session.ts';
 import { forgetNotifyDevice, markNotifySeen, notifyOwner, pendingNotifications, registerNotifyDevice } from './notify-device.ts';
 
@@ -463,7 +465,7 @@ export async function ensureOwnerBadge(env: Env, now: number, { force = false } 
   // خادم شخصي: مالكه من سجل تأسيسه وحده، لا من إعداد عام أو قيمة في الكود
   const boot = await env.DB.prepare('SELECT owner_user_id FROM server_bootstrap WHERE id = 1')
     .first<{ owner_user_id: string }>()
-    .catch(() => null);
+    .catch(ifMissing);
   // خادم أُنشئ قبل التأسيس ولم يُتبنَّ بعد ولا إعداد له: لا تُلمس الشارات (لا مالك يُفترض من الكود).
   const ownersKey = boot?.owner_user_id || env.VANTARA_OWNERS || '';
   if (!ownersKey) return;
@@ -992,7 +994,12 @@ export interface OpContext {
   reports?: { owners: readonly string[]; allowed: ReadonlySet<string> };
   /** metadata only for comments referenced by reply/reaction ops in this request */
   comments?: Readonly<Record<string, { authorId: string; seriesRef: string }>>;
+  /** حساب المالك من جهاز لم يثبت كلمة مروره: عمليات المالك بلا أثر (owner-proof.ts). */
+  ownerLimited?: boolean;
 }
+
+/** شرط المالك بعلامة `?` واحدة (معرّف الحساب)، أو شرط لا يتحقق أبدًا بنفس العلامة. */
+const ownerSql = (ctx: OpContext) => (ctx.ownerLimited ? '(? IS NULL)' : "EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND badge = 'owner')");
 
 /**
  * ينتج إشعارًا لكل مستلم.
@@ -2115,7 +2122,7 @@ export function statementsFor(
         ];
       }
       if (p['scope'] !== 'everyone') return null;
-      const OWNER = "EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND badge = 'owner')";
+      const OWNER = ownerSql(ctx);
       if (kind === 'msg') {
         return [
           // الصوت المحذوف يُمسح ملفّه أيضًا، فلا يبقى رابطه يعمل
@@ -2205,7 +2212,7 @@ export function statementsFor(
       const keys = Array.isArray(p['keys']) ? [...new Set(p['keys'].map((k) => asString(k, 200)).filter((k): k is string => Boolean(k)))].slice(0, 40) : [];
       const tokens = Array.isArray(p['tokens']) ? [...new Set(p['tokens'].filter((t): t is string => typeof t === 'string' && /^[0-9a-f]{16,64}$/.test(t)))].slice(0, 40) : [];
       if (!key || !kind || !tokens.length) return null;
-      const owner = "EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND badge = 'owner')";
+      const owner = ownerSql(ctx);
       return [
         db
           .prepare(
@@ -2230,7 +2237,7 @@ export function statementsFor(
     case 'work.restore': {
       const key = asString(p['key'], 200);
       if (!key) return null;
-      const owner = "EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND badge = 'owner')";
+      const owner = ownerSql(ctx);
       return [
         db.prepare(`UPDATE removed_works SET active = 0, rev = ? WHERE key = ? AND active = 1 AND ${owner}`).bind(rev, key, userId),
         db.prepare(`UPDATE removed_work_tokens SET active = 0, rev = ? WHERE work_key = ? AND active = 1 AND ${owner}`).bind(rev, key, userId),
@@ -2248,7 +2255,7 @@ export function statementsFor(
           .prepare(
             `INSERT INTO majlis_meta (id, name, avatar_key, updated_by, updated_at, rev)
              SELECT 'main', ?, ?, ?, ?, ?
-              WHERE EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND badge = 'owner')
+              WHERE ${ownerSql(ctx)}
              ON CONFLICT (id) DO UPDATE SET
                name = COALESCE(excluded.name, majlis_meta.name),
                avatar_key = COALESCE(excluded.avatar_key, majlis_meta.avatar_key),
@@ -2258,7 +2265,7 @@ export function statementsFor(
         db
           .prepare(
             `UPDATE server_bootstrap SET info_rev = info_rev + 1
-              WHERE id = 1 AND EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND badge = 'owner')`,
+              WHERE id = 1 AND ${ownerSql(ctx)}`,
           )
           .bind(userId),
       ];
@@ -2911,6 +2918,12 @@ async function applyFieldMerge(
   }
 }
 
+/** آخر المسار مفكوكًا، أو كما هو إن كان ترميزه مشوّهًا (فلا يُعرف صاحبه، بدل عطل 500). */
+function pathPart(path: string, prefix: string): string {
+  const raw = path.slice(prefix.length);
+  try { return decodeURIComponent(raw); } catch { return raw; }
+}
+
 const MAX_OPS_PER_REQUEST = 200;
 
 /**
@@ -2961,8 +2974,11 @@ async function handleOps(request: Request, env: Env, userId: string, now: number
       !unapplied.has(op.opId),
   );
 
+  // إدارة المجلس والأعمال من جهاز لم يثبت كلمة مرور المالك: بلا أثر، ويُقال للتطبيق أيها ينتظرها
+  const ownerPassword = await ownerOpsAwaitingPassword(env, { userId, deviceId: request.headers.get(INTERNAL_DEVICE_HEADER) ?? '' }, pending);
+
   while (pending.length > 0) {
-    const ctx = await loadOpContext(pending, env, userId, now);
+    const ctx = { ...(await loadOpContext(pending, env, userId, now)), ownerLimited: ownerPassword !== null };
     let builtForRevision: Array<{ op: IncomingOp; statements: D1PreparedStatement[] }> = [];
 
     // نبني أولًا على rev افتراضي داخل callback لاحقًا، لذلك نعيد البناء عند
@@ -3026,6 +3042,7 @@ async function handleOps(request: Request, env: Env, userId: string, now: number
       .filter((op) => acknowledged.has(op.opId) && !skipped.has(op.opId))
       .map((op) => op.opId),
     skipped: [...skipped],
+    ...(ownerPassword?.length ? { ownerPassword } : {}),
     cursor,
     serverRev: cursor,
   });
@@ -3734,11 +3751,11 @@ export default {
       else if (path === '/v1/cinema/overviews' && request.method === 'POST') response = await handleCinemaOverviews(request, env as CinemaEnv, userId, now);
       else if (path === '/v1/rafiq/conversations' && (request.method === 'GET' || request.method === 'DELETE')) response = await handleRafiqConversations(request, url, env as RafiqEnv, userId);
       else if (path.startsWith('/v1/stats/') && request.method === 'GET') {
-        response = await handleStats(env, userId, decodeURIComponent(path.slice('/v1/stats/'.length)), now);
+        response = await handleStats(env, userId, pathPart(path, '/v1/stats/'), now);
       }
       else if (path === '/v1/insights/hide' && request.method === 'POST') response = await handleInsightHide(request, env, userId, now);
       else if (path.startsWith('/v1/insights/') && request.method === 'GET') {
-        response = await handleInsights(env, userId, decodeURIComponent(path.slice('/v1/insights/'.length)), url.searchParams.get('work'));
+        response = await handleInsights(env, userId, pathPart(path, '/v1/insights/'), url.searchParams.get('work'));
       }
 
       if (!response) return json({ error: 'not_found' }, { status: 404 }, cors);
@@ -3749,6 +3766,8 @@ export default {
       // قابلًا للربط بهذا السطر بالذات.
       const correlationId = correlationIdFrom(request.headers.get(CORRELATION_HEADER));
       console.error('sync-worker', correlationId, error instanceof Error ? error.message : error);
+      const unavailable = unavailableResponse(error, now, { ...cors, [CORRELATION_HEADER]: correlationId });
+      if (unavailable) return unavailable;
       return json({ error: 'internal', correlationId }, { status: 500 }, {
         ...cors,
         [CORRELATION_HEADER]: correlationId,

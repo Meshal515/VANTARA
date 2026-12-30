@@ -384,6 +384,63 @@ describe('delete account', () => {
     expect(mentions(db, [id])).toEqual({});
   });
 
+  it('what a removed member discovered stays for everyone, tied to nobody, however they were removed; their own copy is wiped', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const T = Date.parse('2026-10-02T12:00:00Z');
+    vi.setSystemTime(T);
+    const { db, env, call, tokenFor } = await setup();
+    const owner = await tokenFor(NGM);
+    const HOUR = 61 * 60_000;
+    const event = (n: number) => ({ eventId: `manga:solo|ch|${n}`, work: 'manga:solo', section: 'manga', kind: 'chapter', number: n, title: 'Solo', sourceId: 'src-1', at: T - n });
+    const rows = () => db.prepare('SELECT id, event_id, sender_id, sender_device, at, created_at FROM latest_signals ORDER BY id').all() as Array<Record<string, any>>;
+    const put = (sender: string, n: number, device: string | null = phone.deviceId) => {
+      const e = event(n);
+      db.prepare('INSERT INTO latest_signals (sender_id, event_id, work, section, kind, number, title, source_id, at, created_at, sender_device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(sender, e.eventId, e.work, e.section, e.kind, e.number, e.title, e.sourceId, e.at, T, device);
+    };
+    const members = ['self', 'by_owner', 'kicked', 'archived'];
+    const id: Record<string, string> = {};
+    for (const [i, name] of members.entries()) {
+      const made = (await (await call('/v1/accounts/create', { username: name, displayName: name }, owner)).json()) as { account: { userId: string } };
+      id[name] = made.account.userId;
+      put(id[name]!, i + 1);
+      put(id[name]!, 100); // حدث كشفه الأربعة معًا: القيد الفريد لا يُسقط المسح
+      db.prepare("INSERT INTO latest_backup_events (user_id, event_id, payload, at, updated_at) VALUES (?, 'mine', '{}', 1, 1)").run(id[name]!);
+    }
+    const before = rows();
+
+    await call('/v1/accounts/delete', {}, await tokenFor(id['self']!));
+    expect((await call('/v1/admin/delete', { userId: id['by_owner'] }, owner)).status).toBe(200);
+    expect((await call('/v1/admin/end-membership', { userId: id['kicked'] }, owner)).status).toBe(200);
+    db.prepare('UPDATE accounts SET created_at = 1 WHERE user_id = ?').run(id['archived']!);
+    db.prepare('UPDATE trusted_devices SET last_used_at = 1 WHERE user_id = ?').run(id['archived']!);
+    expect((await call('/v1/accounts/archive', { userId: id['archived'] }, owner)).status).toBe(200);
+    expect(rows()).toEqual(before); // في المهلة، وبالأرشفة: لا شيء يتغير، والتراجع يعيد كل شيء
+
+    expect(await purgeExpired(env, T + HOUR)).toBe(3);
+    const after = rows();
+    const events = (list: Array<Record<string, any>>) => [...new Set(list.map((r) => r['event_id']))];
+    expect(events(after)).toEqual(events(before)); // كل ما كُشف ما زال في الخادم
+    for (const name of ['self', 'by_owner', 'kicked']) expect(JSON.stringify(after)).not.toContain(id[name]!);
+    for (const row of after.filter((r) => r['sender_id'] !== id['archived'])) {
+      expect(row).toMatchObject({ sender_id: '~deleted', sender_device: null });
+      expect(before).toContainEqual({ ...row, sender_id: expect.any(String), sender_device: phone.deviceId }); // الرقم والوقت كما هما
+    }
+    expect((db.prepare('SELECT user_id FROM latest_backup_events').all() as Array<{ user_id: string }>).map((r) => r.user_id)).toEqual([id['archived']]);
+
+    // رفع متأخر سبق المسح بلحظة: الكنسة الثانية تعامله مثل غيره
+    put(id['self']!, 7);
+    await purgeExpired(env, T + HOUR + DELETED_RESWEEP_AFTER_MS);
+    expect(rows().at(-1)).toMatchObject({ event_id: event(7).eventId, sender_id: '~deleted', sender_device: null });
+    // وبقية الأعضاء يستلمونه
+    vi.setSystemTime(T + HOUR + DELETED_RESWEEP_AFTER_MS);
+    const got = await call('/v1/latest/signals?after=0', undefined, await tokenFor(DAHMI), 'GET');
+    const text = await got.text();
+    expect(got.status).toBe(200);
+    for (const n of [1, 2, 3, 7]) expect(text).toContain(event(n).eventId);
+    expect(text).not.toContain('~deleted');
+  });
+
   it('app closed during the countdown: the server purges on its own after the deadline, never before', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const T = Date.parse('2026-10-02T12:00:00Z');

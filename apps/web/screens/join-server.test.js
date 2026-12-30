@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { openJoinServer } from './join-server.js';
 import { DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, deviceIdKeyFor, sessionRecordKeyFor } from '../lib/session-store.js';
-import { listSavedServers } from '../lib/residency.js';
+import { listSavedServers, removeServerFromDevice, saveServer } from '../lib/residency.js';
 
 function memoryStorage() {
   const map = new Map();
@@ -98,6 +98,43 @@ describe('join request carries a per-server device credential', () => {
   });
 });
 
+describe('two servers that announce the same id', () => {
+  it('stay two separate servers on this device, each with its own credential and its own address', async () => {
+    const first = [];
+    const second = [];
+    await join('https://a.example', server('srv-same', first));
+    await join('https://b.example', server('srv-same', second));
+    expect(second[0].deviceCredential).not.toBe(first[0].deviceCredential);
+    expect(second[0].deviceId).not.toBe(first[0].deviceId);
+    const saved = listSavedServers();
+    expect(saved.map((s) => s.url)).toEqual(['https://a.example', 'https://b.example']);
+    expect(saved[0]).toMatchObject({ id: 'srv-same', requestId: 'r-1' });
+    expect(saved[1].id).not.toBe('srv-same');
+  });
+
+  it('still separate after the first one was removed from the device; coming back to the first keeps its credential', async () => {
+    const first = [];
+    const second = [];
+    await join('https://a.example', server('srv-same', first));
+    removeServerFromDevice('srv-same');
+    await join('https://b.example', server('srv-same', second));
+    expect(second[0].deviceCredential).not.toBe(first[0].deviceCredential);
+    await join('https://a.example', server('srv-same', first));
+    expect(first[1].deviceCredential).toBe(first[0].deviceCredential);
+    expect(first[1].deviceId).toBe(first[0].deviceId);
+  });
+
+  it('a server saved from an older build without prejoin never replaces another saved server', async () => {
+    saveServer({ id: 'srv-abcdefghijklmnop', url: 'https://abcdefghijklmnop.one.example', name: 'الأول' });
+    const old = async (url) => (String(url).endsWith('/v1/accounts') ? Response.json({ content: [], limit: 10 }) : new Response('not found', { status: 404 }));
+    openJoinServer({ mount: document.body, initialUrl: 'https://abcdefghijklmnop.two.example', fetchImpl: old, getDeviceId: () => 'device-0000001' });
+    const action = document.body.lastElementChild.querySelector('.vacct__create');
+    await action.onclick();
+    await action.onclick();
+    expect(listSavedServers().map((s) => s.url)).toEqual(['https://abcdefghijklmnop.one.example', 'https://abcdefghijklmnop.two.example']);
+  });
+});
+
 describe('a device the server knows under another credential', () => {
   it('asks again as a new device, so the owner simply sees a request (no dead end)', async () => {
     localStorage.setItem(deviceCredentialKeyFor('srv-a'), 'credential-the-server-does-not-know-01');
@@ -170,5 +207,35 @@ describe('every call to a VANTARA server goes through lib/server-api.js', () => 
     expect(calls[0][0]).toBe('https://s.test/v1/x');
     expect(calls[0][1].headers).toMatchObject({ authorization: 'Bearer t', 'x-vantara-channel': expect.any(String), 'x-vantara-platform': expect.any(String) });
     expect(calls[0][1].method).toBe('POST');
+  });
+});
+
+describe('a full server', () => {
+  const full = (requests) => async (url, init) => {
+    if (String(url).includes('/v1/server/prejoin')) return Response.json({ serverId: 'srv-full', name: 'العيال', joinPolicy: 'owner_only', accountsCount: 10, limit: 10, spotsLeft: 0, inviteValid: false });
+    requests.push(JSON.parse(init.body));
+    return Response.json({ status: 'PENDING', requestId: 'r-1', requestSecret: 's'.repeat(32) });
+  };
+  it('still takes the request of someone who has an account there: their new phone needs no new seat', async () => {
+    const requests = [];
+    openJoinServer({ mount: document.body, initialUrl: 'https://full.example', fetchImpl: full(requests), onSavedPending: vi.fn() });
+    const action = document.body.lastElementChild.querySelector('.vacct__create');
+    await action.onclick();
+    expect(action.disabled).toBe(false);
+    await action.onclick();
+    expect(requests).toHaveLength(1);
+    expect(listSavedServers()[0]).toMatchObject({ id: 'srv-full', membershipStatus: 'PENDING' });
+  });
+});
+
+describe('five saved servers', () => {
+  it('a server already saved can be asked again (declined request, ended membership); a sixth cannot', async () => {
+    for (let i = 1; i <= 5; i += 1) saveServer({ id: `srv-${i}`, url: `https://s${i}.example`, name: `خادم ${i}`, membershipStatus: i === 3 ? 'ENDED' : 'ACTIVE' });
+    const requests = [];
+    await join('https://s3.example', server('srv-3', requests));
+    expect(requests).toHaveLength(1);
+    expect(listSavedServers().find((s) => s.id === 'srv-3').membershipStatus).toBe('PENDING');
+    openJoinServer({ mount: document.body, initialUrl: 'https://s6.example', fetchImpl: server('srv-6', requests) });
+    expect(document.body.lastElementChild.querySelector('.vacct__title').textContent).toBe('اكتملت الخوادم المحفوظة');
   });
 });

@@ -77,6 +77,14 @@ class FakeStatement implements D1PreparedStatement {
       } as T;
     }
 
+    // خادم بلا تأسيس ولا عضويات ولا كلمات مرور: جداول فارغة. كان استعلامها يرمي هنا، ويبتلع الخادم الرمي
+    // كأنه «لا يوجد»؛ والآن عطل القاعدة يُرد 503 (db-errors.ts)، فتقولها هذه القاعدة صراحة
+    if (this.#sql.startsWith('SELECT lifecycle FROM accounts')) {
+      const [userId] = this.#values as [string];
+      return (this.#db.accounts.some((account) => account.userId === userId) ? { lifecycle: 'ACTIVE' } : null) as T | null;
+    }
+    if (/FROM (server_bootstrap|server_memberships|account_passwords)\b/.test(this.#sql)) return null;
+
     throw new Error(`Unhandled first(): ${this.#sql}`);
   }
 

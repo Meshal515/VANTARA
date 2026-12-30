@@ -11,7 +11,8 @@
  */
 
 import { getCachedLocalMediaUrl, isLocalMediaRef, preloadLocalMedia } from './local-media.js';
-import { forgetServerCredentials } from './session-store.js';
+import { LEGACY_SERVER_ID, LEGACY_SERVER_URL } from './server-storage.js';
+import { forgetServerCredentials, originOf } from './session-store.js';
 
 export const MAX_SAVED_SERVERS = 5;
 export const MAX_QUICK_SWITCH_ACCOUNTS = 5;
@@ -119,20 +120,44 @@ export function getSavedServer(serverId) {
   return listSavedServers().find((s) => s.id === serverId) ?? null;
 }
 
-/** المعرّف الذي سيحمله الخادم عند حفظه: المحفوظ بنفس العنوان أولًا، ثم المعلن، ثم المشتق من العنوان. */
+// كل ما يخص خادمًا على الجهاز (اعتماده، معرّف الجهاز عنده، جلسته، بياناته) محفوظ بمعرّفه، والمعرّف يعلنه الخادم نفسه.
+// فالمعرّف مربوط بأصل عنوانه (TLS) ويبقى مربوطًا بعد إزالة الخادم: خادم آخر يعلن المعرّف نفسه خادم آخر بمعرّف من عنوانه.
+const serverOriginKey = (serverId) => `vantara.server.origin.v1:${serverId}`;
+
+function boundOriginOf(serverId) {
+  const saved = getSavedServer(serverId);
+  if (saved) return originOf(saved.url);
+  let bound = null;
+  try { bound = localStorage.getItem(serverOriginKey(serverId)); } catch { /* بلا تخزين */ }
+  return bound || (serverId === LEGACY_SERVER_ID ? originOf(LEGACY_SERVER_URL) : null);
+}
+
+function bindServerOrigin(serverId, url) {
+  const origin = originOf(url);
+  if (!origin) return;
+  try { localStorage.setItem(serverOriginKey(serverId), origin); } catch { /* الخادم المحفوظ نفسه يحمل أصله */ }
+}
+
+/** المعرّف الذي سيحمله الخادم عند حفظه: المحفوظ بنفس العنوان أولًا، ثم المعلن إن لم يكن لخادم آخر، ثم المشتق من العنوان. */
 export function serverIdForUrl(url, announcedId = null) {
   const clean = normalizeUrl(url);
   const known = listSavedServers().find((s) => normalizeUrl(s.url) === clean);
   if (known) return known.id;
-  return typeof announcedId === 'string' && announcedId.trim() ? announcedId.trim() : makeServerId(clean);
+  const announced = typeof announcedId === 'string' ? announcedId.trim() : '';
+  if (!announced) return makeServerId(clean);
+  const bound = boundOriginOf(announced);
+  return bound && bound !== originOf(clean) ? makeServerId(clean) : announced;
 }
 
 export function saveServer(entry) {
   const url = normalizeUrl(entry?.url);
   if (!url) return { ok: false, error: 'invalid_url' };
   const servers = listSavedServers();
-  const id = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : makeServerId(url);
-  const existingIdx = servers.findIndex((s) => s.id === id || normalizeUrl(s.url) === url);
+  const asked = typeof entry.id === 'string' ? entry.id.trim() : '';
+  // المحفوظ بنفس العنوان هو نفسه. ومعرّف محفوظ لعنوان آخر لا يُستبدل عنوانه: خادم آخر بمعرّف من عنوانه
+  const byUrl = servers.find((s) => normalizeUrl(s.url) === url);
+  const id = byUrl?.id ?? (asked && !servers.some((s) => s.id === asked) ? asked : makeServerId(url));
+  const existingIdx = servers.findIndex((s) => s.id === id);
 
   if (existingIdx === -1 && servers.length >= MAX_SAVED_SERVERS) {
     return { ok: false, error: 'server_limit_reached', limit: MAX_SAVED_SERVERS };
@@ -164,6 +189,7 @@ export function saveServer(entry) {
     ? servers.map((s, idx) => (idx === existingIdx ? merged : s))
     : [...servers, merged];
   writeJson(SERVERS_KEY, next);
+  bindServerOrigin(merged.id, url);
   return { ok: true, server: merged };
 }
 
@@ -369,6 +395,7 @@ export function handlePersonalAccountDeleted(serverId, userId) {
 /** 4) إزالة الخادم من الجهاز فقط: يحذفه من قائمة الجهاز واختصاراته ويوقف الاتصال به دون لمس الخادم الحقيقي على Cloudflare. */
 export function removeServerFromDevice(serverId) {
   const removed = listSavedServers().find((s) => s.id === serverId) ?? null;
+  if (removed) bindServerOrigin(serverId, removed.url); // خادم حُفظ قبل ربط المعرّف بأصله
   const servers = listSavedServers().filter((s) => s.id !== serverId);
   writeJson(SERVERS_KEY, servers);
   const rawQuick = readJson(QUICK_ACCOUNTS_KEY, []);

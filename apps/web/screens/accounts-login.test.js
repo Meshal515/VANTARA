@@ -56,11 +56,12 @@ it('requires authentication again if the cached home retry session was signed ou
   expect(onSignedIn).toHaveBeenCalledTimes(1);
 });
 
-async function offlineGate(error, { onLocal = vi.fn() } = {}) {
+async function offlineGate(error, { onLocal = vi.fn(), server = null } = {}) {
   const { document } = parseHTML('<html><body></body></html>');
   vi.stubGlobal('document', document);
-  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} });
-  const sync = { accountsLimit: 10, accounts: async () => { throw error; } };
+  vi.stubGlobal('localStorage', { getItem: (key) => (server && key === 'vantara.servers.v1' ? JSON.stringify([server]) : null), setItem() {} });
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  const sync = { accountsLimit: 10, serverId: server?.id ?? null, accounts: async () => { throw error; } };
   await screenAccounts({ sync, mount: node => document.body.replaceChildren(node), onSignedIn: async () => {}, onLocal });
   return { document, onLocal };
 }
@@ -83,4 +84,32 @@ it('reachability: no network or a transport error is unreachable; an HTTP reply 
   expect(unreachable(new Error('http_500'), false)).toBe(true);
   expect(unreachable(new TypeError('Failed to fetch'), true)).toBe(true);
   expect(unreachable(new Error('http_500'), true)).toBe(false);
+});
+
+it('a device that is no longer in the server is told so, with both ways back: ask to join, or the owner recovers it', async () => {
+  const { document, onLocal } = await offlineGate(new Error('http_401'), { server: { id: 'srv-1', url: 'https://srv.example', name: 'العيال' } });
+  expect(onLocal).not.toHaveBeenCalled();
+  expect(document.querySelector('.gate').textContent).toContain('هذا الجهاز ليس داخل هذا الخادم');
+  const labels = [...document.querySelectorAll('.gate__choices button')].map((b) => b.textContent);
+  expect(labels).toEqual(['اطلب الانضمام', 'أنا مالك الخادم']);
+  [...document.querySelectorAll('.gate__choices button')][0].click();
+  await vi.waitFor(() => expect(document.querySelector('[aria-label="الانضمام إلى خادم"] input[dir="ltr"], [aria-label="الانضمام إلى خادم"] .vacct__input')?.value).toBe('https://srv.example'));
+});
+
+it('a membership that ended can be asked for again from the servers list, by the address already saved', async () => {
+  const { document } = parseHTML('<html><body></body></html>');
+  const store = new Map();
+  vi.stubGlobal('document', document);
+  vi.stubGlobal('localStorage', { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) });
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  const { saveServer } = await import('../lib/residency.js');
+  const { screenServersGate } = await import('./accounts.js');
+  saveServer({ id: 'srv-1', url: 'https://srv.example', name: 'العيال', membershipStatus: 'ENDED' });
+  const onJoinServer = vi.fn();
+  screenServersGate({ mount: (node) => document.body.replaceChildren(node), onEnterServer() {}, onCreateServer() {}, onJoinServer });
+  const again = [...document.querySelectorAll('button')].find((b) => b.textContent === 'أرسل طلبًا جديدًا');
+  again.click();
+  expect(onJoinServer).toHaveBeenCalledWith('https://srv.example');
 });

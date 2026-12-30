@@ -27,6 +27,7 @@ import {
   bindMemberDeviceUser,
   adoptServer,
   bootstrapServer,
+  readOwner,
   recoverOwner,
   cancelMembershipRequest,
   consumeTrustRecoveryCode,
@@ -52,6 +53,8 @@ import {
 import { evaluateVersionGate, normalizeChannel, normalizePlatform } from './version-gate.ts';
 import { completeSecurityEvents, listSecurityEvents, NEW_DEVICE_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, undoSecurityEvent } from './security-events.ts';
 import { archiveAccount, createMemberAccount, restoreArchived, returnableAccounts } from './member-return.ts';
+import { ifMissing, unavailableResponse } from './db-errors.ts';
+import { ownerProofGate, PROVE_OWNER, proveOwner } from './owner-proof.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -65,13 +68,6 @@ const DEFAULT_ORIGINS = [
   'http://localhost:4173',
   'http://localhost:5173',
 ];
-
-interface PairingRow {
-  token_hash: string;
-  user_id: string | null;
-  expires_at: number;
-  consumed_at: number | null;
-}
 
 interface AccountRow {
   user_id: string;
@@ -154,10 +150,10 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     const membershipRow = await env.DB.prepare(`SELECT status, credential_hash FROM server_memberships WHERE device_id = ?`)
       .bind(deviceId)
       .first<{ status: string; credential_hash: string | null }>()
-      .catch(() => null);
+      .catch(ifMissing);
     const bootstrapped = await env.DB.prepare('SELECT 1 AS ok FROM server_bootstrap WHERE id = 1')
       .first<{ ok: number }>()
-      .catch(() => null);
+      .catch(ifMissing);
     const activeMember = membershipRow?.status === 'ACTIVE';
     // العضوية مربوطة ببرهان الجهاز المقبول: معرّف جهاز عضو وحده لا يفتح محاولة رمز من جهاز آخر
     let memberProven = Boolean(activeMember && membershipRow?.credential_hash != null && membershipRow.credential_hash === credentialHash);
@@ -177,7 +173,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
       const carried = await env.DB.prepare(
         `UPDATE trusted_devices SET credential_hash = ?, last_used_at = ?, pin_grant_hash = NULL
           WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL AND credential_hash <> ?`,
-      ).bind(credentialHash, now, deviceId, userId, credentialHash).run().catch(() => null);
+      ).bind(credentialHash, now, deviceId, userId, credentialHash).run().catch(ifMissing);
       if ((carried?.meta?.changes ?? 0) === 1) trusted = { ok: 1 };
     }
 
@@ -187,15 +183,16 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
       )
         .bind(userId)
         .first<{ lifecycle: string }>()
-        .catch(() => null);
-      const passwordEnabled = account ? await hasPassword(env, userId).catch(() => false) : false;
+        .catch(ifMissing);
+      const passwordEnabled = account ? await hasPassword(env, userId) : false;
       const accountPin = account && memberProven && !passwordEnabled ? await pinOf(env, userId) : null;
       let proven = false;
       if (passwordEnabled) {
         if (body?.['password'] !== undefined) {
           const pwCheck = await verifyPassword(env, userId, body['password'], now);
           if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
-          proven = true;
+          // السر الأقوى أثبت صاحب الحساب على الجهاز الجديد: الـPIN قفل شاشة الاختيار بعد الخروج، لا سؤال ثانٍ هنا
+          proven = pinVerified = true;
         } else if (memberProven) {
           return json({ error: 'password_required' }, { status: 401 });
         }
@@ -225,7 +222,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
           `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
            VALUES (?, ?, ?, ?, ?, NULL)
            ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
-             pin_grant_hash = NULL`, // جهاز رجع بعد إلغاء لا يستعمل إذن PIN قديمًا: يثبت PIN من جديد
+             pin_grant_hash = NULL, owner_proof_due = NULL`, // كلمة المرور إن وُجدت أُثبتت أعلاه (owner-proof.ts). جهاز رجع بعد إلغاء لا يستعمل إذن PIN قديمًا: يثبت PIN من جديد
         )
           .bind(deviceId, userId, credentialHash, now, now)
           .run();
@@ -239,8 +236,13 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
   if (!trusted) {
     // جهاز أنهى المالك عضويته: سبب واضح بدل «جهاز غير معتمد»
     const ended = await env.DB.prepare(`SELECT 1 AS ok FROM server_memberships WHERE device_id = ? AND status = 'ENDED'`)
-      .bind(deviceId).first<{ ok: number }>().catch(() => null);
+      .bind(deviceId).first<{ ok: number }>().catch(ifMissing);
     if (ended) return json({ error: 'membership_ended' }, { status: 403 });
+    // جهاز كان على هذا الحساب وأخرجه صاحبه: السبب الحقيقي، ببرهان الجهاز نفسه
+    const putOut = await env.DB.prepare(
+      'SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND user_id = ? AND credential_hash = ? AND revoked_at IS NOT NULL',
+    ).bind(deviceId, userId, credentialHash).first<{ ok: number }>();
+    if (putOut) return json({ error: 'device_revoked' }, { status: 401 });
     return json({ error: 'device_untrusted' }, { status: 401 });
   }
   // جهاز معتمد لحساب مؤرشف: صاحبه يرجع منه مباشرة، بشرط مقعد شاغر
@@ -313,7 +315,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     env.VANTARA_IDENTITY_SECRET,
     now,
   );
-  const pwSet = await hasPassword(env, account.user_id).catch(() => false);
+  const pwSet = await hasPassword(env, account.user_id);
   return json({
     token,
     user: {
@@ -329,7 +331,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
 }
 
 async function isBootstrapped(env: Env): Promise<boolean> {
-  const row = await env.DB.prepare('SELECT 1 AS ok FROM server_bootstrap WHERE id = 1').first<{ ok: number }>().catch(() => null);
+  const row = await env.DB.prepare('SELECT 1 AS ok FROM server_bootstrap WHERE id = 1').first<{ ok: number }>().catch(ifMissing);
   return Boolean(row);
 }
 
@@ -343,6 +345,8 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
   // نفس البوابة العامة: موقوف أو جهاز ملغى لا يغيّر شيئًا في حسابه
   const blocked = await sessionGate(env, claims, { allowPendingDelete: true });
   if (blocked) return blocked;
+  const limited = await ownerProofGate(env, claims, path);
+  if (limited) return limited;
   const state = await lifecycleOf(env, claims.userId);
   if (!state) return json({ error: 'unknown_account' }, { status: 404 });
   const finishing = path === '/v1/accounts/restore' || path === '/v1/accounts/delete/commit';
@@ -383,7 +387,7 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
   if (path === '/v1/accounts/delete') {
     const guard = await newDeviceGuard(env, claims, now);
     if (guard) return json({ error: 'new_device_restricted', retryAt: guard.addedAt + NEW_DEVICE_MS }, { status: 403 });
-    if (await hasPassword(env, claims.userId).catch(() => false)) {
+    if (await hasPassword(env, claims.userId)) {
       const pwCheck = await verifyPassword(env, claims.userId, body?.['password'], now);
       if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
     }
@@ -501,7 +505,7 @@ async function logoutAll(request: Request, env: Env, now: number): Promise<Respo
   const claims = await requireIdentity(request, env, now);
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
   // جهاز أُلغي (ضاع وأُخرج) لا يُخرج بقية أجهزة الحساب برمزه الباقي: بوابة الجلسة نفسها
-  const blocked = await sessionGate(env, claims);
+  const blocked = (await sessionGate(env, claims)) ?? (await ownerProofGate(env, claims, '/v1/device/logout-all'));
   if (blocked) return blocked;
   // جهاز جديد على الحساب لا يُخرج الأجهزة الأقدم منه فورًا: يتأجل إخراجها حتى تنتهي مهلة «لست أنا»
   const guard = await newDeviceGuard(env, claims, now);
@@ -628,12 +632,14 @@ export default {
       }
       if (path === '/v1/server/recover-owner' && request.method === 'POST') {
         const asked = (await request.clone().json().catch(() => null)) as { deviceId?: unknown } | null;
+        const ownerBefore = (await readOwner(env))?.user_id;
+        const prior = ownerBefore ? await priorSecrets(env, ownerBefore) : null;
         const response = await recoverOwner(request, env, now);
         const text = await response.text();
         const recovered = response.ok ? (JSON.parse(text) as { user?: { userId?: string } }) : null;
         // الاسترجاع يظهر على أجهزة المالك الأخرى، ومنها يُلغى بـ«لست أنا» لو لم يكن هو
         if (recovered?.user?.userId && typeof asked?.deviceId === 'string') {
-          await recordSecurityEvent(env, { userId: recovered.user.userId, kind: 'owner_recovered', actorDeviceId: asked.deviceId.trim(), actorAddedAt: now, prior: null, pendingRevocations: [], now });
+          await recordSecurityEvent(env, { userId: recovered.user.userId, kind: 'owner_recovered', actorDeviceId: asked.deviceId.trim(), actorAddedAt: now, prior: recovered.user.userId === ownerBefore ? prior : null, pendingRevocations: [], now });
         }
         return new Response(text, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
@@ -670,7 +676,7 @@ export default {
         const response = await membershipRequestStatus(request, env, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
-      // بعد القبول: حساب جديد، أو «كنت هنا من قبل» (member-return.ts)
+      // بعد القبول: «أنشئ حسابك»، وتحته حسابات الخادم (member-return.ts)
       if (path === '/v1/membership/accounts' && request.method === 'GET') {
         const response = await returnableAccounts(request, env);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
@@ -759,7 +765,7 @@ export default {
 
       const claims = await requireIdentity(request, env, now);
       if (!claims) return json({ error: 'unauthorized' }, { status: 401 }, cors);
-      const blocked = await sessionGate(env, claims);
+      const blocked = (await sessionGate(env, claims)) ?? (await ownerProofGate(env, claims, path));
       if (blocked) return new Response(blocked.body, { status: blocked.status, headers: { ...JSON_HEADERS, ...cors } });
 
       if (path === '/v1/latest/collector-policy' && request.method === 'GET') {
@@ -797,6 +803,10 @@ export default {
         const response = await endMemberMembership(request, env, claims.userId, now, claims.deviceId);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
+      if (path === PROVE_OWNER && request.method === 'POST' && (await isOwner(env, claims.userId))) {
+        const response = await proveOwner(env, claims, (await request.json().catch(() => null)) as Record<string, unknown> | null, now);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
       if (path === '/v1/server/meta' && (request.method === 'POST' || request.method === 'PATCH')) {
         const response = await updateServerMeta(request, env, claims.userId, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
@@ -821,7 +831,7 @@ export default {
           const out = (await response.json()) as Record<string, unknown>;
           const event = await recordSecurityEvent(env, {
             userId: claims.userId, kind: out['hasPassword'] ? 'password_set' : 'password_removed', actorDeviceId: claims.deviceId,
-            actorAddedAt: guard.addedAt, prior, pendingRevocations: out['hasPassword'] ? guard.others : [], now,
+            actorAddedAt: guard.addedAt, prior, pendingRevocations: out['signOutOthers'] ? guard.others : [], now,
           });
           return json({ ...out, undoUntil: event.undoUntil }, {}, cors);
         }
@@ -839,7 +849,8 @@ export default {
         const response = await listTrust(env, claims.userId);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
-      if (path === '/v1/trust/add' && request.method === 'POST') {
+      // إضافة موثوق وإصدار رمز لغيرك يفتحان حسابًا: لا من جهاز جديد على الحساب وأجهزته الأقدم لم تره بعد
+      if ((path === '/v1/trust/add' || path === '/v1/trust/issue-code') && request.method === 'POST') {
         const guard = await newDeviceGuard(env, claims, now);
         if (guard) {
           return new Response(JSON.stringify({ error: 'new_device_restricted', retryAt: guard.addedAt + NEW_DEVICE_MS }), {
@@ -847,15 +858,11 @@ export default {
             headers: { ...JSON_HEADERS, ...cors },
           });
         }
-        const response = await addTrustedMember(request, env, claims.userId, now);
+        const response = await (path === '/v1/trust/add' ? addTrustedMember : issueTrustRecoveryCode)(request, env, claims.userId, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/trust/remove' && request.method === 'POST') {
         const response = await removeTrustedMember(request, env, claims.userId, now);
-        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
-      }
-      if (path === '/v1/trust/issue-code' && request.method === 'POST') {
-        const response = await issueTrustRecoveryCode(request, env, claims.userId, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
 
@@ -880,6 +887,8 @@ export default {
         correlationId,
         error instanceof Error ? error.message : error,
       );
+      const unavailable = unavailableResponse(error, now, { ...cors, [CORRELATION_HEADER]: correlationId });
+      if (unavailable) return unavailable;
       return json({ error: 'internal', correlationId }, { status: 500 }, {
         ...cors,
         [CORRELATION_HEADER]: correlationId,
