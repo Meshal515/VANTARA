@@ -510,6 +510,16 @@ describe('real journeys against the real server', () => {
     expect(asked).toEqual([]);
     expect(await manage(second)).toEqual([403, 403, 403]); // أغلق الخانة: حسابه يعمل والإدارة تنتظر
     expect(asked).toEqual(['closed']);
+    // إدارة من المجلس نفسه: تُطلب كلمة المرور ثم تكمل العملية وحدها
+    const majlisName = () => server.t.db.prepare("SELECT name FROM majlis_meta WHERE id = 'main'").get()?.name;
+    server.t.db.prepare("UPDATE trusted_devices SET owner_proven_at = NULL WHERE device_id = ?").run(second.deviceId(saved.id));
+    await second.withSession(server, saved.id, ownerId, null, async (sync) => {
+      sync.setOwnerPrompt(async (verify) => (await verify('owner-password-1')).ok);
+      sync.enqueue('majlis.meta', { name: 'مجلس العيال' });
+      await sync.push({ force: true });
+      await vi.waitFor(async () => { await sync.push({ force: true }); expect(majlisName()).toBe('مجلس العيال'); });
+    });
+    server.t.db.prepare("UPDATE trusted_devices SET owner_proven_at = NULL WHERE device_id = ?").run(second.deviceId(saved.id));
     expect(await manage(second, ['wrong-one', 'owner-password-1'])).toEqual([200, 200, 200]);
     expect(await manage(second)).toEqual([200, 200, 200]);
     expect(asked).toEqual(['closed', 'wrong-one', 'owner-password-1']);

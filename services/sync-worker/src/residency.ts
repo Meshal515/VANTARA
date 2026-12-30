@@ -12,7 +12,9 @@ import type { Env } from './types.ts';
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
 const REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RECOVERY_CODE_TTL_MS = 15 * 60 * 1000;
-const MAX_PENDING_REQUESTS = 20;
+const MAX_PENDING_REQUESTS = 50;
+/** من عنوان شبكة واحد: بيت كامل ينضم معًا، ولا يملأ زائر واحد القائمة على غيره. */
+const MAX_PENDING_PER_SOURCE = 5;
 const PBKDF2_ITERATIONS = 100_000;
 
 export function json(body: unknown, init: ResponseInit = {}, extra: Record<string, string> = {}): Response {
@@ -521,6 +523,13 @@ export async function serverSnapshot(request: Request, env: Env, claimsUserId: s
 
 // ───────────────────────── 3. Membership Requests (Pending -> Approved/Rejected/Cancelled/Expired) ─────────────────────────
 
+/** بصمة شبكة الطالب (لا العنوان نفسه)، وعناوين IPv6 لبيت واحد بصمة واحدة. null: خادم بلا Cloudflare. */
+async function networkHash(request: Request, env: Env): Promise<string | null> {
+  const ip = request.headers.get('cf-connecting-ip');
+  if (!ip) return null;
+  return hmacHex(env.VANTARA_DEVICE_PEPPER, `net:${ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip}`);
+}
+
 export async function createMembershipRequest(request: Request, env: Env, now: number): Promise<Response> {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'].trim() : '';
@@ -593,9 +602,11 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
   // الخادم الممتلئ لا يمنع الطلب: الراجع لحسابه لا يأخذ مقعدًا جديدًا. السقف يُفحص عند إنشاء الحساب.
 
   await env.DB.prepare(`UPDATE membership_requests SET status = 'EXPIRED' WHERE status = 'PENDING' AND expires_at <= ?`).bind(now).run();
+  const sourceHash = await networkHash(request, env);
   if (!existing) {
-    const pendingCount = await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM membership_requests WHERE status = 'PENDING'`).first<{ cnt: number }>();
-    if (Number(pendingCount?.cnt ?? 0) >= MAX_PENDING_REQUESTS) return json({ error: 'too_many_pending_requests' }, { status: 429 });
+    const pendingCount = await env.DB.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(source_hash = ?), 0) AS same FROM membership_requests WHERE status = 'PENDING'`)
+      .bind(sourceHash).first<{ cnt: number; same: number }>();
+    if (Number(pendingCount?.cnt ?? 0) >= MAX_PENDING_REQUESTS || Number(pendingCount?.same ?? 0) >= MAX_PENDING_PER_SOURCE) return json({ error: 'too_many_pending_requests' }, { status: 429 });
   }
 
   const requestId = existing?.request_id ?? crypto.randomUUID();
@@ -611,10 +622,10 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
       .run();
   } else {
     await env.DB.prepare(
-      `INSERT INTO membership_requests (request_id, device_id, request_secret_hash, credential_hash, display_name, avatar_data, bio, message, status, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
+      `INSERT INTO membership_requests (request_id, device_id, request_secret_hash, credential_hash, display_name, avatar_data, bio, message, status, created_at, expires_at, source_hash)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?)`,
     )
-      .bind(requestId, deviceId, requestSecretHash, credentialHash, displayName, avatarData, bio, message, now, expiresAt)
+      .bind(requestId, deviceId, requestSecretHash, credentialHash, displayName, avatarData, bio, message, now, expiresAt, sourceHash)
       .run();
   }
 

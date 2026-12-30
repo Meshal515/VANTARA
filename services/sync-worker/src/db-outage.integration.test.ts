@@ -90,3 +90,21 @@ describe('عطل القاعدة لا يصير قرارًا', () => {
     });
   }
 });
+
+describe('طلبات الانضمام المعلّقة', () => {
+  const ask = (w: World, n: number, ip: string) => w.call('POST', '/v1/membership/request', { deviceId: `visitor-phone-${n}`, deviceCredential: `visitor-credential-at-least-32-chars-${n}`, displayName: 'زائر' }, { 'cf-connecting-ip': ip });
+  it('شبكة واحدة لا تملأ القائمة على غيرها: لها خمسة معلّقة، وغيرها يطلب كالمعتاد', async () => {
+    const w = await world();
+    const same: number[] = [];
+    for (let n = 0; n < 12; n += 1) same.push((await ask(w, n, `2001:db8:1:2:${n}::1`)).status);
+    expect(same).toEqual([...Array(5).fill(200), ...Array(7).fill(429)]);
+    expect((await ask(w, 0, '2001:db8:1:2:9::9')).status).toBe(200); // الجهاز نفسه يعيد طلبه المعلّق
+    expect((await ask(w, 100, '198.51.100.7')).json.status).toBe('PENDING');
+    expect(w.db.prepare("SELECT COUNT(*) AS n FROM membership_requests WHERE source_hash LIKE '%198.51%'").get()).toEqual({ n: 0 });
+  });
+
+  it('عنوان مشوّه في الإحصاءات ليس عطل خادم', async () => {
+    const w = await world();
+    for (const path of ['/v1/stats/%', '/v1/insights/%E0%A4']) expect((await w.call('GET', path, undefined, w.auth)).status, path).toBeLessThan(500);
+  });
+});

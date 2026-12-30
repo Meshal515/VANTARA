@@ -164,6 +164,38 @@ describe('ملكية الخادم وكلمة مرور المالك', () => {
     expect(await s.manage(s.auth(await s.enter(THIRD, { password: 'owner-password-1' })))).toBe(200);
   });
 
+  it('إدارة المجلس والأعمال من جهاز لم يكتبها: بلا أثر ويُقال ما ينتظرها، ورسائله هو يحذفها كما هي', async () => {
+    const s = await setup();
+    const made = await s.call('POST', '/v1/accounts/create', { username: 'member_one', displayName: 'عضو' }, s.first);
+    const member = s.auth(await s.call('POST', '/v1/session', { userId: made.json.account.userId, ...FIRST }));
+    const ops = (list: unknown[], auth: Record<string, string>) => s.call('POST', '/v1/ops', { ops: list }, auth);
+    const send = (id: string) => ({ opId: id, kind: 'majlis.send', payload: { kind: 'text', body: 'مرحبا' } });
+    const erase = (id: string, message: string) => ({ opId: id, kind: 'majlis.delete', payload: { target: `msg:${message}`, scope: 'everyone' } });
+    await s.admit(SECOND);
+    const second = s.auth(await s.enter(SECOND));
+    await s.setPassword(s.first, 'owner-password-1');
+    await ops([send('msg-member')], member);
+    await ops([send('msg-owner')], second);
+    const manage = (tag: string) => [
+      { opId: `${tag}-1`, kind: 'majlis.meta', payload: { name: `اسم ${tag}` } },
+      erase(`${tag}-2`, 'msg-member'),
+      { opId: `${tag}-3`, kind: 'work.remove', payload: { key: 'k', kind: 'anime', title: 'ع', tokens: ['0123456789abcdef'] } },
+    ];
+    const state = () => ({
+      name: (s.db.prepare("SELECT name FROM majlis_meta WHERE id = 'main'").get() as { name: string }).name,
+      deleted: (s.db.prepare("SELECT deleted FROM majlis_messages WHERE id = 'msg-member'").get() as { deleted: number }).deleted,
+      removed: (s.db.prepare('SELECT COUNT(*) AS n FROM removed_works').get() as { n: number }).n,
+    });
+    const before = state();
+    expect((await ops([...manage('early'), erase('own-del', 'msg-owner')], second)).json.ownerPassword).toEqual(['early-1', 'early-2', 'early-3']);
+    expect(state()).toEqual(before);
+    expect((s.db.prepare("SELECT deleted FROM majlis_messages WHERE id = 'msg-owner'").get() as { deleted: number }).deleted).toBe(1);
+
+    await s.call('POST', '/v1/admin/prove-owner', { password: 'owner-password-1' }, second);
+    expect((await ops(manage('proven'), second)).json.ownerPassword).toBeUndefined();
+    expect(state()).toEqual({ name: 'اسم proven', deleted: 2, removed: 1 });
+  });
+
   it('الأعضاء لا يمسهم شيء من هذا', async () => {
     const s = await setup();
     const made = await s.call('POST', '/v1/accounts/create', { username: 'member_one', displayName: 'عضو' }, s.first);

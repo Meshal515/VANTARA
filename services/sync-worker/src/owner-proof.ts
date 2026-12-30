@@ -42,3 +42,21 @@ export async function proveOwner(env: Env, claims: Claims, body: Record<string, 
   }
   return json({ ok: true });
 }
+
+const AUTHOR_OF: Record<string, string> = { msg: 'majlis_messages WHERE id = ? AND sender_id = ?', frame: 'frames WHERE id = ? AND from_id = ?', rec: 'recommendations WHERE id = ? AND from_id = ?', activity: 'activity WHERE id = ? AND actor_id = ?' };
+
+/**
+ * عمليات المالك داخل دفعة المزامنة. null: لا قيد (الجهاز أثبت، أو لا كلمة مرور، أو لا عملية منها في الدفعة). وإلا معرّفات
+ * ما ينتظر كلمة المرور؛ حذف صاحب الرسالة رسالته ليس منها. قراءة واحدة، لدفعات فيها عملية مالك وحدها.
+ */
+export async function ownerOpsAwaitingPassword(env: Env, claims: Claims, ops: ReadonlyArray<{ opId: string; kind: string; payload: Record<string, unknown> }>): Promise<string[] | null> {
+  const owned = ops.filter((op) => ['majlis.meta', 'work.remove', 'work.restore'].includes(op.kind) || (op.kind === 'majlis.delete' && op.payload['scope'] === 'everyone'));
+  if (owned.length === 0 || !(await ownerUnproven(env, claims))) return null;
+  const waiting: string[] = [];
+  for (const op of owned) {
+    const [, kind, id] = /^(msg|rec|frame|activity):(.+)$/.exec(op.kind === 'majlis.delete' ? String(op.payload['target']) : '') ?? [];
+    const own = kind && id && await env.DB.prepare(`SELECT 1 AS ok FROM ${AUTHOR_OF[kind]}`).bind(id, claims.userId).first<{ ok: number }>();
+    if (!own) waiting.push(op.opId);
+  }
+  return waiting;
+}

@@ -1629,7 +1629,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
           // normally and continue; the backlog drains instead of wedging forever.
           // If it also fails, treat just that op as the failed unit — repeated
           // retries can quarantine that one without sacrificing the other chapters.
-          if (initialStatus >= 500 && batch.length > 1) {
+          if (initialStatus >= 500 && batch.length > 1 && error?.translationError !== 'server_unavailable') {
             const probe = [batch[0]];
             try {
               payload = await request('/v1/ops', { method: 'POST', body: { ops: probe } });
@@ -1648,6 +1648,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
             const verdict = classifyFailure(status);
             // الجلسة انتهت: الكتابات سليمة وتنتظر جلسة جديدة، فلا عزل ولا تراجع
             if (verdict === 'auth') return;
+            // قاعدة الخادم متوقفة (حصتها اليومية مثلًا، لساعات): العطل ليس في الكتابات، فلا تُحسب محاولة ولا تُعزل
+            if (effectiveError?.translationError === 'server_unavailable') {
+              outages += 1;
+              nextPushAt = Date.now() + nextAttemptDelay(outages);
+              emit(['sync']);
+              return;
+            }
 
             for (const op of batch) {
               const attempts = (attemptsOf.get(op.opId) ?? 0) + 1;
@@ -1663,6 +1670,9 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
 
         if (!ownsQueue()) return;
         const settled = new Set([...(payload?.applied ?? []), ...(payload?.skipped ?? [])]);
+        // إدارة المجلس والأعمال من جهاز لم يكتب كلمة مرور المالك بعد: تُطلب مرة، ثم تُعاد العملية نفسها
+        const awaiting = batch.filter((op) => payload?.ownerPassword?.includes?.(op.opId));
+        if (awaiting.length) void proveOwner().then((ok) => { if (ok && ownsQueue()) for (const op of awaiting) enqueue(op.kind, op.payload); });
         // استجابة ناجحة لا تذكر عملية تعني أن الخادم رفضها عند التحليل — لا
         // تصلح بإعادة الإرسال. تُعزل حالًا بدل أن تُحاول إلى الأبد.
         for (const op of batch) {
@@ -1678,6 +1688,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         persistQueue();
 
         lastSuccessAt = Date.now();
+        outages = 0;
         writeJson('vantara.lastPush', lastSuccessAt);
         lastError = null;
         nextPushAt = 0;
@@ -1862,6 +1873,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     proving ??= Promise.resolve(ownerPrompt((password) => adminCall('prove-owner', { password }))).then(Boolean, () => false).then((ok) => { proving = null; if (!ok) declinedAt = Date.now(); return ok; });
     return proving;
   }
+  /** محاولات إرسال متتالية وقاعدة الخادم متوقفة: للتراجع وحده. */
+  let outages = 0;
   const needsOwnerPassword = (out) => out?.data?.error === 'owner_password_required';
 
   async function adminCall(path, body = null, method = body ? 'POST' : 'GET') {
