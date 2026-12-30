@@ -2,11 +2,12 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { describeNotification, notificationData } from '../../lib/notifications.js';
 import { frameIdFromLink } from '../../lib/frame.js';
+import { countLabel } from '../plural.js';
 import { openReceivedReport } from '../problem-report.js';
 
 export function createNotifications(ctx) {
-  const { deps, openWork, showPage, sync, workFromRef } = ctx;
-  // live: closeSheet, currentPage, el, majlis, openSheet, state, toast, together
+  const { deps, openWork, sync, workFromRef } = ctx;
+  // live: closeSheet, currentPage, el, openSheet, room, state, toast, together
 
   // ───────────────────────── الإشعارات ─────────────────────────
   // سطرٌ واحد لكل إشعار: وجه المرسل، «مشعل أرسل لك فريم»، ومتى. والغلاف في
@@ -25,6 +26,14 @@ export function createNotifications(ctx) {
 
   const KIND_ICON = { MESSAGE: 'send', NEW_UNIT: 'book', FRAME: 'camera', RECOMMENDATION: 'spark', COMMENT_REPLY: 'edit', REACTION: 'heart', FRIEND_ACTIVITY: 'activity', SYSTEM: 'info', TOGETHER: 'users' };
 
+  /** رابط رسالة: `vantara://chat/<محادثة>/<رسالة>`، وقديم المجلس `vantara://majlis/<نوع>/<معرّف>`. */
+  function openChat(link) {
+    const chat = /^vantara:\/\/chat\/([^/]+)\/(.+)$/.exec(String(link ?? ''));
+    const old = /^vantara:\/\/majlis\/(msg|rec|frame)\/(.+)$/.exec(String(link ?? ''));
+    if (chat) ctx.room.openAtMessage(decodeURIComponent(chat[2]), decodeURIComponent(chat[1]));
+    else ctx.room.openAtMessage(old ? `${old[1]}:${old[2]}` : null);
+  }
+
   function notificationCopy(row) {
     const frameId = frameIdFromLink(row.link);
     const frame = frameId ? sync.rows('frames', (f) => f.id === frameId)[0] : null;
@@ -33,7 +42,7 @@ export function createNotifications(ctx) {
       case 'MESSAGE': {
         const told = describeNotification(row, nameOf(row.actor_id));
         const n = Number(notificationData(row)?.n) || 1;
-        return { text: n > 1 ? `أرسل ${n} رسائل: ${told.body}` : `كتب: ${told.body}`, cover: null, open: () => void deps.go({ name: 'majlis' }) };
+        return { text: n > 1 ? `أرسل ${countLabel(n, 'message')}: ${told.body}` : `كتب: ${told.body}`, cover: null, open: () => openChat(row.link) };
       }
       case 'NEW_UNIT': {
         const told = describeNotification(row);
@@ -52,21 +61,24 @@ export function createNotifications(ctx) {
           cover: frame?.cover_url ?? null,
           open: () => void deps.go({ name: 'frame', id: frameId }),
         };
-      case 'RECOMMENDATION':
+      case 'RECOMMENDATION': {
+        const id = String(row.id).split(':')[0];
+        const rec = sync.rows('recommendations', (r) => r.id === id)[0];
+        // لشخص أو لمجموعة: كلمتان لا واحدة. ويفتح الترشيح في محادثته، والعمل من بطاقته
+        const group = rec ? !rec.to_id : false;
         return {
-          text: 'رشّح لك',
-          title: work?.title ?? row.body ?? null,
-          cover: work?.cover_url ?? null,
-          open: () => {
-            ctx.majlis.markSeen('rec', String(row.id).split(':')[0]);
-            if (row.series_ref) void openWork(workFromRef(row.series_ref, work?.title ?? row.body, work?.cover_url));
-          },
+          group,
+          text: group ? 'رشّح للمجلس' : 'رشّح لك',
+          title: work?.title ?? rec?.series_title ?? row.body ?? null,
+          cover: work?.cover_url ?? rec?.cover_url ?? null,
+          open: () => { if (rec) ctx.room.openAtMessage(`rec:${id}`); else if (row.series_ref) void openWork(workFromRef(row.series_ref, work?.title ?? row.body, work?.cover_url)); },
         };
+      }
       case 'REACTION':
         if (String(row.link ?? '').startsWith('vantara://majlis/')) {
           const kind = row.link.split('/')[3];
           const noun = { frame: 'فريمك', rec: 'ترشيحك', activity: 'نشاطك' }[kind] ?? 'رسالتك';
-          return { text: `تفاعل ${row.body ?? ''} مع ${noun}`, cover: null, open: () => showPage('majlis') };
+          return { text: `تفاعل ${row.body ?? ''} مع ${noun}`, cover: null, open: () => openChat(row.link) };
         }
         return { text: 'تفاعل مع تعليقك', cover: work?.cover_url ?? null };
       case 'COMMENT_REPLY':
@@ -77,8 +89,10 @@ export function createNotifications(ctx) {
         // الدعوة قد تصل قبل صفها بالمزامنة: نوعها من مرجع العمل (الأنمي والسينما لهما بادئة)
         const reading = invite ? invite.kind === 'manga' : !/^(anime|cinema):/.test(row.series_ref ?? '');
         return {
-          text: `يدعوك ${reading ? 'تقرأ' : 'تشاهد'} معه`,
-          title: row.body ?? null,
+          room: code,
+          text: `فتح غرفة ${reading ? 'قراءة' : 'مشاهدة'} ويدعوك`,
+          title: String(row.body ?? '').split(' — ')[0] || null,
+          place: String(row.body ?? '').split(' — ').slice(1).join(' — ') || null,
           cover: work?.cover_url ?? null,
           open: () => code && ctx.together.joinByCode(code, invite),
         };

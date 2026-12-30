@@ -812,6 +812,7 @@ function screenSmartReader(target) {
       exit: () => void go({ name: 'v35' }),
       friends: () => frameCapability().friends(),
       together: v35?.together ?? null,
+      recommend: v35 ? (work, surface) => v35.recommend(work, surface) : null,
       sendFrame: (payload) => sync.enqueue('frame.send', payload),
       setReading: (info) => {
         state.reading = info ? { ...info, seriesId: target.seriesRef, chapterId: null } : null;

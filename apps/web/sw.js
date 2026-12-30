@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '927369becc2b8108e786f5526939c4d4b9e822f3a21a68e8863b48ae1caea760';
+const SHELL_DIGEST = '923b0fe6a4ad8fb71a73693e2bfb8086d596030a9bfd1258b7ed1f756fcdc1a4';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -280,15 +280,23 @@ const SHELL = [
   '/v35/reader-cover-worker.js',
   '/v35/reader-cover.js',
   '/v35/reader.css',
-  '/v35/majlis.js',
-  '/v35/friends.js',
   '/v35/friends-reading.js',
   '/v35/feed-snapshot.js',
-  '/v35/majlis-chat.js',
   '/v35/social-kit.js',
   '/v35/voice.js',
   '/v35/frame-viewer.js',
   '/v35/profile.js',
+  '/v35/messages/bits.js',
+  '/v35/messages/store.js',
+  '/v35/messages/local-store.js',
+  '/v35/messages/timeline.js',
+  '/v35/messages/receipts.js',
+  '/v35/messages/activity.js',
+  '/v35/messages/notices.js',
+  '/v35/messages/info.js',
+  '/v35/messages/send.js',
+  '/v35/messages/thread.js',
+  '/v35/messages/hub.js',
   '/v35/profile-theme.js',
   '/v35/profile-top.js',
   '/v35/problem-report.js',
@@ -304,7 +312,6 @@ const SHELL = [
   '/avatars/d7m.webp',
   '/avatars/man.webp',
   '/v35/profile.css',
-  '/v35/share.js',
   '/v35/together.js',
   '/v35/together.css',
   '/lib/together/room.js',
@@ -312,7 +319,7 @@ const SHELL = [
   '/lib/together/art.js',
   '/lib/together/follow.js',
   '/v35/majlis.css',
-  '/v35/social.css',
+  '/v35/messages.css',
   '/v35/anime.css',
   '/v35/cinema.css',
   '/v35/home-look.css',

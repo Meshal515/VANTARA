@@ -277,8 +277,7 @@ html[data-material='glass'] .v35 :is(.aw-bar, .cn-detail-bar).collapsed::before 
 }
 /* أشرطة وكبسولات تطفو فوق المحتوى: صفحة الحلقة، والتحديد، والمجلس، والغرفة، وشريط الكتابة (تشتت 10، فيه نص يُكتب) */
 html[data-material='glass'] .v35 :is(.wl-mini, .mj-bar),
-html[data-material='glass'] .tg-pop,
-html[data-material='glass'] .mj-bar {
+html[data-material='glass'] .tg-pop{
   background: color-mix(in srgb, var(--bg) 40%, transparent);
   box-shadow: var(--g-rim), var(--g-lift);
   backdrop-filter: var(--g-m2p-nav, blur(16px) saturate(1.6));
@@ -508,42 +507,6 @@ html[data-material='glass'] .v35 .cn-eps-head .icon-btn {
   -webkit-backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
 }
 
-
-/* ── غرفة المجلس (الشات، majlis-chat.js): كرسائل iOS. الرجوع والأعضاء و«رشّح» والصوت دوائر م2،
- * حقل الكتابة كبسولة م2، وزر الإرسال يبقى بلون القسم (الإجراء الرئيسي). خطوط الفصل تختفي كأشرطة iOS 26.
- * الرأس وشريط الكتابة في مكانهما (لا تتغير التخطيطات ولا تثبيت المحادثة في أسفلها).
- * «انزل لآخر رسالة» يطفو فوق الرسائل: كبسولة م2 حقيقية. ── */
-html[data-material='glass'] .v35 .mc-head,
-html[data-material='glass'] .v35 .mc-compose {
-  border-color: transparent;
-}
-html[data-material='glass'] .v35 :is(.mc-head .mc-icon, .mc-bar .mc-icon, .mc-act:not(.is-send)) {
-  border-radius: 999px;
-  background: var(--g-tint);
-  box-shadow: var(--g-rim), 0 4px 14px rgba(0, 0, 0, 0.22);
-  backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
-  -webkit-backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
-}
-html[data-material='glass'] .v35 .mc-field {
-  background: var(--g-tint);
-  box-shadow: var(--g-rim), 0 4px 14px rgba(0, 0, 0, 0.18);
-  backdrop-filter: var(--g-m2p-nav, blur(12px) saturate(1.6));
-  -webkit-backdrop-filter: var(--g-m2p-nav, blur(12px) saturate(1.6));
-}
-html[data-material='glass'] .v35 .mc-field:focus-within {
-  box-shadow: var(--g-rim), inset 0 0 0 1px var(--line-strong), 0 4px 14px rgba(0, 0, 0, 0.18);
-}
-html[data-material='glass'] .v35 .mc-jump {
-  background: color-mix(in srgb, var(--bg) 40%, transparent);
-  box-shadow: var(--g-rim), var(--g-lift);
-  backdrop-filter: var(--g-m2p-nav, blur(16px) saturate(1.6));
-  -webkit-backdrop-filter: var(--g-m2p-nav, blur(16px) saturate(1.6));
-}
-/* فلاتر «آخر ما صار» (الكل، فريمات، ترشيحات، قراءة): ألسنة ملتصقة بلا فراغ، فالعدسة تحتاج مسافة تتنفس فيها */
-html[data-material='glass'] .v35 .mj-filters {
-  gap: 18px;
-}
-
 /* ── حقول البحث وزر الفلترة (البحث في الأقسام الثلاثة، واكتشف الأنمي والسينما): كحقل بحث iOS 26،
  * كبسولة زجاج م2 بخريطة الشريط العريض. يُعدّل قرار 8.4 («حقل البحث ❌») بطلب المالك. ── */
 html[data-material='glass'] .v35 :is(.search-input, .ad-search, .cn-search),
@@ -595,14 +558,6 @@ html[data-material='glass'] .v35 :is(.aw-eps-tools, .cn-sf-tools):not(:has(> .ic
   backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2c-nav, blur(12px) saturate(1.6));
 }
-/* العدسة تحيط بالكلمة 12px، والألسنة تبدأ عند حافة الصفحة (16px)، فكانت العدسة على بعد 4px من حافة الشاشة
- * (قياس glass-align: 9 أماكن). أول لسان وآخره يُزاحان بقدر حشوة العدسة في Glass وحده. */
-html[data-material='glass'] .v35 :is(.library-tabs, .mj-filters, .mw-tabs, .uv-tabs, .sx-tabs, .ins-tabs, .us-seg, .ul-shelves, .cn-kinds:not(.cn-kinds--inline)) > .g-seg + * {
-  margin-inline-start: 12px;
-}
-html[data-material='glass'] .v35 :is(.library-tabs, .mj-filters, .mw-tabs, .uv-tabs, .sx-tabs, .ins-tabs, .us-seg, .ul-shelves, .cn-kinds:not(.cn-kinds--inline)) > :last-child:not(.g-seg) {
-  margin-inline-end: 12px;
-}
 
 /* ── قائمة ⋮ في صفحة العمل (.aw-menu: تحميل، أتابعها، لاحقًا…): الدوائر زجاج م2 والأسماء كبسولات زجاج،
  * كقائمة سياق iOS. الستارة الداكنة خلفها تبقى (تفصلها عن البنر). اكتشفها المالك بصورة. ── */
@@ -649,13 +604,6 @@ html[data-material='glass'] .v35 .an-pick .an-srv-group {
   box-shadow: var(--g-rim), 0 10px 30px rgba(0, 0, 0, 0.25);
 }
 
-/* ── الضغط على أزرار الزجاج (بلاغ المالك: «الضغط على الرجوع في الزجاجي جامد»). السبب: خلفية الزجاج !important
- * تمنع خلفية الضغط (.icon-btn:active) فلا أثر للمس أبدًا. الآن كأزرار iOS 26: الزجاج ينتفخ قليلًا ويضيء،
- * بنابض قصير. والزر داخل كبسولة يضيء مكانه فقط. ── */
-html[data-material='glass'] .v35 :is(.header .icon-btn, .page-top .icon-btn, .aw-bar > .icon-btn, .cn-detail-bar > .icon-btn, .cn-season-btn, .cn-filter-btn, .mc-icon, .mc-act:not(.is-send), .an-pick-back, .ss-bar-extras .an-pick-together, .rd-tl-btn, .aw-menu-dot, .ss-addon-btn) {
-  transition: scale 360ms cubic-bezier(0.3, 1.5, 0.5, 1), background-color 200ms ease, box-shadow 200ms ease;
-}
-html[data-material='glass'] .v35 :is(.header .icon-btn, .page-top .icon-btn, .aw-bar > .icon-btn, .cn-detail-bar > .icon-btn, .cn-season-btn, .cn-filter-btn, .mc-icon, .mc-act:not(.is-send), .an-pick-back, .ss-bar-extras .an-pick-together, .rd-tl-btn, .ss-addon-btn):active,
 html[data-material='glass'] .v35 .aw-menu-item:active .aw-menu-dot {
   scale: 1.1;
   background: rgba(255, 255, 255, 0.16) !important;

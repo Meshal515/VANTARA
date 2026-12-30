@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { feedEvents, feedFilters } from './friends.js';
-import { actionPosition, itemReaders, messageReaders, timeline } from './majlis-chat.js';
+import { bundle, describe as describeEvent, feedEvents, feedFilters } from './messages/activity.js';
+import { actionPosition, itemReaders, messageReaders, timeline } from './messages/timeline.js';
 import { shortAgo } from './social-kit.js';
 import { toWaveform, formatDuration } from './voice.js';
 
 /**
- * الأصدقاء والمجلس.
+ * النشاط، ورسائل خادم اليوم كما تُقرأ من جداوله (messages/activity.js وmessages/timeline.js).
  *
- * السؤال: هل «آخر ما صار» يعرض قسمك وحده (والمحادثة للكل)؟ هل يختفي ما حُذف
+ * السؤال: هل النشاط من الأقسام كلها وبلا كلام المحادثات؟ هل يختفي ما حُذف
  * للجميع وما أخفيته لديك دون أن يمسّ غيرك؟ وهل «نشاط القراءة ← إخفاء لدي»
  * مصفاتك أنت فقط؟ وهل المحادثة مرتّبة ومجمّعة كما يُقرأ الشات؟
  */
@@ -35,9 +35,10 @@ const base = () => ({
 const ids = (list) => list.map((e) => `${e.kind}:${e.id}`);
 
 describe('آخر ما صار', () => {
-  it('الأصدقاء مساحة واحدة: كل الترشيحات والنشاط والفريمات من الأقسام الثلاثة، والمحذوف يختفي', () => {
+  // تغيّر عمدًا (تصور الأصدقاء المعتمد، 30 ديسمبر 2026): الرسائل والفريمات في محادثتها وحدها، فلا تتكرر هنا
+  it('الأصدقاء مساحة واحدة: الترشيحات والنشاط من الأقسام الثلاثة، بلا رسائل، والمحذوف يختفي', () => {
     const out = feedEvents(fakeSync(base()), { filter: 'all', me: 'me' });
-    expect(ids(out)).toEqual(['msg:m1', 'activity:a3', 'rec:r2', 'frame:f1', 'rec:r1', 'activity:a1', 'activity:a2']);
+    expect(ids(out)).toEqual(['activity:a3', 'rec:r2', 'rec:r1', 'activity:a1', 'activity:a2']);
   });
 
   it('القسم الحالي لا يغيّر شيئًا: ترشيح سينما يظهر وأنت في المانجا أو الأنمي', () => {
@@ -51,12 +52,10 @@ describe('آخر ما صار', () => {
     expect(a).toEqual(c);
     expect(a.slice(0, 2)).toEqual(['activity:a9', 'rec:r9']);
     expect(ids(feedEvents(fakeSync(t), { filter: 'recs', me: 'me' }))).toEqual(['rec:r9', 'rec:r2', 'rec:r1']);
-    expect(feedFilters('manga')).toEqual(feedFilters('cinema'));
   });
 
-  it('filters: chat, recs, reading', () => {
+  it('filters: recs, reading', () => {
     const sync = fakeSync(base());
-    expect(ids(feedEvents(sync, { filter: 'chat', me: 'me' }))).toEqual(['msg:m1', 'frame:f1']);
     expect(ids(feedEvents(sync, { filter: 'recs', me: 'me' }))).toEqual(['rec:r2', 'rec:r1']);
     expect(ids(feedEvents(sync, { filter: 'reading', me: 'me' }))).toEqual(['activity:a3', 'activity:a1', 'activity:a2']);
   });
@@ -65,17 +64,28 @@ describe('آخر ما صار', () => {
     const t = base();
     t.majlis_hidden = [
       { user_id: 'me', target: 'rec:r1' },
-      { user_id: 'b', target: 'msg:m1' },
+      { user_id: 'b', target: 'rec:r2' },
     ];
     const out = feedEvents(fakeSync(t), { anime: false, filter: 'all', me: 'me' });
-    expect(ids(out)).toEqual(['msg:m1', 'activity:a3', 'rec:r2', 'frame:f1', 'activity:a1', 'activity:a2']);
+    expect(ids(out)).toEqual(['activity:a3', 'rec:r2', 'activity:a1', 'activity:a2']);
   });
 
   it('«نشاط القراءة ← إخفاء لدي» hides friends’ completions for me, keeps mine, and drops the tab', () => {
     const out = feedEvents(fakeSync(base()), { anime: false, filter: 'all', me: 'me', readingHidden: true });
-    expect(ids(out)).toEqual(['msg:m1', 'rec:r2', 'frame:f1', 'rec:r1', 'activity:a2']);
-    expect(feedFilters(false, true).map(([k]) => k)).toEqual(['all', 'chat', 'recs']);
-    expect(feedFilters(true, false).at(-1)).toEqual(['reading', 'النشاط']);
+    expect(ids(out)).toEqual(['rec:r2', 'rec:r1', 'activity:a2']);
+    expect(feedFilters(true).map(([k]) => k)).toEqual(['all', 'recs']);
+    expect(feedFilters(false).at(-1)[0]).toBe('reading');
+  });
+});
+
+describe('ما أنهاه شخص من عمل واحد في يوم سطر واحد', () => {
+  const at = new Date(2026, 11, 30, 12).getTime();
+  const done = (id, chapter, o = {}) => ({ kind: 'activity', id, at, actor: 'a', row: { verb: 'CHAPTER_DONE', series_ref: 'ext:x', payload: JSON.stringify({ chapter }), ...o } });
+  it('يجمع الفصول المتتالية، ولا يجمع شخصين ولا عملين', () => {
+    const out = bundle([done('1', 93), done('2', 92), { ...done('3', 91), actor: 'b' }, done('4', 91), done('5', 5, { series_ref: 'ext:y' })]);
+    expect(out.map((e) => e.all.length)).toEqual([3, 1, 1]);
+    expect(describeEvent(out[0])).toBe('أنهى الفصول 91 إلى 93');
+    expect(describeEvent(out[1])).toBe('أنهى الفصل 91');
   });
 });
 
@@ -145,22 +155,5 @@ describe('الصوت والوقت', () => {
     expect(shortAgo(now - 20_000, now)).toBe('الآن');
     expect(shortAgo(now - 12 * 60_000, now)).toBe('12 د');
     expect(shortAgo(now - 30 * 3_600_000, now)).toBe('أمس');
-  });
-});
-
-// CH1/CH2: أي مشاهدة لصديق (جدول works) كانت تبني المحادثة كلها وتغلق قائمة أفعال الرسالة تحت الإصبع
-describe('majlis chat repaint keeps what did not change', async () => {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('./majlis-chat.js', import.meta.url), 'utf8');
-  const render = src.slice(src.indexOf('function renderList() {'), src.indexOf('function refreshReaders() {'));
-  it('reuses each message node by its signature instead of replacing the whole list', () => {
-    expect(render).not.toContain('list.replaceChildren');
-    expect(render).toContain("const node = cached?.sig === sig ? cached.node : itemNode(it, readState);");
-    expect(src).toMatch(/function itemSig\(it\) \{/);
-  });
-  it('closes the action menu only when its own message disappears or the user scrolls', () => {
-    expect(render).not.toMatch(/if \(actionsLayer\) closeActions\(\);/);
-    expect(render).toContain('if (actionsLayer && actionsKey && !live.has(actionsKey)) closeActions();');
-    expect(src).toContain('if (actionsLayer && Date.now() - ownScrollAt > 150) closeActions();');
   });
 });

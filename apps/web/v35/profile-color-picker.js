@@ -14,7 +14,7 @@ export function createProfileColorPicker(host, { label, value, onChange, onValid
   host.append(root);
   const panel = root.querySelector('.pc-sv'), hue = root.querySelector('.pc-hue'), hex = root.querySelector('.pc-hex');
   const error = root.querySelector('.pc-error');
-  let current = normalizeColor(value) || '#08070c';
+  let current = normalizeColor(value) || '#000000';
   let [h, s, v] = hexToHsv(current);
   let invalid = false;
   let disabled = false;
@@ -74,7 +74,7 @@ export function createProfileColorPicker(host, { label, value, onChange, onValid
     else onValidity();
   };
   root.querySelector('.pc-code').ontoggle = (event) => { if (!event.target.open && invalid) { clearError(); onValidity(); } };
-  for (const color of ['#08070c','#201234','#0c1830','#14332d','#7d1f12','#f2e5d4','#ffffff']) {
+  for (const color of ['#000000','#201234','#0c1830','#14332d','#7d1f12','#f2e5d4','#ffffff']) {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'pc-swatch'; button.dataset.color = color;
     button.style.setProperty('--swatch', color); button.setAttribute('aria-label', `اختر ${color}`);

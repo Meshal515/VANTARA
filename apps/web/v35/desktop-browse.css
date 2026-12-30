@@ -256,18 +256,6 @@
   }
 }
 
-/* ═══ «المجلس» على الكمبيوتر: عمود محادثة مقروء (15 نوفمبر) ═══
- * المحادثة ورقة بعرض النافذة: الرسائل على طرفي 1366px وحقل الكتابة 1250px. عمود 920px في الوسط كتطبيقات
- * المحادثة على الكمبيوتر؛ الرأس بعرض النافذة كما هو. */
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .v35 .mc .mc-list,
-  .v35 .mc .mc-bar {
-    width: 100%;
-    max-width: 920px;
-    margin-inline: auto;
-  }
-}
-
 /* ═══ رئيسية «المحتوى الموحد» على الكمبيوتر: لا لف أفقي (قانون الكمبيوتر، بند 1) ═══
  * قيس في جولة الصفحات (15 نوفمبر): «جدول البث» 18 بطاقة (1118→5538px) و«الأنمي/المانجا الرائجة» و«مسلسلات»
  * و«أفلام» 12 غلافًا (1118→2034px) شرائط أفقية بعجلة عمودية. الشبكة نفسها التي في رئيسيات الأقسام: أعمدة من
@@ -292,22 +280,6 @@
   .v35 .uv-sec > .uv-air-strip > :nth-child(n + 9) { display: none; }
   @container (min-width: 1420px) { .v35 .uv-sec > .uv-air-strip { --cols: 5; } .v35 .uv-sec > .uv-air-strip > :nth-child(n + 9) { display: grid; } .v35 .uv-sec > .uv-air-strip > :nth-child(n + 11) { display: none; } }
   .v35 .uv-air-days { flex-wrap: wrap; overflow: visible; }
-}
-
-/* ═══ الملف الشخصي: «أفضل 5» بعرض الصفحة (15 نوفمبر) ═══
- * محصور في 600px بجهة البداية: نصف الشاشة الأيسر فارغ (~520px) بجانبه. الاختيار الأول والأربعة الباقية في صف
- * واحد، والبطاقات نفسها. */
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .v35 .pf-top5 {
-    max-width: none;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    column-gap: 18px;
-    align-items: stretch;
-  }
-  .v35 .pf-top5 > .pf-first-slot { grid-column: 1; grid-row: 1; }
-  .v35 .pf-top5 > .pf-rest { grid-column: 2; grid-row: 1; margin-top: 0; }
-  .v35 .pf-top5 > .pf-first-slot,
-  .v35 .pf-top5 > .pf-first-slot > .pf-first { height: 100%; }
 }
 
 /* ═══ مدير الإضافات على الكمبيوتر: عمودان بدل صف بعرض 928px (15 نوفمبر) ═══

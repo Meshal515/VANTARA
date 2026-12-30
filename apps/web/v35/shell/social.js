@@ -13,13 +13,13 @@ export function createSocial(ctx) {
   // live: closeSheet, currentPage, friends, majlis, me, onSettings, openSheet, q, state, translationJobs, usageAsked
 
   // ───────────────────────── الاجتماع ─────────────────────────
-  // ثلاثة أقسام تحت سقف واحد: الأصدقاء (ومنهم باب المجلس وآخر ما صار)، ثم
-  // الإشعارات، ثم التوصيات. المجلس نفسه ليس تبويبًا: يُدخل من بابه.
+  // ثلاثة أقسام بأسمائها: المحادثات (والمجلس مجموعة الخادم فيها)، والنشاط (الترشيحات وما أنهاه
+  // أصدقاؤك)، والإشعارات. على الكمبيوتر تتبدل في العمود الأول وتبقى المحادثة المفتوحة بجانبها.
 
   const SOCIAL_TABS = [
-    ['friends', 'الأصدقاء'],
+    ['friends', 'المحادثات'],
+    ['activity', 'النشاط'],
     ['notifications', 'الإشعارات'],
-    ['recs', 'التوصيات'],
   ];
 
   // ‹2› stateful statements in between stay in shell.js
@@ -36,7 +36,11 @@ export function createSocial(ctx) {
   }
 
   function renderSocialContent() {
+    // «التوصيات» من القائمة أو من رابط قديم: صارت مصفاة في «النشاط»
+    const recs = ctx.state.socialTab === 'recs';
+    if (recs) ctx.state.socialTab = 'activity';
     const tab = (ctx.state.socialTab ??= 'friends');
+    ctx.q('majlis').dataset.tab = tab;
     const unread = unreadNotifications();
     ctx.q('socialTabs').replaceChildren(
       ...SOCIAL_TABS.map(([k, label]) => {
@@ -54,20 +58,20 @@ export function createSocial(ctx) {
         return b;
       }),
     );
-    ctx.q('friendsBody').hidden = tab !== 'friends';
-    ctx.q('majlisBody').hidden = tab !== 'recs';
+    ctx.q('friendsBody').hidden = tab !== 'friends' && !ctx.room.wide();
+    ctx.q('majlisBody').hidden = tab !== 'activity';
     ctx.q('socialNotifs').hidden = tab !== 'notifications';
     if (tab === 'friends') {
-      ctx.majlis.hide();
-      ctx.friends.show();
+      ctx.room.show();
       if (!ctx.q('friendsBody').childElementCount) throw new Error('Friends screen rendered empty');
     } else if (tab === 'notifications') {
-      ctx.majlis.hide();
-      ctx.friends.hide();
+      if (ctx.room.wide()) ctx.room.show();
+      else ctx.room.hide();
       renderNotifications();
     } else {
-      ctx.friends.hide();
-      ctx.majlis.show('recs');
+      if (ctx.room.wide()) ctx.room.show();
+      else ctx.room.hide();
+      ctx.room.activity.show(recs ? 'recs' : undefined);
     }
   }
 

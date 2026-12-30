@@ -1,5 +1,6 @@
 // Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through $ctx getters so reassignments stay visible.
+import { ACTION_ICON } from '../messages/bits.js';
 import { episodeCount, normalizeEpisodeRange, resumeEpisode, stillUpgrade } from '../anime-episodes.js';
 import { isDurableArtUrl } from '../../lib/art.js';
 import { glyph, iconButton } from '../icons.js';
@@ -804,6 +805,8 @@ export function createAnimeWorkPage($ctx) {
     }
     // «رشّح» للأصدقاء وحده؛ لا «مشاركة» خارج التطبيق في صفحة العمل (قرار المالك)
     if (deps.share) items.push(tool('send', 'رشّح', () => shareCurrent()));
+    // غرفة: جلسة حية الآن، فعل غير الترشيح وبأيقونته (messages/bits.js)
+    if (deps.room) { const r = tool('play', 'غرفة معًا', () => deps.room({ ref: `anime:${m.id}`, title: m.title, cover: m.poster ?? m.posterSmall ?? null })); r.innerHTML = ACTION_ICON.room; items.push(r); }
     const moreBtn = tool('more', 'المزيد', () => toggleMenu());
     moreBtn.setAttribute('aria-haspopup', 'menu');
     moreBtn.setAttribute('aria-expanded', String(v.menu.classList.contains('open')));

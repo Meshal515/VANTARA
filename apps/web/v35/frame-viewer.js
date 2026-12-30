@@ -56,11 +56,11 @@ export function openFrameViewer(deps, ctx) {
   const face = ctx.fromAvatar ? Object.assign(el('img', 'fv-face'), { src: ctx.fromAvatar, alt: '' }) : el('span', 'fv-face avatar-letter', [...ctx.fromName][0] ?? '؟');
   const who = el('div', 'fv-who');
   const line = el('p');
-  line.append(el('bdi', 'mj-name', ctx.fromName), document.createTextNode(` أرسل ${ctx.toLabel} ${countLabel(stored.length, 'page')}`));
+  line.append(el('bdi', 'fv-name', ctx.fromName), document.createTextNode(` أرسل ${ctx.toLabel} ${countLabel(stored.length, 'page')}`));
   who.append(face, line);
   intro.append(who);
   if (frame.message) {
-    const bubble = el('p', 'mj-quote fv-quote', frame.message);
+    const bubble = el('p', 'fv-quote', frame.message);
     bubble.dir = 'auto';
     intro.append(bubble);
   }

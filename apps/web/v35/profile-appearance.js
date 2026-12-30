@@ -15,7 +15,7 @@ export function createProfileAppearance(host, draft, onChange, { works = [] } = 
       <div class="pe-preview-content">
         <span class="pe-preview-avatar"></span><strong class="pe-preview-name"></strong>
         <p class="pe-preview-bio"></p>
-        <div class="pe-preview-card pe-preview-stats"><span><b>12</b><small>أعمال</small></span><span><b>1,537</b><small>فصول</small></span><span><b>1,561</b><small>قراءات</small></span></div>
+        <div class="pe-preview-card pe-preview-stats"><span><b>أعمالك</b></span><span><b>فصولك</b></span><span><b>قراءاتك</b></span></div>
         <div class="pe-preview-shelf" aria-label="معاينة الأغلفة بلا صناديق"></div>
         <div class="pe-preview-card pe-preview-history"><span class="pe-preview-history-cover"></span><span><b class="pe-preview-history-title"></b><small>الفصل 12 · اليوم</small></span></div>
       </div><span class="pe-preview-label">معاينة</span>
@@ -163,7 +163,7 @@ export function createProfileAppearance(host, draft, onChange, { works = [] } = 
       root.querySelector('.pe-preview-name').textContent = name || 'اسمك';
       root.querySelector('.pe-preview-bio').textContent = bio || 'ملفك، بألوانك';
       const face = root.querySelector('.pe-preview-avatar'); face.style.backgroundImage = avatar ? `url("${avatar}")` : ''; face.textContent = avatar ? '' : [...(name || '؟')][0];
-      root.querySelector('.pe-preview-banner').style.backgroundImage = banner ? `url("${banner}")` : '';
+      const art = root.querySelector('.pe-preview-banner'); art.style.backgroundImage = banner || avatar ? `url("${banner || avatar}")` : ''; art.classList.toggle('is-soft', !banner && Boolean(avatar));
       root.querySelector('.pe-match-art--banner').style.backgroundImage = banner ? `url("${banner}")` : '';
       root.querySelector('.pe-match-art--avatar').style.backgroundImage = avatar ? `url("${avatar}")` : '';
       root.querySelector('.pe-match-art--both').style.backgroundImage = banner && avatar ? `url("${avatar}"), url("${banner}")` : '';

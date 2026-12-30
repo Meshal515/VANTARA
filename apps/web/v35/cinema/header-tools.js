@@ -1,5 +1,6 @@
 // Extracted from cinema.js (createCinema) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { ACTION_ICON } from '../messages/bits.js';
 import { addonName } from '../server-sheet.js';
 import { glyph, iconButton } from '../icons.js';
 import { pop, stripIn } from '../motion.js';
@@ -38,6 +39,7 @@ export function createCinemaHeaderTools(ctx) {
       toast(on ? 'أُضيف إلى المفضلة' : 'أُزيل من المفضلة');
     }, { pressed: fav, filled: fav })];
     if (deps.share) items.push(tool('send', 'رشّح', () => deps.share({ ref: `cinema:${playKey(m, m.type === 'series' ? ctx.state.season : null)}`, title: displayTitle(m), cover: m.poster ?? null })));
+    if (deps.room) { const r = tool('play', 'غرفة معًا', () => deps.room({ ref: `cinema:${playKey(m, m.type === 'series' ? ctx.state.season : null)}`, title: displayTitle(m), cover: m.poster ?? null, wide: m.background ?? null })); r.innerHTML = ACTION_ICON.room; items.push(r); }
     const more = tool('more', 'المزيد', () => toggleCinemaMenu());
     more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-expanded', String(v.menu.classList.contains('open')));
