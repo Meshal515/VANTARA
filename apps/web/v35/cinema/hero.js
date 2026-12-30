@@ -3,6 +3,7 @@
 import { glyph } from '../icons.js';
 import { pop, progressFill, reduced } from '../motion.js';
 import { drag } from '../motion-system.js';
+import { mountHomeDepth } from '../home-look.js';
 
 export function createCinemaHero(ctx) {
   const { HERO_FULL_BLEED, HERO_SECONDS, deps, el, facts, image, inList, openWork, opener, q, titleMark, toast, toggleList } = ctx;
@@ -24,7 +25,9 @@ export function createCinemaHero(ctx) {
       ticks.append(t);
       return fill;
     });
-    box.append(stage, info, ticks);
+    const lift = el('div', 'cn-bill-lift');
+    lift.append(info);
+    box.append(stage, lift, ticks);
     ctx.state.hero = { index: 0, tween: null, items };
 
     // الانتقال: الصورة الجديدة تدخل من جهة التقليب وتذوب فوق السابقة (التي تنزاح قليلًا
@@ -80,8 +83,11 @@ export function createCinemaHero(ctx) {
       }
 
       const top = el('div', 'cn-bill-top');
-      top.append(titleMark(m, 'cn-bill-mark'), facts(m));
+      const line = facts(m);
       const genres = (m.genres ?? []).slice(0, 3).map(ctx.genreAr).join(' · ');
+      // الجوال: سطر معلومات واحد فيه التصنيف (home-look.css يخفي السطر الثاني)
+      if (genres) line.append(el('span', 'cn-bill-g', (m.genres ?? []).slice(0, 2).map(ctx.genreAr).join('، ')));
+      top.append(titleMark(m, 'cn-bill-mark'), line);
       const actions = el('div', 'cn-bill-actions');
       const play = ctx.button('cn-btn cn-btn--play', `${glyph('play', { size: 18, filled: true })}<span>شاهد</span>`, () => void openWork(m, { autoplay: true }));
       const later = ctx.button('cn-btn cn-btn--ghost', '', () => {
@@ -147,6 +153,7 @@ export function createCinemaHero(ctx) {
     });
     stage.addEventListener('click', () => void openWork(items[ctx.state.hero.index]));
     paint(0, true);
+    mountHomeDepth('cinema', box, () => deps.currentPage() === 'home' && !q('cinemaHome').hidden);
     return box;
   }
 

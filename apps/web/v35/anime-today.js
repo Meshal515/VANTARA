@@ -65,7 +65,7 @@ export function initialPick(order, first, memory) {
 }
 
 export function createAnimeToday(h) {
-  const { el, image, glyph, unitLabel, isMovie, openAnime, loadAnimeArt, episodeStill, clock12, meccaDay, dayLabel, minutesLeft, moreButton, openContinueMenu, genreAr, centerInStrip, heroMemory = null, seriesBackdrop = null } = h;
+  const { el, image, glyph, unitLabel, isMovie, openAnime, loadAnimeArt, episodeStill, clock12, meccaDay, dayLabel, minutesLeft, moreButton, openContinueMenu, genreAr, centerInStrip, heroMemory = null, side = null, onHero = null, seriesBackdrop = null } = h;
   const motionOff = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) || document.documentElement.dataset.motion === 'off';
   const artCache = new Map();
   const artFor = (m) => {
@@ -169,7 +169,9 @@ export function createAnimeToday(h) {
     lineup.setAttribute('role', 'listbox');
     lineup.setAttribute('aria-label', 'حلقات اليوم');
     const stage = el('div', 'ah-stage');
-    stage.append(art, body);
+    const lift = el('div', 'ah-lift');
+    lift.append(body);
+    stage.append(art, lift);
     s.append(stage, lineup);
     let selected = null;
     let token = 0;
@@ -241,7 +243,9 @@ export function createAnimeToday(h) {
       act.type = 'button';
       act.innerHTML = aired ? `${glyph('play', { size: 15, filled: true })}<span>شاهد ${unitLabel(m, m.episode)}</span>` : '<span>افتح العمل</span>';
       act.onclick = () => void openAnime(m, aired ? { episode: m.episode } : {});
-      return [mark, meta, act];
+      const row = el('div', 'hl-acts');
+      row.append(act, ...(side?.(m) ?? []));
+      return [mark, meta, row];
     }
     /** هيكل المعلومات بنفس صناديقها المحجوزة (الشعار 72، السطر، الزر): لا تتحرك التشكيلة حين تصل. */
     function bodySkeleton() {
@@ -251,7 +255,9 @@ export function createAnimeToday(h) {
       meta.append(el('span', 'an-skel ah-skel-line'));
       const act = el('span', 'ah-act ah-act--skel an-skel');
       act.setAttribute('aria-hidden', 'true');
-      return [mark, meta, act];
+      const row = el('div', 'hl-acts');
+      row.append(act);
+      return [mark, meta, row];
     }
     function paintBody(lines, instant) {
       clearTimeout(body._t);
@@ -358,6 +364,7 @@ export function createAnimeToday(h) {
       });
     });
     requestAnimationFrame(() => centerInStrip(lineup, [...lineup.children].find((c) => c._m === first)));
+    onHero?.(s);
     return s;
   }
 

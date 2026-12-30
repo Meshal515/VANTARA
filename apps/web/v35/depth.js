@@ -14,7 +14,23 @@
  */
 import { bindCollapsingHero } from './collapse-hero.js';
 
+/**
+ * بنر الرئيسية وأنت تنزل (اعتماد المالك، 30 ديسمبر 2026: «يوم أنزل فيه انتقال 3D سينمائي سلس»): المشهد يميل للخلف
+ * ويغوص، والشعار والأزرار تطفو نحوك ثم تغيب، وما تحت البنر يصعد فوقه. التكبير يعوّض البعد، فلا تنكشف حافة الصورة.
+ */
+const scene = (sel, k = 1) => ({ sel, at: 'hero', range: [0, 0.6], p: 900, y: [0, 170 * k], z: [0, -200 * k], rx: [0, 20 * k], s: [1, 1 + 0.55 * k], o: [1, 0.15 + 0.5 * (1 - k)] });
+const front = (sel, k = 1) => ({ sel, at: 'hero', range: [0, 0.34], p: 900, y: [0, -34 * k], z: [0, 110 * k], o: [1, 0] });
+const covers = (k = 1) => ({ sel: '.mg-stage', at: 'hero', range: [0, 0.5], p: 900, y: [0, 14 * k], z: [0, -300 * k], rx: [0, 34 * k], o: [1, 0.1 + 0.4 * (1 - k)] });
+
 export const DEPTH_SPECS = Object.freeze({
+  home: Object.freeze({
+    'anime-cinematic': [scene('.ah-art'), front('.ah-lift')],
+    'cinema-cinematic': [scene('.cn-bill-stage'), front('.cn-bill-lift')],
+    'manga-cinematic': [covers(), front('.mg-lift')],
+    'anime-calm': [scene('.ah-art', 0.5)],
+    'cinema-calm': [scene('.cn-bill-stage', 0.5)],
+    'manga-calm': [covers(0.5)],
+  }),
   anime: Object.freeze({
     // «الأساسي»: البنر ينطوي للخلف ويغيب، والغلاف يصعد ويميل ويصغر، واللوقو يتبعه بفارق
     core: [

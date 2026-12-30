@@ -315,6 +315,9 @@ export function createAnime(deps) {
   var animeHomeSection$;
   function animeHomeSection() {
     return (animeHomeSection$ ??= createAnimeHome({
+      get inList() { return inList; },
+      get toggleList() { return toggleList; },
+      get toast() { return toast; },
       get localWatch() { return localWatch; },
       get signedIn() { return signedIn; },
       get deps() { return deps; },

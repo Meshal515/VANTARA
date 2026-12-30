@@ -71,6 +71,32 @@ describe('layer model', () => {
     expect(settledSection(goal)).toBe('manga');
   });
 
+  it('التبديل وأنت نازل: عمق البنر الخارج ثابت طوال الحركة، والداخل بعمقه الذي تركته، ثم يعودان لتمرير الصفحة', () => {
+    const v = views();
+    const art = document.createElement('div');
+    v.manga.append(art);
+    const saved = [globalThis.getComputedStyle, globalThis.scrollTo, globalThis.scrollY];
+    globalThis.scrollY = 220;
+    globalThis.scrollTo = ({ top }) => { globalThis.scrollY = top; };
+    // العمق كما يحسبه المتصفح من تمرير الصفحة لحظة القراءة
+    globalThis.getComputedStyle = () => ({ transform: `scale(${1 + globalThis.scrollY / 1000})`, opacity: String(1 - globalThis.scrollY / 500), position: 'relative' });
+    v.manga.getAnimations = () => [{ timeline: { constructor: { name: 'ScrollTimeline' } }, effect: { target: art } }];
+    try {
+      const layers = createLayers({ views: v, host: document.getElementById('home'), current: 'manga' });
+      const held = () => [art.style.animation, art.style.transform, art.style.opacity];
+      layers.go('anime');
+      expect(globalThis.scrollY).toBe(0);
+      expect(held()).toEqual(['none', 'scale(1.22)', '0.56']);
+      tick(2000);
+      expect(art.style.animation || '').toBe('');
+      layers.go('manga');
+      expect(held()).toEqual(['none', 'scale(1.22)', '0.56']);
+      tick(2000);
+      expect(globalThis.scrollY).toBe(220);
+      expect(art.style.animation || '').toBe('');
+    } finally { [globalThis.getComputedStyle, globalThis.scrollTo, globalThis.scrollY] = saved; }
+  });
+
   it('a manga↔cinema jump is one motion: anime is never part of it', () => {
     expect(Object.keys(targetCover(admit({ manga: 1 }, 'cinema'), 'cinema')).sort()).toEqual(['cinema', 'manga']);
     expect(Object.keys(targetCover(admit({ cinema: 1 }, 'manga'), 'manga')).sort()).toEqual(['cinema', 'manga']);

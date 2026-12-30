@@ -177,6 +177,10 @@ function applyScrollLayers(values) {
   return () => { for (const u of undo) u(); };
 }
 
+/** قيم طبقات العمق داخل عنصر كما هي على الشاشة الآن (قراءة فقط)، ودالة تثبّتها وتعيد فكّها: لتبديل الأقسام (dock.js). */
+export const readDepth = (view) => readScrollLayers(view?.getAnimations?.({ subtree: true }) ?? []);
+export const holdDepth = applyScrollLayers;
+
 export function pageOut(page, { depth = false, visual = null, scrollTop = 0, gate = null, doc = globalThis.document } = {}) {
   active.get(page)?.();
   if (!page?.animate || motionReduced(doc)) return;

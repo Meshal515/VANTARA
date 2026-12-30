@@ -82,7 +82,7 @@ export const SHELL_HTML = `<div class="app">
     <section class="mg-hero" id="hero" aria-roledescription="carousel" aria-label="أعمال مختارة">
       <div class="mg-amb" id="heroAmb" aria-hidden="true"></div>
       <div class="mg-stage" id="heroTrack"></div>
-      <div class="mg-copy" id="heroCopy" aria-live="polite"></div>
+      <div class="mg-lift"><div class="mg-copy" id="heroCopy" aria-live="polite"></div></div>
       <div class="hero-dots" id="heroDots"></div>
     </section>
 

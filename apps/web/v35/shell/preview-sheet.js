@@ -36,7 +36,8 @@ export function createPreviewSheet(ctx) {
       const actions = el('div', 'sheet-actions pv-actions');
       const open = el('button', 'btn btn-primary btn-block');
       open.type = 'button';
-      open.innerHTML = glyph('play', { filled: true });
+      const reads = section !== 'anime' && section !== 'cinema';
+      open.innerHTML = glyph(reads ? 'manga' : 'play', reads ? { solid: true } : { filled: true });
       open.append(el('span', null, section === 'anime' ? 'افتح الأنمي' : 'افتح العمل'));
       open.onclick = () => { ctx.closeSheet(); openIt(); };
       actions.append(open);

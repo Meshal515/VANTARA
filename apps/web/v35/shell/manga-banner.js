@@ -1,9 +1,11 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { heroSideButtons, mountHomeDepth, releaseHomeLooks } from '../home-look.js';
+import { glyph } from '../icons.js';
 import { drag } from '../motion-system.js';
 
 export function createMangaBanner(ctx) {
-  const { STATUS_AR, el, genreAr, mountImage, openWork, titleOf } = ctx;
+  const { STATUS_AR, el, genreAr, descriptorOf, libraryEntry, mountImage, openWork, sync, titleOf, toast } = ctx;
   // live: currentPage, q, root, state
 
   // ── البانر الدائري: حركة v35 كما هي، وتركيبٌ يناسب الأغلفة الطولية ──
@@ -62,18 +64,29 @@ export function createMangaBanner(ctx) {
     return c;
   }
 
+  /** «مكتبتي» من البنر: نفس فعل صفحة العمل وورقة البطاقة. */
+  function toggleLibrary(w) {
+    const d = descriptorOf(w);
+    const had = Boolean(libraryEntry(d.seriesRef)?.row);
+    if (had) sync.enqueue('library.remove', { seriesRef: d.seriesRef });
+    else sync.enqueue('library.add', d);
+    toast(had ? 'أزيل من مكتبتك' : 'أضيف إلى مكتبتك');
+  }
+
   function paintHeroCopy(w, animate) {
     const copy = ctx.q('heroCopy');
     const kicker = [(w.genres || []).slice(0, 2).map(genreAr).join('، '), STATUS_AR[w.status]].filter(Boolean).join(' · ');
     const name = el('h3', 'hero-name', titleOf(w));
     name.dir = 'auto';
     const acts = el('div', 'mg-acts');
-    // بقرار المالك: «اقرأ الآن» وحدها نصًا تفاعليًا بلا حاوية (التفاصيل بلمس الغلاف نفسه)
+    // الجوال: زر واحد بشكل الأقسام الثلاثة ومعه «مكتبتي» و«التفاصيل» (اعتماد المالك، 30 ديسمبر، يحل محل قرار النص بلا
+    // حاوية). الشاشة العريضة كما كانت: «اقرأ الآن» نص وحده
     const read = el('button', 'mg-read');
     read.type = 'button';
-    read.innerHTML = '<span>اقرأ الآن</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6.5v11c0 .9.98 1.45 1.74.98l8.7-5.5a1.15 1.15 0 0 0 0-1.96l-8.7-5.5A1.15 1.15 0 0 0 8 6.5z"/></svg>';
+    // قاعدة المالك (30 ديسمبر 2026): أيقونة المانجا قراءة، والتشغيل للأنمي والسينما وحدهما
+    read.innerHTML = `${glyph('manga', { size: 18, solid: true })}<span>اقرأ الآن</span>`;
     read.onclick = () => void openWork(w, { autoRead: true });
-    acts.append(read);
+    acts.append(read, ...heroSideButtons({ el, glyph, name: 'مكتبتي', isOn: () => libraryEntry(String(w.id))?.row, toggle: () => toggleLibrary(w), details: () => void openWork(w) }));
     const lines = [kicker ? el('div', 'hero-kicker', kicker) : null, name, acts].filter(Boolean);
     const swap = () => {
       copy.replaceChildren(...lines);
@@ -177,6 +190,7 @@ export function createMangaBanner(ctx) {
     }
     // تغيّر عرض الشاشة يغيّر المسافات: تُعاد المواضع بلا حركة
     globalThis.addEventListener?.('resize', onResize, { passive: true });
+    mountHomeDepth('manga', hero, () => ctx.currentPage() === 'home' && !ctx.q('mangaHome').hidden);
   }
 
   let heroWatch = null;
@@ -187,6 +201,7 @@ export function createMangaBanner(ctx) {
     heroWatch = null;
     globalThis.removeEventListener?.('resize', onResize);
     clearInterval(ctx.state.heroTimer);
+    releaseHomeLooks();
   }
 
   function restartHero() {

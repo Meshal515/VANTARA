@@ -120,6 +120,13 @@ export const CINEMA_WORK_STYLES = Object.freeze([
   { id: 'series', name: 'الموسم أولًا', note: 'كل موسم بصورته ورقمه وتقدّم حلقاته' },
 ]);
 
+/** شكل بنر الرئيسية على الجوال (اعتماد المالك، 30 ديسمبر 2026): «السينمائي» الأساس، و«الهادي» خيار. */
+export const HOME_STYLES = Object.freeze([
+  { id: 'cinematic', name: 'السينمائي', note: 'الصورة تملأ الشاشة وتغوص وأنت تنزل' },
+  { id: 'calm', name: 'الهادي', note: 'البنر أقصر وما تحته أقرب' },
+]);
+export const homeStyleOf = (a = readAppearance()) => (a?.home === 'calm' ? 'calm' : 'cinematic');
+
 const STYLE_SETS = { manga: MANGA_WORK_STYLES, anime: WORK_STYLES, cinema: CINEMA_WORK_STYLES };
 
 /** أنماط صفحة العمل المتاحة لقسم (الأنمي لأي قسم غير معروف، كما كان). */
@@ -174,6 +181,8 @@ export function readAppearance(storage = globalThis.localStorage) {
       unifiedLook: v.unifiedLook === true,
       // المادة (قرار المالك، 21 نوفمبر): «الحالي» الافتراضي، وGlass خيار مستقل (docs/audits/GLASS_UI_PLACEMENT.md)
       material: v.material === 'glass' ? 'glass' : 'current',
+      // السينمائي هو الأساس، فلا يُكتب إلا الاختيار الآخر
+      ...(homeStyleOf(v) === 'calm' ? { home: 'calm' } : {}),
     };
   } catch {
     return blank();
