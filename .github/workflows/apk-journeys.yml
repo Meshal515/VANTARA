@@ -78,14 +78,17 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu ${{ endsWith(inputs.only, '@lavapipe') && 'lavapipe' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ endsWith(inputs.only, '@lavapipe') && 'lavapipe' || endsWith(inputs.only, '@swangle') && 'swangle_indirect' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1) node tools/apk-journeys/$JOURNEY_SCRIPT; status=$?; adb pull /sdcard/motion-switch.mp4 apk-journeys-evidence/motion-switch.mp4 || true; exit $status
       - name: Emulator end state
         if: failure()
         run: |
           tail -45 "$RUNNER_TEMP/emulator-watch.txt"
           sudo dmesg | grep -iE "segfault|out of memory|killed process|trap|qemu" | tail -10 || true
-          ls -la /tmp/android-*/emu-crash* ~/.android/breakpad 2>/dev/null | head || true
+          mkdir -p apk-journeys-evidence/emulator
+          cp "$RUNNER_TEMP/emulator-watch.txt" apk-journeys-evidence/emulator/ || true
+          find /tmp/android-* -name '*.dmp' -size -60M -exec cp {} apk-journeys-evidence/emulator/ \; 2>/dev/null || true
+          ls -la apk-journeys-evidence/emulator
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
