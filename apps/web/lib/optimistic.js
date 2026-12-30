@@ -31,7 +31,7 @@ function collection(kind) {
           // كالخادم: COALESCE(الموضع الجديد، السابق)
           position: Number.isFinite(p.position) ? p.position : prev?.position ?? null,
           member: p.member === false ? 0 : 1,
-          updated_at: now(),
+          updated_at: pastOrNow(p.at),
         },
       },
     ];
@@ -95,7 +95,7 @@ export const PROJECTIONS = {
     const p = op.payload ?? {};
     if (!p.seriesRef) return [];
     const key = `${userId}/${p.seriesRef}`;
-    return [{ table: 'completions', key, row: { user_id: userId, series_ref: p.seriesRef, member: p.member === false ? 0 : 1, updated_at: now() } }];
+    return [{ table: 'completions', key, row: { user_id: userId, series_ref: p.seriesRef, member: p.member === false ? 0 : 1, updated_at: pastOrNow(p.at) } }];
   },
   'library.add': (op, get, userId) => {
     const p = op.payload ?? {};
@@ -137,7 +137,7 @@ export const PROJECTIONS = {
   },
   'chapter.markMany': (op, get, userId, table) => {
     const p = op.payload ?? {};
-    const t = now();
+    const t = pastOrNow(p.at);
     if (p.all && p.read === false) {
       if (!p.seriesRef) return [];
       // المرآة وما قبله في الطابور: فصول عُلّمت قبل قليل ولم تُرسل بعد يشملها «ألغِ الكل»
@@ -156,7 +156,7 @@ export const PROJECTIONS = {
     const score = Number(p.score);
     if (!p.seriesRef || !Number.isFinite(score) || score < 0 || score > 10) return [];
     const key = `${userId}/${p.seriesRef}`;
-    return [{ table: 'ratings', key, row: { ...(get('ratings', key) ?? {}), user_id: userId, series_ref: p.seriesRef, score, updated_at: now() } }];
+    return [{ table: 'ratings', key, row: { ...(get('ratings', key) ?? {}), user_id: userId, series_ref: p.seriesRef, score, updated_at: pastOrNow(p.at) } }];
   },
   'usage.add': (op, get, userId) => {
     const p = op.payload ?? {};
@@ -174,7 +174,8 @@ export const PROJECTIONS = {
     return out;
   },
   'usage.watch': (op, get, userId) => PROJECTIONS['usage.add'](op, get, userId),
-  'usage.work': (op, get, userId) => PROJECTIONS['usage.add'](op, get, userId),
+  // وقت العمل الواحد إحصاء عند الخادم (work_insights). الدقائق نفسها تصل بـusage.watch، فعدّها هنا أيضًا كان يضاعفها
+  'usage.work': () => [],
   'chapter.complete': (op, get, userId) => {
     const p = op.payload ?? {};
     const chKey = p.chapterKey ?? p.chapterRef ?? (p.seriesRef != null && p.number != null ? `${p.seriesRef}:${p.number}` : null);

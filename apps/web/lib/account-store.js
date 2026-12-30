@@ -105,14 +105,26 @@ export function createAccountStore({ page = globalThis.document } = {}) {
     const quiet = Math.min(...[...deferred.values()].map((entry) => needsQuiet(entry, now)));
     calmTimer = setTimeout(checkCalm, Math.max(100, quiet - (now - lastInteraction)));
   }
+  const listening = [];
+  const listen = (target, type, handler, options) => {
+    target?.addEventListener?.(type, handler, options);
+    listening.push(() => target?.removeEventListener?.(type, handler, options));
+  };
+  let disposed = false;
+  /** العميل استُبدل (تبديل حساب أو خادم): ما بقي لنسخة أندرويد يُكتب الآن، ولا تبقى مستمعات على الصفحة. */
+  function dispose() {
+    flushDeferred();
+    disposed = true;
+    for (const off of listening.splice(0)) off();
+  }
   if (page?.addEventListener) {
     const interacted = () => { lastInteraction = Date.now(); };
     const options = { capture: true, passive: true };
-    for (const type of INTERACTIONS) page.addEventListener(type, interacted, options);
-    page.addEventListener('touchstart', () => { touching = true; }, options);
-    for (const type of ['touchend', 'touchcancel']) page.addEventListener(type, () => { touching = false; interacted(); }, options);
-    page.addEventListener('visibilitychange', () => { if (page.visibilityState === 'hidden') flushDeferred(); });
-    globalThis.addEventListener?.('pagehide', flushDeferred);
+    for (const type of INTERACTIONS) listen(page, type, interacted, options);
+    listen(page, 'touchstart', () => { touching = true; }, options);
+    for (const type of ['touchend', 'touchcancel']) listen(page, type, () => { touching = false; interacted(); }, options);
+    listen(page, 'visibilitychange', () => { if (page.visibilityState === 'hidden') flushDeferred(); });
+    listen(globalThis, 'pagehide', flushDeferred);
   }
   async function read(kind, userId) {
     if (!userId) return null;
@@ -130,6 +142,7 @@ export function createAccountStore({ page = globalThis.document } = {}) {
     const seq = ++sequence;
     if (!plugin()) return Boolean(await idb(kind, userId, record));
     if (await idb(kind, userId, record)) {
+      if (disposed) { void sendNative(key, { kind, userId, record, seq, attempts: NATIVE_ATTEMPTS }); return true; }
       if (!(deferred.get(key)?.seq > seq)) {
         deferred.set(key, { kind, userId, record, seq, attempts: 0, since: deferred.get(key)?.since ?? Date.now() });
         scheduleCalm();
@@ -142,5 +155,5 @@ export function createAccountStore({ page = globalThis.document } = {}) {
     if (saved && deferred.get(key)?.seq < seq) deferred.delete(key);
     return saved;
   }
-  return { read, write };
+  return { read, write, dispose };
 }
