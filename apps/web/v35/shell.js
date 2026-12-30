@@ -102,6 +102,7 @@ import { friendMirror, pointTo, renderSettingsHome, renderSettingsWelcome } from
 import { aboutHead, accountHead, alertsHead, storageHead, syncHead, translationHead } from './settings/heads.js';
 import { mirrorOf, ownArt, ownWorks } from './settings/own-art.js';
 import { scopeTag } from './settings/scope.js';
+import { discordAvailable, readDiscord, writeDiscord } from '../lib/discord-presence.js';
 import { devicePresenceOn, setDevicePresence } from '../lib/device-presence.js';
 import { offerCatalogs } from './settings/home-studio.js';
 import { releaseLivePreview } from './live-preview/index.js';
@@ -3923,9 +3924,19 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (on('privacy') && !sync.localMode) group('نشاطك من هنا', [
       toggle('activity', 'شارك نشاطي من هذا الجهاز', devicePresenceOn() ? 'أصدقاؤك يرون أنك متصل وما تتابعه حين تستعمل هذا الجهاز' : 'لا يظهر اتصالك ولا ما تتابعه من هذا الجهاز. أجهزتك الأخرى كما هي', devicePresenceOn(), (next) => {
         if (!setDevicePresence(next)) toast('الجهاز رفض الحفظ، فما تغيّر شيء.');
+        globalThis.dispatchEvent?.(new CustomEvent('vantara:discord'));
         renderSettings();
       }),
     ], { scope: 'device' });
+    // Discord (lib/discord-presence.js): يظهر حيث يعمل فقط، وبعد تسجيل رقم التطبيق
+    if (on('privacy') && discordAvailable()) {
+      const prefs = readDiscord();
+      const save = (change) => { if (!writeDiscord(change)) toast('الجهاز رفض الحفظ، فما تغيّر شيء.'); globalThis.dispatchEvent?.(new CustomEvent('vantara:discord')); renderSettings(); };
+      group('Discord', [
+        toggle('activity', 'اعرض نشاطي على Discord', prefs.on ? 'ما تشاهده أو تقرؤه الآن يظهر في ملفك، لكل من يرى ملفك هناك' : 'لا يُرسل شيء إلى Discord', prefs.on, (on) => save({ on })),
+        prefs.on ? toggle('eye', 'مع اسم العمل وغلافه', prefs.titles ? 'الاسم والحلقة أو الفصل' : 'يظهر أنك في فانتارا فقط، بلا اسم', prefs.titles, (titles) => save({ titles })) : null,
+      ], { scope: 'device', note: 'يحتاج تطبيق Discord مفتوحًا على هذا الجهاز. «الخصوصية الشاملة» و«شارك نشاطي من هذا الجهاز» يوقفانه أيضًا.' });
+    }
     if (on('privacy') && !sync.localMode) group(
       'ما يراه أصدقاؤك',
       [
@@ -5046,7 +5057,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const unsubscribe = sync.onChange?.((tables) => {
     // DL2: وصول حذف (أو إعادة) من جهاز آخر يُطبَّق على كل الشاشات الظاهرة فورًا
     if (tables?.includes?.('removed_work_tokens') || tables?.has?.('removed_work_tokens')) removedChanged();
-    if (tables.includes('settings')) followHomeLayout();
+    if (tables.includes('settings')) { followHomeLayout(); globalThis.dispatchEvent?.(new CustomEvent('vantara:discord')); }
     if (tables.includes('work_views') || tables.includes('progress')) {
       // RB2: قراءة صديق (work_views) لا تعيد رسم الرئيسية في الحال والإصبع عليها: تُجمع في رسم واحد بعد سكون اللمس
       if (currentPage() === 'home' && tables.includes('work_views')) repaintHomeWhenIdle();

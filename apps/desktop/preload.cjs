@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('VantaraDesktop', Object.freeze({
   stopPlayback: call('stop-playback'),
   playbackCommand: call('playback-command'),
   previewFrame: call('preview-frame'),
+  // حضور Discord: نشاط بحقول معروفة تُفحص في العملية الرئيسية (discord-rpc.cjs)
+  discordPresence: call('discord-presence'),
   openExternal: call('open-external'),
   saveTextFile: call('save-text-file'),
   openUpdatePage: call('open-update-page'),

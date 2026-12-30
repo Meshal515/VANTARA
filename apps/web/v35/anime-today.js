@@ -131,7 +131,8 @@ export function createAnimeToday(h) {
     }
     return logoCache.get(url);
   };
-  const genresLine = (m) => (m.genres ?? []).slice(0, 2).map(genreAr).join('، ');
+  // تصنيف من إضافة بلا اسم عربي عندنا لا يُكتب إنجليزيًا بين العربي
+  const genresLine = (m) => (m.genres ?? []).map(genreAr).filter((g) => !/[A-Za-z]/.test(g)).slice(0, 2).join('، ');
 
   /** ما يحتاجه بنر العمل جاهزًا ومفكوكًا: { src, logo } (logo null = لا شعار له، أو لم يصل في وقته). */
   async function prepare(m) {

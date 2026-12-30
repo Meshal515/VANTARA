@@ -79,8 +79,8 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     section: 'unified', stripClass: 'uv-rail', account: data.addons.account, getRuntime: data.addons.getRuntime, el,
     button: (cls, html, go) => { const b = el('button', cls); b.type = 'button'; b.innerHTML = html; b.onclick = go; return b; },
     posterCard: (x) => poster(x, x.type, () => openWork(x)),
-    rail: (title, items, card, { sub } = {}) => { const s = el('section', 'uv-sec'); const h = head(title); if (sub) h.append(el('span', 'uv-air-sub', sub)); const r = rail(); r.append(...items.map(card)); s.append(h, r); return s; },
-    shaped: (shape, title, items, { sub } = {}) => { const s = el('section', 'uv-sec'); const h = head(title); if (sub) h.append(el('span', 'uv-air-sub', sub)); s.append(h, shapedRail(shape, items, null, openWork)); return s; },
+    rail: (title, items, card, { sub } = {}) => { const s = el('section', 'uv-sec'); const h = head(title, null, '', sub); const r = rail(); r.append(...items.map(card)); s.append(h, r); return s; },
+    shaped: (shape, title, items, { sub } = {}) => { const s = el('section', 'uv-sec'); const h = head(title, null, '', sub); s.append(h, shapedRail(shape, items, null, openWork)); return s; },
   }) : null;
   const bodyKey = () => `${st.filter}:${st.filter === 'all' ? st.upd : ''}`;
   const trendIdentities = new WeakMap();
@@ -111,9 +111,9 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     art.append(img(src, 'uv-img', alt));
     return art;
   };
-  const head = (title, go, more = 'الكل') => {
+  const head = (title, go, more = 'الكل', sub = null) => {
     const h = el('header', 'uv-sh');
-    h.append(el('h2', null, title));
+    if (sub) { const t = el('div', 'uv-air-titles'); t.append(txt('h2', null, title), txt('span', 'uv-air-sub', sub)); h.append(t); } else h.append(txt('h2', null, title));
     if (go) { const b = el('button', 'uv-all'); b.type = 'button'; b.innerHTML = `${more}${glyph('chevron', { size: 16 })}`; b.onclick = go; h.append(b); }
     return h;
   };
