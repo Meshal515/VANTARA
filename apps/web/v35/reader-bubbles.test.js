@@ -48,6 +48,13 @@ describe('the layer over the page', () => {
     expect(hiddenIn(frame)).toBe(1);
   });
 
+  it('two halves of a cut bubble leave together when the whole one replaces them: never both', () => {
+    paintLayer(frame, img, state({ a: say('نصف الجملة'), b: say('الثاني') }));
+    paintLayer(frame, img, state({ whole: say('الجملة كاملة'), b: say('الثاني') }, { regions: [region('whole'), region('b')] }));
+    expect(texts().map(said).sort()).toEqual(['الثاني', 'الجملة كاملة'].sort());
+    expect(layerOf(frame).querySelectorAll('.rd-tl-covers > *')).toHaveLength(2);
+  });
+
   it('text over art, sound effects and credits stay as drawn', () => {
     expect(paintLayer(frame, img, state({ a: say('بوم', 'sfx'), b: say(null, 'sign'), art: say('فوق الرسم') }))).toBe(0);
   });

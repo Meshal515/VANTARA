@@ -341,6 +341,7 @@ export function createReaderTranslation(deps) {
     const live = (fn) => (value) => { if (!stopped && !seg.tl.left) fn(value); };
     line.add({
       key: `${queuePrefix(seg)}${index}`, chapterKey, index, meta: metaOf(seg, index), sync, via: 'reader', again, retry,
+      apart: () => root.dataset?.mode === 'paged',
       load: () => getImage(seg, index),
       on: {
         bubbles: live((state) => { seg.tl.bubbles.set(index, state); if (!seg.tl.results.has(index)) paintSoon(seg, index); settle(); }),

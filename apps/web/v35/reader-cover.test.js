@@ -41,6 +41,18 @@ describe('what covers the English never leaves the inside of the bubble', () => 
     for (const lines of [wide, undefined]) expect(look(coverFrom({ box: [60, 100, 940, 660], lines, fill: '#ffffff' }, { ...at, read: reader() }))).toEqual({ outside: 0, left: 0 });
   });
 
+  it('a picture that ends in the middle of a line: the half letters are covered up to its edge, and the outline is not', () => {
+    const top = 380; // الصورة تبدأ من وسط السطر الثاني
+    const read = ([x1, y1, x2, y2], width, height) => reader()([x1, y1 + top, x2, y2 + top], width, height);
+    const d = coverFrom({ box: [130, 0, 870, 230], lines: [[60, 0, 940, 50], [230, 150, 770, 230]], fill: '#ffffff' }, { width: W, height: H - top, glyph: 70, read });
+    const moved = d.replace(/M([\d.-]+) ([\d.-]+)H([\d.-]+)V([\d.-]+)/g, (_, x1, y1, x2, y2) => `M${x1} ${Number(y1) + top}H${x2}V${Number(y2) + top}`);
+    const seen = look(moved);
+    expect(seen.outside).toBe(0);
+    const above = look(`M0 0H1000V${top}H0Z`).left; // ما بقي حين يُغطى كل ما فوق الحد = حبر هذه الصورة كلها
+    const total = look('').left;
+    expect(seen.left).toBe(total - above); // حبر الصورة العليا وحده بلا غطاء
+  });
+
   it('a word that touches the outline cannot be told from it: this bubble waits for its final image', () => {
     const letters = (x, y) => inked(x, y) || (y >= 360 && y < 400 && x < 500);
     expect(coverFrom({ box: [60, 150, 870, 610], lines: [[60, 330, 870, 430]], fill: '#ffffff' }, { ...at, read: reader({ letters }) })).toBe(null);

@@ -65,6 +65,9 @@ export function paintLayer(frame, img, state, again = () => {}) {
     img.after(layer);
   }
   layer.again = again;
+  // مناطق تبدّلت (نصفا فقاعة صارا واحدة): ما خرج منها يُرفع
+  const ids = new Set(state.regions.map((r) => r.id));
+  for (const [id, { nodes }] of layer.drawn) if (!ids.has(id)) { nodes.forEach((n) => n.remove()); layer.drawn.delete(id); }
   const [covers, texts] = layer.children;
   for (const region of state.regions) {
     const hit = state.arabic[region.id];
@@ -88,7 +91,7 @@ export function paintLayer(frame, img, state, again = () => {}) {
     }
     if (plan && !layer.inside.has(region.id)) continue;
     const inside = plan && layer.inside.get(region.id);
-    if (!inside) { layer.drawn.set(region.id, { said, nodes: [], shown: false }); continue; }
+    if (!plan || inside === null) { layer.drawn.set(region.id, { said, nodes: [], shown: false }); continue; }
     const cover = svg('path', { fill: region.fill ?? '#ffffff', d: inside });
     // لون وميل: من الطبقة وحدها. حافة أو أثر (`plan.art`): الحبر يُضغط على الجهاز ويصل في مكانه، والنص الملوّن معروض قبله
     const press = plan.art ? () => letterArt({ style: region.style, arabic, kind: hit.kind, mood: hit.mood, emphasis: hit.emphasis, recipe: hit.recipe, pack, pageWidth: width }) : null;

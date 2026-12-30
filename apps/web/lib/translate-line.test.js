@@ -21,8 +21,8 @@ let device;
 let luna;
 beforeEach(() => {
   kv.clear();
-  calls = { quick: [], analyze: [], render: [], ask: [], images: [] };
-  device = { regions: () => [region('a'), region('b')], final: null, quick: async () => {}, analyze: async () => {}, render: async () => {} };
+  calls = { quick: [], analyze: [], render: [], ask: [], images: [], seams: [] };
+  device = { regions: () => [region('a'), region('b')], final: null, quick: async () => {}, edges: () => null, seam: null, analyze: async () => {}, render: async () => {} };
   luna = async (page) => ({ status: 200, body: { engine: 'luna:t4', regions: page.regions.map((r) => ({ id: r.id, source: r.source, kind: 'speech', arabic: `عربي ${r.id}` })) } });
   vi.stubGlobal('localStorage', memory());
   vi.stubGlobal('fetch', async (src) => new Response(new TextEncoder().encode(String(src))));
@@ -36,7 +36,8 @@ afterEach(async () => { for (const l of lines) l.drop(() => true); lines = []; a
 
 const newLine = (over = {}) => { const l = createPageLine({
   engine: {
-    quickPage: async (args) => { calls.quick.push(args.path); await device.quick(args.path); const regions = device.regions(args.path); return { pageHash: args.pageHash, width: 100, height: 200, textless: !regions.length, regions, thumbnail: args.thumbnail ? 'AAAA' : '', perf: { stages: {}, counts: {} } }; },
+    quickPage: async (args) => { calls.quick.push(args.path); await device.quick(args.path); const regions = device.regions(args.path); return { pageHash: args.pageHash, width: 100, height: 200, textless: !regions.length, regions, ...(device.edges(args.path) ? { edges: device.edges(args.path) } : {}), thumbnail: args.thumbnail ? 'AAAA' : '', perf: { stages: {}, counts: {} } }; },
+    quickSeam: async ({ above, below, apart }) => { calls.seams.push([name(above.path), name(below.path), apart]); return device.seam?.(above, below) ?? { changed: false }; },
     renderPage: (args) => globalThis.Capacitor.Plugins.Translation.renderPage(args),
     analyzePage: async ({ path }) => { calls.analyze.push(path); await device.analyze(path); return { width: 100, height: 200, thumbnail: 'AAAA', regions: (device.final ?? device.regions)(path), perf: { stages: {}, counts: {} } }; },
   },
@@ -368,4 +369,86 @@ it('smart after fast: the complete fast page stays until the smart one is comple
   expect(smart.bubbles.at(-1).arabic.a.arabic).toBe('سريع');
   finish();
   expect(await until(() => smart.bubbles.at(-1).arabic.a.arabic === 'ذكي')).toBe(true);
+});
+
+describe('a bubble the site cut between two pictures', () => {
+  const cut = (path) => (name(path) === 0 ? { top: false, bottom: true } : name(path) === 1 ? { top: true, bottom: false } : null);
+  const parts = (path) => [[region('a'), region('half-1', { edge: 'bottom', source: 'THIS OPERATION WAS' })], [region('half-2', { edge: 'top', source: 'NEVER ABOUT JUSTICE.' }), region('b')], [region('c')]][name(path)];
+  const whole = (lines) => region('whole', { shared: true, source: 'THIS OPERATION WAS NEVER ABOUT JUSTICE.', lines });
+  const joined = () => ({ changed: true, shared: ['whole'], above: { regions: [region('a'), whole([[10, 180, 90, 200]])] }, below: { regions: [whole([[10, 0, 90, 20]]), region('b')] } });
+  const asked = () => calls.ask.map((p) => [p.pageIndex, p.regions.map((r) => r.id)]);
+  beforeEach(() => { device.edges = cut; device.regions = parts; device.seam = joined; });
+
+  it('is asked for once, as one sentence, and both pictures show and draw its Arabic', async () => {
+    const line = newLine();
+    line.focus('c1', 0);
+    const [up, down] = [0, 1].map((i) => page(line, i));
+    expect(await until(() => up.final && down.final)).toBeTruthy();
+    expect(calls.seams).toEqual([[0, 1, false]]);
+    expect(asked().sort()).toEqual([[0, ['a']], [1, ['whole', 'b']]]);
+    for (const seen of [up, down]) {
+      expect(seen.final.regions.find((r) => r.id === 'whole').arabic).toBe('عربي whole');
+      expect(seen.bubbles.at(-1)).toMatchObject({ ready: true });
+      expect(seen.bubbles.some((s) => s.arabic['half-1'] || s.arabic['half-2'])).toBe(false); // نصف جملة لا يُعرض أبدًا
+    }
+  });
+
+  it('the rest of the page does not wait for its neighbour; a neighbour that never comes ends the wait', async () => {
+    const line = newLine({ seamWait: 120 });
+    line.focus('c1', 0);
+    const up = page(line, 0);
+    page(line, 1, { load: () => new Promise(() => {}) });
+    expect(await until(() => shown(up.bubbles.at(-1)) === 1)).toBe(true);
+    expect(asked()).toEqual([[0, ['a']]]);
+    expect(await until(() => up.final)).toBeTruthy();
+    expect(asked()).toEqual([[0, ['a']], [0, ['half-1']]]);
+    expect(calls.seams).toHaveLength(0);
+  });
+
+  it('opening the chapter on the lower page shows its other bubbles at once, then the cut one when the page above is read', async () => {
+    let open;
+    const gate = new Promise((r) => { open = r; });
+    device.quick = (path) => (name(path) === 0 ? gate : undefined);
+    const line = newLine();
+    line.focus('c1', 1);
+    const [up, down] = [0, 1].map((i) => page(line, i));
+    expect(await until(() => shown(down.bubbles.at(-1)) === 1)).toBe(true);
+    expect(asked()).toEqual([[1, ['b']]]);
+    open();
+    expect(await until(() => up.bubbles.at(-1)?.ready && down.final)).toBeTruthy();
+    expect(asked().filter(([, ids]) => ids.includes('whole'))).toHaveLength(1);
+  });
+
+  it('pictures that only happen to touch are translated as they are', async () => {
+    device.seam = () => ({ changed: false });
+    const line = newLine();
+    line.focus('c1', 0);
+    const [up, down] = [0, 1].map((i) => page(line, i));
+    expect(await until(() => up.final && down.final)).toBeTruthy();
+    expect(asked().flatMap(([, ids]) => ids).sort()).toEqual(['a', 'b', 'half-1', 'half-2']);
+  });
+
+  it('leaving while the cut bubble waits keeps what was paid for: coming back asks for the rest only', async () => {
+    const first = newLine();
+    first.focus('c1', 0);
+    const before = page(first, 0);
+    page(first, 1, { load: () => new Promise(() => {}) });
+    expect(await until(() => before.bubbles.at(-1)?.answered)).toBe(true);
+    await tick(20);
+    first.drop(() => true);
+    calls.ask.length = 0;
+    const back = newLine();
+    back.focus('c1', 0);
+    const [up, down] = [0, 1].map((i) => page(back, i));
+    expect(await until(() => up.bubbles.at(-1)?.ready && down.final)).toBeTruthy();
+    expect(asked().flatMap(([, ids]) => ids).sort()).toEqual(['b', 'whole']);
+  });
+
+  it('separate pages are told apart from a strip', async () => {
+    const line = newLine();
+    line.focus('c1', 0);
+    const [up] = [0, 1].map((i) => page(line, i, { apart: () => true }));
+    expect(await until(() => up.final)).toBeTruthy();
+    expect(calls.seams).toEqual([[0, 1, true]]);
+  });
 });

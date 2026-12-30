@@ -5,7 +5,7 @@
  * يقيس ما يراه القارئ: متى ظهر أول عربي على كل صفحة، ومتى اكتمل، وكم وقف على صفحة لم تجهز.
  * تُرسل للصفحة كما هي: لا تعتمد على شيء خارجها.
  */
-export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter = null, stream = true, work = `journey-tl-${Date.now()}`, mode = null, settings = null, offline = false,
+export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter = null, cut = false, stream = true, work = `journey-tl-${Date.now()}`, mode = null, settings = null, offline = false,
   timing = {} }) {
   const T = { quickMs: 600, analyzeMs: 2200, renderMs: 1300, slice: 250, lunaFirstMs: 2500, lunaRegionMs: 180, imageMs: 60, ...timing };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,8 +31,18 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
         lines: [[cx - rx, cy - 34, cx + rx, cy + 34]].map((l) => l.map(Math.round)), oval: [cx, cy, rx, ry], shape: 'ellipse', flat, fill: '#ffffff', ink: '#111111', glyphHeight: 19 });
       arabic[id] = ar; onArt[id] = !flat;
     }
+    // `cut`: فقاعة يقطعها الحد بين كل صفحتين، ووسط سطرها الأول عليه. القراءة المنفردة ترى نصفي جملة، والموصولة ترى الجملة
+    const edges = { top: cut && index > 0, bottom: cut && index < count - 1 };
+    for (const [side, cy] of [['top', 0], ['bottom', H]]) if (edges[side]) {
+      c.fillStyle = '#fff'; c.strokeStyle = '#111'; c.lineWidth = 4; c.beginPath(); c.ellipse(400, cy, 210, 90, 0, 0, 7); c.fill(); c.stroke();
+      c.fillStyle = '#111'; c.font = '700 26px sans-serif'; c.textAlign = 'center'; c.fillText('THIS OPERATION WAS', 400, cy + 9); c.fillText('NEVER ABOUT JUSTICE.', 400, cy + 42);
+      const base = { kind: 'speech', status: 'pending', shape: 'ellipse', flat: true, fill: '#ffffff', ink: '#111111', glyphHeight: 19 };
+      regions.push({ ...base, id: `half-${side}`, edge: side, source: side === 'top' ? 'NEVER ABOUT JUSTICE.' : 'THIS OPERATION WAS', box: [235, Math.max(0, cy - 14), 565, Math.min(H, cy + 46)], lines: [[235, Math.max(0, cy - 14), 565, Math.min(H, cy + 46)]], area: [230, Math.max(0, cy - 60), 570, Math.min(H, cy + 60)],
+        whole: { ...base, id: `cut-${side === 'top' ? index - 1 : index}`, shared: true, source: 'THIS OPERATION WAS NEVER ABOUT JUSTICE.', box: [235, Math.max(0, cy - 14), 565, Math.min(H, cy + 46)], lines: [[235, cy - 12, 565, cy + 12], [235, cy + 20, 565, cy + 46]].map(([a, b, d, e]) => [a, Math.max(0, b), d, Math.min(H, e)]).filter((l) => l[3] > l[1]), area: [230, cy - 70, 570, cy + 70] } });
+      arabic[`half-${side}`] = 'نصف جملة'; arabic[`cut-${side === 'top' ? index - 1 : index}`] = 'لم تكن هذه العملية من أجل العدالة قط.';
+    }
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
-    return { src: URL.createObjectURL(blob), width: W, height: H, regions, arabic };
+    return { src: URL.createObjectURL(blob), width: W, height: H, regions, arabic, ...(cut ? { edges } : {}) };
   };
   const book = chapter ?? await Promise.all(Array.from({ length: count }, (_, i) => drawPage(i)));
   // بايتات كل صفحة فريدة (ذيل بعد نهاية JPEG): صفحة مكررة لا تأخذ ترجمة أختها من بصمتها
@@ -66,7 +76,13 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
   const Translation = {
     addListener: async () => ({ remove() {} }), focusPage: async () => ({}), jobProgress: async () => ({}), jobStop: async () => ({}), jobFinished: async () => ({}),
     models: async () => ({ installed: true, version: 'stage', bytes: 0, expectedBytes: 0, files: [] }),
-    quickPage: async ({ path, pageHash }) => { calls.quick += 1; const page = pageOf(path); await compute(0, page.quickMs ?? T.quickMs); return { pageHash, width: page.width, height: page.height, textless: !page.regions.length, regions: page.regions, thumbnail: 'AAAA', perf: { quickParallel: 1, stages: { detect: T.quickMs }, counts: {} } }; },
+    quickPage: async ({ path, pageHash }) => { calls.quick += 1; const page = pageOf(path); await compute(0, page.quickMs ?? T.quickMs); return { pageHash, width: page.width, height: page.height, textless: !page.regions.length, regions: page.regions.map(({ whole, ...r }) => r), ...(page.edges ? { edges: page.edges } : {}), thumbnail: 'AAAA', perf: { quickParallel: 1, stages: { detect: T.quickMs }, counts: {} } }; },
+    quickSeam: async ({ above, below }) => {
+      const [up, down] = [pageOf(above.path), pageOf(below.path)];
+      await compute(0, 300);
+      const join = (page, side) => { const at = page.regions.findIndex((r) => r.edge === side); page.regions = page.regions.map((r, i) => (i === at ? r.whole : r)); return { width: page.width, height: page.height, regions: page.regions.map(({ whole, ...r }) => r) }; };
+      return { changed: true, above: join(up, 'bottom'), below: join(down, 'top'), shared: [down.regions.find((r) => r.shared && up.regions.some((x) => x.id === r.id)).id] };
+    },
     analyzePage: async ({ path }) => { calls.analyze += 1; const page = pageOf(path); await compute(3, T.analyzeMs); return { width: page.width, height: page.height, thumbnail: 'AAAA', regions: page.regions, perf: { stages: { detect: T.analyzeMs }, counts: {} } }; },
     renderPage: async ({ path, regions }) => { calls.render += 1; const page = pageOf(path); await compute(2, T.renderMs); const out = `/stage-final/${calls.render}`; files.set(out, await drawFinal(page, regions)); return { path: out, translated: regions.length, perf: { stages: { inpaint: T.renderMs }, counts: {} } }; },
   };

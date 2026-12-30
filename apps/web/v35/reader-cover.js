@@ -14,8 +14,11 @@ const LOST_INK = 0.12;
 const grow = ([x1, y1, x2, y2], by) => [x1 - by, y1 - by, x2 + by, y2 + by];
 const hex = (fill) => { const n = Number.parseInt(String(fill ?? '#ffffff').slice(1, 7), 16); return Number.isFinite(n) ? [n >> 16 & 255, n >> 8 & 255, n & 255] : [255, 255, 255]; };
 
-/** خلايا الغطاء من نافذة مقروءة `{ data (RGBA), width, height }`، والأسطر `rects` بوحداتها. null = الداخل غير معروف. */
-export function insideOf({ data, width, height }, rects, fill) {
+/**
+ * خلايا الغطاء من نافذة مقروءة `{ data (RGBA), width, height }`، والأسطر `rects` بوحداتها. null = الداخل غير معروف. `cut`:
+ * أطراف النافذة [يسار، أعلى، يمين، أسفل] التي هي طرف الصورة: حرف يقطعه الطرف داخل فقاعته، لا خارجها.
+ */
+export function insideOf({ data, width, height }, rects, fill, cut = []) {
   const total = width * height;
   const [r, g, b] = hex(fill);
   const paper = new Uint8Array(total);
@@ -47,8 +50,8 @@ export function insideOf({ data, width, height }, rects, fill) {
   const out = new Uint8Array(total);
   let top = 0;
   const leave = (i) => { if (!out[i] && label[i] !== main) { out[i] = 1; stack[top++] = i; } };
-  for (let x = 0; x < width; x++) { leave(x); leave(total - 1 - x); }
-  for (let y = 0; y < height; y++) { leave(y * width); leave(y * width + width - 1); }
+  for (let x = 0; x < width; x++) { if (!cut[1]) leave(x); if (!cut[3]) leave(total - 1 - x); }
+  for (let y = 0; y < height; y++) { if (!cut[0]) leave(y * width); if (!cut[2]) leave(y * width + width - 1); }
   while (top) {
     const i = stack[--top];
     const x = i % width;
@@ -77,11 +80,12 @@ export function insideOf({ data, width, height }, rects, fill) {
 }
 
 /** الخلايا إلى مسار واحد بوحدات الصفحة: صفوف متشابهة تُجمع في مستطيل. */
-function pathOf(inside, width, height, left, top, scale) {
-  const at = (n, from) => Math.round((from + n / scale) * 10) / 10;
+function pathOf(inside, width, height, left, top, scaleX, scaleY) {
+  const across = (n) => Math.round((left + n / scaleX) * 10) / 10;
+  const down = (n) => Math.round((top + n / scaleY) * 10) / 10;
   let open = new Map();
   let d = '';
-  const close = (key, y1, y2) => { const [x1, x2] = key.split(','); d += `M${at(Number(x1), left)} ${at(y1, top)}H${at(Number(x2), left)}V${at(y2, top)}H${at(Number(x1), left)}Z`; };
+  const close = (key, y1, y2) => { const [x1, x2] = key.split(','); d += `M${across(Number(x1))} ${down(y1)}H${across(Number(x2))}V${down(y2)}H${across(Number(x1))}Z`; };
   for (let y = 0; y <= height; y++) {
     const runs = new Map();
     if (y < height) for (let x = 0; x < width; x++) {
@@ -104,15 +108,20 @@ const tight = (lines) => (lines?.length ? lines.map((l) => { const [x1, y1, x2, 
  * مسار الغطاء لمنطقة، أو null: لا يُعرف ما داخل الفقاعة. `read([x1, y1, x2, y2], cols, rows)` بوحدات الصفحة ترجع النافذة مصغّرة.
  */
 export function coverFrom({ box, lines, fill }, { width, height, glyph, read }) {
-  const rects = lines?.length ? lines : [box];
+  if (lines && !lines.length) return ''; // نصف فقاعة عابرة بلا سطر في هذه الصورة: لا شيء يُغطى
+  const rects = lines ?? [box];
   const pad = Math.max(3, glyph * 0.2);
   const all = rects.reduce(([a, b, c, d], [x1, y1, x2, y2]) => [Math.min(a, x1), Math.min(b, y1), Math.max(c, x2), Math.max(d, y2)], [Infinity, Infinity, -Infinity, -Infinity]);
   const [left, top, right, bottom] = grow(all, pad + Math.max(8, glyph * 0.5)).map((v, i) => Math.round(Math.min(i % 2 ? height : width, Math.max(0, v))));
   const scale = Math.min(1, SAMPLE / Math.max(right - left, bottom - top, 1));
-  const page = read([left, top, right, bottom], Math.max(1, Math.round((right - left) * scale)), Math.max(1, Math.round((bottom - top) * scale)));
+  // المقياس بعد التقريب إلى خلايا كاملة: آخر خلية تصل طرف النافذة تمامًا، وقد يكون طرف الصورة
+  const [cols, rows] = [right - left, bottom - top].map((n) => Math.max(1, Math.round(n * scale)));
+  const scaleX = cols / (right - left);
+  const scaleY = rows / (bottom - top);
+  const page = read([left, top, right, bottom], cols, rows);
   if (!page) return tight(lines);
-  const inside = insideOf(page, rects.map((l) => grow(l, pad).map((v, i) => (v - (i % 2 ? top : left)) * scale)), fill);
-  return inside && (pathOf(inside, page.width, page.height, left, top, scale) || null);
+  const inside = insideOf(page, rects.map((l) => grow(l, pad).map((v, i) => (i % 2 ? (v - top) * scaleY : (v - left) * scaleX))), fill, [left <= 0, top <= 0, right >= width, bottom >= height]);
+  return inside && (pathOf(inside, page.width, page.height, left, top, scaleX, scaleY) || null);
 }
 
 // ── خارج خيط الواجهة: فك الصورة وحساب الداخل يأخذان إطارات من التمرير على جوال (`reader-cover-worker.js`) ──
@@ -139,6 +148,7 @@ const bytesOf = (src) => {
 
 /** غطاء فقاعة على الصورة المعروضة. null = تنتظر صورتها النهائية. */
 export async function coverPath({ box, lines, fill }, { img, width, height, glyph }) {
+  if (lines && !lines.length) return '';
   if (worker === undefined) start();
   if (!worker) return tight(lines);
   try {

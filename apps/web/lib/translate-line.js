@@ -4,6 +4,9 @@
  *   صورة وبصمة ← كشف وقراءة سريعان (`quickPage`) ← Luna تبث ← كل فقاعة تُعرض لحظة وصولها
  *              ← في الخلفية: `renderPage` (تحلل ما وصل عربيه وحده، ثم تبيّض وترسم) ← الصورة النهائية تحل محل الفقاعات
  *
+ * مواقع المانهوا تقطع الشريط صورًا، فيقع الحد في وسط فقاعة. `quickSeam` يقرؤها موصولة من الصورتين، فتُسأل عنها Luna مرة مع
+ * الصفحة السفلى، وعربيها للاثنتين. لا تنتظر الجارة إلا الفقاعة المقطوعة، ومهلة قصيرة إن كنت أمامها (`SEAM_WAIT_MS`).
+ *
  * `analyzePage` قراءة ثانية لحالتين: صفحة تعثرت سريعتها، ورسم لم يكتمل من أول مرة.
  *
  * مجدول واحد يرى كل الصفحات وكل المراحل ويختار التالي بقاعدة واحدة (`pump`):
@@ -23,7 +26,7 @@ import {
   MAX_REPAIRS, askLuna, classifyTranslationError, expectLuna, filePathFromSrc, incompleteReasonsOf, keptArabic, leftAsIs, logPage, otherPages, pageCacheKey,
   pageHashOf, pageIdentity, readPageCache, rememberPageFile, renderPlan, settleLuna, showable, unansweredIds, wantsUpgrade, wireMeta, writePageCache,
 } from './translate.js';
-import { analyzePage, nativeFileSrc, quickPage, renderPage, stagedPathFromSrc } from './translation-native.js';
+import { analyzePage, nativeFileSrc, quickPage, quickSeam, renderPage, stagedPathFromSrc } from './translation-native.js';
 import { canAcceptTranslationRepair } from './translation-repair-admission.js';
 import { recordPerf, stopwatch } from './translate-perf.js';
 import { packOf, rememberWork } from './translate-settings.js';
@@ -48,6 +51,9 @@ export const REFILL = 10;
 /** الصورة النهائية لصفحة تُقرأ كاملة من فقاعاتها: الظاهرة وما بعدها فقط، وحين تستقر على صفحة لا وأنت تقلّب. */
 const DRAW_AHEAD = 2;
 const DWELL_MS = 2_000;
+/** فقاعة مقطوعة تنتظر الصورة الجارة: وأنت قربها، وفي المقدّمة. بعدها تُترجم بما معها. */
+const SEAM_WAIT_MS = 3_000;
+const SEAM_JOB_WAIT_MS = 30_000;
 /**
  * وتيرة ما ليس قربك، حسب حرارة الجهاز (0 بارد، 1 دافئ: thermal 2، 2 ساخن أو ذاكرة ضيقة): `burst` صفحات متتابعة لدفعة واحدة
  * إلى Luna، ثم راحة `rest` أضعاف زمنها. null = يقف. المقدّمة طلبتها أنت، فتعمل بأقصى سرعة ما دام الجهاز باردًا؛ والساخن
@@ -90,15 +96,15 @@ export function lostBubbles(quick, arabic, finalRegions = []) {
 }
 
 export function createPageLine({
-  engine = { quickPage, analyzePage, renderPage }, ask = askLuna, capacity = runtimeCapacity, now = () => Date.now(),
-  hashOf = pageHashOf, timeouts = TIMEOUT, record = recordPerf, asking = MAX_ASKING, dwell = DWELL_MS,
+  engine = { quickPage, quickSeam, analyzePage, renderPage }, ask = askLuna, capacity = runtimeCapacity, now = () => Date.now(),
+  hashOf = pageHashOf, timeouts = TIMEOUT, record = recordPerf, asking = MAX_ASKING, dwell = DWELL_MS, seamWait = SEAM_WAIT_MS,
 } = {}) {
   /** الصفحات المطلوبة بمفتاحها، والعمل ببصمة صورته: قارئ ومقدّمة على الصفحة نفسها = عمل واحد. */
   const pages = new Map();
   const works = new Map();
   /** عمل توقف في منتصفه (فشل شبكة، خروج): كشفه وما وصل من عربيه، فالإعادة تكمل ولا تبدأ. */
   const paused = new Map();
-  const busy = { peek: 0, load: 0, quick: 0, ask: 0, patch: 0, analyze: 0, render: 0 };
+  const busy = { peek: 0, load: 0, quick: 0, ask: 0, seam: 0, text: 0, patch: 0, analyze: 0, render: 0 };
   let quickParallel = 1;
   let focusKey = null;
   let focusIndex = 0;
@@ -144,8 +150,8 @@ export function createPageLine({
 
   const saveQuick = (work) => {
     const { width, height } = work.quick;
-    const regions = work.quick.regions.map(({ id, kind, source, box, area, lines, shape, flat, fill, ink, glyphHeight, status, style }) => ({ id, kind, source, box, area, shape, flat, fill, ink, glyphHeight, status, ...(lines ? { lines } : {}), ...(style ? { style } : {}) }));
-    const value = { hash: work.hash, width, height, regions, reply: { engine: work.reply.engine ?? null, regions: work.reply.regions ?? [] }, pack: packFixed(work), finalTries: work.finalTries ?? 0, at: now() };
+    const regions = work.quick.regions.map(({ id, kind, source, box, area, lines, shape, flat, fill, ink, glyphHeight, status, style, shared, edge }) => ({ id, ...(shared ? { shared } : {}), ...(edge ? { edge } : {}), kind, source, box, area, shape, flat, fill, ink, glyphHeight, status, ...(lines ? { lines } : {}), ...(style ? { style } : {}) }));
+    const value = { hash: work.hash, width, height, ...(work.quick.edges ? { edges: work.quick.edges } : {}), regions, reply: { engine: work.reply.engine ?? null, regions: work.reply.regions ?? [] }, ...(unsent(work).length ? { partial: true } : {}), pack: packFixed(work), finalTries: work.finalTries ?? 0, at: now() };
     const alias = quickPageKey(work.meta);
     return Promise.all([writeKv(quickKey(work.hash), value), ...(alias ? [writeKv(alias, { hash: work.hash, ...pageIdentity(work.meta) })] : [])]).then((keys) => keys.every((k) => typeof k === 'string'));
   };
@@ -241,15 +247,15 @@ export function createPageLine({
     page.work = work;
     page.step = 'work';
     if (work.quick && !work.refresh && !work.hold && Object.keys(work.arabic).length) tell([page], 'bubbles', paint(work));
-    if (work.reply && !work.refresh) afterText(work);
+    if (work.reply && !work.refresh && work.step === 'render') afterText(work);
   }
   function resume(work, record_) {
-    work.quick = { width: record_.width, height: record_.height, regions: record_.regions };
+    work.quick = { width: record_.width, height: record_.height, ...(record_.edges ? { edges: record_.edges } : {}), regions: record_.regions };
     work.reply = record_.reply;
     work.arabic = arabicOf(record_.reply);
     work.pack = work.meta.pack ?? record_.pack ?? null;
     work.finalTries = record_.finalTries ?? 0;
-    work.step = 'render';
+    work.step = record_.partial ? 'ask' : 'render';
     work.restored = true;
   }
   const close = (page) => { page.alive = false; if (pages.get(page.key) === page) pages.delete(page.key); };
@@ -265,7 +271,7 @@ export function createPageLine({
   }
   const keep = (work) => {
     if (work.refresh) return;
-    paused.set(work.id, { id: work.id, hash: work.hash, quick: work.quick, arabic: work.arabic, pack: work.pack, reply: work.reply, step: work.reply && !work.noQuick ? 'render' : work.quick && !work.noQuick ? 'ask' : 'quick', finalTries: work.finalTries, noQuick: work.noQuick, paid: work.paid });
+    paused.set(work.id, { id: work.id, hash: work.hash, quick: work.quick, arabic: work.arabic, pack: work.pack, reply: work.reply, step: work.reply && !work.noQuick && !unsent(work).length ? 'render' : work.quick && !work.noQuick ? 'ask' : 'quick', finalTries: work.finalTries, noQuick: work.noQuick, paid: work.paid });
     if (paused.size > 60) paused.delete(paused.keys().next().value);
   };
   function fail(work, code) {
@@ -286,27 +292,24 @@ export function createPageLine({
       const out = await engine.quickPage({ path: work.path, pageHash: work.hash, chapterKey: work.meta.chapterKey, pageIndex: work.meta.pageIndex, priority: orderOf(work) <= 1 ? 'high' : 'low', thumbnail: Boolean(work.needImage) });
       work.clock.stages.quick = (work.clock.stages.quick ?? 0) + (now() - from);
       quickMs += 0.2 * (now() - from - quickMs);
+      if (work.quick && work.needImage && out?.thumbnail) { work.quick = { ...work.quick, thumbnail: out.thumbnail }; work.step = 'ask'; return; }
       if (!out || !Array.isArray(out.regions) || (out.pageHash && out.pageHash !== work.hash)) { work.noQuick = true; work.step = 'analyze'; return; }
       if (Number(out.perf?.quickParallel) >= 1) quickParallel = Math.min(3, Math.floor(Number(out.perf.quickParallel)));
       capacity?.observePerf?.(out.perf, 'quick');
       work.native.quick = out.perf ?? null;
       work.quick = out;
       rememberPageFile(work.hash, { path: work.path, chapterKey: work.meta.chapterKey, pageIndex: work.meta.pageIndex });
-      // نقاط أو أرقام وحدها (`skipped:no_text`): صفحة بلا ما يُترجم
-      if ((out.textless || out.regions.length) && out.regions.every((r) => r.status === 'skipped:no_text')) return done(work, { image: null, regions: [], translated: 0, engine: 'device', incomplete: false, textless: true, native: work.native });
       if (!out.thumbnail && out.regions.some((r) => Number(r.confidence ?? 1) < DOUBTFUL)) {
         // الكشف والقراءة محفوظان على الجهاز: النداء الثاني يصغّر الصورة فقط، وتعثره لا يوقف الترجمة
         const seen = await engine.quickPage({ path: work.path, pageHash: work.hash, chapterKey: work.meta.chapterKey, pageIndex: work.meta.pageIndex, priority: 'high', thumbnail: true }).catch(() => null);
         if (seen?.thumbnail) work.quick = { ...out, thumbnail: seen.thumbnail };
       }
-      // كل النص غير مقروء في السريعة: القراءة الثانية تحكم
-      work.step = readableRegions(out.regions).length ? 'ask' : 'analyze';
-      if (work.step === 'analyze') work.noQuick = true;
+      work.step = 'ask';
     },
 
     async ask(work) {
       const { quick } = work;
-      const readable = readableRegions(quick.regions);
+      const readable = sendable(work);
       // ما دُفع قبل هذا الخط يُعرض الآن، ولا يُسأل عنه
       const kept = work.paid ? keptArabic(readable, work.paid.regions) : [];
       if (kept.length && !work.hold) { work.arabic = { ...work.arabic, ...arabicOf({ regions: kept }) }; work.firstAt ??= now(); tell(work.subs, 'bubbles', paint(work)); }
@@ -314,18 +317,21 @@ export function createPageLine({
       const from = now();
       const at = orderOf(work);
       settleLuna(work.hash);
+      let over = false;
       const res = !rest.length ? { status: 200, body: { engine: work.paid.engine ?? null, cached: true, regions: [] } } : await ask(work.sync, bodyOf(work, quick, rest), {
         interactive: at <= 1, soon: nearest(work) <= LEAD, background: paceOf(work) !== null,
         onRegion: (hit) => {
-          if (work.reply || !hit?.id) return;
+          if (over || !hit?.id) return;
           work.arabic = { ...work.arabic, [hit.id]: hitOf(hit) };
+          share(work);
           if (work.refresh || work.hold) return;
           if (hasArabic(hit)) work.firstAt ??= now();
           // الرد النهائي يتأخر بعد آخر فقاعة (نظرة المحرّر): الصفحة تُقرأ من الآن
-          if (bubblesReady(quick.regions, work.arabic)) work.readAt ??= now();
+          if (bubblesReady(work.quick.regions, work.arabic)) work.readAt ??= now();
           tell(work.subs, 'bubbles', paint(work));
         },
       });
+      over = true;
       work.clock.stages.luna = (work.clock.stages.luna ?? 0) + (now() - from);
       if (res.lunaPerf) work.native.luna = res.lunaPerf;
       if (res.status !== 200) {
@@ -334,19 +340,33 @@ export function createPageLine({
         if (['need_image', 'bad_image'].includes(code) && !quick.thumbnail && !work.needImage) { work.needImage = true; work.step = 'quick'; return; }
         throw Object.assign(new Error(code), { code });
       }
-      work.reply = kept.length ? { ...res.body, regions: [...kept, ...(res.body.regions ?? [])] } : res.body;
-      work.arabic = arabicOf(work.reply);
+      for (const r of readable) (work.sent ??= new Set()).add(r.id);
+      answered(work, { ...res.body, regions: [...kept, ...(res.body.regions ?? [])] });
+      share(work);
       rememberWork(work.meta.seriesRef, res.body?.work);
       work.allAt = now();
-      work.firstAt ??= work.allAt;
+      if (Object.values(work.arabic).some(hasArabic)) work.firstAt ??= work.allAt;
       const stored = work.refresh || await saveQuick(work);
+      if (!work.refresh) tell(work.subs, 'bubbles', paint(work));
+      work.storageFailed = !stored;
+    },
+
+    /** لم يبق ما يُسأل عنه: النص اكتمل. */
+    async text(work) {
+      const { regions } = work.quick;
+      const readable = readableRegions(regions);
+      if (!readable.length) {
+        // نقاط أو أرقام وحدها (`skipped:no_text`): صفحة بلا ما يُترجم. كل النص غير مقروء في السريعة: القراءة الثانية تحكم
+        if (regions.every((r) => r.status === 'skipped:no_text')) return done(work, { image: null, regions: [], translated: 0, engine: 'device', incomplete: false, textless: true, native: work.native });
+        work.noQuick = true;
+        work.step = 'analyze';
+        return;
+      }
       if (!work.refresh) {
-        tell(work.subs, 'bubbles', paint(work));
         record({ at: now(), from: 'quick', via: viaOf(work), runId: work.meta.runId ?? null, chapterKey: work.meta.chapterKey ?? null, pageIndex: work.meta.pageIndex ?? null, hash: work.hash,
           regions: readable.length, bubbles: readable.filter((r) => bubbleShown(r, work.arabic[r.id])).length, waitForFinal: readable.filter((r) => r.flat === false).length,
-          firstBubbleMs: work.firstAt - work.since, allBubblesMs: (work.readAt ?? work.allAt) - work.since, stages: { ...work.clock.stages }, native: work.native });
+          firstBubbleMs: (work.firstAt ?? now()) - work.since, allBubblesMs: (work.readAt ?? work.allAt ?? now()) - work.since, stages: { ...work.clock.stages }, native: work.native });
       }
-      work.storageFailed = !stored;
       afterText(work);
     },
 
@@ -416,6 +436,99 @@ export function createPageLine({
     },
   };
 
+  /** رد يُضم إلى ما قبله: الفقاعة المقطوعة يصل عربيها بعد بقية صفحتها. */
+  function answered(work, reply) {
+    const known = new Map((work.reply?.regions ?? []).map((r) => [r.id, r]));
+    for (const r of reply.regions ?? []) known.set(r.id, r);
+    work.reply = { ...work.reply, ...reply, regions: [...known.values()] };
+    work.arabic = { ...work.arabic, ...arabicOf(work.reply) };
+  }
+
+  // ── حد صورتين يقطع فقاعة ──
+
+  /** `${الفصل}#${الصفحة العليا}` ← { state: running | done | off, shared, above, below }. `off`: لم تصل الجارة، فكل صفحة بما معها. */
+  const seams = new Map();
+  const SIDES = [['top', -1], ['bottom', 1]];
+  const placeOf = (work) => [...work.subs][0];
+  const seamKey = (page, by) => `${page.chapterKey}#${by < 0 ? page.index - 1 : page.index}`;
+  /** كل صفحة بمكانها، تُبنى مع كل دورة. */
+  let places = new Map();
+  const neighbour = (page, by) => places.get(`${page.chapterKey}#${page.index + by}`) ?? null;
+  /** ok: لا شيء يُنتظر على هذا الطرف. ready: الصورتان قُرئتا وبينهما فقاعة. wait: لم تُقرأ الجارة أو يُقرأ الحد الآن. */
+  function sideOf(work, [side, by]) {
+    const page = placeOf(work);
+    if (!page || !engine.quickSeam || work.noQuick) return 'ok';
+    const seam = seams.get(seamKey(page, by));
+    if (seam) return seam.state === 'running' ? 'wait' : 'ok';
+    const next = neighbour(page, by);
+    if (!next) return 'ok';
+    const cut = Boolean(work.quick?.edges?.[side]);
+    if (next.work?.quick && !next.work.noQuick) return cut || next.work.quick.edges?.[side === 'top' ? 'bottom' : 'top'] ? 'ready' : 'ok';
+    return cut && !next.work?.noQuick ? 'wait' : 'ok';
+  }
+  const waits = (work) => SIDES.filter((s) => sideOf(work, s) !== 'ok');
+  const settledIds = (work) => new Set([...(work.reply?.regions ?? []).map((r) => r.id), ...(work.sent ?? [])]);
+  function unsent(work) { const known = settledIds(work); return readableRegions(work.quick?.regions).filter((r) => !known.has(r.id)); }
+  /** عربيها يأتي من الصفحة السفلى ما دامت في الخط ولم يصل ردها. */
+  const fromBelow = (work, id) => { const page = placeOf(work); const seam = page && seams.get(seamKey(page, 1)); return Boolean(seam?.shared?.includes(id) && works.get(seam.below?.id) === seam.below && !settledIds(seam.below).has(id)); };
+  function sendable(work) {
+    const held = new Set(waits(work).map(([side]) => side));
+    return unsent(work).filter((r) => !held.has(r.edge) && !fromBelow(work, r.id));
+  }
+  /** عربي الفقاعة العابرة يُنسخ للصفحة العليا لحظة وصوله للسفلى. */
+  function share(work) {
+    const page = placeOf(work);
+    const seam = page && seams.get(seamKey(page, -1));
+    const above = seam?.shared?.length ? seam.above : null;
+    if (!above || works.get(above.id) !== above) return;
+    const hits = seam.shared.filter((id) => work.arabic[id] && work.arabic[id] !== above.arabic[id]);
+    if (!hits.length) return;
+    above.arabic = { ...above.arabic, ...Object.fromEntries(hits.map((id) => [id, work.arabic[id]])) };
+    const final = (work.reply?.regions ?? []).filter((r) => seam.shared.includes(r.id));
+    if (final.length) { answered(above, { engine: work.reply.engine ?? null, regions: final }); if (!above.refresh) void saveQuick(above); }
+    if (!above.refresh && !above.hold) tell(above.subs, 'bubbles', paint(above));
+  }
+  function joinSeams() {
+    for (const work of works.values()) {
+      if (busy.seam || !work.quick || !work.subs.size || !['ask', 'render'].includes(work.step) || sideOf(work, SIDES[0]) !== 'ready') continue;
+      const below = work;
+      const page = placeOf(below);
+      const above = neighbour(page, -1).work;
+      if (above.busy && above.step === 'render') continue;
+      const key = seamKey(page, -1);
+      const seam = { state: 'running', shared: [], above, below };
+      seams.set(key, seam);
+      if (seams.size > 400) seams.delete(seams.keys().next().value);
+      busy.seam += 1;
+      void within(Promise.resolve().then(() => engine.quickSeam({ above: { path: above.path, pageHash: above.hash }, below: { path: below.path, pageHash: below.hash }, apart: Boolean(page.apart?.()), chapterKey: page.chapterKey, pageIndex: page.index, priority: orderOf(below) <= 1 ? 'high' : 'low' })), timeouts.quick)
+        .then((out) => {
+          if (!out?.changed) return;
+          seam.shared = out.shared ?? [];
+          above.quick = { ...above.quick, ...out.above };
+          below.quick = { ...below.quick, ...out.below };
+          // نصف الجملة الذي سبق عرضه وحده لا يبقى تحت الجملة الكاملة
+          for (const w of [above, below]) {
+            const ids = new Set(w.quick.regions.map((r) => r.id));
+            w.arabic = Object.fromEntries(Object.entries(w.arabic).filter(([id]) => ids.has(id)));
+            // من محفوظ: عربيها مدفوع ولو تبدّل معرّفها مع القراءة الجديدة
+            const paid = keptArabic(unsent(w), w.reply?.regions);
+            if (paid.length) answered(w, { regions: paid });
+            if (w.step === 'render' && unsent(w).length) w.step = 'ask';
+          }
+        }).catch(() => {})
+        .finally(() => { seam.state = 'done'; busy.seam -= 1; schedule(); });
+    }
+  }
+  /** الجارة لم تصل في مهلتها وأنت تنتظر: كل صفحة تُترجم بما معها، ولا يُقرأ الحد بعدها. */
+  function giveUp(work) {
+    const limit = nearest(work) <= LEAD ? seamWait : forReader(work) ? null : SEAM_JOB_WAIT_MS;
+    if (limit === null) return;
+    work.heldAt ??= now();
+    if (now() - work.heldAt < limit) return void wake(work.heldAt + limit);
+    for (const [, by] of waits(work)) { const key = seamKey(placeOf(work), by); if (!seams.has(key)) seams.set(key, { state: 'off' }); }
+    schedule();
+  }
+
   const bodyOf = (work, from, readable) => ({
     ...wireMeta(work.meta), pageHash: work.hash,
     image: { mediaType: 'image/jpeg', data: from.thumbnail ?? '', width: from.width, height: from.height },
@@ -466,7 +579,7 @@ export function createPageLine({
   function start(work, step) {
     work.busy = true;
     busy[step] += 1;
-    Promise.resolve().then(() => within(steps[step](work), timeouts[step === 'patch' ? 'ask' : step])).catch((error) => {
+    Promise.resolve().then(() => within(steps[step](work), timeouts[{ patch: 'ask', text: 'quick' }[step] ?? step])).catch((error) => {
       if (works.get(work.id) !== work) return;
       const message = String(error?.message ?? '');
       if (message.includes('models')) return fail(work, 'models_missing');
@@ -525,6 +638,7 @@ export function createPageLine({
 
   const failed = (page) => (error) => { if (page.alive) { close(page); tell([page], 'fail', error?.code ?? (error?.message === 'timeout' ? 'timeout' : classifyTranslationError(error))); } };
   function pump() {
+    places = new Map([...pages.values()].map((p) => [`${p.chapterKey}#${p.index}`, p]));
     // 1) المحفوظ أولًا، ثم الصور والبصمات. القريبة لا تنتظر أبدًا خلف تنزيل صفحات بعيدة
     const byDistance = (a, b) => distance(a) - distance(b);
     for (const page of [...pages.values()].filter((p) => p.step === 'load').sort(byDistance)) {
@@ -566,7 +680,16 @@ export function createPageLine({
     }
 
     // 3) Luna: ما قُرئ يُرسل. الصفحة أمامك وما بعدها لا تنتظر السقف
+    joinSeams();
+    for (const work of waiting('ask')) {
+      if (!waits(work).length && !unsent(work).length) work.step = 'text';
+      else if (!sendable(work).length) giveUp(work);
+    }
+    for (const work of waiting('text')) start(work, 'text');
+    // الصفحة السفلى تنتظر قراءة حدها (ثلث ثانية) فتُسأل مرة واحدة لا مرتين
+    const joining = (w) => ['ready', 'wait'].includes(sideOf(w, SIDES[0])) && Boolean(neighbour(placeOf(w), -1)?.work?.quick);
     for (const step of ['ask', 'patch']) for (const work of waiting(step).sort((a, b) => penalty(a) - penalty(b))) {
+      if (step === 'ask' && (joining(work) || !sendable(work).length)) continue;
       if (busy.ask + busy.patch >= asking && orderOf(work) > LEAD) break;
       start(work, step);
     }
@@ -578,6 +701,8 @@ export function createPageLine({
     const settled = now() - movedAt >= dwell;
     const allowed = (w) => {
       const ahead = nearest(w);
+      // الصورتان تُرسمان بعد قراءة حدهما. وما عاد من المحفوظ وفيه فقاعة عابرة ينتظر جارته: الجهاز يحتاجها ليرسم نصفه
+      if (waits(w).length || (w.restored && w.quick?.regions.some((r) => r.shared) && !SIDES.some(([, by]) => seams.get(seamKey(placeOf(w), by))?.shared?.length))) return false;
       // لا شيء يُرسم: الحكم وحده، بلا جهاز
       if (w.step === 'render' && !Object.values(w.arabic).some(hasArabic) && !w.noQuick) return true;
       if (!w.refresh && !w.late && ahead <= 1 && !covered(w)) return true;
@@ -621,11 +746,11 @@ export function createPageLine({
      * صفحة في الخط. `on`: ‏`bubbles(state)` كلما وصل عربي، `text(state)` النص اكتمل ولا رسم بعده الآن، `final(result)`
      * الصورة النهائية (أو صفحة بلا نص)، `fail(code)`. بعد `text`/`fail` تخرج من الخط. `again`: لا تُقرأ من المحفوظ بعنوانها (ملفها النهائي ضاع). `retry`: ضغطت «أعد»، فمحاولات الرسم تبدأ من جديد.
      */
-    add({ key, chapterKey, index, meta, load: loadImage, sync, via = 'reader', on, again = false, retry = false }) {
+    add({ key, chapterKey, index, meta, load: loadImage, sync, via = 'reader', on, again = false, retry = false, apart = null }) {
       const known = pages.get(key);
       if (known) { known.on = on; return; }
       if (Number(meta?.pageCount) > 0) counts.set(chapterKey, Number(meta.pageCount));
-      pages.set(key, { key, chapterKey, index, meta, load: loadImage, sync, via, on, again, retry, seq: seq++, since: now(), alive: true, step: 'load', work: null });
+      pages.set(key, { key, chapterKey, index, meta, load: loadImage, sync, via, on, again, retry, apart, seq: seq++, since: now(), alive: true, step: 'load', work: null });
       schedule();
     },
     focus(chapterKey, index, chapterRanks = null) {
