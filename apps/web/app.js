@@ -14,6 +14,7 @@
 
 // الـPWA: جسور الويب قبل أي وحدة تسأل عن الإضافات الأصلية. داخل الـAPK لا يفعل شيئًا.
 import './pwa/boot.js';
+import './lib/native-listeners.js';
 import { runMigrations } from './lib/migrations.js';
 import { supports } from './lib/capabilities.js';
 import { RELEASE, releaseNotesFor } from './lib/release.js';

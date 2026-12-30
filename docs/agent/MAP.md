@@ -511,6 +511,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `manga-twins.js` ~90L — أعمال مكررة بأسماء متقاربة: «City Of Sin» عند TeamX و«City of Sins» عند MangaSwat، و«Murim — exports: twins, twinAliases — tests: manga-twins.test.js
 - `manga-verdict.js` ~60L — exports: UNKNOWN_RETRY_MS, verdictOf, noteVerdicts, needsVerdict, workVerdict, _resetVerdicts — tests: user-english-sources.test.js
 - `migrations.js` ~50L — ترحيل البيانات المحلية بين الإصدارات (المنصتان). — exports: MIGRATIONS, runMigrations — tests: residency-ten-of-ten.test.js, update.test.js
+- `native-listeners.js` ~20L — جسر Capacitor يحفظ دالة كل مستمع ولا يحذفها بعد `remove()`، ويحفظها مرة ثانية مع نداء الإزالة نفسه (native-… — exports: releaseRemovedListeners — tests: native-listeners.test.js
 - `netpolicy.js` ~150L — كم يُسمح للتطبيق أن ينزّل خلفك، وعلى أي شبكة. — exports: PREFETCH_MODES, readNetwork, prefetchBudget, createNetworkPolicy — tests: netpolicy.test.js
 - `notifications.js` ~200L — قواعد الإشعارات عند العميل. — exports: NOTIFICATION_LABELS, NOTIFICATION_KINDS, stateOf, unreadCount, popupSettings, popupPatch, shouldToast, toastable +4 — tests: notifications-text.test.js, notifications.test.js, problem-report.test.js
 - `optimistic.js` ~400L — أثر الكتابة قبل أن يردّ الخادم. — exports: PROJECTIONS, projectQueue — tests: audit-sync-20261223.test.js, batch7-engineering-loop.test.js, library-model.test.js, manga-work.test.js +1
@@ -846,6 +847,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `owner-panel.js` ~550L — لوحة المالك (section of shell.js mountV35) — exports: confirmDanger, exportBackup, hostOf, makePasswordField, openAdminPanel, openSettingsPane, paintNotifyDots, passwordStrength +1 — tests: server-manage.test.js
 - `personal-rating.js` ~200L — التقييم الشخصي وأكملته: للأقسام الثلاثة (الجدولان واحدان، `series_ref` يميّز النوع) (section of shell.js mountV35) — exports: everyoneFace, openChapterRange, openShare, openWorkOptions, ratingOf, renderRating
 - `preview-sheet.js` ~150L — ورقة المعاينة (section of shell.js mountV35) — exports: previewWork
+- `saved-updates.js` ~30L — آخر ما عُرض في «آخر التحديثات» على الرئيسية، يُقرأ في الإقلاع بلا انتظار: مخزن الجهاز خلف جسر أندرويد، ورده… — exports: readSavedUpdates, saveUpdates — tests: saved-updates.test.js
 - `saved-works.js` ~100L — الأعمال المحفوظة (section of shell.js mountV35) — exports: descriptorOf, historyWorks, iAmOwner, inCollection, libraryEntry, libraryRows, qualifiesOwnView, recordChapterView +4
 - `section-switcher.js` ~150L — (section of shell.js mountV35) — exports: HOMES, beginSection, dock, idle, renderSection, sectionLayers, sectionsOpen, setSectionsOpen +2
 - `server-manage.js` ~200L — «إدارة الخادم»: روابط الدعوة وطلبات الانضمام. الأعضاء وإجراءاتهم في owner-panel.js (قائمة واحدة، لا اثنتان). — exports: settle, manageError, timeLeft, createServerManage — tests: server-manage.test.js
