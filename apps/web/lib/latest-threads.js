@@ -157,11 +157,13 @@ async function keep(store, events, origin, { onEvents = null, visible = () => tr
   if (!events.length) return;
   const tell = async (list) => { if (typeof onEvents === 'function' && list.length) { try { await onEvents(list); } catch { /* مستمع معطوب لا يوقف الحفظ */ } } };
   const room = new Map();
-  const first = [], rest = [];
-  for (const e of [...events].sort((x, y) => y.at - x.at)) {
+  const screen = new Set([...events].sort((x, y) => y.at - x.at).filter((e) => {
     const taken = room.get(e.section) ?? 0;
-    if (taken < SCREENFUL && visible(e)) { room.set(e.section, taken + 1); first.push(e); } else rest.push(e);
-  }
+    if (taken >= SCREENFUL || !visible(e)) return false;
+    room.set(e.section, taken + 1);
+    return true;
+  }));
+  const first = events.filter((e) => screen.has(e)), rest = events.filter((e) => !screen.has(e));
   if (first.length) await store.putEvents(first, { pinned: true, origin });
   await tell(first);
   for (let i = 0; i < rest.length; i += WRITE_BATCH) await store.putEvents(rest.slice(i, i + WRITE_BATCH), { pinned: true, origin });
