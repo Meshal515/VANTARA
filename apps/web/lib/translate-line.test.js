@@ -457,7 +457,9 @@ describe('a bubble the site cut between two pictures', () => {
     device.quick = (path) => (name(path) === 0 ? gate : undefined);
     const line = newLine();
     line.focus('c1', 1);
-    const [up, down] = [0, 1].map((i) => page(line, i));
+    // صورة العليا تصل بعد السفلى: لو سبقتها أخذت دور القراءة الوحيد، وهي هنا موقوفة عمدًا
+    const up = page(line, 0, { load: async () => { await until(() => calls.quick.length > 0); return `${FILE}/c1/0.jpg`; } });
+    const down = page(line, 1);
     expect(await until(() => shown(down.bubbles.at(-1)) === 1)).toBe(true);
     expect(asked()).toEqual([[1, ['b']]]);
     open();
