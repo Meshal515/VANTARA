@@ -52,6 +52,7 @@ import {
 import { evaluateVersionGate, normalizeChannel, normalizePlatform } from './version-gate.ts';
 import { completeSecurityEvents, listSecurityEvents, NEW_DEVICE_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, undoSecurityEvent } from './security-events.ts';
 import { archiveAccount, createMemberAccount, restoreArchived, returnableAccounts } from './member-return.ts';
+import { adminDeviceGate, APPROVE_DEVICE, approveDevice, PROVE_DEVICE, proveDevice } from './admin-devices.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -149,6 +150,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
   // جهاز مقبول في الخادم يفتح حسابًا لأول مرة: بأقوى رمز عليه (كلمة المرور ثم PIN)، وبلا رمز مباشرة مع تنبيه
   // لأجهزة صاحبه. الرمز مسؤولية صاحبه: لا موافقة من المالك تغني عنه ولا تُطلب (قرار المالك، 5 ديسمبر 2026).
   let pinVerified = false;
+  let passwordVerified = false;
   if (!trusted) {
     // لا يُكشف وجود الحساب ولا العضوية لجهاز غير عضو
     const membershipRow = await env.DB.prepare(`SELECT status, credential_hash FROM server_memberships WHERE device_id = ?`)
@@ -195,7 +197,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
         if (body?.['password'] !== undefined) {
           const pwCheck = await verifyPassword(env, userId, body['password'], now);
           if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
-          proven = true;
+          proven = passwordVerified = true;
         } else if (memberProven) {
           return json({ error: 'password_required' }, { status: 401 });
         }
@@ -222,12 +224,13 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
           return json({ error: 'limit_reached' }, { status: 409 });
         }
         await env.DB.prepare(
-          `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-           VALUES (?, ?, ?, ?, ?, NULL)
+          // بلا كلمة المرور لا يدير الجهاز الخادم إن كان الحساب للمالك (admin-devices.ts)
+          `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at, admin_pending_at)
+           VALUES (?, ?, ?, ?, ?, NULL, ?)
            ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
-             pin_grant_hash = NULL`, // جهاز رجع بعد إلغاء لا يستعمل إذن PIN قديمًا: يثبت PIN من جديد
+             pin_grant_hash = NULL, admin_pending_at = excluded.admin_pending_at`, // جهاز رجع بعد إلغاء لا يستعمل إذن PIN قديمًا: يثبت PIN من جديد
         )
-          .bind(deviceId, userId, credentialHash, now, now)
+          .bind(deviceId, userId, credentialHash, now, now, passwordVerified ? null : now)
           .run();
         if (activeMember) await bindMemberDeviceUser(env, deviceId, userId);
         // كل حساب ينفتح على جهاز لأول مرة يظهر لأجهزته الأقدم، ومنها يُخرَج بضغطة
@@ -343,6 +346,8 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
   // نفس البوابة العامة: موقوف أو جهاز ملغى لا يغيّر شيئًا في حسابه
   const blocked = await sessionGate(env, claims, { allowPendingDelete: true });
   if (blocked) return blocked;
+  const limited = await adminDeviceGate(env, claims, path);
+  if (limited) return limited;
   const state = await lifecycleOf(env, claims.userId);
   if (!state) return json({ error: 'unknown_account' }, { status: 404 });
   const finishing = path === '/v1/accounts/restore' || path === '/v1/accounts/delete/commit';
@@ -501,7 +506,7 @@ async function logoutAll(request: Request, env: Env, now: number): Promise<Respo
   const claims = await requireIdentity(request, env, now);
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
   // جهاز أُلغي (ضاع وأُخرج) لا يُخرج بقية أجهزة الحساب برمزه الباقي: بوابة الجلسة نفسها
-  const blocked = await sessionGate(env, claims);
+  const blocked = (await sessionGate(env, claims)) ?? (await adminDeviceGate(env, claims, '/v1/device/logout-all'));
   if (blocked) return blocked;
   // جهاز جديد على الحساب لا يُخرج الأجهزة الأقدم منه فورًا: يتأجل إخراجها حتى تنتهي مهلة «لست أنا»
   const guard = await newDeviceGuard(env, claims, now);
@@ -551,9 +556,9 @@ async function deviceRef(env: Env, deviceId: string): Promise<string> {
 /** «أجهزتي»: الأجهزة الداخلة على هذا الحساب الآن، والجهاز الحالي معلَّم. */
 async function listDevices(env: Env, claims: { userId: string; deviceId: string }): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT device_id, label, created_at, last_used_at FROM trusted_devices
+    `SELECT device_id, label, created_at, last_used_at, admin_pending_at FROM trusted_devices
       WHERE user_id = ? AND revoked_at IS NULL ORDER BY last_used_at DESC LIMIT 50`,
-  ).bind(claims.userId).all<{ device_id: string; label: string | null; created_at: number; last_used_at: number }>();
+  ).bind(claims.userId).all<{ device_id: string; label: string | null; created_at: number; last_used_at: number; admin_pending_at: number | null }>();
   const devices = await Promise.all((results ?? []).map(async (row) => {
     const [platform, channel] = String(row.label ?? '').split(':');
     return {
@@ -563,9 +568,19 @@ async function listDevices(env: Env, claims: { userId: string; deviceId: string 
       addedAt: row.created_at,
       lastUsedAt: row.last_used_at,
       current: row.device_id === claims.deviceId,
+      admin: row.admin_pending_at === null,
     };
   }));
   return json({ devices });
+}
+
+/** الجهاز صاحب المرجع على هذا الحساب، أو null. */
+async function deviceByRef(env: Env, userId: string, ref: string): Promise<string | null> {
+  const { results } = await env.DB.prepare(
+    'SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL',
+  ).bind(userId).all<{ device_id: string }>();
+  for (const row of results ?? []) if ((await deviceRef(env, row.device_id)) === ref) return row.device_id;
+  return null;
 }
 
 /** يُخرج جهازًا واحدًا (ضاع أو بِيع) من هذا الحساب: جلسته تسقط فورًا، ولا إشعارات تصله. الجهاز الحالي يخرج بالخروج نفسه. */
@@ -573,11 +588,7 @@ async function revokeDevice(request: Request, env: Env, claims: { userId: string
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const ref = typeof body?.['ref'] === 'string' ? body['ref'] : '';
   if (!ref) return json({ error: 'bad_request' }, { status: 400 });
-  const { results } = await env.DB.prepare(
-    'SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL',
-  ).bind(claims.userId).all<{ device_id: string }>();
-  let target: string | null = null;
-  for (const row of results ?? []) if ((await deviceRef(env, row.device_id)) === ref) target = row.device_id;
+  const target = await deviceByRef(env, claims.userId, ref);
   if (!target) return json({ error: 'unknown_device' }, { status: 404 });
   if (target === claims.deviceId) return json({ error: 'current_device' }, { status: 409 });
   // جهاز جديد على الحساب يُخرج جهازًا أقدم منه: يتأجل حتى تنتهي مهلة «لست أنا»
@@ -759,7 +770,7 @@ export default {
 
       const claims = await requireIdentity(request, env, now);
       if (!claims) return json({ error: 'unauthorized' }, { status: 401 }, cors);
-      const blocked = await sessionGate(env, claims);
+      const blocked = (await sessionGate(env, claims)) ?? (await adminDeviceGate(env, claims, path));
       if (blocked) return new Response(blocked.body, { status: blocked.status, headers: { ...JSON_HEADERS, ...cors } });
 
       if (path === '/v1/latest/collector-policy' && request.method === 'GET') {
@@ -795,6 +806,13 @@ export default {
       }
       if (path === '/v1/admin/end-membership' && request.method === 'POST') {
         const response = await endMemberMembership(request, env, claims.userId, now, claims.deviceId);
+        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
+      }
+      if ((path === APPROVE_DEVICE || path === PROVE_DEVICE) && request.method === 'POST' && (await isOwner(env, claims.userId))) {
+        const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+        const response = path === PROVE_DEVICE
+          ? await proveDevice(env, claims, body, now)
+          : await approveDevice(env, claims, body, (ref) => deviceByRef(env, claims.userId, ref));
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/server/meta' && (request.method === 'POST' || request.method === 'PATCH')) {
@@ -839,7 +857,8 @@ export default {
         const response = await listTrust(env, claims.userId);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
-      if (path === '/v1/trust/add' && request.method === 'POST') {
+      // إضافة موثوق وإصدار رمز لغيرك يفتحان حسابًا: لا من جهاز جديد على الحساب وأجهزته الأقدم لم تره بعد
+      if ((path === '/v1/trust/add' || path === '/v1/trust/issue-code') && request.method === 'POST') {
         const guard = await newDeviceGuard(env, claims, now);
         if (guard) {
           return new Response(JSON.stringify({ error: 'new_device_restricted', retryAt: guard.addedAt + NEW_DEVICE_MS }), {
@@ -847,15 +866,11 @@ export default {
             headers: { ...JSON_HEADERS, ...cors },
           });
         }
-        const response = await addTrustedMember(request, env, claims.userId, now);
+        const response = await (path === '/v1/trust/add' ? addTrustedMember : issueTrustRecoveryCode)(request, env, claims.userId, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/trust/remove' && request.method === 'POST') {
         const response = await removeTrustedMember(request, env, claims.userId, now);
-        return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
-      }
-      if (path === '/v1/trust/issue-code' && request.method === 'POST') {
-        const response = await issueTrustRecoveryCode(request, env, claims.userId, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
 

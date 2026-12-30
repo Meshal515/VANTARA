@@ -818,6 +818,24 @@ describe('BE-02 «لست أنا» guard covers logout-all, accounts/delete, and 
     const oldAuth = await bearer(userId, member.deviceId);
     expect((await call(t.env, 'POST', '/v1/trust/add', { trustedUserId: ownerId }, oldAuth)).status).toBe(200);
   });
+
+  it('a newly added device cannot issue a recovery code in the account owner\'s name while older devices exist', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const member = { deviceId: 'be02-old-device-005', deviceCredential: 'be02-old-cred-000000000000005' };
+    const added = { deviceId: 'be02-new-device-006', deviceCredential: 'be02-new-cred-000000000000006' };
+    const adOld = await admit(t, owner, member);
+    await admit(t, owner, added);
+    const userId = ((await (await newAccount(t.env, adOld, member, { username: 'trustee', displayName: 'Trustee' })).json()) as { userId: string }).userId;
+    expect((await call(t.env, 'POST', '/v1/trust/add', { trustedUserId: userId }, owner)).status).toBe(200);
+    t.db.prepare('UPDATE trusted_devices SET created_at = created_at - 60000 WHERE user_id = ? AND device_id = ?').run(userId, member.deviceId);
+    expect((await session(t.env, userId, added.deviceId, added.deviceCredential)).status).toBe(200);
+
+    const refused = await call(t.env, 'POST', '/v1/trust/issue-code', { ownerUserId: ownerId }, await bearer(userId, added.deviceId));
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ error: 'new_device_restricted' });
+    const issued = await call(t.env, 'POST', '/v1/trust/issue-code', { ownerUserId: ownerId }, await bearer(userId, member.deviceId));
+    expect(issued.status).toBe(200);
+  });
 });
 
 describe('BE-03, BE-04, BE-05: membership suspension, snapshot gate, and adopt owner badge', () => {

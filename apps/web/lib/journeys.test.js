@@ -433,6 +433,33 @@ describe('real journeys against the real server', () => {
     expect(await older.signIn(server, serverId, userId, '2468', 'newer-password-1')).toBeNull();
   });
 
+  it('the owner opens their account on a second phone: it works like any account, and manages the server only after «it was me» on the first phone', async () => {
+    const server = await realServer();
+    const ownerId = server.t.db.prepare("SELECT user_id FROM accounts WHERE badge = 'owner'").get().user_id;
+    const first = phoneApp('android-owner-first-01');
+    first.storage.setItem('vantara.device.id:srv-main', 'owner-device-000001');
+    first.storage.setItem('vantara.device.credential:srv-main', 'owner-credential-at-least-32-chars-01');
+    const second = phoneApp('android-owner-second-1');
+    const saved = await second.requestToJoin(server);
+    await server.approveAll();
+    await second.checkPending(server, saved.id);
+    const manage = (app) => app.withSession(server, saved.id, ownerId, null, async (sync) => {
+      await sync.pull();
+      return { status: (await sync.adminCall('accounts')).status, signedIn: sync.signedIn };
+    });
+    expect(await manage(second)).toEqual({ status: 403, signedIn: true });
+    expect((await manage(first)).status).toBe(200);
+    await first.withSession(server, saved.id, ownerId, null, async (sync) => {
+      const { createSecurityNotice } = await import('../screens/security-notice.js');
+      await createSecurityNotice({ getSync: () => sync }).check();
+      const mine = [...document.querySelectorAll('button')].find((b) => b.textContent === 'هذا أنا');
+      mine.click();
+      await vi.waitFor(() => expect(document.querySelector('.security-notice')).toBeNull());
+    });
+    expect((await manage(second)).status).toBe(200);
+    expect(server.refused).toEqual([]);
+  });
+
   it('a member phone whose saved member token was lost (approved on an old build) still sees the accounts and opens one without a code', async () => {
     const server = await realServer();
     const created = await createAccount(server.t.env, Date.now(), { username: 'no_code_member', displayName: 'بلا رمز' });

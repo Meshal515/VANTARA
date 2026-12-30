@@ -84,16 +84,19 @@ export async function completeSecurityEvents(env: Env, now: number, userId: stri
 /**
  * يثبت أن الطالب جهاز موثوق على الحساب (معرّفه واعتماده)، بلا جلسة ولا رمز. يرجع وقت إضافته إلى الحساب أو null.
  */
-async function provenDevice(env: Env, body: Record<string, unknown> | null): Promise<{ userId: string; deviceId: string; addedAt: number } | null> {
+async function provenDevice(env: Env, body: Record<string, unknown> | null): Promise<{ userId: string; deviceId: string; addedAt: number; limited: boolean } | null> {
   const userId = typeof body?.['userId'] === 'string' ? body['userId'] : '';
   const deviceId = typeof body?.['deviceId'] === 'string' ? body['deviceId'] : '';
   const credential = body?.['deviceCredential'];
   if (!userId || deviceId.length < 8 || typeof credential !== 'string' || credential.length < 16) return null;
   const hash = await hmacHex(env.VANTARA_DEVICE_PEPPER, credential);
   const row = await env.DB.prepare(
-    'SELECT created_at FROM trusted_devices WHERE device_id = ? AND user_id = ? AND credential_hash = ? AND revoked_at IS NULL',
-  ).bind(deviceId, userId, hash).first<{ created_at: number }>();
-  return row ? { userId, deviceId, addedAt: row.created_at } : null;
+    `SELECT t.created_at, (a.badge = 'owner' AND t.admin_pending_at IS NOT NULL) AS limited
+       FROM trusted_devices t JOIN accounts a USING (user_id)
+      WHERE t.device_id = ? AND t.user_id = ? AND t.credential_hash = ? AND t.revoked_at IS NULL`,
+  ).bind(deviceId, userId, hash).first<{ created_at: number; limited: number | null }>();
+  // جهاز غير إداري على حساب المالك لا يحكم على أجهزته الأخرى (admin-devices.ts)
+  return row ? { userId, deviceId, addedAt: row.created_at, limited: Boolean(row.limited) } : null;
 }
 
 /** التغييرات المفتوحة التي يستطيع هذا الجهاز إلغاءها (أُجريت من جهاز أحدث منه). */
@@ -102,12 +105,17 @@ export async function listSecurityEvents(request: Request, env: Env, now: number
   const device = await provenDevice(env, body);
   if (!device) return jsonOut({ error: 'device_untrusted' }, 401);
   await completeSecurityEvents(env, now, device.userId);
+  if (device.limited) return jsonOut({ events: [] });
+  // needsAdmin: الجهاز الجديد على حساب المالك ولم يُعتمد للإدارة بعد؛ «هذا أنا» من هنا يعتمده (approve-device)
   const { results } = await env.DB.prepare(
-    `SELECT id, kind, created_at, undo_until FROM security_events
-      WHERE user_id = ? AND status = 'OPEN' AND actor_added_at > ? AND actor_device_id != ?
-      ORDER BY created_at DESC LIMIT 20`,
-  ).bind(device.userId, device.addedAt, device.deviceId).all<{ id: string; kind: string; created_at: number; undo_until: number }>();
-  return jsonOut({ events: (results ?? []).map((e) => ({ id: e.id, kind: e.kind, at: e.created_at, undoUntil: e.undo_until })) });
+    `SELECT e.id, e.kind, e.created_at, e.undo_until,
+            EXISTS (SELECT 1 FROM trusted_devices t JOIN accounts a ON a.user_id = t.user_id AND a.badge = 'owner'
+                     WHERE t.device_id = e.actor_device_id AND t.user_id = e.user_id AND t.revoked_at IS NULL AND t.admin_pending_at IS NOT NULL) AS needs_admin
+       FROM security_events e
+      WHERE e.user_id = ? AND e.status = 'OPEN' AND e.actor_added_at > ? AND e.actor_device_id != ?
+      ORDER BY e.created_at DESC LIMIT 20`,
+  ).bind(device.userId, device.addedAt, device.deviceId).all<{ id: string; kind: string; created_at: number; undo_until: number; needs_admin: number }>();
+  return jsonOut({ events: (results ?? []).map((e) => ({ id: e.id, kind: e.kind, at: e.created_at, undoUntil: e.undo_until, needsAdmin: Boolean(e.needs_admin) })) });
 }
 
 /** «لست أنا»: يرجع كلمة المرور والرمز كما كانا، ويُخرج الجهاز الجديد، ويلغي ما تأجل إخراجه. */
@@ -121,7 +129,7 @@ export async function undoSecurityEvent(request: Request, env: Env, now: number)
       WHERE id = ? AND user_id = ? AND status = 'OPEN'`,
   ).bind(eventId, device.userId).first<{ id: string; actor_device_id: string; actor_added_at: number; undo_until: number }>();
   // الجهاز الأحدث لا يلغي تغيير جهاز أقدم منه، ولا يلغي أحد تغييره هو
-  if (!event || event.undo_until <= now || event.actor_added_at <= device.addedAt || event.actor_device_id === device.deviceId) {
+  if (!event || device.limited || event.undo_until <= now || event.actor_added_at <= device.addedAt || event.actor_device_id === device.deviceId) {
     return jsonOut({ error: 'not_undoable' }, 409);
   }
   // ما يُرجَع هو ما قبل أول تغيير مفتوح من هذا الجهاز، أيًّا كان الحدث المضغوط: «ما قبل» تغييره الثاني هو رمزه الأول،

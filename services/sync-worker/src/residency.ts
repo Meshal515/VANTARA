@@ -4,7 +4,7 @@
  */
 
 import { mintIdentityToken } from '@vantara/domain';
-import { checkPin, DELETE_NETWORK_ALLOWANCE_MS, isOwner, MAX_ACCOUNTS, normalizeUsername, OWNER_DELETE_GRACE_MS, pinOf, SEAT_SQL } from './accounts.ts';
+import { checkPin, createAccount, DELETE_NETWORK_ALLOWANCE_MS, isOwner, MAX_ACCOUNTS, normalizeUsername, OWNER_DELETE_GRACE_MS, pinOf, SEAT_SQL } from './accounts.ts';
 import { commitAtNextRevision } from './index.ts';
 import type { Env } from './types.ts';
 
@@ -277,6 +277,20 @@ export async function adoptServer(
 }
 
 /**
+ * المالك حذف حسابه نفسه: الخادم بأعضائه بلا أحد يديره ولا يقبل أحدًا. الاسترداد يعطيه حساب مالك جديدًا فارغًا
+ * (الأعضاء وبياناتهم كما هم)، ولو كانت المقاعد كاملة. شرط الملكية داخل العبارة: استردادان معًا لا يصنعان مالكين.
+ */
+async function replaceDeletedOwner(env: Env, now: number, deletedOwnerId: string): Promise<void> {
+  for (const username of ['owner', `owner_${randomHex(3)}`]) {
+    const created = await createAccount(env, now, { username, displayName: 'المالك' }, (userId, exists) => [
+      env.DB.prepare(`UPDATE server_bootstrap SET owner_user_id = ? WHERE id = 1 AND owner_user_id = ? AND ${exists}`).bind(userId, deletedOwnerId, userId),
+      env.DB.prepare(`UPDATE accounts SET badge = 'owner' WHERE user_id = ? AND EXISTS (SELECT 1 FROM server_bootstrap WHERE id = 1 AND owner_user_id = ?)`).bind(userId, userId),
+    ], { overLimit: true });
+    if (created.ok || created.error !== 'username_taken') return;
+  }
+}
+
+/**
  * استرجاع ملكية الخادم على هذا الجهاز، لصاحب حساب Cloudflare وحده: المالك الوحيد بلا رمز، أو بجهاز أضاع اعتماده،
  * لا يرجع بطلب (هو من يوافق على الطلبات). التطبيق يضع سرًا عشوائيًا جديدًا في VANTARA_BOOTSTRAP_SECRET بمفتاح
  * Cloudflare (صلاحية من يملك الخادم فعليًا ويستطيع استبداله كله)، يستدعي هذا المسار، ثم يحذف السر.
@@ -294,12 +308,18 @@ export async function recoverOwner(request: Request, env: Env, now: number): Pro
   if (deviceId.length < 8 || deviceId.length > 128 || !validSecret(deviceCredential)) {
     return json({ error: 'bad_device_proof' }, { status: 400 });
   }
-  const owner = await env.DB.prepare(
-    `SELECT b.owner_user_id AS user_id, a.username FROM server_bootstrap b
-       JOIN accounts a ON a.user_id = b.owner_user_id AND a.lifecycle IN ('ACTIVE', 'ARCHIVED')
+  const readOwner = () => env.DB.prepare(
+    `SELECT b.owner_user_id AS user_id, a.username, a.lifecycle FROM server_bootstrap b
+       LEFT JOIN accounts a ON a.user_id = b.owner_user_id AND a.lifecycle != 'DELETED'
       WHERE b.id = 1`,
-  ).first<{ user_id: string; username: string }>();
+  ).first<{ user_id: string; username: string | null; lifecycle: string | null }>();
+  let owner = await readOwner();
   if (!owner) return json({ error: 'not_bootstrapped' }, { status: 404 });
+  if (!owner.username) {
+    await replaceDeletedOwner(env, now, owner.user_id);
+    owner = await readOwner();
+    if (!owner?.username) return json({ error: 'owner_unavailable' }, { status: 409 });
+  }
   const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);
   const memberToken = randomHex(24);
   const memberTokenHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`);
@@ -308,7 +328,7 @@ export async function recoverOwner(request: Request, env: Env, now: number): Pro
       `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
        VALUES (?, ?, ?, ?, ?, NULL)
        ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
-         pin_grant_hash = NULL`,
+         pin_grant_hash = NULL, admin_pending_at = NULL`,
     ).bind(deviceId, owner.user_id, credentialHash, now, now),
     env.DB.prepare(
       `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
@@ -318,7 +338,11 @@ export async function recoverOwner(request: Request, env: Env, now: number): Pro
     ).bind(deviceId, owner.user_id, memberTokenHash, now, credentialHash),
     env.DB.prepare(`UPDATE account_claims SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
     env.DB.prepare(`UPDATE membership_requests SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
-    env.DB.prepare(`UPDATE accounts SET lifecycle = 'ACTIVE' WHERE user_id = ? AND lifecycle = 'ARCHIVED'`).bind(owner.user_id),
+    // ومن بدأ حذف حسابه ثم استرد خادمه قبل المسح: الاسترداد يلغي الحذف
+    env.DB.prepare(
+      `UPDATE accounts SET lifecycle = 'ACTIVE', archived_at = NULL, archived_by = NULL, delete_requested_at = NULL, delete_requested_by = NULL, purge_after = NULL
+        WHERE user_id = ? AND lifecycle IN ('ARCHIVED', 'PENDING_DELETE')`,
+    ).bind(owner.user_id),
   ]);
   await bumpInfoRev(env);
   return json({ recovered: true, memberToken, user: { userId: owner.user_id, username: owner.username } });
@@ -1061,11 +1085,12 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
       `DELETE FROM notify_devices WHERE user_id = ? AND (device_id IS NULL OR device_id != ?)`,
     ).bind(account.user_id, deviceId),
     env.DB.prepare(
-      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
-       VALUES (?, ?, ?, ?, ?, NULL)
+      // رمز الصديق يعيد الحساب، ولا يعطي إدارة الخادم (admin-devices.ts)
+      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at, admin_pending_at)
+       VALUES (?, ?, ?, ?, ?, NULL, ?)
        ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
-         pin_grant_hash = NULL`,
-    ).bind(deviceId, account.user_id, credentialHash, now, now),
+         pin_grant_hash = NULL, admin_pending_at = excluded.admin_pending_at`,
+    ).bind(deviceId, account.user_id, credentialHash, now, now, now),
     env.DB.prepare(
       // عضوية هذا الجهاز (قبلها المالك) تُربط بالحساب المسترد، ورمز عضوية جديد له؛ لا عضوية تُنشأ هنا
       `UPDATE server_memberships SET user_id = ?, member_token_hash = ?, credential_hash = ?
