@@ -38,7 +38,8 @@ export function createStremioAdapter({ manifest, manifestUrl, transport, runtime
     } catch (error) {
       if (error?.name === "AbortError") throw new StremioError("ABORTED", name, { name: "AbortError" });
       // الموقع طلب التوقف (قاطع الدائرة): السبب العربي الصريح يصل كما هو، لا «فشل الطلب»
-      if (error?.code === "HOST_COOLING") throw error;
+      // وموقع ينتظر تحقق المستخدم: الرمز والمضيف يصلان الشاشة فيظهر زر «تحقق»
+      if (error?.code === "HOST_COOLING" || error?.code === "VERIFICATION_REQUIRED") throw error;
       if (error?.name === "TimeoutError") throw new StremioError("TIMEOUT", name, { name: "TimeoutError" });
       const status = typeof error?.status === "number" && Number.isInteger(error.status) && error.status >= 100 && error.status <= 599 ? error.status : undefined;
       throw new StremioError(status ? `HTTP_${status}` : "REQUEST_FAILED", name, { status });

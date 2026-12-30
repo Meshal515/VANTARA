@@ -10,12 +10,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## android/app/src/main/kotlin/com/vantara/addons/
 - `AddonConfigureActivity.kt` ~100L — exports: AddonConfigureActivity
 - `AddonConfigureLinks.kt` ~50L — exports: AddonConfigureLinks
-- `AddonEnginePlugin.kt` ~50L — exports: AddonEnginePlugin
+- `AddonEnginePlugin.kt` ~60L — exports: AddonEnginePlugin
 - `NativeAddonCandidates.kt` ~80L — exports: NativeAddonCandidates
 - `NativeAddonMediaNetwork.kt` ~80L
 - `NativeAddonNetwork.kt` ~20L
 - `NativeStremioProvider.kt` ~50L — exports: NativeAddonEpisode, NativeStremioProvider
-- `RemoteAddonClient.kt` ~200L — exports: AddonHttpException, RemoteAddonClient
+- `RemoteAddonClient.kt` ~250L — exports: AddonHttpException, AddonChallengeException, RemoteAddonClient
 - `SubtitleProviders.kt` ~100L — exports: AddonSubtitleProvider, AddonSubtitle, SubtitleProviders
 - `SubtitleSession.kt` ~20L — exports: SubtitleSession
 
@@ -177,6 +177,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `MangaSelfUpdate.kt` ~40L — exports: MangaSelfUpdate
 - `NativeExtensionIcons.kt` ~250L — exports: NativeExtensionIcons, NativeIconBounds, NativeIconArchive, NativeIconPngStore
 - `NativeIconCache.kt` ~20L — exports: NativeIconCache
+- `SitePageRequests.kt` ~20L — exports: SitePageRequests
 - `StoragePlugin.kt` ~150L — exports: StoragePlugin
 - `SystemUiPlugin.kt` ~400L — exports: DocumentVerifyResult, SafDocumentSessionStore, SystemUiPlugin
 - `UpdatePreflight.kt` ~60L — exports: UpdatePreflight
@@ -245,7 +246,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `VerificationActivity.kt` ~400L — exports: VerificationActivity
 - `VerificationCoordinator.kt` ~60L — exports: VerificationCoordinator
 - `VerificationPlugin.kt` ~250L — exports: VerificationPlugin
-- `VerificationPolicy.kt` ~200L — exports: VerificationPolicy, VerificationPending, VerificationLedger
+- `VerificationPolicy.kt` ~250L — exports: VerificationPolicy, VerificationPending, VerificationLedger
 - `VerificationTrace.kt` ~90L — exports: VerificationTrace, DebugCrashLog, DebugVerificationLog
 - `VerificationTunnel.kt` ~150L — exports: VerificationTunnel
 
@@ -307,7 +308,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## android/app/src/main/kotlin/eu/kanade/tachiyomi/network/interceptor/
 - `BrowserVerificationInterceptor.kt` ~500L — exports: BrowserVerificationException, BrowserVerifyState, BrowserVerificationInterceptor
 - `CloudflareInterceptor.kt` ~1.1kL — Vendored Tachiyomi network API. Inspired by Mihon's WebView-based — exports: CloudflareCooldownAction, ValidatedByteFetch, RefCountedHostLocks, CloudflareInterceptor, CloudflareBypassException
-- `CloudflareRequestPolicy.kt` ~50L — exports: CloudflareRequestKind, HumanChallengeStep, SourceVerificationRequests
+- `CloudflareRequestPolicy.kt` ~60L — exports: CloudflareRequestKind, HumanChallengeStep, SolveOutcome, UnsolvedChallenge, SourceVerificationRequests
 - `HostCircuitBreaker.kt` ~150L — exports: HostCoolingException, HostCircuitBreaker, HostBreaker
 - `HttpsUpgradeInterceptor.kt` ~50L — exports: HttpsUpgradeInterceptor
 - `RateLimitInterceptor.kt` ~100L — exports: RateLimitInterceptor
@@ -407,7 +408,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `native-catalog.js` ~250L — Source-scoped bridge facade. Does not install, register, migrate, or assess playback health. — exports: diagnoseManagedAddon, createNativeCatalog — tests: great-stabilization.integration.test.js, native-catalog.test.js
 - `native-preparation.js` ~100L — exports: nativeAddonPreparation — tests: native-preparation.test.js
 - `native-runtime.js` ~200L — exports: nativeStore, getNativeAddonRuntime — tests: native-runtime.test.js
-- `native-transport.js` ~50L — exports: createNativeTransport — tests: native-transport.test.js
+- `native-transport.js` ~60L — exports: createNativeTransport — tests: native-transport.test.js
 - `registry.js` ~500L — exports: DOWNGRADE_REFUSED, PROBATION_MS, PROBATION_FAILS, OUT_OF_REPOSITORY, createAddonRegistry — tests: addons-view.test.js, default-addons.test.js, persistent-addons.test.js, registry.test.js
 - `release-info.js` ~150L — ما تقوله نسخة الإضافة عن نفسها، مقروءًا للمستخدم. — exports: sizeBytes, formatSize, parseRelease, swarmTier, releaseScore, specLine, swarmText — tests: release-info.test.js
 - `runtime.js` ~600L — exports: createAddonRuntime, getAddonRuntime — tests: contracts.test.js, integration.test.js, persistent-addons.test.js, runtime.test.js +1
@@ -423,7 +424,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## apps/web/addons/adapters/
 - `bundled.js` ~20L — Facade فوق المصدر المشحون؛ لا parser جديد ولا تغيير لشكل memo. — exports: createBundledAdapter — tests: bundled.test.js
 - `remote.js` ~90L — exports: createRemoteAdapter — tests: remote.test.js
-- `stremio.js` ~90L — exports: createStremioAdapter — tests: stremio-conformance.test.js, stremio-oct9-conformance.test.js, stremio.test.js
+- `stremio.js` ~90L — exports: createStremioAdapter — tests: native-transport.test.js, stremio-conformance.test.js, stremio-oct9-conformance.test.js, stremio.test.js
 
 ## apps/web/bridge/
 - `vantara-bridge.js` ~750L — جسر فانتارا الخاص — انشره في حسابك على Cloudflare Workers. — exports: APP_AGENT, FetchFailure, USER_AGENT, challengeOf, createHandler, default, overLimit, upstream +1
@@ -481,8 +482,9 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `discovery-diagnostics.js` ~100L — Local Debug evidence only: bounded, never persisted or sent to analytics. — exports: isDiscoveryDebug, setDiscoveryDebug, beginDiscovery, discoveryDiagnostics, summarizeDiscovery — tests: anime-engine.test.js, anime-work.test.js, discovery-diagnostics.test.js
 - `engine-marks.js` ~20L — علامات محركات الإضافات ووسائل النقل (SVG داخلي بلون النص): مصدر واحد لإدارة الإضافات (addons-hub) ولعناوين … — exports: ENGINE_MARKS, engineMark
 - `episode-align.js` ~60L — «الحلقة 3» نفس الحلقة في كل المصادر التي تُجمع سيرفراتها في قائمة واحدة — نفس قاعدة Android — exports: episodeWords, identifiesEpisode, alignEpisode, movieListing — tests: episode-align.test.js
-- `extension-engine.js` ~500L — محرّك الإضافات — جهة القارئ. — exports: onSourcesChanged, onLocalExtensionChange, migrateBuiltins, KEIYOUSHI, migrateDesktopBuiltins, isAvailable, sources, prepare +19 — tests: addons-v7.test.js, builtin-migration.test.js, extension-engine-entitlement.test.js, filler-search.test.js +13
-- `extension-sync.js` ~200L — المرحلة 3 من «صفر مصادر مدمجة» (docs/audits/ZERO_BUILTIN_MIGRATION_PLAN.md): قائمة الإضافات في حسابك. — exports: REPO_PREFIX, EXT_PREFIX, fieldKey, readAccount, fieldFor, planSync, startExtensionSync — tests: extension-sync.test.js, great-stabilization.integration.test.js
+- `extension-consent.js` ~50L — سؤال المستودع الجديد: حسابك يذكر مستودع إضافات ليس على هذا الجهاز، والإضافة كود يعمل داخل التطبيق، فتُضاف ب… — exports: repositoryPlace, extensionCount, showExtensionConsent
+- `extension-engine.js` ~500L — محرّك الإضافات — جهة القارئ. — exports: onSourcesChanged, onLocalExtensionChange, migrateBuiltins, KEIYOUSHI, migrateDesktopBuiltins, isAvailable, sources, prepare +19 — tests: addons-v7.test.js, builtin-migration.test.js, extension-engine-entitlement.test.js, extension-sync.test.js +14
+- `extension-sync.js` ~300L — المرحلة 3 من «صفر مصادر مدمجة» (docs/audits/ZERO_BUILTIN_MIGRATION_PLAN.md): قائمة الإضافات في حسابك. — exports: REPO_PREFIX, EXT_PREFIX, fieldKey, readAccount, fieldFor, planSync, startExtensionSync — tests: extension-sync.test.js, great-stabilization.integration.test.js
 - `extensions-transfer.js` ~200L — «إضافاتي» في ملف واحد ينتقل بين أجهزتك ومنصاتك (طلب المالك، 20 نوفمبر 2026). — exports: FORMAT, VERSION, GROUPS, collectExtensions, serialize, parseExtensions, planImport, installItem +2 — tests: extensions-transfer.test.js
 - `follow-time.js` ~150L — Native time is journaled independently of the WebView, then handed off durably. — exports: nativeFollowTime, setReaderTime, listenFollowForeground, mergeCredits, flushFollowTime, FLUSH_EVERY_MS, collectFollowTime — tests: follow-time.test.js
 - `force-update.js` ~400L — شاشة التحديث الإجباري — VANTARA (Android وWindows). — exports: LATEST_RELEASE_URL, showForceUpdate, isForceUpdateActive, _resetForceUpdateForTests — tests: audit-playback-20261223.test.js, batch7-engineering-loop.test.js, force-update.test.js
@@ -541,7 +543,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `source-policy.js` ~150L — exports: ARABIC, FOREIGN, MIXED, BLOCKED, isUnmoderatedAggregator, sourceTier, tierFromId, noteSourceTiers +11 — tests: final-stabilization.test.js, great-stabilization.integration.test.js, latest-atomic-pipeline.test.js, source-policy-feed.test.js +1
 - `source-report.js` ~150L — صحة المصادر كما يراها هذا الجهاز، تُرسل للخادم عدّاداتٍ مجمّعة — exports: connectSourceReports, outcomeOf, reasonOf, reportedSourceId, reportSource, flushSourceReports, _pending, playbackHealth — tests: covers.test.js, playback-health.test.js, source-latest.test.js, source-report.test.js +1
 - `source-states.js` ~100L — exports: STATE, STATE_AR, errorState, searchState, playState, overallSearchState, REJECT_AR, routeFailureMessage — tests: cinema-identity.test.js, route-failure.test.js
-- `source-verification.js` ~250L — exports: verificationMessage, nativeVerificationPlugin, isSourceChallenge, createSourceVerification, verifySourceDomains — tests: source-verification-ledger.test.js, source-verification-replay.test.js, source-verification.test.js
+- `source-verification.js` ~250L — exports: verificationMessage, nativeVerificationPlugin, isSourceChallenge, sameSite, onSourceVerified, verificationCovers, createSourceVerification, verifySourceDomains — tests: source-mode.test.js, source-verification-ledger.test.js, source-verification-replay.test.js, source-verification.test.js
 - `start-memory.js` ~50L — ذاكرة بدء التشغيل على هذا الجهاز: كم استغرق التورنت حتى أول إطار، حسب صفاته (الترميز، — exports: FAIL_MS, startFeatures, rememberStart, knownStart — tests: server-sheet.test.js
 - `storage-relief.js` ~50L — تخزين الجهاز الصغير (localStorage) ممتلئ: الكاش يُفسح لما يحفظه المستخدم قبل أن يُقال له شيء. — exports: DISPOSABLE, storageReport, relieveStorage, saveWithRelief — tests: storage-relief.test.js
 - `sync.js` ~2.5kL — عميل المزامنة. — exports: nativeStableDeviceId, deviceProofForServer, createSync — tests: backup.test.js, client-auth.test.ts, failure.test.js, follow-time.test.js +12
@@ -1025,6 +1027,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `RuntimeRepositoryEntry.kt` ~20L — exports: RuntimeRepositoryEntry
 - `RuntimeSourceAdapter.kt` ~300L — exports: RuntimeSourceAdapter, RuntimeLinkStream, RuntimeLinkObserver
 - `RuntimeUpdateAdmission.kt` ~30L — exports: RuntimeUpdateAdmission
+- `RuntimeVerification.kt` ~20L — exports: RuntimeVerification
 
 ## extensions/runtime-android/integration/src/test/kotlin/com/vantara/anime/net/
 - `CensoredNetworkTest.kt` ~150L — exports: CensoredNetworkTest
@@ -1042,6 +1045,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `RuntimeSettingsOriginTest.kt` ~50L — exports: RuntimeSettingsOriginTest
 - `RuntimeSourceAdapterTest.kt` ~300L — exports: RuntimeSourceAdapterTest
 - `RuntimeUpdateAdmissionTest.kt` ~40L — exports: RuntimeUpdateAdmissionTest
+- `RuntimeVerificationTest.kt` ~20L — exports: RuntimeVerificationTest
 - `SilentClearanceGateTest.kt` ~20L — exports: SilentClearanceGateTest
 
 ## extensions/runtime-core/

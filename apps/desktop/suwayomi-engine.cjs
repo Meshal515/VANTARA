@@ -26,9 +26,12 @@ const sourceFailure = (message) => (/VerifyError|IncompatibleClassChangeError|No
   // جسر Cloudflare (cf-bridge.cjs) يرد 409 حين يطلب الموقع إنسانًا؛ والمحرك يقول «bypass» حين لا يصل كوكي التحقق
   : /HTTP error 409\b|CloudflareBypassException|Cloudflare bypass/.test(String(message))
     ? arabic('المصدر يطلب تحققًا من المتصفح: افتح الإضافات واضغط «تحقق» ثم أعد المحاولة', 'challenge')
+    // عُرف إضافات Mihon («Open in WebView to solve»): جلسة تلك الصفحة لا تصل محرك Java هنا، فلا زر لا ينفع
+    : /\bweb\s?view\b/i.test(String(message)) && /\b(?:open|solve|captcha|log\s?in|login|sign\s?in|verify|challenge)\b/i.test(String(message))
+      ? arabic('الموقع يطلب خطوة في صفحته (تحقق أو دخول)، وهي متاحة لهذا المصدر في تطبيق الجوال فقط', 'SITE_PAGE_REQUIRED')
     : arabic(cleanError(message) || 'تعذّر الطلب من المصدر', 'SOURCE_ERROR'));
 /** عطل لحظي من الموقع أو الشبكة أو المحرك، لا قدرة غائبة في المصدر. */
-const transientFailure = (error) => ['challenge', 'ENGINE_HTTP', 'ENGINE_START'].includes(error?.code) || ['TimeoutError', 'AbortError'].includes(error?.name)
+const transientFailure = (error) => ['challenge', 'SITE_PAGE_REQUIRED', 'ENGINE_HTTP', 'ENGINE_START'].includes(error?.code) || ['TimeoutError', 'AbortError'].includes(error?.name)
   || /HTTP error (?:403|408|425|429|5\d\d)\b|timed? ?out|timeout|UnknownHost|Connection (?:reset|refused)|Failed to connect|unexpected end of stream|fetch failed|لم يرد/i.test(String(error?.message ?? ''));
 const gqlString = (value) => JSON.stringify(String(value ?? ''));
 const cleanError = (message) => String(message ?? '').replace(/(?:https?:\/\/)\S+/gi, '[رابط]').replace(/^(?:[\w.]+(?:Exception|Error):\s*)+/, '').slice(0, 220);

@@ -1,3 +1,4 @@
+import { createStremioAdapter } from "./adapters/stremio.js";
 import { it, expect } from "vitest";
 import { createNativeTransport } from "./native-transport.js";
 it("uses only the native bridge and cancels the actual request on playback abort", async () => {
@@ -34,4 +35,10 @@ it("tells a removed addon, a busy site and a deadline apart, as the web transpor
   const older = await failing(new Error("تعذّر طلب الإضافة"));
   expect(older.status).toBeUndefined();
   expect(older.name).toBe("Error");
+});
+it("a site that waits for the user keeps its name all the way to the screen", async () => {
+  const refused = Object.assign(new Error("x"), { code: "VERIFICATION_REQUIRED", data: { needsHuman: true, verificationHost: "addon.test" } });
+  const transport = createNativeTransport({ request: async () => { throw refused; }, cancel: async () => {} });
+  const adapter = createStremioAdapter({ manifest: { key: "x", types: ["movie"], resources: ["stream"], catalogs: [] }, manifestUrl: "https://addon.test/manifest.json", transport });
+  expect(await adapter.streams({ type: "movie", videoId: "tt1" }).catch((e) => e)).toMatchObject({ code: "VERIFICATION_REQUIRED", needsHuman: true, verificationHost: "addon.test" });
 });

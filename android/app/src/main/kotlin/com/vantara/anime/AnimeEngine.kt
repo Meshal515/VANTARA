@@ -283,7 +283,14 @@ class AnimeEngine(context: Context) {
         val diagnostic: String? = null,
     )
 
-    private fun needsHuman(id: String): Boolean = health.get(HealthStore.sourceKey(id))?.blocked == "cloudflare_interactive"
+    private fun needsHuman(id: String): Boolean = health.get(HealthStore.sourceKey(id))?.blocked == AnimeHostRouter.NEEDS_HUMAN
+
+    /** المصدر ينتظر المستخدم في صفحة موقعه: يُسجَّل بزر «تحقق» في مكانه، ولا يُسأل في البحث حتى يكمله. يرجع المضيف. */
+    internal fun waitsForUser(id: String, failure: Throwable): String? {
+        health.fail(HealthStore.sourceKey(id), "ينتظر خطوة في صفحة الموقع", blocked = AnimeHostRouter.NEEDS_HUMAN)
+        return com.vantara.plugins.SitePageRequests.report(failure, id, sourceTitle(id), AnimeHostRouter.activeBase(id) ?: entry(id)?.domains?.current,
+            (adapters[id] as? ExtensionAdapter)?.userAgent ?: network.defaultUserAgentProvider())
+    }
 
     /**
      * «تحقّق» بطلب الشخص: يُظهر تحدّي Cloudflare لهذا المصدر وحده (لا لغيره) ثم
@@ -389,6 +396,7 @@ class AnimeEngine(context: Context) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: IOException) {
+                        if (com.vantara.plugins.ExtensionFailure.classify(e).code == "VERIFICATION_REQUIRED") waitsForUser(s.id, e)
                         SourceHit(s.id, emptyList(), elapsed(), AnimeHostRouter.describe(e), page = pageNumber + 1, stop = "search_failed", diagnostic = if (com.vantara.app.BuildConfig.DEBUG) DiscoveryFailure.describe(e) else null)
                     } catch (e: Throwable) {
                         health.fail(key, "خطأ في قراءة الصفحة: ${AnimeHostRouter.describe(e)}")

@@ -30,6 +30,9 @@ class AddonEnginePlugin : Plugin() {
             catch (error: Exception) {
                 val message = "تعذّر طلب الإضافة أو انتهت مهلته؛ لم يتغير مصدر الفيديو"
                 when (error) {
+                    is AddonChallengeException -> {
+                        call.reject(error.message, "VERIFICATION_REQUIRED", JSObject().put("needsHuman", true).put("verificationHost", error.url.host))
+                    }
                     is AddonHttpException -> call.reject(message, "ADDON_HTTP", JSObject().put("status", error.status).put("retryAfter", error.retryAfter))
                     is java.io.InterruptedIOException -> call.reject(message, "ADDON_TIMEOUT")
                     else -> call.reject(message)

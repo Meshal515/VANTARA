@@ -17,5 +17,7 @@ fun nativeAddonClient(context: Context): RemoteAddonClient {
     builder.networkInterceptors().clear()
     builder.eventListener(EventListener.NONE)
     builder.dns(Dns { RemoteAddonClient.publicAddresses(dns.lookup(it)) })
-    return RemoteAddonClient(builder.build())
+    return RemoteAddonClient(builder.build(), onChallenge = { com.vantara.verification.VerificationCoordinator.require(it, RemoteAddonClient.USER_AGENT) }) { url ->
+        runCatching { eu.kanade.tachiyomi.network.AndroidCookieJar().get(url).firstOrNull { it.name == "cf_clearance" }?.value }.getOrNull()
+    }
 }

@@ -83,7 +83,7 @@ class RuntimeHost(
             engine.setRuntimeSources(emptyList())
             owner = Owner(id,epoch,RuntimePackageStore(File(directory,"packages").toPath(),id))
             indexes.clear();indexLocks.clear()
-            pending.keys.forEach(VerificationCoordinator::discardSource)
+            pending.values.forEach { VerificationCoordinator.discardSource(it.id) }
             pending.clear();activeVerifications.clear();dependencyOrigins.clear();recoveryGate.clear()
         }
         refresh(owner)
@@ -456,9 +456,9 @@ class RuntimeHost(
     private fun stopPackage(pkg: String) {
         packageEpochs[pkg]=(packageEpochs[pkg] ?: 0L)+1L
         workers.filterValues { it.packageId()==pkg }.keys.forEach { it.close();workers.remove(it) }
-        pending.entries.filter { it.value.installed.packageId() == pkg }.map { it.key }.forEach { id ->
-            pending.remove(id)
-            VerificationCoordinator.discardSource(id)
+        pending.entries.filter { it.value.installed.packageId() == pkg }.forEach { (key,retry) ->
+            pending.remove(key)
+            VerificationCoordinator.discardSource(retry.id)
         }
         activeVerifications.entries.removeAll { it.value.installed.packageId()==pkg }
         dependencyOrigins.keys.removeAll { it.pkg==pkg }
@@ -586,7 +586,7 @@ class RuntimeHost(
                         }
                         synchronized(lock) {
                             checkPackage(o,installed.packageId(),generation)
-                            pending[id]=Retry(o,generation,installed,source,id,operation,input,challenged,actualUserAgent,scope)
+                            pending[pendingKey(id,sourceEndpoint(challenged).host)]=Retry(o,generation,installed,source,id,operation,input,challenged,actualUserAgent,scope)
                             VerificationCoordinator.require(sourceEndpoint(challenged),actualUserAgent,kind="cloudstream",sourceName=source.text("name"),sourceId=id)
                         }
                     }
@@ -732,13 +732,15 @@ class RuntimeHost(
         return true
     }
     fun verificationHosts(): List<String> = pending.values.filter { it.owner===owner }.map { sourceEndpoint(it.url).host }.distinct()
-    fun beginVerification(host: String): VerificationPending = synchronized(lock) {
-        val challenge = VerificationCoordinator.pending().firstOrNull { it.host == host && it.kind == "cloudstream" }
+    /** A source and one of its hosts: a source refused by two hosts waits for each, neither replaces the other. */
+    private fun pendingKey(id: String,host: String)="$id|$host"
+    fun beginVerification(host: String,sourceId: String?=null): VerificationPending = synchronized(lock) {
+        val challenge = VerificationCoordinator.pending().firstOrNull { it.host == host && it.kind == "cloudstream" && (sourceId==null || it.sourceId==sourceId) }
             ?: error("VERIFICATION_NOT_PENDING")
-        val retry = challenge.sourceId?.let(pending::get)?.takeIf { it.owner === owner && sourceEndpoint(it.url).host == host }
+        val retry = challenge.sourceId?.let { pending[pendingKey(it,host)] }?.takeIf { it.owner === owner && sourceEndpoint(it.url).host == host }
             ?: error("VERIFICATION_NOT_PENDING")
         checkPackage(retry.owner,retry.installed.packageId(),retry.generation)
-        val item=(VerificationCoordinator.begin(host, cloudstream = true) ?: error("VERIFICATION_BUSY"))
+        val item=(VerificationCoordinator.begin(host, cloudstream = true, sourceId = challenge.sourceId) ?: error("VERIFICATION_BUSY"))
             .copy(userAgent=retry.userAgent,url=retry.url)
         activeVerifications[item.token]=retry;item
     }
@@ -749,22 +751,26 @@ class RuntimeHost(
         "runtime_"+digest("${accountScope.trim()}::${retry.scope.sessionId()}::${retry.scope.sourceId()}")
     }
     fun cancelVerification(item: VerificationPending) { activeVerifications.remove(item.token) }
-    suspend fun completeVerification(item: VerificationPending,clearance: String, cookieOrigin: String): JsonObject {
+    /**
+     * [clearance] is null when the site accepted the source's own request without a new cookie. The check itself is done
+     * once the session is stored: a replay that then fails for another reason (site error, empty answer) is that
+     * request's failure, not the verification's.
+     */
+    suspend fun completeVerification(item: VerificationPending,clearance: String?, cookieOrigin: String?): JsonObject {
         val retry=activeVerifications.remove(item.token) ?: error("VERIFICATION_EXPIRED")
         synchronized(lock) {
             checkPackage(retry.owner,retry.installed.packageId(),retry.generation)
             require(VerificationCoordinator.pending().any { it.host==item.host && it.token==item.token && it.state=="active" }) { "VERIFICATION_EXPIRED" }
-            require(VerificationPolicy.clearance("cf_clearance=$clearance")==clearance) { "INVALID_CLEARANCE" }
+            require(clearance==null || VerificationPolicy.clearance("cf_clearance=$clearance")==clearance) { "INVALID_CLEARANCE" }
             val requested = sourceEndpoint(retry.url)
-            val url = endpoint(cookieOrigin)
+            val url = if(cookieOrigin==null) requested else endpoint(cookieOrigin)
             require(requested.host == item.host && HttpBroker.origin(requested) == item.origin && item.userAgent == retry.userAgent) { "VERIFICATION_SESSION_MISMATCH" }
             val targetOrigin = HttpBroker.origin(url)
-            require(targetOrigin in retry.scope.allowedOrigins() &&
-                VerificationPolicy.sameSite(VerificationPolicy.endpoint(item.origin)!!, VerificationPolicy.endpoint(targetOrigin)!!)) { "VERIFICATION_SESSION_MISMATCH" }
+            require(RuntimeVerification.accepts(retry.scope.allowedOrigins(),item.origin,targetOrigin)) { "VERIFICATION_SESSION_MISMATCH" }
             val scope = HttpBroker.Scope(retry.scope.family(),retry.scope.packageId(),retry.scope.sourceId(),retry.scope.sessionId(),retry.scope.allowedOrigins())
             // المضيف الذي انتهت إليه الصفحة والمضيف الذي رُفض طلبه كلاهما (www أو دونها): كان للأول وحده، فيبقى طلب
             // المزوّد للثاني بلا كوكي ويُتحدّى من جديد
-            for (target in listOf(url, requested).distinctBy { it.host }) {
+            if (clearance != null) for (target in listOf(url, requested).distinctBy { it.host }) {
                 val cookie = Cookie.Builder().name("cf_clearance").value(clearance).hostOnlyDomain(target.host).path("/")
                     .secure().httpOnly().expiresAt(System.currentTimeMillis()+CLEARANCE_TTL_MS).build()
                 vaults.forScope(scope).save(target,listOf(cookie))
@@ -772,14 +778,16 @@ class RuntimeHost(
             broker.verificationSucceeded(scope,item.origin)
             if (targetOrigin != item.origin) broker.verificationSucceeded(scope,targetOrigin)
         }
-        val response=invoke(retry.owner,retry.installed,retry.source,retry.id,retry.operation,retry.input)
-        val page = if (retry.operation in setOf("catalogue","search"))
+        pending.remove(pendingKey(retry.id,item.host),retry)
+        val response=try { invoke(retry.owner,retry.installed,retry.source,retry.id,retry.operation,retry.input) }
+        catch(cancelled: CancellationException) { throw cancelled }
+        catch(failure: Exception) { if((failure as? RuntimeFailure)?.code=="VERIFICATION_REQUIRED")throw failure;null }
+        val page = if (response != null && retry.operation in setOf("catalogue","search"))
             RuntimeSourceAdapter(retry.id,retry.source.text("name")) { _,_ -> response }.listingResult(response,retry.operation == "search")
         else null
-        pending.remove(retry.id,retry)
         return buildJsonObject {
             put("ok",true);put("host",item.host);put("state","verified");put("sourceId",retry.id)
-            put("replayedOperation",retry.operation)
+            if (response != null) put("replayedOperation",retry.operation)
             if (page != null) {
                 put("replayInput",retry.input)
                 put("result",buildJsonObject { put("page",Json.encodeToJsonElement(SourcePage.serializer(),page)) })

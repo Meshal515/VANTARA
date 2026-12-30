@@ -134,6 +134,7 @@ class ExtensionAdapter(
 
     override val name: String get() = source.name
     val extensionBaseUrl: String? get() = (source as? AnimeHttpSource)?.baseUrl
+    val userAgent: String? get() = runCatching { (source as? AnimeHttpSource)?.headers?.get("User-Agent") }.getOrNull()
 
     /** إضافة Aniyomi: «الرائج» دائمًا، و«آخر التحديثات» فقط إن أعلنته الإضافة (supportsLatest). */
     override fun sections(): List<SourceSection> = buildList {
