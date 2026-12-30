@@ -63,8 +63,9 @@ class StoragePlugin : Plugin() {
     )
 
     override fun load() {
-        // تقليم عند الإقلاع: العملية جديدة فلا بث تورنت قائم، فكل مجلد في torrent-streams بقايا جلسة انتهت
-        scope.launch { runCatching { trim(context) } }
+        // مرة لكل عملية: وقتها لا بث تورنت قائم، فكل payload في torrent-streams بقايا جلسة انتهت. والجسر يُبنى من جديد
+        // والعملية نفسها حية (محرك الرسم مات، أو أُغلق النشاط وعاد)، وعندها قد يكون تورنت دافئ يقرأ من ملفاته
+        if (trimmed.compareAndSet(false, true)) scope.launch { runCatching { trim(context) } }
     }
 
     @PluginMethod
@@ -116,6 +117,9 @@ class StoragePlugin : Plugin() {
 
     companion object {
         private const val DHT_STATE = "dht.state"
+        private val trimmed = java.util.concurrent.atomic.AtomicBoolean(false)
+        /** ذاكرة التورنت (بيانات الملف والمشاركون وموضع المتابعة) لكل ما شوهد: كيلوبايتات، وبلاها كل فتح يبدأ من السرب. */
+        private const val MAX_TORRENT_MEMORIES = 300
         /** سقف صفحات المانجا المؤقتة: الأقدم استعمالًا يُترك أولًا. */
         const val PAGE_CACHE_CAP = 600L * 1024 * 1024
         private const val TRANSLATED_CAP = 300L * 1024 * 1024
@@ -147,9 +151,20 @@ class StoragePlugin : Plugin() {
             return freed
         }
 
+        /**
+         * بقايا البث: ملفات الفيديو (`payload`) تُحذف، وذاكرة التورنت بجانبها تبقى لأحدث [keep]. كان المجلد كله يُحذف عند كل
+         * إقلاع، فالمتابعة في اليوم التالي تجمع بيانات الملف والمشاركين من الصفر.
+         */
+        fun trimStreams(root: File, keep: Int = MAX_TORRENT_MEMORIES) {
+            val folders = root.listFiles()?.filter { it.isDirectory }.orEmpty()
+            val seen = folders.associateWith { d -> d.listFiles()?.filter { it.isFile }?.maxOfOrNull { it.lastModified() } ?: 0L }
+            for (d in folders) File(d, "payload").deleteRecursively()
+            for ((i, d) in folders.sortedByDescending { seen.getValue(it) }.withIndex()) if (i >= keep || seen.getValue(d) == 0L) d.deleteRecursively()
+        }
+
         /** التقليم التلقائي: ما كان بلا سقف يُسقَّف، وبقايا بث تورنت من جلسة سابقة تُحذف. */
         fun trim(context: Context) {
-            if (!MediaCache.inUse()) clearDir(File(context.cacheDir, "torrent-streams"), keep = setOf(DHT_STATE))
+            if (!MediaCache.inUse()) trimStreams(File(context.cacheDir, "torrent-streams"))
             capDir(File(context.cacheDir, "pages"), PAGE_CACHE_CAP)
             capDir(File(context.filesDir, "translated-pages"), TRANSLATED_CAP)
         }
