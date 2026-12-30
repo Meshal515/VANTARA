@@ -175,7 +175,7 @@ async function verifyAccounts(token, credentialOne) {
   const sessionWith = (userId, extra = {}) =>
     call('/v1/session', { method: 'POST', body: { userId, deviceId: DEVICE_ONE, deviceCredential: credentialOne, ...extra } });
 
-  const listed = await call('/v1/accounts');
+  const listed = await call('/v1/accounts', {}, token);
   check('سقف الحسابات عشرة يصل الواجهة', listed.json?.limit === 10, `limit=${listed.json?.limit}`);
 
   // ─── PIN ───
@@ -235,7 +235,7 @@ async function verifyAccounts(token, credentialOne) {
   check('PIN صحيح ⇒ PENDING_DELETE بمهلة عشر ثوانٍ', pending.status === 200 && pending.json?.state === 'PENDING_DELETE' && pending.json?.graceMs === 10_000);
   const pendingRow = await accountRow();
   check('في المهلة: الاسم محجوز ولا شيء مُسح', pendingRow?.lifecycle === 'PENDING_DELETE' && pendingRow?.username === username && (await countRows()) === before, `rows=${before}`);
-  check('في المهلة: مخفي من «من يتابع؟»', !((await call('/v1/accounts')).json?.content ?? []).some((a) => a.userId === tempId));
+  check('في المهلة: مخفي من «من يتابع؟»', !((await call('/v1/accounts', {}, token)).json?.content ?? []).some((a) => a.userId === tempId));
   const undo = await call('/v1/accounts/restore', { method: 'POST', body: {} }, tempToken);
   check('التراجع يعيده ACTIVE فورًا', undo.status === 200 && undo.json?.state === 'ACTIVE' && (await accountRow())?.lifecycle === 'ACTIVE' && (await countRows()) === before);
 
@@ -570,7 +570,7 @@ async function main() {
   const redacted = (hidden.json?.content ?? []).find((row) => row.userId === USER_ID);
   check('الإخفاء يحجب العمل ويُبقي الوجود', redacted?.seriesTitle === null && redacted?.incognito === true);
   check('الإخفاء يمنع حالة «يقرأ»', redacted?.status !== 'READING', `status=${redacted?.status}`);
-  const hiddenAccounts = await call('/v1/accounts');
+  const hiddenAccounts = await call('/v1/accounts', {}, token);
   check(
     'شاشة اختيار الحساب تحترم نفس الإخفاء',
     (hiddenAccounts.json?.content ?? []).find((row) => row.userId === USER_ID)?.status !== 'READING',
@@ -615,7 +615,7 @@ async function main() {
     },
     token,
   );
-  const accounts = await call('/v1/accounts');
+  const accounts = await call('/v1/accounts', {}, token);
   const dahmi = (accounts.json?.content ?? []).find((row) => row.userId === USER_ID);
   check('user_id لم يتغير بتعديل وارد', Boolean(dahmi), `userId=${dahmi?.userId}`);
   check('الاسم بقي قابلًا للتعديل', dahmi?.displayName === 'دحمي', `name=${dahmi?.displayName}`);

@@ -1221,6 +1221,7 @@ export async function handleRafiqMessage(
       waitUntil(summarize(db, env, fetchImpl, conv.id, now).catch(() => {}));
     } catch (error) {
       const code = error instanceof LlmError ? error.code : 'internal';
+      if (code === 'internal') console.error('rafiq', error instanceof Error ? error.message : error);
       await send('error', { code });
     } finally {
       await writer.close().catch(() => {});
