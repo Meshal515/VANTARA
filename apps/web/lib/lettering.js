@@ -6,15 +6,33 @@
  * كل اختيار هنا له سببه في دليل الخطّاط (STYLE-LETTERING): العادي عادي، والقوة في الندرة.
  */
 
-import { FACES, PACKS, GENRES, FALLBACK } from './lettering-packs.js';
+import { FACES, PACKS, GENRES, CALM, FALLBACK } from './lettering-packs.js';
 import { DUR, EASE, run } from '../v35/motion-system.js';
 
 /** ما يأتي من نموذج أو تخزين مفتاحًا لا يصل إلى خصائص موروثة. */
 const own = (table, key) => (Object.hasOwn(table, key ?? '') ? table[key] : undefined);
 
 export const packs = Object.entries(PACKS).map(([id, p]) => ({ id, name: p.name, hint: p.hint }));
-/** حزمة العمل من طابعه (`quiet`: عمل واقعي هادئ، الهدوء نفسه اختيار)؛ ما لا نعرفه يأخذ الافتراضية ولا يكسر شيئًا. */
-export const packFor = (genre, { quiet = false } = {}) => (quiet ? 'quiet' : own(GENRES, genre) ?? FALLBACK);
+/**
+ * حزمة العمل: خط اختاره المترجم له (`face`)، وإلا ما يناسب طابعه ولم تأخذه الأعمال المجاورة (`taken`). ما لا نعرفه يأخذ
+ * الافتراضية ولا يكسر شيئًا. عمل واقعي هادئ (`quiet`) تُلحق بمعرّفه «~»: خط واحد لكل أصواته، حتى صراخه من عائلته.
+ */
+export function packFor(genre, { quiet = false, face, taken = [] } = {}) {
+  const suits = quiet ? CALM : own(GENRES, genre) ?? [FALLBACK];
+  const id = own(PACKS, face) ? face : suits.find((p) => !taken.includes(p)) ?? suits[0];
+  return quiet && id !== 'quiet' ? id + '~' : id;
+}
+/** معرّف الحزمة بلا علامة الهدوء: للعرض والمقارنة في القوائم. */
+export const packId = (pack) => String(pack ?? '').replace(/~$/, '');
+const VOICES = ['rage', 'inhuman', 'lord', 'memory', 'thought', 'playful', 'system', 'epic'];
+const plain = new Map();
+/** وجوه الحزمة لكل صوت. في الهادئة كلها خط الحوار، والصراخ أثقله. */
+function bookOf(pack) {
+  const book = own(PACKS, packId(pack)) ?? PACKS[FALLBACK];
+  if (!String(pack ?? '').endsWith('~')) return book;
+  if (!plain.has(book)) { const loud = FACES[book.speech].bold ?? book.speech; plain.set(book, { ...book, ...Object.fromEntries(VOICES.map((v) => [v, book.speech])), shout: loud, scream: loud, rage: loud }); }
+  return plain.get(book);
+}
 export const MOODS = ['calm', 'tender', 'playful', 'broken', 'angry', 'rage', 'vow', 'menace', 'shout', 'scream', 'whisper', 'inhuman', 'system', 'title', 'epic', 'lord', 'memory'];
 
 const family = (face) => `VT-${face}`;
@@ -100,16 +118,17 @@ export function measureWord(word, face) {
  * ما لا وسم له يُقرأ من الأصل وحده (`role` و`weight`).
  */
 const LOOKS = {
-  tender: { face: 'light' },
+  // حزن أو حنان أو همس في حوار عادي يبقى بخط الشخص ووزنه: الكلام نفسه يحمله، وتبدّل الوزن بين فقاعاته يُقرأ خطأ
+  tender: { face: 'speech' },
   playful: { face: 'playful' },
-  broken: { face: 'light', k: 0.92 },
-  angry: { face: 'heavy', k: 1.06 },
+  broken: { face: 'speech' },
+  angry: { face: 'speech', k: 1.08 },
   rage: { face: 'rage', k: 1.12 },
   vow: { face: 'speech', k: 1.12, slant: 10, gradient: true },
-  menace: { face: 'heavy', k: 0.96 },
+  menace: { face: 'speech' },
   shout: { face: 'shout', k: 1.14 },
   scream: { face: 'scream', k: 1.42, slant: 9 },
-  whisper: { face: 'light', k: 0.84 },
+  whisper: { face: 'speech', k: 0.9 },
   inhuman: { face: 'inhuman', k: 1.12 },
   system: { face: 'system', shadow: true },
   title: { face: 'system' },
@@ -117,21 +136,18 @@ const LOOKS = {
   lord: { face: 'lord', k: 1.3 },
   memory: { face: 'memory', k: 1.08, haze: true },
 };
-const ROLE_LOOKS = { shout: LOOKS.shout, whisper: { face: 'light' }, thought: { face: 'thought', k: 1.24 }, narration: { face: 'narration' }, sign: { face: 'heavy' }, speech: { face: 'speech' } };
+const ROLE_LOOKS = { shout: LOOKS.shout, whisper: { face: 'speech' }, thought: { face: 'thought', k: 1.24 }, narration: { face: 'speech' }, sign: { face: 'speech' }, speech: { face: 'speech' } };
 /** نبرات هادئة لا تنزع من التأمل خطه: `thought` يُعرف من نوع الفقاعة، والأقوى منها يغلبه. */
 const INWARD = new Set(['calm', 'tender', 'broken']);
 
 export function lookOf(style, mood, pack, kind) {
-  const book = own(PACKS, pack) ?? PACKS[FALLBACK];
+  const book = bookOf(pack);
   // التأمل يعرفه المترجم من المشهد (`kind`) أو الأصل من قوسيه
   const role = kind === 'thought' ? 'thought' : style.role;
   const told = role === 'thought' && (!mood || INWARD.has(mood)) ? undefined : own(LOOKS, mood);
   // calm من المترجم تكسر ظن الشكل: علامة تعجب في فقاعة هادئة ليست صراخًا إلا إن كبّرها الأصل أو ثقّلها
   const base = told ?? (mood === 'calm' && role === 'shout' && style.weight < 900 ? ROLE_LOOKS.speech : own(ROLE_LOOKS, role) ?? ROLE_LOOKS.speech);
-  let face = base.face;
-  if (!told && face === 'speech' && style.weight >= 900) face = 'heavy';
-  if (!told && face === 'speech' && style.weight <= 500) face = 'light';
-  const id = book[face] ?? book.speech;
+  const id = book[base.face] ?? book.speech;
   // فقاعة واحدة عائلة واحدة: الكلمة المشدودة بأثقل ما في خط الصوت نفسه
   return { ...base, face: id, heavy: FACES[id].bold ?? id, slant: Math.max(base.slant ?? 0, style.slant ?? 0) };
 }
@@ -193,7 +209,7 @@ function breakInto(words, space, size, n, room) {
         const gap = w / room[l] - fill;
         let cost = row[i] + gap * gap;
         if (j < count) { if (words[j - 1].sticky) cost += 0.09; cost -= words[j - 1].pause; }
-        if (count > 3 && j - i === 1 && w < room[l] * 0.55) cost += j === count ? 0.06 : 0.03;
+        if (count > 3 && j - i === 1) cost += w < room[l] * 0.55 ? 0.16 : 0.07;
         if (cost < next[j]) { next[j] = cost; back[j] = i; }
       }
     }
@@ -278,7 +294,7 @@ function setAt(words, space, size, face, rows, tight, lean = 0) {
     const across = wide / (2 * Math.max(...rows.half));
     const down = ((n - 1) * lead + rise + drop * 0.35) / tall;
     // كتلة نسبتها كنسبة الفقاعة: لا شريط يلامس الجانبين ولا عمود يلامس السقف
-    const cost = lines.cost + 0.10 * (across - down) ** 2 + (across > 0.94 ? 0.02 : 0) + (down > FULL ? 0.03 : 0) + 0.004 * n;
+    const cost = lines.cost + (down > across ? 0.16 : 0.07) * (across - down) ** 2 + (across > 0.94 ? 0.02 : 0) + (down > FULL ? 0.03 : 0) + 0.004 * n;
     if (!best || cost < best.cost) best = { cost, cuts: lines.cuts, room: spans.map((line, l) => { const base = first + l * lead; return Math.min(room[l], 2 * halfBetween(rows, Math.max(rows.top, base - Math.max(...line.map((w) => w.up))), Math.min(rows.top + tall, base + Math.max(...line.map((w) => w.down))))); }), first, lead, full: down > FULL };
   }
   return best;
@@ -290,7 +306,7 @@ const flawed = (words, cuts) => cuts.some(([i, j]) => (j < words.length && words
  * كشيدة واحدة على الأكثر، حين يقصر سطر عن جاريه بوضوح. أول كلمة في الجملة وكلمة تشد وحدها تُمد طويلًا إن خدمها المد
  * («لقـــــد سئمتُ»)، وغيرهما بقدر قليل. لا في النظام ولا البطاقة ولا الهمس ولا في خط لا يقبلها.
  */
-function stretch(lines, room, look, size, measure) {
+function stretch(lines, room, look, size, measure, spoken) {
   if (!FACES[look.face].tatweel || lines.length < 3) return;
   let pick = null;
   lines.forEach((line, i) => {
@@ -302,6 +318,8 @@ function stretch(lines, room, look, size, measure) {
       const own = word.heavy ? look.heavy : look.face;
       const unit = FACES[own].tatweel * word.scale;
       if (!unit) return;
+      // في الحوار العادي لا تُمد إلا كلمة شدّها المتكلم: مدّة بلا سبب تُقرأ خللًا
+      if (!spoken && !word.heavy) return;
       const lead = word.i === 0 || word.heavy;
       const at = kashidaAt(word.text, lead ? 3 : 4);
       if (!at) return;
@@ -325,14 +343,16 @@ const PULL = 1.12;
 const SWELL = 1.2;
 /** كلمة الضربة في لحظة نادرة: تملأ مكانها. */
 const HIT = 1.3;
+/** نبرات يمد فيها الناس أصواتهم. */
+const DRAWN = new Set(['angry', 'rage', 'vow', 'shout', 'epic', 'lord', 'playful']);
 const RIGID = new Set(['system', 'title', 'whisper', 'scream', 'broken']);
 /** كتلة تملأ أكثر من هذا من ارتفاع المساحة تبدو محشورة. */
 const FULL = 0.92;
 const STEPS = [1, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46];
-/** أصغر حجم بصري يُقرأ على شاشة عرضها 360: نحو 7 بكسل. */
-const SMALLEST = 0.0195;
-/** وما دون 9.4 بكسل على الشاشة نفسها يخفّ وزنه. */
-const SMALL = 0.026;
+/** أصغر حجم مريح على شاشة عرضها 360: 10.5 بكسل. */
+const LEGIBLE = 0.0292;
+/** ودونه لا يُنزل إلا لجملة لا تدخل أصلًا (`plan.cramped`)، وحتى 5.9: عربي ضيق خير من إنجليزي باقٍ، حتى تأتي صياغة أقصر. */
+const SMALLEST = 0.0165;
 
 /** أسلوب لمنطقة جاءت بلا قياس (محرك أقدم): من مساحتها ولونها وارتفاع حرفها. */
 export function styleFrom(region, pageWidth) {
@@ -365,11 +385,33 @@ export function letterBubble(region, arabic, { pageWidth, pack, mood, emphasis, 
   const look = lookOf(style, mood, pack, kind);
   if (recipe?.lean) look.slant = recipe.lean;
   const plan = place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measure);
-  // حرف صغير وثقيل معًا كتلة سوداء: حين يصغر الحجم يخفّ الوزن درجة
-  const book = own(PACKS, pack) ?? PACKS[FALLBACK];
-  const lighter = look.face === book.heavy ? book.speech : look.face === book.speech ? book.light : null;
-  if (!plan || !lighter || mood === 'title' || plan.size / FACES[look.face].scale >= pageWidth * SMALL) return plan;
-  return place(text, style, { ...look, face: lighter, heavy: look.face }, pageWidth, pack, mood, emphasis, recipe, measure) ?? plan;
+  // صوت خطه أعرض من مكانه: القراءة أولى، فيعود إلى خط الحوار
+  const talk = bookOf(pack).speech;
+  if (mood === 'title' || look.face === talk || (plan && !plan.cramped)) return plan;
+  const calm = place(text, style, { ...look, face: talk, heavy: FACES[talk].bold ?? talk }, pageWidth, pack, mood, emphasis, recipe, measure);
+  return calm && (!plan || !calm.cramped || calm.size / FACES[talk].scale > plan.size / FACES[look.face].scale) ? calm : plan;
+}
+
+/**
+ * كم حرفًا عربيًا (بمسافاته) تتسع له الفقاعة بأصغر حجم مريح: حدّ أعلى يُعطى للمترجم فيصوغ عليه، فلا يصغر الخط.
+ * تقدير من متوسط عرض الحرف، ونصيب السطر الذي يضيع عند كسر الكلمات. null: مساحة غير معروفة.
+ */
+export function roomFor(region, { pageWidth, pack } = {}) {
+  const rows = region?.style?.rows;
+  if (!rows?.half?.length || !(pageWidth > 0)) return null;
+  const face = FACES[bookOf(pack).speech];
+  const size = pageWidth * LEGIBLE * face.scale;
+  const tall = rows.half.length * rows.step;
+  let best = 0;
+  for (let n = 1; n <= 40; n++) {
+    const lead = face.lead * size * 0.95;
+    const high = (n - 1) * lead + (face.asc + face.desc * 0.35) * size;
+    if (n > 1 && high > tall) break;
+    let chars = 0;
+    for (let l = 0; l < n; l++) { const base = rows.cy - high / 2 + face.asc * size + l * lead; chars += Math.max(0, Math.floor((2 * halfBetween(rows, base - face.asc * size * 0.92, base + face.desc * size * 0.30) * (n === 1 ? 1 : 0.84)) / (face.avg * size))); }
+    if (chars > best) best = chars;
+  }
+  return Math.max(4, best);
 }
 
 function place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measure) {
@@ -391,13 +433,12 @@ function place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measu
   const face = { ...FACES[look.face], asc: FACES[look.face].asc * big, lead: FACES[look.face].lead * (1 + (big - 1) * 0.75) };
   const space = measure('\u00a0', look.face).w * face.gap;
   const target = style.size * (look.k ?? 1) * face.scale;
-  const legible = Math.min(target, pageWidth * SMALLEST * face.scale);
+  const legible = Math.min(target, pageWidth * LEGIBLE * face.scale);
   const rows = style.rows;
   const lean = Math.abs(Math.tan((look.slant * Math.PI) / 180)) + Math.abs(Math.tan(((recipe?.rise ?? 0) * Math.PI) / 180)) * 0.5;
   let set = null;
   let size = target;
-  // محاولة أخيرة لهامشٍ كتبه الأصل نفسه أصغر من حدّنا: يصغر بقدره، فلا يُحجب عربي عن إنجليزي بصغره
-  const tries = [[1, legible], [0.9, legible], ...(style.size < pageWidth * 0.026 ? [[0.9, legible * 0.7]] : [])];
+  const tries = [[1, legible], [0.93, legible], [0.87, legible], [0.9, Math.min(legible, pageWidth * SMALLEST * face.scale)]];
   for (const [tight, floor] of tries) {
     // درجة أو اثنتان أصغر تُقبلان إن أنقذتا سطرًا ينتهي بحرف جر أو كلمة يتيمة أو كتلة تلامس حافتي الفقاعة، لا لغير ذلك
     let spare = 0;
@@ -405,20 +446,22 @@ function place(text, style, look, pageWidth, pack, mood, emphasis, recipe, measu
       const at = Math.max(floor, target * s);
       const next = setAt(words, space, at, face, rows, tight, lean);
       if (next && (!set || next.cost + 0.02 * spare < set.cost)) { set = next; size = at; }
-      if (set && ((!set.full && !flawed(words, set.cuts)) || ++spare > 2)) break;
+      // دون الحد المريح لا ترف: أكبر ما يدخل، ولو انتهى سطر بحرف جر
+      if (set && (floor < legible || (!set.full && !flawed(words, set.cuts)) || ++spare > 2)) break;
       if (at === floor) break;
     }
     if (set) break;
   }
   if (!set) return null;
   const lines = set.cuts.map(([i, j]) => { const own = words.slice(i, j); return { words: own, w: own.reduce((a, w) => a + w.w + space, -space) * size }; });
-  if (!recipe?.grow && !RIGID.has(mood)) stretch(lines, set.room, look, size, measure);
-  return dress(lines.map((line, i) => ({ ...line, size, face: look.face, y: set.first + i * set.lead })), style, look, rows, size, space, recipe);
+  if (!recipe?.grow && !RIGID.has(mood)) stretch(lines, set.room, look, size, measure, DRAWN.has(mood));
+  const plan = dress(lines.map((line, i) => ({ ...line, size, face: look.face, y: set.first + i * set.lead })), style, look, rows, size, space, recipe);
+  return { ...plan, cramped: size < legible * 0.995 };
 }
 
 /** بطاقة تعريف: لقب آلي، ثم اسم يُكرَّم بخطه وأكبر، ثم صلة أصغر. كتلة واحدة على محور واحد. */
 function card(parts, emphasis, style, look, pack, pageWidth, recipe, measure) {
-  const book = own(PACKS, pack) ?? PACKS[FALLBACK];
+  const book = bookOf(pack);
   const marked = (emphasis ?? []).map(polish);
   let name = parts.findIndex((p) => marked.includes(p));
   if (name < 0) name = parts.length > 2 ? 1 : 0;
@@ -573,8 +616,8 @@ function load(face) {
 }
 /** خطوط الحزمة قبل أول قياس، فلا قياس بخط ورسم بآخر ولا وميض: المتن أولًا، ووجوه النبرات تلحق في الخلفية. */
 export function lettersReady(pack) {
-  const book = own(PACKS, pack) ?? PACKS[FALLBACK];
-  const need = [...new Set([book.speech, book.light, book.heavy, book.narration, book.shout])];
+  const book = bookOf(pack);
+  const need = [...new Set([book.speech, FACES[book.speech].bold ?? book.speech, book.shout])];
   return Promise.all(need.map(load)).then((all) => {
     for (const f of new Set([book.rage, book.system, book.scream, book.inhuman, book.playful, book.epic, book.honor, book.lord, book.memory, book.thought])) load(f);
     return all.every(Boolean);
@@ -582,7 +625,7 @@ export function lettersReady(pack) {
 }
 /** وجه النبرة بعينها: يُنتظر قبل رسم فقاعتها فقط. */
 export function moodReady(pack, mood, kind) {
-  const book = own(PACKS, pack) ?? PACKS[FALLBACK];
+  const book = bookOf(pack);
   const faces = [book[own(LOOKS, mood)?.face ?? 'speech'], ...(kind === 'thought' ? [book.thought] : []), ...(mood === 'title' ? [book.honor] : [])];
   return Promise.all([...new Set(faces.flatMap((f) => [f, FACES[f].bold ?? f]))].map(load)).then((all) => all.every(Boolean));
 }
