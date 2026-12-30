@@ -1,11 +1,12 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { parseHTML } from 'linkedom';
+import { describe, expect, it, vi } from 'vitest';
 import { catalog, resolveWork } from '../../lib/cinema-meta.js';
 import { fetchAnimeDetail, fetchAnimeHome } from '../../lib/anime-meta.js';
 import { fetchMangaPopular } from '../../lib/manga-meta.js';
-import { stageSize } from './index.js';
+import { openPreview, stageSize } from './index.js';
 import { WORKS, demoAddonRuntime, demoFetch, demoImage } from './demo-works.js';
 import { catalogChoices } from '../../lib/addon-rows.js';
 
@@ -25,7 +26,7 @@ describe('المعاينة الحية: أعمال تجريبية تمر من و�
     const { work } = await resolveWork(WORKS.cinema[0].imdb, { title: 'Room Without Noon', fetchImpl });
     expect([work.type, work.seasons.length]).toEqual(['series', 3]);
     const manga = await fetchMangaPopular({ fetchImpl });
-    expect(manga.items[0].title.english).toBe('رماد');
+    expect(manga.items[0].title.english).toBe('Knuckle Weather');
     for (const u of [home, detail, movies, work, manga].flatMap(urls)) expect(u).toMatch(/^\/v35\/demo\//);
   });
 
@@ -58,4 +59,20 @@ describe('المعاينة الحية: أعمال تجريبية تمر من و�
     expect(pc.w).toBeGreaterThanOrEqual(1100);
     expect(Math.round(pc.w * pc.scale)).toBe(660);
   });
+});
+
+it('ملء الشاشة من خارج الإعدادات: بمقاس العنصر نفسه، واختيار حقل واحد لا يمس غيره ولا يحفظ شيئًا', () => {
+  expect(stageSize({ width: 390, height: 844, screenWidth: 390, screenHeight: 844, full: true })).toEqual({ w: 390, h: 844, seen: 844, scale: 1 });
+  const { document } = parseHTML('<html><head></head><body><div><div id="h"></div></div></body></html>');
+  const saved = [];
+  vi.stubGlobal('document', document); vi.stubGlobal('localStorage', { getItem: () => null, setItem: (...a) => saved.push(a) });
+  const host = document.getElementById('h');
+  const live = openPreview(host, { section: 'cinema', look: { style: { cinema: 'poster' } } });
+  live.choose({ home: 'calm' }); live.choose({ style: { anime: 'card' } }); live.show({ view: 'work' });
+  expect(host.querySelectorAll('iframe')).toHaveLength(1);
+  expect(live.state).toMatchObject({ section: 'cinema', view: 'work', appearance: { home: 'calm', style: { cinema: 'poster', anime: 'card' } } });
+  live.destroy();
+  expect(host.querySelectorAll('iframe')).toHaveLength(0);
+  expect(saved).toEqual([]);
+  vi.unstubAllGlobals();
 });

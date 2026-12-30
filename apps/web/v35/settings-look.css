@@ -2,9 +2,9 @@
  * وفن كبير بلا إطارات، ومساحة سوداء هادئة. يُحمَّل بعد core وexperience فيبدّل شكل الإعدادات القديم بلا لمسه. */
 
 /* ───── المعاينة الحية ───── */
-.v35 .lp-host { position: relative; overflow: hidden; background: #000; }
-.v35 .lp-frame { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: #000; }
-.v35 .lp-wait { position: absolute; inset: 0; background: var(--surface-1); pointer-events: none; }
+.lp-host { position: relative; overflow: hidden; background: #000; }
+.lp-frame { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: #000; }
+.lp-wait { position: absolute; inset: 0; background: var(--surface-1, #000); pointer-events: none; }
 
 /* ───── الترويسة ───── */
 .v35 #settings > .page-top, .v35 #settingsPane > .page-top { min-height: calc(76px + var(--safe-top)); background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; border: 0; box-shadow: none; }

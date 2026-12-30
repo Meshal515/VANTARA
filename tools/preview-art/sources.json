@@ -2,7 +2,7 @@
  "note": "أعمال مفتوحة الرخصة تسمح بالاستعمال التجاري مع نسبتها لأصحابها. استعمالها هنا للمعاينة داخل «المظهر» وحدها، بعد قص ومعالجة.",
  "items": [
   {
-   "key": "ramad",
+   "key": "manga3",
    "work": "That feeling when you get a new skill",
    "author": "David Revoy",
    "license": "CC BY 4.0",
@@ -56,25 +56,6 @@
     0.55,
     0.5
    ]
-  },
-  {
-   "key": "manga3",
-   "work": "Queen of Chaos",
-   "author": "David Revoy",
-   "license": "CC BY 4.0",
-   "page": "https://www.peppercarrot.com",
-   "url": "https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2023-05-12_Queen-of-Chaos_by-David-Revoy.jpg",
-   "cover": [
-    0.55,
-    0.45,
-    0.9
-   ],
-   "wide": [
-    0.5,
-    0.4,
-    1
-   ],
-   "tone": 1
   },
   {
    "key": "manga4",
@@ -414,6 +395,13 @@
    "author": "من المالك، 30 ديسمبر 2026",
    "license": "VANTARA",
    "logo": "room-logo.webp"
+  },
+  {
+   "key": "knuckle",
+   "work": "Knuckle Weather",
+   "author": "من المالك، 30 ديسمبر 2026",
+   "license": "VANTARA",
+   "logo": "knuckle-logo.webp"
   }
  ]
 }

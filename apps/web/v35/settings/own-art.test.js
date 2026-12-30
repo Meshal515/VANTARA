@@ -16,7 +16,7 @@ describe('رسوم المعاينة في «المظهر» وحده، وما سو
 
   it('كل رسمة لها رسام ورخصة تجارية ومصدر مسجّل', () => {
     const { items } = JSON.parse(readFileSync(resolve(V35, '../../../tools/preview-art/sources.json'), 'utf8'));
-    expect(items.filter((x) => x.license === 'VANTARA').map((x) => [x.key, x.author])).toEqual([['geometry', 'من المالك، 30 ديسمبر 2026'], ['room', 'من المالك، 30 ديسمبر 2026']]);
+    expect(items.filter((x) => x.license === 'VANTARA').map((x) => [x.key, x.author])).toEqual([['geometry', 'من المالك، 30 ديسمبر 2026'], ['room', 'من المالك، 30 ديسمبر 2026'], ['knuckle', 'من المالك، 30 ديسمبر 2026']]);
     expect(items.map((i) => i.key).sort()).toEqual(Object.values(WORKS).flat().map((w) => w.key).sort());
     for (const i of items.filter((x) => x.license !== 'VANTARA')) { expect(i.license).toMatch(/^CC BY [34]\.0$/); expect(i.url).toMatch(/^https:/); expect(i.author).toBeTruthy(); }
   });

@@ -12,14 +12,15 @@ let current = null;
  * مقاس الشاشة المرسومة داخل الإطار. `whole`: شاشة الجهاز كاملة بارتفاعها (المظهر: البنر يُحكم عليه بالشاشة كلها)، وإلا
  * بعرض المساحة وارتفاعها ما يظهر منها (رئيسيتي: الصفوف أوضح).
  */
-export function stageSize({ width, height, screenWidth, screenHeight, whole = false }) {
+export function stageSize({ width, height, screenWidth, screenHeight, whole = false, full = false }) {
+  if (full) return { w: width, h: height, seen: height, scale: 1 };
   const device = screenWidth < 1024;
   const w = device ? Math.min(screenWidth, screenWidth < PHONE_MAX ? 430 : 900) : Math.max(1100, Math.min(screenWidth - 240, 1360));
-  const full = Math.max(640, Math.min(screenHeight, device ? 1200 : 960));
-  const scale = whole && device ? Math.min(width / w, height / full) : width / w;
+  const tall = Math.max(640, Math.min(screenHeight, device ? 1200 : 960));
+  const scale = whole && device ? Math.min(width / w, height / tall) : width / w;
   const seen = Math.max(320, Math.round(height / scale));
   // ارتفاع الشاشة نفسها دائمًا على الجوال، ولو ظهر بعضها: البنر يأخذ مقاسه منها
-  return { w, h: device ? Math.max(Math.round(full), seen) : seen, seen, scale };
+  return { w, h: device ? Math.max(Math.round(tall), seen) : seen, seen, scale };
 }
 
 function writeDocument(frame, remoteArt) {
@@ -34,9 +35,9 @@ function writeDocument(frame, remoteArt) {
 
 /**
  * @param {HTMLElement} host عنصر المعاينة (له عرض وارتفاع من CSS)
- * @param {{ label?: string, state: object }} o
+ * @param {{ label?: string, state: object, whole?: boolean, full?: boolean }} o `full`: يملأ العنصر بمقاسه الحقيقي
  */
-export function createLivePreview(host, { label = 'معاينة حية بعمل تجريبي', state, whole = false }) {
+export function createLivePreview(host, { label = 'معاينة حية بعمل تجريبي', state, whole = false, full = false }) {
   current?.destroy();
   const frame = document.createElement('iframe');
   frame.className = 'lp-frame';
@@ -57,7 +58,7 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
   const fit = () => {
     const area = host.parentElement;
     if (!area?.clientWidth || !host.clientHeight) return;
-    const s = stageSize({ width: area.clientWidth, height: host.clientHeight, screenWidth: innerWidth, screenHeight: innerHeight, whole });
+    const s = stageSize({ width: area.clientWidth, height: host.clientHeight, screenWidth: innerWidth, screenHeight: innerHeight, whole, full });
     host.style.width = `${Math.round(s.w * s.scale)}px`;
     frame.style.width = `${s.w}px`;
     frame.style.height = `${s.h}px`;
@@ -74,7 +75,7 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
     api.frame(seen);
     api.set(latest);
     // أول رسم يستقر ثم يُكشف: لا هيكل ولا صفحة بيضاء أمام العين
-    setTimeout(() => { if (!dead && !whole) api.focus('hero'); if (!dead) run(cover, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.page, onDone: () => { cover.hidden = true; } }); }, DUR.page);
+    setTimeout(() => { if (!dead && !whole && !full) api.focus('hero'); if (!dead) run(cover, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.page, onDone: () => { cover.hidden = true; } }); }, DUR.page);
   };
   globalThis.addEventListener?.('message', onReady);
   fit();
@@ -87,7 +88,7 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
       latest = { ...latest, ...next };
       if (!api) return;
       // شاشة أخرى (قسم أو صفحة أو نمط) تدخل بتلاشٍ؛ لون أو ترتيب يتبدل في مكانه
-      swap ||= ['section', 'view', 'unified'].some((k) => before[k] !== latest[k]) || JSON.stringify(before.appearance?.style) !== JSON.stringify(latest.appearance?.style) || before.appearance?.unifiedLook !== latest.appearance?.unifiedLook;
+      swap ||= ['section', 'view', 'unified'].some((k) => before[k] !== latest[k]) || JSON.stringify(before.appearance?.style) !== JSON.stringify(latest.appearance?.style) || ['unifiedLook', 'home'].some((k) => before.appearance?.[k] !== latest.appearance?.[k]);
       if (queued) return;
       queued = requestAnimationFrame(() => {
         queued = 0;
@@ -101,6 +102,7 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
     scroll: (y) => api?.scroll(y),
     demo: () => { if (!api) return; requestAnimationFrame(() => requestAnimationFrame(() => { if (!dead) api?.demo(); })); },
     get ready() { return Boolean(api); },
+    get state() { return latest; },
     destroy() {
       if (dead) return;
       dead = true;
@@ -116,6 +118,25 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
   };
   current = controller;
   return controller;
+}
+
+/**
+ * المعاينة ملء عنصر خارج الإعدادات (أول تشغيل «اختر فانتاراك»)، بأعمال المالك الثلاثة وبلا شبكة. `choose` يغيّر حقلًا
+ * واحدًا من المظهر وينتقل بتلاشٍ؛ لا تقرأ اختيارات الجهاز ولا تحفظ شيئًا: الحفظ على من فتحها (patchAppearance).
+ *
+ *   const live = openPreview(host, { section: 'anime' });
+ *   live.choose({ home: 'calm' });               // بنر الرئيسية: ب
+ *   live.choose({ style: { anime: 'card' } });    // نمط صفحة العمل
+ *   live.show({ view: 'work', section: 'manga' }); // شاشة أخرى
+ *   live.destroy();
+ */
+export function openPreview(host, { section = 'anime', view = 'home', look = {}, dock = true, label } = {}) {
+  let appearance = { pureBlack: true, ...look };
+  const live = createLivePreview(host, { label, full: true, state: { section, view, appearance, dock } });
+  return Object.assign(live, {
+    choose(change) { appearance = { ...appearance, ...change, style: { ...appearance.style, ...change.style } }; live.update({ appearance }); },
+    show(next) { live.update(next); },
+  });
 }
 
 /** يُنادى عند مغادرة الإعدادات: لا إطار حي خلف صفحة أخرى. */
