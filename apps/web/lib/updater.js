@@ -104,7 +104,10 @@ export async function deviceInfo() {
   }
 }
 
-/** يسأل البيان (مرة كل ثلاث ساعات إلا بـ`force`). null في المتصفح أو عند الفشل. */
+/**
+ * يسأل البيان (مرة كل ثلاث ساعات إلا بـ`force`). null في المتصفح أو حين لا جديد. الفحص الذي طلبه المستخدم (`force`) يرمي إن
+ * لم يصل البيان: كان الفشل null كذلك، فيُقال لمن بلا اتصال «عندك آخر نسخة».
+ */
 export async function findUpdate({ force = false } = {}) {
   const native = plugin();
   if (!native) return null;
@@ -114,9 +117,9 @@ export async function findUpdate({ force = false } = {}) {
     if (!device) return null;
     const raw = await native.manifest({ url: manifestForChannel(device.channel) });
     storage(LAST_CHECK_KEY, String(Date.now()));
-    if (!device) return null;
     return { ...decideUpdate(JSON.parse(raw.json), device), device };
-  } catch {
+  } catch (error) {
+    if (force) throw error;
     return null;
   }
 }
