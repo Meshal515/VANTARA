@@ -419,7 +419,9 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
         total:Number(s.playArgs?.total)||0,malId:s.playArgs?.malId??null,anilistId:s.playArgs?.section==='cinema'?null:s.playArgs?.animeId,canChangeEpisode:!s.together||s.playArgs?.together?.session?.room?.canControl===true,synced:!!s.together&&(s.playArgs?.together?.session?.room?.info?.mode??s.playArgs?.together?.session?.mode)==='sync',
         sources:[...s.candidates.values()].filter(c=>live(c)&&['READY','FAILED'].includes(s.routes.get(c.route)?.state)).map(c=>({id:c.id,key:s.routes.get(c.route)?.state==='READY'?serverKeyOf(c):null,label:[c.sourceName,c.server,c.quality?`${c.quality}p`:null,c.label].filter(Boolean).join(' · ')})),serverKey:serverKeyOf(s.candidates.get(s.playArgs?.candidate)),together:!!s.together,videoOffsetMs:s.together?.getVideoOffset()??0,
         // «رشّح الحلقة لصديق» (PlayerActivity.pickFriend): الأصدقاء كما مرّرتهم صفحة الأنمي، والسينما بلا ترشيح هنا
-        canRecommend:s.playArgs?.section!=='cinema'&&!!s.playArgs?.animeId&&!!(s.playArgs?.presenceUserId??s.playArgs?.usageUserId),friends:(Array.isArray(s.playArgs?.friends)?s.playArgs.friends:[]).filter(f=>f?.userId).slice(0,200).map(f=>({userId:String(f.userId),displayName:String(f.displayName??'صديق')}))};
+        canRecommend:s.playArgs?.section!=='cinema'&&!!s.playArgs?.animeId&&!!(s.playArgs?.presenceUserId??s.playArgs?.usageUserId),friends:(Array.isArray(s.playArgs?.friends)?s.playArgs.friends:[]).filter(f=>f?.userId).slice(0,200).map(f=>({userId:String(f.userId),displayName:String(f.displayName??'صديق'),...(f.kind==='group'?{kind:'group'}:{}),...(f.avatar?{avatar:String(f.avatar)}:{})})),
+        // «اللحظة»: للقسمين، ولمن عنده من يستلمها، وخارج الغرفة (القفز فيها يحرّك الجميع)
+        canMoment:!s.together&&!!s.playArgs?.animeId&&!!(s.playArgs?.presenceUserId??s.playArgs?.usageUserId)&&(Array.isArray(s.playArgs?.friends)?s.playArgs.friends:[]).some(f=>f?.userId),season:s.playArgs?.subtitleIdentity?.kind==='series'?s.playArgs?.subtitleIdentity?.season??null:null};
     },
     async playerCommand({session,command,value}) {
       const s=sessionOf(session);
@@ -608,6 +610,21 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
     async closeSession({ session }) { const s = sessions.get(session); if (s) await finish(s, { stop: true }); },
     // صندوق صادر كالـAPK (Outbox): الترشيح من المشغّل يُحفظ هنا ويُطلق «outbox»، وanime.js يسحبه إلى طابور
     // المزامنة (recommendation.send) الذي يعيد المحاولة وحده. لا شبكة من المشغّل نفسه.
+    /** «اللحظة» من داخل المشغّل: مكان وزمن ونجوم وكلمة ولمن، لا ملف. العقد في lib/moment.js، والإرسال من anime/playback.js. */
+    queueMoment({session,kind,startMs=0,endMs=0,stars=0,note='',toIds=[],conv=null}) {
+      const s=sessionOf(session),a=s.playArgs??{},owner=a.presenceUserId??a.usageUserId;
+      const targets=(Array.isArray(a.friends)?a.friends:[]).filter(f=>f?.userId);
+      const people=(Array.isArray(toIds)?toIds:[]).filter(id=>targets.some(f=>f.kind!=='group'&&f.userId===id));
+      const group=typeof conv==='string'&&targets.some(f=>f.kind==='group'&&f.userId===conv)?conv:null;
+      if(!owner||!a.animeId||!['clip','frame','whole'].includes(kind)||!people.length&&!group)throw new Error('اختر لمن ترسلها');
+      const start=Math.max(0,Math.round(Number(startMs)||0)),end=Math.max(start,Math.round(Number(endMs)||0));
+      if(kind==='clip'&&end-start<1000)throw new Error('المقطع قصير جدًا');
+      const movie=a.section==='cinema'&&!(Number(a.total)>1);
+      outbox.push({id:`win-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`,type:kind==='whole'?'episode':'moment',kind,section:a.section==='cinema'?'cinema':'anime',animeId:String(a.animeId),title:a.title??'',poster:a.poster??null,
+        episode:Number(s.context?.episode??s.episode??a.episode)||1,movie,startMs:start,endMs:end,stars:Math.max(0,Math.min(5,Math.round(Number(stars)||0))),note:String(note??'').trim().slice(0,490),toIds:people,conv:group,userId:String(owner)});
+      emit('outbox',{});
+      return true;
+    },
     queueRecommendation({session,toId=null}) {
       const s=sessionOf(session),a=s.playArgs??{};
       const owner=a.presenceUserId??a.usageUserId;

@@ -6,9 +6,10 @@
  * شيء داخله وهو يعمل، والتمرير يعيد صورته الثابتة ثم يرجع الفيديو حين يستقر: لا طبقة تلاحق الإصبع.
  */
 import { tagWork } from '../../lib/removed-works.js';
-import { clock } from '../../lib/anime-engine.js';
+import { clock } from '../../lib/moment-time.js';
 import { unitOf } from '../../lib/moment.js';
 import { DUR, EASE, run } from '../motion-system.js';
+import { shortTitle } from '../messages/bits.js';
 import { starRow } from './stars.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -26,24 +27,28 @@ const EXPAND = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 
 const length = (m) => { const s = Math.max(1, Math.round((m.endMs - m.startMs) / 1000)); return `${s} ث`; };
 
-/** ما يُقال تحت العمل، وما يُفعل. لا وعد: كل سطر من حالة حقيقية. */
-export function stateCopy(m, s, { sent = false, movie = false } = {}) {
+/**
+ * `place`: ما يُضاف إلى سطر المكان نفسه (بلا سطر جديد، فلا تتحرك المحادثة). و`text` و`acts` سطر تحته لما يحتاج انتباهك.
+ * لا وعد: كل كلمة من حالة حقيقية.
+ */
+export function stateCopy(m, s, { movie = false } = {}) {
   const it = m.kind === 'frame' ? 'الفريم' : 'المقطع';
   const whole = movie ? 'أكمل الفيلم' : 'أكمل الحلقة';
   switch (s.phase) {
-    case 'finding': case 'loading': return { text: s.waiting ? 'يبدأ أول ما يجهز' : 'يتجهز لك', busy: true };
-    case 'ready': return { text: m.kind === 'frame' ? 'اضغط لتشاهد من هنا' : 'جاهز' };
-    case 'paused': return { text: 'متوقف' };
+    case 'finding': case 'loading': return { place: s.waiting ? 'يبدأ أول ما يجهز' : 'يتجهز لك' };
+    case 'ready': return { place: 'جاهز' };
+    case 'paused': return { place: 'متوقف' };
+    case 'playing': return { now: `${clock(Math.max(0, (s.position ?? m.startMs) - m.startMs))} من ${clock(m.endMs - m.startMs)}` };
     case 'ended': return { acts: [['on', whole, true], ['again', 'أعد المقطع']] };
     case 'nosource': return { text: 'ما عندك مصدر لهذا العمل', acts: [['source', 'أضف مصدرًا']] };
     case 'missing': return { text: movie ? 'مصادرك ما فيها هذا الفيلم الآن' : 'مصادرك ما فيها هذه الحلقة الآن', acts: [['retry', 'ابحث مرة ثانية'], ['open', 'افتح العمل']] };
     case 'failed': return { text: `ما اشتغل ${it}`, acts: [['retry', 'أعد المحاولة'], ['open', 'افتح العمل']] };
-    case 'gone': return { text: 'هذا العمل لم يعد متاحًا' };
-    case 'playing': case 'grown': return {};
+    case 'gone': return { text: 'هذا العمل غير متاح' };
+    case 'grown': return { place: 'في المشغّل' };
     default:
       if (s.why === 'offline') return { text: 'بلا شبكة. يتجهز أول ما ترجع' };
       if (s.why === 'metered') return { text: 'على بيانات الجوال: يبدأ حين تضغط' };
-      return sent ? {} : { text: '' };
+      return {};
   }
 }
 
@@ -54,7 +59,9 @@ export function stateCopy(m, s, { sent = false, movie = false } = {}) {
 export function momentCard(m, o) {
   const { moments, bits } = o;
   const movie = m.section === 'cinema' && !m.season;
-  const box = tagWork(el('div', `mo mo--${m.section}`), m.ref);
+  // عمل حذفه المالك: مشهده واسمه لا يُرسمان (بوابة removed-works على كل جزء)، ويبقى سطر يقول إنه غير متاح
+  const box = el('div', `mo mo--${m.section}`);
+  if (moments.gone(m)) { box.append(el('p', 'mo-say', 'هذا العمل غير متاح')); box.dataset.momentState = 'gone'; return box; }
   box.dataset.kind = m.kind;
   const title = m.title;
   const what = m.kind === 'frame' ? 'فريم' : 'مقطع';
@@ -74,24 +81,27 @@ export function momentCard(m, o) {
   const grow = button('mo-grow', 'كبّره إلى المشغّل', () => void moments.grow(m));
   grow.innerHTML = EXPAND;
   const foot = button('mo-foot', '', () => o.preview());
-  const name = el('bdi', 'mo-title', bits.shortTitle?.(title) ?? title);
-  foot.append(name, el('span', 'mo-place', `${unitOf(o.label)} · ${clock(m.startMs)}`));
+  const name = el('bdi', 'mo-title', shortTitle(title));
+  const place = el('span', 'mo-place');
+  foot.append(name, place);
   const state = el('div', 'mo-state');
   state.setAttribute('role', 'status');
-  box.append(stage, line, go, grow, foot);
+  for (const part of [stage, line, go, grow, foot]) box.append(tagWork(part, m.ref));
   if (o.stars) box.append(starRow(o.stars, 17));
   box.append(state);
 
   const act = { on: () => void moments.grow(m, { on: true }), again: () => moments.again(m), source: () => o.addSource(m.section), retry: () => moments.tap(m), open: () => o.openWork(m) };
   let shown = '';
   function paintState(s) {
-    const c = stateCopy(m, s, { sent: o.mine, movie });
-    const key = JSON.stringify(c);
+    const c = stateCopy(m, s, { movie });
+    const line = c.now ? `${unitOf(o.label)} · ${c.now}` : [unitOf(o.label), clock(m.startMs), c.place].filter(Boolean).join(' · ');
+    if (place.textContent !== line) place.textContent = line;
+    const key = JSON.stringify([c.text, c.acts]);
     if (key === shown) return;
     const first = !shown;
     shown = key;
     const nodes = [];
-    if (c.text) nodes.push(el('span', `mo-say${c.busy ? ' is-busy' : ''}`, c.text));
+    if (c.text) nodes.push(el('span', 'mo-say', c.text));
     if (c.acts) { const row = el('span', 'mo-acts'); for (const [k, label, main] of c.acts) { const b = button(`mo-act${main ? ' is-main' : ''}`, '', act[k]); b.dataset.act = k; b.append(el('span', null, label)); row.append(b); } nodes.push(row); }
     state.replaceChildren(...nodes);
     if (!first) for (const n of nodes) run(n, [{ opacity: 0, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
@@ -163,7 +173,13 @@ export function followMoments({ scroller, moments, place }) {
     last = key;
     place(rect);
   }
+  // فعل ظهر تحت البطاقة (انتهى المقطع، بلا مصدر): من كان في آخر المحادثة يبقى في آخرها، فلا تُدفع كلمته تحت خانة الكتابة
+  let atEnd = true;
+  const end = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+  const grow = new ResizeObserver(() => { if (atEnd && !end()) scroller.scrollTop = scroller.scrollHeight; sync(); });
+  if (scroller.firstElementChild) grow.observe(scroller.firstElementChild);
   const onScroll = () => {
+    atEnd = end();
     if (!moments.current()) return;
     if (!moving) { moving = true; sync(); }
     clearTimeout(settle);
@@ -174,6 +190,6 @@ export function followMoments({ scroller, moments, place }) {
   addEventListener('resize', sync);
   return {
     watch(node) { if (node?._moment) seen.observe(node); },
-    destroy() { off(); seen.disconnect(); clearInterval(timer); clearTimeout(settle); removeEventListener('resize', sync); scroller.removeEventListener('scroll', onScroll); },
+    destroy() { off(); seen.disconnect(); grow.disconnect(); clearInterval(timer); clearTimeout(settle); removeEventListener('resize', sync); scroller.removeEventListener('scroll', onScroll); },
   };
 }

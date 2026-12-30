@@ -112,9 +112,33 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
       tone:info.section==='cinema'||info.media?.kind==='cinema'?'cinema':'anime',position,duration,paused,ready,buffering,seekDone,
       status:{text:status?.textContent??'',error:status?.dataset.error==='true'},total:Number(info.total)||0,episode:Number(info.episode)||1,movie,canChangeEpisode:info.canChangeEpisode!==false,
       sources:info.sources??[],candidate:info.candidate??null,art:{backdrop:httpsArt(info.backdrop)??httpsArt(info.media?.banner),logo:httpsArt(info.logo)??httpsArt(info.media?.logo)},loadProgress,loadEpoch,quality:q,serverCode:code,subtitles:subtitleTrackList,audio:audioTrackList,speed:speedValue,fit:fitValue,volume:volumeValue,fullscreen,
-      thumb:thumbInfo,ended,clip:info.clip??null,canRecommend:info.canRecommend===true,friends:Array.isArray(info.friends)?info.friends:[],skip:skipLabel,skipStatus:playerInfo?.section==='cinema'?null:skipStatusText(skipResult,skipPending,sec=>{const s=Math.max(0,Math.floor(sec));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;}),skipPending,net:netInfo,bufferedMs:Number.isFinite(netInfo?.aheadMs)?position+netInfo.aheadMs:null,diskMs:Number.isFinite(netInfo?.diskAheadMs)?position+netInfo.diskAheadMs:null,people:overlayPeople(),room:overlayRoom(),synced:!!info.synced,subtitleDelay:subDelay,subtitleSize:subSize,subtitlePosition:subPos,subtitleBackground:subBg,together:!!info.together,videoOffsetMs:Number(info.videoOffsetMs)||0,...(overlayServers?{routes:overlayRoutes??[],routesDone:overlayRoutesDone}:{})};
+      thumb:thumbInfo,ended,clip:info.clip??null,canRecommend:info.canRecommend===true,canMoment:info.canMoment===true&&!info.together,season:info.season??null,friends:Array.isArray(info.friends)?info.friends:[],skip:skipLabel,skipStatus:playerInfo?.section==='cinema'?null:skipStatusText(skipResult,skipPending,sec=>{const s=Math.max(0,Math.floor(sec));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;}),skipPending,net:netInfo,bufferedMs:Number.isFinite(netInfo?.aheadMs)?position+netInfo.aheadMs:null,diskMs:Number.isFinite(netInfo?.diskAheadMs)?position+netInfo.diskAheadMs:null,people:overlayPeople(),room:overlayRoom(),synced:!!info.synced,subtitleDelay:subDelay,subtitleSize:subSize,subtitlePosition:subPos,subtitleBackground:subBg,together:!!info.together,videoOffsetMs:Number(info.videoOffsetMs)||0,...(overlayServers?{routes:overlayRoutes??[],routesDone:overlayRoutesDone}:{})};
   };
   const switchTo=async(id,find)=>{const rev=revision,choice=++sourceRevision;try{const selected=await find();if(session===id&&revision===rev&&sourceRevision===choice&&selected?.candidate)await engine.switchSource({session:id,candidate:selected.candidate,position});}catch(error){if(session===id&&revision===rev&&sourceRevision===choice)tell(error.message,true);}};
+  // ───── «اللحظة» (overlay-moment.js): الفيديو يبقى يعمل، ويدور داخل المقطع، ثم يعود إلى موضعه وحاله ─────
+  let studio=null;
+  async function momentThumb(id,ms){
+    const rev=revision;let frame=null;
+    try{frame=await bridge.previewFrame?.({session:id,positionMs:ms,stepMs:1000});}catch{/* الشريط يكمل بلا هذه الصورة */}
+    if(session!==id||revision!==rev||!studio)return;
+    thumbInfo={ms,src:frame?.available&&frame.src?frame.src:null};link?.push(true);
+  }
+  const momentCommand=(id,name,value)=>{
+    if(name==='moment-open'){studio={position,paused};return;}
+    if(!studio)return;
+    switch(name){
+      case 'moment-frame':if(value&&typeof value==='object')void command('video-frame',value);break;
+      case 'moment-loop':
+        void command('loop',value&&Number.isFinite(value.start)&&value.end>value.start?{start:value.start,end:value.end}:null);
+        if(value)void command('seek',Math.max(0,value.start));
+        void command('pause',false);break;
+      case 'moment-scrub':if(Number.isFinite(value)){void command('loop',null);void command('pause',true);void command('seek',Math.max(0,value));}break;
+      case 'moment-still':if(Number.isFinite(value)){void command('loop',null);void command('pause',true);void command('seek',Math.max(0,value));}break;
+      case 'moment-thumb':if(Number.isFinite(value))void momentThumb(id,Math.max(0,value));break;
+      case 'moment-send':void Promise.resolve().then(()=>engine.queueMoment?.({session:id,...value})).catch(error=>tell(error.message,true));break;
+      case 'moment-close':{const back=studio;void command('loop',null);void command('seek',back.position);void command('pause',back.paused);thumbInfo=null;break;}
+    }
+  };
   async function requestThumb(id, value) {
     if (!ready || !Number.isFinite(value) || typeof bridge.previewFrame !== 'function') return;
     const positionMs = Math.round(value / 10000) * 10000;
@@ -129,6 +153,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
   }
   const overlayCommand=message=>{
     const id=session,value=message.value;if(!id)return;
+    if(message.name.startsWith('moment-'))return momentCommand(id,message.name,value);
     switch(message.name){
       case 'retry':void retry();break;
       case 'pause':void command('pause',!!value);break;
@@ -216,7 +241,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
     }catch{}}
   function open(event){
     if(panel&&session===event.session){revision++;ended=false;thumbInfo=null;skipController?.abort();skipKey=null;skipResult=null;duration=0;ready=false;failed=false;loadProgress=0;loadEpoch++;netInfo=freshNet(netInfo);tell('');void sources();return;}
-    dismiss();previousFocus=doc.activeElement;session=event.session;loadProgress=0;loadEpoch++;position=0;duration=0;paused=false;ready=false;failed=false;buffering=false;ended=false;thumbInfo=null;netInfo=freshNet(null);skipLabel=null;subtitleTrackList=[];audioTrackList=[];speedValue=1;fitValue='fit';subDelay=0;subSize=40;subPos=100;subBg='shadow';titleText=event.title??'VANTARA';
+    dismiss();studio=null;previousFocus=doc.activeElement;session=event.session;loadProgress=0;loadEpoch++;position=0;duration=0;paused=false;ready=false;failed=false;buffering=false;ended=false;thumbInfo=null;netInfo=freshNet(null);skipLabel=null;subtitleTrackList=[];audioTrackList=[];speedValue=1;fitValue='fit';subDelay=0;subSize=40;subPos=100;subBg='shadow';titleText=event.title??'VANTARA';
     ensureStyles();
     panel=node('section',null,{class:'desktop-player pwa-player pp--shown v35','aria-label':'مشغل VANTARA'});
     const header=node('header');header.append(iconButton('عودة','close','back',()=>void close()),node('h2',event.title??'VANTARA'));

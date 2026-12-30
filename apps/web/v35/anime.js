@@ -1178,7 +1178,7 @@ export function createAnime(deps) {
     const togetherRef = `anime:${m.id}`;
     // الغرفة أولًا (قرار المالك 14 نوفمبر): في الجوال، داخل غرفة، لا تشغيل تلقائي ولا ورقة سيرفرات قبل الغرفة.
     // حين تبدأ جلسة التجهيز يُفتح المشغّل الأصلي على الغرفة بلا سيرفر (pick)، والكل يختار سيرفره منها.
-    sheet.roomFirst = !quiet && Boolean(hub?.matches(togetherRef, n)) && !globalThis.VantaraDesktop && isNative();
+    sheet.roomFirst = Boolean(hub?.matches(togetherRef, n)) && !quiet && !globalThis.VantaraDesktop && isNative();
     let paintQueued = false;
     let paintFrame = null;
     let off = [];
@@ -1616,7 +1616,7 @@ export function createAnime(deps) {
         // شاشة التحميل في المشغّل: شعار العمل وخلفيته العريضة (الغلاف إن لم توجد)
         logo: artOf(m)?.logo ?? null,
         backdrop: (state.view?.id === m.id ? state.view.heroSrc : null) ?? artOf(m)?.fanart ?? null,
-        friends: (deps.friends?.() ?? []).map((f) => ({ userId: f.userId, displayName: f.displayName })),
+        friends: deps.momentTargets?.() ?? (deps.friends?.() ?? []).map((f) => ({ userId: f.userId, displayName: f.displayName })),
         copies: sheet.copies ?? sheet.work.copies,
         malId: m.idMal ?? null,
         resume,

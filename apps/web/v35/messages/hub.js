@@ -5,6 +5,7 @@
  * ومن 1360px: ومعها عمود ثالث لصاحب المحادثة أو أعضائها. القائمة والمحادثة تقرآن من طبقة البيانات (store.js)
  * وحدها، ولا تُعاد إلا عقدة تغيّر ما فيها.
  */
+import { momentOf } from '../../lib/moment.js';
 import { createPresencePace } from '../presence-pace.js';
 import { DUR, EASE, reduced, reveal, run } from '../motion-system.js';
 import { dayLabel, clockTime, el, people, shortAgo } from '../social-kit.js';
@@ -229,8 +230,20 @@ export function createMessages(ctx) {
     if (infoOpen) run(built.info.firstElementChild, [{ opacity: 0, transform: 'translate3d(-16px, 0, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter });
   }
 
+  /** لحظة وصلت ولم تُقرأ: تتجهز من الآن، قبل فتح المحادثة. الأحدث وحدها، والحدود في moments.js. */
+  let offeredId = null;
+  function offerNewest() {
+    if (!ctx.moments) return;
+    const last = store.conversations().filter((c) => c.unread && c.last?.from !== kit.me()).map((c) => c.last).sort((a, b) => b.at - a.at)[0];
+    if (!last || last.id === offeredId) return;
+    offeredId = last.id;
+    const moment = momentOf(last);
+    if (moment) ctx.moments.offer(moment);
+  }
+
   function render() {
     build();
+    offerNewest();
     // خرجت من المجموعة (من هنا أو من جهاز آخر) أو أُزلت منها: محادثتها لا تبقى مفتوحة
     if (current && !store.conversations().some((c) => c.id === current)) { thread?.destroy()?.remove(); thread = null; current = null; }
     // الكمبيوتر لا يبدأ بعمود فارغ: أول محادثة مفتوحة
@@ -350,6 +363,7 @@ export function createMessages(ctx) {
       pace.start();
     },
     hide() {
+      ctx.moments?.rest();
       pace.stop();
       document.removeEventListener('visibilitychange', onVisibility);
       wideMq.removeEventListener?.('change', onWide);
@@ -371,6 +385,13 @@ export function createMessages(ctx) {
     roomWith(userId) { if (store.can.direct) { this.openWith(userId); send.pickWork(store.direct(userId), { room: true }); } else send.pickWork(null, { user: userId, room: true }); },
     canDirect: () => store.can.direct,
     recommend: send.recommend,
+    /** «اللحظة» من داخل المشغّل: الوجهة اختيرت هناك، والرسالة من المخزن نفسه. */
+    deliver: (to, payload) => store.recommend(to, payload),
+    /** لمن تُرسل اللحظة: المجموعات ثم الأصدقاء، بشكل قائمة أصدقاء المشغّل نفسها (`kind: group` لمجموعة). */
+    targets: () => [
+      ...store.conversations().filter((c) => c.kind !== 'direct').map((c) => ({ userId: c.id, displayName: bits.convName(c), kind: 'group', avatar: c.avatarKey ? bits.mediaUrl(c.avatarKey) : null })),
+      ...kit.friendIds().map((u) => ({ userId: u, displayName: kit.nameOf(u), avatar: bits.avatarOf(u) })),
+    ],
     placeOf: (ref) => ctx.placeOf?.(ref) ?? null,
     openRoom: send.openRoom,
     activity, notices, icons: ACTION_ICON, workCard: bits.workCard,
@@ -381,6 +402,7 @@ export function createMessages(ctx) {
       activity.onChange(tables);
       if (tables.includes('together_invites')) refreshRooms();
       if (store.relevant && !store.relevant(tables)) return;
+      offerNewest();
       // الاسم والصورة نادرًا ما يتغيران: كل العقد تُبنى من جديد
       if (tables.includes('profiles') || tables.includes('accounts')) { rowCache.clear(); thread?.forgetPeople(); if (built) delete built.info.dataset.sig; }
       if (ctx.active()) render();

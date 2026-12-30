@@ -6,7 +6,7 @@
  *
  * فلا حقل جديد في الخادم، ولا رسالة تختلف على من لم يحدّث.
  */
-import { clock, momentRange, momentStart } from './anime-engine.js';
+import { clock, momentRange, momentStart } from './moment-time.js';
 
 /** أطول مقطع (قرار المالك: 20 ثانية)، وأقصره، وما تبدأ به أطراف الشريط قبل اللحظة وبعدها. */
 export const CLIP = Object.freeze({ max: 20_000, min: 2_000, before: 9_000, after: 3_000 });
@@ -27,10 +27,8 @@ export const withStars = (stars, note = '') => {
 };
 
 /** عنوان المكان: «الحلقة 12 · …»، أو «الموسم 2 · الحلقة 9 · …»، أو «الفيلم · …». */
-export function placeLabel({ episode = null, season = null, movie = false }, startMs, endMs = startMs) {
-  const unit = movie ? 'الفيلم' : [season ? `الموسم ${season}` : null, `الحلقة ${episode}`].filter(Boolean).join(' · ');
-  return `${unit} · ${clock(startMs)}–${clock(endMs)}`;
-}
+export const placeUnit = ({ episode = null, season = null, movie = false }) => (movie ? 'الفيلم' : [season ? `الموسم ${season}` : null, `الحلقة ${episode}`].filter(Boolean).join(' · '));
+export const placeLabel = (place, startMs, endMs = startMs) => `${placeUnit(place)} · ${clock(startMs)}–${clock(endMs)}`;
 /** ما قبل الوقت: «الحلقة 12». */
 export const unitOf = (label) => String(label ?? '').replace(/\s*·\s*\d+(?::\d{2}){1,2}\s*[–-].*$/, '');
 

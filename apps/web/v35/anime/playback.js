@@ -1,8 +1,21 @@
 // Extracted from anime.js (createAnime) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
+import { placeLabel, placeUnit } from '../../lib/moment.js';
 import * as engine from '../../lib/anime-engine.js';
 import { usageLedgerOf } from '../usage-ledger.js';
 import { animePositionKey } from '../../lib/watch-position.js';
+
+/** «اللحظة» من المشغّل ← ترشيح بالعقد نفسه الذي تكتبه ورقة «رشّح»: لكل شخص رسالته، أو رسالة واحدة في المجموعة. */
+export function deliverMoment(it, recommend) {
+  const cinema = it.section === 'cinema';
+  const number = Number(it.episode) || 1;
+  const season = cinema ? Number(String(it.animeId).split(':')[1]) || null : null;
+  const place = { episode: number, season, movie: Boolean(it.movie) };
+  const label = it.kind === 'whole' ? (it.movie ? null : placeUnit(place)) : placeLabel(place, it.startMs, it.kind === 'frame' ? it.startMs : it.endMs);
+  const work = { ref: `${cinema ? 'cinema' : 'anime'}:${it.animeId}`, title: it.title || (cinema ? 'عمل' : 'أنمي'), cover: it.poster ?? null, at: label ? { label, number } : null };
+  const ids = (it.toIds ?? []).filter(Boolean);
+  recommend(ids.length ? { userIds: ids } : { conv: it.conv ?? 'server' }, { work, body: it.note ?? '', stars: Number(it.stars) || 0 });
+}
 
 export function createAnimePlayback(ctx) {
   const { account, currentUser, deps, readJson, readWatch, recordWatch, repaintRows, state, writeJson } = ctx;
@@ -77,11 +90,13 @@ export function createAnimePlayback(ctx) {
       writeJson(key, unique);
       if (currentUser() !== userId) return;
       for (const it of unique) {
+        if (it.kind && deps.recommend) { deliverMoment(it, deps.recommend); continue; }
         const ep = Number(it.episode) || 1;
         const label = it.type === 'moment' ? engine.momentLabel(ep, it.startMs, it.endMs) : `الحلقة ${ep}`;
         deps.sync.enqueue('recommendation.send', {
           toId: it.toId ?? null,
-          seriesRef: `anime:${it.animeId}`,
+          // مشغّل السينما يمرّ من هنا كذلك: كان ترشيحه يُكتب «anime:tt…» فلا يُفتح عند أحد
+          seriesRef: `${it.section === 'cinema' ? 'cinema' : 'anime'}:${it.animeId}`,
           seriesTitle: it.title || 'أنمي',
           coverUrl: it.poster ?? null,
           message: null,

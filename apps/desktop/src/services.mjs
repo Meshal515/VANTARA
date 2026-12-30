@@ -1403,6 +1403,11 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
       await ipcCommand(state,['set_property','end',value.end===null?'none':String(value.end/1000)]);
       if(value.full===true){state.clip=null;await ipcCommand(state,['set_property','demuxer-max-bytes',state.fullCache?.bytes??'256MiB']);await ipcCommand(state,['set_property','cache-secs',3600]);}
     }
+    // استوديو اللحظة: المقطع المختار يدور داخل mpv نفسه (null = لا دوران)
+    else if(command==='loop'&&(value===null||plain(value)&&Number.isFinite(value.start)&&Number.isFinite(value.end)&&value.start>=0&&value.end>value.start)){
+      await ipcCommand(state,['set_property','ab-loop-a',value?value.start/1000:'no']);
+      await ipcCommand(state,['set_property','ab-loop-b',value?value.end/1000:'no']);
+    }
     // الفيديو يصغر إلى إطاره داخل نافذته نفسها (استوديو اللحظة)، فتبقى أدوات المشغّل فوقه وحوله
     else if(command==='video-frame'&&plain(value)&&['left','right','top','bottom'].every(k=>Number.isFinite(value[k])&&value[k]>=0&&value[k]<=.9)&&value.left+value.right<=.95&&value.top+value.bottom<=.95)
       await Promise.all(['left','right','top','bottom'].map(k=>ipcCommand(state,['set_property',`video-margin-ratio-${k}`,value[k]])));

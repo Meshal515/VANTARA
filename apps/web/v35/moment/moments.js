@@ -23,6 +23,7 @@ const LIVE = new Set(['finding', 'loading', 'ready', 'playing', 'paused', 'ended
  *   engine: { available: () => boolean, inline: () => boolean, pick: Function, best: Function, moment: Function, on: Function },
  *   prepare: (m: object, onUpdate: Function) => (Function|null),   anime.prepareMoment وcinema.prepareMoment
  *   openWork: (m: object) => void,       الطريق القديم: صفحة العمل والورقة، لمن لا مشغّل صغير عنده
+ *   sources: (section: string) => Promise<number|null>,   كم مصدر مشاهدة عنده (0 = لا شيء)
  *   network: () => object, playing: () => boolean, visible: () => boolean, cellular: () => boolean, removed: (ref: string) => boolean,
  * }} o
  */
@@ -44,6 +45,12 @@ export function createMoments(o) {
     for (const fn of listeners) fn(id, next);
   };
 
+  /** لا سيرفر: لأن مصادره بلا هذه الحلقة، أو لأنه بلا مصدر مشاهدة أصلًا؟ الكلمة والزر يختلفان. */
+  async function lacking(c) {
+    drop('missing');
+    const count = await Promise.resolve(o.sources?.(c.m.section)).catch(() => null);
+    if (count === 0 && get(c.m.id).phase === 'missing') put(c.m.id, { phase: 'nosource' });
+  }
   /** ينهي الجاري. `keep`: الصورة التي وصلت تبقى على البطاقة، فلا ترجع فارغة. */
   function drop(phase = 'idle', extra = {}) {
     const c = cur;
@@ -64,7 +71,7 @@ export function createMoments(o) {
       // «الأفضل لك» من الورقة، وإلا ترتيب المحرك نفسه (روابط لم تُفحص: ويندوز)، والتشغيل هو الفحص
       const picked = route ? { candidate: await o.engine.pick(c.session, route.id), code: route.code, route } : await o.engine.best(c.session, c.prefer);
       if (cur !== c) return;
-      if (!picked?.candidate) { c.loading = false; if (c.settled) drop('missing'); return; }
+      if (!picked?.candidate) { c.loading = false; if (c.settled) void lacking(c); return; }
       c.candidate = picked.candidate;
       c.code = picked.code ?? null;
       c.loaded = true;
@@ -93,7 +100,8 @@ export function createMoments(o) {
       if (top && c.session) return void load(c, top);
       if (!c.settled) return;
       if (c.session && sheet.routes?.some((r) => r.state === 'READY')) return void load(c, null);
-      drop(sheet.searchError || sheet.prepareError || sheet.error ? 'failed' : 'missing');
+      if (sheet.searchError || sheet.prepareError || sheet.error) return drop('failed');
+      void lacking(c);
     });
     if (!c.stop && cur === c) drop();
   }
@@ -194,7 +202,7 @@ export function createMoments(o) {
   }
 
   return {
-    get, offer, withdraw, tap, play, pause, again, grow, rest, resume,
+    get, offer, withdraw, gone: (m) => o.removed(m.ref), tap, play, pause, again, grow, rest, resume,
     current: () => cur?.m.id ?? null,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     destroy() { rest(); off?.(); listeners.clear(); offered.clear(); },

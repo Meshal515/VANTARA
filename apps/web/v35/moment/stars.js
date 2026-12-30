@@ -14,8 +14,8 @@ export function starRow(n, size = 15) {
   return box;
 }
 
-export function starPicker({ value = 0, size = 26, label = 'قيّمه', onChange = () => {} } = {}) {
-  const box = document.createElement('div');
+export function starPicker({ value = 0, size = 26, label = 'قيّمه', onChange = () => {}, doc = document } = {}) {
+  const box = doc.createElement('div');
   box.className = 'mo-rate';
   box.setAttribute('role', 'radiogroup');
   box.setAttribute('aria-label', label);
@@ -23,7 +23,7 @@ export function starPicker({ value = 0, size = 26, label = 'قيّمه', onChang
   const paint = () => [...box.children].forEach((b, i) => { b.classList.toggle('on', i < now); b.setAttribute('aria-checked', String(i + 1 === now)); b.tabIndex = i + 1 === (now || 1) ? 0 : -1; });
   const set = (n, node) => { now = n === now ? 0 : n; paint(); if (node) press(node); onChange(now); };
   for (let i = 1; i <= 5; i++) {
-    const b = document.createElement('button');
+    const b = doc.createElement('button');
     b.type = 'button';
     b.className = 'mo-rate-star';
     b.setAttribute('role', 'radio');

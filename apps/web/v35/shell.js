@@ -4976,7 +4976,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   });
   var moments$;
   function moments() {
-    return (moments$ ??= shellMoments({ anime: () => anime, cinema: () => cinema, openAt: (m) => (m.section === 'anime' ? openAnimeRef(m.ref, { title: m.title, cover: m.cover, chapter: { number: m.episode, label: m.label }, play: true }) : openCinemaRef(m.ref, { title: m.title, cover: m.cover, playAt: { season: m.season, episode: m.episode, position: m.startMs, clip: m.kind === 'clip' ? { startMs: m.startMs, endMs: m.endMs } : null } })) }));
+    return (moments$ ??= shellMoments({ anime: () => anime, cinema: () => cinema, sources: (section) => playableSources(section), openAt: (m) => (m.section === 'anime' ? openAnimeRef(m.ref, { title: m.title, cover: m.cover, chapter: { number: m.episode, label: m.label }, play: true }) : openCinemaRef(m.ref, { title: m.title, cover: m.cover, playAt: { season: m.season, episode: m.episode, position: m.startMs, clip: m.kind === 'clip' ? { startMs: m.startMs, endMs: m.endMs } : null } })) }));
   }
   /** «رشّح» من أي مكان: صفحات العمل الثلاث والقارئ. معه مكانك فيه إن كنت بدأته. */
   function recommendWork(work, surface) {
@@ -5115,7 +5115,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const anime = createAnime({
     downloads: experienceSection().downloadsDeps,
     root, q, el, toast, openSheet, closeSheet, showPage, workReady, workShown, settleIn, motionActive, afterMotion, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
-    playableSources, addSource,
+    playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
     warmToday: true,
     openUpdates: (section) => openUpdates(section),
@@ -5146,7 +5146,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const cinema = createCinema({
     downloads: experienceSection().downloadsDeps,
     root, q, el, toast, openSheet, closeSheet, showPage, workReady, workShown, settleIn, motionActive, afterMotion, unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
-    playableSources, addSource,
+    playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     openWorkMenu: openMediaWorkMenu,
     openWorkOptions: (target) => openWorkOptions(target),
     mediaState,

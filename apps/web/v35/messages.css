@@ -503,8 +503,8 @@ html .v35 .fd-filters > .sx-tab { min-height: 44px; padding: 0; border: 0; backg
 .v35 .mt-stage:focus-visible { outline-offset: 3px; border-radius: 16px; }
 
 /* ───────── «اللحظة»: فريم أو مقطع يعمل في مكانه (v35/moment/) ───────── */
-.v35 .mt-line:has(> .mt-body > .mo) { max-width: 100%; }
-.v35 .mt-body:has(> .mo) { width: min(344px, 100%); }
+.v35 .mt-item:has(.mo) > .mt-line { width: 100%; max-width: 100%; }
+.v35 .mt-line > .mt-body:has(> .mo) { flex: none; width: min(354px, 100%); max-width: 100%; }
 .v35 .mo { --mo-r: 18px; --mo-fill: 0; position: relative; display: grid; width: 100%; }
 .v35 .mo--cinema { --mo-r: 6px; }
 .v35 .mo-stage { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border: 0; border-radius: var(--mo-r); background: var(--surface-2); cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -525,8 +525,8 @@ html .v35 .fd-filters > .sx-tab { min-height: 44px; padding: 0; border: 0; backg
 /* المثلث على الحافة، وينزل عنها حين يعمل الفيديو فلا يغطيه شيء */
 .v35 .mo-go { position: absolute; inset-inline-end: 8px; top: calc(100% * 0); width: 56px; height: 56px; padding: 0; border: 0; background: none; color: #f2f2f2; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v35 .mo-mark { display: block; width: 100%; height: 100%; overflow: visible; }
-.v35 .mo-tri, .v35 .mo-pause { transform-origin: center; transform-box: view-box; transition: opacity 200ms cubic-bezier(.65, 0, .35, 1), transform 200ms cubic-bezier(.16, 1, .3, 1); }
-.v35 .mo-tri-fill { transform: scaleX(var(--mo-fill)); transform-origin: 6px center; transform-box: view-box; transition: transform 360ms cubic-bezier(.16, 1, .3, 1); }
+.v35 .mo-tri, .v35 .mo-pause { transform-origin: center; transform-box: view-box; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .mo-tri-fill { transform: scaleX(var(--mo-fill)); transform-origin: 6px center; transform-box: view-box; transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .mo-pause { opacity: 0; transform: scale(.7); }
 .v35 .mo[data-moment-state='playing'] .mo-tri { opacity: 0; transform: scale(.7); }
 .v35 .mo[data-moment-state='playing'] .mo-pause { opacity: 1; transform: none; }
@@ -540,9 +540,9 @@ html .v35 .fd-filters > .sx-tab { min-height: 44px; padding: 0; border: 0; backg
 .v35 .mo:is([data-moment-state='playing'], [data-moment-state='paused'])[data-kind='clip'] .mo-grow { opacity: 1; pointer-events: auto; }
 /* المشهد 16:9 من عرض البطاقة: موضع المثلث يُحسب منه، ويتحرك بـtransform وحده */
 .v35 .mo { container-type: inline-size; }
-.v35 .mo-go { top: 0; transform: translateY(calc(56.25cqw - 30px)); transition: transform 360ms cubic-bezier(.16, 1, .3, 1), opacity 200ms cubic-bezier(.65, 0, .35, 1); }
+.v35 .mo-go { top: 0; transform: translateY(calc(56.25cqw - 30px)); transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
 .v35 .mo[data-moment-state='playing'] .mo-go { transform: translateY(calc(56.25cqw + 6px)) scale(.8); }
-.v35 .mo-grow { top: 0; transform: translateY(calc(56.25cqw + 12px)); transition: opacity 200ms cubic-bezier(.65, 0, .35, 1); }
+.v35 .mo-grow { top: 0; transform: translateY(calc(56.25cqw + 12px)); transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
 .v35 .mo-foot { display: grid; gap: 1px; width: 100%; min-height: 44px; align-content: start; margin-top: 7px; padding: 0 2px; padding-inline-end: 68px; border: 0; background: none; color: inherit; font: inherit; text-align: right; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v35 .mo:is([data-moment-state='playing'], [data-moment-state='paused']) .mo-foot { padding-inline-end: 112px; }
 .v35 .mo-title { overflow: hidden; font-size: 16px; font-weight: 800; line-height: 23px; color: var(--text-1); white-space: nowrap; text-overflow: ellipsis; text-align: right; }
@@ -551,7 +551,7 @@ html .v35 .fd-filters > .sx-tab { min-height: 44px; padding: 0; border: 0; backg
 .v35 .mo-stars > i { display: block; line-height: 0; }
 .v35 .mo-stars > i.on { color: #f2f2f2; }
 .v35 .mt-work > .mo-stars { margin-top: 10px; }
-.v35 .mo-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 5px; padding: 0 2px; }
+.v35 .mo-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; padding: 0 2px; }
 .v35 .mo-state:empty { display: none; }
 .v35 .mo-say { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--text-2); }
 .v35 .mo-acts { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -559,7 +559,7 @@ html .v35 .fd-filters > .sx-tab { min-height: 44px; padding: 0; border: 0; backg
 .v35 .mo-act.is-main { background: #f2f2f2; color: #0a0a0a; }
 .v35 .mo--cinema .mo-act { border-radius: 6px; }
 /* انتهى المقطع: المشهد يهدأ، والفعل تحته */
-.v35 .mo-stage::after { content: ''; position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 240ms cubic-bezier(.65, 0, .35, 1); }
+.v35 .mo-stage::after { content: ''; position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 240ms cubic-bezier(0.4, 0, 0.2, 1); }
 .v35 .mo[data-moment-state='ended'] .mo-stage::after { opacity: .45; }
 .v35 .mo[data-moment-state='gone'] .mo-stage::after { opacity: .6; }
 .v35 .mo[data-moment-state='gone'] :is(.mo-stage, .mo-foot) { cursor: default; }
@@ -568,7 +568,7 @@ html .v35 .fd-filters > .sx-tab { min-height: 44px; padding: 0; border: 0; backg
 /* النجوم تُختار: في «رشّح» وفي «اللحظة» */
 .v35 .mo-rate { display: flex; gap: 2px; margin-inline: -9px; }
 .v35 .mo-rate[hidden] { display: none !important; }
-.v35 .mo-rate-star { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; background: none; color: #3a3a3a; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color 120ms cubic-bezier(.65, 0, .35, 1); }
+.v35 .mo-rate-star { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; background: none; color: #3a3a3a; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color 120ms cubic-bezier(0.4, 0, 0.2, 1); }
 .v35 .mo-rate-star.on { color: #f2f2f2; }
 
 /* صفحة المانجا تكبر من بطاقتها */
@@ -577,7 +577,7 @@ html .v35 .fd-filters > .sx-tab { min-height: 44px; padding: 0; border: 0; backg
 .v35 .mo-fly > img { position: absolute; transform-origin: 0 0; }
 
 @media (min-width: 1024px) and (pointer: fine) {
-  .v35 .mt-body:has(> .mo) { width: min(480px, 100%); }
+  .v35 .mt-line > .mt-body:has(> .mo) { width: min(460px, 100%); }
   .v35 .mo-title { font-size: 18px; line-height: 26px; }
   .v35 .mo-place, .v35 .mo-say { font-size: 14px; }
   .v35 .mo-grow:hover, .v35 .mo-act:hover { background: var(--surface-3); }

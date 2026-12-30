@@ -4,7 +4,7 @@ import { readNetwork } from '../../lib/netpolicy.js';
 import { isRemovedAny } from '../../lib/removed-works.js';
 import { createMoments } from './moments.js';
 
-export function shellMoments({ anime, cinema, openAt }) {
+export function shellMoments({ anime, cinema, openAt, sources }) {
   let playing = false;
   let cellular = false;
   const box = createMoments({
@@ -18,7 +18,7 @@ export function shellMoments({ anime, cinema, openAt }) {
         ? anime()?.prepareMoment({ id: /^\d+$/.test(m.workId) ? Number(m.workId) : m.workId, title: m.title, cover: m.cover }, m.episode, clip, onUpdate) ?? null
         : cinema()?.prepareMoment({ id: m.workId, title: m.title, cover: m.cover }, { season: m.season, episode: m.episode }, clip, onUpdate) ?? null;
     },
-    openWork: openAt,
+    openWork: openAt, sources,
     network: () => readNetwork(),
     playing: () => playing,
     visible: () => document.visibilityState !== 'hidden',

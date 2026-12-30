@@ -872,7 +872,7 @@ export function createCinema(deps) {
     const togetherRef = `cinema:${playKey(m, season)}`;
     const togetherEp = m.type === 'movie' ? 1 : n;
     // الغرفة أولًا في الجوال: المشغّل الأصلي يُفتح على الغرفة بلا سيرفر حين تجهز جلسة التجهيز
-    sheet.roomFirst = !quiet && Boolean(hub?.matches(togetherRef, togetherEp)) && !globalThis.VantaraDesktop && isNative();
+    sheet.roomFirst = Boolean(hub?.matches(togetherRef, togetherEp)) && !quiet && !globalThis.VantaraDesktop && isNative();
     let off = [];
     let queued = false;
     let paintFrame = null;
@@ -1139,7 +1139,8 @@ export function createCinema(deps) {
           poster: m.poster ?? null,
           backdrop: m.background ?? null,
           logo: m.logo ?? null,
-          friends: [],
+          // «اللحظة» من مشغّل السينما: كانت القائمة فارغة دائمًا، فلا يُرسل منها لأحد
+          friends: deps.momentTargets?.() ?? [],
           copies: sheet.warm?.copies ?? sheet.found.copies,
           resume,
           presenceEndpoint: presence?.endpoint ?? null,
