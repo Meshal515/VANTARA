@@ -147,7 +147,8 @@ export function createTextBatcher(request, {
   const SOURCE_LANGS = new Set(['en','ja','ko','zh','auto']);
   const semanticLang = page => SOURCE_LANGS.has(page?.sourceLang) ? page.sourceLang : 'auto';
   const semanticMode = page => page?.speed === 'fast' ? 'fast' : 'quality';
-  const identity = page => JSON.stringify([page.seriesRef, page.chapterKey, semanticLang(page), semanticMode(page)]);
+  // قراءة ثانية لا تركب مع سؤال أول: لا محرّر لها، فلا تنتظر محرّر غيرها
+  const identity = page => JSON.stringify([page.seriesRef, page.chapterKey, semanticLang(page), semanticMode(page), page.regions?.some(r => r.reread) ?? false]);
   const finish = (entry, result, error = null) => {
     entry.signal?.removeEventListener('abort', entry.abort);
     if (entry.cancelled) return;
@@ -225,6 +226,7 @@ export function createTextBatcher(request, {
   const flights = new Map();
   const heard = new Map();
   const flightKey = page => `${page.pageHash}|${semanticMode(page)}`;
+  const rereadOf = page => page.regions?.find(r => r.reread)?.reread ?? null;
   const idsOf = page => (page.regions ?? []).map(r => r.id);
 
   /** آخر سطور الصفحتين السابقتين بلغتهما الأصلية: دفعات متوازية لا ترى ترجمة ما قبلها، فترى نصه. */
@@ -338,7 +340,8 @@ export function createTextBatcher(request, {
     if (open) {
       const covered = new Set(idsOf(open.page));
       // مناطق لم تكن في الرحلة (تحليل أدق وجد فقاعة): بعدها، والخادم يسأل عن الناقص وحده
-      if (!idsOf(page).every(id => covered.has(id))) return open.done.then(() => enqueueStream(page, options));
+      // وقراءة ثانية سؤال آخر: جواب الرحلة الأولى ليس جوابها
+      if (rereadOf(page) !== rereadOf(open.page) || !idsOf(page).every(id => covered.has(id))) return open.done.then(() => enqueueStream(page, options));
       const promise = subscribe(open, options);
       if (interactive && !open.sent) {
         const at = pending.indexOf(open);
@@ -447,7 +450,8 @@ export function createTextBatcher(request, {
       budget = combined;
       ready = reaches(budget, limits);
     }
-    if (!ready) ready = Date.now() - first.queuedAt >= deadlineOf(first);
+    // أي صفحة فيها حان وقتها تأخذ رفيقاتها معها، ولو لم تكن الأولى
+    if (!ready) ready = indexes.some((i) => Date.now() - pending[i].queuedAt >= deadlineOf(pending[i]));
     return { indexes, budget, ready };
   }
 
@@ -471,7 +475,10 @@ export function createTextBatcher(request, {
 
   function scheduleNext() {
     if (!pending.length || active >= window || timer) return;
-    const due = Math.min(...pending.map(entry => entry.queuedAt + deadlineOf(entry)));
+    // المقدّمة لا تُرسل والمكان الأخير محجوز للقارئ: يوقظها انتهاء نداء، لا مؤقّت بصفر يدور
+    const able = active < Math.max(1, window - 1) ? pending : pending.filter((entry) => !entry.background);
+    if (!able.length) return;
+    const due = Math.min(...able.map(entry => entry.queuedAt + deadlineOf(entry)));
     timer = setTimeout(() => {
       timer = null;
       pump();
