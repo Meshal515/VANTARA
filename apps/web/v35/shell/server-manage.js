@@ -13,6 +13,8 @@ export function manageError(out, fallback = 'تعذّر تنفيذ الإجرا�
   if (code === 'limit_reached' || code === 'server_full') return 'الخادم مكتمل: 10 أعضاء. أرشف حسابًا خاملًا أولًا';
   if (code === 'invalid_avatar') return 'الخادم لم يقبل هذه الصورة. اختر صورة أخرى'; // /v1/server/meta
   if (code === 'already_processed') return 'انتهى هذا الطلب من قبل';
+  if (code === 'owner_password_required') return 'اكتب كلمة مرور المالك مرة واحدة لتدير الخادم من هذا الجهاز';
+  if (code === 'server_unavailable') return 'الخادم متوقف مؤقتًا. لم يتغيّر شيء، حاول لاحقًا';
   if (out?.status === 403) return 'متاح لمالك الخادم فقط';
   if (out?.status === 401) return 'انتهت الجلسة. ادخل حسابك من جديد';
   if (!out?.status) return 'لا يوجد اتصال بالخادم. لم يتغيّر شيء';

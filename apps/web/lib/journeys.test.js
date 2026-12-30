@@ -322,6 +322,13 @@ describe('real journeys against the real server', () => {
     expect(reset.ok).toBe(true);
     await completeSecurityEvents(server.t.env, Date.now() + 2 * UNDO_WINDOW_MS);
     for (const phone of [phoneA, phoneB, phoneC]) expect(await phone.signIn(server, serverId, userId, '2468')).toBeNull();
+
+    // اختار صاحب الحساب إخراج البقية: يُقال لهم ما يلزم (كلمة المرور)، لا «لست في هذا الخادم»
+    await phoneB.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('third-password-3', 'second-password-2', null, { signOutOthers: true }));
+    await completeSecurityEvents(server.t.env, Date.now() + 4 * UNDO_WINDOW_MS);
+    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
+    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBe('password_required');
+    expect(await phoneA.signIn(server, serverId, userId, null, 'third-password-3')).toBeNull();
     expect(server.refused).toEqual([]);
   });
 

@@ -1940,12 +1940,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     return out;
   }
 
-  async function setPassword(password, currentPassword, pin) {
+  async function setPassword(password, currentPassword, pin, { signOutOthers = false } = {}) {
     const out = await accountCall('/v1/account/password', {
       action: 'set',
       password,
       ...(currentPassword ? { currentPassword } : {}),
       ...(pin ? { pin } : {}),
+      ...(signOutOthers ? { signOutOthers: true } : {}),
     });
     if (out.ok && user) {
       user = { ...user, hasPassword: true };
