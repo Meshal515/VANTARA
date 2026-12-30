@@ -172,6 +172,8 @@ export function createHolePuncher(platform = process.platform) {
     // السكربت عبر EncodedCommand؛ stdin للأوامر فقط (سطر JSON لكل تفريغ)
     const encoded = Buffer.from(WINDOWS_PUNCH, 'utf16le').toString('base64');
     child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    // أُغلقت من خارجنا قبل أن يصل حدث خروجها: الكتابة تعطي EPIPE، وبلا مستمع تُسقط العملية الرئيسية. exit أدناه يُنهي المنتظرين
+    child.stdin.on('error', () => {});
     ready = new Promise((resolve) => {
       child.stdout.on('data', (chunk) => {
         buffer += chunk.toString('utf8');
