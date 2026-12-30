@@ -688,6 +688,12 @@ export function sourceLang(sourceId) {
   if (suffix && suffix !== 'filler') return suffix.toLowerCase();
   return /\.extension\.([a-z]{2,3}(?:-[a-z0-9]{2,4})?)\./i.exec(id)?.[1]?.toLowerCase() ?? null;
 }
+/** لغة فصول المصدر للترجمة: `ar` للعربي، ورمز لغته لغيره. مجهولة = إنجليزي كما كانت، وإضافة متعددة اللغات = auto. */
+export function chapterLang(sourceId) {
+  const lang = sourceLang(sourceId);
+  if (!isFiller(sourceId) || lang === 'ar') return 'ar';
+  return !lang ? 'en' : lang === 'all' ? 'auto' : lang.split('-')[0];
+}
 /** اسم اللغة بالعربي لمصدر غير عربي، أو null للعربي والمجهول. */
 export function foreignLangName(sourceId) {
   const lang = sourceLang(sourceId);
@@ -722,7 +728,7 @@ export function withUpdateSources(base, group) {
 
 const arabicSource = id => /@ar$/.test(String(id)) || !isFiller(id);
 export function requestedChapterRow(work,number,{arabicOnly=false}={}) {
-  return work?._chapters?.find(row=>row.number===number&&(!arabicOnly||(/@ar$/.test(String(row.sourceId))||(row.lang!=='en'&&arabicSource(row.sourceId)))))??null;
+  return work?._chapters?.find(row=>row.number===number&&(!arabicOnly||(/@ar$/.test(String(row.sourceId))||((!row.lang||row.lang==='ar')&&arabicSource(row.sourceId)))))??null;
 }
 /** أسماء المصادر المعروفة حين لا يحمل المصدر اسمًا (حزمة بلا name، أو نسخة من الخادم بلا label). */
 const KNOWN_NAMES = {
@@ -743,16 +749,17 @@ export function displayName(label, sourceId) {
   if (KNOWN_NAMES[slug]) return KNOWN_NAMES[slug];
   return slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : 'مصدر';
 }
-/** اسم المصدر كما يُعرض: الإنجليزي موسوم، فلا يلتبس MangaDex العربي بالإنجليزي. */
+/** اسم المصدر كما يُعرض: غير العربي موسوم بلغته، فلا يلتبس MangaDex العربي بالإنجليزي ولا الكوري به. */
 export const sourceLabel = (s) => {
   const name = displayName(s?.label, s?.sourceId);
-  return isFiller(s?.sourceId) ? `${name} · إنجليزي` : name;
+  if (chapterLang(s?.sourceId) === 'ar') return name;
+  return `${name} · ${sourceLang(s.sourceId) ? foreignLangName(s.sourceId) : LANG_NAMES.en}`;
 };
-/** شرائح المصادر: العربي أولًا ثم الإنجليزي، وداخل كلٍّ بالأوثق. */
+/** شرائح المصادر: العربي أولًا ثم الإنجليزي ثم غيره، وداخل كلٍّ بالأوثق. */
 const sourceList = (editions) =>
   [...editions]
     .sort((a, b) => sourceRank(a.sourceId) - sourceRank(b.sourceId) || String(a.sourceId).localeCompare(String(b.sourceId)))
-    .map((v) => ({ sourceId: v.sourceId, label: sourceLabel(v), count: countMainChapters(v.chapters), lang: isFiller(v.sourceId) ? 'en' : 'ar' }));
+    .map((v) => ({ sourceId: v.sourceId, label: sourceLabel(v), count: countMainChapters(v.chapters), lang: chapterLang(v.sourceId) }));
 /**
  * مرايا الموقع الواحد مصدر واحد في القوائم والبحث: طلب واحد لا خمسة، ونسخة واحدة
  * لا خمس. يُختار أولها في ترتيب العائلة (Mangalek يعمل حتى عبر جالب الويب حيث
@@ -813,15 +820,15 @@ export async function verifyForeignWorks(works, { fetchMatches = fetchMangaMatch
 }
 /**
  * فصول التكملة تُعرض كأي فصل: «الفصل 23» لا «Chapter 23»، وبلا اسم مصدرها.
- * القارئ لا يرى لغتين؛ والترجمة تعرف الفصل الإنجليزي من `sourceId`.
+ * القارئ لا يرى لغتين؛ والترجمة تعرف لغة الفصل من `lang`.
  */
 export function localizeFiller(rows, { keepLabel = false } = {}) {
   return rows.map((row) =>
-    isFiller(row.sourceId) && row.number >= 0
+    chapterLang(row.sourceId) !== 'ar' && row.number >= 0
       ? {
           ...row,
           label: keepLabel ? sourceLabel(row) : null,
-          lang: 'en',
+          lang: chapterLang(row.sourceId),
           langLabel: foreignLangName(row.sourceId),
           chapter: { ...row.chapter, name: `الفصل ${row.number}`, originalName: row.chapter?.name ?? null },
         }
@@ -1416,7 +1423,8 @@ export function sourceRank(sourceId) {
   if (isFiller(sourceId)) {
     const pkg = sourcePackage(sourceId).toLowerCase();
     const i = TRUSTED_EN.findIndex((t) => pkg.endsWith(`.${t}`));
-    return 1000 + (i < 0 ? TRUSTED_EN.length : i);
+    // الإنجليزي قبل غيره: يُقرأ على الجهاز، فترجمته أسرع وأرخص. ومن أراد لغة أخرى يختار مصدرها
+    return (chapterLang(sourceId) === 'en' ? 1000 : 2000) + (i < 0 ? TRUSTED_EN.length : i);
   }
   // المثبّتة من مستودع (`حزمة#رقم`) بترتيب حزمتها: مانجا ليك من المستودع أوثق كما هي مدمجة
   const id = sourcePackage(sourceId).toLowerCase();

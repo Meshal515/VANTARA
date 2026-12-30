@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LINE_LOOKAHEAD, createJob, createJobRunner, englishSources, estimateMinutes, finishedText, hasJob, nextWork, pickChapters, progressOf, readJobs } from './translate-jobs.js';
+import { LINE_LOOKAHEAD, createJob, createJobRunner, foreignSources, estimateMinutes, finishedText, hasJob, nextWork, pickChapters, progressOf, readJobs } from './translate-jobs.js';
 
-const row = (number, sourceId = 'weeb', lang = 'en') => ({ number, sourceId, lang, sourceLabel: 'Weeb Central', chapter: { url: `${sourceId}/${number}` } });
+const row = (number, sourceId = 'weeb', ...lang) => ({ number, sourceId, lang: lang.length ? lang[0] : 'en', sourceLabel: 'Weeb Central', chapter: { url: `${sourceId}/${number}` } });
 const keyOf = (r) => `ext:x#${r.sourceId}#${r.number}`;
 
 function memoryStorage() {
@@ -10,12 +10,15 @@ function memoryStorage() {
 }
 
 describe('choosing what to translate', () => {
-  it('lists English sources only, with their chapter range', () => {
-    const rows = [row(1), row(2), row(3), row(1, 'azora', 'ar'), row(5, 'other'), row(2, 'weeb')];
-    expect(englishSources(rows)).toEqual([
-      { sourceId: 'weeb', label: 'Weeb Central', count: 3, min: 1, max: 3 },
-      { sourceId: 'other', label: 'Weeb Central', count: 1, min: 5, max: 5 },
+  it('lists every source that is not Arabic, English first, with their chapter range', () => {
+    const rows = [row(1), row(1, 'azora', 'ar'), row(4, 'azora'), row(9, 'raw', 'ko'), row(10, 'raw', 'ko'), row(11, 'raw', 'ko'), row(5, 'latin', 'es'), row(2), row(7, 'plain', undefined)].map((r) => (r.sourceId === 'azora' ? { ...r, lang: 'ar' } : r));
+    expect(foreignSources(rows).map(({ sourceId, lang, count, min, max }) => [sourceId, lang, count, min, max])).toEqual([
+      ['weeb', 'en', 2, 1, 2], ['raw', 'ko', 3, 9, 11], ['latin', 'es', 1, 5, 5],
     ]);
+  });
+
+  it('picks chapters of a Korean source as it does of an English one', () => {
+    expect(pickChapters([row(2, 'raw', 'ko'), row(1, 'raw', 'ko'), row(1)], 'raw', 1, 2).map((r) => [r.number, r.lang])).toEqual([[1, 'ko'], [2, 'ko']]);
   });
 
   it('picks the chapters of one source in a range, in order, without duplicates', () => {
@@ -122,6 +125,16 @@ describe('the runner', () => {
     expect(finished).toEqual([true, false]);
     expect(notes.filter(([k]) => k === 'stop')).toHaveLength(1);
     expect(notes.at(-1)).toEqual(['stop']);
+  });
+
+  it('the server is told the real language, and one it does not know by name is left for Luna to detect', async () => {
+    for (const [lang, asked] of [['ko', 'ko'], ['pt-br', 'auto'], ['en', 'en']]) {
+      const { deps, calls } = fakeDeps({ pagesPer: 1 });
+      const runner = createJobRunner(deps);
+      runner.add(createJob({ ref: `ext:${lang}`, sourceId: 'raw', rows: [row(1, 'raw', lang)], keyOf }));
+      await until(() => runner.jobs()[0]?.status === 'done');
+      expect(calls[0].meta.sourceLang).toBe(asked);
+    }
   });
 
   it('a quality job never asks for the fast engine', async () => {

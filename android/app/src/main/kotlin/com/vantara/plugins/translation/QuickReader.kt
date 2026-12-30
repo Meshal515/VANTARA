@@ -276,6 +276,24 @@ internal object QuickReader {
         return QuickPage(hash, px.width, px.height, regions.sortedWith(compareBy({ it.box.y1 / 60 }, { -it.box.x1 })), dets, regions.sumOf { it.unclaimed })
     }
 
+    /** حد صورتين متتاليتين ([QuickSeam]): كشف واحد على شريط منهما. null = ليستا متصلتين، أو لا نص يعبر بينهما. */
+    fun seam(abovePx: PagePixels, above: QuickPage, belowPx: PagePixels, below: QuickPage, det: Detector, ocr: Readers, perf: Perf, apart: Boolean = false): QuickSeam.Joined? {
+        val w = abovePx.width
+        if (w != belowPx.width || !QuickSeam.edges(above).bottom && !QuickSeam.edges(below).top) return null
+        val up = perf.time("quickPixels") { abovePx.window(Box(0, abovePx.height - QuickSeam.reach(w, abovePx.height), w, abovePx.height)) }
+        val down = perf.time("quickPixels") { belowPx.window(Box(0, 0, w, QuickSeam.reach(w, belowPx.height))) }
+        if (!QuickSeam.continues(up, down)) { perf.count("seamApart"); return null }
+        perf.count("seams")
+        val img = QuickSeam.strip(up, down)
+        val found = perf.time("detect") { det.detect(img) }
+        val near = up.height - (w * 0.7f).toInt()..up.height + (w * 0.7f).toInt()
+        // ما يلامس الحد أو يجاوره وحده: بقية الشريط قُرئت في صفحتها
+        val drafts = perf.time("quickInk") { drafts(img, found.filter { it.box.y2 >= near.first && it.box.y1 <= near.last }) }.filter { d -> val ls = d.ink.lines; d.det.box.y1 < up.height && d.det.box.y2 > up.height || ls.any { it.y1 < up.height } && ls.any { it.y2 > up.height } }
+        if (drafts.isEmpty()) return null
+        val reads = perf.time("quickOcr") { Ort.reading { read(img, drafts, ocr) } }
+        return QuickSeam.join(above, below, regions(img, above.pageHash, w, img.height, drafts, reads), up.height, apart)
+    }
+
     /** النص الواقع في تداخل شريحتين يُرى مرتين: تبقى الرؤية الكاملة، وتسقط المقطوعة عند حد شريحتها. */
     fun seamless(all: List<Pair<Int, QuickRegion>>, spans: List<Pair<Int, Int>>): List<QuickRegion> {
         fun cut(n: Int, b: Box) = (n > 0 && b.y1 - spans[n].first < 4) || (n < spans.size - 1 && spans[n].second - b.y2 < 4)
@@ -306,9 +324,13 @@ internal object QuickReader {
             val ink = glyphs(img, listOf(Detection(local, r.score, r.label))).single()
             // نص منطقة أخرى في الفقاعة نفسها ليس لنا
             for (o in page.regions) if (o !== r) QuickRegions.local(o.box, w).let { ink.fillRect(it.x1, it.y1, it.x2, it.y2, 0) }
+            // فقاعة نعرف داخلها: ما التقطه CTD من إطارها ليس حبرًا، وإلا امتد السطر إليه وقطعته التغطية
+            val inside = r.bubble?.into(ByteMask(img.width, img.height), w.x1, w.y1)
+            if (inside != null) for (i in ink.data.indices) if (inside.data[i].toInt() == 0) ink.data[i] = 0
             val comps = QuickInk.components(ink, true).second
             val gh = QuickInk.glyphHeight(comps) ?: return@map r.settled(ink = null, w, failed)
-            val lines = QuickInk.lines(comps, gh, Box(0, 0, img.width, img.height))
+            val all = Box(0, 0, img.width, img.height)
+            val lines = if (inside != null) QuickInk.lines(comps, gh, all) else QuickInk.cornerLines(comps, gh, all, local)
             val read = perf.time("deepOcr") { reader(img, lines) }
             val readable = read.text.any { it.isLetter() } && read.confidence >= Regions.MIN_OCR_CONF
             // قراءة ناقصة لا تحل محل قراءة أتم منها

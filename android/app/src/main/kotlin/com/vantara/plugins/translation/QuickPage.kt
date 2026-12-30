@@ -39,6 +39,7 @@ internal class MaskBlob private constructor(val x0: Int, val y0: Int, val w: Int
     }
 
     companion object {
+        fun shifted(m: MaskBlob, dy: Int) = MaskBlob(m.x0, m.y0 + dy, m.w, m.h, m.data)
         fun of(m: ByteMask, x0: Int, y0: Int): MaskBlob {
             val def = Deflater(Deflater.BEST_SPEED, true)
             try {
@@ -83,18 +84,20 @@ internal class QuickRegion(
     val bubble: MaskBlob?,
     /** أسلوب الخطّاط من بكسلات الأصل (العقد 5). */
     val style: BubbleStyle?,
+    /** تعبر حد صورتين ([QuickSeam]): هنا نصفها، ونصها ومكان عربيها كاملان. */
+    val shared: Boolean = false,
 ) {
     val lines get() = lineReads.map { it.box }
     val fillHex get() = paper?.let { hex(it) }
     val inkHex get() = hex(inkColor)
     /** العقد 2 في مكتب الترجمة. */
-    fun json(): JSONObject = JSONObject().put("id", id).put("source", source).put("kind", kind).put("status", status)
+    fun json(pageHeight: Int): JSONObject = JSONObject().put("id", id).put("source", source).put("kind", kind).put("status", status)
         .put("confidence", Math.round(confidence * 1000) / 1000.0).put("score", Math.round(score * 1000) / 1000.0)
         .put("box", array(box)).put("area", array(area)).put("shape", if (ellipse) "ellipse" else "rect").put("flat", flat)
         // صناديق الأسطر: الطبقة تغطي كل سطر وحده، فلا تأكل زوايا الصندوق إطار الفقاعة
         .put("lines", JSONArray().also { a -> lines.forEach { a.put(array(it)) } })
         .put("fill", fillHex ?: JSONObject.NULL).put("ink", inkHex).put("inkLight", inkLight).put("glyphHeight", glyphHeight)
-        .put("ocrFailedLines", failedLines).put("ocrRetriedLines", retriedLines).apply { style?.let { put("style", it.json()) } }
+        .put("ocrFailedLines", failedLines).put("ocrRetriedLines", retriedLines).apply { style?.let { put("style", it.json()) }; if (shared) put("shared", true) else QuickSeam.edgeOf(this@QuickRegion, pageHeight)?.let { put("edge", it) } }
     private fun array(b: Box) = JSONArray().put(b.x1).put(b.y1).put(b.x2).put(b.y2)
     private fun hex(c: IntArray) = "#%06x".format((c[0] shl 16) or (c[1] shl 8) or c[2])
 }
@@ -103,7 +106,8 @@ internal class QuickRegion(
 internal class QuickPage(val pageHash: String, val width: Int, val height: Int, val regions: List<QuickRegion>, val detections: List<Detection>, val coverageUnknown: Int) {
     val textless get() = regions.none { it.status == "pending" }
     fun json(): JSONObject = JSONObject().put("pageHash", pageHash).put("width", width).put("height", height).put("textless", textless)
-        .put("coverageUnknown", coverageUnknown).put("regions", JSONArray().also { a -> regions.forEach { a.put(it.json()) } })
+        .put("coverageUnknown", coverageUnknown).put("regions", JSONArray().also { a -> regions.forEach { a.put(it.json(height)) } })
+        .put("edges", QuickSeam.edges(this).let { JSONObject().put("top", it.top).put("bottom", it.bottom) })
 }
 
 /** بكسلات الملف نافذةً نافذة بمقاسها الأصلي؛ صفحة ويبتون من 15 ألف بكسل لا تُصغَّر ولا تُفرد كلها في الـheap. */

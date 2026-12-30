@@ -51,7 +51,8 @@ import { createMajlis } from './majlis.js';
 import { createFriends } from './friends.js';
 import { createRoom } from './majlis-chat.js';
 import { prepareRoomAvatar } from './media-encode.js';
-import { endpoints } from '../lib/config.js';
+import { appVersion, endpoints } from '../lib/config.js';
+import { deviceKey } from '../lib/translate-key.js';
 import { displayTitle, mergeEditions, serverEditions } from './work-ref.js';
 import { createProfile } from './profile.js';
 import { openShareSheet } from './share.js';
@@ -1167,7 +1168,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       copy.innerHTML = `${glyph('share')}<span>انسخ التقرير</span>`;
       copy.onclick = async () => {
         try {
-          await navigator.clipboard.writeText(formatReport(readPerf(), cleaning));
+          await navigator.clipboard.writeText(formatReport(readPerf(), cleaning, { version: appVersion(), key: (await deviceKey())?.set ? 'device' : 'server' }));
           toast('انسخ. ألصقه لي');
         } catch {
           toast('ما قدرت أنسخ');
@@ -1259,9 +1260,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
    *
    * المصدران الظاهران: المختار إن كان أحد المصادر، ثم الأكثر فصولًا.
    */
+  const LANG_TURN = (s) => (s.lang === 'ar' ? 0 : s.lang === 'en' ? 1 : 2);
   function renderSources(w) {
-    // العربي أولًا دائمًا، ثم الأكثر فصولًا؛ الإنجليزي بعده بوسمه
-    const sources = [...(w._sources ?? [])].sort((a, b) => (a.lang === 'en') - (b.lang === 'en') || b.count - a.count);
+    // العربي أولًا دائمًا، ثم الأكثر فصولًا؛ غير العربي بعده بوسم لغته، والإنجليزي أوله
+    const sources = [...(w._sources ?? [])].sort((a, b) => LANG_TURN(a) - LANG_TURN(b) || b.count - a.count);
     const failed = w._failedSources ?? [];
     const total = sourceCountOf(w);
     q('sourcesBlock').hidden = total < 2;

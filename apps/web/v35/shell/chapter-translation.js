@@ -8,7 +8,8 @@ import engine from '../../lib/extension-engine.js';
 import { chapterKeyOf, continueChapter, isChapterRead, mainChapters, sameChapterKey, startChapter } from '../reading.js';
 import { normalizeTitle } from '../../lib/catalog.js';
 import { modelsStatus, notificationPermission } from '../../lib/translation-native.js';
-import { BLOCK_TEXT, createJob, englishSources, estimateMinutes, finishedText, pickChapters, progressOf, readPace } from '../../lib/translate-jobs.js';
+import { BLOCK_TEXT, createJob, foreignSources, estimateMinutes, finishedText, pickChapters, progressOf, readPace } from '../../lib/translate-jobs.js';
+import { isEnglishRow, isForeignRow } from '../../lib/translate-learn.js';
 import { countLabel } from '../plural.js';
 import { refsOf, splitRefs } from '../../lib/manga-alias-store.js';
 import { agoAr } from '../updates-view.js';
@@ -67,17 +68,19 @@ export function createChapterTranslation(ctx) {
 
   // ‹2› stateful statements in between stay in shell.js
   /**
-   * «ترجم فصولًا مقدمًا»: المصدر (إنجليزي)، من فصل إلى فصل، عدد الصفحات
+   * «ترجم فصولًا مقدمًا»: المصدر (بأي لغة غير العربية)، من فصل إلى فصل، عدد الصفحات
    * والحصة والوقت المتوقع، والوضع (أعلى جودة / أسرع)، ثم ابدأ.
    */
   function openTranslateAhead(w, preset = null) {
     const ref = String(w.id);
-    const sources = (w._sources ?? []).filter((x) => x.lang === 'en');
+    const sources = (w._sources ?? []).filter(isForeignRow).sort((a, b) => isEnglishRow(b) - isEnglishRow(a));
+    // لغة واحدة لكل المصادر: لا داعي لتكرارها على كل زر
+    const tongues = new Set(sources.map((x) => x.lang)).size;
     let alive = true;
     ctx.openSheet((body) => {
       body.append(el('h3', null, 'ترجم فصولًا مقدمًا'));
       if (!sources.length) {
-        body.append(el('p', null, 'هالعمل ما له مصدر إنجليزي. الترجمة تكون من الإنجليزي فقط.'));
+        body.append(el('p', null, 'كل فصول هالعمل عربية. ما فيه شي يحتاج ترجمة.'));
         return () => (alive = false);
       }
       const intro = el('p', 'tl-ahead__note', 'اختر الفصول، وروح اقرأ شي ثاني. ترجع تلاقيها جاهزة بلا انتظار.');
@@ -86,7 +89,7 @@ export function createChapterTranslation(ctx) {
       let sourceId = sources[0].sourceId;
       let mode = 'quality';
       const rowsOf = (sid) => editionRows(w, sid);
-      const range = (sid) => englishSources(rowsOf(sid))[0] ?? { min: 0, max: 0, count: 0 };
+      const range = (sid) => foreignSources(rowsOf(sid))[0] ?? { min: 0, max: 0, count: 0 };
 
       // المصدر
       body.append(el('div', 'field-label tl-ahead__label', 'المصدر'));
@@ -210,7 +213,7 @@ export function createChapterTranslation(ctx) {
       function paintSources() {
         srcSeg.replaceChildren();
         for (const x of sources) {
-          const b = el('button', null, x.label.replace(' · إنجليزي', ''));
+          const b = el('button', null, tongues > 1 ? x.label : x.label.split(' · ')[0]);
           b.type = 'button';
           b.setAttribute('aria-pressed', String(x.sourceId === sourceId));
           b.onclick = () => {

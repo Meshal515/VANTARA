@@ -20,31 +20,50 @@ export function createReaderZoom($ctx) {
     if (!img) return false;
     const z = $ctx.q('rdZoom');
     const zi = $ctx.q('rdZoomImg');
+    zi.decoding = 'sync';
     zi.src = img.src;
-    // عربي الصفحة طبقة فوق صورتها إلى أن تجهز الصورة النهائية: يكبر معها
-    z.querySelector('.rd-tl-layer')?.remove();
-    const bubbles = frame.querySelector(':scope > .rd-tl-layer')?.cloneNode(true) ?? null;
-    if (bubbles) z.append(bubbles);
     z.hidden = false;
     const layer = z.getBoundingClientRect();
     const r = img.getBoundingClientRect();
     zoom.base = { left: r.left - layer.left, top: r.top - layer.top, width: r.width, height: r.height };
     zoom.view = { left: 0, top: 0, width: layer.width, height: layer.height };
-    for (const n of bubbles ? [zi, bubbles] : [zi]) Object.assign(n.style, { left: `${zoom.base.left}px`, top: `${zoom.base.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    place(zi);
     zoom.scale = 1;
     zoom.t = { x: 0, y: 0 };
     if (scale !== 1) {
       const p = layerPoint(cx, cy);
       Object.assign(zoom, zoomAround({ base: zoom.base, scale: 1, t: zoom.t, from: p, to: p, ratio: scale }));
     }
+    follow(frame, z, zi);
     paintZoom();
     return true;
+  }
+
+  const place = (n) => Object.assign(n.style, { left: `${zoom.base.left}px`, top: `${zoom.base.top}px`, width: `${zoom.base.width}px`, height: `${zoom.base.height}px` });
+
+  /** عربي الصفحة طبقة فوق صورتها إلى أن تجهز الصورة النهائية: يكبر معها، وما يصل منه أو يتبدّل وأنت مكبّر يظهر هنا أيضًا. */
+  let watcher = null;
+  function follow(frame, z, zi) {
+    const mirror = () => {
+      const src = frame.querySelector(':scope > img')?.src;
+      if (src && zi.src !== src) zi.src = src;
+      const bubbles = frame.querySelector(':scope > .rd-tl-layer')?.cloneNode(true) ?? null;
+      z.querySelector('.rd-tl-layer')?.remove();
+      if (bubbles) { place(bubbles); z.append(bubbles); }
+    };
+    mirror();
+    watcher?.disconnect();
+    let queued = false;
+    watcher = new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!z.hidden) { mirror(); paintZoom(); } }); });
+    watcher.observe(frame, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
   }
 
   function closeZoom() {
     const z = $ctx.q('rdZoom');
     if (z.hidden) return false;
     z.hidden = true;
+    watcher?.disconnect();
+    watcher = null;
     z.querySelector('.rd-tl-layer')?.remove();
     zoom.scale = 1;
     zoom.pinch = null;

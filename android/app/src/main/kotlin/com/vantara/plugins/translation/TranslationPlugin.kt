@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit
  *
  *   models / downloadModels (+ أحداث modelsProgress) / cancelDownload / removeModels
  *   quickPage({ path, thumbnail? }) → { pageHash, width, height, textless, coverageUnknown, regions, thumbnail, perf }  كشف وقراءة فقط
+ *   quickSeam({ above:{path}, below:{path}, apart? }) → { changed, above, below, shared }  فقاعة مقطوعة بين صورتين
  *   translationKey() / saveTranslationKey({ key }) / removeTranslationKey()  مفتاح هذا الجهاز؛ لا دالة ترجعه
  *   deviceTranslate({ streamId, body }) + أحداث lunaChunk / cancelDeviceTranslate({ streamId })
  *   analyzePage({ path }) → كشكل quickPage: قراءة ثانية لما تعثر أو بقي أثره، بالمعرّفات نفسها
@@ -193,6 +194,28 @@ class TranslationPlugin : Plugin() {
             } catch (t: Throwable) {
                 call.reject(t.message ?: "quick failed", t.javaClass.simpleName)
             }
+        }
+    }
+
+    /**
+     * فقاعة قطعها المصدر بين صورتين متتاليتين ([QuickSeam]). يُنادى بعد قراءة الاثنتين حين تقول `edges` إن شيئًا على
+     * الحد. `changed:false` = لا شيء يعبر، أو الصورتان صفحتان مستقلتان. وإلا فقائمتا المناطق كاملتين، والعابرة فيهما
+     * بمعرّف واحد. `apart`: القراءة صفحات منفصلة، فالعربي كله في الجزء الأوسع.
+     */
+    @PluginMethod
+    fun quickSeam(call: PluginCall) {
+        fun side(name: String) = call.getObject(name)?.optString("path")?.takeIf { it.isNotEmpty() }?.let { File(it) }
+        val above = side("above") ?: return call.reject("above.path required"); val below = side("below") ?: return call.reject("below.path required")
+        scope.launch {
+            try {
+                require(above.exists() && below.exists()) { "page file missing" }
+                val perf = Perf(); val page = pageOf(call)
+                val up = quickly(above, perf, page); val down = quickly(below, perf, page)
+                val joined = quickGate.run(PriorityGate.DETECT, perf, page) { probePipeline.seam(above, below, up, down, call.getBoolean("apart", false) == true, perf) }
+                val out = JSObject().put("changed", joined != null).put("perf", perfJs(perf, 0))
+                if (joined != null) { val ids = JSArray(); joined.shared.forEach { ids.put(it) }; out.put("above", joined.above.json()).put("below", joined.below.json()).put("shared", ids) }
+                call.resolve(out)
+            } catch (t: Throwable) { call.reject(t.message ?: "seam failed", t.javaClass.simpleName) }
         }
     }
 

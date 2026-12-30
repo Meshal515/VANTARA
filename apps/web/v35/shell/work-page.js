@@ -12,6 +12,7 @@ import { afterMotion, motionActive } from '../page-motion.js';
 import { imageLoadingNode } from '../image-loading.js';
 import { refsOf } from '../../lib/manga-alias-store.js';
 import { supports } from '../../lib/capabilities.js';
+import { isForeignRow } from '../../lib/translate-learn.js';
 import { paintWorkInsights } from '../work-insights.js';
 import { unifiedLookOn, workStyleOf } from '../appearance.js';
 import { sideDock } from '../side-dock.js';
@@ -380,11 +381,11 @@ export function createWorkPage(ctx) {
 
   // ‹3› stateful statements in between stay in shell.js
   /**
-   * «الترجمة العربية» في قائمة «المزيد»: تظهر فقط لعملٍ فيه فصول إنجليزية والترجمة مفعّلة في الإعدادات.
-   * مفعّلة = كل فصل إنجليزي تدخله يجهّز 30% منه بالعربي أولًا.
+   * «الترجمة العربية» في قائمة «المزيد»: تظهر فقط لعملٍ فيه فصول ليست عربية والترجمة مفعّلة في الإعدادات.
+   * مفعّلة = كل فصل ليس عربيًا تدخله يُقرأ بالعربي.
    */
   function translateAvailable(w) {
-    return Boolean(w?._chapters?.some((c) => c.lang === 'en')) && readTranslateSettings().enabled && supports('translation');
+    return Boolean(w?._chapters?.some(isForeignRow)) && readTranslateSettings().enabled && supports('translation');
   }
 
   function renderTranslateToggle(w) {
@@ -395,7 +396,7 @@ export function createWorkPage(ctx) {
     const on = !translationOn(String(w.id));
     setTranslation(String(w.id), on);
     renderTranslateToggle(w);
-    toast(on ? 'الترجمة أثناء القراءة شغّالة لهذا العمل' : 'الترجمة أثناء القراءة مقفلة: الإنجليزي يُعرض كما هو');
+    toast(on ? 'الترجمة أثناء القراءة شغّالة لهذا العمل' : 'الترجمة أثناء القراءة مقفلة: الفصول الأجنبية تُعرض كما هي');
   }
 
   return { lookIs, mountDetail, openLocalManga, paintStats, refreshDetailMeta, renderDetail, renderTranslateToggle, statusOf, toggleReadingTranslation, translateAvailable };

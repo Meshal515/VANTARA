@@ -119,6 +119,7 @@ export function createTextBatcher(request, {
   streamRequest = null,
   thumbnailOf = null,
   idleMs = STREAM_IDLE_MS,
+  startInFlight = 6,
 } = {}) {
   const limits = {
     maxPages: finite(configuredLimits.maxPages, DEFAULT_TEXT_BATCH_LIMITS.maxPages),
@@ -133,13 +134,13 @@ export function createTextBatcher(request, {
     if (!chunkMs || typeof expectMore !== 'function') return 0;
     try { return Math.max(0, Number(expectMore(page)) || 0); } catch { return 0; }
   };
-  const deadlineOf = entry => entry.background ? MAX_CHUNK_WAIT_MS : expecting(entry.page) > 0 ? Math.max(assemblyMs, chunkMs) : assemblyMs;
+  const deadlineOf = entry => entry.soon ? assemblyMs : entry.background ? MAX_CHUNK_WAIT_MS : expecting(entry.page) > 0 ? Math.max(assemblyMs, chunkMs) : assemblyMs;
   const pending = [];
   let active = 0;
   let directActive = 0;
   let timer = null;
   // البث نصٌّ خفيف وحد المزوّد 5000 نداء في الدقيقة (أدنى طبقة): يبدأ بستة، ويتراجع للنصف مع أول 429
-  let window = adaptive ? Math.min(streamRequest ? 6 : 3, maxInFlight) : maxInFlight;
+  let window = adaptive ? Math.min(streamRequest ? startInFlight : 3, maxInFlight) : maxInFlight;
   let cooldownUntil = 0, good = 0, throttles = 0;
 
   const abortError = () => Object.assign(new Error('Translation cancelled'), { name: 'AbortError' });
@@ -329,7 +330,7 @@ export function createTextBatcher(request, {
   }
 
   function enqueueStream(page, options) {
-    const { interactive = false, signal, background = false } = options;
+    const { interactive = false, signal, background = false, soon = false } = options;
     if (signal?.aborted) return Promise.reject(abortError());
     remember(page);
     const key = flightKey(page);
@@ -343,11 +344,11 @@ export function createTextBatcher(request, {
         const at = pending.indexOf(open);
         if (at >= 0) pending.splice(at, 1);
         void sendStream([open], pageBudget(open.page), true);
-      } else if (!background) open.background = false;
+      } else if (!background) { open.background = false; open.soon ||= soon; pump(); }
       return promise;
     }
     if (!interactive && pending.length >= (page.image?.data ? MAX_PENDING : MAX_PENDING_TEXT)) return Promise.resolve({ status: 503, body: { error: 'busy' } });
-    const flight = { key, page, background, queuedAt: Date.now(), sent: false, subs: new Set(), regions: new Map(), firstRegionMs: null };
+    const flight = { key, page, background, soon, queuedAt: Date.now(), sent: false, subs: new Set(), regions: new Map(), firstRegionMs: null };
     flight.done = new Promise(resolve => { flight.over = resolve; });
     flights.set(key, flight);
     const promise = subscribe(flight, options);
@@ -505,9 +506,10 @@ export function createTextBatcher(request, {
     /**
      * `onRegion({ id, arabic, kind })` لكل فقاعة لحظة وصولها (مع `streamRequest` وخادم يبث)، والوعد هو
      * الحقيقة النهائية وقد يصحّح ما بُثّ. `background`: ترجمة مقدّمة، دفعات أكبر وبعد كل ما يُقرأ.
+     * `soon`: صفحة على وشك أن تُقرأ، لا تنتظر رفيقات لدفعتها.
      */
-    enqueueTextPage(page, { interactive = false, signal, onRegion, background = false } = {}) {
-      if (streamRequest) return enqueueStream(page, { interactive, signal, onRegion, background });
+    enqueueTextPage(page, { interactive = false, signal, onRegion, background = false, soon = false } = {}) {
+      if (streamRequest) return enqueueStream(page, { interactive, signal, onRegion, background, soon });
       if (signal?.aborted) return Promise.reject(abortError());
 
       if (interactive) {

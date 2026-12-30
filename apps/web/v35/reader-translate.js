@@ -2,7 +2,7 @@
  * الترجمة داخل القارئ: أي فصل، متى، وبأي ترتيب.
  *
  * - الإعدادات (`lib/translate-settings.js`) تحكم كل شيء: مغلقة = لا زرّ ولا
- *   عمل. تلقائي = كل فصل إنجليزي يُترجم حين تدخله. عند الطلب = تضغط «ترجم»
+ *   عمل. تلقائي = كل فصل ليس عربيًا يُترجم حين تدخله. عند الطلب = تضغط «ترجم»
  *   ويستمر للعمل إلى أن تخرج من بطاقته.
  * - أول تفعيل بلا نماذج على الجهاز: بطاقة «تحميل ملفات الترجمة» بالحجم، مرة
  *   واحدة، ثم تعمل محليًّا.
@@ -13,21 +13,27 @@
  *   استنفد محاولاته يقول ذلك في مكانه وفيه زرّ إعادة.
  */
 
-import { isFiller } from './works.js';
+import { chapterLang } from './works.js';
 import { TRANSLATE_ERRORS, forgetPage } from '../lib/translate.js';
+import { packId } from '../lib/lettering.js';
 import { choosePack, chosenPack, onTranslateSettings, packOf, readTranslateSettings, setTranslationLocked } from '../lib/translate-settings.js';
 import { supports } from '../lib/capabilities.js';
 import { hasJob } from '../lib/translate-jobs.js';
 import { pageLine } from '../lib/translate-line.js';
 import { downloadModels, focusPage, formatBytes, modelsStatus, nativeTranslationAvailable } from '../lib/translation-native.js';
-import { layerOf, paintLayer, removeLayer, warmLetters } from './reader-bubbles.js';
-import { learnOnce } from '../lib/translate-learn.js';
+import { hiddenIn, layerOf, paintLayer, removeLayer, warmLetters } from './reader-bubbles.js';
+import { askedLang, isForeignRow, learnOnce } from '../lib/translate-learn.js';
 import { recordPerf } from '../lib/translate-perf.js';
 
 /** إعادة الصفحة بعد فشل عابر. */
 const RETRY_DELAYS_MS = [3_000, 10_000, 30_000, 90_000];
 /** أخطاء لا يحلّها الانتظار: توقف الترجمة وتُقال مرة. */
 const BLOCKING = new Set(['translation_locked', 'models_missing', 'translation_not_configured', 'weekly_limit', 'monthly_budget', 'no_credit', 'member_budget', 'key_rejected', 'key_no_credit', 'key_unreadable']);
+/** لماذا صفحة أمامك بلا عربي والترجمة متوقفة، بكلمات قليلة عليها. */
+const STOPPED = {
+  no_credit: 'انتهى رصيد الترجمة', key_no_credit: 'انتهى رصيد المفتاح', key_rejected: 'المفتاح مرفوض', key_unreadable: 'المفتاح يحتاج إعادة إدخال', translation_not_configured: 'ما فيه مفتاح ترجمة',
+  weekly_limit: 'خلصت حصة الأسبوع', monthly_budget: 'وصلت الترجمة سقف الشهر', member_budget: 'وصلت سقفك لهالشهر', models_missing: 'ملفات الترجمة مو منزّلة',
+};
 /** الأعمال التي فعّلتها بنفسك في وضع «عند الطلب»: للجلسة، وتُنسى بالخروج من العمل. */
 const sessionWorks = new Set();
 /** نوع الترجمة لكل عمل في هذه الجلسة (ذكية/سريعة) كما اخترته عند «ترجم»؛ وإلا من الإعدادات. */
@@ -64,7 +70,7 @@ export function createStallClock({ now = () => Date.now(), record = recordPerf }
   };
 }
 
-export const needsTranslation = (row) => Boolean(row) && (row.lang === 'en' || isFiller(row.sourceId));
+export const needsTranslation = (row) => Boolean(row) && (row.lang ? isForeignRow(row) : chapterLang(row.sourceId) !== 'ar');
 
 /** خرجت من صفحة العمل: ينتهي تفعيل «عند الطلب» وإيقاف «تلقائي» واختيار ذكية/سريعة لهذا العمل. */
 export function endWorkSession(ref) {
@@ -197,11 +203,11 @@ export function createReaderTranslation(deps) {
 
   function attach(seg) {
     if (!needsTranslation(seg.row)) return;
-    seg.tl = { results: new Map(), bubbles: new Map(), queued: false, failed: new Set(), tries: new Map() };
+    seg.tl = { results: new Map(), bubbles: new Map(), hidden: new Set(), queued: false, failed: new Set(), tries: new Map() };
   }
 
   /** تُقرأ بالعربي الآن: الصورة النهائية، أو الفقاعات وقد غطّت كل نصها. */
-  const pageReady = (seg, index) => translationReady(seg.tl.results.get(index)) || Boolean(seg.tl.bubbles.get(index)?.ready);
+  const pageReady = (seg, index) => translationReady(seg.tl.results.get(index)) || Boolean(seg.tl.bubbles.get(index)?.ready && !seg.tl.hidden.has(index));
   const near = (seg, index) => seg === currentSeg && Math.abs(index - (currentSeg.current ?? 0)) <= 3;
 
   function paint(seg, index) {
@@ -214,7 +220,11 @@ export function createReaderTranslation(deps) {
       if (!state) return;
       // حزمة خطوط جديدة والصورة المعروضة بالقديمة: الأصل أولًا، ثم الطبقة بالجديدة إلى أن تُرسم صورتها
       if (img.classList.contains('rd-page--translated')) swapPageImage(img, null, false);
+      // الغطاء يُقرأ من بكسلات الصفحة: صورة لم تُحمّل بعد لا يُعرف داخل فقاعاتها
+      if (!img.complete) return void img.addEventListener('load', () => paintSoon(seg, index), { once: true });
       paintLayer(slot.frame, img, state, () => paintSoon(seg, index));
+      if (!hiddenIn(slot.frame)) seg.tl.hidden.delete(index);
+      else if (!seg.tl.hidden.has(index)) { seg.tl.hidden.add(index); line.needsFinal?.(state.hash); }
       return;
     }
     const swap = () => {
@@ -272,13 +282,16 @@ export function createReaderTranslation(deps) {
     clearFailed(seg, index);
     const box = el('button', 'rd-tl-retry');
     box.type = 'button';
-    box.append(el('span', null, code === 'offline' ? 'ما فيه اتصال' : 'هالصفحة ما تُرجمت'), el('strong', null, 'أعد'));
+    box.append(el('span', null, code === 'offline' ? 'ما فيه اتصال' : STOPPED[code] ?? 'هالصفحة ما تُرجمت'), el('strong', null, 'أعد'));
     box.onclick = (e) => {
       e.stopPropagation();
       clearFailed(seg, index);
       seg.tl.failed.delete(index);
       seg.tl.tries.delete(index);
-      enqueuePage(seg, index, { retry: true });
+      if (!disabledReason) return enqueuePage(seg, index, { retry: true });
+      // شحنت الرصيد أو بدّلت المفتاح: الفصل كله يكمل، لا هذه الصفحة وحدها
+      for (const s of currentSegs) if (s.tl) { s.tl.failed.clear(); s.slots.forEach((_slot, i) => clearFailed(s, i)); }
+      applyState();
     };
     frame.append(box);
   }
@@ -320,7 +333,7 @@ export function createReaderTranslation(deps) {
   const metaOf = (seg, index) => ({
     seriesRef: ref, seriesTitle: title, sourceId: seg.row.sourceId, chapterKey: keyOf(seg.row),
     chapterNumber: Number.isFinite(seg.row.number) && seg.row.number >= 0 ? seg.row.number : null,
-    pageIndex: index, pageCount: seg.slots.length, edition: edition(seg.row), sourceLang: seg.row.lang ?? 'en', runId,
+    pageIndex: index, pageCount: seg.slots.length, edition: edition(seg.row), sourceLang: askedLang(seg.row.lang), runId,
     ...(speedOf(ref) === 'fast' ? { speed: 'fast' } : {}), ...(chosenPack(ref) ? { pack: chosenPack(ref) } : {}),
   });
 
@@ -337,6 +350,7 @@ export function createReaderTranslation(deps) {
     const live = (fn) => (value) => { if (!stopped && !seg.tl.left) fn(value); };
     line.add({
       key: `${queuePrefix(seg)}${index}`, chapterKey, index, meta: metaOf(seg, index), sync, via: 'reader', again, retry,
+      apart: () => root.dataset?.mode === 'paged',
       load: () => getImage(seg, index),
       on: {
         bubbles: live((state) => { seg.tl.bubbles.set(index, state); if (!seg.tl.results.has(index)) paintSoon(seg, index); settle(); }),
@@ -405,8 +419,10 @@ export function createReaderTranslation(deps) {
     focusPage(keyOf(seg.row), at, seg.slots.length);
     if (!isOn()) { stall.stop(); return; }
     if (seg.tl && !disabledReason) stall.view({ chapterKey: keyOf(seg.row), pageIndex: at, runId, ready: pageReady(seg, at) || seg.tl.failed.has(at) });
+    if (disabledReason && seg.tl && !pageReady(seg, at) && !seg.slots[at]?.frame.querySelector?.(':scope > .rd-tl-retry')) markFailed(seg, at, disabledReason);
     if (!ensureModelsOrOffer()) return;
     startLesson();
+    if (seg.tl && !seg.tl.opened) { seg.tl.opened = true; recordPerf({ at: Date.now(), from: 'open', runId, chapterKey: keyOf(seg.row), pageIndex: at, pages: seg.slots.length }); }
     enqueue(seg);
     if (segs[i + 1]) enqueue(segs[i + 1]);
   }
@@ -554,7 +570,7 @@ export function createReaderTranslation(deps) {
 
   /** حزمة خطوط لهذا العمل: صفحاته المترجمة تُرسم بها من عربيها المحفوظ، بلا ترجمة جديدة. */
   function setPack(segs, current, pack) {
-    if (packOf(ref) === pack && chosenPack(ref) === pack) return;
+    if (chosenPack(ref) === pack) return;
     choosePack(ref, pack);
     warmLetters(pack);
     currentSegs = segs;
@@ -580,5 +596,5 @@ export function createReaderTranslation(deps) {
     // التفعيل واختيار ذكية/سريعة يبقيان حتى تخرج من صفحة العمل (`endWorkSession`)، لا من الفصل
   }
 
-  return { attach, onImage, enqueue, focus, toggle, start, speed: () => speedOf(ref), pack: () => packOf(ref), setPack, destroy, needs: needsTranslation, isOn, enabled };
+  return { attach, onImage, enqueue, focus, toggle, start, speed: () => speedOf(ref), pack: () => packId(packOf(ref)), setPack, destroy, needs: needsTranslation, isOn, enabled };
 }
