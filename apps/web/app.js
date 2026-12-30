@@ -28,7 +28,9 @@ import {
   screenLocalAccountsGate,
   screenSavedAccountsGate,
   screenServersGate,
+  LOCAL_PIN_LOST,
 } from './screens/accounts.js';
+import { initialOf } from './screens/entry-ui.js';
 import { screenWelcome } from './screens/welcome.js';
 import { openCreateServerWizard } from './screens/cloudflare-wizard.js';
 import { openJoinServer } from './screens/join-server.js';
@@ -46,6 +48,8 @@ import {
   getSavedServer,
   hydrateLocalMediaAssets,
   listLocalAccounts,
+  listQuickAccounts,
+  listSavedServers,
   migrateLegacyResidency,
   resolveServerMediaUrl,
   saveServer,
@@ -903,7 +907,8 @@ async function resumeActiveSession() {
  * يُغلق أي نافذة منبثقة مفتوحة فوق شاشات التبديل أولًا (إنشاء حساب/انضمام/معالج Cloudflare/كلمة مرور/PIN).
  */
 function dismissOpenGateModal() {
-  const dialogs = [...document.querySelectorAll('.vacct, .vpin')];
+  // «انتهت عضويتك» صفحة كاملة بصنف النوافذ نفسه (main): ليست نافذة فوق شيء، وإزالتها تترك شاشة سوداء
+  const dialogs = [...document.querySelectorAll('.vacct:not(main), .vpin')];
   const top = dialogs.at(-1);
   if (!top) return false;
   // لوحة الرمز تعرف رجوعها (من مفتاح الاستعادة إلى الأرقام، أو الإلغاء، أو لا إلغاء): Escape نفسه. كانت الصفحة تحتها
@@ -1122,7 +1127,11 @@ async function go(route) {
       const node = screenWelcome({
         activeSession,
         onResumeActive,
-        onServer: () => void go({ name: 'servers' }),
+        // لا خادم على الجهاز: قائمة فارغة لا تفيد، فيُفتح الانضمام فوقها مباشرة
+        onServer: () => void go({ name: 'servers', open: listSavedServers().length ? null : 'join' }),
+        onCreate: () => void go({ name: 'servers', open: 'create' }),
+        faces: [...listQuickAccounts(), ...listLocalAccounts()],
+        onFaces: () => void go({ name: 'savedAccounts' }),
         onLocal: () => void go({ name: 'localGate' }),
         onRestore: () => {
           // استعادة سريعة في حساب محلي جديد بضغطة واحدة
@@ -1167,7 +1176,7 @@ async function go(route) {
           initialUrl,
           onJoinedActive: async (srv) => {
             if (activeSession) {
-              showToast({ title: `انضممت إلى «${srv.name}» ✓`, body: 'اختر «دخول الخادم» متى أردت الانتقال إليه' });
+              showToast({ title: `انضممت إلى «${srv.name}» ✓`, body: 'ادخله متى أردت' });
               await go({ name: 'servers' });
               return;
             }
@@ -1176,11 +1185,15 @@ async function go(route) {
             await go({ name: 'gate', server: srv });
           },
           onSavedPending: async (srv) => {
-            showToast({ title: `أُرسل طلب انضمامك إلى «${srv.name}»`, body: 'ستتغير الحالة فور موافقة الخادم' });
+            showToast({ title: `أُرسل طلب انضمامك إلى «${srv.name}»`, body: 'حين يُقبل تجده هنا مفتوحًا' });
             await go({ name: 'servers' });
           },
         });
       };
+      const openWizard = () => openCreateServerWizard({
+        getDeviceProof: getCurrentDeviceProof,
+        onCompleted: (payload) => completeServerCreation(payload),
+      });
       const teardown = screenServersGate({
         mount,
         activeServerId: activeSession?.localMode ? null : (activeSession?.serverId || (sync.localMode ? null : (sync.serverId || getResidency().serverId))),
@@ -1205,13 +1218,10 @@ async function go(route) {
           else showToast({ title: 'لم يقرر مالك الخادم بعد' });
         },
         onFollowMigration: (srv) => openJoin(srv.migratedToUrl || ''),
-        onCreateServer: () => {
-          openCreateServerWizard({
-            getDeviceProof: getCurrentDeviceProof,
-            onCompleted: (payload) => completeServerCreation(payload),
-          });
-        },
+        onCreateServer: openWizard,
       });
+      if (route.open === 'join') openJoin();
+      else if (route.open === 'create') openWizard();
       // فحص فوري للطلبات المعلّقة (PENDING -> ACTIVE) وتحديث اللقطات في الخلفية
       void snapshotManager.refreshServers({ force: false }).then((results) => {
         if (state.route?.name === 'servers' && results.some((r) => r?.status === 'updated' || r?.status === 'ended')) {
@@ -1284,6 +1294,7 @@ async function go(route) {
       const teardown = screenSafeExit({
         mount,
         serverName: srv?.name || 'الخادم',
+        serverAvatarKey: srv?.avatarKey ?? null,
         sync,
         onContinueLocally: async () => {
           let collectError = null;
@@ -1953,7 +1964,7 @@ function askNewPinAfterReset() {
     title: 'رقم جديد',
     subtitle: 'انشال رقمك القديم. اختر رقمًا جديدًا لحسابك',
     avatar: profile?.avatar_key ?? null,
-    initial: [...name][0] || '؟',
+    initial: initialOf(name),
     cancelLabel: 'لاحقًا',
     submit: async (pin) => {
       const out = await sync.setPin(pin).catch(() => ({ ok: false }));
@@ -2079,7 +2090,6 @@ function showLock(onUnlocked = () => {}) {
     title: name,
     subtitle: 'اكتب رمز الحساب',
     avatar: profile?.avatar_key ?? null,
-    initial: [...name][0] || '؟',
     cancelLabel: 'تبديل الحساب',
     submit: async (pin) => {
       try {
@@ -2093,7 +2103,8 @@ function showLock(onUnlocked = () => {}) {
     },
     // نسي رمزه وعنده كلمة مرور: تكفيه هنا كما في شاشة الحسابات (screens/accounts.js)، بلا انتظار مفتاح من المالك
     forgotPassword: Boolean(me.hasPassword),
-    forgot: async (key) => {
+    // حساب على الجهاز وحده: لا خادم يعرف رمزه، فلا يُطلب مفتاح لا يوجد من يرسله
+    ...(sync.localMode ? { forgotNote: LOCAL_PIN_LOST } : { forgot: async (key) => {
       const isKey = /^\s*vntr/i.test(key);
       try {
         await sync.signIn(me.userId, me.hasPassword && !isKey ? { forgotPin: true, password: key } : { resetKey: key });
@@ -2105,7 +2116,7 @@ function showLock(onUnlocked = () => {}) {
         if (error?.code === 'account_suspended') return { message: 'هذا الحساب موقوف. كلّم المالك' };
         return { message: error?.status ? 'تعذّر الدخول. حاول مرة ثانية' : 'ما فيه اتصال. حاول مرة ثانية' };
       }
-    },
+    } }),
     onDone: () => {
       lockOpen = false;
       onUnlocked();
