@@ -12,6 +12,9 @@ import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
+/** ردّت خدمة الإضافة بحالة خطأ: الرقم يصل الواجهة، فتفرّق إضافة أُزيلت من موقعها (404) عن موقع مشغول أو شبكة منقطعة. */
+class AddonHttpException(val status: Int, val retryAfter: String?) : IllegalStateException("الإضافة أعادت HTTP $status")
+
 /** GET محدود، بلا auth/cookies/redirect؛ يُحقن عميل مشتق من الشبكة الأصلية. */
 class RemoteAddonClient(base: OkHttpClient) {
     private val client = base.newBuilder().cookieJar(CookieJar.NO_COOKIES)
@@ -56,7 +59,7 @@ class RemoteAddonClient(base: OkHttpClient) {
                         val resolved = checkNotNull(target.resolve(location)) { "رابط تحويل غير صالح" }
                         nextUrl = publicUrl(resolved.toString())
                     } else {
-                        check(response.isSuccessful) { "الإضافة أعادت HTTP ${response.code}" }
+                        if (!response.isSuccessful) throw AddonHttpException(response.code, response.header("Retry-After"))
                         val body = checkNotNull(response.body) { "الإضافة لم تُرجع بيانات" }
                         check(body.contentLength() <= limit) { "حجم نتيجة الإضافة أكبر من الحد" }
                         val buffer = okio.Buffer()
