@@ -44,7 +44,7 @@ export function createSecurityNotice({ getSync, mount = (node) => document.body.
     if (open || !sync?.signedIn || !sync.user?.userId || typeof sync.securityEvents !== 'function') return;
     const key = seenKey(sync.serverId ?? 'default', sync.user.userId);
     const seen = new Set(readSeen(key));
-    const events = (await sync.securityEvents().catch(() => [])).filter((e) => e?.id && !seen.has(e.id));
+    const events = (await sync.securityEvents().catch(() => [])).filter((e) => e?.id && (e.needsAdmin || !seen.has(e.id))); // طلب الإدارة يبقى حتى يُقرَّر
     if (!events.length || open || getSync() !== sync) return;
     open = show(sync, key, events);
   }

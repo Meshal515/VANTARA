@@ -293,7 +293,7 @@ describe('real journeys against the real server', () => {
     expect(server.refused).toEqual([]);
   }, 60_000);
 
-  it('setting a password signs every other device out: each enters it once, then its PIN; a trusted device with its PIN resets a forgotten one', async () => {
+  it('setting a password signs every other device out: each enters it once, with no PIN question then, and its PIN after that; a trusted device with its PIN resets a forgotten one', async () => {
     const server = await realServer();
     const userId = await memberAccount(server, 'pw_member');
     const phoneA = phoneApp('android-phone-a-0001');
@@ -304,11 +304,10 @@ describe('real journeys against the real server', () => {
     // الجوال A يضع كلمة سر (بـPIN، لا كلمة سر قبلها)
     const set = await phoneA.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('first-password-1', null, '2468'));
     expect(set.ok).toBe(true);
-    // A وضعها فيبقى داخلًا بـPIN وحده؛ B خرج: PIN وحده لا يكفي، ولا كلمة السر وحدها
+    // A وضعها فيبقى داخلًا بـPIN وحده؛ B خرج: PIN وحده لا يكفي، وكلمة السر وحدها تكفي (القرار 4: الـPIN لشاشة الاختيار؛ كان يُسأل عن الاثنين)
     expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
     expect(await phoneB.signIn(server, serverId, userId, '2468')).toBe('password_required');
-    expect(await phoneB.signIn(server, serverId, userId, null, 'first-password-1')).toBe('pin_required');
-    expect(await phoneB.signIn(server, serverId, userId, '2468', 'first-password-1')).toBeNull();
+    expect(await phoneB.signIn(server, serverId, userId, null, 'first-password-1')).toBeNull();
     // بعد المرة الأولى: PIN وحده على B
     expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
 

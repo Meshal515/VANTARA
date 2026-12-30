@@ -277,6 +277,20 @@ export async function adoptServer(
 }
 
 /**
+ * مالك الخادم: من سجل تأسيسه، وخادم من قبل التأسيس (كالأصلي) من شارته؛ فالاسترداد يعمل على كل خادم. `username` فارغ:
+ * حسابه محذوف. null: لا مالك.
+ */
+export async function readOwner(env: Env): Promise<{ user_id: string; username: string | null } | null> {
+  return env.DB.prepare(
+    `SELECT o.user_id, a.username
+       FROM (SELECT COALESCE((SELECT owner_user_id FROM server_bootstrap WHERE id = 1),
+                             (SELECT user_id FROM accounts WHERE badge = 'owner' AND lifecycle != 'DELETED' ORDER BY created_at LIMIT 1)) AS user_id) o
+       LEFT JOIN accounts a ON a.user_id = o.user_id AND a.lifecycle != 'DELETED'
+      WHERE o.user_id IS NOT NULL`,
+  ).first<{ user_id: string; username: string | null }>();
+}
+
+/**
  * المالك حذف حسابه نفسه: الخادم بأعضائه بلا أحد يديره ولا يقبل أحدًا. الاسترداد يعطيه حساب مالك جديدًا فارغًا
  * (الأعضاء وبياناتهم كما هم)، ولو كانت المقاعد كاملة. شرط الملكية داخل العبارة: استردادان معًا لا يصنعان مالكين.
  */
@@ -308,16 +322,11 @@ export async function recoverOwner(request: Request, env: Env, now: number): Pro
   if (deviceId.length < 8 || deviceId.length > 128 || !validSecret(deviceCredential)) {
     return json({ error: 'bad_device_proof' }, { status: 400 });
   }
-  const readOwner = () => env.DB.prepare(
-    `SELECT b.owner_user_id AS user_id, a.username, a.lifecycle FROM server_bootstrap b
-       LEFT JOIN accounts a ON a.user_id = b.owner_user_id AND a.lifecycle != 'DELETED'
-      WHERE b.id = 1`,
-  ).first<{ user_id: string; username: string | null; lifecycle: string | null }>();
-  let owner = await readOwner();
+  let owner = await readOwner(env);
   if (!owner) return json({ error: 'not_bootstrapped' }, { status: 404 });
   if (!owner.username) {
     await replaceDeletedOwner(env, now, owner.user_id);
-    owner = await readOwner();
+    owner = await readOwner(env);
     if (!owner?.username) return json({ error: 'owner_unavailable' }, { status: 409 });
   }
   const credentialHash = await hmacHex(env.VANTARA_DEVICE_PEPPER, deviceCredential);

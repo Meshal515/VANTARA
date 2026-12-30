@@ -188,6 +188,107 @@ describe('الأجهزة الإدارية', () => {
   });
 });
 
+describe('المالك يعيد تثبيت التطبيق على جهازه الوحيد، بلا كلمة مرور', () => {
+  const REINSTALLED = { deviceId: FIRST.deviceId, deviceCredential: 'owner-credential-after-reinstall-0001' };
+  const recover = (s: Awaited<ReturnType<typeof setup>>, device: Device) => s.call('POST', '/v1/server/recover-owner', device, { 'x-vantara-bootstrap-secret': SECRET });
+
+  it('خادم مؤسَّس: المعرّف نفسه باعتماد جديد لا يفتح شيئًا، والاسترداد يعيده إداريًا على جهازه', async () => {
+    const s = await setup();
+    expect((await s.enter(REINSTALLED)).json.error).toBe('device_untrusted');
+    expect((await s.call('POST', '/v1/membership/request', { ...REINSTALLED, displayName: 'المالك' })).json.error).toBe('already_member');
+    expect((await recover(s, REINSTALLED)).status).toBe(200);
+    expect((await s.call('GET', '/v1/admin/accounts', undefined, s.auth(await s.enter(REINSTALLED)))).status).toBe(200);
+  });
+
+  it('خادم مؤسَّس يقبل بالرابط: يدخل حسابه كأي جهاز جديد بلا إدارة، والاسترداد يعطيها له', async () => {
+    const s = await setup();
+    await s.call('POST', '/v1/server/meta', { joinPolicy: 'invite_auto' }, s.first);
+    const { token } = (await s.call('POST', '/v1/server/invites', {}, s.first)).json;
+    const fresh = { deviceId: 'd-fresh-install-0001', deviceCredential: 'fresh-install-credential-0000000001' };
+    expect((await s.call('POST', '/v1/membership/request', { ...fresh, displayName: 'المالك', inviteToken: token })).json.status).toBe('APPROVED');
+    const again = s.auth(await s.enter(fresh));
+    expect((await s.call('GET', '/v1/admin/accounts', undefined, again)).json.error).toBe('admin_device_required');
+    expect((await recover(s, fresh)).status).toBe(200);
+    expect((await s.call('GET', '/v1/admin/accounts', undefined, again)).status).toBe(200);
+  });
+
+  /** خادم من قبل التأسيس (كالأصلي): حسابات وشارة مالك وأجهزة موثوقة، بلا server_bootstrap ولا صفوف عضوية. */
+  async function unbootstrapped() {
+    const s = await setup();
+    s.db.prepare('DELETE FROM server_memberships').run();
+    s.db.prepare('DELETE FROM server_bootstrap').run();
+    return s;
+  }
+
+  it('خادم غير مؤسَّس: الاسترداد يعمل عليه أيضًا، فيعود المالك إداريًا بحسابه نفسه', async () => {
+    const s = await unbootstrapped();
+    expect((await s.enter(REINSTALLED)).json.error).toBe('device_untrusted');
+    expect((await s.call('POST', '/v1/server/recover-owner', REINSTALLED)).status).toBe(403);
+    const back = await recover(s, REINSTALLED);
+    expect(back.status).toBe(200);
+    expect(back.json.user.userId).toBe(s.ownerId);
+    expect((await s.call('GET', '/v1/admin/accounts', undefined, s.auth(await s.enter(REINSTALLED)))).status).toBe(200);
+  });
+
+  it('خادم غير مؤسَّس: جهاز المالك الذي قُبل من جديد بمعرّفه نفسه يبقى إداريًا', async () => {
+    const s = await unbootstrapped();
+    await s.admit(REINSTALLED);
+    expect((await s.call('GET', '/v1/admin/accounts', undefined, s.auth(await s.enter(REINSTALLED)))).status).toBe(200);
+  });
+
+  it('غياب كل الأجهزة الإدارية لا يجعل جهازًا معلّقًا إداريًا، لا الداخل قبله ولا الداخل بعده', async () => {
+    const s = await setup();
+    await s.admit(SECOND);
+    await s.admit(THIRD);
+    const second = s.auth(await s.enter(SECOND));
+    expect((await s.call('POST', '/v1/device/logout-all', undefined, second)).json.error).toBe('admin_device_required');
+    expect((await s.call('POST', '/v1/device/logout', undefined, s.first)).status).toBe(204);
+    expect((await s.call('GET', '/v1/admin/accounts', undefined, second)).json.error).toBe('admin_device_required');
+    const [a, b] = await Promise.all([s.enter(SECOND), s.enter(THIRD)]);
+    for (const session of [a, b]) expect((await s.call('GET', '/v1/admin/accounts', undefined, s.auth(session))).json.error).toBe('admin_device_required');
+  });
+});
+
+describe('طلب الاعتماد الإداري يبقى حتى يُقرَّر', () => {
+  const DAYS = 24 * 60 * 60 * 1000;
+  async function late() {
+    const s = await setup();
+    await s.admit(SECOND);
+    const second = s.auth(await s.enter(SECOND));
+    s.db.prepare('UPDATE security_events SET created_at = created_at - ?, undo_until = undo_until - ?').run(10 * DAYS, 10 * DAYS);
+    return { ...s, second };
+  }
+
+  it('بعد مهلة التراجع بأيام: يظهر مرة واحدة لأي جهاز إداري ولو أحدث منه، والموافقة تعتمده وتُخفيه', async () => {
+    const s = await late();
+    s.db.prepare('UPDATE trusted_devices SET created_at = created_at + ? WHERE device_id = ?').run(DAYS, FIRST.deviceId);
+    await s.events(FIRST);
+    const { events } = (await s.events(FIRST)).json;
+    expect(events).toEqual([expect.objectContaining({ kind: 'device_added', needsAdmin: true })]);
+    expect((await s.events(SECOND)).json.events).toEqual([]);
+    expect((await s.call('POST', '/v1/admin/approve-device', { eventId: events[0].id }, s.first)).status).toBe(200);
+    expect((await s.call('GET', '/v1/admin/accounts', undefined, s.second)).status).toBe(200);
+    expect((await s.events(FIRST)).json.events).toEqual([]);
+  });
+
+  it('«لست أنا» بعد المهلة يُخرج الجهاز المعلّق وحده، ولا يمس رمز المالك', async () => {
+    const s = await late();
+    await s.call('POST', '/v1/pin', { action: 'set', pin: '2468' }, s.first);
+    const { events } = (await s.events(FIRST)).json;
+    expect((await s.call('POST', '/v1/security/undo', { userId: s.ownerId, ...FIRST, eventId: events[0].id })).status).toBe(200);
+    expect((await s.call('GET', '/v1/sync?cursor=0', undefined, s.second)).status).toBe(401);
+    expect((await s.enter(FIRST, { pin: '2468' })).status).toBe(200);
+    expect((await s.events(FIRST)).json.events).toEqual([]);
+  });
+
+  it('جهاز اعتُمد لا يُخرج بتنبيه انتهت مهلته', async () => {
+    const s = await late();
+    const { events } = (await s.events(FIRST)).json;
+    await s.call('POST', '/v1/admin/approve-device', { eventId: events[0].id }, s.first);
+    expect((await s.call('POST', '/v1/security/undo', { userId: s.ownerId, ...FIRST, eventId: events[0].id })).status).toBe(409);
+  });
+});
+
 describe('ملكية الخادم لا تضيع', () => {
   it('حُذف حساب المالك نفسه: استرداد Cloudflare يعيد للخادم مالكًا، والأعضاء وبياناتهم كما هم', async () => {
     const s = await setup();

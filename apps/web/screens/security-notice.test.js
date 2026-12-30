@@ -61,11 +61,20 @@ it('on the owner account, «it was me» lets the new device manage the server; i
   expect(w.document.querySelector('.security-notice').textContent).toContain('إدارة الخادم');
   w.button('هذا أنا').click();
   await vi.waitFor(() => expect(w.notify).toHaveBeenCalled());
-  w.sync.adminCall = vi.fn(async () => ({ ok: true }));
+  w.sync.adminCall = vi.fn(async () => { w.sync.securityEvents = vi.fn(async () => [ADDED]); return { ok: true }; });
   await w.notice.check();
   w.button('هذا أنا').click();
   await vi.waitFor(() => expect(w.document.querySelector('.security-notice')).toBeNull());
   expect(w.sync.adminCall).toHaveBeenCalledWith('approve-device', { eventId: 'e1' });
   await w.notice.check();
   expect(w.document.querySelector('.security-notice')).toBeNull();
+});
+
+it('a device waiting to manage the server is asked about until decided, even if an older build marked it as seen', async () => {
+  const w = world([{ ...ADDED, needsAdmin: true }]);
+  localStorage.setItem('vantara.security.seen.v1:srv-1:u1', JSON.stringify(['e1']));
+  w.sync.adminCall = vi.fn(async () => ({ ok: true }));
+  await w.notice.check();
+  w.button('هذا أنا').click();
+  await vi.waitFor(() => expect(w.sync.adminCall).toHaveBeenCalledWith('approve-device', { eventId: 'e1' }));
 });

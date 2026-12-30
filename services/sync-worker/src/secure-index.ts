@@ -27,6 +27,7 @@ import {
   bindMemberDeviceUser,
   adoptServer,
   bootstrapServer,
+  readOwner,
   recoverOwner,
   cancelMembershipRequest,
   consumeTrustRecoveryCode,
@@ -190,7 +191,8 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
         if (body?.['password'] !== undefined) {
           const pwCheck = await verifyPassword(env, userId, body['password'], now);
           if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
-          proven = passwordVerified = true;
+          // السر الأقوى أثبت صاحب الحساب على الجهاز الجديد: الـPIN قفل شاشة الاختيار بعد الخروج، لا سؤال ثانٍ هنا
+          proven = passwordVerified = pinVerified = true;
         } else if (memberProven) {
           return json({ error: 'password_required' }, { status: 401 });
         }
@@ -632,7 +634,7 @@ export default {
       }
       if (path === '/v1/server/recover-owner' && request.method === 'POST') {
         const asked = (await request.clone().json().catch(() => null)) as { deviceId?: unknown } | null;
-        const ownerBefore = (await env.DB.prepare('SELECT owner_user_id FROM server_bootstrap WHERE id = 1').first<{ owner_user_id: string }>().catch(() => null))?.owner_user_id;
+        const ownerBefore = (await readOwner(env))?.user_id;
         const prior = ownerBefore ? await priorSecrets(env, ownerBefore) : null;
         const response = await recoverOwner(request, env, now);
         const text = await response.text();
