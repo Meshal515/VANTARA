@@ -890,9 +890,8 @@ function coverOf(value: unknown, max = 600): string | null {
 
 function asString(value: unknown, max = 500): string | null {
   if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  return trimmed.slice(0, max);
+  // القصّ قد يشطر رمزًا تعبيريًا، ونصفه وحده يُسقط الدفعة كلها عند بناء الرابط: يُحذف النصف
+  return value.trim().slice(0, max).replace(/\p{Surrogate}/gu, '') || null;
 }
 
 /**
@@ -2700,7 +2699,7 @@ export async function loadOpContext(
 
   if (commentIds.size === 0) return { accounts };
 
-  const comments: Record<string, { authorId: string; seriesRef: string }> = {};
+  const comments: Record<string, { authorId: string; seriesRef: string }> = Object.create(null);
   const ids = [...commentIds];
   const CHUNK = 90;
 
