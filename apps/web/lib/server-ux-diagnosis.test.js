@@ -261,7 +261,7 @@ describe('بلاغ 4 ديسمبر: الخادم الشخصي، الرجوع، و
     reinstalled.join.openJoinServer({ mount: document.body, initialUrl: created.server.url, fetchImpl: globalThis.fetch, onSavedPending: () => {}, onJoinedActive: () => {} });
     const dialog = document.body.lastElementChild;
     await dialog.querySelector('.vacct__create').onclick(); // معاينة فقط
-    const recoverBtn = [...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('استرجاع الملكية'));
+    const recoverBtn = [...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('هذا خادمي'));
     expect(recoverBtn?.hidden).toBe(false); // المخرج ظاهر على الشاشة نفسها
     expect(await signInCode(reinstalled, created.server.url, created.server.id, ownerId)).toBe('device_untrusted');
 

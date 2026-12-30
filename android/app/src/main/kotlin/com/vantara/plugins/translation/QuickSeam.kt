@@ -120,7 +120,7 @@ internal object QuickSeam {
             id = id, detected = r.detected.moved(), label = r.label, box = r.box.cut(), holder = r.holder?.cut(), score = r.score, kind = r.kind, source = r.source, confidence = r.confidence,
             failedLines = r.failedLines, retriedLines = r.retriedLines, status = r.status, flat = r.flat, area = room.first.moved(), ellipse = r.ellipse, paper = r.paper, inkColor = r.inkColor,
             inkLight = r.inkLight, glyphHeight = r.glyphHeight, lineReads = r.lineReads.mapNotNull { l -> l.box.cut().takeIf { it.h > 0 }?.let { OcrLine(it, l.text, l.confidence) } },
-            unclaimed = r.unclaimed, note = r.note, ink = r.ink.cut(), bubble = r.bubble?.cut(), style = room.second?.shift(0, dy), shared = true,
+            unclaimed = r.unclaimed, note = r.note, ink = r.ink.cut(), bubble = r.bubble?.cut(), style = room.second?.shift(0, dy), shared = true, crop = r.crop, cover = r.cover, coverBox = r.coverBox?.moved(),
         )
     }
 }

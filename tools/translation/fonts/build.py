@@ -10,6 +10,7 @@
 import hashlib, io, json, math, os, sys, urllib.parse, urllib.request
 from fontTools import subset
 from fontTools.ttLib import TTFont
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.varLib import instancer
 import uharfbuzz as hb
 
@@ -30,10 +31,21 @@ def fetch(cache, src):
     if sha(data) != src['sha256']: raise SystemExit(f"بصمة مختلفة: {src['url']}\n  {sha(data)}")
     return data
 
+def dots(font):
+    """علامة الحذف في Lalezar نقطة واحدة: «آه…» تُقرأ «آه.». تُركّب من نقطها الثلاث."""
+    cmap = font.getBestCmap()
+    if 0x2026 not in cmap or 'glyf' not in font: return
+    glyf = font['glyf']; one = cmap[0x2E]; three = cmap[0x2026]; box = lambda n: (glyf[n].recalcBounds(glyf) or glyf[n]); a = box(one); b = box(three)
+    if b.xMax - b.xMin > 2.2 * (a.xMax - a.xMin): return
+    pen = TTGlyphPen(font.getGlyphSet()); step = round((a.xMax - a.xMin) * 1.28)
+    for k in range(3): pen.addComponent(one, (1, 0, 0, 1, k * step, 0))
+    glyf[three] = pen.glyph(); font['hmtx'][three] = (font['hmtx'][one][0] + 2 * step, font['hmtx'][one][1])
+
 def make(face, spec, cache):
     font = TTFont(io.BytesIO(fetch(cache, CONFIG['sources'][spec['source']])))
     if 'fvar' in font:
         axes = {a.axisTag: a.defaultValue for a in font['fvar'].axes}; axes.update(spec.get('axes', {})); font = instancer.instantiateVariableFont(font, axes)
+    dots(font)
     o = subset.Options(); o.layout_features = [f for f in FEATURES if f not in spec.get('drop', [])]; o.hinting = False; o.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]; o.notdef_outline = True; o.glyph_names = False; o.drop_tables += ['DSIG', 'STAT', 'MVAR', 'HVAR', 'avar', 'COLR', 'CPAL', 'meta', 'gasp', 'BASE', 'vmtx', 'vhea', 'VORG']
     s = subset.Subsetter(o); s.populate(unicodes=[u for u in UNICODES if u >= 0x600 or u in (0x20, 0xA0, 0x2E)] if spec.get('arabicOnly') else UNICODES); s.subset(font)
     label = f"VT {face}"

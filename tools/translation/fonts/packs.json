@@ -99,15 +99,6 @@
     "sha256": "ad09b05dc8bc678c9daf7c4c5f7ef1f55e5726127f4330b2e98e40b9dffcb860"
    }
   },
-  "plex-medium": {
-   "family": "IBM Plex Sans Arabic",
-   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/IBMPlexSansArabic-Medium.ttf",
-   "sha256": "b8363ab9f733dfa4f8e96b8b2102c24b5cf4110fb96d1d3d9a9412f6fb49cf74",
-   "licence": {
-    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/OFL.txt",
-    "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
-   }
-  },
   "plex-bold": {
    "family": "IBM Plex Sans Arabic",
    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/IBMPlexSansArabic-Bold.ttf",
@@ -273,7 +264,7 @@
   "marhey": {
    "source": "marhey",
    "axes": {
-    "wght": 540
+    "wght": 600
    },
    "bold": "marhey-heavy"
   },
@@ -289,7 +280,7 @@
   "estedad": {
    "source": "estedad",
    "axes": {
-    "wght": 680
+    "wght": 780
    },
    "bold": "estedad-heavy"
   },
@@ -302,20 +293,13 @@
   "fustat": {
    "source": "fustat",
    "axes": {
-    "wght": 680
-   },
-   "bold": "fustat-heavy"
-  },
-  "fustat-heavy": {
-   "source": "fustat",
-   "axes": {
     "wght": 800
    }
   },
   "baloo": {
    "source": "baloo",
    "axes": {
-    "wght": 620
+    "wght": 700
    },
    "bold": "baloo-heavy"
   },
@@ -326,79 +310,61 @@
    }
   },
   "plex": {
-   "source": "plex-medium",
-   "bold": "plex-heavy"
-  },
-  "plex-heavy": {
    "source": "plex-bold"
   },
   "alexandria": {
    "source": "alexandria",
    "axes": {
-    "wght": 540
+    "wght": 680
    },
    "bold": "alexandria-heavy"
   },
   "alexandria-heavy": {
    "source": "alexandria",
    "axes": {
-    "wght": 760
+    "wght": 900
    }
   },
   "rubik": {
    "source": "rubik",
    "axes": {
-    "wght": 580
+    "wght": 700
    },
    "bold": "rubik-heavy"
   },
   "rubik-heavy": {
    "source": "rubik",
    "axes": {
-    "wght": 800
+    "wght": 900
    }
   },
   "kufam": {
    "source": "kufam",
    "axes": {
-    "wght": 580
+    "wght": 700
    },
    "bold": "kufam-heavy"
   },
   "kufam-heavy": {
    "source": "kufam",
    "axes": {
-    "wght": 800
+    "wght": 900
    }
   },
   "changa": {
    "source": "changa",
    "axes": {
-    "wght": 640
+    "wght": 720
    },
    "bold": "rage"
   },
   "elmessiri": {
    "source": "elmessiri",
    "axes": {
-    "wght": 630
-   },
-   "bold": "elmessiri-heavy"
-  },
-  "elmessiri-heavy": {
-   "source": "elmessiri",
-   "axes": {
     "wght": 700
    }
   },
   "markazi": {
-   "source": "markazi",
-   "axes": {
-    "wght": 600
-   },
-   "bold": "markazi-heavy"
-  },
-  "markazi-heavy": {
    "source": "markazi",
    "axes": {
     "wght": 700
@@ -410,27 +376,27 @@
   "alyamama": {
    "source": "alyamama",
    "axes": {
-    "wght": 620
+    "wght": 760
    },
    "bold": "alyamama-heavy"
   },
   "alyamama-heavy": {
    "source": "alyamama",
    "axes": {
-    "wght": 850
+    "wght": 900
    }
   },
   "beiruti": {
    "source": "beiruti",
    "axes": {
-    "wght": 620
+    "wght": 820
    },
    "bold": "beiruti-heavy"
   },
   "beiruti-heavy": {
    "source": "beiruti",
    "axes": {
-    "wght": 850
+    "wght": 900
    }
   },
   "harmattan": {
@@ -596,9 +562,9 @@
    "hint": "بسيط بلا زينة",
    "note": "Plain and humble, no gesture at all. Quiet realistic stories, illness, family. Not for spectacle.",
    "speech": "plex",
-   "shout": "plex-heavy",
-   "scream": "plex-heavy",
-   "rage": "plex-heavy",
+   "shout": "plex",
+   "scream": "plex",
+   "rage": "plex",
    "inhuman": "plex",
    "lord": "plex",
    "memory": "plex",
@@ -644,8 +610,8 @@
   },
   "heist": {
    "name": "خطة",
-   "hint": "كوفي حاد أنيق",
-   "note": "Sharp stylised kufi, clever and cool. Heists, mind games, stylish crime, assassins. Not for long emotional speeches.",
+   "hint": "كوفي حاد بارد",
+   "note": "Cold sharp kufi, flat and calculating. Dark crime, corrupt police, gangs, heists, mind games, assassins. Not for warmth or long emotional speeches.",
    "speech": "kufam",
    "shout": "lalezar",
    "scream": "lalezar",
@@ -747,7 +713,7 @@
   "street": {
    "name": "شارع",
    "hint": "مضغوط جريء",
-   "note": "Compact, bold, punchy. Street fights, prisons, rough men, fast dialogue in narrow bubbles. Not for tenderness.",
+   "note": "Compact, heavy, punchy. Modern action, street fights, special teams, fast dialogue in narrow bubbles. Not for tenderness or old worlds.",
    "speech": "beiruti",
    "shout": "lalezar",
    "scream": "lalezar",
@@ -822,8 +788,8 @@
   ],
   "crime": [
    "heist",
-   "street",
-   "mystery"
+   "mystery",
+   "street"
   ],
   "scifi": [
    "city",
@@ -831,9 +797,9 @@
    "drama"
   ],
   "modern": [
+   "street",
    "drama",
-   "city",
-   "diary"
+   "city"
   ]
  },
  "calm": [

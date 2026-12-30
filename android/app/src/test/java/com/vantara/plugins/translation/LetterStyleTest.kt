@@ -1,6 +1,7 @@
 package com.vantara.plugins.translation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -102,11 +103,23 @@ class LetterStyleTest {
         fun covers(t: TextArea, x: Int, y: Int): Boolean { val k = Math.floorDiv(y - t.top, t.step); return k in t.half.indices && abs(x - t.cx) < t.half[k] }
         assertEquals(0, (0 until 700 step 3).sumOf { y -> (0 until 1080 step 3).count { x -> covers(s["a"]!!.area, x, y) && covers(s["b"]!!.area, x, y) } })
     }
+    // Pepper&Carrot ح6 ص9: ثوب أصفر داخل قناع الحبر وخارج الأسطر صبغ نصًا أسود بالأصفر
+    @Test fun `coloured art inside the mask but outside the lines does not dye the letters`() {
+        val p = Page(700, 400, 0xffffff); val a = p.letters(100, 150, 8, 24, 3, 0x000000); val b = p.letters(100, 190, 8, 24, 3, 0x000000); val end = maxOf(a.x2, b.x2)
+        for (y in 120 until 240) for (x in end + 7 until end + 90) { p.put(x, y, 0xe0b000); p.ink[x, y] = 1 }
+        assertTrue(near(p.probe(a, b).fill, 0x111111))
+    }
+    // Pepper&Carrot ح6 ص6: فقاعة بيضاء يلامس صندوق نصها الرسم ليست «فوق رسم»، ونصها لا يعبر حدها
+    @Test fun `a white bubble whose text box touches the art is still measured as a bubble`() {
+        val p = Page(1080, 800, 0x707070); for (y in 0 until 800) for (x in 0 until 1080) if ((x / 7 + y / 5) % 2 == 0) p.put(x, y, 0xb04030); bubble(p, 540, 400, 134, 22)
+        val a = p.letters(424, 390, 16, 20, 5, 0x000000); assertFalse(p.probe(a).flat); val area = PageLettering.styles(p.img, listOf(item(p, "a", "IT IS TOO DANGEROUS", a)))["a"]!!.area
+        inside(area, 540, 400, 136.0, 24.0); assertTrue("${area.half.max()}", area.half.max() > 80)
+    }
     // p06: علامة تعجب وحافة متموجة ليستا وزنًا، وإلا كذّبتا نبرة المترجم الهادئة وتغيّر خط الشخص
     @Test fun `an exclamation mark alone does not make letters heavy`() {
         val p = Page(1080, 900, 0xffffff); val a = p.letters(100, 100, 12, 24, 6, 0); val b = p.letters(100, 300, 9, 24, 6, 0)
         val s = PageLettering.styles(p.img, listOf(item(p, "a", "WORDS ONE", a), item(p, "b", "FOR GOOD THIS TIME!!", b)))
-        assertEquals("shout", s["b"]!!.role); assertEquals(700, s["b"]!!.weight); assertTrue(s["a"]!!.size >= 1080 * 0.0349f)
+        assertEquals("shout", s["b"]!!.role); assertEquals(700, s["b"]!!.weight); assertTrue(s["a"]!!.size >= 1080 * 0.0379f)
     }
     @Test fun `one page one body size and only deliberate lettering departs from it`() {
         val p = Page(1000, 900, 0xffffff); val a = p.letters(100, 100, 12, 30, 6, 0); val b = p.letters(100, 300, 9, 31, 6, 0); val c = p.letters(100, 500, 7, 60, 14, 0)

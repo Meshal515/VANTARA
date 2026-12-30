@@ -285,6 +285,14 @@ object Cleaner {
         var others = ByteMask(img.width, img.height)
         siblings?.forEach { others = others.or(it.glyph) }
 
+        // ما رآه القارئ تحت عربي الطبقة هو ما تراه الصورة النهائية: لا قفزة، ولا CTD ولا LaMa
+        if (region.veil != null) {
+            region.eraseMask = core.dilate(maxOf(2, gh / 7) + 1).also { m -> for (i in m.data.indices) if (others.data[i].toInt() != 0) m.data[i] = 0 }
+            region.cleanMode = "veil"
+            region.reconstruction = null
+            return
+        }
+
         var bubbleMask: ByteMask? = region.bubble?.mask
         if (bubbleMask == null && region.bubbleBox != null) bubbleMask = Regions.flatBoxMask(img, region.bubbleBox, region.box)
 
@@ -396,6 +404,17 @@ object Cleaner {
                     img.data[i + 2] = color[2].toByte()
                 }
                 if (regionChanged == 0) { stats.noOpRegions++; r.status = "skipped:no_erase" }
+            } else if (r.cleanMode == "veil") {
+                val veil = r.veil!!
+                val w = mask.scanWindow() ?: continue
+                var changed = 0
+                for (y in w[1] until w[3]) for (x in w[0] until w[2]) if (mask[x, y].toInt() != 0) {
+                    val i = (y * img.width + x) * 3; var moved = false
+                    for (q in 0..2) { val v = veil.at(x, y, q).toByte(); if (img.data[i + q] != v) { img.data[i + q] = v; moved = true } }
+                    stats.maskPixels++
+                    if (moved) { stats.changedPixels++; changed++ }
+                }
+                if (changed == 0) { stats.noOpRegions++; r.status = "skipped:no_erase" }
             } else if (r.cleanMode == "smooth") {
                 val support = r.smooth
                 val px = mask.count()

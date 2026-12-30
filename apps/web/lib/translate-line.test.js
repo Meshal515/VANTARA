@@ -457,7 +457,9 @@ describe('a bubble the site cut between two pictures', () => {
     device.quick = (path) => (name(path) === 0 ? gate : undefined);
     const line = newLine();
     line.focus('c1', 1);
-    const [up, down] = [0, 1].map((i) => page(line, i));
+    // صورة العليا تصل بعد السفلى: لو سبقتها أخذت دور القراءة الوحيد، وهي هنا موقوفة عمدًا
+    const up = page(line, 0, { load: async () => { await until(() => calls.quick.length > 0); return `${FILE}/c1/0.jpg`; } });
+    const down = page(line, 1);
     expect(await until(() => shown(down.bubbles.at(-1)) === 1)).toBe(true);
     expect(asked()).toEqual([[1, ['b']]]);
     open();
@@ -538,5 +540,20 @@ describe('text the phone cannot read is read by Luna from its picture', () => {
     const again = page(newLine(), 0);
     expect(await until(() => shown(again.bubbles.at(-1)) === 2)).toBe(true);
     expect(calls.ask).toHaveLength(1);
+  });
+
+  it('the site’s mark at the foot of every page is asked about once; a word of the same shape elsewhere is still asked', async () => {
+    const print = 'f0'.repeat(18);
+    const mark = (over) => region('mark', { needsEyes: true, crop: 1, source: '', print, box: [40, 190, 60, 196], ...over });
+    device.regions = (path) => [region('a'), mark(name(path) === 1 ? { print: `f1${print.slice(2)}` } : name(path) === 2 ? { box: [40, 60, 60, 66] } : {})];
+    luna = async (p) => ({ status: 200, body: { engine: 'luna:t4', regions: p.regions.map((r) => (r.crop && r.box[1] > 100 ? { id: r.id, source: '', kind: 'sign', arabic: null } : { id: r.id, source: 'x', kind: 'speech', arabic: 'عربي' })) } });
+    const line = newLine();
+    line.focus('c1', 0);
+    const first = page(line, 0);
+    expect(await until(() => first.final)).toBeTruthy();
+    const rest = [1, 2].map((i) => page(line, i));
+    expect(await until(() => rest.every((s) => s.final))).toBe(true);
+    expect(calls.ask.map((p) => [p.pageIndex, p.regions.map((r) => r.id)]).sort()).toEqual([[0, ['a', 'mark']], [1, ['a']], [2, ['a', 'mark']]]);
+    expect(calls.ask.find((p) => p.pageIndex === 1).sheet).toBeUndefined();
   });
 });

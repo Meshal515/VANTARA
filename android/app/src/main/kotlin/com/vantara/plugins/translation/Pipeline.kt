@@ -187,6 +187,7 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
         perf.count("fill", t.count { it.cleanMode == "fill" })
         perf.count("reconstruct", t.count { it.cleanMode == "reconstruct" })
         perf.count("smooth", t.count { it.cleanMode == "smooth" })
+        perf.count("veil", t.count { it.cleanMode == "veil" })
         perf.count("inpaint", t.count { it.cleanMode == "lama" && it.eraseMask?.any() == true })
         perf.count("eraseE0", t.count { it.eraseMask?.any() != true || it.cleanMode == null })
         perf.count("eraseE1", t.count { it.cleanMode == "fill" })
@@ -271,7 +272,7 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
 
     /** قناع CTD لنصوص الرسم في النافذة: حروف صغيرة أو بلا تباين كافٍ يفوت بعضها عزل الحبر بالإضاءة وحدها. */
     private fun artGlyphs(img: RgbImage, group: QuickRegions.Window, wanted: Set<String>, pageWidth: Int, perf: Perf): Map<String, ByteMask> {
-        val art = group.regions.filter { it.paper == null && it.id in wanted && it.status == "pending" }
+        val art = group.regions.filter { it.paper == null && it.cover == null && it.id in wanted && it.status == "pending" }
         if (art.isEmpty()) return emptyMap()
         val boxes = art.map { r -> Detection(QuickRegions.local(r.box, group.window), r.score, r.label) }
         val masks = glyphMask(img, boxes, pageWidth, perf)

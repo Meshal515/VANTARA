@@ -73,6 +73,7 @@ internal object QuickRegions {
         r.ocr = OcrResult(q.source, q.confidence, q.lineReads, q.failedLines, q.retriedLines)
         r.status = q.status
         r.shared = q.shared
+        if (q.cover != null && q.coverBox != null && art == null) r.veil = Veil(q.cover, local(q.coverBox, w))
         return r
     }
 }

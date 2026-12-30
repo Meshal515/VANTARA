@@ -47,7 +47,10 @@ object LetterStyleProbe {
             return ix in 0 until ink.width && iy in 0 until ink.height && ink[ix, iy].toInt() != 0
         }
         val inside = BooleanArray(w * h); val outside = Ring()
-        for (y in 0 until h) for (x in 0 until w) if (on(x, y)) inside[y * w + x] = true else outside.add(img, wx + x, wy + y)
+        // حبر خارج الأسطر رسم لا حرف (قميص أصفر خلف الفقاعة كان يصبغ النص بلونه): لا يدخل اللون ولا السماكة
+        val slack = cap / 4; val lined = BooleanArray(w * h)
+        for (l in boxes) for (y in max(0, l.y1 - slack - wy) until min(h, l.y2 + slack - wy)) for (x in max(0, l.x1 - slack - wx) until min(w, l.x2 + slack - wx)) lined[y * w + x] = true
+        for (y in 0 until h) for (x in 0 until w) if (!on(x, y)) outside.add(img, wx + x, wy + y) else if (lined[y * w + x]) inside[y * w + x] = true
         val back = paper?.let { rgb(it[0], it[1], it[2]) } ?: outside.median()
         var same = 0
         for (y in 0 until h) for (x in 0 until w) if (!inside[y * w + x] && far(img, wx + x, wy + y, back) <= 36) same++
