@@ -8,8 +8,10 @@ import { anilistFetch } from './anilist.js';
 import { adultGenre, adultTitle, ecchiGenre, isBlockedKey } from './adult-filter.js';
 import { imdbBackdrop, officialArt } from './official-art.js';
 import { catalog, detail as cinemaDetail, search as searchCinema } from './cinema-meta.js';
+import { aliasEvidence, normalizeTitle } from './catalog.js';
 import { mangaMetadata } from './manga-meta.js';
 import { isRemovedAny } from './removed-works.js';
+import { isPartName } from './work-evidence.js';
 
 export const FEED_KEY = 'vantara.discover.feed.v1';
 export const RELATED_KEY = 'vantara.discover.related.v1';
@@ -99,7 +101,7 @@ export function fromAnilist(m, { search = false } = {}) {
   const ref = manga ? meta.id : `anime:${m.id}`;
   if (isRemovedAny([ref, String(m.id)])) return null;
   return {
-    kind: manga ? 'manga' : 'anime', ref, n: m.id, title, names: m.title, synonyms: manga ? (m.synonyms ?? []).slice(0, 5) : [],
+    kind: manga ? 'manga' : 'anime', ref, n: m.id, title, names: m.title, synonyms: manga ? (search ? m.synonyms ?? [] : (m.synonyms ?? []).slice(0, 5)) : [],
     cover: m.coverImage.extraLarge || m.coverImage.large, small: m.coverImage.large || m.coverImage.extraLarge,
     wide: officialArt(m.bannerImage), logo: null, color: m.coverImage.color || null, genres: (m.genres ?? []).slice(0, 5),
     score: m.averageScore ? m.averageScore / 10 : null, year: m.seasonYear ?? m.startDate?.year ?? null,
@@ -130,6 +132,30 @@ export const unique = (list, skip = new Set()) => {
   const seen = new Set(skip);
   return (list ?? []).filter((x) => x?.ref && !seen.has(x.ref) && seen.add(x.ref));
 };
+const namesOf = (x) => [x.title, x.names?.english, x.names?.romaji, x.names?.native, ...(x.synonyms ?? [])].filter((n) => typeof n === 'string' && n);
+/** اسم عند هذا هو اسم عند ذاك، في أي الاتجاهين: مصدر يكتب عدة أسماء في نص واحد. */
+const shareName = (a, b) => a.some((n) => aliasEvidence(normalizeTitle(n), b)) || b.some((n) => aliasEvidence(normalizeTitle(n), a));
+/**
+ * نتائج مصادرك مع نتائج AniList في قائمة واحدة، والعمل الواحد بطاقة واحدة. كانت المقارنة بالمرجع وحده، وهو العنوان، فعمل
+ * اسمه عند المصدر «Demonic Emperor» وعند AniList «The Devil Butler» ظهر مرتين. البطاقة تبقى الرسمية في مكانها، وتأخذ عمل
+ * المصدر (فتُفتح بفصوله) ومعه أسماؤها، فتنضم إليه بقية نسخه حين يُفتح.
+ *
+ * عنوان المصدر يسبق أسماءه البديلة: قصة جانبية تذكر سلسلتها الأم في أسمائها ولا تصير هي.
+ */
+export function withSources(official, found) {
+  const out = [...(official ?? [])], names = out.map(namesOf);
+  for (const s of found ?? []) {
+    if (!s?.ref) continue;
+    const alt = (s.work?.synonyms ?? []).filter((n) => typeof n === 'string' && !isPartName(normalizeTitle(n), normalizeTitle(s.title)));
+    let i = out.findIndex((x) => x.ref === s.ref);
+    if (i < 0) i = names.findIndex((n) => shareName([s.title], n));
+    if (i < 0 && alt.length) i = names.findIndex((n) => shareName(alt, n));
+    if (i < 0) { out.push(s); names.push([...namesOf(s), ...alt]); continue; }
+    const x = out[i];
+    if (!x.work && s.work && x !== s) out[i] = { ...x, work: { ...s.work, synonyms: [...new Set([...(s.work.synonyms ?? []), ...names[i]])] } };
+  }
+  return out;
+}
 /** قوائم بالتناوب: عمل من كل عالم ثم الذي يليه. */
 export function weave(...lists) {
   const out = [];
