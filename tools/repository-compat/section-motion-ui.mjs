@@ -48,10 +48,10 @@ try {
   if(delta>8)throw new Error('Cinema to manga first-frame hero jump: '+JSON.stringify({delta,samples}));
   await page.screenshot({path:out+'/cinema-to-manga-settled.png'});
   // Regression for a real scrolled cinema HOME (earlier proof forced home scroll to zero).
-  // The fixed cinema header and the flow-positioned manga header must share one
-  // logical top offset; scrolling cinema must not become extra blank space in manga.
+  // The section headers must share one logical top offset at rest; scrolling cinema must not become extra blank space in manga.
   const scrolledProof = [];
   let baselineMangaTop = null;
+  let headerRest = null;
   for (const sourceScroll of [0, 180, 440, 1000]) {
     await page.evaluate(() => document.querySelector('#secOpt-cinema').click());
     await page.waitForFunction(
@@ -86,24 +86,30 @@ try {
         headerBottom: header.getBoundingClientRect().bottom,
       };
     });
-    if (!before.fixed || Math.abs(before.scrollY - sourceScroll) > 2)
-      throw new Error('Cinema scroll fixture did not reproduce the fixed header: '+JSON.stringify({sourceScroll,before}));
+    // One header for the three sections (owner, 30 Dec 2026): cinema's scrolls away with its page like its sisters.
+    // It used to be fixed over the banner, and this fixture required that.
+    if (headerRest === null) headerRest = before.headerBottom;
+    if (before.fixed || Math.abs(before.scrollY - sourceScroll) > 2 || Math.abs(before.headerBottom - (headerRest - sourceScroll)) > 2)
+      throw new Error('Cinema header does not scroll away with its page like the other sections: '+JSON.stringify({sourceScroll,headerRest,before}));
     const first = await page.evaluate(() => {
       document.querySelector('#secOpt-manga').click();
       const home = document.querySelector('#home');
       return {
         layering: home.classList.contains('layering'),
         layerTop: Number.parseFloat(home.style.getPropertyValue('--layer-top')),
-        hiddenButtons: getComputedStyle(home.querySelector(':scope > .header .header-start')).pointerEvents === 'none',
+        // What a finger meets where the menu button will be, while its header is still arriving
+        tappable: (() => { const b = home.querySelector(':scope > .header .header-start .icon-btn').getBoundingClientRect(); const n = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return Boolean(n?.closest('.header-start')); })(),
+        headerOpacity: Number.parseFloat(getComputedStyle(home.querySelector(':scope > .header')).opacity),
       };
     });
-    if (!first.layering || Math.abs(first.layerTop - before.headerBottom) > 2
-        || first.hiddenButtons !== (sourceScroll > 8))
+    if (!first.layering || Math.abs(first.layerTop - headerRest) > 2
+        || (sourceScroll > 8 ? first.headerOpacity > 0.5 || first.tappable : first.headerOpacity < 0.98))
       throw new Error('Cinema leaked its scroll offset or wrong top/top header visibility: '+JSON.stringify({sourceScroll,before,first}));
     await page.waitForTimeout(85);
     const during = await page.evaluate(() => ({
-      fading: Number.parseFloat(getComputedStyle(document.querySelector('#home > .header .header-start')).opacity),
-      brandOpacity: Number.parseFloat(getComputedStyle(document.querySelector('#brandLockup')).opacity),
+      // The whole header arrives as one layer; its opacity multiplies its children's
+      fading: Number.parseFloat(getComputedStyle(document.querySelector('#home > .header')).opacity),
+      brandOpacity: Number.parseFloat(getComputedStyle(document.querySelector('#brandLockup')).opacity) * Number.parseFloat(getComputedStyle(document.querySelector('#home > .header')).opacity),
       moving: document.querySelector('#home').classList.contains('layering'),
     }));
     if (!during.moving || (sourceScroll > 8 ? !(during.fading < 0.99) : Math.abs(during.fading - 1) > 0.02))
