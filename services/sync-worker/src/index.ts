@@ -960,6 +960,9 @@ function pastOrNow(value: unknown, now: number): number {
   return at !== null && at > 0 && at <= now ? Math.floor(at) : now;
 }
 
+/** خبر للأصدقاء ما حدث خلال يوم. الأقدم استعادة نسخة: ألف عمل قديم ليست ألف نشاط جديد عندهم. */
+const isNews = (at: unknown, now: number): boolean => pastOrNow(at, now) >= now - 86_400_000;
+
 function asNumber(value: unknown): number | null {
   const n = typeof value === 'string' ? Number(value) : value;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
@@ -1382,10 +1385,10 @@ export function statementsFor(
              VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT (user_id, chapter_key) DO UPDATE SET
                read = excluded.read,
-               updated_at = excluded.updated_at,
+               updated_at = MAX(chapter_marks.updated_at, excluded.updated_at),
                rev = excluded.rev`,
           )
-          .bind(userId, chapterKey, seriesRef, read ? 1 : 0, now, rev),
+          .bind(userId, chapterKey, seriesRef, read ? 1 : 0, pastOrNow(p['at'], now), rev),
       ];
     }
 
@@ -1419,10 +1422,10 @@ export function statementsFor(
             `INSERT INTO chapter_marks (user_id, chapter_key, series_ref, read, updated_at, rev)
              SELECT ?, value, ?, ?, ?, ? FROM json_each(?) WHERE true
              ON CONFLICT (user_id, chapter_key) DO UPDATE SET
-               read = excluded.read, updated_at = excluded.updated_at, rev = excluded.rev
+               read = excluded.read, updated_at = MAX(chapter_marks.updated_at, excluded.updated_at), rev = excluded.rev
              WHERE chapter_marks.read != excluded.read`,
           )
-          .bind(userId, seriesRef, read ? 1 : 0, now, rev, JSON.stringify(keys)),
+          .bind(userId, seriesRef, read ? 1 : 0, pastOrNow(p['at'], now), rev, JSON.stringify(keys)),
       ];
     }
 
@@ -1519,7 +1522,7 @@ export function statementsFor(
             pastOrNow(p['at'], now),
             rev,
           ),
-        ...socialActivityStatements(db, {
+        ...(isNews(p['at'], now) ? socialActivityStatements(db, {
           opId: op.opId,
           actorId: userId,
           verb: 'LIBRARY_ADD',
@@ -1528,7 +1531,7 @@ export function statementsFor(
           payload: { title: asString(p['seriesTitle'], 300) },
           now,
           rev,
-        }),
+        }) : []),
       ];
     }
 
@@ -1565,9 +1568,9 @@ export function statementsFor(
             `INSERT INTO completions (user_id, series_ref, member, updated_at, rev)
              VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (user_id, series_ref) DO UPDATE SET
-               member = excluded.member, updated_at = excluded.updated_at, rev = excluded.rev`,
+               member = excluded.member, updated_at = MAX(completions.updated_at, excluded.updated_at), rev = excluded.rev`,
           )
-          .bind(userId, seriesRef, p['member'] === false ? 0 : 1, now, rev),
+          .bind(userId, seriesRef, p['member'] === false ? 0 : 1, pastOrNow(p['at'], now), rev),
       ];
     }
 
@@ -1603,11 +1606,11 @@ export function statementsFor(
                member = excluded.member,
                -- الموضع لا يُمحى بعملية لا تحمله: إعادة الإضافة لا تفقد الترتيب
                position = COALESCE(excluded.position, collections.position),
-               updated_at = excluded.updated_at,
+               updated_at = MAX(collections.updated_at, excluded.updated_at),
                rev = excluded.rev`,
           )
-          .bind(userId, kind, seriesRef, member, asNumber(p['position']), now, rev),
-        ...(op.kind === 'favorite.set' && member === 1
+          .bind(userId, kind, seriesRef, member, asNumber(p['position']), pastOrNow(p['at'], now), rev),
+        ...(op.kind === 'favorite.set' && member === 1 && isNews(p['at'], now)
           ? socialActivityStatements(db, {
               opId: op.opId,
               actorId: userId,
@@ -1657,10 +1660,10 @@ export function statementsFor(
             `INSERT INTO ratings (user_id, series_ref, score, updated_at, rev)
              VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (user_id, series_ref) DO UPDATE SET
-               score = excluded.score, updated_at = excluded.updated_at, rev = excluded.rev`,
+               score = excluded.score, updated_at = MAX(ratings.updated_at, excluded.updated_at), rev = excluded.rev`,
           )
-          .bind(userId, seriesRef, score, now, rev),
-        ...socialActivityStatements(db, {
+          .bind(userId, seriesRef, score, pastOrNow(p['at'], now), rev),
+        ...(isNews(p['at'], now) ? socialActivityStatements(db, {
           opId: op.opId,
           actorId: userId,
           verb: 'RATED_WORK',
@@ -1669,7 +1672,7 @@ export function statementsFor(
           payload: { score },
           now,
           rev,
-        }),
+        }) : []),
       ];
     }
 
