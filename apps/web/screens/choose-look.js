@@ -84,6 +84,7 @@ export async function chooseLook({ section, mount = document.body, open = null }
     const still = el('img', 'vchoose__still');
     still.alt = '';
     stage.append(still, screen);
+    stage.inert = true; // تُرى ولا تُلمس: لا يدخلها Tab ولا يقرؤها القارئ الصوتي
     const top = el('div', 'vchoose__top');
     const steps = el('div', 'vchoose__steps');
     steps.append(...STEPS.map(() => el('span')));
@@ -239,6 +240,7 @@ export async function chooseLook({ section, mount = document.body, open = null }
     question.textContent = STEPS[0].question;
     rest();
     start();
-    skip.focus?.({ preventScroll: true });
+    root.tabIndex = -1; // القارئ الصوتي يبدأ من هنا، وTab الأول على «تخطَّ»
+    root.focus?.({ preventScroll: true });
   });
 }

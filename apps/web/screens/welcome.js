@@ -172,7 +172,7 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
       const cx = innerWidth / 2 + HEART.x * BOOT_MARK, cy = innerHeight / 2 + HEART.y * BOOT_MARK;
       const far = Math.max(...[[0, 0], [innerWidth, 0], [0, innerHeight], [innerWidth, innerHeight]].map(([x, y]) => Math.hypot(x - cx, y - cy)));
       const grow = (far / (HEART.r * BOOT_MARK)) * 1.08;
-      run(boot, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.big, easing: EASE.move, fill: 'both' });
+      run(boot, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.big, easing: EASE.move, fill: 'both', onDone: () => boot.remove() });
       world.dolly?.();
       run(cover, [{ transform: 'scale(1)' }, { transform: 'scale(1.12)', offset: 0.34 }, { transform: `scale(${grow.toFixed(1)})` }], { duration: 1500, easing: EASE.exit, delay: 180, fill: 'both', onDone: end });
     };

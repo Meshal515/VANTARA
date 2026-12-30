@@ -21,7 +21,7 @@ export async function readWelcomeWall() {
   const before = at();
   await wait(700);
   return {
-    introMs, cover: Boolean(document.querySelector('.vwel__cover')), art: art.length, wall: Boolean(document.querySelector('.eworld__track')),
+    introMs, cover: Boolean(document.querySelector('.vwel__cover, .vwel__boot')), art: art.length, wall: Boolean(document.querySelector('.eworld__track')),
     moving: at() !== before, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, wide: document.documentElement.scrollWidth - innerWidth, screen: innerHeight, line: Math.round(line),
   };
 }
