@@ -39,7 +39,7 @@ async function realServer() {
   });
   const refused = [];
   const ctx = { waitUntil: () => {} };
-  const state = { rotateDown: 0 };
+  const state = { rotateDown: 0, loseReply: null };
   const fetchImpl = async (url, init = {}) => {
     const path = new URL(String(url)).pathname;
     if (path === '/v1/device/rotate' && state.rotateDown > 0) { state.rotateDown--; throw new TypeError('network down'); }
@@ -48,6 +48,8 @@ async function realServer() {
     if (!req.headers.get('x-vantara-version')) refused.push(`${init.method ?? 'GET'} ${path} (no version headers)`);
     const res = await worker.fetch(req, t.env, ctx);
     if (res.status === 426) refused.push(`${init.method ?? 'GET'} ${path}`);
+    // انقطاع في منتصف الخطوة: الخادم نفّذها، وردّه لم يصل
+    if (state.loseReply === path) { state.loseReply = null; throw new TypeError('connection lost'); }
     return res;
   };
   const api = (method, path, body, headers = {}) => worker.fetch(new Request(`${BASE}${path}`, {
@@ -458,6 +460,75 @@ describe('real journeys against the real server', () => {
     });
     expect((await manage(second)).status).toBe(200);
     expect(server.refused).toEqual([]);
+  });
+
+  describe('the network drops after the server did the step, before its answer arrives: doing the step again finishes it', () => {
+    const lostOnce = async (server, path, run) => {
+      server.state.loseReply = path;
+      const first = await run();
+      expect(server.state.loseReply, `${path} لم يُستدعَ`).toBeNull();
+      return first;
+    };
+
+    it('asking to join, seeing the approval, creating the account, entering it, setting a PIN and a password', async () => {
+      const server = await realServer();
+      const app = phoneApp('android-dropping-net-1');
+      const pending = () => server.t.db.prepare("SELECT COUNT(*) AS n FROM membership_requests WHERE status = 'PENDING'").get().n;
+      await lostOnce(server, '/v1/membership/request', () => app.requestToJoin(server));
+      const saved = await app.requestToJoin(server);
+      expect(saved.membershipStatus).toBe('PENDING');
+      expect(pending()).toBe(1); // طلب واحد عند المالك لا اثنان
+      await server.approveAll();
+      await lostOnce(server, '/v1/membership/status', () => app.checkPending(server, saved.id));
+      expect((await app.checkPending(server, saved.id)).membershipStatus).toBe('ACTIVE');
+
+      const make = () => app.withApp(server, saved.id, (sync) => sync.createMemberAccount({ username: 'dropping', displayName: 'منقطع' }));
+      expect((await lostOnce(server, '/v1/membership/account', make)).ok).toBe(false);
+      const again = await make();
+      expect(again.data.error).toBe('account_allowance_used'); // «أنشأت حسابك من هذا القبول من قبل. اختره من الشاشة»
+      const userId = server.t.db.prepare("SELECT user_id FROM accounts WHERE username = 'dropping'").get().user_id;
+      const seen = await app.withApp(server, saved.id, async (sync) => [(await sync.memberAccounts()).me.userId, (await sync.accounts()).some((a) => a.userId === userId)]);
+      expect(seen).toEqual([userId, true]);
+
+      expect(await lostOnce(server, '/v1/session', () => app.signIn(server, saved.id, userId))).not.toBeNull();
+      expect(await app.signIn(server, saved.id, userId)).toBeNull();
+      await lostOnce(server, '/v1/pin', () => app.withSession(server, saved.id, userId, null, (sync) => sync.setPin('2468').catch(() => null)));
+      expect(await app.signIn(server, saved.id, userId, '2468')).toBeNull();
+      await lostOnce(server, '/v1/account/password', () => app.withSession(server, saved.id, userId, '2468', (sync) => sync.setPassword('dropping-password-1', null, '2468').catch(() => null)));
+      expect(await app.signIn(server, saved.id, userId, '2468')).toBeNull(); // الجهاز الذي وضعها يبقى داخلًا
+      const second = phoneApp('android-dropping-net-2');
+      const joined = await second.requestToJoin(server);
+      await server.approveAll();
+      await second.checkPending(server, joined.id);
+      expect(await lostOnce(server, '/v1/session', () => second.signIn(server, joined.id, userId, '2468', 'dropping-password-1'))).not.toBeNull();
+      expect(await second.signIn(server, joined.id, userId, '2468')).toBeNull();
+      expect(server.refused).toEqual([]);
+    });
+
+    it('forgot the PIN with the owner key, and coming back with a friend’s code', async () => {
+      const server = await realServer();
+      const userId = await memberAccount(server, 'forgetful');
+      const app = phoneApp('android-forgetful-0001');
+      const serverId = await returnToAccount(server, app, userId);
+      const { key } = await (await server.api('POST', '/v1/admin/pin-key', { userId }, server.ownerAuth)).json();
+      await lostOnce(server, '/v1/session', () => app.signInWith(server, serverId, userId, { resetKey: key }));
+      // المفتاح لمرة واحدة، والرمز زال فعلًا: الشاشة تدخله بلا رمز بدل «المفتاح غير صحيح» (accounts-return.test.js)
+      expect(await app.signInWith(server, serverId, userId, { resetKey: key })).toBe('reset_key_wrong');
+      expect(await app.signIn(server, serverId, userId)).toBeNull();
+
+      await app.withSession(server, serverId, userId, null, (sync) => sync.setPassword('forgotten-password-1'));
+      const ownerId = server.t.db.prepare("SELECT user_id FROM accounts WHERE badge = 'owner'").get().user_id;
+      await app.withSession(server, serverId, userId, null, (sync) => sync.addTrustedMember({ trustedUserId: ownerId, password: 'forgotten-password-1' }));
+      const { code } = await (await server.api('POST', '/v1/trust/issue-code', { ownerUserId: userId }, server.ownerAuth)).json();
+      const fresh = phoneApp('android-forgetful-0002');
+      const joined = await fresh.requestToJoin(server);
+      await server.approveAll();
+      await fresh.checkPending(server, joined.id);
+      const recover = () => fresh.withApp(server, joined.id, (sync) => sync.recoverWithTrust({ username: 'forgetful', code }).then(() => null, (e) => e.code ?? e.message));
+      expect(await lostOnce(server, '/v1/trust/recover', recover)).not.toBeNull();
+      expect(await fresh.signIn(server, joined.id, userId)).toBeNull(); // الحساب انفتح له: يدخله من الشاشة
+      expect(server.refused).toEqual([]);
+    });
   });
 
   it('a member phone whose saved member token was lost (approved on an old build) still sees the accounts and opens one without a code', async () => {

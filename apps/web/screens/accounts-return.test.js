@@ -74,3 +74,26 @@ it('a device put out of an account is told so, not sent to «join the server» a
   document.querySelector('.gate__enter:not(.gate__create)').click();
   await vi.waitFor(() => expect(document.querySelector('.gate__message').textContent).toBe('صاحب هذا الحساب أخرج هذا الجهاز منه.'));
 });
+
+it('the owner key already used by a dropped connection: the PIN is gone, so the person gets in instead of «wrong key»', async () => {
+  vi.useFakeTimers();
+  let pinGone = false;
+  const signIn = vi.fn(async (_id, { resetKey } = {}) => {
+    if (resetKey !== undefined) throw Object.assign(new Error('reset_key_wrong'), { code: 'reset_key_wrong', status: 401 });
+    if (!pinGone) throw Object.assign(new Error('pin_required'), { code: 'pin_required', digits: 4 });
+    return { userId: 'old-1' };
+  });
+  const { document, onSignedIn } = await memberGate({ accounts: async () => [{ userId: 'old-1', displayName: 'سارة', pinDigits: 4 }], signIn });
+  document.querySelector('.gate__enter').click();
+  await vi.runAllTimersAsync();
+  document.querySelector('.vpin__forgot').click();
+  document.querySelector('.vpin__keyinput').value = 'VNTR-ABCD-EFGH-2345-6789';
+  const send = () => document.querySelector('.vpin__keybtn:not(.vpin__keybtn--ghost)').click();
+  send();
+  await vi.runAllTimersAsync();
+  expect(document.querySelector('.vpin__note').textContent).toContain('غير صحيح'); // مفتاح خاطئ والرمز باقٍ
+  pinGone = true;
+  send();
+  await vi.runAllTimersAsync();
+  expect(onSignedIn).toHaveBeenCalledWith({ userId: 'old-1' });
+});

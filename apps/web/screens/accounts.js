@@ -669,7 +669,11 @@ export async function screenAccounts({
           signed = await sync.signIn(account.userId, { resetKey: key });
           return { ok: true };
         } catch (error) {
-          if (error?.code === 'reset_key_wrong' || error?.code === 'recovery_invalid') return { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
+          if (error?.code === 'reset_key_wrong' || error?.code === 'recovery_invalid') {
+            // استُعمل في محاولة انقطع ردّها: الرمز زال فعلًا فيدخل. وإن كان الرمز باقيًا فالمفتاح خاطئ
+            signed = await sync.signIn(account.userId).catch(() => null);
+            return signed ? { ok: true } : { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
+          }
           if (error?.code === 'not_member') return { message: NOT_MEMBER_YET };
           if (error?.code === 'account_suspended') return { message: 'هذا الحساب موقوف. كلّم المالك' };
           if (networkFailure(error)) return { message: 'ما فيه اتصال. حاول مرة ثانية' };
