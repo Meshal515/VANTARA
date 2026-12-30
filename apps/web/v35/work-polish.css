@@ -287,7 +287,7 @@
 /* الآيباد: الفن الطولي لا يدفع الاسم وزر القراءة خارج الشاشة الأولى */
 @media (min-width: 700px) and (pointer: coarse) {
   .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-stage .mw-cover { width: 100%; max-width: none; height: 62svh; aspect-ratio: auto; }
-  .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-stage .mw-cover > img { object-fit: cover; object-position: 50% 14%; }
+  .v35 #detail[data-look='webtoon']:not([data-unified]) .mw-stage #detailCover > img { object-fit: cover; object-position: 50% 14%; }
   /* لقطات أكبر، و«العرض الأول» لوحتان في الصف: عمود واحد بعرض الآيباد كان ثمانية أضعاف طول الشاشة */
   .v35 .cn-detail:not(.cn-sw):not([data-style='premiere']) .cn-ep-row { grid-template-columns: 210px minmax(0, 1fr); gap: 18px; }
   .v35 .cn-detail[data-style='premiere'] .cn-eps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
