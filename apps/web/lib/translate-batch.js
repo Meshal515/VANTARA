@@ -147,7 +147,7 @@ export function createTextBatcher(request, {
   const SOURCE_LANGS = new Set(['en','ja','ko','zh','auto']);
   const semanticLang = page => SOURCE_LANGS.has(page?.sourceLang) ? page.sourceLang : 'auto';
   const semanticMode = page => page?.speed === 'fast' ? 'fast' : 'quality';
-  const identity = page => JSON.stringify([page.seriesRef, page.chapterKey, semanticLang(page), semanticMode(page), Boolean(page.eyes)]);
+  const identity = page => JSON.stringify([page.seriesRef, page.chapterKey, semanticLang(page), semanticMode(page)]);
   const finish = (entry, result, error = null) => {
     entry.signal?.removeEventListener('abort', entry.abort);
     if (entry.cancelled) return;
@@ -224,8 +224,7 @@ export function createTextBatcher(request, {
   // صفحة واحدة = رحلة واحدة مهما طلبها من طلب (القارئ والفصل معًا): كل طالب يُعاد له ما وصل ثم يكمل.
   const flights = new Map();
   const heard = new Map();
-  // ما تقرؤه Luna من مقصوصته رحلة ثانية للصفحة نفسها، معًا: لا يؤخر سطورها المقروءة ولا ينتظرها
-  const flightKey = page => `${page.pageHash}|${semanticMode(page)}${page.eyes ? '|eyes' : ''}`;
+  const flightKey = page => `${page.pageHash}|${semanticMode(page)}`;
   const idsOf = page => (page.regions ?? []).map(r => r.id);
 
   /** آخر سطور الصفحتين السابقتين بلغتهما الأصلية: دفعات متوازية لا ترى ترجمة ما قبلها، فترى نصه. */
