@@ -39,6 +39,13 @@ export function noteParts(line) {
 
 let open = null;
 
+/** زر الرجوع: يغلق البانل الظاهر كما يفعل «إلغاء» (وأثناء التنزيل «أخفِه»). */
+export function backFromUpdatePanel() {
+  if (!open?.visible) return false;
+  open.dismiss();
+  return true;
+}
+
 export function openUpdatePanel({ version, current = null, size = 0, notes = [], action = 'حدّث الآن', start, onLater = () => {}, onClose = () => {}, doc = globalThis.document }) {
   if (open?.version === version) { open.show(); return open; }
   open?.close();

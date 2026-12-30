@@ -18,7 +18,7 @@ import './lib/native-listeners.js';
 import { watchDetachedImages } from './lib/detached-images.js';
 import { runMigrations } from './lib/migrations.js';
 import { supports } from './lib/capabilities.js';
-import { openUpdatePanel } from './lib/update-panel.js';
+import { backFromUpdatePanel, openUpdatePanel } from './lib/update-panel.js';
 import { RELEASE, releaseNotesFor } from './lib/release.js';
 import { createSync, deviceProofForServer } from './lib/sync.js';
 import { createOwnerSetup } from './lib/owner-setup.js';
@@ -953,6 +953,7 @@ function attachBackButton() {
     notify: (lifetimeMs) => showToast({ title: 'اضغط رجوع مرة ثانية للخروج', lifetimeMs }),
   });
   app.addListener('backButton', () => {
+    if (backFromUpdatePanel()) return;
     if (document.querySelector('.vpin--solid')) {
       if (confirmExit()) void app.exitApp?.();
       return;
@@ -1630,7 +1631,7 @@ function showApkUpdate(apk) {
     onLater: () => dismiss(apk),
     start: async (ui) => {
       const out = await installApk(apk, {
-        onProgress: (p) => ui.progress(p),
+        onProgress: (p, bytes) => ui.progress(p, bytes),
         onResult: (status, message) => {
           // سبب أندرويد الحرفي يظهر مع الرسالة: «تعارض» لا يعني دائمًا مفتاحًا مختلفًا
           const why = message ? ` (${message})` : '';

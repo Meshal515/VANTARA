@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { noteParts, openUpdatePanel, progressFacts, speedMeter } from './update-panel.js';
+import { backFromUpdatePanel, noteParts, openUpdatePanel, progressFacts, speedMeter } from './update-panel.js';
 
 const MB = 1_048_576;
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -51,6 +51,26 @@ describe('بانل التحديث', () => {
     expect(panel.visible).toBe(false);
     ui.idle('انقطع النت');
     expect([panel.visible, $('.vup__say').textContent, $('.vup__label').textContent, $('.vup__later').textContent]).toEqual([true, 'انقطع النت', 'حدّث الآن', 'إلغاء']);
+  });
+  it('زر الرجوع: يخفيه أثناء التنزيل ويغلقه قبله، ولا يبتلع رجوعًا بلا بانل', async () => {
+    vi.useFakeTimers();
+    let ui; const onLater = vi.fn();
+    const { panel, $ } = mount({ start: (u) => { ui = u; }, onLater });
+    $('.vup__go').onclick(); await Promise.resolve();
+    expect([backFromUpdatePanel(), panel.visible, onLater.mock.calls.length]).toEqual([true, false, 0]);
+    expect(backFromUpdatePanel()).toBe(false);
+    ui.idle('انقطع النت');
+    expect([backFromUpdatePanel(), onLater.mock.calls.length, backFromUpdatePanel()]).toEqual([true, 1, false]);
+  });
+  it('السرعة من البايتات التي يعدّها أندرويد، لا من النسبة', async () => {
+    const previous = globalThis.Capacitor; const seen = [];
+    let emit;
+    globalThis.Capacitor = { getPlatform: () => 'android', Plugins: { AppUpdate: { addListener: async (name, f) => { if (name === 'progress') emit = f; return { remove: async () => {} }; }, installApk: async () => { emit({ received: 5 * MB, total: 20 * MB }); return { started: true }; } } } };
+    try {
+      const { installApk } = await import('./updater.js');
+      expect(await installApk({ url: 'https://x/a.apk', sha256: 'a'.repeat(64), size: 20 * MB }, { onProgress: (...a) => seen.push(a) })).toEqual({ started: true });
+      expect(seen).toEqual([[0.25, { received: 5 * MB, total: 20 * MB }]]);
+    } finally { globalThis.Capacitor = previous; }
   });
   it('العنوان وشرحه', () => {
     expect(noteParts('الأصدقاء: من جديد')).toEqual({ title: 'الأصدقاء', body: 'من جديد' });

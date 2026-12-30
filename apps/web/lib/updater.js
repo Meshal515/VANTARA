@@ -171,7 +171,7 @@ export const APK_ERRORS = {
 };
 
 /**
- * الـAPK: ينزل ويُتحقق ثم يفتح شاشة تثبيت أندرويد. `onProgress(0..1)`.
+ * الـAPK: ينزل ويُتحقق ثم يفتح شاشة تثبيت أندرويد. `onProgress(0..1, { received, total })` بالبايت.
  * `onResult('success'|'cancelled'|'failed'|...)` بعد قرار المستخدم في شاشة أندرويد.
  * @returns {Promise<{ started?: boolean, needsPermission?: boolean, error?: string }>}
  */
@@ -179,7 +179,7 @@ export async function installApk(apk, { onProgress = () => {}, onResult = () => 
   const native = plugin();
   if (!native || !apk) return { error: 'no updater' };
   const progress = await native.addListener?.('progress', ({ received, total }) => {
-    if (total > 0) onProgress(Math.min(1, received / total));
+    if (total > 0) onProgress(Math.min(1, received / total), { received, total });
   });
   const result = await native.addListener?.('installResult', ({ status, message }) => {
     void result?.remove?.();
