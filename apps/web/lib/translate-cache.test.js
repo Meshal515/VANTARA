@@ -130,6 +130,22 @@ describe('stable logical page cache', () => {
     expect(kv.get(key)?.value).toBeNull();
   });
 
+  it('a page of another upload of the same chapter is never shown the saved translation of this one', async () => {
+    const key = pageCacheKey(meta);
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([5, 5, 5, 5])));
+    const here = { ...meta, pageCount: 20, edition: '/ch/9-a' };
+    // المصدر أعاد رفع الفصل بصفحة زائدة، أو عنده نسخة ثانية من الفصل بالرقم نفسه
+    for (const other of [{ pageCount: 21, edition: '/ch/9-a' }, { pageCount: 20, edition: '/ch/9-b' }]) {
+      kv.set(key, { value: saved({ at: Date.now(), sourceHash: 'other', ...other }), at: Date.now() });
+      expect((await translatePage(noTranslate, 'file://p', here)).error).toBe('device_only');
+    }
+    // النسخة نفسها، ومحفوظ أقدم لا يعرف نسخته: يبقيان
+    for (const same of [{ pageCount: 20, edition: '/ch/9-a' }, {}]) {
+      kv.set(key, { value: saved({ at: Date.now(), sourceHash: 'other', ...same }), at: Date.now() });
+      expect(await translatePage(noTranslate, 'file://p', here)).toMatchObject({ from: 'device', translated: 2 });
+    }
+  });
+
   it('different sources never share a logical alias for the same chapter/page', () => {
     expect(pageCacheKey(meta)).not.toBe(pageCacheKey({ ...meta, sourceId: 'src-b' }));
   });

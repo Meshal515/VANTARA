@@ -16,7 +16,7 @@
  */
 
 import { isFiller } from './works.js';
-import { TRANSLATE_ERRORS, classifyTranslationError, createQueue, forgetPage, translatePage, prepareTranslation } from '../lib/translate.js';
+import { TRANSLATE_ERRORS, classifyTranslationError, createQueue, forgetPage, savedTranslation, translatePage, prepareTranslation } from '../lib/translate.js';
 import { onTranslateSettings, readTranslateSettings, setTranslationLocked } from '../lib/translate-settings.js';
 import { supports } from '../lib/capabilities.js';
 import { readJobs } from '../lib/translate-jobs.js';
@@ -198,6 +198,29 @@ export function createReaderTranslation(deps) {
     applyState();
   });
 
+  // عاد الاتصال: ما استنفد محاولاته بلا شبكة يُعاد، وإلا بقي إنجليزيًا حتى تخرج من الفصل
+  const onOnline = () => {
+    if (stopped || disabledReason || !isOn()) return;
+    for (const seg of currentSegs) {
+      if (!seg.tl?.failed.size) continue;
+      const again = [...seg.tl.failed];
+      seg.tl.failed.clear();
+      for (const index of again) { seg.tl.tries.delete(index); enqueuePage(seg, index); }
+    }
+  };
+  globalThis.addEventListener?.('online', onOnline);
+
+  /** فصول لها صفحات في الطابور. ما خرج منها من القارئ (قفزة لفصل بعيد، مصدر آخر) تخرج صفحاته: لا تُدفع ترجمة ما لن تقرأه. */
+  const queued = new Set();
+  const edition = (row) => (row.chapter?.url ? String(row.chapter.url) : null);
+  const queuePrefix = (seg) => `${keyOf(seg.row)}|${seg.row.sourceId}|${edition(seg.row) ?? ''}#`;
+  function leave(seg) {
+    queued.delete(seg);
+    seg.tl.left = true;
+    const prefix = queuePrefix(seg);
+    if (![...queued].some((x) => queuePrefix(x) === prefix)) queue.drop(keyOf(seg.row), (key) => key.startsWith(prefix));
+  }
+
   function attach(seg) {
     if (!needsTranslation(seg.row)) return;
     seg.tl = { results: new Map(), queued: false, failed: new Set(), tries: new Map() };
@@ -225,22 +248,48 @@ export function createReaderTranslation(deps) {
   }
 
   function enqueue(seg) {
-    if (!seg.tl || seg.tl.queued || stopped || disabledReason || !isOn()) return;
+    if (!seg.tl || seg.tl.queued || stopped || !isOn()) return;
+    if (disabledReason) {
+      seg.tl.queued = true;
+      seg.slots.forEach((_slot, index) => void showSaved(seg, index));
+      return;
+    }
     seg.tl.queued = true;
+    queued.add(seg);
     seg.slots.forEach((_slot, index) => enqueuePage(seg, index));
   }
 
+  /** الترجمة متوقفة (رصيد، حصة، خادم بلا مفتاح): ما تُرجم قبل ومحفوظ على الجهاز يُعرض، ولا يُطلب شيء جديد. */
+  async function showSaved(seg, index) {
+    try {
+      if (translationReady(seg.tl.results.get(index))) return;
+      const saved = await savedTranslation(await getImage(seg, index), metaOf(seg, index));
+      if (!saved || stopped || seg.tl.left) return;
+      seg.tl.results.set(index, saved);
+      seg.tl.failed.delete(index);
+      paint(seg, index);
+      stall.settled({ chapterKey: keyOf(seg.row), pageIndex: index });
+    } catch { /* الصورة لم تصل: تبقى كما هي */ }
+  }
+
+  const metaOf = (seg, index) => ({
+    seriesRef: ref, seriesTitle: title, sourceId: seg.row.sourceId, chapterKey: keyOf(seg.row),
+    chapterNumber: Number.isFinite(seg.row.number) && seg.row.number >= 0 ? seg.row.number : null,
+    pageIndex: index, pageCount: seg.slots.length, edition: edition(seg.row), sourceLang: seg.row.lang ?? 'en', runId,
+    ...(speedOf(ref) === 'fast' ? { speed: 'fast' } : {}),
+  });
+
   /** صفحة واحدة في الطابور. تُعاد بعد فشل عابر، فلا تبقى صفحة إنجليزية لأنك مررت عليها بسرعة. */
   function enqueuePage(seg, index) {
-    if (!seg.tl || stopped || disabledReason || !isOn() || translationReady(seg.tl.results.get(index))) return;
+    if (!seg.tl || seg.tl.left || stopped || disabledReason || !isOn() || translationReady(seg.tl.results.get(index))) return;
     const chapterKey = keyOf(seg.row);
-    const meta = {seriesRef:ref,seriesTitle:title,sourceId:seg.row.sourceId,chapterKey,chapterNumber:Number.isFinite(seg.row.number) && seg.row.number>=0 ? seg.row.number:null,pageIndex:index,sourceLang:seg.row.lang ?? 'en',runId,...(speedOf(ref)==='fast'?{speed:'fast'}:{})};
+    const meta = metaOf(seg, index);
     const prepare=async({interactive=false,isInteractive,schedulingPriority}={})=> {
-      if(stopped || disabledReason || !isOn()) return null;
+      if(stopped || seg.tl.left || disabledReason || !isOn()) return null;
       return prepareTranslation(await getImage(seg,index),meta,{preAnalyze:true,deferAnalyze:true,via:'reader',interactive,isInteractive,schedulingPriority});
     };
     const run = async ({ waitedMs = 0,admissionWaitMs=0,continuationWaitMs=0,preparedWaitMs=0,prepared,prepareMs=0,queuedAt=null,interactive = false,isInteractive,schedulingPriority,queueTrace } = {}) => {
-      if (stopped || disabledReason || !isOn()) return null;
+      if (stopped || seg.tl.left || disabledReason || !isOn()) return null;
       const fetchStarted = Date.now();
       const src = prepared?.src ?? await getImage(seg, index);
       const fetchMs = Date.now() - fetchStarted;
@@ -255,22 +304,13 @@ export function createReaderTranslation(deps) {
           updateGate();
         }
       };
-      return translatePage({ api, sync, onRepaired, waitMs: waitedMs, queueWait:{admission:admissionWaitMs,continuation:continuationWaitMs,prepared:preparedWaitMs}, queueTrace, schedulingPriority, fetchMs, via: 'reader',runId,prepareMs,prepared,route:prepared?.route,routeQueuedAt:queuedAt,interactive,isInteractive }, src, {
-        seriesRef: ref,
-        seriesTitle: title,
-        sourceId: seg.row.sourceId,
-        chapterKey,
-        chapterNumber: Number.isFinite(seg.row.number) && seg.row.number >= 0 ? seg.row.number : null,
-        pageIndex: index,
-        sourceLang: seg.row.lang ?? 'en',
-        runId,
-        ...(speedOf(ref) === 'fast' ? { speed: 'fast' } : {}),
-      });
+      return translatePage({ api, sync, onRepaired, onSaved: onRepaired, waitMs: waitedMs, queueWait:{admission:admissionWaitMs,continuation:continuationWaitMs,prepared:preparedWaitMs}, queueTrace, schedulingPriority, fetchMs, via: 'reader',runId,prepareMs,prepared,route:prepared?.route,routeQueuedAt:queuedAt,interactive,isInteractive }, src, metaOf(seg, index));
     };
     queue
-      .add({ key: `${chapterKey}#${index}`, chapterKey, index, run, prepare })
+      .add({ key: `${queuePrefix(seg)}${index}`, chapterKey, index, run, prepare })
       .then((result) => {
-        if (!result) return;
+        if (seg.tl.left) return;
+        if (!result) return disabledReason && !stopped ? showSaved(seg, index) : undefined;
         if (result.error) return failed(seg, index, result.error);
         seg.tl.failed.delete(index);
         seg.tl.results.set(index, result);
@@ -313,6 +353,7 @@ export function createReaderTranslation(deps) {
   function focus(seg, index, segs) {
     currentSegs = segs;
     currentSeg = seg;
+    for (const old of [...queued]) if (!segs.includes(old)) leave(old);
     const i = segs.indexOf(seg);
     const ranks = {};
     if (segs[i + 1]) ranks[keyOf(segs[i + 1].row)] = 1;
@@ -332,7 +373,7 @@ export function createReaderTranslation(deps) {
 
   /** Luna تتعلم من الفصول العربية لهذا العمل مرة، في الخلفية، قبل/مع أول صفحة. */
   function startLesson() {
-    if (lessonStarted || !rows || !pagesOf || !imageOf || !sync?.translation) return;
+    if (lessonStarted || disabledReason || !rows || !pagesOf || !imageOf || !sync?.translation) return;
     lessonStarted = true;
     void learnOnce({ sync, ref, title, rows, pagesOf, imageOf }).then((outcome) => {
       if (outcome === 'learned') toast('تعلّمت Luna أسماء العمل ومصطلحاته من فصوله العربية');
@@ -476,7 +517,7 @@ export function createReaderTranslation(deps) {
       disabledReason = null;
       for (const s of currentSegs) if (s.tl) s.tl.queued = false;
       focus(currentSeg, currentSeg.current ?? 0, currentSegs);
-      openGate(currentSeg, 0);
+      openGate(currentSeg, currentSeg.current ?? 0);
     } else {
       closeGate();
     }
@@ -532,7 +573,8 @@ export function createReaderTranslation(deps) {
     closeGate();
     closeModels();
     // صفحات هذه الجلسة التي لم تبدأ تخرج من الطابور المشترك: عودتك للفصل تبدأها من جديد
-    for (const seg of currentSegs ?? []) if (seg?.tl) queue.drop(keyOf(seg.row));
+    for (const seg of [...queued]) leave(seg);
+    globalThis.removeEventListener?.('online', onOnline);
     // التفعيل واختيار ذكية/سريعة يبقيان حتى تخرج من صفحة العمل (`endWorkSession`)، لا من الفصل
   }
 

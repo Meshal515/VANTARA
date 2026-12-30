@@ -49,11 +49,33 @@ export const staleLocalPipeline = value => Number(value?.pipelineVersion ?? 0) <
 export const repairAttemptsOf = value => staleLocalPipeline(value) && Number(value?.repairVersion ?? 0) < LOCAL_PIPELINE_VERSION
   ? 0 : Number(value?.tries ?? 0);
 
+/** «ذكية» والمحفوظ «سريعة» كاملة: تُرقّى، ما لم تُجرَّب حتى الحد ولم تنجح. */
+const wantsUpgrade = (local, meta) => meta?.speed !== 'fast' && typeof local?.engine === 'string' && local.engine.endsWith(':fast') &&
+  repairAttemptsOf(local) < MAX_REPAIRS;
+/** محفوظة كاملة تصح للعرض (لا ناقصة، ولا من نسخة stable-124 المعطوبة). */
+const showable = (local) => typeof local?.translated === 'number' && !local.incomplete && Number(local.pipelineVersion) !== 2;
+
+/** المحفوظ على الجهاز لهذه الصفحة إن صحّ عرضه، بلا أي ترجمة جديدة. null = لا شيء. */
+export async function savedTranslation(src, meta) {
+  const hash = await pageHashOf(src);
+  const { value, cacheKey } = await readPageCache(hash, meta);
+  return showable(value) ? { ...value, hash, cacheKey, from: 'device', saved: true } : null;
+}
+
 export function pageCacheKey(meta) {
   const index = Number(meta?.pageIndex);
   if (!meta?.seriesRef || !meta?.sourceId || !meta?.chapterKey || !Number.isInteger(index) || index < 0) return null;
   return PAGE_CACHE_PREFIX + [meta.seriesRef, meta.sourceId, meta.chapterKey, index].map((v) => encodeURIComponent(String(v))).join('|');
 }
+
+/**
+ * الفهرس المنطقي يقول «الصفحة 3 من الفصل 9»، لا «هذه الصورة». المصدر أعاد رفع الفصل بعدد صفحات آخر، أو عنده نسختان من
+ * الفصل بالرقم نفسه: الصفحة 3 هنا صورة أخرى، وترجمة تلك لا تُعرض مكانها. محفوظ أقدم بلا هاتين يبقى كما كان.
+ */
+const otherPages = (alias, meta) => ['pageCount', 'edition'].some((k) => alias[k] != null && meta?.[k] != null && alias[k] !== meta[k]);
+const pageIdentity = (meta) => ({ ...(meta?.pageCount != null ? { pageCount: meta.pageCount } : {}), ...(meta?.edition != null ? { edition: meta.edition } : {}) });
+/** ما يُرسل للخادم من وصف الصفحة: هوية الفهرس المحلي تبقى على الجهاز. */
+const wireMeta = ({ pageCount, edition, ...meta } = {}) => meta;
 
 async function readPageCache(hash, meta) {
   const direct = (await readKv(CACHE_PREFIX + hash))?.value ?? (await fromOldCache(hash));
@@ -61,7 +83,7 @@ async function readPageCache(hash, meta) {
   const cacheKey = pageCacheKey(meta);
   if (!cacheKey) return { value: null, cacheKey: null, kind: null };
   const alias = (await readKv(cacheKey))?.value;
-  if (!alias || typeof alias.translated !== 'number') return { value: null, cacheKey, kind: null };
+  if (!alias || typeof alias.translated !== 'number' || otherPages(alias, meta)) return { value: null, cacheKey, kind: null };
   if (Date.now() - Number(alias.at ?? 0) > PAGE_CACHE_TTL_MS) {
     void writeKv(cacheKey, null);
     return { value: null, cacheKey, kind: null };
@@ -71,7 +93,7 @@ async function readPageCache(hash, meta) {
 
 function writePageCache(hash, meta, value, { stampPipeline = true } = {}) {
   const cacheKey = pageCacheKey(meta);
-  const stored = { ...value, sourceHash: hash, ...(stampPipeline ? { pipelineVersion: LOCAL_PIPELINE_VERSION } : {}) };
+  const stored = { ...value, sourceHash: hash, ...pageIdentity(meta), ...(stampPipeline ? { pipelineVersion: LOCAL_PIPELINE_VERSION } : {}) };
   const writes = [writeKv(CACHE_PREFIX + hash, stored)];
   if (cacheKey) writes.push(writeKv(cacheKey, stored));
   return { cacheKey, stored, written: Promise.all(writes) };
@@ -247,7 +269,7 @@ export function createQueue({
     job.prepareStartedAt ??= Date.now();
     const phaseStartedAt = Date.now();
     Promise.resolve().then(() => job.prepare({ interactive: isFocused(job), isInteractive: () => isFocused(job), schedulingPriority: () => priority(job) })).then(prepared => {
-      if (jobs.get(job.key) !== job) return;
+      if (jobs.get(job.key) !== job) return void settleLuna(prepared?.hash);
       const phaseDoneAt = Date.now();
       job.prepareMs = (job.prepareMs ?? 0) + Math.max(0, phaseDoneAt - phaseStartedAt);
       job.routePreparedAt = phaseDoneAt;
@@ -298,7 +320,7 @@ export function createQueue({
     job.continuationWaitMs = (job.continuationWaitMs ?? 0) +
       Math.max(0, continuedAt - (job.routePreparedAt ?? continuedAt));
     Promise.resolve().then(() => continuation()).then(prepared => {
-      if (jobs.get(job.key) !== job) return;
+      if (jobs.get(job.key) !== job) return void settleLuna(prepared?.hash);
       const continuedDoneAt = Date.now();
       job.prepareMs = (job.prepareMs ?? 0) + Math.max(0, continuedDoneAt - continuedAt);
       job.prepared = prepared;
@@ -446,9 +468,12 @@ export function createQueue({
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    drop(chapterKey) {
-      for (const job of jobs.values()) if (!job.started && job.chapterKey === chapterKey) {
+    /** `only(key)`: بعض صفحات الفصل (مصدر تركته) لا كلها. */
+    drop(chapterKey, only = () => true) {
+      for (const job of jobs.values()) if (!job.started && job.chapterKey === chapterKey && only(job.key)) {
         jobs.delete(job.key);
+        // لا تنتظرها دفعة Luna: كانت كل دفعة بعد ترك الصفحات تتأخر حتى 2.5 ث على من لن يأتي
+        settleLuna(job.prepared?.hash);
         job.resolve(null);
       }
       pumpRepairs();
@@ -601,7 +626,7 @@ async function translatePageNow(deps, src, meta) {
   const found = prepared?.cacheLookup ?? await clock.time('cacheRead', () => readPageCache(hash, meta));
   const local = found.value;
   // طلبتَ «ذكية» والمحفوظ «سريعة»: يُترجم من جديد. والعكس يأخذ الذكية المحفوظة (أدق وبلا تكلفة)
-  const downgraded = meta?.speed !== 'fast' && typeof local?.engine === 'string' && local.engine.endsWith(':fast');
+  const downgraded = wantsUpgrade(local, meta);
   const oldPipeline = staleLocalPipeline(local);
   const unsafeStable124 = Number(local?.pipelineVersion) === 2;
   // stable-124 visual output is known-bad on device and incomplete pages may mix
@@ -642,7 +667,7 @@ async function translatePageNow(deps, src, meta) {
   if (visibleCache) {
     // نتيجة وُجدت ببصمة البايتات تُفهرس أيضًا بعنوان الصفحة الثابت؛ بهذا إعادة فتح
     // الفصل لا تعتمد على أن CDN أعاد البايتات نفسها حرفيًا.
-    if (found.kind === 'hash' && found.cacheKey) void writeKv(found.cacheKey, { ...local, sourceHash: hash });
+    if (found.kind === 'hash' && found.cacheKey) void writeKv(found.cacheKey, { ...local, sourceHash: hash, ...pageIdentity(meta) });
     const due = (staleEngine(local.engine) || oldPipeline) && repairAttemptsOf(local) < MAX_REPAIRS &&
       (oldPipeline || Date.now() - (local.at ?? 0) > RETRY_INCOMPLETE_MS);
     if (due) scheduleRepair(runDeps, src, hash, meta, local);
@@ -659,10 +684,14 @@ async function translatePageNow(deps, src, meta) {
     return { ...local, hash, cacheKey: found.cacheKey, from: 'device', saved: true };
   }
 
+  // السريعة المحفوظة تُعرض الآن، والذكية تحل محلها حين تجهز. إن لم تجهز (نت، رصيد، نقص) تبقى هي: لا نرجع للإنجليزي
+  const previous = downgraded && showable(local) ? local : null;
+  if (previous) { try { runDeps.onSaved?.({ ...previous, hash, cacheKey: found.cacheKey, from: 'device', saved: true }); } catch { /* القارئ أُغلق */ } }
+
   // الصفحة نفسها من القارئ والترجمة المقدّمة معًا: تُترجم مرة، والثاني ينتظر الأول
   const running = inflight.get(hash);
   if (running) return running;
-  const job = translateOnce(runDeps, src, hash, meta, clock);
+  const job = translateOnce(runDeps, src, hash, meta, clock, previous);
   inflight.set(hash, job);
   try {
     return await job;
@@ -764,7 +793,7 @@ export function publicationValue(result, at = Date.now()) {
   };
 }
 
-async function translateOnce(deps, src, hash, meta, clock) {
+async function translateOnce(deps, src, hash, meta, clock, previous = null) {
   const result = await translateFresh(deps, src, hash, meta, clock);
   if (result.error) {
     logPage(deps, meta, hash, clock, { from: 'error', error: result.error, native: result.native });
@@ -774,6 +803,12 @@ async function translateOnce(deps, src, hash, meta, clock) {
   // only as repair metadata; the reader stays on the original page until a
   // complete repair is accepted.
   const value = publicationValue(result);
+  // محاولة ترقية ناقصة لا تمحو السريعة الكاملة المحفوظة؛ تُعاد في الخلفية بحدها المعتاد
+  if (previous && value.incomplete) {
+    logPage(deps, meta, hash, clock, { from: 'model', textless: false, regions: (result.regions ?? []).length, translated: 0, candidateTranslated: result.translated ?? 0, incomplete: true, incompleteReasons: result.incompleteReasons ?? null, engine: result.engine ?? null, native: result.native });
+    scheduleRepair(deps, src, hash, meta, previous);
+    return { ...previous, hash, cacheKey: pageCacheKey(meta), from: 'device', saved: true, ...(deps.via === 'job' ? { incomplete: true } : {}) };
+  }
   const saved = writePageCache(hash, meta, value);
   const persisted = (await saved.written).every(key => typeof key === 'string');
   registerRefinement(deps,hash,meta,result,saved,persisted);
@@ -1061,11 +1096,11 @@ export async function prepareTranslation(src, meta, options = {}) {
   const cached=cacheLookup.value;
   // run() quarantines partial/known-bad cache and schedules a deduplicated repair.
   // Preparing Heavy here would be discarded by that branch and repeated by repair.
-  const upgraded = meta.speed !== 'fast' && cached?.engine?.endsWith(':fast');
+  const upgraded = wantsUpgrade(cached, meta);
   if (cached && !upgraded && typeof cached.translated === 'number' && (cached.incomplete || Number(cached.pipelineVersion) === 2)) {
     return {src,hash,cacheLookup,bypass:true,prepareStages:prep.stages};
   }
-  if (cached && !cached.incomplete && !staleEngine(cached.engine) && !(meta.speed!=='fast' && cached.engine?.endsWith(':fast'))) {
+  if (cached && !cached.incomplete && !staleEngine(cached.engine) && !upgraded) {
     return {src,hash,cacheLookup,bypass:true,prepareStages:prep.stages};
   }
 
@@ -1162,7 +1197,7 @@ async function translateOnDevice(deps, hash, meta, clock) {
     // أولًا بلا صورة: صفحة ترجمتَها قبل (أو صديق) ترجع بلا رفع — على نت ضعيف هذا الفرق كله.
     // الخادم يردّ need_image (أو bad_image الأقدم) لصفحة جديدة، فتُرسل بمصغّرتها
     const bodyFor = data => ({
-      ...meta, pageHash: hash,
+      ...wireMeta(meta), pageHash: hash,
       image: { mediaType: 'image/jpeg', data, width: analysis.width, height: analysis.height },
       regions: readable.map(r => ({ id: r.id, source: r.source, kind: r.kind, box: r.box })),
     });
@@ -1322,7 +1357,7 @@ async function translateViaServer(deps, src, hash, meta) {
   try {
     body = await deps.api('/v1/translate/page', {
       method: 'POST',
-      body: { ...meta, pageHash: hash, image: { mediaType: 'image/jpeg', data: encodePage(img, plan) } },
+      body: { ...wireMeta(meta), pageHash: hash, image: { mediaType: 'image/jpeg', data: encodePage(img, plan) } },
     });
   } catch (error) {
     if (!error?.status) return { error: classifyTranslationError(error) };

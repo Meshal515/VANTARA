@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { JOB_CONCURRENCY, createJob, createJobRunner, englishSources, estimateMinutes, finishedText, nextWork, pickChapters, progressOf, readJobs } from './translate-jobs.js';
 
 const row = (number, sourceId = 'weeb', lang = 'en') => ({ number, sourceId, lang, sourceLabel: 'Weeb Central', chapter: { url: `${sourceId}/${number}` } });
@@ -253,4 +253,40 @@ it('a runner whose shell was torn down stops, and never writes over the queue th
   await new Promise((r) => setTimeout(r, 30));
   expect(calls).toHaveLength(1);
   expect(readJobs(storage)).toEqual([]);
+});
+
+describe('a long queue on a real phone', () => {
+  it('hours without a connection do not turn pages into failed ones; it continues from the same page', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let online = false;
+    vi.stubGlobal('navigator', { get onLine() { return online; } });
+    try {
+      let asked = 0;
+      const { deps } = fakeDeps({ pagesPer: 2, translate: () => (online ? { translated: 1, from: 'model' } : { error: 'offline' }) });
+      const image = deps.engine.pageImage;
+      deps.engine.pageImage = async (...a) => { asked += 1; if (!online) throw new Error('Failed to fetch'); return image(...a); };
+      const runner = createJobRunner(deps);
+      runner.add(createJob({ ref: 'ext:x', sourceId: 'weeb', rows: [row(1), row(2)], keyOf }));
+      await vi.advanceTimersByTimeAsync(3 * 3_600_000);
+      const job = runner.jobs()[0];
+      expect(job.status).toBe('running');
+      expect(progressOf(job)).toMatchObject({ failed: 0, unreachable: 0 });
+      expect(asked).toBe(0);
+      online = true;
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(runner.jobs()[0].status).toBe('done');
+      expect(progressOf(runner.jobs()[0])).toMatchObject({ done: 4, total: 4, chaptersDone: 2 });
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
+
+  it('finished chapters keep their progress and their measurement, not a record for every page', async () => {
+    const stages = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`stage.number.${i}`, 1234 + i]));
+    const { deps, storage } = fakeDeps({ pagesPer: 40, translate: () => ({ translated: 1, from: 'model', hash: 'a'.repeat(64), stages }) });
+    const runner = createJobRunner(deps);
+    runner.add(createJob({ ref: 'ext:x', sourceId: 'weeb', rows: Array.from({ length: 5 }, (_, i) => row(i + 1)), keyOf }));
+    await until(() => runner.jobs()[0]?.status === 'done');
+    const text = storage.getItem('vantara.translate.jobs');
+    expect(text.length).toBeLessThan(200 * 60);
+    expect(runner.jobs()[0].chapters[0].benchmark.completed).toBe(40);
+  });
 });

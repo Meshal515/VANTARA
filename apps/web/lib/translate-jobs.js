@@ -186,6 +186,8 @@ export function recordPace(mode, ms, storage = globalThis.localStorage) {
 // ─────────────────────────── المشغّل ───────────────────────────
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** الجهاز بلا شبكة الآن. الانتظار هنا لا يُحسب محاولة: ليلة بلا نت كانت تعلّم الصفحات فاشلة واحدة بعد أخرى وتنهي الطابور بنقص. */
+const offline = () => globalThis.navigator?.onLine === false;
 
 /**
  * `deps`: `{ sync, engine, keyOf, translatePage, native: { jobProgress, jobFinished, jobStop }, storage?, now? }`
@@ -266,7 +268,7 @@ export function createJobRunner(deps) {
     ch.startedAt ??= started;
     const list = await pagesOf(job, c);
     const meta={seriesRef:job.ref,seriesTitle:job.title,sourceId:ch.row.sourceId,chapterKey:ch.key,
-      chapterNumber:Number.isFinite(ch.number) && ch.number>=0?ch.number:null,pageIndex:p,sourceLang:ch.row.lang ?? 'en',...(job.mode==='fast'?{speed:'fast'}:{})};
+      chapterNumber:Number.isFinite(ch.number) && ch.number>=0?ch.number:null,pageIndex:p,pageCount:list.length,edition:ch.row.chapter?.url ? String(ch.row.chapter.url) : null,sourceLang:ch.row.lang ?? 'en',...(job.mode==='fast'?{speed:'fast'}:{})};
     const result=await lanes.add({key:`${job.id}:${c}:${p}`,chapterKey:ch.key,index:p,
       prepare:async()=> {
         if(!live(job)) return {bypass:true,paused:true};
@@ -285,6 +287,8 @@ export function createJobRunner(deps) {
     ch.pageResults[p] = { pageIndex: p, hash: result.hash ?? '', accepted: true, saved: true, from: result.from, at: now(), stages: result.stages ?? {} };
     ch.benchmark = chapterBenchmark({ startedAt: ch.startedAt, endedAt: now(), expectedPages: ch.pages, pageResults: Object.values(ch.pageResults), device: deps.device, environment: deps.environment });
     if (!ch.done.includes(p)) ch.done.push(p);
+    // اكتمل الفصل: خلاصته (benchmark) تكفي. سجل كل صفحة كان يبقى في localStorage مع الطابور إلى أن تُزيله بيدك
+    if (ch.done.length >= ch.pages) delete ch.pageResults;
     if (result.from !== 'device') recordPace(job.mode, now() - started, storage);
     return null;
   }
@@ -300,6 +304,7 @@ export function createJobRunner(deps) {
         let transient = false;
         const worker = async () => {
           while (live(job) && !blocked) {
+            if (offline()) { await sleep(20_000); continue; }
             const next = nextWork(job, busy);
             if (!next) return;
             // عدد الصفحات أولًا (عامل واحد يكفي؛ الباقون ينتظرون دورهم)
@@ -313,6 +318,7 @@ export function createJobRunner(deps) {
               try {
                 await pagesOf(job, next.chapter);
               } catch {
+                if (offline()) continue;
                 // فصل لا تصل صفحاته: يُعدّ منجزًا فاشلًا بدل أن يعلق الطابور
                 const ch = job.chapters[next.chapter];
                 const n = (tries.get(ch.key) ?? 0) + 1;
@@ -351,6 +357,7 @@ export function createJobRunner(deps) {
               blocked = code;
               return;
             }
+            if (offline()) continue; // انقطع أثناء الصفحة: تُعاد هي نفسها حين يعود
             const n = (tries.get(tag + job.id) ?? 0) + 1;
             tries.set(tag + job.id, n);
             if (TRANSIENT.has(code) && n < MAX_PAGE_TRIES) {

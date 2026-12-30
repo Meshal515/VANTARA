@@ -467,6 +467,18 @@ function stored() {
   }
 }
 
+const MAX_STORED = 64;
+/**
+ * رابط blob: يموت مع إغلاق التطبيق وdata: هو الصورة نفسها: حفظ أيهما مفتاحًا كان يكبّر localStorage مع كل فتح بلا أن
+ * يُقرأ مرة أخرى. والأقدم يخرج بعد [MAX_STORED].
+ */
+function remember(src, palette) {
+  if (/^(?:blob|data):/i.test(src)) return;
+  const { [src]: _old, ...rest } = stored();
+  const kept = Object.entries(rest).filter(([k]) => !/^(?:blob|data):/i.test(k)).slice(1 - MAX_STORED);
+  localStorage.setItem(STORE_KEY, JSON.stringify(Object.fromEntries([...kept, [src, palette.map(rgb01ToHex)]])));
+}
+
 /** اللوحة المحفوظة لصورة، بلا انتظار. `null` إن لم تُحلَّل بعد. */
 export function cachedSilkPalette(src) {
   if (!src) return null;
@@ -507,10 +519,8 @@ export function silkPaletteForSrc(src) {
           ctx.drawImage(image, 0, 0, 28, 28);
           const palette = paletteFromPixels(ctx.getImageData(0, 0, 28, 28).data);
           cache.set(src, palette);
-          const all = stored();
-          all[src] = palette.map(rgb01ToHex);
           try {
-            localStorage.setItem(STORE_KEY, JSON.stringify(all));
+            remember(src, palette);
           } catch {
             // الحصة ممتلئة: الكاش في الذاكرة يكفي لهذه الجلسة
           }
