@@ -13,6 +13,7 @@
 
 import { pageLine } from './translate-line.js';
 import { chapterBenchmark } from './translate-perf.js';
+import { askedLang, isEnglishRow, isForeignRow } from './translate-learn.js';
 
 const JOBS_KEY = 'vantara.translate.jobs';
 const PACE_KEY = 'vantara.translate.pace';
@@ -26,23 +27,23 @@ const MAX_PAGE_TRIES = 4;
 
 // ─────────────────────────── النموذج (خالص) ───────────────────────────
 
-/** المصادر الإنجليزية لعمل، بفصولها. الترجمة من الإنجليزي وحده (قراءة الجوال لاتينية). */
-export function englishSources(rows = []) {
+/** مصادر العمل بلغة غير العربية، بفصولها. الإنجليزي أولًا: يُقرأ على الجهاز، فهو أسرع وأرخص. */
+export function foreignSources(rows = []) {
   const bySource = new Map();
   for (const row of rows) {
-    if (row?.lang !== 'en' || !row.sourceId) continue;
+    if (!isForeignRow(row) || !row.sourceId) continue;
     const n = Number(row.number);
     if (!Number.isFinite(n) || n < 0) continue;
-    const s = bySource.get(row.sourceId) ?? { sourceId: row.sourceId, label: row.sourceLabel ?? row.label ?? row.sourceId, numbers: new Set() };
+    const s = bySource.get(row.sourceId) ?? { sourceId: row.sourceId, label: row.sourceLabel ?? row.label ?? row.sourceId, lang: row.lang, numbers: new Set() };
     s.numbers.add(n);
     bySource.set(row.sourceId, s);
   }
   return [...bySource.values()]
     .map((s) => {
       const numbers = [...s.numbers].sort((a, b) => a - b);
-      return { sourceId: s.sourceId, label: s.label, count: numbers.length, min: numbers[0], max: numbers[numbers.length - 1] };
+      return { sourceId: s.sourceId, label: s.label, lang: s.lang, count: numbers.length, min: numbers[0], max: numbers[numbers.length - 1] };
     })
-    .sort((a, b) => b.count - a.count);
+    .sort((a, b) => isEnglishRow(b) - isEnglishRow(a) || b.count - a.count);
 }
 
 /** فصول مصدر بين رقمين (شاملًا)، مرتبة، بلا تكرار للرقم نفسه. */
@@ -51,7 +52,7 @@ export function pickChapters(rows = [], sourceId, from, to) {
   const hi = Math.max(Number(from), Number(to));
   const byNumber = new Map();
   for (const row of rows) {
-    if (row?.sourceId !== sourceId || row.lang !== 'en') continue;
+    if (row?.sourceId !== sourceId || !isForeignRow(row)) continue;
     const n = Number(row.number);
     if (!Number.isFinite(n) || n < lo || n > hi || byNumber.has(n)) continue;
     byNumber.set(n, row);
@@ -341,7 +342,7 @@ export function createJobRunner(deps) {
     ch.startedAt ??= started;
     const list = await pagesOf(job, c);
     const meta={seriesRef:job.ref,seriesTitle:job.title,sourceId:ch.row.sourceId,chapterKey:ch.key,
-      chapterNumber:Number.isFinite(ch.number) && ch.number>=0?ch.number:null,pageIndex:p,pageCount:list.length,edition:ch.row.chapter?.url ? String(ch.row.chapter.url) : null,sourceLang:ch.row.lang ?? 'en',...(job.mode==='fast'?{speed:'fast'}:{})};
+      chapterNumber:Number.isFinite(ch.number) && ch.number>=0?ch.number:null,pageIndex:p,pageCount:list.length,edition:ch.row.chapter?.url ? String(ch.row.chapter.url) : null,sourceLang:askedLang(ch.row.lang),...(job.mode==='fast'?{speed:'fast'}:{})};
     let picture = null;
     const image = () => (picture ??= engine.pageImage(ch.row.sourceId, list[p]).catch((error) => { picture = null; throw error; }));
     const result = await throughLine(job, ch, p, image, meta);

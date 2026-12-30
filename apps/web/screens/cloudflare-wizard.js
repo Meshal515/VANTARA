@@ -644,7 +644,30 @@ export async function recoverServerOwnership({ apiToken, server, deviceProof, cf
   }
 }
 
-/** نافذة «استرجاع ملكية الخادم»: رمز Cloudflare ثم الاسترجاع، ثم `onRecovered({ userId })` ليدخل التطبيق الحساب. */
+const RETURN_ERRORS = {
+  no_owner_secret: 'حساب المالك بلا كلمة مرور ولا PIN. ارجع من جهاز آخر داخل الخادم، أو من Cloudflare.',
+  return_closed: 'انتهت المحاولات من هنا حفاظًا على خادمك. ارجع من جهاز آخر داخل الخادم، أو من Cloudflare.',
+  not_bootstrapped: RECOVERY_ERRORS.not_bootstrapped,
+  server_outdated: 'خادمك بنسخة أقدم من الرجوع بالـPIN. ارجع هذه المرة من جهاز آخر أو من Cloudflare.',
+};
+/** المالك يرجع لخادمه من هذا الجهاز بكلمة مرور حسابه أو PIN (/v1/server/owner-return). المحاولات محدودة عند الخادم. */
+export async function returnAsOwner({ secret, server, deviceProof, fetchImpl = globalThis.fetch }) {
+  const proof = await deviceProof({ serverId: server.id, url: server.url });
+  const res = await serverFetch(server.url, '/v1/server/owner-return', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceId: proof.deviceId, deviceCredential: proof.deviceCredential, secret }),
+  }, fetchImpl);
+  const body = await res.json().catch(() => null);
+  if (res.ok && body?.recovered) {
+    saveServer({ id: server.id, url: server.url, name: server.name, membershipStatus: 'ACTIVE', memberToken: body.memberToken ?? null, requestId: null, requestSecret: null });
+    return { userId: body.user?.userId ?? null };
+  }
+  const code = body?.error === 'secret_wrong' || RETURN_ERRORS[body?.error] ? body.error : [401, 404, 405].includes(res.status) ? 'server_outdated' : 'return_failed';
+  const text = code === 'secret_wrong' ? `الرمز غير صحيح. بقي ${body.left} من المحاولات.` : RETURN_ERRORS[code] ?? 'تعذّر الوصول إلى الخادم. تأكد من الاتصال وحاول مجددًا.';
+  throw Object.assign(new Error(text), { code });
+}
+
+/** نافذة «استرجاع ملكية الخادم»: رمز الحساب أولًا، وإلا رمز Cloudflare ثم الاسترجاع، ثم `onRecovered({ userId })` ليدخل التطبيق الحساب. */
 export function openOwnerRecovery({ mount = document.body, server, deviceProof, cfClient = createLiveCloudflareClient(), fetchImpl = globalThis.fetch, onRecovered, onClose } = {}) {
   const root = el('div', 'vacct vacct--in');
   root.setAttribute('role', 'dialog');
@@ -655,7 +678,64 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
   close.type = 'button';
   close.setAttribute('aria-label', 'إغلاق');
   head.append(el('h2', 'vacct__title', `استرجاع ملكية «${server.name}»`), close);
-  const hint = el('p', 'vacct__hint', 'أنت مالك هذا الخادم ولا يوافق على رجوعك أحد غيرك. أثبت ملكيته برمز Cloudflare API Token لحسابك الذي أنشأته به، ويعود هذا الجهاز لحسابك. لا يُحذف شيء ولا يُحفظ الرمز.');
+  // رمز الحساب أولًا (قرار المالك، 30 ديسمبر 2026)، وCloudflare لمن نسيه وليس عنده جهاز آخر
+  const hint = el('p', 'vacct__hint', 'اكتب كلمة مرور حسابك أو رمز PIN، وترجع لخادمك من هذا الجهاز.');
+  const secretField = el('label', 'vacct__field');
+  const secretInput = el('input', 'vacct__input');
+  secretInput.type = 'password';
+  secretInput.autocomplete = 'current-password';
+  secretField.append(el('span', 'vacct__label', 'كلمة المرور أو PIN'), secretInput);
+  const secretError = el('p', 'vacct__error');
+  secretError.setAttribute('role', 'alert');
+  const enter = el('button', 'vacct__create', 'ارجع لخادمي');
+  enter.type = 'button';
+  enter.disabled = true;
+  secretInput.oninput = () => { enter.disabled = secretInput.value.length < 4; };
+  const forgot = el('button', 'gate__subbtn', 'نسيتهما');
+  forgot.type = 'button';
+  const byCloudflare = (show) => {
+    for (const node of [secretField, secretError, enter, forgot]) node.hidden = show;
+    for (const node of [guide, field, effect, errorEl, submit]) node.hidden = !show;
+    hint.textContent = show
+      ? 'عندك جهاز آخر داخل الخادم بحسابك؟ هذا أسهل: أغلق هذه النافذة، واطلب الانضمام من هنا، واقبل الطلب من ذاك الجهاز.'
+      : 'اكتب كلمة مرور حسابك أو رمز PIN، وترجع لخادمك من هذا الجهاز.';
+  };
+  forgot.onclick = () => byCloudflare(true);
+  enter.onclick = async () => {
+    enter.disabled = true;
+    enter.textContent = 'لحظة…';
+    secretError.textContent = '';
+    try {
+      const out = await returnAsOwner({ secret: secretInput.value, server, deviceProof, fetchImpl });
+      secretInput.value = '';
+      dismiss();
+      await onRecovered?.(out);
+    } catch (err) {
+      enter.textContent = 'ارجع لخادمي';
+      enter.disabled = false;
+      secretError.textContent = err?.message || 'تعذّر الرجوع.';
+      // لا طريق بالرمز هنا: يُفتح الطريق الآخر والسبب ظاهر
+      if (['no_owner_secret', 'return_closed', 'server_outdated'].includes(err?.code)) { byCloudflare(true); errorEl.textContent = err.message; }
+    }
+  };
+  // الرمز لا يُحفظ عندنا ولا يُتذكر: من نسيه ينشئ غيره من الحساب نفسه، وصلاحيتان تكفيان
+  const guide = el('div', 'vacct__sec-item');
+  const copy = el('div', 'vacct__sec-copy');
+  copy.append(
+    el('strong', null, 'ما عندك جهاز آخر؟ أثبت ملكيتك من Cloudflare'),
+    el('small', null, 'الرمز القديم لا تحتاجه: أنشئ رمزًا جديدًا من حساب Cloudflare الذي أنشأت به الخادم.'),
+  );
+  const perms = el('div', 'vacct__perm-box');
+  const code = el('div', 'vacct__perm-code');
+  code.append('1) Account → ', el('b', null, 'Account Settings'), ' → ', el('b', null, 'Read'), el('br'), '2) Account → ', el('b', null, 'Workers Scripts'), ' → ', el('b', null, 'Edit'));
+  const steps = el('div', 'vacct__perm-note');
+  steps.append(el('bdi', null, 'Create Token'), ' ← ', el('bdi', null, 'Create Custom Token'), '، ثم هاتان الصلاحيتان، ثم ', el('bdi', null, 'Copy'), '.');
+  perms.append(steps, code);
+  const openToken = el('button', 'vacct__upload-pill', 'فتح صفحة إنشاء الرمز');
+  openToken.type = 'button';
+  openToken.onclick = () => { try { window.open(CF_TOKEN_URL, '_blank', 'noopener,noreferrer'); } catch { /* */ } };
+  guide.append(copy, perms, openToken);
+  const effect = el('p', 'vacct__hint', 'لا يُحذف شيء من بياناتك ولا يُحفظ الرمز. تُمسح كلمة مرور حسابك ورمز PIN، فضع غيرهما بعد الدخول.');
   const field = el('label', 'vacct__field');
   const input = el('input', 'vacct__input');
   input.type = 'password';
@@ -685,10 +765,11 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
       errorEl.textContent = err?.message || 'تعذّر الاسترجاع.';
     }
   };
-  panel.append(head, hint, field, errorEl, submit);
+  panel.append(head, hint, secretField, secretError, enter, forgot, guide, field, effect, errorEl, submit);
+  byCloudflare(false);
   root.append(panel);
   mount.append(root);
-  input.focus?.();
+  secretInput.focus?.();
   return { close: dismiss };
 }
 

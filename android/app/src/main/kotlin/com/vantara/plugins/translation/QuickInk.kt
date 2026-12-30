@@ -149,7 +149,14 @@ internal object QuickInk {
         // حبر داخل صندوقنا (بهامش) يحدد حجم الحرف
         val pad = maxOf(4, minOf(16, t.h / 6))
         fun near(c: Comp, b: Box, p: Int) = c.x1 + win.x1 > b.x1 - p && c.x0 + win.x1 < b.x2 + p && c.y1 + win.y1 > b.y1 - p && c.y0 + win.y1 < b.y2 + p
-        val own = ic.filter { near(it, t, pad) && others.none { o -> center(it, win, o) && !center(it, win, t) } }
+        // إطار منقطع على صفحة بيضاء ثقب في الورق مثل الحروف: خط رفيع يحيط بالنص من جهتين أو أكثر ليس حرفًا
+        fun frame(c: Comp): Boolean {
+            var past = 0
+            if (c.x0 + win.x1 < t.x1 - pad) past++; if (c.x1 + win.x1 > t.x2 + pad) past++
+            if (c.y0 + win.y1 < t.y1 - pad) past++; if (c.y1 + win.y1 > t.y2 + pad) past++
+            return past >= 2 && c.area < c.w * c.h * 0.3f
+        }
+        val own = ic.filter { near(it, t, pad) && !frame(it) && others.none { o -> center(it, win, o) && !center(it, win, t) } }
         val gh = glyphHeight(own) ?: return no("no_ink")
         val claimed = HashSet<Int>(); own.forEach { claimed.add(it.label) }
         // سطر فات الكاشف داخل الفقاعة نفسها: بحجم حروفنا وقريب من كتلتنا، يُضم سطرًا بعد سطر
@@ -178,9 +185,42 @@ internal object QuickInk {
         if (spread(img, win, labels, main, tone) > 7.5f) return no("spread")
         val keep = ByteMask(w, h)
         for (i in ink.data.indices) if (il[i] != 0 && il[i] in claimed) keep.data[i] = 1
-        val lines = lines(ic.filter { it.label in claimed }, gh, win)
-        if (lines.isEmpty()) return no("no_lines")
+        val letters = ic.filter { it.label in claimed }
+        val first = lines(letters, gh, win)
+        if (first.isEmpty()) return no("no_lines")
+        val attached = attached(bubble, labels, main, t, win, gh, pad, first)
+        val lines = if (attached.isEmpty()) first else {
+            for ((m, _) in attached) for (i in m.data.indices) if (m.data[i].toInt() != 0) { keep.data[i] = 1; bubble.data[i] = 1 }
+            lines(letters + attached.map { it.second }, gh, win)
+        }
         return Result(win.x1, win.y1, keep, bubble, tone, lines, gh, strayBig, light(img, keep, win, color))
+    }
+
+    /**
+     * حرف لامس إطار الفقاعة: اتصل بالخارج فلم يعد ثقبًا، فيسقط من القراءة ويبقى أصله بجانب العربي. يظهر نتوءًا في داخل
+     * الفقاعة يملؤه الإغلاق، والإطار الأملس لا نتوء فيه. لا يُقبل إلا بحجم حرف وعلى امتداد سطر مقروء وداخل صندوق النص.
+     */
+    private fun attached(bubble: ByteMask, labels: IntArray, main: Int, t: Box, win: Box, gh: Int, pad: Int, lines: List<Box>): List<Pair<ByteMask, Comp>> {
+        val w = win.w; val h = win.h
+        fun dark(i: Int) = bubble.data[i].toInt() == 0 && labels[i] != main
+        val x0 = maxOf(0, t.x1 - win.x1 - pad); val x1 = minOf(w, t.x2 - win.x1 + pad)
+        var n = 0
+        for (l in lines) for (y in maxOf(0, l.y1 - win.y1) until minOf(h, l.y2 - win.y1)) for (x in x0 until x1) if (dark(y * w + x)) n++
+        if (n < gh * gh / 12) return emptyList()
+        val r = maxOf(3, gh / 2)
+        // الإغلاق على لوحة أوسع: حافة النافذة ليست حافة الفقاعة
+        val wide = ByteMask(w + 2 * r, h + 2 * r)
+        for (y in 0 until h) System.arraycopy(bubble.data, y * w, wide.data, (y + r) * wide.width + r, w)
+        val closed = wide.dilate(r).erode(r)
+        val notch = ByteMask(w, h)
+        for (y in 0 until h) for (x in x0 until x1) if (dark(y * w + x) && closed.data[(y + r) * wide.width + x + r].toInt() != 0) notch.data[y * w + x] = 1
+        val (lab, comps) = components(notch, true)
+        return comps.filter { c ->
+            c.h >= gh * 0.45f && c.h <= gh * 1.6f && c.w >= gh * 0.25f && c.w <= gh * 2 && c.area >= c.w * c.h * 0.2f && lines.any { l ->
+                val ly0 = l.y1 - win.y1; val ly1 = l.y2 - win.y1
+                minOf(ly1, c.y1) - maxOf(ly0, c.y0) >= 0.6f * minOf(ly1 - ly0, c.h) && maxOf(l.x1 - win.x1 - c.x1, c.x0 - (l.x2 - win.x1)) <= gh * 1.2f
+            }
+        }.map { c -> ByteMask(w, h).also { m -> for (y in c.y0 until c.y1) for (x in c.x0 until c.x1) if (lab[y * w + x] == c.label) m.data[y * w + x] = 1 } to c }
     }
 
     /** لون الورق للتعبئة: وسيط ورق بعيد عن أي حبر. قرب الحروف هالة JPEG تُغمّقه درجات فيبدو حول العربي مستطيل باهت. */
@@ -245,6 +285,13 @@ internal object QuickInk {
             } else out.add(Line(c.y0.toFloat(), c.y1.toFloat(), 1).also { it.items.add(c) })
         }
         if (out.isEmpty()) return emptyList()
+        // فاصلة عليا في نص صغير تبلغ ارتفاع الحرف الصغير: علامة وحدها بجوار سطر ليست سطرًا
+        fun mark(l: Line) = l.n == 1 && l.items[0].let { it.w <= gh * 0.5f && it.h <= gh * 0.8f }
+        for (l in out.filter { mark(it) }) {
+            val c = l.items[0]; val cy = (c.y0 + c.y1) / 2f
+            val to = out.filter { it !== l && !mark(it) && c.x1 > it.items.minOf { i -> i.x0 } - gh && c.x0 < it.items.maxOf { i -> i.x1 } + gh }.minByOrNull { if (cy in it.c0..it.c1) 0f else minOf(Math.abs(cy - it.c0), Math.abs(cy - it.c1)) } ?: continue
+            if (minOf(Math.abs(cy - to.c0), Math.abs(cy - to.c1)) <= gh * 0.6f || cy in to.c0..to.c1) { to.items.add(c); out.remove(l) }
+        }
         for (c in comps) {
             if (c.h > gh * 1.75f) {
                 // حرفان ملتصقان عبر سطرين: يمدّان كل سطر يمرّان به أفقيًا، ولا يدمجانهما
@@ -259,6 +306,21 @@ internal object QuickInk {
         return out.filter { l -> l.items.sumOf { it.area } >= 12 }.sortedBy { it.c0 }.map { l ->
             Box(l.items.minOf { it.x0 } + win.x1, l.items.minOf { it.y0 } + win.y1, l.items.maxOf { it.x1 } + win.x1, l.items.maxOf { it.y1 } + win.y1)
         }
+    }
+
+    /**
+     * الأسطر حين لا يُعرف داخل الفقاعة: ما يدخل من زاوية الصندوق (يلمس ضلعين متجاورين) بعيدًا عن حروف سطره قطعة إطار،
+     * فلا يمد السطر إليه. الملاصق لحرف حرفٌ، وما لا سطر عند ارتفاعه يبقى سطره.
+     */
+    fun cornerLines(comps: List<Comp>, gh: Int, win: Box, edge: Box): List<Box> {
+        val (corner, rest) = comps.partition { (it.x0 <= edge.x1 || it.x1 >= edge.x2) && (it.y0 <= edge.y1 || it.y1 >= edge.y2) }
+        val ls = lines(rest, gh, win)
+        if (corner.isEmpty()) return ls
+        val keep = corner.filter { c ->
+            val row = ls.filter { it.w >= gh * 2 && minOf(it.y2 - win.y1, c.y1) - maxOf(it.y1 - win.y1, c.y0) >= c.h * 0.4f }
+            row.isEmpty() || row.any { maxOf(it.x1 - win.x1 - c.x1, c.x0 - (it.x2 - win.x1)) <= gh }
+        }
+        return if (keep.isEmpty()) ls else lines(rest + keep, gh, win)
     }
 
     /** صف نقاط وحده («...»): قارئ الأسطر يراه أرقامًا، ولا شيء فيه يُترجم. */
@@ -298,7 +360,7 @@ internal object QuickInk {
                 bestScore = score
                 val ok = good.map { it.label }.toHashSet(); val keep = ByteMask(w, h)
                 for (i in lab.indices) if (lab[i] != 0 && lab[i] in ok) keep.data[i] = 1
-                best = Result(win.x1, win.y1, keep, null, null, ls, gh, 0, bright, note)
+                best = Result(win.x1, win.y1, keep, null, null, cornerLines(good, gh, win, Box(0, 0, w, h)).filter { it.w >= gh }.ifEmpty { ls }, gh, 0, bright, note)
             }
         }
         return best ?: Result(win.x1, win.y1, ByteMask(w, h), null, null, listOf(t), t.h, 0, false, note)

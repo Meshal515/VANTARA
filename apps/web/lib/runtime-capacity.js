@@ -59,8 +59,8 @@ export function createRuntimeCapacityController({ now = () => Date.now(), envelo
     return reasons.length ? reasons.join(',') : (grade ? `pressure:${grade}` : 'green');
   }
 
-  /** نداءات Luna معًا حسب ضغط الجهاز. ترتيب الصفحات نفسه في translate-line.js. */
-  const policyFor = () => ({ network: state.thermal >= 5 ? 1 : [envelope.networkMax, 5, 3, 2][state.grade] });
+  /** نداءات Luna معًا. الدفء لا يخفضها: الشبكة لا تسخّن الجهاز كالكشف، والمخفوض وقت لا حرارة. */
+  const policyFor = () => ({ network: state.thermal >= 5 ? 1 : [envelope.networkMax, envelope.networkMax, 3, 2][state.grade] });
 
   function emitDecision(force = false) {
     const limits = policyFor();
@@ -130,8 +130,8 @@ export function createRuntimeCapacityController({ now = () => Date.now(), envelo
     updateGrade({ healthyObservation: status >= 200 && status < 400 });
   }
 
-  /** حرارة أو ذاكرة ضاغطة: ما يُجهَّز مقدمًا ينتظر، وصفحات القارئ تكمل. */
-  const backgroundPaused = () => state.grade >= 2 || state.thermal >= 3 || state.lowMemory;
+  /** 0 بارد، 1 دافئ (thermal 2)، 2 ساخن أو ذاكرة ضاغطة. وتيرة عمل الجهاز على كل درجة في translate-line.js. */
+  const heat = () => (state.grade >= 2 || state.thermal >= 3 || state.lowMemory ? 2 : state.thermal >= envelope.thermal.warm ? 1 : 0);
 
   function networkLimit() { return policyFor().network; }
 
@@ -222,7 +222,7 @@ export function createRuntimeCapacityController({ now = () => Date.now(), envelo
 
   function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
   emitDecision(true);
-  return { backgroundPaused, observePerf, observeLuna, withNetworkAdmission, networkLimit, telemetry, compactTelemetry, subscribe };
+  return { heat, observePerf, observeLuna, withNetworkAdmission, networkLimit, telemetry, compactTelemetry, subscribe };
 }
 
 export const runtimeCapacity = createRuntimeCapacityController();

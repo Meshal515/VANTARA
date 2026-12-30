@@ -29,7 +29,7 @@ class QuickPageDeviceTest {
             assertTrue("quick path loaded a heavy model: ${perf.nanos.keys}", perf.nanos.keys.none { it in setOf("glyphs", "bubbles", "load:ctd", "load:bubbleseg", "load:lama") })
             val speech = page.regions.filter { it.flat }
             assertTrue("no bubble can take an overlay", speech.isNotEmpty())
-            for (r in speech) assertTrue("overlay area does not hold the text: ${r.json()}", r.area.contains(r.detected) > 0.8f)
+            for (r in speech) assertTrue("overlay area does not hold the text: ${r.id} ${r.area}", r.area.contains(r.detected) > 0.8f)
             val dir = File(context.filesDir, "translation-runtime-evidence").apply { mkdirs() }
             val last = Perf(); val done = render.finish(file, page, speech.associate { it.id to "ساحرنا يعرف الحقيقة" }, dir, last, emptySet(), Lettering())
             assertEquals("${done.failed}", speech.size, done.translated)

@@ -87,7 +87,7 @@ class QuickReaderTest {
         val ink = QuickInk.of(img, det.box, Box(60, 60, 340, 240), emptyList())
         val read = QuickReader.Read(ink.lines.map { OcrLine(it, "HELLO", .9f) }, .9f, 0, 0)
         val r = QuickReader.regions(img, "h", 400, 3000, listOf(QuickReader.Draft(det, null, ink)), listOf(read), 1000).single()
-        val a = r.json().getJSONArray("lines"); val lines = (0 until a.length()).map { i -> a.getJSONArray(i).let { Box(it.getInt(0), it.getInt(1), it.getInt(2), it.getInt(3)) } }
+        val a = r.json(400).getJSONArray("lines"); val lines = (0 until a.length()).map { i -> a.getJSONArray(i).let { Box(it.getInt(0), it.getInt(1), it.getInt(2), it.getInt(3)) } }
         assertEquals(2, lines.size)
         assertEquals(1105, lines[0].y1)
         val m = r.ink.unpack(); var left = 0
@@ -116,6 +116,46 @@ class QuickReaderTest {
         assertEquals(3, d.single().ink.lines.size)
         assertTrue(d.single().ink.has(141, 160))
     }
+
+    private fun Scene.ring(b: Box, t: Int, skip: (Int, Int) -> Boolean = { _, _ -> false }) { val cx = (b.x1 + b.x2) / 2.0; val cy = (b.y1 + b.y2) / 2.0
+        for (y in b.y1 until b.y2) for (x in b.x1 until b.x2) { fun q(k: Int): Double { val p = (x - cx) / (b.w / 2.0 - k); val v = (y - cy) / (b.h / 2.0 - k); return p * p + v * v }; if (q(0) <= 1 && q(t) > 1 && !skip(x, y)) rect(x, y, x + 1, y + 1, 0) } }
+
+    /** p08: إطار مفتوح على صفحة بيضاء. الإطار ثقب في الورق كالحروف، وكان يُحسب منها فلا تُقرأ الفقاعة. */
+    @Test fun `an open outline on a white page is not lettering`() {
+        val b = Box(60, 60, 340, 240); val s = Scene(400, 300).apply { rect(0, 0, 400, 300, 255); ring(b, 3) { x, y -> x < 130 && y in 150..190 }; line(170, 140, 5) }
+        val d = QuickReader.drafts(s.img, listOf(bubble(Box(50, 50, 350, 250)), text(Box(166, 136, 236, 164)))).single()
+        assertEquals(listOf(Box(170, 140, 230, 160)), d.ink.lines); assertEquals(20, d.ink.glyphHeight)
+        assertFalse("the outline would be erased", d.ink.has(200, 61))
+    }
+
+    /** p06: حرف لامس الإطار بقي بجانب العربي وسقط من القراءة. */
+    @Test fun `a letter touching the outline is read and erased with its line, the outline is not`() {
+        val b = Box(40, 40, 360, 260); val s = Scene(400, 300).apply { oval(b); ring(b, 3); line(56, 140, 16) }
+        assertTrue("the first letter must touch the outline", 56 < 40 + 3 + 14)
+        s.rect(42, 146, 58, 152, 0)
+        val d = QuickReader.drafts(s.img, listOf(bubble(b), text(Box(50, 136, 266, 164)))).single()
+        assertNotNull(d.ink.paper)
+        assertTrue("${d.ink.lines}", d.ink.lines.single().x1 <= 57); assertTrue(d.ink.has(60, 150))
+        assertFalse(d.ink.has(40, 150)); assertFalse(d.ink.has(200, 41))
+    }
+
+    /** فاصلة عليا في نص صغير صارت سطرًا وحدها لا يُقرأ، فسقطت الفقاعة كلها. */
+    @Test fun `an apostrophe is part of its line, not a line of its own`() {
+        val c = (0 until 9).map { QuickInk.Comp(it + 1, 10 + it * 9, 20, 17 + it * 9, 30, 50) } + QuickInk.Comp(20, 60, 12, 63, 19, 18)
+        assertEquals(listOf(Box(10, 12, 89, 30)), QuickInk.lines(c, 10, Box(0, 0, 200, 60)))
+        val two = QuickInk.lines(c + (0 until 5).map { QuickInk.Comp(30 + it, 10 + it * 9, 45, 17 + it * 9, 55, 50) }, 10, Box(0, 0, 200, 60))
+        assertEquals(2, two.size)
+    }
+
+    /** p02 وp09: زاوية صندوق النص تخرج عن البيضاوي، فالتقط CTD قطعة من الإطار وامتد إليها السطر وقطعته التغطية. */
+    @Test fun `the second read keeps its lines inside the bubble`() {
+        val b = Box(10, 10, 390, 290); val s = Scene(400, 300).apply { rect(0, 0, 400, 300, 255); oval(b); ring(b, 3); line(120, 70, 12); line(120, 200, 12) }
+        val page = deepPage(s, bubble(b), text(Box(50, 60, 350, 240))).let { p -> QuickPage(p.pageHash, p.width, p.height, p.regions.map { it.copyFailed(1) }, p.detections, 0) }
+        val r = QuickReader.deepen(pixels(s), page, emptyMap(), says("HELLO THERE", "MY OLD FRIEND"), black, Perf()).regions.single()
+        assertEquals("HELLO THERE MY OLD FRIEND", r.source)
+        for (l in r.lines) assertTrue("$l reaches the outline", l.x1 >= 118 && l.x2 <= 275)
+    }
+    private fun QuickRegion.copyFailed(n: Int) = QuickRegion(id, detected, label, box, holder, score, kind, source, confidence, n, retriedLines, status, flat, area, ellipse, paper, inkColor, inkLight, glyphHeight, lineReads, unclaimed, note, ink, bubble, style)
 
     @Test fun `far texts on one paper stay two regions, each with its own ink`() {
         val b = Box(10, 10, 390, 590); val s = Scene(400, 600).apply { oval(b); line(140, 120, 9); line(140, 460, 9) }

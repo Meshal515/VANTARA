@@ -2038,3 +2038,12 @@ CREATE TABLE IF NOT EXISTS translation_moments (
 ALTER TABLE translation_characters ADD COLUMN presence TEXT;
 -- عمل هادئ لا يتغير خطه أصلًا
 ALTER TABLE translation_profiles ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
+
+-- === 0076_owner_return.sql ===
+-- رجوع المالك لخادمه من جهاز جديد بكلمة مروره أو PIN (قرار المالك، 30 ديسمبر 2026)، بلا Cloudflare.
+-- الباب يطرقه أي أحد يعرف رابط الخادم، فمحاولاته محدودة بالإجمال لا في الدقيقة: عند بلوغ الحد يُغلق حتى يغيّر المالك
+-- رمزه أو يرجع بطريق آخر. عدّاد مستقل: غريب يخمّن هنا لا يقفل PIN المالك على أجهزته. توسيع فقط.
+CREATE TABLE IF NOT EXISTS owner_return_guard (
+  id     INTEGER PRIMARY KEY CHECK (id = 1),
+  failed INTEGER NOT NULL DEFAULT 0
+);

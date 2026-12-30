@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DUR, EASE, SHIFT, installSizeSwap, installTabMotion, run } from './motion-system.js';
+import { DUR, EASE, SHIFT, installSizeSwap, installTabMotion, reveal, run } from './motion-system.js';
 
 // الإطار التالي يأتي بعد معالج الشاشة (كما في المتصفح)، لا داخل الضغطة
 const frames = [];
@@ -106,5 +106,18 @@ describe('M05 a choice that changes size moves by transform only (FLIP), never b
       .filter(([, sel]) => /drawer-section|library-tab/.test(sel));
     expect(rules.length).toBeGreaterThan(0);
     for (const [, sel, body] of rules) expect(body.match(/transition\s*:([^;]*)/)?.[1] ?? '', sel.trim()).not.toMatch(/font-size|width|height/);
+  });
+});
+
+describe('M07 ready content is never held invisible by its own entrance', () => {
+  it('the entrance counts from now, so a late first frame finds it over instead of at opacity 0', async () => {
+    const { document, calls } = await page('<div id="r"><section id="a"></section><section id="b"></section></div>');
+    const made = [];
+    for (const id of ['a', 'b']) { const n = document.getElementById(id); const animate = n.animate; n.animate = (...args) => { const a = animate(...args); made.push(a); return a; }; }
+    vi.stubGlobal('document', { ...globalThis.document, timeline: { currentTime: 1200 } });
+    reveal([document.getElementById('a'), document.getElementById('b')]);
+    vi.unstubAllGlobals();
+    expect(calls).toHaveLength(2);
+    expect(made.map((a) => a.startTime)).toEqual([1200, 1200]);
   });
 });
