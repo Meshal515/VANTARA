@@ -463,7 +463,7 @@ class PlayerActivity : Activity() {
                             return@runCatching SubtitleText.parse(SidecarSubtitle.decode(file.readBytes(), null, SidecarSubtitle.isArabic(track.lang)))
                         }
                         val request = okhttp3.Request.Builder().url(track.url).get().apply { c.headers.forEach { (k, v) -> header(k, v) } }.build()
-                        sidecarClient.newCall(request).execute().use { response ->
+                        mediaClient(c, sidecarClient).newCall(request).execute().use { response ->
                             check(response.isSuccessful) { "HTTP ${response.code}" }
                             val body = checkNotNull(response.body)
                             check(body.contentLength() <= 4L * 1024 * 1024)
@@ -1173,10 +1173,14 @@ class PlayerActivity : Activity() {
         discoverAddonSubtitles(c, subtitleGeneration)
     }
 
+    /** عميل فيديو هذا المرشح وترجمته: سياسة الإضافات لمصادرها، وجلسة تحقق المصدر نفسه لموقعه. */
+    private fun mediaClient(c: Candidate, base: okhttp3.OkHttpClient) = if (c.sourceId.startsWith("addon|"))
+        com.vantara.addons.nativeAddonMediaClient(base, c.url, c.headers,
+            plainMedia = c.sourceId.startsWith(com.vantara.anime.AnimeEngine.RUNTIME_SOURCE_PREFIX), sourceId = c.sourceId) else base
+
     /** Shared by playback and external subtitle selection, including local downloaded subtitle files. */
     private fun playbackDataSourceFactory(c: Candidate, measured: Boolean = true, preview: Boolean = false): androidx.media3.datasource.DataSource.Factory {
-        val transport = if (c.sourceId.startsWith("addon|")) com.vantara.addons.nativeAddonMediaClient(network.client, c.url, c.headers,
-            plainMedia = c.sourceId.startsWith(com.vantara.anime.AnimeEngine.RUNTIME_SOURCE_PREFIX)) else network.client
+        val transport = mediaClient(c, network.client)
         val delegate = DefaultDataSource.Factory(this, MediaCache.factory(this, transport, c.headers))
         val base = if (!c.url.startsWith("vantara-torrent:")) delegate
             else if (preview) com.vantara.addons.torrent.TorrentEngine.get(this).previewDataSourceFactory(delegate)

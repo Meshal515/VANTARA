@@ -386,10 +386,11 @@ class DownloadService : Service() {
         fun clientFor(job: DownloadJob, url: String, headers: Map<String, String>): OkHttpClient {
             var base = Injekt.get<NetworkHelper>().client
             // بُدّل الحساب والتنزيل يعمل: يكمل بلا جلسات أحد، لا بجلسة الحساب الجديد
-            if (!DownloadRules.mayUseSession(job.accountScope, com.vantara.verification.VantaraProfiles.activeAccountScope()))
+            val ownSession = DownloadRules.mayUseSession(job.accountScope, com.vantara.verification.VantaraProfiles.activeAccountScope())
+            if (!ownSession)
                 base = base.newBuilder().cookieJar(okhttp3.CookieJar.NO_COOKIES).build()
             return if (job.sourceId.startsWith("addon|")) com.vantara.addons.nativeAddonMediaClient(base, url, headers,
-                plainMedia = job.sourceId.startsWith(com.vantara.anime.AnimeEngine.RUNTIME_SOURCE_PREFIX)) else base
+                plainMedia = job.sourceId.startsWith(com.vantara.anime.AnimeEngine.RUNTIME_SOURCE_PREFIX), sourceId = job.sourceId.takeIf { ownSession }) else base
         }
 
         /** تُعاد الموارد الخارجية عند استئناف التطبيق، ولا يدخل الفيديو المكتمل تنزيلًا ثانيًا. */

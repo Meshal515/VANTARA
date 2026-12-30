@@ -104,7 +104,7 @@ const inflight = new Map();
  * الناجح محفوظ في الفهرس (يُعاد منه فورًا)، والفاشل قد ينجح لاحقًا (#311 D-004، D-020: كانت الخريطة بلا حد
  * ومفتاحها الرابط وحده، فرابط واحد من مصدرين بترويسات مختلفة يأخذ نتيجة الأول).
  */
-export function nativeCover(url, sourceId, { patient = false, timeoutMs = 0 } = {}) {
+export function nativeCover(url, sourceId, { patient = false, timeoutMs = 0, section = 'manga' } = {}) {
   if (typeof url !== 'string' || !url || !/^https?:\/\//i.test(url)) return Promise.resolve(null);
   if (!engine.isAvailable()) return Promise.resolve(null);
   if (Object.hasOwn(index, url) && index[url]) return Promise.resolve(index[url]);
@@ -129,7 +129,7 @@ export function nativeCover(url, sourceId, { patient = false, timeoutMs = 0 } = 
     })
     .catch((error) => {
       // سبب الفشل يُعدّ في تشخيص المصدر (مهلة؟ 403؟ ليست صورة؟): الغلاف الفارغ له دليل لا تخمين
-      if (sourceId) reportSource({ section: 'manga', sourceId, stage: patient ? 'cover_retry' : 'cover', outcome: outcomeOf(error), reason: String(error?.message ?? error ?? '').slice(0, 80), ms: Date.now() - t0 });
+      if (sourceId) reportSource({ section, sourceId, stage: patient ? 'cover_retry' : 'cover', outcome: outcomeOf(error), reason: String(error?.message ?? error ?? '').slice(0, 80), ms: Date.now() - t0 });
       return null;
     })
     .finally(() => inflight.delete(key));

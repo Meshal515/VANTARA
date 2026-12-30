@@ -149,6 +149,21 @@ it('تحديات الحماية: مربع في المزوّدين، والتحق
   root.close();
 });
 
+it('مصدران من CloudStream على موقع واحد: صف لكل منهما، والزر يتحقق لصاحبه', async () => {
+  setup();
+  const rows = ['a', 'b'].map((x) => ({ host: 'site.example', kind: 'cloudstream', sourceId: `addon|cs3|${x}`, sourceName: `CS ${x}`, state: 'required' }));
+  const verification = { list: () => rows, subscribe: () => () => {}, begin: vi.fn(async () => ({ ok: true })) };
+  const root = mount({ repositories: manga(), verification });
+  await tick();
+  root.hub.A.guard();
+  const buttons = [...document.querySelectorAll('.y-sheet [data-y="verify"]')];
+  expect(buttons).toHaveLength(2);
+  click(buttons[1]);
+  await tick();
+  expect(verification.begin).toHaveBeenCalledWith('site.example', { sourceId: 'addon|cs3|b' });
+  root.close();
+});
+
 it('الرجوع داخل المدير أولًا، والإغلاق يعيد شريط القشرة كما كان', async () => {
   setup();
   const bar = document.querySelector('.page-top');

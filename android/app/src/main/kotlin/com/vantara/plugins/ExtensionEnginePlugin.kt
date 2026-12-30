@@ -40,6 +40,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import okhttp3.Headers
 import okhttp3.Request
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektModule
@@ -1129,15 +1130,18 @@ class ExtensionEnginePlugin : Plugin() {
                 }
                 val sourceId = call.getString("sourceId")
                 val source = sourceId?.let { runCatching { obtain(it) }.getOrNull() } as? HttpSource
-                val client = source?.client ?: network.client
+                // CloudStream وStremio: بلا كوكيز المصادر الأخرى، وجلسة تحقق المصدر نفسه لمضيف موقعه وحده
+                val client = source?.client ?: if (sourceId?.startsWith("addon|") == true)
+                    com.vantara.addons.nativeAddonMediaClient(network.client, plainMedia = true, sourceId = sourceId) else network.client
                 val sourceHeaders = runCatching { source?.headers }.getOrNull()
+                    ?: Headers.headersOf("User-Agent", sourceId?.let { com.vantara.anime.AnimeEngine.get(context).userAgentOf(it) } ?: network.defaultUserAgentProvider())
                 // مصدر الغلاف غير مثبت أو رُفض الطلب: Referer من موقع الصورة قبل الاستسلام (CoverReferers)
                 var lastError: Throwable? = null
                 var fetched: Pair<ByteArray, String?>? = null
                 // سقف واحد للغلاف كله (callTimeout يلغي الطلب الجاري فعلًا، لا يتركه في الخلفية)
                 val deadline = System.currentTimeMillis() + CoverReferers.budget(call.getLong("budgetMs"))
                 val maxCoverBytes = 10L * 1024 * 1024
-                for (attempt in CoverReferers.attempts(url, sourceHeaders != null)) {
+                for (attempt in CoverReferers.attempts(url, source != null)) {
                     val left = deadline - System.currentTimeMillis()
                     if (left <= 0) break
                     val request = Request.Builder().url(url).apply {
