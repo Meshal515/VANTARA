@@ -76,6 +76,7 @@ import { imageLoadingNode } from './image-loading.js';
 import { copyableText, editableText } from './text-actions.js';
 import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
+import { releaseMotion } from './motion-system.js';
 import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
@@ -5470,6 +5471,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       cinema.destroy?.();
       anime.destroy?.();
       unsubscribe?.();
+      releaseMotion(root);
     },
   };
 }

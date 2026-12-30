@@ -25,7 +25,15 @@ async function heapSnapshot(cdp) {
 
 export async function switchTenTimes(page, name, { snapshot = null } = {}) {
   const cdp = await page.context().newCDPSession(page);
-  const count = async () => { await cdp.send('HeapProfiler.collectGarbage'); return cdp.send('Memory.getDOMCounters'); };
+  // جمع واحد لا يكفي عقد الصفحة (كومتان مترابطتان): لقطة الذاكرة أظهرت 2758 عقدة باقية حيث عدّ الجمع الواحد 11 ألفًا. ورسائل
+  // الـconsole تمسك العناصر التي تذكرها ما دام DevTools موصولًا، والمستخدم بلا DevTools
+  const count = async () => {
+    await cdp.send('Runtime.discardConsoleEntries').catch(() => {});
+    // مؤقتات القشرة القصيرة (تحضير الأقسام، إعادة الأغلفة) تنتهي في ثوانٍ وتترك آخر القشور: يُعدّ ما بقي بعدها لا ما يمر
+    await new Promise((r) => setTimeout(r, 10_000));
+    for (let i = 0; i < 5; i += 1) { await cdp.send('HeapProfiler.collectGarbage'); await new Promise((r) => setTimeout(r, 200)); }
+    return cdp.send('Memory.getDOMCounters');
+  };
   await page.evaluate(switchAccount, name);
   const once = await count();
   for (let i = 0; i < 9; i += 1) await page.evaluate(switchAccount, name);

@@ -46,3 +46,14 @@ it('الملف الشخصي: لا مراقب ولا مستمع على window ب�
   profile.destroy?.();
   expect(live).toBe(0);
 });
+
+it('الحركة: قشرة تُفك لا تبقى فيها حركة تمسكها، موقوفة كانت أو في قسم نائم أو من خارج النظام', async () => {
+  const { releaseMotion } = await import('./motion-system.js');
+  const motion = () => ({ onfinish: () => {}, oncancel: () => {}, cancel: vi.fn() });
+  const alive = [motion(), motion(), { ...motion(), cancel: vi.fn(() => { throw new Error('InvalidStateError'); }) }, motion()];
+  const root = { getAnimations: vi.fn(() => alive) };
+  releaseMotion(root);
+  expect(root.getAnimations).toHaveBeenCalledWith({ subtree: true });
+  for (const a of alive) { expect(a.cancel).toHaveBeenCalledTimes(1); expect([a.onfinish, a.oncancel]).toEqual([null, null]); }
+  expect(() => { releaseMotion(null); releaseMotion({}); }).not.toThrow();
+});

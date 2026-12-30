@@ -72,6 +72,18 @@ export function cancel(el) {
   if (a) { try { a.cancel(); } catch { /* */ } owners.delete(el); }
 }
 
+/**
+ * قشرة تُفك (تبديل حساب): كل حركة داخلها تُلغى، من هذا النظام أو من غيره. حركة لم تكتمل وعليها مستمع يُبقيها المتصفح حية،
+ * فتمسك عنصرها والقشرة كلها: شريط بانر موقوف، أو ظهور بطاقات في قسم نائم. تُنادى والجذر ما زال في الصفحة.
+ */
+export function releaseMotion(root) {
+  for (const a of root?.getAnimations?.({ subtree: true }) ?? []) {
+    a.onfinish = null;
+    a.oncancel = null;
+    try { a.cancel(); } catch { /* انتهت */ }
+  }
+}
+
 // ───── M07 ظهور المحتوى: مرة لكل عنصر ─────
 const revealed = new WeakSet();
 export function reveal(nodes, { stagger = SHIFT.stagger, delay = 0 } = {}) {
