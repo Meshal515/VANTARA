@@ -229,7 +229,10 @@ export function createAnimeToday(h) {
       if (st.kind === 'now') sub.append(el('i', 'ah-dot'));
       // تحت الغلاف سطر قصير بعرضه: «بعد 10 س»، والوصف الكامل في البنر
       sub.append(later ? clock12(m.airingAt) : st.short ?? st.text);
-      c.append(im, t, sub);
+      // الشاشة العريضة جدًا: الغلاف واسمه جنبًا إلى جنب (card-life.css). مخفي في غيرها
+      const name = el('span', 'ah-cover-name', m.title);
+      name.dir = 'auto';
+      c.append(im, name, t, sub);
       c.onclick = () => pick(m);
       return c;
       });

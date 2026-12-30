@@ -150,6 +150,43 @@
     :is(.v35, #cl #cl) .hs-resume > [data-shelf] > :nth-child(n + 5) { display: none; }
   }
 
+  /* ما تحت الصورة في البطاقات العريضة: بمسافة الأسماء نفسها */
+  :is(.v35, #cl #cl) [data-shelf] > * > :is(.uv-slot-line, .cw-name) { margin-top: 10px; }
+  :is(.v35, #cl #cl) [data-shelf] > * > .uv-slot-title { margin-top: 2px; }
+
+  /* تشكيلة اليوم تحت بنر الأنمي: أعمدة كاملة على هامش الصفحة. وحين يتسع نصيب الغلاف يقف اسمه بجانبه بدل أن يتضخم */
+  .v35 .ah-cover-name { display: none; }
+  :is(.v35, #cl #cl) .ah-lineup {
+    --gap: 14px;
+    container: lineup / inline-size;
+    display: flex;
+    gap: var(--gap);
+    width: auto;
+    margin-inline: calc(var(--gutter) - 8px);
+    padding-inline: 8px;
+    overflow: auto hidden;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 8px;
+    scrollbar-width: none;
+  }
+  :is(.v35, #cl #cl) .ah-lineup > .ah-cover { container: cover / inline-size; flex: 1 0 calc((100% - (var(--cols, 6) - 1) * var(--gap)) / var(--cols, 6)); width: auto; min-width: 0; max-width: none; scroll-snap-align: start; }
+  @container lineup (max-width: 679px) { .v35 .ah-lineup > .ah-cover { --cols: 5; } }
+  @container lineup (min-width: 680px) and (max-width: 879px) { .v35 .ah-lineup > .ah-cover { --cols: 6; } }
+  @container lineup (min-width: 880px) and (max-width: 1019px) { .v35 .ah-lineup > .ah-cover { --cols: 7; } }
+  @container lineup (min-width: 1020px) and (max-width: 1179px) { .v35 .ah-lineup > .ah-cover { --cols: 8; } }
+  @container lineup (min-width: 1180px) and (max-width: 1379px) { .v35 .ah-lineup > .ah-cover { --cols: 9; } }
+  @container lineup (min-width: 1380px) and (max-width: 1599px) { .v35 .ah-lineup > .ah-cover { --cols: 10; } }
+  @container lineup (min-width: 1600px) and (max-width: 1999px) { .v35 .ah-lineup > .ah-cover { --cols: 12; } }
+  @container lineup (min-width: 2000px) and (max-width: 2499px) { .v35 .ah-lineup > .ah-cover { --cols: 14; } }
+  @container lineup (min-width: 2500px) { .v35 .ah-lineup > .ah-cover { --cols: 18; } }
+  .v35 .ah-cover .ah-cover-img { width: 100%; height: auto; aspect-ratio: 2 / 3; }
+  @container cover (min-width: 225px) {
+    .v35 .ah-cover .ah-cover-img { float: right; width: 116px; margin: 3px 0 3px 16px; }
+    .v35 .ah-cover .ah-cover-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin-top: 10px; font-size: 14px; line-height: 20px; font-weight: 700; text-align: right; color: var(--text-1); }
+  }
+  /* جدول البث: عمود يسع الاسم كاملًا، وما ينزل قليلًا في يومه يملأ السطر */
+  .v35 .ah-wk .ah-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+
   /* مصادر المانجا: مصدران أو أكثر جنبًا إلى جنب بأربعة أغلفة لكل واحد. كان المصدر يأخذ السطر ونصفه فارغ */
   .v35 .mg-sources__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 32px 40px; }
   .v35 .mg-src__covers { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; max-width: 1040px; }

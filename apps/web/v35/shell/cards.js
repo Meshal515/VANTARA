@@ -12,6 +12,7 @@ import { blockKey } from '../../lib/adult-filter.js';
 import { isRemovedAny, removeWorkEverywhere, tagWork } from '../../lib/removed-works.js';
 import { onLongPress } from '../social-kit.js';
 import { markCard, takesPress } from '../card-life.js';
+import { releaseNote, wideCards } from '../plural.js';
 import { reconcileCardNodes } from '../card-reconcile.js';
 import { imageLoadingNode, imageFallbackNode } from '../image-loading.js';
 import { ambiguousNames, learnAliases, noteAmbiguousNames, noteOfficialIds, officialIdMap } from '../../lib/manga-alias-store.js';
@@ -681,9 +682,9 @@ export function createCards(ctx) {
     const n = Number(recent.chapterNumber);
     const label = Number.isFinite(n) && n >= 0 ? `الفصل ${n}` : String(recent.name ?? '').slice(0, 44);
     // عدة فصول نزلت للعمل: بطاقة واحدة ورقم خفيف بعددها
-    const more = work._newCount > 1 ? ` +${work._newCount - 1}` : '';
+    const more = work._newCount > 1 && !wideCards() ? ` +${work._newCount - 1}` : '';
     const when = work._updatePublishedAt > 0 ? agoAr(work._updateAt) : `رُصد ${agoAr(work._updateAt)}`;
-    return work._updateAt ? `${label}${more} · ${when}` : label + more;
+    return work._updateAt ? `${label}${more} · ${releaseNote(work._newCount, 'chapter', when)}` : label + more;
   }
 
   /** «الفصل 121 · قبل ساعة»: جزآن، فيصفّهما كل قسم كما صُمّم (سطر واحد أو الفصل يمينًا والوقت يسارًا). */

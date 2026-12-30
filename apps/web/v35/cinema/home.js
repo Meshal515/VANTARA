@@ -8,6 +8,7 @@ import { createAddonRowsHome } from './addon-rows-view.js';
 import { createHomeStage, pickOfDay } from '../home-stage.js';
 import { homePlan } from '../../lib/home-layout.js';
 import { wideCard } from '../home-rows.js';
+import { episodeUnit, releaseNote, wideCards } from '../plural.js';
 
 export function createCinemaHome(ctx) {
   const { HERO_FULL_BLEED, billboard, chart, continueCard, continuing, deps, el, genreGrid, homeLists, openDiscover, openLibrary, openList, openWork, posterCard, q, rail, shelf, slim } = ctx;
@@ -174,12 +175,12 @@ export function createCinemaHome(ctx) {
     const m = { id: g.work.slice('cinema:'.length), type: g.kind === 'movie' ? 'movie' : 'series', title: g.title, poster: g.cover };
     const c = posterCard(m);
     const meta = c.querySelector('.cn-poster-meta');
-    // الأحدث ورقم خفيف بعدد ما نزل، كالمانجا: «م2 ح5 +3»
-    const more = g.events?.length > 1 ? ` +${g.events.length}` : '';
+    // الأحدث وعدد ما نزل معه. العريض يقولها كلامًا: «الموسم 2 · الحلقة 5» ثم «3 حلقات جديدة · قبل ساعة»
+    const n = g.events?.length ?? 1, more = n > 1 && !wideCards() ? ` +${n}` : '';
     // «م2 ح5» عربيًا (برنامج موسمه السنة نفسها: الحلقة وحدها)، ووقتها تحتها: S37E70 +8 · قبل 21 ساعة كانت تُقصّ في عرض الملصق
-    const unit = g.kind !== 'movie' && g.season != null ? (g.season < 1900 ? `م${g.season} ح${g.high}` : `الحلقة ${g.high}`) : unitLabel({ ...g, low: g.high, events: [g] });
+    const unit = g.kind !== 'movie' && g.season != null ? episodeUnit(g.season, g.high) : unitLabel({ ...g, low: g.high, events: [g] });
     meta.classList.add('cn-poster-meta--event');
-    meta.replaceChildren(el('b', 'cn-poster-unit', `${unit}${more}`), el('span', null, agoAr(g.at)));
+    meta.replaceChildren(el('b', 'cn-poster-unit', `${unit}${more}`), el('span', null, releaseNote(n, 'episode', agoAr(g.at))));
     return c;
   }
 

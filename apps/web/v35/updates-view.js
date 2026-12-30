@@ -16,6 +16,7 @@ import { isLatestSafeSource } from '../lib/source-policy.js';
 const publicMangaSource = (id) => isLatestSafeSource(id) && !adultSource({ id });
 import { tagWork } from '../lib/removed-works.js';
 import { cardWork } from './card-life.js';
+import { episodeUnit, freshLabel, wideCards } from './plural.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -177,11 +178,12 @@ export function groupEvents(events, canonical = null) {
 const fmt = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10));
 
 /** «الفصل 401»، «الفصول 399–401»، «الحلقة 8»، «S02E05»، «متاح الآن». */
-export function unitLabel(g) {
+export function unitLabel(g, wide = wideCards()) {
   const many = g.events?.length > 1 && g.low !== g.high;
   if (g.kind === 'movie') return 'فيلم';
   if (g.kind === 'chapter') return many ? `الفصول ${fmt(g.low)}–${fmt(g.high)}` : `الفصل ${fmt(g.high)}`;
   if (g.season != null) {
+    if (wide) return many ? `الموسم ${g.season} · الحلقات ${fmt(g.low)}–${fmt(g.high)}` : episodeUnit(g.season, fmt(g.high), true);
     const s = String(g.season).padStart(2, '0');
     return many ? `S${s} · E${fmt(g.low)}–${fmt(g.high)}` : `S${s}E${String(fmt(g.high)).padStart(2, '0')}`;
   }
@@ -317,12 +319,13 @@ export function mountTimeline(host, {
     b.querySelector('.up-title').textContent = g.title;
     const unit = b.querySelector('.up-unit');
     unit.textContent = unitLabel({ ...g, low: g.high, events: [g] });
-    unit.dir = g.season != null && g.kind !== 'movie' ? 'ltr' : 'auto';
+    unit.dir = g.season != null && g.kind !== 'movie' && !wideCards() ? 'ltr' : 'auto';
     let plus = b.querySelector('.up-plus');
     const extra = g.events.length - 1;
     if (extra > 0) {
       if (!plus) { plus = el('span', 'up-plus'); plus.dir = 'ltr'; b.querySelector('.up-line').append(plus); }
-      plus.textContent = `+${extra}`;
+      plus.textContent = wideCards() ? freshLabel(extra + 1, g.kind === 'chapter' ? 'chapter' : 'episode') : `+${extra}`;
+      plus.dir = wideCards() ? 'rtl' : 'ltr';
     } else plus?.remove();
     b.querySelector('.up-when').textContent = eventTime(g);
     b._group = g;

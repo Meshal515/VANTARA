@@ -99,18 +99,6 @@
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   /* صف واحد بمقاس ثابت مهما كثرت حلقات اليوم (المالك، 30 ديسمبر: «خل حجم ثابت، عادي لو 50 حلقة»): الشبكة كانت تنزل صفوفًا
    * وتدفع ما تحتها. المختار يأتي إلى الوسط وحده وأنت تقلّب البنر، والعجلة واللوح يمرّرانه. */
-  .v35 .ah-lineup {
-    display: flex;
-    gap: 14px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding-block: 6px;
-    scroll-snap-type: none;
-  }
-  .v35 .ah-lineup > .ah-cover {
-    flex: 0 0 124px;
-    min-width: 0;
-  }
   .v35 .ah-lineup > .ah-cover > b { white-space: nowrap; font-size: 14px; }
   .v35 .ah-lineup .ah-cover-st { overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 }
