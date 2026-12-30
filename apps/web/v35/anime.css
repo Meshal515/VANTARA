@@ -23,9 +23,9 @@ html[data-section='anime'],
   --surface-3: #1b2233;
   --line: rgba(160, 190, 255, 0.07);
   --line-strong: rgba(160, 190, 255, 0.14);
-  --text-2: #b4bdd0;
-  --text-3: #7d879d;
-  --text-4: #4e576b;
+  --text-2: #c8cfde;
+  --text-3: #a3acc0;
+  --text-4: #8a93a8;
   --accent: #3b82f6;
   --accent-press: #2563eb;
   --accent-text: #8fb8ff;
@@ -45,9 +45,9 @@ html[data-section='cinema'],
   --surface-3: #251c1c;
   --line: rgba(255, 200, 200, 0.07);
   --line-strong: rgba(255, 200, 200, 0.13);
-  --text-2: #cbbdbd;
-  --text-3: #978787;
-  --text-4: #5e5252;
+  --text-2: #dacece;
+  --text-3: #b3a5a5;
+  --text-4: #998a8a;
   --accent: #c1121f;
   --accent-press: #9a0e18;
   --accent-text: #f26b6b;

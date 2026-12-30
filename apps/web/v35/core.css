@@ -34,9 +34,9 @@
 
   /* ── النص: أربع درجات لا أكثر ── */
   --text-1: #f3f4f8;
-  --text-2: #bab6c6;
-  --text-3: #85809a;
-  --text-4: #57536a;
+  --text-2: #cdc9d8;
+  --text-3: #aaa6bb;
+  --text-4: #918da6;
 
   /* ── اللون الأساسي ── */
   --accent: #8f5cff;
@@ -167,9 +167,9 @@ html,
   --surface-3: #211e2b;
   --line: rgba(255, 255, 255, 0.065);
   --line-strong: rgba(255, 255, 255, 0.12);
-  --text-2: #bab6c6;
-  --text-3: #85809a;
-  --text-4: #57536a;
+  --text-2: #cdc9d8;
+  --text-3: #aaa6bb;
+  --text-4: #918da6;
   --accent: #8f5cff;
   --accent-press: #7a47f0;
   --accent-text: #bba2ff;
@@ -186,9 +186,9 @@ html,
   --surface-3: #1b2233;
   --line: rgba(160, 190, 255, 0.07);
   --line-strong: rgba(160, 190, 255, 0.14);
-  --text-2: #b4bdd0;
-  --text-3: #7d879d;
-  --text-4: #4e576b;
+  --text-2: #c8cfde;
+  --text-3: #a3acc0;
+  --text-4: #8a93a8;
   --accent: #3b82f6;
   --accent-press: #2563eb;
   --accent-text: #8fb8ff;
@@ -1207,9 +1207,9 @@ html[data-motion='off'] .v35 .dock {
   --surface-3: #211e2b;
   --line: rgba(255, 255, 255, 0.065);
   --line-strong: rgba(255, 255, 255, 0.12);
-  --text-2: #bab6c6;
-  --text-3: #85809a;
-  --text-4: #57536a;
+  --text-2: #cdc9d8;
+  --text-3: #aaa6bb;
+  --text-4: #918da6;
   --accent: #8f5cff;
   --accent-press: #7a47f0;
   --accent-text: #bba2ff;
@@ -4721,7 +4721,7 @@ html[data-motion='off'] .v35 .drawer-backdrop .drawer-scroll > *, html[data-moti
 /* ───── VANTARA أبيض وأسود (قرار المالك، 4 ديسمبر 2026: «اقضِ على البنفسجي والأزرق والأحمر… هذي ماركته») ─────
  * الافتراضي أبيض (appearance.js: BRAND_DEFAULT)؛ وهنا ما كان مكتوبًا بلون قسم ثابت في CSS: نصوص مصبوغة، شارات الأنواع،
  * أبواب الأقسام، وخلفية الإحصائيات. من يختار لونًا في المظهر يلبسه زرّه وتحديده كما كان. */
-.v35, .v35 [data-tone], .v35 [data-home] { --text-2: #bdbdbd; --text-3: #8a8a8a; --text-4: #5e5e5e; --line: transparent; --line-strong: #1c1c1c; }
+.v35, .v35 [data-tone], .v35 [data-home] { --text-2: #cfcfcf; --text-3: #a8a8a8; --text-4: #919191; --line: transparent; --line-strong: #1c1c1c; }
 .v35 .uh-card .uh-tag, .v35 .uh-card[data-kind] .uh-tag { --tag: #f2f2f2; }
 .v35 .uh-door--manga, .v35 .uh-door--anime, .v35 .uh-door--cinema { --door: #f2f2f2; }
 .v35 .insights-body[data-kind] { --insights-accent: #f2f2f2; background-image: none; }
