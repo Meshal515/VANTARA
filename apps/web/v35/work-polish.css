@@ -310,3 +310,5 @@
 /* رقم الحلقة في الشريط المصغّر يُقرأ فوق أي لقطة */
 .v35 .wl-episode .wl-track em { bottom: 3px; left: 3px; padding: 1px 5px; border-radius: 5px; background: rgba(0, 0, 0, 0.66); font-size: 11px; font-weight: 800; text-shadow: none; }
 .v35 .cn-look-still .cn-still-art::after { background: linear-gradient(to top, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5) 40%, transparent 78%); }
+/* اسم أطول من أربعة أسطر: علامة القصّ كاملة */
+.v35 #detail[data-look='profile'] .mw-title:dir(ltr) { padding-right: 1em; margin-right: -1em; }
