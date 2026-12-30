@@ -127,10 +127,13 @@ it('what you do by hand is reported to the account list; what the sync applies i
     { type: 'repo', on: false, url: 'https://repo.example/r' },
   ]);
   const target = engine.syncTarget();
-  await target.addRepo({ url: 'https://repo.example/r', fingerprint: 'KEY' });
-  await target.install({ pkg: 'eu.kanade.tachiyomi.extension.ar.teamx', repo: 'https://repo.example/r' });
+  // هوية المستودع شرط في كل نداء من المزامنة، والمحرك يعرض ما سُجّل عنده
+  const fingerprint = 'ab'.repeat(32);
+  await target.addRepo({ url: 'https://repo.example/r', fingerprint });
+  plugin.repos.mockResolvedValue({ repos: [{ url: 'https://repo.example/r', fingerprint }], installed: [] });
+  await target.install({ pkg: 'eu.kanade.tachiyomi.extension.ar.teamx', repo: 'https://repo.example/r', fingerprint });
   await target.uninstall({ pkg: 'eu.kanade.tachiyomi.extension.ar.teamx' });
   expect(changes).toHaveLength(4);
   // المفتاح المحفوظ في الحساب يصل للمحرك ليرفض مستودعًا غيّر مفتاحه
-  expect(plugin.addRepo).toHaveBeenLastCalledWith({ url: 'https://repo.example/r', fingerprint: 'KEY' });
+  expect(plugin.addRepo).toHaveBeenLastCalledWith({ url: 'https://repo.example/r', fingerprint });
 });
