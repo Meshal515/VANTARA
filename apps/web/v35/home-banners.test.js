@@ -54,9 +54,14 @@ const unified = () => {
 it('الموحدة: الغلاف يتبع الإصبع والذي يليه يطل من اليسار قبل الإفلات، ثم يصير هو المختار', async () => {
   const { view, reel, cards } = unified();
   await hold(reel, 300);
-  expect(cards()[0].style.transform).toContain('translateX(60.0px)');
+  const x = (n) => Number(/translate3d\((-?[\d.]+)px/.exec(n.style.transform)[1]);
+  expect(x(cards()[0])).toBeGreaterThan(20);
   expect(cards()[1].style.visibility).toBe('visible');
-  expect(cards()[1].style.transform).toMatch(/translateX\(-/);
+  expect(x(cards()[1])).toBeLessThan(0);
+  // كلام العملين معًا بقدر السحب، وأزرارهما في مكانها
+  const [a, b] = [...document.querySelectorAll('.uv-hi')];
+  expect(Number(a.children[1].style.opacity) + Number(b.children[1].style.opacity)).toBeCloseTo(1, 3);
+  expect([x(a.children[2]), x(b.children[2])]).toEqual([0, 0]);
   await point(reel, 'pointerup', 300, 400);
   expect(cards().map((c) => c.classList.contains('on'))).toEqual([false, true, false]);
   // لا أثر باقٍ على العناصر: الشكل بعد الحركة هو شكل CSS وحده
@@ -132,13 +137,23 @@ it('الأنمي: سحب البنر يمينًا يختار التالي في ت
   const at = covers.findIndex((c) => c.classList.contains('sel'));
   const step = at + 1 < covers.length ? 1 : -1;
   const stage = hero.querySelector('.ah-stage');
+  Object.defineProperty(stage, 'clientWidth', { value: 390 });
+  const x = (n) => Number(/translate3d\((-?[\d.]+)px/.exec(n.style.transform)?.[1] ?? 0);
+  const body = () => [...hero.querySelectorAll('.ah-body')].find((n) => !n.inert);
+  const before = body();
   await hold(stage, 200 + step * 90);
-  expect(hero.querySelector('.ah-body').style.transform).toContain('translateX(');
+  // العملان موجودان معًا: القديم يمشي مع الإصبع، والجديد يدخل من الجهة الأخرى، وصورته تظهر فوق صورته
+  const next = [...hero.querySelectorAll('.ah-body')].find((n) => n !== before && Number(n.firstElementChild.style.opacity) > 0);
+  expect(Math.sign(x(before.firstElementChild))).toBe(step);
+  expect(Math.sign(x(next.firstElementChild))).toBe(-step);
+  expect(Number(before.firstElementChild.style.opacity) + Number(next.firstElementChild.style.opacity)).toBeCloseTo(1, 3);
   await point(stage, 'pointerup', 200 + step * 90, 400);
   await vi.advanceTimersByTimeAsync(50);
   expect(covers.findIndex((c) => c.classList.contains('sel'))).toBe(at + step);
-  expect([...hero.querySelectorAll('.ah-art-layer')].at(-1).dataset.from).toBe(step > 0 ? 'next' : 'prev');
+  expect(body()).toBe(next);
+  // لا أثر باقٍ، وصورة واحدة تُرى
   expect(hero.querySelector('.ah-body').style.transform || '').toBe('');
+  expect(hero.querySelectorAll('.ah-art-layer:not(.flow-off)')).toHaveLength(1);
 });
 
 it('السينما: نفضة قصيرة سريعة تقلب، والضغطة وحدها تفتح العمل', async () => {

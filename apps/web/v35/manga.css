@@ -1250,11 +1250,6 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 }
 .v35 .mg-amb-layer.in { opacity: 1; }
 .v35 .mg-amb-layer > :not(img) { display: none; }
-.v35 .mg-copy > * { transition: opacity 120ms ease-out; }
-.v35 .mg-copy.mg-swapping > * { opacity: 0; }
-.v35 .mg-copy:not(.mg-swapping) > * { animation: v35-rise 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.v35 .mg-copy:not(.mg-swapping) > :nth-child(2) { animation-delay: 0.04s; }
-.v35 .mg-copy:not(.mg-swapping) > :nth-child(3) { animation-delay: 0.08s; }
 /* الضوء الرخيص: الصورة بعُشر حجمها تُضبَّب ثم تُكبَّر عشر مرات. ضبابية 44px على المساحة كلها كانت
  * توقف الرسم على الجوال (15 إطارًا بإبطاء ×6)؛ هذه بنفس الشكل وكلفة ضبابية مساحة أصغر بمئة مرة. */
 .v35 .mg-amb-layer img {
@@ -1284,8 +1279,6 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
 /* سحب الصورة الافتراضي في المتصفح يلغي تتبع الماوس: الصورة لا تُسحب، المعرض هو الذي يُسحب */
 .v35 .mg-stage img { -webkit-user-drag: none; pointer-events: none; }
 .v35 .mg-cover {
-  --x: 0px;
-  --s: 1;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -1297,13 +1290,11 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   overflow: hidden;
   background: var(--surface-2);
   box-shadow: 0 20px 40px -14px rgba(0, 0, 0, 0.85);
-  transform: translate(-50%, -50%) translateX(var(--x)) scale(var(--s));
-  transition: transform 0.52s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.52s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
   cursor: pointer;
 }
 .v35 .mg-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.v35 .mg-hero.dragging .mg-cover { transition: none !important; }
 .v35 .mg-cover-skeleton {
   position: absolute;
   top: 50%;
@@ -1534,18 +1525,12 @@ html[data-motion='off'] .v35 #detail .mw-scrim { transition: none; }
   .v35 .mg-cover:not([data-pos='0']):hover { opacity: 0.75; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .v35 .mg-cover { transition: opacity 200ms linear; }
   .v35 .mg-amb-layer { transition: none; }
 }
-html[data-motion='off'] .v35 .mg-cover,
 html[data-motion='off'] .v35 .mg-amb-layer,
 html[data-motion='off'] .v35 #mangaHome .work-card .poster,
 html[data-motion='off'] .v35 #mangaHome .shortcut,
 html[data-motion='off'] .v35 #mangaHome .mg-pick { transition: none !important; }
-@media (prefers-reduced-motion: reduce) {
-  .v35 .mg-copy > * { animation: none !important; }
-}
-html[data-motion='off'] .v35 .mg-copy > * { animation: none !important; transition: none !important; }
 @media (min-width: 1024px) {
   .v35 #mangaHome .mg-hero { margin-top: calc(-76px - var(--safe-top)); padding-top: calc(84px + var(--safe-top)); }
 }

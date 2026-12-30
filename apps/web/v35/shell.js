@@ -847,6 +847,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     q('heroAmb').replaceChildren();
     delete q('heroAmb').dataset.key;
     const copy = q('heroCopy');
+    copy.classList.remove('flow-lines');
     copy.replaceChildren(el('div', 'hero-kicker', 'مانجا · مانهوا · مانها'), el('h3', 'hero-name', 'VANTARA'));
     q('heroDots')?.replaceChildren();
   }

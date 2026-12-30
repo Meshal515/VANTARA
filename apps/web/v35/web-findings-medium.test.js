@@ -144,15 +144,21 @@ describe('آخر التحديثات', () => {
 });
 
 describe('السينما', () => {
-  it('I6-39: خلفية تعذّرت وبديلها قادم لا تمحو الشريحة الظاهرة', async () => {
+  it('I6-39: خلفية تعذّرت وبديلها قادم لا تمحو الشريحة الظاهرة: السابقة تبقى تحتها حتى تصل', async () => {
     const made = [];
     const hero = createCinemaHero({ HERO_FULL_BLEED: false, HERO_SECONDS: 8, deps: { currentPage: () => 'home' }, el, facts: () => el('i'), titleMark: () => el('i'), openWork() {}, opener: (n) => n, inList: () => false, toast() {}, toggleList() {}, state: {}, button: (c) => el('button', c), genreAr: (g) => g, q: () => ({ hidden: false, classList: { contains: () => false } }), image: (_s, c) => { const n = el('img', c); made.push(n); return n; } });
-    const box = hero.billboard([{ id: 'a', background: 'a' }]); document.body.append(box);
-    const fire = (n, type) => { const e = document.createEvent('Event'); e.initEvent(type, false, false); n.dispatchEvent(e); };
-    fire(made[0], 'error'); await tick(20);
-    expect(made[0].classList.contains('loaded')).toBe(false);
-    fire(made[0], 'load'); await tick(20);
-    expect(made[0].classList.contains('loaded')).toBe(true);
+    const box = hero.billboard([{ id: 'a', background: 'a' }, { id: 'b', background: 'b' }]); document.body.append(box);
+    const fire = (n, type, more = {}) => { const e = document.createEvent('Event'); e.initEvent(type, true, true); for (const [k, value] of Object.entries(more)) Object.defineProperty(e, k, { value }); n.dispatchEvent(e); };
+    const of = (src) => made[src === 'a' ? 0 : 1].parentElement;
+    fire(made[0], 'load'); await tick(5);
+    const stage = box.querySelector('.cn-bill-stage');
+    fire(stage, 'pointerdown', { clientX: 100, timeStamp: 1000 }); fire(stage, 'pointermove', { clientX: 260, timeStamp: 1400 }); fire(stage, 'pointerup', { clientX: 260, timeStamp: 1900 });
+    // تعذّرت صورة «ب» وبديلها في الطريق: «أ» ما زالت تُرى تحتها
+    fire(made[1], 'error'); await tick(20);
+    expect(of('b').classList.contains('flow-off')).toBe(false);
+    expect(of('a').classList.contains('flow-off')).toBe(false);
+    fire(made[1], 'load'); await tick(460);
+    expect(of('a').classList.contains('flow-off')).toBe(true);
   });
 
   it('I6-44: قائمة تحديثات فارغة صحيحة تُفرغ الصف، والفشل يبقيه', async () => {

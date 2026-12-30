@@ -72,6 +72,9 @@ describe('البنر المتوسّع كما يستعمله الناس', () => {
     const { banner } = make();
     banner.select(1, true); banner.select(2, true);
     await vi.advanceTimersByTimeAsync(10);
-    expect([...banner.node.querySelectorAll('.xb-lines')].map((n) => n.textContent)).toEqual(['C']);
+    // جاره مبني قبله ومخفي (قرار 30 ديسمبر: لا يُبنى شيء وأنت تقلّب): ما تراه العين كلام المختار وحده
+    const lines = [...banner.node.querySelectorAll('.xb-lines')];
+    expect(lines.filter((n) => !n.inert).map((n) => n.textContent)).toEqual(['C']);
+    for (const n of lines) expect([...n.children].every((c) => c.classList.contains('flow-off'))).toBe(n.inert);
   });
 });

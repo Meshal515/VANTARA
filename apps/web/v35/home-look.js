@@ -8,6 +8,7 @@
  */
 import { homeStyleOf } from './appearance.js';
 import { mountDepth } from './depth.js';
+import { css } from './flow.js';
 
 export const PHONE_QUERY = '(max-width: 699px)';
 const HOMES = { manga: '#mangaHome .mg-hero', anime: '#animeHome .ah-hero', cinema: '#cinemaHome .cn-bill' };
@@ -64,16 +65,37 @@ export function releaseHomeLooks() {
   for (const section of [...mounted.keys()]) unmount(section);
 }
 
-/** نقاط البنر: أين أنت من مجموعة اليوم. سبع على الأكثر مهما كثرت. تظهر في السينمائي وحده (home-look.css). */
-export function heroDots(el) {
+/**
+ * نقاط البنر: أين أنت من مجموعة اليوم. سبع على الأكثر مهما كثرت. تظهر في السينمائي وحده (home-look.css).
+ * المختارة أطول، والطول ينتقل من نقطة إلى التي تليها مع الإصبع (flow.js): نافذة على حبة بطولها الكامل، بلا تغيير عرض.
+ */
+export function heroDots(el, total) {
   const node = el('div', 'hl-dots');
   node.setAttribute('aria-hidden', 'true');
+  let dots = [], n = 0, count = 0;
+  const size = () => (globalThis.matchMedia?.(PHONE_QUERY)?.matches === false ? { d: 7, gap: 7, long: 24 } : { d: 6, gap: 6, long: 20 });
+  const spot = (i) => (count <= 7 ? i : Math.round((i / (count - 1)) * 6));
+  const pose = (k, on) => {
+    const { d, gap, long } = size(), step = d + gap;
+    return { x: -(k * step + (k === on ? 0 : (d - long) / 2 + (k > on ? long - d : 0))), y: 0, s: 1, o: k === on ? 1 : 0.3, w: k === on ? 0 : (long - d) / 2 };
+  };
+  function resize(total) {
+    count = total;
+    n = total > 1 ? Math.min(total, 7) : 0;
+    dots = Array.from({ length: n }, () => el('i'));
+    node.replaceChildren(...dots);
+  }
+  resize(total ?? 0);
   return {
-    node,
-    set(index, total) {
-      const n = total > 1 ? Math.min(total, 7) : 0;
-      const on = total <= 7 ? index : Math.round((index / (total - 1)) * 6);
-      node.replaceChildren(...Array.from({ length: n }, (_, i) => el('i', i === on ? 'on' : '')));
+    node, resize,
+    set(index) {
+      const { d, gap, long } = size(), on = spot(index);
+      node.style.width = n ? `${n * d + (n - 1) * gap + long - d}px` : '';
+      dots.forEach((dot, k) => { dot.className = k === on ? 'on' : ''; Object.assign(dot.style, css(pose(k, on))); });
+    },
+    layers(from, to) {
+      const a = spot(from), b = spot(to);
+      return dots.map((dot, k) => { const p = pose(k, a), q = pose(k, b); return { node: dot, at: (t) => Object.fromEntries(Object.keys(p).map((key) => [key, p[key] + (q[key] - p[key]) * t])) }; });
     },
   };
 }

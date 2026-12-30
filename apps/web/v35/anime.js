@@ -235,13 +235,13 @@ export function createAnime(deps) {
    * بـ block: 'nearest' كان يحرّك الصفحة كلها للأسفل حين يكون الشريط تحت الشاشة،
    * فتفتح صفحة الأنمي منزلقةً إلى الحلقات بدل أعلاها.)
    */
-  const centerInStrip = (strip, node, align = 'center') => {
+  const centerInStrip = (strip, node, align = 'center', behavior = 'instant') => {
     if (!strip || !node) return;
     const s = strip.getBoundingClientRect();
     const n = node.getBoundingClientRect();
     // البداية بعد حشوة الشريط: كان المختار يلتصق بحافة الشاشة ويُقصّ
     const delta = align === 'start' ? n.right - s.right + (Number.parseFloat(getComputedStyle(strip).paddingInlineStart) || 0) : n.left + n.width / 2 - (s.left + s.width / 2);
-    if (Math.abs(delta) > 1) strip.scrollBy?.({ left: delta, behavior: 'instant' });
+    if (Math.abs(delta) > 1) strip.scrollBy?.({ left: delta, behavior });
   };
   // ‹3› anime/bits.js: declarations that were here moved with the section above
   const minutesLeft = (e) => {

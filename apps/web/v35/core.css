@@ -2977,7 +2977,6 @@ html[data-motion='off'] .v35 .dock-scrim {
     opacity: 0.25;
   }
 }
-@keyframes v35-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes v35-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes v35-spin {
   to {

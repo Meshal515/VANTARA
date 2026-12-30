@@ -1,10 +1,11 @@
 // Extracted from cinema.js (createCinema) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { glyph } from '../icons.js';
-import { pop, progressFill, reduced } from '../motion.js';
-import { drag } from '../motion-system.js';
+import { pop, reduced } from '../motion.js';
+import { createWorkFlow } from '../flow.js';
+import { DUR } from '../motion-system.js';
 import { createExpandBanner } from '../hero-expand.js';
-import { expandingHero, mountHomeDepth, portraitHero } from '../home-look.js';
+import { expandingHero, heroDots, mountHomeDepth, portraitHero } from '../home-look.js';
 
 export function createCinemaHero(ctx) {
   const { HERO_FULL_BLEED, HERO_SECONDS, deps, el, facts, image, inList, openWork, opener, q, titleMark, toast, toggleList } = ctx;
@@ -71,126 +72,57 @@ export function createCinemaHero(ctx) {
   function cinematic(items) {
     const box = el('section', 'cn-bill');
     const stage = el('div', 'cn-bill-stage');
-    const info = el('div', 'cn-bill-info');
-    const ticks = el('div', 'cn-bill-ticks');
-    const bars = items.map(() => {
-      const t = el('span', 'cn-tick');
-      const fill = el('i');
-      t.append(fill);
-      ticks.append(t);
-      return fill;
-    });
+    const lines = el('div', 'flow-lines');
+    const dots = heroDots(el, items.length);
     const lift = el('div', 'cn-bill-lift');
-    lift.append(info);
-    box.append(stage, lift, ticks);
-    ctx.state.hero = { index: 0, tween: null, items };
+    lift.append(lines);
+    box.append(stage, lift, dots.node);
+    let timer = null;
+    // tween: ما يوقفه من يعيد رسم الرئيسية (cinema/home.js)
+    ctx.state.hero = { index: 0, tween: { kill: () => clearTimeout(timer) }, items };
 
-    // الانتقال: الصورة الجديدة تدخل من جهة التقليب وتذوب فوق السابقة (التي تنزاح قليلًا
-    // للجهة الأخرى)، والكلام تحتها يخرج ويدخل بنفس الاتجاه. CSS لا GSAP: لا شيء يبدأ
-    // مخفيًا ويعلق إن تعطّل محرك الحركة.
-    const frame = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
-    const warmed = new Set();
-    const warmSlide = (idx) => {
-      const item = items[idx];
-      const url = portraitHero() && item?.poster ? item.poster.replace(/(metahub\.space\/poster)\/(small|medium)\//, '$1/large/') : item?.background ?? item?.poster;
-      if (!url || warmed.has(url)) return;
-      warmed.add(url);
-      const pre = new Image();
-      pre.decoding = 'async';
-      pre.src = url;
-    };
-    let swapTimer = null;
-    let paintSeq = 0;
-    const paint = (i, first = false, from = -1) => {
-      const seq = ++paintSeq;
-      const m = items[i];
-      ctx.state.hero.index = i;
-      const calm = first || reduced();
-      const cover = portraitHero() && m.poster ? m.poster.replace(/(metahub\.space\/poster)\/(small|medium)\//, '$1/large/') : null;
-      box.classList.toggle('is-cover', Boolean(cover));
+    const coverOf = (m) => (portraitHero() && m.poster ? m.poster.replace(/(metahub\.space\/poster)\/(small|medium)\//, '$1/large/') : null);
+    box.classList.toggle('is-cover', items.some(coverOf));
+    const painted = (img) => (img.complete && img.naturalWidth ? null : new Promise((done) => {
+      img.addEventListener('load', done, { once: true });
+      // الصورة تجرّب بديلها بعد الخطأ (bits.js): السابقة تبقى حتى تصل، أو تنتهي البدائل. كانت تُزال فيظهر سواد
+      img.addEventListener('error', () => setTimeout(() => { if (img.classList.contains('failed')) done(); }, 0));
+    }));
+    const build = (i) => {
+      const m = items[i], cover = coverOf(m);
+      const art = el('span', 'cn-bill-art');
       const img = image(cover ?? m.background ?? m.poster, 'cn-img cn-bill-img', { eager: true, hero: true, sharp: HERO_FULL_BLEED, fallback: cover ? [m.poster, m.background] : null });
-      img.classList.add('cn-bill-enter');
-      if (!calm) img.style.setProperty('--from', String(from));
-      const previous = [...stage.querySelectorAll('.cn-bill-img')];
-      stage.append(img);
-      const settle = () => {
-        if (seq !== paintSeq) { img.remove(); return; }
-        frame(() => {
-          if (seq !== paintSeq) { img.remove(); return; }
-          img.classList.add('loaded');
-          img.classList.remove('cn-bill-enter');
-          for (const old of previous) {
-            if (!calm) old.style.setProperty('--to', String(-from));
-            old.classList.add('cn-bill-leave');
-          }
-          // الصورة السابقة تبقى تحت حتى تكتمل الجديدة: لا وميض أسود بينهما
-          setTimeout(() => previous.forEach((n) => n.remove()), 1300);
-        });
-      };
-      if (img.complete && img.naturalWidth) settle();
-      else {
-        img.addEventListener('load', settle, { once: true });
-        // الصورة تجرّب بديلها بعد الخطأ (bits.js): السابقة تبقى حتى تصل، أو تنتهي البدائل. كانت تُزال فيظهر سواد
-        img.addEventListener('error', () => setTimeout(() => { if (img.classList.contains('failed')) settle(); }, 0));
-      }
-      if (items.length > 1) {
-        warmSlide((i + 1) % items.length);
-        if (items.length > 2) warmSlide((i + 2) % items.length);
-        warmSlide((i - 1 + items.length) % items.length);
-      }
-
+      art.append(img);
+      const root = el('div', 'cn-bill-info');
       const { top, genres, actions } = linesFor(m);
       // سطر الأنواع يُحجز دائمًا (ولو فارغًا): لا تقفز الأزرار بين شريحة وأخرى
-      const content = [top, el('p', 'cn-bill-genres', genres || '\u00a0'), actions];
-      clearTimeout(swapTimer);
-      if (calm) {
-        info.classList.remove('is-out', 'no-anim');
-        info.replaceChildren(...content);
-      } else {
-        info.style.setProperty('--shift', `${-from * 14}px`);
-        info.classList.add('is-out');
-        swapTimer = setTimeout(() => {
-          info.classList.add('no-anim');
-          info.style.setProperty('--shift', `${from * 14}px`);
-          info.replaceChildren(...content);
-          void info.offsetWidth; // يثبت نقطة البداية قبل الرجوع للمكان
-          info.classList.remove('no-anim');
-          frame(() => info.classList.remove('is-out'));
-        }, 200);
-      }
-
-      bars.forEach((b, k) => {
-        b.parentElement.classList.toggle('done', k < i);
-        b.parentElement.classList.toggle('on', k === i);
-        b.style.transform = k < i ? 'scaleX(1)' : 'scaleX(0)';
-      });
-      ctx.state.hero.tween?.kill?.();
-      if (items.length > 1 && !reduced()) ctx.state.hero.tween = progressFill(bars[i], HERO_SECONDS, () => next(1));
-      else bars[i].style.transform = 'scaleX(1)';
+      const kinds = el('p', 'cn-bill-genres', genres || '\u00a0');
+      root.append(top, kinds, actions);
+      return { art, root, copy: [top, kinds], steady: [actions], shown: painted(img) };
     };
-    const next = (step) => {
+    const at = (i) => (i + items.length) % items.length;
+    const hold = () => clearTimeout(timer);
+    const wait = () => { hold(); if (items.length > 1 && !reduced()) timer = setTimeout(auto, HERO_SECONDS * 1000); };
+    const auto = () => {
       if (!box.isConnected) return;
       // ومن نزل تحت البنر يقرأ ما تحته: لا تتبدل الصورة فوقه وهو يتحرك (قرار المالك، 30 ديسمبر 2026)
-      if (document.hidden || globalThis.scrollY > 40 || deps.currentPage() !== 'home' || q('cinemaHome').hidden || q('home')?.classList.contains('layering')) {
-        // خارج الشاشة أو أثناء تبديل الأقسام (حركة واحدة على الشاشة): لا تقليب في الخلفية، نعيد المحاولة لاحقًا
-        ctx.state.hero.tween = progressFill(bars[ctx.state.hero.index], HERO_SECONDS, () => next(step));
-        return;
-      }
-      // التالي يدخل من اليسار (اتجاه القراءة العربي)، والسابق من اليمين
-      paint((ctx.state.hero.index + step + items.length) % items.length, false, step > 0 ? -1 : 1);
+      // خارج الشاشة أو أثناء تبديل الأقسام (حركة واحدة على الشاشة): لا تقليب في الخلفية، نعيد المحاولة لاحقًا
+      if (document.hidden || globalThis.scrollY > 40 || deps.currentPage() !== 'home' || q('cinemaHome').hidden || q('home')?.classList.contains('layering')) return wait();
+      flow.go(at(flow.at + 1), 1, { duration: DUR.expand });
     };
-
-    // سحب أفقي على الصورة: تتبع الإصبع قليلًا (تعرف أنك تقلّب)، ثم تقلّب أو ترجع بهدوء
-    const follow = (dx) => {
-      stage.querySelector('.cn-bill-img:last-child')?.style.setProperty('--drag', `${dx * 0.18}px`);
-      info.style.setProperty('--drag', `${dx * 0.12}px`);
-    };
-    drag(stage, {
-      move: (dx) => { box.classList.add('dragging'); follow(dx); },
-      end: (step) => { box.classList.remove('dragging'); follow(0); if (step) next(step); },
+    // التالي يدخل من اليسار (اتجاه القراءة العربي)، والسابق من اليمين
+    const flow = createWorkFlow({
+      stage, pictures: stage, lines, build,
+      next: (i, side) => (items.length > 1 ? at(i + side) : null),
+      dots,
+      onAim: (i) => { ctx.state.hero.index = i; },
+      // الإصبع على البنر يوقف التقليب وحده، والمهلة تبدأ من جديد حين يستقر
+      onGrab: hold,
+      onRest: () => wait(),
+      onRelease: () => wait(),
     });
     stage.addEventListener('click', () => void openWork(items[ctx.state.hero.index]));
-    paint(0, true);
+    flow.set(0);
     mount(box, items);
     return box;
   }
