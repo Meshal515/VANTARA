@@ -41,6 +41,7 @@ export function createHome(ctx) {
     const spec = HOME_LAYOUT[layoutKind] ?? { kicker: '', layout: 'covers', limit: 14 };
     const s = el('section', `section section--${spec.layout}`);
     s.dataset.kind = layoutKind ?? 'friends';
+    s.addEventListener?.('pointerdown', () => { feedTouchedAt.set(kind, Date.now()); }, { passive: true });
     const h = el('div', 'section-head');
     const titles = el('div', 'section-titles');
     if (spec.kicker) titles.append(el('span', 'section-eyebrow', spec.kicker));
@@ -98,8 +99,13 @@ export function createHome(ctx) {
   function homeSnapshot(kind, incoming) {
     // بمفتاح العمل لا بمعرّف البطاقة: بطاقة صار مفتاحها اسمًا آخر بعد دليل جديد تُستبدل في مكانها، لا تبقى بجانب الجديدة
     if (!homeSnapshots.has(kind)) homeSnapshots.set(kind, createFeedSnapshot({ key: (item) => canonicalRefOf(String(item.id)) }));
-    return homeSnapshots.get(kind).accept(incoming);
+    // «آخر التحديثات» يتبع الجديد وحده: من فتح بعد أيام كان يرى القديم مجمّدًا وفوقه زر «أعمال جديدة». التجميد لمن
+    // لمس القسم قبل قليل فقط، كي لا تتبدل بطاقة تحت إصبعه (الرسم نفسه ينتظر سكون اليد)
+    const follow = kind === 'recent' && Date.now() - (feedTouchedAt.get(kind) ?? 0) > FEED_HOLD_MS;
+    return homeSnapshots.get(kind).accept(incoming, { refresh: follow });
   }
+  const FEED_HOLD_MS = 10 * 60_000;
+  const feedTouchedAt = new Map();
 
   async function globalPopular(page) {
     const key = `manga.global-popular.${page}`;
