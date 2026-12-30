@@ -105,10 +105,10 @@ fun Context.label(text: String, sp: Float, color: Int = Tone.TEXT, bold: Boolean
  * أيقونات خطّية على شبكة 24×24 مثل أيقونات الواجهة (icons.js): خط 1.8،
  * أطراف دائرية. مرسومة بالكود، فتتلوّن وتتحجّم بلا ملفات.
  */
-class Glyph(private val kind: Kind, private var color: Int = Color.WHITE, private val sizePx: Int = 0) : Drawable() {
+class Glyph(private val kind: Kind, private var color: Int = Color.WHITE, private val sizePx: Int = 0, private val seconds: Int = 10) : Drawable() {
     enum class Kind {
         BACK, PLAY, PAUSE, REWIND10, FORWARD10, CAMERA, MORE, EPISODES, SERVERS, QUALITY, SUBTITLES,
-        SPEED, FIT, FILL, NEXT, CHECK, CLOSE, VOLUME, BRIGHTNESS, SHARE, SAVE, SEND, LOCK, UNLOCK, RETRY, SPARK, AUDIO,
+        SPEED, FIT, FILL, NEXT, CHECK, CLOSE, VOLUME, BRIGHTNESS, SHARE, SAVE, SEND, LOCK, UNLOCK, RETRY, SPARK, AUDIO, SLEEP,
     }
 
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -164,9 +164,9 @@ class Glyph(private val kind: Kind, private var color: Int = Color.WHITE, privat
                 // الرقم بالحد نفسه: أبيض على مشهد أصفر أو أبيض لا يُقرأ
                 val ink = text.color
                 text.style = Paint.Style.STROKE; text.strokeWidth = 1.6f; text.color = 0x8C000000.toInt()
-                canvas.drawText("10", x, 15.4f, text)
+                canvas.drawText("$seconds", x, 15.4f, text)
                 text.style = Paint.Style.FILL; text.color = ink
-                canvas.drawText("10", x, 15.4f, text)
+                canvas.drawText("$seconds", x, 15.4f, text)
             }
             Kind.CAMERA -> {
                 canvas.drawRoundRect(RectF(2.5f, 6.5f, 15.5f, 17.5f), 2.5f, 2.5f, stroke)
@@ -265,6 +265,12 @@ class Glyph(private val kind: Kind, private var color: Int = Color.WHITE, privat
                 canvas.drawArc(RectF(4f, 4f, 20f, 20f), -80f, 300f, false, stroke)
                 p.moveTo(12.5f, 1.8f); p.lineTo(15.2f, 4.2f); p.lineTo(12.4f, 6.6f)
                 canvas.drawPath(p, stroke)
+            }
+            Kind.SLEEP -> {
+                // هلال أيقونات التطبيق (moon في icons.js)
+                p.addCircle(12.23f, 11.77f, 7.8f, Path.Direction.CW)
+                p.op(Path().apply { addCircle(16.67f, 7.33f, 7.8f, Path.Direction.CW) }, Path.Op.DIFFERENCE)
+                canvas.drawPath(p, fill)
             }
             Kind.SPARK -> {
                 p.moveTo(12f, 3f); p.lineTo(14f, 10f); p.lineTo(21f, 12f); p.lineTo(14f, 14f); p.lineTo(12f, 21f); p.lineTo(10f, 14f); p.lineTo(3f, 12f); p.lineTo(10f, 10f); p.close()

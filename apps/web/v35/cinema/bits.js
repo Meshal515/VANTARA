@@ -4,6 +4,7 @@ import { glyph } from '../icons.js';
 import { TYPE_AR, displayTitle, resolveWork } from '../../lib/cinema-meta.js';
 import { isRemovedAny } from '../../lib/removed-works.js';
 import { cachedCover } from '../covers.js';
+import { settled } from '../motion-system.js';
 
 export function createCinemaBits(ctx) {
   const { el, openWork, rememberType, runtimeAr } = ctx;
@@ -60,7 +61,7 @@ export function createCinemaBits(ctx) {
       }
     };
     if (first) img.src = first;
-    return img;
+    return settled(img);
   }
 
   // ‹2› stateful statements in between stay in cinema.js

@@ -230,6 +230,8 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     platform: process.platform,
     videoHost,
     inputConf:path.join(__dirname,'native-host/input.conf'),
+    // خطوط «شكل الترجمة»: تنسخها build-windows.mjs، وفي مجلد المشروع من مكانها
+    subtitleFonts:[path.join(__dirname,'fonts'),path.join(__dirname,'../../android/app/src/main/assets/fonts/translation-v2')].find(dir=>require('node:fs').existsSync(dir))??null,
     onEvent: publish,
     browserFetch: sourceBrowser?.fetch ?? null,
     sourceUserAgent: sourceBrowser?.userAgent,

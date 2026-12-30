@@ -14,6 +14,7 @@
 .v35 .flow-lines > * { grid-area: 1 / 1; min-width: 0; }
 .v35 .flow-off { opacity: 0; pointer-events: none; }
 .v35 :is(.cn-bill, .xb, .mg-hero, .uv-hero) { touch-action: pan-y; }
+.v35 .ah-stage { cursor: pointer; }
 .v35 .cn-bill-stage, .v35 .ah-art { isolation: isolate; }
 .v35 .cn-bill-art { position: absolute; inset: 0; display: block; }
 .v35 .cn-bill-art, .v35 .ah-art-layer { will-change: transform, opacity; }

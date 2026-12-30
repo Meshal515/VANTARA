@@ -1,14 +1,9 @@
 /**
  * أعمال المعاينة في «المظهر» وحدها: 24 عملًا: «Knuckle Weather» و«A Geometry of Sleep» و«Room Without Noon» بفن المالك وشعاراته، والبقية بأسماء وقصص من عندنا ورسوم مفتوحة الرخصة (CC BY) في
- * `/v35/demo/`. مصدر كل رسمة ورسامها ورخصتها في `tools/preview-art/sources.json`، ونسبتها تظهر تحت المعاينة (ART_CREDIT).
+ * `/v35/demo/`. مصدر كل رسمة ورسامها ورخصتها في `tools/preview-art/sources.json`، ونسبتها في «المساعدة» (art-credit.js).
  * البيانات بالشكل الذي ترسله المصادر، فترسمها وحدات التطبيق نفسها بلا شبكة. «رئيسيتي» تضع أعمال المستخدم مكانها (useWorks).
  */
 const ART = '/v35/demo';
-/** شرط الرخصة: الرسام والرخصة وأن الرسم عُدّل، داخل التطبيق. مكانها سطر في «المساعدة» لا تحت المعاينة (المالك، 30 ديسمبر). */
-export const ART_CREDIT = Object.freeze({
-  text: 'رسوم المعاينة، مقصوصة ومعالجة:',
-  links: [['David Revoy', 'https://www.peppercarrot.com'], ['Morevna Project', 'https://morevnaproject.org'], ['Blender Foundation', 'https://studio.blender.org'], ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'], ['CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/']],
-});
 const cover = (k) => `${ART}/${k}-cover.webp`;
 const wide = (k) => `${ART}/${k}-wide.webp`;
 

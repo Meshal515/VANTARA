@@ -102,10 +102,13 @@ export function whenDone(animation, fn) {
 
 // ───── M07 ظهور المحتوى: مرة لكل عنصر ─────
 const revealed = new WeakSet();
+const reveals = new WeakSet(); // حركات ظهور جارية: محتوى يدخل موصولًا (hold) يُلغي ظهوره الخاص، فلا يدخل مرتين
 export function reveal(nodes, { stagger = SHIFT.stagger, delay = 0 } = {}) {
   const list = [...(nodes ?? [])].filter((n) => n && typeof n === 'object' && !revealed.has(n) && n.isConnected !== false);
   for (const n of list) revealed.add(n);
   if (!list.length || reduced()) return;
+  // صفحته أو قسمه يدخل الآن: يدخل معه، لا بعده بظهور ثانٍ
+  if (list[0].closest?.('.page-in, .layering > .home-view')) return;
   const lite = tier() === 'lite';
   // من الآن لا من أول إطار: تطبيق يفتح ويقلع معًا يتأخر إطاره، فكانت الحركة تنتظره عند شفافية صفر والمحتوى الجاهز مخفي
   // حتى ثانية. بزمن بدء صريح يأتي الإطار المتأخر وقد مضت الحركة، فيظهر المحتوى كاملًا؛ والإطارات السريعة تراها كما هي
@@ -115,6 +118,7 @@ export function reveal(nodes, { stagger = SHIFT.stagger, delay = 0 } = {}) {
       { opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` },
       { opacity: 1, transform: 'none' },
     ], { duration: DUR.enter, easing: EASE.enter, delay: delay + (lite ? 0 : Math.min(i, SHIFT.staggerMax) * stagger), fill: 'backwards' });
+    if (a) reveals.add(a);
     if (a && typeof now === 'number') a.startTime = now;
   });
 }
@@ -137,6 +141,165 @@ export function fill(bar, ms, onDone) {
   a.onfinish = () => onDone?.();
   return { kill: () => { a.onfinish = null; a.cancel(); }, pause: () => a.pause(), resume: () => a.play() };
 }
+
+// ───── M12 الوصل: محتوى يتغيّر في مكانه ─────
+/**
+ * القديم والجديد معًا بتقدّم واحد (المالك، 30 ديسمبر 2026: «ما في شيء يعيد الرسم، شيء يكون في غير موضعه»): ما خرج يخفت من
+ * موضعه، وما دخل يظهر معه، والمشترك بينهما (البطاقة نفسها، العنوان نفسه) يمشي من مكانه القديم ولا يخفت، وما أزاحه القادم
+ * ينزلق إلى مكانه. كان القديم يُحذف في إطار والجديد يبدأ من الصفر، فتخلو الشاشة لحظة ويقفز ما تحتها.
+ *
+ *   const release = hold(host); …غيّر المحتوى…; release();   أو   weave(host, () => host.replaceChildren(…))
+ *
+ * القياس مرتان (قبل وبعد) لما على الشاشة وحولها وحده، والحركة opacity وtranslate. العقد الخارجة نفسها هي التي تخفت (لا نسخ
+ * منها)، فصورها مفكوكة. `roots`: عنصر، أو دالة ترجع جذور المحتوى. و`dir`: تبويب، فالمحتوى كله يتبدّل من جهة الاختيار.
+ */
+const GHOSTS = 'motion-ghosts';
+let claimed = null; // تبويب ضُغط ومعالجه لم ينتهِ: وصل محتواه له وحده، فلا يُوصل مرتين
+const LIMIT = Object.freeze({ seen: 320, ghosts: 24, moved: 40, unit: 60 });
+/** ما على الشاشة وحولها، من الأعلى إلى الأدنى: العنصر ← مستطيله وأبوه. */
+function sight(roots) {
+  const out = new Map(), h = globalThis.innerHeight || 0;
+  const visit = (n, parent) => {
+    if (out.size >= LIMIT.seen || n.nodeType !== 1 || n.inert || n.classList?.contains(GHOSTS)) return; // inert: قسم نائم أو شبح
+    const r = n.getBoundingClientRect?.();
+    if (!r || r.bottom < -0.6 * h || r.top > 1.6 * h) return;
+    // بلا مقاس: مخفي، أو غلاف display: contents لا صندوق له وما بداخله ظاهر
+    if (!(r.width || r.height) && globalThis.getComputedStyle?.(n).display !== 'contents') return;
+    out.set(n, { r, parent });
+    for (const c of n.children) visit(c, n);
+  };
+  for (const n of roots) visit(n, null);
+  return out;
+}
+/** كلام العنصر نفسه لا ما بداخله: يُكتب في مكانه (رقم، حالة، قصة وصلت) بلا عقدة تدخل أو تخرج. */
+const wordsOf = (n) => { let s = ''; for (const c of n.childNodes) if (c.nodeType === 3) s += c.data; return s.trim(); };
+const visible = (r) => r.bottom > 0 && r.top < (globalThis.innerHeight || 0);
+const artOf = (n) => [...(n.matches('img') ? [n] : n.querySelectorAll('img'))];
+/** بصمة ما يراه المستخدم: كلامه وصوره وأيقوناته. فارغة لحاوية كبيرة: يُبحث عن المشترك داخلها. */
+function signature(n) {
+  if (n.querySelectorAll('*').length > LIMIT.unit) return '';
+  const text = n.textContent.trim().replace(/\s+/g, ' '), art = artOf(n).map((i) => i.currentSrc || i.getAttribute('src')).join(), icons = [...(n.matches('svg') ? [n] : n.querySelectorAll('svg'))].map((i) => i.innerHTML).join();
+  return (text || art || icons) && text.length < 240 ? `${n.localName}|${text}|${art}|${icons}` : '';
+}
+export function hold(roots, { dir = 0 } = {}) {
+  const list = typeof roots === 'function' ? roots : () => [...roots.children].filter((n) => !n.classList.contains(GHOSTS));
+  const first = list();
+  if (reduced() || !first[0]?.getBoundingClientRect) return () => {};
+  const host = first[0].parentElement, before = sight(first), had = new WeakSet(), faded = new Map(), words = new Map(), buttons = new Map();
+  for (const n of before.keys()) { words.set(n, wordsOf(n)); if (n.localName === 'button') buttons.set(n, [n.disabled, n.disabled ? Number(getComputedStyle(n).opacity) : 1]); }
+  for (const n of first) { had.add(n); for (const c of n.querySelectorAll('*')) had.add(c); }
+  for (const a of globalThis.document?.getAnimations?.() ?? []) { const n = a.effect?.target; if (before.has(n) && !a.effect.pseudoElement) faded.set(n, Number(getComputedStyle(n).opacity)); }
+
+  return function release() {
+    if (!host.isConnected) return;
+    const roots2 = list(), after = sight(roots2);
+    const time = { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' }, shift = dir ? `translate3d(${SHIFT.swap * -dir}px, 0, 0)` : 'none';
+    const fresh = [...after.keys()].filter((n) => !had.has(n)), gone = [...before.keys()].filter((n) => !n.isConnected);
+    for (const n of fresh) if (reveals.has(owners.get(n))) cancel(n);
+
+    // المشترك: عنصر جديد يشبه خارجًا في كلامه وصوره ومقاسه هو نفسه عند العين
+    const pool = new Map(), same = new Map(), split = new Set(), taken = new Set();
+    const under = (map, n, set) => { for (let p = n; p; p = map.get(p)?.parent) if (set.has(p)) return true; return false; };
+    if (fresh.length) for (const n of gone) { const key = signature(n); if (key) pool.set(key, [...(pool.get(key) ?? []), n]); }
+    if (pool.size) for (const n of fresh) {
+      if (under(after, n, same)) continue;
+      const a = after.get(n).r, was = pool.get(signature(n))?.find((o) => { const b = before.get(o).r; return !under(before, o, taken) && Math.abs(a.width - b.width) < 3 && Math.abs(a.height - b.height) < 3; });
+      if (!was) continue;
+      same.set(n, was); taken.add(was);
+      for (let p = after.get(n).parent; p; p = after.get(p)?.parent) split.add(p);
+      for (let p = before.get(was).parent; p; p = before.get(p)?.parent) split.add(p);
+      // صورته كانت ظاهرة: لا تغيب حتى تُحمَّل من جديد (تبقى القديمة المفكوكة)، ولا تعيد ظهورها الأول وهي جاهزة
+      const old = artOf(was);
+      artOf(n).forEach((img, i) => {
+        if (!old[i]?.naturalWidth) return;
+        if (!img.complete || !img.naturalWidth) return void img.replaceWith(old[i]);
+        img.className = old[i].className;
+        for (const a of img.getAnimations?.() ?? []) a.finish();
+      });
+    }
+    // كلام تبدّل في عنصر باقٍ: القديم نسخة تخفت من موضعه، والعنصر يظهر بالجديد. ما فيه عناصر غير الكلام لا يخفت بها
+    const told = new Set([...after.keys()].filter((n) => words.has(n) && !n.childElementCount && visible(after.get(n).r) && wordsOf(n) !== words.get(n)));
+    for (const n of told) {
+      if (!words.get(n)) continue;
+      const old = n.cloneNode(false);
+      old.textContent = words.get(n);
+      before.set(old, before.get(n));
+      gone.push(old);
+    }
+    /** أعلى العناصر التي ينطبق عليها الشرط ولا مشترك تحتها. */
+    const tops = (map, nodes, skip) => { const out = new Set(); for (const n of nodes) if (!split.has(n) && !skip.has(n) && !under(map, n, out) && !under(map, n, skip) && visible(map.get(n).r)) out.add(n); return [...out]; };
+
+    // ما خرج: يبقى في موضعه ويخفت، داخل نسخ فارغة من آبائه فيبقى أسلوبه
+    const ghosts = tops(before, gone, taken).slice(0, LIMIT.ghosts);
+    if (ghosts.length) {
+      const box = Object.assign(document.createElement('div'), { className: GHOSTS, inert: true });
+      box.setAttribute('aria-hidden', 'true');
+      const styles = ghosts.map((n) => n.getAttribute('style'));
+      for (const n of ghosts) {
+        const { r, parent } = before.get(n);
+        n.style.cssText += `;position:absolute;inset:0 auto auto 0;margin:0;box-sizing:border-box;width:${r.width}px;height:${r.height}px;transition:none`;
+        let node = n;
+        for (let p = parent; p && p !== host; p = p.parentElement) { const c = p.cloneNode(false); c.className += ' motion-ghost-frame'; c.removeAttribute('style'); c.append(node); node = c; }
+        box.append(node);
+      }
+      host.append(box);
+      const at = ghosts.map((n) => n.getBoundingClientRect());
+      ghosts.forEach((n, i) => {
+        const { r } = before.get(n);
+        n.style.translate = `${r.left - at[i].left}px ${r.top - at[i].top}px`;
+        const a = n.animate([{ opacity: faded.get(n) ?? 1, transform: 'none' }, { opacity: 0, transform: dir ? `translate3d(${SHIFT.swap * dir}px, 0, 0)` : 'none' }], { ...time, fill: 'both' });
+        // العقدة ترجع كما كانت: شاشة قد تحتفظ بها وتعيدها
+        whenDone(a, () => { a.cancel(); if (styles[i] === null) n.removeAttribute('style'); else n.setAttribute('style', styles[i]); if (!i) box.remove(); });
+      });
+    }
+    // ما دخل: معه بالتقدّم نفسه. والتبويب يُدخل المحتوى كله من جهته
+    // صورة حلّت محل صورة: الجديدة كاملة تحت القديمة وهي تذوب، فلا تُرى الخلفية من بينهما
+    const covers = (n) => n.matches('img') && ghosts.some((g) => { const a = after.get(n).r, b = before.get(g).r; return g.matches('img') && Math.abs(a.top - b.top) < 2 && Math.abs(a.left - b.left) < 2 && Math.abs(a.width - b.width) < 2; });
+    const enter = (n) => (covers(n) ? null : run(n, [{ opacity: 0, transform: shift }, { opacity: 1, transform: 'none' }], time));
+    const swapped = dir ? roots2.filter((n) => !split.has(n) && !same.has(n)).slice(0, tier() === 'lite' ? LITE.swap : 4) : [];
+    swapped.forEach(enter);
+    const inside = new Set(swapped);
+    for (const n of tops(after, fresh, new Set(same.keys()))) if (!under(after, n, inside)) enter(n);
+    // ما بقي وأُزيح: ينزلق من مكانه، كلٌّ بما زاد على إزاحة أبيه. وحاوية شريط ثابت لا تأخذ إزاحة: تصير مرجعه بدل الشاشة
+    const moved = new Map();
+    let count = 0;
+    for (const [n, { r, parent }] of after) {
+      if (under(after, n, inside)) continue;
+      const up = moved.get(parent) ?? [0, 0], old = same.get(n) ?? n, was = before.get(old)?.r, turned = buttons.has(n) && buttons.get(n)[0] !== n.disabled, seen = told.has(n) ? 0 : faded.get(old) ?? (turned ? buttons.get(n)[1] : 1);
+      moved.set(n, up);
+      if (!was || (!visible(r) && !visible(was))) continue;
+      const d = [was.right - r.right, was.top - r.top], own = [d[0] - up[0], d[1] - up[1]];
+      const slides = (Math.abs(own[0]) >= 1 || Math.abs(own[1]) >= 1) && count < LIMIT.moved && !n.matches('[data-motion-fixed]') && !n.querySelector('[data-motion-fixed]') && getComputedStyle(n).display !== 'inline';
+      // أُعيد رسمه أو أُزيح وهو ما زال يظهر: يكمل ظهوره من حيث وصل
+      const resume = turned || (seen < 0.98 && (slides || old !== n || told.has(n))); // turned: زر تعطّل أو صار جاهزًا، يصير خافتًا أو كاملًا لا يقفز إليه
+      if (!slides && !resume) continue;
+      if (slides) { count += 1; moved.set(n, d); }
+      run(n, [{ ...(slides && { translate: `${own[0]}px ${own[1]}px` }), ...(resume && { opacity: seen }) }, slides ? { translate: '0px 0px' } : {}], time);
+    }
+  };
+}
+/** غيّر محتوى `host` موصولًا بما كان فيه. */
+export function weave(host, change, options) {
+  const release = claimed && (claimed.contains(host) || host.contains(claimed)) ? null : hold(host, options);
+  change();
+  release?.();
+}
+const said = new WeakMap();
+/**
+ * ارسم `host` إن تغيّر ما يقوله (`says`) وحده، موصولًا بما كان. بلا تغيّر لا تُمس عقدة ولا تُطلب صورة: الرجوع إلى شاشة كما
+ * تركتها يجدها كما هي. يعيد هل رُسم.
+ */
+export function repaint(host, says, change, options) {
+  const now = JSON.stringify(says);
+  if (said.get(host) === now && host.childElementCount) return false;
+  said.set(host, now);
+  weave(host, change, options);
+  return true;
+}
+/** صورة في ذاكرة المتصفح جاهزة لحظة بنائها: بلا ظهور أول، فلا تخفت كلما بُنيت بطاقتها من جديد. تُنادى بعد `src`. */
+export const settled = (img) => { if (img.complete && img.naturalWidth) img.classList.add('loaded'); return img; };
+/** بدّل صورة ظاهرة بأخرى مفكوكة في مكانها: القديمة تذوب فوقها. */
+export const swapImage = (old, next) => { if (old.parentElement) weave(old.parentElement, () => old.replaceWith(next)); };
 
 // ───── M08 السحب: بنر يمشي مع الإصبع ثم يقلب أو يرجع ─────
 /** السحبة تقلب إن طالت، أو قصرت وكانت نفضة سريعة (px/ms). */
@@ -204,7 +367,7 @@ const anchorIn = (host, bar) => [...host.children].find((c) => c === bar || c.co
 
 /**
  * يركّب مفتاح التبويب على جذر التطبيق: ضغطة تبويب ← بعد إعادة الرسم (إطار واحد) ينتقل التحديد من القديم
- * للجديد، ويدخل ما تحت الشريط من جهة الاتجاه. لا شيء يُكتب في الشاشات.
+ * للجديد، ويتبدّل ما تحت الشريط من جهة الاتجاه موصولًا بما كان. لا شيء يُكتب في الشاشات.
  */
 const installed = new WeakSet();
 export function installTabMotion(root, { isReduced = reduced } = {}) {
@@ -222,8 +385,12 @@ export function installTabMotion(root, { isReduced = reduced } = {}) {
     if (from === to && from >= 0) return;
     const index = [...host.children].indexOf(anchorIn(host, bar));
     const count = tabs.length;
-    const dir = to >= from ? 1 : -1;
+    // ما بعد الشريط يتبدّل من جهة الاتجاه (التالي من اليسار في واجهة عربية)، والقديم معه (M12). ما فيه شريط آخر لا يُمس
+    const content = () => [...host.children].slice(index + 1).filter((n) => !n.classList.contains(GHOSTS) && !n.matches?.('[role="tablist"]') && !n.querySelector?.('[role="tablist"]'));
+    const release = hold(content, { dir: to >= from ? 1 : -1 });
+    claimed = host;
     requestAnimationFrame(() => {
+      claimed = null;
       if (!host.isConnected) return;
       // المعالج قد يعيد بناء الشريط: بديله في الموضع نفسه من الصاحب وبعدد التبويبات نفسه
       const anchor = host.children[index] ?? null;
@@ -235,12 +402,7 @@ export function installTabMotion(root, { isReduced = reduced } = {}) {
         if (now[to] && !now[to].matches(SIZE_SWAP)) run(now[to], [{ scale: '0.88', opacity: 0.7 }, { scale: '1', opacity: 1 }], { duration: DUR.enter, easing: EASE.spring });
         if (from >= 0 && now[from] && !now[from].matches(SIZE_SWAP)) run(now[from], [{ scale: '1.06' }, { scale: '1' }], { duration: DUR.small, easing: EASE.enter });
       }
-      // المحتوى: ما بعد الشريط يدخل من جهة الاتجاه (التالي من اليسار في واجهة عربية)
-      const shift = SHIFT.swap * -dir;
-      const kids = [...host.children].slice(index + 1).filter((n) => !n.matches?.('[role="tablist"]') && !n.querySelector?.('[role="tablist"]'));
-      for (const k of kids.slice(0, tier() === 'lite' ? LITE.swap : 4)) {
-        run(k, [{ opacity: 0, transform: `translate3d(${shift}px, 0, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
-      }
+      release();
     });
   }, true);
 }

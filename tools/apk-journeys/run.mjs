@@ -26,7 +26,7 @@ import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
 import { readWelcomeWall, runChooser } from './entry-stage.mjs';
-import { arrangeHome, forgetArranged, leaveLook, openLook, readArranged } from './settings-stage.mjs';
+import { openArtCredit, arrangeHome, forgetArranged, leaveLook, openLook, readArranged } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 import { VISIBLE_FN } from './visible.mjs';
@@ -914,8 +914,10 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   await page.screenshot({ path: join(OUT, 'settings-look.png') }).catch(() => {});
   const after = await page.evaluate(leaveLook);
   if (look.ms == null || !look.art) throw new Error('المعاينة لم تظهر بفنها: ' + JSON.stringify(look));
-  if (look.names.length < 3 || !look.credit.includes('David Revoy')) throw new Error('الأنماط أو نسبة الرسوم غير ظاهرة: ' + JSON.stringify(look));
+  if (look.names.length < 3) throw new Error('الأنماط غير ظاهرة: ' + JSON.stringify(look));
   if (after.frames) throw new Error('إطار معاينة بقي بعد المغادرة: ' + JSON.stringify(after));
+  const credit = await page.evaluate(openArtCredit, VISIBLE_FN);
+  if (!credit.includes('David Revoy') || !credit.includes('CC BY 4.0')) throw new Error('نسبة رسوم المعاينة غير ظاهرة في «المساعدة»: ' + JSON.stringify(credit));
   const saved = await page.evaluate(arrangeHome);
   // كما يفعل المستخدم: يخرج للشاشة الرئيسية ثم يُغلق. WebView يكتب التخزين حين يغيب التطبيق لا لحظة الضغط
   await device.shell('input keyevent HOME');

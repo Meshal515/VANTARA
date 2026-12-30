@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindAccount, pref, prefDefs, resetPref, setPref } from '../../lib/prefs.js';
 import { accountPrefs } from '../../lib/account-prefs.js';
 import { heardFromPlayer } from '../../lib/tune/player.js';
-import { TUNE_PAGES } from '../../lib/tune/index.js';
+import { TUNE_PAGES, tuneGroups } from '../../lib/tune/index.js';
 import { CATEGORIES } from '../settings-center.js';
-import { renderTune, tuneIndex, tuneLine } from './tune.js';
+import { renderTune, tuneIndex } from './tune.js';
 
 let doc, sheet;
 const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -19,87 +19,121 @@ beforeEach(() => {
   bindAccount(null);
   for (const d of prefDefs()) resetPref(d.id);
 });
-function open(page = 'languages', extra = {}) {
+/** الصفحة كما هي: على الجوال أسطر وورقة، وعلى الكمبيوتر أسطر وعمود مفتوح. */
+function page(extra = {}) {
   const body = el('div'); doc.body.append(body);
-  const ctx = { el, glyph: () => '<svg></svg>', toast: vi.fn(), openSheet: (build) => { sheet = el('div'); doc.body.append(sheet); build(sheet); }, closeSheet() {}, wide: false, localMode: false, section: 'anime', art: () => null, page, ...extra };
+  let shut = null;
+  sheet = null;
+  const ctx = { el, glyph: () => '<svg></svg>', toast: vi.fn(), openSheet: (build) => { sheet = el('div'); doc.body.append(sheet); shut = build(sheet); }, closeSheet: () => { sheet?.remove(); shut?.(); sheet = null; }, wide: false, localMode: false, section: 'anime', art: () => null, page: 'watch', ...extra };
   renderTune(body, ctx);
-  const list = (id) => [...body.querySelectorAll(`[data-pref="${id}"] .tn-item`)].map((n) => n.dataset.id);
-  const key = async (id, lang, k) => { const e = new doc.defaultView.Event('keydown'); e.key = k; body.querySelector(`[data-pref="${id}"] .tn-item[data-id="${lang}"] .hs-grip`).dispatchEvent(e); await settle(); };
-  return { body, ctx, list, key, now: () => body.querySelector('.tn-file .is-on')?.textContent ?? null, line: () => body.querySelector('.tn-line').textContent };
+  const at = () => (ctx.wide ? body.querySelector('.tn-panel') : sheet);
+  const row = (id) => body.querySelector(`.tn-groups [data-row="${id}"]`);
+  return {
+    body, ctx, at, row, open: async (id) => { row(id).onclick(); await settle(); }, value: (id) => row(id).querySelector('.value')?.textContent ?? null,
+    list: (id) => [...at().querySelectorAll(`[data-pref="${id}"] .tn-item`)].map((n) => n.dataset.id),
+    key: async (id, lang, k) => { const e = new doc.defaultView.Event('keydown'); e.key = k; at().querySelector(`[data-pref="${id}"] .tn-item[data-id="${lang}"] .hs-grip`).dispatchEvent(e); await settle(); },
+    press: async (sel) => { at().querySelector(sel).onclick(); await settle(); },
+    plays: () => at().querySelector('.tn-file .is-on')?.textContent ?? null, line: () => at().querySelector('.tn-line').textContent,
+  };
 }
 
-describe('صفحة اللغات', () => {
-  it('ظاهرة في الإعدادات وحدها، لا تحت «المزيد»', () => {
-    expect(CATEGORIES.find((c) => c.id === 'languages')).toMatchObject({ title: 'اللغات', band: 'المشاهدة والقراءة' });
-    expect(prefDefs('languages').some((d) => d.more)).toBe(false);
+describe('صفحة المشاهدة: أسطر بقيمها، وكل سطر يفتح ضبطه وحده', () => {
+  it('صوت الأنمي والسينما والترجمة أول ما يُرى، بقيمها، ولا شيء مفتوح على الجوال', () => {
+    const p = page();
+    expect([...p.body.querySelectorAll('.st-group')][0].querySelector('h2').textContent).toBe('اللغة');
+    expect(['audio.anime', 'audio.cinema', 'subs.langs', 'play.wifi', 'play.next'].map(p.value)).toEqual(['اليابانية', 'الإنجليزية', 'العربية', 'تلقائية', 'بعد 10 ثوانٍ']);
+    expect(p.body.querySelectorAll('.tn-block, .tn-scene')).toHaveLength(0);
+    expect(sheet).toBeNull();
   });
-  it('يرتّب ويحذف ويضيف من البحث، وكل تغيير يظهر أثره في المعاينة ويُحفظ', async () => {
-    const p = open();
-    expect([p.list('audio.anime'), p.now(), p.line()]).toEqual([['ja', 'en'], 'اليابانية', 'لن أستسلم الآن.']);
+  it('يرتّب ويحذف ويضيف من البحث، وكل تغيير يظهر في المعاينة وفي السطر', async () => {
+    const p = page();
+    await p.open('audio.anime');
+    expect([p.list('audio.anime'), p.plays(), p.line()]).toEqual([['ja', 'en'], 'اليابانية', 'لن أستسلم الآن.']);
     await p.key('audio.anime', 'en', 'ArrowUp');
-    expect([p.list('audio.anime'), p.now()]).toEqual([['en', 'ja'], 'الإنجليزية']);
-    p.body.querySelector('[data-pref="audio.anime"] .tn-add').onclick();
-    const input = sheet.querySelector('input'); input.value = 'روسي'; input.oninput();
-    sheet.querySelector('.tn-lang[data-id="ru"]').onclick(); await settle();
+    expect([p.list('audio.anime'), p.plays(), p.value('audio.anime')]).toEqual([['en', 'ja'], 'الإنجليزية', 'الإنجليزية']);
+    await p.press('.tn-add');
+    const input = p.at().querySelector('input'); input.value = 'روسي'; input.oninput();
+    await p.press('.tn-lang[data-id="ru"]');
     expect(pref('audio.anime')).toEqual(['en', 'ja', 'ru']);
-    p.body.querySelector('.tn-item[data-id="en"] .tn-off').onclick(); await settle();
-    p.body.querySelector('.tn-item[data-id="ja"] .tn-off').onclick(); await settle();
-    expect([p.list('audio.anime'), p.now()]).toEqual([['ru'], 'الروسية']);
+    await p.press('.tn-back'); await p.press('.tn-item[data-id="en"] .tn-off'); await p.press('.tn-item[data-id="ja"] .tn-off');
+    expect([p.list('audio.anime'), p.plays()]).toEqual([['ru'], 'الروسية']);
   });
-  it('بلا لغة من قائمته في الملف: المعاينة تقول إنه يُسأل، وإن أطفأها يعمل صوت العمل', async () => {
-    const p = open();
-    p.body.querySelector('.ls-section[data-arg="cinema"]').onclick();
-    setPref('audio.cinema', ['fr']); await settle();
-    // لغة العمل الأصلية في الملف: لا سؤال
-    expect(p.now()).toBe('الكورية');
-    expect(p.body.querySelector('[data-pref="audio.cinema"]')).toBeTruthy();
-    expect(p.body.querySelector('[data-pref="audio.anime"]')).toBeNull();
+  it('خيار واحد: الضغطة تختار وتغلق، والسطر يتغير', async () => {
+    const p = page();
+    await p.open('play.next');
+    expect([...p.at().querySelectorAll('.st-option')]).toHaveLength(6);
+    await p.press('[data-value="0"]');
+    expect([sheet, p.value('play.next')]).toEqual([null, 'لا تعمل وحدها']);
   });
-  it('«لا تظهر وحدها» تطفئ سطر المعاينة، و«أرجع الافتراضي» يرجع كل ما في الصفحة', async () => {
-    const p = open();
-    expect(p.body.querySelector('.tn-reset')).toBeNull();
-    p.body.querySelector('[data-value="never"]').onclick(); await settle();
-    expect(p.body.querySelector('.tn-line').hidden).toBe(true);
-    p.body.querySelector('.tn-reset').onclick(); await settle();
-    expect([pref('subs.when'), p.body.querySelector('.tn-reset')]).toEqual(['always', null]);
+  it('الترجمة: «لا تظهر وحدها» يقولها السطر، و«الافتراضي» يرجع ما في هذا الضبط وحده', async () => {
+    const p = page();
+    setPref('play.skip', 30);
+    await p.open('subs.langs');
+    expect(p.at().querySelector('.tn-reset')).toBeNull();
+    await p.press('[data-value="never"]');
+    expect([p.value('subs.langs'), p.at().querySelector('.tn-line').hidden]).toEqual(['لا تظهر وحدها', true]);
+    await p.press('.tn-reset');
+    expect([pref('subs.when'), pref('play.skip'), p.value('play.skip')]).toEqual(['always', 30, '30 ثانية']);
   });
-  it('ما اختاره من المشغّل «لهذا العمل» يظهر باسمه، ويُرجع من هنا', async () => {
+  it('شكل الترجمة: أداة واحدة في كل مرة، والمعاينة والسطر بالشكل نفسه', async () => {
+    const p = page();
+    await p.open('subs.font');
+    expect([...p.at().querySelectorAll('.tn-block')]).toHaveLength(1);
+    await p.press('.tn-tool[data-value="subs.color"]'); await p.press('.tn-color[data-value="ffe45c"]');
+    await p.press('.tn-tool[data-value="subs.edge"]'); await p.press('[data-value="outline"]');
+    await p.press('.tn-tool[data-value="subs.size"]'); await p.press('[aria-label="الحجم: أكثر"]');
+    const cue = p.at().querySelector('.tn-cue');
+    expect([cue.style.color, cue.dataset.edge, p.at().querySelector('.tn-screen').style.getPropertyValue('--cue-size')]).toEqual(['#ffe45c', 'outline', '1.1']);
+    expect(p.row('subs.font').querySelector('.tn-sample').style.color).toBe('#ffe45c');
+  });
+  it('السيرفر: المعاينة تختار بترتيب ورقة السيرفرات نفسه', async () => {
+    const p = page();
+    await p.open('play.start');
+    const best = () => p.at().querySelector('.tn-servers .is-on').textContent;
+    await p.press('[data-value="clear"]'); expect(best()).toContain('4K');
+    await p.press('[data-value="direct"]'); await p.press('[data-value="fast"]'); expect(best()).toContain('مباشر، فوري');
+  });
+  it('ما اختاره من المشغّل «لهذا العمل» يظهر باسمه في ضبطه، ويُرجع منه', async () => {
     heardFromPlayer({ kind: 'audio', lang: 'ru', scope: 'work', work: 'anime:9', section: 'anime', title: 'ليل المدينة' });
-    const p = open();
-    const row = p.body.querySelector('.tn-work');
-    expect(row.textContent).toContain('ليل المدينة'); expect(row.textContent).toContain('الصوت: الروسية');
-    row.querySelector('.tn-off').onclick(); await settle();
-    expect([p.body.querySelector('.tn-work'), pref('audio.anime', { work: 'anime:9' })]).toEqual([null, ['ja', 'en']]);
+    const p = page();
+    await p.open('audio.anime');
+    expect(p.at().querySelector('.tn-own').textContent).toContain('ليل المدينة');
+    await p.press('.tn-own .tn-off');
+    expect([p.at().querySelector('.tn-own'), pref('audio.anime', { work: 'anime:9' })]).toEqual([null, ['ja', 'en']]);
   });
-  it('تغيير يصل من جهاز آخر يظهر والصفحة مفتوحة', async () => {
-    const p = open(); let row = { data: '{}' };
-    p.body.querySelector('.ls-section[data-arg="anime"]').onclick();
+  it('الكمبيوتر: الضبط عمود مفتوح بجانب الأسطر، ويتبدل مع السطر بلا ورقة', async () => {
+    const p = page({ wide: true });
+    expect(p.at().querySelector('h2').textContent).toBe('صوت الأنمي');
+    await p.open('play.speed');
+    expect([p.at().querySelector('h2').textContent, p.row('play.speed').classList.contains('is-open'), sheet]).toEqual(['السرعة', true, null]);
+  });
+  it('تغيير يصل من جهاز آخر يظهر والصفحة مفتوحة، وقيمة ليست من نوعها لا تُقبل', async () => {
+    const p = page(); let row = { data: '{}' };
     const bind = () => bindAccount(accountPrefs({ id: 'me', ids: prefDefs().map((d) => d.id), row: () => row, patch() {} }));
     bind();
     row = { data: JSON.stringify({ t_audio_anime: ['ko', 'ja'], t_subs_when: 'boom', privateAll: true }) }; bind(); await settle();
-    expect([p.list('audio.anime'), pref('subs.when')]).toEqual([['ko', 'ja'], 'always']);
+    expect([p.value('audio.anime'), pref('subs.when')]).toEqual(['الكورية', 'always']);
   });
   it('جهاز يرفض الحفظ: يُقال له، ولا تضيع ضغطته في هذه الجلسة', async () => {
-    const p = open();
+    const p = page();
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } });
-    p.body.querySelector('[data-value="other"]').onclick(); await settle();
+    await p.open('play.sleep'); await p.press('[data-value="60"]');
     expect(p.ctx.toast).toHaveBeenCalledWith(expect.stringContaining('رفض الحفظ'));
-    expect(pref('subs.when')).toBe('other');
+    expect(p.value('play.sleep')).toBe('ساعة');
   });
 });
 
-describe('كل صفحات الضبط', () => {
-  it('كل ضبط له مكان في صفحته، واسم، ونص يصله البحث', () => {
-    for (const [page, spec] of Object.entries(TUNE_PAGES)) {
-      const defs = prefDefs(page);
-      expect(defs.length, page).toBeGreaterThan(0);
+describe('كل ضبط', () => {
+  it('له سطر واحد في صفحته، واسم، ونص يصله البحث. وما في المشغّل وحده يُقال', () => {
+    for (const page of Object.keys(TUNE_PAGES)) {
       expect(CATEGORIES.some((c) => c.id === page), page).toBe(true);
-      for (const d of defs) {
-        expect(spec.sections.some((s) => `${page}.${s.id}` === d.group), d.id).toBe(true);
+      const rows = tuneGroups(page).flatMap((g) => g.rows), found = tuneIndex(page);
+      for (const d of prefDefs(page)) {
+        if (d.inPlayer) continue;
+        expect(rows.filter((r) => r.prefs.includes(d.id)), d.id).toHaveLength(1);
         expect(d.title, d.id).toBeTruthy();
-        expect(tuneIndex(page).some((x) => x.title === d.title && x.cat === page), d.id).toBe(true);
+        expect(found.some((x) => x.title.includes(d.title) || x.title === rows.find((r) => r.prefs.includes(d.id)).title), d.id).toBe(true);
       }
-      expect(tuneLine(page), page).toBeTruthy();
     }
   });
 });

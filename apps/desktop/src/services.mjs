@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { engineArgs, libtorrentArgs, engineOrder, selectTorrentFile } from './torrent-policy.mjs';
 import { autoSubtitles, chooseAudio, speaks } from './track-choice.mjs';
-import { mpvLanguages, readTune } from './player-tune.mjs';
+import { mpvLanguages, readTune, subtitleStyle } from './player-tune.mjs';
 export { engineArgs, libtorrentArgs, engineOrder, selectTorrentFile } from './torrent-policy.mjs';
 import { createPlaybackBudget } from './playback-budget.mjs';
 import { createStartupTrace } from './startup-trace.mjs';
@@ -375,7 +375,7 @@ export const PREWARM_ROLES=Object.freeze({
   // الحلقة التالية أثناء مشاهدة الحالية: وحده يعمل مع تشغيل قائم، وبعد أن يكتمل تنزيل الحالية حتى آخرها
   next:Object.freeze({rank:3,limit:1,head:8*1024*1024,tail:2*1024*1024}),
 });
-export function createDesktopServices({userData,binaries,onEvent=()=>{},platform=process.platform,videoHost=null,inputConf=null,firstFrameRecoveryMs=45000,firstFrameFailureMs=60000,windowTickMs=2000,windowLimits,holePuncher=null,dnsOverHttps=true,torrentMetadataStrategy='direct-index',torrentWarmup='container',replayCache=true,prewarmTtlMs=4*60*1000,torrentTestPeer=null,browserFetch=null,sourceUserAgent=SOURCE_USER_AGENT,warmTorrentMs=60000}) {
+export function createDesktopServices({userData,binaries,onEvent=()=>{},platform=process.platform,videoHost=null,inputConf=null,subtitleFonts=null,firstFrameRecoveryMs=45000,firstFrameFailureMs=60000,windowTickMs=2000,windowLimits,holePuncher=null,dnsOverHttps=true,torrentMetadataStrategy='direct-index',torrentWarmup='container',replayCache=true,prewarmTtlMs=4*60*1000,torrentTestPeer=null,browserFetch=null,sourceUserAgent=SOURCE_USER_AGENT,warmTorrentMs=60000}) {
   if (typeof userData!=='string'||!(binaries?.rqbit||binaries?.libtorrent)||!binaries?.mpv) throw new Error('إعداد البرامج المرفقة غير صالح');
   let current=null,closed=false;
   /** مضيفات طلبت تحققًا: تُطلب من جلسة المتصفح المخفي حتى هذا الوقت. */
@@ -1032,7 +1032,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     const freeMemory=freemem();
     const aheadMiB=freeMemory<2*1024**3?128:freeMemory<6*1024**3?256:512;
     const behindMiB=freeMemory<2*1024**3?32:freeMemory<6*1024**3?64:128;
-    const args=['--no-config','--idle=yes','--terminal=no','--force-window=yes','--keep-open=yes','--cache=yes','--cache-on-disk=no',`--cache-pause-wait=${START_CACHE_WAIT_SECONDS}`,`--demuxer-max-bytes=${aheadMiB}MiB`,`--demuxer-max-back-bytes=${behindMiB}MiB`,'--hwdec=auto-safe','--input-default-bindings=yes','--sub-auto=no',...mpvLanguages(state.tune),`--input-ipc-server=${state.ipc}`,`--title=${String(title??'VANTARA').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,300)}`,`--start=${position/1000}`,`--pause=${pause?'yes':'no'}`];
+    const args=['--no-config','--idle=yes','--terminal=no','--force-window=yes','--keep-open=yes','--cache=yes','--cache-on-disk=no',`--cache-pause-wait=${START_CACHE_WAIT_SECONDS}`,`--demuxer-max-bytes=${aheadMiB}MiB`,`--demuxer-max-back-bytes=${behindMiB}MiB`,'--hwdec=auto-safe','--input-default-bindings=yes','--sub-auto=no',...(subtitleFonts?[`--sub-fonts-dir=${subtitleFonts}`]:[]),...mpvLanguages(state.tune),`--input-ipc-server=${state.ipc}`,`--title=${String(title??'VANTARA').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,300)}`,`--start=${position/1000}`,`--pause=${pause?'yes':'no'}`];
     if(state.videoSurface)args.push(`--wid=${state.videoSurface.windowId}`,'--osc=no','--input-cursor=no');
     if(state.clip)args.push('--demuxer-max-bytes=48MiB',`--cache-secs=${state.clip.cacheSeconds}`,...(state.clip.end>position?[`--end=${state.clip.end/1000}`]:[]));
     state.fullCache={bytes:`${aheadMiB}MiB`};
@@ -1449,6 +1449,8 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     else if(command==='subtitle-select'&&Number.isSafeInteger(value)&&value<0&&[...state.subtitleCatalog.values()].some(t=>t.id===value))await loadSubtitle(state,{...[...state.subtitleCatalog.values()].find(t=>t.id===value),select:true});
     else if(command==='subtitle-select'&&Number.isSafeInteger(value)&&state.subtitleTracks.some(t=>t.id===value)) {chooseSubtitle(state,null);await ipcCommand(state,['set_property','sid',value]);}
     else if(command==='subtitle-delay'&&Number.isFinite(value)&&Math.abs(value)<=60000)await ipcCommand(state,['set_property','sub-delay',value/1000]);
+    // شكل الترجمة كما اختاره الشخص. خاصية لا يعرفها إصدار mpv أقدم تُتجاوز، والبقية تعمل
+    else if(command==='subtitle-style'){for(const [name,option]of subtitleStyle(value))await ipcCommand(state,['set_property',name,option]).catch(()=>{});}
     else if(command==='subtitle-size'&&Number.isFinite(value)&&value>=20&&value<=80)await ipcCommand(state,['set_property','sub-font-size',value]);
     else throw new Error('أمر مشغل غير مسموح');
   }

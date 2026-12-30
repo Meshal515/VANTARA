@@ -1,47 +1,21 @@
 /**
- * الإعدادات الرئيسية: بحث يصل إلى أي خيار في أي فئة، ثم بابا الشكل («المظهر» و«رئيسيتي») بأعمالك، ثم الفئات بحالتها الآن لا
- * بوصفها. على الكمبيوتر هذه القائمة عمود ثابت، والمحتوى بجانبها.
+ * الإعدادات الرئيسية (المالك، 31 ديسمبر 2026): البحث، ثم حسابك، ثم «إدارة الخادم» لمالكه، ثم أسماء الصفحات. لا بطاقات مصورة ولا
+ * شرح تحت الأسماء. على الكمبيوتر هذه القائمة عمود ثابت والصفحة بجانبها.
  */
-// صور هذه الشاشة أعمال المستخدم نفسه (o.art). رسوم المعاينة مكانها «المظهر» وحده.
 const image = (src) => Object.assign(new Image(), { src, alt: '', decoding: 'async' });
-const OTHER = { manga: 'anime', anime: 'cinema', cinema: 'manga' };
-
-/** بطاقة باب: مشهد عريض وغلاف يطل من زاويته وفعل مقتطع في حافته (لغة «آخر المشاهدات» في مكتبتي). */
-function door({ el, glyph, id, title, line, section, icon, run, current, art }) {
-  const b = el('button', `sg-door${current ? ' is-current' : ''}`);
-  b.type = 'button';
-  b.dataset.cat = id;
-  if (current) b.setAttribute('aria-current', 'page');
-  const scene = el('span', `sg-door-scene is-${section}`);
-  const pic = art?.(section, 'wide');
-  if (pic) scene.append(image(pic)); else scene.classList.add('is-bare');
-  const small = art?.(OTHER[section], 'cover');
-  const cover = el('span', 'sg-door-cover');
-  if (small) cover.append(image(small));
-  const cut = el('span', 'sg-door-cut');
-  cut.innerHTML = glyph(icon, { size: 22, solid: true });
-  const text = el('span', 'sg-door-text');
-  text.append(el('strong', null, title), el('small', null, line));
-  b.append(scene, ...(small ? [cover] : []), cut, text);
-  b.onclick = run;
-  return b;
-}
 
 /**
  * @param {HTMLElement} body
- * @param {{ el, glyph, me: {node: Node, name: string, line: string, open: Function}, categories: object[], current: string|null, wide: boolean,
- *   section: string, lines: Record<string, string>, warn: Set<string>, open: (id: string) => void, owner: Function|null, version: string, index: () => Array<{cat: string, title: string, text: string}> }} o
+ * @param {{ el, glyph, me: { node: Node, name: string, line: string, open: Function }, server: { node: Node, name: string, line: string, waiting?: Promise<number>|null }|null,
+ *   categories: object[], current: string|null, wide: boolean, warn: Record<string, string>, values?: Record<string, string|null>, open: (id: string, at?: object|null) => void, version: string, index: () => Array<{ cat: string, title: string, text: string, row?: string }> }} o
  */
 export function renderSettingsHome(body, o) {
   const { el, glyph } = o;
   const root = el('div', `sg${o.wide ? ' sg--wide' : ''}`);
   const search = el('label', 'sg-search');
   search.innerHTML = glyph('search', { size: 20 });
-  const input = el('input');
-  input.type = 'search';
-  input.placeholder = 'ابحث في كل الإعدادات';
-  input.setAttribute('aria-label', 'ابحث في كل الإعدادات');
-  input.enterKeyHint = 'search';
+  const input = Object.assign(el('input'), { type: 'search', placeholder: 'ابحث في الإعدادات', enterKeyHint: 'search' });
+  input.setAttribute('aria-label', 'ابحث في الإعدادات');
   search.append(input);
 
   const results = el('div', 'sg-results');
@@ -51,20 +25,29 @@ export function renderSettingsHome(body, o) {
   const main = el('div', 'sg-main');
   const byId = new Map(o.categories.map((c) => [c.id, c]));
 
-  const me = el('button', 'sg-me');
-  me.type = 'button';
-  const who = el('span', 'sg-text');
-  const name = el('strong', null, o.me.name);
-  name.dir = 'auto';
-  const handle = el('small', null, o.me.line);
-  handle.dir = 'auto';
-  who.append(name, handle);
-  me.append(o.me.node, who);
-  me.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon sg-chev', size: 18 }));
-  me.onclick = o.me.open;
-
-  const doors = el('div', 'sg-doors');
-  doors.append(...[['appearance', 'palette', o.section], ['myHome', 'home', OTHER[o.section]]].filter(([id]) => byId.has(id)).map(([id, icon, section]) => door({ el, glyph, id, icon, section, art: o.art, title: byId.get(id).title, line: o.lines[id] ?? byId.get(id).sub, current: o.current === id, run: () => o.open(id) })));
+  /** حسابك، وخادمك: وجه واسم وسطر. */
+  const card = (id, { node, name, line }, run) => {
+    const b = el('button', `sg-me${id && o.current === id ? ' is-current' : ''}`);
+    b.type = 'button';
+    if (id) b.dataset.cat = id;
+    if (id && o.current === id) b.setAttribute('aria-current', 'page');
+    const text = el('span', 'sg-text');
+    const title = el('strong', null, name), small = el('small', null, line);
+    title.dir = small.dir = 'auto';
+    text.append(title, small);
+    b.append(node, text);
+    b.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon sg-chev', size: 18 }));
+    b.onclick = run;
+    return b;
+  };
+  const who = el('div', 'sg-who');
+  who.append(card(null, o.me, o.me.open));
+  if (o.server) {
+    const mine = card('serverManage', o.server, () => o.open('serverManage'));
+    who.append(mine);
+    // من ينتظر موافقتك يُعرف من هنا
+    void Promise.resolve(o.server.waiting).then((n) => { if (n) { const small = mine.querySelector('small'); small.textContent = n === 1 ? 'طلب انضمام ينتظرك' : n === 2 ? 'طلبا انضمام ينتظرانك' : n > 10 ? `${n} طلب انضمام ينتظرك` : `${n} طلبات انضمام تنتظرك`; small.classList.add('is-warn'); } }).catch(() => {});
+  }
 
   const row = (c) => {
     const b = el('button', `sg-row${o.current === c.id ? ' is-current' : ''}`);
@@ -73,27 +56,21 @@ export function renderSettingsHome(body, o) {
     if (o.current === c.id) b.setAttribute('aria-current', 'page');
     b.innerHTML = glyph(c.icon, { size: 24, solid: true });
     const text = el('span', 'sg-text');
-    text.append(el('strong', null, c.title), el('small', o.warn?.has(c.id) ? 'is-warn' : null, o.lines[c.id] ?? c.sub));
+    text.append(el('strong', null, c.title));
+    if (o.warn[c.id]) text.append(el('small', 'is-warn', o.warn[c.id]));
     b.append(text);
+    if (o.values?.[c.id]) b.append(el('span', 'sg-value', o.values[c.id]));
     b.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon sg-chev', size: 18 }));
     b.onclick = () => o.open(c.id);
     return b;
   };
-  const rest = o.categories.filter((c) => !['appearance', 'myHome'].includes(c.id));
-  const groups = [...new Set(rest.map((c) => c.band))].map((band) => {
-    const g = el('section', 'sg-group');
-    g.append(el('h2', null, band || 'فانتارا'), ...rest.filter((c) => c.band === band).map(row));
+  const bands = [...new Set(o.categories.map((c) => c.band))].map((band) => {
+    const g = el('nav', 'sg-group');
+    g.setAttribute('aria-label', band === 1 ? 'الإعدادات' : 'الحساب والمساعدة');
+    g.append(...o.categories.filter((c) => c.band === band).map(row));
     return g;
   });
-  if (o.owner) {
-    const b = row({ id: 'owner', icon: 'shield', title: 'لوحة المالك', sub: 'الحسابات والأجهزة ومفاتيح الاستعادة' });
-    b.onclick = o.owner;
-    (groups.find((g) => g.querySelector('[data-cat="accounts"]')) ?? groups.at(-1))?.append(b);
-  }
-  main.append(...(o.wide ? [me, ...groups] : [doors, me, ...groups]));
-  // الكمبيوتر: البابان صفّان في أول القائمة أيضًا، فهي كل الإعدادات في عمود واحد
-  if (o.wide) groups[0].querySelector('h2').after(...['appearance', 'myHome'].filter((id) => byId.has(id)).map((id) => row(byId.get(id))));
-  main.append(el('p', 'sg-version', o.version));
+  main.append(who, ...bands, el('p', 'sg-version', o.version));
 
   let index = null;
   const fold = (s) => String(s ?? '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
@@ -104,51 +81,29 @@ export function renderSettingsHome(body, o) {
     // القائمة قصرت: الحقل يبقى أمام العين لا خلف الترويسة
     search.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     if (!needle) return;
-    index ??= [...o.categories.map((c) => ({ cat: c.id, title: c.title, text: c.sub })), ...o.index()];
+    index ??= [...o.categories.map((c) => ({ cat: c.id, title: c.title, text: c.words ?? '' })), ...o.index()];
     const words = needle.split(/\s+/);
     const seen = new Set();
-    const hits = index.filter((x) => { const hay = fold(`${x.title} ${x.text} ${byId.get(x.cat)?.title ?? ''}`); const key = `${x.cat}|${x.title}`; return words.every((w) => hay.includes(w)) && !seen.has(key) && seen.add(key); })
+    const hits = index.filter((x) => { const hay = fold(`${x.title} ${x.text} ${x.in ?? byId.get(x.cat)?.title ?? ''}`); const key = `${x.cat}|${x.title}`; return words.every((w) => hay.includes(w)) && !seen.has(key) && seen.add(key); })
       .sort((a, b) => Number(!fold(a.title).includes(needle)) - Number(!fold(b.title).includes(needle))).slice(0, 24);
     if (!hits.length) return void results.replaceChildren(el('p', 'sg-none', 'لا شيء بهذا الاسم في الإعدادات.'));
     results.replaceChildren(...hits.map((x) => {
-      const c = byId.get(x.cat);
       const b = el('button', 'sg-row');
       b.type = 'button';
-      b.innerHTML = glyph(c.icon, { size: 24, solid: true });
+      b.innerHTML = glyph(x.icon ?? byId.get(x.cat)?.icon ?? 'sliders', { size: 24, solid: true });
       const text = el('span', 'sg-text');
-      text.append(el('strong', null, x.title), el('small', null, x.title === c.title ? c.sub : `في ${c.title}`));
+      const place = x.in ?? byId.get(x.cat)?.title;
+      text.append(el('strong', null, x.title), ...(place && place !== x.title ? [el('small', null, place)] : []));
       b.append(text);
       b.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon sg-chev', size: 18 }));
-      b.onclick = () => o.open(x.cat, x.title);
+      b.onclick = () => o.open(x.cat, x);
       return b;
     }));
   };
 
   root.append(search, results, main);
   body.append(root);
-  return { root, doors };
-}
-
-/** الكمبيوتر قبل اختيار فئة: البابان بحجمهما، وما يُبدَّل كثيرًا تحتهما. */
-export function renderSettingsWelcome(body, { el, glyph, doors, quick, now = [], open }) {
-  const box = el('div', 'sg-welcome');
-  box.append(doors);
-  if (now.length) {
-    const g = el('section', 'sg-now');
-    g.append(el('h2', null, 'حالتك الآن'), ...now.map((x) => {
-      const b = el('button', 'sg-row');
-      b.type = 'button';
-      b.innerHTML = glyph(x.icon, { size: 24, solid: true });
-      const text = el('span', 'sg-text');
-      text.append(el('strong', null, x.line), el('small', x.warn ? 'is-warn' : null, x.title));
-      b.append(text);
-      b.onclick = () => open(x.id);
-      return b;
-    }));
-    box.append(g);
-  }
-  if (quick.length) { const g = el('section', 'sg-quick'); g.append(el('h2', null, 'بلمسة واحدة'), ...quick); box.append(g); }
-  body.append(box);
+  return { root };
 }
 
 /** يُبرز خيارًا وصل إليه المستخدم من البحث: ينزل إليه ويومض مرة. */
@@ -187,6 +142,8 @@ export function friendMirror({ el, avatar, name, privacy, mine }) {
     f.append(pic$, el('figcaption', null, label));
     shelf.append(f);
   }
-  card.append(el('h2', null, 'كيف يراك أصدقاؤك'), scene, line, shelf);
+  // بلا عمل الآن لا مشهد فارغ: اسمك وحالك وقوائمك
+  card.classList.toggle('is-quiet', !scene.childElementCount);
+  card.append(...(scene.childElementCount ? [scene] : []), line, shelf);
   return card;
 }

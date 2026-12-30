@@ -2,7 +2,7 @@ import { parseHTML } from 'linkedom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HOME_STYLES, applyMotion, homeStyleOf, patchAppearance, readAppearance, stylesOf } from './appearance.js';
 import { readStructure } from './experience.js';
-import { CATEGORIES, STUDIOS, isStudio } from './settings-center.js';
+import { CATEGORIES, LOOKS, STUDIOS, parentOf, placeOf } from './settings-center.js';
 
 const memory = (init = {}) => {
   const m = new Map(Object.entries(init));
@@ -38,19 +38,14 @@ describe('مركز الإعدادات', () => {
     globalThis.document = doc;
   });
 
-  // عشر فئات اعتمدها المالك (4 ديسمبر 2026)، و«رئيسيتي» أضافها (30 ديسمبر 2026: نظام الكتالوجات)، ومعها صفحات الضبط في
-  // مجموعتها («أهم شيء الإعدادات أبيها شاملة كاملة»، 30 ديسمبر 2026)
-  it('الفئات بترتيب التصميم المعتمد ومعها «رئيسيتي»، وكل مجموعة إعدادات قديمة لها فئة', () => {
-    expect(CATEGORIES.map((c) => c.title)).toEqual([
-      'المظهر', 'رئيسيتي', 'الإشعارات', 'اللغات', 'التشغيل والقراءة', 'الإضافات والمصادر', 'التحميلات والتخزين',
-      'الخصوصية والأصدقاء', 'الحساب والأمان', 'المزامنة والنسخ الاحتياطي', 'المزايا الإضافية', 'المساعدة وعن التطبيق', 'المتقدم',
-    ]);
-    expect(CATEGORIES.filter((c) => isStudio(c.id)).map((c) => c.id)).toEqual(['appearance', 'myHome']);
-    expect([...new Set(CATEGORIES.map((c) => c.band))]).toEqual(['تجربتك', 'المشاهدة والقراءة', 'المحتوى', 'أنت', '']);
-    const mapped = CATEGORIES.flatMap((c) => c.groups);
-    for (const old of ['المظهر', 'الحساب', 'الخصوصية', 'ما يراه أصدقاؤك', 'ما تراه أنت', 'التنبيهات', 'الترجمة', 'ملفات الترجمة على الجوال', 'المحتوى', 'أدوات Debug', 'منطقة الخطر', 'حالة المزامنة']) {
-      expect(mapped, old).toContain(old);
-    }
+  // المالك، 31 ديسمبر 2026: «أول شيء البحث، ثم تحته البروفايل، ثم إدارة الخادم إذا أنت المالك… وبعدها الأصدقاء»، و«المظهر تبويب
+  // طبيعي ورئيسيتي تبويب داخله»، و«ابيه منطقي وسهل ومب زحمة أبدًا». ينسخ ترتيب 4 ديسمبر وبطاقتي 30 ديسمبر
+  it('الأصدقاء أولًا، و«المظهر» اسم كغيره وفيه «رئيسيتي»، وكل اسم سطر واحد بلا شرح', () => {
+    expect(CATEGORIES.map((c) => c.title)).toEqual(['الأصدقاء والخصوصية', 'المشاهدة', 'القراءة', 'المظهر', 'المحتوى', 'المزايا الإضافية', 'الإشعارات', 'الحساب والأمان', 'المزامنة والنسخ', 'المساعدة']);
+    expect(CATEGORIES.some((c) => 'sub' in c)).toBe(false);
+    expect(LOOKS.map((t) => t.title)).toEqual(['الشكل', 'رئيسيتي']);
+    expect([placeOf('myHome'), placeOf('playback'), placeOf('alerts')]).toEqual([{ pane: 'appearance', tab: 'myHome' }, { pane: 'read', tab: null }, { pane: 'alerts', tab: null }]);
+    expect([parentOf('trust', { owner: true }), parentOf('trust'), parentOf('storage'), parentOf('watch')]).toEqual(['serverManage', 'accounts', 'content', null]);
   });
 
   // قرار المالك (30 ديسمبر 2026): معاينة حية بعمل بلا حقوق بدل اللقطات الثابتة. لا صورة من مجلد اللقطات القديم

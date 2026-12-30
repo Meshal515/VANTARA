@@ -19,7 +19,9 @@ import { isNativeRuntimeCopy } from '../addons/cloudstream-runtime.js';
 import { nativeAddonPreparation } from '../addons/native-preparation.js';
 import { isNative, webPlugin, desktopPlugin } from '../pwa/platform.js';
 import { withImdbEpisode } from './anime-imdb.js';
+import { pref } from './prefs.js';
 import { playerTune } from './tune/player.js';
+import { wantedQuality } from './tune/watching.js';
 import { animeTitle } from './anime-title.js';
 import { beginDiscovery, isDiscoveryDebug, setDiscoveryDebug } from './discovery-diagnostics.js';
 
@@ -531,7 +533,7 @@ export async function episodes(anime) {
  */
 /** أقصى انتظار لاكتشاف الإضافات قبل بدء المصادر الأصلية (#323 U-09). */
 const ADDON_QUICK_MS = 1200;
-export async function prepare({ copies, episode, quality = 1080, variant = 'SUB', preferredSourceId = null, preferredServer = null, probe = false, session = undefined, identity = null, signal = undefined, pinned = false }) {
+export async function prepare({ copies, episode, quality = wantedQuality() ?? (pref('play.start') === 'clear' ? 2160 : 1080), variant = 'SUB', preferredSourceId = null, preferredServer = null, probe = false, session = undefined, identity = null, signal = undefined, pinned = false }) {
   signal?.throwIfAborted();
   const plugin = bridge();
   const native = isNative() && plugin?.appendAddonStreams;
