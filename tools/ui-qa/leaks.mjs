@@ -28,8 +28,8 @@ const cycles = {
     await p.waitForFunction(() => Boolean(document.querySelector('#home.active')), null, { timeout: 10000 }); await sleep(1500);
   },
   work: async (p, i) => {
-    await click(p, '#bottomNav [data-arg="search"]'); await sleep(300); await p.fill('#searchInput', `Work ${11 + (i % 2)}`); await sleep(1100);
-    await click(p, '#searchGrid > *'); await sleep(1200); await click(p, '#readCta'); await sleep(900); await goHome(p);
+    await click(p, '#bottomNav [data-arg="search"]'); await sleep(300); await click(p, '#worldSearch .dw-worlds [data-v=manga]'); await p.fill('.dw-input', `Work ${11 + (i % 2)}`); await sleep(1100);
+    await p.evaluate(() => [...document.querySelectorAll('.dw-results button')].find((b) => /Work \d/.test(b.textContent))?.click()); await sleep(1200); await click(p, '#readCta'); await sleep(900); await goHome(p);
   },
   pages: async (p) => {
     for (const arg of ['library', 'settings', 'notifications', 'search']) { await click(p, `[data-act="navTo"][data-arg="${arg}"]`); await sleep(450); }

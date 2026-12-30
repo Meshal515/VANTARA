@@ -90,6 +90,17 @@ describe('«اكتشف» الواحد', () => {
     expect(root.textContent).not.toContain('STALE');
     vi.useRealTimers();
   });
+  it('عمل من مصدرك يطابق اسم البحث: يأتي بترتيبه، لا يختفي خلف «الكل» في آخر القائمة', async () => {
+    const { ctx } = setup();
+    ctx.sourceManga = async () => [item('manga', 950, { title: 'Hidden Work', names: undefined, synonyms: undefined, score: null, popularity: undefined })];
+    const search = createSearchPage(ctx);
+    search.open({ focus: false });
+    net.search = async (_q, o) => { o.onWorld('anime', []); o.onWorld('manga', many('manga', 900, 9)); o.onWorld('cinema', []); };
+    const root = document.getElementById('worldSearch'), input = root.querySelector('.dw-input');
+    input.value = 'hidden work'; input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(root.querySelector('.dw-results').textContent).toContain('Hidden Work'), { timeout: 2000 });
+    search.destroy();
+  });
   it('التصنيف يفتح صفحته، والعالم يتبدّل داخلها بلا مغادرة', async () => {
     const asked = [];
     net.browse = async (spec) => { asked.push(spec.world); return { items: many(spec.world === 'all' ? 'anime' : spec.world, 1, 5), hasNext: false }; };

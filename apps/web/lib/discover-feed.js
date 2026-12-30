@@ -350,7 +350,7 @@ export async function searchAll(q, { onWorld = () => {}, signal, loose = null, c
     onWorld('anime', rankResults(q, anime));
     onWorld('manga', rankResults(q, media(d.m, { search: true })));
   }).catch(() => { onWorld('anime', null); onWorld('manga', null); });
-  const cine = cinema(q).then((l) => onWorld('cinema', rankResults(q, unique(l.map(fromCinema).filter(Boolean)).slice(0, 24))), () => onWorld('cinema', null));
+  const cine = cinema(q, { strict: true }).then((l) => onWorld('cinema', rankResults(q, unique(l.map(fromCinema).filter(Boolean)).slice(0, 24))), () => onWorld('cinema', null));
   await Promise.all([ani, cine]);
 }
 
