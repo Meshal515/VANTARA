@@ -82,6 +82,32 @@ describe('«لست أنا» يعيد الحساب لصاحبه', () => {
   });
 });
 
+// بلاغ المالك (30 ديسمبر 2026): «انفتح حسابك من جهاز جديد» يرجع كل دخول وقد أكّد ثلاث مرات
+describe('«هذا أنا» يُجاب عنه مرة للحساب كله', () => {
+  const added = (s: Awaited<ReturnType<typeof setup>>, id = 'added', pending = '[]') => s.db.prepare(
+    "INSERT INTO security_events (id, user_id, kind, actor_device_id, actor_added_at, prior, pending_revocations, created_at, undo_until, status) VALUES (?, ?, 'device_added', ?, ?, NULL, ?, ?, ?, 'OPEN')",
+  ).run(id, USER, thief.deviceId, Date.now() - 1000, pending, Date.now() - 1000, Date.now() + DAY);
+  const confirm = (s: Awaited<ReturnType<typeof setup>>, eventId: string, device = mine) => s.call('/v1/security/confirm', { userId: USER, ...device, eventId });
+
+  it('بعد التأكيد من جهاز لا يُسأل أي جهاز آخر، ولا يُلغى بعدها', async () => {
+    const s = await setup();
+    added(s);
+    expect((await s.events()).map((e) => e.id)).toEqual(['added']);
+    expect((await confirm(s, 'added')).status).toBe(200);
+    expect(await s.events()).toEqual([]);
+    expect((await s.undo('added')).status).toBe(409);
+  });
+
+  it('الجهاز الجديد لا يؤكد نفسه، ولا جهاز بلا برهان، ولا تأكيد يستعجل إخراج جهاز مؤجل', async () => {
+    const s = await setup();
+    added(s); added(s, 'kicks', JSON.stringify([mine.deviceId]));
+    expect((await confirm(s, 'added', thief)).status).toBe(409);
+    expect((await confirm(s, 'added', { ...mine, deviceCredential: 'wrong-credential-000000000000009' })).status).toBe(401);
+    expect((await confirm(s, 'kicks')).status).toBe(409);
+    expect((await s.events()).map((e) => e.id).sort()).toEqual(['added', 'kicks']);
+  });
+});
+
 /** يشغّل `during` مرة قبل أول عبارة تطابق `match`: طلب آخر وصل بين القراءة والكتابة. */
 function interleave(env: any, match: RegExp, during: () => Promise<unknown>) {
   let armed = true;
