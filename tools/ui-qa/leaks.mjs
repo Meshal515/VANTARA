@@ -36,8 +36,8 @@ const cycles = {
     for (const act of ['openDrawer', 'openCategories', 'openCollection']) { await goHome(p); await click(p, `#home [data-act="${act}"]`); await sleep(500); }
     await goHome(p);
   },
-  anime: async (p, i) => { await p.evaluate((i) => { document.getElementById('sectionSwitch').click(); }, i); await sleep(450); await click(p, '#secOpt-anime'); await sleep(900); await click(p, '#animeHome [role="link"], #animeHome .work-card, #animeHome [data-anime]'); await sleep(1400); await goHome(p); await click(p, '#sectionSwitch'); await sleep(450); await click(p, '#secOpt-manga'); await sleep(700); },
-  cinema: async (p) => { await click(p, '#sectionSwitch'); await sleep(450); await click(p, '#secOpt-cinema'); await sleep(900); await click(p, '#cinemaHome [role="link"], #cinemaHome .work-card'); await sleep(1400); await goHome(p); await click(p, '#sectionSwitch'); await sleep(450); await click(p, '#secOpt-manga'); await sleep(700); },
+  anime: async (p, i) => { await p.evaluate((i) => { document.getElementById('sectionSwitch').click(); }, i); await sleep(450); await click(p, '#secOpt-anime'); await sleep(900); await click(p, '#animeHome .an-card'); await sleep(1400); await goHome(p); await click(p, '#sectionSwitch'); await sleep(450); await click(p, '#secOpt-manga'); await sleep(700); },
+  cinema: async (p) => { await click(p, '#sectionSwitch'); await sleep(450); await click(p, '#secOpt-cinema'); await sleep(900); await click(p, '#cinemaHome .cn-poster'); await sleep(1400); await goHome(p); await click(p, '#sectionSwitch'); await sleep(450); await click(p, '#secOpt-manga'); await sleep(700); },
 };
 for (const name of which) {
   const h = await open(); const p = h.page;

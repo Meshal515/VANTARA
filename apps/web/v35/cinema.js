@@ -411,7 +411,6 @@ export function createCinema(deps) {
   function cinemaCardsSection() {
     return (cinemaCardsSection$ ??= createCinemaCards({
       get watchAll() { return watchAll; },
-      get writeJson() { return writeJson; },
       get userKey() { return userKey; },
       get currentUser() { return currentUser; },
       get me() { return me; },
@@ -433,6 +432,8 @@ export function createCinema(deps) {
       get text() { return text; },
       get opener() { return opener; },
       get genreCovers() { return genreCovers; },
+      get readJson() { return readJson; },
+      get writeJson() { return writeJson; },
       get GENRES() { return GENRES; },
     }));
   }

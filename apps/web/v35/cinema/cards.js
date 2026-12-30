@@ -6,7 +6,7 @@ import { openWatchMenu, watchMenuItems } from '../watch-menu.js';
 
 export function createCinemaCards(ctx) {
   const { GENRES, chartLines, continuing, currentUser, deps, el, genreCovers, image, inList, me, opener, posterCard, refOf, renderLibrary, text, toast, toggleList, userKey, watchAll, writeJson } = ctx;
-  // live: button, genreAr, state, sync
+  // live: readJson, button, genreAr, state, sync
 
   /** حذف عمل من «آخر المشاهدات»: من الجهاز والحساب، ومن كل بطاقة ظاهرة له. */
   function removeWatch(w) {
@@ -82,8 +82,15 @@ export function createCinemaCards(ctx) {
     return s;
   }
 
-  // صور الأنواع التي لم تجد عملًا في الرئيسية: تُجلب مرة واحدة في الجلسة من قائمة النوع
-  const genreArt = new Map();
+  // صور الأنواع التي لم تجد عملًا في الرئيسية: تُجلب من قائمة النوع، وتُحفظ أسبوعًا. كانت تُطلب من جديد مع كل فتح للتطبيق
+  // (قائمة كاملة لكل بلاطة، حتى 14 طلبًا) ولو لم تُفتح السينما، لأن الأقسام تُجهَّز وهي مخفية
+  const GENRE_ART_KEY = 'vantara.cinema.genreArt.v1', GENRE_ART_MS = 7 * 86_400_000;
+  const genreArt = new Map(Object.entries(ctx.readJson(GENRE_ART_KEY, {})).filter(([, m]) => m?.background && Date.now() - m.at < GENRE_ART_MS));
+  const keepGenreArt = (g, m) => {
+    const kept = { background: m.background, at: Date.now() };
+    genreArt.set(g, kept);
+    writeJson(GENRE_ART_KEY, { ...ctx.readJson(GENRE_ART_KEY, {}), [g]: kept });
+  };
 
   /** «حسب النوع»: بلاطات بصورة عمل مشهور من النوع، تدرّج داكن، والاسم العربي وحده. */
   function genreGrid(onPick, lists = [], type = 'movie', title = 'حسب النوع') {
@@ -105,7 +112,7 @@ export function createCinemaCards(ctx) {
         if (!genreArt.has(`${g}:p`)) genreArt.set(`${g}:p`, catalog(type, 'top', { genre: g }).then((list) => list.find((m) => m.background) ?? null, () => null));
         void genreArt.get(`${g}:p`).then((m) => {
           if (!m) return;
-          genreArt.set(g, m);
+          keepGenreArt(g, m);
           put(m);
         });
       }
