@@ -29,4 +29,16 @@ describe('العمل المحذوف من التطبيق', () => {
     restoreRemovedWork(sync, 'cinema:tt1');
     expect(sync.enqueue).toHaveBeenLastCalledWith('work.restore', { key: 'cinema:tt1' });
   });
+  it('حذف المالك في خادمه لا يُخفي العمل في خادم آخر على الجهاز نفسه', () => {
+    const map = new Map();
+    vi.stubGlobal('localStorage', { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k) });
+    setRemovedSource([], 'srv-one');
+    removeWorkEverywhere({ enqueue: vi.fn(), serverId: 'srv-one' }, { key: 'cinema:tt9', kind: 'cinema' });
+    expect(isRemovedKey('cinema:tt9')).toBe(true);
+    setRemovedSource([], 'srv-two');
+    expect(isRemovedKey('cinema:tt9')).toBe(false);
+    setRemovedSource([], 'srv-one');
+    expect(isRemovedKey('cinema:tt9')).toBe(true);
+    vi.unstubAllGlobals();
+  });
 });

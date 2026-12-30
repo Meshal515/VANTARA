@@ -33,8 +33,11 @@ export function workToken(key) {
 }
 
 let tokensOf = () => [];
+/** الخادم الذي تعرضه الشاشة: حذف المالك في خادمه لا يُخفي العمل عنه في خادم آخر ولا في حسابه المحلي. */
+let scope = '';
 /** مصدر البصمات الفعّالة: صفوف `removed_work_tokens` من المزامنة. */
-export function setRemovedSource(rows) {
+export function setRemovedSource(rows, serverId = '') {
+  scope = String(serverId ?? '');
   tokensOf = typeof rows === 'function' ? rows : () => rows ?? [];
 }
 // تُبنى من الصفوف في كل مرة (عددها صغير): لا ذاكرة قد تبقي عملًا مُعادًا مخفيًا
@@ -54,11 +57,12 @@ function activeTokens() {
 
 const LOCAL_KEY = 'vantara.removed.local.v1';
 const LOCAL_TTL_MS = 7 * 86_400_000;
-function readLocal() {
-  try { return JSON.parse(globalThis.localStorage?.getItem(LOCAL_KEY) ?? '{}') ?? {}; } catch { return {}; }
+const localKey = (id = scope) => (id ? `${LOCAL_KEY}:${id}` : LOCAL_KEY);
+function readLocal(id) {
+  try { return JSON.parse(globalThis.localStorage?.getItem(localKey(id)) ?? '{}') ?? {}; } catch { return {}; }
 }
-function writeLocal(map) {
-  try { globalThis.localStorage?.setItem(LOCAL_KEY, JSON.stringify(map)); } catch { /* يبقى الخادم مرجعًا */ }
+function writeLocal(map, id) {
+  try { globalThis.localStorage?.setItem(localKey(id), JSON.stringify(map)); } catch { /* يبقى الخادم مرجعًا */ }
 }
 
 /** هل هذا المفتاح لعمل محذوف من التطبيق؟ */
@@ -78,9 +82,9 @@ export function removeWorkEverywhere(sync, { key, kind, keys = [], title = null,
   const all = [...new Set([key, ...keys].map(normalizeWorkKey).filter(Boolean))].slice(0, 40);
   if (!all.length || !['anime', 'cinema', 'manga'].includes(kind) || typeof sync?.enqueue !== 'function') return false;
   sync.enqueue('work.remove', { key: all[0], kind, keys: all, tokens: all.map(workToken), title, cover });
-  const local = readLocal();
+  const local = readLocal(sync.serverId);
   for (const k of all) local[workToken(k)] = Date.now();
-  writeLocal(local);
+  writeLocal(local, sync.serverId);
   notifyRemoved({ animate: true });
   return true;
 }
@@ -88,9 +92,9 @@ export function removeWorkEverywhere(sync, { key, kind, keys = [], title = null,
 export function restoreRemovedWork(sync, key) {
   if (!key || typeof sync?.enqueue !== 'function') return false;
   sync.enqueue('work.restore', { key: normalizeWorkKey(key) });
-  const local = readLocal();
+  const local = readLocal(sync.serverId);
   delete local[workToken(key)];
-  writeLocal(local);
+  writeLocal(local, sync.serverId);
   notifyRemoved();
   return true;
 }

@@ -188,7 +188,15 @@ export function createStore({ name = 'vantara-pwa', indexedDB = globalThis.index
     try {
       return idbBackend(await openDb(indexedDB, name));
     } catch (first) {
-      // قاعدة تالفة أو نسخة غريبة: تُمسح وتُبنى من جديد مرة واحدة
+      // عطل عابر (جهاز مشغول تجاوز المهلة، تبويب آخر): محاولة ثانية قبل أي حكم
+      try { return idbBackend(await openDb(indexedDB, name)); } catch { /* الحكم أدناه */ }
+      // ما لا ينتهي (إضافات المستخدم، مفاتيحها) ليس كاشًا: لا يُمسح أبدًا بسبب فشل فتح. تعمل الجلسة من الذاكرة
+      // ويبقى ما على القرص للتشغيل التالي
+      if (Object.values(spaces).some((space) => space.ttlMs === Infinity && space.maxBytes > SPACES.state.maxBytes)) {
+        onRecover(`kept:${first?.name ?? first?.message ?? 'open'}`);
+        return memoryBackend();
+      }
+      // كاش تالف أو نسخة غريبة: يُمسح ويُبنى من جديد مرة واحدة
       onRecover(`reset:${first?.name ?? first?.message ?? 'open'}`);
       await deleteDb(indexedDB, name);
       try {
