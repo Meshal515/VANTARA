@@ -1018,9 +1018,12 @@ export function createDownloadsUI(deps) {
   }
 
   // حالة المدخل عند الإقلاع (بلا فتح الصفحة)
+  let destroyed = false;
+  let offEntry = null;
   void ready().then((c) => {
+    if (destroyed) return;
     paintEntry();
-    c.manager.subscribe((e) => {
+    offEntry = c.manager.subscribe((e) => {
       if (e.type === 'change' || e.type === 'list' || e.type === 'removed') paintEntry();
       if (e.type === 'completed' && deps.currentPage?.() !== 'downloads') toast(`على الجهاز: ${e.item.work.title} — ${unitLabel(e.item)}`);
     });
@@ -1028,7 +1031,7 @@ export function createDownloadsUI(deps) {
 
   /** رجوع إلى الصفحة بلا open (زر الرجوع): الاشتراك والرسم من الحالة الحالية. */
   function resume() {
-    if (!ctx) return;
+    if (!ctx || destroyed) return;
     subscribe();
     render({ keepScroll: true });
   }
@@ -1047,5 +1050,14 @@ export function createDownloadsUI(deps) {
     /** كم عنصرًا من هذا العمل على الجهاز (0 قبل أن يُقرأ البيان). */
     count: (ref) => (ctx ? ctx.manager.list().filter((i) => i.work.ref === ref && i.state === STATES.ready).length : 0),
     supports: (kind) => (ctx ? (kind === 'manga' ? ctx.caps.manga : ctx.caps.video) : null),
+    /** المدير واحد لكل التطبيق ويبقى: اشتراك قشرة ذهبت كان يكرر رسالة «على الجهاز» بعدد تبديلات الحساب. */
+    destroy() {
+      destroyed = true;
+      offEntry?.();
+      view.off?.();
+      offEntry = view.off = null;
+      if (view.frame) cancelAnimationFrame(view.frame);
+      view.frame = 0;
+    },
   };
 }

@@ -1969,10 +1969,11 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   let ownerPrompt = null;
   let proving = null;
   let declinedAt = 0;
+  // النجاح يجدد الجلسة: هذا الجهاز لم يكن يعرف أن للحساب كلمة مرور، فتبقى «احمِ ملكيتك» معروضة على من حماها
   function proveOwner() {
     // أغلق الخانة: بقية نداءات الشاشة نفسها لا تفتحها ثانية
     if (!ownerPrompt || Date.now() - declinedAt < 1500) return Promise.resolve(false);
-    proving ??= Promise.resolve(ownerPrompt((password) => adminCall('prove-owner', { password }))).then(Boolean, () => false).then((ok) => { proving = null; if (!ok) declinedAt = Date.now(); return ok; });
+    proving ??= Promise.resolve(ownerPrompt((password) => adminCall('prove-owner', { password }))).then(Boolean, () => false).then((ok) => { proving = null; if (!ok) declinedAt = Date.now(); else void refreshSession().catch(() => {}); return ok; });
     return proving;
   }
   /** محاولات إرسال متتالية وقاعدة الخادم متوقفة: للتراجع وحده. */
@@ -1991,11 +1992,13 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
     });
     let response = await send();
-    if (response.status === 401 && user?.userId) {
+    let data = await response.json().catch(() => null);
+    // جلسة انتهت وحدها تُجدَّد ويُعاد الطلب. كلمة مرور خاطئة ليست جلسة منتهية: إعادتها كانت تحسب المحاولة مرتين فيُقفل أسرع
+    if (response.status === 401 && user?.userId && (!data?.error || data.error === 'unauthorized')) {
       await refreshSession().catch(() => {});
       response = await send();
+      data = await response.json().catch(() => null);
     }
-    const data = await response.json().catch(() => null);
     return { ok: response.ok, status: response.status, data };
   }
 

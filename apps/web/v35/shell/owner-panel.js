@@ -404,7 +404,7 @@ export function createOwnerPanel(ctx) {
       inp.type = 'password';
       inp.dir = 'ltr';
       inp.placeholder = usePinOrPw ? 'أدخل كلمة المرور أو الـPIN' : 'أدخل كلمة المرور';
-      const eye = el('button', 'vacct__pw-eye');
+      const eye = el('button', 'vacct__pw-toggle');
       eye.type = 'button';
       eye.setAttribute('aria-label', 'إظهار');
       eye.innerHTML = glyph('eye');

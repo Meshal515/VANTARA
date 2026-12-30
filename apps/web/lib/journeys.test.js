@@ -530,6 +530,10 @@ describe('real journeys against the real server', () => {
     expect(await manage(second, ['wrong-one', 'owner-password-1'])).toEqual([200, 200, 200]);
     expect(await manage(second)).toEqual([200, 200, 200]);
     expect(asked).toEqual(['closed', 'wrong-one', 'owner-password-1']);
+    // كلمة خاطئة واحدة تُحسب محاولة واحدة: كانت تُعاد كأن الجلسة انتهت، فيُقفل الحساب بثلاث محاولات لا خمس
+    server.t.db.prepare("UPDATE trusted_devices SET owner_proof_due = 1 WHERE device_id = ?").run(second.deviceId(saved.id));
+    expect(await manage(second, ['wrong-one'])).toEqual([403, 403, 403]);
+    expect(server.t.db.prepare('SELECT failed FROM account_passwords WHERE user_id = ?').get(ownerId).failed).toBe(1);
     expect(server.refused).toEqual([]);
   });
 

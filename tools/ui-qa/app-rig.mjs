@@ -18,7 +18,7 @@ const NATIVE = ({ installed, sourceDelay }) => {
   const st = JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? { repos: [], installed: installed ? ['fx.alpha', 'fx.beta'] : [] };
   const save = () => localStorage.setItem(KEY, JSON.stringify(st));
   save();
-  const calls = (window.__native = { calls: [], offline: false, fail: {}, challenge: {}, delay: sourceDelay });
+  const calls = (window.__native = { calls: [], offline: false, fail: {}, challenge: {}, silent: false, delay: sourceDelay });
   const SOURCES = [{ pkg: 'fx.alpha', id: 'fx.alpha', label: 'مصدر ألف', lang: 'ar', warning: 'SAFE' }, { pkg: 'fx.beta', id: 'fx.beta', label: 'Beta Scans', lang: 'en', warning: 'SAFE' }];
   const manga = (n) => ({ url: `/m/${n}`, title: `Fixture Work ${n}`, thumbnailUrl: `${o}/__art/cover-${n}.svg`, author: 'Writer A', description: 'A fixture synopsis used by the app rig. '.repeat(5), genre: 'Action, Fantasy', status: 1, memo: '' });
   const list = (from, count = 20) => Array.from({ length: count }, (_, i) => manga(from + i));
@@ -61,6 +61,13 @@ const NATIVE = ({ installed, sourceDelay }) => {
   const events = () => { const by = new Map(); return { addListener: (name, fn) => { if (!by.has(name)) by.set(name, new Set()); by.get(name).add(fn); return Promise.resolve({ remove: async () => { by.get(name).delete(fn); } }); }, emit: (name, e) => { for (const fn of by.get(name) ?? []) fn(e); }, count: () => [...by.values()].reduce((n, s) => n + s.size, 0) }; };
   const app = events();
   const anime = events();
+  // المشغّل كما يبلّغ Kotlin: موضع أثناء التشغيل ثم الأخير عند الإغلاق (حدث playback). `silent`: الواجهة ماتت خلفه فلا حدث
+  const played = (a) => {
+    (window.__opened ??= []).push(a);
+    const at = (position, more = {}) => anime.emit('playback', { animeId: a.animeId, episode: a.episode, position, duration: 1440000, watchedRatio: position / 1440000, ...more });
+    if (!calls.silent) setTimeout(() => { at(590000); at(600000, { final: true, leaving: true }); }, 50);
+    return { ok: true, started: true, reason: 'closed', positionMs: 600000, durationMs: 1440000 };
+  };
   const AnimeEngine = {
     addListener: anime.addListener,
     configure: async () => ({ ok: true }),
@@ -80,8 +87,8 @@ const NATIVE = ({ installed, sourceDelay }) => {
     routes: async () => anime.last ?? { routes: [], done: false },
     best: async () => ({ candidate: 'c1', code: 'FX' }),
     pick: async () => ({ candidate: 'c1' }),
-    open: async (a) => { (window.__opened ??= []).push(a); return { ok: true, started: true, reason: 'closed', positionMs: 600000, durationMs: 1440000 }; },
-    play: async (a) => { (window.__opened ??= []).push(a); return { ok: true, started: true, reason: 'closed', positionMs: 600000, durationMs: 1440000 }; },
+    open: async (a) => { return played(a); },
+    play: async (a) => { return played(a); },
     close: async () => ({}), cancel: async () => ({}), warmArt: async () => ({}), status: async () => ({ sources: [] }),
   };
   window.__app = app; window.__animeEvents = anime;
