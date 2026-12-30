@@ -142,6 +142,8 @@ export function forgetServerCredentials(serverId = null, url = null) {
     const witness = { signedOut: true, savedAt: Date.now() };
     localStorage.setItem(sessionRecordKeyFor(serverId), JSON.stringify(witness));
     mirrorLegacySignOut(localStorage, serverId, witness, SESSION_RECORD_KEY);
+    // مفتاح Cloudflare الذي تذكّره المالك لتحديث هذا الخادم (screens/server-update.js): جهاز أُزيل منه الخادم لا يحمله
+    localStorage.removeItem(`vantara.server.update-token:${serverIdOf(serverId)}`);
   } catch { /* التخزين غير متاح */ }
   abandonRotation(originOf(url));
   if (typeof indexedDB === 'undefined') return Promise.resolve(false);

@@ -12,7 +12,7 @@ export function createAccountSecurity(ctx) {
   const padResult = (out) => {
     if (out.ok) return { ok: true };
     const error = out.data?.error ?? 'other';
-    const message = error === 'bad_pin' ? 'الرمز أرقام فقط: 4 أو 6' : error === 'pin_wrong' ? 'رمز غير صحيح' : error === 'pin_locked' ? undefined : 'تعذّر الحفظ. حاول مرة ثانية';
+    const message = error === 'bad_pin' ? 'الرمز أرقام فقط: 4 أو 6' : error === 'pin_wrong' ? 'رمز غير صحيح' : error === 'pin_locked' ? undefined : error === 'admin_device_required' ? 'رمز حساب المالك يتغير من جهاز معتمد. اعتمد هذا الجهاز من جهازك الأول' : 'تعذّر الحفظ. حاول مرة ثانية';
     return { error, retryAt: out.data?.retryAt ?? null, message };
   };
 
