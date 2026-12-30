@@ -48,7 +48,6 @@
   font-weight: 800;
   letter-spacing: 0;
 }
-.v35 .hl-acts > .ah-act--quiet { background: rgba(255, 255, 255, 0.14); color: #fff; }
 .v35 .mg-hero .mg-acts .mg-read svg { position: static; width: 20px; height: 20px; margin: 0; }
 .v35 .mg-hero .mg-acts .mg-read:active { opacity: 1; background: var(--accent-press, var(--accent)); }
 .v35 .hl-side,
@@ -79,6 +78,8 @@
 .v35 .cn-bill .cn-facts { gap: 0; margin-top: 0; font-size: 13.5px; font-weight: 600; color: rgba(255, 255, 255, 0.76); }
 .v35 .ah-hero .ah-meta > span + span::before,
 .v35 .cn-bill .cn-facts > span + span::before { content: '·'; margin-inline: 8px; color: rgba(255, 255, 255, 0.45); }
+/* النقطة المرسومة في cinema.css لصفحة العمل: هنا «·» وحدها */
+.v35 .cn-bill .cn-facts > span + span::before { display: inline; width: auto; height: auto; background: none; }
 .v35 .ah-hero .ah-st { color: #fff; font-weight: 800; }
 /* التقييم أول السطر: فاصلته على يساره لأن شارته من اليسار لليمين */
 .v35 .cn-bill .cn-facts > .cn-imdb { order: -1; }

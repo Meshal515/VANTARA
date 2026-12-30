@@ -75,3 +75,10 @@ describe('schedule header has «الكل» like every rail', () => {
     vi.unstubAllGlobals();
   });
 });
+
+it('يوم بلا حلقات: الصف المكمَّل يبدأ بأقرب ما سينزل، ويوم فيه حلقات يبقى بترتيبه وما بعده في آخره', async () => {
+  const { todayRow } = await import('./anime-today.js');
+  const week = [at(16), at(18), at(19, 30), at(24 + 5), at(48 + 3), at(72 + 1)].map((airingAt, i) => ({ id: i, airingAt }));
+  expect(todayRow(week.slice(3), [], now).map((m) => m.id)).toEqual([3, 4, 5]);
+  expect(todayRow(week, week.slice(0, 3), now).map((m) => m.id)).toEqual([2, 1, 0, 3, 4, 5]);
+});

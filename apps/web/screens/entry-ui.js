@@ -134,6 +134,8 @@ export function slideSheet(root, panel) {
   let top = null;
   let height = 0;
   const observer = new ResizeObserver((entries) => {
+    // قبل أول رسم: المحتوى أطول من الشاشة، فيقصر الشريط فوقه (.vacct--tight)
+    if (!root.classList.contains('vacct--tight') && root.scrollHeight > root.clientHeight + 4) root.classList.add('vacct--tight');
     const now = panel.offsetTop - root.scrollTop;
     const by = top === null ? 0 : top - now;
     const grew = panel.offsetHeight !== height;

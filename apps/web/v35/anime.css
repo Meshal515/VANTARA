@@ -2465,7 +2465,8 @@ html[data-section='cinema'],
    حافة السطر بنحو 3px فيقصّها Chrome إلى «..». حاشية صغيرة جهة اليمين تتسع لها
    (للاتيني وحده؛ العربي يبقى على حافته). */
 .v35 :is(.an-card-title, .an-hc-title, .aw-person-name, .an-mark-text, .up-title, .an-slot-title, .an-ep-title):dir(ltr) {
-  padding-right: 4px;
+  padding-right: 1.1em;
+  margin-right: -1.1em;
 }
 
 /* الشاشة العريضة (ويندوز والكمبيوتر): شبكات الجوال (عمود أو 2–3 بنسبة من العرض) كانت تتمدد
@@ -3594,7 +3595,6 @@ html[dir='rtl'] .v35 .aw-menu::before {
   cursor: pointer;
 }
 .v35 .ah-act .icon { width: 15px; height: 15px; }
-.v35 .ah-act--quiet { background: rgba(255, 255, 255, 0.1); color: #fff; }
 
 /* التشكيلة: الأبعد أولًا ← الآن ← نزلت */
 .v35 .ah-lineup {

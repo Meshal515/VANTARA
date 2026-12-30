@@ -584,7 +584,7 @@
   transition: box-shadow 120ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .vacct :is(.vacct__input, .vacct__sec-input)::placeholder { color: var(--en-3); opacity: 1; }
-.vacct .vacct__sec-input:placeholder-shown:not(.vacct__sec-input--pin) { direction: rtl; }
+.vacct .vacct__sec-input:placeholder-shown:not(.vacct__sec-input--pin), .vacct .vacct__input[dir='auto']:placeholder-shown { direction: rtl; }
 .vacct :is(.vacct__input, .vacct__sec-input):focus { box-shadow: inset 0 0 0 2px #fff; }
 .vacct .vacct__pw-field, .vacct .vacct__pw-wrap { position: relative; display: block; }
 .vacct .vacct__pw-field .vacct__input, .vacct .vacct__pw-wrap .vacct__sec-input { padding-left: 56px; text-align: right; }
@@ -851,6 +851,9 @@
   border-radius: 34px 34px 0 0;
   background: #0a0a0b;
 }
+/* ما في الورقة أطول من الشاشة: يقصر شريط الفن والوجه أولًا، فلا تختبئ خانة ولا زر تحت الزر الثابت */
+.vacct--tight { --strip: calc(env(safe-area-inset-top, 0px) + 9vh); --hero: 84px; }
+.vacct--tight .vacct__panel { gap: 12px; }
 .vacct--page .vacct__hero { order: -1; gap: 10px; margin-top: calc(var(--hero) * -0.56); }
 .vacct--page .vacct__face-wrap { --size: var(--hero); }
 .vacct--page .vacct__face-wrap .eface, .vacct--page .vacct__face-wrap .vacct__face { box-shadow: 0 0 0 6px #0a0a0b; }

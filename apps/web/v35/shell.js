@@ -4879,6 +4879,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
         mountTimeline(host, timelineOptions(section, () => host.isConnected, include));
       },
       animeLogo: (id) => experienceSection().unifiedData.logos.get(id) ?? null,
+      // «قائمتي» من البنر: صف المكتبة نفسه في الأقسام الثلاثة
+      list: {
+        name: () => 'مكتبتي',
+        has: (ref) => sync.rows('library', (r) => r.user_id === me() && !r.removed && r.series_ref === ref).length > 0,
+        toggle: (x) => {
+          const had = sync.rows('library', (r) => r.user_id === me() && !r.removed && r.series_ref === x.ref)[0];
+          if (had) sync.enqueue('library.remove', { seriesRef: x.ref });
+          else sync.enqueue('library.add', { seriesRef: x.ref, seriesTitle: x.title, coverUrl: x.cover, sourceId: null });
+          toast(had ? 'أُزيل من مكتبتك' : 'أُضيف إلى مكتبتك');
+        },
+      },
       // أغلفة المانجا بمحمّل الصور نفسه في قسم المانجا (ترويسات المصدر، البدائل، الغلاف الموحّد)
       cover: (node, x) => {
         const w = x?.raw ?? (x?.ref ? workFromRef(String(x.ref), x.title, x.cover) : x?.coverImage ? x : null);

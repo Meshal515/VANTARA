@@ -20,7 +20,6 @@
 .v35 .ul-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 var(--ul-g);margin-bottom:14px}
 .v35 .ul-head h2{margin:0;font-size:19px;font-weight:800;line-height:26px;color:var(--text-1,#f2f1f5)}
 .v35 .ul-more{display:inline-flex;align-items:center;gap:2px;font-size:13px;font-weight:600;color:var(--ul-t2)}
-.v35 .ul-more .icon{transform:scaleX(-1)}
 
 /* آخر المشاهدات: الغلاف بطل البطاقة، وفوق العنوان سطر النوع والتقدّم بلغته */
 .v35 .ul-rail{display:flex;gap:14px;overflow-x:auto;padding:0 var(--ul-g);scroll-snap-type:x mandatory;scroll-padding-inline:var(--ul-g);scrollbar-width:none}
