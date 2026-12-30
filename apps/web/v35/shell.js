@@ -40,7 +40,7 @@ import { readerEngine } from '../lib/reader-engine.js';
 import { endWorkSession, translationOn } from './reader-translate.js';
 import engine from '../lib/extension-engine.js';
 import { chapterKeyOf, clearChapterMarks, isChapterRead, mainChapters, markChapters, startChapter } from './reading.js';
-import { countMainChapters } from '../lib/catalog.js';
+import { countMainChapters, normalizeTitle } from '../lib/catalog.js';
 import { announceCover, coverCandidates, knownCover, onCoverKnown, rememberCover } from './covers.js';
 import { setTranslationLocked, translationLocked } from '../lib/translate-settings.js';
 import { diagnoseCleaning, jobFinished, jobProgress, jobStop } from '../lib/translation-native.js';
@@ -101,7 +101,8 @@ import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrat
 import { LOOKS, categoryOf, isStudio, parentOf, visibleCategories } from './settings-center.js';
 import { createSettingsPages } from './settings/pages.js';
 import { createTune } from './shell/tune.js';
-import { tuneIndex } from './settings/tune.js';
+import { mountExtras } from './extras/index.js';
+import { tuneIndex, tuneLine } from './settings/tune.js';
 import { pointTo, renderSettingsHome } from './settings/overview.js';
 import { ownArt, ownWorks } from './settings/own-art.js';
 import { discordAvailable, readDiscord, writeDiscord } from '../lib/discord-presence.js';
@@ -916,8 +917,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (state.current !== work) return;
       emptyState(q('chapterPanel'), {
         icon: 'search',
-        title: 'ما وصلنا للمصادر الحين',
-        text: 'نحاول مرة ثانية بعد لحظة، أو المسها الحين.',
+        title: 'تعذّر الوصول إلى المصادر الآن',
+        text: 'نحاول من جديد بعد لحظة، أو المسها الآن.',
         action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void openWork(work, { readNumber, readLanguage, expectedChapter }) },
       });
       setReadCta(null);
@@ -933,7 +934,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         openChapter(w, row);
       } else if (final) {
         const number=wanted;wanted = null;
-        toast(readLanguage==='ar'?`الفصل ${number} غير متاح في المصادر العربية حاليًا؛ قد يكون مقفلًا عند المصدر`:'هالفصل مو متوفر في مصادرنا الحين');
+        toast(readLanguage==='ar'?`الفصل ${number} غير متاح في المصادر العربية حاليًا؛ قد يكون مقفلًا عند المصدر`:'هذا الفصل غير متوفر في مصادرنا الآن');
       }
     };
     let deferredWork = null;
@@ -1134,7 +1135,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       body.append(el('h3', null, 'أداء الترجمة'));
       const entries = readPerf();
       const s = summarize(entries);
-      if (!s.pages) body.append(el('p', null, 'ما فيه قياس بعد. ترجم صفحات وارجع هنا.'));
+      if (!s.pages) body.append(el('p', null, 'لا قياس بعد. ترجم صفحات وعد إلى هنا.'));
       for (const [label, g] of [['صفحة بلا نص', s.textless], ['صفحة فيها حوار', s.text]]) {
         if (!g.pages) continue;
         body.append(el('p', null, `${label}: ${sec(g.median)} (وسيط ${g.pages} صفحة)`));
@@ -1178,7 +1179,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         if (!page) return toast('ترجم صفحة فيها حوار أولًا');
         const saved = await cachedPage(page.hash, page.cacheKey);
         const regions = (saved?.regions ?? []).filter((r) => typeof r.arabic === 'string' && r.arabic.trim()).map((r) => ({ id: r.id, arabic: r.arabic.trim() }));
-        if (!regions.length) return toast('ما لقيت عربي محفوظ لهالصفحة');
+        if (!regions.length) return toast('لا ترجمة محفوظة لهذه الصفحة');
         const leave = (saved?.regions ?? []).filter((r) => ['sfx', 'credit', 'sign'].includes(r.kind)).map((r) => r.id);
         cleanProbe.disabled = true;
         cleanProbe.textContent = 'نفحص النماذج والتبييض…';
@@ -1203,7 +1204,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
           await navigator.clipboard.writeText(formatReport(readPerf(), cleaning, { version: appVersion(), key: (await deviceKey())?.set ? 'device' : 'server' }) + leftReport(await readLeft()));
           toast('انسخ. ألصقه لي');
         } catch {
-          toast('ما قدرت أنسخ');
+          toast('تعذّر النسخ');
         }
       };
       body.append(copy);
@@ -1238,7 +1239,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       body.append(el('h3', null, 'قائمة الترجمة'));
       const list = translationJobs.jobs();
       if (!list.length) {
-        body.append(el('p', null, 'ما فيه فصول تُترجم الحين. افتح أي عمل واضغط زر الترجمة ← «ترجم فصولًا مقدمًا».'));
+        body.append(el('p', null, 'لا فصول تُترجم الآن. افتح أي عمل واضغط زر الترجمة ← «ترجم فصولًا مقدمًا».'));
         return;
       }
       for (const job of list) body.append(jobCard(job));
@@ -1489,7 +1490,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function openAnimeRef(ref, { title = null, cover = null, chapter = null, play = false } = {}) {
     const rawId = ref.slice('anime:'.length);
     const id = rawId.startsWith('addon-') ? rawId : Number(rawId);
-    if (!rawId.startsWith('addon-') && (!Number.isFinite(id) || id <= 0)) { resumeRejectedUnifiedOrigin(); return toast('ما قدرنا نفتح هذا الأنمي'); }
+    if (!rawId.startsWith('addon-') && (!Number.isFinite(id) || id <= 0)) { resumeRejectedUnifiedOrigin(); return toast('تعذّر فتح هذا الأنمي'); }
     closeSheet();
     if (root.dataset.section !== 'anime') {
       writeSection('anime');
@@ -1506,7 +1507,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // مرجع السينما `cinema:<IMDb>` (فيلم) أو `cinema:<IMDb>:<موسم>` (مسلسل)
   function openCinemaRef(ref, { title = null, cover = null, playAt = null, type = null } = {}) {
     const [, id, season] = ref.split(':');
-    if (!/^tt\d+$/.test(id ?? '') && !id?.startsWith('addon-')) { resumeRejectedUnifiedOrigin(); return toast('ما قدرنا نفتح هذا العمل'); }
+    if (!/^tt\d+$/.test(id ?? '') && !id?.startsWith('addon-')) { resumeRejectedUnifiedOrigin(); return toast('تعذّر فتح هذا العمل'); }
     closeSheet();
     if (root.dataset.section !== 'cinema') {
       writeSection('cinema');
@@ -1858,7 +1859,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
             closeSheet();
             const n = clearChapterMarks(sync, ref);
             refreshChaptersSoon(w);
-            toast(n ? `ألغيت تعليم ${countLabel(n, 'chapter')}` : 'ما فيه فصل معلّم');
+            toast(n ? `ألغيت تعليم ${countLabel(n, 'chapter')}` : 'لا فصل معلّم');
           }, { danger: true }),
         );
       }
@@ -2490,7 +2491,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       ...pinFace(),
       submit: async (pin) => padResult(await sync.setPin(pin)),
       onDone: () => {
-        toast('حسابك صار محمي برمز');
+        toast('أصبح حسابك محميًا برمز');
         renderSettings();
       },
     });
@@ -3008,7 +3009,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
           body.append(line);
         }
         const list = hiddenWorks();
-        if (!list.length && !removed.length) { body.append(el('p', 'settings-note', 'ما حذفت أي عمل.')); return; }
+        if (!list.length && !removed.length) { body.append(el('p', 'settings-note', 'لم تحذف أي عمل.')); return; }
         for (const h of list) {
           const line = el('div', 'hidden-work');
           line.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)';
@@ -3200,12 +3201,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const name = profile?.display_name || sync.user?.displayName || sync.user?.username || 'حسابي';
       const health = api?.health?.(), server = settingsOwner() ? currentServer() : null;
       const face = (src, label) => { const n = el('span', 'sh-server-face'); const letter = [...String(label)][0] || 'V'; if (src) { const img = Object.assign(new Image(), { src, alt: '' }); img.onerror = () => { n.textContent = letter; }; n.append(img); } else n.textContent = letter; return n; };
-      const count = sync.rows('accounts', (a) => a.lifecycle === 'ACTIVE').length;
       return renderSettingsHome(body, {
         el, glyph, wide, categories: shownCategories(), current: wide ? (upOf(state.settingsWide) ?? state.settingsWide) : null,
         me: { node: avatarNode({ avatarKey: profile?.avatar_key ?? sync.user?.avatarKey, displayName: name }, 52), name, line: sync.localMode ? 'حساب محلي على هذا الجهاز' : sync.user?.username ? `@${sync.user.username}` : 'ملفّك الشخصي', open: () => openProfile(me()) },
-        server: server && { node: face(server.avatar, server.name), name: server.name, line: `إدارة الخادم · ${countLabel(count, 'member')}`, waiting: sync.pendingMembershipRequests ? serverManageSection().pendingCount() : null },
+        server: server && { node: face(server.avatar, server.name), name: server.name, line: 'إدارة الخادم', waiting: sync.pendingMembershipRequests ? serverManageSection().pendingCount() : null },
         warn: !sync.localMode && health && health.state !== 'ok' && health.state !== 'syncing' ? { sync: health.message } : {},
+        values: { extras: tuneLine('extras') },
         open: openSetting, index: settingsIndex, version: `${RELEASE.product} ${globalThis.VantaraDesktop?.version ?? (deps.version || RELEASE.version)}`,
       });
     }
@@ -3407,7 +3408,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
           await navigator.clipboard.writeText(report.join('\n'));
           toast('انسخت. ألصقها لي');
         } catch {
-          toast('ما قدرت أنسخ');
+          toast('تعذّر النسخ');
         }
       };
       copy.style.marginTop = '12px';
@@ -4026,6 +4027,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
         mountTimeline(host, timelineOptions(section, () => host.isConnected, include));
       },
       animeLogo: (id) => experienceSection().unifiedData.logos.get(id) ?? null,
+      // «قائمتي» من البنر: صف المكتبة نفسه في الأقسام الثلاثة
+      list: {
+        name: () => 'مكتبتي',
+        has: (ref) => sync.rows('library', (r) => r.user_id === me() && !r.removed && r.series_ref === ref).length > 0,
+        toggle: (x) => {
+          const had = sync.rows('library', (r) => r.user_id === me() && !r.removed && r.series_ref === x.ref)[0];
+          if (had) sync.enqueue('library.remove', { seriesRef: x.ref });
+          else sync.enqueue('library.add', { seriesRef: x.ref, seriesTitle: x.title, coverUrl: x.cover, sourceId: null });
+          toast(had ? 'أُزيل من مكتبتك' : 'أُضيف إلى مكتبتك');
+        },
+      },
       // أغلفة المانجا بمحمّل الصور نفسه في قسم المانجا (ترويسات المصدر، البدائل، الغلاف الموحّد)
       cover: (node, x) => {
         const w = x?.raw ?? (x?.ref ? workFromRef(String(x.ref), x.title, x.cover) : x?.coverImage ? x : null);
@@ -4045,7 +4057,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       anime: (x) => { suspendUnifiedOrigin(); return openAnimeRef(`anime:${x.id}`, { title: x.title, cover: x.poster }); },
       cinema: (x) => { suspendUnifiedOrigin(); return openCinemaRef(`cinema:${x.id}`, { title: x.title, cover: x.poster, type: x.type ?? null }); },
       // عمل من إضافة أنمي: صفحته بمعرّف AniList حين يُربط
-      addon: async (x) => { const id = await anilistIdOf(x); if (!id) return toast('ما لقينا صفحة هذا العمل. جرّب البحث باسمه.'); suspendUnifiedOrigin(); return openAnimeRef(`anime:${id}`, { title: x.title, cover: x.poster }); },
+      addon: async (x) => { const id = await anilistIdOf(x); if (!id) return toast('لم نجد صفحة هذا العمل. جرّب البحث باسمه.'); suspendUnifiedOrigin(); return openAnimeRef(`anime:${id}`, { title: x.title, cover: x.poster }); },
       browse: (id) => browseSection(id),
       // «عرض الكل» لآخر المشاهدات: السجل كاملًا في المكتبة الموحدة
       recent: () => { unifiedLibrary.state.tab = 'recent'; navTo('library'); },
@@ -4303,8 +4315,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const seen = new Set();
     const out = [];
     const add = (w) => {
-      if (!w.ref || seen.has(w.ref)) return;
+      // العمل نفسه بمرجعين (من مصدرين، أو قبل الدمج وبعده) بطاقة واحدة: كان يظهر مرتين متجاورًا
+      const title = normalizeTitle(w.title ?? '');
+      const name = title ? `${w.anime ? 'anime' : String(w.ref).startsWith('cinema:') ? 'cinema' : 'manga'}|${title}` : null;
+      if (!w.ref || seen.has(w.ref) || seen.has(name)) return;
       seen.add(w.ref);
+      if (name) seen.add(name);
       out.push(w);
     };
     for (const w of libraryWorks('all')) add({ ref: String(w.id), title: titleOf(w), cover: w.coverImage?.large ?? null, anime: false });
@@ -4475,6 +4491,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     setWatching: (info) => deps.setWatching?.(info),
     playerPresence: () => deps.playerPresence?.(),
   });
+  // المزايا المضافة (extras/): كل واحدة ملف ومفتاح في الإعدادات، ولا يعرفها شيء غير هذا السطر
+  teardown.push(mountExtras({ root, works: { anime: () => anime.openNow(), cinema: () => cinema.openNow() } }));
   // ما شوهد والواجهة ميتة خلف المشغّل الأصلي: يُسترجع عند الإقلاع والرجوع ومع كل حساب
   teardown.push(collectWatched(sync, { anime: anime.watchRecovery, cinema: cinema.watchRecovery }));
   // «رفيق»: مساعد التوصيات. البطاقة تفتح العمل الحقيقي: الأنمي بمعرّفه، والمانجا
@@ -4496,7 +4514,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         void openWork(found);
         return String(found.id);
       }
-      toast('ما لقيته باسمه بالضبط في مصادرنا، هذي نتائج البحث 👀');
+      toast('لم نجده باسمه نفسه في مصادرنا. هذه نتائج البحث');
       showPage('search');
       searchFor(card.title);
       return null;
@@ -4545,7 +4563,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     },
     translateAhead: async (card, range) => {
       const w = await resolveManga(card);
-      if (!w) return toast('ما لقيت العمل في مصادرنا 😭');
+      if (!w) return toast('لم نجد العمل في مصادرنا');
       const full = await loadWorkOnce(w, {});
       openTranslateAhead(full, range);
     },

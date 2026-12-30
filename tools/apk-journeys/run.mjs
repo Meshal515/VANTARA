@@ -17,7 +17,7 @@ import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-st
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages } from './tune-stage.mjs';
-import { armDiscover, closeDiscover, mountDiscover, readDiscover } from './discover-stage.mjs';
+import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
@@ -25,7 +25,7 @@ import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
 import { readWelcomeWall, runChooser } from './entry-stage.mjs';
-import { arrangeHome, forgetArranged, leaveLook, openLook, readArranged } from './settings-stage.mjs';
+import { openArtCredit, arrangeHome, forgetArranged, leaveLook, openLook, readArranged } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 import { VISIBLE_FN } from './visible.mjs';
@@ -59,7 +59,16 @@ export async function measureCovers(page, { selector = 'img', timeoutMs = 20_000
 
 const results = [];
 /** `JOURNEYS`: نمط يختار رحلات بأسمائها، لتشخيص واحدة بلا انتظار البقية. فارغ = كلها، وهو وحده ما يُحسب نجاحًا. */
-const ONLY = process.env.JOURNEYS ? new RegExp(process.env.JOURNEYS) : null;
+// «نمط@تجربة» (تشخيص): التجربة تُطفئ شيئًا واحدًا في الرسم لمعرفة ما يُسقط المحاكي
+const [ONLY_TEXT, LAB = ''] = (process.env.JOURNEYS ?? '').split('@');
+const LAB_CSS = {
+  noscene: '.hs-scene,.hs-lead-box,.hs-art,.hs-amb,.hs-side{display:none!important}',
+  nofilter: '*,*::before,*::after{filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
+  nomask: '*,*::before,*::after{mask:none!important;-webkit-mask:none!important;mix-blend-mode:normal!important;clip-path:none!important}',
+  nolayers: '*,*::before,*::after{will-change:auto!important;perspective:none!important;transform-style:flat!important}',
+};
+const step = (text) => LAB && console.log(`  ${LAB}: ${text}`);
+const ONLY = ONLY_TEXT ? new RegExp(ONLY_TEXT) : null;
 async function journey(name, run) {
   if (ONLY && !ONLY.test(name)) return;
   const started = Date.now();
@@ -382,22 +391,28 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   // القشرة الحقيقية (mountV35) بمزامنة بديلة فوق WebView الحقيقي: الحركة والرسم والتركيب كلها لأندرويد
+  step('الصفحة جاهزة');
+  if (LAB_CSS[LAB]) await page.evaluate((css) => { const s = document.createElement('style'); s.textContent = css; document.head.append(s); }, LAB_CSS[LAB]);
   await boot(page, { section: 'manga' });
   await page.evaluate(PROBES);
+  step('أقلع');
   if (await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) throw new Error('WebView يرى «تقليل الحركة»: الاختبار لن يقيس حركة');
   await new Promise((r) => setTimeout(r, 4000));
+  step('هدأت الرئيسية');
   // تسجيل شاشة المحاكي الحقيقية (ما يراه المستخدم إطارًا بإطار) لتبديلات من الأعلى، ومن موضع تمرير، ومن صفحة فرعية
-  const recording = device.shell('screenrecord --time-limit 28 --bit-rate 8000000 /sdcard/motion-switch.mp4').catch(() => null);
+  const recording = LAB === 'norecord' ? null : device.shell('screenrecord --time-limit 28 --bit-rate 8000000 /sdcard/motion-switch.mp4').catch(() => null);
   await new Promise((r) => setTimeout(r, 800));
   const switchTo = async (n) => { await page.evaluate(() => document.getElementById('sectionSwitch').click()); await new Promise((r) => setTimeout(r, 700)); await page.evaluate((x) => document.querySelector(`#secOpt-${x}`)?.click(), n); await new Promise((r) => setTimeout(r, 2200)); };
-  await switchTo('anime');
-  await switchTo('cinema');
+  await switchTo('anime'); step('أنمي');
+  await switchTo('cinema'); step('سينما');
   await page.evaluate(() => scrollTo({ top: 900, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
-  await switchTo('manga');
+  await switchTo('manga'); step('مانجا');
   await page.evaluate(() => document.querySelector('#bottomNav [data-arg="library"]')?.click()); await new Promise((r) => setTimeout(r, 1500));
   await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' })); await new Promise((r) => setTimeout(r, 900));
   await switchTo('anime');
+  step('قبل نهاية التسجيل');
   await recording;
+  step('انتهى التسجيل');
   // الملف يُسحب بـadb في سير العمل بعد الرحلات (apk-journeys.yml): مشغّل Playwright لأندرويد لا يسحب ملفات
   await page.evaluate(() => document.querySelector('#bottomNav [data-arg="home"]')?.click());
   await new Promise((r) => setTimeout(r, 1500));
@@ -405,6 +420,7 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   const perMotion = [];
   for (let i = 0; i < 20; i += 1) {
     const to = order[i % 3];
+    step(`تبديل ${i + 1} إلى ${to}`);
     const stop = await page.evaluateHandle(() => window.__frames());
     await page.evaluate(() => document.getElementById('sectionSwitch').click());
     await new Promise((r) => setTimeout(r, 450));
@@ -555,10 +571,9 @@ await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع �
   for (const ms of [400, 900, 1600]) {
     await page.evaluate(quietPage);
     // البنر يلفّ وحده أثناء انتظار هدوء الجهاز: تُقاس السحبة من حيث وقف، كرحلة بنر المانجا
-    const { on: before } = await page.evaluate(readBanner);
     await device.shell(`input swipe ${from} ${y} ${to} ${y} ${ms}`);
     await new Promise((r) => setTimeout(r, 1200));
-    const seen = await page.evaluate(readBanner);
+    const seen = await page.evaluate(readBanner), before = seen.at;
     swipes.push({ ms, from: before, ...seen });
     if (seen.on !== (before + 1) % 3 || seen.opened || seen.left) throw new Error('بنر الموحدة: ' + JSON.stringify(swipes));
     if (seen.followed >= 20 && seen.peeked >= 0.2) break;
@@ -622,6 +637,16 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   if (!seen.next.others || seen.next.moved < 0.05) fail('التحوّل لم يُرَ: بدّل بلا حركة');
   if (seen.next.windows !== 1 || seen.next.plates !== 1 || seen.next.texts !== 1 || seen.next.opened) fail('بقي أثر بعد الحركة');
   await page.evaluate(closeDiscover);
+  return seen;
+});
+
+await journey('البحث بلا إنترنت (30 ديسمبر): يقول «ما وصلنا» والكلمة باقية وزر الإعادة يُلمس، لا «ما لقينا»', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await boot(page, { section: 'manga' });
+  await new Promise((r) => setTimeout(r, 1500));
+  const seen = await page.evaluate(searchWithoutNet);
+  await page.screenshot({ path: join(OUT, 'search-offline.png') }).catch(() => {});
+  if (!/ما وصلنا للبحث/.test(seen.text ?? '') || seen.kept !== 'solo leveling' || !seen.retry || seen.height < 44) throw new Error('البحث بلا إنترنت: ' + JSON.stringify(seen));
   return seen;
 });
 
@@ -868,9 +893,14 @@ await journey('المظهر ورئيسيتي (30 ديسمبر): المعاينة
   await page.screenshot({ path: join(OUT, 'settings-look.png') }).catch(() => {});
   const after = await page.evaluate(leaveLook);
   if (look.ms == null || !look.art) throw new Error('المعاينة لم تظهر بفنها: ' + JSON.stringify(look));
-  if (look.names.length < 3 || !look.credit.includes('David Revoy')) throw new Error('الأنماط أو نسبة الرسوم غير ظاهرة: ' + JSON.stringify(look));
+  if (look.names.length < 3) throw new Error('الأنماط غير ظاهرة: ' + JSON.stringify(look));
   if (after.frames) throw new Error('إطار معاينة بقي بعد المغادرة: ' + JSON.stringify(after));
+  const credit = await page.evaluate(openArtCredit, VISIBLE_FN);
+  if (!credit.includes('David Revoy') || !credit.includes('CC BY 4.0')) throw new Error('نسبة رسوم المعاينة غير ظاهرة في «المساعدة»: ' + JSON.stringify(credit));
   const saved = await page.evaluate(arrangeHome);
+  // كما يفعل المستخدم: يخرج للشاشة الرئيسية ثم يُغلق. WebView يكتب التخزين حين يغيب التطبيق لا لحظة الضغط
+  await device.shell('input keyevent HOME');
+  await new Promise((r) => setTimeout(r, 2500));
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   page = await appPage(device, PKG, 60_000);

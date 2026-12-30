@@ -166,7 +166,7 @@ export function createSocial(ctx) {
       });
       toast('ملفات الترجمة جاهزة');
     } catch {
-      toast('ما اكتمل التحميل — جرّب مرة ثانية');
+      toast('لم يكتمل التحميل. جرّب من جديد');
     } finally {
       modelsBusy = null;
       modelsInfo = null;

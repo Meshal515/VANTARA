@@ -457,7 +457,7 @@ export function createInsights({ sync, host, mountImage, openWork, previewWork =
       const del = el('button', 'ins-del'); del.type = 'button'; del.setAttribute('aria-label', 'إخفاء العمل');
       del.innerHTML = glyph('trash', { size: 18 });
       del.onclick = () => {
-        const ok = confirm('إخفاء هذا العمل من إحصائياتك نهائيًا؟\n\nما أحد يقدر يشوفه بعدها، ولا تقدر ترجعه. ساعاتك تبقى محسوبة كما هي.');
+        const ok = confirm('إخفاء هذا العمل من إحصائياتك نهائيًا؟\n\nلا يستطيع أحد رؤيته بعدها، ولا يمكن استرجاعه. ساعاتك تبقى محسوبة كما هي.');
         if (!ok) return;
         const h = readHidden(); h.add(item.seriesRef); writeHidden(h);
         // الصف وحده يتلاشى ثم تُعاد قائمة الأعمال: المجموع والدائرة لا يتغيّران (الساعات تبقى محسوبة)

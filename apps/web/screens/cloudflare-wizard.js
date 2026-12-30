@@ -693,7 +693,7 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
     for (const node of [secretField, secretError, enter, forgot]) node.hidden = show;
     for (const node of [guide, field, effect, errorEl, submit]) node.hidden = !show;
     hint.textContent = show
-      ? 'عندك جهاز آخر داخل الخادم بحسابك؟ هذا أسهل: أغلق هذه النافذة، واطلب الانضمام من هنا، واقبل الطلب من ذاك الجهاز.'
+      ? 'هل لك جهاز آخر داخل الخادم بحسابك؟ هذا أسهل: أغلق هذه النافذة، واطلب الانضمام من هنا، واقبل الطلب من ذلك الجهاز.'
       : 'اكتب كلمة مرور حسابك أو رمز PIN، وترجع لخادمك من هذا الجهاز.';
   };
   forgot.onclick = () => byCloudflare(true);
@@ -730,7 +730,7 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
   const guide = el('div', 'vacct__sec-item');
   const copy = el('div', 'vacct__sec-copy');
   copy.append(
-    el('strong', null, 'ما عندك جهاز آخر؟ أثبت ملكيتك من Cloudflare'),
+    el('strong', null, 'لا جهاز آخر لك؟ أثبت ملكيتك من Cloudflare'),
     el('small', null, 'الرمز القديم لا تحتاجه: أنشئ رمزًا جديدًا من حساب Cloudflare الذي أنشأت به الخادم.'),
   );
   const perms = el('div', 'vacct__perm-box');
@@ -768,7 +768,7 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
       working = false;
       if (err?.code === 'not_bootstrapped') { for (const node of [guide, field, effect]) node.hidden = true; return askInstead(errorEl, submit); }
       submit.disabled = false;
-      submit.textContent = 'حاول مرة ثانية';
+      submit.textContent = 'حاول من جديد';
       errorEl.textContent = err?.message || 'تعذّر الاسترجاع.';
     }
   };
@@ -1063,7 +1063,7 @@ export function openCreateServerWizard({
       line.append(li);
     });
     line.setAttribute('aria-live', 'polite');
-    main.append(line, el('p', 'vacct__hint', 'أبقِ التطبيق مفتوحًا. وإن انقطع النت نكمل من النقطة نفسها.'));
+    main.append(line, el('p', 'vacct__hint', 'أبقِ التطبيق مفتوحًا. وإن انقطع الاتصال نكمل من النقطة نفسها.'));
   }
 
   render();

@@ -6,12 +6,12 @@ const frame = { kind: 'frame', startMs: 60_000, endMs: 60_000 };
 describe('كلام البطاقة', () => {
   it('ما يتجهز لا يُسمّى جاهزًا، والضغطة قبل الجاهزية تُقال', () => {
     expect(stateCopy(clip, { phase: 'finding' }).place).toBe('يتجهز لك');
-    expect(stateCopy(clip, { phase: 'loading', waiting: true }).place).toBe('يبدأ أول ما يجهز');
+    expect(stateCopy(clip, { phase: 'loading', waiting: true }).place).toBe('يبدأ حين يجهز');
     expect(stateCopy(clip, { phase: 'ready' }).place).toBe('جاهز');
   });
   it('بلا مصدر: الجملة والزر على البطاقة نفسها', () => {
     const c = stateCopy(clip, { phase: 'nosource' });
-    expect(c.text).toBe('ما عندك مصدر لهذا العمل');
+    expect(c.text).toBe('لا مصدر لديك لهذا العمل');
     expect(c.acts).toEqual([['source', 'أضف مصدرًا']]);
   });
   it('نهاية المقطع: «أكمل الحلقة» و«أعد المقطع»، والفيلم فيلم', () => {

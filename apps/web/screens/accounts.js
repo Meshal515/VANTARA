@@ -201,7 +201,7 @@ function openPasswordDialog({ account, sync, carriedPin = null, onSuccess, onNee
     eye.hidden = trustMode;
     fieldLabel.textContent = trustMode ? 'الرمز الذي أرسله صديقك' : 'كلمة المرور';
     subtitle.textContent = choosing
-      ? 'اختر ما عندك منها.'
+      ? 'اختر ما تملكه منها.'
       : trustMode ? 'يصدره لك عضو اخترته سابقًا في «الاسترداد عبر الموثوقين».' : 'اكتب كلمة مرور حسابك. مرة واحدة على هذا الجهاز.';
     forgot.textContent = mode === 'password' ? 'نسيتها' : 'تذكرتها، أكتب كلمة المرور';
     if (!choosing) input.focus?.();
@@ -255,7 +255,7 @@ function openPasswordDialog({ account, sync, carriedPin = null, onSuccess, onNee
             ? 'الرمز غير صحيح أو انتهى وقته.'
             : err?.code === 'not_member'
               ? NOT_MEMBER_YET
-              : 'ما وصلنا للخادم. تأكد من النت وحاول مرة ثانية.';
+              : 'تعذّر الوصول إلى الخادم. تأكد من الاتصال وحاول من جديد.';
       input.select?.();
     }
   };
@@ -359,7 +359,7 @@ export async function screenAccounts({
       fallback.enter.innerHTML = '<span>افتح ما على جهازي</span>';
       fallback.enter.onclick = () => void onLocal();
     }
-    const again = button('gate__subbtn', 'حاول مرة ثانية', async () => {
+    const again = button('gate__subbtn', 'حاول من جديد', async () => {
       again.disabled = true;
       again.textContent = 'نحاول…';
       teardown();
@@ -582,7 +582,7 @@ export async function screenAccounts({
     carousel.message.textContent = storageFailure(error)
       ? 'تعذّر حفظ الدخول في التخزين المحلي. بياناتك محفوظة؛ لا تمسح بيانات التطبيق.'
       : networkFailure(error)
-        ? 'ما فيه اتصال بالخادم. تأكد من النت وحاول مرة ثانية.'
+        ? 'لا اتصال بالخادم. تأكد من اتصالك وحاول من جديد.'
         : 'تعذّر الدخول. حاول مرة أخرى.';
   }
 
@@ -636,7 +636,7 @@ export async function screenAccounts({
           if (error?.code === 'password_locked') return { message: 'محاولات كثيرة. انتظر قليلًا ثم حاول' };
           if (error?.code === 'not_member') return { message: NOT_MEMBER_YET };
           if (error?.code === 'account_suspended') return { message: 'هذا الحساب موقوف. كلّم المالك' };
-          if (networkFailure(error)) return { message: 'ما فيه اتصال. حاول مرة ثانية' };
+          if (networkFailure(error)) return { message: 'لا اتصال. حاول من جديد' };
           deferred = error;
           return { ok: true };
         }
@@ -742,7 +742,7 @@ export function screenServersGate({
                     summary: 'يُسحب الطلب فلا يراه المالك.',
                     step1Label: 'ألغِ الطلب',
                     finalTitle: 'متأكد من الإلغاء؟',
-                    finalSummary: 'تقدر ترسل طلبًا جديدًا متى شئت بالرابط نفسه.',
+                    finalSummary: 'يمكنك إرسال طلب جديد متى شئت بالرابط نفسه.',
                     finalLabel: 'نعم، ألغِ الطلب',
                     onConfirm: async () => {
                       await onCancelPending(srv);
@@ -911,7 +911,7 @@ export function screenLocalAccountsGate({
     startAt,
     note: locals.length ? 'حسابات هذا الجهاز' : '',
     emptyTitle: 'حسابك على هذا الجهاز',
-    emptySubtitle: 'بلا خادم ولا تسجيل. مكتبتك وتقدمك هنا، وتقدر تنضم لخادم بعدين.',
+    emptySubtitle: 'بلا خادم ولا تسجيل. مكتبتك وتقدمك هنا، ويمكنك الانضمام إلى خادم لاحقًا.',
     onEmptyPlus: openLocalCreator,
     emptyActions: [{ label: 'أنشئ حسابك', run: openLocalCreator }],
     onAdd: canAdd ? openLocalCreator : null,

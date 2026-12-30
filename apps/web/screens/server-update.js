@@ -99,7 +99,7 @@ export function openServerUpdate({ mount = document.body, server, cfClient = cre
       if (out.scheduled) setTimeout(dismiss, 900);
     } catch (err) {
       submit.disabled = false;
-      submit.textContent = 'حاول مرة ثانية';
+      submit.textContent = 'حاول من جديد';
       errorEl.textContent = err?.message || 'تعذّر التحديث. خادمك ما زال يعمل بنسخته.';
     } finally {
       working = false;

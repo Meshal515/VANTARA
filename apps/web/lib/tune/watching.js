@@ -33,7 +33,7 @@ export const PLAYER_PREFS = Object.freeze([
   { id: 'play.skip', group: 'watch', type: 'range', scope: 'account', min: 5, max: 60, step: 5, unit: (v) => (v > 10 ? ' ثانية' : ' ثوانٍ'), fallback: 10, title: 'التقديم والترجيع', words: 'ثواني تقديم ترجيع قفز' },
   { id: 'play.speed', group: 'watch', type: 'choice', scope: 'account', fallback: '1', title: 'السرعة', options: [q('0.75', '0.75×'), q('1', 'عادية'), q('1.25', '1.25×'), q('1.5', '1.5×'), q('1.75', '1.75×'), q('2', '2×')], words: 'سرعة التشغيل تسريع' },
   { id: 'play.hold', group: 'watch', type: 'choice', fallback: '2', when: () => !desktop(), title: 'الضغط المطوّل يسرّع', options: [q('0', 'لا'), q('1.5', '1.5×'), q('2', '2×'), q('3', '3×')], words: 'إيماءات ضغط مطول تسريع' },
-  { id: 'play.doubletap', group: 'watch', type: 'toggle', fallback: true, when: () => !desktop(), title: 'نقرتان للتقديم', note: 'يمين الشاشة يقدّم، ويسارها يرجّع.', words: 'إيماءات نقرتين' },
+  { id: 'play.doubletap', group: 'watch', type: 'toggle', fallback: true, when: () => !desktop(), title: 'نقرتان للتقديم', note: 'يمين الشاشة يقدّم، ويسارها يعيد.', words: 'إيماءات نقرتين' },
   { id: 'play.swipe', group: 'watch', type: 'toggle', fallback: true, when: () => !desktop(), title: 'السحب للصوت والسطوع', note: 'يمين الشاشة للصوت، ويسارها للسطوع.', words: 'إيماءات سحب صوت سطوع إضاءة' },
   { id: 'play.fill', group: 'watch', type: 'toggle', fallback: false, title: 'املأ الشاشة', note: 'بلا حواف سوداء، وتُقص أطراف الصورة.', words: 'ملء ملاءمة قص زوم' },
   { id: 'play.net', group: 'watch', type: 'toggle', inPlayer: true, fallback: false, title: 'أظهر سرعة الاتصال فوق الفيديو', words: 'شبكة قياس سرعة' },

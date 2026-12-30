@@ -12,6 +12,7 @@ export const CATEGORIES = Object.freeze([
   { id: 'read', band: 1, icon: 'book', title: 'القراءة', words: 'المانجا القارئ ترجمة الفصول' },
   { id: 'appearance', band: 1, icon: 'palette', title: 'المظهر', words: 'الشكل الألوان رئيسيتي ترتيب الصفوف' },
   { id: 'content', band: 1, icon: 'puzzle', title: 'المحتوى', words: 'الكتالوجات الإضافات المصادر التحميلات المساحة' },
+  { id: 'extras', band: 1, icon: 'spark', title: 'المزايا الإضافية', words: 'تشغيل إطفاء ميزة جديدة' },
   { id: 'alerts', band: 1, icon: 'bell', title: 'الإشعارات', words: 'التنبيهات' },
   { id: 'accounts', band: 2, icon: 'shield', title: 'الحساب والأمان', words: 'كلمة المرور PIN تبديل الخروج' },
   { id: 'sync', band: 2, icon: 'refresh', title: 'المزامنة والنسخ', words: 'نسخة احتياطية استعادة' },

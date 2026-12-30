@@ -229,6 +229,9 @@ html,
   outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
+/* حقل الكتابة: المؤشر الوامض يقول أين تكتب. إطار مستطيل حول الحقل داخل كبسولته كان يُرى مربعًا حادًا (المالك، 30 ديسمبر).
+ * والمتصفح يعدّ لمس الحقل تركيز لوحة مفاتيح، فكان يظهر لكل من يلمسه. */
+.v35 :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea):focus-visible { outline: none; }
 .v35 ::selection {
   background: var(--accent-soft);
 }
@@ -4200,6 +4203,7 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .dock.brand-dock .nav.active .dock-local-avatar { box-shadow: 0 0 0 1.5px #fff; }
 .v35 .dock.brand-dock .nav-label {
   display: block; position: static; font-size: 10px; line-height: 14px; font-weight: 600; color: inherit;
+  box-sizing: border-box; padding-bottom: 4px; margin-bottom: -4px; /* نقطتا الياء تنزلان تحت السطر: تُرسمان ولا يتغير مكانه */
   opacity: 1; transform: none; max-height: 18px; overflow: hidden;
   transition: opacity 240ms ease .08s, transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
 }

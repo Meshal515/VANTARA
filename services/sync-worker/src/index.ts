@@ -293,6 +293,17 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
 // ───────────────────────────── السحب ─────────────────────────────
 
 /**
+ * هل يصل نشاط هذا الشخص إلى غيره؟ الفعل يتبع القسم الذي وقع فيه: إضافة إلى المكتبة تتبع قسم المكتبة، والمفضلة قسمها،
+ * والإنهاء خياره. بحث واحد بالمفتاح الأساسي لكل صف.
+ */
+const activityShared = (row: string) =>
+  `COALESCE((SELECT CASE WHEN p.private_all <> 0 OR p.share_activity = 0 THEN 0 ELSE CASE ${row}.verb` +
+  ` WHEN 'LIBRARY_ADD' THEN p.share_library` +
+  ` WHEN 'FAVORITED' THEN MIN(p.share_favorites, p.share_collections)` +
+  ` WHEN 'CHAPTER_DONE' THEN p.share_completions WHEN 'EPISODE_DONE' THEN p.share_completions ELSE 1 END END` +
+  ` FROM privacy_state p WHERE p.user_id = ${row}.actor_id), 1) <> 0`;
+
+/**
  * من يرى هدفًا في المجلس. شرطٌ واحد يُستعمل في مكانين: نطاق السحب (فلا يصل
  * التفاعل لمن لا يرى هدفه) وكتابة التفاعل (فلا يتفاعل أحد مع ما لا يراه).
  * القيم بالترتيب: المشاهد، المشاهد، رمز إخفائه — لكل نوع.
@@ -300,7 +311,7 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
 const MAJLIS_VISIBLE: Record<'frame' | 'rec' | 'activity', { table: string; cond: string }> = {
   frame: { table: 'frames', cond: "v.from_id = ? OR v.to_id = ? OR (v.audience = 'MAJLIS' AND instr(v.hidden_json, ?) = 0)" },
   rec: { table: 'recommendations', cond: "v.from_id = ? OR v.to_id = ? OR ((v.to_id IS NULL OR v.audience = 'MAJLIS') AND instr(v.hidden_json, ?) = 0)" },
-  activity: { table: 'activity', cond: 'v.actor_id = ? OR ((v.target_user_id IS NULL OR v.target_user_id = ?) AND v.social_at IS NULL)' },
+  activity: { table: 'activity', cond: `v.actor_id = ? OR ((v.target_user_id IS NULL OR v.target_user_id = ?) AND v.social_at IS NULL AND ${activityShared('v')})` },
 };
 /**
  * الهدف `idExpr` مرئي للمشاهد: بحث بالمفتاح الأساسي لهدف واحد. صيغة `id IN (SELECT id FROM frames WHERE …)`
@@ -324,7 +335,7 @@ const majlisViewerValues = (kind: 'frame' | 'rec' | 'activity', userId: string) 
  * ما يدعمه هذا الخادم من عمليات أُضيفت بعد عملاء قائمين. العميل لا يرسل عملية جديدة حتى يراها هنا: خادم أقدم
  * كان سيعزلها («not_settled») فتضيع، والعميل يبقى على سلوكه المحلي حتى يُحدَّث الخادم.
  */
-const SYNC_FEATURES = ['position.set', 'report.send'] as const;
+const SYNC_FEATURES = ['position.set', 'report.send', 'private-sections'] as const;
 
 /** جداول سجل الفروقات وأعمدتها. الحضور غائب بقصد: لا يلمس rev. */
 const DELTA_TABLES = [
@@ -641,8 +652,7 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
           sql:
             // `+` يُبقي فهرس rev قائدًا: بلا ذلك يقرأ السحب سجل النشاط كله (MULTI-INDEX OR) في كل مرة
             " AND (+actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND +social_at IS NULL" +
-            " AND COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 0) = 0" +
-            " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 1) = 1))",
+            ` AND ${activityShared('activity')}))`,
           values: [userId, userId],
         };
 

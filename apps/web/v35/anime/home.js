@@ -69,7 +69,7 @@ export function createAnimeHome($ctx) {
   async function openAddonWork(m) {
     if (!m.addonId) return void deps.openCinema?.(m);
     const id = await anilistIdOf(m);
-    if (!id) return void $ctx.toast('ما لقينا صفحة هذا العمل. جرّب البحث باسمه.');
+    if (!id) return void $ctx.toast('لم نجد صفحة هذا العمل. جرّب البحث باسمه.');
     void openAnime({ id, title: m.title, poster: m.poster, posterSmall: m.poster, banner: m.banner });
   }
   const openAny = (m) => (typeof m.id === 'number' && !m.addonId ? void openAnime(m) : void openAddonWork(m));

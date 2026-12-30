@@ -26,7 +26,7 @@ const tablet = () => globalThis.matchMedia?.('(min-width: 700px)')?.matches ?? f
 const CAMERA = Object.freeze({
   welcome: { scale: 1, dim: 0, shade: 0 },
   gate: { scale: 1.1, dim: 0.06, shade: -10 },
-  page: { scale: 1.2, dim: 0, shade: 60 },
+  page: { scale: 1.2, dim: 0.36, shade: 60 }, // نموذج يُكتب فيه: الجدار خلفه لا ينافسه
   enter: { scale: 1.5, dim: 0.2, shade: 30 },
 });
 

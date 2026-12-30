@@ -132,7 +132,7 @@ export function openJoinServer({
   }
   urlField.append(el('span', 'vacct__label', 'الرابط'), urlWrap);
   const where = el('p', 'vacct__hint');
-  where.append('وين ألقاه؟ من جهاز داخل الخادم: ', el('b', null, 'الإعدادات'), ' ثم ', el('b', null, 'إدارة الخادم'), ' ثم ', el('b', null, 'روابط الدعوة'), '، أو اطلبه من مالكه.');
+  where.append('أين أجده؟ من جهاز داخل الخادم: ', el('b', null, 'الإعدادات'), ' ثم ', el('b', null, 'إدارة الخادم'), ' ثم ', el('b', null, 'روابط الدعوة'), '، أو اطلبه من مالكه.');
   linkField.append(urlField, where, qrBtn, qrInput);
 
   // ── الخطوة 2: من أنت في هذا الخادم؟ ──
@@ -193,7 +193,7 @@ export function openJoinServer({
 
   // مالك أعاد التثبيت أو ضاعت كل أجهزته: لا أحد يقبل طلبه غيره. مخرج أخير بسطر صغير، والطريق المعتاد فوقه أوضح:
   // من عنده جهاز داخل يرسل الطلب ويقبله منه (كان «هذا خادمي» زرًا فوق الأساسي فضغطه المالك وطُلب منه Cloudflare)
-  const ownerRecoveryBtn = button('vacct__text', 'هذا خادمي وما عندي جهاز داخله');
+  const ownerRecoveryBtn = button('vacct__text', 'هذا خادمي، ولا جهاز لي داخله');
   ownerRecoveryBtn.hidden = true;
   const foot = el('div', 'vacct__foot');
   foot.append(errorEl, actionBtn, ownerRecoveryBtn);
@@ -315,8 +315,8 @@ export function openJoinServer({
       }
       showServer();
     } catch {
-      errorEl.textContent = 'ما وصلنا إلى هذا الخادم. راجع الرابط واتصالك.';
-      actionBtn.textContent = 'حاول مرة ثانية';
+      errorEl.textContent = 'تعذّر الوصول إلى هذا الخادم. راجع الرابط واتصالك.';
+      actionBtn.textContent = 'حاول من جديد';
       actionBtn.disabled = false;
     } finally {
       busy = false;
@@ -458,7 +458,7 @@ export function openJoinServer({
     } catch (err) {
       busy = false;
       actionBtn.disabled = false;
-      actionBtn.textContent = 'حاول مرة ثانية';
+      actionBtn.textContent = 'حاول من جديد';
       errorEl.textContent = /[\u0600-\u06FF]/.test(err?.message ?? '') ? err.message : 'لا يوجد اتصال بالخادم. طلبك لم يُرسل، حاول مجددًا.';
     }
   };

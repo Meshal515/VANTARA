@@ -72,11 +72,11 @@ export function createPick(ctx) {
     const list = given ?? shuffle(pool()).slice(0, 7), mid = Math.min(3, list.length >> 1);
     if (turn) parts.join(ui.reel, () => paintReel(list, mid)); else paintReel(list, mid);
     ui.page.dataset.state = 'idle';
-    ui.copy.replaceChildren(el('p', 'dw-pick-ask', 'وش مزاجك الليلة؟'));
+    ui.copy.replaceChildren(el('p', 'dw-pick-ask', 'ما مزاجك الليلة؟'));
     ui.go.querySelector('span').textContent = 'اختر لي';
     ui.go.disabled = list.length < 2;
     if (list[mid]) dim(list[mid]);
-    if (list.length < 2) ui.copy.replaceChildren(parts.note('ما بقي شيء بهذا المزاج', 'جرّب مزاجًا أو عالمًا آخر.'));
+    if (list.length < 2) ui.copy.replaceChildren(parts.note('لم يبقَ شيء بهذا المزاج', 'جرّب مزاجًا أو عالمًا آخر.'));
   }
   // ───── الخلفية: ضوء هادئ وأنت تختار، ثم الغلاف المختار نفسه يتمدد حتى يصير المشهد ─────
   let win = null;
@@ -155,7 +155,7 @@ export function createPick(ctx) {
     const save = parts.btn('dw-side', 'مكتبتي', () => { toggleList(x); paint(); });
     const paint = () => { const on = inList(x); save.innerHTML = glyph(on ? 'check' : 'plus', { size: 22 }); save.setAttribute('aria-pressed', String(on)); };
     paint();
-    const again = parts.btn('dw-side', 'مرة ثانية', () => void spin());
+    const again = parts.btn('dw-side', 'من جديد', () => void spin());
     again.innerHTML = ctx.dice;
     acts.append(see, save, again);
     ui.copy.replaceChildren(parts.mark(x, x.logo ?? extra?.logo ?? null), parts.facts(x), parts.text('p', 'dw-about', x.text), acts);

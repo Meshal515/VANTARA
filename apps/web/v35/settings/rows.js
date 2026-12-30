@@ -3,10 +3,11 @@
  * شرح ولا أيقونات. تضغط الاسم فيُفتح ضبطه وحده. ما يحتاج كلمة يقولها حيث يُختار، لا في القائمة.
  */
 export function createRows({ el, glyph, body, openSheet = null, closeSheet = null }) {
-  const base = (tag, title, { about = '', danger = false } = {}) => {
+  const base = (tag, title, { about = '', danger = false, note = null } = {}) => {
     const d = el(tag, `setting${danger ? ' setting--danger' : ''}`);
     const t = el('div');
     t.append(el('strong', null, title));
+    if (note) t.append(el('small', null, note));
     d.append(t);
     // يُبحث به ويقوله قارئ الشاشة، ولا يزحم السطر
     if (about) { d.dataset.about = about; d.setAttribute('aria-description', about); }
@@ -24,8 +25,8 @@ export function createRows({ el, glyph, body, openSheet = null, closeSheet = nul
     if (run) d.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon chev', size: 16 }));
     return d;
   }
-  function toggle(title, checked, change, { about = '' } = {}) {
-    const d = base('label', title, { about });
+  function toggle(title, checked, change, { about = '', note = null } = {}) {
+    const d = base('label', title, { about, note });
     const input = Object.assign(el('input', 'switch-input'), { type: 'checkbox', checked });
     input.setAttribute('role', 'switch');
     input.onchange = () => change(input.checked);

@@ -97,9 +97,9 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField "String", "VANTARA_NATIVE", "\"${nativeFingerprint}\""
         buildConfigField "boolean", "VANTARA_PATCHED_TORRENT", patchedTorrent ? "true" : "false"
-        // أجهزة المالكين كلها arm64؛ حصر المكتبات الأصلية (ONNX Runtime، QuickJS)
-        // فيه يُبقي الـAPK بحجمه تقريبًا بدل أن يحمل أربع نسخ من كل مكتبة
-        ndk { abiFilters 'arm64-v8a' }
+        // 64 بت و32 بت: جوالات أقدم وأرخص لا تثبّت نسخة arm64 وحدها (طلب المالك، 31 ديسمبر 2026: «أكثر عدد من الهواتف»).
+        // بلا x86: لا جوال به، والمحاكي يترجم. الكلفة نحو 14MB في الملف الواحد الذي يصل الجميع.
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -227,6 +227,8 @@ dependencies {
     // ── مشغّل الأنمي: Media3 أصلي (لا WebView). الرابط + ترويساته يمرّان
     // عبر OkHttp نفسه فيحملان كوكيز Cloudflare وترويسات السيرفر ──
     implementation "com.frostwire:jlibtorrent:2.0.12.9"
+    // لا نسخة معدّلة لـ32 بت: المكتبة الأصلية، و`TorrentEngine.PATCHED` يعرف ذلك في وقت التشغيل
+    implementation "com.frostwire:jlibtorrent-android-arm:2.0.12.9"
     if (!patchedTorrent) {
         implementation "com.frostwire:jlibtorrent-android-arm64:2.0.12.9"
         // Filtered out of production APK by its existing arm64 ABI filter.

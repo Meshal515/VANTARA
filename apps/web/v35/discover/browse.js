@@ -158,7 +158,7 @@ export function createBrowse(ctx) {
         const nodes = lay(items);
         const first = page === hops;
         if (first && held) { grid.classList.remove('is-held'); parts.join(grid, () => grid.replaceChildren(...nodes)); } else { if (first) grid.replaceChildren(); grid.append(...nodes); if (first) reveal(nodes.slice(0, 8)); }
-        if (!grid.childElementCount) { grid.replaceChildren(); tail.replaceChildren(parts.note('ما فيه أعمال بهذه الشروط', 'خفّف الفلاتر، أو جرّب عالمًا آخر.', filtersOn() ? { label: 'امسح الفلاتر', run: () => { spec.pick = null; paintTools(); void load(); } } : null)); done = true; }
+        if (!grid.childElementCount) { grid.replaceChildren(); tail.replaceChildren(parts.note('لا أعمال بهذه الشروط', 'خفّف الفلاتر، أو جرّب عالمًا آخر.', filtersOn() ? { label: 'امسح الفلاتر', run: () => { spec.pick = null; paintTools(); void load(); } } : null)); done = true; }
       } catch {
         if (mine !== token) return;
         page -= 1;

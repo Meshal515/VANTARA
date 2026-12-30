@@ -49,3 +49,24 @@ export function readDiscover() {
     windows: root.querySelectorAll('.jt').length, plates: root.querySelectorAll('.jt-plate').length, texts: root.querySelectorAll('.dw-text').length, book: win.classList.contains('is-book'), width: Math.round((b.width / innerWidth) * 100) };
 }
 export function closeDiscover() { document.querySelector('#discoverStage')?.remove(); delete window.__discover; }
+
+/** البحث بلا إنترنت: تقول «ما وصلنا» وزرها يُلمس، لا «ما لقينا» كأن العمل غير موجود. الشبكة تعود بعدها كما كانت. */
+export async function searchWithoutNet() {
+  const real = window.fetch;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  window.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  try {
+    document.querySelector('#bottomNav [data-arg="search"]').click();
+    await wait(600);
+    const input = document.querySelector('#worldSearch .dw-input');
+    input.value = 'solo leveling';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    let note = null;
+    for (let i = 0; i < 60 && !(note = document.querySelector('#worldSearch .dw-note')); i++) await wait(100);
+    await wait(500);
+    const button = [...(note?.querySelectorAll('button') ?? [])].find((b) => b.textContent.includes('أعد المحاولة'));
+    const r = button?.getBoundingClientRect();
+    const top = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { text: note?.innerText ?? document.querySelector('#worldSearch .dw-results')?.innerText.slice(0, 200) ?? null, kept: input.value, retry: Boolean(button && (top === button || button.contains(top))), height: r ? Math.round(r.height) : 0 };
+  } finally { window.fetch = real; }
+}

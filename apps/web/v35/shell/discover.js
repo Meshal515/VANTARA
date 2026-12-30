@@ -28,7 +28,7 @@ export function createDiscoverShell(ctx) {
     if (root.dataset.section !== 'manga') { ctx.writeSection('manga'); ctx.applySection('manga'); }
     return void ctx.openWork(x.work ?? mangaWork(x));
   }
-  const entry = (x) => rows('library').find((r) => baseRef(r.series_ref) === x.ref) ?? null;
+  const entry = (x) => rows('library').find((r) => { const ref = baseRef(r.series_ref); return ref === x.ref || (x.work && ref === String(x.work.id)); }) ?? null;
   function toggleList(x) {
     const had = entry(x);
     if (had) sync.enqueue('library.remove', { seriesRef: had.series_ref });

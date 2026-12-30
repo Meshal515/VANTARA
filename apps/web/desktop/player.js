@@ -240,7 +240,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
       // ثم تُغلق الورقة والغرفة تكمل التقدم (الشعار يتلوّن). كانت تُغلق فورًا فلا يُعرف هل أخذ الاختيار أم لا.
       const pick=async route=>{
         if(serverBusy)return;serverBusy=true;void refreshServers();
-        try{const selected=await engine.pick({session:id,route:route.id});if(session!==id||serverSheet!==ui||!selected.candidate){serverBusy=false;void refreshServers();if(session===id&&serverSheet===ui&&!selected?.candidate)tell('هذا السيرفر ما اشتغل، جرّب غيره',true);return;}
+        try{const selected=await engine.pick({session:id,route:route.id});if(session!==id||serverSheet!==ui||!selected.candidate){serverBusy=false;void refreshServers();if(session===id&&serverSheet===ui&&!selected?.candidate)tell('لم يعمل هذا السيرفر، جرّب غيره',true);return;}
           await engine.switchSource({session:id,candidate:selected.candidate,position});serverBusy=false;if(serverSheet===ui)closeRoomSheet();}
         catch(error){serverBusy=false;void refreshServers();tell(error.message,true);}
       };
@@ -249,7 +249,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
       void refreshServers();
     },true);
   }
-  async function refreshServers(){const ui=serverSheet,id=session;if((!ui&&!overlayServers)||!id)return;try{const data=await engine.routes({session:id});if(session!==id)return;if(ui&&serverSheet===ui)ui.update({routes:data.routes,settled:data.done,busy:serverBusy,status:{text:serverBusy?'نجهّز السيرفر اللي اخترته…':data.done?'':'نجلب السيرفرات…',spin:serverBusy||!data.done}});if(overlayServers){overlayRoutes=data.routes;overlayRoutesDone=!!data.done;link?.push(true);}}catch(error){if(session===id)tell(error.message,true);}}
+  async function refreshServers(){const ui=serverSheet,id=session;if((!ui&&!overlayServers)||!id)return;try{const data=await engine.routes({session:id});if(session!==id)return;if(ui&&serverSheet===ui)ui.update({routes:data.routes,settled:data.done,busy:serverBusy,status:{text:serverBusy?'نجهّز السيرفر الذي اخترته…':data.done?'':'نجلب السيرفرات…',spin:serverBusy||!data.done}});if(overlayServers){overlayRoutes=data.routes;overlayRoutesDone=!!data.done;link?.push(true);}}catch(error){if(session===id)tell(error.message,true);}}
   async function sources(){const id=session,rev=revision;try{const state=await engine.playerState?.({session:id});if(session!==id||revision!==rev||!source||!state)return;playerInfo=state;
     // ما يبدأ به هذا التشغيل من الإعدادات: الملء والسرعة والنوم. مرة واحدة، ثم ما يختاره هنا
     if(!playSeen&&state.play){playSeen=true;fitValue=state.play.fill?'fill':'fit';if(!state.together)speedValue=state.play.speed??1;setSleep(state.together?'0':state.play.sleep??'0');}

@@ -16,12 +16,12 @@ import { glyph } from './icons.js';
 
 const STATUS_AR = { FINISHED: 'مكتمل', RELEASING: 'مستمر', NOT_YET_RELEASED: 'لم يبدأ', CANCELLED: 'ملغي', HIATUS: 'متوقف' };
 const ERRORS = {
-  rafiq_locked: 'رفيق لسا تحت التجربة ومفتوح لحساب واحد بس 🔒',
-  rafiq_not_configured: 'رفيق مو مربوط بمفتاحه في الخادم للحين.',
+  rafiq_locked: 'رفيق ما زال تحت التجربة، ومفتوح لحساب واحد فقط',
+  rafiq_not_configured: 'لم يُربط رفيق بمفتاحه في الخادم بعد.',
   budget: 'خلص سقف رفيق لهالشهر 💸 يرجع أول الشهر الجاي.',
-  upstream: 'DeepSeek ما رد علينا 😵 جرّب مرة ثانية.',
-  bad_output: 'الرد جاء خربان، جرّب مرة ثانية.',
-  offline: 'ما فيه نت؟ تأكد من الاتصال وجرّب.',
+  upstream: 'لم يستجب DeepSeek. جرّب من جديد.',
+  bad_output: 'وصل الرد تالفًا، جرّب من جديد.',
+  offline: 'لا اتصال؟ تأكد منه وجرّب.',
 };
 
 const SKILL_STATUS = {
@@ -172,7 +172,7 @@ export function createRafiq(deps) {
     input = el('textarea', 'rf-input');
     input.rows = 1;
     input.maxLength = 800;
-    input.placeholder = 'قول لرفيق وش مزاجك اليوم…';
+    input.placeholder = 'قل لرفيق ما مزاجك اليوم…';
     input.setAttribute('aria-label', 'رسالتك لرفيق');
     input.addEventListener('input', () => {
       input.style.height = 'auto';
@@ -218,12 +218,12 @@ export function createRafiq(deps) {
     const box = el('div', 'rf-welcome');
     box.insertAdjacentHTML('beforeend', `<div class="rf-mark">${glyph('spark')}</div>`);
     box.append(el('h2', null, 'هلا! أنا رفيق 👋'));
-    box.append(el('p', null, 'أعرف وش قريت ووش شاهدت، وأطلع لك الشي اللي فعلًا يناسبك — مو أي شي مشهور وخلاص. قول لي مزاجك 🔥'));
+    box.append(el('p', null, 'أعرف ما قرأت وما شاهدت، فأختار لك ما يناسبك فعلًا لا المشهور وحده. قل لي مزاجك'));
     if (!state.configured) box.append(el('p', 'rf-warn', ERRORS.rafiq_not_configured));
     // بدايات جاهزة كبطاقات: أوضح من شريط صغير تحت
     const starters = el('div', 'rf-starters');
     const icons = ['spark', 'clock', 'flame', 'book', 'translate'];
-    (state.suggestions.length ? state.suggestions : ['وش تنصحني اليوم؟', 'شيء قصير', 'فاجئني', 'أكمل شيء تركته']).slice(0, 4).forEach((text, i) => {
+    (state.suggestions.length ? state.suggestions : ['بماذا تنصحني اليوم؟', 'شيء قصير', 'فاجئني', 'أكمل شيء تركته']).slice(0, 4).forEach((text, i) => {
       const b = el('button', 'rf-starter');
       b.type = 'button';
       b.innerHTML = glyph(icons[i % icons.length]);
@@ -412,7 +412,7 @@ export function createRafiq(deps) {
       await navigator.clipboard.writeText(text);
       toast('نسخته ✓');
     } catch {
-      toast('ما قدرت أنسخ على هالجهاز');
+      toast('تعذّر النسخ على هذا الجهاز');
     }
   }
 
@@ -472,19 +472,19 @@ export function createRafiq(deps) {
     primary.onclick = () => void open(card, primary);
     const more = button('تفاصيل', 'rf-btn', 'info');
     more.onclick = () => details(card);
-    const similar = button('شي مشابه', 'rf-btn', 'spark');
-    similar.onclick = () => !state.busy && void send({ action: { type: 'similar', workId: card.workId, title: card.titles?.[0] ?? card.title }, shown: `عطني شي يشبه ${card.title}` });
-    // «مو مهتم» في زاوية البطاقة: لمسة واحدة، ولا يزاحم أفعالها
+    const similar = button('شيء مشابه', 'rf-btn', 'spark');
+    similar.onclick = () => !state.busy && void send({ action: { type: 'similar', workId: card.workId, title: card.titles?.[0] ?? card.title }, shown: `أعطني شيئًا يشبه ${card.title}` });
+    // «غير مهتم» في زاوية البطاقة: لمسة واحدة، ولا يزاحم أفعالها
     const nope = el('button', 'rf-nope');
     nope.type = 'button';
     nope.innerHTML = glyph('close');
-    nope.setAttribute('aria-label', 'مو مهتم');
-    nope.title = 'مو مهتم';
+    nope.setAttribute('aria-label', 'غير مهتم');
+    nope.title = 'غير مهتم';
     nope.onclick = () => {
       void feedback(card, 'not_for_me');
       box.classList.add('rf-card--dismissed');
       nope.disabled = true;
-      toast('تمام، ما راح أرجعه لك 🫡');
+      toast('حسنًا، لن أعيده لك');
     };
     const addBtn = button('أضف', 'rf-btn', 'plus');
     addBtn.onclick = () => addSheet(card);
@@ -516,7 +516,7 @@ export function createRafiq(deps) {
         check.querySelector('span').textContent = 'أشيّك المصادر…';
         const got = await deps.checkChapters(card).catch(() => null);
         if (!got) {
-          check.querySelector('span').textContent = 'ما لقيته في مصادرنا';
+          check.querySelector('span').textContent = 'لم نجده في مصادرنا';
           return;
         }
         card.ref = card.ref ?? got.ref;
@@ -578,7 +578,7 @@ export function createRafiq(deps) {
         p.dir = 'auto';
         body.append(p);
       }
-      if (card.reason) body.append(el('p', 'rf-reason', `ليش لك: ${card.reason}`));
+      if (card.reason) body.append(el('p', 'rf-reason', `لماذا لك: ${card.reason}`));
       const go = button(card.kind === 'anime' ? 'شاهد الآن' : 'ابدأ القراءة', 'btn btn-primary', card.kind === 'anime' ? 'play' : 'book');
       go.onclick = () => {
         deps.closeSheet();
@@ -605,7 +605,7 @@ export function createRafiq(deps) {
           b.disabled = true;
           const ok = await run().catch(() => false);
           deps.closeSheet();
-          toast(ok === false ? 'ما قدرت الحين، جرّب بعد شوي' : typeof ok === 'string' ? ok : 'تم ✓');
+          toast(ok === false ? 'تعذّر ذلك الآن، جرّب بعد قليل' : typeof ok === 'string' ? ok : 'تم ✓');
         };
         body.append(b);
       };
@@ -724,7 +724,7 @@ export function createRafiq(deps) {
     // فشل: لا رسالة نصف مكتوبة، وزر إعادة يرسل نفس المعرّف (لا تكرار في الخادم)
     row.remove();
     const fail = el('div', 'rf-failed');
-    fail.append(el('span', null, ERRORS[failure] ?? 'صار خلل بسيط، جرّب مرة ثانية.'));
+    fail.append(el('span', null, ERRORS[failure] ?? 'حدث خلل بسيط، جرّب من جديد.'));
     if (failure !== 'rafiq_locked' && failure !== 'budget') {
       const again = button('أعد المحاولة', 'rf-btn', 'refresh');
       again.onclick = () => {
@@ -745,7 +745,7 @@ export function createRafiq(deps) {
     deps.openSheet((body) => {
       body.classList.add('rf-sheet');
       body.append(el('h3', null, 'ذاكرة رفيق 🧠'));
-      body.append(el('p', 'rf-alt', 'اللي يعرفه عن ذوقك. أي شي غلط احذفه.'));
+      body.append(el('p', 'rf-alt', 'ما يعرفه عن ذوقك. احذف أي شيء غير صحيح.'));
       // وين راح الرصيد (هذا الشهر): نداءات، كلفة، نسبة الكاش
       const usage = el('div', 'rf-usage');
       body.append(usage);
@@ -764,7 +764,7 @@ export function createRafiq(deps) {
       void sync.translation('/v1/rafiq/prefs').then((res) => {
         box.replaceChildren();
         if (res.status !== 200) {
-          box.append(el('p', 'rf-alt', ERRORS[res.body?.error] ?? 'ما قدرنا نجيب الذاكرة الحين.'));
+          box.append(el('p', 'rf-alt', ERRORS[res.body?.error] ?? 'تعذّر جلب الذاكرة الآن.'));
           return;
         }
         const p = res.body?.profile;
@@ -779,7 +779,7 @@ export function createRafiq(deps) {
             r.append(el('strong', null, k), el('span', null, v));
             box.append(r);
           }
-          if (!lines.length) box.append(el('p', 'rf-alt', 'لسا ما عندي عنك شي كثير — كل ما قريت وشاهدت أكثر فهمتك أكثر 👀'));
+          if (!lines.length) box.append(el('p', 'rf-alt', 'لا أعرف عنك الكثير بعد. كلما قرأت وشاهدت أكثر فهمتك أكثر.'));
         }
         const prefs = res.body?.prefs ?? [];
         if (prefs.length) box.append(el('h4', null, 'تفضيلات محفوظة'));
@@ -829,8 +829,8 @@ export function createRafiq(deps) {
       void sync.translation('/v1/rafiq/conversations').then((res) => {
         box.replaceChildren();
         const list = res.status === 200 ? res.body?.conversations ?? [] : null;
-        if (!list) return box.append(el('p', 'rf-alt', ERRORS[res.body?.error] ?? 'ما قدرنا نجيب السجل الحين.'));
-        if (!list.length) return box.append(el('p', 'rf-alt', 'لسا ما عندك محادثات. ابدأ وحدة 🔥'));
+        if (!list) return box.append(el('p', 'rf-alt', ERRORS[res.body?.error] ?? 'تعذّر جلب السجل الآن.'));
+        if (!list.length) return box.append(el('p', 'rf-alt', 'لا محادثات بعد. ابدأ واحدة.'));
         for (const c of list) {
           const row = el('div', `rf-conv${c.id === state.conversationId ? ' is-current' : ''}`);
           const open = el('button', 'rf-conv-open');
@@ -872,7 +872,7 @@ export function createRafiq(deps) {
   async function fresh() {
     if (state.busy) return;
     const res = await sync.translation('/v1/rafiq/new', { method: 'POST' }).catch(() => null);
-    if (res?.status !== 200) return toast('ما قدرنا نبدأ محادثة جديدة الحين');
+    if (res?.status !== 200) return toast('تعذّر بدء محادثة جديدة الآن');
     state.conversationId = res.body.conversationId;
     state.messages = [];
     state.pending = null;

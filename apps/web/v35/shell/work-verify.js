@@ -69,7 +69,7 @@ export function createWorkVerify(ctx) {
         if (!state.current._chapters?.length && ctx.currentPage() === 'detail') paintNoChapters(work, state.current);
       }
     } catch (error) {
-      toast('تعذّر فتح صفحة التحقق. حاول مرة ثانية');
+      toast('تعذّر فتح صفحة التحقق. حاول من جديد');
       console.warn('[work-verify]', error?.message ?? error);
     } finally { busy = false; }
   }

@@ -109,6 +109,7 @@ import {
   toastable,
   describeNotification,
   unreadCount,
+  digestNotifications,
 } from './lib/notifications.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -599,7 +600,7 @@ async function screenFrameById(id) {
     await sync.pull();
     frame = find();
   }
-  if (!frame) return screenPlaceholder('فريم', 'الفريم ما وصل بعد — جرّب بعد شوي.');
+  if (!frame) return screenPlaceholder('فريم', 'لم يصل الفريم بعد. جرّب بعد قليل.');
   state.screen = 'FRAME';
   const meId = sync.user?.userId;
   // فتحتَ الفريم: صاحبه يرى «شافه»، وإشعاره يصير مقروءًا على كل أجهزتك
@@ -977,7 +978,7 @@ function attachBackButton() {
   const app = globalThis.Capacitor?.Plugins?.App;
   if (!app?.addListener) return;
   const confirmExit = createExitGuard({
-    notify: (lifetimeMs) => showToast({ title: 'اضغط رجوع مرة ثانية للخروج', lifetimeMs }),
+    notify: (lifetimeMs) => showToast({ title: 'اضغط رجوع مرة أخرى للخروج', lifetimeMs }),
   });
   app.addListener('backButton', () => {
     if (backFromUpdatePanel()) return;
@@ -1642,7 +1643,7 @@ async function checkUpdates({ force = false } = {}) {
       const status = await checkForUpdates(await navigator.serviceWorker?.getRegistration(), {
         onReady: showWebUpdate,
         // «جارٍ تنزيل» ثم صمت إلى الأبد إن انقطع التنزيل: النسخة الحالية باقية، والإعادة بيده
-        onFailed: () => showToast({ title: 'لم يكتمل تنزيل التحديث', body: 'نسختك الحالية تعمل كما هي. تأكد من النت وأعد «تحديث التطبيق»' }),
+        onFailed: () => showToast({ title: 'لم يكتمل تنزيل التحديث', body: 'نسختك الحالية تعمل كما هي. تأكد من الاتصال وأعد «تحديث التطبيق»' }),
       });
       if (force && status === 'installing') showToast({ title: 'جارٍ تنزيل تحديث PWA', body: 'سيظهر زر التحديث بعد اكتمال التنزيل' });
       return status === 'current' ? null : { web: true, status };
@@ -1661,7 +1662,7 @@ async function checkUpdates({ force = false } = {}) {
   if (!found) return null;
   if (found.web) {
     const staged = await stageWeb(found.web);
-    if (force && !(staged && await activateStaged())) showToast({ title: 'تعذّر تنزيل تحديث الواجهة', body: 'لم يتغيّر شيء. تأكد من النت والمساحة ثم أعد المحاولة' });
+    if (force && !(staged && await activateStaged())) showToast({ title: 'تعذّر تنزيل تحديث الواجهة', body: 'لم يتغيّر شيء. تأكد من الاتصال والمساحة ثم أعد المحاولة' });
   } else if (force && found.device?.staged) {
     if (!await activateStaged()) showToast({ title: 'تعذّر تطبيق التحديث', body: 'أغلق التطبيق وافتحه من جديد' });
   }
@@ -1687,10 +1688,10 @@ function showApkUpdate(apk) {
         onResult: (status, message) => {
           // سبب أندرويد الحرفي يظهر مع الرسالة: «تعارض» لا يعني دائمًا مفتاحًا مختلفًا
           const why = message ? ` (${message})` : '';
-          if (status === 'cancelled') ui.idle('ألغيت التثبيت. اضغط «ثبّت» متى ما بغيت', 'ثبّت');
-          else if (status === 'storage') ui.idle(`المساحة ما تكفي. فضّ مساحة وجرّب${why}`);
+          if (status === 'cancelled') ui.idle('أُلغي التثبيت. اضغط «ثبّت» متى شئت', 'ثبّت');
+          else if (status === 'storage') ui.idle(`المساحة لا تكفي. أفرغ مساحة وجرّب${why}`);
           else if (status === 'conflict') ui.idle(`أندرويد رفض التحديث لتعارض مع النسخة المثبتة${why}`);
-          else if (status !== 'success') ui.idle(`ما اكتمل التثبيت${why}. جرّب مرة ثانية`);
+          else if (status !== 'success') ui.idle(`لم يكتمل التثبيت${why}. جرّب من جديد`);
         },
       });
       if (out.needsPermission) {
@@ -1702,7 +1703,7 @@ function showApkUpdate(apk) {
           if ((await canInstall()) && panel.node.isConnected) panel.press();
         };
         document.addEventListener('visibilitychange', resume);
-      } else if (out.error) ui.idle(APK_ERRORS[out.error] ?? `ما اكتمل التنزيل. جرّب مرة ثانية (${String(out.error).slice(0, 80)})`);
+      } else if (out.error) ui.idle(APK_ERRORS[out.error] ?? `لم يكتمل التنزيل. جرّب من جديد (${String(out.error).slice(0, 80)})`);
       else ui.idle('نزل كامل. أكّد «تحديث» في شاشة أندرويد', 'ثبّت');
     },
   });
@@ -1855,6 +1856,15 @@ function toastNewNotifications() {
     else for (const row of rows) browserNotify(row);
     return;
   }
+  const fresh = rows.filter((row) => !toastedIds.has(row.id));
+  // أكثر من واحد دفعة (رجعت بعد غياب): تنبيه واحد يقول ما فيها ويفتح الصندوق
+  if (fresh.length > 1) {
+    const told = fresh.map((row) => describeNotification(row, sync.row('profiles', row.actor_id)?.display_name ?? 'صديق'));
+    for (const row of fresh) { toastedIds.add(row.id); sync.enqueue('notification.seen', { id: row.id }); }
+    const last = sync.row('profiles', fresh.at(-1).actor_id);
+    showToast({ ...digestNotifications(told), avatar: last ? { src: last.avatar_key ?? null, name: last.display_name ?? '' } : null, onOpen: () => void go({ name: 'notifications' }) });
+    return;
+  }
   for (const row of rows) {
     // `notification.seen` كتابة تمرّ بالطابور: بين العرض ووصول `seen` في
     // السحب التالي قد تصل فروقات أخرى، فبلا هذا الحرس يظهر نفس التنبيه مرتين
@@ -1950,13 +1960,13 @@ function askNewPinAfterReset() {
   pinPad({
     mode: 'create',
     title: 'رقم جديد',
-    subtitle: 'انشال رقمك القديم. اختر رقمًا جديدًا لحسابك',
+    subtitle: 'حُذف رقمك القديم. اختر رقمًا جديدًا لحسابك',
     avatar: profile?.avatar_key ?? null,
     initial: initialOf(name),
     cancelLabel: 'لاحقًا',
     submit: async (pin) => {
       const out = await sync.setPin(pin).catch(() => ({ ok: false }));
-      return out?.ok ? { ok: true } : { error: 'other', message: 'تعذّر الحفظ. حاول مرة ثانية' };
+      return out?.ok ? { ok: true } : { error: 'other', message: 'تعذّر الحفظ. حاول من جديد' };
     },
     onDone: () => showToast({ title: 'تم', body: 'رقمك الجديد محفوظ' }),
   });
@@ -2102,7 +2112,7 @@ function showLock(onUnlocked = () => {}) {
         if (error?.code === 'password_locked') return { message: 'محاولات كثيرة. انتظر قليلًا ثم حاول' };
         if (error?.code === 'reset_key_wrong') return { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
         if (error?.code === 'account_suspended') return { message: 'هذا الحساب موقوف. كلّم المالك' };
-        return { message: error?.status ? 'تعذّر الدخول. حاول مرة ثانية' : 'ما فيه اتصال. حاول مرة ثانية' };
+        return { message: error?.status ? 'تعذّر الدخول. حاول من جديد' : 'لا اتصال. حاول من جديد' };
       }
     } }),
     onDone: () => {

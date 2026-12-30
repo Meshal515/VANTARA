@@ -695,7 +695,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
         row.prepend(face);
         body.append(row);
       }
-      if (!(state.friends ?? []).length) body.append(el('p', 'pp-note', 'ما عندك أصدقاء بعد؛ «الجميع» يوصلها للمجلس.'));
+      if (!(state.friends ?? []).length) body.append(el('p', 'pp-note', 'لا أصدقاء لك بعد. «الجميع» يرسلها إلى المجلس.'));
     });
   }
   // رسالة قصيرة فوق الأدوات (Toast كالـAPK message())

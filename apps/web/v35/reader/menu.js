@@ -146,7 +146,7 @@ export function createReaderMenu($ctx) {
     closeSheet();
     const row = readerTogetherSection().state.row;
     const n = Number(row?.number);
-    if (!row || !Number.isFinite(n)) return toast('هالفصل ما له رقم، ما نقدر نقرأه معًا');
+    if (!row || !Number.isFinite(n)) return toast('لا رقم لهذا الفصل، فلا تمكن قراءته معًا');
     $ctx.hub.openInvite({
       kind: 'manga',
       key: `manga:${ref}#${n}`,

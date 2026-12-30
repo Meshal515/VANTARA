@@ -128,39 +128,7 @@ jobs:
               || { echo "::error::$file ALLOWED_ORIGINS lacks $origin"; exit 1; }
           done
 
-      # الواجهة في المتصفح تحتاج عنوان الـWorker أيضًا: بلا هذا تُظهر
-      # «عنوان المزامنة غير مضبوط». يُستنتج من الحساب لا من سرّ إضافي.
-      - name: Bake the sync endpoint into the web bundle
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          API_URL_VAR: ${{ vars.VANTARA_API_URL }}
-        run: |
-          set -euo pipefail
-          sub=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
-            | jq -r '.result.subdomain // empty')
-          sync=''
-          if [ -n "$sub" ]; then sync="https://vantara-sync.$sub.workers.dev"; fi
-          SYNC_URL="$sync" API_URL="${API_URL_VAR:-}" PWA_VERSION="pwa-$(git rev-parse --short=7 HEAD)" python3 - <<'PY'
-          import hashlib, os, pathlib, re
-          path = 'apps/web/lib/config.js'
-          text = open(path, encoding='utf-8').read()
-          text = text.replace('__VANTARA_SYNC_URL__', os.environ['SYNC_URL'])
-          text = text.replace('__VANTARA_API_URL__', os.environ['API_URL'])
-          text = text.replace('__VANTARA_VERSION__', os.environ['PWA_VERSION'])
-          open(path, 'w', encoding='utf-8').write(text)
-          worker = pathlib.Path('apps/web/sw.js')
-          source = worker.read_text()
-          digest = hashlib.sha256()
-          for asset in re.findall(r"^\s*'(/[^']+)',$", source, re.M):
-              digest.update(asset.encode())
-              digest.update(pathlib.Path('apps/web', 'index.html' if asset == '/' else asset[1:]).read_bytes())
-          source = re.sub(r"const SHELL_DIGEST = '[^']+';", f"const SHELL_DIGEST = '{digest.hexdigest()}';", source)
-          worker.write_text(source)
-          PY
-          echo "sync=$sync"
-
+      # الويب مغلق حتى يوجد نطاق (أمر المالك، 31 ديسمبر 2026): تُنشر صفحة الإغلاق بدل التطبيق.
       # نسخة التطبيق المنشورة، من آخر GitHub Release: مصدر واحد للحقيقة، ولا
       # ملف يُثبَّت في المستودع ثم ينسى أحد تحديثه.
       - name: Publish version.json for the in-app update check
@@ -175,10 +143,10 @@ jobs:
             version='0.0.0'
           fi
           url="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/VANTARA-release.apk"
-          cat > apps/web/version.json <<JSON
+          cat > apps/web-closed/version.json <<JSON
           { "version": "${version}", "url": "${url}", "notes": "" }
           JSON
-          cat apps/web/version.json
+          cat apps/web-closed/version.json
 
       - name: Deploy production static web
         env:
@@ -187,7 +155,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "Production deploy from $CF_PRODUCTION_BRANCH"
-          npx --yes wrangler@4 pages deploy apps/web \
+          npx --yes wrangler@4 pages deploy apps/web-closed \
             --project-name="$CF_PAGES_PROJECT" \
             --branch="$CF_PRODUCTION_BRANCH"
 

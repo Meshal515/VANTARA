@@ -5,7 +5,8 @@ import { tuneGroups, TUNE_PAGES } from '../../lib/tune/index.js';
 import { CATEGORIES, visibleCategories } from '../settings-center.js';
 import { createSettingsPages } from './pages.js';
 import { renderSettingsHome } from './overview.js';
-import { tuneIndex } from './tune.js';
+import { pickColumns, renderTune, tuneIndex, tuneLine } from './tune.js';
+import { EXTRAS } from '../extras/index.js';
 
 let doc, sheets;
 const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -94,7 +95,7 @@ describe('الرئيسية', () => {
     const body = el('div'), opened = [], owner = role === 'owner';
     renderSettingsHome(body, {
       el, glyph: () => '<svg></svg>', wide: false, categories: visibleCategories({ localMode: role === 'local' }), current: null, warn: {}, version: 'VANTARA 1', open: (id, hit) => opened.push([id, hit?.title ?? null]),
-      me: { node: el('i'), name: 'سارة', line: '@sara', open: () => opened.push(['me', null]) }, server: owner ? { node: el('i'), name: 'خادم العائلة', line: 'إدارة الخادم · 4 أعضاء', waiting } : null,
+      me: { node: el('i'), name: 'سارة', line: '@sara', open: () => opened.push(['me', null]) }, server: owner ? { node: el('i'), name: 'خادم العائلة', line: 'إدارة الخادم', waiting } : null,
       index: () => { const a = app(role); return [...tuneIndex('watch'), ...a.ids.flatMap((id) => a.rows(a.open(id)).map((r) => ({ cat: id, in: id, title: r.title, text: r.node.dataset.about ?? '' })))]; },
     });
     const find = (text) => { const i = body.querySelector('input'); i.value = text; i.oninput(); return [...body.querySelectorAll('.sg-results .sg-row')]; };
@@ -112,7 +113,7 @@ describe('الرئيسية', () => {
   it('من ينتظر موافقة المالك يُعرف من الرئيسية', async () => {
     const h = home('owner', Promise.resolve(2));
     await Promise.resolve(); await Promise.resolve();
-    expect(h.body.querySelector('[data-cat="serverManage"] small').textContent).toBe('2 طلبات انضمام تنتظرك');
+    expect(h.body.querySelector('[data-cat="serverManage"] small').textContent).toBe('طلبا انضمام ينتظرانك');
   });
   it('البحث يصل لكل ضبط، بالكلمة التي يكتبها الشخص، ويفتح سطره', () => {
     const h = home('owner');
@@ -124,6 +125,31 @@ describe('الرئيسية', () => {
     expect(h.opened.at(-1)).toEqual(['watch', 'مؤقت النوم']);
     expect(h.find('كلمة لا وجود لها')).toHaveLength(0);
   });
+});
+
+describe('المزايا الإضافية', () => {
+  const page = () => { const body = el('div'); doc.body.append(body); renderTune(body, { el, glyph: () => '<svg></svg>', toast: () => {}, openSheet: () => {}, closeSheet: () => {}, wide: true, localMode: false, section: 'anime', art: () => null, page: 'extras' }); return body; };
+  it('كل ميزة سطر يُقلب في مكانه وتحته ما تفعل، وكلمتها في الرئيسية تتبعه', async () => {
+    const body = page(), rows = [...body.querySelectorAll('.setting')];
+    expect(rows.map((r) => r.querySelector('strong').textContent)).toEqual(EXTRAS.map((x) => x.title));
+    expect(rows.map((r) => r.querySelector('small').textContent)).toEqual(EXTRAS.map((x) => x.note));
+    expect([tuneLine('extras'), tuneLine('watch'), body.querySelector('.tn-panel')]).toEqual(['2 من 3', null, null]);
+    const flip = rows[2].querySelector('input'); flip.checked = true; flip.onchange();
+    expect(tuneLine('extras')).toBe('كلها');
+  });
+});
+
+it('رسوم المعاينة: الرسام والرخصة داخل التطبيق، في آخر «المساعدة»', () => {
+  const a = app('member'), last = a.rows(a.open('about')).at(-1);
+  expect(last.title).toBe('رسوم المعاينة');
+  last.node.onclick();
+  expect(sheets.at(-1).textContent).toMatch(/مقصوصة ومعالجة.*David Revoy.*CC BY 4\.0/);
+  expect([...sheets.at(-1).querySelectorAll('a')].every((n) => n.getAttribute('href').startsWith('https://') && n.getAttribute('rel') === 'noopener noreferrer')).toBe(true);
+});
+
+it('الشرائح تتوزع بالتساوي: لا خيار وحيدًا في سطر', () => {
+  const names = (n, long = false) => Array.from({ length: n }, () => (long ? 'مباشر أولًا دائمًا' : '1080'));
+  for (let n = 2; n <= 12; n++) for (const long of [false, true]) expect(n % pickColumns(names(n, long)), `${n} ${long}`).not.toBe(pickColumns(names(n, long)) > 1 ? 1 : -1);
 });
 
 describe('ما يُفتح من سطر', () => {

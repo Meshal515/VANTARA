@@ -5,6 +5,7 @@
 import { createRows } from './rows.js';
 import { aboutHead, accountHead, alertsHead, storageHead, syncHead } from './heads.js';
 import { friendMirror } from './overview.js';
+import { ART_CREDIT } from '../live-preview/art-credit.js';
 import { mirrorOf } from './own-art.js';
 import { renderServer } from './server-page.js';
 import { renderTrust } from './trust-page.js';
@@ -150,6 +151,8 @@ export function createSettingsPages(ctx) {
         up ? row('ابحث عن تحديث', { value: up.value, run: up.run, about: 'تحديث التطبيق الإصدار' }) : row('الإصدار', { value: ctx.version() }),
         ctx.hasAdvanced() ? row('المتقدم', { run: () => ctx.openSettingsPane('advanced'), about: 'أدوات الفحص Debug' }) : null,
       ]);
+      // شرط رخصة الرسوم: الرسام والرخصة داخل التطبيق. مكانها هنا لا تحت المعاينة (المالك، 30 ديسمبر 2026)
+      group(null, [row('رسوم المعاينة', { run: openCredits, about: 'الرسامون والرخصة Creative Commons' })], { id: 'quiet' });
     },
     advanced(body, { group, row, toggle }) { ctx.renderAdvanced({ group, row, toggle }); },
   };
@@ -163,6 +166,14 @@ export function createSettingsPages(ctx) {
       const paint = () => { const list = el('div', 'st-list'); const kit = createRows({ el, glyph, body: list }); list.append(...build(kit, paint).filter(Boolean)); box.replaceChildren(el('h2', null, title), ...(note ? [el('p', 'st-note', note)] : []), list); };
       paint();
       return () => again();
+    });
+  }
+  function openCredits() {
+    ctx.openSheet((sheet) => {
+      const box = el('div', 'st-sheet st-credits'), links = el('p');
+      for (const [name, href] of ART_CREDIT.links) { const a = Object.assign(el('a', null, name), { href, target: '_blank', rel: 'noopener noreferrer' }); a.dir = 'ltr'; links.append(a, ' '); }
+      box.append(el('h2', null, 'رسوم المعاينة'), el('p', 'st-note', ART_CREDIT.text.replace(/:$/, '.')), links);
+      sheet.append(box);
     });
   }
   function openShares() {

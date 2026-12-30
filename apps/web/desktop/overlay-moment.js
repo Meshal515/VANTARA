@@ -96,7 +96,7 @@ export function createMomentStudio({ doc, root, cmd, timers = globalThis, state,
     const people = el('div', 'pm-people');
     const targets = (s.friends ?? []).filter((f) => f?.userId);
     for (const f of targets) people.append(person(f));
-    if (!targets.length) people.append(el('p', 'pm-none', 'أصدقاؤك يظهرون هنا أول ما يدخلون خادمك.'));
+    if (!targets.length) people.append(el('p', 'pm-none', 'يظهر أصدقاؤك هنا حين يدخلون خادمك.'));
     const go = me.go = button('pm-send', '', () => void send());
     panel.append(tabs, rate.node, note, people, go);
 

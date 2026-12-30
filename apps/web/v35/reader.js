@@ -91,7 +91,7 @@ function sharedPages(engine, row) {
   let promise = pageLists.get(id);
   if (!promise) {
     // بلا مهلة كانت «جارٍ فتح الفصل» تبقى للأبد إن علق المحرك (بلاغ المالك 16 نوفمبر)
-    promise = withDeadline(engine.pages(row.sourceId, row.chapter), PAGES_TIMEOUT_MS, 'المصدر ما ردّ بصفحات الفصل').then((list) => {
+    promise = withDeadline(engine.pages(row.sourceId, row.chapter), PAGES_TIMEOUT_MS, 'لم يرسل المصدر صفحات الفصل').then((list) => {
       if (!list.length) throw new Error('الفصل بلا صفحات عند المصدر');
       return list;
     });

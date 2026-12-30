@@ -100,7 +100,7 @@ describe('DS1: an AniList rate limit is said as such, not as a lost connection',
     const { anilistFailureText } = await import('./anime-discover.js');
     expect(anilistFailureText({ code: 'anilist_busy' }, 'البحث')).toContain('مزدحم');
     expect(anilistFailureText(new Error('anilist_429'), 'البحث')).toContain('مزدحم');
-    expect(anilistFailureText(new Error('boom'), 'البحث')).toBe('تعذّر البحث — حاول مرة ثانية بعد لحظات.');
+    expect(anilistFailureText(new Error('boom'), 'البحث')).toBe('تعذّر البحث — حاول من جديد بعد لحظات.');
     expect(anilistFailureText(new Error('boom'))).not.toContain('الاتصال');
   });
 });

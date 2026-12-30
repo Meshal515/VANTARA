@@ -7,7 +7,7 @@ const image = (src) => Object.assign(new Image(), { src, alt: '', decoding: 'asy
 /**
  * @param {HTMLElement} body
  * @param {{ el, glyph, me: { node: Node, name: string, line: string, open: Function }, server: { node: Node, name: string, line: string, waiting?: Promise<number>|null }|null,
- *   categories: object[], current: string|null, wide: boolean, warn: Record<string, string>, open: (id: string, at?: object|null) => void, version: string, index: () => Array<{ cat: string, title: string, text: string, row?: string }> }} o
+ *   categories: object[], current: string|null, wide: boolean, warn: Record<string, string>, values?: Record<string, string|null>, open: (id: string, at?: object|null) => void, version: string, index: () => Array<{ cat: string, title: string, text: string, row?: string }> }} o
  */
 export function renderSettingsHome(body, o) {
   const { el, glyph } = o;
@@ -46,7 +46,7 @@ export function renderSettingsHome(body, o) {
     const mine = card('serverManage', o.server, () => o.open('serverManage'));
     who.append(mine);
     // من ينتظر موافقتك يُعرف من هنا
-    void Promise.resolve(o.server.waiting).then((n) => { if (n) { const small = mine.querySelector('small'); small.textContent = n === 1 ? 'طلب انضمام ينتظرك' : `${n} طلبات انضمام تنتظرك`; small.classList.add('is-warn'); } }).catch(() => {});
+    void Promise.resolve(o.server.waiting).then((n) => { if (n) { const small = mine.querySelector('small'); small.textContent = n === 1 ? 'طلب انضمام ينتظرك' : n === 2 ? 'طلبا انضمام ينتظرانك' : n > 10 ? `${n} طلب انضمام ينتظرك` : `${n} طلبات انضمام تنتظرك`; small.classList.add('is-warn'); } }).catch(() => {});
   }
 
   const row = (c) => {
@@ -59,6 +59,7 @@ export function renderSettingsHome(body, o) {
     text.append(el('strong', null, c.title));
     if (o.warn[c.id]) text.append(el('small', 'is-warn', o.warn[c.id]));
     b.append(text);
+    if (o.values?.[c.id]) b.append(el('span', 'sg-value', o.values[c.id]));
     b.insertAdjacentHTML('beforeend', glyph('chevron', { cls: 'icon sg-chev', size: 18 }));
     b.onclick = () => o.open(c.id);
     return b;

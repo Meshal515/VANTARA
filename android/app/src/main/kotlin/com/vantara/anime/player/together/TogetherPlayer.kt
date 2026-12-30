@@ -423,7 +423,7 @@ class TogetherPlayer(
     override fun onLeft(name: String, kicked: Boolean) {
         if (kicked) { hooks.message("المضيف أخرج $name"); return }
         pendingLeft.remove(name)?.let { main.removeCallbacks(it) }
-        val announce = Runnable { pendingLeft.remove(name); hooks.message("$name طلع") }
+        val announce = Runnable { pendingLeft.remove(name); hooks.message("خرج $name") }
         pendingLeft[name] = announce
         main.postDelayed(announce, leftGraceMs)
     }
@@ -597,7 +597,7 @@ class TogetherPlayer(
             background = rounded(0xFF121218.toInt(), context.dp(14).toFloat(), context.dp(1), 0x40FFFFFF)
             elevation = context.dp(8).toFloat()
         }
-        card.addView(context.label("المضيف يشاهد على ${pick.third}، وهو متوفر عندك. تبي نفس السيرفر؟", 14f, Color.WHITE, bold = false))
+        card.addView(context.label("المضيف يشاهد على ${pick.third}، وهو متوفر عندك. أتريد السيرفر نفسه؟", 14f, Color.WHITE, bold = false))
         val acts = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val yes = context.label("نعم", 14f, com.vantara.anime.player.Tone.ON_ACCENT, bold = true).apply {
             gravity = Gravity.CENTER
@@ -710,7 +710,7 @@ class TogetherPlayer(
     private fun headline(): Pair<String, Boolean> {
         fun names(list: List<String>) = list.take(2).joinToString(" و") + if (list.size > 2) " و${list.size - 2} غيرهم" else ""
         if (!connected) return "جاري الاتصال بالغرفة…" to false
-        if (awaitingPick) return "اختر سيرفرك عشان نبدأ" to false
+        if (awaitingPick) return "اختر سيرفرك لنبدأ" to false
         if (failedSource != null) return "تعذّر سيرفرك · اختر سيرفرًا آخر" to true
         if (!ready) return "نجهّز فيديوك…" to false
         val others = client.roster.filter { it.userId != client.me }
@@ -722,7 +722,7 @@ class TogetherPlayer(
             waiting.isNotEmpty() -> "${names(waiting)} ${if (waiting.size > 1) "ما دخلوا" else "ما دخل"} بعد" to false
             broken.isNotEmpty() -> "سيرفر ${names(broken)} تعذّر" to false
             preparing.isNotEmpty() -> "${names(preparing)} ${if (preparing.size > 1) "يجهّزون" else "يجهّز"}…" to false
-            others.isEmpty() -> (if (client.isHost) "فيديوك جاهز · ابدأ متى ما تبي" else "فيديوك جاهز · بانتظار المضيف") to false
+            others.isEmpty() -> (if (client.isHost) "الفيديو جاهز · ابدأ متى شئت" else "فيديوك جاهز · بانتظار المضيف") to false
             client.isHost -> "الكل جاهز" to false
             else -> "الكل جاهز · بانتظار المضيف" to false
         }

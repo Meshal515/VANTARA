@@ -21,7 +21,7 @@ const el = (tag, cls, text) => {
 };
 
 const BACKSPACE =
-  '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z"/><path d="m16 9-6 6M10 9l6 6"/></svg>';
+  '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.2 5.5h9.3A2.5 2.5 0 0 1 21 8v8a2.5 2.5 0 0 1-2.5 2.5H9.2a2.5 2.5 0 0 1-1.9-.9l-4.1-4.8a1.2 1.2 0 0 1 0-1.6l4.1-4.8a2.5 2.5 0 0 1 1.9-.9Z"/><path d="m16.8 9.6-4.8 4.8M12 9.6l4.8 4.8"/></svg>';
 
 const clock = (ms) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -80,7 +80,8 @@ export function pinPad(opts) {
   const pad = el('div', 'vpin__pad');
 
   const keys = [];
-  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'back']) {
+  // الحذف يسار الصفر تحت الـ7 (المالك، 31 ديسمبر 2026)
+  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', '']) {
     if (!k) { pad.append(el('span')); continue; }
     const b = el('button', 'vpin__key');
     b.type = 'button';
@@ -135,8 +136,8 @@ export function pinPad(opts) {
   } else {
     keyRow.append(keyDone, keyBack);
     keyBox.append(el('p', 'vpin__keyhelp', opts.forgotPassword
-      ? 'اكتب كلمة مرورك، أو الصق مفتاح الاستعادة اللي أرسله لك المالك. بعد الدخول تحط رقمًا جديدًا.'
-      : 'اطلب مفتاح استعادة من مالك الخادم والصقه هنا. بعد الدخول تحط رقمًا جديدًا.'), keyInput, keyRow);
+      ? 'اكتب كلمة مرورك، أو الصق مفتاح الاستعادة الذي أرسله لك المالك. بعد الدخول تختار رمزًا جديدًا.'
+      : 'اطلب مفتاح استعادة من مالك الخادم والصقه هنا. بعد الدخول تختار رمزًا جديدًا.'), keyInput, keyRow);
   }
   const setKeyMode = (on) => {
     keyMode = on;
@@ -161,7 +162,7 @@ export function pinPad(opts) {
     try {
       out = await opts.forgot(key);
     } catch {
-      out = { message: 'ما فيه اتصال. حاول مرة ثانية' };
+      out = { message: 'لا اتصال. حاول من جديد' };
     }
     busy = false;
     keyDone.disabled = false;
@@ -204,6 +205,8 @@ export function pinPad(opts) {
       }),
     );
     dots.setAttribute('aria-label', `${value.length} من ${digits}`);
+    // بلا رقم مكتوب: زر الحذف باهت في مكانه، لا يختفي
+    pad.classList.toggle('vpin__pad--empty', !value.length);
   }
 
   function paintLengths() {
@@ -232,7 +235,7 @@ export function pinPad(opts) {
       if (step === 'choose' || step === 'create') {
         subtitle.textContent = opts.subtitle ?? 'اختر طول الرمز ثم اكتبه';
         step = 'create';
-      } else if (step === 'confirm') subtitle.textContent = 'اكتبه مرة ثانية للتأكيد';
+      } else if (step === 'confirm') subtitle.textContent = 'اكتبه من جديد للتأكيد';
     }
     paintLengths();
     paintDots();
@@ -308,10 +311,10 @@ export function pinPad(opts) {
     }
     setKeysDisabled(false);
     if (out?.error === 'pin_locked' && out.retryAt) return lockUntil(out.retryAt);
-    if (out?.error === 'network') return shake('ما فيه اتصال. حاول مرة ثانية');
+    if (out?.error === 'network') return shake('لا اتصال. حاول من جديد');
     if (mode === 'create') {
       setStep('create');
-      return shake(out?.message ?? 'تعذّر الحفظ. حاول مرة ثانية');
+      return shake(out?.message ?? 'تعذّر الحفظ. حاول من جديد');
     }
     shake(out?.message ?? 'رمز غير صحيح');
   }

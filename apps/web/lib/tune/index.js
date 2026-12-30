@@ -4,7 +4,9 @@
  */
 import './languages.js';
 import './watching.js';
+import './extras.js';
 import { pref, prefDefs } from '../prefs.js';
+import { EXTRAS } from '../../v35/extras/index.js';
 
 const one = (id, extra = {}) => ({ prefs: [id], ...extra });
 export const TUNE_PAGES = Object.freeze({
@@ -17,6 +19,8 @@ export const TUNE_PAGES = Object.freeze({
       { title: 'بعد الحلقة', rows: [one('play.next'), { title: 'المقدمة والنهاية', prefs: ['play.intro', 'play.outro'] }, one('play.sleep')] },
     ],
   },
+  // كل ميزة سطر يُقلب في مكانه، ومعه سطر يقول ما تفعل: أسماؤها جديدة على من يقرؤها أول مرة
+  extras: { title: 'المزايا الإضافية', groups: [{ title: null, explain: true, rows: EXTRAS.map((x) => one(`extra.${x.id}`)) }] },
 });
 export const isTune = (id) => Object.hasOwn(TUNE_PAGES, id ?? '');
 

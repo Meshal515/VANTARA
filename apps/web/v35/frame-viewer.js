@@ -126,7 +126,7 @@ export function openFrameViewer(deps, ctx) {
     } catch {
       const box = el('div', 'rd-page-error');
       box.innerHTML = glyph('image');
-      box.append(el('span', null, 'الصفحة ما تحمّلت'));
+      box.append(el('span', null, 'لم تُحمّل الصفحة'));
       const retry = el('button', 'btn btn-secondary');
       retry.type = 'button';
       retry.innerHTML = `${glyph('refresh')}<span>أعد</span>`;

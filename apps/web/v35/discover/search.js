@@ -2,7 +2,7 @@
  * البحث: صفحة وحده من زر «بحث»، تبحث في الأنمي والمانجا والسينما معًا (قرار المالك: «زر البحث خله للكل»، و«اكتشف
  * غير البحث»). قبل الكتابة: ما بحثت عنه والرائج أسماءً. وبعدها: أقرب نتيجة مشهدًا، ثم كل عالم بشبكته حين يصل.
  */
-import { bestMatch, loadFeed, savedFeed, searchAll, unique, worldOf } from '../../lib/discover-feed.js';
+import { bestMatch, loadFeed, rankResults, savedFeed, searchAll, withSources, worldOf } from '../../lib/discover-feed.js';
 import { createJoint, knownRatio, ratioOf } from '../shared-element.js';
 import { KIND, WORLDS, createParts } from './parts.js';
 
@@ -65,8 +65,8 @@ export function createSearchPage(ctx) {
     paintResults();
     const put = (w, list) => { if (mine !== seekSeq || signal.aborted) return; groups[w] = list; paintResults(); };
     await searchAll(q0, { onWorld: put, signal, loose: ctx.looseAnime });
-    // مصادرك المثبتة تعرف أعمالًا لا يعرفها AniList: تُلحق بنتائج المانجا حين تصل
-    if (mine === seekSeq && ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq).then((extra) => { if (extra?.length) put('manga', unique([...(groups.manga ?? []), ...extra])); }).catch(() => {});
+    // مصادرك المثبتة تعرف أعمالًا لا يعرفها AniList: تنضم إلى نتائج المانجا حين تصل بترتيبها، والعمل الواحد بطاقة واحدة
+    if (mine === seekSeq && ctx.sourceManga) void ctx.sourceManga(q0, () => mine === seekSeq).then((extra) => { if (extra?.length) put('manga', rankResults(q0, withSources(groups.manga, extra))); }).catch(() => {});
   }
   /**
    * أقرب نتيجة نافذة واحدة تبقى بين بحث والذي يليه: أول مرة تُفتح من غلافها، وبعدها تنقلب إلى النتيجة الجديدة. والغلاف
@@ -134,8 +134,8 @@ export function createSearchPage(ctx) {
       const down = shown.every((w) => groups[w] === null);
       out.length = 0;
       out.push(down
-        ? parts.note('ما وصلنا للبحث', 'تحقّق من الاتصال، وكلمتك باقية كما كتبتها.', { label: 'أعد المحاولة', run: () => void seek() })
-        : parts.note(`ما لقينا «${query}»`, world === 'all' ? 'جرّب الاسم الإنجليزي، أو كلمة أقصر.' : `ما فيه بهذا الاسم في ${world === 'cinema' ? 'السينما' : `ال${KIND[world]}`}.`, world === 'all' ? null : { label: 'ابحث في الكل', run: () => setWorld('all') }));
+        ? parts.note('تعذّر البحث', 'تحقّق من الاتصال، وكلمتك باقية كما كتبتها.', { label: 'أعد المحاولة', run: () => void seek() })
+        : parts.note(`لم نجد «${query}»`, world === 'all' ? 'جرّب الاسم الإنجليزي، أو كلمة أقصر.' : `لا شيء بهذا الاسم في ${world === 'cinema' ? 'السينما' : `ال${KIND[world]}`}.`, world === 'all' ? null : { label: 'ابحث في الكل', run: () => setWorld('all') }));
       const hot = trending(down ? 'من آخر زيارة' : 'أو ابدأ من الرائج');
       if (hot) out.push(hot);
     }

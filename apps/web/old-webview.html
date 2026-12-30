@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VANTARA</title>
+<!-- تفتحه القشرة بدل التطبيق حين يكون عارض أندرويد أقدم مما تحتاجه الواجهة (capacitor.config.ts). لغة قديمة بقصد: هذه
+     الصفحة وحدها يجب أن تعمل على العارض القديم، فلا وحدات ولا CSS حديث. -->
+<style>
+  html, body { height: 100%; margin: 0; background: #000; color: #fff; font-family: sans-serif; -webkit-tap-highlight-color: transparent; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 28px; box-sizing: border-box; text-align: center; }
+  img { width: 76px; height: 76px; margin-bottom: 28px; }
+  h1 { margin: 0 0 10px; font-size: 23px; line-height: 1.5; }
+  p { margin: 0 0 28px; max-width: 320px; font-size: 15px; line-height: 1.9; color: #a8a8a8; }
+  a { display: block; width: 100%; max-width: 320px; box-sizing: border-box; padding: 16px; border-radius: 16px; font-size: 16px; font-weight: 700; text-decoration: none; }
+  .go { background: #fff; color: #000; margin-bottom: 10px; }
+  .any { color: #c8c8c8; font-weight: 400; }
+  small { margin-top: 20px; font-size: 12px; color: #7a7a7a; }
+</style>
+</head>
+<body>
+  <img src="/icons/logo-mark.png" alt="">
+  <h1 id="title">يحتاج جهازك تحديثًا صغيرًا</h1>
+  <p id="note">فانتارا يُعرض بـAndroid System WebView، ونسخته في جهازك قديمة. حدّثها من المتجر، وحدّث Chrome معها، ثم افتح فانتارا.</p>
+  <a class="go" id="go" href="market://details?id=com.google.android.webview">حدّث الآن</a>
+  <a class="any" id="any" href="/index.html">افتح فانتارا على أي حال</a>
+  <small id="ver"></small>
+  <script>
+    (function () {
+      var m = /Chrome\/(\d+)/.exec(navigator.userAgent), v = m ? Number(m[1]) : 0;
+      if (v) document.getElementById('ver').textContent = 'نسختك ' + v + '، والمطلوب 111 أو أحدث';
+      // أقدم من 100 لا يقرأ كود الواجهة أصلًا (شاشة فارغة على Chromium 83 في المحاكي): لا نعرض بابًا إلى فراغ
+      if (v && v < 100) document.getElementById('any').style.display = 'none';
+      if (v < 111) return;
+      // العارض حديث وفشل فتح الصفحة لسبب آخر: لا نطلب تحديثًا لا يفيد
+      document.getElementById('title').textContent = 'تعذّر فتح فانتارا';
+      document.getElementById('note').textContent = 'أعد المحاولة. وإن تكرر، فأغلق التطبيق وافتحه من جديد. بياناتك محفوظة.';
+      document.getElementById('ver').textContent = '';
+      document.getElementById('any').style.display = 'none';
+      var go = document.getElementById('go');
+      go.textContent = 'أعد المحاولة'; go.setAttribute('href', '/index.html');
+    })();
+  </script>
+</body>
+</html>

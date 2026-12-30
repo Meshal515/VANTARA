@@ -3,7 +3,7 @@
  * المختار. ضبط جديد سطر في تعريفه (lib/tune) لا شاشة.
  */
 import { rowValue, tuneGroups, withUnit } from '../../lib/tune/index.js';
-import { onPref, prefState, resetPref, setPref, workPrefs } from '../../lib/prefs.js';
+import { onPref, pref, prefState, resetPref, setPref, workPrefs } from '../../lib/prefs.js';
 import { DUR, SHIFT, run } from '../motion-system.js';
 import { SCOPES, scopeOf } from './scope.js';
 import { sortable } from './sortable.js';
@@ -18,9 +18,25 @@ const opened = {}, tools = {};
 /** كل ما في الصفحة للبحث: اسمه، وما يُكتب عنه، والسطر الذي يفتحه. */
 export const tuneIndex = (page) => tuneGroups(page).flatMap((g) => g.rows.flatMap((r) => r.defs.map((d) => ({ cat: page, row: r.id, title: r.defs.length > 1 ? `${r.title}: ${d.title}` : r.title, text: `${r.title} ${d.note ?? ''} ${d.words ?? ''}` }))));
 
+/** كلمة لسطر الصفحة في الرئيسية، حيث تُعرف حالها من هناك. */
+export function tuneLine(page) {
+  if (page !== 'extras') return null;
+  const all = tuneGroups(page).flatMap((g) => g.rows), on = all.filter((r) => pref(r.id) === true).length;
+  return on === 0 ? 'مطفأة' : on === all.length ? 'كلها' : `${on} من ${all.length}`;
+}
+/** سطر بمفتاح واحد يُقلب في مكانه ولا يفتح شيئًا. */
+const flips = (r) => r.defs.length === 1 && r.defs[0].type === 'toggle';
+/** عدد الأعمدة لشرائح متساوية: لا شريحة وحيدة في سطر. */
+export function pickColumns(names) {
+  const n = names.length, long = Math.max(0, ...names.map((x) => String(x).length)) > 8;
+  return n <= 3 ? n : (long ? [2, 3, 4, 5] : [4, 3, 5]).find((c) => n % c !== 1) ?? 4;
+}
+
 /** @param {{ el, glyph, toast, openSheet, closeSheet, wide: boolean, localMode: boolean, section: string, art: Function, page: string, openRow?: string|null }} ctx */
 export function renderTune(body, ctx) {
-  const { el, glyph, page, wide = false } = ctx;
+  const { el, glyph, page } = ctx;
+  // صفحة كلها مفاتيح لا عمود بجانبها
+  const wide = ctx.wide === true && tuneGroups(page).some((g) => g.rows.some((r) => !flips(r)));
   const root = el('div', `tn${wide ? ' tn--wide' : ''}`);
   const list = el('div', 'tn-list');
   const panel = wide ? el('div', 'tn-panel') : null;
@@ -42,6 +58,7 @@ export function renderTune(body, ctx) {
       const bar = el('div', def.look === 'color' ? 'tn-colors' : 'tn-picks');
       bar.setAttribute('role', 'radiogroup');
       bar.setAttribute('aria-label', def.title);
+      bar.style.setProperty('--cols', String(pickColumns(options.map((o) => o.name))));
       for (const o of options) {
         const b = el('button', `${def.look === 'color' ? 'tn-color' : 'tn-pick'}${o.id === value ? ' is-on' : ''}`);
         b.type = 'button';
@@ -222,7 +239,7 @@ export function renderTune(body, ctx) {
     for (const g of tuneGroups(page)) {
       kit.group(g.title, g.rows.map((r) => {
         const def = r.defs[0];
-        if (r.defs.length === 1 && def.type === 'toggle') { const t = kit.toggle(r.title, prefState(def.id).value, (on) => save(def.id, on), { about: def.note }); t.dataset.row = r.id; return t; }
+        if (flips(r)) { const t = kit.toggle(r.title, prefState(def.id).value, (on) => save(def.id, on), g.explain ? { note: def.note } : { about: def.note }); t.dataset.row = r.id; return t; }
         const node = kit.row(r.title, { value: r.view === 'subtitle' ? faceOf.sample(el) : rowValue(r), run: () => open(r), about: r.defs.map((d) => `${d.title} ${d.words ?? ''}`).join(' ') });
         node.dataset.row = r.id;
         if (wide && live?.row.id === r.id) { node.classList.add('is-open'); node.setAttribute('aria-current', 'true'); }

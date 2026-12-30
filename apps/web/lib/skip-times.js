@@ -152,7 +152,7 @@ export function skipStatusText(result, pending, clock) {
     case 'NOT_FOUND': return 'لم يُسجّل توقيت لهذه الحلقة بعد';
     case 'UNMATCHED': return 'التوقيت الموجود لا يطابق نسخة الفيديو';
     case 'MISSING_ID': return 'تعذّر مطابقة معرّف الأنمي';
-    case 'FAILED': return 'تعذّر الاتصال بخدمة التوقيت؛ تقدر تعيد الجلب';
+    case 'FAILED': return 'تعذّر الاتصال بخدمة التوقيت. يمكنك إعادة المحاولة';
     default: return 'هذه الحلقة الخاصة تحتاج توقيتًا مستقلًا';
   }
 }

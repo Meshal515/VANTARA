@@ -204,7 +204,7 @@ export function openAddAccount({
   const { panel } = w;
   panel.noValidate = true;
 
-  const head = windowHead(title, isLocal ? 'لا يحتاج خادمًا ولا إيميل. يبقى على هذا الجهاز.' : 'هكذا يراك أصحابك. تقدر تغيّره بعدين.', w.close);
+  const head = windowHead(title, isLocal ? 'لا يحتاج خادمًا ولا بريدًا. يبقى على هذا الجهاز.' : 'هكذا يراك أصحابك. يمكنك تغييره لاحقًا.', w.close);
 
   // ── وجهك: كبير، ويتغير مع كل اختيار ──
   const hero = el('div', 'vacct__hero');
@@ -596,8 +596,8 @@ export function openAddAccount({
             : code === 'owner_only' || code === 'unauthorized' || code === 'not_member'
               ? 'إنشاء الحسابات في هذا الخادم لمالكه فقط. للانضمام أرسل طلبًا من «الخوادم»، وبعد قبوله تنشئ حسابك بنفسك.'
             : code === 'bad_username' ? 'اسم المستخدم غير صالح.'
-              : code === 'network' ? 'لا يوجد اتصال بالخادم. حاول مرة ثانية.'
-                : 'تعذّر إنشاء الحساب. حاول مرة ثانية.';
+              : code === 'network' ? 'لا يوجد اتصال بالخادم. حاول من جديد.'
+                : 'تعذّر إنشاء الحساب. حاول من جديد.';
       return;
     }
     try {

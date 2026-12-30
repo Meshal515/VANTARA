@@ -620,7 +620,7 @@ export function createDownloadsUI(deps) {
     if (scope === 'queue') {
       act('pause', 'إيقاف', () => { for (const i of chosen) ctx.manager.pause(i.id); done(); });
       act('play', 'استئناف', () => { for (const i of chosen) ctx.manager.resume(i.id); done(); });
-      act('upload', 'قدّمه', () => { ctx.manager.prioritize(chosen.map((i) => i.id)); toast('صار في أول الطابور'); done(); });
+      act('upload', 'قدّمه', () => { ctx.manager.prioritize(chosen.map((i) => i.id)); toast('أصبح أول الطابور'); done(); });
       act('trash', 'إلغاء', () => confirmCancelMany(chosen, done), true);
     } else {
       act('trash', 'حذف', () => confirmDelete(chosen, { title: `حذف ${countText(chosen[0]?.kind ?? 'manga', chosen.length)} من الجهاز`, after: done }), true);
@@ -946,7 +946,7 @@ export function createDownloadsUI(deps) {
         } catch { rows = []; }
         if (!body.isConnected) return;
         if (sourceBox.querySelector('.dl-source')) { waiting.remove(); return; }
-        sourceBox.replaceChildren(...(rows.length ? rows.map(sourceRow) : [el('p', 'dl-hint', 'ما جهز سيرفر الآن. التحميل الذكي يحاول وقت التنزيل.')]));
+        sourceBox.replaceChildren(...(rows.length ? rows.map(sourceRow) : [el('p', 'dl-hint', 'لم يجهز سيرفر الآن. التحميل الذكي يحاول وقت التنزيل.')]));
       }
 
       const foot = el('div', 'dl-start-foot');
