@@ -2,10 +2,11 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { describeNotification, notificationData } from '../../lib/notifications.js';
 import { frameIdFromLink } from '../../lib/frame.js';
+import { openReceivedReport } from '../problem-report.js';
 
 export function createNotifications(ctx) {
   const { deps, openWork, showPage, sync, workFromRef } = ctx;
-  // live: currentPage, majlis, state, together
+  // live: closeSheet, currentPage, el, majlis, openSheet, state, toast, together
 
   // ───────────────────────── الإشعارات ─────────────────────────
   // سطرٌ واحد لكل إشعار: وجه المرسل، «مشعل أرسل لك فريم»، ومتى. والغلاف في
@@ -84,6 +85,15 @@ export function createNotifications(ctx) {
       }
       case 'FRIEND_ACTIVITY':
         return { text: row.body || 'عنده جديد', cover: work?.cover_url ?? null };
+      case 'SYSTEM': {
+        if (!notificationData(row)?.r) return { text: row.body || 'تنبيه', cover: null, system: true };
+        const text = String(row.body ?? '');
+        return {
+          text: `أبلغ عن مشكلة: ${text.length > 140 ? `${text.slice(0, 140)}…` : text}`,
+          cover: null,
+          open: () => openReceivedReport({ row, from: nameOf(row.actor_id), openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, el: ctx.el, toast: ctx.toast }),
+        };
+      }
       default:
         return { text: row.body || 'تنبيه', cover: null, system: true };
     }

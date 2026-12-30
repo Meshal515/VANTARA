@@ -1,6 +1,7 @@
 // رحلات التطبيق الكامل (app-rig.mjs): حساب محلي حقيقي بتخزين يبقى بعد إعادة التشغيل، وجسر أندرويد بديل. كل رحلة تحكم بما
 // يصل إليه المستخدم. لا تثبت WebView أندرويد ولا Kotlin.  node tools/ui-qa/app-journeys.mjs [جزء من اسم الرحلة]
 import { launchApp, sleep } from './app-rig.mjs';
+import { judgeReport, reportFromSettings, reportToServer } from '../apk-journeys/report-stage.mjs';
 
 const only = process.argv[2] ?? '';
 let failed = 0;
@@ -65,6 +66,12 @@ await journey('مصدر يطلب تحققًا: لا يُفتح شيء بلا ض�
   const asked = await p.evaluate(() => window.__native.calls.filter((c) => c.sourceId).map((c) => c.sourceId));
   expect(asked.length > 0 && asked.every((id) => id === 'fx.beta'), `سُئلت: ${asked.join(',')}`);
   expect(/Beta Scans/.test(await text(p, '#sourceRow')), `المصادر بعد التحقق: ${await text(p, '#sourceRow')}`);
+});
+
+await journey('أبلغ عن مشكلة: من الإعدادات، والمسودة تبقى، و«أُرسل» بعد الإقرار', {}, async (p) => {
+  const local = await p.evaluate(reportFromSettings);
+  if (process.env.SHOT) { await p.evaluate(() => [...document.querySelectorAll('.setting')].find((b) => b.querySelector('strong')?.textContent === 'أبلغ عن مشكلة').click()); await sleep(600); await p.screenshot({ path: process.env.SHOT }); }
+  judgeReport(local, await p.evaluate(reportToServer));
 });
 
 await journey('زر الرجوع يغلق لوحة الرمز والصفحة تحتها كما هي', {}, async (p) => {

@@ -60,10 +60,10 @@ it('مصدر تعذّر وفصوله المحفوظة معروضة يُعدّ م
 });
 
 // خادم المحتوى أُرشف، وعنوانه فارغ في كل نسخة: النداء النسبي يعيد داخل الـAPK صفحة index.html بـ200، فكان المستخدم يقرأ
-// «وصل البلاغ، شكرًا» ولم يُرسل شيء. لا خادم يستقبل بلاغًا نصيًا اليوم، فلا زر يعد به.
-it('لا زر بلاغ يعد بوصول لا يحدث، ولا نداء لخادم المحتوى المؤرشف', () => {
+// «وصل البلاغ، شكرًا» ولم يُرسل شيء. البلاغ اليوم عملية مزامنة يقرّها خادم المستخدم (problem-report.test.js).
+it('لا نداء لخادم المحتوى المؤرشف، ولا «وصل البلاغ» بلا إقرار', () => {
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-  for (const file of ['../app.js', './shell.js', './shell/owner-panel.js', './shell/personal-rating.js', './reader/menu.js', './work-menu.js']) {
-    expect(read(file), file).not.toMatch(/وصل البلاغ|بلّغ عن مشكلة|requestContent|\/v1\/reports/);
+  for (const file of ['../app.js', './shell.js', './shell/owner-panel.js', './shell/personal-rating.js', './reader/menu.js', './work-menu.js', './problem-report.js']) {
+    expect(read(file), file).not.toMatch(/وصل البلاغ|requestContent|\/v1\/reports/);
   }
 });

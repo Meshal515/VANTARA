@@ -6,6 +6,7 @@ import { openShareSheet } from '../share.js';
 import { removeWorkEverywhere } from '../../lib/removed-works.js';
 import { refsOf } from '../../lib/manga-alias-store.js';
 import { workOptionEntries } from '../work-menu.js';
+import { openReport } from '../problem-report.js';
 
 export function createPersonalRating(ctx) {
   const { deleteWork, deps, descriptorOf, el, goBack, iAmOwner, inCollection, markRows, paintDetailMenu, sheetItem, sync, titleOf, toast, workFromRef } = ctx;
@@ -90,6 +91,7 @@ export function createPersonalRating(ctx) {
           toast(member ? 'في «المكتمل»' : 'أزيل من «المكتمل»');
           target?.onChange?.();
         },
+        report: () => openReport({ sync, openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, el, toast, screen: `صفحة العمل: ${target ? target.title : titleOf(w)}` }),
         // الأنمي والسينما (target): الحذف بمرجعها نفسه (`anime:<id>` / `cinema:<id>`)، والمانجا بمفاتيح العمل
         delete: () => {
           ctx.closeSheet();

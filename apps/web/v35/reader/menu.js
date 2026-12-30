@@ -4,6 +4,7 @@ import { glyph } from '../icons.js';
 import { isChapterRead } from '../reading.js';
 import { chapterLabel, saveSettings } from '../reader-core.js';
 import { openShareSheet } from '../share.js';
+import { openReport } from '../problem-report.js';
 
 export function createReaderMenu($ctx) {
   const { applySettings, attachTogether, closeSheet, ctx, deps, el, jumpTo, labelOf, openSheet, openSourceSheet, readerTogetherSection, ref, settings, sheetItem, sync, syncTranslateButtons, toast } = $ctx;
@@ -32,6 +33,7 @@ export function createReaderMenu($ctx) {
       if (deps.friends) body.append(sheetItem('share', 'رشّح هذا الفصل', openShareChapter));
       if ($ctx.hub && !$ctx.tg) body.append(sheetItem('users', 'اقرأ مع أصدقائك', openTogetherInvite));
       if ($ctx.tg) body.append(sheetItem('users', 'غرفة القراءة', () => { closeSheet(); $ctx.hub.openPanel(); }));
+      body.append(sheetItem('flag', 'أبلغ عن مشكلة', () => openReport({ sync, openSheet, closeSheet, el, toast, screen: `القارئ: ${[ctx.title, chapterLabel(readerTogetherSection().state.row)].filter(Boolean).join(' · ')}` })));
     });
   }
 

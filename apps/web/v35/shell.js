@@ -21,6 +21,7 @@ import { collectWatched } from '../lib/watch-recovery.js';
 import { createNativeCatalog } from '../addons/native-catalog.js';
 import { createSourceVerification } from '../lib/source-verification.js';
 import { createWorkVerify } from './shell/work-verify.js';
+import { openReport } from './problem-report.js';
 import { SHELL_HTML } from './markup.js';
 import { createSheetController } from './sheet-lifecycle.js';
 import { createDownloadsUI } from './downloads.js';
@@ -2221,6 +2222,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get together() { return together; },
       get currentPage() { return currentPage; },
       get state() { return state; },
+      get openSheet() { return openSheet; },
+      get closeSheet() { return closeSheet; },
+      get el() { return el; },
+      get toast() { return toast; },
     }));
   }
   function nameOf() { return notificationsSection().nameOf.apply(this, arguments); }
@@ -4045,6 +4050,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         ? row('refresh', 'معاينة شاشة التحديث الإجباري', 'Debug فقط', { run: () => globalThis.__vantaraPreviewForceUpdate?.('0.0.232') })
         : null,
     ]);
+    if (on('about')) group('المساعدة', [row('flag', 'أبلغ عن مشكلة', 'اكتب ما صار بكلامك', { run: () => openReport({ sync, openSheet, closeSheet, el, toast, screen: 'الإعدادات' }) })]);
     if (on('about')) group('عن التطبيق', [
       // بعد تحديث واجهة يسبق رقمُها رقمَ الـAPK؛ كلاهما يظهر لمن يسأل
       row('info', 'الإصدار', currentPlatform() === 'pwa' ? 'نسخة PWA المثبتة على هذا الجهاز' : apkVersion && apkVersion !== deps.version ? `أندرويد ${apkVersion}` : null, { value: deps.version || RELEASE.version }),

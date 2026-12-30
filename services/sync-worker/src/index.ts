@@ -320,7 +320,7 @@ const majlisViewerValues = (kind: 'frame' | 'rec' | 'activity', userId: string) 
  * ما يدعمه هذا الخادم من عمليات أُضيفت بعد عملاء قائمين. العميل لا يرسل عملية جديدة حتى يراها هنا: خادم أقدم
  * كان سيعزلها («not_settled») فتضيع، والعميل يبقى على سلوكه المحلي حتى يُحدَّث الخادم.
  */
-const SYNC_FEATURES = ['position.set'] as const;
+const SYNC_FEATURES = ['position.set', 'report.send'] as const;
 
 /** جداول سجل الفروقات وأعمدتها. الحضور غائب بقصد: لا يلمس rev. */
 const DELTA_TABLES = [
@@ -988,6 +988,8 @@ function isIsoDay(value: string): boolean {
  */
 export interface OpContext {
   accounts: readonly string[];
+  /** «أبلغ عن مشكلة»: من يستلم، وما يسمح به حد اليوم من عمليات هذا الطلب. */
+  reports?: { owners: readonly string[]; allowed: ReadonlySet<string> };
   /** metadata only for comments referenced by reply/reaction ops in this request */
   comments?: Readonly<Record<string, { authorId: string; seriesRef: string }>>;
 }
@@ -1188,6 +1190,26 @@ export function statementsFor(
   const p = op.payload;
 
   switch (op.kind) {
+    // «أبلغ عن مشكلة»: نص حر يصل مالك الخادم وحده إشعارًا (SYSTEM: النسخ القديمة تعرضه). النص غير موثوق، ويُعرض نصًا لا HTML
+    case 'report.send': {
+      const clean = (value: unknown, max: number) => asString(typeof value === 'string' ? value.replace(/[\u0000-\u0009\u000B-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, ' ') : null, max);
+      const text = clean(p['text'], 2000);
+      if (!text || !ctx.reports?.allowed.has(op.opId) || !ctx.reports.owners.length) return null;
+      const platform = asString(p['platform'], 10) ?? '';
+      const version = asString(p['version'], 24) ?? '';
+      const meta = JSON.stringify({
+        r: 1,
+        s: clean(p['screen'], 160),
+        p: ['android', 'windows', 'web'].includes(platform) ? platform : null,
+        v: /^[\w.+-]+$/.test(version) ? version : null,
+      });
+      return ctx.reports.owners.map((owner) => db
+        .prepare(
+          `INSERT INTO notifications (id, user_id, kind, actor_id, body, meta, read, seen, created_at, rev)
+           VALUES (?, ?, 'SYSTEM', ?, ?, ?, 0, 0, ?, ?) ON CONFLICT (id) DO NOTHING`,
+        )
+        .bind(`${reportPrefix(userId, now)}:${op.opId}:${owner}`.slice(0, NOTIFICATION_ID_MAX), owner, userId, text, meta, now, rev));
+    }
     case 'progress.set': {
       const chapterKey = asString(p['chapterKey'], 200);
       const seriesRef = asString(p['seriesRef'], 200);
@@ -2623,6 +2645,19 @@ const ACCOUNT_AWARE_KINDS = new Set([
   'majlis.send',
 ]);
 
+/** بلاغات العضو الواحد في اليوم (UTC). التطبيق يقف عنده قبل الإرسال (v35/problem-report.js)، وهذا للعميل المعدّل. */
+const REPORTS_PER_DAY = 10;
+/** معرّف إشعار البلاغ يبدأ بصاحبه ويومه: العدّ مدى في المفتاح الأساسي، لا مسح جدول. */
+const reportPrefix = (userId: string, now: number) => `report:${userId}:${Math.floor(now / 86_400_000)}`;
+
+async function reportContext(reports: readonly IncomingOp[], env: Env, userId: string, now: number): Promise<NonNullable<OpContext['reports']>> {
+  const owners = (await env.DB.prepare("SELECT user_id FROM accounts WHERE badge = 'owner' AND lifecycle = 'ACTIVE'").all<{ user_id: string }>()).results.map((r) => r.user_id);
+  const prefix = reportPrefix(userId, now);
+  const today = await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE id >= ? AND id < ?').bind(`${prefix}:`, `${prefix};`).first<{ n: number }>();
+  const left = REPORTS_PER_DAY - Math.ceil(Number(today?.n ?? 0) / Math.max(1, owners.length));
+  return { owners, allowed: new Set(reports.slice(0, Math.max(0, left)).map((op) => op.opId)) };
+}
+
 async function allAccountIds(env: Env): Promise<string[]> {
   const { results } = await env.DB.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'ACTIVE' AND suspended_at IS NULL").all<{ user_id: string }>();
   return results.map((row) => row.user_id);
@@ -2683,9 +2718,13 @@ export async function invalidRecommendationResponses(
 export async function loadOpContext(
   ops: readonly IncomingOp[],
   env: Env,
+  userId = '',
+  now = Date.now(),
 ): Promise<OpContext> {
   const needsAccounts = ops.some((op) => ACCOUNT_AWARE_KINDS.has(op.kind));
   const accounts = needsAccounts ? await allAccountIds(env) : [];
+  const sent = ops.filter((op) => op.kind === 'report.send');
+  const reports = sent.length ? { reports: await reportContext(sent, env, userId, now) } : {};
 
   const commentIds = new Set<string>();
   for (const op of ops) {
@@ -2698,7 +2737,7 @@ export async function loadOpContext(
     }
   }
 
-  if (commentIds.size === 0) return { accounts };
+  if (commentIds.size === 0) return { accounts, ...reports };
 
   const comments: Record<string, { authorId: string; seriesRef: string }> = Object.create(null);
   const ids = [...commentIds];
@@ -2718,7 +2757,7 @@ export async function loadOpContext(
     }
   }
 
-  return { accounts, comments };
+  return { accounts, comments, ...reports };
 }
 
 const PROFILE_COLUMNS: Record<string, string> = {
@@ -2923,7 +2962,7 @@ async function handleOps(request: Request, env: Env, userId: string, now: number
   );
 
   while (pending.length > 0) {
-    const ctx = await loadOpContext(pending, env);
+    const ctx = await loadOpContext(pending, env, userId, now);
     let builtForRevision: Array<{ op: IncomingOp; statements: D1PreparedStatement[] }> = [];
 
     // نبني أولًا على rev افتراضي داخل callback لاحقًا، لذلك نعيد البناء عند
