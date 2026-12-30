@@ -116,6 +116,14 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
         return QuickReader.page(o.pixels, o.hash, det, ocr, perf).also { page -> synchronized(quicks) { quicks[o.hash] = page } }
     }
 
+    /** حد صورتين متتاليتين. النسختان المكمّلتان تحلان محل ما حُفظ للصفحتين، فيرسم كل نصف في صورته. null = لا تغيير. */
+    internal fun seam(above: File, below: File, up: QuickPage, down: QuickPage, apart: Boolean, perf: Perf): QuickSeam.Joined? {
+        if (!QuickSeam.edges(up).bottom && !QuickSeam.edges(down).top) return null
+        val (det, ocr) = synchronized(this) { detector(perf) to readers(perf) }
+        val a = perf.time("decode") { pagePixels(above.readBytes()) }; val b = perf.time("decode") { pagePixels(below.readBytes()) }
+        return QuickReader.seam(a, up, b, down, det, ocr, perf, apart)?.also { keep(it.above); keep(it.below) }
+    }
+
     /** نتيجة أعمق للصفحة نفسها تحل محل السريعة لكل ما بعدها. */
     internal fun keep(page: QuickPage) = synchronized(quicks) { quicks[page.pageHash] = page }
 
@@ -389,7 +397,7 @@ class Pipeline(private val context: Context, private val store: ModelStore, priv
         perf.time("visible") {
             for (r in regions) {
                 if (cleanOnly || r.status != "translated") continue
-                if (!Visibility.textShows(img, drawn, r.layout!!)) {
+                if (!r.shared && !Visibility.textShows(img, drawn, r.layout!!)) {
                     r.status = "skipped:invisible"
                     perf.count("invisible")
                 }

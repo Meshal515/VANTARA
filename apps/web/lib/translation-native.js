@@ -134,6 +134,16 @@ export async function letterArt(input) {
   return art?.image ? { src: nativeFileSrc(art.image), x: art.x, y: art.y, width: art.width, height: art.height } : null;
 }
 
+/**
+ * حد صورتين متتاليتين يقطع فقاعة (العقد 8): `above` و`below` = { path, pageHash }. يرجع { changed:false }، أو المناطق
+ * الكاملة للصفحتين والعابرة فيهما بمعرّف واحد. `apart`: الصورتان لا تُعرضان معًا. null = الإضافة لا تملكها.
+ */
+export async function quickSeam({ above, below, apart = false, chapterKey = null, pageIndex = null, priority = 'high' }) {
+  const p = plugin();
+  if (typeof p?.quickSeam !== 'function') return null;
+  return p.quickSeam({ above, below, apart, priority, ...where(chapterKey, pageIndex) });
+}
+
 /** قراءة ثانية للصفحة نفسها على الجهاز، بشكل `quickPage` ومعرّفاتها. */
 export async function analyzePage({ path, priority = 'high', chapterKey = null, pageIndex = null }) {
   const p = plugin();

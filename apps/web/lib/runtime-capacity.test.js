@@ -19,11 +19,14 @@ describe('runtime capacity controller', () => {
   it('under heat and memory pressure, pages prepared ahead wait and the reader keeps a way to Luna', () => {
     let now = 0;
     const c = createRuntimeCapacityController({ now: () => now });
-    expect(c.backgroundPaused()).toBe(false);
+    expect(c.heat()).toBe(0);
+    c.observePerf({ thermal: 2, heapMb: 90, heapLimitMb: 512, lowMemory: false, stages: {} }, 'quick');
+    expect(c.heat()).toBe(1);
+    expect(c.networkLimit()).toBe(6); // الدفء يهدّئ الجهاز لا الشبكة
     now += 500;
     c.observePerf({ thermal: 4, heapMb: 190, heapLimitMb: 256, lowMemory: false, stages: { work: 5000 } }, 'render');
     expect(c.telemetry().grade).toBe(3);
-    expect(c.backgroundPaused()).toBe(true);
+    expect(c.heat()).toBe(2);
     expect(c.networkLimit()).toBeGreaterThan(0);
   });
 

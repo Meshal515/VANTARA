@@ -21,8 +21,8 @@ let device;
 let luna;
 beforeEach(() => {
   kv.clear();
-  calls = { quick: [], analyze: [], render: [], ask: [], images: [] };
-  device = { regions: () => [region('a'), region('b')], final: null, quick: async () => {}, analyze: async () => {}, render: async () => {} };
+  calls = { quick: [], analyze: [], render: [], ask: [], images: [], seams: [] };
+  device = { regions: () => [region('a'), region('b')], final: null, quick: async () => {}, edges: () => null, seam: null, analyze: async () => {}, render: async () => {} };
   luna = async (page) => ({ status: 200, body: { engine: 'luna:t4', regions: page.regions.map((r) => ({ id: r.id, source: r.source, kind: 'speech', arabic: `عربي ${r.id}` })) } });
   vi.stubGlobal('localStorage', memory());
   vi.stubGlobal('fetch', async (src) => new Response(new TextEncoder().encode(String(src))));
@@ -36,12 +36,14 @@ afterEach(async () => { for (const l of lines) l.drop(() => true); lines = []; a
 
 const newLine = (over = {}) => { const l = createPageLine({
   engine: {
-    quickPage: async (args) => { calls.quick.push(args.path); await device.quick(args.path); const regions = device.regions(args.path); return { pageHash: args.pageHash, width: 100, height: 200, textless: !regions.length, regions, thumbnail: args.thumbnail ? 'AAAA' : '', perf: { stages: {}, counts: {} } }; },
+    quickPage: async (args) => { calls.quick.push(args.path); await device.quick(args.path); const regions = device.regions(args.path); return { pageHash: args.pageHash, width: 100, height: 200, textless: !regions.length, regions, ...(device.eyes ? { sheet: device.eyes } : {}), ...(device.edges(args.path) ? { edges: device.edges(args.path) } : {}), thumbnail: args.thumbnail ? 'AAAA' : '', perf: { stages: {}, counts: {} } }; },
+    quickSeam: async ({ above, below, apart }) => { calls.seams.push([name(above.path), name(below.path), apart]); return device.seam?.(above, below) ?? { changed: false }; },
     renderPage: (args) => globalThis.Capacitor.Plugins.Translation.renderPage(args),
     analyzePage: async ({ path }) => { calls.analyze.push(path); await device.analyze(path); return { width: 100, height: 200, thumbnail: 'AAAA', regions: (device.final ?? device.regions)(path), perf: { stages: {}, counts: {} } }; },
   },
   ask: async (_sync, page, options) => { calls.ask.push(page); return luna(page, options); },
   capacity: null,
+  dwell: 20,
   record: () => {},
   ...over,
 }); lines.push(l); return l; };
@@ -90,19 +92,39 @@ describe('a page is readable before it is finished', () => {
     expect([calls.ask.length, calls.analyze.length, calls.render.length]).toEqual([0, 0, 0]);
   });
 
-  it('text of the whole chapter comes before any final drawing, except the page in front of you when its text lies on art', async () => {
-    device.regions = (path) => [region('a'), region('b', { flat: name(path) !== 0 })];
-    device.quick = () => tick(8);
-    const readBefore = new Map();
-    device.render = async (path) => { readBefore.set(name(path), calls.quick.length); };
+  it('the final image is drawn for the pages near you only; the others wait, readable, until you come', async () => {
+    device.regions = (path) => [region('a'), region('b', { flat: ![0, 12].includes(name(path)) })];
     const line = newLine();
     line.focus('c1', 0);
-    const all = Array.from({ length: 20 }, (_, i) => page(line, i));
-    expect(await until(() => all.every((s) => s.final?.image), 6000)).toBe(true);
-    expect(readBefore.get(0)).toBeLessThan(6);
-    readBefore.delete(0);
-    expect([...readBefore.values()].every((n) => n === 20)).toBe(true);
+    const all = Array.from({ length: 16 }, (_, i) => page(line, i));
+    expect(await until(() => all.every((s) => s.bubbles.at(-1)?.answered) && [0, 1, 2].every((i) => all[i].final))).toBe(true);
+    await tick(80);
+    expect(calls.render.map(name).sort((a, b) => a - b)).toEqual([0, 1, 2]);
+    expect(calls.render.map(name)[0]).toBe(0); // نصها فوق رسم وهي أمامك
+    line.focus('c1', 8); // اقتربت من 12: نصها فوق رسم فتُرسم من الآن، والمقروءة كاملة حين تصلها
+    expect(await until(() => [8, 9, 10, 12].every((i) => all[i].final))).toBe(true);
+    await tick(60);
+    expect([11, 13, 14, 15].some((i) => all[i].final)).toBe(false);
     expect(calls.analyze).toHaveLength(0); // السريعة تكفي الرسم: لا كشف ولا قراءة مرة ثانية
+  });
+
+  it('the page in front of you is drawn while far pages are still being read', async () => {
+    const line = newLine();
+    line.focus('c1', 0);
+    device.quick = (path) => (name(path) > 8 ? new Promise(() => {}) : undefined);
+    const all = Array.from({ length: 30 }, (_, i) => page(line, i));
+    expect(await until(() => all[0].final && all[1].final)).toBeTruthy();
+    expect(calls.quick.length).toBeLessThan(30);
+  });
+
+  it('flicking through pages draws nothing until you stay on one', async () => {
+    const line = newLine({ dwell: 120 });
+    line.focus('c1', 0);
+    const all = Array.from({ length: 12 }, (_, i) => page(line, i));
+    expect(await until(() => all.every((s) => s.bubbles.at(-1)?.answered))).toBe(true);
+    for (let i = 1; i < 9; i++) { line.focus('c1', i); await tick(25); }
+    expect(calls.render).toHaveLength(0);
+    expect(await until(() => all[8].final)).toBeTruthy();
   });
 });
 
@@ -113,7 +135,7 @@ describe('the order follows the reader', () => {
     line.focus('c1', 0);
     const all = [0, 1, 2, 3, 4].map((i) => page(line, i));
     device.quick = () => tick(6);
-    expect(await until(() => all.every((s) => s.final))).toBe(true);
+    expect(await until(() => all[3].final && all[0].final)).toBeTruthy();
     expect(calls.render.map(name)[0]).toBe(3);
   });
 
@@ -208,6 +230,23 @@ describe('nothing is paid or computed twice', () => {
     expect(await until(() => Boolean(seen.final?.image))).toBe(true);
     expect(calls.ask).toHaveLength(2);
     expect(seen.final.regions.find((r) => r.id === 'late').arabic).toBe('عربي late');
+  });
+
+  it('the app goes away in the middle of a page: the bubbles already shown are kept, and only the rest is asked for', async () => {
+    const heard = [];
+    vi.stubGlobal('document', { visibilityState: 'visible', addEventListener: (type, fn) => type === 'visibilitychange' && heard.push(fn) });
+    luna = (p, { onRegion }) => { onRegion({ id: 'a', arabic: 'أهلًا', kind: 'speech' }); return new Promise(() => {}); };
+    const seen = page(newLine(), 0);
+    expect(await until(() => shown(seen.bubbles.at(-1)) === 1)).toBe(true);
+    document.visibilityState = 'hidden';
+    for (const fn of heard) fn();
+    await tick(20);
+    calls.ask.length = 0;
+    luna = async (p) => ({ status: 200, body: { engine: 'luna:t4', regions: p.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: `عربي ${r.id}` })) } });
+    const back = page(newLine(), 0);
+    expect(await until(() => back.bubbles.at(-1)?.ready)).toBe(true);
+    expect(calls.ask.map((p) => p.regions.map((r) => r.id))).toEqual([['b']]);
+    expect(back.bubbles.at(-1).arabic.a.arabic).toBe('أهلًا');
   });
 
   it('a page you left while Luna was answering is saved when the answer comes', async () => {
@@ -324,6 +363,26 @@ describe('what cannot be translated is said, and what was shown stays', () => {
     } finally { full = false; }
   });
 
+  it('a drawing that fails is in the log with its reason, and the page stays readable from its bubbles', async () => {
+    const log = [];
+    device.render = () => Promise.reject(new Error('webp write failed'));
+    const line = newLine({ record: (e) => log.push(e) });
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => seen.text)).toBeTruthy();
+    expect(seen.text.ready).toBe(true);
+    expect(log.filter((e) => e.from === 'draw')).toEqual(Array(3).fill(expect.objectContaining({ step: 'render', error: 'webp write failed', pageIndex: 0 })));
+  });
+
+  it('text neither reading understands stays as drawn: the page is finished, not failed, and nobody is asked to try again', async () => {
+    device.regions = () => [region('a', { status: 'skipped:unreadable', source: '' })];
+    const line = newLine();
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => seen.final)).toMatchObject({ image: null, incomplete: false, unread: 1 });
+    expect([calls.analyze.length, calls.ask.length, seen.fail]).toEqual([1, 0, null]);
+  });
+
   it('missing models are reported as such', async () => {
     device.quick = () => Promise.reject(new Error('models_missing'));
     const seen = page(newLine(), 0);
@@ -347,4 +406,137 @@ it('smart after fast: the complete fast page stays until the smart one is comple
   expect(smart.bubbles.at(-1).arabic.a.arabic).toBe('سريع');
   finish();
   expect(await until(() => smart.bubbles.at(-1).arabic.a.arabic === 'ذكي')).toBe(true);
+});
+
+describe('a bubble the site cut between two pictures', () => {
+  const cut = (path) => (name(path) === 0 ? { top: false, bottom: true } : name(path) === 1 ? { top: true, bottom: false } : null);
+  const parts = (path) => [[region('a'), region('half-1', { edge: 'bottom', source: 'THIS OPERATION WAS' })], [region('half-2', { edge: 'top', source: 'NEVER ABOUT JUSTICE.' }), region('b')], [region('c')]][name(path)];
+  const whole = (lines) => region('whole', { shared: true, source: 'THIS OPERATION WAS NEVER ABOUT JUSTICE.', lines });
+  const joined = () => ({ changed: true, shared: ['whole'], above: { regions: [region('a'), whole([[10, 180, 90, 200]])] }, below: { regions: [whole([[10, 0, 90, 20]]), region('b')] } });
+  const asked = () => calls.ask.map((p) => [p.pageIndex, p.regions.map((r) => r.id)]);
+  beforeEach(() => { device.edges = cut; device.regions = parts; device.seam = joined; });
+
+  it('is asked for once, as one sentence, and both pictures show and draw its Arabic', async () => {
+    const line = newLine();
+    line.focus('c1', 0);
+    const [up, down] = [0, 1].map((i) => page(line, i));
+    expect(await until(() => up.final && down.final)).toBeTruthy();
+    expect(calls.seams).toEqual([[0, 1, false]]);
+    expect(asked().sort()).toEqual([[0, ['a']], [1, ['whole', 'b']]]);
+    for (const seen of [up, down]) {
+      expect(seen.final.regions.find((r) => r.id === 'whole').arabic).toBe('عربي whole');
+      expect(seen.bubbles.at(-1)).toMatchObject({ ready: true });
+      expect(seen.bubbles.some((s) => s.arabic['half-1'] || s.arabic['half-2'])).toBe(false); // نصف جملة لا يُعرض أبدًا
+    }
+  });
+
+  it('is still asked for once when the lower page is read first, a moment before the upper one', async () => {
+    device.quick = (path) => tick(name(path) === 0 ? 60 : 5);
+    const line = newLine();
+    line.focus('c1', 0);
+    const [up, down] = [0, 1].map((i) => page(line, i));
+    expect(await until(() => up.final && down.final)).toBeTruthy();
+    expect(asked().filter(([i]) => i === 1)).toEqual([[1, ['whole', 'b']]]);
+  });
+
+  it('the rest of the page does not wait for its neighbour; a neighbour that never comes ends the wait', async () => {
+    const line = newLine({ seamWait: 120 });
+    line.focus('c1', 0);
+    const up = page(line, 0);
+    page(line, 1, { load: () => new Promise(() => {}) });
+    expect(await until(() => shown(up.bubbles.at(-1)) === 1)).toBe(true);
+    expect(asked()).toEqual([[0, ['a']]]);
+    expect(await until(() => up.final)).toBeTruthy();
+    expect(asked()).toEqual([[0, ['a']], [0, ['half-1']]]);
+    expect(calls.seams).toHaveLength(0);
+  });
+
+  it('opening the chapter on the lower page shows its other bubbles at once, then the cut one when the page above is read', async () => {
+    let open;
+    const gate = new Promise((r) => { open = r; });
+    device.quick = (path) => (name(path) === 0 ? gate : undefined);
+    const line = newLine();
+    line.focus('c1', 1);
+    const [up, down] = [0, 1].map((i) => page(line, i));
+    expect(await until(() => shown(down.bubbles.at(-1)) === 1)).toBe(true);
+    expect(asked()).toEqual([[1, ['b']]]);
+    open();
+    expect(await until(() => up.bubbles.at(-1)?.ready && down.final)).toBeTruthy();
+    expect(asked().filter(([, ids]) => ids.includes('whole'))).toHaveLength(1);
+  });
+
+  it('pictures that only happen to touch are translated as they are', async () => {
+    device.seam = () => ({ changed: false });
+    const line = newLine();
+    line.focus('c1', 0);
+    const [up, down] = [0, 1].map((i) => page(line, i));
+    expect(await until(() => up.final && down.final)).toBeTruthy();
+    expect(asked().flatMap(([, ids]) => ids).sort()).toEqual(['a', 'b', 'half-1', 'half-2']);
+  });
+
+  it('leaving while the cut bubble waits keeps what was paid for: coming back asks for the rest only', async () => {
+    const first = newLine();
+    first.focus('c1', 0);
+    const before = page(first, 0);
+    page(first, 1, { load: () => new Promise(() => {}) });
+    expect(await until(() => before.bubbles.at(-1)?.answered)).toBe(true);
+    await tick(20);
+    first.drop(() => true);
+    calls.ask.length = 0;
+    const back = newLine();
+    back.focus('c1', 0);
+    const [up, down] = [0, 1].map((i) => page(back, i));
+    expect(await until(() => up.bubbles.at(-1)?.ready && down.final)).toBeTruthy();
+    expect(asked().flatMap(([, ids]) => ids).sort()).toEqual(['b', 'whole']);
+  });
+
+  it('separate pages are told apart from a strip', async () => {
+    const line = newLine();
+    line.focus('c1', 0);
+    const [up] = [0, 1].map((i) => page(line, i, { apart: () => true }));
+    expect(await until(() => up.final)).toBeTruthy();
+    expect(calls.seams).toEqual([[0, 1, true]]);
+  });
+});
+
+describe('text the phone cannot read is read by Luna from its picture', () => {
+  const sheet = { mediaType: 'image/jpeg', data: 'SHEET', width: 300, height: 200 };
+  beforeEach(() => {
+    device.eyes = sheet;
+    device.regions = () => [region('a'), region('kr', { needsEyes: true, crop: 1, source: '' })];
+    luna = async (p) => ({ status: 200, body: { engine: 'luna:t4', regions: p.regions.map((r) => ({ id: r.id, source: r.crop ? '입학을 축하한다' : r.source, kind: 'speech', arabic: `عربي ${r.id}` })) } });
+  });
+
+  it('goes with the readable lines in one request, after them, and the page is not called finished without it', async () => {
+    let read;
+    const answer = luna;
+    luna = async (p, { onRegion }) => { onRegion({ id: 'a', arabic: 'عربي a', kind: 'speech' }); await new Promise((r) => { read = r; }); return answer(p); };
+    device.regions = () => [region('kr', { needsEyes: true, crop: 1, source: '', print: 'f0' }), region('a')];
+    const line = newLine();
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => shown(seen.bubbles.at(-1)) === 1 && read)).toBeTruthy();
+    expect(calls.ask).toHaveLength(1);
+    expect(calls.ask[0]).toMatchObject({ sheet, regions: [{ id: 'a', source: 'TEXT a' }, { id: 'kr', source: '', crop: 1, print: 'f0' }] });
+    expect(seen.bubbles.at(-1).ready).toBe(false); // لا تُقال مكتملة وفيها نص لم يُقرأ
+    read();
+    expect(await until(() => seen.final)).toBeTruthy();
+    expect(seen.final.regions.find((r) => r.id === 'kr')).toMatchObject({ source: '입학을 축하한다', arabic: 'عربي kr' });
+  });
+
+  it('a whole page in another language needs one request, and coming back needs none', async () => {
+    device.regions = () => [region('k1', { needsEyes: true, crop: 1, source: '' }), region('k2', { needsEyes: true, crop: 2, source: '' })];
+    device.render = () => new Promise(() => {});
+    const line = newLine();
+    line.focus('c1', 0);
+    const seen = page(line, 0);
+    expect(await until(() => seen.bubbles.at(-1)?.ready)).toBe(true);
+    expect(calls.ask).toHaveLength(1);
+    expect(calls.ask[0]).toMatchObject({ sheet, regions: [{ id: 'k1', crop: 1 }, { id: 'k2', crop: 2 }] });
+    await tick(20);
+    line.drop(() => true);
+    const again = page(newLine(), 0);
+    expect(await until(() => shown(again.bubbles.at(-1)) === 2)).toBe(true);
+    expect(calls.ask).toHaveLength(1);
+  });
 });

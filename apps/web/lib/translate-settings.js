@@ -11,7 +11,7 @@
  * تُنزَّل مرة (`translation-native.js`). الدوال خالصة قدر الإمكان لتُختبر.
  */
 
-import { packFor, packs } from './lettering.js';
+import { packFor, packId, packs } from './lettering.js';
 
 const KEY = 'vantara.translate.settings';
 const DEFAULTS = Object.freeze({ enabled: false, mode: 'auto', speed: 'smart' });
@@ -78,7 +78,8 @@ export const translateMode = () => readTranslateSettings().mode;
 export const translateSpeed = () => readTranslateSettings().speed;
 
 /**
- * حزمة خطوط العمل: ما اخترته له أنت، وإلا ما يناسب طابعه كما عرفته Luna من صفحاته (`{ [ref]: { pack?, genre?, quiet? } }`).
+ * خط العمل: ما اخترته له أنت، وإلا ما اختاره له المترجم (`face`)، وإلا ما يناسب طابعه ولم تأخذه أعمالك القريبة. يُثبّت أول ما
+ * يُعرف فلا يتبدل فصلًا بعد فصل (`{ [ref]: { pack?, genre?, quiet?, face?, auto? } }`).
  * اختيارك يعيد رسم صفحاته بخطه بلا ترجمة جديدة؛ والطابع وحده لا يغيّر صفحة رُسمت.
  */
 const LOOK_KEY = 'vantara.translate.looks';
@@ -94,11 +95,19 @@ export function chosenPack(ref, storage = globalThis.localStorage) { const id = 
 export const choosePack = (ref, pack, storage = globalThis.localStorage) => writeLook(ref, { pack }, storage);
 export function packOf(ref, storage = globalThis.localStorage) {
   const look = readLooks(storage)[ref];
-  return chosenPack(ref, storage) ?? packFor(look?.genre, { quiet: look?.quiet === true });
+  return chosenPack(ref, storage) ?? packFor(look?.genre, { quiet: look?.quiet === true, face: look?.face ?? look?.auto });
 }
-/** طابع العمل كما وصل مع صفحة (`body.work`): عالمه، وهل هو واقعي هادئ. رد بلا أحدهما لا يمحو ما عُرف. */
+/** أعمال تجاور هذا في قراءتك: لا يأخذ عملان منها خطًا واحدًا ما دام غيره يناسب. */
+const NEIGHBOURS = 6;
+/** طابع العمل كما وصل مع صفحة (`body.work`): عالمه، وهل هو واقعي هادئ، وخطه. رد بلا أحدها لا يمحو ما عُرف. */
 export function rememberWork(ref, work, storage = globalThis.localStorage) {
-  const known = readLooks(storage)[ref];
-  const change = { ...(work?.genre ? { genre: work.genre } : {}), ...(typeof work?.quiet === 'boolean' ? { quiet: work.quiet } : {}) };
+  const looks = readLooks(storage);
+  const known = looks[ref];
+  const change = { ...(work?.genre ? { genre: work.genre } : {}), ...(typeof work?.quiet === 'boolean' ? { quiet: work.quiet } : {}), ...(work?.face ? { face: work.face } : {}) };
+  const now = { ...known, ...change };
+  if (!now.face && now.genre && (!known?.auto || Boolean(known.quiet) !== Boolean(now.quiet))) {
+    const taken = Object.keys(looks).filter((k) => k !== ref).slice(-NEIGHBOURS).map((k) => packId(packOf(k, storage)));
+    change.auto = packId(packFor(now.genre, { quiet: now.quiet === true, taken }));
+  }
   if (Object.entries(change).some(([k, v]) => known?.[k] !== v)) writeLook(ref, change, storage);
 }

@@ -87,7 +87,7 @@ class QuickReaderTest {
         val ink = QuickInk.of(img, det.box, Box(60, 60, 340, 240), emptyList())
         val read = QuickReader.Read(ink.lines.map { OcrLine(it, "HELLO", .9f) }, .9f, 0, 0)
         val r = QuickReader.regions(img, "h", 400, 3000, listOf(QuickReader.Draft(det, null, ink)), listOf(read), 1000).single()
-        val a = r.json().getJSONArray("lines"); val lines = (0 until a.length()).map { i -> a.getJSONArray(i).let { Box(it.getInt(0), it.getInt(1), it.getInt(2), it.getInt(3)) } }
+        val a = r.json(400).getJSONArray("lines"); val lines = (0 until a.length()).map { i -> a.getJSONArray(i).let { Box(it.getInt(0), it.getInt(1), it.getInt(2), it.getInt(3)) } }
         assertEquals(2, lines.size)
         assertEquals(1105, lines[0].y1)
         val m = r.ink.unpack(); var left = 0

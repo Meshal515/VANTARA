@@ -47,6 +47,8 @@ class Face(val id: String, val scale: Double, val asc: Double, val desc: Double,
 class LetterPlan(
     val size: Double, val fill: Int, val gradient: Gradient?, val stroke: Edge?, val glow: Edge?, val shadow: Shadow?,
     val slant: Double, val rotate: Double, val cx: Double, val cy: Double, val box: DoubleArray, val lines: List<Line>, val recipe: Recipe?, val paper: Int,
+    /** جملة لم تدخل بحجم مريح: تنتظر صياغة أقصر. */
+    var cramped: Boolean = false,
 ) {
     /** كلمة في مكانها: مركزها وخط كتابتها. */
     class Word(val text: String, val face: String, val x: Double, val y: Double, val size: Double, val width: Double, val hit: Boolean)
@@ -69,16 +71,18 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
     private class Set(val cost: Double, val cuts: List<IntArray>, val room: DoubleArray, val first: Double, val lead: Double, val full: Boolean)
     private class Row(var words: MutableList<Word>, var w: Double, val size: Double, val face: String, var y: Double, val space: Double)
 
-    private fun book(pack: String?) = packs[pack] ?: packs[fallback]!!
+    private val plain = HashMap<Map<String, String>, Map<String, String>>()
+    /** وجوه الحزمة لكل صوت. معرّف ينتهي بـ«~» عمل هادئ: كلها خط الحوار، والصراخ أثقله. */
+    private fun book(pack: String?): Map<String, String> {
+        val own = packs[pack?.removeSuffix("~")] ?: packs[fallback]!!; if (pack?.endsWith("~") != true) return own
+        return synchronized(plain) { plain.getOrPut(own) { val talk = own["speech"]!!; val loud = faces[talk]!!.bold; own + VOICES.associateWith { talk } + mapOf("shout" to loud, "scream" to loud, "rage" to loud) } }
+    }
 
     private fun lookOf(style: BubbleStyle, mood: String?, pack: String?, kind: String?): Look {
         val book = book(pack); val role = if (kind == "thought") "thought" else style.role
         val told = if (role == "thought" && (mood.isNullOrEmpty() || mood in INWARD)) null else LOOKS[mood]
         val base = told ?: if (mood == "calm" && role == "shout" && style.weight < 900) SPEECH else ROLES[role] ?: SPEECH
-        var face = base.face
-        if (told == null && face == "speech" && style.weight >= 900) face = "heavy"
-        if (told == null && face == "speech" && style.weight <= 500) face = "light"
-        val id = book[face] ?: book["speech"]!!
+        val id = book[base.face] ?: book["speech"]!!
         // فقاعة واحدة عائلة واحدة: الكلمة المشدودة بأثقل ما في خط الصوت نفسه
         return Look(id, base.k, max(base.slant, style.slant.toDouble()), base.gradient, base.shadow, base.haze, faces[id]!!.bold)
     }
@@ -86,11 +90,11 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
     fun fit(style: BubbleStyle, arabic: String, tone: Tone, pack: String?, pageWidth: Int): LetterPlan? {
         val text = polish(arabic); if (text.isEmpty()) return null
         val seen = lookOf(style, tone.mood, pack, tone.kind); val lean = tone.recipe?.lean ?: 0.0
-        val look = if (lean == 0.0) seen else Look(seen.face, seen.k, lean, seen.gradient, seen.shadow, seen.haze, seen.heavy); val plan = place(text, style, look, tone, pack, pageWidth); val book = book(pack)
-        // حرف صغير وثقيل معًا كتلة سوداء: حين يصغر الحجم يخفّ الوزن درجة
-        val lighter = if (look.face == book["heavy"]) book["speech"] else if (look.face == book["speech"]) book["light"] else null
-        if (plan == null || lighter == null || tone.mood == "title" || plan.size / faces[look.face]!!.scale >= pageWidth * SMALL) return plan
-        return place(text, style, Look(lighter, look.k, look.slant, look.gradient, look.shadow, look.haze, look.face), tone, pack, pageWidth) ?: plan
+        val look = if (lean == 0.0) seen else Look(seen.face, seen.k, lean, seen.gradient, seen.shadow, seen.haze, seen.heavy); val plan = place(text, style, look, tone, pack, pageWidth); val talk = book(pack)["speech"]!!
+        // صوت خطه أعرض من مكانه: القراءة أولى، فيعود إلى خط الحوار
+        if (tone.mood == "title" || look.face == talk || (plan != null && !plan.cramped)) return plan
+        val calm = place(text, style, Look(talk, look.k, look.slant, look.gradient, look.shadow, look.haze, faces[talk]!!.bold), tone, pack, pageWidth)
+        return if (calm != null && (plan == null || !calm.cramped || calm.size / faces[talk]!!.scale > plan.size / faces[look.face]!!.scale)) calm else plan
     }
 
     private fun place(text: String, style: BubbleStyle, look: Look, tone: Tone, pack: String?, pageWidth: Int): LetterPlan? {
@@ -109,24 +113,25 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
         // كلمة كبرت في الجملة ترفع سطرها: الارتفاع والمسافة من أكبر كلمة
         val face = faces[look.face]!!.let { Face(it.id, it.scale, it.asc * big, it.desc, it.lead * (1 + (big - 1) * 0.75), it.tatweel, it.gap, it.bold) }
         val space = measure("\u00a0", look.face).w * face.gap
-        val target = style.size * look.k * face.scale; val legible = min(target, pageWidth * SMALLEST * face.scale); val rows = style.area
+        val target = style.size * look.k * face.scale; val legible = min(target, pageWidth * LEGIBLE * face.scale); val rows = style.area
         val lean = abs(tan(look.slant * Math.PI / 180)) + abs(tan((recipe?.rise ?: 0.0) * Math.PI / 180)) * 0.5
         var set: Set? = null; var size = target
-        val tries = arrayListOf(1.0 to legible, 0.9 to legible); if (style.size < pageWidth * 0.026) tries.add(0.9 to legible * 0.7)
+        val tries = listOf(1.0 to legible, 0.93 to legible, 0.87 to legible, 0.9 to min(legible, pageWidth * SMALLEST * face.scale))
         for ((tight, floor) in tries) {
             var spare = 0
             for (s in STEPS) {
                 val at = max(floor, target * s); val next = setAt(words, space, at, face, rows, tight, lean); val held = set
                 if (next != null && (held == null || next.cost + 0.02 * spare < held.cost)) { set = next; size = at }
-                if (set != null && ((!set.full && !flawed(words, set.cuts)) || ++spare > 2)) break
+                // دون الحد المريح لا ترف: أكبر ما يدخل، ولو انتهى سطر بحرف جر
+                if (set != null && (floor < legible || (!set.full && !flawed(words, set.cuts)) || ++spare > 2)) break
                 if (at == floor) break
             }
             if (set != null) break
         }
         val best = set ?: return null
         val lines = best.cuts.mapIndexed { i, (a, b) -> val own = words.subList(a, b).toMutableList(); Row(own, across(own, space) * size, size, look.face, best.first + i * best.lead, space) }
-        if (recipe?.grow == null && tone.mood !in RIGID) stretch(lines, best.room, look, size)
-        return dress(lines, style, look, size, recipe)
+        if (recipe?.grow == null && tone.mood !in RIGID) stretch(lines, best.room, look, size, tone.mood in DRAWN)
+        return dress(lines, style, look, size, recipe).also { it.cramped = size < legible * 0.995 }
     }
 
     private fun across(words: List<Word>, space: Double): Double { var w = -space; for (x in words) w = w + x.w + space; return w }
@@ -156,7 +161,7 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
                     if (row[i] == inf) continue
                     val gap = w / room[l] - fill; var cost = row[i] + gap * gap
                     if (j < count) { if (words[j - 1].sticky) cost += 0.09; cost -= words[j - 1].pause }
-                    if (count > 3 && j - i == 1 && w < room[l] * 0.55) cost += if (j == count) 0.06 else 0.03
+                    if (count > 3 && j - i == 1) cost += if (w < room[l] * 0.55) 0.16 else 0.07
                     if (cost < next[j]) { next[j] = cost; back[j] = i }
                 }
             }
@@ -213,13 +218,13 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
             first = seat(spans, first, lead, size, rows, lean) ?: continue
             var wide = 0.0; for ((i, j) in cuts) { val w = across(words.subList(i, j), space); if (w * size > wide) wide = w * size }
             val across = wide / peak; val down = ((n - 1) * lead + rise + drop * 0.35) / tall
-            val cost = c + 0.10 * (across - down) * (across - down) + (if (across > 0.94) 0.02 else 0.0) + (if (down > FULL) 0.03 else 0.0) + 0.004 * n
+            val cost = c + (if (down > across) 0.16 else 0.07) * (across - down) * (across - down) + (if (across > 0.94) 0.02 else 0.0) + (if (down > FULL) 0.03 else 0.0) + 0.004 * n
             if (best == null || cost < best.cost) best = Set(cost, cuts, DoubleArray(n) { l -> val base = first + l * lead; min(room[l], 2 * half(rows, max(rows.top.toDouble(), base - spans[l].maxOf { it.up }), min(rows.top + tall, base + spans[l].maxOf { it.down }))) }, first, lead, down > FULL)
         }
         return best
     }
 
-    private fun stretch(lines: List<Row>, room: DoubleArray, look: Look, size: Double) {
+    private fun stretch(lines: List<Row>, room: DoubleArray, look: Look, size: Double, spoken: Boolean) {
         if (faces[look.face]!!.tatweel == 0.0 || lines.size < 3) return
         var top = 0.0; var pick: Row? = null; var at = 0; var k = 0; var gapOf = 0.0; var most = 1.2; var own = look.face; var unit = 1.0
         for ((i, line) in lines.withIndex()) {
@@ -227,6 +232,8 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
             val gap = (min(beside * 0.96, room[i] * 0.92) - line.w) / size
             if (gap < 1.1) continue
             for ((n, word) in line.words.withIndex()) {
+                // في الحوار العادي لا تُمد إلا كلمة شدّها المتكلم: مدّة بلا سبب تُقرأ خللًا
+                if (!spoken && !word.heavy) continue
                 // الكلمة المشدودة وجهها غير وجه السطر: مدّتها بمقاس خطها هي، وخط لا يقبل المد لا يُمد
                 val id = if (word.heavy) look.heavy else look.face; val one = faces[id]!!.tatweel * word.scale; if (one == 0.0) continue
                 val lead = word.i == 0 || word.heavy; val (place, base) = kashidaAt(word.text, if (lead) 3 else 4) ?: continue
@@ -307,22 +314,26 @@ class Typesetter(private val faces: Map<String, Face>, private val packs: Map<St
             var t = (a xor (a ushr 15)) * (1 or a); t = (t + (t xor (t ushr 7)) * (61 or t)) xor t
             return ((t xor (t ushr 14)).toLong() and 0xffffffffL) / 2147483648.0 - 1
         }
-        private const val SMALLEST = 0.0195
-        private const val SMALL = 0.026
+        /** أصغر حجم مريح على شاشة عرضها 360: 10.5 بكسل. ودونه لا يُنزل إلا لجملة لا تدخل أصلًا، وحتى 5.9. */
+        private const val LEGIBLE = 0.0292
+        private const val SMALLEST = 0.0165
+        private val VOICES = listOf("inhuman", "lord", "memory", "thought", "playful", "system", "epic")
         private const val FULL = 0.92
         /** فراغ الأمان حول المساحة (من هامش القياس نفسه): حرف أو حركة قد تدخله، ولا تتجاوزه إلى إطار الفقاعة. */
         private const val EASE_IN = 0.10
         private val STEPS = doubleArrayOf(1.0, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46)
         private val RIGID = setOf("system", "title", "whisper", "scream", "broken")
+        /** نبرات يمد فيها الناس أصواتهم. */
+        private val DRAWN = setOf("angry", "rage", "vow", "shout", "epic", "lord", "playful")
         private val INWARD = setOf("calm", "tender", "broken")
         private val SPEECH = Look("speech")
         private val LOOKS = mapOf(
-            "tender" to Look("light"), "playful" to Look("playful"), "broken" to Look("light", 0.92), "angry" to Look("heavy", 1.06), "rage" to Look("rage", 1.12),
-            "vow" to Look("speech", 1.12, 10.0, gradient = true), "menace" to Look("heavy", 0.96), "shout" to Look("shout", 1.14),
-            "scream" to Look("scream", 1.42, 9.0), "whisper" to Look("light", 0.84), "inhuman" to Look("inhuman", 1.12),
+            "tender" to Look("speech"), "playful" to Look("playful"), "broken" to Look("speech"), "angry" to Look("speech", 1.08), "rage" to Look("rage", 1.12),
+            "vow" to Look("speech", 1.12, 10.0, gradient = true), "menace" to Look("speech"), "shout" to Look("shout", 1.14),
+            "scream" to Look("scream", 1.42, 9.0), "whisper" to Look("speech", 0.9), "inhuman" to Look("inhuman", 1.12),
             "system" to Look("system", shadow = true), "title" to Look("system"), "epic" to Look("epic", 1.08), "lord" to Look("lord", 1.3), "memory" to Look("memory", 1.08, haze = true),
         )
-        private val ROLES = mapOf("shout" to LOOKS["shout"]!!, "whisper" to Look("light"), "thought" to Look("thought", 1.24), "narration" to Look("narration"), "sign" to Look("heavy"), "speech" to SPEECH)
+        private val ROLES = mapOf("shout" to LOOKS["shout"]!!, "whisper" to Look("speech"), "thought" to Look("thought", 1.24), "narration" to Look("speech"), "sign" to Look("speech"), "speech" to SPEECH)
 
         private val PAUSE = Regex("[،.؛:!؟…]$")
         private val STUCK = "في من إلى على عن مع يا لا لم لن ما أن إن أو ثم هل قد كي بل حتى كل أي غير بين هذا هذه ذلك تلك أيها أيتها سوف لكن إذا إلا".split(" ").toSet()

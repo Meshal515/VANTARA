@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { letterBubble, polish, kashidaAt, packs, packFor, MOODS, lookOf, recipeOf, contrast } from './lettering.js';
-import { FACES, PACKS, GENRES, FALLBACK } from './lettering-packs.js';
+import { letterBubble, polish, kashidaAt, packs, packFor, packId, roomFor, MOODS, lookOf, recipeOf, contrast } from './lettering.js';
+import { FACES, PACKS, GENRES, CALM, FALLBACK, DIALOGUE_FACES } from './lettering-packs.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 /** عرض حتمي بلا متصفح: كل حرف بعرض ثابت من رمزه، والكشيدة بعرضها في الوجه. النظير نفسه في TypesetterParityTest. */
@@ -74,8 +74,9 @@ describe('التنضيد داخل الفقاعة', () => {
       const p = set(text, { rows: area(300, 200, w, 320, shape) }, { pack: id, mood, emphasis: [text.split(' ')[n]] });
       for (const l of p?.lines ?? []) { let sum = 0; for (const w of l.words) { sum += fake(w.text, w.family.slice(3)).w * w.size; if (w.text.includes('ـ') && w.family !== l.family) pulled.add(id); } const face = l.family.slice(3); expect(Math.abs(sum + (l.words.length - 1) * fake('\u00a0', face).w * FACES[face].gap * l.size - l.width), `${id} ${mood} ${l.text}`).toBeLessThan(0.01); }
     }
-    // دراما: وزنا Estedad لا يتساويان في عرض المدّة، فهي التي تكشف الخلط
-    expect([...pulled]).toContain('drama');
+    // حزمة لا يتساوى وزناها في عرض المدّة هي التي تكشف الخلط
+    const uneven = packs.filter(({ id }) => { const f = FACES[PACKS[id].speech]; return f.bold && FACES[f.bold].tatweel !== f.tatweel; }).map((p) => p.id);
+    expect(uneven.some((id) => pulled.has(id)), [...pulled].join()).toBe(true);
   });
   it('سطر لا يلمس حبره ما تحته ولو صعدت الكلمة أو كثرت حركاتها', () => {
     for (const { id } of packs) for (const text of [texts.vocal, texts.long]) for (const p of [set(text, { rows: area(540, 600, 460, 420) }, { pack: id })]) for (let i = 1; i < p.lines.length; i++) for (const a of p.lines[i - 1].words) for (const b of p.lines[i].words) {
@@ -93,12 +94,35 @@ describe('التنضيد داخل الفقاعة', () => {
     const a = set(texts.talk); const b = set(texts.short, { rows: area(300, 900, 260, 180) });
     expect(a.size).toBeCloseTo(b.size, 6);
   });
+  // المالك (العقد 7): «خطوط صغيرة جدًا». الحد المريح 10.5 بكسل على شاشة 360، ودونه الجملة ضيقة وتُعلَّم لتُصاغ أقصر
+  it('الحوار الذي يدخل لا ينزل عن 10.5 بكسل على شاشة 360، والذي لا يدخل يُعلَّم', () => {
+    const dp = (p) => (p.size / FACES[p.family.slice(3)].scale / 1080) * 360;
+    for (const { id } of packs) { const p = set(texts.long, { rows: area(540, 600, 520, 420) }, { pack: id }); expect(p.cramped, id).toBe(false); expect(dp(p), id).toBeGreaterThanOrEqual(10.4); }
+    const tight = set(texts.long, { rows: area(540, 600, 260, 200) });
+    expect(tight.cramped).toBe(true); expect(dp(tight)).toBeLessThan(10.5);
+  });
+  it('الطول الذي تعطيه roomFor يدخل مقروءًا، وضعفه لا يدخل', () => {
+    const word = 'كلام '; const say = (n) => word.repeat(Math.ceil(n / 5)).slice(0, n).trim();
+    for (const { id } of packs) for (const [w, h] of [[200, 160], [260, 220], [150, 300], [420, 180], [520, 420]]) for (const shape of ['ellipse', 'rect']) {
+      const s = style({ rows: area(540, 600, w, h, shape) }); const room = roomFor({ style: s }, { pageWidth: 1080, pack: id });
+      expect(Number.isInteger(room), `${id} ${w}`).toBe(true);
+      const over = letterBubble({ style: s }, say(room * 2), { pageWidth: 1080, pack: id }, (t, f) => ({ ...fake(t, f), w: [...t].length * FACES[f].avg }));
+      expect(!over || over.cramped, `${id} ${w}×${h} ${room}`).toBe(true);
+      const fit = letterBubble({ style: s }, say(Math.floor(room * 0.8)), { pageWidth: 1080, pack: id }, (t, f) => ({ ...fake(t, f), w: [...t].length * FACES[f].avg }));
+      expect(fit && !fit.cramped, `${id} ${w}×${h} ${room} يدخل`).toBe(true);
+    }
+    expect(roomFor({}, { pageWidth: 1080 })).toBeNull();
+  });
+  it('صوت خطه أعرض من مكانه يعود إلى خط الحوار بدل أن يصغر', () => {
+const p = letterBubble({ style: style({ rows: area(540, 600, 84, 90) }) }, 'تا-دا!', { pageWidth: 1080, pack: 'hunter', mood: 'playful' }, (t, f) => ({ ...fake(t, f), w: [...t].length * FACES[f].avg }));
+    expect(p.family).toBe('VT-marhey'); expect(p.cramped).toBe(false);
+  });
   it('النص الطويل يصغر حتى حد مقروء، ثم يبقى الأصل ولا يُرسم ما لا يُقرأ', () => {
     const rows = area(540, 600, 260, 200);
     expect(set(texts.long, { rows: area(540, 600, 380, 330) }).size).toBeLessThan(set(texts.short).size);
     expect(set(texts.long, { rows: area(540, 600, 130, 90) })).toBeNull();
     const small = set(texts.talk, { rows });
-    expect(small.size / FACES['marhey'].scale).toBeGreaterThanOrEqual(1080 * 0.0195 - 1e-6);
+    expect(small.size / FACES['marhey'].scale).toBeGreaterThanOrEqual(1080 * 0.0165 - 1e-6);
   });
   it('هامش كتبه الأصل بحرف أصغر من حدّنا لا يُحجب عنه العربي', () => {
     const tiny = { role: 'whisper', size: 24.78, weight: 500, rows: area(379, 566, 100, 100, 'rect', 2) };
@@ -107,21 +131,45 @@ describe('التنضيد داخل الفقاعة', () => {
   it('الكشيدة واحدة في الفقاعة على الأكثر، وولا تدخل الهمس ولا النظام', () => {
     for (const text of Object.values(texts)) for (const mood of MOODS) {
       const n = (set(text, {}, { mood })?.lines.map((l) => l.text).join(' ').match(/ـ+/g) ?? []).length;
-      expect(n).toBeLessThanOrEqual(['system', 'title', 'whisper', 'scream', 'broken'].includes(mood) ? 0 : 1);
+      expect(n).toBeLessThanOrEqual(['angry', 'rage', 'vow', 'shout', 'epic', 'lord', 'playful'].includes(mood) ? 1 : 0);
     }
   });
 });
 
 describe('النبرة والحزمة', () => {
   it('كل حزمة وكل طابع يشير إلى وجوه موجودة', () => {
-    for (const p of Object.values(PACKS)) for (const [k, face] of Object.entries(p)) if (!['name', 'hint'].includes(k)) expect(FACES[face], face).toBeTruthy();
-    for (const p of Object.values(GENRES)) expect(PACKS[p]).toBeTruthy();
+    for (const p of Object.values(PACKS)) for (const [k, face] of Object.entries(p)) if (!['name', 'hint', 'note'].includes(k)) expect(FACES[face], face).toBeTruthy();
+    for (const p of [...Object.values(GENRES).flat(), ...CALM]) expect(PACKS[p], p).toBeTruthy();
     expect(packFor('murim')).toBe('murim'); expect(packFor(null)).toBe(FALLBACK); expect(packFor('__proto__')).toBe(FALLBACK);
   });
   it('كل وسم يُرسم مختلفًا عن العادي، والمجهول عادي', () => {
     const key = (mood) => { const p = set(texts.talk, {}, { mood }); return JSON.stringify([p.family, Math.round(p.size), p.slant, !!p.gradient, !!p.shadow]); };
-    for (const mood of MOODS.filter((m) => m !== 'calm' && m !== 'title')) expect(key(mood), mood).not.toBe(key('calm'));
+    // قرار المالك (العقد 7، p06): خط الحوار ووزنه واحد داخل العمل، فالحزن والحنان والتهديد الهادئ لا يبدّلان حرف الشخص
+    const same = ['tender', 'broken', 'menace'];
+    for (const mood of same) expect(key(mood), mood).toBe(key('calm'));
+    for (const mood of MOODS.filter((m) => m !== 'calm' && m !== 'title' && !same.includes(m))) expect(key(mood), mood).not.toBe(key('calm'));
     expect(key('مجهول')).toBe(key('calm'));
+  });
+  it('وزن حبر الأصل في فقاعة وحدها لا يبدّل خط الحوار ولا وزنه', () => {
+    for (const { id } of packs) for (const role of ['speech', 'narration', 'whisper', 'sign']) for (const mood of [null, 'calm', 'tender', 'broken', 'menace', 'angry', 'whisper'])
+      expect(new Set([400, 500, 700, 900].map((weight) => lookOf(style({ role, weight }), mood, id).face)), `${id} ${role} ${mood}`).toEqual(new Set([PACKS[id].speech]));
+  });
+  it('مكتبة الحوار: 15 خطًا فأكثر، كل حزمة بعائلتها، ولكل خط وصف للمترجم', () => {
+    const { faces, sources } = JSON.parse(readFileSync(here('../../../tools/translation/fonts/packs.json'), 'utf8'));
+    expect(DIALOGUE_FACES.length).toBeGreaterThanOrEqual(15);
+    expect(new Set(DIALOGUE_FACES.map((d) => sources[faces[PACKS[d.id].speech].source].family)).size).toBe(DIALOGUE_FACES.length);
+    for (const d of DIALOGUE_FACES) expect(d.note.length, d.id).toBeGreaterThan(40);
+  });
+  it('العمل يأخذ خط المترجم له، وعمل مجاور من الطابع نفسه يأخذ غيره', () => {
+    expect(packFor('murim', { face: 'novel' })).toBe('novel'); expect(packFor('murim', { face: 'مجهول' })).toBe('murim'); expect(packFor('murim', { face: 'constructor' })).toBe('murim');
+    expect(packFor('murim', { taken: ['murim'] })).toBe('legend'); expect(packFor('murim', { taken: GENRES.murim })).toBe('murim');
+    expect(packFor('crime', { quiet: true })).toBe('quiet'); expect(packFor('crime', { quiet: true, face: 'diary' })).toBe('diary~'); expect(packId('diary~')).toBe('diary');
+  });
+  it('عمل هادئ: خط واحد لكل أصواته، وصراخه من عائلته', () => {
+    for (const mood of MOODS.filter((m) => m !== 'title')) for (const kind of ['speech', 'thought']) {
+      const face = lookOf(style(), mood, 'romance~', kind).face;
+      expect(face, mood).toBe(['shout', 'scream', 'rage'].includes(mood) ? 'elmessiri-heavy' : 'elmessiri');
+    }
   });
   it('علامة تعجب في مشهد هادئ ليست صراخًا إلا إن ثقّلها الأصل', () => {
     expect(lookOf(style({ role: 'shout', weight: 700 }), 'calm', 'hunter').face).toBe(PACKS.hunter.speech);
@@ -209,14 +257,14 @@ describe('وصفة المخرج', () => {
 describe('الطبقة والصورة النهائية رسم واحد', () => {
   it('الحزم المولّدة هي نفسها عند أندرويد', () => {
     const m = JSON.parse(readFileSync(here('../../../android/app/src/main/assets/fonts/translation-v2/manifest.json'), 'utf8'));
-    expect(m.packs).toEqual(PACKS); expect(m.genres).toEqual(GENRES); expect(m.fallback).toBe(FALLBACK);
-    for (const [id, f] of Object.entries(m.faces)) { expect(FACES[id]).toEqual({ scale: f.scale, asc: f.asc, desc: f.desc, lead: f.lead, tatweel: f.tatweel, gap: f.gap, ...(f.bold ? { bold: f.bold } : {}) }); expect(existsSync(here(`../fonts/lettering/${id}.woff2`))).toBe(true); }
+    expect(m.packs).toEqual(PACKS); expect(m.genres).toEqual(GENRES); expect(m.calm).toEqual(CALM); expect(m.fallback).toBe(FALLBACK);
+    for (const [id, f] of Object.entries(m.faces)) { expect(FACES[id]).toEqual({ scale: f.scale, asc: f.asc, desc: f.desc, lead: f.lead, tatweel: f.tatweel, gap: f.gap, avg: f.avg, ...(f.bold ? { bold: f.bold } : {}) }); expect(existsSync(here(`../fonts/lettering/${id}.woff2`))).toBe(true); }
   });
   it('الحالات المشتركة مع Typesetter.kt', () => {
     const cases = [];
     const add = (name, text, over, opts) => {
       const s = style(over); const p = letterBubble({ style: s }, text, { pageWidth: 1080, ...opts }, fake); const r = (v) => Math.round(v * 1000) / 1000;
-      cases.push({ name, text, style: s, ...opts, plan: p && { size: r(p.size), slant: p.slant, gradient: p.gradient, fill: p.fill, rotate: r(p.rotate), art: p.art, stroke: p.stroke && r(p.stroke.width), glow: p.glow && r(p.glow.size), strength: p.glow?.strength ?? 1, shadow: !!p.shadow, box: p.box.map(r), lines: p.lines.map((l) => ({ text: l.text, face: l.family.slice(3), x: r(l.x), y: r(l.y), width: r(l.width), size: r(l.size), words: l.words.map((w) => ({ text: w.text, face: w.family.slice(3), x: r(w.x), y: r(w.y), size: r(w.size) })) })) } });
+      cases.push({ name, text, style: s, ...opts, plan: p && { cramped: p.cramped, size: r(p.size), slant: p.slant, gradient: p.gradient, fill: p.fill, rotate: r(p.rotate), art: p.art, stroke: p.stroke && r(p.stroke.width), glow: p.glow && r(p.glow.size), strength: p.glow?.strength ?? 1, shadow: !!p.shadow, box: p.box.map(r), lines: p.lines.map((l) => ({ text: l.text, face: l.family.slice(3), x: r(l.x), y: r(l.y), width: r(l.width), size: r(l.size), words: l.words.map((w) => ({ text: w.text, face: w.family.slice(3), x: r(w.x), y: r(w.y), size: r(w.size) })) })) } });
     };
     for (const { id } of packs) for (const [k, t] of Object.entries(texts)) add(`${id}/${k}`, t, {}, { pack: id });
     for (const mood of MOODS) { add(`mood/${mood}`, texts.talk, {}, { pack: 'murim', mood, emphasis: ['السماح'] }); add(`mood/${mood}/long`, texts.long, { rows: area(500.5, 610.25, 400, 420) }, { pack: 'royal', mood }); }
@@ -226,6 +274,8 @@ describe('الطبقة والصورة النهائية رسم واحد', () => {
     add('ink', texts.talk, { fill: '#ffffff', stroke: { color: '#111111', width: 0.1 }, glow: { color: '#bdbebd', size: 0.3 } }, { pack: 'hunter' });
     const recipes = [{ why: 'x', ink: ['#c1121f'] }, { ink: ['#1d4ed8', '#0b1020'], flow: 'down', lean: 6, rise: 4 }, { ink: ['#d80a12', '#1c0204'], edge: 'worn', fx: [{ k: 'drip', amt: 0.5 }, { k: 'glow', amt: 0.3, color: '#ffd0d0' }], grow: [0.85, 1.35], hit: 'السماح', lean: -7 }, { ink: ['rainbow'], edge: 'laser', fx: [{ k: 'confetti' }, { k: 'frost', amt: 9 }], grow: [0, 99], lean: 400 }, { why: 'لا شيء' }];
     recipes.forEach((recipe, i) => { add(`recipe/${i}`, texts.talk, { rows: area(540, 600, 640, 420) }, { pack: 'murim', mood: 'angry', recipe }); add(`recipe/${i}/dark`, texts.talk, { fill: '#ffffff', paper: '#101014', rows: area(540, 600, 640, 420, 'rect') }, { pack: 'royal', recipe }); });
+    for (const mood of ['calm', 'shout', 'memory']) add(`plain/${mood}`, texts.talk, {}, { pack: 'legend~', mood });
+    add('cramped', texts.long, { rows: area(540, 600, 260, 200) }, { pack: 'street' }); for (const w of [150, 180]) add(`narrow voice/${w}`, 'ابتعدوا عنه الآن!', { rows: area(540, 600, w, 130) }, { pack: 'hunter', mood: 'shout' });
     add('null', texts.long, { rows: area(540, 600, 130, 90) }, { pack: 'hunter' });
     add('tiny', 'ومن يحضر الجعة عند زيارة مريض في المستشفى؟', { role: 'whisper', size: 24.78, weight: 500, rows: area(379, 566, 100, 100, 'rect', 2) }, { pack: 'hunter' });
     add('raw', 'ماذا , فعلت !? أيـــها ... الحقير « نعم »', {}, { pack: 'school', mood: 'angry' });

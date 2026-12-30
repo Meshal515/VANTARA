@@ -72,6 +72,7 @@ internal object QuickRegions {
         r.source = q.source
         r.ocr = OcrResult(q.source, q.confidence, q.lineReads, q.failedLines, q.retriedLines)
         r.status = q.status
+        r.shared = q.shared
         return r
     }
 }

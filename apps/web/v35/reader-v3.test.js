@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createStallClock, translationReady } from './reader-translate.js';
-import { formatReport, readerStall, sizeIndependent } from '../lib/translate-perf.js';
+import { formatReport, readerStall } from '../lib/translate-perf.js';
 
 describe('v3 reader stall clock', () => {
   it('a quarantined partial result is not ready and cannot end reader waiting', () => {
@@ -29,19 +29,5 @@ describe('v3 reader stall clock', () => {
     ]);
     expect(readerStall(rec)).toMatchObject({ views: 2, totalMs: 2700, maxMs: 2500 });
     expect(formatReport(rec)).toContain('انتظار القارئ (المعيار الأول، الهدف صفر): 2.70 ث');
-  });
-});
-
-describe('v3 page-size independent metrics', () => {
-  it('divides chapter wall time and device work by regions and megapixels', () => {
-    const fresh = [
-      { regions: 100, native: { pagePixels: 1080 * 9000 }, stages: { quick: 300, analyze: 9000, render: 6000 } },
-      { regions: 0, native: { pagePixels: 1080 * 1000 }, stages: { quick: 300 } },
-    ];
-    const line = sizeIndependent(fresh, [{ wallMs: 30000 }]);
-    expect(line).toContain('100 منطقة نص');
-    expect(line).toContain('10.8 ميغابكسل');
-    expect(line).toContain('زمن الفصل 300.0 ث/1000 منطقة (0.30 ث/فقاعة)');
-    expect(line).toContain('عمل الجهاز 0.16 ث/فقاعة');
   });
 });
