@@ -1,9 +1,14 @@
 /**
- * أعمال فانتارا التجريبية: ثلاثة عوالم أصلية (رماد للمانجا، مدى للأنمي، منار للسينما) ومعها 21 عملًا، برسوم أصلية في
- * `/v35/demo/`. لا عمل حقيقي ولا حق لأحد. تُستعمل في المعاينة الحية وحدها (live-preview): بيانات بالشكل الذي ترسله
- * المصادر، فترسمها وحدات التطبيق نفسها بلا شبكة.
+ * أعمال المعاينة في «المظهر» وحدها: 24 عملًا بأسماء وقصص من عندنا، ورسوم أنمي ومانجا وأفلام مفتوحة الرخصة (CC BY) في
+ * `/v35/demo/`. مصدر كل رسمة ورسامها ورخصتها في `tools/preview-art/sources.json`، ونسبتها تظهر تحت المعاينة (ART_CREDIT).
+ * البيانات بالشكل الذي ترسله المصادر، فترسمها وحدات التطبيق نفسها بلا شبكة. «رئيسيتي» تضع أعمال المستخدم مكانها (useWorks).
  */
 const ART = '/v35/demo';
+/** شرط الرخصة: الرسام والرخصة وأن الرسم عُدّل، حيث تُعرض الرسوم. */
+export const ART_CREDIT = Object.freeze({
+  text: 'رسوم المعاينة، مقصوصة ومعالجة:',
+  links: [['David Revoy', 'https://www.peppercarrot.com'], ['Morevna Project', 'https://morevnaproject.org'], ['Blender Foundation', 'https://studio.blender.org'], ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'], ['CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/']],
+});
 const cover = (k) => `${ART}/${k}-cover.webp`;
 const wide = (k) => `${ART}/${k}-wide.webp`;
 
@@ -14,14 +19,14 @@ export const STARS = Object.freeze({
 });
 
 const STORY = {
-  ramad: 'بعد أن أكل الرماد مدن الجنوب، تمشي سديم وحدها خلف شمس حمراء لا تغيب. معها سيف أبيها واسم واحد لم تنطقه منذ سبع سنين. كل قرية تمر بها تعرف جزءًا من الحكاية، ولا أحد يريد أن يكملها.',
-  mada: 'في جزيرة تقف على حافة الغيم، تسمع هَنا كل فجر صوت قطار لا يراه أحد. حين يختفي أخوها في المدى الأزرق، تلف وشاحه وتتبع الصوت إلى سماء لها أبواب.',
-  manar: 'حارس منار متقاعد يعود إلى صخرته ليلة واحدة، لأن الضوء اشتعل وحده بعد عشرين عامًا. ومن البحر، أحدهم يرد عليه بالإشارة نفسها.',
+  ramad: 'بعد أن أكل الرماد مدن الجنوب، تمشي سديم وحدها بين الجبال. معها سيف أبيها، أثقل منها، واسم واحد لم تنطقه منذ سبع سنين. كل قرية تمر بها تعرف جزءًا من الحكاية، ولا أحد يريد أن يكملها.',
+  mada: 'أقسم رين ألا يحمل سيفًا بعد الحرب. ثم عادت السماء إلى لون ليلتها الأخيرة، وعرف أن من هزمه يومها ما زال ينتظره عند آخر المدى.',
+  manar: 'حارس منار متقاعد يعود إلى كوخه ليلة واحدة، لأن الضوء اشتعل وحده بعد عشرين عامًا. وفي الضباب خلف التلة، شيء أكبر من الجبل يرد عليه بالإشارة نفسها.',
 };
 const NAMES = {
-  manga: ['نقش الغراب', 'مدينة الحبر', 'تسعة أقمار', 'درب الملح', 'قرية بلا ظل', 'العتبة الأخيرة', 'حارسة المد'],
-  anime: ['غيمة سابعة', 'قطار الثلج', 'ورشة النجوم', 'ميناء الورد', 'ظهيرة طويلة', 'غابة تتنفس', 'مطر أيلول'],
-  cinema: ['ما وراء الكثبان', 'ليل المدينة', 'محطة زحل', 'صدى الغابة', 'قمة صامتة', 'الراحلة', 'ضفة أخرى'],
+  manga: ['نقش الغراب', 'يد العملاق', 'سيدة العاصفة', 'درب السنابل', 'وجهان لساحرة', 'العتبة الأخيرة', 'حارسة المد'],
+  anime: ['آخر الأجنحة', 'سمر مع تنين', 'ليل بلا إشارة', 'معبد الشفق', 'الطلب الأخير', 'حديقة هيبيكي', 'مطر أيلول'],
+  cinema: ['برج الغروب', 'ركام', 'قلب الكويكب', 'صدى الغابة', 'فوق الغيم', 'ما رآه الصبي', 'ليلة الفطر'],
 };
 const GENRES = [['Action', 'Fantasy'], ['Drama', 'Mystery'], ['Adventure', 'Fantasy'], ['Sci-Fi', 'Drama'], ['Mystery', 'Thriller'], ['Adventure', 'Drama'], ['Fantasy', 'Mystery'], ['Drama', 'Romance']];
 const SCORES = [91, 86, 84, 88, 82, 79, 85, 81];
@@ -33,6 +38,19 @@ const list = (section) => [STARS[section], ...NAMES[section].map((title, i) => (
   story: STORY[w.key] ?? 'قصة تجريبية كتبتها فانتارا لتملأ هذه الصفحة، حتى ترى الشكل قبل أن تختاره.',
 }));
 export const WORKS = Object.freeze({ manga: list('manga'), anime: list('anime'), cinema: list('cinema') });
+/**
+ * «رئيسيتي» ترتّب رئيسية المستخدم، فتعرض أعماله هو: ما في رئيسيته الآن يحل مكان الأعمال التجريبية في هذا الإطار وحده.
+ * قسم لم تُحمَّل رئيسيته بعد يبقى بمواضعه بلا صور، ولا تظهر فيه رسوم «المظهر».
+ */
+export function useWorks(own) {
+  for (const [section, all] of Object.entries(WORKS)) {
+    const from = (own?.[section] ?? []).filter((o) => o?.title && (o.cover || o.wide));
+    all.forEach((w, i) => {
+      const o = from.length ? from[i % from.length] : null;
+      Object.assign(w, { title: o?.title ?? 'عمل', cover: o ? o.cover ?? o.wide : null, wide: o ? o.wide ?? o.cover : null, logo: null, story: o?.story ?? '', genres: o?.genres?.length ? o.genres : w.genres });
+    });
+  }
+}
 const byImdb = new Map(Object.values(WORKS).flat().map((w) => [w.imdb, w]));
 const stillsOf = (section) => WORKS[section].map((w) => w.wide);
 
@@ -132,7 +150,7 @@ export function demoImage(url) {
   const m = /images\.metahub\.space\/(logo|background|poster)\/[^/]+\/(tt\d+)\//.exec(String(url ?? ''));
   const w = m && byImdb.get(m[2]);
   if (!w) return url;
-  return m[1] === 'logo' ? w.logo ?? 'data:,' : m[1] === 'poster' ? w.cover : w.wide;
+  return (m[1] === 'logo' ? w.logo : m[1] === 'poster' ? w.cover : w.wide) ?? 'data:,';
 }
 
 // ───── محرك مانجا تجريبي: يمر من المسار الحقيقي نفسه (works.js) ─────

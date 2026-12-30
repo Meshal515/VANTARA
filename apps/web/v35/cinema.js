@@ -1464,5 +1464,5 @@ export function createCinema(deps) {
   }
   /** تغيّر ما تعرضه الرئيسية من الإعدادات (صفوف الإضافات): تُرسم من بياناتها المحفوظة، بلا طلب جديد. */
   function refreshHome() { if (state.home) renderHome(state.home); }
-  return { show, loadHome, refreshHome, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  return { show, loadHome, refreshHome, homeData: () => state.home, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }

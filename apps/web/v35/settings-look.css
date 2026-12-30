@@ -96,6 +96,8 @@
 .v35 .ls-section.active { color: var(--text-1); font-size: 24px; font-weight: 800; }
 .v35 .ls-stage { position: relative; min-width: 0; min-height: 0; }
 .v35 .ls-screen { width: 100%; height: 100%; margin-inline: auto; border-radius: 26px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.13); }
+.v35 .ls-credit { margin: 14px 2px 0; font-size: 12.5px; line-height: 1.7; color: var(--text-4); }
+.v35 .ls-credit a { display: inline-block; margin-inline-end: 8px; color: var(--text-3); text-underline-offset: 3px; }
 .v35 .ls-caption { margin: 14px 2px 0; font-size: 14px; font-weight: 500; line-height: 1.6; color: var(--text-3); }
 
 .v35 .ls-opts, .v35 .ls-colors { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-inline: contain; }

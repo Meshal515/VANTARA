@@ -1,5 +1,5 @@
 /**
- * المعاينة الحية: إطار واحد فيه التطبيق نفسه بأعمال فانتارا التجريبية (demo-works.js)، يتغير مع كل اختيار.
+ * المعاينة الحية: إطار واحد فيه التطبيق نفسه بأعمال المعاينة (demo-works.js)، أو أعمال المستخدم في «رئيسيتي»، يتغير مع كل اختيار.
  * إطار لا عنصر داخل الصفحة: مقاسات الشاشة (الجوال والكمبيوتر) وارتفاعها من أبعاد المعاينة نفسها، فتعمل قواعد الشكل كما
  * تعمل في التطبيق. واحد حي في الشاشة دائمًا، ويُهدم حين يُغادَر مكانه، فلا يبقى في الذاكرة.
  */
@@ -22,13 +22,13 @@ export function stageSize({ width, height, screenWidth, screenHeight, whole = fa
   return { w, h: device ? Math.max(Math.round(full), seen) : seen, seen, scale };
 }
 
-function writeDocument(frame) {
+function writeDocument(frame, remoteArt) {
   const doc = frame.contentDocument;
   if (!doc) return; // بيئة بلا إطارات (اختبار): الاختيارات تعمل بلا معاينة
   const heads = [...document.querySelectorAll('link[rel="stylesheet"], head > style:not([id])')].map((n) => n.outerHTML).join('');
   doc.open();
-  // لا اتصال ولا إطار داخل الإطار: كل ما تعرضه المعاينة من ملفات التطبيق نفسها
-  doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">${heads}<style>.lp-no-dock #bottomNav{opacity:0!important}html{scrollbar-width:none}html::-webkit-scrollbar{display:none}@media(min-width:1024px){.v35{--rail-w:0px!important}.v35 .drawer{display:none!important}}</style></head><body><div id="root"></div><script type="module" src="/v35/live-preview/realm.js"></script></body></html>`);
+  // لا اتصال ولا إطار داخل الإطار. «رئيسيتي» وحدها تعرض أغلفة المستخدم من روابطها: صور لا بيانات
+  doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:;${remoteArt ? " img-src 'self' data: blob: https:;" : ''} style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">${heads}<style>.lp-no-dock #bottomNav{opacity:0!important}html{scrollbar-width:none}html::-webkit-scrollbar{display:none}@media(min-width:1024px){.v35{--rail-w:0px!important}.v35 .drawer{display:none!important}}</style></head><body><div id="root"></div><script type="module" src="/v35/live-preview/realm.js"></script></body></html>`);
   doc.close();
 }
 
@@ -78,7 +78,7 @@ export function createLivePreview(host, { label = 'معاينة حية بعمل 
   };
   globalThis.addEventListener?.('message', onReady);
   fit();
-  writeDocument(frame);
+  writeDocument(frame, Boolean(state.works));
 
   const controller = {
     node: host,

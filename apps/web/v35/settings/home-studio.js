@@ -17,9 +17,11 @@ export function renderHomeStudio(body, ctx) {
   let choices = [];
   let expanded = null;
   // المعاينة هنا للترتيب: عمق التمرير يعتّم البنر وهو يغادر، فيُطفأ فيها وحدها ويبقى النزول إلى الصف ناعمًا
-  const state = () => ({ ...previewState({ section, view: 'home', account, choices, storage }), motion: false, glide: !reduced() });
+  const state = () => ({ ...previewState({ section, view: 'home', account, choices, storage }), motion: false, glide: !reduced(), works: ctx.works?.() ?? {} });
+  /** رئيسية قسم لم يُفتح في هذه الجلسة تُحمَّل كما لو فُتحت، فالمعاينة بأعماله لا بمواضع فارغة. */
+  const fill = (id) => { if (!ctx.works?.()[id]?.length) void Promise.resolve(ctx.loadWorks?.(id)).catch(() => {}).then(() => { if (root.isConnected && section === id) view.live?.update(state()); }); };
   const root = el('div', `ls ls--home${wide ? ' ls--wide' : ''}`);
-  const view = stage({ el, state: state(), label: 'معاينة حية لرئيسيتك بأعمال تجريبية' });
+  const view = stage({ el, state: state(), label: 'معاينة حية لرئيسيتك' });
   const list = el('div', 'hs-list');
 
   const saved = (ok) => { if (!ok) ctx.toast('الجهاز رفض الحفظ، فما تغيّر شيء.'); return ok; };
@@ -254,7 +256,7 @@ export function renderHomeStudio(body, ctx) {
     list.replaceChildren(...nodes);
   }
 
-  const tabs = sectionTabs({ el, current: section, onPick: (id) => { if (id === section) return; section = id; expanded = null; setOpenSection(id); view.live?.update(state()); setTimeout(() => view.live?.focus('hero'), DUR.page); paint(); } });
+  const tabs = sectionTabs({ el, current: section, onPick: (id) => { if (id === section) return; section = id; expanded = null; setOpenSection(id); view.live?.update(state()); setTimeout(() => view.live?.focus('hero'), DUR.page); paint(); fill(id); } });
   paint();
   if (wide) {
     const side = el('div', 'ls-side');
@@ -267,6 +269,7 @@ export function renderHomeStudio(body, ctx) {
   }
   body.append(root);
   view.start();
+  fill(section);
   void (async () => {
     try {
       const runtime = await ctx.getRuntime();

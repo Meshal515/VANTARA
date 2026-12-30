@@ -1,28 +1,28 @@
 /**
- * الإعدادات الرئيسية: بحث يصل إلى أي خيار في أي فئة، ثم بابا الشكل («المظهر» و«رئيسيتي») بفنهما، ثم الفئات بحالتها الآن لا
+ * الإعدادات الرئيسية: بحث يصل إلى أي خيار في أي فئة، ثم بابا الشكل («المظهر» و«رئيسيتي») بأعمالك، ثم الفئات بحالتها الآن لا
  * بوصفها. على الكمبيوتر هذه القائمة عمود ثابت، والمحتوى بجانبها.
  */
-import { STARS } from '../live-preview/demo-works.js';
-
-const art = (section, kind) => `/v35/demo/${STARS[section].key}-${kind}.webp`;
+// صور هذه الشاشة أعمال المستخدم نفسه (o.art). رسوم المعاينة مكانها «المظهر» وحده.
 const image = (src) => Object.assign(new Image(), { src, alt: '', decoding: 'async' });
 const OTHER = { manga: 'anime', anime: 'cinema', cinema: 'manga' };
 
 /** بطاقة باب: مشهد عريض وغلاف يطل من زاويته وفعل مقتطع في حافته (لغة «آخر المشاهدات» في مكتبتي). */
-function door({ el, glyph, id, title, line, section, icon, run, current }) {
+function door({ el, glyph, id, title, line, section, icon, run, current, art }) {
   const b = el('button', `sg-door${current ? ' is-current' : ''}`);
   b.type = 'button';
   b.dataset.cat = id;
   if (current) b.setAttribute('aria-current', 'page');
   const scene = el('span', `sg-door-scene is-${section}`);
-  scene.append(image(art(section, 'wide')));
+  const pic = art?.(section, 'wide');
+  if (pic) scene.append(image(pic)); else scene.classList.add('is-bare');
+  const small = art?.(OTHER[section], 'cover');
   const cover = el('span', 'sg-door-cover');
-  cover.append(image(art(OTHER[section], 'cover')));
+  if (small) cover.append(image(small));
   const cut = el('span', 'sg-door-cut');
   cut.innerHTML = glyph(icon, { size: 22, solid: true });
   const text = el('span', 'sg-door-text');
   text.append(el('strong', null, title), el('small', null, line));
-  b.append(scene, cover, cut, text);
+  b.append(scene, ...(small ? [cover] : []), cut, text);
   b.onclick = run;
   return b;
 }
@@ -64,7 +64,7 @@ export function renderSettingsHome(body, o) {
   me.onclick = o.me.open;
 
   const doors = el('div', 'sg-doors');
-  doors.append(...[['appearance', 'palette', o.section], ['myHome', 'home', OTHER[o.section]]].filter(([id]) => byId.has(id)).map(([id, icon, section]) => door({ el, glyph, id, icon, section, title: byId.get(id).title, line: o.lines[id] ?? byId.get(id).sub, current: o.current === id, run: () => o.open(id) })));
+  doors.append(...[['appearance', 'palette', o.section], ['myHome', 'home', OTHER[o.section]]].filter(([id]) => byId.has(id)).map(([id, icon, section]) => door({ el, glyph, id, icon, section, art: o.art, title: byId.get(id).title, line: o.lines[id] ?? byId.get(id).sub, current: o.current === id, run: () => o.open(id) })));
 
   const row = (c) => {
     const b = el('button', `sg-row${o.current === c.id ? ' is-current' : ''}`);
@@ -162,27 +162,28 @@ export function pointTo(host, title, run) {
 
 /**
  * «كيف يراك أصدقاؤك»: بطاقتك عندهم الآن، بما تسمح به خياراتك. تتغير مع كل مفتاح تحتها.
- * @param {{ el, avatar: Node, name: string, privacy: object }} o
+ * @param {{ el, avatar: Node, name: string, privacy: object, mine: { now?: object, shareLibrary?: string, shareFavorites?: string, showRecentViews?: string, shareReadLater?: string } }} o `mine`: ما في حسابه فعلًا
  */
-export function friendMirror({ el, avatar, name, privacy }) {
+export function friendMirror({ el, avatar, name, privacy, mine }) {
   const all = privacy.privateAll === true;
   const on = (key) => !all && privacy[key] !== false;
   const card = el('section', 'sg-mirror');
   card.setAttribute('aria-label', 'كيف يراك أصدقاؤك الآن');
   const scene = el('span', 'sg-mirror-scene');
-  if (on('shareCurrent')) scene.append(image(art('manga', 'wide')));
+  const now = on('shareCurrent') ? mine?.now : null;
+  if (now?.pic) scene.append(image(now.pic));
   const text = el('span', 'sg-text');
   const who = el('strong', null, name);
   who.dir = 'auto';
-  text.append(who, el('small', null, on('shareCurrent') ? 'يقرأ «رماد» الآن' : all ? 'لا يظهر شيء من نشاطك' : 'متصل'));
+  text.append(who, el('small', null, now ? `${now.verb} «${now.title}» الآن` : all ? 'لا يظهر شيء من نشاطك' : 'متصل'));
   const line = el('div', 'sg-mirror-me');
   line.append(avatar, text);
   const shelf = el('div', 'sg-mirror-shelf');
-  const parts = [['shareLibrary', 'المكتبة', 'manga1'], ['shareFavorites', 'المفضلة', 'anime3'], ['showRecentViews', 'آخر المشاهدات', 'cinema1'], ['shareReadLater', 'لاحقًا', 'anime5']];
-  for (const [key, label, pic] of parts) {
+  const parts = [['shareLibrary', 'المكتبة'], ['shareFavorites', 'المفضلة'], ['showRecentViews', 'آخر المشاهدات'], ['shareReadLater', 'لاحقًا']];
+  for (const [key, label] of parts) {
     const f = el('figure', on(key) ? null : 'is-hidden');
     const pic$ = el('span');
-    if (on(key)) pic$.append(image(`/v35/demo/${pic}-cover.webp`));
+    if (on(key) && mine?.[key]) pic$.append(image(mine[key]));
     f.append(pic$, el('figcaption', null, label));
     shelf.append(f);
   }

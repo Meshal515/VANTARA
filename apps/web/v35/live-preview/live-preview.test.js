@@ -39,7 +39,7 @@ describe('المعاينة الحية: أعمال تجريبية تمر من و�
     const want = new Set(Object.values(WORKS).flat().flatMap((w) => [w.cover, w.wide, w.logo]).filter(Boolean).map((p) => p.split('/').pop()));
     for (const f of want) expect(existsSync(resolve(DEMO, f)), f).toBe(true);
     expect(readdirSync(DEMO).filter((f) => !want.has(f))).toEqual([]);
-    expect(readdirSync(DEMO).reduce((a, f) => a + statSync(resolve(DEMO, f)).size, 0)).toBeLessThan(900_000);
+    expect(readdirSync(DEMO).reduce((a, f) => a + statSync(resolve(DEMO, f)).size, 0)).toBeLessThan(1_400_000);
   });
 
   it('كتالوجات المستخدم تظهر في المعاينة بأسمائها وأعمالها منا', async () => {

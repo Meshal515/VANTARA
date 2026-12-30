@@ -3,7 +3,7 @@
  * التطبيق، ولا جسر أندرويد، ولا سجل الرجوع. فما تراه هنا هو ما ستراه، ولا شيء منه يصل بيانات المستخدم.
  * العزل يُركَّب قبل استيراد القشرة: وحداتها تقرأ التخزين والجسر عند التحميل.
  */
-import { WORKS, demoAddonRuntime, demoExtensionEngine, demoFetch, demoImage, demoRows, demoTimeline, mangaWork } from './demo-works.js';
+import { WORKS, demoAddonRuntime, demoExtensionEngine, demoFetch, demoImage, demoRows, demoTimeline, mangaWork, useWorks } from './demo-works.js';
 
 const memory = new Map();
 const storage = { getItem: (k) => (memory.has(String(k)) ? memory.get(String(k)) : null), setItem: (k, v) => void memory.set(String(k), String(v)), removeItem: (k) => void memory.delete(String(k)), clear: () => memory.clear(), key: (i) => [...memory.keys()][i] ?? null, get length() { return memory.size; } };
@@ -29,6 +29,7 @@ let tables = demoRows();
 let shell = null;
 let mounted = null;
 let choices = [];
+let own = '';
 
 const sync = {
   user: { userId: 'demo', displayName: 'أنت' }, ready: Promise.resolve(), localMode: false, authorizationHeader: null,
@@ -86,7 +87,10 @@ globalThis.__vantaraPreview = {
     choices = s.addonChoices ?? [];
     const changed = (pick) => JSON.stringify(pick(prev) ?? null) !== JSON.stringify(pick(s) ?? null);
     store(s);
-    const fresh = mounted !== bootKey(s);
+    const works = JSON.stringify(s.works ?? null);
+    const other = Boolean(s.works) && works !== own;
+    if (other) { own = works; useWorks(s.works); tables = demoRows(); }
+    const fresh = other || mounted !== bootKey(s);
     if (fresh) mount(s);
     else if (changed((x) => x.appearance)) shell.look.apply();
     if (fresh || prev.view !== s.view || (s.view === 'work' && changed((x) => [x.appearance?.style, x.appearance?.unifiedLook]))) {

@@ -1,13 +1,13 @@
-/** رأس كل فئة: ما تفعله خياراتها الآن، مرسومًا لا موصوفًا. يتغير مع المفاتيح تحته. أعماله من فن فانتارا التجريبي. */
+/** رأس كل فئة: ما تفعله خياراتها الآن، مرسومًا لا موصوفًا. يتغير مع المفاتيح تحته. `pic` صورة من أعمال المستخدم، وبلاها أرضية هادئة. */
 import { formatBytes } from '../../lib/downloads/units.js';
 
 const image = (src) => Object.assign(new Image(), { src, alt: '', decoding: 'async' });
 
 /** «هكذا يصلك»: إشعار كما سيظهر على الجهاز بخياراتك. `phone`: هذا الجهاز جوال يستقبل والتطبيق مقفل. */
-export function alertsHead({ el, popups, phone }) {
+export function alertsHead({ el, popups, phone, pic = null }) {
   const card = el('section', 'sh-alert');
   card.setAttribute('aria-label', 'هكذا يصلك الإشعار الآن');
-  card.append(image('/v35/demo/mada-wide.webp'));
+  if (pic) card.append(image(pic));
   const on = phone ? popups.phone : popups.enabled;
   const note = el('div', `sh-note${on ? '' : ' is-off'}`);
   const text = el('span', 'sg-text');
@@ -36,10 +36,10 @@ export function storageHead({ el, storage = globalThis.navigator?.storage }) {
 }
 
 /** مشهد مانجا بفقاعتين: بلغته، أو بالعربية حين تُفعَّل الترجمة. */
-export function translationHead({ el, on }) {
+export function translationHead({ el, on, pic = null }) {
   const card = el('section', `sh-page${on ? ' is-ar' : ''}`);
   card.setAttribute('aria-label', on ? 'صفحة بعد الترجمة' : 'صفحة بلغتها الأصلية');
-  card.append(image('/v35/demo/ramad-wide.webp'));
+  if (pic) card.append(image(pic));
   for (const [cls, en, ar] of [['a', 'She is still walking.', 'ما زالت تمشي.'], ['b', 'Then the sun will follow.', 'إذن ستتبعها الشمس.']]) {
     const b = el('p', `sh-bubble sh-bubble--${cls}`, on ? ar : en);
     b.dir = on ? 'rtl' : 'ltr';
@@ -81,9 +81,9 @@ export function accountHead({ el, avatar, name, handle, server, open }) {
   return card;
 }
 
-export function aboutHead({ el, version, channel }) {
+export function aboutHead({ el, version, channel, pic = null }) {
   const card = el('section', 'sh-about');
-  card.append(image('/v35/demo/manar-wide.webp'));
+  if (pic) card.append(image(pic));
   const text = el('div');
   const word = el('strong', null, 'VANTARA');
   word.dir = 'ltr';

@@ -100,6 +100,7 @@ import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrat
 import { STUDIOS, categoryOf, isStudio, visibleCategories } from './settings-center.js';
 import { friendMirror, pointTo, renderSettingsHome, renderSettingsWelcome } from './settings/overview.js';
 import { aboutHead, accountHead, alertsHead, storageHead, syncHead, translationHead } from './settings/heads.js';
+import { mirrorOf, ownArt, ownWorks } from './settings/own-art.js';
 import { scopeTag } from './settings/scope.js';
 import { devicePresenceOn, setDevicePresence } from '../lib/device-presence.js';
 import { offerCatalogs } from './settings/home-studio.js';
@@ -2134,6 +2135,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
     state.home.updates = readSavedUpdates(account).map(workOfEvent);
     return true;
   }
+  /** أعمال المستخدم كما في رئيسياته الآن: صور الإعدادات ومعاينة «رئيسيتي» منها (settings/own-art.js). */
+  const myViews = () => sync.rows('work_views', (r) => r.user_id === me() && !r.removed);
+  const myWorks = () => ownWorks({ manga: state.home, anime: anime.homeData(), cinema: cinema.homeData(), views: myViews() });
   /** «رئيسيتي» على «كل أجهزتي»: ما تغيّر هنا يُرسل مع الحساب، ولا شيء حين يكون لهذا الجهاز وحده. */
   function pushHomeLayout() {
     const account = sync.user?.userId ?? null;
@@ -3316,7 +3320,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const name = profile?.display_name || sync.user?.displayName || sync.user?.username || 'حسابي';
       const health = api?.health?.();
       return renderSettingsHome(body, {
-        el, glyph, wide, section: root.dataset.section, current: wide ? SUB_OF[state.settingsWide] ?? state.settingsWide : null, categories: shownCategories(),
+        el, glyph, wide, section: root.dataset.section, art: ownArt(myWorks()), current: wide ? SUB_OF[state.settingsWide] ?? state.settingsWide : null, categories: shownCategories(),
         me: { node: avatarNode({ avatarKey: profile?.avatar_key ?? sync.user?.avatarKey, displayName: name }, 52), name, line: sync.localMode ? 'حساب محلي على هذا الجهاز' : sync.user?.username ? `@${sync.user.username}` : 'ملفّك الشخصي', open: () => openProfile(me()) },
         lines: settingsLines(health), warn: new Set(!sync.localMode && health && health.state !== 'ok' && health.state !== 'syncing' ? ['sync'] : []),
         open: openSetting, owner: !sync.localMode && iAmOwner() ? () => void openAdminPanel() : null, index: settingsIndex,
@@ -3350,6 +3354,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         el, glyph, toast, patchAppearance, wide, section: root.dataset.section, account: sync.user?.userId ?? null, getRuntime: deps.addonRuntime ?? getAddonRuntime,
         // المظهر يغيّر الألوان فقط؛ البنية وحدها تعيد التجربة (الشريط والرئيسية)
         apply: (kind) => (kind === 'structure' ? applyExperience() : applySection(root.dataset.section)),
+        works: myWorks, loadWorks: (id) => (id === 'anime' ? anime.loadHome() : id === 'cinema' ? cinema.loadHome() : loadHome()),
         onChange: () => { refreshHomeRows(); pushHomeLayout(); },
         scope: sync.localMode ? null : {
           get: () => layoutScope(sync.user?.userId ?? null),
@@ -3883,7 +3888,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (on('privacy') && !sync.localMode) {
       const mine = sync.rows('profiles', (p) => p.user_id === me())[0];
       const shownName = mine?.display_name || sync.user?.displayName || sync.user?.username || 'أنت';
-      body.append(friendMirror({ el, privacy, name: shownName, avatar: avatarNode({ avatarKey: mine?.avatar_key ?? sync.user?.avatarKey, displayName: shownName }, 52) }));
+      body.append(friendMirror({ el, privacy, name: shownName, avatar: avatarNode({ avatarKey: mine?.avatar_key ?? sync.user?.avatarKey, displayName: shownName }, 52), mine: mirrorOf({ views: myViews(), library: sync.rows('library', (r) => r.user_id === me() && !r.removed), collections: sync.rows('collections', (r) => r.user_id === me()), works: sync.rows('works') }) }));
     }
     // الحضور صف واحد للحساب كله: جهاز مُطفأ لا يرسل شيئًا، فلا يمسح ما يرسله جهازك الآخر (lib/device-presence.js)
     if (on('privacy') && !sync.localMode) group('نشاطك من هنا', [
@@ -4012,7 +4017,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       };
       const others = Object.keys(api.labels).filter((k) => k !== 'MESSAGE' && k !== 'NEW_UNIT');
       const othersOn = others.filter((k) => popups.kinds[k] !== false).length;
-      if (on('alerts')) body.append(alertsHead({ el, popups, phone: Boolean(phone?.native && !sync.localMode) }));
+      if (on('alerts')) body.append(alertsHead({ el, popups, phone: Boolean(phone?.native && !sync.localMode), pic: ownArt(myWorks())('anime', 'wide') }));
       if (on('alerts')) group(
         'ما يصلك',
         [
@@ -4046,7 +4051,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (on('alerts') && phone?.native && !sync.localMode) group('على هذا الجوال', [row('settings', 'الصوت والاهتزاز', 'من إعدادات الجوال، لكل نوع وحده', { run: () => phone.openSettings() })], { scope: 'device' });
       // الـPWA بلا ترجمة مانجا (قرار المالك): لا إعداد يفعّلها، فلا زرّ في أي مكان
       if (on('playback') && supports('translation')) {
-        if (!translationLocked()) body.append(translationHead({ el, on: readTranslateSettings().enabled }));
+        if (!translationLocked()) body.append(translationHead({ el, on: readTranslateSettings().enabled, pic: ownArt(myWorks())('manga', 'wide') }));
         renderTranslationSettings(group, row, toggle);
       }
     }
@@ -4131,7 +4136,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         ? row('refresh', 'معاينة شاشة التحديث الإجباري', 'Debug فقط', { run: () => globalThis.__vantaraPreviewForceUpdate?.('0.0.232') })
         : null,
     ]);
-    if (on('about')) body.append(aboutHead({ el, version: deps.version || RELEASE.version, channel: buildChannel() === 'debug' ? 'Debug' : null }));
+    if (on('about')) body.append(aboutHead({ el, version: deps.version || RELEASE.version, channel: buildChannel() === 'debug' ? 'Debug' : null, pic: ownArt(myWorks())('cinema', 'wide') }));
     if (on('about')) group('المساعدة', [row('flag', 'أبلغ عن مشكلة', 'اكتب ما صار بكلامك', { run: () => openReport({ sync, openSheet, closeSheet, el, toast, screen: 'الإعدادات' }) })]);
     if (on('about')) group('عن التطبيق', [
       // بعد تحديث واجهة يسبق رقمُها رقمَ الـAPK؛ كلاهما يظهر لمن يسأل
