@@ -221,7 +221,13 @@ function fillMissingSourcesFromLegacy(v2, legacy) {
 function createRepoClient({ fetchBytes }) {
   const text = async (url) => (await fetchBytes(url, 8 * 1024 * 1024)).toString('utf8');
   async function read(root) {
-    const repoJson = await text(`${root}/repo.json`);
+    let repoJson;
+    try { repoJson = await text(`${root}/repo.json`); } catch (missing) {
+      // مستودع حذف repo.json (Keiyoushi، ديسمبر 2026) ينشر index.pb وحده، وفيه الاسم ومفتاح التوقيع نفسه
+      if (missing?.status !== 404) throw missing;
+      const { meta, list } = parseIndexV2(await fetchBytes(`${root}/index.pb`, 16 * 1024 * 1024).catch(() => { throw missing; }), root);
+      return { meta, list: !list.length && meta.extensionListUrl ? parseExtensionList(await fetchBytes(meta.extensionListUrl, 16 * 1024 * 1024), root) : list };
+    }
     const declared = parseMeta(repoJson, root);
     const v2 = indexV2(repoJson);
     if (v2) {

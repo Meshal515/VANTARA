@@ -313,4 +313,25 @@ class RepoIndexTest {
         )
         assertEquals(listOf("Ok"), list.map { it.name })
     }
+
+    /** Keiyoushi (ديسمبر 2026): الفرع ينشر index.pb وحده، وrepo.json وindex.min.json محذوفان. */
+    @Test
+    fun repositoryWithoutRepoJsonIsReadFromItsIndex() {
+        val key = "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
+        val pb = field(1, "Keiyoushi") + field(3, key) + field(101, ext("3asq", "eu.kanade.tachiyomi.extension.ar.manga3asq", 1, source(5, "3asq", "ar")))
+        fun client(status: Int, files: Map<String, ByteArray>) = RepoClient(android.content.ContextWrapper(null), okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val body = files[chain.request().url.toString()]
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).message("-").code(if (body == null) status else 200)
+                .body(okhttp3.ResponseBody.create(null, body ?: ByteArray(0))).build()
+        }.build())
+        val published = mapOf("$base/index.pb" to pb)
+        val (meta, list) = client(404, published).read(base)
+        assertEquals(key, meta.fingerprint)
+        assertEquals(listOf("eu.kanade.tachiyomi.extension.ar.manga3asq"), list.map { it.pkg })
+        // المفتاح المحفوظ يبقى الحكم
+        assertThrows(IllegalArgumentException::class.java) { client(404, published).readTrusted(UserRepo(base, "Keiyoushi", "f".repeat(64))) }
+        // عطل عابر في repo.json لا يغيّر مصدر المفتاح
+        assertThrows(IllegalArgumentException::class.java) { client(503, published).read(base) }
+        assertThrows(IllegalArgumentException::class.java) { client(404, emptyMap()).read(base) }
+    }
 }

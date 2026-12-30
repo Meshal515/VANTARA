@@ -74,6 +74,18 @@ test('client: fingerprint in repo.json must match the index and must not change 
   await assert.rejects(client.read(ROOT), /لا يطابق الفهرس/);
 });
 
+test('a repository that dropped repo.json is read from index.pb itself, with the same pinned key; other failures are not', async () => {
+  const pb = index([extension({ name: 'A', pkg: 'eu.kanade.tachiyomi.extension.ar.a', apk: 'https://x.example/a.apk', version: '1.6.1', sources: [source('5', 'A', 'ar')] })]);
+  const client = (status, files = new Map([[`${ROOT}/index.pb`, pb]])) => repo.createRepoClient({ fetchBytes: async (url) => { if (!files.has(url)) throw Object.assign(new Error(`HTTP ${status}`), { status }); return files.get(url); } });
+  const { meta, list } = await client(404).read(ROOT);
+  assert.equal(meta.fingerprint, FP);
+  assert.deepEqual(list.map((x) => x.pkg), ['eu.kanade.tachiyomi.extension.ar.a']);
+  assert.equal((await client(404).readTrusted({ url: ROOT, fingerprint: FP })).length, 1);
+  await assert.rejects(client(404).readTrusted({ url: ROOT, fingerprint: 'f'.repeat(64) }), /تغيّر منذ أضفته/);
+  await assert.rejects(client(503).read(ROOT), /HTTP 503/); // عطل عابر لا يغيّر مصدر المفتاح
+  await assert.rejects(client(404, new Map()).read(ROOT), /HTTP 404/);
+});
+
 test('index.pb (v2) preserves contentWarning=2 as mixed (Mangakakalot/MangaDex) and contentWarning=3 as adultOnly', () => {
   const { list } = repo.parseIndexV2(index([
     extension({ name: 'Team X', pkg: 'eu.kanade.tachiyomi.extension.ar.teamx', apk: 'https://x.example/tx.apk', version: '1.6.1', warning: 1, sources: [source('1', 'Team X', 'ar')] }),

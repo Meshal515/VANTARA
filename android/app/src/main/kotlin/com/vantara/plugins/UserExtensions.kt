@@ -616,18 +616,28 @@ internal fun readRepositoryBody(input: java.io.InputStream, declaredLength: Long
     }
 }
 
+/** رد المستودع بحالة خطأ؛ 404 وحده يعني أن الملف غير منشور، لا أن الشبكة تعثرت. */
+class RepositoryHttpException(val status: Int) : IllegalArgumentException("تعذر الوصول (HTTP $status)")
+
 class RepoClient(private val context: Context, private val client: okhttp3.OkHttpClient) {
     fun fetchBytes(url: String, limit: Int): ByteArray =
         client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { res ->
-            require(res.isSuccessful) { "تعذر الوصول (HTTP ${res.code})" }
+            if (!res.isSuccessful) throw RepositoryHttpException(res.code)
             res.body.byteStream().use { readRepositoryBody(it, res.body.contentLength(), limit) }
         }
 
     fun fetchText(url: String): String = String(fetchBytes(url, 8 * 1024 * 1024), Charsets.UTF_8)
 
-    /** repo.json ثم فهرسه: index.pb (v2) إن أعلنه، وإلا index.min.json (v1). */
+    /**
+     * repo.json ثم فهرسه: index.pb (v2) إن أعلنه، وإلا index.min.json (v1). مستودع حذف repo.json (Keiyoushi، ديسمبر 2026)
+     * ينشر index.pb وحده، وفيه الاسم ومفتاح التوقيع نفسه؛ المفتاح المحفوظ يُقارن بعدها كما كان.
+     */
     fun read(base: String): Pair<RepoIndex.Meta, List<RepoIndex.Extension>> {
-        val repoJson = fetchText("$base/repo.json")
+        val repoJson = try { fetchText("$base/repo.json") } catch (missing: RepositoryHttpException) {
+            if (missing.status != 404) throw missing
+            val (meta, list) = RepoIndex.parseIndexV2(try { fetchBytes("$base/index.pb", 16 * 1024 * 1024) } catch (_: RepositoryHttpException) { throw missing }, base)
+            return meta to (if (list.isEmpty() && meta.extensionListUrl != null) RepoIndex.parseExtensionList(fetchBytes(meta.extensionListUrl, 16 * 1024 * 1024), base) else list)
+        }
         val declared = RepoIndex.parseMeta(repoJson, base)
         val v2 = RepoIndex.indexV2(repoJson)
         if (v2 != null) {

@@ -34,7 +34,7 @@ function once(net, url, limit, timeoutMs) {
     alive();
     request.on('redirect', (_status, _method, next) => finish(resolve, { redirect: next }));
     request.on('response', (response) => {
-      if (response.statusCode < 200 || response.statusCode >= 300) return fail(new Error(`تعذر الوصول (HTTP ${response.statusCode})`));
+      if (response.statusCode < 200 || response.statusCode >= 300) return fail(Object.assign(new Error(`تعذر الوصول (HTTP ${response.statusCode})`), { status: response.statusCode }));
       const declared = Number([response.headers?.['content-length']].flat()[0]);
       const tooBig = () => fail(new Error('الملف أكبر من الحد المسموح'));
       if (declared > limit) return tooBig();
