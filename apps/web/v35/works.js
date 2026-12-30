@@ -2304,3 +2304,6 @@ export async function checkAllSources(onSource = () => {}, onStep = () => {}) {
   await Promise.all([worker(), worker(), worker(), worker()]);
   return { list, results };
 }
+
+/** عدد مصادر العمل: مصدر تعذّر الآن وفصوله المحفوظة معروضة مصدر واحد لا اثنان. */
+export const sourceCountOf = (work) => new Set([...(work?._sources ?? []), ...(work?._failedSources ?? [])].map((s) => String(s.sourceId))).size;

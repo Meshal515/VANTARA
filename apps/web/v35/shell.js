@@ -29,7 +29,7 @@ import { entitlement } from '../lib/source-entitlement.js';
 import { restoreSourceWork } from '../addons/work-view.js';
 import { chapterFact, genreNames, matchChapters, monthOf, rowsInGroup } from './manga-work.js';
 import { glyph } from './icons.js';
-import { CHECK_STEPS, available, browse, browseLive, cachedSpan, chapterSpan, checkAllSources, displayName, editionRows, loadWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow } from './works.js';
+import { CHECK_STEPS, available, browse, browseLive, cachedSpan, chapterSpan, checkAllSources, displayName, editionRows, loadWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow, sourceCountOf } from './works.js';
 import { readKv, writeKv } from '../lib/chapter-store.js';
 import { warmChapter } from './reader.js';
 import { readerEngine } from '../lib/reader-engine.js';
@@ -89,7 +89,7 @@ import { parsePassport, restorePassport, summary as backupSummary } from '../lib
 import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
 import { applyAppearance, applyShellAppearance, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
-import { CATEGORIES, categoryOf, renderAppearancePane } from './settings-center.js';
+import { categoryOf, renderAppearancePane, visibleCategories } from './settings-center.js';
 import { storagePlugin } from './storage-view.js';
 import { collectItems, loadIdentity, unifiedFeed } from './unified-home.js';
 import { createUnifiedView } from './unified-view.js';
@@ -692,7 +692,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
    * مصادر يضيفها المستخدم.
    */
   async function playableSources(section) {
-    if (entitlement().state === 'unknown') return null;
+    // الحساب المحلي («بلا خادم») لا صفّ له يُنتظر: مصادره هي ما على الجهاز، فيُقال له «أضف مصدرًا»
+    if (entitlement().state === 'unknown' && !entitlement().standalone) return null;
     if (section === 'manga') {
       const list = await engine.sources().catch(() => null);
       // إضافة غير عربية ثبّتها المستخدم تقرأ فعلًا: تُعدّ، فلا يُقال «أضف مصدرًا» وهي موجودة (UE10)
@@ -1325,7 +1326,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // العربي أولًا دائمًا، ثم الأكثر فصولًا؛ الإنجليزي بعده بوسمه
     const sources = [...(w._sources ?? [])].sort((a, b) => (a.lang === 'en') - (b.lang === 'en') || b.count - a.count);
     const failed = w._failedSources ?? [];
-    q('sourcesBlock').hidden = sources.length + failed.length < 2;
+    const total = sourceCountOf(w);
+    q('sourcesBlock').hidden = total < 2;
     const pick = (value) => {
       state.chapterSource = value;
       state.chapterShown = CHAPTER_BATCH;
@@ -1348,13 +1350,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const selected = sources.find((x) => x.sourceId === state.chapterSource);
     const shown = selected ? [selected, ...sources.filter((x) => x !== selected)].slice(0, 2) : sources.slice(0, 2);
     const chips = [smart, ...shown.map((x) => chip(x.label, x.count, x.sourceId))];
-    const hiddenCount = sources.length - shown.length + failed.length;
+    const hiddenCount = total - shown.length;
     if (hiddenCount > 0 || failed.length) {
       const all = el('button', 'source-chip source-chip--all');
       all.type = 'button';
       all.innerHTML = glyph('layers');
-      all.append(el('span', null, 'كل المصادر'), el('b', null, String(sources.length + failed.length)));
-      all.setAttribute('aria-label', `كل المصادر المتوفرة لهذا العمل: ${countLabel(sources.length + failed.length, 'source')}`);
+      all.append(el('span', null, 'كل المصادر'), el('b', null, String(total)));
+      all.setAttribute('aria-label', `كل المصادر المتوفرة لهذا العمل: ${countLabel(total, 'source')}`);
       all.onclick = () => openSourcesSheet(w, sources, failed, pick);
       chips.push(all);
     }
@@ -3086,8 +3088,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const onSettings = () => ['settings', 'settingsPane'].includes(currentPage());
   // الكمبيوتر (التصميم المعتمد): لوحتان في صفحة واحدة، الفئات يمينًا ومحتوى المختارة يسارًا. الجوال كما هو: صفحة لكل فئة
   const wideSettings = () => Boolean(wideScreen?.matches) && currentPage() === 'settings';
+  const shownCategories = () => visibleCategories({ localMode: Boolean(sync.localMode), translation: Boolean(deps.settings) && supports('translation') });
   function wideSettingsPick(id) {
-    if (!wideScreen?.matches || !CATEGORIES.some((c) => c.id === id)) return false;
+    if (!wideScreen?.matches || !shownCategories().some((c) => c.id === id)) return false;
     state.settingsWide = id;
     if (currentPage() !== 'settings') showPage('settings');
     else renderSettings();
@@ -3107,7 +3110,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!wideSettings()) return renderSettingsInto(currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null, null);
     const host = q('settingsBody');
     if (!host) return;
-    const visible = CATEGORIES.filter((c) => !sync.localMode || c.id !== 'sync');
+    const visible = shownCategories();
     if (!visible.some((c) => c.id === state.settingsWide) || state.settingsWide === 'addons') state.settingsWide = 'appearance';
     let side = host.querySelector(':scope > .settings-wide-side');
     let main = host.querySelector(':scope > .settings-wide-main');
@@ -3265,7 +3268,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       };
       // الفئات بمجموعاتها (اعتماد المالك، 4 ديسمبر): كل واحدة تفتح صفحة خياراتها وحدها. في الوضع المحلي تُخفى المزامنة السحابية
       const health = api?.health?.();
-      const visibleCats = CATEGORIES.filter((c) => !sync.localMode || c.id !== 'sync');
+      const visibleCats = shownCategories();
       for (const band of [...new Set(visibleCats.map((c) => c.band))]) {
         group(band, visibleCats.filter((c) => c.band === band).map((c) => {
           let sub = c.sub;
@@ -3380,6 +3383,31 @@ export function mountV35(deps, { page = 'home' } = {}) {
             : null,
         ]);
       }
+
+      // قفل الحساب وكلمة المرور والاسترداد: كانت بعد «return» هذه الصفحة فلا تُرسم أبدًا، ولا مدخل آخر لـVANTARA Trust
+      const digits = sync.user?.pinDigits;
+      const hasPw = Boolean(sync.user?.hasPassword);
+      group('حماية الحساب والاسترداد', [
+        sync.setPin
+          ? row('lock', 'رمز PIN اليومي', digits ? `${digits} أرقام — يُطلب عند فتح الحساب` : 'قفل رقمي سريع عند فتح الحساب', {
+              value: digits ? 'مفعّل' : 'غير مفعّل',
+              tone: digits ? 'ok' : undefined,
+              run: digits ? managePin : createPin,
+            })
+          : null,
+        !sync.localMode && sync.setPassword
+          ? row('shield', 'كلمة المرور', 'تحمي ملكية الحساب والأجهزة الجديدة والإجراءات الحساسة', {
+              value: hasPw ? 'مفعّلة' : 'غير مفعّلة',
+              tone: hasPw ? 'ok' : undefined,
+              run: openPasswordSheet,
+            })
+          : null,
+        !sync.localMode && sync.listTrust
+          ? row('users', 'الاسترداد والثقة (VANTARA Trust)', 'أعضاء تثق بهم لاسترداد حسابك دون تدخل المالك', {
+              run: () => openSettingsPane('trust'),
+            })
+          : null,
+      ]);
 
       group('نسختي (VANTARA Passport)', [
         row('download', 'تصدير نسختي', 'ملف محمول عادي أو مشفّر بكلمة مرور', { run: openExportPassportSheet }),
@@ -3776,32 +3804,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return;
     }
 
-    // الحساب والأمان: قفل الحساب + كلمة المرور المستقلة + VANTARA Trust (كانت في «الخصوصية»)
-    if (on('accounts')) {
-      const digits = sync.user?.pinDigits;
-      const hasPw = Boolean(sync.user?.hasPassword);
-      group('حماية الحساب والاسترداد', [
-        sync.setPin
-          ? row('lock', 'رمز PIN اليومي', digits ? `${digits} أرقام — يُطلب عند فتح الحساب` : 'قفل رقمي سريع عند فتح الحساب', {
-              value: digits ? 'مفعّل' : 'غير مفعّل',
-              tone: digits ? 'ok' : undefined,
-              run: digits ? managePin : createPin,
-            })
-          : null,
-        !sync.localMode && sync.setPassword
-          ? row('shield', 'كلمة المرور', 'تحمي ملكية الحساب والأجهزة الجديدة والإجراءات الحساسة', {
-              value: hasPw ? 'مفعّلة' : 'غير مفعّلة',
-              tone: hasPw ? 'ok' : undefined,
-              run: openPasswordSheet,
-            })
-          : null,
-        !sync.localMode && sync.listTrust
-          ? row('users', 'الاسترداد والثقة (VANTARA Trust)', 'أعضاء تثق بهم لاسترداد حسابك دون تدخل المالك', {
-              run: () => openSettingsPane('trust'),
-            })
-          : null,
-      ]);
-    }
     // الخصوصية (قرار المالك، 4 ديسمبر 2026): بطاقة أمان فخمة أعلى الصفحة. المحلي: «أضف PIN» فقط.
     // الخادم: «أضف كلمة مرور» و«أضف PIN»، وتحذير صريح متى كان الحساب بلا رمز أمان (لا إجبار).
     if (on('privacy') && sync.setPin) {

@@ -28,6 +28,12 @@ const SUB_PANES = Object.freeze([
   { id: 'serverManage', icon: 'server', title: 'إدارة الخادم', sub: 'هوية الخادم والدعوات والأعضاء والترحيل', groups: [] },
   { id: 'trust', icon: 'users', title: 'الاسترداد والثقة', sub: 'أعضاء VANTARA Trust الموثوقون', groups: [] },
 ]);
+/**
+ * الفئات التي فيها شيء لهذا الحساب على هذه المنصة. فئة تفتح صفحة فارغة لا تُعرض: المزامنة لحساب محلي، و«التشغيل
+ * والقراءة» حيث لا ترجمة (كل خياراتها اليوم للترجمة).
+ */
+export const visibleCategories = ({ localMode = false, translation = false } = {}) =>
+  CATEGORIES.filter((c) => !(localMode && c.id === 'sync') && !(!translation && c.id === 'playback'));
 export const categoryOf = (id) => CATEGORIES.find((c) => c.id === id) ?? SUB_PANES.find((c) => c.id === id) ?? null;
 
 export const SECTION_NAMES = Object.freeze({ manga: 'المانجا', anime: 'الأنمي', cinema: 'السينما' });

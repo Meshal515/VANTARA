@@ -254,6 +254,8 @@ export function createMarkChapters(ctx) {
   function readTogetherCurrent() {
     const w = ctx.state.current;
     if (!w) return;
+    // حساب محلي: لا أصدقاء ولا خادم يجمع الغرفة. كان يختار الفصل ثم يقف أمام «اختر من تدعو» بلا أحد
+    if (sync.localMode) return toast('القراءة مع الأصدقاء تحتاج حسابًا في خادم: الإعدادات، ثم «الحساب والأمان»، ثم «واجهة الخوادم»');
     const rows = (ctx.state.chapterSource ? editionRows(w, ctx.state.chapterSource) : w._chapters) ?? [];
     if (!rows.length) return toast('الفصول ما وصلت بعد، لحظة');
     if (ctx.together.session) return toast('أنت في غرفة الآن؛ اطلع منها أولًا');
