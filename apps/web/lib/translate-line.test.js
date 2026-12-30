@@ -413,6 +413,15 @@ describe('a bubble the site cut between two pictures', () => {
     }
   });
 
+  it('is still asked for once when the lower page is read first, a moment before the upper one', async () => {
+    device.quick = (path) => tick(name(path) === 0 ? 60 : 5);
+    const line = newLine();
+    line.focus('c1', 0);
+    const [up, down] = [0, 1].map((i) => page(line, i));
+    expect(await until(() => up.final && down.final)).toBeTruthy();
+    expect(asked().filter(([i]) => i === 1)).toEqual([[1, ['whole', 'b']]]);
+  });
+
   it('the rest of the page does not wait for its neighbour; a neighbour that never comes ends the wait', async () => {
     const line = newLine({ seamWait: 120 });
     line.focus('c1', 0);

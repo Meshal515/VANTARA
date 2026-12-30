@@ -33,6 +33,7 @@ import { analyzePage, nativeFileSrc, quickPage, quickSeam, renderPage, stagedPat
 import { canAcceptTranslationRepair } from './translation-repair-admission.js';
 import { recordPerf, stopwatch } from './translate-perf.js';
 import { packOf, rememberWork } from './translate-settings.js';
+import { roomFor } from './lettering.js';
 import { runtimeCapacity } from './runtime-capacity.js';
 
 export const LEAD = 6;
@@ -57,6 +58,7 @@ const DWELL_MS = 2_000;
 /** فقاعة مقطوعة تنتظر الصورة الجارة: وأنت قربها، وفي المقدّمة. بعدها تُترجم بما معها. */
 const SEAM_WAIT_MS = 3_000;
 const SEAM_JOB_WAIT_MS = 30_000;
+const JOIN_WAIT_MS = 1_200;
 /**
  * وتيرة ما ليس قربك، حسب حرارة الجهاز (0 بارد، 1 دافئ: thermal 2، 2 ساخن أو ذاكرة ضيقة): `burst` صفحات متتابعة لدفعة واحدة
  * إلى Luna، ثم راحة `rest` أضعاف زمنها. null = يقف. المقدّمة طلبتها أنت، فتعمل بأقصى سرعة ما دام الجهاز باردًا؛ والساخن
@@ -543,11 +545,13 @@ export function createPageLine({
     schedule();
   }
 
+  /** كم حرفًا تتسع له الفقاعة بحجم مريح: يصوغ المترجم عليه، فلا يصغر الخط ليدخل الكلام. */
+  const roomOf = (work, region, width) => { const room = roomFor(region, { pageWidth: width, pack: work.pack ?? work.meta.pack ?? packOf(work.meta.seriesRef) }); return room ? { room } : {}; };
   const bodyOf = (work, from, readable) => ({
     ...wireMeta(work.meta), pageHash: work.hash,
     image: { mediaType: 'image/jpeg', data: from.thumbnail ?? '', width: from.width, height: from.height },
     ...(readable.some((r) => r.needsEyes) && from.sheet ? { sheet: from.sheet } : {}),
-    regions: readable.map((r) => ({ id: r.id, source: r.source, kind: r.kind, box: r.box, ...(r.needsEyes ? { source: '', crop: r.crop, ...(r.print ? { print: r.print } : {}) } : {}), ...(Number.isFinite(r.confidence) ? { confidence: r.confidence } : {}) })),
+    regions: readable.map((r) => ({ id: r.id, source: r.source, kind: r.kind, box: r.box, ...roomOf(work, r, from.width), ...(r.needsEyes ? { source: '', crop: r.crop, ...(r.print ? { print: r.print } : {}) } : {}), ...(Number.isFinite(r.confidence) ? { confidence: r.confidence } : {}) })),
   });
 
   /** النص اكتمل. للمقدّمة هذا يكفي إن كانت الفقاعات تغطي كل النص: الرسم النهائي حين تُفتح الصفحة، لا بطارية لما قد لا يُقرأ. */
@@ -703,8 +707,16 @@ export function createPageLine({
       else if (!sendable(work).length) giveUp(work);
     }
     for (const work of waiting('text')) start(work, 'text');
-    // الصفحة السفلى تنتظر قراءة حدها (ثلث ثانية) فتُسأل مرة واحدة لا مرتين
-    const joining = (w) => ['ready', 'wait'].includes(sideOf(w, SIDES[0])) && Boolean(neighbour(placeOf(w), -1)?.work?.quick);
+    // الصفحة السفلى تنتظر قراءة حدها (ثلث ثانية) فتُسأل مرة واحدة لا مرتين. والعليا على الجهاز الآن: تنتظرها لحظة لا أكثر
+    const joining = (w) => {
+      if (sideOf(w, SIDES[0]) === 'ok') return false;
+      const above = neighbour(placeOf(w), -1)?.work;
+      if (above?.quick) return true;
+      if (!above?.busy || above.step !== 'quick') return false;
+      w.joinBy ??= now() + JOIN_WAIT_MS;
+      if (now() < w.joinBy) wake(w.joinBy);
+      return now() < w.joinBy;
+    };
     for (const step of ['ask', 'patch']) for (const work of waiting(step).sort((a, b) => penalty(a) - penalty(b))) {
       if (step === 'ask' && (joining(work) || !sendable(work).length)) continue;
       if (busy.ask + busy.patch >= asking && orderOf(work) > LEAD) break;

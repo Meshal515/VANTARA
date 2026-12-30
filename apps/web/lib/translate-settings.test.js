@@ -90,3 +90,17 @@ it('the lettering of a work follows its world and whether it is quiet; your choi
   choosePack('w', 'murim', storage);
   expect(packOf('w', storage)).toBe('murim');
 });
+
+it('two works side by side do not share a dialogue face while another suits, and a work keeps the face it got', async () => {
+  const { packOf, rememberWork } = await import('./translate-settings.js');
+  const m = new Map();
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)) };
+  const works = ['a', 'b', 'c'];
+  for (const ref of works) rememberWork(ref, { genre: 'fantasy', quiet: false }, storage);
+  const first = works.map((ref) => packOf(ref, storage));
+  expect(first[0]).not.toBe(first[1]);
+  for (const ref of works) rememberWork(ref, { genre: 'fantasy', quiet: false }, storage);
+  expect(works.map((ref) => packOf(ref, storage))).toEqual(first);
+  rememberWork('a', { face: first[1] }, storage); // اختاره المترجم للعمل نفسه: يغلب
+  expect(packOf('a', storage)).toBe(first[1]);
+});

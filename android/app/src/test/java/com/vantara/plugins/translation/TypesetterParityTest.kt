@@ -40,7 +40,7 @@ class TypesetterParityTest {
             val plan = setter.fit(style!!, c.getString("text"), Tone(if (c.has("mood")) c.getString("mood") else null, pull, Recipe.from(c.optJSONObject("recipe")), if (c.has("kind")) c.getString("kind") else null), c.getString("pack"), 1080)
             if (c.isNull("plan")) { assertNull(name, plan); continue }
             val want = c.getJSONObject("plan"); assertNotNull(name, plan); plan!!
-            assertEquals(name, want.getDouble("size"), plan.size, 0.002)
+            assertEquals(name, want.getDouble("size"), plan.size, 0.002); assertEquals(name, want.optBoolean("cramped"), plan.cramped)
             assertEquals(name, want.getDouble("slant"), plan.slant, 0.002)
             val g0 = want.optJSONObject("gradient"); assertEquals(name, g0?.let { it.getString("from") + it.getString("to") + it.getString("flow") }, plan.gradient?.let { BubbleStyle.hex(it.from) + BubbleStyle.hex(it.to) + (if (it.down) "down" else "across") })
             assertEquals(name, want.getString("fill"), BubbleStyle.hex(plan.fill)); assertEquals(name, want.getDouble("rotate"), plan.rotate, 0.002); assertEquals(name, want.getBoolean("art"), plan.recipe != null); assertEquals(name, want.getBoolean("shadow"), plan.shadow != null)

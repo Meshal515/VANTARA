@@ -15,6 +15,7 @@
 
 import { chapterLang } from './works.js';
 import { TRANSLATE_ERRORS, forgetPage } from '../lib/translate.js';
+import { packId } from '../lib/lettering.js';
 import { choosePack, chosenPack, onTranslateSettings, packOf, readTranslateSettings, setTranslationLocked } from '../lib/translate-settings.js';
 import { supports } from '../lib/capabilities.js';
 import { hasJob } from '../lib/translate-jobs.js';
@@ -569,7 +570,7 @@ export function createReaderTranslation(deps) {
 
   /** حزمة خطوط لهذا العمل: صفحاته المترجمة تُرسم بها من عربيها المحفوظ، بلا ترجمة جديدة. */
   function setPack(segs, current, pack) {
-    if (packOf(ref) === pack && chosenPack(ref) === pack) return;
+    if (chosenPack(ref) === pack) return;
     choosePack(ref, pack);
     warmLetters(pack);
     currentSegs = segs;
@@ -595,5 +596,5 @@ export function createReaderTranslation(deps) {
     // التفعيل واختيار ذكية/سريعة يبقيان حتى تخرج من صفحة العمل (`endWorkSession`)، لا من الفصل
   }
 
-  return { attach, onImage, enqueue, focus, toggle, start, speed: () => speedOf(ref), pack: () => packOf(ref), setPack, destroy, needs: needsTranslation, isOn, enabled };
+  return { attach, onImage, enqueue, focus, toggle, start, speed: () => speedOf(ref), pack: () => packId(packOf(ref)), setPack, destroy, needs: needsTranslation, isOn, enabled };
 }
