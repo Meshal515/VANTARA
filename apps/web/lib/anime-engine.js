@@ -837,6 +837,25 @@ export async function open(args) {
   return true;
 }
 
+/**
+ * مشغّل «اللحظة» الصغير: يعمل في مكان البطاقة داخل التطبيق، ثم يكبر هو نفسه إلى المشغّل (`open` مع `fromMoment`).
+ * أندرويد: MomentPlayer.kt فوق الواجهة. ويندوز: نافذة mpv نفسها على مستطيل البطاقة. إصدار أقدم بلا هذه الطرق:
+ * `momentReady` ترجع false، والبطاقة تفتح المشغّل كما كانت.
+ *
+ *   momentLoad({ id, session, candidate, start, end, auto })  يجهّز المدى وحده موقوفًا عند أوله
+ *   momentPlace({ id, x, y, width, height, radius, hidden })  مستطيل المشهد بوحدة CSS
+ *   momentPlay · momentPause · momentStop({ id })
+ *   حدث `moment`: { id, state: loading|ready|playing|paused|ended|failed, position, buffered, still }
+ */
+/** ما يقدر عليه الجسر، ومعه `warmOnMetered`: هل سمح المستخدم بالتسخين على باقة الجوال. */
+export const playbackCapabilities = () => Promise.resolve().then(() => bridge()?.capabilities?.() ?? null).catch(() => null);
+
+export function momentReady() {
+  const plugin = bridge();
+  return typeof plugin?.momentLoad === 'function' && plugin.momentSupported !== false;
+}
+export const moment = (name, args = {}) => Promise.resolve().then(() => bridge()?.[`moment${name}`]?.(args) ?? null).catch((error) => { if (name === 'Load') throw error; return null; });
+
 export const closeSession = (session) => { cancelNativeAddons(session); return call('closeSession', { session }); };
 
 /** ما أرسله المشغّل (لحظات وترشيحات) ولم يصل المجلس بعد. يُفرَّغ بالقراءة. */

@@ -29,6 +29,7 @@ import { pop, revealIn, stripIn } from './motion.js';
 import * as engine from '../lib/anime-engine.js';
 import { isNative } from '../pwa/platform.js';
 import { createAnimeAccount } from './anime-account.js';
+import { quietHost, quietLocate } from './moment/quiet.js';
 import { createServerSheet, describe as describeRoute, learnStart, sourceLabel } from './server-sheet.js';
 import { isChecking, isValid, validity } from '../lib/route-validity.js';
 import { duration as insightDuration } from './insights.js';
@@ -1146,7 +1147,7 @@ export function createAnime(deps) {
    * فالتورنت بأسماء بشرية وجودة ولغة وصحة سرب. الأفضل يرجّح سيرفرك السابق
    * لهذا الأنمي دون أن يقفل عليه.
    */
-  function playEpisode(m, n, { position = null, clip = null, hostPick = false } = {}) {
+  function playEpisode(m, n, { position = null, clip = null, hostPick = false, quiet = null } = {}) {
     // على الجهاز: الملف المحفوظ بالمشغّل نفسه، بلا ورقة سيرفرات ولا شبكة
     if (state.local?.ref === `anime:${m.id}`) {
       if (state.local.numbers.has(Number(n))) return void state.local.play(Number(n), { position });
@@ -1170,14 +1171,14 @@ export function createAnime(deps) {
     const prefer = preferredCode(m.id);
     const previousServer = workingServer(m.id);
     const sheet = { session: null, routes: [], retryAt: 0, done: false, closed: false, launched: false, busy: false, work: null, touched: false };
-    state.sheetFor = { id: m.id, sheet }; // ورقة هذا العمل حيّة أو آخر حالة لها، لملخص التشخيص
+    if (!quiet) state.sheetFor = { id: m.id, sheet }; // ورقة هذا العمل حيّة أو آخر حالة لها، لملخص التشخيص
     void refreshSourceNames();
     // Together: دخلت من بطاقة «مشاهدة معًا» (أو دعوت الحين) ← بلا اختيار: أول سيرفر جاهز عندك يشتغل على طول
     const hub = deps.together?.() ?? null;
     const togetherRef = `anime:${m.id}`;
     // الغرفة أولًا (قرار المالك 14 نوفمبر): في الجوال، داخل غرفة، لا تشغيل تلقائي ولا ورقة سيرفرات قبل الغرفة.
     // حين تبدأ جلسة التجهيز يُفتح المشغّل الأصلي على الغرفة بلا سيرفر (pick)، والكل يختار سيرفره منها.
-    sheet.roomFirst = Boolean(hub?.matches(togetherRef, n)) && !globalThis.VantaraDesktop && isNative();
+    sheet.roomFirst = !quiet && Boolean(hub?.matches(togetherRef, n)) && !globalThis.VantaraDesktop && isNative();
     let paintQueued = false;
     let paintFrame = null;
     let off = [];
@@ -1196,8 +1197,10 @@ export function createAnime(deps) {
       Promise.resolve(operation).then(value => { cleanup(); resolve(value); }, error => { cleanup(); reject(error); });
     });
 
-    // صفحة كاملة لا ورقة: قرار قبل التشغيل فيه جودة ولغة وسيرفر
-    deps.openSheet((body) => {
+    // صفحة كاملة لا ورقة: قرار قبل التشغيل فيه جودة ولغة وسيرفر.
+    // quiet («اللحظة»، anime/quiet.js): الورقة نفسها بلا شاشة، فالاختيار والتسخين والمهل هي هي
+    const { openSheet, closeSheet } = quiet ?? deps;
+    openSheet((body) => {
       // The shell reuses this body across cinema/anime sheets. Preparation is
       // asynchronous, so a previous session must not identify the new sheet.
       delete body.dataset.vantaraPlaybackSession;
@@ -1302,7 +1305,7 @@ export function createAnime(deps) {
 
       // المقترح يُسخَّن، وحقائق المحرك عنه (حجم القطعة والسرب المقاس) تعود لدرجته
       const totalMs = Number(saved.duration) > 0 ? Number(saved.duration) : Number(m.duration) > 0 ? Number(m.duration) * 60000 : 0;
-      const tops = engine.topWarmer((facts) => { sheet.facts = facts; queuePaint(); }, { at: clip ? 0 : engine.resumeFraction(startAt, totalMs) });
+      const tops = engine.topWarmer((facts) => { sheet.facts = facts; queuePaint(); }, { at: engine.resumeFraction(startAt, totalMs) });
       off.push(() => tops.stop());
       // ما يحتاجه فتح المشغّل يُجهَّز الآن لا عند الضغطة: ربط IMDb (شبكة في أول مرة) والإضافات ووحدتا اللون
       try { engine.warmOpen?.(animeAddonIdentity(m, n)); } catch { /* تحسين لا شرط */ }
@@ -1392,6 +1395,7 @@ export function createAnime(deps) {
           status: statusLine(),
           retry: exhausted() ? { wait: retryWait } : null,
         });
+        quiet?.update({ sheet, top: ui.top(), prefer, launch });
       };
       const queuePaint = () => {
         if (sheet.closed || paintQueued) return;
@@ -1404,7 +1408,7 @@ export function createAnime(deps) {
       };
 
       const onWork = (id, work) => {
-        if (sheet.closed || sheet.expired || id !== m.id || !sameWork(m)) return;
+        if (sheet.closed || sheet.expired || id !== m.id || (!quiet && !sameWork(m))) return;
         sheet.work = work;
         // مصدر في الجلسة لا يُضاف مرة ثانية بصفحة أخرى
         const fresh = work.copies.filter(c => !(sheet.copies ?? []).some(x => x.sourceId === c.sourceId));
@@ -1503,7 +1507,8 @@ export function createAnime(deps) {
             if (sheet.closed || sheet.expired) return;
             if (full?.id === m.id) m = { ...m, ...full };
           }
-          const work = state.work && sameWork(m) ? state.work : await wait(locateWork(m, state.detailToken, preparation.signal), preparation.signal);
+          const work = quiet ? await wait(quiet.locate(m, preparation.signal), preparation.signal)
+            : state.work && sameWork(m) ? state.work : await wait(locateWork(m, state.detailToken, preparation.signal), preparation.signal);
           if (sheet.closed || sheet.expired) return;
           if (!work) {
             sheet.searchError = sameWork(m) && state.workError;
@@ -1579,10 +1584,10 @@ export function createAnime(deps) {
       };
     }, { tone: 'anime', full: true });
 
-    async function launch(candidate, code, { marks = null, presence: early = null } = {}) {
+    async function launch(candidate, code, { marks = null, presence: early = null, moment = null } = {}) {
       sheet.launched = true;
       const session = sheet.session;
-      deps.closeSheet();
+      closeSheet();
       const watch = localWatch()[m.id]?.episodes ?? {};
       const resume = {};
       for (const [ep, e] of Object.entries(watch)) if (!e.done && e.position > 5000) resume[ep] = e.position;
@@ -1606,6 +1611,7 @@ export function createAnime(deps) {
         format: m.format ?? null,
         position: startAt,
         ...(clip ? { clipStart: clip.startMs, clipEnd: clip.endMs } : {}),
+        ...(moment ?? {}),
         poster: m.poster ?? m.posterSmall ?? null,
         // شاشة التحميل في المشغّل: شعار العمل وخلفيته العريضة (الغلاف إن لم توجد)
         logo: artOf(m)?.logo ?? null,
@@ -1624,6 +1630,26 @@ export function createAnime(deps) {
         ...(hub?.matches(togetherRef) ? { together: { ...hub.handOff(togetherRef), pick: candidate == null } } : {}),
       });
     }
+  }
+
+  /**
+   * «اللحظة» (moment/moments.js): حلقة تُجهَّز بلا صفحة ولا ورقة. `onUpdate` يستلم حالة الورقة نفسها مع «الأفضل لك»
+   * و`launch`. يرجع دالة الإيقاف: تغلق جلستها إن لم تنتقل إلى المشغّل.
+   */
+  function prepareMoment(w, n, clip, onUpdate) {
+    const controller = new AbortController();
+    const host = quietHost({
+      onUpdate,
+      locate: quietLocate({ engine, known: knownWork, keep: keepWork, onePerSource, identity: (x) => animeAddonIdentity(x), fetchDetail: fetchAnimeDetail, onGrow: (id, work) => { for (const listener of workListeners) listener(id, work); } }),
+    });
+    void (async () => {
+      const detail = Promise.resolve().then(() => fetchAnimeDetail(w.id, { signal: controller.signal })).catch(() => null);
+      // مصادره معروفة: التفاصيل تحسين (المدة لموضع التسخين) لا شرط
+      const full = knownWork(w.id) ? await Promise.race([detail, new Promise((r) => setTimeout(() => r(null), 900))]) : await detail;
+      if (controller.signal.aborted) return;
+      playEpisode({ title: w.title, poster: w.cover ?? null, posterSmall: w.cover ?? null, ...(full ?? {}), id: w.id }, n, { clip, quiet: host });
+    })();
+    return () => { controller.abort(); host.closeSheet(); };
   }
 
   // ───────────── اكتشف وصفحات «الكل» (anime-discover.js) ─────────────
@@ -1912,5 +1938,5 @@ export function createAnime(deps) {
   }
 
   const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } discover.destroy(); };
-  return { show, loadHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
+  return { show, loadHome, openAnime, play: playEpisode, prepareMoment, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }

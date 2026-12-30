@@ -15,6 +15,7 @@ import { diagnosticsUi } from '../lib/diagnostics-ui.js';
  * `cinema:<IMDb>`)، والوقت يُحتسب لقسم السينما في الإحصاءات.
  */
 
+import { quietHost } from './moment/quiet.js';
 import { nativeFollowTime, flushFollowTime } from '../lib/follow-time.js';
 import { cinemaPositionKey, createPositionSync } from '../lib/watch-position.js';
 import { isNative } from '../pwa/platform.js';
@@ -789,7 +790,7 @@ export function createCinema(deps) {
     const hero = q('cinema')?.querySelector('.cn-detail-art .cn-img');
     if (!hero || (hero.complete && hero.naturalWidth)) deps.workReady?.();
     else { hero.addEventListener('load', () => deps.workReady?.(), { once: true }); hero.addEventListener('error', () => deps.workReady?.(), { once: true }); }
-    if (playAt) play(full, full.type === 'series' ? (playAt.season ?? 1) : null, playAt.episode ?? 1, 0);
+    if (playAt) play(full, full.type === 'series' ? (playAt.season ?? 1) : null, playAt.episode ?? 1, playAt.position ?? 0, { clip: playAt.clip ?? null });
     else if (autoplay) {
       const r = resumePoint(full);
       play(full, r.season, r.episode, r.position);
@@ -849,7 +850,7 @@ export function createCinema(deps) {
   // ورقة السيرفرات نفسها في الأنمي (`an-pick`) بلون السينما، والمشغّل الأصلي
   // نفسه بتصميمه يأخذ `section: 'cinema'` فيلبس الأحمر.
 
-  function play(m, season, n, position = 0, { hostPick = false } = {}) {
+  function play(m, season, n, position = 0, { hostPick = false, clip = null, quiet = null } = {}) {
     if (state.local?.ref === refOf(m.id)) {
       const key = m.type === 'movie' ? 'movie' : `s${season}e${n}`;
       if (state.local.keys.has(key)) return void state.local.play(key, { position });
@@ -871,12 +872,14 @@ export function createCinema(deps) {
     const togetherRef = `cinema:${playKey(m, season)}`;
     const togetherEp = m.type === 'movie' ? 1 : n;
     // الغرفة أولًا في الجوال: المشغّل الأصلي يُفتح على الغرفة بلا سيرفر حين تجهز جلسة التجهيز
-    sheet.roomFirst = Boolean(hub?.matches(togetherRef, togetherEp)) && !globalThis.VantaraDesktop && isNative();
+    sheet.roomFirst = !quiet && Boolean(hub?.matches(togetherRef, togetherEp)) && !globalThis.VantaraDesktop && isNative();
     let off = [];
     let queued = false;
     let paintFrame = null;
     const controller = new AbortController();
-    deps.openSheet((body) => {
+    // quiet («اللحظة»): الورقة نفسها بلا شاشة، كما في الأنمي
+    const { openSheet, closeSheet } = quiet ?? deps;
+    openSheet((body) => {
       delete body.dataset.vantaraPlaybackSession;
       // رأس الورقة (server-sheet.js): لقطة الحلقة (أو خلفية العمل) بشعار metahub، ثم التقييم والتاريخ والمدة والوصف
       const epMeta = m.seasons?.find((s) => s.n === season)?.episodes.find((e) => e.n === n);
@@ -898,7 +901,7 @@ export function createCinema(deps) {
         rating: (series ? epMeta?.rating : m.rating) ? { value: series ? epMeta.rating : m.rating, label: 'IMDb' } : null,
         date: series ? epMeta?.released ?? null : m.year ?? null,
         duration: runtimeAr(m.runtime),
-        resume: position > 5000 ? `تكمل من ${engine.clock(position)}` : null,
+        resume: clip ? `اللقطة ${engine.clock(clip.startMs)}–${engine.clock(clip.endMs)}` : position > 5000 ? `تكمل من ${engine.clock(position)}` : null,
       };
       const extraFoot = [];
       // داخل أي غرفة: لا «شاهد مع أصدقائك» ثانية (كانت تنشئ غرفة جديدة وتخرجك من الأولى بصمت، TG18)
@@ -933,7 +936,7 @@ export function createCinema(deps) {
       const verifySlot = cinemaSourcesSection().human.mount();
       extraFoot.push(verifySlot.host);
       const reopen = () => { deps.closeSheet(); dropWarm(); play(m, season, n, position); };
-      state.reopenSheet = reopen;
+      if (!quiet) state.reopenSheet = reopen;
 
       const playRoute = async (r, meta) => {
         if (sheet.closed || sheet.busy || !sheet.session) return;
@@ -1034,6 +1037,7 @@ export function createCinema(deps) {
           line = { text: `${parts} جاهز${settled ? '' : ' · البقية تصل'}`, spin: !settled };
         }
         ui.update({ routes: sheet.routes, facts: sheet.facts, busy: sheet.busy, settled, missing: sheet.missing, error: Boolean(sheet.error), noSources: sheet.noSources === true && !sheet.routes.length, status: line, retry: settled && !ready ? { wait: 0 } : null });
+        quiet?.update({ sheet: { ...sheet, done: settled }, top: ui.top(), prefer: null, launch });
       };
       const queuePaint = () => {
         if (sheet.closed || queued) return;
@@ -1079,7 +1083,7 @@ export function createCinema(deps) {
       };
     }, { tone: 'cinema', full: true });
 
-    async function launch(candidate, code, { marks = null, presence: early = null } = {}) {
+    async function launch(candidate, code, { marks = null, presence: early = null, moment = null } = {}) {
       sheet.launched = true;
       const w = sheet.warm;
       // الجلسة صارت للمشغّل: لا تُغلق من هنا، والتجهيز القادم يبدأ جلسة جديدة
@@ -1097,7 +1101,7 @@ export function createCinema(deps) {
         const route = w.routes.find((r) => r.code === code) ?? null;
         if (route) memory.rememberServer(playKey(m, season), { sourceId: route.sourceId, server: route.server, code });
       }
-      deps.closeSheet();
+      closeSheet();
       const key = playKey(m, season);
       const eps = m.type === 'series' ? (m.seasons?.find((s) => s.n === season)?.episodes ?? []) : [];
       const airedNow = Date.now();
@@ -1130,6 +1134,8 @@ export function createCinema(deps) {
           episode: m.type === 'movie' ? 1 : n,
           total: m.type === 'series' ? (airedEps.length || eps.length) : 1,
           position,
+          ...(clip ? { clipStart: clip.startMs, clipEnd: clip.endMs } : {}),
+          ...(moment ?? {}),
           poster: m.poster ?? null,
           backdrop: m.background ?? null,
           logo: m.logo ?? null,
@@ -1464,5 +1470,19 @@ export function createCinema(deps) {
   }
   /** تغيّر ما تعرضه الرئيسية من الإعدادات (صفوف الإضافات): تُرسم من بياناتها المحفوظة، بلا طلب جديد. */
   function refreshHome() { if (state.home) renderHome(state.home); }
-  return { show, loadHome, refreshHome, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  /** «اللحظة»: كما في الأنمي. صفحة سينما مفتوحة تملك الجلسة الدافئة الوحيدة، فلا تُنازَع (`null` = ليس الآن). */
+  function prepareMoment(w, { season = null, episode = 1 }, clip, onUpdate) {
+    if (deps.currentPage() === 'cinema') return null;
+    let stopped = false;
+    const host = quietHost({ onUpdate });
+    void (async () => {
+      const m = { id: w.id, type: season ? 'series' : types[w.id] ?? null, title: w.title, poster: w.cover ?? null };
+      const full = mergeWork(m, await Promise.resolve(prefetch(m)).catch(() => null));
+      if (stopped) return;
+      if (!full) return onUpdate({ sheet: { routes: [], error: true, done: true }, top: null });
+      play(full, full.type === 'series' ? season ?? 1 : null, episode, clip.startMs, { clip, quiet: host });
+    })();
+    return () => { stopped = true; host.closeSheet(); };
+  }
+  return { show, loadHome, refreshHome, openWork, prepareMoment, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }
