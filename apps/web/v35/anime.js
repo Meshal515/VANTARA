@@ -504,7 +504,9 @@ export function createAnime(deps) {
       // «الحلقة أولًا» ينتظر هذه اللحظة قبل أي صورة غير لقطة الحلقة (لا خلفية تسبق اللقطة)
       if (state.view?.id === m.id) state.view.artDone = true;
       if (!art) {
-        if (state.view?.look === 'episode') paintHero(state.detail);
+        // لا فن لهذا العمل (أو بلا شبكة): البطل يحسم الآن بما جهز. كان ينتظر مهلته كاملة (2.5 ث) في كل نمط غير «الحلقة أولًا»
+        // حين تصل التفاصيل المحفوظة قبل هذا الجواب، أي في كل فتحة بعد الأولى
+        paintHero(state.detail);
         return null;
       }
       state.art = { ...art, id: m.id };

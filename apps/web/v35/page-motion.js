@@ -215,7 +215,9 @@ export function pageOut(page, { depth = false, visual = null, scrollTop = 0, gat
   track(page, [fade, ...pushed], () => {
     page.classList.remove('page-out'); restore(); page.scrollTop = previousScroll;
     baked();
-    for (const a of frozen) if (a.effect?.target?.isConnected) a.play();
+    // ما أوقفناه وما زال متوقفًا وحده يكمل: حركة ألغاها CSS أثناء المغادرة (هيكل انتهى انتظاره) تصير idle، وتشغيلها من جديد
+    // كان يحييها بلا نهاية على عنصر يُحذف، فتبقى صفحة العمل كلها في الذاكرة
+    for (const a of frozen) if (a.playState === 'paused' && a.effect?.target?.isConnected) a.play();
   }, gate);
 }
 /**
