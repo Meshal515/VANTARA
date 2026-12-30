@@ -232,7 +232,7 @@ class MomentStudio(
             addUpdateListener { pose(it.animatedValue as Float); if (it.animatedFraction >= 1f) end() }
         }.start()
         parts.forEachIndexed { i, v ->
-            if (into) { v.alpha = 0f; v.translationY = ctx.dp(18).toFloat(); v.animate().alpha(1f).translationY(0f).setDuration(360).setStartDelay(60L + i * 30L).setInterpolator(ease).start() }
+            if (into) { v.alpha = 0f; v.translationY = ctx.dp(18).toFloat(); v.animate().alpha(1f).translationY(0f).setDuration(360).setStartDelay(200L + i * 30L).setInterpolator(ease).start() }
             else v.animate().alpha(0f).setStartDelay(0).setDuration(200).start()
         }
     }

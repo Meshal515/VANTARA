@@ -2896,7 +2896,7 @@ class PlayerActivity : Activity() {
             .put("toIds", JSONArray(m.to.filter { !it.group }.map { it.id })).put("conv", m.to.firstOrNull { it.group }?.let { it.id ?: "server" } ?: JSONObject.NULL)
             .put("userId", launch.presenceUserId ?: ""))
         val names = m.to.map { it.name }
-        message(when { m.to.first().group -> "وصلت إلى ${names.first()}"; names.size > 2 -> "وصلت لـ${names.size} أشخاص"; else -> "وصلت ${li(names.joinToString(" و"))}" })
+        message(when { m.to.first().group -> "أُرسلت إلى ${names.first()}"; names.size > 2 -> "أُرسلت لـ${names.size} أشخاص"; else -> "أُرسلت ${li(names.joinToString(" و"))}" })
     }
 
     // ───────────── اللحظة ─────────────

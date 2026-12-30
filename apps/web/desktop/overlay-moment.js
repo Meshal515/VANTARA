@@ -149,7 +149,7 @@ export function createMomentStudio({ doc, root, cmd, timers = globalThis, state,
     bindStrip(me);
     move(true);
     const parts = [head, panel, stripTime, strip];
-    parts.forEach((n, i) => run(n, [{ opacity: 0, transform: 'translate3d(0, 18px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, delay: 60 + i * 30, fill: 'backwards' }));
+    parts.forEach((n, i) => run(n, [{ opacity: 0, transform: 'translate3d(0, 18px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, delay: DUR.small + i * 30, fill: 'backwards' })); // بعد أن يفسح الفيديو مكانها، فلا كلام فوقه
     ask();
   }
 
@@ -348,7 +348,7 @@ export function createMomentStudio({ doc, root, cmd, timers = globalThis, state,
     const a = me.kind === 'frame' ? me.frameMs : me.range.startMs, b = me.kind === 'frame' ? me.frameMs : me.range.endMs;
     cmd('moment-send', { kind: me.kind, startMs: a, endMs: b, stars: me.rate.value(), note: me.note.value.trim(), toIds: to.filter((t) => t.kind !== 'group').map((t) => t.userId), conv: to.find((t) => t.kind === 'group')?.userId ?? null });
     const names = to.map((t) => t.displayName);
-    const line = to[0].kind === 'group' ? `وصلت إلى ${names[0]}` : names.length > 2 ? `وصلت لـ${names.length} أشخاص` : `وصلت ${li(names.join(' و'))}`;
+    const line = to[0].kind === 'group' ? `أُرسلت إلى ${names[0]}` : names.length > 2 ? `أُرسلت لـ${names.length} أشخاص` : `أُرسلت ${li(names.join(' و'))}`;
     fly(me, () => { close(); toast(line); });
   }
   /** الإطار نفسه يطير من المشهد إلى وجه من أرسلته له: تعرف بالعين أين ذهب. */
