@@ -29,6 +29,8 @@ class Region(
     var eraseMask: ByteMask? = null
     var cleanMode: String? = null
     var fillColor: IntArray? = null
+    /** ما تحت الحروف كما عرضته الطبقة السريعة (cleanMode == "veil"). */
+    var veil: Veil? = null
     var reconstruction: Cleaner.Reconstruction? = null
     /** E2b evidence window (see [SmoothFill]); only set when cleanMode == "smooth". */
     var smooth: SmoothFill.Support? = null

@@ -86,18 +86,26 @@ internal class QuickRegion(
     val style: BubbleStyle?,
     /** تعبر حد صورتين ([QuickSeam]): هنا نصفها، ونصها ومكان عربيها كاملان. */
     val shared: Boolean = false,
+    /** مقصوصتها لـLuna حين لا يُوثق بقراءة الجهاز ([QuickEyes])، وعندها [source] فارغ. */
+    val crop: RgbImage? = null,
+    /** ورق متدرّج: لونه تحت الحروف شبكةً صغيرة تُمدّ على [coverBox]؛ [paper] عندها null والمسح النهائي كما هو فوق رسم. */
+    val cover: RgbImage? = null,
+    val coverBox: Box? = null,
 ) {
+    val needsEyes get() = crop != null
     val lines get() = lineReads.map { it.box }
-    val fillHex get() = paper?.let { hex(it) }
+    val fillHex get() = (paper ?: cover?.let { c -> val i = (c.height / 2 * c.width + c.width / 2) * 3; IntArray(3) { q -> c.data[i + q].toInt() and 0xff } })?.let { hex(it) }
     val inkHex get() = hex(inkColor)
     /** العقد 2 في مكتب الترجمة. */
-    fun json(pageHeight: Int): JSONObject = JSONObject().put("id", id).put("source", source).put("kind", kind).put("status", status)
+    fun json(pageHeight: Int, number: Int? = null, jpeg: ((RgbImage) -> ByteArray)? = null): JSONObject = JSONObject().put("id", id).put("source", source).put("kind", kind).put("status", status)
         .put("confidence", Math.round(confidence * 1000) / 1000.0).put("score", Math.round(score * 1000) / 1000.0)
         .put("box", array(box)).put("area", array(area)).put("shape", if (ellipse) "ellipse" else "rect").put("flat", flat)
         // صناديق الأسطر: الطبقة تغطي كل سطر وحده، فلا تأكل زوايا الصندوق إطار الفقاعة
         .put("lines", JSONArray().also { a -> lines.forEach { a.put(array(it)) } })
         .put("fill", fillHex ?: JSONObject.NULL).put("ink", inkHex).put("inkLight", inkLight).put("glyphHeight", glyphHeight)
         .put("ocrFailedLines", failedLines).put("ocrRetriedLines", retriedLines).apply { style?.let { put("style", it.json()) }; if (shared) put("shared", true) else QuickSeam.edgeOf(this@QuickRegion, pageHeight)?.let { put("edge", it) } }
+        .apply { if (cover != null && coverBox != null && flat && jpeg != null) put("cover", JSONObject().put("box", array(coverBox)).put("image", "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(jpeg(cover)))) }
+        .apply { if (needsEyes) { put("needsEyes", true).put("print", QuickEyes.print(ink.unpack())); number?.let { put("crop", it) } } }
     private fun array(b: Box) = JSONArray().put(b.x1).put(b.y1).put(b.x2).put(b.y2)
     private fun hex(c: IntArray) = "#%06x".format((c[0] shl 16) or (c[1] shl 8) or c[2])
 }
@@ -105,9 +113,11 @@ internal class QuickRegion(
 /** صفحة قُرئت بالمرحلة السريعة؛ تكفي وحدها للتبييض والرسم لاحقًا. */
 internal class QuickPage(val pageHash: String, val width: Int, val height: Int, val regions: List<QuickRegion>, val detections: List<Detection>, val coverageUnknown: Int) {
     val textless get() = regions.none { it.status == "pending" }
-    fun json(): JSONObject = JSONObject().put("pageHash", pageHash).put("width", width).put("height", height).put("textless", textless)
-        .put("coverageUnknown", coverageUnknown).put("regions", JSONArray().also { a -> regions.forEach { a.put(it.json(height)) } })
+    /** [jpeg]: ترميز الورقة، من المنصة. الورقة تُبنى من المقصوصات عند الطلب ولا تُحفظ. */
+    fun json(jpeg: (RgbImage) -> ByteArray): JSONObject = QuickEyes.sheet(regions).let { sheet -> JSONObject().put("pageHash", pageHash).put("width", width).put("height", height).put("textless", textless)
+        .put("coverageUnknown", coverageUnknown).put("regions", JSONArray().also { a -> regions.forEach { a.put(it.json(height, sheet?.numbers?.get(it.id), jpeg)) } })
         .put("edges", QuickSeam.edges(this).let { JSONObject().put("top", it.top).put("bottom", it.bottom) })
+        .apply { sheet?.let { put("sheet", JSONObject().put("mediaType", "image/jpeg").put("data", java.util.Base64.getEncoder().encodeToString(jpeg(it.image))).put("width", it.image.width).put("height", it.image.height)) } } }
 }
 
 /** بكسلات الملف نافذةً نافذة بمقاسها الأصلي؛ صفحة ويبتون من 15 ألف بكسل لا تُصغَّر ولا تُفرد كلها في الـheap. */

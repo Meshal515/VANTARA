@@ -11,7 +11,16 @@ internal fun loadRgb(f: File): RgbImage {
     return RgbImage(w, h, out)
 }
 internal fun boxJson(b: Box) = "[${b.x1},${b.y1},${b.x2},${b.y2}]"
-internal fun quickJson(r: QuickRegion) = "{\"id\":${q(r.id)},\"box\":${boxJson(r.box)},\"area\":${boxJson(r.area)},\"shape\":${q(if (r.ellipse) "ellipse" else "rect")},\"flat\":${r.flat},\"kind\":${q(r.kind)},\"status\":${q(r.status)},\"conf\":${r.confidence},\"score\":${r.score},\"fill\":${r.fillHex?.let { q(it) }},\"ink\":${q(r.inkHex)},\"glyphHeight\":${r.glyphHeight},\"note\":${q(r.note)},\"unclaimed\":${r.unclaimed},\"lines\":[${r.lines.joinToString(",") { boxJson(it) }}],\"lineConf\":[${r.lineReads.joinToString(",") { "[${q(it.text)},${it.confidence}]" }}],\"source\":${q(r.source)}}"
+internal fun quickJson(r: QuickRegion) = "{\"id\":${q(r.id)},\"box\":${boxJson(r.box)},\"area\":${boxJson(r.area)},\"shape\":${q(if (r.ellipse) "ellipse" else "rect")},\"flat\":${r.flat},\"kind\":${q(r.kind)},\"status\":${q(r.status)},\"conf\":${r.confidence},\"score\":${r.score},\"fill\":${r.fillHex?.let { q(it) }},\"ink\":${q(r.inkHex)},\"glyphHeight\":${r.glyphHeight},\"eyes\":${r.needsEyes},\"note\":${q(r.note)},\"unclaimed\":${r.unclaimed},\"lines\":[${r.lines.joinToString(",") { boxJson(it) }}],\"lineConf\":[${r.lineReads.joinToString(",") { "[${q(it.text)},${it.confidence}]" }}],\"source\":${q(r.source)}}"
+
+internal fun benchJpeg(img: RgbImage): ByteArray {
+    val b = java.awt.image.BufferedImage(img.width, img.height, java.awt.image.BufferedImage.TYPE_INT_RGB)
+    for (y in 0 until img.height) for (x in 0 until img.width) b.setRGB(x, y, (img.r(x, y) shl 16) or (img.g(x, y) shl 8) or img.b(x, y))
+    val w = javax.imageio.ImageIO.getImageWritersByFormatName("jpeg").next(); val o = java.io.ByteArrayOutputStream()
+    w.output = javax.imageio.ImageIO.createImageOutputStream(o)
+    w.write(null, javax.imageio.IIOImage(b, null, null), w.defaultWriteParam.apply { compressionMode = javax.imageio.ImageWriteParam.MODE_EXPLICIT; compressionQuality = .82f }); w.dispose()
+    return o.toByteArray()
+}
 
 object QuickBench {
     @JvmStatic fun main(args: Array<String>) {
@@ -32,7 +41,14 @@ object QuickBench {
             }
             val r = last!!.regions; val m = best.millis()
             println("${f.name}\t${m["detect"]}\t${m["missingSweep"]}\t${m["missingOcr"]}\t${m["quickInk"]}\t${m["quickOcr"]}\t${bestMs.toInt()}\t${r.sumOf { it.lines.size }}\t${r.size}\t${r.count { it.flat }}\t${best.counts["ocrCareful"]}")
-            contract.put(f.nameWithoutExtension, last!!.json())
+            contract.put(f.nameWithoutExtension, last!!.json { sheet -> benchJpeg(sheet).also { bytes -> File(out, f.nameWithoutExtension + ".sheet.jpg").writeBytes(bytes); println("  ورقة: ${sheet.width}×${sheet.height} ${bytes.size / 1024}KB لـ${r.count { x -> x.needsEyes }} منطقة") } })
+            // ما يراه القارئ فوق المتدرّج قبل العربي: التغطية ممدودة ومقصوصة على الأسطر
+            r.filter { it.cover != null && it.flat }.takeIf { it.isNotEmpty() }?.let { soft ->
+                val shown = img.copy()
+                for (x in soft) { val b = x.coverBox!!; val big = x.cover!!.resize(b.w, b.h); val pad = maxOf(3, x.glyphHeight / 5); val m = ByteMask(img.width, img.height)
+                    for (l in x.lines) m.fillRect(maxOf(0, l.x1 - pad), maxOf(0, l.y1 - pad), minOf(img.width, l.x2 + pad), minOf(img.height, l.y2 + pad)); shown.paste(big, b.x1, b.y1, m) }
+                File(out, f.nameWithoutExtension + ".covered.jpg").writeBytes(benchJpeg(shown))
+            }
             for (x in r.filter { it.flat }) { val m = x.ink.unpack(); val g = (x.glyphHeight * 0.2f).toInt(); var out = 0
                 for (yy in 0 until m.height) for (xx in 0 until m.width) if (m[xx, yy].toInt() != 0 && x.lines.none { x.ink.x0 + xx in it.x1 - g until it.x2 + g && x.ink.y0 + yy in it.y1 - g until it.y2 + g }) out++
                 if (out > 0) println("  حبر خارج الأسطر: $out px في «${x.source}»") }

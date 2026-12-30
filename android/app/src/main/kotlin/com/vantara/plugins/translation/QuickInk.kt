@@ -24,6 +24,9 @@ internal object QuickInk {
         val inkLight: Boolean,
         /** لماذا ليس مسطّحًا (للقياس). */
         val note: String = "flat",
+        /** ورق متدرّج: لونه في كل موضع بلا حروف، شبكةً صغيرة تُمدّ على [toneBox]. */
+        val tone: RgbImage? = null,
+        val toneBox: Box? = null,
     )
 
     class Comp(val label: Int, val x0: Int, val y0: Int, val x1: Int, val y1: Int, val area: Int) {
@@ -100,11 +103,11 @@ internal object QuickInk {
      * @param text صندوق النص. @param window أقصى ما يُنظر فيه (صندوق الفقاعة، أو محيط النص).
      * @param others صناديق نص أخرى قد تشارك الفقاعة: حبرها ليس لنا.
      */
-    fun of(img: RgbImage, text: Box, window: Box, others: List<Box>): Result {
+    fun of(img: RgbImage, text: Box, window: Box, others: List<Box>, bubble: Boolean = false): Result {
         val t = Box(text.x1.coerceIn(0, img.width - 1), text.y1.coerceIn(0, img.height - 1), text.x2.coerceIn(1, img.width), text.y2.coerceIn(1, img.height))
         val win = Box(maxOf(0, minOf(window.x1, t.x1 - 6)), maxOf(0, minOf(window.y1, t.y1 - 6)), minOf(img.width, maxOf(window.x2, t.x2 + 6)), minOf(img.height, maxOf(window.y2, t.y2 + 6)))
         val why = arrayOf("")
-        return flat(img, t, win, others, why) ?: art(img, t, why[0])
+        return flat(img, t, win, others, why) ?: art(img, t, why[0], if (bubble) others else null)
     }
 
     private fun flat(img: RgbImage, t: Box, win: Box, others: List<Box>, why: Array<String>): Result? {
@@ -310,7 +313,7 @@ internal object QuickInk {
 
     /**
      * الأسطر حين لا يُعرف داخل الفقاعة: ما يدخل من زاوية الصندوق (يلمس ضلعين متجاورين) بعيدًا عن حروف سطره قطعة إطار،
-     * فلا يمد السطر إليه. الملاصق لحرف حرفٌ، وما لا سطر عند ارتفاعه يبقى سطره.
+     * فلا يمد السطر إليه. الملاصق لحرف حرفٌ، وما لا سطر عند ارتفاعه يبقى سطره إلا خطًا رفيعًا.
      */
     fun cornerLines(comps: List<Comp>, gh: Int, win: Box, edge: Box): List<Box> {
         val (corner, rest) = comps.partition { (it.x0 <= edge.x1 || it.x1 >= edge.x2) && (it.y0 <= edge.y1 || it.y1 >= edge.y2) }
@@ -318,7 +321,7 @@ internal object QuickInk {
         if (corner.isEmpty()) return ls
         val keep = corner.filter { c ->
             val row = ls.filter { it.w >= gh * 2 && minOf(it.y2 - win.y1, c.y1) - maxOf(it.y1 - win.y1, c.y0) >= c.h * 0.4f }
-            row.isEmpty() || row.any { maxOf(it.x1 - win.x1 - c.x1, c.x0 - (it.x2 - win.x1)) <= gh }
+            (row.isEmpty() && (rest.isEmpty() || c.area >= c.w * c.h * 0.5f)) || row.any { maxOf(it.x1 - win.x1 - c.x1, c.x0 - (it.x2 - win.x1)) <= gh }
         }
         return if (keep.isEmpty()) ls else lines(rest + keep, gh, win)
     }
@@ -331,8 +334,51 @@ internal object QuickInk {
         return cs.all { it.w <= h * 1.4f && it.h >= h * 0.6f && it.area >= it.w * it.h * 0.62f && it.w >= it.h * 0.6f } && cs.maxOf { it.y0 } - cs.minOf { it.y0 } <= h && h <= 40
     }
 
+    /**
+     * فقاعة شفافة أو متدرّجة: لا لون واحد لورقها، فلا تغطية بلون، وكانت تبقى بالإنجليزية حتى الصورة النهائية. هنا ما تحت
+     * الحروف من بكسلات جيرانها غير الحبر: [Result.tone] صورة صغيرة تُمدّ على الأسطر. [dark]: كل ما هو بلون الحبر في النافذة.
+     * null = في الصندوق كثير بلون الحبر خارج الأسطر (رسم أو نقش): لا نغطي ما لا نعرف أنه نص.
+     */
+    private fun veil(img: RgbImage, t: Box, r: Result, dark: ByteMask, others: List<Box>): Result? {
+        val w = dark.width; val h = dark.height; val win = Box(r.x0, r.y0, r.x0 + w, r.y0 + h); val gh = r.glyphHeight
+        if (r.lines.isEmpty() || gh < 8) return null
+        val (lab, comps) = components(dark, true); val by = arrayOfNulls<Comp>(comps.size + 1); comps.forEach { by[it.label] = it }
+        // نقطة وفاصلة ونقش حرف: كل ما بلون الحبر في امتداد السطر، إلا ما دخل من خارج الصندوق
+        val reach = gh / 3
+        val ok = comps.filter { c -> !(c.x0 == 0 || c.y0 == 0 || c.x1 == w || c.y1 == h) && c.h <= gh * 1.8f && c.w <= gh * 9 && r.lines.any { l -> c.x1 + win.x1 > l.x1 - gh && c.x0 + win.x1 < l.x2 + gh && c.y1 + win.y1 > l.y1 - reach && c.y0 + win.y1 < l.y2 + reach } && others.none { center(c, win, it) } }.map { it.label }.toHashSet()
+        val ink = ByteMask(w, h); var inked = 0; var stray = 0
+        for (i in lab.indices) if (lab[i] != 0) { if (lab[i] in ok) { ink.data[i] = 1; inked++ } else { val x = i % w + win.x1; val y = i / w + win.y1; if (r.lines.any { x >= it.x1 && x < it.x2 && y >= it.y1 && y < it.y2 }) stray++ } }
+        if (inked < t.area * 0.02f || stray > inked * 0.12f) return null
+        val lines = lines(comps.filter { it.label in ok }, gh, win)
+        if (lines.isEmpty() || lines.size < r.lines.size) return null
+        // حافة الحرف وحدّه الأبيض ليسا خلفية
+        val near = ink.dilate(maxOf(2, gh / 7)); val c = maxOf(2, minOf(6, gh / 9))
+        val cw = (w + c - 1) / c; val ch = (h + c - 1) / c
+        val sum = FloatArray(cw * ch * 3); val n = FloatArray(cw * ch)
+        for (y in 0 until h) for (x in 0 until w) if (near.data[y * w + x].toInt() == 0) {
+            val k = y / c * cw + x / c; val q = ((win.y1 + y) * img.width + win.x1 + x) * 3; n[k]++
+            for (z in 0..2) sum[k * 3 + z] += (img.data[q + z].toInt() and 0xff).toFloat()
+        }
+        for (k in n.indices) if (n[k] > 0) { for (z in 0..2) sum[k * 3 + z] /= n[k]; n[k] = 1f }
+        val hole = BooleanArray(n.size) { n[it] == 0f }
+        // الأقرب أولًا، طبقة بعد طبقة، ثم تنعيم داخل الثقوب وحدها
+        while (n.any { it == 0f }) {
+            val add = ArrayList<Pair<Int, FloatArray>>()
+            for (y in 0 until ch) for (x in 0 until cw) if (n[y * cw + x] == 0f) {
+                val v = FloatArray(4); for (yy in maxOf(0, y - 1)..minOf(ch - 1, y + 1)) for (xx in maxOf(0, x - 1)..minOf(cw - 1, x + 1)) { val k = yy * cw + xx; if (n[k] > 0) { for (z in 0..2) v[z] += sum[k * 3 + z]; v[3]++ } }
+                if (v[3] > 0) add.add(y * cw + x to v)
+            }
+            if (add.isEmpty()) return null
+            for ((k, v) in add) { for (z in 0..2) sum[k * 3 + z] = v[z] / v[3]; n[k] = 1f }
+        }
+        repeat(6) { for (y in 0 until ch) for (x in 0 until cw) { val k = y * cw + x; if (hole[k]) for (z in 0..2) {
+            sum[k * 3 + z] = (sum[(if (x > 0) k - 1 else k) * 3 + z] + sum[(if (x < cw - 1) k + 1 else k) * 3 + z] + sum[(if (y > 0) k - cw else k) * 3 + z] + sum[(if (y < ch - 1) k + cw else k) * 3 + z]) / 4 } } }
+        val tone = RgbImage(cw, ch, ByteArray(cw * ch * 3) { sum[it].toInt().coerceIn(0, 255).toByte() })
+        return Result(r.x0, r.y0, ink, null, null, lines, gh, 0, r.inkLight, "soft:" + r.note, tone, Box(win.x1, win.y1, win.x1 + cw * c, win.y1 + ch * c))
+    }
+
     /** نص فوق رسم: لا ورق. الحبر أحد طرفي الإضاءة؛ يُختار الطرف الذي تنتظم مكوّناته أسطرًا بحجم واحد. */
-    private fun art(img: RgbImage, t: Box, note: String): Result {
+    private fun art(img: RgbImage, t: Box, note: String, others: List<Box>?): Result {
         val pad = maxOf(3, minOf(10, t.h / 12))
         val win = Box(maxOf(0, t.x1 - pad), maxOf(0, t.y1 - pad), minOf(img.width, t.x2 + pad), minOf(img.height, t.y2 + pad))
         val w = win.w; val h = win.h
@@ -341,10 +387,10 @@ internal object QuickInk {
         val otsu = ByteMask.otsu(lum, w, 0, 0, w, h)
         fun mean(a: Int, b: Int): Int { var s = 0L; var n = 0L; for (k in a until b) { s += k.toLong() * hist[k]; n += hist[k] }; return if (n == 0L) (a + b) / 2 else (s / n).toInt() }
         val hi = (otsu + mean(otsu + 1, 256)) / 2; val lo = (otsu + mean(0, otsu + 1)) / 2
-        var best: Result? = null; var bestScore = -1f
-        for ((thr, bright) in listOf(hi to true, otsu to true, lo to false, otsu to false)) {
+        var best: Result? = null; var bestScore = -1f; var dark: ByteMask? = null
+        fun pick(levels: List<Pair<Int, Boolean>>) { for ((thr, bright) in levels) {
             val m = ByteMask(w, h)
-            for (i in lum.indices) { val v = lum[i].toInt() and 0xff; if (if (bright) v > thr else v < thr) m.data[i] = 1 }
+            for (i in lum.indices) { val v = lum[i].toInt() and 0xff; if (if (bright) v > thr else v <= thr) m.data[i] = 1 }
             val (lab, all) = components(m, true)
             val cs = all.filter { it.area >= 6 && it.h < h * 0.9f && it.w < w * 0.6f }
             val gh = glyphHeight(cs) ?: continue
@@ -357,12 +403,34 @@ internal object QuickInk {
             val density = inked / maxOf(1, lined)
             val score = lined.toFloat() / t.area * (if (density in 0.12f..0.75f) 1f else 0.4f) - noise / t.area
             if (score > bestScore) {
-                bestScore = score
+                bestScore = score; dark = m
                 val ok = good.map { it.label }.toHashSet(); val keep = ByteMask(w, h)
                 for (i in lab.indices) if (lab[i] != 0 && lab[i] in ok) keep.data[i] = 1
                 best = Result(win.x1, win.y1, keep, null, null, cornerLines(good, gh, win, Box(0, 0, w, h)).filter { it.w >= gh }.ifEmpty { ls }, gh, 0, bright, note)
             }
+        } }
+        pick(listOf(hi to true, otsu to true, lo to false, otsu to false))
+        val first = best
+        if (others != null && first != null) {
+            veil(img, t, first, dark!!, others)?.let { return it }
+            // خلفية بلونين (رمادي ثم أبيض): الحد بينهما يغلب الحد بين الحرف وما تحته، فيُقسم كل طرف مرة ثانية
+            fun split(a: Int, b: Int): Int { var n = 0L; var sum = 0.0; for (k in a until b) { n += hist[k]; sum += k.toDouble() * hist[k] }
+                var w = 0L; var part = 0.0; var top = -1.0; var at = (a + b) / 2
+                for (k in a until b) { w += hist[k]; part += k.toDouble() * hist[k]; if (w == 0L || w == n) continue; val d = part / w - (sum - part) / (n - w); val v = d * d * w * (n - w); if (v > top) { top = v; at = k } }
+                return at }
+            best = null; bestScore = -1f; pick(listOf(split(0, otsu + 1) to false, split(otsu + 1, 256) to true))
+            best?.let { b -> veil(img, t, b, dark!!, others)?.let { return it } }
         }
-        return best ?: Result(win.x1, win.y1, ByteMask(w, h), null, null, listOf(t), t.h, 0, false, note)
+        return first ?: Result(win.x1, win.y1, ByteMask(w, h), null, null, listOf(t), t.h, 0, false, note)
+    }
+}
+
+/** ما تحت الحروف في فقاعة متدرّجة أو شفافة: صورة صغيرة ممدودة على [box]، كما يمدّها المتصفح في الطبقة السريعة. */
+class Veil(private val tone: RgbImage, val box: Box) {
+    fun at(x: Int, y: Int, q: Int): Int {
+        val fx = ((x - box.x1 + 0.5f) * tone.width / box.w - 0.5f).coerceIn(0f, tone.width - 1f); val fy = ((y - box.y1 + 0.5f) * tone.height / box.h - 0.5f).coerceIn(0f, tone.height - 1f)
+        val x0 = fx.toInt(); val y0 = fy.toInt(); val x1 = minOf(tone.width - 1, x0 + 1); val y1 = minOf(tone.height - 1, y0 + 1); val tx = fx - x0; val ty = fy - y0
+        fun v(xx: Int, yy: Int) = tone.data[(yy * tone.width + xx) * 3 + q].toInt() and 0xff
+        return ((v(x0, y0) * (1 - tx) + v(x1, y0) * tx) * (1 - ty) + (v(x0, y1) * (1 - tx) + v(x1, y1) * tx) * ty + 0.5f).toInt()
     }
 }
