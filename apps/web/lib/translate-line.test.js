@@ -414,6 +414,8 @@ describe('a bubble the site cut between two pictures', () => {
   const whole = (lines) => region('whole', { shared: true, source: 'THIS OPERATION WAS NEVER ABOUT JUSTICE.', lines });
   const joined = () => ({ changed: true, shared: ['whole'], above: { regions: [region('a'), whole([[10, 180, 90, 200]])] }, below: { regions: [whole([[10, 0, 90, 20]]), region('b')] } });
   const asked = () => calls.ask.map((p) => [p.pageIndex, p.regions.map((r) => r.id)]);
+  // ما دُفع: كل منطقة مرة ومن صفحتها. وفي كم طلب ليس مهمًا: الجاهزة لا تنتظر المقطوعة، فقد تسبقها بطلبها
+  const paid = () => asked().flatMap(([i, ids]) => ids.map((id) => `${i}:${id}`)).sort();
   beforeEach(() => { device.edges = cut; device.regions = parts; device.seam = joined; });
 
   it('is asked for once, as one sentence, and both pictures show and draw its Arabic', async () => {
@@ -422,7 +424,7 @@ describe('a bubble the site cut between two pictures', () => {
     const [up, down] = [0, 1].map((i) => page(line, i));
     expect(await until(() => up.final && down.final)).toBeTruthy();
     expect(calls.seams).toEqual([[0, 1, false]]);
-    expect(asked().sort()).toEqual([[0, ['a']], [1, ['whole', 'b']]]);
+    expect(paid()).toEqual(['0:a', '1:b', '1:whole']);
     for (const seen of [up, down]) {
       expect(seen.final.regions.find((r) => r.id === 'whole').arabic).toBe('عربي whole');
       expect(seen.bubbles.at(-1)).toMatchObject({ ready: true });
@@ -436,7 +438,7 @@ describe('a bubble the site cut between two pictures', () => {
     line.focus('c1', 0);
     const [up, down] = [0, 1].map((i) => page(line, i));
     expect(await until(() => up.final && down.final)).toBeTruthy();
-    expect(asked().filter(([i]) => i === 1)).toEqual([[1, ['whole', 'b']]]);
+    expect(paid()).toEqual(['0:a', '1:b', '1:whole']);
   });
 
   it('the rest of the page does not wait for its neighbour; a neighbour that never comes ends the wait', async () => {
