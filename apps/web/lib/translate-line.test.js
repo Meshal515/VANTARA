@@ -94,6 +94,9 @@ describe('a page is readable before it is finished', () => {
 
   it('the final image is drawn for the pages near you only; the others wait, readable, until you come', async () => {
     device.regions = (path) => [region('a'), region('b', { flat: ![0, 12].includes(name(path)) })];
+    // كل النصوص جاهزة قبل أول رسم، فالترتيب ترتيب القرب لا ترتيب وصول الردود
+    const answer = luna;
+    luna = async (...args) => { await until(() => calls.ask.flatMap((p) => p.pageIndex).includes(0)); if (args[0].pageIndex) await until(() => all[0].bubbles.at(-1)?.answered); return answer(...args); };
     const line = newLine();
     line.focus('c1', 0);
     const all = Array.from({ length: 16 }, (_, i) => page(line, i));
