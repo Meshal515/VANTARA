@@ -327,3 +327,38 @@ test('account sync: the repository signing key is listed, and a repository whose
   await engine.call('addRepo', { url: ROOT, fingerprint: RSA_CERT.toUpperCase() });
   assert.equal((await engine.call('repos')).repos[0].fingerprint, RSA_CERT);
 });
+
+test('a passing failure of the full catalogue is reported and never pins the source to its short popular list', async () => {
+  const { engine, fake } = setup();
+  await engine.call('addRepo', { url: ROOT });
+  await engine.call('installExtension', { repo: ROOT, pkg: PKG });
+  const sourceId = `${PKG}#${SRC}`;
+  const request = fake.runtime.request;
+  const asked = [];
+  let failure = 'HttpException: HTTP error 429';
+  fake.runtime.request = async (pathname, init) => {
+    const query = typeof init?.body === 'string' ? JSON.parse(init.body).query : '';
+    if (query.includes('fetchSourceManga')) asked.push(/type:(\w+)/.exec(query)[1]);
+    if (failure && query.includes('type:SEARCH')) return new Response(JSON.stringify({ data: null, errors: [{ message: failure }] }));
+    return request(pathname, init);
+  };
+  await assert.rejects(engine.call('catalogue', { sourceId, page: 1 }), /429/);
+  failure = null;
+  await engine.call('catalogue', { sourceId, page: 1 });
+  await engine.call('catalogue', { sourceId, page: 2 });
+  assert.deepEqual(asked, ['SEARCH', 'SEARCH', 'SEARCH']);
+});
+
+test('a source without an empty search still opens through its popular list', async () => {
+  const { engine, fake } = setup();
+  await engine.call('addRepo', { url: ROOT });
+  await engine.call('installExtension', { repo: ROOT, pkg: PKG });
+  const request = fake.runtime.request;
+  fake.runtime.request = async (pathname, init) => {
+    const query = typeof init?.body === 'string' ? JSON.parse(init.body).query : '';
+    if (query.includes('type:SEARCH')) return new Response(JSON.stringify({ data: null, errors: [{ message: 'UnsupportedOperationException: Not used' }] }));
+    return request(pathname, init);
+  };
+  const page = await engine.call('catalogue', { sourceId: `${PKG}#${SRC}`, page: 1 });
+  assert.equal(page.mangas.length, 1);
+});

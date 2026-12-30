@@ -27,6 +27,9 @@ const sourceFailure = (message) => (/VerifyError|IncompatibleClassChangeError|No
   : /HTTP error 409\b|CloudflareBypassException|Cloudflare bypass/.test(String(message))
     ? arabic('المصدر يطلب تحققًا من المتصفح: افتح الإضافات واضغط «تحقق» ثم أعد المحاولة', 'challenge')
     : arabic(cleanError(message) || 'تعذّر الطلب من المصدر', 'SOURCE_ERROR'));
+/** عطل لحظي من الموقع أو الشبكة أو المحرك، لا قدرة غائبة في المصدر. */
+const transientFailure = (error) => ['challenge', 'ENGINE_HTTP', 'ENGINE_START'].includes(error?.code) || ['TimeoutError', 'AbortError'].includes(error?.name)
+  || /HTTP error (?:403|408|425|429|5\d\d)\b|timed? ?out|timeout|UnknownHost|Connection (?:reset|refused)|Failed to connect|unexpected end of stream|fetch failed|لم يرد/i.test(String(error?.message ?? ''));
 const gqlString = (value) => JSON.stringify(String(value ?? ''));
 const cleanError = (message) => String(message ?? '').replace(/(?:https?:\/\/)\S+/gi, '[رابط]').replace(/^(?:[\w.]+(?:Exception|Error):\s*)+/, '').slice(0, 220);
 
@@ -218,7 +221,9 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
     const known = listings.get(id);
     if (known) return fetchPage(id, known, page);
     // مثل الـAPK: البحث الفارغ بفلاتر المصدر الافتراضية هو الكتالوج الكامل، وإلا الرائج
-    const all = await fetchPage(id, 'SEARCH', 1, '').catch(() => null);
+    // فشل عابر (شبكة، مهلة، 429، 5xx، تحقق) ليس «هذا المصدر بلا بحث فارغ»: يصعد ولا يُحفظ المسار. كان يُثبَّت الرائج
+    // لبقية التشغيل، فيظهر كتالوج مصدر من آلاف الأعمال كأنه قائمة ترتيبه القصيرة
+    const all = await fetchPage(id, 'SEARCH', 1, '').catch((error) => { if (transientFailure(error)) throw error; return null; });
     if (all?.mangas?.length) { listings.set(id, 'SEARCH'); return page === 1 ? all : fetchPage(id, 'SEARCH', page); }
     listings.set(id, 'POPULAR');
     return fetchPage(id, 'POPULAR', page);
