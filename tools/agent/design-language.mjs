@@ -2,8 +2,10 @@
 // لغة التصميم الواحدة: يحوّل القيمة المكتوبة بيدها إلى رمزها في apps/web/v35/tokens.css، ويمنع الزيادة.
 //   node tools/agent/design-language.mjs report          الجدول: كم قيمة مختلفة، وكم خارج الرموز، وأين
 //   node tools/agent/design-language.mjs --fix [ملفات]    تحويل حتمي: تشغيله مرتين يعطي النتيجة نفسها
+//   node tools/agent/design-language.mjs purple          كل بنفسجي فيما يُشحن: الويب وويندوز وأندرويد وبكسلات الصور
 //   node tools/agent/design-language.mjs --check         يفشل إن زاد شيء على الميزانية (design-language.budget.json)
 // القواعد هنا مكتوبة لا مخمّنة: السياق (نص، خلفية، حد، تدرّج، ظل) ثم الإضاءة ثم الشفافية. والاستثناءات في EXEMPT بأسبابها.
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,7 +53,7 @@ export function declarations(css) {
 
 // ───────────────────────── الألوان ─────────────────────────
 
-const COLOR = /url\([^)]*\)|"[^"]*"|'[^']*'|#[0-9a-fA-F]{3,8}(?![\w-])|rgba?\(\s*[\d.]+%?[\s,]+[\d.]+%?[\s,]+[\d.]+%?\s*(?:[,/]\s*[\d.]+%?\s*)?\)|\b(?:white|black)\b(?![-\w(])/g;
+const COLOR = /url\([^)]*\)|"[^"]*"|'[^']*'|#[0-9a-fA-F]{3,8}(?![\w-])|rgba?\(\s*[\d.]+%?[\s,]+[\d.]+%?[\s,]+[\d.]+%?\s*(?:[,/]\s*[\d.]+%?\s*)?\)|hsla?\(\s*(?:var\(--[\w-]+\)|[\d.]+(?:deg)?)[\s,]+[\d.]+%[\s,]+[\d.]+%\s*(?:[,/]\s*[\d.]+%?\s*)?\)|\b(?:white|black)\b(?![-\w(])/g;
 export function parseColor(text) {
   const t = text.toLowerCase();
   if (t === 'white') return { r: 255, g: 255, b: 255, a: 1 };
@@ -61,6 +63,11 @@ export function parseColor(text) {
     if (h.length !== 6 && h.length !== 8) return null;
     const n = [0, 2, 4, 6].map((k) => parseInt(h.slice(k, k + 2) || 'ff', 16));
     return { r: n[0], g: n[1], b: n[2], a: n[3] / 255 };
+  }
+  if (t.startsWith('hsl')) {
+    // صبغة من متغيّر أو رقم (بلاطة التصنيف كانت بنفسجية قبل صورتها): تُقرأ رمادية بإضاءتها. اللون من العمل، لا من اسم التصنيف
+    const n = t.replace(/var\([^)]*\)/, '0').match(/[\d.]+/g).map(Number); const g = (n[2] / 100) * 255;
+    return { r: g, g, b: g, a: n[3] === undefined ? 1 : /%\s*\)$/.test(t) && n.length > 3 ? n[3] / 100 : n[3] };
   }
   const m = t.match(/[\d.]+%?/g); if (!m || m.length < 3 || !t.startsWith('rgb')) return null;
   const num = (v, max) => (v.endsWith('%') ? (parseFloat(v) / 100) * max : parseFloat(v));
@@ -293,6 +300,60 @@ export function measure() {
   return { colors, purple, surfaces, counts: { colorsDistinct: colors.size, colorsUses: [...colors.values()].reduce((n, l) => n + l.length, 0), surfaces: surfaces.size, purple: purple.length } };
 }
 
+// ───────────────────────── لا بنفسجي، في كل ما يُشحن ─────────────────────────
+
+/** أمر المالك (31 ديسمبر 2026): «احذف اللون البنفسجي… أي لون بنفسجي». الويب وويندوز وKotlin وموارد أندرويد، والصور نفسها. */
+const SHIPPED = ['apps/web', 'apps/desktop', 'apps/web-closed', 'android/app/src/main', 'android/app/src/debug', 'services/sync-worker/src', 'packages'];
+const NOT_SHIPPED = /(^|\/)(node_modules|test|tests|test-support|fixtures|dist|build)(\/|$)|\.test\.|\.md$|-lock\./;
+const TEXT_FILE = /\.(css|js|mjs|cjs|ts|html|svg|xml|kt|java|json|webmanifest)$/;
+const IMAGE_FILE = /\.(png|webp|jpe?g|gif|avif|ico)$/i;
+const IMAGES = join(ROOT, 'tools/agent/shipped-images.json');
+/** بنفسجي بعيارين: صبغة 245 إلى 310 بتشبع فوق 12%، أو رمادي مائل إليها بأربع درجات فأكثر في CSS وJS (isPurple). */
+export const isPurpleTone = (c) => { const mx = Math.max(c.r, c.g, c.b), d = chroma(c), h = hueOf(c); return d >= 4 && h >= 245 && h <= 310 && d / mx > 0.12; };
+const okText = [
+  { file: /apps\/web\/v35\/appearance\.js$/, line: /\{ id: '(manga|orchid|lavender|indigo)', name: '[^']+', hex:/, why: 'لون يختاره الشخص بنفسه من قائمة المظهر' },
+  { file: /apps\/web\/v35\/profile\.css$/, line: /\.pc-hue \{/, why: 'شريط الطيف في منتقي الألوان: الطيف هو المحتوى' },
+];
+function shippedFiles(pattern) {
+  const out = []; const walk = (dir) => { if (!existsSync(dir)) return; for (const e of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, e.name); const r = relative(ROOT, p).replaceAll('\\', '/'); if (NOT_SHIPPED.test(r)) continue; if (e.isDirectory()) walk(p); else if (pattern.test(r)) out.push(r); } };
+  for (const d of SHIPPED) walk(join(ROOT, d)); return out.sort();
+}
+/** كل لون بنفسجي مكتوب في ملف يُشحن: hex وrgb وhsl وoklch و0xAARRGGBB، والاحتياط داخل var() منها. */
+export function purpleText(files = shippedFiles(TEXT_FILE)) {
+  const hits = [];
+  for (const file of files) {
+    const lines = readFileSync(join(ROOT, file), 'utf8').split('\n'); const xml = /\.xml$/.test(file);
+    lines.forEach((line, i) => {
+      if (line.length > 20000) return; // سطر بيانات مضغوطة
+      if (okText.some((x) => x.file.test(file) && x.line.test(line))) return;
+      const add = (text, c) => { if (c && isPurpleTone(c)) hits.push(`${file}:${i + 1} ${text}`); };
+      for (const m of line.matchAll(/#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g)) {
+        if (/^\d{3,4}$/.test(m[1]) && !/(['"`]|:\s?)$/.test(line.slice(0, m.index))) continue; // رقم طلب (#323)
+        add(m[0], parseColor(xml && m[1].length === 8 ? `#${m[1].slice(2)}` : m[0]));
+      }
+      for (const m of line.matchAll(/\b0x([0-9a-fA-F]{2})?([0-9a-fA-F]{6})\b/g)) if (/\.(kt|java)$/.test(file)) add(m[0], parseColor(`#${m[2]}`));
+      for (const m of line.matchAll(/rgba?\([^()]*\)/g)) add(m[0], parseColor(m[0]));
+      for (const m of line.matchAll(/hsla?\(\s*([^()\s,]+(?:\([^)]*\))?)[\s,]+([\d.]+)%/g)) { const h = parseFloat(m[1]); if (Number(m[2]) > 12 && (/^var/.test(m[1]) || (h >= 245 && h <= 310))) hits.push(`${file}:${i + 1} ${m[0]}…`); }
+      for (const m of line.matchAll(/oklch\(\s*[\d.]+%?\s+([\d.]+)\s+([\d.]+)/g)) if (Number(m[1]) > 0.03 && Number(m[2]) >= 285 && Number(m[2]) <= 330) hits.push(`${file}:${i + 1} ${m[0]}…`);
+      if (/^\s*--(hue|h):\s*(24[5-9]|2[5-9]\d|30\d|310)\b/.test(line)) hits.push(`${file}:${i + 1} ${line.trim()}`);
+    });
+  }
+  return hits;
+}
+/**
+ * الصور المشحونة: قائمة ببصمة كل صورة وحصة البنفسجي في بكسلاتها (تقيسها tools/agent/purple-pixels.py وتكتبها). صورة جديدة
+ * أو متغيرة بلا قياس تُفشل الحارس. الأعمال (demo) تُقاس وتُستثنى: أغلفة، لا واجهة.
+ */
+export function purpleImages(max = 0.02) {
+  const known = JSON.parse(readFileSync(IMAGES, 'utf8')); const bad = [];
+  for (const file of shippedFiles(IMAGE_FILE)) {
+    const sha = createHash('sha256').update(readFileSync(join(ROOT, file))).digest('hex').slice(0, 16); const k = known[file];
+    if (!k || k.sha !== sha) bad.push(`${file}: لم تُقس (python3 tools/agent/purple-pixels.py --write)`);
+    else if (k.purple > max && !/^apps\/web\/v35\/demo\//.test(file)) bad.push(`${file}: ${Math.round(k.purple * 100)}% بنفسجي`);
+  }
+  return bad;
+}
+
 const LABEL = { colorsDistinct: 'ألوان ثابتة مختلفة', colorsUses: 'استعمالاتها', surfaces: 'خلفيات داكنة مكتوبة بيدها', purple: 'بنفسجي' };
 export function check() {
   const { counts } = measure(); const budget = existsSync(BUDGET) ? JSON.parse(readFileSync(BUDGET, 'utf8')) : {};
@@ -313,6 +374,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const next = Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, Math.min(n, budget[k] ?? n)]));
     writeFileSync(BUDGET, `${JSON.stringify(next, null, 2)}\n`);
     console.log(`تحوّل ${changed.length} ملفًا`, counts);
+  } else if (cmd === 'purple') {
+    const hits = [...purpleText(), ...purpleImages()]; for (const h of hits) console.log(h); console.log(`بنفسجي: ${hits.length}`); if (hits.length) process.exit(1);
   } else if (cmd === '--check') {
     const { counts, budget, over } = check();
     for (const k of over) console.error(`${LABEL[k]}: ${counts[k]} والميزانية ${budget[k] ?? 0}. القيمة من رمز في apps/web/${TOKENS}: شغّل node tools/agent/design-language.mjs --fix`);

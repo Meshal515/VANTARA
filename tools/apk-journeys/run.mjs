@@ -17,6 +17,7 @@ import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-st
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { closeLanguages, forgetLanguages, nodes, openLanguages, playLanguages, raiseLanguage, readLanguages, savedLanguages } from './tune-stage.mjs';
+import { readLook, setBlack } from './look-stage.mjs';
 import { armDiscover, closeDiscover, mountDiscover, readDiscover, searchWithoutNet } from './discover-stage.mjs';
 import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
@@ -638,6 +639,26 @@ await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع �
   if (seen.next.windows !== 1 || seen.next.plates !== 1 || seen.next.texts !== 1 || seen.next.opened) fail('بقي أثر بعد الحركة');
   await page.evaluate(closeDiscover);
   return seen;
+});
+
+await journey('لغة التصميم (31 ديسمبر): لا بنفسجي في الأقسام الثلاثة، و«أسود صافٍ» مطفأً أو مشغّلًا سطح واحد', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const was = await page.evaluate(setBlack, true); const out = {};
+  try {
+    for (const on of [true, false]) {
+      await page.evaluate(setBlack, on);
+      for (const section of ['manga', 'anime', 'cinema']) {
+        await boot(page, { section });
+        await new Promise((r) => setTimeout(r, 1500));
+        const seen = out[`${section}-${on ? 'أسود' : 'داكن'}`] = await page.evaluate(readLook);
+        if (section === 'manga') await page.screenshot({ path: join(OUT, `look-${on ? 'black' : 'dark'}.png`) }).catch(() => {});
+        if (seen.seen < 20) throw new Error('الشاشة فارغة: ' + JSON.stringify(seen));
+        if (seen.purple.length) throw new Error(`بنفسجي في ${section}: ${seen.purple.join(' ؛ ')}`);
+        if (seen.black !== (on ? 'on' : 'off') || seen.surfaces.length !== 1 || seen.page !== (on ? 'rgb(0, 0, 0)' : 'rgb(16, 16, 16)')) throw new Error(`أكثر من سطح في ${section}: ${JSON.stringify(seen)}`);
+      }
+    }
+  } finally { await page.evaluate(setBlack, was).catch(() => {}); }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, `${v.seen} عنصرًا، ${v.surfaces[0]}`]));
 });
 
 await journey('البحث بلا إنترنت (30 ديسمبر): يقول «ما وصلنا» والكلمة باقية وزر الإعادة يُلمس، لا «ما لقينا»', async () => {

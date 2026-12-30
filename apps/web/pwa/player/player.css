@@ -3,47 +3,19 @@
  * نفس الألوان (Tone)، ونفس المقاسات بالـdp، ونفس الترتيب. السينما بالأحمر.
  */
 .pwa-player {
-  --bg: #05070d;
-  --surface: #0d111b;
-  --surface-2: #131826;
-  --surface-3: #1b2233;
-  --line: rgba(160, 190, 255, 0.12);
-  --text: #f3f6fc;
-  --text-2: #c8cfde;
-  --text-3: #a3acc0;
-  --text-4: #8a93a8;
-  --accent: #3b82f6;
-  --accent-text: #8fb8ff;
-  --accent-soft: rgba(59, 130, 246, 0.16);
-  --accent-line: rgba(59, 130, 246, 0.42);
-  --ok: #34d399;
-  --warn: #fbbf24;
-  --bad: #f87171;
+  --ok: var(--success);
+  --warn: var(--gold);
+  --bad: var(--danger);
   position: fixed;
   inset: 0;
   z-index: 2000;
-  background: #000;
-  color: var(--text);
+  background: var(--bg);
+  color: var(--text-1);
   font-family: 'Vantara Sans', system-ui, -apple-system, sans-serif;
   overflow: hidden;
   touch-action: manipulation;
   -webkit-user-select: none;
   user-select: none;
-}
-.pwa-player[data-tone='cinema'] {
-  --bg: #0a0707;
-  --surface: #141010;
-  --surface-2: #1b1515;
-  --surface-3: #251c1c;
-  --line: rgba(255, 200, 200, 0.12);
-  --text: #f7f2f2;
-  --text-2: #dacece;
-  --text-3: #b3a5a5;
-  --text-4: #998a8a;
-  --accent: #c1121f;
-  --accent-text: #f26b6b;
-  --accent-soft: rgba(193, 18, 31, 0.16);
-  --accent-line: rgba(193, 18, 31, 0.45);
 }
 html.pwa-playing,
 html.pwa-playing body {
@@ -64,7 +36,7 @@ html.pwa-playing body {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #000;
+  background: var(--bg);
 }
 .pwa-player.pp--fill .pp-video {
   object-fit: cover;
@@ -102,12 +74,12 @@ html.pwa-playing body {
 .pwa-player .pp-shade--top {
   top: 0;
   height: 120px;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), transparent);
+  background: linear-gradient(to bottom, rgb(var(--ink) / 0.7), transparent);
 }
 .pwa-player .pp-shade--bottom {
   bottom: 0;
   height: 190px;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.8), transparent);
+  background: linear-gradient(to top, rgb(var(--ink) / 0.8), transparent);
 }
 
 .pwa-player .pp-top {
@@ -152,11 +124,11 @@ html.pwa-playing body {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  color: #fff;
+  color: var(--text-1);
   transition: background 120ms ease;
 }
 .pwa-player .pp-icon:active {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--veil-3);
 }
 .pwa-player .pp-icon svg {
   width: 24px;
@@ -208,7 +180,7 @@ html.pwa-playing body {
   width: 100%;
   height: 3px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--veil-4);
   overflow: hidden;
   transition: height 120ms ease;
 }
@@ -222,10 +194,10 @@ html.pwa-playing body {
   width: 0;
 }
 .pwa-player .pp-disk {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--veil-3);
 }
 .pwa-player .pp-buffered {
-  background: rgba(255, 255, 255, 0.4);
+  background: var(--veil-5);
 }
 .pwa-player .pp-played {
   background: var(--accent);
@@ -272,9 +244,9 @@ html.pwa-playing body {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: #fff !important;
-  background: rgba(0, 0, 0, 0.2) !important;
-  box-shadow: inset 0 0 0 2px #fff;
+  color: var(--text-1) !important;
+  background: var(--shade-1) !important;
+  box-shadow: inset 0 0 0 2px var(--paint);
 }
 .pwa-player .pp-play svg {
   width: 30px;
@@ -289,8 +261,8 @@ html.pwa-playing body {
   margin: 8px;
   padding: 0 10px;
   border-radius: 24px;
-  background: #fff !important;
-  color: #000 !important;
+  background: var(--paint) !important;
+  color: var(--on-paint) !important;
   font-size: 12.5px !important;
   font-weight: 800 !important;
 }
@@ -304,7 +276,7 @@ html.pwa-playing body {
   max-width: min(86vw, 520px);
   padding: 9px 16px;
   border-radius: 20px;
-  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  background: color-mix(in srgb, var(--surface-1) 85%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
   font-size: 13.5px;
   font-weight: 700;
@@ -332,8 +304,8 @@ html.pwa-playing body {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.18);
-  border-top-color: #fff;
+  border: 3px solid var(--line-strong);
+  border-top-color: var(--paint);
   animation: v35-spin 0.8s linear infinite;
 }
 .pwa-player .pp-seek {
@@ -342,7 +314,7 @@ html.pwa-playing body {
   transform: translateY(-50%) scale(0.9);
   padding: 12px 18px;
   border-radius: 30px;
-  background: color-mix(in srgb, var(--surface) 50%, transparent);
+  background: color-mix(in srgb, var(--surface-1) 50%, transparent);
   font-size: 15px;
   font-weight: 700;
   opacity: 0;
@@ -366,7 +338,7 @@ html.pwa-playing body {
   width: 52px;
   height: 52px;
   margin-top: -26px;
-  background: color-mix(in srgb, var(--surface) 80%, transparent) !important;
+  background: color-mix(in srgb, var(--surface-1) 80%, transparent) !important;
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
@@ -374,8 +346,8 @@ html.pwa-playing body {
 .pwa-player .pp-next {
   position: absolute;
   border-radius: 22px;
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  box-shadow: inset 0 0 0 1px var(--line), 0 30px 80px rgba(0, 0, 0, 0.5);
+  background: color-mix(in srgb, var(--surface-1) 95%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-3);
 }
 .pwa-player .pp-error {
   top: 50%;
@@ -407,7 +379,7 @@ html.pwa-playing body {
   background: var(--surface-3) !important;
   font-size: 13.5px !important;
   font-weight: 700 !important;
-  color: #fff !important;
+  color: var(--text-1) !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -415,7 +387,7 @@ html.pwa-playing body {
 }
 .pwa-player .pp-pill-btn--primary {
   background: var(--accent) !important;
-  color: var(--on-accent, #fff);
+  color: var(--on-accent);
 }
 .pwa-player .pp-pill-btn--wide {
   width: 100%;
@@ -451,7 +423,7 @@ html.pwa-playing body {
 .pwa-player .pp-scrim {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.7);
+  background: var(--shade-4);
 }
 .pwa-player .pp-sheet {
   position: absolute;
@@ -463,7 +435,7 @@ html.pwa-playing body {
   flex-direction: column;
   padding: 8px 18px calc(env(safe-area-inset-bottom, 0px) + 14px);
   border-radius: 22px 22px 0 0;
-  background: var(--surface);
+  background: var(--surface-1);
   box-shadow: inset 0 1px 0 var(--line);
   transform: translate(-50%, 100%);
   transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -477,7 +449,7 @@ html.pwa-playing body {
   height: 4px;
   margin: 0 auto 12px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--veil-3);
 }
 .pwa-player .pp-sheet__head {
   display: grid;
@@ -630,7 +602,7 @@ html.pwa-playing body {
 }
 .pwa-player .pp-ep.is-on {
   background: var(--accent) !important;
-  color: var(--on-accent, #fff);
+  color: var(--on-accent);
 }
 
 /* جوال عمودي: الأزرار الجانبية تُخفى ما عدا الأساسي، كي لا يتزاحم الصف */
@@ -693,14 +665,14 @@ html.pwa-playing body {
   gap: 12px;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, .06);
+  background: var(--veil-1);
 }
 .pwa-player .pp-sub-step__pill button {
   width: 44px;
   height: 44px;
   flex: none;
   border-radius: 50%;
-  background: rgba(255, 255, 255, .08);
+  background: var(--veil-1);
   font-size: 23px;
 }
 .pwa-player .pp-sub-step__pill button:disabled { opacity: .3; }
@@ -717,7 +689,7 @@ html.pwa-playing body {
   .pwa-player.pp--sheet .pp-sheet--subtitle-adjust { transform: translateY(0); }
 }
 /* Together stays visible while ordinary playback controls are hidden. */
-.pwa-player .pp-together { position: absolute; z-index: 15; top: max(12px, env(safe-area-inset-top)); right: 14px; color: #fff; font: inherit; }
+.pwa-player .pp-together { position: absolute; z-index: 15; top: max(12px, env(safe-area-inset-top)); right: 14px; color: var(--text-1); font: inherit; }
 .pwa-player:has(.pp-together) .pp-top { padding-inline-end: 130px; }
 .pwa-player:has(.pp-together) .pp-scrim { z-index: 20; }
 .pwa-player:has(.pp-together) .pp-sheet { z-index: 21; }
@@ -732,8 +704,8 @@ html.pwa-playing body {
   .pwa-player .pp-touch { display: none !important; }
   /* المؤشر يختفي مع التحكم أثناء المشاهدة */
   .pwa-player:not(.pp--shown):not(.pp--sheet) { cursor: none; }
-  .pwa-player .pp-icon:hover { background: rgba(255, 255, 255, 0.12); }
-  .pwa-player .pp-play:hover { background: rgba(255, 255, 255, 0.14) !important; }
+  .pwa-player .pp-icon:hover { background: var(--veil-2); }
+  .pwa-player .pp-play:hover { background: var(--veil-3) !important; }
   .pwa-player .pp-bar:hover .pp-track { height: 5px; }
   .pwa-player .pp-bar:hover .pp-thumb { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
   .pwa-player .pp-row-item:hover,
@@ -753,14 +725,14 @@ html.pwa-playing body {
   appearance: none;
   -webkit-appearance: none;
   border-radius: 2px;
-  background: linear-gradient(to right, #fff var(--level), rgba(255, 255, 255, 0.28) var(--level));
+  background: linear-gradient(to right, var(--paint) var(--level), rgb(255 255 255 / 0.28) var(--level));
   cursor: pointer;
   transition: width 200ms ease, opacity 200ms ease, margin 200ms ease;
 }
 .pwa-player .pp-volume:hover .pp-volume__range,
 .pwa-player .pp-volume:focus-within .pp-volume__range { width: 88px; opacity: 1; margin: 0 10px 0 2px; }
-.pwa-player .pp-volume__range::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 0; }
-.pwa-player .pp-volume__range::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 0; }
+.pwa-player .pp-volume__range::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--paint); border: 0; }
+.pwa-player .pp-volume__range::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--paint); border: 0; }
 
 /* معاينة الوقت فوق الشريط + علامات المقدمة والنهاية */
 .pwa-player .pp-hover {
@@ -769,7 +741,7 @@ html.pwa-playing body {
   transform: translateX(-50%);
   padding: 5px 9px;
   border-radius: 8px;
-  background: rgba(10, 12, 18, 0.92);
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
   font-size: 12.5px;
   font-weight: 700;
@@ -779,7 +751,7 @@ html.pwa-playing body {
 }
 .pwa-player .pp-hover[hidden] { display: none; }
 .pwa-player .pp-marks { position: absolute; inset-inline: 0; top: 50%; height: 3px; margin-top: -1.5px; pointer-events: none; }
-.pwa-player .pp-marks i { position: absolute; inset-block: 0; background: rgba(251, 191, 36, 0.75); border-radius: 2px; }
+.pwa-player .pp-marks i { position: absolute; inset-block: 0; background: var(--gold); border-radius: 2px; }
 
 /* زر التخطي: ظاهر وحده فوق شريط التحكم، كالـAPK */
 .pwa-player .pp-skip {
@@ -793,11 +765,11 @@ html.pwa-playing body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(255, 255, 255, 0.94) !important;
-  color: #0a0c12 !important;
+  background: var(--paint) !important;
+  color: var(--on-paint) !important;
   font-size: 14px !important;
   font-weight: 800 !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-2);
 }
 .pwa-player .pp-skip svg { width: 16px; height: 16px; }
 .pwa-player .pp-skip[hidden] { display: none; }
@@ -833,7 +805,7 @@ html.pwa-playing body {
 
 /* شاشة عريضة: اللوحات جانبية يمينية بدل ورقة تغطي الفيديو (مثل لوحات الـAPK) */
 @media (min-width: 900px) and (hover: hover) and (pointer: fine) {
-  .pwa-player .pp-scrim { background: linear-gradient(to left, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.08) 60%); }
+  .pwa-player .pp-scrim { background: linear-gradient(to left, rgb(var(--ink) / 0.55), rgb(var(--ink) / 0.08) 60%); }
   .pwa-player .pp-sheet,
   .pwa-player .pp-sheet--subtitle-adjust {
     top: 0;
@@ -844,7 +816,7 @@ html.pwa-playing body {
     max-height: none;
     padding: 24px 22px;
     border-radius: 0;
-    box-shadow: inset 1px 0 0 var(--line), -30px 0 80px rgba(0, 0, 0, 0.45);
+    box-shadow: inset 1px 0 0 var(--line), var(--shadow-3);
     transform: translateX(100%);
   }
   .pwa-player.pp--sheet .pp-sheet,
@@ -860,14 +832,14 @@ html.pwa-playing body {
 /* ───────── شاشة الغرفة (مشاهدة معًا قبل البدء) ─────────
    خلفية سينمائية صافية، شعار كبير، وشريط واحد هادئ في الأسفل. لا بطاقات زجاجية ولا تكرار. */
 .pwa-player .pp-lobby {
-  --pl-accent: #c1121f;
+  --pl-accent: var(--danger-solid);
   --pl-bottom: max(18px, env(safe-area-inset-bottom));
   position: absolute;
   inset: 0;
   z-index: 12;
   overflow: hidden;
-  color: #fff;
-  background: #050507;
+  color: var(--text-1);
+  background: var(--bg);
   cursor: auto;
   font-family: inherit;
 }
@@ -885,8 +857,8 @@ html.pwa-playing body {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(to top, rgba(5, 5, 7, 0.96) 0%, rgba(5, 5, 7, 0.72) 26%, rgba(5, 5, 7, 0.12) 58%, rgba(5, 5, 7, 0) 72%),
-    linear-gradient(to bottom, rgba(5, 5, 7, 0.45) 0%, rgba(5, 5, 7, 0) 18%);
+    linear-gradient(to top, rgb(var(--ink) / 0.96) 0%, rgb(var(--ink) / 0.72) 26%, rgb(var(--ink) / 0.12) 58%, rgb(var(--ink) / 0) 72%),
+    linear-gradient(to bottom, rgb(var(--ink) / 0.45) 0%, rgb(var(--ink) / 0) 18%);
 }
 
 .pwa-player .pl-top {
@@ -898,14 +870,14 @@ html.pwa-playing body {
   justify-content: space-between;
   padding: max(18px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left));
 }
-.pwa-player .pl-live { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: rgba(255, 255, 255, 0.86); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
-.pwa-player .pl-live i { width: 8px; height: 8px; border-radius: 50%; background: #5fd49a; box-shadow: 0 0 0 3px rgba(95, 212, 154, 0.18); }
-.pwa-player .pl-live.is-warn i { background: #f2b75b; box-shadow: 0 0 0 3px rgba(242, 183, 91, 0.18); }
+.pwa-player .pl-live { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--text-1); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.pwa-player .pl-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
+.pwa-player .pl-live.is-warn i { background: var(--warning); box-shadow: 0 0 0 3px var(--warning-soft); }
 .pwa-player .pl-close {
   display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
-  border: 0; border-radius: 50%; color: #fff; background: rgba(0, 0, 0, 0.38); cursor: pointer;
+  border: 0; border-radius: 50%; color: var(--text-1); background: var(--shade-2); cursor: pointer;
 }
-.pwa-player .pl-close:hover { background: rgba(0, 0, 0, 0.6); }
+.pwa-player .pl-close:hover { background: var(--shade-3); }
 
 .pwa-player .pl-hero {
   position: absolute;
@@ -918,7 +890,7 @@ html.pwa-playing body {
 }
 .pwa-player .pl-logo { max-width: min(46vw, 520px); max-height: 22vh; object-fit: contain; object-position: right bottom; filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.55)); }
 .pwa-player .pl-title { margin: 0; max-width: 60vw; font-size: clamp(30px, 4.4vw, 56px); font-weight: 800; line-height: 1.12; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6); }
-.pwa-player .pl-meta { margin: 0; font-size: 15px; font-weight: 600; color: rgba(255, 255, 255, 0.78); }
+.pwa-player .pl-meta { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-2); }
 /* الشعار (أو الاسم) بطبقتين كشاشة تحميل المشغّل: رمادية شفافة تحت، وملوّنة فوقها تمتلئ من اليسار بقدر تجهيز فيديوك
  * وتكتمل عند أول إطار. الظل على السفلية وحدها حتى لا تتضاعف الهالة. */
 .pwa-player .pl-mark { display: grid; justify-items: start; }
@@ -936,7 +908,7 @@ html.pwa-playing body {
   align-items: center;
   gap: 18px;
   padding: 18px max(40px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(40px, env(safe-area-inset-left));
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--line-strong);
 }
 .pwa-player .pl-faces { display: flex; flex: none; padding-inline-start: 8px; }
 .pwa-player .pl-face {
@@ -947,11 +919,11 @@ html.pwa-playing body {
   height: 44px;
   margin-inline-start: -8px;
   border-radius: 50%;
-  border: 2px solid #050507;
-  background: #1a1a22;
+  border: 2px solid var(--bg);
+  background: var(--surface-3);
   font-size: 13px;
   font-weight: 800;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--text-2);
 }
 .pwa-player .pl-face > * { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; overflow: hidden; }
 .pwa-player .pl-face.is-host::after {
@@ -962,7 +934,7 @@ html.pwa-playing body {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  border: 2px solid #050507;
+  border: 2px solid var(--bg);
   background: var(--pl-accent);
 }
 /* المدعو الذي لم يدخل، ومن يجهّز: نبض هادئ بدل الإطار المنقّط */
@@ -972,7 +944,7 @@ html.pwa-playing body {
   position: absolute;
   inset: -4px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.45);
+  border: 2px solid var(--veil-5);
   animation: pl-pulse 1.8s ease-out infinite;
 }
 .pwa-player .pl-face.is-failed > * { filter: grayscale(1); opacity: 0.5; }
@@ -981,29 +953,29 @@ html.pwa-playing body {
 
 .pwa-player .pl-info { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .pwa-player .pl-status { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pwa-player .pl-status.is-bad { color: #ff8b8e; }
-.pwa-player .pl-server { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: rgba(255, 255, 255, 0.62); white-space: nowrap; }
-.pwa-player .pl-server bdi { font-weight: 700; color: rgba(255, 255, 255, 0.85); }
-.pwa-player .pl-server-state.is-ok { color: #6fe3a1; }
-.pwa-player .pl-server-state.is-warn { color: #f5c76a; }
-.pwa-player .pl-server-state.is-bad { color: #ff8b8e; }
+.pwa-player .pl-status.is-bad { color: var(--danger); }
+.pwa-player .pl-server { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--text-3); white-space: nowrap; }
+.pwa-player .pl-server bdi { font-weight: 700; color: var(--text-1); }
+.pwa-player .pl-server-state.is-ok { color: var(--success); }
+.pwa-player .pl-server-state.is-warn { color: var(--warning); }
+.pwa-player .pl-server-state.is-bad { color: var(--danger); }
 .pwa-player .pl-dot { opacity: 0.5; }
-.pwa-player .pl-link { padding: 0 2px; border: 0; background: none; color: #fff; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, 0.4); cursor: pointer; }
+.pwa-player .pl-link { padding: 0 2px; border: 0; background: none; color: var(--text-1); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--text-4); cursor: pointer; }
 
 .pwa-player .pl-cta { display: flex; align-items: center; gap: 10px; flex: none; }
 .pwa-player .pl-cta > * { flex-shrink: 0; }
-.pwa-player .pl-icon { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 50%; color: #fff; background: rgba(255, 255, 255, 0.06); cursor: pointer; }
-.pwa-player .pl-icon[aria-expanded="true"] { background: rgba(255, 255, 255, 0.16); }
+.pwa-player .pl-icon { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--text-1); background: var(--veil-1); cursor: pointer; }
+.pwa-player .pl-icon[aria-expanded="true"] { background: var(--veil-3); }
 .pwa-player .pl-go {
   display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 28px;
   box-sizing: border-box; white-space: nowrap;
-  border: 1px solid transparent; border-radius: 999px; color: #fff; background: var(--pl-accent);
+  border: 1px solid transparent; border-radius: 999px; color: var(--text-1); background: var(--pl-accent);
   font: inherit; font-size: 16px; font-weight: 800; cursor: pointer;
 }
-.pwa-player .pl-choose-server { padding-inline: 20px; border-color: rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.1); }
+.pwa-player .pl-choose-server { padding-inline: 20px; border-color: var(--veil-3); background: var(--veil-2); }
 .pwa-player .pl-go:hover { filter: brightness(1.1); }
 .pwa-player .pl-go:disabled { opacity: 0.45; cursor: default; filter: none; }
-.pwa-player .pl-wait { font-size: 14.5px; font-weight: 700; color: rgba(255, 255, 255, 0.7); padding: 0 6px; }
+.pwa-player .pl-wait { font-size: 14.5px; font-weight: 700; color: var(--text-2); padding: 0 6px; }
 
 /* «⋯»: الديلاي */
 .pwa-player .pl-more {
@@ -1015,9 +987,9 @@ html.pwa-playing body {
   width: min(420px, calc(100% - 48px));
   padding: 14px 16px;
   border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: #121218;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-3);
 }
 .pwa-player .pl-more[hidden] { display: none; }
 /* اقتراح سيرفر المضيف: إشعار ثابت فوق الشريط حتى يرد العضو (لا يختفي وحده) */
@@ -1032,11 +1004,11 @@ html.pwa-playing body {
   gap: 12px;
   padding: 14px 16px;
   border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--pl-accent, #8f5cff) 45%, transparent);
-  background: #121218;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  border: 1px solid color-mix(in srgb, var(--pl-accent, var(--accent)) 45%, transparent);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-3);
 }
-.pwa-player .pl-suggest-text { margin: 0; font-size: 14px; line-height: 1.6; color: #f3f4f8; }
+.pwa-player .pl-suggest-text { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-1); }
 .pwa-player .pl-suggest-text bdi { font-weight: 700; }
 .pwa-player .pl-suggest-acts { display: flex; gap: 8px; }
 .pwa-player .pl-suggest-acts .pl-go { flex: 1; justify-content: center; }
@@ -1047,9 +1019,9 @@ html.pwa-playing body {
 .pwa-player .pl-step { flex-shrink: 0; }
 .pwa-player .pl-more-label { flex: 1; display: grid; gap: 2px; }
 .pwa-player .pl-more-label b { font-size: 14.5px; }
-.pwa-player .pl-more-label small { font-size: 12px; color: rgba(255, 255, 255, 0.55); }
-.pwa-player .pl-step { display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 22px; background: rgba(255, 255, 255, 0.07); }
-.pwa-player .pl-step-btn { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; color: #fff; background: rgba(255, 255, 255, 0.1); font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
+.pwa-player .pl-more-label small { font-size: 12px; color: var(--text-4); }
+.pwa-player .pl-step { display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 22px; background: var(--veil-1); }
+.pwa-player .pl-step-btn { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; color: var(--text-1); background: var(--veil-2); font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
 .pwa-player .pl-step output { direction: ltr; unicode-bidi: isolate; min-width: 58px; text-align: center; font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* العدّ التنازلي المشترك */
@@ -1061,11 +1033,11 @@ html.pwa-playing body {
   place-content: center;
   justify-items: center;
   gap: 6px;
-  background: rgba(5, 5, 7, 0.55);
+  background: var(--shade-3);
 }
 .pwa-player .pl-count b { font-size: clamp(96px, 16vw, 180px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .pwa-player .pl-count b.is-tick { animation: pl-tick 0.9s ease-out both; }
-.pwa-player .pl-count span { font-size: 16px; font-weight: 700; color: rgba(255, 255, 255, 0.75); }
+.pwa-player .pl-count span { font-size: 16px; font-weight: 700; color: var(--text-2); }
 @keyframes pl-tick { from { transform: scale(1.35); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1); opacity: 1; } }
 .pwa-player .pp-lobby.is-counting .pl-bar, .pwa-player .pp-lobby.is-counting .pl-more { visibility: hidden; }
 
@@ -1084,7 +1056,7 @@ html.pwa-playing body {
     -webkit-mask-image: linear-gradient(to right, #000 58%, transparent 100%);
     mask-image: linear-gradient(to right, #000 58%, transparent 100%);
   }
-  .pwa-player .pl-shade { background: linear-gradient(to top, rgba(5, 5, 7, 0.92) 0%, rgba(5, 5, 7, 0.4) 22%, rgba(5, 5, 7, 0) 40%), linear-gradient(to bottom, rgba(5, 5, 7, 0.4) 0%, rgba(5, 5, 7, 0) 20%); }
+  .pwa-player .pl-shade { background: linear-gradient(to top, rgb(var(--ink) / 0.92) 0%, rgb(var(--ink) / 0.4) 22%, rgb(var(--ink) / 0) 40%), linear-gradient(to bottom, rgb(var(--ink) / 0.4) 0%, rgb(var(--ink) / 0) 20%); }
   .pwa-player .pl-top { padding-top: max(10px, env(safe-area-inset-top)); }
   .pwa-player .pl-hero { inset-block-end: 96px; inset-inline-end: auto; max-width: 44%; gap: 6px; }
   .pwa-player .pl-logo { max-height: 30vh; max-width: 100%; }
@@ -1106,7 +1078,7 @@ html.pwa-playing body {
     -webkit-mask-image: linear-gradient(to bottom, #000 64%, transparent 100%);
     mask-image: linear-gradient(to bottom, #000 64%, transparent 100%);
   }
-  .pwa-player .pl-shade { background: linear-gradient(to bottom, rgba(5, 5, 7, 0.5), rgba(5, 5, 7, 0) 30%); }
+  .pwa-player .pl-shade { background: linear-gradient(to bottom, rgb(var(--ink) / 0.5), rgb(var(--ink) / 0) 30%); }
   .pwa-player .pl-top { padding-inline: 16px; }
   .pwa-player .pl-hero { position: relative; inset: auto; margin-top: -44px; padding: 0 20px; align-items: center; text-align: center; }
   .pwa-player .pl-logo { max-width: 76vw; max-height: 15vh; object-position: center bottom; }
@@ -1129,7 +1101,7 @@ html.pwa-playing body {
   .pwa-player .pl-status { white-space: normal; font-size: 17px; }
   .pwa-player .pl-cta { margin-top: auto; width: 100%; padding-top: 18px; }
   .pwa-player .pl-go, .pwa-player .pl-wait { flex: 1; justify-content: center; text-align: center; height: 52px; border-radius: 999px; padding-inline: 12px; gap: 6px; }
-  .pwa-player .pl-wait { display: grid; place-items: center; background: rgba(255, 255, 255, 0.07); }
+  .pwa-player .pl-wait { display: grid; place-items: center; background: var(--veil-1); }
   .pwa-player .pl-more { inset: auto 16px calc(84px + var(--pl-bottom)); width: auto; }
   .pwa-player .pl-suggest { inset: auto 16px calc(84px + var(--pl-bottom)); width: auto; }
   .pwa-player .pl-more-row { flex-wrap: wrap; }
@@ -1162,32 +1134,32 @@ html.pwa-playing body {
 .pwa-player .pl-mark { min-height: clamp(64px, 11vw, 150px); visibility: hidden; align-items: end; }
 .pwa-player .pl-mark[data-ready] { visibility: visible; }
 .pwa-player .pl-logo { max-width: min(36vw, 460px); max-height: 20vh; object-position: left bottom; }
-.pwa-player .pl-kind { margin: 4px 0 0; font-size: 14px; font-weight: 700; color: rgba(255, 255, 255, 0.6); }
+.pwa-player .pl-kind { margin: 4px 0 0; font-size: 14px; font-weight: 700; color: var(--text-3); }
 .pwa-player .pl-episode { margin: 0; font-size: clamp(30px, 3.2vw, 48px); font-weight: 900; line-height: 1.1; text-shadow: 0 3px 18px rgba(0, 0, 0, 0.45); }
-.pwa-player .pl-episode-title { display: block; font-size: clamp(14px, 1.3vw, 19px); font-weight: 600; color: rgba(255, 255, 255, 0.78); }
-.pwa-player .pl-steps { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 13.5px; font-weight: 700; color: rgba(255, 255, 255, 0.72); }
+.pwa-player .pl-episode-title { display: block; font-size: clamp(14px, 1.3vw, 19px); font-weight: 600; color: var(--text-2); }
+.pwa-player .pl-steps { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 13.5px; font-weight: 700; color: var(--text-2); }
 .pwa-player .pl-step-bars { display: flex; gap: 4px; direction: ltr; }
-.pwa-player .pl-step-bars i { width: 24px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.16); transition: background 240ms ease; }
-.pwa-player .pl-step-bars i.is-done { background: rgba(255, 255, 255, 0.8); }
+.pwa-player .pl-step-bars i { width: 24px; height: 4px; border-radius: 2px; background: var(--veil-3); transition: background 240ms ease; }
+.pwa-player .pl-step-bars i.is-done { background: var(--paint); }
 .pwa-player .pl-step-bars i.is-now { background: var(--pl-accent); }
-.pwa-player .pl-icon { border-radius: 14px; width: 50px; height: 50px; background: rgba(10, 12, 20, 0.55); border-color: rgba(255, 255, 255, 0.16); }
+.pwa-player .pl-icon { border-radius: 14px; width: 50px; height: 50px; background: color-mix(in srgb, var(--surface-1) 55%, transparent); border-color: var(--line-strong); }
 .pwa-player .pl-icon svg { width: 24px; height: 24px; }
-.pwa-player .pl-go { border-radius: 14px; height: 50px; padding: 0 20px; color: #fff; background: rgba(10, 12, 20, 0.55); border-color: rgba(255, 255, 255, 0.16); }
-.pwa-player .pl-choose-server { padding-inline: 18px; border-color: rgba(255, 255, 255, 0.16); background: rgba(10, 12, 20, 0.55); }
-.pwa-player .pl-go.is-primary { background: var(--pl-accent); border-color: var(--pl-accent); color: var(--pl-on-accent, #fff); }
-.pwa-player .pl-server-val { font-weight: 700; font-size: 14px; color: rgba(255, 255, 255, 0.8); }
+.pwa-player .pl-go { border-radius: 14px; height: 50px; padding: 0 20px; color: var(--text-1); background: color-mix(in srgb, var(--surface-1) 55%, transparent); border-color: var(--line-strong); }
+.pwa-player .pl-choose-server { padding-inline: 18px; border-color: var(--line-strong); background: color-mix(in srgb, var(--surface-1) 55%, transparent); }
+.pwa-player .pl-go.is-primary { background: var(--pl-accent); border-color: var(--pl-accent); color: var(--pl-on-accent, var(--text-1)); }
+.pwa-player .pl-server-val { font-weight: 700; font-size: 14px; color: var(--text-2); }
 /* البدء: صورة الحلقة ← دائرة بمثلث (متمركز بصريًا: المثلث مزاح نحو رأسه) ← «البدء» */
 .pwa-player .pl-start {
   display: inline-flex; align-items: center; gap: 10px; height: 50px; padding: 4px 18px 4px 4px; box-sizing: border-box;
-  border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 14px; background: rgba(10, 12, 20, 0.55);
-  color: rgba(255, 255, 255, 0.55); font: inherit; font-size: 16px; font-weight: 900; cursor: pointer;
+  border: 1px solid var(--line-strong); border-radius: 14px; background: color-mix(in srgb, var(--surface-1) 55%, transparent);
+  color: var(--text-4); font: inherit; font-size: 16px; font-weight: 900; cursor: pointer;
 }
-.pwa-player .pl-start.is-primary { background: var(--pl-accent); border-color: var(--pl-accent); color: var(--pl-on-accent, #fff); }
+.pwa-player .pl-start.is-primary { background: var(--pl-accent); border-color: var(--pl-accent); color: var(--pl-on-accent, var(--text-1)); }
 .pwa-player .pl-start:disabled { cursor: default; }
-.pwa-player .pl-start-thumb { width: 72px; height: 40px; object-fit: cover; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.pwa-player .pl-start-thumb { width: 72px; height: 40px; object-fit: cover; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line-strong); }
 .pwa-player .pl-start:not(.is-primary) .pl-start-thumb { filter: grayscale(0.7) brightness(0.55); }
-.pwa-player .pl-start-play { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
-.pwa-player .pl-start.is-primary .pl-start-play { background: var(--pl-on-accent, #fff); color: var(--pl-accent); }
+.pwa-player .pl-start-play { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--veil-3); }
+.pwa-player .pl-start.is-primary .pl-start-play { background: var(--pl-on-accent, var(--paint)); color: var(--pl-accent); }
 .pwa-player .pl-start-play svg { width: 14px; height: 14px; }
 .pwa-player .pl-start-label { padding-inline-end: 4px; }
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
@@ -1212,7 +1184,7 @@ html.pwa-playing body {
    زر الخروج والبطاقة والشريط. لا تعتيم ثابت على كل الأعمال. */
 .pwa-player .pl-bg::after {
   content: ''; position: absolute; inset: 0; pointer-events: none; opacity: var(--pl-dim, 0); transition: opacity 0.5s ease;
-  background: linear-gradient(to right, rgba(5, 5, 7, 0.86) 0, rgba(5, 5, 7, 0.7) 35%, rgba(5, 5, 7, 0.2) 62%, rgba(5, 5, 7, 0) 80%), rgba(5, 5, 7, 0.18);
+  background: linear-gradient(to right, rgb(var(--ink) / 0.86) 0, rgb(var(--ink) / 0.7) 35%, rgb(var(--ink) / 0.2) 62%, rgb(var(--ink) / 0) 80%), var(--shade-1);
 }
 /* «البدء» بطاقة كبيرة (16:9) فوق الشريط في الجهة المقابلة للشعار: صورة الحلقة تملأها، ودائرة بلون القسم بمثلث تشغيل
    ممتمركز بصريًا، وبلا كتابة (كلمة «البدء» لقارئات الشاشة فقط). الهاتف الطولي (≤760px) يبقى على شكله. */
@@ -1220,23 +1192,23 @@ html.pwa-playing body {
   .pwa-player .pl-start {
     position: absolute; inset-inline-end: max(40px, env(safe-area-inset-left)); bottom: calc(100% + 28px);
     display: grid; place-items: center; width: clamp(320px, 26vw, 520px); height: auto; aspect-ratio: 16 / 9; padding: 0; gap: 0;
-    overflow: hidden; border-radius: 12px; background: #15171f; border: 1px solid rgba(255, 255, 255, 0.14); color: #fff;
-    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
+    overflow: hidden; border-radius: 12px; background: var(--surface-3); border: 1px solid var(--line-strong); color: var(--text-1);
+    box-shadow: var(--shadow-3);
   }
-  .pwa-player .pl-start.is-primary { background: #15171f; border-color: rgba(255, 255, 255, 0.14); }
-  .pwa-player .pl-start::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(to top, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) 45%), rgba(0, 0, 0, 0.14); }
+  .pwa-player .pl-start.is-primary { background: var(--surface-3); border-color: var(--line-strong); }
+  .pwa-player .pl-start::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(to top, rgb(var(--ink) / 0.55), rgb(var(--ink) / 0) 45%), var(--shade-1); }
   .pwa-player .pl-start-thumb { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
   .pwa-player .pl-start:not(.is-primary) .pl-start-thumb { filter: grayscale(0.65) brightness(0.62); }
   .pwa-player .pl-start-play {
     position: relative; z-index: 2; width: clamp(56px, 4.4vw, 84px); height: clamp(56px, 4.4vw, 84px);
-    background: var(--pl-accent); color: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    background: var(--pl-accent); color: var(--text-1); box-shadow: var(--shadow-2);
   }
-  .pwa-player .pl-start.is-primary .pl-start-play { background: var(--pl-accent); color: var(--pl-on-accent, #fff); }
-  .pwa-player .pl-start:not(.is-primary) .pl-start-play { background: rgba(0, 0, 0, 0.55); color: rgba(255, 255, 255, 0.78); box-shadow: none; }
+  .pwa-player .pl-start.is-primary .pl-start-play { background: var(--pl-accent); color: var(--pl-on-accent, var(--text-1)); }
+  .pwa-player .pl-start:not(.is-primary) .pl-start-play { background: var(--shade-3); color: var(--text-2); box-shadow: none; }
   /* التمركز البصري: مركز ثقل المثلث (11.67 من 24) يسبق مركز الإطار قليلًا، فيُزاح نحو رأسه بقدر الفرق (~2.3%) لا أكثر */
   .pwa-player .pl-start-play svg { width: 46%; height: 46%; transform: translateX(2.3%); }
   .pwa-player .pl-start-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; padding: 0; }
-  .pwa-player .pl-start-meta { position: absolute; z-index: 2; inset-inline: 14px; bottom: 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, 0.92); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
+  .pwa-player .pl-start-meta { position: absolute; z-index: 2; inset-inline: 14px; bottom: 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--text-1); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
   .pwa-player .pl-start-meta i { font-style: normal; opacity: 0.6; }
 }
 @media (min-width: 761px) and (min-width: 1024px) and (hover: hover) and (pointer: fine) {
@@ -1249,66 +1221,66 @@ html.pwa-playing body {
 }
 /* «الحلقات» من الغرفة (المضيف): لوحة جانبية بصور الحلقات، الحالية مميّزة، والاختيار ينقل الغرفة كلها */
 .pl-side-wrap { position: absolute; inset: 0; z-index: 30; }
-.pl-side-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); }
-.pl-side { position: absolute; inset-block: 0; inset-inline-start: 0; width: min(500px, 46vw); display: flex; flex-direction: column; background: #0d111a; border-inline-end: 1px solid rgba(255, 255, 255, 0.08); color: #fff; direction: rtl; }
-.pl-side-head { display: flex; align-items: center; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.pl-side-scrim { position: absolute; inset: 0; background: var(--shade-2); }
+.pl-side { position: absolute; inset-block: 0; inset-inline-start: 0; width: min(500px, 46vw); display: flex; flex-direction: column; background: var(--surface-2); border-inline-end: 1px solid var(--line-strong); color: var(--text-1); direction: rtl; }
+.pl-side-head { display: flex; align-items: center; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--line-strong); }
 .pl-side-title { flex: 1; display: grid; gap: 2px; }
 .pl-side-title strong { font-size: 18px; }
-.pl-side-title small { font-size: 13px; color: rgba(255, 255, 255, 0.6); font-weight: 600; }
-.pl-side-close { width: 40px; height: 40px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: #fff; font-size: 22px; cursor: pointer; }
+.pl-side-title small { font-size: 13px; color: var(--text-3); font-weight: 600; }
+.pl-side-close { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--veil-1); color: var(--text-1); font-size: 22px; cursor: pointer; }
 .pl-side-list { flex: 1; overflow-y: auto; padding: 10px; display: grid; align-content: start; gap: 6px; scrollbar-width: thin; }
 .pl-season { padding: 12px 12px 0; display: grid; gap: 8px; }
 .pl-season[hidden] { display: none; }
-.pl-season-btn { position: relative; display: grid; gap: 2px; justify-items: start; padding: 8px 14px 9px; padding-inline-end: 40px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.1); background: #131826; color: #fff; font: inherit; text-align: start; cursor: pointer; }
-.pl-season-btn[aria-expanded="true"] { background: #1b2233; border-color: rgba(255, 255, 255, 0.28); }
-.pl-season-btn small { font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, 0.5); }
+.pl-season-btn { position: relative; display: grid; gap: 2px; justify-items: start; padding: 8px 14px 9px; padding-inline-end: 40px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--text-1); font: inherit; text-align: start; cursor: pointer; }
+.pl-season-btn[aria-expanded="true"] { background: var(--veil-3); border-color: var(--veil-4); }
+.pl-season-btn small { font-size: 12px; font-weight: 700; color: var(--text-4); }
 .pl-season-btn b { font-size: 15px; }
-.pl-season-btn i { position: absolute; inset-inline-end: 14px; top: 50%; translate: 0 -50%; font-style: normal; color: rgba(255, 255, 255, 0.7); }
-.pl-season-menu { max-height: min(52vh, 460px); overflow-y: auto; display: grid; gap: 2px; padding: 6px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.1); background: #1b2233; scrollbar-width: thin; }
+.pl-season-btn i { position: absolute; inset-inline-end: 14px; top: 50%; translate: 0 -50%; font-style: normal; color: var(--text-2); }
+.pl-season-menu { max-height: min(52vh, 460px); overflow-y: auto; display: grid; gap: 2px; padding: 6px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--veil-3); scrollbar-width: thin; }
 .pl-season-menu[hidden] { display: none; }
-.pl-season-opt { display: grid; gap: 2px; justify-items: start; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 10px; background: none; color: #fff; font: inherit; text-align: start; cursor: pointer; }
-.pl-season-opt:hover { background: rgba(255, 255, 255, 0.06); }
+.pl-season-opt { display: grid; gap: 2px; justify-items: start; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 10px; background: none; color: var(--text-1); font: inherit; text-align: start; cursor: pointer; }
+.pl-season-opt:hover { background: var(--veil-1); }
 .pl-season-opt b { font-size: 14.5px; }
-.pl-season-opt.is-on b { color: #8fb8ff; }
+.pl-season-opt.is-on b { color: var(--accent-text); }
 .pl-season-opt.is-on b::before { content: '✓  '; }
-.pl-season-opt small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-season-opt small { font-size: 12.5px; color: var(--text-4); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-ep { display: flex; align-items: center; gap: 12px; padding: 6px; border-radius: 12px; border: 1px solid transparent; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.pl-ep:hover { background: rgba(255, 255, 255, 0.05); }
-.pl-ep.is-on { border-color: var(--pl-accent, #3b82f6); background: rgba(59, 130, 246, 0.12); }
-.pl-ep-img { flex: none; width: 128px; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: #161b27; }
+.pl-ep:hover { background: var(--veil-1); }
+.pl-ep.is-on { border-color: var(--pl-accent, var(--accent)); background: var(--accent-soft); }
+.pl-ep-img { flex: none; width: 128px; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: var(--surface-3); }
 .pl-ep-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pl-ep-text { display: grid; gap: 3px; min-width: 0; }
 .pl-ep-text b { font-size: 15px; }
-.pl-ep-text small { font-size: 12.5px; color: rgba(255, 255, 255, 0.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pl-ep-text em { justify-self: start; font-style: normal; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 6px; background: var(--pl-accent, #3b82f6); }
+.pl-ep-text small { font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-ep-text em { justify-self: start; font-style: normal; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 6px; background: var(--pl-accent, var(--accent)); }
 
 /* ═══════════════════ Glass: أدوات المشغّل (المرحلة 5، الخطة 8.7؛ تشتت 10 على الحافة، الأوراق 0) ═══════════════════
  * تحت html[data-material='glass'] وحدها: المظهر الحالي لا يتغير. الويب: الفيديو في الصفحة نفسها فيكسره الزجاج.
  * ويندوز (overlay.html، صنف desktop-overlay): الفيديو في نافذة mpv مستقلة لا تراها طبقة الأدوات (الخطة F13)،
  * فلا قراءة للخلفية هناك: «مظهر زجاجي» بالصبغة والحافة والظل فقط. شريط التقدم والترجمة لا زجاج عليهما. */
 html[data-material='glass'] .pwa-player :is(.pp-icon, .pp-icon--big, .pp-play, .pp-unlock) {
-  background: rgba(255, 255, 255, 0.07) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.3);
+  background: var(--veil-1) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px var(--line-strong), var(--shadow-2);
   backdrop-filter: var(--g-m2c-player, blur(14px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2c-player, blur(14px) saturate(1.6));
 }
 html[data-material='glass'] .pwa-player .pp-skip {
   /* المظهر الحالي أبيض صلب بـ !important؛ في Glass كبسولة زجاج بنص أبيض (اكتُشف بالتكبير: بقي أبيض) */
-  background: rgba(255, 255, 255, 0.1) !important;
-  color: #fff !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.3);
+  background: var(--veil-2) !important;
+  color: var(--text-1) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px var(--line-strong), var(--shadow-2);
   backdrop-filter: var(--g-m2p-player, blur(14px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2p-player, blur(14px) saturate(1.6));
 }
 html[data-material='glass'] .pwa-player :is(.pp-pill, .pp-next) {
-  background: color-mix(in srgb, var(--surface, #15141b) 55%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.35);
+  background: color-mix(in srgb, var(--surface-1) 55%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px var(--line-strong), var(--shadow-2);
   backdrop-filter: blur(24px) saturate(1.6);
   -webkit-backdrop-filter: blur(24px) saturate(1.6);
 }
 html[data-material='glass'] .pwa-player .pp-sheet {
-  background: color-mix(in srgb, var(--surface, #15141b) 64%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 -18px 50px rgba(0, 0, 0, 0.35);
+  background: color-mix(in srgb, var(--surface-1) 64%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), var(--shadow-up);
   backdrop-filter: blur(30px) saturate(1.6);
   -webkit-backdrop-filter: blur(30px) saturate(1.6);
 }
@@ -1317,21 +1289,21 @@ html.desktop-overlay[data-material='glass'] .pwa-player :is(.pp-icon, .pp-icon--
   -webkit-backdrop-filter: none;
 }
 html.desktop-overlay[data-material='glass'] .pwa-player :is(.pp-icon, .pp-icon--big, .pp-play, .pp-unlock) {
-  background: rgba(20, 18, 28, 0.42) !important;
+  background: color-mix(in srgb, var(--surface-2) 42%, transparent) !important;
 }
 html.desktop-overlay[data-material='glass'] .pwa-player .pp-skip {
-  background: rgba(20, 18, 28, 0.5) !important;
+  background: color-mix(in srgb, var(--surface-2) 50%, transparent) !important;
 }
 html.desktop-overlay[data-material='glass'] .pwa-player :is(.pp-pill, .pp-next, .pp-sheet) {
-  background: color-mix(in srgb, var(--surface, #15141b) 84%, transparent);
+  background: color-mix(in srgb, var(--surface-1) 84%, transparent);
 }
 
 /* أزرار متجاورة = كبسولة زجاج واحدة (كمجموعات أزرار iOS)، لا دوائر متلاصقة (ملاحظة المالك على الجرس والبحث).
  * أدوات الترويسة (.pp-tools) ومجموعتا الشريط السفلي. أزرار الوسط (رجوع 10، تشغيل، تقديم 10) تبقى دوائر متباعدة. */
 html[data-material='glass'] .pwa-player :is(.pp-tools, .pp-group:not(.pp-center)):has(> :is(.pp-icon, .pp-volume, .pp-quality):not([hidden]) ~ :is(.pp-icon, .pp-quality):not([hidden])) {
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.3);
+  background: var(--veil-1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px var(--line-strong), var(--shadow-2);
   backdrop-filter: var(--g-m2p-player, blur(14px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2p-player, blur(14px) saturate(1.6));
 }
@@ -1344,37 +1316,37 @@ html[data-material='glass'] .pwa-player :is(.pp-tools, .pp-group:not(.pp-center)
 html.desktop-overlay[data-material='glass'] .pwa-player :is(.pp-tools, .pp-group:not(.pp-center)) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  background: rgba(20, 18, 28, 0.42);
+  background: color-mix(in srgb, var(--surface-2) 42%, transparent);
 }
 
 /* ── Glass: غرفة المشاهدة معًا (lobby.js: الويب وويندوز). الأزرار زجاج، والزر الأزرق الوحيد (الخطوة الحالية) يبقى بلون القسم.
  * الأوراق الجانبية واللوحات تبقى معتمة (قرار المالك 15 نوفمبر: نصوص الغرفة لا تظهر من خلفها) وتأخذ حافة زجاجية فقط. ── */
 html[data-material='glass'] .pwa-player :is(.pl-close, .pl-icon, .pl-step-btn) {
   border-color: transparent;
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.3);
+  background: var(--veil-1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px var(--line-strong), var(--shadow-2);
   backdrop-filter: var(--g-m2c-player, blur(14px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2c-player, blur(14px) saturate(1.6));
 }
 html[data-material='glass'] .pwa-player .pl-go:not(.is-primary),
 html[data-material='glass'] .pwa-player .pl-start:not(.is-primary) {
   border-color: transparent;
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.3);
+  background: var(--veil-1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px var(--line-strong), var(--shadow-2);
   backdrop-filter: var(--g-m2p-player, blur(14px) saturate(1.6));
   -webkit-backdrop-filter: var(--g-m2p-player, blur(14px) saturate(1.6));
 }
 html[data-material='glass'] .pl-side-close {
   border-color: transparent;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px var(--line-strong);
 }
 html[data-material='glass'] :is(.pwa-player .pl-more, .pl-side) {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 50px rgba(0, 0, 0, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px var(--line-strong), var(--shadow-3);
 }
 html.desktop-overlay[data-material='glass'] .pwa-player :is(.pl-close, .pl-icon, .pl-step-btn, .pl-go:not(.is-primary), .pl-start:not(.is-primary)) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  background: rgba(20, 18, 28, 0.42);
+  background: color-mix(in srgb, var(--surface-2) 42%, transparent);
 }
 
 /* الضغط على أزرار المشغّل والغرفة في Glass: ينتفخ ويضيء (كانت خلفية !important تمنع أي أثر للمس) */
@@ -1383,10 +1355,10 @@ html[data-material='glass'] .pwa-player :is(.pp-icon, .pp-play, .pp-unlock, .pp-
 }
 html[data-material='glass'] .pwa-player :is(.pp-icon, .pp-play, .pp-unlock, .pp-skip, .pl-close, .pl-icon, .pl-step-btn, .pl-go:not(.is-primary)):active {
   scale: 1.1;
-  background: rgba(255, 255, 255, 0.18) !important;
+  background: var(--veil-3) !important;
 }
 html[data-material='glass'] .pwa-player :is(.pp-tools, .pp-group:not(.pp-center)) .pp-icon:active {
   scale: 1;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16) !important;
+  background: var(--veil-3) !important;
 }

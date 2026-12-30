@@ -42,7 +42,9 @@ data class PhoneItem(
 class PhoneNotifier(private val context: Context) {
 
     companion object {
-        const val BRAND = 0xFF8F5CFF.toInt()
+        /** لون دائرة أيقونة الإشعار: فحمي محايد كالتطبيق. الشعار فوقها أبيض، فلا تكون هي بيضاء. */
+        const val BRAND = 0xFF1F1F1F.toInt()
+        const val LIGHT = 0xFFFFFFFF.toInt()
         private const val TAG = "vantara"
         private const val MAX_ART_BYTES = 3_000_000L
 
@@ -82,7 +84,7 @@ class PhoneNotifier(private val context: Context) {
             if (manager.getNotificationChannel(id) != null) continue
             manager.createNotificationChannel(NotificationChannel(id, name, importance).apply {
                 enableLights(true)
-                lightColor = BRAND
+                lightColor = LIGHT
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
             })
         }

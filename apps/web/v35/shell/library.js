@@ -178,7 +178,6 @@ export function createLibrary(ctx) {
 
   const genreLabel = (en) => AR_GENRE[en] ?? CINEMA_GENRES_AR[en] ?? GENRES.find((g) => g.en === en)?.ar ?? en;
 
-  const genreHue = (en) => GENRES.find((g) => g.en === en)?.hue ?? (([...en].reduce((n, c) => n + c.charCodeAt(0), 0) * 37) % 360);
 
   /** صورة كل تصنيف من عمل فيه، ولا تتكرر صورة في بلاطتين (عمل مشهور يحمل تصنيفات كثيرة). */
   function genreCover(type, en, used = new Set()) {
@@ -259,5 +258,5 @@ export function createLibrary(ctx) {
     renderGrid(grid, items);
   }
 
-  return { ANIME_GENRES, CINEMA_GENRES, GENRE_PIN_KEY, genreArtCache, genreCover, genreHue, genreLabel, mixedTrending, openUnifiedResult, pinGenre, renderHistoryList, renderLibrary, renderUnifiedLibrary, resumeRejectedUnifiedOrigin, suspendUnifiedOrigin, unifiedCard, unifiedSurfaces };
+  return { ANIME_GENRES, CINEMA_GENRES, GENRE_PIN_KEY, genreArtCache, genreCover, genreLabel, mixedTrending, openUnifiedResult, pinGenre, renderHistoryList, renderLibrary, renderUnifiedLibrary, resumeRejectedUnifiedOrigin, suspendUnifiedOrigin, unifiedCard, unifiedSurfaces };
 }

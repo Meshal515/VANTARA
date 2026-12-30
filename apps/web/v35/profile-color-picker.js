@@ -74,7 +74,7 @@ export function createProfileColorPicker(host, { label, value, onChange, onValid
     else onValidity();
   };
   root.querySelector('.pc-code').ontoggle = (event) => { if (!event.target.open && invalid) { clearError(); onValidity(); } };
-  for (const color of ['#000000','#201234','#0c1830','#14332d','#7d1f12','#f2e5d4','#ffffff']) {
+  for (const color of ['#000000','#3a3a3a','#0c1830','#14332d','#7d1f12','#f2e5d4','#ffffff']) {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'pc-swatch'; button.dataset.color = color;
     button.style.setProperty('--swatch', color); button.setAttribute('aria-label', `اختر ${color}`);

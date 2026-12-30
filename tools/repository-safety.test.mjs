@@ -1222,3 +1222,12 @@ test('لغة تصميم واحدة: لا لون ولا سطح يُكتب بيد�
   assert.equal(t('.a { border: 3px solid #0b0a0f; box-shadow: 0 18px 40px rgba(0,0,0,.6); }'), '.a { border: 3px solid var(--bg); box-shadow: var(--shadow-3); }');
   assert.equal(t('.v35 .x { --text-1: var(--pf-card-text, #f2f2f2); }'), '.v35 .x { --text-1: var(--pf-card-text, #f2f2f2); }');
 });
+
+test('لا بنفسجي في شيء يُشحن: الويب وويندوز وأندرويد والخادم وبكسلات الصور (أمر المالك، 31 ديسمبر 2026)', async () => {
+  const { purpleText, purpleImages, isPurpleTone, parseColor } = await import('./agent/design-language.mjs');
+  assert.deepEqual(purpleText(), [], 'لون بنفسجي مكتوب. البديل من لغتنا: أبيض أو رمادي، والذهبي للتقييم، والأحمر للخطر، والكهرماني للانتباه');
+  assert.deepEqual(purpleImages(), [], 'صورة مشحونة بنفسجية أو لم تُقس');
+  // العيار يعرف ما كان، ولا يمس المحايد ولا ألوان المعاني
+  for (const c of ['#8f5cff', '#8B3FEF', '#15121c', '#2a2635', '#bba2ff', 'rgba(143, 92, 255, 0.4)', '#a956be']) assert.ok(isPurpleTone(parseColor(c)), c);
+  for (const c of ['#f2f2f2', '#121212', '#ff6b70', '#f5c451', '#4cd293', '#f2b75b', '#c1121f']) assert.ok(!isPurpleTone(parseColor(c)), c);
+});

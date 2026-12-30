@@ -25,14 +25,14 @@
 .v35 .cn-sw-haze.loaded { opacity: 1; }
 /* عمل بلا أي صورة: رقم الموسم مفرّغًا كبيرًا في ضوء هادئ */
 .v35 .cn-sw-plate[data-bare] { background: radial-gradient(90% 70% at 30% 34%, var(--surface-3), transparent 72%); }
-.v35 .cn-sw-plate[data-bare]::before { content: attr(data-bare); position: absolute; left: 22px; top: 86px; font-family: var(--sw-num); font-size: min(64vw, 420px); line-height: 0.8; font-weight: 900; letter-spacing: -0.055em; direction: ltr; color: transparent; -webkit-text-stroke: 2px rgba(255, 255, 255, 0.32); }
+.v35 .cn-sw-plate[data-bare]::before { content: attr(data-bare); position: absolute; left: 22px; top: 86px; font-family: var(--sw-num); font-size: min(64vw, 420px); line-height: 0.8; font-weight: 900; letter-spacing: -0.055em; direction: ltr; color: transparent; -webkit-text-stroke: 2px var(--text-4); }
 /* النافذة تملك تلاشيها: ستاران ثابتان ينتهيان بلون الصفحة نفسه، والمشهد يتحرك خلفهما */
-.v35 .cn-detail.cn-detail.cn-sw > .cn-detail-art::before { content: ''; position: absolute; inset: 0 0 auto; z-index: 1; height: 130px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent); animation: none; }
+.v35 .cn-detail.cn-detail.cn-sw > .cn-detail-art::before { content: ''; position: absolute; inset: 0 0 auto; z-index: 1; height: 130px; background: linear-gradient(to bottom, rgb(var(--ink) / 0.72), transparent); animation: none; }
 .v35 .cn-detail.cn-sw > .cn-detail-art::after {
   z-index: 1;
   inset: auto 0 -1px;
   height: 78%;
-  background: linear-gradient(to top, var(--bg) 6%, rgba(0, 0, 0, 0.78) 34%, rgba(0, 0, 0, 0.3) 68%, transparent);
+  background: linear-gradient(to top, var(--bg) 6%, rgb(var(--ink) / 0.78) 34%, rgb(var(--ink) / 0.3) 68%, transparent);
 }
 .v35 .cn-detail.cn-sw > .cn-detail-body { position: relative; z-index: 2; margin: calc(-1 * var(--sw-up)) 0 0; max-width: none; padding: 0 var(--sw-g); text-align: start; }
 .v35 .cn-detail.cn-sw .cn-detail-mark { justify-content: flex-start; height: 74px; margin: 0; }
@@ -51,11 +51,11 @@
 .v35.v35 .cn-detail.cn-sw #cinemaPlay:disabled { background: var(--surface-2); color: var(--text-2); }
 .v35 .cn-sw-reel { margin-top: 16px; }
 .v35 .cn-sf-ticks { display: flex; gap: 3px; }
-.v35 .cn-sf-ticks i { flex: 1; min-width: 0; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.26); }
-.v35 .cn-sf-ticks i.half { background: linear-gradient(to left, var(--accent) 50%, rgba(255, 255, 255, 0.26) 50%); }
+.v35 .cn-sf-ticks i { flex: 1; min-width: 0; height: 4px; border-radius: 2px; background: var(--veil-4); }
+.v35 .cn-sf-ticks i.half { background: linear-gradient(to left, var(--accent) 50%, rgb(255 255 255 / 0.26) 50%); }
 .v35 .cn-sf-ticks i.seen { background: var(--accent); }
-.v35 .cn-sf-ticks i.soon { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34); }
-.v35 .cn-sf-ticks--line { overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, 0.26); }
+.v35 .cn-sf-ticks i.soon { background: none; box-shadow: inset 0 0 0 1px var(--veil-4); }
+.v35 .cn-sf-ticks--line { overflow: hidden; border-radius: 2px; background: var(--veil-4); }
 .v35 .cn-sf-ticks--line i { background: var(--accent); transform-origin: right; }
 .v35 .cn-sw-reel .cn-eps-count { margin: 8px 0 0; min-height: 20px; font-size: 13px; font-weight: 500; line-height: 20px; color: var(--text-2); }
 .v35 .cn-detail.cn-sw .cn-resume { max-width: none; margin-top: 16px; color: var(--text-2); font-size: 13px; }
@@ -79,7 +79,7 @@
   direction: ltr;
   white-space: nowrap;
   color: transparent;
-  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.42);
+  -webkit-text-stroke: 1.5px var(--text-4);
   background: linear-gradient(170deg, var(--surface-3), var(--surface-1)) 50% 50% / cover no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
@@ -111,7 +111,7 @@
 .v35 .cn-detail.cn-sw .cn-ep-row { position: relative; display: grid; grid-template-columns: 46% minmax(0, 1fr); gap: 0; align-items: center; min-height: 112px; padding: 0; opacity: 1; }
 .v35 .cn-detail.cn-sw .cn-ep-art { align-self: stretch; aspect-ratio: auto; min-height: 112px; border-radius: 0; background: none; }
 .v35 .cn-detail.cn-sw .cn-ep-art > .cn-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.v35 .cn-detail.cn-sw .cn-ep-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to right, var(--bg) 1%, rgba(0, 0, 0, 0.5) 26%, transparent 58%); }
+.v35 .cn-detail.cn-sw .cn-ep-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to right, var(--bg) 1%, rgb(var(--ink) / 0.5) 26%, transparent 58%); }
 .v35 .cn-detail.cn-sw .cn-ep-play { display: none; }
 .v35 .cn-detail.cn-sw .cn-ep-copy { position: relative; z-index: 1; gap: 3px; padding: 12px 6px 12px var(--sw-g); }
 .v35 .cn-detail.cn-sw .cn-ep-top { gap: 9px; align-items: baseline; }
@@ -119,12 +119,12 @@
 .v35 .cn-detail.cn-sw .cn-ep-title { font-size: 15px; line-height: 1.35; font-weight: 700; color: var(--text-1); }
 .v35 .cn-detail.cn-sw .cn-ep-sub { font-size: 13px; font-weight: 500; color: var(--text-2); }
 .v35 .cn-detail.cn-sw .cn-ep-over { font-size: 13px; line-height: 1.5; color: var(--text-3); }
-.v35 .cn-detail.cn-sw .cn-ep-seen { top: 10px; inset-inline-start: 12px; width: 32px; height: 32px; background: rgba(0, 0, 0, 0.55); }
+.v35 .cn-detail.cn-sw .cn-ep-seen { top: 10px; inset-inline-start: 12px; width: 32px; height: 32px; background: var(--shade-3); }
 .v35 .cn-detail.cn-sw .cn-ep-seen[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
 .v35 .cn-detail.cn-sw .cn-ep-title:dir(ltr) { padding-right: 1em; margin-right: -1em; }
 /* بلا لقطة: رقم الحلقة مفرّغًا مكانها */
 .v35 .cn-detail.cn-sw .cn-ep.bare .cn-ep-art { display: grid; place-items: center; background: linear-gradient(to left, var(--surface-1), var(--bg)); }
-.v35 .cn-detail.cn-sw .cn-ep.bare .cn-ep-art::before { content: attr(data-no); font-family: var(--sw-num); font-size: 84px; line-height: 0.8; font-weight: 900; letter-spacing: -0.05em; color: transparent; -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.4); }
+.v35 .cn-detail.cn-sw .cn-ep.bare .cn-ep-art::before { content: attr(data-no); font-family: var(--sw-num); font-size: 84px; line-height: 0.8; font-weight: 900; letter-spacing: -0.05em; color: transparent; -webkit-text-stroke: 1.5px var(--text-4); }
 .v35 .cn-detail.cn-sw .cn-ep.bare .cn-ep-no { display: none; }
 .v35 .cn-detail.cn-sw .cn-ep.seen .cn-ep-art > .cn-img { opacity: 0.45; }
 .v35 .cn-detail.cn-sw .cn-ep.seen .cn-ep-title { color: var(--text-2); }
@@ -138,7 +138,7 @@
   .v35 .cn-detail.cn-sw .cn-ep.now:first-child { margin-top: 0; }
   .v35 .cn-detail.cn-sw .cn-ep.now .cn-ep-row { display: block; min-height: 0; }
   .v35 .cn-detail.cn-sw .cn-ep.now .cn-ep-art { aspect-ratio: 16 / 10.4; }
-  .v35 .cn-detail.cn-sw .cn-ep.now .cn-ep-art::after { inset: 0 0 -1px; background: linear-gradient(to bottom, var(--bg), transparent 16%), linear-gradient(to top, var(--bg) 2%, rgba(0, 0, 0, 0.72) 32%, transparent 68%); }
+  .v35 .cn-detail.cn-sw .cn-ep.now .cn-ep-art::after { inset: 0 0 -1px; background: linear-gradient(to bottom, var(--bg), transparent 16%), linear-gradient(to top, var(--bg) 2%, rgb(var(--ink) / 0.72) 32%, transparent 68%); }
   .v35 .cn-detail.cn-sw .cn-ep.now .cn-ep-copy { position: relative; margin-top: -78px; padding: 0 var(--sw-g); }
   .v35 .cn-detail.cn-sw .cn-ep.now .cn-ep-no { font-size: 34px; }
   .v35 .cn-detail.cn-sw .cn-ep.now .cn-ep-title { font-size: 21px; font-weight: 800; }
@@ -148,7 +148,7 @@
 }
 .v35 .cn-detail.cn-sw .cn-ep.here { box-shadow: inset -3px 0 0 var(--accent); }
 .v35 .cn-ep-kick { justify-self: start; font-size: 13px; font-weight: 700; color: var(--text-1); }
-.v35 .cn-detail.cn-sw .cn-ep.now .cn-ep-play { display: grid; inset: 40% auto auto 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; z-index: 1; border-radius: var(--cn-r, 6px); background: rgba(255, 255, 255, 0.94); color: #000; }
+.v35 .cn-detail.cn-sw .cn-ep.now .cn-ep-play { display: grid; inset: 40% auto auto 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; z-index: 1; border-radius: var(--cn-r, 6px); background: var(--paint); color: var(--on-paint); }
 .v35 .cn-detail.cn-sw .cn-ep.now .cn-ep-play svg { width: 24px; height: 24px; }
 
 /* ───── باب الموسم التالي ───── */
@@ -156,12 +156,12 @@
 .v35 .cn-sw-onward-art { position: absolute; inset: 2px 0; z-index: -2; }
 .v35 .cn-sw-onward-art > .cn-img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .cn-sw-onward-art > .cn-img.loaded { opacity: 1; }
-.v35 .cn-sw-onward::before { content: ''; position: absolute; inset: -1px; z-index: -1; background: linear-gradient(to bottom, var(--bg), transparent 34%), linear-gradient(to top, var(--bg) 3%, rgba(0, 0, 0, 0.6) 40%, transparent 80%); }
+.v35 .cn-sw-onward::before { content: ''; position: absolute; inset: -1px; z-index: -1; background: linear-gradient(to bottom, var(--bg), transparent 34%), linear-gradient(to top, var(--bg) 3%, rgb(var(--ink) / 0.6) 40%, transparent 80%); }
 .v35 .cn-sw-onward-copy { position: absolute; inset: auto var(--sw-g) 26px; display: grid; gap: 4px; }
 .v35 .cn-sw-onward-copy > small { font-size: 14px; font-weight: 700; color: var(--text-1); }
 .v35 .cn-sw-onward-copy > b { font-size: 32px; line-height: 1.2; font-weight: 800; }
 .v35 .cn-sw-onward-copy > span { font-size: 14px; font-weight: 600; color: var(--text-2); }
-.v35 .cn-sw-onward-no { position: absolute; z-index: -1; left: calc(var(--sw-g) - 6px); bottom: 4px; font-family: var(--sw-num); font-size: 230px; line-height: 0.8; font-weight: 900; letter-spacing: -0.055em; direction: ltr; color: rgba(0, 0, 0, 0.22); -webkit-text-stroke: 2px rgba(255, 255, 255, 0.62); }
+.v35 .cn-sw-onward-no { position: absolute; z-index: -1; left: calc(var(--sw-g) - 6px); bottom: 4px; font-family: var(--sw-num); font-size: 230px; line-height: 0.8; font-weight: 900; letter-spacing: -0.055em; direction: ltr; color: rgb(10 10 10 / 0.22); -webkit-text-stroke: 2px var(--text-3); }
 
 /* ───── عن المسلسل، البطولة، قد يعجبك ───── */
 .v35 .cn-detail.cn-sw :is(.cn-about, .cn-cast, .cn-credits, .cn-similar) { max-width: none; margin-top: 44px; }
@@ -184,7 +184,7 @@
  * المشهد بعرض الصفحة وكلامه على طرفه الأيمن، والأبواب صف واحد تحته، والحلقات لوحات كبيرة بلا إطار. */
 @media (min-width: 700px) {
   .v35 .cn-detail.cn-sw { --sw-g: 40px; --sw-art: clamp(500px, calc(100svh - 250px), 820px); --sw-up: 372px; --sw-copy: 236px; --sw-no: clamp(150px, 13vw, 210px); }
-  .v35 .cn-detail.cn-sw > .cn-detail-art::after { height: 100%; background: linear-gradient(to top, var(--bg) 1%, rgba(0, 0, 0, 0.5) 26%, transparent 56%), linear-gradient(to left, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.46) 34%, transparent 62%); }
+  .v35 .cn-detail.cn-sw > .cn-detail-art::after { height: 100%; background: linear-gradient(to top, var(--bg) 1%, rgb(var(--ink) / 0.5) 26%, transparent 56%), linear-gradient(to left, rgb(var(--ink) / 0.88), rgb(var(--ink) / 0.46) 34%, transparent 62%); }
   .v35 .cn-detail.cn-sw .cn-detail-mark { height: 110px; max-width: none; }
   .v35 .cn-detail.cn-sw .cn-detail-mark .cn-mark-logo { max-height: 110px; max-width: min(400px, 60%); }
   .v35 .cn-detail.cn-sw .cn-detail-mark .cn-mark-text { font-size: 40px; max-width: 620px; }
@@ -206,7 +206,7 @@
   .v35 .cn-detail.cn-detail.cn-sw .cn-eps { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 40px 26px; margin-inline: 0; }
   .v35 .cn-detail.cn-sw .cn-ep-row { display: block; min-height: 0; }
   .v35 .cn-detail.cn-sw .cn-ep-art { aspect-ratio: 16 / 9; min-height: 0; border-radius: var(--cn-r, 6px); }
-  .v35 .cn-detail.cn-sw .cn-ep-art::after { inset: 0 0 -1px; background: linear-gradient(to top, var(--bg) 2%, rgba(0, 0, 0, 0.62) 22%, transparent 56%); }
+  .v35 .cn-detail.cn-sw .cn-ep-art::after { inset: 0 0 -1px; background: linear-gradient(to top, var(--bg) 2%, rgb(var(--ink) / 0.62) 22%, transparent 56%); }
   .v35 .cn-detail.cn-sw .cn-ep-art > .cn-img { transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1); }
   .v35 .cn-detail.cn-sw .cn-ep-copy { position: relative; margin-top: -34px; padding: 0; gap: 5px; }
   .v35 .cn-detail.cn-sw .cn-ep-top { gap: 12px; }
@@ -222,7 +222,7 @@
 
   .v35 .cn-sw-onward { min-height: 420px; margin-top: 56px; }
   .v35 .cn-sw-onward-art > .cn-img { object-position: 50% 30%; }
-  .v35 .cn-sw-onward::before { background: linear-gradient(to bottom, var(--bg), transparent 34%), linear-gradient(to top, var(--bg) 3%, transparent 60%), linear-gradient(to left, rgba(0, 0, 0, 0.8), transparent 60%); }
+  .v35 .cn-sw-onward::before { background: linear-gradient(to bottom, var(--bg), transparent 34%), linear-gradient(to top, var(--bg) 3%, transparent 60%), linear-gradient(to left, rgb(var(--ink) / 0.8), transparent 60%); }
   .v35 .cn-sw-onward-copy { bottom: 54px; }
   .v35 .cn-sw-onward-copy > b { font-size: 48px; }
   .v35 .cn-sw-onward-no { left: 60px; bottom: 34px; font-size: 340px; }
@@ -235,7 +235,7 @@
   .v35 .cn-sf-season:not(.active):hover .cn-sf-no { filter: brightness(1.5) saturate(1.15); }
   .v35 .cn-sf-season:hover .cn-sf-sub { color: var(--text-1); }
   .v35 .cn-detail.cn-sw .cn-ep:not(.soon):hover .cn-ep-art > .cn-img { transform: scale(1.03); }
-  .v35 .cn-detail.cn-sw .cn-ep:not(.now):not(.soon):hover .cn-ep-play { display: grid; inset: 50% auto auto 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; z-index: 1; border-radius: var(--cn-r, 6px); background: rgba(255, 255, 255, 0.94); color: #000; }
+  .v35 .cn-detail.cn-sw .cn-ep:not(.now):not(.soon):hover .cn-ep-play { display: grid; inset: 50% auto auto 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; z-index: 1; border-radius: var(--cn-r, 6px); background: var(--paint); color: var(--on-paint); }
   .v35 .cn-sf-rail { flex-wrap: wrap; overflow: visible; row-gap: 26px; }
 }
 
