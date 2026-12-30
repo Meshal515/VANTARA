@@ -15,6 +15,7 @@
 // الـPWA: جسور الويب قبل أي وحدة تسأل عن الإضافات الأصلية. داخل الـAPK لا يفعل شيئًا.
 import './pwa/boot.js';
 import './lib/native-listeners.js';
+import { watchDetachedImages } from './lib/detached-images.js';
 import { runMigrations } from './lib/migrations.js';
 import { supports } from './lib/capabilities.js';
 import { RELEASE, releaseNotesFor } from './lib/release.js';
@@ -1861,6 +1862,7 @@ void globalThis.Capacitor?.Plugins?.App?.getLaunchUrl?.()?.then?.((launch) => {
   const target = notificationLinkTarget(launch?.url);
   if (target) setTimeout(() => sync.signedIn && openNotificationTarget(target), 1500);
 })?.catch?.(() => {});
+watchDetachedImages();
 globalThis.Capacitor?.Plugins?.App?.addListener?.('appUrlOpen', (event) => {
   const target = notificationLinkTarget(event?.url);
   if (target) openNotificationTarget(target);

@@ -77,6 +77,22 @@ for (const [name, make] of [['IndexedDB', () => createIndexedDbBackend(indexedDB
       expect((await s.timeline('manga', { limit: 5 })).events.map((e) => e.id)).toEqual(['r2', 'r1']);
     });
 
+    it('أول قراءة عالقة على الجسر: ما وصل من الشبكة يُعرض الآن، وصاحب القراءة الأولى يستلم القائمة كاملة، ولا يضيع الأقدم', async () => {
+      const real = make(); let hold = null;
+      const backend = { ...real, timeline: async (a) => { await (a.before ? null : hold); return real.timeline(a); }, putEvents: async (a) => { await hold; return real.putEvents(a); } };
+      const s = openLatestStore({ account: `a-${name}-stuck`, backend });
+      await s.putEvents([ev({ id: 's1', at: 100 }), ev({ id: 's2', at: 90 })]);
+      let open; hold = new Promise((r) => { open = r; });
+      const boot = s.timeline('manga', { limit: 10 });
+      const saving = s.putEvents([ev({ id: 's9', at: 900 }), ev({ id: 's8', at: 800 })]);
+      const now = await Promise.race([s.timeline('manga', { limit: 10 }), new Promise((r) => { setTimeout(() => r(null), 200); })]);
+      expect(now?.events.map((e) => e.id)).toEqual(['s9', 's8']);
+      expect((await s.timeline('manga', { limit: 10, before: now.next })).events.map((e) => e.id)).toEqual(['s1', 's2']);
+      // قسم آخر لا جديد فيه ينتظر قراءته هو
+      open(); await saving;
+      expect((await boot).events.map((e) => e.id)).toEqual(['s9', 's8', 's1', 's2']);
+    });
+
     it('كل حساب في قاعدة منفصلة', async () => {
       const b = make();
       const one = openLatestStore({ account: `p-${name}`, backend: b }), two = openLatestStore({ account: `q-${name}`, backend: b });

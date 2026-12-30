@@ -201,7 +201,10 @@ export function openLatestStore({ account, backend = pickBackend() } = {}) {
       if (before || work) return pageOf(await backend.timeline({ account: acc, section, before, limit: n, work }), n);
       const head = heads.get(section), fresh = unsaved(section);
       if (fresh.length && head?.n >= n) return pageOf(lay(head.rows, fresh, head.n), n);
+      // أول قراءة ما زالت على الجسر والجديد وصل: يُعرض وحده الآن، ومن طلب الأولى يستلم القائمة كاملة حين ترد. الأقدم منه بمؤشره
+      if (fresh.length && [...reading].some((r) => r.section === section)) return { ...pageOf(lay([], fresh, n), n), next: cursorOf([...fresh].sort(newestFirst).slice(0, n).at(-1)) };
       const seen = [];
+      seen.section = section;
       reading.add(seen);
       try {
         const rows = lay(await backend.timeline({ account: acc, section, before, limit: n, work }), seen.filter((e) => e.section === section), n);
