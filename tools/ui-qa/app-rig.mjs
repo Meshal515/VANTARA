@@ -69,11 +69,15 @@ const NATIVE = ({ installed, sourceDelay }) => {
     episodes: async () => ({ episodes: Array.from({ length: 24 }, (_, i) => ({ number: i + 1, copies: [{ sourceId: 'fxanime', url: `/a/1/${i + 1}` }] })) }),
     prepare: async ({ session, episode }) => {
       calls.calls.push({ name: 'anime.prepare', at: performance.now(), episode });
-      const route = { id: 'r1', sourceId: 'fxanime', sourceName: 'مصدر أنمي', server: 'Fixture', quality: 1080, state: 'READY', variant: 'SUB', type: 'MP4' };
+      const route = { id: 'r1', sourceId: 'fxanime', sourceName: 'مصدر أنمي', server: 'Fixture', quality: 1080, code: 'FX', state: 'READY', variant: 'SUB', type: 'MP4', probed: true, candidates: ['c1'] };
+      anime.last = { routes: [route], done: true };
       setTimeout(() => { anime.emit('route', { session, route }); anime.emit('prepared', { session, ready: 1 }); }, calls.delay);
       return { session, routes: [route], state: 'READY' };
     },
     extend: async () => ({ added: 0 }),
+    routes: async () => anime.last ?? { routes: [], done: false },
+    best: async () => ({ candidate: 'c1', code: 'FX' }),
+    pick: async () => ({ candidate: 'c1' }),
     open: async (a) => { (window.__opened ??= []).push(a); return { ok: true, started: true, reason: 'closed', positionMs: 600000, durationMs: 1440000 }; },
     play: async (a) => { (window.__opened ??= []).push(a); return { ok: true, started: true, reason: 'closed', positionMs: 600000, durationMs: 1440000 }; },
     close: async () => ({}), cancel: async () => ({}), warmArt: async () => ({}), status: async () => ({ sources: [] }),
@@ -85,6 +89,12 @@ const NATIVE = ({ installed, sourceDelay }) => {
       ExtensionEngine, AnimeEngine,
       App: { addListener: app.addListener, getLaunchUrl: async () => null, exitApp: async () => { window.__exited = true; }, minimizeApp: async () => { window.__exited = true; } },
       SystemUi: { deviceId: async () => ({ id: 'fixture-device-0001' }), immersive: async () => ({}), mainThreadStalls: async () => ({}) },
+      // سجل مواضع المشاهدة كما في WatchJournal.kt: يبقى على «القرص» حتى تقرّه الواجهة
+      FollowTime: {
+        addListener: async () => ({ remove: async () => {} }), pending: async () => ({ items: [] }), acknowledge: async () => ({}), reader: async () => ({}),
+        watched: async ({ userId }) => ({ items: JSON.parse(localStorage.getItem('__fake.watched') ?? '[]').filter((x) => x.userId === userId) }),
+        watchedDone: async ({ ids }) => { localStorage.setItem('__fake.watched', JSON.stringify(JSON.parse(localStorage.getItem('__fake.watched') ?? '[]').filter((x) => !ids.includes(x.id)))); },
+      },
       Haptics: { impact: async () => ({}), selectionChanged: async () => ({}) },
     },
   };

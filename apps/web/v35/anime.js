@@ -93,17 +93,22 @@ export function addToAnimeList(m) {
 export function readWatch(userId = null) {
   return readJson(watchKey(userId), {});
 }
-/** يُنادى من المشغّل: يحفظ موضع الحلقة، ويعلّمها مُشاهدة عند 80% من التغطية الفعلية (+ التخطي الرسمي). */
-export function recordWatch(m, episode, position, duration, userId = null, watchedRatio = null) {
+/**
+ * يُنادى من المشغّل: يحفظ موضع الحلقة، ويعلّمها مُشاهدة عند 80% من التغطية الفعلية (+ التخطي الرسمي).
+ * `at`: وقت قياس سابق (lib/watch-recovery.js)؛ لا يجعل حلقته «آخر حلقة» إن شوهد بعدها غيرها.
+ */
+export function recordWatch(m, episode, position, duration, userId = null, watchedRatio = null, at = null) {
   const all = readWatch(userId);
   const w = all[m.id] ?? { id: m.id, episodes: {} };
   Object.assign(w, { title: m.title, poster: m.poster ?? m.posterSmall, banner: m.banner, color: m.color, total: m.episodes ?? null, format: m.format ?? null });
   delete w._remoteOnly; // شُغّل هنا فعلًا: سجل جهاز كامل
   const effectiveRatio = Number.isFinite(watchedRatio) ? watchedRatio : (duration > 0 ? position / duration : 0);
   const done = duration > 0 && effectiveRatio >= 0.8;
-  w.episodes[episode] = { position, duration, at: Date.now(), done: done || Boolean(w.episodes[episode]?.done) };
-  w.episode = episode;
-  w.at = Date.now();
+  w.episodes[episode] = { position, duration, at: at ?? Date.now(), done: done || Boolean(w.episodes[episode]?.done) };
+  if (at === null || !(w.at > at)) {
+    w.episode = episode;
+    w.at = at ?? Date.now();
+  }
   all[m.id] = w;
   writeJson(watchKey(userId), all);
 }
@@ -1019,6 +1024,10 @@ export function createAnime(deps) {
       get deps() { return deps; },
       get state() { return state; },
       get currentUser() { return currentUser; },
+      get account() { return account; },
+      get readWatch() { return readWatch; },
+      get recordWatch() { return recordWatch; },
+      get repaintRows() { return repaintRows; },
     }));
   }
   function flushOutbox() { return animePlaybackSection().flushOutbox.apply(this, arguments); }
@@ -1889,5 +1898,5 @@ export function createAnime(deps) {
   }
 
   const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } discover.destroy(); };
-  return { show, loadHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, destroy };
+  return { show, loadHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }
