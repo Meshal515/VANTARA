@@ -376,3 +376,12 @@ test('a row without a link or a title is left out alone', async () => {
   const page = await engine.call('search', { sourceId: `${PKG}#${SRC}`, query: 'x', page: 1 });
   assert.deepEqual(page.mangas.map((m) => m.url), ['/a']);
 });
+
+test('an extension that sends the user to its site page says so, without a button that cannot help here', async () => {
+  const t = setup();
+  await t.engine.call('addRepo', { url: ROOT });
+  await t.engine.call('installExtension', { repo: ROOT, pkg: PKG });
+  const request = t.fake.runtime.request;
+  t.fake.runtime.request = async (p, o) => (typeof o?.body === 'string' && o.body.includes('fetchSourceManga') ? new Response(JSON.stringify({ data: { fetchSourceManga: null }, errors: [{ message: 'java.io.IOException: captcha detected. Open in WebView to solve manually' }] })) : request(p, o));
+  await assert.rejects(t.engine.call('popular', { sourceId: `${PKG}#${SRC}`, page: 1 }), (e) => e.code === 'SITE_PAGE_REQUIRED' && /تطبيق الجوال/.test(e.message));
+});

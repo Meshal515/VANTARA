@@ -143,7 +143,7 @@ export async function verify(sourceId) {
     if(nativeVerificationPlugin()){
       const sources=(await call('sources'))?.sources??[];
       const source=sources.find(s=>s.id===sourceId);
-      return await verifySourceDomains({domains:[source?.domain].filter(Boolean),sourceName:source?.name,retry:()=>call('verify',{sourceId})});
+      return await verifySourceDomains({domains:[source?.domain].filter(Boolean),sourceId,sourceName:source?.name,retry:()=>call('verify',{sourceId})});
     }
     return (await call('verify', { sourceId })) ?? { ok: false, error: 'المحرك غير متاح' };
   } catch (e) {

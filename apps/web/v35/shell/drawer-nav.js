@@ -2,7 +2,7 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { promptSourceWorkType } from '../addon-navigation.js';
 import { diagnoseManagedAddon } from '../../addons/native-catalog.js';
-import { isSourceChallenge } from '../../lib/source-verification.js';
+import { isSourceChallenge, nativeVerificationPlugin } from '../../lib/source-verification.js';
 import { renderAddonsHub } from '../addons-hub.js';
 import { renderSourceMode } from '../source-mode.js';
 import { resolveSourceIdentity, withOfficialIdentity } from '../source-identity.js';
@@ -336,7 +336,7 @@ export function createDrawerNav(ctx) {
       }
     }
     const adapter = nativeAdapter ?? addons.adapter(addon.key);
-    const verify = nativeAdapter && addon.sourceId ? (error, retry) => ctx.sourceVerification.beginSource({
+    const verify = nativeAdapter && addon.sourceId || nativeVerificationPlugin() ? (error, retry) => ctx.sourceVerification.beginSource({
       host: error?.data?.verificationHost ?? error?.verificationHost
         ?? /^Cloudflare wants a human check for ([^;]+);/.exec(error?.message ?? '')?.[1],
       domains: [addon.homepage, addon.domain, ...(addon.domains ?? [])].filter(Boolean),

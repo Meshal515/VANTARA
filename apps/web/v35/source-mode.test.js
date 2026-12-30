@@ -516,3 +516,29 @@ it('مصدر يطلب تحقق Cloudflare: زر «تحقّق الآن» لا إ�
   expect(view.querySelector('.up-title').textContent).toBe('One Piece');
   view.close();
 });
+
+it('a page waiting for its site reloads by itself when the check is passed on another screen', async () => {
+  const { createSourceVerification } = await import('../lib/source-verification.js');
+  const plugin = { pending: async () => ({ pending: [] }), addListener: async () => ({ remove: async () => {} }), begin: vi.fn(async ({ host }) => ({ host, state: 'verified' })) };
+  const elsewhere = createSourceVerification({ plugin });
+  await elsewhere.ready;
+  let calls = 0;
+  const view = renderSourceMode({
+    addon: { key: 'k', name: 'Site', sourceId: 's', homepage: 'https://www.site.example', contentTypes: ['anime'], capabilities: ['home', 'search'] },
+    adapter: { home: async () => { if (++calls === 1) throw Object.assign(new Error('الموقع يطلب تحققًا'), { code: 'VERIFICATION_REQUIRED' }); return { items: [{ id: 'w', title: 'One Piece' }] }; } },
+    onVerify: vi.fn(),
+  });
+  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
+  await settle();
+  expect(view.querySelector('.addon-source-error')).toBeTruthy();
+  elsewhere.require({ host: 'unrelated.example', state: 'required' });
+  await elsewhere.begin('unrelated.example');
+  await settle();
+  expect(calls).toBe(1);
+  elsewhere.require({ host: 'site.example', state: 'required' });
+  await elsewhere.begin('site.example');
+  await settle();
+  expect(calls).toBe(2);
+  expect(view.querySelector('.up-title').textContent).toBe('One Piece');
+  view.close(); elsewhere.close();
+});

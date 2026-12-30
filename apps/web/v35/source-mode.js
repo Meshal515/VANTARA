@@ -1,5 +1,5 @@
 import { publicUrl } from "../addons/manifest.js";
-import { isSourceChallenge } from "../lib/source-verification.js";
+import { isSourceChallenge, onSourceVerified, verificationCovers } from "../lib/source-verification.js";
 import { pulseView } from "../addons/source-pulse.js";
 import { nativeCover } from "./covers.js";
 import { imageLoadingNode, imageFallbackNode } from "./image-loading.js";
@@ -139,6 +139,8 @@ export function renderSourceMode({
   heading.append(eyebrow, name, status);
   header.append(mark, heading);
   let verifying = false;
+  // الصفحة تنتظر تحقق موقعها: أُكمل من شاشة أخرى؟ يُعاد الطلب نفسه هنا بلا ضغطة ثانية
+  let waiting = null;
   const paintStatus = () => {
     if (!pulse || !addon.key) return void (status.hidden = !verifying);
     status.hidden = false;
@@ -571,6 +573,7 @@ export function renderSourceMode({
           : state.tab === "home" ? "آخر التحديثات بلا أعمال الآن."
           : "المصدر استجاب بلا أعمال الآن.";
       failures = 0;
+      waiting = null;
       autoMore = true;
       paintStatus();
       if (!append && !state.query) setTimeout(prefetchTabs, 400);
@@ -595,6 +598,7 @@ export function renderSourceMode({
           more.hidden = false;
         }
         const challenge = isSourceChallenge(error);
+        waiting = challenge ? { options: { append, previousPage }, page: requestedPage, host: error?.data?.verificationHost ?? error?.verificationHost ?? null } : null;
         if (trackRequests && didFetch && addon.key && error?.name !== "AbortError") pulse?.record?.(
           addon.key, challenge ? "verification" : "failed", {
             ms: performance.now() - started, error: error?.message, version: addon.version ?? null,
@@ -677,7 +681,18 @@ export function renderSourceMode({
     controller?.abort();
     pending = false;
   };
+  const siteHosts = () => [waiting?.host, ...[addon.homepage, addon.domain, ...(addon.domains ?? [])].map((value) => {
+    try { return new URL(/^https?:/i.test(value) ? value : `https://${value}`).hostname; } catch { return null; }
+  })].filter(Boolean);
+  const stopWaiting = onSourceVerified((event) => {
+    if (closed || verifying || !waiting || !verificationCovers(event, { sourceId: addon.sourceId, hosts: siteHosts() })) return;
+    const again = waiting;
+    waiting = null;
+    state.page = again.page;
+    void load(again.options);
+  });
   root.close = () => {
+    stopWaiting();
     closed = true;
     stopLoading();
   };

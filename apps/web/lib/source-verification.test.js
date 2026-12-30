@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {parseHTML} from 'linkedom';
-import {createSourceVerification,verifySourceDomains} from './source-verification.js';
+import {createSourceVerification,onSourceVerified,verificationCovers,verifySourceDomains} from './source-verification.js';
 
 function fixture(){
   const {document}=parseHTML('<html><body><main>المحتوى الأصلي</main></body></html>');
@@ -226,5 +226,49 @@ describe('native verified result and real refusals',()=>{
     const {verificationMessage}=await import('./source-verification.js');
     for(const reason of ['unconfirmed','no_clearance','no_session_cookie','cookie_scope_mismatch','still_challenged'])
       expect(verificationMessage({reason})).not.toBe('لم يكتمل التحقق. تقدر تحاول مرة ثانية.');
+  });
+});
+
+describe('one check serves every screen waiting on the site',()=>{
+  const listen=()=>{const seen=[];return {seen,stop:onSourceVerified(event=>seen.push(event))};};
+  it('one page is opened for parallel requests, and every waiting screen hears it once passed',async()=>{
+    const f=fixture(),c=createSourceVerification(f);await c.ready;
+    const a=listen(),b=listen();
+    c.require({host:'www.site.example',state:'required'});
+    const [first,second]=await Promise.all([c.begin('www.site.example'),c.begin('www.site.example')]);
+    expect(first).toMatchObject({ok:true});expect(second).toMatchObject({ok:true});
+    expect(f.plugin.begin).toHaveBeenCalledTimes(1);
+    for(const {seen,stop} of [a,b]){expect(seen).toHaveLength(1);stop();}
+    const [event]=a.seen;
+    expect(verificationCovers(event,{sourceId:'x',hosts:['api.site.example']})).toBe(true);
+    expect(verificationCovers(event,{sourceId:'x',hosts:['other.example']})).toBe(false);
+    c.close();
+  });
+  it('a cancelled check announces nothing and opens nothing again by itself',async()=>{
+    const f=fixture();f.plugin.begin.mockResolvedValue({host:'site.example',state:'cancelled',reason:'user_cancelled'});
+    const c=createSourceVerification(f);await c.ready;const {seen,stop}=listen();
+    c.require({host:'site.example',state:'required'});
+    expect(await c.begin('site.example')).toMatchObject({ok:false});
+    await new Promise(r=>setTimeout(r,20));
+    expect(seen).toEqual([]);expect(f.plugin.begin).toHaveBeenCalledTimes(1);expect(c.list()).toHaveLength(1);
+    stop();c.close();
+  });
+  it('two CloudStream sources on one site keep their own request, and one check never speaks for the other',async()=>{
+    const f=fixture(),runtimePlugin={verify:vi.fn(async({host})=>({host,state:'verified',ok:true}))};
+    let rows=['cs-a','cs-b'].map(sourceId=>({host:'site.example',kind:'cloudstream',sourceId,sourceName:sourceId,state:'required',token:sourceId}));
+    f.plugin.pending.mockImplementation(async()=>({pending:rows}));
+    const c=createSourceVerification({...f,runtimePlugin});await c.ready;const {seen,stop}=listen();
+    expect(c.list().map(x=>x.sourceId)).toEqual(['cs-a','cs-b']);
+    expect(await c.beginSource({host:'site.example',sourceId:'cs-b'})).toMatchObject({ok:true});
+    expect(runtimePlugin.verify).toHaveBeenCalledWith({host:'site.example',sourceId:'cs-b'});
+    expect(c.list().map(x=>x.sourceId)).toEqual(['cs-a']);
+    expect(verificationCovers(seen[0],{sourceId:'cs-a',hosts:['site.example']})).toBe(false);
+    expect(verificationCovers(seen[0],{sourceId:'cs-b'})).toBe(true);
+    stop();c.close();
+  });
+  it('a source refused by another host than its own site is still found by its id',async()=>{
+    const f=fixture();f.plugin.pending.mockResolvedValue({pending:[{host:'moved.example',sourceId:'s1'}]});
+    expect(await verifySourceDomains({plugin:f.plugin,domains:['https://site.example'],sourceId:'s1'})).toEqual({ok:true});
+    expect(f.plugin.begin).toHaveBeenCalledWith({host:'moved.example'});
   });
 });
