@@ -1,3 +1,11 @@
+/** يضع كلمة السر والرمز المختارين ويرجع ما تعذّر منهما. رفض الخادم يرجع `ok: false` بلا رمي، فيُفحص هو أيضًا. */
+export async function applySecrets(sync, { password = null, pin = null } = {}) {
+  const failed = [];
+  if (password && (await sync.setPassword(password).catch(() => ({ ok: false })))?.ok === false) failed.push('كلمة السر');
+  if (pin && (await sync.setPin(pin).catch(() => ({ ok: false })))?.ok === false) failed.push('الرمز');
+  return failed;
+}
+
 /**
  * اختيارات المالك في معالج إنشاء الخادم: صورة الخادم، وصورته، وكلمة سره، ورمزه. كانت تُطبَّق فقط إن نجح الدخول وقت
  * الإنشاء، وتُرمى بصمت إن فشل (بلاغ 4 ديسمبر 2026: حرف «Ĥ» بدل الصورة، وحساب المالك بلا رمز). الآن:
@@ -16,7 +24,7 @@ export function createOwnerSetup({ getSync, saveServer, resolveMediaUrl, prepare
         const prepared = await prepareAvatar(serverAvatarFile).catch(() => serverAvatarFile);
         const uploaded = await sync.uploadMedia(prepared);
         if (!uploaded?.url) throw new Error('upload_failed');
-        await sync.updateServerMeta({ avatarKey: uploaded.url });
+        if ((await sync.updateServerMeta({ avatarKey: uploaded.url }))?.ok === false) throw new Error('meta_refused');
         const avatarKey = resolveMediaUrl(uploaded.url, server.url);
         saveServer({ id: server.id, url: server.url, name: server.name, avatarKey, membershipStatus: 'ACTIVE' });
         finalServer = { ...server, avatarKey };
@@ -34,8 +42,7 @@ export function createOwnerSetup({ getSync, saveServer, resolveMediaUrl, prepare
         sync.enqueue('profile.patch', { fields: { avatarKey: ownerSpec.avatarKey } });
       }
     } catch { failed.push('صورتك'); }
-    if (ownerSpec?.password) await sync.setPassword(ownerSpec.password).catch(() => failed.push('كلمة السر'));
-    if (ownerSpec?.pin) await sync.setPin(ownerSpec.pin).catch(() => failed.push('الرمز'));
+    failed.push(...await applySecrets(sync, ownerSpec ?? {}));
     if (failed.length) notify({ title: `تعذّر ضبط: ${failed.join('، ')}`, body: 'اضبطها من الإعدادات؛ الخادم وحسابك يعملان.' });
     return finalServer;
   }
