@@ -70,7 +70,18 @@ async function journey(name, run) {
   } catch (error) {
     results.push({ name, ok: false, ms: Date.now() - started, error: String(error?.message ?? error) });
     console.log(`✗ ${name}: ${error?.message ?? error}`);
+    await evidence(results.length);
   }
+}
+
+/** حال الجهاز لحظة سقوط رحلة: التطبيق حي أم مات ولماذا، وما على الشاشة. بلا هذا لا يُعرف عطل التطبيق من عطل الربط. */
+async function evidence(n) {
+  const shell = async (command) => (await device.shell(command).catch((e) => String(e?.message ?? e))).toString().trim();
+  const died = (await shell('logcat -d -v time -t 6000')).split('\n');
+  writeFileSync(join(OUT, `failed-${n}-logcat.txt`), died.join('\n'));
+  console.log(`  الجهاز: pid=${await shell(`pidof ${PKG}`) || 'التطبيق ميت'} | ${(await shell('dumpsys activity activities | grep -m1 ResumedActivity')).slice(0, 160)} | webview=${await shell('grep -a webview_devtools /proc/net/unix | wc -l')}`);
+  for (const line of died.filter((l) => /FATAL EXCEPTION|AndroidRuntime.*(Exception|Error|at com\.vantara)|ANR in|am_crash|has died|Fatal signal|chromium.*FATAL/.test(l)).slice(-12)) console.log(`  ${line.slice(0, 220)}`);
+  await device.screenshot({ path: join(OUT, `failed-${n}.png`) }).catch(() => {});
 }
 
 const [device] = await android.devices();
