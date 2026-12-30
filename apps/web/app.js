@@ -2607,7 +2607,11 @@ async function checkUpdates({ force = false } = {}) {
   if (supports('webUpdate')) {
     const { checkForUpdates } = await import('./pwa/update.js');
     try {
-      const status = await checkForUpdates(await navigator.serviceWorker?.getRegistration(), { onReady: showWebUpdate });
+      const status = await checkForUpdates(await navigator.serviceWorker?.getRegistration(), {
+        onReady: showWebUpdate,
+        // «جارٍ تنزيل» ثم صمت إلى الأبد إن انقطع التنزيل: النسخة الحالية باقية، والإعادة بيده
+        onFailed: () => showToast({ title: 'لم يكتمل تنزيل التحديث', body: 'نسختك الحالية تعمل كما هي. تأكد من النت وأعد «تحديث التطبيق»' }),
+      });
       if (force && status === 'installing') showToast({ title: 'جارٍ تنزيل تحديث PWA', body: 'سيظهر زر التحديث بعد اكتمال التنزيل' });
       return status === 'current' ? null : { web: true, status };
     } catch (error) {
@@ -2625,9 +2629,9 @@ async function checkUpdates({ force = false } = {}) {
   if (!found) return null;
   if (found.web) {
     const staged = await stageWeb(found.web);
-    if (staged && force) await activateStaged();
+    if (force && !(staged && await activateStaged())) showToast({ title: 'تعذّر تنزيل تحديث الواجهة', body: 'لم يتغيّر شيء. تأكد من النت والمساحة ثم أعد المحاولة' });
   } else if (force && found.device?.staged) {
-    await activateStaged();
+    if (!await activateStaged()) showToast({ title: 'تعذّر تطبيق التحديث', body: 'أغلق التطبيق وافتحه من جديد' });
   }
   if (found.apk && (force || !dismissedRecently(found.apk))) showApkUpdate(found.apk);
   return found.web || found.apk || (force && found.device?.staged) ? found : null;
@@ -3138,11 +3142,16 @@ function showLock(onUnlocked = () => {}) {
         return { error: 'other', message: 'تعذّر فتح الحساب. اختر «تبديل الحساب»' };
       }
     },
+    // نسي رمزه وعنده كلمة مرور: تكفيه هنا كما في شاشة الحسابات (screens/accounts.js)، بلا انتظار مفتاح من المالك
+    forgotPassword: Boolean(me.hasPassword),
     forgot: async (key) => {
+      const isKey = /^\s*vntr/i.test(key);
       try {
-        await sync.signIn(me.userId, { resetKey: key });
+        await sync.signIn(me.userId, me.hasPassword && !isKey ? { forgotPin: true, password: key } : { resetKey: key });
         return { ok: true };
       } catch (error) {
+        if (error?.code === 'password_wrong') return { message: 'كلمة المرور غير صحيحة' };
+        if (error?.code === 'password_locked') return { message: 'محاولات كثيرة. انتظر قليلًا ثم حاول' };
         if (error?.code === 'reset_key_wrong') return { message: 'المفتاح غير صحيح أو انتهى أو استُعمل' };
         if (error?.code === 'account_suspended') return { message: 'هذا الحساب موقوف. كلّم المالك' };
         return { message: error?.status ? 'تعذّر الدخول. حاول مرة ثانية' : 'ما فيه اتصال. حاول مرة ثانية' };
