@@ -104,7 +104,9 @@
   .eworld__plane { left: -12%; width: 104%; top: -22%; height: 150%; gap: 16px; }
   .eworld__tile { margin-bottom: 16px; border-radius: 18px; }
   .eworld__camera { transform-origin: 34% 46%; }
-  .eworld__scene img { width: calc(100% - var(--en-side) + 60px); height: 100%; margin-inline-start: auto; }
+  .eworld__plane--trio { top: 0; left: -5%; width: 110%; height: 100%; flex-direction: row-reverse; gap: 14px; }
+  .eworld__plane--trio .eworld__scene { position: relative; inset: auto; flex: 1 1 0; transform: skewX(-6deg); }
+  .eworld__plane--trio .eworld__scene img { position: absolute; left: -12%; width: 124%; height: 100%; transform: skewX(6deg) scale(1.08); }
   .eworld__shade {
     inset: 0;
     height: auto;
@@ -1149,7 +1151,7 @@
 .vwel .vwel__mark { width: 42px; height: 42px; object-fit: contain; }
 .vwel .vwel__wordmark-svg { display: block; width: 132px; height: auto; overflow: visible; }
 .vwel .vwel__eyebrow { margin: 0; color: #fff; font-size: clamp(42px, 13.4vw, 58px); font-weight: 800; line-height: 1.16; letter-spacing: 0; }
-.vwel .vwel__eyebrow span { display: block; }
+.vwel .vwel__eyebrow span { display: block; white-space: nowrap; }
 .vwel .vwel__tag { margin: 0; color: #dcdce1; font-size: 16px; font-weight: 500; line-height: 1.65; text-wrap: pretty; }
 .vwel :is(.vwel__bottom, .vwel__options) { display: grid; gap: 10px; }
 .vwel :is(.vwel__card, .vwel__faces) {
@@ -1207,6 +1209,16 @@
   .vwel :is(.vwel__card, .vwel__faces) { min-height: 80px; }
   .vwel .vwel__links { justify-content: flex-start; }
   .vwel .vwel__restore:first-child { padding-inline-start: 4px; }
+}
+/* جوال نائم على جنبه */
+@media (orientation: landscape) and (max-height: 480px) {
+  .vwel .vwel__body { gap: 14px; padding-block: 14px 6px; }
+  .vwel .vwel__hero { gap: 6px; }
+  .vwel .vwel__eyebrow { font-size: 34px; }
+  .vwel .vwel__tag { font-size: 14.5px; }
+  .vwel .vwel__mark { width: 30px; height: 30px; }
+  .vwel .vwel__wordmark-svg { width: 104px; }
+  .vwel :is(.vwel__card, .vwel__faces) { min-height: 58px; }
 }
 @media (hover: hover) and (pointer: fine) {
   .vwel .vwel__card:hover { background: #2a2a2e; }

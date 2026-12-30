@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { coverWorld, currentWorld, holdWorld } from './entry-world.js';
 import { openWindow } from './entry-ui.js';
+import { pinPad } from './pin-pad.js';
 
 let document;
 beforeEach(() => {
@@ -58,6 +59,17 @@ describe('عالم الدخول', () => {
     expect(worlds()).toBe(0);
     expect(fetched).not.toHaveBeenCalled();
   });
+});
+
+it('قفل الحساب: ما فوق ورقة الرمز فن لا رئيسية، ولو رُكّبت الرئيسية بعد القفل', () => {
+  const gate = holdWorld('gate');
+  const pad = pinPad({ mode: 'enter', solid: true, title: 'سارة', submit: async () => ({}) });
+  expect(document.querySelector('.vpin--world.vpin--solid')).not.toBeNull();
+  gate.release();
+  document.querySelector('#root').innerHTML = '<div class="v35"></div>';
+  expect(document.querySelector('.eworld').className).toMatch(/eworld--over/);
+  pad.close();
+  expect(worlds()).toBe(0);
 });
 
 /** درجات البنفسجي وما حولها (زهري الأرجواني والنيلي)، لا الرمادي القريب من الحياد. */

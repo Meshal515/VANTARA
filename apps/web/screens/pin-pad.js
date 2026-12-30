@@ -51,7 +51,7 @@ export function pinPad(opts) {
   let lockTimer = 0;
 
   // في الدخول وعند القفل: اللوحة تقف في عالم الدخول. وداخل الإعدادات تبقى فوق الصفحة التي فتحتها
-  const uncover = opts.solid || currentWorld() ? coverWorld('page') : null;
+  const uncover = opts.solid || currentWorld() ? coverWorld('page', { instant: Boolean(opts.solid) }) : null;
   const root = el('div', `vpin${opts.solid ? ' vpin--solid' : ''}${uncover ? ' vpin--world' : ''}`);
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');

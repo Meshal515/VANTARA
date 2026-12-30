@@ -3,7 +3,7 @@
  * يقترب ويهدأ: لا قطع بين شاشة وأخرى.
  *
  *  - جدار أعمال من الأقسام الثلاثة يمشي ببطء، أعمدة بسرعات مختلفة على سطح مائل.
- *  - بلا شبكة: أعمال المالك الثلاثة مشهدًا بعد مشهد، ملء المساحة.
+ *  - بلا شبكة: أعمال المالك الثلاثة: على الجوال مشهدًا بعد مشهد، وعلى الكمبيوتر الثلاثة جنبًا إلى جنب.
  *  - `to(state)`: welcome (الفن أغلب الشاشة) ← gate (الوجوه تحته) ← page (فوق ورقة الكتابة).
  *  - `horizon(y)`: أين يبدأ كلام الشاشة، فيذوب الفن في الأسود عنده: على جوال قصير أو طويل يُقرأ، ولا يُسرق من الفن شيء.
  *  - من يستعمله يمسكه ويتركه (hold): يُهدم مع آخر من يتركه، فلا يبقى شيء يتحرك خلف الرئيسية.
@@ -13,7 +13,8 @@ import { OWN_WORKS, WALL_SECTIONS, loadWall, savedWall } from '../lib/entry-art.
 import { el } from './entry-ui.js';
 
 const COLUMNS = { phone: 3, tablet: 5, wide: 8 };
-const wide = () => globalThis.matchMedia?.('(min-width: 1000px)')?.matches ?? false;
+/** اللوحة الجانبية: الشرط نفسه في account.css. */
+const wide = () => globalThis.matchMedia?.('(min-width: 1000px), (min-width: 700px) and (orientation: landscape)')?.matches ?? false;
 const tablet = () => globalThis.matchMedia?.('(min-width: 700px)')?.matches ?? false;
 /** كم يقترب السطح ويهدأ في كل حالة، وأين يقف الظل (من ارتفاع الشاشة) إلى أن تقول الشاشة أين يبدأ كلامها. */
 const CAMERA = Object.freeze({
@@ -63,14 +64,14 @@ function buildWall(plane, wall) {
   return cols;
 }
 
-/** بلا شبكة: ثلاثة مشاهد تتبدل، وكل مشهد يقترب ببطء. */
+/** بلا شبكة: ثلاثة مشاهد، وكل مشهد يقترب ببطء. */
 function buildScenes(plane) {
   return OWN_WORKS.map((w, i) => {
     const scene = el('div', `eworld__scene eworld__scene--${i}`);
     const img = el('img');
     img.alt = '';
     img.decoding = 'async';
-    img.src = wide() ? w.wide : w.cover;
+    img.src = w.cover;
     scene.append(img);
     plane.append(scene);
     return scene;
@@ -102,6 +103,11 @@ function createWorld({ network }) {
   function playScenes() {
     const scenes = plane.tracks;
     const show = (i) => scenes.forEach((s, k) => s.classList.toggle('is-on', k === i));
+    if (plane.trio) {
+      for (const s of scenes) s.classList.add('is-on');
+      if (!reduced()) drift = scenes.map((s, i) => s.firstElementChild.animate?.([{ transform: 'skewX(6deg) scale(1.08) translate3d(0, -1.5%, 0)' }, { transform: 'skewX(6deg) scale(1.18) translate3d(0, 1.5%, 0)' }], { duration: 15_000 + i * 2500, easing: EASE.move, iterations: Infinity, direction: i % 2 ? 'alternate-reverse' : 'alternate' })).filter(Boolean);
+      return;
+    }
     show(0);
     if (reduced()) return;
     const zoom = (s, i) => s.firstElementChild?.animate?.([{ transform: `scale(1.02) translate3d(0, ${i % 2 ? 1 : -1}%, 0)` }, { transform: `scale(1.14) translate3d(0, ${i % 2 ? -1.5 : 1.5}%, 0)` }], { duration: 9000, easing: EASE.linear, fill: 'both' });
@@ -121,8 +127,9 @@ function createWorld({ network }) {
     clearTimeout(timer);
     for (const a of drift) a.cancel();
     drift = [];
-    const surface = el('div', wall ? 'eworld__plane' : 'eworld__plane eworld__plane--own');
-    plane = { node: surface, tracks: wall ? buildWall(surface, wall) : buildScenes(surface), wall: Boolean(wall) };
+    const trio = !wall && wide();
+    const surface = el('div', `eworld__plane${wall ? '' : ' eworld__plane--own'}${trio ? ' eworld__plane--trio' : ''}`);
+    plane = { trio, node: surface, tracks: wall ? buildWall(surface, wall) : buildScenes(surface), wall: Boolean(wall) };
     camera.append(surface);
     if (wall) move(); else playScenes();
     if (old) {
@@ -206,16 +213,19 @@ function createWorld({ network }) {
 }
 
 /**
- * يمسك العالم (وينشئه إن لم يكن). يرجع { world, release }.
+ * يمسك العالم (وينشئه إن لم يكن). يرجع { world, release }. `instant`: قفل الحساب يغطي الرئيسية من أول إطار، بلا تلاشٍ.
  * `network`: شاشات الدخول وحدها تجلب أغلفتها إن لم تكن محفوظة؛ من داخل التطبيق لا طلب.
  */
-export function holdWorld(state = null, { network = false } = {}) {
+export function holdWorld(state = null, { network = false, instant = false } = {}) {
   if (network) live?.enrich();
   if (!live) {
     live = createWorld({ network });
     document.body.prepend(live.node);
     // داخل التطبيق (إنشاء خادم من الإعدادات، قفل الحساب): الفن فوق الرئيسية وتحت الصفحة
-    if (document.querySelector('.v35')) live.node.classList.add('eworld--over');
+    if (document.querySelector('.v35')) {
+      live.node.classList.add('eworld--over');
+      if (!instant) run(live.node, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, easing: EASE.move, fill: 'backwards' });
+    }
     document.documentElement?.setAttribute('data-entry', '');
     if (state) live.to(state, { instant: true });
   } else if (state) live.to(state);
@@ -231,7 +241,10 @@ export function holdWorld(state = null, { network = false } = {}) {
       if (holds > 0 || live !== world) return;
       live = null;
       document.documentElement?.removeAttribute('data-entry');
-      world.destroy();
+      // فوق الرئيسية: يذوب عنها ولا يُقطع. وإن ذاب من قبل (لحظة الدخول) أو غطته الرئيسية يذهب مباشرة
+      const node = world.node;
+      if (!node.classList.contains('eworld--over') || typeof node.animate !== 'function' || Number(getComputedStyle(node).opacity) < 0.05) return world.destroy();
+      run(node, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.page, easing: EASE.move, fill: 'forwards', onDone: () => world.destroy() });
     },
   };
 }
@@ -239,8 +252,12 @@ export const currentWorld = () => live;
 
 /** شاشة كاملة فوق شاشة (صفحة كتابة، لوحة رمز): ما تحتها يختفي والفن يبقى ويقترب. يرجع دالة الرجوع. */
 let covers = 0;
-export function coverWorld(state = 'page') {
-  const hold = holdWorld();
+export function coverWorld(state = 'page', { instant = false } = {}) {
+  const hold = holdWorld(null, { instant });
+  const { node } = hold.world;
+  // القفل: الفن فوق كل شيء دائمًا، ولو رُكّبت الرئيسية بعده. ما فوق ورقة الرمز فن لا بيانات حساب
+  const raised = instant && !node.classList.contains('eworld--over');
+  if (raised) node.classList.add('eworld--over');
   const before = hold.world.state;
   covers += 1;
   document.documentElement?.setAttribute('data-entry-cover', '');
@@ -253,5 +270,6 @@ export function coverWorld(state = 'page') {
     if (covers === 0) document.documentElement?.removeAttribute('data-entry-cover');
     if (currentWorld() === hold.world) hold.world.to(before);
     hold.release();
+    if (raised && currentWorld() === hold.world) node.classList.remove('eworld--over');
   };
 }
