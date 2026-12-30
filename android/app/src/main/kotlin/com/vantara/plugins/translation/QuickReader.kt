@@ -362,13 +362,13 @@ internal object QuickReader {
         for (part in intArrayOf(22, 12, 7)) {
             val rx = w / part; val ry = rx * 2 / 3
             var t = Box(maxOf(0, x - rx), maxOf(0, fy - ry), minOf(w, x + rx), minOf(img.height, fy + ry)); var ink: QuickInk.Result? = null
-            for (pass in 0 until 4) {
+            for (pass in 0 until 14) {
                 val r = QuickInk.of(img, t, window(t, null), others, true)
                 if (r.lines.isEmpty() || !r.ink.any()) { ink = null; break }
                 val all = r.lines.reduce { a, b -> a.union(b) }
                 val next = if (r.paper != null) all else QuickInk.reach(img, all, r, others)
                 ink = r
-                if (t.contains(next) >= 0.999f && next.contains(t) >= 0.7f) break
+                if (next == t) break
                 t = next
             }
             val r = ink ?: continue; val gh = r.glyphHeight
