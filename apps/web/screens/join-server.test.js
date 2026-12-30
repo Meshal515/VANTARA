@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { openJoinServer } from './join-server.js';
 import { DEVICE_CREDENTIAL_KEY, deviceCredentialKeyFor, deviceIdKeyFor, sessionRecordKeyFor } from '../lib/session-store.js';
-import { listSavedServers } from '../lib/residency.js';
+import { listSavedServers, removeServerFromDevice, saveServer } from '../lib/residency.js';
 
 function memoryStorage() {
   const map = new Map();
@@ -95,6 +95,43 @@ describe('join request carries a per-server device credential', () => {
     await join('https://a.example', server('srv-a', requests));
     expect(requests[0].deviceId).toBe('device-0000001');
     expect(requests[0].deviceCredential).toBe('existing-credential-for-srv-a-01');
+  });
+});
+
+describe('two servers that announce the same id', () => {
+  it('stay two separate servers on this device, each with its own credential and its own address', async () => {
+    const first = [];
+    const second = [];
+    await join('https://a.example', server('srv-same', first));
+    await join('https://b.example', server('srv-same', second));
+    expect(second[0].deviceCredential).not.toBe(first[0].deviceCredential);
+    expect(second[0].deviceId).not.toBe(first[0].deviceId);
+    const saved = listSavedServers();
+    expect(saved.map((s) => s.url)).toEqual(['https://a.example', 'https://b.example']);
+    expect(saved[0]).toMatchObject({ id: 'srv-same', requestId: 'r-1' });
+    expect(saved[1].id).not.toBe('srv-same');
+  });
+
+  it('still separate after the first one was removed from the device; coming back to the first keeps its credential', async () => {
+    const first = [];
+    const second = [];
+    await join('https://a.example', server('srv-same', first));
+    removeServerFromDevice('srv-same');
+    await join('https://b.example', server('srv-same', second));
+    expect(second[0].deviceCredential).not.toBe(first[0].deviceCredential);
+    await join('https://a.example', server('srv-same', first));
+    expect(first[1].deviceCredential).toBe(first[0].deviceCredential);
+    expect(first[1].deviceId).toBe(first[0].deviceId);
+  });
+
+  it('a server saved from an older build without prejoin never replaces another saved server', async () => {
+    saveServer({ id: 'srv-abcdefghijklmnop', url: 'https://abcdefghijklmnop.one.example', name: 'الأول' });
+    const old = async (url) => (String(url).endsWith('/v1/accounts') ? Response.json({ content: [], limit: 10 }) : new Response('not found', { status: 404 }));
+    openJoinServer({ mount: document.body, initialUrl: 'https://abcdefghijklmnop.two.example', fetchImpl: old, getDeviceId: () => 'device-0000001' });
+    const action = document.body.lastElementChild.querySelector('.vacct__create');
+    await action.onclick();
+    await action.onclick();
+    expect(listSavedServers().map((s) => s.url)).toEqual(['https://abcdefghijklmnop.one.example', 'https://abcdefghijklmnop.two.example']);
   });
 });
 

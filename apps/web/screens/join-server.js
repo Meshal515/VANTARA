@@ -328,7 +328,7 @@ export function openJoinServer({
     }
     if (preview.legacy) {
       const saved = saveServer({
-        id: preview.serverId || undefined,
+        id: serverIdForUrl(parsed.baseUrl, preview.serverId),
         url: parsed.baseUrl,
         name: preview.name || 'خادم VANTARA',
         avatarKey: null,
