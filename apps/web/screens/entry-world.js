@@ -15,6 +15,12 @@ import { el } from './entry-ui.js';
 const COLUMNS = { phone: 3, tablet: 5, wide: 8 };
 /** اللوحة الجانبية: الشرط نفسه في account.css. */
 const wide = () => globalThis.matchMedia?.('(min-width: 1000px), (min-width: 700px) and (orientation: landscape)')?.matches ?? false;
+/** أين يبدأ عنصر داخل شاشته من التخطيط وحده: عنصر في وسط حركة دخوله يقف حيث سيستقر، لا حيث هو الآن. */
+export function topIn(node, root) {
+  let y = -root.scrollTop;
+  for (let n = node; n && n !== root; n = n.offsetParent) y += n.offsetTop;
+  return y;
+}
 const tablet = () => globalThis.matchMedia?.('(min-width: 700px)')?.matches ?? false;
 /** كم يقترب السطح ويهدأ في كل حالة، وأين يقف الظل (من ارتفاع الشاشة) إلى أن تقول الشاشة أين يبدأ كلامها. */
 const CAMERA = Object.freeze({

@@ -1,9 +1,9 @@
 /** ما يراه الشخص في الدخول، خطوة بخطوة: زر أبيض واحد هو الخطوة الممكنة، ولا طريق مسدود بلا مخرج. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
-import { saveServer, updateServerSnapshot } from '../lib/residency.js';
+import { createLocalAccount, saveServer, updateServerSnapshot } from '../lib/residency.js';
 import { requestNumber } from '../lib/request-number.js';
-import { screenAccounts, screenLocalAccountsGate, screenServersGate } from './accounts.js';
+import { screenAccounts, screenLocalAccountsGate, screenSavedAccountsGate, screenServersGate } from './accounts.js';
 import { openJoinServer } from './join-server.js';
 import { openOwnerRecovery } from './cloudflare-wizard.js';
 import { pinPad } from './pin-pad.js';
@@ -161,4 +161,16 @@ it('اسم المستخدم يُقترح من الاسم، صالحًا وغير
   expect(suggestUsername('Abdul Aziz')).toBe('abdul_aziz');
   for (const name of ['نورة', 'خالد', 'عبدالرحمن', 'Yuki', 'مي', 'أحمد علي']) expect(suggestUsername(name)).toMatch(/^[a-z0-9_.]{3,20}$/);
   expect(suggestUsername('😀')).toBe('');
+});
+
+describe('من رجع بعد خروج', () => {
+  it('يرى وجهه و«ادخل»، لا «بدّل إليه»: لا حساب مفتوح يبدّل منه', () => {
+    const local = createLocalAccount({ displayName: 'سارة' }).account;
+    const open = (over) => screenSavedAccountsGate({ mount, onSelectAccount() {}, onAddAccountToQuickSwitch() {}, onBack() {}, ...over });
+    open();
+    expect(text('.gate__question')).toBe('من يتابع؟');
+    expect(text('.gate__enter')).toBe('ادخل');
+    open({ activeUserId: local.userId });
+    expect(text('.gate__question')).toBe('حساباتي');
+  });
 });

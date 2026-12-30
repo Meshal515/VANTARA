@@ -1018,9 +1018,11 @@ export function screenSavedAccountsGate({
     },
   ];
 
+  // لا حساب مفتوح الآن (رجع إلى التطبيق بعد خروج): يدخل بوجهه، ولا يُقال له «بدّل»
+  const signedOut = !allItems.some((item) => item.isCurrent);
   const carousel = mountGateCarousel({
     mount,
-    question: 'حساباتي',
+    question: signedOut ? 'من يتابع؟' : 'حساباتي',
     ariaLabel: 'بدّل بين حساباتي',
     items: allItems,
     startAt,
@@ -1050,7 +1052,7 @@ export function screenSavedAccountsGate({
         ? `${where} · مفتوح الآن`
         : item.kind === 'cloud' && item.membershipStatus === 'ENDED' ? `${where} · انتهت العضوية` : where;
       ui.enter.disabled = item.kind === 'cloud' && item.membershipStatus === 'ENDED';
-      ui.enter.innerHTML = item.isCurrent ? '<span>ارجع إلى حسابك</span>' : '<span>بدّل إليه</span>';
+      ui.enter.innerHTML = `<span>${item.isCurrent ? 'ارجع إلى حسابك' : signedOut ? 'ادخل' : 'بدّل إليه'}</span>`;
       // زر «إزالة من القائمة» يظهر فقط للحسابات السحابية المضافة للاختصار (لا يحذف الحساب الحقيقي!)
       ui.subBar.hidden = item.kind !== 'cloud';
     },

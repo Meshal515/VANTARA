@@ -9,7 +9,7 @@
 
 import { DUR, EASE, reduced, run } from '../v35/motion-system.js';
 import { ICON, button, el, faceNode } from './entry-ui.js';
-import { currentWorld } from './entry-world.js';
+import { currentWorld, topIn } from './entry-world.js';
 
 // أيقونات SVG مصممة بأسلوب الكتلة المصمتة المستديرة مع فراغات سلبية نظيفة (Solid Negative-Space Cutout)
 const SERVER_SVG =
@@ -135,7 +135,7 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
   const came = world?.state;
   world?.to('welcome');
   /** الفن حر حتى أول سطر، ثم يذوب في الأسود تحت الكلام: على كل مقاس. */
-  const settle = (instant) => { if (root.isConnected) world?.horizon(brand.offsetTop - root.scrollTop, { instant }); };
+  const settle = (instant) => { if (root.isConnected) world?.horizon(topIn(brand, root), { instant }); };
 
   // العرض مرة واحدة عند الإقلاع البارد. بلا حركة، أو لمن رجع، كل شيء في مكانه من CSS: لا شيء ينتظر مؤقتًا ليظهر
   const intro = !welcomeIntroPlayed && !activeSession && !faces.length && !reduced() && Boolean(world) && typeof body.animate === 'function';

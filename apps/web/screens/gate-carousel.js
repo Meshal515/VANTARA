@@ -7,7 +7,7 @@
 
 import { DUR, EASE, reduced, run } from '../v35/motion-system.js';
 import { ICON, button, el, faceNode, playEntrance } from './entry-ui.js';
-import { currentWorld } from './entry-world.js';
+import { currentWorld, topIn } from './entry-world.js';
 
 export { el } from './entry-ui.js';
 export const LOCK_SVG = ICON.lock;
@@ -132,7 +132,7 @@ export function mountGateCarousel({
   if (world && typeof ResizeObserver === 'function') {
     const watch = new ResizeObserver(() => {
       if (!gate.isConnected) return watch.disconnect();
-      world.horizon(brand.firstElementChild.offsetTop - gate.scrollTop);
+      world.horizon(topIn(brand.firstElementChild, gate));
     });
     watch.observe(caption);
     watch.observe(gate);
