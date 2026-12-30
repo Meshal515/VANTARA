@@ -330,6 +330,8 @@ const DETACH: ReadonlyArray<string> = [
   'UPDATE membership_requests SET decided_by = NULL WHERE decided_by = ?',
   "UPDATE translation_pages SET created_by = '~deleted' WHERE created_by = ?",
   "UPDATE cinema_overviews SET created_by = '~deleted' WHERE created_by = ?",
+  // «فصل كذا نزل» لكل الخادم، لا لمن كشفه: يبقى بلا صلة به. وما كشفه محذوف قبله باقٍ أصلًا، فتُمسح نسخته المكررة (PERSONAL)
+  "UPDATE OR IGNORE latest_signals SET sender_id = '~deleted', sender_device = NULL WHERE sender_id = ?",
 ];
 
 /**
