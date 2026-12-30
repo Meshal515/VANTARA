@@ -385,7 +385,7 @@ export function createFlight(root) {
     },
     /**
      * نص يعبر كلمةً كلمة: كل كلمة من مكانها في المصدر إلى مكانها في الوجهة، بحجم الوجهة من أول إطار فلا يتشوش. فاسم من سطر
-     * يصير سطرين بلا قفزة. `from` من `textPose` قبل التبديل.
+     * يصير سطرين بلا قفزة. `from` من `textPose` قبل التبديل. ويبقى حتى يتلاشى المشهد الطائر تحته، فلا يخفت الاسم لحظة التسليم.
      */
     text(node, from, { onEnd = () => {} } = {}) {
       const to = reduced() ? null : textPose(node);
@@ -406,7 +406,7 @@ export function createFlight(root) {
       });
       layer().append(box);
       const h = this.hold(() => box.remove());
-      track(moves, { onEnd: () => { onEnd(); h.stop(); } });
+      track(moves, { onEnd: () => track([[box, [{ opacity: 1 }, { opacity: 1 }]]], { ms: DUR.small, onEnd: () => { onEnd(); h.stop(); } }) });
     },
   };
 }

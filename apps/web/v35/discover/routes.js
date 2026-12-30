@@ -56,7 +56,7 @@ export function createRoutes({ root, page }) {
         if (!head || !image) return;
         const now = imageIn(target);
         const veil = head.querySelector('.dw-shade')?.cloneNode(false);
-        carry(from, target, { images: [image, ...(now && now.src !== image.src ? [now] : [])], veil, tip: -7, lift: 60 });
+        carry(from, target, { images: [image, ...(now && now.src !== image.src ? [now] : [])], veil, melt: Boolean(now), tip: -7, lift: 60 });
         const h = head.querySelector('.dw-title');
         if (text && h) { const show = wait(h); const hold = flight.hold(show); flight.text(h, text, { onEnd: () => hold.stop() }); }
       },
