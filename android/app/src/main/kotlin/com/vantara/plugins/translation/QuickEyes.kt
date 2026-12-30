@@ -49,6 +49,16 @@ internal object QuickEyes {
 
     private val TINY = "A I O NO OH AH UH EH HM MM HI GO OK SO WE IT ME MY DO UP IF IS IN ON YO HE BE OW EW HA HO MR MS OF TO AN AS AT BY OR US AM YA PA MA AW ER UM UG SH TV".split(' ').toSet()
 
+    /**
+     * فوق رسم قد يضيع من العزل بعض النص: «SO WHAT NOW?» قُرئت «WHAT» بثقة 1.0. صندوق الكاشف ضيّق على النص، فأسطر لا
+     * تملؤه قراءة ناقصة.
+     */
+    fun partial(lines: List<Box>, box: Box): Boolean {
+        if (lines.isEmpty()) return true
+        val u = lines.reduce { a, b -> a.union(b) }
+        return minOf(u.x2, box.x2) - maxOf(u.x1, box.x1) < box.w * 0.82f || minOf(u.y2, box.y2) - maxOf(u.y1, box.y1) < box.h * 0.7f
+    }
+
     private fun wordlike(w: String): Float {
         val s = w.filter { it != '\'' && it != '’' && it != '-' && it != '.' && it != ',' }
         if (s.all { it.isDigit() }) return if (s.length >= 2) 1f else 0.5f
@@ -66,7 +76,14 @@ internal object QuickEyes {
 
     // ── أسطر بلا لغة ──
 
-    class Layout(val lines: List<Box>, val glyph: Int, val vertical: Boolean)
+    class Layout(val lines: List<Box>, val glyph: Int, val vertical: Boolean) {
+        /** أسطر بارتفاع حرف لقياس الأسلوب: العمود خاناته، والأسطر المائلة المتداخلة أسطر مكوّناتها ([own]). وإلا بدا الحرف بطول العمود. */
+        fun rows(own: List<Box>): List<Box> = when {
+            vertical -> lines.flatMap { c -> val n = maxOf(1, Math.round(c.h / glyph.toFloat())); (0 until n).map { Box(c.x1, c.y1 + c.h * it / n, c.x2, c.y1 + c.h * (it + 1) / n) } }
+            lines.any { it.h > glyph * 1.6f } && own.isNotEmpty() -> own
+            else -> lines
+        }
+    }
 
     /** أسطر أو أعمدة من إسقاط الحبر نفسه: كل بكسل حبر داخل سطر، والمقطع الكوري أو الصيني لا يُقسم أجزاءً. [letter]: ارتفاع مكوّن الحبر. */
     fun layout(ink: ByteMask, x0: Int, y0: Int, letter: Int = Int.MAX_VALUE / 4): Layout? {

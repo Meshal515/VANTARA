@@ -144,6 +144,16 @@ export async function quickSeam({ above, below, apart = false, chapterKey = null
   return p.quickSeam({ above, below, apart, priority, ...where(chapterKey, pageIndex) });
 }
 
+/**
+ * مقصوصات مناطق بعينها لـLuna بلا كشف ثانٍ: `ids` من الصفحة بأي حالة، و`at` = [x, y] بإحداثياتها لما تحت الإصبع.
+ * يرجع { regions, sheet }، و`regions` فارغة إن لم يكن هناك نص. null = الإضافة لا تملكها.
+ */
+export async function quickEyes({ path, ids = null, at = null, chapterKey = null, pageIndex = null, priority = 'high' }) {
+  const p = plugin();
+  if (typeof p?.quickEyes !== 'function') return null;
+  return p.quickEyes({ path, priority, ...(ids ? { ids } : {}), ...(at ? { at } : {}), ...where(chapterKey, pageIndex) });
+}
+
 /** قراءة ثانية للصفحة نفسها على الجهاز، بشكل `quickPage` ومعرّفاتها. */
 export async function analyzePage({ path, priority = 'high', chapterKey = null, pageIndex = null }) {
   const p = plugin();

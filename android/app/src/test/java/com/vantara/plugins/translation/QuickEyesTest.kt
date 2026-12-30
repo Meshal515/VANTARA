@@ -30,6 +30,12 @@ class QuickEyesTest {
         assertEquals(EYES, QuickEyes.judge(emptyList(), false, true))
     }
 
+    @Test fun `lines that do not fill the text box are half a sentence`() {
+        val box = Box(100, 100, 500, 200)
+        assertTrue(QuickEyes.partial(listOf(Box(220, 110, 350, 190)), box)); assertTrue(QuickEyes.partial(listOf(Box(104, 104, 496, 140)), box)); assertTrue(QuickEyes.partial(emptyList(), box))
+        assertFalse(QuickEyes.partial(listOf(Box(110, 108, 480, 145), Box(140, 155, 470, 192)), box))
+    }
+
     @Test fun `punctuation and page numbers ask nobody`() {
         assertEquals(NOTHING, judge("!!!" to .9f)); assertEquals(NOTHING, judge("95" to .99f, bubble = false))
         assertEquals("a number inside a bubble is speech", EYES, judge("50%" to .99f))
@@ -63,6 +69,8 @@ class QuickEyesTest {
         val l = QuickEyes.layout(m, 0, 0)!!
         assertTrue(l.vertical); assertEquals(20, l.glyph)
         assertEquals(listOf(70, 30), l.lines.map { it.x1 })
+        // ارتفاع الحرف للخطّاط من الخانة لا من طول العمود، وإلا لم يدخل العربي الفقاعة أبدًا
+        assertTrue(l.rows(emptyList()).all { it.h in 16..32 })
     }
 
     private fun region(id: String, w: Int, h: Int, crop: Boolean = true) = QuickRegion(id, Box(0, 0, w, h), "text_bubble", Box(0, 0, w, h), null, .9f, "speech", "", 0f, 0, 0, "pending", true, Box(0, 0, w, h), false,
