@@ -146,6 +146,8 @@ class PlayerActivity : Activity() {
         /** «شاهد اللقطة»: يشغّل المدى وحده ثم يعرض إعادة/أكمل/من البداية. -1 = حلقة كاملة. */
         val clipStartMs: Long = -1,
         val clipEndMs: Long = -1,
+        /** «اللحظة» العاملة في بطاقتها كبرت إلى هنا: معرّفها، ومشغّلها نفسه يُتسلَّم ([MomentPlayer.take]). */
+        val fromMoment: String? = null,
         /** VANTARA Together (JSON: TogetherLaunch): المشغّل داخل غرفة مع الأصدقاء. */
         val together: String? = null,
         /** تقرير الذهب: ضغطة السيرفر الحقيقية ورجوع pick ونداء play من الواجهة (elapsedRealtime؛ 0 = لم تُقس). */
@@ -196,7 +198,11 @@ class PlayerActivity : Activity() {
     private lateinit var skipButton: SkipPill
     private var errorCard: View? = null
     private var countdownCard: View? = null
-    private var clip: ClipEditor? = null
+    private var clip: MomentStudio? = null
+    private var momentHandoff: MomentPlayer.Handoff? = null
+    /** آخر إطار من البطاقة فوق الفيديو حتى يرسم سطح المشغّل أول إطار له. */
+    private var momentCover: ImageView? = null
+    private var leavingToCard = false
 
     // ───── الترجمة: نعرضها بأنفسنا (تأخير/تقديم، حجم، موضع) ─────
     private lateinit var subsView: TextView
@@ -715,7 +721,10 @@ class PlayerActivity : Activity() {
         fill = settings.getBoolean("fill", false)
 
         MediaCache.acquire(this)
-        player = ExoPlayer.Builder(this)
+        // لحظة كبرت من بطاقتها: مشغّلها نفسه يكمل هنا بمخزنه وموضعه، فلا تحميل ثانٍ ولا سواد
+        val grown = launch.fromMoment?.let { MomentPlayer.take(it, launch.candidate) }
+        momentHandoff = grown
+        player = (grown?.player ?: ExoPlayer.Builder(this)
             // الهدف 50–120 ثانية أمامك، مع ميزانية ذاكرة حسب الجهاز.
             // الرجوع والمقاطع يستفيدان أيضًا من كاش القرص، ولا يزاحمان الأمام بـ40ث RAM ثابتة.
             .setAudioAttributes(
@@ -729,7 +738,7 @@ class PlayerActivity : Activity() {
             .setLoadControl(PlaybackBuffering.create(Runtime.getRuntime().maxMemory()))
             .setSeekBackIncrementMs(SEEK_MS)
             .setSeekForwardIncrementMs(SEEK_MS)
-            .build().let { inner -> SeekGuardPlayer(inner) { to -> noteSeek(inner, to); seekNeedsCues(to) } }
+            .build()).let { inner -> SeekGuardPlayer(inner) { to -> noteSeek(inner, to); seekNeedsCues(to) } }
         // العربية المضمّنة في الملف تُختار تلقائيًا (Media3 لا يفعّل الترجمة بلا لغة مفضلة)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredTextLanguage("ar").build()
         player.addListener(listener)
@@ -748,6 +757,7 @@ class PlayerActivity : Activity() {
                 if (BuildConfig.DEBUG) diag.firstFrame()
                 val first = !firstFrameShown
                 firstFrameShown = true
+                momentCover?.let { cover -> momentCover = null; cover.post { root.removeView(cover) } }
                 startup.frame(activeMediaId)
                 if (frameAt == 0L) { frameAt = SystemClock.elapsedRealtime(); android.util.Log.i("VantaraStartup", startupLine()) }
                 if (StartupReveal.hideOnFirstFrame(first, player.playbackState == Player.STATE_READY)) loading(false)
@@ -784,7 +794,7 @@ class PlayerActivity : Activity() {
             runCatching { json.decodeFromString(com.vantara.anime.player.together.TogetherLaunch.serializer(), raw).pick }.getOrNull()
         } == true
         if (picked != null) {
-            start(picked, startAt)
+            start(picked, startAt, adopt = momentHandoff)
         } else if (roomPick) {
             loading(false)
         } else if (prep != null) {
@@ -1111,7 +1121,7 @@ class PlayerActivity : Activity() {
         watchStall()
     }
 
-    private fun start(c: Candidate, positionMs: Long, withoutExternalAudio: Boolean = false) {
+    private fun start(c: Candidate, positionMs: Long, withoutExternalAudio: Boolean = false, adopt: MomentPlayer.Handoff? = null) {
         seekBudget.reset()
         main.removeCallbacks(stallWatchdog)
         waiting?.cancel()
@@ -1122,7 +1132,7 @@ class PlayerActivity : Activity() {
         retriedWithoutAudio = withoutExternalAudio
         reportedStart = false
         usageStarted = false
-        activeMediaId = "${c.id}|attempt|${++mediaAttempt}"
+        activeMediaId = adopt?.mediaId ?: "${c.id}|attempt|${++mediaAttempt}"
         startup.begin(activeMediaId, PlaybackBudgets.startupMs(c.url), PlaybackBudgets.firstOutputMs(c.url))
         firstFrameShown = false
         // سيرفر جديد: الشعار يبدأ من الصفر لا من نسبة السيرفر السابق
@@ -1132,7 +1142,7 @@ class PlayerActivity : Activity() {
         net.markStart()
         if (BuildConfig.DEBUG) { diag.start(c.preparationMs, c.firstCandidateMs); videoDecoder = null }
         together?.onPreparing()
-        loading(true)
+        if (adopt == null) loading(true)
         val mediaFactory = playbackDataSourceFactory(c)
         // تورنت من أول الحلقة: أول صورة من الرأس بلا انتظار الفهرس، والذيل ينزل بعده. الاستئناف والغرفة والمقطع
         // يحتاجون القفز من البداية فيبقون بالفهرس
@@ -1161,30 +1171,27 @@ class PlayerActivity : Activity() {
         }
         // جودة اختارها المستخدم تخص السيرفر السابق؛ السيرفر الجديد يبدأ تلقائيًا
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
-        player.setMediaSource(media.mediaSource, begin.coerceAtLeast(0))
-        player.prepare()
+        if (adopt == null) {
+            player.setMediaSource(media.mediaSource, begin.coerceAtLeast(0))
+            player.prepare()
+        }
         // في غرفة لم تبدأ: لا تشغيل تلقائي (كان يُحسب ضغطة «تشغيل» من المضيف فيبدأ الغرفة قبل «ابدأ»)
         setPlayingQuietly(clip == null && together?.mayAutoplay() != false)
         main.removeCallbacks(startupWatchdog)
         startup.active(usageForeground && player.playWhenReady)
         main.post(startupWatchdog)
         updateQualityLabel()
+        // حالته سبقت المستمعين: تُقال لهم مرة، فيبدأ العدّ والأدوات كما لو جهز الآن
+        if (adopt != null) { listener.onTracksChanged(player.currentTracks); listener.onPlaybackStateChanged(player.playbackState) }
         if (openSheet == SheetKind.SERVERS) sheet.refreshSoon()
         discoverAddonSubtitles(c, subtitleGeneration)
     }
 
-    /** عميل فيديو هذا المرشح وترجمته: سياسة الإضافات لمصادرها، وجلسة تحقق المصدر نفسه لموقعه. */
-    private fun mediaClient(c: Candidate, base: okhttp3.OkHttpClient) = if (c.sourceId.startsWith("addon|"))
-        com.vantara.addons.nativeAddonMediaClient(base, c.url, c.headers,
-            plainMedia = c.sourceId.startsWith(com.vantara.anime.AnimeEngine.RUNTIME_SOURCE_PREFIX), sourceId = c.sourceId) else base
+    private fun mediaClient(c: Candidate, base: okhttp3.OkHttpClient) = MediaTransport.client(c, base)
 
     /** Shared by playback and external subtitle selection, including local downloaded subtitle files. */
     private fun playbackDataSourceFactory(c: Candidate, measured: Boolean = true, preview: Boolean = false): androidx.media3.datasource.DataSource.Factory {
-        val transport = mediaClient(c, network.client)
-        val delegate = DefaultDataSource.Factory(this, MediaCache.factory(this, transport, c.headers))
-        val base = if (!c.url.startsWith("vantara-torrent:")) delegate
-            else if (preview) com.vantara.addons.torrent.TorrentEngine.get(this).previewDataSourceFactory(delegate)
-            else com.vantara.addons.torrent.TorrentEngine.get(this).dataSourceFactory(delegate)
+        val base = MediaTransport.factory(this, c, network.client, preview)
         // كل طلب فيديو يمرّ على قياس الشبكة (زمن الاستجابة والسرعة الفعلية)
         if (!measured) return base
         return androidx.media3.datasource.DataSource.Factory { base.createDataSource().also { it.addTransferListener(net); if (BuildConfig.DEBUG) it.addTransferListener(diag) } }
@@ -1601,6 +1608,10 @@ class PlayerActivity : Activity() {
         stageImages.load(launch.backdrop, wide) { bmp -> if (bmp != null) { stage.setBackdrop(bmp); if (::seekPreview.isInitialized) seekPreview.fallbackArt = bmp else previewArt = bmp } }
         stageImages.load(launch.logo, dp(520)) { bmp -> if (bmp != null) stage.setLogo(bmp) }
 
+        momentHandoff?.still?.let { still ->
+            momentCover = ImageView(this).apply { setImageBitmap(still); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
+            root.addView(momentCover, match())
+        }
         controls = FrameLayout(this)
         buildTop()
         buildBottom()
@@ -1684,7 +1695,7 @@ class PlayerActivity : Activity() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // أدوات الترويسة في مجموعة واحدة: في Glass كبسولة زجاجية، وفي المظهر الحالي التخطيط نفسه بلا خلفية
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        tools.addView(iconButton(Glyph.Kind.CAMERA, desc = "قصّ مقطع من هذه اللحظة") { openClip() })
+        tools.addView(iconButton(Glyph.Kind.CAMERA, desc = "أرسل هذه اللحظة") { openClip() })
         fitButton = iconButton(if (fill) Glyph.Kind.FIT else Glyph.Kind.FILL, desc = "ملء الشاشة / ملاءمة") { toggleFit() }
         tools.addView(fitButton)
         tools.addView(iconButton(Glyph.Kind.MORE, desc = "المزيد") { showMore() })
@@ -1813,7 +1824,6 @@ class PlayerActivity : Activity() {
         timeTotal.text = if (d > 0) "-" + ClipMath.clock((d - position()).coerceAtLeast(0)) else "--:--"
         val cuts = skipState.result?.timings
         bar.marks = listOfNotNull(cuts?.opening?.startMs, cuts?.opening?.endMs, cuts?.ending?.startMs, cuts?.ending?.endMs)
-        clip?.tick(position())
         if (::seekPreview.isInitialized) {
             val playing = player.isPlaying && firstFrameShown
             if (playing) seekPreview.aspect(player.videoSize.width, player.videoSize.height)
@@ -2757,23 +2767,32 @@ class PlayerActivity : Activity() {
     private fun showClipEnd() {
         val range = clipWatch ?: return
         clipEndCard?.let(root::removeView)
+        // آخر إطار يبقى ويهدأ، والفعلان عليه: لا صندوق فوق الفيديو
+        val white = rounded(0xFFF2F2F2.toInt(), dp(if (launch.section == "cinema") 6 else 26).toFloat())
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(22), dp(18), dp(22), dp(18))
-            background = rounded(Tone.alpha(Tone.SURFACE, 0xF2), dp(22).toFloat(), dp(1), Tone.LINE)
+            setBackgroundColor(0x8C000000.toInt())
             isClickable = true
+            alpha = 0f
         }
-        card.addView(label("انتهت اللقطة", 18f, Tone.TEXT, bold = true))
-        card.addView(label("${ClipMath.clock(range.first)} – ${ClipMath.clock(range.last)}", 13f, Tone.TEXT_3).apply { setPadding(0, dp(4), 0, dp(14)); textDirection = View.TEXT_DIRECTION_LTR })
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val close = { clipEndCard?.let(root::removeView); clipEndCard = null }
-        buttons.addView(pillButton("إعادة اللقطة", primary = true) { close(); player.seekTo(range.first); clipLast = range.first; player.play() })
-        buttons.addView(pillButton("أكمل من هنا", primary = false) { close(); endClipMode(); player.play() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
-        buttons.addView(pillButton(if (isMovie()) "الفيلم من البداية" else "الحلقة من البداية", primary = false) { close(); endClipMode(); player.seekTo(0); player.play() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
-        card.addView(buttons)
-        root.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        fun big(text: String, main: Boolean, run: () -> Unit) = label(text, 17f, if (main) 0xFF0A0A0A.toInt() else Color.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = dp(52); minWidth = dp(168); setPadding(dp(26), 0, dp(26), 0)
+            background = if (main) white else rounded(0xE6262626.toInt(), dp(if (launch.section == "cinema") 6 else 26).toFloat())
+            setOnClickListener { run() }
+        }
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(big(if (isMovie()) "أكمل الفيلم" else "أكمل الحلقة", true) { close(); endClipMode(); player.play() })
+        buttons.addView(big("أعد المقطع", false) { close(); player.seekTo(range.first); clipLast = range.first; player.play() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(12) })
+        card.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        card.addView(label(if (isMovie()) "الفيلم من البداية" else "الحلقة من البداية", 14f, 0xFFD0D0D0.toInt(), bold = true).apply {
+            gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(18), 0, dp(18), 0)
+            setOnClickListener { close(); endClipMode(); player.seekTo(0); player.play() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        root.addView(card, match())
+        card.animate().alpha(1f).setDuration(240).start()
         clipEndCard = card
         setControls(false)
     }
@@ -2814,9 +2833,9 @@ class PlayerActivity : Activity() {
                 })
             }
             body.addView(sheetRow("الشبكة", netSummary(), leading = glyphView(Glyph.Kind.SERVERS)) { showNetwork() })
-            if (friends().isNotEmpty() || launch.animeId.isNotEmpty()) {
+            if (targets().isNotEmpty() && together == null) {
                 body.addView(sheetRow(if (isMovie()) "رشّح الفيلم لصديق" else "رشّح الحلقة لصديق", "تصله في المجلس ويفتحها من عندك", leading = glyphView(Glyph.Kind.SEND)) {
-                    pickFriend("رشّح ${episodeLabel()}") { to, name -> queueMoment(to, name, null) }
+                    openClip(MomentStudio.Kind.WHOLE)
                 })
             }
             if (!isMovie()) {
@@ -2843,21 +2862,17 @@ class PlayerActivity : Activity() {
 
     // ───────────── الأصدقاء واللحظات ─────────────
 
-    data class Friend(val id: String, val name: String)
-
-    fun friends(): List<Friend> = runCatching {
-        val arr = JSONArray(launch.friends ?: "[]")
-        (0 until arr.length()).map { arr.getJSONObject(it) }.map { Friend(it.optString("userId"), it.optString("displayName")) }.filter { it.id.isNotEmpty() }
-    }.getOrDefault(emptyList())
-
-    /** «الجميع» (المجلس) أولًا، ثم الأصدقاء. [onPick] يستلم (المعرّف أو null للجميع، الاسم). */
-    fun pickFriend(title: String, onPick: (String?, String) -> Unit) {
-        open(SheetKind.FRIENDS, title, "يظهر لهم في المجلس") { body ->
-            body.addView(sheetRow("الجميع", "كل أصدقائك في المجلس", leading = avatar("✦")) { sheet.close(); onPick(null, "الجميع") })
-            val list = friends()
-            if (list.isEmpty()) body.addView(label("ما عندك أصدقاء بعد — أضفهم من المجلس", 13f, Tone.TEXT_3).apply { setPadding(dp(4), dp(8), dp(4), dp(4)) })
-            for (f in list) body.addView(sheetRow(f.name, null, leading = avatar(f.name.take(1))) { sheet.close(); onPick(f.id, f.name) })
-        }
+    /** مجموعة الخادم أولًا، ثم الأصدقاء. ما أرسلته الواجهة بـ`kind: group` مجموعة أخرى. */
+    private fun targets(): List<MomentStudio.Target> {
+        if (launch.presenceUserId.isNullOrBlank()) return emptyList()
+        val sent = runCatching {
+            val arr = JSONArray(launch.friends ?: "[]")
+            (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { o ->
+                val id = o.optString("userId").ifEmpty { return@mapNotNull null }
+                MomentStudio.Target(id, o.optString("displayName"), o.optString("kind") == "group", o.optString("avatar").ifEmpty { null })
+            }
+        }.getOrDefault(emptyList())
+        return if (sent.isEmpty()) sent else (if (sent.any { it.group }) emptyList() else listOf(MomentStudio.Target(null, "المجلس", true))) + sent
     }
 
     private fun avatar(letter: String) = label(letter, 15f, Color.WHITE, bold = true).apply {
@@ -2868,42 +2883,44 @@ class PlayerActivity : Activity() {
     }
 
     /**
-     * اللحظة تُرسل كترشيح في المجلس (عنوان الحلقة ومداها)، وصديقك يفتحها
-     * عنده من نفس الثانية. ملف الفيديو نفسه لا يُرفع: لا خادم ملفات لدينا،
-     * و«مشاركة» تعطيك الملف لأي تطبيق.
+     * اللحظة ترشيح بمكانه وزمنه ونجومه، لا ملف: صديقك يشغّلها من مصدره. الواجهة تسحبها ([Outbox]) وتكتبها بالعقد نفسه
+     * (lib/moment.js). السينما برقمها وموسمها في animeId («tt0903747:2»).
      */
-    fun queueMoment(to: String?, name: String, range: ClipRange?) {
-        val item = JSONObject()
-            .put("type", if (range != null) "moment" else "episode")
-            .put("animeId", launch.animeId)
-            .put("title", launch.title)
-            .put("poster", launch.poster)
-            .put("episode", episode.toDouble())
-            .put("toId", to ?: JSONObject.NULL)
-            .put("userId", launch.presenceUserId ?: "")
-        if (range != null) item.put("startMs", range.startMs).put("endMs", range.endMs).put("atMs", range.momentMs)
-        Outbox.push(this, item)
-        message(if (to == null) "انرسلت للمجلس" else "انرسلت لـ $name")
+    private fun queueMoment(m: MomentStudio.Moment) {
+        Outbox.push(this, JSONObject()
+            .put("type", if (m.kind == MomentStudio.Kind.WHOLE) "episode" else "moment").put("kind", m.kind.name.lowercase()).put("section", launch.section)
+            .put("animeId", launch.animeId).put("title", launch.title).put("poster", launch.poster)
+            .put("episode", episode.toDouble()).put("movie", isMovie())
+            .put("startMs", m.range.startMs).put("endMs", m.range.endMs)
+            .put("stars", m.stars).put("note", m.note)
+            .put("toIds", JSONArray(m.to.filter { !it.group }.map { it.id })).put("conv", m.to.firstOrNull { it.group }?.let { it.id ?: "server" } ?: JSONObject.NULL)
+            .put("userId", launch.presenceUserId ?: ""))
+        val names = m.to.map { it.name }
+        message(when { m.to.first().group -> "أُرسلت إلى ${names.first()}"; names.size > 2 -> "أُرسلت لـ${names.size} أشخاص"; else -> "أُرسلت ${li(names.joinToString(" و"))}" })
     }
 
-    // ───────────── المقطع ─────────────
+    // ───────────── اللحظة ─────────────
 
-    private fun openClip() {
+    private fun openClip(kind: MomentStudio.Kind = MomentStudio.Kind.CLIP) {
         val c = current
         val d = player.duration
         if (c == null || !reportedStart || d <= 0) return message("انتظر حتى يبدأ التشغيل")
+        if (together != null) return message("اللحظة بعد الغرفة: داخلها يتحرك الفيديو عند الجميع")
         sheet.close(animated = false)
         cancelCountdown()
         val moment = position()
         val wasPlaying = player.playWhenReady
         controls.visibility = View.GONE
-        // لا إيقاف: المحرّر يُبقي المشغّل يعمل ويدوّره داخل المدى
-        clip = ClipEditor(
-            this, root, player, c, ClipMath.initial(moment, d), d, network.client,
-            episodeLabel = episodeLabel(), title = launch.title,
-            keyframeAt = ::segmentStartAt,
+        subsView.alpha = 0f
+        // مقطع صديق كان يُشاهد: نهايته لا تقطع اللحظة التي تختارها أنت
+        clipWatch = null; main.removeCallbacks(clipTick)
+        clip = MomentStudio(
+            this, root, video, player, c, moment, d, network.client, unit = episodeLabel(), title = launch.title, cinema = launch.section == "cinema",
+            targets = targets(), preview = seekPreview, keyframeAt = ::segmentStartAt,
+            avatar = { t, done -> stageImages.load(t.image, dp(96), done) }, onSend = ::queueMoment, start = kind,
         ) {
             clip = null
+            subsView.alpha = 1f
             // اللحظة الأصلية لا تضيع: نعود إليها كما كنا (من الذاكرة، بلا إعادة تحميل)
             player.setSeekParameters(SeekParameters.EXACT)
             player.seekTo(moment)
@@ -3147,6 +3164,23 @@ class PlayerActivity : Activity() {
         main.removeCallbacks(presenceTick)
         main.post(presenceTick)
         startTicks()
+    }
+
+    /** كبر من بطاقة «اللحظة»: يرجع إليها بآخر إطار، لا بحركة نظام. */
+    override fun finish() {
+        if (!::launch.isInitialized || launch.fromMoment == null || leavingToCard || !::player.isInitialized) return super.finish()
+        leavingToCard = true
+        player.pause()
+        val done = { last: android.graphics.Bitmap? ->
+            if (!isDestroyed) { MomentPlayer.returned(last); super.finish(); @Suppress("DEPRECATION") overridePendingTransition(0, 0) }
+        }
+        val surface = video.videoSurfaceView as? android.view.SurfaceView
+        if (surface == null || !surface.holder.surface.isValid || surface.width <= 0) return done(momentHandoff?.still)
+        val bmp = android.graphics.Bitmap.createBitmap(1280, 720, android.graphics.Bitmap.Config.ARGB_8888)
+        var answered = false
+        val once = { b: android.graphics.Bitmap? -> if (!answered) { answered = true; done(b) } }
+        runCatching { android.view.PixelCopy.request(surface, bmp, { r -> once(if (r == android.view.PixelCopy.SUCCESS) bmp else momentHandoff?.still) }, main) }.onFailure { once(momentHandoff?.still) }
+        main.postDelayed({ once(momentHandoff?.still) }, 160)
     }
 
     override fun onDestroy() {

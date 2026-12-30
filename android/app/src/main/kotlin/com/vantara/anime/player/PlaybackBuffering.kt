@@ -8,7 +8,8 @@ import androidx.media3.exoplayer.DefaultLoadControl
 internal object PlaybackBuffering {
     private const val MIB = 1024L * 1024
 
-    fun create(maxHeapBytes: Long): DefaultLoadControl {
+    /** ميزانية الذاكرة والرجوع حسب حجم ذاكرة الجهاز: واحدة للمشغّل ولـ«اللحظة» التي تكبر إليه. */
+    private fun budget(maxHeapBytes: Long): Pair<Int, Int> {
         // The old automatic video target (~128 MiB) included 40 seconds behind.
         // At high bitrates that left only a few seconds ahead, even while paused.
         val bytes = (maxHeapBytes / 2).coerceIn(16 * MIB, 384 * MIB).toInt()
@@ -17,6 +18,13 @@ internal object PlaybackBuffering {
             maxHeapBytes >= 384 * MIB -> 10_000
             else -> 5_000
         }
+        return bytes to backMs
+    }
+
+    fun moment(maxHeapBytes: Long): RangeLoadControl = budget(maxHeapBytes).let { (bytes, backMs) -> RangeLoadControl(bytes, backMs) }
+
+    fun create(maxHeapBytes: Long): DefaultLoadControl {
+        val (bytes, backMs) = budget(maxHeapBytes)
         return DefaultLoadControl.Builder()
             .setBufferDurationsMs(50_000, 120_000, 1_500, 3_000)
             .setTargetBufferBytes(bytes)

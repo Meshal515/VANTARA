@@ -49,6 +49,7 @@ import { BLOCK_TEXT, createJobRunner } from '../lib/translate-jobs.js';
 import { cachedPage } from '../lib/translate.js';
 import { countLabel } from './plural.js';
 import { createMessages } from './messages/hub.js';
+import { shellMoments } from './moment/wire.js';
 import { createReceipts } from './messages/receipts.js';
 import { resolveArt } from '../lib/together/art.js';
 import { prepareRoomAvatar } from './media-encode.js';
@@ -63,7 +64,7 @@ import { addToAnimeList, createAnime, readWatch } from './anime.js';
 import { createCinema } from './cinema.js';
 import { createAnimeAccount, isAnimeRef, isMediaRef } from './anime-account.js';
 import { createRafiq } from './rafiq.js';
-import { momentRange, momentStart } from '../lib/anime-engine.js';
+import { moment as engineMoment, momentRange, momentStart } from '../lib/anime-engine.js';
 import { fetchMangaGenre, fetchMangaPopular } from '../lib/manga-meta.js';
 import { createArtStore } from '../lib/art.js';
 import { hiddenWorks, restoreWork, setHiddenUser } from '../lib/adult-filter.js';
@@ -5077,6 +5078,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     goChats: () => { if (currentPage() !== 'majlis' || state.socialTab !== 'friends') openSocial('friends'); },
     tab: () => (currentPage() === 'majlis' ? state.socialTab : null),
     resolveMedia: (key) => resolveServerMediaUrl(key, sync.baseUrl),
+    // «اللحظة»: تتجهز وتعمل في مكانها (moment/). كسول: قسما الأنمي والسينما يُبنيان بعد المحادثات
+    get moments() { return moments(); },
+    placeMoment: (rect) => void engineMoment('Place', rect),
+    addSource: (section) => addSource(section),
     roomStatus: (code) => together.status(code),
     joinRoom: (row) => together.joinByCode(row.code, row),
     describeNotice: notificationCopy,
@@ -5097,7 +5102,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
       const at = w.at;
       const ref = String(w.ref ?? '');
       if (ref.startsWith('anime:')) return openAnimeRef(ref, { title: w.title, cover: w.cover, chapter: at ? { number: at.number, label: at.clock ? `· ${at.clock} –` : at.label } : null, play: Boolean(at) });
-      if (ref.startsWith('cinema:')) return openCinemaRef(ref, { title: w.title, cover: w.cover, playAt: at?.playAt ?? null });
+      if (ref.startsWith('cinema:')) {
+        // لحظة من المشغّل: مداها في عنوانها، والموسم في المرجع
+        const clip = momentRange(at?.label), position = momentStart(at?.label), season = Number(ref.split(':')[2]) || null;
+        return openCinemaRef(ref, { title: w.title, cover: w.cover, playAt: position != null ? { season, episode: at.number ?? 1, position, clip } : at?.playAt ?? null });
+      }
       return void openWork(work, Number.isFinite(at?.number) ? { readNumber: at.number } : {});
     },
 // المشهد العريض: ما حسمته صور التطبيق، وخلفية السينما بمعرّفها، ومشهد الأنمي من مصدر شاشة الغرف (يُسأل مرة)
@@ -5127,6 +5136,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     library: roomLibrary,
     encodeAvatar,
   });
+  var moments$;
+  function moments() {
+    return (moments$ ??= shellMoments({ anime: () => anime, cinema: () => cinema, sources: (section) => playableSources(section), openAt: (m) => (m.section === 'anime' ? openAnimeRef(m.ref, { title: m.title, cover: m.cover, chapter: { number: m.episode, label: m.label }, play: true }) : openCinemaRef(m.ref, { title: m.title, cover: m.cover, playAt: { season: m.season, episode: m.episode, position: m.startMs, clip: m.kind === 'clip' ? { startMs: m.startMs, endMs: m.endMs } : null } })) }));
+  }
   /** «رشّح» من أي مكان: صفحات العمل الثلاث والقارئ. معه مكانك فيه إن كنت بدأته. */
   function recommendWork(work, surface) {
     const at = work.at ?? room.placeOf(work.ref);
@@ -5266,7 +5279,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps,
     root, q, el, toast, openSheet, closeSheet, showPage, workReady, workShown, settleIn, motionActive, afterMotion, unifiedLook: () => unifiedLookOn(), goBack: () => goBack(), currentPage, genreAr, readKv, writeKv,
-    playableSources, addSource,
+    playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     // بنر «اليوم» يُجهَّز في وقت الخمول بعد فتح التطبيق، فيكون جاهزًا من أول دخول لقسم الأنمي
     warmToday: true,
     openUpdates: (section) => openUpdates(section),
@@ -5301,7 +5314,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     openWorld: (kind, spec) => discoverShell()?.openFrom(kind, spec),
     downloads: experienceSection().downloadsDeps, addonRuntime: deps.addonRuntime,
     root, q, el, toast, openSheet, closeSheet, showPage, workReady, workShown, settleIn, motionActive, afterMotion, unifiedLook: () => unifiedLookOn(), currentPage, readKv, writeKv, sync,
-    playableSources, addSource,
+    playableSources, addSource, momentTargets: () => room.targets(), recommend: (to, payload) => room.deliver(to, payload),
     openWorkMenu: openMediaWorkMenu,
     openWorkOptions: (target) => openWorkOptions(target),
     mediaState,
@@ -5535,6 +5548,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll);
       // مستمعات القسمين الدائمة (#311 D-011، D-013)
+      moments$?.destroy();
       cinema.destroy?.();
       anime.destroy?.();
       unsubscribe?.();

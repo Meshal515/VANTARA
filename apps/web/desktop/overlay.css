@@ -475,3 +475,86 @@ html.desktop-overlay .pwa-player, html.desktop-overlay .pwa-player[data-tone] {
   --accent: #f2f2f2; --on-accent: #0a0a0a; --accent-text: #ffffff;
   --accent-soft: rgba(242, 242, 242, .16); --accent-line: rgba(242, 242, 242, .42);
 }
+
+/* ───────── «اللحظة» داخل المشغّل (overlay-moment.js) ─────────
+   أسود صافٍ والمشهد هو البطل. السطح الوحيد: التبويب وحقل الكتابة. الأبيض: المختار والإرسال. */
+html.desktop-overlay .pp--moment :is(.pp-controls, .pp-people, .pp-skip, .pp-gestures, .pp-status, .pp-chip) { visibility: hidden; pointer-events: none; }
+html.desktop-overlay .pm { position: absolute; inset: 0; z-index: 30; overflow: hidden; color: #f5f5f5; font-family: 'Vantara Sans', system-ui, sans-serif; --pm-r: 18px; }
+html.desktop-overlay .pm--cinema { --pm-r: 6px; }
+/* كل ما حول الإطار أسود، والإطار نفسه مثقوب بزوايا ناعمة: قطعة واحدة تتحرك بـtransform */
+html.desktop-overlay .pm-cut { position: absolute; left: var(--pm-x); top: var(--pm-y); width: var(--pm-w); height: var(--pm-h); border-radius: var(--pm-r); box-shadow: 0 0 0 100vmax #000; transform-origin: 0 0; pointer-events: none; }
+html.desktop-overlay .pm-head { position: absolute; inset-inline: var(--pm-pad); top: 0; display: flex; align-items: center; gap: 14px; height: var(--pm-head); }
+html.desktop-overlay .pm-close { display: grid; place-items: center; flex: none; width: 48px; height: 48px; margin-inline-start: -12px; padding: 0; border: 0; border-radius: 50%; background: none; color: #f5f5f5; cursor: pointer; }
+html.desktop-overlay .pm-close:hover { background: #1c1c1c; }
+html.desktop-overlay .pm-names { display: grid; min-width: 0; }
+html.desktop-overlay .pm-names > b { font-size: 24px; font-weight: 800; line-height: 32px; }
+html.desktop-overlay .pm-title { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 20px; color: #c4c4c4; white-space: nowrap; text-overflow: ellipsis; }
+html.desktop-overlay .pm-panel { position: absolute; inset-inline-start: var(--pm-pad); top: var(--pm-head); display: flex; flex-direction: column; gap: 14px; width: var(--pm-panel); height: calc(var(--pm-strip-top) - var(--pm-head) - 20px); }
+html.desktop-overlay .pm-tabs { display: grid; flex: none; grid-template-columns: repeat(3, 1fr); padding: 0; border-radius: 24px; background: #1c1c1c; }
+html.desktop-overlay .pm--cinema .pm-tabs { border-radius: 6px; }
+html.desktop-overlay .pm-tab { min-height: 48px; padding: 0 12px; border: 0; border-radius: inherit; background: none; color: #d6d6d6; font: inherit; font-size: 15.5px; font-weight: 700; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+html.desktop-overlay .pm-tab.is-on { background: #f2f2f2; color: #0a0a0a; font-weight: 800; }
+html.desktop-overlay .pm .mo-rate { display: flex; flex: none; gap: 2px; margin-inline: -9px; }
+html.desktop-overlay .pm .mo-rate-star { display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border: 0; background: none; color: #3f3f3f; cursor: pointer; transition: color 120ms cubic-bezier(0.4, 0, 0.2, 1); }
+html.desktop-overlay .pm .mo-rate-star.on { color: #f2f2f2; }
+html.desktop-overlay .pm .mo-rate-star:hover:not(.on) { color: #6a6a6a; }
+html.desktop-overlay .pm-note { flex: none; height: 52px; padding: 0 20px; border: 0; border-radius: 26px; outline: 0; background: #1c1c1c; color: #f5f5f5; font: inherit; font-size: 15.5px; font-weight: 600; }
+html.desktop-overlay .pm--cinema .pm-note { border-radius: 6px; }
+html.desktop-overlay .pm-note::placeholder { color: #a8a8a8; opacity: 1; }
+html.desktop-overlay .pm-note:focus-visible { box-shadow: inset 0 0 0 1px #8a8a8a; }
+html.desktop-overlay .pm-people { display: grid; flex: 1; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); align-content: start; gap: 14px 6px; min-height: 0; margin-inline: -6px; padding: 4px 6px 12px; overflow-y: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+html.desktop-overlay .pm-people::-webkit-scrollbar { display: none; }
+html.desktop-overlay .pm-person { display: grid; justify-items: center; gap: 7px; padding: 0; border: 0; background: none; color: #d6d6d6; font: inherit; cursor: pointer; }
+html.desktop-overlay .pm-person.is-on { color: #fff; }
+html.desktop-overlay .pm-face { position: relative; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: #262626; color: #f5f5f5; font-size: 22px; font-weight: 800; }
+html.desktop-overlay .pm-face > img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+html.desktop-overlay .pm-face--group, html.desktop-overlay .pm-face--group > img { border-radius: 30%; }
+html.desktop-overlay .pm-face svg { width: 26px; height: 26px; }
+html.desktop-overlay .pm-check { position: absolute; inset-inline-end: -3px; bottom: -3px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #f2f2f2; color: #0a0a0a; box-shadow: 0 0 0 3px #000; transform: scale(0); transition: transform 200ms cubic-bezier(0.3, 1.5, 0.5, 1); }
+html.desktop-overlay .pm-check svg { width: 14px; height: 14px; }
+html.desktop-overlay .pm-person.is-on .pm-check { transform: none; }
+html.desktop-overlay .pm-person:hover .pm-face { background: #333; }
+html.desktop-overlay .pm-name { max-width: 100%; overflow: hidden; font-size: 13px; font-weight: 700; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
+html.desktop-overlay .pm-none { grid-column: 1 / -1; margin: 6px 0; font-size: 14px; font-weight: 600; line-height: 1.7; color: #c4c4c4; }
+html.desktop-overlay .pm-send { flex: none; min-height: 54px; padding: 0 22px; border: 0; border-radius: 27px; background: #f2f2f2; color: #0a0a0a; font: inherit; font-size: 16.5px; font-weight: 800; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+html.desktop-overlay .pm--cinema .pm-send { border-radius: 6px; }
+html.desktop-overlay .pm-send:disabled { background: #262626; color: #c4c4c4; cursor: default; }
+html.desktop-overlay .pm-send > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+html.desktop-overlay .pm-time { position: absolute; inset-inline: var(--pm-pad); top: calc(var(--pm-strip-top) - 32px); display: flex; align-items: center; gap: 12px; height: 24px; direction: ltr; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: #d6d6d6; }
+html.desktop-overlay .pm-len { color: #fff; font-weight: 800; }
+html.desktop-overlay .pm-strip { position: absolute; left: var(--pm-pad); right: var(--pm-pad); top: var(--pm-strip-top); height: var(--pm-strip); border-radius: 12px; cursor: grab; touch-action: none; user-select: none; }
+html.desktop-overlay .pm-strip.is-dragging { cursor: grabbing; }
+html.desktop-overlay .pm-film { position: absolute; inset: 0; display: flex; overflow: hidden; border-radius: 12px; background: #161616; }
+html.desktop-overlay .pm-thumb { position: relative; flex: 1; min-width: 0; overflow: hidden; background: #161616; }
+html.desktop-overlay .pm-thumb:nth-child(even) { background: #1d1d1d; }
+html.desktop-overlay .pm-thumb > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+html.desktop-overlay .pm-dim { position: absolute; top: 0; bottom: 0; background: rgba(0, 0, 0, .72); pointer-events: none; }
+html.desktop-overlay .pm-dim:first-of-type { left: 0; border-radius: 12px 0 0 12px; }
+html.desktop-overlay .pm-dim:last-of-type { right: 0; border-radius: 0 12px 12px 0; }
+html.desktop-overlay .pm-sel { position: absolute; top: -3px; bottom: -3px; border-block: 3px solid #f2f2f2; }
+html.desktop-overlay .pm-grip { position: absolute; top: -3px; bottom: -3px; width: 18px; background: #f2f2f2; cursor: ew-resize; }
+html.desktop-overlay .pm-grip::before { content: ''; position: absolute; inset: -8px; }
+html.desktop-overlay .pm-grip::after { content: ''; position: absolute; left: 50%; top: 32%; bottom: 32%; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #0a0a0a; }
+html.desktop-overlay .pm-grip--start { right: 100%; border-radius: 12px 0 0 12px; }
+html.desktop-overlay .pm-grip--end { left: 100%; border-radius: 0 12px 12px 0; }
+html.desktop-overlay .pm-head-line { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7); pointer-events: none; }
+html.desktop-overlay .pm-strip.is-dragging .pm-head-line { opacity: 0; }
+/* فريم: نافذة واحدة على الشريط، بلا طرفين */
+html.desktop-overlay .pm[data-kind='frame'] :is(.pm-grip, .pm-head-line) { display: none; }
+html.desktop-overlay .pm[data-kind='frame'] .pm-sel { width: 4px; margin-left: -2px; right: auto !important; border: 0; border-radius: 3px; background: #f2f2f2; box-shadow: 0 0 0 2px #000; }
+html.desktop-overlay .pm[data-kind='frame'] .pm-dim { background: rgba(0, 0, 0, .5); }
+/* الحلقة كلها: لا زمن يُختار */
+html.desktop-overlay .pm-strip { transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+html.desktop-overlay .pm[data-kind='whole'] .pm-strip { opacity: .28; cursor: default; }
+html.desktop-overlay .pm[data-kind='whole'] :is(.pm-sel, .pm-dim) { display: none; }
+html.desktop-overlay .pm-fly { position: absolute; border-radius: var(--pm-r); object-fit: cover; transform-origin: 0 0; pointer-events: none; }
+html.desktop-overlay .pm :is(button, .pm-grip):focus-visible { outline: 2px solid #f5f5f5; outline-offset: 3px; }
+
+/* انتهى المقطع الذي أرسله صديقك */
+html.desktop-overlay .pp-clipend { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; gap: 14px; background: rgba(0, 0, 0, .55); }
+html.desktop-overlay .pp-clipend[hidden] { display: none; }
+html.desktop-overlay .pp-clipend > button { min-width: 176px; min-height: 56px; padding: 0 28px; border: 0; border-radius: 28px; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; }
+html.desktop-overlay .pwa-player[data-tone='cinema'] .pp-clipend > button { border-radius: 6px; }
+html.desktop-overlay .pp-clipend__main { background: #f2f2f2; color: #0a0a0a; }
+html.desktop-overlay .pp-clipend__again { background: rgba(38, 38, 38, .92); color: #f5f5f5; }
+html.desktop-overlay .pp-clipend > button:focus-visible { outline: 2px solid #f5f5f5; outline-offset: 3px; }

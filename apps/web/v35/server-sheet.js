@@ -1403,5 +1403,6 @@ export function createServerSheet(body, o) {
     }
     rows.clear(); views.clear();
   };
-  return { update, best, status, body, scroll, destroy };
+  // «الأفضل لك» الآن: «اللحظة» (moment/moments.js) تختار به نفسه، بلا ترتيب ثانٍ
+  return { update, best, status, body, scroll, destroy, top: () => (topId != null ? routeById(topId) : null) };
 }

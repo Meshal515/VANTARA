@@ -13,6 +13,9 @@ import { formatDuration, isPlaying, nextSpeed, seekVoice, setVoiceSpeed, startRe
 import { countLabel } from '../plural.js';
 import { ACTION_ICON, button, li, toPeople } from './bits.js';
 import { sectionOf, summary } from './store.js';
+import { momentOf } from '../../lib/moment.js';
+import { followMoments, momentCard } from '../moment/card.js';
+import { starRow } from '../moment/stars.js';
 
 const GROUP_GAP_MS = 5 * 60_000;
 const fine = () => globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false;
@@ -74,6 +77,7 @@ export function createThread(o) {
   let lastRead = 0;
   let quiet = false;
   let typingTimer = null;
+  let follow = null;
   const cache = new Map();
   const dayNodes = new Map();
   const shown = new Set();
@@ -208,15 +212,36 @@ export function createThread(o) {
 
   function frame(m) {
     const r = m.raw.row;
-    const box = button('mt-frame', '', `لقطة من ${m.work.title}`, () => { ctx.markSeen('frame', r.id); ctx.openFrame(r.id); });
+    const box = button('mt-frame', '', `لقطة من ${m.work.title}`);
     const shot = el('span', 'mt-frame-shot');
     void Promise.resolve(ctx.mountImage(shot, bits.asWork(m.work))).then(() => firstPage(shot, r, m.pages ?? []));
+    box.onclick = () => { ctx.markSeen('frame', r.id); pageGrow(shot, () => ctx.openFrame(r.id)); };
     if (m.pages?.length > 1) shot.append(el('span', 'mt-badge', `${m.pages.length} صفحات`));
     const cap = el('span', 'mt-work-copy');
     cap.append(el('bdi', 'mt-work-title', m.work.title));
     if (m.work.at?.label) cap.append(el('span', 'mt-work-line', m.work.at.label));
     box.append(shot, cap);
     return box;
+  }
+  /** الصفحة نفسها تكبر من البطاقة إلى وسط الشاشة، والعارض يفتح تحتها فلا سواد بينهما. */
+  function pageGrow(shot, open) {
+    const img = shot.querySelector(':scope > img');
+    const from = shot.getBoundingClientRect();
+    if (!img?.naturalWidth || !from.width || reduced()) return open();
+    const w = Math.min(innerWidth, (innerHeight * img.naturalWidth) / img.naturalHeight);
+    const h = (w * img.naturalHeight) / img.naturalWidth;
+    const to = { left: (innerWidth - w) / 2, top: (innerHeight - h) / 2 };
+    const fly = el('div', 'mo-fly');
+    const copy = img.cloneNode();
+    copy.style.cssText = `left:${to.left}px;top:${to.top}px;width:${w}px;height:${h}px`;
+    const veil = el('i');
+    fly.append(veil, copy);
+    ctx.mount.append(fly);
+    run(veil, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.page, easing: EASE.move, fill: 'both' });
+    const s = from.width / w;
+    const done = run(copy, [{ transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(${s})`, clipPath: `inset(0 0 ${Math.max(0, h - from.height / s)}px 0 round ${16 / s}px)` }, { transform: 'none', clipPath: 'inset(0 0 0 0 round 0px)' }], { duration: DUR.big, easing: EASE.enter, fill: 'both' });
+    setTimeout(() => { open(); requestAnimationFrame(() => run(fly, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.move, fill: 'forwards' })); setTimeout(() => fly.remove(), DUR.small + 60); }, DUR.big);
+    return done;
   }
   function firstPage(shot, r, pages) {
     if (!ctx.pageImage || !pages.length) return;
@@ -243,11 +268,11 @@ export function createThread(o) {
     else if (m.type === 'image') { out.push(photo(m)); if (m.body) out.push(text(m.body)); }
     else if (m.type === 'work') {
       if (!m.forwarded) out.push(kicker(m));
-      out.push(bits.workCard(m.work));
+      out.push(workNode(m));
       const done = outcome(m);
       if (done) out.push(done);
       if (m.body) out.push(text(m.body));
-    } else if (m.type === 'frame') { out.push(frame(m)); if (m.body) out.push(text(m.body)); }
+    } else if (m.type === 'frame') { out.push(frame(m)); if (m.stars) out.push(starRow(m.stars, 17)); if (m.body) out.push(text(m.body)); }
     else if (m.type === 'together') {
       const box = el('div', `mt-together mt-work--${sectionOf(m.work?.ref)}`);
       const stage = el('span', 'mt-stage');
@@ -260,6 +285,14 @@ export function createThread(o) {
     return out;
   }
 
+  /** لحظة تعمل في مكانها، أو بطاقة العمل المعتادة ومعها نجوم من رشّحه. */
+  function workNode(m) {
+    const moment = ctx.moments ? momentOf(m) : null;
+    if (moment) return momentCard(moment, { moments: ctx.moments, bits, stars: m.stars ?? 0, mine: m.from === me(), label: m.work.at.label, openWork: () => ctx.openAt(m.work, bits.asWork(m.work)), preview: () => ctx.preview(bits.asWork(m.work), { chapter: { label: m.work.at.label, number: m.work.at.number ?? null } }), addSource: ctx.addSource });
+    const card = bits.workCard(m.work);
+    if (m.stars) card.append(starRow(m.stars, 17));
+    return card;
+  }
   /** ترشيح لشخص أو لمجموعة: بالكلمة والأيقونة، فوق البطاقة نفسها. */
   function kicker(m) {
     const mine = m.from === me();
@@ -520,8 +553,10 @@ export function createThread(o) {
     const typists = store.typing(id);
     if (!rows.length) { if (!dayNodes.has('hello')) dayNodes.set('hello', hello(c)); nodes.push(dayNodes.get('hello')); }
     if (typists.length) nodes.push(typingNode(typists));
+    const newborn = nodes.filter((n) => n.parentNode !== list);
     nodes.forEach((n, i) => { if (list.children[i] !== n) list.insertBefore(n, list.children[i] ?? null); });
     while (list.children.length > nodes.length) list.lastElementChild.remove();
+    if (follow) for (const n of newborn) follow.watch(n.querySelector?.('.mo'));
     paintReads(rows.map((r) => r.m));
 
     const fresh = rows.map((r) => r.m).filter((m) => !shown.has(m.id));
@@ -787,6 +822,7 @@ export function createThread(o) {
     node.append(head, scroller, jump, composer());
     node.addEventListener('pointerdown', () => { if (quiet) { quiet = false; markRead(); } }, true);
     host.append(node);
+    if (ctx.moments && globalThis.IntersectionObserver) follow = followMoments({ scroller, moments: ctx.moments, place: ctx.placeMoment });
     if (o.overlay) { window.visualViewport?.addEventListener('resize', onViewport); window.visualViewport?.addEventListener('scroll', onViewport); }
   }
 
@@ -795,6 +831,7 @@ export function createThread(o) {
     quiet = silent;
     if (recording) { recording.cancel(); recording = null; }
     const swap = Boolean(node);
+    if (swap) ctx.moments?.rest();
     closeLayer();
     cache.clear();
     dayNodes.clear();
@@ -827,6 +864,9 @@ export function createThread(o) {
     window.visualViewport?.removeEventListener('scroll', onViewport);
     cache.clear();
     dayNodes.clear();
+    follow?.destroy();
+    follow = null;
+    ctx.moments?.rest();
     const old = node;
     node = list = scroller = head = foot = null;
     id = null;

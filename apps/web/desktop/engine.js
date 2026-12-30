@@ -72,13 +72,42 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
     emit('sessionClosed', { session: s.id });
     if (stop && s.playing) await bridge.stopPlayback({ session: s.id });
   }
+  /**
+   * «اللحظة»: mpv نفسه موقوفًا على أول المقطع، ونافذته على مستطيل البطاقة. حين تكبر تصير هي المشغّل (play مع fromMoment):
+   * لا عملية ثانية ولا تحميل ثانٍ، فلا سواد بين الاثنين. ما دامت لحظة لا يُسجَّل منها مشاهدة ولا تقدم.
+   */
+  const clipOf = s => { const a = s.playArgs; return a && Number(a.clipStart) >= 0 && Number(a.clipEnd) > Number(a.clipStart) ? { start: Number(a.clipStart), end: Number(a.clipEnd) } : null; };
+  const tellMoment = (s, state, extra = {}) => emit('moment', { id: s.moment.id, state, position: s.moment.position, ...extra });
+  async function momentStill(s) {
+    const id = s.moment?.id;
+    const out = await Promise.resolve(bridge.momentStill?.({ session: s.id })).catch(() => null);
+    if (current(s) && s.moment?.id === id && out?.available) tellMoment(s, s.moment.state, { still: out.src });
+  }
+  function momentEvent(s, event) {
+    const m = s.moment;
+    if (event.type === 'playback/ready') { s.nativeReady = true; m.state = 'ready'; tellMoment(s, 'ready', { buffered: 1 }); void momentStill(s); }
+    else if (event.type === 'playback/progress') {
+      if (Number.isFinite(event.position)) m.position = s.progress.position = event.position;
+      if (Number.isFinite(event.duration)) s.progress.duration = event.duration;
+      if (m.state === 'loading') tellMoment(s, 'loading', { buffered: (Number(event.aheadMs) || 0) / Math.max(1000, m.end - m.start) });
+      else if (m.state === 'playing') tellMoment(s, 'playing');
+    } else if (event.type === 'playback/pause') {
+      if (!s.nativeReady || m.state === 'ended') return;
+      const next = event.paused ? (m.state === 'ready' ? 'ready' : 'paused') : 'playing';
+      if (next !== m.state) { m.state = next; tellMoment(s, next); if (next === 'paused') void momentStill(s); }
+    } else if (event.type === 'playback/ended') { if (event.ended === true && m.end > m.start) { m.state = 'ended'; m.position = m.end; tellMoment(s, 'ended'); void momentStill(s); } }
+    else if (event.type === 'playback/action') emit('momentTap', { id: m.id, action: event.action === 'close' ? 'pause' : 'grow' });
+    else if (event.type === 'playback/error' || event.type === 'playback/closed') { emit('moment', { id: m.id, state: 'failed' }); s.moment = null; s.playing = false; void finish(s); }
+  }
   bridge?.onEvent?.(event => {
     const s = sessions.get(event.session);
+    if (s?.moment && current(s)) return momentEvent(s, event);
     if (!s || !s.playing || !current(s)) return;
     if (event.type === 'playback/closed' && (s.recoverableError || s.recovering)) return;
     if (event.type === 'playback/closed' && s.ignorePreviousClose) { s.ignorePreviousClose = false; return; }
     if(event.type==='playback/ready'){
       s.nativeReady=true;
+      { const clip=clipOf(s); if(clip)void bridge.playbackCommand({session:s.id,command:'moment',value:{end:clip.end}}).catch(()=>{}); }
       for(const [command,value]of Object.entries(s.playerPreferences??{})){if(command==='speed'&&s.together)continue;void bridge.playbackCommand({session:s.id,command,value}).catch(()=>{});}
       if(s.resumeAfterDetach){s.resumeAfterDetach=false;void bridge.playbackCommand({session:s.id,command:'pause',value:false}).catch(()=>{});}
     }
@@ -117,6 +146,22 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       s.nativeReady=false;s.recoverableError=true;
     } else if (event.type === 'playback/closed') void finish(s);
   });
+  /** اللحظة العاملة تصير المشغّل: الجلسة نفسها وmpv نفسه من حيث وقف، والطبقة تكبر من مستطيل البطاقة. */
+  async function growMoment(s, c, args) {
+    const { rect = null, position } = s.moment;
+    s.moment = null;
+    s.playArgs = { ...args };
+    s.playRequestedAt = Date.now();
+    s.subtitleController?.abort(); s.subtitleController = new AbortController();
+    const generation = s.playGeneration = (s.playGeneration ?? 0) + 1;
+    s.context = { animeId: args.animeId, episode: args.episode ?? s.episode, code: c.code };
+    s.playing = true; s.nativeReady = true;
+    emit('momentGrow', { session: s.id, title: args.title ?? 'VANTARA', rect, position: position ?? args.position ?? 0, duration: s.progress.duration ?? 0 });
+    await bridge.playbackCommand({ session: s.id, command: 'moment', value: { end: clipOf(s)?.end ?? null, full: true } });
+    await bridge.playbackCommand({ session: s.id, command: 'pause', value: false });
+    void startSubtitles(s, c, args.subtitleIdentity, generation);
+    return { started: true };
+  }
   const sourceCall = (runtime, id, fn) => runtime.addons.sources.call
     ? runtime.addons.sources.call(id, fn)
     : fn(runtime.addons.sources.source(id));
@@ -370,11 +415,13 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
     async pick({ session, route }) { return { candidate: choices(sessionOf(session), route)[0]?.id ?? null }; },
     async playerState({session}) {
       const s=sessionOf(session);
-      return {title:s.playArgs?.title??'VANTARA',section:s.playArgs?.section??'anime',poster:s.playArgs?.poster??null,backdrop:s.playArgs?.backdrop??null,logo:s.playArgs?.logo??null,episode:s.context?.episode??s.episode,media:s.playArgs?.together?.session?.media??s.playArgs?.media??null,server:choices(s).find(c=>c.id===s.playArgs?.candidate)??null,candidate:s.playArgs?.candidate,position:s.progress.position??0,
+      return {clip:clipOf(s),title:s.playArgs?.title??'VANTARA',section:s.playArgs?.section??'anime',poster:s.playArgs?.poster??null,backdrop:s.playArgs?.backdrop??null,logo:s.playArgs?.logo??null,episode:s.context?.episode??s.episode,media:s.playArgs?.together?.session?.media??s.playArgs?.media??null,server:choices(s).find(c=>c.id===s.playArgs?.candidate)??null,candidate:s.playArgs?.candidate,position:s.progress.position??0,
         total:Number(s.playArgs?.total)||0,malId:s.playArgs?.malId??null,anilistId:s.playArgs?.section==='cinema'?null:s.playArgs?.animeId,canChangeEpisode:!s.together||s.playArgs?.together?.session?.room?.canControl===true,synced:!!s.together&&(s.playArgs?.together?.session?.room?.info?.mode??s.playArgs?.together?.session?.mode)==='sync',
         sources:[...s.candidates.values()].filter(c=>live(c)&&['READY','FAILED'].includes(s.routes.get(c.route)?.state)).map(c=>({id:c.id,key:s.routes.get(c.route)?.state==='READY'?serverKeyOf(c):null,label:[c.sourceName,c.server,c.quality?`${c.quality}p`:null,c.label].filter(Boolean).join(' · ')})),serverKey:serverKeyOf(s.candidates.get(s.playArgs?.candidate)),together:!!s.together,videoOffsetMs:s.together?.getVideoOffset()??0,
         // «رشّح الحلقة لصديق» (PlayerActivity.pickFriend): الأصدقاء كما مرّرتهم صفحة الأنمي، والسينما بلا ترشيح هنا
-        canRecommend:s.playArgs?.section!=='cinema'&&!!s.playArgs?.animeId&&!!(s.playArgs?.presenceUserId??s.playArgs?.usageUserId),friends:(Array.isArray(s.playArgs?.friends)?s.playArgs.friends:[]).filter(f=>f?.userId).slice(0,200).map(f=>({userId:String(f.userId),displayName:String(f.displayName??'صديق')}))};
+        canRecommend:s.playArgs?.section!=='cinema'&&!!s.playArgs?.animeId&&!!(s.playArgs?.presenceUserId??s.playArgs?.usageUserId),friends:(Array.isArray(s.playArgs?.friends)?s.playArgs.friends:[]).filter(f=>f?.userId).slice(0,200).map(f=>({userId:String(f.userId),displayName:String(f.displayName??'صديق'),...(f.kind==='group'?{kind:'group'}:{}),...(f.avatar?{avatar:String(f.avatar)}:{})})),
+        // «اللحظة»: للقسمين، ولمن عنده من يستلمها، وخارج الغرفة (القفز فيها يحرّك الجميع)
+        canMoment:!s.together&&!!s.playArgs?.animeId&&!!(s.playArgs?.presenceUserId??s.playArgs?.usageUserId)&&(Array.isArray(s.playArgs?.friends)?s.playArgs.friends:[]).some(f=>f?.userId),season:s.playArgs?.subtitleIdentity?.kind==='series'?s.playArgs?.subtitleIdentity?.season??null:null};
     },
     async playerCommand({session,command,value}) {
       const s=sessionOf(session);
@@ -441,6 +488,50 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       }});
       return true;
     },
+    isMoment({ session }) { return Boolean(sessions.get(session)?.moment); },
+    get momentSupported() { return typeof bridge?.momentStill === 'function'; },
+    async momentLoad({ id, session, candidate, start, end, frame = false }) {
+      const s = sessionOf(session), c = s.candidates.get(candidate);
+      if (!c || !live(c)) throw new Error('المرشح غير متاح');
+      s.moment = { id, start, end: frame ? start : end, position: start, state: 'loading' };
+      s.playing = true; s.nativeReady = false; clearTimeout(s.prewarmTimer);
+      s.playGeneration = (s.playGeneration ?? 0) + 1;
+      try {
+        const out = await bridge.startPlayback({ session: s.id, candidate: c, title: 'VANTARA', position: start, pause: true, clipEnd: Math.max(start, end) });
+        if (!out?.started) throw new Error('لم يبدأ المشغل');
+      } catch (error) { if (s.moment?.id === id) { s.moment = null; s.playing = false; } throw error; }
+      return true;
+    },
+    momentPlace(rect) {
+      const s = [...sessions.values()].find(x => x.moment?.id === rect?.id);
+      if (!s || !bridge.playerViewport) return false;
+      s.moment.rect = rect;
+      const top = Math.max(0, rect.clipTop ?? 0), cut = top + Math.max(0, rect.clipBottom ?? 0);
+      // نافذة أصلية لا تُقص من HTML: مشهد مقصوص الطرف يبقى صورته الثابتة
+      const hidden = rect.hidden === true || cut > 1;
+      const width = globalThis.innerWidth, height = globalThis.innerHeight;
+      void Promise.resolve(bridge.playerViewport({ session: s.id, x: Math.max(0, rect.x), y: Math.max(0, rect.y), width: rect.width, height: rect.height, viewportWidth: width, viewportHeight: height, hidden })).catch(() => {});
+      return true;
+    },
+    async momentPlay({ id, from = null }) {
+      const s = [...sessions.values()].find(x => x.moment?.id === id);
+      if (!s) return false;
+      if (Number.isFinite(from)) await bridge.playbackCommand({ session: s.id, command: 'seek', value: from });
+      s.moment.state = 'playing';
+      await bridge.playbackCommand({ session: s.id, command: 'pause', value: false });
+      if (s.moment) tellMoment(s, 'playing');
+      return true;
+    },
+    async momentPause({ id }) { const s = [...sessions.values()].find(x => x.moment?.id === id); if (s) await bridge.playbackCommand({ session: s.id, command: 'pause', value: true }); return Boolean(s); },
+    async momentStop({ id }) {
+      const s = [...sessions.values()].find(x => x.moment?.id === id);
+      if (!s) return false;
+      s.moment = null; s.playing = false;
+      await bridge.stopPlayback({ session: s.id });
+      return true;
+    },
+    /** «أكمل الحلقة» بعد المقطع: الفيديو نفسه يكمل من حيث وقف. */
+    async endClip({ session }) { const s = sessionOf(session); s.playArgs = { ...s.playArgs, clipStart: -1, clipEnd: -1 }; await bridge.playbackCommand({ session, command: 'moment', value: { end: null, full: true } }); await bridge.playbackCommand({ session, command: 'pause', value: false }); },
     playRequestedAt({session}){return sessions.get(session)?.playRequestedAt??null;},
     setVideoOffset({session,ms}) {
       const s=sessionOf(session);
@@ -452,6 +543,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       const s = sessionOf(args.session), c = s.candidates.get(args.candidate);
       if(c&&!live(c))throw new Error('انتهت صلاحية الرابط؛ افتح السيرفرات من جديد');
       if (!c || s.routes.get(c.route)?.state !== 'READY') throw new Error('المرشح غير متاح؛ اختر السيرفر من جديد');
+      if(s.moment&&args.fromMoment===s.moment.id)return growMoment(s,c,args);
       const previousOffset=s.context?.episode===(args.episode??s.episode)?s.together?.getVideoOffset()??0:0;
       s.playArgs={...args};
       // لحظة طلب التشغيل (الضغط في الورقة): تشخيص البدء يقيس منها لا من فتح الخدمة
@@ -518,6 +610,21 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
     async closeSession({ session }) { const s = sessions.get(session); if (s) await finish(s, { stop: true }); },
     // صندوق صادر كالـAPK (Outbox): الترشيح من المشغّل يُحفظ هنا ويُطلق «outbox»، وanime.js يسحبه إلى طابور
     // المزامنة (recommendation.send) الذي يعيد المحاولة وحده. لا شبكة من المشغّل نفسه.
+    /** «اللحظة» من داخل المشغّل: مكان وزمن ونجوم وكلمة ولمن، لا ملف. العقد في lib/moment.js، والإرسال من anime/playback.js. */
+    queueMoment({session,kind,startMs=0,endMs=0,stars=0,note='',toIds=[],conv=null}) {
+      const s=sessionOf(session),a=s.playArgs??{},owner=a.presenceUserId??a.usageUserId;
+      const targets=(Array.isArray(a.friends)?a.friends:[]).filter(f=>f?.userId);
+      const people=(Array.isArray(toIds)?toIds:[]).filter(id=>targets.some(f=>f.kind!=='group'&&f.userId===id));
+      const group=typeof conv==='string'&&targets.some(f=>f.kind==='group'&&f.userId===conv)?conv:null;
+      if(!owner||!a.animeId||!['clip','frame','whole'].includes(kind)||!people.length&&!group)throw new Error('اختر لمن ترسلها');
+      const start=Math.max(0,Math.round(Number(startMs)||0)),end=Math.max(start,Math.round(Number(endMs)||0));
+      if(kind==='clip'&&end-start<1000)throw new Error('المقطع قصير جدًا');
+      const movie=a.section==='cinema'&&!(Number(a.total)>1);
+      outbox.push({id:`win-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`,type:kind==='whole'?'episode':'moment',kind,section:a.section==='cinema'?'cinema':'anime',animeId:String(a.animeId),title:a.title??'',poster:a.poster??null,
+        episode:Number(s.context?.episode??s.episode??a.episode)||1,movie,startMs:start,endMs:end,stars:Math.max(0,Math.min(5,Math.round(Number(stars)||0))),note:String(note??'').trim().slice(0,490),toIds:people,conv:group,userId:String(owner)});
+      emit('outbox',{});
+      return true;
+    },
     queueRecommendation({session,toId=null}) {
       const s=sessionOf(session),a=s.playArgs??{};
       const owner=a.presenceUserId??a.usageUserId;
