@@ -460,9 +460,8 @@ export function openSmartReader(deps, ctx) {
     seg.current = start;
     seg.furthest = start;
     enterSegment(seg);
-    // فصلٌ يحتاج ترجمة: ننتظر أقل جاهز يكفي، أو «اقرأ الآن»
-    // الترجمة ثابتة من أول صفحة حتى لو دخل القارئ في المنتصف.
-    tl.openGate(seg, 0);
+    // فصلٌ يحتاج ترجمة: ننتظر أقل جاهز يكفي من حيث يبدأ القارئ، أو «اقرأ الآن»
+    tl.openGate(seg, start);
     if (following() && latest != null) {
       followScroll(requested, true, pendingFollow?.chapter === Number(row.number) ? pendingFollow.at : null, Number(row.number));
     } else if (start > 0) {
