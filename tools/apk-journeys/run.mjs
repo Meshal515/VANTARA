@@ -12,6 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
+import { closeFriends, mountFriends, readFriends } from './friends-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
@@ -601,6 +602,35 @@ await journey('بنر الرئيسية (30 ديسمبر): السينمائي ي�
   await page.screenshot({ path: join(OUT, 'home-manga.png') }).catch(() => {});
   if (!first || first !== later) fail(`المانجا لفّت وحدها: ${first} ثم ${later}`);
   return { hero: top.hero, height: top.height, down: down.scene, drawer: seen.drawer, manga: first };
+});
+
+await journey('الأصدقاء (30 ديسمبر): المجلس يُفتح بلمسة حقيقية على آخر رسالة، ولوحة مفاتيح الجهاز لا تغطي الكتابة ولا آخر رسالة، والرسالة تُرسل مرة', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.evaluate(mountFriends);
+  const steps = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps)}`); };
+  const tap = async (at, v) => { await device.shell(`input tap ${Math.round(at.x * v.dpr)} ${Math.round((at.y + v.inset) * v.dpr)}`); await new Promise((r) => setTimeout(r, 1500)); };
+  const list = steps.list = await page.evaluate(readFriends);
+  await page.screenshot({ path: join(OUT, 'friends-list.png') }).catch(() => {});
+  if (!list.rowSeen || !list.now || list.wide) fail('قائمة المحادثات غير ظاهرة أو أعرض من الشاشة');
+  await tap(list.row, list);
+  const open = steps.open = await page.evaluate(readFriends);
+  await page.screenshot({ path: join(OUT, 'friends-thread.png') }).catch(() => {});
+  if (!open.open || !open.lastSeen || !open.fieldSeen) fail('المحادثة لم تُفتح على آخر رسالة وخانة الكتابة');
+  await tap(open.field, open);
+  await device.shell('input text hello');
+  await new Promise((r) => setTimeout(r, 1200));
+  const typed = steps.typed = await page.evaluate(readFriends);
+  await page.screenshot({ path: join(OUT, 'friends-typing.png') }).catch(() => {});
+  if (!/hello/.test(typed.value ?? '')) fail('الكتابة لم تصل الخانة');
+  if (!typed.fieldSeen || typed.field.bottom > typed.height + 1 || !typed.lastSeen) fail('لوحة المفاتيح تغطي الكتابة أو آخر رسالة');
+  await tap(typed.send, { ...typed, inset: open.inset });
+  const sent = steps.sent = await page.evaluate(readFriends);
+  if (sent.sent !== 1 || sent.value) fail('الرسالة لم تُرسل مرة واحدة أو بقيت في الخانة');
+  await device.shell('input keyevent 4'); // تغلق لوحة المفاتيح وحدها
+  await new Promise((r) => setTimeout(r, 600));
+  await page.evaluate(closeFriends);
+  return steps;
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {
