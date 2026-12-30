@@ -500,6 +500,13 @@ describe('nothing foreign stays in a bubble', () => {
   });
 });
 
+it('a sentence whose rest was never read is marked, and half of a sentence that goes on next door is not', async () => {
+  const { env } = setup();
+  const gpt = luna((asked) => ({ ...plain(asked), details: asked.map((a) => ({ i: a.i, speaker: null, source: null, cut: true })) }));
+  const events = await run(env, [page(0, ['YOU NEVER GAVE UP ALL THROUGH THOSE', "I DIDN'T COME HERE", 'TO BE FORGIVEN.', 'IF THE KING HAD LISTENED'])], gpt.fetch);
+  expect(pagesOf(events)[0]!.body!.regions!.map((r) => (r as { cut?: boolean }).cut ?? false)).toEqual([true, false, false, true]);
+});
+
 describe('any language: what the device cannot read, Luna reads', () => {
   const SHEET = { mediaType: 'image/jpeg', data: 'U0hFRVQ=', width: 300, height: 400 };
   const crop = (id: string, n: number, y: number) => ({ id, source: '', crop: n, kind: 'speech', box: [10, y, 210, y + 100] });

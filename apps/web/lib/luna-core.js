@@ -562,6 +562,9 @@ export function cleanMoment(raw, arabicOf, looks = []) {
 const SILENT = ['sfx', 'credit', 'sign'];
 /** ينتهي بنقطة أو علامة سؤال أو تعجب: مكتمل مهما قال النموذج. «…» سكوت لا بتر. */
 const WHOLE = /(?:[.!?…。！？]|[.]{2,})["'”’)\]]*$/u;
+/** النموذج يظن أحيانًا نصف جملة بقيتُه في جارتها مبتورًا: يُصدَّق حين تنتهي بكلمة معلّقة، أو تكون آخر الصفحة. */
+const HANGING = /(?:^|\s)(?:the|a|an|this|that|these|those|my|your|his|her|its|our|their|of|to|in|on|at|for|from|with|by|and|or|but|if|when|while|because|who|which|is|are|was|were|be|will|would|can|could|not|no|very|so|all|every)$/i;
+const brokenOff = (a, all) => { const text = a.region.source.trim(); const next = all[a.i]; return !WHOLE.test(text) && (HANGING.test(text) || !next || next.page !== a.page); };
 /** نوع المنطقة من الجهاز: speech فقاعة، وnarration مربع، وfree نص على الرسم. */
 export const isBalloon = (region) => ['speech', 'narration'].includes(region?.kind);
 /** الذكرى والسرد المهيب لمن لا يخاطب أحدًا. أب يحكي لمن أمامه يتكلم. */
@@ -861,7 +864,7 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
       got.set(a.region.id, {
         id: a.region.id, source: hit.source ?? a.region.source, kind: hit.kind, arabic: hit.arabic, lang: langOf(a.region.source, langs.get(page.number)),
         speaker: spoken.get(a.i) ?? trimmed(d?.speaker, 120), mood: hit.mood, emphasis: hit.emphasis,
-        ...(d?.cut === true && hit.arabic && !WHOLE.test(a.region.source.trim()) ? { cut: true } : {}),
+        ...(d?.cut === true && hit.arabic && brokenOff(a, all) ? { cut: true } : {}),
         ...(recipeOf(a.i, hit.arabic) ? { recipe: recipeOf(a.i, hit.arabic) } : {}),
       });
     }
@@ -1016,13 +1019,15 @@ export async function buildLunaBook({ title, lines, earlier = null, characters =
 /** عامية تتسلل إلى دفتر تنتشر في العمل كله (قيس: «ما توقعتك تجي»). */
 const DIALECT = /(?<![\p{L}])(?:وش|ليش|ايش|إيش|شلون|كيفك|مو|موب|مش|هيك|هلأ|هلق|الحين|دحين|شو|بدي|بدك|عايز|عاوز|كده|كدا|إحنا|احنا|لسه|لسا|زي|برضو|جاي|تجي|يجي|أجي|زلمة|معليش|منيح|كويس|ماشي|طب)(?![\p{L}])/u;
 const arabicOnly = (value, max) => { const v = trimmed(value, max); return v && /[\u0600-\u06FF]/.test(v) && !/[A-Za-z]{2,}/.test(v) && !DIALECT.test(v) ? v : null; };
+/** الهدوء يحكم خط العمل كله، فلا يكفيه رأي واحد: شرير، أو عالم قتال، أو قلم غير الواقعي ينقضه (قيس: شاي مسموم عُدّ هادئًا). */
+const SPECTACLE = new Set(['murim', 'hunter', 'fantasy', 'royal', 'horror', 'comedy', 'crime', 'scifi']);
 /** ما يدخل الدفتر: عربي حيث يجب، ولا اسم يُخترع، ولا وجه خط من خارج المكتبة. */
 function cleanBook(raw, characters, faces) {
   const hand = arabicOnly(raw.hand, 500);
   if (!hand) return null;
   const pairs = (list, max) => (Array.isArray(list) ? list : []).flatMap((p) => { const [source, arabic] = [trimmed(p?.source, 200), arabicOnly(p?.arabic, 240)]; return source && arabic ? [{ source, arabic: tidyArabic(arabic) }] : []; }).filter((p) => godFine(p.source, p.arabic)).slice(0, max);
   return {
-    v: BOOK_VERSION, genre: LUNA_GENRES.includes(raw.genre) ? raw.genre : null, quiet: raw.quiet === true, school: PEN_SCHOOLS[raw.school] ? raw.school : 'bare', hand,
+    v: BOOK_VERSION, genre: LUNA_GENRES.includes(raw.genre) ? raw.genre : null, quiet: raw.quiet === true && raw.school === 'bare' && !SPECTACLE.has(raw.genre) && !(raw.voices ?? []).some((v) => ['lord', 'inhuman'].includes(v?.presence)), school: PEN_SCHOOLS[raw.school] ? raw.school : 'bare', hand,
     narrator: arabicOnly(raw.narrator, 240), manners: arabicOnly(raw.manners, 240), names: trimmed(raw.names, 240),
     avoid: (Array.isArray(raw.avoid) ? raw.avoid : []).flatMap((w) => arabicOnly(w, 40) ?? []).slice(0, 5),
     salt: (Array.isArray(raw.salt) ? raw.salt : []).flatMap((w) => arabicOnly(w, 30) ?? []).slice(0, 6),

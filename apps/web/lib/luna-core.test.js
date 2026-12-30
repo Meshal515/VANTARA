@@ -146,6 +146,11 @@ describe('what a throat does, whatever the alphabet', () => {
 });
 
 describe('the book of a work', () => {
+  it.each([[{}, true], [{ genre: 'murim' }, false], [{ school: 'noir' }, false], [{ voices: [{ name: 'Gwak', voice: 'هادئ مستفز', habit: null, presence: 'lord' }] }, false]])('one face for the whole work only when nothing in it says otherwise: %j', async (over, quiet) => {
+    const reply = { genre: 'modern', quiet: true, school: 'bare', hand: 'يد هادئة.', narrator: '', manners: '', names: '', avoid: [], daily: [], salt: [], voices: [], phrases: [], samples: [], ...over };
+    const wire = `event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: JSON.stringify(reply) })}\n\n`;
+    expect((await buildLunaBook({ title: null, lines: [{ source: 'A' }], call: async () => ({ status: 200, chunks: (async function* one() { yield wire; })() }) })).book.quiet).toBe(quiet);
+  });
   const book = (over = {}) => ({ v: 1, seed: 'x', genre: 'crime', quiet: false, school: 'noir', hand: 'يد باردة.', narrator: null, manners: null, names: null, avoid: [], daily: { yes: 'نعم' }, salt: [], voices: [{ name: 'Tak', voice: 'مقتضب', habit: null, presence: null }], phrases: [], samples: [{ source: 'Bodies?', arabic: 'والجثث؟' }], faces: ['heist', 'street'], ...over });
   it('the second reading may correct the hand; after that the hand is fixed, and only new people and phrases are added', () => {
     const first = growBook(null, book());
