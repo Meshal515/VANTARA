@@ -67,13 +67,6 @@ const DEFAULT_ORIGINS = [
   'http://localhost:5173',
 ];
 
-interface PairingRow {
-  token_hash: string;
-  user_id: string | null;
-  expires_at: number;
-  consumed_at: number | null;
-}
-
 interface AccountRow {
   user_id: string;
   username: string;
@@ -683,7 +676,7 @@ export default {
         const response = await membershipRequestStatus(request, env, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
-      // بعد القبول: حساب جديد، أو «كنت هنا من قبل» (member-return.ts)
+      // بعد القبول: «أنشئ حسابك»، وتحته حسابات الخادم (member-return.ts)
       if (path === '/v1/membership/accounts' && request.method === 'GET') {
         const response = await returnableAccounts(request, env);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
