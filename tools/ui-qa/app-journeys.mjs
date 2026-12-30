@@ -16,7 +16,7 @@ async function open(o = {}) {
   return h;
 }
 const section = async (p, id) => { await p.click('#sectionSwitch'); await sleep(500); await p.click(`#secOpt-${id}`); await sleep(2000); };
-const settings = async (p, name) => { await p.evaluate(() => document.querySelector('#bottomNav [data-arg="settings"]').click()); await sleep(500); await p.evaluate((n) => [...document.querySelectorAll('.settings-cats .setting')].find((b) => b.textContent.trim().startsWith(n)).click(), name); await sleep(700); };
+const settings = async (p, name) => { await p.evaluate(() => document.querySelector('#bottomNav [data-arg="settings"]').click()); await sleep(500); await p.evaluate((n) => [...document.querySelectorAll('.sg-row, .settings-cats .setting')].find((b) => b.textContent.trim().startsWith(n)).click(), name); await sleep(700); };
 async function journey(name, options, run) {
   if (only && !name.includes(only)) return;
   const h = await open(options);
