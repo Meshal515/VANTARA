@@ -3162,6 +3162,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       accounts: sync.localMode ? 'الحسابات المحلية والخوادم ونسختي' : pin && password ? 'رمز PIN وكلمة المرور مفعّلان' : pin ? 'رمز PIN مفعّل، وكلمة المرور غير مفعّلة' : password ? 'كلمة المرور مفعّلة، بلا رمز PIN' : 'بلا رمز PIN ولا كلمة مرور',
     };
     lines.languages = tuneLine('languages');
+    lines.extras = tuneLine('extras');
     if (sync.localMode) lines.advanced = 'أدوات Debug والواجهة الأصلية';
     if (popups) lines.alerts = popups.enabled ? 'تظهر داخل التطبيق' : 'مطفأة داخل التطبيق';
     if (privacy) lines.privacy = privacy.privateAll === true ? 'الخصوصية الشاملة مفعّلة' : privacy.shareCurrent === false ? 'ما تتابعه الآن مخفي' : 'أصدقاؤك يرون ما تتابعه';

@@ -481,7 +481,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `anime-engine.js` ~950L — جسر محرك الأنمي الأصلي (`AnimeEngine` في أندرويد). — exports: available, withPhaseDeadline, warmArt, configure, search, onNeedsHuman, verify, SEARCH_SILENCE_MS +49 — tests: addon-preparation.test.js, anime-engine-addons-down.test.js, anime-engine-native-addons.test.js, anime-engine-source-scope.test.js +7
 - `anime-genre-art.js` ~80L — وجه لكل نوع في الأنمي: أشهر شخصية من أشهر عمل في النوع (من AniList). — exports: genreArtQuery, pickGenreArt, loadGenreArt, cachedGenreArt — tests: anime-genre-art.test.js
 - `anime-imdb.js` ~90L — ترجمات الإضافات للأنمي: إضافات الترجمة (OpenSubtitles وأشباهها) لا تعرف الحلقة — exports: parseAniZip, withImdbEpisode, _resetAnimeImdb — tests: anime-imdb.test.js
-- `anime-meta.js` ~600L — exports: seasonOf, SEASON_AR, FORMAT_AR, STATUS_AR, WORLD_AR, RELATION_AR, animeTitle, airedEpisodes +26 — tests: anime-meta.test.js, live-preview.test.js, official-art.test.js, phase3-stabilization.test.js +3
+- `anime-meta.js` ~600L — exports: seasonOf, SEASON_AR, FORMAT_AR, STATUS_AR, WORLD_AR, RELATION_AR, animeTitle, airedEpisodes +27 — tests: anime-meta.test.js, extras.test.js, live-preview.test.js, official-art.test.js +4
 - `anime-title.js` ~30L — Edition identity, separate from title similarity. Numbers in a title are not interchangeable. — exports: animeTitle
 - `art.js` ~250L — قرار فن العمل الواحد في VANTARA: غلافه وبنره، يُحسم مرة لكل عمل ويُقرأ من كل الشاشات (البطاقة، صفحة العمل، — exports: MIN_COVER_WIDTH, isOfficialArt, createArtStore, isLocalArt, isDurableArtUrl, COVER_RATIO, artRatio — tests: art.test.js, cover-backfill.test.js, kitsu-art.test.js, phase3-stabilization.test.js +1
 - `back-exit.js` ~20L — الرجوع من الجذر لا يُغلق التطبيق من أول ضغطة: ضغطة طائشة (أو رجوع زائد بعد الخروج من المشغّل) — exports: createExitGuard — tests: back-exit.test.js
@@ -554,7 +554,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `phone-notify.js` ~150L — إشعارات الجوال (Android) والتطبيق مغلق: الواجهة تأخذ من الخادم «رمز إشعارات» ضيقًا لهذا — exports: phoneWanted, createPhoneNotify, notificationLinkTarget — tests: phone-notify.test.js
 - `plugin-failure.js` ~50L — الإخفاق الشفاف للإضافات والمصادر (docs/addons/PERSISTENT_PLUGINS.md §3.4، قرار 25). — exports: ORIGIN, siteStatusMessage, describeFailure — tests: plugin-failure.test.js
 - `plugin-vault.js` ~150L — Plugin Vault للويب والويندوز (docs/addons/PERSISTENT_PLUGINS.md §3.1، قرار 1). — exports: VAULT_LIMITS, vaultError, canonicalJson, sha256Hex, fingerprint, createPluginVault, compareVersions — tests: plugin-vault.test.js
-- `prefs.js` ~150L — كل ضبط في فانتارا له تعريف واحد وقيمة واحدة (المالك، 30 ديسمبر 2026: «إعدادات شاملة»، «كل شخص يشكّل فانتارا… — exports: clean, definePrefs, prefDefs, workPrefs, prefState, pref, setPref, resetPref +6 — tests: prefs.test.js, track-choice.test.js, tune.integration.test.mjs, tune.test.js
+- `prefs.js` ~150L — كل ضبط في فانتارا له تعريف واحد وقيمة واحدة (المالك، 30 ديسمبر 2026: «إعدادات شاملة»، «كل شخص يشكّل فانتارا… — exports: clean, definePrefs, prefDefs, workPrefs, prefState, pref, setPref, resetPref +6 — tests: extras.test.js, prefs.test.js, track-choice.test.js, tune.integration.test.mjs +1
 - `queue.js` ~300L — قواعد طابور الكتابة غير المتصل. — exports: OP_CLASS, classifyOp, stateKeyOf, compactQueue, trimQueue, RETRY_BASE_MS, RETRY_MAX_MS, MAX_ATTEMPTS +7 — tests: queue.test.js
 - `reader-engine.js` ~10L — محرك القارئ المشترك: الفصل الجاهز على الجهاز يُقرأ من مخزن التنزيلات أينما فُتح (المكتبة، البحث، — exports: readerEngine
 - `recent-searches.js` ~50L — «آخر ما بحثت عنه» للمانجا والأنمي. — exports: RECENT_MAX, pushRecent, recentStore — tests: recent-searches.test.js
@@ -636,6 +636,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `sync.js` ~200L — VANTARA Together — الساعة المشتركة ومتحكّم الانحراف. دوال صافية بلا DOM ولا شبكة، — exports: SYNC, createClock, targetAt, createDriftController, memberPosition, clockLabel — tests: sync.test.js, together-regression.test.js
 
 ## apps/web/lib/tune/
+- `extras.js` ~10L — «المزايا الإضافية»: مفتاح لكل ميزة في سجل extras.
 - `index.js` ~10L — صفحات الضبط: كل صفحة بأقسامها، والقيم نفسها من prefs. صفحة جديدة تُضاف هنا وتعريفاتها في ملفها. — exports: TUNE_PAGES, isTune — tests: tune.test.js
 - `languages.js` ~30L — «اللغات»: ما يُسمع وما يُقرأ، بترتيب الشخص. الافتراضي ما ذكره المالك (30 ديسمبر 2026)، ويتغير بضغطة. — exports: ORIGINAL, FILE, LANGUAGE_PREFS — tests: track-choice.test.js
 - `player.js` ~70L — ما يستلمه المشغّل من الضبط مع كل تشغيل، وما يرجع منه حين يختار الشخص من داخله. على أندرويد وويندوز الشكل نفسه. — exports: spokenIn, workOf, playerTune, freshTune, heardFromPlayer — tests: track-choice.test.js, tune.integration.test.mjs, tune.test.js
@@ -890,6 +891,13 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `on-device.js` ~100L — (section of downloads.js createDownloadsUI) — exports: empty, saveDownloadArt, workCard
 - `page.js` ~100L — (section of downloads.js createDownloadsUI) — exports: render, subscribe
 - `work-link.js` ~50L — (section of downloads.js createDownloadsUI) — exports: playItem, sheetButton
+
+## apps/web/v35/extras/
+- `filler.js` ~40L — «علامة الحشو»: حلقة ليست من القصة الأصلية (filler) أو ملخص لما مضى تُعلَّم في القائمة، فتتخطاها إن شئت. الع… — exports: filler
+- `index.js` ~30L — المزايا المضافة بلا طلب (قاعدة المالك، 31 ديسمبر 2026: «ضيفوا مزايا… بحيث إذا قلت لك احذفها تقدر تحذفها بدو… — exports: EXTRAS, mountExtras — tests: extras.test.js
+- `left.js` ~40L — «كم باقي لك»: تحت عنوان الحلقات، كم حلقة لم تشاهدها وكم ساعة تأخذ. من مدة الحلقة المعروفة وسجلك، بلا طلب. — exports: spanAr, leftLine, left — tests: extras.test.js
+- `pages.js` ~30L — ما تشترك فيه المزايا: متابعة صفحة العمل المفتوحة، وأسلوبها. يُحذف مع آخر ميزة. — exports: style, watchPages
+- `shield.js` ~30L — «درع الحرق»: لقطة الحلقة التي لم تشاهدها واسمها وقصتها مموّهة، وتظهر حين تشاهدها. أسلوب وحده بلا كود يعمل. — exports: shield
 
 ## apps/web/v35/live-preview/
 - `demo-works.js` ~200L — أعمال المعاينة في «المظهر» وحدها: 24 عملًا: «Knuckle Weather» و«A Geometry of Sleep» و«Room Without Noon» ب… — exports: ART_CREDIT, STARS, WORKS, useWorks, demoFetch, demoImage, DEMO_SOURCE, demoExtensionEngine +4 — tests: live-preview.test.js, own-art.test.js

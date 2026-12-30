@@ -20,6 +20,7 @@ const opened = {};
 export const tuneIndex = (page) => prefDefs(page).map((d) => ({ cat: page, title: d.title, text: `${d.note ?? ''} ${d.words ?? ''}` }));
 /** ما ضُبط الآن بسطر، لقائمة الإعدادات. */
 export function tuneLine(page) {
+  if (page === 'extras') { const all = prefDefs(page), on = all.filter((d) => prefState(d.id).value).map((d) => d.title); return on.length ? on.join('، ') : 'كلها مطفأة'; }
   if (page !== 'languages') return null;
   const first = (id) => { const def = prefDefs(page).find((d) => d.id === id); return optionsOf(def).find((o) => o.id === prefState(id).value[0])?.name ?? 'كما في الملف'; };
   return `الأنمي ${first('audio.anime')}، والسينما ${first('audio.cinema')}`;
