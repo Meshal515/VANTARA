@@ -66,7 +66,7 @@ describe('مركز الإعدادات', () => {
     expect(tiles()[0].querySelector('img').getAttribute('src')).toBe('/v35/looks/work-manga-page-phone.webp');
     expect(tiles()[0].querySelector('source').getAttribute('srcset')).toBe('/v35/looks/work-manga-page-pc.webp');
     // بنر الرئيسية (اعتماد المالك، 30 ديسمبر 2026): شكلان، والسينمائي هو المختار ما لم يُختر غيره
-    expect([...tiles()[1].querySelectorAll('.look-tile')].map((t) => [t.querySelector('strong').textContent, t.getAttribute('aria-pressed')])).toEqual([['السينمائي', 'true'], ['الهادي', 'false']]);
+    expect([...tiles()[1].querySelectorAll('.look-tile')].map((t) => [t.querySelector('strong').textContent, t.getAttribute('aria-pressed')])).toEqual([['السينمائي', 'true'], ['المتوسّع', 'false']]);
     expect(tiles()[2].querySelector('img').getAttribute('src')).toBe('/v35/looks/home-manga-phone.webp');
     // السينما صارت بأنماط: تبويبها يعرض أنماطًا قابلة للاختيار، والتبويب يتبدّل في مكانه
     tabs[2].onclick();

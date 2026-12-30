@@ -1,7 +1,8 @@
 /**
- * شكل بنر الرئيسية على الجوال، وعمقه وأنت تنزل (اعتماد المالك، 30 ديسمبر 2026).
+ * شكل بنر الرئيسية، وعمقه وأنت تنزل (اعتماد المالك، 30 ديسمبر 2026)، في كل المقاسات.
  *
- * «السينمائي» (الأساس): الصورة تملأ أغلب الشاشة. «الهادي»: البنر أقصر وما تحته أقرب. الاختيار في المظهر.
+ * «السينمائي» (الأساس): الصورة تملأ أغلب الشاشة وتغوص. «المتوسّع»: بنر عريض ينفتح ويضيق (hero-expand.js)،
+ * والمانجا فيه مسرح أغلفتها نفسه. الاختيار في المظهر.
  * الشكل كله في home-look.css تحت `data-home-style` على جذر التطبيق. والعمق صفوف في DEPTH_SPECS يركّبها
  * mountDepth، فيجري على خيط الرسم مع الإصبع لا من JavaScript.
  */
@@ -14,6 +15,8 @@ const mounted = new Map();
 
 /** البنر السينمائي على الجوال: شاشة طولية، فالغلاف الطولي يملؤها بلا قص (قرار المالك، 30 ديسمبر 2026). */
 export const portraitHero = () => Boolean(globalThis.matchMedia?.(PHONE_QUERY)?.matches) && homeStyleOf() === 'cinematic';
+
+export const expandingHero = () => homeStyleOf() === 'calm';
 
 function unmount(section) {
   const m = mounted.get(section);
@@ -34,10 +37,10 @@ export function mountHomeDepth(section, hero, active, restyle = null) {
   const entry = { hero, active, restyle, off: null };
   mounted.set(section, entry);
   const go = (tries) => {
-    if (mounted.get(section) !== entry) return;
+    if (mounted.get(section) !== entry || !globalThis.window) return;
     if (!hero.isConnected) return void (tries > 0 ? requestAnimationFrame(() => go(tries - 1)) : unmount(section));
     const phone = Boolean(globalThis.matchMedia?.(PHONE_QUERY)?.matches);
-    entry.off = mountDepth('home', phone ? `${section}-${homeStyleOf()}` : '', {
+    entry.off = mountDepth('home', `${section}-${homeStyleOf()}${phone ? '' : '-wide'}`, {
       hero, active,
       scope: `.v35 ${HOMES[section]}`,
       styleId: `home-depth-${section}`,
@@ -51,8 +54,9 @@ export function mountHomeDepth(section, hero, active, restyle = null) {
 /** تغيّر الاختيار في المظهر: الأبعاد والصفوف تُركَّب من جديد على البنرات الحالية. */
 export function refreshHomeLooks() {
   for (const [section, m] of [...mounted]) {
-    mountHomeDepth(section, m.hero, m.active, m.restyle);
-    m.restyle?.();
+    // من يبني بنره من جديد يركّب عمقه بنفسه
+    if (m.restyle) m.restyle();
+    else mountHomeDepth(section, m.hero, m.active);
   }
 }
 

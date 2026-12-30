@@ -120,10 +120,10 @@ export const CINEMA_WORK_STYLES = Object.freeze([
   { id: 'series', name: 'الموسم أولًا', note: 'كل موسم بصورته ورقمه وتقدّم حلقاته' },
 ]);
 
-/** شكل بنر الرئيسية على الجوال (اعتماد المالك، 30 ديسمبر 2026): «السينمائي» الأساس، و«الهادي» خيار. */
+/** شكل بنر الرئيسية (اعتماد المالك، 30 ديسمبر 2026): «السينمائي» الأساس، و«المتوسّع» خيار (معرّفه المحفوظ calm). */
 export const HOME_STYLES = Object.freeze([
   { id: 'cinematic', name: 'السينمائي', note: 'الصورة تملأ الشاشة وتغوص وأنت تنزل' },
-  { id: 'calm', name: 'الهادي', note: 'البنر أقصر وما تحته أقرب' },
+  { id: 'calm', name: 'المتوسّع', note: 'بنر عريض ينفتح، وبقية الأعمال بجانبه' },
 ]);
 export const homeStyleOf = (a = readAppearance()) => (a?.home === 'calm' ? 'calm' : 'cinematic');
 

@@ -194,8 +194,8 @@ export function renderAppearancePane(body, ctx) {
   picker.append(tabsRow, stage, chips, cards);
   body.append(picker);
 
-  // ── بنر الرئيسية على الجوال (اعتماد المالك، 30 ديسمبر 2026): السينمائي الأساس، والهادي خيار ──
-  head('HOME', 'بنر الرئيسية', 'شكل أعلى الرئيسية على الجوال في الأقسام الثلاثة.');
+  // ── بنر الرئيسية (اعتماد المالك، 30 ديسمبر 2026): السينمائي الأساس، والمتوسّع خيار ──
+  head('HOME', 'بنر الرئيسية', 'شكل أعلى الرئيسية في الأقسام الثلاثة.');
   const homeTiles = tiles('look-tiles--home');
   for (const s of HOME_STYLES) {
     const on = homeStyleOf(look) === s.id;

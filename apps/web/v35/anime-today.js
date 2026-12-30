@@ -1,4 +1,5 @@
-import { heroDots } from './home-look.js';
+import { createExpandBanner } from './hero-expand.js';
+import { expandingHero, heroDots } from './home-look.js';
 import { tagWork } from '../lib/removed-works.js';
 import { drag } from './motion-system.js';
 /**
@@ -157,7 +158,97 @@ export function createAnimeToday(h) {
   }
 
   // ───────────── البنر وتشكيلة اليوم ─────────────
-  function todayHero(week, now = Date.now()) {
+  /** الشعار والسطر والأزرار لعمل: للسينمائي وللمتوسّع معًا. */
+  function bodyFor(m, logoSrc) {
+    // عمل يكمل المتوسّع وليس من جدول اليوم: لا يُقال عنه إنه نزل
+    const st = m.airingAt ? airingStatus(m.airingAt, Date.now()) : null;
+    const mark = el('div', `ah-mark${logoSrc ? ' ah-mark--logo' : ''}`);
+    if (logoSrc) mark.append(Object.assign(new Image(), { src: logoSrc, alt: m.title, className: 'ah-logo', decoding: 'sync' }));
+    else {
+      const name = el('h2', `ah-name${m.title.length > 26 ? ' ah-name--long' : ''}`, m.title);
+      name.dir = 'auto';
+      mark.append(name);
+    }
+    const meta = el('div', 'ah-meta');
+    if (st) meta.append(el('span', `ah-st ah-st--${st.kind}`, st.kind === 'aired' ? `نزلت اليوم ${clock12(m.airingAt)}` : st.kind === 'now' ? 'ينزل الآن' : `التالية اليوم · ${st.text}`));
+    else meta.append(el('span', 'ah-st', 'من أفضل الموسم'));
+    if (st && !isMovie(m)) meta.append(el('span', null, unitLabel(m, m.episode)));
+    const g = genresLine(m);
+    if (g) meta.append(el('span', null, g));
+    const aired = st?.kind === 'aired';
+    const act = el('button', `ah-act${aired ? '' : ' ah-act--quiet'}`);
+    act.type = 'button';
+    act.innerHTML = aired ? `${glyph('play', { size: 15, filled: true })}<span>شاهد ${unitLabel(m, m.episode)}</span>` : '<span>افتح العمل</span>';
+    act.onclick = () => void openAnime(m, aired ? { episode: m.episode } : {});
+    const row = el('div', 'hl-acts');
+    row.append(act, ...(side?.(m) ?? []));
+    return [mark, meta, row];
+  }
+
+  /** أغلفة تشكيلة اليوم بأوقاتها. */
+  function coversFor(order, now, pick) {
+    return order.map((m) => {
+      const st = airingStatus(m.airingAt, now);
+      const c = el('button', `ah-cover ah-cover--${st.kind}`);
+      c.type = 'button';
+      c._m = m;
+      c.setAttribute('role', 'option');
+      c.setAttribute('aria-label', `${m.title} — ${clock12(m.airingAt)} — ${st.text}`);
+      const im = el('span', 'ah-cover-img');
+      im.append(image(m.posterSmall ?? m.poster));
+      if (st.kind === 'aired') im.append(el('span', 'ah-tag', 'نزلت'));
+      const t = el('b', null, clock12(m.airingAt));
+      const sub = el('span', 'ah-cover-st');
+      if (st.kind === 'now') sub.append(el('i', 'ah-dot'));
+      // تحت الغلاف سطر قصير بعرضه: «بعد 10 س»، والوصف الكامل في البنر
+      sub.append(st.short ?? st.text);
+      c.append(im, t, sub);
+      c.onclick = () => pick(m);
+      return c;
+      });
+  }
+
+  /** «المتوسّع»: حلقات اليوم بترتيبها ثم أفضل الموسم، والتشكيلة تحته تختار منه. */
+  function expandingToday(week, now, fill) {
+    const today = meccaDay(now);
+    const order = lineupOrder(week.filter((m) => meccaDay(m.airingAt) === today), now);
+    const known = new Set(order.map((m) => String(m.id)));
+    const items = [...order, ...fill.filter((m) => !known.has(String(m.id)) && !m.airingAt)].slice(0, Math.max(order.length, 5));
+    if (items.length < 2) return cinematicToday(week, now);
+    const s = el('section', 'ah-hero ah-hero--expand');
+    const lineup = el('div', 'ah-lineup');
+    const mark = (m) => { for (const c of lineup.children) { const on = c._m === m; c.classList.toggle('sel', on); c.setAttribute('aria-selected', String(on)); } };
+    const first = Math.max(0, items.indexOf(defaultPick(order, now)));
+    const banner = createExpandBanner({
+      el, first, label: 'أعمال اليوم',
+      items: items.map((m) => ({
+        label: m.title,
+        load: async () => ({ src: (await prepare(m)).src, poster: m.poster }),
+        info: async () => bodyFor(m, (await prepare(m)).logo),
+        open: () => void openAnime(m),
+      })),
+      onSelect: (i) => { mark(items[i]); const c = [...lineup.children].find((x) => x._m === items[i]); if (c) centerInStrip(lineup, c); },
+    });
+    s.append(banner.node);
+    if (order.length) {
+      lineup.setAttribute('role', 'listbox');
+      lineup.setAttribute('aria-label', 'حلقات اليوم');
+      lineup.append(...coversFor(order, now, (m) => banner.select(items.indexOf(m), true)));
+      mark(items[first]);
+      s.append(lineup);
+    }
+    return s;
+  }
+
+  /** بنر اليوم بشكله المختار في المظهر. `fill`: من أفضل الموسم، يكمل المتوسّع حين تقل حلقات اليوم. */
+  function todayHero(week, now = Date.now(), { fill = [] } = {}) {
+    const again = () => { if (hero?.isConnected) hero.replaceWith(todayHero(week, Date.now(), { fill }) ?? ''); };
+    const hero = expandingHero() ? expandingToday(week, now, fill) : cinematicToday(week, now);
+    if (hero) onHero?.(hero, again);
+    return hero;
+  }
+
+  function cinematicToday(week, now) {
     const today = meccaDay(now);
     const items = week.filter((m) => meccaDay(m.airingAt) === today);
     if (!items.length) return null;
@@ -227,29 +318,6 @@ export function createAnimeToday(h) {
       // القديمة تبقى تحت الجديدة حتى تكتمل: لا لحظة سوداء بين الصورتين
       setTimeout(() => { for (const n of old) if (n !== latest) n.remove(); }, 380);
     }
-    function bodyFor(m, logoSrc) {
-      const st = airingStatus(m.airingAt, Date.now());
-      const mark = el('div', `ah-mark${logoSrc ? ' ah-mark--logo' : ''}`);
-      if (logoSrc) mark.append(Object.assign(new Image(), { src: logoSrc, alt: m.title, className: 'ah-logo', decoding: 'sync' }));
-      else {
-        const name = el('h2', `ah-name${m.title.length > 26 ? ' ah-name--long' : ''}`, m.title);
-        name.dir = 'auto';
-        mark.append(name);
-      }
-      const meta = el('div', 'ah-meta');
-      meta.append(el('span', `ah-st ah-st--${st.kind}`, st.kind === 'aired' ? `نزلت اليوم ${clock12(m.airingAt)}` : st.kind === 'now' ? 'ينزل الآن' : `التالية اليوم · ${st.text}`));
-      if (!isMovie(m)) meta.append(el('span', null, unitLabel(m, m.episode)));
-      const g = genresLine(m);
-      if (g) meta.append(el('span', null, g));
-      const aired = st.kind === 'aired';
-      const act = el('button', `ah-act${aired ? '' : ' ah-act--quiet'}`);
-      act.type = 'button';
-      act.innerHTML = aired ? `${glyph('play', { size: 15, filled: true })}<span>شاهد ${unitLabel(m, m.episode)}</span>` : '<span>افتح العمل</span>';
-      act.onclick = () => void openAnime(m, aired ? { episode: m.episode } : {});
-      const row = el('div', 'hl-acts');
-      row.append(act, ...(side?.(m) ?? []));
-      return [mark, meta, row];
-    }
     /** هيكل المعلومات بنفس صناديقها المحجوزة (الشعار 72، السطر، الزر): لا تتحرك التشكيلة حين تصل. */
     function bodySkeleton() {
       const mark = el('div', 'ah-mark');
@@ -308,25 +376,8 @@ export function createAnimeToday(h) {
       const i = order.indexOf(m);
       for (const n of [order[i - 1], order[i + 1]]) if (n) void prepare(n);
     }
-    for (const m of order) {
-      const st = airingStatus(m.airingAt, now);
-      const c = el('button', `ah-cover ah-cover--${st.kind}`);
-      c.type = 'button';
-      c._m = m;
-      c.setAttribute('role', 'option');
-      c.setAttribute('aria-label', `${m.title} — ${clock12(m.airingAt)} — ${st.text}`);
-      const im = el('span', 'ah-cover-img');
-      im.append(image(m.posterSmall ?? m.poster));
-      if (st.kind === 'aired') im.append(el('span', 'ah-tag', 'نزلت'));
-      const t = el('b', null, clock12(m.airingAt));
-      const sub = el('span', 'ah-cover-st');
-      if (st.kind === 'now') sub.append(el('i', 'ah-dot'));
-      // تحت الغلاف سطر قصير بعرضه: «بعد 10 س»، والوصف الكامل في البنر
-      sub.append(st.short ?? st.text);
-      c.append(im, t, sub);
-      c.onclick = () => void select(m, { fromUser: true });
-      lineup.append(c);
-    }
+    const lineup$ = coversFor(order, now, (m) => void select(m, { fromUser: true }));
+    lineup.append(...lineup$);
     // سحب البنر يقلب تشكيلة اليوم بترتيبها: الكلام يمشي مع الإصبع، والغلاف المختار يأتي إلى الوسط
     drag(stage, {
       move: (dx) => { body.classList.add('dragging'); body.style.transform = `translateX(${(dx * 0.16).toFixed(1)}px)`; },
@@ -368,7 +419,6 @@ export function createAnimeToday(h) {
       });
     });
     requestAnimationFrame(() => centerInStrip(lineup, [...lineup.children].find((c) => c._m === first)));
-    onHero?.(s);
     return s;
   }
 

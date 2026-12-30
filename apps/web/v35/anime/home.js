@@ -45,12 +45,12 @@ export function createAnimeHome($ctx) {
 
   const today = () => (todayKit ??= createAnimeToday({ el, image, glyph, unitLabel, isMovie, openAnime, loadAnimeArt, episodeStill, clock12, meccaDay, dayLabel, minutesLeft, moreButton, openContinueMenu, genreAr, centerInStrip, heroMemory, seriesBackdrop,
     side: (m) => heroSideButtons({ el, glyph, name: listName(), isOn: () => $ctx.inList(m.id), details: () => void openAnime(m), toggle: () => { const on = $ctx.toggleList(m); $ctx.toast(on ? `أُضيف إلى ${listName()}: ${m.title}` : `أُزيل من ${listName()}`); } }),
-    onHero: (hero) => mountHomeDepth('anime', hero, () => deps.currentPage() === 'home' && !q('animeHome').hidden) }));
+    onHero: (hero, again) => mountHomeDepth('anime', hero, () => deps.currentPage() === 'home' && !q('animeHome').hidden, again) }));
 
   function renderHome(data) {
     const blocks = el('div', 'an-home');
     // التصميم المعتمد: البنر من جدول اليوم، ثم تابع المشاهدة، ثم جدول الأسبوع (anime-today.js)
-    const hero = data.week?.length ? today().todayHero(data.week) : null;
+    const hero = data.week?.length ? today().todayHero(data.week, Date.now(), { fill: data.season ?? [] }) : null;
     if (hero) blocks.append(hero);
     const air = data.week?.length ? today().schedule(data.week, Date.now(), { more: deps.openUpdates ? () => deps.openUpdates('anime') : null }) : null;
     if (!air && data.trending?.length) blocks.append(rail('رائج الآن', { items: data.trending.slice(0, 12), card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'trending' }) }));
