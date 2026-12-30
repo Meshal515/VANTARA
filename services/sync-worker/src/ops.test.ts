@@ -695,7 +695,7 @@ describe('frame.send', () => {
     expect(insert).toBeDefined();
     // id, from, to, source ...
     expect(insert!.values.slice(0, 4)).toEqual(['op-1', 'dahmi', 'ngm', base.sourceId]);
-    expect(JSON.parse(String(insert!.values.at(-6)))).toEqual([
+    expect(JSON.parse(String(insert!.values.at(-8)))).toEqual([
       { index: 4, url: '', imageUrl: 'https://cdn.example/4.webp' },
       { index: 5, url: '', imageUrl: null },
     ]);
@@ -715,10 +715,12 @@ describe('frame.send', () => {
     expect(JSON.parse(stored).memo).toBe('{"k":1}');
   });
 
-  it('a frame to one friend shows in the majlis, hidden from whoever the sender chose', () => {
+  // قرار المالك (30 ديسمبر 2026): ما يُرسل لشخص له ولمرسله وحدهما. كان يظهر للمجلس كله إلا من أُخفي عنه
+  it('a frame to one friend is between the two; to everyone it shows in the majlis', () => {
     const out = translate('frame.send', { ...base, hiddenFrom: ['mansour', 'ngm', 'dahmi', 'stranger'] });
     const insert = out.find((s) => s.sql.includes('INSERT INTO frames'))!;
-    expect(insert.sql).toContain("'MAJLIS'");
+    expect(insert.values.at(-3)).toBe('PRIVATE');
+    expect(translate('frame.send', { ...base, toId: null }).find((s) => s.sql.includes('INSERT INTO frames'))!.values.at(-3)).toBe('MAJLIS');
     // المستلم والمرسل لا يُخفى عنهما، والغريب يسقط
     expect(JSON.parse(String(insert.values.at(-2)))).toEqual(['mansour']);
     expect(insert.values.at(-1)).toBe(0);

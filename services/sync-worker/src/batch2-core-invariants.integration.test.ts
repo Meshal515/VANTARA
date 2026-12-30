@@ -291,6 +291,9 @@ describe('Batch 2 core backend invariants (BE-09..BE-12)', () => {
     // Apply 0066 migration live on populated database
     db.exec(readFileSync(join(migrationsDir, mig0066!), 'utf8'));
 
+    // The Worker always runs after every migration in the repository (CI and the in-app update apply them first)
+    for (const f of allMigrations.filter((name) => name > mig0066!)) db.exec(readFileSync(join(migrationsDir, f), 'utf8'));
+
     // Build Worker env wired to this upgraded DB
     const { env } = sqliteEnv({ VANTARA_DEVICE_PEPPER: PEPPER, VANTARA_IDENTITY_SECRET: SECRET, VANTARA_SESSION_SECRET: SECRET });
     const upgradedEnv = {

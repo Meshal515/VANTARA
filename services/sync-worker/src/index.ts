@@ -71,6 +71,7 @@ import type { D1PreparedStatement, Env, ExecutionContext } from './types.ts';
 import { handleRafiqConversations, handleRafiqExternal, handleRafiqFeedback, handleRafiqUsage, handleRafiqMessage, handleRafiqNew, handleRafiqPrefs, handleRafiqState, type RafiqEnv } from './rafiq.ts';
 import { ifMissing, unavailableResponse } from './db-errors.ts';
 import { ownerOpsAwaitingPassword } from './owner-proof.ts';
+import { CONVERSATION_TABLES, conversationRoute, conversationScope, conversationStatements, unsettledMessages } from './conversations.ts';
 import { bearerFrom, verifyToken } from './session.ts';
 import { forgetNotifyDevice, markNotifySeen, notifyOwner, pendingNotifications, registerNotifyDevice } from './notify-device.ts';
 
@@ -293,38 +294,45 @@ async function handleAccounts(env: Env, now: number): Promise<Response> {
 // ───────────────────────────── السحب ─────────────────────────────
 
 /**
+ * مما كُتب بعد دخول المشاهد الخادم (بعلامة `?` واحدة: هو). مجلس الخادم يبدأ عند كل عضو من يوم دخوله، والعضو القائم
+ * قبل الهجرة 0078 بدايته صفر فيبقى له ما كان عنده. حساب غير موجود لا يرى شيئًا.
+ */
+const sinceJoined = (born: string) => `${born} >= COALESCE((SELECT room_since_rev FROM accounts WHERE user_id = ?), 9007199254740991)`;
+/**
  * من يرى هدفًا في المجلس. شرطٌ واحد يُستعمل في مكانين: نطاق السحب (فلا يصل
  * التفاعل لمن لا يرى هدفه) وكتابة التفاعل (فلا يتفاعل أحد مع ما لا يراه).
  * القيم بالترتيب: المشاهد، المشاهد، رمز إخفائه — لكل نوع.
  */
-const MAJLIS_VISIBLE: Record<'frame' | 'rec' | 'activity', { table: string; cond: string }> = {
-  frame: { table: 'frames', cond: "v.from_id = ? OR v.to_id = ? OR (v.audience = 'MAJLIS' AND instr(v.hidden_json, ?) = 0)" },
-  rec: { table: 'recommendations', cond: "v.from_id = ? OR v.to_id = ? OR ((v.to_id IS NULL OR v.audience = 'MAJLIS') AND instr(v.hidden_json, ?) = 0)" },
-  activity: { table: 'activity', cond: 'v.actor_id = ? OR ((v.target_user_id IS NULL OR v.target_user_id = ?) AND v.social_at IS NULL)' },
+const MAJLIS_VISIBLE: Record<'msg' | 'frame' | 'rec' | 'activity', { table: string; cond: string }> = {
+  msg: { table: 'majlis_messages', cond: `v.deleted = 0 AND ${sinceJoined('v.born_rev')}` },
+  frame: { table: 'frames', cond: `(v.from_id = ? OR v.to_id = ? OR (v.audience = 'MAJLIS' AND instr(v.hidden_json, ?) = 0)) AND ${sinceJoined('v.born_rev')}` },
+  rec: { table: 'recommendations', cond: `(v.from_id = ? OR v.to_id = ? OR ((v.to_id IS NULL OR v.audience = 'MAJLIS') AND instr(v.hidden_json, ?) = 0)) AND ${sinceJoined('v.born_rev')}` },
+  activity: { table: 'activity', cond: `(v.actor_id = ? OR ((v.target_user_id IS NULL OR v.target_user_id = ?) AND v.social_at IS NULL)) AND (v.verb <> 'RECOMMENDATION' OR ${sinceJoined('v.born_rev')})` },
 };
 /**
  * الهدف `idExpr` مرئي للمشاهد: بحث بالمفتاح الأساسي لهدف واحد. صيغة `id IN (SELECT id FROM frames WHERE …)`
  * كانت تمشي على كل الفريمات والتوصيات في كل سحب فيه تغيير وكل تفاعل، والجدولان لا يصغران أبدًا.
  */
-const majlisVisible = (kind: 'frame' | 'rec' | 'activity', idExpr: string) =>
+const majlisVisible = (kind: 'msg' | 'frame' | 'rec' | 'activity', idExpr: string) =>
   `EXISTS (SELECT 1 FROM ${MAJLIS_VISIBLE[kind].table} v WHERE v.id = ${idExpr} AND (${MAJLIS_VISIBLE[kind].cond}))`;
 /** أطول معرّف إشعار يُنشأ؛ وكل من يقرأ المعرّف أو يكتبه يلتزم به. */
 const NOTIFICATION_ID_MAX = 250;
 
-const MAJLIS_OWNER: Record<'frame' | 'rec' | 'activity', string> = {
+const MAJLIS_OWNER: Record<'msg' | 'frame' | 'rec' | 'activity', string> = {
+  msg: 'SELECT sender_id AS owner FROM majlis_messages WHERE id = ?',
   frame: 'SELECT from_id AS owner FROM frames WHERE id = ?',
   rec: 'SELECT from_id AS owner FROM recommendations WHERE id = ?',
   activity: 'SELECT actor_id AS owner FROM activity WHERE id = ?',
 };
 /** قيم شرط الرؤية بترتيب علامات `?` فيه. */
-const majlisViewerValues = (kind: 'frame' | 'rec' | 'activity', userId: string) =>
-  kind === 'activity' ? [userId, userId] : [userId, userId, hiddenToken(userId)];
+const majlisViewerValues = (kind: 'msg' | 'frame' | 'rec' | 'activity', userId: string) =>
+  kind === 'msg' ? [userId] : kind === 'activity' ? [userId, userId, userId] : [userId, userId, hiddenToken(userId), userId];
 
 /**
  * ما يدعمه هذا الخادم من عمليات أُضيفت بعد عملاء قائمين. العميل لا يرسل عملية جديدة حتى يراها هنا: خادم أقدم
  * كان سيعزلها («not_settled») فتضيع، والعميل يبقى على سلوكه المحلي حتى يُحدَّث الخادم.
  */
-const SYNC_FEATURES = ['position.set', 'report.send'] as const;
+const SYNC_FEATURES = ['position.set', 'report.send', 'conversations'] as const;
 
 /** جداول سجل الفروقات وأعمدتها. الحضور غائب بقصد: لا يلمس rev. */
 const DELTA_TABLES = [
@@ -377,6 +385,7 @@ const DELTA_TABLES = [
   // «حذف العمل»: الأرشيف للمالك وحده، والبصمات (بلا اسم ولا غلاف) لكل جهاز ليخفي العمل
   ['removed_works', 'key, kind, title, cover, keys_json, removed_at, active, rev'],
   ['removed_work_tokens', 'token, active, rev'],
+  ...CONVERSATION_TABLES,
 ] as const;
 
 /** سقف الدفعة لكل جدول. دفعة ضخمة تتجاوز حد زمن الـWorker وتفشل كلها. */
@@ -526,7 +535,14 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
   // هذا الحساب لا يصل إلى مرآته المحلية أصلًا؛ إخفاؤه في الواجهة بعد التنزيل
   // يعني أن البيانات كُشفت بالفعل.
   const deltaScope = (table: string): { sql: string; values: Array<string | number> } => {
+    const conversation = conversationScope(table, userId);
+    if (conversation) return conversation;
     switch (table) {
+      // رسائل المجلس وإيصالاتها من يوم دخول العضو
+      case 'majlis_messages':
+        return { sql: ` AND ${sinceJoined('majlis_messages.born_rev')}`, values: [userId] };
+      case 'majlis_message_receipts':
+        return { sql: ` AND EXISTS (SELECT 1 FROM majlis_messages m WHERE m.id = majlis_message_receipts.message_id AND ${sinceJoined('m.born_rev')})`, values: [userId] };
       // المكتبة والقوائم ليست هنا بقصد: ملف صديقك يعرض ما يقرؤه ويؤجله وأكمله
       // `chapter_reads` لصاحبه: لا واجهة تعرضه لغيره (أُلغي سجل القراءة)، وكان
       // يكشف العمل الحالي لحظيًّا لمن أخفاه. الأرقام للأصدقاء من /v1/stats
@@ -611,8 +627,8 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
       // للمجلس ولم يُخفَ عنهم. والفريم القديم (PRIVATE) يبقى بين اثنين.
       case 'frames':
         return {
-          sql: " AND (from_id = ? OR to_id = ? OR (audience = 'MAJLIS' AND instr(hidden_json, ?) = 0))",
-          values: [userId, userId, hiddenToken(userId)],
+          sql: ` AND (from_id = ? OR to_id = ? OR (audience = 'MAJLIS' AND instr(hidden_json, ?) = 0)) AND ${sinceJoined('frames.born_rev')}`,
+          values: [userId, userId, hiddenToken(userId), userId],
         };
 
       // أرشيف المحذوفات: لا يصل إلا المالك. غيره لا يعرف أن عملًا حُذف أصلًا
@@ -621,8 +637,8 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
 
       case 'together_invites':
         return {
-          sql: " AND (host_id = ? OR instr(invitees_json, ?) > 0 OR invitees_json = '[\"*\"]')",
-          values: [userId, JSON.stringify(userId)],
+          sql: ` AND (host_id = ? OR instr(invitees_json, ?) > 0 OR (invitees_json = '["*"]' AND ${sinceJoined('together_invites.born_rev')}))`,
+          values: [userId, JSON.stringify(userId), userId],
         };
 
       // التوصية: البثّ القديم للجميع كما كان، والموجّهة القديمة خاصة، والجديدة
@@ -631,8 +647,8 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
         return {
           sql:
             " AND (from_id = ? OR to_id = ?" +
-            " OR ((to_id IS NULL OR audience = 'MAJLIS') AND instr(hidden_json, ?) = 0))",
-          values: [userId, userId, hiddenToken(userId)],
+            ` OR ((to_id IS NULL OR audience = 'MAJLIS') AND instr(hidden_json, ?) = 0)) AND ${sinceJoined('recommendations.born_rev')}`,
+          values: [userId, userId, hiddenToken(userId), userId],
         };
 
       // النشاط الموجّه (رد/تفاعل/توصية لشخص) للفاعل والهدف فقط، ويخضع لسياسة خصوصية الفاعل.
@@ -642,8 +658,10 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
             // `+` يُبقي فهرس rev قائدًا: بلا ذلك يقرأ السحب سجل النشاط كله (MULTI-INDEX OR) في كل مرة
             " AND (+actor_id = ? OR ((target_user_id IS NULL OR target_user_id = ?) AND +social_at IS NULL" +
             " AND COALESCE((SELECT private_all FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 0) = 0" +
-            " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 1) = 1))",
-          values: [userId, userId],
+            " AND COALESCE((SELECT share_activity FROM privacy_state WHERE privacy_state.user_id = activity.actor_id), 1) = 1))" +
+            // نشاط الترشيح يحمل نص رسالته: من يوم الدخول كالرسائل
+            ` AND (verb <> 'RECOMMENDATION' OR ${sinceJoined('activity.born_rev')})`,
+          values: [userId, userId, userId],
         };
 
       // التفاعل يراه من يرى هدفه، لا أكثر — فحص بـPK EXISTS عبر CASE ليبدأ SQLite من فهرس rev>?
@@ -652,11 +670,13 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
           sql:
             // CASE لا OR: تعبير واحد يُبقي فهرس rev قائدًا للصفوف (OR يحوّله إلى MULTI-INDEX يمشي على كل تفاعلات النوع)
             ` AND (CASE target_kind` +
+            ` WHEN 'msg' THEN ${majlisVisible('msg', 'majlis_reactions.target_id')}` +
             ` WHEN 'frame' THEN ${majlisVisible('frame', 'majlis_reactions.target_id')}` +
             ` WHEN 'rec' THEN ${majlisVisible('rec', 'majlis_reactions.target_id')}` +
             ` WHEN 'activity' THEN ${majlisVisible('activity', 'majlis_reactions.target_id')}` +
             ` ELSE 0 END) = 1`,
           values: [
+            ...majlisViewerValues('msg', userId),
             ...majlisViewerValues('frame', userId),
             ...majlisViewerValues('rec', userId),
             ...majlisViewerValues('activity', userId),
@@ -1123,8 +1143,8 @@ function socialActivityStatements(
     db
       .prepare(
         `INSERT INTO activity
-           (id, actor_id, verb, series_ref, target_user_id, link, payload, created_at, rev, social_at)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ${socialAt}${gate}
+           (id, actor_id, verb, series_ref, target_user_id, link, payload, created_at, rev, born_rev, social_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${socialAt}${gate}
          ON CONFLICT (id) DO NOTHING`,
       )
       .bind(
@@ -1136,6 +1156,7 @@ function socialActivityStatements(
         input.link ?? null,
         JSON.stringify(input.payload ?? {}),
         input.now,
+        input.rev,
         input.rev,
         ...(input.completion ? [input.actorId, input.now + SOCIAL_GRACE_MS, input.actorId] : []),
       ),
@@ -1857,9 +1878,9 @@ export function statementsFor(
         db
           .prepare(
             `INSERT INTO recommendations
-               (id, from_id, to_id, series_ref, series_title, cover_url, message, state, created_at, rev,
+               (id, from_id, to_id, series_ref, series_title, cover_url, message, state, created_at, rev, born_rev,
                 audience, hidden_json, chapter_label, chapter_number)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'SENT', ?, ?, 'MAJLIS', ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'SENT', ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (id) DO NOTHING`,
           )
           .bind(
@@ -1872,6 +1893,9 @@ export function statementsFor(
             asString(p['message'], 500),
             now,
             rev,
+            rev,
+            // لشخص بعينه: له ولمرسله وحدهما (قرار المالك، 30 ديسمبر 2026). بلا مستلم: للمجلس
+            toId ? 'PRIVATE' : 'MAJLIS',
             JSON.stringify(hidden),
             // ترشيح فصلٍ بعينه («اقرأ الفصل 110»)، أو العمل كله إن غابا
             asString(p['chapterLabel'], 120),
@@ -2035,12 +2059,12 @@ export function statementsFor(
       return [
         db
           .prepare(
-            `INSERT INTO together_invites (code, host_id, invitees_json, mode, kind, media_json, created_at, rev)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            `INSERT INTO together_invites (code, host_id, invitees_json, mode, kind, media_json, created_at, rev, born_rev)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (code) DO UPDATE SET invitees_json = excluded.invitees_json, rev = excluded.rev
               WHERE together_invites.host_id = excluded.host_id`,
           )
-          .bind(code, userId, JSON.stringify(invitees), mode, kind, mediaJson, now, rev),
+          .bind(code, userId, JSON.stringify(invitees), mode, kind, mediaJson, now, rev, rev),
         ...notificationStatements(db, {
           opId: op.opId,
           kind: 'TOGETHER',
@@ -2070,11 +2094,11 @@ export function statementsFor(
         return [
           db
             .prepare(
-              `INSERT INTO majlis_messages (id, sender_id, kind, body, reply_to, created_at, rev)
-               VALUES (?, ?, 'text', ?, ?, ?, ?)
+              `INSERT INTO majlis_messages (id, sender_id, kind, body, reply_to, created_at, rev, born_rev)
+               VALUES (?, ?, 'text', ?, ?, ?, ?, ?)
                ON CONFLICT (id) DO NOTHING`,
             )
-            .bind(op.opId, userId, body, replyTo, now, rev),
+            .bind(op.opId, userId, body, replyTo, now, rev, rev),
           ...messageNotificationStatements(db, { messageId: op.opId, senderId: userId, accounts: ctx.accounts, preview: body, voice: false, now, rev }),
         ];
       }
@@ -2089,8 +2113,8 @@ export function statementsFor(
         return [
           db
             .prepare(
-              `INSERT INTO majlis_messages (id, sender_id, kind, body, reply_to, media_key, meta_json, created_at, rev)
-               SELECT ?, ?, 'voice', NULL, ?, ?, ?, ?, ?
+              `INSERT INTO majlis_messages (id, sender_id, kind, body, reply_to, media_key, meta_json, created_at, rev, born_rev)
+               SELECT ?, ?, 'voice', NULL, ?, ?, ?, ?, ?, ?
                 WHERE EXISTS (
                   SELECT 1 FROM media m
                    WHERE m.hash = ? AND m.mime LIKE 'audio/%'
@@ -2098,7 +2122,7 @@ export function statementsFor(
                 )
                ON CONFLICT (id) DO NOTHING`,
             )
-            .bind(op.opId, userId, replyTo, mediaKey, JSON.stringify({ durationMs: Math.round(durationMs), waveform: wave }), now, rev, mediaKey, userId, userId),
+            .bind(op.opId, userId, replyTo, mediaKey, JSON.stringify({ durationMs: Math.round(durationMs), waveform: wave }), now, rev, rev, mediaKey, userId, userId),
           ...messageNotificationStatements(db, { messageId: op.opId, senderId: userId, accounts: ctx.accounts, preview: null, voice: true, now, rev }),
         ];
       }
@@ -2193,11 +2217,11 @@ export function statementsFor(
            SELECT id, ?, ?, ? FROM (
              SELECT id, created_at FROM majlis_messages
               WHERE created_at >= MAX(COALESCE((SELECT read_at FROM majlis_reads WHERE user_id = ?), 0), ?)
-                AND created_at <= ? AND sender_id <> ? AND deleted = 0
+                AND created_at <= ? AND sender_id <> ? AND deleted = 0 AND ${sinceJoined('majlis_messages.born_rev')}
               ORDER BY created_at DESC LIMIT 200
            ) ORDER BY created_at ASC
            ON CONFLICT (message_id, user_id) DO NOTHING`,
-        ).bind(userId, now, rev, userId, minWindow, at, userId),
+        ).bind(userId, now, rev, userId, minWindow, at, userId, userId),
         db
           .prepare(
             `INSERT INTO majlis_reads (user_id, read_at, rev) VALUES (?, ?, ?)
@@ -2295,8 +2319,8 @@ export function statementsFor(
           .prepare(
             `INSERT INTO frames
                (id, from_id, to_id, source_id, series_title, chapter_label, cover_url,
-                work_json, chapter_json, pages_json, message, created_at, rev, audience, hidden_json, broadcast)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'MAJLIS', ?, ?)
+                work_json, chapter_json, pages_json, message, created_at, rev, born_rev, audience, hidden_json, broadcast)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (id) DO NOTHING`,
           )
           .bind(
@@ -2314,6 +2338,8 @@ export function statementsFor(
             message,
             now,
             rev,
+            rev,
+            toId ? 'PRIVATE' : 'MAJLIS',
             JSON.stringify(hidden),
             toId ? 0 : 1,
           ),
@@ -2641,7 +2667,7 @@ export function statementsFor(
     }
 
     default:
-      return null;
+      return conversationStatements(op, userId, rev, now, db) ?? null;
   }
 }
 
@@ -3043,7 +3069,10 @@ async function handleOps(request: Request, env: Env, userId: string, now: number
   }
 
   const cursor = await currentRev(env);
+  // رسائل لم تدخل محادثتها (مفتاحها أقدم من آخر عضو دخل، أو خرج صاحبها): العملية نفسها انتهت، والجهاز يقرر
+  const unsettled = await unsettledMessages(ops, userId, env);
   return json({
+    ...(unsettled.length ? { unsettledMessages: unsettled } : {}),
     applied: ops
       .filter((op) => acknowledged.has(op.opId) && !skipped.has(op.opId))
       .map((op) => op.opId),
@@ -3665,6 +3694,9 @@ export default {
       const token = bearerFrom(request);
       const userId = token ? await verifyToken(token, env.VANTARA_SESSION_SECRET) : null;
       if (!userId) return json({ error: 'unauthorized' }, { status: 401 }, cors);
+
+      const conversation = await conversationRoute(path, url, request, env, userId, now, toBase64, fromBase64, readBoundedBytes);
+      if (conversation) return new Response(conversation.body, { status: conversation.status, headers: { 'content-type': conversation.headers.get('content-type') ?? 'application/json', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', ...cors } });
 
       let response: Response | null = null;
       if (path === '/v1/privacy/capabilities' && request.method === 'GET') response = json({ recentViewsRevocable: true, unifiedPrivacy: true, privateAllSupported: true });
