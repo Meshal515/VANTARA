@@ -208,7 +208,8 @@ function createSuwayomiEngine({ root, runtime, fetchBytes, convert = null, onEve
     const out = data?.fetchSourceManga;
     // فشل المصدر لا يُعرض قائمة فارغة صامتة (ويندوز حقيقي: Team X «فارغ» في 93ms كان VerifyError مخفيًا)
     if (!out && errors.length) throw sourceFailure(errors[0]?.message);
-    const mangas = (out?.mangas ?? []).map((m) => { mangaIds.set(`${source}\n${m.url}`, m.id); return toManga(m); });
+    // صف بلا رابط أو بلا عنوان لا يُفتح ولا يُطابَق: يُترك وحده (كالـAPK) بدل أن يُرفض به ردّ المصدر كله
+    const mangas = (out?.mangas ?? []).filter((m) => m?.url && String(m.title ?? '').trim()).map((m) => { mangaIds.set(`${source}\n${m.url}`, m.id); return toManga(m); });
     return { mangas, hasNextPage: Boolean(out?.hasNextPage), page: Number(page) || 1 };
   }
   async function paged(args, type) {

@@ -362,3 +362,17 @@ test('a source without an empty search still opens through its popular list', as
   const page = await engine.call('catalogue', { sourceId: `${PKG}#${SRC}`, page: 1 });
   assert.equal(page.mangas.length, 1);
 });
+
+test('a row without a link or a title is left out alone', async () => {
+  const { engine, fake } = setup();
+  await engine.call('addRepo', { url: ROOT });
+  await engine.call('installExtension', { repo: ROOT, pkg: PKG });
+  const request = fake.runtime.request;
+  fake.runtime.request = async (pathname, init) => {
+    const query = typeof init?.body === 'string' ? JSON.parse(init.body).query : '';
+    if (!query.includes('fetchSourceManga')) return request(pathname, init);
+    return new Response(JSON.stringify({ data: { fetchSourceManga: { hasNextPage: false, mangas: [{ id: 1, url: '/a', title: 'أ' }, { id: 2, url: '/b', title: ' ' }, { id: 3, url: '', title: 'ج' }] } } }));
+  };
+  const page = await engine.call('search', { sourceId: `${PKG}#${SRC}`, query: 'x', page: 1 });
+  assert.deepEqual(page.mangas.map((m) => m.url), ['/a']);
+});
