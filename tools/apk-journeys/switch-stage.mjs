@@ -15,13 +15,23 @@ export async function switchAccount(name) {
   await wait(1500);
 }
 
-export async function switchTenTimes(page, name) {
+/** ما يُمسك القشرة القديمة يُقرأ من لقطة الذاكرة نفسها (tools/apk-journeys/heap-retainers.mjs)، لا يُخمَّن. */
+async function heapSnapshot(cdp) {
+  const chunks = [];
+  cdp.on('HeapProfiler.addHeapSnapshotChunk', ({ chunk }) => chunks.push(chunk));
+  await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+  return chunks.join('');
+}
+
+export async function switchTenTimes(page, name, { snapshot = null } = {}) {
   const cdp = await page.context().newCDPSession(page);
   const count = async () => { await cdp.send('HeapProfiler.collectGarbage'); return cdp.send('Memory.getDOMCounters'); };
   await page.evaluate(switchAccount, name);
   const once = await count();
   for (let i = 0; i < 9; i += 1) await page.evaluate(switchAccount, name);
   const ten = await count();
-  if (ten.nodes > once.nodes * 1.5 || ten.jsEventListeners > once.jsEventListeners * 1.5) throw new Error('القشرة القديمة باقية: ' + JSON.stringify({ once, ten }));
+  const leaked = ten.nodes > once.nodes * 1.5 || ten.jsEventListeners > once.jsEventListeners * 1.5;
+  if (leaked && snapshot) snapshot(await heapSnapshot(cdp));
+  if (leaked) throw new Error('القشرة القديمة باقية: ' + JSON.stringify({ once, ten }));
   return { once, ten };
 }

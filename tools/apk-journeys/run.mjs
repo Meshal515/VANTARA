@@ -49,7 +49,10 @@ export async function measureCovers(page, { selector = 'img', timeoutMs = 20_000
 }
 
 const results = [];
+/** `JOURNEYS`: نمط يختار رحلات بأسمائها، لتشخيص واحدة بلا انتظار البقية. فارغ = كلها، وهو وحده ما يُحسب نجاحًا. */
+const ONLY = process.env.JOURNEYS ? new RegExp(process.env.JOURNEYS) : null;
 async function journey(name, run) {
+  if (ONLY && !ONLY.test(name)) return;
   const started = Date.now();
   try {
     const detail = await run();
@@ -715,7 +718,7 @@ await journey('تبديل الحساب عشر مرات (30 ديسمبر): الو
   await page.waitForFunction(() => document.querySelector('#home.active, .gate__enter'), null, { timeout: 45_000 });
   await page.evaluate(() => { if (!document.querySelector('#home.active')) document.querySelector('.gate__enter').click(); });
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
-  return switchTenTimes(page, 'Journey');
+  return switchTenTimes(page, 'Journey', { snapshot: (text) => writeFileSync(join(OUT, 'after-switches.heapsnapshot'), text) });
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));

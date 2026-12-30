@@ -17,10 +17,14 @@ on:
         description: 'مجسّ أول الإطارات (تشخيص) بدل الرحلات'
         type: boolean
         default: false
+      only:
+        description: 'نمط أسماء الرحلات (تشخيص). فارغ = كلها'
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
-  group: apk-journeys-${{ github.ref }}-${{ inputs.probe }}
+  group: apk-journeys-${{ github.ref }}-${{ inputs.probe }}-${{ inputs.only }}
   cancel-in-progress: true
 jobs:
   journeys:
@@ -63,6 +67,7 @@ jobs:
         env:
           VANTARA_PLAYWRIGHT_MODULE: ${{ runner.temp }}/journeys/node_modules/playwright/index.mjs
           APK_JOURNEYS_OUT: apk-journeys-evidence
+          JOURNEYS: ${{ inputs.only }}
           JOURNEY_SCRIPT: ${{ inputs.probe && 'frame-probe.mjs' || 'run.mjs' }}
         with:
           api-level: 34
