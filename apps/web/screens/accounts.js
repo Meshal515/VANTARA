@@ -363,7 +363,7 @@ export async function screenAccounts({
   onResumeActive = null,
 }) {
   /** يعيد رسم الشاشة نفسها بعد أن دخل الجهاز الخادم. */
-  function notInServer(server) {
+  function notInServer(server, reason) {
     let teardown = () => {};
     const reopen = async () => {
       teardown();
@@ -373,7 +373,7 @@ export async function screenAccounts({
       mount,
       question: 'من يتابع؟',
       items: [],
-      emptyTitle: 'هذا الجهاز ليس داخل هذا الخادم',
+      emptyTitle: reason === 'membership_ended' ? 'مالك الخادم أنهى عضوية هذا الجهاز' : 'هذا الجهاز ليس داخل هذا الخادم',
       emptySubtitle: 'اطلب الانضمام، وبعد قبول المالك ادخل حسابك. ما على جهازك محفوظ.',
       emptyActions: [
         {
@@ -403,7 +403,7 @@ export async function screenAccounts({
     }
     // الخادم يعمل ولا يعرف هذا الجهاز (أُخرج، أو ضاع رمز عضويته): ليس انقطاعًا، وله بابان للرجوع
     const server = error?.message === 'http_401' ? listSavedServers().find((s) => s.id === sync.serverId) : null;
-    if (server) return notInServer(server);
+    if (server) return notInServer(server, error.code);
     const fallback = mountGateCarousel({
       mount,
       question: 'من يتابع؟',

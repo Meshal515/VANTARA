@@ -208,12 +208,24 @@ export async function nativeStableDeviceId() {
  * الموجود محليًا لا يتغيّر أثناء التحديث العادي. في تثبيت Android نظيف نأخذ
  * المعرّف الثابت، وفي المتصفح نرجع إلى UUID عشوائي محفوظ محليًا.
  */
-async function deviceProof(deviceIdProvider, sessionStore = null, serverId = null, baseUrl = null) {
+const proofs = new Map();
+function deviceProof(deviceIdProvider, sessionStore = null, serverId = null, baseUrl = null) {
+  // نداءان معًا عند الإقلاع والنسخة الاحتياطية تُقرأ ببطء: برهان واحد، لا اعتمادان يلغي أحدهما الآخر
+  const key = `${serverId ?? ''}|${baseUrl ?? ''}`;
+  if (!proofs.has(key)) proofs.set(key, readDeviceProof(deviceIdProvider, sessionStore, serverId, baseUrl).finally(() => proofs.delete(key)));
+  return proofs.get(key);
+}
+
+async function readDeviceProof(deviceIdProvider, sessionStore, serverId, baseUrl) {
   const credentialKey = deviceCredentialKeyFor(serverId);
   let deviceId = localStorage.getItem(deviceIdKeyFor(serverId));
   let deviceCredential = credentialFor(serverId, baseUrl);
   if (!deviceCredential && sessionStore?.readDevice) {
-    const backedUp = await sessionStore.readDevice().catch(() => null);
+    // تخزين الجهاز لم يفتح بعد: لا يُعرف هل للجهاز اعتماد. اعتماد جديد هنا يُخرج عضوًا قائمًا، فتُعاد المحاولة
+    const backedUp = await sessionStore.readDevice().catch((error) => {
+      if (getSavedServer(serverId)?.memberToken || storedSession(serverId)?.user) throw error;
+      return null;
+    });
     if (backedUp?.deviceCredential) {
       deviceCredential = backedUp.deviceCredential;
       try { localStorage.setItem(credentialKey, deviceCredential); } catch {}
@@ -261,15 +273,23 @@ export function deviceProofForServer(serverId, baseUrl = null) {
   return deviceProof(nativeStableDeviceId, createSessionStore(serverId), serverId, baseUrl);
 }
 
-const AUTH_REJECTION_CODES = new Set([
-  'unauthorized',
-  'device_untrusted',
+/**
+ * ما يُنهي الجلسة: قرار صريح فقط (المالك أوقفه أو أنهى عضويته، أو صاحب الحساب أخرج الجهاز أو حذف حسابه أو قفله برمز).
+ * كل رد غيرها عطل يُعاد بصمت والمستخدم داخل ببياناته («من دخل الخادم مرة فهو فيه»، stay-signed-in.test.js).
+ */
+const SESSION_ENDING_CODES = new Set([
   'pin_required',
   'account_suspended',
   'account_deleted',
-  'unknown_account',
   'membership_ended',
+  'device_revoked',
 ]);
+
+const ENDED_MESSAGE = {
+  account_suspended: 'المالك أوقف هذا الحساب. ما على جهازك محفوظ، ويرجع لك كل شيء حين يعيده',
+  device_revoked: 'صاحب هذا الحساب أخرج هذا الجهاز منه. ما على جهازك محفوظ',
+  account_deleted: 'هذا الحساب حُذف من الخادم. ما على جهازك محفوظ',
+};
 
 export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, serverId = null, localMode = false }) {
   const listeners = new Set();
@@ -783,6 +803,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     await selectOwner(payload.user?.userId ?? null, generation);
     if (generation !== sessionGeneration || attempt !== loginAttempt || dataOwner !== payload.user?.userId || disposed) throw Object.assign(new Error('stale_session'), { stale: true });
     token = payload.token;
+    endedCode = null;
     user = accountWithIdentity(payload.user);
     syncNativeAccountScope();
     if (payload.pinGrant) keepGrant(payload.pinGrant);
@@ -852,10 +873,11 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         }
         // انقطاع أو عطل خادم أو 426 تحديث ليس إلغاء اعتماد. إبقاء التوكن وpinGrant
         // يمنع تسجيل الخروج التلقائي وتكرار طلب PIN عند أي تعثر عابر.
-        if (classifyFailure(error?.status ?? 0) === 'retry' || !AUTH_REJECTION_CODES.has(error?.code)) {
+        if (classifyFailure(error?.status ?? 0) === 'retry' || !SESSION_ENDING_CODES.has(error?.code)) {
           throw error;
         }
         token = null;
+        endedCode = error.code;
         if (error?.code === 'membership_ended') noteMembershipEnded();
         // PIN أُضيف من جهاز آخر أو الإذن انتهى: الحساب يُقفل بدل أن يُطرد
         if (error?.code === 'pin_required' && user) {
@@ -880,6 +902,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
    * (لا تحتاج الشبكة) قبل أي خروج. البيانات المحلية لا تُمس.
    */
   let membershipEnded = false;
+  /** القرار الصريح الذي أنهى الجلسة: يُقال لصاحبها في حالة المزامنة بدل «تعذّر الاتصال». */
+  let endedCode = null;
   function noteMembershipEnded() {
     if (membershipEnded || !user?.userId) return;
     membershipEnded = true;
@@ -930,14 +954,11 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
           return request(path, options, false);
         } catch (error) {
           // الفشل العابر في التجديد يستحق تراجع النقل، لا تحويله إلى رفض هوية.
-          if (classifyFailure(error?.status ?? 0) === 'retry' || !AUTH_REJECTION_CODES.has(error?.code)) throw error;
-          // جهاز revoked أو credential مفقود: refreshSession طوى الجلسة.
+          if (classifyFailure(error?.status ?? 0) === 'retry' || !SESSION_ENDING_CODES.has(error?.code)) throw error;
+          // قرار صريح: refreshSession طوى الجلسة.
         }
-      } else if (requestGeneration === sessionGeneration && user?.userId === requestUserId && token === requestToken) {
-        token = null;
-        await saveSessionRecord();
-        emit(['session']);
       }
+      // رفض بعد تجديد ناجح قبل لحظات ليس قرارًا على أحد: يُعاد في الدورة التالية والجلسة باقية
       const error = new Error('unauthorized');
       error.status = 401;
       throw error;
@@ -1085,7 +1106,17 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   /** قائمة الحسابات للشاشة الأولى. بلا توكن: تُطلب بعد pairing إن وُجد. */
   async function accounts() {
     await consumePairingFromUrl();
-    const response = await serverFetch(baseUrl, `/v1/accounts`, { headers: { ...rosterHeaders() } });
+    const read = () => serverFetch(baseUrl, `/v1/accounts`, { headers: { ...rosterHeaders() } });
+    let response = await read();
+    // جلسة انتهت مدتها أو رمز عضوية استُبدل ولم يصل بديله: الجهاز ما زال داخل الخادم، فيُجدَّد ما معه ويُعاد السؤال
+    if (response.status === 401 && token && user?.userId) {
+      const renewed = await refreshSession().then(() => true, () => false);
+      if (renewed || !token) response = await read();
+    }
+    if (response.status === 401 && getSavedServer(serverId)) {
+      const memberToken = await recoverMemberToken();
+      response = await serverFetch(baseUrl, `/v1/accounts`, { headers: { 'x-vantara-server-member': `${storedDeviceIdFor(serverId)}:${memberToken}` } });
+    }
     if (response.status === 426) {
       const body = await response.clone().json().catch(() => null);
       if (body?.error === 'update_required') dispatchUpgradeRequired(body);
@@ -1702,6 +1733,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       overflowing,
       now: Date.now(),
     });
+    if (ENDED_MESSAGE[endedCode] && !token) return { ...result, state: 'blocked', message: ENDED_MESSAGE[endedCode], lastError: { ...(result.lastError ?? {}), code: endedCode } };
     if (sessionStorageFailed) return { ...result, state: 'degraded', message: 'دخلت حسابك، لكن تعذّر حفظ الجلسة على الجهاز. بياناتك القديمة محفوظة', lastError: { ...(result.lastError ?? {}), code: 'session_storage_full' } };
     return auditFailure
       ? {
@@ -1980,6 +2012,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const data = await response.json().catch(() => null);
     if (!response.ok) throw Object.assign(new Error(data?.error || `http_${response.status}`), { status: response.status, code: data?.error, retryAt: data?.retryAt });
     await persistSession(data);
+    // الاستعادة تعطي الجهاز رمز عضوية جديدًا ويبطل السابق: بلا حفظه تقول قائمة الحسابات لاحقًا «لست في هذا الخادم»
+    if (serverId && typeof data?.memberToken === 'string') updateServerSnapshot(serverId, { memberToken: data.memberToken, membershipStatus: 'ACTIVE' });
     emit(['session']);
     return data;
   }
@@ -2007,14 +2041,22 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
    * رمز العضوية يُسلَّم مرة؛ إن ضاع (موافقة وصلت على نسخة قديمة، أو انقطاع بعد التسليم) يطلب الجهاز نفسه رمزًا جديدًا
    * ببرهانه، كما تفعل شاشة الانتظار (server-snapshot.recoverMemberToken). بلا هذا «تعذّر إرسال طلب الرجوع» بلا سبب.
    */
-  async function recoverMemberToken(proof) {
+  async function recoverMemberToken() {
     const member = serverId ? getSavedServer(serverId) : null;
+    const refused = (code) => Object.assign(new Error('http_401'), { status: 401, code });
+    // طلب ينتظر المالك: لا يُمس (استعادة الرمز كانت تستبدل سره)
+    if (member?.membershipStatus === 'PENDING') throw refused('not_member');
+    const proof = await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl);
     const response = await serverFetch(baseUrl, '/v1/membership/request', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ deviceId: proof.deviceId, deviceCredential: proof.deviceCredential, displayName: member?.requestName || 'عضو' }),
-    }).catch(() => null);
-    const out = response?.ok ? await response.json().catch(() => null) : null;
-    if (out?.status !== 'APPROVED' || typeof out.memberToken !== 'string') return null;
+      body: JSON.stringify({ deviceId: proof.deviceId, deviceCredential: proof.deviceCredential, displayName: member?.requestName || 'عضو', recoverOnly: true }),
+    });
+    const out = await response.json().catch(() => null);
+    // عطل مؤقت ليس «لست عضوًا»
+    if (!response.ok && (classifyFailure(response.status) === 'retry' || response.status === 426)) {
+      throw Object.assign(new Error(`http_${response.status}`), { status: response.status, code: out?.error });
+    }
+    if (out?.status !== 'APPROVED' || typeof out.memberToken !== 'string') throw refused(out?.error === 'membership_ended' ? 'membership_ended' : 'not_member');
     updateServerSnapshot(serverId, { memberToken: out.memberToken, membershipStatus: 'ACTIVE' });
     return out.memberToken;
   }
@@ -2024,8 +2066,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const proof = await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl);
     if (!proof?.deviceId) throw Object.assign(new Error('not_member'), { code: 'not_member' });
     let memberToken = (serverId ? getSavedServer(serverId) : null)?.memberToken ?? null;
-    if (!memberToken) memberToken = await recoverMemberToken(proof);
-    if (!memberToken) throw Object.assign(new Error('not_member'), { code: 'not_member' });
+    if (!memberToken) memberToken = await recoverMemberToken();
     const send = (token) => serverFetch(baseUrl, path, {
       method,
       headers: {
@@ -2037,8 +2078,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     let response = await send(memberToken);
     if (response.status === 401) {
       // رمز محفوظ لم يعد يطابق (استُبدل من جهاز آخر أو بعد استعادة): يُطلب جديد مرة واحدة
-      const fresh = await recoverMemberToken(proof);
-      if (fresh && fresh !== memberToken) response = await send(fresh);
+      response = await send(await recoverMemberToken());
     }
     const data = await response.json().catch(() => null);
     if (!response.ok) throw Object.assign(new Error(data?.error || `http_${response.status}`), { status: response.status, code: data?.error });

@@ -356,7 +356,8 @@ describe('retry and backoff', () => {
     // الجلسة انتهت لا العملية فسدت: لا عزل، والكتابة تنتظر جلسة جديدة
     expect(sync.quarantined).toBe(0);
     expect(sync.pendingWrites).toBe(1);
-    expect(sync.signedIn).toBe(false);
+    // تغيّر مقصود (قرار المالك، 30 ديسمبر 2026: لا يخرج أحد إلا بقرار صريح): «unauthorized» بلا سبب ليس قرارًا، فالجلسة باقية
+    expect(sync.signedIn).toBe(true);
   });
 });
 

@@ -580,6 +580,12 @@ export async function createMembershipRequest(request: Request, env: Env, now: n
     ).bind(await hmacHex(env.VANTARA_DEVICE_PEPPER, `member:${memberToken}`), now, deviceId, credentialHash).run();
     if ((adopted.meta.changes ?? 0) === 1) return json({ status: 'APPROVED', memberToken });
   }
+  // جهاز يستعيد رمز عضويته بصمت (recoverOnly) لا يفتح طلب انضمام عند المالك؛ والسبب يُقال لصاحب الجهاز ببرهانه وحده
+  if (body?.['recoverOnly'] === true) {
+    return member?.status === 'ENDED' && member.credential_hash === credentialHash
+      ? json({ error: 'membership_ended' }, { status: 403 })
+      : json({ error: 'not_member' }, { status: 401 });
+  }
   // «مقفول»: المالك أوقف الانضمام الجديد. العضو القائم (أعلاه) لا يتأثر
   if (boot?.join_policy === 'closed') return json({ error: 'join_closed' }, { status: 403 });
   // طلب معلّق لجهاز آخر بنفس المعرّف لا يُستبدل: من يعرف المعرّف وحده لا يأخذ طلب غيره

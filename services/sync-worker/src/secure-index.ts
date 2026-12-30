@@ -240,6 +240,11 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     const ended = await env.DB.prepare(`SELECT 1 AS ok FROM server_memberships WHERE device_id = ? AND status = 'ENDED'`)
       .bind(deviceId).first<{ ok: number }>().catch(ifMissing);
     if (ended) return json({ error: 'membership_ended' }, { status: 403 });
+    // جهاز كان على هذا الحساب وأخرجه صاحبه: السبب الحقيقي، ببرهان الجهاز نفسه
+    const putOut = await env.DB.prepare(
+      'SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND user_id = ? AND credential_hash = ? AND revoked_at IS NOT NULL',
+    ).bind(deviceId, userId, credentialHash).first<{ ok: number }>();
+    if (putOut) return json({ error: 'device_revoked' }, { status: 403 });
     return json({ error: 'device_untrusted' }, { status: 401 });
   }
   // جهاز معتمد لحساب مؤرشف: صاحبه يرجع منه مباشرة، بشرط مقعد شاغر

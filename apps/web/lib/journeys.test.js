@@ -418,6 +418,68 @@ describe('real journeys against the real server', () => {
     expect(server.refused).toEqual([]);
   });
 
+  it('a phone whose member token was replaced (the reply never arrived) still opens «who is watching», with no join request to the owner', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'stale_token_member');
+    const app = phoneApp({ identifier: ANDROID_ID });
+    const serverId = await returnToAccount(server, app, userId);
+    const pendingRows = () => server.t.db.prepare("SELECT COUNT(*) AS n FROM membership_requests WHERE status = 'PENDING'").get().n;
+    // بدّل الحساب: خرج منه، فلا يبقى معه إلا رمز العضوية، والخادم يعرف رمزًا أحدث منه
+    const servers = JSON.parse(app.storage.getItem('vantara.servers.v1'));
+    const stale = 'ab'.repeat(24);
+    app.storage.setItem('vantara.servers.v1', JSON.stringify(servers.map((s) => ({ ...s, memberToken: stale }))));
+    const list = await app.withApp(server, serverId, async (sync) => { await sync.signOut(); return sync.accounts(); });
+    expect(list.map((a) => a.userId)).toContain(userId);
+    expect(JSON.parse(app.storage.getItem('vantara.servers.v1'))[0].memberToken).not.toBe(stale);
+    expect(pendingRows()).toBe(0);
+
+    // عطل عابر أثناء الاستعادة: ليس «لست في هذا الخادم»
+    app.storage.setItem('vantara.servers.v1', JSON.stringify(servers.map((s) => ({ ...s, memberToken: stale }))));
+    server.state.loseReply = '/v1/membership/request';
+    const cut = await app.withApp(server, serverId, (sync) => sync.accounts().then(() => null, (e) => e));
+    expect(cut.message).not.toBe('http_401');
+
+    // من أنهى المالك عضويته: السبب الحقيقي، ولا يُفتح عنه طلب بلا علمه
+    server.t.db.prepare("UPDATE server_memberships SET status = 'ENDED' WHERE device_id = ?").run(app.deviceId(serverId));
+    const ended = await app.withApp(server, serverId, (sync) => sync.accounts().then(() => null, (e) => [e.message, e.code]));
+    expect(ended).toEqual(['http_401', 'membership_ended']);
+    expect(pendingRows()).toBe(0);
+    expect(server.refused).toEqual([]);
+  });
+
+  it('calls together at launch while the device storage is slow: one credential, the saved one; storage that will not open creates none', async () => {
+    const server = await realServer();
+    const userId = await memberAccount(server, 'slow_storage_member');
+    const app = phoneApp({ identifier: ANDROID_ID });
+    const serverId = await returnToAccount(server, app, userId);
+    const key = `vantara.device.credential:${serverId}`;
+    const credential = app.storage.getItem(key);
+    const { deviceProofForServer } = await import('./sync.js');
+    const idb = (open) => ({ open: () => { const request = { onsuccess: null, onerror: null }; setTimeout(() => open(request), 20); return request; } });
+    const record = { deviceId: app.deviceId(serverId), deviceCredential: credential };
+    const db = { transaction: () => { const tx = { objectStore: () => ({ get: () => { setTimeout(() => tx.oncomplete(), 20); return { result: record }; }, put: () => { setTimeout(() => tx.oncomplete(), 20); return {}; } }) }; return tx; } };
+    try {
+      app.storage.removeItem(key);
+      globalThis.indexedDB = idb((request) => { request.result = db; request.onsuccess(); });
+      const together = await Promise.all([1, 2, 3].map(() => deviceProofForServer(serverId, BASE)));
+      expect(together.map((p) => p.deviceCredential)).toEqual([credential, credential, credential]);
+
+      app.storage.removeItem(key);
+      globalThis.indexedDB = idb((request) => request.onerror());
+      await expect(deviceProofForServer(serverId, BASE)).rejects.toMatchObject({ code: 'device_storage_unavailable' });
+      expect(app.storage.getItem(key)).toBeNull();
+      // فتح بعدها: الاعتماد نفسه، والحساب يفتح
+      globalThis.indexedDB = idb((request) => { request.result = db; request.onsuccess(); });
+      expect((await deviceProofForServer(serverId, BASE)).deviceCredential).toBe(credential);
+      // جهاز جديد بلا نسخة: نداءان معًا يولّدان اعتمادًا واحدًا، لا اثنين يعتمد الخادم أحدهما ويحفظ الجهاز الآخر
+      const empty = { transaction: () => { const tx = { objectStore: () => ({ get: () => { setTimeout(() => tx.oncomplete(), 20); return { result: null }; }, put: () => { setTimeout(() => tx.oncomplete(), 20); return {}; } }) }; return tx; } };
+      globalThis.indexedDB = idb((request) => { request.result = empty; request.onsuccess(); });
+      const fresh = await Promise.all([1, 2, 3].map(() => deviceProofForServer('srv-new-one', 'https://new.test')));
+      expect(new Set(fresh.map((p) => p.deviceCredential)).size).toBe(1);
+      expect(app.storage.getItem('vantara.device.credential:srv-new-one')).toBe(fresh[0].deviceCredential);
+    } finally { delete globalThis.indexedDB; }
+  });
+
   it('the owner on two phones: nothing is asked without a password; once one is set, the phone that was already in types it once to manage', async () => {
     const server = await realServer();
     const ownerId = server.t.db.prepare("SELECT user_id FROM accounts WHERE badge = 'owner'").get().user_id;
