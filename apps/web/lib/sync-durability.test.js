@@ -349,3 +349,56 @@ describe('the full review of the mirror', () => {
     expect(reviews).toBeLessThanOrEqual(12); // محاولة كل 5 دقائق كانت 288 في اليوم، وطلبين لكل محاولة
   });
 });
+
+describe('a phone whose clock is a day ahead', () => {
+  it('its reading and watching time is counted, on the server\'s today, once', async () => {
+    const { server, userId, app } = await signedIn();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const today = new Date().toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    app.sync.enqueue('usage.add', { activeMs: 5 * 60_000, day: tomorrow });
+    app.sync.enqueue('usage.watch', { section: 'anime', activeMs: 7 * 60_000, day: tomorrow });
+    await app.sync.push({ force: true });
+    await app.sync.pull();
+    await app.idle();
+    expect(server.all('SELECT day, active_ms AS ms FROM usage_daily WHERE user_id = ?', userId)).toEqual([{ day: today, ms: 5 * 60_000 }]);
+    expect(server.all('SELECT day, active_ms AS ms FROM usage_sections WHERE user_id = ?', userId)).toEqual([{ day: today, ms: 7 * 60_000 }]);
+    expect(app.sync.rows('usage_daily').reduce((n, r) => n + r.active_ms, 0)).toBe(5 * 60_000);
+    expect(app.sync.pendingWrites + app.sync.quarantined).toBe(0);
+  });
+});
+
+describe('two tabs of the same account', () => {
+  it('a change undone in the second tab stays undone, and nothing is counted twice', async () => {
+    const { server, userId, dev, app } = await signedIn();
+    server.fault = onlyOps(() => offline());
+    const other = await dev.launch();
+    app.sync.enqueue('favorite.set', { seriesRef: 'ext:solo', member: true, seriesTitle: 's' });
+    app.sync.enqueue('usage.add', { activeMs: 60_000 });
+    await app.idle();
+    other.sync.enqueue('favorite.set', { seriesRef: 'ext:solo', member: false });
+    await other.idle();
+    server.fault = null;
+    await other.sync.push({ force: true });
+    await app.sync.push({ force: true });
+    await other.sync.push({ force: true });
+    expect(server.one("SELECT member FROM collections WHERE user_id = ? AND kind = 'favorite'", userId).member).toBe(0);
+    expect(server.one('SELECT active_ms AS ms FROM usage_daily WHERE user_id = ?', userId).ms).toBe(60_000);
+    expect([app.sync.pendingWrites, other.sync.pendingWrites]).toEqual([0, 0]);
+  });
+
+  it('what each wrote offline survives closing both', async () => {
+    const { server, userId, dev, app } = await signedIn();
+    server.fault = onlyOps(() => offline());
+    const other = await dev.launch();
+    app.sync.enqueue(...read(1));
+    await app.idle();
+    other.sync.enqueue(...read(2));
+    await other.idle();
+    app.kill(); other.kill();
+    server.fault = null;
+    const later = await dev.launch();
+    await later.sync.push({ force: true });
+    expect(reads(server, userId).map((r) => r.chapter_key)).toEqual(['ext:solo#n:1', 'ext:solo#n:2']);
+  });
+});
