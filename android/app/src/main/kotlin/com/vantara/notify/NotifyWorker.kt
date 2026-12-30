@@ -142,14 +142,8 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     return@withContext Result.success()
                 }
                 if (!res.isSuccessful) return@withContext retryOrFail()
-                val body = res.body
-                if (body.contentLength() > MAX_RESPONSE_BYTES) return@withContext retryOrFail()
-                val buf = okio.Buffer()
-                val src = body.source()
-                while (src.read(buf, minOf(8192L, MAX_RESPONSE_BYTES + 1L - buf.size)) != -1L) {
-                    if (buf.size > MAX_RESPONSE_BYTES) return@withContext retryOrFail()
-                }
-                JSONObject(buf.readUtf8())
+                val bytes = PhoneNotifier.readBounded(res.body, MAX_RESPONSE_BYTES) ?: return@withContext retryOrFail()
+                JSONObject(String(bytes, Charsets.UTF_8))
             }
             // إعادة التحقق من أن المستخدم لم يسجّل الخروج أو يبدّل الحساب أثناء الطلب الشبكي
             if (store.endpoint != endpoint || store.token != token) return@withContext Result.success()

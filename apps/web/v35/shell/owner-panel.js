@@ -438,6 +438,20 @@ export function createOwnerPanel(ctx) {
     });
   }
 
+  // إدارة خادم عليه كلمة مرور، من جهاز كان داخلًا قبل وضعها: تُكتب مرة واحدة ولا تُطلب بعدها (sync.js: proveOwner)
+  sync.setOwnerPrompt?.(async (verify) => {
+    let hint = 'اكتبها مرة واحدة على هذا الجهاز، ولا نطلبها بعدها.';
+    for (;;) {
+      const proof = await promptAuthProof('كلمة مرور المالك', hint, { passwordOnly: true });
+      if (!proof?.password) return false;
+      const out = await settle(verify(proof.password));
+      if (out.ok) return true;
+      const error = out.data?.error;
+      hint = error === 'password_wrong' ? 'كلمة المرور غير صحيحة. حاول مرة ثانية.'
+        : error === 'password_locked' ? 'محاولات كثيرة. انتظر قليلًا ثم حاول.' : 'تعذّر التحقق الآن. تأكد من النت وحاول.';
+    }
+  });
+
   // ‹5› stateful statements in between stay in shell.js
   function openServerSheet() {
     if (!canManageDangerZone(sync)) return;

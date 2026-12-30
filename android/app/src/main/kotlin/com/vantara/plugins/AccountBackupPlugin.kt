@@ -9,6 +9,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
 /** Independent of WebView/localStorage/IndexedDB quotas. AtomicFile retains the
  * previous complete copy if writing or syncing its replacement fails. No API
@@ -24,13 +25,12 @@ class AccountBackupPlugin : Plugin() {
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "vantara-account-backup").apply { isDaemon = true } }
 
     private fun file(call: PluginCall): AtomicFile {
-        val userId = call.getString("userId") ?: error("missing account")
-        require(userId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "invalid account" }
+        val name = fileNameFor(call.getString("userId") ?: error("missing account"))
         val kind = call.getString("kind")
         require(kind == "snapshot" || kind == "queue") { "invalid backup kind" }
         val directory = File(context.noBackupFilesDir, "account-recovery")
         check(directory.isDirectory || directory.mkdirs()) { "backup directory unavailable" }
-        return AtomicFile(File(directory, "$userId.$kind.json"))
+        return AtomicFile(File(directory, "$name.$kind.json"))
     }
 
     @PluginMethod
@@ -68,6 +68,22 @@ class AccountBackupPlugin : Plugin() {
                 if (output != null) backup?.failWrite(output)
                 call.reject("account backup write failed", error)
             }
+        }
+    }
+
+    companion object {
+        private val PLAIN = Regex("[A-Za-z0-9_-]{1,80}")
+
+        /**
+         * اسم ملف الحساب. المعرّف الخام (نسخ قديمة) اسمه كما كان. ومفتاح الحساب المقصور على خادمه
+         * (`srv:<serverId>:<account>`، `local:<account>`) فيه نقطتان ومعرّف يعلنه الخادم، فاسمه بصمته: كان يُرفض كله
+         * فلا تُكتب نسخة أي حساب. الملف نفسه يحمل المفتاح كاملًا ويُطابق عند القراءة.
+         */
+        internal fun fileNameFor(userId: String): String {
+            require(userId.isNotEmpty() && userId.length <= 512) { "invalid account" }
+            if (userId.matches(PLAIN)) return userId
+            val digest = MessageDigest.getInstance("SHA-256").digest(userId.toByteArray(Charsets.UTF_8))
+            return "k." + digest.joinToString("") { "%02x".format(it) }
         }
     }
 }

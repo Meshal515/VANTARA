@@ -180,6 +180,16 @@ describe('removing a server from the device', () => {
     expect(localStorage.getItem('vantara.device.credential:s3')).toBe('cred-s3');
   });
 
+  it('the Cloudflare key remembered for that server goes with it; another server keeps its own', async () => {
+    saveServer({ id: 'srv-a', url: 'https://vantara-sync-aaa.sub.workers.dev', name: 'أ' });
+    saveServer({ id: 'srv-b', url: 'https://vantara-sync-bbb.sub.workers.dev', name: 'ب' });
+    localStorage.setItem('vantara.server.update-token:srv-a', 'cloudflare-token-of-server-a');
+    localStorage.setItem('vantara.server.update-token:srv-b', 'cloudflare-token-of-server-b');
+    removeServerFromDevice('srv-a');
+    expect(localStorage.getItem('vantara.server.update-token:srv-a')).toBeNull();
+    expect(localStorage.getItem('vantara.server.update-token:srv-b')).toBe('cloudflare-token-of-server-b');
+  });
+
   it('the default server is signed out, while its shared credential stays for servers that still inherit it', () => {
     saveServer({ id: DEFAULT_SERVER_ID, url: 'https://main.example.test', name: 'Main' });
     localStorage.setItem('vantara.session.v1', JSON.stringify({ token: 't', user: { userId: 'u' }, savedAt: 1 }));

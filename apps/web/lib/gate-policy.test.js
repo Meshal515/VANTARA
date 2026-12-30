@@ -1,13 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gateEntry, rememberGateAccount, rememberedGateAccount } from './gate-policy.js';
+import { rememberGateAccount, rememberedGateAccount } from './gate-policy.js';
 
-/**
- * قفل «من يتابع؟».
- *
- * السؤال: هل يُمنع أحدٌ من دخول حسابٍ يستعمله غيره الآن — دون أن يُمنع صاحب
- * الجهاز من حسابه هو؟ الخادم يقول `active` لكل حساب نبض خلال خمس دقائق،
- * فمن خرج ثم عاد خلالها يرى حسابه «مستخدمًا الآن».
- */
+/** الحساب الذي دخله هذا الجهاز آخر مرة، ويبقى بعد الخروج. قفل «مستخدم الآن» أُزيل: accounts-return.test.js. */
 function memoryStorage() {
   const map = new Map();
   return {
@@ -18,26 +12,9 @@ function memoryStorage() {
   };
 }
 
-describe('gate entry', () => {
+describe('remembered gate account', () => {
   beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()));
   afterEach(() => vi.unstubAllGlobals());
-
-  it('an idle account is open', () => {
-    expect(gateEntry({ userId: 'a', active: false }, null)).toEqual({ locked: false });
-  });
-
-  it('an account in use elsewhere is locked', () => {
-    expect(gateEntry({ userId: 'a', active: true }, 'b')).toEqual({ locked: true });
-  });
-
-  it('this device is never locked out of its own last account', () => {
-    // خرج ثم فتح الشاشة خلال دقائق: نبضه ما زال «نشطًا» على الخادم
-    expect(gateEntry({ userId: 'a', active: true }, 'a')).toEqual({ locked: false });
-  });
-
-  it('a device that never signed in locks every account in use', () => {
-    expect(gateEntry({ userId: 'a', active: true }, null)).toEqual({ locked: true });
-  });
 
   it('the remembered account survives sign out', () => {
     // signOut يمحو vantara.user؛ هذا مفتاحٌ آخر بقصد

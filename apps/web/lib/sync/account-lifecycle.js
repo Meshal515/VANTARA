@@ -4,13 +4,13 @@ import { serverFetch } from '../server-api.js';
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 
 export function createSyncAccountLifecycle(ctx) {
-  const { baseUrl, deviceIdProvider, deviceProof, refreshSession } = ctx;
+  const { baseUrl, deviceIdProvider, deviceProof, proveOwner, refreshSession } = ctx;
   // live: emit, token, user
 
   // ───────────────────────── دورة حياة الحساب ─────────────────────────
 
   /** طلب لا يرمي: `{ ok, status, data }` — رموز PIN والسقف تُقرأ من data. */
-  async function accountCall(path, body, { withDevice = false } = {}) {
+  async function accountCall(path, body, { withDevice = false, asked = false } = {}) {
     const headers = { 'content-type': 'application/json' };
     if (ctx.token && !withDevice) headers.authorization = `Bearer ${ctx.token}`;
     const payload = withDevice ? { ...body, ...(await deviceProof(deviceIdProvider)) } : body;
@@ -25,6 +25,8 @@ export function createSyncAccountLifecycle(ctx) {
       }
     }
     const data = await response.json().catch(() => null);
+    // إدارة الخادم من جهاز لم يثبت كلمة مرور المالك: تُطلب مرة، ثم يكمل الطلب نفسه
+    if (!asked && data?.error === 'owner_password_required' && (await proveOwner())) return accountCall(path, body, { withDevice, asked: true });
     return { ok: response.ok, status: response.status, data };
   }
 

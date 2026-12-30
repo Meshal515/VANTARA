@@ -53,4 +53,14 @@ describe('owner choices from the create-server wizard', () => {
     expect(toasts).toHaveLength(1);
     expect(toasts[0].title).toContain('الرمز');
   });
+
+  it('a password or PIN the server refused (no exception, just «not ok») is said too', async () => {
+    const sync = fakeSync();
+    sync.setPassword = vi.fn(async () => ({ ok: false, status: 500, data: null }));
+    sync.setPin = vi.fn(async () => ({ ok: false, status: 403, data: { error: 'x' } }));
+    const { owner, toasts } = setup(sync);
+    await owner.apply({ server, ownerSpec, serverAvatarFile: null });
+    expect(toasts[0]?.title).toContain('كلمة السر');
+    expect(toasts[0]?.title).toContain('الرمز');
+  });
 });

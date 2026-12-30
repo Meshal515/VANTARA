@@ -452,6 +452,27 @@ describe('opening an existing account from a newly admitted device', () => {
     expect(((await ok.json()) as { token?: string }).token).toBeTruthy();
   });
 
+  it('an account with a password and a PIN asks a new device for the password only; the PIN guards it from then on', async () => {
+    const { t, owner } = await bootServer();
+    const mine = await admit(t, owner);
+    const userId = ((await (await newAccount(t.env, mine)).json()) as { userId: string }).userId;
+    const auth = await bearer(userId, joiner.deviceId);
+    expect((await call(t.env, 'POST', '/v1/pin', { action: 'set', pin: '2468' }, auth)).status).toBe(200);
+    expect((await call(t.env, 'POST', '/v1/account/password', { action: 'set', password: 'both-secrets-1', pin: '2468' }, auth)).status).toBe(200);
+    const phone = { deviceId: 'new-phone-of-sara-01', deviceCredential: 'new-phone-credential-0000000001' };
+    await admit(t, owner, phone);
+    const open = (extra: Record<string, unknown>) => call(t.env, 'POST', '/v1/session', { userId, ...phone, ...extra });
+    expect((await open({ pin: '2468' })).status).toBe(401);
+    expect((await open({ password: 'wrong-password' })).status).toBe(401);
+    const first = await open({ password: 'both-secrets-1' });
+    expect(first.status).toBe(200);
+    const { pinGrant } = (await first.json()) as { pinGrant?: string };
+    expect((await open({ pinGrant })).status).toBe(200); // جلسة هذا الدخول تتجدد بلا سؤال
+    // خرج إلى شاشة اختيار الحساب: الـPIN وحده
+    expect(((await (await open({})).json()) as { error: string }).error).toBe('pin_required');
+    expect((await open({ pin: '2468' })).status).toBe(200);
+  });
+
   it('a device that is not a member cannot open any account, with or without a secret', async () => {
     for (const protect of ['pin', null] as const) {
       const { t, userId } = await memberWithAccount(protect);
@@ -817,6 +838,24 @@ describe('BE-02 «لست أنا» guard covers logout-all, accounts/delete, and 
     // Older device itself is still allowed to add a trusted friend.
     const oldAuth = await bearer(userId, member.deviceId);
     expect((await call(t.env, 'POST', '/v1/trust/add', { trustedUserId: ownerId }, oldAuth)).status).toBe(200);
+  });
+
+  it('a newly added device cannot issue a recovery code in the account owner\'s name while older devices exist', async () => {
+    const { t, ownerId, owner } = await bootServer();
+    const member = { deviceId: 'be02-old-device-005', deviceCredential: 'be02-old-cred-000000000000005' };
+    const added = { deviceId: 'be02-new-device-006', deviceCredential: 'be02-new-cred-000000000000006' };
+    const adOld = await admit(t, owner, member);
+    await admit(t, owner, added);
+    const userId = ((await (await newAccount(t.env, adOld, member, { username: 'trustee', displayName: 'Trustee' })).json()) as { userId: string }).userId;
+    expect((await call(t.env, 'POST', '/v1/trust/add', { trustedUserId: userId }, owner)).status).toBe(200);
+    t.db.prepare('UPDATE trusted_devices SET created_at = created_at - 60000 WHERE user_id = ? AND device_id = ?').run(userId, member.deviceId);
+    expect((await session(t.env, userId, added.deviceId, added.deviceCredential)).status).toBe(200);
+
+    const refused = await call(t.env, 'POST', '/v1/trust/issue-code', { ownerUserId: ownerId }, await bearer(userId, added.deviceId));
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ error: 'new_device_restricted' });
+    const issued = await call(t.env, 'POST', '/v1/trust/issue-code', { ownerUserId: ownerId }, await bearer(userId, member.deviceId));
+    expect(issued.status).toBe(200);
   });
 });
 

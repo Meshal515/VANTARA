@@ -153,10 +153,11 @@ export type CreateResult =
   | { ok: true; account: { userId: string; username: string; displayName: string; avatarKey: string | null } }
   | { ok: false; status: number; error: 'bad_username' | 'bad_name' | 'username_taken' | 'limit_reached' };
 
-/** `extra`: عبارات تُنفَّذ مع الإنشاء في الدفعة نفسها (كاعتماد الجهاز)؛ شرطها `exists` يأخذ userId. */
+/** `extra`: عبارات تُنفَّذ مع الإنشاء في الدفعة نفسها (كاعتماد الجهاز)؛ شرطها `exists` يأخذ userId. `overLimit`: خارج سقف العشرة (مالك بديل). */
 export async function createAccount(
   env: Env, now: number, input: Record<string, unknown> | null,
   extra: (userId: string, exists: string) => D1PreparedStatement[] = () => [],
+  { overLimit = false } = {},
 ): Promise<CreateResult> {
   const username = normalizeUsername(input?.['username']);
   if (!username) return { ok: false, status: 400, error: 'bad_username' };
@@ -175,7 +176,7 @@ export async function createAccount(
        SELECT ?, ?, ?, ?
         WHERE (SELECT COUNT(*) FROM accounts WHERE ${SEAT_SQL}) < ?
           AND NOT EXISTS (SELECT 1 FROM accounts WHERE username = ?)`,
-    ).bind(userId, username, now, rev, MAX_ACCOUNTS, username),
+    ).bind(userId, username, now, rev, overLimit ? Number.MAX_SAFE_INTEGER : MAX_ACCOUNTS, username),
     env.DB.prepare(
       `INSERT INTO profiles (user_id, display_name, avatar_key, field_revs, rev)
        SELECT ?, ?, ?, '{}', ? WHERE ${exists}`,
@@ -329,6 +330,8 @@ const DETACH: ReadonlyArray<string> = [
   'UPDATE membership_requests SET decided_by = NULL WHERE decided_by = ?',
   "UPDATE translation_pages SET created_by = '~deleted' WHERE created_by = ?",
   "UPDATE cinema_overviews SET created_by = '~deleted' WHERE created_by = ?",
+  // «فصل كذا نزل» لكل الخادم، لا لمن كشفه: يبقى بلا صلة به. وما كشفه محذوف قبله باقٍ أصلًا، فتُمسح نسخته المكررة (PERSONAL)
+  "UPDATE OR IGNORE latest_signals SET sender_id = '~deleted', sender_device = NULL WHERE sender_id = ?",
 ];
 
 /**

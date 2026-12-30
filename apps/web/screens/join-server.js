@@ -62,7 +62,9 @@ export function openJoinServer({
   onSavedPending,
   onClose,
 } = {}) {
-  if (listSavedServers().length >= MAX_SAVED_SERVERS) {
+  // خادم محفوظ يُعاد طلبه (رُفض الطلب أو انتهت العضوية) لا يأخذ مكانًا جديدًا
+  const again = parseServerInviteInput(initialUrl)?.baseUrl;
+  if (listSavedServers().length >= MAX_SAVED_SERVERS && !listSavedServers().some((s) => s.url === again)) {
     const full = el('div', 'vacct vacct--in');
     const p = el('div', 'vacct__panel');
     p.append(
@@ -268,7 +270,7 @@ export function openJoinServer({
         el('small', null, preview.legacy
           ? 'خادم VANTARA جاهز للدخول المباشر'
           : preview.spotsLeft <= 0
-            ? 'الخادم ممتلئ (10/10 أعضاء)'
+            ? 'الخادم ممتلئ (10/10): الدخول لمن له حساب فيه'
             : immediateJoin
               ? 'دعوة فورية صالحة — يمكنك الدخول مباشرة'
               : 'يتطلب موافقة للدخول — سيُحفظ طلبك حتى يُقبل'),
@@ -281,9 +283,6 @@ export function openJoinServer({
         actionBtn.textContent = 'الانضمام مقفول';
         actionBtn.disabled = true;
         errorEl.textContent = JOIN_ERRORS.join_closed;
-      } else if (!preview.legacy && preview.spotsLeft <= 0) {
-        actionBtn.textContent = 'الخادم ممتلئ';
-        actionBtn.disabled = true;
       } else if (preview.legacy) {
         reqNameField.hidden = true;
         actionBtn.textContent = 'حفظ ودخول الخادم';
@@ -328,7 +327,7 @@ export function openJoinServer({
     }
     if (preview.legacy) {
       const saved = saveServer({
-        id: preview.serverId || undefined,
+        id: serverIdForUrl(parsed.baseUrl, preview.serverId),
         url: parsed.baseUrl,
         name: preview.name || 'خادم VANTARA',
         avatarKey: null,

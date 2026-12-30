@@ -4,7 +4,7 @@
  * على Worker حقيقي (secure-index.ts) فوق SQLite بكل الترحيلات.
  */
 import { describe, expect, it } from 'vitest';
-import worker from './secure-index.ts';
+import worker, { hashDeviceSecret } from './secure-index.ts';
 import { sqliteEnv } from './test-d1.ts';
 
 const BOOTSTRAP_SECRET = 'bootstrap-secret-for-tests-only-32-chars';
@@ -91,5 +91,48 @@ describe('server exits: no device is left locked out with no way back', () => {
     expect(owner.json.status).toBe('APPROVED');
     const bound = s.db.prepare('SELECT credential_hash FROM server_memberships WHERE device_id = ?').get(OWNER.deviceId) as { credential_hash: string | null };
     expect(bound.credential_hash).not.toBeNull();
+  });
+
+  it('a device trusted since before memberships is already in: it gets its membership at once, and the owner sees no request', async () => {
+    const t = makeEnv(); // خادم من قبل التأسيس: أجهزة موثوقة وبلا صفوف عضوية
+    const who = { deviceId: 'android:00112233445566aa', deviceCredential: 'trusted-before-memberships-000000001' };
+    const userId = (t.db.prepare("SELECT user_id FROM accounts WHERE lifecycle = 'ACTIVE' LIMIT 1").get() as { user_id: string }).user_id;
+    t.db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, 1, 1, NULL)')
+      .run(who.deviceId, userId, await hashDeviceSecret(who.deviceCredential, 'device-pepper-for-tests-only-32-chars-x'));
+    const count = () => (t.db.prepare("SELECT COUNT(*) AS n FROM membership_requests WHERE status = 'PENDING'").get() as { n: number }).n;
+
+    const out = await req(t.env, '/v1/membership/request', { body: { ...who, displayName: 'عضو' } });
+    expect(out.json.status).toBe('APPROVED');
+    expect(count()).toBe(0);
+    const mine = await req(t.env, '/v1/membership/accounts', { method: 'GET', headers: { 'x-vantara-server-member': `${who.deviceId}:${out.json.memberToken}` } });
+    expect(mine.json.me).toEqual({ userId, allowance: 0 }); // حسابه القائم، لا حصة حساب جديد
+
+    // المعرّف وحده بلا اعتماده، أو جهاز أُخرج: طلب عادي ينتظر المالك
+    const stranger = await req(t.env, '/v1/membership/request', { body: { deviceId: 'android:99112233445566aa', deviceCredential: 'nobody-knows-this-credential-0000001', displayName: 'x' } });
+    expect(stranger.json.status).toBe('PENDING');
+    t.db.prepare("UPDATE server_memberships SET status = 'ENDED'").run();
+    expect((await req(t.env, '/v1/membership/request', { body: { ...who, displayName: 'عضو' } })).json.status).toBe('PENDING');
+  });
+
+  it('an owner who forgot their PIN gets back in with Cloudflare, sets new secrets, and an older owner device can still undo it', async () => {
+    const s = await server();
+    expect((await req(s.env, '/v1/pin', { headers: s.owner, body: { action: 'set', pin: '2468' } })).status).toBe(200);
+    expect((await req(s.env, '/v1/account/password', { headers: s.owner, body: { action: 'set', password: 'forgotten-too-1', pin: '2468' } })).status).toBe(200);
+    s.db.prepare('UPDATE trusted_devices SET created_at = 1').run();
+    const phone = { deviceId: 'owner-new-phone-0002', deviceCredential: 'owner-credential-new-phone-000000002' };
+    expect((await req(s.env, '/v1/server/recover-owner', { headers: { 'x-vantara-bootstrap-secret': BOOTSTRAP_SECRET }, body: phone })).status).toBe(200);
+    const session = await req(s.env, '/v1/session', { body: { userId: s.ownerId, ...phone } });
+    expect(session.status).toBe(200);
+    const auth = { authorization: `Bearer ${session.json.token}` };
+    // نسي الاثنين: رمز جديد، ثم به كلمة مرور جديدة
+    expect((await req(s.env, '/v1/pin', { headers: auth, body: { action: 'set', pin: '1357' } })).status).toBe(200);
+    expect((await req(s.env, '/v1/account/password', { headers: auth, body: { action: 'set', password: 'brand-new-pass-1', pin: '1357' } })).status).toBe(200);
+
+    // لم يكن هو: جهاز المالك الأول يلغي الاسترداد فيرجع رمزه وكلمة مروره كما كانا
+    const seen = await req(s.env, '/v1/security/events', { body: { userId: s.ownerId, ...OWNER } });
+    const recovery = seen.json.events.find((e: { kind: string }) => e.kind === 'owner_recovered');
+    expect((await req(s.env, '/v1/security/undo', { body: { userId: s.ownerId, ...OWNER, eventId: recovery.id } })).status).toBe(200);
+    expect((await req(s.env, '/v1/session', { body: { userId: s.ownerId, ...OWNER, pin: '2468' } })).status).toBe(200);
+    expect((await req(s.env, '/v1/session', { body: { userId: s.ownerId, ...phone } })).json.error).toBe('password_required'); // خرج، ولا يرجع بلا أسرار المالك
   });
 });

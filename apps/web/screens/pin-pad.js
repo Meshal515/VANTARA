@@ -31,6 +31,7 @@ const clock = (ms) => {
  *   avatar?: string|null, initial?: string, cancelLabel?: string|null, solid?: boolean,
  *   submit: (pin: string) => Promise<{ ok?: boolean, error?: string, retryAt?: number|null }>,
  *   onCancel?: () => void, onDone?: () => void, mount?: HTMLElement,
+ *   forgotPassword?: boolean, // للحساب كلمة مرور: تُكتب هنا بدل مفتاح المالك
  *   forgot?: (key: string) => Promise<{ ok?: boolean, message?: string }>,
  * }} opts
  */
@@ -99,24 +100,27 @@ export function pinPad(opts) {
   const keyBox = el('div', 'vpin__keybox');
   keyBox.hidden = true;
   const keyInput = el('input', 'vpin__keyinput');
-  keyInput.type = 'text';
+  keyInput.type = opts.forgotPassword ? 'password' : 'text';
   keyInput.dir = 'ltr';
   keyInput.autocomplete = 'off';
   keyInput.spellcheck = false;
-  keyInput.placeholder = 'VNTR-XXXX-XXXX-XXXX-XXXX';
-  keyInput.setAttribute('aria-label', 'مفتاح الاستعادة');
+  keyInput.placeholder = opts.forgotPassword ? '' : 'VNTR-XXXX-XXXX-XXXX-XXXX';
+  const keyName = opts.forgotPassword ? 'كلمة المرور أو مفتاح الاستعادة' : 'مفتاح الاستعادة';
+  keyInput.setAttribute('aria-label', keyName);
   const keyRow = el('div', 'vpin__keyrow');
   const keyBack = el('button', 'vpin__keybtn vpin__keybtn--ghost', 'رجوع');
   keyBack.type = 'button';
   const keyDone = el('button', 'vpin__keybtn', 'تم');
   keyDone.type = 'button';
   keyRow.append(keyBack, keyDone);
-  keyBox.append(el('p', 'vpin__keyhelp', 'الصق مفتاح الاستعادة اللي أرسله لك المالك. بعد الدخول تحط رقمًا جديدًا.'), keyInput, keyRow);
+  keyBox.append(el('p', 'vpin__keyhelp', opts.forgotPassword
+    ? 'اكتب كلمة مرورك، أو الصق مفتاح الاستعادة اللي أرسله لك المالك. بعد الدخول تحط رقمًا جديدًا.'
+    : 'الصق مفتاح الاستعادة اللي أرسله لك المالك. بعد الدخول تحط رقمًا جديدًا.'), keyInput, keyRow);
   const setKeyMode = (on) => {
     keyMode = on;
     keyBox.hidden = !on;
     for (const part of [lengths, dots, pad, forgotLink]) part.hidden = on;
-    subtitle.textContent = on ? 'مفتاح الاستعادة' : opts.subtitle ?? '';
+    subtitle.textContent = on ? keyName : opts.subtitle ?? '';
     note.textContent = '';
     note.classList.remove('vpin__note--error');
     if (on) setTimeout(() => keyInput.focus(), 60);

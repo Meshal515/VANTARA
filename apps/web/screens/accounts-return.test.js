@@ -74,3 +74,56 @@ it('a device put out of an account is told so, not sent to «join the server» a
   document.querySelector('.gate__enter:not(.gate__create)').click();
   await vi.waitFor(() => expect(document.querySelector('.gate__message').textContent).toBe('صاحب هذا الحساب أخرج هذا الجهاز منه.'));
 });
+
+it('the owner key already used by a dropped connection: the PIN is gone, so the person gets in instead of «wrong key»', async () => {
+  vi.useFakeTimers();
+  let pinGone = false;
+  const signIn = vi.fn(async (_id, { resetKey } = {}) => {
+    if (resetKey !== undefined) throw Object.assign(new Error('reset_key_wrong'), { code: 'reset_key_wrong', status: 401 });
+    if (!pinGone) throw Object.assign(new Error('pin_required'), { code: 'pin_required', digits: 4 });
+    return { userId: 'old-1' };
+  });
+  const { document, onSignedIn } = await memberGate({ accounts: async () => [{ userId: 'old-1', displayName: 'سارة', pinDigits: 4 }], signIn });
+  document.querySelector('.gate__enter').click();
+  await vi.runAllTimersAsync();
+  document.querySelector('.vpin__forgot').click();
+  document.querySelector('.vpin__keyinput').value = 'VNTR-ABCD-EFGH-2345-6789';
+  const send = () => document.querySelector('.vpin__keybtn:not(.vpin__keybtn--ghost)').click();
+  send();
+  await vi.runAllTimersAsync();
+  expect(document.querySelector('.vpin__note').textContent).toContain('غير صحيح'); // مفتاح خاطئ والرمز باقٍ
+  pinGone = true;
+  send();
+  await vi.runAllTimersAsync();
+  expect(onSignedIn).toHaveBeenCalledWith({ userId: 'old-1' });
+});
+
+it('forgot the PIN of an account that has a password: the password gets its owner in, right where the PIN is asked', async () => {
+  vi.useFakeTimers();
+  const signIn = vi.fn(async (_id, creds = {}) => {
+    if (creds.forgotPin && creds.password === 'my-own-password') return { userId: 'old-1' };
+    if (creds.forgotPin) throw Object.assign(new Error('password_wrong'), { code: 'password_wrong', status: 401 });
+    throw Object.assign(new Error('pin_required'), { code: 'pin_required', digits: 4 });
+  });
+  const { document, onSignedIn } = await memberGate({ accounts: async () => [{ userId: 'old-1', displayName: 'سارة', pinDigits: 4, hasPassword: true }], signIn });
+  document.querySelector('.gate__enter').click();
+  await vi.runAllTimersAsync();
+  document.querySelector('.vpin__forgot').click();
+  expect(document.querySelector('.vpin__keyhelp').textContent).toContain('كلمة مرورك');
+  const typed = document.querySelector('.vpin__keyinput');
+  const send = async (value) => { typed.value = value; document.querySelector('.vpin__keybtn:not(.vpin__keybtn--ghost)').click(); await vi.runAllTimersAsync(); };
+  await send('not-my-password');
+  expect(document.querySelector('.vpin__note').textContent).toContain('كلمة المرور');
+  await send('my-own-password');
+  expect(onSignedIn).toHaveBeenCalledWith({ userId: 'old-1' });
+});
+
+it('an account open on another device right now says so and still opens (two devices at once is normal)', async () => {
+  const signIn = vi.fn(async () => ({ userId: 'old-1' }));
+  const { document, onSignedIn } = await memberGate({ accounts: async () => [{ userId: 'old-1', displayName: 'سارة', active: true, status: 'ONLINE' }], signIn });
+  expect(document.querySelector('.gate__message').textContent).toContain('مستخدم الآن على جهاز آخر');
+  const enter = document.querySelector('.gate__enter');
+  expect(enter.disabled).toBeFalsy();
+  enter.click();
+  await vi.waitFor(() => expect(onSignedIn).toHaveBeenCalledWith({ userId: 'old-1' }));
+});

@@ -3589,6 +3589,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       group('الأعضاء والملكية', [
         // قائمة واحدة للأعضاء وكل إجراءاتهم: كانتا شاشتين بنصّين متعارضين عن الحذف
         row('users', 'أعضاء الخادم', 'الأجهزة والإيقاف واستعادة الرمز والأرشفة والحذف', { value: String(membersCount), run: () => void openAdminPanel() }),
+        // اقتراح لا شرط (قرار المالك): بلا كلمة مرور يدير الخادم أي جهاز دخل حسابك
+        sync.user?.hasPassword ? null : row('shield', 'احمِ ملكيتك بكلمة مرور', 'اختياري. تُكتب مرة واحدة على كل جهاز جديد', { run: openPasswordSheet }),
       ]);
 
       // الخادم الشخصي يُحدَّث من هنا (الأصلي ينشره CI): screens/server-update.js
@@ -4417,6 +4419,17 @@ export function mountV35(deps, { page = 'home' } = {}) {
       };
       next.input.oninput = syncMeter;
 
+      // وضعها لا يُخرج أحدًا؛ إخراج بقية الأجهزة باختيارك وحدك
+      const others = el('label', 'setting');
+      others.innerHTML = glyph('shield');
+      const othersText = el('div');
+      othersText.append(el('strong', null, 'أخرج بقية أجهزتي'), el('small', null, 'تدخل من جديد بكلمة المرور'));
+      const othersInput = el('input');
+      othersInput.type = 'checkbox';
+      othersInput.className = 'switch-input';
+      othersInput.setAttribute('role', 'switch');
+      others.append(othersText, othersInput);
+
       const submitBtn = el('button', 'btn btn-primary btn-block', hasPw ? 'تحديث كلمة المرور' : 'حفظ كلمة المرور');
       submitBtn.type = 'submit';
 
@@ -4429,7 +4442,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         } else {
           if (hasPw) fieldsHost.append(cur.field);
           else if (hasPin) fieldsHost.append(pinCheck.field);
-          fieldsHost.append(next.field, meter, meterHint, confirm.field);
+          fieldsHost.append(next.field, meter, meterHint, confirm.field, others);
           submitBtn.className = 'btn btn-primary btn-block';
           submitBtn.textContent = hasPw ? 'تحديث كلمة المرور' : 'حفظ كلمة المرور';
         }
@@ -4488,6 +4501,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
             nextVal,
             hasPw ? cur.input.value : undefined,
             !hasPw && hasPin ? pinCheck.input.value.trim() : undefined,
+            { signOutOthers: othersInput.checked },
           );
           if (out.ok) {
             closeSheet();
