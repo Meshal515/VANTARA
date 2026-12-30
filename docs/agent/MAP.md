@@ -212,10 +212,11 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `Perf.kt` ~30L — exports: Perf
 - `Pipeline.kt` ~500L — exports: Pipeline, NoPixels, BitmapPixels, RegionPixels
 - `PriorityGate.kt` ~200L — exports: PriorityGate
-- `QuickInk.kt` ~300L — exports: QuickInk
+- `QuickInk.kt` ~350L — exports: QuickInk
 - `QuickPage.kt` ~100L — exports: MaskBlob, QuickRegion, QuickPage, PagePixels
 - `QuickReader.kt` ~350L — exports: QuickReader
 - `QuickRegions.kt` ~80L — exports: QuickRegions
+- `QuickSeam.kt` ~150L — exports: QuickSeam
 - `Regions.kt` ~150L — exports: Bubble, Region, Regions
 - `RenderSafety.kt` ~40L — exports: RenderSafety
 - `ResidualLatin.kt` ~60L — exports: ResidualLatin
@@ -558,14 +559,14 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `sync.js` ~2.6kL — عميل المزامنة. — exports: nativeStableDeviceId, deviceProofForServer, createSync — tests: backup.test.js, client-auth.test.ts, failure.test.js, follow-time.test.js +14
 - `toast.js` ~100L — التنبيه الجانبي داخل التطبيق. — exports: showToast
 - `translate-batch.js` ~550L — Bounded metadata/thumbnail queue; decoded page images stay in the native pipeline. — exports: MAX_TEXT_BATCH_WAIT_MS, DEFAULT_TEXT_BATCH_LIMITS, estimateSourceTokens, MAX_CHUNK_WAIT_MS, STREAM_IDLE_MS, readTranslationEvents, createTextBatcher — tests: luna-device.test.js, translate-batch.test.js, translate-stream-client.test.js
-- `translate-jobs.js` ~550L — ترجمة الفصول مقدمًا: تختار مصدرًا إنجليزيًا ومن فصل إلى فصل، والجوال يترجم — exports: LINE_LOOKAHEAD, BLOCKING, englishSources, pickChapters, createJob, progressOf, finishedText, nextWork +9 — tests: translate-jobs.test.js
+- `translate-jobs.js` ~550L — ترجمة الفصول مقدمًا: تختار مصدرًا إنجليزيًا ومن فصل إلى فصل، والجوال يترجم — exports: LINE_LOOKAHEAD, BLOCKING, foreignSources, pickChapters, createJob, progressOf, finishedText, nextWork +9 — tests: translate-jobs.test.js
 - `translate-key.js` ~60L — مفتاح الترجمة: أين هو ومن يستعمله. لا يحمل المفتاح نفسه ولا يحفظه في أي مكان (العقد 4، قرار المالك 30 ديسمب… — exports: deviceKeySupported, KEY_ERRORS, looksLikeKey, deviceKey, deviceKeySet, saveDeviceKey, removeDeviceKey, deviceSpend +4 — tests: translate-key.test.js
-- `translate-learn.js` ~150L — Luna تتعلم من الفصول العربية الموجودة لنفس العمل. — exports: LESSON_PAIRS, isArabicRow, isEnglishRow, pickLessonChapter, alignPairs, learnedChapter, rememberLearned, learnOnce — tests: translate-learn.test.js
-- `translate-line.js` ~550L — خط الصفحة: طريق واحد لكل صفحة، من صورتها إلى عربيها، للقارئ وللترجمة المقدّمة معًا. — exports: LEAD, DOUBTFUL, readableRegions, bubbleShown, bubblesReady, lostBubbles, createPageLine, pageLine — tests: reader-translate.test.js, translate-line.test.js, translate-saved.test.js
-- `translate-perf.js` ~600L — سجل أداء الترجمة على الجوال نفسه: لكل صفحة زمن كل مرحلة من دخولها الطابور — exports: PERF_LIMIT, readPerf, recordPerf, clearPerf, stopwatch, summarize, roiRouting, readerStall +9 — tests: reader-v3.test.js, translate-perf.test.js
+- `translate-learn.js` ~150L — Luna تتعلم من الفصول العربية الموجودة لنفس العمل. — exports: LESSON_PAIRS, isForeignRow, askedLang, isArabicRow, isEnglishRow, pickLessonChapter, alignPairs, learnedChapter +2 — tests: translate-learn.test.js
+- `translate-line.js` ~800L — خط الصفحة: طريق واحد لكل صفحة، من صورتها إلى عربيها، للقارئ وللترجمة المقدّمة معًا. — exports: LEAD, DOUBTFUL, AHEAD, REFILL, readableRegions, bubbleShown, bubblesReady, lostBubbles +2 — tests: reader-translate.test.js, translate-line.test.js, translate-saved.test.js
+- `translate-perf.js` ~400L — سجل أداء الترجمة على الجوال نفسه: لكل صفحة زمن كل مرحلة من دخولها الطابور — exports: PERF_LIMIT, readPerf, recordPerf, clearPerf, stopwatch, summarize, readerStall, quickText +4 — tests: reader-v3.test.js, translate-perf.test.js
 - `translate-settings.js` ~100L — إعدادات الترجمة — على هذا الجهاز. — exports: translationLocked, setTranslationLocked, readTranslateSettings, normalize, writeTranslateSettings, onTranslateSettings, translateEnabled, translateMode +5 — tests: reader-translate.test.js, translate-settings.test.js
-- `translate.js` ~350L — أساس الترجمة على الجوال: المحفوظ، والبصمة، وطريق النص إلى Luna، ورسائل الأسباب. الترتيب والمراحل كلها في — exports: PAGE_CACHE_TTL_MS, LOCAL_PIPELINE_VERSION, MAX_REPAIRS, wantsUpgrade, showable, pageCacheKey, otherPages, pageIdentity +26 — tests: luna-device.test.js, reader-translate.test.js, translate-faces.test.js, translate-key.test.js +3
-- `translation-native.js` ~250L — الترجمة على الجوال: الجسر إلى الإضافة الأصلية `Translation` (Kotlin + ONNX Runtime). — exports: nativeBackend, nativePathFromSrc, stagedPathFromSrc, nativeFileSrc, nativeTranslationAvailable, modelsStatus, downloadModels, cancelDownload +18 — tests: translation-native.test.js
+- `translate.js` ~350L — أساس الترجمة على الجوال: المحفوظ، والبصمة، وطريق النص إلى Luna، ورسائل الأسباب. الترتيب والمراحل كلها في — exports: PAGE_CACHE_TTL_MS, LOCAL_PIPELINE_VERSION, MAX_REPAIRS, wantsUpgrade, showable, pageCacheKey, otherPages, pageIdentity +27 — tests: luna-device.test.js, reader-translate.test.js, translate-faces.test.js, translate-key.test.js +3
+- `translation-native.js` ~250L — الترجمة على الجوال: الجسر إلى الإضافة الأصلية `Translation` (Kotlin + ONNX Runtime). — exports: nativeBackend, nativePathFromSrc, stagedPathFromSrc, nativeFileSrc, nativeTranslationAvailable, modelsStatus, downloadModels, cancelDownload +19 — tests: translation-native.test.js
 - `translation-repair-admission.js` ~40L — exports: canAcceptTranslationRepair — tests: translation-repair-admission.test.js
 - `unified-identity.js` ~150L — الهوية الموحدة عبر الأقسام: دالة تجميع نقية لـ«توحيد المحتوى» (الرئيسية المشتركة). — exports: animeCinemaKey, unifyWorks, unifyFeed — tests: unified-identity-bench.test.js, unified-identity.test.js
 - `update-decision.js` ~60L — عقل قرار «آخر التحديثات» المشترك (المرحلة 1 من docs/plans/2026-11-26-local-latest-updates.ar.md): الخادم — exports: JUMP, eventId, isAbove, decide — tests: latest-engine-rootcause.test.js, latest-engine.test.js, update-decision.test.js
@@ -743,11 +744,13 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `quick-switcher.js` ~10L — مبدّل الحسابات المحفوظة يستخدم الآن واجهة «من يتابع؟» نفسها (`screenSavedAccountsGate`). — exports: screenSavedAccountsGate
 - `rafiq.css` ~850L — «رفيق» — محادثة التوصيات.
 - `rafiq.js` ~900L — «رفيق» — واجهة المحادثة. — exports: localSignals, fetchCatalog, readEvents, createRafiq — tests: rafiq.test.js
-- `reader-bubbles.js` ~100L — طبقة العربي فوق الصفحة: كل فقاعة في مكانها لحظة وصول عربيها، قبل أن تجهز الصورة النهائية (العقد 3). — exports: warmLetters, layerOf, removeLayer, paintLayer — tests: reader-bubbles.test.js
+- `reader-bubbles.js` ~100L — طبقة العربي فوق الصفحة: كل فقاعة في مكانها لحظة وصول عربيها، قبل أن تجهز الصورة النهائية (العقد 3). — exports: warmLetters, layerOf, hiddenIn, removeLayer, paintLayer — tests: reader-bubbles.test.js
 - `reader-core.js` ~300L — منطق القارئ الذكي بلا DOM: ترتيب الفصول، طابور الصور بأولوياته، قرار — exports: chapterSequence, neighbors, chapterTitle, chapterLabel, chapterShort, readRatio, PRELOAD_FROM_RATIO, nextChapterPlan +11 — tests: active-time.test.js, manga-pipeline.test.js, reader-core.test.js, reader-hung-page.test.js +1
+- `reader-cover-worker.js` ~50L — غطاء الفقاعات خارج خيط الواجهة (`reader-cover.js`): `{ page, blob }` صورة صفحة، ثم `{ id, page, region, wid…
+- `reader-cover.js` ~150L — ما يغطي الإنجليزي تحت الفقاعة العربية، من بكسلات الصفحة نفسها. — exports: insideOf, coverFrom, coverPath — tests: reader-cover.test.js
 - `reader-scroll.js` ~60L — Existing page index plus a fraction of its height: independent of viewport width. — exports: readingPosition, readingTop, createReadingFollower — tests: reader-scroll.test.js
 - `reader-stalls.js` ~100L — مسجّل وقفات التمرير في القارئ: Debug فقط، ومن «إظهار التشخيص» فقط (lib/diagnostics-ui.js). — exports: FRAME_GAP_MS, HOLD_FRAMES, LOOKBACK_MS, detectStall, createStallRecorder — tests: reader-stalls.test.js
-- `reader-translate.js` ~600L — الترجمة داخل القارئ: أي فصل، متى، وبأي ترتيب. — exports: speedOf, translationReady, createStallClock, needsTranslation, endWorkSession, translationOn, setTranslation, swapPageImage +2 — tests: reader-swap.test.js, reader-translate.test.js, reader-v3.test.js
+- `reader-translate.js` ~600L — الترجمة داخل القارئ: أي فصل، متى، وبأي ترتيب. — exports: speedOf, translationReady, createStallClock, needsTranslation, endWorkSession, translationOn, setTranslation, swapPageImage +2 — tests: foreign-languages.test.js, reader-swap.test.js, reader-translate.test.js, reader-v3.test.js
 - `reader-zoom.js` ~50L — Page zoom geometry. The image sits at `base` (its on-screen rect at scale 1) and is drawn with — exports: ZOOM_MIN, ZOOM_MAX, zoomAround, clampPan, clampSides, DOUBLE_TAP_MS, isDoubleTap — tests: reader-zoom.test.js
 - `reader.css` ~800L — القارئ الذكي. الصفحات تملأ الشاشة، والشريطان زجاجٌ يظهر بلمسة ويختفي — tests: reader-scrub.test.js, reader-stuck-tools.test.js
 - `reader.js` ~1.0kL — exports: warmChapter, openSmartReader — tests: manga-pipeline.test.js, reader-anchor.test.js, reader-arrows.test.js, reader-chapter-cache.test.js +10
@@ -790,7 +793,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `work-looks.js` ~400L — exports: episodeRange, LOOK_IDS, heroPlan, renderLook, lookMotion, bindLookExtras, bindRails — tests: anime-hero-race.test.js, work-looks.test.js, work-page-tidy.test.js
 - `work-menu.js` ~60L — قائمة ⋮ في صفحة العمل: ترتيب واحد وأسماء واحدة للأقسام الثلاثة (قرار المالك، 9 نوفمبر). — exports: workKind, libraryLabel, previousLabel, markLabel, workMenuEntries, workOptionEntries — tests: work-menu.test.js
 - `work-ref.js` ~90L — هوية العمل الواحدة: مرجعه، واسمه المعروض، ونسخه في المصادر. — exports: isInternalRef, refForTitle, titleFromRef, displayTitle, compactEditions, serverEditions, mergeEditions, describesMore — tests: work-local-editions.test.js
-- `works.js` ~2.3kL — أعمال مصادرنا بشكل v35. — exports: STATUS_BY_SMANGA, MAX_SAVED_WORKS, createSavedWorks, seriesRefOf, editionKeyOf, canonicalEventWorks, toV35Work, detailFields +55 — tests: batch8-engineering-loop.test.js, field-fixes-20261207.test.js, filler-search.test.js, final-stabilization.test.js +21
+- `works.js` ~2.3kL — أعمال مصادرنا بشكل v35. — exports: STATUS_BY_SMANGA, MAX_SAVED_WORKS, createSavedWorks, seriesRefOf, editionKeyOf, canonicalEventWorks, toV35Work, detailFields +56 — tests: batch8-engineering-loop.test.js, field-fixes-20261207.test.js, filler-search.test.js, final-stabilization.test.js +22
 
 ## apps/web/v35/anime/
 - `bits.js` ~70L — (section of anime.js createAnime) — exports: progress, rail, seasonNumber, swapWhenReady, tint
@@ -841,7 +844,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `together.js` ~150L — (section of reader.js openSmartReader) — exports: attachTogether, followActive, followMotion, followScroll, following, placeAt, reportScroll, segs +2 — tests: together-regression.test.js
 - `toolbar.js` ~50L — الشريط والإعدادات (section of reader.js openSmartReader) — exports: applySettings, setChrome, sheetItem
 - `touch.js` ~30L — (section of reader.js openSmartReader) — exports: onTap, pointer
-- `zoom.js` ~70L — التكبير (من الإعدادات فقط) (section of reader.js openSmartReader) — exports: closeZoom, dist, layerPoint, midOf, openZoom, paintZoom, zoom
+- `zoom.js` ~80L — التكبير (من الإعدادات فقط) (section of reader.js openSmartReader) — exports: closeZoom, dist, layerPoint, midOf, openZoom, paintZoom, zoom
 
 ## apps/web/v35/shell/
 - `account-security.js` ~150L — PIN وحذف الحساب (section of shell.js mountV35) — exports: MAIN_PAGES, askCurrentPin, padResult, pinFace, restoreScroll, scrollOf, showDeleting
