@@ -79,7 +79,7 @@ describe('لا خروج إلا بقرار صريح', () => {
       said[code] = state.ended ? 'membership_ended' : state.message;
     }
     expect(said.account_suspended).toContain('المالك أوقف');
-    expect(said.device_revoked).toContain('أخرج هذا الجهاز');
+    expect(said.device_revoked).toContain('أُخرج هذا الجهاز');
     expect(said.account_deleted).toContain('حُذف من الخادم');
     expect(said.membership_ended).toBe('membership_ended');
   });

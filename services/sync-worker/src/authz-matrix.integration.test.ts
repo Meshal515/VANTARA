@@ -242,7 +242,7 @@ async function matrixWorld() {
   seed('INSERT INTO rafiq_conversations (id, user_id, summary, created_at, updated_at) VALUES (?, ?, ?, 1, 1)', 'conv-1', otherId, SECRET_TEXT);
   seed("INSERT INTO rafiq_messages (id, conversation_id, user_id, role, content, created_at) VALUES ('msg-1', 'conv-1', ?, 'user', ?, 1)", otherId, SECRET_TEXT);
   seed('INSERT INTO notifications (id, user_id, kind, body, created_at, rev) VALUES (?, ?, ?, ?, ?, 1)', 'note-1', otherId, 'MESSAGE', SECRET_TEXT, Date.now());
-  const heal = db.prepare("UPDATE trusted_devices SET revoked_at = CASE WHEN device_id = 'revoked-device-0001' THEN 1 ELSE NULL END, owner_proven_at = CASE WHEN device_id = 'owner-second-00001' THEN NULL ELSE 1 END");
+  const heal = db.prepare("UPDATE trusted_devices SET revoked_at = CASE WHEN device_id = 'revoked-device-0001' THEN 1 ELSE NULL END, owner_proof_due = CASE WHEN device_id = 'owner-second-00001' THEN 1 END");
   // المالك عليه كلمة مرور لم يثبتها جهازه الثاني
   const password = db.prepare("INSERT INTO account_passwords (user_id, password_hash, salt, iterations, failed, locked_until, updated_at) VALUES (?, 'x', 'x', 1, 0, 0, 1)");
   const alive = db.prepare("UPDATE accounts SET lifecycle = 'ACTIVE', suspended_at = NULL, purge_after = NULL, archived_at = NULL, delete_requested_at = NULL, delete_requested_by = NULL");

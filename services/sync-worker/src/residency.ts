@@ -340,7 +340,7 @@ export async function recoverOwner(request: Request, env: Env, now: number): Pro
       `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
        VALUES (?, ?, ?, ?, ?, NULL)
        ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
-         pin_grant_hash = NULL, owner_proven_at = NULL`,
+         pin_grant_hash = NULL, owner_proof_due = NULL`,
     ).bind(deviceId, owner.user_id, credentialHash, now, now),
     env.DB.prepare(
       `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
@@ -947,8 +947,8 @@ export async function updatePassword(
     env.DB.prepare(`DELETE FROM notify_devices WHERE user_id = ? AND (device_id IS NULL OR device_id != ?) AND ? = 1`)
       .bind(userId, claims.deviceId, revokeNow),
     // من وضعها أثبتها (owner-proof.ts). والتغيير لا يسأل من أثبت من قبل؛ أول كلمة مرور تسأل البقية مرة عند الإدارة
-    env.DB.prepare('UPDATE trusted_devices SET owner_proven_at = CASE WHEN device_id = ? THEN ? WHEN ? = 1 THEN owner_proven_at END WHERE user_id = ?')
-      .bind(claims.deviceId, now, existing ? 1 : 0, userId),
+    env.DB.prepare('UPDATE trusted_devices SET owner_proof_due = CASE WHEN device_id = ? THEN NULL WHEN ? = 1 THEN owner_proof_due ELSE 1 END WHERE user_id = ?')
+      .bind(claims.deviceId, existing ? 1 : 0, userId),
   ]);
   return json({ ok: true, hasPassword: true, signedOutDevices: revoked[1]?.meta?.changes ?? 0, signOutOthers });
 }

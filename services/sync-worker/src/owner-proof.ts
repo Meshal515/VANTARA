@@ -1,7 +1,7 @@
 /**
  * ملكية الخادم (قرار المالك، 30 ديسمبر 2026): حساب المالك بلا كلمة مرور يدير من أي جهاز دخله. وعليه كلمة مرور: كل جهاز
- * يثبتها **مرة واحدة** ثم يدير دائمًا (`owner_proven_at`، 0071): عند دخوله الحساب، أو عند وضعها منه، أو عند أول فتح
- * للإدارة (prove-owner) لجهاز كان داخلًا قبل وضعها. الأعضاء لا يمسهم شيء من هذا.
+ * يثبتها **مرة واحدة** ثم يدير دائمًا: عند دخوله الحساب، أو عند وضعها منه، أو عند أول فتح للإدارة (prove-owner) لجهاز كان
+ * داخلًا حين وُضعت (`owner_proof_due`، 0071). الأعضاء لا يمسهم شيء من هذا.
  */
 import { hasPassword, json, verifyPassword } from './residency.ts';
 import type { Env } from './types.ts';
@@ -23,7 +23,7 @@ export async function ownerUnproven(env: Env, claims: Claims): Promise<boolean> 
     `SELECT 1 AS ok FROM trusted_devices t
        JOIN accounts a ON a.user_id = t.user_id AND a.badge = 'owner'
        JOIN account_passwords p ON p.user_id = t.user_id
-      WHERE t.device_id = ? AND t.user_id = ? AND t.owner_proven_at IS NULL`,
+      WHERE t.device_id = ? AND t.user_id = ? AND t.owner_proof_due IS NOT NULL`,
   ).bind(claims.deviceId, claims.userId).first<{ ok: number }>());
 }
 
@@ -38,7 +38,7 @@ export async function proveOwner(env: Env, claims: Claims, body: Record<string, 
   if (await hasPassword(env, claims.userId)) {
     const check = await verifyPassword(env, claims.userId, body?.['password'], now);
     if (!check.ok) return json(check, { status: check.error === 'password_locked' ? 429 : 401 });
-    await env.DB.prepare('UPDATE trusted_devices SET owner_proven_at = ? WHERE device_id = ? AND user_id = ?').bind(now, claims.deviceId, claims.userId).run();
+    await env.DB.prepare('UPDATE trusted_devices SET owner_proof_due = NULL WHERE device_id = ? AND user_id = ?').bind(claims.deviceId, claims.userId).run();
   }
   return json({ ok: true });
 }

@@ -287,7 +287,7 @@ const SESSION_ENDING_CODES = new Set([
 
 const ENDED_MESSAGE = {
   account_suspended: 'المالك أوقف هذا الحساب. ما على جهازك محفوظ، ويرجع لك كل شيء حين يعيده',
-  device_revoked: 'صاحب هذا الحساب أخرج هذا الجهاز منه. ما على جهازك محفوظ',
+  device_revoked: 'أُخرج هذا الجهاز من هذا الحساب. ما على جهازك محفوظ',
   account_deleted: 'هذا الحساب حُذف من الخادم. ما على جهازك محفوظ',
 };
 

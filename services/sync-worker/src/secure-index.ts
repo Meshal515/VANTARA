@@ -145,7 +145,6 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
   // جهاز مقبول في الخادم يفتح حسابًا لأول مرة: بأقوى رمز عليه (كلمة المرور ثم PIN)، وبلا رمز مباشرة مع تنبيه
   // لأجهزة صاحبه. الرمز مسؤولية صاحبه: لا موافقة من المالك تغني عنه ولا تُطلب (قرار المالك، 5 ديسمبر 2026).
   let pinVerified = false;
-  let passwordVerified = false;
   if (!trusted) {
     // لا يُكشف وجود الحساب ولا العضوية لجهاز غير عضو
     const membershipRow = await env.DB.prepare(`SELECT status, credential_hash FROM server_memberships WHERE device_id = ?`)
@@ -193,7 +192,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
           const pwCheck = await verifyPassword(env, userId, body['password'], now);
           if (!pwCheck.ok) return json(pwCheck, { status: pwCheck.error === 'password_locked' ? 429 : 401 });
           // السر الأقوى أثبت صاحب الحساب على الجهاز الجديد: الـPIN قفل شاشة الاختيار بعد الخروج، لا سؤال ثانٍ هنا
-          proven = passwordVerified = pinVerified = true;
+          proven = pinVerified = true;
         } else if (memberProven) {
           return json({ error: 'password_required' }, { status: 401 });
         }
@@ -220,13 +219,12 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
           return json({ error: 'limit_reached' }, { status: 409 });
         }
         await env.DB.prepare(
-          // أثبت كلمة المرور هنا: لا تُطلب ثانية عند إدارة الخادم (owner-proof.ts)
-          `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at, owner_proven_at)
-           VALUES (?, ?, ?, ?, ?, NULL, ?)
+          `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+           VALUES (?, ?, ?, ?, ?, NULL)
            ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
-             pin_grant_hash = NULL, owner_proven_at = excluded.owner_proven_at`, // جهاز رجع بعد إلغاء لا يستعمل إذن PIN قديمًا: يثبت PIN من جديد
+             pin_grant_hash = NULL, owner_proof_due = NULL`, // كلمة المرور إن وُجدت أُثبتت أعلاه (owner-proof.ts). جهاز رجع بعد إلغاء لا يستعمل إذن PIN قديمًا: يثبت PIN من جديد
         )
-          .bind(deviceId, userId, credentialHash, now, now, passwordVerified ? now : null)
+          .bind(deviceId, userId, credentialHash, now, now)
           .run();
         if (activeMember) await bindMemberDeviceUser(env, deviceId, userId);
         // كل حساب ينفتح على جهاز لأول مرة يظهر لأجهزته الأقدم، ومنها يُخرَج بضغطة
@@ -244,7 +242,7 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
     const putOut = await env.DB.prepare(
       'SELECT 1 AS ok FROM trusted_devices WHERE device_id = ? AND user_id = ? AND credential_hash = ? AND revoked_at IS NOT NULL',
     ).bind(deviceId, userId, credentialHash).first<{ ok: number }>();
-    if (putOut) return json({ error: 'device_revoked' }, { status: 403 });
+    if (putOut) return json({ error: 'device_revoked' }, { status: 401 });
     return json({ error: 'device_untrusted' }, { status: 401 });
   }
   // جهاز معتمد لحساب مؤرشف: صاحبه يرجع منه مباشرة، بشرط مقعد شاغر
