@@ -151,6 +151,32 @@ export function homePlan(section, account, storage = globalThis.localStorage) {
   };
 }
 
+// ───── هذا الجهاز أو كل أجهزتي ─────
+const SCOPE = 'vantara.homeLayout.scope.v1';
+/** `device`: ترتيبك هنا وحده (الأساس). `account`: يتبع حسابك لكل جهاز اختار المثل. */
+export function layoutScope(account, storage = globalThis.localStorage) {
+  try { return storage?.getItem(`${SCOPE}:${account || 'local'}`) === 'account' ? 'account' : 'device'; } catch { return 'device'; }
+}
+export function setLayoutScope(account, scope, storage = globalThis.localStorage) {
+  const key = `${SCOPE}:${account || 'local'}`;
+  try { if (scope === 'account') storage.setItem(key, 'account'); else storage.removeItem(key); return true; } catch { return false; }
+}
+/** ما يُرسل مع الحساب: الترتيب واختيار كتالوجات الإضافات معًا، فالصف ومكانه لا يفترقان. */
+export const layoutPayload = (account, storage = globalThis.localStorage) => ({ v: VERSION, sections: readAll(account, storage).sections ?? {}, addonRows: readAddonRows(account, storage) });
+/**
+ * يأخذ ترتيب الحساب من المزامنة على جهاز اختار «كل أجهزتي». كتالوج إضافته غير مثبّتة هنا يُحفظ ولا يُطلب.
+ * @returns {boolean} هل تغيّر شيء
+ */
+export function adoptLayout(account, remote, storage = globalThis.localStorage) {
+  if (layoutScope(account, storage) !== 'account' || !remote?.sections || typeof remote.sections !== 'object') return false;
+  const rows = Array.isArray(remote.addonRows) ? remote.addonRows : [];
+  const now = layoutPayload(account, storage);
+  if (JSON.stringify([now.sections, now.addonRows]) === JSON.stringify([remote.sections, rows])) return false;
+  try { storage.setItem(layoutKey(account), JSON.stringify({ ...readAll(account, storage), v: VERSION, sections: remote.sections })); } catch { return false; }
+  writeAddonRows(account, rows, storage);
+  return true;
+}
+
 const SEEN = 'vantara.homeLayout.seenAddons.v1';
 /**
  * إضافات فيها كتالوجات لم تُعرض على هذا الحساب بعد: تُعرض للاختيار مرة. أول مرة يعمل فيها هذا، الموجود يُعدّ معروضًا فلا

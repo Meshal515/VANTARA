@@ -251,7 +251,8 @@
   .v35 .ls--wide { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 44px; height: calc(100vh - 84px); }
   .v35 .ls-side { min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 4px 40px; }
   .v35 .ls-side::-webkit-scrollbar { display: none; }
-  .v35 .ls--wide .ls-sections { position: sticky; top: 0; z-index: 3; min-height: 52px; background: var(--bg); }
+  .v35 .ls--wide .ls-sections { min-height: 52px; }
+  .v35 .ls--wide .ls-side > :is(.ls-bar, .ls-sections) { position: sticky; top: 0; z-index: 3; background: var(--bg); }
   .v35 .ls--wide .ls-section.active { font-size: 26px; }
   .v35 .ls--wide .ls-stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; padding: 4px 0 26px; }
   .v35 .ls--wide .ls-screen { border-radius: 24px; }
@@ -275,4 +276,161 @@
 @media (min-width: 1024px) and (hover: hover) {
   .v35 .sg-door:hover .sg-door-scene img { transform: scale(1.035); }
   .v35 .ls-opt:not(.is-on):hover .ls-opt-name { color: var(--text-1); }
+}
+
+/* ───── نطاق كل مجموعة: هذا الحساب، هذا الجهاز، الخادم كله ───── */
+.v35 :is(#settingsBody, #settingsPaneBody) .settings-group-label:has(.sg-scope) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.v35 .sg-scope { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--text-3); }
+.v35 .sg-scope .icon { width: 15px; height: 15px; color: inherit; }
+.v35 .ls-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+
+/* ───── رؤوس الفئات ───── */
+.v35 :is(.sh-alert, .sh-page, .sh-about) { position: relative; display: block; aspect-ratio: 358 / 190; margin-top: 4px; border-radius: 22px; overflow: hidden; background: var(--surface-2); }
+.v35 :is(.sh-alert, .sh-page, .sh-about) > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.v35 .sh-note { position: absolute; inset-inline: 14px; bottom: 14px; display: flex; align-items: center; gap: 12px; min-height: 64px; box-sizing: border-box; padding: 11px 14px; border-radius: 20px; background: rgba(12, 12, 12, 0.94); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35); }
+.v35 .sh-note .sg-text strong { font-size: 15.5px; }
+.v35 .sh-note .sg-text small { font-size: 13.5px; color: var(--text-2); }
+.v35 .sh-app { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: #000; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.v35 .sh-app i { width: 22px; height: 22px; background: url(/icons/icon-192.png) center / cover; border-radius: 6px; }
+.v35 .sh-when { align-self: flex-start; font-size: 12.5px; font-weight: 600; color: var(--text-3); }
+.v35 .sh-bubble { position: absolute; margin: 0; max-width: 44%; padding: 11px 16px; border-radius: 50% / 52%; background: #fbfaf6; color: #0c0b0d; font-size: 13.5px; font-weight: 800; line-height: 1.45; text-align: center; box-shadow: 0 0 0 1.5px #0c0b0d; }
+.v35 .sh-bubble--a { left: 6%; top: 12%; }
+.v35 .sh-bubble--b { right: 7%; top: 44%; }
+.v35 .is-ar .sh-bubble { font-size: 15px; }
+.v35 .sh-about > img { object-position: 60% 40%; }
+.v35 .sh-about > div { position: absolute; inset: auto 0 0; display: grid; gap: 2px; padding: 70px 18px 16px; background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 30%, transparent); text-align: start; }
+.v35 .sh-about strong { justify-self: start; font-size: 25px; font-weight: 800; letter-spacing: 5px; color: #fff; }
+.v35 .sh-about small { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.v35 .sh-sync { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 16px; margin-top: 10px; }
+.v35 .sh-sync-mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #f3f3f3; color: #0a0a0a; }
+.v35 .sh-sync.is-bad .sh-sync-mark { background: #ffb84d; }
+.v35 .sh-sync > div { display: grid; gap: 2px; }
+.v35 .sh-sync strong { font-size: 22px; font-weight: 800; letter-spacing: -0.2px; line-height: 1.35; }
+.v35 .sh-sync small { font-size: 14px; font-weight: 500; color: var(--text-3); }
+.v35 .sh-btn { all: unset; box-sizing: border-box; grid-column: 1 / -1; display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 50px; margin-top: 18px; padding: 0 26px; border-radius: 25px; background: #f3f3f3; color: #0a0a0a; font-size: 16px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 120ms ease-out; }
+.v35 .sh-btn:active { transform: scale(0.97); }
+.v35 .sh-btn:disabled { background: var(--surface-3); color: var(--text-2); }
+.v35 .sh-me { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 18px; margin-top: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v35 .sh-me .avatar { flex: none; font-size: 30px; }
+.v35 .sh-me .sg-text strong { font-size: 24px; font-weight: 800; letter-spacing: -0.2px; }
+.v35 .sh-me .sg-text small { font-size: 14px; }
+.v35 .sh-me .sh-me-server { color: var(--text-2); font-weight: 600; }
+
+/* المساحة: الرقم هو العنوان */
+.v35 .sp { container-type: inline-size; }
+.v35 .sp-total { padding: 6px 2px 0; border-radius: 0; background: none; }
+.v35 .sp-big { font-size: 56px; letter-spacing: -1.4px; line-height: 1.1; color: var(--text-1); }
+.v35 .sp-total small { font-size: 14px; font-weight: 500; color: var(--text-3); }
+.v35 .sp-bar { height: 14px; margin: 20px 0 14px; }
+.v35 .sp-legend-item { font-size: 13.5px; font-weight: 500; color: var(--text-3); }
+.v35 .sp-legend-size { color: var(--text-1); }
+.v35 .sp-cta { height: 50px; min-height: 50px; margin: 16px 0 8px; border-radius: 25px; font-size: 16px; font-weight: 800; }
+.v35 .sp-cta:disabled { background: var(--surface-3); color: var(--text-2); }
+.v35 :is(#settingsBody, #settingsPaneBody) .sp .setting .value { font-size: 14px; color: var(--text-2); }
+.v35 .sp-check { border-color: var(--text-4); }
+
+@container (max-width: 719px) { .v35 .sp-side > .settings-group-label:first-child { margin-top: 32px; } }
+.v35 :is(#settingsBody, #settingsPaneBody) .settings-note + div > .settings-group-label:first-child { margin-top: 26px; }
+
+/* الأمان في الخصوصية: التحذير بلونه لا ببطاقته */
+.v35 .sec-card, .v35 .sec-card--bare { margin: 4px 0 30px; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.v35 .sec-card strong { font-size: 20px; letter-spacing: -0.2px; }
+.v35 .sec-card small { font-size: 14px; font-weight: 500; color: var(--text-2); }
+.v35 .sec-card__btn { all: unset; box-sizing: border-box; flex: 1 1 140px; height: 50px; border-radius: 25px; display: grid; place-items: center; background: var(--surface-3); color: var(--text-1); font-size: 15.5px; font-weight: 800; text-align: center; cursor: pointer; }
+.v35 .sec-card__btn.is-primary { background: #f3f3f3; color: #0a0a0a; }
+.v35 .sec-card__btn.is-primary ~ .sec-card__btn.is-primary { background: var(--surface-3); color: var(--text-1); }
+
+/* إدارة الخادم والثقة: الهوية كبيرة، والحقول والقوائم بلا صناديق */
+.v35 #settingsPaneBody > .vs-sheet, .v35 .settings-wide-content > .vs-sheet { margin-top: 6px; padding: 0; border-radius: 0; background: none; gap: 24px; }
+.v35 .vs-avatar-row { align-items: center; gap: 18px; }
+.v35 .vs-avatar-pick { flex: 0 0 92px; width: 92px; height: 92px; }
+.v35 .vs-avatar-pick img { width: 92px; height: 92px; object-fit: cover; }
+.v35 .vs-avatar-cam { width: 32px; height: 32px; box-shadow: 0 0 0 4px var(--bg); }
+.v35 .vs-avatar-fields .field-label, .v35 .vs-sheet .field-label { font-size: 14px; font-weight: 600; color: var(--text-2); }
+.v35 .vs-seg { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 25px; background: var(--surface-2); }
+.v35 .vs-seg button { min-width: 0; min-height: 42px; padding: 0 6px; border-radius: 21px; color: var(--text-2); font-size: 14.5px; }
+.v35 .vs-policy-note { color: var(--text-3); }
+.v35 .vs-list { padding: 0; border-radius: 0; background: none; overflow: visible; }
+.v35 .vs-row { min-height: 66px; padding: 9px 2px; }
+.v35 .vs-row + .vs-row::before { content: none; }
+.v35 .vs-row-copy strong { font-size: 16.5px; }
+.v35 .vs-row-copy small { font-size: 13.5px; font-weight: 500; color: var(--text-3); }
+.v35 .vs-row > .icon { width: 24px; height: 24px; }
+.v35 .vs-row > .icon.chev { width: 18px; height: 18px; color: var(--text-4); }
+.v35 button.vs-row:active { background: none; transform: scale(0.985); }
+.v35 .vs-pill-btn { min-height: 42px; padding: 0 18px; border-radius: 21px; background: var(--surface-3); font-size: 14.5px; }
+.v35 .vs-pill-btn--primary { background: #f3f3f3; }
+.v35 .vs-pill-btn--danger { background: rgba(255, 107, 107, 0.14); color: #ff8080; }
+.v35 .vs-empty { color: var(--text-3); }
+
+/* ───── الأوراق المفتوحة من الإعدادات: عنوان واحد، وأزرار بارتفاع واحد، وقوائم بلا صناديق ───── */
+.v35 .sheet h3, .v35 .vs-head h3 { font-size: 23px; font-weight: 800; letter-spacing: -0.2px; line-height: 1.35; color: var(--text-1); }
+.v35 .sheet > div > p, .v35 .sheet > p, .v35 .vs-head p, .v35 .vs-head small { font-size: 14.5px; font-weight: 500; line-height: 1.7; color: var(--text-2); }
+.v35 .sheet .settings-list { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.v35 .sheet .setting { min-height: 62px; gap: 16px; padding: 8px 2px; background: none; }
+.v35 .sheet .setting + .setting::before { content: none; }
+.v35 .sheet .setting > .icon { width: 24px; height: 24px; background: none; color: var(--text-1); }
+.v35 .sheet .setting > .icon.chev { width: 18px; height: 18px; color: var(--text-4); }
+.v35 .sheet .setting strong { font-size: 16.5px; font-weight: 700; }
+.v35 .sheet .setting small { font-size: 13.5px; font-weight: 500; color: var(--text-3); }
+.v35 .sheet .btn { height: 50px; min-height: 50px; border: 0; border-radius: 25px; font-size: 15.5px; font-weight: 800; box-shadow: none; }
+.v35 .sheet .btn-secondary { background: var(--surface-3); color: var(--text-1); }
+.v35 .sheet .btn-ghost { background: none; color: var(--text-1); }
+.v35 .sheet .btn-primary { background: #f3f3f3; color: #0a0a0a; }
+.v35 .sheet .btn-danger { background: #ff6b6b; color: #0a0a0a; }
+.v35 .sheet .hidden-work { border: 0 !important; }
+.v35 .sheet .hidden-work .btn { padding-inline: 20px; }
+.v35 .vs-field-input, .v35 .sheet .field-input { min-height: 52px; border-radius: 16px; background: var(--surface-2); }
+.v35 .vs-field-input::placeholder, .v35 .sheet .field-input::placeholder { color: var(--text-3); }
+.v35 .vs-badge, .v35 .vs-badge--ok { padding: 0; background: none; font-size: 13.5px; font-weight: 700; color: var(--text-3); }
+.v35 .vs-code-card { padding: 18px 0 6px; background: none; }
+.v35 .vs-code-card code { font-size: 16px; font-weight: 700; }
+.v35 .vs-code-card--lg code { font-size: 30px; letter-spacing: 2px; }
+.v35 .whats-new { gap: 14px; }
+.v35 .whats-new li { gap: 14px; font-size: 15px; font-weight: 500; line-height: 1.7; color: var(--text-1); }
+.v35 .whats-new__kind, .v35 .whats-new__kind--fix, .v35 .whats-new__kind--improve { min-width: 42px; font-size: 13px; font-weight: 700; color: var(--text-3); }
+.v35 .sheet .settings-group-label { margin: 26px 0 10px; font-size: 17px; font-weight: 800; color: var(--text-1); }
+.v35 .sheet .an-note { text-align: start; }
+
+/* لوحة الرمز: أبيض وأسود كبقية التطبيق */
+.vpin .vpin__face { background: #222; box-shadow: none; }
+.vpin .vpin__title { font-size: 23px; font-weight: 800; }
+.vpin :is(.vpin__subtitle, .vpin__note, .vpin__keyhelp) { font-size: 14px; color: #cfcfcf; }
+.vpin .vpin__lengths { background: #1c1c1c; box-shadow: none; }
+.vpin .vpin__len { min-height: 40px; font-size: 14px; font-weight: 700; color: #cfcfcf; }
+.vpin .vpin__len--on { background: #f3f3f3; color: #0a0a0a; }
+.vpin .vpin__dot--on { box-shadow: none; }
+.vpin .vpin__key:not(.vpin__key--text) { background: #181818; box-shadow: none; }
+
+/* رئيسيتي: أين يسري الترتيب */
+.v35 .hs-scope { display: grid; gap: 12px; margin-top: 30px; }
+.v35 .hs-scope h3 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.2px; }
+.v35 .hs-scope-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.v35 .hs-scope-opt { all: unset; box-sizing: border-box; display: grid; gap: 2px; padding: 13px 16px; border-radius: 18px; background: var(--surface-2); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v35 .hs-scope-opt strong { font-size: 15.5px; font-weight: 700; }
+.v35 .hs-scope-opt small { font-size: 13px; font-weight: 500; color: var(--text-3); }
+.v35 .hs-scope-opt.is-on { background: #f3f3f3; color: #0a0a0a; }
+.v35 .hs-scope-opt.is-on small { color: #3a3a3a; }
+.v35 :is(.hs-scope-opt, .sh-btn, .sh-me, .sec-card__btn):focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+@media (min-width: 700px) {
+  .v35 :is(.sh-alert, .sh-page, .sh-about) { aspect-ratio: 760 / 230; }
+  .v35 .sh-note { inset-inline: 22px auto; bottom: 22px; width: 380px; }
+  .v35 .sh-bubble { font-size: 16px; }
+  .v35 .is-ar .sh-bubble { font-size: 18px; }
+  .v35 .sh-btn { grid-column: auto; margin: 0; }
+  .v35 .sh-sync { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .v35 .sec-card__acts { max-width: 460px; }
+}
+@media (min-width: 1024px) {
+  .v35 .settings-wide-head { margin-bottom: 18px; }
+  .v35 #settingsBody.settings-wide .settings-wide-main { animation: none; }
+  .v35 .sg-up { all: unset; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-bottom: 4px; font-size: 14.5px; font-weight: 700; color: var(--text-2); cursor: pointer; }
+  .v35 .sg-up:hover { color: var(--text-1); }
+  .v35 .sg-up:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 8px; }
+  .v35 #settingsPane > .page-top { min-height: 84px; padding-inline: 32px 40px; gap: 18px; }
+  .v35 #settingsPane > .page-top h1 { font-size: 44px; }
+  .v35 #settingsPaneBody { max-width: 860px; padding-inline: 48px; margin-inline: 0; }
+  .v35 .settings-wide-content :is(.setting, .vs-row):is(button, label) { border-radius: 14px; transition: background-color 200ms ease; }
+  .v35 .settings-wide-content .sp-big { font-size: 64px; }
 }

@@ -358,7 +358,6 @@ const SHELL = [
   '/v35/appearance.js',
   '/v35/experience.js',
   '/v35/settings-center.js',
-  '/v35/look-previews.js',
   '/v35/unified-home.js',
   '/v35/work-looks.js',
   '/v35/manga-work.js',

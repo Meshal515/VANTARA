@@ -206,6 +206,33 @@ export function renderHomeStudio(body, ctx) {
     return b;
   }
 
+  /** أين يعيش هذا الترتيب: من يريد الجوال غير الكمبيوتر، ومن يريده يتبعه. */
+  function scopeChoice() {
+    const now = ctx.scope.get();
+    const box = el('section', 'hs-scope');
+    box.append(el('h3', null, 'أين يسري ترتيبك؟'));
+    const row = el('div', 'hs-scope-row');
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', 'أين يسري ترتيبك');
+    for (const [id, title, note] of [['device', 'هذا الجهاز', 'لكل جهاز رئيسيته'], ['account', 'كل أجهزتي', 'يتبع حسابك']]) {
+      const b = el('button', `hs-scope-opt${now === id ? ' is-on' : ''}`);
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(now === id));
+      b.append(el('strong', null, title), el('small', null, note));
+      b.onclick = () => {
+        if (now === id) return;
+        const out = ctx.scope.set(id);
+        if (!out.ok) return ctx.toast('الجهاز رفض الحفظ، فما تغيّر شيء.');
+        if (out.adopted) { ctx.toast('أُخذ ترتيب حسابك'); view.live?.update(state()); }
+        paint();
+      };
+      row.append(b);
+    }
+    box.append(row);
+    return box;
+  }
+
   function paint() {
     const rows = all();
     const on = rows.filter((r) => !r.hidden);
@@ -223,6 +250,7 @@ export function renderHomeStudio(body, ctx) {
     if (off.length) nodes[nodes.length - off.length - 1].append(el('h3', null, section === 'cinema' && off.some((r) => r.addon) ? 'أضف إلى رئيسيتك' : 'مخفي'));
     if (section === 'cinema' && !choices.length) nodes.push(el('p', 'hs-hint', 'ثبّت إضافة Stremio فيها كتالوجات أفلام أو مسلسلات، فتظهر كتالوجاتها هنا لتضيفها صفوفًا.'));
     if (section !== 'cinema') nodes.push(el('p', 'hs-hint', 'كتالوجات الإضافات (أفلام ومسلسلات) تُرتَّب في رئيسية السينما.'));
+    if (ctx.scope) nodes.push(scopeChoice());
     list.replaceChildren(...nodes);
   }
 

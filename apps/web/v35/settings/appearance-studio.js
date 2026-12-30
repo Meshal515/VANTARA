@@ -7,6 +7,7 @@ import { readStructure, setUnifyContent, writeStructure } from '../experience.js
 import { SECTION_LABEL, openSection, previewState, sectionTabs, setOpenSection, stage } from './kit.js';
 import { styleSketch } from './sketch.js';
 import { reveal } from '../motion-system.js';
+import { scopeTag } from './scope.js';
 
 export const LOOK_TOOLS = Object.freeze([
   { id: 'style', icon: 'layers', label: 'النمط', view: 'work' },
@@ -183,12 +184,14 @@ export function renderAppearanceStudio(body, ctx) {
 
   const tabs = sectionTabs({ el, current: section, onPick: (id) => { if (id === section) return; section = id; setOpenSection(id); view.live?.update(state()); paint(); } });
   paint();
+  const bar = el('div', 'ls-bar');
+  bar.append(tabs, scopeTag(ctx, 'device'));
   if (wide) {
     const side = el('div', 'ls-side');
-    side.append(tabs, panel);
+    side.append(bar, panel);
     view.node.append(caption);
     root.append(side, view.node);
-  } else root.append(tabs, view.node, panel, tools);
+  } else root.append(bar, view.node, panel, tools);
   body.append(root);
   view.start();
   return root;

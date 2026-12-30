@@ -34,6 +34,7 @@ import { createAccountStore } from './account-store.js';
 import { clientVersionHeaders } from './config.js';
 import { accountWithIdentity } from './identity.js';
 import { putLocalMedia } from './local-media.js';
+import { devicePresenceOn } from './device-presence.js';
 
 function dispatchUpgradeRequired(body) {
   try {
@@ -1868,7 +1869,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   // ───────────────────────── الحضور ─────────────────────────
 
   async function beat(body) {
-    if (localMode || !token) return;
+    if (localMode || !token || !devicePresenceOn()) return;
     try {
       const out = await request('/v1/presence', { method: 'POST', body });
       // خادم حديث يعيد رقم المزامنة مع الحضور: نبضة الحضور تغني عن نبضة الجديد (request-pace.js)
@@ -2505,7 +2506,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       return !localMode && token ? `Bearer ${token}` : null;
     },
     async playerPresence() {
-      if (localMode || !token || !user?.userId) return null;
+      if (localMode || !token || !user?.userId || !devicePresenceOn()) return null;
       return { authorization: `Bearer ${token}`, userId: user.userId, ...(await deviceProof(deviceIdProvider, sessionStore, serverId, baseUrl)) };
     },
     get pendingWrites() {
