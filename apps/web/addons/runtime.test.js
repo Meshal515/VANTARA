@@ -373,6 +373,14 @@ it('searches only catalogs whose required extras can be supplied by ordinary wor
  expect(found).toHaveLength(1);expect(requests.filter(x=>x.url.includes('/catalog/'))).toHaveLength(1);
  expect(requests.at(-1).url).toContain('/ordinary/search=Work.json');
 });
+it('one failing catalog of an addon keeps the results of its healthy one; the error surfaces only when all fail',async()=>{
+ const catalogs=[{type:'series',id:'broken',extraSupported:['search'],extraRequired:['search']},{type:'movie',id:'healthy',extraSupported:['search'],extraRequired:['search']}];
+ const answer=down=>url=>{if(url.includes('/broken/')||down)throw Object.assign(new Error('HTTP 500'),{status:500});return {metas:[{id:'tt1',name:'Work',type:'movie'}]};};
+ const one=await diagnosticSetup(diagnosticManifest(['catalog'],catalogs),answer(false));
+ expect((await one.a.sources.source(`addon|${one.key}`).search('Work')).map(x=>x.id)).toEqual(['tt1']);
+ const all=await diagnosticSetup(diagnosticManifest(['catalog'],catalogs),answer(true));
+ await expect(all.a.sources.source(`addon|${all.key}`).search('Work')).rejects.toThrow();
+});
 it.each([
   [{ infoHash: '0123456789abcdef' }, 'تورنت'],
   [{ url: 'https://cdn.test/a.mp4', headers: { Referer: 'https://addon.test' } }, 'رؤوس HTTP'],

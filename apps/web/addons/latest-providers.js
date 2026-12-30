@@ -51,6 +51,24 @@ export function isNonLatestSource(source) {
   return false;
 }
 
+/** تاريخ إصدار من مصدر بالملي ثانية: ما كُتب بالثواني يُحوَّل، والغائب أو غير الصالح null. */
+export function releaseTime(value) {
+  const raw = Number(value);
+  return Number.isFinite(raw) && raw > 0 ? Math.trunc(raw >= 1e9 && raw < 1e11 ? raw * 1000 : raw) : null;
+}
+
+/**
+ * قاعدة واحدة لتواريخ فصول المانجا وحلقات الأنمي والسينما: إضافات ترجع «الآن» لكل الوحدات حين تفشل في قراءة
+ * التاريخ. أربع وحدات فأكثر في الدقيقة نفسها = تواريخ وهمية تُسقط، فلا يظهر القديم «قبل دقيقة».
+ */
+export function trustedDates(units) {
+  const dated = units.filter((u) => typeof u.publishedAt === 'number');
+  if (dated.length < 4) return units;
+  let min = Infinity, max = -Infinity;
+  for (const u of dated) { min = Math.min(min, u.publishedAt); max = Math.max(max, u.publishedAt); }
+  return max - min <= 60_000 ? units.map(({ publishedAt: _dropped, ...u }) => u) : units;
+}
+
 /** محوّلات المانجا: كل مصدر SAFE (عربي أو إنجليزي) مثبت ومرئي يعلن «الأحدث»؛ MIXED وBLOCKED مستبعدان تمامًا. */
 export function mangaProviders({ engine, sources }) {
   return (sources ?? []).filter((s) => {
@@ -83,27 +101,11 @@ export function mangaProviders({ engine, sources }) {
       const chapters = typeof engine.chaptersSilent === 'function'
         ? await engine.chaptersSilent(s.id, ref, { fresh: true })
         : await engine.chapters(s.id, ref, { fresh: true });
-      const raw = (chapters ?? []).map((c) => {
-        const rawDate = Number(c?.dateUpload);
-        const publishedAt = Number.isFinite(rawDate) && rawDate > 0
-          ? Math.trunc(rawDate >= 1e9 && rawDate < 1e11 ? rawDate * 1000 : rawDate)
-          : null;
+      // غير المرقّم (-1) لا ينشئ حدثًا
+      return trustedDates((chapters ?? []).map((c) => {
+        const publishedAt = releaseTime(c?.dateUpload);
         return { number: chapterNumberOf(c), season: null, ...(publishedAt != null ? { publishedAt } : {}) };
-      }).filter((u) => Number.isFinite(u.number) && u.number >= 0); // غير المرقّم (-1) لا ينشئ حدثًا
-      // إضافات Madara العربية ترجع dateUpload = now لكل الفصول عند فشل تحليل «منذ ...»:
-      // إذا تكدّست 4+ فصول في نفس الدقيقة (≤ 60 ثانية) فالتواريخ وهمية فتُسقط بدل عرضها «قبل دقيقة»
-      const dated = raw.filter((u) => typeof u.publishedAt === 'number');
-      if (dated.length >= 4) {
-        let min = Infinity, max = -Infinity;
-        for (const u of dated) {
-          if (u.publishedAt < min) min = u.publishedAt;
-          if (u.publishedAt > max) max = u.publishedAt;
-        }
-        if (max - min <= 60_000) {
-          return raw.map(({ number, season }) => ({ number, season }));
-        }
-      }
-      return raw;
+      }).filter((u) => Number.isFinite(u.number) && u.number >= 0));
     },
   }));
 }
@@ -126,7 +128,11 @@ export async function animeProviders({ plugin }) {
       },
       async units(ref) {
         const eps = (await plugin.episodes({ anime: ref }))?.episodes ?? [];
-        return eps.filter((e) => Number.isFinite(e?.number) && e.number >= 0 && !e.filler).map((e) => ({ number: e.number, season: Number.isInteger(ref?.requestedSeason) ? ref.requestedSeason : null, ...(e.date > 0 ? { publishedAt: e.date } : {}) }));
+        const season = Number.isInteger(ref?.requestedSeason) ? ref.requestedSeason : null;
+        return trustedDates(eps.filter((e) => Number.isFinite(e?.number) && e.number >= 0 && !e.filler).map((e) => {
+          const publishedAt = releaseTime(e.date);
+          return { number: e.number, season, ...(publishedAt != null ? { publishedAt } : {}) };
+        }));
       },
     });
   }

@@ -248,7 +248,7 @@ describe('THE GREAT STABILIZATION — Behavioral & Integration Verification', ()
         ]),
       },
       local: {
-        repos: [],
+        repos: [{ url: 'https://r.example', fingerprint: 'ab'.repeat(32) }], // مستودع يعرفه الجهاز: إضافاته تتزامن بلا سؤال
         installed: [{ pkg: 'eu.kanade.tachiyomi.extension.en.hiperdex', repo: 'https://r.example' }],
       },
       adopt: true,

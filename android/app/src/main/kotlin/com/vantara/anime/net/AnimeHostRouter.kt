@@ -28,6 +28,8 @@ object AnimeHostRouter : Interceptor {
 
     private val routes = ConcurrentHashMap<String, Route>()
     private val byId = ConcurrentHashMap<String, Route>()
+    /** سبب الحجب في سجل الصحة: الموقع ينتظر المستخدم في صفحته. */
+    const val NEEDS_HUMAN = "cloudflare_interactive"
     /** مصادر الأنمي فقط: تحدّي Cloudflare التفاعلي لا يسرق الشاشة منها. */
     private val hiddenOnly: MutableSet<String> = ConcurrentHashMap.newKeySet()
     /** مضيفات نفضّل لها DoH قبل DNS النظام: المصادر + مشغلات الفيديو المكتشفة. */
@@ -123,6 +125,22 @@ object AnimeHostRouter : Interceptor {
     fun endVisible(sourceId: String) {
         val route = byId[sourceId] ?: return
         for ((host, r) in routes) if (r === route) visibleUntil.remove(host)
+    }
+
+    /**
+     * المستخدم أكمل تحقق هذا الموقع من أي شاشة: كل مصدر عليه يعود للبحث الآن. كان يُرفع الحجب من زر المصدر نفسه فقط،
+     * فتحقق من صفحة أخرى ينجح ويبقى المصدر «يحتاج تحققًا» في البحث الموحد حتى تنتهي مدة التبريد.
+     */
+    fun verified(host: String) {
+        val passed = com.vantara.verification.VerificationPolicy.endpoint("https://$host/") ?: return
+        for ((id, route) in byId) {
+            val onSite = routes.any { (h, r) ->
+                r === route && com.vantara.verification.VerificationPolicy.endpoint("https://$h/")
+                    ?.let { com.vantara.verification.VerificationPolicy.sameSite(passed, it) } == true
+            }
+            val key = HealthStore.sourceKey(id)
+            if (onSite && health?.get(key)?.blocked == NEEDS_HUMAN) health?.unblock(key)
+        }
     }
 
     /** Cloudflare يسأل: هل يُمنع إظهار التحدي لهذا المضيف؟ */
@@ -229,7 +247,7 @@ object AnimeHostRouter : Interceptor {
             health?.fail(key, e.message ?: "foreign redirect", blocked = "foreign_redirect:${e.to}")
             throw e
         } catch (e: CloudflareBypassException) {
-            health?.fail(key, e.message ?: "cloudflare", blocked = if (e.interactive) "cloudflare_interactive" else null)
+            health?.fail(key, e.message ?: "cloudflare", blocked = if (e.interactive) NEEDS_HUMAN else null)
             throw e
         } catch (e: IOException) {
             // إلغاؤنا نحن (مهلة البحث، مغادرة الصفحة) ليس عطل المصدر: لا يُسجَّل.

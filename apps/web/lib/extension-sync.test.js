@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { syncTarget } from './extension-engine.js';
 import { EXT_PREFIX, REPO_PREFIX, fieldFor, fieldKey, planSync, readAccount, startExtensionSync } from './extension-sync.js';
 
 // المرحلة 3: قائمة الإضافات في حسابك. الكود على الجهاز، والحساب يحفظ القائمة فقط.
@@ -44,13 +45,13 @@ describe('the plan', () => {
   it('a new device installs what the account lists, with the repository and its signing key first', () => {
     const plan = planSync({ account: readAccount({ ...repoField(true, 1), ...extField(MILLION, true, 2) }), local: empty });
     expect(plan.addRepos).toEqual([{ url: REPO, fingerprint: KEY }]);
-    expect(plan.installs).toEqual([{ pkg: MILLION, repo: REPO }]);
+    expect(plan.installs).toEqual([{ pkg: MILLION, repo: REPO, fingerprint: KEY }]);
     expect(plan.uninstalls).toEqual([]);
   });
 
   it('removed on another device: removed here too', () => {
     const local = { repos: [{ url: REPO }], installed: [{ pkg: MILLION, repo: REPO }] };
-    const plan = planSync({ account: readAccount({ ...repoField(false, 3), ...extField(MILLION, false, 3) }), local });
+    const plan = planSync({ account: readAccount({ ...repoField(false, 3), ...extField(MILLION, false, 3) }), local, mine: () => true });
     expect(plan.uninstalls).toEqual([MILLION]);
     expect(plan.removeRepos).toEqual([REPO]);
   });
@@ -59,8 +60,8 @@ describe('the plan', () => {
     const plan = planSync({ account: readAccount(extField(MILLION, true, 2)), ledger: extField(MILLION, false, 5), local: empty });
     expect(plan.installs).toEqual([]);
     // والعكس: سجل محلي أقدم مما في الحساب لا يغلبه
-    const older = planSync({ account: readAccount(extField(MILLION, true, 9)), ledger: extField(MILLION, false, 5), local: empty });
-    expect(older.installs).toEqual([{ pkg: MILLION, repo: REPO }]);
+    const older = planSync({ account: readAccount({ ...repoField(true, 1), ...extField(MILLION, true, 9) }), ledger: extField(MILLION, false, 5), local: empty });
+    expect(older.installs).toEqual([{ pkg: MILLION, repo: REPO, fingerprint: KEY }]);
   });
 
   it('first time for this account on this device: what is here is added to the account; later, nothing outside the account is touched', () => {
@@ -80,25 +81,26 @@ describe('the plan', () => {
 });
 
 describe('the driver', () => {
-  function harness({ data = {}, local = { repos: [], installed: [] }, user = 'u1' } = {}) {
-    const memory = new Map();
+  function harness({ data = {}, local = { repos: [], installed: [] }, user = 'u1', serverId = 'srv-1', memory = new Map() } = {}) {
     const storage = { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v) };
     const written = [];
+    const pending = [];
     const sync = {
+      serverId,
       user: user ? { userId: user } : null,
       row: (table, id) => (table === 'settings' && id === sync.user?.userId ? { data } : null),
       enqueue: vi.fn(async (kind, payload, opts) => { written.push({ kind, fields: payload.fields, opts }); }),
     };
     const target = {
       list: vi.fn(async () => local),
-      addRepo: vi.fn(async ({ url }) => { local.repos.push({ url }); }),
-      removeRepo: vi.fn(async () => ({})),
+      addRepo: vi.fn(async ({ url, fingerprint }) => { local.repos.push({ url, fingerprint }); }), // المحرك يحفظ البصمة
+      removeRepo: vi.fn(async ({ url }) => { local.repos = local.repos.filter((r) => r.url !== url); }),
       install: vi.fn(async ({ pkg, repo }) => { local.installed.push({ pkg, repo }); }),
-      uninstall: vi.fn(async () => ({})),
+      uninstall: vi.fn(async ({ pkg }) => { local.installed = local.installed.filter((x) => x.pkg !== pkg); }),
     };
     let clock = 1000;
-    const driver = startExtensionSync({ sync, target, storage, now: () => clock });
-    return { driver, sync, target, written, local, tick: (ms) => { clock += ms; } };
+    const driver = startExtensionSync({ sync, target, storage, now: () => clock, onPending: (list) => pending.push(list) });
+    return { driver, sync, target, written, local, memory, pending, tick: (ms) => { clock += ms; } };
   }
 
   it('what you do by hand is written to your account at once and durably', async () => {
@@ -111,7 +113,7 @@ describe('the driver', () => {
     const h = harness({ data: { ...repoField(true, 1), ...extField(MILLION, true, 2) } });
     await h.driver.reconcile();
     expect(h.target.addRepo).toHaveBeenCalledWith({ url: REPO, fingerprint: KEY });
-    expect(h.target.install).toHaveBeenCalledWith({ pkg: MILLION, repo: REPO });
+    expect(h.target.install).toHaveBeenCalledWith({ pkg: MILLION, repo: REPO, fingerprint: KEY });
     // ما طبّقته المزامنة لا يُعاد كتابته
     expect(h.written.flatMap((w) => Object.keys(w.fields))).not.toContain(fieldKey(EXT_PREFIX, MILLION));
   });
@@ -145,5 +147,140 @@ describe('the driver', () => {
     h.target.addRepo.mockImplementation(async ({ url }) => { h.local.repos.push({ url }); h.sync.user = { userId: 'someone-else' }; });
     await h.driver.reconcile();
     expect(h.target.install).not.toHaveBeenCalled();
+  });
+
+  // قرار المالك (30 ديسمبر): القائمة يحفظها الخادم فهي اقتراح؛ مستودع لا يعرفه الجهاز ينتظر ضغطة واحدة
+  describe('a repository this device does not know', () => {
+    const OTHER = 'https://repo.example/manga', PRINT = 'ab'.repeat(32), PKG = 'org.example.extension.one', PKG2 = 'org.example.extension.two';
+    const repo = (over = {}) => ({ [fieldKey(REPO_PREFIX, over.url ?? OTHER)]: { url: OTHER, name: 'Example', fingerprint: PRINT, on: true, at: 1, ...over } });
+    const ext = (pkg, on = true, at = 2, from = OTHER) => ({ [fieldKey(EXT_PREFIX, pkg)]: { pkg, repo: from, on, at } });
+    const untouched = (h) => { expect(h.target.addRepo).not.toHaveBeenCalled(); expect(h.target.install).not.toHaveBeenCalled(); };
+
+    it('waits for one tap for the whole repository, then its extensions arrive without another question', async () => {
+      const h = harness({ data: { ...repo(), ...ext(PKG), ...ext(PKG2) } });
+      await h.driver.reconcile();
+      untouched(h);
+      expect(h.pending).toEqual([[{ url: OTHER, name: 'Example', fingerprint: PRINT, count: 2 }]]);
+      await h.driver.decide(h.pending[0][0], true);
+      expect(h.target.addRepo).toHaveBeenCalledWith({ url: OTHER, fingerprint: PRINT });
+      expect(h.local.installed.map((x) => x.pkg).sort()).toEqual([PKG, PKG2]);
+      expect(h.pending.at(-1)).toEqual([]);
+    });
+
+    it('«لا» is kept on this device, is not asked again after a restart, and leaves the account as it is', async () => {
+      const data = { ...repo(), ...ext(PKG) };
+      const h = harness({ data });
+      await h.driver.reconcile();
+      await h.driver.decide(h.pending[0][0], false);
+      untouched(h);
+      expect(h.pending.at(-1)).toEqual([]);
+      expect(h.written).toEqual([]);
+      const restarted = harness({ data, memory: h.memory });
+      await restarted.driver.reconcile();
+      untouched(restarted);
+      expect(restarted.pending).toEqual([]);
+    });
+
+    it('the answer belongs to this server, this account and this key: anything else asks again', async () => {
+      const h = harness({ data: { ...repo(), ...ext(PKG) } });
+      await h.driver.reconcile();
+      await h.driver.decide(h.pending[0][0], true);
+      const otherServer = harness({ data: { ...repo(), ...ext(PKG) }, memory: h.memory, serverId: 'srv-2' });
+      await otherServer.driver.reconcile();
+      untouched(otherServer);
+      expect(otherServer.pending).toHaveLength(1);
+      const newKey = harness({ data: { ...repo({ fingerprint: 'cd'.repeat(32) }), ...ext(PKG) }, memory: h.memory });
+      await newKey.driver.reconcile();
+      untouched(newKey);
+      expect(newKey.pending).toHaveLength(1);
+    });
+
+    it('a repository already on the device with the same key syncs without a question; with another key nothing happens', async () => {
+      const known = () => ({ repos: [{ url: OTHER, name: 'Example', fingerprint: PRINT }], installed: [] });
+      const h = harness({ data: { ...repo(), ...ext(PKG) }, local: known() });
+      await h.driver.reconcile();
+      expect(h.target.install).toHaveBeenCalledWith({ pkg: PKG, repo: OTHER, fingerprint: PRINT });
+      expect(h.pending).toEqual([]);
+      const changed = harness({ data: { ...repo({ fingerprint: 'cd'.repeat(32) }), ...ext(PKG) }, local: known() });
+      await changed.driver.reconcile();
+      untouched(changed);
+      expect(changed.pending).toEqual([]);
+    });
+
+    it('the official address with another key, or a repository without a key, is neither added nor offered', async () => {
+      const h = harness({ data: { ...repo({ url: REPO }), ...ext(PKG, true, 2, REPO), ...repo({ fingerprint: null }), ...ext(PKG2) } });
+      await h.driver.reconcile();
+      untouched(h);
+      expect(h.pending).toEqual([]);
+    });
+
+    it('an account removes only what was added through it; the device keeps the rest', async () => {
+      const off = { ...repo({ on: false, at: 9 }), ...ext(PKG, false, 9), ...ext(PKG2, false, 9) };
+      const stranger = harness({ data: off, local: { repos: [{ url: OTHER, fingerprint: PRINT }], installed: [{ pkg: PKG, repo: OTHER }] } });
+      await stranger.driver.reconcile();
+      expect(stranger.target.uninstall).not.toHaveBeenCalled();
+      expect(stranger.target.removeRepo).not.toHaveBeenCalled();
+      // أُضيفت بهذا الحساب: الحذف من جهاز آخر يصل هنا كما كان
+      const h = harness({ data: { ...repo(), ...ext(PKG2) } });
+      await h.driver.reconcile();
+      await h.driver.decide(h.pending[0][0], true);
+      const later = harness({ data: off, memory: h.memory, local: h.local });
+      await later.driver.reconcile();
+      expect(later.target.uninstall).toHaveBeenCalledWith({ pkg: PKG2 });
+      expect(later.target.removeRepo).toHaveBeenCalledWith({ url: OTHER });
+    });
+
+    it('updating the app keeps the removal link for what the active account already listed', async () => {
+      const memory = new Map([['vantara.extensionSync.v1', JSON.stringify({ u1: { adopted: true, fields: {} } })]]);
+      const local = { repos: [{ url: OTHER, fingerprint: PRINT }], installed: [{ pkg: PKG, repo: OTHER }] };
+      await harness({ data: { ...repo(), ...ext(PKG) }, memory, local }).driver.reconcile();
+      const later = harness({ data: { ...repo(), ...ext(PKG, false, 9) }, memory, local });
+      await later.driver.reconcile();
+      expect(later.target.uninstall).toHaveBeenCalledWith({ pkg: PKG });
+      expect(later.written).toEqual([]);
+    });
+
+    it('removing the repository by hand ends the earlier approval', async () => {
+      const h = harness({ data: { ...repo(), ...ext(PKG) } });
+      await h.driver.reconcile();
+      await h.driver.decide(h.pending[0][0], true);
+      await h.driver.onLocal({ type: 'repo', on: false, url: OTHER });
+      const again = harness({ data: { ...repo({ at: 5000 }) }, memory: h.memory });
+      await again.driver.reconcile();
+      untouched(again);
+      expect(again.pending).toHaveLength(1);
+    });
+
+    it('leaving the server closes the question', async () => {
+      const h = harness({ data: { ...repo(), ...ext(PKG) } });
+      await h.driver.reconcile();
+      h.driver.stop();
+      expect(h.pending.at(-1)).toEqual([]);
+      await h.driver.decide(h.pending[0][0], true);
+      untouched(h);
+    });
+  });
+});
+
+describe('the engine side of the sync', () => {
+  const OTHER = 'https://repo.example/manga', PRINT = 'ab'.repeat(32), PKG = 'org.example.extension.one';
+  function engineWith(repos) {
+    const plugin = { repos: vi.fn(async () => ({ repos, installed: [] })), addRepo: vi.fn(async () => ({})), installExtension: vi.fn(async () => ({})), removeRepo: vi.fn(), uninstallExtension: vi.fn() };
+    vi.stubGlobal('Capacitor', { Plugins: { ExtensionEngine: plugin } });
+    return plugin;
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('checks the repository key again at the moment of adding and of installing', async () => {
+    const plugin = engineWith([{ url: OTHER, fingerprint: 'cd'.repeat(32) }]);
+    const target = syncTarget();
+    const refused = async (run) => { await expect((async () => run())()).rejects.toMatchObject({ code: 'REPOSITORY_IDENTITY' }); };
+    await refused(() => target.addRepo({ url: OTHER }));
+    await refused(() => target.addRepo({ url: REPO, fingerprint: PRINT }));
+    await refused(() => target.install({ pkg: PKG, repo: OTHER, fingerprint: PRINT }));
+    expect(plugin.addRepo).not.toHaveBeenCalled();
+    expect(plugin.installExtension).not.toHaveBeenCalled();
+    engineWith([{ url: OTHER, fingerprint: PRINT }]);
+    await expect(syncTarget().install({ pkg: PKG, repo: OTHER, fingerprint: PRINT })).resolves.toBeDefined();
   });
 });

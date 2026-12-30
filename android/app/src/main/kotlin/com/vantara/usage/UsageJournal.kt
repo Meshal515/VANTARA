@@ -21,7 +21,16 @@ private data class JournalState(val ready: List<UsageCredit> = emptyList(), val 
 /** Durable, account-bound handoff. Exported rows never change until acknowledged. */
 class UsageJournal(private val file: File) {
     private val json = Json { ignoreUnknownKeys = true }
-    private var state = if (file.exists()) json.decodeFromString<JournalState>(file.readText()) else JournalState()
+    private var state = load()
+
+    /** سجل لا يُقرأ يُعزل جانبًا ويبدأ غيره: كان يرمي عند كل فتح، فلا يُحسب أي وقت بعده أبدًا. */
+    private fun load(): JournalState {
+        if (!file.exists()) return JournalState()
+        return try { json.decodeFromString<JournalState>(file.readText()) } catch (_: IllegalArgumentException) {
+            Files.move(file.toPath(), File(file.path + ".bad").toPath(), StandardCopyOption.REPLACE_EXISTING)
+            JournalState()
+        }
+    }
 
     private fun save(next: JournalState) {
         file.parentFile?.mkdirs()

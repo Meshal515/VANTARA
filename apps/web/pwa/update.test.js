@@ -69,6 +69,25 @@ describe('PWA update', () => {
     expect(justUpdated(globalThis.localStorage)).toBe(false);
   });
 
+  it('a manual download that breaks midway is reported once, so the person is not left waiting', async () => {
+    const reg = fakeRegistration();
+    const worker = fakeWorker('installing');
+    reg.installing = worker;
+    const ready = [];
+    let failed = 0;
+    expect(await update.checkForUpdates(reg, { onReady: apply => ready.push(apply), onFailed: () => { failed += 1; } })).toBe('installing');
+    worker.become('redundant');
+    worker.become('redundant');
+    expect(failed).toBe(1);
+    expect(ready).toEqual([]);
+    // المحاولة التالية تتابع تنزيلها هي
+    const next = fakeWorker('installing');
+    reg.installing = next;
+    await update.checkForUpdates(reg, { onReady: apply => ready.push(apply) });
+    next.become('installed');
+    expect(ready).toHaveLength(1);
+  });
+
   it('manual checking reports a waiting update without activating it', async () => {
     const reg = fakeRegistration();
     const worker = fakeWorker('installed');

@@ -3,6 +3,8 @@ package dev.vantara.runtime.android;
 import android.content.*;
 import android.os.*;
 import dev.vantara.runtime.api.RuntimeHttpAccess;
+import dev.vantara.runtime.http.FairSlots;
+import dev.vantara.runtime.http.HttpBroker;
 import java.io.File;
 import java.util.*;
 import java.util.concurrent.*;
@@ -10,7 +12,7 @@ import java.util.concurrent.atomic.*;
 
 /** A single physical worker generation. It is never restarted or reused after retirement. */
 public final class AndroidRuntimeClient implements AutoCloseable {
-    private static final Semaphore httpIngress=new Semaphore(8);
+    private static final FairSlots httpIngress=new FairSlots(HttpBroker.TOTAL_REQUESTS,HttpBroker.SOURCE_FLOOR);
     /** In-flight HTTP exchanges one worker generation may hold; providers fan out across an episode's servers. */
     private final Semaphore workerExchanges=new Semaphore(6);
     /** Hidden browsers one worker may hold open at once (each is a WebView on the phone). */
@@ -250,9 +252,9 @@ public final class AndroidRuntimeClient implements AutoCloseable {
         finally{if(owned)workerBrowsers.release();}
     }
     private void exchange(Parcel data,Parcel reply) {
-        boolean admitted=false,owned=false;
+        boolean admitted=false,owned=false;String slot=scope.packageId()+"|"+scope.sourceId();
         try {
-            if(!httpIngress.tryAcquire(15,TimeUnit.SECONDS))throw new RuntimeFailure("ENGINE_BUSY");admitted=true;
+            if(!httpIngress.tryAcquire(slot,15,TimeUnit.SECONDS))throw new RuntimeFailure("ENGINE_BUSY");admitted=true;
             if(!workerExchanges.tryAcquire())throw new RuntimeFailure("WORKER_BUSY");owned=true;
             RuntimeHttpAccess.Request request=RuntimeProtocol.readRequest(data,closed::get);
             if(closed.get())throw new RuntimeFailure("WORKER_CLOSED");
@@ -268,7 +270,7 @@ public final class AndroidRuntimeClient implements AutoCloseable {
             finally {payload.recycle();}
         }catch(RuntimeFailure failure){RuntimeProtocol.result(reply,failure.code,null);}
         catch(Exception failure){RuntimeProtocol.result(reply,"TRANSPORT_FAILED",null);}
-        finally{if(owned)workerExchanges.release();if(admitted)httpIngress.release();}
+        finally{if(owned)workerExchanges.release();if(admitted)httpIngress.release(slot);}
     }
     private void retire(String reason,boolean terminate) { retire(reason,terminate,null); }
     private void retire(String reason,boolean terminate,OperationFuture<?> cancelled) {

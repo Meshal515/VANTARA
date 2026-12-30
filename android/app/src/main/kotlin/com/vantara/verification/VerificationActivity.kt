@@ -48,6 +48,8 @@ class VerificationActivity : Activity() {
     private var scopeSnapshot: ScopeSnapshot? = null
     private var selectedCookies: CookieManager? = null
     private var completed = false
+    /** The user decides when the site has what it asked for; nothing on the page is read as proof. */
+    private var siteSession = false
     private var resumed = false
     private var navigations = 0
     private var deadline = 0L
@@ -63,6 +65,7 @@ class VerificationActivity : Activity() {
                 complete("cancelled", "account_switched")
                 return
             }
+            if (siteSession) { main.postDelayed(this, 500); return }
             val current = endpoint ?: return
             val clearance = VerificationPolicy.clearance(selectedCookies?.getCookie(current.origin + "/"))
             if (clearance != null && clearance != initialClearance) {
@@ -129,6 +132,7 @@ class VerificationActivity : Activity() {
         endpoint = VerificationPolicy.endpoint(targetUrl)
         token = intent.getStringExtra("token").orEmpty()
         runtimeProfile = intent.getStringExtra("runtimeProfile")
+        siteSession = intent.getStringExtra("kind") == VerificationLedger.SITE_SESSION
         if (runtimeProfile?.matches(Regex("runtime_[0-9a-f]{64}")) == false) {
             complete("failed", "invalid_endpoint"); return
         }
@@ -166,12 +170,18 @@ class VerificationActivity : Activity() {
             text = "تحقق المصدر: ${intent.getStringExtra("sourceName").orEmpty().take(100)}\n${current.host}"
             setTextColor(Color.BLACK); textSize = 15f; setPadding(dp(12), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (siteSession) header.addView(Button(this).apply { text = "تم"; setOnClickListener { sessionDone() } })
         container.addView(header)
         container.addView(TextView(this).apply {
-            text = "أكمل التحقق في صفحة المصدر. ستعود تلقائيًا عند نجاحه."
+            text = if (siteSession) "أكمل ما يطلبه الموقع في صفحته، ثم اضغط «تم»." else "أكمل التحقق في صفحة المصدر. ستعود تلقائيًا عند نجاحه."
             setTextColor(Color.DKGRAY); setPadding(dp(16), dp(4), dp(16), dp(8))
         })
         setContentView(container)
+    }
+
+    private fun sessionDone() {
+        try { selectedCookies?.flush() } catch (_: RuntimeException) { complete("failed", "cookie_store_unavailable"); return }
+        if (browser != null) complete("verified", null, engineVerified = true)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -201,7 +211,7 @@ class VerificationActivity : Activity() {
             // leave all site login/session cookies untouched.
             val originUrl = current.origin + "/"
             val kind = intent.getStringExtra("kind").orEmpty()
-            if (kind != "browser_verify") {
+            if (kind != "browser_verify" && !siteSession) {
                 val registrable = VerificationPolicy.registrableOf(current.host)
                 cookies.setCookie(originUrl, "cf_clearance=; Path=/; Max-Age=0")
                 if (registrable != null) {
@@ -232,6 +242,8 @@ class VerificationActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (!request.isForMainFrame) return false
                     val target = VerificationPolicy.endpoint(request.url.toString())
+                    // On the site's own page a link out of it is only refused: it must not end what the user is doing
+                    if (siteSession) return !VerificationPolicy.isAllowedVerificationNavigation(current, target)
                     val blocked = !VerificationPolicy.isAllowedVerificationNavigation(current, target) || ++navigations > 30
                     if (blocked) complete("failed", "navigation_blocked")
                     return blocked
@@ -248,7 +260,7 @@ class VerificationActivity : Activity() {
                     landedSameSiteAt = 0L
                     val target = VerificationPolicy.endpoint(url.orEmpty())
                     if (!VerificationPolicy.isAllowedVerificationNavigation(current, target)) {
-                        complete("failed", "navigation_blocked")
+                        if (siteSession) view.stopLoading() else complete("failed", "navigation_blocked")
                     }
                 }
                 override fun onPageFinished(view: WebView, url: String?) {

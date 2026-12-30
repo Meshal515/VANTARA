@@ -145,41 +145,66 @@ data class VerificationPending(
     val firstSeenAt: Long = createdAt,
 )
 
-/** Thread-safe through Coordinator's monitor; no Activity or WebView ownership here. */
-class VerificationLedger(private val capacity: Int = 8, private val ttlMs: Long = 10 * 60_000L) {
+/**
+ * Thread-safe through Coordinator's monitor; no Activity or WebView ownership here.
+ *
+ * One entry per site for the engines that share the account's source profile (one check serves them all). A CloudStream
+ * source keeps its own session, so its entry is its own: it must neither hide behind nor stand in for another source's.
+ */
+class VerificationLedger(private val capacity: Int = 24, private val ttlMs: Long = 10 * 60_000L) {
     private val entries = linkedMapOf<String, VerificationPending>()
     fun snapshot(): List<VerificationPending> = entries.values.toList()
+    private fun isolated(kind: String) = kind == CLOUDSTREAM
+    private fun key(host: String, kind: String, sourceId: String?) = if (isolated(kind)) "$host|${sourceId.orEmpty()}" else host
+    private fun byToken(host: String, token: String) = entries.entries.firstOrNull { it.value.host == host && it.value.token == token }
     fun require(host: String, origin: String, url: String, userAgent: String, kind: String, sourceName: String, now: Long, sourceId: String? = null): VerificationPending? {
-        entries[host]?.let { return it }
+        val key = key(host, kind, sourceId)
+        entries[key]?.let { return it }
         if (entries.size >= capacity) return null
-        return VerificationPending(host, origin, url, userAgent.take(1024), kind.take(40), sourceName.take(100), now, sourceId = sourceId).also { entries[host] = it }
+        return VerificationPending(host, origin, url, userAgent.take(1024), kind.take(40), sourceName.take(100), now, sourceId = sourceId).also { entries[key] = it }
     }
     fun annotate(host: String, sourceId: String, sourceName: String): VerificationPending? {
         val entry = entries[host]?.takeIf { it.state == "required" && it.sourceId == null } ?: return null
         return entry.copy(sourceId = sourceId, sourceName = sourceName.take(100)).also { entries[host] = it }
     }
     fun discardSource(sourceId: String): List<VerificationPending> =
-        entries.values.filter { it.sourceId == sourceId }.onEach { entries.remove(it.host) }
+        removeWhere { it.sourceId == sourceId }
+
+    private fun removeWhere(match: (VerificationPending) -> Boolean): List<VerificationPending> {
+        val gone = entries.filterValues(match)
+        entries.keys.removeAll(gone.keys.toSet())
+        return gone.values.toList()
+    }
+
+    /** The site's cookie is valid on all its subdomains: one passed check answers the other waiting requests of the site. */
+    fun finishSite(host: String): List<VerificationPending> {
+        val passed = VerificationPolicy.endpoint("https://$host/") ?: return emptyList()
+        return removeWhere { item ->
+            item.state == "required" && !isolated(item.kind) &&
+                VerificationPolicy.endpoint(item.origin + "/")?.let { VerificationPolicy.sameSite(passed, it) } == true
+        }
+    }
 
     fun discardStale(now: Long): List<VerificationPending> =
-        entries.values.filter { it.state == "required" && now - it.firstSeenAt >= 3 * ttlMs }
-            .onEach { entries.remove(it.host) }
+        removeWhere { it.state == "required" && now - it.firstSeenAt >= 3 * ttlMs }
 
-    fun begin(host: String, now: Long): VerificationPending? {
-        val entry = entries[host] ?: return null
+    fun begin(host: String, now: Long, cloudstream: Boolean? = null, sourceId: String? = null): VerificationPending? {
+        val (key, entry) = entries.entries.firstOrNull { (_, item) ->
+            item.host == host && (cloudstream == null || isolated(item.kind) == cloudstream) && (sourceId == null || item.sourceId == sourceId)
+        } ?: return null
         if (entry.state != "required" || now - entry.createdAt >= ttlMs || entries.values.any { it.state == "active" }) return null
         // The user's own attempt starts its own clock: a request recorded minutes ago must not expire mid-check
-        return entry.copy(state = "active", createdAt = now).also { entries[host] = it }
+        return entry.copy(state = "active", createdAt = now).also { entries[key] = it }
     }
     fun finish(host: String, token: String): VerificationPending? {
-        val entry = entries[host]?.takeIf { it.token == token } ?: return null
-        entries.remove(host)
+        val (key, entry) = byToken(host, token) ?: return null
+        entries.remove(key)
         return entry
     }
     fun retry(host: String, token: String, now: Long): VerificationPending? {
-        val entry = entries[host]?.takeIf { it.token == token } ?: return null
+        val (key, entry) = byToken(host, token) ?: return null
         return entry.copy(createdAt = now, token = UUID.randomUUID().toString(), state = "required")
-            .also { entries[host] = it }
+            .also { entries[key] = it }
     }
     /**
      * Old requests are re-armed with a new token, still waiting for the user. An active check counts from when the user
@@ -195,4 +220,10 @@ class VerificationLedger(private val capacity: Int = 8, private val ttlMs: Long 
     fun expire(now: Long): List<VerificationPending> = entries.values
         .filter { now - it.createdAt >= ttlMs }
         .mapNotNull { retry(it.host, it.token, now) }
+
+    companion object {
+        const val CLOUDSTREAM = "cloudstream"
+        /** The site asks the user for something only its own page can take (captcha, sign-in); the user says when it is done. */
+        const val SITE_SESSION = "site_session"
+    }
 }

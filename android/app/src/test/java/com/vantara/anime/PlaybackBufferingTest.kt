@@ -54,4 +54,18 @@ class PlaybackBufferingTest {
         assertTrue(control.shouldStartPlayback(parameters(2_000)))
         control.onReleased(PlayerId.UNSET)
     }
+
+    @Test fun `a preview seek downloads a couple of seconds for its frame, not fifty`() {
+        // المخزن الذي كان مشغّل المعاينة يعمل به: يواصل التنزيل عند 3 و30 ثانية
+        val before = androidx.media3.exoplayer.DefaultLoadControl()
+        before.onPrepared(PlayerId.UNSET)
+        assertTrue(before.shouldContinueLoading(parameters(3_000)))
+        assertTrue(before.shouldContinueLoading(parameters(30_000)))
+        before.onReleased(PlayerId.UNSET)
+        val control = PlaybackBuffering.preview()
+        control.onPrepared(PlayerId.UNSET)
+        assertTrue("the frame itself is fetched", control.shouldContinueLoading(parameters(0)))
+        assertFalse(control.shouldContinueLoading(parameters(3_000)))
+        control.onReleased(PlayerId.UNSET)
+    }
 }

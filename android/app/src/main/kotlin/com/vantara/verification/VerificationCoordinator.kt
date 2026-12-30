@@ -23,9 +23,9 @@ object VerificationCoordinator {
     @JvmStatic @JvmOverloads @Synchronized fun require(url: HttpUrl, userAgent: String, kind: String = "cloudflare", sourceName: String? = null, sourceId: String? = null): VerificationPending? {
         expire()
         val endpoint = VerificationPolicy.endpoint(url.toString()) ?: return null
-        val exists = ledger.snapshot().any { it.host == endpoint.host }
+        val before = ledger.snapshot().mapTo(HashSet()) { it.token }
         val item = ledger.require(endpoint.host, endpoint.origin, url.toString(), userAgent, kind, sourceName ?: endpoint.host, SystemClock.elapsedRealtime(), sourceId)
-        if (item != null && !exists) listener?.invoke(item, "required", null)
+        if (item != null && item.token !in before) listener?.invoke(item, "required", null)
         return item
     }
     @Synchronized fun annotate(host: String, sourceId: String, sourceName: String) {
@@ -38,15 +38,17 @@ object VerificationCoordinator {
     @Synchronized fun resetForAccountSwitch() {
         ledger.clearAll().forEach { listener?.invoke(it, "discarded", "account_switched") }
     }
-    @Synchronized fun begin(host: String, cloudstream: Boolean = false): VerificationPending? {
+    @Synchronized fun begin(host: String, cloudstream: Boolean = false, sourceId: String? = null): VerificationPending? {
         expire()
-        if (ledger.snapshot().none { it.host == host && (it.kind == "cloudstream") == cloudstream }) return null
-        return ledger.begin(host, SystemClock.elapsedRealtime())?.also { listener?.invoke(it, "active", null) }
+        return ledger.begin(host, SystemClock.elapsedRealtime(), cloudstream, sourceId)?.also { listener?.invoke(it, "active", null) }
     }
     @Synchronized fun finish(host: String, token: String, state: String, reason: String? = null): VerificationPending? {
         val item = if (state == "verified") ledger.finish(host, token)
             else ledger.retry(host, token, SystemClock.elapsedRealtime())
-        return item?.also { listener?.invoke(it, state, reason) }
+        item?.also { listener?.invoke(it, state, reason) }
+        if (item != null && state == "verified" && item.kind != VerificationLedger.CLOUDSTREAM)
+            ledger.finishSite(item.host).forEach { listener?.invoke(it, "verified", null) }
+        return item
     }
     // A request that aged out is still waiting for the user, not a failed attempt: it is announced as required again
     // («تحتاج تحقق»), never as «انتهت مهلة التحقق», which read as if the user's check had timed out.

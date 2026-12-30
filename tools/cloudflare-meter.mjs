@@ -1,8 +1,8 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --experimental-transform-types --no-warnings
 /**
  * كم يستهلك كل طلب من حصة Cloudflare: يشغّل Worker المزامنة الحقيقي على SQLite بكل الهجرات ويعدّ استعلامات D1 وصفوفها.
  *
- *   node tools/cloudflare-meter.mjs [--json]
+ *   node --experimental-transform-types --no-warnings tools/cloudflare-meter.mjs [--json]
  *
  * الحساب تقدير لا فاتورة: SEARCH = الصفوف المعادة (صف على الأقل)، وSCAN = حجم الجدول المفترض في SIZES (مجموعة 15 عضوًا
  * بعد سنة). والكتابة = الصفوف المتغيرة × (1 + الفهارس المتأثرة) كما تعدّها D1. الفاتورة الحقيقية من `wrangler d1 insights`.

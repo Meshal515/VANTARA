@@ -27,6 +27,14 @@ export function createNativeTransport(
     } catch (e) {
       if (signal?.aborted)
         throw new DOMException("ألغي طلب الإضافة", "AbortError");
+      // الحالة والمهلة بالشكل نفسه الذي يعطيه النقل في الويب (transport.js): بدونهما لا تُعرف إضافة أُزيلت من موقعها (404)
+      // ولا يُميّز موقع مشغول عن مهلة. محرك أقدم بلا هذه الحقول يبقى على الرسالة العامة
+      const status = Number(e?.data?.status);
+      if (Number.isInteger(status) && status >= 100 && status <= 599)
+        throw Object.assign(new Error(`الإضافة أعادت HTTP ${status}`), { status, retryAfter: e.data.retryAfter ?? null });
+      if (e?.code === "VERIFICATION_REQUIRED")
+        throw Object.assign(new Error("موقع الإضافة يطلب تحققًا"), { code: e.code, needsHuman: true, verificationHost: e.data?.verificationHost ?? null });
+      if (e?.code === "ADDON_TIMEOUT") throw new DOMException("انتهت مهلة الإضافة", "TimeoutError");
       throw new Error("تعذر طلب الإضافة أو انتهت مهلته");
     } finally {
       signal?.removeEventListener("abort", abort);

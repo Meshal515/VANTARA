@@ -2,7 +2,7 @@ import { handleTranslateTextBatch } from './translation-batch.ts';
 /**
  * VANTARA sync worker.
  *
- * نطاقه: الطبقة الاجتماعية والتقدم والإحصائيات لثلاثة مستخدمين، وذاكرة
+ * نطاقه: الطبقة الاجتماعية والتقدم والإحصائيات لأعضاء الخادم (حتى عشرة)، وذاكرة
  * الترجمة (`translate.ts`: نص ومناطق لا صور). صور الفصول وكاشها وكوكيز
  * المصادر تبقى على الهاتف؛ الصفحة تمرّ من هنا فقط حين تُطلب ترجمتها.
  *
@@ -377,6 +377,10 @@ const DELTA_TABLES = [
 
 /** سقف الدفعة لكل جدول. دفعة ضخمة تتجاوز حد زمن الـWorker وتفشل كلها. */
 const PAGE_SIZE = 500;
+/** سحب جهاز بعيد: أول نافذة أرقام، وما يكفي رد واحد من الصفوف، وأقصى جولات قاعدة في الطلب. */
+const CATCH_UP_SPAN = 250;
+const CATCH_UP_ROWS = 4_000;
+const CATCH_UP_ROUNDS = 10;
 
 /**
  * الفروقات منذ cursor.
@@ -679,82 +683,101 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
     }
   };
 
-  const statements = DELTA_TABLES.map(([table, columns]) => {
-    const scope = deltaScope(table);
-    return env.DB.prepare(
-      `SELECT ${columns} FROM ${table} WHERE rev > ?${scope.sql} ORDER BY rev LIMIT ${PAGE_SIZE}`,
-    // سحبٌ كامل يبدأ من تحت الصفر: الحسابات الثلاثة وملفاتها زرعتها الهجرة
-    // بـrev = 0، و`rev > 0` كان يُسقطها من كل جهاز — فتظهر «صديق» مكان الاسم
-    // ويخلو المجلس من الوجوه حتى يعدّل صاحب الحساب ملفه
-    ).bind(lowerRev, ...scope.values);
-  });
-  const results = await env.DB.batch<Record<string, unknown>>(statements);
+  /** كل جداول الفروقات في نافذة أرقام واحدة. `upper` غائب = إلى آخر ما كُتب. */
+  const readWindow = async (lower: number, upper: number | null) => {
+    const results = await env.DB.batch<Record<string, unknown>>(DELTA_TABLES.map(([table, columns]) => {
+      const scope = deltaScope(table);
+      return env.DB.prepare(
+        `SELECT ${columns} FROM ${table} WHERE rev > ?${upper === null ? '' : ' AND rev <= ?'}${scope.sql} ORDER BY rev LIMIT ${PAGE_SIZE}`,
+      // سحبٌ كامل يبدأ من تحت الصفر: الحسابات الثلاثة وملفاتها زرعتها الهجرة
+      // بـrev = 0، و`rev > 0` كان يُسقطها من كل جهاز — فتظهر «صديق» مكان الاسم
+      // ويخلو المجلس من الوجوه حتى يعدّل صاحب الحساب ملفه
+      ).bind(lower, ...(upper === null ? [] : [upper]), ...scope.values);
+    }));
+
+    const tables = new Map<string, Array<Record<string, unknown>>>();
+    const pages: DeltaPage[] = [];
+    let count = 0;
+    for (const [index, result] of results.entries()) {
+      const entry = DELTA_TABLES[index];
+      if (!entry) continue;
+      const [table, columns] = entry;
+      let rows = result.results ?? [];
+      const truncated = rows.length >= PAGE_SIZE;
+
+      // الـcursor عددي فقط، لذلك لا يجوز أن يقطع صفحة في منتصف مجموعة
+      // تشترك في rev واحد. مثال قاتل: 499 صفًا على rev=10 ثم أول صف من مئة
+      // على rev=11. لو رفعنا المؤشر إلى 11 تضيع التسعة والتسعون الباقية لأن
+      // الجولة التالية تطلب `rev > 11`.
+      //
+      // عند بلوغ السقف نستنزف **مجموعة الـrev الأخيرة كاملة** ونستبدل بها
+      // الجزء الذي وصل منها في الصفحة. هذا يعالج سواء كانت الصفحة كلها على
+      // rev واحد أو بدأت بمراجعات أقدم ثم قُطعت داخل المراجعة الأخيرة.
+      if (truncated) {
+        const lastRev = Number(rows[rows.length - 1]?.['rev'] ?? 0);
+        const boundaryStart = rows.findIndex((row) => Number(row['rev'] ?? 0) === lastRev);
+        const scope = deltaScope(table);
+        const boundary = await env.DB.prepare(
+          `SELECT ${columns} FROM ${table} WHERE rev = ?${scope.sql} ORDER BY rev`,
+        ).bind(lastRev, ...scope.values).all<Record<string, unknown>>();
+        rows = [...rows.slice(0, boundaryStart), ...(boundary.results ?? rows.slice(boundaryStart))];
+        // قد توجد مراجعات أعلى من lastRev؛ نبقي more=true فتُسحب في الجولة
+        // التالية. وإن لم توجد، ستكون الجولة التالية فارغة وتلحق serverRev.
+      }
+      count += rows.length;
+      tables.set(table, rows);
+      pages.push({ truncated, maxRev: rows.reduce((max, row) => Math.max(max, Number(row['rev'] ?? 0)), cursor) });
+    }
+    return { tables, pages, count };
+  };
 
   const changes: Record<string, unknown[]> = {};
-  const pages: DeltaPage[] = [];
-  for (const [index, result] of results.entries()) {
-    const entry = DELTA_TABLES[index];
-    if (!entry) continue;
-    const [table, columns] = entry;
-    let rows = result.results ?? [];
-    let truncated = rows.length >= PAGE_SIZE;
-
-    // الـcursor عددي فقط، لذلك لا يجوز أن يقطع صفحة في منتصف مجموعة
-    // تشترك في rev واحد. مثال قاتل: 499 صفًا على rev=10 ثم أول صف من مئة
-    // على rev=11. لو رفعنا المؤشر إلى 11 تضيع التسعة والتسعون الباقية لأن
-    // الجولة التالية تطلب `rev > 11`.
-    //
-    // عند بلوغ السقف نستنزف **مجموعة الـrev الأخيرة كاملة** ونستبدل بها
-    // الجزء الذي وصل منها في الصفحة. هذا يعالج سواء كانت الصفحة كلها على
-    // rev واحد أو بدأت بمراجعات أقدم ثم قُطعت داخل المراجعة الأخيرة.
-    if (truncated && rows.length > 0) {
-      const lastRev = Number(rows[rows.length - 1]?.['rev'] ?? 0);
-      let boundaryStart = rows.length - 1;
-      while (
-        boundaryStart > 0 &&
-        Number(rows[boundaryStart - 1]?.['rev'] ?? 0) === lastRev
-      ) {
-        boundaryStart -= 1;
+  for (const [table] of DELTA_TABLES) changes[table] = [];
+  const deliver = (tables: Map<string, Array<Record<string, unknown>>>, upTo: number): number => {
+    let sent = 0;
+    for (const [table, rows] of tables) {
+      for (const row of rows) {
+        // كيانات فحص الخادم (`verify.mjs` يكتب `__verify__…` في جداول مشتركة كـworks)
+        // لا تصل أي جهاز. المؤشر يُحسب من الصفوف كلها فلا يتعطل السحب.
+        if (Number(row['rev'] ?? 0) > upTo || isInternalRef(row['series_ref']) || isInternalRef(row['chapter_key'])) continue;
+        changes[table]!.push(row);
+        sent += 1;
       }
-
-      const scope = deltaScope(table);
-      const boundaryStatement = env.DB.prepare(
-        `SELECT ${columns} FROM ${table} WHERE rev = ?${scope.sql} ORDER BY rev`,
-      );
-      const boundary = await boundaryStatement
-        .bind(lastRev, ...scope.values)
-        .all<Record<string, unknown>>();
-      rows = [...rows.slice(0, boundaryStart), ...(boundary.results ?? rows.slice(boundaryStart))];
-
-      // قد توجد مراجعات أعلى من lastRev؛ نبقي more=true فتُسحب في الجولة
-      // التالية. وإن لم توجد، ستكون الجولة التالية فارغة وتلحق serverRev.
-      truncated = true;
     }
+    return sent;
+  };
+  const page = (at: number, more: boolean) =>
+    json({ protocol: SYNC_PROTOCOL, features: SYNC_FEATURES, reset: false, cursor: at, serverRev, more, changes });
 
-    // كيانات فحص الخادم (`verify.mjs` يكتب `__verify__…` في جداول مشتركة كـworks)
-    // لا تصل أي جهاز. المؤشر يُحسب من الصفوف كلها فلا يتعطل السحب.
-    changes[table] = rows.filter((row) => !isInternalRef(row['series_ref']) && !isInternalRef(row['chapter_key']));
-    let maxRev = cursor;
-    for (const row of rows) {
-      const rev = Number(row['rev'] ?? 0);
-      if (rev > maxRev) maxRev = rev;
-    }
-    pages.push({ truncated, maxRev });
+  /*
+   * جهاز بعيد عن آخر رقم (جديد، أو غاب طويلًا، أو يراجع مرآته كاملة كل أسبوع) يُسحب بنوافذ أرقام.
+   * السقف لكل جدول والمؤشر واحد، والمؤشر يتوقف عند أول جدول مقطوع: بلا نافذة يقرأ كل طلب 500 صف من كل
+   * جدول ثم يرمي أغلبها ويعيدها في التالي (جهاز واحد: 191 طلبًا و1.5 مليون صف). النافذة تقرأ كل صف مرة،
+   * وتتسع حيث الأرقام فارغة وتضيق حيث تزدحم.
+   */
+  let lower = lowerRev;
+  let span = CATCH_UP_SPAN;
+  let delivered = 0;
+  for (let round = 0; round < CATCH_UP_ROUNDS && serverRev - lower > span; round += 1) {
+    const upper = lower + span;
+    const { tables, pages, count } = await readWindow(lower, upper);
+    // المؤشر بعد قطعٍ هو أصغر ما بلغه جدولٌ مقطوع، لا أعلى rev في الدفعة: `nextDeltaCursor` تحمل القاعدة واختبارها.
+    const reached = nextDeltaCursor(pages, { cursor: lower, serverRev: upper });
+    delivered += deliver(tables, reached.cursor);
+    // قُطع جدول: ما بعد القطع يُعاد، فالنافذة التالية بقدر ما اتسع له
+    span = reached.more
+      ? Math.max(1, reached.cursor - lower)
+      : Math.floor(span * Math.min(8, Math.max(1, CATCH_UP_ROWS / 4 / Math.max(1, count))));
+    lower = reached.cursor;
+    if (delivered >= CATCH_UP_ROWS) break;
   }
+  // توقف النوافذ عند سقف الجولات أو ما يكفي من الصفوف: الباقي في الطلب التالي
+  if (delivered >= CATCH_UP_ROWS || serverRev - lower > span) return page(lower, lower < serverRev);
 
-  // المؤشر بعد قطعٍ هو أصغر ما بلغه جدولٌ مقطوع، لا أعلى rev في الدفعة:
-  // السقف لكل جدول والمؤشر واحد. `nextDeltaCursor` تحمل القاعدة واختبارها.
-  const next = nextDeltaCursor(pages, { cursor, serverRev });
-
-  return json({
-    protocol: SYNC_PROTOCOL,
-    features: SYNC_FEATURES,
-    reset: false,
-    cursor: next.cursor,
-    serverRev,
-    more: next.more,
-    changes,
-  });
+  const { tables, pages } = await readWindow(lower, null);
+  const next = nextDeltaCursor(pages, { cursor: Math.max(cursor, lower), serverRev });
+  deliver(tables, next.more ? next.cursor : Infinity);
+  return page(next.cursor, next.more);
 }
 
 /** ما يُنشئه عضو واحد في الخط المشترك يوميًا. فوقه تُرفض تقاريره حتى الغد (members.quota). */
@@ -865,9 +888,8 @@ function coverOf(value: unknown, max = 600): string | null {
 
 function asString(value: unknown, max = 500): string | null {
   if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  return trimmed.slice(0, max);
+  // القصّ قد يشطر رمزًا تعبيريًا، ونصفه وحده يُسقط الدفعة كلها عند بناء الرابط: يُحذف النصف
+  return value.trim().slice(0, max).replace(/\p{Surrogate}/gu, '') || null;
 }
 
 /**
@@ -1055,7 +1077,6 @@ function socialActivityStatements(
     opId: string;
     actorId: string;
     verb: string;
-    accounts: readonly string[];
     seriesRef?: string | null;
     targetUserId?: string | null;
     link?: string | null;
@@ -1074,7 +1095,8 @@ function socialActivityStatements(
   const eventId = input.eventId ?? `${input.opId}:activity`;
   const gate = input.completion ? ` WHERE ${SQL_SHARES_COMPLETIONS}` : '';
   const socialAt = input.completion ? `CASE WHEN ${sqlHidesCurrent(input.now)} THEN ? ELSE NULL END` : 'NULL';
-  const statements: D1PreparedStatement[] = [
+  // بلا صف إيصال لكل عضو: كان أكثر من نصف كتابة كل نشاط (صف وأربعة فهارس لكل عضو)، ولا عميل يملؤه ولا شاشة تعرضه
+  return [
     db
       .prepare(
         `INSERT INTO activity
@@ -1095,28 +1117,6 @@ function socialActivityStatements(
         ...(input.completion ? [input.actorId, input.now + SOCIAL_GRACE_MS, input.actorId] : []),
       ),
   ];
-
-  const viewers = notificationTargets({
-    accounts: input.accounts,
-    actorId: input.actorId,
-    // نشاط موجّه لشخص واحد لا يُنشئ receipts للصديق الثالث.
-    to: input.targetUserId ?? null,
-  });
-  for (const viewer of viewers) {
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO activity_receipts
-             (event_id, user_id, delivered_at, seen_at, rev)
-           SELECT ?, ?, NULL, NULL, ?
-            WHERE EXISTS (SELECT 1 FROM activity WHERE id = ? AND rev = ?)
-           ON CONFLICT (event_id, user_id) DO NOTHING`,
-        )
-        .bind(eventId, viewer, input.rev, eventId, input.rev),
-    );
-  }
-
-  return statements;
 }
 
 /**
@@ -1318,7 +1318,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'CHAPTER_DONE',
-          accounts: ctx.accounts,
           seriesRef,
           link: socialLinkFor({ kind: 'work', seriesRef }),
           payload: { chapter: asNumber(p['chapterNumber']) },
@@ -1358,7 +1357,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'EPISODE_DONE',
-          accounts: ctx.accounts,
           seriesRef,
           link: socialLinkFor({ kind: 'work', seriesRef }),
           payload: movie ? { movie: true } : season !== null ? { episode, season } : { episode },
@@ -1525,7 +1523,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'LIBRARY_ADD',
-          accounts: ctx.accounts,
           seriesRef,
           link: socialLinkFor({ kind: 'work', seriesRef }),
           payload: { title: asString(p['seriesTitle'], 300) },
@@ -1615,7 +1612,6 @@ export function statementsFor(
               opId: op.opId,
               actorId: userId,
               verb: 'FAVORITED',
-              accounts: ctx.accounts,
               seriesRef,
               link: socialLinkFor({ kind: 'work', seriesRef }),
               now,
@@ -1668,7 +1664,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'RATED_WORK',
-          accounts: ctx.accounts,
           seriesRef,
           link: socialLinkFor({ kind: 'work', seriesRef }),
           payload: { score },
@@ -1713,7 +1708,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'COMMENTED',
-          accounts: ctx.accounts,
           seriesRef,
           targetUserId: parent && parent.authorId !== userId ? parent.authorId : null,
           link,
@@ -1778,7 +1772,6 @@ export function statementsFor(
             opId: op.opId,
             actorId: userId,
             verb: 'REACTED',
-            accounts: ctx.accounts,
             seriesRef: comment.seriesRef,
             targetUserId: comment.authorId !== userId ? comment.authorId : null,
             link,
@@ -1868,7 +1861,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'RECOMMENDATION',
-          accounts: ctx.accounts,
           seriesRef,
           targetUserId: toId,
           link,
@@ -2625,13 +2617,6 @@ const ACCOUNT_AWARE_KINDS = new Set([
   'together.invite',
   'recommendation.send',
   'frame.send',
-  'rating.set',
-  'comment.add',
-  'reaction.set',
-  'chapter.complete',
-  'episode.complete',
-  'library.add',
-  'favorite.set',
   'majlis.send',
 ]);
 
@@ -2712,7 +2697,7 @@ export async function loadOpContext(
 
   if (commentIds.size === 0) return { accounts };
 
-  const comments: Record<string, { authorId: string; seriesRef: string }> = {};
+  const comments: Record<string, { authorId: string; seriesRef: string }> = Object.create(null);
   const ids = [...commentIds];
   const CHUNK = 90;
 
@@ -3121,9 +3106,8 @@ async function handlePresenceList(env: Env, now: number): Promise<Response> {
 /**
  * §32 — يُحسب عند الطلب لا بمهمة مجدولة.
  *
- * `wrangler.toml` بلا cron بقرار معلن، ومهمةٌ مجدولة تفشل بصمت أسوأ من
- * حسابٍ يُعاد. والمدى أسبوع لثلاثة حسابات، فالاستعلامات الأربعة أرخص من
- * جدول يُصان.
+ * مهمةٌ مجدولة تفشل بصمت أسوأ من حسابٍ يُعاد، والمدى أسبوع لعشرة حسابات،
+ * فالاستعلامات الأربعة أرخص من جدول يُصان.
  *
  * والقواعد كلها في `summariseWeek` بالمجال: هنا قراءة صفوف وتمرير لا منطق.
  *

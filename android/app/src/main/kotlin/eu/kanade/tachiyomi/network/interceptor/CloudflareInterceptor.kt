@@ -206,6 +206,7 @@ class CloudflareInterceptor(
     /** مسح حالات التبريد والفشل الصامت عند تبديل الحساب لمنع تسرب حالات التحقق بين الحسابات. */
     fun resetAccountState() {
         silentFailedAt.clear()
+        userPassedAt.clear()
         passiveChallengeUntil.clear()
         byteFetchHosts.clear()
         lastSolvedAtByHost.clear()
@@ -246,6 +247,9 @@ class CloudflareInterceptor(
     /** فحص الخلفية لا يعيد فتح تحدّي تفاعلي لنفس المضيف مع كل سيرفر. */
     private val passiveChallengeUntil = sharedPassiveChallengeUntil
 
+    /** المستخدم أكمل تحقق المضيف في صفحته ولم يقبل الموقع طلبًا بعدها حتى الآن. */
+    private val userPassedAt = sharedUserPassedAt
+
     /** Hosts known to gate on fingerprint (no cookie possible) → byte-fetch. */
     private val byteFetchHosts = BoundedHostMap<Long>(MAX_HOST_ENTRIES)
 
@@ -269,6 +273,8 @@ class CloudflareInterceptor(
         val response = proceedScoped(chain, request, scopeSnapshot)
 
         if (!response.isChallenge()) {
+            // الموقع قبل الجلسة: تحدٍّ لاحق (تغيّرت الشبكة، انتهى الكوكي) تحقق جديد لا رفض للجلسة نفسها
+            userPassedAt.remove(request.url.host.lowercase())
             return response
         }
 
@@ -302,7 +308,7 @@ class CloudflareInterceptor(
                 // Passive cooldown: fail fast without spamming duplicate human-verification prompts.
                 if (eu.kanade.tachiyomi.network.HostRouting.hiddenOnly(host) &&
                     System.currentTimeMillis() < (passiveChallengeUntil[host] ?: 0L)) {
-                    throw interactiveCooldownError(request)
+                    throw unsolvedError(request, scopeSnapshot, fresh = false)
                 }
 
                 // Host previously found to be fingerprint-gated: skip the (useless)
@@ -331,7 +337,7 @@ class CloudflareInterceptor(
                                 if (eu.kanade.tachiyomi.network.HostRouting.hiddenOnly(host)) {
                                     passiveChallengeUntil[host] = System.currentTimeMillis() + PASSIVE_CHALLENGE_COOLDOWN_MS
                                 }
-                                throw interactiveError(request, scopeSnapshot)
+                                throw unsolvedError(request, scopeSnapshot, fresh = true)
                             }
                             throw cloudflareError(request)
                         }
@@ -391,7 +397,7 @@ class CloudflareInterceptor(
             CloudflareCooldownAction.IN_INTERACTIVE_COOLDOWN ->
                 // Interactive challenge was already proven and reported during this cooldown window;
                 // fail fast without firing duplicate verification prompts.
-                throw interactiveCooldownError(request)
+                throw unsolvedError(request, scopeSnapshot, fresh = false)
             CloudflareCooldownAction.SKIP_IMAGE_NON_INTERACTIVE ->
                 // Image requests skip hidden WebView to avoid scroll jank, AND do NOT claim
                 // human verification is required without fresh interactive evidence.
@@ -413,7 +419,7 @@ class CloudflareInterceptor(
                 // Re-check cooldown after waiting on host lock (another thread may have just resolved or hit interactive).
                 val failedAfterWait = silentFailedAt[host]
                 if (failedAfterWait != null && System.currentTimeMillis() - failedAfterWait < SILENT_RETRY_MS) {
-                    throw interactiveCooldownError(request)
+                    throw unsolvedError(request, scopeSnapshot, fresh = false)
                 }
                 val clearanceNow = clearanceValue(request.url, scopeSnapshot)
                 if (clearanceNow != null && clearanceNow != clearanceBeforeWait) {
@@ -439,20 +445,14 @@ class CloudflareInterceptor(
                         return it
                     }
                 }
-                return when (outcome) {
-                    SolveOutcome.INTERACTIVE -> {
-                        if (VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
-                            silentFailedAt[host] = System.currentTimeMillis()
-                            throw interactiveError(request, scopeSnapshot)
-                        }
-                        throw cloudflareError(request)
-                    }
+                when (outcome) {
                     SolveOutcome.RENDERER_GONE -> throw rendererGoneError(request)
                     SolveOutcome.ISOLATION_FAILED -> throw ProfileIsolationException("Cloudflare WebView isolation failed for $host")
-                    // انتهاء المهلة أو الإلغاء أو عدم وجود تحدّي تفاعلي فشل شبكة عابر وليس دليلًا على حاجة المستخدم للتحقق البشري
-                    SolveOutcome.TIMEOUT, SolveOutcome.NOT_A_CHALLENGE, SolveOutcome.SOLVED, SolveOutcome.CANCELLED ->
-                        throw cloudflareError(request)
+                    else -> Unit
                 }
+                if (!VantaraProfiles.isScopeCurrent(scopeSnapshot) || unsolvedChallenge(outcome, null, 0L) == UnsolvedChallenge.TRANSIENT) throw cloudflareError(request)
+                silentFailedAt[host] = System.currentTimeMillis()
+                throw unsolvedError(request, scopeSnapshot, fresh = true)
             } finally {
                 hostLock.unlock()
             }
@@ -499,25 +499,25 @@ class CloudflareInterceptor(
     private fun cloudflareError(request: Request): IOException =
         CloudflareBypassException("Failed to bypass Cloudflare for ${request.url.host}", interactive = false)
 
-    /** Fast-fail during confirmed interactive cooldown without re-firing verification prompts. */
-    private fun interactiveCooldownError(request: Request): IOException =
-        CloudflareBypassException(
-            "Cloudflare interactive verification already pending for ${request.url.host}",
-            interactive = true,
-        )
-
     /**
-     * Cloudflare explicitly asked for a human (`interactiveBegin` observed on the active account scope).
+     * The site answered «challenge» and nothing hidden got past it. It waits for the user, unless the user has just
+     * passed it and the site still refuses the app: asking again would be an endless loop, so that is said instead.
+     * Within the cooldown ([fresh] = false) it fails fast; the ledger keeps one entry per site and announces only a new
+     * one, so a request it no longer lists gets its button back without a second prompt.
      */
-    private fun interactiveError(request: Request, scopeSnapshot: ScopeSnapshot): IOException {
+    private fun unsolvedError(request: Request, scopeSnapshot: ScopeSnapshot, fresh: Boolean): IOException {
+        val host = request.url.host
+        if (unsolvedChallenge(SolveOutcome.INTERACTIVE, userPassedAt[host.lowercase()], System.currentTimeMillis()) == UnsolvedChallenge.REJECTED)
+            return CloudflareBypassException("Cloudflare rejected the verified session for $host", interactive = false, host = host, rejected = true)
         if (VantaraProfiles.isScopeCurrent(scopeSnapshot)) {
             SourceVerificationRequests.require(
                 request.url, request.header("User-Agent") ?: defaultUserAgentProvider(),
             )
         }
         return CloudflareBypassException(
-            "Cloudflare wants a human check for ${request.url.host}; open the site in the WebView to pass it",
-            interactive = true,
+            if (fresh) "Cloudflare wants a human check for $host; open the site in the WebView to pass it"
+            else "Cloudflare interactive verification already pending for $host",
+            interactive = true, host = host,
         )
     }
 
@@ -555,17 +555,6 @@ class CloudflareInterceptor(
         if (header("Accept")?.startsWith("image/") == true) return true
         val path = url.encodedPath.lowercase()
         return IMAGE_EXTENSIONS.any { path.endsWith(it) }
-    }
-
-    /** Why the WebView solve stopped, when it did not produce a cookie. */
-    private enum class SolveOutcome {
-        SOLVED,
-        NOT_A_CHALLENGE,
-        INTERACTIVE,
-        RENDERER_GONE,
-        ISOLATION_FAILED,
-        CANCELLED,
-        TIMEOUT,
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -1042,6 +1031,7 @@ class CloudflareInterceptor(
         private val hostLocks = RefCountedHostLocks(MAX_HOST_ENTRIES)
 
         private val sharedSilentFailedAt = BoundedHostMap<Long>(MAX_HOST_ENTRIES)
+        private val sharedUserPassedAt = BoundedHostMap<Long>(MAX_HOST_ENTRIES)
         private val sharedPassiveChallengeUntil = BoundedHostMap<Long>(MAX_HOST_ENTRIES)
 
         /** تصفير مهل التبريد السلبية لمضيف (ونطاقاته الفرعية) فور نجاح التحقق (Section 12). */
@@ -1054,6 +1044,7 @@ class CloudflareInterceptor(
             }
             sharedSilentFailedAt.removeMatching(matches)
             sharedPassiveChallengeUntil.removeMatching(matches)
+            sharedUserPassedAt[h] = System.currentTimeMillis()
         }
     }
 }
@@ -1063,4 +1054,10 @@ class CloudflareInterceptor(
  * true when Cloudflare explicitly asked for a human, which the app turns into
  * an "open in WebView" prompt rather than a generic "didn't respond".
  */
-class CloudflareBypassException(message: String, val interactive: Boolean) : IOException(message)
+class CloudflareBypassException(
+    message: String,
+    val interactive: Boolean,
+    val host: String? = null,
+    /** The user passed the site's page, yet it still refuses the app's own requests. */
+    val rejected: Boolean = false,
+) : IOException(message)

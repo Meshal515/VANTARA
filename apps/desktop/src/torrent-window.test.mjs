@@ -97,3 +97,21 @@ test('fallocate يحرّر المساحة فعلًا ويبقي الحجم وا�
 test('الحدود الافتراضية متّسقة', () => {
   assert.ok(WINDOW.resumeAboveFree > WINDOW.pauseBelowFree && WINDOW.pauseBelowFree > WINDOW.hardFloorFree);
 });
+
+test('مفرّغ القرص أُغلق من خارجنا (مضاد فيروسات): التفريغ يفشل بهدوء، والتطبيق يبقى، والمحاولة التالية بعملية جديدة', { skip: process.platform === 'win32' ? 'يستعمل بديلًا محليًا لـpowershell.exe' : false }, async t => {
+  const { chmod, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'vantara-punch-'));
+  const path = process.env.PATH;
+  t.after(async () => { process.env.PATH = path; await rm(dir, { recursive: true, force: true }); });
+  // يعلن جاهزيته ثم يُغلق أنبوب أوامره قبل أن يصل حدث خروجه
+  await writeFile(join(dir, 'powershell.exe'), '#!/bin/sh\necho ready\nexec 0<&-\nsleep 0.4\n');
+  await chmod(join(dir, 'powershell.exe'), 0o755);
+  process.env.PATH = `${dir}:${path}`;
+  const { createHolePuncher } = await import('./torrent-window.mjs');
+  const puncher = createHolePuncher('win32');
+  assert.equal(await puncher.punch('/x', 0, 10), false);
+  assert.equal(await puncher.punch('/x', 0, 10), false);
+  puncher.close();
+});

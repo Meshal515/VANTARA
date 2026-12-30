@@ -15,6 +15,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import org.jsoup.Jsoup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -128,6 +129,7 @@ class EmbedResolver(
 
     private suspend fun generic(url: String, referer: String?, depth: Int = 0): List<Stream> {
         val page = try { fetch(url, referer) } catch (e: CancellationException) { throw e } catch (e: UpstreamUnavailable) { throw e } catch (_: Exception) { null }
+        if (page != null && page.media) return listOf(Stream(page.url, headersFor(page.url), null, host(page.url), page.container))
         if (page != null && page.ok) {
             val found = Generic.streams(page.body, page.url)
             if (found.isNotEmpty()) {
@@ -272,7 +274,21 @@ class EmbedResolver(
 
     private class UpstreamUnavailable(message: String, val terminal: Boolean) : java.io.IOException(message)
 
-    private class Page(val url: String, val body: String, val ok: Boolean)
+    /** [media]: الرابط ملف فيديو نفسه لا صفحة مشغّل؛ لا يُقرأ منه إلا أوله. */
+    private class Page(val url: String, val body: String, val ok: Boolean, val media: Boolean = false, val container: Container? = null)
+
+    /** إضافات تسمّي ملف الفيديو نفسه «سيرفرًا»: قراءته كصفحة كانت تُنزل الفيلم كله في الذاكرة. */
+    private fun media(r: Response): Page? {
+        if (!r.isSuccessful) return null
+        val type = r.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
+        val head = r.peekBody(16).bytes()
+        val file = head.size >= 8 && String(head, 4, 4, Charsets.ISO_8859_1) == "ftyp"
+        val playlist = String(head, Charsets.ISO_8859_1).startsWith("#EXTM3U")
+        // ترويسة video/ على صفحة نصية ليست فيديو
+        val text = String(head, Charsets.ISO_8859_1).trimStart().startsWith("<")
+        if (!file && !playlist && (text || !type.startsWith("video/"))) return null
+        return Page(r.request.url.toString(), "", ok = true, media = true, container = if (playlist) Container.HLS else if (file) Container.MP4 else null)
+    }
 
     private suspend fun fetch(url: String, referer: String?): Page {
         val headers = Headers.Builder().apply {
@@ -280,7 +296,8 @@ class EmbedResolver(
             userAgent()?.let { add("User-Agent", it) }
         }.build()
         return client.newCall(GET(url, headers)).await().use { r ->
-            val body = r.body.string()
+            media(r)?.let { return@use it }
+            val body = r.peekBody(MAX_PAGE_BYTES).string()
             val doc = Jsoup.parse(body)
             doc.select("script, style").remove()
             val visible = doc.text()
@@ -299,6 +316,8 @@ class EmbedResolver(
         /** أسماء السيرفرات التي نعرف أنها لا تُشغَّل الآن (تُترك بلا محاولة). */
         val UNSUPPORTED = setOf("mega")
         private const val MEGAMAX_TRIES = 5
+        /** أكبر من أي صفحة مشغّل بكثير. */
+        private const val MAX_PAGE_BYTES = 8L * 1024 * 1024
     }
 }
 

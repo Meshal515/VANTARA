@@ -24,8 +24,8 @@ class UsagePlugin : Plugin() {
     }
 
     // الكتابة (fsync) خارج الخيط الرئيسي: عليه كانت توقف زخم تمرير القارئ كل 5 ثوانٍ (UsageWriter)
-    private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "vantara-follow-time").apply { isDaemon = true } }
-    private val writer by lazy { UsageWriter({ o, ms, at -> UsageStore.get(context).credit(o, ms, at) }, io) }
+    private val io get() = UsageStore.io
+    private val writer by lazy { UsageStore.writer(context) }
 
     private fun checkpoint() {
         unsaved += clock.sample(wanted && foreground && owner != null)
@@ -81,6 +81,28 @@ class UsagePlugin : Plugin() {
         io.execute {
             try { call.resolve(JSObject().put("items", JSArray(Json.encodeToString(UsageStore.get(context).peek(user))))) }
             catch (e: Exception) { call.reject("تعذّر قراءة الوقت المحفوظ", e) }
+        }
+    }
+
+    /** مواضع مشاهدة لم تقرّها الواجهة بعد ([WatchJournal]): ما شوهد وهي ميتة خلف المشغّل. */
+    @PluginMethod fun watched(call: PluginCall) {
+        val user = call.getString("userId")?.takeIf { it.isNotBlank() } ?: return call.reject("userId مطلوب")
+        io.execute {
+            try {
+                call.resolve(JSObject().put("items", JSArray(UsageStore.watch(context).pending(user).map { p ->
+                    JSObject().put("id", p.id).put("section", p.section).put("animeId", p.animeId).put("title", p.title).put("poster", p.poster)
+                        .put("episode", p.episode.toDouble()).put("position", p.positionMs).put("duration", p.durationMs).put("watchedRatio", p.watchedRatio).put("at", p.at)
+                })))
+            } catch (e: Exception) { call.reject("تعذّر قراءة مواضع المشاهدة", e) }
+        }
+    }
+
+    @PluginMethod fun watchedDone(call: PluginCall) {
+        val user = call.getString("userId")?.takeIf { it.isNotBlank() } ?: return call.reject("userId مطلوب")
+        val ids = call.getArray("ids") ?: return call.reject("ids مطلوب")
+        val list = (0 until ids.length()).map { ids.optString(it) }.toSet()
+        io.execute {
+            try { UsageStore.watch(context).ack(user, list); call.resolve() } catch (e: Exception) { call.reject("تعذّر إقرار مواضع المشاهدة", e) }
         }
     }
 

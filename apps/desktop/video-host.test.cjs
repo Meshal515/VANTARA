@@ -26,3 +26,20 @@ test('host is acquired once, resized in the main client area, and closed per ses
   assert.throws(()=>host.viewport({session:'old',x:0,y:0,width:10,height:10,viewportWidth:900,viewportHeight:700}),/جلسة/);
   await surface.close();assert.match(writes,/close/);assert.equal(host.snapshot().windowId,null);
 });
+
+test('a video window whose process died does not take the app down with it',async()=>{
+  const {spawn}=require('node:child_process');
+  const handle=Buffer.alloc(8);handle.writeBigUInt64LE(123n);
+  const win={getNativeWindowHandle:()=>handle,getContentSize:()=>[900,700],getBounds:()=>({}),isDestroyed:()=>false};
+  let failed=0,child;
+  // عملية حقيقية تعلن نافذتها ثم تغلق أنبوب الأوامر قبل أن يصل حدث خروجها (الانهيار): كل كتابة بعدها EPIPE
+  const host=createVideoHost({getWindow:()=>win,executable:'host',onFailure:()=>failed++,
+    spawn:(_exe,_args,options)=>child=spawn(process.execPath,['-e','console.log(456);require("fs").closeSync(0);setTimeout(()=>process.exit(1),400)'],{...options})});
+  host.viewport({session:'one',x:0,y:0,width:900,height:430,viewportWidth:900,viewportHeight:700});
+  await host.acquire('one');
+  await new Promise(done=>setTimeout(done,150));
+  for(let i=0;i<5;i++){host.resize();await new Promise(done=>setTimeout(done,20));}
+  if(child.exitCode==null)await new Promise(done=>child.once('exit',done));
+  assert.equal(failed,1);
+  host.resize();await host.close();
+});

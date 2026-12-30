@@ -69,12 +69,15 @@ export function parseDate(raw, now = Date.now()) {
     for (const [re, ms] of UNITS) if (re.test(lower)) return now - n * ms;
   }
 
+  // طابع كامل بساعته ومنطقته: قصّه إلى اليوم كان يعرض فصلًا نزل قبل دقائق «قبل 14 ساعة»
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) return Date.parse(value) || 0;
   // 2026-09-14 أو 2026/09/14
   let m = value.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
   if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
   // 14/09/2026
   m = value.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
-  if (m) return Date.UTC(+m[3], +m[2] - 1, +m[1]);
+  // شهر أكبر من 12 يعني أن الموقع يكتب الشهر أولًا (12/25/2026)، لا تاريخًا في سنة لاحقة
+  if (m) return +m[2] > 12 && +m[1] <= 12 ? Date.UTC(+m[3], +m[1] - 1, +m[2]) : Date.UTC(+m[3], +m[2] - 1, +m[1]);
   // 14 سبتمبر 2026 / 14 September 2026
   m = value.match(/(\d{1,2})\s+([\p{L} ]+?)\s+(\d{4})/u);
   if (m) {

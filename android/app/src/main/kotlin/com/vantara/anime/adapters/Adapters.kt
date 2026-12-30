@@ -134,6 +134,7 @@ class ExtensionAdapter(
 
     override val name: String get() = source.name
     val extensionBaseUrl: String? get() = (source as? AnimeHttpSource)?.baseUrl
+    val userAgent: String? get() = runCatching { (source as? AnimeHttpSource)?.headers?.get("User-Agent") }.getOrNull()
 
     /** إضافة Aniyomi: «الرائج» دائمًا، و«آخر التحديثات» فقط إن أعلنته الإضافة (supportsLatest). */
     override fun sections(): List<SourceSection> = buildList {
@@ -188,7 +189,7 @@ class ExtensionAdapter(
         val filters = source.getFilterList()
         check(genre.select(filters)) { "GENRE_FILTER_CHANGED" }
         val result = source.getSearchAnime(page, "", filters)
-        return SourcePage(result.animes.map { it.toVantara() }, result.hasNextPage)
+        return SourcePage(result.animes.mapNotNull { it.usable() }, result.hasNextPage)
     }
 
     override suspend fun page(listing: Listing, page: Int, query: String): SourcePage {
@@ -201,7 +202,7 @@ class ExtensionAdapter(
             // As Aniyomi does: the extension's default filters with the query (several read them while searching)
             Listing.SEARCH -> source.getSearchAnime(page, query, runCatching { source.getFilterList() }.getOrElse { AnimeFilterList() })
         }
-        return SourcePage(result.animes.map { it.toVantara() }, result.hasNextPage)
+        return SourcePage(result.animes.mapNotNull { it.usable() }, result.hasNextPage)
     }
 
     /**
@@ -249,7 +250,7 @@ class ExtensionAdapter(
             ?: error("لا $methodName في الإضافة")
         method.isAccessible = true
         val result = http.client.newCall(GET(url, http.headers)).awaitSuccess().use { method.invoke(http, it) as AnimesPage }
-        return SourcePage(result.animes.map { it.toVantara() }, result.hasNextPage)
+        return SourcePage(result.animes.mapNotNull { it.usable() }, result.hasNextPage)
     }
 
     override suspend fun details(anime: SourceAnime): SourceAnime =
@@ -485,6 +486,9 @@ class ExtensionAdapter(
             expiresAt = StreamClassifier.expiresAt(url, now),
         )
     }
+
+    /** عمل بلا رابط أو بلا عنوان لا يُفتح ولا يُطابَق: يُترك وحده ولا يصل القوائم. */
+    private fun SAnime.usable(): SourceAnime? = toVantara().takeIf { it.url.isNotBlank() && it.title.isNotBlank() }
 
     private fun SAnime.toVantara(fallback: SourceAnime? = null) = SourceAnime(
         sourceId = id,

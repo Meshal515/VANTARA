@@ -10,7 +10,7 @@ object NetworkBridge {
     private val admission=Object()
     private var generation:Generation?=null
     // Match AndroidRuntimeClient's six HTTP transactions per worker and the broker's
-    // six per host. The host additionally enforces eight requests across workers.
+    // six per host. The host shares its slots fairly across workers (FairSlots).
     private const val MAX_ACTIVE=6
     private const val MAX_PER_HOST=6
     private var active=0

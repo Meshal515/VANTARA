@@ -53,6 +53,9 @@ class AnimeExtensionLoader(context: Context, private val http: OkHttpClient) {
         return File(File(dir, "vault/${ref.pkg}"), "${ref.sha256.lowercase()}.apk")
     }
 
+    /** يحذف من مخزن الحزمة ما لم يعد مطلوبًا: كل تحديث كان يترك نسخة لا يحذفها إلا حذف الإضافة. */
+    fun prune(pkg: String, keep: Set<String>) = pruneVault(dir, pkg, keep, System.currentTimeMillis())
+
     private fun bundled(ref: ExtensionRef): ByteArray? = runCatching {
         appContext.assets.open("$BUNDLED/${ref.pkg}.apk").use { it.readBytes() }
     }.getOrNull()?.takeIf { sha256(it).equals(ref.sha256, true) }
@@ -146,7 +149,18 @@ class AnimeExtensionLoader(context: Context, private val http: OkHttpClient) {
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-    private companion object {
+    internal companion object {
+        /** ملف حديث (تثبيت آخر للحزمة نفسها يفحصه الآن) لا يُحذف؛ يُكنس في المرة التالية. */
+        private const val FRESH_MS = 10 * 60_000L
+
+        fun pruneVault(dir: File, pkg: String, keep: Set<String>, now: Long) {
+            if (!dev.vantara.spike.FileExtensionLoader.PKG.matches(pkg)) return
+            val wanted = keep.map { "${it.lowercase()}.apk" }.toSet()
+            File(dir, "vault/$pkg").listFiles()?.forEach { f ->
+                if (f.name !in wanted && now - f.lastModified() > FRESH_MS) { f.setWritable(true, true); f.delete() }
+            }
+        }
+
         const val BUNDLED = "anime-extensions"
         const val META_CLASS = "tachiyomi.animeextension.class"
         const val META_FACTORY = "tachiyomi.animeextension.factory"

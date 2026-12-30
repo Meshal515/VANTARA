@@ -69,7 +69,7 @@ class RuntimePlugin : Plugin() {
     @PluginMethod fun verify(call: PluginCall) { activity.runOnUiThread {
         if(!foreground || activity.isFinishing || activity.isDestroyed || active!=null) { call.reject("افتح التحقق من الشاشة الحالية","VERIFICATION_BUSY");return@runOnUiThread }
         try {
-            val item=host.beginVerification(call.getString("host") ?: error("HOST_REQUIRED"));active=item
+            val item=host.beginVerification(call.getString("host") ?: error("HOST_REQUIRED"),call.getString("sourceId"));active=item
             startActivityForResult(call,Intent(context,VerificationActivity::class.java)
                 .putExtra("host",item.host).putExtra("origin",item.origin).putExtra("url",item.url)
                 .putExtra("userAgent",item.userAgent).putExtra("sourceName",item.sourceName).putExtra("token",item.token)
@@ -98,7 +98,8 @@ class RuntimePlugin : Plugin() {
         val value=if(matches && result.resultCode==Activity.RESULT_OK && data?.getStringExtra("state")=="verified")
             data.getStringExtra("clearance")?.let { VerificationPolicy.clearance("cf_clearance=$it") } else null
         val cookieOrigin=data?.getStringExtra("cookieOrigin")
-        if(value==null || cookieOrigin==null) {
+        val accepted=matches && result.resultCode==Activity.RESULT_OK && data?.getBooleanExtra("engineVerified",false)==true
+        if((value==null || cookieOrigin==null) && !accepted) {
             host.cancelVerification(item)
             VerificationCoordinator.finish(item.host,item.token,"cancelled",if(matches)data?.getStringExtra("reason") else "interrupted")
             // السبب الحقيقي (حجب، مهلة، انتقال نطاق...) يصل للواجهة؛ كان كل إغلاق يُعرض «أُلغي التحقق»

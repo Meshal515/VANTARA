@@ -1474,7 +1474,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     return src?{available:true,positionMs:ms,src}:{available:false,positionMs:ms};
   }
   async function inspectPlayback({session}={}){const s=current;if(!s||s.session!==session||s.stopped)throw new Error('جلسة تشغيل قديمة');const [video,subtitleDelay]=await Promise.all([ipcCommand(s,['get_property','video-out-params']),ipcCommand(s,['get_property','sub-delay'])]);return {video,subtitleDelay,diagnostics:s.trace.snapshot(),frameEvidence:{decoded:s.ready===true,rendered:'unmeasured'}};}
-  async function close(){closed=true;await dropPrewarms();for(const c of resourceControllers)c.abort();await startup;await Promise.all([...states].map(cleanup));const last=hub;hub=null;await stopHub(last);if(last?.cacheParent)await rm(last.cacheParent,{recursive:true,force:true}).catch(()=>{});await Promise.all([...replayCaches.values()].map(cache=>cache.close()));current=null;}
+  async function close(){closed=true;await dropPrewarms();for(const c of resourceControllers)c.abort();await startup;await Promise.all([...states].map(cleanup));const last=hub;hub=null;await stopHub(last);if(last?.cacheParent)await rm(last.cacheParent,{recursive:true,force:true}).catch(()=>{});await Promise.all([...replayCaches.values()].map(cache=>cache.close()));puncher.close?.();current=null;}
   /** مضيف اجتاز صفحة التحقق الظاهرة: طلباته من جلسة المتصفح (فيها كوكي التحقق) كما بعد الحل المخفي. */
   function trustBrowserHost(host){
     const name=String(host??'').toLowerCase();

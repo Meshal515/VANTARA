@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
@@ -165,15 +166,40 @@ class TranslationPlugin : Plugin() {
     @PluginMethod
     fun models(call: PluginCall) = call.resolve(status())
 
+    /**
+     * الجسر أُغلق (أُزيل التطبيق من القائمة، أو أُعيد بناء النشاط): طابور الترجمة في JavaScript مات مع الـWebView، فلا أحد
+     * يوقف خدمته ولا يحدّث إشعارها. كانت تبقى «تترجم» بقفل معالج حتى ست ساعات. وجلسات النماذج (مئات الميجابايت خارج الـheap)
+     * لا يجمعها أحد: الجسر التالي يفتح جلساته هو.
+     */
+    override fun handleOnDestroy() {
+        TranslationJobService.stop(context)
+        pendingRefinement.set(null)
+        renderVersion.incrementAndGet()
+        activeRefinement.get()?.cancel()
+        scope.launch { unloadAll() }
+        super.handleOnDestroy()
+    }
+
+    /** كل خط يُغلق في دور ممره وحده: إغلاق جلسة ONNX وهي تعمل يُسقط العملية. */
+    private suspend fun unloadAll() {
+        val perf = Perf()
+        gate.run(PriorityGate.BACKGROUND, perf) { pipeline.unload() }
+        detectGate.run(PriorityGate.BACKGROUND, perf) { probePipeline.unload() }
+        renderGate.run(PriorityGate.BACKGROUND, perf) { renderPipeline.unload() }
+        synchronized(routedPages) { routedPages.clear() }
+        snapshots.clear()
+    }
+
     @PluginMethod
     fun downloadModels(call: PluginCall) {
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                // طلبان معًا (القارئ والإعدادات) كانا يكتبان الملف الجزئي نفسه فتفسد بصمته: الثاني ينتظر ثم يجد الملفات
+                withContext(Dispatchers.IO) { modelWork.withLock {
                     store.download(http) { received, total, file ->
                         notifyListeners("modelsProgress", JSObject().put("received", received).put("total", total).put("file", file))
                     }
-                }
+                } }
                 call.resolve(status())
             } catch (t: Throwable) {
                 call.reject(t.message ?: "download failed", t.javaClass.simpleName)
@@ -190,10 +216,9 @@ class TranslationPlugin : Plugin() {
     @PluginMethod
     fun removeModels(call: PluginCall) {
         scope.launch {
-            pipeline.unload()
-            probePipeline.unload(); renderPipeline.unload()
-            synchronized(routedPages) {routedPages.clear()};snapshots.clear()
-            withContext(Dispatchers.IO) { store.remove() }
+            store.cancel()
+            unloadAll()
+            withContext(Dispatchers.IO) { modelWork.withLock { store.remove() } }
             call.resolve(status())
         }
     }
@@ -495,5 +520,7 @@ class TranslationPlugin : Plugin() {
     }
 }
 
+/** تنزيل النماذج وحذفها لا يجتمعان، ولو بُني الجسر من جديد أثناءهما. */
+private val modelWork = kotlinx.coroutines.sync.Mutex()
 private const val STAGE_MAX_BYTES = 40 * 1024 * 1024
 private const val STAGE_KEEP = 240

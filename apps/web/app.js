@@ -86,6 +86,7 @@ import { createExitGuard } from './lib/back-exit.js';
 import { createSecurityNotice } from './screens/security-notice.js';
 import { assertChoiceContext, decide, readLocalChoices, setChoiceOwner, setChoiceWriter, setEntitlement, usedPackagesFrom, writeLocalChoices } from './lib/source-entitlement.js';
 import { startExtensionSync } from './lib/extension-sync.js';
+import { showExtensionConsent } from './lib/extension-consent.js';
 import { BEAT_MS, beatInterval, IDLE_AFTER_MS, pulseInterval } from './lib/request-pace.js';
 import { createUsageMeter } from './lib/usage-meter.js';
 import {
@@ -637,9 +638,9 @@ async function rebindSync({ baseUrl, serverId, localMode: nextLocalMode = false 
     endpoint: nextLocalMode ? '' : String(baseUrl || endpoints().sync || '').replace(/\/+$/, ''),
     authHeader: () => sync.authorizationHeader,
   });
-  extensionSync = !nextLocalMode && baseUrl
-    ? startExtensionSync({ sync, target: () => engine.syncTarget?.() ?? null })
-    : null;
+  // القديم يتوقف أولًا: قائمة الخادم السابق وسؤاله لا يكملان بعد الانتقال
+  extensionSync?.stop();
+  extensionSync = !nextLocalMode && baseUrl ? bindExtensionSync() : null;
   syncUnsub = sync.onChange(handleSyncChange);
   await sync.ready;
   syncLoaded = true;
@@ -1917,12 +1918,15 @@ function toastNewNotifications() {
 
 // قائمة الإضافات في حسابك (المرحلة 3، قرار المالك: تلقائية): ما تثبّته أو تحذفه يُكتب لحسابك، وجهازك الآخر يطابقه.
 // الكود على الجهاز دائمًا؛ الحساب يحفظ القائمة فقط (lib/extension-sync.js). بلا حساب أو بلا محرك إضافات: لا شيء.
-let extensionSync = syncConfigured() ? startExtensionSync({ sync, target: () => engine.syncTarget?.() ?? null }) : null;
-if (extensionSync) {
-  engine.onLocalExtensionChange?.((change) => void extensionSync.onLocal(change));
-  // بعد أن تظهر الواجهة: لا يبطئ الإقلاع
-  setTimeout(() => void extensionSync?.reconcile(), 8000);
+// ومستودع لا يعرفه هذا الجهاز ينتظر ضغطة واحدة (lib/extension-consent.js).
+function bindExtensionSync() {
+  const bound = startExtensionSync({ sync, target: () => engine.syncTarget?.() ?? null, onPending: (list) => showExtensionConsent(list, (repository, yes) => bound.decide(repository, yes)) });
+  return bound;
 }
+let extensionSync = syncConfigured() ? bindExtensionSync() : null;
+engine.onLocalExtensionChange?.((change) => void extensionSync?.onLocal(change));
+// بعد أن تظهر الواجهة: لا يبطئ الإقلاع
+if (extensionSync) setTimeout(() => void extensionSync?.reconcile(), 8000);
 
 // الفروقات في الخلفية. لا تلمس الشاشة إلا عبر الترقيع الجزئي.
 function handleSyncChange(tables) {

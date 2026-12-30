@@ -12,8 +12,23 @@ import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/** GET محدود، بلا auth/cookies/redirect؛ يُحقن عميل مشتق من الشبكة الأصلية. */
-class RemoteAddonClient(base: OkHttpClient) {
+/** ردّت خدمة الإضافة بحالة خطأ: الرقم يصل الواجهة، فتفرّق إضافة أُزيلت من موقعها (404) عن موقع مشغول أو شبكة منقطعة. */
+class AddonHttpException(val status: Int, val retryAfter: String?) : IllegalStateException("الإضافة أعادت HTTP $status")
+
+/** موقع الإضافة يطلب تحقق المستخدم في صفحته (cf-mitigated: challenge)، لا رفض نهائي ولا عطل. */
+class AddonChallengeException(val url: HttpUrl) : IllegalStateException("موقع الإضافة يطلب تحققًا")
+
+/**
+ * GET محدود، بلا auth/cookies/redirect؛ يُحقن عميل مشتق من الشبكة الأصلية.
+ * الاستثناء الوحيد [clearance]: كوكي cf_clearance الذي أخذه المستخدم لهذا المضيف نفسه، بالهوية [USER_AGENT] التي فُتحت بها
+ * صفحة التحقق. لا كوكي جلسة ولا كوكي مضيف آخر.
+ */
+class RemoteAddonClient(
+    base: OkHttpClient,
+    /** يُسجَّل الطلب ليظهر زر «تحقق»؛ لا يُفتح شيء من هنا. */
+    private val onChallenge: (HttpUrl) -> Unit = {},
+    private val clearance: (HttpUrl) -> String? = { null },
+) {
     private val client = base.newBuilder().cookieJar(CookieJar.NO_COOKIES)
         .dns(okhttp3.Dns { host -> publicAddresses(base.dns.lookup(host)) })
         .authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
@@ -36,7 +51,8 @@ class RemoteAddonClient(base: OkHttpClient) {
                     .url(target)
                     .get()
                     .header("Accept", "application/json, application/vnd.api+json, text/plain, */*")
-                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36")
+                    .header("User-Agent", USER_AGENT)
+                    .apply { clearance(target)?.let { header("Cookie", "cf_clearance=$it") } }
                     .build(),
             )
             val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
@@ -56,7 +72,11 @@ class RemoteAddonClient(base: OkHttpClient) {
                         val resolved = checkNotNull(target.resolve(location)) { "رابط تحويل غير صالح" }
                         nextUrl = publicUrl(resolved.toString())
                     } else {
-                        check(response.isSuccessful) { "الإضافة أعادت HTTP ${response.code}" }
+                        if (response.header("cf-mitigated")?.trim().equals("challenge", ignoreCase = true)) {
+                            onChallenge(target)
+                            throw AddonChallengeException(target)
+                        }
+                        if (!response.isSuccessful) throw AddonHttpException(response.code, response.header("Retry-After"))
                         val body = checkNotNull(response.body) { "الإضافة لم تُرجع بيانات" }
                         check(body.contentLength() <= limit) { "حجم نتيجة الإضافة أكبر من الحد" }
                         val buffer = okio.Buffer()
@@ -170,6 +190,7 @@ class RemoteAddonClient(base: OkHttpClient) {
     fun cancelPrefix(prefix: String) { calls.filterKeys { it.startsWith(prefix) }.values.forEach { it.cancel() } }
 
     companion object {
+        const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
         fun publicUrl(input: String): HttpUrl {
             val u = input.toHttpUrl()
             require(u.scheme == "https" && u.port == 443 && u.username.isEmpty() && u.password.isEmpty()) { "رابط إضافة غير مسموح" }

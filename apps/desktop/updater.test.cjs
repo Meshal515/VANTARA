@@ -95,3 +95,27 @@ test('Stable rejects the stale 0.3.x channel when it is not newer by build numbe
   assert.equal(acceptableUpdate(update, { channel: 'stable', version: '0.0.215', build: 215 }).version, '0.0.216');
   assert.throws(() => acceptableUpdate({ ...update, version: '0.0.214', build: 214, url: update.url.replaceAll('216', '214') }, { channel: 'stable', version: '0.0.215', build: 215 }), /ليس أحدث/);
 });
+
+test('a full disk while downloading is an error the app can show, not a crash or a wait without end', async (t) => {
+  const { Writable } = require('node:stream');
+  const dir = tmp();
+  const full = () => Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+  // قرص يمتلئ أثناء الكتابة، بكل مسار كتابة ممكن (تيار أو مقبض ملف)
+  t.mock.method(fs, 'createWriteStream', () => new Writable({ highWaterMark: 1, write(_chunk, _encoding, done) { setImmediate(done, full()); } }));
+  const open = fs.promises.open;
+  t.mock.method(fs.promises, 'open', async (...args) => { const handle = await open(...args); handle.write = async () => { throw full(); }; return handle; });
+  await assert.rejects(downloadUpdate({ update, dir, fetch: fetchOf(bytes) }), /المساحة/);
+  t.mock.restoreAll();
+  assert.deepEqual(fs.readdirSync(dir), []);
+  // بعد أن يحرر المستخدم مساحة: المحاولة نفسها تنجح
+  assert.deepEqual(fs.readFileSync(await downloadUpdate({ update, dir, fetch: fetchOf(bytes) })), bytes);
+});
+
+test('a connection that goes silent ends the download so the user can try again', { timeout: 10000 }, async () => {
+  const dir = tmp();
+  let cancelled = false;
+  const silent = async () => new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(bytes.subarray(0, 1000))); }, cancel() { cancelled = true; } }));
+  await assert.rejects(downloadUpdate({ update, dir, fetch: silent, idleMs: 200 }), /انقطع/);
+  assert.equal(cancelled, true);
+  assert.deepEqual(fs.readdirSync(dir), []);
+});

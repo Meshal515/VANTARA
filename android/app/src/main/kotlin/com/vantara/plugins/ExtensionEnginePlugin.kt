@@ -1675,8 +1675,8 @@ class ExtensionEnginePlugin : Plugin() {
             .filterIsInstance<eu.kanade.tachiyomi.network.interceptor.CloudflareBypassException>()
             .firstOrNull()
         if (challenge != null) {
-            if (!challenge.interactive) return call.reject("تعذّر الاتصال بالموقع", "SITE_NETWORK", challenge)
-            val host = com.vantara.verification.VerificationCoordinator.challengeHost(challenge.message)
+            if (!challenge.interactive) return ExtensionFailure.classify(challenge).let { call.reject(it.message, it.code, challenge) }
+            val host = challenge.host ?: com.vantara.verification.VerificationCoordinator.challengeHost(challenge.message)
             val id = call.getString("sourceId").orEmpty()
             val name = loaded[id]?.name ?: userStore.extension(splitSourceId(id.substringBefore('#')).first)?.name
             if (id.isNotBlank() && name != null && host != null)
@@ -1685,6 +1685,13 @@ class ExtensionEnginePlugin : Plugin() {
                 JSObject().put("needsHuman", true).put("verificationHost", host))
         }
         val verdict = ExtensionFailure.classify(t)
+        if (verdict.code == "VERIFICATION_REQUIRED") {
+            val id = call.getString("sourceId").orEmpty()
+            val source = loaded[id] as? HttpSource
+            val host = SitePageRequests.report(t, id, source?.name ?: id, runCatching { source?.baseUrl }.getOrNull(),
+                runCatching { source?.headers?.get("User-Agent") }.getOrNull() ?: network.defaultUserAgentProvider())
+            return call.reject(verdict.message, verdict.code, t as? Exception, JSObject().put("owner", "site").put("needsHuman", true).put("verificationHost", host))
+        }
         android.util.Log.w("ExtensionEngine", "${verdict.code}:${verdict.owner} <- ${t.readable()}")
         // عطل من كود الإضافة أو عدم توافقها: إصدار رسمي أحدث قد يصلحه (الموقع تغيّر والإضافة المثبّتة قديمة)
         if (verdict.owner == ExtensionFailure.Owner.EXTENSION || verdict.code == "ENGINE_INCOMPATIBLE") refreshBuiltin(call.getString("sourceId"))

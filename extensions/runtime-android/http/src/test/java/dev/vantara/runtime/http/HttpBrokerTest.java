@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.*;
 /** Real TLS/socket tests against explicitly admitted local origins, not fake HTTP success. */
 public class HttpBrokerTest {
     MockWebServer first,second;
+    OkHttpClient trusting;
     HttpBroker broker;
     String one,two;
     java.security.cert.X509Certificate certificate;
@@ -33,7 +34,7 @@ public class HttpBrokerTest {
         HandshakeCertificates clientTls=new HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate()).build();
         first=new MockWebServer();second=new MockWebServer();first.useHttps(serverTls.sslSocketFactory(),false);second.useHttps(serverTls.sslSocketFactory(),false);first.start();second.start();
         one="https://one.vantara.example:"+first.getPort();two="https://two.vantara.example:"+second.getPort();
-        OkHttpClient client=new OkHttpClient.Builder().sslSocketFactory(clientTls.sslSocketFactory(),clientTls.trustManager()).build();
+        OkHttpClient client=trusting=new OkHttpClient.Builder().sslSocketFactory(clientTls.sslSocketFactory(),clientTls.trustManager()).build();
         broker=new HttpBroker(client,host->Arrays.asList(InetAddress.getByName("127.0.0.1")),InetAddress::isLoopbackAddress,
             scope->vaults.computeIfAbsent(scope.sessionId()+"/"+scope.sourceId(),key->new Vault()),clock);
     }
@@ -288,4 +289,68 @@ public class HttpBrokerTest {
         }
     }
 
+    /** Two sources whose sites never answer must not hold the engine: a third one with a healthy site keeps working. */
+    @Test public void sourcesThatNeverAnswerDoNotDelayAHealthySource() throws Exception {
+        String[] names={"slow-a.vantara.example","slow-b.vantara.example","healthy.vantara.example"};
+        HeldCertificate.Builder builder=new HeldCertificate.Builder();for(String name:names)builder.addSubjectAlternativeName(name);
+        HeldCertificate cert=builder.build();
+        HandshakeCertificates serverTls=new HandshakeCertificates.Builder().heldCertificate(cert).build(),clientTls=new HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate()).build();
+        MockWebServer server=new MockWebServer();server.useHttps(serverTls.sslSocketFactory(),false);
+        server.setProtocols(Collections.singletonList(Protocol.HTTP_1_1));
+        CountDownLatch stuck=new CountDownLatch(8),over=new CountDownLatch(1);
+        server.setDispatcher(new okhttp3.mockwebserver.Dispatcher(){@Override public MockResponse dispatch(RecordedRequest request){
+            if(request.getRequestUrl().encodedPath().equals("/work"))return new MockResponse().setBody("ok");
+            stuck.countDown();try{over.await(12,TimeUnit.SECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}return new MockResponse();}});
+        server.start();ExecutorService pool=Executors.newCachedThreadPool();
+        OkHttpClient client=new OkHttpClient.Builder().sslSocketFactory(clientTls.sslSocketFactory(),clientTls.trustManager()).build();
+        HttpBroker shared=new HttpBroker(client,h->Arrays.asList(InetAddress.getByName("127.0.0.1")),InetAddress::isLoopbackAddress,scope->new Vault(),clock);
+        List<HttpBroker.Session> sessions=new ArrayList<>();
+        try {
+            for(int source=0;source<2;source++) {
+                String origin="https://"+names[source]+":"+server.getPort();
+                HttpBroker.Session session=shared.open(new HttpBroker.Scope("cloudstream","package-"+source,"source","account",Collections.singleton(origin)));sessions.add(session);
+                for(int n=0;n<6;n++){String url=origin+"/"+n;pool.submit(()->session.execute(input(url)));}
+            }
+            assertTrue("both slow sources are waiting on their sites",stuck.await(10,TimeUnit.SECONDS));
+            String origin="https://"+names[2]+":"+server.getPort();
+            HttpBroker.Session healthy=shared.open(new HttpBroker.Scope("cloudstream","package-healthy","source","account",Collections.singleton(origin)));sessions.add(healthy);
+            Future<HttpBroker.Output> answer=pool.submit(()->healthy.execute(input(origin+"/work")));
+            assertEquals("ok",body(answer.get(3,TimeUnit.SECONDS)));
+        } finally {over.countDown();for(HttpBroker.Session session:sessions)session.close();pool.shutdownNow();server.shutdown();}
+    }
+    /** The site challenges everyone, and answers only the cookie the user took together with the identity that took it. */
+    @Test public void theUsersSessionServesItsOwnSourceAcrossARestartAndNoOther() throws Exception {
+        first.setDispatcher(new okhttp3.mockwebserver.Dispatcher(){@Override public MockResponse dispatch(RecordedRequest r){
+            boolean passed="cf_clearance=PASSED".equals(r.getHeader("Cookie"))&&"Page/1".equals(r.getHeader("User-Agent"));
+            return passed?new MockResponse().setBody("works"):new MockResponse().setResponseCode(403).addHeader("cf-mitigated","challenge").setBody("<title>Just a moment...</title>");}});
+        java.nio.file.Path store=java.nio.file.Files.createTempDirectory("vault");
+        HttpBroker.Input ask=new HttpBroker.Input(one+"/list","GET",new Headers.Builder().add("User-Agent","Page/1").build(),null,true);
+        HttpBroker.Input other=new HttpBroker.Input(one+"/list","GET",new Headers.Builder().add("User-Agent","Other/1").build(),null,true);
+        FileCookieVaults vaults=new FileCookieVaults(store);
+        HttpBroker live=new HttpBroker(trusting,h->Arrays.asList(InetAddress.getByName("127.0.0.1")),InetAddress::isLoopbackAddress,vaults,clock);
+        try(HttpBroker.Session a=live.open(source("A"));HttpBroker.Session b=live.open(source("B"))) {
+            assertEquals("VERIFICATION_REQUIRED",failure(a,ask));assertEquals("VERIFICATION_REQUIRED",failure(b,ask));
+            HttpUrl site=HttpUrl.get(one);
+            vaults.forScope(source("A")).save(site,Collections.singletonList(new Cookie.Builder().name("cf_clearance").value("PASSED").hostOnlyDomain(site.host()).path("/").secure().httpOnly().expiresAt(System.currentTimeMillis()+600000).build()));
+            live.verificationSucceeded(source("A"),one);
+            assertEquals("works",body(a.execute(ask)));
+            assertEquals("another source keeps its own request","VERIFICATION_REQUIRED",failure(b,ask));
+        }
+        HttpBroker restarted=new HttpBroker(trusting,h->Arrays.asList(InetAddress.getByName("127.0.0.1")),InetAddress::isLoopbackAddress,new FileCookieVaults(store),clock);
+        try(HttpBroker.Session a=restarted.open(source("A"));HttpBroker.Session b=restarted.open(source("B"))) {
+            assertEquals("works",body(a.execute(ask)));
+            assertEquals("VERIFICATION_REQUIRED",failure(b,ask));
+            assertEquals("the session belongs to the identity that took it","VERIFICATION_REQUIRED",failure(a,other));
+        }
+    }
+    private HttpBroker.Scope source(String id){return new HttpBroker.Scope("cloudstream","test.package",id,"account",new HashSet<>(Arrays.asList(one,two)));}
+    @Test public void aSiteCannotAskToBeLeftAloneForever() throws Exception {
+        first.enqueue(new MockResponse().setResponseCode(429).addHeader("Retry-After","99999999999"));
+        try(HttpBroker.Session a=broker.open(scope("A"))) {
+            assertEquals("RATE_LIMITED",failure(a,input(one+"/rate")));
+            instant.set(instant.get().plus(Duration.ofHours(5)));assertEquals("HOST_COOLDOWN",failure(a,input(one+"/early")));
+            instant.set(instant.get().plus(Duration.ofHours(2)));first.enqueue(new MockResponse().setBody("back"));
+            assertEquals("back",body(a.execute(input(one+"/later"))));
+        }
+    }
 }

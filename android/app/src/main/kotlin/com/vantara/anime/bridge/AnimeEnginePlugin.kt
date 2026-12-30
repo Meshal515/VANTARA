@@ -425,8 +425,8 @@ class AnimeEnginePlugin : Plugin() {
             .filterIsInstance<eu.kanade.tachiyomi.network.interceptor.CloudflareBypassException>()
             .firstOrNull()
         if (challenge != null) {
-            if (!challenge.interactive) return call.reject("تعذّر الاتصال بالموقع", "SITE_NETWORK", challenge)
-            val host = com.vantara.verification.VerificationCoordinator.challengeHost(challenge.message)
+            if (!challenge.interactive) return com.vantara.plugins.ExtensionFailure.classify(challenge).let { call.reject(it.message, it.code, challenge) }
+            val host = challenge.host ?: com.vantara.verification.VerificationCoordinator.challengeHost(challenge.message)
             val id = call.getString("sourceId") ?: call.getObject("anime")?.optString("sourceId").orEmpty()
             val name = engine.sources().firstOrNull { it.id == id }?.name ?: id
             host?.takeIf { id.isNotBlank() }?.let {
@@ -450,7 +450,10 @@ class AnimeEnginePlugin : Plugin() {
             return call.reject(message, localCode, t as? Exception, JSObject().put("owner", if (localCode in setOf("ANIYOMI_REPOSITORY_KEY_CHANGED", "ANIYOMI_APK_VERSION_MISMATCH", "ANIYOMI_DOWNGRADE_REJECTED")) "extension" else "vantara"))
         }
         val verdict = com.vantara.plugins.ExtensionFailure.classify(t)
-        call.reject(verdict.message, verdict.code, t as? Exception, JSObject().put("owner", verdict.owner.name.lowercase()))
+        val data = JSObject().put("owner", verdict.owner.name.lowercase())
+        if (verdict.code == "VERIFICATION_REQUIRED")
+            data.put("needsHuman", true).put("verificationHost", engine.waitsForUser(call.getString("sourceId") ?: call.getObject("anime")?.optString("sourceId").orEmpty(), t))
+        call.reject(verdict.message, verdict.code, t as? Exception, data)
     }
 
     @PluginMethod
@@ -661,6 +664,8 @@ class AnimeEnginePlugin : Plugin() {
                 userStore.commitInstall(token, user) { next ->
                     engine.setUserSources(next.extensions.flatMap { it.entries() })
                 }
+                // تنظيف اختياري بعد التفعيل: فشله لا يقلب تثبيتًا نجح
+                runCatching { inspector.prune(pkg, setOfNotNull(user.sha256, previous?.sha256)) }
                 call.resolve(JSObject().put("id", user.id).put("ids", JSArray(entries.map { it.id }))
                     .put("sourceCount", entries.size))
             } catch (t: Throwable) { failure(call, t) }

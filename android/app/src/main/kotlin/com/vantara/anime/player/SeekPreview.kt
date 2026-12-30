@@ -227,6 +227,12 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
         if (!frameNear(ms, 2_000L)) { wantedMs = ms; pump() }
     }
 
+    /** المشغّل في الخلفية: لا إطارات تُجهَّز لأحد، ومفكّك الفيديو الثاني وقارئه يُتركان. يُبنيان عند أول طلب بعد العودة. */
+    fun background() {
+        hide()
+        releasePlayer()
+    }
+
     fun hide() {
         dragging = false
         wantedMs = -1L
@@ -276,7 +282,7 @@ class SeekPreview(private val ctx: Context, private val main: Handler) {
         preview?.let { return it }
         val make = source ?: return null
         return runCatching {
-            ExoPlayer.Builder(ctx).build().apply {
+            ExoPlayer.Builder(ctx).setLoadControl(PlaybackBuffering.preview()).build().apply {
                 trackSelectionParameters = trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
