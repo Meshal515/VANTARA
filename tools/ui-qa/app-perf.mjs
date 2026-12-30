@@ -27,8 +27,8 @@ const h = await launchApp({ rate: 1 }); const p = h.page;
 await h.context.addInitScript(MARKS);
 await p.goto(h.origin);
 await p.waitForSelector('.vwel__card--secondary'); await sleep(2600);
-await p.click('.vwel__card--secondary'); await p.click('.gate-empty-plus');
-await p.waitForSelector('.vacct__input'); await sleep(400); await p.locator('.vacct__input:visible').first().fill('مجرّب'); await p.click('.vacct__create');
+await p.click('.vwel__card--secondary');
+await p.waitForSelector('.vacct__input'); await sleep(400); await p.locator('.vacct__input:visible').first().fill('مجرّب'); await p.click('.vacct__create'); await p.click('.vchoose.is-live .vchoose__skip', { timeout: 20000 });
 await p.waitForFunction(() => Boolean(document.querySelector('#home.active')), null, { timeout: 15000 }); await sleep(8000); // المحرك يحفظ آخر التحديثات محليًا
 const setRate = (rate) => h.cdp.send('Emulation.setCPUThrottlingRate', { rate });
 const goHome = async () => { for (let i = 0; i < 4 && !(await p.evaluate(() => Boolean(document.querySelector('#home.active')))); i += 1) { await p.evaluate(() => window.__app.emit('backButton', { canGoBack: false })); await sleep(700); } };

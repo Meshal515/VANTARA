@@ -8,7 +8,7 @@ let failed = 0;
 const expect = (ok, why) => { if (!ok) throw new Error(why); };
 const visibleText = (p, sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((x) => x.getBoundingClientRect().width).map((x) => x.innerText).join('\n'), sel);
 const back = async (p) => { await p.evaluate(() => window.__app.emit('backButton', { canGoBack: false })); await sleep(700); };
-const category = async (p, name) => { await p.evaluate(() => document.querySelector('#bottomNav [data-arg="settings"]').click()); await sleep(600); await p.evaluate((n) => [...document.querySelectorAll('.settings-cats .setting')].find((x) => x.querySelector('strong')?.textContent.trim() === n).click(), name); await sleep(900); };
+const category = async (p, name) => { await p.evaluate(() => document.querySelector('#bottomNav [data-arg="settings"]').click()); await sleep(600); await p.evaluate((n) => [...document.querySelectorAll('.sg-row, .settings-cats .setting')].find((x) => x.querySelector('strong')?.textContent.trim() === n).click(), name); await sleep(900); };
 const row = async (p, name) => { await p.evaluate((n) => [...document.querySelectorAll('.setting')].filter((x) => x.getBoundingClientRect().width).find((x) => x.querySelector('strong')?.textContent.trim() === n).click(), name); await sleep(1300); };
 const restart = async (p) => { await p.reload(); await p.waitForFunction(() => Boolean(document.querySelector('#home.active')), null, { timeout: 15_000 }); await sleep(2500); };
 const manage = async (p) => { await category(p, 'الحساب والأمان'); await row(p, 'إدارة الخادم'); };
@@ -35,7 +35,8 @@ for (const as of ['owner', 'member']) {
         const before = stored();
         await flip(p, name);
         const now = new Map(await switches(p)).get(name);
-        expect(now === !was && stored() !== before, `«${name}» لم يتغيّر على الخادم`);
+        // «من هذا الجهاز»: محفوظ على الجهاز وحده عن قصد (lib/device-presence.js)، فلا يُنتظر على الخادم
+        expect(now === !was && (name.includes('من هذا الجهاز') || stored() !== before), `«${name}» لم يتغيّر على الخادم`);
         // الإخفاء الشامل يقلب غيره: يُعاد قبل البقية
         if (name === 'الخصوصية الشاملة') { await flip(p, name); want.set(`${page}|${name}`, was); } else want.set(`${page}|${name}`, now);
       }

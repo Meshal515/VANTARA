@@ -20,7 +20,8 @@ import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
 import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
-import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
+import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
+import { readWelcomeWall, runChooser } from './entry-stage.mjs';
 import { arrangeHome, forgetArranged, leaveLook, openLook, readArranged } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
@@ -128,6 +129,37 @@ await journey('الترحيب وخوادم فارغة (23 ديسمبر): الب�
   await page.evaluate(closeServerStage);
   if (choices.map((b) => b.text).join() !== 'الانضمام لخادم,إنشاء خادم' || choices.some(bad)) throw new Error('خوادم فارغة: ' + JSON.stringify(choices));
   return { cards, choices };
+});
+
+await journey('جدار الترحيب (30 ديسمبر): ينتهي الدخول من الشعار، والأعمال مرسومة وتمشي فوق الكلام', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const out = await page.evaluate(readWelcomeWall);
+  await page.screenshot({ path: join(OUT, 'welcome-wall.png') }).catch(() => {});
+  if (out.cover || out.art < 1 || (!out.moving && !out.reduced) || out.wide > 0 || out.line < out.screen * 0.15) throw new Error('جدار الترحيب: ' + JSON.stringify(out));
+  return out;
+});
+
+await journey('اختر فانتاراك (30 ديسمبر): ثلاثة أسئلة على معاينة حية، كل ضغطة تنقل وتحفظ، ولا يبقى منه شيء', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const out = await page.evaluate(runChooser);
+  const bad = out.steps.filter((s) => !s.image || !s.skip || s.options.some((b) => !b.seen || b.height < 44));
+  if (!out.live || out.steps.length !== 3 || new Set(out.steps.map((s) => s.question)).size !== 3 || bad.length || out.left || out.saved.home !== 'cinematic' || out.saved.style?.anime !== 'screen') throw new Error('اختر فانتاراك: ' + JSON.stringify(out));
+  return out;
+});
+
+await journey('الدخول من جهاز ثانٍ (30 ديسمبر): رقم الطلب ظاهر وهو رقم المالك، والوجه مرسوم وزره في متناول الإبهام، ولوحة رمزه بوجهه', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const out = await page.evaluate(runEntryFaces);
+  await page.screenshot({ path: join(OUT, 'entry-faces.png') }).catch(() => {});
+  await page.evaluate(closeServerStage);
+  const lost = [];
+  if (!out.number.seen || out.number.text !== out.number.owner) lost.push('رقم الطلب');
+  if (!out.check.seen || out.check.disabled || out.check.text !== 'تحقق من الموافقة') lost.push('زر التحقق');
+  if (!out.face.seen || !out.face.decoded || out.face.width < 120) lost.push('الوجه');
+  if (!out.enter.seen || out.enter.bottom > out.screen) lost.push('زر المتابعة');
+  if (!out.pinFace.seen || !out.pinKey.seen) lost.push('لوحة الرمز');
+  if (lost.length) throw new Error(lost.join('، ') + ': ' + JSON.stringify(out));
+  return out;
 });
 
 await journey('إدارة أعضاء الخادم (23 ديسمبر): عشرة أعضاء في ورقة تُمرَّر، والعضو يُفتح داخلها، والإيقاف بلمسة حقيقية يبدّل زره', async () => {

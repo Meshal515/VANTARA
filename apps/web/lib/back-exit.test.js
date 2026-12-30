@@ -59,3 +59,19 @@ it('the Android back button closes the PIN pad on top, and never lifts an accoun
     expect(exitApp).toHaveBeenCalledTimes(1);
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });
+
+// «انتهت عضويتك» صفحة كاملة بصنف النوافذ نفسه: زر الرجوع كان يحسبها نافذة فيحذفها وتبقى شاشة سوداء بلا شيء
+it('the Android back button on «your membership ended» steps back; it never deletes the page', async () => {
+  const { parseHTML } = await import('linkedom');
+  const { window } = parseHTML('<html><body><div id="root"></div></body></html>');
+  vi.stubGlobal('document', window.document);
+  try {
+    const { screenSafeExit } = await import('../screens/safe-exit.js');
+    screenSafeExit({ mount: (node) => window.document.querySelector('#root').append(node), serverName: 'العيال' });
+    const source = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+    const body = source.slice(source.indexOf('function dismissOpenGateModal()'), source.indexOf('/**\n * الخطوة الواحدة للخلف'));
+    const handled = new Function('document', `${body}\nreturn dismissOpenGateModal();`)(window.document);
+    expect(handled).toBe(false);
+    expect(window.document.querySelector('main.vacct')?.textContent).toContain('انتهت عضويتك');
+  } finally { vi.unstubAllGlobals(); }
+});

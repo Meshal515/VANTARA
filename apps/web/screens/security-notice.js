@@ -6,7 +6,7 @@
  */
 import { createStore } from '../lib/idb-store.js';
 import { DUR, EASE, run } from '../v35/motion-system.js';
-import { el } from './gate-carousel.js';
+import { button, el } from './entry-ui.js';
 
 const KIND_TEXT = {
   device_added: 'انفتح حسابك من جهاز جديد',
@@ -63,21 +63,26 @@ export function createSecurityNotice({ getSync, mount = (node) => document.body.
   }
 
   function show(sync, key, events) {
-    const root = el('div', 'vacct vacct--in security-notice');
+    const root = el('div', 'vacct vacct--in vacct--sheet security-notice');
     root.setAttribute('role', 'alertdialog');
     root.setAttribute('aria-modal', 'true');
     const panel = el('div', 'vacct__panel');
     const title = el('h2', 'vacct__title', KIND_TEXT[events[0].kind] ?? 'تغيير أمني على حسابك من جهاز جديد');
-    const list = el('ul', 'vacct__hint');
+    const subtitle = el('p', 'vacct__subtitle', 'لو ما كان أنت: «لست أنا» يُخرج ذلك الجهاز، ويرجّع كلمة المرور والرمز كما كانا.');
+    const headText = el('div', 'vacct__head-text');
+    headText.append(title, subtitle);
+    const head = el('div', 'vacct__head');
+    head.append(headText);
+    const when = new Intl.DateTimeFormat('ar', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', numberingSystem: 'latn' });
+    const list = el('ul', 'vacct__events');
     for (const e of events) {
-      list.append(el('li', null, `${KIND_TEXT[e.kind] ?? 'تغيير أمني'} · ${new Date(e.at).toLocaleString('ar')}`));
+      const li = el('li');
+      li.append(el('strong', null, KIND_TEXT[e.kind] ?? 'تغيير أمني'), el('small', null, when.format(new Date(e.at))));
+      list.append(li);
     }
-    const hint = el('p', 'vacct__hint', 'إذا ما كان أنت، «لست أنا» يُخرج ذلك الجهاز من حسابك ويرجّع كلمة المرور والرمز كما كانت.');
     const actions = el('div', 'vacct__actions-row');
-    const mine = el('button', 'vacct__btn-ghost', 'هذا أنا');
-    mine.type = 'button';
-    const notMe = el('button', 'vacct__btn-danger', 'لست أنا');
-    notMe.type = 'button';
+    const mine = button('vacct__create', 'هذا أنا');
+    const notMe = button('vacct__btn-danger', 'لست أنا');
     // يخرج بتلاشٍ، لا يختفي فجأة فوق الرئيسية
     const close = () => { open = null; root.inert = true; run(root, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.move, onDone: () => root.remove() }); };
     mine.onclick = () => {
@@ -97,8 +102,8 @@ export function createSecurityNotice({ getSync, mount = (node) => document.body.
         ? { title: 'أُخرج الجهاز من حسابك ✓', body: 'وكلمة المرور والرمز رجعت كما كانت. حط كلمة مرور إذا ما عندك.' }
         : { title: 'تعذّر الإلغاء', body: 'انتهت المهلة أو انقطع الاتصال. أخرج الجهاز من «أجهزتي».' });
     };
-    actions.append(notMe, mine);
-    panel.append(title, list, hint, actions);
+    actions.append(mine, notMe);
+    panel.append(head, list, actions);
     root.append(panel);
     mount(root);
     return root;
