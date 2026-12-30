@@ -288,4 +288,42 @@ public class HttpBrokerTest {
         }
     }
 
+    /** Two sources whose sites never answer must not hold the engine: a third one with a healthy site keeps working. */
+    @Test public void sourcesThatNeverAnswerDoNotDelayAHealthySource() throws Exception {
+        String[] names={"slow-a.vantara.example","slow-b.vantara.example","healthy.vantara.example"};
+        HeldCertificate.Builder builder=new HeldCertificate.Builder();for(String name:names)builder.addSubjectAlternativeName(name);
+        HeldCertificate cert=builder.build();
+        HandshakeCertificates serverTls=new HandshakeCertificates.Builder().heldCertificate(cert).build(),clientTls=new HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate()).build();
+        MockWebServer server=new MockWebServer();server.useHttps(serverTls.sslSocketFactory(),false);
+        server.setProtocols(Collections.singletonList(Protocol.HTTP_1_1));
+        CountDownLatch stuck=new CountDownLatch(8),over=new CountDownLatch(1);
+        server.setDispatcher(new okhttp3.mockwebserver.Dispatcher(){@Override public MockResponse dispatch(RecordedRequest request){
+            if(request.getRequestUrl().encodedPath().equals("/work"))return new MockResponse().setBody("ok");
+            stuck.countDown();try{over.await(12,TimeUnit.SECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}return new MockResponse();}});
+        server.start();ExecutorService pool=Executors.newCachedThreadPool();
+        OkHttpClient client=new OkHttpClient.Builder().sslSocketFactory(clientTls.sslSocketFactory(),clientTls.trustManager()).build();
+        HttpBroker shared=new HttpBroker(client,h->Arrays.asList(InetAddress.getByName("127.0.0.1")),InetAddress::isLoopbackAddress,scope->new Vault(),clock);
+        List<HttpBroker.Session> sessions=new ArrayList<>();
+        try {
+            for(int source=0;source<2;source++) {
+                String origin="https://"+names[source]+":"+server.getPort();
+                HttpBroker.Session session=shared.open(new HttpBroker.Scope("cloudstream","package-"+source,"source","account",Collections.singleton(origin)));sessions.add(session);
+                for(int n=0;n<6;n++){String url=origin+"/"+n;pool.submit(()->session.execute(input(url)));}
+            }
+            assertTrue("both slow sources are waiting on their sites",stuck.await(10,TimeUnit.SECONDS));
+            String origin="https://"+names[2]+":"+server.getPort();
+            HttpBroker.Session healthy=shared.open(new HttpBroker.Scope("cloudstream","package-healthy","source","account",Collections.singleton(origin)));sessions.add(healthy);
+            Future<HttpBroker.Output> answer=pool.submit(()->healthy.execute(input(origin+"/work")));
+            assertEquals("ok",body(answer.get(3,TimeUnit.SECONDS)));
+        } finally {over.countDown();for(HttpBroker.Session session:sessions)session.close();pool.shutdownNow();server.shutdown();}
+    }
+    @Test public void aSiteCannotAskToBeLeftAloneForever() throws Exception {
+        first.enqueue(new MockResponse().setResponseCode(429).addHeader("Retry-After","99999999999"));
+        try(HttpBroker.Session a=broker.open(scope("A"))) {
+            assertEquals("RATE_LIMITED",failure(a,input(one+"/rate")));
+            instant.set(instant.get().plus(Duration.ofHours(5)));assertEquals("HOST_COOLDOWN",failure(a,input(one+"/early")));
+            instant.set(instant.get().plus(Duration.ofHours(2)));first.enqueue(new MockResponse().setBody("back"));
+            assertEquals("back",body(a.execute(input(one+"/later"))));
+        }
+    }
 }

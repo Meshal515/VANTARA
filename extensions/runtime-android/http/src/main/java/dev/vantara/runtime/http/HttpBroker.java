@@ -78,7 +78,12 @@ public final class HttpBroker {
      */
     private final Map<Challenge,Long> challenges=new HashMap<>();
     static final long CHALLENGE_TTL_MS=600_000L;
-    private final Semaphore total=new Semaphore(8);
+    /**
+     * Slots for every source together, and how many each one is sure of. Three operations run at once (RuntimeGate),
+     * so all of them can always move. Bounded by the host's Binder threads: each exchange occupies one.
+     */
+    public static final int TOTAL_REQUESTS=12,SOURCE_FLOOR=3;
+    private final FairSlots total=new FairSlots(TOTAL_REQUESTS,SOURCE_FLOOR);
     private final int perHost;
 
     public HttpBroker(OkHttpClient base,Dns resolver,AddressPermission addresses,Vaults vaults,Clock clock) {this(base,resolver,addresses,vaults,clock,DEFAULT_PER_HOST);}
@@ -165,7 +170,9 @@ public final class HttpBroker {
         }
     }
     private void release(Host host){synchronized(hosts){host.active--;hosts.notifyAll();}}
-    private void cooldown(Host host,long delay){synchronized(hosts){host.retryAt=Math.max(host.retryAt,saturatingAdd(clock.millis(),delay));}}
+    /** A site may ask for a pause, never for good: the same six-hour ceiling as the other two breakers. */
+    static final long MAX_COOLDOWN_MS=6*60*60*1000L;
+    private void cooldown(Host host,long asked){long delay=Math.min(asked,MAX_COOLDOWN_MS);synchronized(hosts){host.retryAt=Math.max(host.retryAt,saturatingAdd(clock.millis(),delay));}}
     private static long saturatingAdd(long a,long b){return b>Long.MAX_VALUE-a?Long.MAX_VALUE:a+b;}
     private long retryAfter(Response response){
         String value=response.header("Retry-After");if(value==null)return 60000;
@@ -185,7 +192,8 @@ public final class HttpBroker {
         private final CookieVault cookies;
         private final AtomicBoolean closed=new AtomicBoolean();
         private final Set<Call> active=new HashSet<>();
-        private Session(Scope scope,CookieVault cookies){this.scope=scope;this.cookies=cookies;}
+        private final String slot;
+        private Session(Scope scope,CookieVault cookies){this.scope=scope;this.cookies=cookies;slot=scope.packageId()+"|"+scope.sourceId();}
         public boolean needsVerification(String origin){return challenged(challenge(scope,origin));}
         private void admit(HttpUrl url) throws Failure {
             if(closed.get())throw new Failure("SESSION_CLOSED");
@@ -215,7 +223,7 @@ public final class HttpBroker {
             for(String name:Arrays.asList("Host","Connection","Content-Length","Transfer-Encoding","Proxy-Authorization"))cleaned.removeAll(name);
             Headers headers=cleaned.build();
             // Wait for a slot like any HTTP client; a provider's parallel fan-out must not fail instantly.
-            try{if(!total.tryAcquire(15,TimeUnit.SECONDS))throw new Failure("ENGINE_BUSY");}
+            try{if(!total.tryAcquire(slot,15,TimeUnit.SECONDS))throw new Failure("ENGINE_BUSY");}
             catch(InterruptedException e){Thread.currentThread().interrupt();throw new Failure("SESSION_CLOSED");}
             try {
                 for(int hop=0;hop<=MAX_REDIRECTS;hop++) {
@@ -282,7 +290,7 @@ public final class HttpBroker {
                     } finally {release(host);}
                 }
                 throw new Failure("REDIRECT_LIMIT");
-            } finally {total.release();}
+            } finally {total.release(slot);}
         }
         /**
          * Once per host: a handshake reset by the network is retried with the split ClientHello, and the host is
