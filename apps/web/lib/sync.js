@@ -1474,14 +1474,16 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
               purgedRatings = true;
             }
             if (purgedRatings) touched.push('ratings');
-            let purgedAct = false;
-            for (const [key, row] of Object.entries(mirror.activity ?? {})) {
-              if (row?.actor_id !== targetId) continue;
-              delete mirror.activity[key];
-              purgedAct = true;
-            }
-            if (purgedAct) touched.push('activity');
           }
+          // الفعل يتبع القسم الذي وقع فيه، كما يفعل الخادم (activityShared)
+          const allowVerb = { LIBRARY_ADD: allowLib, FAVORITED: allowFav, CHAPTER_DONE: allowComp, EPISODE_DONE: allowComp };
+          let purgedAct = false;
+          for (const [key, row] of Object.entries(mirror.activity ?? {})) {
+            if (row?.actor_id !== targetId || (allowAct && (allowVerb[row.verb] ?? true))) continue;
+            delete mirror.activity[key];
+            purgedAct = true;
+          }
+          if (purgedAct) touched.push('activity');
           if (!allowViews) {
             let purged = false;
             for (const [key, row] of Object.entries(mirror.work_views ?? {})) {
