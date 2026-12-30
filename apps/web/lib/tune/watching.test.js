@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindAccount, pref, prefDefs, resetPref, setPref } from '../prefs.js';
 import { bestRoute } from '../route-validity.js';
 import { describe as facts } from '../../v35/server-sheet.js';
-import { adoptOldPlayer, flagsIn, heardOutside, playerSettings, qualityFit, wantedQuality } from './watching.js';
+import { adoptOldPlayer, flagsIn, heardOutside, moveOldPlayer, playerSettings, qualityFit, wantedQuality } from './watching.js';
 import { heardFromPlayer, playerTune } from './player.js';
 
 beforeEach(() => {
@@ -64,5 +64,19 @@ describe('ما كان محفوظًا في المشغّل قبل هذه الصف�
     expect(adoptOldPlayer({ fill: true, subSize: 3, subPos: 1, subBox: true, autoNext: 5, netChip: false })).toEqual(['play.fill', 'subs.size', 'subs.pos', 'subs.box']);
     expect(playerSettings()).toMatchObject({ fill: true, next: 30, subs: { size: 150, pos: 19, box: 'dark' } });
     for (const bad of [null, 'x', { subSize: 99, autoNext: 7, fill: 'yes' }]) expect(adoptOldPlayer(bad)).toEqual([]);
+  });
+  it('مرة واحدة: من أرجع الافتراضي بعدها لا يعود له القديم، ومن فشل جسره يُنقل في المرة التالية', async () => {
+    let caps = null;
+    expect(await moveOldPlayer(async () => caps)).toEqual([]);
+    caps = { oldPlayer: { fill: true, autoNext: 15 } };
+    expect(await moveOldPlayer(async () => caps)).toEqual(['play.fill', 'play.next']);
+    resetPref('play.next');
+    expect(await moveOldPlayer(async () => caps)).toEqual([]);
+    expect(pref('play.next')).toBe('10');
+  });
+  it('ويندوز: مدته وشريحة شبكته من تخزينه', async () => {
+    localStorage.setItem('vantara.player.autoNext', '0'); localStorage.setItem('vantara.player.netChip', '1');
+    expect(await moveOldPlayer(async () => null)).toEqual(['play.net', 'play.next']);
+    expect(playerSettings()).toMatchObject({ next: 0, net: true });
   });
 });

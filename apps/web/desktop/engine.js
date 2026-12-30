@@ -109,6 +109,8 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
     if(event.type==='playback/ready'){
       s.nativeReady=true;
       { const clip=clipOf(s); if(clip)void bridge.playbackCommand({session:s.id,command:'moment',value:{end:clip.end}}).catch(()=>{}); }
+      // ما ضبطه في الإعدادات أولًا، ثم ما غيّره في هذه الجلسة
+      for(const [command,value]of playerDefaults(s))void bridge.playbackCommand({session:s.id,command,value}).catch(()=>{});
       for(const [command,value]of Object.entries(s.playerPreferences??{})){if(command==='speed'&&s.together)continue;void bridge.playbackCommand({session:s.id,command,value}).catch(()=>{});}
       if(s.resumeAfterDetach){s.resumeAfterDetach=false;void bridge.playbackCommand({session:s.id,command:'pause',value:false}).catch(()=>{});}
     }
@@ -147,6 +149,8 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       s.nativeReady=false;s.recoverableError=true;
     } else if (event.type === 'playback/closed') void finish(s);
   });
+  /** أوامر mpv لما ضبطه الشخص: شكل الترجمة وملء الشاشة والسرعة. في الغرفة السرعة واحدة للجميع. */
+  const playerDefaults=s=>{const p=s.playArgs?.tune?.player;return p?[['subtitle-style',p.subs],...(p.fill?[['video-fit','fill']]:[]),...(p.speed!==1&&!s.together?[['speed',p.speed]]:[])]:[];};
   /** اللحظة العاملة تصير المشغّل: الجلسة نفسها وmpv نفسه من حيث وقف، والطبقة تكبر من مستطيل البطاقة. */
   async function growMoment(s, c, args) {
     const { rect = null, position } = s.moment;
@@ -416,7 +420,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
     async pick({ session, route }) { return { candidate: choices(sessionOf(session), route)[0]?.id ?? null }; },
     async playerState({session}) {
       const s=sessionOf(session);
-      return {tune:s.playArgs?.tune?{work:s.playArgs.tune.work,ask:s.playArgs.tune.audio.ask}:null,clip:clipOf(s),title:s.playArgs?.title??'VANTARA',section:s.playArgs?.section??'anime',poster:s.playArgs?.poster??null,backdrop:s.playArgs?.backdrop??null,logo:s.playArgs?.logo??null,episode:s.context?.episode??s.episode,media:s.playArgs?.together?.session?.media??s.playArgs?.media??null,server:choices(s).find(c=>c.id===s.playArgs?.candidate)??null,candidate:s.playArgs?.candidate,position:s.progress.position??0,
+      return {play:s.playArgs?.tune?.player??null,tune:s.playArgs?.tune?{work:s.playArgs.tune.work,ask:s.playArgs.tune.audio.ask}:null,clip:clipOf(s),title:s.playArgs?.title??'VANTARA',section:s.playArgs?.section??'anime',poster:s.playArgs?.poster??null,backdrop:s.playArgs?.backdrop??null,logo:s.playArgs?.logo??null,episode:s.context?.episode??s.episode,media:s.playArgs?.together?.session?.media??s.playArgs?.media??null,server:choices(s).find(c=>c.id===s.playArgs?.candidate)??null,candidate:s.playArgs?.candidate,position:s.progress.position??0,
         total:Number(s.playArgs?.total)||0,malId:s.playArgs?.malId??null,anilistId:s.playArgs?.section==='cinema'?null:s.playArgs?.animeId,canChangeEpisode:!s.together||s.playArgs?.together?.session?.room?.canControl===true,synced:!!s.together&&(s.playArgs?.together?.session?.room?.info?.mode??s.playArgs?.together?.session?.mode)==='sync',
         sources:[...s.candidates.values()].filter(c=>live(c)&&['READY','FAILED'].includes(s.routes.get(c.route)?.state)).map(c=>({id:c.id,key:s.routes.get(c.route)?.state==='READY'?serverKeyOf(c):null,label:[c.sourceName,c.server,c.quality?`${c.quality}p`:null,c.label].filter(Boolean).join(' · ')})),serverKey:serverKeyOf(s.candidates.get(s.playArgs?.candidate)),together:!!s.together,videoOffsetMs:s.together?.getVideoOffset()??0,
         // «رشّح الحلقة لصديق» (PlayerActivity.pickFriend): الأصدقاء كما مرّرتهم صفحة الأنمي، والسينما بلا ترشيح هنا
@@ -432,6 +436,14 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       const result=await bridge.playbackCommand({session,command,value});
       if(['speed','volume','video-fit','subtitle-delay','subtitle-size','subtitle-position','subtitle-background'].includes(command))(s.playerPreferences??={})[command]=value;
       return result;
+    },
+    /** ضبط من لوحات المشغّل («الضبط»، «المزيد»): القيمة نفسها التي في الإعدادات. يرجع ضبط المشغّل الآن. */
+    setPlay({session,id,value}) {
+      const s=sessionOf(session),tune=s.playArgs?.tune;
+      if(!tune||!heardFromPlayer({kind:'set',id,value}))return null;
+      s.playArgs={...s.playArgs,tune:freshTune(tune)};
+      if(id.startsWith('subs.'))void bridge.playbackCommand({session,command:'subtitle-style',value:s.playArgs.tune.player.subs}).catch(()=>{});
+      return s.playArgs.tune.player;
     },
     /** اختيار من قائمتي الصوت والترجمة: «لهذا العمل» أو «دائمًا»، في ضبط الإعدادات نفسه. */
     keepTune({session,kind,lang,off,last,scope}) {

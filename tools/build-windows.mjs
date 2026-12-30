@@ -112,6 +112,10 @@ await fs.cp(path.join(repo, 'apps', 'desktop'), app, {
   filter: filename => !/(?:^|[/\\])(?:node_modules|test-fixtures)(?:[/\\]|$)|\.test\.(?:mjs|cjs)$|windows\.nsi$/.test(filename),
 });
 await fs.copyFile(videoHost,path.join(native,'vantara-video-host.exe'));
+// خطوط «شكل الترجمة» (player-tune.mjs): الملفات نفسها التي في نسخة أندرويد، برخصة OFL
+await fs.mkdir(path.join(app, 'fonts'), { recursive: true });
+for (const font of ['plex', 'rubik', 'alexandria', 'zain', 'markazi', 'scheherazade', 'lalezar']) await fs.copyFile(path.join(repo, 'android/app/src/main/assets/fonts/translation-v2', `${font}.ttf`), path.join(app, 'fonts', `${font}.ttf`));
+await fs.copyFile(path.join(repo, 'apps/web/fonts/lettering/OFL.txt'), path.join(app, 'fonts', 'OFL.txt'));
 // محرك libtorrent الأصلي (tools/torrent-host): ملف تنفيذي واحد مربوط ستاتيكيًا. rqbit يبقى بجواره احتياطًا.
 if (torrentHost) await fs.copyFile(path.resolve(torrentHost), path.join(native, 'vantara-torrent.exe'));
 const sourceSha = execFileSync('git',['rev-parse','HEAD'],{cwd:repo,encoding:'utf8'}).trim();

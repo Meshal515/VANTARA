@@ -99,3 +99,19 @@ export function heardOutside(label) {
   return flags.length > 0 && mine.size > 0 && !mine.has('file') && !flags.some((id) => mine.has(id)) && !/multi|dual/i.test(String(label));
 }
 export const playTaste = () => ({ quality: wantedQuality(), start: pref('play.start'), kind: pref('play.kind'), arabic: [...pref('subs.langs'), ...pref('audio.anime'), ...pref('audio.cinema')].includes('ar') });
+
+const MOVED = 'vantara.prefs.player-moved.v1';
+/**
+ * ينقل ما ضبطه الشخص داخل المشغّل قبل هذه الصفحة، مرة على كل جهاز. المحفوظ القديم يبقى، فالرجوع لإصدار أقدم لا يخسره.
+ * @param {() => Promise<{oldPlayer?: object}|null>} capabilities قدرات الجسر (أندرويد)
+ */
+export async function moveOldPlayer(capabilities) {
+  const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  if (read(MOVED)) return [];
+  const next = read('vantara.player.autoNext'), net = read('vantara.player.netChip');
+  const old = (await capabilities())?.oldPlayer ?? (next != null || net != null ? { ...(next != null && { autoNext: Number(next) }), ...(net != null && { netChip: net === '1' }) } : null);
+  if (!old) return [];
+  const moved = adoptOldPlayer(old);
+  try { localStorage.setItem(MOVED, '1'); } catch {}
+  return moved;
+}

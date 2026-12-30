@@ -1516,7 +1516,7 @@ class PlayerActivity : Activity() {
 
     // ───────────── الواجهة ─────────────
 
-    private enum class SheetKind { SERVERS, EPISODES, QUALITY, SUBTITLES, AUDIO, SPEED, MORE, FRIENDS, SKIPS, NETWORK, TOGETHER, LEAVE }
+    private enum class SheetKind { SERVERS, EPISODES, QUALITY, SUBTITLES, AUDIO, SPEED, MORE, FRIENDS, SKIPS, NEXT, SLEEP, NETWORK, TOGETHER, LEAVE }
 
     private var openSheet: SheetKind? = null
 
@@ -1953,8 +1953,11 @@ class PlayerActivity : Activity() {
 
     private fun showSkips() {
         open(SheetKind.SKIPS, "تخطي المقدمة والنهاية") { body ->
-            body.addView(sheetRow("توقيت هذه الحلقة", skipStatusText(), selected = true))
-            body.addView(label("يظهر زر التخطي أثناء المقدمة أو النهاية. تخطي النهاية يُبقي المشاهد التي تأتي بعدها.", 12.5f, Tone.TEXT_3).apply { setPadding(0, dp(12), 0, dp(12)) })
+            body.addView(sectionLabel("المقدمة"))
+            body.addView(segments(skipChoices.map { it.second }, skipChoices.indexOfFirst { it.first == play.intro }) { pick -> setPlay("play.intro", skipChoices[pick].first) { it.copy(intro = skipChoices[pick].first) }; sheet.refresh() })
+            body.addView(sectionLabel("النهاية"))
+            body.addView(segments(skipChoices.map { it.second }, skipChoices.indexOfFirst { it.first == play.outro }) { pick -> setPlay("play.outro", skipChoices[pick].first) { it.copy(outro = skipChoices[pick].first) }; sheet.refresh() })
+            body.addView(sheetRow("توقيت هذه الحلقة", skipStatusText()))
             body.addView(sheetRow("إعادة جلب التوقيت", if (skipState.pending) "جارٍ الجلب…" else "جرّب مجددًا بعد عودة الاتصال") {
                 maybeLoadSkips(force = true)
                 sheet.refresh()
@@ -2059,7 +2062,7 @@ class PlayerActivity : Activity() {
         main.removeCallbacks(hideControls)
         openSheet = kind
         // اللوحة من جهة زرها: أزرار اليمين (الجودة والترجمة والمسارات والسرعة) يمين، وأزرار اليسار يسار
-        val left = kind == SheetKind.SERVERS || kind == SheetKind.EPISODES || kind == SheetKind.MORE || kind == SheetKind.SKIPS || kind == SheetKind.NETWORK || kind == SheetKind.FRIENDS
+        val left = kind == SheetKind.SERVERS || kind == SheetKind.EPISODES || kind == SheetKind.MORE || kind == SheetKind.SKIPS || kind == SheetKind.NEXT || kind == SheetKind.SLEEP || kind == SheetKind.NETWORK || kind == SheetKind.FRIENDS
         val fit = kind == SheetKind.QUALITY || kind == SheetKind.AUDIO || kind == SheetKind.SPEED
         sheet.open(title, subtitle, left = left, fit = fit, split = split, build = build)
         openSheet = kind
@@ -2890,9 +2893,32 @@ class PlayerActivity : Activity() {
         }
     }
 
+    // كل سطر في «المزيد» يفتح خياراته وحدها، والاختيار يرجع إليه وقيمته عليه. ما يخص الحلقة القادمة هو ضبط الإعدادات نفسه
+    private val naps get() = listOf("0" to "بلا", "end" to if (isMovie()) "نهاية الفيلم" else "نهاية الحلقة", "30" to "بعد 30 دقيقة", "60" to "بعد ساعة", "90" to "بعد ساعة ونصف")
+    private fun napName(id: String) = naps.firstOrNull { it.first == id }?.second ?: "بلا"
+    private fun nextText(n: Int) = if (n == 0) "لا تعمل وحدها" else "تعمل بعد $n ${if (n > 10) "ثانية" else "ثوانٍ"}"
+    private val skipChoices = listOf("ask" to "زر", "auto" to "وحدها", "off" to "لا")
+    private fun skipWish(): String = if (play.intro == "ask" && play.outro == "ask") skipStatusText()
+        else listOf("المقدمة" to play.intro, "النهاية" to play.outro).joinToString(" · ") { (name, v) -> "$name: ${skipChoices.firstOrNull { it.first == v }?.second ?: "زر"}" }
+
+    private fun showNextDelay() {
+        open(SheetKind.NEXT, "الحلقة التالية") { body ->
+            for (n in listOf(0, 3, 5, 10, 15, 30)) body.addView(sheetRow(nextText(n), null, selected = play.next == n) { setPlay("play.next", "$n") { it.copy(next = n) }; showMore() })
+        }
+    }
+
+    /** لهذه المرة وحدها: ما يبدأ به كل تشغيل من الإعدادات. */
+    private fun showSleep() {
+        open(SheetKind.SLEEP, "مؤقت النوم", "لهذه المرة") { body ->
+            for ((id, name) in naps) body.addView(sheetRow(name, null, selected = sleepTimer.choice == id) { sleepTimer.set(id); showMore() })
+        }
+    }
+
     private fun showMore() {
         open(SheetKind.MORE, "المزيد") { body ->
-            body.addView(sheetRow("تخطي المقدمة والنهاية", skipStatusText(), leading = glyphView(Glyph.Kind.NEXT)) { showSkips() })
+            body.addView(sheetRow("تخطي المقدمة والنهاية", skipWish(), leading = glyphView(Glyph.Kind.NEXT)) { showSkips() })
+            if (!isMovie()) body.addView(sheetRow("الحلقة التالية", nextText(play.next), leading = glyphView(Glyph.Kind.EPISODES)) { showNextDelay() })
+            if (together == null) body.addView(sheetRow("مؤقت النوم", sleepTimer.leftMinutes?.let { "بقي $it دقيقة" } ?: napName(sleepTimer.choice), leading = glyphView(Glyph.Kind.SLEEP)) { showSleep() })
             body.addView(sheetRow("قفل الشاشة", "يمنع اللمس العارض أثناء المشاهدة", leading = glyphView(Glyph.Kind.LOCK)) { sheet.close(); setLocked(true) })
             val warmOn = settings.getBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, false)
             body.addView(sheetRow("تسخين كامل على باقة الجوال", "قبل التشغيل: أول قطعة ونهاية الملف حتى 16MB لكل خيار. على Wi-Fi يعمل دائمًا", leading = glyphView(Glyph.Kind.SAVE), trailing = if (warmOn) check() else null, selected = warmOn) {
@@ -2912,22 +2938,6 @@ class PlayerActivity : Activity() {
                 body.addView(sheetRow(if (isMovie()) "رشّح الفيلم لصديق" else "رشّح الحلقة لصديق", "تصله في المجلس ويفتحها من عندك", leading = glyphView(Glyph.Kind.SEND)) {
                     openClip(MomentStudio.Kind.WHOLE)
                 })
-            }
-            if (together == null) {
-                body.addView(sectionLabel(sleepTimer.leftMinutes?.let { "مؤقت النوم · بقي $it دقيقة" } ?: "مؤقت النوم"))
-                val naps = listOf("0" to "بلا", "end" to if (isMovie()) "نهاية الفيلم" else "نهاية الحلقة", "30" to "30 د", "60" to "ساعة", "90" to "ساعة ونصف")
-                // لهذه المرة وحدها: ما يبدأ به كل تشغيل من الإعدادات
-                body.addView(segments(naps.map { it.second }, naps.indexOfFirst { it.first == sleepTimer.choice }) { sleepTimer.set(naps[it].first); sheet.refresh() })
-            }
-            if (!isMovie()) {
-                body.addView(sectionLabel("الحلقة التالية تعمل بعد"))
-                val delays = listOf(0, 3, 5, 10, 15, 30)
-                body.addView(segments(delays.map { if (it == 0) "لا تعمل" else "$it ث" }, delays.indexOf(play.next)) { pick -> setPlay("play.next", "${delays[pick]}") { it.copy(next = delays[pick]) }; sheet.refresh() })
-                val skips = listOf("ask" to "زر", "auto" to "وحدها", "off" to "لا")
-                body.addView(sectionLabel("تخطي المقدمة"))
-                body.addView(segments(skips.map { it.second }, skips.indexOfFirst { it.first == play.intro }) { pick -> setPlay("play.intro", skips[pick].first) { it.copy(intro = skips[pick].first) }; sheet.refresh() })
-                body.addView(sectionLabel("تخطي النهاية"))
-                body.addView(segments(skips.map { it.second }, skips.indexOfFirst { it.first == play.outro }) { pick -> setPlay("play.outro", skips[pick].first) { it.copy(outro = skips[pick].first) }; sheet.refresh() })
             }
         }
     }
