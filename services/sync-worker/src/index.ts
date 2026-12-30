@@ -1080,7 +1080,6 @@ function socialActivityStatements(
     opId: string;
     actorId: string;
     verb: string;
-    accounts: readonly string[];
     seriesRef?: string | null;
     targetUserId?: string | null;
     link?: string | null;
@@ -1099,7 +1098,8 @@ function socialActivityStatements(
   const eventId = input.eventId ?? `${input.opId}:activity`;
   const gate = input.completion ? ` WHERE ${SQL_SHARES_COMPLETIONS}` : '';
   const socialAt = input.completion ? `CASE WHEN ${sqlHidesCurrent(input.now)} THEN ? ELSE NULL END` : 'NULL';
-  const statements: D1PreparedStatement[] = [
+  // بلا صف إيصال لكل عضو: كان أكثر من نصف كتابة كل نشاط (صف وأربعة فهارس لكل عضو)، ولا عميل يملؤه ولا شاشة تعرضه
+  return [
     db
       .prepare(
         `INSERT INTO activity
@@ -1120,28 +1120,6 @@ function socialActivityStatements(
         ...(input.completion ? [input.actorId, input.now + SOCIAL_GRACE_MS, input.actorId] : []),
       ),
   ];
-
-  const viewers = notificationTargets({
-    accounts: input.accounts,
-    actorId: input.actorId,
-    // نشاط موجّه لشخص واحد لا يُنشئ receipts للصديق الثالث.
-    to: input.targetUserId ?? null,
-  });
-  for (const viewer of viewers) {
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO activity_receipts
-             (event_id, user_id, delivered_at, seen_at, rev)
-           SELECT ?, ?, NULL, NULL, ?
-            WHERE EXISTS (SELECT 1 FROM activity WHERE id = ? AND rev = ?)
-           ON CONFLICT (event_id, user_id) DO NOTHING`,
-        )
-        .bind(eventId, viewer, input.rev, eventId, input.rev),
-    );
-  }
-
-  return statements;
 }
 
 /**
@@ -1343,7 +1321,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'CHAPTER_DONE',
-          accounts: ctx.accounts,
           seriesRef,
           link: socialLinkFor({ kind: 'work', seriesRef }),
           payload: { chapter: asNumber(p['chapterNumber']) },
@@ -1383,7 +1360,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'EPISODE_DONE',
-          accounts: ctx.accounts,
           seriesRef,
           link: socialLinkFor({ kind: 'work', seriesRef }),
           payload: movie ? { movie: true } : season !== null ? { episode, season } : { episode },
@@ -1550,7 +1526,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'LIBRARY_ADD',
-          accounts: ctx.accounts,
           seriesRef,
           link: socialLinkFor({ kind: 'work', seriesRef }),
           payload: { title: asString(p['seriesTitle'], 300) },
@@ -1640,7 +1615,6 @@ export function statementsFor(
               opId: op.opId,
               actorId: userId,
               verb: 'FAVORITED',
-              accounts: ctx.accounts,
               seriesRef,
               link: socialLinkFor({ kind: 'work', seriesRef }),
               now,
@@ -1693,7 +1667,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'RATED_WORK',
-          accounts: ctx.accounts,
           seriesRef,
           link: socialLinkFor({ kind: 'work', seriesRef }),
           payload: { score },
@@ -1738,7 +1711,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'COMMENTED',
-          accounts: ctx.accounts,
           seriesRef,
           targetUserId: parent && parent.authorId !== userId ? parent.authorId : null,
           link,
@@ -1803,7 +1775,6 @@ export function statementsFor(
             opId: op.opId,
             actorId: userId,
             verb: 'REACTED',
-            accounts: ctx.accounts,
             seriesRef: comment.seriesRef,
             targetUserId: comment.authorId !== userId ? comment.authorId : null,
             link,
@@ -1893,7 +1864,6 @@ export function statementsFor(
           opId: op.opId,
           actorId: userId,
           verb: 'RECOMMENDATION',
-          accounts: ctx.accounts,
           seriesRef,
           targetUserId: toId,
           link,
@@ -2650,13 +2620,6 @@ const ACCOUNT_AWARE_KINDS = new Set([
   'together.invite',
   'recommendation.send',
   'frame.send',
-  'rating.set',
-  'comment.add',
-  'reaction.set',
-  'chapter.complete',
-  'episode.complete',
-  'library.add',
-  'favorite.set',
   'majlis.send',
 ]);
 
