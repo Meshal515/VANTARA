@@ -38,6 +38,7 @@ await journey('مانجا: بحث وفتح وقراءة، والمكتبة وا�
 });
 
 await journey('مشاهدة ماتت الواجهة خلفها: الأنمي يكمل من موضع التوقف بعد قيامها', {}, async (p) => {
+  await p.evaluate(() => { window.__native.silent = true; });
   await section(p, 'anime'); await p.click('#animeHome .an-card >> nth=2'); await sleep(2500);
   await p.click('.aw-still-play'); await sleep(2500); await p.click('.an-pick-best'); await sleep(1500);
   // المشغّل فوق الواجهة، والواجهة تموت: لا حدث تشغيل يصلها، والسجل الأصلي وحده يعرف الموضع
@@ -48,6 +49,22 @@ await journey('مشاهدة ماتت الواجهة خلفها: الأنمي ي�
   const at = await p.evaluate(() => window.__opened.at(-1)?.position ?? null);
   expect(at >= 600_000, `فُتح المشغّل من ${at}ms لا من موضع التوقف 610000ms`);
   expect(await p.evaluate(() => localStorage.getItem('__fake.watched')) === '[]', 'السجل الأصلي لم يُقرّ');
+});
+
+await journey('سينما: فيلم من الرئيسية إلى المشغّل، ثم «تابع» من موضعه بعد إعادة التشغيل', {}, async (p) => {
+  await section(p, 'cinema'); await p.evaluate(() => document.querySelector('#cinemaHome .cn-poster').click()); await sleep(2500);
+  await p.click('.page.active .cn-btn--play'); await sleep(2500);
+  expect(/جاهز/.test(await text(p, '#sheetBody')), `ورقة السيرفرات: ${await text(p, '#sheetBody')}`);
+  await p.click('.an-pick-best'); await sleep(2000);
+  expect(await p.evaluate(() => window.__opened?.length === 1), 'المشغّل لم يُفتح');
+  const title = await p.evaluate(() => window.__opened[0].title);
+  await p.reload(); await homeShown(p); await sleep(2500);
+  const seen = await text(p, '#cinemaHome');
+  expect(/تابع|آخر المشاهدات|تكمل/.test(seen) && seen.includes(title), `رئيسية السينما بعد إعادة التشغيل: ${seen.slice(0, 200)}`);
+  await p.evaluate((t) => [...document.querySelectorAll('#cinemaHome button')].find((b) => b.textContent.includes(t)).click(), title); await sleep(2500);
+  if (!(await p.evaluate(() => Boolean(document.querySelector('.an-pick-best'))))) { await p.click('.page.active .cn-btn--play'); await sleep(2500); }
+  await p.click('.an-pick-best'); await sleep(2000);
+  expect(await p.evaluate(() => window.__opened?.at(-1)?.position > 500_000), `المشغّل فُتح من البداية: ${await p.evaluate(() => JSON.stringify(window.__opened?.at(-1) ?? null))}`);
 });
 
 await journey('حساب محلي بلا مصادر: صفحة العمل تقول «أضف مصدرًا»', { installed: false }, async (p) => {

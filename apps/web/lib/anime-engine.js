@@ -555,7 +555,13 @@ export async function prepare({ copies, episode, quality = 1080, variant = 'SUB'
   };
   try {
   if (fanOut && !deferMapping) {
-    const full = withAddonCopies(copies, context.identity);
+    // تعذّر نظام الإضافات (إقلاعه، أو APK أقدم منه) لا يُسقط مصدرًا وُجد العمل عنده: كانت الورقة تقول «تعذّر الوصول إلى المصادر»
+    const sourced = copies;
+    const full = withAddonCopies(copies, context.identity).catch((error) => {
+      if (!sourced.length) throw error;
+      console.warn('[anime-engine] بلا إضافات:', error?.message ?? error);
+      return sourced;
+    });
     if (!hasNative) copies = await phase(full, 45_000, 'ADDON_DISCOVERY_TIMEOUT');
     else {
       // المصادر الأصلية لا تنتظر اكتشاف الإضافات أكثر من لحظة (#323 U-09): كانت تنتظر runtime ثم ready ثم
