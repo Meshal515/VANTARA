@@ -212,10 +212,10 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `Perf.kt` ~30L — exports: Perf
 - `Pipeline.kt` ~500L — exports: Pipeline, NoPixels, BitmapPixels, RegionPixels
 - `PriorityGate.kt` ~200L — exports: PriorityGate
-- `QuickEyes.kt` ~200L — exports: QuickEyes
-- `QuickInk.kt` ~450L — exports: QuickInk, Veil
+- `QuickEyes.kt` ~250L — exports: QuickEyes
+- `QuickInk.kt` ~550L — exports: QuickInk, Veil
 - `QuickPage.kt` ~150L — exports: MaskBlob, QuickRegion, QuickPage, PagePixels
-- `QuickReader.kt` ~400L — exports: QuickReader
+- `QuickReader.kt` ~450L — exports: QuickReader
 - `QuickRegions.kt` ~80L — exports: QuickRegions
 - `QuickSeam.kt` ~150L — exports: QuickSeam
 - `Regions.kt` ~150L — exports: Bubble, Region, Regions
@@ -226,7 +226,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `RoiProbabilities.kt` ~20L — exports: RoiProbabilities
 - `SmoothFill.kt` ~300L — exports: SmoothFill
 - `TranslationJobService.kt` ~150L — exports: TranslationJobService
-- `TranslationPlugin.kt` ~500L — exports: TranslationPlugin
+- `TranslationPlugin.kt` ~550L — exports: TranslationPlugin
 - `Typesetter.kt` ~400L — exports: Tone, Recipe, Face, LetterPlan, Typesetter
 - `Visibility.kt` ~60L — exports: Visibility
 - `WhiteningRepair.kt` ~10L — exports: WhiteningRepair
@@ -567,7 +567,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `translate-perf.js` ~400L — سجل أداء الترجمة على الجوال نفسه: لكل صفحة زمن كل مرحلة من دخولها الطابور — exports: PERF_LIMIT, readPerf, recordPerf, clearPerf, stopwatch, summarize, readerStall, quickText +4 — tests: reader-v3.test.js, translate-perf.test.js
 - `translate-settings.js` ~100L — إعدادات الترجمة — على هذا الجهاز. — exports: translationLocked, setTranslationLocked, readTranslateSettings, normalize, writeTranslateSettings, onTranslateSettings, translateEnabled, translateMode +5 — tests: reader-translate.test.js, translate-settings.test.js
 - `translate.js` ~350L — أساس الترجمة على الجوال: المحفوظ، والبصمة، وطريق النص إلى Luna، ورسائل الأسباب. الترتيب والمراحل كلها في — exports: PAGE_CACHE_TTL_MS, LOCAL_PIPELINE_VERSION, MAX_REPAIRS, wantsUpgrade, showable, pageCacheKey, otherPages, pageIdentity +27 — tests: luna-device.test.js, reader-translate.test.js, translate-faces.test.js, translate-key.test.js +3
-- `translation-native.js` ~250L — الترجمة على الجوال: الجسر إلى الإضافة الأصلية `Translation` (Kotlin + ONNX Runtime). — exports: nativeBackend, nativePathFromSrc, stagedPathFromSrc, nativeFileSrc, nativeTranslationAvailable, modelsStatus, downloadModels, cancelDownload +19 — tests: translation-native.test.js
+- `translation-native.js` ~300L — الترجمة على الجوال: الجسر إلى الإضافة الأصلية `Translation` (Kotlin + ONNX Runtime). — exports: nativeBackend, nativePathFromSrc, stagedPathFromSrc, nativeFileSrc, nativeTranslationAvailable, modelsStatus, downloadModels, cancelDownload +20 — tests: translation-native.test.js
 - `translation-repair-admission.js` ~40L — exports: canAcceptTranslationRepair — tests: translation-repair-admission.test.js
 - `unified-identity.js` ~150L — الهوية الموحدة عبر الأقسام: دالة تجميع نقية لـ«توحيد المحتوى» (الرئيسية المشتركة). — exports: animeCinemaKey, unifyWorks, unifyFeed — tests: unified-identity-bench.test.js, unified-identity.test.js
 - `update-decision.js` ~60L — عقل قرار «آخر التحديثات» المشترك (المرحلة 1 من docs/plans/2026-11-26-local-latest-updates.ar.md): الخادم — exports: JUMP, eventId, isAbove, decide — tests: latest-engine-rootcause.test.js, latest-engine.test.js, update-decision.test.js
