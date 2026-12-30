@@ -15,6 +15,8 @@ export function rankFriendsReading(rows, { me, friendIds, now = Date.now(), cano
   // A stale crowd naturally yields to what friends are reading this week.
   return [...byRef.values()].map(({ users, ...w }) => ({
     ...w, readers: users.size,
+    // الأقرب عهدًا أولًا: اسمه يُكتب تحت الغلاف
+    readerIds: [...users.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id),
     score: [...users.values()].reduce((sum, at) => sum + 2 ** (-Math.max(0, now - at) / (2 * 86_400_000)), 0),
   })).sort((a, b) => b.score - a.score || b.at - a.at || a.ref.localeCompare(b.ref));
 }

@@ -348,7 +348,7 @@ export const askLuna = (sync, page, options = {}) => textBatcher(sync).enqueueTe
 
 /** رسالة لسبب الرفض، بكلام الناس. */
 export const TRANSLATE_ERRORS = {
-  translation_locked: 'الترجمة قيد التطوير',
+  translation_locked: 'مالك الخادم ما فتح لك الترجمة',
   translation_not_configured: 'ما فيه مفتاح ترجمة هنا. ضعه من الإعدادات، قسم الترجمة',
   member_budget: 'وصلت سقفك لهالشهر على هالخادم. الصفحات المترجمة قبل تشتغل',
   key_rejected: 'OpenAI رفض مفتاح الترجمة. استبدله من الإعدادات، قسم الترجمة',

@@ -73,8 +73,6 @@ export const RELEASE = Object.freeze({
   releases: Object.freeze([
     {
       version: '0.3.0', date: '2026-11-16',
-      // أكبر تحديث: شاشة احتفال مرة واحدة بعد التحديث (lib/celebrate.js)، والبنود نفسها في «ما الجديد»
-      celebrate: { headline: 'أكبر تحديث في VANTARA', sub: 'كل اللي كنت تنتظره، في مكان واحد' },
       items: [
         { kind: 'new', platforms: ['shared'], icon: 'bell', title: 'الإشعارات', text: 'فصل جديد في مفضلتك ورسالة في المجلس توصلك، حتى والتطبيق مقفل على الجوال' },
         { kind: 'new', platforms: ['shared'], icon: 'downloads', title: 'التحميلات', text: 'تحميل ذكي أو يدوي للمانجا والأنمي والسينما، يكمل في الخلفية، والمانجا تقرأها بلا إنترنت' },
@@ -158,4 +156,18 @@ export function releaseNotesFor(platform, releases = RELEASE.releases) {
   return releases
     .map((r) => ({ ...r, items: r.items.filter((it) => it.platforms.includes('shared') || it.platforms.includes(platform)) }))
     .filter((r) => r.items.length);
+}
+
+/**
+ * «ما الجديد» مرة لكل إصدار، لا بعد كل تحديث (المالك، 30 ديسمبر: «صارت تجي كل ما أحدث»). 0.3.0 عُرض للجميع بنافذته
+ * القديمة المحذوفة، فمن لا سجل عنده يُعدّ قد رآه. يعلّم الإصدار مقروءًا ويعيد هل كان جديدًا.
+ */
+const SEEN_KEY = 'vantara.whatsNew.seen';
+export function unseenRelease(storage = globalThis.localStorage, releases = RELEASE.releases) {
+  const version = releases[0]?.version;
+  try {
+    if (!version || (storage.getItem(SEEN_KEY) ?? '0.3.0') === version) return false;
+    storage.setItem(SEEN_KEY, version);
+    return true;
+  } catch { return false; }
 }

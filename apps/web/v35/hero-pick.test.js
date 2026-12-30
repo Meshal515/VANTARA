@@ -3,13 +3,14 @@ import { featureSource } from '../test-support/feature-source.js';
 import { parseHTML } from 'linkedom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { episodeStill } from '../lib/anime-art.js';
+import { officialBackdrops } from '../lib/official-art.js';
 
 // بطل صفحة عمل الأنمي: يُحسم المصدر النهائي قبل العرض (لا أولي ثم ثانٍ ثم نهائي)، وتلاشٍ واحد على الأكثر.
 // نفس طريقة anime-hero-scheduler.test.js: تشغيل paintHero الحقيقي على حدود الصور والـDOM.
 const source = featureSource(new URL('./anime.js', import.meta.url));
 const a = source.indexOf('  function paintHero(');
 const b = source.indexOf('  async function seriesBackdrop(', a);
-const make = new Function('state', 'artOf', 'resumePoint', 'heroPlan', 'episodeStill', 'heroMemory', 'seriesBackdrop', 'paintLook', 'settleWork', `${source.slice(a, b)}; return paintHero;`);
+const make = (...deps) => new Function('officialBackdrops', 'state', 'artOf', 'resumePoint', 'heroPlan', 'episodeStill', 'heroMemory', 'seriesBackdrop', 'paintLook', 'settleWork', `${source.slice(a, b)}; return paintHero;`)(officialBackdrops, ...deps);
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 function setup({ look = 'core', banner = 'https://img/banner.jpg', poster = 'https://img/poster.jpg', remembered = null } = {}) {
@@ -38,7 +39,7 @@ it('holds an early worse image until the better source resolves: one image, one 
   for (const im of [...t.made]) im.onload();
   await tick();
   expect(t.shown()).toEqual([]);
-  t.art({ imdb: 'tt1' });
+  t.art({ imdb: 'tt0388629' });
   t.paint();
   const large = t.made.find((i) => i.src.includes('/background/large/'));
   large.onload();
@@ -55,26 +56,26 @@ it('after the deadline shows the best ready image, and a later better one is sav
   banner.onload();
   await tick(2600);
   expect(t.shown()).toEqual([t.m.banner]);
-  t.art({ imdb: 'tt1' });
+  t.art({ imdb: 'tt0388629' });
   t.paint();
   t.made.find((i) => i.src.includes('/background/large/')).onload();
   await tick(700);
   expect(t.shown()).toEqual([t.m.banner]);
-  expect(t.memory.get(1)).toContain('/background/large/tt1');
+  expect(t.memory.get(1)).toContain('/background/large/tt0388629');
 });
 
 it('the remembered choice for this work is displayed as soon as it decodes', async () => {
-  const t = setup({ remembered: 'https://images.metahub.space/background/large/tt9/img' });
+  const t = setup({ remembered: 'https://images.metahub.space/background/large/tt0388629/img' });
   t.paint();
-  t.made.find((i) => i.src.includes('tt9')).onload();
+  t.made.find((i) => i.src.includes('tt0388629')).onload();
   await tick(700);
-  expect(t.shown()).toEqual(['https://images.metahub.space/background/large/tt9/img']);
+  expect(t.shown()).toEqual(['https://images.metahub.space/background/large/tt0388629/img']);
 });
 
 it('falls back to the best ready image once every better source failed', async () => {
   const t = setup({ banner: null });
   t.paint();
-  t.art({ imdb: 'tt1' });
+  t.art({ imdb: 'tt0388629' });
   t.paint();
   const poster = t.made.find((i) => i.src === t.m.poster);
   poster.onload();
@@ -87,4 +88,17 @@ it('falls back to the best ready image once every better source failed', async (
   }
   await tick(700);
   expect(t.shown()).toEqual([t.m.poster]);
+});
+
+it('الصورة الرسمية تُعرض وحدها، وصورة الجمهور من metahub لا تسبقها ولو وصلت قبلها (بنر NieR، 30 ديسمبر)', async () => {
+  const t = setup();
+  t.paint();
+  t.art({ imdb: 'tt0388629', fanart: 'https://artworks.thetvdb.com/banners/fanart/original/1-1.jpg' });
+  t.paint();
+  t.made.find((i) => i.src.includes('/background/large/'))?.onload();
+  await tick();
+  t.made.find((i) => i.src.includes('thetvdb')).onload();
+  await tick(700);
+  expect(t.shown()).toEqual(['https://artworks.thetvdb.com/banners/fanart/original/1-1.jpg']);
+  expect(t.memory.get(1)).toContain('thetvdb');
 });

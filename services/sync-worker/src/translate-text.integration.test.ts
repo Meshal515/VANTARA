@@ -366,19 +366,23 @@ describe('fast mode and the weekly quota', () => {
   });
 });
 
-describe('translation is open only to its owner while it is being built', () => {
-  it('without a list: the account that translated the most pages; everyone before any translation', async () => {
+describe('translation is open to every active member', () => {
+  it('without a list: everyone stays in after one member translated; a suspended account and a stranger do not', async () => {
     const { env } = testEnv();
+    for (const id of [A, B]) await env.DB.prepare('INSERT INTO accounts (user_id, username, created_at) VALUES (?, ?, 0) ON CONFLICT (user_id) DO NOTHING').bind(id, `u-${id}`).run();
     expect(await translationAllowed(env, A)).toBe(true);
     expect(await translationAllowed(env, B)).toBe(true);
     const gpt = fakeGpt(() => answer);
     await handleTranslateText(req(), env, A, Date.UTC(2026, 8, 24), { fetch: gpt.fetch });
     expect(await translationAllowed(env, A)).toBe(true);
+    expect(await translationAllowed(env, B)).toBe(true);
+    const open = (await (await handleTranslateUsage(env, B, Date.UTC(2026, 8, 24))).json()) as { allowed: boolean };
+    expect(open.allowed).toBe(true);
+    await env.DB.prepare('UPDATE accounts SET suspended_at = 1 WHERE user_id = ?').bind(B).run();
     expect(await translationAllowed(env, B)).toBe(false);
+    expect(await translationAllowed(env, 'someone-else')).toBe(false);
     const locked = (await (await handleTranslateUsage(env, B, Date.UTC(2026, 8, 24))).json()) as { allowed: boolean };
     expect(locked.allowed).toBe(false);
-    const open = (await (await handleTranslateUsage(env, A, Date.UTC(2026, 8, 24))).json()) as { allowed: boolean };
-    expect(open.allowed).toBe(true);
   });
 
   it('TRANSLATE_USERS names who it is open to, by username or id', async () => {

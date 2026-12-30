@@ -1,7 +1,7 @@
 import { parseHTML } from 'linkedom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCinemaHome } from './home.js';
-import { renderAddonRowsSetting } from './addon-rows-view.js';
+import { patchHomeLayout } from '../../lib/home-layout.js';
 import { catalogKey, readAddonRows, writeAddonRows } from '../../lib/addon-rows.js';
 
 let store; let io; let asked; let release;
@@ -92,21 +92,11 @@ it('إضافة معطلة لا تُسقط غيرها، وتقول السبب و�
   expect(asked.length).toBeGreaterThan(before);
 });
 
-it('الإعداد: مفتاح لكل كتالوج، والحفظ المرفوض يُقال ولا يظهر محفوظًا', async () => {
-  const host = document.getElementById('settings');
-  const toast = vi.fn(); const onChange = vi.fn();
-  const toggle = (title, sub, on, change) => { const n = el('label', 'setting', title); n.dataset.on = String(on); n.dataset.sub = sub; n.change = change; return n; };
-  const open = () => renderAddonRowsSetting(host, { account: 'me', el, getRuntime: async () => runtime, onChange, toast, toggle });
-  await open();
-  const rows = () => [...host.querySelectorAll('.setting')];
-  expect(rows().map((n) => [n.textContent, n.dataset.sub, n.dataset.on])).toEqual([['Top Movies', 'Alpha · أفلام', 'false'], ['New Shows', 'Alpha · مسلسلات', 'false'], ['Broken', 'Beta · أفلام', 'false']]);
-  rows()[1].change(true);
-  expect(readAddonRows('me')).toEqual([K.shows]);
-  expect(rows()[1].dataset.on).toBe('true');
-  expect(onChange).toHaveBeenCalledTimes(1);
-  localStorage.setItem = () => { throw new Error('quota'); };
-  rows()[0].change(true);
-  expect(rows()[0].dataset.on).toBe('false');
-  expect(toast).toHaveBeenCalledWith(expect.stringContaining('رفض الحفظ'));
-  expect(onChange).toHaveBeenCalledTimes(1);
+it('«رئيسيتي»: صف الإضافة يأخذ مكانه بين الأقسام باسمه الجديد، والمخفي يغيب', async () => {
+  writeAddonRows('me', [K.movies]);
+  patchHomeLayout('cinema', 'me', () => ({ order: [K.movies, 'movies', 'series', 'genres'], names: { [K.movies]: 'أفلامي' }, hidden: ['series'] }));
+  const page = home().render();
+  expect([...page.querySelectorAll('[data-row]')].map((n) => n.dataset.row).filter((x, i, a) => a.indexOf(x) === i)).toEqual([K.movies, 'movies', 'genres']);
+  await near();
+  expect(titles(page)).toEqual(['أفلامي']);
 });

@@ -3,6 +3,7 @@
 import { ACTION_ICON } from '../messages/bits.js';
 import { episodeCount, normalizeEpisodeRange, resumeEpisode, stillUpgrade } from '../anime-episodes.js';
 import { isDurableArtUrl } from '../../lib/art.js';
+import { officialArt, officialBackdrops } from '../../lib/official-art.js';
 import { glyph, iconButton } from '../icons.js';
 import { FORMAT_AR, SEASON_AR, STATUS_AR, relativeAr } from '../../lib/anime-meta.js';
 import { pop } from '../motion.js';
@@ -214,7 +215,7 @@ export function createAnimeWorkPage($ctx) {
   const heroMemory = {
     get(id) {
       // رابط ويب حقيقي فقط: رابط blob: من عمل محمّل يموت بإغلاق التطبيق (بلاغ المالك، 20 نوفمبر)
-      try { const src = JSON.parse(globalThis.localStorage?.getItem(HERO_KEY) ?? '{}')?.[id] ?? null; return isDurableArtUrl(src) ? src : null; } catch { return null; }
+      try { const src = JSON.parse(globalThis.localStorage?.getItem(HERO_KEY) ?? '{}')?.[id] ?? null; return isDurableArtUrl(src) ? officialArt(src) : null; } catch { return null; }
     },
     set(id, src) {
       if (src && !isDurableArtUrl(src)) return;
@@ -306,15 +307,13 @@ export function createAnimeWorkPage($ctx) {
         add(src, rank, 'still');
       }
     }
-    if (!plan.posterOnly && /^tt\d+$/.test(imdb ?? '')) {
-      add(`https://images.metahub.space/background/large/${imdb}/img`, 0, 'backdrop');
-      add(`https://images.metahub.space/background/medium/${imdb}/img`, 0.1, 'backdrop');
-    }
     if (!plan.posterOnly) {
+    // الرسمي أولًا (lib/official-art.js): TVDB، ثم metahub الكبيرة، ثم المتوسطة
+    const backdropRank = (src) => (src?.includes('/background/large/') ? 0.1 : src?.includes('/background/medium/') ? 0.2 : 0);
+    for (const src of officialBackdrops(art)) add(src, backdropRank(src), 'backdrop', src === art?.fanart);
     add(v.seriesBg, 0.3, 'backdrop');
-    add(art?.fanart, 0.5, 'backdrop', true);
     // Remembered art is an immediate candidate, not an immutable quality lock.
-    const knownRank = known?.includes('/background/large/') ? 0 : known?.includes('/background/medium/') ? 0.1 : 0.6;
+    const knownRank = known?.includes('metahub') ? backdropRank(known) : 0.6;
     add(known, knownRank, 'backdrop', true);
     // A clear banner can appear on every viewport while preferred art is loading.
     add(m.banner, 1, 'backdrop', true);

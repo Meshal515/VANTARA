@@ -4,7 +4,6 @@ import worker from './index.ts';
 import { mintToken } from './session.ts';
 import { sqliteEnv } from './test-d1.ts';
 import { rafiqAllowed } from './rafiq.ts';
-import { translationAllowed } from './translate.ts';
 
 const A = '9e4b51d9-4ca0-4da2-9b1f-2205e67134ed';
 const B = 'bedcf897-a6f0-4730-b757-402b14891ca5';
@@ -212,9 +211,9 @@ describe('bounded D1 reads', () => {
     add.run('c', B, 2);
     add.run('c', A, 0);
     expect(db.prepare('SELECT page_count FROM translation_creator_totals WHERE created_by = ?').get(B)).toEqual({ page_count: 2 });
-    expect(await translationAllowed(env, B)).toBe(true);
-    expect(await translationAllowed(env, A)).toBe(false);
+    // الترتيب لـ«رفيق» وحده: الترجمة صارت لكل عضو فعّال (30 ديسمبر 2026)
     expect(await rafiqAllowed(env, B)).toBe(true);
+    expect(await rafiqAllowed(env, A)).toBe(false);
     const plan = db.prepare('EXPLAIN QUERY PLAN SELECT created_by FROM translation_creator_totals ORDER BY page_count DESC, first_at LIMIT 1')
       .all().map((row) => String(row.detail)).join(' | ');
     expect(plan).toContain('translation_creator_rank');

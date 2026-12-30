@@ -138,6 +138,8 @@ export function createCinemaWatched(ctx) {
       if (out.has(w.id)) continue;
       const m = /الموسم\s+(\d+)\s+·\s+الحلقة\s+(\d+(?:\.\d+)?)/.exec(v.chapter_label ?? '');
       if (m && !local[w.id]) Object.assign(w, { type: w.type ?? 'series', season: Number(m[1]), episode: Number(m[2]), episodes: {} });
+      // موضع وصل من جهاز آخر بلا نوع: السجل يقول «الموسم 1 · الحلقة 5»، فليس فيلمًا
+      if (m && local[w.id] && !w.type) Object.assign(w, { type: 'series', season: w.season || Number(m[1]), episode: w.episode ?? Number(m[2]) });
       if (!m && !local[w.id]) Object.assign(w, { type: w.type ?? 'movie', season: 0, episode: 1, episodes: {} });
       out.set(w.id, { ...w, at: v.viewed_at ?? w.at });
     }

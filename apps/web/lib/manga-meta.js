@@ -47,7 +47,7 @@ export async function fetchMangaGenre(genre, { page = 1, fetchImpl = anilistFetc
     if (!Array.isArray(data?.media)) throw new Error('anilist_genre_no_data');
     const seen = new Set();
     const items = data.media
-      .filter((m) => !m.isAdult && !adultGenre(m.genres) && m.format !== 'NOVEL')
+      .filter((m) => !m.isAdult && !adultGenre(m.genres) && !ecchiGenre(m.genres) && m.format !== 'NOVEL')
       .map(mangaMetadata).filter((m) => m && !seen.has(m.id) && seen.add(m.id));
     return { items, hasNextPage: Boolean(data.pageInfo?.hasNextPage), page };
   } finally { clearTimeout(timer); }
@@ -69,7 +69,7 @@ export async function fetchMangaPopular({ page = 1, fetchImpl = anilistFetch, ti
     const data = (await response.json())?.data?.Page;
     if (!data?.media) throw new Error('anilist_no_popularity');
     // الرواية الخفيفة ليست بطاقة مانجا: باسم مانجاها نفسه كانت تصير بطاقة ثانية بمرجع واحد
-    const items = data.media.filter((m) => !m.isAdult && !adultGenre(m.genres) && m.format !== 'NOVEL').map(mangaMetadata).filter((w, i, all) => w && all.findIndex((x) => x.id === w.id) === i);
+    const items = data.media.filter((m) => !m.isAdult && !adultGenre(m.genres) && !ecchiGenre(m.genres) && m.format !== 'NOVEL').map(mangaMetadata).filter((w, i, all) => w && all.findIndex((x) => x.id === w.id) === i);
     return { items, hasNextPage: Boolean(data.pageInfo?.hasNextPage), page };
   } catch (primaryError) {
     // A provider outage must not turn global popularity back into source ranking.

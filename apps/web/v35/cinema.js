@@ -25,6 +25,7 @@ import { glyph } from './icons.js';
 import { revealIn } from './motion.js';
 import * as engine from '../lib/anime-engine.js';
 import { GENRES_AR, TYPE_AR, displayTitle } from '../lib/cinema-meta.js';
+import { imdbBackdrop, officialArt } from '../lib/official-art.js';
 import { tagWork } from '../lib/removed-works.js';
 import { routeFailureMessage } from '../lib/source-states.js';
 import { mergeWork } from '../lib/cinema-identity.js';
@@ -113,7 +114,7 @@ export function remainingAr(position, duration) {
  * واحد من القائمة لا نعرضه لبقيتها.
  */
 export function chartLines(items, genre = (g) => g) {
-  const list = items.slice(0, 12);
+  const list = items.slice(0, 13);
   const rated = list.length > 0 && list.every((m) => Number.isFinite(m.rating) && m.rating > 0);
   return list.map((m) => [rated ? `★ ${m.rating.toFixed(1)}` : null, m.year, (m.genres ?? []).slice(0, 2).map(genre).join('، ')].filter(Boolean).join(' · '));
 }
@@ -176,8 +177,8 @@ export function homeLists(year = new Date().getFullYear()) {
   return {
     movies: { title: 'أفلام رائجة الآن', type: 'movie', id: 'top', genre: '' },
     series: { title: 'مسلسلات يتابعها الجميع', type: 'series', id: 'top', genre: '' },
-    topMovies: { title: 'أعلى الأفلام تقييمًا', type: 'movie', id: 'imdbRating', genre: '' },
-    topSeries: { title: 'أعلى المسلسلات تقييمًا', type: 'series', id: 'imdbRating', genre: '' },
+    topMovies: { title: 'أعلى الأفلام تقييمًا', type: 'movie', id: 'rated', genre: '' },
+    topSeries: { title: 'أعلى المسلسلات تقييمًا', type: 'series', id: 'rated', genre: '' },
     fresh: { title: `جديد ${year}`, type: 'movie', id: 'year', genre: String(year) },
   };
 }
@@ -363,8 +364,13 @@ export function createCinema(deps) {
     const art = el('span', 'cn-poster-art');
     art.append(image(m.poster));
     const meta = el('span', 'cn-poster-meta');
+    // التقييم ثم السنة، كبطاقة الأنمي والمانجا: ترتيب واحد ونجمة واحدة في الأقسام
+    if (m.rating) {
+      const rate = el('span', 'cn-poster-rate');
+      rate.innerHTML = `${glyph('star', { size: 10, filled: true })}<b>${m.rating.toFixed(1)}</b>`;
+      meta.append(rate);
+    }
     meta.append(el('span', null, String(m.year ?? TYPE_AR[m.type] ?? '')));
-    if (m.rating) meta.append(el('span', 'cn-poster-rate', `★ ${m.rating.toFixed(1)}`));
     c.append(art, text('span', 'cn-poster-title', displayTitle(m)), meta);
     return opener(c, m);
   }
@@ -381,7 +387,7 @@ export function createCinema(deps) {
     const art = el('span', 'cn-wide-art');
     // البطاقة عريضة: الخلفية العريضة دائمًا، لا الملصق الطولي مضغوطًا (ملاحظة المالك). الأعمال الآتية من الحساب
     // بلا خلفية محفوظة تأخذ خلفية IMDb الرسمية بمعرّفها، والملصق آخر بديل
-    const wide = w.background ?? (/^tt\d+$/.test(String(w.id)) ? `https://images.metahub.space/background/medium/${w.id}/img` : null);
+    const wide = officialArt(w.background) ?? imdbBackdrop(w.id);
     art.append(image(wide ?? w.poster, 'cn-img', { fallback: wide ? w.poster : null }));
     const bar = el('span', 'cn-progress');
     const fill = el('i');
@@ -470,6 +476,7 @@ export function createCinema(deps) {
   var cinemaHomeSection$;
   function cinemaHomeSection() {
     return (cinemaHomeSection$ ??= createCinemaHome({
+      get genreAr() { return genreAr; },
       get el() { return el; },
       get button() { return button; },
       get state() { return state; },
@@ -488,6 +495,7 @@ export function createCinema(deps) {
       get genreGrid() { return genreGrid; },
       get openDiscover() { return openDiscover; },
       get q() { return q; },
+      get openWork() { return openWork; },
       get slim() { return slim; },
     }));
   }
@@ -1464,5 +1472,5 @@ export function createCinema(deps) {
   }
   /** تغيّر ما تعرضه الرئيسية من الإعدادات (صفوف الإضافات): تُرسم من بياناتها المحفوظة، بلا طلب جديد. */
   function refreshHome() { if (state.home) renderHome(state.home); }
-  return { show, loadHome, refreshHome, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  return { show, loadHome, refreshHome, homeData: () => state.home, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }

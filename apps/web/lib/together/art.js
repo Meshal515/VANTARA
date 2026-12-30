@@ -7,6 +7,7 @@
  * لا شعار؟ الاسم الطبيعي يظهر بدلًا منه — لا تخمين.
  */
 import { anilistFetch } from '../anilist.js';
+import { officialArt } from '../official-art.js';
 
 const CACHE_PREFIX = 'vantara.tgart.';
 const TTL_MS = 3 * 24 * 60 * 60_000;
@@ -84,7 +85,7 @@ export function aniZipArt(anilistId, { fetchImpl = globalThis.fetch, now = Date.
   if (signals.some(s => s.aborted)) return Promise.resolve(null);
   const key = `az4-${anilistId}`;
   const hit = cached(key, now);
-  if (hit) return Promise.resolve(hit);
+  if (hit) return Promise.resolve({ ...hit, fanart: officialArt(hit.fanart) }); // محفوظ قبل القائمة
   // جلب من داخل جلب لا ينضم لمشترك: عملان كل منهما «بديل» للآخر (ALTERNATIVE) كانا ينتظران بعضهما حتى المهلة
   const slot = _budget ? Symbol(key) : key;
   let entry = inflight.get(slot);
@@ -168,7 +169,7 @@ async function aniZip(anilistId, fetchImpl, now, depth, budget) {
   // يُعتمد: كثيرًا ما يكون أيقونة مربعة بخلفية لا شعارًا شفافًا — الشعار من metahub وحده
   const image = (type) => (Array.isArray(d?.images) ? d.images : []).find((i) => i?.coverType === type && /^https:\/\//.test(i?.url ?? ''))?.url ?? null;
   let imdb = /^tt\d+$/.test(d?.mappings?.imdb_id ?? '') ? d.mappings.imdb_id : null;
-  let fanart = image('Fanart');
+  let fanart = officialArt(image('Fanart'));
   // فشل عابر (429، 5xx، انقطاع) في ani.zip أو البحث عن IMDb لا يُحفظ 3 أيام: الفتح التالي يعيد المحاولة
   let settled = !aniZipTransient;
   if (!imdb) {

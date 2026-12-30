@@ -3,13 +3,14 @@ import { featureSource } from '../test-support/feature-source.js';
 import { parseHTML } from 'linkedom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { episodeStill } from '../lib/anime-art.js';
+import { officialBackdrops } from '../lib/official-art.js';
 
 // Execute the production closure against image/network and DOM boundaries. HERO_IMPL
 // lets the independently supplied replacement run before root integrates anime.js.
 const source = featureSource(process.env.HERO_IMPL ?? new URL('./anime.js', import.meta.url));
 const a = source.indexOf('  function paintHero(');
 const b = source.indexOf('  async function seriesBackdrop(', a);
-const make = new Function('state', 'artOf', 'resumePoint', 'heroPlan', 'episodeStill', 'heroMemory', 'seriesBackdrop', 'paintLook', 'settleWork', `${source.slice(a, b)}; return paintHero;`);
+const make = (...deps) => new Function('officialBackdrops', 'state', 'artOf', 'resumePoint', 'heroPlan', 'episodeStill', 'heroMemory', 'seriesBackdrop', 'paintLook', 'settleWork', `${source.slice(a, b)}; return paintHero;`)(officialBackdrops, ...deps);
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 function setup({ look = 'episode', banner = 'https://img/banner.jpg', poster = 'https://img/poster.jpg', art = null } = {}) {
@@ -36,7 +37,7 @@ it('requeues a preempted valid poster when newly arrived preferred backgrounds f
   const firstPoster = t.made[0];
   t.m.banner = 'https://img/broken-banner.jpg';
   t.paint();
-  t.art({ imdb: 'tt123' });
+  t.art({ imdb: 'tt0388629' });
   t.paint();
   expect(firstPoster.getAttribute('src')).toBeNull();
   t.made.find(im => im.src === t.m.banner).onerror();
@@ -59,14 +60,14 @@ it('starts a clear banner immediately in episode mode while metadata is pending'
 });
 
 it('starts the available fallback alongside preferred art with at most two loads', () => {
-  const t = setup({ look: 'core', art: { imdb: 'tt123' } }); t.paint(); t.paint();
-  expect(t.made.map(i => i.src)).toEqual(['https://images.metahub.space/background/large/tt123/img', 'https://img/banner.jpg']);
+  const t = setup({ look: 'core', art: { imdb: 'tt0388629' } }); t.paint(); t.paint();
+  expect(t.made.map(i => i.src)).toEqual(['https://images.metahub.space/background/large/tt0388629/img', 'https://img/banner.jpg']);
 });
 
 it('a delayed worse image cannot cover a decoded preferred image', async () => {
   const t = setup({ look: 'core', banner: null }); t.paint();
   const posterLoad = t.made[0].onload;
-  t.art({ imdb: 'tt123' }); t.paint();
+  t.art({ imdb: 'tt0388629' }); t.paint();
   const preferred = t.made.find(i => i.src.includes('/background/large/'));
   preferred.onload(); await tick(); posterLoad(); await tick(700);
   expect(t.shown()).toEqual([preferred.src]);
@@ -75,7 +76,7 @@ it('a delayed worse image cannot cover a decoded preferred image', async () => {
 it('upgrades the same episode to HD after decode while keeping the old still visible', async () => {
   const t = setup({ banner: null, art: low }); t.paint(); t.made[0].onload(); await tick();
   const shown = t.made[0].src;
-  t.art({ ...low, hd: { 1: { src: 'https://episodes.metahub.space/tt1/1/1/original.jpg', mid: 'https://episodes.metahub.space/tt1/1/1/w780.jpg' } } }); t.paint();
+  t.art({ ...low, hd: { 1: { src: 'https://episodes.metahub.space/tt0388629/1/1/original.jpg', mid: 'https://episodes.metahub.space/tt0388629/1/1/w780.jpg' } } }); t.paint();
   const hd = t.made.find(i => i.src.endsWith('original.jpg'));
   expect(hd).toBeTruthy();
   let decoded; hd.decode = () => new Promise(r => { decoded = r; }); hd.onload(); await tick();
@@ -94,7 +95,7 @@ it('an episode target change replaces the former episode instead of comparing it
 });
 
 it('a stalled source moves to its fallback after a bounded attempt and cannot revive later', async () => {
-  const t = setup({ look: 'core', banner: null, poster: null, art: { imdb: 'tt123' } }); t.paint();
+  const t = setup({ look: 'core', banner: null, poster: null, art: { imdb: 'tt0388629' } }); t.paint();
   const late = t.made[0].onload;
   await tick(6001);
   const medium = t.made.find(i => i.src.includes('/background/medium/'));
@@ -111,7 +112,7 @@ it('callbacks from a previous view cannot append into either current or old hero
 
 it('an earlier transition cleanup cannot remove the newer hero image', async () => {
   const t = setup({ look: 'core' }); t.paint(); t.made[0].onload(); await tick(300);
-  t.art({ imdb: 'tt123' }); t.paint(); const preferred = t.made.find(i => i.src.includes('/background/large/'));
+  t.art({ imdb: 'tt0388629' }); t.paint(); const preferred = t.made.find(i => i.src.includes('/background/large/'));
   preferred.onload(); await tick(350);
   expect(t.shown()).toContain(preferred.src);
   await tick(400); expect(t.shown()).toEqual([preferred.src]);

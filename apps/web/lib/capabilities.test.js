@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RELEASE, releaseNotesFor } from './release.js';
+import { RELEASE, releaseNotesFor, unseenRelease } from './release.js';
 import { supportedList, supports } from './capabilities.js';
 
 const release = {
@@ -60,5 +60,18 @@ describe('translation and Rafiq (paid keys): Debug only (owner, 5 Dec 2026)', ()
   // قرار أحدث (المالك، 30 ديسمبر 2026): المفتاح يضعه الشخص من التطبيق على جهازه أو خادمه، فلا خادم بعينه للترجمة
   it('in Debug, translation on any server: the person brings the key', () => {
     for (const keyedServer of [true, false]) expect(supports('translation', { platform: 'apk', release, debug: true, keyedServer })).toBe(true);
+  });
+});
+
+describe('«ما الجديد» لا يتكرر مع كل تحديث', () => {
+  const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
+  it('الإصدار الحالي عُرض من قبل: لا يظهر مرة أخرى مهما تكرر التحديث', () => {
+    const storage = memory();
+    expect([1, 2, 3].map(() => unseenRelease(storage))).toEqual([false, false, false]);
+  });
+  it('إصدار جديد يظهر مرة واحدة فقط', () => {
+    const storage = memory();
+    const next = [{ version: '9.0.0', items: [] }];
+    expect([unseenRelease(storage, next), unseenRelease(storage, next)]).toEqual([true, false]);
   });
 });

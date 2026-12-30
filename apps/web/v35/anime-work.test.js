@@ -211,7 +211,7 @@ it('hero: starts available art immediately and requests preferred IMDb artwork w
     if (String(url).startsWith('https://api.ani.zip/')) {
       // ربط IMDb يصل بعد بيانات AniList: هذا السباق كان يثبّت بانر AniList
       await new Promise(resolve => { finishArt = resolve; });
-      return { ok: true, json: async () => ({ mappings: { imdb_id: 'tt26743760' }, episodes: {} }) };
+      return { ok: true, json: async () => ({ mappings: { imdb_id: 'tt0388629' }, episodes: {} }) };
     }
     return anilist(url, init);
   }));
@@ -222,7 +222,7 @@ it('hero: starts available art immediately and requests preferred IMDb artwork w
   expect(heroSrcs()).toContain('https://img/banner.jpg');
   finishArt();
   await settle();
-  expect(heroSrcs()).toContain('https://images.metahub.space/background/large/tt26743760/img');
+  expect(heroSrcs()).toContain('https://images.metahub.space/background/large/tt0388629/img');
   anime.leaveDetail();
 });
 

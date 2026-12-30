@@ -1,0 +1,407 @@
+{
+ "note": "أعمال مفتوحة الرخصة تسمح بالاستعمال التجاري مع نسبتها لأصحابها. استعمالها هنا للمعاينة داخل «المظهر» وحدها، بعد قص ومعالجة.",
+ "items": [
+  {
+   "key": "manga3",
+   "work": "That feeling when you get a new skill",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/misc/low-res/2022-11-24_that-feeling-when-you-get-a-new-skill_by-David-Revoy.jpg",
+   "cover": [
+    0.5,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.5,
+    0.4,
+    1
+   ],
+   "tone": 1,
+   "keep": "red"
+  },
+  {
+   "key": "manga1",
+   "work": "Guy in black, expressions",
+   "author": "Morevna Project",
+   "license": "CC BY 4.0",
+   "page": "https://morevnaproject.org/anime/gallery/",
+   "url": "https://morevnaproject.org/wp-content/uploads/2019/12/2019-12-26-guy-in-black-expressions-1024x1002.png",
+   "cover": [
+    0.73,
+    0.2,
+    0.4
+   ],
+   "wide": [
+    0.52,
+    0.2,
+    0.39
+   ]
+  },
+  {
+   "key": "manga2",
+   "work": "Inktober: Gigantic",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/sketchbook/low-res/2017-10-10_inktober2017_gigantic_by-David-Revoy.jpg",
+   "cover": [
+    0.5,
+    0.5,
+    0.88
+   ],
+   "wide": [
+    0.5,
+    0.55,
+    0.5
+   ]
+  },
+  {
+   "key": "manga4",
+   "work": "Inktober: Graceful",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/sketchbook/low-res/2017-10-17_inktober2017_graceful_by-David-Revoy.jpg",
+   "cover": [
+    0.52,
+    0.5,
+    0.9
+   ],
+   "wide": [
+    0.5,
+    0.35,
+    1
+   ]
+  },
+  {
+   "key": "manga5",
+   "work": "Inktober: Divided",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/sketchbook/low-res/2017-10-02_inktober2017_divided_by-David-Revoy.jpg",
+   "cover": [
+    0.42,
+    0.5,
+    0.9
+   ],
+   "wide": [
+    0.5,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "manga6",
+   "work": "Koschei, human form",
+   "author": "Morevna Project",
+   "license": "CC BY 4.0",
+   "page": "https://morevnaproject.org/anime/gallery/",
+   "url": "https://morevnaproject.org/wp-content/uploads/2019/12/koschei-human-2019-12-03-1024x580.png",
+   "cover": [
+    0.5,
+    0.42,
+    0.84
+   ],
+   "wide": [
+    0.5,
+    0.45,
+    1
+   ],
+   "tone": 1
+  },
+  {
+   "key": "manga7",
+   "work": "Inktober: Deep",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/sketchbook/low-res/2017-10-20_inktober2017_deep_by-David-Revoy.jpg",
+   "cover": [
+    0.5,
+    0.36,
+    0.62
+   ],
+   "wide": [
+    0.5,
+    0.42,
+    0.6
+   ]
+  },
+  {
+   "key": "anime3",
+   "work": "Warrior",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/misc/low-res/2025-01-08_Warrior_by-David-Revoy.jpg",
+   "cover": [
+    0.54,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.5,
+    0.4,
+    1
+   ]
+  },
+  {
+   "key": "anime1",
+   "work": "Random armored angel sketch",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/misc/low-res/2022-12-05_Random-armored-angel-sketch_by-David-Revoy.jpg",
+   "cover": [
+    0.66,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.5,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "anime2",
+   "work": "Discuss with the dragon",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/misc/low-res/2022-10-25_Discuss-with-the-dragon_by-David-Revoy.jpg",
+   "cover": [
+    0.68,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.6,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "anime4",
+   "work": "Shichimi",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2019-10-19_Shichimi_by-David-Revoy.jpg",
+   "cover": [
+    0.66,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.5,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "anime5",
+   "work": "A Drink Alone",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/misc/low-res/2025-05-05_A-Drink-Alone_by-David-Revoy.jpg",
+   "cover": [
+    0.5,
+    0.5,
+    0.98
+   ],
+   "wide": [
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "key": "anime6",
+   "work": "Hibiki",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/misc/low-res/2020-01-08_Hibiki_by-David-Revoy.jpg",
+   "cover": [
+    0.5,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.5,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "anime7",
+   "work": "Just Found You",
+   "author": "David Revoy",
+   "license": "CC BY 4.0",
+   "page": "https://www.peppercarrot.com",
+   "url": "https://www.peppercarrot.com/0_sources/0ther/misc/low-res/2023-09-03_Just-Found-You_by-David-Revoy.jpg",
+   "cover": [
+    0.5,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.5,
+    0.4,
+    1
+   ]
+  },
+  {
+   "key": "cinema6",
+   "work": "Charge",
+   "author": "Blender Studio",
+   "license": "CC BY 4.0",
+   "page": "https://studio.blender.org",
+   "url": "https://studio.blender.org/files/public/header/project/f6/76/f67601c6f69b2d7f65a5e5d97e73c4d7.png",
+   "cover": [
+    0.63,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.62,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "cinema1",
+   "work": "Sintel",
+   "author": "Blender Foundation | www.sintel.org",
+   "license": "CC BY 3.0",
+   "page": "https://durian.blender.org/sharing/",
+   "url": "https://studio.blender.org/files/public/header/project/c0/91/c091f1c8d6aacd18e0285989b69587d3.png",
+   "cover": [
+    0.68,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.6,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "cinema2",
+   "work": "Tears of Steel",
+   "author": "(CC) Blender Foundation | mango.blender.org",
+   "license": "CC BY 3.0",
+   "page": "https://mango.blender.org/sharing/",
+   "url": "https://studio.blender.org/files/public/header/project/ff/67/ff6786ca1342e226ffb64ddbf6a31e52.png",
+   "cover": [
+    0.62,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.62,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "cinema3",
+   "work": "Singularity",
+   "author": "Blender Studio",
+   "license": "CC BY 4.0",
+   "page": "https://studio.blender.org",
+   "url": "https://studio.blender.org/files/public/header/project/77/d2/77d22fd704cf7ee46e009032d2d906a6.webp",
+   "cover": [
+    0.62,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.5,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "cinema4",
+   "work": "Spring",
+   "author": "Blender Studio",
+   "license": "CC BY 4.0",
+   "page": "https://studio.blender.org",
+   "url": "https://studio.blender.org/files/public/header/project/e5/0f/e50f13c31a485f3a05d4983f1b4ab7ee.png",
+   "cover": [
+    0.67,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.62,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "cinema5",
+   "work": "Hero",
+   "author": "Blender Studio",
+   "license": "CC BY 4.0",
+   "page": "https://studio.blender.org",
+   "url": "https://studio.blender.org/files/public/header/project/2e/cb/2ecb2976719298685517e7a559f7f770.png",
+   "cover": [
+    0.55,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.6,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "cinema7",
+   "work": "Sprite Fright",
+   "author": "Blender Studio",
+   "license": "CC BY 4.0",
+   "page": "https://studio.blender.org",
+   "url": "https://studio.blender.org/files/public/header/project/ff/3d/ff3d8a8048e767cbc92d6489404924b2.jpg",
+   "cover": [
+    0.66,
+    0.5,
+    1
+   ],
+   "wide": [
+    0.66,
+    0.5,
+    1
+   ]
+  },
+  {
+   "key": "geometry",
+   "work": "A Geometry of Sleep",
+   "author": "من المالك، 30 ديسمبر 2026",
+   "license": "VANTARA",
+   "logo": "geometry-logo.webp"
+  },
+  {
+   "key": "room",
+   "work": "Room Without Noon",
+   "author": "من المالك، 30 ديسمبر 2026",
+   "license": "VANTARA",
+   "logo": "room-logo.webp"
+  },
+  {
+   "key": "knuckle",
+   "work": "Knuckle Weather",
+   "author": "من المالك، 30 ديسمبر 2026",
+   "license": "VANTARA",
+   "logo": "knuckle-logo.webp"
+  }
+ ]
+}

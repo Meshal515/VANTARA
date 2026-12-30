@@ -261,3 +261,87 @@
 }
 @media (min-width: 1100px) { .v35 .ah-hero--expand .xb { --xb-side: 56px; } }
 @media (hover: hover) and (pointer: fine) { .v35 .xb-panel[aria-selected='false']:hover .xb-dim { opacity: 0.12 !important; } }
+
+/* ═════════════ الرئيسية كاملة، من البنر لآخر صف (المالك، 30 ديسمبر) ═════════════
+ * «اشتغلوا على كل جزء في الرئيسية». قيس بحساب ممتلئ على 390 و1440، وهذه القواعد لكل ما تحت البنر. */
+
+/* ── السطر الثاني يلي الاسم مباشرة: كان بينهما فراغ سطر محجوز لكل اسم قصير ── */
+.v35 #homeSections .card-strip--covers .work-title { min-height: 0; }
+.v35 #homeSections .card-strip--covers .work-meta:empty { display: none; }
+.v35 :is(.an-home, .cn-home) :is(.an-card-meta, .cn-poster-meta) { align-self: start; margin-top: 0; }
+
+/* ── التقييم: نجمة ذهبية ثم رقم ثم سنة، في الأقسام الثلاثة ── */
+.v35 #homeSections .work-score .icon { color: var(--gold); }
+.v35 .cn-poster-rate { display: inline-flex; align-items: center; gap: 3px; direction: ltr; }
+.v35 .cn-poster-rate .icon { width: 10px; height: 10px; color: var(--gold); }
+.v35 .cn-poster-rate b { font-weight: 600; }
+
+/* آخر تحديثات السينما: الحلقة سطر، ووقتها تحته */
+.v35.v35 .cn-poster-meta--event { display: grid; gap: 1px; }
+.v35 .cn-poster-meta--event b { font-weight: 700; color: var(--text-1); }
+
+/* ── تابع القراءة: النص بمحاذاة وسط الغلاف، وكتاب مفتوح في الطرف ── */
+.v35 #mangaHome .card-strip--resume .work-card {
+  grid-template-columns: 62px minmax(0, 1fr) 40px;
+  grid-template-rows: 1fr auto auto auto 1fr;
+  column-gap: 14px;
+}
+.v35 #mangaHome .card-strip--resume .work-title { grid-area: 2 / 2; margin-top: 0; -webkit-line-clamp: 1; }
+.v35 #mangaHome .card-strip--resume .work-meta { grid-area: 3 / 2; }
+.v35 #mangaHome .card-strip--resume .work-when { grid-area: 4 / 2; align-self: start; margin-top: 4px; }
+.v35 #mangaHome .card-strip--resume .work-go {
+  grid-area: 1 / 3 / -1 / 3;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+.v35 .work-go { display: none; }
+
+/* ── القوائم المرتّبة: رقم واحد الشكل في المانجا والسينما ── */
+.v35 #mangaHome .card-strip--chart .work-card { grid-template-columns: 34px 52px minmax(0, 1fr); }
+.v35 #mangaHome .card-strip--chart .work-card::before,
+.v35 #mangaHome .card-strip--chart .work-card:nth-child(-n + 3)::before {
+  align-self: center;
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1;
+  color: var(--text-3);
+}
+.v35 .cn-chart-copy .cn-poster-rate { font-size: 12px; }
+
+/* ── آخر التحديثات في المانجا: صف مضغوط بلا فراغ تحته ── */
+.v35 #mangaHome .card-strip--grid .work-card { grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; }
+.v35 #mangaHome .card-strip--grid .work-title { grid-row: 2; -webkit-line-clamp: 1; }
+.v35 #mangaHome .card-strip--grid .work-meta { grid-row: 3; margin-top: 5px; padding-bottom: 0; border-bottom: 0; }
+
+/* ── الكمبيوتر: صفوف مكتملة ──
+ * صف أخير ناقص تحت صف كامل يُخفى، و«الكل» يفتح البقية. كان في «تابع المشاهدة» بطاقة وحيدة ونصف شاشة فارغ. */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .v35 .ah-cw-rail .an-strip,
+  .v35 .cn-home .cn-strip:has(> .cn-wide) { --cols: 3; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 24px 18px; }
+  @container (min-width: 1240px) { .v35 :is(.ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) { --cols: 4; } }
+  @container (min-width: 1540px) { .v35 :is(.ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) { --cols: 5; } }
+  /* صفّان على الأكثر للعريضة */
+  @container (max-width: 1239px) { .v35 :is(.an-home .ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) > :nth-child(n + 7) { display: none; } }
+  @container (min-width: 1240px) and (max-width: 1539px) { .v35 :is(.an-home .ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) > :nth-child(n + 9) { display: none; } }
+  @container (min-width: 1540px) { .v35 :is(.an-home .ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) > :nth-child(n + 11) { display: none; } }
+
+  @container (max-width: 859px) { .v35 :is(.an-home .an-rail:not(.an-rail--top, .ah-cw-rail, .ah-wk) > .an-strip, .cn-home .cn-strip:not(:has(> .cn-wide)), #homeSections .card-strip--covers) > :nth-child(4n + 5):nth-last-child(-n + 3), .v35 :is(.an-home .an-rail:not(.an-rail--top, .ah-cw-rail, .ah-wk) > .an-strip, .cn-home .cn-strip:not(:has(> .cn-wide)), #homeSections .card-strip--covers) > :nth-child(4n + 5):nth-last-child(-n + 3) ~ * { display: none; } }
+  @container (min-width: 860px) and (max-width: 1139px) { .v35 :is(.an-home .an-rail:not(.an-rail--top, .ah-cw-rail, .ah-wk) > .an-strip, .cn-home .cn-strip:not(:has(> .cn-wide)), #homeSections .card-strip--covers) > :nth-child(5n + 6):nth-last-child(-n + 4), .v35 :is(.an-home .an-rail:not(.an-rail--top, .ah-cw-rail, .ah-wk) > .an-strip, .cn-home .cn-strip:not(:has(> .cn-wide)), #homeSections .card-strip--covers) > :nth-child(5n + 6):nth-last-child(-n + 4) ~ * { display: none; } }
+  @container (min-width: 1140px) and (max-width: 1419px) { .v35 :is(.an-home .an-rail:not(.an-rail--top, .ah-cw-rail, .ah-wk) > .an-strip, .cn-home .cn-strip:not(:has(> .cn-wide)), #homeSections .card-strip--covers) > :nth-child(6n + 7):nth-last-child(-n + 5), .v35 :is(.an-home .an-rail:not(.an-rail--top, .ah-cw-rail, .ah-wk) > .an-strip, .cn-home .cn-strip:not(:has(> .cn-wide)), #homeSections .card-strip--covers) > :nth-child(6n + 7):nth-last-child(-n + 5) ~ * { display: none; } }
+  @container (min-width: 1420px) and (max-width: 1699px) { .v35 :is(.an-home .an-rail:not(.an-rail--top, .ah-cw-rail, .ah-wk) > .an-strip, .cn-home .cn-strip:not(:has(> .cn-wide)), #homeSections .card-strip--covers) > :nth-child(7n + 8):nth-last-child(-n + 6), .v35 :is(.an-home .an-rail:not(.an-rail--top, .ah-cw-rail, .ah-wk) > .an-strip, .cn-home .cn-strip:not(:has(> .cn-wide)), #homeSections .card-strip--covers) > :nth-child(7n + 8):nth-last-child(-n + 6) ~ * { display: none; } }
+  @container (min-width: 1700px) { .v35 :is(.an-home .an-rail:not(.an-rail--top, .ah-cw-rail, .ah-wk) > .an-strip, .cn-home .cn-strip:not(:has(> .cn-wide)), #homeSections .card-strip--covers) > :nth-child(8n + 9):nth-last-child(-n + 7), .v35 :is(.an-home .an-rail:not(.an-rail--top, .ah-cw-rail, .ah-wk) > .an-strip, .cn-home .cn-strip:not(:has(> .cn-wide)), #homeSections .card-strip--covers) > :nth-child(8n + 9):nth-last-child(-n + 7) ~ * { display: none; } }
+  @container (max-width: 1239px) { .v35 :is(.an-home .ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) > :nth-child(3n + 4):nth-last-child(-n + 2), .v35 :is(.an-home .ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) > :nth-child(3n + 4):nth-last-child(-n + 2) ~ * { display: none; } }
+  @container (min-width: 1240px) and (max-width: 1539px) { .v35 :is(.an-home .ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) > :nth-child(4n + 5):nth-last-child(-n + 3), .v35 :is(.an-home .ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) > :nth-child(4n + 5):nth-last-child(-n + 3) ~ * { display: none; } }
+  @container (min-width: 1540px) { .v35 :is(.an-home .ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) > :nth-child(5n + 6):nth-last-child(-n + 4), .v35 :is(.an-home .ah-cw-rail .an-strip, .cn-home .cn-strip:has(> .cn-wide)) > :nth-child(5n + 6):nth-last-child(-n + 4) ~ * { display: none; } }
+  /* التصنيفات بحافة الصفوف نفسها (كانت أضيق منها بثمانية)، وهامش السينما هامش القسمين */
+  .v35 #animeHome .an-genres .ag-strip { padding-inline: var(--gutter); }
+  .v35 .cn-home { --cn-gutter: var(--gutter); }
+  /* جدول البث: عمودان يسعان الاسم بدل ثلاثة تقصّه */
+  .v35 .ah-wk .ah-list { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+}

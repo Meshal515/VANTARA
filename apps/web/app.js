@@ -19,7 +19,7 @@ import { watchDetachedImages } from './lib/detached-images.js';
 import { runMigrations } from './lib/migrations.js';
 import { supports } from './lib/capabilities.js';
 import { backFromUpdatePanel, openUpdatePanel } from './lib/update-panel.js';
-import { RELEASE, releaseNotesFor } from './lib/release.js';
+import { RELEASE, releaseNotesFor, unseenRelease } from './lib/release.js';
 import { createSync, deviceProofForServer } from './lib/sync.js';
 import { createOwnerSetup } from './lib/owner-setup.js';
 import { siblingSafeDeviceId } from './lib/session-store.js';
@@ -63,7 +63,6 @@ import { createPhoneNotify, notificationLinkTarget, phoneWanted } from './lib/ph
 import './lib/extension-engine.js';
 import { icon } from './lib/icons.js';
 import { glyph } from './v35/icons.js';
-import { buildCelebration, celebrationFor, markCelebrated } from './lib/celebrate.js';
 import { mountV35 } from './v35/shell.js';
 import { openSmartReader } from './v35/reader.js';
 import { openFrameViewer } from './v35/frame-viewer.js';
@@ -88,6 +87,8 @@ import { showForceUpdate } from './lib/force-update.js';
 import { showToast } from './lib/toast.js';
 import { createExitGuard } from './lib/back-exit.js';
 import { createSecurityNotice } from './screens/security-notice.js';
+import { createDiscordPublisher } from './lib/discord-presence.js';
+import { devicePresenceOn } from './lib/device-presence.js';
 import { assertChoiceContext, decide, readLocalChoices, setChoiceOwner, setChoiceWriter, setEntitlement, usedPackagesFrom, writeLocalChoices } from './lib/source-entitlement.js';
 import { startExtensionSync } from './lib/extension-sync.js';
 import { showExtensionConsent } from './lib/extension-consent.js';
@@ -243,6 +244,18 @@ function beatSoon() {
     if (document.visibilityState === 'visible') void sync.beat(presencePayload());
   }, 800);
 }
+
+/** «نشاطي على Discord» (ويندوز): يتبع ما يُقرأ ويُشاهد هنا، ومعه خصوصية الحساب ومفتاح هذا الجهاز. */
+const discord = createDiscordPublisher({
+  get: () => {
+    const me = sync?.user?.userId ?? null;
+    let privacy = {};
+    try { privacy = JSON.parse(sync?.row?.('settings', me)?.data ?? '{}') ?? {}; } catch { /* إعدادات لم تصل: لا شيء يُخفى أكثر من مفتاح الجهاز */ }
+    const ref = state.reading?.seriesId;
+    return { reading: state.reading, privacy, shares: devicePresenceOn(), cover: ref ? sync?.rows?.('work_views', (r) => r.user_id === me && r.series_ref === ref)[0]?.cover_url ?? null : null };
+  },
+});
+globalThis.addEventListener?.('vantara:discord', () => discord.update());
 
 const securityNotice = createSecurityNotice({ getSync: () => sync, notify: showToast });
 
@@ -742,6 +755,7 @@ function screenV35(page) {
             : null;
           const same = next && state.reading?.watching && state.reading.seriesId === next.seriesId && state.reading.chapterNumber === next.chapterNumber;
           state.reading = next;
+          discord.update();
           if (!same || Date.now() - (state.watchBeatAt ?? 0) > 20_000) {
             state.watchBeatAt = Date.now();
             void sync.beat(presencePayload());
@@ -817,6 +831,7 @@ function screenSmartReader(target) {
       sendFrame: (payload) => sync.enqueue('frame.send', payload),
       setReading: (info) => {
         state.reading = info ? { ...info, seriesId: target.seriesRef, chapterId: null } : null;
+        discord.update();
         beatSoon();
       },
       immersive: (on) => void globalThis.Capacitor?.Plugins?.SystemUi?.immersive?.({ on }).catch?.(() => {}),
@@ -1685,42 +1700,12 @@ if ('serviceWorker' in navigator && globalThis.Capacitor?.getPlatform?.() !== 'a
     reloading = true;
     window.location.reload();
   });
-  if (supports('webUpdate')) void import('./pwa/update.js').then((m) => m.justUpdated() && setTimeout(() => !document.querySelector('.vcele') && !celebrationFor('pwa') && showWhatsNew(), 1500));
+  if (supports('webUpdate')) void import('./pwa/update.js').then((m) => m.justUpdated() && unseenRelease() && setTimeout(showWhatsNew, 1500));
 }
 
 /** نتيجة الفحص اليدوي: تأكيد تطبيق نسخة PWA الجاهزة. */
 function showWebUpdate(apply) {
   openUpdatePanel({ version: 'جاهز للتثبيت', current: appVersion() ?? RELEASE.version, action: 'حدّث وأعد الفتح', start: () => apply() });
-}
-
-/**
- * احتفال التحديث الكبير (lib/celebrate.js): مرة واحدة بعد الدخول لكل إصدار موسوم. هادئ وفخم:
- * الشعار بتوهج لون القسم، والعنوان، والجديد يدخل بندًا بندًا، وزر واحد.
- */
-function maybeCelebrate() {
-  if (!sync.signedIn || document.querySelector('.vcele')) return;
-  // ويندوز والمتصفح: بنود الكمبيوتر والويب؛ الأندرويد: بنوده
-  const platform = globalThis.VantaraDesktop || supports('webUpdate') ? 'pwa' : 'apk';
-  const release = celebrationFor(platform);
-  if (release) showCelebration(release);
-}
-
-function showCelebration(release) {
-  const { layer, button } = buildCelebration(document, release, glyph);
-  const previousBack = state.back;
-  const close = () => {
-    markCelebrated(release.version);
-    state.back = previousBack;
-    document.removeEventListener('keydown', onKey);
-    layer.classList.add('vcele--out');
-    setTimeout(() => layer.remove(), 260);
-  };
-  const onKey = (event) => event.key === 'Escape' && close();
-  button.addEventListener('click', close);
-  document.addEventListener('keydown', onKey);
-  state.back = () => (close(), true);
-  document.body.append(layer);
-  button.focus({ preventScroll: true });
 }
 
 /** «ما الجديد» مرة بعد تحديث طبّقه الشخص: المشترك + ما يخص منصته. */
@@ -2190,7 +2175,6 @@ async function boot() {
     // جلسة قائمة (أو مرآة محلية حتى لو انتهى التوكن أو انقطع الإنترنت): نفتح الرئيسية فورًا
     startHeartbeat();
     await go({ name: 'home' });
-    setTimeout(maybeCelebrate, 1200);
     if (!sync.signedIn) {
       void sync.refreshSession().then(() => sync.pull()).catch(() => {});
     } else {

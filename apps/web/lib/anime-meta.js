@@ -1,4 +1,5 @@
 import { isRemovedAny } from './removed-works.js';
+import { officialArt } from './official-art.js';
 import { anilistFetch } from './anilist.js';
 /**
  * بيانات الأنمي الوصفية — من AniList (GraphQL عام، مجاني، يسمح بالطلب من المتصفح).
@@ -90,7 +91,7 @@ export function normalize(m) {
     native: m.title?.native ?? null,
     poster: m.coverImage?.extraLarge || m.coverImage?.large || null,
     posterSmall: m.coverImage?.large || m.coverImage?.extraLarge || null,
-    banner: m.bannerImage || null,
+    banner: officialArt(m.bannerImage),
     color: m.coverImage?.color || null,
     genres: m.genres ?? [],
     score: m.averageScore ? m.averageScore / 10 : null,

@@ -10,6 +10,7 @@
  * والـPWA لها جسر حقيقي بنفس الواجهة: محركات ويب عبر جالب الويب.
  */
 
+import { imdbBackdrop } from './official-art.js';
 import { verifySourceDomains, nativeVerificationPlugin } from './source-verification.js';
 import { addonCopies } from '../addons/video.js';
 import { getAddonRuntime } from '../addons/runtime.js';
@@ -826,7 +827,7 @@ export async function open(args) {
   if (args.subtitleIdentity) args = { ...args, subtitleIdentity };
   // شعار وخلفية Stremio نفسيهما من رقم IMDb إن لم تمرّرهما الصفحة
   const imdb = args.subtitleIdentity?.externalIds?.imdb;
-  if (/^tt\d+$/.test(imdb ?? '')) args = { ...args, logo: args.logo ?? `https://images.metahub.space/logo/medium/${imdb}/img`, backdrop: args.backdrop ?? `https://images.metahub.space/background/medium/${imdb}/img` };
+  if (/^tt\d+$/.test(imdb ?? '')) args = { ...args, logo: args.logo ?? `https://images.metahub.space/logo/medium/${imdb}/img`, backdrop: args.backdrop ?? imdbBackdrop(imdb) };
   if (addonSubtitleProviders) args = { ...args, addonSubtitleProviders };
   if (accent) args = { ...args, accent };
   // التأثير الزجاجي كما يطبّقه الويب فعلًا (syncGlass يزيله مع «تقليل الشفافية» أو الدرجة off): المشغّل الأصلي يلبس

@@ -233,3 +233,29 @@ export function readHome() {
     menu: { x, y, reachable: Boolean(document.elementFromPoint(x, y)?.closest('button') === menu) },
   };
 }
+
+/** ما تحت البنر بأساليب التطبيق نفسه: خط أزرار القشرة الظاهرة، وبطاقة غلاف باسم قصير، وبطاقة «تابع القراءة». */
+export function readHomeRows() {
+  const root = document.querySelector('.v35');
+  const face = (n) => getComputedStyle(n).fontFamily.split(',')[0].replace(/["']/g, '').trim();
+  const want = face(root);
+  const wrongFont = [...root.querySelectorAll('button')].filter((b) => b.textContent.trim() && b.getBoundingClientRect().width && face(b) !== want && face(b) !== 'Inter').slice(0, 5).map((b) => [b.className, face(b)]);
+  document.getElementById('designStage')?.remove();
+  const stage = document.createElement('div');
+  stage.id = 'designStage';
+  stage.className = 'v35';
+  stage.dataset.section = 'manga';
+  stage.dir = 'rtl';
+  stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000';
+  stage.innerHTML = `<div id="mangaHome"><div id="homeSections">
+    <section class="section"><div class="card-strip card-strip--covers"><article class="work-card"><div class="work-card-frame"><div class="poster"></div></div><div class="work-title" dir="auto">Berserk</div><div class="work-meta">الفصل 33</div><div class="work-facts"></div></article></div></section>
+    <section class="section"><div class="card-strip card-strip--resume"><article class="work-card"><div class="work-card-frame"><div class="poster"></div></div><div class="work-title" dir="auto">Berserk</div><div class="work-meta">الفصل 33</div><div class="work-facts"></div><div class="work-when">آخر قراءة أمس</div><span class="work-go">x</span></article></div></section></div></div>`;
+  document.body.append(stage);
+  const box = (s) => stage.querySelector(s).getBoundingClientRect();
+  const go = box('.card-strip--resume .work-go'), card = box('.card-strip--resume .work-card');
+  return {
+    celebration: Boolean(document.querySelector('.vcele')), wrongFont,
+    gap: Math.round(box('.card-strip--covers .work-meta').top - box('.card-strip--covers .work-title').bottom),
+    book: go.width >= 32 && go.left >= card.left && go.right <= card.right && go.bottom <= card.bottom,
+  };
+}

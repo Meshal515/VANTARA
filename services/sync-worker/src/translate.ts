@@ -917,8 +917,8 @@ These regions came back without Arabic in the first pass. Each one is its own bu
  * لحاسبة الترجمة المقدّمة. الصفحات المحفوظة من قبل (لأي حساب) لا تُحسب.
  */
 /**
- * هل الترجمة مفتوحة لهذا الحساب؟ `TRANSLATE_USERS` إن ضُبط، وإلا من ترجم أكثر
- * الصفحات (صاحب الترجمة أثناء تطويرها). لا ترجمة إطلاقًا بعد = مفتوحة للجميع.
+ * هل الترجمة مفتوحة لهذا الحساب؟ مفتوحة لكل عضو فعّال (قرار المالك، 30 ديسمبر 2026: «انشرها عامة للكل»)؛ كانت لأكثر
+ * حساب ترجم وحده أثناء تطويرها. `TRANSLATE_USERS` إن ضُبط يقصرها على من فيه. السقف الشهري وحصة العضو يحميان الكلفة.
  */
 export async function translationAllowed(env: TranslationEnv, userId: string): Promise<boolean> {
   const list = (env.TRANSLATE_USERS ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
@@ -927,8 +927,7 @@ export async function translationAllowed(env: TranslationEnv, userId: string): P
     const row = await env.DB.prepare('SELECT username FROM accounts WHERE user_id = ?').bind(userId).first<{ username: string }>();
     return Boolean(row && list.includes(row.username.toLowerCase()));
   }
-  const top = await env.DB.prepare('SELECT created_by FROM translation_creator_totals ORDER BY page_count DESC, first_at LIMIT 1').first<{ created_by: string }>();
-  return !top || top.created_by === userId;
+  return Boolean(await env.DB.prepare("SELECT 1 AS ok FROM accounts WHERE user_id = ? AND lifecycle = 'ACTIVE' AND suspended_at IS NULL").bind(userId).first());
 }
 
 export async function handleTranslateUsage(env: TranslationEnv, userId: string, now: number, access?: { allowed: boolean; mine: boolean; managed: boolean; owner: boolean }): Promise<Response> {

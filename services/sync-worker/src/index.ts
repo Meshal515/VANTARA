@@ -3713,7 +3713,7 @@ export default {
       else if (path === '/v1/media' && request.method === 'POST') {
         response = await handleMediaUpload(request, env, userId, url, now);
       }
-      // الترجمة قيد التطوير: مقفلة إلا لمن فُتحت له (الحصة وحدها تجيب، لتقول للجهاز «مقفلة»)
+      // الترجمة لكل عضو فعّال ما لم يقصرها المالك على من يختار (الحصة وحدها تجيب، لتقول للجهاز «مقفلة»)
       else if (path.startsWith('/v1/translate/')) {
         // مفتاح المالك من لوحته، أو OPENAI_API_KEY القديم حتى يضعه. المعالجات لا ترى المفتاح: `access.fetch` يضيفه
         const access = await translationAccess(env, userId);

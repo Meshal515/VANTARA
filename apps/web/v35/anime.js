@@ -33,6 +33,7 @@ import { createServerSheet, describe as describeRoute, learnStart, sourceLabel }
 import { isChecking, isValid, validity } from '../lib/route-validity.js';
 import { duration as insightDuration } from './insights.js';
 import { episodeStill, episodeTitleOf, loadAnimeArt, loadHdStills } from '../lib/anime-art.js';
+import { officialBackdrops } from '../lib/official-art.js';
 import { bindRails } from './work-looks.js';
 import { buildMarkSheet } from './episode-marks.js';
 import { asButton, moreButton, openWatchMenu, watchMenuItems } from './watch-menu.js';
@@ -238,7 +239,8 @@ export function createAnime(deps) {
     if (!strip || !node) return;
     const s = strip.getBoundingClientRect();
     const n = node.getBoundingClientRect();
-    const delta = align === 'start' ? n.right - s.right : n.left + n.width / 2 - (s.left + s.width / 2);
+    // البداية بعد حشوة الشريط: كان المختار يلتصق بحافة الشاشة ويُقصّ
+    const delta = align === 'start' ? n.right - s.right + (Number.parseFloat(getComputedStyle(strip).paddingInlineStart) || 0) : n.left + n.width / 2 - (s.left + s.width / 2);
     if (Math.abs(delta) > 1) strip.scrollBy?.({ left: delta, behavior: 'instant' });
   };
   // ‹3› anime/bits.js: declarations that were here moved with the section above
@@ -319,6 +321,7 @@ export function createAnime(deps) {
       get toggleList() { return toggleList; },
       get toast() { return toast; },
       get localWatch() { return localWatch; },
+      get homeData() { return () => state.home; },
       get signedIn() { return signedIn; },
       get deps() { return deps; },
       get currentUser() { return currentUser; },
@@ -622,8 +625,7 @@ export function createAnime(deps) {
       const timer = setTimeout(() => ctrl.abort(), 1500);
       try {
         const art = await loadAnimeArt(r.id, { signal: ctrl.signal, timeoutMs: 1500 });
-        return /^tt\d+$/.test(art?.imdb ?? '') && art.imdb !== own
-          ? `https://images.metahub.space/background/medium/${art.imdb}/img` : null;
+        return /^tt\d+$/.test(art?.imdb ?? '') && art.imdb !== own ? officialBackdrops(art, ['medium'])[0] ?? null : null;
       } catch { return null; }
       finally { clearTimeout(timer); ctrl.abort(); }
     }));
@@ -1911,6 +1913,8 @@ export function createAnime(deps) {
     idle(() => void warmToday());
   }
 
-  const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } discover.destroy(); };
-  return { show, loadHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
+  const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } animeHomeSection$?.stopAddonRows(); discover.destroy(); };
+  /** ترتيب «رئيسيتي» تغيّر: الرئيسية المرسومة تُبنى من بياناتها نفسها. */
+  function refreshHome() { if (state.home) renderHome(state.home); }
+  return { show, loadHome, refreshHome, homeData: () => state.home, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }

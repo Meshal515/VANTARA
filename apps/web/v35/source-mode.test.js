@@ -1,7 +1,9 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { parseHTML } from "linkedom";
 import { renderSourceMode } from "./source-mode.js";
 
+// أسماء الأعمال تُطابَق مع AniList: بشبكة حقيقية كان الاسم يتبدل أحيانًا في منتصف الاختبار («ONE PIECE» بدل «One Piece»)
+beforeEach(() => vi.stubGlobal("fetch", async () => { throw new TypeError("offline"); }));
 afterEach(() => vi.unstubAllGlobals());
 
 it("keeps a visible loading cover until the saved native image actually loads", async () => {

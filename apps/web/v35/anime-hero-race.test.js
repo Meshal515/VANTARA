@@ -54,7 +54,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await vi.advanceTimersB
 const wait = (ms) => vi.advanceTimersByTimeAsync(ms);
 
 it('a late, worse hero image never covers a better one already shown (core)', async () => {
-  const { root, anime, heroImgs } = setup({ style: 'core', zip: { mappings: { imdb_id: 'tt1234567' }, episodes: {} } });
+  const { root, anime, heroImgs } = setup({ style: 'core', zip: { mappings: { imdb_id: 'tt0388629' }, episodes: {} } });
   await anime.openAnime({ id: 156092, title: 'To Be Hero X', poster: 'https://img/cover.jpg' });
   await wait(1250);
   await settle();
@@ -78,7 +78,7 @@ it('a late, worse hero image never covers a better one already shown (core)', as
 });
 
 it('«الحلقة أولًا»: the hero is the episode still, never the blurred poster, and nothing blurred sits behind it', async () => {
-  const { root, anime, heroImgs } = setup({ style: 'episode', zip: { mappings: { imdb_id: 'tt1234567' }, episodes: { 1: { image: 'https://tvdb/ep1.jpg', seasonNumber: 1, episodeNumber: 1 } } } });
+  const { root, anime, heroImgs } = setup({ style: 'episode', zip: { mappings: { imdb_id: 'tt0388629' }, episodes: { 1: { image: 'https://tvdb/ep1.jpg', seasonNumber: 1, episodeNumber: 1 } } } });
   await anime.openAnime({ id: 156092, title: 'To Be Hero X', poster: 'https://img/cover.jpg' });
   await wait(1250);
   await settle();

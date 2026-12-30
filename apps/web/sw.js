@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '0999b00a3c3e9445863a1da90f79cdb1715e4541f91189dd35032a4cd2175cdf';
+const SHELL_DIGEST = 'e454df4d612c878a2c7e6c07882c0fd9cd870e012cac2dd19c91d96210931f74';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -104,6 +104,8 @@ const SHELL = [
   '/lib/sync/write.js',
   '/lib/sync/session.js',
   '/lib/account-store.js',
+  '/lib/device-presence.js',
+  '/lib/discord-presence.js',
   '/lib/session-store.js',
   '/lib/server-storage.js',
   '/lib/optimistic.js',
@@ -130,7 +132,6 @@ const SHELL = [
   '/lib/frame.js',
   '/lib/notifications.js',
   '/lib/phone-notify.js',
-  '/lib/celebrate.js',
   '/lib/anilist.js',
   '/lib/queue.js',
   '/lib/netpolicy.js',
@@ -168,6 +169,8 @@ const SHELL = [
   '/lib/manga-twins.js',
   '/lib/adult-filter.js',
   '/lib/addon-rows.js',
+  '/lib/addon-anime.js',
+  '/lib/home-layout.js',
   '/lib/source-policy.js',
   '/lib/manga-verdict.js',
   '/lib/removed-works.js',
@@ -183,6 +186,8 @@ const SHELL = [
   '/v35/source-latest.js',
   '/v35/depth.js',
   '/v35/home-look.js',
+  '/v35/home-stage.js',
+  '/v35/home-rows.js',
   '/v35/hero-expand.js',
   '/v35/insights.js',
   '/v35/work-insights.js',
@@ -325,6 +330,9 @@ const SHELL = [
   '/v35/anime.css',
   '/v35/cinema.css',
   '/v35/home-look.css',
+  '/v35/home-stage.css',
+  '/v35/home-rows.css',
+  '/v35/settings-look.css',
   '/v35/server-sheet.css',
   '/v35/server-sheet.js',
   '/v35/manga.css',
@@ -368,7 +376,17 @@ const SHELL = [
   '/v35/appearance.js',
   '/v35/experience.js',
   '/v35/settings-center.js',
-  '/v35/look-previews.js',
+  '/v35/live-preview/index.js',
+  '/v35/live-preview/demo-works.js',
+  '/v35/live-preview/realm.js',
+  '/v35/settings/home-studio.js',
+  '/v35/settings/appearance-studio.js',
+  '/v35/settings/own-art.js',
+  '/v35/settings/overview.js',
+  '/v35/settings/scope.js',
+  '/v35/settings/heads.js',
+  '/v35/settings/sketch.js',
+  '/v35/settings/kit.js',
   '/v35/unified-home.js',
   '/v35/work-looks.js',
   '/v35/manga-work.js',
@@ -440,6 +458,7 @@ const SHELL = [
   '/lib/perf-monitor.js',
   '/lib/anime-imdb.js',
   '/lib/anime-art.js',
+  '/lib/official-art.js',
   '/lib/watched-ranges.js',
   '/lib/start-memory.js',
   '/lib/anime-genre-art.js',
