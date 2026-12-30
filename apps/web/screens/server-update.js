@@ -3,7 +3,7 @@
  * على هذا الجهاز تحدّث الخادم بعدها تلقائيًا كلما فُتح التطبيق بنسخة أحدث، بلا شاشة ولا توقف (lib/server-update.js).
  */
 import { createLiveCloudflareClient } from './cloudflare-wizard.js';
-import { bundleManifest, bundleRelation, personalServerLink, runningServerVersion, updatePersonalServer } from '../lib/server-update.js';
+import { SCHEDULE_REFUSED, bundleManifest, bundleRelation, personalServerLink, runningServerVersion, updatePersonalServer } from '../lib/server-update.js';
 
 const TOKEN_KEY = (serverId) => `vantara.server.update-token:${serverId}`;
 const LAST_AUTO_KEY = (serverId) => `vantara.server.update-auto:${serverId}`;
@@ -99,7 +99,7 @@ export function openServerUpdate({ mount = document.body, server, cfClient = cre
       write(TOKEN_KEY(server.id), box.checked ? token : null);
       input.value = '';
       status.textContent = 'تحدّث خادمك ✓';
-      if (!out.scheduled) hint.textContent = 'رفض Cloudflare موعد المهام المجدولة (الحساب المجاني له خمسة مواعيد لكل خوادمه). خادمك يعمل، لكن إتمام حذف حساب بعد مهلته قد يتأخر. احذف موعدًا من خادم لا تستعمله ثم حدّث مرة أخرى.';
+      if (!out.scheduled) hint.textContent = SCHEDULE_REFUSED;
       submit.textContent = 'تم';
       onUpdated?.(out);
       if (out.scheduled) setTimeout(dismiss, 900);

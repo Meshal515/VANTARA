@@ -8,6 +8,9 @@
 
 const MIGRATIONS_TABLE = 'vantara_migrations';
 
+/** خادم أُنشئ أو حُدّث ورفض Cloudflare موعد مهامه: ماذا يعني ذلك لمالكه، وماذا يفعل. */
+export const SCHEDULE_REFUSED = 'رفض Cloudflare موعد المهام المجدولة (الحساب المجاني له خمسة مواعيد لكل خوادمه). خادمك يعمل، لكن إتمام حذف حساب بعد مهلته قد يتأخر. احذف موعدًا من خادم لا تستعمله ثم حدّث الخادم من «إدارة الخادم».';
+
 /** يقسم migrations.sql المجمّعة (tools/build-server-bundle.mjs) إلى ملفاتها بترتيبها. */
 export function splitBundleMigrations(sql) {
   const parts = String(sql ?? '').split(/^-- === (.+?) ===$/m);

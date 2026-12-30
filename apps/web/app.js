@@ -50,6 +50,7 @@ import {
   setResidency,
 } from './lib/residency.js';
 import { createServerSnapshotManager } from './lib/server-snapshot.js';
+import { SCHEDULE_REFUSED } from './lib/server-update.js';
 import { collectPassport, parsePassport, restorePassport, saveSafetyPassportSnapshot } from './lib/backup.js';
 import { canManageDangerZone } from './lib/identity.js';
 import { pinPad } from './screens/pin-pad.js';
@@ -1029,8 +1030,8 @@ async function startSafeServerMigration() {
   showToast({ title: 'حُفظت نسخة أمان من بياناتك ✓', body: 'الآن أنشئ الخادم الجديد وسيتم ترحيل بياناتك تلقائيًا' });
   openCreateServerWizard({
     getDeviceProof: getCurrentDeviceProof,
-    onCompleted: async ({ server, ownerSpec, serverAvatarFile }) => {
-      await completeServerCreation({ server, ownerSpec, serverAvatarFile, migrationPassport: passport, oldSync });
+    onCompleted: async ({ server, ownerSpec, serverAvatarFile, scheduled }) => {
+      await completeServerCreation({ server, ownerSpec, serverAvatarFile, scheduled, migrationPassport: passport, oldSync });
     },
   });
 }
@@ -1046,7 +1047,16 @@ const ownerSetup = createOwnerSetup({
 const applyOwnerSetup = (input) => ownerSetup.apply(input);
 const takePendingOwnerSetup = (server, user) => ownerSetup.take(server, user);
 
-async function completeServerCreation({ server, ownerSpec, serverAvatarFile = null, migrationPassport = null, oldSync = null }) {
+async function completeServerCreation(created) {
+  try {
+    await openCreatedServer(created);
+  } finally {
+    // الخادم يعمل في كل حال، ومالكه يعرف ما ينقصه. نص طويل: يبقى أطول من التنبيه المعتاد
+    if (created.scheduled === false) showToast({ title: 'خادمك يعمل بلا مهام مجدولة', body: SCHEDULE_REFUSED, lifetimeMs: 20_000 });
+  }
+}
+
+async function openCreatedServer({ server, ownerSpec, serverAvatarFile = null, migrationPassport = null, oldSync = null }) {
   await rebindSync({ baseUrl: server.url, serverId: server.id, localMode: false });
   let accounts = [];
   for (let i = 0; i < 3; i += 1) {
