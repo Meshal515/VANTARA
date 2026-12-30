@@ -72,7 +72,6 @@ export function createAnimeDiscover(deps) {
   const { q, el, button, genreAr } = deps;
   const recent = recentStore(RECENT_KEY);
   const GENRE_NAMES = deps.genres.map(([g]) => g);
-  const hueOf = (g) => deps.genres.find(([x]) => x === g)?.[1] ?? 215;
   const state = {
     query: '',
     filters: emptyFilters(),
@@ -102,7 +101,6 @@ export function createAnimeDiscover(deps) {
   function genreCard(g, onPick) {
     const c = button('ag-card', '', onPick, genreAr(g));
     c.dataset.genre = g;
-    c.style.setProperty('--hue', String(hueOf(g)));
     const face = el('span', 'ag-face');
     face.setAttribute('aria-hidden', 'true');
     c.append(face, el('span', 'ag-name', genreAr(g)));

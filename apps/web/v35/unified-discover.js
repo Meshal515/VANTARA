@@ -14,7 +14,7 @@ export const DISCOVER_TYPES = Object.freeze([['anime', 'أنمي'], ['manga', '�
 const KIND = { anime: 'أنمي', manga: 'مانجا', cinema: 'سينما' };
 
 /**
- * @param {{ el: Function, glyph: Function, genres: (type: string) => {id: string, label: string, hue?: number, cover?: string|null}[],
+ * @param {{ el: Function, glyph: Function, genres: (type: string) => {id: string, label: string, cover?: string|null}[],
  *   results: (type: string, genreId: string) => Promise<any[]>, card: (item: any, type: string) => {title: string, cover: string|null, sub?: string},
  *   open: (item: any, type: string) => void, openMangaGenre: (genreId: string) => void, openSearch: () => void,
  *   trending: () => {item: any, group: string}[], mount: (node: HTMLElement) => void, storage?: Storage }} ctx
@@ -111,7 +111,6 @@ export function createUnifiedDiscover({ el, glyph, genres, genreArt = null, resu
    */
   function genreTile(g) {
     const b = el('button', 'ud-genre'); b.type = 'button';
-    b.style.setProperty('--h', String(g.hue ?? 260));
     const art = el('span', 'ud-genre-art');
     const put = (src) => { if (src && !art.firstChild) art.append(img(src, 'ud-genre-img')); };
     put(g.cover);

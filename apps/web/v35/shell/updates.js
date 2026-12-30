@@ -456,7 +456,6 @@ export function createUpdates(ctx) {
     for (const g of GENRES.slice(0, 10)) {
       const b = el('button', 'search-genre', g.ar);
       b.type = 'button';
-      b.style.setProperty('--hue', String(g.hue));
       b.onclick = () => void openGenre(g);
       genres.append(b);
     }

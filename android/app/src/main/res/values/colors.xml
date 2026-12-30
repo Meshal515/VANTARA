@@ -9,6 +9,6 @@
 <resources>
     <color name="colorPrimary">#000000</color>
     <color name="colorPrimaryDark">#000000</color>
-    <color name="colorAccent">#8B3FEF</color>
+    <color name="colorAccent">#F2F2F2</color>
     <color name="vantaraBlack">#000000</color>
 </resources>

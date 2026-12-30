@@ -27,45 +27,36 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * عدّة واجهة المشغّل: ألوان قسم الأنمي نفسها في الواجهة (anime.css)، أيقونات
+ * عدّة واجهة المشغّل: رموز التطبيق نفسها (tokens.css)، أيقونات
  * خطّية مرسومة (لا صور)، وأوراق سفلية بتصميم VANTARA بدل نوافذ أندرويد.
  */
 object Tone {
-    var BG = 0xFF05070D.toInt(); private set
-    var SURFACE = 0xFF0D111B.toInt(); private set
-    var SURFACE_2 = 0xFF131826.toInt(); private set
-    var SURFACE_3 = 0xFF1B2233.toInt(); private set
-    var LINE = 0x1FA0BEFF; private set
-    var TEXT = 0xFFF3F6FC.toInt(); private set
-    var TEXT_2 = 0xFFB4BDD0.toInt(); private set
-    var TEXT_3 = 0xFF7D879D.toInt(); private set
-    var TEXT_4 = 0xFF4E576B.toInt(); private set
-    var ACCENT = 0xFF3B82F6.toInt(); private set
-    var ACCENT_TEXT = 0xFF8FB8FF.toInt(); private set
-    var ACCENT_SOFT = 0x293B82F6; private set
+    // الأسطح والنصوص كما في apps/web/v35/tokens.css (المشغّل غرفة سوداء دائمًا)، لا يصبغها لون القسم
+    const val BG = 0xFF000000.toInt()
+    const val SURFACE = 0xFF121212.toInt()
+    const val SURFACE_2 = 0xFF1A1A1A.toInt()
+    const val SURFACE_3 = 0xFF242424.toInt()
+    const val LINE = 0x1CFFFFFF
+    const val TEXT = 0xFFF2F2F2.toInt()
+    const val TEXT_2 = 0xFFCFCFCF.toInt()
+    const val TEXT_3 = 0xFFA8A8A8.toInt()
+    const val TEXT_4 = 0xFF919191.toInt()
+    /** اللون المختار في المظهر، وأبيض فانتارا ما لم يُختر غيره. */
+    var ACCENT = 0xFFF2F2F2.toInt(); private set
+    var ACCENT_TEXT = 0xFFF2F2F2.toInt(); private set
+    var ACCENT_SOFT = 0x29F2F2F2; private set
     /** حدّ العنصر المختار (الحلقة الحالية، السيرفر المختار). */
-    var ACCENT_LINE = 0x6B3B82F6; private set
+    var ACCENT_LINE = 0x6BF2F2F2; private set
     /** نص وأيقونة فوق زر بلون القسم: أبيض على الغامق وأسود على الفاتح (WCAG 4.5:1، نفس onAccent في الويب). */
-    var ON_ACCENT = 0xFFFFFFFF.toInt(); private set
+    var ON_ACCENT = 0xFF0A0A0A.toInt(); private set
     const val OK = 0xFF34D399.toInt()
     const val WARN = 0xFFFBBF24.toInt()
     const val BAD = 0xFFF87171.toInt()
     const val SCRIM = 0xB3000000.toInt()
 
-    /** لون القسم: نفس المشغّل بنفس تصميمه، والسينما بالأحمر الدموي (cinema.css). */
-    fun use(section: String, accent: String? = null) {
-        if (section == "cinema") {
-            BG = 0xFF0A0707.toInt(); SURFACE = 0xFF141010.toInt(); SURFACE_2 = 0xFF1B1515.toInt(); SURFACE_3 = 0xFF251C1C.toInt()
-            LINE = 0x1FFFC8C8; TEXT = 0xFFF7F2F2.toInt(); TEXT_2 = 0xFFCBBDBD.toInt(); TEXT_3 = 0xFF978787.toInt(); TEXT_4 = 0xFF5E5252.toInt()
-            ACCENT = 0xFFC1121F.toInt(); ACCENT_TEXT = 0xFFF26B6B.toInt(); ACCENT_SOFT = 0x29C1121F; ACCENT_LINE = 0x73C1121F; ON_ACCENT = onAccent(ACCENT)
-        } else {
-            BG = 0xFF05070D.toInt(); SURFACE = 0xFF0D111B.toInt(); SURFACE_2 = 0xFF131826.toInt(); SURFACE_3 = 0xFF1B2233.toInt()
-            LINE = 0x1FA0BEFF; TEXT = 0xFFF3F6FC.toInt(); TEXT_2 = 0xFFB4BDD0.toInt(); TEXT_3 = 0xFF7D879D.toInt(); TEXT_4 = 0xFF4E576B.toInt()
-            ACCENT = 0xFF3B82F6.toInt(); ACCENT_TEXT = 0xFF8FB8FF.toInt(); ACCENT_SOFT = 0x293B82F6; ACCENT_LINE = 0x6B3B82F6; ON_ACCENT = onAccent(ACCENT)
-        }
-        // لون الواجهة (الويب يمرّره دائمًا: المختار أو البنفسجي الأساسي، ومع التوحيد لون الموحد) يغلب المصمّم،
-        // والأسطح تأخذ لمسة منه بنسب paletteVars في appearance.js نفسها: المشغّل «نوع من اللون» لا أحمر ثابت
-        val rgb = accent?.removePrefix("#")?.toIntOrNull(16) ?: return
+    /** لون الواجهة (الويب يمرّره دائمًا: المختار أو الأبيض الأساسي، ومع التوحيد لون الموحد) للفعل والمختار وحدهما. */
+    fun use(accent: String? = null) {
+        val rgb = accent?.removePrefix("#")?.toIntOrNull(16) ?: 0xF2F2F2
         ACCENT = (0xFF shl 24) or rgb
         val r = (rgb shr 16) and 0xFF; val g = (rgb shr 8) and 0xFF; val b = rgb and 0xFF
         fun lift(c: Int) = c + ((255 - c) * 38) / 100
@@ -73,9 +64,6 @@ object Tone {
         ACCENT_SOFT = (0x29 shl 24) or rgb
         ACCENT_LINE = (0x6B shl 24) or rgb
         ON_ACCENT = onAccent(ACCENT)
-        BG = mix(rgb, 4, 0x050508); SURFACE = mix(rgb, 6, 0x0C0C11); SURFACE_2 = mix(rgb, 7, 0x131319); SURFACE_3 = mix(rgb, 8, 0x1B1B23)
-        LINE = (0x1F shl 24) or (mix(rgb, 30, 0xFFFFFF) and 0x00FFFFFF)
-        TEXT = 0xFFF3F3F6.toInt(); TEXT_2 = mix(rgb, 6, 0xBAB8C4); TEXT_3 = mix(rgb, 6, 0x87849A); TEXT_4 = mix(rgb, 6, 0x56536A)
     }
 
     private fun luminance(c: Int): Double {
@@ -84,16 +72,7 @@ object Tone {
     }
     private fun contrast(a: Int, b: Int): Double { val x = luminance(a); val y = luminance(b); return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05) }
     /** لون النص فوق [bg]: أبيض إن قرأ بوضوح، وإلا أسود. */
-    fun onAccent(bg: Int): Int = if (contrast(bg, 0xFFFFFFFF.toInt()) >= 4.5) 0xFFFFFFFF.toInt() else if (contrast(bg, 0xFF0B0B0F.toInt()) >= 4.5) 0xFF0B0B0F.toInt() else 0xFF000000.toInt()
-
-    /** color-mix(in srgb, accent p%, base): نفس خلط الويب، معتمًا. */
-    private fun mix(accent: Int, p: Int, base: Int): Int {
-        fun ch(a: Int, b: Int) = (a * p + b * (100 - p)) / 100
-        val r = ch((accent shr 16) and 0xFF, (base shr 16) and 0xFF)
-        val g = ch((accent shr 8) and 0xFF, (base shr 8) and 0xFF)
-        val bl = ch(accent and 0xFF, base and 0xFF)
-        return (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
-    }
+    fun onAccent(bg: Int): Int = if (contrast(bg, 0xFFFFFFFF.toInt()) >= 4.5) 0xFFFFFFFF.toInt() else if (contrast(bg, 0xFF0A0A0A.toInt()) >= 4.5) 0xFF0A0A0A.toInt() else 0xFF000000.toInt()
 
     /** اللون نفسه بشفافية أخرى (0..255). */
     fun alpha(color: Int, a: Int) = (color and 0x00FFFFFF) or (a shl 24)

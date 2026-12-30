@@ -1,0 +1,478 @@
+{
+ "android/app/src/debug/res/mipmap-hdpi/ic_launcher.png": {
+  "sha": "6498b76149cec596",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-hdpi/ic_launcher_foreground.png": {
+  "sha": "56197453f0e025e7",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-hdpi/ic_launcher_round.png": {
+  "sha": "544d6956fe277d5b",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-mdpi/ic_launcher.png": {
+  "sha": "39fc6506e42e3521",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-mdpi/ic_launcher_foreground.png": {
+  "sha": "62ad6bdf7386fc5f",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-mdpi/ic_launcher_round.png": {
+  "sha": "acc822dae2c6ec1d",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-xhdpi/ic_launcher.png": {
+  "sha": "0897943510e12287",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-xhdpi/ic_launcher_foreground.png": {
+  "sha": "840bd2147d04abea",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-xhdpi/ic_launcher_round.png": {
+  "sha": "9ffaa4648926ea79",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-xxhdpi/ic_launcher.png": {
+  "sha": "d367c484a7686c8c",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
+  "sha": "734f3cb45f38e533",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-xxhdpi/ic_launcher_round.png": {
+  "sha": "221f1c9ea71cc65c",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-xxxhdpi/ic_launcher.png": {
+  "sha": "6ceccf1b37556e25",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+  "sha": "e6cec76090dcf5fb",
+  "purple": 0.0
+ },
+ "android/app/src/debug/res/mipmap-xxxhdpi/ic_launcher_round.png": {
+  "sha": "2f2e9e7a12c15b66",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-hdpi/ic_stat_vantara.png": {
+  "sha": "19a3c7c292668f75",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-land-hdpi/splash.png": {
+  "sha": "c7d0d574eac2fbf7",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-land-mdpi/splash.png": {
+  "sha": "a1590102b38c0d6d",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-land-xhdpi/splash.png": {
+  "sha": "79ad366ad6910efd",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-land-xxhdpi/splash.png": {
+  "sha": "a692419e418ca874",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-land-xxxhdpi/splash.png": {
+  "sha": "336002b043efb669",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-mdpi/ic_stat_vantara.png": {
+  "sha": "936d34490b12446c",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-port-hdpi/splash.png": {
+  "sha": "9aa871341030594e",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-port-mdpi/splash.png": {
+  "sha": "29f80e7c5f06c678",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-port-xhdpi/splash.png": {
+  "sha": "3e6046d65da93d94",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-port-xxhdpi/splash.png": {
+  "sha": "9c72ebed967b93ad",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-port-xxxhdpi/splash.png": {
+  "sha": "877a307e66a18918",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-xhdpi/ic_stat_vantara.png": {
+  "sha": "830461374168c557",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-xxhdpi/ic_stat_vantara.png": {
+  "sha": "7374ea0b76076f2a",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable-xxxhdpi/ic_stat_vantara.png": {
+  "sha": "aea4afb04faaf9b2",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/drawable/splash.png": {
+  "sha": "a1590102b38c0d6d",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": {
+  "sha": "ef9152a2cdc1e1d7",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png": {
+  "sha": "146c9d893df03f1c",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png": {
+  "sha": "61b7700a830862a2",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": {
+  "sha": "8a6a5bee5bab029a",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png": {
+  "sha": "6612cc31b8088f2b",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png": {
+  "sha": "48f9899ef36a902c",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png": {
+  "sha": "a10b22b7c6803d6e",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png": {
+  "sha": "a525333627970d31",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png": {
+  "sha": "f4b792965c1d3ac2",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png": {
+  "sha": "8276dbc364fb8822",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
+  "sha": "19aaeee3d287a48c",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png": {
+  "sha": "adccf3a5cbb20384",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": {
+  "sha": "2e451904f13e4a5a",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+  "sha": "3aef036d2d6b9a34",
+  "purple": 0.0
+ },
+ "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png": {
+  "sha": "6dabf5b7ed5cb3b0",
+  "purple": 0.0
+ },
+ "apps/desktop/assets/vantara-debug.ico": {
+  "sha": "223e05775d161a5a",
+  "purple": 0.0
+ },
+ "apps/desktop/assets/vantara-debug.png": {
+  "sha": "70c5de0def040684",
+  "purple": 0.0
+ },
+ "apps/desktop/assets/vantara.ico": {
+  "sha": "f7ca8e7a052f5804",
+  "purple": 0.0
+ },
+ "apps/web-closed/favicon-32.png": {
+  "sha": "877f3bce305aeac0",
+  "purple": 0.0
+ },
+ "apps/web-closed/logo.png": {
+  "sha": "34b69f1c921390d4",
+  "purple": 0.0
+ },
+ "apps/web/avatars/d7m.webp": {
+  "sha": "4da9378b043107be",
+  "purple": 0.0
+ },
+ "apps/web/avatars/man.webp": {
+  "sha": "290a5c84818bf77c",
+  "purple": 0.0
+ },
+ "apps/web/avatars/meshal.webp": {
+  "sha": "7f5b94c150f471f8",
+  "purple": 0.0
+ },
+ "apps/web/icons/apple-touch-icon.png": {
+  "sha": "278045d7066c1b6e",
+  "purple": 0.0
+ },
+ "apps/web/icons/favicon-32.png": {
+  "sha": "877f3bce305aeac0",
+  "purple": 0.0
+ },
+ "apps/web/icons/icon-192.png": {
+  "sha": "73208ff6bc6316d2",
+  "purple": 0.0
+ },
+ "apps/web/icons/icon-512.png": {
+  "sha": "fe57b1a55b28f764",
+  "purple": 0.0
+ },
+ "apps/web/icons/logo-folded.png": {
+  "sha": "de8abd18c2139d16",
+  "purple": 0.0
+ },
+ "apps/web/icons/logo-mark.png": {
+  "sha": "34b69f1c921390d4",
+  "purple": 0.0
+ },
+ "apps/web/icons/maskable-192.png": {
+  "sha": "b6818a812b5ce9d4",
+  "purple": 0.0
+ },
+ "apps/web/icons/maskable-512.png": {
+  "sha": "e523c924bbc6df7e",
+  "purple": 0.0
+ },
+ "apps/web/icons/pwa-apple-touch-icon.png": {
+  "sha": "278045d7066c1b6e",
+  "purple": 0.0
+ },
+ "apps/web/icons/pwa-favicon-32.png": {
+  "sha": "877f3bce305aeac0",
+  "purple": 0.0
+ },
+ "apps/web/icons/pwa-icon-192.png": {
+  "sha": "73208ff6bc6316d2",
+  "purple": 0.0
+ },
+ "apps/web/icons/pwa-icon-512.png": {
+  "sha": "fe57b1a55b28f764",
+  "purple": 0.0
+ },
+ "apps/web/icons/pwa-maskable-192.png": {
+  "sha": "b6818a812b5ce9d4",
+  "purple": 0.0
+ },
+ "apps/web/icons/pwa-maskable-512.png": {
+  "sha": "e523c924bbc6df7e",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/anime1-cover.webp": {
+  "sha": "7aa5c9b7cca99e66",
+  "purple": 0.0089
+ },
+ "apps/web/v35/demo/anime1-wide.webp": {
+  "sha": "d6285db30183fbf5",
+  "purple": 0.0027
+ },
+ "apps/web/v35/demo/anime2-cover.webp": {
+  "sha": "4405ce5ca4eb333b",
+  "purple": 0.1491
+ },
+ "apps/web/v35/demo/anime2-wide.webp": {
+  "sha": "81391c956f02808e",
+  "purple": 0.1604
+ },
+ "apps/web/v35/demo/anime3-cover.webp": {
+  "sha": "c1384861d6bbb4eb",
+  "purple": 0.0048
+ },
+ "apps/web/v35/demo/anime3-wide.webp": {
+  "sha": "de9de4c9d0d37f1c",
+  "purple": 0.0027
+ },
+ "apps/web/v35/demo/anime4-cover.webp": {
+  "sha": "2e41ecb3d112115b",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/anime4-wide.webp": {
+  "sha": "0f5f05cff27f1a9f",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/anime5-cover.webp": {
+  "sha": "b45b6fc87c3b55e7",
+  "purple": 0.0022
+ },
+ "apps/web/v35/demo/anime5-wide.webp": {
+  "sha": "4d31f5b5930a0569",
+  "purple": 0.0048
+ },
+ "apps/web/v35/demo/anime6-cover.webp": {
+  "sha": "57c2c1863ba1a608",
+  "purple": 0.0003
+ },
+ "apps/web/v35/demo/anime6-wide.webp": {
+  "sha": "7b5b03b34a3c233c",
+  "purple": 0.0002
+ },
+ "apps/web/v35/demo/anime7-cover.webp": {
+  "sha": "0b68a1e3a34dbdff",
+  "purple": 0.1724
+ },
+ "apps/web/v35/demo/anime7-wide.webp": {
+  "sha": "132a795e19af133b",
+  "purple": 0.0166
+ },
+ "apps/web/v35/demo/cinema1-cover.webp": {
+  "sha": "fcfd83d7c3671e74",
+  "purple": 0.001
+ },
+ "apps/web/v35/demo/cinema1-wide.webp": {
+  "sha": "a7a75b3a75b337e4",
+  "purple": 0.001
+ },
+ "apps/web/v35/demo/cinema2-cover.webp": {
+  "sha": "1f3925dd53d22cdb",
+  "purple": 0.0103
+ },
+ "apps/web/v35/demo/cinema2-wide.webp": {
+  "sha": "3e0819c61b22d6b7",
+  "purple": 0.0072
+ },
+ "apps/web/v35/demo/cinema3-cover.webp": {
+  "sha": "f8c09c05c0ffbac9",
+  "purple": 0.0054
+ },
+ "apps/web/v35/demo/cinema3-wide.webp": {
+  "sha": "9074737342ec640c",
+  "purple": 0.0059
+ },
+ "apps/web/v35/demo/cinema4-cover.webp": {
+  "sha": "6fafd1794b232fab",
+  "purple": 0.0755
+ },
+ "apps/web/v35/demo/cinema4-wide.webp": {
+  "sha": "3853fe410f7d603f",
+  "purple": 0.0497
+ },
+ "apps/web/v35/demo/cinema5-cover.webp": {
+  "sha": "f24d555596d4302c",
+  "purple": 0.1726
+ },
+ "apps/web/v35/demo/cinema5-wide.webp": {
+  "sha": "2b2d913be1cfcde3",
+  "purple": 0.4045
+ },
+ "apps/web/v35/demo/cinema6-cover.webp": {
+  "sha": "89ca249e060b58c8",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/cinema6-wide.webp": {
+  "sha": "23718675d194cd54",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/cinema7-cover.webp": {
+  "sha": "5e226b6f723b4fe8",
+  "purple": 0.0765
+ },
+ "apps/web/v35/demo/cinema7-wide.webp": {
+  "sha": "8568c97f96d831e4",
+  "purple": 0.0454
+ },
+ "apps/web/v35/demo/geometry-cover.webp": {
+  "sha": "ece954a19c77d6a8",
+  "purple": 0.0015
+ },
+ "apps/web/v35/demo/geometry-logo.webp": {
+  "sha": "dbf842a22785821c",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/geometry-wide.webp": {
+  "sha": "927299916485b0c9",
+  "purple": 0.0013
+ },
+ "apps/web/v35/demo/knuckle-cover.webp": {
+  "sha": "abbb147a527f29c2",
+  "purple": 0.0012
+ },
+ "apps/web/v35/demo/knuckle-logo.webp": {
+  "sha": "e4220a82400921d3",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/knuckle-wide.webp": {
+  "sha": "c5cdf812ae56b2aa",
+  "purple": 0.0006
+ },
+ "apps/web/v35/demo/manga1-cover.webp": {
+  "sha": "8b0d7d0c2cbadc3c",
+  "purple": 0.0549
+ },
+ "apps/web/v35/demo/manga1-wide.webp": {
+  "sha": "c090ba6e1e970087",
+  "purple": 0.0539
+ },
+ "apps/web/v35/demo/manga2-cover.webp": {
+  "sha": "c853749e664ae320",
+  "purple": 0.0001
+ },
+ "apps/web/v35/demo/manga2-wide.webp": {
+  "sha": "435d095ef1a881e2",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/manga3-cover.webp": {
+  "sha": "e6cdef7a9050aa29",
+  "purple": 0.0001
+ },
+ "apps/web/v35/demo/manga3-wide.webp": {
+  "sha": "ba13a5062b7353c8",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/manga4-cover.webp": {
+  "sha": "2e3d38f4bd262a3c",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/manga4-wide.webp": {
+  "sha": "be99e34e20094d6b",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/manga5-cover.webp": {
+  "sha": "b7804403c65fefdd",
+  "purple": 0.0001
+ },
+ "apps/web/v35/demo/manga5-wide.webp": {
+  "sha": "27e9ef053ec800e4",
+  "purple": 0.0001
+ },
+ "apps/web/v35/demo/manga6-cover.webp": {
+  "sha": "e5eac68cf143afd9",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/manga6-wide.webp": {
+  "sha": "7a6bfa7d7176c44a",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/manga7-cover.webp": {
+  "sha": "c5d256b8347dda4e",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/manga7-wide.webp": {
+  "sha": "d5513d7f725c3b4e",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/room-cover.webp": {
+  "sha": "346043a30c12b25a",
+  "purple": 0.0001
+ },
+ "apps/web/v35/demo/room-logo.webp": {
+  "sha": "074edb9147d01eb1",
+  "purple": 0.0
+ },
+ "apps/web/v35/demo/room-wide.webp": {
+  "sha": "e8fcadca45cba6d7",
+  "purple": 0.0003
+ }
+}

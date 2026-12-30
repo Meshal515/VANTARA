@@ -731,7 +731,7 @@ class PlayerActivity : Activity() {
             diag.pickedAt = launch.pickedAt.takeIf { diag.tappedAt > 0 && it in diag.tappedAt..at } ?: 0L
             diag.uiOpenAt = launch.uiOpenAt.takeIf { diag.tappedAt > 0 && it in maxOf(diag.tappedAt, diag.pickedAt)..at } ?: 0L
         }
-        Tone.use(launch.section, launch.accent)
+        Tone.use(launch.accent)
         Glass.use(launch.material)
         sessionId = launch.session
         presenceAuthorization = launch.presenceAuthorization

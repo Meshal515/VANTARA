@@ -160,27 +160,26 @@ const STATUS_AR = { FINISHED: 'مكتمل', RELEASING: 'مستمر', HIATUS: 'م
 /**
  * التصنيفات وأسماؤها في المصادر. كل مصدر يسمّي تصنيفه بطريقته، فتُرسل
  * الصيغ كلها ويطابقها المحرّك بعد التطبيع (`GenreFilterPolicy`).
- * `hue` لون البلاطة: ثابت لكل تصنيف فتُعرف بلونها قبل اسمها.
  */
 const GENRES = [
-  { ar: 'أكشن', en: 'Action', hue: 8, names: ['أكشن', 'اكشن', 'Action'] },
-  { ar: 'مغامرة', en: 'Adventure', hue: 28, names: ['مغامرة', 'مغامرات', 'Adventure'] },
-  { ar: 'فانتازيا', en: 'Fantasy', hue: 265, names: ['فانتازيا', 'فنتازيا', 'خيال', 'Fantasy'] },
-  { ar: 'رومانسي', en: 'Romance', hue: 335, names: ['رومانسي', 'رومانسية', 'رومانس', 'Romance'] },
-  { ar: 'كوميديا', en: 'Comedy', hue: 45, names: ['كوميديا', 'كوميدي', 'Comedy'] },
-  { ar: 'دراما', en: 'Drama', hue: 215, names: ['دراما', 'Drama'] },
-  { ar: 'غموض', en: 'Mystery', hue: 190, names: ['غموض', 'Mystery'] },
-  { ar: 'رعب', en: 'Horror', hue: 355, names: ['رعب', 'Horror'] },
-  { ar: 'نفسي', en: 'Psychological', hue: 290, names: ['نفسي', 'نفسية', 'Psychological'] },
-  { ar: 'خيال علمي', en: 'Sci-Fi', hue: 175, names: ['خيال علمي', 'Sci-Fi', 'Science Fiction', 'SciFi'] },
-  { ar: 'قوى خارقة', en: 'Supernatural', hue: 245, names: ['قوى خارقة', 'خارق للطبيعة', 'خوارق', 'Supernatural'] },
-  { ar: 'إثارة', en: 'Thriller', hue: 0, names: ['إثارة', 'اثارة', 'تشويق', 'Thriller'] },
-  { ar: 'رياضة', en: 'Sports', hue: 140, names: ['رياضة', 'رياضي', 'Sports', 'Sport'] },
-  { ar: 'حياة يومية', en: 'Slice of Life', hue: 95, names: ['حياة يومية', 'شريحة من الحياة', 'Slice of Life'] },
-  { ar: 'إيسيكاي', en: 'Isekai', hue: 205, names: ['إيسيكاي', 'ايسيكاي', 'عالم آخر', 'Isekai'] },
-  { ar: 'فنون قتالية', en: 'Martial Arts', hue: 18, names: ['فنون قتالية', 'فنون القتال', 'Martial Arts'] },
-  { ar: 'تاريخي', en: 'Historical', hue: 38, names: ['تاريخي', 'تاريخ', 'Historical'] },
-  { ar: 'مدرسي', en: 'School Life', hue: 225, names: ['مدرسي', 'حياة مدرسية', 'مدرسة', 'School Life', 'School'] },
+  { ar: 'أكشن', en: 'Action', names: ['أكشن', 'اكشن', 'Action'] },
+  { ar: 'مغامرة', en: 'Adventure', names: ['مغامرة', 'مغامرات', 'Adventure'] },
+  { ar: 'فانتازيا', en: 'Fantasy', names: ['فانتازيا', 'فنتازيا', 'خيال', 'Fantasy'] },
+  { ar: 'رومانسي', en: 'Romance', names: ['رومانسي', 'رومانسية', 'رومانس', 'Romance'] },
+  { ar: 'كوميديا', en: 'Comedy', names: ['كوميديا', 'كوميدي', 'Comedy'] },
+  { ar: 'دراما', en: 'Drama', names: ['دراما', 'Drama'] },
+  { ar: 'غموض', en: 'Mystery', names: ['غموض', 'Mystery'] },
+  { ar: 'رعب', en: 'Horror', names: ['رعب', 'Horror'] },
+  { ar: 'نفسي', en: 'Psychological', names: ['نفسي', 'نفسية', 'Psychological'] },
+  { ar: 'خيال علمي', en: 'Sci-Fi', names: ['خيال علمي', 'Sci-Fi', 'Science Fiction', 'SciFi'] },
+  { ar: 'قوى خارقة', en: 'Supernatural', names: ['قوى خارقة', 'خارق للطبيعة', 'خوارق', 'Supernatural'] },
+  { ar: 'إثارة', en: 'Thriller', names: ['إثارة', 'اثارة', 'تشويق', 'Thriller'] },
+  { ar: 'رياضة', en: 'Sports', names: ['رياضة', 'رياضي', 'Sports', 'Sport'] },
+  { ar: 'حياة يومية', en: 'Slice of Life', names: ['حياة يومية', 'شريحة من الحياة', 'Slice of Life'] },
+  { ar: 'إيسيكاي', en: 'Isekai', names: ['إيسيكاي', 'ايسيكاي', 'عالم آخر', 'Isekai'] },
+  { ar: 'فنون قتالية', en: 'Martial Arts', names: ['فنون قتالية', 'فنون القتال', 'Martial Arts'] },
+  { ar: 'تاريخي', en: 'Historical', names: ['تاريخي', 'تاريخ', 'Historical'] },
+  { ar: 'مدرسي', en: 'School Life', names: ['مدرسي', 'حياة مدرسية', 'مدرسة', 'School Life', 'School'] },
 ];
 
 /** كم فصلًا يُرسم أول مرة. عمل بألف فصل لا يرسم ألف صف قبل أن يظهر شيء. */
@@ -1911,7 +1910,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
     }));
   }
   function genreCover() { return librarySection().genreCover.apply(this, arguments); }
-  function genreHue() { return librarySection().genreHue.apply(this, arguments); }
   function genreLabel() { return librarySection().genreLabel.apply(this, arguments); }
   function mixedTrending() { return librarySection().mixedTrending.apply(this, arguments); }
   function openUnifiedResult() { return librarySection().openUnifiedResult.apply(this, arguments); }
@@ -2002,7 +2000,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     genreArt,
     mount: (node) => root.append(node),
     genres: (type) => (type === 'anime' ? librarySection().ANIME_GENRES : type === 'cinema' ? librarySection().CINEMA_GENRES : GENRES.map((g) => g.en))
-      .map(((used) => (en) => ({ id: en, label: genreLabel(en), hue: genreHue(en), cover: genrePins.get(`${type}:${en}`) ?? pinGenre(`${type}:${en}`, genreCover(type, en, used)) }))(new Set())),
+      .map(((used) => (en) => ({ id: en, label: genreLabel(en), cover: genrePins.get(`${type}:${en}`) ?? pinGenre(`${type}:${en}`, genreCover(type, en, used)) }))(new Set())),
     results: async (type, genre, page = 1) => {
       if (type === 'anime') {
         const { searchAnime } = await import('../lib/anime-meta.js');
@@ -2217,7 +2215,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       ...GENRES.map((g) => {
         const b = el('button', 'category');
         b.type = 'button';
-        b.style.setProperty('--hue', String(g.hue));
         b.append(el('strong', null, g.ar));
         const art = el('span', 'category-art');
         for (const w of genreCovers(g, used)) {
@@ -3889,7 +3886,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // أثناء الانتقال يتبدّل الاسم مع الحركة (createCrossfade)، لا قبلها
     if (!keepLabel || !layers?.moving) q('brandSectionName').textContent = root.dataset.content === 'unified' ? 'ALL' : s.word;
     // لون القسم المختار (أو المصمّم) وصبغة خلفيته على الجذر و<html> معًا
-    const black = applyShellAppearance([root, document.documentElement]);
+    const pageBg = applyShellAppearance([root, document.documentElement]);
     // شكل بنر الرئيسية على الجوال (home-look.css): الصفوف تُركَّب من جديد حين يتغيّر وحده
     const motionWas = document.documentElement.dataset.motion;
     applyMotion();
@@ -3911,8 +3908,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // النص نفسه لا يُعاد كتابته: إعادة كتابة ورقة أسلوب تبطل أسلوب كل عنصر في الصفحة (نظام الحركة M01)
     const tones = toneCss(undefined, { unified: root.dataset.content === 'unified' });
     if (toneTag.textContent !== tones) toneTag.textContent = tones;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', black ?? s.theme);
-    document.documentElement.style.background = black ?? 'var(--bg)';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', pageBg);
+    document.documentElement.style.background = 'var(--bg)';
     paintRail();
   }
   const pickSection = (_e, t) => selectSection(t.dataset.arg);

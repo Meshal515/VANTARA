@@ -153,7 +153,7 @@ async function encodeGif({ decoder, count }, rect, out, step, onProgress, progre
       else image.close();
     }
     // خلفية التطبيق تحت الشفاف: GIF بلا شفافية جزئية، والحواف لا تُسنّن
-    g.fillStyle = '#121019';
+    g.fillStyle = '#121212';
     g.fillRect(0, 0, out.w, out.h);
     g.drawImage(frame, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, out.w, out.h);
     frame.close();
