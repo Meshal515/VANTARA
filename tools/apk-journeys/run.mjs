@@ -8,7 +8,7 @@
  * يكتب الأدلة (لقطات، أزمنة، أخطاء) في APK_JOURNEYS_OUT ويخرج برمز غير صفري عند أي فشل.
  */
 import { appPage } from './webview.mjs';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
@@ -70,7 +70,16 @@ const LAB_CSS = {
 };
 const step = (text) => LAB && console.log(`  ${LAB}: ${text}`);
 const ONLY = ONLY_TEXT ? new RegExp(ONLY_TEXT) : null;
+/**
+ * `JOURNEY_PART`: «1/3» جزء متصل من الرحلات بترتيبها، كل جزء على محاكي وحده في الوقت نفسه (apk-journeys.yml). الأجزاء معًا كل الرحلات:
+ * العدد يُقرأ من هذا الملف نفسه، فرحلة جديدة تدخل جزءًا بلا إعداد.
+ */
+const [PART, PARTS] = /^\d+\/\d+$/.test(process.env.JOURNEY_PART ?? '') ? process.env.JOURNEY_PART.split('/').map(Number) : [1, 1];
+const ALL = (readFileSync(new URL(import.meta.url), 'utf8').match(/^await journey\('/gm) ?? []).length;
+let asked = 0;
+const mine = (n) => Math.floor((n * PARTS) / ALL) + 1 === PART;
 async function journey(name, run) {
+  if (!mine(asked++)) return;
   if (ONLY && !ONLY.test(name)) return;
   const started = Date.now();
   try {
@@ -99,7 +108,7 @@ if (!device) throw new Error('لا محاكي متصل');
 if (process.env.APK) await device.installApk(process.env.APK);
 await device.shell(`pm clear ${PKG}`);
 // رحلة «التثبيت الجديد» هي من يفتح التطبيق للبقية: فلتر لا يشملها يفتحه بنفسه ويصل لشاشة الترحيب مثلها
-if (ONLY && !ONLY.test('تثبيت جديد')) {
+if (PART > 1 || (ONLY && !ONLY.test('تثبيت جديد'))) {
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   await (await appPage(device, PKG, 60_000)).waitForFunction(`(${VISIBLE_FN})(document.querySelector('.vwel__eyebrow'))`, null, { timeout: 45_000 });
 }
