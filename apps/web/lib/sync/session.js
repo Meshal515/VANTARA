@@ -137,6 +137,12 @@ export function createSyncSession(ctx) {
       // leaves the old backup intact. Advance the cursor ONLY after this succeeds.
       if (!await ctx.commitMirror(snapshot, snapshotCursor, Date.now())) throw new Error('mirror_audit_storage_full');
       if (ctx.disposed || ctx.dataOwner !== ownerId || ctx.user?.userId !== ownerId || ctx.sessionGeneration !== generation || ctx.token !== tokenAtStart) return;
+      // ما سحبه الجهاز أثناء المراجعة أحدث من النسخة: يبقى معروضًا فوقها، والمؤشر يرجع إليها فيُعاد سحبه وتطبيقه كاملًا
+      if (!serverRestored) {
+        for (const [table, bucket] of Object.entries(ctx.mirror)) for (const [key, row] of Object.entries(bucket ?? {})) {
+          if (Number(row?.rev) > snapshotCursor) (snapshot[table] ??= {})[key] = row;
+        }
+      }
       ctx.mirror = snapshot;
       ctx.cursor = snapshotCursor;
       ctx.landing = ctx.landing.filter((item) => item.rev > ctx.cursor);

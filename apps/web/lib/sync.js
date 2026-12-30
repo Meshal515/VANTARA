@@ -1375,8 +1375,11 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       // unhandled rejection: لا يظهر للمستخدم، ولا يُسجّل في صحة المزامنة
       for (let round = 0; round < MAX_PULL_ROUNDS; round += 1) {
         const continuation = cursor === 0 && skippedInitialZero ? '&afterZero=1' : '';
+        const asked = mirror;
         const payload = await request(`/v1/sync?since=${cursor}${continuation}`);
         if (!payload) break;
+        // المراجعة الكاملة أبدلت المرآة ومؤشرها أثناء الطلب: ردّه من مؤشر آخر، وقبوله كان يقفز فوق ما بينهما فيضيع من هذا الجهاز
+        if (mirror !== asked) { pullAgain = true; break; }
 
         // رد بدأ تحت حساب/جلسة أقدم لا يملك حق لمس مرآة الحساب الحالي.
         if (generation !== sessionGeneration || dataOwner !== pullUserId || pullUserId !== (user?.userId ?? null)) {
@@ -1495,6 +1498,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         // القاعدة باقية: ما وصل يُحفظ قبل أن يتقدم المؤشر المحفوظ، وفشل الحفظ يوقف السحب (mirror_storage_full).
         if (touched.length && !await commitMirror(mirror, nextCursor)) throw new Error('mirror_storage_full');
         if (generation !== sessionGeneration || dataOwner !== pullUserId || pullUserId !== (user?.userId ?? null)) break;
+        if (mirror !== asked) { pullAgain = true; break; }
         if (payload.more && nextCursor === 0) {
           if (skippedInitialZero) throw new Error('mirror_delta_stalled_zero');
           skippedInitialZero = true;

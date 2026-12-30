@@ -56,6 +56,13 @@ it('الحركة: قشرة تُفك لا تبقى فيها حركة تمسكها
   expect(root.getAnimations).toHaveBeenCalledWith({ subtree: true });
   for (const a of alive) { expect(a.cancel).toHaveBeenCalledTimes(1); expect([a.onfinish, a.oncancel]).toEqual([null, null]); }
   expect(() => { releaseMotion(null); releaseMotion({}); }).not.toThrow();
+  // صورة ما زالت تُحمَّل تُوقف، والجاهزة لا تُمس
+  const img = (complete) => ({ complete, onload: () => {}, onerror: () => {}, removeAttribute: vi.fn() });
+  const loading = img(false), ready = img(true);
+  releaseMotion({ querySelectorAll: () => [loading, ready] });
+  expect([loading.onload, loading.onerror]).toEqual([null, null]);
+  expect(loading.removeAttribute).toHaveBeenCalledWith('src');
+  expect(ready.removeAttribute).not.toHaveBeenCalled();
 });
 
 it('لا كود يطلب `finished` من حركة: WebView 113 وأقدم لا يحرر بعده حركة أُلغيت، فتبقى الصفحة والقشرة في الذاكرة', async () => {

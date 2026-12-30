@@ -273,6 +273,37 @@ describe('two phones at once', () => {
     }
   });
 
+  it('news from the other phone that lands during the full review neither steps back nor is lost', async () => {
+    const { server, userId, app } = await signedIn();
+    const other = await (await device(server, 'android:00000000000000f2', [userId])).launch();
+    await other.sync.signIn(userId);
+    await app.idle();
+    const page = () => app.sync.row('progress', `${userId}/c`)?.page;
+    const held = []; let hold = true;
+    // الخادم يجيب بحاله الآن، والرد يصل حين نطلقه: شبكة أبطأ في طلب من غيره
+    server.fault = async (path, _init, next) => { const res = await next(); if (path === '/v1/sync' && hold) await new Promise((release) => { held.push(release); }); return res; };
+    const review = app.sync.resync();
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    hold = false;
+    other.sync.enqueue('progress.set', { chapterKey: 'c', seriesRef: 's', page: 30, ratio: 0.9 });
+    await other.sync.push({ force: true });
+    await app.sync.pull();
+    expect(page()).toBe(30);
+    hold = true;
+    const late = app.sync.pull();
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    hold = false;
+    const seen = new Set();
+    const off = app.sync.onChange(() => seen.add(page()));
+    held[0]();
+    await review;
+    held[1]();
+    await late;
+    await vi.waitFor(() => expect(page(), 'ضاع من هذا الجهاز').toBe(30));
+    off?.();
+    expect([...seen], 'رجع للخلف لحظة').toEqual([30]);
+  });
+
   it('a phone whose clock is a year ahead does not freeze the stopping point for the others', async () => {
     const { server, userId, app } = await signedIn();
     const at = Date.now();

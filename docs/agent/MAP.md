@@ -583,7 +583,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 ## apps/web/lib/sync/
 - `account-lifecycle.js` ~40L — exports: createSyncAccountLifecycle
 - `local-read.js` ~50L — القراءة المحلية (section of sync.js createSync) — exports: isInternalRow, view
-- `session.js` ~150L — (section of sync.js createSync) — exports: auditMirror, consumePairingFromUrl, dropAccountRows, gone
+- `session.js` ~200L — (section of sync.js createSync) — exports: auditMirror, consumePairingFromUrl, dropAccountRows, gone
 - `write.js` ~30L — (section of sync.js createSync) — exports: MAX_PUSH_BATCH, schedulePush
 
 ## apps/web/lib/together/

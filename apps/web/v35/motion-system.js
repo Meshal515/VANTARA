@@ -74,13 +74,21 @@ export function cancel(el) {
 
 /**
  * قشرة تُفك (تبديل حساب): كل حركة داخلها تُلغى، من هذا النظام أو من غيره. حركة لم تكتمل وعليها مستمع يُبقيها المتصفح حية،
- * فتمسك عنصرها والقشرة كلها: شريط بانر موقوف، أو ظهور بطاقات في قسم نائم. تُنادى والجذر ما زال في الصفحة.
+ * فتمسك عنصرها والقشرة كلها: شريط بانر موقوف، أو ظهور بطاقات في قسم نائم. وكذلك صورة ما زالت تُحمَّل: تمسك صفحتها حتى
+ * تنتهي وتنزّل لمن لن يراها. تُنادى والجذر ما زال في الصفحة.
  */
 export function releaseMotion(root) {
   for (const a of root?.getAnimations?.({ subtree: true }) ?? []) {
     a.onfinish = null;
     a.oncancel = null;
     try { a.cancel(); } catch { /* انتهت */ }
+  }
+  for (const img of root?.querySelectorAll?.('img') ?? []) {
+    if (img.complete) continue;
+    img.onload = null;
+    img.onerror = null;
+    img.removeAttribute('srcset');
+    img.removeAttribute('src');
   }
 }
 
