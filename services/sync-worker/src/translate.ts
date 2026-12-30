@@ -15,7 +15,7 @@
  */
 
 import { LETTERING_SCHEMA, normalizeLettering, validateGodTranslation, safeGodTranslation, type LetteringStyle } from './translation-lettering.ts';
-import { LUNA_EXAMPLES, LUNA_STYLE_RULES, lunaCostOf, matchSaved, type LunaUsage } from '../../../apps/web/lib/luna-core.js';
+import { LUNA_EXAMPLES, LUNA_STYLE_RULES, lunaCostOf, matchSaved, placeOf, type LunaUsage } from '../../../apps/web/lib/luna-core.js';
 import type { D1Database, D1PreparedStatement, Env } from './types.ts';
 
 /** يُرفع حين تتغير التعليمات تغييرًا يستحق ترجمة جديدة. */
@@ -656,6 +656,12 @@ export interface TextRegionIn {
   box: [number, number, number, number];
   /** ثقة OCR (0 إلى 1) إن أرسلها الجهاز: قراءة مشكوك فيها لا يُخمَّن معناها. */
   conf?: number;
+  /** رقمها في ورقة المقصوصات: نص لم يقرأه الجهاز. */
+  crop?: number;
+  /** كم حرفًا عربيًا تتسع له الفقاعة بحجم مقروء. */
+  room?: number;
+  /** موضعها بالألف من الصفحة: به تُعرف مقصوصة محفوظة تغيّر معرّفها. */
+  at?: number[] | null;
 }
 export interface TextRegionOut {
   id: string;
@@ -677,7 +683,7 @@ export function cleanTextRegionsIn(raw: unknown, width: number, height: number):
     seen.add(id);
     // كل إحداثي على محوره: x بعرض الصورة، y بارتفاعها
     const box = Array.isArray(r.box) && r.box.length === 4 ? (r.box.map((v, i) => clampInt(v, 0, i % 2 === 0 ? width : height)) as [number, number, number, number]) : ([0, 0, 0, 0] as [number, number, number, number]);
-    out.push({ id, source: typeof r.source === 'string' ? r.source.trim().slice(0, 2000) : '', kind: typeof r.kind === 'string' ? r.kind.slice(0, 20) : 'speech', box, ...(typeof r.confidence === 'number' && r.confidence >= 0 && r.confidence <= 1 ? { conf: r.confidence } : {}) });
+    out.push({ id, source: typeof r.source === 'string' ? r.source.trim().slice(0, 2000) : '', kind: typeof r.kind === 'string' ? r.kind.slice(0, 20) : 'speech', box, ...(typeof r.confidence === 'number' && r.confidence >= 0 && r.confidence <= 1 ? { conf: r.confidence } : {}), ...(Number.isInteger(r.crop) && Number(r.crop) > 0 && Number(r.crop) <= MAX_TEXT_REGIONS ? { crop: Number(r.crop) } : {}), ...(Number.isInteger(r.room) && Number(r.room) >= 4 && Number(r.room) <= 600 ? { room: Number(r.room) } : {}), at: placeOf(box, width, height) });
   }
   return out;
 }
@@ -949,7 +955,7 @@ export const withRest = <T>(rest: T[], regions: T[]): T[] => [...rest.slice(-MAX
 export function unanswered(asked: TextRegionIn[], got: TextRegionOut[]): TextRegionIn[] {
   const byId = new Map(got.map((r) => [r.id, r]));
   return asked.filter((r) => {
-    if (!r.source.trim()) return false;
+    if (!r.source.trim() && !r.crop) return false;
     const hit = byId.get(r.id);
     if (!hit) return true;
     return hit.arabic === null && !['sfx', 'credit', 'sign'].includes(hit.kind);

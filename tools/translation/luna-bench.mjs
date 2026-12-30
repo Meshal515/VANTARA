@@ -240,7 +240,7 @@ if (mode === 'pages') {
 } else if (mode === 'voices') {
   // ثبات الصوت: الشخصية نفسها في الحال نفسها بالصوت نفسه عبر دفعات مختلفة من الفصل
   const { VOICE_EXAM } = await import('./luna-voices.mjs');
-  const { runLunaGroup, buildLunaProfile, sameName, settlePresence } = await import('../../apps/web/lib/luna-core.js');
+  const { runLunaGroup, buildLunaBook, growBook, sameName, settlePresence } = await import('../../apps/web/lib/luna-core.js');
   const send = await provider('voices');
   const call = async (body) => { const res = await send('https://api.openai.com/v1/responses', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return res.ok ? { status: 200, chunks: (async function* read() { const d = new TextDecoder(); for await (const c of res.body) yield d.decode(c, { stream: true }); })() } : { status: res.status, error: null }; };
   const SPECIAL = new Set(['lord', 'memory', 'whisper', 'shout', 'scream', 'inhuman', 'system']);
@@ -257,10 +257,10 @@ if (mode === 'pages') {
     };
     const first = await run(0);
     for (const p of first.presences) { const c = memory.characters.find((x) => sameName(x.name, p.name)); if (c) c.presence = settlePresence(c.presence, p.presence); }
-    const built = await buildLunaProfile({ title: work.title, lines: first.regions.filter((r) => r.arabic), characters: memory.characters, call });
+    const built = await buildLunaBook({ title: work.title, lines: first.regions.filter((r) => r.arabic), characters: memory.characters, call });
     usd += built.usd;
-    Object.assign(memory, { profile: built.notes ?? null, quiet: built.quiet === true });
-    for (const v of built.voices ?? []) { const c = memory.characters.find((x) => sameName(x.name, v.name)); if (c) { c.voice ??= v.voice; c.presence = settlePresence(c.presence, v.presence); } }
+    if (built.book) Object.assign(memory, { book: growBook(null, built.book), quiet: built.book.quiet });
+    for (const v of built.book?.voices ?? []) { const c = memory.characters.find((x) => sameName(x.name, v.name)); if (c) c.presence = settlePresence(c.presence, v.presence); }
     if (process.env.SHOW) console.log(JSON.stringify(built));
     const wrong = [];
     if (memory.quiet !== work.quiet) wrong.push(`عمل هادئ؟ ${memory.quiet}`);

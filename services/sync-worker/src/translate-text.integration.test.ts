@@ -185,8 +185,8 @@ describe('region cleaning', () => {
       200,
     );
     expect(cleaned).toEqual([
-      { id: 'r1', source: 'hi', kind: 'speech', box: [0, 10, 100, 20] }, // x بعرض الصورة لا بأطول ضلع
-      { id: 'r2', source: 'no box', kind: 'speech', box: [0, 0, 0, 0] },
+      { id: 'r1', source: 'hi', kind: 'speech', box: [0, 10, 100, 20], at: [0, 50, 1000, 100] }, // x بعرض الصورة لا بأطول ضلع
+      { id: 'r2', source: 'no box', kind: 'speech', box: [0, 0, 0, 0], at: [0, 0, 0, 0] },
     ]);
   });
 

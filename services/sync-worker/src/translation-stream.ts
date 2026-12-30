@@ -11,7 +11,8 @@
  *
  * العميل إن انقطع لا يوقف شيئًا: العمل يكمل تحت `waitUntil` ويُحفظ، وإعادته تأخذ المحفوظ.
  */
-import { buildLunaProfile, harmonizeRegions, LOOKS_IDLE_LIMIT, LOOKS_MAX_PAGES, LUNA_EFFORTS, LUNA_RESPONSES_URL, lunaTierOf, matchSaved, mergeLooks, MOMENTS_PER_CHAPTER, pagesWorthALook, readLunaLooks, runLunaGroup, sameName, type LunaLook, type LunaMemory, type LunaRegionIn, type LunaRegionOut } from '../../../apps/web/lib/luna-core.js';
+import { DIALOGUE_FACES } from '../../../apps/web/lib/lettering-packs.js';
+import { BOOK_VERSION, bookDue, buildLunaBook, growBook, harmonizeRegions, LOOKS_IDLE_LIMIT, LOOKS_MAX_PAGES, LUNA_EFFORTS, LUNA_RESPONSES_URL, lunaTierOf, matchSaved, mergeLooks, MOMENTS_PER_CHAPTER, pagesWorthALook, pickFace, placeOf, readLunaLooks, runLunaGroup, sameName, type LunaBook, type LunaLook, type LunaMemory, type LunaRegionIn, type LunaRegionOut } from '../../../apps/web/lib/luna-core.js';
 import { admit, chargeStatements, claimKeyOf, cleanTextRegionsIn, DEFAULT_MODEL, DEFAULT_MONTHLY_BUDGET_USD, enginesFor, monthOf, RESERVE_USD, savedPages, streamEngineOf, unanswered, withRest, type SavedPage, type TranslateDeps, type TranslationEnv } from './translate.ts';
 import type { D1PreparedStatement } from './types.ts';
 
@@ -21,7 +22,10 @@ export interface StreamDeps extends TranslateDeps {
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 
-interface Profile { genre: string | null; notes: string | null; pages: number; built_at_pages: number | null; looks: string | null; look_chapter: string | null; look_idle: number; quiet: number }
+interface Profile { genre: string | null; notes: string | null; pages: number; built_at_pages: number | null; looks: string | null; look_chapter: string | null; look_idle: number; quiet: number; book: string | null }
+const EMPTY_PROFILE: Profile = { genre: null, notes: null, pages: 0, built_at_pages: null, looks: null, look_chapter: null, look_idle: 0, quiet: 0, book: null };
+const PROFILE_COLUMNS = 'genre, notes, pages, built_at_pages, looks, look_chapter, look_idle, quiet, book';
+const bookOf = (profile: Profile | null): LunaBook | null => { try { const book = JSON.parse(profile?.book ?? 'null') as LunaBook | null; return book?.v === BOOK_VERSION ? book : null; } catch { return null; } };
 const looksOf = (profile: Profile | null): LunaLook[] => { try { return JSON.parse(profile?.looks ?? '[]') as LunaLook[]; } catch { return []; } };
 
 interface Job {
@@ -31,6 +35,7 @@ interface Job {
   height: number;
   regions: LunaRegionIn[];
   image: string | null;
+  sheet: string | null;
   saved: LunaRegionOut[] | null;
   row: SavedPage | null;
   /** ما دُفع للصفحة ولم يطلبه هذا الجهاز: يبقى محفوظًا لمن يطلبه. */
@@ -39,6 +44,12 @@ interface Job {
 
 const MEDIA = new Set(['image/jpeg', 'image/webp', 'image/png']);
 const LANGS = new Set(['en', 'ja', 'ko', 'zh', 'auto']);
+/** ورقة المقصوصات: ما لم يقرأه الجهاز. لا تُحفظ ولا تُسجَّل، تذهب مع النداء وتُنسى. */
+const sheetOf = (raw: unknown) => {
+  const sheet = raw as Raw | null | undefined;
+  return sheet && MEDIA.has(String(sheet['mediaType'])) && typeof sheet['data'] === 'string' && sheet['data'].length > 0 && sheet['data'].length <= MAX_SHEET ? `data:${String(sheet['mediaType'])};base64,${sheet['data']}` : null;
+};
+const MAX_SHEET = 1_600_000;
 const TIERS = new Set(['fast', 'flex']);
 /** نداء وإعادته ضمن عمر الحجز (ثلاث دقائق). المقدّمة في الخلفية أصبر. */
 const PROVIDER_TIMEOUT_MS = 80_000;
@@ -101,6 +112,7 @@ async function groupMemory(env: TranslationEnv, engines: string[], seriesRef: st
     summaries: previous.map((p) => p.summary).filter((s): s is string => Boolean(s)),
     recent: recent.slice(-12),
     profile: profile?.notes ?? null,
+    book: bookOf(profile),
     looks: looksOf(profile),
     quiet: Boolean(profile?.quiet),
     style: ((style?.results?.[0] as { notes?: string } | undefined)?.notes) ?? null,
@@ -193,10 +205,10 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
   let profile: Profile | null = null;
   const finish = (job: Job, status: number, body: Raw) => {
     if (!open.delete(job.hash)) return;
-    send({ t: 'page', pageHash: job.hash, pageIndex: job.index, status, body: status === 200 ? { ...body, work: { genre: profile?.genre ?? null, looks: looksOf(profile), quiet: Boolean(profile?.quiet) } } : body });
+    send({ t: 'page', pageHash: job.hash, pageIndex: job.index, status, body: status === 200 ? { ...body, work: { genre: profile?.genre ?? null, looks: looksOf(profile), quiet: Boolean(profile?.quiet), face: bookOf(profile)?.face ?? null } } : body });
   };
   const sendRegions = (job: Job, regions: LunaRegionOut[]) => {
-    for (const r of regions) send({ t: 'region', pageHash: job.hash, id: r.id, arabic: r.arabic, kind: r.kind, mood: r.mood ?? 'calm', emphasis: r.emphasis ?? [] });
+    for (const r of regions) send({ t: 'region', pageHash: job.hash, id: r.id, arabic: r.arabic, kind: r.kind, mood: r.mood ?? 'calm', emphasis: r.emphasis ?? [], ...(r.lang ? { source: r.source, lang: r.lang } : {}) });
   };
   const finishSaved = (job: Job, row: SavedPage, regions: LunaRegionOut[]) => finish(job, 200, { engine: row.engine, cached: true, regions, summary: row.summary });
   /** يطابق المحفوظ بمناطق الطلب. صحيح = اكتملت الصفحة. ناقص يبقى في `job.saved` ليُسأل عن ناقصه. */
@@ -223,8 +235,9 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
     const data = typeof image['data'] === 'string' ? image['data'] : '';
     const job: Job = {
       hash: String(p['pageHash']), index: Number(p['pageIndex']), width, height, saved: null, rest: [], row: null,
-      regions: width && height ? (cleanTextRegionsIn(p['regions'], width, height) as LunaRegionIn[]) : [],
+      regions: width && height ? (cleanTextRegionsIn(p['regions'], width, height) as LunaRegionIn[]).filter((r) => r.source || (r.crop && sheetOf(p['sheet']))) : [],
       image: media && data ? `data:${media};base64,${data}` : null,
+      sheet: sheetOf(p['sheet']),
     };
     open.set(job.hash, job);
     if (!media || !width || !height) finish(job, 400, { error: 'bad_image' });
@@ -238,7 +251,7 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
     if (!open.size) return;
     const [saved, known] = await Promise.all([
       savedPages(env, [...open.keys()], engines),
-      env.DB.prepare('SELECT genre, notes, pages, built_at_pages, looks, look_chapter, look_idle, quiet FROM translation_profiles WHERE series_ref = ?').bind(seriesRef).first<Profile>(),
+      env.DB.prepare(`SELECT ${PROFILE_COLUMNS} FROM translation_profiles WHERE series_ref = ?`).bind(seriesRef).first<Profile>(),
     ]);
     profile = known;
     for (const job of [...open.values()]) useSaved(job, saved.get(job.hash));
@@ -277,37 +290,50 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
   }
 
   /**
-   * طابع العمل: من أول دفعة فيها كلام كافٍ، ثم حين تبلغ الصفحات عشرة أضعاف ما بُني عليه (أول ثلاث مرات
-   * تقريبًا في عمر العمل).
+   * دفتر العمل. يُحجز البناء بجملة واحدة (دفعات متوازية لا تبنيه مرتين)، ويُكتب مع أول دفعة فيها كلام كافٍ لا بعدها، من الأصل
+   * وحده. ثم يكبر بعد نحو فصل من صفحات محفوظة، فيرى العمل لا دفعته. `memory` تتغير في مكانها: محرّر هذه الدفعة يقرأ به.
    */
-  async function learnCharacter(done: Array<{ regions: LunaRegionOut[] }>, characters: LunaMemory['characters']): Promise<void> {
-    const lines = done.flatMap((d) => d.regions.filter((r) => r.arabic && r.kind !== 'sign').map((r) => ({ source: r.source, arabic: r.arabic! })));
-    const ready = lines.length >= PROFILE_MIN_LINES ? 1 : 0;
-    const results = await env.DB.batch<{ pages: number }>([
+  async function writeBook(lines: Array<{ source: string; arabic?: string | null }>, memory: LunaMemory): Promise<void> {
+    if (lines.length < PROFILE_MIN_LINES) return;
+    const [, claimed, mine, neighbours, saved] = await env.DB.batch<Raw>([
+      env.DB.prepare('INSERT OR IGNORE INTO translation_profiles (series_ref, pages, updated_at) VALUES (?, 0, ?)').bind(seriesRef, now),
       env.DB.prepare(
-        `INSERT INTO translation_profiles (series_ref, pages, updated_at) VALUES (?1, ?2, ?3)
-         ON CONFLICT (series_ref) DO UPDATE SET pages = pages + ?2, updated_at = ?3`,
-      ).bind(seriesRef, done.length, now),
-      // لا يتغير صف إلا لمن حجز البناء: دفعات متوازية لا تبنيه مرتين
-      env.DB.prepare(
-        `UPDATE translation_profiles SET building_at = ?2 WHERE series_ref = ?1 AND ?3 = 1
-            AND (building_at IS NULL OR building_at < ?2 - 180000) AND (built_at_pages IS NULL OR pages >= built_at_pages * 10)
+        `UPDATE translation_profiles SET building_at = ?2 WHERE series_ref = ?1 AND (building_at IS NULL OR building_at < ?2 - 180000)
+            AND (book IS NULL OR json_extract(book, '$.v') IS NOT ?3 OR pages >= MAX(24, COALESCE(built_at_pages, 0) * 4))
             AND EXISTS (SELECT 1 FROM translation_spend s WHERE s.month = ?4 AND s.usd + s.reserved < ?5)`,
-      ).bind(seriesRef, now, ready, monthOf(now), Number(env.TRANSLATE_MONTHLY_BUDGET_USD) || DEFAULT_MONTHLY_BUDGET_USD),
+      ).bind(seriesRef, now, BOOK_VERSION, monthOf(now), Number(env.TRANSLATE_MONTHLY_BUDGET_USD) || DEFAULT_MONTHLY_BUDGET_USD),
+      env.DB.prepare('SELECT book FROM translation_profiles WHERE series_ref = ?').bind(seriesRef),
+      env.DB.prepare("SELECT json_extract(book, '$.face') AS face FROM translation_profiles WHERE series_ref != ? AND book IS NOT NULL ORDER BY updated_at DESC LIMIT 8").bind(seriesRef),
+      env.DB.prepare(`SELECT regions_json FROM translation_pages WHERE series_ref = ? AND engine IN (${engines.map(() => '?').join(',')}) ORDER BY created_at DESC LIMIT 14`).bind(seriesRef, ...engines),
     ]);
-    if (!Number(results[1]?.meta.changes ?? 0)) return;
-    const built = await buildLunaProfile({ title: text(first['seriesTitle'], 200), lines, earlier: profile?.notes ?? null, characters: characters.slice(0, 20), tier: options.background ? tier : null, model: env.TRANSLATE_MODEL || DEFAULT_MODEL, call });
+    if (!Number(claimed!.meta.changes ?? 0)) return;
+    const old = bookOf((mine!.results[0] ?? null) as unknown as Profile | null);
+    const seen = old ? (saved!.results as Array<{ regions_json: string }>).reverse().flatMap((p) => { try { return (JSON.parse(p.regions_json) as LunaRegionOut[]).filter((r) => r.arabic && r.kind !== 'sign'); } catch { return []; } }) : [];
+    const built = await buildLunaBook({
+      title: text(first['seriesTitle'], 200), lines: seen.length >= lines.length ? seen : lines, earlier: old, characters: memory.characters.slice(0, 24), faces: DIALOGUE_FACES,
+      tier: options.background ? tier : old ? null : 'fast', model: env.TRANSLATE_MODEL || DEFAULT_MODEL, call,
+    }).catch(() => ({ usd: 0, book: undefined }));
+    if (!built.book) {
+      await env.DB.batch([env.DB.prepare('UPDATE translation_profiles SET building_at = NULL WHERE series_ref = ?').bind(seriesRef), ...chargeStatements(env, userId, now, built.usd)]);
+      return;
+    }
+    const book = growBook(old, built.book);
+    book.face ??= pickFace(book.faces, (neighbours!.results as Array<{ face: string | null }>).flatMap((n) => n.face ?? []));
+    Object.assign(memory, { book, quiet: book.quiet });
+    profile = { ...(profile ?? EMPTY_PROFILE), genre: book.genre, quiet: book.quiet ? 1 : 0, book: JSON.stringify(book) };
     await env.DB.batch([
-      built.notes
-        ? env.DB.prepare('UPDATE translation_profiles SET genre = ?, notes = ?, quiet = ?, built_at_pages = pages, building_at = NULL WHERE series_ref = ?').bind(built.genre ?? null, built.notes, built.quiet ? 1 : 0, seriesRef)
-        : env.DB.prepare('UPDATE translation_profiles SET building_at = NULL WHERE series_ref = ?').bind(seriesRef),
-      env.DB.prepare(
-        `UPDATE translation_characters SET voice = COALESCE(voice, (SELECT j.value ->> 'voice' FROM json_each(?1) j WHERE j.value ->> 'name' = translation_characters.name)),
-                presence = COALESCE(presence, (SELECT j.value ->> 'presence' FROM json_each(?1) j WHERE j.value ->> 'name' = translation_characters.name))
-          WHERE series_ref = ?2 AND name IN (SELECT j.value ->> 'name' FROM json_each(?1) j)`,
-      ).bind(JSON.stringify(built.voices ?? []), seriesRef),
+      env.DB.prepare('UPDATE translation_profiles SET genre = ?, notes = ?, quiet = ?, book = ?, built_at_pages = pages, building_at = NULL, updated_at = ? WHERE series_ref = ?').bind(book.genre, book.hand, book.quiet ? 1 : 0, JSON.stringify(book), now, seriesRef),
       ...chargeStatements(env, userId, now, built.usd),
     ]);
+  }
+
+  /** صفحات أُضيفت. ودفتر لم يُبنَ مع الدفعة (كلامها كان في مقصوصات) أو حان أن يكبر: الآن، والرد مغلق. */
+  async function learnWork(done: Array<{ regions: LunaRegionOut[] }>, memory: LunaMemory): Promise<void> {
+    const row = await env.DB.prepare(
+      `INSERT INTO translation_profiles (series_ref, pages, updated_at) VALUES (?1, ?2, ?3)
+       ON CONFLICT (series_ref) DO UPDATE SET pages = pages + ?2, updated_at = ?3 RETURNING book, pages, built_at_pages`,
+    ).bind(seriesRef, done.length, now).first<Profile>();
+    if (bookDue({ book: bookOf(row), pages: row?.pages ?? 0, builtAt: row?.built_at_pages ?? null })) await writeBook(done.flatMap((d) => d.regions.filter((r) => r.arabic && r.kind !== 'sign')), memory);
   }
 
   async function waitForOthers(jobs: Job[]): Promise<void> {
@@ -345,10 +371,12 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
       const ordered = [...asked].sort((a, b) => a.index - b.index);
       const memory = await groupMemory(env, engines, seriesRef, chapterKey, ordered[0]!.index, profile);
       const byHash = new Map(ordered.map((job) => [job.hash, job]));
+      // عمل جديد: دفتره يُكتب من أصل هذه الصفحات وترجمتها جارية، فلا تنتظره فقاعة
+      const book = memory.book ? null : writeBook(ordered.flatMap((job) => job.regions.filter((r) => /\p{L}{2}/u.test(r.source)).map((r) => ({ source: r.source }))), memory).catch(() => {});
       const chapterNumber = first['chapterNumber'] != null && Number.isFinite(Number(first['chapterNumber'])) ? Number(first['chapterNumber']) : null;
       const before = pages.find((p) => p['pageHash'] === ordered[0]!.hash)?.['before'];
       const result = await runLunaGroup({
-        pages: ordered.map((job) => ({ key: job.hash, number: job.index + 1, regions: job.regions, ...(job.saved ? { saved: job.saved } : {}), ...(job.image ? { image: job.image } : {}) })),
+        pages: ordered.map((job) => ({ key: job.hash, number: job.index + 1, regions: job.regions, ...(job.saved ? { saved: job.saved } : {}), ...(job.image ? { image: job.image } : {}), ...(job.sheet ? { sheet: job.sheet } : {}) })),
         context: {
           seriesTitle: text(first['seriesTitle'], 200),
           chapterNumber,
@@ -358,6 +386,9 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
         memory,
         sleep: deps.sleep,
         review: !fast && env.TRANSLATE_REVIEW !== 'off',
+        // الصفحة المقروءة الآن لا يتبدل نصها أمام عينه
+        polish: !options.urgent,
+        ready: book,
         // قيس: low يؤخر أول فقاعة من 1.1 إلى 3.7 ث (p50) بلا مكسب ظاهر. التفكير لنظرة المحرّر، بعد أن يُعرض العربي
         effort: !fast && LUNA_EFFORTS.includes(env.TRANSLATE_EFFORT ?? '') ? env.TRANSLATE_EFFORT! : 'none',
         tier,
@@ -409,7 +440,7 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
              FROM json_each(?6) j WHERE true
            ON CONFLICT (page_hash, engine) DO UPDATE SET regions_json = excluded.regions_json, summary = COALESCE(translation_pages.summary, excluded.summary)`,
         ).bind(seriesRef, chapterKey, text(first['sourceLang'], 8) ?? 'auto', userId, now, JSON.stringify(done.map(({ job, regions, summary }) => ({
-          hash: job.hash, engine: job.row?.engine ?? engine, index: job.index, width: job.width, height: job.height, regions: JSON.stringify(withRest(job.rest, regions)), summary,
+          hash: job.hash, engine: job.row?.engine ?? engine, index: job.index, width: job.width, height: job.height, regions: JSON.stringify(withRest(job.rest, regions.map((r) => ({ ...r, at: job.regions.find((x) => x.id === r.id)?.at ?? null })))), summary,
         })))),
         ...ticket.settle(usd, unused),
         // الحجز يُطلق مع الحفظ نفسه: لا لحظة تكون فيها الصفحة بلا حجز وبلا ترجمة
@@ -433,7 +464,7 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
           .bind(chapterKey, seriesRef, `${chapterKey}#done`).run().catch(() => null);
         if (Number(asking?.meta.changes ?? 0)) send({ t: 'want', look: faces });
       }
-      if (done.length) later(() => learnCharacter(done, memory.characters));
+      if (done.length) later(async () => { await book; await learnWork(done, memory); });
     } finally {
       await ticket.refund(usd);
     }
@@ -459,7 +490,7 @@ export async function handleTranslateLook(request: Request, env: TranslationEnv,
   });
   if (!seriesRef || !chapterKey || !pages.length) return reply({ error: 'bad_request' }, 400);
   if (!env.OPENAI_API_KEY) return reply({ error: 'translation_not_configured' }, 503);
-  const claimed = await env.DB.prepare('UPDATE translation_profiles SET look_chapter = ? WHERE series_ref = ? AND look_chapter = ? RETURNING genre, notes, pages, built_at_pages, looks, look_chapter, look_idle, quiet')
+  const claimed = await env.DB.prepare(`UPDATE translation_profiles SET look_chapter = ? WHERE series_ref = ? AND look_chapter = ? RETURNING ${PROFILE_COLUMNS}`)
     .bind(`${chapterKey}#done`, seriesRef, chapterKey).all<Profile>();
   const profile = claimed.results[0];
   if (!profile) return reply({ skipped: true });
