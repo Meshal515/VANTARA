@@ -187,6 +187,9 @@ export async function openSeasons() {
     await swipe(0.6);
     await until(() => name() === 'الموسم 2' && host.querySelectorAll('.cn-sw-plate').length === 1);
     const drag = { joined, stayed, landed: name(), plates: host.querySelectorAll('.cn-sw-plate').length };
+    // الكلام يصل مكانه قبل أن يُقاس عرض الصفحة
+    await until(() => !host.querySelector('#cinemaSeason').getAnimations().length);
+    await wait(200);
     return { ...before, drag, ...third, same: cards.every((c) => c.isConnected), scene: (() => { const i = host.querySelector('.cn-sw-plate .cn-img'); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5); })(), gate: host.querySelectorAll('.cn-sw-gate').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.closest('.cn-sf-rail, .cn-strip, .cn-sw-onward'); }).map((n) => String(n.className)).slice(0, 5) };
   } finally {
     host.remove();

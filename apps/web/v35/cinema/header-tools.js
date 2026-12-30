@@ -488,7 +488,8 @@ export function createCinemaHeaderTools(ctx) {
       const eps = wrap.querySelector('#cinemaEpisodes');
       unbindSwipe = seasonFirst.swipe(wrap, m, seasons, () => ctx.state.season, (n) => openSeason(eps, m, n, null, { joined: true }));
     }
-    joinStill(wrap, '.cn-ep-row, .cn-look-still');
+    // زر الموسم صورته المشهد نفسه: يصغر حتى يصير صورة الورقة، ويرجع مشهدًا حين تُغلق
+    joinStill(wrap, '.cn-ep-row, #cinemaPlay', (row) => row.querySelector('img') ?? (row.id === 'cinemaPlay' ? wrap.querySelector('.cn-sw-plate .cn-img:last-child') : null));
     unbindHero?.();
     // العمق مع التمرير من depth.js (نفس محرك الأنمي): CSS على المؤلِّف + طبقات الانزلاق من الصف نفسه
     unbindHero = mountDepth('cinema', unified ? 'unified' : look, {

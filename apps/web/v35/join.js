@@ -215,12 +215,12 @@ function fly(src, from, to, { radius = 0, over = null, onDone } = {}) {
 
 /**
  * اللقطة المضغوطة داخل `root` (صف حلقة أو زر) توصل بصورة ورقة التشغيل حين تُفتح، وترجع إليها حين تُغلق.
- * لا يلمس التشغيل ولا الورقة: يقيس مكانيهما بعد أن تُفتح. بلا ورقة (تشغيل مباشر) لا يفعل شيئًا.
+ * `pictureOf` لزر لا صورة فيه وصورته في مكان آخر من الصفحة. لا يلمس التشغيل ولا الورقة: يقيس مكانيهما بعد أن تُفتح. بلا ورقة (تشغيل مباشر) لا يفعل شيئًا.
  */
-export function joinStill(root, selector) {
+export function joinStill(root, selector, pictureOf = (row) => row.querySelector('img')) {
   root.addEventListener('click', (e) => {
     const row = e.target.closest?.(selector);
-    const img = row?.querySelector('img');
+    const img = row && pictureOf(row);
     if (!img?.naturalWidth || reduced()) return;
     const from = img.getBoundingClientRect(), src = img.currentSrc || img.src;
     if (!visible(from)) return;

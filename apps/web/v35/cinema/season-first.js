@@ -53,13 +53,14 @@ export function createSeasonFirst(ctx) {
   const { el, epSeen, facts, image, play, remainingAr, resumePoint, seasonSeen, watchAll } = ctx;
   // live: button, state
 
-  const progressOf = (m, season) => {
-    const map = watchAll()[m.id]?.episodes ?? {};
+  // سجل المشاهدة يُفك من التخزين في كل قراءة: رسم المواسم كلها يقرؤه مرة ويمرّره، لا أربع مرات لكل موسم
+  const watchedOf = (m) => watchAll()[m.id]?.episodes ?? {};
+  const progressOf = (m, season, map = watchedOf(m)) => {
     const record = (n) => map[`${season.n}:${n}`] ?? null;
     return { record, seen: (n) => epSeen(m, season.n, n, map), now: Date.now() };
   };
   /** مشهد الموسم كما هو الآن: يتقدم مع حلقاتك. */
-  const artOf = (m, season, alone = false) => { const next = seasonNext(season, progressOf(m, season)); return sceneArt(m, season, alone, next?.started && !next.again ? next.episode : null); };
+  const artOf = (m, season, alone = false, map = watchedOf(m)) => { const next = seasonNext(season, progressOf(m, season, map)); return sceneArt(m, season, alone, next?.started && !next.again ? next.episode : null); };
   const yearOf = (season) => { const at = season.episodes.find((e) => e.released)?.released; return at ? new Date(at).getFullYear() : null; };
   const dayAr = (at) => new Date(at).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long', numberingSystem: 'latn' });
 
@@ -198,12 +199,12 @@ export function createSeasonFirst(ctx) {
     if (near) near.observe(no); else no._light();
   }
 
-  function door(m, season, choose) {
+  function door(m, season, choose, map) {
     const b = ctx.button('cn-sf-season', '', () => choose(season.n, b), seasonName(season.n));
     b.dataset.season = String(season.n);
     const no = el('b', `cn-sf-no${season.n === 0 ? ' cn-sf-no--word' : ''}`, season.n === 0 ? 'إضافات' : String(season.n));
     // الصورة نفسها التي ستملأ الصفحة حين تدخله
-    const { src, rest } = artOf(m, season);
+    const { src, rest } = artOf(m, season, false, map);
     light(no, [src, ...rest].filter(Boolean));
     b.append(no, el('span', 'cn-sf-sub'));
     // الصورة الواضحة تبدأ مع أول لمسة، فتكون جاهزة حين ينفتح الباب
@@ -217,11 +218,13 @@ export function createSeasonFirst(ctx) {
     const key = `${m.id}:${seasons.map((s) => `${s.n}.${s.episodes.length}`).join()}`;
     const kept = host.querySelector(':scope > .cn-sf-rail');
     const box = kept?.dataset.key === key ? kept : el('nav', 'cn-sf-rail');
-    if (box !== kept) { box.dataset.key = key; box.dataset.many = seasons.length > 7 ? 'y' : 'n'; box.style.setProperty('--sw-count', String(seasons.length)); box.style.setProperty('--sw-weight', String(seasons.reduce((n, s) => n + (s.n === 0 ? 1.7 : 0.62 * String(s.n).length + 0.12), 0).toFixed(2))); box.setAttribute('aria-label', 'المواسم'); box.append(...seasons.map((s) => door(m, s, choose))); }
+    const map = watchedOf(m);
+    if (box !== kept) { box.dataset.key = key; box.dataset.many = seasons.length > 7 ? 'y' : 'n'; box.style.setProperty('--sw-count', String(seasons.length)); box.style.setProperty('--sw-weight', String(seasons.reduce((n, s) => n + (s.n === 0 ? 1.7 : 0.62 * String(s.n).length + 0.12), 0).toFixed(2))); box.setAttribute('aria-label', 'المواسم'); box.append(...seasons.map((s) => door(m, s, choose, map))); }
     const at = resumePoint(m);
     seasons.forEach((s, i) => {
-      const card = box.children[i], seen = seasonSeen(m, s), total = s.episodes.length;
-      const here = at.resume && at.season === s.n && Boolean(seasonNext(s, progressOf(m, s))?.started);
+      const p = progressOf(m, s, map);
+      const card = box.children[i], seen = s.episodes.filter((e) => p.seen(e.n)).length, total = s.episodes.length;
+      const here = at.resume && at.season === s.n && Boolean(seasonNext(s, p)?.started);
       card.classList.toggle('active', s.n === current.n);
       if (s.n === current.n) card.setAttribute('aria-current', 'true'); else card.removeAttribute('aria-current');
       card.classList.toggle('here', here);

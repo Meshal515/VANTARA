@@ -150,7 +150,7 @@ export function createAnimeWorkPage($ctx) {
     const spanOf = () => (lw ? hero.offsetHeight || 300 : Math.max(1, hero.offsetHeight - bar.offsetHeight) || 300);
     const unDepth = unified ? mountDepth('anime', 'unified', { hero, bar, scope: '.v35 .aw[data-style][data-unified]', styleId: 'wl-motion', spanOf: () => hero.offsetHeight || 300, active: live }) : mountDepth('anime', look, { hero, bar, scope: `.v35 .aw[data-style='${look}']`, styleId: 'wl-motion', spanOf, active: live });
     const unExtras = lw ? bindLookExtras(look, lw, { active: live }) : () => {};
-    joinStill(wrap, '[data-ep], .an-er-main, .aw-cta button');
+    joinStill(wrap, '[data-ep], .an-er-main, .aw-still');
     state.view.unbind = () => {
       unDepth();
       unExtras();
