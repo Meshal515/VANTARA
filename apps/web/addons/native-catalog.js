@@ -132,7 +132,12 @@ export async function createNativeCatalog(record, {
     const data = manga ? result : result?.page;
     const list = manga ? data?.mangas ?? data?.items : data?.items;
     if (!Array.isArray(list)) throw failure('INVALID_NATIVE_RESPONSE', 'لم يُرجع المصدر قائمة أعمال صالحة.');
-    return { ...data, items: list.map(item), hasNextPage: data.hasNextPage ?? data.hasNext ?? false };
+    // صف تالف واحد (بلا عنوان، أو نوع آخر) لا يُسقط صفحة المصدر كلها: يُترك وحده. صفحة كل صفوفها تالفة خطأ صريح.
+    const items = [];
+    let rejected = null;
+    for (const row of list) { try { items.push(item(row)); } catch (error) { rejected ??= error; } }
+    if (rejected && !items.length) throw rejected;
+    return { ...data, items, hasNextPage: data.hasNextPage ?? data.hasNext ?? false };
   };
   const invoke = (method, args, options = {}) => nativeCall(() => {
     if (typeof engine[method] !== 'function') throw failure('UNSUPPORTED_NATIVE_CAPABILITY', 'هذه الوظيفة غير متاحة من المحرك الأصلي.');

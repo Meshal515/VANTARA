@@ -174,3 +174,11 @@ it('«فتح» يفتح المصدر العربي المفعّل مباشرة ف
   expect(result.sourceId).toBe('ar');
   expect(result.alternatives).toHaveLength(3);
 });
+
+it('one unusable row never hides the rest of a source page; a page of only unusable rows is still an error',async()=>{
+ const rows=[{sourceId:'real-video-id',url:'/video/1',title:'Good one'},{sourceId:'real-video-id',url:'/video/2',title:''},null,{sourceId:'real-video-id',url:'',title:'No link'},{sourceId:'real-video-id',url:'/video/3',title:'Good two'}];
+ const open=async(items)=>(await createNativeCatalog(animeRecord,{plugins:{AnimeEngine:animePlugin({page:async()=>({page:{items,hasNext:true}})})}})).adapter;
+ const page=await (await open(rows)).catalogue();
+ expect(page.items.map(x=>x.title)).toEqual(['Good one','Good two']);expect(page.hasNextPage).toBe(true);
+ await expect((await open(rows.slice(1,4))).catalogue()).rejects.toMatchObject({code:'INVALID_NATIVE_RESPONSE'});
+});
