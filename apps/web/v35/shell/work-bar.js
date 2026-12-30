@@ -3,10 +3,11 @@
 import { defaultUnitKey, mangaUnitNumber } from '../../lib/downloads/model.js';
 import { displayName, editionRows, sourceLabel, sourceRank } from '../works.js';
 import { chapterKeyOf } from '../reading.js';
+import { holdMenu } from '../watch-menu.js';
 
 export function createWorkBar(ctx) {
   const { closeDetailMenu, titleOf, toast } = ctx;
-  // live: detailMenuAway, downloadsDeps, q, state
+  // live: downloadsDeps, q, state
 
   /**
    * «تحميل» فصول المانجا: ورقة التنزيل المشتركة بفصول العمل كما تعرضها صفحته.
@@ -85,17 +86,7 @@ export function createWorkBar(ctx) {
     menu.classList.add('open');
     ctx.q('detailScrim')?.classList.add('open');
     ctx.q('detailTools')?.querySelector('[aria-haspopup]')?.setAttribute('aria-expanded', 'true');
-    // لمسة خارج القائمة أو Esc تغلقها
-    const away = (e) => {
-      if (e.type === 'keydown' && e.key !== 'Escape') return;
-      if (e.type === 'pointerdown' && (menu.contains(e.target) || ctx.q('detailTools')?.contains(e.target))) return;
-      // Esc يغلق القائمة وحدها، لا يرجع من الصفحة أيضًا
-      if (e.type === 'keydown') e.stopPropagation();
-      closeDetailMenu();
-    };
-    ctx.detailMenuAway = away;
-    document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', away, true);
+    holdMenu([menu, ctx.q('detailTools')], closeDetailMenu);
   }
 
   return { openMangaDownload, toggleDetailMenu };

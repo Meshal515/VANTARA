@@ -296,6 +296,21 @@ export function repaint(host, says, change, options) {
   weave(host, change, options);
   return true;
 }
+/**
+ * أعد رسم قائمة (`host` ← كتل ← صفوف) وأبقِ كل عقدة رُسمت كما كانت: الرجوع إلى شاشة لا يبني إلا ما تغيّر فيها، فلا
+ * يضيع تركيز ولا تُطلب صورة. لمن لا يحمل صفه بيانات قديمة: معالجات العقدة الباقية هي معالجاتها الأولى.
+ */
+export function redraw(host, draw) {
+  const blocks = [...host.children], html = new Map(blocks.flatMap((b) => [b, ...b.children]).map((n) => [n, n.outerHTML])), kept = new Set();
+  draw();
+  const keep = (fresh, olds) => {
+    const pool = new Map();
+    for (const n of olds) pool.set(html.get(n), [...(pool.get(html.get(n)) ?? []), n]);
+    return fresh.filter((n) => { const old = pool.get(n.outerHTML)?.shift(); if (!old || old === n) return !old; n.replaceWith(old); kept.add(old); return false; });
+  };
+  const changed = keep([...host.children], blocks);
+  keep(changed.flatMap((n) => [...n.children]), blocks.filter((b) => !kept.has(b)).flatMap((b) => [...b.children]));
+}
 /** صورة في ذاكرة المتصفح جاهزة لحظة بنائها: بلا ظهور أول، فلا تخفت كلما بُنيت بطاقتها من جديد. تُنادى بعد `src`. */
 export const settled = (img) => { if (img.complete && img.naturalWidth) img.classList.add('loaded'); return img; };
 /** بدّل صورة ظاهرة بأخرى مفكوكة في مكانها: القديمة تذوب فوقها. */
