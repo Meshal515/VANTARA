@@ -27,7 +27,8 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
       c.fillText(one, cx, two ? cy - 6 : cy + 9); if (two) c.fillText(two, cx, cy + 28);
       const half = Math.max(c.measureText(one).width, c.measureText(two).width) / 2;
       const id = `r${b + 1}`;
-      regions.push({ id, source: `${one} ${two}`.trim(), kind: 'speech', status: 'pending', box: [cx - half, cy - (two ? 28 : 13), cx + half, cy + (two ? 32 : 13)].map(Math.round), area: [cx - rx * 0.86, cy - ry * 0.86, cx + rx * 0.86, cy + ry * 0.86].map(Math.round), shape: 'ellipse', flat, fill: '#ffffff', ink: '#111111', glyphHeight: 19 });
+      regions.push({ id, source: `${one} ${two}`.trim(), kind: 'speech', status: 'pending', box: [cx - half, cy - (two ? 28 : 13), cx + half, cy + (two ? 32 : 13)].map(Math.round), area: [cx - rx * 0.86, cy - ry * 0.86, cx + rx * 0.86, cy + ry * 0.86].map(Math.round), // أعرض من الكلام حتى إطار الفقاعة: الغطاء يُحسب من البكسلات ولا يصدّقها
+        lines: [[cx - rx, cy - 34, cx + rx, cy + 34]].map((l) => l.map(Math.round)), oval: [cx, cy, rx, ry], shape: 'ellipse', flat, fill: '#ffffff', ink: '#111111', glyphHeight: 19 });
       arabic[id] = ar; onArt[id] = !flat;
     }
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.85));

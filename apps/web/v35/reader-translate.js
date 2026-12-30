@@ -20,7 +20,7 @@ import { supports } from '../lib/capabilities.js';
 import { hasJob } from '../lib/translate-jobs.js';
 import { pageLine } from '../lib/translate-line.js';
 import { downloadModels, focusPage, formatBytes, modelsStatus, nativeTranslationAvailable } from '../lib/translation-native.js';
-import { layerOf, paintLayer, removeLayer, warmLetters } from './reader-bubbles.js';
+import { hiddenIn, layerOf, paintLayer, removeLayer, warmLetters } from './reader-bubbles.js';
 import { learnOnce } from '../lib/translate-learn.js';
 import { recordPerf } from '../lib/translate-perf.js';
 
@@ -197,11 +197,11 @@ export function createReaderTranslation(deps) {
 
   function attach(seg) {
     if (!needsTranslation(seg.row)) return;
-    seg.tl = { results: new Map(), bubbles: new Map(), queued: false, failed: new Set(), tries: new Map() };
+    seg.tl = { results: new Map(), bubbles: new Map(), hidden: new Set(), queued: false, failed: new Set(), tries: new Map() };
   }
 
   /** تُقرأ بالعربي الآن: الصورة النهائية، أو الفقاعات وقد غطّت كل نصها. */
-  const pageReady = (seg, index) => translationReady(seg.tl.results.get(index)) || Boolean(seg.tl.bubbles.get(index)?.ready);
+  const pageReady = (seg, index) => translationReady(seg.tl.results.get(index)) || Boolean(seg.tl.bubbles.get(index)?.ready && !seg.tl.hidden.has(index));
   const near = (seg, index) => seg === currentSeg && Math.abs(index - (currentSeg.current ?? 0)) <= 3;
 
   function paint(seg, index) {
@@ -214,7 +214,11 @@ export function createReaderTranslation(deps) {
       if (!state) return;
       // حزمة خطوط جديدة والصورة المعروضة بالقديمة: الأصل أولًا، ثم الطبقة بالجديدة إلى أن تُرسم صورتها
       if (img.classList.contains('rd-page--translated')) swapPageImage(img, null, false);
+      // الغطاء يُقرأ من بكسلات الصفحة: صورة لم تُحمّل بعد لا يُعرف داخل فقاعاتها
+      if (!img.complete) return void img.addEventListener('load', () => paintSoon(seg, index), { once: true });
       paintLayer(slot.frame, img, state, () => paintSoon(seg, index));
+      if (!hiddenIn(slot.frame)) seg.tl.hidden.delete(index);
+      else if (!seg.tl.hidden.has(index)) { seg.tl.hidden.add(index); line.needsFinal?.(state.hash); }
       return;
     }
     const swap = () => {

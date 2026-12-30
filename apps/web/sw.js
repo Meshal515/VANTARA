@@ -274,6 +274,8 @@ const SHELL = [
   '/v35/reader-core.js',
   '/v35/reader-translate.js',
   '/v35/reader-bubbles.js',
+  '/v35/reader-cover-worker.js',
+  '/v35/reader-cover.js',
   '/v35/reader.css',
   '/v35/majlis.js',
   '/v35/friends.js',

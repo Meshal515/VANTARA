@@ -53,7 +53,7 @@ beforeEach(() => {
     Plugins: { Translation: {
       models: async () => ({ installed: true }),
       focusPage: async () => {},
-      quickPage: async ({ path, pageHash }) => ({ pageHash, width: 800, height: 1200, textless: false, thumbnail: 'AAAA', regions: [{ id: 'r1', box: [1, 2, 300, 40], area: [0, 0, 310, 50], shape: 'rect', flat: true, fill: '#ffffff', ink: '#000000', glyphHeight: 12, kind: 'speech', source: `HI ${path}`, status: 'pending' }], perf: { stages: {}, counts: {} } }),
+      quickPage: async ({ path, pageHash }) => ({ pageHash, width: 800, height: 1200, textless: false, thumbnail: 'AAAA', regions: [{ id: 'r1', box: [1, 2, 300, 40], area: [0, 0, 310, 50], lines: [[1, 2, 300, 40]], shape: 'rect', flat: true, fill: '#ffffff', ink: '#000000', glyphHeight: 12, kind: 'speech', source: `HI ${path}`, status: 'pending' }], perf: { stages: {}, counts: {} } }),
       renderPage: async ({ path }) => ({ path: `/files/translated-pages${path}`, translated: 1, perf: { stages: {}, counts: {} } }),
     } },
   });
@@ -232,7 +232,7 @@ describe('bubbles first', () => {
     const pages = new Map();
     return { pages, add: (p) => pages.set(p.index, p), drop: (only) => { for (const [i, p] of pages) if (only(p.key)) pages.delete(i); }, focus() {}, saved: async (meta) => saved?.(meta) ?? null };
   };
-  const state = (over = {}) => ({ hash: 'h', pack: 'murim', width: 800, height: 1200, regions: [{ id: 'a', source: 'HI', status: 'pending', flat: true, box: [10, 10, 200, 60], area: [0, 0, 220, 80], shape: 'rect' }], arabic: { a: { arabic: 'أهلًا', kind: 'speech' } }, answered: true, ready: true, ...over });
+  const state = (over = {}) => ({ hash: 'h', pack: 'murim', width: 800, height: 1200, regions: [{ id: 'a', source: 'HI', status: 'pending', flat: true, box: [10, 10, 200, 60], lines: [[10, 10, 200, 60]], area: [0, 0, 220, 80], shape: 'rect' }], arabic: { a: { arabic: 'أهلًا', kind: 'speech' } }, answered: true, ready: true, ...over });
   const layer = (seg, i) => seg.slots[i].frame.querySelector('.rd-tl-layer');
 
   it('no waiting screen: Arabic is over the page as it arrives, then the final image takes its place', async () => {

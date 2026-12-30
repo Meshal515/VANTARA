@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseHTML } from 'linkedom';
 
-const { layerOf, paintLayer } = await import('./reader-bubbles.js');
+// الغطاء نفسه في reader-cover.test.js وعلى صفحة حقيقية في translate-view.mjs: هنا يصل فورًا، ومنطقة بلا أسطر داخلها غير معروف
+vi.mock('./reader-cover.js', () => ({ coverPath: ({ lines }) => ({ then: (fn) => fn(lines ? 'M0 0H9V9H0Z' : null) }) }));
+const { hiddenIn, layerOf, paintLayer } = await import('./reader-bubbles.js');
 const { PACKS } = await import('../lib/lettering-packs.js');
 /** عرض ثابت لكل حرف: الشكل الحقيقي في tools/ui-qa/translate-view.mjs، والتنضيد نفسه عند صاحبه (lettering.js). */
 const measure = (word) => word.length * 50;
@@ -26,7 +28,7 @@ describe('the layer over the page', () => {
     layerOf(frame)?.remove();
   });
   afterEach(() => vi.unstubAllGlobals());
-  const region = (id, over = {}) => ({ id, box: [100, 100, 300, 160], area: [80, 80, 320, 180], shape: 'rect', flat: true, fill: '#fafafa', ink: '#101010', glyphHeight: 20, ...over });
+  const region = (id, over = {}) => ({ id, box: [100, 100, 300, 160], lines: [[100, 100, 300, 160]], area: [80, 80, 320, 180], shape: 'rect', flat: true, fill: '#fafafa', ink: '#101010', glyphHeight: 20, ...over });
   const state = (arabic, over = {}) => ({ hash: 'page-a', pack: 'murim', width: 800, height: 1200, regions: [region('a'), region('b', { box: [400, 600, 600, 660], area: [380, 580, 620, 680] }), region('art', { flat: false })], arabic, ...over });
   const say = (arabic, kind = 'speech') => ({ arabic, kind });
   const said = (g) => g.getAttribute('aria-label');
@@ -34,20 +36,16 @@ describe('the layer over the page', () => {
 
   it('a bubble covers its English only together with its Arabic; the others keep their original', () => {
     expect(paintLayer(frame, img, state({ a: say('أهلًا بك') }))).toBe(1);
-    expect(layerOf(frame).querySelectorAll('rect')).toHaveLength(1);
+    expect(layerOf(frame).querySelectorAll('.rd-tl-covers > *')).toHaveLength(1);
     expect(texts().map(said)).toEqual(['أهلًا بك']);
     expect(layerOf(frame).getAttribute('viewBox')).toBe('0 0 800 1200');
   });
 
-  it('each English line is covered alone, so the cover never reaches the outline of the bubble', () => {
-    const oval = region('a', { shape: 'ellipse', box: [100, 100, 300, 200], lines: [[150, 100, 250, 120], [100, 140, 300, 160], [160, 180, 240, 200]] });
-    paintLayer(frame, img, state({ a: say('أهلًا') }, { regions: [oval] }));
-    const cover = layerOf(frame).querySelector('.rd-tl-covers > *');
-    expect(cover.getAttribute('d').match(/M/g)).toHaveLength(3);
-    expect(cover.getAttribute('d')).toContain('M146 96H254V124H146Z'); // السطر الأول بعرضه، لا بعرض الصندوق
-    layerOf(frame).remove();
-    paintLayer(frame, img, state({ a: say('أهلًا') }, { regions: [{ ...oval, lines: undefined }] }));
-    expect(Number(layerOf(frame).querySelector('rect').getAttribute('rx'))).toBeGreaterThan(25);
+  it('a bubble whose inside is not known keeps its English, and the page says it still waits for its final image', () => {
+    expect(paintLayer(frame, img, state({ a: say('أهلًا'), b: say('الثاني') }, { regions: [region('a', { lines: undefined }), region('b')] }))).toBe(1);
+    expect(texts().map(said)).toEqual(['الثاني']);
+    expect(layerOf(frame).querySelectorAll('.rd-tl-covers > *')).toHaveLength(1);
+    expect(hiddenIn(frame)).toBe(1);
   });
 
   it('text over art, sound effects and credits stay as drawn', () => {
@@ -107,7 +105,7 @@ describe('the layer over the page', () => {
     let again = 0;
     const angry = state({ a: { ...say('سأقتلك'), mood: 'rage' } }, { pack: 'horror' });
     expect(paintLayer(frame, img, angry, () => { again += 1; })).toBe(0);
-    expect(layerOf(frame).querySelectorAll('rect')).toHaveLength(0); // لا تبييض بلا عربي
+    expect(layerOf(frame).querySelectorAll('.rd-tl-covers > *')).toHaveLength(0); // لا تبييض بلا عربي
     expect(await until(() => again > 0)).toBe(true);
     again = 0;
     expect(paintLayer(frame, img, angry, () => { again += 1; })).toBe(1);

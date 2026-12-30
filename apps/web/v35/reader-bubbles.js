@@ -3,12 +3,13 @@
  *
  * الطبقة SVG بمقاس الصورة الأصلية (`viewBox`) وبقاعدة `object-fit: contain` نفسها، فتتبع الصورة في الشريط والصفحات
  * والتكبير وتغيّر المقاس بلا حساب ولا إعادة تخطيط: المتصفح يكبّرها كما يكبّر الصورة. شكل النص وأسطره ولونه للخطّاط
- * (`lib/lettering.js`)، وهنا الطبقة ومكانها وتغطية النص الأصلي (`box`) وتبديلها. ما لا يدخل بحجم يُقرأ لا يُرسم:
- * يبقى أصله حتى الصورة النهائية، فلا تبييض بلا عربي ولا عربي بلا تبييض.
+ * (`lib/lettering.js`)، وهنا الطبقة ومكانها وتبديلها، وتغطية النص الأصلي في `reader-cover.js`. ما لا يدخل بحجم يُقرأ، أو لا
+ * يُعرف داخل فقاعته، لا يُرسم: يبقى أصله حتى الصورة النهائية، فلا تبييض بلا عربي ولا عربي بلا تبييض.
  */
 
 import { bubbleShown } from '../lib/translate-line.js';
 import { letterArt } from '../lib/translation-native.js';
+import { coverPath } from './reader-cover.js';
 import { letterBubble, letterSvg, lettersReady, moodReady } from '../lib/lettering.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -36,29 +37,15 @@ export const warmLetters = (pack) => void packReady(pack, () => {});
 
 const svg = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, typeof v === 'number' ? String(Math.round(v * 10) / 10) : v); return n; };
 
-/**
- * ما يغطي الإنجليزي: كل سطر وحده بهامشه، فلا تأكل زاوية المستطيل حد الفقاعة البيضاوية. منطقة بلا أسطر (محرك أقدم): صندوقها،
- * وزواياه مدوّرة أكثر في البيضاوي، حيث أول سطر وآخر سطر أقصر من وسطه.
- */
-function coverOf({ box, lines, shape, fill }, glyph) {
-  const paint = { fill: fill ?? '#ffffff' };
-  if (lines?.length) {
-    const pad = Math.max(3, glyph * 0.2);
-    const n = svg('path', paint);
-    n.setAttribute('d', lines.map(([x1, y1, x2, y2]) => `M${Math.round(x1 - pad)} ${Math.round(y1 - pad)}H${Math.round(x2 + pad)}V${Math.round(y2 + pad)}H${Math.round(x1 - pad)}Z`).join(''));
-    return n;
-  }
-  const pad = Math.max(3, glyph * 0.3);
-  const [x, y, width, height] = [box[0] - pad, box[1] - pad, box[2] - box[0] + pad * 2, box[3] - box[1] + pad * 2];
-  return svg('rect', { x, y, width, height, rx: shape === 'ellipse' && height > glyph * 2.8 ? Math.min(width, height) * 0.3 : pad * 1.6, ...paint });
-}
-
 export const layerOf = (frame) => frame?.querySelector?.(':scope > .rd-tl-layer') ?? null;
+/** فقاعات وصل عربيها ولم تُعرض (لا تدخل، أو داخل فقاعتها غير معروف): صفحتها لا تُقرأ كاملة قبل الرسم النهائي. */
+export const hiddenIn = (frame) => [...(layerOf(frame)?.drawn?.values() ?? [])].filter((d) => !d.shown).length;
 export const removeLayer = (frame) => layerOf(frame)?.remove();
 
 /**
  * يرسم ما وصل من فقاعات الصفحة ويحدّث ما تغيّر وحده. الطبقة موسومة ببصمة صفحتها ولا تُوضع إلا على صورة بأبعادها:
- * إطار تبدّلت صورته (مصدر آخر) لا يأخذ عربي غيرها. `again` تُنادى حين يصل خط تنتظره فقاعة. يرجع عدد المعروضة.
+ * إطار تبدّلت صورته (مصدر آخر) لا يأخذ عربي غيرها. `again` تُنادى حين يصل خط تنتظره فقاعة. يرجع عدد المعروضة،
+ * و`hiddenIn(frame)` عدد ما ينتظر الصورة النهائية.
  */
 export function paintLayer(frame, img, state, again = () => {}) {
   const { width, height, hash, pack } = state;
@@ -73,8 +60,11 @@ export function paintLayer(frame, img, state, again = () => {}) {
     // التغطية كلها تحت النصوص كلها: فقاعتان متلاصقتان لا تمسح إحداهما كلام الأخرى
     layer.append(svg('g', { class: 'rd-tl-covers' }), svg('g', { class: 'rd-tl-texts' }));
     layer.drawn = new Map();
+    layer.inside = new Map(); // غطاء كل فقاعة، يُحسب مرة
+    layer.asked = new Set();
     img.after(layer);
   }
+  layer.again = again;
   const [covers, texts] = layer.children;
   for (const region of state.regions) {
     const hit = state.arabic[region.id];
@@ -89,8 +79,17 @@ export function paintLayer(frame, img, state, again = () => {}) {
     if (!packReady(pack, again)) continue;
     const plain = !faceReady(pack, hit, again);
     const plan = letterBubble(region, arabic, { pageWidth: width, pack, kind: plain ? undefined : hit.kind, mood: plain ? 'calm' : hit.mood, emphasis: hit.emphasis, recipe: hit.recipe });
-    if (!plan) { layer.drawn.set(region.id, { said, nodes: [], shown: false }); continue; }
-    const cover = coverOf(region, Number(region.glyphHeight) || plan.size * 0.5);
+    if (plan && !layer.asked.has(region.id)) {
+      const own = layer;
+      let later = false;
+      own.asked.add(region.id);
+      void coverPath(region, { img, width, height, glyph: Number(region.glyphHeight) || plan.size * 0.5 }).then((d) => { own.inside.set(region.id, d); if (later) own.again(); });
+      later = true;
+    }
+    if (plan && !layer.inside.has(region.id)) continue;
+    const inside = plan && layer.inside.get(region.id);
+    if (!inside) { layer.drawn.set(region.id, { said, nodes: [], shown: false }); continue; }
+    const cover = svg('path', { fill: region.fill ?? '#ffffff', d: inside });
     // لون وميل: من الطبقة وحدها. حافة أو أثر (`plan.art`): الحبر يُضغط على الجهاز ويصل في مكانه، والنص الملوّن معروض قبله
     const press = plan.art ? () => letterArt({ style: region.style, arabic, kind: hit.kind, mood: hit.mood, emphasis: hit.emphasis, recipe: hit.recipe, pack, pageWidth: width }) : null;
     const text = letterSvg(plan, `${hash.slice(0, 8)}-${region.id}`, press ? { press } : {});

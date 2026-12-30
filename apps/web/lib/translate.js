@@ -317,6 +317,8 @@ export async function pageThumbnail(hash) {
   } catch { return null; }
 }
 
+/** حدود الطابور إلى Luna. المقيس والسبب في docs/translation-v3-throughput.md، ويعيده tools/ui-qa/translate-sim.mjs. */
+export const TEXT_BATCHING = Object.freeze({ waitMs: 40, maxInFlight: 6, adaptive: true, limits: { maxPages: 6, maxRegions: 48, maxSourceChars: 7000, maxSourceTokens: 2600 }, chunkWaitMs: LUNA_CHUNK_WAIT_MS });
 const textBatchers = new WeakMap();
 function textBatcher(sync) {
   if (!textBatchers.has(sync)) {
@@ -329,11 +331,7 @@ function textBatcher(sync) {
     textBatchers.set(sync, createTextBatcher(
       request,
       {
-        waitMs:40,
-        maxInFlight:6,
-        adaptive:true,
-        limits:{maxPages:6,maxRegions:48,maxSourceChars:7000,maxSourceTokens:2600},
-        chunkWaitMs:LUNA_CHUNK_WAIT_MS,
+        ...TEXT_BATCHING,
         expectMore:page => expectedLunaPages(page),
         // البث: كل فقاعة لحظة وصول عربيها (العقد 1). خادم لا يبث: الرد نفسه دفعة واحدة
         // بلا withNetworkAdmission: حجزه ينتهي عند الترويسة والبث باقٍ، وتوازي الطلبات عند الطابور نفسه

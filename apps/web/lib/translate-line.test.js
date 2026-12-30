@@ -42,6 +42,7 @@ const newLine = (over = {}) => { const l = createPageLine({
   },
   ask: async (_sync, page, options) => { calls.ask.push(page); return luna(page, options); },
   capacity: null,
+  dwell: 20,
   record: () => {},
   ...over,
 }); lines.push(l); return l; };
@@ -90,19 +91,39 @@ describe('a page is readable before it is finished', () => {
     expect([calls.ask.length, calls.analyze.length, calls.render.length]).toEqual([0, 0, 0]);
   });
 
-  it('text of the whole chapter comes before any final drawing, except the page in front of you when its text lies on art', async () => {
-    device.regions = (path) => [region('a'), region('b', { flat: name(path) !== 0 })];
-    device.quick = () => tick(8);
-    const readBefore = new Map();
-    device.render = async (path) => { readBefore.set(name(path), calls.quick.length); };
+  it('the final image is drawn for the pages near you only; the others wait, readable, until you come', async () => {
+    device.regions = (path) => [region('a'), region('b', { flat: ![0, 12].includes(name(path)) })];
     const line = newLine();
     line.focus('c1', 0);
-    const all = Array.from({ length: 20 }, (_, i) => page(line, i));
-    expect(await until(() => all.every((s) => s.final?.image), 6000)).toBe(true);
-    expect(readBefore.get(0)).toBeLessThan(6);
-    readBefore.delete(0);
-    expect([...readBefore.values()].every((n) => n === 20)).toBe(true);
+    const all = Array.from({ length: 16 }, (_, i) => page(line, i));
+    expect(await until(() => all.every((s) => s.bubbles.at(-1)?.answered) && [0, 1, 2].every((i) => all[i].final))).toBe(true);
+    await tick(80);
+    expect(calls.render.map(name).sort((a, b) => a - b)).toEqual([0, 1, 2]);
+    expect(calls.render.map(name)[0]).toBe(0); // نصها فوق رسم وهي أمامك
+    line.focus('c1', 8); // اقتربت من 12: نصها فوق رسم فتُرسم من الآن، والمقروءة كاملة حين تصلها
+    expect(await until(() => [8, 9, 10, 12].every((i) => all[i].final))).toBe(true);
+    await tick(60);
+    expect([11, 13, 14, 15].some((i) => all[i].final)).toBe(false);
     expect(calls.analyze).toHaveLength(0); // السريعة تكفي الرسم: لا كشف ولا قراءة مرة ثانية
+  });
+
+  it('the page in front of you is drawn while far pages are still being read', async () => {
+    const line = newLine();
+    line.focus('c1', 0);
+    device.quick = (path) => (name(path) > 8 ? new Promise(() => {}) : undefined);
+    const all = Array.from({ length: 30 }, (_, i) => page(line, i));
+    expect(await until(() => all[0].final && all[1].final)).toBeTruthy();
+    expect(calls.quick.length).toBeLessThan(30);
+  });
+
+  it('flicking through pages draws nothing until you stay on one', async () => {
+    const line = newLine({ dwell: 120 });
+    line.focus('c1', 0);
+    const all = Array.from({ length: 12 }, (_, i) => page(line, i));
+    expect(await until(() => all.every((s) => s.bubbles.at(-1)?.answered))).toBe(true);
+    for (let i = 1; i < 9; i++) { line.focus('c1', i); await tick(25); }
+    expect(calls.render).toHaveLength(0);
+    expect(await until(() => all[8].final)).toBeTruthy();
   });
 });
 
@@ -113,7 +134,7 @@ describe('the order follows the reader', () => {
     line.focus('c1', 0);
     const all = [0, 1, 2, 3, 4].map((i) => page(line, i));
     device.quick = () => tick(6);
-    expect(await until(() => all.every((s) => s.final))).toBe(true);
+    expect(await until(() => all[3].final && all[0].final)).toBeTruthy();
     expect(calls.render.map(name)[0]).toBe(3);
   });
 
