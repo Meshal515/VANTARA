@@ -568,6 +568,7 @@ await journey('بنر الرئيسية (30 ديسمبر): السينمائي ي�
   const seen = { top };
   const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(seen)}`); };
   if (top.style !== 'cinematic' || top.hero < top.height * 0.5) fail('البنر السينمائي لا يملأ أغلب الشاشة');
+  if (top.acts.left < 8 || top.acts.right > top.width - 8) fail('أزرار البنر تلامس طرف الشاشة');
   await page.screenshot({ path: join(OUT, 'home-cinema.png') }).catch(() => {});
   // إصبع حقيقي يصعد ببطء: المشهد يميل ويخفت، والأزرار تغيب
   await device.shell(`input swipe ${px(top.width / 2, top)} ${px(top.height * 0.75, top)} ${px(top.width / 2, top)} ${px(top.height * 0.45, top)} 900`);
@@ -585,7 +586,8 @@ await journey('بنر الرئيسية (30 ديسمبر): السينمائي ي�
   if (!clear(back.header.background) || !clear(back.header.button) || !back.menu.reachable) fail('ترويسة السينما مختلفة أو مغطّاة');
   const drawerOpen = () => page.evaluate(() => { const d = document.querySelector('.drawer'); const r = d?.getBoundingClientRect(); return Boolean(d && r.width > 100 && r.right > 0 && r.left < innerWidth - 50 && getComputedStyle(d).visibility !== 'hidden'); });
   if (await drawerOpen()) fail('القائمة مفتوحة قبل اللمس');
-  await device.shell(`input tap ${px(back.menu.x, back)} ${px(back.menu.y, back)}`);
+  // إحداثيات اللمس للشاشة كلها، والصفحة تبدأ تحت شريط الحالة
+  await device.shell(`input tap ${px(back.menu.x, back)} ${px(back.menu.y + back.inset, back)}`);
   await new Promise((r) => setTimeout(r, 1200));
   seen.drawer = await drawerOpen();
   if (!seen.drawer) fail('لمسة زر القائمة فوق البنر لم تفتحها');
