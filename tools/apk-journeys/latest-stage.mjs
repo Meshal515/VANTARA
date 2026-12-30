@@ -2,9 +2,10 @@
  * مسرح «رجوع بعد غياب» (30 ديسمبر 2026): القشرة الحقيقية (mountV35) ومخزن الجهاز الحقيقي (SQLite في أندرويد) داخل
  * WebView، وخادم في الذاكرة بعقد `/v1/latest/*` نفسه وبزمن شبكة. الجهاز يحمل أحداثًا عمرها فوق 5 أيام، والخادم يحمل ما
  * كشفه الأعضاء في غيابه. لا مصادر مثبتة، فكل جديد على الشاشة وصل من الخادم.
+ * `offline`: الخادم لا يرد، فما يظهر محفوظ على الجهاز وحده. والتشغيلة بعدها بـ`userId` نفسه هي عودة صاحبه.
  * تُرسل للصفحة كما هي: لا تعتمد على شيء خارجها.
  */
-export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs = 150, timeoutMs = 15_000 }) {
+export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs = 150, timeoutMs = 15_000, userId = `returning-${Date.now()}`, offline = false }) {
   const visible = eval(visibleSrc);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const DAY = 86_400_000, now = Date.now();
@@ -21,6 +22,7 @@ export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs =
   const translation = async (path) => {
     server.requests += 1;
     await wait(latencyMs);
+    if (offline) return null;
     const url = new URL(path, 'https://journey.invalid');
     if (url.pathname === '/v1/latest/signals') { server.latest += 1; return { status: 200, body: page(Number(url.searchParams.get('before')) || 0) }; }
     if (url.pathname === '/v1/latest/backup') return { status: 200, body: { order: 'new', payload: { v: 2, events: [] }, next: null, checkpoint: '0|' } };
@@ -29,7 +31,7 @@ export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs =
     if (url.pathname === '/v1/source-latest') return { status: 200, body: { sources: [] } };
     return { status: 200, body: { rows: [], groups: [] } };
   };
-  const userId = `returning-${now}`, serverId = 'journey-latest';
+  const serverId = 'journey-latest';
   const { openLatestStore } = await import('/lib/latest-store.js');
   const store = openLatestStore({ account: `${serverId}:${userId}` });
   await store.putEvents(Array.from({ length: 40 }, (_, i) => event(`Old Work ${i + 1}`, 3, now - 5 * DAY - 3_600_000 - i * 60_000)), { origin: 'friend' });
@@ -70,11 +72,12 @@ export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs =
   start = performance.now();
   const shell = mountV35({ sync, mount: (n) => host.replaceChildren(n), go: async () => {}, friends: () => [], presence: async () => [], version: 'journey', switchAccount() {}, openReader() {} }, { page: 'home' });
   const readyMs = Math.round(performance.now() - start);
-  const out = { readyMs, oldMs: null, newestMs: null, latestRequests: null, when: null };
+  const out = { readyMs, oldMs: null, firstMs: null, newestMs: null, latestRequests: null, when: null };
   const strip = () => host.querySelector('section[data-kind="recent"]');
   let painted = '';
   const text = (n) => n?.textContent.replace(/\s+/g, ' ').trim() ?? '';
-  while (performance.now() - start < timeoutMs && out.newestMs == null) {
+  const looking = () => (offline ? out.oldMs == null : out.newestMs == null);
+  while (performance.now() - start < timeoutMs && looking()) {
     const card = strip()?.querySelector('.card-strip')?.firstElementChild;
     if (text(card) !== painted) { painted = text(card); mark(`رسم «${painted.slice(0, 24)}»`); }
     if (card) {
@@ -83,6 +86,7 @@ export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs =
       if (!visible(card)) for (let n = strip(); n && n !== host; n = n.parentElement) for (let p = n.previousElementSibling; p; p = p.previousElementSibling) if (p.tagName !== 'STYLE') p.style.display = 'none';
       if (visible(card)) {
         const at = Math.round(performance.now() - start) - readyMs;
+        out.firstMs ??= at;
         if (out.oldMs == null && /old work/i.test(text(card))) out.oldMs = at;
         if (text(card).toLowerCase().includes(newest.toLowerCase())) { out.newestMs = at; out.when = text(card); }
         out.first = text(card);
@@ -99,7 +103,7 @@ export async function returnAfterAbsence({ visibleSrc, count = 1500, latencyMs =
     open.click();
     for (let i = 0; i < 60 && !out.page; i += 1) { const card = host.querySelector('.up-card'); if (card && visible(card)) out.page = card.textContent.replace(/\s+/g, ' ').trim(); await wait(50); }
   }
-  for (let i = 0; i < 200 && (await store.stats()).events < count + 40; i += 1) await wait(50);
+  for (let i = 0; i < 200 && !offline && (await store.stats()).events < count + 40; i += 1) await wait(50);
   out.stored = (await store.stats()).events;
   out.latestRequests = server.latest;
   window.__latestStage = { end() { globalThis.fetch = fetched; if (native) globalThis.Capacitor.Plugins = plugins; shell.destroy?.(); host.remove(); hidden.forEach((n) => { n.style.display = n.dataset.stageDisplay ?? ''; delete n.dataset.stageDisplay; }); } };

@@ -572,19 +572,30 @@ await journey('صفوف كتالوجات الإضافات (23 ديسمبر): ب�
 });
 
 await journey('رجوع بعد غياب 5 أيام (30 ديسمبر): المحفوظ فورًا، ثم أحدث ما كشفه الأعضاء على شاشة الرئيسية خلال ثانيتين، بلا مصادر على الجهاز وبلا ضغطة، والمتراكم كله يُحفظ في SQLite', async () => {
-  await device.shell(`am force-stop ${PKG}`);
-  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
-  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
-  const out = await page.evaluate(returnAfterAbsence, { visibleSrc: VISIBLE_FN });
+  const start = async () => {
+    await device.shell(`am force-stop ${PKG}`);
+    await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+    const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+    await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+    return page;
+  };
+  const userId = `returning-${Date.now()}`;
+  // قبل الغياب: آخر مرة فتح فيها، بلا شبكة. ما يظهر من الجهاز وحده
+  let page = await start();
+  const alone = await page.evaluate(returnAfterAbsence, { visibleSrc: VISIBLE_FN, userId, offline: true });
+  await page.evaluate(endReturn);
+  if (alone.oldMs == null || alone.newestMs != null) throw new Error('المحفوظ على الجهاز لم يظهر بلا شبكة: ' + JSON.stringify(alone));
+  // العودة: إقلاع بارد، والأعضاء كشفوا في غيابه
+  page = await start();
+  const out = await page.evaluate(returnAfterAbsence, { visibleSrc: VISIBLE_FN, userId });
   await page.screenshot({ path: join(OUT, 'return-after-absence.png') }).catch(() => {});
   await page.evaluate(endReturn);
-  console.log(`زمن كل مرحلة (من التركيب):\n  ${out.trace.join('\n  ')}`);
-  if (out.oldMs == null) throw new Error('المحفوظ على الجهاز لم يظهر: ' + JSON.stringify(out));
+  console.log(`بلا شبكة: المحفوظ ${alone.oldMs}ms. العودة: أول بطاقة ${out.firstMs}ms، المحفوظ ${out.oldMs}ms، الأحدث ${out.newestMs}ms\nزمن كل مرحلة (من التركيب):\n  ${out.trace.join('\n  ')}`);
+  if (out.oldMs == null || out.oldMs > out.newestMs) throw new Error('القسم انتظر الشبكة أو الجسر قبل أن يعرض المحفوظ: ' + JSON.stringify(out));
   if (out.newestMs == null || out.newestMs > 2000) throw new Error('أحدث ما كشفه الأعضاء لم يظهر خلال ثانيتين: ' + JSON.stringify(out));
   if (!/قبل 5 دقائق|قبل 6 دقائق/.test(out.when) || !out.page?.includes('Journey Work 1')) throw new Error('الوقت أو شاشة «آخر التحديثات»: ' + JSON.stringify(out));
   if (out.stored !== 1540) throw new Error('المتراكم ناقص في مخزن الجهاز: ' + JSON.stringify(out));
-  return out;
+  return { ...out, offlineMs: alone.oldMs };
 });
 
 await journey('مستودع إضافات جديد في الحساب (30 ديسمبر): لا يُضاف شيء قبل ضغطة حقيقية، و«لا» تبقى بعد إعادة التشغيل، و«أضف» تجلب إضافاته، والمحرك الأصلي يرفض بصمة لا تطابق', async () => {
@@ -697,7 +708,12 @@ await journey('أبلغ عن مشكلة (30 ديسمبر): ورقة بخانة �
 });
 
 await journey('تبديل الحساب عشر مرات (30 ديسمبر): الواجهة القديمة تُحرَّر، والعقد والمستمعات بعد العاشرة قريبة من بعد الأولى', async () => {
+  // الرحلة السابقة تترك الإعدادات مفتوحة: يبدأ من إقلاع، ومن «من يشاهد؟» إن سأل
+  await device.shell(`am force-stop ${PKG}`);
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.querySelector('#home.active, .gate__enter'), null, { timeout: 45_000 });
+  await page.evaluate(() => { if (!document.querySelector('#home.active')) document.querySelector('.gate__enter').click(); });
   await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
   return switchTenTimes(page, 'Journey');
 });

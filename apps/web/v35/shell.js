@@ -76,6 +76,7 @@ import { imageLoadingNode } from './image-loading.js';
 import { copyableText, editableText } from './text-actions.js';
 import { recentStore } from '../lib/recent-searches.js';
 import { createSourceLatest } from './source-latest.js';
+import { readSavedUpdates, saveUpdates } from './shell/saved-updates.js';
 import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, legacyUpdatesAllowed, setLegacyUpdateMode } from '../lib/update-engine.js';
 import { openLatestStore } from '../lib/latest-store.js';
 import { migrateLatest, mirrorServer } from '../lib/latest-migrate.js';
@@ -2143,12 +2144,24 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // ‹2› shell/updates.js: declarations that were here moved with the section above
   /** شريط الرئيسية: آخر التحديثات من مصدر الحقيقة الموحّد (SQLite / محرك VANTARA 600). */
   let updatesAskedAt = 0;
+  let updatesAccount = null;
+  /** حساب جديد في القشرة (الإقلاع، أو خادم آخر): ما عُرض له آخر مرة يحل فورًا، ولا يبقى ما عُرض لغيره. */
+  function adoptSavedUpdates() {
+    const account = latestAccountKey();
+    if (updatesAccount === account) return false;
+    updatesAccount = account;
+    state.home.updates = readSavedUpdates(account).map(workOfEvent);
+    return true;
+  }
   async function refreshHomeUpdates({ force = false } = {}) {
+    if (adoptSavedUpdates() && currentPage() === 'home' && root.dataset.content !== 'unified' && root.dataset.section === 'manga') renderHome();
     if (!force && Date.now() - updatesAskedAt < 120_000) return;
     updatesAskedAt = Date.now();
     if (mangaSourcesCtrl && root.dataset.section === 'manga') void mangaSourcesCtrl.syncSources();
+    const account = updatesAccount;
     const groups = await latestGroups('manga', 14, canonicalEventWorks).catch(() => null);
-    if (!groups?.length) return;
+    if (!groups?.length || latestAccountKey() !== account) return;
+    saveUpdates(account, groups);
     state.home.updates = groups.map(workOfEvent);
     if (currentPage() === 'home' && root.dataset.content === 'unified') unifiedView.refreshUpdates();
     else if (currentPage() === 'home' && root.dataset.section === 'manga') renderHome();
@@ -5367,6 +5380,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   paintNotifyDots();
   refreshFriendsHero();
   if (!state.heroItems.length) renderHeroFallback();
+  adoptSavedUpdates();
   renderHome();
   void refreshHomeUpdates();
   void loadHome();
