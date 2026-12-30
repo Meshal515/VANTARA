@@ -324,9 +324,13 @@ internal object QuickReader {
             val ink = glyphs(img, listOf(Detection(local, r.score, r.label))).single()
             // نص منطقة أخرى في الفقاعة نفسها ليس لنا
             for (o in page.regions) if (o !== r) QuickRegions.local(o.box, w).let { ink.fillRect(it.x1, it.y1, it.x2, it.y2, 0) }
+            // فقاعة نعرف داخلها: ما التقطه CTD من إطارها ليس حبرًا، وإلا امتد السطر إليه وقطعته التغطية
+            val inside = r.bubble?.into(ByteMask(img.width, img.height), w.x1, w.y1)
+            if (inside != null) for (i in ink.data.indices) if (inside.data[i].toInt() == 0) ink.data[i] = 0
             val comps = QuickInk.components(ink, true).second
             val gh = QuickInk.glyphHeight(comps) ?: return@map r.settled(ink = null, w, failed)
-            val lines = QuickInk.lines(comps, gh, Box(0, 0, img.width, img.height))
+            val all = Box(0, 0, img.width, img.height)
+            val lines = if (inside != null) QuickInk.lines(comps, gh, all) else QuickInk.cornerLines(comps, gh, all, local)
             val read = perf.time("deepOcr") { reader(img, lines) }
             val readable = read.text.any { it.isLetter() } && read.confidence >= Regions.MIN_OCR_CONF
             // قراءة ناقصة لا تحل محل قراءة أتم منها
