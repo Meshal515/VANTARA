@@ -23,6 +23,19 @@ describe('الخط الزمني: المحلي بعد الهجرة، والخاد
     expect((await timeline('manga')).events.map((e) => e.id)).toEqual(['new', 'old']);
     expect(send).not.toHaveBeenCalled();
   });
+  it('قسم الرئيسية يُقرأ لحظة الربط قبل أي عمل آخر على المخزن، مرة واحدة، وما كُتب بعد أول رسم يظهر', async () => {
+    const store = openLatestStore({ account: 'ui-first', backend: createIndexedDbBackend(indexedDB) });
+    await store.putEvents([ev('saved', 5)], { pinned: true });
+    const calls = [];
+    const watched = { ...store, timeline: (...a) => { calls.push('timeline'); return store.timeline(...a); }, getMeta: (...a) => { calls.push('getMeta'); return store.getMeta(...a); } };
+    connectLocalTimeline({ store: watched, ready: () => true, first: 'manga', mirror: async () => {} });
+    await Promise.resolve().then(() => watched.getMeta('signals.shared'));
+    expect(calls[0]).toBe('timeline');
+    expect((await timeline('manga', { limit: 100 })).events.map((e) => e.id)).toEqual(['saved']);
+    expect(calls.filter((c) => c === 'timeline')).toHaveLength(1);
+    await store.putEvents([ev('later', 9)], { pinned: true });
+    expect((await timeline('manga', { limit: 100 })).events.map((e) => e.id)).toEqual(['later', 'saved']);
+  });
   it('فشل المخزن المحلي: يرجع للخادم بلا شاشة فارغة', async () => {
     const send = vi.fn(async () => ({ status: 200, body: { events: [ev('srv2', 1)], next: null } }));
     connectUpdates(send);

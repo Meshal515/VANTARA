@@ -259,7 +259,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     latestDebugStore = store;
     const send = (path, opts) => (sync.localMode ? Promise.resolve(null) : sync.translation(path, opts));
     let announce = () => {};
-    connectLocalTimeline({ store, ready: () => true, mirror: (section) => mirrorServer({ store, send, section, onEvents: (events) => announce(events) }) });
+    connectLocalTimeline({ store, ready: () => true, first: 'manga', mirror: (section) => mirrorServer({ store, send, section, onEvents: (events) => announce(events) }) });
     const runner = startLatestRunner({
       store,
       ready: () => true,
@@ -306,8 +306,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     void Promise.resolve(sync.ready).catch(() => {}).then(() => {
       if (activeLatestAccount !== nextKey || latestRunnerRef !== runner) return;
       if (sync.localMode) { latestMigrationReady = true; return; }
-      void runner.pullNow?.();
-      void migrateLatest({ store, send, onEvents: runner.announce }).then((st) => {
+      // جديد الأعضاء أولًا، ثم تاريخ الخادم: الهجرة تكتب صفحات طويلة على الجسر نفسه
+      void Promise.resolve(runner.pullNow?.()).catch(() => {}).then(() => (latestRunnerRef === runner ? migrateLatest({ store, send, onEvents: runner.announce }) : {})).then((st) => {
         if (activeLatestAccount === nextKey) latestMigrationReady = st.done === true;
       }).catch(() => { /* تكمل في التشغيل التالي من حيث وقفت */ });
     });

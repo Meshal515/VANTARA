@@ -32,6 +32,11 @@ class LatestRulesTest {
         assertNull(LatestRules.cursor("bad")); assertNull(LatestRules.cursor("")); assertNull(LatestRules.cursor("12~"))
     }
 
+    /** ما خارج READS يتسلسل بقفل قاعدته: كتابة وُضعت بينها خطأً تتداخل مع غيرها. */
+    @Test fun everyWriteIsSerialised() {
+        assertEquals(LatestRules.METHODS.filterNot { it.startsWith("put") || it.startsWith("set") }.toSet(), LatestRules.READS)
+    }
+
     @Test fun noDeleteOperationExists() {
         for (m in LatestRules.METHODS) assertFalse(m, Regex("delete|prune|clear|drop|remove", RegexOption.IGNORE_CASE).containsMatchIn(m))
         assertFalse(Regex("DELETE|DROP", RegexOption.IGNORE_CASE).containsMatchIn(LatestRules.SCHEMA))

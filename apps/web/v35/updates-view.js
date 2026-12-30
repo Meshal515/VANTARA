@@ -520,12 +520,11 @@ export function mountTimeline(host, {
  * كلها منها لا تعني «لا تحديثات»: يُكمل إلى صفحات أقدم حتى يمتلئ الشريط.
  */
 export async function latestGroups(section, n = 14, canonical = null) {
-  if (section === 'manga') await loadAliases();
   const events = [];
   let groups = null, before = null;
   for (let i = 0; i < 6; i++) {
-    // 40 حدثًا قد تكون عملين أو ثلاثة: الشريط يأخذ صفحة كاملة ليمتلئ
-    const page = await timeline(section, { limit: 100, ...(before ? { before } : {}) });
+    // 40 حدثًا قد تكون عملين أو ثلاثة: الشريط يأخذ صفحة كاملة ليمتلئ. والأسماء البديلة تُحمَّل مع القراءة لا قبلها
+    const [page] = await Promise.all([timeline(section, { limit: 100, ...(before ? { before } : {}) }), section === 'manga' ? loadAliases() : null]);
     if (!page) break;
     events.push(...page.events);
     groups = groupEvents(events, canonical?.(events) ?? null);
