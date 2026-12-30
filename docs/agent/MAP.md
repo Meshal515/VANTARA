@@ -848,7 +848,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `work-link.js` ~50L — (section of downloads.js createDownloadsUI) — exports: playItem, sheetButton
 
 ## apps/web/v35/live-preview/
-- `demo-works.js` ~200L — أعمال المعاينة في «المظهر» وحدها: 24 عملًا بأسماء وقصص من عندنا، ورسوم أنمي ومانجا وأفلام مفتوحة الرخصة (CC… — exports: ART_CREDIT, STARS, WORKS, useWorks, demoFetch, demoImage, DEMO_SOURCE, demoExtensionEngine +4 — tests: live-preview.test.js, own-art.test.js
+- `demo-works.js` ~200L — أعمال المعاينة في «المظهر» وحدها: 24 عملًا: «A Geometry of Sleep» و«Room Without Noon» بفن المالك وشعاريه، … — exports: ART_CREDIT, STARS, WORKS, useWorks, demoFetch, demoImage, DEMO_SOURCE, demoExtensionEngine +4 — tests: live-preview.test.js, own-art.test.js
 - `index.js` ~100L — المعاينة الحية: إطار واحد فيه التطبيق نفسه بأعمال المعاينة (demo-works.js)، أو أعمال المستخدم في «رئيسيتي»،… — exports: stageSize, createLivePreview, releaseLivePreview, livePreview — tests: live-preview.test.js
 - `realm.js` ~100L — داخل إطار المعاينة الحية: التطبيق نفسه (mountV35) بأعمال تجريبية وتخزين في الذاكرة. الإطار معزول: لا شبكة، …
 

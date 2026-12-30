@@ -16,13 +16,13 @@ const urls = (v) => (JSON.stringify(v).match(/"(https?:)?\/[^"]*"/g) ?? []).map(
 describe('المعاينة الحية: أعمال تجريبية تمر من وحدات البيانات الحقيقية بلا شبكة', () => {
   it('الأنمي والسينما والمانجا تُقرأ بالمحلّل نفسه، وعمل البنر أولها، وكل صورة من ملفاتنا', async () => {
     const home = await fetchAnimeHome({ fetchImpl });
-    expect(home.trending[0].title).toBe('مدى');
+    expect(home.trending[0].title).toBe('A Geometry of Sleep');
     expect(home.week.length).toBeGreaterThan(4);
     const detail = await fetchAnimeDetail(WORKS.anime[0].id, { fetchImpl });
     expect(Object.keys(detail.thumbs)).toHaveLength(12);
     const movies = await catalog('movie', 'top', { fetchImpl });
-    expect(movies[0].title).toBe('منار');
-    const { work } = await resolveWork(WORKS.cinema[0].imdb, { title: 'منار', fetchImpl });
+    expect(movies[0].title).toBe('Room Without Noon');
+    const { work } = await resolveWork(WORKS.cinema[0].imdb, { title: 'Room Without Noon', fetchImpl });
     expect([work.type, work.seasons.length]).toEqual(['series', 3]);
     const manga = await fetchMangaPopular({ fetchImpl });
     expect(manga.items[0].title.english).toBe('رماد');
@@ -31,7 +31,7 @@ describe('المعاينة الحية: أعمال تجريبية تمر من و�
 
   it('طلب لا نعرفه يفشل كأن الجهاز بلا اتصال، وشعار من مضيف خارجي يُقرأ من رسومنا', async () => {
     await expect(fetchImpl('https://example.com/x.json')).rejects.toThrow('Failed to fetch');
-    expect(demoImage(`https://images.metahub.space/logo/medium/${WORKS.anime[0].imdb}/img`)).toBe('/v35/demo/mada-logo.webp');
+    expect(demoImage(`https://images.metahub.space/logo/medium/${WORKS.anime[0].imdb}/img`)).toBe('/v35/demo/geometry-logo.webp');
     expect(demoImage('/v35/demo/x.webp')).toBe('/v35/demo/x.webp');
   });
 

@@ -45,9 +45,10 @@ def tone(im, keep=None):
 
 os.makedirs(OUT, exist_ok=True); total = 0
 for it in items:
+    if "url" not in it: continue  # من المالك: ملفه في التطبيق هو الأصل المعتمد
     im = fetch(it['url'])
     if it.get('trim'): l, t, r, b = it['trim']; im = im.crop((round(im.width * l), round(im.height * t), round(im.width * r), round(im.height * b)))
-    star = it['key'] in ('ramad', 'mada', 'manar')
+    star = it['key'] in ('ramad',)
     for kind, ratio, size in (('cover', 2 / 3, (560, 840) if star else (360, 540)), ('wide', 16 / 9, (1440, 810) if star else (768, 432))):
         c = crop(im, *it[kind], None, ratio).resize(size, Image.LANCZOS)
         if it.get('tone'): c = tone(c, it.get('keep'))

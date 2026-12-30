@@ -150,7 +150,7 @@
    ]
   },
   {
-   "key": "mada",
+   "key": "anime3",
    "work": "Warrior",
    "author": "David Revoy",
    "license": "CC BY 4.0",
@@ -200,24 +200,6 @@
    "wide": [
     0.6,
     0.5,
-    1
-   ]
-  },
-  {
-   "key": "anime3",
-   "work": "Lofi Cyberpunk",
-   "author": "David Revoy",
-   "license": "CC BY 4.0",
-   "page": "https://www.peppercarrot.com",
-   "url": "https://www.peppercarrot.com/0_sources/0ther/misc/low-res/2021-09-29_Lofi_Cyberpunk_by_David-Revoy_by-David-Revoy.jpg",
-   "cover": [
-    0.48,
-    0.5,
-    1
-   ],
-   "wide": [
-    0.5,
-    0.42,
     1
    ]
   },
@@ -294,7 +276,7 @@
    ]
   },
   {
-   "key": "manar",
+   "key": "cinema6",
    "work": "Charge",
    "author": "Blender Studio",
    "license": "CC BY 4.0",
@@ -402,24 +384,6 @@
    ]
   },
   {
-   "key": "cinema6",
-   "work": "Cosmos Laundromat",
-   "author": "Blender Studio",
-   "license": "CC BY 4.0",
-   "page": "https://studio.blender.org",
-   "url": "https://studio.blender.org/files/public/thumbnail/75/54/7554352c0ec78a8540a8e5f3b3671927_m.webp",
-   "cover": [
-    0.78,
-    0.5,
-    1
-   ],
-   "wide": [
-    0.5,
-    0.5,
-    1
-   ]
-  },
-  {
    "key": "cinema7",
    "work": "Sprite Fright",
    "author": "Blender Studio",
@@ -436,6 +400,20 @@
     0.5,
     1
    ]
+  },
+  {
+   "key": "geometry",
+   "work": "A Geometry of Sleep",
+   "author": "من المالك، 30 ديسمبر 2026",
+   "license": "VANTARA",
+   "logo": "geometry-logo.webp"
+  },
+  {
+   "key": "room",
+   "work": "Room Without Noon",
+   "author": "من المالك، 30 ديسمبر 2026",
+   "license": "VANTARA",
+   "logo": "room-logo.webp"
   }
  ]
 }
