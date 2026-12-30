@@ -17,8 +17,8 @@ const WINDOW = Object.freeze({ before: 28_000, after: 16_000 });
 const THUMB_STEP = 1000;
 const li = (name) => (!/^[\u0600-\u06FF]/.test(name) ? `لـ${name}` : name.startsWith('ال') ? `لل${name.slice(2)}` : `ل${name}`);
 const seconds = (r) => `${Math.max(1, Math.round((r.endMs - r.startMs) / 1000))} ث`;
-/** قيمة منحنى `EASE.enter` عند زمن (0..1): هوامش mpv أرقام لا CSS، فتُحسب بالمنحنى نفسه. */
-export function easeAt(t, [x1, y1, x2, y2] = [0.16, 1, 0.3, 1]) {
+/** قيمة منحنى `EASE.move` عند زمن (0..1): هوامش mpv أرقام لا CSS، فتُحسب بالمنحنى نفسه. الشيء نفسه ينتقل، فلا يقفز أوله. */
+export function easeAt(t, [x1, y1, x2, y2] = [0.4, 0, 0.2, 1]) {
   if (t <= 0) return 0;
   if (t >= 1) return 1;
   const at = (a, b, u) => 3 * a * u * (1 - u) ** 2 + 3 * b * u ** 2 * (1 - u) + u ** 3;

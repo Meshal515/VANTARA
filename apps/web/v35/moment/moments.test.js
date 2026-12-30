@@ -120,6 +120,22 @@ describe('التجهّز قبل الضغط', () => {
     expect(r.phase('a')).toBe('missing');
   });
 
+  it('جسر وصل بعد إنشاء الآلة: أحداثه تُسمع (كانت البطاقة تتجهز بلا نهاية ثم تفشل)', async () => {
+    let bridge = null, heard = null;
+    const phases = [];
+    const box = createMoments({
+      engine: { available: () => Boolean(bridge), inline: () => Boolean(bridge), pick: async () => 'c', best: async () => null, moment: async () => true, on: (n, f) => { if (bridge && n === 'moment') heard = f; return () => {}; } },
+      prepare: (_m, onUpdate) => { queueMicrotask(() => onUpdate({ sheet: { session: 's', done: true, routes: [route] }, top: route, launch: async () => {} })); return () => {}; },
+      openWork() {}, sources: async () => 1, network: () => ({ online: true, kind: 'unmetered' }), playing: () => false, visible: () => true, cellular: () => false, removed: () => false,
+    });
+    box.subscribe((_id, s) => phases.push(s.phase));
+    bridge = {};
+    box.offer(moment('a'), { seen: true });
+    await vi.advanceTimersByTimeAsync(LIMITS.settleMs + 1);
+    heard?.({ id: 'a', state: 'ready', position: 60_000 });
+    expect(phases.at(-1)).toBe('ready');
+  });
+
   it('ما خرج من الشاشة قبل دوره لا يُجهَّز', async () => {
     const r = rig();
     r.box.offer(moment('a'), { seen: true });

@@ -58,7 +58,7 @@ async function once({ warm }) {
     startPlayback: (a) => services.startPlayback(a), stopPlayback: (a) => services.stopPlayback(a), playbackCommand: (a) => services.playbackCommand(a), previewFrame: async () => null, momentStill: (a) => services.momentStill(a),
   };
   const init = `{
-    const on = new Set(); window.__desk = (e) => { if (e.type === 'playback/ready') window.__firstFrame ??= performance.now(); for (const f of on) f(e); };
+    const on = new Set(); window.__desk = (e) => { (window.__last ??= []).push(e.type + (e.message ?? '')); if (e.type === 'playback/ready') window.__firstFrame ??= performance.now(); for (const f of on) f(e); };
     const call = (n) => (a) => window.__native(n, a ?? {});
     window.VantaraDesktop = { platform: 'windows', version: '0.0.0', channel: 'debug', requestResource: async () => { throw new Error('offline'); }, startPlayback: call('startPlayback'), stopPlayback: call('stopPlayback'), playbackCommand: call('playbackCommand'), previewFrame: call('previewFrame'),
       momentStill: call('momentStill'),
@@ -67,6 +67,7 @@ async function once({ warm }) {
   }`;
   const r = await launch({ viewport: { width: 1280, height: 800 }, mobile: false, rows, init, syncExtra: {} });
   page = r.page;
+  page.on('console', (m) => { if (/^moment /.test(m.text())) console.log(m.text()); });
   await page.exposeFunction('__native', (n, a) => calls[n](a));
   await page.evaluate(async (SOURCE) => {
     const wait = (ms) => new Promise((f) => setTimeout(f, ms));
@@ -104,7 +105,7 @@ async function once({ warm }) {
     for (let i = 0; i < 20 && !(await page.evaluate(() => Boolean(document.querySelector('.desktop-player')))); i++) { await row.click({ timeout: 800 }).catch(() => {}); await sleep(120); }
     taps = 2;
   }
-  await page.waitForFunction(() => (document.querySelector('.mo') ? window.__momentFirstFrame : window.__firstFrame), null, { timeout: 40_000 });
+  await page.waitForFunction(() => (document.querySelector('.mo') ? window.__momentFirstFrame : window.__firstFrame), null, { timeout: 40_000 }).catch(async (e) => { console.log('توقف عند:', await page.evaluate(() => [document.querySelector('.mo')?.dataset.momentState, document.querySelector('.mo')?.textContent, window.__firstFrame, document.visibilityState, window.__last]), r.log.errors, r.log.console.slice(-4)); throw e; });
   const ms = await page.evaluate((t) => Math.round((window.__momentFirstFrame ?? window.__firstFrame) - t), t0);
   const errors = r.log.errors;
   await services.close(); await r.close(); await rm(userData, { recursive: true, force: true });

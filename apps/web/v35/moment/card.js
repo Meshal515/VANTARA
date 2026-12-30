@@ -176,7 +176,7 @@ export function followMoments({ scroller, moments, place }) {
   // فعل ظهر تحت البطاقة (انتهى المقطع، بلا مصدر): من كان في آخر المحادثة يبقى في آخرها، فلا تُدفع كلمته تحت خانة الكتابة
   let atEnd = true;
   const end = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
-  const grow = new ResizeObserver(() => { if (atEnd && !end()) scroller.scrollTop = scroller.scrollHeight; sync(); });
+  const grow = new ResizeObserver(() => { if (atEnd && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) scroller.scrollTop = scroller.scrollHeight; sync(); });
   if (scroller.firstElementChild) grow.observe(scroller.firstElementChild);
   const onScroll = () => {
     atEnd = end();

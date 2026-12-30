@@ -228,7 +228,7 @@ class MomentStudio(
         if (!ValueAnimator.areAnimatorsEnabled()) { pose(if (into) 1f else 0f); parts.forEach { it.alpha = if (into) 1f else 0f }; return end() }
         ValueAnimator.ofFloat(if (into) 0f else 1f, if (into) 1f else 0f).apply {
             duration = if (into) 420 else 360
-            interpolator = ease
+            interpolator = PathInterpolator(.4f, 0f, .2f, 1f)
             addUpdateListener { pose(it.animatedValue as Float); if (it.animatedFraction >= 1f) end() }
         }.start()
         parts.forEachIndexed { i, v ->

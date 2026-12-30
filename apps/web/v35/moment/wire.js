@@ -27,6 +27,7 @@ export function shellMoments({ anime, cinema, openAt, sources }) {
   });
   // تشغيل حقيقي في أي مكان: التجهّز يقف، ويعود بعده
   const offs = [
+    // قسم الأنمي يستمع للحدث نفسه من إنشائه، فالجسر موجود قبله
     engine.on('playback', (p) => {
       const now = !p.final;
       if (now === playing) return;

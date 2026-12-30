@@ -114,7 +114,8 @@ export async function installEngine(page, { phone = false, sources = 1, has = tr
         run(dim, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.move, fill: 'both' });
         Object.assign(b.style, { left: `${(W - H) / 2}px`, top: `${(H - W) / 2}px`, width: `${H}px`, height: `${W}px`, borderRadius: '0' });
         const s = r.width / H;
-        run(b, [{ transform: `translate(${r.left + r.width / 2 - W / 2}px, ${r.top + r.height / 2 - H / 2}px) scale(${s}, ${r.height / W})`, borderRadius: `${18 / s}px` }, { transform: 'rotate(90deg)', borderRadius: '0px' }], { duration: DUR.expand, easing: EASE.enter, fill: 'both' });
+        run(b, [{ transform: `translate(${r.left + r.width / 2 - W / 2}px, ${r.top + r.height / 2 - H / 2}px) scale(${s}, ${r.height / W})`, borderRadius: `${18 / s}px` }, { transform: 'rotate(90deg)', borderRadius: '0px' }], { duration: DUR.expand, easing: EASE.move, fill: 'both' });
+        b.style.transform = 'rotate(90deg)';
         await window.VantaraDesktop.playbackCommand({ session: args.session, command: 'pause', value: false });
         return true;
       };

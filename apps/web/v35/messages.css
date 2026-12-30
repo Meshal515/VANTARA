@@ -578,6 +578,8 @@ html .v35 .fd-filters > .sx-tab { min-height: 44px; padding: 0; border: 0; backg
 
 @media (min-width: 1024px) and (pointer: fine) {
   .v35 .mt-line > .mt-body:has(> .mo) { width: min(460px, 100%); }
+  /* البطاقة تملأ السطر: أدوات الفأرة فوقها لا عليها (الفيديو نافذة أصلية تغطي ما تحتها) */
+  .v35 .mt-item:has(.mo) > .mt-tools { top: -20px; }
   .v35 .mo-title { font-size: 18px; line-height: 26px; }
   .v35 .mo-place, .v35 .mo-say { font-size: 14px; }
   .v35 .mo-grow:hover, .v35 .mo-act:hover { background: var(--surface-3); }

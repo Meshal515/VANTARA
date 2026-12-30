@@ -78,7 +78,9 @@ export function createMoments(o) {
       put(c.m.id, { phase: 'loading', buffered: 0 });
       expire(c, LIMITS.loadMs, 'failed');
       await o.engine.moment('Load', { id: c.m.id, session: c.session, candidate: c.candidate, start: c.m.startMs, end: Math.max(c.m.endMs, c.m.startMs), frame: c.m.kind === 'frame', auto: c.auto });
-    } catch {
+    } catch (error) {
+      // السبب للتشخيص؛ البطاقة تقول «ما اشتغل» وتعرض المحاولة ثانية
+      console.warn('moment', String(error?.message ?? error).slice(0, 200));
       if (cur === c) drop('failed');
     }
   }
@@ -86,6 +88,7 @@ export function createMoments(o) {
   function start(m, { auto }) {
     drop();
     if (o.removed(m.ref)) return put(m.id, { phase: 'gone' });
+    listen();
     const c = cur = { m, auto, session: null, prefer: null, stop: null, timer: null, loading: false, loaded: false, settled: false, candidate: null, launch: null };
     put(m.id, { phase: 'finding', why: null, waiting: !auto, buffered: 0 });
     expire(c, LIMITS.findMs, 'missing');
@@ -174,7 +177,13 @@ export function createMoments(o) {
     put(m.id, { phase: 'idle' });
   }
 
-  const off = o.engine.on('moment', (e) => {
+  // يُربط مع أول تجهيز لا مع إنشاء الآلة: الجسر قد يصل بعد القشرة، ومستمع على لا شيء يترك البطاقة تتجهز بلا نهاية
+  let offs = null;
+  function listen() {
+    if (offs) return;
+    offs = [o.engine.on('moment', heard), o.engine.on('momentTap', tapped)];
+  }
+  function heard(e) {
     const c = cur;
     if (!c || e.id !== c.m.id) return;
     if (e.state === 'loading') return put(e.id, { buffered: Math.max(get(e.id).buffered ?? 0, Math.min(1, Number(e.buffered) || 0)), ...(e.still ? { still: e.still } : {}) });
@@ -188,10 +197,10 @@ export function createMoments(o) {
       return expire(c, LIMITS.holdMs, 'idle');
     }
     put(e.id, patch);
-  });
+  }
 
   // ويندوز: نافذة الفيديو تأخذ الضغطة بدل البطاقة تحتها. نفس معناها عليها: تكبر، وEsc يوقفها
-  const offTap = o.engine.on('momentTap', (e) => { if (cur?.m.id !== e.id || get(e.id).phase !== 'playing') return; if (e.action === 'pause') pause(cur.m); else void grow(cur.m); });
+  function tapped(e) { if (cur?.m.id !== e.id || get(e.id).phase !== 'playing') return; if (e.action === 'pause') pause(cur.m); else void grow(cur.m); }
 
   /** تشغيل بدأ في مكان آخر، أو غاب التطبيق، أو أُغلقت المحادثة: لا شيء يبقى يعمل. */
   function rest() {
@@ -208,6 +217,6 @@ export function createMoments(o) {
     get, offer, withdraw, gone: (m) => o.removed(m.ref), tap, play, pause, again, grow, rest, resume,
     current: () => cur?.m.id ?? null,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    destroy() { rest(); off?.(); offTap?.(); listeners.clear(); offered.clear(); },
+    destroy() { rest(); for (const off of offs ?? []) off?.(); offs = []; listeners.clear(); offered.clear(); },
   };
 }

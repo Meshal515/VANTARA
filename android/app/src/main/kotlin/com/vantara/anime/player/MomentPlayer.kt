@@ -262,7 +262,8 @@ class MomentPlayer(private val activity: Activity, private val client: () -> OkH
         if (!ValueAnimator.areAnimatorsEnabled()) return step(1f)
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = ms
-            interpolator = PathInterpolator(.16f, 1f, .3f, 1f)
+            // الشيء نفسه ينتقل من مكان إلى مكان: منحنى الانتقال (EASE.move)، لا الدخول الذي يقفز أوله
+            interpolator = PathInterpolator(.4f, 0f, .2f, 1f)
             addUpdateListener { step(it.animatedValue as Float) }
         }.start()
     }

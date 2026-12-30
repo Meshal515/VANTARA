@@ -54,7 +54,7 @@
 .desktop-room-layer--servers .ss-info{display:none}
 /* «اللحظة» تكبر من بطاقتها (player.js: momentGrow): المحادثة خلفها تغيب بالتدريج، والفيديو نفسه يصل حافة الشاشة */
 .desktop-player--growing{background:transparent}
-.desktop-player--growing::before{content:'';position:absolute;inset:0;background:#000;animation:dp-dark 400ms cubic-bezier(0.4, 0, 0.2, 1) both}
+.desktop-player--growing::before{content:'';position:absolute;inset:0;background:#000;animation:dp-dark 420ms cubic-bezier(0.4, 0, 0.2, 1) both}
 .desktop-player--growing>:is(header,.desktop-player-controls){opacity:0}
 .desktop-player--growing>.desktop-player-video{transform-origin:0 0;z-index:1}
 @keyframes dp-dark{from{opacity:0}}

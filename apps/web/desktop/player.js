@@ -329,8 +329,8 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
     const from=event.rect,to=video.getBoundingClientRect();
     if(!from||!to.width||reduced()){viewport();return;}
     panel.classList.add('desktop-player--growing');
-    const id=session,move=run(video,[{transform:`translate(${from.x-to.left}px, ${from.y-to.top}px) scale(${from.width/to.width}, ${from.height/to.height})`},{transform:'none'}],{duration:DUR.page,easing:EASE.enter});
-    const until=performance.now()+DUR.page+34;
+    const id=session,move=run(video,[{transform:`translate(${from.x-to.left}px, ${from.y-to.top}px) scale(${from.width/to.width}, ${from.height/to.height})`},{transform:'none'}],{duration:DUR.big,easing:EASE.move});
+    const until=performance.now()+DUR.big+34;
     const follow=()=>{if(session!==id)return;viewport();if(performance.now()<until)g.requestAnimationFrame(follow);else{move?.cancel?.();panel?.classList.remove('desktop-player--growing');viewport();}};
     follow();
   });
