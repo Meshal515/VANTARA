@@ -232,6 +232,23 @@ describe('nothing is paid or computed twice', () => {
     expect(seen.final.regions.find((r) => r.id === 'late').arabic).toBe('عربي late');
   });
 
+  it('the app goes away in the middle of a page: the bubbles already shown are kept, and only the rest is asked for', async () => {
+    const heard = [];
+    vi.stubGlobal('document', { visibilityState: 'visible', addEventListener: (type, fn) => type === 'visibilitychange' && heard.push(fn) });
+    luna = (p, { onRegion }) => { onRegion({ id: 'a', arabic: 'أهلًا', kind: 'speech' }); return new Promise(() => {}); };
+    const seen = page(newLine(), 0);
+    expect(await until(() => shown(seen.bubbles.at(-1)) === 1)).toBe(true);
+    document.visibilityState = 'hidden';
+    for (const fn of heard) fn();
+    await tick(20);
+    calls.ask.length = 0;
+    luna = async (p) => ({ status: 200, body: { engine: 'luna:t4', regions: p.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: `عربي ${r.id}` })) } });
+    const back = page(newLine(), 0);
+    expect(await until(() => back.bubbles.at(-1)?.ready)).toBe(true);
+    expect(calls.ask.map((p) => p.regions.map((r) => r.id))).toEqual([['b']]);
+    expect(back.bubbles.at(-1).arabic.a.arabic).toBe('أهلًا');
+  });
+
   it('a page you left while Luna was answering is saved when the answer comes', async () => {
     let finish;
     luna = (p) => new Promise((resolve) => { finish = () => resolve({ status: 200, body: { engine: 'luna:t4', regions: p.regions.map((r) => ({ id: r.id, kind: 'speech', arabic: 'نص' })) } }); });

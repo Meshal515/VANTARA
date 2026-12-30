@@ -761,6 +761,16 @@ export function createPageLine({
     queueMicrotask(() => { pumpQueued = false; pump(); });
   }
   capacity?.subscribe?.(schedule);
+  // التطبيق يغيب وقد لا يعود: ما بُثّ من صفحات في منتصفها مدفوع ومعروض، فيُحفظ الآن ويُسأل بعدها عن الباقي وحده
+  globalThis.document?.addEventListener?.('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return;
+    for (const work of works.values()) {
+      if (!work.quick || work.refresh || work.hold || work.step !== 'ask') continue;
+      const known = new Set((work.reply?.regions ?? []).map((r) => r.id));
+      const streamed = work.quick.regions.filter((r) => hasArabic(work.arabic[r.id]) && !known.has(r.id)).map((r) => ({ id: r.id, source: r.source, ...work.arabic[r.id] }));
+      if (streamed.length) void saveQuick({ ...work, reply: { engine: work.meta.speed === 'fast' ? 'streamed:fast' : 'streamed', regions: [...(work.reply?.regions ?? []), ...streamed] } });
+    }
+  });
 
   function leavePage(page) {
     close(page);
