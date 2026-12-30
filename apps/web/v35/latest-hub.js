@@ -130,6 +130,7 @@ export function mountMangaSourceSections(host, {
   const sourceNodes = new Map();
   const sourceFeeds = new Map();
   const unsubs = [];
+  const blockedHere = new Set();
   const verifying = new Set(); // أقسام تحققها جارٍ من زرها هي
 
   function hasPendingVerification(src, feed) {
@@ -216,17 +217,28 @@ export function mountMangaSourceSections(host, {
     // 1) Verification required: عبارة «يتطلب التحقق» + زر «تحقق الآن» في منتصف قسم المصدر فقط
     if (state === SOURCE_STATES.VERIFICATION_REQUIRED) {
       const box = el('div', 'mg-src__state');
-      box.append(el('span', 'mg-src__state-label', 'يتطلب التحقق'));
-      const btn = el('button', 'mg-src__state-btn', 'تحقق الآن');
+      const stopped = blockedHere.has(src.id);
+      const label = el('span', 'mg-src__state-label', stopped ? 'الموقع محجوب على شبكتك' : 'يتطلب التحقق');
+      box.append(label);
+      const btn = el('button', 'mg-src__state-btn', stopped ? 'أعد المحاولة' : 'تحقق الآن');
       btn.type = 'button';
       btn.onclick = async () => {
+        if (blockedHere.delete(src.id)) {
+          btn.disabled = true;
+          btn.textContent = 'جارٍ المحاولة…';
+          await Promise.resolve(runner?.refreshSource?.(src.id)).catch(() => {});
+          btn.disabled = false;
+          label.textContent = 'يتطلب التحقق';
+          btn.textContent = 'تحقق الآن';
+          return;
+        }
         verifying.add(src.id); // إعادته من هنا (retry)، لا مرة ثانية من الحدث
         btn.disabled = true;
         btn.textContent = 'جارٍ التحقق…';
+        let res = null;
         try {
           const targetHost = feed?.verificationHost || src.host || null;
           const domains = [src.domain, src.baseUrl, targetHost].filter(Boolean);
-          let res = null;
           if (typeof sourceVerification?.beginSource === 'function') {
             res = await sourceVerification.beginSource({
               host: targetHost,
@@ -266,7 +278,10 @@ export function mountMangaSourceSections(host, {
           verifying.delete(src.id);
           // نجح التحقق والحالة لم تتغير: الزر كان يبقى «جارٍ التحقق…» معطّلًا
           btn.disabled = false;
-          btn.textContent = 'تحقق الآن';
+          // محجوب على هذه الشبكة: صفحة التحقق لا تُفتح مهما ضُغط، فالزر يعيد السؤال
+          const blocked = res?.reason === 'network_blocked';
+          if (blocked) { blockedHere.add(src.id); label.textContent = 'الموقع محجوب على شبكتك'; }
+          btn.textContent = blocked ? 'أعد المحاولة' : 'تحقق الآن';
         }
       };
       box.append(btn);

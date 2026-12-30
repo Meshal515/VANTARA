@@ -178,3 +178,61 @@ it('آخر التحديثات: تحقق من شاشة أخرى يجلب قسم �
   hub.destroy();
   v.close();
 });
+
+describe('الموقع محجوب على الشبكة: لا زر تحقق لا ينفع، بل «أعد المحاولة»', () => {
+  const blocked = { ok: false, reason: 'network_blocked', error: 'الموقع محجوب على شبكتك' };
+
+  it('صفحة العمل: الزر يتبدل، ويسأل المصدر وحده بعد تغيير الشبكة', async () => {
+    const full = await loadWork(work([B]), { discover: false });
+    const state = { current: full };
+    const beginSource = vi.fn(async () => blocked);
+    const ctx = { emptyState: vi.fn(), openWork: vi.fn(), q: () => null, refreshDetailMeta() {}, rememberWork() {}, renderChapters: vi.fn(), renderSources() {}, setStoredCta() {}, sourceVerification: { beginSource }, state, toast: vi.fn(), currentPage: () => 'detail' };
+    const ui = createWorkVerify(ctx);
+    ui.paintNoChapters(full, full);
+    ctx.emptyState.mock.calls[0][1].action.run(); await flush();
+    const { action, text } = ctx.emptyState.mock.calls.at(-1)[1];
+    expect(action.label).toBe('أعد المحاولة');
+    expect(text).toContain('محجوب على شبكتك');
+    verified = true;
+    action.run(); await flush();
+    expect(beginSource).toHaveBeenCalledTimes(1);
+    expect(ctx.openWork).not.toHaveBeenCalled();
+    expect(ctx.renderChapters).toHaveBeenCalledTimes(1);
+    ui.destroy();
+  });
+
+  it('ورقة السيرفرات', async () => {
+    vi.stubGlobal('document', parseHTML('<html><body></body></html>').document);
+    const el = (tag) => document.createElement(tag);
+    const verify = vi.fn(async () => blocked), ask = vi.fn(async () => {});
+    const human = createHumanSources({ engine: { verify, sources: async () => [] }, el, button: (_c, _h, run) => { const b = el('button'); b.onclick = run; return b; }, linkClass: 'x', toast() {}, nameOf: () => 'S1', ask });
+    const { host } = human.mount();
+    human.note('s1');
+    host.querySelector('button').onclick(); await flush();
+    expect(host.textContent).toBe('أعد المحاولة مع S1');
+    host.querySelector('button').onclick(); await flush();
+    expect([verify.mock.calls.length, ask.mock.calls]).toEqual([1, [[['s1']]]]);
+    human.note('s1'); // سُئل من جديد وما زال يطلب تحققًا: الزر الأول يعود
+    expect(host.textContent).toBe('تحقّق من S1');
+    human.destroy();
+  });
+
+  it('قسم المصدر في آخر التحديثات', async () => {
+    vi.stubGlobal('document', parseHTML('<html><body><div id="r"></div></body></html>').document);
+    const { mountMangaSourceSections } = await import('./latest-hub.js');
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const refreshSource = vi.fn(async () => ({})), beginSource = vi.fn(async () => blocked);
+    const hub = mountMangaSourceSections(document.getElementById('r'), {
+      el, getSources: async () => [{ id: 'one', name: 'One' }], sourceVerification: { beginSource, pending: () => [] }, visible: () => true,
+      runner: { running: false, getCachedSourceFeeds: async () => new Map([['one', { status: 'verification_required', items: [], verificationHost: 'one.net' }]]), onSourceUpdate: () => () => {}, onProgress: () => () => {}, refreshSource },
+    });
+    await flush();
+    const button = () => document.querySelector('.mg-src__state-btn');
+    button().click(); await flush();
+    expect(button().textContent).toBe('أعد المحاولة');
+    expect(document.querySelector('.mg-src__state-label').textContent).toBe('الموقع محجوب على شبكتك');
+    button().click(); await flush();
+    expect([beginSource.mock.calls.length, refreshSource.mock.calls]).toEqual([1, [['one']]]);
+    hub.destroy();
+  });
+});

@@ -512,12 +512,22 @@ export function renderSourceMode({
               img.style.opacity = "";
               art.replaceChildren(img);
             };
+            // المتصفح لا يحمل جلسة تحقق المصدر: غلاف رُفض يُطلب مرة بالمحرك الأصلي، الذي يحملها لمضيف الموقع نفسه وحده
+            const ownSource = !official && (addon.sourceId || addon.protocol === "stremio") ? addon.sourceId ?? `addon|${addon.key}` : null;
+            let direct = true;
             img.onerror = () => {
-              if (!closed && root.contains(art)) imageFailed();
+              if (closed || !root.contains(art)) return;
+              if (!direct || !ownSource) return imageFailed();
+              direct = false;
+              void nativeCover(url, ownSource, { section: "anime" }).then((local) => {
+                if (closed || !root.contains(art)) return;
+                if (local) img.src = local; else imageFailed();
+              });
             };
             if (!official && addon.sourceId && (addon.bundled || addon.protocol === "native") && (addon.contentTypes ?? []).includes("manga")) {
               // Same source client, cookies, headers and persistent cover cache as the library.
               // A failed native request must stay in that pipeline (including verification).
+              direct = false;
               // غلاف فشل في الدفعة الأولى (مهلة ست ثوانٍ وشبكة كاملة تُطلب معًا) يُعاد مرة بصبر قبل «—»: كان يبقى
               // فارغًا للأبد في صفحة المصدر وهو يظهر في Mihon (بلاغ المالك: أغلفة أغلب إضافات المانجا فارغة)
               void nativeCover(url, addon.sourceId)
@@ -635,6 +645,11 @@ export function renderSourceMode({
                 if (!append) grid.replaceChildren(box);
                 else if (!box.isConnected) grid.after(box);
                 note.textContent = out?.error || "لم يكتمل التحقق. تقدر تحاول مرة ثانية.";
+                // محجوب على هذه الشبكة: التحقق لا يُفتح مهما ضُغط؛ بعد تغيير الشبكة يعود الطلب نفسه
+                if (out?.reason === "network_blocked") verify.replaceWith(btn("أعد المحاولة", () => {
+                  state.page = requestedPage;
+                  void load({ append, previousPage });
+                }, "addon-button addon-button-primary"));
               }
             }, "addon-button addon-button-primary");
             box.append(node("p", null, "أكمل التحقق في صفحة الموقع، ثم نعيد الطلب هنا."), verify);

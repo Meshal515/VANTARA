@@ -22,6 +22,7 @@ import { animePositionKey, createPositionSync, overlayAllPositions } from '../li
  */
 import { reportSource } from '../lib/source-report.js';
 import { glyph } from './icons.js';
+import { cachedCover } from './covers.js';
 import { RELATION_AR, SEASON_AR, fetchAnimeDetail, fetchAnimeHome, fetchMalEpisodes, relativeAr } from '../lib/anime-meta.js';
 import { createAnimeDiscover } from './anime-discover.js';
 import { pop, revealIn, stripIn } from './motion.js';
@@ -197,6 +198,9 @@ export function createAnime(deps) {
         img.src = next;
         return;
       }
+      // غلاف عمل فُتح من صفحة مصدر خلف التحقق: المحرك الأصلي حفظه بجلسة المصدر. الرابط الأصلي هو ما يُحفظ ويُزامن، لا هذا المسار
+      const local = img.dataset.local ? null : cachedCover(src);
+      if (local) { img.dataset.local = '1'; img.src = local; return; }
       img.classList.add('failed');
     };
     if (src) img.src = src;

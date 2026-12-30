@@ -572,21 +572,6 @@ await journey('صفوف كتالوجات الإضافات (23 ديسمبر): ب�
   return out;
 });
 
-await journey('رجوع بعد غياب 5 أيام (30 ديسمبر): المحفوظ فورًا، ثم أحدث ما كشفه الأعضاء على شاشة الرئيسية خلال ثانيتين، بلا مصادر على الجهاز وبلا ضغطة، والمتراكم كله يُحفظ في SQLite', async () => {
-  await device.shell(`am force-stop ${PKG}`);
-  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
-  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
-  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
-  const out = await page.evaluate(returnAfterAbsence, { visibleSrc: VISIBLE_FN });
-  await page.screenshot({ path: join(OUT, 'return-after-absence.png') }).catch(() => {});
-  await page.evaluate(endReturn);
-  if (out.oldMs == null) throw new Error('المحفوظ على الجهاز لم يظهر: ' + JSON.stringify(out));
-  if (out.newestMs == null || out.newestMs > 2000) throw new Error('أحدث ما كشفه الأعضاء لم يظهر خلال ثانيتين: ' + JSON.stringify(out));
-  if (!/قبل 5 دقائق|قبل 6 دقائق/.test(out.when) || !out.page?.includes('Journey Work 1')) throw new Error('الوقت أو شاشة «آخر التحديثات»: ' + JSON.stringify(out));
-  if (out.stored !== 1540) throw new Error('المتراكم ناقص في مخزن الجهاز: ' + JSON.stringify(out));
-  return out;
-});
-
 await journey('مستودع إضافات جديد في الحساب (30 ديسمبر): لا يُضاف شيء قبل ضغطة حقيقية، و«لا» تبقى بعد إعادة التشغيل، و«أضف» تجلب إضافاته، والمحرك الأصلي يرفض بصمة لا تطابق', async () => {
   const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
@@ -681,6 +666,21 @@ await journey('إضافة Stremio أُزيلت من موقعها (30 ديسمب�
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   const out = await page.evaluate(askRemovedAddon);
   if (out.status !== 404) throw new Error('رقم الخطأ لم يصل: ' + JSON.stringify(out));
+  return out;
+});
+
+await journey('رجوع بعد غياب 5 أيام (30 ديسمبر): المحفوظ فورًا، ثم أحدث ما كشفه الأعضاء على شاشة الرئيسية خلال ثانيتين، بلا مصادر على الجهاز وبلا ضغطة، والمتراكم كله يُحفظ في SQLite', async () => {
+  await device.shell(`am force-stop ${PKG}`);
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(returnAfterAbsence, { visibleSrc: VISIBLE_FN });
+  await page.screenshot({ path: join(OUT, 'return-after-absence.png') }).catch(() => {});
+  await page.evaluate(endReturn);
+  if (out.oldMs == null) throw new Error('المحفوظ على الجهاز لم يظهر: ' + JSON.stringify(out));
+  if (out.newestMs == null || out.newestMs > 2000) throw new Error('أحدث ما كشفه الأعضاء لم يظهر خلال ثانيتين: ' + JSON.stringify(out));
+  if (!/قبل 5 دقائق|قبل 6 دقائق/.test(out.when) || !out.page?.includes('Journey Work 1')) throw new Error('الوقت أو شاشة «آخر التحديثات»: ' + JSON.stringify(out));
+  if (out.stored !== 1540) throw new Error('المتراكم ناقص في مخزن الجهاز: ' + JSON.stringify(out));
   return out;
 });
 

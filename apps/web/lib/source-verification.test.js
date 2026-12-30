@@ -272,3 +272,11 @@ describe('one check serves every screen waiting on the site',()=>{
     expect(f.plugin.begin).toHaveBeenCalledWith({host:'moved.example'});
   });
 });
+it('a site blocked on this network reaches the caller by name, with its own message',async()=>{
+  const f=fixture();
+  f.plugin.pending.mockResolvedValue({pending:[{host:'site.example',sourceId:'s1'}]});
+  f.plugin.begin.mockResolvedValue({host:'site.example',state:'failed',reason:'network_blocked'});
+  const out=await verifySourceDomains({plugin:f.plugin,sourceId:'s1'});
+  expect(out).toMatchObject({ok:false,reason:'network_blocked'});
+  expect(out.error).toMatch(/محجوب على شبكتك/);
+});

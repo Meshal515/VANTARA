@@ -3,6 +3,7 @@
 import { glyph } from '../icons.js';
 import { TYPE_AR, displayTitle, resolveWork } from '../../lib/cinema-meta.js';
 import { isRemovedAny } from '../../lib/removed-works.js';
+import { cachedCover } from '../covers.js';
 
 export function createCinemaBits(ctx) {
   const { el, openWork, rememberType, runtimeAr } = ctx;
@@ -23,6 +24,7 @@ export function createCinemaBits(ctx) {
   const sharpBackground = (src, force = false) => (src && (force || bigScreen()) ? src.replace(/(metahub\.space\/background)\/(?:small|medium)\//, '$1/large/') : src);
 
   function image(src, cls = 'cn-img', { eager = false, fallback = null, hero = false, sharp = false } = {}) {
+    const original = src;
     src = sharpPoster(src);
     // بدائل بالترتيب (مثل لقطة الحلقة: الأصلية ← 780 ← خلفية العمل): الأولى هنا، والباقي بعدها
     const more = Array.isArray(fallback) ? fallback.slice(1).filter(Boolean) : [];
@@ -51,7 +53,11 @@ export function createCinemaBits(ctx) {
       // صورة الحلقة غير موجودة بعد: خلفية العمل بدل مربع فارغ
       if (fallback && img.src !== new URL(fallback, location.href).href) img.src = fallback;
       else if (more.length) img.src = more.shift();
-      else img.classList.add('failed');
+      else {
+        // غلاف عمل فُتح من صفحة مصدر خلف التحقق: المحرك الأصلي حفظه بجلسة المصدر. الرابط الأصلي هو ما يُحفظ ويُزامن، لا هذا المسار
+        const local = img.dataset.local ? null : cachedCover(original);
+        if (local) { img.dataset.local = '1'; img.src = local; } else img.classList.add('failed');
+      }
     };
     if (first) img.src = first;
     return img;

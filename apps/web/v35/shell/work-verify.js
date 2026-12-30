@@ -15,6 +15,7 @@ export function createWorkVerify(ctx) {
   function paintNoChapters(work, full) {
     const failed = full._failedSources ?? [];
     const [challenged] = challengedOf(full);
+    const stopped = challenged ? null : failed.find((f) => f.networkBlocked);
     emptyState(q('chapterPanel'), {
       icon: 'offline',
       error: true,
@@ -25,7 +26,7 @@ export function createWorkVerify(ctx) {
       // «أعد المحاولة» لا تفيد مع التحقق: الموقع سيرد بالصفحة نفسها
       action: challenged
         ? { label: `تحقّق من ${displayName(challenged.label, challenged.sourceId)}`, icon: 'refresh', run: () => void verifyWorkSource(challenged) }
-        : { label: 'أعد المحاولة', icon: 'refresh', run: () => void openWork(work) },
+        : { label: 'أعد المحاولة', icon: 'refresh', run: () => (stopped ? void askAgain([stopped.sourceId]) : void openWork(work)) },
     });
     setStoredCta(work, { verify: challenged ? () => verifyWorkSource(challenged) : null });
   }
@@ -61,6 +62,12 @@ export function createWorkVerify(ctx) {
         out = await begin(still);
       }
       if (!out?.ok && !out?.cancelled && out?.error) toast(out.error);
+      // محجوب على هذه الشبكة: التحقق لا يُفتح مهما ضُغط. بعد تغيير الشبكة يُسأل المصدر من جديد
+      if (out?.reason === 'network_blocked' && here()) {
+        const row = (state.current._failedSources ?? []).find((f) => f.sourceId === failed.sourceId);
+        if (row) Object.assign(row, { needsVerification: false, networkBlocked: true, reason: 'محجوب على شبكتك' });
+        if (!state.current._chapters?.length && ctx.currentPage() === 'detail') paintNoChapters(work, state.current);
+      }
     } catch (error) {
       toast('تعذّر فتح صفحة التحقق. حاول مرة ثانية');
       console.warn('[work-verify]', error?.message ?? error);
@@ -68,7 +75,7 @@ export function createWorkVerify(ctx) {
   }
 
   const stop = onSourceVerified((event) => {
-    const ids = challengedOf(state.current).filter((f) => verificationCovers(event, { sourceId: f.sourceId, hosts: [f.verificationHost].filter(Boolean) })).map((f) => f.sourceId);
+    const ids = (state.current?._failedSources ?? []).filter((f) => f.needsVerification || f.networkBlocked).filter((f) => verificationCovers(event, { sourceId: f.sourceId, hosts: [f.verificationHost].filter(Boolean) })).map((f) => f.sourceId);
     void askAgain(ids).catch((error) => console.warn('[work-verify] إعادة السؤال', error?.message ?? error));
   });
 

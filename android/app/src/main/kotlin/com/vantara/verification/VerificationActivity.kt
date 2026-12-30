@@ -48,6 +48,10 @@ class VerificationActivity : Activity() {
     private var scopeSnapshot: ScopeSnapshot? = null
     private var selectedCookies: CookieManager? = null
     private var completed = false
+    private val network by lazy { VerificationNetwork(applicationContext) }
+    /** وصلت الصفحة الموقع نفسه مرة: فشل بعدها ليس حجبًا. */
+    private var landed = false
+    private var rerouting = false
     /** The user decides when the site has what it asked for; nothing on the page is read as proof. */
     private var siteSession = false
     private var resumed = false
@@ -153,8 +157,30 @@ class VerificationActivity : Activity() {
             val safe = VerificationPolicy.publicDns(current.host)
             main.post {
                 if (!completed && !isFinishing && !isDestroyed) {
-                    if (safe) createBrowser() else complete("failed", "unsafe_endpoint")
+                    if (safe) createBrowser() else reroute("unsafe_endpoint")
                 }
+            }
+        }
+    }
+
+    /** الصفحة لم تصل الموقع على هذه الشبكة: مرة واحدة عبر مسار المحرك، وإلا فالسبب الحقيقي (VerificationNetwork). */
+    private fun reroute(reason: String) {
+        val current = endpoint ?: return
+        if (completed || rerouting) return
+        rerouting = true
+        val reached = landed
+        worker.execute {
+            val next = network.next(current.host, reached)
+            main.post {
+                if (completed || isFinishing || isDestroyed) { network.close(); return@post }
+                if (next == VerificationRoute.ENGINE_ROUTE) {
+                    releaseBrowser()
+                    val applied = network.apply(mainExecutor) {
+                        rerouting = false
+                        if (!completed && !isFinishing && !isDestroyed) createBrowser()
+                    }
+                    if (!applied) complete("failed", "network_blocked")
+                } else complete("failed", if (next == VerificationRoute.BLOCKED) "network_blocked" else reason)
             }
         }
     }
@@ -239,18 +265,19 @@ class VerificationActivity : Activity() {
             // Third-party cookies are required by Cloudflare Turnstile widgets inside the isolated profile.
             cookies.apply { setAcceptCookie(true); setAcceptThirdPartyCookies(view, true) }
             view.webViewClient = object : WebViewClient() {
+                private var pageFailed = false
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (!request.isForMainFrame) return false
                     val target = VerificationPolicy.endpoint(request.url.toString())
                     // On the site's own page a link out of it is only refused: it must not end what the user is doing
-                    if (siteSession) return !VerificationPolicy.isAllowedVerificationNavigation(current, target)
+                    if (siteSession && landed) return !VerificationPolicy.isAllowedVerificationNavigation(current, target)
                     val blocked = !VerificationPolicy.isAllowedVerificationNavigation(current, target) || ++navigations > 30
-                    if (blocked) complete("failed", "navigation_blocked")
+                    if (blocked) { if (landed) complete("failed", "navigation_blocked") else reroute("navigation_blocked") }
                     return blocked
                 }
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     val target = VerificationPolicy.endpoint(request.url.toString())
-                    if (target == null || !VerificationPolicy.publicDns(target.host)) {
+                    if (target == null || (if (network.viaEngine) !network.reaches(target.host) else !VerificationPolicy.publicDns(target.host))) {
                         if (request.isForMainFrame) main.post { complete("failed", "unsafe_endpoint") }
                         return WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                     }
@@ -260,7 +287,9 @@ class VerificationActivity : Activity() {
                     landedSameSiteAt = 0L
                     val target = VerificationPolicy.endpoint(url.orEmpty())
                     if (!VerificationPolicy.isAllowedVerificationNavigation(current, target)) {
-                        if (siteSession) view.stopLoading() else complete("failed", "navigation_blocked")
+                        // قبل أن يظهر الموقع مرة: صفحة حجب من المزوّد على نطاق آخر، لا انتقال من الموقع
+                        if (!landed) reroute("navigation_blocked")
+                        else if (siteSession) view.stopLoading() else complete("failed", "navigation_blocked")
                     }
                 }
                 override fun onPageFinished(view: WebView, url: String?) {
@@ -268,13 +297,18 @@ class VerificationActivity : Activity() {
                     val target = VerificationPolicy.endpoint(url.orEmpty())
                     if (target != null && VerificationPolicy.sameSite(current, target)) {
                         landedSameSiteAt = SystemClock.elapsedRealtime()
+                        if (!pageFailed) landed = true
                     }
                 }
                 override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                    // شهادة غير صالحة قبل ظهور الموقع: صفحة حجب من المزوّد غالبًا. لا تُقبل أبدًا، ومسار المحرك يفحصها بالشدة نفسها
+                    if (!landed) { handler.cancel(); reroute("tls_error"); return }
                     handler.cancel(); complete("failed", "tls_error")
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    if (request.isForMainFrame) complete("failed", "network_error")
+                    if (!request.isForMainFrame) return
+                    pageFailed = true
+                    if (landed) complete("failed", "network_error") else reroute("network_error")
                 }
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     // Claim and destroy only this isolated WebView; do not reload or kill any process.
@@ -312,7 +346,7 @@ class VerificationActivity : Activity() {
                 return raw.split("; ").mapNotNull { Cookie.parse(url, it) }
             }
         }
-        val client = OkHttpClient.Builder()
+        val client = network.client(OkHttpClient.Builder())
             .cookieJar(profileJar)
             .followRedirects(false)
             .followSslRedirects(false)
@@ -323,7 +357,7 @@ class VerificationActivity : Activity() {
         var nextUrl = url
         for (hop in 0..4) {
             val ep = VerificationPolicy.endpoint(nextUrl) ?: return false
-            if (!VerificationPolicy.sameSite(current, ep) || !VerificationPolicy.publicDns(ep.host)) return false
+            if (!VerificationPolicy.sameSite(current, ep) || !network.reaches(ep.host)) return false
             val req = Request.Builder()
                 .url(nextUrl)
                 .header("User-Agent", userAgent)
@@ -364,6 +398,7 @@ class VerificationActivity : Activity() {
         }
         setResult(if (state == "verified") RESULT_OK else RESULT_CANCELED, result)
         releaseBrowser()
+        network.close()
         finish()
     }
 
@@ -383,6 +418,7 @@ class VerificationActivity : Activity() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         releaseBrowser()
+        network.close()
         worker.shutdownNow()
         super.onDestroy()
     }

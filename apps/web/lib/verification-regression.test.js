@@ -25,6 +25,14 @@ it('uses single-process MULTI_PROFILE with UA/Sec-CH-UA alignment and stale clea
   expect(activity()).toMatch(/VantaraProfiles\.tachiyomiProfileName\(\)/);
 });
 
+it('opens the site on the system network first; the engine path is only for a page that never reached the site', () => {
+  expect(activity()).toMatch(/if \(safe\) createBrowser\(\) else reroute\(/);
+  expect(activity()).not.toMatch(/setProxyOverride/);
+  const network = kotlin('com/vantara/verification/VerificationNetwork.kt');
+  expect(network).toMatch(/landed -> FAILED/);
+  expect(network).toMatch(/clearProxyOverride/);
+});
+
 it('retains isolated account-scoped MULTI_PROFILE validation and runtime result contract', () => {
   const profiles = kotlin('com/vantara/verification/VantaraProfiles.kt');
   expect(activity()).toMatch(/runtimeProfile\?\.matches/);
