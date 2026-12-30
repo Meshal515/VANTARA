@@ -58,9 +58,10 @@ const results = [];
 // «نمط@تجربة» (تشخيص): التجربة تُطفئ شيئًا واحدًا في الرسم لمعرفة ما يُسقط المحاكي
 const [ONLY_TEXT, LAB = ''] = (process.env.JOURNEYS ?? '').split('@');
 const LAB_CSS = {
-  noblur: '.hs-amb img{filter:none!important}',
-  nodrift: '.hs-art img{animation:none!important}',
-  noscene: '.hs-scene,.hs-lead-box,.hs-art,.hs-amb{display:none!important}',
+  noscene: '.hs-scene,.hs-lead-box,.hs-art,.hs-amb,.hs-side{display:none!important}',
+  nofilter: '*,*::before,*::after{filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
+  nomask: '*,*::before,*::after{mask:none!important;-webkit-mask:none!important;mix-blend-mode:normal!important;clip-path:none!important}',
+  nolayers: '*,*::before,*::after{will-change:auto!important;perspective:none!important;transform-style:flat!important}',
 };
 const step = (text) => LAB && console.log(`  ${LAB}: ${text}`);
 const ONLY = ONLY_TEXT ? new RegExp(ONLY_TEXT) : null;
@@ -355,12 +356,14 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
   // القشرة الحقيقية (mountV35) بمزامنة بديلة فوق WebView الحقيقي: الحركة والرسم والتركيب كلها لأندرويد
+  step('الصفحة جاهزة');
+  if (LAB_CSS[LAB]) await page.evaluate((css) => { const s = document.createElement('style'); s.textContent = css; document.head.append(s); }, LAB_CSS[LAB]);
   await boot(page, { section: 'manga' });
   await page.evaluate(PROBES);
-  if (LAB_CSS[LAB]) await page.evaluate((css) => { const s = document.createElement('style'); s.textContent = css; document.head.append(s); }, LAB_CSS[LAB]);
   step('أقلع');
   if (await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) throw new Error('WebView يرى «تقليل الحركة»: الاختبار لن يقيس حركة');
   await new Promise((r) => setTimeout(r, 4000));
+  step('هدأت الرئيسية');
   // تسجيل شاشة المحاكي الحقيقية (ما يراه المستخدم إطارًا بإطار) لتبديلات من الأعلى، ومن موضع تمرير، ومن صفحة فرعية
   const recording = LAB === 'norecord' ? null : device.shell('screenrecord --time-limit 28 --bit-rate 8000000 /sdcard/motion-switch.mp4').catch(() => null);
   await new Promise((r) => setTimeout(r, 800));
