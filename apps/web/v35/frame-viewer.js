@@ -121,7 +121,11 @@ export function openFrameViewer(deps, ctx) {
       img.alt = '';
       img.src = image.src;
       await img.decode().catch(() => {});
-      if (img.naturalWidth) s.slot.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
+      if (img.naturalWidth) {
+        s.slot.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
+        // شريط طويل (ويبتون) يُقرأ بعرضه، والصفحة تُرى كلها
+        s.slot.classList.toggle('fv-strip', img.naturalHeight / img.naturalWidth > 2.2);
+      }
       s.slot.replaceChildren(img);
     } catch {
       const box = el('div', 'rd-page-error');
