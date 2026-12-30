@@ -165,7 +165,9 @@ function createWorld({ network }) {
     },
     /** `y`: أعلى سطر في الشاشة الحالية، بالبكسل. الفن حر فوقه، والكلام يُقرأ من عنده. */
     horizon(y, { instant = false } = {}) {
-      const next = Math.max(-60, Math.min(60, Math.round((y / innerHeight) * 100) - HORIZON));
+      const height = globalThis.innerHeight;
+      if (!height) return;
+      const next = Math.max(-60, Math.min(60, Math.round((y / height) * 100) - HORIZON));
       if (Math.abs(next - shadeAt) >= 2) darken(next, !instant);
     },
     /** الدخول من الشعار: الفن بعيد ثم يستقر تحت من دخل. */
