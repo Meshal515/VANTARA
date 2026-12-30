@@ -991,6 +991,28 @@ await journey('مفتاح الترجمة (30 ديسمبر): الورقة ظاه�
   return out;
 });
 
+await journey('رمز خادمك (30 ديسمبر): يُحفظ مشفّرًا بمفتاح الجهاز، والقديم المكشوف ينتقل ويُمحى، ولا يظهر على القرص ولا في السجل', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await page.waitForFunction(() => document.readyState === 'complete' && globalThis.Capacitor?.Plugins, null, { timeout: 45_000 });
+  const token = `cf-journey-${Date.now()}-not-a-real-token`;
+  const out = await page.evaluate(async (token) => {
+    const { adoptPlain, available, dropSecret, getSecret, putSecret } = await import('/lib/secret-store.js');
+    const old = 'vantara.server.update-token:journey';
+    localStorage.setItem(old, token);
+    const ready = await available();
+    await adoptPlain('cloudflare:journey', old);
+    const moved = (await getSecret('cloudflare:journey')) === token && localStorage.getItem(old) === null;
+    const other = await getSecret('cloudflare:someone');
+    await putSecret('cloudflare:journey-2', `${token}-2`);
+    return { ready, moved, other };
+  }, token);
+  const disk = String(await device.shell(`run-as ${PKG} sh -c 'ls no_backup/secrets | wc -l; cat no_backup/secrets/* | grep -c journey; grep -rl ${token} no_backup shared_prefs files databases 2>/dev/null | head -3'`)).trim().split('\n').map((x) => x.trim());
+  const log = String(await device.shell('logcat -d -t 4000'));
+  const gone = await page.evaluate(async () => { const { dropSecret, getSecret } = await import('/lib/secret-store.js'); await dropSecret('cloudflare:journey'); await dropSecret('cloudflare:journey-2'); return (await getSecret('cloudflare:journey')) === null; });
+  if (!out.ready || !out.moved || out.other !== null || disk[0] !== '2' || disk[1] !== '0' || disk.length > 2 || log.includes(token) || !gone) throw new Error('سر الجهاز: ' + JSON.stringify({ ...out, disk, inLog: log.includes(token), gone }));
+  return { ...out, files: disk[0] };
+});
+
 await journey('مستودع إضافات جديد في الحساب (30 ديسمبر): لا يُضاف شيء قبل ضغطة حقيقية، و«لا» تبقى بعد إعادة التشغيل، و«أضف» تجلب إضافاته، والمحرك الأصلي يرفض بصمة لا تطابق', async () => {
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
