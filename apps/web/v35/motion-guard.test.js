@@ -128,7 +128,7 @@ describe('Motion System guard: what was fixed does not come back', () => {
     const { DUR, EASE } = await import('./motion-system.js');
     const root = css['v35/core.css'].match(/:root\s*\{([^}]*--ease-enter[^}]*)\}/)?.[1] ?? '';
     const tok = (name) => root.match(new RegExp(`--${name}\\s*:\\s*([^;]+);`))?.[1].trim();
-    const pairs = { 'motion-tap': `${DUR.tap}ms`, 'motion-small': `${DUR.small}ms`, 'motion-exit': `${DUR.exit}ms`, 'motion-enter': `${DUR.enter}ms`, 'motion-page': `${DUR.page}ms`, 'motion-big': `${DUR.big}ms`,
+    const pairs = { 'motion-tap': `${DUR.tap}ms`, 'motion-small': `${DUR.small}ms`, 'motion-exit': `${DUR.exit}ms`, 'motion-enter': `${DUR.enter}ms`, 'motion-page': `${DUR.page}ms`, 'motion-big': `${DUR.big}ms`, 'motion-join': `${DUR.join}ms`,
       'ease-enter': EASE.enter, 'ease-exit': EASE.exit, 'ease-move': EASE.move, 'ease-spring': EASE.spring };
     for (const [name, value] of Object.entries(pairs)) expect(tok(name)?.replace(/\s/g, ''), name).toBe(value.replace(/\s/g, ''));
     // منحنى الصفحات (قرار المالك) هو منحنى الانتقال نفسه

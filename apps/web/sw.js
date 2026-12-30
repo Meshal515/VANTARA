@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '9785be1053876ec3791bd0124277118649f39a4c45bc48017c8cacc067d01dfe';
+const SHELL_DIGEST = 'cde2eb5707869d67e4004a46b21ec75cd0f576caaff20e517dc343f406fc0cae';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -135,6 +135,7 @@ const SHELL = [
   '/lib/notifications.js',
   '/lib/phone-notify.js',
   '/lib/anilist.js',
+  '/lib/discover-feed.js',
   '/lib/queue.js',
   '/lib/netpolicy.js',
   '/lib/toast.js',
@@ -244,6 +245,7 @@ const SHELL = [
   '/v35/shell/social.js',
   '/v35/shell/account-security.js',
   '/v35/shell/drawer-nav.js',
+  '/v35/shell/discover.js',
   '/v35/shell/notifications.js',
   '/v35/shell/updates.js',
   '/v35/shell/translation-key.js',
@@ -339,6 +341,7 @@ const SHELL = [
   '/v35/home-look.css',
   '/v35/home-stage.css',
   '/v35/work-polish.css',
+  '/v35/discover-world.css',
   '/v35/season-world.css',
   '/v35/home-rows.css',
   '/v35/settings-look.css',
@@ -459,6 +462,16 @@ const SHELL = [
   '/v35/motion-system.js',
   '/v35/page-motion.js',
   '/v35/dock.js',
+  '/v35/discover/world.js',
+  '/v35/discover/summit.js',
+  '/v35/discover/search.js',
+  '/v35/discover/scene.js',
+  '/v35/discover/routes.js',
+  '/v35/discover/pick.js',
+  '/v35/discover/parts.js',
+  '/v35/discover/news.js',
+  '/v35/discover/browse.js',
+  '/v35/shared-element.js',
   '/lib/anime-meta.js',
   '/lib/anime-engine.js',
   '/lib/anime-title.js',

@@ -1227,12 +1227,14 @@ export function createCinema(deps) {
   // ───────────── اكتشف والمكتبة ─────────────
 
   function openDiscover({ genre = '', query = '', type = state.discover.type } = {}) {
+    if (deps.openWorld?.('cinema', { genre, type, query })) return;
     state.discover = { ...state.discover, query, type, list: null, filters: { ...DISCOVER_DEFAULTS, genres: genre ? [genre] : [] } };
     deps.showPage('discover');
   }
 
   /** «الكل» في صف من الرئيسية: نفس قائمة الصف (نوعها ومصدرها) كاملة بتمرير لا ينتهي. */
   function openList(list) {
+    if (deps.openWorld?.('cinema', { list })) return;
     state.discover = { ...state.discover, list };
     deps.showPage('discover');
     globalThis.scrollTo?.(0, 0);
