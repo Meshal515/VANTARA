@@ -15,6 +15,7 @@
 import { parseRelease } from '../addons/release-info.js';
 import { isTorrentRoute } from './route-family.js';
 import { FAIL_MS, knownStart, startFeatures } from './start-memory.js';
+import { heardOutside, playTaste, qualityFit } from './tune/watching.js';
 
 export const VALIDITY = Object.freeze({ VALID: 'VALID', CHECKING: 'CHECKING', UNAVAILABLE: 'UNAVAILABLE' });
 export const VALIDITY_AR = Object.freeze({ VALID: 'صالح', CHECKING: 'قيد الفحص', UNAVAILABLE: 'غير متاح' });
@@ -123,18 +124,28 @@ export function pieceScore(pieceLength) {
  * معايير «شغّل الأفضل» وأوزانها. كل معيار يعطي 0..1 والوزن يضربه؛ المجموع هو الدرجة.
  * `d` وصف الصف من server-sheet.js describe(): { torrent, q, langs, info, prefer, … }.
  * القيمة غير المعروفة تأخذ درجة وسطى معلنة لا أعلى ولا أدنى.
+ * `t` ذوق الشخص من الإعدادات › المشغّل: `weight` أو `score` يقرأه. بلا تغيير منه الأوزان هي المكتوبة هنا.
  */
 export const RANK_CRITERIA = Object.freeze([
   {
     id: 'arabic', label: 'يدعم العربية (صوت مدبلج أو ترجمة عربية)', weight: 400,
-    score: (r, d) => (d.langs?.some((l) => l.ar) || d.info?.arabic ? 1 : 0),
+    score: (r, d, t) => (t.arabic && (d.langs?.some((l) => l.ar) || d.info?.arabic) ? 1 : 0),
+  },
+  {
+    // أعلام الصوت في العنوان كلها لغات خارج قائمته: يتأخر عن غيره ولا يختفي
+    id: 'heard', label: 'الصوت بلغة من قائمتك', weight: 350,
+    score: (r) => (heardOutside(r.label) ? 0 : 1),
+  },
+  {
+    id: 'kind', label: 'النوع الذي اخترته: مباشر أو تورنت', weight: 600,
+    score: (r, d, t) => (t.kind === 'any' ? 0 : Number(d.torrent === (t.kind === 'torrent'))),
   },
   {
     id: 'release', label: 'ليس تسجيل سينما (CAM)', weight: 300,
     score: (r, d) => (d.info?.source === 'CAM' ? 0 : 1),
   },
   {
-    id: 'start', label: 'سرعة البدء: زمن الفحص للمباشر، والمشاركون للتورنت', weight: 250,
+    id: 'start', label: 'سرعة البدء: زمن الفحص للمباشر، والمشاركون للتورنت', weight: (t) => ({ fast: 600, even: 250, clear: 120 })[t.start],
     score: (r, d) => {
       if (d.torrent) {
         const s = measuredSeeds(d) ?? d.info?.seeders ?? seedersOf(r);
@@ -154,8 +165,8 @@ export const RANK_CRITERIA = Object.freeze([
     },
   },
   {
-    id: 'quality', label: 'الجودة: 1080 مفضلة، ثم 4K، ثم 720', weight: 200,
-    score: (r, d) => QUALITY[d.q] ?? 0.5,
+    id: 'quality', label: 'الجودة: ما اخترته، وإلا 1080 ثم 4K ثم 720', weight: (t) => (t.quality ? 500 : 200) * ({ fast: 0.5, even: 1, clear: 2 })[t.start],
+    score: (r, d, t) => (t.quality ? qualityFit(d.q, t.quality) : t.start === 'clear' ? qualityFit(d.q, 2160) : QUALITY[d.q] ?? 0.5),
   },
   {
     id: 'reliability', label: 'الثبات: سيرفرك السابق وما بدأ سريعًا على هذا الجهاز', weight: 150,
@@ -180,9 +191,9 @@ export const RANK_CRITERIA = Object.freeze([
 ]);
 
 /** درجة الصف وتفصيلها: `{ score, parts: [{id, label, value}] }`. غير الصالح لا درجة له (-Infinity). */
-export function scoreRoute(r, d, { valid = isValid } = {}) {
+export function scoreRoute(r, d, { valid = isValid, taste = playTaste() } = {}) {
   if (!valid(r)) return { score: -Infinity, parts: [] };
-  const parts = RANK_CRITERIA.map((c) => ({ id: c.id, label: c.label, value: c.weight * c.score(r, d) }));
+  const parts = RANK_CRITERIA.map((c) => ({ id: c.id, label: c.label, value: (typeof c.weight === 'function' ? c.weight(taste) : c.weight) * c.score(r, d, taste) }));
   return { score: parts.reduce((sum, p) => sum + p.value, 0), parts };
 }
 

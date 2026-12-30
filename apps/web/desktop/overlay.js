@@ -5,6 +5,7 @@ import { glyph } from '../v35/icons.js';
 import { createMomentStudio } from './overlay-moment.js';
 import { DUR, EASE } from '../v35/motion-system.js';
 import { languageName, languageOf } from '../lib/languages.js';
+import { SUBTITLE_COLORS, SUBTITLE_FONTS } from '../lib/tune/watching.js';
 
 // Glass (خيار المظهر): نافذة الأدوات صفحة مستقلة، فتقرأ الاختيار نفسه وتتبعه إن تغيّر من النافذة الرئيسية.
 // لا قراءة لخلفية هنا (الفيديو في نافذة mpv)، فالقواعد في player.css «مظهر زجاجي» بلا backdrop-filter.
@@ -70,6 +71,7 @@ export const ICON = {
   network: glyph('chart', { size: 24, solid: true }),
   send: solid(SOLID_D.send),
   users: glyph('friends', { size: 24, solid: true }),
+  sleep: glyph('moon', { size: 24, solid: true }),
 };
 
 export const clock = (ms) => {
@@ -221,7 +223,17 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   playBtn.innerHTML = playMorphSvg();
   const morphA = playBtn.querySelector('.pp-morph-a'), morphB = playBtn.querySelector('.pp-morph-b');
   playBtn.onclick = (e) => { e.stopPropagation(); cmd('pause', !state.paused); };
-  center.append(iconButton('rewind', 'رجوع 10 ثوانٍ', () => cmd('seek-by', -10000), 'pp-icon--big'), playBtn, iconButton('forward', 'تقديم 10 ثوانٍ', () => cmd('seek-by', 10000), 'pp-icon--big'));
+  // مدة القفزة من الإعدادات › المشاهدة، ورقمها داخل السهم
+  const jump = () => state.play?.skip ?? 10;
+  const backBtn = iconButton('rewind', 'رجوع 10 ثوانٍ', () => cmd('seek-by', -jump() * 1000), 'pp-icon--big'), aheadBtn = iconButton('forward', 'تقديم 10 ثوانٍ', () => cmd('seek-by', jump() * 1000), 'pp-icon--big');
+  center.append(backBtn, playBtn, aheadBtn);
+  const paintJump = () => {
+    for (const [b, name] of [[backBtn, 'رجوع'], [aheadBtn, 'تقديم']]) {
+      const t = b.querySelector('text'), label = `${name} ${jump()} ${jump() > 10 ? 'ثانية' : 'ثوانٍ'}`;
+      if (!t || t.textContent === String(jump())) continue;
+      t.textContent = String(jump()); b.setAttribute('aria-label', label); b.title = label;
+    }
+  };
   const right = el('div', 'pp-group');
   const qualityBtn = el('button', 'pp-quality', 'HD'); qualityBtn.type = 'button'; qualityBtn.setAttribute('aria-label', 'الجودة');
   qualityBtn.onclick = (e) => { e.stopPropagation(); showQuality(); };
@@ -333,7 +345,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   doc.addEventListener('keydown', () => { keyboardNav = true; }, true);
   doc.addEventListener('pointerdown', () => { keyboardNav = false; }, true);
   // لوحات «المزيد» الفرعية (التخطي والشبكة) تنبثق من زرّه نفسه كما تُفتح من ورقته في الـAPK
-  const anchorFor = (kind) => kind === 'quality' ? qualityBtn : root.querySelector(`[data-action="${['skips', 'network', 'recommend'].includes(kind) ? 'more' : kind === 'room' ? 'users' : kind}"]`);
+  const anchorFor = (kind) => kind === 'quality' ? qualityBtn : root.querySelector(`[data-action="${['skips', 'network', 'recommend', 'next', 'sleep'].includes(kind) ? 'more' : kind === 'room' ? 'users' : kind}"]`);
   function positionSheet() {
     if (sheet.hidden || !anchorButton) return;
     const bounds = root.getBoundingClientRect?.() ?? {left:0,top:0}, anchor = anchorButton.getBoundingClientRect?.() ?? {top:690,right:1000};
@@ -345,7 +357,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
     sheet.style.right = `${Math.max(12, Math.min(width - measured - 12, width - (anchor.right - bounds.left)))}px`;
     sheet.style.bottom = `${Math.min(height - 100, bottom)}px`;
     sheet.style.maxHeight = `${Math.max(80, height - bottom - 12)}px`;
-    if (['more', 'skips', 'network', 'recommend', 'room'].includes(openKind)) {
+    if (['more', 'skips', 'network', 'recommend', 'room', 'next', 'sleep'].includes(openKind)) {
       const top = Math.max(12, (anchor.bottom ?? anchor.top) - bounds.top + 10);
       sheet.style.top = `${top}px`; sheet.style.bottom = 'auto';
       sheet.style.maxHeight = `${Math.max(80, height - top - 12)}px`;
@@ -537,12 +549,19 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
       body.append(chips([['أبكر 0.5', false, -500], ['أبكر 0.1', false, -100], ['أتأخر 0.1', false, 100], ['أتأخر 0.5', false, 500]], (d) => cmd('subtitle-delay', delay + d)));
       body.append(el('small', 'pp-sub-hint', 'الترجمة تظهر بعد الكلام ← «أبكر». تسبقه ← «أتأخر».'));
       if (delay) body.append(chips([['تصفير التوقيت', false, 0]], () => cmd('subtitle-delay', 0)));
-      const size = state.subtitleSize ?? 40;
-      body.append(sectionLabel('الحجم'), chips([['صغير', size === 32, 32], ['متوسط', size === 40, 40], ['كبير', size === 52, 52], ['كبير جدًا', size === 64, 64]], (v) => cmd('subtitle-size', v)));
-      const pos = state.subtitlePosition ?? 100;
-      body.append(sectionLabel('الموضع'), chips([['أسفل', pos === 100, 100], ['أعلى قليلًا', pos === 85, 85], ['أعلى', pos === 12, 12]], (v) => cmd('subtitle-position', v)));
-      const bg = state.subtitleBackground ?? 'shadow';
-      body.append(sectionLabel('الخلفية'), chips([['ظل', bg === 'shadow', 'shadow'], ['خلفية داكنة', bg === 'box', 'box']], (v) => cmd('subtitle-background', v)));
+      // الشكل نفسه الذي في الإعدادات › المشاهدة: كل ضغطة تظهر على الفيديو، وتبقى
+      const look = state.play?.subs;
+      if (!look) return restore();
+      const set = (id, value) => cmd('set', { id: `subs.${id}`, value });
+      const pick = (title, id, options) => body.append(sectionLabel(title), chips(options.map((o) => [o.name, look[id] === o.id, o.id]), (v) => set(id, v)));
+      const step = (title, id, by, low, high) => body.append(stepper(title, `${look[id]}%`, (d) => set(id, Math.min(high, Math.max(low, look[id] + d * by)))));
+      step('الحجم', 'size', 10, 60, 200);
+      step('الارتفاع', 'pos', 4, 1, 61);
+      pick('الخط', 'font', SUBTITLE_FONTS);
+      pick('اللون', 'color', SUBTITLE_COLORS);
+      pick('الحد', 'edge', [{ id: 'shadow', name: 'ظل' }, { id: 'outline', name: 'حد أسود' }, { id: 'none', name: 'بلا' }]);
+      pick('الخلفية', 'box', [{ id: 'none', name: 'بلا' }, { id: 'soft', name: 'خفيفة' }, { id: 'dark', name: 'داكنة' }, { id: 'solid', name: 'سوداء' }]);
+      pick('ترجمات الأنمي المزخرفة', 'force', [{ id: false, name: 'بشكل الملف' }, { id: true, name: 'بشكلي' }]);
 
       restore();
     };
@@ -568,21 +587,30 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
       for (const sp of SPEEDS) body.append(sheetRow(sp === 1 ? 'عادية' : `${sp}×`, null, { on: (state.speed ?? 1) === sp, onClick: state.synced ? null : () => { closeSheet(); cmd('speed', sp); } }));
     });
   }
+  // كل سطر في «المزيد» يفتح خياراته وحدها، والاختيار يرجع إليه وقيمته عليه. ما يخص الحلقة القادمة هو ضبط الإعدادات نفسه
+  const NAPS = ['0', 'end', '30', '60', '90'];
+  const napName = (id) => ({ 0: 'بلا', end: state.movie ? 'نهاية الفيلم' : 'نهاية الحلقة', 30: 'بعد 30 دقيقة', 60: 'بعد ساعة', 90: 'بعد ساعة ونصف' })[id] ?? 'بلا';
+  const nextText = (n) => (n ? `تعمل بعد ${n} ${n > 10 ? 'ثانية' : 'ثوانٍ'}` : 'لا تعمل وحدها');
+  const SKIP_WISH = [['ask', 'زر'], ['auto', 'وحدها'], ['off', 'لا']];
+  const skipWish = () => { const p = state.play; return p && (p.intro !== 'ask' || p.outro !== 'ask') ? ['intro', 'outro'].map((k) => `${k === 'intro' ? 'المقدمة' : 'النهاية'}: ${SKIP_WISH.find(([v]) => v === p[k])?.[1] ?? 'زر'}`).join(' · ') : state.skipStatus; };
+  const setPlay = (id, value) => { state.play = { ...state.play, [id]: id === 'next' ? Number(value) : value }; cmd('set', { id: `play.${id}`, value }); };
+  function showNextDelay() {
+    openSheet('next', 'الحلقة التالية', null, (body) => { for (const n of [0, 3, 5, 10, 15, 30]) body.append(sheetRow(nextText(n), null, { on: state.play?.next === n, onClick: () => { setPlay('next', String(n)); showMore(); } })); });
+  }
+  function showSleep() {
+    openSheet('sleep', 'مؤقت النوم', 'لهذه المرة', (body) => { for (const id of NAPS) body.append(sheetRow(napName(id), null, { on: (state.sleep?.choice ?? '0') === id, onClick: () => { cmd('sleep', id); state.sleep = { choice: id, left: Number(id) || null }; showMore(); } })); });
+  }
   // «المزيد» بترتيب الـAPK (PlayerActivity.showMore): التخطي ثم الشبكة. ملء الصورة وغرفة الأصدقاء لهما زرّان
   // في الشريط العلوي فلا يتكرران، و«الإعدادات المتقدمة» حُذفت: الترجمة الإضافية صارت في لوحة الترجمة.
   function showMore() {
     openSheet('more', 'المزيد', null, (body) => {
-      if (state.skipStatus) body.append(sheetRow('تخطي المقدمة والنهاية', state.skipStatus, { lead: 'next', onClick: () => showSkips() }));
+      if (state.skipStatus) body.append(sheetRow('تخطي المقدمة والنهاية', skipWish(), { lead: 'next', onClick: () => showSkips() }));
       body.append(sheetRow('الشبكة', netSummary(), { lead: 'servers', onClick: () => showNetwork() }));
       // PlayerActivity.showMore: «رشّح الحلقة لصديق» ← «الجميع» ثم الأصدقاء، وتصله في المجلس
       if (state.canMoment) body.append(sheetRow(state.movie ? 'رشّح الفيلم لصديق' : 'رشّح الحلقة لصديق', 'بنجومك وكلمتك، لمن تختار', { lead: 'send', onClick: () => { closeSheet(); studio.open('whole'); } }));
       else if (state.canRecommend) body.append(sheetRow(state.movie ? 'رشّح الفيلم لصديق' : 'رشّح الحلقة لصديق', 'تصله في المجلس ويفتحها من عندك', { lead: 'send', onClick: () => showRecommend() }));
-      // PlayerActivity.showMore: «الحلقة التالية تلقائيًا» إيقاف/5/10/15 ث (الافتراضي 10)
-      if (!state.movie && Number(state.total) > 1) {
-        body.append(sectionLabel('الحلقة التالية تلقائيًا'));
-        const cur = autoNextSeconds();
-        body.append(chips([['إيقاف', cur === 0, 0], ['5 ث', cur === 5, 5], ['10 ث', cur === 10, 10], ['15 ث', cur === 15, 15]], (v) => { setAutoNext(v); showMore(); }));
-      }
+      if (!state.movie && state.play && Number(state.total) > 1) body.append(sheetRow('الحلقة التالية', nextText(state.play.next), { lead: 'episodes', onClick: () => showNextDelay() }));
+      if (!state.together) body.append(sheetRow('مؤقت النوم', state.sleep?.left ? `بقي ${state.sleep.left} دقيقة` : napName(state.sleep?.choice ?? '0'), { lead: 'sleep', onClick: () => showSleep() }));
       if (state.together) {
         body.append(sectionLabel('مع أصدقائك'));
         const paintOffset = () => `${(state.videoOffsetMs ?? 0) > 0 ? '+' : (state.videoOffsetMs ?? 0) < 0 ? '−' : ''}${Math.abs((state.videoOffsetMs ?? 0) / 1000).toFixed(1)} ث`;
@@ -683,18 +711,16 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   // PlayerActivity.showSkips
   function showSkips() {
     openSheet('skips', 'تخطي المقدمة والنهاية', null, (body) => {
-      body.append(sheetRow('توقيت هذه الحلقة', state.skipStatus ?? '—', { on: true }));
-      body.append(el('p', 'pp-note', 'يظهر زر التخطي أثناء المقدمة أو النهاية. تخطي النهاية يُبقي المشاهد التي تأتي بعدها.'));
+      if (state.play) for (const [id, title] of [['intro', 'المقدمة'], ['outro', 'النهاية']]) body.append(sectionLabel(title), chips(SKIP_WISH.map(([v, name]) => [name, state.play[id] === v, v]), (v) => { setPlay(id, v); showSkips(); }));
+      body.append(sheetRow('توقيت هذه الحلقة', state.skipStatus ?? '—'));
       body.append(sheetRow('إعادة جلب التوقيت', state.skipPending ? 'جارٍ الجلب…' : 'جرّب مجددًا بعد عودة الاتصال', { onClick: state.skipPending ? null : () => { cmd('skip-refetch'); } }));
     });
   }
 
   // ── قياس الشبكة كالـAPK (showNetwork + netSummary + metricRow) من أحداث المشغل والمحرك الحقيقية ──
-  const NET_CHIP_KEY = 'vantara.player.netChip';
-  // التفضيل محفوظ في التخزين المحلي، ومعه نسخة في الذاكرة إن كان التخزين محجوبًا
-  let chipMemory = null;
-  const chipOn = () => { try { const v = globalThis.localStorage?.getItem(NET_CHIP_KEY); if (v != null) return v === '1'; } catch {} return chipMemory === true; };
-  const setChip = (on) => { chipMemory = on; try { globalThis.localStorage?.setItem(NET_CHIP_KEY, on ? '1' : '0'); } catch {} };
+  // ظهورها ضبط في الإعدادات، ويتبدل من هنا
+  const chipOn = () => state.play?.net === true;
+  const setChip = (on) => { state.play = { ...state.play, net: on }; cmd('set', { id: 'play.net', value: on }); };
   const mbps = (bps) => (Number.isFinite(bps) ? `${(bps * 8 / 1e6).toFixed(1)} Mbps` : '— Mbps');
   const secs = (ms) => (Number.isFinite(ms) ? (ms / 1000).toFixed(1) : '—');
   function netFacts() {
@@ -753,10 +779,6 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
     networkBody = openSheet('network', 'الشبكة', 'قياس حي من طلبات هذا الفيديو نفسها', (body) => paintNetwork(body), 'pp-sheet--network');
   }
   // ── الحلقة التالية تلقائيًا (PlayerActivity.onEnded): بطاقة أسفل اليسار بعدّ تنازلي، «شغّل الآن» و«إلغاء» ──
-  const AUTO_NEXT_KEY = 'vantara.player.autoNext';
-  let autoMemory = null;
-  const autoNextSeconds = () => { try { const v = globalThis.localStorage?.getItem(AUTO_NEXT_KEY); if (v != null && [0, 5, 10, 15].includes(Number(v))) return Number(v); } catch {} return autoMemory ?? 10; };
-  const setAutoNext = (v) => { autoMemory = v; try { globalThis.localStorage?.setItem(AUTO_NEXT_KEY, String(v)); } catch {} };
   const nextCard = el('div', 'pp-next'); nextCard.dir = 'rtl'; nextCard.hidden = true; nextCard.setAttribute('role', 'status');
   const nextKicker = el('small', null, 'الحلقة التالية'), nextTitle = el('strong'), nextCount = el('span');
   const nextRow = el('div', 'pp-next__row');
@@ -772,9 +794,9 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   nextCancel.onclick = (e) => { e.stopPropagation(); stopNext(); };
   function startNext() {
     showControls(true);
-    const seconds = Math.min(10, autoNextSeconds()), n = Number(state.episode) + 1;
+    const seconds = state.play?.next ?? 10, n = Number(state.episode) + 1;
     // الغرفة يتحكم بها المضيف، والفيلم والحلقة الأخيرة بلا تالية
-    if (seconds <= 0 || state.together || state.movie || !(Number(state.total) >= n) || state.canChangeEpisode === false) return;
+    if (seconds <= 0 || state.sleep?.done || state.together || state.movie || !(Number(state.total) >= n) || state.canChangeEpisode === false) return;
     let left = seconds;
     nextTitle.textContent = `الحلقة ${n}`;
     const tick = () => { if (left <= 0) return playNext(n); nextCount.textContent = `تبدأ خلال ${left} ث`; left--; };
@@ -938,6 +960,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
     const ended = Boolean(state.ready && state.ended && state.clip && Math.abs((state.position ?? 0) - state.clip.end) < 2000);
     if (ended !== !clipEnd.hidden) { clipEnd.hidden = !ended; clipOn.textContent = state.movie ? 'أكمل الفيلم' : 'أكمل الحلقة'; if (ended) { hideControls(); clipEnd.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move }); } }
     audioBtn.hidden=!(state.audio??[]).length;
+    paintJump();
     if (state.askAudio && !previous.askAudio) showAudio();
     nextBtn.hidden = state.movie || !(Number(state.total) > Number(state.episode));
     nextBtn.disabled = state.canChangeEpisode === false;
@@ -982,7 +1005,7 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
     }
     if (openKind === 'network' && networkBody && JSON.stringify([previous.net, previous.serverCode]) !== JSON.stringify([state.net, state.serverCode])) paintNetwork(networkBody);
     if (openKind === 'skips' && (previous.skipStatus !== state.skipStatus || previous.skipPending !== state.skipPending)) showSkips();
-    if (openKind === 'subtitles' && subtitlesBody && (JSON.stringify(previous.subtitles) !== JSON.stringify(state.subtitles) || previous.subtitleDelay !== state.subtitleDelay || previous.subtitleSize !== state.subtitleSize || previous.subtitlePosition !== state.subtitlePosition || previous.subtitleBackground !== state.subtitleBackground)) subtitlesPaint(subtitlesBody);
+    if (openKind === 'subtitles' && subtitlesBody && (JSON.stringify(previous.subtitles) !== JSON.stringify(state.subtitles) || previous.subtitleDelay !== state.subtitleDelay || JSON.stringify(previous.play) !== JSON.stringify(state.play) || previous.subtitleSize !== state.subtitleSize || previous.subtitlePosition !== state.subtitlePosition || previous.subtitleBackground !== state.subtitleBackground)) subtitlesPaint(subtitlesBody);
     // بدأ التشغيل أو استؤنف: يبدأ عدّاد الإخفاء (كان لا يبدأ إلا بعد إيقاف ثم تشغيل)
     hideBtn.hidden = !(state.ready && state.paused);
     if (!state.ready) { if (!root.classList.contains('pp--shown') || previous.ready !== state.ready) showControls(true); }

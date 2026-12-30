@@ -26,12 +26,28 @@ export async function openLook({ visibleSrc, shotMs = 0 }) {
   }
   const open = heap();
   const names = [...stage.querySelectorAll('.ls-opt-name')].filter(visible).map((n) => n.textContent);
-  const credit = stage.querySelector('.ls-credit')?.textContent ?? '';
   if (shotMs) await new Promise((r) => setTimeout(r, shotMs));
   window.__leaveLook = async () => { releaseLivePreview(); stage.remove(); await new Promise((r) => setTimeout(r, 1500)); return { frames: document.querySelectorAll('iframe.lp-frame').length, heap: heap() }; };
-  return { ms, heap: { before, open }, names, credit, art: art().length };
+  return { ms, heap: { before, open }, names, art: art().length };
 }
 export const leaveLook = () => window.__leaveLook();
+
+/** نسبة رسوم المعاينة (شرط الرخصة): «المساعدة» ← «رسوم المعاينة»، بالضغط كما يصلها المستخدم، ومرئية لا موجودة فقط. */
+export async function openArtCredit(visibleSrc) {
+  const visible = new Function(`return (${visibleSrc})`)();
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const press = (sel, text) => [...document.querySelectorAll(sel)].find((b) => b.querySelector('strong')?.textContent === text).click();
+  document.querySelector('#bottomNav [data-arg="settings"]').click();
+  await wait(700);
+  press('.sg-row', 'المساعدة');
+  await wait(900);
+  press('.setting', 'رسوم المعاينة');
+  await wait(600);
+  const links = [...document.querySelectorAll('#sheetBody .st-credits a')].filter(visible).map((a) => a.textContent);
+  document.querySelector('#sheet').click();
+  await wait(400);
+  return links;
+}
 
 /** «رئيسيتي»: يختار مصدر البنر ويخفي صفًا بضغطات على أزراره، ويرجع المحفوظ على الجهاز. */
 export async function arrangeHome() {

@@ -13,6 +13,7 @@ import { resolveServerMediaUrl } from '../../lib/residency.js';
 import { collectExtensions } from '../../lib/extensions-transfer.js';
 import { serverFetch } from '../../lib/server-api.js';
 import { manageError, settle, timeLeft } from './server-manage.js';
+import { placeOf } from '../settings-center.js';
 
 export function createOwnerPanel(ctx) {
   const { deps, doubleConfirm, el, iAmOwner, openAddons, paintRail, renderSettings, showPage, sync, timeAgo, toast, unreadNotifications } = ctx;
@@ -104,7 +105,7 @@ export function createOwnerPanel(ctx) {
           list.append(line);
         }
         wrap.replaceChildren(head, list);
-        if (accounts.every((a) => a.owner)) wrap.append(el('p', 'vs-empty', 'لا يوجد أعضاء آخرون بعد. أنشئ رابط دعوة من «الدعوات والانضمام».'));
+        if (accounts.every((a) => a.owner)) wrap.append(el('p', 'vs-empty', 'لا يوجد أعضاء آخرون بعد. أنشئ رابطًا من «روابط الدعوة».'));
       }
 
       function paintMember(a) {
@@ -221,8 +222,11 @@ export function createOwnerPanel(ctx) {
   }
 
   /** فئة الإعدادات المفتوحة: صفحتها بنظام الصفحات نفسه (تلاشٍ ورجوع)، والرئيسية قائمة الفئات. */
-  function openSettingsPane(id) {
-    if (id === 'addons') return void openAddons();
+  function openSettingsPane(to) {
+    if (to === 'addons') return void openAddons();
+    // اسم قديم أو تبويب داخل صفحة: أين صار (settings-center.js)
+    const { pane: id, tab } = placeOf(to);
+    if (id === 'appearance') ctx.lookTab = tab ?? 'look';
     // الكمبيوتر: الفئة تُفتح في اللوحة اليسرى من صفحة الإعدادات نفسها
     if (ctx.wideSettingsPick?.(id)) return;
     if (ctx.currentPage() === 'settingsPane' && ctx.state.settingsPane && ctx.state.settingsPane !== id) {

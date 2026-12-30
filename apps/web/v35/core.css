@@ -3554,93 +3554,6 @@ html[data-motion='off'] .v35 .dock-scrim {
   height: 16px;
   color: var(--accent-text);
 }
-
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-group-label {
-  display: grid;
-  gap: 2px;
-  margin: 30px 0 4px;
-  color: var(--text-1);
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-group-label:first-child {
-  margin-top: 4px;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  justify-self: start;
-  color: var(--text-3);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-eyebrow::after {
-  content: '';
-  width: 18px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  color: var(--on-accent, #fff);
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-title {
-  font-size: 19px;
-  font-weight: 750;
-}
-/* عنوان فرعي داخل المجموعة («ما تراه أنت»): أصغر وبلا كلمة لاتينية */
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-sublabel {
-  margin-top: 18px;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-sublabel .settings-title {
-  font-size: var(--fs-meta);
-  font-weight: 700;
-  color: var(--text-3);
-}
-
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-list {
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  overflow: visible;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting {
-  min-height: 58px;
-  padding: 13px 0;
-  gap: 14px;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting + .setting::before {
-  inset-inline: 36px 0;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting > .icon {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--text-3);
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting strong {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting small {
-  margin-top: 1px;
-  font-size: 12.5px;
-  line-height: 1.55;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting .value {
-  flex: none;
-  max-width: 40%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) button.setting:active {
-  background: none;
-  opacity: 0.7;
-}
 .v35 :is(#settingsBody, #settingsPaneBody) .settings-note {
   margin: 4px 0 0;
   padding-inline-start: 34px;
@@ -3657,10 +3570,6 @@ html[data-motion='off'] .v35 .dock-scrim {
   box-shadow: none;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-list.danger-zone {
-  background: none;
-  box-shadow: none;
 }
 
 /* المجلس في الدرج بصورته كخادم ديسكورد: مربّع مستدير بدل الأيقونة */

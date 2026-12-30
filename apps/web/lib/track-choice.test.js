@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoSubtitles, chooseAudio } from './track-choice.js';
 import { _resetPrefs, bindAccount, definePrefs, pref, setPref, workPrefs } from './prefs.js';
 import { LANGUAGE_PREFS } from './tune/languages.js';
+import { PLAYER_PREFS } from './tune/watching.js';
 import { heardFromPlayer, playerTune, spokenIn } from './tune/player.js';
 import { LANGUAGES, languageOf, searchLanguages } from './languages.js';
 
@@ -12,7 +13,7 @@ beforeEach(() => {
   _resetPrefs();
   disk = new Map();
   vi.stubGlobal('localStorage', { getItem: (k) => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, v) });
-  definePrefs(LANGUAGE_PREFS);
+  definePrefs([...LANGUAGE_PREFS, ...PLAYER_PREFS]);
 });
 
 describe('ما يعمل من أصوات الملف هو ما رتّبه الشخص', () => {

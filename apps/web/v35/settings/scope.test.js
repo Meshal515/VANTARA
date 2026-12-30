@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { adoptLayout, homeRows, layoutPayload, layoutScope, layoutTouched, patchHomeLayout, readHomeLayout, setLayoutScope } from '../../lib/home-layout.js';
 import { readAddonRows, writeAddonRows } from '../../lib/addon-rows.js';
@@ -11,7 +10,6 @@ import { SCOPES, scopeOf } from './scope.js';
 import { device, realServer } from '../../test-support/real-sync.js';
 
 const memory = () => { const m = new Map(); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) }; };
-const shell = readFileSync(new URL('../shell.js', import.meta.url), 'utf8');
 
 it('«هذا الجهاز» يُكتب على الجهاز وحده: المظهر والتوحيد والترجمة وحضور الجهاز', () => {
   const s = memory();
@@ -26,10 +24,6 @@ it('«هذا الجهاز» يُكتب على الجهاز وحده: المظه�
 it('«هذا الحساب» يعبر المزامنة: الإشعارات والخصوصية حقول في إعدادات الحساب', () => {
   const next = { enabled: false, phone: false, lockPreview: true, kinds: { MESSAGE: false } };
   expect(popupSettings({ data: JSON.stringify(popupPatch(next)) })).toMatchObject({ enabled: false, phone: false, lockPreview: true, kinds: { MESSAGE: false } });
-  for (const [label, scope] of [['ما يصلك', 'account'], ['نشاطك من هنا', 'device'], ['ما تراه أنت', 'account'], ['حماية الحساب والاسترداد', 'account'], ['التنقل والحسابات', 'device'], ['إدارة الخادم والأجهزة', 'server']]) {
-    const at = shell.indexOf(`'${label}'`);
-    expect(shell.slice(at).match(/scope: '(\w+)'/)?.[1], label).toBe(scope);
-  }
   // حساب محلي بلا خادم: لا يُقال له «يتبعك لكل جهاز»
   expect(SCOPES[scopeOf('account', { localMode: true })].label).toBe('هذا الجهاز');
 });

@@ -59,10 +59,11 @@ it('anchors compact subtitle dialog above its button and restores focus on Escap
 });
 it('subtitle adjustment sends exact timing, style and reset commands without dismissing',()=>{
   vi.useFakeTimers();const {document}=parseHTML('<html><body></body></html>');const send=vi.fn();
-  const view=createOverlayView(document,send);view.update({subtitleDelay:500});view.open.subtitles();
+  const view=createOverlayView(document,send);view.update({subtitleDelay:500,play:{subs:{font:'device',size:100,pos:7,color:'ffffff',edge:'shadow',box:'none',force:false}}});view.open.subtitles();
   const click=(label)=>[...view.root.querySelectorAll('button')].find(b=>b.textContent===label).click();
   click('الضبط');click('أبكر 0.5');expect(send).toHaveBeenLastCalledWith({name:'subtitle-delay',value:0});
-  click('كبير');expect(send).toHaveBeenLastCalledWith({name:'subtitle-size',value:52});
+  click('داكنة');expect(send).toHaveBeenLastCalledWith({name:'set',value:{id:'subs.box',value:'dark'}});
+  click('بشكلي');expect(send).toHaveBeenLastCalledWith({name:'set',value:{id:'subs.force',value:true}});
   click('تصفير التوقيت');expect(send).toHaveBeenLastCalledWith({name:'subtitle-delay',value:0});
   expect(view.root.querySelector('.pp-sheet').hidden).toBe(false);
 });
@@ -163,8 +164,8 @@ it('network metrics are a normal part of the player, independent of the diagnost
  view.update({ready:true,paused:true,net,serverCode:'TR',skipStatus:'المقدمة 1:30–3:00'});
  view.open.more();
  const more=view.root.querySelector('.pp-sheet');
- // ترتيب الـAPK: التخطي ثم الشبكة، بلا تكرار لأزرار الشريط العلوي
- expect([...more.querySelectorAll('.pp-row-item strong')].map(n=>n.textContent)).toEqual(['تخطي المقدمة والنهاية','الشبكة']);
+ // التخطي ثم الشبكة ثم النوم، بلا تكرار لأزرار الشريط العلوي
+ expect([...more.querySelectorAll('.pp-row-item strong')].map(n=>n.textContent)).toEqual(['تخطي المقدمة والنهاية','الشبكة','مؤقت النوم']);
  [...more.querySelectorAll('button')].find(b=>b.textContent.includes('الشبكة')).click();
  const sheet=view.root.querySelector('.pp-sheet');
  expect(sheet.dataset.kind).toBe('network');
@@ -183,7 +184,7 @@ it('network metrics are a normal part of the player, independent of the diagnost
  view.closeSheet();view.update({position:1000});
  expect(view.root.querySelector('.pp-netchip').textContent).toContain('58 مشارك');
  expect(send).not.toHaveBeenCalledWith({name:'settings'});
- try{localStorage.removeItem('vantara.player.netChip');}catch{}
+
 });
 
 it('extra subtitles load from an https link inside the subtitles popover, like the APK',()=>{
@@ -265,11 +266,13 @@ it('auto-next like the APK: countdown card at the end, plays the next episode, c
  vi.advanceTimersByTime(20000);
  expect(send).not.toHaveBeenCalledWith({name:'episode',value:5});
  // الإعداد من «المزيد»: إيقاف ⇒ لا بطاقة
- view.open.more();
- [...view.root.querySelectorAll('.pp-sheet button')].find(b=>b.textContent==='إيقاف').click();
+ view.update({play:{next:10,intro:'ask',outro:'ask'}});view.open.more();
+ const press=t=>[...view.root.querySelectorAll('.pp-sheet button')].find(b=>b.textContent.includes(t)).click();
+ press('الحلقة التالية');press('لا تعمل وحدها');
+ expect(send).toHaveBeenCalledWith({name:'set',value:{id:'play.next',value:'0'}});
+ expect(view.root.querySelector('.pp-sheet').textContent).toContain('لا تعمل وحدها');
  view.closeSheet();view.update({ended:false});view.update({ended:true});
  expect(card.hidden).toBe(true);
- try{localStorage.removeItem('vantara.player.autoNext');}catch{}
 });
 
 it('auto-next never fires in a watch-together room, for a movie, or on the last episode',()=>{
