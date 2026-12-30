@@ -401,44 +401,44 @@
   },
   "changa": {
    "asset": "fonts/translation-v2/changa.ttf",
-   "sha256": "1b6d5fb32e55e983f1186808b1f2be99ec6785e1fbfd561938d9bbec6d58c2d3",
+   "sha256": "ad6e709d385b55e499862a26d990676256819041dc9c000b04e785b581c6772b",
    "web": "fonts/lettering/changa.woff2",
-   "webSha256": "0a7f3ff9da3374ffbba1f8fe196a658fbf22116b603a0daf1a1c6acf3c362923",
+   "webSha256": "94447a6be71b33662659a2bef4091e3bbfed655effeba7a58b1266ca46cadf33",
    "from": "Changa",
    "axes": {
-    "wght": 540
+    "wght": 640
    },
    "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/changa/Changa%5Bwght%5D.ttf",
    "sourceSha256": "7c4f7a14d4b70ac8816ea8df3a0b127aee4c5f5af7239aca2afecc84ddc7f4d3",
    "license": "fonts/translation-v2/changa.OFL.txt",
    "licenseSha256": "6b12c8d417bb766fa017d1161c7ca050392817a7eecbf3110fc2a8616564b956",
-   "avg": 0.4608,
+   "avg": 0.4666,
    "scale": 0.9806,
    "asc": 0.63,
-   "desc": 0.46,
-   "lead": 1.2954,
+   "desc": 0.476,
+   "lead": 1.3117,
    "tatweel": 0.244,
    "gap": 1,
    "bold": "rage"
   },
   "elmessiri": {
    "asset": "fonts/translation-v2/elmessiri.ttf",
-   "sha256": "e719cf52f9d754654500a7414c5096031e554ac154cdf310dfd3abe21b4380de",
+   "sha256": "7506e25774db97c13745bfba0e2201b47daf8419f2404d57b679488e18ecf735",
    "web": "fonts/lettering/elmessiri.woff2",
-   "webSha256": "071685f038c06e746cab10e0107744c54fcc6e915ca1b83948b89e62c3325630",
+   "webSha256": "3871096a62fb1aca5121e9ae7cf70a9b2fa0285e992546bddddc5b1b5f6bc767",
    "from": "El Messiri",
    "axes": {
-    "wght": 580
+    "wght": 630
    },
    "source": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/elmessiri/ElMessiri%5Bwght%5D.ttf",
    "sourceSha256": "5d58d5259d2accccba39cffe12e1226e88b6afc5150e3605eb2a9c2fe06ccab0",
    "license": "fonts/translation-v2/elmessiri.OFL.txt",
    "licenseSha256": "b69113722df50071b68ea377ad261919f08fd0dd6672f68b8868445586a30770",
-   "avg": 0.4526,
+   "avg": 0.4562,
    "scale": 0.9481,
    "asc": 0.66,
-   "desc": 0.422,
-   "lead": 1.2872,
+   "desc": 0.426,
+   "lead": 1.2913,
    "tatweel": 0.153,
    "gap": 1,
    "bold": "elmessiri-heavy"

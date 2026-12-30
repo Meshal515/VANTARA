@@ -184,7 +184,7 @@ object PageLettering {
         val loose = BooleanArray(n) { k -> k in a..b && left[k] <= x0 && right[k] >= x9 }
         for (k in a..b) { val give = if (loose[k]) softX else cap; if (openL[k] && left[k] <= x0) left[k] = x1 - give; if (openR[k] && right[k] >= x9) right[k] = x2 + give }
         // صفوف بلا حد من الجانبين: فقاعة مفتوحة على الهامش لا يخرج نصها منها، ونص بلا فقاعة يبقى حول مكانه
-        val spare = if ((a..b).any { k -> !loose[k] }) cap * 3 / 5 else softY
+        val spare = if ((a..b).any { k -> !loose[k] }) cap * 3 / 5 else cap * 3 / 2
         while (a < start && loose[a] && y0 + a * step < y1 - spare) a++
         while (b > start && loose[b] && y0 + (b + 1) * step > y2 + spare) b--
         // عنق: الورق ضاق ثم اتسع فجأة، فما بعده مكان آخر (هامش الصفحة، فقاعة ملتصقة) لا هذه الفقاعة
