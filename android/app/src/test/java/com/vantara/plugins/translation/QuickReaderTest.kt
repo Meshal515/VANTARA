@@ -180,6 +180,16 @@ class QuickReaderTest {
         assertTrue(j.getJSONObject("cover").getString("image").startsWith("data:image/jpeg;base64,"))
     }
 
+    /** p01: حد الرسم والبياض يمر في وسط الحروف. لون ما فوقه كان ينزل تحته لطخة رمادية. */
+    @Test fun `a hard edge behind the letters stays an edge`() {
+        // حروف كبيرة متلاصقة: لا خلفية معلومة بينها، كما في p01
+        val s = Scene(700, 500).apply { rect(0, 0, 700, 250, 120); rect(0, 250, 700, 500, 252)
+            for (y in intArrayOf(120, 220, 320)) { for (i in 0 until 9) rect(180 + i * 38 - 4, y - 4, 180 + i * 38 + 32, y + 84, 255); for (i in 0 until 9) rect(180 + i * 38, y, 180 + i * 38 + 28, y + 80, 0) } }
+        val r = deepPage(s, bubble(Box(20, 20, 680, 480)), text(Box(165, 105, 530, 415))).regions.single()
+        assertTrue(r.note, r.flat); val v = Veil(r.cover!!, r.coverBox!!)
+        for (x in 185 until 500 step 9) { assertTrue("above the edge at $x: ${v.at(x, 240, 0)}", v.at(x, 240, 0) <= 150); assertTrue("below the edge at $x: ${v.at(x, 262, 0)}", v.at(x, 262, 0) >= 235) }
+    }
+
     @Test fun `the final page erases a see-through bubble exactly as the overlay showed it, with no model`() {
         val s = glass(); val page = deepPage(s, bubble(Box(20, 20, 380, 280)), text(Box(130, 80, 268, 216)))
         val g = QuickRegions.windows(page, setOf(page.regions[0].id)).single(); val r = QuickRegions.regions(g, emptyMap()).single(); r.status = "translated"

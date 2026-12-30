@@ -372,21 +372,38 @@ internal object QuickInk {
             for (z in 0..2) sum[k * 3 + z] += (img.data[q + z].toInt() and 0xff).toFloat()
         }
         for (k in n.indices) if (n[k] > 0) { for (z in 0..2) sum[k * 3 + z] /= n[k]; n[k] = 1f }
-        val hole = BooleanArray(n.size) { n[it] == 0f }
-        // الأقرب أولًا، طبقة بعد طبقة، ثم تنعيم داخل الثقوب وحدها
-        while (n.any { it == 0f }) {
-            val add = ArrayList<Pair<Int, FloatArray>>()
-            for (y in 0 until ch) for (x in 0 until cw) if (n[y * cw + x] == 0f) {
-                val v = FloatArray(4); for (yy in maxOf(0, y - 1)..minOf(ch - 1, y + 1)) for (xx in maxOf(0, x - 1)..minOf(cw - 1, x + 1)) { val k = yy * cw + xx; if (n[k] > 0) { for (z in 0..2) v[z] += sum[k * 3 + z]; v[3]++ } }
-                if (v[3] > 0) add.add(y * cw + x to v)
-            }
-            if (add.isEmpty()) return null
-            for ((k, v) in add) { for (z in 0..2) sum[k * 3 + z] = v[z] / v[3]; n[k] = 1f }
-        }
-        repeat(6) { for (y in 0 until ch) for (x in 0 until cw) { val k = y * cw + x; if (hole[k]) for (z in 0..2) {
-            sum[k * 3 + z] = (sum[(if (x > 0) k - 1 else k) * 3 + z] + sum[(if (x < cw - 1) k + 1 else k) * 3 + z] + sum[(if (y > 0) k - cw else k) * 3 + z] + sum[(if (y < ch - 1) k + cw else k) * 3 + z]) / 4 } } }
+        across(sum, n, cw, ch)
         val tone = RgbImage(cw, ch, ByteArray(cw * ch * 3) { sum[it].toInt().coerceIn(0, 255).toByte() })
         return Result(r.x0, r.y0, ink, null, null, lines, gh, 0, r.inkLight, "soft:" + r.note, tone, Box(win.x1, win.y1, win.x1 + cw * c, win.y1 + ch * c))
+    }
+
+    /**
+     * يملأ الخانات المجهولة ([n] = 0) من طرفي صفها وطرفي عمودها. الاتجاه الذي يتفق طرفاه يحكم: حد حاد يعبر الحروف أفقيًا
+     * يتفق طرفا كل صف عنده ويختلف طرفا العمود، فيبقى حدًا ولا ينزل لون ما فوقه إلى ما تحته.
+     */
+    private fun across(v: FloatArray, n: FloatArray, w: Int, h: Int) {
+        val hole = BooleanArray(w * h) { n[it] == 0f }
+        // أقرب خانة معلومة في كل جهة
+        val left = IntArray(w * h) { -1 }; val right = IntArray(w * h) { -1 }; val up = IntArray(w * h) { -1 }; val down = IntArray(w * h) { -1 }
+        for (y in 0 until h) { var k = -1; for (x in 0 until w) { val i = y * w + x; if (!hole[i]) k = i; left[i] = k }; k = -1; for (x in w - 1 downTo 0) { val i = y * w + x; if (!hole[i]) k = i; right[i] = k } }
+        for (x in 0 until w) { var k = -1; for (y in 0 until h) { val i = y * w + x; if (!hole[i]) k = i; up[i] = k }; k = -1; for (y in h - 1 downTo 0) { val i = y * w + x; if (!hole[i]) k = i; down[i] = k } }
+        val out = FloatArray(3)
+        for (i in hole.indices) {
+            if (!hole[i]) continue
+            out.fill(0f); var total = 0f
+            fun axis(a: Int, b: Int, step: Int) {
+                if (a < 0 && b < 0) return
+                val da = if (a < 0) 0 else (i - a) / step; val db = if (b < 0) 0 else (b - i) / step
+                val far = if (a < 0 || b < 0) 48f else (0..2).maxOf { Math.abs(v[a * 3 + it] - v[b * 3 + it]) }
+                val weight = 1f / (maxOf(1, da + db) * (1 + (far / 10) * (far / 10)))
+                for (q in 0..2) out[q] += weight * (if (a < 0) v[b * 3 + q] else if (b < 0) v[a * 3 + q] else (v[a * 3 + q] * db + v[b * 3 + q] * da) / (da + db))
+                total += weight
+            }
+            axis(left[i], right[i], 1); axis(up[i], down[i], w)
+            if (total > 0) { for (q in 0..2) v[i * 3 + q] = out[q] / total; n[i] = 1f }
+        }
+        // زاوية لا معلوم في صفها ولا عمودها: لون أقرب ما حُسب
+        for (i in hole.indices) if (n[i] == 0f) { val k = (if (i > 0 && n[i - 1] > 0) i - 1 else if (i >= w && n[i - w] > 0) i - w else n.indices.firstOrNull { n[it] > 0 } ?: return); for (q in 0..2) v[i * 3 + q] = v[k * 3 + q]; n[i] = 1f }
     }
 
     /** نص فوق رسم: لا ورق. الحبر أحد طرفي الإضاءة؛ يُختار الطرف الذي تنتظم مكوّناته أسطرًا بحجم واحد. */
