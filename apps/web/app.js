@@ -18,6 +18,7 @@ import './lib/native-listeners.js';
 import { watchDetachedImages } from './lib/detached-images.js';
 import { runMigrations } from './lib/migrations.js';
 import { supports } from './lib/capabilities.js';
+import { openUpdatePanel } from './lib/update-panel.js';
 import { RELEASE, releaseNotesFor } from './lib/release.js';
 import { createSync, deviceProofForServer } from './lib/sync.js';
 import { createOwnerSetup } from './lib/owner-setup.js';
@@ -1624,71 +1625,34 @@ function showApkUpdate(apk) {
     showForceUpdate({ apk, version: apk.version });
     return;
   }
-  if (document.querySelector('.vupdate')) return;
-  const bar = el('div', 'vupdate');
-  bar.setAttribute('role', 'status');
-  const card = el('div', 'vupdate__card');
-  const copy = el('div', 'vupdate__copy');
-  copy.append(el('strong', null, apk.required ? 'تحديث مطلوب' : 'يوجد تحديث جديد'));
-  const sub = el('span', null, `الإصدار ${apk.version}`);
-  copy.append(sub);
-  if (apk.changelog?.length) {
-    const list = el('ul', 'vupdate__notes');
-    for (const line of apk.changelog.slice(0, 4)) list.append(el('li', null, line));
-    copy.append(list);
-  }
-  const go = el('button', 'vupdate__go', 'تثبيت');
-  go.type = 'button';
-  const idle = (message) => {
-    if (message) sub.textContent = message;
-    go.disabled = false;
-    go.textContent = 'تثبيت';
-  };
-  go.addEventListener('click', async () => {
-    go.disabled = true;
-    go.textContent = '0%';
-    const out = await installApk(apk, {
-      onProgress: (p) => {
-        go.textContent = `${Math.round(p * 100)}%`;
-      },
-      onResult: (status, message) => {
-        // سبب أندرويد الحرفي يظهر مع الرسالة: «تعارض» لا يعني دائمًا مفتاحًا مختلفًا
-        const why = message ? ` (${message})` : '';
-        if (status === 'cancelled') idle('ألغيت التثبيت. اضغط «تثبيت» متى ما بغيت');
-        else if (status === 'storage') idle(`المساحة ما تكفي. فضّ مساحة وجرّب${why}`);
-        else if (status === 'conflict') idle(`أندرويد رفض التحديث لتعارض مع النسخة المثبتة${why}`);
-        else if (status !== 'success') idle(`ما اكتمل التثبيت${why}. جرّب مرة ثانية`);
-      },
-    });
-    if (out.needsPermission) {
-      // أندرويد يسأل مرة: «السماح من هذا المصدر». الرجوع منه يكمل وحده
-      idle('فعّل «السماح من هذا المصدر» ثم ارجع');
-      const resume = async () => {
-        if (document.visibilityState !== 'visible') return;
-        document.removeEventListener('visibilitychange', resume);
-        if ((await canInstall()) && bar.isConnected) go.click();
-      };
-      document.addEventListener('visibilitychange', resume);
-    } else if (out.error) {
-      idle(APK_ERRORS[out.error] ?? `ما اكتمل التنزيل. جرّب مرة ثانية (${String(out.error).slice(0, 80)})`);
-    } else {
-      sub.textContent = 'أكّد «تحديث» في شاشة أندرويد';
-      go.textContent = 'تثبيت';
-    }
+  const panel = openUpdatePanel({
+    version: apk.version, current: appVersion(), size: apk.size, notes: apk.changelog,
+    onLater: () => dismiss(apk),
+    start: async (ui) => {
+      const out = await installApk(apk, {
+        onProgress: (p) => ui.progress(p),
+        onResult: (status, message) => {
+          // سبب أندرويد الحرفي يظهر مع الرسالة: «تعارض» لا يعني دائمًا مفتاحًا مختلفًا
+          const why = message ? ` (${message})` : '';
+          if (status === 'cancelled') ui.idle('ألغيت التثبيت. اضغط «ثبّت» متى ما بغيت', 'ثبّت');
+          else if (status === 'storage') ui.idle(`المساحة ما تكفي. فضّ مساحة وجرّب${why}`);
+          else if (status === 'conflict') ui.idle(`أندرويد رفض التحديث لتعارض مع النسخة المثبتة${why}`);
+          else if (status !== 'success') ui.idle(`ما اكتمل التثبيت${why}. جرّب مرة ثانية`);
+        },
+      });
+      if (out.needsPermission) {
+        // أندرويد يسأل مرة: «السماح من هذا المصدر». الرجوع منه يكمل وحده
+        ui.idle('فعّل «السماح من هذا المصدر» ثم ارجع', 'أكمل');
+        const resume = async () => {
+          if (document.visibilityState !== 'visible') return;
+          document.removeEventListener('visibilitychange', resume);
+          if ((await canInstall()) && panel.node.isConnected) panel.press();
+        };
+        document.addEventListener('visibilitychange', resume);
+      } else if (out.error) ui.idle(APK_ERRORS[out.error] ?? `ما اكتمل التنزيل. جرّب مرة ثانية (${String(out.error).slice(0, 80)})`);
+      else ui.idle('نزل كامل. أكّد «تحديث» في شاشة أندرويد', 'ثبّت');
+    },
   });
-  card.append(copy, go);
-  if (!apk.required) {
-    const later = el('button', 'vupdate__later', '×');
-    later.type = 'button';
-    later.setAttribute('aria-label', 'لاحقًا');
-    later.addEventListener('click', () => {
-      dismiss(apk);
-      bar.remove();
-    });
-    card.append(later);
-  }
-  bar.append(card);
-  document.body.append(bar);
 }
 globalThis.__vantaraCheckUpdate = (opts) => checkUpdates(opts);
 globalThis.__vantaraPreviewForceUpdate = (version = '0.0.232') => showForceUpdate({ version, preview: true });
@@ -1725,27 +1689,7 @@ if ('serviceWorker' in navigator && globalThis.Capacitor?.getPlatform?.() !== 'a
 
 /** نتيجة الفحص اليدوي: تأكيد تطبيق نسخة PWA الجاهزة. */
 function showWebUpdate(apply) {
-  if (document.querySelector('.vupdate')) return;
-  const bar = el('div', 'vupdate');
-  bar.setAttribute('role', 'status');
-  const card = el('div', 'vupdate__card');
-  const copy = el('div', 'vupdate__copy');
-  copy.append(el('strong', null, 'تحديث PWA جديد جاهز'));
-  copy.append(el('span', null, `نسختك الحالية: ${appVersion() ?? RELEASE.version}. اضغط تحديث؛ سيظهر الإصدار الجديد وتفاصيله بعد إعادة التحميل`));
-  const go = el('button', 'vupdate__go', 'تحديث');
-  go.type = 'button';
-  go.addEventListener('click', () => {
-    go.disabled = true;
-    go.textContent = '…';
-    apply();
-  });
-  const later = el('button', 'vupdate__later', '×');
-  later.type = 'button';
-  later.setAttribute('aria-label', 'لاحقًا');
-  later.addEventListener('click', () => bar.remove());
-  card.append(copy, go, later);
-  bar.append(card);
-  document.body.append(bar);
+  openUpdatePanel({ version: 'جاهز للتثبيت', current: appVersion() ?? RELEASE.version, action: 'حدّث وأعد الفتح', start: () => apply() });
 }
 
 /**

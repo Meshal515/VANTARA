@@ -321,11 +321,13 @@ jobs:
           import hashlib,json,os
           from pathlib import Path
           p=Path('dist/VANTARA-debug.apk')
+          notes=json.loads(Path('tools/debug-notes.json').read_text(encoding='utf-8'))
           out={
             'format':2,'channel':'debug','versionName':os.environ['NAME'],
             'versionCode':int(os.environ['CODE']),'native':os.environ['NATIVE'],
-            'minimumSupportedVersionCode':int(os.environ['CODE']),
-            'changelog':['قيد التجريب: تحديثات Debug للمشغّل والواجهة وسلاسة شريط التنقّل. لم تُقَس 120fps على هاتف فعلي.'],
+            # كانت رقم النسخة نفسها، فكل تحديث Debug إجباري يغطي الشاشة بلا «إلغاء»
+            'minimumSupportedVersionCode':int(notes['minimumSupportedVersionCode']),
+            'changelog':notes['items'],
             'apk':{
               'url':'https://github.com/Meshal515/VANTARA/releases/download/debug-channel/VANTARA-debug.apk',
               'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),
