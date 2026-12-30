@@ -161,119 +161,6 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
 .dot--idle:not(.v35 *) { background: var(--idle); }
 .dot--offline:not(.v35 *) { background: var(--offline); }
 
-/* ───────────────────────────── «من يتابع؟» (v35) ───────────────────────────── */
-
-.gate:not(.v35 *) {
-  position: relative; min-height: 100dvh; display: grid; place-items: center;
-  overflow: hidden; isolation: isolate; background: #02010A; color: #f5f5f7;
-}
-.gate__backdrop:not(.v35 *) { position: absolute; inset: 0; z-index: -3; overflow: hidden; background: #02010A; }
-.gate__canvas:not(.v35 *) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* تعتيم أسفل الحرير: الاسم والزر يجلسان هنا ويبقيان مقروءين مع أي لوحة */
-.gate__shade:not(.v35 *) {
-  position: absolute; inset: 0; z-index: -2; pointer-events: none;
-  background: linear-gradient(180deg, rgba(0,0,0,.03) 0%, rgba(0,0,0,.01) 40%, rgba(0,0,0,.18) 72%, rgba(0,0,0,.58) 100%);
-}
-.gate__inner:not(.v35 *) {
-  position: relative; z-index: 1; width: min(100vw, 460px); max-width: 100vw; min-width: 0;
-  padding: calc(env(safe-area-inset-top, 0px) + 24px) 20px calc(env(safe-area-inset-bottom, 0px) + 22px);
-  text-align: center; transform: translateY(16px);
-}
-.gate__brand:not(.v35 *) { display: grid; justify-items: center; gap: 9px; margin-bottom: 20px; pointer-events: none; }
-.gate__logo-mark:not(.v35 *) {
-  width: 80px; height: 80px; transform: translateX(4px);
-  background-color: var(--gate-logo, #a874ff);
-  -webkit-mask: url('/icons/logo-mark.png') center / contain no-repeat;
-  mask: url('/icons/logo-mark.png') center / contain no-repeat;
-  transition: background-color .55s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.gate__question:not(.v35 *) {
-  margin: 0; font-size: 25px; line-height: 1.3; font-weight: 650;
-  letter-spacing: -.018em; color: #f7f7f9;
-}
-
-.gate-flow:not(.v35 *) { position: relative; margin: 0 -6px; overflow: visible; touch-action: pan-y; user-select: none; outline: none; cursor: grab; }
-.gate-flow:active:not(.v35 *) { cursor: grabbing; }
-.gate-flow__stage:not(.v35 *) { position: relative; height: 184px; perspective: 860px; overflow: visible; }
-/* لا transition: الرسم من requestAnimationFrame، وأي انتقال هنا يتعارك مع الإصبع */
-.gate-card:not(.v35 *) {
-  position: absolute; left: 50%; top: 50%;
-  width: clamp(112px, 33vw, 150px); aspect-ratio: 1;
-  transform-origin: center; will-change: transform, opacity; overflow: visible;
-}
-.gate-card__face:not(.v35 *) {
-  position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #15151c;
-  box-shadow: 0 10px 28px rgba(0,0,0,.28), 0 0 0 1px rgba(255,255,255,.10);
-  transform: translateZ(0);
-}
-.gate-card--center .gate-card__face:not(.v35 *) { box-shadow: 0 14px 34px rgba(0,0,0,.30), 0 0 0 1px rgba(255,255,255,.16); }
-.gate-card__avatar:not(.v35 *) {
-  width: 100%; height: 100%; display: grid; place-items: center; object-fit: cover; border-radius: 50%;
-  font-family: ui-sans-serif, system-ui, sans-serif; font-size: 54px; font-weight: 900; color: #fff;
-  pointer-events: none;
-}
-.gate-card__live:not(.v35 *) {
-  position: absolute; right: -4px; bottom: 8px; width: 18px; height: 18px; border-radius: 50%;
-  background: #8fda8a; border: 3px solid #111217; box-shadow: 0 0 0 1px rgba(255,255,255,.06); z-index: 4;
-}
-
-.gate__caption:not(.v35 *) { min-height: 54px; display: grid; gap: 3px; align-content: start; margin-top: -8px; }
-.gate__name:not(.v35 *) { margin: 0; font-size: 19px; line-height: 1.32; font-weight: 680; letter-spacing: -.012em; }
-.gate__status:not(.v35 *) { margin: 0; color: #b2afba; font-size: 13px; line-height: 1.4; }
-.gate__status--live:not(.v35 *) { color: #95e596; }
-
-.gate__enter:not(.v35 *) {
-  min-width: 112px; min-height: 40px; padding: 0 19px; margin-inline: auto;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid rgba(255,255,255,.15); border-radius: 999px;
-  background: rgba(8,8,12,.34); color: #f7f7f9; font-size: 14px; font-weight: 760;
-  backdrop-filter: blur(18px); cursor: pointer;
-  transition: transform 200ms ease, opacity 200ms ease, background 200ms ease, border-color 200ms ease;
-}
-.gate__enter:hover:not(.v35 *) { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.20); }
-.gate__enter:active:not(.v35 *) { transform: scale(.985); }
-.gate__enter:disabled:not(.v35 *) { opacity: .58; cursor: default; }
-.gate__enter-lock:not(.v35 *) { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-inline-end: 7px; opacity: .86; }
-.gate__enter--locked:not(.v35 *), .gate__enter--locked:hover:not(.v35 *) { background: rgba(255,255,255,.045); border-color: rgba(255,255,255,.09); color: #8f8d98; cursor: not-allowed; }
-.gate__enter--locked:active:not(.v35 *) { transform: none; }
-
-.gate__create:not(.v35 *) { display: flex; width: fit-content; margin: 0 auto 18px; } /* «أنشئ حسابك» فوق الحسابات بعد القبول */
-.gate__link:not(.v35 *) { appearance: none; border: 0; background: none; padding: 0; color: #e8e6ef; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.gate__message:not(.v35 *) { min-height: 18px; margin: 8px 0 0; color: #9897a3; font-size: 12px; line-height: 18px; } /* سطر بارتفاع ثابت: «مستخدم الآن على جهاز آخر» لا يرفع القائمة */
-.gate__message--error:not(.v35 *) { color: var(--danger); }
-/* جوال جديد: رمز الاعتماد في بطاقة زجاجية فوق الحرير */
-.gate-approval:not(.v35 *) {
-  display: grid; justify-items: center; gap: 8px;
-  width: min(340px, calc(100% - 32px)); margin: 14px auto 0; padding: 16px 16px 14px;
-  border-radius: 20px; background: rgba(12, 11, 18, .72);
-  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); text-align: center;
-}
-.gate-approval__title:not(.v35 *) { font-size: 16px; font-weight: 800; color: #fff; }
-.gate-approval__text:not(.v35 *) { margin: 0; font-size: 12.5px; line-height: 1.7; color: #bab6c6; }
-.gate-approval__code:not(.v35 *) {
-  margin-top: 4px; padding: 10px 18px; border: 0; border-radius: 14px;
-  background: rgba(255, 255, 255, .08); color: #fff;
-  font: 800 26px/1.2 ui-monospace, 'SFMono-Regular', Menlo, monospace; letter-spacing: 3px;
-  direction: ltr; -webkit-user-select: all; user-select: all;
-}
-.gate-approval__code:active:not(.v35 *) { background: rgba(255, 255, 255, .14); }
-.gate-approval__status:not(.v35 *) { margin: 0; font-size: 12px; color: #9897a3; }
-.gate-approval__again:not(.v35 *) {
-  border: 0; background: none; color: #bba2ff; font: inherit; font-weight: 700; padding: 4px;
-}
-.gate__hint:not(.v35 *) { margin: 10px 0 0; font-size: 11px; line-height: 1.35; color: #aaa7b2; opacity: .72; white-space: nowrap; }
-
-@media (max-width: 390px) {
-  .gate__inner:not(.v35 *) { padding-inline: 16px; transform: translateY(18px); }
-  .gate__question:not(.v35 *) { font-size: 23px; }
-  .gate-flow:not(.v35 *) { margin-inline: -2px; }
-  .gate-flow__stage:not(.v35 *) { height: 178px; }
-  .gate-card:not(.v35 *) { width: clamp(108px, 33vw, 138px); }
-  .gate-card__live:not(.v35 *) { width: 17px; height: 17px; }
-  .gate__caption:not(.v35 *) { margin-top: -7px; }
-}
-@media (prefers-reduced-motion: reduce) { .gate__enter:not(.v35 *), .gate__logo-mark:not(.v35 *) { transition: none; } }
 
 /* ───────────────────────────── القشرة ───────────────────────────── */
 
@@ -679,7 +566,7 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
   display: grid; gap: 2px;
   padding: 11px 14px;
   border: 0; border-radius: 14px;
-  background: rgba(24, 22, 31, .94); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  background: rgba(26, 26, 28, .94); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   box-shadow: 0 16px 36px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .08);
   color: #f3f4f8; text-align: start; font-family: inherit;
   opacity: 0; transform: translateY(-10px) scale(.98);
@@ -694,17 +581,17 @@ html, body, body * { scrollbar-width: none; -ms-overflow-style: none; }
 .toast--person:not(.v35 *) {
   grid-template-columns: 38px 1fr; align-items: center; gap: 12px;
   padding: 10px 14px 10px 12px; border-radius: 18px;
-  background: rgba(24, 22, 31, .94);
+  background: rgba(26, 26, 28, .94);
   touch-action: pan-x;
 }
 .toast--person .toast__body:not(.v35 *) { -webkit-line-clamp: 1; }
 .toast__face:not(.v35 *) {
   width: 38px; height: 38px; border-radius: 99px; object-fit: cover;
   display: grid; place-items: center;
-  background: #211e2b; color: #bab6c6; font-weight: 700; font-size: 15px;
+  background: #3a3a3f; color: #fff; font-weight: 700; font-size: 15px;
 }
 .toast__body:not(.v35 *) {
-  font-size: 12.5px; color: #b7bdc9;
+  font-size: 12.5px; color: #c9c9cf;
   /* سطران كحد أقصى: التنبيه إشارة لا رسالة */
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }

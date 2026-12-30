@@ -13,8 +13,8 @@ const goHome = async (p) => { for (let i = 0; i < 6 && !(await p.evaluate(() => 
 async function open() {
   const h = await launchApp({ leaks: true }); const p = h.page;
   await p.goto(h.origin); await p.waitForSelector('.vwel__card--secondary'); await sleep(2600);
-  await p.click('.vwel__card--secondary'); await p.click('.gate-empty-plus'); await p.waitForSelector('.vacct__input'); await sleep(400);
-  await p.locator('.vacct__input:visible').first().fill('مجرّب'); await p.click('.vacct__create'); await p.waitForFunction(() => Boolean(document.querySelector('#home.active')), null, { timeout: 15000 }); await sleep(6000);
+  await p.click('.vwel__card--secondary'); await p.waitForSelector('.vacct__input'); await sleep(400);
+  await p.locator('.vacct__input:visible').first().fill('مجرّب'); await p.click('.vacct__create'); await p.click('.vchoose.is-live .vchoose__skip', { timeout: 20000 }); await p.waitForFunction(() => Boolean(document.querySelector('#home.active')), null, { timeout: 15000 }); await sleep(6000);
   return h;
 }
 const click = (p, s) => p.evaluate((s) => document.querySelector(s)?.click(), s);

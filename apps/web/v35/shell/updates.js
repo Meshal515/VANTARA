@@ -21,6 +21,7 @@ export function createUpdates(ctx) {
   const UPDATE_TITLES = { manga: 'آخر التحديثات', anime: 'حلقات جديدة', cinema: 'آخر التحديثات' };
 
   function openUpdates(section) {
+    if (ctx.discoverShell?.()?.news(section)) return;
     ctx.state.collection = { kind: 'updates', page: 0, hasNext: false, items: [], genre: null };
     ctx.q('collectionTitle').textContent = UPDATE_TITLES[section] ?? 'آخر التحديثات';
     ctx.q('collectionMore').hidden = true;

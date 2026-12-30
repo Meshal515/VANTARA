@@ -122,3 +122,11 @@ export async function loadAddonRows({ runtime, account, signal, onRow, storage =
   }));
   return signal?.aborted ? [] : rows;
 }
+
+/** كتالوج واحد عند فتحه من «اكتشف»: أعمال خام كما ردّت الإضافة بعد الترشيح نفسه. */
+export async function loadAddonCatalog(choice, getRuntime, { timeoutMs = ROW_TIMEOUT_MS } = {}) {
+  const runtime = await getRuntime();
+  await runtime.ready;
+  const metas = await withDeadline((signal) => runtime.adapter(choice.addonKey).catalog({ type: choice.type, id: choice.id, extra: choice.extra, signal }), timeoutMs);
+  return (metas ?? []).map(normalize).filter((w) => w && !adultTitle(w.title) && !adultGenre(w.genres));
+}

@@ -399,16 +399,6 @@
 .v35 .sheet .settings-group-label { margin: 26px 0 10px; font-size: 17px; font-weight: 800; color: var(--text-1); }
 .v35 .sheet .an-note { text-align: start; }
 
-/* لوحة الرمز: أبيض وأسود كبقية التطبيق */
-.vpin .vpin__face { background: #222; box-shadow: none; }
-.vpin .vpin__title { font-size: 23px; font-weight: 800; }
-.vpin :is(.vpin__subtitle, .vpin__note, .vpin__keyhelp) { font-size: 14px; color: #cfcfcf; }
-.vpin .vpin__lengths { background: #1c1c1c; box-shadow: none; }
-.vpin .vpin__len { min-height: 40px; font-size: 14px; font-weight: 700; color: #cfcfcf; }
-.vpin .vpin__len--on { background: #f3f3f3; color: #0a0a0a; }
-.vpin .vpin__dot--on { box-shadow: none; }
-.vpin .vpin__key:not(.vpin__key--text) { background: #181818; box-shadow: none; }
-
 /* رئيسيتي: أين يسري الترتيب */
 .v35 .hs-scope { display: grid; gap: 12px; margin-top: 30px; }
 .v35 .hs-scope h3 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.2px; }

@@ -98,9 +98,9 @@ export function createLocalStore({ me, conversations = [], messages = [], hidden
       return m.id;
     },
     /** ترشيح: رسالة مستقلة في خاص كل شخص، أو رسالة واحدة في المجموعة. */
-    recommend({ userIds = null, conv: to = null }, { work, body = '' }) {
+    recommend({ userIds = null, conv: to = null }, { work, body = '', stars = 0 }) {
       const ids = userIds ? userIds.map((u) => store.direct(u)) : [to];
-      for (const id of ids) store.send(id, { type: 'work', work, body });
+      for (const id of ids) store.send(id, { type: 'work', work, body, ...(stars ? { stars } : {}) });
       return ids;
     },
     /** دعوة الغرفة رسالة في كل محادثة فُتحت لها. */

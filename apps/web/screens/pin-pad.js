@@ -1,14 +1,17 @@
 /**
- * لوحة PIN بهوية VANTARA — زجاج داكن فوق ما خلفها، صورة الحساب، نقاط، وأزرار
- * دائرية زجاجية كهاتف حديث. تعمل خارج القشرة (شاشة «من يتابع؟») وداخلها
- * (الإعدادات، القفل عند فتح التطبيق).
+ * لوحة الرمز: وجه صاحب الحساب، ونقاط، ومفاتيح كبيرة على أسود. تعمل قبل الدخول وداخل التطبيق (الإعدادات، والقفل عند
+ * الفتح).
  *
  *   enter    إدخال رمز موجود: `submit(pin)` يرجع { ok } أو { error, retryAt }.
  *   create   رمز جديد: اختيار 4 أو 6 أرقام، إدخال، تأكيد، ثم `submit(pin)`.
  *
- * الأرقام فقط. الإرسال تلقائي عند اكتمال الخانات. الخطأ: اهتزاز + نبضة لمس،
- * والقفل: عدّاد تنازلي والأزرار معطّلة حتى ينتهي.
+ * الأرقام فقط، والإرسال تلقائي عند اكتمال الخانات. الخطأ اهتزاز ونبضة، والقفل عدّاد تنازلي والمفاتيح معطّلة حتى ينتهي.
+ * الأفعال الثانوية (الإلغاء، «نسيت الرقم؟») في سطر واحد أسفل المفاتيح، لا بينها.
  */
+
+import { DUR, EASE, run } from '../v35/motion-system.js';
+import { initialOf, slideSheet } from './entry-ui.js';
+import { coverWorld, currentWorld } from './entry-world.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -33,6 +36,8 @@ const clock = (ms) => {
  *   onCancel?: () => void, onDone?: () => void, mount?: HTMLElement,
  *   forgotPassword?: boolean, // للحساب كلمة مرور: تُكتب هنا بدل مفتاح المالك
  *   forgot?: (key: string) => Promise<{ ok?: boolean, message?: string }>,
+ *   forgotNote?: string, // لا طريق استعادة لهذا الحساب: «نسيت الرقم؟» تقول ذلك ولا تطلب مفتاحًا لا يوجد
+ *   from?: Element|null, // الوجه الذي ضُغط: يطير منه إلى مكانه هنا
  * }} opts
  */
 export function pinPad(opts) {
@@ -45,19 +50,23 @@ export function pinPad(opts) {
   let busy = false;
   let lockTimer = 0;
 
-  const root = el('div', opts.solid ? 'vpin vpin--solid' : 'vpin');
+  // في الدخول وعند القفل: اللوحة تقف في عالم الدخول. وداخل الإعدادات تبقى فوق الصفحة التي فتحتها
+  const uncover = opts.solid || currentWorld() ? coverWorld('page', { instant: Boolean(opts.solid) }) : null;
+  const root = el('div', `vpin${opts.solid ? ' vpin--solid' : ''}${uncover ? ' vpin--world' : ''}`);
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   const panel = el('div', 'vpin__panel');
 
+  const initial = opts.initial || initialOf(opts.title);
   const face = el('div', 'vpin__face');
   if (opts.avatar) {
     const img = el('img');
     img.alt = '';
     img.src = opts.avatar;
-    img.addEventListener('error', () => face.replaceChildren(el('span', 'vpin__initial', opts.initial || '؟')), { once: true });
+    img.addEventListener('error', () => face.replaceChildren(el('span', 'vpin__initial', initial)), { once: true });
     face.append(img);
-  } else face.append(el('span', 'vpin__initial', opts.initial || '؟'));
+  } else face.append(el('span', 'vpin__initial', initial));
+  const origin = opts.from?.getBoundingClientRect?.();
 
   const title = el('h2', 'vpin__title', opts.title);
   const subtitle = el('p', 'vpin__subtitle', opts.subtitle ?? '');
@@ -71,15 +80,11 @@ export function pinPad(opts) {
   const pad = el('div', 'vpin__pad');
 
   const keys = [];
-  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'cancel', '0', 'back']) {
+  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'back']) {
+    if (!k) { pad.append(el('span')); continue; }
     const b = el('button', 'vpin__key');
     b.type = 'button';
-    if (k === 'cancel') {
-      b.className = 'vpin__key vpin__key--text';
-      b.textContent = opts.cancelLabel === null ? '' : opts.cancelLabel ?? 'إلغاء';
-      if (opts.cancelLabel === null) b.disabled = true, b.style.visibility = 'hidden';
-      b.onclick = () => cancel();
-    } else if (k === 'back') {
+    if (k === 'back') {
       b.className = 'vpin__key vpin__key--text';
       b.innerHTML = BACKSPACE;
       b.setAttribute('aria-label', 'احذف رقمًا');
@@ -93,7 +98,16 @@ export function pinPad(opts) {
     pad.append(b);
   }
 
-  // «نسيت الرقم؟»: مفتاح استعادة من المالك (يرسله لك؛ لا يعرف رقمك ولا يراه أحد)
+  // السطر الثاني: الإلغاء (أو «تبديل الحساب») و«نسيت الرقم؟»، متباعدان
+  const foot = el('div', 'vpin__foot');
+  if (opts.cancelLabel !== null) {
+    const cancelBtn = el('button', 'vpin__cancel', opts.cancelLabel ?? 'إلغاء');
+    cancelBtn.type = 'button';
+    cancelBtn.onclick = () => cancel();
+    foot.append(cancelBtn);
+  }
+
+  // «نسيت الرقم؟»: كلمة المرور، أو مفتاح استعادة من المالك (يرسله لك؛ لا يعرف رقمك ولا يراه أحد)
   let keyMode = false;
   const forgotLink = el('button', 'vpin__forgot', 'نسيت الرقم؟');
   forgotLink.type = 'button';
@@ -112,18 +126,29 @@ export function pinPad(opts) {
   keyBack.type = 'button';
   const keyDone = el('button', 'vpin__keybtn', 'تم');
   keyDone.type = 'button';
-  keyRow.append(keyBack, keyDone);
-  keyBox.append(el('p', 'vpin__keyhelp', opts.forgotPassword
-    ? 'اكتب كلمة مرورك، أو الصق مفتاح الاستعادة اللي أرسله لك المالك. بعد الدخول تحط رقمًا جديدًا.'
-    : 'الصق مفتاح الاستعادة اللي أرسله لك المالك. بعد الدخول تحط رقمًا جديدًا.'), keyInput, keyRow);
+  const infoOnly = !opts.forgot && Boolean(opts.forgotNote);
+  if (infoOnly) {
+    keyBack.classList.remove('vpin__keybtn--ghost');
+    keyBack.textContent = 'رجوع للرقم';
+    keyRow.append(keyBack);
+    keyBox.append(el('p', 'vpin__keyhelp', opts.forgotNote), keyRow);
+  } else {
+    keyRow.append(keyDone, keyBack);
+    keyBox.append(el('p', 'vpin__keyhelp', opts.forgotPassword
+      ? 'اكتب كلمة مرورك، أو الصق مفتاح الاستعادة اللي أرسله لك المالك. بعد الدخول تحط رقمًا جديدًا.'
+      : 'اطلب مفتاح استعادة من مالك الخادم والصقه هنا. بعد الدخول تحط رقمًا جديدًا.'), keyInput, keyRow);
+  }
   const setKeyMode = (on) => {
     keyMode = on;
     keyBox.hidden = !on;
-    for (const part of [lengths, dots, pad, forgotLink]) part.hidden = on;
-    subtitle.textContent = on ? keyName : opts.subtitle ?? '';
+    for (const part of [dots, pad, foot, forgotLink]) part.hidden = on;
+    lengths.hidden = true;
+    root.classList.toggle('vpin--key', on);
+    subtitle.textContent = on ? (infoOnly ? 'نسيت الرقم' : keyName) : opts.subtitle ?? '';
     note.textContent = '';
     note.classList.remove('vpin__note--error');
-    if (on) setTimeout(() => keyInput.focus(), 60);
+    if (on) setTimeout(() => (infoOnly ? keyBack : keyInput).focus(), 60);
+    run(on ? keyBox : pad, [{ opacity: 0, transform: 'translate3d(0, 10px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
   };
   forgotLink.onclick = () => setKeyMode(true);
   keyBack.onclick = () => setKeyMode(false);
@@ -154,11 +179,22 @@ export function pinPad(opts) {
     if (e.key === 'Enter') void submitKey();
   });
 
-  const forgotParts = opts.forgot && mode === 'enter' ? [forgotLink, keyBox] : [];
-  panel.append(face, title, subtitle, lengths, dots, note, pad, ...forgotParts);
+  const canForget = (opts.forgot || opts.forgotNote) && mode === 'enter';
+  if (canForget) foot.append(forgotLink);
+  panel.append(face, title, subtitle, lengths, dots, note, pad, foot, ...(canForget ? [keyBox] : []));
   root.append(panel);
   mount.append(root);
   requestAnimationFrame(() => root.classList.add('vpin--in'));
+  // الورقة ترتفع من أسفل، والوجه الذي ضُغط يطير إلى حافتها: المنحنى والمدة واحد، فيُطرح ارتفاعها من طريقه
+  const rise = uncover && panel.offsetTop > 0 ? 96 : 0;
+  const motion = { duration: DUR.big, easing: EASE.enter, fill: 'backwards' };
+  if (rise) run(panel, [{ transform: `translate3d(0, ${rise}px, 0)` }, { transform: 'none' }], motion);
+  if (origin?.width) {
+    const at = face.getBoundingClientRect();
+    const y = panel.offsetTop + face.offsetTop - root.scrollTop;
+    if (at.width) run(face, [{ transform: `translate(${origin.left + origin.width / 2 - at.left - at.width / 2}px, ${origin.top + origin.height / 2 - y - face.offsetHeight / 2 - rise}px) scale(${origin.width / at.width})` }, { transform: 'none' }], motion);
+  }
+  const settle = uncover ? slideSheet(root, panel) : null;
 
   function paintDots() {
     dots.replaceChildren(
@@ -231,7 +267,7 @@ export function pinPad(opts) {
         clearInterval(lockTimer);
         setKeysDisabled(false);
         note.classList.remove('vpin__note--error');
-        note.textContent = 'جرّب الحين';
+        note.textContent = 'جرّب الآن';
         return;
       }
       note.textContent = `محاولات كثيرة. جرّب بعد ${clock(left)}`;
@@ -320,10 +356,12 @@ export function pinPad(opts) {
   function close() {
     clearInterval(lockTimer);
     document.removeEventListener('keydown', onKey, true);
+    uncover?.();
+    settle?.();
     root.classList.remove('vpin--in');
     setTimeout(() => root.remove(), 220);
   }
 
   setStep(step);
-  return { close, lockUntil };
+  return { close, lockUntil, face };
 }

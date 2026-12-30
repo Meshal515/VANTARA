@@ -1030,6 +1030,8 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     const behindMiB=freeMemory<2*1024**3?32:freeMemory<6*1024**3?64:128;
     const args=['--no-config','--idle=yes','--terminal=no','--force-window=yes','--keep-open=yes','--cache=yes','--cache-on-disk=no',`--cache-pause-wait=${START_CACHE_WAIT_SECONDS}`,`--demuxer-max-bytes=${aheadMiB}MiB`,`--demuxer-max-back-bytes=${behindMiB}MiB`,'--hwdec=auto-safe','--input-default-bindings=yes','--sub-auto=no','--slang=ar,ara,arabic,en,eng',`--input-ipc-server=${state.ipc}`,`--title=${String(title??'VANTARA').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,300)}`,`--start=${position/1000}`,`--pause=${pause?'yes':'no'}`];
     if(state.videoSurface)args.push(`--wid=${state.videoSurface.windowId}`,'--osc=no','--input-cursor=no');
+    if(state.clip)args.push('--demuxer-max-bytes=48MiB',`--cache-secs=${state.clip.cacheSeconds}`,...(state.clip.end>position?[`--end=${state.clip.end/1000}`]:[]));
+    state.fullCache={bytes:`${aheadMiB}MiB`};
     if(state.videoSurface&&inputConf)args.push(`--input-conf=${inputConf}`);
     emit(state,{type:'playback/stage',stage:'player-start',embedded:!!state.videoSurface});
     child(state,binaries.mpv,args,cleanEnv(),(message,code)=>{if(message==='أغلق البرنامج المرفق'&&code===0&&state.ready){emit(state,{type:'playback/closed',...state.progress});cleanup(state).then(()=>{if(current===state)current=null;});}else fail(state,message);});
@@ -1045,6 +1047,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
         const end=buffer.indexOf('\n'),line=buffer.slice(0,end);buffer=buffer.slice(end+1);let event;try{event=JSON.parse(line);}catch{continue;}
         if(event.request_id!=null){const pending=state.pending.get(event.request_id);if(pending){state.pending.delete(event.request_id);clearTimeout(pending.timer);event.error==='success'?pending.resolve(event.data):pending.reject(new Error('رفض المشغل الأمر'));}}
         if(event.event==='client-message'&&['vantara-fullscreen','vantara-back'].includes(event.args?.[0]))emit(state,{type:'playback/action',action:event.args[0]==='vantara-fullscreen'?'fullscreen':'close'});
+        if(event.event==='client-message'&&event.args?.[0]==='vantara-tap')emit(state,{type:'playback/action',action:'tap'});
         if(event.event==='seek'){state.seekRevision=(state.seekRevision??0)+1;state.stableSince=performance.now();}
         if(event.event==='file-loaded')state.trace.once('container-metadata-ready');
         if(event.event==='playback-restart'&&state.ready&&state.seekRevision!==state.publishedSeekRevision) {
@@ -1106,6 +1109,8 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     // 0.4.90: 0.15 ث وأول إطار مفكوك 10.30 ث). أول إطار مفكوك = playback/ready (playback-restart وأبعاد الفيديو)
     state.trace.once('player-ipc-ready');
     emit(state,{type:'playback/stage',stage:'player-ipc-ready'});
+    // «اللحظة» وهي بطاقة: لا طبقة أدوات فوقها، فالضغطة على نافذة الفيديو نفسها تصل منها (تُرفع حين تكبر)
+    if(state.clip)void ipcCommand(state,['keybind','MBTN_LEFT','script-message vantara-tap']).catch(()=>{});
     await ipcCommand(state,['loadfile',url]);assertSession(state);
     state.resolveCommands(true);
     // تمنع بقاء شاشة سوداء إلى الأبد عندما لا يُنتج المصدر إطارًا.
@@ -1218,9 +1223,10 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
   async function dropPrewarms() {
     await Promise.all([...prewarms.values()].map(p=>dropPrewarm(p.state)));
   }
-  async function startPlayback({session,candidate,title,position=0,pause=false,ownerId='guest'}={}) {
+  async function startPlayback({session,candidate,title,position=0,pause=false,ownerId='guest',clipEnd=null}={}) {
     if(closed)throw new Error('أغلقت الخدمات');
     if(typeof session!=='string'||!session||session.length>200||!Number.isFinite(position)||position<0||typeof pause!=='boolean')throw new Error('جلسة أو موضع تشغيل غير صالح');
+    if(clipEnd!=null&&(!Number.isFinite(clipEnd)||clipEnd<position||clipEnd-position>120000))throw new Error('مدى المقطع غير صالح');
     if(typeof ownerId!=='string'||!/^[A-Za-z0-9_-]{1,200}$/.test(ownerId))throw new Error('هوية حساب غير صالحة');
     candidate=validateCandidate(candidate);
     const adopted=takePrewarm(candidate);
@@ -1228,6 +1234,8 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     void dropPrewarms();
     const old=current,state=adopted??{session,controller:new AbortController(),children:new Set(),pending:new Map(),requestId:0,progress:{},stopped:false};
     state.session=session;
+    // «اللحظة»: المدى وحده ينزل (لا نصف جيجا أمامه)، ويقف mpv عند آخره. يُرفع الحدّان حين تكبر إلى المشغّل (أمر moment)
+    state.clip=clipEnd!=null?{end:clipEnd,cacheSeconds:Math.ceil((clipEnd-position)/1000)+4}:null;
     state.subtitleTracks=[];state.subtitleFiles=new Map();state.subtitleJobs=new Map();state.subtitleQueue=Promise.resolve();state.subtitleCatalog=new Map();state.subtitleSequence=0;state.subtitleAutoTried=new Set();state.subtitleAuto=null;
     if(!adopted){state.cacheRecorders=new Set();state.torrentReaders=new Map();state.replayStore=candidate.infoHash?replayFor(ownerId):null;}
     state.whenReady=new Promise(resolve=>state.resolveReady=resolve);
@@ -1393,6 +1401,19 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     else if(command==='rate'&&Number.isFinite(value)&&value>=0.95&&value<=1.05)await ipcCommand(state,['set_property','speed',value]);
     else if(command==='speed'&&Number.isFinite(value)&&value>=0.25&&value<=3)await ipcCommand(state,['set_property','speed',value]);
     else if(command==='video-fit'&&['fit','fill'].includes(value))await ipcCommand(state,['set_property','panscan',value==='fill'?1:0]);
+    // «اللحظة»: نهاية المقطع (null = الحلقة كاملة)، و`full` يعيد مخزن المشاهدة كاملًا بلا إعادة تحميل
+    else if(command==='moment'&&plain(value)&&(value.end===null||Number.isFinite(value.end)&&value.end>0)) {
+      await ipcCommand(state,['set_property','end',value.end===null?'none':String(value.end/1000)]);
+      if(value.full===true){state.clip=null;void ipcCommand(state,['keybind','MBTN_LEFT','ignore']).catch(()=>{});await ipcCommand(state,['set_property','demuxer-max-bytes',state.fullCache?.bytes??'256MiB']);await ipcCommand(state,['set_property','cache-secs',3600]);}
+    }
+    // استوديو اللحظة: المقطع المختار يدور داخل mpv نفسه (null = لا دوران)
+    else if(command==='loop'&&(value===null||plain(value)&&Number.isFinite(value.start)&&Number.isFinite(value.end)&&value.start>=0&&value.end>value.start)){
+      await ipcCommand(state,['set_property','ab-loop-a',value?value.start/1000:'no']);
+      await ipcCommand(state,['set_property','ab-loop-b',value?value.end/1000:'no']);
+    }
+    // الفيديو يصغر إلى إطاره داخل نافذته نفسها (استوديو اللحظة)، فتبقى أدوات المشغّل فوقه وحوله
+    else if(command==='video-frame'&&plain(value)&&['left','right','top','bottom'].every(k=>Number.isFinite(value[k])&&value[k]>=0&&value[k]<=.9)&&value.left+value.right<=.95&&value.top+value.bottom<=.95)
+      await Promise.all(['left','right','top','bottom'].map(k=>ipcCommand(state,['set_property',`video-margin-ratio-${k}`,value[k]])));
     else if(command==='subtitle-position'&&Number.isFinite(value)&&value>=0&&value<=100)await ipcCommand(state,['set_property','sub-pos',value]);
     else if(command==='subtitle-background'&&['shadow','box'].includes(value)){
       // «ظل» = حدود وظل (افتراضي mpv)، «خلفية داكنة» = صندوق نصف شفاف خلف السطر كما في الجوال
@@ -1433,11 +1454,26 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
    * بلا صوت ولا نافذة، مرة لكل 10 ث ومحفوظ للجلسة. التورنت: فقط حيث القطع نازلة أصلًا، فلا يطلب المحرك قطعًا جديدة
    * تزاحم المشاهدة. طلب واحد في كل لحظة والأحدث يفوز.
    */
-  async function previewFrame({session,positionMs}={}){
+  /** الإطار الظاهر الآن صورةً («اللحظة»: الصورة الثابتة على البطاقة، وغلاف الانتقال). من mpv نفسه: لا قفزة ولا نافذة ثانية. */
+  async function momentStill({session}={}){
+    const s=current;
+    if(!s||s.session!==session||s.stopped||!s.ready)return {available:false};
+    const dir=await fs.mkdtemp(join(tmpdir(),'vantara-still-'));
+    try{
+      const file=join(dir,'still.jpg');
+      await ipcCommand(s,['set_property','screenshot-jpeg-quality',78]);
+      await ipcCommand(s,['screenshot-to-file',file,'video']);
+      return {available:true,positionMs:s.progress.position??0,src:`data:image/jpeg;base64,${(await fs.readFile(file)).toString('base64')}`};
+    }catch{return {available:false};}
+    finally{await rm(dir,{recursive:true,force:true}).catch(()=>{});}
+  }
+  /** `stepMs`: دقة الموضع. شريط التقدم كل 10 ث، وشريط «اللحظة» كل ثانية أو ثانيتين. */
+  async function previewFrame({session,positionMs,stepMs=10000}={}){
+    const step=Number.isFinite(stepMs)?Math.max(1000,Math.min(10000,Math.round(stepMs))):10000;
     const s=current;
     if(!s||s.session!==session||s.stopped||!s.ready||!s.playUrl)return {available:false};
     const duration=Number(s.progress.duration)||0;
-    const ms=Math.max(0,Math.round(Number(positionMs)/10000)*10000);
+    const ms=Math.max(0,Math.round(Number(positionMs)/step)*step);
     if(!Number.isFinite(ms))return {available:false};
     const seekMs=duration>0 ? Math.min(ms,Math.max(0,duration-1000)) : ms;
     if(s.thumbs.has(ms))return {available:true,positionMs:ms,src:s.thumbs.get(ms)};
@@ -1480,7 +1516,7 @@ export function createDesktopServices({userData,binaries,onEvent=()=>{},platform
     const name=String(host??'').toLowerCase();
     if(browserFetch&&/^[a-z0-9.-]+\.[a-z]{2,}$/.test(name))browserHosts.set(name,Date.now()+BROWSER_HOST_MS);
   }
-  return {requestResource,prewarmTorrent,startPlayback,stopPlayback,playbackCommand,inspectPlayback,previewFrame,smokeMpvBinding,trustBrowserHost,close};
+  return {requestResource,prewarmTorrent,startPlayback,stopPlayback,playbackCommand,inspectPlayback,previewFrame,momentStill,smokeMpvBinding,trustBrowserHost,close};
 }
 
 export function validateTorrentStorage(file,availableBytes) {

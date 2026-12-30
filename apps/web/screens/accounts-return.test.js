@@ -3,7 +3,7 @@ import { parseHTML } from 'linkedom';
 vi.mock('../lib/silk.js', () => ({ cachedSilkPalette: () => null, createSilk: () => ({ setPalette() {}, destroy() {} }), followImage: () => () => {}, silkPaletteForSrc: async () => null }));
 import { screenAccounts } from './accounts.js';
 
-// بعد قبول الجهاز في الخادم (قرار المالك، 5 ديسمبر 2026): «أنشئ حسابك» فوق، وتحته حسابات الخادم. لا سؤال «كنت هنا».
+// بعد قبول الجهاز في الخادم (قرار المالك، 5 ديسمبر 2026): حسابات الخادم و«أنشئ حسابك» في شاشة واحدة. لا سؤال «كنت هنا».
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -24,12 +24,15 @@ async function memberGate(sync) {
 }
 const OLD = { userId: 'old-1', username: 'sara', displayName: 'سارة', avatarKey: null, archived: true, protection: null };
 
-it('an admitted device sees «create your account» above the server accounts, while its approval allows one', async () => {
+// تغيّر عن قصد (30 ديسمبر 2026): كان «أنشئ حسابك» أبيض فوق الوجوه، فظنه المالك طريق حسابه القائم وهو يدخل من جهاز
+// ثانٍ. الآن الوجوه أولًا وزرها هو الأبيض، والإنشاء تحته ظاهر وأهدأ. ما يضمنه الاختبار باقٍ: يظهر ما دام القبول يسمح.
+it('an admitted device sees the server faces first, and «create your account» right below them while its approval allows one', async () => {
   const { document } = await memberGate({ memberAccounts: async () => ({ me: { userId: null, allowance: 1 }, accounts: [OLD] }) });
   const create = document.querySelector('.gate__create');
   expect(create?.textContent).toBe('أنشئ حسابك');
-  // It sits above the accounts, and no «were you here before» question is asked.
-  expect(create.previousElementSibling?.classList.contains('gate__brand')).toBe(true);
+  // It comes after the faces and their button, and no «were you here before» question is asked.
+  const order = [...document.querySelectorAll('.gate-flow, .gate__enter, .gate__create')].map((n) => n.className.split(' ')[0]);
+  expect(order).toEqual(['gate-flow', 'gate__enter', 'gate__create']);
   expect(document.querySelector('.vacct__title')).toBeNull();
   // The server accounts, archived ones included, are what the gate shows.
   expect(document.querySelector('.gate__status').textContent).toContain('مؤرشف');

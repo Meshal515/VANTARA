@@ -143,7 +143,7 @@ async function pagesScenario() {
   const tilt = await r0.evaluate(() => window.__indicatorOff());
   if (tilt > 2.5) fail('unified bar', `selection ${tilt.toFixed(1)}px off the Home button (tilted)`);
   await r0.evaluate(() => [...document.querySelectorAll('#bottomNav .nav')].find((n) => n.dataset.page === 'search')?.click());
-  const us = await until(r0, imagesContained, '.us-page', 5000);
+  const us = await until(r0, imagesContained, '#search.active', 5000); // صفحة البحث الواحدة حلّت محل ورقة البحث الموحد (قرار المالك: «اكتشف غير البحث»)
   if (!us.ok) fail('unified search', us.why);
   await u.close();
 }

@@ -5,6 +5,7 @@ import { createDesktopLobby, openDesktopRoomEntry } from './lobby.js';
 import { pendingInvitees } from '../lib/together/lobby.js';
 import { resolveArt } from '../lib/together/art.js';
 import { createOverlayLink } from './overlay-link.js';
+import { DUR, EASE, reduced, run } from '../v35/motion-system.js';
 const safeMessage=value=>String(value??'تعذر إكمال الطلب').replace(/(?:https?:\/\/|stremio:\/\/)[^\s]+/gi,'[رابط الخدمة]');
 const clock=ms=>{const s=Math.max(0,Math.floor((ms??0)/1000));return `${Math.floor(s/3600)?`${Math.floor(s/3600)}:`:''}${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;};
 /** Real native video occupies .desktop-player-video. Chromium controls live in
@@ -111,9 +112,33 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
       tone:info.section==='cinema'||info.media?.kind==='cinema'?'cinema':'anime',position,duration,paused,ready,buffering,seekDone,
       status:{text:status?.textContent??'',error:status?.dataset.error==='true'},total:Number(info.total)||0,episode:Number(info.episode)||1,movie,canChangeEpisode:info.canChangeEpisode!==false,
       sources:info.sources??[],candidate:info.candidate??null,art:{backdrop:httpsArt(info.backdrop)??httpsArt(info.media?.banner),logo:httpsArt(info.logo)??httpsArt(info.media?.logo)},loadProgress,loadEpoch,quality:q,serverCode:code,subtitles:subtitleTrackList,audio:audioTrackList,speed:speedValue,fit:fitValue,volume:volumeValue,fullscreen,
-      thumb:thumbInfo,ended,canRecommend:info.canRecommend===true,friends:Array.isArray(info.friends)?info.friends:[],skip:skipLabel,skipStatus:playerInfo?.section==='cinema'?null:skipStatusText(skipResult,skipPending,sec=>{const s=Math.max(0,Math.floor(sec));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;}),skipPending,net:netInfo,bufferedMs:Number.isFinite(netInfo?.aheadMs)?position+netInfo.aheadMs:null,diskMs:Number.isFinite(netInfo?.diskAheadMs)?position+netInfo.diskAheadMs:null,people:overlayPeople(),room:overlayRoom(),synced:!!info.synced,subtitleDelay:subDelay,subtitleSize:subSize,subtitlePosition:subPos,subtitleBackground:subBg,together:!!info.together,videoOffsetMs:Number(info.videoOffsetMs)||0,...(overlayServers?{routes:overlayRoutes??[],routesDone:overlayRoutesDone}:{})};
+      thumb:thumbInfo,ended,clip:info.clip??null,canRecommend:info.canRecommend===true,canMoment:info.canMoment===true&&!info.together,season:info.season??null,friends:Array.isArray(info.friends)?info.friends:[],skip:skipLabel,skipStatus:playerInfo?.section==='cinema'?null:skipStatusText(skipResult,skipPending,sec=>{const s=Math.max(0,Math.floor(sec));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;}),skipPending,net:netInfo,bufferedMs:Number.isFinite(netInfo?.aheadMs)?position+netInfo.aheadMs:null,diskMs:Number.isFinite(netInfo?.diskAheadMs)?position+netInfo.diskAheadMs:null,people:overlayPeople(),room:overlayRoom(),synced:!!info.synced,subtitleDelay:subDelay,subtitleSize:subSize,subtitlePosition:subPos,subtitleBackground:subBg,together:!!info.together,videoOffsetMs:Number(info.videoOffsetMs)||0,...(overlayServers?{routes:overlayRoutes??[],routesDone:overlayRoutesDone}:{})};
   };
   const switchTo=async(id,find)=>{const rev=revision,choice=++sourceRevision;try{const selected=await find();if(session===id&&revision===rev&&sourceRevision===choice&&selected?.candidate)await engine.switchSource({session:id,candidate:selected.candidate,position});}catch(error){if(session===id&&revision===rev&&sourceRevision===choice)tell(error.message,true);}};
+  // ───── «اللحظة» (overlay-moment.js): الفيديو يبقى يعمل، ويدور داخل المقطع، ثم يعود إلى موضعه وحاله ─────
+  let studio=null;
+  async function momentThumb(id,ms){
+    const rev=revision;let frame=null;
+    try{frame=await bridge.previewFrame?.({session:id,positionMs:ms,stepMs:1000});}catch{/* الشريط يكمل بلا هذه الصورة */}
+    if(session!==id||revision!==rev||!studio)return;
+    thumbInfo={ms,src:frame?.available&&frame.src?frame.src:null};link?.push(true);
+  }
+  const momentCommand=(id,name,value)=>{
+    if(name==='moment-open'){studio={position,paused};return;}
+    if(!studio)return;
+    switch(name){
+      case 'moment-frame':if(value&&typeof value==='object')void command('video-frame',value);break;
+      case 'moment-loop':
+        void command('loop',value&&Number.isFinite(value.start)&&value.end>value.start?{start:value.start,end:value.end}:null);
+        if(value)void command('seek',Math.max(0,value.start));
+        void command('pause',false);break;
+      case 'moment-scrub':if(Number.isFinite(value)){void command('loop',null);void command('pause',true);void command('seek',Math.max(0,value));}break;
+      case 'moment-still':if(Number.isFinite(value)){void command('loop',null);void command('pause',true);void command('seek',Math.max(0,value));}break;
+      case 'moment-thumb':if(Number.isFinite(value))void momentThumb(id,Math.max(0,value));break;
+      case 'moment-send':void Promise.resolve().then(()=>engine.queueMoment?.({session:id,...value})).catch(error=>tell(error.message,true));break;
+      case 'moment-close':{const back=studio;void command('loop',null);void command('seek',back.position);void command('pause',back.paused);thumbInfo=null;break;}
+    }
+  };
   async function requestThumb(id, value) {
     if (!ready || !Number.isFinite(value) || typeof bridge.previewFrame !== 'function') return;
     const positionMs = Math.round(value / 10000) * 10000;
@@ -128,6 +153,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
   }
   const overlayCommand=message=>{
     const id=session,value=message.value;if(!id)return;
+    if(message.name.startsWith('moment-'))return momentCommand(id,message.name,value);
     switch(message.name){
       case 'retry':void retry();break;
       case 'pause':void command('pause',!!value);break;
@@ -162,6 +188,8 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
       case 'subtitle-position':if(Number.isFinite(value)&&value>=0&&value<=100){subPos=value;void command('subtitle-position',value);link?.push(true);}break;
       case 'audio-select':if(Number.isSafeInteger(value))void command('audio-select',value);break;
       case 'skip':skipButton?.click();break;
+      case 'clip-again':if(playerInfo?.clip){ended=false;void command('seek',playerInfo.clip.start);void command('pause',false);link?.push(true);}break;
+      case 'clip-on':ended=false;void Promise.resolve(engine.endClip?.({session:id})).then(()=>sources()).catch(error=>tell(error.message,true));link?.push(true);break;
       case 'video-offset':if(Number.isFinite(value)&&Math.abs(value)<=120000&&typeof engine.setVideoOffset==='function')void Promise.resolve(engine.setVideoOffset({session:id,ms:value})).then(()=>sources(),error=>tell(error.message,true));break;
       case 'key':if(typeof value==='string')keyboard({key:value,target:{},preventDefault(){}});break;
     }
@@ -213,7 +241,7 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
     }catch{}}
   function open(event){
     if(panel&&session===event.session){revision++;ended=false;thumbInfo=null;skipController?.abort();skipKey=null;skipResult=null;duration=0;ready=false;failed=false;loadProgress=0;loadEpoch++;netInfo=freshNet(netInfo);tell('');void sources();return;}
-    dismiss();previousFocus=doc.activeElement;session=event.session;loadProgress=0;loadEpoch++;position=0;duration=0;paused=false;ready=false;failed=false;buffering=false;ended=false;thumbInfo=null;netInfo=freshNet(null);skipLabel=null;subtitleTrackList=[];audioTrackList=[];speedValue=1;fitValue='fit';subDelay=0;subSize=40;subPos=100;subBg='shadow';titleText=event.title??'VANTARA';
+    dismiss();studio=null;previousFocus=doc.activeElement;session=event.session;loadProgress=0;loadEpoch++;position=0;duration=0;paused=false;ready=false;failed=false;buffering=false;ended=false;thumbInfo=null;netInfo=freshNet(null);skipLabel=null;subtitleTrackList=[];audioTrackList=[];speedValue=1;fitValue='fit';subDelay=0;subSize=40;subPos=100;subBg='shadow';titleText=event.title??'VANTARA';
     ensureStyles();
     panel=node('section',null,{class:'desktop-player pwa-player pp--shown v35','aria-label':'مشغل VANTARA'});
     const header=node('header');header.append(iconButton('عودة','close','back',()=>void close()),node('h2',event.title??'VANTARA'));
@@ -273,6 +301,8 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
   const tracks=(select,items,off=false)=>{if(!select)return;select.replaceChildren();if(off)select.append(node('option','إيقاف الترجمة',{value:'off'}));for(const track of items){const option=node('option',`${track.label}${track.lang&&track.lang!=='und'?` · ${track.lang}`:''}`,{value:track.id});if(track.selected)option.setAttribute('selected','');select.append(option);}select.disabled=!items.length;};
   const off=bridge.onEvent(event=>{
     if(event.type==='window/fullscreen'){fullscreen=event.enabled===true;viewport();g.requestAnimationFrame?.(()=>viewport());link?.push(true);return;}
+    // «اللحظة» تعمل في مكان بطاقتها: لا لوحة مشغّل حتى تكبر (momentGrow)
+    if(engine.isMoment?.({session:event.session}))return;
     if(event.type==='playback/preparing')open(event);
     if(event.session!==session)return;
     // نهاية الحلقة: المشغل يبقى على آخر إطار، والطبقة تعرض «الحلقة التالية» بعدّ تنازلي (كالـAPK)
@@ -292,6 +322,18 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
     if(event.type==='playback/error'){ready=false;failed=true;tell(event.message,true);viewport();update();}
     if(event.type==='playback/closed'){if(failed||roomState?.visible&&roomState.failed){viewport();return;}viewport(true);dismiss();if(fullscreen){fullscreen=false;void bridge.playerFullscreen({enabled:false});}}
   });
+  /** البطاقة نفسها تكبر إلى المشغّل: مستطيل الفيديو يتحرك من مكانها إلى الشاشة، ونافذة mpv تتبعه في كل إطار، والفيديو يعمل. */
+  const growListener=engine.addListener?.('momentGrow',event=>{
+    open({session:event.session,title:event.title});
+    ready=true;failed=false;position=event.position??0;duration=event.duration??0;video.querySelector('.desktop-player-placeholder')?.remove();tell('');update();void sources();
+    const from=event.rect,to=video.getBoundingClientRect();
+    if(!from||!to.width||reduced()){viewport();return;}
+    panel.classList.add('desktop-player--growing');
+    const id=session,move=run(video,[{transform:`translate(${from.x-to.left}px, ${from.y-to.top}px) scale(${from.width/to.width}, ${from.height/to.height})`},{transform:'none'}],{duration:DUR.big,easing:EASE.move});
+    const until=performance.now()+DUR.big+34;
+    const follow=()=>{if(session!==id)return;viewport();if(performance.now()<until)g.requestAnimationFrame(follow);else{move?.cancel?.();panel?.classList.remove('desktop-player--growing');viewport();}};
+    follow();
+  });
   const routeListener=engine.addListener?.('route',event=>{if(event?.session&&event.session!==session)return;void sources();void refreshServers();});
   const preparedListener=engine.addListener?.('prepared',event=>{if(event?.session===session){void sources();void refreshServers();}});
   const togetherListener=engine.addListener?.('desktopTogether',event=>{
@@ -309,5 +351,5 @@ export function installDesktopPlayer({g=globalThis,bridge=g.VantaraDesktop,engin
   const setVolume=v=>{volumeValue=Math.max(0,Math.min(100,Math.round(v)));if(volumeValue>0)lastVolume=volumeValue;void command('volume',volumeValue);link?.push(true);};
   const keyboard=e=>{if(entryView?.active&&e.key==='Escape'){e.preventDefault();entryView.leave();return;}if(!panel||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName))return;if([' ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','f','F','m','M','F11','Escape'].includes(e.key))e.preventDefault();if(e.key==='ArrowUp'||e.key==='ArrowDown'){setVolume(volumeValue+(e.key==='ArrowUp'?5:-5));return;}if(e.key==='m'||e.key==='M'){if(volumeValue>0){lastVolume=volumeValue;setVolume(0);}else setVolume(lastVolume||100);return;}if(e.key==='F11'){panel.querySelector('[data-action="fullscreen"]')?.click();return;}if(e.key===' ')void command('pause',!paused);if(e.key==='ArrowLeft')void command('seek',Math.max(0,position-10000));if(e.key==='ArrowRight')void command('seek',Math.min(duration||position+10000,position+10000));if(e.key==='f'||e.key==='F')panel.querySelector('[data-action="fullscreen"]').click();if(e.key==='Escape'&&roomModal){closeRoomSheet();return;}if(e.key==='Escape'&&settings&&!settings.hidden){settings.hidden=true;viewport();return;}if(e.key==='Escape')fullscreen?panel.querySelector('[data-action="fullscreen"]').click():void close();};
   g.addEventListener?.('keydown',keyboard);g.addEventListener?.('resize',viewport);
-  return {close,dispose(){entryView?.destroy();void close();off?.();void routeListener?.remove?.();void preparedListener?.remove?.();void togetherListener?.remove?.();void noticeListener?.remove?.();void entryListener?.remove?.();g.removeEventListener?.('keydown',keyboard);g.removeEventListener?.('resize',viewport);}};
+  return {close,dispose(){entryView?.destroy();void close();off?.();void routeListener?.remove?.();void preparedListener?.remove?.();void togetherListener?.remove?.();void noticeListener?.remove?.();void entryListener?.remove?.();void growListener?.remove?.();g.removeEventListener?.('keydown',keyboard);g.removeEventListener?.('resize',viewport);}};
 }

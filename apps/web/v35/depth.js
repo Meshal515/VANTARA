@@ -24,6 +24,8 @@ const wide = (sel) => ({ sel, at: 'hero', range: [0, 0.62], p: 1400, y: [0, 190]
 const covers = (k = 1) => ({ sel: '.mg-stage', at: 'hero', range: [0, 0.5], p: 900, y: [0, 14 * k], z: [0, -300 * k], rx: [0, 34 * k], o: [1, 0.1 + 0.4 * (1 - k)] });
 
 export const DEPTH_SPECS = Object.freeze({
+  // «اكتشف»: المشهد كبنر الرئيسية، وسطح الشريط يظهر حين يمر المحتوى تحته
+  discover: Object.freeze({ scene: [scene('.dw-scene-art', 0.7), front('.dw-lift', 0.7), { sel: '.dw-bar-bg', range: [0.34, 0.52], o: [0, 1] }] }),
   home: Object.freeze({
     'anime-cinematic': [scene('.ah-art'), front('.ah-lift')],
     'cinema-cinematic': [scene('.cn-bill-stage'), front('.cn-bill-lift')],
@@ -105,6 +107,7 @@ export const DEPTH_SPECS = Object.freeze({
  * المحتوى). المحرك نفسه؛ صف هنا يحل محل صف الجوال على شاشة ≥1024 بمؤشر دقيق فقط.
  */
 export const DESKTOP_DEPTH_SPECS = Object.freeze({
+  discover: Object.freeze({ scene: [scene('.dw-scene-art', 0.3), front('.dw-lift', 0.4), { sel: '.dw-bar-bg', range: [0.4, 0.62], o: [0, 1] }] }),
   // «الموحد» «منصة العرض»: الملصق في المركز يتراجع قليلًا والمحتوى يصعد نحوه (هوية الجوال بلغة الكمبيوتر)
   anime: Object.freeze({
     unified: [{ sel: '.aw-hero', at: 'self', range: [0, 0.8], p: 1200, y: [0, 26], z: [0, -70], o: [1, 0.86] }],

@@ -16,11 +16,14 @@ import { closeFriends, mountFriends, readFriends } from './friends-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
+import { armDiscover, closeDiscover, mountDiscover, readDiscover } from './discover-stage.mjs';
+import { closeMoment, mountMoment, pixels, readMoment } from './moment-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
 import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { pasteWrongKey, translateJourney } from './translate-stage.mjs';
-import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
+import { closeServerStage, mountEmptyServers, mountMembers, readButtons, runEntryFaces } from './server-stage.mjs';
+import { readWelcomeWall, runChooser } from './entry-stage.mjs';
 import { arrangeHome, forgetArranged, leaveLook, openLook, readArranged } from './settings-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
@@ -128,6 +131,37 @@ await journey('الترحيب وخوادم فارغة (23 ديسمبر): الب�
   await page.evaluate(closeServerStage);
   if (choices.map((b) => b.text).join() !== 'الانضمام لخادم,إنشاء خادم' || choices.some(bad)) throw new Error('خوادم فارغة: ' + JSON.stringify(choices));
   return { cards, choices };
+});
+
+await journey('جدار الترحيب (30 ديسمبر): ينتهي الدخول من الشعار، والأعمال مرسومة وتمشي فوق الكلام', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const out = await page.evaluate(readWelcomeWall);
+  await page.screenshot({ path: join(OUT, 'welcome-wall.png') }).catch(() => {});
+  if (out.cover || out.art < 1 || (!out.moving && !out.reduced) || out.wide > 0 || out.line < out.screen * 0.15) throw new Error('جدار الترحيب: ' + JSON.stringify(out));
+  return out;
+});
+
+await journey('اختر فانتاراك (30 ديسمبر): ثلاثة أسئلة على معاينة حية، كل ضغطة تنقل وتحفظ، ولا يبقى منه شيء', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const out = await page.evaluate(runChooser);
+  const bad = out.steps.filter((s) => !s.image || !s.skip || s.options.some((b) => !b.seen || b.height < 44));
+  if (!out.live || out.steps.length !== 3 || new Set(out.steps.map((s) => s.question)).size !== 3 || bad.length || out.left || out.saved.home !== 'cinematic' || out.saved.style?.anime !== 'screen') throw new Error('اختر فانتاراك: ' + JSON.stringify(out));
+  return out;
+});
+
+await journey('الدخول من جهاز ثانٍ (30 ديسمبر): رقم الطلب ظاهر وهو رقم المالك، والوجه مرسوم وزره في متناول الإبهام، ولوحة رمزه بوجهه', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const out = await page.evaluate(runEntryFaces);
+  await page.screenshot({ path: join(OUT, 'entry-faces.png') }).catch(() => {});
+  await page.evaluate(closeServerStage);
+  const lost = [];
+  if (!out.number.seen || out.number.text !== out.number.owner) lost.push('رقم الطلب');
+  if (!out.check.seen || out.check.disabled || out.check.text !== 'تحقق من الموافقة') lost.push('زر التحقق');
+  if (!out.face.seen || !out.face.decoded || out.face.width < 120) lost.push('الوجه');
+  if (!out.enter.seen || out.enter.bottom > out.screen) lost.push('زر المتابعة');
+  if (!out.pinFace.seen || !out.pinKey.seen) lost.push('لوحة الرمز');
+  if (lost.length) throw new Error(lost.join('، ') + ': ' + JSON.stringify(out));
+  return out;
 });
 
 await journey('إدارة أعضاء الخادم (23 ديسمبر): عشرة أعضاء في ورقة تُمرَّر، والعضو يُفتح داخلها، والإيقاف بلمسة حقيقية يبدّل زره', async () => {
@@ -562,6 +596,34 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
   return { swipes, opened };
 });
 
+await journey('اكتشف (30 ديسمبر): البنر يمشي مع إصبع حقيقي، وإن رجع إلى بدايته لا يومض العمل التالي، والسحبة الكاملة تطوي المشهد كتابًا', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const at = await page.evaluate(mountDiscover);
+  const px = (v) => Math.round(v * at.dpr), y = px(at.y);
+  const seen = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(seen)}`); };
+  seen.start = await page.evaluate(readDiscover);
+  if (seen.start.on !== 'cinema:1' || seen.start.windows !== 1) fail('بنر اكتشف لم يُرسم');
+  // يمشي بإصبعه ثم يعود إلى نقطته تمامًا ويفلت
+  await page.evaluate(armDiscover);
+  const path = [0, 12, 26, 42, 60, 42, 26, 12, 0].map((d) => px(at.x + d));
+  await device.shell([`input motionevent DOWN ${path[0]} ${y}`, ...path.slice(1).map((x) => `input motionevent MOVE ${x} ${y}`), `input motionevent UP ${path[0]} ${y}`].join(' && '));
+  await new Promise((r) => setTimeout(r, 1200));
+  seen.back = await page.evaluate(readDiscover);
+  if (seen.back.on !== 'cinema:1' || seen.back.others || seen.back.opened) fail('سحب رجع إلى بدايته أظهر عملًا آخر');
+  // سحبة كاملة: المشهد ينطوي كتابًا، ولا تبقى نافذة ولا صورة زائدة
+  await page.evaluate(armDiscover);
+  await device.shell(`input swipe ${px(at.x - 60)} ${y} ${px(at.x + 110)} ${y} 500`);
+  await new Promise((r) => setTimeout(r, 1600));
+  seen.next = await page.evaluate(readDiscover);
+  await page.screenshot({ path: join(OUT, 'discover-book.png') }).catch(() => {});
+  if (seen.next.on !== 'manga:2' || !seen.next.book || seen.next.width > 80) fail('السحبة لم تطوِ المشهد كتابًا');
+  if (!seen.next.others || seen.next.moved < 0.05) fail('التحوّل لم يُرَ: بدّل بلا حركة');
+  if (seen.next.windows !== 1 || seen.next.plates !== 1 || seen.next.texts !== 1 || seen.next.opened) fail('بقي أثر بعد الحركة');
+  await page.evaluate(closeDiscover);
+  return seen;
+});
+
 await journey('بنر الرئيسية (30 ديسمبر): السينمائي يملأ الشاشة، ويغوص بعمق مع إصبع حقيقي ويعود، والمانجا لا يلف وحده، وترويسة السينما كأخواتها وزرها يُلمس فوق البنر', async () => {
   const page = await appPage(device, PKG, 60_000);
   await page.evaluate(() => document.getElementById('designStage')?.remove()); // رحلة سقطت قبل أن تُغلق مسرحها
@@ -680,6 +742,68 @@ await journey('الرئيسية تحت البنر (30 ديسمبر): أزرار 
   if (seen.gap < 0 || seen.gap > 6) throw new Error('فراغ بين الاسم والسطر الثاني: ' + JSON.stringify(seen));
   if (!seen.book) throw new Error('«تابع القراءة» بلا كتاب ظاهر: ' + JSON.stringify(seen));
   return seen;
+});
+
+await journey('«اللحظة» (30 ديسمبر): مقطع من صديق يتجهز قبل الضغط، ويعمل في مكان بطاقته بلمسة واحدة، ويكبر إلى المشغّل من موضعه ويرجع إليها، وبلا مصدر تقول ذلك', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  const sha = process.env.GITHUB_SHA ?? 'main';
+  const video = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY ?? 'meshal515/VANTARA'}/${sha}/android/app/src/androidTest/assets/addon-torrent-proof.mp4`;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const steps = {};
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(steps).slice(0, 1500)}`); };
+  const read = () => page.evaluate(readMoment);
+  const until = async (test, ms, why) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await read(); if (test(v)) return v; await wait(120); } steps.last = v; fail(why); };
+  const tap = (v, x, y) => device.shell(`input tap ${Math.round(x * v.dpr)} ${Math.round((y + v.inset) * v.dpr)}`);
+  const middle = (v) => [v.stage.x + v.stage.width / 2, v.stage.y + v.stage.height / 2];
+  const onScreen = async (v, name) => { const png = await device.screenshot({ path: join(OUT, `${name}.png`) }); return pixels(png, { x: v.stage.x * v.dpr, y: (v.stage.y + v.inset) * v.dpr, width: v.stage.width * v.dpr, height: v.stage.height * v.dpr }); };
+  const resumed = async () => (await device.shell('dumpsys activity activities | grep -m1 ResumedActivity')).toString();
+  try {
+    await page.evaluate(mountMoment, { video });
+    const list = await read();
+    if (list.row) await tap(list, list.row.x, list.row.y);
+    // تتجهز وحدها: لا لمسة على البطاقة
+    const ready = steps.ready = await until((v) => v.phase === 'ready' && v.still, 45_000, 'لم تتجهز وحدها');
+    if (!ready.seen || ready.stars !== 5 || !/نواف|رشّح|Journey/.test(ready.text)) fail('البطاقة غير ظاهرة أو بلا نجومها');
+    await tap(ready, ...middle(ready));
+    const playing = await until((v) => v.phase === 'playing', 5_000, 'الضغطة لم تشغّلها');
+    // من اللمسة كما سجّلها المتصفح نفسه إلى أول «يعمل» من المشغّل
+    const t = playing.log.findLast((x) => x.phase === 'playing');
+    await wait(700);
+    steps.inPlace = await onScreen(playing, 'moment-in-place');
+    if (steps.inPlace.colors < 4 || steps.inPlace.light < 0.3) fail('الفيديو غير ظاهر في مكان البطاقة');
+    if (/PlayerActivity/.test(await resumed())) fail('فُتح المشغّل الكامل بدل أن يعمل في مكانه');
+    const before = await read();
+    await tap(before, ...middle(before));
+    // يكبر: لا لحظة سوداء. لقطات متتابعة من الجهاز أثناء الانتقال
+    steps.grow = [];
+    for (let i = 0; i < 8; i++) { const png = await device.screenshot(); const p = await pixels(png, { x: 0, y: 0, width: 1e5, height: 1e5 }, 40); steps.grow.push(Math.round(p.light * 100)); if (/PlayerActivity/.test(await resumed()) && i > 2) break; }
+    const end = Date.now() + 10_000;
+    while (!/PlayerActivity/.test(await resumed())) { if (Date.now() > end) fail('المشغّل لم يفتح'); await wait(150); }
+    await wait(900);
+    await device.screenshot({ path: join(OUT, 'moment-grown.png') });
+    if (steps.grow.some((x) => x < 4)) fail('شاشة سوداء أثناء الانتقال');
+    // نهاية المقطع: «أكمل الحلقة» و«أعد المقطع»
+    await wait(7_500);
+    await device.shell('uiautomator dump /sdcard/moment.xml');
+    const tree = (await device.shell('cat /sdcard/moment.xml')).toString();
+    await device.screenshot({ path: join(OUT, 'moment-ended.png') });
+    if (!/أكمل الحلقة/.test(tree) || !/أعد المقطع/.test(tree)) fail('نهاية المقطع بلا فعليها');
+    await device.shell('input keyevent 4');
+    await wait(1_600);
+    await device.screenshot({ path: join(OUT, 'moment-returned.png') });
+    const back = steps.back = await read();
+    if (/PlayerActivity/.test(await resumed()) || !back.seen) fail('الرجوع لم يُعد البطاقة ظاهرة');
+    await page.evaluate(closeMoment);
+    // بلا مصدر: البطاقة نفسها تقولها ومعها الزر
+    await page.evaluate(mountMoment, { video: null });
+    const again = await read();
+    if (again.row) await tap(again, again.row.x, again.row.y);
+    steps.none = await until((v) => v.phase === 'nosource', 30_000, 'بلا مصدر ولم تقل ذلك');
+    await device.screenshot({ path: join(OUT, 'moment-nosource.png') });
+    if (!/ما عندك مصدر لهذا العمل/.test(steps.none.text) || !steps.none.acts.includes('أضف مصدرًا')) fail('جملة «بلا مصدر» أو زرها غائب');
+    const first = ready.log.find((x) => x.phase === 'finding');
+    return { readyAloneMs: ready.log.find((x) => x.phase === 'ready').ms - first.ms, playingAt: t?.ms ?? null, inPlace: steps.inPlace, grow: steps.grow };
+  } finally { await page.evaluate(closeMoment).catch(() => {}); }
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {

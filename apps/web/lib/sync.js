@@ -2104,6 +2104,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const out = await securityCall('/v1/security/events');
     return out.data?.events ?? [];
   }
+  /** «هذا أنا»: يُغلق التنبيه للحساب كله، فلا تسأل عنه بقية أجهزته. خادم قديم لا يعرفه: يبقى التأكيد على هذا الجهاز. */
+  async function confirmSecurityEvent(eventId) {
+    return securityCall('/v1/security/confirm', { eventId });
+  }
   /** يلغي تغييرًا أمنيًا: كلمة المرور والرمز كما كانا، والجهاز الذي أجراه يخرج. */
   async function undoSecurityEvent(eventId) {
     return securityCall('/v1/security/undo', { eventId });
@@ -2527,6 +2531,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     listDevices,
     revokeDevice,
     securityEvents,
+    confirmSecurityEvent,
     undoSecurityEvent,
     addTrustedMember,
     removeTrustedMember,

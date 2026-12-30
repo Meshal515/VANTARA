@@ -47,6 +47,7 @@
 | `DUR.page` | 400ms | الصفحات (`page-motion.js`، قرار المالك 13 نوفمبر) |
 | `DUR.big` | 420ms | انتقال كبير: الأقسام وتصغير الشريط |
 | `DUR.expand` | 560ms | اتساع البنر (`hero-expand.js`): مسافة طويلة بعرض الشاشة |
+| `DUR.join` | 780ms | الوصل: شيء واحد يتحوّل إلى التالي من موضعه (`shared-element.js`) |
 | `EASE.enter` | `cubic-bezier(.16,1,.3,1)` | دخول ناعم |
 | `EASE.exit` | `cubic-bezier(.4,0,1,1)` | خروج حاسم |
 | `EASE.move` | `cubic-bezier(.65,0,.35,1)` | انتقال متناظر |
@@ -64,6 +65,9 @@
 | حاوية المحتوى المتبدّل | `data-motion-host` (اختياري) | وإلا فأقرب `.page-body` أو `.settings-wide-content` أو `.look-picker` |
 | **M07** ظهور المحتوى | `reveal(nodes)` أو `data-reveal` مع `revealIn()` | مرة لكل عنصر، ولا يعيد تحريك ما ظهر |
 | **M10** الضغط | `press(el)` | |
+| **الوصل** بين مشهدين أو غلاف ومشهد | `createJoint(host)` في `shared-element.js` | `go(spec, { turn, lift, flip })` ينقلها من حيث هي الآن. `held` مع `seek` و`release` للسحب بالإصبع |
+| الوصل بين صفحتين | `createFlight(root)` | `join(from, to, { images, melt })`: `melt` هو العنصر الحقيقي في الوجهة، يذوب فيه الطائر فلا يحل تظليلها فجأة. و`text(node, textPose(قديم))` ينقل الاسم كلمة كلمة. ويُزال وحده |
+| ما يبقى بين قائمتين | `flipKeyed(root, mutate)` | مفتاح `data-join` على العنصر، و`data-join-art` على صورته، و`data-join-text` على نصه |
 | شريط تقدّم زمني | `fill(bar, ms)` | يرجع `kill` و`pause` و`resume` |
 
 نوع تبويب جديد: أضف صنفه إلى `TAB_SELECTOR` مرة واحدة، أو أعطه `role="tab"`.

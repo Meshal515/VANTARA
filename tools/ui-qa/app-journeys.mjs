@@ -11,12 +11,12 @@ const text = (p, sel = 'body') => p.evaluate((sel) => document.querySelector(sel
 async function open(o = {}) {
   const h = await launchApp(o); const p = h.page;
   await p.goto(h.origin); await p.waitForSelector('.vwel__card--secondary'); await sleep(2600);
-  await p.click('.vwel__card--secondary'); await p.click('.gate-empty-plus'); await p.waitForSelector('.vacct__input'); await sleep(400);
-  await p.locator('.vacct__input:visible').first().fill('مجرّب'); await p.click('.vacct__create'); await homeShown(p); await sleep(2500);
+  await p.click('.vwel__card--secondary'); await p.waitForSelector('.vacct__input'); await sleep(400);
+  await p.locator('.vacct__input:visible').first().fill('مجرّب'); await p.click('.vacct__create'); await p.click('.vchoose.is-live .vchoose__skip', { timeout: 20000 }); await homeShown(p); await sleep(2500);
   return h;
 }
 const section = async (p, id) => { await p.click('#sectionSwitch'); await sleep(500); await p.click(`#secOpt-${id}`); await sleep(2000); };
-const settings = async (p, name) => { await p.evaluate(() => document.querySelector('#bottomNav [data-arg="settings"]').click()); await sleep(500); await p.evaluate((n) => [...document.querySelectorAll('.settings-cats .setting')].find((b) => b.textContent.trim().startsWith(n)).click(), name); await sleep(700); };
+const settings = async (p, name) => { await p.evaluate(() => document.querySelector('#bottomNav [data-arg="settings"]').click()); await sleep(500); await p.evaluate((n) => [...document.querySelectorAll('.sg-row, .settings-cats .setting')].find((b) => b.textContent.trim().startsWith(n)).click(), name); await sleep(700); };
 async function journey(name, options, run) {
   if (only && !name.includes(only)) return;
   const h = await open(options);

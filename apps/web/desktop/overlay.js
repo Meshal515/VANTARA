@@ -2,6 +2,8 @@ import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 import { goldReport } from '../lib/deeptrace.js';
 import { syncGlass } from '../v35/glass.js';
 import { glyph } from '../v35/icons.js';
+import { createMomentStudio } from './overlay-moment.js';
+import { DUR, EASE } from '../v35/motion-system.js';
 
 // Glass (خيار المظهر): نافذة الأدوات صفحة مستقلة، فتقرأ الاختيار نفسه وتتبعه إن تغيّر من النافذة الرئيسية.
 // لا قراءة لخلفية هنا (الفيديو في نافذة mpv)، فالقواعد في player.css «مظهر زجاجي» بلا backdrop-filter.
@@ -54,6 +56,7 @@ export const ICON = {
   servers: solid(SOLID_D.servers),
   speed: solid(SOLID_D.speed),
   next: solid(SOLID_D.next),
+  moment: `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M3 7.6A3.6 3.6 0 0 1 6.6 4h1.1a1.2 1.2 0 0 1 0 2.4H6.6a1.2 1.2 0 0 0-1.2 1.2v8.8a1.2 1.2 0 0 0 1.2 1.2h1.1a1.2 1.2 0 0 1 0 2.4H6.6A3.6 3.6 0 0 1 3 16.4V7.6ZM21 7.6A3.6 3.6 0 0 0 17.4 4h-1.1a1.2 1.2 0 0 0 0 2.4h1.1a1.2 1.2 0 0 1 1.2 1.2v8.8a1.2 1.2 0 0 1-1.2 1.2h-1.1a1.2 1.2 0 0 0 0 2.4h1.1a3.6 3.6 0 0 0 3.6-3.6V7.6Z"/><path d="M9.4 8.9v6.2a1 1 0 0 0 1.52.85l5-3.1a1 1 0 0 0 0-1.7l-5-3.1A1 1 0 0 0 9.4 8.9Z"/></svg>`,
   check: solid(SOLID_D.check),
   hide: solid(SOLID_D.hide),
   full: solid(SOLID_D.full),
@@ -178,7 +181,9 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   const fullTop = iconButton('full', 'ملء الشاشة (F أو F11)', () => cmd('fullscreen'));
   const hideBtn = iconButton('hide', 'إخفاء الأدوات (H)', () => hideControls()); hideBtn.hidden = true;
   const topTools = el('div', 'pp-tools');
-  topTools.append(hideBtn, iconButton('users', 'شاهد مع أصدقائك', () => openRoom()), iconButton('crop', 'ملء الصورة (قصّ الحواف)', () => cmd('fit', state.fit === 'fill' ? 'fit' : 'fill')), fullTop, iconButton('more', 'المزيد', () => showMore()));
+  // «اللحظة»: فريم أو مقطع لصديق، من موضعك الآن. تظهر حين يوجد من يستلمها، وتغيب داخل الغرفة (القفز فيها يحرّك الجميع)
+  const momentBtn = iconButton('moment', 'أرسل هذه اللحظة', () => studio.open('clip')); momentBtn.hidden = true;
+  topTools.append(hideBtn, momentBtn, iconButton('users', 'شاهد مع أصدقائك', () => openRoom()), iconButton('crop', 'ملء الصورة (قصّ الحواف)', () => cmd('fit', state.fit === 'fill' ? 'fit' : 'fill')), fullTop, iconButton('more', 'المزيد', () => showMore()));
   top.append(iconButton('back', 'رجوع', () => cmd('close')), titles, topTools);
 
   // ── الأسفل ──
@@ -566,7 +571,8 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
       if (state.skipStatus) body.append(sheetRow('تخطي المقدمة والنهاية', state.skipStatus, { lead: 'next', onClick: () => showSkips() }));
       body.append(sheetRow('الشبكة', netSummary(), { lead: 'servers', onClick: () => showNetwork() }));
       // PlayerActivity.showMore: «رشّح الحلقة لصديق» ← «الجميع» ثم الأصدقاء، وتصله في المجلس
-      if (state.canRecommend) body.append(sheetRow(state.movie ? 'رشّح الفيلم لصديق' : 'رشّح الحلقة لصديق', 'تصله في المجلس ويفتحها من عندك', { lead: 'send', onClick: () => showRecommend() }));
+      if (state.canMoment) body.append(sheetRow(state.movie ? 'رشّح الفيلم لصديق' : 'رشّح الحلقة لصديق', 'بنجومك وكلمتك، لمن تختار', { lead: 'send', onClick: () => { closeSheet(); studio.open('whole'); } }));
+      else if (state.canRecommend) body.append(sheetRow(state.movie ? 'رشّح الفيلم لصديق' : 'رشّح الحلقة لصديق', 'تصله في المجلس ويفتحها من عندك', { lead: 'send', onClick: () => showRecommend() }));
       // PlayerActivity.showMore: «الحلقة التالية تلقائيًا» إيقاف/5/10/15 ث (الافتراضي 10)
       if (!state.movie && Number(state.total) > 1) {
         body.append(sectionLabel('الحلقة التالية تلقائيًا'));
@@ -664,6 +670,12 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   const toastEl = el('div', 'pp-toast'); toastEl.setAttribute('role', 'status'); toastEl.hidden = true; root.append(toastEl);
   let toastTimer = 0;
   function toast(text) { toastEl.textContent = text; toastEl.hidden = false; timers.clearTimeout(toastTimer); toastTimer = timers.setTimeout(() => { toastEl.hidden = true; }, 2600); }
+  const studio = createMomentStudio({ doc, root, cmd, timers, state: () => state, toast, icons: ICON, onClose: () => showControls() });
+  // «انتهى المقطع»: آخر إطار يبقى ويهدأ، والفعلان عليه. لا عدّ تنازليًا للحلقة التالية (المقطع وسط الحلقة)
+  const clipEnd = el('div', 'pp-clipend'); clipEnd.dir = 'rtl'; clipEnd.hidden = true;
+  const clipAct = (cls, label, name) => { const b = el('button', cls, label); b.type = 'button'; b.onclick = (e) => { e.stopPropagation(); clipEnd.hidden = true; cmd(name); }; return b; };
+  const clipOn = clipAct('pp-clipend__main', 'أكمل الحلقة', 'clip-on');
+  clipEnd.append(clipOn, clipAct('pp-clipend__again', 'أعد المقطع', 'clip-again')); root.append(clipEnd);
   // PlayerActivity.showSkips
   function showSkips() {
     openSheet('skips', 'تخطي المقدمة والنهاية', null, (body) => {
@@ -778,6 +790,8 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
   doc.addEventListener('keydown', (e) => {
     // F11 belongs to the focused transparent Electron child window, not the main renderer.
     if (e.key === 'F11') { e.preventDefault(); showControls(); cmd('fullscreen'); return; }
+    // «اللحظة» مفتوحة: Escape يرجعك إلى الفيديو، وبقية اختصارات المشغّل لا تعمل فوقها
+    if (studio.active) { if (e.key === 'Escape') { e.preventDefault(); studio.close(); } return; }
     if (e.key === 'Escape' && !sheet.hidden) { e.preventDefault(); closeSheet(); return; }
     if (!sheet.hidden) {
       if (e.key === 'Tab') {
@@ -915,6 +929,10 @@ export function createOverlayView(doc, send, { timers = globalThis } = {}) {
     const key=JSON.stringify(people.map(p=>[p.userId,p.name,p.avatarKey,p.state,p.host]));
     if(key!==peopleKey){peopleKey=key;peopleButton.replaceChildren(...faces);}
     peopleButton.setAttribute('aria-label',`في الغرفة ${people.length} · عرض المشاركين`);
+    momentBtn.hidden = !state.canMoment;
+    studio.update(state, previous);
+    const ended = Boolean(state.ready && state.ended && state.clip && Math.abs((state.position ?? 0) - state.clip.end) < 2000);
+    if (ended !== !clipEnd.hidden) { clipEnd.hidden = !ended; clipOn.textContent = state.movie ? 'أكمل الفيلم' : 'أكمل الحلقة'; if (ended) { hideControls(); clipEnd.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move }); } }
     audioBtn.hidden=!(state.audio??[]).length;
     nextBtn.hidden = state.movie || !(Number(state.total) > Number(state.episode));
     nextBtn.disabled = state.canChangeEpisode === false;
