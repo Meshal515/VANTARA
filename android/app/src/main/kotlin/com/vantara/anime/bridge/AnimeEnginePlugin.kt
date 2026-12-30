@@ -146,6 +146,7 @@ class AnimeEnginePlugin : Plugin() {
                 clipEndMs = (call.getDouble("clipEnd") ?: -1.0).toLong(),
                 fromMoment = call.getString("fromMoment"),
                 together = call.getObject("together")?.toString(),
+                tune = call.getObject("tune")?.toString(),
                 tappedAt = realtime("tapAt"),
                 pickedAt = realtime("pickedAt"),
                 uiOpenAt = realtime("uiOpenAt"),
@@ -221,7 +222,7 @@ class AnimeEnginePlugin : Plugin() {
     fun momentLoad(call: PluginCall) {
         val id = call.getString("id") ?: return call.reject("id مطلوب")
         val candidate = engine.session(call.getString("session") ?: "")?.take(call.getString("candidate") ?: "") ?: return call.reject("السيرفر لم يعد متاحًا")
-        onMoment(call) { it.load(id, candidate, (call.getDouble("start") ?: 0.0).toLong(), (call.getDouble("end") ?: 0.0).toLong()) }
+        onMoment(call) { it.load(id, candidate, (call.getDouble("start") ?: 0.0).toLong(), (call.getDouble("end") ?: 0.0).toLong(), com.vantara.anime.player.PlayerTune.parse(call.getObject("tune")?.toString())) }
     }
     @PluginMethod
     fun momentPlace(call: PluginCall) = onMoment(call) {

@@ -1145,6 +1145,7 @@ export function createCinema(deps) {
           title,
           animeId: key,
           section: 'cinema',
+          country: m.country ?? null,
           subtitleIdentity: { canonicalId: m.canonicalId ?? `cinema:${m.id}`, kind: m.type, externalIds: m.externalIds ?? { imdb: /^tt\d+$/.test(m.id) ? m.id : null }, season, episode: n },
           usageUserId: currentUser(),
           episode: m.type === 'movie' ? 1 : n,

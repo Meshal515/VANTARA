@@ -1,0 +1,62 @@
+// «اللغات» داخل APK الحقيقي (30 ديسمبر 2026): يُرتَّب صوت الأنمي من صفحة الإعدادات نفسها، ثم يُفتح المشغّل الأصلي على ملف مملوك
+// أوله روسي (tools/fixtures/languages.mkv)، وتُقرأ من شاشته قائمة الصوت: أي صف مختار. سياسة الروابط تمنع العناوين المحلية،
+// فالملف من مستودع المشروع العام.
+
+/** صفحة «اللغات» كما هي في الإعدادات، فوق التطبيق. */
+export async function openLanguages() {
+  const [{ renderTune }, { glyph }] = await Promise.all([import('/v35/settings/tune.js'), import('/v35/icons.js')]);
+  document.getElementById('tuneStage')?.remove();
+  const el = (t, c, v) => { const n = document.createElement(t); if (c) n.className = c; if (v != null) n.textContent = v; return n; };
+  const stage = el('div', 'v35');
+  stage.id = 'tuneStage'; stage.dir = 'rtl';
+  stage.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#000;padding:16px';
+  document.body.append(stage);
+  const sheet = (build) => { const b = el('div'); b.id = 'tuneSheet'; b.style.cssText = 'position:fixed;inset:0;background:#000;overflow:auto;padding:16px'; stage.append(b); build(b); };
+  renderTune(stage, { el, glyph, page: 'languages', wide: false, localMode: true, section: 'anime', art: () => null, toast() {}, openSheet: sheet, closeSheet: () => document.getElementById('tuneSheet')?.remove() });
+  await new Promise((r) => setTimeout(r, 500));
+}
+/** ما في القائمة الآن، والمعاينة: ماذا تقول إنه سيعمل، وهل هي ظاهرة. */
+export function readLanguages({ visibleSrc }) {
+  const visible = eval(visibleSrc), stage = document.getElementById('tuneStage');
+  const list = stage.querySelector('[data-pref="audio.anime"]');
+  return { order: [...list.querySelectorAll('.tn-item')].map((n) => n.dataset.id), shown: visible(list.querySelector('.tn-item')), says: stage.querySelector('.tn-file .is-on')?.textContent ?? null, stored: localStorage.getItem('vantara.prefs.v1') };
+}
+/** يرفع لغة إلى أول القائمة بمقبضها (لوحة المفاتيح)، أو يضيفها من الورقة إن لم تكن فيها. */
+export async function raiseLanguage(id) {
+  const stage = document.getElementById('tuneStage'), find = () => stage.querySelector(`[data-pref="audio.anime"] .tn-item[data-id="${id}"] .hs-grip`), wait = () => new Promise((r) => setTimeout(r, 120));
+  if (!find()) { stage.querySelector('[data-pref="audio.anime"] .tn-add').click(); await wait(); document.querySelector(`#tuneSheet .tn-lang[data-id="${id}"]`).click(); await wait(); document.getElementById('tuneSheet').remove(); }
+  for (let i = 0; i < 8 && stage.querySelector('[data-pref="audio.anime"] .tn-item').dataset.id !== id; i++) { find().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); await wait(); }
+}
+export const closeLanguages = () => document.getElementById('tuneStage')?.remove();
+
+/** يفتح المشغّل الأصلي من طريقه المعتاد (engine.open)، فالضبط يصله كما يصله من صفحة العمل. */
+export async function playLanguages({ video, episode }) {
+  const engine = await import('/lib/anime-engine.js');
+  const plugin = globalThis.Capacitor.Plugins.AnimeEngine;
+  const id = `journey-tune-${Date.now()}`, generation = `g${Date.now()}`;
+  const { session } = await plugin.prepare({ session: id, episode, copies: [], addonSources: ['addon|journey'], addonGeneration: generation });
+  await plugin.appendAddonStreams({ session, sourceId: 'addon|journey', name: 'ملف الاختبار', addonGeneration: generation, streams: [{ id: 'languages', url: video, type: 'mp4', title: '1080p' }] });
+  await plugin.finishAddonBatch({ session, sourceId: 'addon|journey', addonGeneration: generation }).catch(() => {});
+  for (let i = 0; i < 60 && !((await plugin.routes({ session })).routes ?? []).length; i++) await new Promise((r) => setTimeout(r, 100));
+  await engine.open({ session, title: 'Journey Languages', animeId: '990021', section: 'anime', episode, total: 12, position: 0 });
+}
+/** ما حُفظ بعد الاختيار من داخل المشغّل. */
+export async function savedLanguages() {
+  const { pref } = await import('/lib/prefs.js');
+  return { always: pref('audio.anime'), work: pref('audio.anime', { work: 'anime:990021' }), other: pref('audio.anime', { work: 'anime:990022' }) };
+}
+export const forgetLanguages = () => { for (const k of Object.keys(localStorage)) if (k.startsWith('vantara.prefs.')) localStorage.removeItem(k); };
+
+/** عناصر الشاشة الأصلية: النص، والمختار، والمكان. النص في ابن الصف، والاختيار على الصف: يُحمل إلى أبنائه. */
+export function nodes(xml) {
+  const out = [], open = [];
+  for (const m of xml.matchAll(/<node\b([^>]*?)(\/?)>|<\/node>/g)) {
+    if (m[0] === '</node>') { open.pop(); continue; }
+    const at = (k) => new RegExp(`\\b${k}="([^"]*)"`).exec(m[1])?.[1] ?? '';
+    const b = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(at('bounds')) ?? [0, 0, 0, 0, 0];
+    const node = { text: at('text') || at('content-desc'), selected: at('selected') === 'true' || Boolean(open.at(-1)?.selected), x: (Number(b[1]) + Number(b[3])) / 2, y: (Number(b[2]) + Number(b[4])) / 2 };
+    out.push(node);
+    if (!m[2]) open.push(node);
+  }
+  return out;
+}

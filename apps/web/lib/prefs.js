@@ -4,14 +4,17 @@
  * الشاشة التي تستعمل الضبط (المشغّل، القارئ) وصفحة الإعدادات تقرآن وتكتبان هنا، فلا قيمتان لشيء واحد. وصفحات الإعدادات
  * والبحث فيها تُرسم من التعريفات، فضبط جديد يُضاف سطرًا لا شاشة.
  *
- * الطبقات، والأقرب يغلب: الجهاز، ثم الحساب، ثم ما يقترحه الخادم، ثم الافتراضي. الخادم يقترح ولا يفرض. وما يأتي من خادم أو من
+ * الطبقات، والأقرب يغلب: هذا العمل، ثم الجهاز، ثم الحساب، ثم ما يقترحه الخادم، ثم الافتراضي. الخادم يقترح ولا يفرض. وما يأتي من خادم أو من
  * «شكل» شاركه أحد غير موثوق: لا يُقبل إلا ضبط معرّف هنا بقيمة من نوعه، ولا كود ولا أسرار (المفاتيح ليست ضبطًا).
  */
 const KEY = 'vantara.prefs.v1';
+/** «لهذا العمل وحده»: لكل حساب جدوله على هذا الجهاز، وأقدمها يُنسى بعد السقف. */
+const WORKS = 'vantara.prefs.works.v1';
+const MAX_WORKS = 400;
 const defs = new Map();
 const heard = new Map();
 let account = null, server = {};
-let device = null;
+let device = null, works = null;
 
 const plain = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const ids = (options) => (typeof options === 'function' ? options() : options ?? []).map((o) => (typeof o === 'object' ? o.id : o));
@@ -50,19 +53,38 @@ function deviceValues() {
   try { device = { ...plain(JSON.parse(localStorage.getItem(KEY) ?? '{}')) }; } catch { device = {}; }
   return device;
 }
+const worksKey = () => `${WORKS}:${account?.id ?? 'local'}`;
+function workValues() {
+  if (works) return works;
+  try { works = new Map(Object.entries(plain(JSON.parse(localStorage.getItem(worksKey()) ?? '{}')))); } catch { works = new Map(); }
+  return works;
+}
+function writeWork(work, id, value, title) {
+  const all = workValues(), old = all.get(work), values = { ...plain(old?.values) };
+  if (value === undefined) delete values[id]; else values[id] = value;
+  all.delete(work);
+  if (Object.keys(values).length) all.set(work, { title: title ?? old?.title ?? null, values });
+  while (all.size > MAX_WORKS) all.delete(all.keys().next().value);
+  try { localStorage.setItem(worksKey(), JSON.stringify(Object.fromEntries(all))); return true; } catch { return false; }
+}
+/** الأعمال التي لها قيمة خاصة لأحد هذه الضبوط، الأحدث أولًا: `[{ work, title, values }]`. */
+export const workPrefs = (idList) => [...workValues()].map(([work, w]) => ({ work, title: w?.title ?? null, values: Object.fromEntries(Object.entries(plain(w?.values)).map(([id, v]) => [id, clean(defs.get(id), v)]).filter(([id, v]) => idList.includes(id) && v !== undefined)) }))
+  .filter((w) => Object.keys(w.values).length).reverse();
 const layerOf = (name) => (name === 'device' ? deviceValues() : name === 'account' ? plain(account?.read?.()) : server);
 
-/** من أين جاءت القيمة: `{ value, from: 'device'|'account'|'server'|'fallback' }`. */
-export function prefState(id) {
+/** من أين جاءت القيمة: `{ value, from: 'work'|'device'|'account'|'server'|'fallback' }`. */
+export function prefState(id, { work = null } = {}) {
   const def = defs.get(id);
   if (!def) throw new Error(`prefs: «${id}» غير معرّف`);
+  const own = work ? clean(def, plain(workValues().get(work)?.values)[id]) : undefined;
+  if (own !== undefined) return { value: own, from: 'work' };
   for (const from of ['device', 'account', 'server']) {
     const value = clean(def, layerOf(from)[id]);
     if (value !== undefined) return { value, from };
   }
   return { value: def.fallback, from: 'fallback' };
 }
-export const pref = (id) => prefState(id).value;
+export const pref = (id, o) => prefState(id, o).value;
 
 const tell = (id) => { for (const fn of [...(heard.get(id) ?? []), ...(heard.get('*') ?? [])]) fn(pref(id), id); };
 
@@ -73,16 +95,20 @@ function write(layer, patch) {
   for (const [id, v] of Object.entries(patch)) if (v === undefined) delete next[id]; else next[id] = v;
   try { localStorage.setItem(KEY, JSON.stringify(next)); return true; } catch { return false; }
 }
-/** @param {{ layer?: 'device'|'account' }} [o] ‏«هذا الجهاز فقط» يكتب فوق ما يتبع الحساب */
-export function setPref(id, value, { layer = defs.get(id)?.scope } = {}) {
+/** @param {{ layer?: 'device'|'account', work?: string, title?: string }} [o] ‏«هذا الجهاز فقط» يكتب فوق ما يتبع الحساب، وwork لعمل واحد */
+export function setPref(id, value, { layer = defs.get(id)?.scope, work = null, title = null } = {}) {
   const ok = clean(defs.get(id), value);
   if (ok === undefined) throw new Error(`prefs: قيمة «${id}» ليست من نوعها`);
+  if (work) { const kept = writeWork(work, id, ok, title); tell(id); return kept; }
+  // قيمة قديمة على الجهاز (من حساب محلي مثلًا) كانت تغلب ما يختاره الآن لحسابه، فيبدو أن الضغطة لم تعمل
+  if (layer === 'account' && account && id in deviceValues()) write('device', { [id]: undefined });
   const saved = write(layer, { [id]: ok });
   tell(id);
   return saved;
 }
 /** يرجع لما قبله: طبقة أبعد أو الافتراضي. */
-export function resetPref(id, { layer = null } = {}) {
+export function resetPref(id, { layer = null, work = null } = {}) {
+  if (work) { writeWork(work, id, undefined); return tell(id); }
   for (const l of layer ? [layer] : ['device', 'account']) if (l !== 'account' || account) write(l, { [id]: undefined });
   tell(id);
 }
@@ -93,8 +119,8 @@ export function onPref(id, fn) {
   return () => heard.get(id).delete(fn);
 }
 
-/** ضبط الحساب الحالي `{ read(), write(patch) }` من المزامنة، أو null لحساب محلي (كله على الجهاز). */
-export function bindAccount(store) { account = store; for (const id of defs.keys()) tell(id); }
+/** ضبط الحساب الحالي `{ id, read(), write(patch) }` من المزامنة (undefined في patch = رجوع)، أو null لحساب محلي (كله على الجهاز). */
+export function bindAccount(store) { account = store; works = null; for (const id of defs.keys()) tell(id); }
 /** ما يقترحه الخادم لأعضائه: غير موثوق، ويُنظَّف عند كل قراءة. */
 export function bindServer(values) { server = plain(values); for (const id of defs.keys()) tell(id); }
 
@@ -104,4 +130,4 @@ export const exportPrefs = (group = null) => Object.fromEntries(prefDefs(group).
 export const readShape = (shape) => Object.fromEntries(Object.entries(plain(shape)).map(([id, v]) => [id, clean(defs.get(id), v)]).filter(([, v]) => v !== undefined));
 
 /** للاختبارات. */
-export function _resetPrefs() { defs.clear(); heard.clear(); account = null; server = {}; device = null; }
+export function _resetPrefs() { defs.clear(); heard.clear(); account = null; server = {}; device = null; works = null; }

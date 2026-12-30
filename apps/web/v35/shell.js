@@ -99,6 +99,8 @@ import { RELEASE, releaseNotesFor } from '../lib/release.js';
 import { refreshHomeLooks } from './home-look.js';
 import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrateAppearance, patchAppearance, readAppearance, shellOLED, stylesOf, toneCss, unifiedLookOn, workStyleOf } from './appearance.js';
 import { STUDIOS, categoryOf, isStudio, visibleCategories } from './settings-center.js';
+import { createTune } from './shell/tune.js';
+import { tuneIndex, tuneLine } from './settings/tune.js';
 import { friendMirror, pointTo, renderSettingsHome, renderSettingsWelcome } from './settings/overview.js';
 import { aboutHead, accountHead, alertsHead, storageHead, syncHead, translationHead } from './settings/heads.js';
 import { mirrorOf, ownArt, ownWorks } from './settings/own-art.js';
@@ -3058,6 +3060,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function passwordStrength() { return ownerPanelSection().passwordStrength.apply(this, arguments); }
   function promptAuthProof() { return ownerPanelSection().promptAuthProof.apply(this, arguments); }
   const onSettings = () => ['settings', 'settingsPane'].includes(currentPage());
+  const tune = createTune({ el, glyph, toast, sync, setMySettings, openSheet, closeSheet, section: () => root.dataset.section, art: () => ownArt(myWorks()) });
+  teardown.push(() => tune.destroy());
   // الكمبيوتر (التصميم المعتمد): لوحتان في صفحة واحدة، الفئات يمينًا ومحتوى المختارة يسارًا. الجوال كما هو: صفحة لكل فئة
   const wideSettings = () => Boolean(wideScreen?.matches) && currentPage() === 'settings';
   const shownCategories = () => visibleCategories({ localMode: Boolean(sync.localMode), translation: Boolean(deps.settings) && supports('translation') });
@@ -3081,7 +3085,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!onSettings()) return;
     const pane = wideSettings() ? state.settingsWide : currentPage() === 'settingsPane' && state.settingsPane;
     // والاستوديو (المظهر ورئيسيتي) يحدّث نفسه: إعادة رسمه تهدم معاينته الحية
-    if (['serverManage', 'appearance', 'myHome'].includes(pane)) return;
+    if (['serverManage', 'appearance', 'myHome'].includes(pane) || tune.isTune(pane)) return;
     // من يكتب في بحث الإعدادات لا تُمسح كتابته بخبر من الخلفية
     if (globalThis.document?.activeElement?.closest?.('.sg-search')) return;
     renderSettings();
@@ -3156,6 +3160,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       about: `الإصدار ${deps.version || RELEASE.version}`,
       accounts: sync.localMode ? 'الحسابات المحلية والخوادم ونسختي' : pin && password ? 'رمز PIN وكلمة المرور مفعّلان' : pin ? 'رمز PIN مفعّل، وكلمة المرور غير مفعّلة' : password ? 'كلمة المرور مفعّلة، بلا رمز PIN' : 'بلا رمز PIN ولا كلمة مرور',
     };
+    lines.languages = tuneLine('languages');
     if (sync.localMode) lines.advanced = 'أدوات Debug والواجهة الأصلية';
     if (popups) lines.alerts = popups.enabled ? 'تظهر داخل التطبيق' : 'مطفأة داخل التطبيق';
     if (privacy) lines.privacy = privacy.privateAll === true ? 'الخصوصية الشاملة مفعّلة' : privacy.shareCurrent === false ? 'ما تتابعه الآن مخفي' : 'أصدقاؤك يرون ما تتابعه';
@@ -3166,6 +3171,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function settingsIndex() {
     const out = [];
     for (const c of shownCategories()) {
+      if (tune.isTune(c.id)) { out.push(...tuneIndex(c.id)); continue; }
       if (c.id === 'addons' || c.id === 'storage' || isStudio(c.id)) continue;
       const box = el('div');
       try { renderSettingsInto(c.id, box, { wide: true }); } catch { continue; }
@@ -3329,6 +3335,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return;
     }
 
+    // صفحات الضبط من تعريفات prefs (settings/tune.js): تحفظ وتحدّث نفسها
+    if (tune.isTune(pane)) return void tune.render(body, pane, { wide });
     // «المظهر» و«رئيسيتي»: استوديو بمعاينة حية (settings/)، يحفظ ويحدّث معاينته بنفسه بلا إعادة رسم الصفحة
     if (isStudio(pane)) {
       STUDIOS[pane](body, {
@@ -5009,6 +5017,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const unsubscribe = sync.onChange?.((tables) => {
     // DL2: وصول حذف (أو إعادة) من جهاز آخر يُطبَّق على كل الشاشات الظاهرة فورًا
     if (tables?.includes?.('removed_work_tokens') || tables?.has?.('removed_work_tokens')) removedChanged();
+    if (tables.includes('settings') || tables.includes('session')) tune.refresh();
     if (tables.includes('settings')) { followHomeLayout(); globalThis.dispatchEvent?.(new CustomEvent('vantara:discord')); }
     if (tables.includes('work_views') || tables.includes('progress')) {
       // RB2: قراءة صديق (work_views) لا تعيد رسم الرئيسية في الحال والإصبع عليها: تُجمع في رسم واحد بعد سكون اللمس

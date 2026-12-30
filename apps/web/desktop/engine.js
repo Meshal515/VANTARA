@@ -3,6 +3,7 @@ import { discoverSubtitles } from '../addons/subtitles.js';
 import { createDesktopTogetherPlayer } from './together-player.js';
 import { serverKey as serverKeyOf } from '../lib/together/lobby.js';
 import { publicUrl } from '../addons/manifest.js';
+import { freshTune, heardFromPlayer } from '../lib/tune/player.js';
 import { parseRelease } from '../addons/release-info.js';
 
 // Same quality, variant and swarm weights as Android StreamRanker/TorrentSwarm.
@@ -415,7 +416,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
     async pick({ session, route }) { return { candidate: choices(sessionOf(session), route)[0]?.id ?? null }; },
     async playerState({session}) {
       const s=sessionOf(session);
-      return {clip:clipOf(s),title:s.playArgs?.title??'VANTARA',section:s.playArgs?.section??'anime',poster:s.playArgs?.poster??null,backdrop:s.playArgs?.backdrop??null,logo:s.playArgs?.logo??null,episode:s.context?.episode??s.episode,media:s.playArgs?.together?.session?.media??s.playArgs?.media??null,server:choices(s).find(c=>c.id===s.playArgs?.candidate)??null,candidate:s.playArgs?.candidate,position:s.progress.position??0,
+      return {tune:s.playArgs?.tune?{work:s.playArgs.tune.work,ask:s.playArgs.tune.audio.ask}:null,clip:clipOf(s),title:s.playArgs?.title??'VANTARA',section:s.playArgs?.section??'anime',poster:s.playArgs?.poster??null,backdrop:s.playArgs?.backdrop??null,logo:s.playArgs?.logo??null,episode:s.context?.episode??s.episode,media:s.playArgs?.together?.session?.media??s.playArgs?.media??null,server:choices(s).find(c=>c.id===s.playArgs?.candidate)??null,candidate:s.playArgs?.candidate,position:s.progress.position??0,
         total:Number(s.playArgs?.total)||0,malId:s.playArgs?.malId??null,anilistId:s.playArgs?.section==='cinema'?null:s.playArgs?.animeId,canChangeEpisode:!s.together||s.playArgs?.together?.session?.room?.canControl===true,synced:!!s.together&&(s.playArgs?.together?.session?.room?.info?.mode??s.playArgs?.together?.session?.mode)==='sync',
         sources:[...s.candidates.values()].filter(c=>live(c)&&['READY','FAILED'].includes(s.routes.get(c.route)?.state)).map(c=>({id:c.id,key:s.routes.get(c.route)?.state==='READY'?serverKeyOf(c):null,label:[c.sourceName,c.server,c.quality?`${c.quality}p`:null,c.label].filter(Boolean).join(' · ')})),serverKey:serverKeyOf(s.candidates.get(s.playArgs?.candidate)),together:!!s.together,videoOffsetMs:s.together?.getVideoOffset()??0,
         // «رشّح الحلقة لصديق» (PlayerActivity.pickFriend): الأصدقاء كما مرّرتهم صفحة الأنمي، والسينما بلا ترشيح هنا
@@ -431,6 +432,11 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       const result=await bridge.playbackCommand({session,command,value});
       if(['speed','volume','video-fit','subtitle-delay','subtitle-size','subtitle-position','subtitle-background'].includes(command))(s.playerPreferences??={})[command]=value;
       return result;
+    },
+    /** اختيار من قائمتي الصوت والترجمة: «لهذا العمل» أو «دائمًا»، في ضبط الإعدادات نفسه. */
+    keepTune({session,kind,lang,off,last,scope}) {
+      const s=sessionOf(session),tune=s.playArgs?.tune;
+      return Boolean(tune)&&heardFromPlayer({kind,lang,off,last,scope:scope==='always'?'always':'work',work:tune.work,section:tune.section,title:s.playArgs.title});
     },
     async changeEpisode({session,episode}) {
       const s=sessionOf(session),total=Number(s.playArgs?.total)||0;
@@ -490,14 +496,14 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
     },
     isMoment({ session }) { return Boolean(sessions.get(session)?.moment); },
     get momentSupported() { return typeof bridge?.momentStill === 'function'; },
-    async momentLoad({ id, session, candidate, start, end, frame = false }) {
+    async momentLoad({ id, session, candidate, start, end, frame = false, tune = null }) {
       const s = sessionOf(session), c = s.candidates.get(candidate);
       if (!c || !live(c)) throw new Error('المرشح غير متاح');
       s.moment = { id, start, end: frame ? start : end, position: start, state: 'loading' };
       s.playing = true; s.nativeReady = false; clearTimeout(s.prewarmTimer);
       s.playGeneration = (s.playGeneration ?? 0) + 1;
       try {
-        const out = await bridge.startPlayback({ session: s.id, candidate: c, title: 'VANTARA', position: start, pause: true, clipEnd: Math.max(start, end) });
+        const out = await bridge.startPlayback({ session: s.id, candidate: c, title: 'VANTARA', position: start, pause: true, clipEnd: Math.max(start, end), tune });
         if (!out?.started) throw new Error('لم يبدأ المشغل');
       } catch (error) { if (s.moment?.id === id) { s.moment = null; s.playing = false; } throw error; }
       return true;
@@ -545,6 +551,8 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
       if (!c || s.routes.get(c.route)?.state !== 'READY') throw new Error('المرشح غير متاح؛ اختر السيرفر من جديد');
       if(s.moment&&args.fromMoment===s.moment.id)return growMoment(s,c,args);
       const previousOffset=s.context?.episode===(args.episode??s.episode)?s.together?.getVideoOffset()??0:0;
+      // ما اختاره من داخل المشغّل صار في ضبطه: الحلقة التالية والسيرفر الآخر يتبعانه
+      if(args.tune)args={...args,tune:freshTune(args.tune)};
       s.playArgs={...args};
       // لحظة طلب التشغيل (الضغط في الورقة): تشخيص البدء يقيس منها لا من فتح الخدمة
       s.playRequestedAt=Date.now();
@@ -586,7 +594,7 @@ export function createDesktopEngine({ bridge = globalThis.VantaraDesktop, getRun
         if(args.together?.session?.room)s.bindTogether(args.together);
         const synced=args.together?.session?.room&&(args.together.session.room.info?.mode??args.together.session.mode)==='sync';
         s.starting = generation;
-        const out = await bridge.startPlayback({ session: s.id, candidate: c, title: args.title ?? 'VANTARA', position: args.position ?? 0,ownerId:args.usageUserId??args.presenceUserId??'guest',...(synced?{pause:true}:{}) });
+        const out = await bridge.startPlayback({ session: s.id, candidate: c, title: args.title ?? 'VANTARA', position: args.position ?? 0,tune:args.tune??null,ownerId:args.usageUserId??args.presenceUserId??'guest',...(synced?{pause:true}:{}) });
         if (s.starting === generation) s.starting = null;
         if (!out?.started) throw new Error('لم يبدأ المشغل');
         if (!current(s) || generation !== s.playGeneration) throw new Error('انتهى تشغيل الجلسة');
