@@ -105,7 +105,7 @@ export async function listSecurityEvents(request: Request, env: Env, now: number
   const { results } = await env.DB.prepare(
     `SELECT id, kind, created_at, undo_until FROM security_events
       WHERE user_id = ? AND status = 'OPEN' AND actor_added_at > ? AND actor_device_id != ?
-      ORDER BY created_at DESC LIMIT 20`,
+      ORDER BY created_at DESC, rowid DESC LIMIT 20`,
   ).bind(device.userId, device.addedAt, device.deviceId).all<{ id: string; kind: string; created_at: number; undo_until: number }>();
   return jsonOut({ events: (results ?? []).map((e) => ({ id: e.id, kind: e.kind, at: e.created_at, undoUntil: e.undo_until })) });
 }

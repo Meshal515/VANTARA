@@ -143,6 +143,8 @@ describe('ملكية الخادم وكلمة مرور المالك', () => {
     await s.admit(SECOND);
     const second = s.auth(await s.enter(SECOND));
     await s.setPassword(second, 'intruder-password');
+    // في الملي ثانية نفسها: الأحدث كتابةً يبقى أول القائمة
+    s.db.prepare('UPDATE security_events SET created_at = (SELECT MIN(created_at) FROM security_events)').run();
     expect(await s.manage(s.first)).toBe('owner_password_required');
     const event = (await s.events(FIRST)).json.events[0];
     expect(event.kind).toBe('password_set');
