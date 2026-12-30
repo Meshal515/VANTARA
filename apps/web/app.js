@@ -1809,10 +1809,16 @@ async function resumeActiveSession() {
  * يُغلق أي نافذة منبثقة مفتوحة فوق شاشات التبديل أولًا (إنشاء حساب/انضمام/معالج Cloudflare/كلمة مرور/PIN).
  */
 function dismissOpenGateModal() {
-  const dialogs = [...document.querySelectorAll('.vacct, .pin')];
+  const dialogs = [...document.querySelectorAll('.vacct, .vpin')];
   const top = dialogs.at(-1);
   if (!top) return false;
-  const closeBtn = top.querySelector('.vacct__close, .pin__close, [data-act="close"]');
+  // لوحة الرمز تعرف رجوعها (من مفتاح الاستعادة إلى الأرقام، أو الإلغاء، أو لا إلغاء): Escape نفسه. كانت الصفحة تحتها
+  // ترجع واللوحة باقية فوقها. وقفل الحساب لا يُزال بالرجوع أبدًا (attachBackButton يعطيه حارس الخروج)
+  if (top.classList.contains('vpin')) {
+    if (!top.classList.contains('vpin--solid')) top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    return true;
+  }
+  const closeBtn = top.querySelector('.vacct__close, [data-act="close"]');
   if (closeBtn) closeBtn.click();
   else top.remove();
   return true;
@@ -1850,6 +1856,10 @@ function attachBackButton() {
     notify: (lifetimeMs) => showToast({ title: 'اضغط رجوع مرة ثانية للخروج', lifetimeMs }),
   });
   app.addListener('backButton', () => {
+    if (document.querySelector('.vpin--solid')) {
+      if (confirmExit()) void app.exitApp?.();
+      return;
+    }
     if (dismissOpenGateModal()) return;
     if (state.back?.()) return;
     const { name } = state.route ?? {};

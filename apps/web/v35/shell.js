@@ -4923,8 +4923,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
   window.addEventListener('scroll', onScroll, { passive: true });
 
   const onKey = (e) => {
-    // القارئ فوق القشرة يعالج رجوعه وحده: بلا هذا يرجع Esc خطوتين
-    if (e.key === 'Escape' && !document.querySelector('.rd, .fv')) handleBack();
+    // القارئ ولوحة الرمز فوق القشرة يعالجان رجوعهما: بلا هذا يرجع Esc خطوتين
+    if (e.key === 'Escape' && !document.querySelector('.rd, .fv, .vpin')) handleBack();
   };
   document.addEventListener('keydown', onKey);
   const unsubscribe = sync.onChange?.((tables) => {
