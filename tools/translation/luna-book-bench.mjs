@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CRIES, HELD, KOREAN, PASSAGE, PASSAGE_HELD, SCENES, WORKS } from './luna-books.mjs';
+import { NEEDED } from './luna-needed.mjs';
 import { lintArabic } from './luna-exam.mjs';
 import { DIALOGUE_FACES } from '../../apps/web/lib/lettering-packs.js';
 
@@ -22,7 +23,7 @@ const empty = (characters = []) => ({ terms: [], summaries: [], recent: [], styl
 let usd = 0;
 const firsts = [];
 async function translate(pages, { title, memory, lang = 'en', chapter = 1, first = 0 }) {
-  const asked = pages.map((lines, n) => ({ key: `p${n}`, number: first + n + 1, regions: lines.map((l, i) => ({ id: `l${i}`, source: l.source, kind: l.kind, box: [i % 2 ? 600 : 100, 100 + i * 180, i % 2 ? 1000 : 500, 240 + i * 180], ...(l.room ? { room: l.room } : {}) })) }));
+  const asked = pages.map((lines, n) => ({ key: `p${n}`, number: first + n + 1, regions: lines.map((l, i) => ({ id: `l${i}`, source: l.source, kind: l.kind, box: l.size ? [100, 100 + i * 180, 100 + l.size[0], 100 + i * 180 + l.size[1]] : [i % 2 ? 600 : 100, 100 + i * 180, i % 2 ? 1000 : 500, 240 + i * 180], ...(l.room ? { room: l.room } : {}) })) }));
   const result = await core.runLunaGroup({ pages: asked, context: { seriesTitle: title, chapterNumber: chapter, sourceLang: lang }, memory, effort: 'none', review: opt.review !== 'off', polish: opt.polish, call });
   usd += result.usd; firsts.push(result.perf.firstRegionMs);
   return pages.map((lines, n) => lines.map((l, i) => ({ ...l, ...(result.pages.get(`p${n}`)?.regions ?? []).find((r) => r.id === `l${i}`) , source: l.source, wantKind: l.kind })));
@@ -74,6 +75,25 @@ for (const mode of modes.split(',')) {
       const [got] = await translate([s.lines], { title: s.title, memory: { ...empty(s.characters), quiet: false }, chapter: 12 });
       console.log(`\n═══ ${s.name}`); got.map(show); out[mode].push({ name: s.name, lines: got });
     }
+  } else if (mode === 'needed') {
+    // القاعدة الأولى: ما فاته من كلام، وما ترجمه من زينة، وهل سمّى سبب الترك كما هو. `--reps` يعيد كل مشهد
+    const tally = { said: [0, 0], left: [0, 0], why: [0, 0], silent: 0 };
+    out.needed = [];
+    const scenes = Array.from({ length: Number(opt.reps) }, () => NEEDED).flat();
+    const results = await Promise.all(scenes.map((s, n) => translate([s.lines], { title: s.title, memory: empty(), first: n })));
+    results.forEach(([got], n) => {
+      console.log(`\n── ${scenes[n].name}`);
+      for (const l of got) {
+        if (l.want === 'talk') continue;
+        const say = l.want === 'say';
+        const ok = say ? Boolean(l.arabic) : !l.arabic;
+        tally[say ? 'said' : 'left'][ok ? 0 : 1]++;
+        if (!say && ok) { if (l.left) tally.why[[l.want, ...(l.also ?? [])].includes(l.left) ? 0 : 1]++; else tally.silent++; }
+        console.log(`  ${ok ? ' ' : '✗'} ${l.hard ? '؟' : ' '} [${l.want}] ${l.source} ← ${l.arabic ?? `تُرك: ${l.left ?? 'بلا سبب'}`}`);
+        out.needed.push({ scene: scenes[n].name, source: l.source, want: l.want, arabic: l.arabic ?? null, left: l.left ?? null, ok });
+      }
+    });
+    console.log(`\nتُرجم مما يجب ${tally.said[0]}/${tally.said[0] + tally.said[1]}، تُرك مما يجب ${tally.left[0]}/${tally.left[0] + tally.left[1]}، والسبب صحيح ${tally.why[0]}/${tally.why[0] + tally.why[1]}، بلا سبب مكتوب ${tally.silent}`);
   } else if (mode === 'korean') {
     const pages = [0, 1, 2, 3].map((n) => KOREAN.slice(n * 10, n * 10 + 10));
     const got = (await Promise.all(pages.map((p, n) => translate([p], { title: '검은 새벽', memory: empty(), lang: n % 2 ? 'auto' : 'ko', first: n })))).flat(2);

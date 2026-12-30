@@ -17,8 +17,8 @@ export function validateGodTranslation(source: string, arabic: string | null): b
 export function safeGodTranslation(source: string, arabic: string | null): string | null;
 
 export type LunaKind = 'speech' | 'thought' | 'narration' | 'sign' | 'sfx' | 'credit';
-export interface LunaRegionIn { id: string; source: string; kind: string; box: [number, number, number, number]; conf?: number; crop?: number; room?: number; at?: number[] | null }
-export interface LunaRegionOut { id: string; source: string; kind: LunaKind; arabic: string | null; speaker: string | null; mood?: string; emphasis?: string[]; recipe?: LunaRecipe; lettering?: LetteringStyle; lang?: string; cut?: boolean; at?: number[] | null }
+export interface LunaRegionIn { id: string; source: string; kind: string; box: [number, number, number, number]; conf?: number; crop?: number; room?: number; at?: number[] | null; reread?: 'review' | 'touch' }
+export interface LunaRegionOut { id: string; source: string; kind: LunaKind; arabic: string | null; speaker: string | null; mood?: string; emphasis?: string[]; recipe?: LunaRecipe; lettering?: LetteringStyle; lang?: string; cut?: boolean; at?: number[] | null; left?: string; reread?: string }
 /** وصفة لحظة نادرة (العقد 6). */
 export interface LunaRecipe {
   why: string; weight: number; ink: string[]; flow: 'across' | 'down'; edge: string; fx: Array<{ k: string; amt: number; color?: string }>;
@@ -36,7 +36,7 @@ export interface LunaMemory {
   looks?: LunaLook[];
   quiet?: boolean;
 }
-export interface LunaPage { key: string; number: number; regions: LunaRegionIn[]; saved?: LunaRegionOut[]; image?: string; sheet?: string }
+export interface LunaPage { key: string; number: number; regions: LunaRegionIn[]; saved?: LunaRegionOut[]; image?: string; sheet?: string; beside?: string[] }
 export interface LunaContext { seriesTitle: string | null; chapterNumber: number | null; sourceLang: string; before?: string[] }
 export interface LunaUsage { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } }
 export type LunaPageOut = { regions: LunaRegionOut[]; summary: string | null; fresh: number } | { status: number; error: string };
@@ -88,6 +88,8 @@ export function bookDue(state: { book: LunaBook | null; pages: number; builtAt: 
 export function pickFace(faces: string[], taken?: string[]): string | null;
 export function voiceLine(voice: { voice: string; habit: string | null }): string;
 export function cryArabic(source: string): string | null;
+/** لماذا تُركت منطقة بلا عربي: effect، logo، decor، credit، watermark، empty، unclear. فارغ = فيها عربي أو ناقصة. */
+export function leftOf(region: { kind?: string; arabic?: string | null; left?: string } | null | undefined): string | null;
 export function isBalloon(region: { kind?: string } | null | undefined): boolean;
 export function langOf(text: string, page?: string | null): string;
 export function placeOf(box: number[] | undefined, width: number, height: number): number[] | null;
@@ -104,5 +106,5 @@ export function readLunaLooks(input: {
 }): Promise<{ usd: number; looks: LunaLook[] }>;
 export function mergeLooks(known: LunaLook[], found: LunaLook[]): LunaLook[];
 /** ما حُفظ للصفحة بمعرّفات أخرى: المعرّف ثم النص. `regions` بمعرّفات الطلب، و`rest` ما لم يُطلب. */
-export function matchSaved<T extends { id: string; source: string; kind: string; arabic: string | null }>(asked: Array<{ id: string; source: string; kind?: string; crop?: number; at?: number[] | null }>, saved: T[] | null | undefined): { regions: T[]; rest: T[] };
+export function matchSaved<T extends { id: string; source: string; kind: string; arabic: string | null }>(asked: Array<{ id: string; source: string; kind?: string; crop?: number; at?: number[] | null; reread?: string }>, saved: T[] | null | undefined): { regions: T[]; rest: T[] };
 export function harmonizeRegions(regions: LunaRegionOut[], pairs: Array<{ from: string; to: string }>): LunaRegionOut[];

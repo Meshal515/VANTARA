@@ -131,7 +131,7 @@ export function createDeviceStream({ deviceTranslate, storage, promptVersion = 4
     for (const page of pages) {
       const regions = (page.regions ?? []).filter((r) => r.source?.trim() || (r.crop && page.sheet?.data)).map((r) => ({ ...r, at: placeOf(r.box, page.image?.width, page.image?.height) }));
       const { regions: saved, rest } = matchSaved(regions, held.get(`${engine}|${page.pageHash}`));
-      for (const r of saved) send({ t: 'region', pageHash: page.pageHash, id: r.id, arabic: r.arabic, kind: r.kind, mood: r.mood ?? 'calm', emphasis: r.emphasis ?? [], ...(r.lang ? { source: r.source, lang: r.lang } : {}) });
+      for (const r of saved) send({ t: 'region', pageHash: page.pageHash, id: r.id, arabic: r.arabic, kind: r.kind, mood: r.mood ?? 'calm', emphasis: r.emphasis ?? [], ...(r.left ? { left: r.left } : {}), ...(r.lang ? { source: r.source, lang: r.lang } : {}) });
       const answered = new Set(saved.filter((r) => r.arabic !== null || SILENT.has(r.kind)).map((r) => r.id));
       if (regions.every((r) => answered.has(r.id))) finish(page, 200, { engine, cached: Boolean(saved.length), regions: saved, summary: null });
       else asked.push({ page, regions: regions.map((r) => ({ ...r, conf: r.confidence })), saved, rest });
@@ -147,6 +147,7 @@ export function createDeviceStream({ deviceTranslate, storage, promptVersion = 4
         key: page.pageHash, number: page.pageIndex + 1, regions, ...(saved.length ? { saved } : {}),
         ...(page.image?.data ? { image: `data:${page.image.mediaType};base64,${page.image.data}` } : {}),
         ...(page.sheet?.data ? { sheet: `data:${page.sheet.mediaType};base64,${page.sheet.data}` } : {}),
+        ...(page.beside?.length ? { beside: page.beside.slice(0, 40).map((r) => String(r?.source ?? '').trim().slice(0, 300)).filter(Boolean) } : {}),
       })),
       context: { seriesTitle: first.seriesTitle ?? null, chapterNumber: first.chapterNumber ?? null, sourceLang: first.sourceLang ?? 'auto', before: lead.before ?? [] },
       memory, effort: 'none', review: !fast, polish: body.urgent !== true, ready: book, tier, call, ...(sleep ? { sleep } : {}), ...(clock ? { clock } : {}),
