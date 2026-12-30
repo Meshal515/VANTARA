@@ -312,3 +312,15 @@ describe('v3 throughput evidence', () => {
     expect(formatReport(entries)).toMatch(/c: 2 صفحة · 3\.00 ث · 1\.50 ث\/صفحة مستدام/);
   });
 });
+
+it('the log of old pages keeps its timings without the per-page traces, so it never fills the phone storage', () => {
+  const m = new Map();
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
+  const trace = Array.from({ length: 16 }, (_, i) => ({ at: 1_760_000_000_000 + i, event: 'native-granted', page: { chapterKey: 'ext:manga|some-work#n:12', pageIndex: i, via: 'reader' }, stage: 'aheadAnalyze', lane: 'analyze' }));
+  for (let i = 0; i < 400; i++) recordPerf({ at: i, from: 'model', chapterKey: 'c', pageIndex: i, total: 1000 + i, stages: { hash: 3 }, native: { render: { counts: {} } }, queueTrace: { events: trace }, nativeTrace: trace, capacity: { grade: 0 } }, storage);
+  const list = readPerf(storage);
+  expect(list).toHaveLength(400);
+  expect(list[0]).toMatchObject({ total: 1000, stages: { hash: 3 } });
+  expect(list.at(-1).nativeTrace).toHaveLength(16);
+  expect([...m.values()][0].length).toBeLessThan(400_000);
+});

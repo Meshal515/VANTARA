@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { alignPairs, learnedChapter, pickLessonChapter, rememberLearned } from './translate-learn.js';
+import { describe, expect, it, vi } from 'vitest';
+import { alignPairs, learnOnce, learnedChapter, pickLessonChapter, rememberLearned } from './translate-learn.js';
 
 const row = (number, lang, sourceId = lang) => ({ number, lang, sourceId, chapter: { url: `${sourceId}/${number}` } });
 
@@ -51,4 +51,25 @@ describe('learned memory per work', () => {
     rememberLearned('ext:x', 33, storage);
     expect(learnedChapter('ext:x', storage)).toBe(33);
   });
+});
+
+it('a server that refuses the lesson is not sent the same ten pictures with every chapter you open', async () => {
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} });
+  vi.stubGlobal('Image', class { set src(v) { this.naturalWidth = 800; this.naturalHeight = 1200; queueMicrotask(() => this.onload()); } });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ drawImage() {} }), toDataURL: () => 'data:image/jpeg;base64,AA' }) });
+  try {
+    let images = 0;
+    let sent = 0;
+    const open = () => learnOnce({
+      ref: 'ext:refused', title: 'X', rows: [row(5, 'ar'), row(5, 'en')],
+      sync: { translation: async () => { sent += 1; return { status: 503, body: { error: 'translation_not_configured' } }; } },
+      pagesOf: async () => Array.from({ length: 20 }, (_, i) => i),
+      imageOf: async (_r, i) => { images += 1; return `x${i}`; },
+    });
+    expect(await open()).toBe('failed');
+    expect(images).toBe(10);
+    for (let chapter = 0; chapter < 5; chapter++) expect(await open()).toBe('failed');
+    expect(images).toBe(10);
+    expect(sent).toBe(1);
+  } finally { vi.unstubAllGlobals(); }
 });

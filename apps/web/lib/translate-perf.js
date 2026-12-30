@@ -9,6 +9,8 @@
 
 const KEY = 'vantara.translate.perf';
 export const PERF_LIMIT = 400;
+/** آخر ما يبقى معه تتبّع الطابور وNative (تفصيل التقرير لكل صفحة). */
+const TRACED = 60;
 
 const safe = (storage) => storage ?? globalThis.localStorage;
 
@@ -25,8 +27,12 @@ export function recordPerf(entry, storage) {
   if (!entry) return;
   const list = readPerf(storage);
   list.push(entry);
+  const kept = list.slice(-PERF_LIMIT);
+  // التقرير يعرض تتبّع آخر 12 صفحة حوار فقط. كان محفوظًا للأربعمئة كلها: 1.8 مليون حرف (ثلث حصة localStorage التي
+  // يعيش فيها طابور المزامنة) تُقرأ وتُكتب كاملة مع كل صفحة على خيط الواجهة.
+  for (let i = 0; i < kept.length - TRACED; i++) { const { queueTrace, nativeTrace, capacity, ...rest } = kept[i]; kept[i] = rest; }
   try {
-    safe(storage)?.setItem(KEY, JSON.stringify(list.slice(-PERF_LIMIT)));
+    safe(storage)?.setItem(KEY, JSON.stringify(kept));
   } catch {
     // قياس لا حقيقة
   }

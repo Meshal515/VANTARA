@@ -98,12 +98,17 @@ async function encodeForLesson(src) {
  * `deps`: `{ sync, ref, title, rows, pagesOf(row) → pages[], imageOf(row, index, page) → src }`.
  * @returns {Promise<'learned' | 'cached' | 'skipped' | 'failed'>}
  */
+/** خادم رفض الدرس (بلا مفتاح، رصيد، شبكة): عشر صور كانت تُنزَّل وتُرفع من جديد مع كل فصل تفتحه. */
+const RETRY_AFTER_MS = 6 * 3_600_000;
+const refusedAt = new Map();
+
 export async function learnOnce(deps) {
   const { sync, ref, title, rows, pagesOf, imageOf } = deps;
   const lesson = pickLessonChapter(rows);
   if (!lesson) return 'skipped';
   const done = learnedChapter(ref);
   if (done !== null && done >= lesson.number) return 'cached';
+  if (Date.now() - (refusedAt.get(ref) ?? -Infinity) < RETRY_AFTER_MS) return 'failed';
   try {
     const [enPages, arPages] = await Promise.all([pagesOf(lesson.english), pagesOf(lesson.arabic)]);
     const pairs = [];
@@ -116,7 +121,10 @@ export async function learnOnce(deps) {
       method: 'POST',
       body: { seriesRef: ref, seriesTitle: title, chapterNumber: lesson.number, pairs },
     });
-    if (res.status !== 200) return 'failed';
+    if (res.status !== 200) {
+      refusedAt.set(ref, Date.now());
+      return 'failed';
+    }
     rememberLearned(ref, lesson.number);
     return res.body?.cached ? 'cached' : 'learned';
   } catch {
