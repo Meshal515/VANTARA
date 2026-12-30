@@ -28,6 +28,11 @@ import { recordPerf } from '../lib/translate-perf.js';
 const RETRY_DELAYS_MS = [3_000, 10_000, 30_000, 90_000];
 /** أخطاء لا يحلّها الانتظار: توقف الترجمة وتُقال مرة. */
 const BLOCKING = new Set(['translation_locked', 'models_missing', 'translation_not_configured', 'weekly_limit', 'monthly_budget', 'no_credit', 'member_budget', 'key_rejected', 'key_no_credit', 'key_unreadable']);
+/** لماذا صفحة أمامك بلا عربي والترجمة متوقفة، بكلمات قليلة عليها. */
+const STOPPED = {
+  no_credit: 'انتهى رصيد الترجمة', key_no_credit: 'انتهى رصيد المفتاح', key_rejected: 'المفتاح مرفوض', key_unreadable: 'المفتاح يحتاج إعادة إدخال', translation_not_configured: 'ما فيه مفتاح ترجمة',
+  weekly_limit: 'خلصت حصة الأسبوع', monthly_budget: 'وصلت الترجمة سقف الشهر', member_budget: 'وصلت سقفك لهالشهر', models_missing: 'ملفات الترجمة مو منزّلة',
+};
 /** الأعمال التي فعّلتها بنفسك في وضع «عند الطلب»: للجلسة، وتُنسى بالخروج من العمل. */
 const sessionWorks = new Set();
 /** نوع الترجمة لكل عمل في هذه الجلسة (ذكية/سريعة) كما اخترته عند «ترجم»؛ وإلا من الإعدادات. */
@@ -276,13 +281,16 @@ export function createReaderTranslation(deps) {
     clearFailed(seg, index);
     const box = el('button', 'rd-tl-retry');
     box.type = 'button';
-    box.append(el('span', null, code === 'offline' ? 'ما فيه اتصال' : 'هالصفحة ما تُرجمت'), el('strong', null, 'أعد'));
+    box.append(el('span', null, code === 'offline' ? 'ما فيه اتصال' : STOPPED[code] ?? 'هالصفحة ما تُرجمت'), el('strong', null, 'أعد'));
     box.onclick = (e) => {
       e.stopPropagation();
       clearFailed(seg, index);
       seg.tl.failed.delete(index);
       seg.tl.tries.delete(index);
-      enqueuePage(seg, index, { retry: true });
+      if (!disabledReason) return enqueuePage(seg, index, { retry: true });
+      // شحنت الرصيد أو بدّلت المفتاح: الفصل كله يكمل، لا هذه الصفحة وحدها
+      for (const s of currentSegs) if (s.tl) { s.tl.failed.clear(); s.slots.forEach((_slot, i) => clearFailed(s, i)); }
+      applyState();
     };
     frame.append(box);
   }
@@ -410,6 +418,7 @@ export function createReaderTranslation(deps) {
     focusPage(keyOf(seg.row), at, seg.slots.length);
     if (!isOn()) { stall.stop(); return; }
     if (seg.tl && !disabledReason) stall.view({ chapterKey: keyOf(seg.row), pageIndex: at, runId, ready: pageReady(seg, at) || seg.tl.failed.has(at) });
+    if (disabledReason && seg.tl && !pageReady(seg, at) && !seg.slots[at]?.frame.querySelector?.(':scope > .rd-tl-retry')) markFailed(seg, at, disabledReason);
     if (!ensureModelsOrOffer()) return;
     startLesson();
     if (seg.tl && !seg.tl.opened) { seg.tl.opened = true; recordPerf({ at: Date.now(), from: 'open', runId, chapterKey: keyOf(seg.row), pageIndex: at, pages: seg.slots.length }); }

@@ -297,6 +297,13 @@ describe('bubbles first', () => {
     tl.focus(seg, 1, [seg]);
     await tick(30);
     expect(line.pages.size).toBe(0);
+    // الصفحة التي تقف عليها تقول لماذا، وبعد الشحن زرها يكمل الفصل كله
+    const button = seg.slots[1].frame.querySelector('.rd-tl-retry');
+    expect(button.textContent).toContain('انتهى رصيد الترجمة');
+    expect(seg.slots[2].frame.querySelector('.rd-tl-retry')).toBe(null);
+    button.onclick({ stopPropagation() {} });
+    expect(await until(() => line.pages.size >= 3)).toBe(true);
+    expect(seg.slots[1].frame.querySelector('.rd-tl-retry')).toBe(null);
     tl.destroy();
   });
 

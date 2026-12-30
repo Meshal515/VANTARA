@@ -4,7 +4,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { openRig } from './translate-chapter.mjs';
-import { openTranslatedChapter, translateJourney } from '../apk-journeys/translate-stage.mjs';
+import { cutBubble, openTranslatedChapter, translateJourney } from '../apk-journeys/translate-stage.mjs';
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
 const cpu = Number(arg('cpu', 4));
@@ -118,17 +118,9 @@ if (!only || only === 'place') {
 
 if (!only || only === 'cut') {
   await open({ count: 3, bubbles: 3, cut: true, settings: { mode: 'vertical' }, timing: { quickMs: 60, lunaFirstMs: 80, lunaRegionMs: 5, renderMs: 60_000 } });
-  const ready = await until('s.seen[0].text != null && s.seen[1].text != null');
-  await page.evaluate(() => { const f = globalThis.__tl.frames()[1]; f.scrollIntoView({ block: 'center' }); });
-  await sleep(600);
-  const cut = await page.evaluate(() => {
-    const [up, down] = globalThis.__tl.frames();
-    const text = (f) => f.querySelector('.rd-tl-texts > g[data-id="cut-0"]')?.getBoundingClientRect();
-    const [a, b] = [text(up), text(down)];
-    return { both: Boolean(a && b), apart: a && b ? Math.round(Math.max(Math.abs(a.top - b.top), Math.abs(a.left - b.left)) * 10) / 10 : null, halves: document.querySelectorAll('[data-id^="half-"]').length, asked: globalThis.__tl.calls.lunaPages.length };
-  });
+  const cut = await page.evaluate(cutBubble);
   await shot('cut');
-  check('فقاعة على حد صورتين: جملة واحدة تلتقي على الحد، ولا نصف منها', ready && cut.both && cut.apart <= 1.5 && !cut.halves && cut.asked === 3, JSON.stringify(cut));
+  check('فقاعة على حد صورتين: جملة واحدة تلتقي على الحد، ولا نصف منها', cut.ready && cut.both && cut.apart <= 1.5 && !cut.halves && cut.asked === 3, JSON.stringify(cut));
   await close();
 }
 
