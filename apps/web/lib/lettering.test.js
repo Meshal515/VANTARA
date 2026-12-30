@@ -261,6 +261,11 @@ describe('وصفة المخرج', () => {
 });
 
 describe('الطبقة والصورة النهائية رسم واحد', () => {
+  // الطبقة قاست عند 100 وأندرويد عند 1000: فرق جزء من مئة قلب درجة حجم كاملة، فقفز النص عند وصول الصورة (p1 من الصفحات الـ11)
+  it('المتصفح يقيس بمسطرة أندرويد نفسها', () => {
+    const kt = readFileSync(here('../../../android/app/src/main/kotlin/com/vantara/plugins/translation/FontCatalog.kt'), 'utf8'); const js = readFileSync(here('./lettering.js'), 'utf8');
+    expect(js.match(/context\.font = `(\d+)px/)[1]).toBe(kt.match(/textSize = (\d+)f/)[1]);
+  });
   it('الحزم المولّدة هي نفسها عند أندرويد', () => {
     const m = JSON.parse(readFileSync(here('../../../android/app/src/main/assets/fonts/translation-v2/manifest.json'), 'utf8'));
     expect(m.packs).toEqual(PACKS); expect(m.genres).toEqual(GENRES); expect(m.calm).toEqual(CALM); expect(m.fallback).toBe(FALLBACK);

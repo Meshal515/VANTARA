@@ -102,9 +102,9 @@ export function measureWord(word, face) {
   if (w === undefined) {
     context ??= document.createElement('canvas').getContext('2d');
     context.direction = 'rtl'; // كما يُرسم: علامة في آخر الكلمة تتبع اتجاهها وتباعدها
-    context.font = `100px ${family(face)}, ${STACK}`;
+    context.font = `1000px ${family(face)}, ${STACK}`;
     const m = context.measureText(word);
-    w = { w: m.width / 100, up: Math.max(0, m.actualBoundingBoxAscent / 100) || 0, down: Math.max(0, m.actualBoundingBoxDescent / 100) || 0 };
+    w = { w: m.width / 1000, up: Math.max(0, m.actualBoundingBoxAscent / 1000) || 0, down: Math.max(0, m.actualBoundingBoxDescent / 1000) || 0 };
     if (widths.size > 6000) widths.clear();
     widths.set(key, w);
   }
