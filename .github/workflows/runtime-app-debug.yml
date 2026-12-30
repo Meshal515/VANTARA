@@ -1,13 +1,5 @@
 name: VANTARA Runtime actual Debug app integration (experimental)
 on:
-  push:
-    branches: [feat/runtime-debug-integration-20261028, fix/witcher-verified-origin-refresh-20261029, fix/witcher-pixeldrain-extraction-20261029, fix/debug-runner-emulator-disk-20261104]
-    paths:
-      - 'android/**'
-      - 'extensions/runtime-android/**'
-      - 'apps/web/**'
-      - 'tools/repository-compat/**'
-      - '.github/workflows/runtime-app-debug.yml'
   workflow_dispatch:
   workflow_call:
 permissions:
