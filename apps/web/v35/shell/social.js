@@ -114,7 +114,7 @@ export function createSocial(ctx) {
       return group('الترجمة', [locked, keyRow(row)].filter(Boolean));
     }
     const rows = [
-      toggle('translateAr', 'الترجمة العربية', 'تترجم فصول التكملة الإنجليزية إلى العربية', s.enabled, (enabled) => {
+      toggle('translateAr', 'الترجمة العربية', 'تترجم الفصول اللي مو عربية، من أي لغة، إلى العربية', s.enabled, (enabled) => {
         writeTranslateSettings({ enabled });
         renderSettings();
       }),
@@ -124,7 +124,7 @@ export function createSocial(ctx) {
       modeRow.innerHTML = glyph('sliders');
       const t = el('div');
       t.append(el('strong', null, 'متى تُترجم'));
-      t.append(el('small', null, s.mode === 'auto' ? 'تلقائيًا حين تفتح فصلًا إنجليزيًا' : 'حين تضغط «ترجم» في القارئ، وتستمر حتى تخرج من العمل'));
+      t.append(el('small', null, s.mode === 'auto' ? 'تلقائيًا حين تفتح فصلًا مو عربي' : 'حين تضغط «ترجم» في القارئ، وتستمر حتى تخرج من العمل'));
       const seg = el('div', 'segmented');
       for (const [value, label] of [['auto', 'تلقائي'], ['manual', 'عند الطلب']]) {
         const b = el('button', null, label);

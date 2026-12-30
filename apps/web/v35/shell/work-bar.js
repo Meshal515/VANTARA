@@ -1,7 +1,7 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { defaultUnitKey, mangaUnitNumber } from '../../lib/downloads/model.js';
-import { displayName, editionRows, sourceRank, isFiller } from '../works.js';
+import { displayName, editionRows, sourceLabel, sourceRank } from '../works.js';
 import { chapterKeyOf } from '../reading.js';
 
 export function createWorkBar(ctx) {
@@ -42,7 +42,7 @@ export function createWorkBar(ctx) {
       snapshot: w,
       units,
       current: defaultUnitKey(units, next),
-      sources: async () => (w._editions ?? []).filter((e) => e.chapters?.length).map((e) => ({ id: e.sourceId, name: displayName(e.label, e.sourceId) + (isFiller(e.sourceId) ? ' · إنجليزي' : ''), note: `${e.chapters.length}` })),
+      sources: async () => (w._editions ?? []).filter((e) => e.chapters?.length).map((e) => ({ id: e.sourceId, name: sourceLabel(e), note: `${e.chapters.length}` })),
       build: async (list, choice) => {
         const manual = choice.mode === 'manual' ? new Map(editionRows(w, choice.sourceId).map((r) => [chapterKeyOf(ref, r), r])) : null;
         // الذكي: نفس الفصل (بالرقم) عند نسخ العمل الأخرى، بترتيب ثقة المصادر. فصل بلا صفحات أو مصدر رفضه

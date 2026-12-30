@@ -15,7 +15,11 @@ const LEARNED_KEY = 'vantara.translate.learned';
 export const LESSON_PAIRS = 5;
 const LESSON_WIDTH = 1000;
 
-export const isArabicRow = (row) => row?.lang === 'ar' || (row?.lang == null && !isEnglishRow(row));
+/** فصل يُترجم: لغته معروفة وليست العربية، من أي مصدر. */
+export const isForeignRow = (row) => Boolean(row?.lang) && row.lang !== 'ar';
+/** اللغة كما تُقال للخادم وLuna: ما يعرفانه بالاسم، وغيره تكتشفه من النص نفسه. */
+export const askedLang = (lang) => { const base = String(lang ?? '').toLowerCase().split('-')[0]; return ['en', 'ja', 'ko', 'zh'].includes(base) ? base : 'auto'; };
+export const isArabicRow = (row) => row?.lang === 'ar' || row?.lang == null;
 export const isEnglishRow = (row) => row?.lang === 'en';
 
 /**

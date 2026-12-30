@@ -2,7 +2,7 @@
  * الترجمة داخل القارئ: أي فصل، متى، وبأي ترتيب.
  *
  * - الإعدادات (`lib/translate-settings.js`) تحكم كل شيء: مغلقة = لا زرّ ولا
- *   عمل. تلقائي = كل فصل إنجليزي يُترجم حين تدخله. عند الطلب = تضغط «ترجم»
+ *   عمل. تلقائي = كل فصل ليس عربيًا يُترجم حين تدخله. عند الطلب = تضغط «ترجم»
  *   ويستمر للعمل إلى أن تخرج من بطاقته.
  * - أول تفعيل بلا نماذج على الجهاز: بطاقة «تحميل ملفات الترجمة» بالحجم، مرة
  *   واحدة، ثم تعمل محليًّا.
@@ -13,7 +13,7 @@
  *   استنفد محاولاته يقول ذلك في مكانه وفيه زرّ إعادة.
  */
 
-import { isFiller } from './works.js';
+import { chapterLang } from './works.js';
 import { TRANSLATE_ERRORS, forgetPage } from '../lib/translate.js';
 import { choosePack, chosenPack, onTranslateSettings, packOf, readTranslateSettings, setTranslationLocked } from '../lib/translate-settings.js';
 import { supports } from '../lib/capabilities.js';
@@ -21,7 +21,7 @@ import { hasJob } from '../lib/translate-jobs.js';
 import { pageLine } from '../lib/translate-line.js';
 import { downloadModels, focusPage, formatBytes, modelsStatus, nativeTranslationAvailable } from '../lib/translation-native.js';
 import { hiddenIn, layerOf, paintLayer, removeLayer, warmLetters } from './reader-bubbles.js';
-import { learnOnce } from '../lib/translate-learn.js';
+import { askedLang, isForeignRow, learnOnce } from '../lib/translate-learn.js';
 import { recordPerf } from '../lib/translate-perf.js';
 
 /** إعادة الصفحة بعد فشل عابر. */
@@ -69,7 +69,7 @@ export function createStallClock({ now = () => Date.now(), record = recordPerf }
   };
 }
 
-export const needsTranslation = (row) => Boolean(row) && (row.lang === 'en' || isFiller(row.sourceId));
+export const needsTranslation = (row) => Boolean(row) && (row.lang ? isForeignRow(row) : chapterLang(row.sourceId) !== 'ar');
 
 /** خرجت من صفحة العمل: ينتهي تفعيل «عند الطلب» وإيقاف «تلقائي» واختيار ذكية/سريعة لهذا العمل. */
 export function endWorkSession(ref) {
@@ -332,7 +332,7 @@ export function createReaderTranslation(deps) {
   const metaOf = (seg, index) => ({
     seriesRef: ref, seriesTitle: title, sourceId: seg.row.sourceId, chapterKey: keyOf(seg.row),
     chapterNumber: Number.isFinite(seg.row.number) && seg.row.number >= 0 ? seg.row.number : null,
-    pageIndex: index, pageCount: seg.slots.length, edition: edition(seg.row), sourceLang: seg.row.lang ?? 'en', runId,
+    pageIndex: index, pageCount: seg.slots.length, edition: edition(seg.row), sourceLang: askedLang(seg.row.lang), runId,
     ...(speedOf(ref) === 'fast' ? { speed: 'fast' } : {}), ...(chosenPack(ref) ? { pack: chosenPack(ref) } : {}),
   });
 

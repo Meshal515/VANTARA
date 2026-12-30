@@ -1260,9 +1260,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
    *
    * المصدران الظاهران: المختار إن كان أحد المصادر، ثم الأكثر فصولًا.
    */
+  const LANG_TURN = (s) => (s.lang === 'ar' ? 0 : s.lang === 'en' ? 1 : 2);
   function renderSources(w) {
-    // العربي أولًا دائمًا، ثم الأكثر فصولًا؛ الإنجليزي بعده بوسمه
-    const sources = [...(w._sources ?? [])].sort((a, b) => (a.lang === 'en') - (b.lang === 'en') || b.count - a.count);
+    // العربي أولًا دائمًا، ثم الأكثر فصولًا؛ غير العربي بعده بوسم لغته، والإنجليزي أوله
+    const sources = [...(w._sources ?? [])].sort((a, b) => LANG_TURN(a) - LANG_TURN(b) || b.count - a.count);
     const failed = w._failedSources ?? [];
     const total = sourceCountOf(w);
     q('sourcesBlock').hidden = total < 2;
