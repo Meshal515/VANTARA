@@ -2,6 +2,7 @@
 import { pref, setPref } from '../prefs.js';
 import { language, languageOf } from '../languages.js';
 import { FILE, ORIGINAL } from './languages.js';
+import { playerSettings, setFromPlayer } from './watching.js';
 
 const SPOKEN = Object.freeze({
   JP: 'ja', KR: 'ko', CN: 'zh', TW: 'zh', HK: 'zh', Japan: 'ja', 'South Korea': 'ko', China: 'zh', Taiwan: 'zh', 'Hong Kong': 'zh', 'United States': 'en', USA: 'en', 'United Kingdom': 'en', UK: 'en',
@@ -41,6 +42,7 @@ export function playerTune({ section, animeId, country = null, spoken = null } =
       ask: pref('audio.ask', { work }) && list.length > 0 && !(list.includes(ORIGINAL) && !original),
     },
     subs: { order: pref('subs.langs', { work }).map(wish), when: pref('subs.when', { work }) },
+    player: playerSettings(),
   };
 }
 
@@ -50,11 +52,13 @@ export const freshTune = (tune) => playerTune({ section: tune.section, animeId: 
 const lead = (list, id) => [id, ...list.filter((x) => x !== id)];
 /**
  * اختيار من قائمتي الصوت والترجمة داخل المشغّل. `scope`: «لهذا العمل» أو «دائمًا»، بالقيمة نفسها التي في الإعدادات.
- * @param {{ kind: 'audio'|'subs', lang?: string|null, off?: boolean, last?: boolean, scope: 'work'|'always', work?: string|null, section?: string, title?: string }} e
+ * و`{ kind: 'set', id, value }` من صفحات الضبط داخل المشغّل.
+ * @param {{ kind: 'audio'|'subs'|'set', lang?: string|null, off?: boolean, last?: boolean, scope: 'work'|'always', work?: string|null, section?: string, title?: string }} e
  *   last: جواب «اسألني»: يُقبل لهذا العمل بعد لغات الشخص لا قبلها
  * @returns {boolean} حُفظ
  */
 export function heardFromPlayer(e) {
+  if (e?.kind === 'set') return setFromPlayer(e.id, e.value);
   const to = e?.scope === 'always' ? {} : e?.work ? { work: e.work, title: e.title ?? null } : null;
   if (!to) return false;
   if (e.kind === 'subs' && e.off === true) return setPref('subs.when', 'never', to);

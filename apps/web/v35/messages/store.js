@@ -41,13 +41,25 @@ export function createSyncStore(sync) {
   const kit = people(sync);
   const me = kit.me;
   const meta = () => sync.rows('majlis_meta', (m) => m.id === 'main')[0] ?? null;
+  /** فهرس لكل حساب للرسائل: البحث في كل الأعمال وكل التفاعلات مع كل رسالة كان يجمّد الدخول إلى مجموعة طويلة. */
+  let works = new Map(), hearts = new Map();
+  function index() {
+    works = new Map(sync.rows('works').map((w) => [w.series_ref, w]));
+    hearts = new Map();
+    for (const x of sync.rows('majlis_reactions')) {
+      if (!x.emoji) continue;
+      const key = `${x.target_kind}:${x.target_id}`;
+      if (!hearts.has(key)) hearts.set(key, []);
+      hearts.get(key).push({ userId: x.user_id, emoji: x.emoji });
+    }
+  }
   const known = (ref, title, cover) => {
     const id = ref ?? refForTitle(title) ?? null;
-    const w = id ? sync.rows('works', (x) => x.series_ref === id)[0] : null;
+    const w = id ? works.get(id) : null;
     return { ref: id, title: w?.title ?? title ?? 'عمل', cover: w?.cover_url ?? cover ?? null };
   };
   const place = (r) => (r.chapter_label ? { label: r.chapter_label, number: r.chapter_number ?? null } : null);
-  const reactions = (kind, id) => sync.rows('majlis_reactions', (x) => x.target_kind === kind && x.target_id === id && x.emoji).map((x) => ({ userId: x.user_id, emoji: x.emoji }));
+  const reactions = (kind, id) => hearts.get(`${kind}:${id}`) ?? [];
 
   // ترشيح لشخص أُخفي عن كل من عداه وقت إرساله (recommend أسفل): بين اثنين
   const privateRec = (r) => { const hidden = new Set(parse(r.hidden_json, [])); return kit.memberIds().every((u) => u === r.from_id || u === r.to_id || hidden.has(u)); };
@@ -65,18 +77,29 @@ export function createSyncStore(sync) {
       const m = parse(r.meta_json, {});
       return r.kind === 'voice'
         ? { ...base, type: 'voice', replyTo: r.reply_to ?? null, media: { key: r.media_key, durationMs: m.durationMs ?? 0, waveform: m.waveform ?? [] } }
-        : { ...base, type: 'text', body: r.body ?? '', replyTo: r.reply_to ?? null };
+        : r.kind === 'image' && r.media_key ? { ...base, type: 'image', body: r.body ?? '', replyTo: r.reply_to ?? null, media: { key: r.media_key, width: m.width, height: m.height, gif: m.gif } }
+          : { ...base, type: 'text', body: r.body ?? '', replyTo: r.reply_to ?? null };
     }
     if (it.type === 'rec') return { ...base, type: 'work', to: r.to_id ?? null, onlyUs: Boolean(r.to_id) && privateRec(r), ...said(r.message), work: { ...known(r.series_ref, r.series_title, r.cover_url), at: place(r) }, reactions: reactions('rec', r.id) };
     if (it.type === 'frame') return { ...base, type: 'frame', ...said(r.message), work: { ...known(null, r.series_title, r.cover_url), at: place(r) }, pages: parse(r.pages_json, []), reactions: reactions('frame', r.id) };
     const media = parse(r.media_json, {});
     return { ...base, type: 'together', work: { ref: media.seriesRef ?? null, title: media.title ?? media.label ?? 'عمل', cover: media.cover ?? null, wide: media.backdrop ?? media.banner ?? null, manga: media.kind === 'manga' }, invite: it.row };
   }
-  const messages = () => timeline(sync, me()).map(shape);
+  /** تُحسب مرة لكل تغيّر في البيانات. الشاشة تسأل عنها عشرات المرات في الرسمة الواحدة. */
+  let held = null;
+  const messages = () => {
+    const at = sync.snapshot?.();
+    if (at && held?.at === at && held.me === me()) return held.list;
+    index();
+    const list = timeline(sync, me()).map(shape);
+    held = at ? { at, me: me(), list } : null;
+    return list;
+  };
   const readAt = () => sync.rows('majlis_reads', (r) => r.user_id === me())[0]?.read_at ?? 0;
 
   return {
-    can: { direct: false, groups: false, forward: false, image: false, typing: false, reactText: false, joinDates: false, rooms: false, privateRec: true },
+    // الصورة حين يعرفها خادمه («majlis-image»): خادم أقدم يرفضها، فلا يُعرض زرها عليه
+    can: { direct: false, groups: false, forward: false, get image() { return Boolean(sync.supports?.('majlis-image')); }, typing: false, reactText: false, joinDates: false, rooms: false, privateRec: true },
     conversations() {
       const all = messages();
       const at = readAt();
@@ -95,7 +118,8 @@ export function createSyncStore(sync) {
     send(_conv, draft) {
       if (draft.type === 'work') return recommendOp(draft.work, draft.body, draft.stars);
       return sync.enqueue('majlis.send', {
-        ...(draft.type === 'voice' ? { kind: 'voice', mediaKey: draft.media.key, meta: { durationMs: draft.media.durationMs, waveform: draft.media.waveform } } : { kind: 'text', body: draft.body }),
+        ...(draft.type === 'voice' ? { kind: 'voice', mediaKey: draft.media.key, meta: { durationMs: draft.media.durationMs, waveform: draft.media.waveform } }
+          : draft.type === 'image' ? { kind: 'image', mediaKey: draft.media.key, ...(draft.body ? { body: draft.body } : {}), meta: { width: draft.media.width, height: draft.media.height, ...(draft.media.gif ? { gif: true } : {}) } } : { kind: 'text', body: draft.body }),
         ...(draft.replyTo ? { replyTo: draft.replyTo } : {}),
       });
     },

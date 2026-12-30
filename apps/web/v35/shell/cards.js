@@ -10,6 +10,7 @@ import { artRatio, isLocalArt } from '../../lib/art.js';
 import { kitsuArt } from '../../lib/kitsu-art.js';
 import { blockKey } from '../../lib/adult-filter.js';
 import { isRemovedAny, removeWorkEverywhere, tagWork } from '../../lib/removed-works.js';
+import { settled } from '../motion-system.js';
 import { onLongPress } from '../social-kit.js';
 import { markCard, takesPress } from '../card-life.js';
 import { releaseNote, wideCards } from '../plural.js';
@@ -198,6 +199,7 @@ export function createCards(ctx) {
       revealImg();
     };
     img.src = src;
+    if (isCardCover) settled(img);
     container.replaceChildren(img);
     if (img.complete && img.naturalWidth > 0) revealImg();
     return d.cover;

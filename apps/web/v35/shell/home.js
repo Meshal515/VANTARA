@@ -93,11 +93,19 @@ export function createHome(ctx) {
 
   const stage = createHomeStage({ el });
   /**
+   * مشاهد الرئيسية للكمبيوتر والآيباد. شكل المانجا على الجوال اعتمده المالك («جوال لا، لا تلمسها نهائيا»)، ومعه الجوال بالعرض.
+   * يتبدل حين يتبدل المقاس نفسه (جوال قابل للطي، نافذة تُكبَّر) فتُبنى الأقسام من جديد بشكل واحد.
+   */
+  const roomy = globalThis.matchMedia?.('(min-width: 700px) and (min-height: 500px)') ?? null;
+  const staged = () => Boolean(roomy?.matches);
+  roomy?.addEventListener?.('change', () => { if (!ctx.root.isConnected) return; ctx.q('homeSections')?.replaceChildren(); lastHomeRenderSig = ''; renderHome(); });
+  /**
    * القسم بمشهده: «تابع القراءة» آخر عمل قرأته كبيرًا فوق البقية، والصف المرقّم («الأكثر قراءة» كما صُمّم) الأول مشهدًا برقمه والقائمة من الثاني.
    * بطاقة المشهد هي بطاقة العمل نفسها في شريط من واحدة، فتُحدَّث بالمطابقة كغيرها ولا تُعاد من جديد.
    */
   function fill(section, kind, items) {
     const strip = section.querySelector(':is(.card-strip, .hr-strip):not(.card-strip--lead)');
+    if (!staged()) return fillStrip(strip, items);
     if (kind === 'history') {
       let lead = section.querySelector('.card-strip--lead');
       if (!lead) { lead = el('div', 'card-strip card-strip--lead'); lead.dataset.limit = '1'; strip.before(lead); }
@@ -346,6 +354,7 @@ export function createHome(ctx) {
 
   function renderHome({ ifChanged = false } = {}) {
     if (!ctx.state.heroItems.length) refreshFriendsHero();
+    ctx.root.querySelector('#mangaHome')?.classList.toggle('hs-on', staged());
     const specs = [];
     const history = historyWorks();
     if (history.length) specs.push(['تابع القراءة', 'history', history.slice(0, 20)]);
@@ -431,9 +440,46 @@ export function createHome(ctx) {
     homeRepaintTimer = setTimeout(tick, 250);
   }
 
+  /** «مكتمل» على الجوال: شريط عريض بضوء من غلاف العمل نفسه، كما كان. */
+  function bandBlock(title, w) {
+    const s = el('section', `section mg-pick${w.wideBanner ? ' mg-pick--wide' : ''}`);
+    s.dataset.kind = 'pick';
+    s.dataset.workId = String(w.id);
+    const art = el('div', 'mg-pick-art');
+    art.setAttribute('aria-hidden', 'true');
+    if (w.wideBanner) {
+      const img = new Image();
+      img.alt = '';
+      img.decoding = 'async';
+      img.loading = 'lazy';
+      img.src = w.wideBanner;
+      art.append(img);
+    } else void mountImage(art, w);
+    const copy = el('div', 'mg-pick-copy');
+    const name = el('h3', null, titleOf(w));
+    name.dir = 'auto';
+    const facts = [w.chapters ? countLabel(w.chapters, 'chapter') : null, (w.genres || []).slice(0, 2).map(genreAr).join('، ')].filter(Boolean).join(' · ');
+    const b = el('button', 'btn btn-primary', 'ابدأ القراءة');
+    b.type = 'button';
+    b.onclick = (e) => { e.stopPropagation(); void openWork(w, { autoRead: true }); };
+    copy.append(el('small', null, title), name);
+    if (facts) copy.append(el('p', null, facts));
+    copy.append(b);
+    s.append(art);
+    if (!w.wideBanner) {
+      const cover = el('div', 'mg-pick-cover');
+      void mountImage(cover, w);
+      s.append(cover);
+    }
+    s.append(copy);
+    s.onclick = () => void openWork(w);
+    return s;
+  }
+
   /** بطاقة «مكتمل»: عمل واحد يُقرأ دفعة واحدة، بضوء من غلافه نفسه وفعل واحد. */
   function pickBlock(existing, title, w) {
     if (existing?.dataset.workId === String(w.id)) return existing;
+    if (!staged()) return bandBlock(title, w);
     const s = el('section', 'section section--pick');
     s.dataset.kind = 'pick';
     s.dataset.workId = String(w.id);

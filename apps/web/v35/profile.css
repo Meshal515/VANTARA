@@ -6,6 +6,7 @@
   padding-bottom: 40px;
 }
 .v35 #profileBody {
+  position: relative; /* شرح القفل يُوضع منها (profile/seal.js) */
 }
 .v35 #profile.pf-page-themed { padding-bottom: 0; }
 .v35 #profileBody.pf-themed {
@@ -129,9 +130,41 @@
 .v35 .pf-skel { background: var(--surface-2); animation: v35-pulse 1.4s ease-in-out infinite; }
 .v35 .pf-tabs { display: flex; gap: 22px; overflow-x: auto; padding: 0 var(--gutter); scrollbar-width: none; }
 .v35 .pf-tabs::-webkit-scrollbar { display: none; }
+.v35 .pf-tab-box { display: inline-flex; flex: none; align-items: center; }
+.v35 .pf-tab-name { display: inline-flex; align-items: baseline; gap: 5px; }
 .v35 .pf-tab { display: inline-flex; flex: none; align-items: baseline; gap: 5px; min-height: 48px; padding: 0; border: 0; background: none; color: var(--text-3); font: inherit; font-size: 16.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
-.v35 .pf-tab.is-on { color: var(--text-1); font-size: 22px; font-weight: 800; }
+.v35 .pf-tab { transition: color 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+.v35 .pf-tab.is-aim { color: var(--text-1); }
+.v35 .pf-tab.is-on { font-size: 22px; font-weight: 800; }
+/* الأقسام صفحات في خانة واحدة (profile/shelves.js): الظاهر وجاراه، وما لا يُرى نائم بتخطيطه وصوره */
+.v35 .pf-panes { display: grid; grid-template-columns: minmax(0, 1fr); overflow-x: clip; touch-action: pan-y; }
+.v35 .pf-pane { grid-area: 1 / 1; align-self: start; position: relative; min-width: 0; }
+.v35 .pf-pane.pf-off { content-visibility: hidden; }
+.v35 .pf-panes.flowing .pf-pane { will-change: transform; }
+.v35 .pf-panes .pf-card { position: relative; }
 .v35 .pf-tab sup { font-size: 12.5px; font-weight: 700; color: inherit; font-variant-numeric: tabular-nums; }
+/* القفل والعين (profile/seal.js): لصاحب الملف وحده. الرمزان في خانة واحدة، يتحوّل أحدهما إلى الآخر */
+/* الرمز على سطر اسمه: الاسم في أعلى خانته، وأكبر حين يُختار */
+.v35 .pf-tab-box .pf-seal { align-self: flex-start; place-items: start center; }
+.v35 .pf-tab.is-on + .pf-seal { padding-top: 4px; }
+.v35 .pf-seal { display: inline-grid; flex: none; place-items: center; width: 40px; height: 44px; margin-inline-end: -10px; padding: 0; border: 0; background: none; color: var(--text-3); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v35 .pf-seal-mark { display: grid; place-items: center; }
+.v35 .pf-seal-mark svg { grid-area: 1 / 1; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 360ms cubic-bezier(0.16, 1, 0.3, 1); }
+.v35 .pf-seal[data-state='open'] .pf-seal-mark svg:first-child { opacity: 0; transform: translateY(-3px) scale(0.6) rotate(-14deg); }
+.v35 .pf-seal[data-state='shut'] .pf-seal-mark svg:last-child { opacity: 0; transform: scaleY(0.1); }
+.v35 .pf-seal:active .pf-seal-mark { transform: scale(0.9); }
+.v35 .pf-seal[aria-expanded='true'] { color: var(--text-1); }
+.v35 .pf-seal:focus-visible { outline: 2px solid #f2f2f2; outline-offset: -4px; border-radius: 12px; }
+.v35 .pf-seal-note { position: absolute; z-index: 12; box-sizing: border-box; width: max-content; max-width: min(300px, calc(100% - 24px)); padding: 14px 16px; border-radius: 16px; background: #242424; color: #f2f2f2; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); text-align: start; }
+.v35 .pf-seal-note::before { content: ''; position: absolute; top: -5px; left: calc(var(--tip, 50%) - 6px); width: 12px; height: 12px; border-radius: 3px; background: #242424; transform: rotate(45deg); }
+.v35 .pf-seal-body { position: relative; display: grid; gap: 10px; }
+.v35 .pf-seal-line { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.6; }
+.v35 .pf-seal-act { justify-self: start; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #f2f2f2; color: #0a0a0a; font: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; }
+.v35 .pf-seal-act:disabled { opacity: 0.5; }
+.v35 .pf-stats-box { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.v35 .pf-stats-box > .pf-stats { flex: 1; min-width: 0; }
+.v35 .pf-now-label { display: flex; align-items: center; }
+.v35 .pf-section .section-head:has(.pf-seal) { justify-content: flex-start; align-items: center; }
 .v35 .pf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 12px; padding: 10px var(--gutter) 0; }
 .v35 .pf-log-more { grid-column: 1 / -1; justify-self: center; min-height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: var(--pf-card, var(--surface-3)); color: var(--pf-card-text, var(--text-1)); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .v35 .pf-empty { margin: 0 var(--gutter); padding: 0; background: none; color: var(--text-2); font-size: 15.5px; line-height: 1.75; }

@@ -22,6 +22,8 @@ export async function mountBanner() {
     open: { browse() {}, anime() { seen.opened += 1; }, manga() {}, cinema() {} } });
   seen.view.mount(host);
   const cards = () => [...host.querySelectorAll('.uv-rc')];
+  // البنر يلفّ وحده، وأمر اللمس يبدأ متأخرًا على محاكٍ بطيء: تُقاس السحبة من العمل الذي نزل عليه الإصبع
+  host.addEventListener('pointerdown', () => { seen.at = cards().findIndex((c) => c.classList.contains('on')); }, { capture: true });
   const watch = () => {
     if (!stage.isConnected) return;
     const x = (n) => new DOMMatrix(getComputedStyle(n).transform).m41;
@@ -109,10 +111,10 @@ export async function quietPage() {
 }
 
 export function readBanner() {
-  const { opened, peeked, followed } = window.__banner;
+  const { opened, peeked, followed, at } = window.__banner;
   const on = [...document.querySelectorAll('#designStage .uv-rc')].findIndex((c) => c.classList.contains('on'));
   const left = [...document.querySelectorAll('#designStage .uv-rc')].filter((c) => c.style.transform || c.style.opacity).length;
-  return { on, opened, peeked, followed, left };
+  return { on, at, opened, peeked, followed, left };
 }
 
 export function closeBanner() {

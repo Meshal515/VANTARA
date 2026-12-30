@@ -14,6 +14,7 @@
 .v35 .flow-lines > * { grid-area: 1 / 1; min-width: 0; }
 .v35 .flow-off { opacity: 0; pointer-events: none; }
 .v35 :is(.cn-bill, .xb, .mg-hero, .uv-hero) { touch-action: pan-y; }
+.v35 .ah-stage { cursor: pointer; }
 .v35 .cn-bill-stage, .v35 .ah-art { isolation: isolate; }
 .v35 .cn-bill-art { position: absolute; inset: 0; display: block; }
 .v35 .cn-bill-art, .v35 .ah-art-layer { will-change: transform, opacity; }
@@ -272,12 +273,12 @@
  * «اشتغلوا على كل جزء في الرئيسية». قيس بحساب ممتلئ على 390 و1440، وهذه القواعد لكل ما تحت البنر. */
 
 /* ── السطر الثاني يلي الاسم مباشرة: كان بينهما فراغ سطر محجوز لكل اسم قصير ── */
-.v35 #homeSections .card-strip--covers .work-title { min-height: 0; }
-.v35 #homeSections .card-strip--covers .work-meta:empty { display: none; }
+.v35 .hs-on #homeSections .card-strip--covers .work-title { min-height: 0; }
+.v35 .hs-on #homeSections .card-strip--covers .work-meta:empty { display: none; }
 .v35 :is(.an-home, .cn-home) :is(.an-card-meta, .cn-poster-meta) { align-self: start; margin-top: 0; }
 
 /* ── التقييم: نجمة ذهبية ثم رقم ثم سنة، في الأقسام الثلاثة ── */
-.v35 #homeSections .work-score .icon { color: var(--gold); }
+.v35 .hs-on #homeSections .work-score .icon { color: var(--gold); }
 .v35 .cn-poster-rate { display: inline-flex; align-items: center; gap: 3px; direction: ltr; }
 .v35 .cn-poster-rate .icon { width: 10px; height: 10px; color: var(--gold); }
 .v35 .cn-poster-rate b { font-weight: 600; }
@@ -287,15 +288,15 @@
 .v35 .cn-poster-meta--event b { font-weight: 700; color: var(--text-1); }
 
 /* ── تابع القراءة: النص بمحاذاة وسط الغلاف، وكتاب مفتوح في الطرف ── */
-.v35 #mangaHome .card-strip--resume .work-card {
+.v35 #mangaHome.hs-on .card-strip--resume .work-card {
   grid-template-columns: 62px minmax(0, 1fr) 40px;
   grid-template-rows: 1fr auto auto auto 1fr;
   column-gap: 14px;
 }
-.v35 #mangaHome .card-strip--resume .work-title { grid-area: 2 / 2; margin-top: 0; -webkit-line-clamp: 1; }
-.v35 #mangaHome .card-strip--resume .work-meta { grid-area: 3 / 2; }
-.v35 #mangaHome .card-strip--resume .work-when { grid-area: 4 / 2; align-self: start; margin-top: 4px; }
-.v35 #mangaHome .card-strip--resume .work-go {
+.v35 #mangaHome.hs-on .card-strip--resume .work-title { grid-area: 2 / 2; margin-top: 0; -webkit-line-clamp: 1; }
+.v35 #mangaHome.hs-on .card-strip--resume .work-meta { grid-area: 3 / 2; }
+.v35 #mangaHome.hs-on .card-strip--resume .work-when { grid-area: 4 / 2; align-self: start; margin-top: 4px; }
+.v35 #mangaHome.hs-on .card-strip--resume .work-go {
   grid-area: 1 / 3 / -1 / 3;
   align-self: center;
   display: grid;
@@ -309,9 +310,9 @@
 .v35 .work-go { display: none; }
 
 /* ── القوائم المرتّبة: رقم واحد الشكل في المانجا والسينما ── */
-.v35 #mangaHome .card-strip--chart .work-card { grid-template-columns: 34px 52px minmax(0, 1fr); }
-.v35 #mangaHome .card-strip--chart .work-card::before,
-.v35 #mangaHome .card-strip--chart .work-card:nth-child(-n + 3)::before {
+.v35 #mangaHome.hs-on .card-strip--chart .work-card { grid-template-columns: 34px 52px minmax(0, 1fr); }
+.v35 #mangaHome.hs-on .card-strip--chart .work-card::before,
+.v35 #mangaHome.hs-on .card-strip--chart .work-card:nth-child(-n + 3)::before {
   align-self: center;
   font-size: 30px;
   font-weight: 300;
@@ -321,9 +322,9 @@
 .v35 .cn-chart-copy .cn-poster-rate { font-size: 12px; }
 
 /* ── آخر التحديثات في المانجا: صف مضغوط بلا فراغ تحته ── */
-.v35 #mangaHome .card-strip--grid .work-card { grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; }
-.v35 #mangaHome .card-strip--grid .work-title { grid-row: 2; -webkit-line-clamp: 1; }
-.v35 #mangaHome .card-strip--grid .work-meta { grid-row: 3; margin-top: 5px; padding-bottom: 0; border-bottom: 0; }
+.v35 #mangaHome.hs-on .card-strip--grid .work-card { grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; }
+.v35 #mangaHome.hs-on .card-strip--grid .work-title { grid-row: 2; -webkit-line-clamp: 1; }
+.v35 #mangaHome.hs-on .card-strip--grid .work-meta { grid-row: 3; margin-top: 5px; padding-bottom: 0; border-bottom: 0; }
 
 /* ── الكمبيوتر ── الصفوف المكتملة تعريفها الواحد في card-life.css */
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {

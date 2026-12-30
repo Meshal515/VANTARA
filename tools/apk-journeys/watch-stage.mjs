@@ -13,6 +13,7 @@ export async function recoverWatchJourney({ device, pkg }) {
     const { createLocalAccount, setResidency, RESIDENCY_MODES } = await import('/lib/residency.js');
     const out = createLocalAccount({ displayName: 'Journey' });
     if (!out.ok) throw new Error(out.error);
+    localStorage.setItem('vantara.choose.v1', 'done'); // اختار مظهره من قبل: «اختر فانتاراك» لها رحلتها
     setResidency({ mode: RESIDENCY_MODES.LOCAL_ACCOUNT, serverId: null, accountId: out.account.userId });
     return out.account.userId;
   });

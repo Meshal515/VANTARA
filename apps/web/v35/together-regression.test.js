@@ -215,7 +215,7 @@ it('صديقان باسم واحد: دخول أحدهما لا يبتلع خرو
   hub.joinByCode('ABCDEF', { media_json: JSON.stringify({ seriesRef: 'anime:42', kind: 'anime' }), mode: 'sync' });
   room.emit('left', { userId: 'a', name: 'محمد' }); room.emit('joined', { userId: 'b', name: 'محمد' });
   vi.advanceTimersByTime(9000);
-  expect(toast.mock.calls.map(([x]) => x)).toEqual(['محمد دخل', 'محمد طلع']);
+  expect(toast.mock.calls.map(([x]) => x)).toEqual(['محمد دخل', 'خرج محمد']);
   hub.leave();
 });
 it('المضيف يبدأ الغرفة بأمر واحد مهما مرّر قبل وصول الرد', () => {

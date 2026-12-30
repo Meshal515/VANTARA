@@ -5,7 +5,7 @@ import { createCrossfade, createDock, createLayers } from '../dock.js';
 
 export function createSectionSwitcher(ctx) {
   const { applySection, homeSection, navTo, refreshFriendsHero, renderAllHome, renderHome, restartHero, selectSection } = ctx;
-  // live: anime, cinema, currentPage, dockCtl, layers, q, root, writeSection
+  // live: anime, cinema, currentPage, dockCtl, layers, nearWaiters, q, root, writeSection
 
   const sectionViews = () => ({ manga: ctx.q('mangaHome'), anime: ctx.q('animeHome'), cinema: ctx.q('cinemaHome') });
 
@@ -16,12 +16,26 @@ export function createSectionSwitcher(ctx) {
       current: ctx.root.dataset.section ?? 'manga',
       label: createCrossfade(ctx.q('brandSection')),
       wordOf: (id) => SECTIONS[id]?.word ?? id.toUpperCase(),
+      onStandby: (view, y) => idle(() => warmFirstScreen(view, y)),
       onSettle: (shown, from) => {
         // سحب أُلغي: الهوية ترجع للقسم الظاهر
         if (ctx.root.dataset.section !== shown) applySection(shown);
         // لا إعادة رسم بعد التبديل: القسم جاهز بمحتواه، وتحديث بياناته يصل من مساراته (المزامنة)
       },
     }));
+
+  /**
+   * أغلفة أول شاشة من قسم مجهّز. المتصفح لا يطلب صورة كسولة خارج الشاشة، وبطاقاتنا تنتظر اقترابها (nearViewport)، والقسم
+   * المجهّز خارجها: فكان يدخل ببطاقات سوداء تمتلئ أمام العين (بلاغ المالك، 30 ديسمبر 2026).
+   */
+  function warmFirstScreen(view, y = 0) {
+    const box = view.getBoundingClientRect(), wide = globalThis.innerWidth, high = globalThis.innerHeight;
+    const inside = (n) => { const r = n.getBoundingClientRect(); return r.height > 0 && r.bottom - box.top > y && r.top - box.top < y + high && r.right > box.left && r.left < box.left + wide; };
+    const lazy = [...view.querySelectorAll('img[loading="lazy"]')].filter((img) => !img.complete && inside(img.parentElement ?? img));
+    const waiting = [...(ctx.nearWaiters ?? [])].filter(([node]) => view.contains(node) && inside(node));
+    for (const img of lazy) img.loading = 'eager';
+    for (const [node, go] of waiting) { ctx.nearWaiters.delete(node); go(); }
+  }
 
   // بعد أن يُسلَّم الإطار الأول للمركّب: هنا يجري العمل الثقيل دون أن يؤخر بدء الحركة
   const afterFirstFrame = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
@@ -51,18 +65,22 @@ export function createSectionSwitcher(ctx) {
     for (const id of ['manga', 'anime', 'cinema']) if (!warmed.has(id) && id !== ctx.root.dataset.section) renderSection(id);
   }
 
+  /** هوية القسم بعد الإطار الأول، وفقط إن بقيت الحركة متجهة إليه (سحب أُلغي لا يلبّسه هويته). */
+  const dressSoon = (id) => afterFirstFrame(() => {
+    const motion = sectionLayers();
+    if (ctx.root.dataset.section !== id && (motion.moving ? motion.target === id : motion.section === id)) {
+      applySection(id, { keepLabel: true });
+    }
+  });
+
   /** ادخل قسمًا: الحركة أولًا، ثم الهوية بعد الإطار الأول، والمحتوى إن لم يُرسم قط. */
   function beginSection(id, run) {
     const motion = sectionLayers(); // قبل تغيير القسم: الطبقات تبدأ مما كان ظاهرًا
     const fresh = !warmed.has(id);
     if (fresh) renderSection(id); // أول زيارة: المحتوى يجب أن يدخل مع طبقته
     run(motion);
-    // الهوية بعد الإطار الأول، وفقط إن بقيت الحركة متجهة لهذا القسم (سحب أُلغي قبلها لا يلبّسه هويته)
-    afterFirstFrame(() => {
-      if (ctx.root.dataset.section !== id && (motion.moving ? motion.target === id : motion.section === id)) {
-        applySection(id, { keepLabel: true });
-      }
-    });
+    // السحب لم يُحسم بعد: الهوية (ورمز القسم في الشريط) تتبع الإفلات، لا أول حركة إصبع
+    if (!motion.held) dressSoon(id);
   }  // لوحة المفاتيح تقصّر نافذة WebView فيصعد كل ما هو مثبت بالأسفل. الشريط يبقى في مكانه من الشاشة
 
   // ‹2› stateful statements in between stay in shell.js
@@ -102,6 +120,7 @@ export function createSectionSwitcher(ctx) {
         if (!ctx.layers?.moving) return;
         if (commit) ctx.writeSection(to);
         ctx.layers.release(commit);
+        if (commit) dressSoon(to);
       },
     }));
 
@@ -127,5 +146,5 @@ export function createSectionSwitcher(ctx) {
     }
   }
 
-  return { HOMES, beginSection, dock, idle, renderSection, sectionLayers, sectionsOpen, setSectionsOpen, showHome, warmed };
+  return { HOMES, beginSection, dock, idle, renderSection, sectionLayers, sectionsOpen, setSectionsOpen, showHome, warmFirstScreen, warmed };
 }

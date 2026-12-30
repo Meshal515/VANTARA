@@ -2596,6 +2596,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     pendingProgress,
     /** هل يدعم الخادم هذه العملية؟ (أعلنها في /v1/sync). قبل أول سحب: لا. الحساب المحلي يحفظ كل شيء عنده. */
     supports: (feature) => localMode || serverFeatures.has(feature),
+    /** هوية ما تراه `rows` الآن: تتبدل مع كل تغيّر، فمن حسب منها شيئًا كبيرًا يعرف متى يعيده. */
+    snapshot: () => valuesCache,
     latestSnapshots: () => request('/v1/source-latest'),
     privacyCapability: () => request('/v1/privacy/capabilities'),
     claimLatest: (sourceId) => request('/v1/source-latest/claim', { method: 'POST', body: { sourceId } }),

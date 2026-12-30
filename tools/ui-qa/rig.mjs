@@ -7,7 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const { chromium } = await import(process.env.VANTARA_PLAYWRIGHT_MODULE || 'playwright');
-export const WEB = fileURLToPath(new URL('../../apps/web', import.meta.url));
+// QA_WEB: مجلد apps/web من شجرة أخرى (نسخة قديمة) لمقارنة قبل/بعد بالأداة نفسها
+export const WEB = process.env.QA_WEB ?? fileURLToPath(new URL('../../apps/web', import.meta.url));
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.html': 'text/html', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
 
 /** صورة مولّدة بلون ونسبة: تكفي لقياس الهندسة ولتمييز الطبقات في تحليل الإطارات. */
@@ -83,9 +84,10 @@ export function cinemetaFixture(url, o) {
  * @param {'fixture'|'live'} [o.net] الأنمي والسينما: ثابتة أو حية
  * @param {number} [o.mangaDelay] تأخر وصول فصول المانجا (ms)
  * @param {number} [o.imageDelay] تأخر الصور المولّدة (ms)
+ * @param {boolean} [o.demo] أعمال المعاينة (live-preview/demo-works.js): 24 عملًا بصور مختلفة ومحرك مانجا وسجل ومكتبة
  */
 // QA_IMAGE_DELAY / QA_MANGA_DELAY: شبكة بطيئة (الصور والفصول تتأخر) لاختبار مسار المهلة والمحتوى المتأخر
-export async function launch({ unified = false, section = 'manga', viewport = { width: 390, height: 844 }, appearance = null, rows = {}, net = 'fixture', mangaDelay = Number(process.env.QA_MANGA_DELAY ?? 400), imageDelay = Number(process.env.QA_IMAGE_DELAY ?? 0), mobile = true, record = null, motion = null, scale = 1, rewrites = {}, init = null, syncExtra = {} } = {}) {
+export async function launch({ unified = false, section = 'manga', viewport = { width: 390, height: 844 }, appearance = null, rows = {}, net = 'fixture', mangaDelay = Number(process.env.QA_MANGA_DELAY ?? 400), imageDelay = Number(process.env.QA_IMAGE_DELAY ?? 0), mobile = true, record = null, motion = null, scale = 1, rewrites = {}, init = null, syncExtra = {}, demo = false } = {}) {
   const index = await readFile(path.join(WEB, 'index.html'), 'utf8');
   const css = [...index.matchAll(/href="(\/[^"]*\.css)"/g)].map((m) => m[1]);
   const fontCss = /<style>[\s\S]*?<\/style>/.exec(index)?.[0] ?? '';
@@ -102,8 +104,13 @@ export async function launch({ unified = false, section = 'manga', viewport = { 
         res.setHeader('Cache-Control', 'max-age=3600');
         return res.end(IMAGES[p]);
       }
+      // أعمال المعاينة بصور حقيقية: تُحفظ كما يحفظها الجهاز، وتتأخر أول مرة كما تتأخر من الشبكة
+      if (demo && p.startsWith('/v35/demo/')) {
+        if (imageDelay) await new Promise((r) => setTimeout(r, imageDelay));
+        res.setHeader('Cache-Control', 'max-age=3600');
+      }
       let body = await readFile(path.join(WEB, p));
-      if (p === '/v35/works.js') body = String(body).replace('export const available = () => engine.isAvailable();', 'export const available = () => true;').replace('export async function loadWork(', fakeLoadWork(mangaDelay));
+      if (p === '/v35/works.js' && !demo) body = String(body).replace('export const available = () => engine.isAvailable();', 'export const available = () => true;').replace('export async function loadWork(', fakeLoadWork(mangaDelay));
       // بدائل اختبار لملفات بعينها (لا تمس الملف على القرص): [[نص، بديل]]
       for (const [from, to] of rewrites[p] ?? []) { const text = String(body); if (!text.includes(from)) throw new Error(`rewrite missing in ${p}`); body = text.replace(from, to); }
       res.setHeader('Content-Type', TYPES[path.extname(p)] ?? 'application/octet-stream');
@@ -133,7 +140,7 @@ export async function launch({ unified = false, section = 'manga', viewport = { 
     return route.abort();
   });
   await page.goto(origin + '/__ui');
-  await boot(page, { unified, section, rows, appearance, syncExtra });
+  await boot(page, { unified, section, rows, appearance, syncExtra, demo });
   await page.waitForSelector('#home.active');
   const close = async () => { await context.close(); await browser.close(); server.close(); };
   return { page, browser, context, origin, log, close };
@@ -141,24 +148,46 @@ export async function launch({ unified = false, section = 'manga', viewport = { 
 
 /** يركّب القشرة الحقيقية بمزامنة بديلة (يُعاد بعد reload لمحاكاة إعادة فتح التطبيق). */
 // syncExtra: حقول إضافية للمزامنة البديلة (مثل serverId لخادم شخصي يملكه المستخدم) لتصوير شاشات المالك
-export async function boot(page, { unified = false, section = 'manga', rows = {}, appearance = null, syncExtra = {} } = {}) {
-  await page.evaluate(async ({ unified, section, rows, appearance, syncExtra }) => {
+export async function boot(page, { unified = false, section = 'manga', rows = {}, appearance = null, syncExtra = {}, demo = false } = {}) {
+  await page.evaluate(async ({ unified, section, rows, appearance, syncExtra, demo }) => {
     localStorage.setItem('vantara.experience.v1', JSON.stringify({ v: 2, unifyContent: unified }));
     localStorage.setItem('vantara.section', section);
     if (appearance) localStorage.setItem('vantara.appearance.v1', JSON.stringify({ style: {}, accent: {}, pureBlack: false, ...appearance }));
+    if (demo) {
+      const d = await import('/v35/live-preview/demo-works.js');
+      window.__demo = d;
+      const reply = d.demoFetch({ own: window.fetch.bind(window) });
+      window.fetch = async (...a) => { const r = await reply(...a); await new Promise((done) => setTimeout(done, 90)); return r; };
+      window.VantaraWeb = { ExtensionEngine: d.demoExtensionEngine() };
+      for (const [proto, name] of [[HTMLImageElement.prototype, 'src']]) { const own = Object.getOwnPropertyDescriptor(proto, name); Object.defineProperty(proto, name, { ...own, set(v) { own.set.call(this, d.demoImage(v)); } }); }
+      const mine = d.demoRows();
+      rows = { ...Object.fromEntries(Object.entries(mine).map(([k, list]) => [k, list.map((r) => ('user_id' in r ? { ...r, user_id: 'qa' } : r))])), ...rows };
+    }
     const tables = { work_views: [], library: [], progress: [], collections: [], completions: [], ratings: [], notifications: [], chapter_marks: [], settings: [], accounts: [{ user_id: 'qa', display_name: 'QA', created_at: 1 }], ...rows };
     const listeners = new Set();
     const ops = [];
-    const emit = (t) => { for (const fn of listeners) { try { fn(t); } catch (e) { console.error('onChange', e); } } };
+    let stamp = {};
+    const emit = (t) => { stamp = {}; for (const fn of listeners) { try { fn(t); } catch (e) { console.error('onChange', e); } } };
     const sync = {
       user: { userId: 'qa', displayName: 'QA' }, ready: Promise.resolve(),
       rows: (t, p) => (tables[t] ?? []).filter(p || (() => true)),
+      snapshot: () => stamp,
       row: (t, id) => (tables[t] ?? []).find((r) => r.id === id || r.user_id === id) ?? null,
       onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-      enqueue: (kind, payload) => { ops.push({ kind, payload, at: Date.now() }); return Promise.resolve(); },
-      translation: async () => ({ status: 200, body: { rows: [], groups: [] } }),
+      enqueue: (kind, payload) => {
+        ops.push({ kind, payload, at: Date.now() });
+        // الإعدادات تظهر حالًا كما في المزامنة الحقيقية (الصف المتفائل)
+        if (kind === 'settings.patch') {
+          let row = tables.settings.find((r) => r.user_id === 'qa');
+          if (!row) tables.settings.push((row = { user_id: 'qa', data: '{}' }));
+          row.data = JSON.stringify({ ...JSON.parse(row.data), ...payload.fields });
+          queueMicrotask(() => emit(['settings']));
+        }
+        return Promise.resolve();
+      },
+      translation: async (path) => { const m = demo && /^\/v1\/updates\?.*section=(\w+)/.exec(String(path)); return m ? { status: 200, body: window.__demo.demoTimeline(m[1]) } : { status: 200, body: { rows: [], groups: [] } }; },
       latestSnapshots: async () => ({ sources: [] }), presence: async () => [], stats: async () => ({}), insights: async () => ({}),
-      topWorks: async () => [], pendingDevices: async () => [], privacyCapability: async () => ({}), authorizationHeader: null,
+      topWorks: async () => [], pendingDevices: async () => [], privacyCapability: async () => ({ recentViewsRevocable: true }), authorizationHeader: null,
       refreshSession: async () => {}, attachNativeLinkBridge: () => {},
       // دوال لا تعبر بين Node والصفحة: '__ok' دالة تنجح، و'__list' دالة تعيد قائمة فارغة
       ...Object.fromEntries(Object.entries(syncExtra).map(([k, v]) => [k, v === '__ok' ? async () => ({ ok: true, data: {} }) : v === '__list' ? async () => [] : v])),
@@ -168,10 +197,11 @@ export async function boot(page, { unified = false, section = 'manga', rows = {}
     window.__shell = mountV35({ sync, mount: (n) => document.getElementById('root').replaceChildren(n), go: async (r) => { window.__go = r; }, friends: () => [], presence: async () => [], version: 'qa', switchAccount: () => {}, openReader: (...a) => { window.__reader = a; } }, { page: 'home' });
     const o = location.origin;
     window.__manga = (n = 1, extra = {}) => ({ id: `ext:fixture work ${n}`, title: { english: `Fixture Work ${n}` }, coverImage: { large: `${o}/__art/cover.svg`, extraLarge: `${o}/__art/cover.svg` }, bannerImage: `${o}/__art/cover.svg`, wideBanner: `${o}/__art/banner.svg`, genres: ['Action'], status: 'RELEASING', averageScore: 84, startDate: { year: 2018 }, staff: { edges: [] }, chapters: 201, _work: { key: `fixture work ${n}`, title: `Fixture Work ${n}`, thumbnailUrl: `${o}/__art/cover.svg`, editions: [{ sourceId: 'teamx', label: 'Team X', manga: { url: '/m' } }] }, ...extra });
-    window.__open = (kind, n = 1) => kind === 'manga' ? window.__shell.openWork(window.__manga(n))
+    window.__open = (kind, n = 1) => demo ? (kind === 'manga' ? window.__shell.openWork(window.__demo.mangaWork(window.__demo.WORKS.manga[n])) : kind === 'anime' ? window.__shell.openAnimeRef(`anime:${window.__demo.WORKS.anime[n].id}`, { title: window.__demo.WORKS.anime[n].title, cover: window.__demo.WORKS.anime[n].cover }) : window.__shell.openCinemaRef(`cinema:${window.__demo.WORKS.cinema[n * 2].imdb}`, { title: window.__demo.WORKS.cinema[n * 2].title, cover: window.__demo.WORKS.cinema[n * 2].cover, type: 'series' }))
+      : kind === 'manga' ? window.__shell.openWork(window.__manga(n))
       : kind === 'anime' ? window.__shell.openAnimeRef(`anime:${20 + n}`, { title: `Fixture Anime ${20 + n}` })
       : window.__shell.openCinemaRef(`cinema:tt09037${String(n).padStart(2, '0')}`, { title: 'Fixture', type: kind === 'movie' ? 'movie' : 'series' });
-  }, { unified, section, rows, appearance, syncExtra });
+  }, { unified, section, rows, appearance, syncExtra, demo });
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

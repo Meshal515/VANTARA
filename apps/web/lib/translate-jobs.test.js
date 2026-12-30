@@ -201,7 +201,7 @@ describe('the runner', () => {
     expect(progressOf(saved)).toMatchObject({ done: 1, failed: 1, total: 2, chaptersDone: 0 });
     const [, finished] = notes.find(([k]) => k === 'finished');
     expect(finished.title).toContain('بنقص');
-    expect(finished.text).toContain('1 صفحة ما تُرجمت');
+    expect(finished.text).toContain('1 صفحة لم تُترجم');
     expect(finished.text).not.toContain('تمت ترجمة');
   });
 
@@ -211,7 +211,7 @@ describe('the runner', () => {
     job.chapters[1].unreachable = true;
     expect(nextWork(job)).toBeNull();
     expect(progressOf(job)).toMatchObject({ chaptersDone: 1, unreachable: 1 });
-    expect(finishedText(job)).toContain('ما وصلت صفحاته');
+    expect(finishedText(job)).toContain('لم تصل صفحاته');
   });
 
   it('cancel removes the job and stops the service', async () => {

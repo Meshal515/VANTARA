@@ -35,21 +35,11 @@ describe('حساب محلي بلا مصادر', () => {
   });
 });
 
-describe('الإعدادات', () => {
-  it('لا فئة تفتح صفحة بلا خيارات', () => {
-    const ids = (o) => visibleCategories(o).map((c) => c.id);
-    expect(ids({ localMode: true, translation: false })).not.toContain('playback');
-    expect(ids({ localMode: true, translation: false })).not.toContain('sync');
-    expect(ids({ localMode: false, translation: true })).toEqual(expect.arrayContaining(['playback', 'sync']));
-  });
-
-  it('PIN وكلمة المرور وVANTARA Trust داخل صفحة «الحساب والأمان» قبل نهايتها', () => {
-    const from = shell.indexOf("    if (on('accounts')) {");
-    const pane = shell.slice(from, shell.indexOf('\n    }\n', from));
-    expect(pane).toMatch(/\n {6}return;$/);
-    for (const entry of ['رمز PIN اليومي', "openSettingsPane('trust')", 'openPasswordSheet']) expect(pane, entry).toContain(entry);
-    expect(shell.split("if (on('accounts'))")).toHaveLength(2);
-  });
+it('الإعدادات: اسم لا شيء خلفه لهذا الحساب لا يُعرض', () => {
+  const ids = (o) => visibleCategories(o).map((c) => c.id);
+  expect(ids({ localMode: true, reading: false })).not.toEqual(expect.arrayContaining(['read']));
+  expect(ids({ localMode: true })).not.toContain('privacy');
+  expect(ids({ localMode: false })).toEqual(expect.arrayContaining(['read', 'sync', 'privacy']));
 });
 
 it('مصدر تعذّر وفصوله المحفوظة معروضة يُعدّ مرة واحدة', () => {

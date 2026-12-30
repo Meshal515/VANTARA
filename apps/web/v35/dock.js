@@ -21,6 +21,9 @@ const AR_NAMES = { manga: 'مانجا', anime: 'أنمي', cinema: 'سينما' 
 export const T = { open: 240, close: 200, enter: 430, exit: 430, travel: 380, reduced: 120 };
 export const SHIFT = 8;
 export const DIM = 0.18;
+/** عتمة ستار المبدّل كما في core.css (.dock-scrim). */
+export const SCRIM = 0.45;
+const over = (a, b) => 1 - (1 - a) * (1 - b);
 
 /** منحنى cubic-bezier كدالة زمن ← تقدّم (حل نيوتن ثم تنصيف عند الحاجة). */
 export function bezier(x1, y1, x2, y2) {
@@ -282,9 +285,9 @@ function drive({ frameAt, e0 = 0, e1 = 1, duration, ease = easeOut, easing = css
 
 /**
  * طبقات الأقسام فوق رئيسياتها. `views` رئيسية كل قسم، و`host` الصفحة التي تحويها،
- * و`label` خانة اسم القسم تحت الشعار (يتبدّل مع الحركة)، و`wordOf(id)` نصه.
+ * و`label` خانة اسم القسم تحت الشعار (يتبدّل مع الحركة)، و`wordOf(id)` نصه. و`onStandby(view, y)`: قسم جُهّز خارج الشاشة.
  */
-export function createLayers({ views, host, current, label, wordOf = (id) => id.toUpperCase(), onSettle, reduced = isReduced, timing = {} }) {
+export function createLayers({ views, host, current, label, wordOf = (id) => id.toUpperCase(), onSettle, onStandby, reduced = isReduced, timing = {} }) {
   let section = current;
   let cover = null; // null = لا انتقال جارٍ
   let start = null, goal = null, motion = null, words = null;
@@ -298,6 +301,10 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
   // «VANTARA» تومض أول الحركة وآخرها وهو نازل، لأن التبديل يعيد الصفحة لأعلاها).
   const header = host.querySelector?.(':scope > .header') ?? null;
   let headerFrom = 1;
+  // ستار المبدّل يُسلَّم للطبقات لحظة الاختيار ([البداية، النهاية] لكل طبقة): الخارجة تغادر معتمة كما هي، والداخلة تصل مضيئة.
+  // كان يُرفع عن الشاشة كلها أثناء الحركة، فيخفت القسم الخارج عند الفتح ثم يضيء وهو يغادر (بلاغ المالك، 30 ديسمبر 2026)
+  let veil = {};
+  const veilAt = (id, e) => (veil[id] ? veil[id][0] + (veil[id][1] - veil[id][0]) * e : 0);
   const isDown = (id) => (id === section ? savedScroll : scrolls[id] ?? 0) > 8;
   const headerOwner = () => {
     if (pageViews || !words) return 'both';
@@ -320,7 +327,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       for (const [id, f] of Object.entries(layerFrame(now))) {
         out.set(viewOf(id), { transform: `translate3d(${f.x.toFixed(3)}%,${offsets[id] ?? 0}px,0)`, opacity: '1' });
         const dim = dimOf(viewOf(id));
-        if (dim) out.set(dim, { opacity: f.dim.toFixed(3) });
+        if (dim) out.set(dim, { opacity: over(f.dim, veilAt(id, e)).toFixed(3) });
       }
     }
     const owner = headerOwner();
@@ -332,7 +339,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       out.set(header, { transform: `translate3d(${x.toFixed(3)}%,0,0)`, opacity: Math.max(gone, come).toFixed(3) });
     } else if (header) out.set(header, { transform: 'translate3d(0,0,0)', opacity: (headerFrom + (1 - headerFrom) * Math.min(1, Math.max(0, e))).toFixed(3) });
     const word = owner === 'both' || !words ? null : wordOf(owner ?? words.to);
-    if (fade) for (const [el, s] of word ? fade.frame(word, word, 0) : fade.frame(wordOf(words.from), wordOf(words.to), e)) out.set(el, s);
+    if (fade) for (const [el, s] of word ? fade.frame(word, word, 0) : fade.frame(wordOf(words.from), wordOf(words.to), e, rank(words.to) > rank(words.from) ? 1 : -1)) out.set(el, s);
     return out;
   };
   const coverAt = (e) => {
@@ -341,7 +348,8 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     return now;
   };
 
-  const mount = (id) => {
+  /** `y`: موضع تمرير الطبقة. العتمة بارتفاع الشاشة داخلها، فتنزل معه وإلا بقيت فوق ما يُرى. */
+  const mount = (id, y = 0) => {
     const v = viewOf(id);
     v.classList.remove('layer-standby');
     v.removeAttribute('aria-hidden');
@@ -352,6 +360,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       dim.setAttribute('aria-hidden', 'true');
       v.append(dim);
     }
+    dimOf(v).style.translate = y ? `0 ${y}px` : '';
   };
   const order = () => {
     const ids = ORDER.filter((id) => id in cover);
@@ -436,6 +445,7 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     section = shown;
     cover = start = goal = motion = words = null;
     offsets = {};
+    veil = {};
     fade?.rest(wordOf(shown));
     if (header) header.style.opacity = header.style.transform = '';
     headerFrom = 1;
@@ -451,10 +461,10 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
   };
 
   /** ثبّت هدفًا جديدًا من الموضع الحالي (توقف الحركة الجارية حيث هي). */
-  const aim = (to) => {
-    let shownWord = section;
+  const aim = (to, dim = 0) => {
+    let shownWord = section, reached = words?.e ?? 0;
     if (motion) {
-      const e = motion.halt();
+      const e = (reached = motion.halt());
       cover = coverAt(e);
       if (header) headerFrom = header.style.opacity === '' ? headerFrom : Number(header.style.opacity);
       shownWord = e >= 0.5 ? words.to : words.from;
@@ -467,9 +477,16 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
       cover = { [section]: 1 };
     }
     words = { from: shownWord, to, e: 0 };
+    veil = Object.fromEntries(Object.keys(cover).map((id) => { const v = over(veilAt(id, reached), dim); return [id, [v, id === to ? 0 : v]]; }));
+    if (!pageViews) headerFrom *= 1 - dim;
     cover = admit(cover, to);
     if (to !== section && (scrolls[to] ?? 0) > 0) hold(to);
-    mount(to);
+    if (!pageViews) mount(section, savedScroll);
+    if (to !== section) {
+      // القسم يدخل بموضع قارئه من أول إطار، ضغطًا كان أو سحبًا (السحب كان يدخله من أعلاه ثم يقفز عند نهايته)
+      mount(to, scrolls[to]);
+      if (scrolls[to] != null) viewOf(to).scrollTop = scrolls[to];
+    }
     order();
     start = { ...cover };
     goal = targetCover(cover, to);
@@ -501,6 +518,8 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
     get moving() { return Boolean(cover || pageDrag); },
     /** القسم الذي تتجه إليه الحركة الجارية (أو null). */
     get target() { return words?.to ?? null; },
+    /** الإصبع ما زال يمسك الطبقات (سحب لم يُفلت). */
+    get held() { return Boolean(pageDrag || (words && !motion)); },
     /**
      * جهّز الأقسام الأخرى قبل الاختيار (عند فتح المبدّل أو لمسه): تُبنى وتُرسم وهي مخفية
      * خارج الشاشة، فلا يدفع الانتقال كلفة أول رسم في إطاره الأول.
@@ -516,12 +535,13 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
         v.classList.add('layer-standby');
         // المجهّز شفاف لا مخفي (core.css: لا خاصية موروثة تنقلب عند الدخول): قارئ الشاشة لا يصله
         v.setAttribute('aria-hidden', 'true');
+        onStandby?.(v, scrolls[id] ?? 0);
       }
     },
     /** لم يُختر شيء: أعِد الأقسام المجهّزة لنومها. */
     unprepare: () => dropStandby(),
-    /** انتقل إلى قسم؛ مقاطعة الحركة الجارية تكمل من موضعها. */
-    go(to, { outgoing = null, scrollY = 0 } = {}) {
+    /** انتقل إلى قسم؛ مقاطعة الحركة الجارية تكمل من موضعها. `dim`: عتمة ستار المبدّل لحظة الاختيار (dock.takeScrim). */
+    go(to, { outgoing = null, scrollY = 0, dim = 0 } = {}) {
       if (!views[to]) return;
       pageDrag = null;
       // The same layer model owns this transition. Rapid choices keep only
@@ -555,13 +575,11 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
         };
       }
       if (!cover && to === section) return dropStandby();
-      if (pageViews) mount(section);
+      if (pageViews) mount(section, Math.max(0, scrollY));
       const topBefore = cover ? Math.max(...Object.keys(cover).map(rank)) : rank(section);
-      aim(to);
+      aim(to, dim);
       const up = rank(to) > topBefore || (rank(to) === topBefore && start[to] < 1);
       const delta = Math.max(...Object.keys(goal).map((id) => Math.abs(goal[id] - start[id])));
-      if (pageViews) host.scrollTop = scrolls[to] ?? 0;
-      else if (scrolls[to] != null) views[to].scrollTop = scrolls[to]; // القسم يدخل بموضع قارئه
       run((up ? timing.enter ?? T.enter : timing.exit ?? T.exit) * Math.max(delta, 0.35), easeSwap, cssEase.swap);
       dropStandby();
     },
@@ -601,9 +619,10 @@ export function createLayers({ views, host, current, label, wordOf = (id) => id.
 }
 
 /**
- * اسم القسم تحت الشعار: الحالي يتلاشى في نصف الحركة الأول صاعدًا 4px،
- * والجديد يظهر في النصف الثاني من 4px تحت مكانه. يعطي خصائص الإطار لـ createLayers.
+ * اسم القسم تحت الشعار: القديم والجديد معًا بتقدّم الحركة نفسه، كلٌّ يمشي مع طبقته. مجموع ظهورهما ثابت فلا يخلو مكانهما
+ * (كان القديم يختفي في النصف الأول ثم يظهر الجديد في الثاني). يعطي خصائص الإطار لـ createLayers.
  */
+const WORD = 10;
 export function createCrossfade(slot) {
   const make = () => {
     const s = document.createElement('span');
@@ -616,15 +635,14 @@ export function createCrossfade(slot) {
   b.style.opacity = '0';
   slot.append(b);
   return {
-    /** خصائص الكلمتين عند e (للحركة المركّبة). */
-    frame(fromText, toText, e) {
+    /** خصائص الكلمتين عند e (للحركة المركّبة). `dir`: 1 طبقة أعلى تدخل من اليسار، و-1 الحالية تخرج إليه. */
+    frame(fromText, toText, e, dir = 1) {
       if (a.textContent !== fromText) a.textContent = fromText;
       if (b.textContent !== toText) b.textContent = toText;
-      const out = clamp(e * 2);
-      const inn = clamp(e * 2 - 1);
+      const p = clamp(e);
       return new Map([
-        [a, { opacity: String(1 - out), transform: `translateY(${(-4 * out).toFixed(2)}px)` }],
-        [b, { opacity: String(inn), transform: `translateY(${(4 * (1 - inn)).toFixed(2)}px)` }],
+        [a, { opacity: (1 - p).toFixed(3), transform: `translateX(${(WORD * dir * p).toFixed(2)}px)` }],
+        [b, { opacity: p.toFixed(3), transform: `translateX(${(-WORD * dir * (1 - p)).toFixed(2)}px)` }],
       ]);
     },
     /** الحالة الساكنة: كلمة واحدة في مكانها. */
@@ -899,7 +917,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     }
     for (const c of caps) out.set(c.querySelector('.cap-body'), { opacity: (1 - e).toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.06) * e).toFixed(4)})` });
     out.set(sw, { opacity: (1 - e).toFixed(3), transform: `scale(${(1 + (brandDock ? .08 : -.2) * e).toFixed(4)})` });
-    out.set(scrim, { opacity: e.toFixed(3) });
+    if (veiled) out.set(scrim, { opacity: scrimAt(e).toFixed(3) });
     // التحديد جزء من حركة المبدّل نفسها: موضع زره (التخطيط + ما بقي من انتقاله)، مكبّرًا حول مركز كبسولة الزر بالمقياس
     // نفسه، ويتلاشى بالشفافية نفسها. إطارات مفتاحية واحدة على المركّب، لا حساب في كل إطار
     if (indTrack) {
@@ -972,7 +990,9 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     return { dx: Math.abs(activeDx) < 0.5 ? 0 : activeDx, c: layoutC };
   };
 
-  let switchP = 0, switchMotion = null;
+  // الستار معلّق ما دام المبدّل مفتوحًا بلا اختيار؛ والاختيار يسلّمه للطبقات (takeScrim)
+  let switchP = 0, switchMotion = null, veiled = true, veilBase = 0;
+  const scrimAt = (e) => clamp((e - veilBase) / (1 - veilBase));
   const animateSwitch = (to) => {
     const from = switchMotion ? switchMotion.halt() : switchP;
     switchMotion = null;
@@ -980,7 +1000,8 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     const span = Math.abs(to - from);
     const duration = still() ? 0 : (brandDock ? (to ? 420 : 280) : (to ? 340 : 260)) * span;
     const easing = to ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.4, 0, 0.2, 1)';
-    if (to) scrim.hidden = false;
+    // فُتح ثانيةً قبل أن يكتمل إغلاقه: الستار سُلّم، فيبدأ من صفر لا من تقدّم المبدّل
+    if (to) { if (!veiled) veilBase = Math.min(from, 0.99); veiled = true; scrim.hidden = false; }
     // الأزرار تنتقل بتوقيت حركة المبدّل نفسه (والإغلاق المقاطِع يكمل من حيث وصلت)، والتحديد يركب الإطارات نفسها
     const track = brandDock && barInd && activePage && (stateOf(bar).shown || open || switchP > 0);
     if (indTrack || indFlip) { indFlip?.cancel(); indFlip = null; }
@@ -1007,6 +1028,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       switchP = to;
       if (!to) {
         indTrack = null;
+        veilBase = 0;
         barInd && (barInd.style.opacity = '1');
         // الستار يُخفى داخل التغيير نفسه: كتابته قبل قراءة «قبل» كانت تفرض تخطيطًا زائدًا
         flipCaps(() => {
@@ -1177,6 +1199,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       if (!to) return;
       drag.to = to;
       drag.dir = Math.sign(dx);
+      drag.from = dx; // الطبقة تبدأ من مكانها لا من مسافة تمييز السحب (كانت تقفز 12px في أول إطار)
       dragged = Infinity; // حتى رفع الإصبع
       sw.setPointerCapture?.(e.pointerId);
       onDragStart?.(to);
@@ -1184,7 +1207,7 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
     drag.track.push([e.timeStamp, dx]);
     if (drag.track.length > 6) drag.track.shift();
     const width = globalThis.innerWidth || 360;
-    drag.progress = clamp((dx * drag.dir) / (width * 0.9));
+    drag.progress = clamp(((dx - drag.from) * drag.dir) / (width * 0.9));
     onDrag?.(drag.to, drag.progress);
   });
   const endDrag = (e) => {
@@ -1285,6 +1308,13 @@ export function createDock({ bar, scrim, current, onPrepare, onClose, onDragStar
       lens = null;
     },
     isOpen: () => open,
+    /** اختير قسم: الستار يُرفع في هذا الإطار نفسه، وتأخذ عتمتَه الطبقةُ الخارجة (createLayers.go: dim). يعيد عتمته الآن. */
+    takeScrim() {
+      const now = veiled ? SCRIM * scrimAt(switchMotion?.progress ?? switchP) : 0;
+      veiled = false;
+      scrim.style.opacity = '0';
+      return now;
+    },
     toggle: () => setOpen(!open),
     open: () => setOpen(true),
     close: (o) => setOpen(false, o),

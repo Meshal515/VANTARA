@@ -229,6 +229,9 @@ html,
   outline: 2px solid var(--accent-line);
   outline-offset: 2px;
 }
+/* حقل الكتابة: المؤشر الوامض يقول أين تكتب. إطار مستطيل حول الحقل داخل كبسولته كان يُرى مربعًا حادًا (المالك، 30 ديسمبر).
+ * والمتصفح يعدّ لمس الحقل تركيز لوحة مفاتيح، فكان يظهر لكل من يلمسه. */
+.v35 :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea):focus-visible { outline: none; }
 .v35 ::selection {
   background: var(--accent-soft);
 }
@@ -3551,93 +3554,6 @@ html[data-motion='off'] .v35 .dock-scrim {
   height: 16px;
   color: var(--accent-text);
 }
-
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-group-label {
-  display: grid;
-  gap: 2px;
-  margin: 30px 0 4px;
-  color: var(--text-1);
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-group-label:first-child {
-  margin-top: 4px;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  justify-self: start;
-  color: var(--text-3);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-eyebrow::after {
-  content: '';
-  width: 18px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  color: var(--on-accent, #fff);
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-title {
-  font-size: 19px;
-  font-weight: 750;
-}
-/* عنوان فرعي داخل المجموعة («ما تراه أنت»): أصغر وبلا كلمة لاتينية */
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-sublabel {
-  margin-top: 18px;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-sublabel .settings-title {
-  font-size: var(--fs-meta);
-  font-weight: 700;
-  color: var(--text-3);
-}
-
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-list {
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  overflow: visible;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting {
-  min-height: 58px;
-  padding: 13px 0;
-  gap: 14px;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting + .setting::before {
-  inset-inline: 36px 0;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting > .icon {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--text-3);
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting strong {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting small {
-  margin-top: 1px;
-  font-size: 12.5px;
-  line-height: 1.55;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .setting .value {
-  flex: none;
-  max-width: 40%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.v35 :is(#settingsBody, #settingsPaneBody) button.setting:active {
-  background: none;
-  opacity: 0.7;
-}
 .v35 :is(#settingsBody, #settingsPaneBody) .settings-note {
   margin: 4px 0 0;
   padding-inline-start: 34px;
@@ -3654,10 +3570,6 @@ html[data-motion='off'] .v35 .dock-scrim {
   box-shadow: none;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-}
-.v35 :is(#settingsBody, #settingsPaneBody) .settings-list.danger-zone {
-  background: none;
-  box-shadow: none;
 }
 
 /* المجلس في الدرج بصورته كخادم ديسكورد: مربّع مستدير بدل الأيقونة */
@@ -3722,6 +3634,17 @@ html[data-motion='off'] .v35 .dock-scrim {
   position: relative;
   z-index: 6;
 }
+
+/* الوصل (motion-system.js: hold): ما خرج يخفت في موضعه، بلا أثر على تخطيط ما دخل. آباؤه هنا أُطر لأسلوبه لا تُرى */
+.v35 .motion-ghosts { position: absolute; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+/* نسخة فارغة من آباء الخارج: بلا صندوق ولا رسم، وبخطهم ولونهم واتجاههم فلا يتزحزح كلامه وهو يخفت */
+.v35 .motion-ghosts .motion-ghost-frame {
+  display: block !important; position: static !important; float: none !important; width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: visible !important; contain: none !important; content-visibility: visible !important;
+  background: none !important; box-shadow: none !important; outline: 0 !important; opacity: 1 !important; filter: none !important; backdrop-filter: none !important; mask: none !important; clip-path: none !important;
+  transform: none !important; translate: none !important; scale: none !important; rotate: none !important; animation: none !important; transition: none !important; will-change: auto !important;
+}
+.v35 .motion-ghosts .motion-ghost-frame::before, .v35 .motion-ghosts .motion-ghost-frame::after { content: none !important; }
 
 /* تلميح للمؤلِّف أثناء التنقل فقط. الشفافية وحدها: transform أو contain أو will-change: transform على الصفحة
  * يجعلها مرجع أشرطتها الثابتة بدل الشاشة فتقفز (page-motion.js: motionUnits). */
@@ -4302,8 +4225,9 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .dock.brand-dock.d-compact .nav-label { opacity: 0; transform: translateY(-8px); transition: opacity 200ms ease, transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .brand-dock .dock-switch { flex-direction: column; gap: 6px; }
 .v35 .brand-dock .dock-section-glyphs { display: grid; place-items: center; width: 42px; height: 34px; }
-.v35 .brand-dock .dock-section-icon { color: var(--tone); display: grid; place-items: center; }
-.v35 .brand-dock .dock-section-icon[hidden] { display: none; }
+/* رموز الأقسام في خانة واحدة: القديم والجديد معًا أثناء التبديل، لا رمز يختفي وآخر يظهر مكانه في إطار */
+.v35 .brand-dock .dock-section-icon { grid-area: 1 / 1; color: var(--tone); display: grid; place-items: center; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+.v35 .brand-dock .dock-section-icon[hidden] { display: grid !important; opacity: 0; }
 .v35 .brand-dock .dock-section-glyphs { transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .brand-dock .dock-section-lines { display: flex; gap: 3px; transition: opacity 240ms .08s; max-height: 4px; }
 .v35 .brand-dock .dock-sq { width: 6px; height: 3px; border: 0; border-radius: 2px; background: #4a4a4a; }

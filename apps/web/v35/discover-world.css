@@ -6,7 +6,8 @@
 .v35:not([data-discover='world']) :is(#worldDiscover, #worldSearch) { display: none; }
 .v35[data-discover='world'] #search > :not(#worldSearch) { display: none !important; }
 /* مدخل الاكتشاف القديم في رئيسية المانجا صار مكررًا: كل ما فيه في «اكتشف» الواحد */
-.v35[data-discover='world'] .mg-browse { display: none; }
+/* الجوال يبقيها: شكل رئيسية المانجا عليه معتمد (home-stage.css) */
+.v35[data-discover='world'] .hs-on .mg-browse { display: none; }
 
 .v35 .dw {
   --dw-g: 18px;

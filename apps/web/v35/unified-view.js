@@ -230,6 +230,8 @@ export function createUnifiedView({ el, glyph, data, open, genreAr = (g) => g, r
     });
     info.append(dots.node);
     sec.append(reel, info);
+    // الضغط على أي مكان في البنر يفتح عمله، كبنرات الأقسام: كان الغلاف وحده يفتح، والصورة العريضة على الكمبيوتر لا تفعل شيئًا
+    sec.onclick = (e) => { if (!e.target.closest?.('button, a')) list[st.hero]?.go(); };
     sec._list = list;
     queueMicrotask(() => tint(list[st.hero]));
     return sec;
