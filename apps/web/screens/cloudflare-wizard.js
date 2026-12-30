@@ -655,7 +655,25 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
   close.type = 'button';
   close.setAttribute('aria-label', 'إغلاق');
   head.append(el('h2', 'vacct__title', `استرجاع ملكية «${server.name}»`), close);
-  const hint = el('p', 'vacct__hint', 'أنت مالك هذا الخادم ولا يوافق على رجوعك أحد غيرك. أثبت ملكيته برمز Cloudflare API Token لحسابك الذي أنشأته به، ويعود هذا الجهاز لحسابك. لا يُحذف شيء ولا يُحفظ الرمز.');
+  const hint = el('p', 'vacct__hint', 'عندك جهاز آخر داخل الخادم بحسابك؟ هذا أسهل: أغلق هذه النافذة، واطلب الانضمام من هنا، واقبل الطلب من ذاك الجهاز.');
+  // الرمز لا يُحفظ عندنا ولا يُتذكر: من نسيه ينشئ غيره من الحساب نفسه، وصلاحيتان تكفيان
+  const guide = el('div', 'vacct__sec-item');
+  const copy = el('div', 'vacct__sec-copy');
+  copy.append(
+    el('strong', null, 'ما عندك جهاز آخر؟ أثبت ملكيتك من Cloudflare'),
+    el('small', null, 'الرمز القديم لا تحتاجه: أنشئ رمزًا جديدًا من حساب Cloudflare الذي أنشأت به الخادم.'),
+  );
+  const perms = el('div', 'vacct__perm-box');
+  const code = el('div', 'vacct__perm-code');
+  code.append('1) Account → ', el('b', null, 'Account Settings'), ' → ', el('b', null, 'Read'), el('br'), '2) Account → ', el('b', null, 'Workers Scripts'), ' → ', el('b', null, 'Edit'));
+  const steps = el('div', 'vacct__perm-note');
+  steps.append(el('bdi', null, 'Create Token'), ' ← ', el('bdi', null, 'Create Custom Token'), '، ثم هاتان الصلاحيتان، ثم ', el('bdi', null, 'Copy'), '.');
+  perms.append(steps, code);
+  const openToken = el('button', 'vacct__upload-pill', 'فتح صفحة إنشاء الرمز');
+  openToken.type = 'button';
+  openToken.onclick = () => { try { window.open(CF_TOKEN_URL, '_blank', 'noopener,noreferrer'); } catch { /* */ } };
+  guide.append(copy, perms, openToken);
+  const effect = el('p', 'vacct__hint', 'لا يُحذف شيء من بياناتك ولا يُحفظ الرمز. تُمسح كلمة مرور حسابك ورمز PIN، فضع غيرهما بعد الدخول.');
   const field = el('label', 'vacct__field');
   const input = el('input', 'vacct__input');
   input.type = 'password';
@@ -685,10 +703,9 @@ export function openOwnerRecovery({ mount = document.body, server, deviceProof, 
       errorEl.textContent = err?.message || 'تعذّر الاسترجاع.';
     }
   };
-  panel.append(head, hint, field, errorEl, submit);
+  panel.append(head, hint, guide, field, effect, errorEl, submit);
   root.append(panel);
   mount.append(root);
-  input.focus?.();
   return { close: dismiss };
 }
 
