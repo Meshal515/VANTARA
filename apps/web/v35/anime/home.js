@@ -37,7 +37,7 @@ export function createAnimeHome($ctx) {
     return [...entries.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   };
 
-  const HOME_HISTORY = 10;
+  const HOME_HISTORY = 12;
 
   const listName = () => (signedIn() ? 'أتابعها' : 'قائمتي');
 

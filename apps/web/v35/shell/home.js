@@ -14,6 +14,14 @@ import { canonicalRefOf } from '../../lib/manga-alias-store.js';
 import { mountMangaSourceSections, orderUserSources } from '../latest-hub.js';
 import { isNonLatestSource } from '../../addons/latest-providers.js';
 import { noteSourceTiers } from '../../lib/source-policy.js';
+import { normalizeTitle } from '../../lib/catalog.js';
+
+/** «فهد» · «فهد ونورة» · «فهد و3 غيره»: من يقرأ العمل، تحت غلافه. */
+export function readersLabel(names) {
+  if (!names.length) return '';
+  if (names.length === 1) return names[0];
+  return names.length === 2 ? `${names[0]} و${names[1]}` : `${names[0]} و${names.length - 1} غيره`;
+}
 
 export function createHome(ctx) {
   const { GENRES, deps, el, emptyState, genreAr, historyWorks, libraryWorks, mountImage, openCollection, openNativeAddonSource, openWork, refreshHomeUpdates, renderGrid, renderHero, renderHeroFallback, renderStrip, showAddMangaSource, skeletonCards, sync, titleOf, uniqueById, workFromRef, workOfEvent } = ctx;
@@ -69,9 +77,11 @@ export function createHome(ctx) {
    */
   function friendsReading() {
     if (sync.localMode) return [];
-    const friendIds = (deps.friends?.() ?? sync.rows('accounts').map((r) => ({ userId: r.user_id }))).map((p) => p.userId);
+    const friends = deps.friends?.() ?? sync.rows('accounts').map((r) => ({ userId: r.user_id }));
+    const friendIds = friends.map((p) => p.userId);
+    const nameOf = new Map(friends.map((p) => [p.userId, p.displayName]));
     return rankFriendsReading(sync.rows('work_views'), { me: ctx.me(), friendIds, canonical: canonicalRefOf })
-      .map((e) => workFromRef(e.ref, e.title, e.cover));
+      .map((e) => ({ ...workFromRef(e.ref, e.title, e.cover), _viewLabel: readersLabel(e.readerIds.map((id) => nameOf.get(id)).filter(Boolean)) }));
   }
 
   function refreshFriendsHero() {
@@ -287,12 +297,15 @@ export function createHome(ctx) {
     const specs = [];
     const history = historyWorks();
     if (history.length) specs.push(['تابع القراءة', 'history', history.slice(0, 20)]);
-    const reading = libraryWorks('reading');
+    // «أعمال تتابعها» تقول أين وقفت في كل عمل، من سجلّ القراءة نفسه
+    const stopped = new Map(history.map((w) => [w.id, w._viewLabel]));
+    const reading = libraryWorks('reading').map((w) => (w._viewLabel || w._latestChapter || !stopped.get(w.id) ? w : { ...w, _viewLabel: stopped.get(w.id) }));
     if (reading.length) specs.push(['أعمال تتابعها', 'libraryReading', reading]);
     const friends = friendsReading();
     if (friends.length) specs.push(['يقرأها أصدقاؤك', 'friends', friends.slice(0, 20)]);
-    // عمل مكتمل من خارج أعلى الترتيب: لا يكرر أول ما في «الأكثر قراءة»
-    const later = ctx.state.home.trending.slice(3).filter((w) => w.status === 'FINISHED' && w.coverImage?.large);
+    // عمل مكتمل من خارج أعلى الترتيب: لا يكرر أول ما في «الأكثر قراءة» ولا ما في البنر
+    const inHero = new Set(ctx.state.heroItems.map((w) => normalizeTitle(titleOf(w))));
+    const later = ctx.state.home.trending.slice(3).filter((w) => !inHero.has(normalizeTitle(titleOf(w))) && w.status === 'FINISHED' && w.coverImage?.large);
     const finished = later.find((w) => w.wideBanner) ?? later[0];
     if (finished) specs.push(['مكتمل، اقرأه دفعة واحدة', 'pick', finished]);
     if (ctx.state.home.trending.length) specs.push(['الأكثر قراءة', 'trending', ctx.state.home.trending]);

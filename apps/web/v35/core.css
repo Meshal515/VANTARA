@@ -773,6 +773,11 @@ html[data-motion='off'] .v35 .us-art > img.img-fade {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* أزرار القشرة وخاناتها بخط فانتارا دائمًا: styles.css يستثني ما داخل .v35 من وراثة الخط، فكل زر نسي سطر الخط
+ * ظهر بخط النظام (قيس: 23 من 31 نصًا في الإعدادات). وزن صفري: أي صنف يحدد خطه يغلبه */
+:where(.v35) :where(button, input, select, textarea) {
+  font-family: inherit;
+}
 .v35 .work-meta:empty {
   display: none;
 }

@@ -93,14 +93,15 @@ export function createCinemaCards(ctx) {
   };
 
   /** «حسب النوع»: بلاطات بصورة عمل مشهور من النوع، تدرّج داكن، والاسم العربي وحده. */
-  function genreGrid(onPick, lists = [], type = 'movie', title = 'حسب النوع') {
+  function genreGrid(onPick, lists = [], type = 'movie', title = 'حسب النوع', { limit = Infinity, more } = {}) {
     const s = el('section', 'cn-rail');
     s.dataset.reveal = '';
     const head = el('header', 'cn-rail-head');
     head.append(el('h2', null, title));
+    if (more) head.append(ctx.button('cn-rail-more', `الكل${glyph('chevron', { size: 14 })}`, more));
     const grid = el('div', 'cn-genres');
     const covers = genreCovers(GENRES, lists);
-    for (const g of GENRES) {
+    for (const g of GENRES.slice(0, limit)) {
       const b = ctx.button('cn-genre', '', () => onPick(g));
       const art = el('span', 'cn-genre-art');
       const put = (m) => m?.background && art.replaceChildren(image(m.background));

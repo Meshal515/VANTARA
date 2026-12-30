@@ -128,7 +128,6 @@ const SHELL = [
   '/lib/frame.js',
   '/lib/notifications.js',
   '/lib/phone-notify.js',
-  '/lib/celebrate.js',
   '/lib/anilist.js',
   '/lib/queue.js',
   '/lib/netpolicy.js',

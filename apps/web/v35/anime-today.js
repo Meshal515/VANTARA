@@ -36,6 +36,19 @@ export function lineupOrder(items, now = Date.now()) {
   return [...future, ...past];
 }
 
+/** أقل من ثمان في يوم هادئ: يكمل الصف أقرب ما سينزل بعد اليوم، بوقته «بعد 20 س». فلا نصف صف فارغ ولا يوم بلا بنر. */
+export const LINEUP_MIN = 8;
+export function withUpcoming(week, items, now = Date.now()) {
+  const have = new Set(items.map((m) => String(m.id)));
+  const next = week.filter((m) => m.airingAt > now && !have.has(String(m.id))).sort((a, b) => a.airingAt - b.airingAt);
+  const out = [...items];
+  for (const m of next) {
+    if (out.length >= LINEUP_MIN) break;
+    if (!have.has(String(m.id))) { have.add(String(m.id)); out.push(m); }
+  }
+  return out;
+}
+
 /** البنر الافتراضي: أقرب ما سينزل، وإن لم يبقَ شيء اليوم فآخر ما نزل. */
 export function defaultPick(order, now = Date.now()) {
   const future = order.filter((m) => m.airingAt > now);
@@ -143,7 +156,7 @@ export function createAnimeToday(h) {
   async function prewarm(week, now = Date.now()) {
     const day = meccaDay(now);
     const items = (week ?? []).filter((m) => meccaDay(m.airingAt) === day);
-    const first = defaultPick(lineupOrder(items, now), now);
+    const first = defaultPick(lineupOrder(items.length ? items : withUpcoming(week ?? [], [], now), now), now);
     if (!first) return null;
     const mem = readTodayMemory();
     if (mem && String(mem.for) === String(first.id)) {
@@ -196,7 +209,6 @@ export function createAnimeToday(h) {
       c.setAttribute('aria-label', `${m.title} — ${clock12(m.airingAt)} — ${st.text}`);
       const im = el('span', 'ah-cover-img');
       im.append(image(m.posterSmall ?? m.poster));
-      if (st.kind === 'aired') im.append(el('span', 'ah-tag', 'نزلت'));
       const t = el('b', null, clock12(m.airingAt));
       const sub = el('span', 'ah-cover-st');
       if (st.kind === 'now') sub.append(el('i', 'ah-dot'));
@@ -211,14 +223,15 @@ export function createAnimeToday(h) {
   /** «المتوسّع»: حلقات اليوم بترتيبها ثم أفضل الموسم، والتشكيلة تحته تختار منه. */
   function expandingToday(week, now, fill) {
     const today = meccaDay(now);
-    const order = lineupOrder(week.filter((m) => meccaDay(m.airingAt) === today), now);
+    const todays = lineupOrder(week.filter((m) => meccaDay(m.airingAt) === today), now);
+    const order = lineupOrder(withUpcoming(week, todays, now), now);
     const known = new Set(order.map((m) => String(m.id)));
     const items = [...order, ...fill.filter((m) => !known.has(String(m.id)) && !m.airingAt)].slice(0, Math.max(order.length, 5));
     if (items.length < 2) return cinematicToday(week, now);
     const s = el('section', 'ah-hero ah-hero--expand');
     const lineup = el('div', 'ah-lineup');
     const mark = (m) => { for (const c of lineup.children) { const on = c._m === m; c.classList.toggle('sel', on); c.setAttribute('aria-selected', String(on)); } };
-    const first = Math.max(0, items.indexOf(defaultPick(order, now)));
+    const first = Math.max(0, items.indexOf(defaultPick(todays.length ? todays : order, now)));
     const banner = createExpandBanner({
       el, first, label: 'أعمال اليوم',
       items: items.map((m) => ({
@@ -250,9 +263,9 @@ export function createAnimeToday(h) {
 
   function cinematicToday(week, now) {
     const today = meccaDay(now);
-    const items = week.filter((m) => meccaDay(m.airingAt) === today);
-    if (!items.length) return null;
-    const order = lineupOrder(items, now);
+    const todays = week.filter((m) => meccaDay(m.airingAt) === today);
+    const order = lineupOrder(withUpcoming(week, todays, now), now);
+    if (!order.length) return null;
     const s = el('section', 'ah-hero');
     const art = el('div', 'ah-art');
     art.append(el('div', 'ah-art-shade'));
@@ -390,7 +403,7 @@ export function createAnimeToday(h) {
         centerInStrip(lineup, [...lineup.children].find((c) => c._m === m));
       },
     });
-    const first = defaultPick(order, now);
+    const first = defaultPick(todays.length ? lineupOrder(todays, now) : order, now);
     // أول إطار: آخر بنر محسوم لنفس الافتراضي (صورته من كاش الصور وشعاره)، وإلا هيكل بمقاس البنر
     const start = initialPick(order, first, readTodayMemory());
     if (start.memory) {

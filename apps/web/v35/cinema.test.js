@@ -106,8 +106,8 @@ describe('«الكل» في صفوف الرئيسية', () => {
     const L = homeLists(2026);
     expect(L.movies).toMatchObject({ type: 'movie', id: 'top' });
     expect(L.series).toMatchObject({ type: 'series', id: 'top' });
-    expect(L.topMovies).toMatchObject({ type: 'movie', id: 'imdbRating' });
-    expect(L.topSeries).toMatchObject({ type: 'series', id: 'imdbRating' });
+    expect(L.topMovies).toMatchObject({ type: 'movie', id: 'rated' });
+    expect(L.topSeries).toMatchObject({ type: 'series', id: 'rated' });
     expect(L.fresh).toMatchObject({ type: 'movie', id: 'year', genre: '2026', title: 'جديد 2026' });
   });
 });

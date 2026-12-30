@@ -50,15 +50,17 @@ export function createCinemaHome(ctx) {
     if (fresh.length) page.append(rail('آخر التحديثات', fresh, updateCard, { more: deps.openUpdates ? () => deps.openUpdates('cinema') : undefined }));
     const skip = new Set(heroItems.map((m) => m.id));
     const rest = (list) => (list ?? []).filter((m) => !skip.has(m.id));
+    // «جديد» لا يعيد أول ما في «رائجة الآن» فوقه بصفّين
+    const hot = new Set((data.movies ?? []).slice(0, 12).map((m) => m.id));
     // «الكل» يفتح نفس قائمة الصف من Cinemeta كاملة (homeLists)
     const all = (key) => ({ more: () => openList(homeLists()[key]) });
     if (wants('movie') && data.movies?.length) page.append(rail('أفلام رائجة الآن', rest(data.movies), posterCard, all('movies')));
     if (wants('series') && data.series?.length) page.append(rail('مسلسلات يتابعها الجميع', rest(data.series), posterCard, all('series')));
     if (wants('movie') && data.topMovies?.length) page.append(chart('أعلى الأفلام تقييمًا', data.topMovies, all('topMovies')));
-    if (wants('movie') && data.fresh?.length) page.append(rail(`جديد ${new Date().getFullYear()}`, data.fresh, posterCard, { sub: 'صدرت هذه السنة', ...all('fresh') }));
+    if (wants('movie') && rest(data.fresh).some((m) => !hot.has(m.id))) page.append(rail(`جديد ${new Date().getFullYear()}`, rest(data.fresh).filter((m) => !hot.has(m.id)), posterCard, { sub: 'صدرت هذه السنة', ...all('fresh') }));
     if (wants('series') && data.topSeries?.length) page.append(chart('أعلى المسلسلات تقييمًا', data.topSeries, all('topSeries')));
     const genreLists = [data.movies, data.series, data.topMovies, data.topSeries, data.fresh].map((l) => l ?? []);
-    page.append(genreGrid((g) => openDiscover({ genre: g, type: k === 'series' ? 'series' : 'movie' }), genreLists, k === 'series' ? 'series' : 'movie'));
+    page.append(genreGrid((g) => openDiscover({ genre: g, type: k === 'series' ? 'series' : 'movie' }), genreLists, k === 'series' ? 'series' : 'movie', 'التصنيفات', { limit: 8, more: () => openDiscover({ type: k === 'series' ? 'series' : 'movie' }) }));
     // ما اختاره المستخدم من كتالوجات إضافاته: بعد كل الأقسام، وبلا اختيار لا شيء
     const extra = addonRows.mount(wants);
     if (extra) page.append(extra);
@@ -116,15 +118,17 @@ export function createCinemaHome(ctx) {
     if (ctx.state.home && (deps.currentPage() !== 'home' || q('cinemaHome').hidden)) renderHome(ctx.state.home);
   }
 
-  /** بطاقة حدث: الملصق، الاسم، و«S02E05 · قبل ساعتين». */
+  /** بطاقة حدث: الملصق، الاسم، و«م2 ح5» و«قبل ساعتين». */
   function updateCard(g) {
     const m = { id: g.work.slice('cinema:'.length), type: g.kind === 'movie' ? 'movie' : 'series', title: g.title, poster: g.cover };
     const c = posterCard(m);
     const meta = c.querySelector('.cn-poster-meta');
-    // الأحدث ورقم خفيف بعدد ما نزل، كالمانجا: «S02E05 +3 · قبل ساعتين»
+    // الأحدث ورقم خفيف بعدد ما نزل، كالمانجا: «م2 ح5 +3»
     const more = g.events?.length > 1 ? ` +${g.events.length}` : '';
-    meta.replaceChildren(el('span', 'cn-poster-unit', `${unitLabel({ ...g, low: g.high, events: [g] })}${more} · ${agoAr(g.at)}`));
-    meta.dir = 'auto';
+    // «م2 ح5» عربيًا (برنامج موسمه السنة نفسها: الحلقة وحدها)، ووقتها تحتها: S37E70 +8 · قبل 21 ساعة كانت تُقصّ في عرض الملصق
+    const unit = g.kind !== 'movie' && g.season != null ? (g.season < 1900 ? `م${g.season} ح${g.high}` : `الحلقة ${g.high}`) : unitLabel({ ...g, low: g.high, events: [g] });
+    meta.classList.add('cn-poster-meta--event');
+    meta.replaceChildren(el('b', 'cn-poster-unit', `${unit}${more}`), el('span', null, agoAr(g.at)));
     return c;
   }
 

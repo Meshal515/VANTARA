@@ -18,7 +18,7 @@ import './lib/native-listeners.js';
 import { watchDetachedImages } from './lib/detached-images.js';
 import { runMigrations } from './lib/migrations.js';
 import { supports } from './lib/capabilities.js';
-import { RELEASE, releaseNotesFor } from './lib/release.js';
+import { RELEASE, releaseNotesFor, unseenRelease } from './lib/release.js';
 import { createSync, deviceProofForServer } from './lib/sync.js';
 import { createOwnerSetup } from './lib/owner-setup.js';
 import { siblingSafeDeviceId } from './lib/session-store.js';
@@ -62,7 +62,6 @@ import { createPhoneNotify, notificationLinkTarget, phoneWanted } from './lib/ph
 import './lib/extension-engine.js';
 import { icon } from './lib/icons.js';
 import { glyph } from './v35/icons.js';
-import { buildCelebration, celebrationFor, markCelebrated } from './lib/celebrate.js';
 import { mountV35 } from './v35/shell.js';
 import { openSmartReader } from './v35/reader.js';
 import { openFrameViewer } from './v35/frame-viewer.js';
@@ -1719,7 +1718,7 @@ if ('serviceWorker' in navigator && globalThis.Capacitor?.getPlatform?.() !== 'a
     reloading = true;
     window.location.reload();
   });
-  if (supports('webUpdate')) void import('./pwa/update.js').then((m) => m.justUpdated() && setTimeout(() => !document.querySelector('.vcele') && !celebrationFor('pwa') && showWhatsNew(), 1500));
+  if (supports('webUpdate')) void import('./pwa/update.js').then((m) => m.justUpdated() && unseenRelease() && setTimeout(showWhatsNew, 1500));
 }
 
 /** نتيجة الفحص اليدوي: تأكيد تطبيق نسخة PWA الجاهزة. */
@@ -1745,36 +1744,6 @@ function showWebUpdate(apply) {
   card.append(copy, go, later);
   bar.append(card);
   document.body.append(bar);
-}
-
-/**
- * احتفال التحديث الكبير (lib/celebrate.js): مرة واحدة بعد الدخول لكل إصدار موسوم. هادئ وفخم:
- * الشعار بتوهج لون القسم، والعنوان، والجديد يدخل بندًا بندًا، وزر واحد.
- */
-function maybeCelebrate() {
-  if (!sync.signedIn || document.querySelector('.vcele')) return;
-  // ويندوز والمتصفح: بنود الكمبيوتر والويب؛ الأندرويد: بنوده
-  const platform = globalThis.VantaraDesktop || supports('webUpdate') ? 'pwa' : 'apk';
-  const release = celebrationFor(platform);
-  if (release) showCelebration(release);
-}
-
-function showCelebration(release) {
-  const { layer, button } = buildCelebration(document, release, glyph);
-  const previousBack = state.back;
-  const close = () => {
-    markCelebrated(release.version);
-    state.back = previousBack;
-    document.removeEventListener('keydown', onKey);
-    layer.classList.add('vcele--out');
-    setTimeout(() => layer.remove(), 260);
-  };
-  const onKey = (event) => event.key === 'Escape' && close();
-  button.addEventListener('click', close);
-  document.addEventListener('keydown', onKey);
-  state.back = () => (close(), true);
-  document.body.append(layer);
-  button.focus({ preventScroll: true });
 }
 
 /** «ما الجديد» مرة بعد تحديث طبّقه الشخص: المشترك + ما يخص منصته. */
@@ -2244,7 +2213,6 @@ async function boot() {
     // جلسة قائمة (أو مرآة محلية حتى لو انتهى التوكن أو انقطع الإنترنت): نفتح الرئيسية فورًا
     startHeartbeat();
     await go({ name: 'home' });
-    setTimeout(maybeCelebrate, 1200);
     if (!sync.signedIn) {
       void sync.refreshSession().then(() => sync.pull()).catch(() => {});
     } else {

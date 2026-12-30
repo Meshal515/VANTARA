@@ -633,7 +633,13 @@ export function createCards(ctx) {
     if (work.foreignLang) facts.append(el('span', 'work-lang', work.foreignLang));
     void mountImage(p, work);
     a.append(frame, t, m, facts);
-    if (work._viewAt) a.append(el('div', 'work-when', `آخر قراءة ${agoAr(work._viewAt)}`));
+    if (work._viewAt) {
+      // «تابع القراءة»: كتاب مفتوح في طرف البطاقة (المانجا قراءة لا تشغيل)
+      const go = el('span', 'work-go');
+      go.setAttribute('aria-hidden', 'true');
+      go.innerHTML = glyph('book', { size: 18, filled: true });
+      a.append(el('div', 'work-when', `آخر قراءة ${agoAr(work._viewAt)}`), go);
+    }
     onLongPress(a, () => openCardActions(a._work));
     void nearViewport(a).then(async () => {
       if (!a.isConnected) return;
