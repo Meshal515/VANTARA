@@ -100,6 +100,7 @@ import { refreshHomeLooks } from './home-look.js';
 import { applyAppearance, applyMotion, applyShellAppearance, homeStyleOf, migrateAppearance, patchAppearance, readAppearance, shellOLED, stylesOf, toneCss, unifiedLookOn, workStyleOf } from './appearance.js';
 import { STUDIOS, categoryOf, isStudio, visibleCategories } from './settings-center.js';
 import { createTune } from './shell/tune.js';
+import { mountExtras } from './extras/index.js';
 import { tuneIndex, tuneLine } from './settings/tune.js';
 import { friendMirror, pointTo, renderSettingsHome, renderSettingsWelcome } from './settings/overview.js';
 import { aboutHead, accountHead, alertsHead, storageHead, syncHead, translationHead } from './settings/heads.js';
@@ -5347,6 +5348,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     setWatching: (info) => deps.setWatching?.(info),
     playerPresence: () => deps.playerPresence?.(),
   });
+  // المزايا المضافة (extras/): كل واحدة ملف ومفتاح في الإعدادات، ولا يعرفها شيء غير هذا السطر
+  teardown.push(mountExtras({ root, works: { anime: () => anime.openNow(), cinema: () => cinema.openNow() } }));
   // ما شوهد والواجهة ميتة خلف المشغّل الأصلي: يُسترجع عند الإقلاع والرجوع ومع كل حساب
   teardown.push(collectWatched(sync, { anime: anime.watchRecovery, cinema: cinema.watchRecovery }));
   // «رفيق»: مساعد التوصيات. البطاقة تفتح العمل الحقيقي: الأنمي بمعرّفه، والمانجا

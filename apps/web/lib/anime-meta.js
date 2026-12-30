@@ -536,6 +536,10 @@ export async function fetchMalScore(idMal, opts) {
   return d ? { score: d.score ?? null, scoredBy: d.scored_by ?? 0, rank: d.rank ?? null } : null;
 }
 
+const MAL_FLAGS = new Map();
+/** ما يقوله MAL عن حلقات عمل: `{ 26: 'filler', 50: 'recap' }`، أو undefined قبل وصول أسمائها. */
+export const malFlags = (idMal) => MAL_FLAGS.get(Number(idMal));
+
 /** عناوين الحلقات من MAL: {رقم: عنوان}، صفحة بمئة حلقة. */
 export async function fetchMalEpisodes(idMal, page = 1, opts = {}) {
   if (!idMal) return { titles: {}, hasNext: false };
@@ -547,6 +551,9 @@ export async function fetchMalEpisodes(idMal, page = 1, opts = {}) {
   const body = await jikan(`/anime/${idMal}/episodes?page=${page}`, opts);
   const titles = {};
   for (const e of body?.data ?? []) if (e.mal_id && (e.title || e.title_romanji)) titles[e.mal_id] = e.title || e.title_romanji;
+  const flags = Object.fromEntries((body?.data ?? []).filter((e) => e.mal_id && (e.filler || e.recap)).map((e) => [e.mal_id, e.filler ? 'filler' : 'recap']));
+  MAL_FLAGS.set(Number(idMal), { ...MAL_FLAGS.get(Number(idMal)), ...flags });
+  if (MAL_FLAGS.size > 60) MAL_FLAGS.delete(MAL_FLAGS.keys().next().value);
   const result = { titles, hasNext: Boolean(body?.pagination?.has_next_page) };
   if (Object.keys(titles).length) {
     cache.set(key, { at: now, result });
