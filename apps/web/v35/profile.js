@@ -682,5 +682,12 @@ export function createProfile(ctx) {
       silk?.destroy();
       silk = null;
     },
+    /** تبديل الحساب يبني قشرة جديدة: مراقبو التباين على window كانوا يبقون القديمة كلها في الذاكرة. */
+    destroy() {
+      this.hide();
+      clearTimeout(shelfTimer);
+      shown = null;
+      contrast.destroy();
+    },
   };
 }

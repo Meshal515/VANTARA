@@ -1,0 +1,48 @@
+// تبديل الحساب يبني قشرة جديدة: ما اشتركت فيه القديمة خارجها (window، ومدير التنزيلات الواحد) يُفك، وإلا بقيت كلها في
+// الذاكرة وكررت رسائلها. القياس على التطبيق كاملًا: tools/ui-qa/leaks.mjs account.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { parseHTML } from 'linkedom';
+
+const listeners = new Set();
+const item = { id: 'a', kind: 'manga', state: 'ready', work: { title: 'Work 1', ref: 'x' }, number: 1 };
+vi.mock('../lib/downloads/index.js', () => ({ downloads: async () => ({ manager: { list: () => [], get: () => null, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); } }, store: {}, caps: { manga: true } }), nativeDownloads: () => null }));
+
+let doc, live;
+beforeEach(() => {
+  listeners.clear(); live = 0;
+  const { window, document } = parseHTML('<html><body><div id="host"></div></body></html>');
+  doc = document;
+  const add = window.addEventListener, remove = window.removeEventListener;
+  vi.stubGlobal('document', document);
+  vi.stubGlobal('window', Object.assign(window, { addEventListener(...a) { live += 1; return add.apply(window, a); }, removeEventListener(...a) { live -= 1; return remove.apply(window, a); } }));
+  class Observer { observe() { live += 1; this.on = true; } disconnect() { if (this.on) live -= 1; this.on = false; } }
+  vi.stubGlobal('ResizeObserver', class extends Observer { observe() { if (!this.on) super.observe(); } });
+  vi.stubGlobal('MutationObserver', Observer);
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it('التنزيلات: رسالة «على الجهاز» مرة واحدة بعد ثلاثة تبديلات', async () => {
+  const { createDownloadsUI } = await import('./downloads.js');
+  const toast = vi.fn();
+  const make = () => createDownloadsUI({ q: () => null, el: (t) => doc.createElement(t), toast, openSheet() {}, closeSheet() {}, showPage() {}, root: doc.body, currentPage: () => 'home' });
+  let ui = make();
+  await vi.waitFor(() => expect(listeners.size).toBe(1));
+  for (let i = 0; i < 3; i += 1) { ui.destroy?.(); ui = make(); await new Promise((r) => { setTimeout(r, 0); }); }
+  for (const fn of listeners) fn({ type: 'completed', item });
+  expect(toast).toHaveBeenCalledTimes(1);
+  // قشرة ذهبت قبل أن يجهز المدير لا تشترك بعده
+  ui.destroy?.();
+  make().destroy?.();
+  await new Promise((r) => { setTimeout(r, 0); });
+  expect(listeners.size).toBe(0);
+});
+
+it('الملف الشخصي: لا مراقب ولا مستمع على window بعد الفك', async () => {
+  const { createProfile } = await import('./profile.js');
+  const profile = createProfile({ host: doc.getElementById('host'), me: () => 'u1', sync: { rows: () => [], user: null }, q: () => null });
+  expect(live).toBeGreaterThan(0);
+  profile.destroy?.();
+  expect(live).toBe(0);
+});

@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
+import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
 import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
@@ -694,6 +695,12 @@ await journey('أبلغ عن مشكلة (30 ديسمبر): ورقة بخانة �
   const server = await page.evaluate(reportToServer);
   judgeReport(local, server);
   return { local, said: server.after };
+});
+
+await journey('تبديل الحساب عشر مرات (30 ديسمبر): الواجهة القديمة تُحرَّر، والعقد والمستمعات بعد العاشرة قريبة من بعد الأولى', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  return switchTenTimes(page, 'Journey');
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
