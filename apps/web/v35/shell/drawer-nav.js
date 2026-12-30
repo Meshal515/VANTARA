@@ -18,6 +18,7 @@ import { legacyUpdatesAllowed } from '../../lib/update-engine.js';
 import { playbackHealth } from '../../lib/source-report.js';
 import { sectionNavColor } from '../appearance.js';
 import { markDigestSeen, readDigest } from '../../lib/digest.js';
+import { shownHere } from '../../lib/latest-threads.js';
 
 export function createDrawerNav(ctx) {
   const { applySection, avatarNode, closeDrawer, confirmSwitchAccount, deps, drawerGroups, el, goBack, mediaUrl, mountImage, navTo, openNativeAddonSource, openProfile, openRoom, openSocial, openWork, selectSection, sheetItem, showPage, sync, syncLocalBottomNav, toast } = ctx;
@@ -80,7 +81,7 @@ export function createDrawerNav(ctx) {
   async function loadDigest() {
     const store = ctx.latestStore;
     if (!store) return { since: 0, items: [] };
-    try { return await readDigest({ store, favorites: digestFavorites() }); } catch { return { since: 0, items: [] }; }
+    try { return await readDigest({ store, favorites: digestFavorites(), shown: shownHere }); } catch { return { since: 0, items: [] }; }
   }
   function paintDigestBadge(b) {
     b.querySelector('.badge')?.remove();

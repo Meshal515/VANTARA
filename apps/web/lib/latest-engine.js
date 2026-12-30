@@ -210,6 +210,8 @@ export function createLatestEngine({
   fanOut = 4,
   timeoutMs = 15_000,
   seedOnEmpty = false,
+  /** ما يظهر للمستخدم من المخزن: قسم فيه أحداث لا تُعرض هنا ما زال فارغًا أمامه ويحتاج التأسيس. */
+  shown = () => true,
   softTargetWorks = PLAN_600_DEFAULTS.SOFT_TARGET_WORKS,
   maxExpandPages = PLAN_600_DEFAULTS.MAX_EXPAND_PAGES,
   minNewYieldRatio = PLAN_600_DEFAULTS.MIN_NEW_YIELD_RATIO,
@@ -801,7 +803,7 @@ export function createLatestEngine({
     const affinity = await readAffinity();
     const prev = await snapshotOf(p.key);
     const existingCount = seedOnEmpty
-      ? ((await store.timeline(p.section || 'manga', { limit: 6 }).catch(() => null))?.events?.length ?? 0)
+      ? ((await store.timeline(p.section || 'manga', { limit: 100 }).catch(() => null))?.events?.filter(shown).length ?? 0)
       : 6;
     const needsInitialSeed = seedOnEmpty && existingCount < 5;
     emitSource({
@@ -934,7 +936,7 @@ export function createLatestEngine({
     const seedBySection = new Map();
     for (const sec of sections) {
       const existing = seedOnEmpty && typeof store.timeline === 'function'
-        ? ((await store.timeline(sec, { limit: 6 }).catch(() => null))?.events?.length ?? 0)
+        ? ((await store.timeline(sec, { limit: 100 }).catch(() => null))?.events?.filter(shown).length ?? 0)
         : (seedOnEmpty ? 0 : 6);
       seedBySection.set(sec, seedOnEmpty && existing < 5);
     }
