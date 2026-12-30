@@ -171,6 +171,7 @@ class VerificationPlugin : Plugin() {
             eu.kanade.tachiyomi.network.interceptor.HostCircuitBreaker.shared.resetHost(item.host)
             eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor.clearCooldown(item.host)
             eu.kanade.tachiyomi.network.interceptor.BrowserVerificationInterceptor.clearHost(item.host)
+            com.vantara.anime.net.AnimeHostRouter.verified(item.host)
             finish("verified", null)
         }
     } }

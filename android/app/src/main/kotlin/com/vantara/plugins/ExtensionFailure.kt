@@ -39,6 +39,7 @@ object ExtensionFailure {
         }
         chain.filterIsInstance<CloudflareBypassException>().firstOrNull()?.let {
             return if (it.interactive) Verdict(Owner.SITE, "SITE_VERIFICATION", "الموقع يطلب تحققًا (حماية Cloudflare)")
+            else if (it.rejected) Verdict(Owner.SITE, "SITE_PROTECTED", "أكملت التحقق والموقع ما زال يرفض اتصال التطبيق؛ جرّب شبكة أخرى أو مصدرًا آخر")
             else Verdict(Owner.SITE, "SITE_NETWORK", "تعذّر الاتصال بالموقع")
         }
         // صفحة تحقق متصفح (DDoS-Guard/Sucuri/Cloudflare بلا ترويسة cf-mitigated) لم تُحل صامتًا: هي طلب تحقق
@@ -46,6 +47,8 @@ object ExtensionFailure {
         if (chain.any { it is BrowserVerificationException }) {
             return Verdict(Owner.SITE, "VERIFICATION_REQUIRED", CODES.getValue("VERIFICATION_REQUIRED").second)
         }
+        if (chain.any { asksForSitePage(it.message) })
+            return Verdict(Owner.SITE, "VERIFICATION_REQUIRED", "الموقع يطلب خطوة في صفحته (تحقق أو دخول)؛ افتحها وأكملها ثم أعد المحاولة")
         chain.firstNotNullOfOrNull { it as? HttpException }?.let { return http(it.code) }
         chain.firstNotNullOfOrNull { it.message?.let(HTTP_TEXT::find)?.groupValues?.get(1)?.toIntOrNull() }?.let { return http(it) }
         // رموز محرك التشغيل المعزول (CloudStream) تصل نصًا: لكل رمز معروف سببه ومالكه
@@ -76,6 +79,16 @@ object ExtensionFailure {
             return Verdict(Owner.EXTENSION, "EXTENSION_PARSE", "الإضافة لم تستطع قراءة صفحة الموقع (تغيّر الموقع أو خلل في الإضافة)")
         return Verdict(Owner.EXTENSION, "EXTENSION_FAILED", "تعطّلت الإضافة أثناء الطلب")
     }
+
+    /**
+     * عُرف إضافات Mihon وAniyomi: «Open in WebView to solve»، «Log in via WebView». الإضافة تطلب أن يفتح المستخدم صفحة
+     * الموقع بنفسه، ثم تقرأ جلستها من الكوكيز. كانت تظهر «انقطع الاتصال» بلا زر، فلا يعمل المصدر أبدًا (MangaFire).
+     */
+    fun asksForSitePage(message: String?): Boolean =
+        message != null && message.length <= 400 && WEBVIEW.containsMatchIn(message) && SITE_STEP.containsMatchIn(message)
+
+    private val WEBVIEW = Regex("""\bweb\s?view\b""", RegexOption.IGNORE_CASE)
+    private val SITE_STEP = Regex("""\b(open|solve|captcha|log\s?in|login|sign\s?in|verify|challenge)\b""", RegexOption.IGNORE_CASE)
 
     /** رمز معروف من محرك التشغيل المعزول، أو null. */
     fun fromCode(code: String): Verdict? {

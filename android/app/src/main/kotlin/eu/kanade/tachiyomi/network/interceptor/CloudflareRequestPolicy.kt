@@ -40,6 +40,21 @@ internal fun humanChallengeFirstStep(hasClearance: Boolean, isImage: Boolean, la
     else -> HumanChallengeStep.NEEDS_HUMAN
 }
 
+/** Why the hidden page stopped. */
+internal enum class SolveOutcome { SOLVED, NOT_A_CHALLENGE, INTERACTIVE, RENDERER_GONE, ISOLATION_FAILED, CANCELLED, TIMEOUT }
+
+internal enum class UnsolvedChallenge { ASK_USER, REJECTED, TRANSIENT }
+
+/**
+ * ما يُقال بعد أن طلب الموقع التحقق صراحة (cf-mitigated: challenge) ولم يمرّ المتصفح المخفي. كانت المهلة تُبلَّغ «تعذّر الاتصال»
+ * بلا زر، وكذلك تحدٍّ على مسار واحد (البحث) والصفحة الرئيسية مفتوحة، فلا يعرف المستخدم أن الموقع ينتظره.
+ * [userPassedAt]: أكمله المستخدم للتو والموقع ما زال يرفض التطبيق نفسه، فزر آخر لا ينفع.
+ */
+internal fun unsolvedChallenge(outcome: SolveOutcome, userPassedAt: Long?, now: Long): UnsolvedChallenge = when (outcome) {
+    SolveOutcome.CANCELLED, SolveOutcome.RENDERER_GONE, SolveOutcome.ISOLATION_FAILED -> UnsolvedChallenge.TRANSIENT
+    else -> if (userPassedAt != null && now - userPassedAt < SILENT_RETRY_MS) UnsolvedChallenge.REJECTED else UnsolvedChallenge.ASK_USER
+}
+
 /** Optional app-owned event sink. Shared probe code never launches an Activity. */
 object SourceVerificationRequests {
     @Volatile var reporter: ((HttpUrl, String) -> Unit)? = null
