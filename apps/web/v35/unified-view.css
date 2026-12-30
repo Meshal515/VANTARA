@@ -182,7 +182,10 @@
 .v35 .uv-rc{width:212px;height:318px;margin-left:-106px;border-radius:18px}
 .v35 .uv-rc-sk{margin-left:-106px}
 .v35 .uv-hinfo{height:206px;margin-top:22px}
-.v35 .uv-hmark{height:66px;margin:0}
+.v35 .uv-hmark{height:66px;margin:0;align-items:flex-end}
+.v35 .uv-hero h3.uv-htitle{margin:0}
+/* «زر بلا خلفية» قاعدة هذه الصفحة (.uv button)، وأزرار البنر من مكوّن الرئيسيات */
+.v35 .uv .hl-side{background:rgba(255,255,255,.14)}
 .v35 .uv-hlogo{max-height:66px;max-width:72%}
 .v35 .uv-htitle{font-size:26px;line-height:33px}
 .v35 .uv-hmeta{height:22px;margin-top:12px;max-width:100%;font-size:13.5px;font-weight:600;color:rgba(255,255,255,.76)}
@@ -200,12 +203,15 @@
   .v35 .uv-hi{align-items:flex-start;text-align:start;padding:0}
   .v35 .uv-hmark{height:112px;justify-content:flex-start;align-items:flex-end}
   .v35 .uv-hlogo{max-height:112px;max-width:min(420px,90%)}
-  .v35 .uv-htitle{font-size:40px;line-height:50px}
+  .v35 .uv-htitle{font-size:40px;line-height:50px;max-width:100%;text-align:right}
   .v35 .uv-hmeta{height:26px;margin-top:18px;font-size:16px}
   .v35 .uv-hmeta b{max-width:26vw}
   .v35 .uv-hinfo .hl-dots{height:7px;inset:auto 0 0 auto;margin:0}
   .v35 .uv-hinfo .hl-dots>i{width:24px;height:7px}
 }
+
+/* هيدر الكمبيوتر 76px لا --top-h: بلا هذا شريط أسود 20px فوق الحرير (كالأنمي والسينما) */
+@media (min-width:1024px){.v35[data-content='unified'] #allHome .uv-hero{margin-top:calc(-76px - var(--safe-top,0px))}}
 
 /* تصفّح: شبكة 2×2 بخطوط شعرية، بلا صناديق. كل باب بارتفاع ثابت 72px، وأغلفته المتراكبة تحت النص */
 .v35 .uv-browse{margin-top:28px}
