@@ -72,10 +72,10 @@ object PageLettering {
         val lean = median(talk.map { it.ink.slant })
         val areas = items.associate { it.id to area(img, it, items) }
         // المتن: حجم يتسع له معظم الفقاعات، بين مرة ونصف من حرف الأصل ومرتين وثلاثة أرباع، ومقروء على شاشة 360
-        val rooms = talk.map { min(room(it, areas[it.id]!!), it.ink.cap * 2.75f) }.sorted()
-        // والأدنى بمقاس شاشة عرضها 360 لا بحرف الأصل: 12.6 بكسل عليها
-        val body = rooms[(rooms.size - 1) / 4].coerceIn(cap * 1.5f, cap * 2.75f)
-            .coerceIn(img.width * BODY, max(img.width * 0.056f, cap * 1.25f))
+        val rooms = talk.map { min(room(it, areas[it.id]!!), it.ink.cap * 3.2f) }.sorted()
+        // والأدنى بمقاس شاشة عرضها 360 لا بحرف الأصل: 13.7 بكسل عليها
+        val body = rooms[(rooms.size - 1) * 2 / 5].coerceIn(cap * 1.6f, cap * 3.2f)
+            .coerceIn(img.width * BODY, max(img.width * 0.070f, cap * 1.25f))
         return items.associate { it.id to style(it, areas[it.id]!!, body, cap, heft, lean) }
     }
 
@@ -83,7 +83,7 @@ object PageLettering {
     internal fun of(img: RgbImage, regions: List<Region>): Map<String, BubbleStyle> = styles(img, regions.filter { it.glyphPixels > 0 }.map { r ->
         val lines = linesOf(r.glyph, r.box); Item(r.id, r.kind, r.source, r.box, lines, LetterStyleProbe.of(img, r.glyph, 0, 0, lines)) })
 
-    private const val BODY = 0.035f
+    private const val BODY = 0.038f
 
     private fun style(it: Item, area: TextArea, body: Float, cap: Float, heft: Float, lean: Float): BubbleStyle {
         val i = it.ink
@@ -122,7 +122,7 @@ object PageLettering {
     private fun room(it: Item, a: TextArea): Float {
         val n = max(5f, it.source.count { c -> !c.isWhitespace() } * 0.86f + 2f)
         val surface = a.half.sumOf { h -> 2.0 * h * a.step }
-        return sqrt(surface * 0.60 / (n * 0.44 * 1.42)).toFloat()
+        return sqrt(surface * 0.48 / (n * 0.44 * 1.42)).toFloat()
     }
 
     /**
@@ -133,7 +133,12 @@ object PageLettering {
         val x1 = it.x1; val x2 = it.x2; val y1 = it.y1; val y2 = it.y2
         val cap = it.ink.cap; val textW = x2 - x1; val textH = y2 - y1
         val mid = (x1 + x2) / 2f; val margin = max(6, img.width / 60); val step = max(2, cap / 5)
-        if (!it.ink.flat) {
+        val paper = it.ink.paper
+        fun paperAt(x: Int, y: Int): Boolean = LetterStyleProbe.far(img, x, y, paper) <= 44
+        // صندوق نص تلامس زاويته الرسم ليس «فوق رسم»: ما دام أكثر ما تحت أسطره ورقًا فله فقاعة تُقاس
+        var seen = 0; var white = 0
+        for (l in it.lines) for (y in max(0, l.y1) until min(img.height, l.y2) step step) for (x in max(0, l.x1) until min(img.width, l.x2) step step) { seen++; if (paperAt(x, y)) white++ }
+        if (!it.ink.flat && white < seen * 0.56f) {
             var half = min(textW / 2f * 1.25f + cap, min(mid, img.width - mid) - margin); var top = max(margin, y1 - cap); var end = min(img.height - margin, y2 + cap)
             // نص آخر قريب: لا نعبر منتصف ما بيننا
             for (o in all) if (o !== it) { val beside = min(o.y2, y2) - max(o.y1, y1) >= min(o.y2 - o.y1, textH) / 2
@@ -142,8 +147,6 @@ object PageLettering {
             val rows = max(1, (end - top) / step)
             return TextArea(mid, (y1 + y2) / 2f, top, step, IntArray(rows) { max(half.toInt(), cap) })
         }
-        val paper = it.ink.paper
-        fun paperAt(x: Int, y: Int): Boolean = LetterStyleProbe.far(img, x, y, paper) <= 44
         // نقطة شبك أو غبار لا توقف الصف: يوقفه بكسلان متتاليان ليسا ورقًا
         fun reach(from: Int, dir: Int, y: Int, stop: Int): Int { var x = from; var miss = 0
             while (x != stop) { if (paperAt(x, y)) miss = 0 else if (++miss >= 2) return x - dir; x += dir }; return x }
@@ -184,7 +187,7 @@ object PageLettering {
         val loose = BooleanArray(n) { k -> k in a..b && left[k] <= x0 && right[k] >= x9 }
         for (k in a..b) { val give = if (loose[k]) softX else cap; if (openL[k] && left[k] <= x0) left[k] = x1 - give; if (openR[k] && right[k] >= x9) right[k] = x2 + give }
         // صفوف بلا حد من الجانبين: فقاعة مفتوحة على الهامش لا يخرج نصها منها، ونص بلا فقاعة يبقى حول مكانه
-        val spare = if ((a..b).any { k -> !loose[k] }) cap * 3 / 5 else cap * 3 / 2
+        val spare = if ((a..b).any { k -> !loose[k] }) cap / 4 else cap * 3 / 2
         while (a < start && loose[a] && y0 + a * step < y1 - spare) a++
         while (b > start && loose[b] && y0 + (b + 1) * step > y2 + spare) b--
         // عنق: الورق ضاق ثم اتسع فجأة، فما بعده مكان آخر (هامش الصفحة، فقاعة ملتصقة) لا هذه الفقاعة
@@ -213,8 +216,10 @@ object PageLettering {
         if (peak < cap || (e - s + 1) * step < cap) return TextArea(mid, (y1 + y2) / 2f, y1, step, IntArray(max(1, textH / step)) { textW / 2 }, jag)
         val top = y0 + (a + s) * step; val rows = safe.copyOfRange(s, e + 1)
         var mass = 0.0; var at = 0.0; for (k in rows.indices) { mass += rows[k]; at += rows[k] * (top + (k + 0.5) * step) }
+        // فقاعة مغلقة: الكتلة في وسطها. ومفتوحة من جانب: وسطها ظن، فلا نبتعد عن سطر الأصل
+        val drift = if ((a..b).any { k -> openL[k] || openR[k] }) textH * 0.2f + cap * 0.8f else textH * 0.5f + cap * 3
         val centre = (at / mass).toFloat(); val textY = (y1 + y2) / 2f
-        return TextArea(cx, textY + (centre - textY).coerceIn(-(textH * 0.5f + cap * 3), textH * 0.5f + cap * 3), top, step, rows, jag)
+        return TextArea(cx, textY + (centre - textY).coerceIn(-drift, drift), top, step, rows, jag)
     }
 
     /** أسطر الحبر من القناع، لمن ليس عنده صناديقها (المسار النهائي يعرف القناع وحده). */
