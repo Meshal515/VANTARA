@@ -377,6 +377,10 @@ const DELTA_TABLES = [
 
 /** سقف الدفعة لكل جدول. دفعة ضخمة تتجاوز حد زمن الـWorker وتفشل كلها. */
 const PAGE_SIZE = 500;
+/** سحب جهاز بعيد: أول نافذة أرقام، وما يكفي رد واحد من الصفوف، وأقصى جولات قاعدة في الطلب. */
+const CATCH_UP_SPAN = 250;
+const CATCH_UP_ROWS = 4_000;
+const CATCH_UP_ROUNDS = 10;
 
 /**
  * الفروقات منذ cursor.
@@ -679,82 +683,103 @@ async function handleSync(url: URL, env: Env, userId: string, now = Date.now()):
     }
   };
 
-  const statements = DELTA_TABLES.map(([table, columns]) => {
-    const scope = deltaScope(table);
-    return env.DB.prepare(
-      `SELECT ${columns} FROM ${table} WHERE rev > ?${scope.sql} ORDER BY rev LIMIT ${PAGE_SIZE}`,
-    // سحبٌ كامل يبدأ من تحت الصفر: الحسابات الثلاثة وملفاتها زرعتها الهجرة
-    // بـrev = 0، و`rev > 0` كان يُسقطها من كل جهاز — فتظهر «صديق» مكان الاسم
-    // ويخلو المجلس من الوجوه حتى يعدّل صاحب الحساب ملفه
-    ).bind(lowerRev, ...scope.values);
-  });
-  const results = await env.DB.batch<Record<string, unknown>>(statements);
+  /** كل جداول الفروقات في نافذة أرقام واحدة. `upper` غائب = إلى آخر ما كُتب. */
+  const readWindow = async (lower: number, upper: number | null) => {
+    const results = await env.DB.batch<Record<string, unknown>>(DELTA_TABLES.map(([table, columns]) => {
+      const scope = deltaScope(table);
+      return env.DB.prepare(
+        `SELECT ${columns} FROM ${table} WHERE rev > ?${upper === null ? '' : ' AND rev <= ?'}${scope.sql} ORDER BY rev LIMIT ${PAGE_SIZE}`,
+      // سحبٌ كامل يبدأ من تحت الصفر: الحسابات الثلاثة وملفاتها زرعتها الهجرة
+      // بـrev = 0، و`rev > 0` كان يُسقطها من كل جهاز — فتظهر «صديق» مكان الاسم
+      // ويخلو المجلس من الوجوه حتى يعدّل صاحب الحساب ملفه
+      ).bind(lower, ...(upper === null ? [] : [upper]), ...scope.values);
+    }));
+
+    const tables = new Map<string, Array<Record<string, unknown>>>();
+    const pages: DeltaPage[] = [];
+    let count = 0;
+    for (const [index, result] of results.entries()) {
+      const entry = DELTA_TABLES[index];
+      if (!entry) continue;
+      const [table, columns] = entry;
+      let rows = result.results ?? [];
+      const truncated = rows.length >= PAGE_SIZE;
+
+      // الـcursor عددي فقط، لذلك لا يجوز أن يقطع صفحة في منتصف مجموعة
+      // تشترك في rev واحد. مثال قاتل: 499 صفًا على rev=10 ثم أول صف من مئة
+      // على rev=11. لو رفعنا المؤشر إلى 11 تضيع التسعة والتسعون الباقية لأن
+      // الجولة التالية تطلب `rev > 11`.
+      //
+      // عند بلوغ السقف نستنزف **مجموعة الـrev الأخيرة كاملة** ونستبدل بها
+      // الجزء الذي وصل منها في الصفحة. هذا يعالج سواء كانت الصفحة كلها على
+      // rev واحد أو بدأت بمراجعات أقدم ثم قُطعت داخل المراجعة الأخيرة.
+      if (truncated) {
+        const lastRev = Number(rows[rows.length - 1]?.['rev'] ?? 0);
+        const boundaryStart = rows.findIndex((row) => Number(row['rev'] ?? 0) === lastRev);
+        const scope = deltaScope(table);
+        const boundary = await env.DB.prepare(
+          `SELECT ${columns} FROM ${table} WHERE rev = ?${scope.sql} ORDER BY rev`,
+        ).bind(lastRev, ...scope.values).all<Record<string, unknown>>();
+        rows = [...rows.slice(0, boundaryStart), ...(boundary.results ?? rows.slice(boundaryStart))];
+        // قد توجد مراجعات أعلى من lastRev؛ نبقي more=true فتُسحب في الجولة
+        // التالية. وإن لم توجد، ستكون الجولة التالية فارغة وتلحق serverRev.
+      }
+      count += rows.length;
+      tables.set(table, rows);
+      pages.push({ truncated, maxRev: rows.reduce((max, row) => Math.max(max, Number(row['rev'] ?? 0)), cursor) });
+    }
+    return { tables, pages, count };
+  };
 
   const changes: Record<string, unknown[]> = {};
-  const pages: DeltaPage[] = [];
-  for (const [index, result] of results.entries()) {
-    const entry = DELTA_TABLES[index];
-    if (!entry) continue;
-    const [table, columns] = entry;
-    let rows = result.results ?? [];
-    let truncated = rows.length >= PAGE_SIZE;
-
-    // الـcursor عددي فقط، لذلك لا يجوز أن يقطع صفحة في منتصف مجموعة
-    // تشترك في rev واحد. مثال قاتل: 499 صفًا على rev=10 ثم أول صف من مئة
-    // على rev=11. لو رفعنا المؤشر إلى 11 تضيع التسعة والتسعون الباقية لأن
-    // الجولة التالية تطلب `rev > 11`.
-    //
-    // عند بلوغ السقف نستنزف **مجموعة الـrev الأخيرة كاملة** ونستبدل بها
-    // الجزء الذي وصل منها في الصفحة. هذا يعالج سواء كانت الصفحة كلها على
-    // rev واحد أو بدأت بمراجعات أقدم ثم قُطعت داخل المراجعة الأخيرة.
-    if (truncated && rows.length > 0) {
-      const lastRev = Number(rows[rows.length - 1]?.['rev'] ?? 0);
-      let boundaryStart = rows.length - 1;
-      while (
-        boundaryStart > 0 &&
-        Number(rows[boundaryStart - 1]?.['rev'] ?? 0) === lastRev
-      ) {
-        boundaryStart -= 1;
+  for (const [table] of DELTA_TABLES) changes[table] = [];
+  const deliver = (tables: Map<string, Array<Record<string, unknown>>>, upTo: number): number => {
+    let sent = 0;
+    for (const [table, rows] of tables) {
+      for (const row of rows) {
+        // كيانات فحص الخادم (`verify.mjs` يكتب `__verify__…` في جداول مشتركة كـworks)
+        // لا تصل أي جهاز. المؤشر يُحسب من الصفوف كلها فلا يتعطل السحب.
+        if (Number(row['rev'] ?? 0) > upTo || isInternalRef(row['series_ref']) || isInternalRef(row['chapter_key'])) continue;
+        changes[table]!.push(row);
+        sent += 1;
       }
-
-      const scope = deltaScope(table);
-      const boundaryStatement = env.DB.prepare(
-        `SELECT ${columns} FROM ${table} WHERE rev = ?${scope.sql} ORDER BY rev`,
-      );
-      const boundary = await boundaryStatement
-        .bind(lastRev, ...scope.values)
-        .all<Record<string, unknown>>();
-      rows = [...rows.slice(0, boundaryStart), ...(boundary.results ?? rows.slice(boundaryStart))];
-
-      // قد توجد مراجعات أعلى من lastRev؛ نبقي more=true فتُسحب في الجولة
-      // التالية. وإن لم توجد، ستكون الجولة التالية فارغة وتلحق serverRev.
-      truncated = true;
     }
+    return sent;
+  };
+  const page = (at: number, more: boolean) =>
+    json({ protocol: SYNC_PROTOCOL, features: SYNC_FEATURES, reset: false, cursor: at, serverRev, more, changes });
 
-    // كيانات فحص الخادم (`verify.mjs` يكتب `__verify__…` في جداول مشتركة كـworks)
-    // لا تصل أي جهاز. المؤشر يُحسب من الصفوف كلها فلا يتعطل السحب.
-    changes[table] = rows.filter((row) => !isInternalRef(row['series_ref']) && !isInternalRef(row['chapter_key']));
-    let maxRev = cursor;
-    for (const row of rows) {
-      const rev = Number(row['rev'] ?? 0);
-      if (rev > maxRev) maxRev = rev;
-    }
-    pages.push({ truncated, maxRev });
+  /*
+   * جهاز بعيد عن آخر رقم (جديد، أو غاب طويلًا، أو يراجع مرآته كاملة كل أسبوع) يُسحب بنوافذ أرقام.
+   * السقف لكل جدول والمؤشر واحد، والمؤشر يتوقف عند أول جدول مقطوع: بلا نافذة يقرأ كل طلب 500 صف من كل
+   * جدول ثم يرمي أغلبها ويعيدها في التالي (جهاز واحد: 191 طلبًا و1.5 مليون صف). النافذة تقرأ كل صف مرة،
+   * وتتسع حيث الأرقام فارغة وتضيق حيث تزدحم.
+   */
+  let lower = lowerRev;
+  let span = CATCH_UP_SPAN;
+  let delivered = 0;
+  for (let round = 0; round < CATCH_UP_ROUNDS && serverRev - lower > span; round += 1) {
+    const upper = lower + span;
+    const window = await readWindow(lower, upper);
+    const cut = window.pages.filter((p) => p.truncated).map((p) => p.maxRev);
+    const reached = cut.length ? Math.min(...cut) : upper;
+    delivered += deliver(window.tables, reached);
+    // قُطع جدول: ما بعد القطع يُعاد، فالنافذة التالية بقدر ما اتسع له
+    span = cut.length
+      ? Math.max(1, reached - lower)
+      : Math.floor(span * Math.min(8, Math.max(1, CATCH_UP_ROWS / 4 / Math.max(1, window.count))));
+    lower = reached;
+    if (delivered >= CATCH_UP_ROWS) break;
   }
+  // توقف النوافذ عند سقف الجولات أو ما يكفي من الصفوف: الباقي في الطلب التالي
+  if (delivered >= CATCH_UP_ROWS || serverRev - lower > span) return page(lower, lower < serverRev);
 
+  const tail = await readWindow(lower, null);
   // المؤشر بعد قطعٍ هو أصغر ما بلغه جدولٌ مقطوع، لا أعلى rev في الدفعة:
   // السقف لكل جدول والمؤشر واحد. `nextDeltaCursor` تحمل القاعدة واختبارها.
-  const next = nextDeltaCursor(pages, { cursor, serverRev });
-
-  return json({
-    protocol: SYNC_PROTOCOL,
-    features: SYNC_FEATURES,
-    reset: false,
-    cursor: next.cursor,
-    serverRev,
-    more: next.more,
-    changes,
-  });
+  const next = nextDeltaCursor(tail.pages, { cursor: Math.max(cursor, lower), serverRev });
+  deliver(tail.tables, next.more ? next.cursor : Infinity);
+  return page(next.cursor, next.more);
 }
 
 /** ما يُنشئه عضو واحد في الخط المشترك يوميًا. فوقه تُرفض تقاريره حتى الغد (members.quota). */
