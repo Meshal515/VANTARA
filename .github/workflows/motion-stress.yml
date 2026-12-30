@@ -4,7 +4,7 @@ name: Motion stress (Chromium, real shell)
 # ودافئ، في القشرة الحقيقية. يحكم بعين المستخدم حتى البكسل (tools/ui-qa/seen.mjs). لا ينشر شيئًا.
 on:
   push:
-    branches: [feat/addons-v7-native-manager-20261027, ccr-aa1aaf34-vvr6tu]
+    branches: [feat/addons-v7-native-manager-20261027]
     paths:
       - 'apps/web/**'
       - 'tools/ui-qa/**'

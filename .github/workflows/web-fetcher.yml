@@ -66,7 +66,7 @@ jobs:
           jq -n --arg identity "$VANTARA_IDENTITY_SECRET" '{ VANTARA_IDENTITY_SECRET: $identity }' > "$secrets_file"
           npx --yes wrangler@4 deploy --secrets-file "$secrets_file"
 
-      - name: Smoke test and reach our sources from Cloudflare
+      - name: Smoke test (alive, configured and closed to anonymous callers)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -84,12 +84,9 @@ jobs:
           # بلا توكن: الجلب مرفوض (الجالب ليس مفتوحًا)
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url/v1/fetch" -H 'content-type: application/json' --data '{"url":"https://3asq.online/"}')
           test "$code" = '401' || { echo "unauthenticated fetch returned $code"; exit 1; }
-          # من شبكة Cloudflare: هل تصل مواقعنا؟ وأيها يطلب تحققًا؟ (معلومة لا شرط نجاح)
-          curl -fsS "$url/health/hosts?h=w1.anime4up.rest,witanime.site,shahiid-anime.net,m.myseed.pics,tuktukhd.com,tv10.egydead.live,3asq.online,mangalik.net,starzmanga.com,olympustaff.com,meshmanga.com,api.mangadex.org" | tee /tmp/hosts.json | jq .
-          {
-            echo "VANTARA_FETCH_URL=$url"
-            echo ''
-            echo '| host | status | challenge | ms |'
-            echo '|---|---|---|---|'
-            jq -r '.results[] | "| \(.host) | \(.status // .error) | \(.challenge // .detail // "-") | \(.ms) |"' /tmp/hosts.json
-          } >> "$GITHUB_STEP_SUMMARY"
+          # الوسائط كذلك، وفحص المواقع لا يعمل إلا لمن معه جلسة
+          for path in '/v1/media?u=https%3A%2F%2F3asq.online%2F' '/health/hosts?h=3asq.online'; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url$path")
+            test "$code" = '401' || { echo "unauthenticated $path returned $code"; exit 1; }
+          done
+          echo "VANTARA_FETCH_URL=$url" >> "$GITHUB_STEP_SUMMARY"

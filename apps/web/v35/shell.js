@@ -260,7 +260,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     try { store = openLatestStore({ account: nextKey }); } catch { return; }
     latestDebugStore = store;
     const send = (path, opts) => (sync.localMode ? Promise.resolve(null) : sync.translation(path, opts));
-    connectLocalTimeline({ store, ready: () => true, mirror: (section) => mirrorServer({ store, send, section }) });
+    let announce = () => {};
+    connectLocalTimeline({ store, ready: () => true, mirror: (section) => mirrorServer({ store, send, section, onEvents: (events) => announce(events) }) });
     const runner = startLatestRunner({
       store,
       ready: () => true,
@@ -272,10 +273,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
       },
     });
     latestRunnerRef = runner;
-    let latestRefreshTimer = null;
+    announce = runner.announce;
+    let latestRefreshTimer = null, latestRefreshedAt = 0;
+    // موعد واحد لا يُؤجَّل بكل دفعة: المصادر تبلّغ تباعًا، وكان كل خبر يعيد العدّ فلا تتحدث الرئيسية حتى تسكت كلها
     const scheduleLatestHomeRefresh = () => {
-      if (latestRunnerRef !== runner) return;
-      if (latestRefreshTimer) clearTimeout(latestRefreshTimer);
+      if (latestRunnerRef !== runner || latestRefreshTimer) return;
       latestRefreshTimer = setTimeout(() => {
         latestRefreshTimer = null;
         if (latestRunnerRef !== runner) return;
@@ -288,8 +290,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
           afterMotion(activePage, () => { if (latestRunnerRef === runner) void refreshHomeUpdates({ force: true }); });
           return;
         }
+        latestRefreshedAt = Date.now();
         void refreshHomeUpdates({ force: true });
-      }, 800);
+      }, Date.now() - latestRefreshedAt > 5_000 ? 120 : 800); // أول خبر بعد سكون يظهر فورًا، والمتلاحق يُجمع
     };
     runner.onEvents(() => { scheduleLatestHomeRefresh(); });
     runner.onProgress((p) => { if (p?.done) scheduleLatestHomeRefresh(); });
@@ -306,19 +309,21 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (activeLatestAccount !== nextKey || latestRunnerRef !== runner) return;
       if (sync.localMode) { latestMigrationReady = true; return; }
       void runner.pullNow?.();
-      void migrateLatest({ store, send }).then((st) => {
+      void migrateLatest({ store, send, onEvents: runner.announce }).then((st) => {
         if (activeLatestAccount === nextKey) latestMigrationReady = st.done === true;
       }).catch(() => { /* تكمل في التشغيل التالي من حيث وقفت */ });
     });
   }
   bindLatestSubsystem({ force: true });
+  let latestSignedIn = Boolean(sync.signedIn);
   unsubLatestAccount = sync.onChange?.((tables) => {
     if (Array.isArray(tables) && tables.includes('session')) {
       const nextKey = latestAccountKey();
       if (nextKey !== activeLatestAccount) {
         bindLatestSubsystem({ force: true });
         void refreshHomeUpdates({ force: true });
-      }
+      } else if (sync.signedIn && !latestSignedIn) void latestRunnerRef?.pullNow?.(); // فُتح القفل: ما رُفض قبله يُسحب الآن
+      latestSignedIn = Boolean(sync.signedIn);
     }
   }) ?? null;
   onChapters(observeMangaChapters);
@@ -520,7 +525,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const me = () => sync.user?.userId;
   setHiddenUser(me);
   // «حذف العمل» من التطبيق كله: بصمات الأعمال المحذوفة (بلا أسماء) من المزامنة، تُخفي العمل في كل مكان
-  setRemovedSource(() => sync.rows('removed_work_tokens', () => true));
+  setRemovedSource(() => sync.rows('removed_work_tokens', () => true), sync.localMode ? 'local' : sync.serverId);
   // قاعدة الحذف الواحدة: أي بطاقة لعمل محذوف تُشال من أي شاشة (إلا الأرشيف)، الآن وفي كل رسم لاحق
   teardown.push(installRemovedGate(root));
   // ‹3› shell/saved-works.js: declarations that were here moved with the section above

@@ -382,6 +382,8 @@ export function createUpdates(ctx) {
           action: { label: 'أعد المحاولة', icon: 'refresh', run: () => void runSearch(term, grid, stillWanted) },
         });
       } else if (!snapshot.items?.length) {
+        // بلا أي مصدر السبب ليس الكلمة: «أضف مصدرًا» لا «جرّب اسمًا آخر»
+        if (await showAddMangaSource(grid) || !alive()) return 0;
         emptyState(grid, { icon: 'search', title: 'لا نتائج', text: 'جرّب اسمًا آخر، أو الاسم بالإنجليزي.' });
       }
       return items.length || snapshot.items?.length || 0;

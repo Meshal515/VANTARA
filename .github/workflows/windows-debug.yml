@@ -4,7 +4,7 @@ name: VANTARA Windows Debug
 # لا ينشر Stable، ولا يلمس main، ولا يرسل إشعار تحديث: التطبيق يفحص البيان فقط عند «البحث عن تحديثات».
 on:
   push:
-    branches: ['ccr-81586a69-ez4f3g']
+    branches: ['feat/addons-v7-native-manager-20261027']
     paths:
       - 'apps/desktop/**'
       - 'apps/web/**'

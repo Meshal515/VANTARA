@@ -4,14 +4,6 @@ name: Android libtorrent (VANTARA patched)
 # للكتل العالقة في القطعة المنتظرة). غلاف JNI المولّد محفوظ في مستودع jlibtorrent، فلا SWIG ولا تغيير في واجهة Kotlin.
 # التعديلات معطلة ما لم يضبطها التطبيق بمتغيرات البيئة (VANTARA_LT_*). لا ينشر شيئًا: المخرجات artifacts مع SHA-256.
 on:
-  push:
-    branches: ['ccr-e88a4b6c-3dl430']
-    paths:
-      - 'tools/libtorrent-patches/0001-vantara-stall-cap.patch'
-      - 'tools/libtorrent-patches/0002-vantara-urgent-hedge.patch'
-      - 'tools/libtorrent-patches/0004-vantara-read-hints.patch'
-      - 'tools/libtorrent-patches/vantara-jni.cpp'
-      - '.github/workflows/android-libtorrent.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,6 +53,9 @@ jobs:
           for p in 0001-vantara-stall-cap 0002-vantara-urgent-hedge 0004-vantara-read-hints; do
             patch -p1 --no-backup-if-mismatch < "$GITHUB_WORKSPACE/tools/libtorrent-patches/$p.patch"
           done
+          # إصلاح أولوية القطعة المتحقَّقة (رقعة ويندوز 0005) داخل هذه المراجعة أصلًا، والرقعة لا تُطبَّق فوقه. تغيير
+          # LIBTORRENT_REVISION إلى مراجعة بلاه يوقف البناء هنا
+          grep -q 'bool const had = have_piece(index);' src/piece_picker.cpp
           # التعديلان وصلا فعلًا (لا بناء صامت للنسخة الأصلية)
           test "$(grep -c 'VANTARA_LT_STALL_CAP_MS\|VANTARA_LT_HEDGE_MS' src/torrent.cpp)" -ge 2
           grep -q 'vantara_set_read_hint' src/torrent.cpp

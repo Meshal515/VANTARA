@@ -23,7 +23,11 @@ const BATCH = 150;
 const PBKDF2_ITERATIONS = 600_000;
 const COLLECTION_OPS = Object.freeze({ favorite: 'favorite.set', read_later: 'readLater.set', top: 'top.set' });
 // إعدادات لا تنتقل بين الأجهزة: أسرار أو ما يخص هذا الجهاز وحده
-const PRIVATE_SETTING = /token|secret|password|passphrase|cookie|session|credential|apikey|api_key|auth|device|pin/i;
+const PRIVATE_WORD = /token|secret|password|passphrase|cookie|session|credential|api_?key|device/i;
+/** `pin` و`auth` كلمة كاملة في الاسم (pinDigits، userAuth) لا حروفًا داخل غيرها: «mappings» و«author» إعدادان عاديان. */
+const PRIVATE_SETTING = { test: (key) => PRIVATE_WORD.test(key) || String(key).replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).some((w) => ['pin', 'pins', 'pincode', 'auth', 'oauth'].includes(w)) };
+/** سقف الخادم لحقول العملية الواحدة 64، وما فوقه يسقط هناك بصمت. */
+const SETTINGS_PER_OP = 40;
 const MAX_REF = 200;
 
 const utf8 = (value) => new TextEncoder().encode(value);
@@ -116,7 +120,7 @@ export async function collectPassport({ sync, extensions = null, extensionsStatu
     progress: chapters.progress,
     marks: chapters.marks,
     positions: mine('playback_positions').map((r) => ({ mediaKey: r.media_key, seriesRef: r.series_ref, positionMs: num(r.position_ms), durationMs: num(r.duration_ms), at: num(r.watched_at) })),
-    views: mine('work_views', (r) => !Number(r.removed)).map((r) => ({ seriesRef: r.series_ref, viewedAt: num(r.viewed_at ?? r.updated_at) })),
+    views: mine('work_views', (r) => !Number(r.removed)).map((r) => ({ seriesRef: r.series_ref, viewedAt: num(r.viewed_at ?? r.updated_at), chapterLabel: r.chapter_label ?? null, chapterNumber: num(r.chapter_number) })),
     settings: settingsOf(sync, userId),
   };
   // وصف كل عمل تذكره النسخة ولو لم يكن في المكتبة: بلاه يُستعاد تقدم عمل بلا اسم ولا غلاف
@@ -239,7 +243,7 @@ export function validateData(d) {
     marks: chapters.marks,
     positions: keep('positions', d.positions, (x) => ref(x.mediaKey) && ref(x.seriesRef) && num(x.positionMs) !== null && x.positionMs >= 0 && num(x.durationMs) > 0 && time(x.at),
       (x) => ({ mediaKey: x.mediaKey, seriesRef: x.seriesRef, positionMs: num(x.positionMs), durationMs: num(x.durationMs), at: time(x.at) })),
-    views: keep('views', d.views, (x) => ref(x.seriesRef), (x) => ({ seriesRef: x.seriesRef, viewedAt: time(x.viewedAt) })),
+    views: keep('views', d.views, (x) => ref(x.seriesRef), (x) => ({ seriesRef: x.seriesRef, viewedAt: time(x.viewedAt), chapterLabel: text(x.chapterLabel, 120), chapterNumber: num(x.chapterNumber) })),
     works: keep('works', d.works, (x) => ref(x.seriesRef) && (text(x.title, 300) || text(x.coverUrl, 600)),
       (x) => ({ seriesRef: x.seriesRef, title: text(x.title, 300), coverUrl: text(x.coverUrl, 600), sourceId: text(x.sourceId, 120) })),
     settings: Object.fromEntries(Object.entries(d.settings ?? {}).filter(([k]) => {
@@ -334,7 +338,8 @@ export function planRestore(doc, sync) {
   const kept = { removedByYou: 0, newerHere: 0 };
   const settings = settingsOf(sync, userId);
   const missingSettings = Object.fromEntries(Object.entries(d.settings).filter(([k]) => !(k in settings)));
-  if (Object.keys(missingSettings).length) ops.push(['settings.patch', { fields: missingSettings }]);
+  const missing = Object.entries(missingSettings);
+  for (let i = 0; i < missing.length; i += SETTINGS_PER_OP) ops.push(['settings.patch', { fields: Object.fromEntries(missing.slice(i, i + SETTINGS_PER_OP)) }]);
   const described = new Map([...d.works, ...d.library.map((x) => ({ seriesRef: x.seriesRef, title: x.title, coverUrl: x.coverUrl, sourceId: x.sourceId }))].map((w) => [w.seriesRef, w]));
   const describe = (ref) => { const w = described.get(ref); return w ? { seriesTitle: w.title, coverUrl: w.coverUrl, sourceId: w.sourceId } : {}; };
   for (const w of d.works) {
@@ -348,22 +353,25 @@ export function planRestore(doc, sync) {
     if (row && Number(row.removed)) { kept.removedByYou += 1; continue; }
     ops.push(['library.add', { seriesRef: x.seriesRef, seriesTitle: x.title, coverUrl: x.coverUrl, sourceId: x.sourceId, ...(x.addedAt ? { at: x.addedAt } : {}) }]);
   }
+  // خانة في القائمة مأخوذة هنا (مثل «أفضل 5») لا يزاحمها المستعاد: يُضاف بلا رقم فيأتي بعدها
+  const taken = new Set((sync.rows?.('collections', (r) => r.user_id === userId && Number(r.member) !== 0 && r.position != null) ?? []).map((r) => `${r.kind}/${r.position}`));
+  const when = (at) => (at ? { at } : {});
   for (const x of [...d.collections].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))) {
     const row = sync.row('collections', `${userId}/${x.kind}/${x.seriesRef}`);
     if (row && Number(row.member) !== 0) { kept.newerHere += 1; continue; }
     if (row) { kept.removedByYou += 1; continue; }
-    ops.push([COLLECTION_OPS[x.kind], { seriesRef: x.seriesRef, member: true, ...describe(x.seriesRef) }]);
+    ops.push([COLLECTION_OPS[x.kind], { seriesRef: x.seriesRef, member: true, ...(x.position != null && !taken.has(`${x.kind}/${x.position}`) ? { position: x.position } : {}), ...when(x.updatedAt), ...describe(x.seriesRef) }]);
   }
   for (const x of d.completions) {
     const row = have('completions', x.seriesRef);
     if (row && Number(row.member) !== 0) { kept.newerHere += 1; continue; }
     if (row) { kept.removedByYou += 1; continue; }
-    ops.push(['completed.set', { seriesRef: x.seriesRef, member: true, ...describe(x.seriesRef) }]);
+    ops.push(['completed.set', { seriesRef: x.seriesRef, member: true, ...when(x.updatedAt), ...describe(x.seriesRef) }]);
   }
   for (const x of d.ratings) {
     const row = have('ratings', x.seriesRef);
     if (row && (num(row.updated_at) ?? 0) >= (x.updatedAt ?? 0)) { kept.newerHere += 1; continue; }
-    ops.push(['rating.set', { seriesRef: x.seriesRef, score: x.score }]);
+    ops.push(['rating.set', { seriesRef: x.seriesRef, score: x.score, ...when(x.updatedAt) }]);
   }
   // علامات الفصول: عملية واحدة لكل عمل وحالة (chapter.markMany)
   const marks = new Map();
@@ -371,10 +379,12 @@ export function planRestore(doc, sync) {
     const row = have('chapter_marks', x.chapterKey);
     if (row && (num(row.updated_at) ?? 0) >= (x.updatedAt ?? 0)) { kept.newerHere += 1; continue; }
     const key = `${x.seriesRef}\n${x.read}`;
-    if (!marks.has(key)) marks.set(key, { seriesRef: x.seriesRef, read: x.read, keys: [] });
-    marks.get(key).keys.push(x.chapterKey);
+    if (!marks.has(key)) marks.set(key, { seriesRef: x.seriesRef, read: x.read, keys: [], at: 0 });
+    const group = marks.get(key);
+    group.keys.push(x.chapterKey);
+    group.at = Math.max(group.at, x.updatedAt ?? 0);
   }
-  for (const m of marks.values()) for (let i = 0; i < m.keys.length; i += 200) ops.push(['chapter.markMany', { seriesRef: m.seriesRef, read: m.read, keys: m.keys.slice(i, i + 200) }]);
+  for (const m of marks.values()) for (let i = 0; i < m.keys.length; i += 200) ops.push(['chapter.markMany', { seriesRef: m.seriesRef, read: m.read, keys: m.keys.slice(i, i + 200), ...when(m.at) }]);
   // التقدم بترتيبه الأصلي وبوقته الأصلي، فيبقى «تابع» و«آخر قراءة» على ما كانا
   for (const x of [...d.progress].sort((a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0))) {
     const row = have('progress', x.chapterKey);
@@ -390,7 +400,7 @@ export function planRestore(doc, sync) {
     const row = sync.row('work_views', `${userId}/${x.seriesRef}`);
     if (row && !Number(row.removed)) { kept.newerHere += 1; continue; }
     if (row) { kept.removedByYou += 1; continue; }
-    ops.push(['view.add', { seriesRef: x.seriesRef, ...(x.viewedAt ? { at: x.viewedAt } : {}), ...describe(x.seriesRef) }]);
+    ops.push(['view.add', { seriesRef: x.seriesRef, ...(x.viewedAt ? { at: x.viewedAt } : {}), ...(x.chapterLabel ? { chapterLabel: x.chapterLabel } : {}), ...(x.chapterNumber != null ? { chapterNumber: x.chapterNumber } : {}), ...describe(x.seriesRef) }]);
   }
   return { ops, kept };
 }

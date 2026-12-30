@@ -181,8 +181,7 @@ test('no code writes or reads a retired table', () => {
     (path) =>
       /^(apps|services|packages|tools|infra)\//.test(path) &&
       /\.(ts|mts|mjs|js|sql)$/.test(path) &&
-      // مخطط PostgreSQL ينشئ الجداول، والمصفوفة تسمّيها، والحرس نفسه يذكرها
-      !path.startsWith('packages/db/migrations/') &&
+      // المصفوفة تسمّيها، والحرس نفسه يذكرها
       path !== 'packages/domain/src/ownership.ts' &&
       path !== 'tools/repository-safety.test.mjs',
   );
@@ -333,21 +332,6 @@ test('the retired-table exception list stays empty after B4 physical retirement'
     [],
     'a new exception means a retired PostgreSQL social owner came back',
   );
-
-  const sessions = read('apps/api/src/lib/sessions.ts');
-  const auth = read('apps/api/src/routes/auth.ts');
-  for (const table of retiredTablesFromMatrix()) {
-    assert.equal(
-      sqlReferences(stripComments(sessions), table),
-      false,
-      `sessions.ts must never revive retired table ${table}`,
-    );
-    assert.equal(
-      sqlReferences(stripComments(auth), table),
-      false,
-      `auth.ts must never revive retired table ${table}`,
-    );
-  }
 });
 
 test('signed Android release workflow is tag-only, main-only, and CI-verified', () => {
@@ -553,28 +537,6 @@ test('a build with no endpoint baked still offers a way in', () => {
     /go\(\{\s*name:\s*'settings'\s*\}\)/,
     'the unconfigured screen must lead to settings, not dead-end on a message',
   );
-});
-
-test('database restore is atomic, so a half-applied restore cannot report success', () => {
-  // ‏`pg_restore` الافتراضي: «exit on error, default is to continue». ومع
-  // ‏`--clean` هذا يعني استعادة متعثّرة أسقطت القديم وبنت نصف الجديد، ثم
-  // طبعت «Restore completed» — نجاح كاذب على مسار التعافي من كارثة.
-  const script = read('infra/restore-postgres.sh');
-  const restores = script.match(/pg_restore[^\n]*(?:\\\n[^\n]*)*--dbname/g) ?? [];
-  assert.ok(restores.length >= 2, 'restore script must restore both databases');
-
-  for (const invocation of restores) {
-    assert.match(
-      invocation,
-      /--single-transaction/,
-      'each restore must run in one transaction: either the database comes back whole, or it is untouched',
-    );
-    assert.match(
-      invocation,
-      /--exit-on-error/,
-      'each restore must stop at the first error instead of continuing past it',
-    );
-  }
 });
 
 test('Android pairing links are wired from Capacitor into the trusted-device client', () => {

@@ -317,23 +317,34 @@ export async function topChapters() {
  * محلي: الخادم كما كان.
  */
 let local = null;
-export function connectLocalTimeline(source) { local = source; }
+export function connectLocalTimeline(source) { local = source; mirrored.clear(); }
 const mirrored = new Map();
 const MIRROR_MS = { manga: 5 * 60_000, anime: 15 * 60_000, cinema: 30 * 60_000 };
 const headCache = new Map();
 const HEAD_CACHE_MS = 60_000;
 
-/** الخط الزمني من ذاكرة VANTARA: الأحدث أولًا، بمؤشر ثابت للصفحات التالية. */
+/** جديد القواعد الرسمية من الخادم إلى مخزن الجهاز. لا يُنتظر إلا حين لا شيء محليًا أو طلبه المستخدم بيده. */
+async function refreshMirror(section, force) {
+  const now = Date.now();
+  if (!legacyUpdatesAllowed(section) || (!force && now - (mirrored.get(section) ?? 0) <= (MIRROR_MS[section] ?? 15 * 60_000))) return;
+  mirrored.set(section, now);
+  const out = await Promise.resolve(local.mirror(section)).catch(() => ({ ok: false }));
+  // فشل لا يُحسب دورة: يُعاد عند القراءة التالية بعد دقيقة، لا بعد ربع ساعة
+  if (out?.ok === false) mirrored.set(section, now - (MIRROR_MS[section] ?? 15 * 60_000) + 60_000);
+}
+
+/** الخط الزمني من ذاكرة VANTARA: الأحدث أولًا، بمؤشر ثابت للصفحات التالية. المحلي فورًا، والشبكة تلحق بـ`runner.announce`. */
 export async function timeline(section, { before = null, limit = 40, force = false } = {}) {
   const now = Date.now();
   if (local?.ready?.()) {
     try {
-      const gap = MIRROR_MS[section] ?? 15 * 60_000;
-      if (legacyUpdatesAllowed(section) && !before && (force || now - (mirrored.get(section) ?? 0) > gap)) {
-        mirrored.set(section, now);
-        await local.mirror(section).catch(() => {});
+      const { store } = local;
+      if (force && !before) await refreshMirror(section, true);
+      let page = await store.timeline(section, { before, limit });
+      if (!before && !force) {
+        const mirroring = refreshMirror(section, false);
+        if (!page.events.length) { await mirroring; page = await store.timeline(section, { before, limit }); }
       }
-      const page = await local.store.timeline(section, { before, limit });
       return { ...page, snapshotAt: now, local: true };
     } catch { /* المخزن المحلي غير متاح: الخادم كما كان */ }
   }

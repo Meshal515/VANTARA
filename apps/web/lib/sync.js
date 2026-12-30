@@ -22,12 +22,15 @@ import { createShortCache } from './request-pace.js';
 import {
   classifyFailure,
   compactQueue,
+  deservesRetry,
   nextAttemptDelay,
+  rejectsContent,
   shouldQuarantine,
   syncHealth,
   trimQueue,
 } from './queue.js';
 import { createAccountStore } from './account-store.js';
+import { clientVersionHeaders } from './config.js';
 import { accountWithIdentity } from './identity.js';
 import { putLocalMedia } from './local-media.js';
 
@@ -57,7 +60,9 @@ const MIRROR_KEY = 'vantara.mirror';
 // A verified server snapshot, not a local delta cursor, establishes mirror completeness.
 const MIRROR_AUDIT_KEY = 'vantara.mirror.audit.v1';
 const MIRROR_AUDIT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
-const MIRROR_AUDIT_RETRY_MS = 5 * 60 * 1000;
+/** المراجعة الكاملة تقرأ كل صفوف الحساب من D1: فشلها يُعاد بعد 5 دقائق، ثم ساعة، ثم 6 ساعات، ثم يوم. يبقى بعد الإغلاق. */
+const MIRROR_AUDIT_RETRY_MS = [5 * 60_000, 60 * 60_000, 6 * 60 * 60_000, 24 * 60 * 60_000];
+const MIRROR_AUDIT_RETRY_KEY = 'vantara.mirror.audit.retry';
 const MAX_MIRROR_AUDIT_PAGES = 200;
 const QUARANTINE_KEY = 'vantara.quarantine';
 const DEVICE_ID_KEY = 'vantara.device.id';
@@ -90,8 +95,8 @@ const MAX_QUEUE = 500;
 const HARD_QUEUE_LIMIT = 5000;
 const queueFull = () => Object.assign(new Error('طابور المزامنة ممتلئ؛ لم تُحفظ العملية الجديدة. اتصل بالإنترنت ليُرسل ما سبق.'), { code: 'QUEUE_CAPACITY_EXCEEDED' });
 
-/** سقف سجل المعزولات. أبعد من ذلك تشخيصٌ لا يقرأه أحد. */
-const MAX_QUARANTINE = 100;
+/** المعزولة كتابة لصاحبها لا سطر تشخيص: سقفها سقف الطابور (كان 100 فيُمحى الأقدم بصمت). */
+const MAX_QUARANTINE = HARD_QUEUE_LIMIT;
 
 /**
  * سقف جولات السحب في نداء واحد.
@@ -106,13 +111,6 @@ const MAX_PULL_ROUNDS = 20;
 
 /** الجداول التي تصل في الفروقات، ومفتاح كل صف. */
 const FEATURES_KEY = 'vantara.sync.features';
-let serverFeatures = new Set((() => { try { const v = JSON.parse(globalThis.localStorage?.getItem(FEATURES_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } })());
-function noteFeatures(list) {
-  const next = new Set(list.filter((x) => typeof x === 'string').slice(0, 64));
-  if (next.size === serverFeatures.size && [...next].every((x) => serverFeatures.has(x))) return;
-  serverFeatures = next;
-  try { globalThis.localStorage?.setItem(FEATURES_KEY, JSON.stringify([...next])); } catch { /* يُعاد من السحب التالي */ }
-}
 
 const KEYS = {
   accounts: (row) => row.user_id,
@@ -277,6 +275,15 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   const legacyOrigin = !localMode && serverIdOf(serverId) === LEGACY_SERVER_ID;
   // ترحيل الاعتماد: تُجمَّد خوادم الاعتماد المشترك القديم مرة واحدة، قبل أن يُضاف أي خادم جديد
   if (!localMode) freezeLegacyOrigins(baseUrl, { isDefaultServer: legacyOrigin });
+  // ما أعلنه هذا الخادم وحده: ميزة خادم حديث كانت تُنسب لخادم أقدم بعد التبديل، فتُرسل له عملية لا يعرفها
+  const featuresKey = serverIdOf(serverId) === LEGACY_SERVER_ID ? FEATURES_KEY : `${FEATURES_KEY}:${serverId}`;
+  let serverFeatures = new Set([readJson(featuresKey, [])].flat().filter((x) => typeof x === 'string'));
+  const noteFeatures = (list) => {
+    const next = new Set((Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').slice(0, 64));
+    if (next.size === serverFeatures.size && [...next].every((x) => serverFeatures.has(x))) return;
+    serverFeatures = next;
+    writeJson(featuresKey, [...next]);
+  };
   const sessionKey = sessionRecordKeyFor(serverId);
   const sessionStore = createSessionStore(serverId);
   // بيانات كل حساب مقصورة على خادمه: `srv:<serverId>:<account>`، والحساب المحلي `local:<account>`
@@ -420,6 +427,16 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   let completeAudit = null;
   let auditFailure = null;
   let nextAuditAttemptAt = 0;
+  const auditRetry = (failed) => {
+    const key = scopedKey(MIRROR_AUDIT_RETRY_KEY);
+    if (!failed) { nextAuditAttemptAt = 0; if (key) try { localStorage.removeItem(key); } catch { /* يُعاد */ } return; }
+    const failures = (Number(readJson(key ?? '', null)?.failures) || 0) + 1;
+    nextAuditAttemptAt = Date.now() + MIRROR_AUDIT_RETRY_MS[Math.min(failures, MIRROR_AUDIT_RETRY_MS.length) - 1];
+    if (key) writeJson(key, { failures, at: nextAuditAttemptAt });
+  };
+  const loadAuditRetry = () => { nextAuditAttemptAt = Number(readJson(scopedKey(MIRROR_AUDIT_RETRY_KEY) ?? '', null)?.at) || 0; };
+  /** سحب بدأ من الصفر بمرآة فارغة ووصل آخره هو نفسه المراجعة الكاملة: لا تُنزَّل النسخة مرة ثانية للتأكد. */
+  let pullingEverything = false;
   /** هل نجح آخر حفظ محلي. كتابة لا تُحفظ ليست كتابة دائمة. */
   let durable = true;
   let overflowing = false;
@@ -487,6 +504,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   // الحساب المحفوظ يملك بياناته من أول لحظة على كل خادم: نسخها المتزامنة تُقرأ الآن، ونسخة IndexedDB تُدمج في `recovered`
   if (user?.userId) {
     dataOwner = user.userId;
+    loadAuditRetry();
     const scoped = readLocalCopies(dataOwner);
     // أول إقلاع بعد التوحيد على الخادم الأصلي: نسخه القديمة تُعرض فورًا كما كانت
     const legacy = !scoped.ops && !scoped.mirror && legacyOrigin ? legacyLocalCopies(localStorage, serverId, dataOwner) : null;
@@ -528,6 +546,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   };
   const detachData = (ownerId) => {
     dataOwner = ownerId;
+    pullingEverything = false;
+    loadAuditRetry();
     cursor = 0;
     mirror = {};
     queue = [];
@@ -537,6 +557,24 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     nextPushAt = 0;
     overflowing = false;
     refreshOverlay();
+  };
+  /** عمليات حساب محلي حُفظ أثرها في المرآة ثم قُتل التطبيق قبل إخراجها من الطابور: لا تُحسب مرة ثانية. */
+  const dropFolded = (saved) => {
+    if (!localMode || !Array.isArray(saved?.folded)) return;
+    const folded = new Set(saved.folded);
+    queue = queue.filter((op) => !folded.has(op.opId));
+  };
+  /** المعزول بعطل أو بنسخة سابقة يرجع للطابور عند الإقلاع وحده: لا زر يصل إليه إلا مالك الخادم. */
+  const clientVersion = String(clientVersionHeaders()['x-vantara-version'] ?? '');
+  const reviveQuarantine = () => {
+    const back = quarantine.filter((entry) => deservesRetry(entry, clientVersion));
+    if (!back.length) return;
+    const known = new Set(queue.map((op) => op.opId));
+    // بترتيب إنشائها: الأقدم قبل ما كُتب بعده على الشيء نفسه
+    queue = [...queue, ...back.map((entry) => entry.op).filter((op) => !known.has(op.opId))].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+    quarantine = quarantine.filter((entry) => !back.includes(entry));
+    persistQuarantine();
+    persistQueue();
   };
   const selectOwner = async (ownerId, generation) => {
     if (dataOwner === ownerId) return;
@@ -549,8 +587,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     if (disposed || sessionGeneration !== generation) throw Object.assign(new Error('stale_session'), { stale: true });
     detachData(ownerId);
     const local = ownerId ? readLocalCopies(ownerId) : { ops: null, quarantine: null, mirror: null, cursor: 0 };
-    if (saved?.mirror && Number.isSafeInteger(saved.cursor) && saved.cursor >= 0) { mirror = saved.mirror; cursor = saved.cursor; }
-    else if (local.mirror) { mirror = local.mirror; cursor = local.cursor; } // بلا IndexedDB
+    if (saved?.mirror && Number.isSafeInteger(saved.cursor) && saved.cursor >= 0) {
+      mirror = saved.mirror; cursor = saved.cursor;
+      if (saved.auditedAt) lastAudit = { userId: ownerId, at: saved.auditedAt };
+    } else if (local.mirror) { mirror = local.mirror; cursor = local.cursor; } // بلا IndexedDB
     // ما حُفظ متزامنًا ولم يلحق بالنسخة الدائمة (إغلاق مفاجئ بعد الحفظ) يُدمج: لا عملية مقبولة تضيع
     const scoped = local.ops;
     const restored = Array.isArray(pending?.ops) ? [...pending.ops] : [];
@@ -559,8 +599,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       for (const op of scoped) if (op?.opId && !known.has(op.opId)) restored.push(op);
     }
     if (Array.isArray(pending?.ops) || restored.length) queue = restored;
+    dropFolded(saved);
     if (Array.isArray(pending?.quarantine)) quarantine = pending.quarantine.slice(-MAX_QUARANTINE);
     else if (local.quarantine) quarantine = local.quarantine.slice(-MAX_QUARANTINE);
+    reviveQuarantine();
     refreshOverlay();
     // ما تُبنّي يُحفظ في نسخ الحساب المقصورة فورًا، فلا يتوقف على خروج أو تبديل لاحق
     if (adopted) {
@@ -623,6 +665,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       queue.push(...pending.ops.filter((op) => !known.has(op.opId)));
     }
     if (Array.isArray(pending?.quarantine)) quarantine = [...new Map([...quarantine, ...pending.quarantine].map(entry => [entry.op?.opId, entry])).values()].slice(-MAX_QUARANTINE);
+    reviveQuarantine();
     refreshOverlay();
     // ما تُبنّي يُحفظ في نسخ الحساب المقصورة فورًا
     if (adopted) {
@@ -664,7 +707,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
    * ككتابة معلّقة فتبدو المزامنة متأخرة دائمًا بلا سبب ظاهر.
    */
   const quarantineOp = (op, status, reason) => {
-    quarantine.push({ op, status, reason, at: Date.now() });
+    quarantine.push({ op, status, reason, at: Date.now(), version: clientVersion });
     if (quarantine.length > MAX_QUARANTINE) quarantine = quarantine.slice(-MAX_QUARANTINE);
     queue = queue.filter((entry) => entry.opId !== op.opId);
     attemptsOf.delete(op.opId);
@@ -1037,7 +1080,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       get lastError() { return lastError; }, set lastError(v) { lastError = v; },
       get auditFailure() { return auditFailure; }, set auditFailure(v) { auditFailure = v; },
       get pull() { return pull; },
-      get MIRROR_AUDIT_RETRY_MS() { return MIRROR_AUDIT_RETRY_MS; },
+      get auditRetry() { return auditRetry; },
     }));
   }
   function auditMirror() { return syncSessionSection().auditMirror.apply(this, arguments); }
@@ -1260,6 +1303,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     const generation = sessionGeneration;
     const pullUserId = user?.userId ?? null;
     let skippedInitialZero = false;
+    if (cursor === 0 && !Object.keys(mirror).length) pullingEverything = true;
     try {
       // كل مسارات النداء تستخدم `void pull()`، فرفضٌ بلا معالجة كان يصبح
       // unhandled rejection: لا يظهر للمستخدم، ولا يُسجّل في صحة المزامنة
@@ -1279,13 +1323,12 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
           // نمسّ الطابور — كتاباتنا غير المرسلة ليست جزءًا مما استُعيد
           // Stage a complete replacement while the previous offline copy stays
           // readable. A server restore never authorizes clearing local data.
-          nextAuditAttemptAt = 0;
-          await auditMirror({ force: true });
+          await auditMirror({ force: true, serverRestored: true });
           break;
         }
 
         // ما يدعمه الخادم من عمليات جديدة (position.set…): لا تُرسل عملية لخادم أقدم فيعزلها وتضيع
-        if (Array.isArray(payload.features)) noteFeatures(payload.features);
+        noteFeatures(payload.features);
         const touched = [];
         // شاهد قبر وصل: كل صف في المرآة يخص ذلك الـUUID يُمسح هنا أيضًا، فلا
         // يبقى على هذا الجهاز ما مُسح من الخادم (الخادم يمسح ولا يرسل «حُذف»)
@@ -1403,6 +1446,11 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         writeJson('vantara.lastSync', lastSyncAt);
         if (!payload.more) {
           backlog = false;
+          if (pullingEverything && mirror.accounts?.[pullUserId]?.lifecycle === 'ACTIVE') {
+            lastAudit = { userId: pullUserId, at: Date.now() };
+            persistMirror();
+          }
+          pullingEverything = false;
           break;
         }
         // الجولة الأخيرة وما زال هناك مزيد: نخرج بالسقف، لكن لا نُعلنها
@@ -1531,7 +1579,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     localCommit = (async () => {
       // ما له إسقاط محلي يُطوى في المرآة، والعمليات السحابية المؤقتة البحتة فقط تُصرف في الوضع المحلي؛
       // أما أي عملية أخرى غير مسقطة فتبقى محفوظة في الطابور دون حذف بيانات المستخدم.
-      const EPHEMERAL_CLOUD_ONLY = new Set(['presence.ping', 'presence.clear', 'majlis.read']);
+      const EPHEMERAL_CLOUD_ONLY = new Set(['presence.ping', 'presence.clear', 'majlis.read', 'progress.confirm', 'activity.add', 'activity.delivered', 'activity.seen', 'work.cover.repair']);
       const folding = queue.filter((op) => PROJECTIONS[op.kind]);
       const processedIds = new Set(
         queue.filter((op) => PROJECTIONS[op.kind] || EPHEMERAL_CLOUD_ONLY.has(op.kind)).map((op) => op.opId),
@@ -1541,12 +1589,12 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       const changes = folding.length ? projectQueue(folding, mirror, user.userId) : {};
       const next = { ...mirror };
       for (const [table, rowsByKey] of Object.entries(changes)) next[table] = { ...(mirror[table] ?? {}), ...rowsByKey };
-      const saved = await storeCopy('snapshot', { mirror: next, cursor, auditedAt: null }, dataOwner, { immutable: true }).catch(() => false);
+      const saved = await storeCopy('snapshot', { mirror: next, cursor, auditedAt: null, folded: [...processedIds] }, dataOwner, { immutable: true }).catch(() => false);
       if (!saved || disposed || generation !== sessionGeneration) return false;
       mirror = next;
       queue = queue.filter((op) => !processedIds.has(op.opId));
       pruneAttempts();
-      persistQueue(true);
+      persistQueue();
       if (Object.keys(changes).length) emit(Object.keys(changes));
       return true;
     })().finally(() => { localCommit = null; });
@@ -1570,7 +1618,14 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     // A same-account token renewal may advance sessionGeneration mid-request.
     // An explicit login/unlock/logout still invalidates the old queue attempt.
     const attemptAtStart = loginAttempt;
-    const ownsQueue = () => dataOwner === pushOwner && user?.userId === pushOwner && loginAttempt === attemptAtStart;
+    const ownsQueue = () => !disposed && dataOwner === pushOwner && user?.userId === pushOwner && loginAttempt === attemptAtStart;
+
+    // رد 200 ليس من خادمنا (صفحة دخول شبكة عامة، وسيط) لا يحمل إقرارًا: عطل طريق، لا رفض للعمليات
+    const send = async (ops) => {
+      const out = await request('/v1/ops', { method: 'POST', body: { ops } });
+      if (!Array.isArray(out?.applied)) throw new Error('unrecognised_response');
+      return out;
+    };
 
     pushing = true;
     try {
@@ -1587,7 +1642,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
         let batch = queue.slice(0, syncWriteSection().MAX_PUSH_BATCH);
         let payload;
         try {
-          payload = await request('/v1/ops', { method: 'POST', body: { ops: batch } });
+          payload = await send(batch);
         } catch (error) {
           if (!ownsQueue()) return;
           let effectiveError = error;
@@ -1598,10 +1653,10 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
           // normally and continue; the backlog drains instead of wedging forever.
           // If it also fails, treat just that op as the failed unit — repeated
           // retries can quarantine that one without sacrificing the other chapters.
-          if (initialStatus >= 500 && batch.length > 1) {
+          if ((initialStatus >= 500 || rejectsContent(initialStatus)) && batch.length > 1) {
             const probe = [batch[0]];
             try {
-              payload = await request('/v1/ops', { method: 'POST', body: { ops: probe } });
+              payload = await send(probe);
               batch = probe;
               effectiveError = null;
             } catch (probeError) {
@@ -1618,15 +1673,25 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
             // الجلسة انتهت: الكتابات سليمة وتنتظر جلسة جديدة، فلا عزل ولا تراجع
             if (verdict === 'auth') return;
 
-            for (const op of batch) {
-              const attempts = (attemptsOf.get(op.opId) ?? 0) + 1;
-              attemptsOf.set(op.opId, attempts);
-              if (shouldQuarantine({ attempts, status })) quarantineOp(op, status, verdict);
+            for (const op of batch) attemptsOf.set(op.opId, (attemptsOf.get(op.opId) ?? 0) + 1);
+            const [head] = batch;
+            const attempts = attemptsOf.get(head.opId);
+            // عملية يفشل عندها الخادم مرارًا: التالية تقول أهي العلة أم الخادم كله
+            let othersPass = false;
+            if (status >= 500 && shouldQuarantine({ attempts, status }) && queue.length > 1) {
+              const other = queue.find((op) => op.opId !== head.opId);
+              payload = await send([other]).catch(() => null);
+              if (!ownsQueue()) return;
+              othersPass = Boolean(payload);
+              if (payload) batch = [other];
             }
-            const worst = Math.max(...batch.map((op) => attemptsOf.get(op.opId) ?? 1));
-            nextPushAt = Date.now() + nextAttemptDelay(worst);
-            emit(['sync']);
-            return;
+            if (shouldQuarantine({ attempts, status, othersPass })) quarantineOp(head, status, verdict);
+            if (!othersPass) {
+              if (rejectsContent(status) && queue.length) { emit(['sync']); continue; }
+              nextPushAt = Date.now() + nextAttemptDelay(attempts);
+              emit(['sync']);
+              return;
+            }
           }
         }
 
@@ -2296,6 +2361,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     /** يوقف مؤقّتات هذا العميل ومستمعاته المؤجّلة؛ لا يمسّ الطابور المحفوظ. */
     dispose() {
       disposed = true;
+      accountStore.dispose();
       if (pushTimer !== null) clearTimeout(pushTimer);
       pushTimer = null;
       if (typeof window !== 'undefined' && !localMode) {
@@ -2398,8 +2464,8 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     translation,
     stream,
     pendingProgress,
-    /** هل يدعم الخادم هذه العملية؟ (أعلنها في /v1/sync). قبل أول سحب: لا. */
-    supports: (feature) => serverFeatures.has(feature),
+    /** هل يدعم الخادم هذه العملية؟ (أعلنها في /v1/sync). قبل أول سحب: لا. الحساب المحلي يحفظ كل شيء عنده. */
+    supports: (feature) => localMode || serverFeatures.has(feature),
     latestSnapshots: () => request('/v1/source-latest'),
     privacyCapability: () => request('/v1/privacy/capabilities'),
     claimLatest: (sourceId) => request('/v1/source-latest/claim', { method: 'POST', body: { sourceId } }),

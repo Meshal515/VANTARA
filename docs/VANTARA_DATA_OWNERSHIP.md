@@ -60,8 +60,8 @@ VANTARA كان يخزّن نفس المعنى في مخزنين:
 | `ops.reports` | POSTGRES | — | `vantara_reports` + مرفقاتها وإجراءاتها |
 | `ops.content_policy` | POSTGRES | — | `vantara_content_policy`, `vantara_deleted_works`, `vantara_merge_snapshots`, `vantara_audit_log` |
 | `ops.sources` | POSTGRES | — | `vantara_source_verdicts` |
-| `updates.timeline` | DEVICE | D1 | `latest_backups` + `latest_backup_events` (D1، حدث لكل صف بلا روابط، تُدمج الأجهزة بالمعرّف ولا تستبدل، يُرفع الجديد فقط، تُستعاد في تثبيت جديد) |
-| `updates.signals` | D1 | — | `latest_signals` (ترحيل مؤقت 30 يومًا لإشارات الأصحاب، بلا هوية المرسل) |
+| `updates.timeline` | DEVICE | D1 | `latest_backups` + `latest_backup_events` (D1، حدث لكل صف بلا روابط، تُدمج الأجهزة بالمعرّف ولا تستبدل، يُرفع الجديد فقط، تُستعاد في تثبيت جديد من الأحدث للأقدم) |
+| `updates.signals` | D1 | — | `latest_signals` (السجل المشترك للخادم: دائم، صف واحد لكل حدث ومصدر، بلا هوية المرسل في الرد؛ كل جهاز يحفظ نسخته ويقرر ما يعرضه) |
 | `device.downloads` | DEVICE | — | — |
 
 `IDENTITY` ليست مخزنًا فيزيائيًا ثالثًا: هي طبقة الهوية الموحدة التي يثبّت عقدها
@@ -162,12 +162,12 @@ Patch B2. جداولها تعيش اليوم في PostgreSQL، وملكيتها 
 
 ## 7. الحرس
 
-ثلاثة مستويات، كلها في CI:
+مستويان، كلاهما في CI:
 
 1. `assertSingleOwner()` في `packages/domain/src/ownership.test.ts` — يفشل على نوع
    بمالكين، أو مخزن مالك ومرآة لنفس النوع، أو جدول واحد تحت نوعين، أو جدول حيّ
    ومتقاعد معًا.
 2. `no code writes or reads a retired table` في `tools/repository-safety.test.mjs` —
    يقرأ قائمة المتقاعد من المصفوفة نفسها ويمسح كل ملفات المستودع.
-3. `data ownership freeze` في `apps/api/src/app.test.ts` — يثبت أن كل مسار مُلغى
-   يرجع 404 فعلًا على تطبيق حقيقي.
+
+الثالث كان يفحص مسارات خادم المحتوى، وأُرشف معه: [ARCHIVED_SERVICES](ARCHIVED_SERVICES.md).

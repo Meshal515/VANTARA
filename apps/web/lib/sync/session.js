@@ -2,8 +2,8 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 
 export function createSyncSession(ctx) {
-  const { CURSOR_KEY, KEYS, MAX_MIRROR_AUDIT_PAGES, MIRROR_AUDIT_INTERVAL_MS, MIRROR_AUDIT_KEY, MIRROR_AUDIT_RETRY_MS, consumePairingUrl, pull, request, writeJson } = ctx;
-  // live: auditCompletion, auditFailure, auditingMirror, commitMirror, completeAudit, cursor, dataOwner, disposed, emit, landing, lastAudit, lastError, lastSyncAt, mirror, nextAuditAttemptAt, persistMirror, refreshOverlay, sessionGeneration, token, user, valuesCache, writeLocalCache
+  const { CURSOR_KEY, KEYS, MAX_MIRROR_AUDIT_PAGES, MIRROR_AUDIT_INTERVAL_MS, MIRROR_AUDIT_KEY, consumePairingUrl, pull, request, writeJson } = ctx;
+  // live: auditCompletion, auditFailure, auditRetry, auditingMirror, commitMirror, completeAudit, cursor, dataOwner, disposed, emit, landing, lastAudit, lastError, lastSyncAt, mirror, nextAuditAttemptAt, persistMirror, refreshOverlay, sessionGeneration, token, user, valuesCache, writeLocalCache
 
   async function consumePairingFromUrl() {
     if (typeof location === 'undefined') return;
@@ -65,7 +65,7 @@ export function createSyncSession(ctx) {
    * writes until the server's last page and the owner's ACTIVE row are verified.
    * Never overwrite a working offline copy with an empty or partial response.
    */
-  async function auditMirror({ force = false } = {}) {
+  async function auditMirror({ force = false, serverRestored = false } = {}) {
     if (ctx.auditingMirror) return ctx.auditCompletion;
     const ownerId = ctx.user?.userId;
     if (!ctx.token || !ownerId || ctx.dataOwner !== ownerId || ctx.disposed || ctx.auditingMirror || Date.now() < ctx.nextAuditAttemptAt) return;
@@ -117,6 +117,13 @@ export function createSyncSession(ctx) {
       if (!completed) throw new Error('mirror_audit_page_limit');
       const owner = snapshot.accounts?.[ownerId];
       if (!owner || gone(owner)) throw new Error('mirror_audit_missing_active_owner');
+      // الخادم نفسه رجع لنسخة أقدم: الأصغر متوقع، ورفضه كان يوقف السحب للأبد. نقبله ونُبقي صفوف صاحب الجهاز التي فقدها
+      // الخادم، فلا يضيع من هذا الجهاز شيء.
+      if (serverRestored) {
+        for (const [table, bucket] of Object.entries(ctx.mirror)) for (const [key, row] of Object.entries(bucket ?? {})) {
+          if (row?.user_id === ownerId && table !== 'accounts' && !snapshot[table]?.[key]) (snapshot[table] ??= {})[key] = row;
+        }
+      }
       // A substantially smaller or empty full response is not permission to
       // destroy an older local backup. Retain it for recovery investigation.
       for (const table of ['library', 'work_views', 'collections', 'completions', 'chapter_reads']) {
@@ -140,14 +147,14 @@ export function createSyncSession(ctx) {
       ctx.lastSyncAt = Date.now();
       writeJson('vantara.lastSync', ctx.lastSyncAt);
       ctx.lastError = null;
-      ctx.nextAuditAttemptAt = 0;
+      ctx.auditRetry(false);
       ctx.auditFailure = null;
       ctx.emit([...Object.keys(KEYS), 'sync']); // Refresh library, friends, profile and Majlis.
       // Changes committed after the snapshot are fetched by the ordinary delta.
       queueMicrotask(() => void pull());
     } catch (error) {
       if (ctx.dataOwner !== ownerId || ctx.user?.userId !== ownerId || ctx.sessionGeneration !== generation) return;
-      ctx.nextAuditAttemptAt = Date.now() + MIRROR_AUDIT_RETRY_MS;
+      ctx.auditRetry(true);
       ctx.auditFailure = error?.message ?? 'mirror_audit_failed';
       ctx.lastError = { status: 0, at: Date.now(), code: ctx.auditFailure };
       ctx.emit(['sync']); // Never claim complete synchronization after a failed audit.

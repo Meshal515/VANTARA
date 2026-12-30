@@ -9,11 +9,13 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
+import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
-import { closeRepositoryQuestion, mountRepositoryQuestion, readRepositoryQuestion, restartRepositoryQuestion } from './addons-stage.mjs';
+import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 
 const PKG = 'com.vantara.app.debug';
@@ -569,6 +571,21 @@ await journey('صفوف كتالوجات الإضافات (23 ديسمبر): ب�
   return out;
 });
 
+await journey('رجوع بعد غياب 5 أيام (30 ديسمبر): المحفوظ فورًا، ثم أحدث ما كشفه الأعضاء على شاشة الرئيسية خلال ثانيتين، بلا مصادر على الجهاز وبلا ضغطة، والمتراكم كله يُحفظ في SQLite', async () => {
+  await device.shell(`am force-stop ${PKG}`);
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(returnAfterAbsence, { visibleSrc: VISIBLE_FN });
+  await page.screenshot({ path: join(OUT, 'return-after-absence.png') }).catch(() => {});
+  await page.evaluate(endReturn);
+  if (out.oldMs == null) throw new Error('المحفوظ على الجهاز لم يظهر: ' + JSON.stringify(out));
+  if (out.newestMs == null || out.newestMs > 2000) throw new Error('أحدث ما كشفه الأعضاء لم يظهر خلال ثانيتين: ' + JSON.stringify(out));
+  if (!/قبل 5 دقائق|قبل 6 دقائق/.test(out.when) || !out.page?.includes('Journey Work 1')) throw new Error('الوقت أو شاشة «آخر التحديثات»: ' + JSON.stringify(out));
+  if (out.stored !== 1540) throw new Error('المتراكم ناقص في مخزن الجهاز: ' + JSON.stringify(out));
+  return out;
+});
+
 await journey('مستودع إضافات جديد في الحساب (30 ديسمبر): لا يُضاف شيء قبل ضغطة حقيقية، و«لا» تبقى بعد إعادة التشغيل، و«أضف» تجلب إضافاته، والمحرك الأصلي يرفض بصمة لا تطابق', async () => {
   const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
@@ -602,6 +619,68 @@ await journey('مستودع إضافات جديد في الحساب (30 ديسم
   });
   if (!native.error || native.added) throw new Error('المحرك قبل بصمة لا تطابق: ' + JSON.stringify(native));
   return { asked, native: native.error };
+});
+
+await journey('موقع يطلب التحقق (30 ديسمبر): الإلغاء لا يعيد فتحه، وتحقق واحد يعيد كل صفحات الموقع وحدها، ولا يمس موقعًا آخر', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  await page.evaluate(mountSiteCheck);
+  const dpr = await page.evaluate(() => devicePixelRatio);
+  const press = async () => {
+    const at = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('#siteCheck [data-journey="a"] .addon-source-error button')].find((x) => x.textContent === 'تحقّق الآن');
+      b.scrollIntoView({ block: 'center' });
+      const r = b.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await device.shell(`input tap ${Math.round(at.x * dpr)} ${Math.round(at.y * dpr)}`);
+    await new Promise((r) => setTimeout(r, 1500));
+  };
+  const before = await page.evaluate(readSiteCheck);
+  await page.screenshot({ path: join(OUT, 'site-check.png') }).catch(() => {});
+  await press();
+  const cancelled = await page.evaluate(readSiteCheck, 'verified');
+  await press();
+  const passed = await page.evaluate(readSiteCheck);
+  await page.evaluate(closeSiteCheck);
+  if (before.opened || [before.a, before.b, before.c].some((x) => x !== 'waiting')) throw new Error('قبل الضغط: ' + JSON.stringify(before));
+  if (cancelled.opened !== 1 || cancelled.a !== 'waiting' || cancelled.b !== 'waiting') throw new Error('بعد الإلغاء: ' + JSON.stringify(cancelled));
+  if (passed.opened !== 2 || passed.a !== 'works' || passed.b !== 'works' || passed.c !== 'waiting' || passed.asked.c !== before.asked.c) throw new Error('بعد التحقق: ' + JSON.stringify(passed));
+  return { before, passed };
+});
+
+await journey('تحديث إضافة مانجا معطوب (30 ديسمبر): المحرك الأصلي يرجع وحده لآخر إصدار سليم بعد إعادة التشغيل، والمصدر يبقى يعمل', async () => {
+  const pkg = 'eu.kanade.tachiyomi.extension.ar.manga3asq';
+  const state = 'files/extensions/user-repos.json';
+  const open = async () => {
+    const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+    await page.waitForFunction(() => document.readyState === 'complete' && globalThis.Capacitor?.Plugins?.ExtensionEngine, null, { timeout: 45_000 });
+    return page;
+  };
+  const inside = async (command) => (await device.shell(`run-as ${PKG} sh -c '${command}'`)).toString();
+  const real = await (await open()).evaluate(installRealSource, pkg);
+  await device.shell(`am force-stop ${PKG}`);
+  // ما يتركه تحديث معطوب: الإصدار الحالي ملف كامل ببصمته الصحيحة لا يصلح إضافة، والسليم محفوظ قبله
+  const saved = JSON.parse(await inside(`cat ${state}`));
+  const row = saved.extensions.find((x) => x.pkg === pkg);
+  const { apkUrl, sha256, versionName, lib, sources } = row;
+  const broken = Buffer.from('broken update');
+  const digest = createHash('sha256').update(broken).digest('hex');
+  Object.assign(row, { previous: { apkUrl, sha256, versionName, lib, sources }, sha256: digest, versionName: '99.0.0', versionCode: 990000 });
+  await inside(`echo ${broken.toString('base64')} | base64 -d > files/extensions/vault/${pkg}/${digest}.apk`);
+  await inside(`echo ${Buffer.from(JSON.stringify(saved)).toString('base64')} | base64 -d > ${state}`);
+  await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
+  const after = await (await open()).evaluate(openRealSource, { id: real.id, pkg });
+  if (after.error || !after.listed || after.version !== real.version) throw new Error('لم يرجع للإصدار السليم: ' + JSON.stringify({ real, after }));
+  return { real, after };
+});
+
+await journey('إضافة Stremio أُزيلت من موقعها (30 ديسمبر): النقل الأصلي يوصل رقم الخطأ نفسه للواجهة لا «تعذّر» عامة', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const out = await page.evaluate(askRemovedAddon);
+  if (out.status !== 404) throw new Error('رقم الخطأ لم يصل: ' + JSON.stringify(out));
+  return out;
 });
 
 // الأخيرة: تنشئ حسابًا محليًا وتعيد تشغيل التطبيق، فلا تعمل رحلة بعدها على شاشة الترحيب
