@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.*;
 /** Real TLS/socket tests against explicitly admitted local origins, not fake HTTP success. */
 public class HttpBrokerTest {
     MockWebServer first,second;
+    OkHttpClient trusting;
     HttpBroker broker;
     String one,two;
     java.security.cert.X509Certificate certificate;
@@ -33,7 +34,7 @@ public class HttpBrokerTest {
         HandshakeCertificates clientTls=new HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate()).build();
         first=new MockWebServer();second=new MockWebServer();first.useHttps(serverTls.sslSocketFactory(),false);second.useHttps(serverTls.sslSocketFactory(),false);first.start();second.start();
         one="https://one.vantara.example:"+first.getPort();two="https://two.vantara.example:"+second.getPort();
-        OkHttpClient client=new OkHttpClient.Builder().sslSocketFactory(clientTls.sslSocketFactory(),clientTls.trustManager()).build();
+        OkHttpClient client=trusting=new OkHttpClient.Builder().sslSocketFactory(clientTls.sslSocketFactory(),clientTls.trustManager()).build();
         broker=new HttpBroker(client,host->Arrays.asList(InetAddress.getByName("127.0.0.1")),InetAddress::isLoopbackAddress,
             scope->vaults.computeIfAbsent(scope.sessionId()+"/"+scope.sourceId(),key->new Vault()),clock);
     }
@@ -317,6 +318,32 @@ public class HttpBrokerTest {
             assertEquals("ok",body(answer.get(3,TimeUnit.SECONDS)));
         } finally {over.countDown();for(HttpBroker.Session session:sessions)session.close();pool.shutdownNow();server.shutdown();}
     }
+    /** The site challenges everyone, and answers only the cookie the user took together with the identity that took it. */
+    @Test public void theUsersSessionServesItsOwnSourceAcrossARestartAndNoOther() throws Exception {
+        first.setDispatcher(new okhttp3.mockwebserver.Dispatcher(){@Override public MockResponse dispatch(RecordedRequest r){
+            boolean passed="cf_clearance=PASSED".equals(r.getHeader("Cookie"))&&"Page/1".equals(r.getHeader("User-Agent"));
+            return passed?new MockResponse().setBody("works"):new MockResponse().setResponseCode(403).addHeader("cf-mitigated","challenge").setBody("<title>Just a moment...</title>");}});
+        java.nio.file.Path store=java.nio.file.Files.createTempDirectory("vault");
+        HttpBroker.Input ask=new HttpBroker.Input(one+"/list","GET",new Headers.Builder().add("User-Agent","Page/1").build(),null,true);
+        HttpBroker.Input other=new HttpBroker.Input(one+"/list","GET",new Headers.Builder().add("User-Agent","Other/1").build(),null,true);
+        FileCookieVaults vaults=new FileCookieVaults(store);
+        HttpBroker live=new HttpBroker(trusting,h->Arrays.asList(InetAddress.getByName("127.0.0.1")),InetAddress::isLoopbackAddress,vaults,clock);
+        try(HttpBroker.Session a=live.open(source("A"));HttpBroker.Session b=live.open(source("B"))) {
+            assertEquals("VERIFICATION_REQUIRED",failure(a,ask));assertEquals("VERIFICATION_REQUIRED",failure(b,ask));
+            HttpUrl site=HttpUrl.get(one);
+            vaults.forScope(source("A")).save(site,Collections.singletonList(new Cookie.Builder().name("cf_clearance").value("PASSED").hostOnlyDomain(site.host()).path("/").secure().httpOnly().expiresAt(System.currentTimeMillis()+600000).build()));
+            live.verificationSucceeded(source("A"),one);
+            assertEquals("works",body(a.execute(ask)));
+            assertEquals("another source keeps its own request","VERIFICATION_REQUIRED",failure(b,ask));
+        }
+        HttpBroker restarted=new HttpBroker(trusting,h->Arrays.asList(InetAddress.getByName("127.0.0.1")),InetAddress::isLoopbackAddress,new FileCookieVaults(store),clock);
+        try(HttpBroker.Session a=restarted.open(source("A"));HttpBroker.Session b=restarted.open(source("B"))) {
+            assertEquals("works",body(a.execute(ask)));
+            assertEquals("VERIFICATION_REQUIRED",failure(b,ask));
+            assertEquals("the session belongs to the identity that took it","VERIFICATION_REQUIRED",failure(a,other));
+        }
+    }
+    private HttpBroker.Scope source(String id){return new HttpBroker.Scope("cloudstream","test.package",id,"account",new HashSet<>(Arrays.asList(one,two)));}
     @Test public void aSiteCannotAskToBeLeftAloneForever() throws Exception {
         first.enqueue(new MockResponse().setResponseCode(429).addHeader("Retry-After","99999999999"));
         try(HttpBroker.Session a=broker.open(scope("A"))) {
