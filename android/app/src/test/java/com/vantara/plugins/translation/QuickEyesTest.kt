@@ -46,6 +46,18 @@ class QuickEyesTest {
         assertEquals(listOf(Box(120, 220, 270, 244), Box(140, 262, 238, 286)), l.lines)
     }
 
+    /** سطور مائلة 14 درجة: «YOU HAVEN'T GIVEN UP…» قُرئت «YOU HAVEN GIVENAVENT UP…» بثقة 0.95. */
+    @Test fun `slanted lines that run into each other are not trusted`() {
+        fun l(t: String, y: Int) = OcrLine(Box(0, y, t.length * 22, y + 50), t, .96f)
+        assertEquals(EYES, QuickEyes.judge(listOf(l("YOU HAVEN", 0), l("GIVENAVENT", 28), l("UP FOR", 78)), false, true))
+        assertEquals(ENGLISH, QuickEyes.judge(listOf(l("YOU HAVE", 0), l("GIVEN UP", 45), l("FOR GOOD", 100)), false, true))
+    }
+
+    @Test fun `slanted ink keeps its letter size so its crop stays readable`() {
+        val m = ByteMask(300, 200); for (k in 0 until 3) for (i in 0 until 12) m.fillRect(20 + i * 20, 20 + k * 30 + i * 5, 32 + i * 20, 40 + k * 30 + i * 5)
+        assertTrue(QuickEyes.layout(m, 0, 0, 20)!!.glyph <= 44)
+    }
+
     @Test fun `vertical text is columns, right to left`() {
         val m = ByteMask(120, 300); for (i in 0 until 7) { block(m, 70, 20 + i * 28); if (i < 5) block(m, 30, 20 + i * 28) }
         val l = QuickEyes.layout(m, 0, 0)!!

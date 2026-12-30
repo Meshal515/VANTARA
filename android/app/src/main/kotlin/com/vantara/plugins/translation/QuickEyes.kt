@@ -26,6 +26,8 @@ internal object QuickEyes {
         if (dots) return Verdict.NOTHING
         if (lines.isEmpty() || lines.any { it.text.isBlank() }) return Verdict.EYES
         if (lines.any { !fills(it) }) return Verdict.EYES
+        // نص مائل بأسطر عدة: السطر الأفقي يأخذ من جاره، فتُقرأ الكلمات بغير ترتيبها وبثقة 0.95
+        if (lines.zipWithNext().any { (a, b) -> minOf(a.box.y2, b.box.y2) - maxOf(a.box.y1, b.box.y1) > 0.3f * minOf(a.box.h, b.box.h) }) return Verdict.EYES
         val low = lines.minOf { it.confidence }; val mean = lines.map { it.confidence }.average()
         val text = lines.joinToString(" ") { it.text }
         if (text.none { it.isLetterOrDigit() }) return if (low >= 0.8f) Verdict.NOTHING else Verdict.EYES
@@ -66,8 +68,8 @@ internal object QuickEyes {
 
     class Layout(val lines: List<Box>, val glyph: Int, val vertical: Boolean)
 
-    /** أسطر أو أعمدة من إسقاط الحبر نفسه: كل بكسل حبر داخل سطر، والمقطع الكوري أو الصيني لا يُقسم أجزاءً. */
-    fun layout(ink: ByteMask, x0: Int, y0: Int): Layout? {
+    /** أسطر أو أعمدة من إسقاط الحبر نفسه: كل بكسل حبر داخل سطر، والمقطع الكوري أو الصيني لا يُقسم أجزاءً. [letter]: ارتفاع مكوّن الحبر. */
+    fun layout(ink: ByteMask, x0: Int, y0: Int, letter: Int = Int.MAX_VALUE / 4): Layout? {
         val b = ink.bounds() ?: return null
         val rows = runs(ink, b, true); val cols = runs(ink, b, false)
         val w = b[2] - b[0]; val h = b[3] - b[1]
@@ -83,7 +85,8 @@ internal object QuickEyes {
         }
         if (lines.isEmpty()) return null
         val size = lines.map { if (vertical) it.w else it.h }.sorted()
-        return Layout(lines, size[size.size / 2], vertical)
+        // أسطر مائلة تتداخل في الإسقاط فتبدو سطرًا واحدًا عاليًا: المقطع لا يزيد على ضعفي جزئه، وإلا صُغّر النص حتى لا يُقرأ
+        return Layout(lines, minOf(size[size.size / 2], (letter * 2.2f).toInt()), vertical)
     }
 
     private fun gap(r: List<IntArray>) = if (r.size < 2) 0f else r.zipWithNext().map { (a, b) -> b[0] - a[1] }.average().toFloat()

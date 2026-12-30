@@ -23,7 +23,7 @@ object FinalBench {
                 for (r in page.regions) { val o = before.regions.firstOrNull { it.id == r.id }; if (o == null || o.source != r.source || o.status != r.status) println("  ${o?.status} «${o?.source}» ← ${r.status} «${r.source}»") }
             }
             val ar = page.regions.filter { it.status == "pending" }.associate { it.id to arabicFor(it.source.ifEmpty { "SO WHAT DO WE DO NOW" }) }
-            t = System.nanoTime(); val done = render.finish(f, page, ar, File(out, "pages"), pf, emptySet(), Lettering()); val tf = (System.nanoTime() - t) / 1_000_000
+            t = System.nanoTime(); val done = render.finish(f, page, ar, File(out, "pages"), pf, emptySet(), Lettering(), cleanOnly = args.getOrNull(4) == "clean"); val tf = (System.nanoTime() - t) / 1_000_000
             // ما يراه القارئ: الصفحة النهائية تُقرأ من جديد؛ كلمة إنجليزية كانت في منطقة رُسمت ثم قُرئت ثانية = بقايا
             val again = probe.quick(probe.open(done.file, Perf()), Perf()); val was = page.regions.filter { it.id in ar && it.id !in done.failed }
             val left = again.regions.flatMap { r -> r.source.uppercase().split(Regex("[^A-Z]+")).filter { it.length >= 3 }.filter { w -> was.any { o -> o.box.iou(r.box) > 0 && o.source.uppercase().split(Regex("[^A-Z]+")).any { it == w || w.length >= 4 && w in it } } } }

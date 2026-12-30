@@ -76,7 +76,7 @@ class Detector(private val file: File) {
             @Suppress("UNCHECKED_CAST")
             val scores = (res[2].value as Array<FloatArray>)[0]
             for (i in lab.indices) {
-                if (scores[i] < conf) continue
+                if (scores[i] < minOf(conf, FAINT)) continue
                 val b = boxes[i]
                 val x1 = Math.round(b[0]).coerceIn(0, img.width)
                 val y1 = Math.round(b[1]).coerceIn(0, img.height)
@@ -87,7 +87,7 @@ class Detector(private val file: File) {
             }
         }
 
-        return out
+        return agree(out, conf)
     }
 
     /** عدد المربعات في آخر صفحة (للقياس). */
@@ -115,6 +115,25 @@ class Detector(private val file: File) {
     }
 
     @Synchronized fun close() = session.close()
+
+    internal companion object {
+        const val FAINT = 0.15f
+
+        /**
+         * كتابة على غلاف أو لافتة (p05): النموذج متأكد أنها نص ومتردد بين صنفي النص، فينقسم الدليل بينهما (0.25 و0.20)
+         * ويسقط الاثنان. صندوق واحد بصنفي نص مجموعهما دليل واحد.
+         */
+        fun agree(found: List<Detection>, conf: Float): List<Detection> {
+            val sure = found.filter { it.score >= conf }
+            val faint = found.filter { it.label.startsWith("text") && it.score < conf }.sortedByDescending { it.score }
+            val out = ArrayList(sure)
+            for (d in faint) {
+                val twin = faint.firstOrNull { it.label != d.label && it.score <= d.score && it !== d && it.box.iou(d.box) > 0.8f } ?: continue
+                if (d.score + twin.score >= Regions.MIN_SCORE && out.none { it.label.startsWith("text") && it.box.iou(d.box) > 0.3f }) out.add(Detection(d.box, d.score + twin.score, d.label))
+            }
+            return out
+        }
+    }
 }
 
 /** شرائح رأسية متداخلة؛ الأخيرة تُسحب لأعلى لتبقى كاملة. */
