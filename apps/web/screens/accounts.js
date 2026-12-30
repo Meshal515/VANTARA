@@ -362,6 +362,36 @@ export async function screenAccounts({
   activeSession = null,
   onResumeActive = null,
 }) {
+  /** يعيد رسم الشاشة نفسها بعد أن دخل الجهاز الخادم. */
+  function notInServer(server) {
+    let teardown = () => {};
+    const reopen = async () => {
+      teardown();
+      teardown = (await screenAccounts({ sync, mount, onSignedIn, onLocal, onBack, onExitServer, activeSession, onResumeActive })) ?? (() => {});
+    };
+    teardown = mountGateCarousel({
+      mount,
+      question: 'من يتابع؟',
+      items: [],
+      emptyTitle: 'هذا الجهاز ليس داخل هذا الخادم',
+      emptySubtitle: 'اطلب الانضمام، وبعد قبول المالك ادخل حسابك. ما على جهازك محفوظ.',
+      emptyActions: [
+        {
+          label: 'اطلب الانضمام',
+          run: async () => {
+            const { openJoinServer } = await import('./join-server.js');
+            openJoinServer({ initialUrl: server.url, onJoinedActive: reopen, onSavedPending: () => onBack?.() });
+          },
+        },
+        { label: 'أنا مالك الخادم', run: () => openOwnerRecoveryFor(server, reopen) },
+      ],
+      onBack,
+      activeSession,
+      onResumeActive,
+    }).teardown;
+    return () => teardown();
+  }
+
   // جلب القائمة أولًا؛ عند عدم الاتصال نعرض رسالة هادئة مع خيار محلي أو رجوع
   let accounts = [];
   try {
@@ -371,6 +401,9 @@ export async function screenAccounts({
       void onLocal();
       return () => {};
     }
+    // الخادم يعمل ولا يعرف هذا الجهاز (أُخرج، أو ضاع رمز عضويته): ليس انقطاعًا، وله بابان للرجوع
+    const server = error?.message === 'http_401' ? listSavedServers().find((s) => s.id === sync.serverId) : null;
+    if (server) return notInServer(server);
     const fallback = mountGateCarousel({
       mount,
       question: 'من يتابع؟',
@@ -901,8 +934,8 @@ export function screenServersGate({
         migBtn.onclick = () => void onFollowMigration(srv);
         ui.extraCaptionEl.append(migBtn);
       }
-      // طلب لم يُقبل: طلب جديد بالرابط نفسه، والقرار للمالك من جديد
-      if (outcome && onJoinServer) {
+      // طلب لم يُقبل أو عضوية انتهت: طلب جديد بالعنوان نفسه، والقرار للمالك من جديد
+      if (srv.membershipStatus === 'ENDED' && onJoinServer) {
         const again = el('button', 'gate__subbtn', 'أرسل طلبًا جديدًا');
         again.type = 'button';
         again.onclick = () => onJoinServer(srv.url);
