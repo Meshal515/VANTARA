@@ -33,13 +33,16 @@ export function createDiscoverWorld(ctx) {
   function coverOf(node) {
     const over = node.closest('.dw-scene, .dw-stage, .dw-best-b');
     if (!over) return null;
-    return () => {
+    const copy = () => {
       const wrap = el('div', 'dw'), box = el('div', `jt-over ${over.className}`);
       box.dataset.kind = over.dataset.kind ?? '';
       wrap.append(box);
       for (const n of over.querySelectorAll(':scope > .dw-shade, :scope > .dw-lift, :scope > .dw-veil, :scope > .dw-best-side, :scope > .dw-stage-info')) box.append(n.cloneNode(true));
       return wrap;
     };
+    // النص الحقيقي يختفي ما دام المشهد الطائر يحمل نسخته: الشعار والزر لا يُريان مرتين
+    copy.real = [...over.querySelectorAll(':scope > .dw-lift, :scope > .dw-best-side, :scope > .dw-stage-info')];
+    return copy;
   }
   function sourceOf(x, node) {
     if (!node?.isConnected) return null;

@@ -37,12 +37,12 @@ export function createRoutes({ root, page }) {
   }
 
   /** صورة تعبر من عنصر إلى عنصر، والحقيقي في الوجهة محجوب حتى تصل. */
-  function carry(from, target, { images, veil = null, turn = 0, tip = 0, lift = 40, to = {}, melt = false, links } = {}) {
+  function carry(from, target, { images, veil = null, turn = 0, tip = 0, lift = 40, to = {}, melt = false, mute = [], links } = {}) {
     const end = poseOn(target, to);
     if (!from || !images?.[0] || !onScreen(end)) return;
-    if (melt) return void flight.join(from, end, { images, veil, turn, tip, lift, melt: target, link: links });
-    const show = wait(target);
-    const hold = flight.hold(show);
+    const back = [...mute, ...(melt ? [] : [target])].map(wait);
+    const hold = flight.hold(() => { for (const show of back) show(); });
+    if (melt) return void flight.join(from, end, { images, veil, turn, tip, lift, melt: target, link: links, onEnd: () => hold.stop() });
     flight.join(from, end, { images, veil, turn, tip, lift, fade: true, link: links, onEnd: () => hold.stop() });
   }
 
@@ -86,7 +86,7 @@ export function createRoutes({ root, page }) {
         const now = imageIn(target);
         const wideTarget = target.offsetWidth > target.offsetHeight;
         const image = now ?? (wideTarget ? got.wide ?? got.image : got.image);
-        carry({ ...got.pose, veil: got.veil ? 1 : 0 }, target, { images: [got.image, ...(image.src !== got.image.src ? [image] : [])], veil: got.veil?.() ?? null, to: { veil: 0 }, melt: true, turn: got.pose.ry ? 0 : 16, lift: 70 });
+        carry({ ...got.pose, veil: got.veil ? 1 : 0 }, target, { images: [got.image, ...(image.src !== got.image.src ? [image] : [])], veil: got.veil?.() ?? null, mute: got.veil?.real, to: { veil: 0 }, melt: true, turn: got.pose.ry ? 0 : 16, lift: 70 });
       };
       look();
     };
@@ -94,7 +94,7 @@ export function createRoutes({ root, page }) {
     next = { work: true, land };
     homes.set('work', {
       leave(from) { const t = receiver(from, got.pose); return t ? { p: poseOn(t), image: imageIn(t) ?? got.image } : null; },
-      land(back) { const home = source(); if (!home?.image || !back?.image || !home.node?.isConnected) return; const { x, y, w, h, ...rest } = home.pose; carry(back.p, home.node, { images: [back.image, ...(home.image.src !== back.image.src ? [home.image] : [])], turn: -16, lift: 70, veil: home.veil?.() ?? null, to: { x, y, w, h, ...rest, veil: home.veil ? 1 : 0, late: true } }); },
+      land(back) { const home = source(); if (!home?.image || !back?.image || !home.node?.isConnected) return; const { x, y, w, h, ...rest } = home.pose; carry(back.p, home.node, { images: [back.image, ...(home.image.src !== back.image.src ? [home.image] : [])], turn: -16, lift: 70, veil: home.veil?.() ?? null, mute: home.veil?.real, to: { x, y, w, h, ...rest, veil: home.veil ? 1 : 0, late: true } }); },
     });
   }
 
