@@ -166,6 +166,8 @@ export function renderAddonsHub({
   const namesEqual = (a, b) => a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   const challengeMatches = (c, it) => c.sourceId && it.sourceIds?.length ? it.sourceIds.includes(c.sourceId)
     : (it.site && hostOf(it.site) === c.host) || namesEqual(c.sourceName, it.name);
+  /** مصدران من CloudStream على موقع واحد: لكل منهما صفه وجلسته. */
+  const challengeId = (c) => (c.kind === 'cloudstream' && c.sourceId ? `${c.host}|${c.sourceId}` : c.host);
   const challengeOf = (it) => S.challenges.find((c) => challengeMatches(c, it));
   const healthOf = (it) => (it.sourceKeys ?? [it.id]).map((key) => pulse?.get?.(key)).filter(Boolean)
     .sort((a, b) => b.at - a.at)[0];
@@ -712,11 +714,12 @@ export function renderAddonsHub({
     rebuild(p);
     setTimeout(() => sourcesChanged({ preserveAddonsView: true, reason: 'native-install', pkg: it.pkg, family: STORE[p].family || STORE[p].id }), 400);
   }
-  async function verifyHost(host, btn) {
+  async function verifyHost(id, btn) {
     if (!verification?.begin) return;
+    const at = String(id).indexOf('|'), host = at < 0 ? id : id.slice(0, at);
     if (btn) { btn.disabled = true; btn.innerHTML = `<span class="y-spin" style="display:grid">${g('spin', 18)}</span>`; }
     try {
-      const result = await verification.begin(host);
+      const result = await (at < 0 ? verification.begin(host) : verification.begin(host, { sourceId: id.slice(at + 1) }));
       if (!alive) return;
       if (result?.ok === true) toast('تم التحقق واستجاب المصدر');
       else toast(result?.error || (result?.state ? verificationMessage(result) : 'لم يكتمل التحقق. تقدر تحاول مرة ثانية.'));
@@ -736,7 +739,7 @@ export function renderAddonsHub({
       const name = c.sourceName && !namesEqual(c.sourceName, c.host) ? c.sourceName : source?.name || c.host;
       const url = httpUrl(c.origin) || source?.site || 'https://' + c.host;
       const status = c.verifying ? 'جارٍ التحقق' : c.message;
-      return `<div class="y-up-row y-ch-row" data-k="ch-${esc(c.host)}"><span class="y-ch-logo">${logo(null, name, '', source?.imgs)}<span class="y-ch-shield">${g('shield', 14)}</span></span><div class="y-tx"><div class="y-nm" dir="auto">${esc(name)}</div>${namesEqual(name, c.host) ? '' : `<span class="y-ch-url" dir="ltr" title="${esc(url)}">${esc(url)}</span>`}${status ? `<span class="y-ch-url ${c.verifying ? 'y-up' : 'y-bad'}">${esc(status)}</span>` : ''}</div><button class="y-ch-btn" data-y="verify" data-id="${esc(c.host)}" ${c.verifying ? 'disabled' : ''}>تحقق</button></div>`;
+      return `<div class="y-up-row y-ch-row" data-k="ch-${esc(challengeId(c))}"><span class="y-ch-logo">${logo(null, name, '', source?.imgs)}<span class="y-ch-shield">${g('shield', 14)}</span></span><div class="y-tx"><div class="y-nm" dir="auto">${esc(name)}</div>${namesEqual(name, c.host) ? '' : `<span class="y-ch-url" dir="ltr" title="${esc(url)}">${esc(url)}</span>`}${status ? `<span class="y-ch-url ${c.verifying ? 'y-up' : 'y-bad'}">${esc(status)}</span>` : ''}</div><button class="y-ch-btn" data-y="verify" data-id="${esc(challengeId(c))}" ${c.verifying ? 'disabled' : ''}>تحقق</button></div>`;
     }).join('');
   };
 
@@ -917,7 +920,7 @@ export function renderAddonsHub({
     },
     enterSource(key) {
       const [p, , it] = find(key); if (!it?.on || it.bad || it.pending || S.busy[it.id]) return;
-      const ch = challengeOf(it); if (ch && !onOpenNativeSource) { void verifyHost(ch.host); return; }
+      const ch = challengeOf(it); if (ch && !onOpenNativeSource) { void verifyHost(challengeId(ch)); return; }
       if (p === 'stremio') { if (it.open) onOpenSource(it.raw); return; }
       if (it.isSite) return; // مواقع المانجا تُدار هنا ولا كتالوج مستقل لها (كما في المدير السابق)
       if (onOpenNativeSource) onOpenNativeSource({ ...it.raw, name: it.name, pkg: it.pkg, kind: KIND[p], content: it.content ?? it.raw?.content, _store: STORE[p], _url: it.url });

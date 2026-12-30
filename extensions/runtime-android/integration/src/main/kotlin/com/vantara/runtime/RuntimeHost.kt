@@ -8,6 +8,7 @@ import com.vantara.anime.adapters.*
 import com.vantara.anime.registry.*
 import com.vantara.anime.stream.Candidate
 import com.vantara.addons.NativeAddonCandidates
+import com.vantara.verification.SourceSessions
 import com.vantara.verification.VerificationCoordinator
 import com.vantara.verification.VerificationPending
 import com.vantara.verification.VerificationPolicy
@@ -52,6 +53,8 @@ class RuntimeHost(
     private val browser: RuntimeBrowser.Engine? = null,
 ) {
     private val app = context.applicationContext
+    /** هوية المتصفح التي أخذت جلسة تحقق كل مصدر ومضيف (الكوكي مربوط بها)؛ الكوكي نفسه في خزنة المصدر. */
+    private val sessionAgents by lazy { app.getSharedPreferences("vantara_runtime_session_agents",Context.MODE_PRIVATE) }
     private val directory = File(app.filesDir,"runtime-cloudstream-v1")
     private val lock = Any()
     private val slots = Semaphore(2)
@@ -712,6 +715,20 @@ class RuntimeHost(
         }
     }
     private val silentGate=SilentClearanceGate()
+    private fun agentKey(scope: HttpBroker.Scope,host: String)=digest(listOf(scope.sessionId(),scope.packageId(),scope.sourceId(),host).joinToString("|"))
+    private fun rememberAgent(scope: HttpBroker.Scope,host: String,agent: String) { sessionAgents.edit().putString(agentKey(scope,host),agent.take(1024)).apply() }
+    /**
+     * جلسة تحقق [sourceId] لمضيف [url] نفسه، لغلافه وفيديوه خارج العامل المعزول. الحساب النشط والمصدر نفسه فقط، وcf_clearance
+     * وحده: بقية كوكيز المصدر تبقى في خزنته.
+     */
+    private fun session(sourceId: String,url: HttpUrl): SourceSessions.Grant? = runCatching {
+        val o=owner
+        val pkg=engine.runtimeSource(sourceId)?.packageId ?: return null
+        val scope=HttpBroker.Scope("cloudstream",pkg,sourceId,o.id,setOf(RuntimeNetworkPolicy.PUBLIC_INTERNET))
+        val value=vaults.forScope(scope).load(url).firstOrNull { it.name=="cf_clearance" && it.domain==url.host }?.value ?: return null
+        SourceSessions.Grant(sessionAgents.getString(agentKey(scope,url.host),null) ?: userAgent,value)
+    }.getOrNull()
+    init { SourceSessions.runtime=::session }
     /**
      * يحاول الحل الصامت مرة لكل مصدر وموقع كل 10 دقائق. عند النجاح يحفظ كوكي cf_clearance واحدًا للمضيف
      * في مخزن هذا المصدر والحساب وحده (كما في التحقق اليدوي) ويرفع حالة التحدي عن الموقع.
@@ -727,6 +744,7 @@ class RuntimeHost(
         val brokerScope=HttpBroker.Scope(scope.family(),scope.packageId(),scope.sourceId(),scope.sessionId(),scope.allowedOrigins())
         val cookie=Cookie.Builder().name("cf_clearance").value(value).hostOnlyDomain(target.host).path("/").secure().httpOnly().expiresAt(now+CLEARANCE_TTL_MS).build()
         vaults.forScope(brokerScope).save(target,listOf(cookie))
+        rememberAgent(brokerScope,target.host,userAgent)
         broker.verificationSucceeded(brokerScope,origin)
         android.util.Log.i("VantaraRuntime","SILENT_CLEARANCE:"+target.host)
         return true
@@ -774,11 +792,13 @@ class RuntimeHost(
                 val cookie = Cookie.Builder().name("cf_clearance").value(clearance).hostOnlyDomain(target.host).path("/")
                     .secure().httpOnly().expiresAt(System.currentTimeMillis()+CLEARANCE_TTL_MS).build()
                 vaults.forScope(scope).save(target,listOf(cookie))
+                rememberAgent(scope,target.host,retry.userAgent)
             }
             broker.verificationSucceeded(scope,item.origin)
             if (targetOrigin != item.origin) broker.verificationSucceeded(scope,targetOrigin)
         }
         pending.remove(pendingKey(retry.id,item.host),retry)
+        engine.sourceVerified(retry.id)
         val response=try { invoke(retry.owner,retry.installed,retry.source,retry.id,retry.operation,retry.input) }
         catch(cancelled: CancellationException) { throw cancelled }
         catch(failure: Exception) { if((failure as? RuntimeFailure)?.code=="VERIFICATION_REQUIRED")throw failure;null }
@@ -795,7 +815,7 @@ class RuntimeHost(
         }
     }
 
-    fun close() = synchronized(lock) { closed=true;warm.clear();reaper.shutdownNow();workers.keys.forEach { it.close() };workers.clear();pending.clear();activeVerifications.clear();dependencyOrigins.clear();recoveryGate.clear() }
+    fun close() = synchronized(lock) { closed=true;if(SourceSessions.runtime==::session)SourceSessions.runtime=null;warm.clear();reaper.shutdownNow();workers.keys.forEach { it.close() };workers.clear();pending.clear();activeVerifications.clear();dependencyOrigins.clear();recoveryGate.clear() }
     companion object {
         private val WORKER_START_FAILURES=setOf("BINDING_TIMEOUT","BINDING_FAILED")
         /**

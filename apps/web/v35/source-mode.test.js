@@ -542,3 +542,46 @@ it('a page waiting for its site reloads by itself when the check is passed on an
   expect(view.querySelector('.up-title').textContent).toBe('One Piece');
   view.close(); elsewhere.close();
 });
+it('a site blocked on this network says so and offers a retry instead of a check that cannot open', async () => {
+  let calls = 0;
+  const view = renderSourceMode({
+    addon: { key: 'k', name: 'Site', sourceId: 's', contentTypes: ['anime'], capabilities: ['home', 'search'] },
+    adapter: { home: async () => { if (++calls === 1) throw Object.assign(new Error('x'), { code: 'VERIFICATION_REQUIRED' }); return { items: [{ id: 'w', title: 'One Piece' }] }; } },
+    onVerify: async () => ({ ok: false, state: 'failed', reason: 'network_blocked', error: 'الموقع محجوب على شبكتك' }),
+  });
+  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
+  const button = () => [...view.querySelectorAll('.addon-source-error button')].at(-1);
+  await settle();
+  button().click();
+  await settle();
+  expect(view.textContent).toContain('الموقع محجوب على شبكتك');
+  expect(button().textContent).toBe('أعد المحاولة');
+  button().click();
+  await settle();
+  expect(view.querySelector('.up-title').textContent).toBe('One Piece');
+  view.close();
+});
+it('a cover the page cannot load is asked once from the engine that carries the source session', async () => {
+  globalThis.document = parseHTML('<html><body></body></html>').document;
+  const cover = vi.fn(async () => ({ path: '/saved/cs-cover.webp' }));
+  vi.stubGlobal('Capacitor', { Plugins: { ExtensionEngine: { cover } } });
+  const image = 'https://site.example/poster-behind-check.webp';
+  const view = renderSourceMode({
+    addon: { key: 'k', name: 'CS', protocol: 'native', sourceId: 'addon|cs3|x', capabilities: ['home', 'search'], contentTypes: ['other'] },
+    adapter: { home: async () => ({ items: [{ id: '1', title: 'Work', poster: image }] }) },
+  });
+  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
+  await settle();
+  const img = view.querySelector('.up-art img');
+  expect(img.getAttribute('src')).toBe(image);
+  expect(cover).not.toHaveBeenCalled();
+  img.onerror();
+  await settle();
+  expect(cover).toHaveBeenCalledWith({ sourceId: 'addon|cs3|x', url: image });
+  expect(img.getAttribute('src')).toBe('/saved/cs-cover.webp');
+  img.onerror();
+  await settle();
+  expect(cover).toHaveBeenCalledTimes(1);
+  expect(view.querySelector('.up-art').dataset.imageState).toBe('failed');
+  view.close();
+});

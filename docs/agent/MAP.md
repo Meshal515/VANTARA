@@ -241,10 +241,12 @@ hold the sections of the closure file beside them; open the section, not the clo
 
 ## android/app/src/main/kotlin/com/vantara/verification/
 - `ForegroundOwner.kt` ~20L — exports: ForegroundOwner
+- `SourceSessions.kt` ~70L — exports: SourceSessions
 - `VantaraProfiles.kt` ~700L — exports: ProfileIsolationException, ScopeSnapshot, VantaraProfiles, PinGrantVault
 - `VerificationAcceptance.kt` ~90L — exports: VerificationAcceptance
-- `VerificationActivity.kt` ~400L — exports: VerificationActivity
+- `VerificationActivity.kt` ~450L — exports: VerificationActivity
 - `VerificationCoordinator.kt` ~60L — exports: VerificationCoordinator
+- `VerificationNetwork.kt` ~70L — exports: VerificationRoute, VerificationNetwork
 - `VerificationPlugin.kt` ~250L — exports: VerificationPlugin
 - `VerificationPolicy.kt` ~250L — exports: VerificationPolicy, VerificationPending, VerificationLedger
 - `VerificationTrace.kt` ~90L — exports: VerificationTrace, DebugCrashLog, DebugVerificationLog
@@ -749,7 +751,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `social.css` ~1.4kL — ───────────────────────── الاجتماع ─────────────────────────
 - `source-identity.js` ~200L — هوية العمل الرسمية لبطاقة من داخل مصدر (طلب المالك 13 نوفمبر 2026): — exports: identityKind, resolveSourceIdentity, knownSourceIdentity, withOfficialIdentity — tests: source-identity.test.js, web-findings-rest.test.js
 - `source-latest.js` ~60L — exports: createSourceLatest — tests: source-latest.test.js, work-identity-pipeline.test.js
-- `source-mode.js` ~700L — exports: SECTION_BRAND, dominantKind, declaredKind, sourceLogo, renderSourceMode — tests: native-catalog.test.js, source-mode.test.js
+- `source-mode.js` ~750L — exports: SECTION_BRAND, dominantKind, declaredKind, sourceLogo, renderSourceMode — tests: native-catalog.test.js, source-mode.test.js
 - `storage-view.js` ~350L — إدارة المساحة: كم يأخذ VANTARA من الجوال، مقسومًا بفئات بأسمائها وأحجامها وما يحدث لو حُذفت كل واحدة. — exports: storagePlugin, preselected, selectedBytes, breakdown, pageDefaults, createStorageView — tests: storage-view.test.js
 - `tap-gesture.js` ~100L — لمسة القارئ: متى تكون «ضغطة» فعلًا، لا جزءًا من تمرير. — exports: TAP, createTapRecognizer, createScrollIntent — tests: tap-gesture.test.js
 - `text-actions.js` ~10L — النصوص العادية تُنسخ من قائمة VANTARA؛ حقول التحرير تحتفظ بتحديد Android. — exports: copyableText, editableText — tests: text-actions.test.js

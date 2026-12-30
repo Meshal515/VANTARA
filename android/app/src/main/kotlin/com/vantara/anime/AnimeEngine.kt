@@ -285,9 +285,26 @@ class AnimeEngine(context: Context) {
 
     private fun needsHuman(id: String): Boolean = health.get(HealthStore.sourceKey(id))?.blocked == AnimeHostRouter.NEEDS_HUMAN
 
+    /** أكمل المستخدم تحقق مصدر CloudStream: يعود للبحث الآن لا بعد مدة التبريد. */
+    fun sourceVerified(id: String) {
+        val key = HealthStore.sourceKey(id)
+        if (health.get(key)?.blocked == AnimeHostRouter.NEEDS_HUMAN) health.unblock(key)
+    }
+
+    /** المصدر ينتظر المستخدم، لا عطل فيه: يصل الورقة زرًا. كان طلب CloudStream يُسجّل «خطأ في قراءة الصفحة» بلا زر. */
+    internal fun noteFailure(id: String, e: Throwable): Boolean {
+        if (com.vantara.plugins.ExtensionFailure.classify(e).code != "VERIFICATION_REQUIRED") return false
+        waitsForUser(id, e)
+        return true
+    }
+
+    /** هوية طلبات إضافة Aniyomi محمّلة: غلاف موقعها يُطلب بها، فالجلسة مربوطة بها. */
+    internal fun userAgentOf(id: String): String? = (adapters[id] as? ExtensionAdapter)?.userAgent
+
     /** المصدر ينتظر المستخدم في صفحة موقعه: يُسجَّل بزر «تحقق» في مكانه، ولا يُسأل في البحث حتى يكمله. يرجع المضيف. */
     internal fun waitsForUser(id: String, failure: Throwable): String? {
         health.fail(HealthStore.sourceKey(id), "ينتظر خطوة في صفحة الموقع", blocked = AnimeHostRouter.NEEDS_HUMAN)
+        if (runtimeSources.containsKey(id)) return null // طلب CloudStream يسجّله محركه بجلسة المصدر وحده
         return com.vantara.plugins.SitePageRequests.report(failure, id, sourceTitle(id), AnimeHostRouter.activeBase(id) ?: entry(id)?.domains?.current,
             (adapters[id] as? ExtensionAdapter)?.userAgent ?: network.defaultUserAgentProvider())
     }
@@ -396,10 +413,10 @@ class AnimeEngine(context: Context) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: IOException) {
-                        if (com.vantara.plugins.ExtensionFailure.classify(e).code == "VERIFICATION_REQUIRED") waitsForUser(s.id, e)
+                        noteFailure(s.id, e)
                         SourceHit(s.id, emptyList(), elapsed(), AnimeHostRouter.describe(e), page = pageNumber + 1, stop = "search_failed", diagnostic = if (com.vantara.app.BuildConfig.DEBUG) DiscoveryFailure.describe(e) else null)
                     } catch (e: Throwable) {
-                        health.fail(key, "خطأ في قراءة الصفحة: ${AnimeHostRouter.describe(e)}")
+                        if (!noteFailure(s.id, e)) health.fail(key, "خطأ في قراءة الصفحة: ${AnimeHostRouter.describe(e)}")
                         SourceHit(s.id, emptyList(), elapsed(), AnimeHostRouter.describe(e), page = pageNumber + 1, stop = "search_failed", diagnostic = if (com.vantara.app.BuildConfig.DEBUG) DiscoveryFailure.describe(e) else null)
                     }
                     if (hit != null) onHit(if (hit.error != null && needsHuman(s.id)) hit.copy(needsHuman = true) else hit)
@@ -636,7 +653,7 @@ class AnimeEngine(context: Context) {
                     // Up to three bounded calls for HLS: playlist, first variant, first segment (StreamProbe).
                     val ok = withTimeoutOrNull(PROBE_TIMEOUT_MS * 3 + 1_000) {
                         try {
-                            val client = if (c.sourceId.startsWith("addon|")) com.vantara.addons.nativeAddonMediaClient(probeClient, c.url, c.headers, plainMedia = c.sourceId.startsWith(RUNTIME_SOURCE_PREFIX)) else probeClient
+                            val client = if (c.sourceId.startsWith("addon|")) com.vantara.addons.nativeAddonMediaClient(probeClient, c.url, c.headers, plainMedia = c.sourceId.startsWith(RUNTIME_SOURCE_PREFIX), sourceId = c.sourceId) else probeClient
                             com.vantara.anime.stream.StreamProbe.checkCancellable(client, c)
                         } catch (cancelled: CancellationException) {
                             throw cancelled

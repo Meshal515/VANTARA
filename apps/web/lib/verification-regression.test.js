@@ -25,6 +25,14 @@ it('uses single-process MULTI_PROFILE with UA/Sec-CH-UA alignment and stale clea
   expect(activity()).toMatch(/VantaraProfiles\.tachiyomiProfileName\(\)/);
 });
 
+it('opens the site on the system network first; the engine path is only for a page that never reached the site', () => {
+  expect(activity()).toMatch(/if \(safe\) createBrowser\(\) else reroute\(/);
+  expect(activity()).not.toMatch(/setProxyOverride/);
+  const network = kotlin('com/vantara/verification/VerificationNetwork.kt');
+  expect(network).toMatch(/landed -> FAILED/);
+  expect(network).toMatch(/clearProxyOverride/);
+});
+
 it('retains isolated account-scoped MULTI_PROFILE validation and runtime result contract', () => {
   const profiles = kotlin('com/vantara/verification/VantaraProfiles.kt');
   expect(activity()).toMatch(/runtimeProfile\?\.matches/);
@@ -81,4 +89,16 @@ it('persists Cloudflare/browser clearance in the exact account-scoped MULTI_PROF
   expect(profiles).toMatch(/SharedPreferences|getSharedPreferences/);
   expect(profiles).toMatch(/fun hydrate\(/);
   expect(plugin()).toMatch(/VantaraProfiles\.hydrate\(/);
+});
+
+it('the page opens on the system network; the engine route is a fallback after a failure and ends with the page', () => {
+  const network = kotlin('com/vantara/verification/VerificationNetwork.kt');
+  expect(network).toMatch(/private var tunnel: VerificationTunnel\? = null/);
+  // لا مسار بديل قبل فشل، ولا بعد أن وصلت الصفحة الموقع مرة
+  expect(network).toMatch(/landed -> FAILED\s+!viaEngine && engineRouteSupported && nameResolvesInEngine -> ENGINE_ROUTE/);
+  expect(network.match(/setProxyOverride/g)).toHaveLength(1);
+  expect(network).toMatch(/override fun close\(\)[\s\S]*clearProxyOverride/);
+  // المتصفح للتطبيق كله: القاعدة لا تبقى بعد الصفحة، بأي طريق أُغلقت
+  expect(activity().match(/network\.close\(\)/g).length).toBeGreaterThanOrEqual(2);
+  expect(activity()).toMatch(/override fun onDestroy\(\)[\s\S]*?network\.close\(\)/);
 });

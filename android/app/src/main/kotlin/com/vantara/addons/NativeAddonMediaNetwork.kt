@@ -40,8 +40,11 @@ fun addonMediaUrl(input: String, plain: Boolean): HttpUrl {
     return u
 }
 
-/** Addon playback shares the transport pool, but never source cookies or solver interceptors. */
-fun nativeAddonMediaClient(base: OkHttpClient, mediaUrl: String? = null, headers: Map<String, String> = emptyMap(), plainMedia: Boolean = false): OkHttpClient {
+/**
+ * Addon playback shares the transport pool, but never source cookies or solver interceptors. The one exception is
+ * [sourceId]'s own passed site check, for the host that asked for it (SourceSessions).
+ */
+fun nativeAddonMediaClient(base: OkHttpClient, mediaUrl: String? = null, headers: Map<String, String> = emptyMap(), plainMedia: Boolean = false, sourceId: String? = null): OkHttpClient {
     val origin = mediaUrl?.takeIf { it.startsWith("https:") || plainMedia && it.startsWith("http:") }?.let { addonMediaUrl(it, plainMedia) }
     val builder = base.newBuilder()
         .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
@@ -59,7 +62,7 @@ fun nativeAddonMediaClient(base: OkHttpClient, mediaUrl: String? = null, headers
     // behind an ISP filter that resets the TLS handshake on their name, as their sites do. Those hosts get the same
     // one-time retry with a split ClientHello as the site requests. Unmarked hosts (Stremio addons) are unchanged.
     val fragmenting = plain.newBuilder().socketFactory(com.vantara.anime.net.SniFragmentingSocketFactory()).build()
-    return plain.newBuilder().addInterceptor { chain ->
+    val client = plain.newBuilder().addInterceptor { chain ->
         val request = chain.request()
         val host = request.url.host.lowercase()
         if (!com.vantara.anime.net.AnimeHostRouter.prefersDoh(host)) return@addInterceptor chain.proceed(request)
@@ -70,6 +73,7 @@ fun nativeAddonMediaClient(base: OkHttpClient, mediaUrl: String? = null, headers
             fragmenting.newCall(request).execute().also { fragmentedMediaHosts += host }
         }
     }.build()
+    return if (sourceId == null) client else com.vantara.verification.SourceSessions.attach(client) { com.vantara.verification.SourceSessions.grant(sourceId, it) }
 }
 
 /** Media hosts whose handshake needed the split ClientHello once: their later requests go straight that way. */

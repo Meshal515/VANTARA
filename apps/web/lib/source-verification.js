@@ -13,6 +13,7 @@ export function verificationMessage(result={}) {
     renderer_gone:'توقفت صفحة التحقق. بقي المصدر مثبتًا وتقدر تعيد المحاولة يدويًا.',
     webview_unavailable:'تعذّر فتح صفحة التحقق. تحقق من تحديث Android System WebView.',
     timeout:'انتهت مهلة التحقق. تقدر تعيد المحاولة يدويًا.',
+    network_blocked:'الموقع محجوب على شبكتك. جرّب شبكة أخرى أو VPN ثم أعد المحاولة.',
     network_error:'تعذّر تحميل صفحة التحقق من المصدر. حاول لاحقًا.',
     tls_error:'تعذّر تأمين الاتصال بالمصدر بسبب شهادة الموقع.',
     navigation_blocked:'انتقلت صفحة التحقق إلى نطاق آخر؛ أُوقفت لحماية جلستك.',
@@ -247,7 +248,7 @@ export async function verifySourceDomains({domains,sourceId=null,sourceName,retr
     const result=match.kind==='cloudstream'
       ? await (runtimePlugin?.verify?.({host:match.host,...(match.sourceId?{sourceId:match.sourceId}:{})}) ?? Promise.reject(new Error('Private verification unavailable')))
       : await plugin.begin({host:match.host});
-    if(result?.host!==match.host||result?.state!=='verified')return {ok:false,error:verificationMessage(result?.host===match.host?result:{})};
+    if(result?.host!==match.host||result?.state!=='verified')return {ok:false,...(result?.host===match.host&&result?.reason==='network_blocked'?{reason:result.reason}:{}),error:verificationMessage(result?.host===match.host?result:{})};
     announceVerified(match);
     return match.kind!=='cloudstream'&&typeof retry==='function'?await retry():{ok:true};
   }catch{return {ok:false,error:`تعذّر التحقق من ${sourceName||'المصدر'}`};}
