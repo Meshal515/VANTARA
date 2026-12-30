@@ -135,13 +135,13 @@ describe('«اكتشف» الواحد', () => {
     const root = document.getElementById('worldSearch');
     const ask = async (reply) => { net.search = async (_q, o) => { for (const w of ['anime', 'manga', 'cinema']) o.onWorld(w, reply); }; const i = root.querySelector('.dw-input'); i.value = `q${Math.random()}`; i.dispatchEvent(new Event('input')); await new Promise((r) => setTimeout(r, 340)); };
     await ask([]);
-    expect(root.textContent).toContain('ما لقينا');
+    expect(root.textContent).toContain('لم نجد');
     root.querySelector('.dw-worlds [data-v=cinema]').click();
     expect(root.querySelector('.dw-note').textContent).toContain('ابحث في الكل');
     expect(root.querySelectorAll('.dw-hot-b').length).toBeGreaterThan(3);
     await ask(null);
     expect(root.textContent).toContain('تعذّر البحث');
-    expect(root.textContent).not.toContain('ما لقينا');
+    expect(root.textContent).not.toContain('لم نجد');
   });
   it('«آخر التحديثات»: صفحة واحدة تبدّل القسم في مكانها، ولا يبقى خط القسم السابق يعمل', () => {
     const { ctx, page } = setup();

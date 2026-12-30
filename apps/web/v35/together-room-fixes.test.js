@@ -56,7 +56,7 @@ describe('WT8: انقطاع لحظي لا يُعلن «طلع» ثم «دخل»'
     vi.advanceTimersByTime(LEFT_GRACE_MS - 1);
     expect(toast).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(toast).toHaveBeenCalledWith('منصور طلع');
+    expect(toast).toHaveBeenCalledWith('خرج منصور');
     hub.leave();
   });
   it('a kick is announced at once, and leaving the room cancels pending announcements', () => {

@@ -292,6 +292,7 @@ export function createMessages(ctx) {
     if (wide() && !quiet && media('(hover: hover) and (pointer: fine)').matches) thread.focus();
   }
   function close() {
+    if (thread?.asleep) return false;
     if (thread?.closeLayer()) return true;
     // العمود الأوسط جزء من الصفحة على الكمبيوتر: الرجوع يغادر الصفحة لا المحادثة
     if (!thread || wide()) return false;
@@ -349,6 +350,7 @@ export function createMessages(ctx) {
   return {
     show() {
       build();
+      thread?.wake();
       render();
       if (!entered && !thread) { entered = true; reveal(built.side.children); }
       void refreshPresence();
@@ -374,6 +376,14 @@ export function createMessages(ctx) {
       unsubscribe = null;
       // صفحة أخرى فُتحت فوق محادثة الجوال: لا تبقى معلقة فوقها
       if (thread && !wide()) { thread.destroy()?.remove(); thread = null; current = null; }
+    },
+    /** فُتح شيء من المحادثة ويُرجع منه إليها: تنام مكانها، و`show` يوقظها كما تُركت. */
+    sleep({ until = null } = {}) {
+      const kept = thread;
+      thread = null;
+      this.hide();
+      thread = kept;
+      thread?.sleep(until);
     },
     /** المجلس أو رسالة بعينها (إشعار، رابط، «آخر ما صار»). */
     open: (focus) => select(SERVER_ROOM, { focus }),

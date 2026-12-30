@@ -129,7 +129,7 @@ describe('who sees what', () => {
     const { calls } = await open({ adminCall: async (path, change, method) => (method === 'DELETE' ? { ok: true, status: 200, data: { set: false } } : server()(path, change, method)) });
     await press('احذفه');
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
-    await press('اضغط مرة ثانية');
+    await press('اضغط مرة أخرى');
     expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
     expect(field()).not.toBe(null);
   });

@@ -24,7 +24,7 @@ describe('كلام البطاقة', () => {
   it('بيانات الجوال وانقطاع الشبكة لا يختلطان بالخطأ', () => {
     expect(stateCopy(clip, { phase: 'idle', why: 'metered' }).text).toContain('بيانات الجوال');
     expect(stateCopy(clip, { phase: 'idle', why: 'offline' }).text).toContain('بلا شبكة');
-    expect(stateCopy(frame, { phase: 'failed' }).text).toBe('ما اشتغل الفريم');
+    expect(stateCopy(frame, { phase: 'failed' }).text).toBe('لم يعمل الفريم');
     expect(stateCopy(clip, { phase: 'idle' })).toEqual({});
   });
 });

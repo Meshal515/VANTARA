@@ -2797,8 +2797,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
         sync.enqueue('notification.read', { id: n.id });
       }
     } else {
-      // صفحة أخرى فُتحت (إشعار، رابط): المحادثة لا تبقى معلّقة فوقها
-      room.hide();
+      // فُتحت من المحادثة وطريق الرجوع يمر بها: تنام مكانها. وإلا تُغلق فلا تبقى معلّقة فوق ما فُتح
+      if (state.stack.includes('majlis')) room.sleep({ until: gate?.promise });
+      else room.hide();
     }
     if (id !== 'profile') profile?.hide();
     paintRail();
@@ -5527,7 +5528,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     pause() {
       scrollRestore++; scrollRestoreCleanup?.();
       savedScroll = window.scrollY;
-      room.hide();
+      if (currentPage() === 'majlis' || state.stack.includes('majlis')) room.sleep();
+      else room.hide();
       clearInterval(state.heroTimer);
       closeDrawer();
       closeSheet();

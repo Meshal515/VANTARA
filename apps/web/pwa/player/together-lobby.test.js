@@ -9,7 +9,7 @@ const base = { host: true, me: 'me', prepared: true, failed: false, blocked: fal
 describe('جملة حالة الغرفة الواحدة', () => {
   it('المدعو الذي لم يدخل يُذكر مرة واحدة بلا «بانتظار…» مكررة', () => {
     expect(lobbyHeadline({ ...base, pending: [{ displayName: 'منصور' }] })).toBe('منصور لم يدخل بعد');
-    expect(lobbyHeadline({ ...base, pending: [{ displayName: 'منصور' }, { displayName: 'دحمي' }, { displayName: 'سعد' }] })).toBe('منصور ودحمي و1 غيرهم ما دخلوا بعد');
+    expect(lobbyHeadline({ ...base, pending: [{ displayName: 'منصور' }, { displayName: 'دحمي' }, { displayName: 'سعد' }] })).toBe('منصور ودحمي و1 غيرهم لم يدخلوا بعد');
   });
   it('من يجهّز ومن تعذّر سيرفره، ثم «الكل جاهز»', () => {
     const roster = [...base.roster, { userId: 'm', name: 'منصور', state: 'preparing' }];

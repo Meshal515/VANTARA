@@ -57,12 +57,15 @@ export function shortAgo(at, now = Date.now()) {
   if (days < 7) return `${days} ي`;
   return new Date(at).toLocaleDateString('ar', { day: 'numeric', month: 'short', numberingSystem: 'latn' });
 }
-export const clockTime = (at) => new Date(at).toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit', numberingSystem: 'latn' });
+// منسّق واحد لكل شكل: بناؤه مع كل رسالة كان نصف زمن رسم المحادثة
+const CLOCK = new Intl.DateTimeFormat('ar', { hour: 'numeric', minute: '2-digit', numberingSystem: 'latn' });
+const DAY = new Intl.DateTimeFormat('ar', { weekday: 'long', day: 'numeric', month: 'long', numberingSystem: 'latn' });
+export const clockTime = (at) => CLOCK.format(new Date(at));
 export function dayLabel(at, now = Date.now()) {
   const start = new Date(now).setHours(0, 0, 0, 0);
   if (at >= start) return 'اليوم';
   if (at >= start - 86_400_000) return 'أمس';
-  return new Date(at).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long', numberingSystem: 'latn' });
+  return DAY.format(new Date(at));
 }
 
 /** حالة الحضور بكلمة: يقرأ/يشاهد/متصل/خامل/منذ. */

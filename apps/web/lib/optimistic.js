@@ -265,7 +265,7 @@ export const PROJECTIONS = {
           id: op.opId,
           sender_id: userId,
           kind: p.kind,
-          body: p.kind === 'text' ? String(p.body ?? '').trim() : null,
+          body: p.kind === 'voice' ? null : String(p.body ?? '').trim() || null,
           reply_to: p.replyTo ?? null,
           media_key: p.mediaKey ?? null,
           meta_json: JSON.stringify(p.meta ?? {}),
