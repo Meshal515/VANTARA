@@ -14,10 +14,21 @@ data class PlayerTune(
     val section: String = "anime",
     val audio: Audio = Audio(),
     val subs: Subs = Subs(),
+    val player: Play = Play(),
 ) {
     @Serializable data class Wish(val id: String = "", val codes: List<String> = emptyList(), val names: List<String> = emptyList(), val file: Boolean = false)
     @Serializable data class Audio(val order: List<Wish> = listOf(Wish(file = true)), val original: Wish? = null, val ask: Boolean = false)
     @Serializable data class Subs(val order: List<Wish> = listOf(Wish("ar", listOf("ar", "ara"), listOf("arabic", "العربية", "عربية", "عربي"))), val `when`: String = "always")
+
+    /** الإعدادات › المشغّل، بقيمها النهائية (lib/tune/watching.js). */
+    @Serializable data class Play(
+        val skip: Int = 10, val speed: Float = 1f, val hold: Float = 2f, val doubleTap: Boolean = true, val swipe: Boolean = true, val fill: Boolean = false, val net: Boolean = false,
+        val next: Int = 10, val intro: String = "ask", val outro: String = "ask", val sleep: String = "0",
+        /** سقف ارتفاع الصورة في البث المتكيّف. 0 = بلا سقف. */
+        val capWifi: Int = 0, val capMobile: Int = 0,
+        val subs: SubStyle = SubStyle(),
+    )
+    @Serializable data class SubStyle(val font: String = "device", val size: Int = 100, val pos: Int = 7, val color: String = "ffffff", val edge: String = "shadow", val box: String = "none", val bold: Boolean = true)
 
     /** اختيار من المشغّل يسري على ما بقي من الجلسة أيضًا: الحلقة التالية بلغته. */
     fun audioFirst(wish: Wish, last: Boolean = false): PlayerTune {

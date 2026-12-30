@@ -18,7 +18,7 @@ export function createTune(ctx) {
     isTune,
     /** إعدادات الحساب وصلت من جهاز آخر، أو تبدّل الحساب: كل من يستعمل ضبطًا يعرف. */
     refresh: bind,
-    render: (body, page, { wide }) => renderTune(body, { el, glyph, toast, openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, wide, page, localMode: Boolean(sync.localMode), section: ctx.section(), art: ctx.art() }),
+    render: (body, page, { wide, openRow = null }) => renderTune(body, { openRow, el, glyph, toast, openSheet: ctx.openSheet, closeSheet: ctx.closeSheet, wide, page, localMode: Boolean(sync.localMode), section: ctx.section(), art: ctx.art() }),
     destroy() { off(); bindAccount(null); },
   };
 }

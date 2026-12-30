@@ -202,7 +202,14 @@ class AnimeEnginePlugin : Plugin() {
         call.resolve(JSObject().put("addonStreams", true)
             .put("torrentSupported", com.vantara.addons.torrent.TorrentEngine.nativeAvailable())
             // «تسخين كامل على باقة الجوال» في المشغّل: «اللحظة» تتبع الاختيار نفسه
-            .put("warmOnMetered", context.getSharedPreferences("vantara.player", android.content.Context.MODE_PRIVATE).getBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, false)))
+            .put("warmOnMetered", context.getSharedPreferences("vantara.player", android.content.Context.MODE_PRIVATE).getBoolean(com.vantara.addons.torrent.TorrentPrefetch.WARM_ON_METERED, false))
+            .put("oldPlayer", oldPlayer()))
+    }
+
+    /** ضبط المشغّل قبل صفحته في الإعدادات (إصدارات أقدم): تنقله الواجهة مرة. الملف نفسه يبقى، فالرجوع لإصدار أقدم لا يخسر شيئًا. */
+    private fun oldPlayer(): JSObject {
+        val saved = context.getSharedPreferences("vantara.player", android.content.Context.MODE_PRIVATE).all
+        return JSObject().apply { for (key in listOf("fill", "netChip", "subBox", "subSize", "subPos", "autoNext")) saved[key]?.let { put(key, it) } }
     }
 
     // ───────────── «اللحظة»: فيديو يعمل في مكان بطاقته (MomentPlayer) ─────────────
