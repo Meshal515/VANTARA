@@ -1048,10 +1048,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `host.mjs` ~80L — Original repository-only coordinator. Executors/VMs are explicit host dependencies. — exports: CompatibilityError, createCompatibilityHost — tests: host.test.mjs
 - `network-policy.mjs` ~100L — Original experimental host policy. No transport, player, plugin VM or legacy hooks. — exports: NetworkPolicyError, createNetworkPolicy — tests: network-policy.test.mjs
 
-## packages/db/src/
-- `index.ts` ~90L — exports: PoolClient, QueryResult, createPool, initPool, getPool, closePool, query, queryOne +1 — tests: index.test.ts
-- `migrate.ts` ~100L — مُشغّل migrations بسيط ومتعمَّد البساطة. — exports: migrate
-
 ## packages/domain/src/
 - `chapters.ts` ~350L — فهرس فصول العمل، مجموعًا من كل المصادر. — exports: buildCatalogue, auditCoverage, pickCopy, nextReadable, latestReadable, resumePoint, orderKey, compareChapters — tests: chapters.test.ts
 - `collections.ts` ~200L — المجموعات: المفضلة وأقرأ لاحقًا. — exports: COLLECTION_KINDS, isCollectionKind, MAX_COLLECTION_ITEMS, collectionView, missingDescriptors, nextPosition, reorderCollection, mergeWork — tests: collections.test.ts
@@ -1075,11 +1071,6 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `sync.ts` ~350L — قواعد المزامنة. — exports: SYNC_PROTOCOL, MAX_USAGE_OP_MS, COMPLETED_READ_RATIO, MIN_COMPLETED_READ_MS, nextCursor, needsFullResync, nextDeltaCursor, dedupeOps +8 — tests: delta-cursor.test.ts, sync.test.ts
 - `top-works.ts` ~90L — أفضل خمسة أعمال (§9 من وثيقة النظام الاجتماعي). — exports: TOP_WORKS_LIMIT, topWorks — tests: top-works.test.ts
 - `week.ts` ~200L — ملخص الأسبوع (§32 من نصّ المالك). — exports: weekEnding, summariseWeek — tests: week.test.ts
-
-## packages/uchiyomi/src/
-- `client.ts` ~450L — exports: UchiyomiClient — tests: client.test.ts
-- `index.ts` ~10L — exports: UchiyomiClient, UchiyomiClientOptions
-- `types.ts` ~200L — أنواع Uchiyomi REST المستخدمة فعليًا، مشتقة من openapi.yaml v0.34. — exports: UchiyomiError
 
 ## services/sync-worker/
 - `verify.mjs` ~650L
