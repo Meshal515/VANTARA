@@ -578,6 +578,11 @@ export function openSmartReader(deps, ctx) {
       const frame = target?.closest?.('.rd-page');
       if (frame) openZoom(frame, x, y, 2.2); // حول موضع النقرة
     },
+    // ضغطة مطوّلة على كلام بقي أجنبيًا: يُترجم ما تحت الإصبع
+    onHold: ({ x, y, target }) => {
+      const frame = target?.closest?.('.rd-page');
+      if (frame && !readerTogetherSection().state.frameMode) tl.touch(segById(Number(frame.dataset.seg)), Number(frame.dataset.index), x, y);
+    },
   });
   // Moved to reader/touch.js (2 declarations; 11 stateful statements stay here in order). Created lazily.
   var readerTouchSection$;

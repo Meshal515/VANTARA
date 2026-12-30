@@ -283,3 +283,48 @@ describe('v3 chapter chunking', () => {
     expect(calls).toEqual(['/v1/translate/text']);
   });
 });
+
+describe('waiting never spins (a zero timer that fires again and again is heat on a phone)',()=> {
+  const sse=body=>({status:200,response:new Response(`${body.pages.map(p=>JSON.stringify({t:'page',pageHash:p.pageHash,status:200,body:{regions:p.regions}})).join('\n')}\n{"t":"done"}\n`,{headers:{'content-type':'application/x-ndjson'}})});
+
+  it('a page about to be read leaves at once with the page that was waiting for company',async()=> {
+    vi.useFakeTimers();const calls=[];
+    const batch=createTextBatcher(async()=>({status:404}),{waitMs:40,chunkWaitMs:2500,expectMore:()=>5,streamRequest:async(_p,body)=>{calls.push(body.pages.length);return sse(body);}});
+    void batch.enqueueTextPage(page(0));void batch.enqueueTextPage(page(1),{soon:true});
+    const timers=vi.spyOn(globalThis,'setTimeout');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(calls).toEqual([2]);
+    expect(timers.mock.calls.length).toBeLessThan(10);
+    vi.useRealTimers();
+  });
+
+  it('overdue background pages sleep while the last place is kept for the reader',async()=> {
+    vi.useFakeTimers();let open=0;
+    const batch=createTextBatcher(async()=>({status:404}),{waitMs:40,maxInFlight:2,startInFlight:2,streamRequest:()=>{open++;return new Promise(()=>{});}});
+    void batch.enqueueTextPage(page(0),{soon:true});await vi.advanceTimersByTimeAsync(60);
+    void batch.enqueueTextPage(page(1),{background:true});await vi.advanceTimersByTimeAsync(20_000);
+    const timers=vi.spyOn(globalThis,'setTimeout');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(open).toBe(1);
+    expect(timers.mock.calls.length).toBeLessThan(5);
+    vi.useRealTimers();
+  });
+});
+
+describe('a second reading is its own question',()=> {
+  const sse=body=>({status:200,response:new Response(`${body.pages.map(p=>JSON.stringify({t:'page',pageHash:p.pageHash,status:200,body:{regions:p.regions.map(r=>({id:r.id,arabic:r.reread??'first',kind:'speech'}))}})).join('\n')}\n{"t":"done"}\n`,{headers:{'content-type':'application/x-ndjson'}})});
+  const crop=(i,reread)=>({...page(i),regions:[{id:'k1',source:'',crop:1,kind:'free',box:[0,0,9,9],...(reread?{reread}:{})}]});
+
+  it('a touch on a region whose first question is still in flight waits for it, then asks: it never takes the first answer as its own',async()=> {
+    const calls=[];let land;
+    const batch=createTextBatcher(async()=>({status:404}),{waitMs:0,streamRequest:(_p,body)=>{calls.push(body.pages[0].regions[0].reread??'first');return calls.length===1?new Promise(r=>{land=()=>r(sse(body));}):Promise.resolve(sse(body));}});
+    const first=batch.enqueueTextPage(crop(0),{interactive:true});
+    const touch=batch.enqueueTextPage(crop(0,'touch'),{interactive:true});
+    await new Promise(r=>setTimeout(r,10));
+    expect(calls).toEqual(['first']);
+    land();
+    expect((await first).body.regions[0].arabic).toBe('first');
+    expect((await touch).body.regions[0].arabic).toBe('touch');
+    expect(calls).toEqual(['first','touch']);
+  });
+});

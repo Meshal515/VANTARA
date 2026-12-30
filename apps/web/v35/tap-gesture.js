@@ -16,6 +16,7 @@
 export const TAP = Object.freeze({
   SLOP: 10, // بكسل CSS (≈ dp)
   MAX_PRESS: 300, // أطول ضغطة؛ أطول منها ضغطٌ مطوّل لا ضغطة
+  HOLD: 500, // إصبع ثابت هذه المدة = ضغطة مطوّلة (مهلة Android نفسها)
   CONFIRM: 280, // مهلة الضغطة المزدوجة قبل اعتماد المفردة
   FLING_GUARD: 350, // لمسةٌ بعد تمرير بأقل من هذا توقفه ولا تُحسب
   DOUBLE_REACH: 90, // الضغطة الثانية قريبة من الأولى
@@ -25,6 +26,7 @@ export const TAP = Object.freeze({
 /**
  * @param {{ onTap: (p: {x:number,y:number,target:any}) => void,
  *   onDoubleTap?: (p: {x:number,y:number,target:any}) => void,
+ *   onHold?: (p: {x:number,y:number,target:any}) => void,
  *   scrollPos: () => number, doubleTap?: () => boolean,
  *   setTimer?: typeof setTimeout, clearTimer?: typeof clearTimeout }} opts
  */
@@ -36,6 +38,12 @@ export function createTapRecognizer(opts) {
   let lastScrollAt = -Infinity;
   let pending = null; // ضغطة مفردة تنتظر التأكيد
   let lastUp = null; // لضغطةٍ مزدوجة
+  let holding = null; // إصبع ثابت ينتظر أن يصير ضغطة مطوّلة
+
+  function dropHold() {
+    if (holding) clearTimer(holding);
+    holding = null;
+  }
 
   function dropPending() {
     if (pending) clearTimer(pending.timer);
@@ -46,6 +54,7 @@ export function createTapRecognizer(opts) {
     /** كل حدث تمرير (المحتوى تحرك). */
     scrolled(t) {
       lastScrollAt = t;
+      dropHold();
       // تمريرٌ بدأ بعد الضغطة وقبل اعتمادها: كانت بداية سحب لا ضغطة
       if (pending && t >= pending.t) dropPending();
     },
@@ -55,20 +64,33 @@ export function createTapRecognizer(opts) {
         // إصبعان = تكبير أو سحب، لا ضغطة
         press = null;
         dropPending();
+        dropHold();
         return;
       }
       press = { id, x, y, t, target, scroll: opts.scrollPos(), dead: t - lastScrollAt < TAP.FLING_GUARD };
+      if (!opts.onHold || press.dead) return;
+      const held = press;
+      holding = setTimer(() => {
+        holding = null;
+        // المحتوى تحرك تحت الإصبع: تمرير، لا ضغطة على هذا المكان
+        if (press !== held || held.dead || Math.abs(opts.scrollPos() - held.scroll) > TAP.SCROLL_EPS) return;
+        press = null; // رفع الإصبع بعدها ليس لمسة
+        dropPending();
+        opts.onHold({ x: held.x, y: held.y, target: held.target });
+      }, TAP.HOLD);
     },
     move({ id, x, y }) {
       if (!press || press.id !== id) return;
-      if (Math.abs(x - press.x) > TAP.SLOP || Math.abs(y - press.y) > TAP.SLOP) press.dead = true;
+      if (Math.abs(x - press.x) > TAP.SLOP || Math.abs(y - press.y) > TAP.SLOP) { press.dead = true; dropHold(); }
     },
     cancel({ id }) {
       pointers.delete(id);
+      dropHold();
       if (press?.id === id) press = null;
     },
     up({ id, x, y, t }) {
       pointers.delete(id);
+      dropHold();
       const p = press;
       press = null;
       if (!p || p.id !== id || p.dead) return false;
@@ -99,6 +121,7 @@ export function createTapRecognizer(opts) {
       pointers.clear();
       press = null;
       dropPending();
+      dropHold();
     },
   };
 }

@@ -108,6 +108,7 @@ const SHELL = [
   '/lib/optimistic.js',
   '/lib/updater.js',
   '/lib/translate.js',
+  '/lib/translate-review.js',
   '/lib/translation-repair-admission.js',
   '/lib/translate-batch.js',
   '/lib/translate-settings.js',

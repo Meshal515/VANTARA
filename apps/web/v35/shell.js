@@ -53,6 +53,7 @@ import { createRoom } from './majlis-chat.js';
 import { prepareRoomAvatar } from './media-encode.js';
 import { appVersion, endpoints } from '../lib/config.js';
 import { deviceKey } from '../lib/translate-key.js';
+import { WHY, clearLeft, leftReport, readLeft } from '../lib/translate-review.js';
 import { displayTitle, mergeEditions, serverEditions } from './work-ref.js';
 import { createProfile } from './profile.js';
 import { openShareSheet } from './share.js';
@@ -1162,13 +1163,20 @@ export function mountV35(deps, { page = 'home' } = {}) {
         refresh();
       };
       body.append(cleanProbe);
+      // ما بقي أجنبيًا، بصورته: للنظر هنا فقط، والتقرير المنسوخ نص بلا صور
+      const left = el('div', 'tl-left');
+      body.append(left);
+      void readLeft().then((list) => {
+        const seen = list.filter((e) => e.crop).slice(-12).reverse();
+        if (seen.length) left.append(el('h4', null, 'كلام بقي أجنبيًا أو أُصلح'), ...seen.map((e) => { const item = el('figure'); const img = document.createElement('img'); img.src = e.crop; img.alt = e.source || 'مقصوصة'; item.append(img, el('figcaption', null, `ص ${e.pageIndex + 1} · ${WHY[e.why] ?? e.why}${e.arabic ? ` · ${e.arabic}` : ''}`)); return item; }));
+      });
       body.append(el('p', null, 'الفحص أعلاه يعيد تشغيل نماذج أندرويد المحلية ويوقف الصورة بعد المسح وقبل العربي؛ هذا هو الاختبار المباشر للتبييض.'));
       const copy = el('button', 'btn btn-secondary btn-block');
       copy.type = 'button';
       copy.innerHTML = `${glyph('share')}<span>انسخ التقرير</span>`;
       copy.onclick = async () => {
         try {
-          await navigator.clipboard.writeText(formatReport(readPerf(), cleaning, { version: appVersion(), key: (await deviceKey())?.set ? 'device' : 'server' }));
+          await navigator.clipboard.writeText(formatReport(readPerf(), cleaning, { version: appVersion(), key: (await deviceKey())?.set ? 'device' : 'server' }) + leftReport(await readLeft()));
           toast('انسخ. ألصقه لي');
         } catch {
           toast('ما قدرت أنسخ');
@@ -1179,6 +1187,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       clear.type = 'button';
       clear.onclick = () => {
         clearPerf();
+        void clearLeft();
         cleaning = null;
         refresh();
       };

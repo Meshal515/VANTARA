@@ -8,9 +8,11 @@ function harness({ doubleTap = false } = {}) {
   const timers = [];
   const taps = [];
   const doubles = [];
+  const holds = [];
   const r = createTapRecognizer({
     onTap: (p) => taps.push(p),
     onDoubleTap: (p) => doubles.push(p),
+    onHold: (p) => holds.push(p),
     doubleTap: () => doubleTap,
     scrollPos: () => scroll,
     setTimer: (fn, ms) => {
@@ -40,6 +42,7 @@ function harness({ doubleTap = false } = {}) {
     r,
     taps,
     doubles,
+    holds,
     tap,
     advance,
     get now() {
@@ -126,5 +129,43 @@ describe('reader taps: only a deliberate tap shows the bars (Android GestureDete
     h.advance(1000);
     expect(h.doubles).toHaveLength(1);
     expect(h.taps).toHaveLength(0);
+  });
+});
+
+describe('reader long press: a still finger, and nothing else', () => {
+  it('fires once at the finger while it is still down, and lifting it is not a tap', () => {
+    const h = harness({ doubleTap: true });
+    h.tap(200, 400, TAP.HOLD);
+    expect(h.holds).toEqual([expect.objectContaining({ x: 200, y: 400 })]);
+    h.advance(TAP.CONFIRM + 1);
+    expect([h.holds.length, h.taps.length, h.doubles.length]).toEqual([1, 0, 0]);
+    h.tap();
+    h.advance(TAP.CONFIRM + 1);
+    expect(h.taps).toHaveLength(1);
+  });
+
+  it('a finger that scrolls, a second finger, a lifted finger or a page still moving is not a long press', () => {
+    const moved = harness();
+    moved.r.down({ id: 1, x: 200, y: 400, t: 0 });
+    moved.r.move({ id: 1, x: 200, y: 400 + TAP.SLOP + 1, t: 50 });
+    moved.advance(TAP.HOLD * 2);
+    const pinched = harness();
+    pinched.r.down({ id: 1, x: 200, y: 400, t: 0 });
+    pinched.advance(200);
+    pinched.r.down({ id: 2, x: 260, y: 460, t: 200 });
+    pinched.advance(TAP.HOLD * 2);
+    const quick = harness();
+    quick.tap();
+    quick.advance(TAP.HOLD * 2);
+    const fling = harness();
+    fling.scrollTo(500);
+    fling.advance(120);
+    fling.tap(200, 400, TAP.HOLD * 2);
+    const slid = harness();
+    slid.r.down({ id: 1, x: 200, y: 400, t: 0 });
+    slid.advance(100);
+    slid.scrollTo(300);
+    slid.advance(TAP.HOLD * 2);
+    expect([moved, pinched, quick, fling, slid].map((h) => h.holds.length)).toEqual([0, 0, 0, 0, 0]);
   });
 });

@@ -611,7 +611,9 @@ await journey('رجوع بعد غياب 5 أيام (30 ديسمبر): المحف
 await journey('ترجمة فصل (30 ديسمبر): يُقرأ بالعربي فوق الصفحة قبل صورتها، ثم تحل الصورة محله، والصفحات التالية تسبق القارئ، والعودة بلا شبكة تعرض المحفوظ', async () => {
   const page = await appPage(device, PKG, 60_000);
   await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
-  return translateJourney(page, { shot: (name) => page.screenshot({ path: join(OUT, `${name}.png`) }).catch(() => {}) });
+  const dpr = await page.evaluate(() => devicePixelRatio);
+  const press = (x, y) => device.shell(`input swipe ${Math.round(x * dpr)} ${Math.round(y * dpr)} ${Math.round(x * dpr)} ${Math.round(y * dpr)} 900`);
+  return translateJourney(page, { press, shot: (name) => page.screenshot({ path: join(OUT, `${name}.png`) }).catch(() => {}) });
 });
 
 await journey('مفتاح الترجمة (30 ديسمبر): الورقة ظاهرة، والمفتاح المرفوض لا يُحفظ ولا يبقى في الصفحة ولا في سجل الجهاز', async () => {

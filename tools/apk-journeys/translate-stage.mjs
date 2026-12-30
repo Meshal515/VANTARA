@@ -5,7 +5,7 @@
  * يقيس ما يراه القارئ: متى ظهر أول عربي على كل صفحة، ومتى اكتمل، وكم وقف على صفحة لم تجهز.
  * تُرسل للصفحة كما هي: لا تعتمد على شيء خارجها.
  */
-export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter = null, cut = false, chapters = 1, stream = true, work = `journey-tl-${Date.now()}`, mode = null, settings = null, offline = false,
+export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter = null, cut = false, drops = false, chapters = 1, stream = true, work = `journey-tl-${Date.now()}`, mode = null, settings = null, offline = false,
   timing = {} }) {
   const T = { quickMs: 600, analyzeMs: 2200, renderMs: 1300, slice: 250, lunaFirstMs: 2500, lunaRegionMs: 180, imageMs: 60, ...timing };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,8 +41,15 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
         whole: { ...base, id: `cut-${side === 'top' ? index - 1 : index}`, shared: true, source: 'THIS OPERATION WAS NEVER ABOUT JUSTICE.', box: [235, Math.max(0, cy - 14), 565, Math.min(H, cy + 46)], lines: [[235, cy - 12, 565, cy + 12], [235, cy + 20, 565, cy + 46]].map(([a, b, d, e]) => [a, Math.max(0, b), d, Math.min(H, e)]).filter((l) => l[3] > l[1]), area: [230, cy - 70, 570, cy + 70] } });
       arabic[`half-${side}`] = 'نصف جملة'; arabic[`cut-${side === 'top' ? index - 1 : index}`] = 'لم تكن هذه العملية من أجل العدالة قط.';
     }
+    // `drops`: خمس فقاعات تسقط كلٌّ بسبب (بلا جواب، فارغة، أجنبية، زادت على الورقة، قاعدة قالت لا كلام)، وسادسة لم يكشفها الجهاز
+    let unseen = null;
+    if (drops) {
+      Object.assign(regions[0], { drop: 'none' }); Object.assign(regions[1], { drop: 'blank' }); Object.assign(regions[2], { drop: 'latin' });
+      Object.assign(regions[3], { drop: 'late', needsEyes: true, source: '' }); Object.assign(regions[4], { drop: 'rule', status: 'skipped:no_text', source: '!', confidence: 0.84 });
+      unseen = regions.splice(6, 1)[0];
+    }
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
-    return { src: URL.createObjectURL(blob), width: W, height: H, regions, arabic, ...(cut ? { edges } : {}) };
+    return { unseen, src: URL.createObjectURL(blob), width: W, height: H, regions, arabic, ...(cut ? { edges } : {}) };
   };
   const book = chapter ?? await Promise.all(Array.from({ length: count }, (_, i) => drawPage(i)));
   // بايتات كل صفحة فريدة (ذيل بعد نهاية JPEG): صفحة مكررة لا تأخذ ترجمة أختها من بصمتها
@@ -77,6 +84,15 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
     addListener: async () => ({ remove() {} }), focusPage: async () => ({}), jobProgress: async () => ({}), jobStop: async () => ({}), jobFinished: async () => ({}),
     models: async () => ({ installed: true, version: 'stage', bytes: 0, expectedBytes: 0, files: [] }),
     quickPage: async ({ path, pageHash }) => { calls.quick += 1; const page = pageOf(path); await compute(0, page.quickMs ?? T.quickMs); return { pageHash, width: page.width, height: page.height, textless: !page.regions.length, regions: page.regions.map(({ whole, ...r }) => r), ...(page.edges ? { edges: page.edges } : {}), thumbnail: 'AAAA', perf: { quickParallel: 1, thermal: state.thermal, stages: { detect: T.quickMs }, counts: {} } }; },
+    ...(drops ? { quickEyes: async ({ path, ids, at }) => {
+      calls.eyes = (calls.eyes ?? 0) + 1;
+      const page = pageOf(path);
+      await wait(120);
+      const under = ({ area: [x1, y1, x2, y2] }) => at[0] >= x1 && at[0] <= x2 && at[1] >= y1 && at[1] <= y2;
+      const found = ids ? page.regions.filter((r) => ids.includes(r.id)) : [...page.regions, ...(page.unseen ? [page.unseen] : [])].filter(under);
+      if (at && page.unseen && found.includes(page.unseen)) { page.regions = [...page.regions, page.unseen]; page.unseen = null; }
+      return { regions: found.map((r, i) => ({ ...r, needsEyes: true, crop: i + 1, source: '' })), sheet: { mediaType: 'image/jpeg', data: 'AAAA', width: 10, height: 10 } };
+    } } : {}),
     quickSeam: async ({ above, below }) => {
       const [up, down] = [pageOf(above.path), pageOf(below.path)];
       await compute(0, 300);
@@ -97,7 +113,7 @@ export async function openTranslatedChapter({ count = 12, bubbles = 7, chapter =
   // ── الخادم البديل: عقد /v1/translate/text-batch، بالبث أو بلا بث ──
   const store = new Map();
   const pageAsked = (p) => pages[(Math.max(1, Number(p.chapterNumber) || 1) - 1) * count + p.pageIndex];
-  const answer = (p) => ({ pageHash: p.pageHash, pageIndex: p.pageIndex, status: 200, body: { engine: 'stage:t9', cached: store.has(p.pageHash), summary: null, regions: p.regions.map((r) => { const hit = pageAsked(p)?.arabic[r.id] ?? null; return { id: r.id, source: r.source, kind: 'speech', speaker: null, ...(hit && typeof hit === 'object' ? hit : { arabic: hit }) }; }) } });
+  const answer = (p) => ({ pageHash: p.pageHash, pageIndex: p.pageIndex, status: 200, body: { engine: 'stage:t9', cached: store.has(p.pageHash), summary: null, regions: p.regions.flatMap((r) => { const page = pageAsked(p); const drop = r.reread ? null : page?.regions.find((x) => x.id === r.id)?.drop; if (drop === 'none') return []; const hit = drop === 'blank' ? null : drop === 'latin' ? 'YUTA' : page?.arabic[r.id] ?? null; return { id: r.id, source: r.source, kind: 'speech', speaker: null, ...(hit && typeof hit === 'object' ? hit : { arabic: hit }) }; }) } });
   const slow = (list) => T.lunaFirstMs + list.reduce((n, p) => n + p.regions.length, 0) * T.lunaRegionMs;
   const state = { online: !offline, refuse: null, thermal: 0 };
   const translation = async (path, options = {}) => {
@@ -197,7 +213,7 @@ export async function cutBubble() {
  * الرحلة نفسها على المحاكي وعلى Chromium: فصل إنجليزي يُفتح، فيُقرأ بالعربي قبل أن تجهز صورته، ثم تحل الصورة محل الفقاعات،
  * والصفحات التالية تسبق القارئ، والعودة للفصل بلا شبكة ولا محرك تعرض ما حُفظ في مخزن الجهاز الحقيقي.
  */
-export async function translateJourney(page, { shot = async () => {} } = {}) {
+export async function translateJourney(page, { shot = async () => {}, press = null } = {}) {
   const work = `journey-tl-${Date.now()}`;
   const timing = { quickMs: 250, lunaFirstMs: 700, lunaRegionMs: 60, renderMs: 3500, analyzeMs: 1500 };
   await page.evaluate(openTranslatedChapter, { count: 10, work, timing });
@@ -222,13 +238,44 @@ export async function translateJourney(page, { shot = async () => {} } = {}) {
   await page.evaluate(openTranslatedChapter, { count: 10, work, timing, offline: true });
   const back = await page.evaluate(async () => { const s = globalThis.__tl; const done = await s.until((x) => x.seen.every((p) => p.text != null), 20_000); const out = { done, ready: s.seen.filter((p) => p.text != null).length, at: Math.max(...s.seen.map((p) => p.text ?? Infinity)), luna: s.calls.luna, quick: s.calls.quick }; s.close(); return out; });
   if (!back.done || back.luna || back.quick) throw new Error('العودة للفصل لم تعرض المحفوظ وحده: ' + JSON.stringify(back));
+  // ما سقط يُراجع وحده، وما لم يره الجهاز بضغطة مطوّلة. `press(x, y)`: إصبع حقيقي على الشاشة، بوحدات CSS
+  await page.evaluate(openTranslatedChapter, { count: 6, bubbles: 7, drops: true, work: `${work}-left`, settings: { mode: 'vertical' }, timing: { ...timing, renderMs: 800 } });
+  const left = await page.evaluate(reviewedAlone);
+  let touched = null;
+  if (press) {
+    const at = await page.evaluate(unseenBubble);
+    await press(at.x, at.y);
+    touched = await page.evaluate(() => globalThis.__tl.until((s) => Boolean(s.frames()[0].querySelector(':scope > .rd-tl-layer [data-id="r7"] text')?.textContent.trim()), 15_000));
+    await shot('translate-press');
+  }
+  await page.evaluate(() => globalThis.__tl.close());
+  if (!left.arabic || !left.final || left.analyze || (press && !touched)) throw new Error('كلام بقي أجنبيًا، أو الضغطة المطوّلة لم تترجمه: ' + JSON.stringify({ ...left, touched }));
   // حد صورتين يقطع فقاعة: جملة واحدة على الصورتين
   await page.evaluate(openTranslatedChapter, { count: 3, bubbles: 3, cut: true, work: `${work}-cut`, settings: { mode: 'vertical' }, timing: { ...timing, renderMs: 60_000 } });
   const cut = await page.evaluate(cutBubble);
   await shot('translate-cut');
   await page.evaluate(() => globalThis.__tl.close());
   if (!cut.ready || !cut.both || cut.apart > 1.5 || cut.halves || cut.asked !== 3) throw new Error('فقاعة على حد صورتين لم تُكتب جملة واحدة عليهما: ' + JSON.stringify(cut));
-  return { first: first.at, chapterTextMs: chapter.last, finalMs: swap.done, back, cut };
+  return { first: first.at, chapterTextMs: chapter.last, finalMs: swap.done, back, cut, left, touched };
+}
+
+/** بلا أي لمسة: كل ما كشفه الجهاز على الصفحة التي تقف عليها صار عربيًا، ثم رُسمت. */
+export async function reviewedAlone() {
+  const s = globalThis.__tl;
+  const arabic = await s.until((x) => { const p = x.read(0); return p.final || p.shown === 6; }, 30_000);
+  const final = await s.until((x) => x.read(0).final, 30_000);
+  return { arabic, final, asked: s.calls.lunaPages.length, analyze: s.calls.analyze };
+}
+/** موضع الفقاعة السابعة على الشاشة، التي لم يكشفها الجهاز. */
+export async function unseenBubble() {
+  const s = globalThis.__tl;
+  const img = s.frames()[0].querySelector(':scope > img');
+  s.scroll.scrollTop = 0;
+  const k = img.getBoundingClientRect().width / 800;
+  s.scroll.scrollTop = Math.max(0, img.getBoundingClientRect().top + 1090 * k - innerHeight / 2);
+  await new Promise((r) => setTimeout(r, 700));
+  const r = img.getBoundingClientRect();
+  return { x: r.left + 240 * k, y: r.top + 1090 * k };
 }
 
 /** شاشة المفتاح الحقيقية فوق الإضافة الأصلية الحقيقية: مفتاح بشكل صحيح لا وجود له. الشبكة قد ترفضه أو لا تصل، ولا يُحفظ في الحالين. */
