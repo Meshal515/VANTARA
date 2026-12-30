@@ -1,14 +1,15 @@
 /**
  * VANTARA — شاشة الترحيب، أول ما يراه أي شخص.
  *
- * تبدأ من إطار شاشة البدء نفسه (index.html): الشعار الأبيض في وسط أسود خالص. يأخذ طيّته، يصعد إلى مكانه، يُكتب الاسم
- * حرفًا حرفًا، ثم تظهر الخيارات في متناول الإبهام. مرة واحدة عند الإقلاع البارد؛ أي رجوع لاحق يظهر فورًا.
+ * أول إطار هو شاشة البدء نفسها (index.html): الشعار الأبيض على أسود. يذوب بياضه فيصير نافذة، وخلفها جدار الأعمال يمشي،
+ * ثم يكبر الشعار حتى تدخل منه (entry-world.js). بعدها الجملة والزران. أي لمسة تُنهي العرض فورًا، ويُرى مرة واحدة.
  *
- * الخيارات بكلام الشخص لا بكلام التقنية: ادخل مع أصحابك، أو على هذا الجهاز. ومن له حساب هنا يرى وجهه فوقهما.
+ * من رجع لا يمر بشيء من هذا: وجهه أمامه من أول إطار.
  */
 
 import { DUR, EASE, reduced, run } from '../v35/motion-system.js';
 import { ICON, button, el, faceNode } from './entry-ui.js';
+import { currentWorld } from './entry-world.js';
 
 // أيقونات SVG مصممة بأسلوب الكتلة المصمتة المستديرة مع فراغات سلبية نظيفة (Solid Negative-Space Cutout)
 const SERVER_SVG =
@@ -28,8 +29,8 @@ const VANTARA_WORDMARK_SVG = `
   <defs>
     <linearGradient id="vwel-wm-grad" x1="182" y1="4" x2="182" y2="52" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="62%" stop-color="#F1F1F6"/>
-      <stop offset="100%" stop-color="#BDBBC9"/>
+      <stop offset="62%" stop-color="#F2F2F4"/>
+      <stop offset="100%" stop-color="#C2C2C6"/>
     </linearGradient>
   </defs>
   <g fill="url(#vwel-wm-grad)">
@@ -50,27 +51,32 @@ const VANTARA_WORDMARK_SVG = `
   </g>
 </svg>`;
 
+/** أقرب نقطة في قلب الشعار إلى مركزه، ونصف قطر الدائرة التي تسعها (من مقاس الشعار): منها يُحسب كم يكبر حتى يملأ الشاشة. */
+const HEART = Object.freeze({ x: 0.2246, y: -0.252, r: 0.118 });
+/** مقاس شعار شاشة البدء في index.html: أول إطار هنا هو آخر إطار هناك. */
+const BOOT_MARK = 132;
+let welcomeIntroPlayed = false;
+
 /** @param {{ faces?: Array<{ displayName: string, avatarKey?: string|null }>, onFaces?: Function }} o `faces`: حسابات محفوظة على هذا الجهاز. */
 export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, faces = [], onFaces = null, activeSession = null, onResumeActive = null } = {}) {
   const root = el('main', 'vwel');
   root.setAttribute('aria-label', 'مرحبًا بك في VANTARA');
+  const body = el('div', 'vwel__body');
 
   const hero = el('section', 'vwel__hero');
-  const mark = el('div', 'vwel__mark');
-  mark.setAttribute('aria-hidden', 'true');
-  const image = (cls, src) => { const img = el('img', cls); img.src = src; img.alt = ''; return img; };
-  const flat = image('vwel__mark-flat', '/icons/logo-mark.png');
-  const folded = image('vwel__mark-folded', '/icons/logo-folded.png');
-  mark.append(flat, folded);
-  const copy = el('div', 'vwel__brand-copy');
-  const eyebrow = el('p', 'vwel__eyebrow', 'مرحبًا بك في');
+  const brand = el('div', 'vwel__brand');
+  const mark = el('img', 'vwel__mark');
+  mark.src = '/icons/logo-folded.png';
+  mark.alt = '';
   const wordmark = el('div', 'vwel__wordmark-wrap');
   wordmark.innerHTML = VANTARA_WORDMARK_SVG;
-  copy.append(eyebrow, wordmark);
-  hero.append(mark, copy);
+  brand.append(mark, wordmark);
+  const line = el('h1', 'vwel__eyebrow');
+  line.append(el('span', null, 'عالم واحد،'), el('span', null, 'لكل القصص.'));
+  const tag = el('p', 'vwel__tag', 'مانجا وأنمي وسينما، وأصحابك معك.');
+  hero.append(brand, line, tag);
 
   const bottom = el('section', 'vwel__bottom');
-
   // حسابات على هذا الجهاز: الوجوه أقصر طريق للرجوع
   let known = null;
   if (faces.length && typeof onFaces === 'function' && !activeSession) {
@@ -81,7 +87,7 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
     const one = faces.length === 1;
     const title = el('strong', null, one ? `ادخل بحساب ${faces[0].displayName}` : 'ارجع إلى حسابك');
     title.dir = 'auto';
-    text.append(title, el('small', null, one ? 'محفوظ على هذا الجهاز' : 'محفوظ على هذا الجهاز'));
+    text.append(title, el('small', null, 'محفوظ على هذا الجهاز'));
     const chev = el('span', 'vwel__chev');
     chev.innerHTML = ICON.chevron;
     known.append(stack, text, chev);
@@ -92,11 +98,11 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
     const b = button(`vwel__card vwel__card--${kind}`, undefined, () => onClick?.());
     const ic = el('span', 'vwel__icon');
     ic.innerHTML = icon;
-    const body = el('span', 'vwel__card-body');
-    body.append(el('strong', null, title), el('small', null, sub));
+    const text = el('span', 'vwel__card-body');
+    text.append(el('strong', null, title), el('small', null, sub));
     const chev = el('span', 'vwel__chev');
     chev.innerHTML = ICON.chevron;
-    b.append(ic, body, chev);
+    b.append(ic, text, chev);
     return b;
   };
   const options = el('div', 'vwel__options');
@@ -110,8 +116,8 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
   if (typeof onCreate === 'function') links.append(button('vwel__restore', 'أنشئ خادمًا', () => onCreate()));
   if (typeof onRestore === 'function') links.append(button('vwel__restore', 'استعد نسخة سابقة', () => onRestore()));
   if (links.childNodes.length) bottom.append(links);
-
-  root.append(hero, bottom);
+  body.append(hero, bottom);
+  root.append(body);
 
   if (activeSession && typeof onResumeActive === 'function') {
     const name = activeSession.displayName || 'حسابي';
@@ -122,32 +128,58 @@ export function screenWelcome({ onServer, onLocal, onRestore, onCreate = null, f
     root.prepend(resume);
   }
 
-  // مرة واحدة عند الإقلاع البارد. بلا حركة (أو بعدها) كل شيء في مكانه الأخير من CSS: لا شيء ينتظر مؤقتًا ليظهر
-  const intro = !welcomeIntroPlayed && !activeSession && !reduced();
+  const parts = () => [brand, ...line.children, tag, known, ...options.children, links].filter(Boolean);
+  const arrive = (delay = 0) => parts().forEach((n, i) => run(n, [{ opacity: 0, transform: 'translate3d(0, 26px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.expand, easing: EASE.enter, delay: delay + i * 55, fill: 'backwards' }));
+
+  const world = currentWorld();
+  const came = world?.state;
+  world?.to('welcome');
+  /** الفن حر حتى أول سطر، ثم يذوب في الأسود تحت الكلام: على كل مقاس. */
+  const settle = (instant) => { if (root.isConnected) world?.horizon(brand.offsetTop - root.scrollTop, { instant }); };
+
+  // العرض مرة واحدة عند الإقلاع البارد. بلا حركة، أو لمن رجع، كل شيء في مكانه من CSS: لا شيء ينتظر مؤقتًا ليظهر
+  const intro = !welcomeIntroPlayed && !activeSession && !faces.length && !reduced() && Boolean(world) && typeof body.animate === 'function';
   welcomeIntroPlayed = true;
-  if (intro && typeof mark.animate === 'function') {
-    // بعد أن توضع الشاشة في الصفحة وقبل أن تُرسم: لا إطار أسود بين شاشة البدء وهذه
-    queueMicrotask(() => {
-      if (!root.isConnected) return;
-      const r = mark.getBoundingClientRect();
-      const dx = innerWidth / 2 - (r.left + r.width / 2);
-      const dy = innerHeight / 2 - (r.top + r.height / 2);
-      const boot = BOOT_MARK / (r.width || BOOT_MARK);
-      const enter = (n, delay, y = 14) => run(n, [{ opacity: 0, transform: `translate3d(0, ${y}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.big, easing: EASE.enter, delay, fill: 'backwards' });
-      run(flat, [{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { // يبقى تحت الطيّة حتى تكتمل: لا لمعة رمادية بينهما
-        duration: DUR.big, easing: EASE.move, delay: 220, fill: 'backwards' });
-      run(folded, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.big, easing: EASE.move, delay: 220, fill: 'backwards' });
-      run(mark, [{ transform: `translate(${dx}px, ${dy}px) scale(${boot})` }, { transform: 'none' }], { duration: DUR.expand * 1.4, easing: EASE.enter, delay: 560, fill: 'backwards' });
-      enter(eyebrow, 880, 8);
-      [...wordmark.querySelectorAll('.vwel__wm-l')].forEach((l, i) => enter(l, 900 + i * 40, 8));
-      [known, ...options.children, links].filter(Boolean).forEach((n, i) => enter(n, 1120 + i * 70));
-    });
+  if (intro) playIntro();
+  else queueMicrotask(() => { settle(came === 'welcome'); if (root.isConnected && came && came !== 'welcome') arrive(); });
+  if (world && typeof ResizeObserver === 'function') new ResizeObserver(() => { if (body.style.visibility !== 'hidden') settle(true); }).observe(root);
+
+  function playIntro() {
+    const cover = el('div', 'vwel__cover');
+    const boot = el('img', 'vwel__boot');
+    boot.src = '/icons/logo-mark.png';
+    boot.alt = '';
+    root.append(cover, boot);
+    body.style.visibility = 'hidden';
+    world.horizon(innerHeight * 1.2, { instant: true }); // الجدار ملء الشاشة حتى يأتي الكلام
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      root.removeEventListener('pointerdown', end, true);
+      root.removeEventListener('keydown', end, true);
+      cover.remove();
+      boot.remove();
+      body.style.visibility = '';
+      settle(false);
+      arrive();
+    };
+    // أي لمسة أو مفتاح: من أول ثانية
+    root.addEventListener('pointerdown', end, true);
+    root.addEventListener('keydown', end, true);
+    const through = () => {
+      if (done || !root.isConnected) return;
+      const cx = innerWidth / 2 + HEART.x * BOOT_MARK, cy = innerHeight / 2 + HEART.y * BOOT_MARK;
+      const far = Math.max(...[[0, 0], [innerWidth, 0], [0, innerHeight], [innerWidth, innerHeight]].map(([x, y]) => Math.hypot(x - cx, y - cy)));
+      const grow = (far / (HEART.r * BOOT_MARK)) * 1.08;
+      run(boot, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.big, easing: EASE.move, fill: 'both' });
+      world.dolly?.();
+      run(cover, [{ transform: 'scale(1)' }, { transform: 'scale(1.12)', offset: 0.34 }, { transform: `scale(${grow.toFixed(1)})` }], { duration: 1500, easing: EASE.exit, delay: 180, fill: 'both', onDone: end });
+    };
+    // الفن أولًا: لا نافذة تُفتح على سواد. وله مهلة، فأعمال المالك جاهزة دائمًا
+    void Promise.resolve(world.ready).then(() => requestAnimationFrame(through));
   }
 
   root.teardown = () => root.remove();
   return root;
 }
-
-/** مقاس شعار شاشة البدء في index.html: أول إطار هنا هو آخر إطار هناك. */
-const BOOT_MARK = 132;
-let welcomeIntroPlayed = false;

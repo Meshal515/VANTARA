@@ -1,23 +1,26 @@
 /**
  * VANTARA — صف الوجوه: المحرك الواحد لشاشات الاختيار الأربع (حسابات الخادم، الخوادم، حسابات الجهاز، حساباتي).
  *
- * صاحب الدور في الوسط كبيرًا وضوء صورته خلفه، والبقية إلى جانبيه أصغر وأهدأ. على الجوال يطل الجيران من الحافتين
- * والسحب يبدّل، وعلى الكمبيوتر يقف الجميع في صف واحد بأسمائهم. «+» وجه في الصف نفسه لا زر في الزاوية.
+ * صاحب الدور في الوسط كبيرًا، والبقية إلى جانبيه أصغر وأهدأ، والسحب أو الأسهم يبدّل. الفن فوقهم على الجوال، وبجانب لوحتهم
+ * على الكمبيوتر (entry-world.js). «+» وجه في الصف نفسه لا زر في الزاوية.
  */
 
 import { DUR, EASE, reduced, run } from '../v35/motion-system.js';
-import { ICON, button, createGlow, el, faceNode, playEntrance } from './entry-ui.js';
+import { ICON, button, el, faceNode, playEntrance } from './entry-ui.js';
+import { currentWorld } from './entry-world.js';
 
 export { el } from './entry-ui.js';
 export const LOCK_SVG = ICON.lock;
 export const DEVICE_BADGE_SVG = ICON.device;
 
 const wideQuery = () => globalThis.matchMedia?.('(min-width: 700px)')?.matches ?? false;
+/** اللوحة الجانبية (الكمبيوتر): الشرط نفسه في account.css. */
+const sideQuery = () => globalThis.matchMedia?.('(min-width: 1000px), (min-width: 700px) and (orientation: landscape)')?.matches ?? false;
 
 /** حجم الوجه وموضعه حسب بعده عن الوسط (بوحدة عرض الوجه الأوسط). كسور البعد تُستكمل بين القيمتين. */
 const LINE = Object.freeze({
-  phone: { size: [1, 0.42, 0.34, 0.3, 0.3, 0.3], at: [0, 0.83, 1.35, 1.8, 2.2, 2.6] },
-  wide: { size: [1, 0.52, 0.45, 0.39, 0.34, 0.3], at: [0, 0.95, 1.6, 2.18, 2.7, 3.16] },
+  phone: { size: [1, 0.46, 0.36, 0.3, 0.3, 0.3], at: [0, 0.86, 1.4, 1.8, 2.2, 2.6] },
+  wide: { size: [1, 0.52, 0.42, 0.36, 0.3, 0.3], at: [0, 0.93, 1.52, 2.05, 2.5, 2.9] },
 });
 const along = (table, d) => {
   const i = Math.min(table.length - 1, Math.floor(d));
@@ -53,8 +56,9 @@ export function mountGateCarousel({
   onResumeActive = null,
 }) {
   const gate = el('main', `gate${place ? ' gate--places' : ''}`);
-  const glow = createGlow();
-  glow.node.classList.add('gate__glow');
+  // من أين جاء: من الترحيب تنزلق اللوحة كلها، وبين شاشتي وجوه يتبدل ما فيها فقط
+  const world = currentWorld();
+  const arrived = world?.state === 'welcome';
 
   // ── الشريط العلوي: رجوع، والعودة لحسابك المفتوح ──
   const top = el('header', 'gate__top');
@@ -117,13 +121,26 @@ export function mountGateCarousel({
   const inner = el('section', 'gate__inner');
   inner.append(brand, flow, caption, strip, enter, message, subBar);
   gate.append(top, inner);
-  stage.append(glow.node); // خلف الوجه نفسه أينما وقف
 
   // وجه «+» في نهاية الصف: ليس حسابًا، لكنه مكان لحساب
   const ring = onAdd && items.length > 0 ? [...items, { ghost: true }] : items;
   let currentIndex = -1;
 
   mount(gate);
+  // الفن يذوب عند أول سطر في هذه الشاشة، ويتبعه حين يطول ما تحته أو يقصر
+  world?.to('gate');
+  if (world && typeof ResizeObserver === 'function') {
+    const watch = new ResizeObserver(() => {
+      if (!gate.isConnected) return watch.disconnect();
+      world.horizon(brand.firstElementChild.offsetTop - gate.scrollTop);
+    });
+    watch.observe(caption);
+    watch.observe(gate);
+  }
+  if (arrived) {
+    const side = sideQuery();
+    run(gate, [{ opacity: side ? 1 : 0, transform: side ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 48px, 0)' }, { opacity: 1, transform: 'none' }], { duration: DUR.expand, easing: EASE.enter, fill: 'backwards' });
+  }
 
   // ── لا أحد بعد: مكان فارغ ينتظر صاحبه، وزر أبيض واحد ──
   if (items.length === 0) {
@@ -240,7 +257,6 @@ export function mountGateCarousel({
     currentIndex = i;
     const item = ring[i];
     if (changed) {
-      glow.set(item.ghost ? null : item.avatarKey ?? null);
       jumps.forEach((b, j) => b.classList.toggle('gate__jump--on', j === i));
       const on = jumps[i];
       if (on && strip.scrollWidth > strip.clientWidth) strip.scrollTo({ left: on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior: first || reduced() ? 'auto' : 'smooth' });
@@ -395,7 +411,6 @@ export function mountGateCarousel({
       if (raf !== null) cancelAnimationFrame(raf);
       if (introFrame !== null) cancelAnimationFrame(introFrame);
       resizeObserver?.disconnect();
-      glow.set(null);
     },
   };
 }

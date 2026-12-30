@@ -10,7 +10,8 @@
  */
 
 import { DUR, EASE, run } from '../v35/motion-system.js';
-import { initialOf } from './entry-ui.js';
+import { initialOf, slideSheet } from './entry-ui.js';
+import { coverWorld, currentWorld } from './entry-world.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -49,7 +50,9 @@ export function pinPad(opts) {
   let busy = false;
   let lockTimer = 0;
 
-  const root = el('div', opts.solid ? 'vpin vpin--solid' : 'vpin');
+  // في الدخول وعند القفل: اللوحة تقف في عالم الدخول. وداخل الإعدادات تبقى فوق الصفحة التي فتحتها
+  const uncover = opts.solid || currentWorld() ? coverWorld('page') : null;
+  const root = el('div', `vpin${opts.solid ? ' vpin--solid' : ''}${uncover ? ' vpin--world' : ''}`);
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   const panel = el('div', 'vpin__panel');
@@ -182,10 +185,16 @@ export function pinPad(opts) {
   root.append(panel);
   mount.append(root);
   requestAnimationFrame(() => root.classList.add('vpin--in'));
+  // الورقة ترتفع من أسفل، والوجه الذي ضُغط يطير إلى حافتها: المنحنى والمدة واحد، فيُطرح ارتفاعها من طريقه
+  const rise = uncover && panel.offsetTop > 0 ? 96 : 0;
+  const motion = { duration: DUR.big, easing: EASE.enter, fill: 'backwards' };
+  if (rise) run(panel, [{ transform: `translate3d(0, ${rise}px, 0)` }, { transform: 'none' }], motion);
   if (origin?.width) {
     const at = face.getBoundingClientRect();
-    if (at.width) run(face, [{ transform: `translate(${origin.left + origin.width / 2 - at.left - at.width / 2}px, ${origin.top + origin.height / 2 - at.top - at.height / 2}px) scale(${origin.width / at.width})` }, { transform: 'none' }], { duration: DUR.big, easing: EASE.enter, fill: 'backwards' });
+    const y = panel.offsetTop + face.offsetTop - root.scrollTop;
+    if (at.width) run(face, [{ transform: `translate(${origin.left + origin.width / 2 - at.left - at.width / 2}px, ${origin.top + origin.height / 2 - y - face.offsetHeight / 2 - rise}px) scale(${origin.width / at.width})` }, { transform: 'none' }], motion);
   }
+  const settle = uncover ? slideSheet(root, panel) : null;
 
   function paintDots() {
     dots.replaceChildren(
@@ -347,6 +356,8 @@ export function pinPad(opts) {
   function close() {
     clearInterval(lockTimer);
     document.removeEventListener('keydown', onKey, true);
+    uncover?.();
+    settle?.();
     root.classList.remove('vpin--in');
     setTimeout(() => root.remove(), 220);
   }

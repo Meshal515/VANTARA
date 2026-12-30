@@ -1,10 +1,11 @@
 /**
  * مكوّنات الدخول المشتركة: الوجه، والنافذة (صفحة أو ورقة)، ولحظة الدخول. اللغة واحدة في كل شاشات الدخول:
  *  - **الأشخاص دوائر، والخوادم مربعات ناعمة.** العين تعرف أين هي قبل أن تقرأ.
- *  - أسود وأبيض. لا لون إلا من صورة الشخص أو الخادم نفسها، وضوؤها خلفه.
+ *  - الفن خلف كل شاشة (entry-world.js) ولا ينقطع، واللوحة أسود وأبيض.
  *  - فعل أبيض واحد في كل شاشة، وسطر واحد يقول الخطوة القادمة.
  */
 import { DUR, EASE, reduced, run, whenDone } from '../v35/motion-system.js';
+import { coverWorld, currentWorld, holdWorld } from './entry-world.js';
 
 export const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -125,7 +126,29 @@ export function revealToggle(input, name = 'كلمة المرور') {
 }
 
 /**
- * نافذة الدخول الموحّدة. `sheet`: ورقة من أسفل على الجوال وبطاقة في الوسط على الكمبيوتر. `page`: صفحة كاملة سوداء.
+ * الورقة بطول ما فيها، والفن يملأ ما فوقها. حين يطول محتواها أو يقصر (خطوة تالية، رسالة خطأ) تنزلق حافتها إلى مكانها
+ * الجديد ولا تقفز. ولوحة المفاتيح ترفعها مع الشاشة بلا حركة منّا. يرجع دالة الإيقاف.
+ */
+export function slideSheet(root, panel) {
+  if (typeof ResizeObserver !== 'function') return () => {};
+  let top = null;
+  let height = 0;
+  const observer = new ResizeObserver((entries) => {
+    const now = panel.offsetTop - root.scrollTop;
+    const by = top === null ? 0 : top - now;
+    const grew = panel.offsetHeight !== height;
+    top = now;
+    height = panel.offsetHeight;
+    if (!grew || Math.abs(by) < 2 || entries.some((e) => e.target === root)) return;
+    run(panel, [{ transform: `translate3d(0, ${by}px, 0)` }, { transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, fill: 'backwards' });
+  });
+  observer.observe(root);
+  observer.observe(panel);
+  return () => observer.disconnect();
+}
+
+/**
+ * نافذة الدخول الموحّدة. `sheet`: ورقة من أسفل. `page`: الفن فوق وورقة الكتابة تحته، وعلى الكمبيوتر اللوحة الجانبية.
  * Escape يغلق، وTab يبقى داخلها، والتركيز يرجع لمن فتحها.
  */
 export function openWindow({ kind = 'sheet', label, mount = document.body, tag = 'div', onClose = null, canClose = () => true, role = 'dialog', dismissOutside = kind === 'sheet' }) {
@@ -136,14 +159,21 @@ export function openWindow({ kind = 'sheet', label, mount = document.body, tag =
   const panel = el(tag, 'vacct__panel');
   root.append(panel);
   const opener = document.activeElement;
-  const close = button('vacct__close');
+  // في الصفحة يقف الإغلاق على الشاشة لا على الورقة: لا يتحرك معها
+  const close = button(kind === 'page' ? 'vacct__close vacct__close--page' : 'vacct__close');
   close.innerHTML = ICON.close;
   close.setAttribute('aria-label', 'إغلاق');
+  if (kind === 'page') root.prepend(close);
 
+  // صفحة الكتابة تقف في العالم نفسه: ما تحتها يختفي والفن يبقى ويقترب
+  const uncover = kind === 'page' ? coverWorld('page') : null;
+  let settle = null;
   let gone = false;
   function dismiss(now = false) {
     if (gone) return;
     gone = true;
+    uncover?.();
+    settle?.();
     root.classList.remove('vacct--in');
     // من فتحها يستعيد التركيز، إلا إن أُغلقت لتُفتح شاشة أخرى مكانه
     if (opener?.isConnected && root.contains?.(document.activeElement)) opener.focus?.({ preventScroll: true });
@@ -162,6 +192,7 @@ export function openWindow({ kind = 'sheet', label, mount = document.body, tag =
     if (e.shiftKey ? at <= 0 : at === stops.length - 1) { e.preventDefault(); stops[e.shiftKey ? stops.length - 1 : 0].focus(); }
   });
   mount.append(root);
+  if (kind === 'page') settle = slideSheet(root, panel);
   (globalThis.requestAnimationFrame ?? setTimeout)(() => root.classList.add('vacct--in'));
   return { root, panel, close, dismiss, cancel };
 }
@@ -174,7 +205,7 @@ export function windowHead(title, subtitle, close, before = null) {
   if (subtitle) text.append(el('p', 'vacct__subtitle', subtitle));
   if (before) head.append(before);
   head.append(text);
-  if (close) head.append(close);
+  if (close && !close.classList.contains('vacct__close--page')) head.append(close);
   return head;
 }
 
@@ -192,10 +223,11 @@ function homeOfFace() {
 }
 
 /**
- * لحظة الدخول: وجهك يتقدم إلى وسط الشاشة وضوؤه خلفه، والرئيسية تُبنى تحته، ثم يطير إلى مكانه فيها («حسابي»). لا انتظار
- * مضاف: الستار يُرفع حين تجهز الرئيسية، وبعد مهلة قصوى مهما حدث. لا يلتقط لمسة. وتقليل الحركة يلغيه.
+ * لحظة الدخول: وجهك يتقدم إلى وسط الفن، والرئيسية تُبنى تحته، ثم يطير إلى مكانه فيها («حسابي»). لا انتظار مضاف: الستار
+ * يُرفع حين تجهز الرئيسية (أو «اختر فانتاراك» في أول مرة)، وبعد مهلة قصوى مهما حدث. لا يلتقط لمسة. وتقليل الحركة يلغيه.
+ * @param {{ avatarKey?: string|null, name?: string, background?: string }} who `background`: لون حرفه إن اختاره
  */
-export function playEntrance(from, { avatarKey = null, name = '' } = {}, { ready = () => document.querySelector('#home.active'), limit = 5000 } = {}) {
+export function playEntrance(from, { avatarKey = null, name = '', background = '' } = {}, { ready = () => document.querySelector('#home.active, .vchoose.is-live'), limit = 5000 } = {}) {
   const start = rectOf(from);
   if (!start || reduced() || typeof from.animate !== 'function') return { cancel() {} };
   const veil = el('div', 'eveil');
@@ -203,6 +235,11 @@ export function playEntrance(from, { avatarKey = null, name = '' } = {}, { ready
   const back = el('div', 'eveil__back');
   const glow = createGlow();
   const face = faceNode({ avatarKey, name }, { className: 'eveil__face' });
+  if (background) face.style.background = background;
+  // الفن يعلو الرئيسية وهي تُبنى، ثم يذوب عنها
+  const hold = holdWorld();
+  hold.world.node.classList.add('eworld--over');
+  hold.world.to('enter');
   veil.append(back, glow.node, face);
   document.body.append(veil);
   glow.set(avatarKey);
@@ -220,14 +257,16 @@ export function playEntrance(from, { avatarKey = null, name = '' } = {}, { ready
     if (ended) return;
     ended = true;
     clearTimeout(timer);
+    hold.world.node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DUR.big, easing: EASE.move, fill: 'forwards' });
     const seat = homeOfFace();
     for (const layer of [back, glow.node]) layer.animate([{ opacity: getComputedStyle(layer).opacity }, { opacity: 0 }], { duration: DUR.big, easing: EASE.move, fill: 'forwards' });
     const to = seat
       ? [{ transform: 'none' }, { transform: `translate(${seat.left + seat.width / 2 - innerWidth / 2}px, ${seat.top + seat.height / 2 - (innerHeight / 2 - 24)}px) scale(${seat.width / size})` }]
       : [{ transform: 'none', opacity: 1 }, { transform: 'scale(1.32)', opacity: 0 }];
     const landing = face.animate(to, { duration: seat ? DUR.expand : DUR.big, easing: EASE.move, fill: 'forwards' });
-    whenDone(landing, () => veil.remove());
-    setTimeout(() => veil.remove(), DUR.expand + 400); // حركة أوقفها النظام لا تترك الستار
+    const clear = () => { veil.remove(); hold.release(); };
+    whenDone(landing, clear);
+    setTimeout(clear, DUR.expand + 400); // حركة أوقفها النظام لا تترك الستار
   };
   const look = () => {
     if (ended) return;
@@ -236,5 +275,15 @@ export function playEntrance(from, { avatarKey = null, name = '' } = {}, { ready
     timer = setTimeout(look, 60);
   };
   look();
-  return { cancel() { if (ended) return; ended = true; clearTimeout(timer); veil.remove(); } };
+  return {
+    cancel() {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      veil.remove();
+      hold.world.node.classList.remove('eworld--over');
+      hold.world.to(currentWorld() === hold.world ? 'gate' : 'welcome');
+      hold.release();
+    },
+  };
 }

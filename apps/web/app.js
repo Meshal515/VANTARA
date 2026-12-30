@@ -32,9 +32,12 @@ import {
 } from './screens/accounts.js';
 import { initialOf } from './screens/entry-ui.js';
 import { screenWelcome } from './screens/welcome.js';
+import { readSection } from './v35/sections.js';
 import { openCreateServerWizard } from './screens/cloudflare-wizard.js';
 import { openJoinServer } from './screens/join-server.js';
 import { screenSafeExit } from './screens/safe-exit.js';
+import { holdWorld } from './screens/entry-world.js';
+import { choiceDue, chooseLook, offerChoice, settleChoice } from './screens/choose-look.js';
 import {
   DEFAULT_SERVER_ID,
   RESIDENCY_MODES,
@@ -190,6 +193,7 @@ const state = {
 let mountedOnce = false;
 function mount(node) {
   mountedOnce = true;
+  if (!GATE_ROUTE_NAMES.has(state.route?.name)) leaveEntry();
   if (state.teardown) state.teardown();
   state.teardown = null;
   root.replaceChildren(node);
@@ -923,6 +927,9 @@ async function resumeActiveSession() {
  * يُغلق أي نافذة منبثقة مفتوحة فوق شاشات التبديل أولًا (إنشاء حساب/انضمام/معالج Cloudflare/كلمة مرور/PIN).
  */
 function dismissOpenGateModal() {
+  // «اختر فانتاراك» فوق شاشة الحساب الذي دخله للتو: الرجوع تخطٍّ، لا عودة إلى الوجوه
+  const chooser = document.querySelector('.vchoose');
+  if (chooser) { chooser.querySelector('.vchoose__skip')?.click(); return true; }
   // «انتهت عضويتك» صفحة كاملة بصنف النوافذ نفسه (main): ليست نافذة فوق شيء، وإزالتها تترك شاشة سوداء
   const dialogs = [...document.querySelectorAll('.vacct:not(main), .vpin')];
   const top = dialogs.at(-1);
@@ -991,12 +998,18 @@ function attachBackButton() {
   });
 }
 
+/** أول مرة في عمر الجهاز: «اختر فانتاراك» ثم الرئيسية تحته بما اختاره. وغيرها الرئيسية مباشرة. */
+async function goHomeFirstTime() {
+  const chooser = choiceDue() ? await chooseLook({ section: readSection() }).catch(() => null) : null;
+  try { await go({ name: 'home' }); } finally { chooser?.leave(); }
+}
+
 async function enterLocalAccountAndGoHome(acc) {
   clearSwitchFlow();
   await rebindSync({ baseUrl: '', serverId: null, localMode: true });
   await sync.enterLocalAccount(acc);
   setResidency({ mode: RESIDENCY_MODES.LOCAL_ACCOUNT, serverId: null, accountId: acc.userId });
-  await go({ name: 'home' });
+  await goHomeFirstTime();
 }
 
 async function enterServerAccountAndGoHome(server, user) {
@@ -1028,7 +1041,7 @@ async function enterServerAccountAndGoHome(server, user) {
   if (localMode) leaveLocalMode();
   startHeartbeat();
   void sync.pull();
-  await go({ name: 'home' });
+  await goHomeFirstTime();
 }
 
 /**
@@ -1128,27 +1141,38 @@ async function openCreatedServer({ server, ownerSpec, serverAvatarFile = null, m
   }
 }
 
+let entryHold = null;
+function leaveEntry() {
+  entryHold?.release();
+  entryHold = null;
+}
+
 async function go(route) {
   if (!GATE_ROUTE_NAMES.has(route.name)) {
     clearSwitchFlow();
   }
   state.route = route;
   state.back = null;
+  // عالم الدخول واحد لكل شاشاته: يبقى ما دام الطريق بينها، ويُترك حين تُفتح الرئيسية (من يحرّكها يمسكه حتى تكتمل)
+  if (GATE_ROUTE_NAMES.has(route.name)) entryHold ??= holdWorld(route.name === 'welcome' ? 'welcome' : 'gate', { network: true });
   const activeSession = activeSwitchSession();
   const onResumeActive = activeSession ? () => resumeActiveSession() : null;
   switch (route.name) {
     case 'welcome': {
       state.screen = 'GATE';
       if (switchFlow) switchFlow = { ...switchFlow, fromSavedAccounts: false };
+      const known = [...listQuickAccounts(), ...listLocalAccounts()];
+      if (!known.length && !listSavedServers().length && !activeSession) offerChoice();
       const node = screenWelcome({
         activeSession,
         onResumeActive,
         // لا خادم على الجهاز: قائمة فارغة لا تفيد، فيُفتح الانضمام فوقها مباشرة
         onServer: () => void go({ name: 'servers', open: listSavedServers().length ? null : 'join' }),
         onCreate: () => void go({ name: 'servers', open: 'create' }),
-        faces: [...listQuickAccounts(), ...listLocalAccounts()],
+        faces: known,
         onFaces: () => void go({ name: 'savedAccounts' }),
-        onLocal: () => void go({ name: 'localGate' }),
+        // لا حساب على الجهاز: صفحة إنشائه مباشرة، لا شاشة فارغة تطلب ضغطة أخرى
+        onLocal: () => void go({ name: 'localGate', create: !listLocalAccounts().length }),
         onRestore: () => {
           // استعادة سريعة في حساب محلي جديد بضغطة واحدة
           const picker = document.createElement('input');
@@ -1168,6 +1192,7 @@ async function go(route) {
               });
               const created = createLocalAccount({ displayName: 'نسختي المستعادة' });
               if (!created.ok) return;
+              settleChoice(); // مظهره في نسخته
               await enterLocalAccountAndGoHome(created.account);
               const out = await restorePassport(doc, sync, { spaceKey: created.account.userId });
               showToast({ title: out.ok ? 'تمت استعادة نسختك ✓' : 'استُعيد جزء من نسختك', body: out.ok ? undefined : `وصل ${out.committed} من ${out.total}` });
@@ -1261,6 +1286,7 @@ async function go(route) {
         activeSession,
         onResumeActive,
         onBack: backTarget,
+        create: Boolean(route.create),
         onRefreshGate: () => void go({ name: 'localGate' }),
         onSelectLocalAccount: (acc) => enterLocalAccountAndGoHome(acc),
       });
@@ -2172,7 +2198,8 @@ async function boot() {
   }
 
   if (residency.mode === RESIDENCY_MODES.UNSET) {
-    await go({ name: 'welcome' });
+    // له حساب على هذا الجهاز: وجهه أمامه من أول إطار، بلا عرض ولا انتظار
+    await go({ name: listQuickAccounts().length || listLocalAccounts().length ? 'savedAccounts' : 'welcome' });
     void startUpdates();
     return;
   }

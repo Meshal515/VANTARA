@@ -886,6 +886,7 @@ export function screenLocalAccountsGate({
   onSelectLocalAccount,
   onBack = null,
   onRefreshGate = null,
+  create = false, // جاء ليُنشئ أول حساب: تُفتح صفحته فوقها
   activeSession = null,
   onResumeActive = null,
 }) {
@@ -961,6 +962,7 @@ export function screenLocalAccountsGate({
   });
 
   void onRefreshGate;
+  if (create && !locals.length) openLocalCreator();
   return carousel.teardown;
 }
 

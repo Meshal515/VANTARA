@@ -11,7 +11,7 @@ import { encodeStatic, prepareRoomAvatar, TARGETS } from '../v35/media-encode.js
 import { createLocalAccount } from '../lib/residency.js';
 import { applySecrets } from '../lib/owner-setup.js';
 import { putLocalMedia } from '../lib/local-media.js';
-import { ICON, el, createGlow, openWindow, revealToggle, windowHead } from './entry-ui.js';
+import { ICON, el, createGlow, openWindow, playEntrance, revealToggle, windowHead } from './entry-ui.js';
 import { DUR, EASE, run } from '../v35/motion-system.js';
 
 /** ألوان الحرف: خمسة تُميَّز من نظرة، وأولها الرمادي المحايد. */
@@ -519,6 +519,14 @@ export function openAddAccount({
   }
 
   let goIn = null;
+  /** الوجه الذي صنعه الآن هو من يدخل: يطير من هذه الصفحة إلى الرئيسية. */
+  function goInside() {
+    const look = avatarKind === 'portrait' ? { avatarKey: PORTRAITS[portraitIdx] } : avatarKind === 'photo' && photo ? { avatarKey: URL.createObjectURL(photo) } : { background: face.style.background };
+    const moment = playEntrance(face, { ...look, name: name.value });
+    if (look.avatarKey?.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(look.avatarKey), 20_000);
+    dismiss();
+    return moment;
+  }
 
   async function submitCreate() {
     create.disabled = true;
@@ -545,8 +553,8 @@ export function openAddAccount({
           : 'تحقق من الاسم وحاول مجددًا.';
         return;
       }
-      dismiss();
-      await onCreated(res.account);
+      const moment = goInside();
+      try { await onCreated(res.account); } catch (error) { moment.cancel(); throw error; }
       return;
     }
 
@@ -625,8 +633,8 @@ export function openAddAccount({
         return;
       }
 
-      dismiss();
-      await onCreated(user);
+      const moment = goInside();
+      try { await onCreated(user); } catch (error) { moment.cancel(); throw error; }
     } catch {
       if (closed) return;
       busy = false;

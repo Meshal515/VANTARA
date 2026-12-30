@@ -91,7 +91,9 @@ export function openJoinServer({
   const heroNote = el('p', 'vacct__hero-note', '');
   const otherLink = button('vacct__text', 'رابط آخر', () => { preview = null; urlInput.value = ''; showLinkStep(); actionBtn.textContent = 'التالي'; actionBtn.disabled = true; errorEl.textContent = ''; urlInput.focus?.(); });
   otherLink.hidden = true;
-  hero.append(faceWrap, heroName, heroNote, otherLink);
+  const heroLine = el('div', 'vacct__hero-line');
+  heroLine.append(heroNote, otherLink);
+  hero.append(faceWrap, heroName, heroLine);
 
   // ── الخطوة 1: الرابط ──
   const linkField = el('div', 'vacct__fields');

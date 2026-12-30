@@ -7,6 +7,7 @@ import { collectPassport, fileName, serialize } from '../lib/backup.js';
 import { describeSave, savePassportFile } from '../lib/passport-file.js';
 
 import { ICON, button, choiceRow, el, faceNode } from './entry-ui.js';
+import { currentWorld } from './entry-world.js';
 
 export function screenSafeExit({
   mount,
@@ -72,5 +73,6 @@ export function screenSafeExit({
   panel.append(head, hero, main);
   root.append(panel);
   mount(root);
+  currentWorld()?.to('page');
   return () => {};
 }

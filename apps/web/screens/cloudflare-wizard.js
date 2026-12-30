@@ -826,7 +826,7 @@ export function openCreateServerWizard({
 
   /** الخادم يُرى وهو يُبنى: صورته أو حرفه، ثابت في كل الخطوات. */
   function placeHero(editable) {
-    const hero = el('div', `vacct__hero vacct__hero--place${editable ? '' : ' vacct__hero--row'}`);
+    const hero = el('div', `vacct__hero vacct__hero--place${editable ? '' : ' vacct__hero--row vacct__hero--step'}`);
     const wrap = el('div', 'vacct__face-wrap');
     let face = faceNode({ avatarKey: serverAvatar, name: serverName.trim() || 'خ' }, { place: true });
     if (editable) {
