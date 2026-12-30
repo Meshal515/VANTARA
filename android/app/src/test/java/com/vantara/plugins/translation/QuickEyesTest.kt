@@ -63,6 +63,8 @@ class QuickEyesTest {
         val l = QuickEyes.layout(m, 0, 0)!!
         assertTrue(l.vertical); assertEquals(20, l.glyph)
         assertEquals(listOf(70, 30), l.lines.map { it.x1 })
+        // ارتفاع الحرف للخطّاط من الخانة لا من طول العمود، وإلا لم يدخل العربي الفقاعة أبدًا
+        assertTrue(l.rows(emptyList()).all { it.h in 16..32 })
     }
 
     private fun region(id: String, w: Int, h: Int, crop: Boolean = true) = QuickRegion(id, Box(0, 0, w, h), "text_bubble", Box(0, 0, w, h), null, .9f, "speech", "", 0f, 0, 0, "pending", true, Box(0, 0, w, h), false,

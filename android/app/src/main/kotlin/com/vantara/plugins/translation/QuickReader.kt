@@ -240,7 +240,7 @@ internal object QuickReader {
     /** الأسلوب زينة: خلل في قياسه لا يُسقط قراءة الصفحة. ما لا يُقرأ لا يُقاس. */
     private fun styles(img: RgbImage, drafts: List<Draft>, reads: List<Read>, verdicts: List<QuickEyes.Verdict>, layouts: List<QuickEyes.Layout?>): Map<String, BubbleStyle> = runCatching {
         PageLettering.styles(img, drafts.indices.filter { verdicts[it] == QuickEyes.Verdict.ENGLISH || layouts[it] != null }.map { i ->
-            val d = drafts[i]; val k = d.ink; val lines = layouts[i]?.lines ?: k.lines
+            val d = drafts[i]; val k = d.ink; val lines = layouts[i]?.rows(k.lines) ?: k.lines
             // نص لم يُقرأ: طوله من مساحته. مقطع كوري أو صيني بمربعه يقابل نحو حرفين عربيين
             val text = layouts[i]?.let { l -> "ㅁ".repeat((l.lines.sumOf { b -> (if (l.vertical) b.h else b.w).toDouble() } / maxOf(1, l.glyph) * 1.8).toInt().coerceIn(2, 400)) } ?: reads[i].text
             PageLettering.Item(i.toString(), kind(d), text, d.det.box, lines, LetterStyleProbe.of(img, k.ink, k.x0, k.y0, lines, k.paper))

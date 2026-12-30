@@ -66,7 +66,14 @@ internal object QuickEyes {
 
     // ── أسطر بلا لغة ──
 
-    class Layout(val lines: List<Box>, val glyph: Int, val vertical: Boolean)
+    class Layout(val lines: List<Box>, val glyph: Int, val vertical: Boolean) {
+        /** أسطر بارتفاع حرف لقياس الأسلوب: العمود خاناته، والأسطر المائلة المتداخلة أسطر مكوّناتها ([own]). وإلا بدا الحرف بطول العمود. */
+        fun rows(own: List<Box>): List<Box> = when {
+            vertical -> lines.flatMap { c -> val n = maxOf(1, Math.round(c.h / glyph.toFloat())); (0 until n).map { Box(c.x1, c.y1 + c.h * it / n, c.x2, c.y1 + c.h * (it + 1) / n) } }
+            lines.any { it.h > glyph * 1.6f } && own.isNotEmpty() -> own
+            else -> lines
+        }
+    }
 
     /** أسطر أو أعمدة من إسقاط الحبر نفسه: كل بكسل حبر داخل سطر، والمقطع الكوري أو الصيني لا يُقسم أجزاءً. [letter]: ارتفاع مكوّن الحبر. */
     fun layout(ink: ByteMask, x0: Int, y0: Int, letter: Int = Int.MAX_VALUE / 4): Layout? {
