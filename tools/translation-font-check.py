@@ -7,7 +7,8 @@ root = repo / 'android/app/src/main/assets'
 manifest = json.loads((root / 'fonts/translation-v2/manifest.json').read_text())
 sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 required = 'ابتثجحخدذرزسشصضطظعغفقكلمنهويءآأؤإئاةى،؟٠١٢٣٤٥٦٧٨٩'
-used = {face for pack in manifest['packs'].values() for key, face in pack.items() if key not in ('name', 'hint')}
+used = {face for pack in manifest['packs'].values() for key, face in pack.items() if key not in ('name', 'hint', 'note')}
+used |= {manifest['faces'][f]['bold'] for f in used if 'bold' in manifest['faces'][f]}
 assert used <= set(manifest['faces']), used - set(manifest['faces'])
 assert set(manifest['faces']) == used, ('وجه لا تستعمله حزمة', set(manifest['faces']) - used)
 web_notice = (repo / 'apps/web/fonts/lettering/OFL.txt').read_text()

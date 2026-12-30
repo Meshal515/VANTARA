@@ -61,7 +61,8 @@ def measure(ttf):
     # حجم بصري واحد: خطان بالمقاس نفسه يُريان بالمقاس نفسه، مهما اختلف رسمهما داخل المربع
     scale = 0.62 / math.sqrt(alef * seen * 1.35)
     r = lambda v: round(v, 4)
-    return {'scale': r(scale), 'asc': r(alef), 'desc': r(tail), 'lead': r(max(hat + deep, alef + tail + 0.18) * 1.02), 'tatweel': r(shape('ـ')[0]) if shape('سـه')[0] > shape('سه')[0] + 0.02 else 0}
+    said = 'لا أستطيع أن أشكرك بما يكفي، لكن إن كان هذا سيؤلمه من جديد فلا تقتربي منه بعد اليوم.'
+    return {'avg': r(shape(said)[0] / len(said)), 'scale': r(scale), 'asc': r(alef), 'desc': r(tail), 'lead': r(max(hat + deep, alef + tail + 0.18) * 1.02), 'tatweel': r(shape('ـ')[0]) if shape('سـه')[0] > shape('سه')[0] + 0.02 else 0}
 
 def main(cache):
     os.makedirs(cache, exist_ok=True); os.makedirs(WEB, exist_ok=True)
@@ -77,11 +78,12 @@ def main(cache):
         print(f"{face:16} ttf {len(ttf)//1024:4}KB woff2 {len(woff)//1024:3}KB", m)
     # رخصة الويب ملف واحد: OFL يطلب أن ترافق الخطوطَ حيث وُزعت
     open(os.path.join(WEB, 'OFL.txt'), 'w', encoding='utf-8').write('\n\n'.join(f"===== {CONFIG['sources'][k]['family']} (modified: subset, static, renamed VT) =====\n{v.decode('utf-8', 'replace').lstrip(chr(0xFEFF)).strip()}" for k, v in licences.items()) + '\n')
-    manifest = {'schema': 2, 'faces': faces, 'packs': CONFIG['packs'], 'genres': CONFIG['genres'], 'fallback': CONFIG['fallback']}
+    manifest = {'schema': 2, 'faces': faces, 'packs': CONFIG['packs'], 'genres': CONFIG['genres'], 'calm': CONFIG['calm'], 'fallback': CONFIG['fallback']}
     open(os.path.join(ASSETS, 'manifest.json'), 'w', encoding='utf-8').write(json.dumps(manifest, ensure_ascii=False, indent=1) + '\n')
-    slim = {k: {f: v[f] for f in ('scale', 'asc', 'desc', 'lead', 'tatweel', 'gap', 'bold') if f in v} for k, v in faces.items()}
+    slim = {k: {f: v[f] for f in ('scale', 'asc', 'desc', 'lead', 'tatweel', 'gap', 'avg', 'bold') if f in v} for k, v in faces.items()}
     open(os.path.join(REPO, 'apps/web/lib/lettering-packs.js'), 'w', encoding='utf-8').write('/** مولَّد من tools/translation/fonts/packs.json بأداة build.py: لا يُحرَّر باليد. النسخة نفسها في manifest.json لأندرويد. */\n'
-        + ''.join(f'export const {n} = {json.dumps(v, ensure_ascii=False)};\n' for n, v in (('FACES', slim), ('PACKS', CONFIG['packs']), ('GENRES', CONFIG['genres']), ('FALLBACK', CONFIG['fallback']))))
+        + ''.join(f'export const {n} = {json.dumps(v, ensure_ascii=False)};\n' for n, v in (('FACES', slim), ('PACKS', CONFIG['packs']), ('GENRES', CONFIG['genres']), ('CALM', CONFIG['calm']), ('FALLBACK', CONFIG['fallback'])))
+        + '/** خطوط الحوار للمترجم: يختار منها للعمل، والمعرّف هو معرّف الحزمة. */\nexport const DIALOGUE_FACES = Object.entries(PACKS).map(([id, p]) => ({ id, note: p.note }));\n')
     total = lambda d, e: sum(os.path.getsize(os.path.join(d, f)) for f in os.listdir(d) if f.endswith(e)) // 1024
     print('المجموع: ttf', total(ASSETS, '.ttf'), 'KB، woff2', total(WEB, '.woff2'), 'KB')
 

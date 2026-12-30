@@ -1,14 +1,5 @@
 {
  "sources": {
-  "zain-regular": {
-   "family": "Zain",
-   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/Zain-Regular.ttf",
-   "sha256": "2a2b8af3804039c7f500c43f581a4145012728bc3109ef15d48371700f5e1f63",
-   "licence": {
-    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/OFL.txt",
-    "sha256": "ccbcfbce2bc74fe58aa2d4fa0cf32c8f7facd95decc2a8f72cd49653a0d039da"
-   }
-  },
   "zain-extrabold": {
    "family": "Zain",
    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zain/Zain-ExtraBold.ttf",
@@ -43,15 +34,6 @@
    "licence": {
     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/marhey/OFL.txt",
     "sha256": "096744f008d418398e0b72ce8d4c46f195c036600a7a48df256ac95e026a79dc"
-   }
-  },
-  "mirza-medium": {
-   "family": "Mirza",
-   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/mirza/Mirza-Medium.ttf",
-   "sha256": "423532407cc832ef84cc8f08a3359f26b50e721c8aa0e00221e4215cc83440b3",
-   "licence": {
-    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/mirza/OFL.txt",
-    "sha256": "6849425e0d6d9d32e95d5de6c2c453d8d430a20d9a25ae340984aa1fab9bb0ad"
    }
   },
   "mirza-bold": {
@@ -115,15 +97,6 @@
    "licence": {
     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/baloobhaijaan2/OFL.txt",
     "sha256": "ad09b05dc8bc678c9daf7c4c5f7ef1f55e5726127f4330b2e98e40b9dffcb860"
-   }
-  },
-  "plex-regular": {
-   "family": "IBM Plex Sans Arabic",
-   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/IBMPlexSansArabic-Regular.ttf",
-   "sha256": "6f611412270a132bbac838da9259d4c68569b4175f3b3b8fa3fa36a30b56dab9",
-   "licence": {
-    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexsansarabic/OFL.txt",
-    "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
    }
   },
   "plex-medium": {
@@ -206,26 +179,96 @@
     "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/arefruqaa/OFL.txt",
     "sha256": "41ac14451a624c69490e24b9aaaaa1f65dc9dc17c3f6f38172fc43d5ba654a1b"
    }
+  },
+  "alexandria": {
+   "family": "Alexandria",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/alexandria/Alexandria%5Bwght%5D.ttf",
+   "sha256": "db8ae03b62d55a65aa4e04307878df8c00d6e5388e4800635cbe0e22b6411b64",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/alexandria/OFL.txt",
+    "sha256": "56372aed19c2701f50e6e784110af55bf8796ed51648805324ad1adb0a3860bb"
+   }
+  },
+  "rubik": {
+   "family": "Rubik",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/rubik/Rubik%5Bwght%5D.ttf",
+   "sha256": "1b3a7437ba2af80e465e773ed60c5036d1ba6ace492d89046dbcf18fb31e4e88",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/rubik/OFL.txt",
+    "sha256": "472cbe7c25441df63e9c7864b43eb3c0f4b3df950c66a76224e6cfe1eae843fb"
+   }
+  },
+  "kufam": {
+   "family": "Kufam",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/kufam/Kufam%5Bwght%5D.ttf",
+   "sha256": "f17a89b518c833de289598d0662bb9a07d09cc7d75b7079a15f1305f624bbcda",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/kufam/OFL.txt",
+    "sha256": "2b79a19d4c611849e232c3471fca0355e909526a2ed8e04acab933d5168a01f1"
+   }
+  },
+  "elmessiri": {
+   "family": "El Messiri",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/elmessiri/ElMessiri%5Bwght%5D.ttf",
+   "sha256": "5d58d5259d2accccba39cffe12e1226e88b6afc5150e3605eb2a9c2fe06ccab0",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/elmessiri/OFL.txt",
+    "sha256": "b69113722df50071b68ea377ad261919f08fd0dd6672f68b8868445586a30770"
+   }
+  },
+  "markazi": {
+   "family": "Markazi Text",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/markazitext/MarkaziText%5Bwght%5D.ttf",
+   "sha256": "424b7331681160ff2a4b209bfc356ea9564d429a7daea43ee4dc28de8ff4f9fe",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/markazitext/OFL.txt",
+    "sha256": "6e7f259edf178c70b2ee36acfcc934b76d1cd56bb58d2c8f2ab8b5dded8bd430"
+   }
+  },
+  "scheherazade": {
+   "family": "Scheherazade New",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/scheherazadenew/ScheherazadeNew-Bold.ttf",
+   "sha256": "91363517a63dbc7448b5814226d33d845b26b32a461cd159ea0b3f23c7effd2d",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/scheherazadenew/OFL.txt",
+    "sha256": "5b9fd21ce2377fc542debebd9edfe1c48f2d3525e78a2a8abdba4a0ec3280163"
+   }
+  },
+  "alyamama": {
+   "family": "Alyamama",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/alyamama/Alyamama%5Bwght%5D.ttf",
+   "sha256": "f09eb4ad2eaf1b0a7c990cb9b3b7658414405804d74775269fdddc25efdb1883",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/alyamama/OFL.txt",
+    "sha256": "9034b97c728d88af36129932cc8d6a544f225941a2640e860686fa2f44239294"
+   }
+  },
+  "beiruti": {
+   "family": "Beiruti",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/beiruti/Beiruti%5Bwght%5D.ttf",
+   "sha256": "c31f26b93e90ac916757de63c060370c5382457f85d50f64f930b96e5477f222",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/beiruti/OFL.txt",
+    "sha256": "3f45003d401898d732000102b547b92508fc804a6f613fe11bcae755f27d534f"
+   }
+  },
+  "harmattan": {
+   "family": "Harmattan",
+   "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/harmattan/Harmattan-Bold.ttf",
+   "sha256": "eb9de49ecb72d34e14c768bea6f9a7831f6bd2c15b062fcc2bb17b0ac967bc67",
+   "licence": {
+    "url": "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/harmattan/OFL.txt",
+    "sha256": "8625c5d464ebfe457d071266178fc8b699ccdb7bd58051d53046b3e06806f4e1"
+   }
   }
  },
  "faces": {
-  "zain-light": {
-   "source": "zain-regular",
-   "bold": "zain-heavy"
-  },
   "zain": {
    "source": "zain-extrabold",
    "bold": "zain-heavy"
   },
   "zain-heavy": {
    "source": "zain-black"
-  },
-  "marhey-light": {
-   "source": "marhey",
-   "axes": {
-    "wght": 420
-   },
-   "bold": "marhey-heavy"
   },
   "marhey": {
    "source": "marhey",
@@ -240,19 +283,8 @@
     "wght": 700
    }
   },
-  "mirza-light": {
-   "source": "mirza-medium",
-   "bold": "mirza"
-  },
   "mirza": {
    "source": "mirza-bold"
-  },
-  "estedad-light": {
-   "source": "estedad",
-   "axes": {
-    "wght": 450
-   },
-   "bold": "estedad-heavy"
   },
   "estedad": {
    "source": "estedad",
@@ -267,17 +299,10 @@
     "wght": 900
    }
   },
-  "fustat-light": {
-   "source": "fustat",
-   "axes": {
-    "wght": 480
-   },
-   "bold": "fustat-heavy"
-  },
   "fustat": {
    "source": "fustat",
    "axes": {
-    "wght": 700
+    "wght": 680
    },
    "bold": "fustat-heavy"
   },
@@ -286,13 +311,6 @@
    "axes": {
     "wght": 800
    }
-  },
-  "baloo-light": {
-   "source": "baloo",
-   "axes": {
-    "wght": 450
-   },
-   "bold": "baloo-heavy"
   },
   "baloo": {
    "source": "baloo",
@@ -307,16 +325,116 @@
     "wght": 800
    }
   },
-  "plex-light": {
-   "source": "plex-regular",
-   "bold": "plex-heavy"
-  },
   "plex": {
    "source": "plex-medium",
    "bold": "plex-heavy"
   },
   "plex-heavy": {
    "source": "plex-bold"
+  },
+  "alexandria": {
+   "source": "alexandria",
+   "axes": {
+    "wght": 540
+   },
+   "bold": "alexandria-heavy"
+  },
+  "alexandria-heavy": {
+   "source": "alexandria",
+   "axes": {
+    "wght": 760
+   }
+  },
+  "rubik": {
+   "source": "rubik",
+   "axes": {
+    "wght": 580
+   },
+   "bold": "rubik-heavy"
+  },
+  "rubik-heavy": {
+   "source": "rubik",
+   "axes": {
+    "wght": 800
+   }
+  },
+  "kufam": {
+   "source": "kufam",
+   "axes": {
+    "wght": 580
+   },
+   "bold": "kufam-heavy"
+  },
+  "kufam-heavy": {
+   "source": "kufam",
+   "axes": {
+    "wght": 800
+   }
+  },
+  "changa": {
+   "source": "changa",
+   "axes": {
+    "wght": 540
+   },
+   "bold": "rage"
+  },
+  "elmessiri": {
+   "source": "elmessiri",
+   "axes": {
+    "wght": 580
+   },
+   "bold": "elmessiri-heavy"
+  },
+  "elmessiri-heavy": {
+   "source": "elmessiri",
+   "axes": {
+    "wght": 700
+   }
+  },
+  "markazi": {
+   "source": "markazi",
+   "axes": {
+    "wght": 600
+   },
+   "bold": "markazi-heavy"
+  },
+  "markazi-heavy": {
+   "source": "markazi",
+   "axes": {
+    "wght": 700
+   }
+  },
+  "scheherazade": {
+   "source": "scheherazade"
+  },
+  "alyamama": {
+   "source": "alyamama",
+   "axes": {
+    "wght": 620
+   },
+   "bold": "alyamama-heavy"
+  },
+  "alyamama-heavy": {
+   "source": "alyamama",
+   "axes": {
+    "wght": 850
+   }
+  },
+  "beiruti": {
+   "source": "beiruti",
+   "axes": {
+    "wght": 620
+   },
+   "bold": "beiruti-heavy"
+  },
+  "beiruti-heavy": {
+   "source": "beiruti",
+   "axes": {
+    "wght": 850
+   }
+  },
+  "harmattan": {
+   "source": "harmattan"
   },
   "lalezar": {
    "source": "lalezar"
@@ -374,10 +492,8 @@
   "murim": {
    "name": "موريم",
    "hint": "هندسي مستدير هادئ",
-   "light": "zain-light",
+   "note": "Rounded geometric, calm and confident. Martial arts, clean modern action, sober narration. Not for period court drama.",
    "speech": "zain",
-   "heavy": "zain-heavy",
-   "narration": "zain",
    "shout": "lalezar",
    "scream": "lalezar",
    "rage": "rage",
@@ -393,10 +509,8 @@
   "hunter": {
    "name": "صيّادون",
    "hint": "ودود وواثق",
-   "light": "marhey-light",
+   "note": "Slightly slanted pen shapes, lively and confident. Hunters, dungeons, adventure with humour. Not for grief or realism.",
    "speech": "marhey",
-   "heavy": "marhey-heavy",
-   "narration": "marhey",
    "shout": "lalezar",
    "scream": "lalezar",
    "rage": "rage",
@@ -412,10 +526,8 @@
   "royal": {
    "name": "ملكي",
    "hint": "نسخ كلاسيكي",
-   "light": "mirza-light",
+   "note": "Dense classical naskh with weight. Palaces, dynasties, formal speech, revenge at court. Not for phones and schools.",
    "speech": "mirza",
-   "heavy": "mirza",
-   "narration": "mirza",
    "shout": "lalezar",
    "scream": "lalezar",
    "rage": "rage",
@@ -431,10 +543,8 @@
   "drama": {
    "name": "دراما",
    "hint": "نظيف وعصري",
-   "light": "estedad-light",
+   "note": "Neutral modern sans, strong and invisible. Contemporary drama, offices, serious thrillers. Not for fairy tales.",
    "speech": "estedad",
-   "heavy": "estedad-heavy",
-   "narration": "estedad",
    "shout": "lalezar",
    "scream": "lalezar",
    "rage": "rage",
@@ -450,10 +560,8 @@
   "horror": {
    "name": "رعب",
    "hint": "كوفي بارد",
-   "light": "fustat-light",
+   "note": "Cold flat kufi, a little strange. Horror, cults, dread, emotionless characters. Not for warmth.",
    "speech": "fustat",
-   "heavy": "fustat-heavy",
-   "narration": "fustat",
    "shout": "lalezar",
    "scream": "lalezar",
    "rage": "rage",
@@ -469,10 +577,8 @@
   "school": {
    "name": "مرح",
    "hint": "مستدير ودود",
-   "light": "baloo-light",
+   "note": "Soft, round and friendly. School life, light comedy, children. Not for violence or mourning.",
    "speech": "baloo",
-   "heavy": "baloo-heavy",
-   "narration": "baloo",
    "shout": "lalezar",
    "scream": "lalezar",
    "rage": "rage",
@@ -488,35 +594,252 @@
   "quiet": {
    "name": "واقعي",
    "hint": "بسيط بلا زينة",
-   "light": "plex-light",
+   "note": "Plain and humble, no gesture at all. Quiet realistic stories, illness, family. Not for spectacle.",
    "speech": "plex",
-   "heavy": "plex-heavy",
-   "narration": "plex",
    "shout": "plex-heavy",
-   "scream": "lalezar",
+   "scream": "plex-heavy",
    "rage": "plex-heavy",
+   "inhuman": "plex",
+   "lord": "plex",
+   "memory": "plex",
+   "thought": "plex",
+   "playful": "plex",
+   "system": "plex",
+   "honor": "honor",
+   "epic": "plex"
+  },
+  "city": {
+   "name": "مدينة",
+   "hint": "واسع ومستقبلي",
+   "note": "Wide, open, airy geometric. Science fiction, tech, idols, sleek city life. Not for small crowded bubbles or old worlds.",
+   "speech": "alexandria",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
    "inhuman": "creature",
    "lord": "lord",
    "memory": "memory",
    "thought": "thought",
-   "playful": "plex",
+   "playful": "playful",
    "system": "system",
    "honor": "honor",
-   "epic": "plex"
+   "epic": "alexandria"
+  },
+  "arena": {
+   "name": "ملعب",
+   "hint": "رياضي مرن الزوايا",
+   "note": "Soft-cornered and sporty with energy. Sports, competitions, gangs of friends, delinquents. Not for solemn worlds.",
+   "speech": "rubik",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "rubik"
+  },
+  "heist": {
+   "name": "خطة",
+   "hint": "كوفي حاد أنيق",
+   "note": "Sharp stylised kufi, clever and cool. Heists, mind games, stylish crime, assassins. Not for long emotional speeches.",
+   "speech": "kufam",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "kufam"
+  },
+  "battle": {
+   "name": "معركة",
+   "hint": "مربع متين",
+   "note": "Square, sturdy, military. War, survival, apocalypse, towers, monsters. Not for romance.",
+   "speech": "changa",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "changa"
+  },
+  "romance": {
+   "name": "عاطفي",
+   "hint": "رشيق ناعم",
+   "note": "Graceful with thin joins and soft curves. Romance, marriage stories, elegant women leads. Not for brawls.",
+   "speech": "elmessiri",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "elmessiri"
+  },
+  "mystery": {
+   "name": "غموض",
+   "hint": "كتابي حاد",
+   "note": "Crisp bookish serif, compact and intelligent. Detectives, mystery, psychology, history. Not for slapstick.",
+   "speech": "markazi",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "markazi"
+  },
+  "novel": {
+   "name": "رواية",
+   "hint": "نسخ روائي",
+   "note": "Literary naskh of printed novels. Folklore, fantasy epics told by a narrator, wise elders. Not for modern slangy talk.",
+   "speech": "scheherazade",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "scheherazade"
+  },
+  "legend": {
+   "name": "أسطورة",
+   "hint": "قلم عريض حديث",
+   "note": "Modern broad-pen strokes with pride. Desert and eastern fantasy, heroes, gods, reincarnated kings. Not for office life.",
+   "speech": "alyamama",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "alyamama"
+  },
+  "street": {
+   "name": "شارع",
+   "hint": "مضغوط جريء",
+   "note": "Compact, bold, punchy. Street fights, prisons, rough men, fast dialogue in narrow bubbles. Not for tenderness.",
+   "speech": "beiruti",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "beiruti"
+  },
+  "diary": {
+   "name": "يوميات",
+   "hint": "بسيط قريب من القلب",
+   "note": "Open simple letters, honest and close. Village life, cooking, healing stories, memoir. Not for cool action.",
+   "speech": "harmattan",
+   "shout": "lalezar",
+   "scream": "lalezar",
+   "rage": "rage",
+   "inhuman": "creature",
+   "lord": "lord",
+   "memory": "memory",
+   "thought": "thought",
+   "playful": "playful",
+   "system": "system",
+   "honor": "honor",
+   "epic": "harmattan"
   }
  },
  "genres": {
-  "murim": "murim",
-  "hunter": "hunter",
-  "fantasy": "hunter",
-  "royal": "royal",
-  "horror": "horror",
-  "school": "school",
-  "romance": "school",
-  "comedy": "school",
-  "crime": "drama",
-  "scifi": "drama",
-  "modern": "drama"
+  "murim": [
+   "murim",
+   "legend",
+   "battle"
+  ],
+  "hunter": [
+   "hunter",
+   "battle",
+   "arena"
+  ],
+  "fantasy": [
+   "legend",
+   "hunter",
+   "novel"
+  ],
+  "royal": [
+   "royal",
+   "novel",
+   "romance"
+  ],
+  "horror": [
+   "horror",
+   "mystery",
+   "street"
+  ],
+  "school": [
+   "school",
+   "arena",
+   "hunter"
+  ],
+  "romance": [
+   "romance",
+   "school",
+   "diary"
+  ],
+  "comedy": [
+   "school",
+   "hunter",
+   "arena"
+  ],
+  "crime": [
+   "heist",
+   "street",
+   "mystery"
+  ],
+  "scifi": [
+   "city",
+   "battle",
+   "drama"
+  ],
+  "modern": [
+   "drama",
+   "city",
+   "diary"
+  ]
  },
+ "calm": [
+  "quiet",
+  "diary",
+  "drama"
+ ],
  "fallback": "hunter"
 }
