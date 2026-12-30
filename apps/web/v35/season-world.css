@@ -171,11 +171,14 @@
 .v35 .cn-detail.cn-sw .cn-cast .cn-section-title { margin-bottom: 14px; }
 
 /* ───── الدخول ───── */
-.v35 .cn-sw-gate { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: auto; }
-.v35 .cn-sw-gate > i { position: absolute; display: block; }
-.v35 .cn-sw-gate-dark { inset: 0; background: var(--bg); opacity: 0; }
-.v35 .cn-sw-gate-full { top: 0; opacity: 0; background: 50% 30% / cover no-repeat; -webkit-mask-image: linear-gradient(to top, transparent, #000 62%); mask-image: linear-gradient(to top, transparent, #000 62%); }
-.v35 .cn-sw-gate > .cn-sf-no { position: absolute; display: grid; place-items: center; margin: 0; padding: 0; will-change: transform; }
+.v35 > .jw { contain: strict; position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: auto; }
+.v35 > .jw i { position: absolute; display: block; will-change: transform, opacity; }
+.v35 > .jw .jw-ground { inset: 0; background: var(--bg); }
+.v35 > .jw .jw-scene { inset: 0; }
+.v35 > .jw .jw-pic { transform-origin: 0 0; background: 50% 30% / cover no-repeat; }
+.v35 > .jw .jw-scene > .jw-pic { -webkit-mask-image: linear-gradient(to top, transparent, #000 62%); mask-image: linear-gradient(to top, transparent, #000 62%); }
+.v35 > .jw .jw-win { overflow: hidden; transform-origin: 0 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.v35 > .jw > .jw-line { position: absolute; display: grid; place-items: center; margin: 0; padding: 0; transform-origin: 0 0; background: none; color: transparent; will-change: transform, opacity; }
 
 /* ═════════════ الآيباد والكمبيوتر ═════════════
  * المشهد بعرض الصفحة وكلامه على طرفه الأيمن، والأبواب صف واحد تحته، والحلقات لوحات كبيرة بلا إطار. */

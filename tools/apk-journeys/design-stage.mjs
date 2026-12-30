@@ -172,7 +172,7 @@ export async function openSeasons() {
     const visible = () => { const b = cards[2].getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; };
     await until(() => visible() && host.querySelectorAll('.cn-ep').length === 6);
     // الدخول يكتمل: لا ستار باقيًا، والمشهد ظاهر
-    await until(() => !host.querySelector('.cn-sw-gate') && host.querySelector('.cn-sw-name')?.textContent === 'الموسم 3');
+    await until(() => !host.querySelector('.jw') && host.querySelector('.cn-sw-name')?.textContent === 'الموسم 3');
     await wait(600);
     const r = cards[2].getBoundingClientRect();
     // سحب المشهد: الموسم المجاور ملتصق بحافته، يتبع الإصبع، ويصير هو الصفحة حين يُترك بعد الثلث. سحبة قصيرة ترجع
@@ -190,7 +190,7 @@ export async function openSeasons() {
     // الكلام يصل مكانه قبل أن يُقاس عرض الصفحة
     await until(() => !host.querySelector('#cinemaSeason').getAnimations().length);
     await wait(200);
-    return { ...before, drag, ...third, same: cards.every((c) => c.isConnected), scene: (() => { const i = host.querySelector('.cn-sw-plate .cn-img'); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5); })(), gate: host.querySelectorAll('.cn-sw-gate').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.closest('.cn-sf-rail, .cn-strip, .cn-sw-onward'); }).map((n) => String(n.className)).slice(0, 5) };
+    return { ...before, drag, ...third, same: cards.every((c) => c.isConnected), scene: (() => { const i = host.querySelector('.cn-sw-plate .cn-img'); return Boolean(i?.complete && i.naturalWidth > 0 && Number(getComputedStyle(i).opacity) > 0.5); })(), gate: host.querySelectorAll('.jw').length, onScreen: r.left >= 0 && r.right <= innerWidth, wide: [...host.querySelectorAll('.cn-detail-body *')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) && !n.closest('.cn-sf-rail, .cn-strip, .cn-sw-onward'); }).map((n) => String(n.className)).slice(0, 5) };
   } finally {
     host.remove();
     if (saved === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, saved);

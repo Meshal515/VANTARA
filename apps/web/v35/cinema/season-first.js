@@ -5,7 +5,7 @@
 //   الحلقات  مشاهد: ما وقفت عنده أكبرها في مكانه من الترتيب، والقادم بتاريخه، وآخر الموسم باب الذي بعده.
 // الصور من لقطات الحلقات نفسها. الشكل في season-world.css، والمدد والمنحنيات من motion-system.js.
 import { DUR, EASE, SHIFT, reduced, run } from '../motion-system.js';
-import { joinSwipe } from '../join.js';
+import { joinSwipe, joinThrough } from '../join.js';
 
 /** فوق هذا العدد تضيق الشرطات عن أن تُقرأ: خط واحد متصل بدلها. */
 const MAX_TICKS = 30;
@@ -261,44 +261,20 @@ export function createSeasonFirst(ctx) {
 
   // ───── الدخول ─────
   /**
-   * الرقم يكبر حتى تصير صورته الصفحة: ستار يُظلم ما حوله، والرقم يعبر نحوك، والصورة تتفتح خلفه في مكان المشهد نفسه.
-   * `swap` يبدّل الموسم والصفحة محجوبة (ويرفعها إلى أولها)، فلا يُرى رسم نصفه قديم. الحركة transform وopacity وحدهما.
+   * الرقم نافذة على صورة موسمه، وتكبر حتى تصير الصورة مشهد الصفحة (joinThrough في join.js). لا ستار أسود: كان المالك يراه
+   * وميضًا (30 ديسمبر). `swap` يبدّل الموسم ويرفع الصفحة إلى أولها لحظة اكتمال الغطاء.
    */
   function enter(page, from, swap) {
     const no = from?.classList?.contains('cn-sf-season') ? from.querySelector('.cn-sf-no') : from;
     const art = page.querySelector('.cn-detail-art');
-    page.querySelector('.cn-sw-gate')?._end?.();
-    if (!no?.animate || !no.dataset.src || !art || reduced()) { swap(); return; }
-    const a = no.getBoundingClientRect(), hero = art.getBoundingClientRect();
-    const gate = el('div', 'cn-sw-gate');
-    gate.dataset.motionFixed = '';
-    gate.setAttribute('aria-hidden', 'true');
-    const dark = el('i', 'cn-sw-gate-dark'), full = el('i', 'cn-sw-gate-full'), big = el('b', `cn-sf-no lit${no.classList.contains('cn-sf-no--word') ? ' cn-sf-no--word' : ''}`, no.textContent);
-    full.style.cssText = `left:${hero.left}px;width:${hero.width}px;height:${hero.height}px;background-image:url("${no.dataset.src}")`;
-    gate.append(dark, full, big);
-    page.append(gate);
-    const x = hero.left + hero.width / 2 - (a.left + a.width / 2), y = hero.height * 0.42 - (a.top + a.height / 2);
-    const grow = Math.max(3, (hero.width / Math.max(a.width, 60)) * 1.9);
-    // يُرسم كبيرًا من البداية ويُصغَّر إلى مكانه: تكبير نص صغير يظهر مغبّشًا في منتصف الطريق
-    const k = Math.min(4, grow), cs = getComputedStyle(no);
-    big.style.cssText = `left:${a.left + a.width / 2 - (a.width * k) / 2}px;top:${a.top + a.height / 2 - (a.height * k) / 2}px;width:${a.width * k}px;height:${a.height * k}px;font-size:${parseFloat(cs.fontSize) * k}px;-webkit-text-stroke-width:${1.5 * k}px;background-image:url("${no.dataset.src}")`;
-    let swapped = false, ended = false;
-    const change = () => { if (swapped) return; swapped = true; swap(); };
-    const end = () => { if (ended) return; ended = true; change(); gate.remove(); };
-    gate._end = end;
-    run(dark, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.exit, easing: EASE.move, onDone: change });
-    dark.style.opacity = '1';
-    run(big, [{ transform: `translate3d(0px, 0px, 0) scale(${(1 / k).toFixed(4)})`, opacity: 1 }, { opacity: 1, offset: 0.55 }, { transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${(grow / k).toFixed(3)})`, opacity: 0 }], { duration: DUR.expand, easing: EASE.move, onDone: () => { big.remove(); } });
-    run(full, [{ opacity: 0, transform: 'scale(1.12)' }, { opacity: 0, transform: 'scale(1.1)', offset: 0.3 }, { opacity: 1, transform: 'none' }], { duration: DUR.expand, easing: EASE.move, onDone: () => run(gate, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.small, easing: EASE.move, onDone: end }) });
-    full.style.opacity = '1';
-    // صفحة أُخفيت أثناء الدخول لا تُنهي حركاتها: الستار لا يبقى فوقها
-    setTimeout(end, DUR.expand + DUR.small + 400);
+    const ready = () => page.querySelector('.cn-sw-plate:last-child .cn-img')?.decode?.() ?? Promise.resolve();
+    if (!no?.dataset.src || !art || !joinThrough({ root: page.closest('.v35') ?? page, from: no, image: no.dataset.src, hero: art.getBoundingClientRect(), swap, ready })) swap();
   }
 
   /** ما تجده بعد الدخول يصل خلف المشهد: الاسم أولًا ثم الحلقات. */
   function arrive(page) {
     const list = [page.querySelector('#cinemaSeason'), page.querySelector('#cinemaPlay'), page.querySelector('.cn-sw-reel'), page.querySelector('.cn-eps')];
-    list.forEach((n, i) => run(n, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.swap}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, delay: DUR.small + i * SHIFT.stagger, fill: 'backwards' }));
+    list.forEach((n, i) => run(n, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.swap}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter, delay: i * SHIFT.stagger, fill: 'backwards' }));
   }
 
   return { arrive, artOf, center, copy, enter, onward, paint, progressOf, rail, scene, swipe };
