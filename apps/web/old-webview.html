@@ -29,6 +29,8 @@
     (function () {
       var m = /Chrome\/(\d+)/.exec(navigator.userAgent), v = m ? Number(m[1]) : 0;
       if (v) document.getElementById('ver').textContent = 'نسختك ' + v + '، والمطلوب 111 أو أحدث';
+      // أقدم من 100 لا يقرأ كود الواجهة أصلًا (شاشة فارغة على Chromium 83 في المحاكي): لا نعرض بابًا إلى فراغ
+      if (v && v < 100) document.getElementById('any').style.display = 'none';
       if (v < 111) return;
       // العارض حديث وفشل فتح الصفحة لسبب آخر: لا نطلب تحديثًا لا يفيد
       document.getElementById('title').textContent = 'تعذّر فتح فانتارا';
