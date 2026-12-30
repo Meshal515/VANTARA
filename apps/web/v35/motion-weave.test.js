@@ -144,6 +144,33 @@ describe('محتوى يتبدّل في مكانه', () => {
     of(ghost)[0].onfinish();
     expect(document.querySelector('.motion-ghosts')).toBeNull();
   });
+  it('غلاف بلا صندوق (display: contents): ما بداخله يُوصل كغيره، والمخفي لا يُمس', () => {
+    host().append(...html('<div id="wrap"><p id="who" data-h="20">جارٍ</p></div><div id="off"><p id="no" data-h="20">أ</p></div>'));
+    const zero = () => ({ left: 0, right: 0, width: 0, height: 0, top: 0, bottom: 0 }), at = (id) => document.getElementById(id);
+    at('wrap').getBoundingClientRect = zero; at('off').getBoundingClientRect = zero;
+    vi.stubGlobal('getComputedStyle', (n) => ({ display: { wrap: 'contents', off: 'none' }[n.id] ?? 'block', opacity: '1' }));
+    weave(host(), () => { at('who').textContent = 'استوديو'; at('no').textContent = 'ب'; });
+    expect(of(at('who'))[0].keys[0].opacity).toBe(0);
+    expect(of(at('no'))).toEqual([]);
+  });
+  it('زر أُعيد بناؤه بأيقونته نفسها لا يخفت؛ وأيقونة تبدّلت تذوب في بديلتها', () => {
+    const button = (d) => `<button class="tool" data-h="40"><svg><path d="${d}"></path></svg></button>`;
+    host().append(...html(button('M1 1') + button('M2 2')));
+    const [, second] = host().children;
+    weave(host(), () => host().replaceChildren(...html(button('M1 1') + button('M9 9'))));
+    const [same, changed] = host().children;
+    expect(of(same)).toEqual([]);
+    expect(of(changed)[0].keys[0].opacity).toBe(0);
+    expect(of(second)[0].keys.map((k) => k.opacity)).toEqual([1, 0]);
+  });
+  it('زر كان معطّلًا خافتًا فصار جاهزًا: يكتمل من خفوته، وغيره لا يُمس', () => {
+    host().append(...html('<button id="read" data-h="40" disabled><b>جارٍ</b></button><button id="save" data-h="40"><b>احفظ</b></button>'));
+    const read = document.getElementById('read'), save = document.getElementById('save');
+    read._opacity = 0.45;
+    weave(host(), () => { read.disabled = false; read._opacity = 1; });
+    expect(of(read)[0].keys).toEqual([{ opacity: 0.45 }, {}]);
+    expect(of(save)).toEqual([]);
+  });
   it('حاوية فيها شريط ثابت لا تُزاح (تصير مرجعه بدل الشاشة)، وما بداخلها غيره ينزلق', () => {
     host().append(...html(`<p data-h="20">أ</p><section><nav data-motion-fixed></nav>${card('a')}</section>`));
     const section = host().children[1];

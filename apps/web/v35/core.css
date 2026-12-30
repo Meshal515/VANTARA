@@ -3724,7 +3724,14 @@ html[data-motion='off'] .v35 .dock-scrim {
 
 /* الوصل (motion-system.js: hold): ما خرج يخفت في موضعه، بلا أثر على تخطيط ما دخل. آباؤه هنا أُطر لأسلوبه لا تُرى */
 .v35 .motion-ghosts { position: absolute; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
-.v35 .motion-ghosts .motion-ghost-frame { all: unset !important; }
+/* نسخة فارغة من آباء الخارج: بلا صندوق ولا رسم، وبخطهم ولونهم واتجاههم فلا يتزحزح كلامه وهو يخفت */
+.v35 .motion-ghosts .motion-ghost-frame {
+  display: block !important; position: static !important; float: none !important; width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: visible !important; contain: none !important; content-visibility: visible !important;
+  background: none !important; box-shadow: none !important; outline: 0 !important; opacity: 1 !important; filter: none !important; backdrop-filter: none !important; mask: none !important; clip-path: none !important;
+  transform: none !important; translate: none !important; scale: none !important; rotate: none !important; animation: none !important; transition: none !important; will-change: auto !important;
+}
+.v35 .motion-ghosts .motion-ghost-frame::before, .v35 .motion-ghosts .motion-ghost-frame::after { content: none !important; }
 
 /* تلميح للمؤلِّف أثناء التنقل فقط. الشفافية وحدها: transform أو contain أو will-change: transform على الصفحة
  * يجعلها مرجع أشرطتها الثابتة بدل الشاشة فتقفز (page-motion.js: motionUnits). */

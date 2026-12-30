@@ -162,7 +162,9 @@ function sight(roots) {
   const visit = (n, parent) => {
     if (out.size >= LIMIT.seen || n.nodeType !== 1 || n.inert || n.classList?.contains(GHOSTS)) return; // inert: قسم نائم أو شبح
     const r = n.getBoundingClientRect?.();
-    if (!r || !(r.width || r.height) || r.bottom < -0.6 * h || r.top > 1.6 * h) return;
+    if (!r || r.bottom < -0.6 * h || r.top > 1.6 * h) return;
+    // بلا مقاس: مخفي، أو غلاف display: contents لا صندوق له وما بداخله ظاهر
+    if (!(r.width || r.height) && globalThis.getComputedStyle?.(n).display !== 'contents') return;
     out.set(n, { r, parent });
     for (const c of n.children) visit(c, n);
   };
@@ -173,18 +175,18 @@ function sight(roots) {
 const wordsOf = (n) => { let s = ''; for (const c of n.childNodes) if (c.nodeType === 3) s += c.data; return s.trim(); };
 const visible = (r) => r.bottom > 0 && r.top < (globalThis.innerHeight || 0);
 const artOf = (n) => [...(n.matches('img') ? [n] : n.querySelectorAll('img'))];
-/** بصمة ما يراه المستخدم: كلامه وصوره. فارغة لحاوية كبيرة: يُبحث عن المشترك داخلها. */
+/** بصمة ما يراه المستخدم: كلامه وصوره وأيقوناته. فارغة لحاوية كبيرة: يُبحث عن المشترك داخلها. */
 function signature(n) {
   if (n.querySelectorAll('*').length > LIMIT.unit) return '';
-  const text = n.textContent.trim().replace(/\s+/g, ' '), art = artOf(n).map((i) => i.currentSrc || i.getAttribute('src')).join();
-  return (text || art) && text.length < 240 ? `${n.localName}|${text}|${art}` : '';
+  const text = n.textContent.trim().replace(/\s+/g, ' '), art = artOf(n).map((i) => i.currentSrc || i.getAttribute('src')).join(), icons = [...(n.matches('svg') ? [n] : n.querySelectorAll('svg'))].map((i) => i.innerHTML).join();
+  return (text || art || icons) && text.length < 240 ? `${n.localName}|${text}|${art}|${icons}` : '';
 }
 export function hold(roots, { dir = 0 } = {}) {
   const list = typeof roots === 'function' ? roots : () => [...roots.children].filter((n) => !n.classList.contains(GHOSTS));
   const first = list();
   if (reduced() || !first[0]?.getBoundingClientRect) return () => {};
-  const host = first[0].parentElement, before = sight(first), had = new WeakSet(), faded = new Map(), words = new Map();
-  for (const n of before.keys()) words.set(n, wordsOf(n));
+  const host = first[0].parentElement, before = sight(first), had = new WeakSet(), faded = new Map(), words = new Map(), buttons = new Map();
+  for (const n of before.keys()) { words.set(n, wordsOf(n)); if (n.localName === 'button') buttons.set(n, [n.disabled, n.disabled ? Number(getComputedStyle(n).opacity) : 1]); }
   for (const n of first) { had.add(n); for (const c of n.querySelectorAll('*')) had.add(c); }
   for (const a of globalThis.document?.getAnimations?.() ?? []) { const n = a.effect?.target; if (before.has(n) && !a.effect.pseudoElement) faded.set(n, Number(getComputedStyle(n).opacity)); }
 
@@ -263,13 +265,13 @@ export function hold(roots, { dir = 0 } = {}) {
     let count = 0;
     for (const [n, { r, parent }] of after) {
       if (under(after, n, inside)) continue;
-      const up = moved.get(parent) ?? [0, 0], old = same.get(n) ?? n, was = before.get(old)?.r, seen = told.has(n) ? 0 : faded.get(old) ?? 1;
+      const up = moved.get(parent) ?? [0, 0], old = same.get(n) ?? n, was = before.get(old)?.r, turned = buttons.has(n) && buttons.get(n)[0] !== n.disabled, seen = told.has(n) ? 0 : faded.get(old) ?? (turned ? buttons.get(n)[1] : 1);
       moved.set(n, up);
       if (!was || (!visible(r) && !visible(was))) continue;
       const d = [was.right - r.right, was.top - r.top], own = [d[0] - up[0], d[1] - up[1]];
       const slides = (Math.abs(own[0]) >= 1 || Math.abs(own[1]) >= 1) && count < LIMIT.moved && !n.matches('[data-motion-fixed]') && !n.querySelector('[data-motion-fixed]') && getComputedStyle(n).display !== 'inline';
       // أُعيد رسمه أو أُزيح وهو ما زال يظهر: يكمل ظهوره من حيث وصل
-      const resume = seen < 0.98 && (slides || old !== n || told.has(n));
+      const resume = turned || (seen < 0.98 && (slides || old !== n || told.has(n))); // turned: زر تعطّل أو صار جاهزًا، يصير خافتًا أو كاملًا لا يقفز إليه
       if (!slides && !resume) continue;
       if (slides) { count += 1; moved.set(n, d); }
       run(n, [{ ...(slides && { translate: `${own[0]}px ${own[1]}px` }), ...(resume && { opacity: seen }) }, slides ? { translate: '0px 0px' } : {}], time);
