@@ -9,7 +9,7 @@
 
 import { bubbleShown } from '../lib/translate-line.js';
 import { letterArt } from '../lib/translation-native.js';
-import { coverPath } from './reader-cover.js';
+import { coverPath, linesPath } from './reader-cover.js';
 import { letterBubble, letterSvg, lettersReady, moodReady } from '../lib/lettering.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -36,6 +36,20 @@ const faceReady = (pack, { mood, kind }, again) => (!mood && (!kind || BASE_VOIC
 export const warmLetters = (pack) => void packReady(pack, () => {});
 
 const svg = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, typeof v === 'number' ? String(Math.round(v * 10) / 10) : v); return n; };
+
+/**
+ * فقاعة شفافة أو متدرّجة: ما تحت حروفها صورة صغيرة من الجهاز (`region.cover`)، تُمدّ في مكانها وتُقص على الأسطر وحدها، فلا
+ * تظهر رقعة بلون واحد. الصورة النهائية تمسح بالبكسلات نفسها.
+ */
+function gradientCover({ cover, lines, id }, hash, glyph) {
+  const [x1, y1, x2, y2] = cover.box;
+  const name = `rd-tl-c-${hash.slice(0, 8)}-${id}`;
+  const clip = svg('clipPath', { id: name });
+  clip.append(svg('path', { d: linesPath(lines?.length ? lines : [cover.box], Math.max(3, glyph * 0.2)) }));
+  const node = svg('g', {});
+  node.append(clip, svg('image', { href: cover.image, x: x1, y: y1, width: x2 - x1, height: y2 - y1, preserveAspectRatio: 'none', 'clip-path': `url(#${name})` }));
+  return node;
+}
 
 export const layerOf = (frame) => frame?.querySelector?.(':scope > .rd-tl-layer') ?? null;
 /** فقاعات وصل عربيها ولم تُعرض (لا تدخل، أو داخل فقاعتها غير معروف): صفحتها لا تُقرأ كاملة قبل الرسم النهائي. */
@@ -82,17 +96,18 @@ export function paintLayer(frame, img, state, again = () => {}) {
     if (!packReady(pack, again)) continue;
     const plain = !faceReady(pack, hit, again);
     const plan = letterBubble(region, arabic, { pageWidth: width, pack, kind: plain ? undefined : hit.kind, mood: plain ? 'calm' : hit.mood, emphasis: hit.emphasis, recipe: hit.recipe });
-    if (plan && !layer.asked.has(region.id)) {
-      const own = layer;
+    const glyph = Number(region.glyphHeight) || (plan?.size ?? 0) * 0.5;
+    const own = layer;
+    if (plan && !region.cover && !layer.asked.has(region.id)) {
       let later = false;
       own.asked.add(region.id);
-      void coverPath(region, { img, width, height, glyph: Number(region.glyphHeight) || plan.size * 0.5 }).then((d) => { own.inside.set(region.id, d); if (later) own.again(); });
+      void coverPath(region, { img, width, height, glyph }).then((d) => { own.inside.set(region.id, d); if (later) own.again(); });
       later = true;
     }
-    if (plan && !layer.inside.has(region.id)) continue;
-    const inside = plan && layer.inside.get(region.id);
-    if (!plan || inside === null) { layer.drawn.set(region.id, { said, nodes: [], shown: false }); continue; }
-    const cover = svg('path', { fill: region.fill ?? '#ffffff', d: inside });
+    if (plan && !region.cover && !layer.inside.has(region.id)) continue;
+    const inside = layer.inside.get(region.id);
+    if (!plan || (!region.cover && inside === null)) { layer.drawn.set(region.id, { said, nodes: [], shown: false }); continue; }
+    const cover = region.cover ? gradientCover(region, hash, glyph) : svg('path', { fill: region.fill ?? '#ffffff', d: inside });
     // لون وميل: من الطبقة وحدها. حافة أو أثر (`plan.art`): الحبر يُضغط على الجهاز ويصل في مكانه، والنص الملوّن معروض قبله
     const press = plan.art ? () => letterArt({ style: region.style, arabic, kind: hit.kind, mood: hit.mood, emphasis: hit.emphasis, recipe: hit.recipe, pack, pageWidth: width }) : null;
     const text = letterSvg(plan, `${hash.slice(0, 8)}-${region.id}`, press ? { press } : {});

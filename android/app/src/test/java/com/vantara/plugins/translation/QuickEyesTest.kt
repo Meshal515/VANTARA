@@ -1,0 +1,87 @@
+package com.vantara.plugins.translation
+
+import com.vantara.plugins.translation.QuickEyes.Verdict.*
+import org.junit.Assert.*
+import org.junit.Test
+
+/** ما لا يُوثق بقراءته على الجهاز يذهب مقصوصةً إلى Luna: لا يُسقط، ولا يُترجم تخمين. */
+class QuickEyesTest {
+    private fun judge(vararg t: Pair<String, Float>, bubble: Boolean = true) = QuickEyes.judge(t.map { OcrLine(Box(0, 0, it.first.length * 7, 10), it.first, it.second) }, false, bubble)
+
+    @Test fun `clear english stays on the phone`() {
+        for (t in listOf("SO WHAT NOW?", "YUTA.", "I'M 12 YEARS OLD", "GAHHH!!", "SHHH...", "THE 1ST ROUND OF THE MURIM", "Mr. McCoy came by.", "NO!", "I...")) assertEquals(t, ENGLISH, judge(t to .98f))
+    }
+
+    /** قراءات القارئ اللاتيني الفعلية لنص كوري (Pepper&Carrot والمصفوفة) وثقتها. */
+    @Test fun `korean read as latin noise is never taken for english`() {
+        for ((t, c) in listOf("H?" to .99f, "22H,H!" to .93f, "21 TT:" to .9f, "ZEU!" to .89f, "0171 0k?!! FOF?!!" to .81f, "07013 T..." to .82f, "H2 IHOH?" to .81f, "15 2 O" to .99f, "01" to .99f)) assertEquals(t, EYES, judge(t to c))
+    }
+
+    /** «当心!» قرأها اللاتيني «!» بثقة 0.999 لأنه يسكت عما لا يعرفه، فسقطت 40 فقاعة صينية من 152. */
+    @Test fun `ink wider than what was read means something was not read`() {
+        fun wide(t: String, w: Int) = QuickEyes.judge(listOf(OcrLine(Box(0, 0, w, 20), t, .999f)), false, true)
+        assertEquals(EYES, wide("!", 70)); assertEquals(NOTHING, wide("!", 9)); assertEquals(NOTHING, wide("!!!", 40)); assertEquals(EYES, wide("…!", 140))
+        assertEquals(EYES, wide("OK", 160)); assertEquals(ENGLISH, wide("OK", 34)); assertEquals(ENGLISH, wide("RUN!", 90))
+    }
+
+    @Test fun `doubtful english goes to luna, whole`() {
+        assertEquals(EYES, judge("I TOLD YOU" to .95f, "NQT TQ" to .55f))
+        assertEquals("a line nobody could read is not dropped", EYES, judge("I TOLD YOU" to .95f, "" to 0f))
+        assertEquals(EYES, QuickEyes.judge(emptyList(), false, true))
+    }
+
+    @Test fun `punctuation and page numbers ask nobody`() {
+        assertEquals(NOTHING, judge("!!!" to .9f)); assertEquals(NOTHING, judge("95" to .99f, bubble = false))
+        assertEquals("a number inside a bubble is speech", EYES, judge("50%" to .99f))
+        assertEquals(NOTHING, QuickEyes.judge(listOf(OcrLine(Box(0, 0, 9, 9), "000", .9f)), true, true))
+    }
+
+    /** مقاطع كورية: كل مقطع جزءان بينهما فراغ، ولبعضها ضلع بطول المقطع. */
+    private fun block(m: ByteMask, x: Int, y: Int) { m.fillRect(x, y, x + 14, y + 9); m.fillRect(x, y + 12, x + 14, y + 24); if (x / 26 % 2 == 1 || y / 28 % 2 == 1) m.fillRect(x + 17, y, x + 20, y + 24) else m.fillRect(x + 14, y, x + 20, y + 9) }
+
+    @Test fun `lines cover every letter part and never split a syllable`() {
+        val m = ByteMask(300, 120); for (i in 0 until 6) { block(m, 20 + i * 26, 20); if (i < 4) block(m, 40 + i * 26, 62) }
+        val l = QuickEyes.layout(m, 100, 200)!!
+        assertFalse(l.vertical); assertEquals(24, l.glyph)
+        assertEquals(listOf(Box(120, 220, 270, 244), Box(140, 262, 238, 286)), l.lines)
+    }
+
+    @Test fun `vertical text is columns, right to left`() {
+        val m = ByteMask(120, 300); for (i in 0 until 7) { block(m, 70, 20 + i * 28); if (i < 5) block(m, 30, 20 + i * 28) }
+        val l = QuickEyes.layout(m, 0, 0)!!
+        assertTrue(l.vertical); assertEquals(20, l.glyph)
+        assertEquals(listOf(70, 30), l.lines.map { it.x1 })
+    }
+
+    private fun region(id: String, w: Int, h: Int, crop: Boolean = true) = QuickRegion(id, Box(0, 0, w, h), "text_bubble", Box(0, 0, w, h), null, .9f, "speech", "", 0f, 0, 0, "pending", true, Box(0, 0, w, h), false,
+        intArrayOf(255, 255, 255), intArrayOf(0, 0, 0), false, 24, listOf(OcrLine(Box(0, 0, w, h), "", 0f)), 0, "flat", MaskBlob.of(ByteMask(w, h).apply { fillRect(2, 2, w / 2, h - 2) }, 0, 0), null, null,
+        crop = if (crop) RgbImage(w, h, ByteArray(w * h * 3) { 40 }) else null)
+
+    @Test fun `one numbered sheet holds every crop once, apart, inside its size`() {
+        val rs = (1..9).map { region("r$it", 180 + it * 30, 30 + it * 12) } + region("read", 50, 20, crop = false)
+        val s = QuickEyes.sheet(rs)!!
+        assertEquals((1..9).associateBy { "r$it" }, s.numbers)
+        assertTrue(s.image.width <= 1024)
+        assertEquals("a crop was cut or covered", rs.filter { it.crop != null }.sumOf { it.crop!!.width * it.crop!!.height }, (0 until s.image.width * s.image.height).count { s.image.data[it * 3].toInt() == 40 })
+        assertNull(QuickEyes.sheet(listOf(region("read", 50, 20, crop = false))))
+    }
+
+    @Test fun `a credits page is capped at the largest crops`() {
+        val s = QuickEyes.sheet((1..40).map { region("r$it", 60 + it, 20) })!!
+        assertEquals(24, s.numbers.size); assertTrue("r40" in s.numbers); assertFalse("r1" in s.numbers)
+    }
+
+    @Test fun `json names the crop and carries no guessed text`() {
+        val p = QuickPage("h", 500, 500, listOf(region("a", 100, 40), region("b", 100, 40, crop = false)), emptyList(), 0).json { byteArrayOf(1, 2, 3) }
+        val a = p.getJSONArray("regions").getJSONObject(0)
+        assertTrue(a.getBoolean("needsEyes")); assertEquals(1, a.getInt("crop")); assertEquals("", a.getString("source")); assertEquals("pending", a.getString("status")); assertEquals(36, a.getString("print").length)
+        assertFalse(p.getJSONArray("regions").getJSONObject(1).has("needsEyes")); assertEquals("AQID", p.getJSONObject("sheet").getString("data")); assertFalse(p.getBoolean("textless"))
+    }
+
+    @Test fun `the print follows the shape, not the place or the size`() {
+        fun ink(s: Int, dx: Int) = ByteMask(400, 200).apply { fillRect(dx, 10, dx + 10 * s, 10 + 4 * s); fillRect(dx + 14 * s, 10, dx + 18 * s, 10 + 12 * s); fillRect(dx, 10 + 8 * s, dx + 6 * s, 10 + 12 * s) }
+        fun far(a: String, b: String) = a.indices.sumOf { Integer.bitCount(a[it].digitToInt(16) xor b[it].digitToInt(16)) }
+        assertTrue(far(QuickEyes.print(ink(4, 5)), QuickEyes.print(ink(7, 90))) <= 6)
+        assertTrue(far(QuickEyes.print(ink(4, 5)), QuickEyes.print(ByteMask(400, 200).apply { fillRect(5, 60, 90, 70); fillRect(40, 10, 50, 70) })) > 30)
+    }
+}

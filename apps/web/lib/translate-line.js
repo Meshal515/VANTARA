@@ -155,7 +155,7 @@ export function createPageLine({
 
   const saveQuick = (work) => {
     const { width, height } = work.quick;
-    const regions = work.quick.regions.map(({ id, kind, source, box, area, lines, shape, flat, fill, ink, glyphHeight, status, style, shared, edge, needsEyes, crop, print }) => ({ id, ...(needsEyes ? { needsEyes, crop } : {}), ...(print ? { print } : {}), ...(shared ? { shared } : {}), ...(edge ? { edge } : {}), kind, source, box, area, shape, flat, fill, ink, glyphHeight, status, ...(lines ? { lines } : {}), ...(style ? { style } : {}) }));
+    const regions = work.quick.regions.map(({ id, kind, source, box, area, lines, shape, flat, fill, ink, glyphHeight, status, style, shared, edge, needsEyes, crop, print, cover }) => ({ id, ...(needsEyes ? { needsEyes, crop } : {}), ...(print ? { print } : {}), ...(cover ? { cover } : {}), ...(shared ? { shared } : {}), ...(edge ? { edge } : {}), kind, source, box, area, shape, flat, fill, ink, glyphHeight, status, ...(lines ? { lines } : {}), ...(style ? { style } : {}) }));
     const value = { hash: work.hash, width, height, ...(work.quick.edges ? { edges: work.quick.edges } : {}), regions, reply: { engine: work.reply.engine ?? null, regions: work.reply.regions ?? [] }, ...(unsent(work).length ? { partial: true } : {}), pack: packFixed(work), finalTries: work.finalTries ?? 0, at: now() };
     const alias = quickPageKey(work.meta);
     return Promise.all([writeKv(quickKey(work.hash), value), ...(alias ? [writeKv(alias, { hash: work.hash, ...pageIdentity(work.meta) })] : [])]).then((keys) => keys.every((k) => typeof k === 'string'));
@@ -293,6 +293,31 @@ export function createPageLine({
 
   // ── المراحل ──
 
+  /**
+   * علامة الموقع تتكرر في كل صفحة، ولا يقرؤها الجهاز: قالت Luna مرة إنها ليست كلامًا، فلا تُسأل عنها في بقية فصول المصدر.
+   * الشكل وحده لا يكفي (كلمتان قصيرتان تتشابهان): بالمقاس نفسه، وفي المكان نفسه من أعلى الصفحة أو من أسفلها.
+   */
+  const marks = new Map();
+  const markOf = (work, { box: [x1, y1, x2, y2], print }) => ({ print, x: x1, wide: x2 - x1, tall: y2 - y1, top: y1, bottom: work.quick.height - y2, page: work.quick.width });
+  const bitsApart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) for (let v = Number.parseInt(a[i], 16) ^ Number.parseInt(b[i], 16); v; v &= v - 1) n += 1; return n; };
+  const sameMark = (a, b) => {
+    const close = (p, q) => Math.abs(p - q) <= a.page * 0.02;
+    return a.page === b.page && a.print.length === b.print.length && close(a.x, b.x) && close(a.wide, b.wide) && close(a.tall, b.tall) && (close(a.top, b.top) || close(a.bottom, b.bottom)) && bitsApart(a.print, b.print) <= 6;
+  };
+  function skipMarks(work) {
+    const known = marks.get(work.meta.sourceId);
+    if (!known || !work.quick.regions.some((r) => r.needsEyes && r.print)) return;
+    work.quick = { ...work.quick, regions: work.quick.regions.map((r) => (r.needsEyes && r.print && known.some((m) => sameMark(m, markOf(work, r))) ? { ...r, status: 'skipped:no_text' } : r)) };
+  }
+  function learnMarks(work, asked, reply) {
+    const silent = new Set((reply?.regions ?? []).filter((r) => ['sign', 'credit'].includes(r.kind) && !hasArabic(r)).map((r) => r.id));
+    for (const r of asked) if (r.needsEyes && r.print && silent.has(r.id)) {
+      const known = marks.get(work.meta.sourceId) ?? [];
+      const mark = markOf(work, r);
+      if (!known.some((m) => sameMark(m, mark))) marks.set(work.meta.sourceId, [...known, mark].slice(-20));
+    }
+  }
+
   const steps = {
     async quick(work) {
       const from = now();
@@ -317,9 +342,11 @@ export function createPageLine({
     },
 
     async ask(work) {
+      skipMarks(work);
       const { quick } = work;
       // المقروءة أولًا في الطلب، فتصل فقاعاتها قبل ما تقرؤه Luna من مقصوصته
       const readable = sendable(work).sort((a, b) => Boolean(a.needsEyes) - Boolean(b.needsEyes));
+      if (!readable.length) return;
       // ما دُفع قبل هذا الخط يُعرض الآن، ولا يُسأل عنه
       const kept = work.paid ? keptArabic(readable, work.paid.regions) : [];
       if (kept.length && !work.hold) { work.arabic = { ...work.arabic, ...arabicOf({ regions: kept }) }; work.firstAt ??= now(); tell(work.subs, 'bubbles', paint(work)); }
@@ -352,6 +379,7 @@ export function createPageLine({
       }
       for (const r of readable) (work.sent ??= new Set()).add(r.id);
       if (readable.some((r) => r.needsEyes)) {
+        learnMarks(work, readable, res.body);
         // ما قرأته Luna هو نص المنطقة من الآن: به تُعرف لو عادت بمعرّف آخر
         const seen = new Map((res.body.regions ?? []).map((r) => [r.id, r.source]));
         work.quick = { ...work.quick, regions: work.quick.regions.map((r) => (r.needsEyes && seen.has(r.id) ? { ...r, source: seen.get(r.id) ?? '', needsEyes: false } : r)) };

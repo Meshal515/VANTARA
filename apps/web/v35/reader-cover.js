@@ -102,7 +102,7 @@ function pathOf(inside, width, height, left, top, scaleX, scaleY) {
 }
 
 /** الأسطر المقيسة ضيقة، وبلا أسطر لا غطاء: حين لا تُقرأ بكسلات الصورة. */
-const tight = (lines) => (lines?.length ? lines.map((l) => { const [x1, y1, x2, y2] = grow(l, 2).map(Math.round); return `M${x1} ${y1}H${x2}V${y2}H${x1}Z`; }).join('') : null);
+export const linesPath = (lines, by = 2) => (lines?.length ? lines.map((l) => { const [x1, y1, x2, y2] = grow(l, by).map(Math.round); return `M${x1} ${y1}H${x2}V${y2}H${x1}Z`; }).join('') : null);
 
 /**
  * مسار الغطاء لمنطقة، أو null: لا يُعرف ما داخل الفقاعة. `read([x1, y1, x2, y2], cols, rows)` بوحدات الصفحة ترجع النافذة مصغّرة.
@@ -119,7 +119,7 @@ export function coverFrom({ box, lines, fill }, { width, height, glyph, read }) 
   const scaleX = cols / (right - left);
   const scaleY = rows / (bottom - top);
   const page = read([left, top, right, bottom], cols, rows);
-  if (!page) return tight(lines);
+  if (!page) return linesPath(lines);
   const inside = insideOf(page, rects.map((l) => grow(l, pad).map((v, i) => (i % 2 ? (v - top) * scaleY : (v - left) * scaleX))), fill, [left <= 0, top <= 0, right >= width, bottom >= height]);
   return inside && (pathOf(inside, page.width, page.height, left, top, scaleX, scaleY) || null);
 }
@@ -150,12 +150,12 @@ const bytesOf = (src) => {
 export async function coverPath({ box, lines, fill }, { img, width, height, glyph }) {
   if (lines && !lines.length) return '';
   if (worker === undefined) start();
-  if (!worker) return tight(lines);
+  if (!worker) return linesPath(lines);
   try {
     const { src } = img;
     await bytesOf(src);
-    if (!worker) return tight(lines);
+    if (!worker) return linesPath(lines);
     const path = await new Promise((done) => { asked += 1; answers.set(asked, done); worker.postMessage({ id: asked, page: src, region: { box, lines, fill }, width, height, glyph }); });
-    return path === undefined ? tight(lines) : path;
-  } catch { return tight(lines); }
+    return path === undefined ? linesPath(lines) : path;
+  } catch { return linesPath(lines); }
 }
