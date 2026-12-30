@@ -53,7 +53,7 @@ import {
 import { evaluateVersionGate, normalizeChannel, normalizePlatform } from './version-gate.ts';
 import { completeSecurityEvents, listSecurityEvents, NEW_DEVICE_MS, newDeviceGuard, priorSecrets, recordSecurityEvent, undoSecurityEvent } from './security-events.ts';
 import { archiveAccount, createMemberAccount, restoreArchived, returnableAccounts } from './member-return.ts';
-import { adminDeviceGate, APPROVE_DEVICE, approveDevice, PROVE_DEVICE, proveDevice } from './admin-devices.ts';
+import { ownerProofGate, PROVE_OWNER, proveOwner } from './owner-proof.ts';
 import type { Env, ExecutionContext } from './types.ts';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -219,13 +219,13 @@ async function issueSession(request: Request, env: Env, now: number): Promise<Re
           return json({ error: 'limit_reached' }, { status: 409 });
         }
         await env.DB.prepare(
-          // بلا كلمة المرور لا يدير الجهاز الخادم إن كان الحساب للمالك (admin-devices.ts)
-          `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at, admin_pending_at)
+          // أثبت كلمة المرور هنا: لا تُطلب ثانية عند إدارة الخادم (owner-proof.ts)
+          `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at, owner_proven_at)
            VALUES (?, ?, ?, ?, ?, NULL, ?)
            ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
-             pin_grant_hash = NULL, admin_pending_at = excluded.admin_pending_at`, // جهاز رجع بعد إلغاء لا يستعمل إذن PIN قديمًا: يثبت PIN من جديد
+             pin_grant_hash = NULL, owner_proven_at = excluded.owner_proven_at`, // جهاز رجع بعد إلغاء لا يستعمل إذن PIN قديمًا: يثبت PIN من جديد
         )
-          .bind(deviceId, userId, credentialHash, now, now, passwordVerified ? null : now)
+          .bind(deviceId, userId, credentialHash, now, now, passwordVerified ? now : null)
           .run();
         if (activeMember) await bindMemberDeviceUser(env, deviceId, userId);
         // كل حساب ينفتح على جهاز لأول مرة يظهر لأجهزته الأقدم، ومنها يُخرَج بضغطة
@@ -341,7 +341,7 @@ async function accountRoute(path: string, request: Request, env: Env, now: numbe
   // نفس البوابة العامة: موقوف أو جهاز ملغى لا يغيّر شيئًا في حسابه
   const blocked = await sessionGate(env, claims, { allowPendingDelete: true });
   if (blocked) return blocked;
-  const limited = await adminDeviceGate(env, claims, path);
+  const limited = await ownerProofGate(env, claims, path);
   if (limited) return limited;
   const state = await lifecycleOf(env, claims.userId);
   if (!state) return json({ error: 'unknown_account' }, { status: 404 });
@@ -501,7 +501,7 @@ async function logoutAll(request: Request, env: Env, now: number): Promise<Respo
   const claims = await requireIdentity(request, env, now);
   if (!claims) return json({ error: 'unauthorized' }, { status: 401 });
   // جهاز أُلغي (ضاع وأُخرج) لا يُخرج بقية أجهزة الحساب برمزه الباقي: بوابة الجلسة نفسها
-  const blocked = (await sessionGate(env, claims)) ?? (await adminDeviceGate(env, claims, '/v1/device/logout-all'));
+  const blocked = (await sessionGate(env, claims)) ?? (await ownerProofGate(env, claims, '/v1/device/logout-all'));
   if (blocked) return blocked;
   // جهاز جديد على الحساب لا يُخرج الأجهزة الأقدم منه فورًا: يتأجل إخراجها حتى تنتهي مهلة «لست أنا»
   const guard = await newDeviceGuard(env, claims, now);
@@ -551,9 +551,9 @@ async function deviceRef(env: Env, deviceId: string): Promise<string> {
 /** «أجهزتي»: الأجهزة الداخلة على هذا الحساب الآن، والجهاز الحالي معلَّم. */
 async function listDevices(env: Env, claims: { userId: string; deviceId: string }): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT device_id, label, created_at, last_used_at, admin_pending_at FROM trusted_devices
+    `SELECT device_id, label, created_at, last_used_at FROM trusted_devices
       WHERE user_id = ? AND revoked_at IS NULL ORDER BY last_used_at DESC LIMIT 50`,
-  ).bind(claims.userId).all<{ device_id: string; label: string | null; created_at: number; last_used_at: number; admin_pending_at: number | null }>();
+  ).bind(claims.userId).all<{ device_id: string; label: string | null; created_at: number; last_used_at: number }>();
   const devices = await Promise.all((results ?? []).map(async (row) => {
     const [platform, channel] = String(row.label ?? '').split(':');
     return {
@@ -563,19 +563,9 @@ async function listDevices(env: Env, claims: { userId: string; deviceId: string 
       addedAt: row.created_at,
       lastUsedAt: row.last_used_at,
       current: row.device_id === claims.deviceId,
-      admin: row.admin_pending_at === null,
     };
   }));
   return json({ devices });
-}
-
-/** الجهاز صاحب المرجع على هذا الحساب، أو null. */
-async function deviceByRef(env: Env, userId: string, ref: string): Promise<string | null> {
-  const { results } = await env.DB.prepare(
-    'SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL',
-  ).bind(userId).all<{ device_id: string }>();
-  for (const row of results ?? []) if ((await deviceRef(env, row.device_id)) === ref) return row.device_id;
-  return null;
 }
 
 /** يُخرج جهازًا واحدًا (ضاع أو بِيع) من هذا الحساب: جلسته تسقط فورًا، ولا إشعارات تصله. الجهاز الحالي يخرج بالخروج نفسه. */
@@ -583,7 +573,11 @@ async function revokeDevice(request: Request, env: Env, claims: { userId: string
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const ref = typeof body?.['ref'] === 'string' ? body['ref'] : '';
   if (!ref) return json({ error: 'bad_request' }, { status: 400 });
-  const target = await deviceByRef(env, claims.userId, ref);
+  const { results } = await env.DB.prepare(
+    'SELECT device_id FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL',
+  ).bind(claims.userId).all<{ device_id: string }>();
+  let target: string | null = null;
+  for (const row of results ?? []) if ((await deviceRef(env, row.device_id)) === ref) target = row.device_id;
   if (!target) return json({ error: 'unknown_device' }, { status: 404 });
   if (target === claims.deviceId) return json({ error: 'current_device' }, { status: 409 });
   // جهاز جديد على الحساب يُخرج جهازًا أقدم منه: يتأجل حتى تنتهي مهلة «لست أنا»
@@ -767,7 +761,7 @@ export default {
 
       const claims = await requireIdentity(request, env, now);
       if (!claims) return json({ error: 'unauthorized' }, { status: 401 }, cors);
-      const blocked = (await sessionGate(env, claims)) ?? (await adminDeviceGate(env, claims, path));
+      const blocked = (await sessionGate(env, claims)) ?? (await ownerProofGate(env, claims, path));
       if (blocked) return new Response(blocked.body, { status: blocked.status, headers: { ...JSON_HEADERS, ...cors } });
 
       if (path === '/v1/latest/collector-policy' && request.method === 'GET') {
@@ -805,11 +799,8 @@ export default {
         const response = await endMemberMembership(request, env, claims.userId, now, claims.deviceId);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
-      if ((path === APPROVE_DEVICE || path === PROVE_DEVICE) && request.method === 'POST' && (await isOwner(env, claims.userId))) {
-        const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-        const response = path === PROVE_DEVICE
-          ? await proveDevice(env, claims, body, now)
-          : await approveDevice(env, claims, body, (ref) => deviceByRef(env, claims.userId, ref));
+      if (path === PROVE_OWNER && request.method === 'POST' && (await isOwner(env, claims.userId))) {
+        const response = await proveOwner(env, claims, (await request.json().catch(() => null)) as Record<string, unknown> | null, now);
         return new Response(response.body, { status: response.status, headers: { ...JSON_HEADERS, ...cors } });
       }
       if (path === '/v1/server/meta' && (request.method === 'POST' || request.method === 'PATCH')) {
@@ -836,7 +827,7 @@ export default {
           const out = (await response.json()) as Record<string, unknown>;
           const event = await recordSecurityEvent(env, {
             userId: claims.userId, kind: out['hasPassword'] ? 'password_set' : 'password_removed', actorDeviceId: claims.deviceId,
-            actorAddedAt: guard.addedAt, prior, pendingRevocations: out['hasPassword'] ? guard.others : [], now,
+            actorAddedAt: guard.addedAt, prior, pendingRevocations: out['signOutOthers'] ? guard.others : [], now,
           });
           return json({ ...out, undoUntil: event.undoUntil }, {}, cors);
         }

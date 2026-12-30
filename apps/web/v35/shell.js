@@ -3584,6 +3584,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
       group('الأعضاء والملكية', [
         // قائمة واحدة للأعضاء وكل إجراءاتهم: كانتا شاشتين بنصّين متعارضين عن الحذف
         row('users', 'أعضاء الخادم', 'الأجهزة والإيقاف واستعادة الرمز والأرشفة والحذف', { value: String(membersCount), run: () => void openAdminPanel() }),
+        // اقتراح لا شرط (قرار المالك): بلا كلمة مرور يدير الخادم أي جهاز دخل حسابك
+        sync.user?.hasPassword ? null : row('shield', 'احمِ ملكيتك بكلمة مرور', 'اختياري. تُكتب مرة واحدة على كل جهاز جديد', { run: openPasswordSheet }),
       ]);
 
       // الخادم الشخصي يُحدَّث من هنا (الأصلي ينشره CI): screens/server-update.js

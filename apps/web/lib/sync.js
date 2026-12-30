@@ -1809,6 +1809,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       get baseUrl() { return baseUrl; },
       get user() { return user; }, set user(v) { user = v; },
       get refreshSession() { return refreshSession; },
+      get proveOwner() { return proveOwner; },
       get emit() { return emit; },
     }));
   }
@@ -1816,7 +1817,27 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
   function rememberPinDigits() { return syncAccountLifecycleSection().rememberPinDigits.apply(this, arguments); }
 
   /** لوحة المالك (/v1/admin/*): الشارة يفحصها الخادم؛ هنا النقل وتجديد الجلسة فقط. */
+  /**
+   * على حساب المالك كلمة مرور لم يثبتها هذا الجهاز (كان داخلًا قبل وضعها): تُطلب مرة واحدة عند أول فتح للإدارة، ثم يكمل
+   * ما طلبه. الواجهة تعرض الخانة وتستدعي `verify(password)`، وترجع true إن قُبلت. نداءان معًا = خانة واحدة.
+   */
+  let ownerPrompt = null;
+  let proving = null;
+  let declinedAt = 0;
+  function proveOwner() {
+    // أغلق الخانة: بقية نداءات الشاشة نفسها لا تفتحها ثانية
+    if (!ownerPrompt || Date.now() - declinedAt < 1500) return Promise.resolve(false);
+    proving ??= Promise.resolve(ownerPrompt((password) => adminCall('prove-owner', { password }))).then(Boolean, () => false).then((ok) => { proving = null; if (!ok) declinedAt = Date.now(); return ok; });
+    return proving;
+  }
+  const needsOwnerPassword = (out) => out?.data?.error === 'owner_password_required';
+
   async function adminCall(path, body = null, method = body ? 'POST' : 'GET') {
+    const out = await adminRequest(path, body, method);
+    return needsOwnerPassword(out) && (await proveOwner()) ? adminRequest(path, body, method) : out;
+  }
+
+  async function adminRequest(path, body, method) {
     const send = () => serverFetch(baseUrl, `/v1/admin/${path}`, {
       method,
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -1970,6 +1991,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       const out = await request('/v1/membership/pending');
       return Array.isArray(out?.requests) ? out.requests : [];
     } catch (error) {
+      if (strict && error?.translationError === 'owner_password_required' && (await proveOwner())) return pendingMembershipRequests({ strict });
       if (strict) throw error;
       return [];
     }
@@ -2061,6 +2083,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
       const out = await request('/v1/server/invites');
       return Array.isArray(out?.invites) ? out.invites : [];
     } catch (error) {
+      if (strict && error?.translationError === 'owner_password_required' && (await proveOwner())) return listServerInvites({ strict });
       if (strict) throw error;
       return [];
     }
@@ -2355,6 +2378,7 @@ export function createSync({ baseUrl, deviceIdProvider = nativeStableDeviceId, s
     createServerInvite,
     revokeServerInvite,
     adminCall,
+    setOwnerPrompt(fn) { ownerPrompt = fn; },
     deleteAccount,
     restoreAccount,
     commitDeletion,

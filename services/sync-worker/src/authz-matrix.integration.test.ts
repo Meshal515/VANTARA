@@ -150,8 +150,8 @@ describe('مصفوفة الصلاحيات: كل مسار في الخادم', () 
 /**
  * - public: بلا جلسة، له برهانه الخاص أو بياناته عامة.
  * - self:   بجلسة، يقرأ ويكتب حساب صاحب الجلسة وحده، وما يشاركه الأعضاء بإذن صاحبه.
- * - secret: مثل self، ولحساب المالك من جهاز إداري فقط (أسرار الحساب وأجهزته).
- * - owner:  مالك الخادم من جهاز إداري فقط.
+ * - secret: مثل self، ولحساب المالك من جهاز أثبت كلمة مروره إن وُضعت (أسرار الحساب وأجهزته).
+ * - owner:  مالك الخادم، من جهاز أثبت كلمة مروره إن وُضعت.
  * - gone:   مسار متقاعد: لا يعطي شيئًا لأحد (410 أو 404).
  * - prefix: بادئة في الموجّه؛ مساراتها مذكورة بأسمائها.
  * مسار جديد في الكود غير مذكور هنا يُفشل الاختبار حتى يُصنَّف.
@@ -171,16 +171,17 @@ const CLASS: Record<Kind, string[]> = {
   ],
   secret: ['/v1/account/password', '/v1/pin', '/v1/accounts/delete', '/v1/accounts/archive', '/v1/device/logout-all', '/v1/devices/revoke', '/v1/trust/add', '/v1/trust/issue-code'],
   owner: [
-    '/v1/accounts/create', '/v1/admin/accounts', '/v1/admin/approve-device', '/v1/admin/collector-policy', '/v1/admin/delete', '/v1/admin/end-membership',
-    '/v1/admin/pin-key', '/v1/admin/prove-device', '/v1/admin/signout', '/v1/admin/suspend', '/v1/admin/undelete', '/v1/membership/decide',
+    '/v1/accounts/create', '/v1/admin/accounts', '/v1/admin/collector-policy', '/v1/admin/delete', '/v1/admin/end-membership',
+    '/v1/admin/pin-key', '/v1/admin/prove-owner', '/v1/admin/signout', '/v1/admin/suspend', '/v1/admin/undelete', '/v1/membership/decide',
     '/v1/membership/pending', '/v1/server/invites', '/v1/server/invites/revoke', '/v1/server/meta',
   ],
   gone: ['/v1/device/approve', '/v1/device/claim', '/v1/device/pair', '/v1/device/pending', '/v1/device/recover', '/v1/device/request'],
   prefix: ['/v1/admin/', '/v1/device/', '/v1/together/', '/v1/translate/'],
 };
 const METHODS = ['GET', 'POST', 'PATCH', 'DELETE'] as const;
-/** ما يُثبت به الجهاز نفسه أنه إداري: يُسمح به من جهاز غير إداري، ويطلب كلمة المرور. */
-const PROVES_ITSELF = '/v1/admin/prove-device';
+/** ما يثبت به الجهاز كلمة مرور المالك: يُسمح به قبل إثباتها، ويطلبها. ووضع كلمة المرور يطلب الحالية بنفسه. */
+const PROVES_ITSELF = '/v1/admin/prove-owner';
+const ASKS_ITSELF = '/v1/account/password';
 const SECRET_TEXT = 'علامة-خاصة-بالعضو-الآخر';
 
 /** كل نص مسار في كود الخادم، بأي صيغة كُتب (مقارنة، قائمة، ثابت)، لا المقارنات المباشرة وحدها. */
@@ -216,10 +217,10 @@ async function matrixWorld() {
     if (!created.ok) throw new Error('account');
     return created.account.userId;
   };
-  const device = async (deviceId: string, userId: string, pending: number | null = null) => {
+  const device = async (deviceId: string, userId: string) => {
     const credential = `${deviceId}-credential-at-least-32-chars`;
-    db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at, admin_pending_at) VALUES (?, ?, ?, 1, 1, NULL, ?)')
-      .run(deviceId, userId, await hashDeviceSecret(credential, PEPPER), pending);
+    db.prepare('INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at) VALUES (?, ?, ?, 1, 1, NULL)')
+      .run(deviceId, userId, await hashDeviceSecret(credential, PEPPER));
     return (JSON.parse((await send('POST', '/v1/session', null, { userId, deviceId, deviceCredential: credential })).text) as { token: string }).token;
   };
   const memberId = await person('member_mx');
@@ -227,7 +228,7 @@ async function matrixWorld() {
   const tokens = {
     member: await device('member-device-0001', memberId),
     revoked: await device('revoked-device-0001', memberId),
-    ownerLimited: await device('owner-second-00001', ownerId, 1),
+    ownerLimited: await device('owner-second-00001', ownerId),
     ownerAdmin: boot.token,
   };
   await device('other-device-00001', otherId);
@@ -241,10 +242,12 @@ async function matrixWorld() {
   seed('INSERT INTO rafiq_conversations (id, user_id, summary, created_at, updated_at) VALUES (?, ?, ?, 1, 1)', 'conv-1', otherId, SECRET_TEXT);
   seed("INSERT INTO rafiq_messages (id, conversation_id, user_id, role, content, created_at) VALUES ('msg-1', 'conv-1', ?, 'user', ?, 1)", otherId, SECRET_TEXT);
   seed('INSERT INTO notifications (id, user_id, kind, body, created_at, rev) VALUES (?, ?, ?, ?, ?, 1)', 'note-1', otherId, 'MESSAGE', SECRET_TEXT, Date.now());
-  const heal = db.prepare("UPDATE trusted_devices SET revoked_at = CASE WHEN device_id = 'revoked-device-0001' THEN 1 ELSE NULL END, admin_pending_at = CASE WHEN device_id = 'owner-second-00001' THEN 1 ELSE NULL END");
+  const heal = db.prepare("UPDATE trusted_devices SET revoked_at = CASE WHEN device_id = 'revoked-device-0001' THEN 1 ELSE NULL END, owner_proven_at = CASE WHEN device_id = 'owner-second-00001' THEN NULL ELSE 1 END");
+  // المالك عليه كلمة مرور لم يثبتها جهازه الثاني
+  const password = db.prepare("INSERT INTO account_passwords (user_id, password_hash, salt, iterations, failed, locked_until, updated_at) VALUES (?, 'x', 'x', 1, 0, 0, 1)");
   const alive = db.prepare("UPDATE accounts SET lifecycle = 'ACTIVE', suspended_at = NULL, purge_after = NULL, archived_at = NULL, delete_requested_at = NULL, delete_requested_by = NULL");
   /** كل دور يبدأ كل نداء من الحال نفسها: نداء سابق (خروج، حذف) لا يغيّر حكم التالي. */
-  const reset = () => { heal.run(); alive.run(); db.prepare('DELETE FROM account_pins').run(); db.prepare('DELETE FROM account_passwords').run(); };
+  const reset = () => { heal.run(); alive.run(); db.prepare('DELETE FROM account_pins').run(); db.prepare('DELETE FROM account_passwords').run(); password.run(ownerId); };
   /** كل صفوف العضو الآخر في كل جدول، بلا أرقام المزامنة. */
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => t.name)
     .filter((name) => !name.startsWith('sqlite_'));
@@ -270,7 +273,7 @@ describe('المصفوفة: كل مسار مصنّف، وكل دور يأخذ ح
     expect([...kindOf.keys()].filter((path) => !inCode.includes(path))).toEqual([]);
   });
 
-  it('عضو، وجهاز مطرود، ومالك من جهاز غير إداري، ومالك إداري، وعميل قديم: كل مسار بكل طريقة', async () => {
+  it('عضو، وجهاز مطرود، ومالك من جهاز لم يثبت كلمة مروره، ومالك أثبتها، وعميل قديم: كل مسار بكل طريقة', async () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = async () => { throw new TypeError('no network in tests'); };
     try {
@@ -297,10 +300,10 @@ describe('المصفوفة: كل مسار مصنّف، وكل دور يأخذ ح
           const anonymous = await as(null);
           if (kind !== 'public' && ok(anonymous.status)) say('بلا دخول', anonymous);
           const limited = await as('ownerLimited');
-          if ((kind === 'owner' || kind === 'secret') && path !== PROVES_ITSELF && limited.status !== 404 && !limited.text.includes('admin_device_required')) say('مالك، جهاز غير إداري', limited);
-          if (path === PROVES_ITSELF && ok(limited.status)) say('مالك، جهاز غير إداري', limited);
+          if ((kind === 'owner' || kind === 'secret') && path !== PROVES_ITSELF && path !== ASKS_ITSELF && limited.status !== 404 && !limited.text.includes('owner_password_required')) say('مالك، جهاز لم يثبت', limited);
+          if ((path === PROVES_ITSELF || path === ASKS_ITSELF) && ok(limited.status)) say('مالك، جهاز لم يثبت', limited);
           const admin = await as('ownerAdmin');
-          if (kind === 'owner' && (admin.status === 401 || admin.status === 403)) say('مالك إداري', admin);
+          if (kind === 'owner' && (admin.status === 401 || admin.status === 403) && path !== PROVES_ITSELF) say('مالك إداري', admin);
           if (admin.text.includes(SECRET_TEXT)) say('مالك يرى بيانات عضو الخاصة', admin);
           const old = await as('member', { 'x-vantara-version': '0.0.100', 'x-vantara-platform': 'android', 'x-vantara-channel': 'stable' });
           // /v1/device/ مفتوح للنسخ القديمة: خروج من الأجهزة يُنقص الصلاحية ولا يزيدها

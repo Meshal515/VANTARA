@@ -293,33 +293,35 @@ describe('real journeys against the real server', () => {
     expect(server.refused).toEqual([]);
   }, 60_000);
 
-  it('setting a password signs every other device out: each enters it once, with no PIN question then, and its PIN after that; a trusted device with its PIN resets a forgotten one', async () => {
+  // تغيّر مقصود (قرار المالك، 30 ديسمبر 2026: «من دخل الخادم مرة فهو فيه»): وضع كلمة المرور كان يُخرج كل جهاز آخر
+  it('setting or changing a password puts nobody out; a new device types it once, and its PIN is only for the account picker', async () => {
     const server = await realServer();
     const userId = await memberAccount(server, 'pw_member');
     const phoneA = phoneApp('android-phone-a-0001');
     const phoneB = phoneApp('android-phone-b-0002');
     const serverId = await returnToAccount(server, phoneA, userId);
-    expect(await returnToAccount(server, phoneB, userId)).toBe(serverId);
-
-    // الجوال A يضع كلمة سر (بـPIN، لا كلمة سر قبلها)
+    await returnToAccount(server, phoneB, userId);
     const set = await phoneA.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('first-password-1', null, '2468'));
     expect(set.ok).toBe(true);
-    // A وضعها فيبقى داخلًا بـPIN وحده؛ B خرج: PIN وحده لا يكفي، وكلمة السر وحدها تكفي (القرار 4: الـPIN لشاشة الاختيار؛ كان يُسأل عن الاثنين)
-    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
-    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBe('password_required');
-    expect(await phoneB.signIn(server, serverId, userId, null, 'first-password-1')).toBeNull();
-    // بعد المرة الأولى: PIN وحده على B
-    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
-
-    // نسي كلمة السر: من جهاز موثوق، PIN يكفي لكلمة جديدة. B أحدث على الحساب من A، فإخراج A يتأجل لمهلة «لست أنا»
-    const reset = await phoneB.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('second-password-2', null, '2468'));
-    expect(reset.ok).toBe(true);
-    expect(reset.data?.undoUntil).toBeGreaterThan(Date.now());
-    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
+    // الجهازان الداخلان كما كانا: لا كلمة مرور تُطلب من أيهما، الآن ولا بعد مهلة «لست أنا»
     const { completeSecurityEvents, UNDO_WINDOW_MS } = await import('../../../services/sync-worker/src/security-events.ts');
     await completeSecurityEvents(server.t.env, Date.now() + UNDO_WINDOW_MS + 1000);
-    expect(await phoneA.signIn(server, serverId, userId, '2468', 'first-password-1')).toBe('password_wrong');
-    expect(await phoneA.signIn(server, serverId, userId, '2468', 'second-password-2')).toBeNull();
+    expect(await phoneA.signIn(server, serverId, userId, '2468')).toBeNull();
+    expect(await phoneB.signIn(server, serverId, userId, '2468')).toBeNull();
+
+    const phoneC = phoneApp('android-phone-c-0003');
+    const joined = await phoneC.requestToJoin(server);
+    await server.approveAll();
+    await phoneC.checkPending(server, joined.id);
+    expect(await phoneC.signIn(server, serverId, userId, '2468')).toBe('password_required');
+    expect(await phoneC.signIn(server, serverId, userId, null, 'first-password-1')).toBeNull();
+    expect(await phoneC.signIn(server, serverId, userId, '2468')).toBeNull();
+
+    // نسي كلمة السر: من جهاز داخل، PIN يكفي لكلمة جديدة، والبقية داخلون
+    const reset = await phoneB.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('second-password-2', null, '2468'));
+    expect(reset.ok).toBe(true);
+    await completeSecurityEvents(server.t.env, Date.now() + 2 * UNDO_WINDOW_MS);
+    for (const phone of [phoneA, phoneB, phoneC]) expect(await phone.signIn(server, serverId, userId, '2468')).toBeNull();
     expect(server.refused).toEqual([]);
   });
 
@@ -416,25 +418,7 @@ describe('real journeys against the real server', () => {
     expect(server.refused).toEqual([]);
   });
 
-  it('a password set from a device new to the account signs the older devices out only when the «not me» window ends', async () => {
-    const server = await realServer();
-    const userId = await memberAccount(server, 'not_me_pw');
-    const older = phoneApp('android-older-pw-01');
-    const newer = phoneApp('android-newer-pw-01');
-    const serverId = await returnToAccount(server, older, userId);
-    await returnToAccount(server, newer, userId);
-    const set = await newer.withSession(server, serverId, userId, '2468', (sync) => sync.setPassword('newer-password-1', null, '2468'));
-    expect(set.ok).toBe(true);
-    // داخل المهلة: الجهاز الأقدم ما زال داخلًا برمزه
-    expect(await older.signIn(server, serverId, userId, '2468')).toBeNull();
-    const { completeSecurityEvents, UNDO_WINDOW_MS } = await import('../../../services/sync-worker/src/security-events.ts');
-    await completeSecurityEvents(server.t.env, Date.now() + UNDO_WINDOW_MS + 1000);
-    // بعدها: يكتب كلمة المرور مرة كأي جهاز
-    expect(await older.signIn(server, serverId, userId, '2468')).toBe('password_required');
-    expect(await older.signIn(server, serverId, userId, '2468', 'newer-password-1')).toBeNull();
-  });
-
-  it('the owner opens their account on a second phone: it works like any account, and manages the server only after «it was me» on the first phone', async () => {
+  it('the owner on two phones: nothing is asked without a password; once one is set, the phone that was already in types it once to manage', async () => {
     const server = await realServer();
     const ownerId = server.t.db.prepare("SELECT user_id FROM accounts WHERE badge = 'owner'").get().user_id;
     const first = phoneApp('android-owner-first-01');
@@ -444,20 +428,29 @@ describe('real journeys against the real server', () => {
     const saved = await second.requestToJoin(server);
     await server.approveAll();
     await second.checkPending(server, saved.id);
-    const manage = (app) => app.withSession(server, saved.id, ownerId, null, async (sync) => {
-      await sync.pull();
-      return { status: (await sync.adminCall('accounts')).status, signedIn: sync.signedIn };
+    const asked = [];
+    const manage = (app, answers = []) => app.withSession(server, saved.id, ownerId, null, async (sync) => {
+      sync.setOwnerPrompt(async (verify) => {
+        for (const answer of answers) { asked.push(answer); if ((await verify(answer)).ok) return true; }
+        asked.push('closed');
+        return false;
+      });
+      // قائمتان وإجراء معًا: خانة واحدة لا ثلاث
+      const [panel, requests, meta] = await Promise.all([sync.adminCall('accounts'), sync.pendingMembershipRequests({ strict: true }).then(() => 200, (e) => e.status), sync.updateServerMeta({ name: 'العيال' })]);
+      return [panel.status, requests, meta.status];
     });
-    expect(await manage(second)).toEqual({ status: 403, signedIn: true });
-    expect((await manage(first)).status).toBe(200);
-    await first.withSession(server, saved.id, ownerId, null, async (sync) => {
-      const { createSecurityNotice } = await import('../screens/security-notice.js');
-      await createSecurityNotice({ getSync: () => sync }).check();
-      const mine = [...document.querySelectorAll('button')].find((b) => b.textContent === 'هذا أنا');
-      mine.click();
-      await vi.waitFor(() => expect(document.querySelector('.security-notice')).toBeNull());
-    });
-    expect((await manage(second)).status).toBe(200);
+    expect(await manage(second)).toEqual([200, 200, 200]);
+    expect(await manage(first)).toEqual([200, 200, 200]);
+    expect(asked).toEqual([]);
+
+    await first.withSession(server, saved.id, ownerId, null, (sync) => sync.setPassword('owner-password-1'));
+    expect(await manage(first)).toEqual([200, 200, 200]);
+    expect(asked).toEqual([]);
+    expect(await manage(second)).toEqual([403, 403, 403]); // أغلق الخانة: حسابه يعمل والإدارة تنتظر
+    expect(asked).toEqual(['closed']);
+    expect(await manage(second, ['wrong-one', 'owner-password-1'])).toEqual([200, 200, 200]);
+    expect(await manage(second)).toEqual([200, 200, 200]);
+    expect(asked).toEqual(['closed', 'wrong-one', 'owner-password-1']);
     expect(server.refused).toEqual([]);
   });
 

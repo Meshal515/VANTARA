@@ -337,7 +337,7 @@ export async function recoverOwner(request: Request, env: Env, now: number): Pro
       `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
        VALUES (?, ?, ?, ?, ?, NULL)
        ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
-         pin_grant_hash = NULL, admin_pending_at = NULL`,
+         pin_grant_hash = NULL, owner_proven_at = NULL`,
     ).bind(deviceId, owner.user_id, credentialHash, now, now),
     env.DB.prepare(
       `INSERT INTO server_memberships (device_id, user_id, member_token_hash, status, approved_by, created_at, ended_at, credential_hash)
@@ -347,8 +347,9 @@ export async function recoverOwner(request: Request, env: Env, now: number): Pro
     ).bind(deviceId, owner.user_id, memberTokenHash, now, credentialHash),
     env.DB.prepare(`UPDATE account_claims SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
     env.DB.prepare(`UPDATE membership_requests SET status = 'CANCELLED' WHERE device_id = ? AND status = 'PENDING'`).bind(deviceId),
-    // والرمز المنسي لا يحبسه: من نسيه ونسي كلمة المرور يضع رمزًا جديدًا ثم به كلمة مرور جديدة. يرجعان بـ«لست أنا»
+    // والرمز وكلمة المرور يسقطان، منسيين كانا أو وضعهما دخيل: المالك يضع غيرهما. يرجعان بـ«لست أنا» من جهاز أقدم
     env.DB.prepare('DELETE FROM account_pins WHERE user_id = ?').bind(owner.user_id),
+    env.DB.prepare('DELETE FROM account_passwords WHERE user_id = ?').bind(owner.user_id),
     // ومن بدأ حذف حسابه ثم استرد خادمه قبل المسح: الاسترداد يلغي الحذف
     env.DB.prepare(
       `UPDATE accounts SET lifecycle = 'ACTIVE', archived_at = NULL, archived_by = NULL, delete_requested_at = NULL, delete_requested_by = NULL, purge_after = NULL
@@ -879,8 +880,9 @@ export async function verifyPassword(
 }
 
 /**
- * كلمة السر تثبت صاحب الحساب على جهاز جديد، وPIN يفتحه على جهاز موثوق (قرار المالك، 4 ديسمبر 2026):
- * - وضعها أو تغييرها يُخرج كل جهاز آخر، فيكتبها أول مرة ثم PIN. الجهاز الذي وضعها أثبت نفسه فيبقى.
+ * كلمة السر تثبت صاحب الحساب على جهاز جديد، وPIN قفل شاشة اختيار الحساب:
+ * - وضعها أو تغييرها لا يُخرج أحدًا (قرار المالك، 30 ديسمبر 2026: لا يخرج جهاز إلا بقرار صريح). `signOutOthers: true`
+ *   يُخرج البقية معها. كانت تُخرجهم كلهم، فيجد صاحب الحساب جهازه الآخر «غير معتمد».
  * - نسيها: من جهاز موثوق (هذه جلسته) PIN الحساب يكفي لكلمة جديدة. من جهاز جديد لا يكفي PIN وحده.
  */
 export async function updatePassword(
@@ -910,6 +912,8 @@ export async function updatePassword(
   if (typeof newPassword !== 'string' || newPassword.length < 6 || newPassword.length > 128) {
     return json({ error: 'bad_password' }, { status: 400 });
   }
+  const signOutOthers = body?.['signOutOthers'] === true;
+  const revokeNow = signOutOthers && !deferRevocation ? 1 : 0;
   const salt = randomHex(16);
   const hash = await pbkdf2Hex(newPassword, salt, env.VANTARA_DEVICE_PEPPER, PBKDF2_ITERATIONS);
   const revoked = await env.DB.batch([
@@ -919,14 +923,16 @@ export async function updatePassword(
        ON CONFLICT(user_id) DO UPDATE SET password_hash = excluded.password_hash, salt = excluded.salt,
          iterations = excluded.iterations, failed = 0, locked_until = 0, updated_at = excluded.updated_at`,
     ).bind(userId, hash, salt, PBKDF2_ITERATIONS, now),
-    // في الدفعة نفسها: لا لحظة تكون فيها كلمة السر الجديدة سارية وجهاز آخر ما زال داخلًا بدونها. من جهاز جديد
-    // على الحساب يتأجل الإخراج حتى تنتهي مهلة «لست أنا» (security-events.ts)
-    env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id != ? AND revoked_at IS NULL AND ? = 0`)
-      .bind(now, userId, claims.deviceId, deferRevocation ? 1 : 0),
-    env.DB.prepare(`DELETE FROM notify_devices WHERE user_id = ? AND (device_id IS NULL OR device_id != ?) AND ? = 0`)
-      .bind(userId, claims.deviceId, deferRevocation ? 1 : 0),
+    // إخراج البقية بطلب صريح، في الدفعة نفسها. من جهاز جديد على الحساب يتأجل حتى تنتهي مهلة «لست أنا» (security-events.ts)
+    env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ?, pin_grant_hash = NULL WHERE user_id = ? AND device_id != ? AND revoked_at IS NULL AND ? = 1`)
+      .bind(now, userId, claims.deviceId, revokeNow),
+    env.DB.prepare(`DELETE FROM notify_devices WHERE user_id = ? AND (device_id IS NULL OR device_id != ?) AND ? = 1`)
+      .bind(userId, claims.deviceId, revokeNow),
+    // من وضعها أثبتها (owner-proof.ts). والتغيير لا يسأل من أثبت من قبل؛ أول كلمة مرور تسأل البقية مرة عند الإدارة
+    env.DB.prepare('UPDATE trusted_devices SET owner_proven_at = CASE WHEN device_id = ? THEN ? WHEN ? = 1 THEN owner_proven_at END WHERE user_id = ?')
+      .bind(claims.deviceId, now, existing ? 1 : 0, userId),
   ]);
-  return json({ ok: true, hasPassword: true, signedOutDevices: revoked[1]?.meta?.changes ?? 0 });
+  return json({ ok: true, hasPassword: true, signedOutDevices: revoked[1]?.meta?.changes ?? 0, signOutOthers });
 }
 
 // ───────────────────────── 6. VANTARA Trust (Decoupled from Server Owner!) ─────────────────────────
@@ -1109,12 +1115,11 @@ export async function consumeTrustRecoveryCode(request: Request, env: Env, now: 
       `DELETE FROM notify_devices WHERE user_id = ? AND (device_id IS NULL OR device_id != ?)`,
     ).bind(account.user_id, deviceId),
     env.DB.prepare(
-      // رمز الصديق يعيد الحساب، ولا يعطي إدارة الخادم (admin-devices.ts)
-      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at, admin_pending_at)
-       VALUES (?, ?, ?, ?, ?, NULL, ?)
+      `INSERT INTO trusted_devices (device_id, user_id, credential_hash, created_at, last_used_at, revoked_at)
+       VALUES (?, ?, ?, ?, ?, NULL)
        ON CONFLICT(device_id, user_id) DO UPDATE SET credential_hash = excluded.credential_hash, last_used_at = excluded.last_used_at, revoked_at = NULL,
-         pin_grant_hash = NULL, admin_pending_at = excluded.admin_pending_at`,
-    ).bind(deviceId, account.user_id, credentialHash, now, now, now),
+         pin_grant_hash = NULL`,
+    ).bind(deviceId, account.user_id, credentialHash, now, now),
     env.DB.prepare(
       // عضوية هذا الجهاز (قبلها المالك) تُربط بالحساب المسترد، ورمز عضوية جديد له؛ لا عضوية تُنشأ هنا
       `UPDATE server_memberships SET user_id = ?, member_token_hash = ?, credential_hash = ?
