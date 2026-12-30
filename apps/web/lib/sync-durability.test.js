@@ -3,7 +3,7 @@
  * السؤال في كل اختبار ما يجده المستخدم بعدها: القيمة على الخادم مرة واحدة، وظاهرة على جهازه حتى تصل.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { device, json, offline, realServer, settle } from '../test-support/real-sync.js';
+import { device, json, offline, realServer } from '../test-support/real-sync.js';
 
 afterEach(() => { vi.useRealTimers(); vi.doUnmock('../lib/config.js'); });
 
@@ -127,12 +127,12 @@ describe('a local account', () => {
     app.sync.enqueue(...read(1));
     app.sync.enqueue('usage.add', { activeMs: 5 * 60_000 });
     await app.sync.push();
-    await settle(20);
+    await app.idle();
     for (let i = 0; i < 4; i += 1) {
       app.kill();
       app = await open(dev);
       await app.sync.push();
-      await settle(20);
+      await app.idle();
     }
     expect([minutes(app.sync), count(app.sync)]).toEqual([5, 1]);
   });
@@ -204,16 +204,18 @@ describe('switching', () => {
     app.sync.enqueue(...read(1));
     let release;
     const held = new Promise((r) => { release = r; });
-    server.fault = onlyOps(async (init, next) => { const res = await next(); await held; return res; });
+    let landed;
+    const arrived = new Promise((r) => { landed = r; });
+    server.fault = onlyOps(async (init, next) => { const res = await next(); landed(); await held; return res; });
     const inFlight = app.sync.push({ force: true });
-    await settle(20);
+    await arrived;
     app.sync.dispose();
     server.fault = onlyOps(() => offline());
     const fresh = await dev.launch();
     fresh.sync.enqueue(...read(2));
     release();
     await inFlight;
-    await settle(20);
+    await fresh.idle();
     fresh.kill();
     server.fault = null;
     const last = await dev.launch();
@@ -277,7 +279,7 @@ describe('two phones at once', () => {
     const position = (ms, when) => ['position.set', { mediaKey: 'anime:1#ep:1', seriesRef: 'anime:1', positionMs: ms, durationMs: 1_400_000, at: when }];
     app.sync.enqueue(...position(100_000, at + 365 * 86_400_000));
     await app.sync.push({ force: true });
-    await settle(5);
+    await app.idle();
     app.sync.enqueue(...position(500_000, Date.now()));
     await app.sync.push({ force: true });
     expect(server.one('SELECT position_ms FROM playback_positions WHERE user_id = ?', userId).position_ms).toBe(500_000);
@@ -293,7 +295,7 @@ describe('storage', () => {
     server.fault = onlyOps(() => offline());
     dev.full = kind === 'localStorage full';
     bare.sync.enqueue(...read(1));
-    await settle(30);
+    await bare.idle();
     bare.kill();
     dev.full = false;
     server.fault = null;
@@ -306,7 +308,7 @@ describe('storage', () => {
 describe('the full review of the mirror', () => {
   it('a new phone that just downloaded everything does not download it again to check it', async () => {
     const { server, app } = await signedIn();
-    await settle(50);
+    await app.idle();
     expect(server.calls.filter((p) => p === '/v1/sync').length).toBeLessThanOrEqual(2);
     expect(app.sync.health().state).toBe('ok');
   });
@@ -318,7 +320,7 @@ describe('the full review of the mirror', () => {
     await app.sync.pull();
     server.db.exec("DELETE FROM library WHERE series_ref LIKE 'ext:lost%'; UPDATE sync_state SET rev = (SELECT MAX(rev) FROM library)");
     await app.sync.pull();
-    await settle(20);
+    await app.idle();
     app.sync.enqueue('library.add', { seriesRef: 'ext:after', seriesTitle: 'بعد' });
     await app.sync.push({ force: true });
     server.db.prepare("INSERT INTO library (user_id, series_ref, series_title, added_at, removed, rev) VALUES (?, 'ext:other-phone', 'x', 1, 0, 9000)").run(userId);
@@ -342,7 +344,7 @@ describe('the full review of the mirror', () => {
       vi.setSystemTime(Date.now() + 5 * 60_000);
       if (minute === 600) { day.kill(); day = await dev.launch(); }
       await day.sync.pull();
-      await settle(0);
+      await day.idle();
     }
     expect(reviews).toBeLessThanOrEqual(12); // محاولة كل 5 دقائق كانت 288 في اليوم، وطلبين لكل محاولة
   });

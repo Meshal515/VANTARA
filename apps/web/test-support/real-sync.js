@@ -61,13 +61,22 @@ export async function device(server, deviceId, userIds) {
   }
   // مخزن ويندوز الحقيقي (SQLite على القرص). `bridgeMs`: كلفة عبور الجسر لكل نداء (أندرويد وويندوز) عند القياس
   const latestDb = createSqliteLatestStore({ dir: mkdtempSync(join(tmpdir(), 'vantara-latest-')) });
+  // `eventMs`: كلفة كتابة كل حدث، والنداءات خلف بعضها كما في جسر أندرويد البطيء
+  let line = Promise.resolve();
   const bridge = {
     calls: 0,
     latestStore: async (request) => {
       bridge.calls += 1;
       const input = structuredClone(request);
-      if (dev.bridgeMs) await new Promise((resolve) => { setTimeout(resolve, dev.bridgeMs); });
-      return structuredClone(latestDb.call(input));
+      const run = async () => {
+        const ms = dev.bridgeMs + dev.eventMs * (input.args?.events?.length ?? 0);
+        if (ms) await new Promise((resolve) => { setTimeout(resolve, ms); });
+        return structuredClone(latestDb.call(input));
+      };
+      if (!dev.eventMs) return run();
+      const mine = line.then(run);
+      line = mine.catch(() => {});
+      return mine;
     },
   };
   const dev = {
@@ -75,6 +84,7 @@ export async function device(server, deviceId, userIds) {
     idb,
     bridge,
     bridgeMs: 0,
+    eventMs: 0,
     /** حذف التطبيق وإعادة تثبيته: لا يبقى إلا ما يعيده النظام (معرّف الجهاز) واعتماد جديد يُعتمد من جديد. */
     wipe() {
       for (const key of [...map.keys()]) if (!key.startsWith('vantara.device.')) map.delete(key);
@@ -85,7 +95,7 @@ export async function device(server, deviceId, userIds) {
     noIdb: false,
     /** تشغيلة جديدة للتطبيق على تخزين الجهاز كما هو الآن. `kill()` يوقف كل كتابة لاحقة منها. */
     async launch({ localMode = false, serverId = SERVER_ID } = {}) {
-      let dead = false;
+      let dead = false, busy = 0;
       const storage = {
         getItem: (k) => (map.has(k) ? map.get(k) : null),
         setItem: (k, v) => {
@@ -103,7 +113,14 @@ export async function device(server, deviceId, userIds) {
           request.addEventListener('success', () => {
             const db = request.result;
             const transaction = db.transaction.bind(db);
-            db.transaction = (...a) => { if (dead) throw new Error('killed'); return transaction(...a); };
+            db.transaction = (...a) => {
+              if (dead) throw new Error('killed');
+              const tx = transaction(...a);
+              busy += 1;
+              const over = () => { busy -= 1; };
+              tx.addEventListener('complete', over); tx.addEventListener('abort', over);
+              return tx;
+            };
           });
           return request;
         },
@@ -112,7 +129,7 @@ export async function device(server, deviceId, userIds) {
       vi.doMock('../lib/config.js', async (orig) => ({ ...(await orig()), clientVersionHeaders: () => ({ ...VERSION_HEADERS }) }));
       globalThis.localStorage = storage;
       globalThis.indexedDB = factory;
-      globalThis.fetch = server.fetch;
+      globalThis.fetch = async (...args) => { busy += 1; try { return await server.fetch(...args); } finally { busy -= 1; } };
       delete globalThis.Capacitor;
       delete globalThis.document;
       const { createSync } = await import('../lib/sync.js');
@@ -120,6 +137,8 @@ export async function device(server, deviceId, userIds) {
       await sync.ready;
       return {
         sync, storage,
+        /** ينتظر حتى لا يبقى طلب في الطريق ولا كتابة مفتوحة (يُقاس بدورات الحلقة لا بالزمن، فالجهاز المحمّل لا يغيّره). */
+        async idle() { for (let quiet = 0; quiet < 10; quiet = busy ? 0 : quiet + 1) await new Promise((resolve) => { setImmediate(resolve); }); },
         kill() { dead = true; sync.dispose(); },
         /**
          * «آخر التحديثات» كما يربطها shell.js لهذا الحساب: المخزن الدائم، والمحرك (بلا مصادر هنا ما لم تُعط)، والخط الذي
@@ -139,7 +158,7 @@ export async function device(server, deviceId, userIds) {
           engine.connectUpdates(send);
           engine.connectLocalTimeline({ store, ready: () => true, mirror });
           runner = start ? runnerModule.startLatestRunner({ store, send: localMode ? null : send, providers, ...options }) : null;
-          return { store, send, runner, threads, groups: (section, n = 14) => view.latestGroups(section, n), stop: () => runner?.stop() };
+          return { store, send, runner, threads, mirror, groups: (section, n = 14) => view.latestGroups(section, n), stop: () => runner?.stop() };
         },
       };
     },
