@@ -261,15 +261,20 @@ export function createAddonRuntime({
           c.extra?.some((x) => x.name === "search") && !c.extra.some((x) => x.isRequired && x.name !== "search"),
         );
         const out = [];
-        for (const c of catalogs)
+        // كتالوج متعطل (المسلسلات مثلًا) لا يُسقط نتائج كتالوج سليم من الإضافة نفسها؛ يُرمى الخطأ إن فشلت كلها
+        let failure = null, answered = false;
+        for (const c of catalogs) {
+          let rows;
+          try {
+            rows = await a.catalog({ type: c.type, id: c.id, extra: { search: query } });
+          } catch (error) {
+            if (error?.name === "AbortError") throw error;
+            failure ??= error;
+            continue;
+          }
+          answered = true;
           out.push(
-            ...(
-              await a.catalog({
-                type: c.type,
-                id: c.id,
-                extra: { search: query },
-              })
-            ).map((x) => ({
+            ...rows.map((x) => ({
               id: x.id,
               url: x.id,
               title: x.name,
@@ -277,6 +282,8 @@ export function createAddonRuntime({
               type: x.type ?? c.type,
             })),
           );
+        }
+        if (failure && !answered) throw failure;
         return out;
       },
       async episodes(work, { signal } = {}) {
