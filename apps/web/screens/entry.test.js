@@ -174,3 +174,15 @@ describe('من رجع بعد خروج', () => {
     expect(text('.gate__question')).toBe('حساباتي');
   });
 });
+
+it('لوحة الأرقام: الحذف يسار الصفر تحت الـ7، ويبهت في مكانه حين لا يوجد ما يُحذف ولا يختفي', () => {
+  pinPad({ mode: 'enter', title: 'فهد', submit: vi.fn() });
+  const pad = document.querySelector('.vpin__pad'), cells = [...pad.children].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+  expect(cells).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'احذف رقمًا', '0', '']);
+  const erase = pad.children[9], filled = () => document.querySelectorAll('.vpin__dot--on').length;
+  expect(pad.classList.contains('vpin__pad--empty')).toBe(true);
+  pad.children[4].click();
+  expect([filled(), pad.classList.contains('vpin__pad--empty')]).toEqual([1, false]);
+  erase.click();
+  expect([filled(), pad.classList.contains('vpin__pad--empty')]).toEqual([0, true]);
+});
