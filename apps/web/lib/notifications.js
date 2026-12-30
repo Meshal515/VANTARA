@@ -169,6 +169,7 @@ export function describeNotification(row, actor = 'صديق') {
     case 'COMMENT_REPLY':
       return { title: `${actor} ردّ عليك`, body, group: 'social', image: null };
     default:
+      if (row?.kind === 'SYSTEM' && data?.r) return { title: `${actor} أبلغ عن مشكلة`, body, group: 'system', image: null };
       return { title: NOTIFICATION_LABELS[row?.kind] ?? 'إشعار', body, group: 'system', image: null };
   }
 }

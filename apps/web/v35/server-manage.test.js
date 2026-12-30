@@ -226,6 +226,7 @@ describe('صفحة «إدارة الخادم»', () => {
   it('صورة رفضها الخادم (400 invalid_avatar): يُقال إن الصورة هي السبب، لا «حاول مجددًا»', async () => {
     const { manageError } = await import('./shell/server-manage.js');
     expect(manageError({ ok: false, status: 400, data: { error: 'invalid_avatar' } }, 'تعذّر حفظ الاسم والصورة. حاول مجددًا')).toBe('الخادم لم يقبل هذه الصورة. اختر صورة أخرى');
+    expect(manageError({ ok: false, status: 403, data: { error: 'owner_password_required' } })).toContain('كلمة مرور المالك');
   });
   it('خبر من الخلفية (ترجمة، تشخيص) لا يمسح اسم خادم يُكتب، ويحدّث بقية الصفحات', () => {
     expect(refresh, 'refreshSettings موجودة').toContain('renderSettings()');

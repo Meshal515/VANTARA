@@ -29,7 +29,7 @@
  * يحسب البصمة من بايتات ملفات `SHELL` ويفشل إن خالفت المكتوب هنا، فتعديلُ
  * ملف قشرةٍ بلا تحديثها يكسر البناء — وهو بالضبط وقت إبطال الكاش.
  */
-const SHELL_DIGEST = '88b6a2c623b1f38edd934cd199544965d3ab3cff3823a7ee6ce09df296e36792';
+const SHELL_DIGEST = 'a751b733da48229e93b6200cbc038ec746a295c806eb7be0a9347c3bd869d5f9';
 
 const VERSION = `vantara-shell-${SHELL_DIGEST.slice(0, 16)}`;
 
@@ -94,7 +94,6 @@ const SHELL = [
   '/icons/logo-folded.png',
   '/',
   '/app.js',
-  '/reader.js',
   '/styles.css',
   '/lib/sync.js',
   '/lib/sync/local-read.js',
@@ -122,7 +121,6 @@ const SHELL = [
   '/lib/silk-palette.js',
   '/lib/gate-policy.js',
   '/lib/frame.js',
-  '/lib/content-api.js',
   '/lib/notifications.js',
   '/lib/phone-notify.js',
   '/lib/celebrate.js',
@@ -133,7 +131,6 @@ const SHELL = [
   '/lib/back-exit.js',
   '/lib/request-pace.js',
   '/lib/usage-meter.js',
-  '/lib/report.js',
   '/screens/accounts.js',
   '/screens/gate-carousel.js',
   '/screens/welcome.js',
@@ -238,6 +235,7 @@ const SHELL = [
   '/v35/shell/mark-chapters.js',
   '/v35/shell/chapter-translation.js',
   '/v35/shell/work-page.js',
+  '/v35/shell/work-verify.js',
   '/v35/shell/manga-banner.js',
   '/v35/shell/home.js',
   '/v35/shell/cards.js',
@@ -281,6 +279,7 @@ const SHELL = [
   '/v35/profile.js',
   '/v35/profile-theme.js',
   '/v35/profile-top.js',
+  '/v35/problem-report.js',
   '/v35/profile-color.js',
   '/v35/profile-color-picker.js',
   '/v35/profile-contrast.js',
@@ -375,6 +374,7 @@ const SHELL = [
   '/v35/unified-search.js',
   '/v35/library-model.js',
   '/v35/work-menu.js',
+  '/v35/human-sources.js',
   '/v35/downloads.js',
   '/v35/downloads/manage.js',
   '/v35/downloads/details.js',
@@ -438,6 +438,7 @@ const SHELL = [
   '/addons/latest-providers.js',
   '/lib/follow-time.js',
   '/lib/watch-position.js',
+  '/lib/watch-recovery.js',
   '/lib/storage-relief.js',
   '/lib/extensions-transfer.js',
   '/lib/extension-sync.js',

@@ -292,6 +292,20 @@ describe('exit freezes scroll-linked depth layers as drawn (no snap before the e
   });
 });
 
+describe('waiting animations on the leaving page', () => {
+  it('resume only if still paused: one that CSS cancelled meanwhile is never revived on a page about to be removed', () => {
+    const make = () => { const x = { effect: { target: { isConnected: true } }, playState: 'running', currentTime: 5, pause: vi.fn(() => { x.playState = 'paused'; }), play: vi.fn() }; return x; };
+    const kept = make(), cancelled = make();
+    const a = page();
+    a.getAnimations = () => [kept, cancelled];
+    pageOut(a, { doc: doc() });
+    cancelled.playState = 'idle'; // انتهى انتظار الهيكل فأزال CSS نبضه أثناء المغادرة
+    finishPageMotion();
+    expect(kept.play).toHaveBeenCalledTimes(1);
+    expect(cancelled.play).not.toHaveBeenCalled();
+  });
+});
+
 describe('the push is measured when the motion really starts (after the gate), not when it is requested', () => {
   it('a page built while the gate waits is pushed from its final layout', async () => {
     const { p, hero } = work();

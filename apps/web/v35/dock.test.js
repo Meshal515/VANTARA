@@ -751,3 +751,27 @@ describe('approved navigation markup', () => {
     expect(doc.querySelector('#drawerFooter')).not.toBeNull();
   });
 });
+
+describe('destroy', () => {
+  it('leaves nothing on the window or the document, so an old shell can be freed after an account switch', () => {
+    const live = new Set();
+    const track = (name, target) => {
+      const { addEventListener: on, removeEventListener: off } = target;
+      target.addEventListener = (type, fn) => { live.add(`${name} ${type}`); return on?.call(target, type, fn); };
+      target.removeEventListener = (type, fn) => { live.delete(`${name} ${type}`); return off?.call(target, type, fn); };
+      return () => { target.addEventListener = on; target.removeEventListener = off; };
+    };
+    document.body.innerHTML = '<div id="s"></div><nav id="b"><button class="nav" data-page="home"></button><button class="dock-switch"><span class="dock-sq" data-arg="manga"></span></button><button class="dock-opt" data-arg="manga"></button></nav>';
+    let observed = 0;
+    const before = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class { observe() { observed += 1; } disconnect() { observed -= 1; } };
+    const restore = [track('window', globalThis), track('document', document)];
+    try {
+      const dock = createDock({ bar: document.getElementById('b'), scrim: document.getElementById('s'), current: 'manga' });
+      expect(live.size).toBeGreaterThan(0);
+      dock.destroy();
+      expect([...live]).toEqual([]);
+      expect(observed).toBe(0);
+    } finally { for (const f of restore) f(); globalThis.ResizeObserver = before; }
+  });
+});

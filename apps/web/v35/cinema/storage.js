@@ -1,10 +1,11 @@
 // Extracted from cinema.js (createCinema) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import { isDurableArtUrl } from '../../lib/art.js';
-import { overlayAllPositions } from '../../lib/watch-position.js';
+import { cinemaPositionKey, overlayAllPositions } from '../../lib/watch-position.js';
 
 export function createCinemaStorage(ctx) {
   const { currentUser, deps, markAccount, readJson, slim, userKey, writeJson } = ctx;
+  // live: completeOnce, renderDetail, state
 
   // ───────────── التخزين المحلي ─────────────
 
@@ -37,7 +38,8 @@ export function createCinemaStorage(ctx) {
     },
   };
 
-  function recordWatch(m, season, n, position, duration, watchedRatio = null) {
+  /** `at`: وقت قياس سابق (lib/watch-recovery.js)؛ لا يجعل حلقته «آخر حلقة» إن شوهد بعدها غيرها. */
+  function recordWatch(m, season, n, position, duration, watchedRatio = null, at = null) {
     const all = watchAll();
     const w = all[m.id] ?? { ...slim(m), episodes: {} };
     Object.assign(w, slim(m));
@@ -47,15 +49,40 @@ export function createCinemaStorage(ctx) {
     const effectiveRatio = Number.isFinite(watchedRatio) ? watchedRatio : (duration > 0 ? position / duration : 0);
     const done = was || (duration > 0 && effectiveRatio >= 0.8);
     // `at` لكل حلقة: وقت القياس هنا، فيُقارن بموضع الحساب (الأحدث يفوز، ANX1)
-    w.episodes[ep] = { ...w.episodes[ep], position, duration, done, at: Date.now() };
+    w.episodes[ep] = { ...w.episodes[ep], position, duration, done, at: at ?? Date.now() };
     // اكتمال التشغيل علامة «شوهدت» في الحساب أيضًا (تتغلّب على إلغاء قديم من جهاز آخر)
     if (done && !was) markAccount(m, [[season ?? 0, n]], true);
-    w.season = season;
-    w.episode = n;
-    w.at = Date.now();
+    if (at === null || !(w.at > at)) {
+      w.season = season;
+      w.episode = n;
+      w.at = at ?? Date.now();
+    }
     all[m.id] = w;
     writeJson(userKey('watch', currentUser()), all);
   }
 
-  return { heroPick, positionClock, recordWatch, watchAll };
+  const deviceWatch = (userId) => readJson(userKey('watch', userId), {});
+  /**
+   * موضع شوهد والواجهة ميتة خلف المشغّل (lib/watch-recovery.js). مفتاح المشغّل للمسلسل «المعرّف:الموسم» وعنوانه ينتهي
+   * بالموسم نفسه (openAndPlay)؛ ومعرّف فيلم قد يحمل «:رقم» أيضًا، فالعنوان هو الفاصل.
+   */
+  const watchRecovery = {
+    locate(item, userId) {
+      const [, id, season] = /^(.+):(\d+)$/.exec(item.animeId) ?? [];
+      const suffix = ` · الموسم ${season}`;
+      const series = id != null && String(item.title ?? '').endsWith(suffix);
+      const key = series ? id : item.animeId;
+      const m = deviceWatch(userId)[key] ?? { id: key, type: series ? 'series' : 'movie', title: series ? item.title.slice(0, -suffix.length) : item.title, poster: item.poster ?? null };
+      const s = series ? Number(season) : 0, n = series ? item.episode : 1;
+      return { userId, m, season: s, n, seriesRef: `cinema:${key}`, positionKey: cinemaPositionKey(key, s, n) };
+    },
+    saved: ({ userId, m, season, n }) => deviceWatch(userId)[m.id]?.episodes?.[`${season}:${n}`] ?? null,
+    save({ m, season, n }, item, at, before) {
+      recordWatch(m, season, n, item.position, item.duration, item.watchedRatio, at);
+      if (item.watchedRatio >= 0.8 && !before?.done) ctx.completeOnce(m, m.type === 'series' ? season : null, n);
+      if (deps.currentPage?.() === 'cinema' && ctx.state.detail?.id === m.id) ctx.renderDetail(ctx.state.detail);
+    },
+  };
+
+  return { heroPick, positionClock, recordWatch, watchAll, watchRecovery };
 }

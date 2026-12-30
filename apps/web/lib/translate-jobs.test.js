@@ -237,3 +237,20 @@ it('advance translation never skips ahead of the first unfinished page',async()=
  await until(()=>runner.jobs()[0]?.status==='done');
  expect(calls.map(c=>c.meta.pageIndex)).toEqual([0,1,2,3,4]);
 });
+
+it('a runner whose shell was torn down stops, and never writes over the queue the next shell continues', async () => {
+  const gates = [];
+  const { deps, storage, calls } = fakeDeps({ pagesPer: 3, translate: () => new Promise((r) => gates.push(() => r({ translated: 1, from: 'model', saved: true }))) });
+  const old = createJobRunner(deps);
+  const job = old.add(createJob({ ref: 'ext:x', sourceId: 'weeb', rows: [row(1)], keyOf }));
+  await until(() => calls.length === 1);
+  old.dispose();
+  // القشرة الجديدة تكمل الطابور نفسه، ويحذف المستخدم العمل
+  const next = createJobRunner(deps);
+  next.cancel(job.id);
+  expect(readJobs(storage)).toEqual([]);
+  gates[0]();
+  await new Promise((r) => setTimeout(r, 30));
+  expect(calls).toHaveLength(1);
+  expect(readJobs(storage)).toEqual([]);
+});

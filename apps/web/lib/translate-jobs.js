@@ -205,6 +205,8 @@ export function createJobRunner(deps) {
   const now = deps.now ?? (() => Date.now());
   let jobs = readJobs(storage);
   let running = false;
+  // القشرة دُمّرت (تبديل حساب): قشرة جديدة تكمل الطابور نفسه من التخزين، فلا يترجم اثنان الصفحات نفسها ولا يكتب القديم فوق الجديد
+  let disposed = false;
   const listeners = new Set();
   const pageLists = new Map();
   const tries = new Map();
@@ -217,13 +219,16 @@ export function createJobRunner(deps) {
   let writeTimer = null;
   const writeNow = () => { clearTimeout(writeTimer); writeTimer = null; lastWrite = now(); writeJobs(jobs, storage); };
   const save = () => {
+    if (disposed) return;
     if (!jobs.some((j) => j.status === 'running') || now() - lastWrite >= SAVE_EVERY_MS) writeNow();
     else writeTimer ??= setTimeout(writeNow, Math.max(0, SAVE_EVERY_MS - (now() - lastWrite)));
     for (const fn of listeners) fn(jobs);
   };
-  globalThis.addEventListener?.('pagehide', () => { if (writeTimer) writeNow(); });
+  const onPageHide = () => { if (writeTimer) writeNow(); };
+  globalThis.addEventListener?.('pagehide', onPageHide);
   const find = (id) => jobs.find((j) => j.id === id);
-  const active = () => jobs.find((j) => j.status === 'running');
+  const live = (job) => !disposed && job.status === 'running';
+  const active = () => jobs.find(live);
 
   function notify(job) {
     const p = progressOf(job);
@@ -264,12 +269,12 @@ export function createJobRunner(deps) {
       chapterNumber:Number.isFinite(ch.number) && ch.number>=0?ch.number:null,pageIndex:p,sourceLang:ch.row.lang ?? 'en',...(job.mode==='fast'?{speed:'fast'}:{})};
     const result=await lanes.add({key:`${job.id}:${c}:${p}`,chapterKey:ch.key,index:p,
       prepare:async()=> {
-        if(job.status!=='running') return {bypass:true,paused:true};
+        if(!live(job)) return {bypass:true,paused:true};
         const image=await engine.pageImage(ch.row.sourceId,list[p]);
         return {...await preparePage(image.src,meta,{via:'job',interactive:false}),image};
       },
       run:async({prepared,waitedMs,prepareMs,queuedAt})=> {
-        if(prepared?.paused || job.status!=='running') return {error:'paused'};
+        if(prepared?.paused || !live(job)) return {error:'paused'};
         return translatePage({sync,imagePath:prepared.image.path,prepareMs,waitMs:waitedMs,prepared,route:prepared.route,routeQueuedAt:queuedAt,via:'job'},prepared.image.src,meta);
       },
     });
@@ -294,7 +299,7 @@ export function createJobRunner(deps) {
         let blocked = null;
         let transient = false;
         const worker = async () => {
-          while (job.status === 'running' && !blocked) {
+          while (live(job) && !blocked) {
             const next = nextWork(job, busy);
             if (!next) return;
             // عدد الصفحات أولًا (عامل واحد يكفي؛ الباقون ينتظرون دورهم)
@@ -335,7 +340,7 @@ export function createJobRunner(deps) {
               code = 'offline';
             }
             busy.delete(tag);
-            if(code==='paused' && job.status!=='running') return;
+            if(disposed || (code==='paused' && job.status!=='running')) return;
             if (!code) {
               job.updatedAt = now();
               save();
@@ -358,6 +363,7 @@ export function createJobRunner(deps) {
           }
         };
         await Promise.all(Array.from({ length: lookahead }, worker));
+        if (disposed) return;
 
         if (blocked) {
           job.status = 'paused';
@@ -389,13 +395,23 @@ export function createJobRunner(deps) {
       }
     } finally {
       running = false;
-      if (!active()) void native.jobStop();
+      if (!disposed && !active()) void native.jobStop();
     }
   }
 
   return {
     jobs: () => jobs,
     forWork: (ref) => jobs.filter((j) => j.ref === ref && j.status !== 'canceled'),
+    /** القشرة تُدمَّر: ما ينتظر يُحفظ الآن، والحلقة تقف بعد صفحتها (محفوظة ببصمتها)، والمستمعون يُفكّون. */
+    dispose() {
+      if (disposed) return;
+      onPageHide();
+      const working = Boolean(active());
+      disposed = true;
+      if (working) void native.jobStop();
+      listeners.clear();
+      globalThis.removeEventListener?.('pagehide', onPageHide);
+    },
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);

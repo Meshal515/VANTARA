@@ -63,7 +63,7 @@ export function anilistFixture(body, o) {
   if (/(^|[\s{])Page\s*\(/.test(query)) data.Page = page;
   return { data };
 }
-function cinemetaFixture(url, o) {
+export function cinemetaFixture(url, o) {
   const u = new URL(url);
   const meta = (id, type) => ({
     id, type, name: `Fixture ${type === 'series' ? 'Series' : 'Movie'} ${id}`, poster: `${o}/__art/cover.svg`, background: `${o}/__art/wide.svg`, logo: `${o}/__art/logo.svg`,

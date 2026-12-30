@@ -5,13 +5,15 @@ import { createMangaBanner } from './manga-banner.js';
 // إطارات متتالية أثناء تمريرك ولا أحد يراها.
 describe('manga hero rotation', () => {
   let io;
+  let watching;
   const prev = {};
   beforeEach(() => {
     vi.useFakeTimers();
     prev.IO = globalThis.IntersectionObserver;
     prev.document = globalThis.document;
     globalThis.document = { hidden: false };
-    globalThis.IntersectionObserver = class { constructor(cb) { io = cb; } observe() {} };
+    globalThis.IntersectionObserver = class { constructor(cb) { io = cb; } observe() { watching += 1; } disconnect() { watching -= 1; } };
+    watching = 0;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -29,7 +31,7 @@ describe('manga hero rotation', () => {
     });
     banner.bindHero();
     banner.restartHero();
-    return state;
+    return Object.assign(state, { banner });
   };
 
   it('does not turn while the hero is scrolled off screen', () => {
@@ -46,5 +48,19 @@ describe('manga hero rotation', () => {
     io([{ isIntersecting: true }]);
     vi.advanceTimersByTime(5200);
     expect(state.heroIndex).toBe(1);
+  });
+
+  it('destroy stops the timer, the observer and the window listener', () => {
+    const live = new Set();
+    const prevOn = globalThis.addEventListener, prevOff = globalThis.removeEventListener;
+    globalThis.addEventListener = (type, fn) => live.add(fn);
+    globalThis.removeEventListener = (type, fn) => live.delete(fn);
+    try {
+      const state = make();
+      expect([live.size, watching]).toEqual([1, 1]);
+      state.banner.destroy();
+      vi.advanceTimersByTime(5200 * 2);
+      expect([live.size, watching, state.heroIndex]).toEqual([0, 0, 0]);
+    } finally { globalThis.addEventListener = prevOn; globalThis.removeEventListener = prevOff; }
   });
 });

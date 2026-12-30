@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readMangaBanner } from './design-stage.mjs';
+import { recoverWatchJourney } from './watch-stage.mjs';
+import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
 import { endReturn, returnAfterAbsence } from './latest-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
 import { askRemovedAddon, closeRepositoryQuestion, closeSiteCheck, installRealSource, mountRepositoryQuestion, mountSiteCheck, openRealSource, readRepositoryQuestion, readSiteCheck, restartRepositoryQuestion } from './addons-stage.mjs';
@@ -680,6 +682,18 @@ await journey('إضافة Stremio أُزيلت من موقعها (30 ديسمب�
   const out = await page.evaluate(askRemovedAddon);
   if (out.status !== 404) throw new Error('رقم الخطأ لم يصل: ' + JSON.stringify(out));
   return out;
+});
+
+// تنشئ حسابًا محليًا وتعيد تشغيل التطبيق: ما بعدها يعمل من داخل الحساب، لا على شاشة الترحيب
+await journey('مشاهدة ماتت الواجهة خلفها (30 ديسمبر): الموضع المحفوظ في أندرويد يعود للواجهة عند الإقلاع ويُقرّ', () => recoverWatchJourney({ device, pkg: PKG }));
+
+await journey('أبلغ عن مشكلة (30 ديسمبر): ورقة بخانة واحدة، والمسودة تبقى، و«أُرسل» بعد إقرار الخادم فقط', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.querySelector('#home.active'), null, { timeout: 45_000 });
+  const local = await page.evaluate(reportFromSettings);
+  const server = await page.evaluate(reportToServer);
+  judgeReport(local, server);
+  return { local, said: server.after };
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));

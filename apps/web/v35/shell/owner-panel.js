@@ -513,46 +513,6 @@ export function createOwnerPanel(ctx) {
     });
   }
 
-  function openProblemSheet() {
-    const api = deps.settings;
-    ctx.openSheet((body) => {
-      body.append(el('h3', null, 'بلّغ عن مشكلة'));
-      body.append(el('p', null, 'اختر نوعها واكتب اللي صار إن حبيت.'));
-      let kind = api.reportKinds[0]?.[0];
-      const chips = el('div', 'report-kinds');
-      for (const [value, label] of api.reportKinds) {
-        const c = el('button', 'chip-btn', label);
-        c.type = 'button';
-        c.setAttribute('aria-pressed', String(value === kind));
-        c.onclick = () => {
-          kind = value;
-          chips.querySelectorAll('.chip-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
-        };
-        chips.append(c);
-      }
-      const note = el('textarea', 'search-input share-note');
-      note.rows = 3;
-      note.maxLength = 2000;
-      note.placeholder = 'وش صار؟ (اختياري)';
-      const send = el('button', 'btn btn-primary btn-block', 'أرسل البلاغ');
-      send.type = 'button';
-      send.onclick = async () => {
-        send.disabled = true;
-        send.textContent = 'جارٍ الإرسال…';
-        try {
-          await api.reportProblem(kind, note.value.trim());
-          ctx.closeSheet();
-          toast('وصل البلاغ، شكرًا');
-        } catch (error) {
-          send.disabled = false;
-          send.textContent = 'أرسل البلاغ';
-          toast(error?.status === 0 ? 'تعذّر الإرسال. حاول بعد شوي.' : 'تعذّر الإرسال. خادم المحتوى غير متاح.');
-        }
-      };
-      body.append(chips, note, send);
-    });
-  }
-
   function paintNotifyDots() {
     const unread = unreadNotifications();
     ctx.root.querySelectorAll('.notify-dot, .social-tab-dot').forEach((d) => (d.hidden = unread === 0));
@@ -560,5 +520,5 @@ export function createOwnerPanel(ctx) {
     paintRail();
   }
 
-  return { confirmDanger, exportBackup, hostOf, makePasswordField, openAdminPanel, openProblemSheet, openSettingsPane, paintNotifyDots, passwordStrength, promptAuthProof };
+  return { confirmDanger, exportBackup, hostOf, makePasswordField, openAdminPanel, openSettingsPane, paintNotifyDots, passwordStrength, promptAuthProof };
 }

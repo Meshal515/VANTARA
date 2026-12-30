@@ -15,7 +15,7 @@ import { agoAr } from '../updates-view.js';
 
 export function createChapterTranslation(ctx) {
   const { el, lookIs, openWork, renderChapters, renderTranslateToggle, sheetItem, sync, titleOf, toast, workFromRef } = ctx;
-  // live: closeSheet, openSheet, q, state, translationJobs
+  // live: closeSheet, openSheet, q, state, translationJobs, workVerify
 
   // ───────────────── ترجمة الفصول مقدمًا ─────────────────
   // زر الترجمة في صفحة العمل: الترجمة أثناء القراءة، أو تجهيز فصول كاملة في
@@ -443,14 +443,15 @@ export function createChapterTranslation(ctx) {
         }));
       }
       for (const f of failed) {
-        const b = el('div', 'sheet-item');
+        const b = el(f.needsVerification ? 'button' : 'div', 'sheet-item');
+        if (f.needsVerification) { b.type = 'button'; b.onclick = () => { ctx.closeSheet(); void ctx.workVerify.verifyWorkSource(f); }; }
         b.innerHTML = glyph('alert');
         b.querySelector('.icon').style.color = 'var(--warning)';
         b.append(el('span', null, displayName(f.label, f.sourceId)));
-        const c = el('span', null, f.reason ?? 'لم يرد في الوقت');
+        const c = el('span', null, f.needsVerification ? 'يطلب تحققًا · تحقّق' : f.reason ?? 'لم يرد في الوقت');
         c.style.cssText = 'margin-inline-start:auto;color:var(--text-3);font-size:var(--fs-meta)';
         b.append(c);
-        b.style.opacity = '.7';
+        if (!f.needsVerification) b.style.opacity = '.7';
         body.append(b);
       }
     });

@@ -177,3 +177,16 @@ it.each([
   expect(JSON.parse(memory.get('vantara.anime.watch.v2.user.viewer'))[246].episodes[1]).toMatchObject({position:60000,duration:1440000,done:localDone});
   cleanup?.();
 });
+
+it('destroy releases every engine event, so an account switch does not keep the old section alive', async () => {
+  vi.useFakeTimers();
+  const { window, document } = parseHTML('<html><body><main></main></body></html>');
+  vi.stubGlobal('window', window); vi.stubGlobal('document', document);
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} });
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  const anime = createAnime({ root: document.querySelector('main'), q: () => null, el, toast() {}, genreAr: s => s, openSheet() {}, closeSheet() {}, currentPage: () => 'home' });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(state.listeners.size).toBeGreaterThan(5);
+  anime.destroy();
+  expect([...state.listeners.keys()]).toEqual([]);
+});

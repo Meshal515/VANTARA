@@ -76,12 +76,12 @@ export function createAnimeAccount(sync) {
 
   /** «آخر المشاهدات»: مرة لكل حلقة في الجلسة، لا مع كل ثانية تشغيل. */
   const viewed = new Set();
-  function recordView(m, episode) {
+  function recordView(m, episode, at = null) {
     if (!me()) return;
     const k = `${me()}:${m.id}:${episode}`;
     if (viewed.has(k)) return;
     viewed.add(k);
-    sync.enqueue('view.add', { ...descriptor(m), chapterLabel: isSingleMovie(m) ? 'الفيلم' : `الحلقة ${episode}`, chapterNumber: episode });
+    sync.enqueue('view.add', { ...descriptor(m), chapterLabel: isSingleMovie(m) ? 'الفيلم' : `الحلقة ${episode}`, chapterNumber: episode, ...(at ? { at } : {}) });
   }
 
   /** «أنهى الحلقة N» للأصدقاء (حسب خصوصيتك في الخادم). مرة لكل حلقة في الجلسة. */

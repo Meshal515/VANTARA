@@ -4,6 +4,7 @@ import { glyph } from '../icons.js';
 import { isChapterRead } from '../reading.js';
 import { chapterLabel, saveSettings } from '../reader-core.js';
 import { openShareSheet } from '../share.js';
+import { openReport } from '../problem-report.js';
 
 export function createReaderMenu($ctx) {
   const { applySettings, attachTogether, closeSheet, ctx, deps, el, jumpTo, labelOf, openSheet, openSourceSheet, readerTogetherSection, ref, settings, sheetItem, sync, syncTranslateButtons, toast } = $ctx;
@@ -32,7 +33,7 @@ export function createReaderMenu($ctx) {
       if (deps.friends) body.append(sheetItem('share', 'رشّح هذا الفصل', openShareChapter));
       if ($ctx.hub && !$ctx.tg) body.append(sheetItem('users', 'اقرأ مع أصدقائك', openTogetherInvite));
       if ($ctx.tg) body.append(sheetItem('users', 'غرفة القراءة', () => { closeSheet(); $ctx.hub.openPanel(); }));
-      if (deps.report) body.append(sheetItem('flag', 'بلّغ عن مشكلة', openReport));
+      body.append(sheetItem('flag', 'أبلغ عن مشكلة', () => openReport({ sync, openSheet, closeSheet, el, toast, screen: `القارئ: ${[ctx.title, chapterLabel(readerTogetherSection().state.row)].filter(Boolean).join(' · ')}` })));
     });
   }
 
@@ -171,40 +172,6 @@ export function createReaderMenu($ctx) {
         label: chapterLabel(readerTogetherSection().state.row),
         number: Number.isFinite(readerTogetherSection().state.row.number) && readerTogetherSection().state.row.number >= 0 ? readerTogetherSection().state.row.number : null,
       },
-    });
-  }
-
-  const REPORTS = [
-    ['CHAPTER_WONT_OPEN', 'الفصل ما يفتح'],
-    ['MISSING_PAGE', 'صفحة ناقصة'],
-    ['WRONG_ORDER', 'ترتيب الصفحات خطأ'],
-    ['WRONG_CHAPTER', 'الفصل غلط'],
-    ['LOW_QUALITY', 'جودة الصور ضعيفة'],
-    ['OTHER', 'شيء ثاني'],
-  ];
-
-  function openReport() {
-    openSheet((body) => {
-      body.append(el('h3', null, 'وش المشكلة؟'));
-      for (const [kind, label] of REPORTS) {
-        body.append(
-          sheetItem('flag', label, async () => {
-            closeSheet();
-            try {
-              await deps.report({
-                kind,
-                seriesRef: ref,
-                chapterRef: $ctx.keyOf(readerTogetherSection().state.row),
-                sourceId: readerTogetherSection().state.row.sourceId,
-                pageIndex: kind === 'MISSING_PAGE' || kind === 'LOW_QUALITY' ? readerTogetherSection().state.current : undefined,
-              });
-              toast('وصل البلاغ، شكرًا');
-            } catch {
-              toast('ما قدرنا نرسل البلاغ الآن');
-            }
-          }),
-        );
-      }
     });
   }
 

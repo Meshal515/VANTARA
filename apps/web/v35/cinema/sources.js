@@ -7,9 +7,10 @@ import { STATE, searchState } from '../../lib/source-states.js';
 import { reportSource } from '../../lib/source-report.js';
 import { matchCriteria, namesOf } from '../../lib/cinema-identity.js';
 import { createLocator } from '../../lib/cinema-fast.js';
+import { createHumanSources, searchOnly } from '../human-sources.js';
 
 export function createCinemaSources(ctx) {
-  const { playKey, senseMovie } = ctx;
+  const { SOURCE_NAMES, button, el, playKey, senseMovie, toast } = ctx;
   // live: memory, metrics, state
 
   const nearCopies = (seen, { title, aliases = [], type }) =>
@@ -59,6 +60,34 @@ export function createCinemaSources(ctx) {
     Promise.resolve(operation).then(value => { cleanup(); resolve(value); }, error => { cleanup(); reject(error); });
   });
 
+  const copyKey = (c) => `${c.sourceId}|${c.url}`;
+  let asked = null; // آخر بحث عام: { key, h, m }
+  /** مصادر تحققت الآن تُسأل وحدها عن العمل نفسه، وما طابق ينضم لبحثه وجلسته المفتوحة. */
+  async function askVerified(ids) {
+    const at = asked;
+    if (!at) return;
+    await searchOnly(engine, {
+      queries: queriesFor(at.h.criteria.title, at.h.criteria), content: 'cinema', ids, onHuman: (id) => human.note(id),
+      take: (items) => {
+        if (asked !== at) return true; // فُتح عمل آخر
+        const fresh = at.h.adopt(pickCopies(items, at.h.criteria));
+        if (fresh.length && ctx.state.warm?.handle === at.h && ctx.state.warm.missing) {
+          // بُنيت الورقة على «غير متوفر»: تبدأ من جديد بما وُجد
+          ctx.memory.remember(at.key, at.h.found.copies);
+          ctx.state.works.delete(at.key);
+          ctx.state.reopenSheet?.();
+        }
+        return fresh.length > 0;
+      },
+    });
+  }
+  const human = createHumanSources({ engine, el, button, linkClass: 'cn-link', toast, nameOf: (id) => SOURCE_NAMES[id] ?? names.get(id) ?? id, ask: askVerified });
+  const names = new Map();
+  const noteHuman = (id) => {
+    human.note(id);
+    if (!names.has(id)) void Promise.resolve(engine.sources()).then((list) => { for (const s of list ?? []) if (s?.name) names.set(s.id, s.name); human.refresh(); }).catch(() => {});
+  };
+
   function identityFor(m, season, signal) {
     return waitFor(peersOf(m), signal, 2500).catch(() => null).then(results => matchCriteria(m, { season, results }));
   }
@@ -75,8 +104,20 @@ export function createCinemaSources(ctx) {
     h.cancel = () => { controller.abort(); cancel(); };
     h.run = ctx.metrics.start({ key, title: displayTitle(m), kind: m.type });
     if (h.found.fast) h.run.fastPath();
+    // نسخ تصل بعد انتهاء البحث (مصدر تحقق منه المستخدم) تسلك طريق المتأخرة نفسه: قائمة العمل ثم الجلسة المفتوحة
+    const late = new Set(), onCopies = h.onCopies;
+    h.onCopies = (fn) => { late.add(fn); const off = onCopies(fn); return () => { late.delete(fn); off(); }; };
+    h.adopt = (copies) => {
+      const known = new Set(h.found.copies.map(copyKey));
+      const fresh = copies.filter((c) => !known.has(copyKey(c)));
+      if (fresh.length) { h.found.copies.push(...fresh); for (const fn of late) fn(fresh); }
+      return fresh;
+    };
+    if (asked?.m.id !== m.id) human.clear();
+    asked = { key, h, m };
     h.onHit((hit, info) => {
       h.run.hit(hit, info);
+      if (hit.needsHuman && asked?.h === h) noteHuman(hit.sourceId);
       // صحة المصدر من هذا الجهاز: ردّ وطابق، ردّ بلا مطابقة، مهلة، خطأ
       const outcome = hit.skipped ? 'unavailable' : hit.error ? (STATE.SOURCE_TIMEOUT === searchState({ error: hit.error }) ? 'timeout' : /challenge|cloudflare/i.test(hit.error) ? 'challenge' : 'error') : info?.matched ? 'ok' : 'no_match';
       reportSource({ section: 'cinema', sourceId: hit.sourceId, stage: 'search', outcome, reason: hit.error, ms: hit.ms });
@@ -107,5 +148,5 @@ export function createCinemaSources(ctx) {
   /** النسخ عند أول مطابقة (والمتأخرة تصل للجلسة بعدها). */
   const locate = (m, season) => locateHandle(m, season).first;
 
-  return { locate, locateHandle, peerKey, peerResults, pinnedHandle, waitFor };
+  return { human, locate, locateHandle, peerKey, peerResults, pinnedHandle, waitFor };
 }

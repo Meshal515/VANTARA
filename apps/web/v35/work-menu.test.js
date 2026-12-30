@@ -64,8 +64,8 @@ describe('قائمة ⋮ موحدة للأقسام الثلاثة', () => {
   });
 
   it('خيارات أخرى: التقييم وأكملته بحالتهما، والحذف حيث يوجد', () => {
-    expect(workOptionEntries({ rating: 0, completed: false }).map((x) => x.label)).toEqual(['قيّم العمل', 'علّمه مكتملًا']);
-    const on = workOptionEntries({ rating: 4, completed: true, canReport: true, canDelete: true });
+    expect(workOptionEntries({ rating: 0, completed: false }).map((x) => x.label)).toEqual(['قيّم العمل', 'علّمه مكتملًا', 'أبلغ عن مشكلة']);
+    const on = workOptionEntries({ rating: 4, completed: true, canDelete: true });
     expect(on.map((x) => x.id)).toEqual(['rate', 'completed', 'report', 'delete']);
     expect(on[0]).toMatchObject({ label: 'تقييمك 4 من 5 — غيّره', pressed: true });
     expect(on[1].pressed).toBe(true);

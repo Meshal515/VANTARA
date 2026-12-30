@@ -367,7 +367,7 @@ test('every module the app imports at boot is precached by the service worker', 
   const worker = read('apps/web/sw.js');
   const shell = new Set([...worker.matchAll(/^\s*'(\/[^']+)',$/gm)].map((match) => match[1]));
 
-  const roots = ['apps/web/app.js', 'apps/web/reader.js', 'apps/web/screens/accounts.js'];
+  const roots = ['apps/web/app.js', 'apps/web/v35/reader.js', 'apps/web/screens/accounts.js'];
   const missing = [];
 
   // كل شجرة الاستيراد الثابت لا المستوى الأول وحده (#323 U-01/U-11): shell.js يستورد source-home.js

@@ -21,13 +21,19 @@ export const CATEGORIES = Object.freeze([
   { id: 'privacy', band: 'أنت', icon: 'eye', title: 'الخصوصية والأصدقاء', sub: 'ما يراه أصدقاؤك وما تراه أنت', groups: ['ما يراه أصدقاؤك', 'ما تراه أنت'] },
   { id: 'accounts', band: 'أنت', icon: 'shield', title: 'الحساب والأمان', sub: 'رمز PIN وكلمة المرور وتبديل الحساب', groups: ['الحساب', 'الخصوصية'] },
   { id: 'sync', band: 'أنت', icon: 'refresh', title: 'المزامنة والنسخ الاحتياطي', sub: 'حالة المزامنة والمزامنة الآن', groups: ['حالة المزامنة', 'المحتوى'] },
-  { id: 'about', band: '', icon: 'info', title: 'المساعدة وعن التطبيق', sub: 'بلّغ عن مشكلة، ما الجديد، الإصدار', groups: ['المساعدة', 'عن التطبيق'] },
+  { id: 'about', band: '', icon: 'info', title: 'المساعدة وعن التطبيق', sub: 'أبلغ عن مشكلة، ما الجديد، الإصدار', groups: ['المساعدة', 'عن التطبيق'] },
   { id: 'advanced', band: '', icon: 'sliders', title: 'المتقدم', sub: 'أدوات Debug ومنطقة الخطر', groups: ['أدوات Debug', 'الواجهة الأصلية', 'فحص المصادر', 'منطقة الخطر', 'قراءة المصادر في الويب'] },
 ]);
 const SUB_PANES = Object.freeze([
   { id: 'serverManage', icon: 'server', title: 'إدارة الخادم', sub: 'هوية الخادم والدعوات والأعضاء والترحيل', groups: [] },
   { id: 'trust', icon: 'users', title: 'الاسترداد والثقة', sub: 'أعضاء VANTARA Trust الموثوقون', groups: [] },
 ]);
+/**
+ * الفئات التي فيها شيء لهذا الحساب على هذه المنصة. فئة تفتح صفحة فارغة لا تُعرض: المزامنة لحساب محلي، و«التشغيل
+ * والقراءة» حيث لا ترجمة (كل خياراتها اليوم للترجمة).
+ */
+export const visibleCategories = ({ localMode = false, translation = false } = {}) =>
+  CATEGORIES.filter((c) => !(localMode && c.id === 'sync') && !(!translation && c.id === 'playback'));
 export const categoryOf = (id) => CATEGORIES.find((c) => c.id === id) ?? SUB_PANES.find((c) => c.id === id) ?? null;
 
 export const SECTION_NAMES = Object.freeze({ manga: 'المانجا', anime: 'الأنمي', cinema: 'السينما' });

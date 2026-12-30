@@ -22,6 +22,7 @@ import { animePositionKey, createPositionSync, overlayAllPositions } from '../li
  */
 import { reportSource } from '../lib/source-report.js';
 import { glyph } from './icons.js';
+import { cachedCover } from './covers.js';
 import { RELATION_AR, SEASON_AR, fetchAnimeDetail, fetchAnimeHome, fetchMalEpisodes, relativeAr } from '../lib/anime-meta.js';
 import { createAnimeDiscover } from './anime-discover.js';
 import { pop, revealIn, stripIn } from './motion.js';
@@ -93,17 +94,22 @@ export function addToAnimeList(m) {
 export function readWatch(userId = null) {
   return readJson(watchKey(userId), {});
 }
-/** يُنادى من المشغّل: يحفظ موضع الحلقة، ويعلّمها مُشاهدة عند 80% من التغطية الفعلية (+ التخطي الرسمي). */
-export function recordWatch(m, episode, position, duration, userId = null, watchedRatio = null) {
+/**
+ * يُنادى من المشغّل: يحفظ موضع الحلقة، ويعلّمها مُشاهدة عند 80% من التغطية الفعلية (+ التخطي الرسمي).
+ * `at`: وقت قياس سابق (lib/watch-recovery.js)؛ لا يجعل حلقته «آخر حلقة» إن شوهد بعدها غيرها.
+ */
+export function recordWatch(m, episode, position, duration, userId = null, watchedRatio = null, at = null) {
   const all = readWatch(userId);
   const w = all[m.id] ?? { id: m.id, episodes: {} };
   Object.assign(w, { title: m.title, poster: m.poster ?? m.posterSmall, banner: m.banner, color: m.color, total: m.episodes ?? null, format: m.format ?? null });
   delete w._remoteOnly; // شُغّل هنا فعلًا: سجل جهاز كامل
   const effectiveRatio = Number.isFinite(watchedRatio) ? watchedRatio : (duration > 0 ? position / duration : 0);
   const done = duration > 0 && effectiveRatio >= 0.8;
-  w.episodes[episode] = { position, duration, at: Date.now(), done: done || Boolean(w.episodes[episode]?.done) };
-  w.episode = episode;
-  w.at = Date.now();
+  w.episodes[episode] = { position, duration, at: at ?? Date.now(), done: done || Boolean(w.episodes[episode]?.done) };
+  if (at === null || !(w.at > at)) {
+    w.episode = episode;
+    w.at = at ?? Date.now();
+  }
   all[m.id] = w;
   writeJson(watchKey(userId), all);
 }
@@ -192,6 +198,9 @@ export function createAnime(deps) {
         img.src = next;
         return;
       }
+      // غلاف عمل فُتح من صفحة مصدر خلف التحقق: المحرك الأصلي حفظه بجلسة المصدر. الرابط الأصلي هو ما يُحفظ ويُزامن، لا هذا المسار
+      const local = img.dataset.local ? null : cachedCover(src);
+      if (local) { img.dataset.local = '1'; img.src = local; return; }
       img.classList.add('failed');
     };
     if (src) img.src = src;
@@ -499,7 +508,9 @@ export function createAnime(deps) {
       // «الحلقة أولًا» ينتظر هذه اللحظة قبل أي صورة غير لقطة الحلقة (لا خلفية تسبق اللقطة)
       if (state.view?.id === m.id) state.view.artDone = true;
       if (!art) {
-        if (state.view?.look === 'episode') paintHero(state.detail);
+        // لا فن لهذا العمل (أو بلا شبكة): البطل يحسم الآن بما جهز. كان ينتظر مهلته كاملة (2.5 ث) في كل نمط غير «الحلقة أولًا»
+        // حين تصل التفاصيل المحفوظة قبل هذا الجواب، أي في كل فتحة بعد الأولى
+        paintHero(state.detail);
         return null;
       }
       state.art = { ...art, id: m.id };
@@ -865,7 +876,6 @@ export function createAnime(deps) {
       get deps() { return deps; },
       get el() { return el; },
       get toast() { return toast; },
-      get locateWork() { return locateWork; },
     }));
   }
   function discoveryButton() { return animeSourcesSection().discoveryButton.apply(this, arguments); }
@@ -904,6 +914,7 @@ export function createAnime(deps) {
     state.workError = false;
     state.workFor = m.id;
     state.workScope = workScope(m);
+    animeSourcesSection().human.clear();
     state.workTrace = beginDiscovery({ workId: m.id, title: m.title, format: m.format, entry: m._sourceCopy ? 'explicit_source' : 'general_card', sourceId: m._sourceCopy?.sourceId });
     const trace = state.workTrace;
     trace.record('discovery_started');
@@ -923,6 +934,8 @@ export function createAnime(deps) {
       paintSources(m, 'found');
       for (const listener of workListeners) listener(m.id, state.work);
     };
+    // ما يحتاجه سؤال مصدر واحد لاحقًا (بعد تحققه): الأسماء نفسها، والضم نفسه (anime/sources.js: askVerified)
+    state.workSearch = { id: m.id, adopt, names: aliases.then((a) => ({ titles: [...titles, ...a.titles], queries: a.queries })) };
     if (m._sourceCopy) { trace.record('explicit_source_selected', { sourceId: m._sourceCopy.sourceId }); const work = { title: m.title, copies: [m._sourceCopy] }; adopt(work); return work; }
     const remembered = knownWork(m.id);
     if (remembered) {
@@ -961,7 +974,7 @@ export function createAnime(deps) {
   }
 
   /** المصادر سطرًا هادئًا واحدًا: نقطة حالة، ومن أين تشاهد. لا شرائح بإطارات. */
-  diagnosticsUi.subscribe(() => {
+  const offDiagnostics = diagnosticsUi.subscribe(() => {
     const health = document.querySelector('.an-health');
     if (health) void renderSourcesHealth(health);
     const m = state.detail;
@@ -1019,6 +1032,10 @@ export function createAnime(deps) {
       get deps() { return deps; },
       get state() { return state; },
       get currentUser() { return currentUser; },
+      get account() { return account; },
+      get readWatch() { return readWatch; },
+      get recordWatch() { return recordWatch; },
+      get repaintRows() { return repaintRows; },
     }));
   }
   function flushOutbox() { return animePlaybackSection().flushOutbox.apply(this, arguments); }
@@ -1026,7 +1043,9 @@ export function createAnime(deps) {
   function preferredCode() { return animePlaybackSection().preferredCode.apply(this, arguments); }
   function rememberCode() { return animePlaybackSection().rememberCode.apply(this, arguments); }
   function workingServer() { return animePlaybackSection().workingServer.apply(this, arguments); }
-  engine.on('playback', (p) => {
+  // كل مستمع لأحداث المحرك يُفكّ في destroy: كان خمسة منها يبقى بعد تبديل الحساب ويمسك الأنمي والقشرة القديمين
+  const onEngine = (event, handler) => animePlaybackSection().unlisten.push(engine.on(event, handler));
+  onEngine('playback', (p) => {
     const cur = state.playing;
     if (!cur || (p.animeId ? String(p.animeId) !== String(cur.m.id) : p.session !== cur.session)) return;
     // An old native player must never credit playback to the account now signed in.
@@ -1082,14 +1101,14 @@ export function createAnime(deps) {
     }
   });
   // موسم آخر اختاره مضيف الغرفة من المشغّل الأصلي: غرفة الموسم الجديد تُفتح للجميع
-  engine.on('togetherWork', (e) => { deps.together?.()?.switchWork?.(e?.code, e?.key, e?.label ?? '', e?.mode ?? 'sync'); });
-  engine.on('episode', (e) => {
+  onEngine('togetherWork', (e) => { deps.together?.()?.switchWork?.(e?.code, e?.key, e?.label ?? '', e?.mode ?? 'sync'); });
+  onEngine('episode', (e) => {
     const cur = state.playing;
     if (!cur || String(e.animeId) !== String(cur.m.id)) return;
     cur.session = e.session;
     cur.n = e.episode;
   });
-  engine.on('server', (e) => {
+  onEngine('server', (e) => {
     if (e?.animeId && e.code) {
       rememberCode(e.animeId, e.code);
       if (e.sourceId && e.server) {
@@ -1102,7 +1121,7 @@ export function createAnime(deps) {
     }
   });
   // ‹2› anime/playback.js: declarations that were here moved with the section above
-  animePlaybackSection().unlisten.push(engine.on('outbox', () => void flushOutbox()));
+  onEngine('outbox', () => void flushOutbox());
   // قياس «تعذّر» من المشغّل الأصلي (أنمي وسينما): محاولة الحلقة وكل سيرفر، عدّادات بلا هوية
   animePlaybackSection().unlisten.push(engine.on('playstat', (e) => {
     reportSource(e);
@@ -1114,6 +1133,7 @@ export function createAnime(deps) {
   };
   document.addEventListener('visibilitychange', onVisible);
   animePlaybackSection().unlisten.push(() => document.removeEventListener('visibilitychange', onVisible));
+  animePlaybackSection().unlisten.push(offDiagnostics, () => animeSourcesSection$?.releaseHuman());
   const firstFlush = setTimeout(() => void flushOutbox(), 2500);
   animePlaybackSection().unlisten.push(() => clearTimeout(firstFlush));
 
@@ -1224,6 +1244,8 @@ export function createAnime(deps) {
         }, 'شاهد مع أصدقائك');
         extraFoot.push(withFriends);
       }
+      const verifySlot = animeSourcesSection().human.mount();
+      extraFoot.push(verifySlot.host);
 
       // انتهى التجهيز بلا أي سيرفر جاهز: الزر يعيد المحاولة بدل أن يبقى معطّلًا
       const exhausted = () => sheet.done && !sheet.routes.some(isValid);
@@ -1542,6 +1564,7 @@ export function createAnime(deps) {
         controller.abort();
         preparation.abort();
         ui.destroy?.();
+        verifySlot.release();
         for (const unsubscribe of off) unsubscribe();
         off = [];
         buffered.length = 0;
@@ -1856,7 +1879,7 @@ export function createAnime(deps) {
   // ‹2› anime/library.js: declarations that were here moved with the section above
 
   // تقدّم الحلب يحدّث شاشة الصحة إن كانت مفتوحة
-  engine.on('catalog', () => {
+  onEngine('catalog', () => {
     const box = document.querySelector('.an-health');
     if (box?.isConnected) void renderSourcesHealth(box);
   });
@@ -1886,5 +1909,5 @@ export function createAnime(deps) {
   }
 
   const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } discover.destroy(); };
-  return { show, loadHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, destroy };
+  return { show, loadHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }

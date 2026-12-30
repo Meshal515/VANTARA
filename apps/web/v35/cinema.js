@@ -217,7 +217,7 @@ export function createCinema(deps) {
       host.append(button('cn-link cn-diag-open', 'افحص المصادر', () => diagnoseSheet(state.detail)));
     }
   };
-  diagnosticsUi.subscribe(paintDiagnosticEntry);
+  const offDiagnostics = diagnosticsUi.subscribe(paintDiagnosticEntry);
 
   // Moved to cinema/storage.js (5 declarations; 1 stateful statements stay here in order). Created lazily.
   var cinemaStorageSection$;
@@ -230,6 +230,9 @@ export function createCinema(deps) {
       get writeJson() { return writeJson; },
       get slim() { return slim; },
       get markAccount() { return markAccount; },
+      get completeOnce() { return completeOnce; },
+      get renderDetail() { return renderDetail; },
+      get state() { return state; },
     }));
   }
   function recordWatch() { return cinemaStorageSection().recordWatch.apply(this, arguments); }
@@ -408,7 +411,6 @@ export function createCinema(deps) {
   function cinemaCardsSection() {
     return (cinemaCardsSection$ ??= createCinemaCards({
       get watchAll() { return watchAll; },
-      get writeJson() { return writeJson; },
       get userKey() { return userKey; },
       get currentUser() { return currentUser; },
       get me() { return me; },
@@ -430,6 +432,8 @@ export function createCinema(deps) {
       get text() { return text; },
       get opener() { return opener; },
       get genreCovers() { return genreCovers; },
+      get readJson() { return readJson; },
+      get writeJson() { return writeJson; },
       get GENRES() { return GENRES; },
     }));
   }
@@ -547,6 +551,10 @@ export function createCinema(deps) {
       get state() { return state; },
       get metrics() { return metrics; },
       get senseMovie() { return senseMovie; },
+      get SOURCE_NAMES() { return SOURCE_NAMES; },
+      get button() { return button; },
+      get el() { return el; },
+      get toast() { return toast; },
     }));
   }
   function locate() { return cinemaSourcesSection().locate.apply(this, arguments); }
@@ -922,6 +930,10 @@ export function createCinema(deps) {
         }, 'شاهد مع أصدقائك');
         extraFoot.push(withFriends);
       }
+      const verifySlot = cinemaSourcesSection().human.mount();
+      extraFoot.push(verifySlot.host);
+      const reopen = () => { deps.closeSheet(); dropWarm(); play(m, season, n, position); };
+      state.reopenSheet = reopen;
 
       const playRoute = async (r, meta) => {
         if (sheet.closed || sheet.busy || !sheet.session) return;
@@ -981,7 +993,7 @@ export function createCinema(deps) {
         onTop: (r) => { if (sheet.session && !sheet.closed) tops.top(sheet.session, r.id); },
         onWarmRows: (ids) => { if (sheet.session && !sheet.closed) tops.rows(sheet.session, ids); },
         onHover: (r) => { if (sheet.session && !sheet.closed) tops.hover(sheet.session, r.id); },
-        onRetry: () => { deps.closeSheet(); dropWarm(); play(m, season, n, position); },
+        onRetry: reopen,
         onUnavailable: (r) => toast(validity(r).reason ?? routeFailureMessage(r.reason), 5000),
         noSourcesTitle: 'أضف مصدرًا لتشاهد',
         ...(deps.addSource ? { onAddSource: () => { deps.closeSheet(); deps.addSource('cinema'); } } : {}),
@@ -1057,6 +1069,8 @@ export function createCinema(deps) {
         sheet.closed = true;
         if (body.dataset.vantaraPlaybackSession === sheet.session) delete body.dataset.vantaraPlaybackSession;
         controller.abort();
+        verifySlot.release();
+        if (state.reopenSheet === reopen) state.reopenSheet = null;
         if (paintFrame != null) globalThis.cancelAnimationFrame?.(paintFrame);
         ui.destroy();
         for (const f of off) f();
@@ -1440,6 +1454,8 @@ export function createCinema(deps) {
 
   function destroy() {
     globalThis.removeEventListener?.('scroll', onHeaderScroll);
+    offDiagnostics?.();
+    cinemaSourcesSection$?.human.destroy();
     clearTimeout(searchTimer);
     try { offPlayback?.(); } catch {}
     for (const w of gridWatchers) w.io?.disconnect();
@@ -1448,5 +1464,5 @@ export function createCinema(deps) {
   }
   /** تغيّر ما تعرضه الرئيسية من الإعدادات (صفوف الإضافات): تُرسم من بياناتها المحفوظة، بلا طلب جديد. */
   function refreshHome() { if (state.home) renderHome(state.home); }
-  return { show, loadHome, refreshHome, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, destroy };
+  return { show, loadHome, refreshHome, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }

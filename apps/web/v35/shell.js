@@ -4,6 +4,7 @@ import { diagnosticsUi } from '../lib/diagnostics-ui.js';
 import '../lib/perf-monitor.js';
 import { anilistFetch } from '../lib/anilist.js';
 import { collectFollowTime } from '../lib/follow-time.js';
+import { collectWatched } from '../lib/watch-recovery.js';
 /**
  * واجهة VANTARA — الرئيسية، صفحة العمل، المكتبة، الاستكشاف، الدرج.
  *
@@ -19,6 +20,8 @@ import { collectFollowTime } from '../lib/follow-time.js';
 
 import { createNativeCatalog } from '../addons/native-catalog.js';
 import { createSourceVerification } from '../lib/source-verification.js';
+import { createWorkVerify } from './shell/work-verify.js';
+import { openReport } from './problem-report.js';
 import { SHELL_HTML } from './markup.js';
 import { createSheetController } from './sheet-lifecycle.js';
 import { createDownloadsUI } from './downloads.js';
@@ -29,7 +32,7 @@ import { entitlement } from '../lib/source-entitlement.js';
 import { restoreSourceWork } from '../addons/work-view.js';
 import { chapterFact, genreNames, matchChapters, monthOf, rowsInGroup } from './manga-work.js';
 import { glyph } from './icons.js';
-import { CHECK_STEPS, available, browse, browseLive, cachedSpan, chapterSpan, checkAllSources, displayName, editionRows, loadWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow } from './works.js';
+import { CHECK_STEPS, available, browse, browseLive, cachedSpan, chapterSpan, checkAllSources, displayName, editionRows, loadWork, loadWorkOnce, prewarm, resetSources, isAdult, seriesRefOf, createSavedWorks, setSharedLatest, canonicalEventWorks, mergeWorkPages, matchingWork, withUpdateSources, requestedChapterRow, sourceCountOf } from './works.js';
 import { readKv, writeKv } from '../lib/chapter-store.js';
 import { warmChapter } from './reader.js';
 import { readerEngine } from '../lib/reader-engine.js';
@@ -89,7 +92,7 @@ import { parsePassport, restorePassport, summary as backupSummary } from '../lib
 import { MAX_QUICK_SWITCH_ACCOUNTS, addQuickAccount, getSavedServer, listQuickAccounts, removeQuickAccount, resolveServerMediaUrl, saveServer } from '../lib/residency.js';
 import { RELEASE, releaseNotesFor } from '../lib/release.js';
 import { applyAppearance, applyShellAppearance, migrateAppearance, patchAppearance, toneCss, unifiedLookOn } from './appearance.js';
-import { CATEGORIES, categoryOf, renderAppearancePane } from './settings-center.js';
+import { categoryOf, renderAppearancePane, visibleCategories } from './settings-center.js';
 import { storagePlugin } from './storage-view.js';
 import { collectItems, loadIdentity, unifiedFeed } from './unified-home.js';
 import { createUnifiedView } from './unified-view.js';
@@ -328,6 +331,15 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // أجهزة امتلأ تخزينها بكاش الصور (قبل سقفه) تتحرر من أول إقلاع، فتُحفظ الإعدادات من جديد
   try { trimArtCache(); } catch { /* اختياري */ }
   migrateAppearance();
+  // ما سُجّل خارج جذر القشرة (النافذة، المستند، نواقل الوحدات) يُفكّ في destroy: مستمع واحد باقٍ يمسك القشرة القديمة كلها
+  // في الذاكرة بعد تبديل الحساب ويبقى يعمل عليها
+  const teardown = [];
+  const listen = (target, type, fn, options) => { target?.addEventListener?.(type, fn, options); teardown.push(() => target?.removeEventListener?.(type, fn, options)); };
+  // مؤقتات القشرة: عمل مؤجّل (تجهيز الأقسام، التسخين، المسح) لا يعمل على قشرة خرج منها الحساب
+  const pendingTimers = new Set();
+  let destroyed = false;
+  const later = (fn, ms) => { if (destroyed) return 0; const t = setTimeout(() => { pendingTimers.delete(t); fn(); }, ms); pendingTimers.add(t); return t; };
+  teardown.push(() => { destroyed = true; for (const t of pendingTimers) clearTimeout(t); pendingTimers.clear(); });
   const root = el('div', 'v35');
   bindTabMotion(root);
   if (globalThis.Capacitor?.getPlatform?.() === 'android') root.classList.add('native-android');
@@ -516,13 +528,14 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // «حذف العمل» من التطبيق كله: بصمات الأعمال المحذوفة (بلا أسماء) من المزامنة، تُخفي العمل في كل مكان
   setRemovedSource(() => sync.rows('removed_work_tokens', () => true), sync.localMode ? 'local' : sync.serverId);
   // قاعدة الحذف الواحدة: أي بطاقة لعمل محذوف تُشال من أي شاشة (إلا الأرشيف)، الآن وفي كل رسم لاحق
-  installRemovedGate(root);
+  teardown.push(installRemovedGate(root));
   // ‹3› shell/saved-works.js: declarations that were here moved with the section above
 
   // ترجمة الفصول مقدمًا: الطابور المحفوظ (lib/translate-jobs.js)، يُنشأ مبكرًا فكل من يسأله يجده
   const translationJobs = createJobRunner({ sync, engine, translatePage, readerQuiet, concurrency:24, lookahead:40, prepareConcurrency:2, native: { jobProgress, jobFinished, jobStop } });
   const jobStatus = new Map(translationJobs.jobs().map((j) => [j.id, j.status]));
   let jobSheetRefresh = null;
+  teardown.push(() => translationJobs.dispose());
   translationJobs.subscribe((list) => {
     for (const j of list) {
       const was = jobStatus.get(j.id);
@@ -664,7 +677,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     return mountLegacy(container, work, opts, token, canonical);
   }
   // ‹4› shell/cards.js: declarations that were here moved with the section above
-  onCoverKnown((workId, url) => {
+  const stopCoverKnown = onCoverKnown((workId, url) => {
     for (const [container, work] of cardsSection().waitingCovers) {
       if (!container.isConnected) {
         cardsSection().waitingCovers.delete(container);
@@ -675,18 +688,25 @@ export function mountV35(deps, { page = 'home' } = {}) {
       void mountImage(container, { ...work, coverImage: { ...(work.coverImage ?? {}), extraLarge: url, large: url } });
     }
   });
+  teardown.push(stopCoverKnown, () => nearObserver?.disconnect());
   // ‹5› shell/cards.js: declarations that were here moved with the section above
   const DEX_RETRY_MS = 14 * 86_400_000;
   const dexTried = (() => { try { return JSON.parse(localStorage.getItem(cardsSection().DEX_TRIED_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
   // ‹6› shell/cards.js: declarations that were here moved with the section above
 
+  const workVerify = createWorkVerify({
+    emptyState, openWork, q, refreshDetailMeta, rememberWork, renderChapters, renderSources, setStoredCta, sourceVerification, state, toast,
+    get currentPage() { return currentPage; },
+  });
+  teardown.push(workVerify.destroy);
   /**
    * عدد المصادر التي تشغّل أو تقرأ في هذا القسم لحسابك، أو null إن لم يُعرف بعد (فلا نقول «أضف مصدرًا»
    * لحساب موجود لم يصل صفّه من المزامنة). نموذج Stremio: الكتالوج يعرض كل عمل، والمشاهدة/القراءة من
    * مصادر يضيفها المستخدم.
    */
   async function playableSources(section) {
-    if (entitlement().state === 'unknown') return null;
+    // الحساب المحلي («بلا خادم») لا صفّ له يُنتظر: مصادره هي ما على الجهاز، فيُقال له «أضف مصدرًا»
+    if (entitlement().state === 'unknown' && !entitlement().standalone) return null;
     if (section === 'manga') {
       const list = await engine.sources().catch(() => null);
       // إضافة غير عربية ثبّتها المستخدم تقرأ فعلًا: تُعدّ، فلا يُقال «أضف مصدرًا» وهي موجودة (UE10)
@@ -763,10 +783,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
   let handsAt = 0;
   let handsDown = 0;
   const noteHands = () => { handsAt = Date.now(); };
-  document.addEventListener('pointerdown', () => { handsDown += 1; noteHands(); }, { passive: true, capture: true });
-  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => { handsDown = Math.max(0, handsDown - 1); noteHands(); }, { passive: true, capture: true });
-  document.addEventListener('scroll', noteHands, { passive: true, capture: true });
-  document.addEventListener('wheel', noteHands, { passive: true, capture: true });
+  listen(document, 'pointerdown', () => { handsDown += 1; noteHands(); }, { passive: true, capture: true });
+  for (const type of ['pointerup', 'pointercancel']) listen(document, type, () => { handsDown = Math.max(0, handsDown - 1); noteHands(); }, { passive: true, capture: true });
+  listen(document, 'scroll', noteHands, { passive: true, capture: true });
+  listen(document, 'wheel', noteHands, { passive: true, capture: true });
   // ‹4› shell/home.js: declarations that were here moved with the section above
   // Moved to shell/manga-banner.js (13 declarations; 2 stateful statements stay here in order). Created lazily.
   var mangaBannerSection$;
@@ -927,42 +947,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       if (!isCurrentWork()) return;
       // ما عُرف من نسخ وغلاف يُحفظ للبطاقات وللأجهزة الأخرى
       rememberWork(full);
-      if (!full._chapters?.length) {
-        // مصدرٌ ردّ بلا فصول ليس مصدرًا صامتًا: نقول ما حدث فعلًا ولكل مصدر سببه
-        const failed = full._failedSources ?? [];
-        // مصدر يطلب تحققًا بيد إنسان (صفحة تحقق بقيت بعد المتصفح المخفي): زر يفتح صفحة التحقق ثم يعيد الجلب،
-        // كما في الـAPK. «أعد المحاولة» وحدها لا تفيد: الموقع سيرد بالصفحة نفسها
-        const allBlocked = failed.some((f) => /تحقق|Cloudflare/i.test(String(f.reason ?? ''))) ? sourceVerification.list() : [];
-        const failedIds = new Set(failed.map((f) => String(f.sourceId ?? '').toLowerCase()).filter(Boolean));
-        const failedLabels = failed.map((f) => String(f.label ?? '').toLowerCase()).filter(Boolean);
-        const matched = allBlocked.filter((x) => {
-          const h = String(x.host ?? '').toLowerCase();
-          const s = String(x.sourceId ?? '').toLowerCase();
-          return (s && failedIds.has(s)) || (h && (failedLabels.some((l) => l.includes(h) || h.includes(l)) || [...failedIds].some((id) => id.includes(h))));
-        });
-        const blocked = (matched.length ? matched : allBlocked).map((x) => x.host);
-        emptyState(q('chapterPanel'), {
-          icon: 'offline',
-          error: true,
-          title: 'تعذّر جلب الفصول',
-          text: failed.length
-            ? failed.map((f) => `${displayName(f.label, f.sourceId)}: ${f.reason ?? 'لم يرد في الوقت'}`).join(' · ')
-            : 'ردّت المصادر، ولا فصول فيها لهذا العمل الآن.',
-          action: blocked.length
-            ? { label: 'تحقق من المصدر', icon: 'refresh', run: async () => {
-              for (const host of blocked) {
-                const out = await sourceVerification.begin(host);
-                if (!out?.ok && out?.error) toast(out.error);
-              }
-              if (state.current?.id === work.id) void openWork(work);
-            } }
-            : { label: 'أعد المحاولة', icon: 'refresh', run: () => void openWork(work) },
-        });
-        setStoredCta(work, { verify: blocked.length ? async () => {
-          for (const host of blocked) { const out = await sourceVerification.begin(host); if (!out?.ok && out?.error) toast(out.error); }
-          if (state.current?.id === work.id) void openWork(work);
-        } : null });
-      }
+      if (!full._chapters?.length) workVerify.paintNoChapters(work, full);
     } catch {
       if (state.current?.id !== work.id) return;
       emptyState(q('chapterPanel'), {
@@ -1055,6 +1040,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get openWork() { return openWork; },
       get workFromRef() { return workFromRef; },
       get renderChapters() { return renderChapters; },
+      get workVerify() { return workVerify; },
     }));
   }
   function chapterMessage() { return chapterTranslationSection().chapterMessage.apply(this, arguments); }
@@ -1319,7 +1305,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     // العربي أولًا دائمًا، ثم الأكثر فصولًا؛ الإنجليزي بعده بوسمه
     const sources = [...(w._sources ?? [])].sort((a, b) => (a.lang === 'en') - (b.lang === 'en') || b.count - a.count);
     const failed = w._failedSources ?? [];
-    q('sourcesBlock').hidden = sources.length + failed.length < 2;
+    const total = sourceCountOf(w);
+    q('sourcesBlock').hidden = total < 2;
     const pick = (value) => {
       state.chapterSource = value;
       state.chapterShown = CHAPTER_BATCH;
@@ -1342,13 +1329,13 @@ export function mountV35(deps, { page = 'home' } = {}) {
     const selected = sources.find((x) => x.sourceId === state.chapterSource);
     const shown = selected ? [selected, ...sources.filter((x) => x !== selected)].slice(0, 2) : sources.slice(0, 2);
     const chips = [smart, ...shown.map((x) => chip(x.label, x.count, x.sourceId))];
-    const hiddenCount = sources.length - shown.length + failed.length;
+    const hiddenCount = total - shown.length;
     if (hiddenCount > 0 || failed.length) {
       const all = el('button', 'source-chip source-chip--all');
       all.type = 'button';
       all.innerHTML = glyph('layers');
-      all.append(el('span', null, 'كل المصادر'), el('b', null, String(sources.length + failed.length)));
-      all.setAttribute('aria-label', `كل المصادر المتوفرة لهذا العمل: ${countLabel(sources.length + failed.length, 'source')}`);
+      all.append(el('span', null, 'كل المصادر'), el('b', null, String(total)));
+      all.setAttribute('aria-label', `كل المصادر المتوفرة لهذا العمل: ${countLabel(total, 'source')}`);
       all.onclick = () => openSourcesSheet(w, sources, failed, pick);
       chips.push(all);
     }
@@ -2235,6 +2222,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
       get together() { return together; },
       get currentPage() { return currentPage; },
       get state() { return state; },
+      get openSheet() { return openSheet; },
+      get closeSheet() { return closeSheet; },
+      get el() { return el; },
+      get toast() { return toast; },
     }));
   }
   function nameOf() { return notificationsSection().nameOf.apply(this, arguments); }
@@ -2430,7 +2421,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (root.classList.contains('rail-collapsed')) return toggleRail();
     navTo('home');
   }
-  wideScreen?.addEventListener?.('change', () => {
+  listen(wideScreen, 'change', () => {
     closeDrawer();
     paintRail();
   });
@@ -2974,10 +2965,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
   // الإعدادات لكل واحد من العيال: ما يفهمه أي أحد فوق، والتقني تحت «النظام»
   // مطويًّا، وما قد يفصل التطبيق عن الخادم في «منطقة الخطر» بتأكيد صريح.
   // الشاشة القديمة تبقى لحالة واحدة: لا حساب بعد (أول إقلاع)، ولا واجهة أصلًا.
-  diagnosticsUi.subscribe(() => {
+  teardown.push(diagnosticsUi.subscribe(() => {
     refreshSettings();
     if (!diagnosticsUi.visible() && root.querySelector('[data-diagnostic-sheet]')) closeSheet();
-  });
+  }));
   let apkVersion = null;
   let apkVersionAsked = false;
   // ‹3› shell/social.js: declarations that were here moved with the section above
@@ -3072,7 +3063,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
   function hostOf() { return ownerPanelSection().hostOf.apply(this, arguments); }
   function makePasswordField() { return ownerPanelSection().makePasswordField.apply(this, arguments); }
   function openAdminPanel() { return ownerPanelSection().openAdminPanel.apply(this, arguments); }
-  function openProblemSheet() { return ownerPanelSection().openProblemSheet.apply(this, arguments); }
   function openSettingsPane() { return ownerPanelSection().openSettingsPane.apply(this, arguments); }
   function paintNotifyDots() { return ownerPanelSection().paintNotifyDots.apply(this, arguments); }
   function passwordStrength() { return ownerPanelSection().passwordStrength.apply(this, arguments); }
@@ -3080,8 +3070,9 @@ export function mountV35(deps, { page = 'home' } = {}) {
   const onSettings = () => ['settings', 'settingsPane'].includes(currentPage());
   // الكمبيوتر (التصميم المعتمد): لوحتان في صفحة واحدة، الفئات يمينًا ومحتوى المختارة يسارًا. الجوال كما هو: صفحة لكل فئة
   const wideSettings = () => Boolean(wideScreen?.matches) && currentPage() === 'settings';
+  const shownCategories = () => visibleCategories({ localMode: Boolean(sync.localMode), translation: Boolean(deps.settings) && supports('translation') });
   function wideSettingsPick(id) {
-    if (!wideScreen?.matches || !CATEGORIES.some((c) => c.id === id)) return false;
+    if (!wideScreen?.matches || !shownCategories().some((c) => c.id === id)) return false;
     state.settingsWide = id;
     if (currentPage() !== 'settings') showPage('settings');
     else renderSettings();
@@ -3101,7 +3092,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!wideSettings()) return renderSettingsInto(currentPage() === 'settingsPane' ? categoryOf(state.settingsPane)?.id ?? null : null, null);
     const host = q('settingsBody');
     if (!host) return;
-    const visible = CATEGORIES.filter((c) => !sync.localMode || c.id !== 'sync');
+    const visible = shownCategories();
     if (!visible.some((c) => c.id === state.settingsWide) || state.settingsWide === 'addons') state.settingsWide = 'appearance';
     let side = host.querySelector(':scope > .settings-wide-side');
     let main = host.querySelector(':scope > .settings-wide-main');
@@ -3259,7 +3250,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
       };
       // الفئات بمجموعاتها (اعتماد المالك، 4 ديسمبر): كل واحدة تفتح صفحة خياراتها وحدها. في الوضع المحلي تُخفى المزامنة السحابية
       const health = api?.health?.();
-      const visibleCats = CATEGORIES.filter((c) => !sync.localMode || c.id !== 'sync');
+      const visibleCats = shownCategories();
       for (const band of [...new Set(visibleCats.map((c) => c.band))]) {
         group(band, visibleCats.filter((c) => c.band === band).map((c) => {
           let sub = c.sub;
@@ -3374,6 +3365,31 @@ export function mountV35(deps, { page = 'home' } = {}) {
             : null,
         ]);
       }
+
+      // قفل الحساب وكلمة المرور والاسترداد: كانت بعد «return» هذه الصفحة فلا تُرسم أبدًا، ولا مدخل آخر لـVANTARA Trust
+      const digits = sync.user?.pinDigits;
+      const hasPw = Boolean(sync.user?.hasPassword);
+      group('حماية الحساب والاسترداد', [
+        sync.setPin
+          ? row('lock', 'رمز PIN اليومي', digits ? `${digits} أرقام — يُطلب عند فتح الحساب` : 'قفل رقمي سريع عند فتح الحساب', {
+              value: digits ? 'مفعّل' : 'غير مفعّل',
+              tone: digits ? 'ok' : undefined,
+              run: digits ? managePin : createPin,
+            })
+          : null,
+        !sync.localMode && sync.setPassword
+          ? row('shield', 'كلمة المرور', 'تحمي ملكية الحساب والأجهزة الجديدة والإجراءات الحساسة', {
+              value: hasPw ? 'مفعّلة' : 'غير مفعّلة',
+              tone: hasPw ? 'ok' : undefined,
+              run: openPasswordSheet,
+            })
+          : null,
+        !sync.localMode && sync.listTrust
+          ? row('users', 'الاسترداد والثقة (VANTARA Trust)', 'أعضاء تثق بهم لاسترداد حسابك دون تدخل المالك', {
+              run: () => openSettingsPane('trust'),
+            })
+          : null,
+      ]);
 
       group('نسختي (VANTARA Passport)', [
         row('download', 'تصدير نسختي', 'ملف محمول عادي أو مشفّر بكلمة مرور', { run: openExportPassportSheet }),
@@ -3772,32 +3788,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       return;
     }
 
-    // الحساب والأمان: قفل الحساب + كلمة المرور المستقلة + VANTARA Trust (كانت في «الخصوصية»)
-    if (on('accounts')) {
-      const digits = sync.user?.pinDigits;
-      const hasPw = Boolean(sync.user?.hasPassword);
-      group('حماية الحساب والاسترداد', [
-        sync.setPin
-          ? row('lock', 'رمز PIN اليومي', digits ? `${digits} أرقام — يُطلب عند فتح الحساب` : 'قفل رقمي سريع عند فتح الحساب', {
-              value: digits ? 'مفعّل' : 'غير مفعّل',
-              tone: digits ? 'ok' : undefined,
-              run: digits ? managePin : createPin,
-            })
-          : null,
-        !sync.localMode && sync.setPassword
-          ? row('shield', 'كلمة المرور', 'تحمي ملكية الحساب والأجهزة الجديدة والإجراءات الحساسة', {
-              value: hasPw ? 'مفعّلة' : 'غير مفعّلة',
-              tone: hasPw ? 'ok' : undefined,
-              run: openPasswordSheet,
-            })
-          : null,
-        !sync.localMode && sync.listTrust
-          ? row('users', 'الاسترداد والثقة (VANTARA Trust)', 'أعضاء تثق بهم لاسترداد حسابك دون تدخل المالك', {
-              run: () => openSettingsPane('trust'),
-            })
-          : null,
-      ]);
-    }
     // الخصوصية (قرار المالك، 4 ديسمبر 2026): بطاقة أمان فخمة أعلى الصفحة. المحلي: «أضف PIN» فقط.
     // الخادم: «أضف كلمة مرور» و«أضف PIN»، وتحذير صريح متى كان الحساب بلا رمز أمان (لا إجبار).
     if (on('privacy') && sync.setPin) {
@@ -3980,7 +3970,6 @@ export function mountV35(deps, { page = 'home' } = {}) {
       // الأرشيف للمالك وحده (ومن بقي عنده إخفاء محلي قديم): غيره لا يعرف أن أعمالًا حُذفت
       const archived = (iAmOwner() ? sync.rows('removed_works', (r) => Number(r.active) === 1).length : 0) + hiddenWorks().length;
       if (on('sync') && ((!sync.localMode && iAmOwner()) || hiddenWorks().length)) group('المحتوى', [row('trash', 'أرشيف الأعمال المحذوفة', 'المحذوف من التطبيق — أعده متى شئت', { value: archived ? String(archived) : null, run: openHiddenArchive })]);
-      if (on('about')) group('المساعدة', [row('flag', 'بلّغ عن مشكلة', 'قل لنا وش صار', { run: () => openProblemSheet() })]);
     }
 
     if (on('playback') && !(api && supports('translation'))) {
@@ -4063,6 +4052,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
         ? row('refresh', 'معاينة شاشة التحديث الإجباري', 'Debug فقط', { run: () => globalThis.__vantaraPreviewForceUpdate?.('0.0.232') })
         : null,
     ]);
+    if (on('about')) group('المساعدة', [row('flag', 'أبلغ عن مشكلة', 'اكتب ما صار بكلامك', { run: () => openReport({ sync, openSheet, closeSheet, el, toast, screen: 'الإعدادات' }) })]);
     if (on('about')) group('عن التطبيق', [
       // بعد تحديث واجهة يسبق رقمُها رقمَ الـAPK؛ كلاهما يظهر لمن يسأل
       row('info', 'الإصدار', currentPlatform() === 'pwa' ? 'نسخة PWA المثبتة على هذا الجهاز' : apkVersion && apkVersion !== deps.version ? `أندرويد ${apkVersion}` : null, { value: deps.version || RELEASE.version }),
@@ -4925,12 +4915,12 @@ export function mountV35(deps, { page = 'home' } = {}) {
     dockCtl?.scrolled?.(window.scrollY);
   };
   // مراقب الأداء أنزل مستوى الزجاج على هذا الجهاز: الشريط يتبع (قد يرجع للحالي)
-  window.addEventListener('vantara:glass-tier', () => dockCtl?.refreshMaterial?.());
+  listen(window, 'vantara:glass-tier', () => dockCtl?.refreshMaterial?.());
   window.addEventListener('scroll', onScroll, { passive: true });
 
   const onKey = (e) => {
-    // القارئ فوق القشرة يعالج رجوعه وحده: بلا هذا يرجع Esc خطوتين
-    if (e.key === 'Escape' && !document.querySelector('.rd, .fv')) handleBack();
+    // القارئ ولوحة الرمز فوق القشرة يعالجان رجوعهما: بلا هذا يرجع Esc خطوتين
+    if (e.key === 'Escape' && !document.querySelector('.rd, .fv, .vpin')) handleBack();
   };
   document.addEventListener('keydown', onKey);
   const unsubscribe = sync.onChange?.((tables) => {
@@ -5095,21 +5085,21 @@ export function mountV35(deps, { page = 'home' } = {}) {
         refreshSettings();
       })
       .catch(() => {});
-  setTimeout(checkTranslationAccess, 1500);
+  later(checkTranslationAccess, 1500);
   // ما وصل هذا الجهاز قبل فتح الشاشة: المرسل يرى «وصله» الآن لا عند أول مجلس
-  setTimeout(() => {
+  later(() => {
     majlis.acknowledgeDelivered();
   }, 0);
   // التسخين مؤجل إلى سكون الرئيسية، ولا يزاحم البحث.
-  setTimeout(() => {
-    const idle = () => !document.hidden && currentPage() === 'home' && root.dataset.section === 'manga';
+  later(() => {
+    const idle = () => !destroyed && !document.hidden && currentPage() === 'home' && root.dataset.section === 'manga';
     if (!available() || !idle()) return;
     const seen = new Set();
     const works = [...libraryWorks('all'), ...historyWorks().slice(0, 12)].filter((w) => !seen.has(w.id) && seen.add(w.id));
     void prewarm(works, { onDone: (full) => rememberWork(full), shouldContinue: idle });
   }, 30_000);
   // ‹5› shell/experience.js: declarations that were here moved with the section above
-  setTimeout(() => void sweepLatest(), 15_000);
+  later(() => void sweepLatest(), 15_000);
   // لا مؤقت ثانٍ هنا (PF3): نبضة refreshChapters الواحدة تشغّل المسح بعد تحديث الرئيسية أو وحده.
 
   const profile = createProfile({
@@ -5248,6 +5238,8 @@ export function mountV35(deps, { page = 'home' } = {}) {
     setWatching: (info) => deps.setWatching?.(info),
     playerPresence: () => deps.playerPresence?.(),
   });
+  // ما شوهد والواجهة ميتة خلف المشغّل الأصلي: يُسترجع عند الإقلاع والرجوع ومع كل حساب
+  teardown.push(collectWatched(sync, { anime: anime.watchRecovery, cinema: cinema.watchRecovery }));
   // «رفيق»: مساعد التوصيات. البطاقة تفتح العمل الحقيقي: الأنمي بمعرّفه، والمانجا
   // بعنوانها في مصادرنا العربية (وإلا صفحة البحث بالعنوان)
   const rafiq = createRafiq({
@@ -5323,7 +5315,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   });
   // ‹8› shell/experience.js: declarations that were here moved with the section above
   // الـPWA بلا رفيق (قرار المالك): لا سؤال للخادم ولا أثر في القائمة
-  if (supports('rafiq')) setTimeout(() => void rafiq.check(), 2500);
+  if (supports('rafiq')) later(() => void rafiq.check(), 2500);
 
   const startSection = readSection();
   applySection(startSection);
@@ -5344,27 +5336,29 @@ export function mountV35(deps, { page = 'home' } = {}) {
   );
   const prewarmQueue = ['manga', 'anime', 'cinema'].filter((id) => !sectionSwitcherSection().warmed.has(id));
   const runNextPrewarm = () => {
+    if (destroyed) return;
     if (root.dataset.content === 'unified') return;
     if (!prewarmQuiet()) {
-      setTimeout(() => idle(runNextPrewarm), 1200);
+      later(() => idle(runNextPrewarm), 1200);
       return;
     }
     const nextId = prewarmQueue.shift();
     if (nextId) {
       if (!sectionSwitcherSection().warmed.has(nextId)) renderSection(nextId);
-      setTimeout(() => idle(runNextPrewarm), 250);
+      later(() => idle(runNextPrewarm), 250);
       return;
     }
     // Built is not laid out: a hidden section gets its first style and layout in a quiet idle slot
     // so the first switch stays smooth without interrupting active scrolling or transitions.
     idle(() => {
-      if (!prewarmQuiet()) { setTimeout(() => idle(runNextPrewarm), 1200); return; }
+      if (destroyed) return;
+      if (!prewarmQuiet()) { later(() => idle(runNextPrewarm), 1200); return; }
       const motion = sectionLayers();
       motion.prepare();
       void q('home')?.offsetHeight;
     });
   };
-  setTimeout(() => idle(runNextPrewarm), 2500);
+  later(() => idle(runNextPrewarm), 2500);
   if (root.dataset.content !== 'unified') {
     if (startSection === 'anime') anime.show();
     if (startSection === 'cinema') cinema.show();
@@ -5450,6 +5444,11 @@ export function mountV35(deps, { page = 'home' } = {}) {
       clearInterval(chapterRefreshTimer);
       sheetController.destroy();
       kbDockCtrl.destroy();
+      dockCtl?.destroy?.();
+      mangaBannerSection$?.destroy();
+      profile.destroy?.();
+      downloadsUI.destroy?.();
+      for (const off of teardown.splice(0)) { try { off?.(); } catch { /* فكّ واحد لا يمنع الباقي */ } }
       document.removeEventListener('visibilitychange', refreshChapters);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll);

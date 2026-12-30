@@ -2,9 +2,10 @@
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
 import * as engine from '../../lib/anime-engine.js';
 import { usageLedgerOf } from '../usage-ledger.js';
+import { animePositionKey } from '../../lib/watch-position.js';
 
 export function createAnimePlayback(ctx) {
-  const { currentUser, deps, readJson, state, writeJson } = ctx;
+  const { account, currentUser, deps, readJson, readWatch, recordWatch, repaintRows, state, writeJson } = ctx;
 
   // ───────────── التشغيل: ورقة السيرفرات ثم المشغّل الأصلي ─────────────
 
@@ -99,5 +100,26 @@ export function createAnimePlayback(ctx) {
   // فتتراكم مع كل تركيب ويُستدعى flushOutbox لوحدات قديمة
   const unlisten = [];
 
-  return { WORKING_SERVER_KEY, flushOutbox, flushWatch, preferredCode, rememberCode, unlisten, watchClock, workingServer };
+  /** موضع شوهد والواجهة ميتة خلف المشغّل (lib/watch-recovery.js): المسار نفسه الذي يسلكه حدث المشغّل، بوقته الأصلي. */
+  const watchRecovery = {
+    locate(item, userId) {
+      const id = /^\d+$/.test(item.animeId) ? Number(item.animeId) : item.animeId;
+      const episode = item.episode > 0 ? item.episode : 1;
+      const w = readWatch(userId)[id];
+      const m = { ...w, id, title: w?.title ?? item.title, poster: w?.poster ?? item.poster ?? null, episodes: w?.total ?? null };
+      return { userId, m, episode, seriesRef: `anime:${id}`, positionKey: animePositionKey(id, episode) };
+    },
+    saved: ({ userId, m, episode }) => readWatch(userId)[m.id]?.episodes?.[episode] ?? null,
+    save({ userId, m, episode }, item, at, before) {
+      recordWatch(m, episode, item.position, item.duration, userId, item.watchedRatio, at);
+      if (!before) account?.recordView(m, episode, at);
+      if (item.watchedRatio >= 0.8 && account && !before?.done) {
+        if (!account.isSeen(m.id, episode)) account.markEpisode(m, episode, true);
+        account.completeEpisode(m, episode);
+      }
+      if (state.view?.id === m.id && state.detail?.id === m.id) repaintRows(state.detail);
+    },
+  };
+
+  return { watchRecovery, WORKING_SERVER_KEY, flushOutbox, flushWatch, preferredCode, rememberCode, unlisten, watchClock, workingServer };
 }

@@ -47,14 +47,14 @@ export function workMenuEntries(kind, s = {}) {
 
 /**
  * ورقة «خيارات أخرى»: التقييم الشخصي وأكملته والإبلاغ (والحذف حيث يوجد)، كل واحد بحالته الحالية.
- * @param {{ rating: number, completed: boolean, canReport?: boolean, canDelete?: boolean }} s
+ * @param {{ rating: number, completed: boolean, canDelete?: boolean }} s
  */
 export function workOptionEntries(s) {
   const out = [
     { id: 'rate', icon: 'star', label: s.rating ? `تقييمك ${s.rating} من 5 — غيّره` : 'قيّم العمل', pressed: s.rating > 0 },
     { id: 'completed', icon: 'check', label: s.completed ? 'مكتمل — المس للإلغاء' : 'علّمه مكتملًا', pressed: Boolean(s.completed) },
   ];
-  if (s.canReport) out.push({ id: 'report', icon: 'flag', label: 'بلّغ عن مشكلة في العمل', pressed: false });
+  out.push({ id: 'report', icon: 'flag', label: 'أبلغ عن مشكلة', pressed: false });
   if (s.canDelete) out.push({ id: 'delete', icon: 'trash', label: 'حذف العمل', pressed: false, danger: true });
   return out;
 }

@@ -172,10 +172,21 @@ export function createMangaBanner(ctx) {
     // PERF2: البانر خارج الشاشة (مرّرت تحته) لا يلفّ: كل لفة تعيد الأنماط وترتيب الطبقات إطارات متتالية
     // أثناء تمريرك، ولا أحد يراها. يرجع يلفّ حين يظهر.
     if (typeof IntersectionObserver === 'function') {
-      new IntersectionObserver((entries) => { for (const e of entries) ctx.state.heroOffscreen = !e.isIntersecting; }).observe(hero);
+      heroWatch = new IntersectionObserver((entries) => { for (const e of entries) ctx.state.heroOffscreen = !e.isIntersecting; });
+      heroWatch.observe(hero);
     }
     // تغيّر عرض الشاشة يغيّر المسافات: تُعاد المواضع بلا حركة
-    globalThis.addEventListener?.('resize', () => layoutHero(0, false), { passive: true });
+    globalThis.addEventListener?.('resize', onResize, { passive: true });
+  }
+
+  let heroWatch = null;
+  const onResize = () => layoutHero(0, false);
+  /** القشرة تُدمَّر: المراقب ومستمع المقاس يمسكان البانر القديم. */
+  function destroy() {
+    heroWatch?.disconnect();
+    heroWatch = null;
+    globalThis.removeEventListener?.('resize', onResize);
+    clearInterval(ctx.state.heroTimer);
   }
 
   function restartHero() {
@@ -184,5 +195,5 @@ export function createMangaBanner(ctx) {
     if (ctx.state.heroItems.length > 1) ctx.state.heroTimer = setInterval(() => ctx.currentPage() === 'home' && ctx.root.dataset.section === 'manga' && !document.hidden && !ctx.state.heroOffscreen && heroNext(), 5200);
   }
 
-  return { bindHero, heroCoverNode, heroPosition, restartHero };
+  return { bindHero, destroy, heroCoverNode, heroPosition, restartHero };
 }

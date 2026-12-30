@@ -141,6 +141,8 @@ export type OpKind =
   | 'progress.confirm'
   /** موضع التوقف داخل حلقة/فيلم (ANX1): جدول `playback_positions`، الأحدث بوقت القياس يفوز. */
   | 'position.set'
+  /** «أبلغ عن مشكلة»: نص حر يصل مالك الخادم إشعارًا. */
+  | 'report.send'
   | 'chapter.complete'
   | 'episode.complete'
   | 'chapter.mark'
