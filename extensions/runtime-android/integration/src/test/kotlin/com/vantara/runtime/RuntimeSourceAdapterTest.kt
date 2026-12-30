@@ -279,6 +279,15 @@ class RuntimeSourceAdapterTest {
         }
         assertEquals("opaque-work-data",adapter.page(Listing.SEARCH,1,"query").items.single().url)
     }
+    /** Garbage beside good rows costs only itself; a list with nothing usable is still a failure, not an empty page. */
+    @Test fun oneUnusableRowNeverHidesTheRestOfTheList()=runBlocking {
+        fun answering(json:String)=RuntimeSourceAdapter(id,"Source") { _,_->objectOf(json) }
+        assertEquals(listOf("A","B"),answering("""{"items":[{"name":"A","url":"a"},{"name":"","url":"x"},{"url":"y"},7,{"name":"B","url":"b"}]}""").page(Listing.SEARCH,1,"q").items.map { it.title })
+        assertEquals(listOf("A"),answering("""{"items":[{"name":"broken"},{"name":"s","list":[{"name":"A","url":"a"},{"name":"no link"}]}]}""").page(Listing.POPULAR,1).items.map { it.title })
+        assertEquals(listOf("one"),answering("""{"items":[{"episode":2},{"data":"one","episode":1}]}""").episodes(work).map { it.url })
+        try { answering("""{"items":[{"name":"no link"}]}""").page(Listing.SEARCH,1,"q");fail("A list without one usable work is a failure") }
+        catch(expected:IllegalArgumentException){assertEquals("INVALID_WORK_RESULT",expected.message)}
+    }
     @Test fun packageIdentitySurvivesVersionAndBinaryChangesButDiffersAcrossRepositories() {
         val first=RuntimeHost.packageId("https://repo.example/repo.json","Provider")
         assertEquals(first,RuntimeHost.packageId("https://repo.example/repo.json","Provider"))

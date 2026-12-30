@@ -82,10 +82,17 @@ class RuntimeSourceAdapter(
             else execute("catalogue",input("page" to JsonPrimitive(page)))
         return listingResult(result,listing==Listing.SEARCH)
     }
+    /** One unusable row (no link, no title, wrong shape) is left out alone; a list with nothing usable is still the failure. */
+    private fun <T:Any> usableRows(rows: List<JsonElement>,read: (JsonElement)->T): List<T> {
+        var failure:Exception?=null
+        val good=rows.mapNotNull { row -> try { read(row) } catch(invalid: IllegalArgumentException) { failure=failure ?: invalid;null } catch(invalid: IllegalStateException) { failure=failure ?: invalid;null } }
+        if(good.isEmpty()) failure?.let { throw it }
+        return good
+    }
     internal fun listingResult(result: JsonObject, search: Boolean): SourcePage {
         val items=result["items"] as? JsonArray ?: error("INVALID_CATALOGUE_RESULT")
-        val flat=if(search)items else JsonArray(items.flatMap { (it.jsonObject["list"] as? JsonArray) ?: error("INVALID_CATALOGUE_SECTION") })
-        return SourcePage(flat.map { work(it.jsonObject) }.distinctBy { it.url },result["hasNext"]?.jsonPrimitive?.booleanOrNull ?: false)
+        val flat=if(search)items else usableRows(items) { (it.jsonObject["list"] as? JsonArray) ?: error("INVALID_CATALOGUE_SECTION") }.flatten()
+        return SourcePage(usableRows(flat) { work(it.jsonObject) }.distinctBy { it.url },result["hasNext"]?.jsonPrimitive?.booleanOrNull ?: false)
     }
     /**
      * CloudStream's load() answers details AND episodes at once; CloudStream itself calls it once per work.
@@ -129,7 +136,8 @@ class RuntimeSourceAdapter(
         val wanted=anime.requestedSeason ?: anime.seasonNumber.takeIf { it>=0 }?.toInt()
             ?: anime.seasonHint?.takeIf { seasons.size>1 && it in seasons }
         require(wanted!=null || seasons.size<=1) { "SEASON_SELECTION_REQUIRED" }
-        return rows.filter { wanted==null || it["season"]?.jsonPrimitive?.intOrNull==wanted }.map { row ->
+        return usableRows(rows.filter { wanted==null || it["season"]?.jsonPrimitive?.intOrNull==wanted }) { element ->
+            val row=element.jsonObject
             val data=row.text("data");require(data.isNotBlank()) { "INVALID_EPISODE_DATA" }
             val number=row["episode"]?.jsonPrimitive?.floatOrNull?.takeIf { it.isFinite() && it>=0 }
                 ?: Regex("(?:الحلقة|episode|ep)\\s*[:#-]?\\s*(\\d+(?:\\.\\d+)?)",RegexOption.IGNORE_CASE).find(row.text("name"))?.groupValues?.get(1)?.toFloatOrNull()

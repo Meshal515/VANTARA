@@ -32,7 +32,8 @@ class AniyomiGenreTabsTest {
             override fun getFilterList() = filters()
             override suspend fun getSearchAnime(page: Int, query: String, filters: AnimeFilterList): AnimesPage {
                 seen += query to filters
-                return AnimesPage(listOf(SAnime.create().apply { url = "/anime/x"; title = "x" }), false)
+                val unusable = if (query != "mixed") emptyList() else listOf(SAnime.create(), SAnime.create().apply { url = "/anime/y"; title = " " }, SAnime.create().apply { title = "no link" })
+                return AnimesPage(unusable + SAnime.create().apply { url = "/anime/x"; title = "x" }, false)
             }
             override fun popularAnimeRequest(page: Int) = Request.Builder().url(baseUrl).build()
             override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList) = popularAnimeRequest(page)
@@ -45,6 +46,11 @@ class AniyomiGenreTabsTest {
             override fun seasonListParse(response: Response) = emptyList<SAnime>()
             override fun hosterListParse(response: Response) = emptyList<eu.kanade.tachiyomi.animesource.model.Hoster>()
         }
+
+    @Test fun aRowWithoutALinkOrATitleIsLeftOutAlone() = runBlocking {
+        val adapter = com.vantara.anime.adapters.ExtensionAdapter("a4u", source({ AnimeFilterList() }, mutableListOf()))
+        assertEquals(listOf("/anime/x"), adapter.page(com.vantara.anime.adapters.Listing.SEARCH, 1, "mixed").items.map { it.url })
+    }
 
     @Test fun aSelectGenreFilterBecomesOneTabPerGenreBrowsedWithAnEmptyQuery() = runBlocking {
         val seen = mutableListOf<Pair<String, AnimeFilterList>>()
