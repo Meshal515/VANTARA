@@ -92,8 +92,10 @@ object RuntimeBrowser {
         return url
     }
 
+    /** A host whose last label is a number is an address to a browser, so only its plain four-part form is read as one. */
     private fun privateAddress(host: String): Boolean {
-        val parts = host.split('.').takeIf { it.size == 4 && it.all { p -> p.toIntOrNull() in 0..255 } }?.map(String::toInt) ?: return false
+        if (!host.substringAfterLast('.').matches(Regex("[0-9]+|0x[0-9a-f]*"))) return false
+        val parts = host.split('.').takeIf { it.size == 4 && it.all { p -> p.matches(Regex("0|[1-9][0-9]{0,2}")) && p.toInt() <= 255 } }?.map(String::toInt) ?: return true
         val (a, b) = parts[0] to parts[1]
         return a == 0 || a == 10 || a == 127 || a >= 224 || (a == 100 && b in 64..127) || (a == 169 && b == 254) ||
             (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 198 && b in 18..19)

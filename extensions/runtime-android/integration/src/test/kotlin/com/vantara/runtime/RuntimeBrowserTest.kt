@@ -39,8 +39,10 @@ class RuntimeBrowserTest {
 
     @Test fun onlyAPublicHttpPageMayBeOpened() {
         for (url in listOf("file:///data/data/x", "content://x/y", "javascript:alert(1)", "https://localhost/a", "http://127.0.0.1/",
-            "https://10.0.0.5/", "https://192.168.1.1/", "https://[::1]/", "https://user:pw@player.example/", "https://router.lan/", "https://intranet/"))
+            "https://10.0.0.5/", "https://192.168.1.1/", "https://[::1]/", "https://user:pw@player.example/", "https://router.lan/", "https://intranet/",
+            "http://127.1/", "http://0x7f.0.0.1/", "http://0177.0.0.1/"))
             assertEquals(url, "INVALID_ENDPOINT", refused("""{"url":"$url","intercept":"x"}"""))
+        assertEquals("https://203.0.114.7/e", RuntimeBrowser.parse("""{"url":"https://203.0.114.7/e","intercept":"x"}""", publicScope, "UA").url)
         assertEquals("ORIGIN_NOT_ALLOWED", refused("""{"url":"https://other.example/","intercept":"x"}""", setOf("https://site.example")))
         assertEquals("https://site.example/e/1",
             RuntimeBrowser.parse("""{"url":"https://site.example/e/1","intercept":"x"}""", setOf("https://site.example"), "UA").url)
