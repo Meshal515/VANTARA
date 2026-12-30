@@ -2,7 +2,7 @@
  * زر أساسي واحد وسطر معلومات واحد في الأقسام الثلاثة، ولكل قسم شخصيته: المانجا مسرح أغلفة، والأنمي ناعم،
  * والسينما زواياها شبه حادة (قرار المالك). الشاشة العريضة كما كانت: كل ما هنا للجوال وحده.
  * العمق وأنت تنزل في depth.js (DEPTH_SPECS.home). لا transform هنا على طبقات العمق. */
-.v35 .hl-side { display: none; }
+.v35 .hl-side, .v35 .hl-dots { display: none; }
 
 @media (max-width: 699px) {
   .v35 {
@@ -10,8 +10,8 @@
     --hl-bg: var(--bg);
     --hl-r: 25px;
     /* البنر يترك مكانًا لما تحته فوق الشريط السفلي مهما كان طول الشاشة */
-    --hl-h: clamp(420px, calc(100vh - 300px), 640px);
-    --hl-h: clamp(420px, calc(100svh - 300px), 640px);
+    --hl-h: clamp(430px, calc(100vh - 286px), 640px);
+    --hl-h: clamp(430px, calc(100svh - 286px), 640px);
   }
   .v35 .cn-bill { --hl-r: var(--cn-r); }
 
@@ -135,9 +135,19 @@
   .v35[data-home-style='cinematic'] .cn-bill-mark { height: 84px; justify-content: center; }
   .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-logo { object-position: center bottom; }
   .v35[data-home-style='cinematic'] .cn-bill-mark .cn-mark-text { text-align: center; }
-  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-ticks { position: absolute; inset: auto 0 6px; height: 3px; padding: 0; justify-content: center; }
-  .v35 .cn-bill .cn-tick { height: 3px; }
-  .v35[data-home-style='cinematic'] .cn-bill .cn-tick { flex: 0 0 24px; }
+  /* الغلاف يحمل اسمه في أسفله غالبًا: التلاشي يغطيه وشعار العمل الواضح فوقه */
+  .v35[data-home-style='cinematic'] .cn-bill.is-cover .cn-bill-img { object-position: 50% 0; }
+  .v35[data-home-style='cinematic'] .cn-bill.is-cover::after { height: 400px; background: linear-gradient(to top, var(--hl-bg) 32%, transparent 86%), linear-gradient(to top, var(--hl-bg) 38%, transparent 84%); }
+
+  /* النقاط (قرار المالك: في السينمائي، ومن لا يريدها فالهادي) */
+  .v35[data-home-style='cinematic'] .hl-dots,
+  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-ticks { display: flex; justify-content: center; gap: 6px; height: 6px; padding: 0; margin-top: 14px; }
+  .v35[data-home-style='cinematic'] .cn-bill .cn-bill-ticks { position: absolute; inset: auto 0 6px; margin: 0; }
+  .v35[data-home-style='cinematic'] .hl-dots > i,
+  .v35[data-home-style='cinematic'] .cn-bill .cn-tick { flex: 0 0 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.3); }
+  .v35[data-home-style='cinematic'] .hl-dots > i.on,
+  .v35[data-home-style='cinematic'] .cn-bill .cn-tick.on { flex-basis: 20px; background: #fff; }
+  .v35[data-home-style='cinematic'] .cn-tick i { visibility: hidden; }
 
   /* ── الهادي ── */
   .v35[data-home-style='calm'] .ah-art { aspect-ratio: 390 / 264; transform-origin: 50% 100%; }

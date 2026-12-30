@@ -549,32 +549,16 @@
   }
 }
 
-/* أزرار الترويسة في السينما (الجوال): الجرس والبحث في كبسولة داكنة شفيفة واحدة،
-   والقائمة في دائرة بنفس المادة — تُقرأ فوق أي صورة. الشعار ومبدّل الأقسام كما هما.
-   لا تُثبَّت داخل البانر المتحرك: ترويسات مستقلة على مستوى الشاشة حتى لا
-   تُحسب منطقة اللمس ضمن طبقة الصورة/التمرير في Android WebView. */
+/* الجوال: ترويسة السينما هي ترويسة الأنمي والمانجا نفسها (ملاحظة المالك، 30 ديسمبر 2026: «السينما غير عن الهيدر»).
+   كانت ثابتة فوق الصفحة، أزرارها في دوائر، وتصير شريطًا أسود مع أول تمرير يقص المشهد. الآن فوق الصورة بلا خلفية
+   وتصعد مع الصفحة، والتبديل بين الأقسام لا يحرك زرًا ولا يبدّل شكله. */
 @media (max-width: 699px) {
-  .v35[data-section='cinema'] #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header {
-    position: fixed;
-    inset-inline: 0;
-    top: 0;
-    width: min(100%, 520px);
-    margin-inline: auto;
-    z-index: 100;
-    transform: none;
-    isolation: isolate;
-  }
-  /* كانت الترويسة sticky تشغل ارتفاعها في التخطيط؛ fixed لا تشغله.
-     إزالة الهامش السالب تبقي بداية صورة البانر في الموضع نفسه. */
-  .v35 .cn-hero-alt {
-    margin-top: 0;
-  }
-  /* تبديل الأقسام: الطبقات تُحشى بارتفاع الترويسة لأنها تشغل مكانًا في الأنمي والمانجا. صفحة السينما تبدأ من
-     أعلى الشاشة تحت ترويستها الثابتة، فطبقتها بلا حشوة، وإلا نزل البانر بارتفاع الترويسة ثم قفز عند الاستقرار */
-  .v35 #home.layering > #cinemaHome:has(> .cn-hero-alt),
-  .v35 #home > #cinemaHome.layer-standby:has(> .cn-hero-alt),
-  .v35 #home > #cinemaHome[hidden]:has(> .cn-hero-alt) {
-    padding-top: 0;
+  .v35[data-section='cinema'] #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header,
+  .v35[data-section='cinema'].cn-scrolled #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header {
+    position: relative;
+    z-index: 4;
+    background: transparent;
+    transition: none;
   }
   /* زر الرجوع ثابت مستقل عن طبقة الصورة المتحركة. لا نترك حاويته
      pointer-events:none ثم نطلب من الأبناء إصلاح اللمس داخل WebView. */
@@ -588,45 +572,6 @@
     z-index: 100;
     transform: none;
     pointer-events: auto;
-  }
-  .v35[data-section='cinema'] #home > .header {
-    padding-inline: 12px;
-  }
-  .v35[data-section='cinema'] #home > .header .header-end,
-  .v35[data-section='cinema'] #home > .header .header-start .icon-btn {
-    background: rgba(18, 18, 21, 0.58);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
-    backdrop-filter: blur(14px) saturate(140%);
-    border-radius: 999px;
-  }
-  /* الترويسة صلبة بعد التمرير: حاويات الأزرار كانت لقراءتها فوق البانر، وتحتها حاوية داخل حاوية */
-  .v35[data-section='cinema'].cn-scrolled #home > .header .header-end,
-  .v35[data-section='cinema'].cn-scrolled #home > .header .header-start .icon-btn {
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  /* الأيقونات في مكانها نفسه في الأقسام الثلاثة (فرق 0px مقيس): الكبسولة خلفها فقط، لا تحشوها ولا تزيحها،
-     وتلاصق حافة الشاشة بهامش 6px من الجهتين بدل حشوة الترويسة */
-  .v35[data-section='cinema'] #home > .header .header-end {
-    gap: 0;
-    padding-inline: 0;
-    margin-inline-end: -6px;
-  }
-  .v35[data-section='cinema'] #home > .header .header-start {
-    margin-inline-start: -6px;
-  }
-  .v35[data-section='cinema'] #home > .header .header-end .icon-btn,
-  .v35[data-section='cinema'] #home > .header .header-start .icon-btn {
-    width: 44px;
-    height: 44px;
-  }
-  /* الأيقونات بمقاس الأقسام الأخرى نفسه (24px): كانت 22px هنا فتقفز الجرس والقائمة حجمًا وموضعًا عند كل دخول
-     للسينما وخروج منها (بلاغ المالك: علامة الإشعارات تبدو في مكان غلط عند التبديل) */
-  .v35[data-section='cinema'] #home > .header .notify-dot {
-    top: 9px;
-    inset-inline-end: 10px;
-    box-shadow: none;
   }
 }
 

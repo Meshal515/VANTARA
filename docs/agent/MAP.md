@@ -714,7 +714,7 @@ hold the sections of the closure file beside them; open the section, not the clo
 - `glass.css` ~700L — ───────────────────────── التأثير الزجاجي (Glass) ───────────────────────── — tests: zero-lag-20261207.test.js
 - `glass.js` ~350L — التأثير الزجاجي (Glass): خيار مظهر مستقل بجانب «الحالي» (قرار المالك، 21 نوفمبر). — exports: GLASS, engineRefracts, glassTier, syncGlass, noteSession, resetGlassTier, capFilters, FAMILIES +1 — tests: glass.test.js
 - `home-look.css` ~150L — شكل بنر الرئيسية على الجوال (اعتماد المالك، 30 ديسمبر 2026). «السينمائي» الأساس و«الهادي» خيار في المظهر.
-- `home-look.js` ~80L — شكل بنر الرئيسية على الجوال، وعمقه وأنت تنزل (اعتماد المالك، 30 ديسمبر 2026). — exports: PHONE_QUERY, mountHomeDepth, refreshHomeLooks, releaseHomeLooks, heroSideButtons — tests: home-look.test.js
+- `home-look.js` ~100L — شكل بنر الرئيسية على الجوال، وعمقه وأنت تنزل (اعتماد المالك، 30 ديسمبر 2026). — exports: PHONE_QUERY, portraitHero, mountHomeDepth, refreshHomeLooks, releaseHomeLooks, heroDots, heroSideButtons — tests: home-look.test.js
 - `human-sources.js` ~90L — مصادر طلب موقعها تحققًا بيد إنسان أثناء بحث عمل (أنمي أو سينما): زر «تحقّق من …» لكل واحد في ورقة السيرفرات… — exports: searchOnly, createHumanSources — tests: source-challenge.test.js
 - `icons.js` ~200L — عائلة أيقونات VANTARA — مصدر واحد لكل رمز في الواجهة. — exports: glyph, glyphNode, iconButton, GLYPH_NAMES — tests: reader-arrows.test.js
 - `image-loading.js` ~70L — PERF1 (تشخيص 7 ديسمبر): نبض الهيكل حركة لا نهائية، والغلاف لا يُجلب إلا حين يقترب من الشاشة (nearViewport)، — exports: imageLoadingNode, imageFallbackNode — tests: friends-render.test.js, image-loading.test.js

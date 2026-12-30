@@ -12,6 +12,9 @@ export const PHONE_QUERY = '(max-width: 699px)';
 const HOMES = { manga: '#mangaHome .mg-hero', anime: '#animeHome .ah-hero', cinema: '#cinemaHome .cn-bill' };
 const mounted = new Map();
 
+/** البنر السينمائي على الجوال: شاشة طولية، فالغلاف الطولي يملؤها بلا قص (قرار المالك، 30 ديسمبر 2026). */
+export const portraitHero = () => Boolean(globalThis.matchMedia?.(PHONE_QUERY)?.matches) && homeStyleOf() === 'cinematic';
+
 function unmount(section) {
   const m = mounted.get(section);
   if (!m) return;
@@ -24,10 +27,11 @@ function unmount(section) {
  * @param {string} section
  * @param {HTMLElement} hero
  * @param {() => boolean} active القسم هو الظاهر الآن
+ * @param {(() => void)|null} restyle يعيد رسم البنر حين يتغيّر الاختيار (السينما: غلاف أو بانر)
  */
-export function mountHomeDepth(section, hero, active) {
+export function mountHomeDepth(section, hero, active, restyle = null) {
   unmount(section);
-  const entry = { hero, active, off: null };
+  const entry = { hero, active, restyle, off: null };
   mounted.set(section, entry);
   const go = (tries) => {
     if (mounted.get(section) !== entry) return;
@@ -46,11 +50,28 @@ export function mountHomeDepth(section, hero, active) {
 
 /** تغيّر الاختيار في المظهر: الأبعاد والصفوف تُركَّب من جديد على البنرات الحالية. */
 export function refreshHomeLooks() {
-  for (const [section, m] of [...mounted]) mountHomeDepth(section, m.hero, m.active);
+  for (const [section, m] of [...mounted]) {
+    mountHomeDepth(section, m.hero, m.active, m.restyle);
+    m.restyle?.();
+  }
 }
 
 export function releaseHomeLooks() {
   for (const section of [...mounted.keys()]) unmount(section);
+}
+
+/** نقاط البنر: أين أنت من مجموعة اليوم. سبع على الأكثر مهما كثرت. تظهر في السينمائي وحده (home-look.css). */
+export function heroDots(el) {
+  const node = el('div', 'hl-dots');
+  node.setAttribute('aria-hidden', 'true');
+  return {
+    node,
+    set(index, total) {
+      const n = total > 1 ? Math.min(total, 7) : 0;
+      const on = total <= 7 ? index : Math.round((index / (total - 1)) * 6);
+      node.replaceChildren(...Array.from({ length: n }, (_, i) => el('i', i === on ? 'on' : '')));
+    },
+  };
 }
 
 /** زرّا البنر الجانبيان: «قائمتي» بحالته، و«التفاصيل». الشكل من home-look.css (دائري، وفي السينما شبه حاد). */

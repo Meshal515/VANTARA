@@ -86,13 +86,13 @@ describe('بلا إطارات زائدة (F)', () => {
 });
 
 describe('ترويسات السينما على الجوال: لمس ثابت رغم تمرير البانر', () => {
-  it('ترويسة الرئيسية خارج طبقة الصورة المتحركة وبدون translateZ', () => {
-    const selector = ".v35[data-section='cinema'] #home:has(> #cinemaHome:not([hidden]) > .cn-hero-alt) > .header";
-    const rules = rule(selector);
-    expect(rules).toMatch(/position:\s*fixed/);
-    expect(rules).toMatch(/z-index:\s*100/);
-    expect(rules).toMatch(/transform:\s*none/);
-    expect(rule('.v35 .cn-hero-alt')).toMatch(/margin-top:\s*0/);
+  // قرار المالك (30 ديسمبر 2026): كانت ثابتة وأزرارها في دوائر وتصير شريطًا أسود، فبدت قسمًا من تطبيق آخر.
+  // اللمس فوق البنر على WebView الحقيقي تثبته رحلة المحاكي «بنر الرئيسية».
+  it('ترويسة الرئيسية كترويسة الأنمي والمانجا: فوق البنر بلا خلفية ولا دوائر، قبل التمرير وبعده', () => {
+    const phone = css.slice(css.indexOf('الجوال: ترويسة السينما هي ترويسة'));
+    const block = phone.slice(0, phone.indexOf('/* الأشرطة */'));
+    expect(block).toMatch(/\.cn-scrolled #home:has[^{]*\{[^}]*position:\s*relative;[^}]*z-index:\s*4;[^}]*background:\s*transparent/);
+    expect(block).not.toMatch(/header-end|header-start|backdrop-filter/);
   });
   it('شريط الرجوع ثابت في الشاشة، ويستقبل اللمس من الحاوية نفسها', () => {
     const bar = rule('.v35 #cinema.active .cn-detail-bar');

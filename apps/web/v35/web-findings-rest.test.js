@@ -71,15 +71,12 @@ describe('بنر المانجا على سحب نظام الحركة', () => {
     b.end();
   });
 
-  it('الإصبع على البنر يوقف التقليب التلقائي، ورفعه يعيده', () => {
+  it('لا يلف وحده بعد لمسة لم تقلبه: اللف بلمستك فقط (قرار المالك، 30 ديسمبر 2026)', () => {
     vi.useFakeTimers();
     const b = make();
-    b.fire('pointerdown', 200, 0);
-    vi.advanceTimersByTime(20_000);
+    b.fire('pointerdown', 200, 0); b.fire('pointerup', 200, 100);
+    vi.advanceTimersByTime(60_000);
     expect(b.state.heroIndex).toBe(0);
-    b.fire('pointerup', 200, 100);
-    vi.advanceTimersByTime(5300);
-    expect(b.state.heroIndex).toBe(1);
     b.end();
   });
 });

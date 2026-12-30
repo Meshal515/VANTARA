@@ -1,3 +1,4 @@
+import { heroDots } from './home-look.js';
 import { tagWork } from '../lib/removed-works.js';
 import { drag } from './motion-system.js';
 /**
@@ -172,6 +173,8 @@ export function createAnimeToday(h) {
     const lift = el('div', 'ah-lift');
     lift.append(body);
     stage.append(art, lift);
+    const dots = heroDots(el);
+    lift.append(dots.node);
     s.append(stage, lineup);
     let selected = null;
     let token = 0;
@@ -276,6 +279,7 @@ export function createAnimeToday(h) {
       if (fromUser) userPicked = true;
       const from = fromUser ? Math.sign(order.indexOf(m) - order.indexOf(selected)) : 0;
       selected = m;
+      dots.set(order.indexOf(m), order.length);
       const run = ++token;
       for (const c of lineup.children) {
         const on = c._m === m;

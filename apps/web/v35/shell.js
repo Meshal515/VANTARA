@@ -822,7 +822,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     if (!items.length) return renderHeroFallback();
     q('hero').classList.remove('mg-hero--empty');
     q('heroTrack').replaceChildren(...items.map((w, i) => heroCoverNode(w, i)));
-    q('heroDots').replaceChildren();
+    q('heroDots')?.replaceChildren();
     state.heroIndex = Math.min(state.heroIndex ?? 0, items.length - 1);
     heroPosition(false);
     bindHero();
@@ -836,7 +836,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
     delete q('heroAmb').dataset.key;
     const copy = q('heroCopy');
     copy.replaceChildren(el('div', 'hero-kicker', 'مانجا · مانهوا · مانها'), el('h3', 'hero-name', 'VANTARA'));
-    q('heroDots').replaceChildren();
+    q('heroDots')?.replaceChildren();
   }
   // ‹2› shell/manga-banner.js: declarations that were here moved with the section above
 

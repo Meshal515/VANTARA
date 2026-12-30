@@ -1,6 +1,6 @@
 // Extracted from shell.js (mountV35) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
-import { heroSideButtons, mountHomeDepth, releaseHomeLooks } from '../home-look.js';
+import { heroDots, heroSideButtons, mountHomeDepth, releaseHomeLooks } from '../home-look.js';
 import { glyph } from '../icons.js';
 import { drag } from '../motion-system.js';
 
@@ -138,12 +138,15 @@ export function createMangaBanner(ctx) {
     }
   }
 
+  const dots = heroDots(el);
+
   function heroPosition(anim = true) {
     const items = ctx.state.heroItems;
     const n = items.length;
     if (!n) return;
     ctx.state.heroIndex = ((ctx.state.heroIndex % n) + n) % n;
     layoutHero(0, anim);
+    dots.set(ctx.state.heroIndex, n);
     paintHeroCopy(items[ctx.state.heroIndex], anim);
     paintHeroAmbient(items[ctx.state.heroIndex]);
   }
@@ -182,32 +185,24 @@ export function createMangaBanner(ctx) {
       rest: restartHero,
     });
     stage.addEventListener('dragstart', (e) => e.preventDefault());
-    // PERF2: البانر خارج الشاشة (مرّرت تحته) لا يلفّ: كل لفة تعيد الأنماط وترتيب الطبقات إطارات متتالية
-    // أثناء تمريرك، ولا أحد يراها. يرجع يلفّ حين يظهر.
-    if (typeof IntersectionObserver === 'function') {
-      heroWatch = new IntersectionObserver((entries) => { for (const e of entries) ctx.state.heroOffscreen = !e.isIntersecting; });
-      heroWatch.observe(hero);
-    }
+    ctx.q('heroDots')?.replaceWith?.(dots.node);
     // تغيّر عرض الشاشة يغيّر المسافات: تُعاد المواضع بلا حركة
     globalThis.addEventListener?.('resize', onResize, { passive: true });
     mountHomeDepth('manga', hero, () => ctx.currentPage() === 'home' && !ctx.q('mangaHome').hidden);
   }
 
-  let heroWatch = null;
   const onResize = () => layoutHero(0, false);
-  /** القشرة تُدمَّر: المراقب ومستمع المقاس يمسكان البانر القديم. */
+  /** القشرة تُدمَّر: مستمع المقاس يمسك البانر القديم. */
   function destroy() {
-    heroWatch?.disconnect();
-    heroWatch = null;
     globalThis.removeEventListener?.('resize', onResize);
     clearInterval(ctx.state.heroTimer);
     releaseHomeLooks();
   }
 
+  /** قرار المالك (30 ديسمبر 2026): الأغلفة لا تلف وحدها أبدًا (كانت تلف وأنت تنزل)، تلف بلمستك فقط. */
   function restartHero() {
     clearInterval(ctx.state.heroTimer);
-    // يلفّ والرئيسية أمامك فقط: لا حركة في صفحة مخفية ولا والتطبيق في الخلفية
-    if (ctx.state.heroItems.length > 1) ctx.state.heroTimer = setInterval(() => ctx.currentPage() === 'home' && ctx.root.dataset.section === 'manga' && !document.hidden && !ctx.state.heroOffscreen && heroNext(), 5200);
+    ctx.state.heroTimer = null;
   }
 
   return { bindHero, destroy, heroCoverNode, heroPosition, restartHero };

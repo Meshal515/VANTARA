@@ -3,7 +3,7 @@
 import { glyph } from '../icons.js';
 import { pop, progressFill, reduced } from '../motion.js';
 import { drag } from '../motion-system.js';
-import { mountHomeDepth } from '../home-look.js';
+import { mountHomeDepth, portraitHero } from '../home-look.js';
 
 export function createCinemaHero(ctx) {
   const { HERO_FULL_BLEED, HERO_SECONDS, deps, el, facts, image, inList, openWork, opener, q, titleMark, toast, toggleList } = ctx;
@@ -37,7 +37,7 @@ export function createCinemaHero(ctx) {
     const warmed = new Set();
     const warmSlide = (idx) => {
       const item = items[idx];
-      const url = item?.background ?? item?.poster;
+      const url = portraitHero() && item?.poster ? item.poster.replace(/(metahub\.space\/poster)\/(small|medium)\//, '$1/large/') : item?.background ?? item?.poster;
       if (!url || warmed.has(url)) return;
       warmed.add(url);
       const pre = new Image();
@@ -51,7 +51,9 @@ export function createCinemaHero(ctx) {
       const m = items[i];
       ctx.state.hero.index = i;
       const calm = first || reduced();
-      const img = image(m.background ?? m.poster, 'cn-img cn-bill-img', { eager: true, hero: true, sharp: HERO_FULL_BLEED });
+      const cover = portraitHero() && m.poster ? m.poster.replace(/(metahub\.space\/poster)\/(small|medium)\//, '$1/large/') : null;
+      box.classList.toggle('is-cover', Boolean(cover));
+      const img = image(cover ?? m.background ?? m.poster, 'cn-img cn-bill-img', { eager: true, hero: true, sharp: HERO_FULL_BLEED, fallback: cover ? [m.poster, m.background] : null });
       img.classList.add('cn-bill-enter');
       if (!calm) img.style.setProperty('--from', String(from));
       const previous = [...stage.querySelectorAll('.cn-bill-img')];
@@ -125,6 +127,7 @@ export function createCinemaHero(ctx) {
 
       bars.forEach((b, k) => {
         b.parentElement.classList.toggle('done', k < i);
+        b.parentElement.classList.toggle('on', k === i);
         b.style.transform = k < i ? 'scaleX(1)' : 'scaleX(0)';
       });
       ctx.state.hero.tween?.kill?.();
@@ -133,7 +136,8 @@ export function createCinemaHero(ctx) {
     };
     const next = (step) => {
       if (!box.isConnected) return;
-      if (document.hidden || deps.currentPage() !== 'home' || q('cinemaHome').hidden || q('home')?.classList.contains('layering')) {
+      // ومن نزل تحت البنر يقرأ ما تحته: لا تتبدل الصورة فوقه وهو يتحرك (قرار المالك، 30 ديسمبر 2026)
+      if (document.hidden || globalThis.scrollY > 40 || deps.currentPage() !== 'home' || q('cinemaHome').hidden || q('home')?.classList.contains('layering')) {
         // خارج الشاشة أو أثناء تبديل الأقسام (حركة واحدة على الشاشة): لا تقليب في الخلفية، نعيد المحاولة لاحقًا
         ctx.state.hero.tween = progressFill(bars[ctx.state.hero.index], HERO_SECONDS, () => next(step));
         return;
@@ -153,7 +157,7 @@ export function createCinemaHero(ctx) {
     });
     stage.addEventListener('click', () => void openWork(items[ctx.state.hero.index]));
     paint(0, true);
-    mountHomeDepth('cinema', box, () => deps.currentPage() === 'home' && !q('cinemaHome').hidden);
+    mountHomeDepth('cinema', box, () => deps.currentPage() === 'home' && !q('cinemaHome').hidden, () => paint(ctx.state.hero.index, true));
     return box;
   }
 

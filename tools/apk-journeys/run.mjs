@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
-import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readMangaBanner } from './design-stage.mjs';
+import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
 import { switchTenTimes } from './switch-stage.mjs';
 import { judgeReport, reportFromSettings, reportToServer } from './report-stage.mjs';
@@ -540,7 +540,6 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
   const swipes = [];
   for (const ms of [400, 900, 1600]) {
     await page.evaluate(quietPage);
-    // التقليب التلقائي كل 5.2 ث قد يسبق السحبة: يُقرأ الموضع قبلها، وتُنهى قبل اللفة التالية
     const { on } = await page.evaluate(readMangaBanner);
     await device.shell(`input swipe ${px(at.x - 50)} ${px(at.y)} ${px(at.x + 70)} ${px(at.y)} ${ms}`);
     await new Promise((r) => setTimeout(r, 1200));
@@ -557,6 +556,49 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
   if (swipes.at(-1).followed < 20) throw new Error('بنر المانجا لا يتبع الإصبع: ' + JSON.stringify(swipes));
   if (opened !== 1) throw new Error(`لمسة الغلاف الأوسط فتحت ${opened} عملًا لا واحدًا`);
   return { swipes, opened };
+});
+
+await journey('بنر الرئيسية (30 ديسمبر): السينمائي يملأ الشاشة، ويغوص بعمق مع إصبع حقيقي ويعود، والمانجا لا يلف وحده، وترويسة السينما كأخواتها وزرها يُلمس فوق البنر', async () => {
+  const page = await appPage(device, PKG, 60_000);
+  await boot(page, { section: 'cinema' });
+  await page.waitForFunction(() => document.querySelector('.cn-bill.is-cover .cn-bill-img.loaded'), null, { timeout: 45_000 });
+  await new Promise((r) => setTimeout(r, 1500));
+  const read = () => page.evaluate(readHome), px = (v, at) => Math.round(v * at.dpr);
+  const top = await read();
+  const seen = { top };
+  const fail = (why) => { throw new Error(`${why}: ${JSON.stringify(seen)}`); };
+  if (top.style !== 'cinematic' || top.hero < top.height * 0.5) fail('البنر السينمائي لا يملأ أغلب الشاشة');
+  await page.screenshot({ path: join(OUT, 'home-cinema.png') }).catch(() => {});
+  // إصبع حقيقي يصعد ببطء: المشهد يميل ويخفت، والأزرار تغيب
+  await device.shell(`input swipe ${px(top.width / 2, top)} ${px(top.height * 0.75, top)} ${px(top.width / 2, top)} ${px(top.height * 0.45, top)} 900`);
+  await new Promise((r) => setTimeout(r, 900));
+  const down = seen.down = await read();
+  await page.screenshot({ path: join(OUT, 'home-cinema-down.png') }).catch(() => {});
+  if (down.scrollY < 80) fail('الصفحة لم تنزل');
+  if (down.scene.transform === top.scene.transform || down.scene.opacity >= 1 || down.front.opacity >= 1) fail('لا عمق مع النزول');
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await new Promise((r) => setTimeout(r, 500));
+  const back = seen.back = await read();
+  if (back.scene.opacity < 0.99 || back.front.opacity < 0.99) fail('البنر لم يعد كما كان');
+  // الترويسة كالأقسام الأخرى: بلا خلفية ولا دائرة، وزرها يستقبل لمسة حقيقية فوق صورة البنر المتحركة
+  const clear = (c) => /rgba?\(0, 0, 0, 0\)|transparent/.test(c);
+  if (!clear(back.header.background) || !clear(back.header.button) || !back.menu.reachable) fail('ترويسة السينما مختلفة أو مغطّاة');
+  const drawerOpen = () => page.evaluate(() => { const d = document.querySelector('.drawer'); const r = d?.getBoundingClientRect(); return Boolean(d && r.width > 100 && r.right > 0 && r.left < innerWidth - 50 && getComputedStyle(d).visibility !== 'hidden'); });
+  if (await drawerOpen()) fail('القائمة مفتوحة قبل اللمس');
+  await device.shell(`input tap ${px(back.menu.x, back)} ${px(back.menu.y, back)}`);
+  await new Promise((r) => setTimeout(r, 1200));
+  seen.drawer = await drawerOpen();
+  if (!seen.drawer) fail('لمسة زر القائمة فوق البنر لم تفتحها');
+  // المانجا: لا تلف وحدها
+  await boot(page, { section: 'manga' });
+  await page.waitForFunction(() => document.querySelector('.mg-copy .hero-name'), null, { timeout: 45_000 });
+  await new Promise((r) => setTimeout(r, 1500));
+  const first = (seen.manga = await read()).title;
+  await new Promise((r) => setTimeout(r, 7000));
+  const later = (await read()).title;
+  await page.screenshot({ path: join(OUT, 'home-manga.png') }).catch(() => {});
+  if (!first || first !== later) fail(`المانجا لفّت وحدها: ${first} ثم ${later}`);
+  return { hero: top.hero, height: top.height, down: down.scene, drawer: seen.drawer, manga: first };
 });
 
 await journey('البطاقات وصفحات العمل (23 ديسمبر): السنة والعناوين على خط واحد، والرقم العشري داخل عموده، و«الموسم أولًا» يبدّل الموسم بصوره', async () => {

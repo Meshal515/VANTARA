@@ -3,7 +3,7 @@ import { parseHTML } from 'linkedom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { homeStyleOf, patchAppearance, readAppearance } from './appearance.js';
 import { DEPTH_SPECS, layerValue } from './depth.js';
-import { heroSideButtons, mountHomeDepth, refreshHomeLooks, releaseHomeLooks } from './home-look.js';
+import { heroDots, heroSideButtons, mountHomeDepth, portraitHero, refreshHomeLooks, releaseHomeLooks } from './home-look.js';
 
 const memory = (m = new Map()) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) });
 const el = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -49,6 +49,23 @@ it('زر «قائمتي» يقول حاله بعد كل ضغطة', () => {
   expect([list.getAttribute('aria-pressed'), list.textContent]).toEqual(['false', 'plus']);
   list.click();
   expect([list.getAttribute('aria-pressed'), list.textContent]).toEqual(['true', 'check']);
+});
+
+it('النقاط: المختار واحد دائمًا، وسبع على الأكثر، وعمل واحد بلا نقاط', () => {
+  const dots = heroDots(el);
+  const at = () => [dots.node.children.length, [...dots.node.children].findIndex((n) => n.className === 'on')];
+  dots.set(2, 5); expect(at()).toEqual([5, 2]);
+  dots.set(19, 20); expect(at()).toEqual([7, 6]);
+  dots.set(0, 1); expect(dots.node.children.length).toBe(0);
+});
+
+it('الغلاف الطولي للسينمائي على الجوال وحده', () => {
+  expect(portraitHero()).toBe(true);
+  patchAppearance(() => ({ home: 'calm' }));
+  expect(portraitHero()).toBe(false);
+  patchAppearance(() => ({ home: 'cinematic' }));
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  expect(portraitHero()).toBe(false);
 });
 
 it('قاعدة المالك: المانجا أيقونتها قراءة، والتشغيل للأنمي والسينما وحدهما', () => {
