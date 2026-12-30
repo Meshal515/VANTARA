@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { boot } from '../ui-qa/rig.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readMangaBanner } from './design-stage.mjs';
 import { closeServerStage, mountEmptyServers, mountMembers, readButtons } from './server-stage.mjs';
+import { closeRepositoryQuestion, mountRepositoryQuestion, readRepositoryQuestion, restartRepositoryQuestion } from './addons-stage.mjs';
 import { PROBES, stats, until, homeSettled, pageSettled, pixelNotes } from '../ui-qa/seen.mjs';
 
 const PKG = 'com.vantara.app.debug';
@@ -565,6 +566,41 @@ await journey('صفوف كتالوجات الإضافات (23 ديسمبر): ب�
   const out = await page.evaluate(addonRows);
   if (out.without.rows || out.without.asked || !out.saved || out.cards !== 3 || !out.shown || out.title !== 'Journey Movies' || out.order.join() !== 'journey-genres,cn-addon-rows,cn-credit') throw new Error('صفوف الإضافات: ' + JSON.stringify(out));
   return out;
+});
+
+await journey('مستودع إضافات جديد في الحساب (30 ديسمبر): لا يُضاف شيء قبل ضغطة حقيقية، و«لا» تبقى بعد إعادة التشغيل، و«أضف» تجلب إضافاته، والمحرك الأصلي يرفض بصمة لا تطابق', async () => {
+  const page = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 45_000 });
+  const dpr = await page.evaluate(() => devicePixelRatio);
+  const press = async (selector) => {
+    const at = await page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, selector);
+    await device.shell(`input tap ${Math.round(at.x * dpr)} ${Math.round(at.y * dpr)}`);
+    await new Promise((r) => setTimeout(r, 900));
+    return page.evaluate(readRepositoryQuestion);
+  };
+  await page.evaluate(mountRepositoryQuestion);
+  const asked = await page.evaluate(readRepositoryQuestion);
+  const buttons = await page.evaluate(readButtons, '.vask button');
+  await page.screenshot({ path: join(OUT, 'repository-question.png') }).catch(() => {});
+  const refused = await press('.vask__no');
+  await page.evaluate(restartRepositoryQuestion, false);
+  const restarted = await page.evaluate(readRepositoryQuestion);
+  await page.evaluate(restartRepositoryQuestion, true);
+  const added = await press('.vask__yes');
+  await page.evaluate(closeRepositoryQuestion);
+  if (!asked.shown || asked.place !== 'repo.journey.example' || asked.images || asked.focused || asked.repos || asked.installed || buttons.length !== 2 || buttons.some((b) => !b.seen || b.height < 44)) throw new Error('السؤال: ' + JSON.stringify({ asked, buttons }));
+  if (refused.shown || refused.repos || restarted.shown || restarted.repos) throw new Error('«لا»: ' + JSON.stringify({ refused, restarted }));
+  if (added.shown || added.repos !== 1 || added.installed !== 2) throw new Error('«أضف»: ' + JSON.stringify(added));
+  // المحرك الأصلي نفسه (شبكة المحاكي): عنوان المستودع الرسمي ببصمة أخرى لا يُسجَّل
+  const native = await page.evaluate(async () => {
+    const { KEIYOUSHI } = await import('/lib/extension-engine.js');
+    const plugin = globalThis.Capacitor.Plugins.ExtensionEngine;
+    const had = (await plugin.repos()).repos.length;
+    const error = await plugin.addRepo({ url: KEIYOUSHI.url, fingerprint: 'ab'.repeat(32) }).then(() => null, (e) => String(e?.message ?? e));
+    return { error, added: (await plugin.repos()).repos.length - had };
+  });
+  if (!native.error || native.added) throw new Error('المحرك قبل بصمة لا تطابق: ' + JSON.stringify(native));
+  return { asked, native: native.error };
 });
 
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));

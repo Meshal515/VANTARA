@@ -403,6 +403,12 @@ async function removeFormer(plugin, pkg) {
 	if (typeof plugin.removeBuiltin === 'function') await plugin.removeBuiltin({ pkg });
 }
 
+const identityError = () => Object.assign(new Error('هوية المستودع لا تطابق المعروف؛ لم يُضف منه شيء.'), { code: 'REPOSITORY_IDENTITY' });
+/** مستودع بلا بصمة، أو برابط المستودع الرسمي وبصمة غيره: لا يُقبل من المزامنة. */
+function assertIdentity(url, fingerprint) {
+	if (!/^[0-9a-f]{64}$/.test(String(fingerprint ?? '')) || (url === KEIYOUSHI.url && fingerprint !== KEIYOUSHI.fingerprint)) throw identityError();
+}
+
 /**
  * منفّذ مزامنة قائمة الإضافات (lib/extension-sync.js): نداءات المحرك نفسها، تبلّغ صفحات الأعمال بتغيّر المصادر، ولا
  * تمر بـonLocalExtensionChange (ما تطبّقه المزامنة لا يُكتب للحساب من جديد). `null` حيث لا مستودعات (الويب).
@@ -412,10 +418,18 @@ export function syncTarget() {
 	if (typeof plugin?.addRepo !== 'function' || typeof plugin?.installExtension !== 'function' || typeof plugin?.repos !== 'function') return null;
 	return {
 		list: () => plugin.repos(),
-		addRepo: ({ url, fingerprint = null }) => plugin.addRepo({ url, ...(fingerprint ? { fingerprint } : {}) }),
+		// البصمة شرط هنا أيضًا لا في الخطة وحدها: المحرك يرفض مستودعًا لا تطابقه، وما سُجّل على الجهاز يُقارن من جديد
+		// لحظة التثبيت نفسها
+		addRepo: async ({ url, fingerprint }) => {
+			assertIdentity(url, fingerprint);
+			return plugin.addRepo({ url, fingerprint });
+		},
 		removeRepo: ({ url }) => plugin.removeRepo({ url }),
-		install: changing(({ pkg, repo }) => {
+		install: changing(async ({ pkg, repo, fingerprint }) => {
 			if (isBlockedSource({ id: pkg, pkg })) return { skipped: true, blocked: true };
+			assertIdentity(repo, fingerprint);
+			const saved = ((await plugin.repos())?.repos ?? []).find((r) => r.url === repo);
+			if (String(saved?.fingerprint ?? '').toLowerCase() !== fingerprint) throw identityError();
 			return plugin.installExtension({ repo, pkg });
 		}),
 		uninstall: changing(({ pkg }) => plugin.uninstallExtension({ pkg })),
