@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<title>VANTARA</title>
+<link rel="icon" href="/favicon-32.png">
+<style>
+  @font-face { font-family: 'Vantara Arabic'; src: url('/font.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+  html, body { height: 100%; margin: 0; background: #000; color: #fff; font-family: 'Vantara Arabic', system-ui, sans-serif; }
+  main { min-height: 100%; box-sizing: border-box; padding: max(32px, env(safe-area-inset-top)) 28px max(32px, env(safe-area-inset-bottom)); display: grid; place-content: center; justify-items: center; text-align: center; }
+  img { width: 84px; height: 84px; object-fit: contain; margin-bottom: 30px; }
+  h1 { margin: 0 0 10px; font-size: 24px; line-height: 1.5; font-weight: 700; }
+  p { margin: 0; max-width: 30ch; font-size: 15px; line-height: 1.9; color: #a3a3a3; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/logo.png" alt="VANTARA" width="84" height="84">
+  <h1>نسخة الويب مغلقة</h1>
+  <p>فانتارا يعمل الآن على أندرويد وويندوز. ادخل بحسابك من التطبيق.</p>
+</main>
+<!-- لا يُحذف شيء محفوظ في هذا المتصفح: قد يعود الويب، وقد يكون لصاحبه ما لم يُرسل بعد -->
+<script>
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => r.update().catch(() => {}))).catch(() => {});
+</script>
+</body>
+</html>
