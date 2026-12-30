@@ -427,7 +427,7 @@ await journey('نظام الحركة في WebView الحقيقي: 20 تبديل 
   return { switches: perMotion.length, longestFrameMedianMs: maxes[Math.floor(maxes.length / 2)], longestFrameWorstMs: maxes.at(-1), idleRafIn3s: raf, indicator: { frames: ind.frames, worstPx: +ind.worst.toFixed(1), jumpPx: +ind.jump.toFixed(1) }, pixels: { ...pixelNotes } };
 });
 
-await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمبر): لا هيكل غلاف ينبض خارج الشاشة، وبانر المانجا لا يلفّ وهو خارج الشاشة', async () => {
+await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمبر): لا هيكل غلاف ينبض خارج الشاشة، وبانر المانجا لا يلفّ وحده', async () => {
   await device.shell(`am force-stop ${PKG}`);
   await device.shell(`am start -W -n ${PKG}/com.vantara.app.MainActivity`);
   const page = await appPage(device, PKG, 60_000);
@@ -457,20 +457,17 @@ await journey('الأداء في WebView الحقيقي (تشخيص 7 ديسمب
     // كان كل هيكل ينبض بلا نهاية وهو خارج الشاشة: إعادة ترتيب طبقات الرسم في كل إطار (3.6 ث من 5.5 ث في القياس)
     if (p.offscreenRunning) throw new Error(`${section}: ${p.offscreenRunning} هيكل غلاف ينبض خارج الشاشة`);
   }
-  // بانر المانجا: الرئيسية ممرَّرة تحته، فلا لفّة خلال 7 ثوانٍ (اللفة كل 5.2 ث)، ثم يرجع يلفّ حين يظهر
+  // بانر المانجا لا يلفّ وحده، خارج الشاشة ولا أمامها (قرار المالك، 30 ديسمبر: «اللف بس عبر الضغط»). كان يلفّ كل 5.2 ث
   const heroCopy = () => page.evaluate(() => document.querySelector('#heroCopy .hero-name')?.textContent ?? '');
   const hidden0 = await heroCopy();
   await new Promise((r) => setTimeout(r, 7000));
-  const hidden1 = await heroCopy();
-  if (hidden0 && hidden0 !== hidden1) throw new Error('بانر المانجا لفّ وهو خارج الشاشة');
+  if (hidden0 !== await heroCopy()) throw new Error('بانر المانجا لفّ وهو خارج الشاشة');
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-  const shown0 = await heroCopy();
-  let turned = false;
-  for (let i = 0; i < 16 && !turned; i += 1) { await new Promise((r) => setTimeout(r, 500)); turned = (await heroCopy()) !== shown0; }
+  await new Promise((r) => setTimeout(r, 7000));
+  if (hidden0 !== await heroCopy()) throw new Error('بانر المانجا لفّ وحده أمام المستخدم');
   const items = await page.evaluate(() => document.querySelectorAll('#heroTrack .mg-cover').length);
-  if (items > 1 && !turned) throw new Error('بانر المانجا لم يرجع يلفّ بعد ظهوره');
   await page.screenshot({ path: join(OUT, 'perf-hero-back.png') }).catch(() => {});
-  return { pulses: bySection, heroTurnedWhenBack: turned, heroCovers: items };
+  return { pulses: bySection, heroCovers: items };
 });
 
 await journey('أغلفة آخر التحديثات على حساب خادم (8 ديسمبر): حدث مستعاد بلا غلاف ولا رابط يستعيد غلافه ونسخته من مصدره بعنوانه، ويُحفظ، ويظهر غلافه فعلًا (مفكوك، بحجم، وغير مغطّى)', async () => {
@@ -519,11 +516,13 @@ await journey('بنر الموحدة (23 ديسمبر): يمشي مع إصبع �
   const swipes = [];
   for (const ms of [400, 900, 1600]) {
     await page.evaluate(quietPage);
+    // البنر يلفّ وحده أثناء انتظار هدوء الجهاز: تُقاس السحبة من حيث وقف، كرحلة بنر المانجا
+    const { on: before } = await page.evaluate(readBanner);
     await device.shell(`input swipe ${from} ${y} ${to} ${y} ${ms}`);
     await new Promise((r) => setTimeout(r, 1200));
     const seen = await page.evaluate(readBanner);
-    swipes.push({ ms, ...seen });
-    if (seen.on !== swipes.length % 3 || seen.opened || seen.left) throw new Error('بنر الموحدة: ' + JSON.stringify(swipes));
+    swipes.push({ ms, from: before, ...seen });
+    if (seen.on !== (before + 1) % 3 || seen.opened || seen.left) throw new Error('بنر الموحدة: ' + JSON.stringify(swipes));
     if (seen.followed >= 20 && seen.peeked >= 0.2) break;
   }
   await page.screenshot({ path: join(OUT, 'design-banner.png') }).catch(() => {});
@@ -560,6 +559,7 @@ await journey('بنر المانجا (23 ديسمبر): على السحب نفس
 
 await journey('بنر الرئيسية (30 ديسمبر): السينمائي يملأ الشاشة، ويغوص بعمق مع إصبع حقيقي ويعود، والمانجا لا يلف وحده، وترويسة السينما كأخواتها وزرها يُلمس فوق البنر', async () => {
   const page = await appPage(device, PKG, 60_000);
+  await page.evaluate(() => document.getElementById('designStage')?.remove()); // رحلة سقطت قبل أن تُغلق مسرحها
   await boot(page, { section: 'cinema' });
   await page.waitForFunction(() => document.querySelector('.cn-bill.is-cover .cn-bill-img.loaded'), null, { timeout: 45_000 });
   await new Promise((r) => setTimeout(r, 1500));
