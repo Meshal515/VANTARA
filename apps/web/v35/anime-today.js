@@ -299,6 +299,8 @@ export function createAnimeToday(h) {
     const dots = heroDots(el, order.length);
     lift.append(dots.node);
     s.append(stage, lineup);
+    // الضغط على الصورة يفتح عملها كبنرات الأقسام الأخرى: كان الزر وحده يفتح، والصورة على الكمبيوتر لا تفعل شيئًا
+    stage.onclick = (e) => { if (selected && !e.target.closest?.('button, a')) void openAnime(selected); };
     let selected = null;
     let token = 0;
     let userPicked = false;

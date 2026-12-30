@@ -9,7 +9,9 @@
  */
 
 import { sectionOfRef } from './anime-account.js';
-import { DUR, EASE, SHIFT, run } from './motion-system.js';
+import { weave } from './motion-system.js';
+import { createShelves } from './profile/shelves.js';
+import { createSeals } from './profile/seal.js';
 import { glyph, iconButton } from './icons.js';
 import { countLabel } from './plural.js';
 import { createSilk, followImage, silkPaletteForSrc } from '../lib/silk.js';
@@ -28,7 +30,6 @@ const el = (tag, cls, text) => {
   if (text !== undefined) n.textContent = text;
   return n;
 };
-const PAGE = 18;
 const KIND_WORD = { manga: 'مانجا', anime: 'أنمي', cinema: 'سينما' };
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US');
 
@@ -253,7 +254,9 @@ export function createProfile(ctx) {
     const work = workOf(p.seriesRef ?? refForTitle(p.seriesTitle) ?? 'ext:عمل', p.seriesTitle);
     const watching = p.screen === 'ANIME' || /^(anime|cinema):/.test(String(p.seriesRef ?? ''));
     const box = tagWork(el('section', 'pf-now'), work?.id, p.seriesRef);
-    box.append(el('h2', 'pf-now-label', `${watching ? (own ? 'تشاهد' : 'يشاهد') : own ? 'تقرأ' : 'يقرأ'} الآن`),
+    const head = el('h2', 'pf-now-label', `${watching ? (own ? 'تشاهد' : 'يشاهد') : own ? 'تقرأ' : 'يقرأ'} الآن`);
+    if (own) head.append(seals.mark('now'));
+    box.append(head,
       ctx.workCard({ ref: p.seriesRef ?? work.id, title: titleOf(work) || p.seriesTitle, cover: work.coverImage?.large ?? null, at: p.chapterLabel ? { label: p.chapterLabel, number: p.chapterNumber ?? null } : null }));
     return box;
   }
@@ -379,74 +382,96 @@ export function createProfile(ctx) {
       .map(({ ref, view }) => ({ work: workOf(ref, view?.series_title), view }));
   }
   /** أعماله من الأقسام الثلاثة معًا، بأسمائها أقسامًا: كانت عشرة رفوف بأسماء متشابهة تحت بعضها. */
-  function works(userId, own) {
+  function shelvesOf(userId, own) {
     const views = sync.rows('work_views', (r) => r.user_id === userId && !r.removed)
       .sort((x, y) => (y.viewed_at ?? 0) - (x.viewed_at ?? 0))
       .map((v) => ({ work: workOf(v.series_ref, v.series_title, v.cover_url), view: v }));
-    const tabs = [
-      ['recent', own ? 'آخر مشاهداتك' : 'آخر مشاهداته', views],
-      ['list', own ? 'مكتبتك' : 'مكتبته', shelfOf(userId, 'reading')],
-      ['favorite', 'المفضلة', shelfOf(userId, 'favorite')],
-      ['later', 'لاحقًا', shelfOf(userId, 'read_later')],
-      ['done', own ? 'أكملتها' : 'أكملها', shelfOf(userId, 'completed')],
-    ].filter(([, , items]) => items.length);
-    const box = el('section', 'pf-section pf-works');
-    if (!tabs.length) {
-      const empty = el('div', 'pf-empty');
-      empty.append(el('span', null, own ? 'ما تبدأه وتضيفه يظهر هنا لأصدقائك، وأنت تختار ما يرونه من الإعدادات.' : 'لا أعمال هنا بعد، أو أن صاحب الملف لا يشاركها.'));
-      box.append(empty);
-      return box;
-    }
-    if (!tabs.some(([k]) => k === shelfTab)) shelfTab = tabs[0][0];
-    const bar = el('div', 'pf-tabs');
-    bar.setAttribute('role', 'tablist');
-    bar.dataset.tabMotion = 'self';
-    const grid = el('div', 'pf-grid');
-    const paint = (limit = PAGE) => {
-      const items = tabs.find(([k]) => k === shelfTab)[2];
-      for (const t of bar.children) { const on = t.dataset.kind === shelfTab; t.classList.toggle('is-on', on); t.setAttribute('aria-selected', String(on)); }
-      grid.replaceChildren(...items.slice(0, limit).map(({ work, view }) => {
-        const b = tagWork(el('button', `pf-card pf-card--${sectionOfRef(String(work.id))}`), work.id);
-        b.type = 'button';
-        const f = el('span', 'pf-card-frame');
-        f.append(poster(work, ''));
-        b.append(f, el('bdi', 'pf-card-title', shortTitle(titleOf(work))));
-        const place = view?.chapter_label || (view?.chapter_number != null ? `${sectionOfRef(String(work.id)) === 'manga' ? 'الفصل' : 'الحلقة'} ${view.chapter_number}` : null);
-        b.append(el('span', 'pf-card-meta', place ?? KIND_WORD[sectionOfRef(String(work.id))]));
-        b.onclick = () => ctx.openWork(work);
-        return b;
-      }));
-      if (items.length > limit) {
-        const more = el('button', 'pf-log-more', `عرض ${countLabel(items.length, 'work')}`);
-        more.type = 'button';
-        more.onclick = () => (own && shelfTab === 'recent' ? ctx.openHistory() : paint(Infinity));
-        grid.append(more);
-      }
-    };
-    for (const [k, label, items] of tabs) {
-      const t = el('button', 'pf-tab');
-      t.type = 'button';
-      t.dataset.kind = k;
-      t.setAttribute('role', 'tab');
-      t.append(el('span', null, label), el('sup', null, fmt(items.length)));
-      t.onclick = () => { if (shelfTab === k) return; shelfTab = k; paint(); run(grid, [{ opacity: 0, transform: `translate3d(0, ${SHIFT.reveal}px, 0)` }, { opacity: 1, transform: 'none' }], { duration: DUR.enter, easing: EASE.enter }); contrast.update(themeOf(profileOf(userId))); };
-      bar.append(t);
-    }
-    paint();
-    box.append(bar, grid);
-    return box;
+    return [
+      { id: 'recent', label: own ? 'آخر مشاهداتك' : 'آخر مشاهداته', items: views },
+      { id: 'list', label: own ? 'مكتبتك' : 'مكتبته', items: shelfOf(userId, 'reading') },
+      { id: 'favorite', label: 'المفضلة', items: shelfOf(userId, 'favorite') },
+      { id: 'later', label: 'لاحقًا', items: shelfOf(userId, 'read_later') },
+      { id: 'done', label: own ? 'أكملتها' : 'أكملها', items: shelfOf(userId, 'completed') },
+    ].filter(({ items }) => items.length);
   }
+  /** بطاقة عمل. `was` بطاقته الباقية: يتغيّر كلامها وحده وغلافها كما هو. */
+  function workCard({ work, view }, was = null) {
+    const kind = sectionOfRef(String(work.id)), b = was ?? tagWork(el('button', `pf-card pf-card--${kind}`), work.id);
+    if (!was) {
+      b.type = 'button';
+      const f = el('span', 'pf-card-frame');
+      f.append(poster(work, ''));
+      b.append(f, el('bdi', 'pf-card-title'), el('span', 'pf-card-meta'));
+    }
+    const place = view?.chapter_label || (view?.chapter_number != null ? `${kind === 'manga' ? 'الفصل' : 'الحلقة'} ${view.chapter_number}` : null);
+    const [, title, meta] = b.children, say = (n, text) => { if (n.textContent !== text) n.textContent = text; };
+    say(title, shortTitle(titleOf(work)));
+    say(meta, place ?? KIND_WORD[kind]);
+    b.onclick = () => ctx.openWork(work);
+    return b;
+  }
+  const emptyWorks = (own) => {
+    const box = el('section', 'pf-section pf-works'), empty = el('div', 'pf-empty');
+    empty.append(el('span', null, own ? 'ما تبدأه وتضيفه يظهر هنا لأصدقائك، وأنت تختار ما يرونه من الإعدادات.' : 'لا أعمال هنا بعد، أو أن صاحب الملف لا يشاركها.'));
+    box.append(empty);
+    return box;
+  };
+  /** أعمال الملف المفتوح: تُبنى مرة، ثم يدخلها ما تغيّر وحده. */
+  function paintWorks() {
+    const { userId, own } = page, list = shelvesOf(userId, own);
+    if (list.length && !page.shelves) {
+      page.shelves = createShelves({
+        el, fmt, warm: ctx.warm, card: workCard, keyOf: ({ work }) => String(work.id),
+        seal: (id) => (own ? seals.mark(id) : null),
+        more: (id, count, open) => { const b = el('button', 'pf-log-more', `عرض ${countLabel(count, 'work')}`); b.type = 'button'; b.onclick = () => (own && id === 'recent' ? ctx.openHistory() : open()); return b; },
+        onShown: (id) => { shelfTab = id; seals.close(); contrast.update(themeOf(profileOf(userId))); },
+      });
+    } else if (!list.length) { page.shelves?.destroy(); page.shelves = null; }
+    const node = page.shelves?.node ?? emptyWorks(own);
+    if (page.works !== node) { if (page.works) page.works.replaceWith(node); else page.body.append(node); page.works = node; }
+    page.shelves?.set(list, shelfTab);
+  }
+
+  // القفل والعين: لصاحب الملف وحده (profile/seal.js)
+  const seals = createSeals({
+    el, host,
+    read: () => ({ settings: ctx.settings?.() ?? {}, local: Boolean(sync.localMode), sealed: sync.supports?.('private-sections') ?? false }),
+    openSettings: () => ctx.openPrivacy?.(),
+    write: async (fields, id) => {
+      try {
+        // سجل المشاهدات يُسحب من أجهزة الأصدقاء: خادم لا يسحبه لا يُقال عنه إنه أخفاه (كما في الإعدادات)
+        if (id === 'recent' && !(await sync.privacyCapability()).recentViewsRevocable) throw new Error('privacy_not_ready');
+        ctx.setSettings(fields);
+        return true;
+      } catch {
+        ctx.toast?.('حماية السجل تنتظر تحديث الخادم. حاول بعد قليل');
+        return false;
+      }
+    },
+  });
 
   // ───────────────────────── الصفحة ─────────────────────────
 
+  /** الملف المعروض: عقده التي يصلها جديد. الملف نفسه لا يُبنى مرتين: رجوعك إليه أو وصول جديده لا يمسح صورة. */
+  let page = null;
   async function show(userId) {
     const my = ++token;
+    const same = page?.userId === userId && shownSig === signature(userId) && page.body.isConnected;
     shown = userId;
     shownSig = signature(userId);
     shownShelves = shelfSig(userId);
+    if (!same) build(userId);
+    else if (!silk && !profileOf(userId)?.banner_key) void paintBanner(page.banner, profileOf(userId), page.face);
+    paintWorks();
+    seals.refresh();
+    await fill(userId, my);
+  }
+  function build(userId) {
     const own = userId === me();
     const profile = profileOf(userId);
     const name = profile?.display_name || usernameOf(userId) || 'صديق';
+    page?.shelves?.destroy();
+    seals.forget();
     host.replaceChildren();
     applyProfileTheme(host, themeOf(profile));
     contrast.update(themeOf(profile));
@@ -509,8 +534,10 @@ export function createProfile(ctx) {
       about.append(add);
     }
     const nowHost = el('div', 'pf-now-host');
-    let stats = statsCard(null, own);
-    about.append(stats);
+    const statsBox = el('div', 'pf-stats-box');
+    statsBox.append(statsCard(null, own));
+    if (own) statsBox.append(seals.mark('numbers'));
+    about.append(statsBox);
     const facts = el('div', 'pf-facts');
     facts.append(about, nowHost);
     id.append(facts);
@@ -521,12 +548,22 @@ export function createProfile(ctx) {
     // ما يُعرض فورًا من المرآة؛ الحضور والأرقام وأفضل 5 تصل بعدها
     const body = el('div', 'pf-body');
     host.append(body);
-    let topHost = topSkeleton();
-    body.append(section('أفضل 5', topHost, { meta: own ? null : `اختيارات ${name}` }));
+    const topBox = section('أفضل 5', topSkeleton(), { meta: own ? null : `اختيارات ${name}` });
+    if (own) topBox.firstElementChild.append(seals.mark('top'));
+    body.append(topBox);
+    page = { userId, own, name, body, banner, face: face.querySelector('img'), live, dot, nowHost, statsBox, topBox, works: null, shelves: null, said: {} };
+  }
+  /** غيّر جزءًا إن تغيّر ما فيه وحده، موصولًا بما كان، وما أزاحه ينزلق. */
+  function settle(key, says, change) {
+    const now = JSON.stringify(says);
+    if (page.said[key] === now) return;
+    page.said[key] = now;
+    weave(host, change);
+  }
 
-    // مكتبة صاحب الملف كما هي عنده وكما شاركها: الصفوف نفسها التي تقرؤها مكتبته وسجله
-    body.append(works(userId, own));
-
+  /** ما يصل بعد الرسم: الحضور والأرقام وأفضل خمسة. */
+  async function fill(userId, my) {
+    const { own, name, live, dot, nowHost, statsBox, topBox } = page;
     const computeLocalStats = () => {
       try {
         const marks = sync.rows('chapter_marks', (r) => r.user_id === userId && Number(r.read) === 1);
@@ -596,35 +633,31 @@ export function createProfile(ctx) {
     live.textContent = line.text;
     live.className = `pf-live pf-live--${line.tone}`;
     dot.className = `pf-dot pf-dot--${String(p?.status ?? 'offline').toLowerCase()}`;
-    if (p?.status === 'READING' && p.seriesTitle) nowHost.append(nowCard(p, own));
+    const reading = p?.status === 'READING' && p.seriesTitle ? p : null;
+    settle('now', reading && [reading.seriesRef, reading.seriesTitle, reading.chapterLabel], () => nowHost.replaceChildren(...(reading ? [nowCard(reading, own)] : [])));
 
-    if (numbers) {
+    settle('stats', numbers && [ctx.section?.(), numbers], () => {
+      const was = statsBox.querySelector('.pf-stats');
+      // أرقام لا يشاركها صاحبها لا مكان فارغًا لها. وملفك يبقى فيه قفلها
+      if (!numbers) return void (own ? was?.remove() : statsBox.remove());
       const next = statsCard(numbers, own);
       next.onclick = () => openStatsSheet(numbers, name, own);
-      stats.replaceWith(next);
-      stats = next;
-    } else {
-      stats.remove();
-    }
+      if (was) was.replaceWith(next); else statsBox.prepend(next);
+    });
 
     const items = profileTopSlots(top5, (t) => ctx.workFromRef(t.seriesRef, t.title, t.coverUrl));
-    if (own && ctx.topSlots) {
-      // ملفك: من صفوفك أنت لا من الخادم، فالإزالة والتبديل يظهران حالًا
-      const next = topFive(ctx.topSlots(), name, true);
-      topHost.replaceWith(next);
-      topHost = next;
-    } else if (items.some(Boolean)) {
-      const next = topFive(items, name, own);
-      topHost.replaceWith(next);
-      topHost = next;
-    } else if (own) {
+    // ملفك: من صفوفك أنت لا من الخادم، فالإزالة والتبديل يظهران حالًا
+    const slots = own && ctx.topSlots ? ctx.topSlots() : items;
+    const filled = own && ctx.topSlots ? true : slots.some(Boolean);
+    settle('top', [filled, slots.map((w) => w && [w.id, titleOf(w)])], () => {
+      const was = topBox.lastElementChild;
+      if (filled) return void was.replaceWith(topFive(slots, name, own));
+      if (!own) return void topBox.remove();
       const empty = el('div', 'pf-empty');
       empty.innerHTML = glyph('star', { size: 22 });
       empty.append(el('span', null, 'اختر أفضل خمسة أعمال عندك من قائمة ⋮ في صفحة أي عمل، وتطلع هنا لأصدقائك.'));
-      topHost.replaceWith(empty);
-    } else {
-      topHost.closest('.pf-section')?.remove();
-    }
+      was.replaceWith(empty);
+    });
   }
 
   return {
@@ -651,8 +684,9 @@ export function createProfile(ctx) {
       // (فقط حين تغيّرت رفوف صاحب الملف نفسه: قراءة صديقٍ آخر لا تعيد رسم ملفك)
       if (shown && !host.closest('[hidden]') && tables.some((t) => ['library', 'collections', 'completions', 'work_views'].includes(t)) && shelfSig(shown) !== shownShelves) {
         clearTimeout(shelfTimer);
-        shelfTimer = setTimeout(() => shown && void show(shown), 400);
+        shelfTimer = setTimeout(() => { if (shown && page?.userId === shown) { shownShelves = shelfSig(shown); paintWorks(); } }, 400);
       }
+      if (tables.includes('settings') && page?.own) seals.refresh();
       if (!tables.includes('profiles')) return;
       // تُمسح النسخة المحلية حين يطابقها الخادم، لا قبلها: سحبٌ سبق الإرسال لا يُرجع القديم
       if (local) {
@@ -664,8 +698,11 @@ export function createProfile(ctx) {
       // يعيد بناء الصفحة (ولا يعيد فكّ صورة متحركة من أولها)
       if (shown && !host.closest('[hidden]') && signature(shown) !== shownSig) void show(shown);
     },
+    /** زر الرجوع يغلق شرح القفل أولًا. */
+    closeNote: () => seals.close(),
     hide() {
       token += 1;
+      seals.close();
       stopFollow?.();
       stopFollow = null;
       silk?.destroy();
@@ -675,7 +712,8 @@ export function createProfile(ctx) {
     destroy() {
       this.hide();
       clearTimeout(shelfTimer);
-      shown = null;
+      page?.shelves?.destroy();
+      shown = page = null;
       contrast.destroy();
     },
   };

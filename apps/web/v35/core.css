@@ -3635,6 +3635,17 @@ html[data-motion='off'] .v35 .dock-scrim {
   z-index: 6;
 }
 
+/* الوصل (motion-system.js: hold): ما خرج يخفت في موضعه، بلا أثر على تخطيط ما دخل. آباؤه هنا أُطر لأسلوبه لا تُرى */
+.v35 .motion-ghosts { position: absolute; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+/* نسخة فارغة من آباء الخارج: بلا صندوق ولا رسم، وبخطهم ولونهم واتجاههم فلا يتزحزح كلامه وهو يخفت */
+.v35 .motion-ghosts .motion-ghost-frame {
+  display: block !important; position: static !important; float: none !important; width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: visible !important; contain: none !important; content-visibility: visible !important;
+  background: none !important; box-shadow: none !important; outline: 0 !important; opacity: 1 !important; filter: none !important; backdrop-filter: none !important; mask: none !important; clip-path: none !important;
+  transform: none !important; translate: none !important; scale: none !important; rotate: none !important; animation: none !important; transition: none !important; will-change: auto !important;
+}
+.v35 .motion-ghosts .motion-ghost-frame::before, .v35 .motion-ghosts .motion-ghost-frame::after { content: none !important; }
+
 /* تلميح للمؤلِّف أثناء التنقل فقط. الشفافية وحدها: transform أو contain أو will-change: transform على الصفحة
  * يجعلها مرجع أشرطتها الثابتة بدل الشاشة فتقفز (page-motion.js: motionUnits). */
 .v35 .page.page-in, .v35 .page.page-out { will-change: opacity; }
@@ -4214,8 +4225,9 @@ html[data-motion='off'] .v35 .sheet-backdrop > .sheet { transform: none !importa
 .v35 .dock.brand-dock.d-compact .nav-label { opacity: 0; transform: translateY(-8px); transition: opacity 200ms ease, transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .brand-dock .dock-switch { flex-direction: column; gap: 6px; }
 .v35 .brand-dock .dock-section-glyphs { display: grid; place-items: center; width: 42px; height: 34px; }
-.v35 .brand-dock .dock-section-icon { color: var(--tone); display: grid; place-items: center; }
-.v35 .brand-dock .dock-section-icon[hidden] { display: none; }
+/* رموز الأقسام في خانة واحدة: القديم والجديد معًا أثناء التبديل، لا رمز يختفي وآخر يظهر مكانه في إطار */
+.v35 .brand-dock .dock-section-icon { grid-area: 1 / 1; color: var(--tone); display: grid; place-items: center; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+.v35 .brand-dock .dock-section-icon[hidden] { display: grid !important; opacity: 0; }
 .v35 .brand-dock .dock-section-glyphs { transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); }
 .v35 .brand-dock .dock-section-lines { display: flex; gap: 3px; transition: opacity 240ms .08s; max-height: 4px; }
 .v35 .brand-dock .dock-sq { width: 6px; height: 3px; border: 0; border-radius: 2px; background: #4a4a4a; }
