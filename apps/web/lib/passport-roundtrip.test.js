@@ -50,10 +50,7 @@ describe('Passport round trip', () => {
     expect(result).toMatchObject({ ok: true, rejected: {}, unsupported: 0 });
     await to.sync.pull();
     const after = (await to.backup.collectPassport({ sync: to.sync })).data;
-    // خادم لا يقبل وقت الأصل لهذه الجداول يكتب وقت الاستعادة؛ المكتبة والتقدم والمواضع والسجل بأوقاتها على كل خادم
-    const undated = (data) => ({ ...data, ...Object.fromEntries(['collections', 'completions', 'ratings', 'marks'].map((k) => [k, data[k].map(({ updatedAt, ...x }) => x)])) });
-    const shape = target === 'local' ? (x) => x : undated;
-    expect(sorted(shape(after))).toEqual(sorted(shape(before)));
+    expect(sorted(after)).toEqual(sorted(before)); // وكل تاريخ كما كان
     expect(after.settings).toEqual({ readerMode: 'webtoon', mappings: { a: 1 } });
     expect(after.views[0]).toMatchObject({ chapterLabel: 'الفصل 12', chapterNumber: 12 });
   });

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connectLocalTimeline, connectUpdates, timeline, setLegacyUpdateMode, legacyUpdatesAllowed } from './update-engine.js';
+import { connectLocalMangaObserver, connectLocalTimeline, connectUpdates, observeMangaChapters, timeline, setLegacyUpdateMode, legacyUpdatesAllowed } from './update-engine.js';
 import { createIndexedDbBackend, openLatestStore } from './latest-store.js';
 
 const ev = (id, at) => ({ id, work: 'w', section: 'manga', kind: 'chapter', number: at, title: 't', at, firstSeenAt: at, sources: [{ s: 'x' }] });
@@ -75,5 +75,22 @@ describe('94% modes', () => {
     expect(legacyUpdatesAllowed('manga')).toBe(false);
     expect(legacyUpdatesAllowed('anime')).toBe(true);
     expect(legacyUpdatesAllowed('cinema')).toBe(true);
+  });
+});
+
+describe('تواريخ الفصول من مصدر الجهاز: القاعدة نفسها التي يطبقها محرك آخر التحديثات', () => {
+  const seen = (chapters) => {
+    let units = null;
+    connectLocalMangaObserver((payload) => { units = payload.units; });
+    observeMangaChapters('eu.kanade.tachiyomi.extension.ar.teamx', { title: 'Solo Work', url: '/solo' }, chapters);
+    connectLocalMangaObserver(null);
+    return units;
+  };
+  it('تاريخ بالثواني يصير بالملي ثانية، فلا يظهر الفصل كأنه من 1970', () => {
+    expect(seen([{ chapterNumber: 5, dateUpload: 1_732_900_000 }])).toEqual([{ number: 5, publishedAt: 1_732_900_000_000 }]);
+  });
+  it('أربعة فصول ختمها المصدر باللحظة نفسها: وقتها غير معروف، لا «قبل دقيقة»', () => {
+    const now = Date.now();
+    expect(seen([1, 2, 3, 4].map((n) => ({ chapterNumber: n, dateUpload: now }))).every((u) => !('publishedAt' in u))).toBe(true);
   });
 });

@@ -12,6 +12,7 @@
 import { chapterNumberOf, normalizeTitle } from './catalog.js';
 import { adultManga, ecchiManga, isBlockedKey } from './adult-filter.js';
 import { buildsLibrary, isSafeItemForLatest } from './source-policy.js';
+import { releaseTime, trustedDates } from '../addons/latest-providers.js';
 
 const FLUSH_MS = 4000;
 const MAX_UNITS = 40;
@@ -236,17 +237,6 @@ export function report(r) {
   return true;
 }
 
-/**
- * تواريخ رفع لا يُعتمد عليها: مصدر يضع «الآن» لكل فصوله (كلها في نفس الدقيقة).
- * نُسقطها؛ الخادم لا يُنشئ حدثًا بلا تاريخ إلا بعد تقدّم خط أساس المصدر.
- */
-export function trustDates(units) {
-  const dated = units.filter((u) => u.publishedAt);
-  if (dated.length < 10) return units;
-  const times = dated.map((u) => u.publishedAt);
-  return Math.max(...times) - Math.min(...times) < 60_000 ? units.map(({ publishedAt, ...u }) => u) : units;
-}
-
 /** Listing-motion hint for diagnosis only. The server never uses this as proof
  * of publication or as permission to create an undated first-sighting event. */
 const LISTED_TTL_MS = 120_000;
@@ -280,9 +270,9 @@ export function observeMangaChapters(sourceId, manga, chapters) {
   const localAllowed = isSafeItemForLatest(sourceId, manga, workKey);
   const legacyAllowed = buildsLibrary(sourceId) && !adultManga(manga) && !ecchiManga(manga) && !isBlockedKey(workKey);
   if (!localAllowed && !legacyAllowed) return;
-  const units = trustDates(
+  const units = trustedDates(
     chapters
-      .map((c) => ({ number: chapterNumberOf(c), ...(Number(c?.dateUpload) > 0 ? { publishedAt: Number(c.dateUpload) } : {}) }))
+      .map((c) => { const publishedAt = releaseTime(c?.dateUpload); return { number: chapterNumberOf(c), ...(publishedAt ? { publishedAt } : {}) }; })
       .filter((u) => Number.isFinite(u.number) && u.number >= 0)
       .sort(order),
   );
