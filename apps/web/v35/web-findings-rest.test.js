@@ -7,6 +7,8 @@ vi.mock('./works.js', async (original) => ({ ...await original(), available: () 
 vi.mock('../lib/update-engine.js', () => ({ timeline: vi.fn() }));
 vi.mock('../lib/manga-alias-store.js', async (original) => ({ ...await original(), loadAliases: async () => {} }));
 vi.mock('../lib/anime-meta.js', async (original) => ({ ...await original(), discoverAnime: vi.fn(), searchAnimeBatch: async (t) => t.map(() => []) }));
+// وجوه الأنواع من AniList: طلب حقيقي من اختبار كان يرد بعد انتهائه ويُسقط المجموعة على جهاز متصل
+vi.mock('../lib/anime-genre-art.js', async (original) => ({ ...await original(), loadGenreArt: async () => ({}) }));
 vi.mock('../lib/cinema-meta.js', async (original) => ({ ...await original(), catalog: (...a) => works.catalog(...a), search: async (q) => (q === '1917' ? [{ id: 'tt8579674', type: 'movie', title: '1917', year: 2019, poster: 'p' }] : []) }));
 import { timeline } from '../lib/update-engine.js';
 import { discoverAnime } from '../lib/anime-meta.js';
