@@ -14,7 +14,10 @@ import { canonicalRefOf } from '../../lib/manga-alias-store.js';
 import { mountMangaSourceSections, orderUserSources } from '../latest-hub.js';
 import { isNonLatestSource } from '../../addons/latest-providers.js';
 import { noteSourceTiers } from '../../lib/source-policy.js';
+import { homePlan } from '../../lib/home-layout.js';
+import { wideCard } from '../home-rows.js';
 import { normalizeTitle } from '../../lib/catalog.js';
+import { createHomeStage } from '../home-stage.js';
 
 /** «فهد» · «فهد ونورة» · «فهد و3 غيره»: من يقرأ العمل، تحت غلافه. */
 export function readersLabel(names) {
@@ -45,8 +48,13 @@ export function createHome(ctx) {
     sourcesNow: { kicker: '', layout: 'grid', limit: 5 },
   };
 
-  function sectionBlock(title, kind, items, layoutKind = kind) {
-    const spec = HOME_LAYOUT[layoutKind] ?? { kicker: '', layout: 'covers', limit: 14 };
+  /** «رئيسيتي»: ترتيب المستخدم وأسماؤه وأشكاله لهذا الحساب. */
+  const planOf = () => homePlan('manga', sync.user?.userId ?? null);
+  const SHAPE_LAYOUT = { covers: 'covers', ranked: 'chart', wide: 'wide' };
+
+  function sectionBlock(title, kind, items, layoutKind = kind, shape = null) {
+    const own = HOME_LAYOUT[layoutKind] ?? { kicker: '', layout: 'covers', limit: 14 };
+    const spec = shape ? { ...own, layout: SHAPE_LAYOUT[shape] } : own;
     const s = el('section', `section section--${spec.layout}`);
     s.dataset.kind = layoutKind ?? 'friends';
     s.addEventListener?.('pointerdown', () => { feedTouchedAt.set(kind, Date.now()); }, { passive: true });
@@ -66,9 +74,48 @@ export function createHome(ctx) {
     const strip = el('div', `card-strip card-strip--${spec.layout}`);
     // قسم «آخر التحديثات» في رئيسية المانجا يعرض 5 أعمال فقط دائمًا بنفس تصميمه الأصلي
     strip.dataset.limit = String(layoutKind === 'recent' ? 5 : (spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit));
-    renderStrip(strip, items);
     s.append(h, strip);
+    fill(s, layoutKind, items);
     return s;
+  }
+
+  /** يملأ شريط قسم ببطاقات شكله: «العريض» بطاقاته منه (home-rows.js)، والباقي بطاقات المانجا نفسها. */
+  function fillStrip(strip, items) {
+    if (!strip.classList.contains('card-strip--wide')) return void renderStrip(strip, items);
+    strip.className = 'card-strip--wide hr-strip';
+    strip.replaceChildren(...items.slice(0, 12).map((w) => wideCard({
+      el, title: titleOf(w), art: w.wideBanner, mount: w.wideBanner ? null : (frame) => void mountImage(frame, w),
+      meta: [w.chapters ? countLabel(w.chapters, 'chapter') : null, (w.genres || []).slice(0, 2).map(genreAr).join('، ')], open: () => void openWork(w),
+    })));
+  }
+
+  const stage = createHomeStage({ el });
+  /**
+   * القسم بمشهده: «تابع القراءة» آخر عمل قرأته كبيرًا فوق البقية، والصف المرقّم («الأكثر قراءة» كما صُمّم) الأول مشهدًا برقمه والقائمة من الثاني.
+   * بطاقة المشهد هي بطاقة العمل نفسها في شريط من واحدة، فتُحدَّث بالمطابقة كغيرها ولا تُعاد من جديد.
+   */
+  function fill(section, kind, items) {
+    const strip = section.querySelector(':is(.card-strip, .hr-strip):not(.card-strip--lead)');
+    if (kind === 'history') {
+      let lead = section.querySelector('.card-strip--lead');
+      if (!lead) { lead = el('div', 'card-strip card-strip--lead'); lead.dataset.limit = '1'; strip.before(lead); }
+      renderStrip(lead, items.slice(0, 1));
+      const card = lead.firstElementChild;
+      if (card && !card.querySelector('.hs-amb')) { const amb = el('span', 'hs-amb'); amb.setAttribute('aria-hidden', 'true'); void mountImage(amb, items[0]); card.prepend(amb); }
+      items = items.slice(1);
+      strip.hidden = !items.length;
+    } else if (section.classList.contains('section--chart') && items.length > 3) {
+      const first = items[0];
+      const old = section.querySelector('.hs-scene');
+      if (old?.dataset.workId !== String(first.id)) {
+        old?.remove();
+        section.classList.add('hs-ranked');
+        strip.before(stage.scene({ id: first.id, rank: 1, title: titleOf(first), wide: [first.wideBanner], cover: first.coverImage?.extraLarge ?? first.coverImage?.large, open: () => openWork(first), act: () => void openWork(first, { autoRead: true }), cta: 'ابدأ القراءة', icon: 'book',
+          facts: [first.chapters ? countLabel(first.chapters, 'chapter') : null, (first.genres ?? []).slice(0, 2).map(genreAr).join('، ')] }));
+      }
+      items = items.slice(1);
+    }
+    fillStrip(strip, items);
   }
 
   /**
@@ -79,15 +126,17 @@ export function createHome(ctx) {
     if (sync.localMode) return [];
     const friends = deps.friends?.() ?? sync.rows('accounts').map((r) => ({ userId: r.user_id }));
     const friendIds = friends.map((p) => p.userId);
+    const faceOf = new Map(friends.map((p) => [p.userId, { displayName: p.displayName, avatarKey: p.avatarKey ?? null }]));
     const nameOf = new Map(friends.map((p) => [p.userId, p.displayName]));
     return rankFriendsReading(sync.rows('work_views'), { me: ctx.me(), friendIds, canonical: canonicalRefOf })
-      .map((e) => ({ ...workFromRef(e.ref, e.title, e.cover), _viewLabel: readersLabel(e.readerIds.map((id) => nameOf.get(id)).filter(Boolean)) }));
+      .map((e) => ({ ...workFromRef(e.ref, e.title, e.cover), _faces: e.readerIds.map((id) => faceOf.get(id)).filter(Boolean).slice(0, 3), _viewLabel: readersLabel(e.readerIds.map((id) => nameOf.get(id)).filter(Boolean)) }));
   }
 
   function refreshFriendsHero() {
     // أصدقاء لم يقرؤوا شيئًا خلال أسبوعين لا يتركون البانر فراغًا: الرائج مكانهم.
     const withCover = (list) => list.filter((w) => w.coverImage?.large && !isAdult(w));
-    const friends = withCover(friendsReading());
+    const chosen = { trending: ctx.state.home.trending, recent: ctx.state.home.updates }[planOf().hero];
+    const friends = withCover(chosen?.length ? chosen : friendsReading());
     const next = (friends.length ? friends : withCover(ctx.state.home.trending ?? [])).slice(0, 6);
     if (next.length === ctx.state.heroItems.length && next.every((w, i) => w.id === ctx.state.heroItems[i]?.id)) return;
     ctx.state.heroItems = next;
@@ -273,6 +322,7 @@ export function createHome(ctx) {
     }
   }
 
+  const HOME_ORDER = ['browse', 'history', 'libraryReading', 'friends', 'pick', 'trending', 'recent', 'mangaSources'];
   let lastHomeRenderSig = '';
   function computeHomeSig(specs, sourcesSec) {
     const parts = [
@@ -311,21 +361,28 @@ export function createHome(ctx) {
     if (ctx.state.home.trending.length) specs.push(['الأكثر قراءة', 'trending', ctx.state.home.trending]);
     // قسم «آخر التحديثات» الأصلي من محرك VANTARA 600 + SQLite فقط (5 أعمال، دون السقوط إلى «في المصادر الآن»)
     if (ctx.state.home.updates?.length) specs.push(['آخر التحديثات', 'recent', ctx.state.home.updates]);
-    const sourcesSec = ensureMangaSourcesSection();
+    const plan = planOf();
+    const sourcesSec = plan.shows('mangaSources') ? ensureMangaSourcesSection() : null;
     if (!specs.length && !sourcesSec) return;
     const host = ctx.q('homeSections');
-    const sig = computeHomeSig(specs, sourcesSec);
+    const sig = `${computeHomeSig(specs, sourcesSec)}|${JSON.stringify([plan.hero, HOME_ORDER.map((id) => [plan.shows(id), plan.title(id, ''), plan.shape(id)]), plan.arrange(HOME_ORDER.map((id) => [id, { dataset: {}, id }])).map((n) => n.id)])}`;
     if (ifChanged && sig === lastHomeRenderSig && host?.childElementCount > 0) return;
     lastHomeRenderSig = sig;
     paintIndex();
     const old = new Map([...host.children].filter((s) => s.dataset.kind).map((s) => [s.dataset.kind, s]));
-    const blocks = specs.map(([title, kind, items]) => {
-      if (kind === 'pick') return pickBlock(old.get('pick'), title, items);
+    const built = specs.filter(([, kind]) => plan.shows(kind)).map(([given, kind, items]) => {
+      const title = plan.title(kind, given);
+      if (kind === 'pick') return [kind, pickBlock(old.get('pick'), title, items)];
+      const shape = kind === 'history' || kind === 'recent' ? null : plan.shape(kind);
+      if (old.get(kind) && (old.get(kind).dataset.shape ?? '') !== (shape ?? '')) old.delete(kind);
       const snapshot = homeSnapshot(kind, items);
-      const section = old.get(kind) ?? sectionBlock(title, kind === 'friends' ? null : kind, snapshot, kind);
+      const section = old.get(kind) ?? sectionBlock(title, kind === 'friends' ? null : kind, snapshot, kind, shape);
+      if (shape) section.dataset.shape = shape;
+      const heading = section.querySelector('h2');
+      if (heading.textContent !== title) heading.textContent = title;
       // قسم يظهر لأول مرة (وصلت بياناته) يدخل بتلاشٍ قصير لا فجأة؛ إعادة الرسم لا تحرّكه
       if (!old.has(kind)) fadeIn(section);
-      if (old.has(kind)) renderStrip(section.querySelector('.card-strip'), snapshot);
+      if (old.has(kind)) fill(section, kind, snapshot);
       const pending = homeSnapshots.get(kind).pending;
       let refresh = section.querySelector('.feed-refresh');
       if (pending && !refresh) {
@@ -335,10 +392,16 @@ export function createHome(ctx) {
         section.querySelector('.section-head').append(refresh);
       }
       if (refresh) { refresh.hidden = !pending; refresh.textContent = `${pending} أعمال جديدة`; }
-      return section;
+      return [kind, section];
     });
     // أسفل قسم «آخر التحديثات» مباشرة داخل رئيسية المانجا: أقسام المصادر الآمنة
-    if (sourcesSec) blocks.push(sourcesSec);
+    if (sourcesSec) built.push(['mangaSources', sourcesSec]);
+    // «تصفّح» فوق الأقسام كما صُمّم؛ من رتّبه في «رئيسيتي» يأخذ مكانه بينها
+    const browse = ctx.root.querySelector('#mangaHome .mg-browse');
+    if (browse) browse.hidden = !plan.shows('browse');
+    const blocks = plan.arrange(browse && plan.ordered ? [['browse', browse], ...built] : built);
+    if (browse && !plan.ordered && browse.parentElement === host) host.before(browse);
+    if (browse) browse.dataset.row = 'browse';
     // ترتيب الأقسام ثابت كما صُمّم (آخر التحديثات ثم أقسام المصادر)، لا بترتيب وصول بياناتها
     blocks.forEach((block, i) => {
       if (host.children[i] !== block) host.insertBefore(block, host.children[i] ?? null);
@@ -369,37 +432,11 @@ export function createHome(ctx) {
   /** بطاقة «مكتمل»: عمل واحد يُقرأ دفعة واحدة، بضوء من غلافه نفسه وفعل واحد. */
   function pickBlock(existing, title, w) {
     if (existing?.dataset.workId === String(w.id)) return existing;
-    const s = el('section', `section mg-pick${w.wideBanner ? ' mg-pick--wide' : ''}`);
+    const s = el('section', 'section section--pick');
     s.dataset.kind = 'pick';
     s.dataset.workId = String(w.id);
-    const art = el('div', 'mg-pick-art');
-    art.setAttribute('aria-hidden', 'true');
-    if (w.wideBanner) {
-      const img = new Image();
-      img.alt = '';
-      img.decoding = 'async';
-      img.loading = 'lazy';
-      img.src = w.wideBanner;
-      art.append(img);
-    } else void mountImage(art, w);
-    const copy = el('div', 'mg-pick-copy');
-    const name = el('h3', null, titleOf(w));
-    name.dir = 'auto';
-    const facts = [w.chapters ? countLabel(w.chapters, 'chapter') : null, (w.genres || []).slice(0, 2).map(genreAr).join('، ')].filter(Boolean).join(' · ');
-    const b = el('button', 'btn btn-primary', 'ابدأ القراءة');
-    b.type = 'button';
-    b.onclick = (e) => { e.stopPropagation(); void openWork(w, { autoRead: true }); };
-    copy.append(el('small', null, title), name);
-    if (facts) copy.append(el('p', null, facts));
-    copy.append(b);
-    s.append(art);
-    if (!w.wideBanner) {
-      const cover = el('div', 'mg-pick-cover');
-      void mountImage(cover, w);
-      s.append(cover);
-    }
-    s.append(copy);
-    s.onclick = () => void openWork(w);
+    s.append(stage.scene({ id: w.id, kicker: title, title: titleOf(w), wide: [w.wideBanner], cover: w.coverImage?.extraLarge ?? w.coverImage?.large, open: () => openWork(w), act: () => void openWork(w, { autoRead: true }), cta: 'ابدأ القراءة', icon: 'book',
+      facts: [w.chapters ? countLabel(w.chapters, 'chapter') : null, (w.genres || []).slice(0, 2).map(genreAr).join('، ')] }));
     return s;
   }
 

@@ -7,7 +7,8 @@
  * إطار مرة واحدة (rAF)، ومن طلب تقليل الحركة يرى الطيّ وحده بلا انزلاق.
  */
 
-const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+// «الحركة الكاملة» مطفأة في المظهر كتقليل الحركة من النظام: بلا هذا يحل مسار JavaScript محل الخط الزمني المطفأ
+const reduced = () => globalThis.document?.documentElement?.dataset?.motion === 'off' || (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
 /** نسبة الطيّ 0..1 من التمرير وارتفاع البطل والترويسة. */

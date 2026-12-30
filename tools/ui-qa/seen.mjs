@@ -41,6 +41,15 @@ export const PROBES = () => {
     const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return `covered by ${top?.tagName}#${top?.id}.${String(top?.className).slice(0, 40)}`;
   };
+  // بنر يغوص مع التمرير (depth.js، animation-timeline: scroll): نازلٌ عنه يرى ما تحته، فلا يُحكم على صورة تغيب بموضع
+  // الإصبع. في أعلى الصفحة لا شيء من هذا: البنر نفسه هو الذي يُحكم عليه، كاملًا
+  window.__sinking = (n, root) => {
+    if (scrollY < 8) return false;
+    for (let p = n; p && p !== root; p = p.parentElement) {
+      if (Number(getComputedStyle(p).opacity) < 0.9 && p.getAnimations().some((x) => x.timeline && !(x.timeline instanceof DocumentTimeline))) return true;
+    }
+    return false;
+  };
   /**
    * الصورة الرئيسية الآن داخل `root`: أكبر صورة على الشاشة ليست زخرفة (خلفية محيطة مُعلَّمة aria-hidden، أو
    * غلاف جانبي في دوّارة باهت عمدًا). هي ما تقع عليه العين أولًا، فيجب أن تُرى فعلًا.
@@ -62,14 +71,15 @@ export const PROBES = () => {
       }
       return false;
     };
-    const list = [...(root?.querySelectorAll('img') ?? [])].filter((i) => !decorative(i) && !inactiveAlt(i) && area(i) > 0).sort((a, b) => area(b) - area(a));
+    const list = [...(root?.querySelectorAll('img') ?? [])].filter((i) => !decorative(i) && !inactiveAlt(i) && area(i) > 0 && !window.__sinking(i, root)).sort((a, b) => area(b) - area(a));
     const top = list[0];
     if (!top) return (window.__art = null);
     // طبقات تلاشٍ متراكبة في المكان نفسه (بنر يبدّل صورته): العين ترى أوضحها. إن كانت كلها خفية يفشل الحكم كما يجب.
     // «المكان نفسه» = تداخل كبير (أكثر من 60% من الأصغر): طبقة تنتظر الدخول قد تكون مكبّرة قليلًا (تقريب بطيء)
     const r0 = top.getBoundingClientRect();
     const overlap = (r) => { const w = Math.min(r.right, r0.right) - Math.max(r.left, r0.left); const h = Math.min(r.bottom, r0.bottom) - Math.max(r.top, r0.top); return w > 0 && h > 0 ? (w * h) / Math.min(r.width * r.height, r0.width * r0.height) : 0; };
-    const same = list.filter((i) => overlap(i.getBoundingClientRect()) > 0.6);
+    // طبقة من المقاس نفسه: شعار العمل فوق بنره ليس بديلًا عنه (كان يُحكم على الشعار وحده والبنر باهت خلفه)
+    const same = list.filter((i) => area(i) > area(top) * 0.4 && overlap(i.getBoundingClientRect()) > 0.6);
     const shown = (i) => { let o = 1; for (let n = i; n && n.nodeType === 1; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; };
     window.__art = same.sort((a, b) => shown(b) - shown(a))[0];
     return window.__art;
@@ -77,7 +87,7 @@ export const PROBES = () => {
   /** بلا صورة رئيسية على الشاشة (موضع تمرير كله نصوص): أول عنوان أو نص ظاهر في المنطقة يُحكم عليه بالعين نفسها. */
   window.__firstText = (root) => [...(root?.querySelectorAll('h1, h2, h3, b, strong, p') ?? [])].find((n) => {
     const r = n.getBoundingClientRect();
-    return n.textContent.trim().length > 1 && r.width > 20 && r.height > 8 && r.top > 70 && r.bottom < innerHeight - 140;
+    return n.textContent.trim().length > 1 && r.width > 20 && r.height > 8 && r.top > 70 && r.bottom < innerHeight - 140 && !window.__sinking(n, root);
   }) ?? null;
   /** بُعد مركز تحديد الشريط عن مركز أيقونة الزر النشط (px). 0 إن لا تحديد ظاهر. */
   window.__indicatorOff = () => {
@@ -120,7 +130,17 @@ export const PROBES = () => {
     // من الشاشة نفسها، وتُترك مقارنة اللون (يُقال ذلك في النتيجة، لا يُخفى)
     let image;
     try { image = stat(x2.getImageData(0, 0, c2.width, c2.height).data); } catch { return { screen, image: null, dist: 0, crossOrigin: true }; }
-    const dist = Math.hypot(...screen.mean.map((m, i) => m - image.mean[i]));
+    // البنر السينمائي يذوب أسفله في الصفحة (تصميم معتمد): متوسط الصندوق كله أغمق من الصورة. فيُقارن كل شريط أفقي بمثله،
+    // ويكفي أن يطابق ربعٌ كامل من الصورة. صورة غير صحيحة أو باهتة أو سوداء لا يطابق منها شريط.
+    const top = Math.max(0, -r.top), bands = [];
+    for (let k = 0; k < 4; k += 1) {
+      const h = Math.floor(shot.height / 4), y = k * h;
+      if (h < 8) break;
+      const a = stat(x1.getImageData(0, y, shot.width, h).data).mean;
+      const b = stat(x2.getImageData(Math.max(0, Math.round(-r.left)), Math.min(c2.height - 1, Math.round(top) + y), Math.min(shot.width, c2.width), Math.max(1, Math.min(h, c2.height - Math.round(top) - y))).data).mean;
+      bands.push(Math.hypot(...a.map((m, i) => m - b[i])));
+    }
+    const dist = Math.min(Math.hypot(...screen.mean.map((m, i) => m - image.mean[i])), ...bands);
     return { screen, image, dist };
   };
   window.__frames = () => { const f = []; let last = performance.now(); let on = true; const tick = (t) => { f.push(t - last); last = t; if (on) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return () => { on = false; return f.slice(1); }; };

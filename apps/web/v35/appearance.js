@@ -90,7 +90,7 @@ export const WORK_STYLES = Object.freeze([
  * الأول هو الأساسي.
  */
 export const MANGA_WORK_STYLES = Object.freeze([
-  { id: 'page', name: 'كلاسيكي', note: 'صفحة Stable: الغلاف وبجانبه الاسم، ثم القصة والفصول' },
+  { id: 'page', name: 'كلاسيكي', note: 'الغلاف وبجانبه الاسم، ثم القصة والفصول' },
   { id: 'gallery', name: 'المعرض', note: 'الغلاف في الوسط وتبويبات' },
   { id: 'profile', name: 'الملف', note: 'صورة العمل العريضة وثلاثة أرقام' },
   { id: 'resume', name: 'من حيث وقفت', note: 'الفصل التالي أولًا وشبكة أرقام' },
@@ -183,6 +183,8 @@ export function readAppearance(storage = globalThis.localStorage) {
       material: v.material === 'glass' ? 'glass' : 'current',
       // السينمائي هو الأساس، فلا يُكتب إلا الاختيار الآخر
       ...(homeStyleOf(v) === 'calm' ? { home: 'calm' } : {}),
+      // «الحركة الكاملة» هي الأساس، فلا يُكتب إلا إطفاؤها
+      ...(v.motion === false ? { motion: false } : {}),
     };
   } catch {
     return blank();
@@ -203,6 +205,14 @@ export const unifiedLookOn = (a = readAppearance()) => a?.unifiedLook === true;
 export const glassAvailable = ({ channel = buildChannel(), development = appVersion() === null } = {}) => channel === 'debug' || development;
 /** هل اختار المستخدم التأثير الزجاجي، وهو متاح في هذا البناء؟ (ما يُرسم فعلًا يقرره مستوى الجهاز في glass.js) */
 export const glassChosen = (a = readAppearance(), available = glassAvailable()) => available && a?.material === 'glass';
+
+/** «الحركة الكاملة» مطفأة: كل ما يقرأ data-motion في التطبيق يصير فوريًا. لا يُلمس ما وضعه غير هذا الإعداد. */
+let motionByUs = false;
+export function applyMotion(html = globalThis.document?.documentElement, a = readAppearance()) {
+  if (!html) return;
+  if (a.motion === false) { html.dataset.motion = 'off'; motionByUs = true; }
+  else if (motionByUs) { delete html.dataset.motion; motionByUs = false; }
+}
 
 export function writeAppearance(next, storage = globalThis.localStorage) {
   writePreference(KEY, JSON.stringify(next), storage);

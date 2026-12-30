@@ -90,6 +90,8 @@ import { showForceUpdate } from './lib/force-update.js';
 import { showToast } from './lib/toast.js';
 import { createExitGuard } from './lib/back-exit.js';
 import { createSecurityNotice } from './screens/security-notice.js';
+import { createDiscordPublisher } from './lib/discord-presence.js';
+import { devicePresenceOn } from './lib/device-presence.js';
 import { assertChoiceContext, decide, readLocalChoices, setChoiceOwner, setChoiceWriter, setEntitlement, usedPackagesFrom, writeLocalChoices } from './lib/source-entitlement.js';
 import { startExtensionSync } from './lib/extension-sync.js';
 import { showExtensionConsent } from './lib/extension-consent.js';
@@ -245,6 +247,18 @@ function beatSoon() {
     if (document.visibilityState === 'visible') void sync.beat(presencePayload());
   }, 800);
 }
+
+/** «نشاطي على Discord» (ويندوز): يتبع ما يُقرأ ويُشاهد هنا، ومعه خصوصية الحساب ومفتاح هذا الجهاز. */
+const discord = createDiscordPublisher({
+  get: () => {
+    const me = sync?.user?.userId ?? null;
+    let privacy = {};
+    try { privacy = JSON.parse(sync?.row?.('settings', me)?.data ?? '{}') ?? {}; } catch { /* إعدادات لم تصل: لا شيء يُخفى أكثر من مفتاح الجهاز */ }
+    const ref = state.reading?.seriesId;
+    return { reading: state.reading, privacy, shares: devicePresenceOn(), cover: ref ? sync?.rows?.('work_views', (r) => r.user_id === me && r.series_ref === ref)[0]?.cover_url ?? null : null };
+  },
+});
+globalThis.addEventListener?.('vantara:discord', () => discord.update());
 
 const securityNotice = createSecurityNotice({ getSync: () => sync, notify: showToast });
 
@@ -744,6 +758,7 @@ function screenV35(page) {
             : null;
           const same = next && state.reading?.watching && state.reading.seriesId === next.seriesId && state.reading.chapterNumber === next.chapterNumber;
           state.reading = next;
+          discord.update();
           if (!same || Date.now() - (state.watchBeatAt ?? 0) > 20_000) {
             state.watchBeatAt = Date.now();
             void sync.beat(presencePayload());
@@ -818,6 +833,7 @@ function screenSmartReader(target) {
       sendFrame: (payload) => sync.enqueue('frame.send', payload),
       setReading: (info) => {
         state.reading = info ? { ...info, seriesId: target.seriesRef, chapterId: null } : null;
+        discord.update();
         beatSoon();
       },
       immersive: (on) => void globalThis.Capacitor?.Plugins?.SystemUi?.immersive?.({ on }).catch?.(() => {}),

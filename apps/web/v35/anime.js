@@ -320,6 +320,7 @@ export function createAnime(deps) {
       get toggleList() { return toggleList; },
       get toast() { return toast; },
       get localWatch() { return localWatch; },
+      get homeData() { return () => state.home; },
       get signedIn() { return signedIn; },
       get deps() { return deps; },
       get currentUser() { return currentUser; },
@@ -1912,6 +1913,8 @@ export function createAnime(deps) {
     idle(() => void warmToday());
   }
 
-  const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } discover.destroy(); };
-  return { show, loadHome, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
+  const destroy = () => { for (const off of animePlaybackSection().unlisten.splice(0)) { try { void off?.(); } catch { /* مصدر مغلق */ } } animeHomeSection$?.stopAddonRows(); discover.destroy(); };
+  /** ترتيب «رئيسيتي» تغيّر: الرئيسية المرسومة تُبنى من بياناتها نفسها. */
+  function refreshHome() { if (state.home) renderHome(state.home); }
+  return { show, loadHome, refreshHome, homeData: () => state.home, openAnime, play: playEpisode, showDiscover, renderLibrary, openDiscover, openCollection, shareCurrent, openSourcesHealth, sourcesAvailable: () => engine.available(), leaveDetail: () => {state.view?.episodeControls?.suspend();}, watchRecovery: animePlaybackSection().watchRecovery, destroy };
 }

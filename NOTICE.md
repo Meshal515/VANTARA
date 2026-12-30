@@ -33,6 +33,17 @@
 
 أدوات التطوير في `.claude/` (مهارات ووكلاء) ليست جزءًا من التطبيق الموزَّع، وتحتفظ كل منها برخصتها في مجلدها.
 
+## رسوم المعاينة في «المظهر»
+
+الصور في `apps/web/v35/demo/` (عدا `knuckle-*` و`geometry-*` و`room-*`، وهي من المالك) مشتقة من أعمال مفتوحة الرخصة تسمح بالاستعمال التجاري مع
+النسبة. قُصّت وغُيّر مقاسها، وعولج بعضها بالحبر ونقاط الشاشة. لا يعني استعمالها أن أصحابها يدعمون فانتارا. مصدر كل صورة في
+`tools/preview-art/sources.json`.
+
+- David Revoy، ‏`peppercarrot.com`: ‏[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). يمنع صاحبها الاشتقاق بالذكاء الاصطناعي؛ معالجتها هنا قص وفلاتر حسابية فقط.
+- Morevna Project، ‏`morevnaproject.org`: ‏[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Blender Studio (Charge، ‏Singularity، ‏Spring، ‏Hero، ‏Cosmos Laundromat، ‏Sprite Fright): ‏[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- (CC) Blender Foundation | mango.blender.org (Tears of Steel)، و© copyright Blender Foundation | www.sintel.org ‏(Sintel): ‏[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
 ## مصدر الكود
 
 مصدر VANTARA الكامل متاح للعموم على GitHub. أي نسخة موزَّعة أو مشغّلة خدمةً يجب أن تتيح لمستخدميها رابطًا لمصدر

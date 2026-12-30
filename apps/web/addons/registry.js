@@ -284,6 +284,8 @@ export function createAddonRegistry({
       health.reset(m.key);
       if (moved) health.reset(beforeKey);
       seal(next);
+      // «رئيسيتي» تعرض كتالوجات الإضافة الجديدة للاختيار فورًا (shell.js)
+      if (!before) try { globalThis.dispatchEvent?.(new CustomEvent('vantara:addon-installed', { detail: { key: m.key } })); } catch { /* بيئة بلا أحداث */ }
       return view(next);
     });
   }

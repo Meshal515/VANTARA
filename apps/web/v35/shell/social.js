@@ -111,7 +111,7 @@ export function createSocial(ctx) {
       t.append(el('strong', null, 'الترجمة العربية'));
       t.append(el('small', null, 'قيد التطوير — تنفتح لك قريبًا'));
       locked.append(t);
-      return group('الترجمة', [locked, keyRow(row)].filter(Boolean));
+      return group('الترجمة', [locked, keyRow(row)].filter(Boolean), { scope: 'device' });
     }
     const rows = [
       toggle('translateAr', 'الترجمة العربية', 'تترجم الفصول اللي مو عربية، من أي لغة، إلى العربية', s.enabled, (enabled) => {
@@ -162,6 +162,8 @@ export function createSocial(ctx) {
         renderSettings();
       }));
     }
+    // ما ليس اختيارًا على هذا الجهاز: الصرف للخادم كله، والمفتاح قد يكون هنا أو على الخادم (ورقته تقول أين)
+    const extra = [];
     if (s.enabled) {
       // الصرف الفعلي (من توكنات كل ردّ) وحصتك هذا الأسبوع: للمراقبة
       if (!ctx.usageAsked) {
@@ -177,7 +179,7 @@ export function createSocial(ctx) {
       }
       if (translateUsage?.budgetUsd) {
         const sar = (usd) => (usd * 3.75).toFixed(usd * 3.75 < 10 ? 1 : 0);
-        rows.push(
+        extra.push(
           row('activity', 'صرف الترجمة هالشهر', `للتطبيق كله من السقف ${sar(translateUsage.budgetUsd)} ريال. حصتك هالأسبوع: ${translateUsage.used} صفحة و${translateUsage.chapters ?? 0} فصل`, {
             value: `${sar(translateUsage.spentUsd ?? 0)} ريال`,
             tone: (translateUsage.spentUsd ?? 0) >= translateUsage.budgetUsd * 0.8 ? 'warn' : undefined,
@@ -185,7 +187,7 @@ export function createSocial(ctx) {
         );
       }
       const perf = summarize(readPerf());
-      if (diagnosticsUi.visible()) rows.push(
+      if (diagnosticsUi.visible()) extra.push(
         row('activity', 'أداء الترجمة', 'زمن كل مرحلة على جوالك، لكل صفحة وفصل، ونسخ التقرير', {
           value: perf.text.median ? `${(perf.text.median / 1000).toFixed(1)} ث/صفحة` : null,
           run: openPerfSheet,
@@ -193,7 +195,7 @@ export function createSocial(ctx) {
       );
       const all = ctx.translationJobs.jobs();
       const runningCount = all.filter((j) => j.status === 'running').length;
-      rows.push(
+      extra.push(
         row('download', 'قائمة الترجمة', 'الفصول اللي تُترجم مقدمًا: إيقاف، استئناف، إلغاء', {
           value: runningCount ? `${runningCount} شغّالة` : all.length ? String(all.length) : null,
           tone: runningCount ? 'ok' : undefined,
@@ -201,9 +203,10 @@ export function createSocial(ctx) {
         }),
       );
     }
-    if (s.enabled) { const key = keyRow(row); if (key) rows.push(key); }
+    if (s.enabled) { const key = keyRow(row); if (key) extra.push(key); }
     const note = s.enabled ? 'الصفحات المترجمة تُحفظ عندك: ما تُرجم مرة ما يُعاد تحميله ولا ترجمته. زر «ترجم» في القارئ يسألك ذكية أو سريعة، وهذا الاختيار يكون محددًا مسبقًا. تجهيز فصول مقدمًا من زر الترجمة في صفحة العمل.' : null;
-    group('الترجمة', rows, { note });
+    group('الترجمة', rows, { note, scope: 'device' });
+    group('المفتاح والصرف', extra);
 
     if (!s.enabled) return;
     if (!nativeTranslationAvailable()) {

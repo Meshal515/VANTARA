@@ -8,6 +8,7 @@ const { firstPartyRequest, cloudflareApiRequest, serverOrigin, ORIGIN: FIRST_PAR
 const { migratePortableProfile } = require('./profile.cjs');
 const { createVideoHost } = require('./video-host.cjs');
 const { createWindowFullscreen } = require('./fullscreen.cjs');
+const { createDiscordRpc } = require('./discord-rpc.cjs');
 const updater = require('./updater.cjs');
 const channelInfo = require('./channel.cjs').readChannel(__dirname);
 
@@ -28,6 +29,7 @@ const portableProfile=path.join(executableFolder,channelInfo.channel==='debug'?'
 const profileReady=portable?migratePortableProfile(previousProfile,portableProfile)
   .then(()=>app.setPath('userData',portableProfile)):Promise.resolve();
 let window;
+let discord = null;
 let services;
 let mangaRuntime=null;
 let mangaEngine=null;
@@ -260,6 +262,8 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
     // تسخين بعد أن تظهر الواجهة (لا يبطئ الإقلاع)، لمن عنده إضافات فقط؛ ثم فحص التحديث اليومي
     if (!mangaEngineReportOption) setTimeout(() => { void mangaEngine.warmUp().then((on) => on && mangaEngine.autoUpdate()).catch(() => {}); }, 8000).unref?.();
   }
+  discord = createDiscordRpc();
+  register('discord-presence', (args) => discord.set(args?.clientId, args?.activity));
   register('open-external', ({ url }) => openSettings(url));
   // حفظ ملف نصي (VANTARA Passport) في مكان يختاره المستخدم، ثم قراءته من القرص ومطابقة بصمته: «حُفظ» يعني ملفًا دائمًا
   // يجده المستخدم بعد إعادة التشغيل، لا نافذة فُتحت. الحجم بالبايت محدود، والاسم يُنقّى، والإلغاء ليس نجاحًا.
@@ -462,6 +466,7 @@ Promise.all([app.whenReady(),profileReady]).then(async () => {
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', event => {
   scheduleUpdateInstall(false);
+  discord?.close(); // إغلاق القناة يمسح النشاط من Discord
   if (quitting || !services) return;
   event.preventDefault(); quitting = true;
   for (const popup of settingsWindows) popup.destroy();

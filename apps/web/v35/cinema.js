@@ -113,7 +113,7 @@ export function remainingAr(position, duration) {
  * واحد من القائمة لا نعرضه لبقيتها.
  */
 export function chartLines(items, genre = (g) => g) {
-  const list = items.slice(0, 12);
+  const list = items.slice(0, 13);
   const rated = list.length > 0 && list.every((m) => Number.isFinite(m.rating) && m.rating > 0);
   return list.map((m) => [rated ? `★ ${m.rating.toFixed(1)}` : null, m.year, (m.genres ?? []).slice(0, 2).map(genre).join('، ')].filter(Boolean).join(' · '));
 }
@@ -475,6 +475,7 @@ export function createCinema(deps) {
   var cinemaHomeSection$;
   function cinemaHomeSection() {
     return (cinemaHomeSection$ ??= createCinemaHome({
+      get genreAr() { return genreAr; },
       get el() { return el; },
       get button() { return button; },
       get state() { return state; },
@@ -493,6 +494,7 @@ export function createCinema(deps) {
       get genreGrid() { return genreGrid; },
       get openDiscover() { return openDiscover; },
       get q() { return q; },
+      get openWork() { return openWork; },
       get slim() { return slim; },
     }));
   }
@@ -1469,5 +1471,5 @@ export function createCinema(deps) {
   }
   /** تغيّر ما تعرضه الرئيسية من الإعدادات (صفوف الإضافات): تُرسم من بياناتها المحفوظة، بلا طلب جديد. */
   function refreshHome() { if (state.home) renderHome(state.home); }
-  return { show, loadHome, refreshHome, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
+  return { show, loadHome, refreshHome, homeData: () => state.home, openWork, showDiscover, renderLibrary, openDiscover, openSourcesDebug, watchRecovery: cinemaStorageSection().watchRecovery, destroy };
 }
