@@ -265,6 +265,10 @@ describe('الطبقة والصورة النهائية رسم واحد', () => {
   it('المتصفح يقيس بمسطرة أندرويد نفسها', () => {
     const kt = readFileSync(here('../../../android/app/src/main/kotlin/com/vantara/plugins/translation/FontCatalog.kt'), 'utf8'); const js = readFileSync(here('./lettering.js'), 'utf8');
     expect(js.match(/context\.font = `(\d+)px/)[1]).toBe(kt.match(/textSize = (\d+)f/)[1]);
+    // وتجبر مثله إلى أعلى بكسل: 12.3 بكسل عند 1000 تصير 13
+    const real = globalThis.document; globalThis.document = { createElement: () => ({ getContext: () => ({ measureText: () => ({ width: 1412.3, actualBoundingBoxAscent: 700.2, actualBoundingBoxDescent: -3 }) }) }) };
+    try { const p = letterBubble({ style: style({ rows: area(540, 600, 900, 700, 'rect') }) }, 'سؤال', { pageWidth: 1080, pack: 'murim' }); expect(p.lines[0].width / p.size).toBeCloseTo(1.413, 9); expect((p.lines[0].y - p.box[1]) / p.size).toBeCloseTo(0.701, 9); }
+    finally { globalThis.document = real; }
   });
   it('الحزم المولّدة هي نفسها عند أندرويد', () => {
     const m = JSON.parse(readFileSync(here('../../../android/app/src/main/assets/fonts/translation-v2/manifest.json'), 'utf8'));

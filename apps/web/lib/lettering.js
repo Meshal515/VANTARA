@@ -104,7 +104,9 @@ export function measureWord(word, face) {
     context.direction = 'rtl'; // كما يُرسم: علامة في آخر الكلمة تتبع اتجاهها وتباعدها
     context.font = `1000px ${family(face)}, ${STACK}`;
     const m = context.measureText(word);
-    w = { w: m.width / 1000, up: Math.max(0, m.actualBoundingBoxAscent / 1000) || 0, down: Math.max(0, m.actualBoundingBoxDescent / 1000) || 0 };
+    // أندرويد يجبر العرض والحدود إلى أعلى بكسل صحيح (`measureText` و`getTextBounds`). بلا الجبر نفسه يقع الاثنان على طرفي درجة حجم، فيقفز النص حين تصل الصورة
+    const up = (v) => Math.max(0, Math.ceil(v - 0.01) / 1000) || 0;
+    w = { w: up(m.width), up: up(m.actualBoundingBoxAscent), down: up(m.actualBoundingBoxDescent) };
     if (widths.size > 6000) widths.clear();
     widths.set(key, w);
   }
