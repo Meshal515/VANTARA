@@ -484,6 +484,14 @@ describe('nothing foreign stays in a bubble', () => {
     expect(pagesOf(events)[0]!.body!.regions!.map((r) => [r.kind, r.arabic])).toEqual([['speech', 'عربي 1'], ['speech', 'عربي 2']]);
     expect(gpt.calls).toHaveLength(2);
   });
+  it('a name called out alone is said, even when the model keeps taking it for a label', async () => {
+    const { env } = setup();
+    let silent = false;
+    const gpt = luna((asked) => (silent ? { lines: asked.map((a) => row(a.i, '', last(a.source), 'sign')) } : { ...plain(asked), characters: [{ name: 'Yuta', arabic: 'يوتا', gender: 'male' }] }));
+    await run(env, [page(0, ['YUTA, COME HERE.'])], gpt.fetch);
+    silent = true;
+    expect(regionsOf(await run(env, [page(1, ['YUTA...!'])], gpt.fetch)).map((e) => [e.kind, e.arabic])).toEqual([['speech', 'يوتا…!']]);
+  });
   it('a father telling a guest about the past is talking: remembrance keeps its face for whoever is alone', async () => {
     const { env } = setup();
     const gpt = luna((asked) => ({ lines: asked.map((a) => row(a.i, 'نص', last(a.source), a.i === 2 ? 'narration' : 'speech', a.i === 3 ? 'epic' : 'memory')) }));

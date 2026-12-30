@@ -579,6 +579,12 @@ const CRIES = [
   [/^(?:k|g|kw|gw)u*(?:h|gh|k|hk|kh)+$|^(?:urk|gurk|ack|gack|크윽|큭|커헉|컥|윽)$/, () => 'أغغ'], [/^(?:u+r?g+h*|b+l+e+h+|e+w+|y+u+c*k+)$/, () => 'أفف'],
   [/^(?:u+h*n+h*|n+g+h*|m+p+h+|u+n*g+h+|m+m+p+h+|u+h+|끄응|으)$/, () => 'آه'], [/^(?:[gkyw]*y?a+r*g*h+|a{2,}|a+r+g+|으*아+악*|악|꺄+악*|끄아+악*)$/, (n, len) => `${'آ'.repeat(Math.min(5, Math.max(1, Math.round(len / 2))))}ه`],
 ];
+/** «YUTA.» وحدها في فقاعة: نداء لا لافتة، وعربيها ثابت في قاموس العمل. */
+function nameAlone(source, memory) {
+  const known = [...(memory?.characters ?? []).map((c) => [c.name, c.arabic]), ...(memory?.terms ?? []).filter((t) => t.kind === 'name').map((t) => [t.term, t.arabic])];
+  const hit = known.find(([name, arabic]) => arabic && squash(name) && squash(name) === squash(source));
+  return hit ? `${hit[1]}${(String(source).match(/[.!?…]+\s*$/)?.[0] ?? '').trim().replace(/\.{2,}/g, '…').replace(/\?/g, '؟')}` : null;
+}
 /** «GAHHH!!» ← «آآه!!»: كل ما في النص أصوات معروفة؟ عربيها، وإلا لا شيء. الضمان الأخير لا المترجم. */
 export function cryArabic(source) {
   const parts = String(source ?? '').match(/[\p{L}]+(?:-[\p{L}]+)*|[^\p{L}\s]+/gu) ?? [];
@@ -718,7 +724,7 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
         const balloon = isBalloon(a.region);
         // «عربي» بحروف صينية أو كورية (قيس في فصل صيني): لم يُترجم، فيُسأل عنه ثانية
         if (CJK.test(item.arabic) || (/[A-Za-z]{3,}/.test(item.arabic) && !/[\u0600-\u06FF]/.test(item.arabic))) item.arabic = '';
-        const cry = balloon && !trimmed(item.arabic) ? cryArabic(a.region.source) : null;
+        const cry = balloon && !trimmed(item.arabic) ? cryArabic(a.region.source) ?? nameAlone(a.region.source, memory) : null;
         if (balloon && (kind === 'sfx' || cry)) kind = 'speech';
         const hit = { kind, mood: settledMood(kind, mood), ...splitEmphasis(kind === 'sfx' || kind === 'credit' ? null : tidyArabic(cry ?? trimmed(item.arabic), mood === 'title')), source: null };
         // من لا يخاطب أحدًا يحدّث نفسه
