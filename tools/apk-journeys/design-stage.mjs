@@ -220,12 +220,15 @@ export function readHome() {
   const [hero, scene, front] = { manga: ['.mg-hero', '.mg-stage', '.mg-lift'], anime: ['.ah-hero', '.ah-art', '.ah-lift'], cinema: ['.cn-bill', '.cn-bill-stage', '.cn-bill-lift'] }[section].map((s) => document.querySelector(s));
   const header = document.querySelector('#home > .header'), menu = header.querySelector('.header-start .icon-btn'), box = menu.getBoundingClientRect();
   const look = (n) => { const c = n && getComputedStyle(n); return c ? { opacity: Number(c.opacity), transform: c.transform } : null; };
+  const acts = [...(hero?.querySelectorAll('.cn-bill-actions button, .hl-acts button, .mg-acts button') ?? [])].map((b) => b.getBoundingClientRect()).filter((r) => r.width);
   const x = box.left + box.width / 2, y = box.top + box.height / 2;
   return {
     section, style: root.dataset.homeStyle, scrollY: Math.round(scrollY), dpr: devicePixelRatio, height: innerHeight, width: innerWidth,
     hero: hero ? Math.round(hero.getBoundingClientRect().height) : 0, scene: look(scene), front: look(front),
     cover: Boolean(document.querySelector('.cn-bill.is-cover .cn-bill-img.loaded')),
     title: section === 'manga' ? document.querySelector('.mg-copy .hero-name')?.textContent ?? null : null,
+    inset: Math.max(0, screen.height - innerHeight),
+    acts: acts.length ? { left: Math.round(Math.min(...acts.map((r) => r.left))), right: Math.round(Math.max(...acts.map((r) => r.right))) } : null,
     header: { bottom: Math.round(header.getBoundingClientRect().bottom), background: getComputedStyle(header).backgroundColor, button: getComputedStyle(menu).backgroundColor },
     menu: { x, y, reachable: Boolean(document.elementFromPoint(x, y)?.closest('button') === menu) },
   };
