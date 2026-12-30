@@ -53,7 +53,8 @@ export function createCinemaCards(ctx) {
     if (sub) head.append(el('span', 'cn-rail-sub', sub));
     if (more) head.append(ctx.button('cn-rail-more', `الكل${glyph('chevron', { size: 14 })}`, more));
     const strip = el('div', 'cn-strip');
-    strip.dataset.shelf = shelf; // صف البطاقات: card-life.css وcard-paths.js
+    // صف البطاقات (card-life.css). بلا «الكل»: صفوفه المكتملة كلها. shelf: null لصفحة العمل، ولها شبكتها
+    if (shelf) { strip.dataset.shelf = shelf; if (!more) strip.dataset.shelfAll = ''; }
     strip.append(...items.map((m) => card(m)));
     s.append(head, strip);
     return s;

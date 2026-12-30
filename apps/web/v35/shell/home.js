@@ -4,7 +4,7 @@ import { glyph } from '../icons.js';
 import { available, browseLive, displayName, isAdult, mergeWorkPages } from '../works.js';
 import { readKv, writeKv } from '../../lib/chapter-store.js';
 import engine from '../../lib/extension-engine.js';
-import { countLabel } from '../plural.js';
+import { countLabel, wideCards } from '../plural.js';
 import { rankFriendsReading } from '../friends-reading.js';
 import { createFeedSnapshot } from '../feed-snapshot.js';
 import { mergeEditions } from '../work-ref.js';
@@ -72,9 +72,9 @@ export function createHome(ctx) {
       h.append(b);
     }
     const strip = el('div', `card-strip card-strip--${spec.layout}`);
-    if (spec.layout === 'covers') strip.dataset.shelf = 'cover';
+    if (spec.layout === 'covers') { strip.dataset.shelf = 'cover'; if (!kind) strip.dataset.shelfAll = ''; }
     // قسم «آخر التحديثات» في رئيسية المانجا يعرض 5 أعمال فقط دائمًا بنفس تصميمه الأصلي
-    strip.dataset.limit = String(layoutKind === 'recent' ? 5 : (spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit));
+    strip.dataset.limit = String(layoutKind === 'recent' && !wideCards() ? 5 : (spec.layout === 'grid' && globalThis.matchMedia?.('(min-width: 700px)').matches ? 12 : spec.limit));
     s.append(h, strip);
     fill(s, layoutKind, items);
     return s;

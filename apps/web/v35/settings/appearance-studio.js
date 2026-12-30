@@ -8,6 +8,8 @@ import { SECTION_LABEL, openSection, previewState, sectionTabs, setOpenSection, 
 import { styleSketch } from './sketch.js';
 import { reveal } from '../motion-system.js';
 import { scopeTag } from './scope.js';
+import '../../lib/tune/look.js';
+import { pref, prefDefs, setPref } from '../../lib/prefs.js';
 
 export const LOOK_TOOLS = Object.freeze([
   { id: 'style', icon: 'layers', label: 'النمط', view: 'work' },
@@ -122,7 +124,9 @@ export function renderAppearanceStudio(body, ctx) {
         ? toggle('التأثير الزجاجي (تجريبي)', 'شريط التنقل زجاجي. قيد التطوير وفيه مشاكل معروفة.', look().material === 'glass', (on) => saveLook(() => ({ material: on ? 'glass' : 'current' })))
         : toggle('التأثير الزجاجي', 'قيد التطوير. يتوفر في تحديث قادم.', false, () => {}, { disabled: true }),
     ],
-    motion: () => [toggle('الحركة الكاملة', 'الصور تغوص وأنت تنزل، والصفحات تدخل بعمق. أطفئها ليصير كل شيء فوريًا وأهدأ.', look().motion !== false, (on) => { saveLook(() => ({ motion: on })); view.live?.demo(); })],
+    motion: () => [toggle('الحركة الكاملة', 'الصور تغوص وأنت تنزل، والصفحات تدخل بعمق. أطفئها ليصير كل شيء فوريًا وأهدأ.', look().motion !== false, (on) => { saveLook(() => ({ motion: on })); view.live?.demo(); }),
+      // للكمبيوتر وحده: على الآيباد والجوال الإصبع يسحب الصف
+      ...(wide && globalThis.matchMedia?.('(hover: hover) and (pointer: fine)').matches ? prefDefs('look.rows').map((d) => toggle(d.title, d.note, pref(d.id), (on) => { if (!setPref(d.id, on)) ctx.toast('الجهاز رفض الحفظ. التغيير لهذه المرة فقط.'); after(); })) : [])],
     unify: () => [
       toggle('توحيد المحتوى', 'رئيسية ومكتبة وبحث واحد لكل أعمالك. مكتبتك وتقدّمك كما هما، وترجع متى شئت.', readStructure(storage).unifyContent, (on) => saveStructure(setUnifyContent(readStructure(storage), on))),
       toggle('النمط الموحد', 'صفحة عمل بشكل واحد للمانجا والأنمي والسينما.', look().unifiedLook === true, (on) => saveLook(() => ({ unifiedLook: on }))),

@@ -14,6 +14,10 @@ import { normalizeTitle } from '../lib/catalog.js';
 import { ARABIC, isLatestSafeSource, sourceTier } from '../lib/source-policy.js';
 import { imageLoadingNode } from './image-loading.js';
 import { cardWork } from './card-life.js';
+import { wideCards } from './plural.js';
+
+/** أغلفة المصدر في رئيسية المانجا: أربعة على الجوال، وثمانية لما يتسع لها (card-life.css يخفي ما لا يكتمل به السطر). */
+const coversShown = () => (wideCards() ? 8 : 4);
 import { onSourceVerified, verificationCovers } from '../lib/source-verification.js';
 
 export const SOURCE_STATES = Object.freeze({
@@ -143,7 +147,7 @@ export function mountMangaSourceSections(host, {
   }
 
   function coverKeyOf(items) {
-    return (items ?? []).slice(0, 4).map((x) => `${x?.url || ''}|${x?.cover || ''}|${x?.title || ''}`).join('||');
+    return (items ?? []).slice(0, coversShown()).map((x) => `${x?.url || ''}|${x?.cover || ''}|${x?.title || ''}`).join('||');
   }
 
   function paintSource(src, rank) {
@@ -155,7 +159,7 @@ export function mountMangaSourceSections(host, {
     }
 
     const feed = sourceFeeds.get(src.id) ?? null;
-    const items = (feed?.items ?? []).slice(0, 4);
+    const items = (feed?.items ?? []).slice(0, coversShown());
     const state = resolveSourceState(feed, {
       pendingVerification: hasPendingVerification(src, feed),
       cycleActive,
@@ -343,7 +347,7 @@ export function mountMangaSourceSections(host, {
     // 4) Loading: تحميل نشط مؤقت بمقاس 2:3 مقفول (ينتهي حتميًا عند انتهاء الجلب)
     const row = el('div', 'mg-src__covers');
     if (state === SOURCE_STATES.LOADING) {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < coversShown(); i++) {
         const slot = el('div', 'mg-src__cover mg-src__cover--loading');
         slot.setAttribute('aria-hidden', 'true');
         slot.append(imageLoadingNode(host.ownerDocument ?? document, { fill: true }));

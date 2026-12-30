@@ -47,6 +47,7 @@ import { createAnimeHome } from './anime/home.js';
 import { createAnimeMyList } from './anime/my-list.js';
 import { createAnimeWorkPage } from './anime/work-page.js';
 import { createAnimeEpisodes } from './anime/episodes.js';
+import { cardWork } from './card-life.js';
 import { createAnimeSources } from './anime/sources.js';
 import { createAnimePlayback } from './anime/playback.js';
 import { createAnimeLibrary } from './anime/library.js';

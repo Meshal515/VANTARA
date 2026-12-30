@@ -125,6 +125,8 @@ import { createDiscoverShell } from './shell/discover.js';
 import { createCardFacts } from './shell/card-facts.js';
 import { installCardLife, setCardMarks } from './card-life.js';
 import { installCardPaths } from './card-paths.js';
+import { onPref, pref } from '../lib/prefs.js';
+import '../lib/tune/look.js';
 import { trimArtCache } from '../lib/together/art.js';
 import { createSheets } from './shell/sheets.js';
 import { createSavedWorksSection } from './shell/saved-works.js';
@@ -4514,6 +4516,10 @@ export function mountV35(deps, { page = 'home' } = {}) {
     options: (_who, card) => (card._work ? () => cardsSection().openCardActions(card._work) : null),
     count: (ref) => downloadsUI.count(ref),
   });
+  // «أسهم الصفوف» (المظهر): مطفأة ما لم يشغّلها صاحب الجهاز
+  const shelfTurns = (on) => root.toggleAttribute('data-shelf-turn', on === true);
+  shelfTurns(pref('look.shelfTurns'));
+  teardown.push(onPref('look.shelfTurns', shelfTurns));
   setCardMarks(cardFacts.mark);
   const cardLife = installCardLife(root, { describe: cardFacts.describe, el, glyph, bounds: () => root.querySelector('.app').getBoundingClientRect() });
   const cardPaths = installCardPaths(root, { el, glyph, life: cardLife, back: () => handleBack() });
