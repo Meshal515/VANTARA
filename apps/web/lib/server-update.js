@@ -251,10 +251,10 @@ export async function updatePersonalServer({ apiToken, server, cfClient, fetchIm
   const files = splitBundleMigrations(await sqlRes.text());
   const query = (sql) => cfClient.d1Query(apiToken, info.accountId, d1.id, sql);
   const migrated = await applyMissingMigrations(files, query);
-  await cfClient.updateWorker(apiToken, { accountId: info.accountId, workerSlug: target.workerSlug, d1Id: d1.id, version });
+  const updated = await cfClient.updateWorker(apiToken, { accountId: info.accountId, workerSlug: target.workerSlug, d1Id: d1.id, version });
   const sleep = retryDelay ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    if ((await runningServerVersion(server.url, fetchImpl)) === version) return { version, migrated };
+    if ((await runningServerVersion(server.url, fetchImpl)) === version) return { version, migrated, scheduled: updated?.scheduled !== false };
     await sleep(1500);
   }
   throw Object.assign(new Error('رُفع التحديث ولم يظهر على الخادم بعد. حاول بعد دقيقة.'), { code: 'not_live_yet', version, migrated });

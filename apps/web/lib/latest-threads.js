@@ -46,6 +46,57 @@ function serial(store, run) {
   return next;
 }
 
+/**
+ * قائمة انتظار محفوظة على أجزاء: الكشف يكتب الجزء الأخير وحده (`segment` عنصر على الأكثر). خادم مهجور أو حصة ممتلئة
+ * يُراكم آلاف الأحداث، وكان كل كشف يعيد كتابتها كلها عبر الجسر.
+ */
+function waitingList(base, keyOf, { segment, merge = (_old, next) => next }) {
+  const FULL = `${base}.full`;
+  const names = async (store) => [...((await store.getMeta(FULL)) ?? []), base];
+  return {
+    async add(store, items) {
+      let last = (await store.getMeta(base)) ?? [];
+      if (last.length >= segment) {
+        const full = (await store.getMeta(FULL)) ?? [];
+        const name = `${base}.${(Number(full.at(-1)?.slice(base.length + 1)) || 0) + 1}`;
+        // الاسم قبل الجزء، والجزء قبل تفريغ الأخير: قطع في المنتصف يكرر ولا يُضيع
+        await store.setMeta(FULL, [...full, name]);
+        await store.setMeta(name, last);
+        last = [];
+      }
+      const next = new Map(last.map((x) => [keyOf(x), x]));
+      for (const x of items) next.set(keyOf(x), merge(next.get(keyOf(x)), x));
+      await store.setMeta(base, [...next.values()]);
+    },
+    /** يرسل دفعات من الأقدم. `send(batch)` يرجع false ليتوقف. ما أُضيف أو تغيّر أثناء الإرسال يبقى. */
+    async drain(store, send) {
+      for (const name of await serial(store, () => names(store))) {
+        const items = (await store.getMeta(name)) ?? [];
+        for (let i = 0; i < items.length; i += UPLOAD_BATCH) {
+          const batch = items.slice(i, i + UPLOAD_BATCH);
+          if (await send(batch) === false) return false;
+          const sent = new Map(batch.map((x) => [keyOf(x), JSON.stringify(x)]));
+          await serial(store, async () => {
+            // الجزء الأخير قد يكون نُقل إلى جزء ممتلئ أثناء الإرسال
+            for (const at of name === base ? await names(store) : [name]) {
+              const now = (await store.getMeta(at)) ?? [];
+              const left = now.filter((x) => sent.get(keyOf(x)) !== JSON.stringify(x));
+              if (left.length === now.length) continue;
+              await store.setMeta(at, left.length || at === base ? left : null);
+              if (!left.length && at !== base) await store.setMeta(FULL, ((await store.getMeta(FULL)) ?? []).filter((n) => n !== at));
+            }
+          });
+        }
+      }
+      return true;
+    },
+    async clear(store) {
+      for (const name of await names(store)) if ((await store.getMeta(name))?.length) await store.setMeta(name, name === base ? [] : null);
+      if ((await store.getMeta(FULL))?.length) await store.setMeta(FULL, []);
+    },
+  };
+}
+
 /** حدث بلا روابط ولا ما لا يلزم: الهوية والوحدة والوقت ومعرّفات المصادر فقط. */
 const compact = (e) => ({ id: e.id, work: e.work, section: e.section, kind: e.kind, season: e.season ?? null, number: e.number ?? null, title: e.title, at: e.at, publishedAt: e.publishedAt ?? null, firstSeenAt: e.firstSeenAt ?? e.at, sources: (e.sources ?? []).map((s) => ({ s: s.s })) });
 const signalKey = (s) => `${s.eventId}\u0000${s.sourceId}`;
@@ -54,6 +105,9 @@ function mergeCompact(old, next) {
   const sources = [...new Map([...old.sources, ...next.sources].map((s) => [s.s, s])).values()];
   return { ...old, ...next, at: Math.min(old.at, next.at), firstSeenAt: Math.min(old.firstSeenAt, next.firstSeenAt), publishedAt: old.publishedAt && next.publishedAt ? Math.min(old.publishedAt, next.publishedAt) : old.publishedAt ?? next.publishedAt, sources };
 }
+
+const backupQueue = waitingList(QUEUE_KEY, (e) => e.id, { segment: 500, merge: mergeCompact });
+const outboxQueue = waitingList(OUTBOX_KEY, signalKey, { segment: 1000 });
 
 /** فحص أمان حدث قبل الحفظ أو الاستعادة أو البث: يحجب الكبار/الإباحية والمصادر المحجوبة أو MIXED المصرح بها. */
 export function sanitizeSafeEvent(e, { strictSource = false } = {}) {
@@ -107,13 +161,8 @@ async function adoptOldQueue(store, atServer = null) {
   const old = (await store.getMeta(OLD_BACKUP_KEY)) ?? [];
   const wanted = ids ? new Set(ids) : null;
   const left = old.filter((e) => e?.id && (wanted ? wanted.has(e.id) : !atServer?.has(e.id)));
-  if (left.length) await enqueueBackup(store, left.map(compact));
+  if (left.length) await backupQueue.add(store, left.map(compact));
   await store.setMeta(OLD_PENDING_KEY, []);
-}
-async function enqueueBackup(store, events) {
-  const queue = new Map(((await store.getMeta(QUEUE_KEY)) ?? []).map((e) => [e.id, e]));
-  for (const e of events) queue.set(e.id, mergeCompact(queue.get(e.id), e));
-  await store.setMeta(QUEUE_KEY, [...queue.values()]);
 }
 
 /**
@@ -124,14 +173,23 @@ export async function recordLocalEvents(store, events) {
   const safe = (events ?? []).map((e) => sanitizeSafeEvent(e)).filter(Boolean);
   if (!safe.length) return;
   await serial(store, async () => {
-    await enqueueBackup(store, safe.map(compact));
+    await backupQueue.add(store, safe.map(compact));
     // بث إشارات الأصحاب للأحداث المرصودة الحقيقية فقط — ممنوع بث أحداث التأسيس/الاستلحاق كأنها فصول نزلت الآن
     const fresh = safe.filter((e) => e.observedAdvance !== false).flatMap((e) => (e.sources ?? []).map((x) => ({
       eventId: e.id, work: e.work, section: e.section, kind: e.kind, season: e.season ?? null, number: e.number, title: e.title, sourceId: x.s, at: e.at, ...(e.publishedAt ? { dated: true } : {}),
     }))).filter((x) => x.sourceId);
     if (!fresh.length) return;
-    const outbox = new Map([...((await store.getMeta(OUTBOX_KEY)) ?? []), ...fresh].map((x) => [signalKey(x), x]));
-    await store.setMeta(OUTBOX_KEY, [...outbox.values()]);
+    await outboxQueue.add(store, fresh);
+  });
+}
+
+/** حساب بلا خادم لا يرفع شيئًا، وأحداثه في الخط الزمني نفسه: قوائم الانتظار التي راكمها إصدار سابق تُفرَّغ. */
+export async function forgetUnsent(store) {
+  await serial(store, async () => {
+    await outboxQueue.clear(store);
+    await backupQueue.clear(store);
+    if ((await store.getMeta(OLD_PENDING_KEY))?.length !== 0) await store.setMeta(OLD_PENDING_KEY, []);
+    if ((await store.getMeta(OLD_BACKUP_KEY))?.length) await store.setMeta(OLD_BACKUP_KEY, []);
   });
 }
 
@@ -142,30 +200,21 @@ export async function recordLocalEvents(store, events) {
 export async function pushThreads(store, send) {
   const out = { backup: false, events: 0, signals: 0, quota: false };
   // الإشارات أولًا: هي ما ينتظره الأعضاء، وقد يُغلق التطبيق في أي لحظة
-  const outbox = (await store.getMeta(OUTBOX_KEY)) ?? [];
-  for (let i = 0; i < outbox.length; i += UPLOAD_BATCH) {
-    const batch = outbox.slice(i, i + UPLOAD_BATCH);
-    const res = await send('/v1/latest/signals', { method: 'POST', body: { v: 2, signals: batch } });
-    if (res?.status !== 200) break;
-    out.signals += batch.length;
-    // ما وصل يُحذف بمفتاحه: إشارة أُضيفت أثناء الرفع لا تضيع
-    const done = new Set(batch.map(signalKey));
-    await serial(store, async () => store.setMeta(OUTBOX_KEY, ((await store.getMeta(OUTBOX_KEY)) ?? []).filter((s) => !done.has(signalKey(s)))));
-  }
+  await outboxQueue.drain(store, async (signals) => {
+    const res = await send('/v1/latest/signals', { method: 'POST', body: { v: 2, signals } });
+    if (res?.status !== 200) return false;
+    out.signals += signals.length;
+    return true;
+  });
   await serial(store, () => adoptOldQueue(store));
-  const todo = (await store.getMeta(QUEUE_KEY)) ?? [];
-  if (todo.length && Date.now() - Number((await store.getMeta(QUOTA_KEY)) ?? 0) < QUOTA_RETRY_MS) { out.quota = true; return out; }
-  for (let i = 0; i < todo.length; i += UPLOAD_BATCH) {
-    const batch = todo.slice(i, i + UPLOAD_BATCH);
-    const res = await send('/v1/latest/backup/events', { method: 'POST', body: { events: batch } });
-    if (res?.status === 409) { out.quota = true; await store.setMeta(QUOTA_KEY, Date.now()); break; }
-    if (res?.status !== 200) break;
-    out.events += batch.length;
-    // حدث أُضيف له مصدر أثناء الرفع يبقى: يُحذف ما وصل بنصه لا بمعرّفه
-    const sent = new Map(batch.map((e) => [e.id, JSON.stringify(e)]));
-    await serial(store, async () => store.setMeta(QUEUE_KEY, ((await store.getMeta(QUEUE_KEY)) ?? []).filter((e) => sent.get(e.id) !== JSON.stringify(e))));
-  }
-  out.backup = out.events === todo.length;
+  if (Date.now() - Number((await store.getMeta(QUOTA_KEY)) ?? 0) < QUOTA_RETRY_MS) { out.quota = true; return out; }
+  out.backup = await backupQueue.drain(store, async (events) => {
+    const res = await send('/v1/latest/backup/events', { method: 'POST', body: { events } });
+    if (res?.status === 409) { out.quota = true; await store.setMeta(QUOTA_KEY, Date.now()); }
+    if (res?.status !== 200) return false;
+    out.events += events.length;
+    return true;
+  });
   return out;
 }
 

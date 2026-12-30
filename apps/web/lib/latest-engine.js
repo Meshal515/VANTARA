@@ -530,7 +530,7 @@ export function createLatestEngine({
         at: Math.min(dated.publishedAt, t),
         publishedAt: Math.min(dated.publishedAt, t),
         firstSeenAt: t,
-        observedAdvance: !already && !bootstrap,
+        observedAdvance: !already && (!bootstrap || p.family === 'official'),
         sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }],
       };
       const putRes = await store.putEvents([movieEvent], { origin: 'local' });
@@ -540,6 +540,29 @@ export function createLatestEngine({
       stats.events += 1;
       stats.created.push(movieEvent);
       return [movieEvent];
+    }
+
+    // قاعدة رسمية بمعرّف وتاريخ بث معلنين: كل حلقة مؤرخة حدث بوقتها، كما يقرر الخادم (decide). خط الأساس للمصادر التي
+    // لا يُعرف منها إلا «أعلى فصل»؛ هنا كان يبتلع أول حلقة تُرى لكل عمل ولا يشارك الأصحاب شيئًا من أول فحص
+    if (p.family === 'official') {
+      const known = new Set();
+      const dated = units.filter((u) => Number.isFinite(u.publishedAt) && u.publishedAt > 0 && u.publishedAt <= t);
+      const events = dated.map((u) => ({
+        id: eventId(work, kind, u.season ?? null, u.number), work, section: p.section, kind, season: u.season ?? null, number: u.number,
+        title: item.title, cover: item.cover ?? null, at: u.publishedAt, publishedAt: u.publishedAt, firstSeenAt: t, observedAdvance: true,
+        sources: [{ s: p.key, ...(item.url ? { u: item.url } : {}), t: item.title }],
+      }));
+      await Promise.all(events.map(async (e) => { if (await store.getEvent(e.id)) known.add(e.id); }));
+      const fresh = events.filter((e) => !known.has(e.id));
+      if (!fresh.length || aborted) return [];
+      recordPut(await store.putEvents(fresh, { origin: 'local' }));
+      const top = [...dated].sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || a.number - b.number).at(-1);
+      await raise(top);
+      if (stats.trace) stats.trace.decideAdvanced += fresh.length;
+      stats.hitsBySource?.set(p.key, (stats.hitsBySource.get(p.key) ?? 0) + fresh.length);
+      stats.events += fresh.length;
+      stats.created.push(...fresh);
+      return fresh;
     }
 
     const limit = JUMP[kind];
@@ -839,7 +862,8 @@ export function createLatestEngine({
       const inFlightWorks = new Map();
       const failedWorkSources = new Set();
       const before = prev ? new Map((prev.items ?? []).map((x, idx) => [x.url, idx])) : null;
-      const seedCap = p.family === 'official' ? 16 : Math.max(topK, 3);
+      // القاعدة الرسمية قائمتها أسبوع كامل: ما لا يُفحص في أول مرة لا يعود «جديدًا» بعدها
+      const seedCap = p.family === 'official' ? 50 : Math.max(topK, 3);
       const targets = before
         ? items
             .map((item, i) => {
@@ -848,7 +872,7 @@ export function createLatestEngine({
             })
             .filter((t) => t.priority != null)
             .slice(0, p.family === 'official' ? 16 : 8)
-        : (needsInitialSeed ? items.slice(0, seedCap).map((item) => ({ item, priority: 1 })) : []);
+        : (needsInitialSeed || p.family === 'official' ? items.slice(0, seedCap).map((item) => ({ item, priority: 1 })) : []);
       for (const { item, priority } of targets) {
         if (aborted) break;
         await check(p, item, list, stats, seen, affinity, { bootstrap: needsInitialSeed, inFlightWorks, failedWorkSources, priority }).catch(() => { stats.errors++; });
@@ -1131,7 +1155,7 @@ export function createLatestEngine({
 
           if (!prev) {
             stats.firstSeen++;
-            if (needsSeed(p) && items.length) {
+            if ((needsSeed(p) || p.family === 'official') && items.length) {
               // Streaming Enrichment: نبدأ إثراء الدفعة الأولى (topK) فورًا بالتوازي مع بقية المصادر
               let streamedForSource = 0;
               items.forEach((item, i) => {

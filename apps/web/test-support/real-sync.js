@@ -35,7 +35,7 @@ export async function realServer(overrides = {}) {
   server.latencyMs = 0;
   server.fetch = async (url, init = {}) => {
     const { pathname: path, origin } = new URL(String(url), BASE);
-    if (origin !== BASE) return new Response(null, { status: 404 }); // ملف من حزمة التطبيق أو موقع آخر: ليس الخادم
+    if (origin !== BASE) return server.elsewhere?.(url, init) ?? new Response(null, { status: 404 }); // ملف من حزمة التطبيق أو موقع آخر: ليس الخادم
     server.calls.push(path);
     if (server.latencyMs) await new Promise((resolve) => { setTimeout(resolve, server.latencyMs); });
     const next = () => worker.fetch(new Request(String(url), init), t.env, { waitUntil: () => {} });
@@ -125,7 +125,7 @@ export async function device(server, deviceId, userIds) {
          * «آخر التحديثات» كما يربطها shell.js لهذا الحساب: المخزن الدائم، والمحرك (بلا مصادر هنا ما لم تُعط)، والخط الذي
          * ترسمه الشاشة (`groups`). `sources`: ما ثبّته صاحب الجهاز.
          */
-        async latest({ sources = [], providers = async () => [], start = true, ...options } = {}) {
+        async latest({ sources = [], /** null: مزوّدات التطبيق نفسها. */ providers = async () => [], start = true, ...options } = {}) {
           const [{ openLatestStore, pickBackend }, runnerModule, { mirrorServer }, engine, view, policy, threads] = await Promise.all([
             import('../lib/latest-store.js'), import('../lib/latest-runner.js'), import('../lib/latest-migrate.js'),
             import('../lib/update-engine.js'), import('../v35/updates-view.js'), import('../lib/source-policy.js'), import('../lib/latest-threads.js'),

@@ -13,7 +13,11 @@ import { serverFetch } from '../lib/server-api.js';
 import { bundleManifest, recordMigrations, serverVarBindings, splitBundleMigrations, sqlStatements } from '../lib/server-update.js';
 
 /** جدول المهام نفسه للخادم الأصلي (services/sync-worker/wrangler.toml)؛ اختبار يُبقيهما واحدًا. */
-export const SERVER_CRONS = ['2,32 * * * *', '6 */2 * * *', '10 */6 * * *'];
+/**
+ * موعد واحد يغطي دقائق wrangler.toml كلها: Cloudflare المجاني يسمح بخمسة مواعيد للحساب كله، وثلاثة لكل خادم كانت تُرفض
+ * من الخادم الثاني. ما يعمل في كل مرة يقرره الخادم من وقت الموعد (plannedCollectors).
+ */
+export const SERVER_CRONS = ['2,6,10,32 * * * *'];
 
 export const WIZARD_DRAFT_KEY = 'vantara.wizard.draft.v1';
 
@@ -185,12 +189,12 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
     return scriptText;
   };
   // المهام المجدولة نفسها التي للخادم الأصلي (wrangler.toml): إتمام الحذف بعد مهلته، وإغلاق نافذة «لست أنا»،
-  // وجمع آخر التحديثات. بدونها يبقى الخادم الشخصي أضعف من الأصلي. فشلها (حد الحساب) لا يُفشل الإنشاء ولا التحديث.
+  // وجمع آخر التحديثات. رفضها (حد المواعيد في الحساب) لا يُفشل الإنشاء ولا التحديث، ويرجع `false` ليُقال للمالك.
   const putSchedules = (token, accountId, workerSlug) => cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/schedules`, {
     method: 'PUT',
     body: JSON.stringify(SERVER_CRONS.map((cron) => ({ cron }))),
     context: 'workers',
-  });
+  }).then(() => true, () => false);
 
   return {
     /**
@@ -327,8 +331,7 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
         body: JSON.stringify({ enabled: true }),
         context: 'workers',
       }).catch(() => {});
-      await putSchedules(token, accountId, workerSlug).catch(() => {});
-      return { url: null };
+      return { url: null, scheduled: await putSchedules(token, accountId, workerSlug) };
     },
     /** قاعدة الخادم بالاسم، بلا إنشاء (التحديث لا يُنشئ قاعدة فارغة بدل قاعدة ضائعة). */
     async findD1(token, accountId, name) {
@@ -364,7 +367,7 @@ export function createLiveCloudflareClient({ fetchImpl = globalThis.fetch } = {}
         ],
         context: 'workers',
       });
-      await putSchedules(token, accountId, workerSlug).catch(() => {});
+      return { scheduled: await putSchedules(token, accountId, workerSlug) };
     },
     async putWorkerSecret(token, { accountId, workerSlug, name, value }) {
       await cfFetch(token, `/accounts/${accountId}/workers/scripts/${workerSlug}/secrets`, {
@@ -464,7 +467,7 @@ export async function runCloudflareWizard({
       secrets,
     });
     const workerUrl = deployed.url || `https://${draft.workerSlug}.${draft.subdomain}.workers.dev`;
-    draft = saveWizardDraft({ ...draft, workerDeployed: true, workerUrl });
+    draft = saveWizardDraft({ ...draft, workerDeployed: true, workerUrl, scheduled: deployed.scheduled !== false });
   } else if (!draft.bootstrapped) {
     await cfClient.putWorkerSecret(apiToken, {
       accountId: draft.accountId,
@@ -582,6 +585,8 @@ export async function runCloudflareWizard({
   return {
     server: saved.server,
     bootstrap: bootstrapPayload,
+    /** false: Cloudflare رفض موعد المهام المجدولة؛ الخادم يعمل بلاها. */
+    scheduled: draft.scheduled !== false,
   };
 }
 

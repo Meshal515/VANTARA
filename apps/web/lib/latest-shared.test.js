@@ -3,7 +3,7 @@
  * والمخزن والخط الزمني) على الخادم الحقيقي. عضو يكشف، وعضو آخر يفتح ومحركه بلا مصادر: كل ما يراه وصله من الخادم.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { device, offline, realServer, settle } from '../test-support/real-sync.js';
+import { device, json, offline, realServer, settle } from '../test-support/real-sync.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const TEAMX = 'eu.kanade.tachiyomi.extension.ar.teamx';
@@ -371,6 +371,40 @@ describe('السجل الدائم', () => {
     reader.close(); finder.close();
   });
 
+  it('حساب محلي: ما يكشفه يبقى في خطه الزمني ولا يتراكم في قوائم رفع لا يرفعها أحد، وما راكمه إصدار سابق يُفرَّغ', async () => {
+    const dev = await device(await realServer(), 'android:00000000000000ab', []);
+    const app = await dev.launch({ localMode: true });
+    await app.sync.enterLocalAccount({ userId: 'local:me', username: 'me', displayName: 'أنا' });
+    const seeded = await app.latest({ start: false });
+    await seeded.store.setMeta('backup.events', [release('manga', 1, 1)]);
+    await seeded.store.setMeta('signals.outbox', [{ eventId: 'x', sourceId: 'y' }]);
+    const local = await app.latest({ firstDelayMs: 1e9 });
+    await local.runner.observe({ work: 'ext:solo', title: 'solo', source: { s: TEAMX }, units: [{ number: 1 }] });
+    await local.runner.observe({ work: 'ext:solo', title: 'solo', source: { s: TEAMX }, units: [{ number: 2, publishedAt: Date.now() - HOUR }] });
+    expect((await all(local, 'manga')).map((g) => g.title)).toEqual(['solo']);
+    const waiting = async () => JSON.stringify(await Promise.all(['backup.events', 'backup.pending', 'backup.queue.v2', 'signals.outbox'].map((k) => local.store.getMeta(k))));
+    expect(await until(async () => /^\[(\[\]|null)(,(\[\]|null))*\]$/.test(await waiting()))).toBeLessThan(1000);
+    local.stop(); app.kill();
+  });
+
+  it('خادم مهجور أو حصة ممتلئة: الكشف رقم عشرة آلاف يكتب دفعة صغيرة، وحين يعود الخادم يصل الكل مرة واحدة', async () => {
+    const server = await realServer();
+    const finder = await (await member(server, 'finder')).open({ start: false });
+    server.fault = (path, init, next) => (init.method === 'POST' && path.startsWith('/v1/latest') ? offline() : next());
+    for (let i = 0; i < 3000; i += 100) await finder.threads.recordLocalEvents(finder.store, Array.from({ length: 100 }, (_, n) => release('manga', i + n, Date.now() - i - n)));
+    const written = [];
+    const { setMeta } = finder.store;
+    finder.store.setMeta = (key, value) => { written.push(JSON.stringify(value ?? null).length); return setMeta(key, value); };
+    await finder.threads.recordLocalEvents(finder.store, [release('manga', 9999, Date.now())]);
+    expect(Math.max(...written)).toBeLessThan(400_000);
+    server.fault = null;
+    await finder.threads.pushThreads(finder.store, finder.send);
+    expect(server.one('SELECT COUNT(*) AS n FROM latest_signals').n).toBe(3001);
+    expect(server.one('SELECT COUNT(*) AS n FROM latest_backup_events').n).toBe(3001);
+    expect((await finder.threads.pushThreads(finder.store, finder.send))).toMatchObject({ events: 0, signals: 0, backup: true });
+    finder.close();
+  });
+
   it('10: الخوادم والحسابات والحساب المحلي على جهاز واحد: لا يرى أحدها ما في الآخر', async () => {
     const one = await realServer(), two = await realServer();
     const finder = await (await member(one, 'finder')).open({ start: false });
@@ -398,6 +432,82 @@ describe('السجل الدائم', () => {
     expect((await forLocal.store.stats()).events).toBe(0);
     expect(one.calls).toEqual([]);
     forLocal.stop(); local.kill(); finder.close();
+  });
+});
+
+describe('الأنمي والسينما على خادم لا يجمعهما', () => {
+  /** AniList وCinemeta كما يردان، ومعهما عدّ الطلبات. */
+  function officialFeeds() {
+    const calls = { anilist: 0, catalogs: 0, series: 0 };
+    const now = Date.now();
+    const media = (id, at) => ({ episode: 4, airingAt: Math.floor(at / 1000), media: { id, title: { english: `anime ${id}` }, isAdult: false, genres: [], coverImage: { large: 'https://img.example/a.jpg' } } });
+    const state = { schedules: [media(1, now - HOUR), media(2, now - 30 * HOUR)] };
+    const answer = (url) => {
+      const u = String(url);
+      if (u.includes('graphql.anilist.co')) { calls.anilist += 1; return Response.json({ data: { Page: { airingSchedules: state.schedules } } }); }
+      if (u.includes('/catalog/movie/')) { calls.catalogs += 1; return Response.json({ metas: [{ id: 'tt900', name: 'movie', released: new Date(now - 2 * DAY).toISOString() }] }); }
+      if (u.includes('/catalog/series/')) { calls.catalogs += 1; return Response.json({ metas: [{ id: 'tt100', name: 'series' }] }); }
+      if (u.includes('/meta/series/')) { calls.series += 1; return Response.json({ meta: { videos: [{ season: 2, episode: 3, released: new Date(now - 5 * HOUR).toISOString() }] } }); }
+      return null;
+    };
+    return { calls, state, media, answer };
+  }
+  async function openWithFeeds(who, server, feeds) {
+    server.elsewhere = feeds.answer;
+    return who.open({ providers: null, firstDelayMs: 0 });
+  }
+
+  it('الجهاز يكتشفهما بنفسه بأوقاتهما، ويشاركهما، والعضو الثاني يراهما بلا أن يكتب شيئًا في الخادم', async () => {
+    const server = await realServer();
+    const feeds = officialFeeds();
+    const first = await openWithFeeds(await member(server, 'finder'), server, feeds);
+    expect(await until(async () => (await all(first, 'anime')).length === 2 && (await all(first, 'cinema')).length === 2)).toBeLessThan(4000);
+    expect((await all(first, 'anime')).map((g) => Date.now() - g.at)).toEqual([HOUR, 30 * HOUR]);
+    expect(await until(async () => server.one('SELECT COUNT(*) AS n FROM latest_signals').n === 4)).toBeLessThan(4000);
+    first.close();
+    const who = await member(server, 'reader');
+    const idle = await who.open();
+    await idle.runner.pullNow();
+    expect([(await all(idle, 'anime')).length, (await all(idle, 'cinema')).length]).toEqual([2, 2]);
+    idle.close();
+    feeds.calls.series = 0;
+    server.calls.length = 0;
+    const second = await openWithFeeds(who, server, feeds);
+    await until(async () => second.runner.lastTrace());
+    await settle(2300);
+    expect(server.calls.filter((p) => p === '/v1/latest/backup/events')).toEqual([]);
+    expect(server.one('SELECT COUNT(*) AS n FROM latest_signals').n).toBe(4);
+    expect([(await all(second, 'anime')).length, (await all(second, 'cinema')).length]).toEqual([2, 2]);
+    second.close();
+  });
+
+  it('حلقة تبث لاحقًا لعمل لم يره الجهاز من قبل تظهر من أول فحص', async () => {
+    const server = await realServer();
+    const feeds = officialFeeds();
+    const app = await openWithFeeds(await member(server, 'finder'), server, feeds);
+    await until(async () => (await all(app, 'anime')).length === 2);
+    await until(async () => !app.runner.running);
+    feeds.state.schedules = [feeds.media(77, Date.now() - 60_000), ...feeds.state.schedules];
+    await app.runner.refreshSource('anilist');
+    expect((await app.groups('anime'))[0]).toMatchObject({ work: 'anime:77', at: Math.floor((Date.now() - 60_000) / 1000) * 1000 });
+    app.close();
+  });
+
+  it.each(['حديث', 'لم يُحدَّث'])('خادم %s مجمّعاته تعمل: الجهاز لا يطلب القواعد الرسمية ولا يتكرر حدث', async (kind) => {
+    const server = await realServer();
+    const now = Date.now();
+    for (const [section, work] of [['anime', 'anime:1'], ['cinema', 'cinema:tt100']]) {
+      server.db.prepare(`INSERT INTO update_events (id, work, section, kind, season, number, title, cover, at, published_at, first_seen_at, updated_at, observed_advance, sources, timeline_visible)
+        VALUES (?, ?, ?, 'episode', NULL, 4, 'x', NULL, ?, ?, ?, 1, 1, '[]', 1)`).run(`${work}|e:4`, work, section, now - HOUR, now - HOUR, now - HOUR);
+    }
+    for (const source of ['anilist', 'cinemeta-series']) server.db.prepare('INSERT INTO collector_state (source, last_success_at) VALUES (?, ?)').run(source, now - 60_000);
+    if (kind === 'لم يُحدَّث') server.fault = async (path, init, next) => (path === '/v1/latest/collector-policy' ? json({ mode: 'manga-local', updatedAt: 1 }) : next());
+    const feeds = officialFeeds();
+    const app = await openWithFeeds(await member(server, 'finder'), server, feeds);
+    await until(async () => app.runner.lastTrace());
+    expect(feeds.calls).toEqual({ anilist: 0, catalogs: 0, series: 0 });
+    expect(await until(async () => (await all(app, 'anime')).length === 1)).toBeLessThan(2000);
+    app.close();
   });
 });
 

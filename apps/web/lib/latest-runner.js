@@ -12,8 +12,7 @@ import { isSafeItemForLatest, noteSourceTiers } from './source-policy.js';
 import * as manga from './extension-engine.js';
 import { animeProviders, mangaProviders, officialAnimeUpdatesProvider, officialCinemaUpdatesProvider } from '../addons/latest-providers.js';
 import { ADAPTIVE_INTERVALS, createLatestEngine } from './latest-engine.js';
-import { friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup, shownHere, syncBackup } from './latest-threads.js';
-import { legacyUpdatesAllowed } from './update-engine.js';
+import { forgetUnsent, friendFresh, pullSignals, pushThreads, recordLocalEvents, restoreBackup, shownHere, syncBackup } from './latest-threads.js';
 
 export const REST_MS = ADAPTIVE_INTERVALS.TICK_MS; // 5 دقائق — يفحص المستحق فقط (`dueOnly: true`)
 export const BOOT_PREWARM_MS = 800;
@@ -51,11 +50,41 @@ export function latestAllowed(p, item) {
   return isSafeItemForLatest(p.key, item, key ? `ext:${key}` : null);
 }
 
+const COLLECTORS_KEY = 'collectors.status';
+const COLLECTORS_CHECK_MS = 60 * 60_000;
+/** خادم لم يُحدَّث لا يقول إن كانت مجمّعاته تعمل: يُستدل من آخر ما رصده هو. */
+const COLLECTED_RECENTLY_MS = 48 * 3_600_000;
+
+/**
+ * الأقسام الرسمية (الأنمي من AniList، والسينما من Cinemeta) التي يكتشفها هذا الجهاز بنفسه: كلها بلا خادم، ومع خادم ما
+ * لا يجمعه الخادم فعلًا. خادم شخصي بلا مهام مجدولة كان يترك القسمين فارغين لأعضائه. السؤال مرة كل ساعة، وتعذّره يعني
+ * الاكتشاف هنا: المعرّفات واحدة، فلا يتكرر حدث.
+ */
+export async function sectionsToDiscover(store, send, now = Date.now()) {
+  if (!send) return { anime: true, cinema: true };
+  const known = await store.getMeta(COLLECTORS_KEY).catch(() => null);
+  if (known && now - known.at < COLLECTORS_CHECK_MS) return known.discover;
+  const res = await send('/v1/latest/collector-policy').catch(() => null);
+  if (res?.status !== 200) return known?.discover ?? { anime: true, cinema: true };
+  let active = res.body?.active;
+  if (!active) {
+    const collects = async (section) => {
+      if (res.body?.mode === 'exclusive') return false;
+      const head = await send(`/v1/updates?section=${section}&limit=1`).catch(() => null);
+      return now - (Number(head?.body?.events?.[0]?.firstSeenAt) || 0) <= COLLECTED_RECENTLY_MS;
+    };
+    active = { anime: await collects('anime'), cinema: await collects('cinema') };
+  }
+  const discover = { anime: !active.anime, cinema: !active.cinema };
+  await store.setMeta(COLLECTORS_KEY, { at: now, discover }).catch(() => {});
+  return discover;
+}
+
 export async function installedProviders({ plugins = globalThis.Capacitor?.Plugins, includeOfficialFeeds = false, fetchImpl = globalThis.fetch } = {}) {
   const out = [];
   if (includeOfficialFeeds && typeof fetchImpl === 'function') {
-    out.push(officialAnimeUpdatesProvider({ fetchImpl }));
-    out.push(officialCinemaUpdatesProvider({ fetchImpl }));
+    if (includeOfficialFeeds === true || includeOfficialFeeds.anime) out.push(officialAnimeUpdatesProvider({ fetchImpl }));
+    if (includeOfficialFeeds === true || includeOfficialFeeds.cinema) out.push(officialCinemaUpdatesProvider({ fetchImpl }));
   }
   try {
     const sources = await manga.sources();
@@ -84,7 +113,7 @@ export function startLatestRunner({
   clearTimer = clearTimeout,
   signalsMs = SIGNALS_MS,
 }) {
-  const loadProviders = providers ?? (() => installedProviders({ includeOfficialFeeds: !send || !legacyUpdatesAllowed('anime') }));
+  const loadProviders = providers ?? (async () => installedProviders({ includeOfficialFeeds: await sectionsToDiscover(store, send) }));
   let current = [];
   let stopped = false;
   let booted = false;
@@ -122,6 +151,7 @@ export function startLatestRunner({
     seedOnEmpty: true,
     shown: shownHere,
     onEvents: async (events) => {
+      if (!send) return; // بلا خادم: الخط الزمني نفسه هو السجل، ولا أحد يرفع ما ينتظر
       await recordLocalEvents(store, events).catch(() => {});
       kick();
     },
@@ -300,6 +330,7 @@ export function startLatestRunner({
   if (send && ready()) {
     initialThreads = Promise.resolve().then(() => (stopped ? null : threadsBefore()));
   }
+  if (!send) void forgetUnsent(store).catch(() => {});
   signalsLoop();
   kick(5_000);
   schedule(firstDelayMs);
