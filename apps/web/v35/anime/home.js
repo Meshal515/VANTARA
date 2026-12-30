@@ -8,6 +8,7 @@ import { episodeStill, loadAnimeArt } from '../../lib/anime-art.js';
 import { moreButton } from '../watch-menu.js';
 import { createAnimeToday } from '../anime-today.js';
 import { heroSideButtons, mountHomeDepth } from '../home-look.js';
+import { createHomeStage, pickOfDay } from '../home-stage.js';
 
 export function createAnimeHome($ctx) {
   const { button, centerInStrip, clock12, currentUser, dayLabel, deps, el, emptyBox, episodeCard, genreAr, genreRail, heroMemory, image, isMovie, localWatch, minutesLeft, openAnime, openContinueMenu, openLibrary, posterCard, q, rail, seriesBackdrop, signedIn, unitLabel } = $ctx;
@@ -37,7 +38,10 @@ export function createAnimeHome($ctx) {
     return [...entries.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   };
 
-  const HOME_HISTORY = 12;
+  const HOME_HISTORY = 13;
+
+  const stage = createHomeStage({ el });
+  const withLead = (w, section) => stage.lead(section, section.querySelector('.an-strip'), { title: w.title, logo: async () => (await loadAnimeArt(w.id).catch(() => null))?.logo ?? null });
 
   const listName = () => (signedIn() ? 'أتابعها' : 'قائمتي');
 
@@ -47,6 +51,13 @@ export function createAnimeHome($ctx) {
     side: (m) => heroSideButtons({ el, glyph, name: listName(), isOn: () => $ctx.inList(m.id), details: () => void openAnime(m), toggle: () => { const on = $ctx.toggleList(m); $ctx.toast(on ? `أُضيف إلى ${listName()}: ${m.title}` : `أُزيل من ${listName()}`); } }),
     onHero: (hero, again) => mountHomeDepth('anime', hero, () => deps.currentPage() === 'home' && !q('animeHome').hidden, again) }));
 
+  // صورة العمل العريضة وشعاره: خلفية metahub بمعرّف IMDb، ثم fanart، ثم بانر AniList
+  const artOf = (id) => loadAnimeArt(id).catch(() => null);
+  const wideOf = (m) => async () => { const a = await artOf(m.id); return [/^tt\d+$/.test(a?.imdb ?? '') ? `https://images.metahub.space/background/medium/${a.imdb}/img` : null, a?.fanart, m.banner]; };
+  const logoOf = (m) => async () => (await artOf(m.id))?.logo ?? null;
+  const asScene = (m, more) => ({ id: m.id, title: m.title, logo: logoOf(m), wide: wideOf(m), cover: m.poster, open: () => void openAnime(m), cta: 'شاهد',
+    facts: [stage.rate(m.score), m.year ? String(m.year) : null, (m.genres ?? []).slice(0, 2).map(genreAr).join('، ')], ...more });
+
   function renderHome(data) {
     const blocks = el('div', 'an-home');
     // التصميم المعتمد: البنر من جدول اليوم، ثم تابع المشاهدة، ثم جدول الأسبوع (anime-today.js)
@@ -55,18 +66,22 @@ export function createAnimeHome($ctx) {
     const air = data.week?.length ? today().schedule(data.week, Date.now(), { more: deps.openUpdates ? () => deps.openUpdates('anime') : null }) : null;
     if (!air && data.trending?.length) blocks.append(rail('رائج الآن', { items: data.trending.slice(0, 12), card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'trending' }) }));
     const cont = watching();
-    if (cont.length) blocks.append(rail('تابع المشاهدة', { cls: 'an-rail--history ah-cw-rail', items: cont.slice(0, HOME_HISTORY), card: (w) => today().continueCard(w), more: () => openLibrary('history') }));
+    if (cont.length) blocks.append(withLead(cont[0], rail('تابع المشاهدة', { cls: 'an-rail--history ah-cw-rail', items: cont.slice(0, HOME_HISTORY), card: (w) => today().continueCard(w), more: () => openLibrary('history') })));
     if (air) blocks.append(air);
     // «حلقات جديدة» صارت داخل جدول البث (أمس واليوم)؛ تبقى شريطًا فقط لمحفوظ قديم بلا جدول
     if (!air && data.latest?.length) blocks.append(rail('حلقات جديدة', { sub: 'نزلت هذا الأسبوع', cls: 'an-rail--wide', items: data.latest.slice(0, 16), card: episodeCard, more: deps.openUpdates ? () => deps.openUpdates('anime') : undefined }));
     if (data.season?.length) {
-      const top = data.season.slice(0, 10);
-      blocks.append(rail('الأفضل هذا الموسم', { sub: `موسم ${data.seasonName}`, cls: 'an-rail--top', items: top, card: (m) => posterCard(m, { rank: top.indexOf(m) + 1 }), more: () => $ctx.openCollection({ kind: 'season' }) }));
+      const top = data.season.slice(0, 11); // الأول مشهد، وعشرة تحته صفّين كاملين على الكمبيوتر
+      const best = rail('الأفضل هذا الموسم', { sub: `موسم ${data.seasonName}`, cls: 'an-rail--top', items: top.slice(1), card: (m) => posterCard(m, { rank: top.indexOf(m) + 1 }), more: () => $ctx.openCollection({ kind: 'season' }) });
+      blocks.append(stage.ranked(best, best.querySelector('.an-strip'), asScene(top[0])));
     }
     blocks.append(genreRail());
     if (data.trending?.length) blocks.append(rail('رائج هذا الأسبوع', { items: data.trending, card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'trending', title: 'رائج هذا الأسبوع' }) }));
+    const shownIds = new Set([...(data.season ?? []).slice(0, 10), ...(data.trending ?? []).slice(0, 6)].map((m) => String(m.id)));
+    const daily = pickOfDay(data.top, { skip: (m) => shownIds.has(String(m.id)) || cont.some((w) => String(w.id) === String(m.id)) });
+    if (daily) blocks.append(stage.scene(asScene(daily, { kicker: 'اختيار اليوم من الأعلى تقييمًا', story: null, cta: 'ابدأه الليلة' })));
     if (data.popular?.length) blocks.append(rail('الأشهر على الإطلاق', { items: data.popular, card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'popular' }) }));
-    if (data.top?.length) blocks.append(rail('الأعلى تقييمًا', { items: data.top, card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'top' }) }));
+    if (data.top?.length) blocks.append(rail('الأعلى تقييمًا', { items: data.top.filter((m) => m !== daily), card: (m) => posterCard(m), more: () => $ctx.openCollection({ kind: 'top' }) }));
     blocks.append(el('p', 'an-credit', 'بيانات الأعمال من AniList · التشغيل من المصادر العربية'));
     q('animeHome').replaceChildren(blocks);
     return blocks;

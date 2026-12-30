@@ -1,12 +1,13 @@
 // Extracted from cinema.js (createCinema) by tools/agent/module-split.mjs factory.
 // Closure inputs: stable = destructured once; live = read through ctx getters so reassignments stay visible.
-import { catalog } from '../../lib/cinema-meta.js';
+import { catalog, displayTitle } from '../../lib/cinema-meta.js';
 import { agoAr, latestGroups, unitLabel } from '../updates-view.js';
 import { getAddonRuntime } from '../../addons/runtime.js';
 import { createAddonRowsHome } from './addon-rows-view.js';
+import { createHomeStage, pickOfDay } from '../home-stage.js';
 
 export function createCinemaHome(ctx) {
-  const { HERO_FULL_BLEED, billboard, chart, continueCard, continuing, deps, el, genreGrid, homeLists, openDiscover, openLibrary, openList, posterCard, q, rail, shelf, slim } = ctx;
+  const { HERO_FULL_BLEED, billboard, chart, continueCard, continuing, deps, el, genreGrid, homeLists, openDiscover, openLibrary, openList, openWork, posterCard, q, rail, shelf, slim } = ctx;
   // live: button, state
 
   const addonRows = createAddonRowsHome({
@@ -31,6 +32,17 @@ export function createCinemaHome(ctx) {
     return tabs;
   }
 
+  const stage = createHomeStage({ el });
+  const metahub = (kind, id) => (/^tt\d+$/.test(String(id)) ? `https://images.metahub.space/${kind}/medium/${id}/img` : null);
+  const logoOf = (id) => metahub('logo', id);
+  const asScene = (m, more) => ({ id: m.id, title: displayTitle(m), logo: m.logo ?? logoOf(m.id), wide: [m.background, metahub('background', m.id)], cover: m.poster, open: () => void openWork(m), cta: 'شاهد',
+    facts: [stage.rate(m.rating), m.year ? String(m.year) : null, (m.genres ?? []).slice(0, 2).map((g) => ctx.genreAr(g)).join('، ')], ...more });
+  /** الأول مشهدًا برقمه، والقائمة تكمل من الثاني بترتيبها نفسه. */
+  function best(title, items, opts) {
+    const s = chart(title, items, { ...opts, from: 1 });
+    return stage.ranked(s, s.querySelector('.cn-chart-grid'), asScene(items[0]));
+  }
+
   function renderHome(data) {
     ctx.state.hero.tween?.kill?.();
     const page = el('div', 'cn-home');
@@ -43,7 +55,10 @@ export function createCinemaHome(ctx) {
     if (heroItems.length) page.append(billboard(heroItems));
     page.classList.toggle('cn-hero-alt', HERO_FULL_BLEED && heroItems.length > 0);
     const cont = continuing().filter((w) => wants(w.type));
-    if (cont.length) page.append(rail('أكمل المشاهدة', cont.slice(0, 12), continueCard, { more: () => openLibrary('continue') }));
+    if (cont.length) {
+      const resume = rail('أكمل المشاهدة', cont.slice(0, 13), continueCard, { more: () => openLibrary('continue') });
+      page.append(stage.lead(resume, resume.querySelector('.cn-strip'), { title: displayTitle(cont[0]), logo: logoOf(cont[0].id) }));
+    }
     const later = shelf('later').filter((x) => !x.type || wants(x.type));
     if (later.length) page.append(rail('أتابعها', later.slice(0, 16), posterCard, { more: () => openLibrary('later') }));
     const fresh = (ctx.state.updates ?? []).filter((g) => wants(g.kind === 'movie' ? 'movie' : 'series'));
@@ -55,10 +70,14 @@ export function createCinemaHome(ctx) {
     // «الكل» يفتح نفس قائمة الصف من Cinemeta كاملة (homeLists)
     const all = (key) => ({ more: () => openList(homeLists()[key]) });
     if (wants('movie') && data.movies?.length) page.append(rail('أفلام رائجة الآن', rest(data.movies), posterCard, all('movies')));
+    // اختيار اليوم: من الأعلى تقييمًا، ليس في البنر ولا الأول في قائمته، ولا مما تتابعه
+    const seen = new Set([...heroItems, ...cont, ...later, ...(data.topMovies ?? []).slice(0, 1), ...(data.topSeries ?? []).slice(0, 1)].map((m) => m.id));
+    const daily = pickOfDay([...(wants('movie') ? (data.topMovies ?? []).slice(1, 12) : []), ...(wants('series') ? (data.topSeries ?? []).slice(1, 12) : [])], { skip: (m) => seen.has(m.id) });
+    if (daily) page.append(stage.scene(asScene(daily, { kicker: 'اختيار اليوم من الأعلى تقييمًا', cta: 'ابدأه الليلة' })));
     if (wants('series') && data.series?.length) page.append(rail('مسلسلات يتابعها الجميع', rest(data.series), posterCard, all('series')));
-    if (wants('movie') && data.topMovies?.length) page.append(chart('أعلى الأفلام تقييمًا', data.topMovies, all('topMovies')));
+    if (wants('movie') && data.topMovies?.length) page.append(best('أعلى الأفلام تقييمًا', data.topMovies, all('topMovies')));
     if (wants('movie') && rest(data.fresh).some((m) => !hot.has(m.id))) page.append(rail(`جديد ${new Date().getFullYear()}`, rest(data.fresh).filter((m) => !hot.has(m.id)), posterCard, { sub: 'صدرت هذه السنة', ...all('fresh') }));
-    if (wants('series') && data.topSeries?.length) page.append(chart('أعلى المسلسلات تقييمًا', data.topSeries, all('topSeries')));
+    if (wants('series') && data.topSeries?.length) page.append(best('أعلى المسلسلات تقييمًا', data.topSeries, all('topSeries')));
     const genreLists = [data.movies, data.series, data.topMovies, data.topSeries, data.fresh].map((l) => l ?? []);
     page.append(genreGrid((g) => openDiscover({ genre: g, type: k === 'series' ? 'series' : 'movie' }), genreLists, k === 'series' ? 'series' : 'movie', 'التصنيفات', { limit: 8, more: () => openDiscover({ type: k === 'series' ? 'series' : 'movie' }) }));
     // ما اختاره المستخدم من كتالوجات إضافاته: بعد كل الأقسام، وبلا اختيار لا شيء

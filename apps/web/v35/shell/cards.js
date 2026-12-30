@@ -632,6 +632,13 @@ export function createCards(ctx) {
     // عمل بلا نسخة عربية: وسم لغته بصدق («إنجليزي»، «ياباني»…)؛ العربي بلا وسم (قرار المالك، 16 نوفمبر)
     if (work.foreignLang) facts.append(el('span', 'work-lang', work.foreignLang));
     void mountImage(p, work);
+    // «يقرأها أصدقاؤك»: وجوههم على حافة الغلاف
+    if (work._faces?.length) {
+      const faces = el('div', 'work-faces');
+      faces.setAttribute('aria-hidden', 'true');
+      faces.append(...work._faces.map((person) => ctx.avatarNode(person, 28)));
+      frame.append(faces);
+    }
     a.append(frame, t, m, facts);
     if (work._viewAt) {
       // «تابع القراءة»: كتاب مفتوح في طرف البطاقة (المانجا قراءة لا تشغيل)
@@ -684,7 +691,12 @@ export function createCards(ctx) {
     node.dataset.label = text;
     const i = text.indexOf(' · ');
     if (i < 0) { node.textContent = text; return; }
-    node.replaceChildren(el('span', 'work-meta-main', text.slice(0, i)), el('span', 'work-meta-when', text.slice(i + 3)));
+    // «الفصل 28»: الرقم وحده عنصر، فيكبر حيث يكون هو الخبر (آخر التحديثات)
+    const main = el('span', 'work-meta-main');
+    const unit = /^(\S+)\s+(\d.*)$/.exec(text.slice(0, i));
+    if (unit) main.append(el('span', 'work-unit', unit[1]), ' ', el('span', 'work-no', unit[2]));
+    else main.textContent = text.slice(0, i);
+    node.replaceChildren(main, el('span', 'work-meta-when', text.slice(i + 3)));
   }
 
   function reconcileCards(target, items) {

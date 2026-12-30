@@ -593,6 +593,7 @@ export function mountV35(deps, { page = 'home' } = {}) {
   var cardsSection$;
   function cardsSection() {
     return (cardsSection$ ??= createCards({
+      get avatarNode() { return avatarNode; },
       get initialOf() { return initialOf; },
       get nearObserver() { return nearObserver; },
       get sync() { return sync; },
