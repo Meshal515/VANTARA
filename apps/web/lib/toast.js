@@ -8,8 +8,6 @@
  * والتطبيق مغلق. هذا المسار كله داخل VANTARA وهو مفتوح.
  */
 
-/** أكثر من ثلاثة في وقت واحد يصبح حائطًا لا تنبيهًا. */
-const MAX_VISIBLE = 3;
 const LIFETIME_MS = 5_000;
 
 let host = null;
@@ -32,7 +30,8 @@ function ensureHost() {
  */
 export function showToast({ title, body = '', onOpen = null, lifetimeMs = LIFETIME_MS, avatar = null }) {
   const root = ensureHost();
-  while (root.childElementCount >= MAX_VISIBLE) root.firstElementChild?.remove();
+  // واحد في كل وقت: الجديد يدخل مكان القديم وهو يتلاشى، لا كومة تغطي الشاشة
+  for (const old of [...root.children]) old._dismiss?.();
 
   const card = document.createElement(onOpen ? 'button' : 'div');
   card.className = avatar ? 'toast toast--person' : 'toast';
@@ -76,6 +75,8 @@ export function showToast({ title, body = '', onOpen = null, lifetimeMs = LIFETI
     card.addEventListener('transitionend', remove, { once: true });
     setTimeout(remove, 400);
   };
+
+  card._dismiss = dismiss;
 
   let suppressClick = false;
   if (onOpen) {

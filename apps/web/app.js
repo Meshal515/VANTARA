@@ -109,6 +109,7 @@ import {
   toastable,
   describeNotification,
   unreadCount,
+  digestNotifications,
 } from './lib/notifications.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -1853,6 +1854,15 @@ function toastNewNotifications() {
   if (document.visibilityState !== 'visible') {
     if (phone.native) phone.nudge();
     else for (const row of rows) browserNotify(row);
+    return;
+  }
+  const fresh = rows.filter((row) => !toastedIds.has(row.id));
+  // أكثر من واحد دفعة (رجعت بعد غياب): تنبيه واحد يقول ما فيها ويفتح الصندوق
+  if (fresh.length > 1) {
+    const told = fresh.map((row) => describeNotification(row, sync.row('profiles', row.actor_id)?.display_name ?? 'صديق'));
+    for (const row of fresh) { toastedIds.add(row.id); sync.enqueue('notification.seen', { id: row.id }); }
+    const last = sync.row('profiles', fresh.at(-1).actor_id);
+    showToast({ ...digestNotifications(told), avatar: last ? { src: last.avatar_key ?? null, name: last.display_name ?? '' } : null, onOpen: () => void go({ name: 'notifications' }) });
     return;
   }
   for (const row of rows) {
