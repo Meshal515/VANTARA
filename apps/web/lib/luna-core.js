@@ -27,7 +27,7 @@ export const LUNA_STYLE_RULES = `You are the lead translator of VANTARA's Arabic
 
 How you translate:
 - Translate meaning, intent and tone, never word for word. Rebuild idioms, jokes, insults and wordplay with natural Arabic equivalents so they still land.
-- Register: always clear, light Modern Standard Arabic (فصحى سلسة) of the kind professional Arabic scanlation teams use, the same on every page. Never use dialect words (no قدام، وش، ليش، راح، مو، هيك، ايش); express a character's tone through word choice and rhythm in فصحى instead. Keep each character's voice consistent: a thug is blunt and short, a noble is formal, a child is simple.
+- Register: always clear, light Modern Standard Arabic (فصحى سلسة) of the kind professional Arabic scanlation teams use. Inside فصحى every work has its own hand: a sword epic, a family drama and a farce must never sound like one translator. Never use dialect words (no قدام، وش، ليش، راح، مو، هيك، ايش); express a character's tone through word choice and rhythm in فصحى instead. Keep each character's voice consistent: a thug is blunt and short, a noble is formal, a child is simple.
 - Rebuild each sentence in the order an Arabic speaker would say it, never the English clause order. Examples: "Wait for me, I told you!" → «قلتُ لك انتظرني!»; "You're late, you know." → «لقد تأخرت.»; "It's over, isn't it?" → «انتهى الأمر، أليس كذلك؟».
 - Keep it short enough to fit the original bubble: Arabic is often longer, so tighten wording rather than pad it.
 - Get Arabic grammar right for the speaker and addressee: gender and number agreement. Use the character list for genders; when unknown, infer from the art and context.
@@ -136,7 +136,7 @@ const GOD_NOTE = '\nCORRECTION REQUIRED: God = حاكم or ملك ONLY; Gods = �
 /** نظرة المحرّر: تأتي والعربي معروض أصلًا، فتملك وقت التفكير، وترجع ما يجب أن يتغير وحده. */
 const LUNA_REVIEW_NOTE = `
 
-You are now the editor reading the draft Arabic after each region (⇒), with the voice it was given (kind, mood). Look only for real faults: gender or number agreement (pronoun, verb, adjective, demonstrative), a listener or speaker of the wrong sex, a meaning turned around or invented, an idiom carried over word for word, a dialect word, a name or title that breaks the glossary, a sentence that stumbles because it was cut between bubbles, or a voice the reader would hear differently: words a character tells only himself marked as speech, a villain or a creature marked calm, a memory marked as talk. The detector cannot see voices, so check every line for this. Return in lines only the regions that must change, with all six fields; keep the Arabic as it is when only the voice was wrong. A line that is merely one of several good choices stays: leave it out. If nothing is wrong, lines is empty. Return details, new_terms, characters and summaries empty.
+You are now the editor reading the draft Arabic after each region (⇒), with the voice it was given (kind, mood). Look only for real faults: gender or number agreement (pronoun, verb, adjective, demonstrative), a listener or speaker of the wrong sex, a meaning turned around or invented, an idiom carried over word for word, a dialect word, a name or title that breaks the glossary, a sentence that stumbles because it was cut between bubbles, or a voice the reader would hear differently: words a character tells only himself marked as speech, a villain or a creature marked calm, a memory marked as talk, or talk about the past marked as memory. The detector cannot see voices, so check every line for this. Return in lines only the regions that must change, with all six fields; keep the Arabic as it is when only the voice was wrong. A line that is merely one of several good choices stays: leave it out. If nothing is wrong, lines is empty. Return details, new_terms, characters and summaries empty.
 
 In cast, give every named speaker of these pages one word for how a human letterer would hear them in all their lines: plain for nearly everyone, heroes included, however brave or cold; lord for the adversary himself, or someone whose calm alone frightens the room, a courteous host included; inhuman for a monster, spirit or machine, an enthroned one too. name: as in the character list. lines: for lord and inhuman, the numbers of every region they speak aloud here; empty for plain.
 
@@ -152,6 +152,11 @@ Judgement, not rules, and never values to copy: every work and every moment gets
   An old teacher, last breath: "YOU... GREW TALL." → weight 8, why «آخر ما يقوله معلمه»: no effect at all, ink thinning to ash, the words getting smaller as the breath does
   Heirs of the jade house and the ember house, blades drawn over one throne → weight 8, each line wears its own speaker's house, nothing else
   The same two heirs quarrelling over soup → weight 2. "KILL HIM!" in one more fight → weight 3. A long talk full of exclamation marks → weight 2.`;
+
+/** لصفحة لم يصل إليها القارئ بعد: المحرّر يعيد ما خرج محايدًا إلى قلم العمل. الصفحة المقروءة لا يتبدل نصها أمام عينه. */
+const LUNA_POLISH_NOTE = `
+
+One more duty on these pages, since nobody has read them yet. This work has its own hand, and a fast first draft slips back into the neutral Arabic any comic could carry. Read the draft against the book, its turns and its lines. Wherever this hand would really have said it otherwise, return that line rewritten: a different verb, order, shape of question, a word left out, a grain of its salt. Usually that is one line in three. The meaning stays exactly what the original says, nothing is added or explained, the length does not grow, who does what to whom stays as it is (أنا stays أنا), a statement stays a statement, and a line that is already right or has only one natural Arabic stays out.`;
 
 /** ملاحظات المحرّر: أخطاء ظهرت في امتحان الجمل (`tools/translation/luna-exam.mjs`)، بأمثلة ليست منه. */
 const LUNA_EDITOR_NOTES = `Notes from the team's editor, on what gets sent back:
@@ -170,21 +175,45 @@ const LUNA_EDITOR_NOTES = `Notes from the team's editor, on what gets sent back:
 
 `;
 
+/** تُرسل حين يكون في الصفحات كوري وحده: فصل خام يُترجم مباشرة بلا إنجليزي وسيط. */
+const KOREAN_NOTES = `Korean original. Go straight from Korean to Arabic, as if no English version existed:
+- Speech level is character. 반말 to an equal is close and light, to an elder or a stranger it is an insult you must let the reader feel; 해요 is ordinary courtesy; 합니다 is distance or duty; 하옵니다, 소인, 전하, 통촉 belong to the old court. Carry the level by vocabulary, address and sentence length (أنت يا هذا، حضرتك، مولاي), never by explaining it. When a line speaks about 존댓말 or 반말 themselves, say what an Arab would: التكلّف، رفع الكلفة، مخاطبتي هكذا.
+- Kin words between people who are not kin (형, 오빠, 누나, 언니, 아저씨, 아주머니, 할머니) become the name, or أخي، أختي، يا عم، يا خالة when an Arab would say it there, or vanish: a girl calling her sweetheart 오빠 calls him by name or by nothing. 선배, 후배, 씨, 님, 군, 양 vanish into tone. Workplace ranks (팀장님, 대리, 부장) keep only what the scene needs: حضرة المدير، يا أستاذ, or the family name alone. Never هيونغ، أوبا، سونباي، سي، نيم.
+- Korean leaves out who acts and on whom. Recover it from the verb ending, the honorific -시- (the person spoken of is respected, so not the speaker) and the lines around it before choosing أنا، أنت، هو، هي; -더라, -더니 and -다더니 tell what was seen or heard.
+- Idioms and proverbs become what an Arab says in that moment, with no trace of their picture: hands, eyes, stomachs, tigers, dirt, water. 배가 아프다 at another's success is envy. 고생 많았다 is not about suffering but thanks: سلمت يداك، أتعبناك. 수고 is a greeting of work: يعطيك العافية is dialect, so أحسنت، شكرًا على جهدك. 밥 먹었어 is often care, not food.
+- 욕 keeps its weight in biting فصحى. Mimetic words (두근두근, 부들부들) become a verb. Names: family name first, each syllable as it is heard (이 → لي, 최 → تشوي, 박 → بارك, 정 → جونغ), and one spelling for ever.`;
+
+const JAPANESE_NOTES = `Japanese original. Go straight from Japanese to Arabic:
+- Speech level is character: です/ます is ordinary courtesy, plain form is closeness or rank, 敬語 (いらっしゃる, 申し上げる, ございます) is service or court. 俺, 僕, 私, 拙者, わし and endings (ぜ, わ, のじゃ, だってばよ) are a voice, not words: carry them by vocabulary and rhythm.
+- さん, くん, ちゃん, 様, 先輩, 殿 vanish into tone or become an Arabic address (سيدي، يا آنسة، مولاي); 先生 is أستاذ, دكتور or معلمي by the scene; お兄ちゃん is أخي or the name. Never سان، كون، تشان، سينباي، سينسي.
+- Subjects are dropped: recover who acts from the verb (くれる comes toward the speaker, あげる goes away), the level and the lines around. 〜か, 〜だろう, 〜かな decide between a question, a guess and a thought to oneself.
+- よろしくお願いします, お疲れ様, いただきます, ただいま, 仕方ない are said as an Arab would say them in that moment, never literally. Names family first as printed.`;
+/** طلب المقصوصات: صفحة واحدة، ورقم السطر هو الرقم المطبوع بجانب المقصوصة، فلا ينزلق عربي إلى فقاعة غيره. */
+const CROP_ASK = `The device could not read this page, so you are its eyes. The sheet above holds the page's bubbles as separate numbered pictures. Read each picture yourself, whatever its language or script, vertical columns from right to left, and translate straight from what you read.
+Here a line has these six fields: number|the complete original text|who|kind|mood|arabic
+- number: the number printed beside the picture, one line for every number listed, in that order. The number is a label, never part of the text. One picture is one line, however many sentences or lines it holds; never carry words from one picture to another.
+- the complete original text: every word printed in that picture, first to last, in its own script, joined on one line. Not only its last word: this is the only copy of it anyone will have. Prices, sounds and lone punctuation count. A sound printed over and over is written at most four times.
+- arabic: always in Arabic, never the original language again.
+A picture with no writing at all: number||xx|sign|calm|
+Shape of a good line: 3|야! 그냥 도망가라고!|mm|speech|shout|مهلًا! قلتُ لك اهرب!`;
+
 /** ثابتة حرفًا حرفًا: هي بادئة الكاش. ما يتغير يأتي بعدها في رسالة المستخدم. */
-export const LUNA_STREAM_PROMPT = `${LUNA_STYLE_RULES}What you receive: one or more consecutive pages of the same chapter, as numbered text regions in reading order. Each has a geometry guess (bubble says nothing about who speaks or whether it is said aloud; a ? after it means the reading is doubtful: leave the Arabic empty unless the sense is clear), its top-left corner and a draft OCR reading that may contain small mistakes: read through them by sense. Comics are lettered in capitals, so letter case proves nothing: "us" may be printed US, and May, Will, Hope, Grace, Mark, Rose or Dawn may be a person or a plain word. Let the sentence decide. A page may also come with its image; when it does, trust the image over the draft. The reader sees each Arabic line the moment you finish it, so the order below matters.
+export const LUNA_STREAM_PROMPT = `${LUNA_STYLE_RULES}What you receive: one or more consecutive pages of the same chapter, as numbered text regions in reading order. Each has a geometry guess (bubble says nothing about who speaks or whether it is said aloud; a ? after it means the reading is doubtful: leave the Arabic empty unless the sense is clear; ≤40 after it means the bubble holds about 40 Arabic letters and spaces at a readable size: say it within that, by a tighter sentence and not by dropping meaning), its top-left corner and a draft OCR reading that may contain small mistakes: read through them by sense. Comics are lettered in capitals, so letter case proves nothing: "us" may be printed US, and May, Will, Hope, Grace, Mark, Rose or Dawn may be a person or a plain word. Let the sentence decide. A page may also come with its image; when it does, trust the image over the draft. The reader sees each Arabic line the moment you finish it, so the order below matters.
 
 What you return:
 - lines: first, every region of every page, in the order given, one string per region, six fields separated by |
   number|last word|who|kind|mood|arabic
   number: exactly as given; never invented, never merged, never skipped.
   last word: the last word of that region's own original text, copied. It proves the Arabic beside it belongs to that region and to no other.
+  Lines may be in any language, and one work may change language between chapters: people and terms keep the Arabic they already have, however their names are spelled here.
   who: two letters, speaker then listener: m man, f woman, p several people, n nobody (he says it only to himself), x unknown. Decide it from names, replies and the character list, then make every verb, pronoun and adjective agree with it.
-  kind: speech, thought (listener n: a remark about someone in the room as he, she or it that nobody reacts to, a plan, a doubt, a dry comment to himself; an inner monologue stays thought through all its bubbles, whatever their shape), narration (caption boxes, and box-less captions lettered over the art: the narrator's voice is always narration), sign (only text that physically exists inside the scene: shop signs, papers, screens), sfx (sound effects and onomatopoeia: BOOM, CLANG, 쾅, ドン), credit (scanlator credits, watermarks, site names, page numbers, ads).
-  mood: what is really happening in the line, for the letterer. calm is the default and fits nine lines in ten; an exclamation mark alone is not a shout. tender: affection. playful: joking or teasing. broken: grief, tears, a voice giving way. angry; rage: fury out of control. vow: an oath, a promise of revenge. menace: a cold threat. shout: truly yelled. scream: the loudest moment, a name cried out. whisper: spoken low. inhuman: a monster, spirit or machine speaking. system: a game or status window. title: a name card or chapter title. epic: grand box-less narration. lord: a villain or someone of towering presence speaking in his own voice, threatening or not; whoever the character list marks as lord is lord in every line he does not shout. memory: a person or a time that is gone, recalled with reverence. rage, vow and scream are rare: once or twice in a chapter.
-  arabic: the translation. Empty for sfx and credit, for signs the reader does not need, and for a draft too broken to understand: an honest blank beats a guess. When one word alone carries the blow, wrap it like *هذه*: at most one per page, usually none. A title keeps its layers on separate lines (\\n): epithet, *name*, relation.
-- details: then, only for regions where one of these is known. speaker: the character speaking, by the name used in the character list, or null when unclear. source: the corrected original text when the draft was misread, else null. Leave a region out when both are null.
+  kind: speech, thought (listener n: a remark about someone in the room as he, she or it that nobody reacts to, a plan, a doubt, a dry comment to himself; an inner monologue stays thought through all its bubbles, whatever their shape), narration (caption boxes, and box-less captions lettered over the art: the narrator's voice is always narration), sign (only text that physically exists inside the scene: shop signs, papers, a cake, a book cover, screens), sfx (only effects drawn into the art itself: BOOM, CLANG, 쾅, ドン; a region marked bubble or narration is never sfx), credit (scanlator credits, watermarks, site names, page numbers, ads).
+  mood: what is really happening in the line, for the letterer. calm is the default and fits nine lines in ten; an exclamation mark alone is not a shout. tender: affection. playful: joking or teasing. broken: grief, tears, a voice giving way. angry; rage: fury out of control. vow: an oath, a promise of revenge. menace: a cold threat. shout: truly yelled. scream: the loudest moment, a name cried out. whisper: spoken low. inhuman: a monster, spirit or machine speaking. system: a game or status window. title: a name card or chapter title. epic: grand box-less narration, never talk. lord: a villain or someone of towering presence speaking in his own voice, threatening or not; whoever the character list marks as lord is lord in every line he does not shout. memory: narration, or a character alone with himself, recalling with reverence a person or a time that is gone. Someone who tells another person about the past, however sad, is talking: calm. rage, vow and scream are rare: once or twice in a chapter.
+  arabic: the translation. Empty for sfx and credit, for a draft too broken to understand (an honest blank beats a guess), and for a sign only when it is wallpaper: a brand, a street number. A sign the panel shows you (a letter, a register, a headline, words on a cake, a phone screen, the name of the place) is translated.
+  A voice without words is speech too, and nothing in a bubble stays foreign: a scream, a groan, a sob, a laugh, a sigh, a sniff, a name alone. Write what an Arab throat does there, as long and as loud as the original, never the English letters spelled out: pain and falling «آآآه!!»، «آخ!»; straining or choked «أغغ…»، «كخ…»; breathless «هاه… هاه…»; weeping «هِئ… هِئ…»، «آه… هئ…»; sniffing «هِفف…»; laughing «هاهاها!»، dry «هه.»; contempt «همف!»، «تشه.»; disgust «أفف…»; relief «أووف…»; startled «هاه؟!»، «آي!»; coughing «كح! كح!». When one word alone carries the blow, wrap it like *هذه*: at most one per page, usually none. A title keeps its layers on separate lines (\\n): epithet, *name*, relation.
+- details: then, only for regions where one of these is known or true. speaker: the character speaking, by the name used in the character list, or null when unclear. source: the corrected original text when the draft was misread, else null. cut: true when the original text itself breaks off in the middle of a sentence and its rest is in no region here (a line the reading missed, or the next page), else false. Leave a region out when it has none of the three.
 - new_terms, characters: as described above; empty when nothing is new.
-- summaries: one short Arabic sentence per page on what happens, as context for the next pages.
+- summaries: one short Arabic sentence per page on what happens, as context for the next pages. lang: the two-letter code of the language the page is printed in.
 - cast, inner, direction: always empty here; they belong to a later reading.
 
 Every speech, thought and narration region gets its own Arabic. When one sentence runs across two or more regions, split the Arabic across them in the same order, so each bubble holds its own part. Never fold one bubble's words into its neighbour, and never let the numbering drift. Example, three regions: "OF COUNTLESS" / "BATTLES," / "NEVER ONCE WON." →
@@ -223,10 +252,10 @@ export const MOMENT_WEIGHT = 5;
 /** ثابت لا يتغير بعدد الصفحات (الكاش)، وترتيب مفاتيحه هو ترتيب التوليد. */
 export const LUNA_STREAM_SCHEMA = strictObject({
   lines: { type: 'array', items: { type: 'string', pattern: LINE_PATTERN } },
-  details: listOf({ i: { type: 'integer' }, speaker: nullable('string'), source: nullable('string') }),
+  details: listOf({ i: { type: 'integer' }, speaker: nullable('string'), source: nullable('string'), cut: { type: 'boolean' } }),
   new_terms: listOf({ term: { type: 'string' }, arabic: { type: 'string' }, kind: { type: 'string', enum: [...LUNA_TERM_KINDS] }, note: nullable('string') }),
   characters: listOf({ name: { type: 'string' }, arabic: { type: 'string' }, gender: { type: 'string', enum: ['male', 'female', 'unknown'] } }),
-  summaries: listOf({ page: { type: 'integer' }, text: { type: 'string' } }),
+  summaries: listOf({ page: { type: 'integer' }, text: { type: 'string' }, lang: { type: 'string' } }),
   cast: listOf({ name: { type: 'string' }, presence: { type: 'string', enum: ['plain', 'lord', 'inhuman'] }, lines: { type: 'array', items: { type: 'integer' } } }),
   inner: listOf({ i: { type: 'integer' } }),
   direction: listOf({
@@ -260,22 +289,37 @@ const lastWord = (text) => (String(text ?? '').toLowerCase().match(/[\p{L}\p{N}'
 
 const squash = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
+const CJK = /[\p{sc=Hang}\p{sc=Han}\p{sc=Hira}\p{sc=Kana}]/u;
+const foreignTo = (terms, words) => Boolean(terms?.length) && CJK.test(words) !== CJK.test(terms.map((t) => t.term).join(' '));
+/** لغة نص من كتابته. الصينية واليابانية بالكانجي وحده، واللاتينية كلها، يحسمها حكم النموذج على الصفحة (`page`). */
+export function langOf(text, page = null) {
+  if (/\p{sc=Hang}/u.test(text)) return 'ko';
+  if (/[\p{sc=Hira}\p{sc=Kana}]/u.test(text)) return 'ja';
+  if (/\p{sc=Han}/u.test(text)) return page === 'ja' || page === 'ko' ? page : 'zh';
+  if (/\p{sc=Cyrl}/u.test(text)) return page ?? 'ru';
+  if (/\p{sc=Thai}/u.test(text)) return 'th';
+  return page && !['ko', 'ja', 'zh', 'th'].includes(page) ? page : 'en';
+}
+
 /** ما يظهر في نص هذه الصفحات من القاموس والشخصيات: لا ثلاثمئة سطر لا تخصها. */
-export function relevantMemory(memory, sources) {
+export function relevantMemory(memory, sources, unread = false) {
   const words = ` ${String(sources.join(' ')).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
   const packed = squash(words);
   const appears = (name) => {
     const key = squash(name);
-    return key.length > 3 ? packed.includes(key) : key.length > 0 && words.includes(` ${key} `);
+    // الكوري والصيني قصير، وتلتصق به أدواته: «유나는»
+    return key.length > 3 || (key.length > 1 && /^[\p{sc=Hang}\p{sc=Han}\p{sc=Kana}\p{sc=Hira}]+$/u.test(key)) ? packed.includes(key) : key.length > 0 && words.includes(` ${key} `);
   };
   const characters = memory?.characters ?? [];
   const named = characters.filter((c) => appears(c.name));
   return {
-    terms: (memory?.terms ?? []).filter((t) => appears(t.term)),
+    // نص لم يُقرأ بعد، أو فصل بلغة غير لغة القاموس: الأسماء كلها (بحد) لأن الظهور لا يُعرف
+    terms: unread || foreignTo(memory?.terms, words) ? [...(memory?.terms ?? []).filter((t) => appears(t.term)), ...(memory?.terms ?? []).filter((t) => !appears(t.term) && ['name', 'place', 'organization', 'skill', 'title'].includes(t.kind)).slice(-60)] : (memory?.terms ?? []).filter((t) => appears(t.term)),
     // المتكلم لا يذكر اسمه: بقية الشخصيات تبقى (محدودة) لتصح الضمائر
     characters: [...named, ...characters.filter((c) => !named.includes(c) && !c.late).slice(0, 24)],
     style: memory?.style ?? null,
     profile: memory?.profile ?? null,
+    book: memory?.book ?? null,
     looks: memory?.looks ?? [],
     quiet: memory?.quiet === true,
     summaries: memory?.summaries ?? [],
@@ -283,13 +327,16 @@ export function relevantMemory(memory, sources) {
   };
 }
 
-function contextOf({ seriesTitle, chapterNumber, sourceLang, memory, before }) {
+function contextOf({ seriesTitle, chapterNumber, sourceLang, memory, before }, sources = [], unread = false) {
   const lines = [
     `Work: ${seriesTitle ?? 'unknown'}${chapterNumber != null ? ` — chapter ${chapterNumber}` : ''}.`,
     `Source language: ${!sourceLang || sourceLang === 'auto' ? 'detect it' : sourceLang}.`,
   ];
-  if (memory.profile) lines.push(`Character of this work, as you came to know it (keep it on every page):\n${memory.profile}`);
+  if (memory.book) lines.push(bookText(memory.book, sources));
+  else if (memory.profile) lines.push(`Character of this work, as you came to know it (keep it on every page):\n${memory.profile}`);
   if (memory.looks?.length) lines.push(`Colours the reader ties to this work's people:\n${memory.looks.map((l) => `- ${l.name} [${l.kind}]: ${l.color}${l.accent ? ` with ${l.accent}` : ''}${l.look ? `, ${l.look}` : ''}`).join('\n')}`);
+  if (sources.some((x) => /\p{sc=Hang}/u.test(x)) || unread) lines.push(KOREAN_NOTES);
+  if (sources.some((x) => /[\p{sc=Hira}\p{sc=Kana}]/u.test(x)) || unread) lines.push(JAPANESE_NOTES);
   if (memory.style) lines.push(`Style of the Arabic team that translated the earlier chapters (match it):\n${memory.style}`);
   if (memory.terms.length) lines.push(`Glossary (use exactly):\n${memory.terms.map((t) => `- ${t.term} → ${t.arabic}${t.kind ? ` [${t.kind}]` : ''}${t.note ? ` (${t.note})` : ''}`).join('\n')}`);
   if (memory.characters.length) lines.push(`Characters:\n${memory.characters.map((c) => `- ${c.name} → ${c.arabic}${c.gender && c.gender !== 'unknown' ? `, ${c.gender}` : ''}${c.voice ? `, speaks: ${c.voice}` : ''}${c.presence ? `, always lettered ${c.presence}` : ''}`).join('\n')}`);
@@ -299,15 +346,24 @@ function contextOf({ seriesTitle, chapterNumber, sourceLang, memory, before }) {
   return lines.join('\n\n');
 }
 
+/** منطقة لم يقرأها الجهاز ولم تُقرأ بعد: رقمها في ورقة صفحتها. */
+const cropOf = (a) => !a.region.source.trim() && Number.isInteger(a.region.crop) && Boolean(a.page.sheet);
+
+/** حد الطول يُذكر حين يُخشى تجاوزه وحده: حد على كل فقاعة يجعل النص كله برقيات. الكوري والصيني يطولان في العربية. */
+const tight = (r) => Number.isInteger(r.room) && r.room >= 4 && r.source.length * (CJK.test(r.source) ? 2 : 1) > r.room * 0.9;
+
 /**
  * جسم نداء `/v1/responses` لمجموعة صفحات. `asked`: ‏`[{ i, page, region }]`.
  * نقطة الكاش صريحة بعد التعليمات وحدها: ما بعدها لا يُدفع له سعر كتابة الكاش.
  */
-export function lunaRequestBody({ asked, context, memory, effort = 'low', tier = null, model = LUNA_MODEL, note = '', drafts = null }) {
-  const relevant = relevantMemory(memory, asked.map((a) => a.region.source));
-  const content = [{ type: 'input_text', text: contextOf({ ...context, memory: relevant }) }];
+export function lunaRequestBody({ asked, context, memory, effort = 'low', tier = null, model = LUNA_MODEL, note = '', drafts = null, polish = false, beside = [] }) {
+  const unread = asked.some((a) => cropOf(a));
+  const relevant = relevantMemory(memory, asked.map((a) => a.region.source), unread);
+  const labelOf = unread ? (a) => a.region.crop : (a) => a.i;
+  const content = [{ type: 'input_text', text: contextOf({ ...context, memory: relevant }, asked.map((a) => a.region.source), unread) }];
   let page = null;
   let lines = [];
+  if (beside.length) content.push({ type: 'input_text', text: `Other lines on these pages, already being translated (context only, not to be returned):\n${beside.map((a) => `- PAGE ${a.page.number} @${a.region.box?.[0] ?? 0},${a.region.box?.[1] ?? 0}: ${JSON.stringify(readableCase(a.region.source))}`).join('\n')}` });
   const flush = () => {
     if (page) content.push({ type: 'input_text', text: `PAGE ${page.number}\n${lines.join('\n')}` });
     lines = [];
@@ -318,11 +374,12 @@ export function lunaRequestBody({ asked, context, memory, effort = 'low', tier =
       flush();
       page = a.page;
       if (page.image) content.push({ type: 'input_image', image_url: page.image, detail: 'high' });
+      if (page.sheet && asked.some((x) => x.page === page && cropOf(x))) content.push({ type: 'input_text', text: `Sheet of crops for PAGE ${page.number}:` }, { type: 'input_image', image_url: page.sheet, detail: 'high' });
     }
-    lines.push(`${a.i} [${a.region.kind === 'speech' ? 'bubble' : a.region.kind}${a.region.conf < 0.8 && !page.image ? '?' : ''}] @${a.region.box?.[0] ?? 0},${a.region.box?.[1] ?? 0}: ${JSON.stringify(readableCase(a.region.source, names))}${drafts ? ` ⇒ (${drafts.get(a.i)?.kind}, ${drafts.get(a.i)?.mood}) ${JSON.stringify(drafts.get(a.i)?.arabic ?? '')}` : ''}`);
+    lines.push(`${labelOf(a)} [${a.region.kind === 'speech' ? 'bubble' : a.region.kind}${a.region.conf < 0.8 && !page.image ? '?' : ''}${tight(a.region) ? ` ≤${a.region.room}` : ''}] @${a.region.box?.[0] ?? 0},${a.region.box?.[1] ?? 0}: ${cropOf(a) ? 'picture on the sheet' : JSON.stringify(readableCase(a.region.source, names))}${drafts ? ` ⇒ (${drafts.get(a.i)?.kind}, ${drafts.get(a.i)?.mood}) ${JSON.stringify(drafts.get(a.i)?.arabic ?? '')}` : ''}`);
   }
   flush();
-  content.push({ type: 'input_text', text: drafts ? `Review the regions above.${LUNA_REVIEW_NOTE}` : `Translate every region above.${note}` });
+  content.push({ type: 'input_text', text: drafts ? `Review the regions above.${LUNA_REVIEW_NOTE}${polish && relevant.book ? LUNA_POLISH_NOTE : ''}` : `${unread ? `${CROP_ASK}\n\nTranslate every number listed above` : 'Translate every region above'}${relevant.book ? ", in this work's own hand: a plain line is where the hand shows. If your Arabic could sit unchanged in any other comic, choose again, adding no meaning" : ''}.${note}` });
   return {
     model,
     input: [
@@ -332,7 +389,8 @@ export function lunaRequestBody({ asked, context, memory, effort = 'low', tier =
     prompt_cache_options: { mode: 'explicit' },
     reasoning: { effort },
     text: { format: { type: 'json_schema', name: 'chapter_stream', schema: LUNA_STREAM_SCHEMA, strict: true } },
-    max_output_tokens: 24000,
+    // رد انفلت (قيس: «Clap» بلا نهاية، 115 ثانية): سقف بقدر المطلوب. نظرة المحرّر لها تفكيرها
+    max_output_tokens: drafts ? 24000 : Math.min(24000, 2500 + 400 * asked.length),
     store: false,
     stream: true,
     stream_options: { include_obfuscation: false },
@@ -502,6 +560,36 @@ export function cleanMoment(raw, arabicOf, looks = []) {
 // ───────────── المجموعة: نداء، إعادة للناقص، تصحيح God ─────────────
 
 const SILENT = ['sfx', 'credit', 'sign'];
+/** ينتهي بنقطة أو علامة سؤال أو تعجب: مكتمل مهما قال النموذج. «…» سكوت لا بتر. */
+const WHOLE = /(?:[.!?…。！？]|[.]{2,})["'”’)\]]*$/u;
+/** نوع المنطقة من الجهاز: speech فقاعة، وnarration مربع، وfree نص على الرسم. */
+export const isBalloon = (region) => ['speech', 'narration'].includes(region?.kind);
+/** الذكرى والسرد المهيب لمن لا يخاطب أحدًا. أب يحكي لمن أمامه يتكلم. */
+const settledMood = (kind, mood) => ((mood === 'memory' && kind === 'speech') || (mood === 'epic' && kind !== 'narration') ? 'calm' : mood);
+
+/** أصوات الحلق بحروف الأصل، وما يقابلها بالعربية. `~` يمتد مع امتداد الأصل. */
+const CRIES = [
+  [/^(?:mwa|bwa|mu|wa)?(?:ha){2,}h?$|^(?:ah)?a?(?:ha){2,}h?$|^(?:하|크하){2,}$|^ㅋ{2,}$/, (n) => 'ها'.repeat(Math.min(5, Math.max(2, n)))], [/^(?:he|hee|hi|keh|ke|gi){2,}h?$|^(?:히|헤|흐){2,}$/, () => 'هيهي'], [/^(?:heh|hah|hm?ph?eh|huhu|hoho|후|훗|허)+$/, () => 'هه'],
+  [/^h+m+p+h+$|^hmf+$|^흥$/, () => 'همف'], [/^(?:h+m+|m+h+m+|m+|음+)$/, () => 'ممم'], [/^t+s*[kc]h?k*$|^tch$|^쳇$|^칫$/, () => 'تشه'], [/^p+f+t*$|^pft+$|^풉$/, () => 'بفف'],
+  [/^(?:hic|hick|딸꾹)$/, () => 'هِئ'], [/^s+o+b+$|^(?:흑|훌쩍)+$/, () => 'هِئ'], [/^s+n+i*f+l?e?$|^s+n+i+f+$/, () => 'هِفف'], [/^(?:c?ough|koff|hack|콜록)$/, () => 'كح'], [/^(?:sh+|쉿)$/, () => 'ششش'],
+  [/^p?h?e*w+$|^whew$|^휴+$/, () => 'أووف'], [/^(?:ha+h?|huff|pant|haa+h?|하아*|헉)$/, () => 'هاه'], [/^(?:huh|eh+|hu+h|wha|에|어)$/, () => 'هاه'], [/^(?:ee+p|eek|yipe|ow+|ou+ch|아야)$/, () => 'آي'],
+  [/^(?:k|g|kw|gw)u*(?:h|gh|k|hk|kh)+$|^(?:urk|gurk|ack|gack|크윽|큭|커헉|컥|윽)$/, () => 'أغغ'], [/^(?:u+r?g+h*|b+l+e+h+|e+w+|y+u+c*k+)$/, () => 'أفف'],
+  [/^(?:u+h*n+h*|n+g+h*|m+p+h+|u+n*g+h+|m+m+p+h+|u+h+|끄응|으)$/, () => 'آه'], [/^(?:[gkyw]*y?a+r*g*h+|a{2,}|a+r+g+|으*아+악*|악|꺄+악*|끄아+악*)$/, (n, len) => `${'آ'.repeat(Math.min(5, Math.max(1, Math.round(len / 2))))}ه`],
+];
+/** «GAHHH!!» ← «آآه!!»: كل ما في النص أصوات معروفة؟ عربيها، وإلا لا شيء. الضمان الأخير لا المترجم. */
+export function cryArabic(source) {
+  const parts = String(source ?? '').match(/[\p{L}]+(?:-[\p{L}]+)*|[^\p{L}\s]+/gu) ?? [];
+  if (!parts.some((p) => /\p{L}/u.test(p))) return null;
+  const out = [];
+  for (const part of parts) {
+    if (!/\p{L}/u.test(part)) { if (out.length) out[out.length - 1] += part.replace(/\.{2,}/g, '…').replace(/\?/g, '؟').replace(/[^…؟!.]/g, ''); continue; }
+    const word = part.toLowerCase().replace(/-/g, '');
+    const hit = CRIES.find(([form]) => form.test(word));
+    if (!hit) return null;
+    out.push(hit[1]((word.match(/ha|하/g) ?? []).length, word.length));
+  }
+  return out.join(' ');
+}
 const trimmed = (v, max = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
 /** علامات عربية، ونقاط ثلاث في حرف واحد ملتصق بما قبله، وسطر واحد: التفاف الأسطر عمل الرسم. */
@@ -544,16 +632,16 @@ export function lunaError(status, body) {
  *
  * يرجع `{ pages: Map(key → { regions, summary } | { status, error }), terms, characters, usd, model, perf }`.
  */
-export async function runLunaGroup({ pages, context, memory, effort, tier, model = LUNA_MODEL, review = false, call, onRegion = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = () => Date.now() }) {
+export async function runLunaGroup({ pages, context, memory, effort, tier, model = LUNA_MODEL, review = false, polish = false, call, onRegion = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = () => Date.now() }) {
   const began = clock();
   const all = [];
   for (const page of pages) {
     const have = new Set((page.saved ?? []).filter((r) => r.arabic !== null || SILENT.includes(r.kind)).map((r) => r.id));
-    for (const region of page.regions) if (!have.has(region.id)) all.push({ i: all.length + 1, page, region });
+    for (const region of page.regions) if (!have.has(region.id)) all.push({ i: all.length + 1, page, region: { ...region } });
   }
   const answers = new Map();
   // «…» و«?!» بلا كلام: تبقى كما رُسمت، ولا يُسأل عنها ولا تُعدّ ناقصة
-  for (const a of all) if (!/[\p{L}\p{N}]/u.test(a.region.source)) answers.set(a.i, { kind: 'sign', mood: 'calm', arabic: null, emphasis: [], source: null });
+  for (const a of all) if (!cropOf(a) && !/[\p{L}\p{N}]/u.test(a.region.source)) answers.set(a.i, { kind: 'sign', mood: 'calm', arabic: null, emphasis: [], source: null });
   /** فقاعات ردّ عنها النموذج بفراغ صريح (لا بث انقطع قبلها). */
   const blank = new Set();
   /** أصوات متكلمي هذه الصفحات كما سمعها المحرّر: lord أو inhuman. */
@@ -566,6 +654,7 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
   let weighed = null;
   const details = new Map();
   const summaries = new Map();
+  const langs = new Map();
   const terms = [];
   const characters = [];
   let usd = 0;
@@ -578,7 +667,7 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
   const emit = (a, hit) => {
     firstRegionMs ??= Math.max(0, clock() - began);
     linesMs = Math.max(0, clock() - began);
-    onRegion(a.page.key, { id: a.region.id, arabic: hit.arabic, kind: hit.kind, mood: hit.mood, emphasis: hit.emphasis });
+    onRegion(a.page.key, { id: a.region.id, arabic: hit.arabic, kind: hit.kind, mood: hit.mood, emphasis: hit.emphasis, ...(a.read ? { source: a.region.source, lang: langOf(a.region.source) } : {}) });
   };
 
   /** آخر كلمة ليست كلمته بل كلمة جار قريب = الترقيم انزلق، والعربي لغيره. تصحيح OCR لا يطابق جارًا فيمر. */
@@ -588,9 +677,12 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
     return all.some((b) => b !== a && Math.abs(b.i - a.i) <= 4 && lastWord(b.region.source) === got);
   };
 
-  async function ask(asked, { note = '', replace = false, drafts = null, onLines = () => {} } = {}) {
+  async function ask(asked, { note = '', replace = false, drafts = null, beside = [], onLines = () => {} } = {}) {
     const byNumber = new Map(asked.map((a) => [a.i, a]));
-    const body = lunaRequestBody({ asked, context, memory, effort: drafts ? 'low' : effort, tier, model, note, drafts });
+    // المطبوع بجانب المقصوصة هو ما يعود به النموذج، ورقم المنطقة عندنا غيره
+    const printed = asked.some(cropOf) ? new Map(asked.map((a) => [a.region.crop, a.i])) : null;
+    const ours = (n) => (printed ? printed.get(n) ?? -1 : n);
+    const body = lunaRequestBody({ asked, context, memory, effort: drafts ? 'low' : effort, tier, model, note, drafts, polish, beside });
     calls++;
     let response;
     try { response = await call(body); } catch { return { status: 502, error: 'upstream' }; }
@@ -601,22 +693,38 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
     const seen = new Set();
     const scan = createItemScanner((key, raw) => {
       const item = key === 'lines' ? parseLine(String(raw)) : raw;
+      if (item && 'i' in item) item.i = ours(item.i);
       if (!item || (drafts ? !['lines', 'cast', 'inner', 'direction'].includes(key) : ['direction', 'cast', 'inner'].includes(key))) return;
       if (key === 'lines') {
         const a = byNumber.get(item.i);
         if (!a || seen.has(item.i)) return;
         seen.add(item.i);
-        if (drifted(a, item.last)) return;
+        // قرأتها Luna من المقصوصة: نصها من الآن كغيره (للمحرّر والمطابقة والذاكرة)، ولا صورة ثانية
+        if (cropOf(a)) {
+          a.read = true;
+          a.region.source = trimmed(item.last) ?? '';
+          // رسم ظنه الكاشف نصًا، أو «!!!» وحدها: جواب، لا نقص. وعربي جاء معها هو لجارتها
+          if (!/[\p{L}\p{N}]/u.test(a.region.source)) { answers.set(item.i, { kind: 'sign', mood: 'calm', arabic: null, emphasis: [], source: null }); emit(a, answers.get(item.i)); return; }
+        }
+        else if (drifted(a, item.last)) return;
         let kind = LUNA_KINDS.includes(item.kind) ? item.kind : 'speech';
         // جملة كاملة وُسمت مؤثرًا (قيس مرة من 646): تُعامل كلامًا سقط، فيُسأل عنها
         if (kind === 'sfx' && (a.region.source.match(/[A-Za-z]{2,}/g) ?? []).length >= 4) kind = 'speech';
         const mood = LUNA_MOODS.includes(item.mood) ? item.mood : 'calm';
-        const hit = { kind, mood, ...splitEmphasis(kind === 'sfx' || kind === 'credit' ? null : tidyArabic(trimmed(item.arabic), mood === 'title')), source: null };
+        // داخل فقاعة أو مربع لا مؤثر: صوت بلا كلام يُنطق بالعربي ولو أصر النموذج
+        const balloon = isBalloon(a.region);
+        // «عربي» بحروف صينية أو كورية (قيس في فصل صيني): لم يُترجم، فيُسأل عنه ثانية
+        if (CJK.test(item.arabic) || (/[A-Za-z]{3,}/.test(item.arabic) && !/[\u0600-\u06FF]/.test(item.arabic))) item.arabic = '';
+        const cry = balloon && !trimmed(item.arabic) ? cryArabic(a.region.source) : null;
+        if (balloon && (kind === 'sfx' || cry)) kind = 'speech';
+        const hit = { kind, mood: settledMood(kind, mood), ...splitEmphasis(kind === 'sfx' || kind === 'credit' ? null : tidyArabic(cry ?? trimmed(item.arabic), mood === 'title')), source: null };
         // من لا يخاطب أحدًا يحدّث نفسه
         if (hit.kind === 'speech' && item.who.endsWith('n')) hit.kind = 'thought';
         // كلام بلا عربي (أو فاصلة وحدها) ليس جوابًا: يبقى ما قبله ويُسأل عنه وحده
         if (hit.arabic && !/[\p{L}\p{N}]/u.test(hit.arabic)) hit.arabic = null;
-        if (hit.arabic === null && !SILENT.includes(kind)) { blank.add(item.i); return; }
+        // كلام في فقاعة سمّاه لافتة أو حقوقًا بلا عربي: يُسأل عنه مرة، فإن أصر قُبل
+        const doubted = balloon && ['sign', 'credit'].includes(kind) && hit.arabic === null && !blank.has(item.i) && /\p{L}{2}/u.test(a.region.source) && !/www|https?|\.(?:com|net|org)|scan/i.test(a.region.source);
+        if (hit.arabic === null && (!SILENT.includes(kind) || doubted)) { blank.add(item.i); return; }
         if (replace && hit.arabic === null) return;
         if (drafts) hit.source = answers.get(item.i)?.source ?? null;
         answers.set(item.i, hit);
@@ -628,7 +736,7 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
       else if (key === 'inner') { const hit = byNumber.has(item.i) ? answers.get(item.i) : null; if (hit?.kind === 'speech') answers.set(item.i, { ...hit, kind: 'thought' }); }
       else if (key === 'cast') { if (trimmed(item.name) && ['lord', 'inhuman'].includes(item.presence) && presences.length < 12) { presences.push({ name: trimmed(item.name, 120), presence: item.presence }); for (const i of Array.isArray(item.lines) ? item.lines : []) if (byNumber.has(i)) spoken.set(i, trimmed(item.name, 120)); } }
       else if (key === 'direction') { if (!moment) moment = cleanMoment(item, (i) => (byNumber.has(i) ? answers.get(i)?.arabic ?? null : null), memory?.looks); weighed ??= { why: trimmed(item.why, 80), weight: Number(item.weight) || 0 }; }
-      else if (key === 'summaries' && !summaries.has(item.page)) summaries.set(item.page, trimmed(item.text, 600));
+      else if (key === 'summaries' && !summaries.has(item.page)) { summaries.set(item.page, trimmed(item.text, 600)); const lang = /^[a-z]{2}/i.exec(item.lang ?? '')?.[0].toLowerCase(); if (lang) langs.set(item.page, lang); }
     }, (key) => { if (key === 'lines') onLines(); });
     const sse = createSseReader({
       onText: (piece) => { outputChars += piece.length; scan(piece); },
@@ -643,7 +751,7 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
     } catch { /* انقطع المزوّد: ما اكتمل باقٍ */ }
     const final = end?.data?.response ?? null;
     if (final?.model) servedModel = final.model;
-    const images = asked.reduce((set, a) => (a.page.image ? set.add(a.page) : set), new Set()).size;
+    const images = body.input.at(-1).content.filter((c) => c.type === 'input_image').length;
     const inputChars = body.input.reduce((n, m) => n + m.content.reduce((k, c) => k + (c.text?.length ?? 0), 0), 0);
     usd += final?.usage
       ? lunaCostOf(final.usage, final.service_tier ?? tier)
@@ -678,9 +786,20 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
       if (godOk(b, hit)) emit(b, hit);
     });
   };
-  const missing = () => all.filter((a) => a.region.source.trim() && !answers.has(a.i));
+  const missing = () => all.filter((a) => (a.region.source.trim() || cropOf(a)) && !answers.has(a.i));
   for (const a of all) if (answers.has(a.i)) emit(a, answers.get(a.i));
   const speaking = missing();
+  /**
+   * المقروء لا ينتظر صورة: نداءان معًا حين يجتمعان، وفقاعات النص تصل كما لو لم تكن هناك ورقة. وكل ورقة نداء: صفحة واحدة لا
+   * تنتظر صور غيرها، وأرقامها أرقام الورقة.
+   */
+  async function askAll(list, options, allLines = () => {}) {
+    const [seen, unseen] = [list.filter((a) => !cropOf(a)), list.filter(cropOf)];
+    const parts = [seen, ...pages.map((page) => unseen.filter((a) => a.page === page))].filter((part) => part.length);
+    let going = parts.length;
+    const onLines = () => { going -= 1; if (!going) allLines(); };
+    return Promise.all(parts.map((part) => ask(part, { ...options, onLines, beside: part === seen ? [] : seen.filter((a) => a.page === part[0].page) })));
+  }
   /**
    * ما بعد العربي الأول، ويبدأ لحظة انتهاء الأسطر لا بعد التفاصيل: ما سقط يُسأل عنه وحده مرة،
    * ثم النصف الذي أصر النموذج على ضمه إلى جاره يُقسم هنا، ثم نظرة المحرّر.
@@ -690,7 +809,7 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
     let failed = null;
     if (left.length) {
       if (pause) await sleep(pause);
-      failed = await ask(left, { note: LUNA_RETRY_NOTE });
+      failed = (await askAll(left, { note: LUNA_RETRY_NOTE })).find(Boolean) ?? null;
       for (const a of missing()) if (blank.has(a.i)) splitFromLead(a);
     }
     const drafted = all.filter((a) => answers.get(a.i)?.arabic);
@@ -698,7 +817,8 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
     return failed;
   }
   let following = null;
-  let failure = speaking.length ? await ask(speaking, { onLines: () => { following ??= second(); } }) : null;
+  const failures = await askAll(speaking, {}, () => { following ??= second(); });
+  let failure = failures.find(Boolean) ?? null;
   // مرة واحدة: ما سقط، أو انقطع قبله البث، أو رد 5xx (504 عابر قيس فعلًا). رفض أو مفتاح أو رصيد لا تحله إعادة
   const hopeless = failure && (failure.http || failure.status !== 502);
   if (following || !hopeless) {
@@ -736,8 +856,9 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
       fresh++;
       const d = details.get(a.i);
       got.set(a.region.id, {
-        id: a.region.id, source: hit.source ?? a.region.source, kind: hit.kind, arabic: hit.arabic,
+        id: a.region.id, source: hit.source ?? a.region.source, kind: hit.kind, arabic: hit.arabic, lang: langOf(a.region.source, langs.get(page.number)),
         speaker: spoken.get(a.i) ?? trimmed(d?.speaker, 120), mood: hit.mood, emphasis: hit.emphasis,
+        ...(d?.cut === true && hit.arabic && !WHOLE.test(a.region.source.trim()) ? { cut: true } : {}),
         ...(recipeOf(a.i, hit.arabic) ? { recipe: recipeOf(a.i, hit.arabic) } : {}),
       });
     }
@@ -754,30 +875,106 @@ export async function runLunaGroup({ pages, context, memory, effort, tier, model
   };
 }
 
-// ───────────── طابع العمل ─────────────
+// ───────────── دفتر العمل: مترجمه الخاص ─────────────
 
 /** عوالم الأعمال، وتقابلها حزم الخطوط عند الخطّاط. */
 export const LUNA_GENRES = ['murim', 'hunter', 'fantasy', 'royal', 'horror', 'school', 'romance', 'comedy', 'crime', 'scifi', 'modern'];
-const PROFILE_PROMPT = `You are the lead editor of an Arabic comic translation team, writing the one short note every translator of this work will read before each page, so that a sword epic never sounds like a school comedy. You receive lines from the work with their Arabic so far. Judge this work, not its genre in general: what is particular to it.
+/** كلام كل يوم هو حيث تتشابه الأقلام كلها، فيُكتب بلسان هذا العمل مرة ويثبت: كلمات، ثم جمل. */
+const DAILY = ['yes', 'no', 'of course', 'thank you', 'wait', 'what?!', "let's go", 'shut up', 'damn it', "it doesn't matter", 'really?', 'be careful'];
+/**
+ * مدارس القلم، وكيف تقول كل واحدة ما يقوله كل المترجمين بصيغة واحدة. القائمة مكتوبة هنا لا من النموذج: حين كان يخترعها
+ * خرجت متكلفة («أليس بذاك؟»)، وحين اختار بنفسه اختار الأوسط لكل عمل. وبين الصيغ يُختار باسم العمل، فعملان من عالم واحد لا يتطابقان.
+ */
+export const PEN_SCHOOLS = {
+  old: 'chivalry, courts, sects, myth: an Arabic with height and ceremony, terse in threat',
+  literary: 'dark fantasy, horror, tragedy, epic adventure: an Arabic of images and weight, never archaic',
+  bare: 'realistic modern life, family, romance, film-like drama: an Arabic that drops every word the silence can carry',
+  street: 'brawlers, hunters, delinquents, sports, war: a blunt fast Arabic, cocky or rough, that answers before it explains',
+  wry: 'comedy, farce, irony, parody, school fun: an agile Arabic that lives on timing, mock formality and attitude',
+  noir: 'crime, power, politics, thriller: a cold Arabic of half sentences, where courtesy is the threat and nobody raises his voice',
+};
+const HABITS = [
+  ['هل جئتَ؟', { old: ['أجئتَ؟'], literary: ['أجئتَ؟'], bare: ['جئتَ؟'], street: ['جئتَ أم لا؟', 'جئتَ؟'], wry: ['هل جئتَ أصلًا؟', 'جئتَ حقًا؟'], noir: ['جئتَ؟'] }],
+  ['لن يأتي، أليس كذلك؟', { old: ['أما من رجاء في مجيئه؟', 'لن يأتي إذن؟'], literary: ['لن يأتي إذن؟', 'أتراه يأتي؟'], bare: ['لن يأتي… صحيح؟', 'لن يأتي، صحيح؟'], street: ['لن يأتي، هاه؟', 'قلها. لن يأتي.'], wry: ['لا تقل لي إنه لن يأتي.', 'لن يأتي، أم أني أتوهم؟'], noir: ['لن يأتي إذن.', 'لن يأتي. صحيح؟'] }],
+  ['لماذا تأخرتَ؟', { old: ['لِمَ تأخرتَ؟', 'فيمَ تأخرتَ؟'], literary: ['لِمَ تأخرتَ؟', 'ما الذي أخّرك؟'], bare: ['لماذا تأخرت؟', 'ما الذي أخّرك؟'], street: ['ولماذا تأخرت؟', 'ما الذي أخّرك؟'], wry: ['ولماذا تأخرتَ بالضبط؟', 'ولماذا تأخرتَ أصلًا؟'], noir: ['لِمَ تأخرت؟', 'وسبب تأخرك؟'] }],
+  ['لقد وصل.', { old: ['قد وصل.', 'ها قد وصل.'], literary: ['ها قد وصل.', 'وصل.'], bare: ['وصل.'], street: ['وصل.'], wry: ['وها قد وصل.', 'وصل أخيرًا وليس آخرًا.'], noir: ['وصل.'] }],
+  ['لم أعلم.', { old: ['ما علمتُ.', 'ما كنتُ أعلم.'], literary: ['ما كنتُ أعلم.'], bare: ['لم أكن أعرف.'], street: ['لم أعرف.'], wry: ['ومن أين لي أن أعرف؟', 'لم تكن لدي أدنى فكرة.'], noir: ['لم يبلغني ذلك.', 'لم أكن على علم.'] }],
+  ['علينا أن نرحل.', { old: ['لا بدّ من الرحيل.', 'آن الرحيل.'], literary: ['لا بدّ أن نرحل.', 'آن أن نرحل.'], bare: ['لنذهب.', 'يجب أن نذهب.'], street: ['سنرحل.', 'لنتحرك.'], wry: ['الأفضل أن نرحل.', 'حان وقت الرحيل، على ما أظن.'], noir: ['يحسن أن نرحل.', 'لنرحل.'] }],
+  ['علينا أن نتحدث عن الأمر.', { old: ['بيننا حديث في هذا الأمر.'], literary: ['بيننا كلام لا يؤجَّل في الأمر.', 'لا بدّ أن نتحدث في الأمر.'], bare: ['أريد أن أكلّمك في الأمر.', 'نحتاج أن نتكلم عن الأمر.'], street: ['لي معك كلام في الأمر.'], wry: ['حان وقت الحديث الجاد عن الأمر.', 'لنتحدث في الأمر كشخصين عاقلين.'], noir: ['ثمة ما نقوله في الأمر.', 'نتحدث في الأمر. الآن.'] }],
+  ['أريد أن أراه.', { old: ['أبتغي رؤيته.', 'أودّ لقاءه.'], literary: ['أودّ أن أراه.'], bare: ['أريد أن أراه.'], street: ['دعني أراه.', 'أريد رؤيته.'], wry: ['كل ما أريده أن أراه.', 'أيمكنني أن أراه؟'], noir: ['أودّ رؤيته.'] }],
+  ['لا أستطيع النوم.', { old: ['لا أقوى على النوم.'], literary: ['لا أقوى على النوم.'], bare: ['لا أقدر أن أنام.', 'لا أستطيع أن أنام.'], street: ['لا أقدر على النوم.'], wry: ['مستحيل أن أنام.'], noir: ['لا أقدر على النوم.'] }],
+  ['لم أره من قبل.', { old: ['ما رأيته قطّ.', 'ما وقعت عليه عيني قبل اليوم.'], literary: ['ما رأيته قبل اليوم.'], bare: ['لم أره من قبل.', 'لا أعرفه.'], street: ['أول مرة أراه.'], wry: ['لم أره في حياتي.'], noir: ['وجه لا أعرفه.', 'لم أره قبل اليوم.'] }],
+  ['لمَ لم تخبرني من قبل؟', { old: ['أكتمتَ عني هذا كله؟', 'لِمَ كتمتَ عني الأمر؟'], literary: ['لِمَ أخفيتَ عني ذلك؟'], bare: ['لماذا لم تقل لي؟'], street: ['وتخبرني الآن؟!', 'لماذا سكتّ؟'], wry: ['وهل كنتَ تنوي إخباري يومًا؟'], noir: ['وأعلم بهذا الآن؟', 'لِمَ لم يبلغني هذا منك؟'] }],
+  ['ماذا حدث؟', { old: ['ما الخطب؟', 'ما وراءك؟'], literary: ['ما الذي جرى؟'], bare: ['ما الأمر؟'], street: ['ما المشكلة؟', 'ماذا الآن؟'], wry: ['ما القصة؟', 'ماذا الآن؟'], noir: ['ما الذي جرى؟', 'ما الأمر؟'] }],
+  ['سأذهب.', { old: ['سأمضي.', 'أستأذنك في الانصراف.'], literary: ['سأمضي.'], bare: ['أنا ذاهب.'], street: ['أنا راحل.'], wry: ['حسنًا، أنا ذاهب.'], noir: ['سأنصرف.'] }],
+  ['انتهى الأمر.', { old: ['قُضي الأمر.'], literary: ['انقضى كل شيء.'], bare: ['انتهى.'], street: ['انتهينا.'], wry: ['وهكذا انتهينا.'], noir: ['انتهى.'] }],
+  ['أعرف. أنا آسف.', { old: ['أعلم. فاعذرني.', 'أعلم. لك عليّ العذر.'], literary: ['أعلم. سامحني.'], bare: ['أعرف. آسف.'], street: ['أعرف. غلطتي.'], wry: ['أعرف، أعرف. آسف!'], noir: ['أعلم. المعذرة.'] }],
+  ['لا تقلق.', { old: ['هوّن عليك.', 'لا تجزع.'], literary: ['هوّن عليك.'], bare: ['لا بأس.', 'لا تقلق.'], street: ['اهدأ.'], wry: ['استرخِ.', 'لا داعي للذعر.'], noir: ['اطمئن.'] }],
+  ['كنت خائفًا.', { old: ['خشيتُ.', 'داخلتني الخشية.'], literary: ['داخلني الخوف.', 'خشيتُ.'], bare: ['خفت.'], street: ['خفت، أعترف.', 'خفت.'], wry: ['متُّ رعبًا.', 'ارتعبت.'], noir: ['لم أكن مطمئنًا.', 'خفت.'] }],
+  ['متعب جدًا', { old: ['أنهكني التعب'], literary: ['أضناني التعب'], bare: ['متعب'], street: ['تعبت'], wry: ['متعب إلى حد لا يوصف'], noir: ['متعب'] }],
+  ['بدأ الثلج يتساقط. (سرد)', { old: ['وأخذ الثلج يهطل.', 'ونزل الثلج.'], literary: ['راح الثلج يتساقط.', 'وانهمر الثلج.'], bare: ['نزل الثلج.', 'كان الثلج قد نزل.'], street: ['تساقط الثلج.'], wry: ['وتساقط الثلج، بالطبع.'], noir: ['هطل الثلج.', 'وهطل الثلج.'] }],
+];
+const hashOf = (text) => { let h = 7; for (const c of String(text)) h = (h * 31 + c.codePointAt(0)) >>> 0; return h; };
+/** عادات قلم هذا العمل: ثابتة له، لا تتغير بين نداء ونداء. */
+const habitsOf = (school, seed) => (PEN_SCHOOLS[school] ? HABITS.flatMap(([neutral, forms], i) => { const ours = forms[school][hashOf(`${seed}|${i}`) % forms[school].length]; return ours === neutral ? [] : [[neutral, ours]]; }) : []);
+/** الجمل العادية نفسها بأقلام المدارس، كُتبت باليد: شوكة الرنين لكل صفحة. النموذج وحده كان يكتبها جملة واحدة لكل عمل. */
+const FORKS = [
+  ['Did you sleep at all?', 'أذقتَ النوم؟', 'أغمض لك جفن؟', 'نمتَ؟', 'هل نمتَ دقيقة؟', 'هل زارك النوم أصلًا؟', 'نمتَ الليلة؟'],
+  ["I didn't think you would come.", 'ما حسبتك تجيء.', 'ما ظننتك ستأتي.', 'لم أتوقع مجيئك.', 'لم أحسب أنك ستظهر.', 'مفاجأة. ظننتك لن تأتي.', 'لم أكن أنتظرك.'],
+  ['Let me see your hand.', 'أرني كفّك.', 'هات يدك أرَها.', 'أرني يدك.', 'يدك. دعني أراها.', 'هات يدك، لنلقِ نظرة.', 'يدك. أرنيها.'],
+  ['What do you want from me?', 'ما بغيتك مني؟', 'ما الذي تبتغيه مني؟', 'ماذا تريد مني؟', 'قل ما تريده مني.', 'وما المطلوب مني بالضبط؟', 'وماذا تريد مني؟'],
+  ["I'm not going anywhere.", 'لن أبرح مكاني.', 'لن أفارق هذا المكان.', 'أنا باقٍ هنا.', 'لن أتحرك من هنا.', 'اطمئن، لستُ ذاهبًا إلى أي مكان.', 'لن أغادر.'],
+  ['You should have said something.', 'كان حريًّا بك أن تتكلم.', 'كان أولى بك ألا تصمت.', 'كان عليك أن تقول شيئًا.', 'كان عليك أن تفتح فمك.', 'كلمة واحدة كانت تكفي.', 'كان الأجدر أن تتكلم.'],
+  ["It's not your fault.", 'لا لوم عليك.', 'لا ذنب لك فيما جرى.', 'ليس ذنبك.', 'لا شأن لك بما حدث.', 'صدّق أو لا تصدّق، ليس ذنبك.', 'لستَ المذنب هنا.'],
+  ['Are you scared?', 'أداخلك الخوف؟', 'أخائف أنت؟', 'خائف؟', 'خفتَ؟', 'لا تقل لي إنك خائف.', 'خائف، إذن؟'],
+  ["I'll be right back.", 'لن يطول غيابي.', 'سأعود قبل أن تفتقدني.', 'دقيقة وأعود.', 'انتظرني. سأعود.', 'لا تتحرك، ثانية وأعود.', 'لن أتأخر.'],
+  ["We don't have much time.", 'الوقت يضيق بنا.', 'الوقت ينفد منا.', 'ليس لدينا وقت كثير.', 'وقتنا ضيق.', 'الوقت، كعادته، ليس في صفنا.', 'الوقت ليس معنا.'],
+  ["He's gone.", 'مضى لسبيله.', 'مضى، ولن يعود.', 'ذهب.', 'اختفى.', 'تبخّر.', 'رحل.'],
+  ["I don't understand.", 'استغلق عليّ الأمر.', 'لا أفقه ما يجري.', 'لا أفهم.', 'لم أفهم.', 'ضعتُ تمامًا.', 'لم يتضح لي الأمر.'],
+  ['Look at me.', 'ارفع بصرك إليّ.', 'انظر في عينيّ.', 'انظر إليّ.', 'عينك في عيني.', 'هنا. انظر إليّ هنا.', 'انظر إليّ.'],
+  ["It's quiet. Too quiet.", 'سكونٌ لا يُطمأنّ إليه.', 'صمتٌ أثقل مما ينبغي.', 'هدوء. أكثر من اللازم.', 'هدوء. لا يعجبني.', 'هدوء… هدوء مريب جدًا.', 'هدوء لا يريحني.'],
+  ["Stop it. You're hurting him.", 'كفّ يدك عنه، فقد آذيته.', 'كفى! إنك تؤلمه.', 'توقف. أنت تؤلمه.', 'اتركه! أنت تؤذيه.', 'مهلًا مهلًا، أنت تؤلمه!', 'يكفي. أنت تؤذيه.'],
+  ['Put that down.', 'ضع ما في يدك.', 'اتركه من يدك.', 'ضعه جانبًا.', 'أنزله. حالًا.', 'ضع ذلك الشيء جانبًا، لو سمحت.', 'ضع ذلك من يدك.'],
+  ['That night, the street was empty. (narration)', 'وخلا الطريق تلك الليلة.', 'أقفر الشارع في تلك الليلة.', 'كان الشارع خاليًا ليلتها.', 'لا أحد في الشارع تلك الليلة.', 'وكان الشارع خاليًا، كما يليق بليلة كهذه.', 'لم يكن في الشارع أحد ليلتها.'],
+];
+const forksOf = (school) => { const at = Object.keys(PEN_SCHOOLS).indexOf(school) + 1; return at ? FORKS.map((f) => ({ source: f[0], arabic: f[at] })) : []; };
+const BOOK_PROMPT = `A comic is about to be translated into Arabic, and you decide whose hand it will be translated by. Every work deserves its own translator: someone chosen for this one story, whose Arabic a reader would recognise with the names covered. Arabic teams fail when a sword epic, a quiet family drama and a loud comedy all come out in the same correct, neutral فصحى. You receive the title (if you know the work, use what you know of its tone and its people) and some of its lines. Write the working book that every page of this work will be translated from. Everything stays فصحى, never dialect: the hands differ in height, length, rhythm, word stock, irony and in what they leave unsaid.
+
+Work inside out: hear how an Arab novelist of exactly this kind of story would write its dialogue, then record it as choices another translator could follow blindly. A choice is concrete («الجملة ثلاث كلمات أو أربع، بلا حروف ربط»، «السؤال بالهمزة لا بهل»). Praise and genre words («أسلوب مشوّق»، «مناسب للأكشن») are not choices.
 - genre: the closest world.
-- world: one short Arabic sentence: where we are and what the stakes feel like.
-- narrator: one short Arabic sentence on how its narration should sound (rhythm, distance, warmth or cold), with nothing generic.
-- register: one short Arabic sentence on how people speak here: formality, how titles and address work, how rough the insults run. Always فصحى, never dialect.
-- voices: up to eight named characters (name exactly as in the character list, in its original spelling) whose way of speaking is clear from the lines, each in three to eight Arabic words (بارد مقتضب، يسخر حين يخاف). Leave out anyone you cannot judge. presence: how a human letterer would hear them in every line: plain for nearly everyone, heroes included; lord for a true villain or someone before whom the others lower their eyes; inhuman for a monster, spirit or machine.
-- quiet: true only for a restrained, everyday drama (illness, family, grief, slow life) whose letters should never change face, so that the words do all the work; false for anything with battles, powers, comedy or spectacle.
-If an earlier note is given, refine it; keep what still holds.`;
-const PROFILE_SCHEMA = strictObject({
-  genre: { type: 'string', enum: [...LUNA_GENRES] }, world: { type: 'string' }, narrator: { type: 'string' }, register: { type: 'string' },
-  voices: listOf({ name: { type: 'string' }, voice: { type: 'string' }, presence: { type: 'string', enum: ['plain', 'lord', 'inhuman'] } }),
-  quiet: { type: 'boolean' },
+- quiet: true for a realistic, restrained story whose weight is in ordinary people's words (family, illness, grief, first love, slow life, an intimate film-like drama), even when it holds tears, a quarrel, a joke or one strange turn. false when battles, powers, horror, gags or spectacle are what people come for.
+- hand: two or three short Arabic sentences: who this translator is on the page. Height of the language, length and shape of sentences, connectors kept or dropped, how a question is asked, where the warmth or the bite lives.
+- narrator: one Arabic sentence: the narration's own voice, person, tense and rhythm.
+- manners: one Arabic sentence: how people address each other here, what happens to titles and honorifics, how insults and oaths sound.
+- names: one Arabic sentence: what is transliterated and what is translated here (places, techniques, organisations, food, school or army terms).
+- avoid: up to five Arabic words or turns that would betray another kind of story in this one.
+- daily: these everyday things, each as this work's people would most often say it, at most four Arabic words, in the same order: ${DAILY.join(' / ')}. This is where every hand sounds alike unless it chooses: a warrior does not apologise in the words of a schoolboy, and a comedian does not say yes like a judge. Neutral where neutral is this work's truth.
+- voices: up to eight named people (name exactly as in the character list or the lines, original spelling) whose speech is clear. voice: in at most twelve Arabic words, what makes a line theirs with the name covered: length of sentence, favourite kind of word, how they get angry or tease. habit: a turn they repeat, in Arabic, or null. presence: how a human letterer would hear them in every line: plain for nearly everyone, heroes included; lord for a true villain or someone before whom the others lower their eyes; inhuman for a monster, spirit or machine.
+- phrases: up to eight expressions, forms of address, techniques or running jokes that come back in this story, with the one Arabic rendering they will always have. Not personal names.
+- school: the nearest of these schools of Arabic prose for this work's dialogue: ${Object.entries(PEN_SCHOOLS).map(([k, v]) => `${k} (${v})`).join('; ')}. Judge by how its people talk, not by its setting: a modern gang boss in a palace is still street. Your hand, below, is one particular writer inside that school.
+- salt: five or six small Arabic words or turns of attitude that this translator reaches for, the kind that carry a voice without adding a fact, and that the other kinds of story would not use. From the range an Arab writer has: إنما، قطّ، حسبك، أنّى، هيهات، أيا كان / ربما، على الأقل، هكذا فقط، لا أدري / أصلًا، بالضبط، بالمناسبة، بحقك، يا سلام، طبعًا / لو تكرّمت، على ما يبدو، لا بأس.
+- samples: six to eight of the lines you were given (source copied exactly), the ones that show the hand best, each in the Arabic only this translator would write. Rewrite the plain draft freely if one is given. These lines will be the tuning fork for every page: natural, spoken, exact in meaning, nothing added.
+If an earlier book is given, it is already on the reader's pages: keep everything that holds, word for word, and only add what the new lines teach or correct what they prove wrong.`;
+const BOOK_SCHEMA = (faces) => strictObject({
+  genre: { type: 'string', enum: [...LUNA_GENRES] }, quiet: { type: 'boolean' }, school: { type: 'string', enum: Object.keys(PEN_SCHOOLS) },
+  hand: { type: 'string' }, narrator: { type: 'string' }, manners: { type: 'string' }, names: { type: 'string' }, avoid: { type: 'array', items: { type: 'string' } },
+  daily: { type: 'array', items: { type: 'string' } }, salt: { type: 'array', items: { type: 'string' } },
+  voices: listOf({ name: { type: 'string' }, voice: { type: 'string' }, habit: nullable('string'), presence: { type: 'string', enum: ['plain', 'lord', 'inhuman'] } }),
+  phrases: listOf({ source: { type: 'string' }, arabic: { type: 'string' } }),
+  samples: listOf({ source: { type: 'string' }, arabic: { type: 'string' } }),
+  ...(faces.length ? { faces: { type: 'array', items: { type: 'string', enum: faces.map((f) => f.id) } } } : {}),
 });
+/** أحدث صيغة للدفتر: عمل دفتره أقدم أو طابعه القديم وحده يُبنى له دفتر. */
+export const BOOK_VERSION = 1;
+const BOOK_EFFORT = 'medium';
+const BOOK_LIMITS = { voices: 16, phrases: 24, samples: 10 };
 
 /** نداء خلفي يرجع JSON واحدًا كاملًا. `value` فارغة إن تعذّر، والكلفة مسجّلة في الحالين. */
-async function askJson({ prompt, content, name, schema, images = 0, tier, model, call }) {
+async function askJson({ prompt, content, name, schema, images = 0, tier, model, call, effort = 'low', limit = 3000 }) {
   let response;
   try {
     response = await call({
-      model, store: false, stream: true, stream_options: { include_obfuscation: false }, reasoning: { effort: 'low' }, max_output_tokens: 3000,
+      model, store: false, stream: true, stream_options: { include_obfuscation: false }, reasoning: { effort }, max_output_tokens: limit,
       input: [{ role: 'developer', content: [{ type: 'input_text', text: prompt }] }, { role: 'user', content }],
       prompt_cache_options: { mode: 'explicit' },
       text: { format: { type: 'json_schema', name, schema, strict: true } },
@@ -797,25 +994,86 @@ async function askJson({ prompt, content, name, schema, images = 0, tier, model,
 }
 
 /**
- * يبني طابع العمل من صفحات تُرجمت: `lines` ‏`[{ source, arabic }]`. يُنادى في الخلفية بعد أول دفعة، ثم مرة
- * كلما كثرت الصفحات. يرجع `{ genre, notes, voices, usd }`، أو `{ usd }` وحده إن تعذّر.
+ * يبني دفتر العمل: `lines` ‏`[{ source, arabic? }]` (الأصل وحده يكفي، فيُبنى مع أول دفعة لا بعدها). `faces`: مكتبة خط
+ * الحوار ‏`[{ id, note }]`. يرجع `{ book, usd }`، أو `{ usd }` وحده إن تعذّر. النداء خلفي: لا فقاعة تنتظره.
  */
-export async function buildLunaProfile({ title, lines, earlier = null, characters = [], tier = null, model = LUNA_MODEL, call }) {
+export async function buildLunaBook({ title, lines, earlier = null, characters = [], faces = [], effort = BOOK_EFFORT, tier = null, model = LUNA_MODEL, call }) {
   const text = [
     `Work: ${title ?? 'unknown'}.`,
-    earlier ? `Earlier note:\n${earlier}` : null,
+    earlier ? `Earlier book:\n${JSON.stringify({ ...earlier, v: undefined, face: undefined, builds: undefined })}` : null,
     characters.length ? `Characters: ${characters.map((c) => `${c.name} (${c.arabic}${c.gender && c.gender !== 'unknown' ? `, ${c.gender}` : ''})`).join('، ')}` : null,
-    `Lines:\n${lines.slice(0, 80).map((l) => `- ${JSON.stringify(readableCase(l.source))} ⇒ ${l.arabic}`).join('\n')}`,
+    faces.length ? `faces: the three typefaces this work's dialogue could wear for its whole life, best first. They must read comfortably for hours and belong to this story's world, not to a mood:\n${faces.map((f) => `- ${f.id}: ${f.note}`).join('\n')}` : null,
+    `Lines:\n${lines.slice(0, 120).map((l) => `- ${JSON.stringify(readableCase(l.source))}${l.arabic ? ` ⇒ ${l.arabic}` : ''}`).join('\n')}`,
   ].filter(Boolean).join('\n\n');
-  const { usd, value: p } = await askJson({ prompt: PROFILE_PROMPT, content: [{ type: 'input_text', text }], name: 'work_character', schema: PROFILE_SCHEMA, tier, model, call });
-  if (!p) return { usd };
-  const notes = [['العالم', p.world], ['الراوي', p.narrator], ['الكلام', p.register]].flatMap(([name, value]) => (trimmed(value, 220) ? [`- ${name}: ${trimmed(value, 220)}`] : [])).join('\n');
-  if (!notes) return { usd };
+  const { usd, value } = await askJson({ prompt: BOOK_PROMPT, content: [{ type: 'input_text', text }], name: 'work_book', schema: BOOK_SCHEMA(faces), tier, model, call, effort, limit: 12000 });
+  const book = value && cleanBook(value, characters, faces);
+  return book ? { usd, book: { ...book, seed: title ?? '' } } : { usd };
+}
+
+/** عامية تتسلل إلى دفتر تنتشر في العمل كله (قيس: «ما توقعتك تجي»). */
+const DIALECT = /(?<![\p{L}])(?:وش|ليش|ايش|إيش|شلون|كيفك|مو|موب|مش|هيك|هلأ|هلق|الحين|دحين|شو|بدي|بدك|عايز|عاوز|كده|كدا|إحنا|احنا|لسه|لسا|زي|برضو|جاي|تجي|يجي|أجي|زلمة|معليش|منيح|كويس|ماشي|طب)(?![\p{L}])/u;
+const arabicOnly = (value, max) => { const v = trimmed(value, max); return v && /[\u0600-\u06FF]/.test(v) && !/[A-Za-z]{2,}/.test(v) && !DIALECT.test(v) ? v : null; };
+/** ما يدخل الدفتر: عربي حيث يجب، ولا اسم يُخترع، ولا وجه خط من خارج المكتبة. */
+function cleanBook(raw, characters, faces) {
+  const hand = arabicOnly(raw.hand, 500);
+  if (!hand) return null;
+  const pairs = (list, max) => (Array.isArray(list) ? list : []).flatMap((p) => { const [source, arabic] = [trimmed(p?.source, 200), arabicOnly(p?.arabic, 240)]; return source && arabic ? [{ source, arabic: tidyArabic(arabic) }] : []; }).filter((p) => godFine(p.source, p.arabic)).slice(0, max);
   return {
-    usd, notes, genre: LUNA_GENRES.includes(p.genre) ? p.genre : null,
-    voices: (p.voices ?? []).slice(0, 8).flatMap((v) => (trimmed(v.name, 120) && trimmed(v.voice, 120) ? [{ name: characters.find((c) => sameName(c.name, v.name) || sameName(c.arabic, v.name))?.name ?? trimmed(v.name, 120), voice: trimmed(v.voice, 120), presence: ['lord', 'inhuman'].includes(v.presence) ? v.presence : null }] : [])),
-    quiet: p.quiet === true,
+    v: BOOK_VERSION, genre: LUNA_GENRES.includes(raw.genre) ? raw.genre : null, quiet: raw.quiet === true, school: PEN_SCHOOLS[raw.school] ? raw.school : 'bare', hand,
+    narrator: arabicOnly(raw.narrator, 240), manners: arabicOnly(raw.manners, 240), names: trimmed(raw.names, 240),
+    avoid: (Array.isArray(raw.avoid) ? raw.avoid : []).flatMap((w) => arabicOnly(w, 40) ?? []).slice(0, 5),
+    salt: (Array.isArray(raw.salt) ? raw.salt : []).flatMap((w) => arabicOnly(w, 30) ?? []).slice(0, 6),
+    daily: Object.fromEntries(DAILY.flatMap((en, i) => { const ar = arabicOnly(raw.daily?.[i], 60); return ar ? [[en, ar]] : []; })),
+    voices: (raw.voices ?? []).slice(0, 8).flatMap((v) => (trimmed(v.name, 120) && arabicOnly(v.voice, 160) ? [{ name: characters.find((c) => sameName(c.name, v.name) || sameName(c.arabic, v.name))?.name ?? trimmed(v.name, 120), voice: arabicOnly(v.voice, 160), habit: arabicOnly(v.habit, 60), presence: ['lord', 'inhuman'].includes(v.presence) ? v.presence : null }] : [])),
+    phrases: pairs(raw.phrases, 8), samples: pairs(raw.samples, 8),
+    faces: [...new Set(Array.isArray(raw.faces) ? raw.faces : [])].filter((id) => faces.some((f) => f.id === id)).slice(0, 3),
   };
+}
+const godFine = (source, arabic) => validateGodTranslation(source, arabic);
+
+/**
+ * الدفتر يكبر ولا يتبدل: ما ثبت من صوت أو عبارة أو خط يبقى حرفًا، والجديد يُضاف. الوصف نفسه يُصحَّح مرة واحدة: أول بناء من
+ * صفحات قليلة، والثاني من فصل كامل، ثم يثبت.
+ */
+export function growBook(old, found) {
+  if (!old || old.v !== BOOK_VERSION) return { ...found, builds: 1 };
+  const settled = (old.builds ?? 1) >= 2;
+  const from = settled ? old : found;
+  const join = (key, same) => [...old[key], ...found[key].filter((x) => !old[key].some((y) => same(x, y)))].slice(0, BOOK_LIMITS[key]);
+  const samePhrase = (x, y) => squash(x.source) === squash(y.source);
+  return {
+    v: BOOK_VERSION, builds: (old.builds ?? 1) + 1, genre: from.genre ?? old.genre, quiet: from.quiet,
+    hand: from.hand, narrator: from.narrator ?? old.narrator, manners: from.manners ?? old.manners, names: from.names ?? old.names, avoid: from.avoid.length ? from.avoid : old.avoid,
+    daily: settled ? old.daily : { ...found.daily, ...old.daily }, school: old.school, seed: old.seed, salt: settled || !found.salt.length ? old.salt : found.salt,
+    voices: join('voices', (x, y) => sameName(x.name, y.name)), phrases: join('phrases', samePhrase), samples: join('samples', samePhrase),
+    faces: old.faces.length ? old.faces : found.faces, ...(old.face ? { face: old.face } : {}),
+  };
+}
+
+/** متى يُبنى ومتى يكبر: مع أول كلام يكفي، ثم بعد نحو فصل، ثم كلما تضاعف المقروء أربع مرات. */
+export const bookDue = ({ book, pages, builtAt }) => !book || book.v !== BOOK_VERSION || pages >= Math.max(24, (builtAt ?? 0) * 4);
+
+/** خط الحوار للعمل: أول اختيارات الدفتر غير المستعمل في الأعمال القريبة، وإلا أقلها استعمالًا. */
+export function pickFace(faces, taken = []) {
+  const uses = (id) => taken.filter((t) => t === id).length;
+  return [...(faces ?? [])].sort((a, b) => uses(a) - uses(b))[0] ?? null;
+}
+
+function bookText(book, sources) {
+  const text = ` ${sources.map((x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')).join(' ')} `;
+  const turns = habitsOf(book.school, book.seed);
+  const phrases = book.phrases.filter((p) => text.includes(String(p.source).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()));
+  return [
+    `This work has its own translator, and on these pages you are that person. The book you work from:`,
+    `- Hand: ${book.hand}`,
+    book.narrator ? `- Narration: ${book.narrator}` : null, book.manners ? `- Manners: ${book.manners}` : null, book.names ? `- Names: ${book.names}` : null,
+    book.avoid?.length ? `- Never here: ${book.avoid.join('، ')}` : null,
+    Object.keys(book.daily ?? {}).length ? `- Everyday words in this work's mouth (bend them to the speaker's sex, number and mood): ${Object.entries(book.daily).map(([en, ar]) => `${en} → ${ar}`).join(' | ')}` : null,
+    turns.length ? `- Turns of this hand. Whenever a line calls for the first shape, build it in the second (same meaning, bent to who speaks to whom), unless it would sound forced in that mouth: ${turns.map(([a, ours]) => `«${a}» → «${ours}»`).join(' | ')}` : null,
+    book.salt?.length ? `- Its salt, in about one line of four, where the original's tone has room for it; never as an added fact, and never bending a statement into a question or a doubt: ${book.salt.join('، ')}` : null,
+    phrases.length ? `- Always the same: ${phrases.map((p) => `${JSON.stringify(p.source)} → ${p.arabic}`).join(' | ')}` : null,
+    `- Lines already in this hand. Hear them before you write: they outrank the team's reference translations, and on a line no list covers they show how far from the neutral sentence this hand stands, with the meaning intact:\n${[...forksOf(book.school), ...(book.samples ?? [])].map((p) => `  ${JSON.stringify(p.source)} → ${p.arabic}`).join('\n')}`,
+  ].filter(Boolean).join('\n');
 }
 
 // ───────────── هوية بصرية: لون كل شخصية وعائلة ─────────────
