@@ -6,8 +6,8 @@
  */
 import { adultTitle } from './adult-filter.js';
 
-/** رقم تطبيق VANTARA في Discord Developer Portal. ليس سرًا. فارغ: الميزة لا تظهر، فلا زر لا يعمل. */
-export const DISCORD_APP_ID = '';
+/** رقم تطبيق VANTARA في Discord Developer Portal (تطبيق المالك). ليس سرًا. فارغ: الميزة لا تظهر، فلا زر لا يعمل. */
+export const DISCORD_APP_ID = '1587912797319331985';
 
 const KEY = 'vantara.discord.v1';
 export function readDiscord(storage = globalThis.localStorage) {
