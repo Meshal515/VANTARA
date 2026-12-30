@@ -15,7 +15,7 @@
  */
 
 import { LETTERING_SCHEMA, normalizeLettering, validateGodTranslation, safeGodTranslation, type LetteringStyle } from './translation-lettering.ts';
-import { LUNA_EXAMPLES, LUNA_STYLE_RULES, lunaCostOf, matchSaved, placeOf, type LunaUsage } from '../../../apps/web/lib/luna-core.js';
+import { LUNA_EXAMPLES, LUNA_STYLE_RULES, lunaCostOf, leftOf, matchSaved, placeOf, type LunaUsage } from '../../../apps/web/lib/luna-core.js';
 import type { D1Database, D1PreparedStatement, Env } from './types.ts';
 
 /** يُرفع حين تتغير التعليمات تغييرًا يستحق ترجمة جديدة. */
@@ -662,6 +662,8 @@ export interface TextRegionIn {
   room?: number;
   /** موضعها بالألف من الصفحة: به تُعرف مقصوصة محفوظة تغيّر معرّفها. */
   at?: number[] | null;
+  /** قراءة ثانية: `review` مراجعة الجهاز نفسه، و`touch` ضغطة القارئ على ما تُرك. المحفوظ القديم لا يجيب عنها. */
+  reread?: 'review' | 'touch';
 }
 export interface TextRegionOut {
   id: string;
@@ -683,7 +685,7 @@ export function cleanTextRegionsIn(raw: unknown, width: number, height: number):
     seen.add(id);
     // كل إحداثي على محوره: x بعرض الصورة، y بارتفاعها
     const box = Array.isArray(r.box) && r.box.length === 4 ? (r.box.map((v, i) => clampInt(v, 0, i % 2 === 0 ? width : height)) as [number, number, number, number]) : ([0, 0, 0, 0] as [number, number, number, number]);
-    out.push({ id, source: typeof r.source === 'string' ? r.source.trim().slice(0, 2000) : '', kind: typeof r.kind === 'string' ? r.kind.slice(0, 20) : 'speech', box, ...(typeof r.confidence === 'number' && r.confidence >= 0 && r.confidence <= 1 ? { conf: r.confidence } : {}), ...(Number.isInteger(r.crop) && Number(r.crop) > 0 && Number(r.crop) <= MAX_TEXT_REGIONS ? { crop: Number(r.crop) } : {}), ...(Number.isInteger(r.room) && Number(r.room) >= 4 && Number(r.room) <= 600 ? { room: Number(r.room) } : {}), at: placeOf(box, width, height) });
+    out.push({ id, source: typeof r.source === 'string' ? r.source.trim().slice(0, 2000) : '', kind: typeof r.kind === 'string' ? r.kind.slice(0, 20) : 'speech', box, ...(typeof r.confidence === 'number' && r.confidence >= 0 && r.confidence <= 1 ? { conf: r.confidence } : {}), ...(Number.isInteger(r.crop) && Number(r.crop) > 0 && Number(r.crop) <= MAX_TEXT_REGIONS ? { crop: Number(r.crop) } : {}), ...(Number.isInteger(r.room) && Number(r.room) >= 4 && Number(r.room) <= 600 ? { room: Number(r.room) } : {}), at: placeOf(box, width, height), ...(r.reread === 'review' || r.reread === 'touch' ? { reread: r.reread } : {}) });
   }
   return out;
 }
@@ -874,7 +876,7 @@ export async function handleTranslateText(request: Request, env: TranslationEnv,
             `INSERT INTO translation_pages (page_hash, engine, series_ref, chapter_key, page_index, source_lang, width, height, regions_json, summary, created_by, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (page_hash, engine) DO UPDATE SET regions_json = excluded.regions_json, summary = COALESCE(translation_pages.summary, excluded.summary)`,
-          ).bind(pageHash, engine, seriesRef, chapterKey, pageIndex, sourceLang, width, height, JSON.stringify(withRest(rest, merged)), summary, userId, now),
+          ).bind(pageHash, engine, seriesRef, chapterKey, pageIndex, sourceLang, width, height, JSON.stringify(withRest(rest, merged.map((r) => (leftOf(r) ? { ...r, left: leftOf(r) } : r)))), summary, userId, now),
           // الإصلاح لا يُحسب صفحة (لم يُحجز منها)، لكن تكلفته تُسجَّل في سقف الشهر
           ...ticket.settle(incurredUsd),
           ...(repairing || deps.deferMemory ? [] : memoryStatements(env.DB, seriesRef, parsed, now, chapterKey, pageIndex)),

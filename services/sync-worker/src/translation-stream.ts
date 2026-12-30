@@ -36,11 +36,16 @@ interface Job {
   regions: LunaRegionIn[];
   image: string | null;
   sheet: string | null;
+  /** بقية سطور الصفحة حين يُطلب بعضها وحده: سياق لا يُرد. */
+  beside: string[];
   saved: LunaRegionOut[] | null;
   row: SavedPage | null;
   /** ما دُفع للصفحة ولم يطلبه هذا الجهاز: يبقى محفوظًا لمن يطلبه. */
   rest: LunaRegionOut[];
 }
+
+/** صفحة محفوظة يُطلب منها ناقص أو قراءة ثانية: ليست صفحة جديدة من الحصة. */
+const repairing = (job: Job) => Boolean(job.saved) || Boolean(job.row && job.regions.every((r) => r.reread));
 
 const MEDIA = new Set(['image/jpeg', 'image/webp', 'image/png']);
 const LANGS = new Set(['en', 'ja', 'ko', 'zh', 'auto']);
@@ -208,7 +213,7 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
     send({ t: 'page', pageHash: job.hash, pageIndex: job.index, status, body: status === 200 ? { ...body, work: { genre: profile?.genre ?? null, looks: looksOf(profile), quiet: Boolean(profile?.quiet), face: bookOf(profile)?.face ?? null } } : body });
   };
   const sendRegions = (job: Job, regions: LunaRegionOut[]) => {
-    for (const r of regions) send({ t: 'region', pageHash: job.hash, id: r.id, arabic: r.arabic, kind: r.kind, mood: r.mood ?? 'calm', emphasis: r.emphasis ?? [], ...(r.lang ? { source: r.source, lang: r.lang } : {}) });
+    for (const r of regions) send({ t: 'region', pageHash: job.hash, id: r.id, arabic: r.arabic, kind: r.kind, mood: r.mood ?? 'calm', emphasis: r.emphasis ?? [], ...(r.left ? { left: r.left } : {}), ...(r.lang ? { source: r.source, lang: r.lang } : {}) });
   };
   const finishSaved = (job: Job, row: SavedPage, regions: LunaRegionOut[]) => finish(job, 200, { engine: row.engine, cached: true, regions, summary: row.summary });
   /** يطابق المحفوظ بمناطق الطلب. صحيح = اكتملت الصفحة. ناقص يبقى في `job.saved` ليُسأل عن ناقصه. */
@@ -238,6 +243,7 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
       regions: width && height ? (cleanTextRegionsIn(p['regions'], width, height) as LunaRegionIn[]).filter((r) => r.source || (r.crop && sheetOf(p['sheet']))) : [],
       image: media && data ? `data:${media};base64,${data}` : null,
       sheet: sheetOf(p['sheet']),
+      beside: (Array.isArray(p['beside']) ? (p['beside'] as Raw[]) : []).slice(0, 40).flatMap((r) => (typeof r?.['source'] === 'string' && r['source'].trim() ? [r['source'].trim().slice(0, 300)] : [])),
     };
     open.set(job.hash, job);
     if (!media || !width || !height) finish(job, 400, { error: 'bad_image' });
@@ -353,13 +359,13 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
     const keepSaved = (list: Job[], status: number, body: Raw) => {
       for (const job of list) if (job.saved && job.row) finishSaved(job, job.row, job.saved); else finish(job, status, body);
     };
-    const repairs = jobs.filter((job) => job.saved);
+    const repairs = jobs.filter(repairing);
     let asked = jobs;
     let fresh = jobs.length - repairs.length;
     let ticket = await admit(env, userId, now, chapterKey, fresh, RESERVE_USD * asked.length);
     if (ticket instanceof Response && fresh && repairs.length) {
       // الحصة لا تمنع إكمال صفحة محفوظة ناقصة: سقف الشهر وحده يمنعه
-      keepSaved(jobs.filter((job) => !job.saved), ticket.status, (await ticket.json()) as Raw);
+      keepSaved(jobs.filter((job) => !repairing(job)), ticket.status, (await ticket.json()) as Raw);
       asked = repairs;
       fresh = 0;
       ticket = await admit(env, userId, now, chapterKey, 0, RESERVE_USD * asked.length);
@@ -376,7 +382,7 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
       const chapterNumber = first['chapterNumber'] != null && Number.isFinite(Number(first['chapterNumber'])) ? Number(first['chapterNumber']) : null;
       const before = pages.find((p) => p['pageHash'] === ordered[0]!.hash)?.['before'];
       const result = await runLunaGroup({
-        pages: ordered.map((job) => ({ key: job.hash, number: job.index + 1, regions: job.regions, ...(job.saved ? { saved: job.saved } : {}), ...(job.image ? { image: job.image } : {}), ...(job.sheet ? { sheet: job.sheet } : {}) })),
+        pages: ordered.map((job) => ({ key: job.hash, number: job.index + 1, regions: job.regions, ...(job.saved ? { saved: job.saved } : {}), ...(job.image ? { image: job.image } : {}), ...(job.sheet ? { sheet: job.sheet } : {}), ...(job.beside.length ? { beside: job.beside } : {}) })),
         context: {
           seriesTitle: text(first['seriesTitle'], 200),
           chapterNumber,
@@ -432,7 +438,7 @@ async function translateGroup(pages: Raw[], options: { background: boolean; urge
         ).bind(JSON.stringify(heard), seriesRef).run().catch(() => null);
       }
 
-      const unused = failed.filter((f) => !f.job.saved).length;
+      const unused = failed.filter((f) => !repairing(f.job)).length;
       const statements = [
         env.DB.prepare(
           `INSERT INTO translation_pages (page_hash, engine, series_ref, chapter_key, page_index, source_lang, width, height, regions_json, summary, created_by, created_at)

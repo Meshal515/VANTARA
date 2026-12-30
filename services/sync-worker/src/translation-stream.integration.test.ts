@@ -165,7 +165,7 @@ describe('streamed page batches', () => {
     // بلا lettering: الأسلوب من الجهاز ولا ينتظر الرد
     expect(body.regions).toEqual([
       { id: 'r0', source: 'STOP NOW!', kind: 'speech', arabic: 'توقف الآن!', lang: 'en', speaker: 'Jin', mood: 'shout', emphasis: ['الآن'] },
-      { id: 'r1', source: 'BOOM', kind: 'sfx', arabic: null, lang: 'en', speaker: null, mood: 'calm', emphasis: [] },
+      { id: 'r1', source: 'BOOM', kind: 'sfx', arabic: null, left: 'effect', lang: 'en', speaker: null, mood: 'calm', emphasis: [] },
     ]);
   });
 });
@@ -492,6 +492,41 @@ describe('nothing foreign stays in a bubble', () => {
     silent = true;
     expect(regionsOf(await run(env, [page(1, ['YUTA...!'])], gpt.fetch)).map((e) => [e.kind, e.arabic])).toEqual([['speech', 'يوتا…!']]);
   });
+  it('what is left is left on purpose and says why: no second question, now or on another device', async () => {
+    const { env } = setup();
+    const left: Record<string, string> = { 'Krakoom': 'sfx', 'Nikos': 'logo', 'Coffee': 'decor', 'MangaHive.to': 'watermark', 'Translator: Rin': 'credit' };
+    const gpt = luna((asked) => ({ lines: asked.map((a) => row(a.i, left[a.source] ? '' : `ترجمة ${a.source}`, last(a.source), left[a.source] ?? 'speech')) }));
+    const art = page(0, Object.keys(left));
+    art.regions.forEach((r) => { r.kind = 'free'; });
+    const events = await run(env, [art], gpt.fetch);
+    const seen = (list: Event[]) => pagesOf(list)[0]!.body!.regions!.map((r) => [r.kind, r.arabic, (r as { left?: string }).left]);
+    const want = [['sfx', null, 'effect'], ['sign', null, 'logo'], ['sign', null, 'decor'], ['credit', null, 'watermark'], ['credit', null, 'credit']];
+    expect(seen(events)).toEqual(want);
+    expect(regionsOf(events).map((e) => (e as { left?: string }).left)).toEqual(['effect', 'logo', 'decor', 'watermark', 'credit']);
+    expect(seen(await run(env, [art], gpt.fetch, {}, other))).toEqual(want);
+    expect(gpt.calls).toHaveLength(1);
+  });
+  it('words over the art that look like talk get a second look before they are left; the second answer stands', async () => {
+    const { env } = setup();
+    const gpt = luna((asked, call) => ({ lines: asked.map((a) => (call === 1 || a.source === 'Summer sale, everything must go!' ? row(a.i, '', last(a.source), 'decor') : row(a.i, `ترجمة ${a.source}`, last(a.source)))) }));
+    const art = page(0, ["DON'T GO.", 'SUMMER SALE, EVERYTHING MUST GO!', 'COFFEE']);
+    art.regions.forEach((r) => { r.kind = 'free'; });
+    expect(pagesOf(await run(env, [art], gpt.fetch))[0]!.body!.regions!.map((r) => [r.arabic, (r as { left?: string }).left ?? null])).toEqual([["ترجمة Don't go.", null], [null, 'decor'], [null, 'decor']]);
+    expect(gpt.calls.map((c) => askedOf(c).map((a) => a.source))).toEqual([["Don't go.", 'Summer sale, everything must go!', 'Coffee'], ["Don't go.", 'Summer sale, everything must go!']]);
+    expect(pagesOf(await run(env, [art], gpt.fetch))[0]!.body!.cached).toBe(true);
+    expect(gpt.calls).toHaveLength(2);
+  });
+  it('a page saved before reasons existed: talk over the art that was silently dropped is asked once, real effects are not', async () => {
+    const { env } = setup();
+    const art = page(0, ['HE NEVER CAME BACK.', 'KRAKOOM']);
+    art.regions.forEach((r) => { r.kind = 'free'; });
+    await env.DB.prepare("INSERT INTO translation_pages (page_hash, engine, series_ref, chapter_key, page_index, source_lang, width, height, regions_json, summary, created_by, created_at) VALUES (?, ?, 'ext:work', 'work#1', 0, 'en', 800, 1200, ?, NULL, ?, 0)")
+      .bind(art.pageHash, textEngineOf(env), JSON.stringify(art.regions.map((r) => ({ id: r.id, source: r.source, kind: 'sfx', arabic: null, speaker: null }))), user).run();
+    const gpt = luna(plain);
+    expect(pagesOf(await run(env, [art], gpt.fetch))[0]!.body!.regions!.map((r) => r.arabic)).toEqual(['ترجمة He never came back.', null]);
+    await run(env, [art], gpt.fetch);
+    expect(gpt.calls.map((c) => askedOf(c).length)).toEqual([1]);
+  });
   it('a father telling a guest about the past is talking: remembrance keeps its face for whoever is alone', async () => {
     const { env } = setup();
     const gpt = luna((asked) => ({ lines: asked.map((a) => row(a.i, 'نص', last(a.source), a.i === 2 ? 'narration' : 'speech', a.i === 3 ? 'epic' : 'memory')) }));
@@ -573,6 +608,37 @@ describe('any language: what the device cannot read, Luna reads', () => {
     whole.regions.push(crop('k1', 1, 900) as unknown as (typeof whole.regions)[number]);
     expect(pagesOf(await run(env, [whole], read))[0]!.body).toMatchObject({ cached: true, regions: [{ id: 'r0' }, { id: 'r1' }, { id: 'k1', arabic: 'عربي 3' }] });
     expect([gpt.calls.length, seen.length]).toEqual([1, 1]);
+  });
+
+  it('a second reading replaces the first answer instead of hearing it again, and the next member does not pay for it', async () => {
+    const { env, db } = setup();
+    const gpt = reader();
+    await run(env, [page(0, [], { sheet: SHEET, regions: [crop('k1', 1, 600), crop('k2', 2, 100)] })], eyes(gpt, {}));
+    const [pages, usage] = ['SELECT pages AS n FROM translation_usage', "SELECT regions_json AS n FROM translation_pages"];
+    expect(one(db, pages)?.n).toBe(1);
+    const again = (id: string, reread: string, y = 602) => page(0, [], { sheet: SHEET, beside: [{ id: 'r0', source: 'WHERE IS HE?' }], regions: [{ ...crop(id, 1, y), reread }] });
+    const touched = eyes(gpt, { 1: '가자.' });
+    const first = await run(env, [again('new', 'touch')], touched);
+    expect(pagesOf(first)[0]!.body!.regions).toMatchObject([{ id: 'new', arabic: 'عربي 3', kind: 'speech' }]);
+    // السياق يصل ولا يُسأل عنه، والقارئ يُقال له إن هذا مطلوب
+    expect(promptOf(seen.at(-1)!)).toContain('WHERE IS HE?'.charAt(0) + 'here is he?');
+    expect(promptOf(seen.at(-1)!)).toMatch(/^1 \[bubble, the reader asks for this one\]/m);
+    // ليست صفحة جديدة، والقديم خرج من المحفوظ، وجاره بقي
+    expect(one(db, pages)?.n).toBe(1);
+    expect((JSON.parse(String(one(db, usage)?.n)) as Array<{ id: string }>).map((r) => r.id)).toEqual(['k2', 'new']);
+    const calls = seen.length;
+    expect(pagesOf(await run(env, [again('other', 'touch')], touched, {}, other))[0]!.body!.regions).toMatchObject([{ id: 'other', arabic: 'عربي 3' }]);
+    expect(seen).toHaveLength(calls);
+  });
+  it('a review may leave it again and that settles it; a touch then still gets its meaning', async () => {
+    const { env } = setup();
+    const gpt = reader();
+    const ask = (reread: string, read: Record<number, string>) => run(env, [page(0, [], { sheet: SHEET, regions: [{ ...crop('k1', 1, 600), reread }] })], eyes(gpt, read));
+    await ask('review', {});
+    await ask('review', {});
+    expect(seen).toHaveLength(1);
+    expect(pagesOf(await ask('touch', { 1: 'COLA' }))[0]!.body!.regions).toMatchObject([{ arabic: 'عربي 4', kind: 'speech' }]);
+    expect(seen).toHaveLength(2);
   });
 
   it('a crop without its sheet, or an oversized sheet, is left out and never sent as an empty question', async () => {
