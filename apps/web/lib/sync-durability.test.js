@@ -311,6 +311,23 @@ describe('the full review of the mirror', () => {
     expect(app.sync.health().state).toBe('ok');
   });
 
+  it('a server restored from an older backup keeps syncing, and what it lost stays on this phone', async () => {
+    const { server, userId, app } = await signedIn();
+    for (const ref of ['ext:old', 'ext:lost-1', 'ext:lost-2']) app.sync.enqueue('library.add', { seriesRef: ref, seriesTitle: ref });
+    await app.sync.push({ force: true });
+    await app.sync.pull();
+    server.db.exec("DELETE FROM library WHERE series_ref LIKE 'ext:lost%'; UPDATE sync_state SET rev = (SELECT MAX(rev) FROM library)");
+    await app.sync.pull();
+    await settle(20);
+    app.sync.enqueue('library.add', { seriesRef: 'ext:after', seriesTitle: 'بعد' });
+    await app.sync.push({ force: true });
+    server.db.prepare("INSERT INTO library (user_id, series_ref, series_title, added_at, removed, rev) VALUES (?, 'ext:other-phone', 'x', 1, 0, 9000)").run(userId);
+    server.db.exec('UPDATE sync_state SET rev = 9000');
+    await app.sync.pull();
+    expect(app.sync.rows('library').map((r) => r.series_ref).sort()).toEqual(['ext:after', 'ext:lost-1', 'ext:lost-2', 'ext:old', 'ext:other-phone']);
+    expect(app.sync.health().state).toBe('ok');
+  });
+
   it('a review that keeps failing is asked less and less, also after a restart', async () => {
     const { server, dev, app } = await signedIn();
     app.kill();
