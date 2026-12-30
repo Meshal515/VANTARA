@@ -2,7 +2,7 @@
  * «المظهر» استوديو: المعاينة الحية هي الشاشة، والاختيارات تحتها (الجوال) أو بجانبها (الكمبيوتر). كل ضغطة تُحفظ وتظهر في
  * المعاينة فورًا، والصفحة لا تُبنى من جديد: الإطار الحي يبقى نفسه.
  */
-import { ACCENTS, BRAND_DEFAULT, HOME_STYLES, glassAvailable, homeStyleOf, preferenceSaved, readAppearance, shellOLED, stylesOf, workStyleOf } from '../appearance.js';
+import { ACCENTS, BRAND_DEFAULT, HOME_STYLES, glassAvailable, homeStyleOf, onAccent, preferenceSaved, readAppearance, shellOLED, stylesOf, workStyleOf } from '../appearance.js';
 import { readStructure, setUnifyContent, writeStructure } from '../experience.js';
 import { SECTION_LABEL, openSection, previewState, sectionTabs, setOpenSection, stage } from './kit.js';
 import { styleSketch } from './sketch.js';
@@ -108,6 +108,7 @@ export function renderAppearanceStudio(body, ctx) {
         b.setAttribute('aria-label', c.name);
         b.title = c.name;
         b.style.setProperty('--sw', c.hex);
+        b.style.color = onAccent(c.hex);
         b.innerHTML = glyph('check', { size: 18 });
         b.onclick = () => { if (!on) saveLook((x) => { const accent = { ...x.accent }; if (c.id) accent[target] = c.id; else delete accent[target]; return { accent }; }); };
         grid.append(b);

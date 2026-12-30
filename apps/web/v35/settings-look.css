@@ -116,9 +116,9 @@
 .v35 .ls-targets { display: flex; gap: 20px; }
 .v35 .ls-target { all: unset; min-height: 34px; display: inline-flex; align-items: center; font-size: 14.5px; font-weight: 700; color: var(--text-4); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .v35 .ls-target.is-on { color: var(--text-1); }
-.v35 .ls-color { all: unset; flex: none; display: grid; place-items: center; width: 46px; height: 46px; margin: 5px 0; border-radius: 50%; background: var(--sw); color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 120ms ease-out; }
+.v35 .ls-color { all: unset; flex: none; display: grid; place-items: center; width: 46px; height: 46px; margin: 5px 0; border-radius: 50%; background: var(--sw); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 120ms ease-out; }
 .v35 .ls-color:active { transform: scale(0.92); }
-.v35 .ls-color .icon { opacity: 0; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); }
+.v35 .ls-color .icon { opacity: 0; }
 .v35 .ls-color.is-on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px #f3f3f3; }
 .v35 .ls-color.is-on .icon { opacity: 1; }
 
