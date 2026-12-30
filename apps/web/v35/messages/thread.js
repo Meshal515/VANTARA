@@ -466,7 +466,7 @@ export function createThread(o) {
     if (!m.deleted) add('reply', 'رد', () => setReply(m.id));
     if (store.can.forward && !m.deleted) add('share', 'تحويل', () => o.onForward(m));
     if (m.type === 'text' && !m.deleted) add('copy', 'نسخ', () => navigator.clipboard?.writeText(m.body).then(() => ctx.toast('نُسخت'), () => ctx.toast('تعذّر النسخ')));
-    add('eyeOff', 'إخفاء عندي', () => store.remove(id, m, 'me'));
+    add('eyeOff', 'حذف عندي', () => store.remove(id, m, 'me'));
     if (store.canDelete(m) && !m.deleted) add('trash', 'حذف للجميع', () => store.remove(id, m, 'everyone'), true);
     menu.append(items);
     const origin = node.getBoundingClientRect();

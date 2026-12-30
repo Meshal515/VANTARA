@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { boot } from '../ui-qa/rig.mjs';
-import { closeFriends, mountFriends, readFriends } from './friends-stage.mjs';
+import { closeFriends, openLongGroup, mountFriends, readFriends } from './friends-stage.mjs';
 import { downloadHalf, failDownload, mountUpdate, readUpdate } from './update-stage.mjs';
 import { addonRows, measureLayout, closeBanner, closeMangaBanner, mountBanner, mountMangaBanner, openSeasons, quietPage, readBanner, readHome, readHomeRows, readMangaBanner } from './design-stage.mjs';
 import { recoverWatchJourney } from './watch-stage.mjs';
@@ -752,6 +752,9 @@ await journey('الأصدقاء (30 ديسمبر): المجلس يُفتح بل�
   if (sent.sent !== 1 || sent.value) fail('الرسالة لم تُرسل مرة واحدة أو بقيت في الخانة');
   await device.shell('input keyevent 4'); // تغلق لوحة المفاتيح وحدها
   await new Promise((r) => setTimeout(r, 600));
+  const long = steps.long = await page.evaluate(openLongGroup);
+  if (long.openMs > 1500 || long.items > 80) fail('المجموعة الطويلة تتأخر في الفتح أو تُرسم كلها');
+  if (!long.asleep || !long.same || !long.seen || long.moved > 4) fail('الرجوع لم يعد إلى المحادثة نفسها في مكانها');
   await page.evaluate(closeFriends);
   return steps;
 });

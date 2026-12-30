@@ -56,7 +56,7 @@ export function openFrameViewer(deps, ctx) {
   const face = ctx.fromAvatar ? Object.assign(el('img', 'fv-face'), { src: ctx.fromAvatar, alt: '' }) : el('span', 'fv-face avatar-letter', [...ctx.fromName][0] ?? '؟');
   const who = el('div', 'fv-who');
   const line = el('p');
-  line.append(el('bdi', 'fv-name', ctx.fromName), document.createTextNode(` أرسل ${ctx.toLabel} ${countLabel(stored.length, 'page')}`));
+  line.append(el('bdi', 'fv-name', ctx.fromName), document.createTextNode(` · ${countLabel(stored.length, 'page')} ${ctx.toLabel}`));
   who.append(face, line);
   intro.append(who);
   if (frame.message) {
@@ -78,7 +78,7 @@ export function openFrameViewer(deps, ctx) {
   if (deps.engine?.isAvailable?.()) {
     const full = el('button', 'btn btn-primary');
     full.type = 'button';
-    full.innerHTML = `${glyph('book')}<span>اقرأ الفصل كامل</span>`;
+    full.innerHTML = `${glyph('book')}<span>اقرأ الفصل كاملًا</span>`;
     full.onclick = () =>
       deps.readChapter({
         seriesRef: refForTitle(work.title ?? frame.series_title) ?? 'ext:عمل',
