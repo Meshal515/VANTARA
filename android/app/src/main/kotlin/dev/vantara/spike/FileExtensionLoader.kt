@@ -202,20 +202,8 @@ class FileExtensionLoader(private val context: Context) {
         }
 
         // ٥) الإنشاء. الأسماء مفصولة بفاصلة عند مصدرٍ متعدّد.
-        val sources = mutableListOf<Source>()
-        for (name in classNames.split(";", ",").map { it.trim() }.filter { it.isNotEmpty() }) {
-            val fq = if (name.startsWith(".")) spec.pkg + name else name
-            val instance = try {
-                loader.loadClass(fq).getDeclaredConstructor().newInstance()
-            } catch (t: Throwable) {
-                return Result.Fail("instantiate", "cannot construct $fq", t)
-            }
-            when (instance) {
-                is SourceFactory -> sources += instance.createSources()
-                is Source -> sources += instance
-                else -> return Result.Fail("instantiate", "$fq is neither Source nor SourceFactory")
-            }
-        }
+        val (sources, failure) = instantiateSources(spec.pkg, classNames, loader::loadClass)
+        if (failure != null) return failure
 
         val catalogue = sources.filterIsInstance<CatalogueSource>()
         if (catalogue.isEmpty()) {
@@ -260,6 +248,27 @@ class FileExtensionLoader(private val context: Context) {
         /** ملف يُكتب الآن (`.part` حديث) لا يُحذف تحت كاتبه: تنظيف إصدار كان يُفشل تثبيتًا جاريًا للحزمة نفسها. */
         internal fun prunable(name: String, modifiedAt: Long, keep: Set<String>, now: Long): Boolean =
             if (name.endsWith(".part")) now - modifiedAt > 10 * 60_000L else name.removeSuffix(".apk") !in keep
+
+        /**
+         * ينشئ مصادر الحزمة. كل ما يرميه كود الإضافة هنا (المُنشئ أو `createSources`) يعود [Result.Fail]: المستدعي
+         * يرجع بعده لآخر إصدار سليم. كان استثناء `createSources` يخرج كما هو فيتخطى الرجوع، فيبقى التحديث التالف بلا بديل.
+         */
+        internal fun instantiateSources(pkg: String, classNames: String, load: (String) -> Class<*>): Pair<List<Source>, Result.Fail?> {
+            val sources = mutableListOf<Source>()
+            for (name in classNames.split(";", ",").map { it.trim() }.filter { it.isNotEmpty() }) {
+                val fq = if (name.startsWith(".")) pkg + name else name
+                try {
+                    when (val instance = load(fq).getDeclaredConstructor().newInstance()) {
+                        is SourceFactory -> sources += instance.createSources()
+                        is Source -> sources += instance
+                        else -> return sources to Result.Fail("instantiate", "$fq is neither Source nor SourceFactory")
+                    }
+                } catch (t: Throwable) {
+                    return sources to Result.Fail("instantiate", "cannot construct $fq", t)
+                }
+            }
+            return sources to null
+        }
 
         const val METADATA_CLASS = "tachiyomi.extension.class"
         const val METADATA_FACTORY = "tachiyomi.extension.factory"
