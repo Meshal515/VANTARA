@@ -144,7 +144,7 @@ export function openJoinServer({
 
   // مالك الخادم الذي مُسحت بيانات تطبيقه: «عضو بالفعل» ولا أحد يوافق على رجوعه غيره. يسترجعه بمفتاح Cloudflare.
   // مالك أعاد التثبيت أو ضاعت كل أجهزته: لا أحد يقبل طلبه غيره، فالمخرج ظاهر مع كل خادم مؤسَّس
-  const ownerRecoveryBtn = el('button', 'gate__subbtn', 'هذا خادمي: استرجاع الملكية بمفتاح Cloudflare');
+  const ownerRecoveryBtn = el('button', 'gate__subbtn', 'هذا خادمي');
   ownerRecoveryBtn.type = 'button';
   ownerRecoveryBtn.hidden = true;
   panel.append(head, linkField, previewBox, reqNameField, errorEl, ownerRecoveryBtn, actionBtn);
